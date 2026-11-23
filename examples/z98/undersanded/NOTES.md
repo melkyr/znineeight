@@ -2517,3 +2517,36 @@ defeat.
 No other cue-trigger contradiction was found. `loop_gfx.readWindowKey` still
 ignores focus/resize (the M12 ownership comment), so M12 Task 3 remains the
 sole owner of `focus_lost` handling and ambient `Stop()`.
+
+## M12 preflight (P32 rulings applied)
+
+**Ruling 1.A — keybinds.** Exactly nine actions: Strike / Restrain / Equipment /
+Flee / Attempt / Decline / Continue / Journal / Help. Defaults
+`s/r/e/f/a/d/c/j/?`; unknown actions, duplicate keys and non-printable keys are
+rejected. Apply the same mapping in window and console input.
+
+**Ruling 2 — audio source.** The five WAVs are procedurally synthesized
+offline. The generator is transitory/uncommitted; the committed artifacts are
+`assets/audio/{ambient,hit,subdue,kill,bosskill}.wav` (22.05 kHz mono PCM16,
+ambient 90 s gapless with 250 ms tail→head crossfade, cue lengths per §31) plus
+provenance here.
+
+**Ruling 3 — options bootstrap.** Options are start-menu only. Opening Options
+temp-loads the active save, edits `[options]` (`volume`, `keys`, `colorblind`)
+and `options.cfg` `save_slot`, then writes the active save back through the
+normal save path before returning to the menu. `options.cfg` is read at boot
+before any save load; it holds `save_slot` only. No save exists → Options
+greyed. No `version`/`data_version` bump.
+
+**Cue-request contract.** Fight/nav stays pure: raise `GameState.cue_mask` bits,
+consumed by the window/audio layer. HIT on a landed Strike `MSG_STRIKE`
+(including 0-damage armor; misses silent); SUBDUE on `postFight` `OUT_SUBDUE`;
+KILL for `OUT_KILL`/`OUT_OVERKILL` in `postFight` after the Hull-0 guard and
+before the boss branch; BOSSKILL only when lifetime `world.boss_kills == 0`
+before `boss.onDefeat`. Never `fight.checkDeath`. BOSSKILL/KILL may overlap
+first defeat; subdue failure/decline, flee/ascent, misses stay silent.
+
+**Plan/spec changes.** M12 plan now covers std_audio static buffers + typed
+DirectSound slots, audio.zig cues, focus pause/Stop, start-menu options + Esc
+menu, WAV assets/staging, keybind list, colour-blind hatch, and tier nesting.
+Spec §26/§28/§31/§32/§34/§36/§38 P32 updated. M12 has not started.

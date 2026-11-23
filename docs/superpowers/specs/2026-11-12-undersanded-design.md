@@ -1571,11 +1571,13 @@ gfxPollEvent → RawEvent → keymap / hit-test → Action → game.z98
 
 Mouse hit-tests `Event.px/py` against button rects; click emits the same Action as the hotkey.
 
+**Rebindable actions (M12, P32):** exactly nine actions — Strike, Restrain, Equipment, Flee, Attempt, Decline, Continue, Journal, Help. Defaults are the keys above (`s/r/e/f/a/d/c/j/?`); options rejects unknown actions, duplicate keys, and non-printable keys. Keybindings apply to the window and console key maps.
+
 **`?` key:** shows the **in-game manual page for the current screen**. All manual pages are embedded as plain text in `data.z98` (the HTML 4.0 CD manual is the same content republished — one source of truth). No browser launch.
 
 **Guards:** actions rejected when the fight is over; Restrain disabled vs boss with the journal line; Equipment disabled at 0 charge or broken, with the reason shown. Ink randomization happens **inside `game.z98`**, never in the input layer, and never selects Flee or a dialog choice.
 
-**Esc menu:** Journal · Map · Save · Quit. Options live at the start menu only. The Esc menu itself lands with M12; M10.1 leaves dock Esc=Save / q=Quit and does not add a mid-fight menu. `[?]` is the always-available reference surface.
+**Esc menu (M12):** Journal · Map · Save · Quit. Options live at the start menu only. M10.1 already leaves dock Esc=Save / q=Quit; M12 replaces the dock Esc binding with this menu. Save is greyed while a fight is live or a Release/Sell choice is pending; there is no mid-fight Esc menu. `[?]` is the always-available reference surface. Options open from the start menu only; when no save exists Options is greyed. Opening Options temp-loads the active save, edits `[options]` (and `options.cfg` `save_slot`), then writes the active save back through the normal save path before returning to the menu.
 
 **Replay:** seed + action stream, version 2. Grammar (pinned): header `seed=` / `creature=<token>` / `zone=` / `phase=` / `tool=` then one `A <verb>` line per action where verb ∈ `strike|restrain|equipment|flee|attempt|decline`. **F and Esc both record as `decline`** (they are identical per §9.3). Ink and encounter draws are not recorded — they derive from the seed (§25.5 draw table). `creature` is the tooling token (`eel|electric_eel|steel_tuna|anemoniacus|freezing_perch` at M3); `zone`/`phase`/`tool` are recorded verbatim and are semantics-free until M4/M5.
 
@@ -1748,6 +1750,8 @@ This is stricter than "not shipped": a committed converter would mean the projec
 
 All 22.05 kHz mono, static buffers at startup, `Play(0)`, overlap allowed. **Overlap policy:** each hot cue (hit) gets 2 rotating duplicate buffers so rapid re-triggers don't cut each other; cold cues (subdue/kill/bosskill) restart via the replay protocol. **Subdue failure has no cue** — warn log + screen shake. No composed music; the ambient bed is the entire soundtrack.
 
+**Source and purity (P32).** The five WAVs are **procedurally synthesized offline**; the generator is transitory/uncommitted and the committed WAVs plus provenance in NOTES are the artifacts of record. The pure fight/expedition path never calls audio I/O: it raises `GameState.cue_mask` bits (HIT from a landed Strike `MSG_STRIKE`, including a 0-damage armor hit; SUBDUE from `postFight` `OUT_SUBDUE`; KILL for `OUT_KILL`/`OUT_OVERKILL` after the Hull-0 guard and before the boss branch; BOSSKILL only when lifetime `world.boss_kills == 0` before `boss.onDefeat`). Never hook `fight.checkDeath`; misses, subdue failure/decline, flee and ascent stay silent. The window/audio layer consumes and clears the mask. BOSSKILL and KILL may overlap on the first defeat.
+
 ---
 
 ## 32. Save System
@@ -1768,13 +1772,21 @@ field_record=...
 boss_variants_seen=0..31
 boss_kills=N
 last_run=...
+[options]
+volume=0..100
+keys=115,114,101,102,97,100,99,106,63
+colorblind=0|1
 [crc32]
 hash=0x........
 ```
 
 `version` = format layout. `data_version` = content IDs. `hash` = CRC32 of everything above `[crc32]`.
 
-Grammar rules (P25): one scalar `key=value` per line; arrays are one line each, `name=i,i,i`; the line buffer is 8192 bytes so the worst-case `ready[672]` line always fits, and the whole file is capped at 64 KiB. `[crc32]` is last and nothing may follow it. Unknown keys are `Damaged`, except inside the reserved `[options]` section, which skips them (M12 fills it). **Additive keys (M8):** a key introduced after a format is frozen may be read as **optional** — absent means its zero value — and is always written by the current serializer, so older saves keep loading without a `version` bump; keys that were mandatory when the format shipped stay mandatory. The first such key is `journal_viewed` (a `u32[2]` viewed mask beside `journal_mask`; §18). M11 adds the optional `[score]` key `field_cosmetics` (`u32`): the cosmetic ownership mask frozen into the Field Record on the first defeat, written only when nonzero and read as 0 when absent; `data_version` stays 2 and `field_record`'s CSV length is unchanged. `[score]` carries the P25 `FieldRecord` / `LastRun` flat fields and lifetime counters; `[expedition]` carries the active expedition including `pending_cond`.
+Grammar rules (P25): one scalar `key=value` per line; arrays are one line each, `name=i,i,i`; the line buffer is 8192 bytes so the worst-case `ready[672]` line always fits, and the whole file is capped at 64 KiB. `[crc32]` is last and nothing may follow it. Unknown keys are `Damaged`, except inside the reserved `[options]` section, which skips them (M12 fills it).
+
+**`[options]` (M12, P32):** exactly `volume=0..100`, `keys=<nine ASCII ints>` (Strike, Restrain, Equipment, Flee, Attempt, Decline, Continue, Journal, Help), and `colorblind=0|1`. Keys are written by the normal serializer; absent values use defaults (volume 100, `s/r/e/f/a/d/c/j/?`, colour-blind off). `save_slot` is **not** in the save: it lives only in `options.cfg` beside the saves, read at boot before any save load, default 0, and M12 adds the writer. Options opened from the start menu temp-load the active save, edit these plus `save_slot`, then write the active save back through the normal save path; no save exists → Options greyed. No `version`/`data_version` bump.
+
+**Additive keys (M8):** a key introduced after a format is frozen may be read as **optional** — absent means its zero value — and is always written by the current serializer, so older saves keep loading without a `version` bump; keys that were mandatory when the format shipped stay mandatory. The first such key is `journal_viewed` (a `u32[2]` viewed mask beside `journal_mask`; §18). M11 adds the optional `[score]` key `field_cosmetics` (`u32`): the cosmetic ownership mask frozen into the Field Record on the first defeat, written only when nonzero and read as 0 when absent; `data_version` stays 2 and `field_record`'s CSV length is unchanged. `[score]` carries the P25 `FieldRecord` / `LastRun` flat fields and lifetime counters; `[expedition]` carries the active expedition including `pending_cond`.
 
 ### Load checks
 
@@ -1870,6 +1882,9 @@ Then: error screen — *"The game has crashed. A crash file has been written. Pl
 | Restore rounding | `(max*25+99)/100` == ceil for max 50…195 incl. grudge/wariness | CI |
 | First run | delete save, launch, page 1 appears, fresh save created | CI |
 | Focus pause | `gfxTestFocus(g,false)` → logic halts, audio stops | CI |
+| Cue requests | landed/miss/outcome matrix → exact `cue_mask` bits; pure fight/nav never calls audio | CI |
+| Options | `[options]` round-trip, defaults on absent keys, keybind collision/unknown reject, save_slot via `options.cfg`, temp load/write-back preserves world/expedition | CI |
+| Colour-blind | hatch-fill delta golden; dotted border + inline numerics unchanged | CI |
 | Win98 fidelity | operator session on real hardware | manual |
 
 Pixel output under Wine is font/driver-specific: **evidence, not a pass/fail gate.** The deterministic gates are the grid golden, the replay match, and the save round-trip.
@@ -1915,7 +1930,7 @@ The delivery spine. Each milestone is self-contained, testable in isolation, and
 | **M10** | Asset pipeline + art | Palette lock, transitory SVG→`.ZSP` conversion (uncommitted, P19), committed Z98 `--validate-assets`, 11 creature A sprites (boss re-authored 96×96 ramp 10), 6 non-flex + 2 flex recolors, 4 boss V rows, 5 demo backgrounds, boat asset, 9 overlays; art fight wired to sprites + resident zone background (boat/score stay M11) | Demo asset budget met (indexed ≤1.35 MB, indexed+LUT ≤2 MB, backgrounds ≤120 KB each, RLE ≤400 KB); all 11 bases reviewed side-by-side as one set; art golden re-pinned once |
 | **M10.1** | Settlement + field feedback UX | One-action field status line (terminal + window), `NAV_SUBDUE_INTRO` + `[C]`, settlement copy/keys 1/2, fight-outcome and refusal feedback, condition/wariness/grudge/rare/lockout/Heavy/sale visibility, help pages 1–9 + `[?]`/`[J]` hints, lore wrap, Fresh-erase confirm | Every field transition answers “what happened / what next”; no silent state change; no irreversible one-key mis-press; TIER_M10 stays green; new UX tier passes; console boot explicitly test-only |
 | **M11** | Boss + score screen — **DEMO GATE** | The Derelict §15 (3 phases), 5 Phase-2 adaptive variants, **Kill or Overkill defeat bookkeeping**, credits, 3-panel score screen, boat paint/clip + highest-owned cosmetics, score/credits screens under the M10.1 status/help contract | Full boss loop completable; all 5 variants triggerable from a save; Field Record written once; both defeat outcomes bookkeep; demo shippable |
-| **M12** | Audio + options | Ambient + 4 cues (§31), options (volume, keys, save slot, colour-blind), pause-on-focus + audio Stop | Alt-tab pauses and silences; options persist; audio plays with no callback thread |
+| **M12** | Audio + options | Procedurally synthesized ambient + 4 cues (§31) via pure cue requests, typed static DirectSound buffers, focus pause/Stop, start-menu options (volume, nine keybinds, save slot via `options.cfg`, colour-blind), Esc menu | Alt-tab pauses and silences; options persist; Esc menu works; audio plays with no callback thread; no pure-path audio I/O |
 | **M13** | T2–T4 content | 30–36 creature rows (exact count fixed by the Task-0 ledger; §21 taxonomy, rares unique per band), Z4–Z8 encounter tables, named keystones, journal/manual additions, economy re-derive | Full roster loads; per-tier sims pass (≤12/12/14/15 action gates); **boss-feasibility sim: ≥50% at Hull 150+Plate, ≥90% at max Hull**; material sources complete |
 | **M14** | T2–T4 assets | Recolors for new families, 5 new zone backgrounds, any new overlays | Full-game asset budget met (on-demand bg loading verified); style set holds |
 | **M15** | Full-game balance pass | Playtime target measured post-sim (S3), calendar pacing ("something always available"), full-run economy arithmetic, **boss-feasibility re-run** | §17-style arithmetic closes for a full run; sim of a full run shows no dead days, no unobtainable material |
@@ -1991,6 +2006,7 @@ The delivery spine. Each milestone is self-contained, testable in isolation, and
 | P30 | **M10.1 UX rulings (user-authorized):** (1) one M10.1 milestone covers all UX tasks; (2) `undtool.exe` may skip boot (test-only; `under.exe` is the real game), recorded not fixed; (3) subdue success always shows `NAV_SUBDUE_INTRO` and `[C]ontinue`; settlement keys are **1/2**, never R/S; (4) one-action status line in terminal and window row 29, exact copy in §7.1; (5) help pages 1–9 with the §7.1 page map, `[?]` on every screen, `[J]ournal` on dock/field; (6) lore wraps, save-error `[F]resh` confirms erase; (7) silent mechanics get visible feedback (rough sleep, wariness, grudge, rare chance, lockout, Heavy, sale, respawn, phase); (8) art subdue intro is a modal over the last fight frame; (9) tool/upgrade/cosmetic effects get in-game copy; (10) art polish, Esc menu (M12), boss journal wiring (M11), `legend.1/2` and `zone.4..8` (M13/M16) stay deferred. |
 
 | P31 | **M11 preflight rulings (user-authorized):** (1) **Boss defeat = Kill or Overkill** for credits, score, Field Record first-defeat, `journal.19`, `runReset`, and `boss_kills`; Overkill respawn stays 40 (Kill 20). (2) **Boat paint** shifts one shade and clips to bbox `x=30,y=42,w=153,h=67`: Abyss Teal ramp 0→1 at the same shades; Foam White 5/10/15→10/15/15; Leviathan Black 5/10/15→0/5/10; outline shade 0 and porthole ramp 1 stay; outside-bbox ramp-0 pixels stay base; `boat00.zsp` header ramp is 1 so the hull `from_ramp=0`/custom LUT is pinned explicitly. (3) **Cosmetics** map by index order: 3/4/5→figureheads, 6/7/8→flags, 9/10/11→decals; the highest owned index per slot shows; no equip UI. (4) **Hoard** jettisons the first non-empty non-keystone hold slot every 3 rounds. (5) **Field Record boat freeze (M11 final review):** `FieldRecord.cosmetics_mask: u32` snapshots `World.cosmetics_owned` at first defeat; it is saved as the optional `[score]` key `field_cosmetics`, written only when nonzero (absent = 0, `data_version` stays 2), and the score art boat uses that frozen mask while the `--screen boat` live screen keeps `World`. Also: boss defeat → credits → score → dock with normal D-route return travel; text keys `boss.1..5` / `cosmetic.1..12`; `LastRun.actions` = `FightState.actions` (combat actions). |
+| P32 | **M12 preflight rulings (user-authorized):** (1) keybinds are exactly nine actions — **Strike / Restrain / Equipment / Flee / Attempt / Decline / Continue / Journal / Help**; unknown actions, duplicate keys, non-printables rejected; defaults `s/r/e/f/a/d/c/j/?`. (2) Audio WAVs are **procedurally synthesized offline**; the generator is transitory/uncommitted, the five WAVs + NOTES provenance are committed. (3) Options are start-menu only and **temp-load the active save**, edit `[options]`/`options.cfg` save_slot, then write the active save back through the normal save path; `[options]` keys are `volume`, `keys`, `colorblind`; `save_slot` only in `options.cfg`; no save-format bump. Also: cue requests only in the pure path (`GameState.cue_mask`), HIT=landed Strike, SUBDUE=`OUT_SUBDUE`, KILL=`OUT_KILL`/`OUT_OVERKILL` in `postFight` after the Hull-0 guard and before the boss branch, BOSSKILL only lifetime `boss_kills==0`; never `fight.checkDeath`; M12 adds Esc menu Journal/Map/Save/Quit. |
 
 ### Game design
 
