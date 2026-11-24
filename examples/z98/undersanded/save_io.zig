@@ -8,6 +8,7 @@ const arena_mod = @import("std_arena.zig");
 const buf_mod = @import("std_buf.zig");
 const file_mod = @import("std_file.zig");
 const def = @import("def.zig");
+const options = @import("options.zig");
 const scan = @import("save_scan.zig");
 const text_scan = @import("text_scan.zig");
 
@@ -212,6 +213,19 @@ fn writeScore(out: *buf_mod.Buf, w: *const def.World) void {
 }
 
 
+fn writeOptions(out: *buf_mod.Buf) void {
+    wSection(out, "options");
+    wKVInt(out, "volume", options.current.volume);
+    buf_mod.append(out, "keys=") catch {};
+    var i: usize = 0;
+    while (i < options.KEY_COUNT) : (i += 1) {
+        if (i != 0) buf_mod.appendByte(out, ',') catch {};
+        appendInt(out, @intCast(i32, options.current.keys[i]));
+    }
+    nl(out);
+    wKVInt(out, "colorblind", options.current.colorblind);
+}
+
 fn contentVersion() i32 {
     if (def.content_override) |t| return t.content_version;
     return 2;
@@ -231,7 +245,7 @@ pub fn buildSave(out: *buf_mod.Buf, w: *const def.World, exp: *const def.Expedit
     writeJournal(out, w);
     writeExpedition(out, exp);
     writeScore(out, w);
-    wSection(out, "options");
+    writeOptions(out);
 
     const prefix = buf_mod.slice(out);
     if (prefix.len + 32 > scan.MAX_FILE) return SaveErr.Damaged;

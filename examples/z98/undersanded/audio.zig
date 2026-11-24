@@ -8,12 +8,14 @@
 const std_audio = @import("std_audio");
 const flow = @import("audio_flow.zig");
 const def = @import("def.zig");
+const options = @import("options.zig");
 const paths = @import("paths.zig");
 
 const PATH_BUF: usize = 512;
 
 var g_started: bool = false;
 var g_ambient_running: bool = false;
+var g_volume_applied: i32 = -1;
 var g_flow: flow.Flow = flow.Flow{ .ambient_started = false, .hit_next = 0 };
 var g_ambient: ?*std_audio.Buffer = null;
 var g_hit0: ?*std_audio.Buffer = null;
@@ -41,7 +43,8 @@ pub fn start(exe_dir: []const u8) void {
     if (std_audio.audioOpen() == null) return;
     g_started = true;
 
-    std_audio.audioSetVolume(100);
+    std_audio.audioSetVolume(options.current.volume);
+    g_volume_applied = options.current.volume;
     g_ambient = loadCue(exe_dir, "ambient.wav");
     g_hit0 = loadCue(exe_dir, "hit.wav");
     g_hit1 = loadCue(exe_dir, "hit.wav");
@@ -92,6 +95,7 @@ pub fn stop() void {
     g_bosskill = null;
     g_started = false;
     g_ambient_running = false;
+    g_volume_applied = -1;
     g_flow = flow.init();
 }
 
@@ -100,6 +104,10 @@ pub fn setVolume(v: i32) void {
 }
 
 pub fn update(g: *def.GameState) void {
+    if (g_volume_applied != options.current.volume) {
+        std_audio.audioSetVolume(options.current.volume);
+        g_volume_applied = options.current.volume;
+    }
     const plan = flow.take(&g_flow, &g.cue_mask);
     if (plan.hit) {
         if (plan.hit_slot == 0) {

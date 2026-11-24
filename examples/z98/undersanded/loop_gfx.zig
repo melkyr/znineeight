@@ -22,6 +22,7 @@ const audio = @import("audio.zig");
 const pause_flow = @import("pause_flow.zig");
 const creatures = @import("creatures_t1.zig");
 const journal = @import("journal.zig");
+const options = @import("options.zig");
 const expedition = @import("expedition.zig");
 const fight = @import("fight.zig");
 const paths = @import("paths.zig");
@@ -157,7 +158,7 @@ pub fn nextWindowInput(g: *gfx.Gfx, fight_art: bool) InputEvent {
 
 fn artMode(g: *def.GameState, p: ?*px.Gfx) bool {
     if (p == null) return false;
-    if (expedition.isInFight(g)) return true;
+    if (expedition.isInFight(g) and g.screen == def.SCREEN_FIGHT) return true;
     if (g.screen == def.NAV_SUBDUE_INTRO) return true;
     if (g.screen == def.SCREEN_SUBDUE or g.screen == def.SCREEN_SUBDUE_POST) return true;
     if (g.screen == def.NAV_SCORE or g.screen == def.NAV_CREDITS) return true;
@@ -239,6 +240,7 @@ pub fn bootGfx(win: *gfx.Gfx, gs: *def.GameState, dir: []const u8,
     g_win = win;
     var screen = nav.bootReset(gs, dir);
     var st = nav.initState();
+    nav.refreshMenuOptions(&st, dir);
     var pause = pause_flow.init();
     var pause_drawn = false;
     var sc: render.Screen = undefined;
@@ -286,6 +288,7 @@ pub fn bootGfx(win: *gfx.Gfx, gs: *def.GameState, dir: []const u8,
         }
 
         const out = nav.bootKey(gs, &st, dir, screen, in.key, msg[0..]);
+        audio.setVolume(options.current.volume);
         msg_len = out.msg_len;
         screen = out.screen;
         if (out.done) return true;

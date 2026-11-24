@@ -6,6 +6,7 @@
 // decline (identical, consume no RNG).
 
 const def = @import("def.zig");
+const options = @import("options.zig");
 const io = @import("std_io.zig");
 
 pub const KEY_ESC: u8 = 27;
@@ -60,16 +61,30 @@ fn isEsc(k: Key) bool {
 
 fn mapModal(k: Key) ?def.Action {
     if (isEsc(k)) return def.Action{ .kind = def.ACT_DECLINE, .arg = 0 };
-    if (isChar(k, 'a')) return def.Action{ .kind = def.ACT_ATTEMPT, .arg = 0 };
+    if (options.keyMatches(options.ACTION_ATTEMPT, k.ch)) {
+        return def.Action{ .kind = def.ACT_ATTEMPT, .arg = 0 };
+    }
+    if (options.keyMatches(options.ACTION_DECLINE, k.ch)) {
+        return def.Action{ .kind = def.ACT_DECLINE, .arg = 0 };
+    }
+    // F stays the replay-pinned modal decline alias (§28/§9.3).
     if (isChar(k, 'f')) return def.Action{ .kind = def.ACT_DECLINE, .arg = 0 };
     return null;
 }
 
 fn mapFight(k: Key) ?def.Action {
-    if (isChar(k, 's') or isChar(k, '1')) return def.Action{ .kind = def.ACT_STRIKE, .arg = 0 };
-    if (isChar(k, 'r') or isChar(k, '2')) return def.Action{ .kind = def.ACT_RESTRAIN, .arg = 0 };
-    if (isChar(k, 'e') or isChar(k, '3')) return def.Action{ .kind = def.ACT_EQUIP, .arg = 0 };
-    if (isChar(k, 'f') or isChar(k, '4')) return def.Action{ .kind = def.ACT_FLEE, .arg = 0 };
+    if (options.keyMatches(options.ACTION_STRIKE, k.ch) or isChar(k, '1')) {
+        return def.Action{ .kind = def.ACT_STRIKE, .arg = 0 };
+    }
+    if (options.keyMatches(options.ACTION_RESTRAIN, k.ch) or isChar(k, '2')) {
+        return def.Action{ .kind = def.ACT_RESTRAIN, .arg = 0 };
+    }
+    if (options.keyMatches(options.ACTION_EQUIPMENT, k.ch) or isChar(k, '3')) {
+        return def.Action{ .kind = def.ACT_EQUIP, .arg = 0 };
+    }
+    if (options.keyMatches(options.ACTION_FLEE, k.ch) or isChar(k, '4')) {
+        return def.Action{ .kind = def.ACT_FLEE, .arg = 0 };
+    }
     return null;
 }
 

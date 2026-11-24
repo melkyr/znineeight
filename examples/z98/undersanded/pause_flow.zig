@@ -5,6 +5,8 @@
 // an explicit C confirms the resume. The caller owns the audio Stop/Start and
 // keeps the last visual frame while paused.
 
+const options = @import("options.zig");
+
 pub const Pause = struct {
     paused: bool,
 };
@@ -26,11 +28,12 @@ pub fn onFocusGained(p: *Pause) void {
     _ = p;
 }
 
-// Only 'c'/'C' resumes while paused; true when it did. Every other key is
-// ignored so the paused frame stays frozen.
+// The configured Continue bind resumes while paused; true when it did. Every
+// other key is ignored so the paused frame stays frozen.
 pub fn resumeKey(p: *Pause, ch: i32) bool {
     if (!p.paused) return false;
-    if (ch != 'c' and ch != 'C') return false;
+    if (ch < 0 or ch > 255) return false;
+    if (!options.keyMatches(options.ACTION_CONTINUE, @intCast(u8, ch))) return false;
     p.paused = false;
     return true;
 }

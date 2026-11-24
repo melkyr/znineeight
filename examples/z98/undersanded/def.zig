@@ -274,6 +274,8 @@ pub const NAV_HELP: i32 = 23;
 pub const NAV_SUBDUE_INTRO: i32 = 24;
 pub const NAV_SCORE: i32 = 25;
 pub const NAV_CREDITS: i32 = 26;
+pub const NAV_OPTIONS: i32 = 27;
+pub const NAV_ESC_MENU: i32 = 28;
 pub const NAV_QUIT: i32 = -1;
 
 pub const NAV_RESULT_NONE: i32 = -100;

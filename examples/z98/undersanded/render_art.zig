@@ -17,6 +17,7 @@ const fight = @import("fight.zig");
 const creatures = @import("creatures_t1.zig");
 const render = @import("render_term.zig");
 const render_text = @import("render_text.zig");
+const options = @import("options.zig");
 const score = @import("score.zig");
 const boat = @import("boat.zig");
 const font = @import("font8x16.zig");
@@ -290,6 +291,18 @@ pub fn drawDottedRect(sf: *px.Surface, x: i32, y: i32, w: i32, h: i32,
     while (j < h) : (j += 2) {
         fillRect(sf, x, y + j, 1, 1, color);
         fillRect(sf, x + w - 1, y + j, 1, 1, color);
+    }
+}
+
+fn drawHatch(sf: *px.Surface, x: i32, y: i32, w: i32, h: i32,
+    color: u16) void {
+    if (w <= 0 or h <= 0) return;
+    var yy: i32 = 0;
+    while (yy < h) : (yy += 1) {
+        var xx: i32 = 0;
+        while (xx < w) : (xx += 1) {
+            if (((xx + yy) % 4) == 0) fillRect(sf, x + xx, y + yy, 1, 1, color);
+        }
     }
 }
 
@@ -646,6 +659,9 @@ fn drawBar(sf: *px.Surface, w: *const Widget, label: []const u8,
     }
     if (g.fill > 0) {
         fillRect(sf, w.x + 1, w.y + 1, g.fill, bh - 2, color);
+        if (options.current.colorblind != 0) {
+            drawHatch(sf, w.x + 1, w.y + 1, g.fill, bh - 2, C_DOT);
+        }
     }
     // §27: the red zone keeps a 1px dotted border even when the fill or the
     // bar's outer border shares an edge with it (colour-blind safety).

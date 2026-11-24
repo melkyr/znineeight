@@ -8,6 +8,7 @@ const arena_mod = @import("std_arena.zig");
 const file_mod = @import("std_file.zig");
 const def = @import("def.zig");
 const game = @import("game.zig");
+const options = @import("options.zig");
 const persist = @import("persist.zig");
 const paths = @import("paths.zig");
 const text_scan = @import("text_scan.zig");
@@ -171,7 +172,9 @@ pub fn loadSlot(g: *def.GameState, dir: []const u8, slot: i32) persist.SaveErr!v
     var exp: def.Expedition = undefined;
     try persist.saveRead(path, &w, &exp);
 
+    const loaded_options = options.current;
     game.newGame(g);
+    options.current = loaded_options;
     g.world = w;
     g.exp = exp;
     g.screen = FIRST_RUN_DONE_SCREEN;
