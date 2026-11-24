@@ -34,9 +34,13 @@
 @cInclude("<dsound.h>");
 @cInclude("<mmsystem.h>");
 
+const core = @import("std_audio_core.zig");
+
 // --- constants -------------------------------------------------------------
 const DSSCL_PRIORITY: u32 = 2;
+pub const DSSCL_NORMAL: u32 = core.DSSCL_NORMAL;
 const DSBCAPS_GLOBALFOCUS: u32 = 0x00008000;
+pub const STATIC_CAPS: u32 = core.STATIC_CAPS;
 const DSBCAPS_GETCURRENTPOSITION2: u32 = 0x00010000;
 const DSBPLAY_LOOPING: u32 = 0x00000001;
 const S_OK: u32 = 0;
@@ -146,9 +150,9 @@ const BufVtbl = struct {
     Initialize: extern "stdcall" fn() void,
     Lock: extern "stdcall" fn(iface: *void, offset: u32, bytes: u32, ptr1: **void, bytes1: *u32, ptr2: **void, bytes2: *u32, flags: u32) u32,
     Play: extern "stdcall" fn(iface: *void, r1: u32, r2: u32, flags: u32) u32,
-    SetCurrentPosition: extern "stdcall" fn() void,
+    SetCurrentPosition: extern "stdcall" fn(iface: *void, pos: u32) u32,
     SetFormat: extern "stdcall" fn() void,
-    SetVolume: extern "stdcall" fn() void,
+    SetVolume: extern "stdcall" fn(iface: *void, volume: i32) u32,
     SetPan: extern "stdcall" fn() void,
     SetFrequency: extern "stdcall" fn() void,
     Stop: extern "stdcall" fn(iface: *void) u32,
@@ -210,6 +214,21 @@ pub const State = struct {
     fill_len: u32,
     wave_pending: [PEND_CAP]u8,
     pending_len: u32,
+};
+
+// Static-buffer path (M12): one DirectSound device plus one buffer per cue.
+// Separate from the streaming State above so the dsoundWrite/waveOut behavior
+// and vtable slots are untouched.
+pub const StaticState = struct {
+    hwnd: *void,
+    ds_lib: *void,
+    ds_create: *void,
+    ds: *void,
+};
+
+pub const StaticBuffer = struct {
+    dsbuf: *void,
+    bytes: u32,
 };
 
 // --- small helpers ---------------------------------------------------------
@@ -293,6 +312,159 @@ fn loadDs(st: *State) bool {
     }
     st.ds_create = proc;
     return true;
+}
+
+// --- static-buffer DirectSound path (M12) ----------------------------------
+fn releaseStaticDs(st: *StaticState) void {
+    if (!isNull(st.ds)) {
+        _ = dsVtbl(st.ds).Release(st.ds);
+    }
+    st.ds = nullVoid();
+    if (!isNull(st.ds_lib)) {
+        _ = FreeLibrary(st.ds_lib);
+    }
+    st.ds_lib = nullVoid();
+    st.ds_create = nullVoid();
+}
+
+fn loadStaticDs(st: *StaticState) bool {
+    var dll_name: [32]u8 = undefined;
+    copyCstr("dsound.dll", dll_name[0..]);
+    const lib = LoadLibraryA(@ptrCast([*]const u8, &dll_name[0]));
+    if (isNull(lib)) return false;
+    st.ds_lib = lib;
+    var fn_name: [32]u8 = undefined;
+    copyCstr("DirectSoundCreate", fn_name[0..]);
+    const proc = GetProcAddress(lib, @ptrCast([*]const u8, &fn_name[0]));
+    if (isNull(proc)) {
+        releaseStaticDs(st);
+        return false;
+    }
+    st.ds_create = proc;
+    return true;
+}
+
+fn staticFormat(rate: u32, channels: u16) WaveFormatEx {
+    var wfx = WaveFormatEx{
+        .wFormatTag = 0,
+        .nChannels = 0,
+        .nSamplesPerSec = 0,
+        .nAvgBytesPerSec = 0,
+        .nBlockAlign = 0,
+        .wBitsPerSample = 0,
+        .cbSize = 0,
+    };
+    wfx.wFormatTag = WAVE_FORMAT_PCM;
+    wfx.nChannels = channels;
+    wfx.nSamplesPerSec = rate;
+    wfx.nAvgBytesPerSec = rate * @intCast(u32, channels) * 2;
+    wfx.nBlockAlign = channels * 2;
+    wfx.wBitsPerSample = 16;
+    wfx.cbSize = 0;
+    return wfx;
+}
+
+pub fn staticOpen(window: *void, st: *StaticState) u8 {
+    st.hwnd = window;
+    st.ds_lib = nullVoid();
+    st.ds_create = nullVoid();
+    st.ds = nullVoid();
+    if (!loadStaticDs(st)) return 1;
+    const create: DirectSoundCreateFn = @ptrCast(DirectSoundCreateFn, st.ds_create);
+    var ds_raw: *void = nullVoid();
+    var hr = create(nullVoid(), &ds_raw, nullVoid());
+    if (hr != S_OK or isNull(ds_raw)) {
+        releaseStaticDs(st);
+        return 1;
+    }
+    st.ds = ds_raw;
+    hr = dsVtbl(st.ds).SetCooperativeLevel(st.ds, window, DSSCL_NORMAL);
+    if (hr != S_OK) {
+        releaseStaticDs(st);
+        return 1;
+    }
+    return 0;
+}
+
+pub fn staticClose(st: *StaticState) void {
+    releaseStaticDs(st);
+}
+
+pub fn staticRelease(sb: *StaticBuffer) void {
+    if (!isNull(sb.dsbuf)) {
+        _ = bufVtbl(sb.dsbuf).Stop(sb.dsbuf);
+        _ = bufVtbl(sb.dsbuf).Release(sb.dsbuf);
+    }
+    sb.dsbuf = nullVoid();
+    sb.bytes = 0;
+}
+
+pub fn staticCreate(st: *StaticState, sb: *StaticBuffer, pcm: [*]const u8, bytes: u32, rate: u32, channels: u16) u8 {
+    sb.dsbuf = nullVoid();
+    sb.bytes = 0;
+    if (isNull(st.ds)) return 1;
+    var wfx = staticFormat(rate, channels);
+    var desc = DsBufferDesc{
+        .dwSize = @intCast(u32, @sizeOf(DsBufferDesc)),
+        .dwFlags = STATIC_CAPS,
+        .dwBufferBytes = bytes,
+        .dwReserved = 0,
+        .lpwfxFormat = @ptrCast(*void, &wfx),
+        .guid3DAlgorithm = zeroGuid(),
+    };
+    var buf_raw: *void = nullVoid();
+    var hr = dsVtbl(st.ds).CreateSoundBuffer(st.ds, @ptrCast(*void, &desc), &buf_raw, nullVoid());
+    if (hr != S_OK or isNull(buf_raw)) return 2;
+    sb.dsbuf = buf_raw;
+    var p1: *void = nullVoid();
+    var b1: u32 = 0;
+    var p2: *void = nullVoid();
+    var b2: u32 = 0;
+    hr = bufVtbl(sb.dsbuf).Lock(sb.dsbuf, 0, bytes, &p1, &b1, &p2, &b2, 0);
+    if (hr != S_OK) {
+        staticRelease(sb);
+        return 2;
+    }
+    var off: usize = 0;
+    copyRegion(p1, b1, pcm, &off);
+    copyRegion(p2, b2, pcm, &off);
+    const ur = bufVtbl(sb.dsbuf).Unlock(sb.dsbuf, p1, b1, p2, b2);
+    if (ur != S_OK) {
+        staticRelease(sb);
+        return 2;
+    }
+    sb.bytes = bytes;
+    return 0;
+}
+
+pub fn staticPlay(sb: *StaticBuffer, loop: bool) u8 {
+    if (isNull(sb.dsbuf)) return 1;
+    var flags: u32 = 0;
+    if (loop) flags = DSBPLAY_LOOPING;
+    const hr = bufVtbl(sb.dsbuf).Play(sb.dsbuf, 0, 0, flags);
+    if (hr == S_OK) return 0;
+    return 1;
+}
+
+pub fn staticStop(sb: *StaticBuffer) u8 {
+    if (isNull(sb.dsbuf)) return 1;
+    const hr = bufVtbl(sb.dsbuf).Stop(sb.dsbuf);
+    if (hr == S_OK) return 0;
+    return 1;
+}
+
+pub fn staticSetCurrentPosition(sb: *StaticBuffer, pos: u32) u8 {
+    if (isNull(sb.dsbuf)) return 1;
+    const hr = bufVtbl(sb.dsbuf).SetCurrentPosition(sb.dsbuf, pos);
+    if (hr == S_OK) return 0;
+    return 1;
+}
+
+pub fn staticSetVolume(sb: *StaticBuffer, volume: i32) u8 {
+    if (isNull(sb.dsbuf)) return 1;
+    const hr = bufVtbl(sb.dsbuf).SetVolume(sb.dsbuf, volume);
+    if (hr == S_OK) return 0;
+    return 1;
 }
 
 fn zeroDsRange(st: *State, offset: u32, bytes: u32) bool {
