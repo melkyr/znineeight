@@ -2550,3 +2550,77 @@ first defeat; subdue failure/decline, flee/ascent, misses stay silent.
 DirectSound slots, audio.zig cues, focus pause/Stop, start-menu options + Esc
 menu, WAV assets/staging, keybind list, colour-blind hatch, and tier nesting.
 Spec §26/§28/§31/§32/§34/§36/§38 P32 updated. M12 has not started.
+
+### M12 Task 0 preflight record (binding pins)
+
+**Baseline (this worktree, before the Task 0 commit).**
+`ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/m12_t0_baseline
+sh examples/z98/undersanded/tests/tier_m101_ux.sh` ->
+`TIER_M10.1 PASS 133 passed / 0 failed`; nested
+`TIER_M10 PASS 71 passed / 0 failed`.
+
+**Nine rebindable actions** — exact action order and default keys:
+
+| # | Action | Default | ASCII |
+| -: | :--- | :---: | ---: |
+| 0 | Strike | `s` | 115 |
+| 1 | Restrain | `r` | 114 |
+| 2 | Equipment | `e` | 101 |
+| 3 | Flee | `f` | 102 |
+| 4 | Attempt | `a` | 97 |
+| 5 | Decline | `d` | 100 |
+| 6 | Continue | `c` | 99 |
+| 7 | Journal | `j` | 106 |
+| 8 | Help | `?` | 63 |
+
+The ASCII default list is exactly `115,114,101,102,97,100,99,106,63`.
+Unknown actions, duplicate keys, and non-printable keys are rejected. The
+same map applies to window and console input.
+
+**`[options]` keys (save) — exactly three:** `volume` int `0..100` (default
+100), `keys` nine ASCII ints in the action order above (defaults above), and
+`colorblind` `0|1` (default 0). Absent keys take those defaults. Unknown keys
+inside `[options]` are skipped (reserved section). `options.cfg` contains only
+`save_slot=0|1` (default 0); it is read at boot before any save load. No
+`version` or `data_version` bump in M12.
+
+**Cue mask / navigation ids (def.zig):** `CUE_NONE=0`, `CUE_HIT=1`,
+`CUE_SUBDUE=2`, `CUE_KILL=4`, `CUE_BOSSKILL=8`; `NAV_OPTIONS=27` and
+`NAV_ESC_MENU=28` (both ids > `NAV_CREDITS=26`).
+
+**Esc menu (M12).** Exact copy: `[J]ournal  [M]ap  [S]ave  [Q]uit` (two spaces
+between entries). There is no Options entry. Save is greyed while a fight is
+live or a Release/Sell choice is pending; Esc closes the menu.
+
+**Colour-blind delta.** OFF: no hatch. ON: add 1-px 45-degree hatch lines at a
+4-px period inside bar fills only. The 1-px dotted red-zone border and the
+inline numerics on every bar stay unconditional in both modes.
+
+**Options temp-load/save flow.** Options open from the start menu only; with no
+save they are greyed. Opening Options temp-loads the active save; edits apply
+to a copy. On accept, write the edited active save back through the normal save
+path first, then write `options.cfg`. If the save write fails, do not change
+`options.cfg`, show the failure, and stay in Options. No save-format bump.
+
+**Audio provenance (Task 0).** The five committed WAVs were procedurally
+synthesized offline by a transitory, uncommitted Python generator under `/tmp`
+(deterministic seeded sine/noise synthesis, equal-power envelope fades; no
+sampled or external source). Files are RIFF/WAVE PCM16, 22050 Hz, mono. Ambient
+is exactly 90.0 s (1,984,500 frames) with a 250 ms tail→head equal-power
+crossfade over 5,513 frames (≈250.02 ms), giving a gapless loop. Cue lengths
+are exact: hit 0.50 s, subdue 1.00 s, kill 1.00 s, bosskill 3.00 s. No
+subdue-failure cue exists (spec §31 rejects it).
+
+| file | seconds | frames | data bytes | file bytes | SHA256 |
+| :--- | --: | --: | --: | --: | :--- |
+| `ambient.wav` | 90.00 | 1,984,500 | 3,969,000 | 3,969,044 | `cc4a51c9c25978f288d48af5dcb09cc146f50c004be0bcf29cfc5f27618fb793` |
+| `hit.wav` | 0.50 | 11,025 | 22,050 | 22,094 | `c80dd271afc5f6e7fd0e1389890d8be507df37933ce66b9626899a1a49c39bbb` |
+| `subdue.wav` | 1.00 | 22,050 | 44,100 | 44,144 | `b1550b5ebdabf734e6e9228c9c6776b0980b4aad7429e05d4c682bb8ffb1294b` |
+| `kill.wav` | 1.00 | 22,050 | 44,100 | 44,144 | `96c073e3d864891b95c1e2309af1264b4b01142eaa99ecbf1d2fc2168c9c0694` |
+| `bosskill.wav` | 3.00 | 66,150 | 132,300 | 132,344 | `ba28dd461cc7231bf049502a23a533ed53e93051f3bf094f994c1a79479eb9d2` |
+
+Total audio file bytes: 4,211,770 (4,211,550 data bytes). All five live under
+`assets/audio/`. `build.sh` already stages the tree with
+`cp -R "$ASSETS" "$OUT/assets"`; Task 0 adds a post-staging assertion that
+`$OUT/assets/audio/ambient.wav` exists, so the WAVs land beside the exe. The
+generator is **not** committed.

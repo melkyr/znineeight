@@ -110,6 +110,7 @@ echo "ok   - data.z98 copied beside both exes"
 cp -R "$ASSETS" "$OUT/assets" || fail "copy assets"
 [ -f "$OUT/assets/assets.man" ] || fail "staged assets.man missing"
 [ -f "$OUT/assets/out/bg_a.zsp" ] || fail "staged background missing"
+[ -f "$OUT/assets/audio/ambient.wav" ] || fail "staged ambient audio missing"
 echo "ok   - assets/ staged beside under.exe"
 
 echo "BUILD OK"
