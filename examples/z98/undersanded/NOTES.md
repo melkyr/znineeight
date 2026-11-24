@@ -2635,7 +2635,7 @@ and text; one **STOP** remains (legend count). No design change is proposed, no
 M13 plan/code is edited here, and no save-format bump is needed.
 
 **Capacities verified (no amendment).**
-- `MAX_CREATURES=56` (`def.zig:6`): shipped 19 (`data.z98:6-24`) + 30–36 =
+- `MAX_CREATURES=56` (`def.zig:8`): shipped 19 (`data.z98:6-24`) + 30–36 =
   49–55. The boss stays load-order **18** (id 17, `data.z98:24`); M13 must
   append rows after index 18 and never insert/reorder (spec §25.2;
   `data.z98:2`).
@@ -2644,7 +2644,8 @@ M13 plan/code is edited here, and no save-format bump is needed.
   boss bit 8.
 - `MAX_RULES=96` (`def.zig:14`): 7 shipped + ~2/row × 30–36 ≈ 67–79; the
   ledger must keep the total ≤96. `MAX_ENCOUNTER=24` per zone/phase
-  (`def.zig:16`; `data_schema.zig:309-318`); the current busiest bucket has 8.
+  (`def.zig:15`; `data_schema.zig:309-318`); the current busiest bucket has
+  10 rows (Z2 day; Z2/Z3 night have 8), so the conclusion stands.
 - `MAX_DROP_LINES=6` (the boss already uses 5), `MAX_PARTS=14` (9 base + ≤3
   keystone = 12; `validate.zig:22` allows 0..13), `MAX_TOOLS=8` (7 shipped),
   `MAX_MATERIALS=10` (7), `MAX_COSMETICS=12` (12 shipped). No row additions
@@ -2662,20 +2663,21 @@ M13 plan/code is edited here, and no save-format bump is needed.
 1. **One-shot rule mask is 32-bit.** `FightState.rule_consumed` is `u32`
    (`def.zig:127`), `behavior.ruleFire` drops any `bit >= 32`
    (`behavior.zig:86-89`), and `fight.zig:373,388` passes the **global** rule
-   index. Shipped rules end at index 6, so M13's 26th new one-shot rule
-   (global 32) silently stops firing (discharge, threshold flee,
-   `MISS_STRIKE`, `HULL_DMG`). Required: widen to `[3]u32` (96 bits) with
+   index. Shipped rules end at index 6, so M13's 26th new rule overall is
+   rule index 32; any one-shot row at or after that index silently stops
+   firing (discharge, threshold flee, `MISS_STRIKE`, `HULL_DMG`).
+   Required: widen to `[3]u32` (96 bits) with
    word/bit indexing in `ruleFire`; update `ruletest` literals/tests.
    `FightState` is never saved (`save_ux.canSave` blocks mid-fight), so
    **no save bump**.
 2. **`[text]` journal vocabulary stops at 19.** `data_schema.textKeyKnown`
-   caps `journal.1..19` (`data_schema.zig:335-338`), but §18 requires one
+   caps `journal.1..19` (`data_schema.zig:336-339`), but §18 requires one
    entry per creature and `journal.journalKey` keys
    `journal.<def_index+1>` (`journal.zig:141-153`). New rows at indices
    19..54 need `journal.20..55`. Required: extend to `journal.1..MAX_CREATURES`
    (56) in `data_schema.zig` and spec §25.10. Key/byte caps still fit.
 3. **`[text]` legend vocabulary stops at 2.** `textKeyKnown` caps
-   `legend.1..2` (`data_schema.zig:339-342`); M13 Task 2 needs the 3 Named.
+   `legend.1..2` (`data_schema.zig:340-343`); M13 Task 2 needs the 3 Named.
    Required: `legend.1..5` (2 T1 + 3 T2–T4) — see the STOP before authoring.
 4. **Journal screen only lists 19.** `render_term.renderJournal` loops
    `d < creatures.defCount() and d < 19` and prints `[1-9,a-j]`
@@ -2730,6 +2732,9 @@ M13 plan/code is edited here, and no save-format bump is needed.
   exists); the plan omits the path.
 - "MAX_RULES=96 (spec §25.1 amended)" — §25.1 already says 96; no amendment
   is needed for the number, only the 32-bit consumed mask above.
+- §36's M13 row still says "journal/manual additions"; the plan and this
+  review use journal/legends (the manual stays pages 1–9, §18). Treat the §36
+  wording as stale; the spec is not edited here.
 - Boss/score/boat/overlays/options/cues need no M13 change. The boss remains
   index 18 / id17 / `journal.19`; new rows append after it. M12 `[options]`
   keys and `CUE_*` ids are untouched; new creature fights reuse
@@ -2737,7 +2742,7 @@ M13 plan/code is edited here, and no save-format bump is needed.
 - "Unique silhouette" for rares means recolor+overlay within the frozen
   family base, not new A rows (spec §21.1); M13 stays data-only.
 - Save: new defs 19..54 fit the existing `[2]u32` seen/journal/wary masks
-  (`def.zig:151-158`; `save_scan.maskBitsValid` allows bits 0..63). No new
+  (`def.zig:154-158`; `save_scan.maskBitsValid` allows bits 0..63). No new
   persisted field and no `data_version` change; content stays `format=2`.
 
 **STOP — legend count needs a ruling.** D4 says the Legends page gets
