@@ -479,12 +479,7 @@ pub fn renderDock(v: *const View, sc: *Screen) void {
         _ = put(sc, 0, 11, "New journal entry - [J]ournal");
     }
     _ = put(sc, 0, 12, "Hint: Hull persists between trips; dock Rest is safe.");
-    if (v.save_ok) {
-        _ = put(sc, 0, 13, "[Esc] Save");
-    } else {
-        var sx = put(sc, 0, 13, "[Esc] Save - ");
-        _ = put(sc, sx, 13, v.save_block);
-    }
+    _ = put(sc, 0, 13, "[Esc] Menu");
     _ = put(sc, 0, 14, "[?] Help  [J]ournal");
 }
 

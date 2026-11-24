@@ -254,7 +254,7 @@ pub fn saveToSlot(g: *const def.GameState, dir: []const u8, slot: i32) SaveOutco
     return SaveOutcome{ .ok = true, .text = savedSlotText(slot) };
 }
 
-// Esc at the dock: save to the active slot from options.cfg.
+// Save to the active slot from options.cfg (the Esc menu's [S]ave action).
 pub fn saveTo(g: *const def.GameState, dir: []const u8) SaveOutcome {
     return saveToSlot(g, dir, readSaveSlot(dir));
 }

@@ -118,7 +118,8 @@ fn tDockLines() bool {
     if (!contains(text, "Luminescence 0(E0)")) return false;
     if (!contains(text, "Tools owned: 0  Selected: none")) return false;
     if (!contains(text, "[R]efine [U]pgrade [C]raft [B]uy [E]quip [T] Rest [D]epart [Q]uit")) return false;
-    if (!contains(text, "[Esc] Save")) return false;
+    if (!contains(text, "[Esc] Menu")) return false;
+    if (contains(text, "[Esc] Save")) return false;
     if (contains(text, "not yet")) return false;
     return true;
 }
@@ -133,7 +134,9 @@ fn tDockSaveBlockedLine() bool {
     render.renderDock(&v, &sc);
     var buf: [8192]u8 = undefined;
     const text = render.dump(&sc, buf[0..]);
-    return contains(text, "[Esc] Save - Cannot save during a fight.");
+    if (!contains(text, "[Esc] Menu")) return false;
+    if (contains(text, "[Esc] Save")) return false;
+    return !contains(text, "Cannot save during a fight.");
 }
 
 fn tDockSubmenus() bool {
