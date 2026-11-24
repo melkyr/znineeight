@@ -2624,3 +2624,125 @@ Total audio file bytes: 4,211,770 (4,211,550 data bytes). All five live under
 `cp -R "$ASSETS" "$OUT/assets"`; Task 0 adds a post-staging assertion that
 `$OUT/assets/audio/ambient.wav` exists, so the WAVs land beside the exe. The
 generator is **not** committed.
+
+### M13 amendment review (M12 Task 6)
+
+Reviewed `2026-11-12-undersanded-m13-t234-content-plan.md` at `5101d648`
+against the landed schema/loader/validator/content and spec §21/§25/§30/§36/
+§38 (P12/P20/P22/P28/P29/P31/P32). Verdict: **amendment required**. The static
+capacities fit, but several landed couplings reject or hide the planned rows
+and text; one **STOP** remains (legend count). No design change is proposed, no
+M13 plan/code is edited here, and no save-format bump is needed.
+
+**Capacities verified (no amendment).**
+- `MAX_CREATURES=56` (`def.zig:6`): shipped 19 (`data.z98:6-24`) + 30–36 =
+  49–55. The boss stays load-order **18** (id 17, `data.z98:24`); M13 must
+  append rows after index 18 and never insert/reorder (spec §25.2;
+  `data.z98:2`).
+- Zone/phase masks: `zone_mask < 4096` (bits 0..11) and `phase_mask` 1..3
+  (`validate.zig:93-104`). T2–T4 use zone bits 3..7 (Z4–Z8 = indices 3..7);
+  boss bit 8.
+- `MAX_RULES=96` (`def.zig:14`): 7 shipped + ~2/row × 30–36 ≈ 67–79; the
+  ledger must keep the total ≤96. `MAX_ENCOUNTER=24` per zone/phase
+  (`def.zig:16`; `data_schema.zig:309-318`); the current busiest bucket has 8.
+- `MAX_DROP_LINES=6` (the boss already uses 5), `MAX_PARTS=14` (9 base + ≤3
+  keystone = 12; `validate.zig:22` allows 0..13), `MAX_TOOLS=8` (7 shipped),
+  `MAX_MATERIALS=10` (7), `MAX_COSMETICS=12` (12 shipped). No row additions
+  are needed for tools/upgrades/cosmetics.
+- `[text]` caps are sufficient: 51 keys / 9,044 bytes now; +36 journal, +3
+  legend and +5 zone ≈ 95 keys / 17–20 KB vs `MAX_TEXT_KEYS=256` /
+  `MAX_TEXT_BYTES=49152`. `Tables` is already full-game fixed size.
+- Assets: M13 authors no A/V/F rows. `assets.A_COUNT=26` / `V_COUNT=12`
+  (`assets.zig:23-24`), 11 bases and the `BASE_DEFS` demo ids
+  (`assets.zig:64-77`). Keep every new row inside families 1..13 / the 11
+  frozen bases; invented rare names are recolor+overlay only (spec §21.1).
+  M14 owns `BASE_DEFS`/manifest extension and the five backgrounds.
+
+**Required amendments (landed code rejects/hides M13 content).**
+1. **One-shot rule mask is 32-bit.** `FightState.rule_consumed` is `u32`
+   (`def.zig:127`), `behavior.ruleFire` drops any `bit >= 32`
+   (`behavior.zig:86-89`), and `fight.zig:373,388` passes the **global** rule
+   index. Shipped rules end at index 6, so M13's 26th new one-shot rule
+   (global 32) silently stops firing (discharge, threshold flee,
+   `MISS_STRIKE`, `HULL_DMG`). Required: widen to `[3]u32` (96 bits) with
+   word/bit indexing in `ruleFire`; update `ruletest` literals/tests.
+   `FightState` is never saved (`save_ux.canSave` blocks mid-fight), so
+   **no save bump**.
+2. **`[text]` journal vocabulary stops at 19.** `data_schema.textKeyKnown`
+   caps `journal.1..19` (`data_schema.zig:335-338`), but §18 requires one
+   entry per creature and `journal.journalKey` keys
+   `journal.<def_index+1>` (`journal.zig:141-153`). New rows at indices
+   19..54 need `journal.20..55`. Required: extend to `journal.1..MAX_CREATURES`
+   (56) in `data_schema.zig` and spec §25.10. Key/byte caps still fit.
+3. **`[text]` legend vocabulary stops at 2.** `textKeyKnown` caps
+   `legend.1..2` (`data_schema.zig:339-342`); M13 Task 2 needs the 3 Named.
+   Required: `legend.1..5` (2 T1 + 3 T2–T4) — see the STOP before authoring.
+4. **Journal screen only lists 19.** `render_term.renderJournal` loops
+   `d < creatures.defCount() and d < 19` and prints `[1-9,a-j]`
+   (`render_term.zig:804-825`); `nav.journalStep` maps only `1-9/a-j`
+   (`nav.zig:619-623`). Entries 20–55 would be unreachable. Required: page/
+   scroll the list over `defCount()` and extend/replace the key map; update
+   `journal_test`/`nav_test`.
+5. **New keystone parts are not recognized.** `items.isKeystone` is hardcoded
+   to parts 8/9 (`items.zig:27-30`), so Cargo would treat a new keystone as the
+   primary line (`expedition.zig:140-158`) and the Derelict Hoard could
+   jettison it (`boss.zig:198-210`). `render_term.partName` also only names
+   1..9 (`render_term.zig:684-697`) → "Unknown Part". Required: recognize
+   parts 8..12 (or a table) and add names. `validate.zig` already permits part
+   0..13, and `COST_KIND_MAX=9` keeps 10..12 drop-only, preserving the 111+2
+   economy.
+6. **Compiled fallback accessors are fixed to 19/3 zones.**
+   `creatures_t1.defAt` switches cases 0..18 (`creatures_t1.zig:71-92`) while
+   `fallback_rows.DEFS` is regenerated from `data.z98`; and
+   `tables_t1.fallbackRows` switches only zones 0..2 (`tables_t1.zig:22-38`)
+   while `data_fallback.buildFallback` calls it for all 12
+   (`data_fallback.zig:173-225`). After M13, fallback/test paths panic on
+   def_index ≥19 and see Z4–Z8 as empty (`tLoadMatchesFallback` then fails).
+   Required: index `DEFS`/extend the switch and return
+   `fallback.ENCOUNTERS[zone][phase]` for every zone; regenerate
+   `fallback_rows.zig`.
+7. **Sim harness cannot express the M13 loadouts.** `undtool` parses only
+   `--sim/--creature/--seed/--hull` (`undtool.zig:552-596`);
+   `sim.runSimDef` sets only hull (`sim.zig:120-121`), leaving player Speed
+   10/tool 0, and never calls `boss.startBoss`, so `boss_axis`/`boss_variant`
+   stay 0 (Armor). Task 4's "band's realistic tool load" and boss gate
+   (Hull 150 + Steel Plate, Speed 15, Precision 15, max Hull) cannot be
+   produced as written. Required: add loadout/variant inputs (or a dedicated
+   boss-policy entry) and record both hull points; no save change.
+8. **Tier bands are not in `validate.zig`.** It checks only broad ranges
+   (`role` 1..4, `family` 1..13, sale ≥0, subdue 0..100 or −1 boss;
+   `validate.zig:85-144`), with no tier field/HP/Attack/sale band. Task 1's
+   "validation: scaling bands, subdue roles, sale ranges" must be a content
+   test keyed by the ledger/zone band in `tier_m13_content.sh`, not a new
+   generic schema field.
+9. **Goldens/count tests will fail until extended:**
+   `tests/fixtures/defs_golden.txt` (append 30–36 defs, rules, text keys);
+   `data_load_test.zig` (`text_count==51`, `defCount()==19`);
+   `data_content_test.zig` (`defs_19`, `rules_7`);
+   `content_test.zig` (`DEFS.len`/`EXPECTED_* == 19`);
+   `encounter_test.zig`/`fight_test.zig`/`ui_test.zig`/`bind_test.zig`/
+   `world_test.zig` (19/`DEFS.len` asserts); and `journal_test.zig`
+   (`boss = defCount()-1` must become 18, its 19-key loop the new max).
+   Task 5 must run every prior tier, not only the new content test.
+
+**Stale wording / no-conflict checks.**
+- M13 Task 3's `economy_full.md` is `tests/fixtures/economy_full.md` (it
+  exists); the plan omits the path.
+- "MAX_RULES=96 (spec §25.1 amended)" — §25.1 already says 96; no amendment
+  is needed for the number, only the 32-bit consumed mask above.
+- Boss/score/boat/overlays/options/cues need no M13 change. The boss remains
+  index 18 / id17 / `journal.19`; new rows append after it. M12 `[options]`
+  keys and `CUE_*` ids are untouched; new creature fights reuse
+  HIT/SUBDUE/KILL.
+- "Unique silhouette" for rares means recolor+overlay within the frozen
+  family base, not new A rows (spec §21.1); M13 stays data-only.
+- Save: new defs 19..54 fit the existing `[2]u32` seen/journal/wary masks
+  (`def.zig:151-158`; `save_scan.maskBitsValid` allows bits 0..63). No new
+  persisted field and no `data_version` change; content stays `format=2`.
+
+**STOP — legend count needs a ruling.** D4 says the Legends page gets
+"2 entries per tier band"; §18 says T2–T4 Named creatures add entries; M13
+Task 2 says "the 3 Named". T2–T4 each have one Named, so this review assumes
+3 new entries (`legend.3..5`, 5 total). If D4's literal 2-per-band is binding,
+M13 needs 6 new entries (`legend.1..8`) and Task 2/ledger must change. Author
+no legend rows until ruled; the other M13 tasks are unblocked.
