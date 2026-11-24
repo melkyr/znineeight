@@ -19,6 +19,7 @@ const render = @import("render_term.zig");
 const art = @import("render_art.zig");
 const assets = @import("assets.zig");
 const audio = @import("audio.zig");
+const pause_flow = @import("pause_flow.zig");
 const creatures = @import("creatures_t1.zig");
 const journal = @import("journal.zig");
 const expedition = @import("expedition.zig");
@@ -27,6 +28,19 @@ const paths = @import("paths.zig");
 const perf = @import("perf.zig");
 
 const IDLE_WAIT_MS: u32 = 250;
+const PAUSE_TEXT: []const u8 = "Paused - [C]ontinue";
+
+// Window input kinds returned by nextWindowInput. Focus transitions are real
+// events: they are returned to the caller and never swallowed here (M12).
+pub const INPUT_KEY: i32 = 0;
+pub const INPUT_CLOSE: i32 = 1;
+pub const INPUT_FOCUS_LOST: i32 = 2;
+pub const INPUT_FOCUS_GAINED: i32 = 3;
+
+pub const InputEvent = struct {
+    kind: i32,
+    key: input.Key,
+};
 
 var g_perf: perf.Perf = undefined;
 var g_perf_buf: [256]u8 = undefined;
@@ -101,31 +115,44 @@ fn sampleFrame(perf_on: bool, t0: u64, freq: u64) void {
     perf.addTicks(&g_perf, t1 - t0, freq);
 }
 
-// Wait for one usable key/close. Close returns null. Mouse clicks in the live
-// art fight hit-test the exported button rects and synthesize S/R/E/F. This
-// loop owns no tween; a future tween would poll at 16 ms instead of the idle
-// 250 ms.
-fn readWindowKey(g: *gfx.Gfx, fight_art: bool) ?input.Key {
+// Wait for one window event. Close, focus transitions and keys are returned;
+// focus is never swallowed so the pause owner can stop audio and freeze logic.
+// Mouse clicks in the live art fight hit-test the exported button rects and
+// synthesize S/R/E/F. Resize and non-left mouse events are ignored (M12 owns
+// windowing). This loop owns no tween; a future tween would poll at 16 ms
+// instead of the idle 250 ms.
+fn emptyKey() input.Key {
+    return input.Key{ .ch = 0, .code = 0 };
+}
+
+pub fn nextWindowInput(g: *gfx.Gfx, fight_art: bool) InputEvent {
     while (true) {
         if (!gfx.gfxWaitEvent(g, IDLE_WAIT_MS)) continue;
         var ev: gfx.Event = undefined;
         if (!gfx.gfxPollEvent(g, &ev)) continue;
-        if (ev.kind == .close) return null;
+        if (ev.kind == .close) {
+            return InputEvent{ .kind = INPUT_CLOSE, .key = emptyKey() };
+        }
+        if (ev.kind == .focus_lost) {
+            return InputEvent{ .kind = INPUT_FOCUS_LOST, .key = emptyKey() };
+        }
+        if (ev.kind == .focus_gained) {
+            return InputEvent{ .kind = INPUT_FOCUS_GAINED, .key = emptyKey() };
+        }
         if (ev.kind == .key_down) {
-            if (keyFromEvent(&ev)) |k| return k;
+            if (keyFromEvent(&ev)) |k| return InputEvent{ .kind = INPUT_KEY, .key = k };
             continue;
         }
         if (ev.kind == .mouse_down and fight_art) {
             const idx = art.hitButton(@intCast(i32, ev.px), @intCast(i32, ev.py));
-            if (idx == 0) return input.Key{ .ch = 's', .code = 0 };
-            if (idx == 1) return input.Key{ .ch = 'r', .code = 0 };
-            if (idx == 2) return input.Key{ .ch = 'e', .code = 0 };
-            if (idx == 3) return input.Key{ .ch = 'f', .code = 0 };
+            if (idx == 0) return InputEvent{ .kind = INPUT_KEY, .key = input.Key{ .ch = 's', .code = 0 } };
+            if (idx == 1) return InputEvent{ .kind = INPUT_KEY, .key = input.Key{ .ch = 'r', .code = 0 } };
+            if (idx == 2) return InputEvent{ .kind = INPUT_KEY, .key = input.Key{ .ch = 'e', .code = 0 } };
+            if (idx == 3) return InputEvent{ .kind = INPUT_KEY, .key = input.Key{ .ch = 'f', .code = 0 } };
             continue;
         }
-        // resize/focus and non-left mouse are ignored (M12 owns windowing).
     }
-    return null;
+    return InputEvent{ .kind = INPUT_CLOSE, .key = emptyKey() };
 }
 
 fn artMode(g: *def.GameState, p: ?*px.Gfx) bool {
@@ -212,24 +239,53 @@ pub fn bootGfx(win: *gfx.Gfx, gs: *def.GameState, dir: []const u8,
     g_win = win;
     var screen = nav.bootReset(gs, dir);
     var st = nav.initState();
+    var pause = pause_flow.init();
+    var pause_drawn = false;
     var sc: render.Screen = undefined;
     var msg: [256]u8 = undefined;
     var msg_len: usize = 0;
     const freq = time.highResFreq();
 
     while (true) {
-        gs.screen = screen;
-        nav.bootDraw(gs, &st, screen, &sc);
-        if (msg_len > 0) setRow29(&sc, msg[0..msg_len]);
+        const paused = pause_flow.isPaused(&pause);
+        if (!paused or !pause_drawn) {
+            gs.screen = screen;
+            nav.bootDraw(gs, &st, screen, &sc);
+            if (paused) {
+                setRow29(&sc, PAUSE_TEXT);
+            } else if (msg_len > 0) {
+                setRow29(&sc, msg[0..msg_len]);
+            }
 
-        var t0: u64 = 0;
-        if (perf_on) t0 = time.highRes();
-        blitScreen(win, &sc);
-        sampleFrame(perf_on, t0, freq);
-        msg_len = 0;
+            var t0: u64 = 0;
+            if (perf_on) t0 = time.highRes();
+            blitScreen(win, &sc);
+            sampleFrame(perf_on, t0, freq);
+            if (!paused) msg_len = 0;
+            pause_drawn = paused;
+        }
 
-        const key = readWindowKey(win, false) orelse return false;
-        const out = nav.bootKey(gs, &st, dir, screen, key, msg[0..]);
+        const in = nextWindowInput(win, false);
+        if (in.kind == INPUT_CLOSE) return false;
+        if (in.kind == INPUT_FOCUS_LOST) {
+            _ = pause_flow.onFocusLost(&pause);
+            audio.ambientStop();
+            pause_drawn = false;
+            continue;
+        }
+        if (in.kind == INPUT_FOCUS_GAINED) {
+            pause_flow.onFocusGained(&pause);
+            continue;
+        }
+        if (pause_flow.isPaused(&pause)) {
+            if (pause_flow.resumeKey(&pause, @intCast(i32, in.key.ch))) {
+                audio.ambientStart();
+                pause_drawn = false;
+            }
+            continue;
+        }
+
+        const out = nav.bootKey(gs, &st, dir, screen, in.key, msg[0..]);
         msg_len = out.msg_len;
         screen = out.screen;
         if (out.done) return true;
@@ -249,6 +305,8 @@ pub fn navRunGfx(g: *def.GameState, px0: ?*px.Gfx, perf_on: bool) void {
     var dir_buf: [4096]u8 = undefined;
     const dir = paths.dataDirOrFallback(dir_buf[0..]);
     var st = nav.initState();
+    var pause = pause_flow.init();
+    var pause_drawn = false;
     var notice_buf: [256]u8 = undefined;
     var line_buf: [256]u8 = undefined;
     var notice_len: usize = 0;
@@ -256,14 +314,40 @@ pub fn navRunGfx(g: *def.GameState, px0: ?*px.Gfx, perf_on: bool) void {
     var quit_key = input.Key{ .ch = 0, .code = 0 };
 
     while (true) {
-        audio.update(g);
-        p_opt = drawScene(win, g, p_opt, &st, notice_buf[0..notice_len], perf_on);
-        notice_len = 0;
+        const paused = pause_flow.isPaused(&pause);
+        if (!paused) {
+            audio.update(g);
+            p_opt = drawScene(win, g, p_opt, &st, notice_buf[0..notice_len], perf_on);
+            notice_len = 0;
+            pause_drawn = false;
+        } else if (!pause_drawn) {
+            p_opt = drawScene(win, g, p_opt, &st, PAUSE_TEXT, perf_on);
+            pause_drawn = true;
+        }
 
         const fight_art = g.screen == def.SCREEN_FIGHT;
-        const raw_key = readWindowKey(win, fight_art) orelse return;
+        const in = nextWindowInput(win, fight_art);
+        if (in.kind == INPUT_CLOSE) return;
+        if (in.kind == INPUT_FOCUS_LOST) {
+            _ = pause_flow.onFocusLost(&pause);
+            audio.ambientStop();
+            pause_drawn = false;
+            continue;
+        }
+        if (in.kind == INPUT_FOCUS_GAINED) {
+            pause_flow.onFocusGained(&pause);
+            continue;
+        }
+        if (pause_flow.isPaused(&pause)) {
+            if (pause_flow.resumeKey(&pause, @intCast(i32, in.key.ch))) {
+                audio.ambientStart();
+                pause_drawn = false;
+            }
+            continue;
+        }
+
         var key: input.Key = undefined;
-        const filtered = input.filterKey(raw_key);
+        const filtered = input.filterKey(in.key);
         if (filtered) |k| {
             key = k;
         } else {

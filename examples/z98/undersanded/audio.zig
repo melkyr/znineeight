@@ -13,6 +13,7 @@ const paths = @import("paths.zig");
 const PATH_BUF: usize = 512;
 
 var g_started: bool = false;
+var g_ambient_running: bool = false;
 var g_flow: flow.Flow = flow.Flow{ .ambient_started = false, .hit_next = 0 };
 var g_ambient: ?*std_audio.Buffer = null;
 var g_hit0: ?*std_audio.Buffer = null;
@@ -49,7 +50,27 @@ pub fn start(exe_dir: []const u8) void {
     g_bosskill = loadCue(exe_dir, "bosskill.wav");
 
     if (flow.takeAmbient(&g_flow)) {
-        if (g_ambient) |b| std_audio.audioPlay(b, true);
+        if (g_ambient) |b| {
+            std_audio.audioPlay(b, true);
+            g_ambient_running = true;
+        }
+    }
+}
+
+// Focus pause: stop the ambient loop without touching the transient cue buffers.
+pub fn ambientStop() void {
+    if (g_ambient) |b| std_audio.audioStop(b);
+    g_ambient_running = false;
+}
+
+// Resume: restart the ambient loop at most once, and only while audio is open.
+// The cue replay protocol inside std_audio rewinds a previously played buffer.
+pub fn ambientStart() void {
+    if (!g_started) return;
+    if (g_ambient_running) return;
+    if (g_ambient) |b| {
+        std_audio.audioPlay(b, true);
+        g_ambient_running = true;
     }
 }
 
@@ -70,6 +91,7 @@ pub fn stop() void {
     g_kill = null;
     g_bosskill = null;
     g_started = false;
+    g_ambient_running = false;
     g_flow = flow.init();
 }
 
