@@ -52,6 +52,7 @@ fn newGame() def.GameState {
     g.fight.def_index = -1;
     g.fight.outcome = -1;
     g.fight.hull = 0;
+    g.cue_mask = 0;
     return g;
 }
 
@@ -869,6 +870,65 @@ fn tKillAwardsAndRenews() bool {
     return true;
 }
 
+fn tCueSubdue() bool {
+    var g = realSubdue(REAL_SEED);
+    if (g.fight.outcome != def.OUT_SUBDUE) return false;
+    if ((g.cue_mask & def.CUE_SUBDUE) == 0) return false;
+    if ((g.cue_mask & def.CUE_KILL) != 0) return false;
+    if ((g.cue_mask & def.CUE_BOSSKILL) != 0) return false;
+    return true;
+}
+
+fn tCueKill() bool {
+    var g = startReal(REAL_SEED, 0);
+    g.cue_mask = 0;
+    driveReal(&g, def.ACT_STRIKE);
+    if (g.fight.outcome != def.OUT_KILL) return false;
+    if ((g.cue_mask & def.CUE_KILL) == 0) return false;
+    if ((g.cue_mask & def.CUE_SUBDUE) != 0) return false;
+    if ((g.cue_mask & def.CUE_BOSSKILL) != 0) return false;
+    return true;
+}
+
+fn tCueOverkill() bool {
+    var g = startReal(OVERKILL_SEED, 0);
+    g.cue_mask = 0;
+    driveReal(&g, def.ACT_STRIKE);
+    if (g.fight.outcome != def.OUT_OVERKILL) return false;
+    if ((g.cue_mask & def.CUE_KILL) == 0) return false;
+    if ((g.cue_mask & def.CUE_SUBDUE) != 0) return false;
+    if ((g.cue_mask & def.CUE_BOSSKILL) != 0) return false;
+    return true;
+}
+
+fn tCueSilentOnPlayerFlee() bool {
+    var g = startReal(REAL_SEED, 0);
+    g.cue_mask = 0;
+    expedition.expeditionStep(&g, def.ACT_FLEE);
+    if (g.fight.outcome != def.OUT_PLAYER_FLED) return false;
+    return g.cue_mask == 0;
+}
+
+fn tCueSilentOnAscent() bool {
+    var g = startReal(REAL_SEED, 0);
+    g.cue_mask = 0;
+    g.fight.hull = 0;
+    expedition.expeditionStep(&g, expedition.EXP_REST);
+    if (g.fight.def_index != def.NO_FIGHT) return false;
+    return g.cue_mask == 0;
+}
+
+fn tCueSilentOnCreatureFlee() bool {
+    var g = startReal(REAL_SEED, 0);
+    g.cue_mask = 0;
+    fleeCreature(&g);
+    if (g.fight.outcome != def.OUT_CREATURE_FLED) return false;
+    expedition.expeditionStep(&g, expedition.EXP_SURFACE);
+    const settle: i32 = def.CUE_SUBDUE | def.CUE_KILL | def.CUE_BOSSKILL;
+    if ((g.cue_mask & settle) != 0) return false;
+    return true;
+}
+
 fn tRoughSleepCarriesIntoFight() bool {
     var g = newGame();
     g.world.hull = 50;
@@ -1134,6 +1194,12 @@ pub fn main() void {
     report("subdue_loot_before_choice_pending_guard", tSubdueSettlesBeforeChoice());
     report("depart_clears_previous_secured_log", tDepartClearsSecuredLog());
     report("kill_awards_drops_and_renews", tKillAwardsAndRenews());
+    report("cue_subdue_raised", tCueSubdue());
+    report("cue_kill_raised", tCueKill());
+    report("cue_overkill_raised", tCueOverkill());
+    report("cue_silent_on_player_flee", tCueSilentOnPlayerFlee());
+    report("cue_silent_on_ascent", tCueSilentOnAscent());
+    report("cue_silent_on_creature_flee", tCueSilentOnCreatureFlee());
     report("rough_sleep_carries_into_next_fight", tRoughSleepCarriesIntoFight());
     report("depart_parks_no_fight_state", tDepartParksNoFight());
     report("secured_line_no_entry_empty", tSecuredNoEntryEmpty());

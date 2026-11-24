@@ -20,6 +20,7 @@ const tools = @import("../tools.zig");
 const world = @import("../world.zig");
 const creatures = @import("../creatures_t1.zig");
 const render = @import("../render_term.zig");
+const cue_cases = @import("fight_cue_cases.zig");
 
 var fails: usize = 0;
 
@@ -1443,6 +1444,7 @@ fn tBlindArmedAndMissCopy() bool {
     return msgTextIs(&miss, def.MSG_BLIND, "Blinded - your Strike misses.");
 }
 
+
 fn tInkArmedAndForcedNames() bool {
     var d = creatures.defAt(15);
     d.hp = 1000;
@@ -1967,6 +1969,9 @@ pub fn main() void {
     report("equip_refusal_copy_exact", tEquipRefusalCopy());
     report("tool_break_logs_at_hull_hit", tToolBreakLogsAtHullHit());
     report("blind_armed_and_miss_copy", tBlindArmedAndMissCopy());
+    report("strike_landed_raises_hit", cue_cases.landed());
+    report("strike_zero_damage_armor_raises_hit", cue_cases.zeroArmor());
+    report("strike_miss_no_hit", cue_cases.miss());
     report("ink_armed_and_forced_names", tInkArmedAndForcedNames());
     report("phase_hud_solid_phase", tPhaseHudLabels());
     report("counter_suppressions_log_once", tCounterSuppressionsOnce());

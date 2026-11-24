@@ -106,6 +106,7 @@ pub fn newGame(s: *def.GameState) void {
     s.last_event = def.EV_NONE;
     s.last_event_def = 0;
     s.last_event_value = 0;
+    s.cue_mask = 0;
 }
 
 pub fn startFight(s: *def.GameState, def_index: i32) void {
@@ -130,6 +131,7 @@ pub fn startFight(s: *def.GameState, def_index: i32) void {
     s.last_event = def.EV_NONE;
     s.last_event_def = 0;
     s.last_event_value = 0;
+    s.cue_mask = 0;
 
     var d = creatures.defAt(def_index);
     fight.startFightDef(s, def_index, &d, creatures.rules());

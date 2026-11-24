@@ -197,6 +197,8 @@ pub const GameState = struct {
     last_event: i32,
     last_event_def: i32,
     last_event_value: i32,
+    // M12 transient audio cue bits; consumed and cleared by the GUI frame loop.
+    cue_mask: i32,
 };
 
 // One bounded fight-log append (spec §25.3). Shared so the tool lifecycle can
@@ -306,6 +308,13 @@ pub const EV_HUNT_EMPTY: i32 = 13;
 pub const EV_RELEASED: i32 = 14;
 pub const EV_SOLD: i32 = 15;
 pub const EV_BOSS_LOCKED: i32 = 16;
+
+// ---- Transient audio cue bits (M12) ---------------------------------------
+
+pub const CUE_HIT: i32 = 1;
+pub const CUE_SUBDUE: i32 = 2;
+pub const CUE_KILL: i32 = 4;
+pub const CUE_BOSSKILL: i32 = 8;
 
 pub const BAR_NONE: i32 = 0;
 pub const BAR_STRIKE: i32 = 1;

@@ -18,6 +18,7 @@ const input = @import("input.zig");
 const render = @import("render_term.zig");
 const art = @import("render_art.zig");
 const assets = @import("assets.zig");
+const audio = @import("audio.zig");
 const creatures = @import("creatures_t1.zig");
 const journal = @import("journal.zig");
 const expedition = @import("expedition.zig");
@@ -255,6 +256,7 @@ pub fn navRunGfx(g: *def.GameState, px0: ?*px.Gfx, perf_on: bool) void {
     var quit_key = input.Key{ .ch = 0, .code = 0 };
 
     while (true) {
+        audio.update(g);
         p_opt = drawScene(win, g, p_opt, &st, notice_buf[0..notice_len], perf_on);
         notice_len = 0;
 
