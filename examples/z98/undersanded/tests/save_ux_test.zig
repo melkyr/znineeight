@@ -429,7 +429,7 @@ fn tMenuScreen() bool {
     if (!contains(text, "UNDERSANDED  MAIN MENU")) return false;
     if (!contains(text, "[C]ontinue")) return false;
     if (!contains(text, "[N]ew Game")) return false;
-    if (!contains(text, "[O]ptions (unavailable until M12)")) return false;
+    if (!contains(text, "[O]ptions")) return false;
     if (!contains(text, "[Q]uit")) return false;
     return true;
 }

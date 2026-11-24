@@ -1106,7 +1106,7 @@ pub fn renderMenu(sc: *Screen) void {
     _ = put(sc, 0, 0, "UNDERSANDED  MAIN MENU");
     _ = put(sc, 2, 3, "[C]ontinue");
     _ = put(sc, 2, 4, "[N]ew Game");
-    _ = put(sc, 2, 5, "[O]ptions (unavailable until M12)");
+    _ = put(sc, 2, 5, "[O]ptions");
     _ = put(sc, 2, 6, "[Q]uit");
     _ = put(sc, 0, ROWS - 1, "[?] Help");
 }

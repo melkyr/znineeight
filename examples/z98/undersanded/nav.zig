@@ -658,7 +658,11 @@ fn escJournalStep(g: *def.GameState, st: *NavState, key: input.Key) i32 {
     return journalStep(g, st, key);
 }
 
-fn escMenuNav(g: *def.GameState, st: *NavState, key: input.Key) i32 {
+fn escMenuStep(g: *def.GameState, st: *NavState, key: input.Key) i32 {
+    if (isActionKey(key, options.ACTION_HELP)) {
+        st.help_page = journal.helpPageNumber(def.NAV_ESC_MENU);
+        return setScreen(g, def.NAV_ESC_MENU);
+    }
     if (isEsc(key)) return escBack(g, st);
     if (isChar(key, 'j')) {
         st.journal_sel = 0;
@@ -682,28 +686,11 @@ fn escMenuIntercept(g: *def.GameState, st: *NavState, dir: []const u8,
         const decision = save_ux.quitDecision(g, dir, key.ch);
         return NavIntercept{ .handled = true, .quit = decision.quit, .msg = decision.text };
     }
-    if (isEsc(key)) {
-        _ = escBack(g, st);
+    if (isActionKey(key, options.ACTION_HELP)) {
+        _ = escMenuStep(g, st, key);
         return NavIntercept{ .handled = true, .quit = false, .msg = "" };
     }
     const c = lower(key.ch);
-    if (c == 'j') {
-        st.journal_sel = 0;
-        _ = setScreen(g, def.NAV_JOURNAL);
-        return NavIntercept{ .handled = true, .quit = false, .msg = "" };
-    }
-    if (c == 'm') {
-        if (expedition.isInFight(g)) {
-            return NavIntercept{
-                .handled = true,
-                .quit = false,
-                .msg = "The map is unavailable during a fight.",
-            };
-        }
-        st.esc_from = ESC_FROM_NONE;
-        _ = setScreen(g, def.NAV_MAP);
-        return NavIntercept{ .handled = true, .quit = false, .msg = "" };
-    }
     if (c == 's') {
         if (save_ux.canSave(g)) |reason| {
             return NavIntercept{ .handled = true, .quit = false, .msg = reason };
@@ -715,7 +702,10 @@ fn escMenuIntercept(g: *def.GameState, st: *NavState, dir: []const u8,
         st.esc_quit_pending = 1;
         return NavIntercept{ .handled = true, .quit = false, .msg = save_ux.QUIT_PROMPT };
     }
-    return NavIntercept{ .handled = true, .quit = false, .msg = "" };
+    _ = escMenuStep(g, st, key);
+    var msg: []const u8 = "";
+    if (st.field_msg_len > 0) msg = st.field_msg[0..st.field_msg_len];
+    return NavIntercept{ .handled = true, .quit = false, .msg = msg };
 }
 
 // §19/§38 P31: defeat -> credits -> score -> dock. Only C advances from
@@ -756,7 +746,7 @@ fn navStepInner(g: *def.GameState, st: *NavState, key: input.Key) i32 {
     if (g.screen == def.NAV_JOURNAL and st.esc_from != ESC_FROM_NONE) {
         return escJournalStep(g, st, key);
     }
-    if (g.screen == def.NAV_ESC_MENU) return escMenuNav(g, st, key);
+    if (g.screen == def.NAV_ESC_MENU) return escMenuStep(g, st, key);
     if (isEsc(key) and canOpenEscMenu(g)) return openEscMenu(g, st);
 
     // (1) A live fight consumes the key through the fight key map, then the
@@ -1085,8 +1075,9 @@ pub fn navQuitKey(g: *const def.GameState, st: *const NavState, key: input.Key) 
 }
 
 // Shared interception used by both navRun (stdout) and navRunGfx (window):
-// help owns the next key, dock Esc saves, dock Q arms the save/quit prompt.
-// answer carries the second key only when navQuitKey returned true.
+// help owns the next key, dock Esc opens the Esc menu, and dock Q arms the
+// save/quit prompt. answer carries the second key only when navQuitKey
+// returned true.
 pub fn navIntercept(g: *def.GameState, st: *NavState, dir: []const u8,
     key: input.Key, answer: ?input.Key) NavIntercept {
     navClearFieldMsg(st);

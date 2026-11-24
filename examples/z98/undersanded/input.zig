@@ -73,18 +73,24 @@ fn mapModal(k: Key) ?def.Action {
 }
 
 fn mapFight(k: Key) ?def.Action {
-    if (options.keyMatches(options.ACTION_STRIKE, k.ch) or isChar(k, '1')) {
+    // Configured binds win over the fixed 1-4 aliases, so a digit rebind is not
+    // shadowed by another action's alias.
+    if (options.keyMatches(options.ACTION_STRIKE, k.ch)) {
         return def.Action{ .kind = def.ACT_STRIKE, .arg = 0 };
     }
-    if (options.keyMatches(options.ACTION_RESTRAIN, k.ch) or isChar(k, '2')) {
+    if (options.keyMatches(options.ACTION_RESTRAIN, k.ch)) {
         return def.Action{ .kind = def.ACT_RESTRAIN, .arg = 0 };
     }
-    if (options.keyMatches(options.ACTION_EQUIPMENT, k.ch) or isChar(k, '3')) {
+    if (options.keyMatches(options.ACTION_EQUIPMENT, k.ch)) {
         return def.Action{ .kind = def.ACT_EQUIP, .arg = 0 };
     }
-    if (options.keyMatches(options.ACTION_FLEE, k.ch) or isChar(k, '4')) {
+    if (options.keyMatches(options.ACTION_FLEE, k.ch)) {
         return def.Action{ .kind = def.ACT_FLEE, .arg = 0 };
     }
+    if (isChar(k, '1')) return def.Action{ .kind = def.ACT_STRIKE, .arg = 0 };
+    if (isChar(k, '2')) return def.Action{ .kind = def.ACT_RESTRAIN, .arg = 0 };
+    if (isChar(k, '3')) return def.Action{ .kind = def.ACT_EQUIP, .arg = 0 };
+    if (isChar(k, '4')) return def.Action{ .kind = def.ACT_FLEE, .arg = 0 };
     return null;
 }
 

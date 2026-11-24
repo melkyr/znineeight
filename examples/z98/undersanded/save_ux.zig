@@ -1,8 +1,8 @@
 // save_ux.zig — UNDERSANDED M7 save UX + first run (spec §20, §32, §33).
 //
 // Pure decision helpers plus the small amount of file I/O the UX owns: the
-// read-only options.cfg slot reader, the Esc-at-dock save, and the fresh-install
-// initial save (world initialization, never an autosave).
+// options.cfg slot reader, the explicit save/quit decisions, and the
+// fresh-install initial save (world initialization, never an autosave).
 
 const arena_mod = @import("std_arena.zig");
 const file_mod = @import("std_file.zig");

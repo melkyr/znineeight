@@ -500,7 +500,8 @@ fn tMenuAvailability() bool {
     var b3: [8192]u8 = undefined;
     render.renderMenu(&sc);
     const legacy = render.dump(&sc, b3[0..]);
-    return contains(legacy, "[O]ptions (unavailable until M12)");
+    if (!contains(legacy, "[O]ptions")) return false;
+    return !contains(legacy, "unavailable");
 }
 fn tBootOptionsEntry() bool {
     cleanAll();
