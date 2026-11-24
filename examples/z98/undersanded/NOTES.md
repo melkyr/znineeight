@@ -2644,7 +2644,7 @@ M13 plan/code is edited here, and no save-format bump is needed.
   boss bit 8.
 - `MAX_RULES=96` (`def.zig:14`): 7 shipped + ~2/row × 30–36 ≈ 67–79; the
   ledger must keep the total ≤96. `MAX_ENCOUNTER=24` per zone/phase
-  (`def.zig:15`; `data_schema.zig:309-318`); the current busiest bucket has
+  (`def.zig:15`; `data_schema.zig:299-308`); the current busiest bucket has
   10 rows (Z2 day; Z2/Z3 night have 8), so the conclusion stands.
 - `MAX_DROP_LINES=6` (the boss already uses 5), `MAX_PARTS=14` (9 base + ≤3
   keystone = 12; `validate.zig:22` allows 0..13), `MAX_TOOLS=8` (7 shipped),
@@ -2742,7 +2742,7 @@ M13 plan/code is edited here, and no save-format bump is needed.
 - "Unique silhouette" for rares means recolor+overlay within the frozen
   family base, not new A rows (spec §21.1); M13 stays data-only.
 - Save: new defs 19..54 fit the existing `[2]u32` seen/journal/wary masks
-  (`def.zig:154-158`; `save_scan.maskBitsValid` allows bits 0..63). No new
+  (`def.zig:155-162`; `save_scan.maskBitsValid` allows bits 0..63). No new
   persisted field and no `data_version` change; content stays `format=2`.
 
 **STOP — legend count needs a ruling.** D4 says the Legends page gets
