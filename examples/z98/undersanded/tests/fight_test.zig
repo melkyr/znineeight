@@ -1972,6 +1972,7 @@ pub fn main() void {
     report("strike_landed_raises_hit", cue_cases.landed());
     report("strike_zero_damage_armor_raises_hit", cue_cases.zeroArmor());
     report("strike_miss_no_hit", cue_cases.miss());
+    report("decline_no_hit", cue_cases.decline());
     report("ink_armed_and_forced_names", tInkArmedAndForcedNames());
     report("phase_hud_solid_phase", tPhaseHudLabels());
     report("counter_suppressions_log_once", tCounterSuppressionsOnce());

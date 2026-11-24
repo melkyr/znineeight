@@ -97,3 +97,16 @@ pub fn miss() bool {
     var d = neutralDef();
     return strikeCase(&d, true, false);
 }
+
+// Declining the subdue prompt resumes the fight; it must raise no cue bit.
+pub fn decline() bool {
+    var d = neutralDef();
+    var s: def.GameState = undefined;
+    s.exp.seed = 98;
+    s.exp.fight_index = 0;
+    fight.startFightDef(&s, 0, &d, noRules());
+    s.cue_mask = 0;
+    s.screen = def.SCREEN_SUBDUE;
+    fight.step(&s, def.Action{ .kind = def.ACT_DECLINE, .arg = 0 }, &d, noRules());
+    return s.cue_mask == 0;
+}
