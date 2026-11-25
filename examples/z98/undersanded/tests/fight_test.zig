@@ -572,7 +572,7 @@ fn tT1RuleThresholdsPercentOfMax() bool {
     if (spark.discharge_th != discharge.cond_a) return false;
     if (spark.discharge_dmg != discharge.effect_a) return false;
 
-    var c_flee: u32 = 0;
+    var c_flee: [3]u32 = .{ 0, 0, 0 };
     // Not yet below 24 (including the old 30 boundary) -> no fire.
     if (behavior.ruleFire(flee, 31, 30, 100, 100, 1, &c_flee, 0) != null) return false;
     if (behavior.ruleFire(flee, 30, 29, 100, 100, 1, &c_flee, 0) != null) return false;
@@ -583,7 +583,7 @@ fn tT1RuleThresholdsPercentOfMax() bool {
     if (f.a != 1) return false;
     if (behavior.ruleFire(flee, 24, 23, 100, 100, 1, &c_flee, 0) != null) return false;
 
-    var c_dis: u32 = 0;
+    var c_dis: [3]u32 = .{ 0, 0, 0 };
     // Not yet below 45 (including the old 50 boundary) -> no fire.
     if (behavior.ruleFire(discharge, 51, 50, 100, 100, 1, &c_dis, 1) != null) return false;
     if (behavior.ruleFire(discharge, 50, 49, 100, 100, 1, &c_dis, 1) != null) return false;
