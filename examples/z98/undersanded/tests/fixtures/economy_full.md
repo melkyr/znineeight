@@ -1,8 +1,8 @@
 # UNDERSANDED — full-game economy projection (spec §17, §21.5)
 
-Projection only: no new content and no runtime numbers are defined here. The
-T1 rows are binding; the T2–T4 material is the §21.5 re-derivation envelope
-that M13 authors and M15 measures.
+Projection only: no runtime numbers are defined here. The §17 boat table is
+binding. The T2–T4 source rows are the M13 re-derivation; M15 measures pacing.
+The boat is global: **111 materials + Steel Fins ×2** across the whole run.
 
 ## §17 boat completion — all five axes to T3
 
@@ -21,48 +21,70 @@ Parts at E3 use the real yields (commons 3/part, deep 2/part, rounded up per
 material): `ceil(19/3)+ceil(6/3)+ceil(21/3)+ceil(5/2)+ceil(26/3)+ceil(26/3)+
 ceil(8/2) = 7+2+7+3+9+9+4 = 41`.
 
-## §17 cosmetic completion and T1 pacing
+## §21.5 full-game material sources (M13 re-derivation)
 
-12 items at an average 175 coins = **2,100 coins**. Common sale average 24 →
-**≈88 common sales ≈ 29 short expeditions ≈ 73 in-game days**. Rare sales and
-Oxygen accelerate this; full 100% remains **≈3 in-game months**.
+The boat cost stays fixed. Every material 1–7 keeps its T1 source above and
+gains at least one T2–T4 source; no material becomes unobtainable. IDs are the
+M13 creatures (load-order indices 19–51). The native
+`material_sources_t2_t4_deep_rare_each_band` case derives this coverage from
+the loaded `data.z98` rows and drop tables, not from this prose.
 
-## §21.5 full-game projection
+| Material | Part | T2 sources (Z4–Z5) | T3 sources (Z6–Z7) | T4 sources (Z8) |
+| :--- | --: | :--- | :--- | :--- |
+| Chitin | 1 | 20 Chitin Wrasse; 21 Kelp Jelly; 22 Sunken Barnacle; 24 Rust Ray; 25 Hollowmaw | 31 Trench Eel; 32 Abyssal Tuna; 33 Sunken Crab; 34 Hollow Jelly; 40 Bone Barnacle | 42 Hadal Eel; 43 Trench Tuna; 44 Hollow Crab; 51 Obsidian Barnacle |
+| Steel Plate | 2 | 23 Coral Perch; 24 Rust Ray; 28 Glass Fang; 29 Trench Wrasse | 32 Abyssal Tuna; 35 Pale Squid; 38 Ember Angler | 43 Trench Tuna; 46 Pressure Perch; 51 Obsidian Barnacle |
+| Gland | 3 | 25 Hollowmaw; 28 Glass Fang | 31 Trench Eel; 36 Gloomspine; 38 Ember Angler | 42 Hadal Eel; 45 Deep Jelly; 47 Duskcrown; 50 Sunless Angler |
+| Brine | 4 | 21 Kelp Jelly; 23 Coral Perch; 27 Neon Veil-Jelly; 30 Sunken Ghost-Ray | 34 Hollow Jelly; 35 Pale Squid; 37 Void Ray; 39 Mirror Squid | 45 Deep Jelly; 46 Pressure Perch; 48 Starfall Ray; 49 Voidglass Squid |
+| Coral | 5 | 20 Chitin Wrasse; 22 Sunken Barnacle; 26 Abyssal Kelp-Crab; 29 Trench Wrasse | 33 Sunken Crab; 36 Gloomspine; 40 Bone Barnacle; 41 Drowned Kelp | 44 Hollow Crab; 47 Duskcrown; 51 Obsidian Barnacle; 52 Trenchcrown |
+| Luminescence | 6 | 27 Neon Veil-Jelly (rare); 30 Sunken Ghost-Ray (rare) | 37 Void Ray (rare); 41 Drowned Kelp (rare) | 48 Starfall Ray (rare); 50 Sunless Angler (rare); 52 Trenchcrown (rare) |
+| Glass | 7 | 26 Abyssal Kelp-Crab (rare); 29 Trench Wrasse (rare) | 39 Mirror Squid (rare) | 49 Voidglass Squid (rare); 52 Trenchcrown (rare) |
 
-### Boat cost is global, not per-tier
+### Sale-price ladder (spec §21.3)
 
-The boat is one run-wide object: **111 materials + Steel Fins ×2 stays fixed**
-across T1–T4. T2–T4 creatures add higher-sale parts and keystones, never a
-second boat cost. M15 verifies full-run pacing with sims; M13 may re-derive
-source rows but may not change these totals.
+| Tier band | Sale range | Common average | Rare average | Common sales for 2,100 |
+| :--- | :--- | --: | --: | --: |
+| T1 | 10–70 | 24 | ≈58 | ≈88 |
+| T2 | 20–80 | 26 | 64 | ≈81 |
+| T3 | 30–90 | 39 | 76 | ≈54 |
+| T4 | 40–100 | 54 | 93 | ≈39 |
 
-### Sale bands (spec §21.3)
+The T2–T4 envelope is **20–100 coins**. Sale prices rise with tier, so
+cosmetic completion needs fewer common sales in late bands (≈88 at T1 →
+≈39 at T4). Rare sales and Oxygen accelerate this; full 100% is still
+**≈3 in-game months**.
 
-| Tier band | Sale range |
-| :--- | :--- |
-| T1 | 10–70 (common average 24) |
-| T2 | 20–80 |
-| T3 | 30–90 |
-| T4 | 40–100 |
+### Hunt-count estimates by band
 
-The T2–T4 envelope is **20–100 coins**. Because sale price rises with tier,
-cosmetic completion does not slow down in late tiers: the same 2,100-coin
-cosmetic total needs fewer sales at T3/T4 than the T1 calibration above.
+Planning estimates, not sims (M15 measures them). The boat needs 41 E3 parts /
+111 materials. Authored subdue drops average about 4.6–5.8 parts per hunt; the
+ranges add headroom for off-material parts, E0–E4 expertise refining, and deep
+loss below E5.
+
+| Band | Typical subdue parts | Boat hunts (111 materials) | Cosmetic common sales |
+| :--- | --: | --: | --: |
+| T1 | ~4.6 (3–6) | ~12–15 | ≈88 |
+| T2 (Z4–Z5) | ~4.8 (3–6) | ~11–14 | ≈81 |
+| T3 (Z6–Z7) | ~4.9 (3–6) | ~11–14 | ≈54 |
+| T4 (Z8) | ~5.8 (5–7) | ~10–13 | ≈39 |
+
+**Full-run estimate:** ~11–14 hunts to max the boat when the run mixes T2–T4
+sources (T1 stays the tutorial fallback), plus ≈39–81 common sales for the
+2,100-coin cosmetic set depending on the band mix. Dock phases are additional;
+day count remains the M15 measurement.
 
 ### Deep sources per band
 
-§21.5 requires every material to have ≥1 common source **or** ≥2 rare sources
-in the tier band that needs it, and the deep materials keep at least one rare
-source per relevant band. Projection (M13 fills the creature rows):
+Luminescence (Glow Polyp) and Glass (Glass Pane) stay rare-only. Each band
+keeps at least one rare source (the source table above lists them all):
 
-| Band | Luminescence | Glass | Other materials |
-| :--- | :--- | :--- | :--- |
-| T2 (Z4–Z5) | ≥1 rare source | ≥1 rare source | ≥1 common or ≥2 rare |
-| T3 (Z6–Z7) | ≥1 rare source | ≥1 rare source | ≥1 common or ≥2 rare |
-| T4 (Z8) | ≥1 rare source | ≥1 rare source | ≥1 common or ≥2 rare |
+| Band | Luminescence rare sources | Glass rare sources |
+| :--- | :--- | :--- |
+| T2 (Z4–Z5) | Neon Veil-Jelly (27); Sunken Ghost-Ray (30) | Abyssal Kelp-Crab (26); Trench Wrasse (29) |
+| T3 (Z6–Z7) | Void Ray (37); Drowned Kelp (41) | Mirror Squid (39) |
+| T4 (Z8) | Starfall Ray (48); Sunless Angler (50); Trenchcrown (52) | Voidglass Squid (49); Trenchcrown (52) |
 
-Deep parts remain renewable and never required by tools beyond the fixed boat
-cost, so the §17 totals (111 + 2) close for a full run.
+Deep parts remain renewable and are never tool/upgrade costs beyond the fixed
+boat, so the §17 totals (111 + 2) close for a full run.
 
 ## Pacing summary
 
@@ -73,7 +95,10 @@ cost, so the §17 totals (111 + 2) close for a full run.
 | Parts at E3 | 41 |
 | Cosmetics (coins) | 2,100 |
 | T1 common sales for cosmetics | ≈88 |
+| T2–T4 common sales for cosmetics | ≈39–81 |
+| Boat hunts, full run | ≈11–14 |
 | T1 short expeditions | ≈29 |
-| T1 in-game days | ≈73 |
+| T1 in-game days calibration | ≈73 |
 
 Full-run day count is **not** measured here; that is the M15 balance pass.
+

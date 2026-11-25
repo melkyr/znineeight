@@ -1,6 +1,7 @@
 // data_content_test.zig — native Linux assertions for the shipped M6/M8/M13
 // data.z98 content: table counts, Z1-Z8 encounter sums, the 12-zone cost/boss
-// ladder, the Derelict row, text count 92, and manual.1 (P24/P26/P33).
+// ladder, the Derelict row, text count 92, manual.1, and full-game material
+// source coverage from the landed rows/drops (P24/P26/P33, §17/§21.5).
 //
 // Build/run (repo root):
 //   "$ZIG" -fsafe -W -osl --output-dir "$OUT" \
@@ -19,6 +20,18 @@ const validate = @import("../validate.zig");
 const DATA_PATH = "examples/z98/undersanded/data.z98";
 
 const ZONE_COST: [def.MAX_ZONES]i32 = .{ 1, 2, 3, 3, 4, 4, 5, 5, 5, 0, 0, 0 };
+
+// M13 band boundaries by creature id (load-order 19-51). The coverage checks
+// read the loaded data.z98 defs/drops, never this fixture's prose.
+const ID_T1_LAST: i32 = 19;
+const ID_T2_FIRST: i32 = 20;
+const ID_T2_LAST: i32 = 30;
+const ID_T3_FIRST: i32 = 31;
+const ID_T3_LAST: i32 = 41;
+const ID_T4_FIRST: i32 = 42;
+const ID_T4_LAST: i32 = 52;
+const MATERIAL_MAX: i32 = 7;
+const ROLE_RARE: i32 = 3;
 
 var fails: usize = 0;
 var arena_buf: [256 * 1024]u8 = undefined;
@@ -122,6 +135,56 @@ fn bossRowFields(t: *const def.Tables) bool {
     return true;
 }
 
+fn defDropsPart(d: def.CreatureDef, part: i32) bool {
+    var k: usize = 0;
+    while (k < def.MAX_DROP_LINES) : (k += 1) {
+        if (d.sub[k].part == part and d.sub[k].count > 0) return true;
+        if (d.kill[k].part == part and d.kill[k].count > 0) return true;
+        if (d.over[k].part == part and d.over[k].count > 0) return true;
+    }
+    return false;
+}
+
+fn bandHasRareSource(t: *const def.Tables, first: i32, last: i32, part: i32) bool {
+    var i: i32 = 0;
+    while (i < t.def_count) : (i += 1) {
+        const d = t.defs[@intCast(usize, i)];
+        if (d.id < first or d.id > last) continue;
+        if (d.role != ROLE_RARE) continue;
+        if (defDropsPart(d, part)) return true;
+    }
+    return false;
+}
+
+// §17/§21.5: every material 1-7 is obtainable in T1 and in T2-T4, and the two
+// deep materials keep at least one rare source in every T2/T3/T4 band. Derived
+// from the loaded defs' real sub/kill/over drop lines.
+fn materialSourceCoverage(t: *const def.Tables) bool {
+    if (t.def_count != 52) return false;
+
+    var part: i32 = 1;
+    while (part <= MATERIAL_MAX) : (part += 1) {
+        var t1 = false;
+        var t234 = false;
+        var i: i32 = 0;
+        while (i < t.def_count) : (i += 1) {
+            const d = t.defs[@intCast(usize, i)];
+            if (!defDropsPart(d, part)) continue;
+            if (d.id <= ID_T1_LAST) t1 = true;
+            if (d.id >= ID_T2_FIRST and d.id <= ID_T4_LAST) t234 = true;
+        }
+        if (!t1 or !t234) return false;
+    }
+
+    part = 6;
+    while (part <= 7) : (part += 1) {
+        if (!bandHasRareSource(t, ID_T2_FIRST, ID_T2_LAST, part)) return false;
+        if (!bandHasRareSource(t, ID_T3_FIRST, ID_T3_LAST, part)) return false;
+        if (!bandHasRareSource(t, ID_T4_FIRST, ID_T4_LAST, part)) return false;
+    }
+    return true;
+}
+
 pub fn main() void {
     var arena = arena_mod.init(arena_buf[0..]);
     var t: def.Tables = undefined;
@@ -168,6 +231,7 @@ pub fn main() void {
     report("zones_12_cost_ladder", loaded and zoneCostLadder(&t));
     report("zone8_boss_only", loaded and zone8BossOnly(&t));
     report("boss_row_fields", loaded and bossRowFields(&t));
+    report("material_sources_t2_t4_deep_rare_each_band", loaded and materialSourceCoverage(&t));
     report("manual_1_present_nonempty", loaded and manualPresentNonEmpty(&t));
 
     if (fails != 0) os.exit(1);
