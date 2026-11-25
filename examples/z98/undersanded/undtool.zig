@@ -473,6 +473,7 @@ pub fn run(argc: i32, argv: [*][*]u8) void {
     var have_tool = false;
     var have_boss = false;
     var have_variant = false;
+    var have_prepared = false;
     var n_fights: i32 = 0;
     var seed0: u32 = 0;
     var hull: i32 = 100;
@@ -672,6 +673,8 @@ pub fn run(argc: i32, argv: [*][*]u8) void {
             have_tool = true;
         } else if (eq(a, "--boss")) {
             have_boss = true;
+        } else if (eq(a, "--prepared")) {
+            have_prepared = true;
         } else if (eq(a, "--variant")) {
             i += 1;
             if (i >= nargs) {
@@ -713,7 +716,7 @@ pub fn run(argc: i32, argv: [*][*]u8) void {
             have_save_roundtrip or have_emit_fallback or have_screen or have_sim or
             have_creature or have_seed or have_hull or have_play or have_fight or
             have_def or have_speed or have_precision or have_tool or have_boss or
-            have_variant)
+            have_variant or have_prepared)
         {
             fail("undtool: --validate-assets cannot be combined with other flags");
             return;
@@ -736,7 +739,7 @@ pub fn run(argc: i32, argv: [*][*]u8) void {
             have_save_roundtrip or have_emit_fallback or have_validate_assets or
             have_screen or have_sim or have_creature or have_seed or have_hull or
             have_def or have_speed or have_precision or have_tool or have_boss or
-            have_variant)
+            have_variant or have_prepared)
         {
             fail("undtool: --play/--fight cannot be combined with tool flags");
             return;
@@ -894,6 +897,7 @@ pub fn run(argc: i32, argv: [*][*]u8) void {
     if (have_tool) opts.tool = tool;
     if (have_boss) opts.boss = 1;
     if (have_variant) opts.variant = variant;
+    if (have_prepared) opts.prepared = 1;
 
     const r = sim.runSimOptions(index, n_fights, seed0, hull, opts);
 

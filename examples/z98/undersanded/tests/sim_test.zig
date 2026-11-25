@@ -97,10 +97,11 @@ fn tTraceMetrics() bool {
     return true;
 }
 
-// (b) No M2 def sets F_SHELL, so synthesize a shell copy of Mystic Eel. At
-// full Resolve the kill path restrains (res > 50%) while the normal subdue
-// path strikes (hp > 50%); at Resolve 0 the kill path strikes.
-fn tShellKillPath() bool {
+// §25.9 user-authorized correction: F_SHELL creatures use a Strike-only kill
+// path. Resolve never selects Restrain, unlike the old res>50% split. This is
+// the default/legacy policy; the prepared policy is tested in
+// sim_policy_test.zig.
+fn tShellPureStrike() bool {
     const plain = creatures.defAt(0);
     var shell = creatures.defAt(0);
     shell.flags |= def.F_SHELL;
@@ -109,9 +110,12 @@ fn tShellKillPath() bool {
     s.exp.seed = 98;
     s.exp.fight_index = 0;
     fight.startFightDef(&s, 0, &shell, noRules());
-    if (sim.chooseAction(&s, &shell).kind != def.ACT_RESTRAIN) return false;
+    if (sim.chooseAction(&s, &shell).kind != def.ACT_STRIKE) return false;
 
     s.fight.res = 0;
+    if (sim.chooseAction(&s, &shell).kind != def.ACT_STRIKE) return false;
+
+    s.fight.res = s.fight.max_res;
     if (sim.chooseAction(&s, &shell).kind != def.ACT_STRIKE) return false;
 
     var p: def.GameState = undefined;
@@ -119,6 +123,62 @@ fn tShellKillPath() bool {
     p.exp.fight_index = 0;
     fight.startFightDef(&p, 0, &plain, noRules());
     if (sim.chooseAction(&p, &plain).kind != def.ACT_STRIKE) return false;
+    return true;
+}
+
+// §25.9 user-authorized correction: F_PHASING is phase-aware. A Phase-turn
+// Strike would miss, so the policy Restrains; Solid turns keep the HP split.
+// This is the default/legacy policy; the prepared policy is tested in
+// sim_policy_test.zig.
+fn tPhasingPolicy() bool {
+    var d = creatures.defAt(0);
+    d.flags = def.F_PHASING;
+
+    var s: def.GameState = undefined;
+    s.exp.seed = 98;
+    s.exp.fight_index = 0;
+    fight.startFightDef(&s, 0, &d, noRules());
+    s.fight.max_hp = 100;
+
+    // Round 1 is Solid; HP 80% > 50% -> Strike.
+    s.fight.round = 1;
+    s.fight.hp = 80;
+    if (sim.chooseAction(&s, &d).kind != def.ACT_STRIKE) return false;
+
+    // Round 1 Solid; HP 40% <= 50% -> Restrain.
+    s.fight.hp = 40;
+    if (sim.chooseAction(&s, &d).kind != def.ACT_RESTRAIN) return false;
+
+    // Round 3 is Phase; HP 80% would Strike on a Solid turn, but Phase
+    // requires Restrain because Strike would miss.
+    s.fight.round = 3;
+    s.fight.hp = 80;
+    if (sim.chooseAction(&s, &d).kind != def.ACT_RESTRAIN) return false;
+
+    // Below 30% HP locks Phase even on an otherwise Solid odd round.
+    s.fight.round = 1;
+    s.fight.hp = 20;
+    if (sim.chooseAction(&s, &d).kind != def.ACT_RESTRAIN) return false;
+    return true;
+}
+
+// --prepared applies sim_policy: a high-Resolve, low-HP creature has a kill
+// estimate at least three actions shorter than subdue, so it dies instead of
+// being subdued. The default run keeps the legacy subdue route.
+fn tPreparedPolicy() bool {
+    var d = traceDef();
+    d.hp = 100;
+    d.resolve = 140;
+    d.subdue_chance = 100;
+
+    const normal = sim.runSimDef(0, &d, noRules(), 1, 98, 100);
+    if (normal.subdue != 1) return false;
+
+    var opts = sim.defaultOptions();
+    opts.prepared = 1;
+    const prepared = sim.runSimDefOptions(0, &d, noRules(), 1, 98, 100, opts);
+    if (prepared.kill + prepared.overkill != 1) return false;
+    if (prepared.subdue != 0) return false;
     return true;
 }
 
@@ -232,7 +292,7 @@ fn tHullLoadout() bool {
 
 fn tOptionDefaultsPreserve() bool {
     const d = sim.defaultOptions();
-    if (d.speed != 0 or d.precision != 0 or d.tool != 0 or d.boss != 0 or d.variant != 0) return false;
+    if (d.speed != 0 or d.precision != 0 or d.tool != 0 or d.boss != 0 or d.variant != 0 or d.prepared != 0) return false;
 
     const plain = sim.runSim(0, 5, 68, 100);
     const opts = sim.runSimOptions(0, 5, 68, 100, sim.defaultOptions());
@@ -293,7 +353,9 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     _ = argv;
 
     report("sim_trace_metrics", tTraceMetrics());
-    report("shell_kill_path", tShellKillPath());
+    report("shell_pure_strike", tShellPureStrike());
+    report("phasing_phase_solid", tPhasingPolicy());
+    report("prepared_policy", tPreparedPolicy());
     report("modal_attempt", tModalAttempt());
     report("common_never_prompts", tCommonNeverPrompts());
     report("ascent_stops_fight", tAscentStopsFight());

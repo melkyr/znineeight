@@ -20,6 +20,9 @@
 const def = @import("def.zig");
 const fight = @import("fight.zig");
 const behavior = @import("behavior.zig");
+const boss = @import("boss.zig");
+const world = @import("world.zig");
+const policy = @import("sim_policy.zig");
 const creatures = @import("creatures_t1.zig");
 const std_mem = @import("std_mem");
 
@@ -38,6 +41,7 @@ pub const SimOptions = struct {
     tool: i32,
     boss: i32,
     variant: i32,
+    prepared: i32,
 };
 
 pub fn defaultOptions() SimOptions {
@@ -47,6 +51,7 @@ pub fn defaultOptions() SimOptions {
         .tool = 0,
         .boss = 0,
         .variant = 0,
+        .prepared = 0,
     };
 }
 
@@ -94,18 +99,25 @@ fn isModal(screen: i32) bool {
     return false;
 }
 
-// §25.9 policy. Shell creatures take the kill path; everything else the
-// subdue path. Any modal state gets the player-equivalent Attempt.
+// §25.9 legacy/default policy. Modal states get the player-equivalent Attempt.
+// F_SHELL creatures take a Strike-only kill path (never Restrain). F_PHASING
+// creatures are phase-aware: a Phase-turn Strike would miss, so Restrain;
+// Solid turns use the normal HP split. Everything else uses the subdue path.
+// The prepared-player route/tool policy lives in sim_policy.zig and is only
+// used with --prepared, so the default --sim output stays byte-identical.
 pub fn chooseAction(s: *const def.GameState, cdef: *const def.CreatureDef) def.Action {
     if (isModal(s.screen)) {
         return def.Action{ .kind = def.ACT_ATTEMPT, .arg = 0 };
     }
 
     if ((cdef.flags & def.F_SHELL) != 0) {
-        if (fight.abovePct(s.fight.res, s.fight.max_res, POLICY_PCT)) {
+        return def.Action{ .kind = def.ACT_STRIKE, .arg = 0 };
+    }
+
+    if ((cdef.flags & def.F_PHASING) != 0) {
+        if (fight.phaseState(s) == fight.PHASE_PHASED) {
             return def.Action{ .kind = def.ACT_RESTRAIN, .arg = 0 };
         }
-        return def.Action{ .kind = def.ACT_STRIKE, .arg = 0 };
     }
 
     if (fight.abovePct(s.fight.hp, s.fight.max_hp, POLICY_PCT)) {
@@ -114,10 +126,58 @@ pub fn chooseAction(s: *const def.GameState, cdef: *const def.CreatureDef) def.A
     return def.Action{ .kind = def.ACT_RESTRAIN, .arg = 0 };
 }
 
+// Apply the Task 5 loadout to a freshly started FightState. Zero means
+// "unset" for every option, so defaultOptions() leaves the M3 baseline
+// byte-identical (speed 10, margin 10, no tool). An explicit tool always wins
+// over the prepared counter tool.
+fn applyLoadout(s: *def.GameState, cdef: *const def.CreatureDef, opts: SimOptions) void {
+    if (opts.speed > 0) s.fight.player_speed = opts.speed;
+    if (opts.precision > 0) s.fight.margin_pct = opts.precision;
+    if (opts.tool > 0) {
+        s.fight.tool = opts.tool;
+        s.fight.tool_active = 1;
+    } else if (opts.prepared != 0) {
+        s.fight.tool = policy.counterTool(cdef);
+        s.fight.tool_active = 1;
+    }
+}
+
+// Force the Derelict to the requested Phase-2 variant. Setting one boat axis
+// to tier 1 makes boss.startBoss derive that axis/variant through its normal
+// priority table; the explicit writes below pin the requested value too.
+fn forceBossVariant(s: *def.GameState, variant: i32) i32 {
+    var v = variant;
+    if (v < 0 or v > 4) v = boss.VARIANT_ARMOR;
+    var i: usize = 0;
+    while (i < 5) : (i += 1) s.world.boat[i] = 0;
+    const axis: i32 = switch (v) {
+        boss.VARIANT_SLIVER => world.BOAT_PRECISION,
+        boss.VARIANT_HOARD => world.BOAT_CARGO,
+        boss.VARIANT_DROWN => world.BOAT_OXYGEN,
+        boss.VARIANT_BLUR => world.BOAT_SPEED,
+        else => world.BOAT_HULL,
+    };
+    s.world.boat[@intCast(usize, axis)] = 1;
+    return v;
+}
+
+// The boss gate disables Restrain entirely (spec §15: the machine has no
+// will); prepared runs use sim_policy, every default fight keeps the existing
+// §25.9 policy so default --sim output does not move.
+fn chooseActionFor(s: *const def.GameState, cdef: *const def.CreatureDef, opts: SimOptions) def.Action {
+    if (opts.boss != 0) return def.Action{ .kind = def.ACT_STRIKE, .arg = 0 };
+    if (opts.prepared != 0) return policy.choose(s, cdef);
+    return chooseAction(s, cdef);
+}
+
 // Run `n_fights` fights of one creature definition, fight i seeded from
 // `seed0 + i*77` (fight.startFightDef owns the formula). `hull` is the
 // starting/max Hull for each fight (base 100; ascent gate measured at 150).
 pub fn runSimDef(def_index: i32, cdef: *const def.CreatureDef, rules: []const behavior.Rule, n_fights: i32, seed0: u32, hull: i32) SimReport {
+    return runSimDefOptions(def_index, cdef, rules, n_fights, seed0, hull, defaultOptions());
+}
+
+pub fn runSimDefOptions(def_index: i32, cdef: *const def.CreatureDef, rules: []const behavior.Rule, n_fights: i32, seed0: u32, hull: i32, opts: SimOptions) SimReport {
     var r = zeroReport();
     if (n_fights <= 0) return r;
     // Choice: reject absurd counts with a zero report rather than clamping, so
@@ -137,12 +197,18 @@ pub fn runSimDef(def_index: i32, cdef: *const def.CreatureDef, rules: []const be
         fight.startFightDef(&s, def_index, cdef, rules);
         s.fight.hull = hull;
         s.fight.max_hull = hull;
+        applyLoadout(&s, cdef, opts);
+        if (opts.boss != 0) {
+            const v = forceBossVariant(&s, opts.variant);
+            boss.startBoss(&s, &s.world);
+            s.fight.boss_variant = v;
+        }
 
         var steps: i32 = 0;
         var ascended = false;
         while (s.fight.outcome == def.OUT_ONGOING) {
             const was_modal = isModal(s.screen);
-            const a = chooseAction(&s, cdef);
+            const a = chooseActionFor(&s, cdef, opts);
             fight.step(&s, a, cdef, rules);
             steps += 1;
 
@@ -180,9 +246,8 @@ pub fn runSimDef(def_index: i32, cdef: *const def.CreatureDef, rules: []const be
 }
 
 pub fn runSimOptions(def_index: i32, n_fights: i32, seed0: u32, hull: i32, opts: SimOptions) SimReport {
-    _ = opts;
     var d = creatures.defAt(def_index);
-    return runSimDef(def_index, &d, creatures.rules(), n_fights, seed0, hull);
+    return runSimDefOptions(def_index, &d, creatures.rules(), n_fights, seed0, hull, opts);
 }
 
 // DEFS[5] wrapper used by undtool --sim (and existing tests).
