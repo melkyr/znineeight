@@ -12,6 +12,9 @@ pub const TOOLTIP_RED_ZONE: i32 = 1;
 
 pub const HELP_PAGE_NONE: i32 = 0;
 
+// Journal list paging (spec §18/P33): 19 entries per page.
+pub const JOURNAL_PER_PAGE: i32 = 19;
+
 // Nav screen ids from nav.zig, duplicated here so this module never imports
 // the navigation loop (which imports journal for its screen hooks).
 const SCR_FIGHT: i32 = 0;
@@ -36,6 +39,7 @@ const SCR_SCORE: i32 = 25;
 const SCR_CREDITS: i32 = 26;
 const SCR_OPTIONS: i32 = 27;
 const SCR_ESC_MENU: i32 = 28;
+const SCR_LEGENDS: i32 = 29;
 
 fn validDefIndex(d: i32) bool {
     if (d < 0) return false;
@@ -164,7 +168,7 @@ pub fn helpPageNumber(screen: i32) i32 {
         SCR_SETTLE, SCR_SUBDUE_INTRO => return 3,
         SCR_REFINE, SCR_UPGRADE => return 4,
         SCR_CRAFT, SCR_TOOLS => return 6,
-        SCR_JOURNAL => return 9,
+        SCR_JOURNAL, SCR_LEGENDS => return 9,
         SCR_BUY, SCR_SCORE, SCR_CREDITS => return 8,
         SCR_LORE, SCR_MENU, SCR_SAVE_ERR, SCR_HELP => return 1,
         SCR_OPTIONS, SCR_ESC_MENU => return 1,

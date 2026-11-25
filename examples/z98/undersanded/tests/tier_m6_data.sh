@@ -153,8 +153,13 @@ for c in shipped_data_loads shipped_data_validates_clean defs_52 rules_52 \
     encounters_z1_day_sum_100 encounters_z1_night_sum_100 \
     encounters_z2_day_sum_100 encounters_z2_night_sum_100 \
     encounters_z3_day_sum_100 encounters_z3_night_sum_100 \
-    encounters_z4_z8_phases_empty zones_12_cost_ladder zone8_boss_only \
-    boss_row_fields manual_1_present_nonempty; do
+    encounters_z4_day_sum_100 encounters_z4_night_sum_100 \
+    encounters_z5_day_sum_100 encounters_z5_night_sum_100 \
+    encounters_z6_day_sum_100 encounters_z6_night_sum_100 \
+    encounters_z7_day_sum_100 encounters_z7_night_sum_100 \
+    encounters_z8_day_sum_100 encounters_z8_night_sum_100 \
+    encounters_z4_z8_phases_populated text_count_92 zones_12_cost_ladder \
+    zone8_boss_only boss_row_fields manual_1_present_nonempty; do
     require_case "$CONTENT_LOG" "$c"
 done
 

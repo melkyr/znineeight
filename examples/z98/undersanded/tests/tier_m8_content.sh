@@ -36,6 +36,7 @@ M7_TIER="${M7_TIER:-$TESTS/tier_m7_save.sh}"
 DATA="$ROOT/examples/z98/undersanded/data.z98"
 HELP_GOLDEN="$FIXTURES/dump_grid_help.golden"
 JOURNAL_GOLDEN="$FIXTURES/dump_grid_journal.golden"
+LEGENDS_GOLDEN="$FIXTURES/dump_grid_legends.golden"
 BOSS_GOLDEN="$FIXTURES/defs_boss_golden.txt"
 
 PASSES=0
@@ -49,8 +50,9 @@ if [ ! -x "$ZIG" ]; then
     exit 1
 fi
 if [ ! -f "$DATA" ] || [ ! -f "$HELP_GOLDEN" ] \
-    || [ ! -f "$JOURNAL_GOLDEN" ] || [ ! -f "$BOSS_GOLDEN" ]; then
-    echo "FAIL: M8 fixture missing ($DATA, $HELP_GOLDEN, $JOURNAL_GOLDEN, $BOSS_GOLDEN)"
+    || [ ! -f "$JOURNAL_GOLDEN" ] || [ ! -f "$LEGENDS_GOLDEN" ] \
+    || [ ! -f "$BOSS_GOLDEN" ]; then
+    echo "FAIL: M8 fixture missing ($DATA, $HELP_GOLDEN, $JOURNAL_GOLDEN, $LEGENDS_GOLDEN, $BOSS_GOLDEN)"
     exit 1
 fi
 
@@ -270,6 +272,24 @@ if [ "$NIX_OK" -eq 1 ]; then
         pass_case "--dump-grid --screen journal rerun is byte-identical"
     else
         fail_case "--dump-grid --screen journal rerun differs"
+    fi
+
+    ( cd "$NATIVE" && timeout 120 ./undtool.nix --dump-grid "$OUT/legends1.txt" --screen legends ) \
+        >"$OUT/legends.err" 2>&1
+    LEGENDS_RC=$?
+    if [ "$LEGENDS_RC" -eq 0 ] && cmp -s "$OUT/legends1.txt" "$LEGENDS_GOLDEN"; then
+        pass_case "--dump-grid --screen legends byte-identical to golden"
+    else
+        fail_case "--dump-grid --screen legends differs from golden (rc=$LEGENDS_RC)"
+        diff -u "$LEGENDS_GOLDEN" "$OUT/legends1.txt" 2>/dev/null | sed 's/^/       /'
+    fi
+
+    ( cd "$NATIVE" && timeout 120 ./undtool.nix --dump-grid "$OUT/legends2.txt" --screen legends ) \
+        >"$OUT/legends2.err" 2>&1
+    if cmp -s "$OUT/legends1.txt" "$OUT/legends2.txt"; then
+        pass_case "--dump-grid --screen legends rerun is byte-identical"
+    else
+        fail_case "--dump-grid --screen legends rerun differs"
     fi
 
     timeout 120 "$NIX" --dump-defs "$DATA" >"$OUT/defs.txt" 2>"$OUT/defs.err"

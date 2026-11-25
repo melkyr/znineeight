@@ -1,6 +1,6 @@
-// data_content_test.zig — native Linux assertions for the shipped M6/M8
-// data.z98 content: table counts, Z1-Z3 encounter sums, empty Z4-Z8 phases,
-// the 12-zone cost/boss ladder, the Derelict row, and manual.1 (P24/P26).
+// data_content_test.zig — native Linux assertions for the shipped M6/M8/M13
+// data.z98 content: table counts, Z1-Z8 encounter sums, the 12-zone cost/boss
+// ladder, the Derelict row, text count 92, and manual.1 (P24/P26/P33).
 //
 // Build/run (repo root):
 //   "$ZIG" -fsafe -W -osl --output-dir "$OUT" \
@@ -64,13 +64,14 @@ fn encSum(t: *const def.Tables, zone: i32, phase: i32) i32 {
     return sum;
 }
 
-fn zones4to8Empty(t: *const def.Tables) bool {
+fn zones4to8Sums(t: *const def.Tables) bool {
     var z: i32 = 3;
     while (z <= 7) : (z += 1) {
         var ph: i32 = 0;
         while (ph < 2) : (ph += 1) {
             const ci: usize = @intCast(usize, z) * 2 + @intCast(usize, ph);
-            if (t.enc_count[ci] != 0) return false;
+            if (t.enc_count[ci] <= 0) return false;
+            if (encSum(t, z, ph) != 100) return false;
         }
     }
     return true;
@@ -151,7 +152,18 @@ pub fn main() void {
     report("encounters_z2_night_sum_100", loaded and encSum(&t, 1, 1) == 100);
     report("encounters_z3_day_sum_100", loaded and encSum(&t, 2, 0) == 100);
     report("encounters_z3_night_sum_100", loaded and encSum(&t, 2, 1) == 100);
-    report("encounters_z4_z8_phases_empty", loaded and zones4to8Empty(&t));
+    report("encounters_z4_day_sum_100", loaded and encSum(&t, 3, 0) == 100);
+    report("encounters_z4_night_sum_100", loaded and encSum(&t, 3, 1) == 100);
+    report("encounters_z5_day_sum_100", loaded and encSum(&t, 4, 0) == 100);
+    report("encounters_z5_night_sum_100", loaded and encSum(&t, 4, 1) == 100);
+    report("encounters_z6_day_sum_100", loaded and encSum(&t, 5, 0) == 100);
+    report("encounters_z6_night_sum_100", loaded and encSum(&t, 5, 1) == 100);
+    report("encounters_z7_day_sum_100", loaded and encSum(&t, 6, 0) == 100);
+    report("encounters_z7_night_sum_100", loaded and encSum(&t, 6, 1) == 100);
+    report("encounters_z8_day_sum_100", loaded and encSum(&t, 7, 0) == 100);
+    report("encounters_z8_night_sum_100", loaded and encSum(&t, 7, 1) == 100);
+    report("encounters_z4_z8_phases_populated", loaded and zones4to8Sums(&t));
+    report("text_count_92", loaded and t.text_count == 92);
 
     report("zones_12_cost_ladder", loaded and zoneCostLadder(&t));
     report("zone8_boss_only", loaded and zone8BossOnly(&t));

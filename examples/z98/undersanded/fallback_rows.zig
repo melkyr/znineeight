@@ -3535,15 +3535,112 @@ pub const ENC_Z2_NIGHT = [8]def.EncounterRow{
     def.EncounterRow{ .def_index = 4, .weight = 10 },
 };
 
+pub const ENC_Z3_DAY = [7]def.EncounterRow{
+    def.EncounterRow{ .def_index = 19, .weight = 30 },
+    def.EncounterRow{ .def_index = 21, .weight = 20 },
+    def.EncounterRow{ .def_index = 22, .weight = 20 },
+    def.EncounterRow{ .def_index = 24, .weight = 20 },
+    def.EncounterRow{ .def_index = 25, .weight = 4 },
+    def.EncounterRow{ .def_index = 27, .weight = 4 },
+    def.EncounterRow{ .def_index = 28, .weight = 2 },
+};
+
+pub const ENC_Z3_NIGHT = [9]def.EncounterRow{
+    def.EncounterRow{ .def_index = 19, .weight = 22 },
+    def.EncounterRow{ .def_index = 20, .weight = 18 },
+    def.EncounterRow{ .def_index = 21, .weight = 18 },
+    def.EncounterRow{ .def_index = 22, .weight = 16 },
+    def.EncounterRow{ .def_index = 23, .weight = 16 },
+    def.EncounterRow{ .def_index = 25, .weight = 3 },
+    def.EncounterRow{ .def_index = 26, .weight = 3 },
+    def.EncounterRow{ .def_index = 27, .weight = 2 },
+    def.EncounterRow{ .def_index = 29, .weight = 2 },
+};
+
+pub const ENC_Z4_DAY = [3]def.EncounterRow{
+    def.EncounterRow{ .def_index = 25, .weight = 40 },
+    def.EncounterRow{ .def_index = 27, .weight = 35 },
+    def.EncounterRow{ .def_index = 28, .weight = 25 },
+};
+
+pub const ENC_Z4_NIGHT = [4]def.EncounterRow{
+    def.EncounterRow{ .def_index = 25, .weight = 30 },
+    def.EncounterRow{ .def_index = 26, .weight = 30 },
+    def.EncounterRow{ .def_index = 27, .weight = 20 },
+    def.EncounterRow{ .def_index = 29, .weight = 20 },
+};
+
+pub const ENC_Z5_DAY = [7]def.EncounterRow{
+    def.EncounterRow{ .def_index = 30, .weight = 25 },
+    def.EncounterRow{ .def_index = 31, .weight = 25 },
+    def.EncounterRow{ .def_index = 32, .weight = 20 },
+    def.EncounterRow{ .def_index = 35, .weight = 20 },
+    def.EncounterRow{ .def_index = 37, .weight = 4 },
+    def.EncounterRow{ .def_index = 39, .weight = 3 },
+    def.EncounterRow{ .def_index = 40, .weight = 3 },
+};
+
+pub const ENC_Z5_NIGHT = [10]def.EncounterRow{
+    def.EncounterRow{ .def_index = 30, .weight = 20 },
+    def.EncounterRow{ .def_index = 31, .weight = 20 },
+    def.EncounterRow{ .def_index = 32, .weight = 18 },
+    def.EncounterRow{ .def_index = 33, .weight = 16 },
+    def.EncounterRow{ .def_index = 34, .weight = 16 },
+    def.EncounterRow{ .def_index = 36, .weight = 2 },
+    def.EncounterRow{ .def_index = 37, .weight = 2 },
+    def.EncounterRow{ .def_index = 38, .weight = 2 },
+    def.EncounterRow{ .def_index = 39, .weight = 2 },
+    def.EncounterRow{ .def_index = 40, .weight = 2 },
+};
+
+pub const ENC_Z6_DAY = [3]def.EncounterRow{
+    def.EncounterRow{ .def_index = 37, .weight = 40 },
+    def.EncounterRow{ .def_index = 39, .weight = 30 },
+    def.EncounterRow{ .def_index = 40, .weight = 30 },
+};
+
+pub const ENC_Z6_NIGHT = [5]def.EncounterRow{
+    def.EncounterRow{ .def_index = 36, .weight = 22 },
+    def.EncounterRow{ .def_index = 37, .weight = 22 },
+    def.EncounterRow{ .def_index = 38, .weight = 20 },
+    def.EncounterRow{ .def_index = 39, .weight = 18 },
+    def.EncounterRow{ .def_index = 40, .weight = 18 },
+};
+
+pub const ENC_Z7_DAY = [9]def.EncounterRow{
+    def.EncounterRow{ .def_index = 41, .weight = 20 },
+    def.EncounterRow{ .def_index = 42, .weight = 20 },
+    def.EncounterRow{ .def_index = 43, .weight = 18 },
+    def.EncounterRow{ .def_index = 45, .weight = 17 },
+    def.EncounterRow{ .def_index = 46, .weight = 15 },
+    def.EncounterRow{ .def_index = 48, .weight = 3 },
+    def.EncounterRow{ .def_index = 49, .weight = 3 },
+    def.EncounterRow{ .def_index = 50, .weight = 2 },
+    def.EncounterRow{ .def_index = 51, .weight = 2 },
+};
+
+pub const ENC_Z7_NIGHT = [10]def.EncounterRow{
+    def.EncounterRow{ .def_index = 41, .weight = 19 },
+    def.EncounterRow{ .def_index = 42, .weight = 19 },
+    def.EncounterRow{ .def_index = 43, .weight = 18 },
+    def.EncounterRow{ .def_index = 44, .weight = 17 },
+    def.EncounterRow{ .def_index = 45, .weight = 17 },
+    def.EncounterRow{ .def_index = 47, .weight = 2 },
+    def.EncounterRow{ .def_index = 48, .weight = 2 },
+    def.EncounterRow{ .def_index = 49, .weight = 2 },
+    def.EncounterRow{ .def_index = 50, .weight = 2 },
+    def.EncounterRow{ .def_index = 51, .weight = 2 },
+};
+
 pub const ENCOUNTERS = [def.MAX_ZONES][2][]const def.EncounterRow{
     [2][]const def.EncounterRow{ ENC_Z0_DAY[0..], ENC_Z0_NIGHT[0..] },
     [2][]const def.EncounterRow{ ENC_Z1_DAY[0..], ENC_Z1_NIGHT[0..] },
     [2][]const def.EncounterRow{ ENC_Z2_DAY[0..], ENC_Z2_NIGHT[0..] },
-    [2][]const def.EncounterRow{ EMPTY[0..], EMPTY[0..] },
-    [2][]const def.EncounterRow{ EMPTY[0..], EMPTY[0..] },
-    [2][]const def.EncounterRow{ EMPTY[0..], EMPTY[0..] },
-    [2][]const def.EncounterRow{ EMPTY[0..], EMPTY[0..] },
-    [2][]const def.EncounterRow{ EMPTY[0..], EMPTY[0..] },
+    [2][]const def.EncounterRow{ ENC_Z3_DAY[0..], ENC_Z3_NIGHT[0..] },
+    [2][]const def.EncounterRow{ ENC_Z4_DAY[0..], ENC_Z4_NIGHT[0..] },
+    [2][]const def.EncounterRow{ ENC_Z5_DAY[0..], ENC_Z5_NIGHT[0..] },
+    [2][]const def.EncounterRow{ ENC_Z6_DAY[0..], ENC_Z6_NIGHT[0..] },
+    [2][]const def.EncounterRow{ ENC_Z7_DAY[0..], ENC_Z7_NIGHT[0..] },
     [2][]const def.EncounterRow{ EMPTY[0..], EMPTY[0..] },
     [2][]const def.EncounterRow{ EMPTY[0..], EMPTY[0..] },
     [2][]const def.EncounterRow{ EMPTY[0..], EMPTY[0..] },

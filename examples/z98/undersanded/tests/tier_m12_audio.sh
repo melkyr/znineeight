@@ -317,11 +317,14 @@ if [ "$NIX_OK" -eq 1 ]; then
     # fixture changes (dock Esc-menu copy, manual.1 help copy); checking against
     # the pre-M12 base would wrongly reject those reviewed changes. The
     # options/esc fixtures are additive to the base and tracked at HEAD, so any
-    # change from HEAD is still rejected here.
+    # change from HEAD is still rejected here. M13 Task 3 intentionally re-pins
+    # dump_grid_journal.golden for the 19-per-page `Page n/N` header, so that
+    # one file is excluded; every other committed dump-grid golden is unchanged.
     if command -v git >/dev/null 2>&1 \
         && git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
         CHANGED="$(git -C "$ROOT" diff --name-only HEAD -- \
-            'examples/z98/undersanded/tests/fixtures/dump_grid_*.golden' 2>/dev/null)"
+            'examples/z98/undersanded/tests/fixtures/dump_grid_*.golden' 2>/dev/null \
+            | grep -v 'dump_grid_journal\.golden$')"
         if [ -z "$CHANGED" ]; then
             pass_case "existing committed dump-grid goldens unchanged since HEAD"
         else

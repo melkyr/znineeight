@@ -6,7 +6,6 @@
 //   sh "$OUT/build_target.sh" linux "$OUT/ux_test"
 //   "$OUT/ux_test"
 // Prints `ok - <case>` / `FAIL - <case>`; non-zero exit on any failure.
-
 const io = @import("std_io");
 const os = @import("std_os");
 const def = @import("../def.zig");
@@ -306,6 +305,11 @@ fn newDock() def.GameState {
     game.newGame(&g);
     return g;
 }
+fn emptyNodeCommand(z: u8, a: u8, hull: i32, want: []const u8) bool {
+    var g = newDock(); var st = nav.initState(); _ = nav.navStep(&g, &st, key('d')); _ = nav.navStep(&g, &st, key(z)); g.world.hull = hull;
+    const gw = &g.world; var i: usize = 0; while (i < def.MAX_CREATURES) : (i += 1) { gw.ready[3 * def.MAX_CREATURES + i] = gw.cycle + 1000; }
+    _ = nav.navStep(&g, &st, key(a)); return g.last_event == def.EV_NONE and lineIs(fieldLine(&st), want);
+}
 fn eventCopy(ev: i32, ev_def: i32, ev_value: i32, want: []const u8) bool {
     var g = newDock();
     var st = nav.initState();
@@ -357,9 +361,7 @@ fn tEventDepart() bool {
     return nodeCommand('2', 0, -1, -1,
         "Departed to The Reef - travel 2 out, 2 back (+1 depart action).");
 }
-fn tEventRestNode() bool {
-    return nodeCommand('4', 'r', 90, -1, "Rested at the node: +10 Hull.");
-}
+fn tEventRestNode() bool { return emptyNodeCommand('4', 'r', 90, "Rested at the node: +10 Hull."); }
 fn tEventRough() bool {
     return eventCopy(def.EV_ROUGH, 0, def.COND_DROWSY, "Rough sleep (Drowsy): Strike -20%.")
         and eventCopy(def.EV_ROUGH, 0, def.COND_SHAKY, "Rough sleep (Shaky): overkill margin halved.")
@@ -391,9 +393,7 @@ fn tEventKill() bool {
 fn tEventHuntMax() bool {
     return nodeCommand('2', 'h', -1, 999, "No fights left - surface or rest.");
 }
-fn tEventHuntEmpty() bool {
-    return nodeCommand('4', 'h', -1, -1, "Nothing answers the hook here.");
-}
+fn tEventHuntEmpty() bool { return emptyNodeCommand('4', 'h', -1, "Nothing answers the hook here."); }
 fn tEventBossLocked() bool {
     var g = newDock();
     var st = nav.initState();

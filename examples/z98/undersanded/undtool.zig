@@ -243,8 +243,12 @@ pub fn dumpFixedScreen(screen_id: []const u8, out: []u8) ?[]const u8 {
     } else if (eq(screen_id, "journal")) {
         // Fresh install: every entry is still "- unrecorded -".
         var v: render.View = undefined;
-        nav.prepareJournal(&s, 0, &v);
+        nav.prepareJournal(&s, 0, 0, &v);
         render.renderJournal(&v, &sc);
+    } else if (eq(screen_id, "legends")) {
+        var v: render.View = undefined;
+        nav.prepareLegends(&s, &v);
+        render.renderLegends(&v, &sc);
     } else if (eq(screen_id, "score")) {
         var p = score.scoreSnapshot(&s.world);
         render.renderScore(&p, &sc);

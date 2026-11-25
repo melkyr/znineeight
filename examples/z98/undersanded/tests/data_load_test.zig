@@ -36,7 +36,7 @@ const TMP_TEXT_LEGEND_BAD = "/tmp/m6t3_text_legend_bad.z98";
 const TMP_RULE_BADREF = "/tmp/m6t3_rule_badref.z98";
 
 var fails: usize = 0;
-var arena_buf: [256 * 1024]u8 = undefined;
+var arena_buf: [512 * 1024]u8 = undefined;
 var arena: arena_mod.Arena = undefined;
 
 fn report(name: []const u8, ok: bool) void {
@@ -236,7 +236,7 @@ fn tLoadMatchesFallback() bool {
     if (loaded.loaded != 1) return false;
 
     if (fb.text_count != 0) return false;
-    if (loaded.text_count != 51) return false;
+    if (loaded.text_count != 92) return false;
     if (!bytesEq(loaded.text_key[0], "manual.1")) return false;
 
     var text_bytes: usize = 0;

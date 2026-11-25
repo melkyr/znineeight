@@ -10,11 +10,33 @@
 
 const io = @import("std_io");
 const os = @import("std_os");
+const arena_mod = @import("std_arena");
 const def = @import("../def.zig");
 const behavior = @import("../behavior.zig");
 const creatures = @import("../creatures_t1.zig");
+const data = @import("../data.zig");
+
+const DATA_PATH = "examples/z98/undersanded/data.z98";
 
 var fails: usize = 0;
+var arena_buf: [256 * 1024]u8 = undefined;
+
+fn bytesEq(a: []const u8, b: []const u8) bool {
+    if (a.len != b.len) return false;
+    var i: usize = 0;
+    while (i < a.len) : (i += 1) {
+        if (a[i] != b[i]) return false;
+    }
+    return true;
+}
+
+fn textFind(t: *const def.Tables, key: []const u8) ?[]const u8 {
+    var i: usize = 0;
+    while (i < @intCast(usize, t.text_count)) : (i += 1) {
+        if (bytesEq(t.text_key[i], key)) return t.text_val[i];
+    }
+    return null;
+}
 
 fn report(name: []const u8, ok: bool) void {
     if (ok) {
@@ -453,6 +475,104 @@ fn tNamesUniqueAscii() bool {
     return true;
 }
 
+fn tEncounterTables(t: *const def.Tables) bool {
+    var zone: i32 = 3;
+    while (zone <= 7) : (zone += 1) {
+        var phase: i32 = 0;
+        while (phase < 2) : (phase += 1) {
+            const ci: usize = @intCast(usize, zone) * 2 + @intCast(usize, phase);
+            const base: usize = @intCast(usize, zone) * 2 * def.MAX_ENCOUNTER +
+                @intCast(usize, phase) * def.MAX_ENCOUNTER;
+            const n: usize = @intCast(usize, t.enc_count[ci]);
+            if (n <= 0 or n > def.MAX_ENCOUNTER) return false;
+            const zone_bit = @intCast(u32, 1) << @intCast(u32, zone);
+            const phase_bit = @intCast(u32, 1) << @intCast(u32, phase);
+            var sum: i32 = 0;
+            var rare_sum: i32 = 0;
+            var j: usize = 0;
+            while (j < n) : (j += 1) {
+                const er = t.encounters[base + j];
+                if (er.weight <= 0) return false;
+                if (er.def_index < 0 or er.def_index >= t.def_count) return false;
+                const d = creatures.defAt(er.def_index);
+                if ((d.zone_mask & zone_bit) == 0) return false;
+                if ((d.phase_mask & phase_bit) == 0) return false;
+                if (d.role == creatures.ROLE_NAMED and phase != 0) return false;
+                if (d.role == creatures.ROLE_RARE) rare_sum += er.weight;
+                if ((zone == 4 or zone == 6) and d.role != creatures.ROLE_RARE) return false;
+                sum += er.weight;
+            }
+            if (sum != 100) return false;
+            if ((zone == 3 or zone == 5 or zone == 7) and rare_sum > 10) return false;
+        }
+    }
+    return true;
+}
+
+fn tTextKeys92(t: *const def.Tables) bool {
+    if (t.text_count != 92) return false;
+    var n: i32 = 20;
+    while (n <= 52) : (n += 1) {
+        var key: [16]u8 = undefined;
+        var at: usize = 0;
+        const prefix: []const u8 = "journal.";
+        var i: usize = 0;
+        while (i < prefix.len) : (i += 1) {
+            key[at] = prefix[i];
+            at += 1;
+        }
+        var x = n;
+        var tmp: [8]u8 = undefined;
+        var len: usize = 0;
+        while (x > 0) : (x = x / 10) {
+            tmp[len] = @intCast(u8, '0' + @intCast(i32, x % 10));
+            len += 1;
+        }
+        while (len > 0) {
+            len -= 1;
+            key[at] = tmp[len];
+            at += 1;
+        }
+        const v = textFind(t, key[0..at]) orelse return false;
+        if (v.len == 0) return false;
+    }
+    n = 3;
+    while (n <= 5) : (n += 1) {
+        var key: [16]u8 = undefined;
+        var at: usize = 0;
+        const prefix: []const u8 = "legend.";
+        var i: usize = 0;
+        while (i < prefix.len) : (i += 1) {
+            key[at] = prefix[i];
+            at += 1;
+        }
+        key[at] = @intCast(u8, '0' + n);
+        at += 1;
+        const v = textFind(t, key[0..at]) orelse return false;
+        if (v.len == 0) return false;
+    }
+    n = 4;
+    while (n <= 8) : (n += 1) {
+        var key: [16]u8 = undefined;
+        var at: usize = 0;
+        const prefix: []const u8 = "zone.";
+        var i: usize = 0;
+        while (i < prefix.len) : (i += 1) {
+            key[at] = prefix[i];
+            at += 1;
+        }
+        key[at] = @intCast(u8, '0' + n);
+        at += 1;
+        const v = textFind(t, key[0..at]) orelse return false;
+        if (v.len == 0) return false;
+    }
+    var ti: usize = 0;
+    while (ti < @intCast(usize, t.text_count)) : (ti += 1) {
+        if (t.text_key[ti].len >= 6 and bytesEq(t.text_key[ti][0..6], "error.")) return false;
+    }
+    return true;
+}
+
 pub fn main() void {
     report("roster_52_ids_20_52_load_order", tRosterShape());
     report("rows_match_ledger_scalars", tRowsMatchLedger());
@@ -463,6 +583,15 @@ pub fn main() void {
     report("unique_rares_each_t2_t3_t4_band", tUniqueRares());
     report("behavior_budget_one_signature_pressure", tBehaviorBudget());
     report("names_unique_ascii_max24", tNamesUniqueAscii());
+
+    var arena = arena_mod.init(arena_buf[0..]);
+    var tables: def.Tables = undefined;
+    var loaded = true;
+    data.loadFile(&arena, DATA_PATH, &tables) catch {
+        loaded = false;
+    };
+    report("z4_z8_encounter_tables", loaded and tEncounterTables(&tables));
+    report("text_keys_92", loaded and tTextKeys92(&tables));
 
     if (fails != 0) os.exit(1);
     io.write("m13_content_test PASS\n");
