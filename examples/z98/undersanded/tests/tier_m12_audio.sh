@@ -320,12 +320,8 @@ if [ "$NIX_OK" -eq 1 ]; then
     # change from HEAD is still rejected here.
     if command -v git >/dev/null 2>&1 \
         && git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
-        # M13 Task 2 grows the roster to 52 rows, so the score screen's
-        # Species/Rares totals intentionally move; every other dump-grid
-        # golden must still be untouched at HEAD.
         CHANGED="$(git -C "$ROOT" diff --name-only HEAD -- \
-            'examples/z98/undersanded/tests/fixtures/dump_grid_*.golden' 2>/dev/null \
-            | grep -v 'dump_grid_score.golden$')"
+            'examples/z98/undersanded/tests/fixtures/dump_grid_*.golden' 2>/dev/null)"
         if [ -z "$CHANGED" ]; then
             pass_case "existing committed dump-grid goldens unchanged since HEAD"
         else

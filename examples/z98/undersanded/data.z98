@@ -1,4 +1,4 @@
-# UNDERSANDED T1 content (spec §25.10, format 2).
+# UNDERSANDED T1–T4 content (spec §25.10, format 2).
 # Creature rows are load-order = def_index; never reorder an existing row.
 format=2
 
