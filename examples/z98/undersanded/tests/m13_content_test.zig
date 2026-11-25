@@ -489,6 +489,7 @@ fn tEncounterTables(t: *const def.Tables) bool {
             const phase_bit = @intCast(u32, 1) << @intCast(u32, phase);
             var sum: i32 = 0;
             var rare_sum: i32 = 0;
+            var named_count: i32 = 0;
             var j: usize = 0;
             while (j < n) : (j += 1) {
                 const er = t.encounters[base + j];
@@ -497,12 +498,13 @@ fn tEncounterTables(t: *const def.Tables) bool {
                 const d = creatures.defAt(er.def_index);
                 if ((d.zone_mask & zone_bit) == 0) return false;
                 if ((d.phase_mask & phase_bit) == 0) return false;
-                if (d.role == creatures.ROLE_NAMED and phase != 0) return false;
+                if (d.role == creatures.ROLE_NAMED) { if (phase != 0) return false; named_count += 1; }
                 if (d.role == creatures.ROLE_RARE) rare_sum += er.weight;
                 if ((zone == 4 or zone == 6) and d.role != creatures.ROLE_RARE) return false;
                 sum += er.weight;
             }
             if (sum != 100) return false;
+            if ((zone == 3 or zone == 5 or zone == 7) and phase == 0 and named_count == 0) return false;
             if ((zone == 3 or zone == 5 or zone == 7) and rare_sum > 10) return false;
         }
     }

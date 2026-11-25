@@ -306,7 +306,7 @@ fn newDock() def.GameState {
     return g;
 }
 fn emptyNodeCommand(z: u8, a: u8, hull: i32, want: []const u8) bool {
-    var g = newDock(); var st = nav.initState(); _ = nav.navStep(&g, &st, key('d')); _ = nav.navStep(&g, &st, key(z)); g.world.hull = hull;
+    var g = newDock(); var st = nav.initState(); _ = nav.navStep(&g, &st, key('d')); _ = nav.navStep(&g, &st, key(z)); if (hull >= 0) g.world.hull = hull;
     const gw = &g.world; var i: usize = 0; while (i < def.MAX_CREATURES) : (i += 1) { gw.ready[3 * def.MAX_CREATURES + i] = gw.cycle + 1000; }
     _ = nav.navStep(&g, &st, key(a)); return g.last_event == def.EV_NONE and lineIs(fieldLine(&st), want);
 }

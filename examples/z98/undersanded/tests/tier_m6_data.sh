@@ -13,8 +13,9 @@
 #     missing arg exits 2, and prove two different input files dump differently
 #     (dump uses the argument, never the installed/fallback tables)
 #   * load the shipped data.z98 through data_content_test and assert 52 defs,
-#     52 rules, 7 tools, 15 upgrades, 12 cosmetics, Z1-Z3 encounter sums 100,
-#     Z4-Z8 phases empty, the 12-zone ladder with zone 8 boss=1, and manual.1
+#     52 rules, 7 tools, 15 upgrades, 12 cosmetics, Z1-Z8 encounter sums 100,
+#     populated Z4-Z8 phases, text_count 92, the 12-zone ladder with zone 8
+#     boss=1, and manual.1
 #   * 56-creature boundary (accept) / 57 (reject) from /tmp fixtures generated
 #     in shell from the real shipped creature rows (no 57-row file committed)
 #   * nest tier_m5_dock.sh (which nests M4->M3) and require its PASS summary
