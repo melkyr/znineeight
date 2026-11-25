@@ -133,7 +133,7 @@ id=11,cost=0,boss=0
 [text]
 manual.1=The Undersanded is a place of pressure and patience. Read the current before you commit the hook, and keep one eye on your Hull.
  
- At the dock: [R]efine, [U]pgrade, [C]raft, [B]uy, [E]quip, [T] Rest, [D]epart, [Q]uit. [Esc] saves and [?] opens this page.
+ At the dock: [R]efine, [U]pgrade, [C]raft, [B]uy, [E]quip, [T] Rest, [D]epart, [Q]uit. [Esc] opens the menu and [?] opens this page.
  
  Every creature you release is one you may meet again; surface with what you can carry, not what you wish you had taken.
 manual.2=The hunt begins when you choose a zone and commit the hook. Every fight is a conversation of pressure: you take Hull, and the creature loses HP or Resolve.

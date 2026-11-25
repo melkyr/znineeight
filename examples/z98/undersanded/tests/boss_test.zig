@@ -496,6 +496,29 @@ fn tOverkillBookkeeping() bool {
     return bookkeepCase(true);
 }
 
+fn bossCueCase(first: bool) bool {
+    var s: def.GameState = undefined;
+    prepare(&s);
+    setBoat(&s, 1, 0, 0, 0, 0);
+    if (!first) s.world.boss_kills = 1;
+    boss.startBoss(&s, &s.world);
+    s.cue_mask = 0;
+
+    s.fight.hp = 1;
+    s.fight.player_speed = 100;
+    s.fight.margin_pct = 1000;
+    expedition.expeditionStep(&s, def.ACT_STRIKE);
+
+    if (s.fight.outcome != def.OUT_KILL) return false;
+    if ((s.cue_mask & def.CUE_KILL) == 0) return false;
+    if (first) return (s.cue_mask & def.CUE_BOSSKILL) != 0 and s.world.boss_kills == 1;
+    return (s.cue_mask & def.CUE_BOSSKILL) == 0 and s.world.boss_kills == 2;
+}
+
+fn tCueFirstBossDefeat() bool { return bossCueCase(true); }
+
+fn tCueLaterBossDefeat() bool { return bossCueCase(false); }
+
 fn tPhase2Identity() bool {
     var arena = arena_mod.init(data_arena_buf[0..]);
     var tables: def.Tables = undefined;
@@ -567,6 +590,8 @@ pub fn main() void {
     report("subdue_rejected", tSubdueRejected());
     report("kill_bookkeeping", tKillBookkeeping());
     report("overkill_bookkeeping", tOverkillBookkeeping());
+    report("cue_first_boss_defeat_bosskill_kill", tCueFirstBossDefeat());
+    report("cue_later_boss_defeat_no_bosskill", tCueLaterBossDefeat());
     report("phase2_identity_log_once", tPhase2Identity());
     report("peek_phase2_nonvolley_no_attack", tPeekPhase2NonVolley());
 

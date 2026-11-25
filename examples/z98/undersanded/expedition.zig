@@ -1,16 +1,12 @@
 // expedition.zig — UNDERSANDED M4 expedition loop (spec §5–§7, §11–§12).
 //
-// Pure: no I/O. Travel phases are advanced instantly at depart (1 dock action
-// + travel cost) and on return (travel cost only, no arrival action). There is
-// no persistent in-transit state. expeditionStep is the single entry: ongoing
-// fights forward ACT_* verbs to game.gameStep and immediately run postFight
-// (so a Hull-0 creature hit ascends at once); field actions use EXP_* values.
+// Pure: no I/O. Travel phases advance instantly at depart (1 dock action +
+// travel cost) and on return (travel cost only). expeditionStep is the single
+// entry: ongoing fights forward ACT_* to game.gameStep then run postFight; a
+// Hull-0 creature hit ascends at once. Field actions use EXP_* values.
 //
-// Fight seeds use the §25.5 formula `exp.seed + fight_index*77`. startFightDef
-// computes that from the *current* exp.fight_index, so the first fight is
-// started with the 0-based index (0) and the count is advanced afterwards:
-// a fight started as the Nth (1-based) fight therefore seeds with
-// `exp.seed + (N-1)*77`, exactly as the task pinned.
+// Fight seeds use §25.5 `exp.seed + fight_index*77` from the current
+// exp.fight_index (first fight index 0, count advanced afterwards).
 //
 // Flat state only (R1); module consts (R2); every switch has an else (R3).
 
@@ -287,6 +283,7 @@ fn postFight(g: *def.GameState) bool {
         // §7: loot is awarded as the fight ends, before Release/Sell. Keep the
         // def_index and outcome live as the pending-choice marker; renewal and
         // the choice settle in resolveSubdueChoice.
+        g.cue_mask = g.cue_mask | def.CUE_SUBDUE;
         var subdef = creatures.defAt(idx);
         journal.journalOnFightEnd(&g.world, idx);
         addLoot(g, &subdef, outcome);
@@ -300,6 +297,7 @@ fn postFight(g: *def.GameState) bool {
 
     // Kill / Overkill: corpse or ruined table, renewal, then clear the marker.
     var cdef = creatures.defAt(idx);
+    if (outcome == def.OUT_KILL or outcome == def.OUT_OVERKILL) g.cue_mask = g.cue_mask | def.CUE_KILL;
     journal.journalOnFightEnd(&g.world, idx);
     addLoot(g, &cdef, outcome);
     logSecured(g, idx, outcome);
@@ -313,6 +311,7 @@ fn postFight(g: *def.GameState) bool {
         }
     }
     if (boss.isBoss(g) and boss.isEngaged(g)) {
+        if (g.world.boss_kills == 0) g.cue_mask = g.cue_mask | def.CUE_BOSSKILL;
         const first_defeat = boss.onDefeat(g);
         if (first_defeat) {
             score.freezeFieldRecord(&g.world, g.fight.boss_variant);

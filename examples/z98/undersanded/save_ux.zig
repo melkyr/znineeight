@@ -1,13 +1,14 @@
 // save_ux.zig — UNDERSANDED M7 save UX + first run (spec §20, §32, §33).
 //
 // Pure decision helpers plus the small amount of file I/O the UX owns: the
-// read-only options.cfg slot reader, the Esc-at-dock save, and the fresh-install
-// initial save (world initialization, never an autosave).
+// options.cfg slot reader, the explicit save/quit decisions, and the
+// fresh-install initial save (world initialization, never an autosave).
 
 const arena_mod = @import("std_arena.zig");
 const file_mod = @import("std_file.zig");
 const def = @import("def.zig");
 const game = @import("game.zig");
+const options = @import("options.zig");
 const persist = @import("persist.zig");
 const paths = @import("paths.zig");
 const text_scan = @import("text_scan.zig");
@@ -171,7 +172,9 @@ pub fn loadSlot(g: *def.GameState, dir: []const u8, slot: i32) persist.SaveErr!v
     var exp: def.Expedition = undefined;
     try persist.saveRead(path, &w, &exp);
 
+    const loaded_options = options.current;
     game.newGame(g);
+    options.current = loaded_options;
     g.world = w;
     g.exp = exp;
     g.screen = FIRST_RUN_DONE_SCREEN;
@@ -251,7 +254,7 @@ pub fn saveToSlot(g: *const def.GameState, dir: []const u8, slot: i32) SaveOutco
     return SaveOutcome{ .ok = true, .text = savedSlotText(slot) };
 }
 
-// Esc at the dock: save to the active slot from options.cfg.
+// Save to the active slot from options.cfg (the Esc menu's [S]ave action).
 pub fn saveTo(g: *const def.GameState, dir: []const u8) SaveOutcome {
     return saveToSlot(g, dir, readSaveSlot(dir));
 }

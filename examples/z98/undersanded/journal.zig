@@ -34,6 +34,8 @@ const SCR_HELP: i32 = 23;
 const SCR_SUBDUE_INTRO: i32 = 24;
 const SCR_SCORE: i32 = 25;
 const SCR_CREDITS: i32 = 26;
+const SCR_OPTIONS: i32 = 27;
+const SCR_ESC_MENU: i32 = 28;
 
 fn validDefIndex(d: i32) bool {
     if (d < 0) return false;
@@ -165,6 +167,7 @@ pub fn helpPageNumber(screen: i32) i32 {
         SCR_JOURNAL => return 9,
         SCR_BUY, SCR_SCORE, SCR_CREDITS => return 8,
         SCR_LORE, SCR_MENU, SCR_SAVE_ERR, SCR_HELP => return 1,
+        SCR_OPTIONS, SCR_ESC_MENU => return 1,
         else => return 1,
     }
 }

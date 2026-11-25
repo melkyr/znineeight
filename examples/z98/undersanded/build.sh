@@ -61,7 +61,7 @@ done
 # ---- under.exe: GUI subsystem, no CRT ------------------------------------
 ROOT="$ROOT" \
 DUMP_TARGET="-osw" \
-EXTRA_LIBS="-luser32 -lgdi32" \
+EXTRA_LIBS="-luser32 -lgdi32 -lwinmm" \
 EXTRA_LDFLAGS="-Wl,--subsystem,windows" \
     bash "$CROSS" "$ZIG" "$ENTRY_GUI" "$OUT/work_gui" "$OUT/under.exe" \
     >"$OUT/build_gui.log" 2>&1
@@ -74,7 +74,7 @@ echo "ok   - under.exe (GUI, no-CRT)"
 # GDI32/USER32 import libs are needed; the subsystem stays the console default.
 ROOT="$ROOT" \
 DUMP_TARGET="-osw" \
-EXTRA_LIBS="-luser32 -lgdi32" \
+EXTRA_LIBS="-luser32 -lgdi32 -lwinmm" \
     bash "$CROSS" "$ZIG" "$ENTRY_CUI" "$OUT/work_cui" "$OUT/undtool.exe" \
     >"$OUT/build_cui.log" 2>&1
 [ $? -eq 0 ] || { tail -20 "$OUT/build_cui.log"; fail "undtool.exe link"; }
@@ -110,6 +110,7 @@ echo "ok   - data.z98 copied beside both exes"
 cp -R "$ASSETS" "$OUT/assets" || fail "copy assets"
 [ -f "$OUT/assets/assets.man" ] || fail "staged assets.man missing"
 [ -f "$OUT/assets/out/bg_a.zsp" ] || fail "staged background missing"
+[ -f "$OUT/assets/audio/ambient.wav" ] || fail "staged ambient audio missing"
 echo "ok   - assets/ staged beside under.exe"
 
 echo "BUILD OK"

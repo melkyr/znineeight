@@ -236,6 +236,7 @@ pub fn startFightDef(s: *def.GameState, def_index: i32, cdef: *const def.Creatur
     rng.rngSeed(&s.fight.rng_state, seed);
 
     s.log_n = 0;
+    s.cue_mask = 0;
     var i: usize = 0;
     while (i < def.MAX_LOG) : (i += 1) {
         s.log[i] = def.LogEntry{ .class = 0, .msg_id = 0, .a = 0, .b = 0 };
@@ -500,6 +501,7 @@ fn strike(s: *def.GameState, cdef: *const def.CreatureDef, rules: []const behavi
 
     s.fight.hp -= dmg;
     log(s, def.LOG_NORMAL, def.MSG_STRIKE, dmg, s.fight.hp);
+    s.cue_mask = s.cue_mask | def.CUE_HIT;
 
     if (cdef.flee_kind == FLEE_HIT_PCT and cdef.flee_th > 0) {
         if (hitExceedsPct(dmg, s.fight.max_hp, cdef.flee_th)) {

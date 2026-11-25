@@ -429,12 +429,12 @@ fn tMenuScreen() bool {
     if (!contains(text, "UNDERSANDED  MAIN MENU")) return false;
     if (!contains(text, "[C]ontinue")) return false;
     if (!contains(text, "[N]ew Game")) return false;
-    if (!contains(text, "[O]ptions (unavailable until M12)")) return false;
+    if (!contains(text, "[O]ptions")) return false;
     if (!contains(text, "[Q]uit")) return false;
     return true;
 }
 
-fn tDockSaveEsc() bool {
+fn tDockSave() bool {
     var buf: [256]u8 = undefined;
     removeIfExists(filePath("save0.dat", buf[0..]));
     removeIfExists(filePath("save1.dat", buf[0..]));
@@ -522,11 +522,20 @@ fn tNavInterceptSaveAndQuitCopy() bool {
     var st = nav.initState();
 
     // Console navRun and window navRunGfx both render this exact msg: stdout
-    // after the frame, or navRunGfx's row-29 notice.
-    const saved = nav.navIntercept(&g, &st, prefix, escKey(), null);
+    // after the frame, or navRunGfx's row-29 notice. Dock Esc now opens the
+    // Esc menu; the menu [S]ave writes the active slot.
+    const opened = nav.navIntercept(&g, &st, prefix, escKey(), null);
+    if (!opened.handled or opened.quit) return false;
+    if (g.screen != def.NAV_ESC_MENU) return false;
+
+    const saved = nav.navIntercept(&g, &st, prefix, key('s'), null);
     if (!saved.handled or saved.quit) return false;
     if (!eq(saved.msg, "Saved to slot 0.")) return false;
     if (!file_mod.exists(save0)) return false;
+
+    const back = nav.navIntercept(&g, &st, prefix, escKey(), null);
+    if (!back.handled or back.quit) return false;
+    if (g.screen != def.NAV_DOCK) return false;
 
     const ask = nav.navIntercept(&g, &st, prefix, key('q'), null);
     if (!ask.handled or ask.quit) return false;
@@ -537,7 +546,9 @@ fn tNavInterceptSaveAndQuitCopy() bool {
     if (!eq(stayed.msg, "Stayed.")) return false;
 
     if (!writeFile(options, "save_slot=1\n")) return false;
-    const slot1 = nav.navIntercept(&g, &st, prefix, escKey(), null);
+    const opened1 = nav.navIntercept(&g, &st, prefix, escKey(), null);
+    if (!opened1.handled or opened1.quit) return false;
+    const slot1 = nav.navIntercept(&g, &st, prefix, key('s'), null);
     if (!slot1.handled or slot1.quit) return false;
     if (!eq(slot1.msg, "Saved to slot 1.")) return false;
     return file_mod.exists(save1);
@@ -857,7 +868,7 @@ pub fn main() void {
     report("lore_render_deterministic", tLoreDeterministic());
     report("lore_wrap_no_clip", tLoreWrapNoClip());
     report("menu_screen", tMenuScreen());
-    report("dock_save_esc_success", tDockSaveEsc());
+    report("dock_save_success", tDockSave());
     report("dock_save_blocked_reason", tDockSaveBlocked());
     report("quit_decisions", tQuitDecisions());
     report("nav_intercept_save_and_quit_copy", tNavInterceptSaveAndQuitCopy());

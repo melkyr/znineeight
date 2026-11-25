@@ -24,6 +24,7 @@ const creatures = @import("creatures_t1.zig");
 const render = @import("render_term.zig");
 const nav = @import("nav.zig");
 const journal = @import("journal.zig");
+const options = @import("options.zig");
 const score = @import("score.zig");
 const save_ux = @import("save_ux.zig");
 const fight_console = @import("fight_console.zig");
@@ -250,6 +251,11 @@ pub fn dumpFixedScreen(screen_id: []const u8, out: []u8) ?[]const u8 {
         render.renderBoat(&s.world, &sc);
     } else if (eq(screen_id, "credits")) {
         render.renderCredits(&sc);
+    } else if (eq(screen_id, "options")) {
+        options.reset();
+        render.renderOptions(0, 0, 0, "", &sc);
+    } else if (eq(screen_id, "esc")) {
+        render.renderEscMenu("", false, "", &sc);
     } else {
         return null;
     }

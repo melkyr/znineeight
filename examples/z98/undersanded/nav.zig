@@ -25,6 +25,7 @@ const game = @import("game.zig");
 const persist = @import("persist.zig");
 const journal = @import("journal.zig");
 const fight = @import("fight.zig");
+const options = @import("options.zig");
 const text_scan = @import("text_scan.zig");
 const render_text = @import("render_text.zig");
 const economy = @import("economy.zig");
@@ -33,6 +34,7 @@ const score = @import("score.zig");
 
 pub const HELP_PAGE_NONE: i32 = 0;
 pub const TIP_NONE: i32 = 0;
+pub const ESC_FROM_NONE: i32 = -1000;
 
 // Boot action ids: pure menu/confirm/error decisions shared by tests and the
 // nav.boot I/O loop.
@@ -64,6 +66,15 @@ pub const NavState = struct {
     // DOCK_OK result is replaced by an amount/effect line when available.
     dock_msg: [128]u8,
     dock_msg_len: usize,
+    // M12 Esc menu / options UI-only state.
+    esc_from: i32,
+    esc_quit_pending: i32,
+    menu_options_available: bool,
+    opt_slot: i32,
+    opt_sel: i32,
+    opt_rebind: i32,
+    opt_msg: [96]u8,
+    opt_msg_len: usize,
 };
 
 // R8 explicit initialisation for every NavState constructor (R8).
@@ -86,7 +97,34 @@ pub fn initState() NavState {
     while (i < st.dock_msg.len) : (i += 1) {
         st.dock_msg[i] = 0;
     }
+    st.esc_from = ESC_FROM_NONE;
+    st.esc_quit_pending = 0;
+    st.menu_options_available = false;
+    st.opt_slot = 0;
+    st.opt_sel = 0;
+    st.opt_rebind = 0;
+    st.opt_msg_len = 0;
+    i = 0;
+    while (i < st.opt_msg.len) : (i += 1) {
+        st.opt_msg[i] = 0;
+    }
     return st;
+}
+
+fn navSetOptMsg(st: *NavState, text: []const u8) void {
+    var i: usize = 0;
+    while (i < text.len and i < st.opt_msg.len) : (i += 1) {
+        st.opt_msg[i] = text[i];
+    }
+    st.opt_msg_len = i;
+}
+
+fn navClearOptMsg(st: *NavState) void {
+    st.opt_msg_len = 0;
+    var i: usize = 0;
+    while (i < st.opt_msg.len) : (i += 1) {
+        st.opt_msg[i] = 0;
+    }
 }
 
 pub fn navClearFieldMsg(st: *NavState) void {
@@ -269,6 +307,10 @@ fn isChar(k: input.Key, c: u8) bool {
     return lower(k.ch) == c;
 }
 
+fn isActionKey(k: input.Key, action: usize) bool {
+    return options.keyMatches(action, k.ch);
+}
+
 // Boot routing is pure: the caller decides whether the active slot save exists.
 pub fn bootStartScreen(save_exists: bool) i32 {
     if (save_exists) return def.NAV_MENU;
@@ -337,6 +379,7 @@ pub fn screenAllowed(screen: i32) bool {
     if (screen == def.NAV_LORE or screen == def.NAV_MENU or screen == def.NAV_SAVE_ERR) return true;
     if (screen == def.NAV_JOURNAL or screen == def.NAV_HELP) return true;
     if (screen == def.NAV_SCORE or screen == def.NAV_CREDITS) return true;
+    if (screen == def.NAV_OPTIONS or screen == def.NAV_ESC_MENU) return true;
     return false;
 }
 
@@ -585,6 +628,86 @@ fn journalStep(g: *def.GameState, st: *NavState, key: input.Key) i32 {
     return setScreen(g, def.NAV_JOURNAL);
 }
 
+fn canOpenEscMenu(g: *def.GameState) bool {
+    if (isPending(g)) return false;
+    if (g.screen == def.NAV_DOCK or g.screen == def.NAV_NODE) return true;
+    return g.screen == def.SCREEN_FIGHT and expedition.isInFight(g);
+}
+
+fn openEscMenu(g: *def.GameState, st: *NavState) i32 {
+    st.esc_from = g.screen;
+    st.esc_quit_pending = 0;
+    navClearFieldMsg(st);
+    navClearDockMsg(st);
+    return setScreen(g, def.NAV_ESC_MENU);
+}
+
+fn escBack(g: *def.GameState, st: *NavState) i32 {
+    const back = st.esc_from;
+    st.esc_from = ESC_FROM_NONE;
+    st.esc_quit_pending = 0;
+    if (back == ESC_FROM_NONE) return setScreen(g, def.NAV_DOCK);
+    return setScreen(g, back);
+}
+
+fn escJournalStep(g: *def.GameState, st: *NavState, key: input.Key) i32 {
+    if (isEsc(key)) {
+        st.journal_sel = 0;
+        return escBack(g, st);
+    }
+    return journalStep(g, st, key);
+}
+
+fn escMenuStep(g: *def.GameState, st: *NavState, key: input.Key) i32 {
+    if (isActionKey(key, options.ACTION_HELP)) {
+        st.help_page = journal.helpPageNumber(def.NAV_ESC_MENU);
+        return setScreen(g, def.NAV_ESC_MENU);
+    }
+    if (isEsc(key)) return escBack(g, st);
+    if (isChar(key, 'j')) {
+        st.journal_sel = 0;
+        return setScreen(g, def.NAV_JOURNAL);
+    }
+    if (isChar(key, 'm')) {
+        if (expedition.isInFight(g)) {
+            navSetFieldMsg(st, "The map is unavailable during a fight.");
+            return setScreen(g, def.NAV_ESC_MENU);
+        }
+        st.esc_from = ESC_FROM_NONE;
+        return setScreen(g, def.NAV_MAP);
+    }
+    return setScreen(g, def.NAV_ESC_MENU);
+}
+
+fn escMenuIntercept(g: *def.GameState, st: *NavState, dir: []const u8,
+    key: input.Key) NavIntercept {
+    if (st.esc_quit_pending != 0) {
+        st.esc_quit_pending = 0;
+        const decision = save_ux.quitDecision(g, dir, key.ch);
+        return NavIntercept{ .handled = true, .quit = decision.quit, .msg = decision.text };
+    }
+    if (isActionKey(key, options.ACTION_HELP)) {
+        _ = escMenuStep(g, st, key);
+        return NavIntercept{ .handled = true, .quit = false, .msg = "" };
+    }
+    const c = lower(key.ch);
+    if (c == 's') {
+        if (save_ux.canSave(g)) |reason| {
+            return NavIntercept{ .handled = true, .quit = false, .msg = reason };
+        }
+        const save = save_ux.saveTo(g, dir);
+        return NavIntercept{ .handled = true, .quit = false, .msg = save.text };
+    }
+    if (c == 'q') {
+        st.esc_quit_pending = 1;
+        return NavIntercept{ .handled = true, .quit = false, .msg = save_ux.QUIT_PROMPT };
+    }
+    _ = escMenuStep(g, st, key);
+    var msg: []const u8 = "";
+    if (st.field_msg_len > 0) msg = st.field_msg[0..st.field_msg_len];
+    return NavIntercept{ .handled = true, .quit = false, .msg = msg };
+}
+
 // §19/§38 P31: defeat -> credits -> score -> dock. Only C advances from
 // credits; the score accepts C or Enter and then pays the normal D-route
 // return travel.
@@ -615,10 +738,16 @@ fn navStepInner(g: *def.GameState, st: *NavState, key: input.Key) i32 {
         st.help_page = HELP_PAGE_NONE;
         return setScreen(g, g.screen);
     }
-    if (key.ch == '?') {
+    if (isActionKey(key, options.ACTION_HELP)) {
         st.help_page = journal.helpPageNumber(g.screen);
         return setScreen(g, g.screen);
     }
+
+    if (g.screen == def.NAV_JOURNAL and st.esc_from != ESC_FROM_NONE) {
+        return escJournalStep(g, st, key);
+    }
+    if (g.screen == def.NAV_ESC_MENU) return escMenuStep(g, st, key);
+    if (isEsc(key) and canOpenEscMenu(g)) return openEscMenu(g, st);
 
     // (1) A live fight consumes the key through the fight key map, then the
     // post-fight state decides which nav screen comes next.
@@ -648,7 +777,9 @@ fn navStepInner(g: *def.GameState, st: *NavState, key: input.Key) i32 {
     // other key are no-ops so an irreversible choice is never one key away.
     if (isPending(g)) {
         if (g.screen == def.NAV_SUBDUE_INTRO) {
-            if (isChar(key, 'c')) return setScreen(g, def.NAV_SETTLE);
+            if (isActionKey(key, options.ACTION_CONTINUE)) {
+                return setScreen(g, def.NAV_SETTLE);
+            }
             return setScreen(g, def.NAV_SUBDUE_INTRO);
         }
         if (g.screen != def.NAV_SETTLE) return setScreen(g, def.NAV_SETTLE);
@@ -664,9 +795,9 @@ fn navStepInner(g: *def.GameState, st: *NavState, key: input.Key) i32 {
     if (g.screen == def.NAV_CREDITS) return creditsStep(g, key);
     if (g.screen == def.NAV_SCORE) return scoreStep(g, key);
 
-    // `J` opens the Journal everywhere but mid-fight. A pending settlement is
-    // handled above and consumes J with every other non-1/2 key.
-    if (isChar(key, 'j') and g.screen != def.NAV_JOURNAL) {
+    // The Journal bind opens the Journal everywhere but mid-fight. A pending
+    // settlement is handled above and consumes every non-1/2 key.
+    if (isActionKey(key, options.ACTION_JOURNAL) and g.screen != def.NAV_JOURNAL) {
         st.journal_sel = 0;
         return setScreen(g, def.NAV_JOURNAL);
     }
@@ -686,6 +817,8 @@ fn navStepInner(g: *def.GameState, st: *NavState, key: input.Key) i32 {
         def.NAV_SAVE_ERR => return setScreen(g, def.NAV_SAVE_ERR),
         def.NAV_JOURNAL => return journalStep(g, st, key),
         def.NAV_HELP => return setScreen(g, def.NAV_HELP),
+        def.NAV_OPTIONS => return setScreen(g, def.NAV_OPTIONS),
+        def.NAV_ESC_MENU => return setScreen(g, def.NAV_ESC_MENU),
         else => return dockStep(g, st, key),
     }
 }
@@ -703,8 +836,6 @@ fn initView(g: *const def.GameState, screen: i32, out: *render.View) void {
     out.screen = screen;
     out.g = g;
     out.journal_has_new = false;
-    out.save_ok = true;
-    out.save_block = "";
     out.journal_sel = 0;
     out.journal_text = "";
     out.journal_text_found = false;
@@ -740,10 +871,6 @@ fn initView(g: *const def.GameState, screen: i32, out: *render.View) void {
 pub fn prepareDock(g: *const def.GameState, out: *render.View) void {
     initView(g, g.screen, out);
     out.journal_has_new = journal.journalHasNew(&g.world);
-    if (save_ux.canSave(g)) |reason| {
-        out.save_ok = false;
-        out.save_block = reason;
-    }
 }
 
 pub fn prepareRefine(g: *const def.GameState, out: *render.View) void {
@@ -839,7 +966,7 @@ pub fn drawScreen(g: *def.GameState, st: *const NavState, sc: *render.Screen) vo
         render.renderHelp(page, sc);
         return;
     }
-    if (expedition.isInFight(g)) {
+    if (expedition.isInFight(g) and g.screen < def.NAV_DOCK) {
         var d = creatures.defAt(g.fight.def_index);
         render.renderFrame(g, &d, sc);
     } else switch (g.screen) {
@@ -887,6 +1014,15 @@ pub fn drawScreen(g: *def.GameState, st: *const NavState, sc: *render.Screen) vo
             const page = journal.helpPage(g.screen) orelse "(manual text unavailable)";
             render.renderHelp(page, sc);
         },
+        def.NAV_OPTIONS => {
+            render.renderOptions(st.opt_slot, st.opt_sel, st.opt_rebind,
+                st.opt_msg[0..st.opt_msg_len], sc);
+        },
+        def.NAV_ESC_MENU => {
+            var block: []const u8 = "";
+            if (save_ux.canSave(g)) |reason| block = reason;
+            render.renderEscMenu(block, expedition.isInFight(g), "", sc);
+        },
         else => {
             var v: render.View = undefined;
             prepareDock(g, &v);
@@ -933,8 +1069,9 @@ pub fn navQuitKey(g: *const def.GameState, st: *const NavState, key: input.Key) 
 }
 
 // Shared interception used by both navRun (stdout) and navRunGfx (window):
-// help owns the next key, dock Esc saves, dock Q arms the save/quit prompt.
-// answer carries the second key only when navQuitKey returned true.
+// help owns the next key, dock Esc opens the Esc menu, and dock Q arms the
+// save/quit prompt. answer carries the second key only when navQuitKey
+// returned true.
 pub fn navIntercept(g: *def.GameState, st: *NavState, dir: []const u8,
     key: input.Key, answer: ?input.Key) NavIntercept {
     navClearFieldMsg(st);
@@ -943,11 +1080,12 @@ pub fn navIntercept(g: *def.GameState, st: *NavState, dir: []const u8,
         st.help_page = HELP_PAGE_NONE;
         return NavIntercept{ .handled = true, .quit = false, .msg = "" };
     }
+    if (g.screen == def.NAV_ESC_MENU) return escMenuIntercept(g, st, dir, key);
+    if (isEsc(key) and canOpenEscMenu(g)) {
+        _ = openEscMenu(g, st);
+        return NavIntercept{ .handled = true, .quit = false, .msg = "" };
+    }
     if (g.screen == def.NAV_DOCK) {
-        if (isEsc(key)) {
-            const save = save_ux.dockSave(g, dir);
-            return NavIntercept{ .handled = true, .quit = false, .msg = save.text };
-        }
         if (isChar(key, 'q') and save_ux.quitPromptNeeded(g)) {
             if (answer) |a| {
                 const decision = save_ux.quitDecision(g, dir, a.ch);
@@ -1026,9 +1164,13 @@ pub fn bootDraw(g: *def.GameState, st: *const NavState, screen: i32,
         return;
     }
     switch (screen) {
-        def.NAV_MENU => render.renderMenu(sc),
+        def.NAV_MENU => render.renderMenuState(st.menu_options_available, sc),
         def.NAV_LORE => render.renderLore(save_ux.manualPageOne(), sc),
         def.NAV_SAVE_ERR => render.renderSaveError(save_ux.saveErrTextKind(st.save_err_kind), sc),
+        def.NAV_OPTIONS => {
+            render.renderOptions(st.opt_slot, st.opt_sel, st.opt_rebind,
+                st.opt_msg[0..st.opt_msg_len], sc);
+        },
         else => render.renderLore(save_ux.manualPageOne(), sc),
     }
 }
@@ -1080,8 +1222,69 @@ pub fn bootKey(g: *def.GameState, st: *NavState, dir: []const u8,
         return out;
     }
 
+    if (screen == def.NAV_OPTIONS) {
+        navClearOptMsg(st);
+        if (isEsc(key)) {
+            const slot = st.opt_slot;
+            const saved = save_ux.saveToSlot(g, dir, slot);
+            if (!saved.ok) {
+                navSetOptMsg(st, save_ux.SAVE_FAILED);
+                out.screen = def.NAV_OPTIONS;
+                return out;
+            }
+            if (!options.writeSaveSlot(dir, slot)) {
+                navSetOptMsg(st, save_ux.SAVE_FAILED);
+                out.screen = def.NAV_OPTIONS;
+                return out;
+            }
+            st.menu_options_available = save_ux.saveSlotExists(dir, slot);
+            st.opt_slot = slot;
+            st.opt_sel = 0;
+            st.opt_rebind = 0;
+            out.screen = def.NAV_MENU;
+            return out;
+        }
+        if (st.opt_rebind != 0) {
+            const idx: usize = @intCast(usize, st.opt_rebind - 1);
+            if (options.setKey(idx, key.ch)) {
+                navSetOptMsg(st, "Key bound.");
+            } else {
+                navSetOptMsg(st, "Rejected: key must be printable and unused.");
+            }
+            st.opt_rebind = 0;
+            st.opt_sel = 0;
+            return out;
+        }
+        if (isActionKey(key, options.ACTION_HELP)) {
+            st.help_page = journal.helpPageNumber(screen);
+            return out;
+        }
+        if (key.ch == '-') {
+            options.adjustVolume(-options.VOLUME_STEP);
+            return out;
+        }
+        if (key.ch == '=') {
+            options.adjustVolume(options.VOLUME_STEP);
+            return out;
+        }
+        if (isChar(key, 'c')) {
+            options.toggleColorblind();
+            return out;
+        }
+        if (isChar(key, 't')) {
+            st.opt_slot = save_ux.otherSlot(st.opt_slot);
+            return out;
+        }
+        if (key.ch >= '1' and key.ch <= '9') {
+            st.opt_sel = @intCast(i32, key.ch - '0');
+            st.opt_rebind = st.opt_sel;
+            navSetOptMsg(st, "Press the new key.");
+        }
+        return out;
+    }
+
     if (screen == def.NAV_MENU) {
-        if (key.ch == '?') {
+        if (isActionKey(key, options.ACTION_HELP)) {
             st.help_page = journal.helpPageNumber(screen);
             return out;
         }
@@ -1105,7 +1308,22 @@ pub fn bootKey(g: *def.GameState, st: *NavState, dir: []const u8,
             out.msg_len = at;
             return out;
         }
-        if (act == BOOT_ACT_OPTIONS) return out;
+        if (act == BOOT_ACT_OPTIONS) {
+            const slot = save_ux.readSaveSlot(dir);
+            if (!save_ux.saveSlotExists(dir, slot)) return out;
+            save_ux.loadSlot(g, dir, slot) catch |e| {
+                st.save_err_kind = save_ux.saveErrKind(e);
+                out.screen = def.NAV_SAVE_ERR;
+                return out;
+            };
+            st.opt_slot = slot;
+            st.opt_sel = 0;
+            st.opt_rebind = 0;
+            navClearOptMsg(st);
+            g.screen = def.NAV_OPTIONS;
+            out.screen = def.NAV_OPTIONS;
+            return out;
+        }
         if (act == BOOT_ACT_QUIT) {
             out.quit = true;
             return out;
@@ -1114,7 +1332,7 @@ pub fn bootKey(g: *def.GameState, st: *NavState, dir: []const u8,
     }
 
     if (screen == def.NAV_LORE) {
-        if (key.ch == '?') {
+        if (isActionKey(key, options.ACTION_HELP)) {
             st.help_page = journal.helpPageNumber(screen);
             return out;
         }
@@ -1131,7 +1349,7 @@ pub fn bootKey(g: *def.GameState, st: *NavState, dir: []const u8,
     }
 
     if (screen == def.NAV_SAVE_ERR) {
-        if (key.ch == '?') {
+        if (isActionKey(key, options.ACTION_HELP)) {
             st.help_page = journal.helpPageNumber(screen);
             return out;
         }
@@ -1177,6 +1395,11 @@ pub fn bootReset(g: *def.GameState, dir: []const u8) i32 {
     return bootStartScreen(save_ux.saveSlotExists(dir, slot));
 }
 
+pub fn refreshMenuOptions(st: *NavState, dir: []const u8) void {
+    const slot = save_ux.readSaveSlot(dir);
+    st.menu_options_available = save_ux.saveSlotExists(dir, slot);
+}
+
 // Boot entry: recovery -> options.cfg slot -> menu when that slot has a save,
 // else the §20 first-run flow. Returns true when the dock was reached (the
 // caller then runs navRun) and false when the player quits or input ends.
@@ -1184,6 +1407,7 @@ pub fn boot(g: *def.GameState, dir: []const u8) bool {
     // app.zig passes an uninitialised GameState; boot owns the first draw.
     var screen = bootReset(g, dir);
     var st = initState();
+    refreshMenuOptions(&st, dir);
     var sc: render.Screen = undefined;
     var buf: [8192]u8 = undefined;
     var msg: [256]u8 = undefined;

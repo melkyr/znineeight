@@ -48,5 +48,8 @@ score_killed=12
 score_overkilled=13
 score_money_earned=14
 [options]
+volume=100
+keys=115,114,101,102,97,100,99,106,63
+colorblind=0
 [crc32]
-hash=0x49ca62fe
+hash=0x68d17a67

@@ -135,7 +135,7 @@ SAVE_UX_LOG="$OUT/save_ux_test/run.log"
 for c in canSave_matrix quit_prompt_text options_cfg_save_slot \
     save_error_screen_version_one first_run_golden manual_fallback_line \
     node_save_load_round_trip lore_render_deterministic menu_screen \
-    dock_save_esc_success dock_save_blocked_reason quit_decisions \
+    dock_save_success dock_save_blocked_reason quit_decisions \
     slot_one_manual_backup boot_routing_and_keys boot_fresh_first_run_no_menu \
     boot_continue_loads_slot boot_new_game_confirm boot_bad_version_fresh \
     boot_backup_slot; do

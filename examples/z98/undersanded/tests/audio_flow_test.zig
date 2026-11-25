@@ -1,0 +1,177 @@
+// audio_flow_test.zig — native Linux tests for M12 Task 2 (pure cue flow).
+//
+// Build/run (repo root):
+//   "$ZIG" -fsafe -W -osl --output-dir "$OUT" \
+//       examples/z98/undersanded/tests/audio_flow_test.zig
+//   sh "$OUT/build_target.sh" linux "$OUT/audio_flow_test"
+//   "$OUT/audio_flow_test"
+//
+// Covers cue bit mapping, clear-once consumption, HIT slot rotation, ambient
+// single-start, and a source scan proving the pure path raises bits only.
+
+const io = @import("std_io");
+const os = @import("std_os");
+const arena_mod = @import("std_arena");
+const file_mod = @import("std_file");
+const def = @import("../def.zig");
+const flow = @import("../audio_flow.zig");
+
+const SOURCE_BUF: usize = 200 * 1024;
+var g_file_buf: [SOURCE_BUF]u8 = undefined;
+
+const SourceCase = struct {
+    path: []const u8,
+};
+
+const SOURCES = [_]SourceCase{
+    .{ .path = "examples/z98/undersanded/fight.zig" },
+    .{ .path = "examples/z98/undersanded/expedition.zig" },
+    .{ .path = "examples/z98/undersanded/nav.zig" },
+};
+
+const FORBIDDEN = [_][]const u8{
+    "std_audio",
+    "audio.zig",
+    "audio.start",
+    "audio.update",
+};
+
+var fails: usize = 0;
+
+fn report(name: []const u8, ok: bool) void {
+    if (ok) {
+        io.write("ok - ");
+    } else {
+        io.write("FAIL - ");
+        fails += 1;
+    }
+    io.write(name);
+    io.write("\n");
+}
+
+fn readFile(path: []const u8) ?[]const u8 {
+    var arena = arena_mod.init(g_file_buf[0..]);
+    const data = file_mod.readAll(&arena, path) catch return null;
+    return data;
+}
+
+fn eq(a: []const u8, b: []const u8) bool {
+    if (a.len != b.len) return false;
+    var i: usize = 0;
+    while (i < a.len) : (i += 1) {
+        if (a[i] != b[i]) return false;
+    }
+    return true;
+}
+
+fn contains(haystack: []const u8, needle: []const u8) bool {
+    if (needle.len == 0) return true;
+    if (needle.len > haystack.len) return false;
+    var i: usize = 0;
+    while (i + needle.len <= haystack.len) : (i += 1) {
+        if (eq(haystack[i .. i + needle.len], needle)) return true;
+    }
+    return false;
+}
+
+fn tBitMapping() bool {
+    var f = flow.init();
+    var m: i32 = def.CUE_HIT | def.CUE_SUBDUE | def.CUE_KILL | def.CUE_BOSSKILL;
+    const all = flow.take(&f, &m);
+    if (m != 0) return false;
+    if (!all.hit or all.hit_slot != 0) return false;
+    if (!all.subdue or !all.kill or !all.bosskill) return false;
+
+    var fs = flow.init();
+    var ms: i32 = def.CUE_SUBDUE;
+    const sub = flow.take(&fs, &ms);
+    if (sub.hit or !sub.subdue or sub.kill or sub.bosskill) return false;
+
+    var fk = flow.init();
+    var mk: i32 = def.CUE_KILL;
+    const kill = flow.take(&fk, &mk);
+    if (kill.hit or kill.subdue or !kill.kill or kill.bosskill) return false;
+
+    var fb = flow.init();
+    var mb: i32 = def.CUE_BOSSKILL;
+    const boss = flow.take(&fb, &mb);
+    if (boss.hit or boss.subdue or boss.kill or !boss.bosskill) return false;
+
+    var fn0 = flow.init();
+    var mn: i32 = 0;
+    const none = flow.take(&fn0, &mn);
+    if (none.hit or none.subdue or none.kill or none.bosskill) return false;
+    return true;
+}
+
+fn tClearOnce() bool {
+    var f = flow.init();
+    var m: i32 = def.CUE_HIT | def.CUE_SUBDUE | def.CUE_KILL | def.CUE_BOSSKILL;
+    const first = flow.take(&f, &m);
+    if (!first.hit or !first.subdue or !first.kill or !first.bosskill) return false;
+    if (m != 0) return false;
+
+    const second = flow.take(&f, &m);
+    if (second.hit or second.subdue or second.kill or second.bosskill) return false;
+    if (m != 0) return false;
+    return true;
+}
+
+fn tHitRotation() bool {
+    var f = flow.init();
+    var m0: i32 = def.CUE_HIT;
+    const p0 = flow.take(&f, &m0);
+    if (!p0.hit or p0.hit_slot != 0) return false;
+
+    var m1: i32 = def.CUE_HIT;
+    const p1 = flow.take(&f, &m1);
+    if (!p1.hit or p1.hit_slot != 1) return false;
+
+    var m2: i32 = def.CUE_HIT;
+    const p2 = flow.take(&f, &m2);
+    if (!p2.hit or p2.hit_slot != 0) return false;
+    return true;
+}
+
+fn tNonHitDoesNotRotate() bool {
+    var f = flow.init();
+    var mk: i32 = def.CUE_KILL;
+    _ = flow.take(&f, &mk);
+
+    var mh: i32 = def.CUE_HIT;
+    const p = flow.take(&f, &mh);
+    if (!p.hit or p.hit_slot != 0) return false;
+    return true;
+}
+
+fn tAmbientSingleStart() bool {
+    var f = flow.init();
+    if (!flow.takeAmbient(&f)) return false;
+    if (flow.takeAmbient(&f)) return false;
+    if (flow.takeAmbient(&f)) return false;
+    return true;
+}
+
+fn tPurePathRaisesBitsOnly() bool {
+    var si: usize = 0;
+    while (si < SOURCES.len) : (si += 1) {
+        const src = readFile(SOURCES[si].path) orelse return false;
+        var fi: usize = 0;
+        while (fi < FORBIDDEN.len) : (fi += 1) {
+            if (contains(src, FORBIDDEN[fi])) return false;
+        }
+    }
+    return true;
+}
+
+pub fn main() void {
+    report("cue_bit_mapping", tBitMapping());
+    report("cue_take_clears_once", tClearOnce());
+    report("hit_slot_rotation_0_1", tHitRotation());
+    report("hit_slot_not_rotated_by_non_hit", tNonHitDoesNotRotate());
+    report("ambient_single_start", tAmbientSingleStart());
+    report("pure_path_no_audio_calls", tPurePathRaisesBitsOnly());
+
+    if (fails != 0) os.exit(1);
+    io.write("audio_flow_test PASS\n");
+}

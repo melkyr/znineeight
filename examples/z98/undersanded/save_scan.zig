@@ -12,6 +12,7 @@ const crypto = @import("std_crypto");
 const def = @import("def.zig");
 const data = @import("data_scan.zig");
 const creatures = @import("creatures_t1.zig");
+const options = @import("options.zig");
 const world = @import("world.zig");
 const text_scan = @import("text_scan.zig");
 
@@ -285,6 +286,10 @@ pub fn saveRead(path: []const u8, w: *def.World, exp: *def.Expedition) SaveErr!v
     var seen: [6]u32 = [6]u32{ 0, 0, 0, 0, 0, 0 };
     var saw_journal_viewed = false;
     var saw_field_cosmetics = false;
+    var topts = options.defaults();
+    var saw_opt_volume = false;
+    var saw_opt_keys = false;
+    var saw_opt_colorblind = false;
 
     while (nextLine(content, &at, &line)) {
         const t = text_scan.stripCR(content[line.start..line.end]);
@@ -299,11 +304,37 @@ pub fn saveRead(path: []const u8, w: *def.World, exp: *def.Expedition) SaveErr!v
             continue;
         }
         if (section == -1 or section == SEC_CRC) continue;
-        if (section == SEC_OPTIONS) continue;
 
         const eq = text_scan.findEq(t) orelse return error.Damaged;
         const raw_key = text_scan.trimSpaces(t[0..eq]);
         if (raw_key.len == 0) return error.Damaged;
+
+        if (section == SEC_OPTIONS) {
+            const val = text_scan.trimSpaces(t[eq + 1 ..]);
+            if (eql(raw_key, "volume")) {
+                if (saw_opt_volume) return error.Damaged;
+                const v = data.parseI32(val) orelse return error.Damaged;
+                if (v < 0 or v > 100) return error.Damaged;
+                topts.volume = v;
+                saw_opt_volume = true;
+            } else if (eql(raw_key, "keys")) {
+                if (saw_opt_keys) return error.Damaged;
+                var vals: [options.KEY_COUNT]i32 = undefined;
+                if (!parseI32Array(val, vals[0..])) return error.Damaged;
+                if (!options.keysFromInts(vals[0..], topts.keys[0..])) {
+                    return error.Damaged;
+                }
+                saw_opt_keys = true;
+            } else if (eql(raw_key, "colorblind")) {
+                if (saw_opt_colorblind) return error.Damaged;
+                const v = data.parseI32(val) orelse return error.Damaged;
+                if (v != 0 and v != 1) return error.Damaged;
+                topts.colorblind = v;
+                saw_opt_colorblind = true;
+            }
+            // Unknown keys inside the reserved [options] section are skipped.
+            continue;
+        }
 
         if (section == SEC_WORLD) {
             if (eql(raw_key, "seen_mask") or eql(raw_key, "wary_mask")) {
@@ -566,6 +597,7 @@ pub fn saveRead(path: []const u8, w: *def.World, exp: *def.Expedition) SaveErr!v
 
     w.* = tw;
     exp.* = te;
+    options.current = topts;
     return;
 }
 

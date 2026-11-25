@@ -14,6 +14,7 @@ const world = @import("world.zig");
 const creatures = @import("creatures_t1.zig");
 const tables = @import("tables_t1.zig");
 const items = @import("items.zig");
+const options = @import("options.zig");
 const render_text = @import("render_text.zig");
 const score = @import("score.zig");
 const boat = @import("boat.zig");
@@ -35,8 +36,6 @@ pub const View = struct {
     screen: i32,
     g: *const def.GameState,
     journal_has_new: bool,
-    save_ok: bool,
-    save_block: []const u8,
     refine_parts: [def.MAX_PARTS]i32,
     refine_per_part: [def.MAX_PARTS]i32,
     upgrade_cost: [15]def.CostSlot,
@@ -61,6 +60,7 @@ pub const COSMETIC_OWNED: i32 = 2;
 const ZERO: u8 = ' ';
 const FILL: u8 = '#';
 const EMPTY: u8 = '.';
+const HATCH: u8 = '/';
 
 pub fn clear(sc: *Screen) void {
     render_text.clear(sc);
@@ -126,7 +126,9 @@ fn putBar(sc: *Screen, y: i32, label: []const u8, value: i32, max: i32,
     var i: i32 = 0;
     while (i < BAR_WIDTH) : (i += 1) {
         if (i < fill) {
-            putChar(sc, x + i, y, FILL);
+            var c = FILL;
+            if (options.current.colorblind != 0 and ((i + y) % 4) == 0) c = HATCH;
+            putChar(sc, x + i, y, c);
         } else {
             putChar(sc, x + i, y, EMPTY);
         }
@@ -475,12 +477,7 @@ pub fn renderDock(v: *const View, sc: *Screen) void {
         _ = put(sc, 0, 11, "New journal entry - [J]ournal");
     }
     _ = put(sc, 0, 12, "Hint: Hull persists between trips; dock Rest is safe.");
-    if (v.save_ok) {
-        _ = put(sc, 0, 13, "[Esc] Save");
-    } else {
-        var sx = put(sc, 0, 13, "[Esc] Save - ");
-        _ = put(sc, sx, 13, v.save_block);
-    }
+    _ = put(sc, 0, 13, "[Esc] Menu");
     _ = put(sc, 0, 14, "[?] Help  [J]ournal");
 }
 
@@ -1102,9 +1099,105 @@ pub fn renderMenu(sc: *Screen) void {
     _ = put(sc, 0, 0, "UNDERSANDED  MAIN MENU");
     _ = put(sc, 2, 3, "[C]ontinue");
     _ = put(sc, 2, 4, "[N]ew Game");
-    _ = put(sc, 2, 5, "[O]ptions (unavailable until M12)");
+    _ = put(sc, 2, 5, "[O]ptions");
     _ = put(sc, 2, 6, "[Q]uit");
     _ = put(sc, 0, ROWS - 1, "[?] Help");
+}
+
+// Live start menu: Options needs an active save to temp-load.
+pub fn renderMenuState(options_available: bool, sc: *Screen) void {
+    clear(sc);
+    _ = put(sc, 0, 0, "UNDERSANDED  MAIN MENU");
+    _ = put(sc, 2, 3, "[C]ontinue");
+    _ = put(sc, 2, 4, "[N]ew Game");
+    if (options_available) {
+        _ = put(sc, 2, 5, "[O]ptions");
+    } else {
+        _ = put(sc, 2, 5, "[O]ptions (no save)");
+    }
+    _ = put(sc, 2, 6, "[Q]uit");
+    _ = put(sc, 0, ROWS - 1, "[?] Help");
+}
+
+fn actionName(action: usize) []const u8 {
+    switch (action) {
+        0 => return "Strike",
+        1 => return "Restrain",
+        2 => return "Equipment",
+        3 => return "Flee",
+        4 => return "Attempt",
+        5 => return "Decline",
+        6 => return "Continue",
+        7 => return "Journal",
+        else => return "Help",
+    }
+}
+
+pub fn renderOptions(save_slot: i32, sel: i32, rebind: i32, msg: []const u8,
+    sc: *Screen) void {
+    clear(sc);
+    _ = put(sc, 0, 0, "UNDERSANDED  OPTIONS");
+
+    var x = put(sc, 0, 2, "Volume: ");
+    x = putInt(sc, x, 2, options.current.volume);
+    _ = put(sc, x, 2, "   [-] -10   [=] +10");
+
+    x = put(sc, 0, 3, "Save slot: ");
+    x = putInt(sc, x, 3, save_slot);
+    _ = put(sc, x, 3, "   [T] toggle");
+
+    x = put(sc, 0, 4, "Colour-blind: ");
+    if (options.current.colorblind != 0) {
+        x = put(sc, x, 4, "ON");
+    } else {
+        x = put(sc, x, 4, "OFF");
+    }
+    _ = put(sc, x, 4, "   [C] toggle");
+
+    _ = put(sc, 0, 6, "Keybinds (1-9 select, then press the new key):");
+    var i: usize = 0;
+    while (i < options.KEY_COUNT) : (i += 1) {
+        const y = 8 + @intCast(i32, i);
+        var row = put(sc, 1, y, " ");
+        if (sel == @intCast(i32, i) + 1) row = put(sc, 1, y, ">");
+        row = putInt(sc, row, y, @intCast(i32, i) + 1);
+        row = put(sc, row, y, " ");
+        const name = actionName(i);
+        row = put(sc, row, y, name);
+        var pad: usize = name.len;
+        while (pad < 14) : (pad += 1) row = put(sc, row, y, " ");
+        if (rebind == @intCast(i32, i) + 1) {
+            _ = put(sc, row, y, "<press a key>");
+        } else {
+            var key_buf: [1]u8 = undefined;
+            key_buf[0] = options.current.keys[i];
+            _ = put(sc, row, y, key_buf[0..]);
+        }
+    }
+
+    if (msg.len > 0) _ = put(sc, 0, 27, msg);
+    _ = put(sc, 0, ROWS - 1, "[Esc] Save and back  [?] Help");
+}
+
+pub fn renderEscMenu(save_block: []const u8, live_fight: bool, msg: []const u8,
+    sc: *Screen) void {
+    clear(sc);
+    _ = put(sc, 0, 0, "UNDERSANDED  ESC MENU");
+    _ = put(sc, 2, 3, "[J]ournal");
+    if (live_fight) {
+        _ = put(sc, 2, 4, "[M]ap (unavailable during a fight)");
+    } else {
+        _ = put(sc, 2, 4, "[M]ap");
+    }
+    var x = put(sc, 2, 5, "[S]ave");
+    if (save_block.len > 0) {
+        x = put(sc, x, 5, " - ");
+        _ = put(sc, x, 5, save_block);
+    }
+    _ = put(sc, 2, 6, "[Q]uit");
+    _ = put(sc, 2, 8, "Options are available from the start menu only.");
+    if (msg.len > 0) _ = put(sc, 0, 27, msg);
+    _ = put(sc, 0, ROWS - 1, "[Esc] Back  [?] Help");
 }
 
 pub fn renderSaveError(reason: []const u8, sc: *Screen) void {

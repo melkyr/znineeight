@@ -32,6 +32,7 @@ const game = @import("game.zig");
 const nav = @import("nav.zig");
 const loop_gfx = @import("loop_gfx.zig");
 const assets = @import("assets.zig");
+const audio = @import("audio.zig");
 const persist = @import("persist.zig");
 
 const PATH_MAX: usize = 512;
@@ -205,6 +206,8 @@ fn runMode(g: *gfx.Gfx, argc: i32, argv: [*][*]u8, console_mode: bool, fight_mod
             persist.logError(writable_dir, "assets: unavailable; art placeholder fallback");
         }
 
+        audio.start(exe_dir);
+
         var s: def.GameState = undefined;
         var p: ?*gfx_px.Gfx = gfx_px.gfxPxAttach(g);
         if (p == null) {
@@ -212,6 +215,7 @@ fn runMode(g: *gfx.Gfx, argc: i32, argv: [*][*]u8, console_mode: bool, fight_mod
         }
         const reached = loop_gfx.bootGfx(g, &s, writable_dir, perf_on);
         if (reached) loop_gfx.navRunGfx(&s, p, perf_on);
+        audio.stop();
 
         if (perf_on) {
             const line = loop_gfx.perfLine();
