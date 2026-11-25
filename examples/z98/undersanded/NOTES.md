@@ -2627,6 +2627,9 @@ generator is **not** committed.
 
 ### M13 amendment review (M12 Task 6)
 
+> Historical pre-P33 review; the legend STOP and the code-gap list below were
+> resolved by `M13 preflight (P33 rulings applied)` at the end of this file.
+
 Reviewed `2026-11-12-undersanded-m13-t234-content-plan.md` at `5101d648`
 against the landed schema/loader/validator/content and spec §21/§25/§30/§36/
 §38 (P12/P20/P22/P28/P29/P31/P32). Verdict: **amendment required**. The static
@@ -2762,3 +2765,52 @@ Journal/Map/Save/Quit and "Save greyed mid-fight/pending", so a mid-fight Esc
 menu with Save greyed is the intended behaviour and supersedes the
 contradictory §28 sentence. The spec wording is to be reconciled at a later
 milestone; it is not edited here (M12 forbids spec changes).
+
+## M13 preflight (P33 rulings applied)
+
+M13 was pre-scanned against the landed M12 code. The old plan was still
+data-only and could not execute; it is now amended. P33 (user-authorized,
+1A–5A):
+
+1. **Legends = 5 total** (`legend.1..5`): 2 T1 + one per T2–T4 Named. The
+   earlier 2-per-tier-band STOP is resolved in favour of one entry per Named
+   (`legend.3..5`); `legend.1..8` is not used.
+2. **Legends are in-game:** `NAV_LEGENDS=29`, opened with `[L]` from the
+   Journal list; `Esc` returns to the Journal. The view renders all five
+   `legend.*` entries; no dead `legend.*` keys remain.
+3. **Journal pages:** 19 entries per page, `Page n/N`; `[`/`]` change page;
+   `1-9/a-j` select within the visible page. 52 entries = 3 pages.
+4. **Exact roster:** 33 new rows = T2/T3/T4 each 5 commons + 1 Named + 5
+   rares. Total 52; new ids 20–52; load-order indices 19–51 appended after
+   the boss (index 18, id 17, `journal.19`). `journal.20..52`; text count 92
+   (51 current + 33 journal + 5 zone + 3 legend). MAX_CREATURES 56.
+5. **Sims:** every T2–T4 row at 200 fights, seeds 0–15; loadouts T2
+   Hull125/Speed12/Precision10, T3 150/15/15, T4 200/19/25, all Steel Plate;
+   action gates T2 ≤12 / T3 ≤14 / T4 ≤15, ascent ≤15%, bar-switch >0. Boss
+   feasibility Hull150 and Hull200 + Speed15/Precision15/Plate, Armor variant;
+   kill+overkill ≥50%/≥90%; all five variants report-only.
+
+Supporting M13 amendments now in the plan/spec:
+
+- `FightState.rule_consumed` widens `u32` → `[3]u32` (96 one-shot bits);
+  `behavior.ruleFire` word/bit indexing; `ruletest` covers 31/32/95. Fight
+  state is not saved, so no save bump.
+- New Named keystones are part ids 10–12; `items.isKeystone`, `partName`,
+  Cargo and Hoard recognise 8–12; keystones stay drop-only and are never
+  refined or charged as tool/upgrade costs.
+- ARMOR grudge uses `cdef.grudge_value`; Tunisteel remains 30.
+- `data_schema.textKeyKnown` accepts `journal.1..56` and `legend.1..5`;
+  total `[text]` count 92.
+- `creatures_t1.defAt` indexes all `DEFS`; `tables_t1.fallbackRows` returns
+  `fallback.ENCOUNTERS[zone][phase]` for all 12 zones; `fallback_rows.zig`
+  regenerates via `undtool --emit-fallback`.
+- `undtool`/`sim` gain `--def`, loadout flags, and boss mode/variant; the
+  replay token table stays the five T1 tokens.
+- `tier_m13_content.sh` nests `tier_m12_audio.sh` (164/0) and includes the
+  full-roster load, fallback parity, source coverage, and sim gates.
+
+M13 plan tasks are now 0–7: preflight ledger; runtime/schema enablement;
+creature rows; Z4–Z8 text/UI; economy; sims; tier; M14 review. The only
+remaining STOP is Task 0's authoring ledger (names, ids, zones, keystones),
+which must be presented before any content row is written. No M13 code has
+run; the baseline `TIER_M12 164/0` is recorded at Task 0.

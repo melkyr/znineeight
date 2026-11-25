@@ -21,7 +21,7 @@ Z98 is a self-hosted language targeting Win98-era PE32 binaries. The compiler ha
 
 ### 0.3 Goals
 
-- A complete, playable, balanced 4-tier game: ~49–55 creatures, 8 hunting zones + 1 boss route, one boss with 5 adaptive variants, full economy, full save system, art + terminal presentation, ambient audio + cues.
+- A complete, playable, balanced 4-tier game: **52 creatures**, 8 hunting zones + 1 boss route, one boss with 5 adaptive variants, full economy, full save system, art + terminal presentation, ambient audio + cues.
 - A **demo-complete gate at M11**: Tier-1 content (17 creatures + 2 flex), the full boss loop, score screen — shippable as a demo of the whole game, smaller.
 - Every milestone self-contained and **testable in isolation** (fight core testable in text mode; audio testable alone; calendar testable alone; etc.).
 - Schemas and module capacities sized for the **full game from milestone 1** — no retrofit of capacities (Z98 has no generics; retrofit is pain).
@@ -78,7 +78,7 @@ Plans for all 16 milestones are written up front (not just-in-time), because JIT
 | Tone | Calm, deliberate, exploratory. Not punishing. |
 | Session shape | Persistent save. Start and stop whenever. No death, no fail state. |
 | Reference points | *Monster Hunter* hunt structure, *Rune Factory* calendar, *Slay the Spire* route choice, era shareware manual-as-tutorial |
-| Full-game scope | 4 tiers, ~49–55 creatures (17 Tier-1 + 2 flex + 30–36 Tier-2–4), 8 hunting zones + boss route, 1 boss (5 Phase-2 variants), 1 equipment slot, 7 tools, 5 boat axes, 12 cosmetics |
+| Full-game scope | 4 tiers, **52 creatures** (17 Tier-1 + 2 flex + 33 Tier-2–4), 8 hunting zones + boss route, 1 boss (5 Phase-2 variants), 1 equipment slot, 7 tools, 5 boat axes, 12 cosmetics |
 | Demo gate (M11) | Tier-1 slice: 17 creatures + 2 flex, zones Z1–Z3 + boss route, full boss loop, score screen |
 
 ---
@@ -633,7 +633,7 @@ Weights are per-zone per-phase; tables renormalize over available (off-cooldown)
 
 ## 14. Creature Roster — Tier 1 (17 + 2 flex)
 
-Full-game roster target: **49–55 creatures** (T1 17 + 2 flex + T2–T4 30–36; see §21). Tier 1 is fully specified here; T2–T4 rows are authored at M13 within these rules. Rows 18–19 are the **flex slots** — unique-band rares that double as the M2/M3 sim creatures.
+Full-game roster target: **52 creatures** (T1 17 + 2 flex + T2–T4 33; see §21). Tier 1 is fully specified here; T2–T4 rows are authored at M13 within these rules. Rows 18–19 are the **flex slots** — unique-band rares that double as the M2/M3 sim creatures.
 
 ### 14.1 Parts and materials
 
@@ -850,9 +850,9 @@ The full game adds T2–T4 sources for every material (M13 re-derives this table
 
 **Manual:** HTML 4.0 on the CD. Numbered pages, one mechanic per page, worked examples. Pages: 1 The Drowned World · 2 The Hunt · 3 Drops & Loot · 4 Refinement · 5 Calendar · 6 Equipment · 7 The Signal · 8 Cosmetics & Score · 9 Journal & Speed · Legends. Page 3 covers Release/Sell, page 5 covers rough sleep and phase costs, page 6 describes each tool, page 7 covers the boss gate, and page 9 covers journal unlock, `*NEW*`, and the Speed reveal.
 
-**Legends page:** Named creatures as *unconfirmed sightings — investigate if you can.* **2 entries in T1** (Mileel, Tunisteel); T2–T4 named creatures add entries at M13. No locations, no stats, no tips.
+**Legends page:** Named creatures as *unconfirmed sightings — investigate if you can.* **2 entries in T1** (Mileel, Tunisteel); each T2–T4 Named adds one at M13, for **5 total** (`legend.1..5`). The Legends view is an in-game screen reachable from the Journal list with `[L]` (`NAV_LEGENDS=29`); `Esc` returns to the Journal. No locations, no stats, no tips.
 
-**Journal:** reactive, never proactive. **19 entries in T1** (18 non-boss + 1 boss, incl. 2 flex), full game = one per creature (≈49–55). One paragraph each, first-person, past tense, observational. **Non-boss entry is written when the first fight with that creature ends (any outcome, including Hull-0 ascent, player flee and creature flee).** Boss entry unlocks after the first defeat (Kill or Overkill). Entries are keyed `journal.<def_index + 1>` in load order (boss = `journal.19` at index 18). Unlocks live in `World.journal_mask` (persisted); a separate **`journal_viewed`** mask (persisted, additive optional save key) drives the "New entry" indicator until the entry is opened. `J` opens the Journal screen; no popups.
+**Journal:** reactive, never proactive. **19 entries in T1** (18 non-boss + 1 boss, incl. 2 flex), full game = one per creature (**52**). One paragraph each, first-person, past tense, observational. **Non-boss entry is written when the first fight with that creature ends (any outcome, including Hull-0 ascent, player flee and creature flee).** Boss entry unlocks after the first defeat (Kill or Overkill). Entries are keyed `journal.<def_index + 1>` in load order (boss = `journal.19` at index 18; M13 rows are `journal.20..52` at indices 19–51). Unlocks live in `World.journal_mask` (persisted); a separate **`journal_viewed`** mask (persisted, additive optional save key) drives the "New entry" indicator until the entry is opened. The list shows 19 entries per page; `[`/`]` change page, `Page n/N` is shown, and `1-9/a-j` select within the page. `[L]` opens the Legends view. `J` opens the Journal screen; no popups.
 
 **Zone flavor:** one paragraph per zone, keyed `zone.<zone_index + 1>` (Z1..Z8 = 1..8, D = 9); rendered on the node screen for the current zone. T1 authors Z1–Z3 and D (4); Z4–Z8 at M13.
 
@@ -938,7 +938,7 @@ Creatures come in **families**; a family shares a skeleton. Variants change beha
 
 ### 21.2 Per-tier roster shape
 
-Each tier band authors: **4–6 base/variant commons + 1 Named + 5 rares** ≈ 10–12 creatures. Full game = T1 17 + 2 flex + T2–T4 30–36 = **49–55 creatures**. Tier-1 has 17 (richer, it is the tutorial tier and the demo). M13 authors **30–36 rows** for T2–T4.
+Each tier band authors: **5 base/variant commons + 1 Named + 5 rares** = 11 creatures. Full game = T1 17 + 2 flex + T2–T4 33 = **52 creatures**. Tier-1 has 17 (richer, it is the tutorial tier and the demo). M13 authors exactly **33 rows** for T2–T4: ids 20–52, load-order indices 19–51 appended after the boss at index 18.
 
 ### 21.3 Stat scaling rules
 
@@ -1156,7 +1156,7 @@ Each of these is a compile error or a runtime trap, not a style preference.
 ### 25.1 Capacities (module-level, FULL GAME from M1)
 
 ```zig
-pub const MAX_CREATURES: usize = 56;   // ~49–55 roster + flex
+pub const MAX_CREATURES: usize = 56;   // 52 roster + spare
 pub const MAX_ZONES: usize = 12;       // 8 hunting + boss + spare
 pub const MAX_DROP_LINES: usize = 6;   // Derelict kill row needs 5 (§14.4)
 pub const MAX_TOOLS: usize = 8;
@@ -1246,7 +1246,7 @@ pub const FightState = struct {
 };
 ```
 
-≈130 bytes. Copyable by value, trivially serializable, no R1 violations possible. Extended at M2 with flat effect state (no unions): `rule_consumed: u32` (one-shot bits per rule row), `pending_blind: i32`, `pending_ink: i32`, `pending_flee: i32`, `pending_stun: i32` (Electric Gland, M5), `active_armor_pct: i32`, `active_resist_restrain: i32`. Field semantics: `*_below_pct` values are **percentage points added to 100** (Angler `atk_below_pct=50` → atk_pct 150; never chain multipliers). `flags` bit vocabulary (module consts): `F_BOSS=1`, `F_STATIONARY=2`, `F_SHELL=4`, `F_PHASING=8`, `F_DECOY=16`, `F_INK=32`, `F_GRUDGE_ARMOR=64`.
+≈130 bytes. Copyable by value, trivially serializable, no R1 violations possible. Extended at M2 with flat effect state (no unions): `rule_consumed: [3]u32` (96 one-shot bits, word/bit-indexed by the global rule index; M13 widens from `u32`), `pending_blind: i32`, `pending_ink: i32`, `pending_flee: i32`, `pending_stun: i32` (Electric Gland, M5), `active_armor_pct: i32`, `active_resist_restrain: i32`. Field semantics: `*_below_pct` values are **percentage points added to 100** (Angler `atk_below_pct=50` → atk_pct 150; never chain multipliers). `flags` bit vocabulary (module consts): `F_BOSS=1`, `F_STATIONARY=2`, `F_SHELL=4`, `F_PHASING=8`, `F_DECOY=16`, `F_INK=32`, `F_GRUDGE_ARMOR=64`.
 
 **GameState** (the `gameStep` carrier; also flat): `fight: FightState`, `world: World`, `log` (fixed array of `LogEntry`, `MAX_LOG=64`, drop-oldest), `expedition` flat fields (hold `[MAX_PARTS]i32`, fight_index, travel state), `screen: i32`, `rng ok`. **`LogEntry` format** (stable, replay-goldened): `{ class: i32, msg_id: i32, a: i32, b: i32 }` — rendered via a message table, never stored as strings.
 
@@ -1410,7 +1410,7 @@ ASCII text, one statement per line. The scanner enforces this grammar; any viola
 - **`[cosmetics]`:** `name,price,unlock`; exactly 12 rows in item order (bit index 0..11); `unlock` is a condition id 1..4 (Z1/Z2/Z3/Derelict); `price > 0`.
 - **`[encounter]`:** `zone,phase,def_index,weight`; `zone` = index 0..11, `phase` = 0 Day / 1 Night, `def_index` = **load-order** index (not `CreatureDef.id`); `weight > 0`; weights per zone/phase sum to 100 (an empty zone/phase is allowed).
 - **`[zones]`:** `id,cost,boss`; `id` = zone index 0..11; `cost` ≥ 0; `boss` 0/1.
-- **`[text]`:** multi-line prose. `key=` starts an entry; it continues until the next `key=` or `[section]`. A continuation line begins with exactly one space, which is stripped; a continuation line consisting of exactly that one space is a **retained blank line** (paragraph break). Inside an entry the comment/blank rules do **not** apply — a line beginning with `#` after the leading space is prose. Keys live in the fixed vocabulary `manual.1..9`, `journal.1..19`, `legend.1..2`, `zone.1..9` (zone index + 1: Z1..Z8 = 1..8, D = 9), `boss.1..5` (Phase-2 flavor lines), `cosmetic.1..12` (cosmetic descriptions), `error.1..6` (reserved; M7 owns the fatal/save copy as code constants, no reader today); caps `MAX_TEXT_KEYS` / `MAX_TEXT_BYTES`.
+- **`[text]`:** multi-line prose. `key=` starts an entry; it continues until the next `key=` or `[section]`. A continuation line begins with exactly one space, which is stripped; a continuation line consisting of exactly that one space is a **retained blank line** (paragraph break). Inside an entry the comment/blank rules do **not** apply — a line beginning with `#` after the leading space is prose. Keys live in the fixed vocabulary `manual.1..9`, `journal.1..56` (one per load-order creature index + 1), `legend.1..5`, `zone.1..9` (zone index + 1: Z1..Z8 = 1..8, D = 9), `boss.1..5` (Phase-2 flavor lines), `cosmetic.1..12` (cosmetic descriptions), `error.1..6` (reserved; M7 owns the fatal/save copy as code constants, no reader today); caps `MAX_TEXT_KEYS` / `MAX_TEXT_BYTES`.
 - **Storage:** the file buffer and all string bytes live in the permanent arena for the process lifetime; loaded slices point into it (never into a temporary read buffer). `[text]` is file-only: `data.z98` ships with the game, so the compiled-in fallback is tables-only (`text_count = 0`) and exists for dev tools/tests, not as a content substitute.
 
 Loader errors use the §33 copy: missing → "Content file missing. Reinstall from CD."; malformed → "Content file is damaged at line N. Reinstall from CD."
@@ -1931,7 +1931,7 @@ The delivery spine. Each milestone is self-contained, testable in isolation, and
 | **M10.1** | Settlement + field feedback UX | One-action field status line (terminal + window), `NAV_SUBDUE_INTRO` + `[C]`, settlement copy/keys 1/2, fight-outcome and refusal feedback, condition/wariness/grudge/rare/lockout/Heavy/sale visibility, help pages 1–9 + `[?]`/`[J]` hints, lore wrap, Fresh-erase confirm | Every field transition answers “what happened / what next”; no silent state change; no irreversible one-key mis-press; TIER_M10 stays green; new UX tier passes; console boot explicitly test-only |
 | **M11** | Boss + score screen — **DEMO GATE** | The Derelict §15 (3 phases), 5 Phase-2 adaptive variants, **Kill or Overkill defeat bookkeeping**, credits, 3-panel score screen, boat paint/clip + highest-owned cosmetics, score/credits screens under the M10.1 status/help contract | Full boss loop completable; all 5 variants triggerable from a save; Field Record written once; both defeat outcomes bookkeep; demo shippable |
 | **M12** | Audio + options | Procedurally synthesized ambient + 4 cues (§31) via pure cue requests, typed static DirectSound buffers, focus pause/Stop, start-menu options (volume, nine keybinds, save slot via `options.cfg`, colour-blind), Esc menu | Alt-tab pauses and silences; options persist; Esc menu works; audio plays with no callback thread; no pure-path audio I/O |
-| **M13** | T2–T4 content | 30–36 creature rows (exact count fixed by the Task-0 ledger; §21 taxonomy, rares unique per band), Z4–Z8 encounter tables, named keystones, journal/manual additions, economy re-derive | Full roster loads; per-tier sims pass (≤12/12/14/15 action gates); **boss-feasibility sim: ≥50% at Hull 150+Plate, ≥90% at max Hull**; material sources complete |
+| **M13** | T2–T4 content | 33 creature rows (ids 20–52, indices 19–51; §21 taxonomy, rares unique per band), Z4–Z8 encounter tables, named keystones, journal/legends additions (journal 20–52, legend 3–5), economy re-derive | Full 52-row roster loads; every T2–T4 row sims within ≤12/14/15 action gates; **boss-feasibility sim: ≥50% at Hull 150+Plate, ≥90% at max Hull**; material sources complete |
 | **M14** | T2–T4 assets | Recolors for new families, 5 new zone backgrounds, any new overlays | Full-game asset budget met (on-demand bg loading verified); style set holds |
 | **M15** | Full-game balance pass | Playtime target measured post-sim (S3), calendar pacing ("something always available"), full-run economy arithmetic, **boss-feasibility re-run** | §17-style arithmetic closes for a full run; sim of a full run shows no dead days, no unobtainable material |
 | **M16** | Win98 validation + ship | Real hardware 64 MB, crash UX (3 files) incl. deliberate-trap-on-hardware item, manual HTML, CD layout (DX7 runtime prerequisite stated), imports = exact KERNEL32/USER32/GDI32 set, 256-colour desktop fallback item | Full loop completable on Win98SE / 64 MB; no crash dumps in operator session; CD ready |
@@ -2030,11 +2030,12 @@ The delivery spine. Each milestone is self-contained, testable in isolation, and
 | D1 | Lore = manual page 1, shown on fresh install |
 | D2 | Player is a scavenger; no name, no face |
 | D3 | Journal = personal diary, first-person, past tense |
-| D4 | Named creatures rumored, not clued; Legends page, 2 entries per tier band |
+| D4 | Named creatures rumored, not clued; Legends page: 2 entries in T1 + one per T2–T4 Named (5 total, `legend.1..5`) |
 | D5 | Derelict is a mystery — "a signal, not a machine"; journal after first kill |
 | D6 | Field Record written on first boss kill only |
 | D7 | Subdue Chance + Last Surge |
 | D8 | Esc menu: Journal / Map / Save / Quit; options at start menu |
+| P33 | **M13 preflight rulings (user-authorized):** (1) legends = 5 total (`legend.1..5`): 2 T1 + one per T2–T4 Named; in-game Legends view from the Journal list via `[L]` (`NAV_LEGENDS=29`), `Esc` back. (2) Journal list pages 19 entries; `[`/`]` change page; `1-9/a-j` select within the page; header `Page n/N`. (3) Roster = 33 new rows (5 commons + 1 Named + 5 rares per tier), total 52, ids 20–52, indices 19–51 appended after the boss; `journal.20..52`; total text count 92. (4) Every T2–T4 row simmed (200 fights, seeds 0–15) with loadouts T2 Hull125/Speed12/Precision10, T3 150/15/15, T4 200/19/25, all Steel Plate; boss feasibility Hull150 and Hull200 + Speed15/Precision15/Plate, Armor; all five variants report-only. (5) `rule_consumed` becomes `[3]u32`; keystones ids 10–12; ARMOR grudge uses `cdef.grudge_value`; every material 1–7 gets a T2–T4 source; no save bump. |
 | D9 | Manual save; prompt on quit; blocked mid-fight only (travel instantaneous, no persistent in-transit state); no autosave |
 | D10 | **Commons auto-roll silently; modal for rare/named only** |
 | D11 | **Dialog = Attempt / Fight on / Cancel; F and Esc identical, both set the flag** |
@@ -2073,7 +2074,7 @@ The delivery spine. Each milestone is self-contained, testable in isolation, and
 | H4 | Speed hidden until a journal entry exists |
 | H5 | 0 coins start; cosmetics grayed, 3 unlocked per zone milestone |
 | H6 | Sale range 10–70 (T1); rising with tier (§21.3) |
-| H7 | Full roster ≈ 49–55; T1 locked at 17 authored (+2 flex) |
+| H7 | Full roster **52**; T1 locked at 17 authored (+2 flex), M13 adds 33 |
 
 ### Scope and technical
 
@@ -2132,7 +2133,7 @@ The delivery spine. Each milestone is self-contained, testable in isolation, and
 | Boss Phase-2 flavor lines | 5 lines | M11 |
 | Last Surge flavor line | 1 line | M2 |
 | Field Record title + closing line | 2 lines | M11 |
-| Journal/legends T2–T4 | 30–36 entries + named legends | M13 |
+| Journal/legends T2–T4 | 33 journal entries (`journal.20..52`) + 3 Named legends (`legend.3..5`) | M13 |
 
 ---
 
