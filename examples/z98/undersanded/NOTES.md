@@ -2844,6 +2844,8 @@ For every new row `def_index = id - 1`. Family ids are spec §21.1:
 Eel 1, Tuna 2, Crab 3, Jelly 4, Barnacle 5, Kelp 6, Ray 7, Squid 8, Angler 9,
 Anemone 10, Perch 11, Wrasse 12, Boss 13. Zone indices: Z4=3 (mask 8), Z5=4
 (16), Z6=5 (32), Z7=6 (64), Z8=7 (128). Phase masks: day 1, night 2, both 3.
+Family id 6 is Kelp: numeric 6 is valid for data rows; a `FAMILY_KELP`
+constant is optional Task 1 code, not a data-schema change.
 
 #### Def_index / id map
 
@@ -2957,11 +2959,13 @@ The §17 boat stays **111 materials + Steel Fins ×2**.
 | Named (index/id) | Family | Grudge family | Kind | Value | Effect |
 | :--- | :--- | :--- | :--- | --: | :--- |
 | Hollowmaw (24/25) | Angler (9) | 9 | GRUDGE_RES (1) | 30 | +30 Resolve |
-| Gloomspine (35/36) | Wrasse (12) | 12 | GRUDGE_ARMOR (2) | 30 | armor 50 → 30 (via `cdef.grudge_value`) |
+| Gloomspine (35/36) | Wrasse (12) | 12 | GRUDGE_ARMOR (2) | 30 | armor 100 → 30 (via `cdef.grudge_value`) |
 | Duskcrown (46/47) | Kelp (6) | 6 | GRUDGE_RES (1) | 30 | +30 Resolve |
 
 Grudges are Named-only and overkill-of-family-this-run. ARMOR grudge must use
-`cdef.grudge_value` (Task 1); Tunisteel keeps value 30.
+`cdef.grudge_value` (Task 1); Tunisteel keeps value 30. Gloomspine keeps the
+default `armor_pct=100` (no base armor reduction); its ARMOR grudge sets armor
+to the grudge value 30.
 
 Legend keys (5 total, 2 T1 + 3 new Named): `legend.1` Mileel, `legend.2`
 Tunisteel, `legend.3` Hollowmaw, `legend.4` Gloomspine, `legend.5` Duskcrown.
@@ -3030,11 +3034,11 @@ bump.
 
 | Material | Part | T2 sources | T3 sources | T4 sources |
 | :--- | --: | :--- | :--- | :--- |
-| 1 Chitin | P1 | 20,22,24,25 | 31,33,34,40 | 42,44,51 |
+| 1 Chitin | P1 | 20,21,22,24,25 | 31,32,33,34,40 | 42,43,44,51 |
 | 2 Steel Plate | P2 | 23,24,28,29 | 32,35,38 | 43,46,51 |
 | 3 Gland | P3 | 25,28 | 31,36,38 | 42,45,47,50 |
-| 4 Brine | P4 | 21,23,27,30 | 34,35,37 | 45,46,48,49 |
-| 5 Coral | P5 | 20,22,26 | 33,36,40,41 | 44,47,51,52 |
+| 4 Brine | P4 | 21,23,27,30 | 34,35,37,39 | 45,46,48,49 |
+| 5 Coral | P5 | 20,22,26,29 | 33,36,40,41 | 44,47,51,52 |
 | 6 Luminescence | P6 | 27,30 (rare) | 37,41 (rare) | 48,50,52 (rare) |
 | 7 Glass | P7 | 26,29 (rare) | 39 (rare) | 49,52 (rare) |
 
