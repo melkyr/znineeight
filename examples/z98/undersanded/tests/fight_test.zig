@@ -614,7 +614,7 @@ fn tFreezingPerchFlee() bool {
 }
 
 fn tCreatureDefsAndFields() bool {
-    if (creatures.DEFS.len != 19) return false;
+    if (creatures.DEFS.len != 52) return false;
 
     // Append-only guard: the original M2/M3 rows at indices 0..4 must keep
     // their ids and order.

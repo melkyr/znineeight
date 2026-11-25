@@ -81,7 +81,8 @@ fn emitFallback(outdir: []const u8) i32 {
     }
 
     var arena = arena_mod.init(g_emit_arena_buf[0..]);
-    var out = buf_mod.initCapacity(&arena, 128 * 1024) catch {
+    // The full 52-row M13 roster emits more than 128 KiB of Z98 source.
+    var out = buf_mod.initCapacity(&arena, 192 * 1024) catch {
         fail("undtool: --emit-fallback out of memory");
         return 2;
     };

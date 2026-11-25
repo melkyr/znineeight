@@ -148,7 +148,7 @@ fn tTriggerMatrix() bool {
 
     // Boss: fight end never unlocks; the M11 kill hook does.
     game.newGame(&g);
-    const boss = creatures.defCount() - 1;
+    const boss: i32 = 18;
     journal.journalOnFightEnd(&g.world, boss);
     if (journal.journalUnlocked(&g.world, boss)) return false;
     journal.journalOnBossKill(&g.world);

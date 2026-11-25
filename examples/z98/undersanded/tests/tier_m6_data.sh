@@ -12,8 +12,8 @@
 #     committed tests/fixtures/defs_golden.txt, rerun for determinism, prove a
 #     missing arg exits 2, and prove two different input files dump differently
 #     (dump uses the argument, never the installed/fallback tables)
-#   * load the shipped data.z98 through data_content_test and assert 19 defs,
-#     7 rules, 7 tools, 15 upgrades, 12 cosmetics, Z1-Z3 encounter sums 100,
+#   * load the shipped data.z98 through data_content_test and assert 52 defs,
+#     52 rules, 7 tools, 15 upgrades, 12 cosmetics, Z1-Z3 encounter sums 100,
 #     Z4-Z8 phases empty, the 12-zone ladder with zone 8 boss=1, and manual.1
 #   * 56-creature boundary (accept) / 57 (reject) from /tmp fixtures generated
 #     in shell from the real shipped creature rows (no 57-row file committed)
@@ -148,7 +148,7 @@ done
 # ---------------------------------------------------------------------------
 echo "== FAST: shipped data.z98 content =="
 CONTENT_LOG="$OUT/data_content_test/run.log"
-for c in shipped_data_loads shipped_data_validates_clean defs_19 rules_7 \
+for c in shipped_data_loads shipped_data_validates_clean defs_52 rules_52 \
     tools_7 upgrades_15 cosmetics_12 \
     encounters_z1_day_sum_100 encounters_z1_night_sum_100 \
     encounters_z2_day_sum_100 encounters_z2_night_sum_100 \
@@ -285,24 +285,23 @@ while IFS= read -r line; do
     esac
 done <"$DATA" >"$ROW_SRC"
 REAL_ROWS="$(grep -c '^id=' "$ROW_SRC" || true)"
-if [ "$REAL_ROWS" -eq 19 ]; then
-    pass_case "extracted 19 real creature rows from data.z98"
+if [ "$REAL_ROWS" -eq 52 ]; then
+    pass_case "extracted 52 real creature rows from data.z98"
 else
-    fail_case "expected 19 real creature rows, got $REAL_ROWS"
+    fail_case "expected 52 real creature rows, got $REAL_ROWS"
 fi
 
 CAP56="$OUT/cap56.z98"
 CAP57="$OUT/cap57.z98"
 {
     printf 'format=2\n[creatures]\n'
-    n=0
-    while [ "$n" -lt 2 ]; do cat "$ROW_SRC"; n=$((n + 1)); done
-    head -n 18 "$ROW_SRC"
+    cat "$ROW_SRC"
+    head -n 4 "$ROW_SRC"
 } >"$CAP56"
 {
     printf 'format=2\n[creatures]\n'
-    n=0
-    while [ "$n" -lt 3 ]; do cat "$ROW_SRC"; n=$((n + 1)); done
+    cat "$ROW_SRC"
+    head -n 5 "$ROW_SRC"
 } >"$CAP57"
 
 C56="$(grep -c '^id=' "$CAP56" || true)"

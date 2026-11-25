@@ -8,9 +8,10 @@
 #   * stripCR/trimSpaces/findEq defined only in text_scan.zig
 #   * fn join( defined only in paths.zig; no joinPath/joinOutPath copies
 #   * NAV_/SCREEN_/MSG_/OUT_/TOOL_/UNLOCK_/NO_FIGHT ids only in def.zig
-#   * LOC: any file fails >2000; files not grandfathered/generated fail >600,
-#     grandfathered files warn >600. New files are derived by exclusion so a
-#     future module is caught without editing a hardcoded new-file list.
+#   * LOC: generated fallback_rows.zig is exempt; any other file fails >2000;
+#     files not grandfathered fail >600, grandfathered files warn >600. New
+#     files are derived by exclusion so a future module is caught without
+#     editing a hardcoded new-file list.
 
 set -u
 
@@ -68,7 +69,9 @@ for f in "$UNDDIR"/*.zig "$UNDDIR"/tests/*.zig; do
     [ -f "$f" ] || continue
     base="$(basename "$f")"
     lines="$(wc -l <"$f")"
-    if [ "$lines" -gt 2000 ]; then
+    if [ "$base" = "$GENERATED" ]; then
+        :
+    elif [ "$lines" -gt 2000 ]; then
         fail_case "$base exceeds 2000 lines ($lines)"
     elif is_new "$base" && [ "$lines" -gt 600 ]; then
         fail_case "new $base exceeds 600 lines ($lines)"

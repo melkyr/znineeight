@@ -326,7 +326,7 @@ fn tableMatches(actual: []const D, expected: []const D) bool {
 }
 
 fn tNames() bool {
-    if (creatures.DEFS.len != 19) return false;
+    if (creatures.DEFS.len != 52) return false;
     if (EXPECTED_NAMES.len != 19) return false;
 
     var i: usize = 0;
@@ -353,7 +353,7 @@ fn tNames() bool {
 }
 
 fn tMasks() bool {
-    if (creatures.DEFS.len != 19) return false;
+    if (creatures.DEFS.len != 52) return false;
 
     var i: usize = 0;
     while (i < 19) : (i += 1) {
@@ -368,7 +368,7 @@ fn tMasks() bool {
 }
 
 fn tDrops() bool {
-    if (creatures.DEFS.len != 19) return false;
+    if (creatures.DEFS.len != 52) return false;
 
     var i: usize = 0;
     while (i < 19) : (i += 1) {
@@ -381,7 +381,7 @@ fn tDrops() bool {
 }
 
 fn tBossRow() bool {
-    if (creatures.DEFS.len != 19) return false;
+    if (creatures.DEFS.len != 52) return false;
     const d = creatures.DEFS[18];
     if (d.id != 17) return false;
     if (d.family != creatures.FAMILY_BOSS) return false;
@@ -404,7 +404,7 @@ fn tBossRow() bool {
 }
 
 fn tStats() bool {
-    if (creatures.DEFS.len != 19) return false;
+    if (creatures.DEFS.len != 52) return false;
     var i: usize = 0;
     while (i < 19) : (i += 1) {
         const d = creatures.DEFS[i];

@@ -100,7 +100,7 @@ fn manualPresentNonEmpty(t: *const def.Tables) bool {
 }
 
 fn bossRowFields(t: *const def.Tables) bool {
-    if (t.def_count != 19) return false;
+    if (t.def_count != 52) return false;
     const d = t.defs[18];
     if (d.id != 17) return false;
     if (d.family != 13 or d.role != 4) return false;
@@ -139,8 +139,8 @@ pub fn main() void {
     }
     report("shipped_data_validates_clean", valid);
 
-    report("defs_19", loaded and t.def_count == 19);
-    report("rules_7", loaded and t.rule_count == 7);
+    report("defs_52", loaded and t.def_count == 52);
+    report("rules_52", loaded and t.rule_count == 52);
     report("tools_7", loaded and t.tool_count == 7);
     report("upgrades_15", loaded and t.upgrade_count == 15);
     report("cosmetics_12", loaded and t.cosmetic_count == 12);
