@@ -3085,3 +3085,51 @@ all five `legend.*` entries; `Esc` returns to the Journal. No dead legend keys.
 
 **Stop.** No Task 1+ work has been started. The complete ledger above is the
 approval artifact.
+
+## M13.1 preflight
+
+Task 0 preflight for the M13.1 playability/balance plan
+(`docs/superpowers/plans/2026-11-25-undersanded-m13.1-playability-balance-plan.md`)
+against spec §21.3 / §25.9 / §38 P34. **No content row is edited in Task 0**
+(and Tasks 0–2 are content-free by plan); no plan/spec/code/content/sim edit is
+made here. The existing Task 5 WIP is preserved as Task 1's starting point; it
+is not reset.
+
+- **HEAD:** `a1ee6d9d446b19386d8590b0dbf71f5c37de77a3`
+  (`docs(undersanded): add M13.1 playability plan`), branch `undersanded/m13`.
+- **Compiler:** `/tmp/seed151_build/zig1_5_clean` (seed v151), md5
+  `a2fc81055dc1cb7a67099fe3934d22ee`.
+- **Baseline `TIER_M12`:** `ZIG=/tmp/seed151_build/zig1_5_clean
+  OUT=/tmp/m13_1_t0_baseline sh
+  examples/z98/undersanded/tests/tier_m12_audio.sh` →
+  **`TIER_M12 PASS 164 passed / 0 failed`**, exit 0. Nested in the same run:
+  **`TIER_M10.1 PASS 133/0`** and **`TIER_M10 PASS 71/0`**. The SLOW DSound
+  probe is evidence-only (no DirectSound device in this container) and is not a
+  gate.
+- **Current WIP state (Task 1 input):**
+  - `examples/z98/undersanded/sim.zig` — Task 5 loadout
+    (`--speed`/`--precision`/`--tool`), boss variant/hull mode, and the
+    user-authorized Shell/Phasing policy correction.
+  - `examples/z98/undersanded/tests/sim_test.zig` — `shell_pure_strike` and
+    `phasing_phase_solid` cases.
+  - `examples/z98/undersanded/tests/m13_sim_gate.sh` — untracked P33
+    per-row + boss gate.
+  - `examples/z98/undersanded/NOTES.md` — the M13 Task 5 HARD STOP record
+    above. Task 0 commits only this file; the code/gate WIP stays uncommitted
+    for Task 1.
+
+### Frozen prepared-policy table (spec §25.9 / §21.3 / P34)
+
+| Item | Frozen policy |
+| :--- | :--- |
+| Tool per row | Equip `cdef.counter_tool` when present; fallback **Steel Plate (1)** when absent/0, reported rather than silent. Counter ids: 1 Plate, 2 Brine Net, 3 Electric Gland, 4 Lure, 5 Pressure Hook, 6 Sonar, 7 Coral Shield. |
+| Shell + Brine | `F_SHELL` with Brine Net takes the **subdue** path (Brine ignores Shell); bar-switch required. |
+| Shell without Brine | `F_SHELL` without Brine Net uses **Strike-only kill** (never Restrain); bar-switch exempt. |
+| Phasing | `F_PHASING`: Phase turn → **Restrain**; Solid turn → normal `hp > 50% → Strike, else Restrain` split. |
+| Lure / Sonar | Lure vs decoy, Sonar vs ink; the counter suppresses the effect; no new misses. |
+| Flee / Hook | Pressure Hook vs flee; Hook prevents the flee. |
+| Discharge / Shield | Coral Shield vs discharge; Shield negates the discharge. |
+| Gland | Electric Gland vs high attack. |
+| Modal / boss | Modal state → Attempt; boss → Steel Plate, Strike-only, Restrain disabled. |
+| Kill/subdue estimate | `subdue ≈ hp/2/20 + res*100/(14*resist)`; `kill ≈ hp/20` (integer). Take **kill only when kill is ≥3 actions shorter**; otherwise subdue. |
+| Bar rule | `bar-switch >0` is required only for fights ending in **subdue or flee** (creature/player). Pure **kill/overkill** rows are exempt and reported. |
