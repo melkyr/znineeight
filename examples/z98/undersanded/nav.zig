@@ -836,8 +836,6 @@ fn initView(g: *const def.GameState, screen: i32, out: *render.View) void {
     out.screen = screen;
     out.g = g;
     out.journal_has_new = false;
-    out.save_ok = true;
-    out.save_block = "";
     out.journal_sel = 0;
     out.journal_text = "";
     out.journal_text_found = false;
@@ -873,10 +871,6 @@ fn initView(g: *const def.GameState, screen: i32, out: *render.View) void {
 pub fn prepareDock(g: *const def.GameState, out: *render.View) void {
     initView(g, g.screen, out);
     out.journal_has_new = journal.journalHasNew(&g.world);
-    if (save_ux.canSave(g)) |reason| {
-        out.save_ok = false;
-        out.save_block = reason;
-    }
 }
 
 pub fn prepareRefine(g: *const def.GameState, out: *render.View) void {
@@ -1234,13 +1228,13 @@ pub fn bootKey(g: *def.GameState, st: *NavState, dir: []const u8,
             const slot = st.opt_slot;
             const saved = save_ux.saveToSlot(g, dir, slot);
             if (!saved.ok) {
-                st.save_err_kind = save_ux.ERR_KIND_IO;
-                out.screen = def.NAV_SAVE_ERR;
+                navSetOptMsg(st, save_ux.SAVE_FAILED);
+                out.screen = def.NAV_OPTIONS;
                 return out;
             }
             if (!options.writeSaveSlot(dir, slot)) {
-                st.save_err_kind = save_ux.ERR_KIND_IO;
-                out.screen = def.NAV_SAVE_ERR;
+                navSetOptMsg(st, save_ux.SAVE_FAILED);
+                out.screen = def.NAV_OPTIONS;
                 return out;
             }
             st.menu_options_available = save_ux.saveSlotExists(dir, slot);

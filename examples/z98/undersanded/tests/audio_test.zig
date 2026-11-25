@@ -271,8 +271,7 @@ fn mockPlay(ctx: *void, flags: u32) void {
     m.count += 1;
 }
 
-fn tSecondFire(cue: []const u8) bool {
-    _ = cue;
+fn tSecondFire() bool {
     var m = MockBuffer{
         .count = 0,
         .ops = [MOCK_MAX]u8{ 0, 0, 0, 0, 0, 0, 0, 0 },
@@ -385,10 +384,7 @@ pub fn main() void {
     report("wav_reject_missing_data", tRejectMissingData());
     report("wav_reject_empty_data", tRejectEmptyData());
 
-    report("cue_second_fire_hit", tSecondFire("hit"));
-    report("cue_second_fire_subdue", tSecondFire("subdue"));
-    report("cue_second_fire_kill", tSecondFire("kill"));
-    report("cue_second_fire_bosskill", tSecondFire("bosskill"));
+    report("cue_replay_stop_setpos_play", tSecondFire());
 
     report("volume_mapping", tVolumeMapping());
     report("volume_ctrlvolume_path", tVolumePath());

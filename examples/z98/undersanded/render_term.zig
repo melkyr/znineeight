@@ -36,8 +36,6 @@ pub const View = struct {
     screen: i32,
     g: *const def.GameState,
     journal_has_new: bool,
-    save_ok: bool,
-    save_block: []const u8,
     refine_parts: [def.MAX_PARTS]i32,
     refine_per_part: [def.MAX_PARTS]i32,
     upgrade_cost: [15]def.CostSlot,

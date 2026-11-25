@@ -434,7 +434,7 @@ fn tMenuScreen() bool {
     return true;
 }
 
-fn tDockSaveEsc() bool {
+fn tDockSave() bool {
     var buf: [256]u8 = undefined;
     removeIfExists(filePath("save0.dat", buf[0..]));
     removeIfExists(filePath("save1.dat", buf[0..]));
@@ -868,7 +868,7 @@ pub fn main() void {
     report("lore_render_deterministic", tLoreDeterministic());
     report("lore_wrap_no_clip", tLoreWrapNoClip());
     report("menu_screen", tMenuScreen());
-    report("dock_save_esc_success", tDockSaveEsc());
+    report("dock_save_success", tDockSave());
     report("dock_save_blocked_reason", tDockSaveBlocked());
     report("quit_decisions", tQuitDecisions());
     report("nav_intercept_save_and_quit_copy", tNavInterceptSaveAndQuitCopy());

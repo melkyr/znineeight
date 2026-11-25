@@ -2751,3 +2751,14 @@ Task 2 says "the 3 Named". T2–T4 each have one Named, so this review assumes
 3 new entries (`legend.3..5`, 5 total). If D4's literal 2-per-band is binding,
 M13 needs 6 new entries (`legend.1..8`) and Task 2/ledger must change. Author
 no legend rows until ruled; the other M13 tasks are unblocked.
+
+## M12 final review notes
+
+Ruling — mid-fight Esc menu. Spec §28 is self-contradictory on the Esc menu:
+the same passage says "Save is greyed while a fight is live" *and* "there is
+no mid-fight Esc menu". A greyed Save only makes sense inside an Esc menu that
+can open mid-fight. The M12 plan Task 4 explicitly lands the Esc menu with
+Journal/Map/Save/Quit and "Save greyed mid-fight/pending", so a mid-fight Esc
+menu with Save greyed is the intended behaviour and supersedes the
+contradictory §28 sentence. The spec wording is to be reconciled at a later
+milestone; it is not edited here (M12 forbids spec changes).

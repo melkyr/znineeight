@@ -128,8 +128,7 @@ for t in $DRIVERS; do
 done
 
 AUDIO_LOG="$OUT/audio_test/run.log"
-for c in wav_reject_truncated cue_second_fire_hit cue_second_fire_subdue \
-    cue_second_fire_kill cue_second_fire_bosskill volume_ctrlvolume_path \
+for c in wav_reject_truncated cue_replay_stop_setpos_play volume_ctrlvolume_path \
     static_caps_pinned pal_typed_slots_and_no_lochw; do
     require_case "$AUDIO_LOG" "$c"
 done
@@ -143,7 +142,8 @@ done
 
 PAUSE_LOG="$OUT/pause_flow_test/run.log"
 for c in focus_lost_first_pauses focus_lost_idempotent focus_gained_no_resume \
-    resume_only_c counter_freezes_until_c loop_audio_wiring_source; do
+    resume_only_c counter_freezes_until_c rebound_continue_prompt_and_resume \
+    loop_audio_wiring_source; do
     require_case "$PAUSE_LOG" "$c"
 done
 
@@ -161,7 +161,8 @@ done
 FIX_LOG="$OUT/options_fix_test/run.log"
 for c in esc_menu_help_overlay_no_nav_or_rng_change \
     configured_digit_rebind_beats_alias colour_blind_terminal_golden \
-    colour_blind_art_golden malformed_options_damaged_and_all_or_nothing; do
+    colour_blind_art_golden malformed_options_damaged_and_all_or_nothing \
+    boot_options_save_failure_stays; do
     require_case "$FIX_LOG" "$c"
 done
 
@@ -311,8 +312,12 @@ if [ "$NIX_OK" -eq 1 ]; then
         fail_case "committed options golden was disturbed by non-vacuity mutation"
     fi
 
-    # Existing committed dump goldens must be unchanged since HEAD (new
-    # options/esc fixtures are additive and untracked until this task commits).
+    # Task 5 boundary: compare the worktree to HEAD (the reviewed branch tip),
+    # not the M12 base f87c1197. HEAD already carries the intentional Task 4
+    # fixture changes (dock Esc-menu copy, manual.1 help copy); checking against
+    # the pre-M12 base would wrongly reject those reviewed changes. The
+    # options/esc fixtures are additive to the base and tracked at HEAD, so any
+    # change from HEAD is still rejected here.
     if command -v git >/dev/null 2>&1 \
         && git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
         CHANGED="$(git -C "$ROOT" diff --name-only HEAD -- \
@@ -357,14 +362,19 @@ else
     fail_case "CUI/undtool sources reach an audio start/update path"
     printf '%s\n' "$OFFENDERS" | indent
 fi
-if grep -q 'audio.start(exe_dir)' "$UNDDIR/app.zig" \
-    && ! grep -q 'audio.start' "$UNDDIR/main_console.zig"; then
-    pass_case "audio.start is confined to the GUI branch of app.zig"
+if ! grep -q 'audio\.start' "$UNDDIR/main_console.zig"; then
+    guard="$(grep -n 'if (!console_mode)' "$UNDDIR/app.zig" | head -1 | cut -d: -f1)"
+    start="$(grep -n 'audio\.start(exe_dir)' "$UNDDIR/app.zig" | head -1 | cut -d: -f1)"
+    if [ -n "$guard" ] && [ -n "$start" ] && [ "$start" -gt "$guard" ]; then
+        pass_case "audio.start is guarded by if (!console_mode) in app.zig"
+    else
+        fail_case "audio.start is not inside the if (!console_mode) guard"
+    fi
 else
-    fail_case "audio.start is not confined to the GUI branch"
+    fail_case "main_console.zig reaches audio.start"
 fi
 if grep -q '\-lwinmm' "$BUILD_SH"; then
-    pass_case "WINMM is linked by the shared app object only (CUI never opens audio)"
+    pass_case "WINMM is linked by the shared app object only (both exes import it; CUI/undtool never call audio)"
 else
     fail_case "build.sh no longer records the WINMM link"
 fi

@@ -21,6 +21,7 @@ const nav = @import("../nav.zig");
 const input = @import("../input.zig");
 const options = @import("../options.zig");
 const persist = @import("../persist.zig");
+const save_ux = @import("../save_ux.zig");
 const journal = @import("../journal.zig");
 const render = @import("../render_term.zig");
 const art = @import("../render_art.zig");
@@ -29,6 +30,8 @@ const core = @import("std_gfx_px_core.zig");
 const TERM_GOLDEN = "examples/z98/undersanded/tests/fixtures/fight_colorblind.golden";
 const ART_GOLDEN = "examples/z98/undersanded/tests/fixtures/art_fight_colorblind.golden";
 const SAVE = "/tmp/m12t4fix_save.dat";
+const OPT_DIR = "/tmp/m12t4fix_opt";
+const OPT_CFG = "/tmp/m12t4fix_opt/options.cfg";
 
 var fails: usize = 0;
 var file_buf: [256 * 1024]u8 = undefined;
@@ -76,11 +79,25 @@ fn removeIfExists(path: []const u8) void {
     if (file_mod.exists(path)) file_mod.remove(path) catch {};
 }
 
+fn ensureDir(path: []const u8) bool {
+    var buf: [128]u8 = undefined;
+    if (path.len + 1 > buf.len) return false;
+    var i: usize = 0;
+    while (i < path.len) : (i += 1) buf[i] = path[i];
+    buf[path.len] = 0;
+    return mkdir(@ptrCast([*]const u8, &buf[0]), 493) == 0;
+}
+
+fn optionsCfgExists() bool {
+    return file_mod.exists(OPT_CFG);
+}
+
 fn clean() void {
     removeIfExists("/tmp/m12t4fix_save.dat");
     removeIfExists("/tmp/m12t4fix_save.dat.rt");
     removeIfExists("/tmp/m12t4fix_save.tmp");
     removeIfExists("/tmp/m12t4fix_save.bak");
+    removeIfExists(OPT_CFG);
 }
 
 fn fightState(g: *def.GameState) void {
@@ -354,6 +371,25 @@ fn tMalformedOptions() bool {
     return true;
 }
 
+fn tBootOptionsSaveFailureStays() bool {
+    _ = ensureDir(OPT_DIR);
+    clean();
+    options.reset();
+    var g: def.GameState = undefined;
+    game.newGame(&g);
+    // A live fight blocks the save-back, forcing the failure path.
+    g.fight.def_index = 0;
+    g.fight.outcome = def.OUT_ONGOING;
+
+    var st = nav.initState();
+    var msg: [256]u8 = undefined;
+    var out = nav.bootKey(&g, &st, OPT_DIR, def.NAV_OPTIONS, escKey(), msg[0..]);
+    if (out.screen != def.NAV_OPTIONS) return false;
+    if (st.opt_msg_len != save_ux.SAVE_FAILED.len) return false;
+    if (!eq(st.opt_msg[0..st.opt_msg_len], save_ux.SAVE_FAILED)) return false;
+    return !optionsCfgExists();
+}
+
 pub fn main() void {
     clean();
     report("esc_menu_help_overlay_no_nav_or_rng_change", tEscMenuHelp());
@@ -361,6 +397,7 @@ pub fn main() void {
     report("colour_blind_terminal_golden", tTerminalHatchGolden());
     report("colour_blind_art_golden", tArtHatchGolden());
     report("malformed_options_damaged_and_all_or_nothing", tMalformedOptions());
+    report("boot_options_save_failure_stays", tBootOptionsSaveFailureStays());
     clean();
     if (fails != 0) os.exit(1);
     io.write("options_fix_test PASS\n");

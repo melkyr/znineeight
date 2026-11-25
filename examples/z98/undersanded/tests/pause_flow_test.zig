@@ -16,6 +16,7 @@ const os = @import("std_os");
 const arena_mod = @import("std_arena");
 const file_mod = @import("std_file");
 const pf = @import("../pause_flow.zig");
+const options = @import("../options.zig");
 
 const SOURCE_BUF: usize = 160 * 1024;
 var g_file_buf: [SOURCE_BUF]u8 = undefined;
@@ -140,13 +141,29 @@ fn tLoopWiringSource() bool {
     if (!contains(loop_src, "pause_flow.resumeKey")) return false;
     if (!contains(loop_src, "audio.ambientStop")) return false;
     if (!contains(loop_src, "audio.ambientStart")) return false;
-    if (!contains(loop_src, "Paused - [C]ontinue")) return false;
+    if (!contains(loop_src, "pause_flow.pauseText")) return false;
 
     const audio_src = readFile("examples/z98/undersanded/audio.zig") orelse return false;
     if (!contains(audio_src, "pub fn ambientStop(")) return false;
     if (!contains(audio_src, "pub fn ambientStart(")) return false;
     if (!contains(audio_src, "g_ambient_running")) return false;
     return true;
+}
+
+// Rebound Continue changes the overlay prompt and still resumes the pause.
+fn tReboundContinueKey() bool {
+    const saved = options.current;
+    defer options.current = saved;
+    if (!options.setKey(options.ACTION_CONTINUE, 'k')) return false;
+
+    var buf: [64]u8 = undefined;
+    const text = pf.pauseText(buf[0..]);
+    if (!contains(text, "[K]ontinue")) return false;
+
+    var p = pf.init();
+    _ = pf.onFocusLost(&p);
+    if (!pf.resumeKey(&p, 'k')) return false;
+    return !pf.isPaused(&p);
 }
 
 pub fn main() void {
@@ -157,6 +174,7 @@ pub fn main() void {
     report("resume_only_c", tOnlyCResumes());
     report("resume_uppercase_c", tUppercaseCResumes());
     report("counter_freezes_until_c", tCounterFreezesUntilC());
+    report("rebound_continue_prompt_and_resume", tReboundContinueKey());
     report("loop_audio_wiring_source", tLoopWiringSource());
 
     if (fails != 0) os.exit(1);

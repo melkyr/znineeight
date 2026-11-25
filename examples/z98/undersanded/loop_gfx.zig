@@ -29,7 +29,6 @@ const paths = @import("paths.zig");
 const perf = @import("perf.zig");
 
 const IDLE_WAIT_MS: u32 = 250;
-const PAUSE_TEXT: []const u8 = "Paused - [C]ontinue";
 
 // Window input kinds returned by nextWindowInput. Focus transitions are real
 // events: they are returned to the caller and never swallowed here (M12).
@@ -246,6 +245,7 @@ pub fn bootGfx(win: *gfx.Gfx, gs: *def.GameState, dir: []const u8,
     var sc: render.Screen = undefined;
     var msg: [256]u8 = undefined;
     var msg_len: usize = 0;
+    var pause_buf: [64]u8 = undefined;
     const freq = time.highResFreq();
 
     while (true) {
@@ -254,7 +254,7 @@ pub fn bootGfx(win: *gfx.Gfx, gs: *def.GameState, dir: []const u8,
             gs.screen = screen;
             nav.bootDraw(gs, &st, screen, &sc);
             if (paused) {
-                setRow29(&sc, PAUSE_TEXT);
+                setRow29(&sc, pause_flow.pauseText(pause_buf[0..]));
             } else if (msg_len > 0) {
                 setRow29(&sc, msg[0..msg_len]);
             }
@@ -312,6 +312,7 @@ pub fn navRunGfx(g: *def.GameState, px0: ?*px.Gfx, perf_on: bool) void {
     var pause_drawn = false;
     var notice_buf: [256]u8 = undefined;
     var line_buf: [256]u8 = undefined;
+    var pause_buf: [64]u8 = undefined;
     var notice_len: usize = 0;
     var quit_armed = false;
     var quit_key = input.Key{ .ch = 0, .code = 0 };
@@ -324,7 +325,7 @@ pub fn navRunGfx(g: *def.GameState, px0: ?*px.Gfx, perf_on: bool) void {
             notice_len = 0;
             pause_drawn = false;
         } else if (!pause_drawn) {
-            p_opt = drawScene(win, g, p_opt, &st, PAUSE_TEXT, perf_on);
+            p_opt = drawScene(win, g, p_opt, &st, pause_flow.pauseText(pause_buf[0..]), perf_on);
             pause_drawn = true;
         }
 

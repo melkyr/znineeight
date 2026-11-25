@@ -108,5 +108,7 @@ pub fn decline() bool {
     s.cue_mask = 0;
     s.screen = def.SCREEN_SUBDUE;
     fight.step(&s, def.Action{ .kind = def.ACT_DECLINE, .arg = 0 }, &d, noRules());
+    if (s.fight.subdue_declined != 1) return false;
+    if (s.screen != def.SCREEN_FIGHT) return false;
     return s.cue_mask == 0;
 }

@@ -41,3 +41,32 @@ pub fn resumeKey(p: *Pause, ch: i32) bool {
 pub fn isPaused(p: *const Pause) bool {
     return p.paused;
 }
+
+fn upper(c: u8) u8 {
+    if (c >= 'a' and c <= 'z') return c - 32;
+    return c;
+}
+
+// "Paused - [<Continue key>]ontinue": the configured ACTION_CONTINUE bind,
+// uppercased to keep the historical prompt. Writes ASCII into buf.
+pub fn pauseText(buf: []u8) []const u8 {
+    const prefix: []const u8 = "Paused - [";
+    const suffix: []const u8 = "]ontinue";
+    const k = upper(options.current.keys[options.ACTION_CONTINUE]);
+    var at: usize = 0;
+    var i: usize = 0;
+    while (i < prefix.len and at < buf.len) : (i += 1) {
+        buf[at] = prefix[i];
+        at += 1;
+    }
+    if (at < buf.len) {
+        buf[at] = k;
+        at += 1;
+    }
+    i = 0;
+    while (i < suffix.len and at < buf.len) : (i += 1) {
+        buf[at] = suffix[i];
+        at += 1;
+    }
+    return buf[0..at];
+}

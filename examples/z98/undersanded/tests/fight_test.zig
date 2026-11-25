@@ -1444,7 +1444,6 @@ fn tBlindArmedAndMissCopy() bool {
     return msgTextIs(&miss, def.MSG_BLIND, "Blinded - your Strike misses.");
 }
 
-
 fn tInkArmedAndForcedNames() bool {
     var d = creatures.defAt(15);
     d.hp = 1000;
