@@ -124,7 +124,7 @@ pub const FightState = struct {
     boss_start_hull: i32, boss_start_actions: i32, boss_defeat_done: i32,
     last_bar: i32, switches: i32, hull_spent: i32,
     rng_state: u32,
-    rule_consumed: u32,
+    rule_consumed: [3]u32,
     pending_blind: i32, pending_ink: i32, pending_flee: i32,
     pending_miss: i32,
     active_armor_pct: i32, active_resist_restrain: i32,
@@ -276,6 +276,7 @@ pub const NAV_SCORE: i32 = 25;
 pub const NAV_CREDITS: i32 = 26;
 pub const NAV_OPTIONS: i32 = 27;
 pub const NAV_ESC_MENU: i32 = 28;
+pub const NAV_LEGENDS: i32 = 29;
 pub const NAV_QUIT: i32 = -1;
 
 pub const NAV_RESULT_NONE: i32 = -100;

@@ -230,6 +230,27 @@ fn tHullLoadout() bool {
     return true;
 }
 
+fn tOptionDefaultsPreserve() bool {
+    const d = sim.defaultOptions();
+    if (d.speed != 0 or d.precision != 0 or d.tool != 0 or d.boss != 0 or d.variant != 0) return false;
+
+    const plain = sim.runSim(0, 5, 68, 100);
+    const opts = sim.runSimOptions(0, 5, 68, 100, sim.defaultOptions());
+    if (plain.fights != opts.fights) return false;
+    if (plain.actions != opts.actions) return false;
+    if (plain.rare_fights != opts.rare_fights) return false;
+    if (plain.rare_actions != opts.rare_actions) return false;
+    if (plain.ascents != opts.ascents) return false;
+    if (plain.switch_fights != opts.switch_fights) return false;
+    if (plain.prompts != opts.prompts) return false;
+    if (plain.subdue != opts.subdue) return false;
+    if (plain.kill != opts.kill) return false;
+    if (plain.overkill != opts.overkill) return false;
+    if (plain.fled != opts.fled) return false;
+    if (plain.rare_surges != opts.rare_surges) return false;
+    return true;
+}
+
 // Report arithmetic is integer division: 10/3 -> 3, 1/3 -> 333 per-mille,
 // 1/3 -> 33 per-cent, 5/2 -> 2 and 1/2 -> 500 per-mille.
 fn tIntegerMath() bool {
@@ -277,6 +298,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     report("common_never_prompts", tCommonNeverPrompts());
     report("ascent_stops_fight", tAscentStopsFight());
     report("hull_loadout", tHullLoadout());
+    report("option_defaults_preserve", tOptionDefaultsPreserve());
     report("integer_math", tIntegerMath());
     report("overflow_guard", tOverflowGuard());
 

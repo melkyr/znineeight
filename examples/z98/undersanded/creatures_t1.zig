@@ -68,28 +68,10 @@ pub fn defAt(index: i32) def.CreatureDef {
         }
         return t.defs[@intCast(usize, index)];
     }
-    switch (index) {
-        0 => return DEFS[0],
-        1 => return DEFS[1],
-        2 => return DEFS[2],
-        3 => return DEFS[3],
-        4 => return DEFS[4],
-        5 => return DEFS[5],
-        6 => return DEFS[6],
-        7 => return DEFS[7],
-        8 => return DEFS[8],
-        9 => return DEFS[9],
-        10 => return DEFS[10],
-        11 => return DEFS[11],
-        12 => return DEFS[12],
-        13 => return DEFS[13],
-        14 => return DEFS[14],
-        15 => return DEFS[15],
-        16 => return DEFS[16],
-        17 => return DEFS[17],
-        18 => return DEFS[18],
-        else => @panic("defAt: invalid creature index"),
+    if (index < 0 or index >= @intCast(i32, DEFS.len)) {
+        @panic("defAt: invalid creature index");
     }
+    return DEFS[@intCast(usize, index)];
 }
 
 pub fn rules() []const behavior.Rule {

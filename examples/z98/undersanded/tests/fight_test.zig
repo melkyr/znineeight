@@ -539,7 +539,7 @@ fn tDischargeMysticElectricEel() bool {
     doStepWith(&s, def.ACT_RESTRAIN, &d, creatures.RULES[0..]);
 
     if (msgA(&s, def.MSG_DISCHARGE) != 8) return false;
-    if ((s.fight.rule_consumed & @intCast(u32, 1)) == 0) return false;
+    if ((s.fight.rule_consumed[0] & @intCast(u32, 1)) == 0) return false;
     return true;
 }
 
@@ -1005,7 +1005,7 @@ fn tOneShotStatRulesOnce() bool {
     s.fight.prev_hp = 55;
 
     doStepWith(&s, def.ACT_STRIKE, &d, speed_rules[0..]);
-    if ((s.fight.rule_consumed & @intCast(u32, 1)) == 0) return false;
+    if ((s.fight.rule_consumed[0] & @intCast(u32, 1)) == 0) return false;
     if (s.fight.rule_speed_add != 6) return false;
     if (fight.effectiveSpeed(&s, &d, speed_rules[0..]) != 7) return false;
 

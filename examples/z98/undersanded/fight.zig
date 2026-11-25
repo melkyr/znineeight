@@ -142,8 +142,6 @@ pub const DESPAIR_RES_GATE_PCT: i32 = 50;
 pub const STAT_HP: i32 = fight_rules.STAT_HP;
 pub const STAT_RES: i32 = fight_rules.STAT_RES;
 
-pub const GRUDGE_ARMOR_PCT: i32 = fight_rules.GRUDGE_ARMOR_PCT;
-
 pub const FLEE_HIT_PCT: i32 = 1;
 
 // Phasing (§25.8): Solid/Phase every 2 rounds, locked Phase below 30% HP.
@@ -217,7 +215,7 @@ pub fn startFightDef(s: *def.GameState, def_index: i32, cdef: *const def.Creatur
     s.fight.switches = 0;
     s.fight.hull_spent = 0;
     s.fight.rng_state = 0;
-    s.fight.rule_consumed = 0;
+    s.fight.rule_consumed = [3]u32{ 0, 0, 0 };
     s.fight.pending_blind = 0;
     s.fight.pending_ink = 0;
     s.fight.pending_flee = 0;

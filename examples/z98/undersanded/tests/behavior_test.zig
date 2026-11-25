@@ -37,13 +37,19 @@ fn makeRule(cond_op: i32, cond_a: i32, cond_b: i32, effect_op: i32, effect_a: i3
     };
 }
 
-fn bitMask(bit: i32) u32 {
-    return @intCast(u32, 1) << @intCast(u32, bit);
+fn bitSet(c: *const [3]u32, bit: i32) bool {
+    const ubit: usize = @intCast(usize, bit);
+    const mask: u32 = @intCast(u32, 1) << @intCast(u32, ubit % 32);
+    return (c[ubit / 32] & mask) != 0;
+}
+
+fn bitsZero(c: *const [3]u32) bool {
+    return c[0] == 0 and c[1] == 0 and c[2] == 0;
 }
 
 fn tHpBelowPersistent() bool {
     const r = makeRule(behavior.HP_BELOW, 50, 0, behavior.REGEN_HP, 5, 0, behavior.TIMING_PERSISTENT);
-    var c: u32 = 0;
+    var c: [3]u32 = .{ 0, 0, 0 };
 
     const e1 = behavior.ruleFire(r, 60, 49, 100, 100, 1, &c, 0) orelse return false;
     if (e1.op != behavior.REGEN_HP) return false;
@@ -51,7 +57,7 @@ fn tHpBelowPersistent() bool {
 
     const e2 = behavior.ruleFire(r, 49, 49, 100, 100, 2, &c, 0) orelse return false;
     if (e2.a != 5) return false;
-    if (c != 0) return false;
+    if (!bitsZero(&c)) return false;
     if (behavior.ruleFire(r, 50, 50, 100, 100, 3, &c, 0) != null) return false;
     if (behavior.ruleFire(r, 49, 60, 100, 100, 4, &c, 0) != null) return false;
     return true;
@@ -59,18 +65,18 @@ fn tHpBelowPersistent() bool {
 
 fn tHpBelowOneshot() bool {
     const r = makeRule(behavior.HP_BELOW, 50, 0, behavior.HULL_DMG, 8, 0, behavior.TIMING_ONESHOT);
-    var c: u32 = 0;
+    var c: [3]u32 = .{ 0, 0, 0 };
 
     const e = behavior.ruleFire(r, 60, 49, 100, 100, 1, &c, 3) orelse return false;
     if (e.op != behavior.HULL_DMG) return false;
     if (e.a != 8) return false;
-    if ((c & bitMask(3)) == 0) return false;
+    if (!bitSet(&c, 3)) return false;
     if (behavior.ruleFire(r, 49, 49, 100, 100, 2, &c, 3) != null) return false;
     if (behavior.ruleFire(r, 60, 49, 100, 100, 3, &c, 3) != null) return false;
 
-    var c2: u32 = 0;
+    var c2: [3]u32 = .{ 0, 0, 0 };
     if (behavior.ruleFire(r, 40, 30, 100, 100, 1, &c2, 4) != null) return false;
-    if (c2 != 0) return false;
+    if (!bitsZero(&c2)) return false;
     if (behavior.ruleFire(r, 60, 50, 100, 100, 1, &c2, 5) != null) return false;
     if (behavior.ruleFire(r, 49, 60, 100, 100, 1, &c2, 6) != null) return false;
     if (behavior.ruleFire(r, 50, 50, 100, 100, 1, &c2, 7) != null) return false;
@@ -79,7 +85,7 @@ fn tHpBelowOneshot() bool {
 
 fn tResBelowPersistent() bool {
     const r = makeRule(behavior.RES_BELOW, 50, 0, behavior.REGEN_RES, 6, 0, behavior.TIMING_PERSISTENT);
-    var c: u32 = 0;
+    var c: [3]u32 = .{ 0, 0, 0 };
 
     const e1 = behavior.ruleFire(r, 100, 100, 60, 49, 1, &c, 0) orelse return false;
     if (e1.op != behavior.REGEN_RES) return false;
@@ -87,7 +93,7 @@ fn tResBelowPersistent() bool {
 
     const e2 = behavior.ruleFire(r, 100, 100, 49, 49, 2, &c, 0) orelse return false;
     if (e2.a != 6) return false;
-    if (c != 0) return false;
+    if (!bitsZero(&c)) return false;
     if (behavior.ruleFire(r, 100, 100, 50, 50, 3, &c, 0) != null) return false;
     if (behavior.ruleFire(r, 100, 100, 49, 60, 4, &c, 0) != null) return false;
     return true;
@@ -95,15 +101,15 @@ fn tResBelowPersistent() bool {
 
 fn tResBelowOneshot() bool {
     const r = makeRule(behavior.RES_BELOW, 50, 0, behavior.MISS_STRIKE, 1, 0, behavior.TIMING_ONESHOT);
-    var c: u32 = 0;
+    var c: [3]u32 = .{ 0, 0, 0 };
 
     const e = behavior.ruleFire(r, 100, 100, 60, 49, 1, &c, 5) orelse return false;
     if (e.op != behavior.MISS_STRIKE) return false;
     if (e.a != 1) return false;
-    if ((c & bitMask(5)) == 0) return false;
+    if (!bitSet(&c, 5)) return false;
     if (behavior.ruleFire(r, 100, 100, 60, 49, 2, &c, 5) != null) return false;
 
-    var c2: u32 = 0;
+    var c2: [3]u32 = .{ 0, 0, 0 };
     if (behavior.ruleFire(r, 100, 100, 40, 30, 1, &c2, 6) != null) return false;
     if (behavior.ruleFire(r, 100, 100, 60, 50, 1, &c2, 7) != null) return false;
     if (behavior.ruleFire(r, 100, 100, 49, 60, 1, &c2, 8) != null) return false;
@@ -112,14 +118,14 @@ fn tResBelowOneshot() bool {
 
 fn tRoundModPersistent() bool {
     const r = makeRule(behavior.ROUND_MOD, 3, 1, behavior.ADD_SPEED, 4, 0, behavior.TIMING_PERSISTENT);
-    var c: u32 = 0;
+    var c: [3]u32 = .{ 0, 0, 0 };
 
     if (behavior.ruleFire(r, 100, 100, 100, 100, 1, &c, 0) == null) return false;
     if (behavior.ruleFire(r, 100, 100, 100, 100, 2, &c, 0) != null) return false;
     if (behavior.ruleFire(r, 100, 100, 100, 100, 3, &c, 0) != null) return false;
     const e = behavior.ruleFire(r, 100, 100, 100, 100, 4, &c, 0) orelse return false;
     if (e.a != 4) return false;
-    if (c != 0) return false;
+    if (!bitsZero(&c)) return false;
 
     const zero = makeRule(behavior.ROUND_MOD, 0, 0, behavior.ADD_SPEED, 4, 0, behavior.TIMING_PERSISTENT);
     if (behavior.ruleFire(zero, 100, 100, 100, 100, 3, &c, 0) != null) return false;
@@ -128,62 +134,62 @@ fn tRoundModPersistent() bool {
 
 fn tRoundModOneshot() bool {
     const r = makeRule(behavior.ROUND_MOD, 3, 1, behavior.SET_ARMOR, 60, 0, behavior.TIMING_ONESHOT);
-    var c: u32 = 0;
+    var c: [3]u32 = .{ 0, 0, 0 };
 
     if (behavior.ruleFire(r, 100, 100, 100, 100, 1, &c, 9) == null) return false;
-    if ((c & bitMask(9)) == 0) return false;
+    if (!bitSet(&c, 9)) return false;
     if (behavior.ruleFire(r, 100, 100, 100, 100, 4, &c, 9) != null) return false;
     if (behavior.ruleFire(r, 100, 100, 100, 100, 7, &c, 9) != null) return false;
 
-    var c2: u32 = 0;
+    var c2: [3]u32 = .{ 0, 0, 0 };
     if (behavior.ruleFire(r, 100, 100, 100, 100, 2, &c2, 10) != null) return false;
-    if (c2 != 0) return false;
+    if (!bitsZero(&c2)) return false;
     if (behavior.ruleFire(r, 100, 100, 100, 100, 4, &c2, 10) == null) return false;
     return true;
 }
 
 fn tFirstRoundPersistent() bool {
     const r = makeRule(behavior.FIRST_ROUND, 0, 0, behavior.SET_FLEE, 1, 0, behavior.TIMING_PERSISTENT);
-    var c: u32 = 0;
+    var c: [3]u32 = .{ 0, 0, 0 };
 
     if (behavior.ruleFire(r, 100, 100, 100, 100, 1, &c, 0) == null) return false;
     if (behavior.ruleFire(r, 100, 100, 100, 100, 1, &c, 0) == null) return false;
     if (behavior.ruleFire(r, 100, 100, 100, 100, 2, &c, 0) != null) return false;
-    if (c != 0) return false;
+    if (!bitsZero(&c)) return false;
     return true;
 }
 
 fn tFirstRoundOneshot() bool {
     const r = makeRule(behavior.FIRST_ROUND, 0, 0, behavior.SET_INK, 1, 0, behavior.TIMING_ONESHOT);
-    var c: u32 = 0;
+    var c: [3]u32 = .{ 0, 0, 0 };
 
     if (behavior.ruleFire(r, 100, 100, 100, 100, 1, &c, 11) == null) return false;
     if (behavior.ruleFire(r, 100, 100, 100, 100, 1, &c, 11) != null) return false;
     if (behavior.ruleFire(r, 100, 100, 100, 100, 2, &c, 11) != null) return false;
 
-    var c2: u32 = 0;
+    var c2: [3]u32 = .{ 0, 0, 0 };
     if (behavior.ruleFire(r, 100, 100, 100, 100, 2, &c2, 12) != null) return false;
     return true;
 }
 
 fn tAlwaysPersistent() bool {
     const r = makeRule(behavior.ALWAYS, 0, 0, behavior.MULT_ATK, 150, 0, behavior.TIMING_PERSISTENT);
-    var c: u32 = 0;
+    var c: [3]u32 = .{ 0, 0, 0 };
 
     const e1 = behavior.ruleFire(r, 100, 100, 100, 100, 0, &c, 0) orelse return false;
     if (e1.op != behavior.MULT_ATK) return false;
     if (e1.a != 150) return false;
     if (behavior.ruleFire(r, 0, 0, 0, 0, 5, &c, 0) == null) return false;
-    if (c != 0) return false;
+    if (!bitsZero(&c)) return false;
     return true;
 }
 
 fn tAlwaysOneshot() bool {
     const r = makeRule(behavior.ALWAYS, 0, 0, behavior.REGEN_RES, 3, 0, behavior.TIMING_ONESHOT);
-    var c: u32 = 0;
+    var c: [3]u32 = .{ 0, 0, 0 };
 
     if (behavior.ruleFire(r, 100, 100, 100, 100, 0, &c, 13) == null) return false;
-    if ((c & bitMask(13)) == 0) return false;
+    if (!bitSet(&c, 13)) return false;
     if (behavior.ruleFire(r, 100, 100, 100, 100, 0, &c, 13) != null) return false;
     if (behavior.ruleFire(r, 100, 100, 100, 100, 1, &c, 13) != null) return false;
     return true;
@@ -191,51 +197,51 @@ fn tAlwaysOneshot() bool {
 
 fn tUnknownCondNoop() bool {
     const r = makeRule(99, 50, 0, behavior.HULL_DMG, 8, 0, behavior.TIMING_PERSISTENT);
-    var c: u32 = 0;
+    var c: [3]u32 = .{ 0, 0, 0 };
     if (behavior.ruleFire(r, 100, 0, 100, 0, 1, &c, 0) != null) return false;
 
     const one = makeRule(99, 50, 0, behavior.HULL_DMG, 8, 0, behavior.TIMING_ONESHOT);
     if (behavior.ruleFire(one, 100, 0, 100, 0, 1, &c, 1) != null) return false;
-    if (c != 0) return false;
+    if (!bitsZero(&c)) return false;
     return true;
 }
 
 fn tUnknownEffectNoop() bool {
     const r = makeRule(behavior.ALWAYS, 0, 0, 99, 8, 0, behavior.TIMING_PERSISTENT);
-    var c: u32 = 0;
+    var c: [3]u32 = .{ 0, 0, 0 };
     if (behavior.ruleFire(r, 100, 100, 100, 100, 1, &c, 0) != null) return false;
 
     const one = makeRule(behavior.HP_BELOW, 50, 0, 99, 8, 0, behavior.TIMING_ONESHOT);
     if (behavior.ruleFire(one, 60, 49, 100, 100, 1, &c, 2) != null) return false;
-    if (c != 0) return false;
+    if (!bitsZero(&c)) return false;
     return true;
 }
 
 fn tUnknownTimingNoop() bool {
     const r = makeRule(behavior.ALWAYS, 0, 0, behavior.HULL_DMG, 8, 0, 2);
-    var c: u32 = 0;
+    var c: [3]u32 = .{ 0, 0, 0 };
     if (behavior.ruleFire(r, 100, 100, 100, 100, 1, &c, 0) != null) return false;
-    if (c != 0) return false;
+    if (!bitsZero(&c)) return false;
     return true;
 }
 
 fn tConsumedBitIsolation() bool {
     const r = makeRule(behavior.HP_BELOW, 50, 0, behavior.HULL_DMG, 8, 0, behavior.TIMING_ONESHOT);
-    var c: u32 = 0;
+    var c: [3]u32 = .{ 0, 0, 0 };
 
     if (behavior.ruleFire(r, 60, 49, 100, 100, 1, &c, 31) == null) return false;
-    if (c != 0x80000000) return false;
+    if (c[0] != 0x80000000 or c[1] != 0 or c[2] != 0) return false;
     if (behavior.ruleFire(r, 60, 49, 100, 100, 2, &c, 31) != null) return false;
 
     if (behavior.ruleFire(r, 60, 49, 100, 100, 3, &c, 0) == null) return false;
-    if (c != 0x80000001) return false;
+    if (c[0] != 0x80000001 or c[1] != 0 or c[2] != 0) return false;
     if (behavior.ruleFire(r, 60, 49, 100, 100, 4, &c, 0) != null) return false;
     return true;
 }
 
 fn tSetBlindChanceInB() bool {
     const r = makeRule(behavior.RES_BELOW, 50, 0, behavior.SET_BLIND, 0, 50, behavior.TIMING_PERSISTENT);
-    var c: u32 = 0;
+    var c: [3]u32 = .{ 0, 0, 0 };
 
     const e = behavior.ruleFire(r, 100, 100, 60, 49, 1, &c, 0) orelse return false;
     if (e.op != behavior.SET_BLIND) return false;
@@ -250,7 +256,7 @@ fn tEffectVocabulary() bool {
     var op: i32 = behavior.REGEN_RES;
     while (op <= behavior.MISS_STRIKE) : (op += 1) {
         const r = makeRule(behavior.ALWAYS, 0, 0, op, 7, 9, behavior.TIMING_PERSISTENT);
-        var c: u32 = 0;
+        var c: [3]u32 = .{ 0, 0, 0 };
         const e = behavior.ruleFire(r, 100, 100, 100, 100, 1, &c, 0) orelse return false;
         if (e.op != op) return false;
         if (e.a != 7) return false;
@@ -291,32 +297,32 @@ fn tTimingValuesFrozen() bool {
 fn tHpBelowCrossingBoundary() bool {
     const r = makeRule(behavior.HP_BELOW, 50, 0, behavior.HULL_DMG, 8, 0, behavior.TIMING_ONESHOT);
 
-    var c: u32 = 0;
+    var c: [3]u32 = .{ 0, 0, 0 };
     if (behavior.ruleFire(r, 50, 49, 100, 100, 1, &c, 0) == null) return false;
-    if ((c & bitMask(0)) == 0) return false;
+    if (!bitSet(&c, 0)) return false;
 
-    var c2: u32 = 0;
+    var c2: [3]u32 = .{ 0, 0, 0 };
     if (behavior.ruleFire(r, 50, 50, 100, 100, 1, &c2, 1) != null) return false;
-    if (c2 != 0) return false;
+    if (!bitsZero(&c2)) return false;
     return true;
 }
 
 fn tInvalidBitNoop() bool {
     const r = makeRule(behavior.ALWAYS, 0, 0, behavior.HULL_DMG, 8, 0, behavior.TIMING_ONESHOT);
-    var c: u32 = 0x12345678;
+    var c: [3]u32 = .{ 0x12345678, 0, 0 };
 
     if (behavior.ruleFire(r, 100, 100, 100, 100, 1, &c, -1) != null) return false;
-    if (c != 0x12345678) return false;
-    if (behavior.ruleFire(r, 100, 100, 100, 100, 1, &c, 32) != null) return false;
-    if (c != 0x12345678) return false;
+    if (c[0] != 0x12345678 or c[1] != 0 or c[2] != 0) return false;
+    if (behavior.ruleFire(r, 100, 100, 100, 100, 1, &c, 96) != null) return false;
+    if (c[0] != 0x12345678 or c[1] != 0 or c[2] != 0) return false;
     if (behavior.ruleFire(r, 100, 100, 100, 100, 1, &c, 99) != null) return false;
-    if (c != 0x12345678) return false;
+    if (c[0] != 0x12345678 or c[1] != 0 or c[2] != 0) return false;
     return true;
 }
 
 fn tRoundModNegativeArg() bool {
     const r = makeRule(behavior.ROUND_MOD, -3, 0, behavior.ADD_SPEED, 4, 0, behavior.TIMING_PERSISTENT);
-    var c: u32 = 0;
+    var c: [3]u32 = .{ 0, 0, 0 };
 
     if (behavior.ruleFire(r, 100, 100, 100, 100, -6, &c, 0) == null) return false;
     if (behavior.ruleFire(r, 100, 100, 100, 100, 5, &c, 0) != null) return false;

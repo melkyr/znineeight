@@ -690,6 +690,9 @@ pub fn partName(part: i32) []const u8 {
         7 => return "Glass Pane",
         8 => return "Hooked Barbel",
         9 => return "Steel Fins",
+        10 => return "Hollow Fang",
+        11 => return "Gloom Spine",
+        12 => return "Crown Shard",
         else => return "Unknown Part",
     }
 }

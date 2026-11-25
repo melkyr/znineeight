@@ -335,11 +335,11 @@ pub fn textKeyKnown(k: []const u8) bool {
     }
     if (k.len > 8 and scan.eql(k[0..8], "journal.")) {
         const n = scan.parseI32(k[8..]) orelse return false;
-        return n >= 1 and n <= 19;
+        return n >= 1 and n <= 56;
     }
     if (k.len > 7 and scan.eql(k[0..7], "legend.")) {
         const n = scan.parseI32(k[7..]) orelse return false;
-        return n >= 1 and n <= 2;
+        return n >= 1 and n <= 5;
     }
     if (k.len > 5 and scan.eql(k[0..5], "zone.")) {
         const n = scan.parseI32(k[5..]) orelse return false;

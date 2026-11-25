@@ -462,9 +462,20 @@ pub fn run(argc: i32, argv: [*][*]u8) void {
     var have_play = false;
     var have_fight = false;
     var have_hull = false;
+    var have_def = false;
+    var have_speed = false;
+    var have_precision = false;
+    var have_tool = false;
+    var have_boss = false;
+    var have_variant = false;
     var n_fights: i32 = 0;
     var seed0: u32 = 0;
     var hull: i32 = 100;
+    var def_index: i32 = 0;
+    var speed: i32 = 0;
+    var precision: i32 = 0;
+    var tool: i32 = 0;
+    var variant: i32 = 0;
     var token: []const u8 = "";
     var replay_path: []const u8 = "";
     var dump_path: []const u8 = "";
@@ -594,10 +605,92 @@ pub fn run(argc: i32, argv: [*][*]u8) void {
                 return;
             }
             have_hull = true;
+        } else if (eq(a, "--def")) {
+            i += 1;
+            if (i >= nargs) {
+                fail("undtool: --def needs an integer");
+                return;
+            }
+            def_index = parse.parseInt(os.argv(i)) orelse {
+                fail("undtool: --def needs an integer");
+                return;
+            };
+            if (def_index < 0 or def_index >= @intCast(i32, def.MAX_CREATURES)) {
+                fail("undtool: --def must be a load-order index in range");
+                return;
+            }
+            have_def = true;
+        } else if (eq(a, "--speed")) {
+            i += 1;
+            if (i >= nargs) {
+                fail("undtool: --speed needs an integer");
+                return;
+            }
+            speed = parse.parseInt(os.argv(i)) orelse {
+                fail("undtool: --speed needs an integer");
+                return;
+            };
+            if (speed < 1 or speed > 99) {
+                fail("undtool: --speed must be in 1..99");
+                return;
+            }
+            have_speed = true;
+        } else if (eq(a, "--precision")) {
+            i += 1;
+            if (i >= nargs) {
+                fail("undtool: --precision needs an integer");
+                return;
+            }
+            precision = parse.parseInt(os.argv(i)) orelse {
+                fail("undtool: --precision needs an integer");
+                return;
+            };
+            if (precision < 0 or precision > 100) {
+                fail("undtool: --precision must be in 0..100");
+                return;
+            }
+            have_precision = true;
+        } else if (eq(a, "--tool")) {
+            i += 1;
+            if (i >= nargs) {
+                fail("undtool: --tool needs an integer");
+                return;
+            }
+            tool = parse.parseInt(os.argv(i)) orelse {
+                fail("undtool: --tool needs an integer");
+                return;
+            };
+            if (tool < 0 or tool >= @intCast(i32, def.MAX_TOOLS)) {
+                fail("undtool: --tool must be in 0..7");
+                return;
+            }
+            have_tool = true;
+        } else if (eq(a, "--boss")) {
+            have_boss = true;
+        } else if (eq(a, "--variant")) {
+            i += 1;
+            if (i >= nargs) {
+                fail("undtool: --variant needs an integer");
+                return;
+            }
+            variant = parse.parseInt(os.argv(i)) orelse {
+                fail("undtool: --variant needs an integer");
+                return;
+            };
+            if (variant < 0 or variant > 4) {
+                fail("undtool: --variant must be in 0..4");
+                return;
+            }
+            have_variant = true;
         } else if (startsFlag(a)) {
             fail("undtool: unknown flag");
             return;
         }
+    }
+
+    if (have_def and have_creature) {
+        fail("undtool: --def cannot be combined with --creature");
+        return;
     }
 
     // Every mode except --dump-defs, --save-roundtrip, --emit-fallback and
@@ -613,7 +706,9 @@ pub fn run(argc: i32, argv: [*][*]u8) void {
     if (have_validate_assets) {
         if (have_test_rules or have_replay or have_dump_grid or have_dump_defs or
             have_save_roundtrip or have_emit_fallback or have_screen or have_sim or
-            have_creature or have_seed or have_hull or have_play or have_fight)
+            have_creature or have_seed or have_hull or have_play or have_fight or
+            have_def or have_speed or have_precision or have_tool or have_boss or
+            have_variant)
         {
             fail("undtool: --validate-assets cannot be combined with other flags");
             return;
@@ -634,7 +729,9 @@ pub fn run(argc: i32, argv: [*][*]u8) void {
         }
         if (have_test_rules or have_replay or have_dump_grid or have_dump_defs or
             have_save_roundtrip or have_emit_fallback or have_validate_assets or
-            have_screen or have_sim or have_creature or have_seed or have_hull)
+            have_screen or have_sim or have_creature or have_seed or have_hull or
+            have_def or have_speed or have_precision or have_tool or have_boss or
+            have_variant)
         {
             fail("undtool: --play/--fight cannot be combined with tool flags");
             return;
@@ -725,7 +822,13 @@ pub fn run(argc: i32, argv: [*][*]u8) void {
         var text: []const u8 = undefined;
         if (eq(screen_id, "fight")) {
             var dump_index: i32 = 0;
-            if (have_creature) {
+            if (have_def) {
+                if (def_index < 0 or def_index >= creatures.defCount()) {
+                    fail("undtool: --def load-order index out of range");
+                    return;
+                }
+                dump_index = def_index;
+            } else if (have_creature) {
                 dump_index = tokenDefIndex(token) orelse {
                     fail("undtool: unknown --creature token");
                     return;
@@ -750,8 +853,8 @@ pub fn run(argc: i32, argv: [*][*]u8) void {
         fail("undtool: expected --sim");
         return;
     }
-    if (!have_creature) {
-        fail("undtool: --sim requires --creature");
+    if (!have_creature and !have_def) {
+        fail("undtool: --sim requires --creature or --def");
         return;
     }
     if (!have_seed) {
@@ -763,13 +866,32 @@ pub fn run(argc: i32, argv: [*][*]u8) void {
         return;
     }
 
-    const index = tokenDefIndex(token) orelse {
-        fail("undtool: unknown --creature token");
-        return;
-    };
+    var index: i32 = 0;
+    var report_label: []const u8 = token;
+    if (have_def) {
+        if (def_index < 0 or def_index >= creatures.defCount()) {
+            fail("undtool: --def load-order index out of range");
+            return;
+        }
+        index = def_index;
+        const dsel = creatures.defAt(index);
+        report_label = dsel.name[0..@intCast(usize, dsel.name_len)];
+    } else {
+        index = tokenDefIndex(token) orelse {
+            fail("undtool: unknown --creature token");
+            return;
+        };
+    }
 
-    const r = sim.runSim(index, n_fights, seed0, hull);
+    var opts = sim.defaultOptions();
+    if (have_speed) opts.speed = speed;
+    if (have_precision) opts.precision = precision;
+    if (have_tool) opts.tool = tool;
+    if (have_boss) opts.boss = 1;
+    if (have_variant) opts.variant = variant;
+
+    const r = sim.runSimOptions(index, n_fights, seed0, hull, opts);
 
     io.write("defs actions=steps ascent=hull0 bars=switches prompt=modal\n");
-    writeReport(token, &r);
+    writeReport(report_label, &r);
 }

@@ -32,6 +32,24 @@ const MAX_FIGHTS: i32 = 100000;
 // §25.9 policy threshold: Strike/restrain split at 50% of the relevant bar.
 const POLICY_PCT: i32 = 50;
 
+pub const SimOptions = struct {
+    speed: i32,
+    precision: i32,
+    tool: i32,
+    boss: i32,
+    variant: i32,
+};
+
+pub fn defaultOptions() SimOptions {
+    return SimOptions{
+        .speed = 0,
+        .precision = 0,
+        .tool = 0,
+        .boss = 0,
+        .variant = 0,
+    };
+}
+
 pub const SimReport = struct {
     fights: i32,
     actions: i32,
@@ -161,10 +179,15 @@ pub fn runSimDef(def_index: i32, cdef: *const def.CreatureDef, rules: []const be
     return r;
 }
 
-// DEFS[5] wrapper used by undtool --sim.
-pub fn runSim(def_index: i32, n_fights: i32, seed0: u32, hull: i32) SimReport {
+pub fn runSimOptions(def_index: i32, n_fights: i32, seed0: u32, hull: i32, opts: SimOptions) SimReport {
+    _ = opts;
     var d = creatures.defAt(def_index);
     return runSimDef(def_index, &d, creatures.rules(), n_fights, seed0, hull);
+}
+
+// DEFS[5] wrapper used by undtool --sim (and existing tests).
+pub fn runSim(def_index: i32, n_fights: i32, seed0: u32, hull: i32) SimReport {
+    return runSimOptions(def_index, n_fights, seed0, hull, defaultOptions());
 }
 
 // ---- Integer report arithmetic -------------------------------------------

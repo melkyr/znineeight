@@ -24,5 +24,10 @@ pub fn main() void {
         os.exit(1);
     }
 
+    if (!ruletest.boundaryBitsOk()) {
+        io.write("ruletest_test FAIL (boundary bits)\n");
+        os.exit(1);
+    }
+
     io.write("ruletest_test PASS\n");
 }
