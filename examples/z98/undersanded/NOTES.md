@@ -2814,3 +2814,270 @@ creature rows; Z4–Z8 text/UI; economy; sims; tier; M14 review. The only
 remaining STOP is Task 0's authoring ledger (names, ids, zones, keystones),
 which must be presented before any content row is written. No M13 code has
 run; the baseline `TIER_M12 164/0` is recorded at Task 0.
+
+### M13 authoring ledger
+
+**Scope gate.** Task 0 only. This ledger pins the complete T2–T4 authoring plan;
+no creature row, rule, drop, encounter, text entry, test, or code has been
+authored. The controller must present this ledger (names, ids, zones, keystones,
+legends) to the human for approval before Task 1 starts.
+
+**Baseline (this worktree, before this commit).**
+
+- Branch `undersanded/m13`, base `fd68be3c1c8f188bcd6ec657fc97780bc3366d89`
+  (`docs(undersanded): M13 preflight amendments (P33)`).
+- Compiler `/tmp/seed151_build/zig1_5_clean`, md5
+  `a2fc81055dc1cb7a67099fe3934d22ee` (seed v151).
+- `ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/m13_t0
+  sh examples/z98/undersanded/tests/tier_m12_audio.sh` (fresh OUT) ->
+  **`TIER_M12 PASS 164 passed / 0 failed`**, exit 0.
+- Nested regressions in the same run: **`TIER_M10.1 PASS 133/0`** and
+  **`TIER_M10 PASS 71/0`**. SLOW DSound probe skipped as evidence-only (no
+  DirectSound device in this container); it is not part of the M12 gate.
+
+**Roster shape (binding, P33).** Exactly 33 new rows = T2 11 + T3 11 + T4 11,
+each tier **5 commons + 1 Named + 5 rares**. New ids **20–52**; load-order
+**indices 19–51** appended after the boss at index 18 (id 17, `journal.19`).
+Never insert or reorder an existing row. Total roster 52 of `MAX_CREATURES=56`.
+
+For every new row `def_index = id - 1`. Family ids are spec §21.1:
+Eel 1, Tuna 2, Crab 3, Jelly 4, Barnacle 5, Kelp 6, Ray 7, Squid 8, Angler 9,
+Anemone 10, Perch 11, Wrasse 12, Boss 13. Zone indices: Z4=3 (mask 8), Z5=4
+(16), Z6=5 (32), Z7=6 (64), Z8=7 (128). Phase masks: day 1, night 2, both 3.
+
+#### Def_index / id map
+
+| Index | ID | Tier | Name | Family | Role | Zone (mask) | Phase (mask) |
+| --: | --: | :-- | :--- | :--- | :--- | :--- | :--- |
+| 19 | 20 | T2 | Chitin Wrasse | Wrasse (12) | common | Z4 (8) | both (3) |
+| 20 | 21 | T2 | Kelp Jelly | Jelly (4) | common | Z4 (8) | night (2) |
+| 21 | 22 | T2 | Sunken Barnacle | Barnacle (5) | common | Z4 (8) | both (3) |
+| 22 | 23 | T2 | Coral Perch | Perch (11) | common | Z4 (8) | both (3) |
+| 23 | 24 | T2 | Rust Ray | Ray (7) | common | Z4 (8) | night (2) |
+| 24 | 25 | T2 | Hollowmaw | Angler (9) | named | Z4 (8) | day (1) |
+| 25 | 26 | T2 | Abyssal Kelp-Crab | Kelp (6) | rare | Z4+Z5 (24) | both (3) |
+| 26 | 27 | T2 | Neon Veil-Jelly | Jelly (4) | rare | Z4+Z5 (24) | night (2) |
+| 27 | 28 | T2 | Glass Fang | Angler (9) | rare | Z4+Z5 (24) | both (3) |
+| 28 | 29 | T2 | Trench Wrasse | Wrasse (12) | rare | Z4+Z5 (24) | day (1) |
+| 29 | 30 | T2 | Sunken Ghost-Ray | Ray (7) | rare | Z4+Z5 (24) | night (2) |
+| 30 | 31 | T3 | Trench Eel | Eel (1) | common | Z6 (32) | both (3) |
+| 31 | 32 | T3 | Abyssal Tuna | Tuna (2) | common | Z6 (32) | both (3) |
+| 32 | 33 | T3 | Sunken Crab | Crab (3) | common | Z6 (32) | both (3) |
+| 33 | 34 | T3 | Hollow Jelly | Jelly (4) | common | Z6 (32) | night (2) |
+| 34 | 35 | T3 | Pale Squid | Squid (8) | common | Z6 (32) | night (2) |
+| 35 | 36 | T3 | Gloomspine | Wrasse (12) | named | Z6 (32) | day (1) |
+| 36 | 37 | T3 | Void Ray | Ray (7) | rare | Z6+Z7 (96) | night (2) |
+| 37 | 38 | T3 | Ember Angler | Angler (9) | rare | Z6+Z7 (96) | both (3) |
+| 38 | 39 | T3 | Mirror Squid | Squid (8) | rare | Z6+Z7 (96) | night (2) |
+| 39 | 40 | T3 | Bone Barnacle | Barnacle (5) | rare | Z6+Z7 (96) | both (3) |
+| 40 | 41 | T3 | Drowned Kelp | Kelp (6) | rare | Z6+Z7 (96) | both (3) |
+| 41 | 42 | T4 | Hadal Eel | Eel (1) | common | Z8 (128) | both (3) |
+| 42 | 43 | T4 | Trench Tuna | Tuna (2) | common | Z8 (128) | both (3) |
+| 43 | 44 | T4 | Hollow Crab | Crab (3) | common | Z8 (128) | both (3) |
+| 44 | 45 | T4 | Deep Jelly | Jelly (4) | common | Z8 (128) | night (2) |
+| 45 | 46 | T4 | Pressure Perch | Perch (11) | common | Z8 (128) | both (3) |
+| 46 | 47 | T4 | Duskcrown | Kelp (6) | named | Z8 (128) | day (1) |
+| 47 | 48 | T4 | Starfall Ray | Ray (7) | rare | Z8 (128) | night (2) |
+| 48 | 49 | T4 | Voidglass Squid | Squid (8) | rare | Z8 (128) | both (3) |
+| 49 | 50 | T4 | Sunless Angler | Angler (9) | rare | Z8 (128) | both (3) |
+| 50 | 51 | T4 | Obsidian Barnacle | Barnacle (5) | rare | Z8 (128) | both (3) |
+| 51 | 52 | T4 | Trenchcrown | Kelp (6) | rare | Z8 (128) | both (3) |
+
+Names are ASCII, unique, and all ≤17 chars (max:
+`Abyssal Kelp-Crab`/`Obsidian Barnacle` 17), well under `MAX_NAME_LEN=24`; no
+name collides with any T1 row. Named creatures are day-only; all rares carry
+their commons-zone bit for the ≤10% bleed.
+
+#### Stats, counter, rule count, behavior
+
+Respawn is sub/kill/over. Counter ids: 1 Steel Plate, 2 Brine Net, 3 Electric
+Gland, 4 Lure, 5 Pressure Hook, 6 Sonar, 7 Coral Shield. In the behavior column
+`(p)` = persistent, `(1s)` = one-shot; percentages are max-stat percentages
+(Task 2 precomputes absolute `cond_a` integers). Field pins must equal the rule
+where §25.2 names one (`discharge_*`, `blind_chance`, `F_INK`, `F_DECOY`).
+
+| ID | Name | HP | Res | Spd | Atk | Sub | Sale | Respawn | Ctr | Rules | Behavior |
+| --: | :--- | --: | --: | --: | --: | --: | --: | :--- | --: | --: | :--- |
+| 20 | Chitin Wrasse | 110 | 80 | 8 | 7 | 95 | 25 | 3/9/15 | 1 | 1 | Despair +8; HP<40% MULT_ATK +20 (p) |
+| 21 | Kelp Jelly | 100 | 105 | 9 | 6 | 95 | 25 | 3/9/15 | 3 | 1 | Despair +10; RES<50% REGEN_HP 5 (p) |
+| 22 | Sunken Barnacle | 140 | 70 | 3 | 6 | 95 | 20 | 3/9/15 | 1 | 1 | HP<50% SET_ARMOR 70 (p); stationary |
+| 23 | Coral Perch | 120 | 85 | 11 | 8 | 95 | 30 | 3/9/15 | 5 | 1 | Thrash +6; HP<30% ADD_SPEED +4 (p) |
+| 24 | Rust Ray | 105 | 90 | 14 | 7 | 95 | 30 | 3/9/15 | 5 | 1 | Thrash +8; HP<30% SET_FLEE (1s); flee_kind 0 |
+| 25 | Hollowmaw | 150 | 110 | 8 | 9 | 80 | 50 | 4/12/20 | 4 | 2 | Despair +10; HP<50% MULT_ATK +20 (p); FIRST_ROUND MISS_STRIKE (1s, F_DECOY) |
+| 26 | Abyssal Kelp-Crab | 160 | 105 | 5 | 10 | 60 | 60 | 6/18/30 | 2 | 1 | Shell (resist 50); Thrash +12; HP<40% SET_ARMOR 60 (p) |
+| 27 | Neon Veil-Jelly | 130 | 115 | 11 | 9 | 60 | 60 | 6/18/30 | 7 | 2 | Despair +12; RES<50% REGEN_HP 6 (p); HP<50% HULL_DMG 8 (1s; discharge pins HP/50/8) |
+| 28 | Glass Fang | 140 | 100 | 9 | 11 | 60 | 65 | 6/18/30 | 4 | 2 | Thrash +8; HP<40% MULT_ATK +20 (p); FIRST_ROUND MISS_STRIKE (1s, F_DECOY) |
+| 29 | Trench Wrasse | 150 | 110 | 8 | 11 | 60 | 70 | 6/18/30 | 1 | 1 | HP<30% ADD_SPEED +4 (p); armor_below 30/50 |
+| 30 | Sunken Ghost-Ray | 135 | 110 | 16 | 10 | 60 | 65 | 6/18/30 | 6 | 1 | Despair +10; RES<50% REGEN_HP 5 (p); F_PHASING |
+| 31 | Trench Eel | 150 | 100 | 10 | 7 | 95 | 35 | 3/9/15 | 3 | 1 | Thrash +8; HP<30% ADD_SPEED +4 (p) |
+| 32 | Abyssal Tuna | 175 | 90 | 7 | 9 | 95 | 40 | 3/9/15 | 1 | 1 | Armor 70; HP<30% ADD_SPEED +5 (p) |
+| 33 | Sunken Crab | 160 | 110 | 5 | 8 | 95 | 40 | 3/9/15 | 2 | 1 | Shell (resist 50); Thrash +10; HP<50% SET_ARMOR 70 (p) |
+| 34 | Hollow Jelly | 145 | 130 | 10 | 7 | 95 | 35 | 3/9/15 | 4 | 1 | Despair +12; RES<50% SET_BLIND 45 (p; blind_chance pin 45) |
+| 35 | Pale Squid | 155 | 120 | 12 | 8 | 95 | 45 | 3/9/15 | 6 | 2 | Despair +8; HP<50% REGEN_HP 5 (p); ROUND_MOD/3 SET_INK (p; F_INK) |
+| 36 | Gloomspine | 185 | 125 | 8 | 9 | 80 | 60 | 4/12/20 | 7 | 2 | Despair +10; HP<50% MULT_ATK +20 (p); HP<40% HULL_DMG 10 (1s; discharge pins HP/40/10) |
+| 37 | Void Ray | 170 | 130 | 16 | 10 | 60 | 75 | 6/18/30 | 6 | 1 | Despair +10; HP<50% REGEN_HP 5 (p); F_PHASING |
+| 38 | Ember Angler | 180 | 120 | 9 | 11 | 60 | 80 | 6/18/30 | 4 | 2 | Thrash +8; HP<40% MULT_ATK +20 (p); FIRST_ROUND MISS_STRIKE (1s, F_DECOY) |
+| 39 | Mirror Squid | 165 | 130 | 14 | 10 | 60 | 80 | 6/18/30 | 6 | 2 | Despair +8; RES<50% REGEN_HP 5 (p); ROUND_MOD/3 SET_INK (p; F_INK) |
+| 40 | Bone Barnacle | 200 | 110 | 4 | 9 | 60 | 70 | 6/18/30 | 1 | 1 | HP<50% SET_ARMOR 70 (p); stationary |
+| 41 | Drowned Kelp | 185 | 125 | 6 | 10 | 60 | 75 | 6/18/30 | 2 | 1 | Shell (resist 50); RES<50% REGEN_HP 5 (p) |
+| 42 | Hadal Eel | 190 | 110 | 11 | 8 | 95 | 50 | 3/9/15 | 5 | 1 | Despair +12; HP<40% ADD_SPEED +4 (p) |
+| 43 | Trench Tuna | 210 | 100 | 7 | 9 | 95 | 55 | 3/9/15 | 1 | 1 | Armor 60; HP<30% ADD_SPEED +5 (p) |
+| 44 | Hollow Crab | 200 | 120 | 5 | 8 | 95 | 55 | 3/9/15 | 2 | 1 | Shell (resist 50); Thrash +12; HP<50% SET_ARMOR 70 (p) |
+| 45 | Deep Jelly | 185 | 140 | 10 | 7 | 95 | 50 | 3/9/15 | 4 | 2 | Despair +12; HP<50% REGEN_HP 5 (p); RES<50% SET_BLIND 45 (p; blind_chance pin 45) |
+| 46 | Pressure Perch | 195 | 125 | 13 | 9 | 95 | 60 | 3/9/15 | 5 | 2 | Thrash +8; HP<30% ADD_SPEED +4 (p); HP<30% SET_FLEE (1s) |
+| 47 | Duskcrown | 215 | 130 | 8 | 10 | 80 | 80 | 4/12/20 | 4 | 2 | Despair +10; HP<50% MULT_ATK +20 (p); FIRST_ROUND MISS_STRIKE (1s, F_DECOY) |
+| 48 | Starfall Ray | 200 | 135 | 17 | 11 | 60 | 95 | 6/18/30 | 6 | 1 | Despair +10; HP<40% ADD_SPEED +4 (p); F_PHASING |
+| 49 | Voidglass Squid | 195 | 135 | 14 | 11 | 60 | 95 | 6/18/30 | 6 | 2 | Despair +8; RES<50% REGEN_HP 5 (p); ROUND_MOD/3 SET_INK (p; F_INK) |
+| 50 | Sunless Angler | 210 | 130 | 9 | 12 | 60 | 90 | 6/18/30 | 4 | 2 | Thrash +8; HP<40% MULT_ATK +20 (p); FIRST_ROUND MISS_STRIKE (1s, F_DECOY) |
+| 51 | Obsidian Barnacle | 220 | 110 | 4 | 9 | 60 | 85 | 6/18/30 | 1 | 1 | HP<50% SET_ARMOR 70 (p); stationary |
+| 52 | Trenchcrown | 200 | 130 | 6 | 10 | 60 | 100 | 6/18/30 | 2 | 1 | Shell (resist 50); RES<50% REGEN_HP 5 (p) |
+
+Every row has at least one bar-switch pressure (coupling override or threshold);
+each row has at most one signature trick (decoy, discharge, ink, phasing, shell).
+Stat bands hold: T2 HP 100–180 / Res 70–150; T3 HP 140–200 / Res 90–150; T4
+HP 180–220 / Res 100–150; commons Attack 6–9, rares 9–12; subdue 95/80/60;
+sale T2 20–80, T3 30–90, T4 40–100; respawn commons 3/9/15, Named 4/12/20,
+rares 6/18/30; Speed 3–17.
+
+#### Keystones 10–12 (Named only, drop-only)
+
+| Part | Name | Named (index/id) | Drop line | Notes |
+| --: | :--- | :--- | :--- | :--- |
+| 10 | Hollow Fang | Hollowmaw (24/25) | sub P10×1 | unique T2 Named keystone |
+| 11 | Gloom Spine | Gloomspine (35/36) | sub P11×1 | unique T3 Named keystone |
+| 12 | Crown Shard | Duskcrown (46/47) | sub P12×1 | unique T4 Named keystone |
+
+Keystones 8 Hooked Barbel and 9 Steel Fins remain the T1 pair. New parts are
+used as-is: never refined, never a tool/upgrade cost (`COST_KIND_MAX=9`).
+`MAX_PARTS=14`; `items.isKeystone`/`partName`/Cargo/Hoard must accept 8–12.
+The §17 boat stays **111 materials + Steel Fins ×2**.
+
+#### Named grudges and legends 1–5
+
+| Named (index/id) | Family | Grudge family | Kind | Value | Effect |
+| :--- | :--- | :--- | :--- | --: | :--- |
+| Hollowmaw (24/25) | Angler (9) | 9 | GRUDGE_RES (1) | 30 | +30 Resolve |
+| Gloomspine (35/36) | Wrasse (12) | 12 | GRUDGE_ARMOR (2) | 30 | armor 50 → 30 (via `cdef.grudge_value`) |
+| Duskcrown (46/47) | Kelp (6) | 6 | GRUDGE_RES (1) | 30 | +30 Resolve |
+
+Grudges are Named-only and overkill-of-family-this-run. ARMOR grudge must use
+`cdef.grudge_value` (Task 1); Tunisteel keeps value 30.
+
+Legend keys (5 total, 2 T1 + 3 new Named): `legend.1` Mileel, `legend.2`
+Tunisteel, `legend.3` Hollowmaw, `legend.4` Gloomspine, `legend.5` Duskcrown.
+No locations, stats, or tips; no dead `legend.*` keys.
+
+#### Rule budget (total ≤96)
+
+| Tier | Commons (5) | Named (1) | Rares (5) | Authored |
+| :-- | --: | --: | --: | --: |
+| T2 | 5 | 2 | 7 | 14 |
+| T3 | 6 | 2 | 7 | 15 |
+| T4 | 7 | 2 | 7 | 16 |
+| **Authored** | 18 | 6 | 21 | **45** |
+| Shipped T1 | — | — | — | 7 |
+| **Total** | — | — | — | **52** |
+
+`MAX_RULES=96`, so 44 spare. Shipped rules occupy indices 0–6; authored rules
+occupy 7–51, including one-shot rows beyond index 31. Task 1 widens
+`FightState.rule_consumed` to `[3]u32` (96 bits), indexes words/bits in
+`behavior.ruleFire` by global rule index, resets all three words in `fight.zig`,
+and covers indices 31/32/95 in `ruletest`. Fight state is not saved; no save
+bump.
+
+#### Drops (parts; sub / kill / over)
+
+`P<n>` is part id `n` (1 Shell Chip, 2 Plate Scrap, 3 Gland Sac, 4 Brine Vial,
+5 Coral Bud, 6 Glow Polyp, 7 Glass Pane, 8–12 keystones).
+
+| ID | Name | Subdued | Killed | Overkilled |
+| --: | :--- | :--- | :--- | :--- |
+| 20 | Chitin Wrasse | P1×3, P5×1 | P1×2 | P1×1 |
+| 21 | Kelp Jelly | P4×3, P1×1 | P4×1, P1×1 | P4×1 |
+| 22 | Sunken Barnacle | P1×4, P5×1 | P1×2 | P1×1 |
+| 23 | Coral Perch | P4×2, P2×1 | P4×1, P2×1 | P4×1 |
+| 24 | Rust Ray | P2×2, P1×2 | P1×2 | P1×1 |
+| 25 | Hollowmaw | P3×4, P1×2, P10×1 | P3×2, P1×1 | P3×1 |
+| 26 | Abyssal Kelp-Crab | P7×3, P5×2 | P7×1, P5×1 | P5×1 |
+| 27 | Neon Veil-Jelly | P6×3, P4×2 | P6×1, P4×1 | P4×1 |
+| 28 | Glass Fang | P2×3, P3×2 | P2×2, P3×1 | P2×1 |
+| 29 | Trench Wrasse | P5×3, P2×2, P7×1 | P5×1, P2×1 | P2×1 |
+| 30 | Sunken Ghost-Ray | P6×3, P4×2 | P6×1, P4×1 | P4×1 |
+| 31 | Trench Eel | P3×3, P1×1 | P3×1, P1×1 | P3×1 |
+| 32 | Abyssal Tuna | P2×3, P1×1 | P2×2 | P2×1 |
+| 33 | Sunken Crab | P5×3, P1×2 | P5×1, P1×1 | P1×1 |
+| 34 | Hollow Jelly | P4×3, P1×1 | P4×1, P1×1 | P4×1 |
+| 35 | Pale Squid | P4×2, P2×2 | P4×1, P2×1 | P4×1 |
+| 36 | Gloomspine | P3×4, P5×2, P11×1 | P3×2, P5×1 | P3×1 |
+| 37 | Void Ray | P6×3, P4×2 | P6×1, P4×1 | P4×1 |
+| 38 | Ember Angler | P3×3, P2×2 | P3×1, P2×1 | P3×1 |
+| 39 | Mirror Squid | P7×3, P4×2 | P7×1, P4×1 | P4×1 |
+| 40 | Bone Barnacle | P1×4, P5×2 | P1×2, P5×1 | P1×1 |
+| 41 | Drowned Kelp | P6×3, P5×2 | P6×1, P5×1 | P5×1 |
+| 42 | Hadal Eel | P3×4, P1×2 | P3×2, P1×1 | P3×1 |
+| 43 | Trench Tuna | P2×3, P1×2 | P2×2 | P2×1 |
+| 44 | Hollow Crab | P5×4, P1×2 | P5×2, P1×1 | P1×1 |
+| 45 | Deep Jelly | P4×3, P3×1 | P4×1, P3×1 | P4×1 |
+| 46 | Pressure Perch | P4×2, P2×2 | P4×1, P2×1 | P4×1 |
+| 47 | Duskcrown | P5×4, P3×2, P12×1 | P5×2, P3×1 | P3×1 |
+| 48 | Starfall Ray | P6×4, P4×2 | P6×1, P4×1 | P4×1 |
+| 49 | Voidglass Squid | P7×4, P4×2 | P7×1, P4×1 | P4×1 |
+| 50 | Sunless Angler | P6×2, P3×3 | P6×1, P3×1 | P3×1 |
+| 51 | Obsidian Barnacle | P1×4, P5×2, P2×2 | P1×2, P2×1 | P1×1 |
+| 52 | Trenchcrown | P5×3, P6×2, P7×2 | P5×1, P6×1 | P5×1 |
+
+#### Material-source coverage
+
+| Material | Part | T2 sources | T3 sources | T4 sources |
+| :--- | --: | :--- | :--- | :--- |
+| 1 Chitin | P1 | 20,22,24,25 | 31,33,34,40 | 42,44,51 |
+| 2 Steel Plate | P2 | 23,24,28,29 | 32,35,38 | 43,46,51 |
+| 3 Gland | P3 | 25,28 | 31,36,38 | 42,45,47,50 |
+| 4 Brine | P4 | 21,23,27,30 | 34,35,37 | 45,46,48,49 |
+| 5 Coral | P5 | 20,22,26 | 33,36,40,41 | 44,47,51,52 |
+| 6 Luminescence | P6 | 27,30 (rare) | 37,41 (rare) | 48,50,52 (rare) |
+| 7 Glass | P7 | 26,29 (rare) | 39 (rare) | 49,52 (rare) |
+
+Every material 1–7 has at least one T2–T4 source. Luminescence and Glass each
+have at least one **rare** source in every T2/T3/T4 band. T1 remains globally
+reachable and the boat cost stays 111 materials + Steel Fins ×2.
+
+#### Text plan — exact count 92
+
+| Category | Keys | New | Current | After |
+| :--- | :--- | --: | --: | --: |
+| Manual | `manual.1..9` | 0 | 9 | 9 |
+| Journal | `journal.1..52` | 33 (`journal.20..52`) | 19 | 52 |
+| Legend | `legend.1..5` | 3 (`legend.3..5`) | 2 | 5 |
+| Zone | `zone.1..3,9` + new 4–8 | 5 (`zone.4..8`) | 4 | 9 |
+| Boss | `boss.1..5` | 0 | 5 | 5 |
+| Cosmetic | `cosmetic.1..12` | 0 | 12 | 12 |
+| **Total** | — | **41** | **51** | **92** |
+
+New journal keys are one per new creature in load order: `journal.<def_index+1>`
+= `journal.20..52` for indices 19–51. New zone keys: `zone.4` Kelp Basin,
+`zone.5` The Shelf, `zone.6` Wreck Line, `zone.7` The Hollow, `zone.8` The
+Trench. Legends: `legend.3` Hollowmaw, `legend.4` Gloomspine, `legend.5`
+Duskcrown.
+
+Journal UI: 19 entries per page; 52 entries = 3 pages (19/19/14); header
+`Page n/N`; `[`/`]` change page; `1-9/a-j` select within the visible page.
+`J` opens the Journal. `[L]` opens Legends as `NAV_LEGENDS=29`; the view renders
+all five `legend.*` entries; `Esc` returns to the Journal. No dead legend keys.
+
+#### P33 sim loadouts, seeds, and gates (exact)
+
+- Every one of the 33 T2–T4 rows: **200 fights**, **seeds 0–15**, Steel Plate
+  equipped in every loadout.
+- T2 loadout: **Hull 125 / Speed 12 / Precision 10 + Steel Plate**.
+- T3 loadout: **Hull 150 / Speed 15 / Precision 15 + Steel Plate**.
+- T4 loadout: **Hull 200 / Speed 19 / Precision 25 + Steel Plate**.
+- Per-row gates: actions **≤12 T2 / ≤14 T3 / ≤15 T4**; ascent **≤15%**;
+  bar-switch **>0**.
+- Boss feasibility: **Hull 150 and Hull 200**, Speed 15, Precision 15, Steel
+  Plate, **Armor variant** (Hull dominates H>P>C>O>S); seeds 0–15; count
+  kill+overkill; gate **≥50% at Hull 150** and **≥90% at Hull 200**.
+- All five Phase-2 variants are **report-only** evidence, never a gate.
+
+**Stop.** No Task 1+ work has been started. The complete ledger above is the
+approval artifact.
