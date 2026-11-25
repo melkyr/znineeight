@@ -24,8 +24,8 @@ ceil(8/2) = 7+2+7+3+9+9+4 = 41`.
 ## §21.5 full-game material sources (M13 re-derivation)
 
 The boat cost stays fixed. Every material 1–7 keeps its T1 source above and
-gains at least one T2–T4 source; no material becomes unobtainable. IDs are the
-M13 creatures (load-order indices 19–51). The native
+gains at least one T2–T4 source; no material becomes unobtainable. IDs are
+creature ids 20–52; load-order indices are 19–51. The native
 `material_sources_t2_t4_deep_rare_each_band` case derives this coverage from
 the loaded `data.z98` rows and drop tables, not from this prose.
 
@@ -63,9 +63,9 @@ loss below E5.
 | Band | Typical subdue parts | Boat hunts (111 materials) | Cosmetic common sales |
 | :--- | --: | --: | --: |
 | T1 | ~4.6 (3–6) | ~12–15 | ≈88 |
-| T2 (Z4–Z5) | ~4.8 (3–6) | ~11–14 | ≈81 |
-| T3 (Z6–Z7) | ~4.9 (3–6) | ~11–14 | ≈54 |
-| T4 (Z8) | ~5.8 (5–7) | ~10–13 | ≈39 |
+| T2 (Z4–Z5) | ~4.8 (3–7) | ~11–14 | ≈81 |
+| T3 (Z6–Z7) | ~4.9 (4–7) | ~11–14 | ≈54 |
+| T4 (Z8) | ~5.8 (4–8) | ~10–13 | ≈39 |
 
 **Full-run estimate:** ~11–14 hunts to max the boat when the run mixes T2–T4
 sources (T1 stays the tutorial fallback), plus ≈39–81 common sales for the

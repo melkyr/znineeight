@@ -160,7 +160,8 @@ for c in shipped_data_loads shipped_data_validates_clean defs_52 rules_52 \
     encounters_z7_day_sum_100 encounters_z7_night_sum_100 \
     encounters_z8_day_sum_100 encounters_z8_night_sum_100 \
     encounters_z4_z8_phases_populated text_count_92 zones_12_cost_ladder \
-    zone8_boss_only boss_row_fields manual_1_present_nonempty; do
+    zone8_boss_only boss_row_fields material_sources_t2_t4_deep_rare_each_band \
+    manual_1_present_nonempty; do
     require_case "$CONTENT_LOG" "$c"
 done
 
