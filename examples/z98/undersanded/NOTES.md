@@ -3086,6 +3086,97 @@ all five `legend.*` entries; `Esc` returns to the Journal. No dead legend keys.
 **Stop.** No Task 1+ work has been started. The complete ledger above is the
 approval artifact.
 
+### M13 Task 5 sim gate — HARD STOP (not committed)
+
+**User-authorized §25.9 policy correction (no save bump; tooling only).**
+`F_SHELL` creatures use a **Strike-only** kill path (never Restrain).
+`F_PHASING` creatures are phase-aware: on Phase turns Restrain (a Strike would
+miss), on Solid turns the normal `hp > 50% → Strike, else Restrain` split. All
+other creatures are unchanged. Spec §25.9 and `sim.chooseAction` carry this
+correction; modal states still Attempt and boss mode stays always-Strike.
+
+Implemented the Task 1 plumbing in `sim.zig`: the loadout (`--speed`,
+`--precision`, `--tool`) is applied to `FightState` after `startFightDef`;
+`--boss` calls `boss.startBoss`, forces the requested variant/axis (default
+Armor), and uses an always-Strike policy with Restrain disabled. Existing
+`--sim --creature` output is byte-identical to base `a7f3cdaa`.
+
+Added `tests/m13_sim_gate.sh`; it builds `undtool.nix` and runs every T2–T4 row
+(ids 20–52, load-order indices 19–51) at `--sim 200`, seeds 0–15, with the P33
+loadouts. A gate failure stops Task 5 before commit and Task 6; no stats,
+weights, or content were tuned.
+
+Gate result after the policy correction: **M13_SIM FAIL 70 passed / 33
+failed**. Boss feasibility passes; the per-row action/ascent/bar-switch gates
+still fail. Residual failures:
+
+- **Bar-switch >0 is impossible for the five pure-Strike `F_SHELL` rows**
+  under the corrected policy: ids 26, 33, 41, 44, 52 (indices 25, 32, 40, 43,
+  51) all report 0%.
+- Remaining action/ascent failures: ids 25, 27, 28, 29, 30 (T2); 35, 36, 37,
+  38, 39, 40 (T3); 45, 47, 48, 49, 50 (T4).
+
+Per-row worst-seed metrics (action limit T2 ≤12 / T3 ≤14 / T4 ≤15;
+ascent ≤150pm; bar-switch >0):
+
+| ID | Index | Tier | Worst actions | Worst ascent pm | Min bar-switch % |
+| --: | --: | :-- | --: | --: | --: |
+| 20 | 19 | T2 | 9 | 0 | 100 |
+| 21 | 20 | T2 | 12 | 5 | 100 |
+| 22 | 21 | T2 | 9 | 0 | 100 |
+| 23 | 22 | T2 | 10 | 5 | 100 |
+| 24 | 23 | T2 | 10 | 0 | 95 |
+| 25 | 24 | T2 | 13 | 620 | 100 |
+| 26 | 25 | T2 | 9 | 0 | 0 |
+| 27 | 26 | T2 | 13 | 960 | 100 |
+| 28 | 27 | T2 | 12 | 845 | 100 |
+| 29 | 28 | T2 | 12 | 730 | 100 |
+| 30 | 29 | T2 | 13 | 1000 | 100 |
+| 31 | 30 | T3 | 12 | 0 | 100 |
+| 32 | 31 | T3 | 12 | 5 | 100 |
+| 33 | 32 | T3 | 9 | 0 | 0 |
+| 34 | 33 | T3 | 14 | 0 | 100 |
+| 35 | 34 | T3 | 18 | 145 | 100 |
+| 36 | 35 | T3 | 15 | 250 | 100 |
+| 37 | 36 | T3 | 15 | 1000 | 100 |
+| 38 | 37 | T3 | 14 | 945 | 100 |
+| 39 | 38 | T3 | 16 | 910 | 100 |
+| 40 | 39 | T3 | 16 | 345 | 100 |
+| 41 | 40 | T3 | 10 | 0 | 0 |
+| 42 | 41 | T4 | 13 | 0 | 100 |
+| 43 | 42 | T4 | 13 | 0 | 100 |
+| 44 | 43 | T4 | 11 | 0 | 0 |
+| 45 | 44 | T4 | 22 | 75 | 100 |
+| 46 | 45 | T4 | 15 | 5 | 100 |
+| 47 | 46 | T4 | 18 | 260 | 100 |
+| 48 | 47 | T4 | 18 | 460 | 100 |
+| 49 | 48 | T4 | 20 | 500 | 100 |
+| 50 | 49 | T4 | 17 | 545 | 100 |
+| 51 | 50 | T4 | 17 | 65 | 100 |
+| 52 | 51 | T4 | 11 | 0 | 0 |
+
+Boss feasibility (def 18, Speed15/Precision15/Steel Plate, seeds 0–15, 200
+fights each; Kill+Overkill counts as defeat):
+
+| Hull | Variant | Defeats | Total | Rate pm | Role |
+| --: | --: | --: | --: | --: | :--- |
+| 150 | 0 Armor | 2975 | 3200 | 929 | **gate ≥500 PASS** |
+| 200 | 0 Armor | 3200 | 3200 | 1000 | **gate ≥900 PASS** |
+| 150 | 1 Sliver | 0 | 3200 | 0 | report-only |
+| 150 | 2 Hoard | 2975 | 3200 | 929 | report-only |
+| 150 | 3 Drown | 1173 | 3200 | 366 | report-only |
+| 150 | 4 Blur | 118 | 3200 | 36 | report-only |
+| 200 | 1 Sliver | 2388 | 3200 | 746 | report-only |
+| 200 | 2 Hoard | 3200 | 3200 | 1000 | report-only |
+| 200 | 3 Drown | 3200 | 3200 | 1000 | report-only |
+| 200 | 4 Blur | 3197 | 3200 | 999 | report-only |
+
+Evidence: `ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/m13_t5_gate2 sh
+examples/z98/undersanded/tests/m13_sim_gate.sh` → exit 1,
+`M13_SIM FAIL 70 passed / 33 failed`. `sim_test` PASS (10 cases, including
+`shell_pure_strike` and `phasing_phase_solid`); `TIER_M12 PASS 164 passed /
+0 failed`. Hard stop: no commit, no Task 6.
+
 ## M13.1 preflight
 
 Task 0 preflight for the M13.1 playability/balance plan
@@ -3133,3 +3224,106 @@ is not reset.
 | Modal / boss | Modal state → Attempt; boss → Steel Plate, Strike-only, Restrain disabled. |
 | Kill/subdue estimate | `subdue ≈ hp/2/20 + res*100/(14*resist)`; `kill ≈ hp/20` (integer). Take **kill only when kill is ≥3 actions shorter**; otherwise subdue. |
 | Bar rule | `bar-switch >0` is required only for fights ending in **subdue or flee** (creature/player). Pure **kill/overkill** rows are exempt and reported. |
+
+## M13.1 Task 2 prepared gate
+
+Prepared-player gate on top of Task 1 (`--prepared`, counter tool, kill/subdue
+policy). **No content, `data.z98`, table, tool, economy, save, RNG, phase, or
+audio file is edited.** Boss stays on its existing gate: `--tool 1` (Steel
+Plate), **not** prepared.
+
+- **HEAD:** `e0747550` (`fix(undersanded): M13.1 prepared policy corrections`),
+  branch `undersanded/m13`.
+- **Compiler:** `/tmp/seed151_build/zig1_5_clean` (seed v151), md5
+  `a2fc81055dc1cb7a67099fe3934d22ee`.
+
+`tests/m13_sim_gate.sh` now runs every T2–T4 row with `--prepared` and the
+pinned Hull/Speed/Precision loadouts, with no forced `--tool`. Each row prints
+its **expected counter tool** (`counter_tool` 1..7, else Steel Plate 1) parsed
+from the authored `data.z98` rows, so tool evidence is in the table. The bar
+rule is applied per seed: `bar-switch >0` is required only when that seed's
+200-fight aggregate has `subdue + fled > 0`; pure kill/overkill seeds are
+exempt and reported. Action/ascent gates are unchanged (worst seed). The gate
+also builds, links, runs, and requires `sim_policy_test` PASS (11 cases); it
+does not edit `tier_m3_sim.sh`.
+
+Gate result: **M13_SIM FAIL 90 passed / 17 failed** (9 residual rows: 8 fail
+both action and ascent, 1 fails action only). All bar-switch checks pass or are
+correctly exempt. Boss feasibility passes; no content was tuned.
+
+Prepared per-row table (200 fights x seeds 0–15; **bold** = residual row;
+`min bar-switch % = -` means pure kill/overkill and exempt; outcomes are the
+row aggregate `sub:kill:over:fled:asc`):
+
+| ID | Idx | Tier | Tool | Worst actions / limit | Worst ascent pm | Min bar-switch % | Bar req | Outcomes |
+| --: | --: | :-- | --: | --: | --: | --: | --: | :-- |
+| 20 | 19 | T2 | 1 Plate | 9 / 12 | 0 | 100 | 1 | 3200:0:0:0:0 |
+| 21 | 20 | T2 | 3 Gland | 7 / 12 | 0 | - | 0 | 0:2731:469:0:0 |
+| 22 | 21 | T2 | 1 Plate | 9 / 12 | 0 | 100 | 1 | 3200:0:0:0:0 |
+| 23 | 22 | T2 | 5 Hook | 6 / 12 | 0 | - | 0 | 0:2444:756:0:0 |
+| 24 | 23 | T2 | 5 Hook | 6 / 12 | 0 | - | 0 | 0:2154:1046:0:0 |
+| 25 | 24 | T2 | 4 Lure | 10 / 12 | 5 | - | 0 | 0:3197:0:0:3 |
+| **26** | **25** | **T2** | **2 Brine** | **13 / 12** | **510** | 100 | 1 | 1820:0:0:0:1380 |
+| 27 | 26 | T2 | 7 Shield | 9 / 12 | 0 | - | 0 | 0:3200:0:0:0 |
+| 28 | 27 | T2 | 4 Lure | 9 / 12 | 0 | - | 0 | 0:2801:399:0:0 |
+| 29 | 28 | T2 | 1 Plate | 8 / 12 | 0 | - | 0 | 0:2929:271:0:0 |
+| **30** | **29** | **T2** | **6 Sonar** | **13 / 12** | **1000** | - | 0 | 0:0:0:0:3200 |
+| 31 | 30 | T3 | 3 Gland | 9 / 14 | 0 | - | 0 | 0:3200:0:0:0 |
+| 32 | 31 | T3 | 1 Plate | 12 / 14 | 5 | 100 | 1 | 3197:0:0:0:3 |
+| 33 | 32 | T3 | 2 Brine | 13 / 14 | 5 | 100 | 1 | 3199:0:0:0:1 |
+| 34 | 33 | T3 | 4 Lure | 11 / 14 | 0 | - | 0 | 0:3200:0:0:0 |
+| 35 | 34 | T3 | 6 Sonar | 13 / 14 | 0 | - | 0 | 0:3200:0:0:0 |
+| 36 | 35 | T3 | 7 Shield | 12 / 14 | 0 | - | 0 | 0:3200:0:0:0 |
+| **37** | **36** | **T3** | **6 Sonar** | **15 / 14** | **1000** | - | 0 | 0:0:0:0:3200 |
+| 38 | 37 | T3 | 4 Lure | 11 / 14 | 0 | - | 0 | 0:3200:0:0:0 |
+| 39 | 38 | T3 | 6 Sonar | 11 / 14 | 0 | - | 0 | 0:3200:0:0:0 |
+| **40** | **39** | **T3** | **1 Plate** | **16 / 14** | **345** | 100 | 1 | 2447:0:0:0:753 |
+| **41** | **40** | **T3** | **2 Brine** | **15 / 14** | **915** | 100 | 1 | 392:0:0:0:2808 |
+| 42 | 41 | T4 | 5 Hook | 13 / 15 | 0 | 100 | 1 | 3200:0:0:0:0 |
+| 43 | 42 | T4 | 1 Plate | 13 / 15 | 0 | 100 | 1 | 3200:0:0:0:0 |
+| 44 | 43 | T4 | 2 Brine | 14 / 15 | 5 | 100 | 1 | 3199:0:0:0:1 |
+| **45** | **44** | **T4** | **4 Lure** | **25 / 15** | **215** | - | 0 | 0:2637:0:0:563 |
+| 46 | 45 | T4 | 5 Hook | 11 / 15 | 0 | - | 0 | 0:3200:0:0:0 |
+| 47 | 46 | T4 | 4 Lure | 15 / 15 | 5 | - | 0 | 0:3199:0:0:1 |
+| **48** | **47** | **T4** | **6 Sonar** | **19 / 15** | **615** | 100 | 1 | 1529:0:0:0:1671 |
+| 49 | 48 | T4 | 6 Sonar | 12 / 15 | 0 | - | 0 | 0:3200:0:0:0 |
+| 50 | 49 | T4 | 4 Lure | 12 / 15 | 0 | - | 0 | 0:3200:0:0:0 |
+| **51** | **50** | **T4** | **1 Plate** | **17 / 15** | 65 | 100 | 1 | 3054:0:0:0:146 |
+| **52** | **51** | **T4** | **2 Brine** | **19 / 15** | **400** | 100 | 1 | 2069:0:0:0:1131 |
+
+Residual rows (exact, Task 3 input — no content edited):
+
+| ID | Idx | Tier | Tool | Action | Gate | Ascent pm | Gate | Cause summary |
+| --: | --: | :-- | --: | --: | --: | --: | --: | :--- |
+| 26 | 25 | T2 | 2 Brine | 13 | >12 | 510 | >150 | Shell+Brine subdue; long fight, thrash sustain |
+| 30 | 29 | T2 | 6 Sonar | 13 | >12 | 1000 | >150 | Phasing; every seed ascends before subdue |
+| 37 | 36 | T3 | 6 Sonar | 15 | >14 | 1000 | >150 | Phasing; every seed ascends before subdue |
+| 40 | 39 | T3 | 1 Plate | 16 | >14 | 345 | >150 | Stationary Plate subdue; long fight |
+| 41 | 40 | T3 | 2 Brine | 15 | >14 | 915 | >150 | Shell+Brine subdue; most seeds ascend |
+| 45 | 44 | T4 | 4 Lure | 25 | >15 | 215 | >150 | Decoy kill path; very long fight |
+| 48 | 47 | T4 | 6 Sonar | 19 | >15 | 615 | >150 | Phasing; many seeds ascend before subdue |
+| 51 | 50 | T4 | 1 Plate | 17 | >15 | 65 | <=150 | Plate subdue; actions only |
+| 52 | 51 | T4 | 2 Brine | 19 | >15 | 400 | >150 | Shell+Brine subdue; many seeds ascend |
+
+Boss feasibility (def 18, Speed15/Precision15/**Steel Plate `--tool 1`**, not
+prepared; seeds 0–15, 200 fights each; Kill+Overkill counts as defeat):
+
+| Hull | Variant | Defeats | Total | Rate pm | Role |
+| --: | --: | --: | --: | --: | :--- |
+| 150 | 0 Armor | 2975 | 3200 | 929 | **gate ≥500 PASS** |
+| 200 | 0 Armor | 3200 | 3200 | 1000 | **gate ≥900 PASS** |
+| 150 | 1 Sliver | 0 | 3200 | 0 | report-only |
+| 150 | 2 Hoard | 2975 | 3200 | 929 | report-only |
+| 150 | 3 Drown | 1173 | 3200 | 366 | report-only |
+| 150 | 4 Blur | 118 | 3200 | 36 | report-only |
+| 200 | 1 Sliver | 2388 | 3200 | 746 | report-only |
+| 200 | 2 Hoard | 3200 | 3200 | 1000 | report-only |
+| 200 | 3 Drown | 3200 | 3200 | 1000 | report-only |
+| 200 | 4 Blur | 3197 | 3200 | 999 | report-only |
+
+Evidence: `ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/m13_1_t2_gate sh
+examples/z98/undersanded/tests/m13_sim_gate.sh` → exit 1,
+`M13_SIM FAIL 90 passed / 17 failed`; `sim_policy_test PASS (11 cases)`;
+`TIER_M12 PASS 164 passed / 0 failed` (nested `TIER_M10.1 PASS 133/0`,
+`TIER_M10 PASS 71/0`). Task 2 STOP: gate/NOTES only; residual rows await the
+Task 3 STOP-present proposal and explicit approval before any content edit.
