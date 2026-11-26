@@ -3327,3 +3327,122 @@ examples/z98/undersanded/tests/m13_sim_gate.sh` → exit 1,
 `TIER_M12 PASS 164 passed / 0 failed` (nested `TIER_M10.1 PASS 133/0`,
 `TIER_M10 PASS 71/0`). Task 2 STOP: gate/NOTES only; residual rows await the
 Task 3 STOP-present proposal and explicit approval before any content edit.
+
+## M13.1 Task 3 residual proposal
+
+Docs-only STOP-present for Task 4 approval. **No content, `data.z98`, table,
+tool, economy, save, RNG, phase, or spec file is edited by this task; nothing
+below is applied.** The Task 2 residual table above is unchanged; this section
+only adds the current stats/mechanics, the prepared evidence, and the smallest
+candidate change for each failing row. Task 4 requires explicit approval of the
+full change/exception set; this record does not claim approval.
+
+- **HEAD:** `512d3e79` (`example(undersanded): M13.1 prepared gate`), branch
+  `undersanded/m13`.
+- **Inputs:** Task 2 residual table (above), authored `data.z98` current stats,
+  spec §21.3 bands, §14.5 and §25.9 counters. Proposed results marked below were
+  validated only in a throwaway `/tmp` copy during Task 2; they are not applied.
+- **Docs-only:** this task edits NOTES only; no gate is rerun.
+
+### Critical approval gap (record only — unapproved)
+
+The prior user option-2 approval covered **"T3/T4 band exceptions."** The Task 2
+candidates need more than that. The full exception set is:
+
+| Tier | Stat | Residual rows (proposed value) | §21.3 allowed range | Covered by option-2? |
+| :-- | :-- | :-- | :-- | :-- |
+| T2 | HP minimum | 30 (90) | 100–180 | **No** |
+| T2 | Resolve minimum | 30 (60) | 70–150 | **No** |
+| T3 | HP minimum | 37 (120), 41 (120) | 140–200 | Yes |
+| T3 | Resolve minimum | 37 (70), 41 (70) | 90–150 | Yes |
+| T4 | HP minimum | 48 (160), 52 (140) | 180–220 | Yes |
+| T4 | Resolve minimum | 48 (80), 52 (70) | 100–150 | Yes |
+| any | rare Attack minimum | 30 (8), 37 (8), 41 (6) | rares 9–12 | **No** |
+
+**Unapproved exceptions:** the **T2 HP/Resolve** cuts (ID 30) and the **rare
+Attack** cuts (ID 30, 37, 41) are outside the option-2 scope and are not
+approved. Two other proposals are content changes, not §21.3 band exceptions:
+the F_PHASING `counter_tool` 6→2 decision (below) and ID 45's
+`despair_regen` 12→6. None of these is applied.
+
+### Current stats / mechanics (`data.z98`, current HEAD)
+
+| ID | Idx | Tier | Current HP/Res/Spd/Atk | Signature / coupling | Counter | Subdue |
+| --: | --: | :-- | :-- | :--- | --: | --: |
+| 26 | 25 | T2 | 160/105/5/10 | `F_SHELL`, thrash_regen 12, resist_restrain 50 | 2 Brine | 60 |
+| 30 | 29 | T2 | 135/110/16/10 | `F_PHASING`, despair_regen 10 | 6 Sonar | 60 |
+| 37 | 36 | T3 | 170/130/16/10 | `F_PHASING`, despair_regen 10 | 6 Sonar | 60 |
+| 40 | 39 | T3 | 200/110/4/9 | `F_STATIONARY` | 1 Plate | 60 |
+| 41 | 40 | T3 | 185/125/6/10 | `F_SHELL`, resist_restrain 50 | 2 Brine | 60 |
+| 45 | 44 | T4 | 185/140/10/7 | common; despair_regen 12, blind 45 | 4 Lure | 95 |
+| 48 | 47 | T4 | 200/135/17/11 | `F_PHASING`, despair_regen 10 | 6 Sonar | 60 |
+| 51 | 50 | T4 | 220/110/4/9 | `F_STATIONARY` | 1 Plate | 60 |
+| 52 | 51 | T4 | 200/130/6/10 | `F_SHELL`, resist_restrain 50 | 2 Brine | 60 |
+
+### Prepared evidence (Task 2; unchanged)
+
+| ID | Worst actions / limit | Worst ascent pm | Bar | Failure |
+| --: | :-- | --: | :-- | :-- |
+| 26 | 13 / 12 | 510 | 100% required | action + ascent |
+| 30 | 13 / 12 | 1000 | exempt (pure ascent) | action + ascent |
+| 37 | 15 / 14 | 1000 | exempt (pure ascent) | action + ascent |
+| 40 | 16 / 14 | 345 | 100% required | action + ascent |
+| 41 | 15 / 14 | 915 | 100% required | action + ascent |
+| 45 | 25 / 15 | 215 | exempt (pure kill/ascent) | action + ascent |
+| 48 | 19 / 15 | 615 | 100% required | action + ascent |
+| 51 | 17 / 15 | 65 | 100% required | action only |
+| 52 | 19 / 15 | 400 | 100% required | action + ascent |
+
+### Smallest proposed change per row
+
+| ID | Proposed change | Validated result (throwaway copy) | §21.3 classification |
+| --: | :--- | :--- | :--- |
+| 26 | HP 160→150, Resolve 105→70, Attack 10→9 | 12 actions / 140 pm | **within §21.3** (T2 HP 150, Res 70, rare Atk 9) |
+| 30 | counter_tool 6→2 (Brine) + HP 135→90, Resolve 110→60, Attack 10→8 | 12 actions / 145 pm | **exceptions:** T2 HP 90 < 100; T2 Res 60 < 70; rare Atk 8 < 9; plus tool content change |
+| 37 | counter_tool 6→2 (Brine) + HP 170→120, Resolve 130→70, Attack 10→8 | 14 actions / 135 pm | **exceptions:** T3 HP 120 < 140; T3 Res 70 < 90; rare Atk 8 < 9; plus tool content change |
+| 40 | HP 200→170 | 9 actions / 0 pm (route flips to kill; bar exempt) | **within §21.3** (T3 HP 170). In-band alternative: HP 180 + Resolve 90 → 14 / 125 pm |
+| 41 | HP 185→120, Resolve 125→70, Attack 10→6 | 14 actions / 10 pm | **exceptions:** T3 HP 120 < 140; T3 Res 70 < 90; rare Atk 6 < 9 |
+| 45 | despair_regen 12→6 | 14 actions / 0 pm | **behavior/mechanic change** (not a §21.3 stat band) |
+| 48 | counter_tool 6→2 (Brine) + HP 200→160, Resolve 135→80, Attack 11→9 | 14 actions / 25 pm | **exceptions:** T4 HP 160 < 180; T4 Res 80 < 100; rare Atk 9 is in band; plus tool content change |
+| 51 | Resolve 110→126 | 12 actions / 0 pm (route flips to kill; bar exempt) | **within §21.3** (T4 Res 126). In-band alternative: HP 220→200 + Resolve 110→120 → 11 / 0 pm |
+| 52 | HP 200→140, Resolve 130→70, Attack 10→9 | 14 actions / 45 pm | **exceptions:** T4 HP 140 < 180; T4 Res 70 < 100; rare Atk 9 is in band |
+
+Rows 26, 40, and 51 need no band exception. Row 45 is a behavior (regeneration)
+change, not a stat-band change. Rows 30, 37, 41, 48, and 52 need the exact
+exceptions listed above.
+
+### Phasing `counter_tool` 6 Sonar vs 2 Brine (proposal only)
+
+For the `F_PHASING` residual rows **30, 37, 48**, the authored counter is
+`counter_tool=6` (Sonar). Sonar reveals Speed/the flip and prevents ink, but it
+does **not** remove the Phasing Solid-turn Restrain reduction; **Brine Net**
+does (`Restrain ignores Shell and Phasing reduction`, spec §14.5/§25.9; plan
+global constraint "Brine Net vs Shell/Phasing"). §14.5 lists Brine Net as a
+permitted Ghost-Ray counter (alongside Sonar and Lure), and these rows are ray
+variants.
+
+- **Proposal A (content change):** set `counter_tool` 6→2 on IDs 30, 37, 48 so
+  the prepared policy equips Brine. This is the tool-change part of the ID
+  30/37/48 candidates above.
+- **Proposal B (no tool change):** keep Sonar and rely on the listed stat-band
+  exceptions. Task 2 found Brine fixes the Solid reduction but not the long
+  <30% Phase tail, so the tool change alone is not claimed sufficient; the
+  validated candidates above combine it with the stat cuts.
+
+This is recorded as a decision to approve or reject, **not a change**; it is
+unapproved and not applied.
+
+### Counterplay-addition alternative (not selected)
+
+Task 2 noted a smaller cross-row counterplay addition (e.g. Brine vs
+Phasing/Shell adding a small Restrain-damage or weak-point bonus) could replace
+the sub-band HP/Resolve cuts. It would add a new mechanic/schema surface and
+therefore carries cross-milestone cost: `data_schema.zig` / `tables_t1.zig`,
+M5/M6 (tools/economy) and M15 (balance) plus a spec amendment. That cost is
+higher than the stat-band exceptions, so it is listed for comparison only and is
+not proposed as the smallest change.
+
+**No content is edited. Task 4 may apply only after explicit approval of the
+full exception and content-change set above (T2 HP/Resolve, T3/T4 HP/Resolve,
+rare Attack, the three `counter_tool` changes, and ID 45's `despair_regen`).
+This record does not claim that approval.**
