@@ -3446,3 +3446,78 @@ not proposed as the smallest change.
 full exception and content-change set above (T2 HP/Resolve, T3/T4 HP/Resolve,
 rare Attack, the three `counter_tool` changes, and ID 45's `despair_regen`).
 This record does not claim that approval.**
+
+## M13.1 Task 4 approved balance
+
+**Approval:** the user approved **option A** for the full Task 3 exception and
+content-change set (T2 HP/Resolve, T3/T4 HP/Resolve, rare Attack, the three
+Phasing `counter_tool` changes, and ID 45's `despair_regen`). This task applies
+exactly that set; no other content, stat, behavior, save, RNG, phase, or audio
+change is made and no mechanic is cut.
+
+Apply only the approved rows in `data.z98`:
+
+| ID | Tier | Applied change |
+| --: | :-- | :--- |
+| 26 | T2 | HP 160→150, Resolve 105→70, Attack 10→9 |
+| 30 | T2 | HP 135→90, Resolve 110→60, Attack 10→8, `counter_tool` 6→2 (Brine) |
+| 37 | T3 | HP 170→120, Resolve 130→70, Attack 10→8, `counter_tool` 6→2 (Brine) |
+| 40 | T3 | HP 200→170 (only) |
+| 41 | T3 | HP 185→120, Resolve 125→70, Attack 10→6 |
+| 45 | T4 | `despair_regen` 12→6 (only) |
+| 48 | T4 | HP 200→160, Resolve 135→80, Attack 11→9, `counter_tool` 6→2 (Brine) |
+| 51 | T4 | Resolve 110→126 (only) |
+| 52 | T4 | HP 200→140, Resolve 130→70, Attack 10→9 |
+
+Supporting records:
+
+- **Spec §21.3:** added the explicit `M13.1 approved exceptions (option A)`
+  table covering the T2/T3/T4 HP/Resolve and rare-Attack exceptions, the ID 45
+  behavior value, and the Phasing Brine counter-tool change.
+- **`fallback_rows.zig`:** regenerated with native
+  `undtool.nix --emit-fallback .` (not hand-edited); only the 9 rows above
+  differ, in the fields above.
+- **`tests/fixtures/defs_golden.txt`:** regenerated from the canonical
+  `undtool.nix --dump-defs examples/z98/undersanded/data.z98`; only the 9 rows
+  differ, in the fields above.
+- **`m13_content_test`:** updated the 9 authored `ROWS` expectations to the new
+  values (HP/Resolve/Attack/`despair_regen`/`ctr`); all other fields, cases, and
+  assertion strength unchanged.
+- **`data_content_test` / `data_load_test`:** no authored scalar needed changing
+  — they assert the loaded `data.z98`, the golden dump, and the regenerated
+  fallback agree, which they now do. No case removed or weakened.
+
+### Gate and test numbers (post-change)
+
+- `M13_SIM`: **PASS 107 passed / 0 failed** — all 33 T2–T4 rows plus boss and
+  bar rule green.
+- `sim_policy_test`: **PASS** (11 cases).
+- `m13_content_test`: **PASS**.
+- `data_load_test`: **PASS**.
+- `data_content_test`: **PASS**.
+- `TIER_M12`: **PASS 164 passed / 0 failed** (nested `TIER_M10.1 PASS 133/0`,
+  `TIER_M10 PASS 71/0`; DirectSound probe is the usual evidence-only skip).
+- Boss (unchanged, Steel Plate): Hull150 Armor 2975/3200 = **929 pm** (gate
+  ≥500 pm PASS); Hull200 Armor 3200/3200 = **1000 pm** (gate ≥900 pm PASS).
+
+Changed-row prepared evidence (200 fights x seeds 0–15; worst-seed actions /
+ascent, minimum bar-switch over subdue/flee seeds):
+
+| ID | Tier | Tool | Worst actions / limit | Worst ascent pm | Bar switch |
+| --: | :-- | --: | --: | --: | :-- |
+| 26 | T2 | 2 Brine | 12 / 12 | 140 | 100% |
+| 30 | T2 | 2 Brine | 12 / 12 | 145 | 100% |
+| 37 | T3 | 2 Brine | 14 / 14 | 135 | 100% |
+| 40 | T3 | 1 Plate | 9 / 14 | 0 | exempt (pure kill) |
+| 41 | T3 | 2 Brine | 14 / 14 | 10 | 100% |
+| 45 | T4 | 4 Lure | 11 / 15 | 0 | exempt (pure kill) |
+| 48 | T4 | 2 Brine | 14 / 15 | 25 | 100% |
+| 51 | T4 | 1 Plate | 12 / 15 | 0 | exempt (pure kill) |
+| 52 | T4 | 2 Brine | 14 / 15 | 45 | 100% |
+
+### Manual playtest
+
+A native `--play` path exists in `undtool.nix`, but no interactive manual
+playtest was performed in this automation session (no interactive terminal;
+Wine/X11 were not used). The exact prepared-sim worst-seed action counts for
+T2/T3/T4 changed rows are recorded in the table above as the playtest evidence.

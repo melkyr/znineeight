@@ -972,6 +972,37 @@ Worked arithmetic (mid-band, actions ≈ HP/40 + Res/14):
 
 **Boss carry-over (the T4 ceiling — this is the balance constraint).** The Derelict must be beatable right after a **minimalist T4-proper loadout**: Hull 150 (telegraph minimum), Speed 15, Precision 15, one rigged tool = Steel Plate. Boss = 300 HP ÷ ~20/action ≈ **15 Strike actions** (Restrain disabled). Incoming ≈ P1 50 + P2 volleys 30–45 + P3 75 ≈ **155–170**, or ≈140–150 with Steel Plate; variant penalties (Blur double-strikes, Sliver slows the kill, Drown +25) push the worst case to **~200**. So: Hull 150 survives only with plate + favorable variant + a full-Hull entry; Hull 200 clears with margin. **Gate:** after T4 authoring, a boss-feasibility sim (fixed policy + seed set, minimalist loadout) must show kill rate **≥50% at Hull 150 + Plate** and **≥90% at max Hull**; M15 re-runs it after tuning. If T4 rows push the boss out of reach, move T4 bands or boss numbers (spec amendment) — never player damage.
 
+#### M13.1 approved exceptions (option A)
+
+The M13.1 prepared-player gate exposed 9 of the 33 T2–T4 rows; the user
+approved **option A**, which keeps every row, behavior, and mechanic and applies
+exactly the following row/behavior/tool changes. These are the **only** approved
+§21.3 band exceptions; no other row changes. (IDs 26, 40, and 51 also change
+but stay inside §21.3 and are not exceptions.)
+
+| Row | Tier | Field | New value | §21.3 band | Exception |
+| :-- | :-- | :--- | --: | :--- | :--- |
+| 30 | T2 | Creature HP | 90 | 100–180 | T2 HP below minimum |
+| 30 | T2 | Creature Resolve | 60 | 70–150 | T2 Resolve below minimum |
+| 30 | T2 | Attack (rare) | 8 | rares 9–12 | rare Attack below minimum |
+| 37 | T3 | Creature HP | 120 | 140–200 | T3 HP below minimum |
+| 37 | T3 | Creature Resolve | 70 | 90–150 | T3 Resolve below minimum |
+| 37 | T3 | Attack (rare) | 8 | rares 9–12 | rare Attack below minimum |
+| 41 | T3 | Creature HP | 120 | 140–200 | T3 HP below minimum |
+| 41 | T3 | Creature Resolve | 70 | 90–150 | T3 Resolve below minimum |
+| 41 | T3 | Attack (rare) | 6 | rares 9–12 | rare Attack below minimum |
+| 48 | T4 | Creature HP | 160 | 180–220 | T4 HP below minimum |
+| 48 | T4 | Creature Resolve | 80 | 100–150 | T4 Resolve below minimum |
+| 52 | T4 | Creature HP | 140 | 180–220 | T4 HP below minimum |
+| 52 | T4 | Creature Resolve | 70 | 100–150 | T4 Resolve below minimum |
+| 45 | T4 | `despair_regen` | 6 (was 12) | n/a | behavior value change, not a stat band |
+
+**Phasing Brine counter-tool change.** The three `F_PHASING` rows **30, 37, 48**
+move `counter_tool` from 6 (Sonar Ping) to 2 (Brine Net). This is a content
+change, not a stat band: §14.5 permits Brine Net for the Neon Ghost-Ray family
+(alongside Sonar and Lure), and Brine Net removes the Shell/Phasing Restrain
+reduction that Sonar does not. It does not cut Sonar or Phasing.
+
 ### 21.4 Behavior composition rules
 
 - Every creature uses only the existing rule-VM effect vocabulary (§24.6): REGEN_RES, REGEN_HP, HULL_DMG, SET_ARMOR, SET_FLEE, SET_BLIND, SET_INK, ADD_SPEED, MULT_ATK, MISS_STRIKE.
