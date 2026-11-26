@@ -3510,7 +3510,7 @@ ascent, minimum bar-switch over subdue/flee seeds):
 | 37 | T3 | 2 Brine | 14 / 14 | 135 | 100% |
 | 40 | T3 | 1 Plate | 9 / 14 | 0 | exempt (pure kill) |
 | 41 | T3 | 2 Brine | 14 / 14 | 10 | 100% |
-| 45 | T4 | 4 Lure | 11 / 15 | 0 | exempt (pure kill) |
+| 45 | T4 | 4 Lure | 14 / 15 | 0 | exempt (pure kill) |
 | 48 | T4 | 2 Brine | 14 / 15 | 25 | 100% |
 | 51 | T4 | 1 Plate | 12 / 15 | 0 | exempt (pure kill) |
 | 52 | T4 | 2 Brine | 14 / 15 | 45 | 100% |
@@ -3521,3 +3521,116 @@ A native `--play` path exists in `undtool.nix`, but no interactive manual
 playtest was performed in this automation session (no interactive terminal;
 Wine/X11 were not used). The exact prepared-sim worst-seed action counts for
 T2/T3/T4 changed rows are recorded in the table above as the playtest evidence.
+
+## M13.1 Task 5 completion handoff
+
+**Status:** M13.1 gate complete — the prepared policy passes all 33 T2–T4 rows
+and the boss gate. No content is cut; mechanics are intact; no save, RNG,
+phase, or audio change. This is a docs-only handoff, and a **STOP-present for
+user sign-off before M13 Task 6 (tier) and M14**. Task 6 was not started.
+
+- **HEAD:** `2c428cdf` (`example(undersanded): M13.1 balance pass`), branch
+  `undersanded/m13`.
+- **Compiler:** `/tmp/seed151_build/zig1_5_clean` (seed v151), md5
+  `a2fc81055dc1cb7a67099fe3934d22ee`.
+- **Prepared gate:** `ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/m13_t5_gate
+  sh examples/z98/undersanded/tests/m13_sim_gate.sh` → **M13_SIM PASS 107
+  passed / 0 failed** (33 rows + boss + bar rule; `sim_policy_test` 11 cases
+  PASS).
+- **Tier:** `ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/m13_t5_tier12
+  sh examples/z98/undersanded/tests/tier_m12_audio.sh` → **TIER_M12 PASS 164
+  passed / 0 failed** (nested `TIER_M10.1 PASS 133/0`, `TIER_M10 PASS 71/0`;
+  DirectSound probe is the usual evidence-only skip).
+
+Final prepared per-row table (200 fights x seeds 0–15, pinned loadouts;
+`min bar-switch % = -` means pure kill/overkill and exempt; outcomes are the row
+aggregate `sub:kill:over:fled:asc`):
+
+| ID | Idx | Tier | Tool | Worst actions / limit | Worst ascent pm | Min bar-switch % | Bar req | Outcomes |
+| --: | --: | :-- | --: | --: | --: | --: | --: | :-- |
+| 20 | 19 | T2 | 1 Plate | 9 / 12 | 0 | 100 | 1 | 3200:0:0:0:0 |
+| 21 | 20 | T2 | 3 Gland | 7 / 12 | 0 | - | 0 | 0:2731:469:0:0 |
+| 22 | 21 | T2 | 1 Plate | 9 / 12 | 0 | 100 | 1 | 3200:0:0:0:0 |
+| 23 | 22 | T2 | 5 Hook | 6 / 12 | 0 | - | 0 | 0:2444:756:0:0 |
+| 24 | 23 | T2 | 5 Hook | 6 / 12 | 0 | - | 0 | 0:2154:1046:0:0 |
+| 25 | 24 | T2 | 4 Lure | 10 / 12 | 5 | - | 0 | 0:3197:0:0:3 |
+| 26 | 25 | T2 | 2 Brine | 12 / 12 | 140 | 100 | 1 | 2845:0:0:0:355 |
+| 27 | 26 | T2 | 7 Shield | 9 / 12 | 0 | - | 0 | 0:3200:0:0:0 |
+| 28 | 27 | T2 | 4 Lure | 9 / 12 | 0 | - | 0 | 0:2801:399:0:0 |
+| 29 | 28 | T2 | 1 Plate | 8 / 12 | 0 | - | 0 | 0:2929:271:0:0 |
+| 30 | 29 | T2 | 2 Brine | 12 / 12 | 145 | 100 | 1 | 2848:0:0:0:352 |
+| 31 | 30 | T3 | 3 Gland | 9 / 14 | 0 | - | 0 | 0:3200:0:0:0 |
+| 32 | 31 | T3 | 1 Plate | 12 / 14 | 5 | 100 | 1 | 3197:0:0:0:3 |
+| 33 | 32 | T3 | 2 Brine | 13 / 14 | 5 | 100 | 1 | 3199:0:0:0:1 |
+| 34 | 33 | T3 | 4 Lure | 11 / 14 | 0 | - | 0 | 0:3200:0:0:0 |
+| 35 | 34 | T3 | 6 Sonar | 13 / 14 | 0 | - | 0 | 0:3200:0:0:0 |
+| 36 | 35 | T3 | 7 Shield | 12 / 14 | 0 | - | 0 | 0:3200:0:0:0 |
+| 37 | 36 | T3 | 2 Brine | 14 / 14 | 135 | 100 | 1 | 2867:0:0:0:333 |
+| 38 | 37 | T3 | 4 Lure | 11 / 14 | 0 | - | 0 | 0:3200:0:0:0 |
+| 39 | 38 | T3 | 6 Sonar | 11 / 14 | 0 | - | 0 | 0:3200:0:0:0 |
+| 40 | 39 | T3 | 1 Plate | 9 / 14 | 0 | - | 0 | 0:3200:0:0:0 |
+| 41 | 40 | T3 | 2 Brine | 14 / 14 | 10 | 100 | 1 | 3181:0:0:0:19 |
+| 42 | 41 | T4 | 5 Hook | 13 / 15 | 0 | 100 | 1 | 3200:0:0:0:0 |
+| 43 | 42 | T4 | 1 Plate | 13 / 15 | 0 | 100 | 1 | 3200:0:0:0:0 |
+| 44 | 43 | T4 | 2 Brine | 14 / 15 | 5 | 100 | 1 | 3199:0:0:0:1 |
+| 45 | 44 | T4 | 4 Lure | 14 / 15 | 0 | - | 0 | 0:3200:0:0:0 |
+| 46 | 45 | T4 | 5 Hook | 11 / 15 | 0 | - | 0 | 0:3200:0:0:0 |
+| 47 | 46 | T4 | 4 Lure | 15 / 15 | 5 | - | 0 | 0:3199:0:0:1 |
+| 48 | 47 | T4 | 2 Brine | 14 / 15 | 25 | 100 | 1 | 3168:0:0:0:32 |
+| 49 | 48 | T4 | 6 Sonar | 12 / 15 | 0 | - | 0 | 0:3200:0:0:0 |
+| 50 | 49 | T4 | 4 Lure | 12 / 15 | 0 | - | 0 | 0:3200:0:0:0 |
+| 51 | 50 | T4 | 1 Plate | 12 / 15 | 0 | - | 0 | 0:3200:0:0:0 |
+| 52 | 51 | T4 | 2 Brine | 14 / 15 | 45 | 100 | 1 | 3113:0:0:0:87 |
+
+Boss numbers (Steel Plate `--tool 1`, not prepared; seeds 0–15; variant 0 Armor
+is the gate and variants 1–4 are report-only):
+
+| Hull | Variant | Defeats / total | Rate pm | Role |
+| --: | --: | --: | --: | :-- |
+| 150 | 0 | 2975 / 3200 | 929 | gate >=500 pm PASS |
+| 200 | 0 | 3200 / 3200 | 1000 | gate >=900 pm PASS |
+| 150 | 1 | 0 / 3200 | 0 | report-only |
+| 150 | 2 | 2975 / 3200 | 929 | report-only |
+| 150 | 3 | 1173 / 3200 | 366 | report-only |
+| 150 | 4 | 118 / 3200 | 36 | report-only |
+| 200 | 1 | 2388 / 3200 | 746 | report-only |
+| 200 | 2 | 3200 / 3200 | 1000 | report-only |
+| 200 | 3 | 3200 / 3200 | 1000 | report-only |
+| 200 | 4 | 3197 / 3200 | 999 | report-only |
+
+### M14 amendment notes (review input)
+
+No plan, spec, code, or content is edited by this handoff.
+
+- **Family bases/recolors:** all 33 M13 rows (IDs 20–52) stay inside the frozen
+  §21.1 family→base map and use recolors only; M13.1 changed no name, family,
+  base, or sprite. M14 Task 0/2 can therefore build the recolor matrix from the
+  existing bases with no new silhouette.
+- **Row counter-tool changes:** IDs **30, 37, 48** move `counter_tool` 6 (Sonar
+  Ping) → 2 (Brine Net). This uses the existing tool and the existing
+  §14.5/§21.3 permission; it implies no new tool asset, manifest row, or
+  economy change.
+- **No new tool/weak-point schema:** M13.1 added no tool, weak point, economy,
+  or `data_schema` field. Only the approved T2/T3/T4 stat cuts, ID 45
+  `despair_regen` 12→6, and those three counter-tool values changed.
+- **T4 asset recolor implication:** T4 rows 42–52 still map to existing bases —
+  Hadal Eel→`eel00`, Trench Tuna→`tuna00`, Hollow Crab→`crab00`, Deep
+  Jelly→`jelly00`, Pressure Perch→`tuna00` (icy recolor), Duskcrown
+  (Kelp)→`crab00` (kelp recolor), Starfall Ray→`ray00`, Voidglass
+  Squid→`squid00`, Sunless Angler→`angler00`, Obsidian Barnacle→`barn00`,
+  Trenchcrown (Kelp)→`crab00`. T4 rares/named are recolor+overlay within those
+  bases, so M14's T4 work is ramp/manifest work only; no new T4 base is
+  required or implied. M14 Task 0 confirms the matrix.
+
+### Manual playtest / limitations
+
+No interactive native `--play` session was run in this automation session (no
+interactive terminal; Wine/X11 were not used). As in Task 4, the recorded
+playtest evidence is the exact prepared-sim worst-seed action counts in the
+table above. If a human interactive playtest is required for sign-off, it
+remains the open non-code item.
+
+### STOP
+
+M13.1 is complete and presented for user sign-off. Do not start M13 Task 6
+(`tier_m13_content.sh`) or M14 until sign-off.
