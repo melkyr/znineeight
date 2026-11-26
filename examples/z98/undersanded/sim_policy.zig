@@ -16,6 +16,7 @@
 
 const def = @import("def.zig");
 const fight = @import("fight.zig");
+const tools = @import("tools.zig");
 
 pub const PATH_SUBDUE: i32 = 0;
 pub const PATH_KILL: i32 = 1;
@@ -74,11 +75,22 @@ pub fn path(s: *const def.GameState, cdef: *const def.CreatureDef) i32 {
     return PATH_SUBDUE;
 }
 
-// §25.9 prepared action: modal Attempt; Shell without Brine Strike-only;
-// Phasing Phase Restrain; otherwise kill Strike or the subdue HP split.
+// §25.9 prepared action: modal Attempt; activated counter EQUIP once; Shell
+// without Brine Strike-only; Phasing Phase Restrain; otherwise kill Strike or
+// the subdue HP split. Rigged tools are already active at loadout.
 pub fn choose(s: *const def.GameState, cdef: *const def.CreatureDef) def.Action {
     if (isModal(s.screen)) {
         return def.Action{ .kind = def.ACT_ATTEMPT, .arg = 0 };
+    }
+
+    // Activated counters (Gland/Lure/Sonar) must be equipped before their
+    // effects apply; the tool charge and the active bit come from loadout and
+    // fight.step, so this fires exactly once. A broken or spent tool falls
+    // through instead of looping on a refused EQUIP.
+    if (tools.isActivated(s.fight.tool) and s.fight.tool_active == 0 and
+        s.fight.tool_broken == 0 and s.fight.tool_charge > 0)
+    {
+        return def.Action{ .kind = def.ACT_EQUIP, .arg = 0 };
     }
 
     if (hasShell(cdef) and s.fight.tool != def.TOOL_BRINE_NET) {

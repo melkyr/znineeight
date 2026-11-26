@@ -22,6 +22,7 @@ const fight = @import("fight.zig");
 const behavior = @import("behavior.zig");
 const boss = @import("boss.zig");
 const world = @import("world.zig");
+const tools = @import("tools.zig");
 const policy = @import("sim_policy.zig");
 const creatures = @import("creatures_t1.zig");
 const std_mem = @import("std_mem");
@@ -99,25 +100,21 @@ fn isModal(screen: i32) bool {
     return false;
 }
 
-// §25.9 legacy/default policy. Modal states get the player-equivalent Attempt.
-// F_SHELL creatures take a Strike-only kill path (never Restrain). F_PHASING
-// creatures are phase-aware: a Phase-turn Strike would miss, so Restrain;
-// Solid turns use the normal HP split. Everything else uses the subdue path.
-// The prepared-player route/tool policy lives in sim_policy.zig and is only
-// used with --prepared, so the default --sim output stays byte-identical.
+// §25.9 default policy, pinned to the a7f3cdaa base behaviour. Modal states
+// get the player-equivalent Attempt. Shell creatures take the kill path (the
+// res>50% split); everything else takes the subdue HP split. There is no
+// Phasing special case here. The prepared-player policy lives in
+// sim_policy.zig and is only used with --prepared.
 pub fn chooseAction(s: *const def.GameState, cdef: *const def.CreatureDef) def.Action {
     if (isModal(s.screen)) {
         return def.Action{ .kind = def.ACT_ATTEMPT, .arg = 0 };
     }
 
     if ((cdef.flags & def.F_SHELL) != 0) {
-        return def.Action{ .kind = def.ACT_STRIKE, .arg = 0 };
-    }
-
-    if ((cdef.flags & def.F_PHASING) != 0) {
-        if (fight.phaseState(s) == fight.PHASE_PHASED) {
+        if (fight.abovePct(s.fight.res, s.fight.max_res, POLICY_PCT)) {
             return def.Action{ .kind = def.ACT_RESTRAIN, .arg = 0 };
         }
+        return def.Action{ .kind = def.ACT_STRIKE, .arg = 0 };
     }
 
     if (fight.abovePct(s.fight.hp, s.fight.max_hp, POLICY_PCT)) {
@@ -134,11 +131,30 @@ fn applyLoadout(s: *def.GameState, cdef: *const def.CreatureDef, opts: SimOption
     if (opts.speed > 0) s.fight.player_speed = opts.speed;
     if (opts.precision > 0) s.fight.margin_pct = opts.precision;
     if (opts.tool > 0) {
-        s.fight.tool = opts.tool;
-        s.fight.tool_active = 1;
+        setTool(s, opts.tool);
     } else if (opts.prepared != 0) {
-        s.fight.tool = policy.counterTool(cdef);
+        setTool(s, policy.counterTool(cdef));
+    }
+}
+
+// Mirror the Depart loadout rule: rigged tools start active; activated tools
+// get one charge and wait for EQUIP. Ownership is granted to the sim so the
+// EQUIP gate behaves exactly as it does for a real expedition. Exposed for the
+// policy/loadout tests.
+pub fn setTool(s: *def.GameState, tool: i32) void {
+    s.fight.tool = tool;
+    s.fight.tool_broken = 0;
+    const bit: u32 = @intCast(u32, 1) << @intCast(u32, tool);
+    s.world.tools_owned = s.world.tools_owned | bit;
+    if (tools.isRigged(tool)) {
+        s.fight.tool_charge = 0;
         s.fight.tool_active = 1;
+    } else if (tools.isActivated(tool)) {
+        s.fight.tool_charge = 1;
+        s.fight.tool_active = 0;
+    } else {
+        s.fight.tool_charge = 0;
+        s.fight.tool_active = 0;
     }
 }
 

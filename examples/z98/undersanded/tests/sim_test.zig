@@ -97,11 +97,10 @@ fn tTraceMetrics() bool {
     return true;
 }
 
-// §25.9 user-authorized correction: F_SHELL creatures use a Strike-only kill
-// path. Resolve never selects Restrain, unlike the old res>50% split. This is
-// the default/legacy policy; the prepared policy is tested in
-// sim_policy_test.zig.
-fn tShellPureStrike() bool {
+// Default/--sim Shell policy is the pinned a7f3cdaa behaviour: full Resolve
+// restrains, at/below 50% Resolve strikes. The prepared Shell/Brine policy is
+// tested in sim_policy_test.zig.
+fn tDefaultShellBase() bool {
     const plain = creatures.defAt(0);
     var shell = creatures.defAt(0);
     shell.flags |= def.F_SHELL;
@@ -110,12 +109,12 @@ fn tShellPureStrike() bool {
     s.exp.seed = 98;
     s.exp.fight_index = 0;
     fight.startFightDef(&s, 0, &shell, noRules());
+    if (sim.chooseAction(&s, &shell).kind != def.ACT_RESTRAIN) return false;
+
+    s.fight.res = s.fight.max_res * 40 / 100;
     if (sim.chooseAction(&s, &shell).kind != def.ACT_STRIKE) return false;
 
     s.fight.res = 0;
-    if (sim.chooseAction(&s, &shell).kind != def.ACT_STRIKE) return false;
-
-    s.fight.res = s.fight.max_res;
     if (sim.chooseAction(&s, &shell).kind != def.ACT_STRIKE) return false;
 
     var p: def.GameState = undefined;
@@ -126,11 +125,10 @@ fn tShellPureStrike() bool {
     return true;
 }
 
-// §25.9 user-authorized correction: F_PHASING is phase-aware. A Phase-turn
-// Strike would miss, so the policy Restrains; Solid turns keep the HP split.
-// This is the default/legacy policy; the prepared policy is tested in
-// sim_policy_test.zig.
-fn tPhasingPolicy() bool {
+// Default/--sim Phasing has no special case (a7f3cdaa): every turn uses the
+// HP split, so a Phase turn at 80% HP still Strikes. The prepared phase-aware
+// policy is tested in sim_policy_test.zig.
+fn tDefaultPhasingBase() bool {
     var d = creatures.defAt(0);
     d.flags = def.F_PHASING;
 
@@ -140,23 +138,18 @@ fn tPhasingPolicy() bool {
     fight.startFightDef(&s, 0, &d, noRules());
     s.fight.max_hp = 100;
 
-    // Round 1 is Solid; HP 80% > 50% -> Strike.
+    s.fight.round = 3;
+    s.fight.hp = 80;
+    if (sim.chooseAction(&s, &d).kind != def.ACT_STRIKE) return false;
+
     s.fight.round = 1;
     s.fight.hp = 80;
     if (sim.chooseAction(&s, &d).kind != def.ACT_STRIKE) return false;
 
-    // Round 1 Solid; HP 40% <= 50% -> Restrain.
     s.fight.hp = 40;
     if (sim.chooseAction(&s, &d).kind != def.ACT_RESTRAIN) return false;
 
-    // Round 3 is Phase; HP 80% would Strike on a Solid turn, but Phase
-    // requires Restrain because Strike would miss.
     s.fight.round = 3;
-    s.fight.hp = 80;
-    if (sim.chooseAction(&s, &d).kind != def.ACT_RESTRAIN) return false;
-
-    // Below 30% HP locks Phase even on an otherwise Solid odd round.
-    s.fight.round = 1;
     s.fight.hp = 20;
     if (sim.chooseAction(&s, &d).kind != def.ACT_RESTRAIN) return false;
     return true;
@@ -353,8 +346,8 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     _ = argv;
 
     report("sim_trace_metrics", tTraceMetrics());
-    report("shell_pure_strike", tShellPureStrike());
-    report("phasing_phase_solid", tPhasingPolicy());
+    report("default_shell_base", tDefaultShellBase());
+    report("default_phasing_base", tDefaultPhasingBase());
     report("prepared_policy", tPreparedPolicy());
     report("modal_attempt", tModalAttempt());
     report("common_never_prompts", tCommonNeverPrompts());

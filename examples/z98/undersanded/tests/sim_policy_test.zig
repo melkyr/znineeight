@@ -43,6 +43,73 @@ fn start(cdef: *const def.CreatureDef) def.GameState {
     return s;
 }
 
+// Quiet synthetic creature: player first, no damage, no rules, deterministic.
+fn quietDef() def.CreatureDef {
+    var d = creatures.defAt(0);
+    d.id = 120;
+    d.family = 0;
+    d.role = creatures.ROLE_COMMON;
+    d.hp = 1000;
+    d.resolve = 80;
+    d.speed = 1;
+    d.attack = 0;
+    d.thrash_regen = 0;
+    d.despair_regen = 0;
+    d.armor_pct = 100;
+    d.flags = 0;
+    d.resist_restrain_pct = 100;
+    d.blind_chance = 0;
+    d.subdue_chance = 100;
+    d.discharge_stat = 0;
+    d.discharge_th = 0;
+    d.discharge_dmg = 0;
+    d.rule_start = 0;
+    d.rule_count = 0;
+    return d;
+}
+
+fn hasLogMsg(s: *const def.GameState, msg_id: i32) bool {
+    var i: i32 = 0;
+    while (i < s.log_n) : (i += 1) {
+        if (s.log[@intCast(usize, i)].msg_id == msg_id) return true;
+    }
+    return false;
+}
+
+fn ownsTool(s: *const def.GameState, tool: i32) bool {
+    const bit: u32 = @intCast(u32, 1) << @intCast(u32, tool);
+    return (s.world.tools_owned & bit) != 0;
+}
+
+// Loadout lifecycle: rigged tools start active with no charge; activated tools
+// wait for EQUIP with one charge. Both are owned so the EQUIP gate passes.
+fn tLoadoutToolKinds() bool {
+    var s: def.GameState = undefined;
+    sim.zeroState(&s);
+
+    sim.setTool(&s, def.TOOL_BRINE_NET);
+    if (s.fight.tool != def.TOOL_BRINE_NET) return false;
+    if (s.fight.tool_active != 1) return false;
+    if (s.fight.tool_charge != 0) return false;
+    if (!ownsTool(&s, def.TOOL_BRINE_NET)) return false;
+
+    sim.setTool(&s, def.TOOL_LURE);
+    if (s.fight.tool != def.TOOL_LURE) return false;
+    if (s.fight.tool_active != 0) return false;
+    if (s.fight.tool_charge != 1) return false;
+    if (!ownsTool(&s, def.TOOL_LURE)) return false;
+
+    sim.setTool(&s, def.TOOL_SONAR);
+    if (s.fight.tool_active != 0) return false;
+    if (s.fight.tool_charge != 1) return false;
+    if (!ownsTool(&s, def.TOOL_SONAR)) return false;
+
+    sim.setTool(&s, def.TOOL_PLATE);
+    if (s.fight.tool_active != 1) return false;
+    if (s.fight.tool_charge != 0) return false;
+    return true;
+}
+
 // §25.9 prepared loadout: authored counter tool 1..7, else Steel Plate.
 fn tCounterToolMapping() bool {
     var d = creatures.defAt(0);
@@ -60,8 +127,9 @@ fn tCounterToolMapping() bool {
     return true;
 }
 
-// F_SHELL with Brine Net subdue: Strike while HP > 50%, then Restrain, so a
-// bar switch is observable.
+// F_SHELL with Brine Net subdue: Brine is rigged, so it is active at loadout
+// and never emits EQUIP. Strike while HP > 50%, then Restrain, so a bar switch
+// is observable.
 fn tShellBrineSubdue() bool {
     var d = creatures.defAt(0);
     d.flags = def.F_SHELL;
@@ -69,7 +137,8 @@ fn tShellBrineSubdue() bool {
     d.resolve = 120;
     d.resist_restrain_pct = 50;
     var s = start(&d);
-    s.fight.tool = def.TOOL_BRINE_NET;
+    sim.setTool(&s, def.TOOL_BRINE_NET);
+    if (s.fight.tool_active != 1) return false;
 
     if (policy.path(&s, &d) != policy.PATH_SUBDUE) return false;
     s.fight.hp = 130;
@@ -77,6 +146,7 @@ fn tShellBrineSubdue() bool {
     if (policy.choose(&s, &d).kind != def.ACT_STRIKE) return false;
     s.fight.hp = 70;
     if (policy.choose(&s, &d).kind != def.ACT_RESTRAIN) return false;
+    if (policy.choose(&s, &d).kind == def.ACT_EQUIP) return false;
     return true;
 }
 
@@ -89,7 +159,7 @@ fn tShellWithoutBrineStrike() bool {
     d.resolve = 120;
     d.resist_restrain_pct = 50;
     var s = start(&d);
-    s.fight.tool = def.TOOL_PLATE;
+    sim.setTool(&s, def.TOOL_PLATE);
 
     if (policy.path(&s, &d) != policy.PATH_KILL) return false;
     s.fight.hp = 130;
@@ -102,6 +172,56 @@ fn tShellWithoutBrineStrike() bool {
     s.fight.tool = 0;
     if (policy.path(&s, &d) != policy.PATH_KILL) return false;
     if (policy.choose(&s, &d).kind != def.ACT_STRIKE) return false;
+    return true;
+}
+
+// Lure is activated: the prepared policy EQUIPs once, then the active Lure
+// suppresses a decoy miss.
+fn tLureEquipThenEffect() bool {
+    var d = quietDef();
+    d.flags = def.F_DECOY;
+    var s = start(&d);
+    sim.setTool(&s, def.TOOL_LURE);
+    if (s.fight.tool_active != 0) return false;
+    if (s.fight.tool_charge != 1) return false;
+
+    if (policy.choose(&s, &d).kind != def.ACT_EQUIP) return false;
+    fight.step(&s, def.Action{ .kind = def.ACT_EQUIP, .arg = 0 }, &d, noRules());
+    if (s.fight.tool_active != 1) return false;
+    if (s.fight.tool_charge != 0) return false;
+    if (policy.choose(&s, &d).kind == def.ACT_EQUIP) return false;
+
+    s.fight.pending_miss = 1;
+    const hp_before = s.fight.hp;
+    const a = policy.choose(&s, &d);
+    if (a.kind == def.ACT_EQUIP) return false;
+    fight.step(&s, a, &d, noRules());
+    if (s.fight.hp >= hp_before) return false;
+    return true;
+}
+
+// Sonar is activated: EQUIP once, then the active Sonar suppresses the ink
+// latch (no randomised action / MSG_INK).
+fn tSonarEquipThenEffect() bool {
+    var d = quietDef();
+    d.flags = def.F_INK;
+    var s = start(&d);
+    sim.setTool(&s, def.TOOL_SONAR);
+    if (s.fight.tool_active != 0) return false;
+    if (s.fight.tool_charge != 1) return false;
+
+    if (policy.choose(&s, &d).kind != def.ACT_EQUIP) return false;
+    fight.step(&s, def.Action{ .kind = def.ACT_EQUIP, .arg = 0 }, &d, noRules());
+    if (s.fight.tool_active != 1) return false;
+    if (s.fight.tool_charge != 0) return false;
+    if (policy.choose(&s, &d).kind == def.ACT_EQUIP) return false;
+
+    s.log_n = 0;
+    s.fight.pending_ink = 1;
+    const a = policy.choose(&s, &d);
+    if (a.kind == def.ACT_EQUIP) return false;
+    fight.step(&s, a, &d, noRules());
+    if (hasLogMsg(&s, def.MSG_INK)) return false;
     return true;
 }
 
@@ -234,8 +354,11 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     _ = argv;
 
     report("counter_tool_mapping", tCounterToolMapping());
+    report("loadout_tool_kinds", tLoadoutToolKinds());
     report("shell_brine_subdue", tShellBrineSubdue());
     report("shell_without_brine_strike", tShellWithoutBrineStrike());
+    report("lure_equip_then_effect", tLureEquipThenEffect());
+    report("sonar_equip_then_effect", tSonarEquipThenEffect());
     report("phasing_phase_solid", tPhasingPhaseSolid());
     report("kill_subdue_boundary", tKillSubdueBoundary());
     report("resist_guard", tResistGuard());
