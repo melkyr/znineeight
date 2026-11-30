@@ -4417,3 +4417,88 @@ runtime gameplay. Task-2 detail:
 - AGGRESSIVE is report-only (0/16 boat T3; policy limitation).
 - Over-LOC files are split, not grandfathered: `simfull.zig`,
   `simfull_test.zig`, `boss_test.zig`, `expedition.zig`.
+
+## M15 Task 3 — S3 playtime target + economy close (P43)
+
+**Status:** COMPLETE. S3 is recorded from the accepted P43 measurement. No
+`data.z98` tuning, no simulator/runtime policy change, no 100% rework.
+
+**Environment.** Compiler `/tmp/seed151_build/zig1_5_clean` (md5
+`a2fc81055dc1cb7a67099fe3934d22ee`); native `undtool.nix` rebuilt from this
+tree at HEAD `497e3f3b`. Sweep:
+`undtool.nix --sim-full --policy <0|1> --seed <0..15> --days-cap 10000 --report ...`.
+
+**S3 result (CASUAL, seeds 0–15).** 16/16 completed 100%; boat-T3 median
+**562.5 days** (range **253–1387**); 100% median **1956 days** (range
+**1402–7155**); dead days **0**, `max_gap_phases=0` on every run. S3 is the
+measured CASUAL median; the §17 ~21-day boat, ~73-day cosmetics, and ~3-month
+100% figures remain historical planning priors, not gates.
+
+| Seed | Boat T3 (d) | 100% (d) |
+| --: | --: | --: |
+| 0 | 340 | 3672 |
+| 1 | 325 | 7155 |
+| 2 | 730 | 2281 |
+| 3 | 452 | 2628 |
+| 4 | 281 | 1938 |
+| 5 | 1387 | 1974 |
+| 6 | 596 | 1686 |
+| 7 | 762 | 1564 |
+| 8 | 1105 | 1634 |
+| 9 | 253 | 1402 |
+| 10 | 906 | 2024 |
+| 11 | 604 | 2450 |
+| 12 | 970 | 2339 |
+| 13 | 393 | 1884 |
+| 14 | 529 | 1602 |
+| 15 | 390 | 1923 |
+
+**AGGRESSIVE (report-only).** 0/16 reach boat T3; all 16 `cap_hit=1` at the
+10,000-day cap, with cosmetics 6 or 9. Steel Fins (part 9) income is 0 on 13/16
+seeds. This is a policy limitation, not a data failure; AGGRESSIVE is not an S3
+source or gate.
+
+**Economy close (CASUAL, seeds 0–15).** Every completed run spends exactly the
+§17 boat total: **111 materials + Steel Fins ×2**. Aggregate material spend over
+16 runs is **1,776 = 16 × 111** (ids 1–7: 304, 96, 336, 416, 416, 80, 128).
+Steel Fins income is positive on all 16 seeds (2–14; aggregate 78). Measured
+aggregate material income is positive for every material 1–7 with zero
+zero-income seed runs: id 1 27,891 · id 2 21,062 · id 3 21,336 · id 4 8,261 ·
+id 5 17,128 · id 6 5,561 · id 7 2,667. Keystone parts 8–12 are report-only.
+
+**CASUAL completed trace, seed 0 (verbatim):**
+```
+sim-full policy=1 seed=0 completed=1 cap_hit=0 days=3672 cycles=3672 field_phases=7345
+ledger dock=551 travel=4272 fight=24 rest=1499 refine=967 upgrade=15 craft=5 buy=12
+targets boat_t3=1 cosmetics=12 journal=52 legends=5 boss=1 days_boat_max=340 days_cosmetics=3672 days_100=3672 hunts=551 sales=367 rare_releases=53
+dead dead_days=0 max_gap_phases=0
+material id=1 income=2726 spent=19
+material id=2 income=2543 spent=6
+material id=3 income=2117 spent=21
+material id=4 income=580 spent=26
+material id=5 income=1776 spent=26
+material id=6 income=521 spent=5
+material id=7 income=172 spent=8
+part id=9 income=14
+tier id=1 fights=247 actions=2281 ascents=4 overkills=0
+tier id=2 fights=22 actions=293 ascents=3 overkills=0
+tier id=3 fights=36 actions=521 ascents=0 overkills=0
+tier id=4 fights=246 actions=3416 ascents=17 overkills=0
+diagnostics first_unmet=0 boat_tiers=3,3,3,3,3 missing_journal_count=0 missing_journal= unowned_tool_count=2 unowned_tools=5,6 short_part_count=5 short_parts=1:0:2,3:0:1,5:0:1,7:0:2,8:0:1
+```
+
+**§21.3 gates + boss Armor rerun (recorded).** Prepared M13_SIM worst-seed
+actions: T2 max **12** (≤12), T3 max **14** (≤14), T4 max **15** (≤15); ascent
+≤15%, bar-switch checks pass. Boss Armor: Hull 150 + Steel Plate
+**2975/3200 = 92.9%** (≥50%); Hull 200 **3200/3200 = 100%** (≥90%). Variants
+1–4 report-only. No gate changed.
+
+**Verification.**
+- `data_content_test` PASS · `economy_test` PASS · `economy_walk_test` PASS ·
+  `m13_content_test` PASS.
+- `quality_smells.sh` **PASS 8/0** (11 grandfathered warnings).
+- `TIER_M14` **PASS 103/0**; nested `TIER_M13` **158/0**, `TIER_M12` **164/0**,
+  `TIER_M10.1` **133/0**, `TIER_M10` **77/0**, `M13_SIM` **107/0**.
+
+**Files changed:** `tests/fixtures/economy_full.md`, the spec (§17/§21.3/§36,
+S3 row, §39), and this NOTES ledger. No product/runtime/data changes.

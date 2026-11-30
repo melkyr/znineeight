@@ -820,13 +820,13 @@ Every action costs 1 phase.
 | Glass | 8 | Glass Pane ×4 |
 | **Total** | **111** | **41 parts** + Steel Fins ×2 |
 
-Typical hunt drops 3–6 parts → **~12–15 hunts to max the boat**, assuming Expertise investment. Dock phases (refining, upgrading, crafting) are additional; a focused run is ~3 in-game weeks. T2/T3 purchases are Expertise-gated (E2/E4 in each material spent, §16) — the refining phases that raise expertise are part of the estimate.
+Pre-M15 planning prior: typical hunt drops 3–6 parts → **~12–15 hunts to max the boat**, assuming Expertise investment. Dock phases (refining, upgrading, crafting) are additional; a focused run was estimated at ~3 in-game weeks. T2/T3 purchases are Expertise-gated (E2/E4 in each material spent, §16) — the refining phases that raise expertise were part of the estimate. **These fast-run figures are historical, not gates:** M15 measured S3 below (CASUAL median 562.5 days to boat T3).
 
 **Pace is sacred.** Deep drops are enriched (Squid Glass Pane ×4, Ghost-Ray Glow Polyp ×4, Wrasse Glass Pane ×2) and deep costs reduced (Lum 5, Glass 8) so the deep axes need roughly one Squid and one Ghost-Ray, not a month of grinding.
 
 ### Cosmetic completion
 
-12 × ~175 = **2,100 coins**. Common sale average **24**. ≈ 88 common sales ≈ 29 short expeditions ≈ **~73 in-game days**. Rare sales and Oxygen accelerate this. Full 100% ≈ **3 in-game months**.
+12 × ~175 = **2,100 coins**. Common sale average **24**. The pre-M15 planning prior was ≈ 88 common sales ≈ 29 short expeditions ≈ **~73 in-game days**; full 100% was estimated at **≈3 in-game months**. These are historical estimates, not gates. Rare sales and Oxygen accelerate completion; M15 measured a 100% median of **1956 days** (CASUAL seeds 0–15).
 
 ### Material sources
 
@@ -846,7 +846,7 @@ The full game adds T2–T4 sources for every material (M13 re-derives this table
 
 ### M15 normal-route measurement with proven 100% (binding, P43)
 
-M15 measures normal-route economy, pacing, S3, per-tier fights, and boss feasibility. **CASUAL seed sweep 0–15 completed all 16 runs at 100%**, so the full set (boat T3×5, 12 cosmetics, Derelict, 52 journal, 5 legends) is proven by simulation. Measured medians: boat T3 **562.5 days**, 100% **1956 days**. These measured values replace the §17 fast-run priors as the S3 baseline. AGGRESSIVE is report-only; it reaches 0/16 boat T3 and is documented as a policy limitation.
+M15 measures normal-route economy, pacing, S3, per-tier fights, and boss feasibility. **CASUAL seed sweep 0–15 completed all 16 runs at 100%**, so the full set (boat T3×5, 12 cosmetics, Derelict, 52 journal, 5 legends) is proven by simulation. Measured medians: boat T3 **562.5 days** (253–1387), 100% **1956 days** (1402–7155), dead days 0. These measured values replace the §17 fast-run priors as the S3 baseline; the old ~21-day boat, ~73-day cosmetics, and ~3-month 100% figures are historical planning estimates, **not gates**. AGGRESSIVE is report-only; it reaches 0/16 boat T3 at a 10,000-day cap and is documented as a policy limitation, not a data failure. The measured full-run close spends exactly 111 materials + Steel Fins ×2 per completed run.
 
 **Subdue policy:** release rares; sell commons and Named. Both choices retain the parts; no recipe reservation changes the policy. Release is the rare-chance showcase loop.
 
@@ -987,6 +987,8 @@ Worked arithmetic (mid-band, actions ≈ HP/40 + Res/14):
 | T4 | 200 / 125 | ~5 + 9 = 14 | ≤15 |
 
 **Boss carry-over (the T4 ceiling — this is the balance constraint).** The Derelict must be beatable right after a **minimalist T4-proper loadout**: Hull 150 (telegraph minimum), Speed 15, Precision 15, one rigged tool = Steel Plate. Boss = 300 HP ÷ ~20/action ≈ **15 Strike actions** (Restrain disabled). Incoming ≈ P1 50 + P2 volleys 30–45 + P3 75 ≈ **155–170**, or ≈140–150 with Steel Plate; variant penalties (Blur double-strikes, Sliver slows the kill, Drown +25) push the worst case to **~200**. So: Hull 150 survives only with plate + favorable variant + a full-Hull entry; Hull 200 clears with margin. **Gate:** after T4 authoring, a boss-feasibility sim (fixed policy + seed set, minimalist loadout) must show kill rate **≥50% at Hull 150 + Plate** and **≥90% at max Hull**; M15 re-runs it after tuning. If T4 rows push the boss out of reach, move T4 bands or boss numbers (spec amendment) — never player damage.
+
+**M15 Task 3 re-run (P43, recorded).** Prepared M13_SIM worst-seed actions: T2 ≤12 (max 12), T3 ≤14 (max 14), T4 ≤15 (max 15); ascent ≤15% and bar-switch checks pass. Boss Armor rerun: Hull 150 + Steel Plate **2975/3200 = 92.9%** (≥50%); Hull 200 **3200/3200 = 100%** (≥90%). Variants 1–4 remain report-only. No §21.3 gate changed.
 
 #### M13.1 approved exceptions (option A)
 
@@ -2003,7 +2005,7 @@ The delivery spine. Each milestone is self-contained, testable in isolation, and
 | **M13** | T2–T4 content | 33 creature rows (ids 20–52, indices 19–51; §21 taxonomy, rares unique per band), Z4–Z8 encounter tables, named keystones, journal/legends additions (journal 20–52, legend 3–5), economy re-derive | Full 52-row roster loads; every T2–T4 row sims within ≤12/14/15 action gates; **boss-feasibility sim: ≥50% at Hull 150+Plate, ≥90% at max Hull**; material sources complete |
 | **M13.1** | Playability & balance | Prepared-player sim policy (row counter tool, kill/subdue, Shell/Brine, Phasing, Lure/Sonar/Hook/Shield), prepared gate; no creature/mechanic cut. Residual rows go to a STOP-present proposal; content/stat changes or counterplay additions only after approval | Prepared gate passes all 33 rows + boss; bar-switch checked only for subdue/flee; mechanics and roster intact; no save/RNG/phase/audio change |
 | **M14** | T2–T4 assets | 33 recolor V rows (ids 20–52) + `bg_z4`–`bg_z8`; no new bases/overlays; exact ledger 31 A / 45 V / 1 F; 48 recolor LUTs = 45 V + 3 paint | Full-game resident budget + disk budget met; one-resident background verified; style set holds |
-| **M15** | Full-game balance pass | Normal-route simulator; CASUAL 16/16 completed 100%; boat-T3 median 562.5 d, 100% median 1956 d; AGGRESSIVE report-only; per-zone telemetry; material income; boss rerun | 100% proven on CASUAL seeds 0–15; normal-route metrics recorded; no dead days; every material 1–7 positive; M14 regression green; S3 recorded |
+| **M15** | Full-game balance pass | Normal-route simulator; CASUAL 16/16 completed 100%; boat-T3 median 562.5 d (253–1387), 100% median 1956 d (1402–7155); AGGRESSIVE report-only; per-zone telemetry; material income; boss rerun | 100% proven on CASUAL seeds 0–15; normal-route metrics recorded; no dead days; every material 1–7 positive; S3 target recorded (562.5 d / 1956 d); M14 regression green |
 | **M16** | Win98 validation + ship | Real hardware 64 MB, crash UX (3 files) incl. deliberate-trap-on-hardware item, manual HTML, CD layout (DX7 runtime prerequisite stated), imports = exact KERNEL32/USER32/GDI32 set, 256-colour desktop fallback item | Full loop completable on Win98SE / 64 MB; no crash dumps in operator session; CD ready |
 
 **Ordering:** M2–M3 are the design proof — nothing downstream starts until the sim gate passes. M4–M8 are terminal-mode only. M9–M10 build art. M11 is the demo. M12 may overlap M13. **M13.1 sits between M13 content and M13's final tier/Task 6**; M15 needs M13+M13.1+M14. M16 last.
@@ -2162,7 +2164,7 @@ The delivery spine. Each milestone is self-contained, testable in isolation, and
 | :--- | :--- |
 | S1 | Boss gate = 6 distinct **non-boss** creatures seen |
 | S2 | 2 flex slots reserved at content level |
-| S3 | Playtime target **TBD**, measured post-M13 from sim data (M15) |
+| S3 | Playtime target = measured CASUAL medians (P43): boat T3 **562.5 days** (253–1387), 100% **1956 days** (1402–7155); AGGRESSIVE report-only (0/16 boat T3) |
 | S4 | Journal updates silently; "New entry" indicator; no popups |
 | S5 | Ambient loop + 4 one-shot cues |
 | S6 | Three presentation modes: art / terminal TUI / console |
@@ -2186,7 +2188,7 @@ The delivery spine. Each milestone is self-contained, testable in isolation, and
 
 | Item | When |
 | :--- | :--- |
-| Playtime target (S3) | measured at M15 from sim data |
+| ~~Playtime target (S3)~~ | closed at M15/P43: CASUAL boat-T3 median 562.5 d, 100% median 1956 d; AGGRESSIVE report-only |
 | Score screen visual layout | M11 |
 | Options menu exact list | M12 |
 | Boss Phase-2 flavor lines (5) | M11 |
