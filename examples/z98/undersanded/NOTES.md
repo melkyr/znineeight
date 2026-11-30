@@ -3714,3 +3714,166 @@ amendment to the M14 plan or spec is required.
   Task 2). `TIER_M14` nests `TIER_M13`; art/terminal goldens must not drift.
 - **No new base check:** M13 Task 7 map covers all 33 rows; Task 0 confirms
   and STOPs if any row cannot be expressed with an allowed non-identity ramp.
+
+## M14 Task 0 preflight — matrix, ledger, budget
+
+**Scope:** docs-only. This task changes `NOTES.md` only; no pixels, no `.zsp`,
+no `assets.man`/code/plan/spec edit. It pins the exact 33-row recolor matrix,
+the full ledger, the resident/disk budget, the zone binding, and the baseline.
+Commit subject `example(undersanded): M14 preflight`.
+
+**Controller rulings (binding, P35):**
+
+- **D1 recolor-only:** T2–T4 rares are family-base recolors only. No new base
+  and no per-creature overlay (boat cosmetic overlays are separate).
+- **D2 resident budget:** `resident_indexed = non-bg A + largest bg`;
+  `resident_total = resident_indexed + 512*(A+V) + 3*512`. Caps
+  `resident_indexed <= 1,382,400` and `resident_total <= 2,097,152`; demo/full
+  disk RLE caps `<=400 KB` / `<=750 KB`. The old "sum every A row" formula is
+  retired.
+- **D3 Task 0 matrix:** the exact 33-row def id 20–52 → base / `from_ramp` /
+  `to_ramp` map below is binding for Task 2; no target-ramp guessing is deferred.
+- **Ramp selection policy:** `Freezing Perch`/`Pressure Perch` (icy `tuna00`) →
+  ramp 0; Kelp-family rows → `crab00` ramp 5; all other rows take the base's
+  manifest `allowed_ramps` list excluding `from_ramp`, in listed order, indexed
+  by tier (T2 = first, T3 = second, T4 = third, wrapping to the first when
+  exhausted). Every `from_ramp` is the base header ramp and `to_ramp !=
+  from_ramp`.
+
+### Base header ramps and eligible target ramps
+
+Base header ramp / manifest `allowed_ramps` (from `assets.man`); the "eligible"
+column drops `from_ramp` and applies the tier index.
+
+| Base | `from_ramp` (header) | `allowed_ramps` | eligible (excl. from) | T2 / T3 / T4 pick |
+| :--- | --: | :--- | :--- | :--- |
+| `eel00` | 6 | 0,6 | 0 | 0 / 0 / 0 (wrap) |
+| `tuna00` | 7 | 0,7 | 0 | 0 / 0 / 0 (Perch forced 0) |
+| `crab00` (Crab) | 8 | 0,5,8 | 0,5 | 0 / 5 / 0 (wrap) |
+| `crab00` (Kelp) | 8 | 0,5,8 | 5 (policy) | 5 / 5 / 5 |
+| `jelly00` | 9 | 0,5,9 | 0,5 | 0 / 5 / 0 (wrap) |
+| `barn00` | 10 | 0,10 | 0 | 0 / 0 / 0 (wrap) |
+| `ray00` | 12 | 0,3,12 | 0,3 | 0 / 3 / 0 (wrap) |
+| `squid00` | 13 | 0,13 | 0 | 0 / 0 / 0 (wrap) |
+| `angler00` | 14 | 0,4,9,14 | 0,4,9 | 0 / 4 / 9 |
+| `wrasse00` | 15 | 0,15 | 0 | 0 / 0 / 0 (wrap) |
+
+Perch (`tuna00`) is the icy target-0 case for ids 23/46; Kelp (`crab00`) is the
+policy target-5 case for ids 26/41/47/52. Anemone (`anem00`) is unused by M13.
+
+### Exact 33-row matrix (def ids 20–52)
+
+| ID | Name (tier) | Base | from_ramp | to_ramp | Rationale |
+| --: | :--- | :--- | --: | --: | :--- |
+| 20 | Chitin Wrasse (T2) | `wrasse00` | 15 | 0 | T2 → eligible[0] |
+| 21 | Kelp Jelly (T2) | `jelly00` | 9 | 0 | T2 → eligible[0] |
+| 22 | Sunken Barnacle (T2) | `barn00` | 10 | 0 | T2 → eligible[0] |
+| 23 | Coral Perch (T2) | `tuna00` | 7 | 0 | icy Perch → ramp 0 |
+| 24 | Rust Ray (T2) | `ray00` | 12 | 0 | T2 → eligible[0] |
+| 25 | Hollowmaw (T2) | `angler00` | 14 | 0 | T2 → eligible[0] |
+| 26 | Abyssal Kelp-Crab (T2) | `crab00` | 8 | 5 | Kelp → ramp 5 |
+| 27 | Neon Veil-Jelly (T2) | `jelly00` | 9 | 0 | T2 → eligible[0] |
+| 28 | Glass Fang (T2) | `angler00` | 14 | 0 | T2 → eligible[0] |
+| 29 | Trench Wrasse (T2) | `wrasse00` | 15 | 0 | T2 → eligible[0] |
+| 30 | Sunken Ghost-Ray (T2) | `ray00` | 12 | 0 | T2 → eligible[0] |
+| 31 | Trench Eel (T3) | `eel00` | 6 | 0 | T3 → eligible[0] (only) |
+| 32 | Abyssal Tuna (T3) | `tuna00` | 7 | 0 | T3 → eligible[0] (only) |
+| 33 | Sunken Crab (T3) | `crab00` | 8 | 5 | T3 → eligible[1] |
+| 34 | Hollow Jelly (T3) | `jelly00` | 9 | 5 | T3 → eligible[1] |
+| 35 | Pale Squid (T3) | `squid00` | 13 | 0 | T3 → eligible[0] (only) |
+| 36 | Gloomspine (T3) | `wrasse00` | 15 | 0 | T3 → eligible[0] (only) |
+| 37 | Void Ray (T3) | `ray00` | 12 | 3 | T3 → eligible[1] |
+| 38 | Ember Angler (T3) | `angler00` | 14 | 4 | T3 → eligible[1] |
+| 39 | Mirror Squid (T3) | `squid00` | 13 | 0 | T3 → eligible[0] (only) |
+| 40 | Bone Barnacle (T3) | `barn00` | 10 | 0 | T3 → eligible[0] (only) |
+| 41 | Drowned Kelp (T3) | `crab00` | 8 | 5 | Kelp → ramp 5 |
+| 42 | Hadal Eel (T4) | `eel00` | 6 | 0 | T4 → wrap eligible[0] (only) |
+| 43 | Trench Tuna (T4) | `tuna00` | 7 | 0 | T4 → wrap eligible[0] (only) |
+| 44 | Hollow Crab (T4) | `crab00` | 8 | 0 | T4 → wrap eligible[0] |
+| 45 | Deep Jelly (T4) | `jelly00` | 9 | 0 | T4 → wrap eligible[0] |
+| 46 | Pressure Perch (T4) | `tuna00` | 7 | 0 | icy Perch → ramp 0 |
+| 47 | Duskcrown (T4) | `crab00` | 8 | 5 | Kelp → ramp 5 |
+| 48 | Starfall Ray (T4) | `ray00` | 12 | 0 | T4 → wrap eligible[0] |
+| 49 | Voidglass Squid (T4) | `squid00` | 13 | 0 | T4 → wrap eligible[0] (only) |
+| 50 | Sunless Angler (T4) | `angler00` | 14 | 9 | T4 → eligible[2] |
+| 51 | Obsidian Barnacle (T4) | `barn00` | 10 | 0 | T4 → wrap eligible[0] (only) |
+| 52 | Trenchcrown (T4) | `crab00` | 8 | 5 | Kelp → ramp 5 |
+
+**Coverage check — no STOP.** All 33 rows (ids 20–52) map to one of the 11
+existing bases. Every `to_ramp` is in that base's manifest `allowed_ramps`,
+every `from_ramp` is the base header ramp, and every `to_ramp != from_ramp`
+(no identity row). Counts by base: `eel00` 2, `tuna00` 4 (2 icy Perch),
+`crab00` 7 (4 Kelp), `jelly00` 4, `barn00` 3, `ray00` 4, `angler00` 4,
+`squid00` 3, `wrasse00` 3 = 33. No new base is required; no row cannot be
+expressed, so Task 0's STOP is not triggered.
+
+### Full ledger
+
+- **A rows:** exactly **31** = 26 existing (11 creature bases, 5 demo
+  backgrounds `bg_a`–`bg_d`/`bg_dock`, `boat00`, 9 cosmetic overlays) +
+  `bg_z4 bg_z5 bg_z6 bg_z7 bg_z8` appended at **A indices 26–30** (existing
+  indices 0–25 unchanged; `A_BOAT=16` and `A_OVERLAY_FIRST=17` stay stable).
+- **V rows:** exactly **45** = 12 existing (8 creature + 4 boss) + 33 new
+  recolors (def ids 20–52, one each).
+- **F row:** **1** = `F font8x16 95 16` (not a `.ZSP`).
+- **Recolor LUTs:** **48** = 45 V LUTs + 3 boat-paint LUTs. The 48 is not a
+  count of V rows.
+
+### Resident budget and demo/full subsets (D2)
+
+- `resident_indexed = sum(w*h over non-bg A rows) + max(w*h over all bg A rows)`;
+  assert `<= 1,382,400`.
+- `all_lut_bytes = 512*(A_COUNT + V_COUNT) + 3*512` (the `3*512` is boat paint);
+  `resident_total = resident_indexed + all_lut_bytes`; assert `<= 2,097,152`.
+- Full-set check: non-bg A = 11×96×96 + 200×150 + 9×64×64 = 168,240; largest
+  bg = 640×300 = 192,000; `resident_indexed = 360,240`; `all_lut_bytes =
+  512*(31+45) + 3*512 = 40,448`; `resident_total = 400,688` (both well under
+  cap). Only one background is resident at a time.
+- **Demo subset** = the original 26 A names; **full subset** = all 31 A names.
+  Both encoded totals are computed from the one full manifest: demo RLE disk
+  `<=400 KB`, full RLE disk `<=750 KB`; each background encoded `<=120 KB`.
+
+### Zone binding (Task 1)
+
+`ensureBackgroundZone`: exp.zone **3→`bg_z4`** (Kelp Basin), **4→`bg_z5`**
+(The Shelf), **5→`bg_z6`** (Wreck Line), **6→`bg_z7`** (The Hollow),
+**7→`bg_z8`** (The Trench). Existing bindings (`1→bg_b`, `2→bg_c`, `8→bg_d`,
+default `bg_a`) are unchanged; `isBackgroundA` must be extended explicitly
+because indices 26–30 are not contiguous with 11–15.
+
+### Baseline
+
+Command (fresh `OUT`, run from the worktree):
+
+```
+ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/m14_t0_base \
+  sh examples/z98/undersanded/tests/tier_m13_content.sh
+```
+
+Result: **`TIER_M13 PASS 158 passed / 0 failed`** (nested `M13_SIM PASS
+107/0`), exit 0. Compiler `/tmp/seed151_build/zig1_5_clean` (seed v151). No
+Wine/X11 was used.
+
+### Exact M14 file list
+
+- `examples/z98/undersanded/assets/bg_z4.svg` … `bg_z8.svg` (5 new sources)
+- `examples/z98/undersanded/assets/out/bg_z4.zsp` … `bg_z8.zsp` (5 new outputs)
+- `examples/z98/undersanded/assets/assets.man` (5 A rows + 33 V rows)
+- `examples/z98/undersanded/assets.zig` (`A_COUNT=31`, `V_COUNT=45`, append
+  `bg_z4..bg_z8` at 26–30, extend `isBackgroundA`, map zone 3–7)
+- `examples/z98/undersanded/loop_gfx.zig` (only if ordering changes; already
+  calls `ensureBackgroundZone(g.exp.zone)`)
+- `examples/z98/undersanded/validate_assets.zig` (31/45/1 ledger, resident
+  budget, def coverage 1–52)
+- `examples/z98/undersanded/tests/validate_assets_test.zig`
+- `examples/z98/undersanded/tests/assets_golden_test.zig`
+- `examples/z98/undersanded/tests/art_test.zig`
+- `examples/z98/undersanded/tests/tier_m10_assets.sh` (exact counts/budget;
+  temporary 31 A / 12 V after Task 1, final 31 A / 45 V after Task 2)
+- `examples/z98/undersanded/tests/tier_m13_content.sh` (**unchanged**; nested)
+- `examples/z98/undersanded/tests/tier_m14_assets.sh` (**new** full-game tier)
+
+**No-new-base / no-overlay confirmation:** the matrix above uses only the 11
+existing bases in `assets.man`; no new base silhouette and no per-creature
+overlay is introduced. `bg_z4`–`bg_z8` are new backgrounds (A rows), not
+creature bases or creature overlays; boat cosmetic overlays stay separate.
