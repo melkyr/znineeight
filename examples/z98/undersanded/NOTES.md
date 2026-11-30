@@ -4303,3 +4303,14 @@ Generated-file chain (all derived from `data.z98`, committed, byte-checked):
   explicit legends read, per-phase telemetry). This is tooling only.
 - `legends_viewed` is an explicit no-cost read, not a silent completion side
   effect.
+
+### M15 prepared-policy corrections P39 (user-approved B)
+
+- Dock order: **Craft → Refine → Upgrade → Buy → Select tool → Rest → Depart**.
+  Craft first so tool recipes are not consumed by refining.
+- Tool recipes count as goal-aware needs; missing tool parts are prioritized.
+- If the current creature's Subdue table contains a needed part, take Subdue
+  even when kill is shorter (covers Tunisteel → Steel Fins).
+- Boss readiness uses current `World.hull >= 150`, not `hullMax`.
+- Dead-day accounting starts at the first Hunt. Pre-Hunt phases are exempt and
+  tracked as `startup_dead_exempt`; every post-Hunt phase is sampled.
