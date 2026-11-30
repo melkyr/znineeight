@@ -4021,3 +4021,66 @@ Wine/X11 gate), fresh `OUT`:
 (`/tmp/m14_t3_root`) and from `/tmp` (`/tmp/m14_t3_tmp`). Nested:
 `TIER_M13 PASS 158/0`, `TIER_M12 PASS 164/0`, `TIER_M10 PASS 77/0`,
 `M13_SIM PASS 107/0`.
+
+### M15 amendment review (M14 Task 4)
+
+Reviewed `2026-11-12-undersanded-m15-balance-plan.md` against the landed M14
+code/assets and spec §21.3/§35/§36/§38 (P15/P20/P35) at HEAD `4a43a2a3`. No
+plan, spec, code, test, or asset file is edited. Verdict: **amendment
+required** — dead-day detection is defined well enough to implement, but the
+plan does not require per-zone encounter telemetry, per-material income, or the
+M14 regression tier, so a full run could claim "no dead days" and "no
+unobtainable material" without proving per-zone availability or source coverage.
+
+**M14 delta (no sim input change).** M14 changed no `data.z98`, encounter rows,
+zone assignment, RNG, save, phase, or content. It added `bg_z4..bg_z8` (A
+indices 26–30), 33 T2–T4 V rows (ids 20–52), and changed only the visual
+zone→background binding (`assets.bgIndexForZone`). The M15 simulator must derive
+availability from `tables.rows(zone, phase)` plus `world.available` /
+`encounter.apportion`, never from the asset ledger. The only M15 impact is
+regression scope: M14's asset gates must stay green after tuning.
+
+**Amendment 1 — Task 1 `FullReport`: per-zone encounter telemetry (add).** For
+every zone `0..7` (Z1–Z8) and the one-time boss route `8`, report per phase:
+`encounters` (fights entered), `empty_pool_phases` (NO_ROW / safe Rest at that
+node), `phases_spent`, `common`/`named`/`rare` encounter counts,
+`rare_reachable_locked` (a rare row in the authored pool is not
+`world.available`, or `world.rareChance == 0` while a rare row is otherwise
+available), and `material_income[1..12]`. Compute availability through the same
+`encounter.apportion` / `world.available` path the expedition uses, so
+respawn/lockout/release semantics cannot diverge. Task 1 policy unit tests add
+one empty-phase zone, one reachable-but-locked rare, and one zone with no
+material income.
+
+**Amendment 2 — Task 1 dead-day algorithm pinned (add).** A dead day is a phase
+where `for every reachable zone z: encounter.availableCount(w, z) == 0`.
+`reachable` means every zone the current policy could travel to, using
+`expedition.travelCostForZone`; travel itself is not an opportunity and no dock
+action (Rest/Refine/Depart) is. The boss route counts only while the boss is
+actually available (gate open, not yet defeated); it never masks a dead day.
+Tests cover: current zone empty + another reachable zone non-empty → not a dead
+day; every reachable zone empty → dead day; Rest/Refine/Depart-only → dead day.
+Task 4's hand-traced manufactured fixture remains the non-vacuity check.
+
+**Amendment 3 — Tasks 1/2 materials: per-material income assertion (add).**
+Report `material_income[1..12]` (7 materials + keystone parts) and, over the
+≥16-seed sweep, assert every material 1–7 has positive income; keystones 8–12
+are report-only (never required). Cross-check aggregate income to
+`economy_full.md` within the stated tolerance and require at least one reachable
+per-zone source for each material 1–7. This is the full-run counterpart to
+M13's static source-coverage check.
+
+**Amendment 4 — Tasks 0/2/4: M14 regression scope (add).** Task 0 baseline and
+every post-tuning re-run in Task 2 must use `tier_m14_assets.sh` (which nests
+`TIER_M13` → `TIER_M12` → `TIER_M10.1` → `TIER_M10` → … → `TIER_M1`), not
+`TIER_M13` alone. Task 4's tier must nest `TIER_M14` and require `TIER_M14 PASS`
+plus the nested `TIER_M13`/`TIER_M12`/`TIER_M10`/`M13_SIM` summaries. Record the
+M14 baseline (`TIER_M14 PASS 103/0` on this branch) in Task 0. This satisfies
+spec §36's regression rule for the asset milestone immediately before M15.
+
+**Checked, no amendment needed.** §21.3 action gates (≤12/12/14/15), boss
+feasibility (≥50% Hull150+Plate, ≥90% max Hull), S3 capture from the measured
+policy+seed set, overkill/ascent per tier, common-random-numbers before/after,
+and the "tuning only in data.z98 numbers" rule all match the landed sim/tier
+(`sim.zig`, `sim_policy.zig`, `m13_sim_gate.sh`). M14's 31 A / 45 V / 1 F
+ledger and 48-LUT accounting are asset-only and do not enter any M15 metric.
