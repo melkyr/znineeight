@@ -3951,3 +3951,73 @@ and `QUALITY_SMELLS PASS`); `TIER_M13 PASS 158 passed / 0 failed` (nested
 `M13_SIM PASS 107/0`); focused `validate_assets_test PASS` (23 cases). Compiler
 `/tmp/seed151_build/zig1_5_clean`, native gates only (no Wine/X11 gate).
 Commit subject `example(undersanded): T2-T4 recolors`.
+
+## M14 Task 3 — `tier_m14_assets.sh` + style sign-off
+
+**Scope:** one new full-game tier plus a test-only zone-binding driver; no
+product, content, asset, plan or spec change. No `.zsp`, `assets.man`,
+`data.z98` or golden was edited. Commit subject
+`example(undersanded): M14 assets tier`.
+
+- `tests/tier_m14_assets.sh` nests `tier_m13_content.sh` and requires
+  `TIER_M13 PASS` (158/0), no nested `FAIL - ` line, and the nested
+  `TIER_M12 PASS` (164/0), `TIER_M10 PASS` (77/0) and `M13_SIM PASS` (107/0).
+- It pins the updated `TIER_M10` exact values: 31 A / 45 V / 1 F;
+  `resident_indexed = 360,240`; LUTs `512*(31+45)+3*512 = 40,448`;
+  resident total `400,688`; full A RLE/disk `89,866`; demo subset (original
+  26) `62,956`; largest background `8,228` (`bg_z4`).
+- It independently parses the committed `assets.man`: exact A-name order with
+  `bg_z4..bg_z8` at indices 26–30, V 45 / F 1, resident caps, demo/full RLE
+  caps (≤400 KB / ≤750 KB) and per-background ≤120 KB, then repeats the same
+  accounting on the 31 committed `.zsp` files. Manifest and on-disk totals
+  agree (`89,866` / `62,956` / `8,228`).
+- It builds `undtool.nix` and requires `--validate-assets` rc 0 on the full
+  manifest. Non-vacuity: a mutated manifest copy (`A eel00 ... 0,7`) is
+  rejected with `invalid: ledger mismatch`; an over-cap budget copy
+  (`bg_z4 ... 200000`) is rejected by the same cap guard; committed
+  `assets.man` stays byte-identical.
+- `tests/m14_zone_bind_test.zig` (test-only) decodes each expected background
+  directly and pins `ensureBackgroundZone`: dock/default and Z1 → `bg_a`,
+  Z2 → `bg_b`, Z3 → `bg_c`, Z4..Z8 → `bg_z4..bg_z8`, boss(D) → `bg_d`, all
+  through one resident pixel buffer and back to Z1. `art_test`'s
+  `background_one_resident_slot` case is also required from the nested log.
+- Art golden pin `0x8e103355` and SHA-256 values for `art_fight.golden` plus
+  all 16 terminal `dump_grid_*.golden` fixtures are pinned; the nested M9/M12
+  gates still byte-compare them. Mutated copies fail the same pins and the
+  committed goldens stay byte-identical.
+- P19: no committed Python, bytecode or SVG/converter file under the example
+  and no scripting-runtime invocation in the tier.
+
+**Style sign-off (attestation).** I checked the five new backgrounds against
+the demo `bg_a`–`bg_d` set side-by-side as a 3×3 contact sheet (demo top row +
+Z2/Z3 shapes, new Z4–Z8 following). All five are 640×300 `crispEdges`, use
+flat banded depth with ≤8 source palette colours, and contain no
+gradient/opacity/text/filter/image elements. Rendered with `+antialias`, the
+unique-colour counts are `bg_z4` 7, `bg_z5` 8, `bg_z6` 8, `bg_z7` 7,
+`bg_z8` 7. They reuse the locked palette families and band structure of the
+demo set (kelp greens pair with `bg_c`, shelf/rust ambers with `bg_d`, wreck
+blue-greys with `bg_b`, hollow magenta/violet with `bg_c`, trench steel blues
+with `bg_a`/`bg_b`). No style drift found; style set signed off.
+
+Contact sheet: `.superpowers/sdd/2026-11-12-undersanded-m14-t234-assets-plan/m14-style-contact-sheet.png`
+(local evidence, git-ignored), 996×486, SHA-256
+`59736ceb928603cc2f9dc55fabecfeff07883fb535ce96577b053680daa08b0a`.
+
+| New background | SVG SHA-256 (prefix) | `.zsp` SHA-256 (prefix) | Colours | Encoded |
+| :--- | :--- | :--- | --: | --: |
+| `bg_z4` | `7d3081a7c2babed5` | `35fcffa33364f9a0` | 7 | 8,228 B |
+| `bg_z5` | `3b62fb914e85965c` | `7989284843afd227` | 8 | 4,110 B |
+| `bg_z6` | `9847375ba2aa8fbf` | `fe618e6e6eda02c3` | 8 | 3,608 B |
+| `bg_z7` | `e92796cab1085c01` | `0d764bb72ef0b8fb` | 7 | 6,700 B |
+| `bg_z8` | `6cada948531c3c70` | `fd28ac369a909547` | 7 | 4,264 B |
+
+Demo comparison SVG SHA-256 prefixes: `bg_a` `a8ee87d1240813bb`, `bg_b`
+`b08fe07db5bb9b1f`, `bg_c` `8cb6fafbadb671ab`, `bg_d`
+`2dd24773bdb0af93`.
+
+**Evidence.** `ZIG=/tmp/seed151_build/zig1_5_clean`, native only (no
+Wine/X11 gate), fresh `OUT`:
+`TIER_M14 PASS 103 passed / 0 failed` both from the repository root
+(`/tmp/m14_t3_root`) and from `/tmp` (`/tmp/m14_t3_tmp`). Nested:
+`TIER_M13 PASS 158/0`, `TIER_M12 PASS 164/0`, `TIER_M10 PASS 77/0`,
+`M13_SIM PASS 107/0`.
