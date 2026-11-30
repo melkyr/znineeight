@@ -4325,3 +4325,11 @@ Generated-file chain (all derived from `data.z98`, committed, byte-checked):
 - `snapshotMaterials` reads only `World.materials[1..7]`.
 - Add the missing negative dead-day fixture: current zone empty + another zone
   non-empty is NOT a dead day.
+
+### M15 diagnostic-only pass
+
+Approved to locate the AGGRESSIVE completion blocker without tuning or behavior
+change. Add report fields for: missing journal def ids, unowned tool ids,
+materials/parts below remaining upgrade/tool needs, current boat tiers, and the
+first unmet completion condition. Run one AGGRESSIVE seed far enough to identify
+the blocker; no Task 2 tuning.
