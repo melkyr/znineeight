@@ -4337,8 +4337,9 @@ the blocker; no Task 2 tuning.
 ### M15 target-rotation ruling P41 (user-approved)
 
 - If a missing journal def is available in an eligible Z1–Z8 with positive
-  opportunity, choose such a zone with the fewest recorded encounters. Rotate;
-  do not camp one rare zone (the seed-0 blocker camped Z8).
+  opportunity, choose such a zone with the fewest recorded encounters for that
+  zone and current phase. Rotate by `zone+phase`; do not camp one rare phase
+  (seed 0 camped Z8 day while Z4 day/Z8 night stayed unseen).
 - If no missing journal target is currently available, use needed upgrade/tool
   drops, then cost order.
 - If a missing def's zone is blocked by the safety band, prioritize the
