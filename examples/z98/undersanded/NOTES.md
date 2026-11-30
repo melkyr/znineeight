@@ -3768,7 +3768,7 @@ policy target-5 case for ids 26/41/47/52. Anemone (`anem00`) is unused by M13.
 | 20 | Chitin Wrasse (T2) | `wrasse00` | 15 | 0 | T2 → eligible[0] |
 | 21 | Kelp Jelly (T2) | `jelly00` | 9 | 0 | T2 → eligible[0] |
 | 22 | Sunken Barnacle (T2) | `barn00` | 10 | 0 | T2 → eligible[0] |
-| 23 | Coral Perch (T2) | `tuna00` | 7 | 0 | icy Perch → ramp 0 |
+| 23 | Coral Perch (T2) | `tuna00` | 7 | 0 | icy Perch → ramp 0 (policy) |
 | 24 | Rust Ray (T2) | `ray00` | 12 | 0 | T2 → eligible[0] |
 | 25 | Hollowmaw (T2) | `angler00` | 14 | 0 | T2 → eligible[0] |
 | 26 | Abyssal Kelp-Crab (T2) | `crab00` | 8 | 5 | Kelp → ramp 5 |
@@ -3791,7 +3791,7 @@ policy target-5 case for ids 26/41/47/52. Anemone (`anem00`) is unused by M13.
 | 43 | Trench Tuna (T4) | `tuna00` | 7 | 0 | T4 → wrap eligible[0] (only) |
 | 44 | Hollow Crab (T4) | `crab00` | 8 | 0 | T4 → wrap eligible[0] |
 | 45 | Deep Jelly (T4) | `jelly00` | 9 | 0 | T4 → wrap eligible[0] |
-| 46 | Pressure Perch (T4) | `tuna00` | 7 | 0 | icy Perch → ramp 0 |
+| 46 | Pressure Perch (T4) | `tuna00` | 7 | 0 | icy Perch → ramp 0 (policy) |
 | 47 | Duskcrown (T4) | `crab00` | 8 | 5 | Kelp → ramp 5 |
 | 48 | Starfall Ray (T4) | `ray00` | 12 | 0 | T4 → wrap eligible[0] |
 | 49 | Voidglass Squid (T4) | `squid00` | 13 | 0 | T4 → wrap eligible[0] (only) |
@@ -3799,13 +3799,14 @@ policy target-5 case for ids 26/41/47/52. Anemone (`anem00`) is unused by M13.
 | 51 | Obsidian Barnacle (T4) | `barn00` | 10 | 0 | T4 → wrap eligible[0] (only) |
 | 52 | Trenchcrown (T4) | `crab00` | 8 | 5 | Kelp → ramp 5 |
 
-**Coverage check — no STOP.** All 33 rows (ids 20–52) map to one of the 11
-existing bases. Every `to_ramp` is in that base's manifest `allowed_ramps`,
-every `from_ramp` is the base header ramp, and every `to_ramp != from_ramp`
-(no identity row). Counts by base: `eel00` 2, `tuna00` 4 (2 icy Perch),
-`crab00` 7 (4 Kelp), `jelly00` 4, `barn00` 3, `ray00` 4, `angler00` 4,
-`squid00` 3, `wrasse00` 3 = 33. No new base is required; no row cannot be
-expressed, so Task 0's STOP is not triggered.
+**Coverage check — no STOP.** All 33 rows (ids 20–52) map to one of the **9
+used existing bases** (of 11 total; `anem00` and the boss base are unused).
+Every `to_ramp` is in that base's manifest `allowed_ramps`, every `from_ramp`
+is the base header ramp, and every `to_ramp != from_ramp` (no identity row).
+Counts by base: `eel00` 2, `tuna00` 4 (2 icy Perch), `crab00` 6 (4 Kelp),
+`jelly00` 4, `barn00` 3, `ray00` 4, `angler00` 4, `squid00` 3, `wrasse00` 3
+= 33. No new base is required; no row cannot be expressed, so Task 0's STOP is
+not triggered.
 
 ### Full ledger
 
