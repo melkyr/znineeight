@@ -4046,29 +4046,31 @@ every zone `0..7` (Z1–Z8) and the one-time boss route `8`, report per phase:
 node), `phases_spent`, `common`/`named`/`rare` encounter counts,
 `rare_reachable_locked` (a rare row in the authored pool is not
 `world.available`, or `world.rareChance == 0` while a rare row is otherwise
-available), and `material_income[1..12]`. Compute availability through the same
-`encounter.apportion` / `world.available` path the expedition uses, so
+available), `material_income[1..7]` (refined materials), and
+`part_income[1..13]` (gross parts from fights). Compute availability through the
+same `encounter.apportion` / `world.available` path the expedition uses, so
 respawn/lockout/release semantics cannot diverge. Task 1 policy unit tests add
 one empty-phase zone, one reachable-but-locked rare, and one zone with no
 material income.
 
 **Amendment 2 — Task 1 dead-day algorithm pinned (add).** A dead day is a phase
-where `for every reachable zone z: encounter.availableCount(w, z) == 0`.
-`reachable` means every zone the current policy could travel to, using
-`expedition.travelCostForZone`; travel itself is not an opportunity and no dock
-action (Rest/Refine/Depart) is. The boss route counts only while the boss is
-actually available (gate open, not yet defeated); it never masks a dead day.
-Tests cover: current zone empty + another reachable zone non-empty → not a dead
-day; every reachable zone empty → dead day; Rest/Refine/Depart-only → dead day.
-Task 4's hand-traced manufactured fixture remains the non-vacuity check.
+where `for every Z1–Z8 zone z: encounter.apportion(w, z) returns n == 0`.
+All Z1–Z8 stay in the denominator even if the policy avoids them; travel itself
+is not an opportunity and no dock action (Rest/Refine/Depart) is. The boss route
+counts only while the boss is actually available (gate open, not yet defeated);
+it never masks a dead day. Tests cover: current zone empty + another reachable
+zone non-empty → not a dead day; every reachable zone empty → dead day;
+Rest/Refine/Depart-only → dead day. Task 4's hand-traced manufactured fixture
+remains the non-vacuity check.
 
 **Amendment 3 — Tasks 1/2 materials: per-material income assertion (add).**
-Report `material_income[1..12]` (7 materials + keystone parts) and, over the
-≥16-seed sweep, assert every material 1–7 has positive income; keystones 8–12
-are report-only (never required). Cross-check aggregate income to
-`economy_full.md` within the stated tolerance and require at least one reachable
-per-zone source for each material 1–7. This is the full-run counterpart to
-M13's static source-coverage check.
+Report `material_income[1..7]` and `part_income[1..13]` separately; over the
+≥16-seed sweep assert every material 1–7 has positive income; keystone parts
+8–12 are report-only (never required) and are not indexed through
+`World.materials`. Cross-check aggregate income to `economy_full.md` within the
+stated tolerance and require at least one reachable per-zone source for each
+material 1–7. This is the full-run counterpart to M13's static source-coverage
+check.
 
 **Amendment 4 — Tasks 0/2/4: M14 regression scope (add).** Task 0 baseline and
 every post-tuning re-run in Task 2 must use `tier_m14_assets.sh` (which nests
@@ -4084,3 +4086,33 @@ policy+seed set, overkill/ascent per tier, common-random-numbers before/after,
 and the "tuning only in data.z98 numbers" rule all match the landed sim/tier
 (`sim.zig`, `sim_policy.zig`, `m13_sim_gate.sh`). M14's 31 A / 45 V / 1 F
 ledger and 48-LUT accounting are asset-only and do not enter any M15 metric.
+
+## M15 preflight (P36 rulings applied)
+
+Plan amended and committed before execution. `P36` in spec §38 is the binding
+record.
+
+- **100%** = boat T3×5 + 12 cosmetics + Derelict defeated + all 52 journal
+  entries unlocked + all 5 legends viewed. The simulator marks journal/legend
+  viewing (no phase cost).
+- **Release/Sell:** release rares; sell commons and Named. Both keep parts, so
+  no recipe reservation changes the choice.
+- **No censoring:** each sweep seed must reach 100% by real mechanics. A
+  `days_cap` hit is incomplete and a STOP-present, never a median sample. At
+  least one completed seed is explicit proof.
+- **Time:** 1 cycle = 1 day = 2 phases; report days/cycles plus
+  `field_phases`. Dead-day telemetry is phase-based.
+- **Dead day:** every reachable Z1–Z8 has no available encounter; all Z1–Z8
+  stay in the denominator even if the policy avoids them; boss only while
+  eligible and never masks a dead day.
+- **Telemetry:** per zone/phase encounters, empty-pool phases, phases spent,
+  common/named/rare, `rare_reachable_locked`, via `encounter.apportion` +
+  `world.available`. Materials 1–7 and parts 8–12 use separate arrays.
+- **Policy:** `AGGRESSIVE` highest-cost available zone, hunt to max, surface at
+  Hull ≤25; `CASUAL` lowest-cost available zone, one fight, surface at Hull ≤50.
+  Fixed dock pass: Refine → Upgrade → Craft → Buy → Select tool → Rest →
+  Depart.
+- **M14 regression:** Task 0 baseline and all post-tuning reruns use
+  `tier_m14_assets.sh`; Task 4 nests `TIER_M14`.
+- **Tuning:** `data.z98` only, with `fallback_rows.zig` / `defs_golden.txt`
+  regenerated; stale M3 levers are not re-pulled (rare subdue 65, surge 25%).

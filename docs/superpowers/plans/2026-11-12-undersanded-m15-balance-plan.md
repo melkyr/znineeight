@@ -2,61 +2,114 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** The numbers close for a **full run**: economy arithmetic, calendar pacing ("something always available"), playtime target measured (S3), and per-tier fight metrics — tuning applied via data only.
+**Goal:** Prove a **100% run is reachable through the real game mechanics**, and that economy arithmetic, calendar pacing, playtime (S3), per-tier fight metrics, and the boss all close on that run.
 
-**Architecture:** Extend the M3 sim harness into a **full-run simulator**: a policy-driven playthrough across the whole game (expedition planning policy + fight policy + dock policy) measuring days-to-boat-max, days-to-cosmetics, dead days, per-tier fight metrics, material flow. All tuning lands in `data.z98` numbers only — no code changes unless a metric is unmeasurable (STOP-present first).
+**Architecture:** Extend the sim tooling into a pure **full-run simulator** that drives the real `world` / `expedition` / `dock` / `fight` / `boss` paths with a prepared player policy. The simulator reports gameplay telemetry and phase ledgers; tuning lands in `data.z98` numbers only, with generated fallback/goldens regenerated.
 
 **Tech Stack:** `undtool` extensions (Z98); `economy_full.md` (M5/M13) as the arithmetic mirror; NOTES.md ledger.
 
-**Spec:** `docs/superpowers/specs/2026-11-12-undersanded-design.md` §17 (economy targets), §21.3 (fight-length gates ≤12 T1/T2, ≤14 T3, ≤15 T4), §21.5 (economy rules), §5/§12 (calendar pacing), §36 (M15 row; levers: rare chance 60→65, surge restore 30→25 — coupling untouchable), §38 S3 (playtime target set here), §34 (balance row).
+**Spec:** `docs/superpowers/specs/2026-11-12-undersanded-design.md` §17 (economy targets), §21.3 (fight-length gates), §21.5 (economy rules), §5/§12 (calendar pacing), §25.9 (prepared fight policy), §36 (M15 row), §38 P36.
 
 **Sequence:** PREVIOUS: `2026-11-12-undersanded-m14-t234-assets-plan.md`. NEXT: `2026-11-12-undersanded-m16-win98-ship-plan.md`.
 
 ## Global Constraints
 
-**Test model (spec §26, binding):** tiers run natively — `undtool.nix` (COMMAND.COM-analogue console) + native test drivers are the FAST gate; Wine/DD7/DSound probes are SLOW evidence only, never the gate; operator hardware is M16-only. Logic goldens must be runnable in CI without Wine.
+**Test model (spec §26, binding):** native tiers — `undtool.nix` + native drivers are the FAST gate; Wine/DD7/DSound are SLOW evidence only; operator hardware is M16-only. No Wine/X11 gate.
 
-As prior. **Pace is sacred (G6):** targets — boat max ~12–15 hunts / ~3 in-game weeks focused; cosmetics ≈88 sales / ~73 days; full 100% ≈3 in-game months (§17). Fight length gates ≤12 T1/T2, ≤14 T3, ≤15 T4 (P20); **boss feasibility ≥50% at Hull 150+Plate, ≥90% at max Hull**. "Something is always available; something is always a few days away" (v0.1 §18 risk table) — no dead days. Tuning only in data rows; the coupling rule is never tuned to compensate (M3 constraint stands). Whatever the sims measure becomes the **S3 playtime target**, recorded in NOTES.md and the spec's TBD table disposition.
+**100% completion (binding).** A run is complete only when all of these are true:
+- all five boat axes at T3 (111 materials + Steel Fins ×2 spent);
+- all 12 cosmetics owned;
+- the Derelict defeated (Kill or Overkill);
+- all 52 journal entries unlocked;
+- all 5 legends viewed.
+Journal `viewed` and legend viewing are UI actions with no phase cost; the simulator marks them when it visits/reads them. No other content counter substitutes.
 
-## File Structure
+**Release/Sell policy (binding).** On every Subdue: **Release if the creature is a rare; Sell if it is a common or Named.** Both choices keep the parts (`expedition.resolveSubdueChoice`); no recipe reservation changes this policy. Rare release is the showcase loop.
 
-- `examples/z98/undersanded/simfull.zig` — full-run policy simulator + report.
-- `undtool` flags: `--sim-full <days-cap> --report <file>`.
-- `examples/z98/undersanded/data.z98` (tuning edits only), `tests/fixtures/economy_full.md` (final numbers), `tests/tier_m15_balance.sh`.
+**No censoring (binding).** The full run starts at `newGame` and every sweep seed must reach 100% by real mechanics. `days_cap` is a safety stop, not a valid result: a cap hit is an incomplete run → STOP-present, never a median sample. At least one completed seed must be recorded as explicit proof; for S3, every seed used in the median must complete.
+
+**Time units.** 1 cycle = 1 day = 2 phases (spec §5). Report both `cycles`/`days` and `field_phases`; all pacing targets use days. Dead-day telemetry is phase-based.
+
+**Pace is sacred.** Targets: boat max ~12–15 hunts / ~3 in-game weeks focused; cosmetics ≈88 sales / ~73 days; full 100% ≈3 in-game months (§17). Fight length gates ≤12 T1/T2, ≤14 T3, ≤15 T4 (P20). Boss feasibility ≥50% at Hull 150+Plate, ≥90% at max Hull (Armor gate; other variants report-only).
+
+**No dead days.** A dead day is a phase where **every reachable Z1–Z8 zone has no available encounter row**. All Z1–Z8 are in the denominator even if the policy would avoid them; policy route choice must not hide availability. The boss route counts only when gate open and not defeated; it never masks a dead day. Travel and dock actions are not opportunities.
+
+**Tuning surface.** `data.z98` numbers only (encounter weights, sale prices within §21.3 bands, drop counts within §21.5). Any content edit requires regenerating `fallback_rows.zig`, `defs_golden.txt`, and affected content tests. Spec-fixed values (respawn triples, subdue bases, surge restore 25%, global damage, coupling) are not tuned. Never tune coupling to compensate.
+
+**Regression.** Task 0 and every post-tuning re-run use `tests/tier_m14_assets.sh` (nests M13 → M12 → M10.1 → M10 → … → M1), not `TIER_M13` alone. Task 4 nests `TIER_M14` and requires its PASS summaries. Baseline is `TIER_M14 PASS 103/0`.
+
+**No changes** to save format, RNG semantics, phase rules, audio, or runtime gameplay code. New code is limited to `simfull.zig`, `undtool.zig` flags, tests, fixture/economy mirror, and the M15 tier.
 
 ## Review Focus
 
-- Policy artifacts mistaken for design flaws (a dumb expedition policy manufactures "dead days") → policy unit tests + a second policy variant as control before any tuning.
-- Economy double-counts (Cargo bonus on every drop line, expertise yield applied twice) → arithmetic cross-check: sim totals vs `economy_full.md` hand math.
-- Rare-chance tuning breaking T1 demo gates (M3 thresholds must still hold after M13–15 tuning) → re-run M3/M13 tier gates in this milestone's tier.
-- Playtime target gamed by policy speed (report per-policy numbers; S3 must cite the policy) → report includes policy id.
-- Ascent/flee loops inflating days (emergency ascent +1 phase accounting) → phase-ledger assertions.
+- A dumb policy manufactures dead days / slow pacing → exact policy table + 30-day hand trace + second policy control.
+- Telemetry computed by a second approximation → must call `encounter.apportion` and `world.available`; never infer from asset/manifest data.
+- Cap hits treated as completion → `completed` flag, cap-hit STOP, no censored median.
+- Economy double-counts (Cargo on every line, refine yield twice) → sim totals vs `economy_full.md`.
+- Tuning breaks M3/M13/M14 gates → re-run nested tier after every batch.
+- Boss gate regresses after tuning → exact Armor rerun at Hull 150/200.
+- Material accounting mixes materials and parts → separate arrays; 1–7 vs 8–12.
 
 ---
 
 ### Task 0: Preflight
 
-- [ ] Re-run M3 and M13 tier gates as the pre-tuning baseline (must be green). Copy current metric numbers into NOTES.md.
+- [ ] Re-run the M14 baseline: `TIER_M14 PASS 103/0` (nested M13/M12/M10/M1); record it and the compiler md5 in NOTES.md.
+- [ ] Freeze in NOTES: 100% set, Release/Sell policy, no-censor rule, policy table, dead-day algorithm, telemetry schema, material vs part arrays, day/phase conversion, generated files, and the exact S3/boss seed sets.
+- [ ] Confirm `data.z98` is the source of truth and list the regeneration chain (`--emit-fallback`, `--dump-defs`, content/balance tests).
+- [ ] Commit `example(undersanded): M15 preflight`.
 
 ### Task 1: Full-run simulator
 
-**Interfaces:** `pub const PolicyId = { AGGRESSIVE=0, CASUAL=1 };` `pub fn simFull(days_cap: i32, seed: u32, policy: PolicyId) FullReport` (the report cites the policy id) — fields: days to boat T3×5, days to 12 cosmetics, 100% days, **dead-day count — opportunity-based (rewritten): a phase where NO reachable zone has an available creature encounter** (dock actions like Rest/Refine/Depart do NOT count as available opportunities; Rest being always clickable must not zero this metric). Plus rare-availability exposure (phases where a rare was reachable but locked), overkill rate per tier, dock+refine phases in the phase ledger., per-tier avg fight actions / ascent rate / overkill rate, material income vs `economy_full.md` expectations, expedition phase ledger. Policies: `AGGRESSIVE` (fights whenever available, subdue-focused) and `CASUAL` (rests, explores, mixes outcomes).
-- [ ] Policy unit tests on a 30-day hand trace. Implement `simfull.zig`. PASS. Commit `example(undersanded): full-run simulator`.
+**Interfaces:**
+- `pub const POLICY_AGGRESSIVE: i32 = 0;` `pub const POLICY_CASUAL: i32 = 1;`
+- `pub fn simFull(days_cap: i32, seed: u32, policy: i32, out: *FullReport) void;`
+- `FullReport` flat, explicit fields; no floats, no arrays returned (D25).
+
+**Policy table (binding):**
+- Both: fight policy = §25.9 prepared; Subdue → Release rare / Sell common+Named; economy pass at dock in order Refine → Upgrade → Craft → Buy → Select tool → Rest → Depart; one pass per visit; refusals skipped; max 1 dock economy pass per visit.
+- `AGGRESSIVE`: choose the highest-cost Z1–Z8 with an available encounter (D only when gate open and undefeated); hunt until `maxFights` exhausted or no encounter; surface when exhausted or `Hull <= 25`; at dock Rest only when `Hull < 50`.
+- `CASUAL`: choose the lowest-cost Z1–Z8 with an available encounter; hunt one fight then surface; surface when `Hull <= 50`; Rest at dock to full before departing.
+- If no zone has an encounter: report an empty phase, advance one phase, retry; never treat Rest as an opportunity.
+
+**Report fields:**
+- Completion: `completed`, `cap_hit`, `days`, `cycles`, `field_phases`, phase ledger (dock/travel/fight/rest/refine/upgrade/craft/buy).
+- Targets: `days_boat_max`, `days_cosmetics`, `days_100`, `hunts`, `sales`, `rare_releases`.
+- Fight: per-tier actions/ascent/overkill; boss Hull150/Hull200 Armor kill rates; variants report-only.
+- Telemetry arrays per `zone[9] × phase[2]`: `encounters`, `empty_pool_phases`, `phases_spent`, `common`, `named`, `rare`, `rare_reachable_locked` (rare row present but `world.available` false or `rareChance == 0`).
+- Materials: `part_income[1..13]` gross parts from fights; `material_income[1..7]` refined materials; `material_spent[1..7]`; keystones 8–12 report-only. No indexing `World.materials` at 8+.
+- Dead days: `dead_days`, `max_gap_phases` (longest run with no reachable encounter).
+- Every telemetry count derives from `encounter.apportion` + `world.available`, not `availableCount` alone.
+
+**Dead-day algorithm:** for each phase, `for z in Z1..Z8: apportion(w,z) has n > 0`; if none, and boss is not eligible, increment `dead_days`. A manufactured one-zone-empty trace must detect a dead day; current zone empty + another zone non-empty is NOT a dead day.
+
+- [ ] Policy unit tests on a 30-day hand trace plus empty-zone, locked-rare, material-shortage, and cap-hit fixtures. Implement `simfull.zig` + `tests/simfull_test.zig`. PASS. Commit `example(undersanded): full-run simulator`.
 
 ### Task 2: Measure + tune
 
-- [ ] Run both policies to 100% or `days_cap` over a **≥16-seed sweep**; report medians + bands; use **common-random-numbers** for before/after tuning comparisons. Compare to §17 targets (boat ~3 weeks focused — **ledger includes dock/refine phases**, 100% ≈3 months). **Precedence (pinned):** §17 hand targets are the priors; if measured medians land outside ±15% after in-band tuning → STOP-present (tune harder vs redefine target = user call; never silently redefine). Tune `data.z98` only. **Lever adjudication (spec §38 P15):** in-band = encounter weights, sale prices within §21.3 bands, drop counts within §21.5. **Spec-fixed (change only via spec amendment):** respawn triples, subdue base 95/80/60/−1, surge restore 30%, global damage ranges, coupling rule. The M3 levers (rare 60→65, surge 30→25) are pre-authorized spec amendments if pulled. **Dead days = 0 required** (opportunity definition). Re-run M3/M13 gates after every tuning batch. Record every change in NOTES.md (before/after). Commit `example(undersanded): balance tuning pass`.
+- [ ] Run both policies for **seeds 0–15** with a high `days_cap`; every seed must reach 100%. Any cap hit = STOP-present (no median, no silent censor).
+- [ ] Report medians + bands, per-policy; use common-random-numbers for before/after tuning comparisons.
+- [ ] Compare to §17 priors: boat ~3 weeks focused (dock/refine phases included), 100% ≈3 months. Outside ±15% after in-band tuning → STOP-present (tune harder vs redefine target = user call).
+- [ ] Tune only `data.z98`; regenerate `fallback_rows.zig` and `defs_golden.txt`; update content tests without weakening. In-band: encounter weights, sale prices, drop counts. Spec-fixed values untouched. Stale M3 levers are not “tuned”: rare subdue 65 and surge 25% are already landed.
+- [ ] After every batch re-run `TIER_M14`; record before/after in NOTES. Commit `example(undersanded): balance tuning pass`.
 
 ### Task 3: S3 playtime target + arithmetic close
 
-- [ ] Set S3 from measured data (cite policy + seed set); final `economy_full.md` matches the sim within stated tolerance (incl. any new keystone parts from M13 in the re-derived totals); §21.3 fight-length check per tier (≤12/12/14/15) + boss-feasibility re-run recorded. Update the disposition table in NOTES.md (S3 no longer TBD). Commit `example(undersanded): playtime target + economy close`.
+- [ ] S3 = median days-to-100 among completed seeds, citing policy + seed set. It includes boss/journal/legends and boat/cosmetics.
+- [ ] `economy_full.md` matches sim within stated tolerance (111 materials + Steel Fins ×2; positive income for materials 1–7; keystones report-only).
+- [ ] §21.3 per-tier action gates + boss Armor rerun recorded. A completed 100% trace is printed in NOTES; arithmetic alone is not proof.
+- [ ] Update S3 TBD disposition. Commit `example(undersanded): playtime target + economy close`.
 
 ### Task 4: `tier_m15_balance.sh`
 
-- [ ] Tier: Task 1 tests + **≥16-seed sweep runs** (both policies) asserting: dead days 0 (opportunity-based — **hand-traced manufactured dead-day fixture must be detected**, killing the vacuous-metric failure mode); boat and cosmetics medians within ±15% of targets; per-tier fight length within P20 gates (≤12/12/14/15); **boss-feasibility re-run meets ≥50%/≥90% kill-rate targets**; M3/M13 gates still green; economy fixture matches sim. Non-vacuous. Run PASS. Commit `example(undersanded): M15 balance tier`.
+- [ ] Nest `TIER_M14`; require `TIER_M14 PASS` plus nested M13/M12/M10/M13_SIM summaries.
+- [ ] Run both policies, seeds 0–15: every seed `completed=1`; cap hit fails; dead days 0; hand-traced manufactured dead day detected.
+- [ ] Per-zone telemetry present; every material 1–7 positive income; keystones report-only; no unobtainable source.
+- [ ] Boat/cosmetics/100% medians within ±15% of targets; fight gates ≤12/12/14/15; boss ≥50%/≥90%; max-gap reported.
+- [ ] Non-vacuous mutation checks. PASS. Commit `example(undersanded): M15 balance tier`.
 
-**Gate:** §17-style arithmetic closes for the full run; no dead days; no unobtainable material; S3 recorded.
+**Gate:** actual 100% completion by mechanics on every sweep seed; economy arithmetic closes; no dead days; no unobtainable material; S3 recorded.
 
 ### Task 5: Next-milestone amendment review (M16)
 
-- [ ] Read `2026-11-12-undersanded-m16-win98-ship-plan.md`; judge release-candidate scope (which tiers must be green on the RC, artifact list). Amendment or "no amendment needed" in NOTES.md.
+- [ ] Read `2026-11-12-undersanded-m16-win98-ship-plan.md`; judge release-candidate scope and artifact list. Amendment or "no amendment needed" in NOTES.md.
