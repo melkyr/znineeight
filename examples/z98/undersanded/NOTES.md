@@ -3634,3 +3634,57 @@ remains the open non-code item.
 
 M13.1 is complete and presented for user sign-off. Do not start M13 Task 6
 (`tier_m13_content.sh`) or M14 until sign-off.
+
+### M14 amendment review (M13 Task 7)
+
+**Verdict: no amendment needed.** The M14 plan's frozen §21.1 family→base map
+covers every family used by the 33 M13 rows, and M14 Task 2 requires a manifest
+row (base + recolor ramp) for every T2–T4 sprite, so Task 0 can compute the full
+matrix with no new silhouette. Reviewed against HEAD `c4794998`; no plan, spec,
+code, content, or asset file is edited.
+
+**33-row base assignment (all covered).** `data.z98` still holds exactly the 33
+rows IDs 20–52. Their ledger families map as:
+
+| Base | M13 IDs |
+| :--- | :--- |
+| `eel00` | 31, 42 |
+| `tuna00` | 32, 43 |
+| `tuna00` (icy Perch recolor) | 23, 46 |
+| `crab00` | 33, 44 |
+| `crab00` (kelp recolor) | 26, 41, 47, 52 |
+| `jelly00` | 21, 27, 34, 45 |
+| `ray00` | 24, 30, 37, 48 |
+| `angler00` | 25, 28, 38, 50 |
+| `squid00` | 35, 39, 49 |
+| `barn00` | 22, 40, 51 |
+| `wrasse00` | 20, 29, 36 |
+
+That is 33 distinct IDs. Every used family (Eel, Tuna, Crab, Jelly, Ray, Angler,
+Kelp, Squid, Barnacle, Wrasse, Perch) is in the frozen map; the map's
+Anemone→`anem00` entry is unused by M13. Existing `assets/assets.man` and
+`validate_assets.zig` already list all 11 bases, so no new base is required and
+M14 Task 0's new-base STOP is not triggered.
+
+**M14 coverage check.**
+
+- M14 Task 0's roster row → base + ramp matrix has a complete input in the table
+  above.
+- M14 Task 2's "Manifest rows for every T2–T4 sprite" covers all 33 rows; its
+  named special recolors (`tuna00` icy, `crab00` kelp) match rows 23/46 and
+  26/41/47/52.
+- M14 Task 1 zone names match the ledger: `bg_z4` Kelp Basin … `bg_z8` The
+  Trench (`zone.4..8` in `data.z98`).
+
+**M13.1 account.** M13.1 changed no name, family, base, or sprite. IDs 30/37/48
+move `counter_tool` 6→2 (Sonar→Brine); counter tools have no asset, manifest, or
+LUT row, so this implies no new tool asset. The approved T2/T3/T4
+HP/Resolve/Attack exceptions and ID 45 `despair_regen` 12→6 are data/behavior
+values and do not touch assets. T4 rows 42–52 still map exactly to the existing
+bases above (Pressure Perch→icy `tuna00`; Duskcrown/Trenchcrown Kelp→`crab00`),
+so M14's T4 work remains ramp/manifest only. No new base, tool, or weak-point
+schema is needed.
+
+**Boundary.** Exact target-ramp choices remain with M14 Task 0/2; this review
+verifies base coverage and assignment, not the chosen ramp per variant. No
+amendment to the M14 plan or spec is required.
