@@ -40,6 +40,18 @@ Journal `viewed` and legend viewing are UI actions with no phase cost; the simul
 
 **No changes** to save format, RNG semantics, phase rules, audio, or runtime gameplay code. New code is limited to `simfull.zig`, `undtool.zig` flags, tests, fixture/economy mirror, and the M15 tier.
 
+## File Structure
+
+- `examples/z98/undersanded/simfull.zig` — pure full-run policy simulator + `FullReport`.
+- `examples/z98/undersanded/undtool.zig` — `--sim-full`, `--policy`, `--seed`, `--days-cap`, `--report` dispatch.
+- `examples/z98/undersanded/tests/simfull_test.zig` — policy, dead-day, telemetry, completion fixtures.
+- `examples/z98/undersanded/tests/tier_m15_balance.sh` — native tier; nests `tier_m14_assets.sh`.
+- `examples/z98/undersanded/data.z98` — tuning surface only.
+- `examples/z98/undersanded/fallback_rows.zig` — regenerated after any content edit.
+- `examples/z98/undersanded/tests/fixtures/defs_golden.txt` — regenerated with the fallback.
+- `examples/z98/undersanded/tests/fixtures/economy_full.md` — final economy mirror.
+- Affected content/balance tests — update values only, never weaken assertions.
+
 ## Review Focus
 
 - A dumb policy manufactures dead days / slow pacing → exact policy table + 30-day hand trace + second policy control.
@@ -79,9 +91,9 @@ Journal `viewed` and legend viewing are UI actions with no phase cost; the simul
 - Telemetry arrays per `zone[9] × phase[2]`: `encounters`, `empty_pool_phases`, `phases_spent`, `common`, `named`, `rare`, `rare_reachable_locked` (rare row present but `world.available` false or `rareChance == 0`).
 - Materials: `part_income[1..13]` gross parts from fights; `material_income[1..7]` refined materials; `material_spent[1..7]`; keystones 8–12 report-only. No indexing `World.materials` at 8+.
 - Dead days: `dead_days`, `max_gap_phases` (longest run with no reachable encounter).
-- Every telemetry count derives from `encounter.apportion` + `world.available`, not `availableCount` alone.
+- Every telemetry count derives from `encounter.apportion` + `world.available`, not `availableCount` alone. `empty_pool_phases` and the dead-day test use `n > 0 && sum(weights) > 0`.
 
-**Dead-day algorithm:** for each phase, `for z in Z1..Z8: apportion(w,z) has n > 0`; if none, and boss is not eligible, increment `dead_days`. A manufactured one-zone-empty trace must detect a dead day; current zone empty + another zone non-empty is NOT a dead day.
+**Dead-day algorithm:** for each phase, a zone has an opportunity only when `encounter.apportion(w,z)` returns `n > 0` **and** the sum of its returned weights is `> 0` (the same predicate as `rollEncounter`). A rare-only pool with `rareChance == 0` or a full rare lockout is therefore empty, not available. If every Z1–Z8 has no opportunity and boss is not eligible, increment `dead_days`. A manufactured one-zone-empty trace must detect a dead day; current zone empty + another zone non-empty is NOT a dead day.
 
 - [ ] Policy unit tests on a 30-day hand trace plus empty-zone, locked-rare, material-shortage, and cap-hit fixtures. Implement `simfull.zig` + `tests/simfull_test.zig`. PASS. Commit `example(undersanded): full-run simulator`.
 

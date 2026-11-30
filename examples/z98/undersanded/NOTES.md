@@ -4054,7 +4054,7 @@ one empty-phase zone, one reachable-but-locked rare, and one zone with no
 material income.
 
 **Amendment 2 — Task 1 dead-day algorithm pinned (add).** A dead day is a phase
-where `for every Z1–Z8 zone z: encounter.apportion(w, z) returns n == 0`.
+where `for every Z1–Z8 zone z: encounter.apportion(w, z) returns n == 0 or sum(weights) == 0`.
 All Z1–Z8 stay in the denominator even if the policy avoids them; travel itself
 is not an opportunity and no dock action (Rest/Refine/Depart) is. The boss route
 counts only while the boss is actually available (gate open, not yet defeated);
@@ -4102,9 +4102,10 @@ record.
   least one completed seed is explicit proof.
 - **Time:** 1 cycle = 1 day = 2 phases; report days/cycles plus
   `field_phases`. Dead-day telemetry is phase-based.
-- **Dead day:** every reachable Z1–Z8 has no available encounter; all Z1–Z8
-  stay in the denominator even if the policy avoids them; boss only while
-  eligible and never masks a dead day.
+- **Dead day:** every reachable Z1–Z8 has no opportunity (`n > 0` and
+  `sum(weights) > 0`, same as `rollEncounter`); all Z1–Z8 stay in the
+  denominator even if the policy avoids them; boss only while eligible and
+  never masks a dead day.
 - **Telemetry:** per zone/phase encounters, empty-pool phases, phases spent,
   common/named/rare, `rare_reachable_locked`, via `encounter.apportion` +
   `world.available`. Materials 1–7 and parts 8–12 use separate arrays.
