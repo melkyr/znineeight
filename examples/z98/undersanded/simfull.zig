@@ -375,6 +375,10 @@ fn samplePhase(w: *def.World, out: *FullReport, gap: *i32) bool {
     return any or boss_ok;
 }
 
+pub fn samplePhaseForTest(w: *def.World, out: *FullReport, gap: *i32) bool {
+    return samplePhase(w, out, gap);
+}
+
 // The action already advanced `g.world` by N phases. Replay the N phase
 // transitions from the pre-action shadow and sample each one exactly once.
 fn trackPhases(g: *def.GameState, out: *FullReport, gap: *i32, before: *const def.World) void {
@@ -687,8 +691,14 @@ fn selectToolFor(g: *def.GameState, zone: i32) void {
 // ---- Dock pass -----------------------------------------------------------
 
 fn snapshotMaterials(g: *const def.GameState, snap: *[def.MAX_MATERIALS]i32) void {
+    // P40: material slots are ids 1..7 only; never read keystone/hold slots
+    // through World.materials just to snapshot the spend.
     var i: usize = 0;
-    while (i < def.MAX_MATERIALS) : (i += 1) snap[i] = g.world.materials[i];
+    while (i < def.MAX_MATERIALS) : (i += 1) snap[i] = 0;
+    i = @intCast(usize, economy.MAT_CHITIN);
+    while (i <= @intCast(usize, economy.MAT_GLASS)) : (i += 1) {
+        snap[i] = g.world.materials[i];
+    }
 }
 
 fn addMaterialSpend(g: *const def.GameState, before: *const [def.MAX_MATERIALS]i32, out: *FullReport) void {
@@ -701,17 +711,14 @@ fn addMaterialSpend(g: *const def.GameState, before: *const [def.MAX_MATERIALS]i
     }
 }
 
-// CASUAL rests to the boat's full Hull capacity (multiple +40 dock rests if
-// needed); AGGRESSIVE rest is only the <50 one-shot.
+// P40: AGGRESSIVE rests at dock until current Hull reaches
+// min(150, hullMax) before every departure; CASUAL rests to full (report-only
+// control). Each successful dock Rest costs one phase.
 pub fn dockRest(g: *def.GameState, policy: i32, out: *FullReport) void {
-    if (policy == POLICY_AGGRESSIVE) {
-        if (g.world.hull >= 50) return;
-        expedition.restAtDock(g);
-        out.ledger_rest += 1;
-        return;
-    }
     const mx = world.hullMax(&g.world);
-    while (g.world.hull < mx) {
+    var target = mx;
+    if (policy == POLICY_AGGRESSIVE and target > 150) target = 150;
+    while (g.world.hull < target) {
         expedition.restAtDock(g);
         out.ledger_rest += 1;
     }

@@ -550,10 +550,23 @@ fn tCasualRestToFull() bool {
     simfull.initReportForTest(&ar);
     a.world.hull = 10;
     simfull.dockRest(&a, simfull.POLICY_AGGRESSIVE, &ar);
-    if (a.world.hull != 50) return false;
-    if (ar.ledger_rest != 1) return false;
+    if (a.world.hull != world.hullMax(&a.world)) return false;
+    if (ar.ledger_rest != 3) return false;
     simfull.dockRest(&a, simfull.POLICY_AGGRESSIVE, &ar);
-    if (ar.ledger_rest != 1) return false;
+    if (ar.ledger_rest != 3) return false;
+
+    var b: def.GameState = undefined;
+    game.newGame(&b);
+    const bw = &b.world;
+    bw.boat[world.BOAT_HULL] = 3;
+    bw.hull = 10;
+    var br: simfull.FullReport = undefined;
+    simfull.initReportForTest(&br);
+    simfull.dockRest(&b, simfull.POLICY_AGGRESSIVE, &br);
+    if (b.world.hull < 150) return false;
+    if (b.world.hull > world.hullMax(&b.world)) return false;
+    simfull.dockRest(&b, simfull.POLICY_AGGRESSIVE, &br);
+    if (br.ledger_rest != 4) return false;
     return true;
 }
 
@@ -625,6 +638,38 @@ fn tSteelFinsSubdue() bool {
     return true;
 }
 
+// Negative dead-day fixture: the current zone is empty but another eligible
+// zone has a positive-weight opportunity, so the phase is NOT dead.
+fn tCurrentZoneEmptyNotDead() bool {
+    if (!loadBase()) return false;
+    var t = base_tables;
+    makeQuietFixture(&t, false);
+    setPool(&t, 1, world.PHASE_DAY, QUIET_INDEX, 100);
+    setPool(&t, 1, world.PHASE_NIGHT, QUIET_INDEX, 100);
+    setZoneCosts(&t, 1, 1);
+    def.content_override = &t;
+
+    var g: def.GameState = undefined;
+    game.newGame(&g);
+    const w = &g.world;
+    var i: usize = 0;
+    while (i < def.MAX_CREATURES) : (i += 1) w.ready[i] = w.cycle + 1000;
+
+    var r: simfull.FullReport = undefined;
+    simfull.initReportForTest(&r);
+    r.hunts = 1; // accounting has started
+    var gap: i32 = 0;
+    const any = simfull.samplePhaseForTest(w, &r, &gap);
+    def.content_override = null;
+
+    if (!any) return false;
+    if (r.dead_days != 0) return false;
+    if (r.max_gap_phases != 0) return false;
+    if (r.empty_pool_phases[slot(0, w.phase)] <= 0) return false;
+    if (r.empty_pool_phases[slot(1, w.phase)] != 0) return false;
+    return true;
+}
+
 pub fn main(argc: i32, argv: [*][*]u8) void {
     os.initArgs(argc, argv);
     _ = argv;
@@ -638,6 +683,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     report("casual_rest_to_full", tCasualRestToFull());
     report("empty_zone_startup_exempt", tEmptyZoneDeadDay());
     report("post_hunt_dead_day", tPostHuntDeadDay());
+    report("current_zone_empty_not_dead", tCurrentZoneEmptyNotDead());
     report("locked_rare", tLockedRare());
     report("legends_explicit_read", tLegendsRead());
     report("craft_before_refine", tCraftBeforeRefine());
