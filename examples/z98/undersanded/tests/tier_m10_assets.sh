@@ -6,10 +6,11 @@
 #   * run zsp_test (palette + decoder), validate_assets_test (validator) and
 #     the new assets_golden_test with -fsafe -W -osl + build_target.sh linux;
 #     assert exact PASS lines and named cases
-#   * parse the committed assets.man as shell text: exactly 26 A / 12 V / 1 F
-#     rows, the exact A-name and V-ledger order, no other rows, then assert the
-#     binding budgets (indexed, indexed+LUTs, each background, demo RLE disk)
-#     against both manifest figures and the on-disk `.zsp` sizes
+#   * parse the committed assets.man as shell text: exactly 31 A / 12 V / 1 F
+#     rows (temporary M14 Task 1 state), the exact A-name and V-ledger order, no
+#     other rows, then assert the resident-set budget (non-bg A + largest bg,
+#     plus all LUTs) and the demo RLE disk cap on the original 26 A names against
+#     both manifest figures and the on-disk `.zsp` sizes
 #   * build undtool_native.zig and require
 #     `--validate-assets assets/assets.man assets/out` rc 0; a mutated manifest
 #     copy must be rejected (non-vacuity)
@@ -18,7 +19,7 @@
 #     mutated `.zsp` copy must be rejected (non-vacuity)
 #   * require the art golden to be the Task 6 re-pin `0x8e103355` (the nested
 #     M9 tier proves the rendered frame still matches it) and pin the M10
-#     art_test cases (26A/12V decode, one resident background, malformed-V
+#     art_test cases (31A/12V decode, one resident background, malformed-V
 #     fallback) from the nested M9 log
 #   * P19: no committed Python or SVG-converter file under the example and no
 #     Python invocation in this tier
@@ -162,12 +163,25 @@ is_kind() {
     esac
 }
 
+is_demo_a() {
+    case "$1" in
+        eel00|tuna00|crab00|jelly00|barn00|anem00|ray00|squid00|angler00|wrasse00|boss00) return 0 ;;
+        bg_a|bg_b|bg_c|bg_d|bg_dock) return 0 ;;
+        boat00) return 0 ;;
+        fig_merm|fig_angl|fig_krak|flag_pen|flag_ref|flag_trn) return 0 ;;
+        dec_barn|dec_sqid|dec_boss) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
 A_ROWS=0
 V_ROWS=0
 F_ROWS=0
 OTHER_ROWS=0
-INDEXED=0
+NON_BG_INDEXED=0
+BG_AREA_MAX=0
 A_ENC_TOTAL=0
+DEMO_A_ENC_TOTAL=0
 BG_MAX=0
 BG_MAX_NAME=""
 A_NAMES=""
@@ -184,8 +198,18 @@ while IFS=' ' read -r tag f1 f2 f3 f4 f5 f6 extra; do
                 OTHER_ROWS=$((OTHER_ROWS + 1))
                 continue
             fi
-            INDEXED=$((INDEXED + f3 * f4))
+            AREA=$((f3 * f4))
+            if [ "$f2" = "bg" ]; then
+                if [ "$AREA" -gt "$BG_AREA_MAX" ]; then
+                    BG_AREA_MAX=$AREA
+                fi
+            else
+                NON_BG_INDEXED=$((NON_BG_INDEXED + AREA))
+            fi
             A_ENC_TOTAL=$((A_ENC_TOTAL + f5))
+            if is_demo_a "$f1"; then
+                DEMO_A_ENC_TOTAL=$((DEMO_A_ENC_TOTAL + f5))
+            fi
             if [ "$f2" = "bg" ] && [ "$f5" -gt "$BG_MAX" ]; then
                 BG_MAX=$f5
                 BG_MAX_NAME=$f1
@@ -245,6 +269,11 @@ flag_trn
 dec_barn
 dec_sqid
 dec_boss
+bg_z4
+bg_z5
+bg_z6
+bg_z7
+bg_z8
 "
 EXPECTED_V_LEDGER="id2 eel00 6 1
 id3 eel00 6 5
@@ -293,7 +322,7 @@ report_cap() {
     fi
 }
 
-report_num "A rows" "$A_ROWS" 26
+report_num "A rows" "$A_ROWS" 31
 report_num "V rows" "$V_ROWS" 12
 report_num "F rows" "$F_ROWS" 1
 report_num "other/blank manifest rows" "$OTHER_ROWS" 0
@@ -301,26 +330,33 @@ report_eq "A name ledger/order" "$A_NAMES" "$EXPECTED_A_NAMES"
 report_eq "V ledger/order" "$V_LEDGER" "$EXPECTED_V_LEDGER"
 report_eq "F ledger" "$F_LEDGER" "$EXPECTED_F_LEDGER"
 
-LUT_BYTES=$((512 * (A_ROWS + V_ROWS)))
-INDEXED_PLUS_LUT=$((INDEXED + LUT_BYTES))
-INDEXED_MAX=$((1350 * 1024))
+RESIDENT_INDEXED=$((NON_BG_INDEXED + BG_AREA_MAX))
+LUT_BYTES=$((512 * (A_ROWS + V_ROWS) + 3 * 512))
+RESIDENT_TOTAL=$((RESIDENT_INDEXED + LUT_BYTES))
+RESIDENT_INDEXED_MAX=$((1382400))
 ARENA_MAX=$((2 * 1024 * 1024))
 BG_MAX_CAP=$((120 * 1024))
 RLE_MAX=$((400 * 1024))
+FULL_RLE_MAX=$((750 * 1024))
 
-report_num "indexed bytes (sum A w*h)" "$INDEXED" 1128240
-report_num "LUT bytes (512*(A+V))" "$LUT_BYTES" 19456
-report_num "indexed + LUT bytes" "$INDEXED_PLUS_LUT" 1147696
-report_num "manifest A encoded total" "$A_ENC_TOTAL" 62956
-report_num "largest background encoded" "$BG_MAX" 6044
-report_eq "largest background name" "$BG_MAX_NAME" "bg_d"
-report_cap "indexed" "$INDEXED" "$INDEXED_MAX"
-report_cap "indexed + LUTs" "$INDEXED_PLUS_LUT" "$ARENA_MAX"
+report_num "non-bg indexed bytes" "$NON_BG_INDEXED" 168240
+report_num "largest background area" "$BG_AREA_MAX" 192000
+report_num "resident indexed bytes (non-bg + largest bg)" "$RESIDENT_INDEXED" 360240
+report_num "LUT bytes (512*(A+V)+3*512)" "$LUT_BYTES" 23552
+report_num "resident indexed + LUT bytes" "$RESIDENT_TOTAL" 383792
+report_num "manifest A encoded total" "$A_ENC_TOTAL" 89866
+report_num "demo A encoded total (original 26)" "$DEMO_A_ENC_TOTAL" 62956
+report_num "largest background encoded" "$BG_MAX" 8228
+report_eq "largest background name" "$BG_MAX_NAME" "bg_z4"
+report_cap "resident indexed" "$RESIDENT_INDEXED" "$RESIDENT_INDEXED_MAX"
+report_cap "resident indexed + LUTs" "$RESIDENT_TOTAL" "$ARENA_MAX"
 report_cap "each background encoded" "$BG_MAX" "$BG_MAX_CAP"
-report_cap "demo RLE disk (manifest)" "$A_ENC_TOTAL" "$RLE_MAX"
+report_cap "demo RLE disk (manifest, original 26)" "$DEMO_A_ENC_TOTAL" "$RLE_MAX"
+report_cap "full RLE disk (manifest)" "$A_ENC_TOTAL" "$FULL_RLE_MAX"
 
 FILES=0
 DISK_TOTAL=0
+DISK_DEMO_TOTAL=0
 DISK_BG_MAX=0
 DISK_BG_MAX_NAME=""
 for f in "$ASSET_OUT"/*.zsp; do
@@ -330,8 +366,11 @@ for f in "$ASSET_OUT"/*.zsp; do
     DISK_TOTAL=$((DISK_TOTAL + sz))
     name="${f##*/}"
     name="${name%.zsp}"
+    if is_demo_a "$name"; then
+        DISK_DEMO_TOTAL=$((DISK_DEMO_TOTAL + sz))
+    fi
     case "$name" in
-        bg_a|bg_b|bg_c|bg_d|bg_dock)
+        bg_a|bg_b|bg_c|bg_d|bg_dock|bg_z4|bg_z5|bg_z6|bg_z7|bg_z8)
             if [ "$sz" -gt "$DISK_BG_MAX" ]; then
                 DISK_BG_MAX=$sz
                 DISK_BG_MAX_NAME=$name
@@ -339,11 +378,13 @@ for f in "$ASSET_OUT"/*.zsp; do
             ;;
     esac
 done
-report_num "committed .zsp files" "$FILES" 26
-report_num "on-disk RLE total" "$DISK_TOTAL" 62956
-report_num "on-disk largest background" "$DISK_BG_MAX" 6044
-report_eq "on-disk largest background name" "$DISK_BG_MAX_NAME" "bg_d"
-report_cap "on-disk RLE total" "$DISK_TOTAL" "$RLE_MAX"
+report_num "committed .zsp files" "$FILES" 31
+report_num "on-disk RLE total" "$DISK_TOTAL" 89866
+report_num "on-disk demo RLE total (original 26)" "$DISK_DEMO_TOTAL" 62956
+report_num "on-disk largest background" "$DISK_BG_MAX" 8228
+report_eq "on-disk largest background name" "$DISK_BG_MAX_NAME" "bg_z4"
+report_cap "on-disk demo RLE total" "$DISK_DEMO_TOTAL" "$RLE_MAX"
+report_cap "on-disk full RLE total" "$DISK_TOTAL" "$FULL_RLE_MAX"
 report_cap "on-disk each background" "$DISK_BG_MAX" "$BG_MAX_CAP"
 
 # ---------------------------------------------------------------------------
@@ -519,7 +560,7 @@ fi
 # Pin the M10 art_test cases the tier relies on, using the nested M9 log (the
 # M9 tier itself is unchanged).
 M10_ART_LOG="$OUT/m9/art_test/run.log"
-for c in assets_manifest_decode_26a_12v background_one_resident_slot \
+for c in assets_manifest_decode_31a_12v background_one_resident_slot \
     assets_missing_fallback_deterministic assets_malformed_v_manifest_falls_back; do
     require_case "$M10_ART_LOG" "$c"
 done

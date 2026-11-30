@@ -696,31 +696,32 @@ fn tBackgroundResidency() bool {
     if (!assets.load(ASSETS_DIR)) return false;
     if (assets.backgroundLoaded()) return false;
 
-    const s0 = assets.ensureBackgroundZone(0) orelse return false;
-    if (!assets.backgroundLoaded()) return false;
-    const buf = s0.idx;
-    const h0 = spriteHash(s0);
-    if (spriteHash(assets.ensureBackgroundZone(99) orelse return false) != h0) {
-        return false;
+    const zones = [9]i32{ 0, 1, 2, 3, 4, 5, 6, 7, 8 };
+    var hashes: [9]u32 = undefined;
+    var buf: [*]const u8 = undefined;
+
+    var z: usize = 0;
+    while (z < zones.len) : (z += 1) {
+        const s = assets.ensureBackgroundZone(zones[z]) orelse return false;
+        if (!assets.backgroundLoaded()) return false;
+        if (z == 0) {
+            buf = s.idx;
+            if (spriteHash(assets.ensureBackgroundZone(99) orelse return false) != spriteHash(s)) {
+                return false;
+            }
+        } else if (s.idx != buf) {
+            return false;
+        }
+        const h = spriteHash(s);
+        var k: usize = 0;
+        while (k < z) : (k += 1) {
+            if (hashes[k] == h) return false;
+        }
+        hashes[z] = h;
     }
 
-    const s1 = assets.ensureBackgroundZone(1) orelse return false;
-    if (s1.idx != buf) return false;
-    const h1 = spriteHash(s1);
-    if (h1 == h0) return false;
-
-    const s2 = assets.ensureBackgroundZone(2) orelse return false;
-    if (s2.idx != buf) return false;
-    const h2 = spriteHash(s2);
-    if (h2 == h0 or h2 == h1) return false;
-
-    const s8 = assets.ensureBackgroundZone(8) orelse return false;
-    if (s8.idx != buf) return false;
-    const h8 = spriteHash(s8);
-    if (h8 == h0 or h8 == h1 or h8 == h2) return false;
-
     const s0b = assets.ensureBackgroundZone(0) orelse return false;
-    return s0b.idx == buf and spriteHash(s0b) == h0;
+    return s0b.idx == buf and spriteHash(s0b) == hashes[0];
 }
 
 fn ensureMalDir(path: []const u8) void {
@@ -892,7 +893,7 @@ pub fn main() void {
     report("tween_equal_samples", tTweenEqualSamples());
     report("msg_line_parity_all_ids", tMsgLineParity());
     report("modal_help_deterministic", tModalHelpDeterministic());
-    report("assets_manifest_decode_26a_12v", tAssetsDecode());
+    report("assets_manifest_decode_31a_12v", tAssetsDecode());
     report("background_one_resident_slot", tBackgroundResidency());
     report("assets_missing_fallback_deterministic", tAssetsMissingFallback());
     report("assets_malformed_v_manifest_falls_back", tMalformedVManifestFallsBack());

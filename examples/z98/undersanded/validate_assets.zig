@@ -19,7 +19,7 @@ const text_scan = @import("text_scan.zig");
 
 pub const KEY_INDEX: u8 = 255;
 
-pub const A_COUNT: usize = 26;
+pub const A_COUNT: usize = 31;
 pub const V_COUNT: usize = 12;
 
 const HEADER_BYTES: usize = 16;
@@ -31,9 +31,8 @@ const ASSET_FILE_MAX: usize = 512 * 1024;
 const MAX_V_ROWS: usize = 32;
 const MAX_LINE: usize = 512;
 
-// Budgets (M10 binding): indexed = sum(w*h) over the 26 A rows; indexed + LUTs
-// = 512*(A+V); each background encoded <= 120 KB; demo RLE disk <= 400 KB.
-const INDEXED_MAX: i32 = 1350 * 1024;
+// Budgets (M14 D2): resident set = non-bg A + largest bg + 512*(A+V) + 3*512 LUTs; each bg <=120 KB; demo RLE <=400 KB.
+const RESIDENT_INDEXED_MAX: i32 = 1382400;
 const ARENA_MAX: i32 = 2 * 1024 * 1024;
 const BG_MAX: i32 = 120 * 1024;
 const RLE_MAX: i32 = 400 * 1024;
@@ -103,6 +102,8 @@ pub const EXPECTED_A: [A_COUNT]AssetSpec = [A_COUNT]AssetSpec{
     AssetSpec{ .name = "dec_barn", .kind = .overlay, .w = 64, .h = 64, .allowed_ramps = "0,10" },
     AssetSpec{ .name = "dec_sqid", .kind = .overlay, .w = 64, .h = 64, .allowed_ramps = "0,13" },
     AssetSpec{ .name = "dec_boss", .kind = .overlay, .w = 64, .h = 64, .allowed_ramps = "0,2,14" },
+    AssetSpec{ .name = "bg_z4", .kind = .bg, .w = 640, .h = 300, .allowed_ramps = "1,3,12,15" }, AssetSpec{ .name = "bg_z5", .kind = .bg, .w = 640, .h = 300, .allowed_ramps = "0,4,8,14" }, AssetSpec{ .name = "bg_z6", .kind = .bg, .w = 640, .h = 300, .allowed_ramps = "0,1,10,14" },
+    AssetSpec{ .name = "bg_z7", .kind = .bg, .w = 640, .h = 300, .allowed_ramps = "0,5,9,11" }, AssetSpec{ .name = "bg_z8", .kind = .bg, .w = 640, .h = 300, .allowed_ramps = "0,6,7,13" },
 };
 
 pub const ExpectedV = struct {
@@ -556,17 +557,15 @@ pub fn validateManifest(man: []const u8, assets_dir: []const u8) ValidateErr {
         if (def_count[d] != 1) return .BadLedger;
     }
 
-    var indexed: i32 = 0;
+    var non_bg: i32 = 0; var largest_bg: i32 = 0;
     i = 0;
     while (i < A_COUNT) : (i += 1) {
-        const w: i32 = @intCast(i32, EXPECTED_A[i].w);
-        const h: i32 = @intCast(i32, EXPECTED_A[i].h);
-        indexed += w * h;
+        const area = @intCast(i32, EXPECTED_A[i].w) * @intCast(i32, EXPECTED_A[i].h);
+        if (EXPECTED_A[i].kind == .bg) { if (area > largest_bg) largest_bg = area; } else { non_bg += area; }
     }
-    const luts: i32 = @intCast(i32, PALETTE_BYTES) * @intCast(i32, A_COUNT + V_COUNT);
-    if (indexed > INDEXED_MAX) return .Budget;
-    if (indexed + luts > ARENA_MAX) return .Budget;
-    if (encoded_total > RLE_MAX) return .Budget;
+    const resident = non_bg + largest_bg;
+    const luts = @intCast(i32, PALETTE_BYTES) * @intCast(i32, A_COUNT + V_COUNT) + 3 * @intCast(i32, PALETTE_BYTES);
+    if (resident > RESIDENT_INDEXED_MAX or resident + luts > ARENA_MAX or encoded_total > RLE_MAX) return .Budget;
     return .Ok;
 }
 

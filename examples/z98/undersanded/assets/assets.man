@@ -24,6 +24,11 @@ A flag_trn overlay 64 64 1356 0,6,10
 A dec_barn overlay 64 64 1196 0,10
 A dec_sqid overlay 64 64 1532 0,13
 A dec_boss overlay 64 64 1348 0,2,14
+A bg_z4 bg 640 300 8228 1,3,12,15
+A bg_z5 bg 640 300 4110 0,4,8,14
+A bg_z6 bg 640 300 3608 0,1,10,14
+A bg_z7 bg 640 300 6700 0,5,9,11
+A bg_z8 bg 640 300 4264 0,6,7,13
 V id2 eel00 6 1
 V id3 eel00 6 5
 V id5 tuna00 7 14

@@ -3878,3 +3878,47 @@ Wine/X11 was used.
 existing bases in `assets.man`; no new base silhouette and no per-creature
 overlay is introduced. `bg_z4`–`bg_z8` are new backgrounds (A rows), not
 creature bases or creature overlays; boat cosmetic overlays stay separate.
+
+## M14 Task 1 — Z4–Z8 backgrounds + resident budget
+
+**Scope:** code/assets only for the five new zone backgrounds. Temporary ledger
+is **31 A / 12 V / 1 F** (`bg_z4..bg_z8` at A indices 26–30; `A_BOAT=16` and
+`A_OVERLAY_FIRST=17` unchanged; existing indices 0–25 unchanged). No T2–T4 V
+rows, no plan/spec/data/content edit, no new bases/overlays.
+
+**Zone bindings.** `bgIndexForZone`: 3→`bg_z4` (Kelp Basin), 4→`bg_z5` (The
+Shelf), 5→`bg_z6` (Wreck Line), 6→`bg_z7` (The Hollow), 7→`bg_z8` (The
+Trench); 0/1/2/8/default keep `bg_a`/`bg_b`/`bg_c`/`bg_d`/`bg_a`.
+`isBackgroundA` explicitly includes both 11–15 and 26–30 (the new rows are not
+contiguous with the demo backgrounds).
+
+**Authored backgrounds.** Five 640×300 banded SVGs under `assets/`, converted
+1:1 with the transitory/uncommitted host converter (P19) into `assets/out/`.
+All are palette-locked, `crispEdges`, gradient/opacity/text/filter-free, and
+≤8 colours (the Z98 validator checks key/colour/ramp/canonical-RLE):
+
+| Name | Zone identity | Colours | Encoded |
+| :--- | :--- | --: | --: |
+| `bg_z4` | Kelp Basin | 7 | 8,228 B |
+| `bg_z5` | The Shelf | 8 | 4,110 B |
+| `bg_z6` | Wreck Line | 8 | 3,608 B |
+| `bg_z7` | The Hollow | 7 | 6,700 B |
+| `bg_z8` | The Trench | 7 | 4,264 B |
+
+No converter/Python is committed; `TIER_M10` re-asserts the P19 absence. The
+five decoded backgrounds hash distinctly; `background_one_resident_slot`
+walks dock→Z1→…→Z8, requires one pixel buffer for every zone and a return to
+`bg_a`.
+
+**Resident budget (D2, now in validator + tier).** `non-bg A = 168,240`;
+largest bg = 192,000; `resident_indexed = 360,240 ≤ 1,382,400`;
+`all_lut_bytes = 512*(31+12) + 3*512 = 23,552`;
+`resident_total = 383,792 ≤ 2,097,152`. Full manifest A RLE = 89,866 B; demo
+subset (original 26 A names) = 62,956 B; largest background encoded = 8,228 B
+(`bg_z4`) ≤ 120 KB. The old "sum every A row" formula is retired.
+
+**Evidence.** `TIER_M10 PASS 77 passed / 0 failed` (nested `TIER_M9 PASS 67/0`
+and `QUALITY_SMELLS PASS`), and `TIER_M13 PASS 158 passed / 0 failed` (nested
+`M13_SIM PASS 107/0`), both with `/tmp/seed151_build/zig1_5_clean`, native only
+(no Wine/X11). Commit `example(undersanded): Z4-Z8 backgrounds + resident
+budget`.
