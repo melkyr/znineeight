@@ -4333,3 +4333,14 @@ change. Add report fields for: missing journal def ids, unowned tool ids,
 materials/parts below remaining upgrade/tool needs, current boat tiers, and the
 first unmet completion condition. Run one AGGRESSIVE seed far enough to identify
 the blocker; no Task 2 tuning.
+
+### M15 target-rotation ruling P41 (user-approved)
+
+- If a missing journal def is available in an eligible Z1–Z8 with positive
+  opportunity, choose such a zone with the fewest recorded encounters. Rotate;
+  do not camp one rare zone (the seed-0 blocker camped Z8).
+- If no missing journal target is currently available, use needed upgrade/tool
+  drops, then cost order.
+- If a missing def's zone is blocked by the safety band, prioritize the
+  parts/tools that raise the band.
+- No gameplay/data changes; Task 2 remains unstarted.
