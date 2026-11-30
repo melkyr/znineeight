@@ -4314,3 +4314,14 @@ Generated-file chain (all derived from `data.z98`, committed, byte-checked):
 - Boss readiness uses current `World.hull >= 150`, not `hullMax`.
 - Dead-day accounting starts at the first Hunt. Pre-Hunt phases are exempt and
   tracked as `startup_dead_exempt`; every post-Hunt phase is sampled.
+
+### M15 completion-policy ruling P40 (user-approved 1A + 2A)
+
+- **AGGRESSIVE** rests at dock until current Hull reaches `min(150, hullMax)`
+  before every departure. It is the mandatory completion and S3 policy; every
+  AGGRESSIVE seed must reach 100%.
+- **CASUAL** is a report-only control. Its one-fight-per-trip pacing is
+  intentionally slow and does not gate S3 or the tier.
+- `snapshotMaterials` reads only `World.materials[1..7]`.
+- Add the missing negative dead-day fixture: current zone empty + another zone
+  non-empty is NOT a dead day.

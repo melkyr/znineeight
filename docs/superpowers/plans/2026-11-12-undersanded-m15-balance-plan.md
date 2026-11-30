@@ -26,7 +26,7 @@ Journal `viewed` and legend viewing are UI actions with no phase cost; the simul
 
 **Release/Sell policy (binding).** On every Subdue: **Release if the creature is a rare; Sell if it is a common or Named.** Both choices keep the parts (`expedition.resolveSubdueChoice`); no recipe reservation changes this policy. Rare release is the showcase loop.
 
-**No censoring (binding).** The full run starts at `newGame` and every sweep seed must reach 100% by real mechanics. `days_cap` is a safety stop, not a valid result: a cap hit is an incomplete run → STOP-present, never a median sample. At least one completed seed must be recorded as explicit proof; for S3, every seed used in the median must complete.
+**No censoring (binding).** The full run starts at `newGame`. **AGGRESSIVE is the completion/S3 policy:** every sweep seed must reach 100% by real mechanics. `days_cap` is a safety stop, not a valid result: an AGGRESSIVE cap hit is incomplete → STOP-present, never a median sample. **CASUAL is a report-only control**: report its completion/cap status, but it does not gate S3 or the tier (its one-fight-per-trip pacing is intentionally slow).
 
 **Time units.** 1 cycle = 1 day = 2 phases (spec §5). Report both `cycles`/`days` and `field_phases`; all pacing targets use days. Dead-day telemetry is phase-based.
 
@@ -83,8 +83,8 @@ Journal `viewed` and legend viewing are UI actions with no phase cost; the simul
 - **Zone safety band:** `zoneBand(0..2)=1`, `(3..4)=2`, `(5..6)=3`, `(7)=4`; a zone is eligible only when `zoneBand <= min(boat[Hull]+1, 4)`.
 - **Goal-aware target:** among eligible Z1–Z8 with a positive-weight opportunity, prefer zones with at least one unseen available creature; else zones with a drop needed by a remaining upgrade/tool; else cost order. Tool recipes count as needs. Boss only when gate open, boss undefeated, **current `world.hull >= 150`**, all non-boss journal entries unlocked, and all five axes T3.
 - **Needed subdue:** when the current creature's Subdue table contains a part the player still needs and stock is below need, take the Subdue route (Attempt on modal), even if kill is shorter. This covers Tunisteel → Steel Fins.
-- `AGGRESSIVE`: highest `travelCostForZone` among eligible target zones; hunt until `maxFights` exhausted or no encounter; surface when exhausted or `Hull <= 25`; at dock Rest only when `Hull < 50`.
-- `CASUAL`: lowest `travelCostForZone` among eligible target zones; hunt one fight then surface; surface when `Hull <= 50`; rest at dock to full before departing.
+- `AGGRESSIVE`: highest `travelCostForZone` among eligible target zones; hunt until `maxFights` exhausted or no encounter; surface when exhausted or `Hull <= 25`; at dock rest until current Hull reaches `min(150, hullMax)` before every departure. This is the completion/S3 policy.
+- `CASUAL`: lowest `travelCostForZone` among eligible target zones; hunt one fight then surface; surface when `Hull <= 50`; rest at dock to full before departing. Report-only control.
 - **Tool:** boss → Steel Plate; otherwise the counter tool of the first available target in the chosen zone (fallback Steel Plate).
 - **Legends:** perform an explicit no-cost legends read at the first dock; it is not inferred from journal completion.
 - **Startup exemption (P39-B):** dead-day accounting starts at the first Hunt. Phases before the first Hunt are not counted; if any had no opportunity, record `startup_dead_exempt=1`.
@@ -103,20 +103,20 @@ Journal `viewed` and legend viewing are UI actions with no phase cost; the simul
 **Dead-day algorithm:** after the first Hunt, for each phase a zone has an opportunity only when `encounter.apportion(w,z)` returns `n > 0` **and** the sum of its returned weights is `> 0` (the same predicate as `rollEncounter`). A rare-only pool with `rareChance == 0` or a full rare lockout is therefore empty, not available. If every Z1–Z8 has no opportunity and boss is not eligible, increment `dead_days`. Pre-first-Hunt phases are exempt (P39-B) and tracked by `startup_dead_exempt`. A manufactured one-zone-empty trace must detect a dead day; current zone empty + another zone non-empty is NOT a dead day.
 
 - [ ] Apply the one approved runtime fix in `expedition.postFight` (boss defeat branch): set the `cosmetics_unlocked` bits for every `CosmeticRow.unlock == UNLOCK_DERELICT`. Add a boss-defeat test. Commit `fix(undersanded): unlock Derelict cosmetics on defeat`.
-- [ ] Implement the P38/P39 prepared expedition policy: zone safety band, goal-aware target preference including tool recipes, needed-keystone Subdue, current-Hull boss readiness, per-zone counter tool, explicit legends read, Craft-before-Refine, startup dead-day exemption, and per-phase telemetry sampling. Fix CASUAL rest-to-full. No runtime gameplay changes beyond P37.
+- [ ] Implement the P38/P39/P40 prepared expedition policy: zone safety band, goal-aware target preference including tool recipes, needed-keystone Subdue, current-Hull boss readiness, per-zone counter tool, explicit legends read, Craft-before-Refine, startup dead-day exemption, and per-phase telemetry sampling. AGGRESSIVE rests to `min(150, hullMax)` before every departure. Fix `snapshotMaterials` to read only 1–7; add the missing "current zone empty + another non-empty is not a dead day" fixture. No runtime gameplay changes beyond P37.
 - [ ] Policy unit tests on a 30-day hand trace plus empty-zone, locked-rare, material-shortage, and cap-hit fixtures. Implement `simfull.zig` + `tests/simfull_test.zig`. PASS. Commit `example(undersanded): full-run simulator`.
 
 ### Task 2: Measure + tune
 
-- [ ] Run both policies for **seeds 0–15** with a high `days_cap`; every seed must reach 100%. Any cap hit = STOP-present (no median, no silent censor).
-- [ ] Report medians + bands, per-policy; use common-random-numbers for before/after tuning comparisons.
+- [ ] Run AGGRESSIVE for **seeds 0–15** with a high `days_cap`; every seed must reach 100%. Any cap hit = STOP-present (no median, no silent censor). Run CASUAL as report-only control; record its completion/cap without gating.
+- [ ] Report AGGRESSIVE medians + bands for S3; report CASUAL separately as a control. Use common-random-numbers for before/after tuning comparisons.
 - [ ] Compare to §17 priors: boat ~3 weeks focused (dock/refine phases included), 100% ≈3 months. Outside ±15% after in-band tuning → STOP-present (tune harder vs redefine target = user call).
 - [ ] Tune only `data.z98`; regenerate `fallback_rows.zig` and `defs_golden.txt`; update content tests without weakening. In-band: encounter weights, sale prices, drop counts. Spec-fixed values untouched. Stale M3 levers are not “tuned”: rare subdue 65 and surge 25% are already landed.
 - [ ] After every batch re-run `TIER_M14`; record before/after in NOTES. Commit `example(undersanded): balance tuning pass`.
 
 ### Task 3: S3 playtime target + arithmetic close
 
-- [ ] S3 = median days-to-100 among completed seeds, citing policy + seed set. It includes boss/journal/legends and boat/cosmetics.
+- [ ] S3 = median days-to-100 for **AGGRESSIVE** among completed seeds 0–15. It includes boss/journal/legends and boat/cosmetics. CASUAL is cited only as a control.
 - [ ] `economy_full.md` matches sim within stated tolerance (111 materials + Steel Fins ×2; positive income for materials 1–7; keystones report-only).
 - [ ] §21.3 per-tier action gates + boss Armor rerun recorded. A completed 100% trace is printed in NOTES; arithmetic alone is not proof.
 - [ ] Update S3 TBD disposition. Commit `example(undersanded): playtime target + economy close`.
@@ -124,12 +124,12 @@ Journal `viewed` and legend viewing are UI actions with no phase cost; the simul
 ### Task 4: `tier_m15_balance.sh`
 
 - [ ] Nest `TIER_M14`; require `TIER_M14 PASS` plus nested M13/M12/M10/M13_SIM summaries.
-- [ ] Run both policies, seeds 0–15: every seed `completed=1`; cap hit fails; dead days 0; hand-traced manufactured dead day detected.
+- [ ] Run AGGRESSIVE seeds 0–15: every seed `completed=1`; cap hit fails; dead days 0; hand-traced manufactured dead day detected and the current-zone-empty/other-zone-nonempty case is not dead. Run CASUAL report-only.
 - [ ] Per-zone telemetry present; every material 1–7 positive income; keystones report-only; no unobtainable source.
-- [ ] Boat/cosmetics/100% medians within ±15% of targets; fight gates ≤12/12/14/15; boss ≥50%/≥90%; max-gap reported.
+- [ ] AGGRESSIVE boat/cosmetics/100% medians within ±15% of targets; fight gates ≤12/12/14/15; boss ≥50%/≥90%; max-gap reported. CASUAL control reported separately.
 - [ ] Non-vacuous mutation checks. PASS. Commit `example(undersanded): M15 balance tier`.
 
-**Gate:** actual 100% completion by mechanics on every sweep seed; economy arithmetic closes; no dead days; no unobtainable material; S3 recorded.
+**Gate:** actual 100% completion by mechanics on every AGGRESSIVE sweep seed; economy arithmetic closes; no dead days; no unobtainable material; S3 recorded. CASUAL is report-only.
 
 ### Task 5: Next-milestone amendment review (M16)
 
