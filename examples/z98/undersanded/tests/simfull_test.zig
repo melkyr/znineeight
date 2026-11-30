@@ -730,7 +730,7 @@ fn tDiagnosticsReportOnly() bool {
     return true;
 }
 
-// P41 rotation: missing-journal zones are chosen by fewest recorded
+// P41 rotation: missing-journal zones are chosen by fewest current-phase
 // encounters, not by cost, so a high-encounter Z8 does not get camped.
 fn tMissingJournalRotation() bool {
     if (!loadBase()) return false;
@@ -845,6 +845,60 @@ fn tMissingDefBlockedByBand() bool {
     return z == 0; // Hull-drop zone, not the tool-drop zone 1 (nor blocked Z8)
 }
 
+// P41 correction: a mixed zone (heavy one phase, light the other) must rotate
+// on the CURRENT phase count. A night-only missing def picks its light night;
+// a day-only missing def picks its light day, even when the other phase is
+// heavily camped.
+fn tPerPhaseRotation() bool {
+    if (!loadBase()) return false;
+    var t = base_tables;
+    makeQuietFixture(&t, false);
+    var d1 = quietDef(&t.defs[1], false);
+    t.defs[1] = d1;
+    t.def_count = 2;
+    setZoneCosts(&t, 1, 1);
+    def.content_override = &t;
+
+    var g: def.GameState = undefined;
+    game.newGame(&g);
+    const w = &g.world;
+    w.boat[world.BOAT_HULL] = 3;
+    w.cycle = 1; // make cycle-0 defs available at Night too
+    var out: simfull.FullReport = undefined;
+    simfull.initReportForTest(&out);
+
+    // Night-only missing defs. Zone 0: heavy day, light night. Zone 1: light
+    // day, heavy night. Under a zone-total key zone 1 would win; per-phase
+    // night picks zone 0.
+    clearEncounters(&t);
+    setPool(&t, 0, world.PHASE_NIGHT, QUIET_INDEX, 100);
+    setPool(&t, 1, world.PHASE_NIGHT, 1, 100);
+    w.phase = world.PHASE_NIGHT;
+    out.encounters[slot(0, world.PHASE_DAY)] = 100;
+    out.encounters[slot(0, world.PHASE_NIGHT)] = 0;
+    out.encounters[slot(1, world.PHASE_DAY)] = 10;
+    out.encounters[slot(1, world.PHASE_NIGHT)] = 50;
+    const z0 = simfull.chooseZone(&g, &out, simfull.POLICY_AGGRESSIVE);
+    if (z0 != 0) {
+        def.content_override = null;
+        return false;
+    }
+
+    // Day-only missing defs. Same mixed counts inverted: per-phase day picks
+    // zone 0 (0 day encounters) while a zone-total key would pick zone 1.
+    clearEncounters(&t);
+    setPool(&t, 0, world.PHASE_DAY, QUIET_INDEX, 100);
+    setPool(&t, 1, world.PHASE_DAY, 1, 100);
+    w.phase = world.PHASE_DAY;
+    out.encounters[slot(0, world.PHASE_DAY)] = 0;
+    out.encounters[slot(0, world.PHASE_NIGHT)] = 100;
+    out.encounters[slot(1, world.PHASE_DAY)] = 50;
+    out.encounters[slot(1, world.PHASE_NIGHT)] = 10;
+    const z = simfull.chooseZone(&g, &out, simfull.POLICY_AGGRESSIVE);
+    def.content_override = null;
+    return z == 0;
+}
+
 pub fn main(argc: i32, argv: [*][*]u8) void {
     os.initArgs(argc, argv);
     _ = argv;
@@ -856,6 +910,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     report("boss_readiness", tBossReadiness());
     report("target_preference", tTargetPreference());
     report("missing_journal_rotation", tMissingJournalRotation());
+    report("per_phase_rotation", tPerPhaseRotation());
     report("tunisteel_targeting", tTunisteelTargeting());
     report("missing_def_blocked_by_band", tMissingDefBlockedByBand());
     report("casual_rest_to_full", tCasualRestToFull());

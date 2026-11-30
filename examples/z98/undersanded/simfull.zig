@@ -718,11 +718,6 @@ fn hullNeedMask(g: *const def.GameState, mask: *[def.MAX_PARTS]i32) void {
     }
 }
 
-fn encounterCount(out: *const FullReport, zone: i32) i32 {
-    return out.encounters[slot(zone, world.PHASE_DAY)] +
-        out.encounters[slot(zone, world.PHASE_NIGHT)];
-}
-
 fn betterZone(policy: i32, z: i32, cost: i32, best: i32, best_cost: i32) bool {
     if (best < 0) return true;
     if (policy == POLICY_AGGRESSIVE) {
@@ -812,7 +807,9 @@ pub fn chooseZone(g: *def.GameState, out: *const FullReport, policy: i32) i32 {
         while (z < BOSS_ZONE) : (z += 1) {
             const zu: usize = @intCast(usize, z);
             if (!opp[zu] or missing[zu] <= 0) continue;
-            const enc = encounterCount(out, z);
+            // P41 correction: rotate on the current phase's recorded
+            // encounters, not the zone's day+night total.
+            const enc = out.encounters[slot(z, g.world.phase)];
             const cost = zoneCost(g, z);
             var take = false;
             if (best < 0) {
