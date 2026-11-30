@@ -38,7 +38,7 @@ Journal `viewed` and legend viewing are UI actions with no phase cost; the simul
 
 **Regression.** Task 0 and every post-tuning re-run use `tests/tier_m14_assets.sh` (nests M13 → M12 → M10.1 → M10 → … → M1), not `TIER_M13` alone. Task 4 nests `TIER_M14` and requires its PASS summaries. Baseline is `TIER_M14 PASS 103/0`.
 
-**No changes** to save format, RNG semantics, phase rules, audio, or general runtime gameplay code. New code is limited to `simfull.zig`, `undtool.zig` flags, tests, fixture/economy mirror, and the M15 tier. **One approved runtime exception (P37):** a boss defeat must unlock the three cosmetics whose `CosmeticRow.unlock == UNLOCK_DERELICT` (condition 4) by setting their bits in `World.cosmetics_unlocked`; nothing else in runtime changes. The policy table remains literal cost-only — no gear-band gating, no goal-aware zone filtering.
+**No changes** to save format, RNG semantics, phase rules, audio, or general runtime gameplay code. New code is limited to `simfull.zig`, `undtool.zig` flags, tests, fixture/economy mirror, and the M15 tier. **One approved runtime exception (P37):** a boss defeat must unlock the three cosmetics whose `CosmeticRow.unlock == UNLOCK_DERELICT` (condition 4) by setting their bits in `World.cosmetics_unlocked`; nothing else in runtime changes. The simulator uses the **prepared expedition policy** in P38; it is tooling, not gameplay.
 
 ## File Structure
 
@@ -78,10 +78,15 @@ Journal `viewed` and legend viewing are UI actions with no phase cost; the simul
 - `pub fn simFull(days_cap: i32, seed: u32, policy: i32, out: *FullReport) void;`
 - `FullReport` flat, explicit fields; no floats, no arrays returned (D25).
 
-**Policy table (binding):**
+**Policy table (binding, P38 prepared expedition policy):**
 - Both: fight policy = §25.9 prepared; Subdue → Release rare / Sell common+Named; economy pass at dock in order Refine → Upgrade → Craft → Buy → Select tool → Rest → Depart; one pass per visit; refusals skipped; max 1 dock economy pass per visit.
-- `AGGRESSIVE`: choose the highest-cost Z1–Z8 with an available encounter (D only when gate open and undefeated); hunt until `maxFights` exhausted or no encounter; surface when exhausted or `Hull <= 25`; at dock Rest only when `Hull < 50`.
-- `CASUAL`: choose the lowest-cost Z1–Z8 with an available encounter; hunt one fight then surface; surface when `Hull <= 50`; Rest at dock to full before departing.
+- **Zone safety band:** `zoneBand(0..2)=1`, `(3..4)=2`, `(5..6)=3`, `(7)=4`; a zone is eligible only when `zoneBand <= min(boat[Hull]+1, 4)`.
+- **Goal-aware target:** among eligible Z1–Z8 with a positive-weight opportunity, prefer zones with at least one unseen available creature; else zones with a drop needed by a remaining upgrade/tool; else cost order. Boss only when gate open, boss undefeated, `Hull >= 150`, all non-boss journal entries unlocked, and all five axes T3.
+- `AGGRESSIVE`: highest `travelCostForZone` among eligible target zones; hunt until `maxFights` exhausted or no encounter; surface when exhausted or `Hull <= 25`; at dock Rest only when `Hull < 50`.
+- `CASUAL`: lowest `travelCostForZone` among eligible target zones; hunt one fight then surface; surface when `Hull <= 50`; rest at dock to full before departing.
+- **Tool:** boss → Steel Plate; otherwise the counter tool of the first available target in the chosen zone (fallback Steel Plate).
+- **Legends:** perform an explicit no-cost legends read at the first dock; it is not inferred from journal completion.
+- **Phase sampling:** evaluate opportunity/dead-day/empty-pool for every Z1–Z8 on every phase transition (and once at start), not only at dock or current node.
 - If no zone has an encounter: report an empty phase, advance one phase, retry; never treat Rest as an opportunity.
 
 **Report fields:**
@@ -96,7 +101,7 @@ Journal `viewed` and legend viewing are UI actions with no phase cost; the simul
 **Dead-day algorithm:** for each phase, a zone has an opportunity only when `encounter.apportion(w,z)` returns `n > 0` **and** the sum of its returned weights is `> 0` (the same predicate as `rollEncounter`). A rare-only pool with `rareChance == 0` or a full rare lockout is therefore empty, not available. If every Z1–Z8 has no opportunity and boss is not eligible, increment `dead_days`. A manufactured one-zone-empty trace must detect a dead day; current zone empty + another zone non-empty is NOT a dead day.
 
 - [ ] Apply the one approved runtime fix in `expedition.postFight` (boss defeat branch): set the `cosmetics_unlocked` bits for every `CosmeticRow.unlock == UNLOCK_DERELICT`. Add a boss-defeat test. Commit `fix(undersanded): unlock Derelict cosmetics on defeat`.
-- [ ] Remove all policy deviations: no gear-band `zoneAllowed`, no goal-aware zone filtering. `chooseZone` uses only highest/lowest `travelCostForZone` among Z1–Z8 with a real positive-weight opportunity; boss only when eligible. `legends_viewed` must model an explicit no-cost read action, not a silent side effect.
+- [ ] Implement the P38 prepared expedition policy: zone safety band, goal-aware target preference, boss readiness, per-zone counter tool, explicit legends read, and per-phase telemetry sampling. Fix CASUAL rest-to-full. No runtime gameplay changes beyond P37.
 - [ ] Policy unit tests on a 30-day hand trace plus empty-zone, locked-rare, material-shortage, and cap-hit fixtures. Implement `simfull.zig` + `tests/simfull_test.zig`. PASS. Commit `example(undersanded): full-run simulator`.
 
 ### Task 2: Measure + tune

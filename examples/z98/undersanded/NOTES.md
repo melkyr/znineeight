@@ -4298,8 +4298,8 @@ Generated-file chain (all derived from `data.z98`, committed, byte-checked):
 - Boss defeat (Kill or Overkill) sets `World.cosmetics_unlocked` bits for every
   `CosmeticRow.unlock == UNLOCK_DERELICT` (Derelict Cog, Trench Mark, Boss
   Sigil). This is the only approved runtime gameplay change in M15.
-- The full-run policy stays literal: highest/lowest `travelCostForZone` among
-  Z1–Z8 with a positive-weight opportunity; no gear-band gating, no goal-aware
-  zone filtering.
-- `legends_viewed` must model an explicit no-cost read, not a silent completion
-  side effect.
+- The full-run policy uses the P38 prepared expedition policy (zone safety
+  band, unseen/needed target preference, boss readiness, per-zone counter tool,
+  explicit legends read, per-phase telemetry). This is tooling only.
+- `legends_viewed` is an explicit no-cost read, not a silent completion side
+  effect.
