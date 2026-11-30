@@ -4117,3 +4117,178 @@ record.
   `tier_m14_assets.sh`; Task 4 nests `TIER_M14`.
 - **Tuning:** `data.z98` only, with `fallback_rows.zig` / `defs_golden.txt`
   regenerated; stale M3 levers are not re-pulled (rare subdue 65, surge 25%).
+
+## M15 Task 0 preflight — baseline + frozen contract
+
+**Scope:** docs-only. This task changes `NOTES.md` only; no Task 1 code, no
+`data.z98`, tests, assets, plan or spec edit. It records the M14 baseline, the
+compiler md5, and freezes the contract the M15 simulator/tier must implement.
+Commit subject `example(undersanded): M15 preflight`.
+
+### Baseline and compiler
+
+Command (fresh `OUT`, run from the worktree root; native test model only — no
+Wine/X11 gate):
+
+```
+ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/m15_t0_base \
+  sh examples/z98/undersanded/tests/tier_m14_assets.sh
+```
+
+Result: **`TIER_M14 PASS 103 passed / 0 failed`**, exit 0. Nested summaries:
+`TIER_M13 PASS 158/0`, `TIER_M12 PASS 164/0`, `TIER_M10.1 PASS 133/0`,
+`TIER_M10 PASS 77/0`, `M13_SIM PASS 107/0`.
+
+- **Compiler:** `/tmp/seed151_build/zig1_5_clean` (seed v151), md5
+  `a2fc81055dc1cb7a67099fe3934d22ee`, size 3,761,104 bytes.
+- This `TIER_M14 PASS 103/0` is the regression baseline for Task 0 and for
+  every post-tuning rerun in Task 2; Task 4 nests `TIER_M14` and must require
+  this summary.
+
+### Frozen completion check (100% set)
+
+A seed is `completed` only when **all** of the following hold at the end of the
+run, reached by real mechanics from `newGame`:
+
+1. all five boat axes at **T3** (111 materials + Steel Fins ×2 spent);
+2. all **12** cosmetics owned;
+3. the **Derelict defeated** (Kill or Overkill);
+4. all **52** journal entries unlocked;
+5. all **5** legends viewed.
+
+Journal `viewed` and legend viewing are UI actions with no phase cost; the
+simulator marks them when it visits/reads them. No other content counter
+substitutes. `completed` is independent of `days_cap`: a `days_cap` hit sets
+`cap_hit` and leaves `completed = false` (STOP-present, never a median sample).
+
+### Frozen Release/Sell policy
+
+On every Subdue: **Release if the creature is a rare; Sell if it is a common or
+Named.** Both choices keep the parts (`expedition.resolveSubdueChoice`); no
+recipe reservation changes this policy. Rare release is the showcase loop.
+
+### Frozen no-censor rule
+
+Each sweep seed must reach 100% by real mechanics. A `days_cap` hit is
+incomplete and a STOP-present, never a median sample. At least one completed
+seed must be printed as explicit proof; every seed used in the S3 median must
+complete. No silent censoring.
+
+### Frozen policy table (binding)
+
+Both policies use the §25.9 prepared fight policy; Subdue follows the
+Release/Sell rule above; one dock economy pass per visit in the order
+**Refine → Upgrade → Craft → Buy → Select tool → Rest → Depart** (refusals
+skipped).
+
+| | `POLICY_AGGRESSIVE` (0) | `POLICY_CASUAL` (1) |
+| :--- | :--- | :--- |
+| Zone choice | highest-cost Z1–Z8 with an available encounter (D only when gate open and undefeated) | lowest-cost Z1–Z8 with an available encounter |
+| Hunt depth | hunt until `maxFights` exhausted or no encounter | hunt one fight then surface |
+| Surface trigger | exhausted or `Hull <= 25` | `Hull <= 50` |
+| Dock Rest | only when `Hull < 50` | Rest to full before departing |
+| No-encounter phase | report empty phase, advance one phase, retry | same |
+
+Never treat Rest (or any dock action/travel) as an encounter opportunity.
+
+### Frozen dead-day algorithm
+
+For each phase, a zone has an opportunity only when `encounter.apportion(w, z)`
+returns `n > 0` **and** the sum of its returned weights is `> 0` (the same
+predicate as `rollEncounter`). A rare-only pool with `rareChance == 0` or a full
+rare lockout is therefore empty, not available. All Z1–Z8 stay in the
+denominator even if the policy would avoid them. The boss route counts only
+while the gate is open and the boss is undefeated, and never masks a dead day.
+If every Z1–Z8 has no opportunity and the boss is not eligible, increment
+`dead_days` and extend `max_gap_phases` (longest run with no reachable
+encounter). A manufactured one-zone-empty trace must detect a dead day; current
+zone empty + another zone non-empty is NOT a dead day.
+
+### Frozen telemetry schema
+
+Every telemetry count derives from `encounter.apportion` + `world.available`,
+never `availableCount` alone or asset/manifest data. Per `zone[9] x phase[2]`
+(zone 0–7 = Z1–Z8, zone 8 = boss; phase 0–1):
+
+- `encounters`, `empty_pool_phases`, `phases_spent`
+- `common`, `named`, `rare`
+- `rare_reachable_locked` (rare row present but `world.available` false or
+  `rareChance == 0`)
+
+`empty_pool_phases` and the dead-day test use `n > 0 && sum(weights) > 0`.
+Additional flat report fields: completion (`completed`, `cap_hit`, `days`,
+`cycles`, `field_phases`, phase ledger dock/travel/fight/rest/refine/upgrade/
+craft/buy); targets (`days_boat_max`, `days_cosmetics`, `days_100`, `hunts`,
+`sales`, `rare_releases`); per-tier fight actions/ascent/overkill; boss
+Hull150/Hull200 Armor kill rates (variants report-only); `dead_days`,
+`max_gap_phases`. No floats and no arrays returned (D25).
+
+### Frozen material vs part arrays
+
+- `part_income[1..13]` — gross parts from fights (all part ids).
+- `material_income[1..7]` — refined materials 1–7.
+- `material_spent[1..7]` — materials 1–7 spent.
+- Keystone parts 8–12 are **report-only** and are never indexed through
+  `World.materials`; materials 1–7 and parts 8–12 use separate arrays.
+- Over the ≥16-seed sweep, every material 1–7 must have positive income and at
+  least one reachable per-zone source; cross-check aggregate income against
+  `tests/fixtures/economy_full.md` within the stated tolerance.
+
+### Frozen time units
+
+1 cycle = 1 day = 2 phases (spec §5). Report both `cycles`/`days` and
+`field_phases`; all pacing targets use days. Dead-day telemetry is phase-based.
+
+### Frozen S3 / boss seed sets
+
+- **S3 sweep:** both policies x **seeds 0–15** (32 runs) with a high
+  `days_cap`. Every seed must reach 100%; any cap hit is STOP-present. S3 is
+  the median days-to-100 **per policy** over that policy's completed seeds
+  0–15, citing policy + seed set; it includes boss/journal/legends and
+  boat/cosmetics. No other seed substitutes.
+- **Boss rerun:** **seeds 0–15**, 200 fights per seed = 3,200 per
+  `(Hull, variant)`, Steel Plate (`--tool 1`), Armor variant 0 is the gate:
+  kill rate **≥50% at Hull 150 + Plate** and **≥90% at Hull 200 (max Hull)**.
+  Variants 1–4 are report-only. M15 re-runs this after tuning.
+
+### Source of truth + regeneration chain
+
+`examples/z98/undersanded/data.z98` is the single source of truth for all M15
+tuning. Only in-band numbers change (encounter weights, sale prices within
+§21.3 bands, drop counts within §21.5); spec-fixed values and coupling are
+untouched. Required chain after any `data.z98` edit:
+
+1. Build the native tool (from the worktree root; `ZIG` as above):
+   ```
+   mkdir -p examples/z98/undersanded/out/native
+   $ZIG -fsafe -W -osl --output-dir examples/z98/undersanded/out/native \
+     examples/z98/undersanded/undtool_native.zig
+   sh examples/z98/undersanded/out/native/build_target.sh linux \
+     examples/z98/undersanded/out/native/undtool.nix
+   ```
+2. Regenerate the checked-in fallback (deterministic; never hand-edit):
+   ```
+   cd examples/z98/undersanded && ./out/native/undtool.nix --emit-fallback .
+   ```
+   Writes `examples/z98/undersanded/fallback_rows.zig`.
+3. Regenerate the canonical dump golden (from the worktree root):
+   ```
+   examples/z98/undersanded/out/native/undtool.nix \
+     --dump-defs examples/z98/undersanded/data.z98 \
+     > examples/z98/undersanded/tests/fixtures/defs_golden.txt
+   ```
+4. Update affected content/balance tests to the new values **without weakening
+   assertions** (`tests/tier_m6_data.sh`, `tests/data_content_test.zig`,
+   `tests/data_load_test.zig`, `tests/m13_content_test.zig`, and any M13/M15
+   balance fixture), then re-run `tests/m13_sim_gate.sh` /
+   `tests/tier_m13_content.sh`.
+5. Re-run **`tests/tier_m14_assets.sh`** after every tuning batch and record
+   before/after in NOTES. Task 4 nests `TIER_M14`.
+
+Generated-file chain (all derived from `data.z98`, committed, byte-checked):
+
+- `examples/z98/undersanded/fallback_rows.zig` (`--emit-fallback`)
+- `examples/z98/undersanded/tests/fixtures/defs_golden.txt` (`--dump-defs`)
+- `examples/z98/undersanded/tests/fixtures/economy_full.md` (final economy
+  mirror; Task 3)
+- affected content/balance test expectations (values only; never weaken)
