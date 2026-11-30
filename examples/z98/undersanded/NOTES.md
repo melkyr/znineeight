@@ -3688,3 +3688,29 @@ schema is needed.
 **Boundary.** Exact target-ramp choices remain with M14 Task 0/2; this review
 verifies base coverage and assignment, not the chosen ramp per variant. No
 amendment to the M14 plan or spec is required.
+
+## M14 preflight (P35 rulings applied)
+
+**Verdict:** plan amended before execution. No M14 code/assets yet.
+
+- **D1 recolor-only:** T2–T4 rares use family-base recolors. No new base, no
+  per-creature overlay. Boat cosmetic overlays are separate. The M14 plan's
+  "any new overlays" wording is removed; spec §21.1 is amended.
+- **D2 resident budget:** retire the M10 "sum every A row" formula. Full game
+  ledger is **31 A / 45 V / 1 F**; 48 recolor LUTs = 45 V LUTs + 3 boat-paint
+  LUTs. `resident_indexed = non-bg A + largest bg`; `resident_total =
+  resident_indexed + 512*(A+V) + 3*512`. Caps: indexed ≤1,382,400;
+  total ≤2,097,152. Demo/full disk RLE: ≤400 KB / ≤750 KB.
+- **D3 Task 0 matrix:** Task 0 computes and commits the exact 33-row
+  def id 20–52 → base / `from_ramp` / `to_ramp` matrix in NOTES, plus the
+  ledger, budget formula, zone mapping, and baseline `TIER_M13 PASS 158/0`.
+  No target-ramp guessing is deferred to Task 2.
+- **A-table order:** append `bg_z4..bg_z8` at A indices 26–30 so existing
+  `A_BOAT=16` / `A_OVERLAY_FIRST=17` and cosmetic indices stay stable.
+  Update `isBackgroundA` explicitly (new rows are not contiguous with 11–15)
+  and map zone 3–7 → `bg_z4..bg_z8`.
+- **Tiers/tests:** `tier_m10_assets.sh` exact counts/budget values are updated
+  inside M14 (temporary 31 A / 12 V after Task 1; final 31 A / 45 V after
+  Task 2). `TIER_M14` nests `TIER_M13`; art/terminal goldens must not drift.
+- **No new base check:** M13 Task 7 map covers all 33 rows; Task 0 confirms
+  and STOPs if any row cannot be expressed with an allowed non-identity ramp.
