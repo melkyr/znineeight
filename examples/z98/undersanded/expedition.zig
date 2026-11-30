@@ -313,6 +313,7 @@ fn postFight(g: *def.GameState) bool {
     if (boss.isBoss(g) and boss.isEngaged(g)) {
         if (g.world.boss_kills == 0) g.cue_mask = g.cue_mask | def.CUE_BOSSKILL;
         const first_defeat = boss.onDefeat(g);
+        unlockDerelictCosmetics(&g.world);
         if (first_defeat) {
             score.freezeFieldRecord(&g.world, g.fight.boss_variant);
             journal.journalOnBossKill(&g.world);
@@ -388,6 +389,19 @@ fn unlockZoneCosmetics(w: *def.World, zone: i32) void {
     var i: usize = 0;
     while (i < rows.len) : (i += 1) {
         if (rows[i].unlock != cond) continue;
+        const bit: u32 = @intCast(u32, i);
+        w.cosmetics_unlocked = w.cosmetics_unlocked | (@intCast(u32, 1) << bit);
+    }
+}
+
+// P37: a Derelict defeat (Kill or Overkill) unlocks the condition-4 cosmetics
+// (Derelict Cog, Trench Mark, Boss Sigil). This is the only approved M15
+// runtime gameplay change; the dock still owns the actual purchase.
+fn unlockDerelictCosmetics(w: *def.World) void {
+    const rows = tables.cosmetics();
+    var i: usize = 0;
+    while (i < rows.len) : (i += 1) {
+        if (rows[i].unlock != def.UNLOCK_DERELICT) continue;
         const bit: u32 = @intCast(u32, i);
         w.cosmetics_unlocked = w.cosmetics_unlocked | (@intCast(u32, 1) << bit);
     }
