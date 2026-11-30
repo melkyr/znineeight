@@ -17,6 +17,7 @@ const expedition = @import("../expedition.zig");
 const nav = @import("../nav.zig");
 const input = @import("../input.zig");
 const render = @import("../render_term.zig");
+const render_text = @import("../render_text.zig");
 const journal = @import("../journal.zig");
 const data = @import("../data.zig");
 const persist = @import("../persist.zig");
@@ -148,7 +149,7 @@ fn tTriggerMatrix() bool {
 
     // Boss: fight end never unlocks; the M11 kill hook does.
     game.newGame(&g);
-    const boss = creatures.defCount() - 1;
+    const boss: i32 = 18;
     journal.journalOnFightEnd(&g.world, boss);
     if (journal.journalUnlocked(&g.world, boss)) return false;
     journal.journalOnBossKill(&g.world);
@@ -271,10 +272,11 @@ fn tJournalScreenAndOpen() bool {
     var v: render.View = undefined;
     var buf: [8192]u8 = undefined;
 
-    nav.prepareJournal(&g, 0, &v);
+    nav.prepareJournal(&g, 0, 0, &v);
     render.renderJournal(&v, &sc);
     var text = render.dump(&sc, buf[0..]);
     if (!contains(text, "UNDERSANDED  JOURNAL")) return false;
+    if (!contains(text, "Page 1/3")) return false;
     if (!contains(text, "Mystic Eel")) return false;
     if (!contains(text, "*NEW*")) return false;
 
@@ -283,7 +285,7 @@ fn tJournalScreenAndOpen() bool {
     _ = nav.navStep(&g, &st, input.Key{ .ch = '1', .code = 0 });
     if (st.journal_sel != 1) return false;
     if (!journal.journalViewed(&g.world, 0)) return false;
-    nav.prepareJournal(&g, st.journal_sel, &v);
+    nav.prepareJournal(&g, st.journal_page, st.journal_sel, &v);
     render.renderJournal(&v, &sc);
     text = render.dump(&sc, buf[0..]);
     if (!contains(text, "I saw a Mystic Eel")) return false;
@@ -306,17 +308,17 @@ fn tZoneFlavour() bool {
     render.renderNode(&v, &sc);
     if (!contains(render.dump(&sc, buf[0..]), "The Derelict rests where the trench forgets to end")) return false;
 
-    // Z4 flavour is deferred to M13: the name renders, no paragraph.
+    // Z4 flavour is authored at M13 and renders on the node screen.
     g.exp.zone = 3;
     nav.prepareNode(&g, &v);
     render.renderNode(&v, &sc);
-    if (contains(render.dump(&sc, buf[0..]), "Trench-Edge drops without warning")) return false;
+    if (!contains(render.dump(&sc, buf[0..]), "The Kelp Basin breathes in long green swells")) return false;
     return true;
 }
 
 fn tContentKeys() bool {
     var n: i32 = 1;
-    while (n <= 19) : (n += 1) {
+    while (n <= 52) : (n += 1) {
         var key: [24]u8 = undefined;
         const text = journal.journalKey(n - 1, key[0..]);
         const v = data.textFind(text) orelse return false;
@@ -340,14 +342,38 @@ fn tContentKeys() bool {
         at += 1;
         if (data.textFind(key[0..at]) == null) return false;
     }
-    if (data.textFind("legend.1") == null) return false;
-    if (data.textFind("legend.2") == null) return false;
-    if (data.textFind("zone.1") == null) return false;
-    if (data.textFind("zone.2") == null) return false;
-    if (data.textFind("zone.3") == null) return false;
-    if (data.textFind("zone.9") == null) return false;
-    if (data.textFind("zone.4") != null) return false;
+    n = 1;
+    while (n <= 5) : (n += 1) {
+        var lkey: [24]u8 = undefined;
+        const ltext = render_text.keyIntInto("legend.", n, lkey[0..]);
+        if (data.textFind(ltext) == null) return false;
+    }
+    n = 1;
+    while (n <= 9) : (n += 1) {
+        var zkey: [24]u8 = undefined;
+        const ztext = render_text.keyIntInto("zone.", n, zkey[0..]);
+        if (data.textFind(ztext) == null) return false;
+    }
+    if (data.textFind("error.1") != null) return false;
     return true;
+}
+
+fn tLegendsView() bool {
+    var g: def.GameState = undefined;
+    game.newGame(&g);
+    var v: render.View = undefined;
+    var sc: render.Screen = undefined;
+    var buf: [8192]u8 = undefined;
+    nav.prepareLegends(&g, &v);
+    render.renderLegends(&v, &sc);
+    const text = render.dump(&sc, buf[0..]);
+    if (!contains(text, "UNDERSANDED  LEGENDS")) return false;
+    if (!contains(text, "Mileel")) return false;
+    if (!contains(text, "Tunisteel")) return false;
+    if (!contains(text, "Hollowmaw")) return false;
+    if (!contains(text, "Gloomspine")) return false;
+    if (!contains(text, "Duskcrown")) return false;
+    return contains(text, "[Esc] Back to journal");
 }
 
 fn tSpeedRevealSurvivesSave() bool {
@@ -405,6 +431,7 @@ pub fn main() void {
     report("journal_screen_open_sets_viewed", tJournalScreenAndOpen());
     report("zone_flavour_render", tZoneFlavour());
     report("content_text_keys", tContentKeys());
+    report("legends_view_all_five", tLegendsView());
     report("speed_reveal_survives_save", tSpeedRevealSurvivesSave());
 
     if (fails != 0) {

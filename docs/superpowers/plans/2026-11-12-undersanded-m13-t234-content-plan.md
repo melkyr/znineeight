@@ -79,6 +79,11 @@
 
 ### Task 5: Per-tier and boss sims
 
+> **M13.1 inserted:** this task's naive-policy gate is superseded by
+> `2026-11-25-undersanded-m13.1-playability-balance-plan.md`. Run M13.1
+> Tasks 0–2 (prepared gate) before Task 6; use M13.1 Task 3/4 for any
+> residual rows. No content/mechanic is cut.
+
 - [ ] Run every T2–T4 row at `--sim 200`, seeds 0–15, with the pinned loadouts. Assert per-row action gates (T2 ≤12, T3 ≤14, T4 ≤15), ascent ≤15%, bar-switch >0. Add `--boss` policy: always Strike (Restrain disabled), `boss.startBoss`, Steel Plate active, Armor variant; Hull150 and Hull200; seeds 0–15; count kill+overkill. Gate ≥50% / ≥90%; record all five variants as report-only. Record numbers in NOTES. Commit `example(undersanded): tier sims`.
 
 ### Task 6: `tier_m13_content.sh`

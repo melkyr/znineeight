@@ -20,21 +20,9 @@ pub const ZONE_IS_BOSS = fallback.ZONE_IS_BOSS;
 pub const EMPTY = fallback.EMPTY;
 
 pub fn fallbackRows(zone: i32, phase: i32) []const def.EncounterRow {
-    switch (zone) {
-        0 => {
-            if (phase == PHASE_NIGHT) return fallback.ENCOUNTERS[0][1];
-            return fallback.ENCOUNTERS[0][0];
-        },
-        1 => {
-            if (phase == PHASE_NIGHT) return fallback.ENCOUNTERS[1][1];
-            return fallback.ENCOUNTERS[1][0];
-        },
-        2 => {
-            if (phase == PHASE_NIGHT) return fallback.ENCOUNTERS[2][1];
-            return fallback.ENCOUNTERS[2][0];
-        },
-        else => return EMPTY[0..],
-    }
+    if (zone < 0 or zone >= @intCast(i32, def.MAX_ZONES)) return EMPTY[0..];
+    if (phase < 0 or phase > 1) return EMPTY[0..];
+    return fallback.ENCOUNTERS[@intCast(usize, zone)][@intCast(usize, phase)];
 }
 
 pub fn rows(zone: i32, phase: i32) []const def.EncounterRow {

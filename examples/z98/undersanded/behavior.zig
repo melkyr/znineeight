@@ -48,7 +48,8 @@ fn effectKnown(op: i32) bool {
     }
 }
 
-pub fn ruleFire(r: Rule, prev_hp: i32, now_hp: i32, prev_res: i32, now_res: i32, round: i32, consumed: *u32, bit: i32) ?def.Effect {
+pub fn ruleFire(r: Rule, prev_hp: i32, now_hp: i32, prev_res: i32, now_res: i32, round: i32, consumed: *[3]u32, bit: i32) ?def.Effect {
+    if (bit < 0 or bit >= @intCast(i32, def.MAX_RULES)) return null;
     var holds: bool = false;
     var crossed: bool = false;
     switch (r.cond_op) {
@@ -83,10 +84,11 @@ pub fn ruleFire(r: Rule, prev_hp: i32, now_hp: i32, prev_res: i32, now_res: i32,
 
     if (r.timing == TIMING_ONESHOT) {
         if (!crossed) return null;
-        if (bit < 0 or bit >= 32) return null;
-        const mask: u32 = @intCast(u32, 1) << @intCast(u32, bit);
-        if ((consumed.* & mask) != 0) return null;
-        consumed.* = consumed.* | mask;
+        const ubit: usize = @intCast(usize, bit);
+        const word: usize = ubit / 32;
+        const mask: u32 = @intCast(u32, 1) << @intCast(u32, ubit % 32);
+        if ((consumed[word] & mask) != 0) return null;
+        consumed[word] = consumed[word] | mask;
         return def.Effect{ .op = r.effect_op, .a = r.effect_a, .b = r.effect_b };
     }
     if (r.timing == TIMING_PERSISTENT) {

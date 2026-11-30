@@ -24,9 +24,10 @@ pub fn isActivated(tool: i32) bool {
     return toolKind(tool) == def.TOOL_KIND_ACTIVATED;
 }
 
-// Drop-only keystone parts (used as-is, never receive the §7 Cargo bonus).
+// Drop-only keystone parts 8..12 (used as-is, never receive the §7 Cargo
+// bonus). Named T2-T4 rows use ids 10..12.
 pub fn isKeystone(part: i32) bool {
-    return part == creatures.PART_HOOKED_BARBEL or part == creatures.PART_STEEL_FINS;
+    return part >= creatures.PART_HOOKED_BARBEL and part <= 12;
 }
 
 // Owned-tool bits are keyed by tool id (R6: tool 1..7 -> bit 1..7).

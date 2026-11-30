@@ -954,6 +954,13 @@ Each tier band authors: **5 base/variant commons + 1 Named + 5 rares** = 11 crea
 
 **Fight length gate: ≤12 player actions at T1/T2, ≤14 at T3, ≤15 at T4** (subdue path = Strike HP to ≤50%, then Restrain Resolve to 0; avg ≈20/round Strike, ≈14/round Restrain). Depth reads as *endurance* — the Hull/oxygen clock is the pressure at T3/T4, not damage numbers. Damage ranges (Strike 15–25, Restrain 10–18) are **global and never creep**; tier difficulty comes from stats and behaviors.
 
+**M13.1 measurement (binding):** the action/ascent gate is measured with the
+prepared-player policy in §25.9 (counter tool, kill/subdue choice), not the
+naive Strike/Restrain loop. `bar-switch >0` applies only to subdue/flee
+outcomes; pure kill/overkill is exempt. No row, behavior, or mechanic is cut
+to meet the gate; if prepared play still fails, STOP and approve stat or
+content changes before editing.
+
 Worked arithmetic (mid-band, actions ≈ HP/40 + Res/14):
 
 | Tier | HP / Res mid-band | Expected subdue actions | Gate |
@@ -964,6 +971,37 @@ Worked arithmetic (mid-band, actions ≈ HP/40 + Res/14):
 | T4 | 200 / 125 | ~5 + 9 = 14 | ≤15 |
 
 **Boss carry-over (the T4 ceiling — this is the balance constraint).** The Derelict must be beatable right after a **minimalist T4-proper loadout**: Hull 150 (telegraph minimum), Speed 15, Precision 15, one rigged tool = Steel Plate. Boss = 300 HP ÷ ~20/action ≈ **15 Strike actions** (Restrain disabled). Incoming ≈ P1 50 + P2 volleys 30–45 + P3 75 ≈ **155–170**, or ≈140–150 with Steel Plate; variant penalties (Blur double-strikes, Sliver slows the kill, Drown +25) push the worst case to **~200**. So: Hull 150 survives only with plate + favorable variant + a full-Hull entry; Hull 200 clears with margin. **Gate:** after T4 authoring, a boss-feasibility sim (fixed policy + seed set, minimalist loadout) must show kill rate **≥50% at Hull 150 + Plate** and **≥90% at max Hull**; M15 re-runs it after tuning. If T4 rows push the boss out of reach, move T4 bands or boss numbers (spec amendment) — never player damage.
+
+#### M13.1 approved exceptions (option A)
+
+The M13.1 prepared-player gate exposed 9 of the 33 T2–T4 rows; the user
+approved **option A**, which keeps every row, behavior, and mechanic and applies
+exactly the following row/behavior/tool changes. These are the **only** approved
+§21.3 band exceptions; no other row changes. (IDs 26, 40, and 51 also change
+but stay inside §21.3 and are not exceptions.)
+
+| Row | Tier | Field | New value | §21.3 band | Exception |
+| :-- | :-- | :--- | --: | :--- | :--- |
+| 30 | T2 | Creature HP | 90 | 100–180 | T2 HP below minimum |
+| 30 | T2 | Creature Resolve | 60 | 70–150 | T2 Resolve below minimum |
+| 30 | T2 | Attack (rare) | 8 | rares 9–12 | rare Attack below minimum |
+| 37 | T3 | Creature HP | 120 | 140–200 | T3 HP below minimum |
+| 37 | T3 | Creature Resolve | 70 | 90–150 | T3 Resolve below minimum |
+| 37 | T3 | Attack (rare) | 8 | rares 9–12 | rare Attack below minimum |
+| 41 | T3 | Creature HP | 120 | 140–200 | T3 HP below minimum |
+| 41 | T3 | Creature Resolve | 70 | 90–150 | T3 Resolve below minimum |
+| 41 | T3 | Attack (rare) | 6 | rares 9–12 | rare Attack below minimum |
+| 48 | T4 | Creature HP | 160 | 180–220 | T4 HP below minimum |
+| 48 | T4 | Creature Resolve | 80 | 100–150 | T4 Resolve below minimum |
+| 52 | T4 | Creature HP | 140 | 180–220 | T4 HP below minimum |
+| 52 | T4 | Creature Resolve | 70 | 100–150 | T4 Resolve below minimum |
+| 45 | T4 | `despair_regen` | 6 (was 12) | n/a | behavior value change, not a stat band |
+
+**Phasing Brine counter-tool change.** The three `F_PHASING` rows **30, 37, 48**
+move `counter_tool` from 6 (Sonar Ping) to 2 (Brine Net). This is a content
+change, not a stat band: §14.5 permits Brine Net for the Neon Ghost-Ray family
+(alongside Sonar and Lure), and Brine Net removes the Shell/Phasing Restrain
+reduction that Sonar does not. It does not cut Sonar or Phasing.
 
 ### 21.4 Behavior composition rules
 
@@ -1391,7 +1429,22 @@ Index `zone * MAX_CREATURES + def_index`. Available when `cycle > ready` or (`cy
 
 ### 25.9 Auto-sim policy (the §22 validator)
 
-Subdue path unless the creature has Shell: `hp > 50% → Strike, else Restrain`. Kill path: `res > 50% → Restrain, else Strike`. Reports avg actions, bar-switch %, outcome distribution, **avg surges per rare fight**, **Emergency Ascent rate**. **Gate loadout:** all gate metrics are measured at **Hull 150** (two T1 boat Hull upgrades — user-authorized; real boat state is M4). Rare-fight actions are reported per-mille (`rare_actions_pm`) so the action gate is exact: ≤12 actions ⇒ `rare_actions_pm <= 12000`.
+**Prepared-player policy (M13.1, tooling only):** every row equips its
+`counter_tool` when present, otherwise Steel Plate. The policy chooses the
+route from integer estimates: `subdue ≈ hp/2/20 + res*100/(14*resist)`,
+`kill ≈ hp/20`; it takes kill only when kill is at least **3 actions shorter**,
+otherwise subdue. `F_SHELL`: with Brine Net use subdue (Brine ignores Shell);
+without Brine Net use Strike-only kill. `F_PHASING`: Phase → Restrain,
+Solid → the normal `hp > 50% → Strike, else Restrain` split. Lure, Sonar,
+Pressure Hook, Coral Shield, Electric Gland and Steel Plate keep their
+normal counter effects. Modal states take Attempt. Boss: Steel Plate,
+Strike-only, Restrain disabled. Reports avg actions, bar-switch % (only for
+subdue or flee outcomes; pure kill/overkill exempt), outcome distribution,
+**avg surges per rare fight**, **Emergency Ascent rate**. **Gate loadout:**
+P33 row-specific Hull/Speed/Precision plus the row's counter tool (or Plate);
+the boss uses the P33 Hull150/Hull200, Speed15, Precision15, Plate loadout.
+Rare-fight actions are reported per-mille (`rare_actions_pm`) so the action
+gate is exact: ≤12 actions ⇒ `rare_actions_pm <= 12000`.
 
 ---
 
@@ -1932,11 +1985,12 @@ The delivery spine. Each milestone is self-contained, testable in isolation, and
 | **M11** | Boss + score screen — **DEMO GATE** | The Derelict §15 (3 phases), 5 Phase-2 adaptive variants, **Kill or Overkill defeat bookkeeping**, credits, 3-panel score screen, boat paint/clip + highest-owned cosmetics, score/credits screens under the M10.1 status/help contract | Full boss loop completable; all 5 variants triggerable from a save; Field Record written once; both defeat outcomes bookkeep; demo shippable |
 | **M12** | Audio + options | Procedurally synthesized ambient + 4 cues (§31) via pure cue requests, typed static DirectSound buffers, focus pause/Stop, start-menu options (volume, nine keybinds, save slot via `options.cfg`, colour-blind), Esc menu | Alt-tab pauses and silences; options persist; Esc menu works; audio plays with no callback thread; no pure-path audio I/O |
 | **M13** | T2–T4 content | 33 creature rows (ids 20–52, indices 19–51; §21 taxonomy, rares unique per band), Z4–Z8 encounter tables, named keystones, journal/legends additions (journal 20–52, legend 3–5), economy re-derive | Full 52-row roster loads; every T2–T4 row sims within ≤12/14/15 action gates; **boss-feasibility sim: ≥50% at Hull 150+Plate, ≥90% at max Hull**; material sources complete |
+| **M13.1** | Playability & balance | Prepared-player sim policy (row counter tool, kill/subdue, Shell/Brine, Phasing, Lure/Sonar/Hook/Shield), prepared gate; no creature/mechanic cut. Residual rows go to a STOP-present proposal; content/stat changes or counterplay additions only after approval | Prepared gate passes all 33 rows + boss; bar-switch checked only for subdue/flee; mechanics and roster intact; no save/RNG/phase/audio change |
 | **M14** | T2–T4 assets | Recolors for new families, 5 new zone backgrounds, any new overlays | Full-game asset budget met (on-demand bg loading verified); style set holds |
 | **M15** | Full-game balance pass | Playtime target measured post-sim (S3), calendar pacing ("something always available"), full-run economy arithmetic, **boss-feasibility re-run** | §17-style arithmetic closes for a full run; sim of a full run shows no dead days, no unobtainable material |
 | **M16** | Win98 validation + ship | Real hardware 64 MB, crash UX (3 files) incl. deliberate-trap-on-hardware item, manual HTML, CD layout (DX7 runtime prerequisite stated), imports = exact KERNEL32/USER32/GDI32 set, 256-colour desktop fallback item | Full loop completable on Win98SE / 64 MB; no crash dumps in operator session; CD ready |
 
-**Ordering:** M2–M3 are the design proof — nothing downstream starts until the sim gate passes. M4–M8 are terminal-mode only. M9–M10 build art. M11 is the demo. M12 may overlap M13. M15 needs M13+M14. M16 last.
+**Ordering:** M2–M3 are the design proof — nothing downstream starts until the sim gate passes. M4–M8 are terminal-mode only. M9–M10 build art. M11 is the demo. M12 may overlap M13. **M13.1 sits between M13 content and M13's final tier/Task 6**; M15 needs M13+M13.1+M14. M16 last.
 
 **Regression rule:** every milestone's gates keep passing in CI for all later milestones (z9edit goldens, replay goldens, save round-trip, sim thresholds).
 
@@ -2036,6 +2090,7 @@ The delivery spine. Each milestone is self-contained, testable in isolation, and
 | D7 | Subdue Chance + Last Surge |
 | D8 | Esc menu: Journal / Map / Save / Quit; options at start menu |
 | P33 | **M13 preflight rulings (user-authorized):** (1) legends = 5 total (`legend.1..5`): 2 T1 + one per T2–T4 Named; in-game Legends view from the Journal list via `[L]` (`NAV_LEGENDS=29`), `Esc` back. (2) Journal list pages 19 entries; `[`/`]` change page; `1-9/a-j` select within the page; header `Page n/N`. (3) Roster = 33 new rows (5 commons + 1 Named + 5 rares per tier), total 52, ids 20–52, indices 19–51 appended after the boss; `journal.20..52`; total text count 92. (4) Every T2–T4 row simmed (200 fights, seeds 0–15) with loadouts T2 Hull125/Speed12/Precision10, T3 150/15/15, T4 200/19/25, all Steel Plate; boss feasibility Hull150 and Hull200 + Speed15/Precision15/Plate, Armor; all five variants report-only. (5) `rule_consumed` becomes `[3]u32`; keystones ids 10–12; ARMOR grudge uses `cdef.grudge_value`; every material 1–7 gets a T2–T4 source; no save bump. |
+| P34 | **M13.1 playability rulings (user-authorized):** keep all 33 rows and every mechanic; the sim gate measures a prepared player (row `counter_tool`, kill vs subdue, Shell+Brine, phase-aware, Lure/Sonar/Hook/Shield/Gland), not the naive loop; `bar-switch >0` only for subdue/flee; pure kill/overkill exempt; no player-damage creep; residual rows require a STOP-present exact proposal; content/stat changes or counterplay additions only after approval; no save/RNG/phase/audio change. |
 | D9 | Manual save; prompt on quit; blocked mid-fight only (travel instantaneous, no persistent in-transit state); no autosave |
 | D10 | **Commons auto-roll silently; modal for rare/named only** |
 | D11 | **Dialog = Attempt / Fight on / Cancel; F and Esc identical, both set the flag** |

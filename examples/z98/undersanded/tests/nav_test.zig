@@ -17,6 +17,7 @@ const nav = @import("../nav.zig");
 const input = @import("../input.zig");
 const dock = @import("../dock.zig");
 const world = @import("../world.zig");
+const journal = @import("../journal.zig");
 
 var fails: usize = 0;
 
@@ -470,6 +471,48 @@ fn tRareCancelDifferentDigit() bool {
     return textEq(line, "Rare batch cancelled.");
 }
 
+// (p) Journal pages 19/page, page-local selection, Esc keeps the page, and
+// [L] opens the Legends view with Esc back to the Journal.
+fn tJournalPagingLegends() bool {
+    var g: def.GameState = undefined;
+    game.newGame(&g);
+    var st = newNav();
+    if (nav.journalPageCount() != 3) return false;
+
+    journal.journalOnFightEnd(&g.world, 0);
+    journal.journalOnFightEnd(&g.world, 19);
+    journal.journalOnFightEnd(&g.world, 47);
+
+    g.screen = def.NAV_DOCK;
+    if (nav.navStep(&g, &st, key('j')) != def.NAV_JOURNAL) return false;
+    if (st.journal_page != 0 or st.journal_sel != 0) return false;
+
+    if (nav.navStep(&g, &st, key(']')) != def.NAV_JOURNAL) return false;
+    if (st.journal_page != 1) return false;
+    if (nav.navStep(&g, &st, key('1')) != def.NAV_JOURNAL) return false;
+    if (st.journal_sel != 20) return false;
+    if (nav.navStep(&g, &st, escKey()) != def.NAV_JOURNAL) return false;
+    if (st.journal_sel != 0 or st.journal_page != 1) return false;
+
+    if (nav.navStep(&g, &st, key(']')) != def.NAV_JOURNAL) return false;
+    if (st.journal_page != 2) return false;
+    if (nav.navStep(&g, &st, key('a')) != def.NAV_JOURNAL) return false;
+    if (st.journal_sel != 48) return false;
+    if (nav.navStep(&g, &st, escKey()) != def.NAV_JOURNAL) return false;
+    if (st.journal_page != 2) return false;
+
+    if (nav.navStep(&g, &st, key('l')) != def.NAV_LEGENDS) return false;
+    if (nav.navStep(&g, &st, escKey()) != def.NAV_JOURNAL) return false;
+    if (st.journal_page != 2) return false;
+
+    g.screen = def.NAV_DOCK;
+    if (nav.navStep(&g, &st, key('j')) != def.NAV_JOURNAL) return false;
+    if (st.journal_page != 0) return false;
+    if (nav.navStep(&g, &st, key('[')) != def.NAV_JOURNAL) return false;
+    if (st.journal_page != 0) return false;
+    return nav.screenAllowed(def.NAV_LEGENDS);
+}
+
 pub fn main() void {
     report("dock_map_z2_node_phases", tDockMapNode());
     report("policy_subdue_release_surface_dock", tPolicySubdueReleaseSurface());
@@ -487,6 +530,7 @@ pub fn main() void {
     report("dock_buy_result_and_locked_condition", tDockBuyResultAndLocked());
     report("dock_select_tool_result", tDockSelectToolResult());
     report("rare_batch_different_digit_cancels", tRareCancelDifferentDigit());
+    report("journal_paging_legends", tJournalPagingLegends());
 
     if (fails != 0) os.exit(1);
     io.write("nav_test PASS\n");

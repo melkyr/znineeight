@@ -84,6 +84,7 @@ fn tPageMap() bool {
     if (journal.helpPageNumber(def.NAV_CRAFT) != 6) return false;
     if (journal.helpPageNumber(def.NAV_TOOLS) != 6) return false;
     if (journal.helpPageNumber(def.NAV_JOURNAL) != 9) return false;
+    if (journal.helpPageNumber(def.NAV_LEGENDS) != 9) return false;
     if (journal.helpPageNumber(def.NAV_BUY) != 8) return false;
     if (journal.helpPageNumber(def.NAV_SCORE) != 8) return false;
     if (journal.helpPageNumber(def.NAV_CREDITS) != 8) return false;
@@ -110,6 +111,7 @@ fn tPagesPresent() bool {
     if (!pageEquals(def.NAV_TOOLS, "manual.6")) return false;
     if (!pageEquals(def.NAV_CRAFT, "manual.6")) return false;
     if (!pageEquals(def.NAV_JOURNAL, "manual.9")) return false;
+    if (!pageEquals(def.NAV_LEGENDS, "manual.9")) return false;
     if (!pageEquals(def.NAV_BUY, "manual.8")) return false;
     if (!pageEquals(def.NAV_SCORE, "manual.8")) return false;
     if (!pageEquals(def.NAV_CREDITS, "manual.8")) return false;
@@ -218,7 +220,7 @@ fn tFooterHelpEveryScreen() bool {
     render.renderCredits(&sc);
     if (!hasText(&sc, buf[0..], "[?] Help")) return false;
 
-    nav.prepareJournal(&g, 0, &v);
+    nav.prepareJournal(&g, 0, 0, &v);
     render.renderJournal(&v, &sc);
     if (!hasText(&sc, buf[0..], "[?] Help")) return false;
 

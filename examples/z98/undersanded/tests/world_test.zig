@@ -249,9 +249,16 @@ fn tBaseRareSums() bool {
     if (world.BASE_RARE[2][world.PHASE_DAY] != 20 + 15 + 10) return false;
     if (world.BASE_RARE[2][world.PHASE_NIGHT] != 10 + 15 + 15 + 10 + 15 + 10) return false;
 
-    // Z1 and Z4..Z11 have no rares.
+    // M13: Z4/Z6/Z8 bleed 10 per phase, Z5/Z7 are rare-only (100).
+    if (world.BASE_RARE[3][0] != 10 or world.BASE_RARE[3][1] != 10) return false;
+    if (world.BASE_RARE[4][0] != 100 or world.BASE_RARE[4][1] != 100) return false;
+    if (world.BASE_RARE[5][0] != 10 or world.BASE_RARE[5][1] != 10) return false;
+    if (world.BASE_RARE[6][0] != 100 or world.BASE_RARE[6][1] != 100) return false;
+    if (world.BASE_RARE[7][0] != 10 or world.BASE_RARE[7][1] != 10) return false;
+
+    // Z1, the boss route, and unused slots have no rares.
     if (world.BASE_RARE[0][0] != 0 or world.BASE_RARE[0][1] != 0) return false;
-    var z: usize = 3;
+    var z: usize = 8;
     while (z < def.MAX_ZONES) : (z += 1) {
         if (world.BASE_RARE[z][0] != 0) return false;
         if (world.BASE_RARE[z][1] != 0) return false;
@@ -376,15 +383,15 @@ fn tFleeOngoingNoop() bool {
     return true;
 }
 
-// A def row not yet authored (index 19, beyond the 19-row roster) is a no-op,
+// A def row not yet authored (index 52, beyond the 52-row roster) is a no-op,
 // not a defAt panic.
 fn tUndefinedDefNoop() bool {
-    if (creatures.defCount() != 19) return false;
+    if (creatures.defCount() != 52) return false;
     var w = blankWorld();
     w.cycle = 3;
-    w.ready[19] = 42;
-    world.markTaken(&w, 0, 19, def.OUT_OVERKILL);
-    if (w.ready[19] != 42) return false;
+    w.ready[52] = 42;
+    world.markTaken(&w, 0, 52, def.OUT_OVERKILL);
+    if (w.ready[52] != 42) return false;
     if (w.lockout_until[0] != 0) return false;
     if (w.family_overkill_mask != 0) return false;
     return true;

@@ -97,10 +97,10 @@ fn tTraceMetrics() bool {
     return true;
 }
 
-// (b) No M2 def sets F_SHELL, so synthesize a shell copy of Mystic Eel. At
-// full Resolve the kill path restrains (res > 50%) while the normal subdue
-// path strikes (hp > 50%); at Resolve 0 the kill path strikes.
-fn tShellKillPath() bool {
+// Default/--sim Shell policy is the pinned a7f3cdaa behaviour: full Resolve
+// restrains, at/below 50% Resolve strikes. The prepared Shell/Brine policy is
+// tested in sim_policy_test.zig.
+fn tDefaultShellBase() bool {
     const plain = creatures.defAt(0);
     var shell = creatures.defAt(0);
     shell.flags |= def.F_SHELL;
@@ -111,6 +111,9 @@ fn tShellKillPath() bool {
     fight.startFightDef(&s, 0, &shell, noRules());
     if (sim.chooseAction(&s, &shell).kind != def.ACT_RESTRAIN) return false;
 
+    s.fight.res = s.fight.max_res * 40 / 100;
+    if (sim.chooseAction(&s, &shell).kind != def.ACT_STRIKE) return false;
+
     s.fight.res = 0;
     if (sim.chooseAction(&s, &shell).kind != def.ACT_STRIKE) return false;
 
@@ -119,6 +122,56 @@ fn tShellKillPath() bool {
     p.exp.fight_index = 0;
     fight.startFightDef(&p, 0, &plain, noRules());
     if (sim.chooseAction(&p, &plain).kind != def.ACT_STRIKE) return false;
+    return true;
+}
+
+// Default/--sim Phasing has no special case (a7f3cdaa): every turn uses the
+// HP split, so a Phase turn at 80% HP still Strikes. The prepared phase-aware
+// policy is tested in sim_policy_test.zig.
+fn tDefaultPhasingBase() bool {
+    var d = creatures.defAt(0);
+    d.flags = def.F_PHASING;
+
+    var s: def.GameState = undefined;
+    s.exp.seed = 98;
+    s.exp.fight_index = 0;
+    fight.startFightDef(&s, 0, &d, noRules());
+    s.fight.max_hp = 100;
+
+    s.fight.round = 3;
+    s.fight.hp = 80;
+    if (sim.chooseAction(&s, &d).kind != def.ACT_STRIKE) return false;
+
+    s.fight.round = 1;
+    s.fight.hp = 80;
+    if (sim.chooseAction(&s, &d).kind != def.ACT_STRIKE) return false;
+
+    s.fight.hp = 40;
+    if (sim.chooseAction(&s, &d).kind != def.ACT_RESTRAIN) return false;
+
+    s.fight.round = 3;
+    s.fight.hp = 20;
+    if (sim.chooseAction(&s, &d).kind != def.ACT_RESTRAIN) return false;
+    return true;
+}
+
+// --prepared applies sim_policy: a high-Resolve, low-HP creature has a kill
+// estimate at least three actions shorter than subdue, so it dies instead of
+// being subdued. The default run keeps the legacy subdue route.
+fn tPreparedPolicy() bool {
+    var d = traceDef();
+    d.hp = 100;
+    d.resolve = 140;
+    d.subdue_chance = 100;
+
+    const normal = sim.runSimDef(0, &d, noRules(), 1, 98, 100);
+    if (normal.subdue != 1) return false;
+
+    var opts = sim.defaultOptions();
+    opts.prepared = 1;
+    const prepared = sim.runSimDefOptions(0, &d, noRules(), 1, 98, 100, opts);
+    if (prepared.kill + prepared.overkill != 1) return false;
+    if (prepared.subdue != 0) return false;
     return true;
 }
 
@@ -230,6 +283,27 @@ fn tHullLoadout() bool {
     return true;
 }
 
+fn tOptionDefaultsPreserve() bool {
+    const d = sim.defaultOptions();
+    if (d.speed != 0 or d.precision != 0 or d.tool != 0 or d.boss != 0 or d.variant != 0 or d.prepared != 0) return false;
+
+    const plain = sim.runSim(0, 5, 68, 100);
+    const opts = sim.runSimOptions(0, 5, 68, 100, sim.defaultOptions());
+    if (plain.fights != opts.fights) return false;
+    if (plain.actions != opts.actions) return false;
+    if (plain.rare_fights != opts.rare_fights) return false;
+    if (plain.rare_actions != opts.rare_actions) return false;
+    if (plain.ascents != opts.ascents) return false;
+    if (plain.switch_fights != opts.switch_fights) return false;
+    if (plain.prompts != opts.prompts) return false;
+    if (plain.subdue != opts.subdue) return false;
+    if (plain.kill != opts.kill) return false;
+    if (plain.overkill != opts.overkill) return false;
+    if (plain.fled != opts.fled) return false;
+    if (plain.rare_surges != opts.rare_surges) return false;
+    return true;
+}
+
 // Report arithmetic is integer division: 10/3 -> 3, 1/3 -> 333 per-mille,
 // 1/3 -> 33 per-cent, 5/2 -> 2 and 1/2 -> 500 per-mille.
 fn tIntegerMath() bool {
@@ -272,11 +346,14 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     _ = argv;
 
     report("sim_trace_metrics", tTraceMetrics());
-    report("shell_kill_path", tShellKillPath());
+    report("default_shell_base", tDefaultShellBase());
+    report("default_phasing_base", tDefaultPhasingBase());
+    report("prepared_policy", tPreparedPolicy());
     report("modal_attempt", tModalAttempt());
     report("common_never_prompts", tCommonNeverPrompts());
     report("ascent_stops_fight", tAscentStopsFight());
     report("hull_loadout", tHullLoadout());
+    report("option_defaults_preserve", tOptionDefaultsPreserve());
     report("integer_math", tIntegerMath());
     report("overflow_guard", tOverflowGuard());
 

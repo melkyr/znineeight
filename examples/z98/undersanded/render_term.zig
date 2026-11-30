@@ -42,10 +42,13 @@ pub const View = struct {
     upgrade_cost_is_material: [15]bool,
     cosmetic_status: [def.MAX_COSMETICS]i32,
     journal_sel: i32,
+    journal_page: i32,
+    journal_pages: i32,
     journal_unlocked: [def.MAX_CREATURES]bool,
     journal_viewed: [def.MAX_CREATURES]bool,
     journal_text: []const u8,
     journal_text_found: bool,
+    legend_text: [5][]const u8,
     zone_flavour: []const u8,
     zone_flavour_found: bool,
     zone_cost: [def.MAX_ZONES]i32,
@@ -690,6 +693,9 @@ pub fn partName(part: i32) []const u8 {
         7 => return "Glass Pane",
         8 => return "Hooked Barbel",
         9 => return "Steel Fins",
+        10 => return "Hollow Fang",
+        11 => return "Gloom Spine",
+        12 => return "Crown Shard",
         else => return "Unknown Part",
     }
 }
@@ -774,8 +780,9 @@ fn putTextBlock(sc: *Screen, y0: i32, s: []const u8, y_limit: i32) void {
 }
 
 
-// Journal list: entry i uses key i+1 (digit 1-9, then a-j). Locked entries
-// stay unnamed; unlocked-but-unviewed entries carry a '*'.
+// Journal list: 19 entries per page (spec §18/P33). The visible slot's key is
+// 1-9 then a-j; the entry it selects is page*19 + slot. Locked entries stay
+// unnamed; unlocked-but-unviewed entries carry a '*'.
 pub fn renderJournal(v: *const View, sc: *Screen) void {
     clear(sc);
     _ = put(sc, 0, 0, "UNDERSANDED  JOURNAL");
@@ -798,14 +805,23 @@ pub fn renderJournal(v: *const View, sc: *Screen) void {
         return;
     }
 
-    var d: i32 = 0;
-    while (d < creatures.defCount() and d < 19) : (d += 1) {
-        const y = 2 + d;
+    var xh: i32 = 0;
+    xh = put(sc, xh, 1, "Page ");
+    xh = putInt(sc, xh, 1, v.journal_page + 1);
+    xh = put(sc, xh, 1, "/");
+    _ = putInt(sc, xh, 1, v.journal_pages);
+
+    const base = v.journal_page * 19;
+    var slot: i32 = 0;
+    while (slot < 19) : (slot += 1) {
+        const d = base + slot;
+        if (d >= creatures.defCount()) break;
+        const y = 2 + slot;
         var x: i32 = 0;
-        if (d < 9) {
-            putChar(sc, 0, y, @intCast(u8, '1' + d));
+        if (slot < 9) {
+            putChar(sc, 0, y, @intCast(u8, '1' + slot));
         } else {
-            putChar(sc, 0, y, @intCast(u8, 'a' + (d - 9)));
+            putChar(sc, 0, y, @intCast(u8, 'a' + (slot - 9)));
         }
         x = put(sc, 2, y, " ");
         const di: usize = @intCast(usize, d);
@@ -820,7 +836,21 @@ pub fn renderJournal(v: *const View, sc: *Screen) void {
         }
     }
 
-    _ = put(sc, 0, ROWS - 1, "[1-9,a-j] Read  [Esc] Back  [?] Help");
+    _ = put(sc, 0, ROWS - 1,
+        "[1-9,a-j] Read  [ / ] Page  [L]egends  [Esc] Back  [?] Help");
+}
+
+// Legends view (spec §18): all five legend.* entries as unconfirmed sightings.
+pub fn renderLegends(v: *const View, sc: *Screen) void {
+    clear(sc);
+    _ = put(sc, 0, 0, "UNDERSANDED  LEGENDS");
+    var i: i32 = 0;
+    while (i < 5) : (i += 1) {
+        const y = 2 + i * 5;
+        const text = v.legend_text[@intCast(usize, i)];
+        render_text.putTextBlockWidth(sc, y, text, y + 4, COLS);
+    }
+    _ = put(sc, 0, ROWS - 1, "[Esc] Back to journal  [?] Help");
 }
 
 pub fn renderHelp(text: []const u8, sc: *Screen) void {

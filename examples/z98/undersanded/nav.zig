@@ -55,6 +55,7 @@ pub const NavState = struct {
     help_page: i32,
     tip: i32,
     journal_sel: i32,
+    journal_page: i32,
     // Boot-only: 0 none, 1 awaiting the New Game Y/N answer, 2 awaiting the
     // save-error [F]resh erase Y/N answer. navStep never reads it, so console
     // nav behaviour is unchanged.
@@ -86,6 +87,7 @@ pub fn initState() NavState {
     st.help_page = HELP_PAGE_NONE;
     st.tip = TIP_NONE;
     st.journal_sel = 0;
+    st.journal_page = 0;
     st.boot_pending = 0;
     st.field_msg_len = 0;
     var i: usize = 0;
@@ -378,6 +380,7 @@ pub fn screenAllowed(screen: i32) bool {
     if (screen == def.NAV_CRAFT or screen == def.NAV_BUY or screen == def.NAV_TOOLS) return true;
     if (screen == def.NAV_LORE or screen == def.NAV_MENU or screen == def.NAV_SAVE_ERR) return true;
     if (screen == def.NAV_JOURNAL or screen == def.NAV_HELP) return true;
+    if (screen == def.NAV_LEGENDS) return true;
     if (screen == def.NAV_SCORE or screen == def.NAV_CREDITS) return true;
     if (screen == def.NAV_OPTIONS or screen == def.NAV_ESC_MENU) return true;
     return false;
@@ -605,6 +608,11 @@ fn nodeStep(g: *def.GameState, key: input.Key) i32 {
     return setScreen(g, def.NAV_NODE);
 }
 
+pub fn journalPageCount() i32 {
+    const n = creatures.defCount();
+    return (n + journal.JOURNAL_PER_PAGE - 1) / journal.JOURNAL_PER_PAGE;
+}
+
 fn journalStep(g: *def.GameState, st: *NavState, key: input.Key) i32 {
     if (st.journal_sel > 0) {
         if (isEsc(key)) st.journal_sel = 0;
@@ -614,18 +622,41 @@ fn journalStep(g: *def.GameState, st: *NavState, key: input.Key) i32 {
         st.journal_sel = 0;
         return setScreen(g, deriveScreen(g));
     }
+    if (isChar(key, '[')) {
+        if (st.journal_page > 0) st.journal_page -= 1;
+        return setScreen(g, def.NAV_JOURNAL);
+    }
+    if (isChar(key, ']')) {
+        if (st.journal_page + 1 < journalPageCount()) st.journal_page += 1;
+        return setScreen(g, def.NAV_JOURNAL);
+    }
+    if (isChar(key, 'l')) {
+        st.journal_sel = 0;
+        return setScreen(g, def.NAV_LEGENDS);
+    }
 
-    var idx: i32 = -1;
+    var slot: i32 = -1;
     if (key.ch >= '1' and key.ch <= '9') {
-        idx = @intCast(i32, key.ch - '1');
+        slot = @intCast(i32, key.ch - '1');
     } else {
         const c = lower(key.ch);
-        if (c >= 'a' and c <= 'j') idx = 9 + @intCast(i32, c - 'a');
+        if (c >= 'a' and c <= 'j') slot = 9 + @intCast(i32, c - 'a');
     }
-    if (idx >= 0 and idx < creatures.defCount()) {
-        if (journal.journalOpen(&g.world, idx)) st.journal_sel = idx + 1;
+    if (slot >= 0 and slot < journal.JOURNAL_PER_PAGE) {
+        const idx = st.journal_page * journal.JOURNAL_PER_PAGE + slot;
+        if (idx >= 0 and idx < creatures.defCount()) {
+            if (journal.journalOpen(&g.world, idx)) st.journal_sel = idx + 1;
+        }
     }
     return setScreen(g, def.NAV_JOURNAL);
+}
+
+fn legendsStep(g: *def.GameState, st: *NavState, key: input.Key) i32 {
+    if (isEsc(key)) {
+        st.journal_sel = 0;
+        return setScreen(g, def.NAV_JOURNAL);
+    }
+    return setScreen(g, def.NAV_LEGENDS);
 }
 
 fn canOpenEscMenu(g: *def.GameState) bool {
@@ -666,6 +697,7 @@ fn escMenuStep(g: *def.GameState, st: *NavState, key: input.Key) i32 {
     if (isEsc(key)) return escBack(g, st);
     if (isChar(key, 'j')) {
         st.journal_sel = 0;
+        st.journal_page = 0;
         return setScreen(g, def.NAV_JOURNAL);
     }
     if (isChar(key, 'm')) {
@@ -799,6 +831,7 @@ fn navStepInner(g: *def.GameState, st: *NavState, key: input.Key) i32 {
     // settlement is handled above and consumes every non-1/2 key.
     if (isActionKey(key, options.ACTION_JOURNAL) and g.screen != def.NAV_JOURNAL) {
         st.journal_sel = 0;
+        st.journal_page = 0;
         return setScreen(g, def.NAV_JOURNAL);
     }
 
@@ -816,6 +849,7 @@ fn navStepInner(g: *def.GameState, st: *NavState, key: input.Key) i32 {
         def.NAV_MENU => return setScreen(g, def.NAV_MENU),
         def.NAV_SAVE_ERR => return setScreen(g, def.NAV_SAVE_ERR),
         def.NAV_JOURNAL => return journalStep(g, st, key),
+        def.NAV_LEGENDS => return legendsStep(g, st, key),
         def.NAV_HELP => return setScreen(g, def.NAV_HELP),
         def.NAV_OPTIONS => return setScreen(g, def.NAV_OPTIONS),
         def.NAV_ESC_MENU => return setScreen(g, def.NAV_ESC_MENU),
@@ -837,8 +871,14 @@ fn initView(g: *const def.GameState, screen: i32, out: *render.View) void {
     out.g = g;
     out.journal_has_new = false;
     out.journal_sel = 0;
+    out.journal_page = 0;
+    out.journal_pages = 1;
     out.journal_text = "";
     out.journal_text_found = false;
+    var li: usize = 0;
+    while (li < 5) : (li += 1) {
+        out.legend_text[li] = "";
+    }
     out.zone_flavour = "";
     out.zone_flavour_found = false;
     out.heavy_active = false;
@@ -920,8 +960,18 @@ pub fn prepareBuy(g: *const def.GameState, out: *render.View) void {
     }
 }
 
-pub fn prepareJournal(g: *const def.GameState, sel: i32, out: *render.View) void {
+pub fn prepareJournal(g: *const def.GameState, page: i32, sel: i32,
+    out: *render.View) void {
     initView(g, def.NAV_JOURNAL, out);
+    const pages = journalPageCount();
+    out.journal_pages = pages;
+    if (page < 0) {
+        out.journal_page = 0;
+    } else if (page >= pages) {
+        out.journal_page = pages - 1;
+    } else {
+        out.journal_page = page;
+    }
     out.journal_sel = sel;
     var d: i32 = 0;
     while (d < creatures.defCount()) : (d += 1) {
@@ -937,6 +987,16 @@ pub fn prepareJournal(g: *const def.GameState, sel: i32, out: *render.View) void
             out.journal_text = text;
             out.journal_text_found = true;
         }
+    }
+}
+
+pub fn prepareLegends(g: *const def.GameState, out: *render.View) void {
+    initView(g, def.NAV_LEGENDS, out);
+    var i: usize = 0;
+    while (i < 5) : (i += 1) {
+        var key_buf: [24]u8 = undefined;
+        const key = render_text.keyIntInto("legend.", @intCast(i32, i + 1), key_buf[0..]);
+        if (data.textFind(key)) |text| out.legend_text[i] = text;
     }
 }
 
@@ -1007,8 +1067,13 @@ pub fn drawScreen(g: *def.GameState, st: *const NavState, sc: *render.Screen) vo
         def.NAV_SAVE_ERR => render.renderSaveError(save_ux.saveErrTextKind(st.save_err_kind), sc),
         def.NAV_JOURNAL => {
             var v: render.View = undefined;
-            prepareJournal(g, st.journal_sel, &v);
+            prepareJournal(g, st.journal_page, st.journal_sel, &v);
             render.renderJournal(&v, sc);
+        },
+        def.NAV_LEGENDS => {
+            var v: render.View = undefined;
+            prepareLegends(g, &v);
+            render.renderLegends(&v, sc);
         },
         def.NAV_HELP => {
             const page = journal.helpPage(g.screen) orelse "(manual text unavailable)";

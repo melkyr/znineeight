@@ -200,6 +200,13 @@ fn emptyPoolRest() bool {
     game.newGame(&s);
     s.world.hull = 50;
     _ = expedition.depart(&s, 3);
+    // M13 populates Z4; force every instance off cooldown for a safe Rest.
+    const sw = &s.world;
+    const base: usize = 3 * def.MAX_CREATURES;
+    var i: usize = 0;
+    while (i < def.MAX_CREATURES) : (i += 1) {
+        sw.ready[base + i] = sw.cycle + 1000;
+    }
     expedition.expeditionStep(&s, expedition.EXP_REST);
 
     if (s.world.hull != 80) return false;

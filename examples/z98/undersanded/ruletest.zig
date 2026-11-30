@@ -24,8 +24,14 @@ fn makeRule(cond_op: i32, cond_a: i32, cond_b: i32, effect_op: i32, effect_a: i3
     };
 }
 
-fn bitMask(bit: i32) u32 {
-    return @intCast(u32, 1) << @intCast(u32, bit);
+fn bitsZero(c: *const [3]u32) bool {
+    return c[0] == 0 and c[1] == 0 and c[2] == 0;
+}
+
+fn bitSet(c: *const [3]u32, bit: i32) bool {
+    const ubit: usize = @intCast(usize, bit);
+    const mask: u32 = @intCast(u32, 1) << @intCast(u32, ubit % 32);
+    return (c[ubit / 32] & mask) != 0;
 }
 
 // Flat FightState fixture with every field initialized (R8). The rule VM reads
@@ -46,7 +52,7 @@ fn fixtureFight() def.FightState {
         .boss_start_hull = 0, .boss_start_actions = 0, .boss_defeat_done = 0,
         .last_bar = def.BAR_NONE, .switches = 0, .hull_spent = 0,
         .rng_state = 0,
-        .rule_consumed = 0,
+        .rule_consumed = [3]u32{ 0, 0, 0 },
         .pending_blind = 0, .pending_ink = 0, .pending_flee = 0,
         .pending_miss = 0,
         .active_armor_pct = 100, .active_resist_restrain = 100,
@@ -130,14 +136,14 @@ fn runPair(cond_op: i32, effect_op: i32, timing: i32) bool {
     const r = makeRule(cond_op, ca, cb, effect_op, ea, eb, timing);
 
     const bit: i32 = 0;
-    var consumed: u32 = 0;
+    var consumed: [3]u32 = .{ 0, 0, 0 };
 
     if (timing == behavior.TIMING_PERSISTENT) {
         const e = behavior.ruleFire(r, s.prev_hp, s.hp, s.prev_res, s.res, s.round, &consumed, bit) orelse return false;
         if (e.op != effect_op) return false;
         if (e.a != ea) return false;
         if (e.b != eb) return false;
-        if (consumed != 0) return false;
+        if (!bitsZero(&consumed)) return false;
 
         const e2 = behavior.ruleFire(r, s.prev_hp, s.hp, s.prev_res, s.res, s.round, &consumed, bit) orelse return false;
         if (e2.op != effect_op) return false;
@@ -151,10 +157,29 @@ fn runPair(cond_op: i32, effect_op: i32, timing: i32) bool {
     if (e.op != effect_op) return false;
     if (e.a != ea) return false;
     if (e.b != eb) return false;
-    if ((consumed & bitMask(bit)) == 0) return false;
+    if (!bitSet(&consumed, bit)) return false;
 
     if (behavior.ruleFire(r, s.prev_hp, s.hp, s.prev_res, s.res, s.round, &consumed, bit) != null) return false;
     return true;
+}
+
+fn tBoundaryBit(bit: i32) bool {
+    var s: def.FightState = fixtureFight();
+    var ca: i32 = 0;
+    var cb: i32 = 0;
+    if (!setCond(behavior.HP_BELOW, &s, &ca, &cb)) return false;
+    const r = makeRule(behavior.HP_BELOW, ca, cb, behavior.HULL_DMG, 8, 0, behavior.TIMING_ONESHOT);
+    var consumed: [3]u32 = .{ 0, 0, 0 };
+
+    const e = behavior.ruleFire(r, s.prev_hp, s.hp, s.prev_res, s.res, s.round, &consumed, bit) orelse return false;
+    if (e.op != behavior.HULL_DMG) return false;
+    if (!bitSet(&consumed, bit)) return false;
+    if (behavior.ruleFire(r, s.prev_hp, s.hp, s.prev_res, s.res, s.round, &consumed, bit) != null) return false;
+    return true;
+}
+
+pub fn boundaryBitsOk() bool {
+    return tBoundaryBit(31) and tBoundaryBit(32) and tBoundaryBit(95);
 }
 
 // Count passing combinations across the pinned 5 × 10 × 2 = 100 matrix.
@@ -178,6 +203,6 @@ pub fn testRules() i32 {
     io.write("rules_ok=");
     io.printInt(n);
     io.write("\n");
-    if (n == 100) return 0;
+    if (n == 100 and boundaryBitsOk()) return 0;
     return 1;
 }

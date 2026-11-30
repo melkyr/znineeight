@@ -22,8 +22,6 @@ pub const LAST_SURGE_SPEED_CAP: i32 = 6;
 pub const STAT_HP: i32 = 1;
 pub const STAT_RES: i32 = 2;
 
-pub const GRUDGE_ARMOR_PCT: i32 = 30;
-
 pub const PHASE_SOLID: i32 = 0;
 pub const PHASE_PHASED: i32 = 1;
 pub const PHASE_ROUND_SPAN: i32 = 2;
@@ -84,7 +82,10 @@ fn surgeSpeedBonus(count: i32) i32 {
 // current state (one-shot rows are latched into FightState by applyEffect).
 fn persistentSpeedAdd(s: *const def.GameState, cdef: *const def.CreatureDef, rules: []const behavior.Rule) i32 {
     var total: i32 = 0;
-    var dummy = s.fight.rule_consumed;
+    var dummy: [3]u32 = .{ 0, 0, 0 };
+    dummy[0] = s.fight.rule_consumed[0];
+    dummy[1] = s.fight.rule_consumed[1];
+    dummy[2] = s.fight.rule_consumed[2];
     var ri: i32 = cdef.rule_start;
     const end: i32 = cdef.rule_start + cdef.rule_count;
     while (ri < end) : (ri += 1) {
@@ -102,7 +103,10 @@ fn persistentSpeedAdd(s: *const def.GameState, cdef: *const def.CreatureDef, rul
 
 fn persistentAtkPctAdd(s: *const def.GameState, cdef: *const def.CreatureDef, rules: []const behavior.Rule) i32 {
     var total: i32 = 0;
-    var dummy = s.fight.rule_consumed;
+    var dummy: [3]u32 = .{ 0, 0, 0 };
+    dummy[0] = s.fight.rule_consumed[0];
+    dummy[1] = s.fight.rule_consumed[1];
+    dummy[2] = s.fight.rule_consumed[2];
     var ri: i32 = cdef.rule_start;
     const end: i32 = cdef.rule_start + cdef.rule_count;
     while (ri < end) : (ri += 1) {
@@ -208,7 +212,10 @@ pub fn effectiveArmorPct(s: *const def.GameState, cdef: *const def.CreatureDef, 
         }
     }
 
-    var dummy = s.fight.rule_consumed;
+    var dummy: [3]u32 = .{ 0, 0, 0 };
+    dummy[0] = s.fight.rule_consumed[0];
+    dummy[1] = s.fight.rule_consumed[1];
+    dummy[2] = s.fight.rule_consumed[2];
     var ri: i32 = cdef.rule_start;
     const end: i32 = cdef.rule_start + cdef.rule_count;
     while (ri < end) : (ri += 1) {
@@ -222,7 +229,7 @@ pub fn effectiveArmorPct(s: *const def.GameState, cdef: *const def.CreatureDef, 
         }
     }
 
-    if (s.fight.flags & def.F_GRUDGE_ARMOR != 0) a = GRUDGE_ARMOR_PCT;
+    if (s.fight.flags & def.F_GRUDGE_ARMOR != 0) a = cdef.grudge_value;
     if (s.fight.tool_active != 0 and s.fight.tool == def.TOOL_PLATE) a = PERCENT_BASE;
     return a;
 }

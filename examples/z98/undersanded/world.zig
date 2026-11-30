@@ -44,16 +44,17 @@ pub const WARY_RESOLVE_BONUS: i32 = 15;
 pub const LOCKOUT_ECHO: i32 = 5;
 
 // Base rare weight per zone/phase. §13 sums: Z2 day 5+10=15, night 10+10=20;
-// Z3 day 20+15+10=45, night 10+15+15+10+15+10=75. Z1 and Z4..Z11 are 0.
+// Z3 day 20+15+10=45, night 10+15+15+10+15+10=75. M13 Z4/Z6/Z8 bleed 10 per
+// phase; Z5/Z7 are rare-only (100). Z1, D, and unused slots are 0.
 pub const BASE_RARE = [def.MAX_ZONES][2]i32{
     [2]i32{ 0, 0 }, // Z1
     [2]i32{ 15, 20 }, // Z2
     [2]i32{ 45, 75 }, // Z3
-    [2]i32{ 0, 0 }, // Z4
-    [2]i32{ 0, 0 }, // Z5
-    [2]i32{ 0, 0 }, // Z6
-    [2]i32{ 0, 0 }, // Z7
-    [2]i32{ 0, 0 }, // Z8
+    [2]i32{ 10, 10 }, // Z4
+    [2]i32{ 100, 100 }, // Z5
+    [2]i32{ 10, 10 }, // Z6
+    [2]i32{ 100, 100 }, // Z7
+    [2]i32{ 10, 10 }, // Z8
     [2]i32{ 0, 0 }, // D
     [2]i32{ 0, 0 },
     [2]i32{ 0, 0 },

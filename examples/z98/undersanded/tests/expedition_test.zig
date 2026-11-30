@@ -56,6 +56,17 @@ fn newGame() def.GameState {
     return g;
 }
 
+// M13 populates Z4-Z8, so empty-pool cases force every instance in a zone
+// off cooldown by pushing its ready cycle far ahead.
+fn drainZone(g: *def.GameState, zone: i32) void {
+    const gw = &g.world;
+    const base: usize = @intCast(usize, zone) * def.MAX_CREATURES;
+    var i: usize = 0;
+    while (i < def.MAX_CREATURES) : (i += 1) {
+        gw.ready[base + i] = gw.cycle + 1000;
+    }
+}
+
 fn killCurrent(g: *def.GameState) void {
     g.fight.hp = 1;
     game.gameStep(g, def.Action{ .kind = def.ACT_STRIKE, .arg = 0 });
@@ -527,10 +538,11 @@ fn tRestHealsAdvancesAndCondition() bool {
     expedition.expeditionStep(&h, expedition.EXP_REST);
     if (h.world.hull != 200) return false;
 
-    // Empty-pool Rest (Z4 has no table rows): heals, advances, no condition.
+    // Empty-pool Rest: force Z4's instances off cooldown, then rest safe.
     var e = newGame();
     e.world.hull = 50;
     _ = expedition.depart(&e, 3); // Z4
+    drainZone(&e, 3);
     const e_before = e.world.field_phases;
     expedition.expeditionStep(&e, expedition.EXP_REST);
     if (e.world.hull != 80) return false;
@@ -542,7 +554,8 @@ fn tRestHealsAdvancesAndCondition() bool {
 fn tEmptyPoolHuntDoesNothing() bool {
     var g = newGame();
     g.world.hull = 50;
-    _ = expedition.depart(&g, 3); // Z4: empty pool
+    _ = expedition.depart(&g, 3); // Z4, then force an empty pool
+    drainZone(&g, 3);
     const phases = g.world.field_phases;
 
     expedition.expeditionStep(&g, expedition.EXP_HUNT);
