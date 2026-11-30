@@ -4345,3 +4345,14 @@ the blocker; no Task 2 tuning.
 - If a missing def's zone is blocked by the safety band, prioritize the
   parts/tools that raise the band.
 - No gameplay/data changes; Task 2 remains unstarted.
+
+### M15 normal-route ruling P42 (user-approved B)
+
+- M15 no longer proves 100% completion. 100% is theoretically possible and
+  recorded as unproven.
+- AGGRESSIVE is the primary normal-route policy; CASUAL is report-only.
+- S3 = median days-to-boat-T3; 12 cosmetics and boss are reported separately.
+- `days_cap` is valid; report the milestone reached and first unmet condition.
+- No `completed=1` gate. Dead-day, material-income, fight-length, boss, and M14
+  regression gates remain.
+- Task 1 simulator/tooling is accepted as-is; no more policy changes.

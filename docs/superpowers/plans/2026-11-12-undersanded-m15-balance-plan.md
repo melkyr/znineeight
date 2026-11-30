@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Prove a **100% run is reachable through the real game mechanics**, and that economy arithmetic, calendar pacing, playtime (S3), per-tier fight metrics, and the boss all close on that run.
+**Goal:** Measure and close **normal-route** balance: economy arithmetic, calendar pacing, playtime (S3), per-tier fight metrics, and boss feasibility. The full 100% run (all journal/legends) is recorded as **theoretically possible but not proven**; it is not a gate after P42-B.
 
 **Architecture:** Extend the sim tooling into a pure **full-run simulator** that drives the real `world` / `expedition` / `dock` / `fight` / `boss` paths with a prepared player policy. The simulator reports gameplay telemetry and phase ledgers; tuning lands in `data.z98` numbers only, with generated fallback/goldens regenerated.
 
@@ -16,17 +16,17 @@
 
 **Test model (spec §26, binding):** native tiers — `undtool.nix` + native drivers are the FAST gate; Wine/DD7/DSound are SLOW evidence only; operator hardware is M16-only. No Wine/X11 gate.
 
-**100% completion (binding).** A run is complete only when all of these are true:
+**100% definition (theoretical, not a gate after P42-B).** A run would be complete only when all of these are true:
 - all five boat axes at T3 (111 materials + Steel Fins ×2 spent);
 - all 12 cosmetics owned;
 - the Derelict defeated (Kill or Overkill);
 - all 52 journal entries unlocked;
 - all 5 legends viewed.
-Journal `viewed` and legend viewing are UI actions with no phase cost; the simulator marks them when it visits/reads them. No other content counter substitutes.
+Journal `viewed` and legend viewing are UI actions with no phase cost; the simulator marks them when it visits/reads them. No other content counter substitutes. **P42-B:** this full set is recorded as theoretically possible, not proven. Do not require it for S3 or the tier.
 
 **Release/Sell policy (binding).** On every Subdue: **Release if the creature is a rare; Sell if it is a common or Named.** Both choices keep the parts (`expedition.resolveSubdueChoice`); no recipe reservation changes this policy. Rare release is the showcase loop.
 
-**No censoring (binding).** The full run starts at `newGame`. **AGGRESSIVE is the completion/S3 policy:** every sweep seed must reach 100% by real mechanics. `days_cap` is a safety stop, not a valid result: an AGGRESSIVE cap hit is incomplete → STOP-present, never a median sample. **CASUAL is a report-only control**: report its completion/cap status, but it does not gate S3 or the tier (its one-fight-per-trip pacing is intentionally slow).
+**Normal-route measurement (P42-B).** The full run starts at `newGame`. AGGRESSIVE is the primary measurement policy; CASUAL is a report-only control. A `days_cap` is valid for normal-route metrics: report the milestone reached by the cap, and do not treat 100% as required. The simulator's 100%-completion diagnostics remain informational only.
 
 **Time units.** 1 cycle = 1 day = 2 phases (spec §5). Report both `cycles`/`days` and `field_phases`; all pacing targets use days. Dead-day telemetry is phase-based.
 
@@ -107,30 +107,30 @@ Journal `viewed` and legend viewing are UI actions with no phase cost; the simul
 - [ ] Implement the P38/P39/P40/P41 prepared expedition policy: zone safety band, missing-journal zone rotation by fewest encounters, tool/upgrade needs, needed-keystone Subdue, current-Hull boss readiness, per-zone counter tool, explicit legends read, Craft-before-Refine, startup dead-day exemption, and per-phase telemetry sampling. AGGRESSIVE rests to `min(150, hullMax)` before every departure. Fix `snapshotMaterials` to read only 1–7; add the missing "current zone empty + another non-empty is not a dead day" fixture. No runtime gameplay changes beyond P37.
 - [ ] Policy unit tests on a 30-day hand trace plus empty-zone, locked-rare, material-shortage, and cap-hit fixtures. Implement `simfull.zig` + `tests/simfull_test.zig`. PASS. Commit `example(undersanded): full-run simulator`.
 
-### Task 2: Measure + tune
+### Task 2: Measure + tune (normal route)
 
-- [ ] Run AGGRESSIVE for **seeds 0–15** with a high `days_cap`; every seed must reach 100%. Any cap hit = STOP-present (no median, no silent censor). Run CASUAL as report-only control; record its completion/cap without gating.
-- [ ] Report AGGRESSIVE medians + bands for S3; report CASUAL separately as a control. Use common-random-numbers for before/after tuning comparisons.
-- [ ] Compare to §17 priors: boat ~3 weeks focused (dock/refine phases included), 100% ≈3 months. Outside ±15% after in-band tuning → STOP-present (tune harder vs redefine target = user call).
-- [ ] Tune only `data.z98`; regenerate `fallback_rows.zig` and `defs_golden.txt`; update content tests without weakening. In-band: encounter weights, sale prices, drop counts. Spec-fixed values untouched. Stale M3 levers are not “tuned”: rare subdue 65 and surge 25% are already landed.
+- [ ] Run AGGRESSIVE and CASUAL for **seeds 0–15** with a high `days_cap`; no 100% completion requirement. Report the milestone reached at the cap (`boat_t3`, cosmetics, boss, journal) and the first unmet condition. CASUAL is report-only.
+- [ ] Report AGGRESSIVE medians + bands for S3 (boats) and separately for cosmetics/boss; use common-random-numbers for before/after tuning comparisons.
+- [ ] Compare to §17 priors: boat ~3 weeks focused (dock/refine phases included); cosmetics ≈73 days; full 100% ≈3 months stays theoretical. Outside ±15% on the boat target after in-band tuning → STOP-present.
+- [ ] Tune only `data.z98`; regenerate `fallback_rows.zig` and `defs_golden.txt`; update content tests without weakening. In-band: encounter weights, sale prices, drop counts. Spec-fixed values untouched.
 - [ ] After every batch re-run `TIER_M14`; record before/after in NOTES. Commit `example(undersanded): balance tuning pass`.
 
 ### Task 3: S3 playtime target + arithmetic close
 
-- [ ] S3 = median days-to-100 for **AGGRESSIVE** among completed seeds 0–15. It includes boss/journal/legends and boat/cosmetics. CASUAL is cited only as a control.
+- [ ] S3 = median days-to-boat-T3 for AGGRESSIVE across seeds 0–15 (normal route). Report days-to-12-cosmetics and boss separately; 100% is recorded as theoretical, not proven.
 - [ ] `economy_full.md` matches sim within stated tolerance (111 materials + Steel Fins ×2; positive income for materials 1–7; keystones report-only).
-- [ ] §21.3 per-tier action gates + boss Armor rerun recorded. A completed 100% trace is printed in NOTES; arithmetic alone is not proof.
+- [ ] §21.3 per-tier action gates + boss Armor rerun recorded. Print the AGGRESSIVE normal-route trace; do not claim 100% completion.
 - [ ] Update S3 TBD disposition. Commit `example(undersanded): playtime target + economy close`.
 
 ### Task 4: `tier_m15_balance.sh`
 
 - [ ] Nest `TIER_M14`; require `TIER_M14 PASS` plus nested M13/M12/M10/M13_SIM summaries.
-- [ ] Run AGGRESSIVE seeds 0–15: every seed `completed=1`; cap hit fails; dead days 0; hand-traced manufactured dead day detected and the current-zone-empty/other-zone-nonempty case is not dead. Run CASUAL report-only.
+- [ ] Run AGGRESSIVE seeds 0–15 normal-route: record milestone at cap; no `completed=1` requirement. Run CASUAL report-only. Dead days 0 and the hand-traced manufactured dead day must still be detected; current-zone-empty/other-nonempty is not dead.
 - [ ] Per-zone telemetry present; every material 1–7 positive income; keystones report-only; no unobtainable source.
-- [ ] AGGRESSIVE boat/cosmetics/100% medians within ±15% of targets; fight gates ≤12/12/14/15; boss ≥50%/≥90%; max-gap reported. CASUAL control reported separately.
+- [ ] AGGRESSIVE boat-T3 median within ±15% of target; cosmetics and boss reported separately; fight gates ≤12/12/14/15; boss ≥50%/≥90%; max-gap reported.
 - [ ] Non-vacuous mutation checks. PASS. Commit `example(undersanded): M15 balance tier`.
 
-**Gate:** actual 100% completion by mechanics on every AGGRESSIVE sweep seed; economy arithmetic closes; no dead days; no unobtainable material; S3 recorded. CASUAL is report-only.
+**Gate:** normal-route economy arithmetic closes; no dead days; no unobtainable material; S3 recorded from boat-T3 measurement; 100% recorded as theoretical only.
 
 ### Task 5: Next-milestone amendment review (M16)
 
