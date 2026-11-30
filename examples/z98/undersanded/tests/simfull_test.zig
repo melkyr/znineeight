@@ -511,17 +511,22 @@ fn tTargetPreference() bool {
     var g: def.GameState = undefined;
     game.newGame(&g);
     g.world.boat[world.BOAT_HULL] = 0;
+    var out: simfull.FullReport = undefined;
+    simfull.initReportForTest(&out);
 
-    // def 0 seen, def 1 unseen: both policies take the unseen (cost-2) zone.
+    // Def 0 journal recorded, def 1 missing: both policies take the zone with
+    // the missing journal def (cost-2) under P41 rotation.
+    journal.journalOnFightEnd(&g.world, 0);
     world.markSeen(&g.world, 0);
-    if (simfull.chooseZone(&g, simfull.POLICY_AGGRESSIVE) != 1) { def.content_override = null; return false; }
-    if (simfull.chooseZone(&g, simfull.POLICY_CASUAL) != 1) { def.content_override = null; return false; }
+    if (simfull.chooseZone(&g, &out, simfull.POLICY_AGGRESSIVE) != 1) { def.content_override = null; return false; }
+    if (simfull.chooseZone(&g, &out, simfull.POLICY_CASUAL) != 1) { def.content_override = null; return false; }
 
-    // Both seen: only zone 0 drops the needed part, so both choose it even
-    // though AGGRESSIVE would otherwise take zone 1 on cost.
+    // Both journal entries recorded: only zone 0 drops the needed part, so both
+    // choose it even though AGGRESSIVE would otherwise take zone 1 on cost.
+    journal.journalOnFightEnd(&g.world, 1);
     world.markSeen(&g.world, 1);
-    if (simfull.chooseZone(&g, simfull.POLICY_AGGRESSIVE) != 0) { def.content_override = null; return false; }
-    if (simfull.chooseZone(&g, simfull.POLICY_CASUAL) != 0) { def.content_override = null; return false; }
+    if (simfull.chooseZone(&g, &out, simfull.POLICY_AGGRESSIVE) != 0) { def.content_override = null; return false; }
+    if (simfull.chooseZone(&g, &out, simfull.POLICY_CASUAL) != 0) { def.content_override = null; return false; }
 
     // Counter tool comes from the first available target in the chosen zone.
     var cdef = creatures.defAt(1);
@@ -725,6 +730,121 @@ fn tDiagnosticsReportOnly() bool {
     return true;
 }
 
+// P41 rotation: missing-journal zones are chosen by fewest recorded
+// encounters, not by cost, so a high-encounter Z8 does not get camped.
+fn tMissingJournalRotation() bool {
+    if (!loadBase()) return false;
+    var t = base_tables;
+    makeQuietFixture(&t, false);
+    var d1 = quietDef(&t.defs[1], false);
+    t.defs[1] = d1;
+    t.def_count = 2;
+    setPool(&t, 7, world.PHASE_DAY, 1, 100);
+    setPool(&t, 7, world.PHASE_NIGHT, 1, 100);
+    t.zone_cost[7] = 5;
+    def.content_override = &t;
+
+    var g: def.GameState = undefined;
+    game.newGame(&g);
+    const w = &g.world;
+    w.boat[world.BOAT_HULL] = 3;
+    var out: simfull.FullReport = undefined;
+    simfull.initReportForTest(&out);
+
+    out.encounters[slot(7, world.PHASE_DAY)] = 10;
+    if (simfull.chooseZone(&g, &out, simfull.POLICY_AGGRESSIVE) != 0) {
+        def.content_override = null;
+        return false;
+    }
+    out.encounters[slot(0, world.PHASE_DAY)] = 20;
+    out.encounters[slot(7, world.PHASE_DAY)] = 10;
+    const z = simfull.chooseZone(&g, &out, simfull.POLICY_AGGRESSIVE);
+    def.content_override = null;
+    return z == 7;
+}
+
+// P41: when only Tunisteel (def 5, Z2) is missing, rotate to Z2 even though
+// Z8 has a higher travel cost and a camped encounter count.
+fn tTunisteelTargeting() bool {
+    if (!loadBase()) return false;
+    var t = base_tables;
+    clearEncounters(&t);
+    setPool(&t, 1, world.PHASE_DAY, 5, 100);
+    setPool(&t, 7, world.PHASE_DAY, QUIET_INDEX, 100);
+    setPool(&t, 7, world.PHASE_NIGHT, QUIET_INDEX, 100);
+    def.content_override = &t;
+
+    var g: def.GameState = undefined;
+    game.newGame(&g);
+    const w = &g.world;
+    w.boat[world.BOAT_HULL] = 3;
+    var d: i32 = 0;
+    while (d < creatures.defCount()) : (d += 1) {
+        if (d == 5) continue;
+        journal.journalOnFightEnd(&w, d);
+    }
+    var out: simfull.FullReport = undefined;
+    simfull.initReportForTest(&out);
+    out.encounters[slot(7, world.PHASE_DAY)] = 10;
+
+    const z = simfull.chooseZone(&g, &out, simfull.POLICY_AGGRESSIVE);
+    def.content_override = null;
+    return z == 1;
+}
+
+// P41 fallback: a missing Z8 def blocked by the safety band makes the
+// simulator target Hull-upgrade drops (which raise the band) before an
+// otherwise-preferred tool drop.
+fn tMissingDefBlockedByBand() bool {
+    if (!loadBase()) return false;
+    var t = base_tables;
+    makeQuietFixture(&t, true); // def 0 drops part 1 (Hull T1 material)
+    var d1 = quietDef(&t.defs[1], false);
+    t.defs[1] = d1;
+    var d2 = quietDef(&t.defs[2], false);
+    d2.sub[0] = def.DropLine{ .part = 5, .count = 1 };
+    t.defs[2] = d2;
+    t.def_count = 3;
+    setPool(&t, 1, world.PHASE_DAY, 2, 100);
+    setPool(&t, 1, world.PHASE_NIGHT, 2, 100);
+    setPool(&t, 7, world.PHASE_DAY, 1, 100);
+    setPool(&t, 7, world.PHASE_NIGHT, 1, 100);
+    setZoneCosts(&t, 1, 1);
+    t.zone_cost[7] = 5;
+    t.upgrade_count = 1;
+    t.upgrades[0] = def.UpgradeRow{
+        .axis = world.BOAT_HULL,
+        .tier = 1,
+        .cost = [3]def.CostSlot{
+            def.CostSlot{ .kind = 1, .amt = 1 },
+            def.CostSlot{ .kind = 0, .amt = 0 },
+            def.CostSlot{ .kind = 0, .amt = 0 },
+        },
+    };
+    t.tool_count = 1;
+    t.tools[0] = def.ToolRow{
+        .id = 1,
+        .kind = def.TOOL_KIND_RIGGED,
+        .cost = [3]def.CostSlot{
+            def.CostSlot{ .kind = 5, .amt = 1 },
+            def.CostSlot{ .kind = 0, .amt = 0 },
+            def.CostSlot{ .kind = 0, .amt = 0 },
+        },
+    };
+    def.content_override = &t;
+
+    var g: def.GameState = undefined;
+    game.newGame(&g);
+    journal.journalOnFightEnd(&g.world, 0);
+    journal.journalOnFightEnd(&g.world, 2);
+    var out: simfull.FullReport = undefined;
+    simfull.initReportForTest(&out);
+
+    const z = simfull.chooseZone(&g, &out, simfull.POLICY_AGGRESSIVE);
+    def.content_override = null;
+    return z == 0; // Hull-drop zone, not the tool-drop zone 1 (nor blocked Z8)
+}
+
 pub fn main(argc: i32, argv: [*][*]u8) void {
     os.initArgs(argc, argv);
     _ = argv;
@@ -735,6 +855,9 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     report("gear_band", tGearBand());
     report("boss_readiness", tBossReadiness());
     report("target_preference", tTargetPreference());
+    report("missing_journal_rotation", tMissingJournalRotation());
+    report("tunisteel_targeting", tTunisteelTargeting());
+    report("missing_def_blocked_by_band", tMissingDefBlockedByBand());
     report("casual_rest_to_full", tCasualRestToFull());
     report("empty_zone_startup_exempt", tEmptyZoneDeadDay());
     report("post_hunt_dead_day", tPostHuntDeadDay());

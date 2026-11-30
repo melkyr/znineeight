@@ -692,83 +692,163 @@ pub fn zoneEligible(g: *const def.GameState, zone: i32) bool {
     return zoneBand(zone) <= allowed;
 }
 
-// Prepared target choice (P38/P39): eligible Z1-Z8 only; prefer unseen
-// available creatures, then missing tool-recipe drops, then needed upgrade
-// drops, then the policy cost order. The Derelict is selected only when
-// bossReady(), never as a fallback to mask an empty hunting set.
-pub fn chooseZone(g: *def.GameState, policy: i32) i32 {
+fn hullNeedMask(g: *const def.GameState, mask: *[def.MAX_PARTS]i32) void {
+    var i: usize = 0;
+    while (i < def.MAX_PARTS) : (i += 1) mask[i] = 0;
+    var tier = g.world.boat[world.BOAT_HULL] + 1;
+    while (tier <= 3) : (tier += 1) {
+        var cost: [3]economy.MaterialAmt = undefined;
+        economy.upgradeCost(world.BOAT_HULL, tier, &cost);
+        var c: usize = 0;
+        while (c < cost.len) : (c += 1) {
+            const kind = cost[c].kind;
+            if (kind > 0 and kind < def.MAX_PARTS) {
+                mask[@intCast(usize, kind)] += cost[c].amt;
+            }
+        }
+    }
+    var k: i32 = 1;
+    while (k < def.MAX_PARTS) : (k += 1) {
+        const u: usize = @intCast(usize, k);
+        if (mask[u] <= stockFor(g, k)) {
+            mask[u] = 0;
+        } else {
+            mask[u] = 1;
+        }
+    }
+}
+
+fn encounterCount(out: *const FullReport, zone: i32) i32 {
+    return out.encounters[slot(zone, world.PHASE_DAY)] +
+        out.encounters[slot(zone, world.PHASE_NIGHT)];
+}
+
+fn betterZone(policy: i32, z: i32, cost: i32, best: i32, best_cost: i32) bool {
+    if (best < 0) return true;
+    if (policy == POLICY_AGGRESSIVE) {
+        if (cost > best_cost) return true;
+        if (cost == best_cost and z > best) return true;
+    } else {
+        if (cost < best_cost) return true;
+        if (cost == best_cost and z < best) return true;
+    }
+    return false;
+}
+
+// Prepared target choice (P38/P39/P41): eligible Z1-Z8 only. If any missing
+// journal def is available, rotate to such a zone with the fewest recorded
+// encounters. Otherwise prefer needed tool drops, then needed upgrade drops,
+// then cost order. If a missing def sits in a band-blocked zone, first target
+// Hull-upgrade drops that raise the safety band. Boss only when bossReady().
+pub fn chooseZone(g: *def.GameState, out: *const FullReport, policy: i32) i32 {
     var up_need: [def.MAX_PARTS]i32 = undefined;
     var tool_need: [def.MAX_PARTS]i32 = undefined;
+    var hull_need: [def.MAX_PARTS]i32 = undefined;
     upgradeNeedMask(g, &up_need);
     toolNeedMask(g, &tool_need);
+    hullNeedMask(g, &hull_need);
 
     var opp: [8]bool = undefined;
-    var unseen: [8]i32 = undefined;
+    var missing: [8]i32 = undefined;
     var tool_count: [8]i32 = undefined;
     var up_count: [8]i32 = undefined;
-    var any_unseen = false;
+    var hull_count: [8]i32 = undefined;
+    var any_missing = false;
     var any_tool = false;
     var any_up = false;
+    var any_hull = false;
+    var blocked_missing = false;
 
     var z: i32 = 0;
     while (z < BOSS_ZONE) : (z += 1) {
         const zu: usize = @intCast(usize, z);
         opp[zu] = false;
-        unseen[zu] = 0;
+        missing[zu] = 0;
         tool_count[zu] = 0;
         up_count[zu] = 0;
-        if (!zoneEligible(g, z)) continue;
+        hull_count[zu] = 0;
         var defs: [def.MAX_ENCOUNTER]i32 = undefined;
         var weights: [def.MAX_ENCOUNTER]i32 = undefined;
         const n = buildPool(g, z, &defs, &weights);
-        if (n <= 0 or poolWeightSum(&weights, n) <= 0) continue;
-        opp[zu] = true;
+        const has_opp = n > 0 and poolWeightSum(&weights, n) > 0;
+        if (!has_opp) continue;
+
         var i: i32 = 0;
         while (i < n) : (i += 1) {
             const d = defs[@intCast(usize, i)];
             if (weights[@intCast(usize, i)] <= 0) continue;
-            if (!seenBit(&g.world, d)) unseen[zu] += 1;
+            if (!journal.journalUnlocked(&g.world, d)) missing[zu] += 1;
+        }
+
+        if (!zoneEligible(g, z)) {
+            if (missing[zu] > 0) blocked_missing = true;
+            continue;
+        }
+        opp[zu] = true;
+        i = 0;
+        while (i < n) : (i += 1) {
+            const d = defs[@intCast(usize, i)];
+            if (weights[@intCast(usize, i)] <= 0) continue;
             var poolc = creatures.defAt(d);
             if (dropInMask(&poolc, &tool_need)) tool_count[zu] += 1;
             if (dropInMask(&poolc, &up_need)) up_count[zu] += 1;
+            if (dropInMask(&poolc, &hull_need)) hull_count[zu] += 1;
         }
-        if (unseen[zu] > 0) any_unseen = true;
+        if (missing[zu] > 0) any_missing = true;
         if (tool_count[zu] > 0) any_tool = true;
         if (up_count[zu] > 0) any_up = true;
+        if (hull_count[zu] > 0) any_hull = true;
     }
 
     if (bossReady(g)) return BOSS_ZONE;
 
+    var best: i32 = -1;
+    var best_cost: i32 = 0;
+
+    // P41: missing-journal rotation by fewest recorded encounters.
+    if (any_missing) {
+        var best_enc: i32 = 0;
+        z = 0;
+        while (z < BOSS_ZONE) : (z += 1) {
+            const zu: usize = @intCast(usize, z);
+            if (!opp[zu] or missing[zu] <= 0) continue;
+            const enc = encounterCount(out, z);
+            const cost = zoneCost(g, z);
+            var take = false;
+            if (best < 0) {
+                take = true;
+            } else if (enc < best_enc) {
+                take = true;
+            } else if (enc == best_enc and betterZone(policy, z, cost, best, best_cost)) {
+                take = true;
+            }
+            if (take) {
+                best = z;
+                best_enc = enc;
+                best_cost = cost;
+            }
+        }
+        return best;
+    }
+
     var filter: i32 = 0;
-    if (any_unseen) {
-        filter = 1;
+    if (blocked_missing and any_hull) {
+        filter = 4;
     } else if (any_tool) {
         filter = 2;
     } else if (any_up) {
         filter = 3;
     }
 
-    var best: i32 = -1;
-    var best_cost: i32 = 0;
     z = 0;
     while (z < BOSS_ZONE) : (z += 1) {
         const zu: usize = @intCast(usize, z);
         if (!opp[zu]) continue;
-        if (filter == 1 and unseen[zu] <= 0) continue;
         if (filter == 2 and tool_count[zu] <= 0) continue;
         if (filter == 3 and up_count[zu] <= 0) continue;
+        if (filter == 4 and hull_count[zu] <= 0) continue;
         const cost = zoneCost(g, z);
-        var take = false;
-        if (best < 0) {
-            take = true;
-        } else if (policy == POLICY_AGGRESSIVE) {
-            if (cost > best_cost) take = true;
-            if (cost == best_cost and z > best) take = true;
-        } else {
-            if (cost < best_cost) take = true;
-            if (cost == best_cost and z < best) take = true;
-        }
-        if (take) {
+        if (betterZone(policy, z, cost, best, best_cost)) {
             best = z;
             best_cost = cost;
         }
@@ -1103,7 +1183,7 @@ pub fn simFull(days_cap: i32, seed: u32, policy: i32, out: *FullReport) void {
         // per-phase sampler, never by this loop.
         var zone: i32 = -1;
         while (true) {
-            zone = chooseZone(&g, policy);
+            zone = chooseZone(&g, out, policy);
             if (zone >= 0) break;
             var w0 = g.world;
             world.advancePhase(&g.world);
@@ -1128,7 +1208,7 @@ pub fn simFull(days_cap: i32, seed: u32, policy: i32, out: *FullReport) void {
         // Rest may have changed the phase/availability; keep the chosen zone
         // only while it still has an opportunity, then re-select the tool.
         if (zone != BOSS_ZONE and !zoneOpportunity(&g, zone)) {
-            zone = chooseZone(&g, policy);
+            zone = chooseZone(&g, out, policy);
             if (zone < 0) continue;
             selectToolFor(&g, zone);
         }
