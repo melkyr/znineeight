@@ -179,14 +179,6 @@ fn popcount(mask: u32) i32 {
     return n;
 }
 
-fn seenBit(w: *const def.World, d: i32) bool {
-    if (d < 0 or d >= def.MAX_CREATURES) return false;
-    const word: usize = @intCast(usize, d / 32);
-    const bit: u32 = @intCast(u32, d % 32);
-    const m: u32 = @intCast(u32, 1) << bit;
-    return (w.seen_mask[word] & m) != 0;
-}
-
 fn roleOf(d: i32) i32 {
     if (d < 0 or d >= creatures.defCount()) return 0;
     return creatures.defAt(d).role;
@@ -227,18 +219,6 @@ fn journalUnlockedCount(g: *const def.GameState) i32 {
         if (journal.journalUnlocked(&g.world, d)) n += 1;
     }
     return n;
-}
-
-fn nonBossSeenAll(g: *const def.GameState) bool {
-    var d: i32 = 0;
-    var total: i32 = 0;
-    var seen: i32 = 0;
-    while (d < creatures.defCount()) : (d += 1) {
-        if (roleOf(d) == creatures.ROLE_BOSS) continue;
-        total += 1;
-        if (seenBit(&g.world, d)) seen += 1;
-    }
-    return total > 0 and seen >= total;
 }
 
 // ---- Encounter opportunity (apportion + world.available) -----------------
@@ -348,84 +328,26 @@ fn updateCompletion(g: *def.GameState, out: *FullReport) void {
     if (done) out.completed = 1;
 }
 
-// Journal/legend reading is a UI action with no phase cost. Opening an entry
-// clears its "new" marker; the five legends are read once every Named creature
-// has been sighted (i.e. the non-boss journal is complete).
-fn markReadings(g: *def.GameState, out: *FullReport) void {
+// Journal reading is a no-cost UI action: opening an unlocked entry clears its
+// "new" marker. Legend reading is a separate explicit no-cost action below.
+fn markJournalRead(g: *def.GameState) void {
     var d: i32 = 0;
     while (d < creatures.defCount()) : (d += 1) {
         if (journal.journalUnlocked(&g.world, d)) {
             _ = journal.journalOpen(&g.world, d);
         }
     }
-    if (nonBossSeenAll(g)) out.legends_viewed = 5;
 }
 
-// ---- Material/part need analysis ----------------------------------------
-
-fn clearNeeds(need: *[def.MAX_PARTS]i32) void {
-    var i: usize = 0;
-    while (i < def.MAX_PARTS) : (i += 1) need[i] = 0;
-}
-
-fn stockFor(g: *const def.GameState, kind: i32) i32 {
-    if (kind <= 0 or kind >= def.MAX_PARTS) return 0;
-    if (kind <= economy.MAT_GLASS) {
-        return g.world.materials[@intCast(usize, kind)];
+// Explicit no-cost read of the five Legends entries (Journal -> [L] Legends).
+// It models the UI action directly rather than inferring completion from a
+// hidden "all creatures seen" side effect.
+pub fn readLegends(g: *def.GameState, out: *FullReport) void {
+    _ = g;
+    var i: i32 = 0;
+    while (i < 5) : (i += 1) {
+        if (out.legends_viewed < 5) out.legends_viewed += 1;
     }
-    return g.exp.hold[@intCast(usize, kind)];
-}
-
-// Remaining upgrade cost per part/material id, net of current stock. Keystones
-// (8/9) come from the hold; refined materials (1..7) from World.materials.
-fn computeNeeds(g: *const def.GameState, need: *[def.MAX_PARTS]i32) void {
-    clearNeeds(need);
-    var axis: i32 = 0;
-    while (axis < 5) : (axis += 1) {
-        var tier = g.world.boat[@intCast(usize, axis)] + 1;
-        while (tier <= 3) : (tier += 1) {
-            var cost: [3]economy.MaterialAmt = undefined;
-            economy.upgradeCost(axis, tier, &cost);
-            var i: usize = 0;
-            while (i < cost.len) : (i += 1) {
-                const kind = cost[i].kind;
-                if (kind > 0 and kind < def.MAX_PARTS) {
-                    need[@intCast(usize, kind)] += cost[i].amt;
-                }
-            }
-        }
-    }
-    var k: i32 = 1;
-    while (k < def.MAX_PARTS) : (k += 1) {
-        const have = stockFor(g, k);
-        const u: usize = @intCast(usize, k);
-        if (need[u] <= have) {
-            need[u] = 0;
-        } else {
-            need[u] -= have;
-        }
-    }
-}
-
-fn dropNeeded(cdef: *const def.CreatureDef, need: *const [def.MAX_PARTS]i32) bool {
-    var outcome: i32 = 0;
-    while (outcome < 3) : (outcome += 1) {
-        var i: usize = 0;
-        while (i < def.MAX_DROP_LINES) : (i += 1) {
-            var part: i32 = 0;
-            if (outcome == 0) {
-                part = cdef.sub[i].part;
-            } else if (outcome == 1) {
-                part = cdef.kill[i].part;
-            } else {
-                part = cdef.over[i].part;
-            }
-            if (part > 0 and part < def.MAX_PARTS) {
-                if (need[@intCast(usize, part)] > 0) return true;
-            }
-        }
-    }
-    return false;
 }
 
 // ---- Route choice --------------------------------------------------------
@@ -434,84 +356,18 @@ fn zoneCost(g: *def.GameState, zone: i32) i32 {
     return expedition.travelCostForZone(g, zone);
 }
 
-// Route safety: the boat's best axis tier gates which zone band the policy will
-// enter, so an unupgraded boat does not dive straight into T4. This keeps the
-// cost rule (highest/lowest among available zones) while a zone above the
-// current gear band is not treated as an available target yet.
-fn gearTier(g: *const def.GameState) i32 {
-    return g.world.boat[world.BOAT_HULL];
-}
-
-fn zoneBand(zone: i32) i32 {
-    if (zone < 0) return 1;
-    if (zone <= 2) return 1;
-    if (zone <= 4) return 2;
-    if (zone <= 6) return 3;
-    return 4;
-}
-
-fn zoneAllowed(g: *const def.GameState, zone: i32) bool {
-    var allowed = gearTier(g) + 1;
-    if (allowed > 4) allowed = 4;
-    return zoneBand(zone) <= allowed;
-}
-
-// Goal-aware cost ordering: among zones that have a real encounter, prefer the
-// ones that still advance a completion need (an unrecorded creature or a part
-// for a remaining upgrade), then order by the policy's cost rule. The boss is
-// taken once the boat is maxed and every non-boss journal entry is unlocked,
-// with a no-zone fallback so a qualifying Derelict is never skipped.
-fn chooseZone(g: *def.GameState, out: *FullReport, policy: i32) i32 {
-    var need: [def.MAX_PARTS]i32 = undefined;
-    computeNeeds(g, &need);
-
-    var opp: [8]bool = undefined;
-    var unseen: [8]i32 = undefined;
-    var need_count: [8]i32 = undefined;
-    var any = false;
-    var any_unseen = false;
-    var any_need = false;
+// Literal M15 policy: highest/lowest travel cost among Z1-Z8 that have a real
+// positive-weight opportunity. The Derelict is a candidate only while the gate
+// is open and it is undefeated. Ties go to the deeper zone (AGGRESSIVE) or the
+// shallower zone (CASUAL); the boss route is index 8, so it wins an AGGRESSIVE
+// cost tie and is CASUAL's fallback only when no hunting zone is available.
+fn chooseZone(g: *def.GameState, policy: i32) i32 {
+    var best: i32 = -1;
+    var best_cost: i32 = 0;
 
     var z: i32 = 0;
     while (z < BOSS_ZONE) : (z += 1) {
-        const zu: usize = @intCast(usize, z);
-        opp[zu] = false;
-        unseen[zu] = 0;
-        need_count[zu] = 0;
-        var defs: [def.MAX_ENCOUNTER]i32 = undefined;
-        var weights: [def.MAX_ENCOUNTER]i32 = undefined;
-        const n = buildPool(g, z, &defs, &weights);
-        if (n <= 0 or poolWeightSum(&weights, n) <= 0) continue;
-        opp[zu] = true;
-        any = true;
-        var i: i32 = 0;
-        while (i < n) : (i += 1) {
-            const d = defs[@intCast(usize, i)];
-            if (weights[@intCast(usize, i)] <= 0) continue;
-            if (!seenBit(&g.world, d)) unseen[zu] += 1;
-            var poolc = creatures.defAt(d);
-            if (dropNeeded(&poolc, &need)) need_count[zu] += 1;
-        }
-        if (unseen[zu] > 0) any_unseen = true;
-        if (need_count[zu] > 0) any_need = true;
-    }
-
-    const boss_ready = bossEligible(g) and nonBossSeenAll(g) and boatMaxed(g);
-    if (boss_ready) return BOSS_ZONE;
-    if (bossEligible(g) and !any) return BOSS_ZONE;
-
-    const filter_unseen = any_unseen;
-    const filter_need = !any_unseen and any_need;
-
-    var best: i32 = -1;
-    var best_cost: i32 = 0;
-    z = 0;
-    while (z < BOSS_ZONE) : (z += 1) {
-        const zu: usize = @intCast(usize, z);
-        if (!opp[zu]) continue;
-        if (!zoneAllowed(g, z)) continue;
-        if (filter_unseen and unseen[zu] <= 0) continue;
-        if (filter_need and need_count[zu] <= 0) continue;
+        if (!zoneOpportunity(g, z)) continue;
         const cost = zoneCost(g, z);
         var take = false;
         if (best < 0) {
@@ -529,31 +385,23 @@ fn chooseZone(g: *def.GameState, out: *FullReport, policy: i32) i32 {
         }
     }
 
-    // A filter can only empty the set if the pool moved between scans; fall
-    // back to plain cost order so the run never stalls on a stale preference.
-    if (best < 0) {
-        z = 0;
-        while (z < BOSS_ZONE) : (z += 1) {
-            const zu: usize = @intCast(usize, z);
-            if (!opp[zu]) continue;
-            const cost = zoneCost(g, z);
-            var take = false;
-            if (best < 0) {
-                take = true;
-            } else if (policy == POLICY_AGGRESSIVE) {
-                if (cost > best_cost) take = true;
-                if (cost == best_cost and z > best) take = true;
-            } else {
-                if (cost < best_cost) take = true;
-                if (cost == best_cost and z < best) take = true;
-            }
-            if (take) {
-                best = z;
-                best_cost = cost;
-            }
+    if (bossEligible(g)) {
+        const cost = zoneCost(g, BOSS_ZONE);
+        var take = false;
+        if (best < 0) {
+            take = true;
+        } else if (policy == POLICY_AGGRESSIVE) {
+            if (cost > best_cost) take = true;
+            if (cost == best_cost and BOSS_ZONE > best) take = true;
+        } else {
+            if (cost < best_cost) take = true;
+            if (cost == best_cost and BOSS_ZONE < best) take = true;
+        }
+        if (take) {
+            best = BOSS_ZONE;
+            best_cost = cost;
         }
     }
-    _ = out;
     return best;
 }
 
@@ -838,7 +686,8 @@ pub fn simFull(days_cap: i32, seed: u32, policy: i32, out: *FullReport) void {
         }
 
         dockPass(&g, policy, out);
-        markReadings(&g, out);
+        markJournalRead(&g);
+        readLegends(&g, out);
         updateCompletion(&g, out);
         if (out.completed != 0) {
             out.days_100 = g.world.cycle;
@@ -871,7 +720,7 @@ pub fn simFull(days_cap: i32, seed: u32, policy: i32, out: *FullReport) void {
         }
         if (!ready) break;
 
-        const zone = chooseZone(&g, out, policy);
+        const zone = chooseZone(&g, policy);
         if (zone < 0) {
             // No target selected despite a ready phase: advance a dock phase so
             // the loop cannot spin forever (not counted as a dead day).

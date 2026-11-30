@@ -261,6 +261,24 @@ fn tEmptyZoneDeadDay() bool {
     return true;
 }
 
+// Legends are an explicit no-cost read action, independent of any fight or of
+// the non-boss journal being complete.
+fn tLegendsRead() bool {
+    if (!loadBase()) return false;
+    var t = base_tables;
+    makeQuietFixture(&t, false);
+    clearEncounters(&t);
+    def.content_override = &t;
+
+    var r: simfull.FullReport = undefined;
+    simfull.simFull(2, 7, simfull.POLICY_CASUAL, &r);
+    def.content_override = null;
+
+    if (r.legends_viewed != 5) return false;
+    if (r.hunts != 0) return false;
+    return true;
+}
+
 // A rare-only Z1 pool where Z1 has no base rare chance: apportion returns rows
 // but total weight 0, so it is locked/empty, not an opportunity.
 fn tLockedRare() bool {
@@ -369,6 +387,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     report("cost_ordering", tCostOrdering());
     report("empty_zone_dead_day", tEmptyZoneDeadDay());
     report("locked_rare", tLockedRare());
+    report("legends_explicit_read", tLegendsRead());
     report("material_shortage", tMaterialShortage());
     report("cap_hit_incomplete", tCapHit());
 
