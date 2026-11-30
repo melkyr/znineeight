@@ -4356,3 +4356,54 @@ the blocker; no Task 2 tuning.
 - No `completed=1` gate. Dead-day, material-income, fight-length, boss, and M14
   regression gates remain.
 - Task 1 simulator/tooling is accepted as-is; no more policy changes.
+
+## M15 Task 2 — normal-route balance measurement (P42) — HARD STOP
+
+**Status:** BLOCKED. No `data.z98` tuning; no simulator-policy or runtime
+change. AGGRESSIVE cannot reach boat T3 for policy reasons (not data), so the
+S3 boat-T3 target is not measurable. Per the P42/Task-2 ruling this is a HARD
+STOP, not a tuning task.
+
+**Environment.** Compiler `/tmp/seed151_build/zig1_5_clean` (md5
+`a2fc81055dc1cb7a67099fe3934d22ee`). Native tool built from this tree
+(`undtool_native.zig` -> `undtool.nix`). Runs:
+`undtool.nix --sim-full --policy <0|1> --seed <0..15> --days-cap 10000 --report ...`
+plus one AGGRESSIVE seed-0 probe at `--days-cap 50000`.
+
+**Result (seeds 0–15, high cap).**
+- AGGRESSIVE: **0/16 reach boat T3**; all 16 `cap_hit=1`,
+  `first_unmet=1` (boat). Boat is `3,2,3,3,3` on 13/16 seeds (Speed stuck T2)
+  and `3,0,3,3,3` on 3/16. Steel Fins (`part id=9`) income is 0 on 13/16.
+  Seed 0 at 50,000 days is unchanged: `boat_t3=0`, `upgrade=14`, `craft=5`,
+  `journal=36`, `cosmetics=9`, `boss=0` — a policy fixed point, not a cap.
+- CASUAL (report-only): **16/16 complete**. Median days-to-boat-T3
+  **562.5 d** (253–1387); median days-to-12-cosmetics and completion
+  **1956 d** (1402–7155). These are reported only, not S3.
+- Dead days 0 and `max_gap_phases=0` in all 32 runs. Material income 1–7 is
+  positive in aggregate (AGGRESSIVE Glass id 7 = 2324 with 3 zero-income seed
+  runs; CASUAL all positive). Keystones 8–12 report-only.
+- §17 boat prior ≈21 d: AGGRESSIVE unmeasurable; CASUAL 562.5 d (~26.8×),
+  outside ±15%. Cosmetics ≈73 d: CASUAL 1956 d. 100% remains theoretical.
+
+**Root cause (policy, not data).** `simfull.chooseZone` gives any available
+missing-journal def absolute priority (`simfull.zig:804–828`) and never falls
+through to needed-upgrade/tool targeting while one exists. The only Steel Fins
+source is Tunisteel (def 6, Z2 day-only), whose journal entry is already
+unlocked, so Z2 is never selected and Speed T3 cannot be bought. CASUAL's
+lowest-cost route keeps visiting Z1/Z2, obtains the fins, and completes 16/16,
+proving the rows/prices/drops are sufficient. Patching the policy or tuning
+data to compensate is explicitly out of scope.
+
+**Gate status.** `TIER_M14` is **FAIL 96/7** at this HEAD, but solely from the
+nested `quality_smells.sh` LOC check on accepted Task-1 files: `expedition.zig`
+613, `simfull.zig` 1232, `boss_test.zig` 653, `simfull_test.zig` 933 (all >600;
+the other 3 fail lines are the M13/M12/M101/M10 cascade). `M13_SIM PASS 107/0`,
+the boss gate (Hull150 2975/3200 = 92.9%, Hull200 3200/3200 = 100%), and all
+M14 asset pins/non-vacuity checks pass. Task 2 edited none of those files; the
+gate was green (`TIER_M14 PASS 103/0`) before Task 1 added them. Restoring
+green needs a LOC split or a grandfather-list ruling, not a Task-2 edit.
+
+**Files unchanged:** `data.z98`, `fallback_rows.zig`,
+`tests/fixtures/defs_golden.txt`, content/balance tests, simulator policy,
+runtime gameplay. Task-2 detail:
+`.superpowers/sdd/2026-11-12-undersanded-m15-balance-plan/task-2-report.md`.
