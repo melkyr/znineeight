@@ -18,6 +18,7 @@ const game = @import("../game.zig");
 const journal = @import("../journal.zig");
 const creatures = @import("../creatures_t1.zig");
 const simfull = @import("../simfull.zig");
+const fight = @import("../fight.zig");
 
 const DATA_PATH = "examples/z98/undersanded/data.z98";
 const QUIET_INDEX: i32 = 0;
@@ -178,8 +179,9 @@ fn tHandTrace30() bool {
     if (r.sales != 8) return false;
     if (r.field_phases != 62) return false;
     if (r.days != 31) return false;
-    if (r.dead_days != 47) return false;
+    if (r.dead_days != 46) return false;
     if (r.max_gap_phases != 5) return false;
+    if (r.startup_dead_exempt != 1) return false;
     // Every hunt is at Day (the depart travel lands on Day), zone 1 only.
     if (r.encounters[slot(0, world.PHASE_DAY)] != 8) return false;
     if (r.encounters[slot(0, world.PHASE_NIGHT)] != 0) return false;
@@ -235,7 +237,8 @@ fn tCostOrdering() bool {
     return true;
 }
 
-// Every Z1-Z8 pool empty + no eligible boss: each retry phase is a dead day.
+// No Hunt ever starts: pre-Hunt phases are exempt from dead-day accounting and
+// only set startup_dead_exempt.
 fn tEmptyZoneDeadDay() bool {
     if (!loadBase()) return false;
     var t = base_tables;
@@ -250,20 +253,41 @@ fn tEmptyZoneDeadDay() bool {
     if (r.cap_hit != 1) return false;
     if (r.completed != 0) return false;
     if (r.hunts != 0) return false;
-    if (r.dead_days <= 0) return false;
-    // Per-phase sampling: every phase (including the start sample) is empty.
-    if (r.dead_days != r.field_phases + 1) return false;
-    if (r.max_gap_phases != r.dead_days) return false;
-    if (r.empty_pool_phases[slot(0, world.PHASE_DAY)] +
-        r.empty_pool_phases[slot(0, world.PHASE_NIGHT)] != r.dead_days) return false;
-    // All eight zones were empty on every dead phase.
+    if (r.dead_days != 0) return false;
+    if (r.max_gap_phases != 0) return false;
+    if (r.startup_dead_exempt != 1) return false;
+    if (r.field_phases <= 0) return false;
     var z: i32 = 0;
     while (z < 8) : (z += 1) {
         var p: i32 = 0;
         while (p < 2) : (p += 1) {
             if (r.encounters[slot(z, p)] != 0) return false;
+            if (r.empty_pool_phases[slot(z, p)] != 0) return false;
         }
     }
+    return true;
+}
+
+// After a first Hunt, a zone left empty by a long respawn still produces
+// post-Hunt dead phases.
+fn tPostHuntDeadDay() bool {
+    if (!loadBase()) return false;
+    var t = base_tables;
+    makeQuietFixture(&t, false);
+    var qd = t.defs[0];
+    qd.respawn[0] = 1000;
+    qd.respawn[1] = 1000;
+    qd.respawn[2] = 1000;
+    t.defs[0] = qd;
+    def.content_override = &t;
+
+    var r: simfull.FullReport = undefined;
+    simfull.simFull(5, 8, simfull.POLICY_CASUAL, &r);
+    def.content_override = null;
+
+    if (r.hunts < 1) return false;
+    if (r.dead_days <= 0) return false;
+    if (r.max_gap_phases <= 0) return false;
     return true;
 }
 
@@ -285,20 +309,24 @@ fn tLegendsRead() bool {
     return true;
 }
 
-// A rare-only Z1 pool where Z1 has no base rare chance: apportion returns rows
-// but total weight 0, so it is locked/empty, not an opportunity.
+// A rare-only Z1 pool has no base rare chance (apportion rows, zero total
+// weight). A normal Z2 supplies the first Hunt, after which the locked rare
+// row is sampled for telemetry.
 fn tLockedRare() bool {
     if (!loadBase()) return false;
     var t = base_tables;
-    t.def_count = @intCast(i32, t.def_count);
+    makeQuietFixture(&t, false);
+    t.def_count = 27;
     clearEncounters(&t);
     setPool(&t, 0, world.PHASE_DAY, RARE_INDEX, 100);
     setPool(&t, 0, world.PHASE_NIGHT, RARE_INDEX, 100);
-    setZoneCosts(&t, 1, 0);
+    setPool(&t, 1, world.PHASE_DAY, QUIET_INDEX, 100);
+    setPool(&t, 1, world.PHASE_NIGHT, QUIET_INDEX, 100);
+    setZoneCosts(&t, 1, 1);
     def.content_override = &t;
 
     var g: def.GameState = undefined;
-    @import("../game.zig").newGame(&g);
+    game.newGame(&g);
     if (simfull.zoneOpportunity(&g, 0)) {
         def.content_override = null;
         return false;
@@ -308,9 +336,7 @@ fn tLockedRare() bool {
     simfull.simFull(5, 4, simfull.POLICY_AGGRESSIVE, &r);
     def.content_override = null;
 
-    if (r.cap_hit != 1) return false;
-    if (r.hunts != 0) return false;
-    if (r.dead_days <= 0) return false;
+    if (r.hunts < 1) return false;
     if (r.rare_reachable_locked[slot(0, world.PHASE_DAY)] <= 0 and
         r.rare_reachable_locked[slot(0, world.PHASE_NIGHT)] <= 0) return false;
     return true;
@@ -443,6 +469,9 @@ fn tBossReadiness() bool {
 
     if (simfull.bossReady(&g)) return false;
     journal.journalOnFightEnd(&g.world, last);
+    w.hull = 149;
+    if (simfull.bossReady(&g)) return false;
+    w.hull = 150;
     if (!simfull.bossReady(&g)) return false;
 
     w.boat[world.BOAT_PRECISION] = 2;
@@ -528,6 +557,74 @@ fn tCasualRestToFull() bool {
     return true;
 }
 
+// P39 dock order: Craft runs before Refine, so a tool recipe's parts are spent
+// on the tool instead of being refined away.
+fn tCraftBeforeRefine() bool {
+    def.content_override = null;
+    var g: def.GameState = undefined;
+    game.newGame(&g);
+    const ep = &g.exp;
+    ep.hold[2] = 3; // Steel Plate tool needs 3 plate scraps.
+    var r: simfull.FullReport = undefined;
+    simfull.initReportForTest(&r);
+    var gap: i32 = 0;
+    simfull.dockEconomyForTest(&g, &r, &gap);
+
+    if (r.ledger_craft != 1) return false;
+    const bit: u32 = @intCast(u32, 1) << @intCast(u32, def.TOOL_PLATE);
+    if ((g.world.tools_owned & bit) == 0) return false;
+    if (r.material_income[2] != 0) return false;
+    return true;
+}
+
+fn findSubPart9() i32 {
+    var d: i32 = 0;
+    while (d < creatures.defCount()) : (d += 1) {
+        const c = creatures.defAt(d);
+        var i: usize = 0;
+        while (i < def.MAX_DROP_LINES) : (i += 1) {
+            if (c.sub[i].part == 9 and c.sub[i].count > 0) return d;
+        }
+    }
+    return -1;
+}
+
+// Tunisteel drops Steel Fins on Subdue; when Speed T3 still needs them, the
+// prepared action must use the Subdue split even below 50% HP.
+fn tSteelFinsSubdue() bool {
+    if (!loadBase()) return false;
+    def.content_override = null;
+    var g: def.GameState = undefined;
+    game.newGame(&g);
+    const w = &g.world;
+    w.boat[world.BOAT_SPEED] = 2;
+
+    const idx = findSubPart9();
+    if (idx < 0) return false;
+    var cdef = creatures.defAt(idx);
+    var only9 = def.DropLine{ .part = 0, .count = 0 };
+    var i: usize = 0;
+    while (i < def.MAX_DROP_LINES) : (i += 1) {
+        if (cdef.sub[i].part == 9) only9 = cdef.sub[i];
+        cdef.sub[i] = def.DropLine{ .part = 0, .count = 0 };
+    }
+    cdef.sub[0] = only9;
+    if (!simfull.preferSubdue(&g, &cdef)) return false;
+
+    fight.startFightDef(&g, idx, &cdef, creatures.rules());
+    g.fight.hp = 10;
+    g.fight.max_hp = 100;
+    g.fight.max_res = 100;
+    g.fight.res = 100;
+    g.fight.tool = 0;
+    if (simfull.fightAction(&g, &cdef) != def.ACT_RESTRAIN) return false;
+
+    const ep = &g.exp;
+    ep.hold[9] = 2; // Steel Fins stock now covers the T3 recipe.
+    if (simfull.preferSubdue(&g, &cdef)) return false;
+    return true;
+}
+
 pub fn main(argc: i32, argv: [*][*]u8) void {
     os.initArgs(argc, argv);
     _ = argv;
@@ -539,9 +636,12 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     report("boss_readiness", tBossReadiness());
     report("target_preference", tTargetPreference());
     report("casual_rest_to_full", tCasualRestToFull());
-    report("empty_zone_dead_day", tEmptyZoneDeadDay());
+    report("empty_zone_startup_exempt", tEmptyZoneDeadDay());
+    report("post_hunt_dead_day", tPostHuntDeadDay());
     report("locked_rare", tLockedRare());
     report("legends_explicit_read", tLegendsRead());
+    report("craft_before_refine", tCraftBeforeRefine());
+    report("steel_fins_subdue", tSteelFinsSubdue());
     report("material_shortage", tMaterialShortage());
     report("cap_hit_incomplete", tCapHit());
 

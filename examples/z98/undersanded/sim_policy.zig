@@ -110,3 +110,25 @@ pub fn choose(s: *const def.GameState, cdef: *const def.CreatureDef) def.Action 
     }
     return def.Action{ .kind = def.ACT_RESTRAIN, .arg = 0 };
 }
+// Subdue-forced variant (P39): identical modal/equip/Shell/Phasing handling,
+// but never takes the kill route when the kill estimate is shorter.
+pub fn chooseSubdue(s: *const def.GameState, cdef: *const def.CreatureDef) def.Action {
+    if (isModal(s.screen)) {
+        return def.Action{ .kind = def.ACT_ATTEMPT, .arg = 0 };
+    }
+    if (tools.isActivated(s.fight.tool) and s.fight.tool_active == 0 and
+        s.fight.tool_broken == 0 and s.fight.tool_charge > 0)
+    {
+        return def.Action{ .kind = def.ACT_EQUIP, .arg = 0 };
+    }
+    if (hasShell(cdef) and s.fight.tool != def.TOOL_BRINE_NET) {
+        return def.Action{ .kind = def.ACT_STRIKE, .arg = 0 };
+    }
+    if (hasPhasing(cdef) and fight.phaseState(s) == fight.PHASE_PHASED) {
+        return def.Action{ .kind = def.ACT_RESTRAIN, .arg = 0 };
+    }
+    if (fight.abovePct(s.fight.hp, s.fight.max_hp, POLICY_PCT)) {
+        return def.Action{ .kind = def.ACT_STRIKE, .arg = 0 };
+    }
+    return def.Action{ .kind = def.ACT_RESTRAIN, .arg = 0 };
+}
