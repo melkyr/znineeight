@@ -687,6 +687,10 @@ fn tAssetsDecode() bool {
     if (assets.spriteForDef(a, 17) == null) return false;
     if (assets.spriteForDef(a, 2) == null) return false;
     if (assets.spriteForDef(a, 19) == null) return false;
+    var d: i32 = 20;
+    while (d <= 52) : (d += 1) {
+        if (assets.spriteForDef(a, d) == null) return false;
+    }
     const base = assets.spriteForDef(a, 1) orelse return false;
     const recolor = assets.spriteForDef(a, 2) orelse return false;
     return base.lut != recolor.lut;

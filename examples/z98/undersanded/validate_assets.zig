@@ -20,7 +20,7 @@ const text_scan = @import("text_scan.zig");
 pub const KEY_INDEX: u8 = 255;
 
 pub const A_COUNT: usize = 31;
-pub const V_COUNT: usize = 12;
+pub const V_COUNT: usize = 45;
 
 const HEADER_BYTES: usize = 16;
 const PALETTE_BYTES: usize = 512;
@@ -28,7 +28,7 @@ const DATA_OFFSET: usize = HEADER_BYTES + PALETTE_BYTES;
 
 const MAX_PIX: usize = 640 * 300;
 const ASSET_FILE_MAX: usize = 512 * 1024;
-const MAX_V_ROWS: usize = 32;
+const MAX_V_ROWS: usize = 48;
 const MAX_LINE: usize = 512;
 
 // Budgets (M14 D2): resident set = non-bg A + largest bg + 512*(A+V) + 3*512 LUTs; each bg <=120 KB; demo RLE <=400 KB.
@@ -113,21 +113,17 @@ pub const ExpectedV = struct {
     to_ramp: u8,
 };
 
-// Hardcoded V ledger (exact; 12 rows). Numeric variant ids are demo def
-// mappings; the boss rows are symbolic identities, not def ids.
+// Hardcoded V ledger (exact; 45 rows). Numeric variant ids are demo def
+// mappings in def-id order; the boss rows are symbolic identities, not def ids.
 pub const EXPECTED_V: [V_COUNT]ExpectedV = [V_COUNT]ExpectedV{
-    ExpectedV{ .id = "id2", .base = "eel00", .from_ramp = 6, .to_ramp = 1 },
-    ExpectedV{ .id = "id3", .base = "eel00", .from_ramp = 6, .to_ramp = 5 },
-    ExpectedV{ .id = "id5", .base = "tuna00", .from_ramp = 7, .to_ramp = 14 },
-    ExpectedV{ .id = "id6", .base = "tuna00", .from_ramp = 7, .to_ramp = 10 },
-    ExpectedV{ .id = "id11", .base = "crab00", .from_ramp = 8, .to_ramp = 11 },
-    ExpectedV{ .id = "id12", .base = "jelly00", .from_ramp = 9, .to_ramp = 5 },
-    ExpectedV{ .id = "id18", .base = "anem00", .from_ramp = 11, .to_ramp = 5 },
-    ExpectedV{ .id = "id19", .base = "tuna00", .from_ramp = 7, .to_ramp = 1 },
-    ExpectedV{ .id = "boss00:sliver", .base = "boss00", .from_ramp = 10, .to_ramp = 2 },
-    ExpectedV{ .id = "boss00:hoard", .base = "boss00", .from_ramp = 10, .to_ramp = 4 },
-    ExpectedV{ .id = "boss00:drown", .base = "boss00", .from_ramp = 10, .to_ramp = 13 },
-    ExpectedV{ .id = "boss00:blur", .base = "boss00", .from_ramp = 10, .to_ramp = 5 },
+    ExpectedV{ .id = "id2", .base = "eel00", .from_ramp = 6, .to_ramp = 1 }, ExpectedV{ .id = "id3", .base = "eel00", .from_ramp = 6, .to_ramp = 5 }, ExpectedV{ .id = "id5", .base = "tuna00", .from_ramp = 7, .to_ramp = 14 }, ExpectedV{ .id = "id6", .base = "tuna00", .from_ramp = 7, .to_ramp = 10 }, ExpectedV{ .id = "id11", .base = "crab00", .from_ramp = 8, .to_ramp = 11 }, ExpectedV{ .id = "id12", .base = "jelly00", .from_ramp = 9, .to_ramp = 5 },
+    ExpectedV{ .id = "id18", .base = "anem00", .from_ramp = 11, .to_ramp = 5 }, ExpectedV{ .id = "id19", .base = "tuna00", .from_ramp = 7, .to_ramp = 1 }, ExpectedV{ .id = "id20", .base = "wrasse00", .from_ramp = 15, .to_ramp = 0 }, ExpectedV{ .id = "id21", .base = "jelly00", .from_ramp = 9, .to_ramp = 0 }, ExpectedV{ .id = "id22", .base = "barn00", .from_ramp = 10, .to_ramp = 0 }, ExpectedV{ .id = "id23", .base = "tuna00", .from_ramp = 7, .to_ramp = 0 },
+    ExpectedV{ .id = "id24", .base = "ray00", .from_ramp = 12, .to_ramp = 0 }, ExpectedV{ .id = "id25", .base = "angler00", .from_ramp = 14, .to_ramp = 0 }, ExpectedV{ .id = "id26", .base = "crab00", .from_ramp = 8, .to_ramp = 5 }, ExpectedV{ .id = "id27", .base = "jelly00", .from_ramp = 9, .to_ramp = 0 }, ExpectedV{ .id = "id28", .base = "angler00", .from_ramp = 14, .to_ramp = 0 }, ExpectedV{ .id = "id29", .base = "wrasse00", .from_ramp = 15, .to_ramp = 0 },
+    ExpectedV{ .id = "id30", .base = "ray00", .from_ramp = 12, .to_ramp = 0 }, ExpectedV{ .id = "id31", .base = "eel00", .from_ramp = 6, .to_ramp = 0 }, ExpectedV{ .id = "id32", .base = "tuna00", .from_ramp = 7, .to_ramp = 0 }, ExpectedV{ .id = "id33", .base = "crab00", .from_ramp = 8, .to_ramp = 5 }, ExpectedV{ .id = "id34", .base = "jelly00", .from_ramp = 9, .to_ramp = 5 }, ExpectedV{ .id = "id35", .base = "squid00", .from_ramp = 13, .to_ramp = 0 },
+    ExpectedV{ .id = "id36", .base = "wrasse00", .from_ramp = 15, .to_ramp = 0 }, ExpectedV{ .id = "id37", .base = "ray00", .from_ramp = 12, .to_ramp = 3 }, ExpectedV{ .id = "id38", .base = "angler00", .from_ramp = 14, .to_ramp = 4 }, ExpectedV{ .id = "id39", .base = "squid00", .from_ramp = 13, .to_ramp = 0 }, ExpectedV{ .id = "id40", .base = "barn00", .from_ramp = 10, .to_ramp = 0 }, ExpectedV{ .id = "id41", .base = "crab00", .from_ramp = 8, .to_ramp = 5 },
+    ExpectedV{ .id = "id42", .base = "eel00", .from_ramp = 6, .to_ramp = 0 }, ExpectedV{ .id = "id43", .base = "tuna00", .from_ramp = 7, .to_ramp = 0 }, ExpectedV{ .id = "id44", .base = "crab00", .from_ramp = 8, .to_ramp = 0 }, ExpectedV{ .id = "id45", .base = "jelly00", .from_ramp = 9, .to_ramp = 0 }, ExpectedV{ .id = "id46", .base = "tuna00", .from_ramp = 7, .to_ramp = 0 }, ExpectedV{ .id = "id47", .base = "crab00", .from_ramp = 8, .to_ramp = 5 },
+    ExpectedV{ .id = "id48", .base = "ray00", .from_ramp = 12, .to_ramp = 0 }, ExpectedV{ .id = "id49", .base = "squid00", .from_ramp = 13, .to_ramp = 0 }, ExpectedV{ .id = "id50", .base = "angler00", .from_ramp = 14, .to_ramp = 9 }, ExpectedV{ .id = "id51", .base = "barn00", .from_ramp = 10, .to_ramp = 0 }, ExpectedV{ .id = "id52", .base = "crab00", .from_ramp = 8, .to_ramp = 5 }, ExpectedV{ .id = "boss00:sliver", .base = "boss00", .from_ramp = 10, .to_ramp = 2 },
+    ExpectedV{ .id = "boss00:hoard", .base = "boss00", .from_ramp = 10, .to_ramp = 4 }, ExpectedV{ .id = "boss00:drown", .base = "boss00", .from_ramp = 10, .to_ramp = 13 }, ExpectedV{ .id = "boss00:blur", .base = "boss00", .from_ramp = 10, .to_ramp = 5 },
 };
 
 // Base identity mappings (no V): 11 demo defs.
@@ -516,9 +512,10 @@ pub fn validateManifest(man: []const u8, assets_dir: []const u8) ValidateErr {
     i = 0;
     while (i < V_COUNT) : (i += 1) v_seen[i] = false;
 
-    var def_count: [20]u8 = undefined;
+    var def_count: [53]u8 = undefined;
     i = 0;
-    while (i < 20) : (i += 1) def_count[i] = 0;
+    while (i < 53) : (i += 1) def_count[i] = 0;
+
     i = 0;
     while (i < BASE_DEFS.len) : (i += 1) def_count[@intCast(usize, BASE_DEFS[i].id)] += 1;
 
@@ -544,7 +541,7 @@ pub fn validateManifest(man: []const u8, assets_dir: []const u8) ValidateErr {
 
         const maybe_id = variantDefId(row.id);
         if (maybe_id) |did| {
-            if (did >= 1 and did <= 19) def_count[@intCast(usize, did)] += 1;
+            if (did >= 1 and did <= 52) def_count[@intCast(usize, did)] += 1;
         }
     }
 
@@ -553,7 +550,7 @@ pub fn validateManifest(man: []const u8, assets_dir: []const u8) ValidateErr {
         if (!v_seen[i]) return .MissingEntry;
     }
     var d: usize = 1;
-    while (d <= 19) : (d += 1) {
+    while (d <= 52) : (d += 1) {
         if (def_count[d] != 1) return .BadLedger;
     }
 

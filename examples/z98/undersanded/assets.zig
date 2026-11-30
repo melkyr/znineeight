@@ -21,7 +21,7 @@ const zsp = @import("zsp.zig");
 const px = @import("std_gfx_px_core.zig");
 
 pub const A_COUNT: usize = 31;
-pub const V_COUNT: usize = 12;
+pub const V_COUNT: usize = 45;
 
 const PATH_MAX: usize = 512;
 const MAX_MANIFEST: usize = 16 * 1024;

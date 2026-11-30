@@ -1,15 +1,11 @@
 // validate_assets_test.zig — native gate for the M10 Z98 asset validator.
-//
 // Build/run (repo root):
-//   "$ZIG" -fsafe -W -osl --output-dir "$OUT" \
-//       examples/z98/undersanded/tests/validate_assets_test.zig
+//   "$ZIG" -fsafe -W -osl --output-dir "$OUT" examples/z98/undersanded/tests/validate_assets_test.zig
 //   sh "$OUT/build_target.sh" linux "$OUT/validate_assets_test"
 //   "$OUT/validate_assets_test"
-//
-// The synthetic `.ZSP` files are constructed here (no committed converter);
-// a full 26-A/12-V/F ledger is generated in /tmp for the manifest checks and
-// for the `undtool --validate-assets` CLI probe. Prints `ok - <case>` /
-// `FAIL - <case>`; non-zero exit on any failure.
+// The synthetic `.ZSP` files are constructed here (no committed converter); a full
+// 31-A/45-V/F ledger is generated in /tmp for the manifest checks and the
+// `undtool --validate-assets` CLI probe. Prints `ok - <case>` / `FAIL - <case>`; non-zero on failure.
 
 const io = @import("std_io");
 const os = @import("std_os");
@@ -428,6 +424,27 @@ fn tManifestBudgetOverrun() bool {
     return e == .Budget;
 }
 
+fn toAllowed(csv: []const u8, ramp: u8) bool {
+    var i: usize = 0;
+    while (i < csv.len) : (i += 1) {
+        if (csv[i] >= '0' and csv[i] <= '9' and @intCast(u8, csv[i] - '0') == ramp) return true;
+        if (i + 1 < csv.len and csv[i] >= '0' and csv[i] <= '9' and csv[i + 1] >= '0' and csv[i + 1] <= '9' and @intCast(u8, (csv[i] - '0') * 10 + (csv[i + 1] - '0')) == ramp) return true;
+    }
+    return false;
+}
+
+fn tNewMatrixRampsAllowed() bool {
+    var i: usize = 8; // first new numeric row (id20)
+    while (i + 4 < V_COUNT) : (i += 1) {
+        const v = validate_assets.EXPECTED_V[i];
+        if (v.from_ramp == v.to_ramp) return false;
+        var bi: usize = 0;
+        while (bi < A_COUNT and !eq(validate_assets.EXPECTED_A[bi].name, v.base)) : (bi += 1) {}
+        if (bi == A_COUNT or !toAllowed(validate_assets.EXPECTED_A[bi].allowed_ramps, v.to_ramp)) return false;
+    }
+    return true;
+}
+
 fn restoreGoodBg() bool {
     const spec = validate_assets.EXPECTED_A[BG_A_INDEX];
     const hr = baseHeaderRamp(spec.name, spec);
@@ -565,6 +582,7 @@ pub fn main() void {
     report("manifest_rejects_duplicate_v", tManifestDuplicateV());
     report("manifest_rejects_wrong_from_ramp", tManifestWrongFromRamp());
     report("manifest_rejects_budget_overrun", tManifestBudgetOverrun());
+    report("new_matrix_ramps_allowed", tNewMatrixRampsAllowed());
 
     const restored = restoreGoodBg();
     report("setup_restore_good_bg", restored);

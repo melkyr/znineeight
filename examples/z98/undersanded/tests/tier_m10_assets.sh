@@ -6,8 +6,8 @@
 #   * run zsp_test (palette + decoder), validate_assets_test (validator) and
 #     the new assets_golden_test with -fsafe -W -osl + build_target.sh linux;
 #     assert exact PASS lines and named cases
-#   * parse the committed assets.man as shell text: exactly 31 A / 12 V / 1 F
-#     rows (temporary M14 Task 1 state), the exact A-name and V-ledger order, no
+#   * parse the committed assets.man as shell text: exactly 31 A / 45 V / 1 F
+#     rows (M14 final state), the exact A-name and V-ledger order, no
 #     other rows, then assert the resident-set budget (non-bg A + largest bg,
 #     plus all LUTs) and the demo RLE disk cap on the original 26 A names against
 #     both manifest figures and the on-disk `.zsp` sizes
@@ -19,7 +19,7 @@
 #     mutated `.zsp` copy must be rejected (non-vacuity)
 #   * require the art golden to be the Task 6 re-pin `0x8e103355` (the nested
 #     M9 tier proves the rendered frame still matches it) and pin the M10
-#     art_test cases (31A/12V decode, one resident background, malformed-V
+#     art_test cases (31A/45V decode, one resident background, malformed-V
 #     fallback) from the nested M9 log
 #   * P19: no committed Python or SVG-converter file under the example and no
 #     Python invocation in this tier
@@ -283,6 +283,39 @@ id11 crab00 8 11
 id12 jelly00 9 5
 id18 anem00 11 5
 id19 tuna00 7 1
+id20 wrasse00 15 0
+id21 jelly00 9 0
+id22 barn00 10 0
+id23 tuna00 7 0
+id24 ray00 12 0
+id25 angler00 14 0
+id26 crab00 8 5
+id27 jelly00 9 0
+id28 angler00 14 0
+id29 wrasse00 15 0
+id30 ray00 12 0
+id31 eel00 6 0
+id32 tuna00 7 0
+id33 crab00 8 5
+id34 jelly00 9 5
+id35 squid00 13 0
+id36 wrasse00 15 0
+id37 ray00 12 3
+id38 angler00 14 4
+id39 squid00 13 0
+id40 barn00 10 0
+id41 crab00 8 5
+id42 eel00 6 0
+id43 tuna00 7 0
+id44 crab00 8 0
+id45 jelly00 9 0
+id46 tuna00 7 0
+id47 crab00 8 5
+id48 ray00 12 0
+id49 squid00 13 0
+id50 angler00 14 9
+id51 barn00 10 0
+id52 crab00 8 5
 boss00:sliver boss00 10 2
 boss00:hoard boss00 10 4
 boss00:drown boss00 10 13
@@ -323,7 +356,7 @@ report_cap() {
 }
 
 report_num "A rows" "$A_ROWS" 31
-report_num "V rows" "$V_ROWS" 12
+report_num "V rows" "$V_ROWS" 45
 report_num "F rows" "$F_ROWS" 1
 report_num "other/blank manifest rows" "$OTHER_ROWS" 0
 report_eq "A name ledger/order" "$A_NAMES" "$EXPECTED_A_NAMES"
@@ -342,8 +375,8 @@ FULL_RLE_MAX=$((750 * 1024))
 report_num "non-bg indexed bytes" "$NON_BG_INDEXED" 168240
 report_num "largest background area" "$BG_AREA_MAX" 192000
 report_num "resident indexed bytes (non-bg + largest bg)" "$RESIDENT_INDEXED" 360240
-report_num "LUT bytes (512*(A+V)+3*512)" "$LUT_BYTES" 23552
-report_num "resident indexed + LUT bytes" "$RESIDENT_TOTAL" 383792
+report_num "LUT bytes (512*(A+V)+3*512)" "$LUT_BYTES" 40448
+report_num "resident indexed + LUT bytes" "$RESIDENT_TOTAL" 400688
 report_num "manifest A encoded total" "$A_ENC_TOTAL" 89866
 report_num "demo A encoded total (original 26)" "$DEMO_A_ENC_TOTAL" 62956
 report_num "largest background encoded" "$BG_MAX" 8228

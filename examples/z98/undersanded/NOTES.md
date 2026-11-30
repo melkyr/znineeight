@@ -3922,3 +3922,32 @@ and `QUALITY_SMELLS PASS`), and `TIER_M13 PASS 158 passed / 0 failed` (nested
 `M13_SIM PASS 107/0`), both with `/tmp/seed151_build/zig1_5_clean`, native only
 (no Wine/X11). Commit `example(undersanded): Z4-Z8 backgrounds + resident
 budget`.
+
+## M14 Task 2 — T2–T4 recolors + final manifest
+
+**Scope:** assets ledger/code/tests only. Final ledger is **31 A / 45 V / 1 F**.
+The 33 new V rows (def ids 20–52) use the Task 0 matrix; order is the existing
+`id2,id3,id5,id6,id11,id12,id18,id19`, then `id20..id52` numeric, then the four
+symbolic boss rows last. No new pixels/bases/overlays, no `.zsp` change, and no
+data/content/plan/spec edit.
+
+**Ledger/code.** `assets/assets.man` adds exactly the 33 matrix rows.
+`assets.zig` sets `V_COUNT=45` (A stays 31; `BASE_DEFS` stays the 11 identity
+rows). `validate_assets.zig` pins `V_COUNT=45`, the 45-row `EXPECTED_V` ledger,
+def coverage ids 1–52 (`def_count[53]`, loop 1..=52) and `MAX_V_ROWS=48`.
+`validate_assets_test` generates/validates the full 31-A/45-V/F ledger and adds
+`new_matrix_ramps_allowed` (each new row's target ramp is in its base's allowed
+list and `from_ramp != to_ramp`). `art_test` now resolves every def 20–52 via
+`assets.spriteForDef`.
+
+**Budget (final).** `non-bg A = 168,240`; largest bg = 192,000;
+`resident_indexed = 360,240`; `all_lut_bytes = 512*(31+45) + 3*512 = 40,448`;
+`resident_total = 400,688`. Full A RLE/disk = 89,866 B; demo subset = 62,956 B;
+largest background encoded = 8,228 B (`bg_z4`). `tier_m10_assets.sh` pins the
+final counts, exact V order and these values.
+
+**Evidence.** `TIER_M10 PASS 77 passed / 0 failed` (nested `TIER_M9 PASS 67/0`
+and `QUALITY_SMELLS PASS`); `TIER_M13 PASS 158 passed / 0 failed` (nested
+`M13_SIM PASS 107/0`); focused `validate_assets_test PASS` (23 cases). Compiler
+`/tmp/seed151_build/zig1_5_clean`, native gates only (no Wine/X11 gate).
+Commit subject `example(undersanded): T2-T4 recolors`.
