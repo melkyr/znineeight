@@ -167,6 +167,10 @@ fn initReport(out: *FullReport) void {
     out.policy = 0;
 }
 
+pub fn initReportForTest(out: *FullReport) void {
+    initReport(out);
+}
+
 // ---- Small helpers -------------------------------------------------------
 
 fn popcount(mask: u32) i32 {
@@ -221,6 +225,38 @@ fn journalUnlockedCount(g: *const def.GameState) i32 {
     return n;
 }
 
+fn seenBit(w: *const def.World, d: i32) bool {
+    if (d < 0 or d >= def.MAX_CREATURES) return false;
+    const word: usize = @intCast(usize, d / 32);
+    const bit: u32 = @intCast(u32, d % 32);
+    const m: u32 = @intCast(u32, 1) << bit;
+    return (w.seen_mask[word] & m) != 0;
+}
+
+fn nonBossSeenAll(g: *const def.GameState) bool {
+    var d: i32 = 0;
+    var total: i32 = 0;
+    var seen: i32 = 0;
+    while (d < creatures.defCount()) : (d += 1) {
+        if (roleOf(d) == creatures.ROLE_BOSS) continue;
+        total += 1;
+        if (seenBit(&g.world, d)) seen += 1;
+    }
+    return total > 0 and seen >= total;
+}
+
+fn nonBossJournalAll(g: *const def.GameState) bool {
+    var d: i32 = 0;
+    var total: i32 = 0;
+    var unlocked: i32 = 0;
+    while (d < creatures.defCount()) : (d += 1) {
+        if (roleOf(d) == creatures.ROLE_BOSS) continue;
+        total += 1;
+        if (journal.journalUnlocked(&g.world, d)) unlocked += 1;
+    }
+    return total > 0 and unlocked >= total;
+}
+
 // ---- Encounter opportunity (apportion + world.available) -----------------
 
 fn clearPool(defs: *[def.MAX_ENCOUNTER]i32, weights: *[def.MAX_ENCOUNTER]i32) void {
@@ -264,43 +300,86 @@ fn bossEligible(g: *const def.GameState) bool {
     return true;
 }
 
-fn countLockedRare(g: *def.GameState, zone: i32) i32 {
-    const rows = tables.rows(zone, g.world.phase);
+fn bossEligibleWorld(w: *const def.World) bool {
+    if (w.boss_kills > 0) return false;
+    if (!world.bossGateOpen(w)) return false;
+    return bossDefIndex() >= 0;
+}
+
+// P38 boss readiness: gate open, boss undefeated, Hull capacity >= 150 (the
+// boat Hull tier, not the moment-to-moment health), every non-boss journal
+// entry unlocked, and all five axes at T3.
+pub fn bossReady(g: *const def.GameState) bool {
+    if (!bossEligible(g)) return false;
+    if (world.hullMax(&g.world) < 150) return false;
+    if (!nonBossJournalAll(g)) return false;
+    if (!boatMaxed(g)) return false;
+    return true;
+}
+
+fn buildPoolWorld(w: *def.World, zone: i32, defs: *[def.MAX_ENCOUNTER]i32, weights: *[def.MAX_ENCOUNTER]i32) i32 {
+    clearPool(defs, weights);
+    if (zone < 0 or zone >= BOSS_ZONE) return 0;
+    return encounter.apportion(w, zone, defs, weights);
+}
+
+fn countLockedRareWorld(w: *def.World, zone: i32) i32 {
+    const rows = tables.rows(zone, w.phase);
     var n: i32 = 0;
     var i: usize = 0;
     while (i < rows.len) : (i += 1) {
         const d = rows[i].def_index;
         if (roleOf(d) != creatures.ROLE_RARE) continue;
-        if (!world.available(&g.world, zone, d)) {
+        if (!world.available(w, zone, d)) {
             n += 1;
-        } else if (world.rareChance(&g.world, zone) == 0) {
+        } else if (world.rareChance(w, zone) == 0) {
             n += 1;
         }
     }
     return n;
 }
 
-// Evaluate every Z1-Z8 opportunity for the current phase. Updates the
-// per-zone/phase empty-pool and locked-rare telemetry, returns true when at
-// least one zone has a real opportunity.
-fn scanOpportunities(g: *def.GameState, out: *FullReport) bool {
+// Per-phase sample of every Z1-Z8 pool (P38). Updates empty-pool/locked-rare
+// telemetry and dead-day/gap state exactly once for the phase `w` represents.
+fn samplePhase(w: *def.World, out: *FullReport, gap: *i32) bool {
     var any = false;
-    const p = g.world.phase;
+    const p = w.phase;
     var z: i32 = 0;
     while (z < BOSS_ZONE) : (z += 1) {
         const s = slot(z, p);
         var defs: [def.MAX_ENCOUNTER]i32 = undefined;
         var weights: [def.MAX_ENCOUNTER]i32 = undefined;
-        const n = buildPool(g, z, &defs, &weights);
+        const n = buildPoolWorld(w, z, &defs, &weights);
         const total = if (n > 0) poolWeightSum(&weights, n) else 0;
         if (n > 0 and total > 0) {
             any = true;
         } else {
             out.empty_pool_phases[s] += 1;
         }
-        out.rare_reachable_locked[s] += countLockedRare(g, z);
+        out.rare_reachable_locked[s] += countLockedRareWorld(w, z);
     }
-    return any;
+    const boss_ok = bossEligibleWorld(w);
+    if (!any and !boss_ok) {
+        out.dead_days += 1;
+        gap.* += 1;
+        if (gap.* > out.max_gap_phases) out.max_gap_phases = gap.*;
+    } else {
+        gap.* = 0;
+    }
+    return any or boss_ok;
+}
+
+// The action already advanced `g.world` by N phases. Replay the N phase
+// transitions from the pre-action shadow and sample each one exactly once.
+fn trackPhases(g: *def.GameState, out: *FullReport, gap: *i32, before: *const def.World) void {
+    const delta = g.world.field_phases - before.field_phases;
+    if (delta <= 0) return;
+    var w = before.*;
+    var i: i32 = 0;
+    while (i < delta) : (i += 1) {
+        world.advancePhase(&w);
+        _ = samplePhase(&w, out, gap);
+    }
 }
 
 // ---- Completion / journal marking ---------------------------------------
@@ -340,8 +419,6 @@ fn markJournalRead(g: *def.GameState) void {
 }
 
 // Explicit no-cost read of the five Legends entries (Journal -> [L] Legends).
-// It models the UI action directly rather than inferring completion from a
-// hidden "all creatures seen" side effect.
 pub fn readLegends(g: *def.GameState, out: *FullReport) void {
     _ = g;
     var i: i32 = 0;
@@ -350,24 +427,144 @@ pub fn readLegends(g: *def.GameState, out: *FullReport) void {
     }
 }
 
-// ---- Route choice --------------------------------------------------------
+// ---- Material/part need analysis ----------------------------------------
+
+fn clearNeeds(need: *[def.MAX_PARTS]i32) void {
+    var i: usize = 0;
+    while (i < def.MAX_PARTS) : (i += 1) need[i] = 0;
+}
+
+fn stockFor(g: *const def.GameState, kind: i32) i32 {
+    if (kind <= 0 or kind >= def.MAX_PARTS) return 0;
+    if (kind <= economy.MAT_GLASS) {
+        return g.world.materials[@intCast(usize, kind)];
+    }
+    return g.exp.hold[@intCast(usize, kind)];
+}
+
+// Remaining upgrade cost per part/material id, net of current stock. Keystones
+// (8/9) come from the hold; refined materials (1..7) from World.materials.
+fn computeNeeds(g: *const def.GameState, need: *[def.MAX_PARTS]i32) void {
+    clearNeeds(need);
+    var axis: i32 = 0;
+    while (axis < 5) : (axis += 1) {
+        var tier = g.world.boat[@intCast(usize, axis)] + 1;
+        while (tier <= 3) : (tier += 1) {
+            var cost: [3]economy.MaterialAmt = undefined;
+            economy.upgradeCost(axis, tier, &cost);
+            var i: usize = 0;
+            while (i < cost.len) : (i += 1) {
+                const kind = cost[i].kind;
+                if (kind > 0 and kind < def.MAX_PARTS) {
+                    need[@intCast(usize, kind)] += cost[i].amt;
+                }
+            }
+        }
+    }
+    var k: i32 = 1;
+    while (k < def.MAX_PARTS) : (k += 1) {
+        const have = stockFor(g, k);
+        const u: usize = @intCast(usize, k);
+        if (need[u] <= have) {
+            need[u] = 0;
+        } else {
+            need[u] -= have;
+        }
+    }
+}
+
+fn dropNeeded(cdef: *const def.CreatureDef, need: *const [def.MAX_PARTS]i32) bool {
+    var outcome: i32 = 0;
+    while (outcome < 3) : (outcome += 1) {
+        var i: usize = 0;
+        while (i < def.MAX_DROP_LINES) : (i += 1) {
+            var part: i32 = 0;
+            if (outcome == 0) {
+                part = cdef.sub[i].part;
+            } else if (outcome == 1) {
+                part = cdef.kill[i].part;
+            } else {
+                part = cdef.over[i].part;
+            }
+            if (part > 0 and part < def.MAX_PARTS) {
+                if (need[@intCast(usize, part)] > 0) return true;
+            }
+        }
+    }
+    return false;
+}
+
+// ---- Route choice (P38 prepared policy) ---------------------------------
 
 fn zoneCost(g: *def.GameState, zone: i32) i32 {
     return expedition.travelCostForZone(g, zone);
 }
 
-// Literal M15 policy: highest/lowest travel cost among Z1-Z8 that have a real
-// positive-weight opportunity. The Derelict is a candidate only while the gate
-// is open and it is undefeated. Ties go to the deeper zone (AGGRESSIVE) or the
-// shallower zone (CASUAL); the boss route is index 8, so it wins an AGGRESSIVE
-// cost tie and is CASUAL's fallback only when no hunting zone is available.
-fn chooseZone(g: *def.GameState, policy: i32) i32 {
-    var best: i32 = -1;
-    var best_cost: i32 = 0;
+pub fn zoneBand(zone: i32) i32 {
+    if (zone < 0) return 1;
+    if (zone <= 2) return 1;
+    if (zone <= 4) return 2;
+    if (zone <= 6) return 3;
+    return 4;
+}
+
+pub fn zoneEligible(g: *const def.GameState, zone: i32) bool {
+    var allowed = g.world.boat[world.BOAT_HULL] + 1;
+    if (allowed > 4) allowed = 4;
+    return zoneBand(zone) <= allowed;
+}
+
+// Prepared target choice: eligible Z1-Z8 only; prefer unseen available
+// creatures, else needed drops for remaining upgrades/tools, then the policy
+// cost order. The Derelict is selected only when bossReady(), never as a
+// fallback to mask an empty hunting set.
+pub fn chooseZone(g: *def.GameState, policy: i32) i32 {
+    var need: [def.MAX_PARTS]i32 = undefined;
+    computeNeeds(g, &need);
+
+    var opp: [8]bool = undefined;
+    var unseen: [8]i32 = undefined;
+    var need_count: [8]i32 = undefined;
+    var any_unseen = false;
+    var any_need = false;
 
     var z: i32 = 0;
     while (z < BOSS_ZONE) : (z += 1) {
-        if (!zoneOpportunity(g, z)) continue;
+        const zu: usize = @intCast(usize, z);
+        opp[zu] = false;
+        unseen[zu] = 0;
+        need_count[zu] = 0;
+        if (!zoneEligible(g, z)) continue;
+        var defs: [def.MAX_ENCOUNTER]i32 = undefined;
+        var weights: [def.MAX_ENCOUNTER]i32 = undefined;
+        const n = buildPool(g, z, &defs, &weights);
+        if (n <= 0 or poolWeightSum(&weights, n) <= 0) continue;
+        opp[zu] = true;
+        var i: i32 = 0;
+        while (i < n) : (i += 1) {
+            const d = defs[@intCast(usize, i)];
+            if (weights[@intCast(usize, i)] <= 0) continue;
+            if (!seenBit(&g.world, d)) unseen[zu] += 1;
+            var poolc = creatures.defAt(d);
+            if (dropNeeded(&poolc, &need)) need_count[zu] += 1;
+        }
+        if (unseen[zu] > 0) any_unseen = true;
+        if (need_count[zu] > 0) any_need = true;
+    }
+
+    if (bossReady(g)) return BOSS_ZONE;
+
+    const filter_unseen = any_unseen;
+    const filter_need = !any_unseen and any_need;
+
+    var best: i32 = -1;
+    var best_cost: i32 = 0;
+    z = 0;
+    while (z < BOSS_ZONE) : (z += 1) {
+        const zu: usize = @intCast(usize, z);
+        if (!opp[zu]) continue;
+        if (filter_unseen and unseen[zu] <= 0) continue;
+        if (filter_need and need_count[zu] <= 0) continue;
         const cost = zoneCost(g, z);
         var take = false;
         if (best < 0) {
@@ -384,25 +581,34 @@ fn chooseZone(g: *def.GameState, policy: i32) i32 {
             best_cost = cost;
         }
     }
+    return best;
+}
 
-    if (bossEligible(g)) {
-        const cost = zoneCost(g, BOSS_ZONE);
-        var take = false;
-        if (best < 0) {
-            take = true;
-        } else if (policy == POLICY_AGGRESSIVE) {
-            if (cost > best_cost) take = true;
-            if (cost == best_cost and BOSS_ZONE > best) take = true;
+// First available target in the chosen zone supplies the prepared counter tool.
+pub fn plannedTool(g: *def.GameState, zone: i32) i32 {
+    if (zone == BOSS_ZONE) return def.TOOL_PLATE;
+    var defs: [def.MAX_ENCOUNTER]i32 = undefined;
+    var weights: [def.MAX_ENCOUNTER]i32 = undefined;
+    const n = buildPool(g, zone, &defs, &weights);
+    var i: i32 = 0;
+    while (i < n) : (i += 1) {
+        if (weights[@intCast(usize, i)] <= 0) continue;
+        var cdef = creatures.defAt(defs[@intCast(usize, i)]);
+        return sim_policy.counterTool(&cdef);
+    }
+    return def.TOOL_PLATE;
+}
+
+fn selectToolFor(g: *def.GameState, zone: i32) void {
+    var tool = plannedTool(g, zone);
+    if (!items.toolOwned(&g.world, tool)) {
+        if (items.toolOwned(&g.world, def.TOOL_PLATE)) {
+            tool = def.TOOL_PLATE;
         } else {
-            if (cost < best_cost) take = true;
-            if (cost == best_cost and BOSS_ZONE < best) take = true;
-        }
-        if (take) {
-            best = BOSS_ZONE;
-            best_cost = cost;
+            tool = 0;
         }
     }
-    return best;
+    _ = dock.dockSelectTool(g, tool);
 }
 
 // ---- Dock pass -----------------------------------------------------------
@@ -422,50 +628,37 @@ fn addMaterialSpend(g: *const def.GameState, before: *const [def.MAX_MATERIALS]i
     }
 }
 
-fn selectTool(g: *def.GameState) void {
-    // Prefer Steel Plate (the boss/report loadout), then Brine Net, then any
-    // owned tool in id order. Selection is free and never refuses.
-    if (items.toolOwned(&g.world, def.TOOL_PLATE)) {
-        _ = dock.dockSelectTool(g, def.TOOL_PLATE);
-        return;
-    }
-    if (items.toolOwned(&g.world, def.TOOL_BRINE_NET)) {
-        _ = dock.dockSelectTool(g, def.TOOL_BRINE_NET);
-        return;
-    }
-    var t: i32 = 1;
-    while (t <= 7) : (t += 1) {
-        if (items.toolOwned(&g.world, t)) {
-            _ = dock.dockSelectTool(g, t);
-            return;
-        }
-    }
-    _ = dock.dockSelectTool(g, 0);
-}
-
-fn restAtDock(g: *def.GameState, policy: i32, out: *FullReport) void {
-    var do_rest = false;
+// CASUAL rests to the boat's full Hull capacity (multiple +40 dock rests if
+// needed); AGGRESSIVE rest is only the <50 one-shot.
+pub fn dockRest(g: *def.GameState, policy: i32, out: *FullReport) void {
     if (policy == POLICY_AGGRESSIVE) {
-        if (g.world.hull < 50) do_rest = true;
-    } else {
-        if (g.world.hull < world.hullMax(&g.world)) do_rest = true;
+        if (g.world.hull >= 50) return;
+        expedition.restAtDock(g);
+        out.ledger_rest += 1;
+        return;
     }
-    if (!do_rest) return;
-    expedition.restAtDock(g);
-    out.ledger_rest += 1;
+    const mx = world.hullMax(&g.world);
+    while (g.world.hull < mx) {
+        expedition.restAtDock(g);
+        out.ledger_rest += 1;
+    }
 }
 
 // One ordered economy pass per visit. Every refusal costs no phase and is
 // simply skipped; successful Refine/Upgrade/Craft/Buy cost one phase each.
-fn dockPass(g: *def.GameState, policy: i32, out: *FullReport) void {
+// Tool selection and Rest are the later pass stages, called by the main loop
+// once the prepared target zone is known.
+fn dockEconomy(g: *def.GameState, out: *FullReport, gap: *i32) void {
     var m: i32 = economy.MAT_CHITIN;
     while (m <= economy.MAT_GLASS) : (m += 1) {
+        var w0 = g.world;
         const before = g.world.materials[@intCast(usize, m)];
         const rc = dock.dockRefine(g, m);
         if (rc == dock.DOCK_OK) {
             out.ledger_refine += 1;
             const after = g.world.materials[@intCast(usize, m)];
             if (after > before) out.material_income[@intCast(usize, m)] += after - before;
+            trackPhases(g, out, gap, &w0);
         }
     }
 
@@ -473,25 +666,32 @@ fn dockPass(g: *def.GameState, policy: i32, out: *FullReport) void {
     while (axis < 5) : (axis += 1) {
         var before: [def.MAX_MATERIALS]i32 = undefined;
         snapshotMaterials(g, &before);
+        var w0 = g.world;
         const rc = dock.dockUpgrade(g, axis);
         if (rc == dock.DOCK_OK) {
             out.ledger_upgrade += 1;
             addMaterialSpend(g, &before, out);
+            trackPhases(g, out, gap, &w0);
         }
     }
 
     var t: i32 = 1;
     while (t <= 7) : (t += 1) {
-        if (dock.dockCraft(g, t) == dock.DOCK_OK) out.ledger_craft += 1;
+        var w0 = g.world;
+        if (dock.dockCraft(g, t) == dock.DOCK_OK) {
+            out.ledger_craft += 1;
+            trackPhases(g, out, gap, &w0);
+        }
     }
 
     var c: i32 = 0;
     while (c < cosmeticTotal()) : (c += 1) {
-        if (dock.dockBuy(g, c) == dock.DOCK_OK) out.ledger_buy += 1;
+        var w0 = g.world;
+        if (dock.dockBuy(g, c) == dock.DOCK_OK) {
+            out.ledger_buy += 1;
+            trackPhases(g, out, gap, &w0);
+        }
     }
-
-    selectTool(g);
-    restAtDock(g, policy, out);
 }
 
 // ---- Fight / expedition --------------------------------------------------
@@ -515,7 +715,7 @@ fn subdueChoiceFor(g: *const def.GameState) i32 {
     return expedition.SUB_SELL;
 }
 
-fn runFight(g: *def.GameState, out: *FullReport, tier: i32) void {
+fn runFight(g: *def.GameState, out: *FullReport, tier: i32, gap: *i32) void {
     const is_boss = roleOf(g.fight.def_index) == creatures.ROLE_BOSS;
     var actions: i32 = 0;
     var ascended = false;
@@ -547,12 +747,12 @@ fn runFight(g: *def.GameState, out: *FullReport, tier: i32) void {
 
         var before: [def.MAX_PARTS]i32 = undefined;
         copyHold(g, &before);
-        const phases_before = g.world.field_phases;
+        var w0 = g.world;
         expedition.expeditionStep(g, action);
         actions += 1;
         addHoldIncome(g, &before, out);
 
-        const delta = g.world.field_phases - phases_before;
+        const delta = g.world.field_phases - w0.field_phases;
         if (delta > 0) {
             // Hull-0 ascent: +1 field phase then return travel.
             out.ledger_fight += 1;
@@ -560,6 +760,7 @@ fn runFight(g: *def.GameState, out: *FullReport, tier: i32) void {
             const zone = g.exp.zone;
             out.phases_spent[slot(zone, g.world.phase)] += delta;
         }
+        trackPhases(g, out, gap, &w0);
 
         if (g.fight.hull <= 0 or g.world.hull <= 0) {
             ascended = true;
@@ -580,7 +781,7 @@ fn surfaceThreshold(policy: i32) i32 {
     return 50;
 }
 
-fn runExpedition(g: *def.GameState, out: *FullReport, policy: i32) void {
+fn runExpedition(g: *def.GameState, out: *FullReport, policy: i32, gap: *i32) void {
     const zone = g.exp.zone;
     var fights: i32 = 0;
     var hunts: i32 = 0;
@@ -594,18 +795,12 @@ fn runExpedition(g: *def.GameState, out: *FullReport, policy: i32) void {
         if (is_boss) {
             if (!bossEligible(g)) break;
         } else if (!zoneOpportunity(g, zone)) {
-            out.empty_pool_phases[slot(zone, g.world.phase)] += 1;
             break;
         }
 
         const hunt_phase = g.world.phase;
         expedition.expeditionStep(g, expedition.EXP_HUNT);
-        if (g.fight.def_index == def.NO_FIGHT) {
-            if (g.last_event == def.EV_HUNT_EMPTY) {
-                out.empty_pool_phases[slot(zone, hunt_phase)] += 1;
-            }
-            break;
-        }
+        if (g.fight.def_index == def.NO_FIGHT) break;
 
         const idx = g.fight.def_index;
         const role = roleOf(idx);
@@ -622,20 +817,21 @@ fn runExpedition(g: *def.GameState, out: *FullReport, policy: i32) void {
         out.tier_fights[tier] += 1;
         out.hunts += 1;
 
-        runFight(g, out, tier);
+        runFight(g, out, tier, gap);
         fights += 1;
     }
 }
 
-fn surface(g: *def.GameState, out: *FullReport) void {
+fn surface(g: *def.GameState, out: *FullReport, gap: *i32) void {
     if (g.exp.active == 0) return;
     const zone = g.exp.zone;
     const phase = g.world.phase;
-    const before = g.world.field_phases;
+    var w0 = g.world;
     expedition.expeditionStep(g, expedition.EXP_SURFACE);
-    const delta = g.world.field_phases - before;
+    const delta = g.world.field_phases - w0.field_phases;
     out.ledger_travel += delta;
     out.phases_spent[slot(zone, phase)] += delta;
+    trackPhases(g, out, gap, &w0);
 }
 
 // ---- Boss gate rates -----------------------------------------------------
@@ -673,6 +869,7 @@ pub fn simFull(days_cap: i32, seed: u32, policy: i32, out: *FullReport) void {
     g.world.rng_state = seed;
 
     var gap: i32 = 0;
+    _ = samplePhase(&g.world, out, &gap);
 
     while (true) {
         updateCompletion(&g, out);
@@ -685,7 +882,7 @@ pub fn simFull(days_cap: i32, seed: u32, policy: i32, out: *FullReport) void {
             break;
         }
 
-        dockPass(&g, policy, out);
+        dockEconomy(&g, out, &gap);
         markJournalRead(&g);
         readLegends(&g, out);
         updateCompletion(&g, out);
@@ -698,47 +895,52 @@ pub fn simFull(days_cap: i32, seed: u32, policy: i32, out: *FullReport) void {
             break;
         }
 
-        // A phase with no reachable Z1-Z8 encounter (and no eligible boss) is a
-        // dead day: report one empty phase, advance one phase, retry.
-        var ready = false;
+        // No legal prepared target (empty band, no ready boss): report a phase,
+        // advance one phase and retry. Dead-day telemetry is handled by the
+        // per-phase sampler, never by this loop.
+        var zone: i32 = -1;
         while (true) {
-            const any_zone = scanOpportunities(&g, out);
-            if (any_zone or bossEligible(&g)) {
-                ready = true;
-                gap = 0;
-                break;
-            }
-            out.dead_days += 1;
-            gap += 1;
-            if (gap > out.max_gap_phases) out.max_gap_phases = gap;
+            zone = chooseZone(&g, policy);
+            if (zone >= 0) break;
+            var w0 = g.world;
             world.advancePhase(&g.world);
             out.ledger_dock += 1;
+            trackPhases(&g, out, &gap, &w0);
             if (g.world.cycle > days_cap) {
                 out.cap_hit = 1;
                 break;
             }
         }
-        if (!ready) break;
+        if (out.cap_hit != 0) break;
 
-        const zone = chooseZone(&g, policy);
-        if (zone < 0) {
-            // No target selected despite a ready phase: advance a dock phase so
-            // the loop cannot spin forever (not counted as a dead day).
-            world.advancePhase(&g.world);
-            out.ledger_dock += 1;
-            continue;
+        selectToolFor(&g, zone);
+        var wr = g.world;
+        dockRest(&g, policy, out);
+        trackPhases(&g, out, &gap, &wr);
+        if (g.world.cycle > days_cap) {
+            out.cap_hit = 1;
+            break;
+        }
+
+        // Rest may have changed the phase/availability; keep the chosen zone
+        // only while it still has an opportunity, then re-select the tool.
+        if (zone != BOSS_ZONE and !zoneOpportunity(&g, zone)) {
+            zone = chooseZone(&g, policy);
+            if (zone < 0) continue;
+            selectToolFor(&g, zone);
         }
 
         const phase_before = g.world.phase;
-        const fp_before = g.world.field_phases;
+        var wd = g.world;
         _ = expedition.depart(&g, zone);
-        const departed = g.world.field_phases - fp_before;
+        const departed = g.world.field_phases - wd.field_phases;
         out.ledger_dock += 1;
         if (departed > 1) out.ledger_travel += departed - 1;
         out.phases_spent[slot(zone, phase_before)] += departed;
+        trackPhases(&g, out, &gap, &wd);
 
-        runExpedition(&g, out, policy);
-        surface(&g, out);
+        runExpedition(&g, out, policy, &gap);
+        surface(&g, out, &gap);
     }
 
     out.days = g.world.cycle;

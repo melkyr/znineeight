@@ -14,6 +14,8 @@ const arena_mod = @import("std_arena");
 const def = @import("../def.zig");
 const world = @import("../world.zig");
 const data = @import("../data.zig");
+const game = @import("../game.zig");
+const journal = @import("../journal.zig");
 const creatures = @import("../creatures_t1.zig");
 const simfull = @import("../simfull.zig");
 
@@ -176,7 +178,7 @@ fn tHandTrace30() bool {
     if (r.sales != 8) return false;
     if (r.field_phases != 62) return false;
     if (r.days != 31) return false;
-    if (r.dead_days != 38) return false;
+    if (r.dead_days != 47) return false;
     if (r.max_gap_phases != 5) return false;
     // Every hunt is at Day (the depart travel lands on Day), zone 1 only.
     if (r.encounters[slot(0, world.PHASE_DAY)] != 8) return false;
@@ -249,7 +251,11 @@ fn tEmptyZoneDeadDay() bool {
     if (r.completed != 0) return false;
     if (r.hunts != 0) return false;
     if (r.dead_days <= 0) return false;
+    // Per-phase sampling: every phase (including the start sample) is empty.
+    if (r.dead_days != r.field_phases + 1) return false;
     if (r.max_gap_phases != r.dead_days) return false;
+    if (r.empty_pool_phases[slot(0, world.PHASE_DAY)] +
+        r.empty_pool_phases[slot(0, world.PHASE_NIGHT)] != r.dead_days) return false;
     // All eight zones were empty on every dead phase.
     var z: i32 = 0;
     while (z < 8) : (z += 1) {
@@ -378,6 +384,150 @@ fn tBossRates() bool {
     return true;
 }
 
+// P38 zone safety band: Z1-Z3=1, Z4-Z5=2, Z6-Z7=3, Z8=4; eligible only when
+// band <= min(Hull tier + 1, 4).
+fn tGearBand() bool {
+    var g: def.GameState = undefined;
+    game.newGame(&g);
+    def.content_override = null;
+
+    const w = &g.world;
+    w.boat[world.BOAT_HULL] = 0;
+    if (!simfull.zoneEligible(&g, 0) or !simfull.zoneEligible(&g, 2)) return false;
+    if (simfull.zoneEligible(&g, 3)) return false;
+
+    w.boat[world.BOAT_HULL] = 1;
+    if (!simfull.zoneEligible(&g, 3) or !simfull.zoneEligible(&g, 4)) return false;
+    if (simfull.zoneEligible(&g, 5)) return false;
+
+    w.boat[world.BOAT_HULL] = 2;
+    if (!simfull.zoneEligible(&g, 5) or !simfull.zoneEligible(&g, 6)) return false;
+    if (simfull.zoneEligible(&g, 7)) return false;
+
+    w.boat[world.BOAT_HULL] = 3;
+    if (!simfull.zoneEligible(&g, 7)) return false;
+    return true;
+}
+
+// P38 boss readiness: gate open, boss undefeated, Hull capacity >=150, every
+// non-boss journal entry unlocked, and all five axes at T3.
+fn tBossReadiness() bool {
+    if (!loadBase()) return false;
+    def.content_override = null;
+    var g: def.GameState = undefined;
+    game.newGame(&g);
+
+    var d: i32 = 0;
+    while (d < creatures.defCount()) : (d += 1) {
+        if (creatures.defAt(d).role == creatures.ROLE_BOSS) continue;
+        world.markSeen(&g.world, d);
+    }
+    var last: i32 = -1;
+    d = creatures.defCount() - 1;
+    while (d >= 0) : (d -= 1) {
+        if (creatures.defAt(d).role == creatures.ROLE_BOSS) continue;
+        last = d;
+        break;
+    }
+    if (last < 0) return false;
+    d = 0;
+    while (d < creatures.defCount()) : (d += 1) {
+        if (d == last) continue;
+        if (creatures.defAt(d).role == creatures.ROLE_BOSS) continue;
+        journal.journalOnFightEnd(&g.world, d);
+    }
+    const w = &g.world;
+    var i: usize = 0;
+    while (i < 5) : (i += 1) w.boat[i] = 3;
+    w.hull = 10;
+
+    if (simfull.bossReady(&g)) return false;
+    journal.journalOnFightEnd(&g.world, last);
+    if (!simfull.bossReady(&g)) return false;
+
+    w.boat[world.BOAT_PRECISION] = 2;
+    if (simfull.bossReady(&g)) return false;
+    w.boat[world.BOAT_PRECISION] = 3;
+
+    g.world.boss_kills = 1;
+    if (simfull.bossReady(&g)) return false;
+    g.world.boss_kills = 0;
+    return true;
+}
+
+// Prepared target preference: unseen beats cost, then a needed drop beats cost.
+fn tTargetPreference() bool {
+    if (!loadBase()) return false;
+    var t = base_tables;
+    makeQuietFixture(&t, true);
+    var d1 = quietDef(&t.defs[1], false);
+    t.defs[1] = d1;
+    t.def_count = 2;
+    setPool(&t, 1, world.PHASE_DAY, 1, 100);
+    setPool(&t, 1, world.PHASE_NIGHT, 1, 100);
+    setZoneCosts(&t, 1, 2);
+    t.upgrade_count = 1;
+    t.upgrades[0] = def.UpgradeRow{
+        .axis = 0,
+        .tier = 1,
+        .cost = [3]def.CostSlot{
+            def.CostSlot{ .kind = 1, .amt = 1 },
+            def.CostSlot{ .kind = 0, .amt = 0 },
+            def.CostSlot{ .kind = 0, .amt = 0 },
+        },
+    };
+    def.content_override = &t;
+
+    var g: def.GameState = undefined;
+    game.newGame(&g);
+    g.world.boat[world.BOAT_HULL] = 0;
+
+    // def 0 seen, def 1 unseen: both policies take the unseen (cost-2) zone.
+    world.markSeen(&g.world, 0);
+    if (simfull.chooseZone(&g, simfull.POLICY_AGGRESSIVE) != 1) { def.content_override = null; return false; }
+    if (simfull.chooseZone(&g, simfull.POLICY_CASUAL) != 1) { def.content_override = null; return false; }
+
+    // Both seen: only zone 0 drops the needed part, so both choose it even
+    // though AGGRESSIVE would otherwise take zone 1 on cost.
+    world.markSeen(&g.world, 1);
+    if (simfull.chooseZone(&g, simfull.POLICY_AGGRESSIVE) != 0) { def.content_override = null; return false; }
+    if (simfull.chooseZone(&g, simfull.POLICY_CASUAL) != 0) { def.content_override = null; return false; }
+
+    // Counter tool comes from the first available target in the chosen zone.
+    var cdef = creatures.defAt(1);
+    cdef.counter_tool = def.TOOL_SONAR;
+    t.defs[1] = cdef;
+    if (simfull.plannedTool(&g, 1) != def.TOOL_SONAR) { def.content_override = null; return false; }
+    def.content_override = null;
+    return true;
+}
+
+// CASUAL dock rest loops +40 until hullMax, not a single +40.
+fn tCasualRestToFull() bool {
+    def.content_override = null;
+    var g: def.GameState = undefined;
+    game.newGame(&g);
+    var r: simfull.FullReport = undefined;
+    simfull.initReportForTest(&r);
+    g.world.hull = 10;
+    simfull.dockRest(&g, simfull.POLICY_CASUAL, &r);
+    if (g.world.hull != world.hullMax(&g.world)) return false;
+    if (r.ledger_rest != 3) return false;
+    if (g.world.field_phases != 3) return false;
+
+    var a: def.GameState = undefined;
+    game.newGame(&a);
+    var ar: simfull.FullReport = undefined;
+    simfull.initReportForTest(&ar);
+    a.world.hull = 10;
+    simfull.dockRest(&a, simfull.POLICY_AGGRESSIVE, &ar);
+    if (a.world.hull != 50) return false;
+    if (ar.ledger_rest != 1) return false;
+    simfull.dockRest(&a, simfull.POLICY_AGGRESSIVE, &ar);
+    if (ar.ledger_rest != 1) return false;
+    return true;
+}
+
 pub fn main(argc: i32, argv: [*][*]u8) void {
     os.initArgs(argc, argv);
     _ = argv;
@@ -385,6 +535,10 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     report("boss_rates_populated", tBossRates());
     report("hand_trace_30_day", tHandTrace30());
     report("cost_ordering", tCostOrdering());
+    report("gear_band", tGearBand());
+    report("boss_readiness", tBossReadiness());
+    report("target_preference", tTargetPreference());
+    report("casual_rest_to_full", tCasualRestToFull());
     report("empty_zone_dead_day", tEmptyZoneDeadDay());
     report("locked_rare", tLockedRare());
     report("legends_explicit_read", tLegendsRead());
