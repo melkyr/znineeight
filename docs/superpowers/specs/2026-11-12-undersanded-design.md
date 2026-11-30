@@ -844,13 +844,13 @@ Only Luminescence and Glass are rare-gated. They gate Precision and Speed — th
 
 The full game adds T2–T4 sources for every material (M13 re-derives this table); no material may become unobtainable, and deep materials keep at least one rare source per relevant tier band.
 
-### M15 normal-route measurement (binding, P42-B)
+### M15 normal-route measurement with proven 100% (binding, P43)
 
-M15 measures **normal-route** economy, pacing, S3, per-tier fights, and boss feasibility. The full 100% set (all five boat axes T3, 12 cosmetics, Derelict defeated, 52 journal entries, 5 legends) is recorded as **theoretically possible but not proven**; it is not a completion gate. Journal/legend viewing costs no phase; the simulator marks them when it visits/reads them.
+M15 measures normal-route economy, pacing, S3, per-tier fights, and boss feasibility. **CASUAL seed sweep 0–15 completed all 16 runs at 100%**, so the full set (boat T3×5, 12 cosmetics, Derelict, 52 journal, 5 legends) is proven by simulation. Measured medians: boat T3 **562.5 days**, 100% **1956 days**. These measured values replace the §17 fast-run priors as the S3 baseline. AGGRESSIVE is report-only; it reaches 0/16 boat T3 and is documented as a policy limitation.
 
 **Subdue policy:** release rares; sell commons and Named. Both choices retain the parts; no recipe reservation changes the policy. Release is the rare-chance showcase loop.
 
-**Normal-route measurement:** AGGRESSIVE is the primary policy; CASUAL is report-only. A `days_cap` is valid; report the milestone reached at the cap and the first unmet condition. Do not claim 100% completion without a completed trace.
+**Measurement roles:** CASUAL is the completion/S3 policy; AGGRESSIVE is report-only. Journal/legend viewing costs no phase; the simulator marks them when it visits/reads them.
 
 **Time:** 1 cycle = 1 day = 2 phases. Report both days/cycles and `field_phases`; pacing targets use days, dead-day telemetry uses phases.
 
@@ -2003,7 +2003,7 @@ The delivery spine. Each milestone is self-contained, testable in isolation, and
 | **M13** | T2–T4 content | 33 creature rows (ids 20–52, indices 19–51; §21 taxonomy, rares unique per band), Z4–Z8 encounter tables, named keystones, journal/legends additions (journal 20–52, legend 3–5), economy re-derive | Full 52-row roster loads; every T2–T4 row sims within ≤12/14/15 action gates; **boss-feasibility sim: ≥50% at Hull 150+Plate, ≥90% at max Hull**; material sources complete |
 | **M13.1** | Playability & balance | Prepared-player sim policy (row counter tool, kill/subdue, Shell/Brine, Phasing, Lure/Sonar/Hook/Shield), prepared gate; no creature/mechanic cut. Residual rows go to a STOP-present proposal; content/stat changes or counterplay additions only after approval | Prepared gate passes all 33 rows + boss; bar-switch checked only for subdue/flee; mechanics and roster intact; no save/RNG/phase/audio change |
 | **M14** | T2–T4 assets | 33 recolor V rows (ids 20–52) + `bg_z4`–`bg_z8`; no new bases/overlays; exact ledger 31 A / 45 V / 1 F; 48 recolor LUTs = 45 V + 3 paint | Full-game resident budget + disk budget met; one-resident background verified; style set holds |
-| **M15** | Full-game balance pass | Normal-route simulator driving the real world/expedition/dock/fight paths; per-zone/phase telemetry; material income; S3 boat-T3 playtime; boss-feasibility re-run; 100% recorded as theoretical/unproven | Normal-route metrics recorded; no dead days; every material 1–7 positive income; M14 regression green; S3 recorded; no 100% completion gate |
+| **M15** | Full-game balance pass | Normal-route simulator; CASUAL 16/16 completed 100%; boat-T3 median 562.5 d, 100% median 1956 d; AGGRESSIVE report-only; per-zone telemetry; material income; boss rerun | 100% proven on CASUAL seeds 0–15; normal-route metrics recorded; no dead days; every material 1–7 positive; M14 regression green; S3 recorded |
 | **M16** | Win98 validation + ship | Real hardware 64 MB, crash UX (3 files) incl. deliberate-trap-on-hardware item, manual HTML, CD layout (DX7 runtime prerequisite stated), imports = exact KERNEL32/USER32/GDI32 set, 256-colour desktop fallback item | Full loop completable on Win98SE / 64 MB; no crash dumps in operator session; CD ready |
 
 **Ordering:** M2–M3 are the design proof — nothing downstream starts until the sim gate passes. M4–M8 are terminal-mode only. M9–M10 build art. M11 is the demo. M12 may overlap M13. **M13.1 sits between M13 content and M13's final tier/Task 6**; M15 needs M13+M13.1+M14. M16 last.
@@ -2115,6 +2115,7 @@ The delivery spine. Each milestone is self-contained, testable in isolation, and
 | P40 | **M15 completion-policy ruling (user-authorized 1A+2A):** AGGRESSIVE rests at dock until current Hull reaches `min(150, hullMax)` before every departure and is the mandatory completion/S3 policy; every AGGRESSIVE seed must reach 100%. CASUAL is a report-only control (its one-fight-per-trip pacing is intentionally slow). `snapshotMaterials` reads only `World.materials[1..7]`. |
 | P41 | **M15 target-rotation ruling (user-authorized):** target selection uses missing-journal defs: if a missing def is available in an eligible Z1–Z8 with positive opportunity, choose such a zone with the fewest recorded encounters for that zone and current phase (rotate by `zone+phase`, never by zone total; do not camp one rare phase). If none, target needed upgrade/tool drops, then cost order. Blocked missing-def zones prioritize the parts/tools that raise the safety band. Boss readiness unchanged. No gameplay/data change. |
 | P42 | **M15 normal-route ruling (user-authorized B):** M15 no longer proves 100% completion. It measures normal-route economy/pacing/S3/fights/boss with AGGRESSIVE; CASUAL is report-only. 100% remains theoretically possible and is documented as unproven. S3 is median days-to-boat-T3; cosmetics and boss are reported separately. No completion gate. |
+| P43 | **M15 measured-result ruling (user-authorized):** CASUAL 16/16 seeds completed 100%; boat-T3 median 562.5 days (253–1387), 100% median 1956 days. These measured medians are the S3 baseline and supersede the §17 fast-run estimates as gates. AGGRESSIVE is report-only (0/16 boat T3; policy limitation). The four over-LOC files are split rather than grandfathered. |
 | D9 | Manual save; prompt on quit; blocked mid-fight only (travel instantaneous, no persistent in-transit state); no autosave |
 | D10 | **Commons auto-roll silently; modal for rare/named only** |
 | D11 | **Dialog = Attempt / Fight on / Cancel; F and Esc identical, both set the flag** |

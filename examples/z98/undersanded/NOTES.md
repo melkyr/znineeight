@@ -4407,3 +4407,13 @@ green needs a LOC split or a grandfather-list ruling, not a Task-2 edit.
 `tests/fixtures/defs_golden.txt`, content/balance tests, simulator policy,
 runtime gameplay. Task-2 detail:
 `.superpowers/sdd/2026-11-12-undersanded-m15-balance-plan/task-2-report.md`.
+
+### M15 measured-result ruling P43 (user-approved)
+
+- CASUAL seeds 0–15: **16/16 completed 100%**; boat-T3 median **562.5 days**
+  (253–1387); 100% median **1956 days**.
+- These measured medians are the S3 baseline and replace the §17 fast-run
+  estimates as gates.
+- AGGRESSIVE is report-only (0/16 boat T3; policy limitation).
+- Over-LOC files are split, not grandfathered: `simfull.zig`,
+  `simfull_test.zig`, `boss_test.zig`, `expedition.zig`.
