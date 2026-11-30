@@ -38,7 +38,7 @@ Journal `viewed` and legend viewing are UI actions with no phase cost; the simul
 
 **Regression.** Task 0 and every post-tuning re-run use `tests/tier_m14_assets.sh` (nests M13 → M12 → M10.1 → M10 → … → M1), not `TIER_M13` alone. Task 4 nests `TIER_M14` and requires its PASS summaries. Baseline is `TIER_M14 PASS 103/0`.
 
-**No changes** to save format, RNG semantics, phase rules, audio, or runtime gameplay code. New code is limited to `simfull.zig`, `undtool.zig` flags, tests, fixture/economy mirror, and the M15 tier.
+**No changes** to save format, RNG semantics, phase rules, audio, or general runtime gameplay code. New code is limited to `simfull.zig`, `undtool.zig` flags, tests, fixture/economy mirror, and the M15 tier. **One approved runtime exception (P37):** a boss defeat must unlock the three cosmetics whose `CosmeticRow.unlock == UNLOCK_DERELICT` (condition 4) by setting their bits in `World.cosmetics_unlocked`; nothing else in runtime changes. The policy table remains literal cost-only — no gear-band gating, no goal-aware zone filtering.
 
 ## File Structure
 
@@ -95,6 +95,8 @@ Journal `viewed` and legend viewing are UI actions with no phase cost; the simul
 
 **Dead-day algorithm:** for each phase, a zone has an opportunity only when `encounter.apportion(w,z)` returns `n > 0` **and** the sum of its returned weights is `> 0` (the same predicate as `rollEncounter`). A rare-only pool with `rareChance == 0` or a full rare lockout is therefore empty, not available. If every Z1–Z8 has no opportunity and boss is not eligible, increment `dead_days`. A manufactured one-zone-empty trace must detect a dead day; current zone empty + another zone non-empty is NOT a dead day.
 
+- [ ] Apply the one approved runtime fix in `expedition.postFight` (boss defeat branch): set the `cosmetics_unlocked` bits for every `CosmeticRow.unlock == UNLOCK_DERELICT`. Add a boss-defeat test. Commit `fix(undersanded): unlock Derelict cosmetics on defeat`.
+- [ ] Remove all policy deviations: no gear-band `zoneAllowed`, no goal-aware zone filtering. `chooseZone` uses only highest/lowest `travelCostForZone` among Z1–Z8 with a real positive-weight opportunity; boss only when eligible. `legends_viewed` must model an explicit no-cost read action, not a silent side effect.
 - [ ] Policy unit tests on a 30-day hand trace plus empty-zone, locked-rare, material-shortage, and cap-hit fixtures. Implement `simfull.zig` + `tests/simfull_test.zig`. PASS. Commit `example(undersanded): full-run simulator`.
 
 ### Task 2: Measure + tune

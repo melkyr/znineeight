@@ -4292,3 +4292,14 @@ Generated-file chain (all derived from `data.z98`, committed, byte-checked):
 - `examples/z98/undersanded/tests/fixtures/economy_full.md` (final economy
   mirror; Task 3)
 - affected content/balance test expectations (values only; never weaken)
+
+### M15 execution ruling P37 (user-approved A)
+
+- Boss defeat (Kill or Overkill) sets `World.cosmetics_unlocked` bits for every
+  `CosmeticRow.unlock == UNLOCK_DERELICT` (Derelict Cog, Trench Mark, Boss
+  Sigil). This is the only approved runtime gameplay change in M15.
+- The full-run policy stays literal: highest/lowest `travelCostForZone` among
+  Z1–Z8 with a positive-weight opportunity; no gear-band gating, no goal-aware
+  zone filtering.
+- `legends_viewed` must model an explicit no-cost read, not a silent completion
+  side effect.
