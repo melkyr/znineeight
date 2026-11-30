@@ -20,8 +20,8 @@ const boat = @import("boat.zig");
 const zsp = @import("zsp.zig");
 const px = @import("std_gfx_px_core.zig");
 
-pub const A_COUNT: usize = 26;
-pub const V_COUNT: usize = 12;
+pub const A_COUNT: usize = 31;
+pub const V_COUNT: usize = 45;
 
 const PATH_MAX: usize = 512;
 const MAX_MANIFEST: usize = 16 * 1024;
@@ -41,6 +41,7 @@ const A_NAMES: [A_COUNT][]const u8 = [A_COUNT][]const u8{
     "fig_merm", "fig_angl", "fig_krak",
     "flag_pen", "flag_ref", "flag_trn",
     "dec_barn", "dec_sqid", "dec_boss",
+    "bg_z4", "bg_z5", "bg_z6", "bg_z7", "bg_z8",
 };
 
 const A_CREATURE_COUNT: usize = 11;
@@ -58,6 +59,8 @@ const A_BG_C: i32 = 13;
 const A_BG_D: i32 = 14;
 const A_BOAT: i32 = 16;
 const A_OVERLAY_FIRST: i32 = 17;
+const A_BG_Z4: i32 = 26;
+const A_BG_Z8: i32 = 30;
 
 // Base identity rows: demo def id -> A index (validator's BASE_DEFS).
 const DefBase = struct { id: i32, a: i32 };
@@ -155,7 +158,8 @@ pub fn bossSpriteForPhase(a: *const Assets, variant: i32, phase: i32) ?*const px
 }
 
 fn isBackgroundA(a: i32) bool {
-    return a >= A_BG_A and a <= 15;
+    if (a >= A_BG_A and a <= 15) return true;
+    return a >= A_BG_Z4 and a <= A_BG_Z8;
 }
 
 // Only decoded creature rows may back a V recolor. Backgrounds are loaded
@@ -169,6 +173,11 @@ fn isCreatureA(a: i32) bool {
 fn bgIndexForZone(zone: i32) i32 {
     if (zone == 1) return A_BG_B;
     if (zone == 2) return A_BG_C;
+    if (zone == 3) return A_BG_Z4;
+    if (zone == 4) return A_BG_Z4 + 1;
+    if (zone == 5) return A_BG_Z4 + 2;
+    if (zone == 6) return A_BG_Z4 + 3;
+    if (zone == 7) return A_BG_Z8;
     if (zone == 8) return A_BG_D;
     return A_BG_A;
 }

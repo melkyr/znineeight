@@ -150,7 +150,7 @@ for c in assets_load boat_overlay_boss_accessors boat_paint_lut_pinned \
 done
 
 ART_LOG="$OUT/art_test/run.log"
-for c in assets_manifest_decode_26a_12v background_one_resident_slot \
+for c in assets_manifest_decode_31a_12v background_one_resident_slot \
     assets_missing_fallback_deterministic assets_malformed_v_manifest_falls_back \
     score_credits_art_deterministic golden_art_fight_640x480; do
     require_case "$ART_LOG" "$c"
