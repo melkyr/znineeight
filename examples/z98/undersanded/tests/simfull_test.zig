@@ -17,6 +17,7 @@ const data = @import("../data.zig");
 const game = @import("../game.zig");
 const journal = @import("../journal.zig");
 const creatures = @import("../creatures_t1.zig");
+const tables = @import("../tables_t1.zig");
 const simfull = @import("../simfull.zig");
 const fight = @import("../fight.zig");
 
@@ -670,6 +671,60 @@ fn tCurrentZoneEmptyNotDead() bool {
     return true;
 }
 
+// Diagnostic fields are populated from state and computing them mutates no
+// gameplay field (report-only).
+fn tDiagnosticsReportOnly() bool {
+    if (!loadBase()) return false;
+    def.content_override = null;
+    var g: def.GameState = undefined;
+    game.newGame(&g);
+    const w = &g.world;
+
+    const cycle0 = w.cycle;
+    const phase0 = w.phase;
+    const hull0 = w.hull;
+    const money0 = w.money;
+    const field0 = w.field_phases;
+    const boss0 = w.boss_kills;
+    const cos0 = w.cosmetics_owned;
+    const seen0 = w.seen_mask[0];
+    const seen1 = w.seen_mask[1];
+    const j0 = w.journal_mask[0];
+    const j1 = w.journal_mask[1];
+    const b0 = w.boat[0];
+    const b1 = w.boat[1];
+    const b2 = w.boat[2];
+    const b3 = w.boat[3];
+    const b4 = w.boat[4];
+    const m0 = w.materials[1];
+    const hold0 = g.exp.hold[9];
+
+    var r: simfull.FullReport = undefined;
+    simfull.initReportForTest(&r);
+    simfull.diagnosticsForTest(&g, &r);
+
+    if (r.diag_first_unmet != 1) return false; // boat axes are the first gap
+    if (r.boat_tiers[0] != b0 or r.boat_tiers[1] != b1 or r.boat_tiers[2] != b2 or
+        r.boat_tiers[3] != b3 or r.boat_tiers[4] != b4) return false;
+    if (r.missing_journal_count != creatures.defCount()) return false;
+    if (r.missing_journal_ids[0] != 0) return false;
+    if (r.unowned_tool_count != @intCast(i32, tables.tools().len)) return false;
+    if (r.unowned_tool_count <= 0) return false;
+    if (r.short_part_count <= 0) return false;
+    if (r.short_upgrade[0] <= 0) return false;
+
+    // No gameplay field moved.
+    if (w.cycle != cycle0 or w.phase != phase0 or w.hull != hull0) return false;
+    if (w.money != money0 or w.field_phases != field0 or w.boss_kills != boss0) return false;
+    if (w.cosmetics_owned != cos0) return false;
+    if (w.seen_mask[0] != seen0 or w.seen_mask[1] != seen1) return false;
+    if (w.journal_mask[0] != j0 or w.journal_mask[1] != j1) return false;
+    if (w.boat[0] != b0 or w.boat[1] != b1 or w.boat[2] != b2 or
+        w.boat[3] != b3 or w.boat[4] != b4) return false;
+    if (w.materials[1] != m0 or g.exp.hold[9] != hold0) return false;
+    return true;
+}
+
 pub fn main(argc: i32, argv: [*][*]u8) void {
     os.initArgs(argc, argv);
     _ = argv;
@@ -690,6 +745,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     report("steel_fins_subdue", tSteelFinsSubdue());
     report("material_shortage", tMaterialShortage());
     report("cap_hit_incomplete", tCapHit());
+    report("diagnostics_report_only", tDiagnosticsReportOnly());
 
     if (fails != 0) {
         io.write("simfull_test FAIL\n");

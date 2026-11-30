@@ -271,6 +271,42 @@ fn fullReportText(r: *const simfull.FullReport, buf: []u8) []const u8 {
         text_scan.appendInt(buf, &p, @intCast(i64, r.boss_variant_kill_pm[@intCast(usize, v)]));
     }
     appendNewline(buf, &p);
+
+    text_scan.appendText(buf, &p, "diagnostics");
+    appendField(buf, &p, "first_unmet", r.diag_first_unmet);
+    text_scan.appendText(buf, &p, " boat_tiers=");
+    var bi: usize = 0;
+    while (bi < 5) : (bi += 1) {
+        if (bi > 0) text_scan.appendText(buf, &p, ",");
+        text_scan.appendInt(buf, &p, @intCast(i64, r.boat_tiers[bi]));
+    }
+    appendField(buf, &p, "missing_journal_count", r.missing_journal_count);
+    text_scan.appendText(buf, &p, " missing_journal=");
+    var ji: i32 = 0;
+    while (ji < r.missing_journal_count and ji < @intCast(i32, simfull.DIAG_MAX_IDS)) : (ji += 1) {
+        if (ji > 0) text_scan.appendText(buf, &p, ",");
+        text_scan.appendInt(buf, &p, @intCast(i64, r.missing_journal_ids[@intCast(usize, ji)]));
+    }
+    appendField(buf, &p, "unowned_tool_count", r.unowned_tool_count);
+    text_scan.appendText(buf, &p, " unowned_tools=");
+    var ti: i32 = 0;
+    while (ti < r.unowned_tool_count and ti < @intCast(i32, def.MAX_TOOLS)) : (ti += 1) {
+        if (ti > 0) text_scan.appendText(buf, &p, ",");
+        text_scan.appendInt(buf, &p, @intCast(i64, r.unowned_tool_ids[@intCast(usize, ti)]));
+    }
+    appendField(buf, &p, "short_part_count", r.short_part_count);
+    text_scan.appendText(buf, &p, " short_parts=");
+    var si: i32 = 0;
+    while (si < r.short_part_count and si < @intCast(i32, simfull.DIAG_MAX_IDS)) : (si += 1) {
+        const u: usize = @intCast(usize, si);
+        if (si > 0) text_scan.appendText(buf, &p, ",");
+        text_scan.appendInt(buf, &p, @intCast(i64, r.short_part_ids[u]));
+        text_scan.appendText(buf, &p, ":");
+        text_scan.appendInt(buf, &p, @intCast(i64, r.short_upgrade[u]));
+        text_scan.appendText(buf, &p, ":");
+        text_scan.appendInt(buf, &p, @intCast(i64, r.short_tool[u]));
+    }
+    appendNewline(buf, &p);
     return buf[0..p];
 }
 
@@ -1052,7 +1088,7 @@ pub fn run(argc: i32, argv: [*][*]u8) void {
         }
         var r: simfull.FullReport = undefined;
         simfull.simFull(days_cap, seed0, full_policy, &r);
-        var buf: [8192]u8 = undefined;
+        var buf: [16384]u8 = undefined;
         const text = fullReportText(&r, buf[0..]);
         if (have_report) {
             file_mod.writeAll(report_path, text) catch {

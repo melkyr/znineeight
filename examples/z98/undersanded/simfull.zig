@@ -36,6 +36,7 @@ pub const PHASE_SLOTS: usize = 2;
 pub const TELEMETRY_SLOTS: usize = 18; // 9 zones * 2 phases
 pub const BOSS_ZONE: i32 = 8;
 pub const TIER_SLOTS: usize = 5; // index 1..4 used
+pub const DIAG_MAX_IDS: usize = 16;
 
 pub const MAX_FIGHT_ACTIONS: i32 = 1000;
 pub const MAX_HUNTS_PER_RUN: i32 = 64;
@@ -96,6 +97,17 @@ pub const FullReport = struct {
     boss_kill_pm_150: i32,
     boss_kill_pm_200: i32,
     boss_variant_kill_pm: [5]i32,
+    // Diagnostic-only fields (report-only; no gate/behavior effect).
+    diag_first_unmet: i32,
+    boat_tiers: [5]i32,
+    missing_journal_count: i32,
+    missing_journal_ids: [DIAG_MAX_IDS]i32,
+    unowned_tool_count: i32,
+    unowned_tool_ids: [def.MAX_TOOLS]i32,
+    short_part_count: i32,
+    short_part_ids: [DIAG_MAX_IDS]i32,
+    short_upgrade: [DIAG_MAX_IDS]i32,
+    short_tool: [DIAG_MAX_IDS]i32,
     // Inputs echoed for the caller.
     seed: u32,
     policy: i32,
@@ -165,6 +177,22 @@ fn initReport(out: *FullReport) void {
     out.boss_kill_pm_200 = 0;
     i = 0;
     while (i < 5) : (i += 1) out.boss_variant_kill_pm[i] = 0;
+    out.diag_first_unmet = 0;
+    i = 0;
+    while (i < 5) : (i += 1) out.boat_tiers[i] = 0;
+    out.missing_journal_count = 0;
+    i = 0;
+    while (i < DIAG_MAX_IDS) : (i += 1) out.missing_journal_ids[i] = 0;
+    out.unowned_tool_count = 0;
+    i = 0;
+    while (i < def.MAX_TOOLS) : (i += 1) out.unowned_tool_ids[i] = 0;
+    out.short_part_count = 0;
+    i = 0;
+    while (i < DIAG_MAX_IDS) : (i += 1) {
+        out.short_part_ids[i] = 0;
+        out.short_upgrade[i] = 0;
+        out.short_tool[i] = 0;
+    }
     out.seed = 0;
     out.policy = 0;
 }
@@ -415,6 +443,85 @@ fn updateCompletion(g: *def.GameState, out: *FullReport) void {
     if (out.legends_viewed < 5) done = false;
     if (g.world.boss_kills <= 0) done = false;
     if (done) out.completed = 1;
+    updateDiagnostics(g, out);
+}
+
+// Diagnostic-only snapshot (P-c82dc596). Reads state, never writes gameplay.
+fn updateDiagnostics(g: *const def.GameState, out: *FullReport) void {
+    var i: usize = 0;
+    while (i < 5) : (i += 1) out.boat_tiers[i] = g.world.boat[i];
+
+    out.missing_journal_count = 0;
+    i = 0;
+    while (i < DIAG_MAX_IDS) : (i += 1) out.missing_journal_ids[i] = 0;
+    var missing: i32 = 0;
+    var d: i32 = 0;
+    while (d < creatures.defCount()) : (d += 1) {
+        if (journal.journalUnlocked(&g.world, d)) continue;
+        if (missing < @intCast(i32, DIAG_MAX_IDS)) {
+            out.missing_journal_ids[@intCast(usize, missing)] = d;
+        }
+        missing += 1;
+    }
+    out.missing_journal_count = missing;
+
+    out.unowned_tool_count = 0;
+    i = 0;
+    while (i < def.MAX_TOOLS) : (i += 1) out.unowned_tool_ids[i] = 0;
+    const rows = tables.tools();
+    var r: usize = 0;
+    var unowned: i32 = 0;
+    while (r < rows.len) : (r += 1) {
+        if (items.toolOwned(&g.world, rows[r].id)) continue;
+        if (unowned < @intCast(i32, def.MAX_TOOLS)) {
+            out.unowned_tool_ids[@intCast(usize, unowned)] = rows[r].id;
+        }
+        unowned += 1;
+    }
+    out.unowned_tool_count = unowned;
+
+    var up: [def.MAX_PARTS]i32 = undefined;
+    var tool: [def.MAX_PARTS]i32 = undefined;
+    upgradeNeedRaw(g, &up);
+    toolNeedRaw(g, &tool);
+    out.short_part_count = 0;
+    i = 0;
+    while (i < DIAG_MAX_IDS) : (i += 1) {
+        out.short_part_ids[i] = 0;
+        out.short_upgrade[i] = 0;
+        out.short_tool[i] = 0;
+    }
+    var shorts: i32 = 0;
+    var k: i32 = 1;
+    while (k < def.MAX_PARTS) : (k += 1) {
+        const u: usize = @intCast(usize, k);
+        var us = up[u] - stockFor(g, k);
+        var ts = tool[u] - g.exp.hold[u];
+        if (us < 0) us = 0;
+        if (ts < 0) ts = 0;
+        if (us > 0 or ts > 0) {
+            if (shorts < @intCast(i32, DIAG_MAX_IDS)) {
+                const si: usize = @intCast(usize, shorts);
+                out.short_part_ids[si] = k;
+                out.short_upgrade[si] = us;
+                out.short_tool[si] = ts;
+            }
+            shorts += 1;
+        }
+    }
+    out.short_part_count = shorts;
+
+    var first: i32 = 0;
+    if (!boatMaxed(g)) first = 1;
+    if (first == 0 and out.cosmetics_owned_count < cosmeticTotal()) first = 2;
+    if (first == 0 and out.journal_unlocked_count < creatures.defCount()) first = 3;
+    if (first == 0 and out.legends_viewed < 5) first = 4;
+    if (first == 0 and g.world.boss_kills <= 0) first = 5;
+    out.diag_first_unmet = first;
+}
+
+pub fn diagnosticsForTest(g: *const def.GameState, out: *FullReport) void {
+    updateDiagnostics(g, out);
 }
 
 // Journal reading is a no-cost UI action: opening an unlocked entry clears its
@@ -452,11 +559,9 @@ fn stockFor(g: *const def.GameState, kind: i32) i32 {
     return g.exp.hold[@intCast(usize, kind)];
 }
 
-// Remaining upgrade costs (keystones 8/9 come from the hold, materials 1..7
-// from World.materials) reduced to a 0/1 need mask.
-fn upgradeNeedMask(g: *const def.GameState, mask: *[def.MAX_PARTS]i32) void {
+fn upgradeNeedRaw(g: *const def.GameState, raw: *[def.MAX_PARTS]i32) void {
     var i: usize = 0;
-    while (i < def.MAX_PARTS) : (i += 1) mask[i] = 0;
+    while (i < def.MAX_PARTS) : (i += 1) raw[i] = 0;
     var axis: i32 = 0;
     while (axis < 5) : (axis += 1) {
         var tier = g.world.boat[@intCast(usize, axis)] + 1;
@@ -467,11 +572,35 @@ fn upgradeNeedMask(g: *const def.GameState, mask: *[def.MAX_PARTS]i32) void {
             while (c < cost.len) : (c += 1) {
                 const kind = cost[c].kind;
                 if (kind > 0 and kind < def.MAX_PARTS) {
-                    mask[@intCast(usize, kind)] += cost[c].amt;
+                    raw[@intCast(usize, kind)] += cost[c].amt;
                 }
             }
         }
     }
+}
+
+fn toolNeedRaw(g: *const def.GameState, raw: *[def.MAX_PARTS]i32) void {
+    var i: usize = 0;
+    while (i < def.MAX_PARTS) : (i += 1) raw[i] = 0;
+    const rows = tables.tools();
+    var r: usize = 0;
+    while (r < rows.len) : (r += 1) {
+        if (items.toolOwned(&g.world, rows[r].id)) continue;
+        var c: usize = 0;
+        while (c < rows[r].cost.len) : (c += 1) {
+            const kind = rows[r].cost[c].kind;
+            const amt = rows[r].cost[c].amt;
+            if (kind > 0 and kind < def.MAX_PARTS and amt > 0) {
+                raw[@intCast(usize, kind)] += amt;
+            }
+        }
+    }
+}
+
+// Remaining upgrade costs (keystones 8/9 come from the hold, materials 1..7
+// from World.materials) reduced to a 0/1 need mask.
+fn upgradeNeedMask(g: *const def.GameState, mask: *[def.MAX_PARTS]i32) void {
+    upgradeNeedRaw(g, mask);
     var k: i32 = 1;
     while (k < def.MAX_PARTS) : (k += 1) {
         const u: usize = @intCast(usize, k);
@@ -486,21 +615,7 @@ fn upgradeNeedMask(g: *const def.GameState, mask: *[def.MAX_PARTS]i32) void {
 // Unowned tool recipes are needs too (P39). Tool costs are hold parts, so the
 // stock comparison always uses Expedition.hold, never refined materials.
 fn toolNeedMask(g: *const def.GameState, mask: *[def.MAX_PARTS]i32) void {
-    var i: usize = 0;
-    while (i < def.MAX_PARTS) : (i += 1) mask[i] = 0;
-    const rows = tables.tools();
-    var r: usize = 0;
-    while (r < rows.len) : (r += 1) {
-        if (items.toolOwned(&g.world, rows[r].id)) continue;
-        var c: usize = 0;
-        while (c < rows[r].cost.len) : (c += 1) {
-            const kind = rows[r].cost[c].kind;
-            const amt = rows[r].cost[c].amt;
-            if (kind > 0 and kind < def.MAX_PARTS and amt > 0) {
-                mask[@intCast(usize, kind)] += amt;
-            }
-        }
-    }
+    toolNeedRaw(g, mask);
     var k: i32 = 1;
     while (k < def.MAX_PARTS) : (k += 1) {
         const u: usize = @intCast(usize, k);
