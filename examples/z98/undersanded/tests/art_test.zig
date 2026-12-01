@@ -1177,6 +1177,58 @@ fn tPageProgressiveJob() bool {
     return art.pageJobDone(&j);
 }
 
+// Cancel policy truth table: only close/focus/key-down stop a page job.
+fn tPageCancelPolicy() bool {
+    if (!art.shouldCancelPageJob(art.PAGE_EV_KEY_DOWN, true)) return false;
+    if (!art.shouldCancelPageJob(art.PAGE_EV_CLOSE, false)) return false;
+    if (!art.shouldCancelPageJob(art.PAGE_EV_FOCUS_LOST, false)) return false;
+    if (!art.shouldCancelPageJob(art.PAGE_EV_FOCUS_GAINED, false)) return false;
+    if (art.shouldCancelPageJob(art.PAGE_EV_KEY_DOWN, false)) return false;
+    if (art.shouldCancelPageJob(art.PAGE_EV_KEY_UP, false)) return false;
+    if (art.shouldCancelPageJob(art.PAGE_EV_MOUSE_MOVE, false)) return false;
+    if (art.shouldCancelPageJob(art.PAGE_EV_MOUSE_DOWN, false)) return false;
+    if (art.shouldCancelPageJob(art.PAGE_EV_MOUSE_UP, false)) return false;
+    if (art.shouldCancelPageJob(art.PAGE_EV_WHEEL, false)) return false;
+    if (art.shouldCancelPageJob(art.PAGE_EV_RESIZE, false)) return false;
+    if (art.shouldCancelPageJob(art.PAGE_EV_OTHER, false)) return false;
+    return true;
+}
+
+// Ignored events polled between chunks must not end a multi-chunk page job.
+fn tPageJobIgnoresNonGameEvents() bool {
+    const ignored = [_]i32{
+        art.PAGE_EV_KEY_UP, art.PAGE_EV_MOUSE_MOVE, art.PAGE_EV_MOUSE_UP,
+        art.PAGE_EV_MOUSE_DOWN, art.PAGE_EV_WHEEL, art.PAGE_EV_RESIZE,
+        art.PAGE_EV_OTHER,
+    };
+    var j: art.PageJob = undefined;
+    art.pageJobBegin(&j, 28, art.PAGE_CHUNK_ROWS);
+    var start: i32 = 0;
+    var count: i32 = 0;
+    var chunks: i32 = 0;
+    var rows: i32 = 0;
+    while (art.pageJobNext(&j, &start, &count)) {
+        chunks += 1;
+        rows += count;
+        var i: usize = 0;
+        while (i < ignored.len) : (i += 1) {
+            if (art.shouldCancelPageJob(ignored[i], false)) {
+                art.pageJobCancel(&j);
+                return false;
+            }
+        }
+    }
+    if (rows != 28 or chunks != 4) return false;
+    if (!art.pageJobDone(&j)) return false;
+
+    // A real game key still cancels/restarts the job.
+    art.pageJobBegin(&j, 28, art.PAGE_CHUNK_ROWS);
+    if (!art.pageJobNext(&j, &start, &count)) return false;
+    if (!art.shouldCancelPageJob(art.PAGE_EV_KEY_DOWN, true)) return false;
+    art.pageJobCancel(&j);
+    return !art.pageJobNext(&j, &start, &count);
+}
+
 fn sliceContains(hay: []const u8, needle: []const u8) bool {
     if (needle.len == 0) return true;
     if (needle.len > hay.len) return false;
@@ -1270,6 +1322,8 @@ pub fn main() void {
     report("page_transparent_shadowed_text", tPageTransparentShadow());
     report("page_dirty_rows", tPageDirtyRows());
     report("page_progressive_job_cancel_restart", tPageProgressiveJob());
+    report("page_cancel_policy_truth_table", tPageCancelPolicy());
+    report("page_job_ignores_non_game_events", tPageJobIgnoresNonGameEvents());
     report("fight_first_frame_full_then_dirty", tFightFirstFullThenDirty());
     report("page_path_source_wiring", tPagePathSource());
 

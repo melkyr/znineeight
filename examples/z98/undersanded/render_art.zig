@@ -107,6 +107,29 @@ pub fn pageJobDone(j: *const PageJob) bool {
     return j.cursor >= j.total;
 }
 
+// Progressive-page cancel policy. render_art stays pure (never imports the
+// Windows std_gfx wrapper), so these codes mirror std_gfx.EventKind in enum
+// order. Only a real game input -- key-down, close, or a focus transition --
+// may park/abort/restart a page job; key-up, mouse, resize and every other
+// event are drained and ignored so all chunks still paint (M16/P46).
+pub const PAGE_EV_KEY_DOWN: i32 = 0;
+pub const PAGE_EV_KEY_UP: i32 = 1;
+pub const PAGE_EV_MOUSE_MOVE: i32 = 2;
+pub const PAGE_EV_MOUSE_DOWN: i32 = 3;
+pub const PAGE_EV_MOUSE_UP: i32 = 4;
+pub const PAGE_EV_WHEEL: i32 = 5;
+pub const PAGE_EV_RESIZE: i32 = 6;
+pub const PAGE_EV_CLOSE: i32 = 7;
+pub const PAGE_EV_FOCUS_LOST: i32 = 8;
+pub const PAGE_EV_FOCUS_GAINED: i32 = 9;
+pub const PAGE_EV_OTHER: i32 = -1;
+
+pub fn shouldCancelPageJob(kind: i32, is_key_down: bool) bool {
+    if (is_key_down) return true;
+    return kind == PAGE_EV_CLOSE or kind == PAGE_EV_FOCUS_LOST
+        or kind == PAGE_EV_FOCUS_GAINED;
+}
+
 // Subdue-failure screen shake (§13.1/§31): a deterministic tween sweep that
 // decays to zero. The offset is applied to every art drawing primitive.
 pub const SHAKE_X: i32 = 4;

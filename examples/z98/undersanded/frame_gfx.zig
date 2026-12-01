@@ -56,14 +56,20 @@ pub fn takePending(ev: *gfx.Event) bool {
     return true;
 }
 
-// Non-blocking poll used between progressive frame chunks. The first event is
-// parked so the loop returns it without loss.
+// Non-blocking poll used between progressive frame chunks. Key-up, mouse,
+// resize, paint and every other non-game event is drained and ignored so the
+// remaining chunks still paint. Only a close/focus/key-down is parked, so the
+// loop returns it and the next frame restarts the job (M16/P46).
 fn pollPendingEvent(g: *gfx.Gfx) bool {
     if (g_has_pending) return true;
-    if (!gfx.gfxWaitEvent(g, 0)) return false;
-    if (!gfx.gfxPollEvent(g, &g_pending)) return false;
-    g_has_pending = true;
-    return true;
+    while (gfx.gfxPollEvent(g, &g_pending)) {
+        const kind = @intCast(i32, @enumToInt(g_pending.kind));
+        if (art.shouldCancelPageJob(kind, g_pending.kind == .key_down)) {
+            g_has_pending = true;
+            return true;
+        }
+    }
+    return false;
 }
 
 // Draw one 80x30 cell Screen into the cell window (bg 0, fg 15).
