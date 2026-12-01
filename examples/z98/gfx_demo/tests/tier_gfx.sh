@@ -386,6 +386,27 @@ else
             fail_case "live pump backend marker missing (want $EXPECT_BACKEND)"
         fi
         sed 's/^/       /' "$LIVE_LOG" | tail -8
+
+        # Cell present/clear cost gate (windowed): exact spec §10.6 cumulative
+        # presents/clean_skips/fill_calls sequence after the startup drain.
+        PRESENT_LOG="$SHOT_DIR/present.log"
+        ( cd "$SHOT_DIR" && timeout 90 wine "$EXE" --present-test ) >"$PRESENT_LOG" 2>&1
+        PRESENT_RC=$?
+        PRESENT_OK=1
+        grep -qx 'PRESENT_TEST OK' "$PRESENT_LOG" || PRESENT_OK=0
+        grep -qx 'ok - present first presents=1 clean_skips=0 fill_calls=0' "$PRESENT_LOG" || PRESENT_OK=0
+        grep -qx 'ok - present clean presents=1 clean_skips=1 fill_calls=0' "$PRESENT_LOG" || PRESENT_OK=0
+        grep -qx 'ok - present request presents=2 clean_skips=1 fill_calls=0' "$PRESENT_LOG" || PRESENT_OK=0
+        grep -qx 'ok - present clear presents=3 clean_skips=1 fill_calls=1' "$PRESENT_LOG" || PRESENT_OK=0
+        grep -qx 'ok - present restore presents=4 clean_skips=1 fill_calls=1' "$PRESENT_LOG" || PRESENT_OK=0
+        grep -qx 'ok - present fill_same presents=5 clean_skips=1 fill_calls=2' "$PRESENT_LOG" || PRESENT_OK=0
+        grep -qx 'ok - present fill_border presents=6 clean_skips=1 fill_calls=7' "$PRESENT_LOG" || PRESENT_OK=0
+        if [ "$PRESENT_RC" -eq 0 ] && [ "$PRESENT_OK" -eq 1 ]; then
+            pass_case "present/clear cost sequence (presents 1..6, clean_skips=1, fill_calls 1/2/7)"
+        else
+            fail_case "present/clear cost sequence failed (rc=$PRESENT_RC; see $PRESENT_LOG)"
+            sed 's/^/       /' "$PRESENT_LOG"
+        fi
         WINE_PID=""
         wineserver -k >/dev/null 2>&1 || true
     fi

@@ -380,6 +380,107 @@ fn runEventSelftest(g: *gfx.Gfx) bool {
     return all_ok;
 }
 
+// Frozen Task 2 present/clear cost gate (windowed only). Drains startup/focus
+// events, resets the cell work counters, then asserts the exact cumulative
+// spec §10.6 sequence.
+fn reportPresent(label: []const u8, w: *const gfx.GfxWork, p: u32, cs: u32, fc: u32) bool {
+    const ok = w.presents == p and w.clean_skips == cs and w.fill_calls == fc;
+    if (ok) {
+        io.write("ok - present ");
+    } else {
+        io.write("FAIL - present ");
+    }
+    io.write(label);
+    io.write(" presents=");
+    io.printInt(@intCast(i32, w.presents));
+    io.write(" clean_skips=");
+    io.printInt(@intCast(i32, w.clean_skips));
+    io.write(" fill_calls=");
+    io.printInt(@intCast(i32, w.fill_calls));
+    io.write("\n");
+    return ok;
+}
+
+fn presentStep(g: *gfx.Gfx, w: *gfx.GfxWork) bool {
+    if (!gfx.gfxBeginFrame(g)) return false;
+    if (!gfx.gfxEndFrame(g)) return false;
+    gfx.gfxTestWork(g, w);
+    return true;
+}
+
+fn runPresentTest(g: *gfx.Gfx) bool {
+    var ev: gfx.Event = undefined;
+    // Drain startup/focus events so they cannot perturb the measured sequence.
+    while (gfx.gfxPollEvent(g, &ev)) {}
+    gfx.gfxTestWorkReset(g);
+    var ok = true;
+    var w: gfx.GfxWork = undefined;
+
+    if (!presentStep(g, &w)) {
+        io.write("FAIL - present first begin/end\n");
+        return false;
+    }
+    if (!reportPresent("first", &w, 1, 0, 0)) ok = false;
+
+    if (!presentStep(g, &w)) {
+        io.write("FAIL - present clean begin/end\n");
+        return false;
+    }
+    if (!reportPresent("clean", &w, 1, 1, 0)) ok = false;
+
+    gfx.gfxRequestPresent(g);
+    if (!presentStep(g, &w)) {
+        io.write("FAIL - present request begin/end\n");
+        return false;
+    }
+    if (!reportPresent("request", &w, 2, 1, 0)) ok = false;
+
+    if (!gfx.gfxBeginFrame(g)) {
+        io.write("FAIL - present clear begin\n");
+        return false;
+    }
+    gfx.gfxClear(g, 8);
+    if (!gfx.gfxEndFrame(g)) {
+        io.write("FAIL - present clear end\n");
+        return false;
+    }
+    gfx.gfxTestWork(g, &w);
+    if (!reportPresent("clear", &w, 3, 1, 1)) ok = false;
+
+    _ = gfx.gfxCellRestore(g);
+    if (!presentStep(g, &w)) {
+        io.write("FAIL - present restore begin/end\n");
+        return false;
+    }
+    if (!reportPresent("restore", &w, 4, 1, 1)) ok = false;
+
+    if (!gfx.gfxBeginFrame(g)) {
+        io.write("FAIL - present fill_same begin\n");
+        return false;
+    }
+    gfx.gfxFillRect(g, 2, 2, 10, 4, 8, 8);
+    if (!gfx.gfxEndFrame(g)) {
+        io.write("FAIL - present fill_same end\n");
+        return false;
+    }
+    gfx.gfxTestWork(g, &w);
+    if (!reportPresent("fill_same", &w, 5, 1, 2)) ok = false;
+
+    if (!gfx.gfxBeginFrame(g)) {
+        io.write("FAIL - present fill_border begin\n");
+        return false;
+    }
+    gfx.gfxFillRect(g, 2, 2, 10, 4, 15, 4);
+    if (!gfx.gfxEndFrame(g)) {
+        io.write("FAIL - present fill_border end\n");
+        return false;
+    }
+    gfx.gfxTestWork(g, &w);
+    if (!reportPresent("fill_border", &w, 6, 1, 7)) ok = false;
+
+    return ok;
+}
+
 pub fn main(argc: i32, argv: [*][*]u8) void {
     var smoke: bool = false;
     var dump: bool = false;
@@ -387,6 +488,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     var theme_test: bool = false;
     var live_smoke: bool = false;
     var event_selftest: bool = false;
+    var present_test: bool = false;
     var smoke_n: u32 = 0;
     var i: i32 = 1;
     while (i < argc) : (i += 1) {
@@ -408,6 +510,8 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
             live_smoke = true;
         } else if (strEq(a, "--event-selftest")) {
             event_selftest = true;
+        } else if (strEq(a, "--present-test")) {
+            present_test = true;
         }
     }
 
@@ -464,6 +568,18 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
             @exit(@intCast(u8, 1));
             return;
         };
+    }
+
+    if (present_test) {
+        const ok = runPresentTest(g);
+        gfx.gfxClose(g);
+        if (ok) {
+            io.write("PRESENT_TEST OK\n");
+            return;
+        }
+        io.write("PRESENT_TEST FAIL\n");
+        @exit(@intCast(u8, 1));
+        return;
     }
 
     if (event_selftest) {

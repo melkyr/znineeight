@@ -664,6 +664,11 @@ pub const State = struct {
     focus_state: bool,
     focus_override: bool,
     focus_override_value: bool,
+    frame_dirty: bool,
+    present_forced: bool,
+    first_present: bool,
+    settle_presented: bool,
+    open_tick: u32,
     title: [128]u8,
     class_name: [32]u8,
 };
@@ -682,6 +687,58 @@ pub const RawEvent = struct {
     rows: u32,
     mods: u8,
 };
+
+// Cell present/clear work counters. These live in module globals (not State)
+// per the frozen spec §10.1; they are reset in open/clearState.
+pub const Work = struct {
+    presents: u32,
+    clean_skips: u32,
+    forced_presents: u32,
+    fill_calls: u32,
+    text_runs: u32,
+    text_uploads: u32,
+    text_glyph_blits: u32,
+    text_bg_fills: u32,
+};
+
+var work_presents: u32 = 0;
+var work_clean_skips: u32 = 0;
+var work_forced_presents: u32 = 0;
+var work_fill_calls: u32 = 0;
+var work_text_runs: u32 = 0;
+var work_text_uploads: u32 = 0;
+var work_text_glyph_blits: u32 = 0;
+var work_text_bg_fills: u32 = 0;
+
+pub fn workReset() void {
+    work_presents = 0;
+    work_clean_skips = 0;
+    work_forced_presents = 0;
+    work_fill_calls = 0;
+    work_text_runs = 0;
+    work_text_uploads = 0;
+    work_text_glyph_blits = 0;
+    work_text_bg_fills = 0;
+}
+
+pub fn workGet(out: *Work) void {
+    out.presents = work_presents;
+    out.clean_skips = work_clean_skips;
+    out.forced_presents = work_forced_presents;
+    out.fill_calls = work_fill_calls;
+    out.text_runs = work_text_runs;
+    out.text_uploads = work_text_uploads;
+    out.text_glyph_blits = work_text_glyph_blits;
+    out.text_bg_fills = work_text_bg_fills;
+}
+
+pub fn markDirty(st: *State) void {
+    st.frame_dirty = true;
+}
+
+pub fn requestPresent(st: *State) void {
+    st.present_forced = true;
+}
 
 fn copyCstr(s: []const u8, out: []u8) void {
     var n: usize = s.len;
@@ -959,6 +1016,12 @@ pub fn clearState(st: *State) void {
     st.font = nullVoid();
     st.backend = BACKEND_NONE;
     st.window_gone = false;
+    st.frame_dirty = false;
+    st.present_forced = false;
+    st.first_present = false;
+    st.settle_presented = true;
+    st.open_tick = 0;
+    workReset();
     var i: usize = 0;
     while (i < 16) : (i += 1) st.brushes[i] = nullVoid();
 }
@@ -1420,6 +1483,12 @@ pub fn open(title: []const u8, cols: u32, rows: u32, st: *State) bool {
     st.focus_state = false;
     st.focus_override = false;
     st.focus_override_value = false;
+    st.frame_dirty = false;
+    st.present_forced = false;
+    st.first_present = true;
+    st.settle_presented = false;
+    st.open_tick = GetTickCount();
+    workReset();
     var bi: usize = 0;
     while (bi < 16) : (bi += 1) st.brushes[bi] = nullVoid();
     copyCstr(title, st.title[0..]);
@@ -1572,7 +1641,17 @@ pub fn close(st: *State) void {
     }
 }
 
+// The window is mapped asynchronously after open. A held frame can paint only
+// before that mapping (z9edit's theme-paint hold loop does not pump), leaving
+// the visible window blank. Force one extra present shortly after open; from
+// then on the frozen clean-frame predicate applies unchanged.
+const SETTLE_PRESENT_MS: u32 = 300;
+
 pub fn beginFrame(st: *State) bool {
+    if (!st.settle_presented and GetTickCount() - st.open_tick >= SETTLE_PRESENT_MS) {
+        st.present_forced = true;
+        st.settle_presented = true;
+    }
     if (st.backend == BACKEND_GDI) {
         if (isNull(st.gdi_dc)) return false;
         st.hdc = st.gdi_dc;
@@ -1640,11 +1719,42 @@ fn presentGdi(st: *State) bool {
 }
 
 pub fn endFrame(st: *State) bool {
-    if (st.backend == BACKEND_GDI) return presentGdi(st);
-    if (!isNull(st.hdc)) {
+    if (st.backend == BACKEND_NONE) return false;
+    const gdi = st.backend == BACKEND_GDI;
+    if (gdi) {
+        st.hdc = nullVoid();
+    } else if (!isNull(st.hdc)) {
         _ = surfaceVtbl(st.back).ReleaseDC(st.back, st.hdc);
         st.hdc = nullVoid();
     }
+
+    // Minimized/0x0 client: there is nothing to present. This is a no-op, not
+    // a clean skip: keep the dirty/force/first flags for the next real frame.
+    if (!isNull(st.hwnd)) {
+        var crc0: Rect = undefined;
+        if (GetClientRect(st.hwnd, @ptrCast(*void, &crc0)) != 0) {
+            if (crc0.right - crc0.left <= 0 or crc0.bottom - crc0.top <= 0) return true;
+        }
+    }
+
+    if (!(st.frame_dirty or st.present_forced or st.first_present)) {
+        // Clean frame: the DD back DC / GDI binding was released above; skip
+        // only the driver present and report success.
+        work_clean_skips += 1;
+        return true;
+    }
+    const ok = if (gdi) presentGdi(st) else presentDdraw(st);
+    if (ok) {
+        work_presents += 1;
+        if (st.present_forced) work_forced_presents += 1;
+        st.frame_dirty = false;
+        st.present_forced = false;
+        st.first_present = false;
+    }
+    return ok;
+}
+
+fn presentDdraw(st: *State) bool {
     if (isNull(st.primary) or isNull(st.back) or isNull(st.hwnd)) return false;
 
     var crc: Rect = undefined;
@@ -1706,8 +1816,10 @@ pub fn fillRect(st: *State, px: i32, py: i32, pw: i32, ph: i32, fg: u8, bg: u8) 
     if (pw <= 0 or ph <= 0) return;
     var rc = Rect{ .left = px, .top = py, .right = px + pw, .bottom = py + ph };
     _ = FillRect(st.hdc, @ptrCast(*const void, &rc), brushFor(st, bg));
-    // A one-pixel frame in fg makes the fg argument observable without a
-    // general line primitive (v1 primitives stay clear/fill/text).
+    work_fill_calls += 1;
+    // fg == bg needs only the background fill; a distinct fg keeps the exact
+    // one-pixel frame so the fg argument stays observable.
+    if (fg == bg) return;
     if (pw > 2 and ph > 2) {
         var top = Rect{ .left = px, .top = py, .right = px + pw, .bottom = py + 1 };
         var bot = Rect{ .left = px, .top = py + ph - 1, .right = px + pw, .bottom = py + ph };
@@ -1717,6 +1829,7 @@ pub fn fillRect(st: *State, px: i32, py: i32, pw: i32, ph: i32, fg: u8, bg: u8) 
         _ = FillRect(st.hdc, @ptrCast(*const void, &bot), brushFor(st, fg));
         _ = FillRect(st.hdc, @ptrCast(*const void, &lft), brushFor(st, fg));
         _ = FillRect(st.hdc, @ptrCast(*const void, &rgt), brushFor(st, fg));
+        work_fill_calls += 4;
     }
 }
 
@@ -1938,6 +2051,8 @@ fn pollFocus(st: *State, raw: *RawEvent) bool {
     st.focus_state = focused;
     zeroRaw(raw);
     if (focused) {
+        // Focus regained: force the next present so the window is repainted.
+        st.present_forced = true;
         raw.kind = EK_FOCUS_GAINED;
     } else {
         raw.kind = EK_FOCUS_LOST;
@@ -2016,6 +2131,7 @@ pub fn pollEvent(st: *State, raw: *RawEvent) bool {
                 }
                 st.last_client_w = nw;
                 st.last_client_h = nh;
+                st.present_forced = true;
                 zeroRaw(raw);
                 raw.kind = EK_RESIZE;
                 if (resized) {

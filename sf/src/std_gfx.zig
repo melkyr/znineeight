@@ -92,6 +92,7 @@ pub fn gfxNativeState(g: *Gfx) *pal.State {
 pub fn gfxCellRestore(g: *Gfx) bool {
     const s = g.opaque;
     if (s.mem_only) return true;
+    pal.requestPresent(&s.st);
     var ok = true;
     if (pal.pxIsLost(s.st.primary)) {
         if (!pal.pxRestore(s.st.primary)) ok = false;
@@ -309,16 +310,58 @@ pub fn gfxEndFrame(g: *Gfx) bool {
     return pal.endFrame(&s.st);
 }
 
+// Cell work counters (frozen spec §10.1). The counters themselves live in
+// std_gfx_pal module globals; this copies them out for the direct-consumer
+// tier. Text counters stay zero until the run-text task.
+pub const GfxWork = struct {
+    presents: u32,
+    clean_skips: u32,
+    forced_presents: u32,
+    fill_calls: u32,
+    text_runs: u32,
+    text_uploads: u32,
+    text_glyph_blits: u32,
+    text_bg_fills: u32,
+};
+
+pub fn gfxTestWork(g: *Gfx, out: *GfxWork) void {
+    _ = g;
+    var w: pal.Work = undefined;
+    pal.workGet(&w);
+    out.presents = w.presents;
+    out.clean_skips = w.clean_skips;
+    out.forced_presents = w.forced_presents;
+    out.fill_calls = w.fill_calls;
+    out.text_runs = w.text_runs;
+    out.text_uploads = w.text_uploads;
+    out.text_glyph_blits = w.text_glyph_blits;
+    out.text_bg_fills = w.text_bg_fills;
+}
+
+pub fn gfxTestWorkReset(g: *Gfx) void {
+    _ = g;
+    pal.workReset();
+}
+
+// The only explicit force path: the next gfxEndFrame presents even when the
+// frame is clean. A memory Gfx has no backend and ignores it.
+pub fn gfxRequestPresent(g: *Gfx) void {
+    const s = g.opaque;
+    if (s.mem_only) return;
+    pal.requestPresent(&s.st);
+}
+
 pub fn gfxClear(g: *Gfx, bg: Color) void {
     const s = g.opaque;
     var i: usize = 0;
-    while (i < MAX_CELLS) : (i += 1) {
+    const n: usize = @intCast(usize, s.cols * s.rows);
+    while (i < n) : (i += 1) {
         s.cells[i] = 32;
     }
-    if (!s.mem_only) {
-        pal.fillRect(&s.st, 0, 0,
-            @intCast(i32, s.cols * s.cw), @intCast(i32, s.rows * s.ch), bg, bg);
-    }
+    if (s.mem_only) return;
+    pal.fillRect(&s.st, 0, 0,
+        @intCast(i32, s.cols * s.cw), @intCast(i32, s.rows * s.ch), bg, bg);
+    pal.markDirty(&s.st);
 }
 
 pub fn gfxFillRect(g: *Gfx, x: u32, y: u32, w: u32, h: u32, fg: Color, bg: Color) void {
@@ -341,6 +384,7 @@ pub fn gfxFillRect(g: *Gfx, x: u32, y: u32, w: u32, h: u32, fg: Color, bg: Color
             @intCast(i32, x * s.cw), @intCast(i32, y * s.ch),
             @intCast(i32, (x1 - x) * s.cw), @intCast(i32, (y1 - y) * s.ch),
             fg, bg);
+        pal.markDirty(&s.st);
     }
 }
 
@@ -355,6 +399,8 @@ pub fn gfxDrawText(g: *Gfx, x: u32, y: u32, s_in: []const u8, fg: Color, bg: Col
         s.cells[@intCast(usize, y * s.cols + x + @intCast(u32, i))] = sanitize(s_in[i]);
     }
     if (s.mem_only) return;
+    if (maxn == 0) return;
+    pal.markDirty(&s.st);
     var off: usize = 0;
     var buf: [TEXT_CHUNK]u8 = undefined;
     while (off < maxn) {
