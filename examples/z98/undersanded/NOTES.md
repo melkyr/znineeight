@@ -4867,3 +4867,105 @@ priority.
 - Remaining M16 ship/cosmetic work is deferred to a future milestone/plan.
   Priority is the standalone stdlib paint/present plan; app-level performance
   tracking stays in the existing example-performance program.
+
+## Stdlib paint/present preflight (Task 0, 2026-12-01)
+
+Baseline for the standalone stdlib paint/present plan
+(`docs/superpowers/plans/2026-12-01-z98-stdlib-paint-present-plan.md`, spec
+`docs/superpowers/specs/2026-12-01-z98-stdlib-paint-present-design.md`).
+Docs/baseline only; no stdlib or app source change.
+
+### Repo state
+
+- Branch `stdlib/paint-present`; BASE `fcc1112c` (`zig1_start` = `de2efc98`
+  M16 partial closeout + committed plan/spec docs). `de2efc98` confirmed an
+  ancestor of HEAD (`git merge-base --is-ancestor de2efc98 HEAD`).
+- Compiler rebuilt from the committed seed (the old `/tmp/seed151_build` was
+  cleaned):
+  `bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/seed151_build`
+  - seed archive md5 `76c12fc49d4e584841233601bfbe658d`
+  - `/tmp/seed151_build/zig1_5_clean` md5 `a2fc81055dc1cb7a67099fe3934d22ee`
+    (seed v151 fixed point; two-hop closure hop1 == hop2)
+  - `lib/` 65 modules; **it does not contain `std_gfx_px*.zig`**.
+- Host GUI evidence tools present: `Xvfb`, `wine`/`wineboot`/`wineserver`,
+  `import`, `identify`, `convert`, `i686-w64-mingw32-gcc`.
+
+### Direct-consumer baseline commands (run from repo root)
+
+Cell tiers (plan-exact):
+
+```sh
+ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t1 sh examples/z98/gfx_demo/tests/tier_gfx.sh
+ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t1 sh examples/z98/z9edit/tests/tier_edit.sh
+ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t1 sh examples/z98/z9edit/tests/tier_edit_gui.sh
+```
+
+UnderSanded px drivers (the plan's Task 3 snippet omits `-I sf/src`; see the
+include-path finding below):
+
+```sh
+ZIG=/tmp/seed151_build/zig1_5_clean
+OUT=/tmp/stdpaint_t3
+"$ZIG" -fsafe -W -osl -I sf/src --output-dir "$OUT/px_core" examples/z98/undersanded/tests/px_core_test.zig
+sh "$OUT/px_core/build_target.sh" linux "$OUT/px_core/px_core_test"
+"$OUT/px_core/px_core_test"
+"$ZIG" -fsafe -W -osl -I sf/src --output-dir "$OUT/art" examples/z98/undersanded/tests/art_test.zig
+sh "$OUT/art/build_target.sh" linux "$OUT/art/art_test"
+"$OUT/art/art_test"
+"$ZIG" -fsafe -W -osl -I sf/src --output-dir "$OUT/perf" examples/z98/undersanded/tests/perf_test.zig
+sh "$OUT/perf/build_target.sh" linux "$OUT/perf/perf_test"
+"$OUT/perf/perf_test"
+"$ZIG" -fsafe -W -osl -I sf/src --output-dir "$OUT/px" examples/z98/undersanded/tests/px_test.zig
+sh "$OUT/px/build_target.sh" linux "$OUT/px/px_test"
+"$OUT/px/px_test"
+```
+
+Include-path finding: `examples/z98/undersanded/{assets,render_art,zsp}.zig`
+and the four drivers import `std_gfx_px_core.zig` by bare name, but neither
+the seed archive `lib/` nor `build_from_seed.sh`'s `lib/` copy set contains
+`std_gfx_px*.zig` (both carry the 65-module std set). Without `-I sf/src`,
+`art_test`/`perf_test`/`px_test` fail at BASE with `error[3048]: could not
+resolve imported file 'std_gfx_px_core.zig'` (`px_core_test` is unaffected: it
+imports the repo-relative `../../../../sf/src/std_gfx_px_core.zig`). Task 0.2
+must freeze `-I sf/src` (or an equivalent lib-dir) into the driver commands;
+do not rely on an augmented `/tmp` compiler lib.
+
+### Baseline evidence (run 2026-12-01)
+
+Evidence scratch dirs were `/tmp/preflight_*`; logs/artifacts are not committed.
+
+- `tier_gfx.sh`: **25 passed, 0 failed** (`TIER_GFX PASS`); headless grid.txt
+  md5 `ef5f8632fa1212a792020cbe1352e0f5` matches golden; windowed backend
+  `gfx: backend=ddraw` (Blt hr=0x0); Xvfb screenshots saved; Wine RSS
+  11,400 kB (evidence only).
+- `tier_edit.sh`: **38 passed, 0 failed** (`TIER_EDIT PASS`); lexer dump md5
+  `dcc81009e9a36c86e4d90e104c439871` identical 3x; compile max RSS 5,964 KiB.
+- `tier_edit_gui.sh`: **68 passed, 0 failed** (`TIER_EDIT_GUI PASS`);
+  `--smoke` save bytes md5 `974243c97df614039f01da3b86c67b3c` identical 2x and
+  in all three themes; backend `gfx: backend=ddraw`; compile max RSS
+  7,716 KiB; Wine RSS recorded (evidence only).
+- UnderSanded native drivers (`-fsafe -W -osl -I sf/src`, `build_target.sh
+  linux`): `px_core_test` PASS (10 cases), `art_test` PASS (34 cases),
+  `perf_test` PASS (8 cases), `px_test` PASS (6 cases).
+  - art-fight 640x480 565 checksum `0x8e103355` == `tests/fixtures/art_fight.golden`.
+  - perf shape line `perf frames=4 p50=2ms p95=4ms p99=4ms` ==
+    `tests/fixtures/perf_log.golden`.
+- Hardware `--perf` numbers: **none committed.** The M16 hardware session is
+  out-of-band (M16 partial closeout: formal Task 2/3 records and the Task 3a
+  operator rerun sign-off are not committed). Only the native perf shape line
+  above is a repo baseline; authoritative P4/Win98 latency/backend remains the
+  operator's hardware evidence.
+
+### Testing policy (frozen for this plan)
+
+- During implementation run **only the direct consumers** of the changed
+  library: the three cell tiers above (tier_gfx / tier_edit / tier_edit_gui)
+  and the four UnderSanded native px drivers (px_core_test / art_test /
+  perf_test / px_test). Byte/pixel goldens must stay identical.
+- Do **not** run the full milestone chains (`TIER_M1`–`TIER_M15`) during tasks;
+  they cover indirect content/save/audio/balance, not the paint/present
+  contract.
+- Full `scripts/stdlib/verify_stdlib.sh`, seed rebuild/rotation
+  (`scripts/seed/archive_seed.sh`), and the measured closeout record are
+  **closeout-only**. Operator P4/Win98 evidence is authoritative; Wine/Xvfb is
+  evidence-only.
