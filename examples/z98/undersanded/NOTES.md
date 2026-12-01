@@ -4502,3 +4502,112 @@ actions: T2 max **12** (≤12), T3 max **14** (≤14), T4 max **15** (≤15); as
 
 **Files changed:** `tests/fixtures/economy_full.md`, the spec (§17/§21.3/§36,
 S3 row, §39), and this NOTES ledger. No product/runtime/data changes.
+
+### M16 amendment review (M15 Task 5)
+
+Reviewed `2026-11-12-undersanded-m16-win98-ship-plan.md` against the landed
+M15 project at HEAD `39c990b8`, spec §18/§31/§32/§33/§34/§35/§36/§38
+(P13/P36/P43), and this NOTES ledger. No plan, spec, code, data, asset, test,
+or product file is edited. Verdict: **amendment required** — the RC staging
+list is not the landed launchable set, the manual page count is stale, the
+exact import assertion contradicts the landed static WINMM audio path, the
+CD read-only "path shown once" behavior is not implemented, and the ship tier
+does not pin the preceding M15 regression tier.
+
+**Amendment 1 — RC artifacts: `sample.txt` and the audio WAVs are missing.**
+The plan's RC list (`:7`) and `release/` File Structure (`:23`) name the exes,
+`data.z98`, `assets/out/*.zsp`, `assets.man`, `manual/*.html`, and README. The
+landed launch path additionally requires:
+
+- **`sample.txt` beside both exes.** `app.zig:149-157` reads it before any
+  boot and exits 1 with "sample.txt missing beside the exe"; `build.sh:106-107`
+  stages it; `tier_m12_audio.sh:406-408` already asserts it in the product
+  staging set. A staged RC without it cannot reach the dock, so Task 3's full
+  loop gate is unreachable.
+- **`assets/audio/{ambient,hit,subdue,kill,bosskill}.wav`.** `audio.zig:19-33`
+  loads every cue from `<exe>/assets/audio/`; `build.sh:110-113` stages the
+  tree and asserts `ambient.wav`; `tier_m12_audio.sh:406-408` lists all five.
+  Omitting them is non-fatal but silent, which fails the §31/M16 ambient and
+  cue attestations.
+
+Required: pin the exact staged layout `release/under.exe`,
+`release/undtool.exe`, `release/data.z98`, `release/sample.txt`,
+`release/assets/assets.man` (loader joins `assets/assets.man` at
+`assets.zig:476,538`), `release/assets/out/*.zsp`,
+`release/assets/audio/*.wav`, `release/manual/*.html`, `release/README`.
+Alternatively Task 2 must explicitly retire the M1 sample/probe read
+(`app.zig:149-164`, which also writes `probe_out.txt` on every launch) from
+the release entry instead of shipping `sample.txt`.
+
+**Amendment 2 — manual is pages 1–9 + Legends, not 1–8.** Plan `:24` says one
+mechanic per page + Legends; Task 2 `:47` says "numbered pages 1–8 + Legends".
+Spec §18 defines **nine** pages (page 9 = Journal & Speed), and the landed
+`data.z98:279-310` ships `manual.1..9` plus `legend.1..5`
+(`data.z98:314-318`); the §7.1 page map sends JOURNAL to page 9. Required:
+Task 2 generates and diffs pages 1–9 + Legends against all `manual.1..9` and
+`legend.1..5`, and cites §18; otherwise the manual/embedded diff test either
+drops page 9 or fails.
+
+**Amendment 3 — exact KERNEL32/USER32/GDI32 imports conflict with landed
+WINMM audio.** Spec §0.3/§36 (M16 row, `:2009`) and plan `:32,55` require
+**exactly** KERNEL32/USER32/GDI32, rejecting WINMM. The landed product links
+`-lwinmm` (`build.sh:64,77`), and `sf/src/std_dsound_pal.zig:185-190,660`
+declares static `waveOut*` externs as the no-DirectSound fallback.
+`tier_m12_audio.sh:376-379` explicitly requires both exes to import WINMM.
+Built at this HEAD with
+`ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/m16_review_out sh
+examples/z98/undersanded/build.sh` (BUILD OK); `objdump -p` shows both
+`under.exe` and `undtool.exe` importing exactly
+`GDI32.dll/KERNEL32.dll/USER32.dll/WINMM.DLL`, and the current 9x gate passes
+only because it whitelists WINMM.
+
+Required: choose and record one direction before Task 4:
+(a) keep the three-DLL set — load the `waveOut*` fallback dynamically from
+`winmm.dll` (or drop the fallback), remove `-lwinmm`, and update
+`tier_m12_audio.sh`'s WINMM assertions; or
+(b) amend spec §0.3/§36 and the plan to allow WINMM as a fourth static import
+with an explicit `waveOut*` allow-list and operator sign-off.
+
+Do not rewrite the shared `scripts/win32_cross/check_win9x_imports.sh` 9x
+profile to an exact set: it gates 17 example test/probe scripts, and z9play already asserts
+its own exact `KERNEL32+WINMM` set in `tier_win9x.sh:168-171` /
+`tier_flac.sh:657-660` (the better precedent). Add a dedicated strict profile
+or assert the exact set inside `tier_m16_ship.sh`. Note that
+`MsgWaitForMultipleObjectsEx` is already in `USER32_ALL`
+(`check_win9x_imports.sh:35`), so the plan's "add it" item is already done.
+
+**Amendment 4 — CD read-only fallback does not show the redirected path.**
+Spec §32 requires the read-only fallback directory and its path "shown once";
+Task 3 `:51` makes this mandatory. The landed code only computes and creates
+it: `paths.zig:15,167-177` returns `C:\WINDOWS\TEMP\UNDERSAN\`, but the GUI
+boot (`loop_gfx.zig:237` onward) renders no path/notice, and no screen string
+carries it; only the console diagnostics print `writable_dir`
+(`app.zig:174-186`). The plan has no task to add this because it says
+"Everything already built". Required: add a Task 2 item that surfaces the
+redirect once in `under.exe` (boot notice and/or a logged line with an
+explicit accepted log-only rule), or amend spec §32 / Task 3 to make the
+log-only record the agreed evidence.
+
+**Amendment 5 — Task 0/Task 4 must pin the M15 regression tier.** Task 0
+(`:39`) requires every tier green M1–M15, and Task 4 (`:56`) says "RC battery",
+but no task names the immediately preceding tier. `tier_m15_balance.sh`
+exists and nests `TIER_M14` → `TIER_M13` → `TIER_M12` → `TIER_M10.1` →
+`TIER_M10` → … → `TIER_M1` (Task 4 report: `TIER_M15 PASS 40/0`). Required:
+Task 0 records `tier_m15_balance.sh` as the baseline, and `tier_m16_ship.sh`
+invokes it and requires `TIER_M15 PASS` plus the nested
+`TIER_M14`/`TIER_M13`/`TIER_M12`/`TIER_M10.1`/`TIER_M10`/`M13_SIM` summaries,
+matching the §36 regression rule and the M15 amendment pattern for M14.
+
+**Checked, no amendment needed.** The crash trio is correctly identified as
+work: the landed `app.zig:54-75` writes only `crash.dmp` + `crash.log`, so
+Task 1's `crashstate.dat`, best-effort guard, `@stderrWrite`, and error-screen
+copy are the right §33 delta. The 256-colour item is testable: `gfxPxAttach`
+returning null logs the reason and stays cell (`app.zig:214`), and Task 3
+exercises it. The save rollback path is already Win9x-correct —
+`persist.zig:130-159` deletes a stale `save.bak` before the `MoveFileA` rename
+— so the FAT32 multi-save hardware test is the right gate, not a code change.
+The `--perf` p50/p95/p99 evidence path exists (`README`, `loop_gfx`), matching
+§33/§35. The DX7 prerequisite statement is absent from today's README but Task
+2 explicitly adds it, so it is planned work, not a scope gap. `release/` and
+`manual/` do not exist at HEAD; Task 2 creates them, so their absence is
+expected. The native-tier vs operator-hardware split matches spec §26/§34.
