@@ -253,10 +253,12 @@ Frozen cell behavior:
   the grid in memory mode. `resizeGrid` keeps re-initialising the whole
   `MAX_CELLS` grid, so shrink-then-grow remains blank.
 - `gfxFillRect` emits one background `FillRect` and no border fills when
-  `fg == bg`; when `fg != bg` it keeps the exact current 1 background + 4
-  one-pixel border sequence. `fill_calls` counts the GDI `FillRect`s emitted by
-  `pal.fillRect` (`1` for `fg == bg`, `5` otherwise).
-- `gfxEndFrame` presents when `frame_dirty or present_forced or first_present`;
+  `fg == bg`. When `fg != bg` it keeps the current 1 background + 4 one-pixel
+  border fills EXCEPT when `pw <= 2` or `ph <= 2`, where the current code emits
+  only the background fill (1). `fill_calls` counts the GDI `FillRect`s
+  actually emitted (normally 1 for `fg == bg` and 5 for `fg != bg`; 1 for a
+  tiny `fg != bg` rect).
+- `gfxEndFrame` presents iff `frame_dirty or present_forced or first_present`;
   otherwise it releases the DD back DC (or GDI binding) and skips only the
   driver present. A skip returns true and increments `clean_skips`.
 - A successful present clears `frame_dirty`, `present_forced`, and
@@ -266,7 +268,9 @@ Frozen cell behavior:
   policy is correct for z9edit (which does not call `gfxCellRestore`) and for
   UnderSanded. `gfxCellRestore` sets `present_forced` on every windowed call
   (lost or not) so focus-gained/restore always repaints.
-- `gfxRequestPresent` is the only explicit force path.
+- `gfxRequestPresent` is the only explicit force path. There is no implicit
+  startup or time-based force; `first_present` is the only startup present and
+  the predicate above is unchanged.
 
 Cell text primitive (frozen): keep the atlas, batch at run level. This is the
 0.1 audit §3.1 cached-line option, using the atlas mask bits as the raster
@@ -464,7 +468,20 @@ No task is dropped or replaced by app-side work.
 
 The canonical direct-consumer command block is in plan Task 0.2 Step 4; every
 UnderSanded native driver command includes `-I sf/src` (Task 0 concern C1).
-Cell tiers need no `-I sf/src`.
+Cell tiers resolve `std_gfx` from `<exe_dir>/lib`, so the standard pre-cell-test
+step is to copy the changed stdlib files into the test compiler lib, then run
+the tiers from the worktree root with `ROOT="$PWD"`:
+
+```sh
+cp sf/src/std_gfx.zig sf/src/std_gfx_pal.zig /tmp/seed151_build/lib/
+ROOT="$PWD" ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t2 sh examples/z98/gfx_demo/tests/tier_gfx.sh
+ROOT="$PWD" ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t2 sh examples/z98/z9edit/tests/tier_edit.sh
+ROOT="$PWD" ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t2 sh examples/z98/z9edit/tests/tier_edit_gui.sh
+```
+
+`ROOT="$PWD"` is required so `scripts/win32_cross/cross_nocrt.sh` does not
+silently build the primary checkout. Copy any other changed `sf/src/std_gfx*.zig`
+files into the lib as well.
 
 - Task 1 (px fill/blit): `px_core_test` + `art_test`.
   - `pxCoreFill(0,0,640,480)`: `fill_span_rows == 480`, `fill_pixel_rows == 0`,
@@ -488,7 +505,10 @@ Cell tiers need no `-I sf/src`.
   `gfxCellRestore`+Begin/End `presents=4`; `gfxFillRect(fg==bg)`+Begin/End
   `presents=5, fill_calls=2`; `gfxFillRect(fg!=bg)`+Begin/End `presents=6,
   fill_calls=7`. Grid dump is unchanged. z9edit lexer md5, save bytes, and
-  theme pixels are unchanged.
+  theme pixels are unchanged. The z9edit `--theme-paint` test path pumps the
+  real window and explicitly calls `gfxRequestPresent` on each held frame
+  before the tier screenshot; this is test-only plumbing (normal z9edit loop
+  and product force semantics unchanged).
 - Task 3 (cell text): three cell tiers. `gfx_demo --text-test` asserts after a
   40-character `gfxDrawText`: `text_runs == 1`, `text_uploads == 1`,
   `text_glyph_blits == 0`, `text_bg_fills == 0`. Theme goldens/screenshots and
@@ -526,10 +546,16 @@ Cell tiers need no `-I sf/src`.
 - Task 6 (runner): `scripts/stdlib/run_gfx_consumers.sh` runs Task 5's matrix
   with `-I sf/src` and fails on any `FAIL -`. Contract: `ZIG` and `OUT` are
   required env vars (no other env); the script resolves the repo root from its
-  own path, `cd`s there, and uses repo-root-relative consumer paths. Exact
-  commands are in plan Task 6 Step 2 (repo root and `/tmp`).
+  own path, `cd`s there, and uses repo-root-relative consumer paths. The runner
+  also performs the standard pre-cell-test lib refresh (`cp` changed
+  `sf/src/std_gfx*.zig` into `<exe_dir>/lib/`) and runs cell tiers with
+  `ROOT="$PWD"`. Exact commands are in plan Task 6 Step 2 (repo root and
+  `/tmp`).
 - Task 7 (closeout): full `STDLIB GATE OK`, seed rotation records; exact runner
-  invocation with the closeout compiler is in plan Task 7 Step 3.
+  invocation with the closeout compiler is in plan Task 7 Step 3. Closeout must
+  verify the rotated seed's `lib/` actually carries the updated stdlib by
+  comparing the md5 of `std_gfx.zig`, `std_gfx_pal.zig`, `std_gfx_px.zig`, and
+  `std_gfx_px_core.zig` inside `release/seed/zig1-seed.tgz` against `sf/src/`.
 
 ### 10.7 No STOP-present
 

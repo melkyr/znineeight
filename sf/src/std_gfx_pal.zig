@@ -667,8 +667,6 @@ pub const State = struct {
     frame_dirty: bool,
     present_forced: bool,
     first_present: bool,
-    settle_presented: bool,
-    open_tick: u32,
     title: [128]u8,
     class_name: [32]u8,
 };
@@ -1019,8 +1017,6 @@ pub fn clearState(st: *State) void {
     st.frame_dirty = false;
     st.present_forced = false;
     st.first_present = false;
-    st.settle_presented = true;
-    st.open_tick = 0;
     workReset();
     var i: usize = 0;
     while (i < 16) : (i += 1) st.brushes[i] = nullVoid();
@@ -1486,8 +1482,6 @@ pub fn open(title: []const u8, cols: u32, rows: u32, st: *State) bool {
     st.frame_dirty = false;
     st.present_forced = false;
     st.first_present = true;
-    st.settle_presented = false;
-    st.open_tick = GetTickCount();
     workReset();
     var bi: usize = 0;
     while (bi < 16) : (bi += 1) st.brushes[bi] = nullVoid();
@@ -1641,17 +1635,7 @@ pub fn close(st: *State) void {
     }
 }
 
-// The window is mapped asynchronously after open. A held frame can paint only
-// before that mapping (z9edit's theme-paint hold loop does not pump), leaving
-// the visible window blank. Force one extra present shortly after open; from
-// then on the frozen clean-frame predicate applies unchanged.
-const SETTLE_PRESENT_MS: u32 = 300;
-
 pub fn beginFrame(st: *State) bool {
-    if (!st.settle_presented and GetTickCount() - st.open_tick >= SETTLE_PRESENT_MS) {
-        st.present_forced = true;
-        st.settle_presented = true;
-    }
     if (st.backend == BACKEND_GDI) {
         if (isNull(st.gdi_dc)) return false;
         st.hdc = st.gdi_dc;

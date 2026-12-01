@@ -187,6 +187,8 @@ Audit ranks 3 and 8.
   `endFrame`, focus/resize force)
 - Modify: `examples/z98/gfx_demo/main.zig` and
   `examples/z98/gfx_demo/tests/tier_gfx.sh` (new `--present-test` only)
+- Test path: `examples/z98/z9edit/main.zig` (`--theme-paint` pump/force,
+  test-only) and `examples/z98/z9edit/tests/tier_edit_gui.sh` only if needed.
 - Test: direct cell consumers.
 
 **Interfaces:**
@@ -201,13 +203,17 @@ Audit ranks 3 and 8.
 - [ ] **Step 2: Implement** frame-dirty tracking, the `gfxRequestPresent` force
   path, pump force on focus gained/resize, `gfxCellRestore` force, the
   `cols*rows` clear, and the `fg == bg` single fill. Keep all existing public
-  signatures.
+  signatures. The product library has no implicit startup/time-based force.
+  Test-only plumbing: the z9edit `--theme-paint` hold loop pumps the real
+  window and calls `gfxRequestPresent` on each held frame so the tier captures
+  a mapped frame; the normal z9edit loop is unchanged.
 - [ ] **Step 3: Run direct cell consumers.**
 
 ```sh
-ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t2 sh examples/z98/gfx_demo/tests/tier_gfx.sh
-ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t2 sh examples/z98/z9edit/tests/tier_edit.sh
-ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t2 sh examples/z98/z9edit/tests/tier_edit_gui.sh
+cp sf/src/std_gfx.zig sf/src/std_gfx_pal.zig /tmp/seed151_build/lib/
+ROOT="$PWD" ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t2 sh examples/z98/gfx_demo/tests/tier_gfx.sh
+ROOT="$PWD" ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t2 sh examples/z98/z9edit/tests/tier_edit.sh
+ROOT="$PWD" ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t2 sh examples/z98/z9edit/tests/tier_edit_gui.sh
 ```
 
 Expected: all PASS; lexer md5 `dcc81009e9a36c86e4d90e104c439871`; save bytes
@@ -245,9 +251,10 @@ Audit rank 4. Atlas-mask run compositor (spec §10.1), not unproven direct text.
 - [ ] **Step 3: Run direct cell consumers.**
 
 ```sh
-ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t3 sh examples/z98/gfx_demo/tests/tier_gfx.sh
-ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t3 sh examples/z98/z9edit/tests/tier_edit.sh
-ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t3 sh examples/z98/z9edit/tests/tier_edit_gui.sh
+cp sf/src/std_gfx.zig sf/src/std_gfx_pal.zig /tmp/seed151_build/lib/
+ROOT="$PWD" ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t3 sh examples/z98/gfx_demo/tests/tier_gfx.sh
+ROOT="$PWD" ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t3 sh examples/z98/z9edit/tests/tier_edit.sh
+ROOT="$PWD" ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t3 sh examples/z98/z9edit/tests/tier_edit_gui.sh
 ```
 
 Expected: all PASS; `--text-test` PASS; lexer md5 and save bytes unchanged;
@@ -342,9 +349,10 @@ git commit -m "perf(std): px glyph runs and present policy"
 - [ ] **Step 2: Run the full direct-consumer matrix.**
 
 ```sh
-ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t5 sh examples/z98/gfx_demo/tests/tier_gfx.sh
-ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t5 sh examples/z98/z9edit/tests/tier_edit.sh
-ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t5 sh examples/z98/z9edit/tests/tier_edit_gui.sh
+cp sf/src/std_gfx.zig sf/src/std_gfx_pal.zig /tmp/seed151_build/lib/
+ROOT="$PWD" ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t5 sh examples/z98/gfx_demo/tests/tier_gfx.sh
+ROOT="$PWD" ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t5 sh examples/z98/z9edit/tests/tier_edit.sh
+ROOT="$PWD" ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t5 sh examples/z98/z9edit/tests/tier_edit_gui.sh
 ZIG=/tmp/seed151_build/zig1_5_clean
 OUT=/tmp/stdpaint_t5
 mkdir -p "$OUT/px_core" "$OUT/art" "$OUT/perf" "$OUT/px"
@@ -390,12 +398,15 @@ git commit -m "refactor(examples): adopt stdlib paint APIs"
   and `OUT` are required env vars (no other env); the script resolves the repo
   root from its own path, `cd`s there, runs only the Task 5 cell/px consumers
   with `-I sf/src` on the native drivers, and fails on any `FAIL -` or nonzero
-  consumer exit.
+  consumer exit. It performs the standard pre-cell-test lib refresh (copy the
+  changed `sf/src/std_gfx*.zig` files into `<exe_dir>/lib/`) and exports
+  `ROOT` as the resolved repo root for the cell tiers, so a `/tmp` invocation
+  still builds the worktree sources.
 - [ ] **Step 2: Run it from repo root and `/tmp`; Expected: PASS both.**
 
 ```sh
 # from repo root
-ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t6 sh scripts/stdlib/run_gfx_consumers.sh
+ROOT="$PWD" ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t6 sh scripts/stdlib/run_gfx_consumers.sh
 
 # from /tmp (absolute script path; the script resolves repo root itself)
 cd /tmp
@@ -440,8 +451,11 @@ Expected: `STDLIB GATE OK`.
 - [ ] **Step 3: Run the direct-consumer runner once more.** Expected: PASS.
 
 ```sh
-ZIG=/tmp/stdpaint_close/zig1_5_clean OUT=/tmp/stdpaint_t7 sh scripts/stdlib/run_gfx_consumers.sh
+ROOT="$PWD" ZIG=/tmp/stdpaint_close/zig1_5_clean OUT=/tmp/stdpaint_t7 sh scripts/stdlib/run_gfx_consumers.sh
 ```
+The runner performs the standard pre-cell-test lib refresh from `sf/src/` before
+running the cell tiers; `ROOT="$PWD"` keeps worktree runs from building the
+primary checkout.
 - [ ] **Step 4: Rotate the seed.**
 ```bash
 bash scripts/seed/archive_seed.sh /tmp/stdpaint_close/zig1_5_clean /tmp/stdpaint_close/gen \
@@ -449,6 +463,22 @@ bash scripts/seed/archive_seed.sh /tmp/stdpaint_close/zig1_5_clean /tmp/stdpaint
   --win9x-zip release/seed/zig1_seed_w9.zip
 ```
 Record archive md5, zip md5, gen counts, lib manifest md5, fixed point.
+
+Verify the rotated seed's `lib/` actually carries the updated stdlib:
+
+```sh
+rm -rf /tmp/stdpaint_seedcheck && mkdir -p /tmp/stdpaint_seedcheck
+tar -xzf release/seed/zig1-seed.tgz -C /tmp/stdpaint_seedcheck \
+  zig1-seed/lib/std_gfx.zig zig1-seed/lib/std_gfx_pal.zig \
+  zig1-seed/lib/std_gfx_px.zig zig1-seed/lib/std_gfx_px_core.zig
+for f in std_gfx.zig std_gfx_pal.zig std_gfx_px.zig std_gfx_px_core.zig; do
+  cmp "sf/src/$f" "/tmp/stdpaint_seedcheck/zig1-seed/lib/$f" || exit 1
+done
+md5sum sf/src/std_gfx.zig sf/src/std_gfx_pal.zig sf/src/std_gfx_px.zig sf/src/std_gfx_px_core.zig
+```
+
+All four in-archive files must be byte-identical to `sf/src/`; absent files
+fail the check.
 - [ ] **Step 5: Update seed records** (CHANGELOG, README, QUICK_REF, NOTES) with exact md5s and the reason `stdlib paint/present`. If the fixed point did not move, state that explicitly.
 - [ ] **Step 6: Commit + STOP-present for operator sign-off.**
 

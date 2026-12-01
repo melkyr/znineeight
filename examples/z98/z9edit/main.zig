@@ -663,6 +663,12 @@ fn runThemePaint(in_path: []const u8) void {
     io.write("READY\n");
     var hold: u32 = 0;
     while (hold < 40) : (hold += 1) {
+        // Test-only hold: pump the real window so the X map is processed and
+        // explicitly present the held frame before the tier's screenshot. The
+        // normal app loop does neither of these extra steps.
+        var ev: gfx.Event = undefined;
+        while (gfx.gfxPollEvent(g, &ev)) {}
+        gfx.gfxRequestPresent(g);
         if (!paintFrame(g, st)) return;
         io.sleepMs(100);
     }

@@ -5040,3 +5040,23 @@ counts, coalesce cases, `art_test` `renderPage` run counts). Runner contract:
 repo-root and `/tmp` invocations are plan Task 6 Step 2, and the closeout
 invocation is plan Task 7 Step 3. No STOP-present:
 0.1 did not invalidate scope or require app-side optimization.
+
+## Stdlib paint/present Ruling B + test plumbing freeze (2026-12-01)
+
+Operator ruling B: the cell product library has no timer and no implicit
+startup force. `gfxEndFrame` presents iff
+`frame_dirty || present_forced || first_present`; `gfxRequestPresent` is the
+only explicit force. The Wine held-frame black issue is fixed test-only in the
+z9edit `--theme-paint` path: its hold loop pumps `gfxPollEvent` and calls
+`gfxRequestPresent` on each held frame before the tier screenshot. Normal
+z9edit behavior is unchanged and the theme-pixel assertions stay gated.
+
+Also frozen: cell-tier commands run from the worktree root with `ROOT="$PWD"`
+and first refresh `/tmp/seed151_build/lib/` from `sf/src/std_gfx.zig` +
+`sf/src/std_gfx_pal.zig` (R2/R3). `gfxFillRect` tiny-rect text matches existing
+behavior: `fg != bg` emits 1 background + 4 borders except when `pw <= 2` or
+`ph <= 2`, where only the background fill (1) is emitted; `fill_calls` counts
+what is actually emitted (R4). Task 7 closeout verifies the rotated seed `lib/`
+md5 of `std_gfx.zig`, `std_gfx_pal.zig`, `std_gfx_px.zig`, and
+`std_gfx_px_core.zig` against `sf/src/` (R6). The Task 6 runner performs the
+lib refresh and exports its resolved `ROOT`.
