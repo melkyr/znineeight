@@ -31,6 +31,16 @@ pub const Bar = struct {
     red: i32,
 };
 
+pub const PxWork = struct {
+    fill_span_rows: u32,
+    fill_pixel_rows: u32,
+    blit_copy_rows: u32,
+    blit_scan_rows: u32,
+    glyph_run_calls: u32,
+    glyph_run_cells: u32,
+    glyph_single_calls: u32,
+};
+
 pub const MAX_PX_W: u32 = 640;
 pub const MAX_PX_H: u32 = 480;
 pub const MAX_PX_BYTES: usize = 640 * 480 * 2;
@@ -64,6 +74,30 @@ pub const Gfx = struct { opaque: *GfxState };
 var g_canvas: [MAX_PX_BYTES]u8 = undefined;
 var g_state: GfxState = undefined;
 var g_gfx: Gfx = undefined;
+var g_blit_row: [MAX_PX_W]u16 = undefined;
+var g_px_work: PxWork = PxWork{
+    .fill_span_rows = 0,
+    .fill_pixel_rows = 0,
+    .blit_copy_rows = 0,
+    .blit_scan_rows = 0,
+    .glyph_run_calls = 0,
+    .glyph_run_cells = 0,
+    .glyph_single_calls = 0,
+};
+
+pub fn pxCoreWorkReset() void {
+    g_px_work.fill_span_rows = 0;
+    g_px_work.fill_pixel_rows = 0;
+    g_px_work.blit_copy_rows = 0;
+    g_px_work.blit_scan_rows = 0;
+    g_px_work.glyph_run_calls = 0;
+    g_px_work.glyph_run_cells = 0;
+    g_px_work.glyph_single_calls = 0;
+}
+
+pub fn pxCoreWorkGet() PxWork {
+    return g_px_work;
+}
 
 pub fn pxCoreSurface(s: *GfxState) Surface {
     return Surface{
@@ -108,6 +142,56 @@ fn storePixel(row: [*]u8, x: i32, px: u16) void {
     row[off + 1] = @intCast(u8, (px >> 8) & 0xFF);
 }
 
+// Fill one clipped row through aligned u32 pixel pairs. Pixels are little-endian
+// 565 (low u16 = left pixel), so each pair is px | (px << 16). A 0/1-pixel head
+// and an odd tail are stored with storePixel; only the body uses u32 stores.
+fn fillRowPairs(row: [*]u8, x0: i32, x1: i32, px: u16) void {
+    var xx = x0;
+    const base = @ptrToInt(row);
+    while (xx < x1) {
+        const addr = base + @intCast(usize, xx) * 2;
+        if ((addr & 3) == 0) break;
+        storePixel(row, xx, px);
+        xx += 1;
+    }
+    if (xx < x1) {
+        const word: u32 = @intCast(u32, px) | (@intCast(u32, px) << 16);
+        var p = @ptrCast([*]u32, row + @intCast(usize, xx) * 2);
+        const pairs = (x1 - xx) / 2;
+        var j: i32 = 0;
+        while (j < pairs) : (j += 1) {
+            p[@intCast(usize, j)] = word;
+        }
+        xx += pairs * 2;
+        if (xx < x1) storePixel(row, xx, px);
+    }
+}
+
+// Copy a key-free expanded row (src[0..count] u16 pixels) to dst starting at
+// dst_x0 through aligned u32 pairs, with a 0/1-pixel head and an odd tail.
+fn copyRowU16(dst: [*]u8, dst_x0: i32, count: i32, src: [*]const u16) void {
+    var i: i32 = 0;
+    const base = @ptrToInt(dst);
+    while (i < count) {
+        const addr = base + @intCast(usize, dst_x0 + i) * 2;
+        if ((addr & 3) == 0) break;
+        storePixel(dst, dst_x0 + i, src[@intCast(usize, i)]);
+        i += 1;
+    }
+    if (i < count) {
+        var p = @ptrCast([*]u32, dst + @intCast(usize, dst_x0 + i) * 2);
+        const pairs = (count - i) / 2;
+        var j: i32 = 0;
+        while (j < pairs) : (j += 1) {
+            const lo = @intCast(u32, src[@intCast(usize, i + j * 2)]);
+            const hi = @intCast(u32, src[@intCast(usize, i + j * 2 + 1)]);
+            p[@intCast(usize, j)] = lo | (hi << 16);
+        }
+        i += pairs * 2;
+        if (i < count) storePixel(dst, dst_x0 + i, src[@intCast(usize, i)]);
+    }
+}
+
 pub fn pxCoreFill(sf: *Surface, x: i32, y: i32, w: i32, h: i32, px: u16) void {
     if (w <= 0 or h <= 0) return;
     var x0 = x;
@@ -124,10 +208,8 @@ pub fn pxCoreFill(sf: *Surface, x: i32, y: i32, w: i32, h: i32, px: u16) void {
     var yy = y0;
     while (yy < y1) : (yy += 1) {
         const row = sf.pixels + @intCast(usize, yy) * @intCast(usize, sf.pitch);
-        var xx = x0;
-        while (xx < x1) : (xx += 1) {
-            storePixel(row, xx, px);
-        }
+        fillRowPairs(row, x0, x1, px);
+        g_px_work.fill_span_rows += 1;
     }
 }
 
@@ -180,17 +262,38 @@ pub fn pxCoreBlitPart(sf: *Surface, dx: i32, dy: i32, s: *const Sprite,
     if (dy0 + h0 > dest_h) h0 = dest_h - dy0;
     if (w0 <= 0 or h0 <= 0) return;
 
+    const max_scratch_w: i32 = @intCast(i32, MAX_PX_W);
     var y: i32 = 0;
     while (y < h0) : (y += 1) {
         const srow = @intCast(usize, sy0 + y) * @intCast(usize, s.w);
         const drow = sf.pixels + @intCast(usize, dy0 + y) * @intCast(usize, sf.pitch);
+        var has_key = false;
         var x: i32 = 0;
         while (x < w0) : (x += 1) {
             const k = s.idx[srow + @intCast(usize, sx0 + x)];
-            if (k != s.key) {
-                const px = s.lut[@intCast(usize, k)];
-                storePixel(drow, dx0 + x, px);
+            if (k == s.key) {
+                has_key = true;
+                break;
             }
+        }
+        if (!has_key and w0 <= max_scratch_w) {
+            var i: i32 = 0;
+            while (i < w0) : (i += 1) {
+                const k = s.idx[srow + @intCast(usize, sx0 + i)];
+                g_blit_row[@intCast(usize, i)] = s.lut[@intCast(usize, k)];
+            }
+            copyRowU16(drow, dx0, w0, @ptrCast([*]const u16, &g_blit_row[0]));
+            g_px_work.blit_copy_rows += 1;
+        } else {
+            var x2: i32 = 0;
+            while (x2 < w0) : (x2 += 1) {
+                const k = s.idx[srow + @intCast(usize, sx0 + x2)];
+                if (k != s.key) {
+                    const px = s.lut[@intCast(usize, k)];
+                    storePixel(drow, dx0 + x2, px);
+                }
+            }
+            g_px_work.blit_scan_rows += 1;
         }
     }
 }

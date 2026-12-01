@@ -47,6 +47,120 @@ fn surfPix(sf: *const core.Surface, x: i32, y: i32) u16 {
     return @intCast(u16, sf.pixels[off]) | (@intCast(u16, sf.pixels[off + 1]) << 8);
 }
 
+const T_PITCH: i32 = 48;
+const T_BYTES: usize = 960;
+const T_WORDS: usize = 240;
+
+var g_refcanvas: [614400]u8 = undefined;
+
+fn putPix(sf: *const core.Surface, x: i32, y: i32, px: u16) void {
+    const off = @intCast(usize, y) * @intCast(usize, sf.pitch) + @intCast(usize, x * 2);
+    sf.pixels[off] = @intCast(u8, px & 0xFF);
+    sf.pixels[off + 1] = @intCast(u8, (px >> 8) & 0xFF);
+}
+
+fn refFill(sf: *const core.Surface, x: i32, y: i32, w: i32, h: i32, px: u16) void {
+    if (w <= 0 or h <= 0) return;
+    var x0 = x;
+    var y0 = y;
+    var x1 = x + w;
+    var y1 = y + h;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    const sw = @intCast(i32, sf.w);
+    const sh = @intCast(i32, sf.h);
+    if (x1 > sw) x1 = sw;
+    if (y1 > sh) y1 = sh;
+    if (x0 >= x1 or y0 >= y1) return;
+    var yy = y0;
+    while (yy < y1) : (yy += 1) {
+        var xx = x0;
+        while (xx < x1) : (xx += 1) putPix(sf, xx, yy, px);
+    }
+}
+
+fn refBlitPart(sf: *const core.Surface, dx: i32, dy: i32, s: *const core.Sprite,
+    sx: i32, sy: i32, sw: i32, sh: i32) void {
+    if (sw <= 0 or sh <= 0) return;
+    var sx0 = sx;
+    var sy0 = sy;
+    var dx0 = dx;
+    var dy0 = dy;
+    var w0 = sw;
+    var h0 = sh;
+    const sprite_w = @intCast(i32, s.w);
+    const sprite_h = @intCast(i32, s.h);
+    if (sx0 < 0) {
+        const cut = 0 - sx0;
+        sx0 = 0;
+        dx0 += cut;
+        w0 -= cut;
+    }
+    if (sy0 < 0) {
+        const cut = 0 - sy0;
+        sy0 = 0;
+        dy0 += cut;
+        h0 -= cut;
+    }
+    if (w0 <= 0 or h0 <= 0) return;
+    if (sx0 + w0 > sprite_w) w0 = sprite_w - sx0;
+    if (sy0 + h0 > sprite_h) h0 = sprite_h - sy0;
+    if (w0 <= 0 or h0 <= 0) return;
+    if (dx0 < 0) {
+        const cut = 0 - dx0;
+        dx0 = 0;
+        sx0 += cut;
+        w0 -= cut;
+    }
+    if (dy0 < 0) {
+        const cut = 0 - dy0;
+        dy0 = 0;
+        sy0 += cut;
+        h0 -= cut;
+    }
+    if (w0 <= 0 or h0 <= 0) return;
+    const dest_w = @intCast(i32, sf.w);
+    const dest_h = @intCast(i32, sf.h);
+    if (dx0 + w0 > dest_w) w0 = dest_w - dx0;
+    if (dy0 + h0 > dest_h) h0 = dest_h - dy0;
+    if (w0 <= 0 or h0 <= 0) return;
+    var y: i32 = 0;
+    while (y < h0) : (y += 1) {
+        const srow = @intCast(usize, sy0 + y) * @intCast(usize, s.w);
+        var x: i32 = 0;
+        while (x < w0) : (x += 1) {
+            const k = s.idx[srow + @intCast(usize, sx0 + x)];
+            if (k != s.key) {
+                putPix(sf, dx0 + x, dy0 + y, s.lut[@intCast(usize, k)]);
+            }
+        }
+    }
+}
+
+fn initPair(gotb: [*]u8, refb: [*]u8, n: usize) void {
+    var i: usize = 0;
+    while (i < n) : (i += 1) {
+        const v = @intCast(u8, (i * 7 + 3) & 0xFF);
+        gotb[i] = v;
+        refb[i] = v;
+    }
+}
+
+fn bytesEqual(a: []const u8, b: []const u8) bool {
+    if (a.len != b.len) return false;
+    var i: usize = 0;
+    while (i < a.len) : (i += 1) {
+        if (a[i] != b[i]) return false;
+    }
+    return true;
+}
+
+fn workIs(span: u32, pixel: u32, copy: u32, scan: u32) bool {
+    const w = core.pxCoreWorkGet();
+    return w.fill_span_rows == span and w.fill_pixel_rows == pixel
+        and w.blit_copy_rows == copy and w.blit_scan_rows == scan;
+}
+
 fn tOpenMemory() bool {
     if (!openFails(0, 200)) return false;
     if (!openFails(320, 0)) return false;
@@ -384,6 +498,159 @@ fn tGolden320x200() bool {
     return checksum(d) == GOLDEN_320X200;
 }
 
+fn tFillSpanUnaligned() bool {
+    var gotw: [T_WORDS]u32 = undefined;
+    var refw: [T_WORDS]u32 = undefined;
+    const gotb = @ptrCast([*]u8, &gotw);
+    const refb = @ptrCast([*]u8, &refw);
+    initPair(gotb, refb, T_BYTES);
+    var sg = core.Surface{ .pixels = gotb, .pitch = T_PITCH, .w = 20, .h = 20 };
+    var sr = core.Surface{ .pixels = refb, .pitch = T_PITCH, .w = 20, .h = 20 };
+    core.pxCoreWorkReset();
+    core.pxCoreFill(&sg, 1, 0, 5, 3, 0x1234);
+    refFill(&sr, 1, 0, 5, 3, 0x1234);
+    if (!workIs(3, 0, 0, 0)) return false;
+    const w = core.pxCoreWorkGet();
+    if (w.glyph_run_calls != 0 or w.glyph_run_cells != 0
+        or w.glyph_single_calls != 0) return false;
+    return bytesEqual(gotb[0..T_BYTES], refb[0..T_BYTES]);
+}
+
+fn tFillSpanClipped() bool {
+    var gotw: [T_WORDS]u32 = undefined;
+    var refw: [T_WORDS]u32 = undefined;
+    const gotb = @ptrCast([*]u8, &gotw);
+    const refb = @ptrCast([*]u8, &refw);
+    var sg = core.Surface{ .pixels = gotb, .pitch = T_PITCH, .w = 20, .h = 20 };
+    var sr = core.Surface{ .pixels = refb, .pitch = T_PITCH, .w = 20, .h = 20 };
+
+    initPair(gotb, refb, T_BYTES);
+    core.pxCoreWorkReset();
+    core.pxCoreFill(&sg, -3, -2, 10, 6, 0xABCD);
+    refFill(&sr, -3, -2, 10, 6, 0xABCD);
+    if (!workIs(4, 0, 0, 0)) return false;
+    if (!bytesEqual(gotb[0..T_BYTES], refb[0..T_BYTES])) return false;
+
+    initPair(gotb, refb, T_BYTES);
+    core.pxCoreWorkReset();
+    core.pxCoreFill(&sg, -1000, 0, 10, 6, 0x1111);
+    refFill(&sr, -1000, 0, 10, 6, 0x1111);
+    if (!workIs(0, 0, 0, 0)) return false;
+    return bytesEqual(gotb[0..T_BYTES], refb[0..T_BYTES]);
+}
+
+fn tFillPitchPad() bool {
+    var gotw: [T_WORDS]u32 = undefined;
+    var refw: [T_WORDS]u32 = undefined;
+    const gotb = @ptrCast([*]u8, &gotw);
+    const refb = @ptrCast([*]u8, &refw);
+    initPair(gotb, refb, T_BYTES);
+    var sg = core.Surface{ .pixels = gotb, .pitch = T_PITCH, .w = 20, .h = 20 };
+    var sr = core.Surface{ .pixels = refb, .pitch = T_PITCH, .w = 20, .h = 20 };
+    core.pxCoreWorkReset();
+    core.pxCoreFill(&sg, 0, 2, 20, 6, 0x2222);
+    refFill(&sr, 0, 2, 20, 6, 0x2222);
+    if (!workIs(6, 0, 0, 0)) return false;
+    if (surfPix(&sg, 0, 2) != 0x2222) return false;
+    if (surfPix(&sg, 19, 7) != 0x2222) return false;
+    if (gotb[136] != @intCast(u8, (136 * 7 + 3) & 0xFF)) return false;
+    return bytesEqual(gotb[0..T_BYTES], refb[0..T_BYTES]);
+}
+
+fn tFill640x480() bool {
+    const g = core.gfxPxOpenMemory(640, 480) catch return false;
+    var sf = core.pxCoreSurface(g.opaque);
+    core.pxCoreWorkReset();
+    core.pxCoreFill(&sf, 0, 0, 640, 480, 0x0F0F);
+    if (!workIs(480, 0, 0, 0)) return false;
+    var rf = core.Surface{
+        .pixels = @ptrCast([*]u8, &g_refcanvas),
+        .pitch = 1280,
+        .w = 640,
+        .h = 480,
+    };
+    refFill(&rf, 0, 0, 640, 480, 0x0F0F);
+    return bytesEqual(core.gfxPxDump(g), g_refcanvas[0..]);
+}
+
+fn tBlitOpaque16() bool {
+    var gotw: [T_WORDS]u32 = undefined;
+    var refw: [T_WORDS]u32 = undefined;
+    const gotb = @ptrCast([*]u8, &gotw);
+    const refb = @ptrCast([*]u8, &refw);
+    var sg = core.Surface{ .pixels = gotb, .pitch = T_PITCH, .w = 20, .h = 20 };
+    var sr = core.Surface{ .pixels = refb, .pitch = T_PITCH, .w = 20, .h = 20 };
+    const lut: [4]u16 = [4]u16{ 0x0000, 0xF800, 0x07E0, 0x001F };
+    var idx: [256]u8 = undefined;
+    var i: usize = 0;
+    while (i < 256) : (i += 1) idx[i] = @intCast(u8, (i % 3) + 1);
+    const s = core.Sprite{
+        .w = 16,
+        .h = 16,
+        .idx = @ptrCast([*]const u8, &idx[0]),
+        .lut = @ptrCast([*]const u16, &lut[0]),
+        .key = 0,
+    };
+
+    initPair(gotb, refb, T_BYTES);
+    core.pxCoreFill(&sg, 0, 0, 20, 20, 0x1234);
+    refFill(&sr, 0, 0, 20, 20, 0x1234);
+    core.pxCoreWorkReset();
+    core.pxCoreBlitPart(&sg, 2, 2, &s, 0, 0, 16, 16);
+    refBlitPart(&sr, 2, 2, &s, 0, 0, 16, 16);
+    if (!workIs(0, 0, 16, 0)) return false;
+    if (!bytesEqual(gotb[0..T_BYTES], refb[0..T_BYTES])) return false;
+
+    initPair(gotb, refb, T_BYTES);
+    core.pxCoreFill(&sg, 0, 0, 20, 20, 0x5678);
+    refFill(&sr, 0, 0, 20, 20, 0x5678);
+    core.pxCoreWorkReset();
+    core.pxCoreBlitPart(&sg, 2, -2, &s, 0, 0, 16, 16);
+    refBlitPart(&sr, 2, -2, &s, 0, 0, 16, 16);
+    if (!workIs(0, 0, 14, 0)) return false;
+    return bytesEqual(gotb[0..T_BYTES], refb[0..T_BYTES]);
+}
+
+fn tBlitKeyed16() bool {
+    var gotw: [T_WORDS]u32 = undefined;
+    var refw: [T_WORDS]u32 = undefined;
+    const gotb = @ptrCast([*]u8, &gotw);
+    const refb = @ptrCast([*]u8, &refw);
+    var sg = core.Surface{ .pixels = gotb, .pitch = T_PITCH, .w = 20, .h = 20 };
+    var sr = core.Surface{ .pixels = refb, .pitch = T_PITCH, .w = 20, .h = 20 };
+    const lut: [4]u16 = [4]u16{ 0x0000, 0xF800, 0x07E0, 0x001F };
+    var idx: [256]u8 = undefined;
+    var i: usize = 0;
+    while (i < 256) : (i += 1) idx[i] = @intCast(u8, (i % 3) + 1);
+    var r: usize = 0;
+    while (r < 16) : (r += 1) idx[r * 16 + (r % 16)] = 0;
+    const s = core.Sprite{
+        .w = 16,
+        .h = 16,
+        .idx = @ptrCast([*]const u8, &idx[0]),
+        .lut = @ptrCast([*]const u16, &lut[0]),
+        .key = 0,
+    };
+
+    initPair(gotb, refb, T_BYTES);
+    core.pxCoreFill(&sg, 0, 0, 20, 20, 0x1234);
+    refFill(&sr, 0, 0, 20, 20, 0x1234);
+    core.pxCoreWorkReset();
+    core.pxCoreBlitPart(&sg, 2, 2, &s, 0, 0, 16, 16);
+    refBlitPart(&sr, 2, 2, &s, 0, 0, 16, 16);
+    if (!workIs(0, 0, 0, 16)) return false;
+    if (!bytesEqual(gotb[0..T_BYTES], refb[0..T_BYTES])) return false;
+
+    initPair(gotb, refb, T_BYTES);
+    core.pxCoreFill(&sg, 0, 0, 20, 20, 0x5678);
+    refFill(&sr, 0, 0, 20, 20, 0x5678);
+    core.pxCoreWorkReset();
+    core.pxCoreBlitPart(&sg, 2, -2, &s, 0, 0, 16, 16);
+    refBlitPart(&sr, 2, -2, &s, 0, 0, 16, 16);
+    if (!workIs(0, 0, 0, 14)) return false;
+    return bytesEqual(gotb[0..T_BYTES], refb[0..T_BYTES]);
+}
+
 pub fn main() void {
     report("memory_open_dimensions", tOpenMemory());
     report("repaint_flag_set_clear", tRepaintFlagSemantics());
@@ -394,6 +661,12 @@ pub fn main() void {
     report("blit_part_source_clip", tBlitPartClip());
     report("pitch_pad_and_tight_dump", tPitchAndDump());
     report("bar_math_spec27", tBarMath());
+    report("fill_span_unaligned", tFillSpanUnaligned());
+    report("fill_span_clipped", tFillSpanClipped());
+    report("fill_span_pitch_pad", tFillPitchPad());
+    report("fill_span_640x480", tFill640x480());
+    report("blit_opaque16_rowcopy", tBlitOpaque16());
+    report("blit_keyed16_rowscan", tBlitKeyed16());
     report("golden_320x200_framebuffer", tGolden320x200());
 
     if (fails != 0) os.exit(1);
