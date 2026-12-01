@@ -12,6 +12,9 @@
 
 **Sequence:** PREVIOUS: `2026-11-12-undersanded-m15-balance-plan.md`. NEXT: none — project complete.
 
+**Status:** **PARTIAL CLOSEOUT (user-authorized, 2026-12-01).** Tasks 0–3a implementation landed; Tasks 4–7 are deferred. This is not a ship candidate and not a final sign-off. See “Partial closeout” below.
+
+
 ## Global Constraints
 
 **HARDWARE-FIRST GATE (binding).** Tasks 4–7 must not start until Task 2 (compile), Task 3 (first launch/play pass), and Task 3a (hardware UX/perf/audio repair) are recorded as PASS on real Win98SE hardware. Compile or launch failure is a **HARD STOP**: capture exact errors, fix the compiler/kit, retry. Producing crash/manual/CD/tier artifacts before the hardware build works is forbidden.
@@ -120,3 +123,33 @@ The first implementation pass is **not a review candidate**; land this rework fi
 - [ ] Tier: Task 1 kit checks + Task 3a page/restore/audio tests + Task 4–5 tests + staged RC battery + manual diff + imports + budgets + nested `tier_m15_balance.sh`. Gate report: full loop on Win98SE/64 MB; CD ready. Final commit `release(undersanded): ship candidate` + retrospective in NOTES. STOP-present for final sign-off.
 
 **Gate (project done):** hardware kit compiles and runs on Win98SE/64 MB first; Task 3a passes the idle/perf/restore/audio rerun; full loop completes; crash trio proven; manual + CD ready; all tiers green on the RC.
+
+## Partial closeout (user-authorized, 2026-12-01)
+
+M16 is **closed partially, not completed and not shipped**. The user accepted a
+partial milestone so the shared stdlib paint/present work can take priority.
+
+**Landed:**
+- Task 0 preflight.
+- Task 1 Win9x hardware kit and D28 zero-length-array workaround.
+- Task 3a P45/P46 implementation: Option A page presentation, dirty-first and
+  progressive rendering, event filtering, restore/audio plumbing, perf split,
+  and the CC0 ambient replacement.
+- `undersanded/m16` merged into `zig1_start` at `bcd81a62` (merge commit
+  recorded in git history). Operator hardware compile/play and the P46 pass
+  were exercised out-of-band; the formal Task 2/Task 3 evidence records and the
+  Task 3a operator rerun sign-off are **not** committed.
+
+**Deferred:**
+- Task 4 crash UX (`crash_probe.zig`, §33 trio).
+- Task 5 manual HTML + release/CD staging.
+- Task 6 full Win98SE operator session.
+- Task 7 `tier_m16_ship.sh`, final ship candidate, and sign-off.
+
+**Consequences:**
+- No `release/` ship candidate, no CD image, no M16 ship tier, and no final
+  Win98SE acceptance.
+- The merged build is development evidence only, not a release.
+- Remaining M16 ship/cosmetic work is deferred to a future milestone/plan.
+- Priority now moves to the standalone stdlib paint/present plan; app-level
+  performance tracking stays in the existing example-performance program.

@@ -4846,3 +4846,24 @@ loop so ambient is noticed on hardware.
 - SHA256: f0bbbcae12410b09767b3cc1b157a30b35178d39a47d6489c7b897026cedf11b
 - Loop: pad voices are exact integer multiples of 1/30 Hz so the pad is
   periodic across the file boundary; the melody rests at both ends.
+
+## M16 partial closeout (user-authorized, 2026-12-01)
+
+M16 is **partial**, not complete and not shipped. The user chose to pause the
+remaining ship/cosmetic work so the shared stdlib paint/present fix can take
+priority.
+
+- Landed: preflight; Win9x hardware kit; D28 workaround; P45/P46 Task 3a
+  presentation/rendering/event/restore/audio/perf work; CC0 ambient.
+- Merged: `undersanded/m16` at `bcd81a62` into `zig1_start` (merge commit in
+  git history).
+- Hardware compile/play and the P46 pass were exercised out-of-band. The
+  formal Task 2/Task 3 records and Task 3a operator-rerun sign-off are not
+  committed.
+- Deferred: Task 4 crash UX; Task 5 manual/release/CD; Task 6 full operator
+  session; Task 7 ship tier/final sign-off.
+- Therefore: no `release/` candidate, no CD, no M16 pass, and no release claim.
+  The merged build is development evidence only.
+- Remaining M16 ship/cosmetic work is deferred to a future milestone/plan.
+  Priority is the standalone stdlib paint/present plan; app-level performance
+  tracking stays in the existing example-performance program.
