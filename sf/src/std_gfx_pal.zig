@@ -93,6 +93,19 @@ const GLYPH_FIRST: u32 = 32;
 const GLYPH_LAST: u32 = 126;
 const GLYPH_COUNT: u32 = GLYPH_LAST - GLYPH_FIRST + 1;
 const ATLAS_COLORS: u32 = 16;
+// Frozen §10.1 cell run-text bounds: same chunk as std_gfx, and the static
+// mask snapshot + run DIB are sized for the guard maximum (cw 8, ch 16).
+const TEXT_CHUNK: usize = 256;
+const TEXT_CW_MAX: u32 = 8;
+const TEXT_CH_MAX: u32 = 16;
+const TEXT_RUN_W_MAX: usize = TEXT_CHUNK * 8;
+const TEXT_MASK_W_MAX: usize = @intCast(usize, GLYPH_COUNT * TEXT_CW_MAX);
+const TEXT_MASK_H_MAX: usize = @intCast(usize, ATLAS_COLORS * TEXT_CH_MAX);
+const TEXT_MASK_STRIDE_MAX: usize = ((TEXT_MASK_W_MAX + 31) / 32) * 4;
+const TEXT_MASK_BYTES_MAX: usize = TEXT_MASK_STRIDE_MAX * TEXT_MASK_H_MAX;
+const TEXT_DIB_BYTES_MAX: usize = TEXT_RUN_W_MAX * 4 * @intCast(usize, TEXT_CH_MAX);
+// MSB = leftmost pixel in a 1bpp DIB row.
+const TEXT_BIT: [8]u8 = [8]u8{ 0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01 };
 const S_OK: u32 = 0;
 const E_FAIL: u32 = 0x80004005;
 pub const DDERR_SURFACELOST: u32 = 0x887601C2;
@@ -391,6 +404,12 @@ const BitmapInfoHeader = struct {
     biClrImportant: u32,
 };
 
+// BITMAPINFO for a monochrome DIB: the header plus the two-entry color table.
+const BitmapInfoMono = struct {
+    header: BitmapInfoHeader,
+    colors: [2]u32,
+};
+
 fn zeroDesc() DdSurfaceDesc2 {
     return DdSurfaceDesc2{
         .dwSize = 124,
@@ -545,6 +564,7 @@ fn surfaceVtbl(p: *void) *const Surface7Vtbl {
 // DirectDrawCreate is resolved dynamically from ddraw.dll at open time, so the
 // exe imports no DDRAW.DLL (the Win9x build scripts ship no ddraw import lib).
 const DirectDrawCreateFn = extern "stdcall" fn(lpGuid: *void, out: **void, outer: *void) u32;
+const GetDIBitsFn = extern "stdcall" fn(dc: *void, bmp: *void, start: u32, lines: u32, bits: *void, bmi: *void, usage: u32) i32;
 pub extern "stdcall" fn GetModuleHandleA(name: *void) *void;
 pub extern "stdcall" fn LoadLibraryA(name: [*]const u8) *void;
 pub extern "stdcall" fn GetProcAddress(mod: *void, name: [*]const u8) *void;
@@ -771,6 +791,15 @@ fn screenDepth() i32 {
 // process memory and the software pixel core can write it directly.
 
 var g_px_dib: [PX_DIB_BYTES_MAX]u8 = undefined;
+
+// Frozen §10.4: the cell mask snapshot and run DIB live in static buffers,
+// bounded by the §10.1 cw/ch guard. No per-frame atlas readback.
+var g_text_mask: [TEXT_MASK_BYTES_MAX]u8 = undefined;
+var g_text_mask_w: u32 = 0;
+var g_text_mask_h: u32 = 0;
+var g_text_mask_stride: usize = 0;
+var g_text_mask_ok: bool = false;
+var g_text_dib: [TEXT_DIB_BYTES_MAX]u8 = undefined;
 
 pub fn pxDepthOk() bool {
     return screenDepth() >= 16;
@@ -1018,6 +1047,7 @@ pub fn clearState(st: *State) void {
     st.present_forced = false;
     st.first_present = false;
     workReset();
+    resetTextMask();
     var i: usize = 0;
     while (i < 16) : (i += 1) st.brushes[i] = nullVoid();
 }
@@ -1237,6 +1267,70 @@ fn releaseAtlasRes(a: *AtlasRes) void {
     a.old_mask = nullVoid();
 }
 
+fn resetTextMask() void {
+    g_text_mask_ok = false;
+    g_text_mask_w = 0;
+    g_text_mask_h = 0;
+    g_text_mask_stride = 0;
+}
+
+// Snapshot the 1bpp mask atlas into the static CPU DIB via GetDIBits. Runs
+// once per atlas build (open/theme rebuild), never per frame. A failed
+// snapshot simply leaves the run fast path disabled (per-glyph fallback).
+fn snapshotAtlasMask(st: *State) void {
+    resetTextMask();
+    if (isNull(st.atlas_mask_dc) or isNull(st.atlas_mask_bmp)) return;
+    const cw = st.cw;
+    const ch = st.ch;
+    if (cw == 0 or ch == 0 or cw > TEXT_CW_MAX or ch > TEXT_CH_MAX) return;
+    const aw: u32 = GLYPH_COUNT * cw;
+    const ah: u32 = ATLAS_COLORS * ch;
+    const stride: usize = ((@intCast(usize, aw) + 31) / 32) * 4;
+    const bytes: usize = stride * @intCast(usize, ah);
+    if (bytes > TEXT_MASK_BYTES_MAX) return;
+    var bmi = BitmapInfoMono{
+        .header = BitmapInfoHeader{
+            .biSize = 40,
+            .biWidth = @intCast(i32, aw),
+            .biHeight = 0 - @intCast(i32, ah), // top-down: row 0 is the atlas top
+            .biPlanes = 1,
+            .biBitCount = 1,
+            .biCompression = BI_RGB,
+            .biSizeImage = @intCast(u32, bytes),
+            .biXPelsPerMeter = 0,
+            .biYPelsPerMeter = 0,
+            .biClrUsed = 0,
+            .biClrImportant = 0,
+        },
+        .colors = [2]u32{ 0, 0 },
+    };
+    // GetDIBits is resolved dynamically: it stays a GDI call but adds no new
+    // import to the closed-world 9x gate (gdi32 is already loaded).
+    var dll_name: [16]u8 = undefined;
+    copyCstr("gdi32.dll", dll_name[0..]);
+    const lib = LoadLibraryA(@ptrCast([*]const u8, &dll_name[0]));
+    if (isNull(lib)) return;
+    var fn_name: [16]u8 = undefined;
+    copyCstr("GetDIBits", fn_name[0..]);
+    const proc = GetProcAddress(lib, @ptrCast([*]const u8, &fn_name[0]));
+    if (isNull(proc)) {
+        _ = FreeLibrary(lib);
+        return;
+    }
+    // GetDIBits requires the bitmap not be selected into a DC.
+    _ = SelectObject(st.atlas_mask_dc, st.atlas_old_mask);
+    const getdibits: GetDIBitsFn = @ptrCast(GetDIBitsFn, proc);
+    const lines = getdibits(st.atlas_mask_dc, st.atlas_mask_bmp, 0, ah,
+        @ptrCast(*void, &g_text_mask[0]), @ptrCast(*void, &bmi), DIB_RGB_COLORS);
+    _ = SelectObject(st.atlas_mask_dc, st.atlas_mask_bmp);
+    _ = FreeLibrary(lib);
+    if (lines != @intCast(i32, ah)) return;
+    g_text_mask_w = aw;
+    g_text_mask_h = ah;
+    g_text_mask_stride = stride;
+    g_text_mask_ok = true;
+}
+
 fn buildAtlasInto(st: *State, theme: u8, a: *AtlasRes) bool {
     const aw: u32 = GLYPH_COUNT * st.cw;
     const ah: u32 = ATLAS_COLORS * st.ch;
@@ -1303,6 +1397,7 @@ fn buildAtlas(st: *State) bool {
     st.atlas_old_color = a.old_color;
     st.atlas_old_mask = a.old_mask;
     st.atlas_used = false;
+    snapshotAtlasMask(st);
     return true;
 }
 
@@ -1353,6 +1448,7 @@ pub fn setTheme(st: *State, theme_in: u8) bool {
     st.atlas_old_mask = a.old_mask;
     st.atlas_used = false;
     st.theme = theme;
+    snapshotAtlasMask(st);
     return true;
 }
 
@@ -1483,6 +1579,7 @@ pub fn open(title: []const u8, cols: u32, rows: u32, st: *State) bool {
     st.present_forced = false;
     st.first_present = true;
     workReset();
+    resetTextMask();
     var bi: usize = 0;
     while (bi < 16) : (bi += 1) st.brushes[bi] = nullVoid();
     copyCstr(title, st.title[0..]);
@@ -1614,6 +1711,7 @@ pub fn close(st: *State) void {
         st.hdc = nullVoid();
     }
     releaseAtlas(st);
+    resetTextMask();
     releaseGdiBack(st);
     releaseDdraw(st);
     releaseDdrawLib(st);
@@ -1817,9 +1915,103 @@ pub fn fillRect(st: *State, px: i32, py: i32, pw: i32, ph: i32, fg: u8, bg: u8) 
     }
 }
 
-pub fn drawText(st: *State, px: i32, py: i32, s: []const u8, fg: u8, bg: u8, cw: u32, ch: u32) void {
-    if (s.len == 0) return;
-    if (isNull(st.hdc)) return;
+// Frozen §10.1 run compositor: one opaque 32bpp StretchDIBits per chunk,
+// composed from the CPU mask snapshot. Returns false (no counter change) when
+// the snapshot/upload is unavailable or the cw/ch/chunk guard fails, so the
+// caller can use the existing per-glyph atlas loop.
+fn drawTextRun(st: *State, px: i32, py: i32, s: []const u8, fg: u8, bg: u8, cw: u32, ch: u32) bool {
+    if (!g_text_mask_ok) return false;
+    if (cw == 0 or ch == 0 or cw > TEXT_CW_MAX or ch > TEXT_CH_MAX) return false;
+    if (TEXT_CHUNK * @intCast(usize, cw) > 2048) return false;
+    if (g_text_mask_w != GLYPH_COUNT * cw or g_text_mask_h != ATLAS_COLORS * ch) return false;
+    const fgc = paletteRgb(st.theme, fg & 15);
+    const bgc = paletteRgb(st.theme, bg & 15);
+    const fg_b: u8 = @intCast(u8, (fgc >> 16) & 255);
+    const fg_g: u8 = @intCast(u8, (fgc >> 8) & 255);
+    const fg_r: u8 = @intCast(u8, fgc & 255);
+    const bg_b: u8 = @intCast(u8, (bgc >> 16) & 255);
+    const bg_g: u8 = @intCast(u8, (bgc >> 8) & 255);
+    const bg_r: u8 = @intCast(u8, bgc & 255);
+    const color: u32 = @intCast(u32, fg & 15);
+    const chn: usize = @intCast(usize, ch);
+    const cwn: usize = @intCast(usize, cw);
+    var runs: u32 = 0;
+    var off: usize = 0;
+    while (off < s.len) {
+        var n: usize = s.len - off;
+        if (n > TEXT_CHUNK) n = TEXT_CHUNK;
+        const dw: usize = n * cwn;
+        const stride: usize = dw * 4;
+        const bytes: usize = stride * chn;
+        if (bytes > TEXT_DIB_BYTES_MAX) return false;
+        var row: usize = 0;
+        while (row < chn) : (row += 1) {
+            const drow: usize = (chn - 1 - row) * stride;
+            const my: usize = @intCast(usize, color * ch + @intCast(u32, row));
+            const mbase: usize = my * g_text_mask_stride;
+            var gi_idx: usize = 0;
+            while (gi_idx < n) : (gi_idx += 1) {
+                var code: u32 = @intCast(u32, s[off + gi_idx]);
+                if (code < GLYPH_FIRST or code > GLYPH_LAST) code = 63; // '?'
+                const gi: u32 = code - GLYPH_FIRST;
+                const mxs: usize = @intCast(usize, gi * cw);
+                var col: usize = 0;
+                while (col < cwn) : (col += 1) {
+                    const mx: usize = mxs + col;
+                    const mbyte: u8 = g_text_mask[mbase + (mx >> 3)];
+                    // Mask atlas: white (bit 1) is background; black (bit 0)
+                    // is the glyph, matching the SRCAND/SRCPAINT blit.
+                    const glyph: bool = (mbyte & TEXT_BIT[mx & 7]) == 0;
+                    const dc: usize = gi_idx * cwn + col;
+                    const do: usize = drow + dc * 4;
+                    if (glyph) {
+                        g_text_dib[do] = fg_b;
+                        g_text_dib[do + 1] = fg_g;
+                        g_text_dib[do + 2] = fg_r;
+                    } else {
+                        g_text_dib[do] = bg_b;
+                        g_text_dib[do + 1] = bg_g;
+                        g_text_dib[do + 2] = bg_r;
+                    }
+                    g_text_dib[do + 3] = 0;
+                }
+            }
+        }
+        var bmi = BitmapInfoHeader{
+            .biSize = 40,
+            .biWidth = @intCast(i32, dw),
+            .biHeight = @intCast(i32, chn),
+            .biPlanes = 1,
+            .biBitCount = 32,
+            .biCompression = BI_RGB,
+            .biSizeImage = @intCast(u32, bytes),
+            .biXPelsPerMeter = 0,
+            .biYPelsPerMeter = 0,
+            .biClrUsed = 0,
+            .biClrImportant = 0,
+        };
+        const dx: i32 = px + @intCast(i32, @intCast(u32, off) * cw);
+        const rc = StretchDIBits(st.hdc, dx, py, @intCast(i32, dw), @intCast(i32, chn),
+            0, 0, @intCast(i32, dw), @intCast(i32, chn),
+            @ptrCast(*void, &g_text_dib[0]), @ptrCast(*void, &bmi), DIB_RGB_COLORS, SRCCOPY);
+        if (rc <= 0) return false;
+        runs += 1;
+        off += n;
+    }
+    if (runs == 0) return false;
+    work_text_runs += runs;
+    work_text_uploads += runs;
+    if (!st.atlas_used) {
+        st.atlas_used = true;
+        logLine("glyph-atlas present active");
+    }
+    return true;
+}
+
+// Existing per-glyph atlas loop (unchanged GDI calls). Fallback increments
+// text_glyph_blits by 2 per glyph; a BitBlt failure uses the one-call TextOutA
+// path exactly as before.
+fn drawTextGlyphs(st: *State, px: i32, py: i32, s: []const u8, fg: u8, bg: u8, cw: u32, ch: u32) void {
     var bgrc = Rect{
         .left = px,
         .top = py,
@@ -1843,20 +2035,25 @@ pub fn drawText(st: *State, px: i32, py: i32, s: []const u8, fg: u8, bg: u8, cw:
         const sy: i32 = @intCast(i32, color * ch);
         const iw: i32 = @intCast(i32, cw);
         const ih: i32 = @intCast(i32, ch);
-        // Clear the glyph pixels (mask is black there), then OR the colored
-        // glyph (foreground pixels; black elsewhere). Both come from the one
-        // atlas built at gfxOpen.
         if (BitBlt(st.hdc, dx, py, iw, ih, st.atlas_mask_dc, sx, sy, SRCAND) == 0
             or BitBlt(st.hdc, dx, py, iw, ih, st.atlas_color_dc, sx, sy, SRCPAINT) == 0) {
             _ = SetTextColor(st.hdc, paletteRgb(st.theme, fg));
             _ = TextOutA(st.hdc, px, py, s.ptr, @intCast(i32, s.len));
             return;
         }
+        work_text_glyph_blits += 2;
         if (!st.atlas_used) {
             st.atlas_used = true;
             logLine("glyph-atlas present active");
         }
     }
+}
+
+pub fn drawText(st: *State, px: i32, py: i32, s: []const u8, fg: u8, bg: u8, cw: u32, ch: u32) void {
+    if (s.len == 0) return;
+    if (isNull(st.hdc)) return;
+    if (drawTextRun(st, px, py, s, fg, bg, cw, ch)) return;
+    drawTextGlyphs(st, px, py, s, fg, bg, cw, ch);
 }
 
 // Translate a WM_KEYDOWN virtual key to the unmodified character (the

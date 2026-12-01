@@ -407,6 +407,22 @@ else
             fail_case "present/clear cost sequence failed (rc=$PRESENT_RC; see $PRESENT_LOG)"
             sed 's/^/       /' "$PRESENT_LOG"
         fi
+        # Cell run-text gate (windowed): a 40-character gfxDrawText must be one
+        # run upload with zero per-glyph blits/background fills, and the grid
+        # must match the atlas-less fallback path byte-for-byte.
+        TEXT_LOG="$SHOT_DIR/text.log"
+        ( cd "$SHOT_DIR" && timeout 90 wine "$EXE" --text-test ) >"$TEXT_LOG" 2>&1
+        TEXT_RC=$?
+        TEXT_OK=1
+        grep -qx 'TEXT_TEST OK' "$TEXT_LOG" || TEXT_OK=0
+        grep -qx 'ok - text run text_runs=1 text_uploads=1 text_glyph_blits=0 text_bg_fills=0' "$TEXT_LOG" || TEXT_OK=0
+        grep -qx 'ok - text fallback grid identical' "$TEXT_LOG" || TEXT_OK=0
+        if [ "$TEXT_RC" -eq 0 ] && [ "$TEXT_OK" -eq 1 ]; then
+            pass_case "run-based cell text (1 run/upload, 0 glyph blits, fallback grid identical)"
+        else
+            fail_case "run-based cell text failed (rc=$TEXT_RC; see $TEXT_LOG)"
+            sed 's/^/       /' "$TEXT_LOG"
+        fi
         WINE_PID=""
         wineserver -k >/dev/null 2>&1 || true
     fi

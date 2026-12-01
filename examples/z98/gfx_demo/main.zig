@@ -481,6 +481,89 @@ fn runPresentTest(g: *gfx.Gfx) bool {
     return ok;
 }
 
+// Frozen Task 3 cell run-text gate (windowed only). After a 40-character
+// gfxDrawText the run compositor must report exactly one run/upload and no
+// per-glyph blits or background fills. The grid is compared byte-for-byte with
+// the same drawing through the memory (atlas-less) fallback path.
+const TEXT_TEST_STR: []const u8 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcd";
+
+fn reportText(w: *const gfx.GfxWork) bool {
+    const ok = w.text_runs == 1 and w.text_uploads == 1
+        and w.text_glyph_blits == 0 and w.text_bg_fills == 0;
+    if (ok) {
+        io.write("ok - text run ");
+    } else {
+        io.write("FAIL - text run ");
+    }
+    io.write("text_runs=");
+    io.printInt(@intCast(i32, w.text_runs));
+    io.write(" text_uploads=");
+    io.printInt(@intCast(i32, w.text_uploads));
+    io.write(" text_glyph_blits=");
+    io.printInt(@intCast(i32, w.text_glyph_blits));
+    io.write(" text_bg_fills=");
+    io.printInt(@intCast(i32, w.text_bg_fills));
+    io.write("\n");
+    return ok;
+}
+
+fn gridEq(a: []const u8, b: []const u8) bool {
+    if (a.len != b.len) return false;
+    var i: usize = 0;
+    while (i < a.len) : (i += 1) {
+        if (a[i] != b[i]) return false;
+    }
+    return true;
+}
+
+fn runTextTest(g: *gfx.Gfx) bool {
+    var ev: gfx.Event = undefined;
+    while (gfx.gfxPollEvent(g, &ev)) {}
+    gfx.gfxTestWorkReset(g);
+    var ok = true;
+
+    if (!gfx.gfxBeginFrame(g)) {
+        io.write("FAIL - text begin frame\n");
+        return false;
+    }
+    gfx.gfxDrawText(g, 0, 0, TEXT_TEST_STR, 14, 0);
+    if (!gfx.gfxEndFrame(g)) {
+        io.write("FAIL - text end frame\n");
+        return false;
+    }
+    var w: gfx.GfxWork = undefined;
+    gfx.gfxTestWork(g, &w);
+    if (!reportText(&w)) ok = false;
+
+    // Snapshot the windowed grid before the single global Gfx is reused.
+    var wgrid: [4096]u8 = undefined;
+    const wsrc = gfx.gfxDumpGrid(g);
+    var wlen: usize = wsrc.len;
+    if (wlen > wgrid.len) wlen = wgrid.len;
+    var i: usize = 0;
+    while (i < wlen) : (i += 1) wgrid[i] = wsrc[i];
+
+    // Existing atlas-less fallback path: the memory Gfx writes the same cells
+    // without any glyph/atlas GDI. Its grid must match the windowed run.
+    gfx.gfxClose(g);
+    var fallback_ok = true;
+    const mg = gfx.gfxOpenMemory(COLS, ROWS) catch {
+        io.write("FAIL - text fallback open\n");
+        return false;
+    };
+    gfx.gfxDrawText(mg, 0, 0, TEXT_TEST_STR, 14, 0);
+    const mgrid = gfx.gfxDumpGrid(mg);
+    if (!gridEq(wgrid[0..wlen], mgrid)) fallback_ok = false;
+    gfx.gfxClose(mg);
+    if (fallback_ok) {
+        io.write("ok - text fallback grid identical\n");
+    } else {
+        io.write("FAIL - text fallback grid identical\n");
+        ok = false;
+    }
+    return ok;
+}
+
 pub fn main(argc: i32, argv: [*][*]u8) void {
     var smoke: bool = false;
     var dump: bool = false;
@@ -489,6 +572,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     var live_smoke: bool = false;
     var event_selftest: bool = false;
     var present_test: bool = false;
+    var text_test: bool = false;
     var smoke_n: u32 = 0;
     var i: i32 = 1;
     while (i < argc) : (i += 1) {
@@ -512,6 +596,8 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
             event_selftest = true;
         } else if (strEq(a, "--present-test")) {
             present_test = true;
+        } else if (strEq(a, "--text-test")) {
+            text_test = true;
         }
     }
 
@@ -578,6 +664,17 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
             return;
         }
         io.write("PRESENT_TEST FAIL\n");
+        @exit(@intCast(u8, 1));
+        return;
+    }
+
+    if (text_test) {
+        const ok = runTextTest(g);
+        if (ok) {
+            io.write("TEXT_TEST OK\n");
+            return;
+        }
+        io.write("TEXT_TEST FAIL\n");
         @exit(@intCast(u8, 1));
         return;
     }
