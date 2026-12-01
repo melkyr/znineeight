@@ -4671,18 +4671,20 @@ Result: **`TIER_M15 PASS 40 passed / 0 failed`**, exit 0. Nested summaries:
 
 ### Frozen hardware-first order (P44)
 
-No Task 4–7 work starts until Task 2 (compile) and Task 3 (launch/play) are
-recorded PASS on real Win98SE/64 MB. Compile or launch failure is a **HARD
-STOP**: capture exact errors, fix the compiler/kit, retry. Order:
+No Task 4–7 work starts until Task 2 (compile), Task 3 (first launch/play),
+and Task 3a (hardware UX/perf/audio repair) are recorded PASS on real
+Win98SE/64 MB. Compile or launch failure is a **HARD STOP**: capture exact
+errors, fix the compiler/kit, retry. Order:
 
 1. **Task 0** — this preflight (baseline + frozen contract).
 2. **Task 1** — generate the git-ignored `lin_bin/undersanded_m16_kit/`.
 3. **Task 2** — operator OWC/MSVC6 compile gate (real hardware).
-4. **Task 3** — operator launch/play gate (real hardware).
-5. **Task 4** — crash UX (`crash_probe.zig` + §33 trio).
-6. **Task 5** — manual HTML + release staging.
-7. **Task 6** — full Win98SE operator session.
-8. **Task 7** — `tier_m16_ship.sh` + close + retrospective.
+4. **Task 3** — operator first launch/play pass (real hardware; findings feed 3a).
+5. **Task 3a** — hardware UX/perf/audio repair (P45); rerun Task 3 evidence.
+6. **Task 4** — crash UX (`crash_probe.zig` + §33 trio).
+7. **Task 5** — manual HTML + release staging.
+8. **Task 6** — full Win98SE operator session.
+9. **Task 7** — `tier_m16_ship.sh` + close + retrospective.
 
 ### Frozen kit contents
 
@@ -4739,3 +4741,40 @@ result, and observed behaviour); a missing item is a STOP-present, not a pass.
   reboot; idle CPU; working set; deliberate trap; 256-colour desktop; DX7
   prerequisite; 2nd/3rd/4th save on FAT32; ≥1 h soak; `--perf` numbers or an
   explicit waiver.
+
+## M16 hardware UX/perf repair (P45, user-authorized option 1)
+
+The first real hardware play pass is **not shippable** as-is:
+
+- cell screens (dock/map/node/submenus) render as a white terminal while the
+  art fight uses the dark game palette;
+- transitions feel laggy; the cell path emits per-character glyph blits;
+- minimize/restore leaves a black window;
+- idle CPU is reported around 50%;
+- no ambient or cue is audible even though `assets/audio/*.wav` are staged.
+
+These are hardware-polish defects, not content or gameplay changes. Task 3a is
+inserted after Task 3 and must pass before Task 4 crash UX / Task 5 manual+CD /
+Task 6 operator session / Task 7 ship.
+
+**Task 3a binding repair:**
+
+1. Force `THEME_DARK` for the game window after `gfxOpen`. Render top-level
+   dock/map/node pages with the resident zone background where practical and a
+   dark body panel; journal/help/submenus use readable dark panels. Cell mode
+   remains the `<16bpp`/px-failure fallback. Window-only; terminal dumps and
+   existing goldens stay unchanged.
+2. Idle redraw only on input, animation, focus change, or surface restore. Add
+   idle wake/frame counters to `--perf`; batch cell text or route cell screens
+   through the px page path. Target idle CPU near 0–5% and input-to-screen
+   <100 ms on the P4.
+3. On focus gained, restore px and cell surfaces and force one full repaint,
+   including the pause overlay. Do not auto-resume audio.
+4. Pass the real window HWND to `audioOpen`/`SetCooperativeLevel`; log
+   device-open/WAV-load/play failures once. Verify ambient + one cue on
+   hardware. No WAV/audio-data changes.
+5. Operator rerun records idle CPU, transition latency, dark-page consistency,
+   minimize/restore, and audible ambient/cue. Task 3 is PASS only after this
+   rerun.
+
+No save-format, RNG, phase, gameplay, or audio-data change.
