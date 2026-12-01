@@ -26,7 +26,7 @@ const WavCase = struct {
 };
 
 const WAV_CASES = [_]WavCase{
-    .{ .name = "wav_accept_ambient", .path = "examples/z98/undersanded/assets/audio/ambient.wav", .data_len = 3969000 },
+    .{ .name = "wav_accept_ambient", .path = "examples/z98/undersanded/assets/audio/ambient.wav", .data_len = 1323000 },
     .{ .name = "wav_accept_hit", .path = "examples/z98/undersanded/assets/audio/hit.wav", .data_len = 22050 },
     .{ .name = "wav_accept_subdue", .path = "examples/z98/undersanded/assets/audio/subdue.wav", .data_len = 44100 },
     .{ .name = "wav_accept_kill", .path = "examples/z98/undersanded/assets/audio/kill.wav", .data_len = 44100 },

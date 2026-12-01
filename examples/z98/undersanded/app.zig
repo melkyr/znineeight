@@ -227,6 +227,8 @@ fn runMode(g: *gfx.Gfx, argc: i32, argv: [*][*]u8, console_mode: bool, fight_mod
             if (line.len > 0) persist.logError(writable_dir, line);
             const idle = loop_gfx.perfIdleLine();
             if (idle.len > 0) persist.logError(writable_dir, idle);
+            const split = loop_gfx.perfSplitLine();
+            if (split.len > 0) persist.logError(writable_dir, split);
         }
         if (p) |pp| gfx_px.gfxPxClose(pp);
         return;

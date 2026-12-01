@@ -32,6 +32,7 @@ var g_dir_len: usize = 0;
 var g_logged_open: bool = false;
 var g_logged_load: bool = false;
 var g_logged_play: bool = false;
+var g_logged_ambient: bool = false;
 
 fn setDir(dir: []const u8) void {
     var n = dir.len;
@@ -94,7 +95,10 @@ pub fn start(exe_dir: []const u8, writable_dir: []const u8, window: *void) void 
     }
 
     if (flow.takeAmbient(&g_flow)) {
-        if (playBuffer(g_ambient, true)) g_ambient_running = true;
+        if (playBuffer(g_ambient, true)) {
+            g_ambient_running = true;
+            logOnce(&g_logged_ambient, "audio: ambient started");
+        }
     }
 }
 
@@ -109,7 +113,10 @@ pub fn ambientStop() void {
 pub fn ambientStart() void {
     if (!g_started) return;
     if (g_ambient_running) return;
-    if (playBuffer(g_ambient, true)) g_ambient_running = true;
+    if (playBuffer(g_ambient, true)) {
+        g_ambient_running = true;
+        logOnce(&g_logged_ambient, "audio: ambient started");
+    }
 }
 
 pub fn stop() void {

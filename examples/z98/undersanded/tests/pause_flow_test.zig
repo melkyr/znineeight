@@ -161,6 +161,13 @@ fn tLoopWiringSource() bool {
     if (!contains(loop_src, "gfx.gfxCellRestore(")) return false;
     if (!contains(loop_src, "need_draw")) return false;
     if (!contains(loop_src, "perf.addIdleWake")) return false;
+    if (!contains(loop_src, "frame.resetFrameState()")) return false;
+    // M16/P46: focus regain also drops retained page/art frame state so the
+    // forced repaint (including the pause overlay) is genuinely full.
+    const frame_src = readFile("examples/z98/undersanded/frame_gfx.zig") orelse return false;
+    if (!contains(frame_src, "g_page_have = false")) return false;
+    if (!contains(frame_src, "g_art_inited = false")) return false;
+    if (!contains(frame_src, "art.resetFrame()")) return false;
 
     const gfx_src = readFile("sf/src/std_gfx.zig") orelse return false;
     if (!contains(gfx_src, "pub fn gfxCellRestore(g: *Gfx) bool")) return false;

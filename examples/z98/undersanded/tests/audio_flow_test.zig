@@ -15,9 +15,15 @@ const arena_mod = @import("std_arena");
 const file_mod = @import("std_file");
 const def = @import("../def.zig");
 const flow = @import("../audio_flow.zig");
+const audio_core = @import("std_audio_core.zig");
+const crypto = @import("std_crypto.zig");
 
 const SOURCE_BUF: usize = 200 * 1024;
 var g_file_buf: [SOURCE_BUF]u8 = undefined;
+var g_big_buf: [5 * 1024 * 1024]u8 = undefined;
+
+const AMBIENT = "examples/z98/undersanded/assets/audio/ambient.wav";
+const NOTES = "examples/z98/undersanded/NOTES.md";
 
 const SourceCase = struct {
     path: []const u8,
@@ -182,10 +188,63 @@ fn tAudioOpenWindowSource() bool {
     if (!srcHas(AUDIO, "g_logged_load")) return false;
     if (!srcHas(AUDIO, "g_logged_play")) return false;
     if (!srcHas(AUDIO, "play failed")) return false;
+    if (!srcHas(AUDIO, "audio: ambient started")) return false;
+    if (!srcHas(AUDIO, "g_logged_ambient")) return false;
 
     const APP = "examples/z98/undersanded/app.zig";
     if (!srcHas(APP, "gfx.gfxNativeState(g).hwnd")) return false;
     return srcHas(APP, "audio.start(exe_dir, writable_dir,");
+}
+
+fn hexByteW(out: []u8, at: usize, v: u8) void {
+    const digits: []const u8 = "0123456789abcdef";
+    if (at + 2 > out.len) return;
+    out[at] = digits[v >> 4];
+    out[at + 1] = digits[v & 0x0F];
+}
+
+// M16/P46 ambient: replaced only ambient.wav with a generated, clearly audible
+// CC0/public-domain tune ("Greensleeves"); pinned SHA256 + provenance in NOTES.
+fn tAmbientProvenance() bool {
+    var arena = arena_mod.init(g_big_buf[0..]);
+    const bytes = file_mod.readAll(&arena, AMBIENT) catch return false;
+    const info = audio_core.parseWav(bytes) catch return false;
+
+    const count: i64 = @intCast(i64, info.data_len / 2);
+    if (count < @intCast(i64, audio_core.WAV_RATE) * 10) return false;
+
+    var sumabs: i64 = 0;
+    var peak: i64 = 0;
+    var off = info.data_offset;
+    const end = info.data_offset + info.data_len;
+    while (off + 1 < end) : (off += 2) {
+        const lo: i32 = @intCast(i32, bytes[off]);
+        const hi: i32 = @intCast(i32, bytes[off + 1]);
+        var v: i32 = lo | (hi << 8);
+        if (v >= 32768) v -= 65536;
+        var a: i64 = @intCast(i64, v);
+        if (a < 0) a = 0 - a;
+        if (a > peak) peak = a;
+        sumabs += a;
+    }
+    if (peak < 20000) return false;
+    if (sumabs / count < 5000) return false;
+
+    var st = crypto.sha256Init();
+    crypto.sha256Update(&st, bytes);
+    var digest: [32]u8 = undefined;
+    crypto.sha256Final(&st, &digest);
+    var hex: [64]u8 = undefined;
+    var i: usize = 0;
+    while (i < 32) : (i += 1) hexByteW(hex[0..], i * 2, digest[i]);
+    if (!eq(hex[0..], "f0bbbcae12410b09767b3cc1b157a30b35178d39a47d6489c7b897026cedf11b")) return false;
+
+    arena = arena_mod.init(g_big_buf[0..]);
+    const notes = file_mod.readAll(&arena, NOTES) catch return false;
+    if (!contains(notes, "URL: generated from public-domain Greensleeves")) return false;
+    if (!contains(notes, "License: CC0-1.0")) return false;
+    if (!contains(notes, "SHA256: f0bbbcae12410b09767b3cc1b157a30b35178d39a47d6489c7b897026cedf11b")) return false;
+    return true;
 }
 
 fn tPurePathRaisesBitsOnly() bool {
@@ -208,6 +267,7 @@ pub fn main() void {
     report("ambient_single_start", tAmbientSingleStart());
     report("one_shot_failure_seam", tOneShotFailureSeam());
     report("audio_open_window_and_failure_log_source", tAudioOpenWindowSource());
+    report("ambient_cc0_sha_and_provenance", tAmbientProvenance());
     report("pure_path_no_audio_calls", tPurePathRaisesBitsOnly());
 
     if (fails != 0) os.exit(1);

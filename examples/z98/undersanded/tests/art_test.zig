@@ -885,6 +885,7 @@ fn tGolden() bool {
 
 var page_a_buf: [640 * 480 * 2]u8 = undefined;
 var page_b_buf: [640 * 480 * 2]u8 = undefined;
+var page_c_buf: [640 * 480 * 2]u8 = undefined;
 
 fn renderPageDock(g: *def.GameState, st: *const nav.NavState,
     bg: ?*const core.Sprite) []const u8 {
@@ -963,8 +964,8 @@ fn tPageTextPreserved() bool {
     return true;
 }
 
-// Checksum the page with and without the resident background header band. The
-// band changes only y<16; the dark body (rows 1..29) is byte-identical.
+// M16/P46 Option A: a full-screen resident background (not a 16px header) that
+// the dark body panel no longer covers; text pixels are the only opaque ink.
 fn tPageChecksum() bool {
     var g: def.GameState = undefined;
     game.newGame(&g);
@@ -977,17 +978,18 @@ fn tPageChecksum() bool {
     if (plain1 != plain2) return false;
 
     const zbg = assets.ensureBackgroundZone(g.exp.zone) orelse return false;
-    const band1 = fnv(renderPageDock(&g, &st, zbg));
+    const full1 = fnv(renderPageDock(&g, &st, zbg));
     if (!copyDump(page_b_buf[0..], renderPageDock(&g, &st, zbg))) return false;
-    const band2 = fnv(renderPageDock(&g, &st, zbg));
-    if (band1 != band2) return false;
-    if (band1 == plain1) return false;
+    const full2 = fnv(renderPageDock(&g, &st, zbg));
+    if (full1 != full2) return false;
+    if (full1 == plain1) return false;
 
-    var off: usize = @intCast(usize, art.PAGE_TOP_H) * 640 * 2;
+    // The body (well below the old 16px header) must carry background ink too.
+    var off: usize = @intCast(usize, art.PAGE_TOP_H * 4) * 640 * 2;
     while (off < page_a_buf.len) : (off += 1) {
-        if (page_a_buf[off] != page_b_buf[off]) return false;
+        if (page_a_buf[off] != page_b_buf[off]) return true;
     }
-    return true;
+    return false;
 }
 
 fn tPageChecksumPinned() bool {
@@ -997,8 +999,182 @@ fn tPageChecksumPinned() bool {
     const st = nav.initState();
     const plain = fnv(renderPageDock(&g, &st, null));
     const zbg = assets.ensureBackgroundZone(g.exp.zone) orelse return false;
-    const band = fnv(renderPageDock(&g, &st, zbg));
-    return plain == 0x1f2a4843 and band == 0x3460a780;
+    const full = fnv(renderPageDock(&g, &st, zbg));
+    return plain == 0x1f2a4843 and full == 0x264adee3;
+}
+
+fn renderPageScreenDump(dst: []u8, sc: *const render.Screen,
+    bg: ?*const core.Sprite) bool {
+    const handle = core.gfxPxOpenMemory(640, 480) catch return false;
+    var sf = core.pxCoreSurface(handle.opaque);
+    art.renderPage(&sf, sc, bg);
+    return copyDump(dst, core.gfxPxDump(handle));
+}
+
+// Find a blank cell whose left and upper neighbours are also blank, so a
+// neighbouring glyph shadow cannot bleed into the background-only comparison.
+fn findBlankCell(sc: *const render.Screen, col: *i32, row: *i32) bool {
+    var y: i32 = 1;
+    while (y < @intCast(i32, render.ROWS)) : (y += 1) {
+        var x: i32 = 1;
+        while (x < @intCast(i32, render.COLS)) : (x += 1) {
+            const c = sc.cells[@intCast(usize, y) * render.COLS
+                + @intCast(usize, x)];
+            const l = sc.cells[@intCast(usize, y) * render.COLS
+                + @intCast(usize, x - 1)];
+            const u = sc.cells[@intCast(usize, y - 1) * render.COLS
+                + @intCast(usize, x)];
+            if (c == ' ' and l == ' ' and u == ' ') {
+                col.* = x;
+                row.* = y;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+fn cellsEqual(dst: []const u8, src: []const u8, col: i32, row: i32) bool {
+    var dy: i32 = 0;
+    while (dy < art.GLYPH_H) : (dy += 1) {
+        var dx: i32 = 0;
+        while (dx < art.GLYPH_W) : (dx += 1) {
+            if (dumpPix(dst, col * art.GLYPH_W + dx, row * art.GLYPH_H + dy)
+                != dumpPix(src, col * art.GLYPH_W + dx,
+                    row * art.GLYPH_H + dy)) return false;
+        }
+    }
+    return true;
+}
+
+// Option A: the resident background fills the whole body (not just a header)
+// and blank cells stay byte-identical to a background-only frame.
+fn tPageFullBackground() bool {
+    const zbg = assets.ensureBackgroundZone(0) orelse return false;
+    var g: def.GameState = undefined;
+    game.newGame(&g);
+    g.screen = def.NAV_DOCK;
+    g.exp.zone = 0;
+    const st = nav.initState();
+    var sc: render.Screen = undefined;
+    nav.drawScreen(&g, &st, &sc);
+
+    var clear_sc: render.Screen = undefined;
+    render.clear(&clear_sc);
+    if (!renderPageScreenDump(page_a_buf[0..], &clear_sc, zbg)) return false;
+    if (!renderPageScreenDump(page_b_buf[0..], &sc, zbg)) return false;
+    if (!renderPageScreenDump(page_c_buf[0..], &sc, null)) return false;
+
+    var col: i32 = 0;
+    var row: i32 = 0;
+    if (!findBlankCell(&sc, &col, &row)) return false;
+    if (!cellsEqual(page_a_buf[0..], page_b_buf[0..], col, row)) return false;
+
+    // Body pixels below the old header differ from the dark body panel.
+    var diff: usize = 0;
+    var off: usize = @intCast(usize, art.PAGE_TOP_H) * 640 * 2;
+    while (off < page_b_buf.len) : (off += 1) {
+        if (page_b_buf[off] != page_c_buf[off]) diff += 1;
+    }
+    return diff > 20000;
+}
+
+// Transparent glyphs over the resident background with a 1px dark shadow.
+fn tPageTransparentShadow() bool {
+    const zbg = assets.ensureBackgroundZone(0) orelse return false;
+    var sc: render.Screen = undefined;
+    render.clear(&sc);
+    _ = render_text.put(&sc, 2, 5, "X");
+    var clear_sc: render.Screen = undefined;
+    render.clear(&clear_sc);
+    if (!renderPageScreenDump(page_a_buf[0..], &clear_sc, zbg)) return false;
+    if (!renderPageScreenDump(page_b_buf[0..], &sc, zbg)) return false;
+
+    const bx = 2 * art.GLYPH_W;
+    const by = 5 * art.GLYPH_H;
+    var fg_pixels: i32 = 0;
+    var shadow_pixels: i32 = 0;
+    var dy: i32 = 0;
+    while (dy < art.GLYPH_H + 1) : (dy += 1) {
+        var dx: i32 = 0;
+        while (dx < art.GLYPH_W + 1) : (dx += 1) {
+            const p = dumpPix(page_b_buf[0..], bx + dx, by + dy);
+            if (p == art.C_TEXT) fg_pixels += 1;
+            if (p == art.C_SHADOW) shadow_pixels += 1;
+        }
+    }
+    if (fg_pixels == 0 or shadow_pixels == 0) return false;
+
+    // Within the glyph cell every non-glyph, non-shadow pixel is untouched
+    // background (no per-cell opaque box), and the glyph was not present in the
+    // background-only frame.
+    var transparent_seen: bool = false;
+    dy = 0;
+    while (dy < art.GLYPH_H) : (dy += 1) {
+        var dx: i32 = 0;
+        while (dx < art.GLYPH_W) : (dx += 1) {
+            const p = dumpPix(page_b_buf[0..], bx + dx, by + dy);
+            const q = dumpPix(page_a_buf[0..], bx + dx, by + dy);
+            if (p == art.C_TEXT) {
+                if (p == q) return false;
+            } else if (p != art.C_SHADOW) {
+                if (p != q) return false;
+                transparent_seen = true;
+            }
+        }
+    }
+    return transparent_seen;
+}
+
+// Dirty page rows: only rows whose 80 cells changed are reported.
+fn tPageDirtyRows() bool {
+    var a: render.Screen = undefined;
+    var b: render.Screen = undefined;
+    render.clear(&a);
+    render.clear(&b);
+    _ = render_text.put(&a, 0, 0, "TITLE");
+    _ = render_text.put(&b, 0, 0, "TITLE");
+    _ = render_text.put(&a, 3, 5, "ROW FIVE");
+    _ = render_text.put(&b, 3, 5, "ROW FIVE");
+    _ = render_text.put(&a, 1, 15, "OLD");
+    _ = render_text.put(&b, 1, 15, "NEW");
+    _ = render_text.put(&a, 1, 29, "STATUS");
+    _ = render_text.put(&b, 1, 29, "STATUS");
+
+    var rows: [render.ROWS]i32 = undefined;
+    if (art.pageDiffRows(&a, &b, rows[0..]) != 1) return false;
+    if (rows[0] != 15) return false;
+
+    _ = render_text.put(&a, 1, 15, "NEW");
+    if (art.pageDiffRows(&a, &b, rows[0..]) != 0) return false;
+
+    _ = render_text.put(&b, 2, 22, "EXTRA");
+    if (art.pageDiffRows(&a, &b, rows[0..]) != 1) return false;
+    return rows[0] == 22;
+}
+
+// Progressive full-page job: bounded chunks, cancel, and restart from row 1.
+fn tPageProgressiveJob() bool {
+    var j: art.PageJob = undefined;
+    art.pageJobBegin(&j, 28, art.PAGE_CHUNK_ROWS);
+    var start: i32 = 0;
+    var count: i32 = 0;
+    if (!art.pageJobNext(&j, &start, &count)) return false;
+    if (start != 0 or count != art.PAGE_CHUNK_ROWS) return false;
+    if (!art.pageJobNext(&j, &start, &count)) return false;
+    if (start != art.PAGE_CHUNK_ROWS) return false;
+
+    art.pageJobCancel(&j);
+    if (art.pageJobNext(&j, &start, &count)) return false;
+
+    art.pageJobRestart(&j);
+    if (!art.pageJobNext(&j, &start, &count)) return false;
+    if (start != 0 or count != art.PAGE_CHUNK_ROWS) return false;
+
+    var rows: i32 = count;
+    while (art.pageJobNext(&j, &start, &count)) rows += count;
+    if (rows != 28) return false;
+    return art.pageJobDone(&j);
 }
 
 fn sliceContains(hay: []const u8, needle: []const u8) bool {
@@ -1011,18 +1187,56 @@ fn sliceContains(hay: []const u8, needle: []const u8) bool {
     return false;
 }
 
-// The window loop must route cell screens through the px page renderer and use
-// the resident zone background only for top-level pages.
+// The window loop must route cell screens through the px page renderer, use the
+// resident background only for top-level pages, and drive progressive/dirty
+// frames instead of always presenting a full frame.
 fn tPagePathSource() bool {
     arena = arena_mod.init(arena_buf[0..]);
     const src = file_mod.readAll(&arena,
-        "examples/z98/undersanded/loop_gfx.zig") catch return false;
-    if (!sliceContains(src, "art.renderPage(")) return false;
-    if (!sliceContains(src, "drawPageFrame")) return false;
+        "examples/z98/undersanded/frame_gfx.zig") catch return false;
+    if (!sliceContains(src, "art.renderPageChrome(")) return false;
+    if (!sliceContains(src, "art.renderPageBand(")) return false;
+    if (!sliceContains(src, "art.pageDiffRows(")) return false;
+    if (!sliceContains(src, "drawPageManaged")) return false;
+    if (!sliceContains(src, "drawPageProgressive")) return false;
     if (!sliceContains(src, "art.isTopLevelPage")) return false;
     if (!sliceContains(src, "assets.ensureBackgroundZone")) return false;
+    if (!sliceContains(src, "pollPendingEvent")) return false;
+    arena = arena_mod.init(arena_buf[0..]);
+    const loop = file_mod.readAll(&arena,
+        "examples/z98/undersanded/loop_gfx.zig") catch return false;
+    if (!sliceContains(loop, "frame.sceneDraw(")) return false;
+    if (!sliceContains(loop, "frame.takePending(")) return false;
     return true;
 }
+
+// Fight: the first frame is full; a later change uses renderScreen(full=false)
+// and reports only dirty rects (not a full-screen present).
+fn tFightFirstFullThenDirty() bool {
+    var g: def.GameState = undefined;
+    baseFight(&g);
+    art.resetFrame();
+    _ = renderInto(&g, "", true);
+    var rs: [art.MAX_PRESENT]art.Rect = undefined;
+    var n = art.dirtyRects(rs[0..]);
+    if (n != 1 or rs[0].w != 640 or rs[0].h != 480) return false;
+
+    g.fight.hp = 30;
+    g.log_n = 1;
+    g.log[0] = def.LogEntry{
+        .class = def.LOG_NORMAL, .msg_id = def.MSG_STRIKE, .a = 9, .b = 0,
+    };
+    _ = renderInto(&g, "", false);
+    n = art.dirtyRects(rs[0..]);
+    if (n <= 0 or n > art.MAX_PRESENT) return false;
+    var i: i32 = 0;
+    while (i < n) : (i += 1) {
+        if (rs[@intCast(usize, i)].w >= 640
+            and rs[@intCast(usize, i)].h >= 480) return false;
+    }
+    return art.areaOf(rs[0..@intCast(usize, n)]) > 0;
+}
+
 
 pub fn main() void {
     _ = assets.load(ASSETS_DIR);
@@ -1052,6 +1266,11 @@ pub fn main() void {
     report("page_text_preserved", tPageTextPreserved());
     report("page_checksum_with_without_background", tPageChecksum());
     report("page_checksum_pinned", tPageChecksumPinned());
+    report("page_full_screen_background", tPageFullBackground());
+    report("page_transparent_shadowed_text", tPageTransparentShadow());
+    report("page_dirty_rows", tPageDirtyRows());
+    report("page_progressive_job_cancel_restart", tPageProgressiveJob());
+    report("fight_first_frame_full_then_dirty", tFightFirstFullThenDirty());
     report("page_path_source_wiring", tPagePathSource());
 
     if (fails != 0) os.exit(1);

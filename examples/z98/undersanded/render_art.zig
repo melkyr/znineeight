@@ -47,15 +47,64 @@ pub const STATS_X: i32 = 120;
 
 pub const BAR_H: i32 = 24;
 
-// M16/P45 window page path: the 80x30 cell Screen maps 1:1 onto 640x480
-// (8x16 glyphs). Top-level dock/map/node pages show the resident zone
-// background as a 16px header band with a dark body panel; every other page is
-// a full dark panel. All 30 rows are preserved (no reflow).
+// M16/P46 window page path: the 80x30 cell Screen maps 1:1 onto 640x480
+// (8x16 glyphs). Top-level dock/map/node pages paint the resident zone
+// background full-screen and ink transparent, shadowed glyphs over it (Option
+// A: no opaque full-body panel). Journal/help/submenus stay opaque dark
+// panels. All 30 rows are preserved (no reflow).
 pub const PAGE_TOP_H: i32 = 16;
+pub const PAGE_CHUNK_ROWS: i32 = 7;
+pub const C_SHADOW: u16 = 0x0000;
 
 pub fn isTopLevelPage(screen: i32) bool {
     return screen == def.NAV_DOCK or screen == def.NAV_MAP
         or screen == def.NAV_NODE or screen == def.NAV_SETTLE;
+}
+
+// Progressive full-page job (M16/P46): stage the background/title/footer, then
+// paint body rows in bounded chunks while the loop polls input. A new key
+// restarts the job from row 1 instead of queueing behind the full frame.
+pub const PageJob = struct {
+    total: i32,
+    cursor: i32,
+    chunk: i32,
+    active: bool,
+};
+
+pub fn pageJobBegin(j: *PageJob, total: i32, chunk: i32) void {
+    j.total = total;
+    j.chunk = chunk;
+    j.cursor = 0;
+    j.active = total > 0;
+}
+
+pub fn pageJobRestart(j: *PageJob) void {
+    j.cursor = 0;
+    j.active = j.total > 0;
+}
+
+pub fn pageJobCancel(j: *PageJob) void {
+    j.cursor = 0;
+    j.active = false;
+}
+
+pub fn pageJobNext(j: *PageJob, start: *i32, count: *i32) bool {
+    if (!j.active or j.cursor >= j.total) {
+        j.active = false;
+        return false;
+    }
+    var c = j.chunk;
+    if (c <= 0) c = 1;
+    if (j.cursor + c > j.total) c = j.total - j.cursor;
+    start.* = j.cursor;
+    count.* = c;
+    j.cursor += c;
+    if (j.cursor >= j.total) j.active = false;
+    return true;
+}
+
+pub fn pageJobDone(j: *const PageJob) bool {
+    return j.cursor >= j.total;
 }
 
 // Subdue-failure screen shake (§13.1/§31): a deterministic tween sweep that
@@ -278,71 +327,124 @@ fn fillRect(sf: *px.Surface, x: i32, y: i32, w: i32, h: i32,
     px.pxCoreFill(sf, x + g_shake_dx, y + g_shake_dy, w, h, color);
 }
 
-pub fn drawText(sf: *px.Surface, x: i32, y: i32, text: []const u8,
+// Batched glyph run: one entry call for a whole row/run. The internal loop is a
+// tight direct surface write (never a per-glyph GDI call) and is pixel-for-pixel
+// identical to the historical per-cell pxCoreBlit1bpp loop.
+fn drawRunOpaque(sf: *px.Surface, x: i32, y: i32, text: []const u8,
     fg: u16, bg: u16) void {
-    const dx = x + g_shake_dx;
-    const dy = y + g_shake_dy;
     var i: usize = 0;
     while (i < text.len) : (i += 1) {
         const bits = font.glyph(text[i]);
-        px.pxCoreBlit1bpp(sf, dx + @intCast(i32, i) * GLYPH_W, dy, bits,
+        px.pxCoreBlit1bpp(sf, x + @intCast(i32, i) * GLYPH_W, y, bits,
             GLYPH_W, GLYPH_H, fg, bg);
     }
 }
 
-// Rightmost non-space column + 1 for row 0; used so the header band stays
-// visible past a short page title rather than being covered by a full dark row.
-fn rowZeroLen(sc: *const render_text.Screen) i32 {
-    var last: i32 = -1;
-    var x: i32 = 0;
-    while (x < @intCast(i32, render.COLS)) : (x += 1) {
-        const c = sc.cells[@intCast(usize, x)];
-        if (c != ' ') last = x;
+// Transparent run (Option A): only glyph pixels are written; the background
+// shows through the rest of the cell.
+fn drawRunTransparent(sf: *px.Surface, x: i32, y: i32, text: []const u8,
+    fg: u16) void {
+    var i: usize = 0;
+    while (i < text.len) : (i += 1) {
+        const bits = font.glyph(text[i]);
+        px.pxCoreBlit1bppT(sf, x + @intCast(i32, i) * GLYPH_W, y, bits,
+            GLYPH_W, GLYPH_H, fg);
     }
-    return last + 1;
 }
 
-// Draw one cell row as 8x16 glyphs at its 1:1 pixel position. `cols` limits how
-// many columns are inked (row 0 over a header band inks only the title span).
-fn drawPageRow(sf: *px.Surface, sc: *const render_text.Screen, row: i32,
-    fg: u16, bg: u16, cols: i32) void {
-    const base = @intCast(usize, row) * render.COLS;
+pub fn drawText(sf: *px.Surface, x: i32, y: i32, text: []const u8,
+    fg: u16, bg: u16) void {
+    drawRunOpaque(sf, x + g_shake_dx, y + g_shake_dy, text, fg, bg);
+}
+
+// Ink one page row at its 1:1 position. Opaque rows keep the historical dark
+// panel; transparent rows write a 1px drop shadow first, then the glyph.
+fn drawPageRowInk(sf: *px.Surface, sc: *const render_text.Screen, row: i32,
+    fg: u16, transparent: bool) void {
+    const base: usize = @intCast(usize, row) * render.COLS;
     const y = row * GLYPH_H;
-    var x: i32 = 0;
-    while (x < cols) : (x += 1) {
-        const c = sc.cells[base + @intCast(usize, x)];
-        const bits = font.glyph(c);
-        px.pxCoreBlit1bpp(sf, x * GLYPH_W, y, bits,
-            GLYPH_W, GLYPH_H, fg, bg);
+    const line = sc.cells[base .. base + render.COLS];
+    if (transparent) {
+        drawRunTransparent(sf, 1, y + 1, line, C_SHADOW);
+        drawRunTransparent(sf, 0, y, line, fg);
+    } else {
+        drawRunOpaque(sf, 0, y, line, fg, C_BG);
     }
 }
 
-// Pure page renderer: an existing 80x30 cell Screen into the 640x480 px
-// surface. A non-null `bg` means a top-level dock/map/node page: the resident
-// zone background is the 16px header band, rows 1..29 sit in the dark body
-// panel, and row 0 is inked over the band. Null `bg` is a full dark panel
+// Paint rows [row_start, row_start+row_count): restore that band's background
+// (or dark panel) and ink the rows. Used by both the full page and dirty bands.
+pub fn renderPageBand(sf: *px.Surface, sc: *const render_text.Screen,
+    bg: ?*const px.Sprite, row_start: i32, row_count: i32) void {
+    var rs = row_start;
+    var rc = row_count;
+    const rows = @intCast(i32, render.ROWS);
+    if (rs < 0) {
+        rc += rs;
+        rs = 0;
+    }
+    if (rc <= 0 or rs >= rows) return;
+    if (rs + rc > rows) rc = rows - rs;
+
+    const y = rs * GLYPH_H;
+    const h = rc * GLYPH_H;
+    px.pxCoreFill(sf, 0, y, def.SCREEN_W, h, C_BG);
+    if (bg) |b| px.pxCoreBlitPart(sf, 0, y, b, 0, y, def.SCREEN_W, h);
+
+    const transparent = bg != null;
+    var row = rs;
+    while (row < rs + rc) : (row += 1) {
+        var fg = C_TEXT;
+        if (row == 0) fg = C_TITLE;
+        drawPageRowInk(sf, sc, row, fg, transparent);
+    }
+}
+
+// Pure full page renderer. A non-null `bg` is a top-level dock/map/node page:
+// the resident zone background fills the whole frame and the text is inked
+// transparently with a dark shadow. Null `bg` is a solid dark panel
 // (journal/help/submenus and the px fallback when no background is resident).
 pub fn renderPage(sf: *px.Surface, sc: *const render_text.Screen,
     bg: ?*const px.Sprite) void {
-    if (bg) |b| {
-        // Clear first so transparent background pixels cannot expose the
-        // previous frame in the header band; then blit and lay the body panel.
-        px.pxCoreFill(sf, 0, 0, def.SCREEN_W, def.SCREEN_H, C_BG);
-        px.pxCoreBlit(sf, 0, 0, b);
-        px.pxCoreFill(sf, 0, PAGE_TOP_H, def.SCREEN_W,
-            def.SCREEN_H - PAGE_TOP_H, C_BG);
-    } else {
-        px.pxCoreFill(sf, 0, 0, def.SCREEN_W, def.SCREEN_H, C_BG);
-    }
+    renderPageBand(sf, sc, bg, 0, @intCast(i32, render.ROWS));
+}
 
-    var row: i32 = 1;
-    while (row < @intCast(i32, render.ROWS)) : (row += 1) {
-        drawPageRow(sf, sc, row, C_TEXT, C_BG, @intCast(i32, render.COLS));
-    }
+// Stage 1 of a full transition: background/title/footer. Body rows are then
+// painted in bounded chunks so input can cancel/restart the job.
+pub fn renderPageChrome(sf: *px.Surface, sc: *const render_text.Screen,
+    bg: ?*const px.Sprite) void {
+    px.pxCoreFill(sf, 0, 0, def.SCREEN_W, def.SCREEN_H, C_BG);
+    if (bg) |b| px.pxCoreBlit(sf, 0, 0, b);
+    const transparent = bg != null;
+    drawPageRowInk(sf, sc, 0, C_TITLE, transparent);
+    drawPageRowInk(sf, sc, @intCast(i32, render.ROWS) - 1, C_TEXT, transparent);
+}
 
-    var cols0: i32 = @intCast(i32, render.COLS);
-    if (bg != null) cols0 = rowZeroLen(sc);
-    drawPageRow(sf, sc, 0, C_TITLE, C_BG, cols0);
+fn pageRowEqual(a: *const render_text.Screen, b: *const render_text.Screen,
+    row: i32) bool {
+    const base: usize = @intCast(usize, row) * render.COLS;
+    var x: usize = 0;
+    while (x < render.COLS) : (x += 1) {
+        if (a.cells[base + x] != b.cells[base + x]) return false;
+    }
+    return true;
+}
+
+// Dirty page rows: indices whose 80 cells differ from the previous frame.
+pub fn pageDiffRows(prev: *const render_text.Screen,
+    cur: *const render_text.Screen, out: []i32) i32 {
+    var n: i32 = 0;
+    var row: i32 = 0;
+    const rows = @intCast(i32, render.ROWS);
+    while (row < rows) : (row += 1) {
+        if (!pageRowEqual(prev, cur, row)) {
+            if (n < @intCast(i32, out.len)) {
+                out[@intCast(usize, n)] = row;
+                n += 1;
+            }
+        }
+    }
+    return n;
 }
 
 pub fn drawDottedRect(sf: *px.Surface, x: i32, y: i32, w: i32, h: i32,
@@ -436,8 +538,15 @@ pub fn layoutFight(s: *const def.GameState, out: *[MAX_WIDGETS]Widget) i32 {
         toolSig(s), s.world.money);
     n += 1;
 
+    var boss_sig: i32 = 0;
+    if (defValid(s)) {
+        const bd = creatures.defAt(s.fight.def_index);
+        if ((bd.flags & def.F_BOSS) != 0) {
+            boss_sig = s.fight.boss_variant * 16 + s.fight.boss_phase;
+        }
+    }
     out[@intCast(usize, n)] = makeWidget(0, STAGE_Y, 120, STAGE_H, W_SPRITE,
-        s.fight.def_index, s.fight.phase_state, 0, 0, 0);
+        s.fight.def_index, s.fight.phase_state, boss_sig, 0, 0);
     n += 1;
 
     var spd: i32 = -1;
@@ -783,6 +892,25 @@ pub fn drawNotice(sf: *px.Surface, s: *const def.GameState, notice: []const u8) 
     const y = noticeY(s.log_n);
     fillRect(sf, 4, y, 632, LINE_H, C_LOG);
     drawText(sf, 4, y, notice, C_TEXT, C_LOG);
+}
+
+pub fn logBandRect() Rect {
+    return Rect{
+        .x = 0, .y = LOG_Y, .w = def.SCREEN_W, .h = LOG_LINES * LINE_H,
+    };
+}
+
+// Repaint all visible log rows from state. Used by the dirty fight path when a
+// status notice appears/disappears so a stale notice line cannot linger when
+// the log widgets themselves did not change.
+pub fn redrawLogBand(sf: *px.Surface, s: *const def.GameState) void {
+    var slot: i32 = 0;
+    while (slot < LOG_LINES) : (slot += 1) {
+        const e = logEntry(s, slot);
+        const w = makeWidget(0, LOG_Y + slot * LINE_H, def.SCREEN_W, LINE_H,
+            W_LOG, slot, e.msg_id, e.a, 0, e.b);
+        drawLogLine(sf, &w, s);
+    }
 }
 
 fn drawButton(sf: *px.Surface, w: *const Widget, s: *const def.GameState) void {

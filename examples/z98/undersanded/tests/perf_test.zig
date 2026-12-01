@@ -144,6 +144,38 @@ fn tIdleCounters() bool {
         "perf frames=4 p50=2ms p95=4ms p99=4ms");
 }
 
+// M16/P46: split timings live on their own line; the frame-time line and the
+// idle line keep their exact historical bytes.
+fn tSplitLine() bool {
+    var p: perf.Perf = undefined;
+    perf.reset(&p);
+    if (p.page_text_ms != 0 or p.art_paint_ms != 0
+        or p.dirty_present_ms != 0 or p.full_present_ms != 0) return false;
+
+    perf.addSliceTicks(&p, perf.SLICE_PAGE_TEXT, 4, 1000);
+    perf.addSliceTicks(&p, perf.SLICE_PAGE_TEXT, 3, 1000);
+    perf.addSliceTicks(&p, perf.SLICE_ART_PAINT, 7, 1000);
+    perf.addSliceTicks(&p, perf.SLICE_DIRTY_PRESENT, 2, 1000);
+    perf.addSliceTicks(&p, perf.SLICE_FULL_PRESENT, 9, 1000);
+
+    var buf: [192]u8 = undefined;
+    if (!eq(perf.formatSplit(&p, buf[0..]),
+        "perf split page_text=7ms art_paint=7ms dirty_present=2ms full_present=9ms")) {
+        return false;
+    }
+
+    perf.addIdleWake(&p);
+    perf.addFrame(&p);
+    if (!eq(perf.formatIdle(&p, buf[0..]), "perf idle_wakes=1 frames=1")) return false;
+
+    perf.addMs(&p, 4);
+    perf.addMs(&p, 1);
+    perf.addMs(&p, 3);
+    perf.addMs(&p, 2);
+    return eq(perf.format(&p, buf[0..]),
+        "perf frames=4 p50=2ms p95=4ms p99=4ms");
+}
+
 // The pure filter is the one contract both stdin readKey and the window
 // gameplay loop apply: line endings/space ignored, 0/255 end the stream.
 fn filterStream(stream: []const u8, out: []u8) usize {
@@ -256,6 +288,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     report("ticks_to_ms_and_sort", tTicksAndSort());
     report("sample_cap", tCap());
     report("idle_counters_and_perf_line_unchanged", tIdleCounters());
+    report("split_line_old_lines_unchanged", tSplitLine());
     report("key_filter_parity", tKeyFilterParity());
     report("scripted_walk_dock_map_node_fight_settle_dock", tWalk());
 

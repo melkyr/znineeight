@@ -2607,13 +2607,15 @@ synthesized offline by a transitory, uncommitted Python generator under `/tmp`
 (deterministic seeded sine/noise synthesis, equal-power envelope fades; no
 sampled or external source). Files are RIFF/WAVE PCM16, 22050 Hz, mono. Ambient
 is exactly 90.0 s (1,984,500 frames) with a 250 ms tail→head equal-power
-crossfade over 5,513 frames (≈250.02 ms), giving a gapless loop. Cue lengths
+crossfade over 5,513 frames (≈250.02 ms), giving a gapless loop. (P46 later
+replaced **only** ambient with a 30.0 s CC0 melody; see "Ambient replacement
+provenance" under M16 Task 3a rework.) Cue lengths
 are exact: hit 0.50 s, subdue 1.00 s, kill 1.00 s, bosskill 3.00 s. No
 subdue-failure cue exists (spec §31 rejects it).
 
 | file | seconds | frames | data bytes | file bytes | SHA256 |
 | :--- | --: | --: | --: | --: | :--- |
-| `ambient.wav` | 90.00 | 1,984,500 | 3,969,000 | 3,969,044 | `cc4a51c9c25978f288d48af5dcb09cc146f50c004be0bcf29cfc5f27618fb793` |
+| `ambient.wav` | 30.00 | 661,500 | 1,323,000 | 1,323,044 | `f0bbbcae12410b09767b3cc1b157a30b35178d39a47d6489c7b897026cedf11b` |
 | `hit.wav` | 0.50 | 11,025 | 22,050 | 22,094 | `c80dd271afc5f6e7fd0e1389890d8be507df37933ce66b9626899a1a49c39bbb` |
 | `subdue.wav` | 1.00 | 22,050 | 44,100 | 44,144 | `b1550b5ebdabf734e6e9228c9c6776b0980b4aad7429e05d4c682bb8ffb1294b` |
 | `kill.wav` | 1.00 | 22,050 | 44,100 | 44,144 | `96c073e3d864891b95c1e2309af1264b4b01142eaa99ecbf1d2fc2168c9c0694` |
@@ -4825,3 +4827,19 @@ The second hardware pass (kit rebuilt from first Task 3a code) showed:
 No save-format, RNG, phase, gameplay, or other audio-data change. The first
 Task 3a commit is a superseded implementation pass; Task 3a review happens only
 after this rework, full gate, kit rebuild, and operator rerun.
+
+### Ambient replacement provenance (P46)
+
+Only `assets/audio/ambient.wav` changed (all other WAV/audio data untouched).
+The prior ambient was a 90 s low-level drone; the replacement is a 30 s melodic
+loop so ambient is noticed on hardware.
+
+- URL: generated from public-domain Greensleeves (traditional English tune,
+  public domain); synthesized locally, no external recording.
+- License: CC0-1.0 (public-domain dedication; the underlying composition is
+  public domain).
+- Format: RIFF/WAVE PCM, 16-bit, mono, 22050 Hz, 661500 samples (30.0 s).
+- Peak 27556 / mean |sample| 6646 (clearly audible; old RMS 5792 drone).
+- SHA256: f0bbbcae12410b09767b3cc1b157a30b35178d39a47d6489c7b897026cedf11b
+- Loop: pad voices are exact integer multiples of 1/30 Hz so the pad is
+  periodic across the file boundary; the melody rests at both ends.
