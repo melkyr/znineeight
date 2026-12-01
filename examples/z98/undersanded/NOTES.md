@@ -4637,3 +4637,105 @@ and static DDRAW/DSOUND stay rejected. The CD fallback path must be shown once
 in `under.exe` at Task 5. `tier_m16_ship.sh` nests `tier_m15_balance.sh` and
 requires the M15/M14/M13/M12/M10.1/M10/M13_SIM summaries. The ship tier uses a
 dedicated strict import assertion; the shared 9x profile is not rewritten.
+
+## M16 Task 0 preflight — baseline + frozen hardware-first contract
+
+**Scope:** docs-only. This task changes `NOTES.md` only; no code, `data.z98`,
+tests, assets, plan or spec edit. It records the M15 baseline, the compiler
+md5, and git state, then freezes the hardware-first order, kit contents, import
+set, manual scope, RC layout, and operator evidence shapes that Tasks 1–7 must
+implement. Commit subject `example(undersanded): M16 preflight`.
+
+### Baseline and compiler
+
+Command (fresh `OUT`, run from the worktree root; native test model only — no
+Wine/X11 gate):
+
+```
+rm -rf /tmp/m16_t0_base && ZIG=/tmp/seed151_build/zig1_5_clean \
+  OUT=/tmp/m16_t0_base sh examples/z98/undersanded/tests/tier_m15_balance.sh
+```
+
+Result: **`TIER_M15 PASS 40 passed / 0 failed`**, exit 0. Nested summaries:
+`TIER_M14 PASS 103/0`, `TIER_M13 PASS 158/0`, `TIER_M12 PASS 164/0`,
+`TIER_M10.1 PASS 133/0`, `TIER_M10 PASS 77/0`, `M13_SIM PASS 107/0`.
+
+- **Compiler:** `/tmp/seed151_build/zig1_5_clean` (seed v151), md5
+  `a2fc81055dc1cb7a67099fe3934d22ee`, size 3,761,104 bytes.
+- **Git state:** branch `undersanded/m16`, HEAD
+  `75f0b73f39fd47974c3ad35b4352d4e57a765f21`
+  (`docs(undersanded): M16 hardware-first reorder (P44)`), working tree clean.
+- This `TIER_M15 PASS 40/0` is the M16 regression baseline; `tier_m16_ship.sh`
+  must nest `tier_m15_balance.sh` and require `TIER_M15 PASS` plus the nested
+  M14/M13/M12/M10.1/M10/M13_SIM summaries above.
+
+### Frozen hardware-first order (P44)
+
+No Task 4–7 work starts until Task 2 (compile) and Task 3 (launch/play) are
+recorded PASS on real Win98SE/64 MB. Compile or launch failure is a **HARD
+STOP**: capture exact errors, fix the compiler/kit, retry. Order:
+
+1. **Task 0** — this preflight (baseline + frozen contract).
+2. **Task 1** — generate the git-ignored `lin_bin/undersanded_m16_kit/`.
+3. **Task 2** — operator OWC/MSVC6 compile gate (real hardware).
+4. **Task 3** — operator launch/play gate (real hardware).
+5. **Task 4** — crash UX (`crash_probe.zig` + §33 trio).
+6. **Task 5** — manual HTML + release staging.
+7. **Task 6** — full Win98SE operator session.
+8. **Task 7** — `tier_m16_ship.sh` + close + retrospective.
+
+### Frozen kit contents
+
+`lin_bin/undersanded_m16_kit/` is git-ignored; the generator script is
+committed. The kit must contain:
+
+- emitted C/H for the GUI entry (`under.exe`) and, optionally, the CUI
+  `undtool.exe`;
+- compiler-generated `build_owc_crt.bat` / `build_target_crt.bat` plus kit
+  wrappers needed to link `user32`, `gdi32`, `winmm` and the GUI subsystem;
+- `data.z98`, `sample.txt`, `assets/assets.man`, `assets/out/*.zsp`,
+  `assets/audio/{ambient,hit,subdue,kill,bosskill}.wav`;
+- `README.txt` with exact OWC/MSVC commands, expected output, and the DX7
+  runtime prerequisite.
+
+Build-tool gate: OWC 1.9 static-CRT and MSVC 6 static-CRT are both attempted;
+at least one must produce/launch `under.exe`; both failing is a HARD STOP. GUI
+no-CRT OWC is unsupported — use static CRT.
+
+### Frozen import set
+
+Final exact set is **`KERNEL32`, `USER32`, `GDI32`, `WINMM`**. `WINMM` is the
+static `waveOut*` fallback; DirectDraw/DirectSound stay dynamically loaded.
+Static `DDRAW.DLL`/`DSOUND.DLL` are rejected. `MsgWaitForMultipleObjectsEx`
+must remain in USER32 — verify, do not re-add. The ship tier uses a dedicated
+strict import assertion for both exes; the shared 9x profile is not rewritten.
+
+### Frozen manual scope
+
+HTML 4.0 pages **1–9 + Legends**, diffed against embedded `manual.1..9` and
+`legend.1..5`. Page 9 is Journal & Speed (§18); do not truncate to 1–8.
+
+### Frozen RC layout
+
+`release/under.exe`, `release/undtool.exe`, `release/data.z98`,
+`release/sample.txt`, `release/assets/assets.man`,
+`release/assets/out/*.zsp`, `release/assets/audio/*.wav`,
+`release/manual/*.html`, `release/README`. `sample.txt` and all five WAVs are
+mandatory — without them the launch path exits before the dock or plays silent.
+The CD read-only fallback path (`C:\WINDOWS\TEMP\UNDERSAN\`) must be shown once
+in `under.exe` at Task 5.
+
+### Frozen operator evidence shapes
+
+Every hardware item is recorded as attested evidence in NOTES (exact command,
+result, and observed behaviour); a missing item is a STOP-present, not a pass.
+
+- **Task 2 compile:** exact OWC and/or MSVC commands, exact errors (if any),
+  and the produced exe path/size. At least one toolchain produces `under.exe`.
+- **Task 3 launch/play:** fresh boot → dock → map → travel → one fight →
+  save/restore → exit; any crash or launch failure is a HARD STOP.
+- **Task 6 full session:** full loop fresh → boss → score → continue; CD
+  read-only run; alt-tab pause/silence; ambient gapless; save/restore across
+  reboot; idle CPU; working set; deliberate trap; 256-colour desktop; DX7
+  prerequisite; 2nd/3rd/4th save on FAT32; ≥1 h soak; `--perf` numbers or an
+  explicit waiver.
