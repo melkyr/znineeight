@@ -4807,8 +4807,11 @@ The second hardware pass (kit rebuilt from first Task 3a code) showed:
    feedback region (row 29/status, pressed button/key, caret/selection, or
    title). Then render only dirty page rows / fight widgets. Full-page
    transitions stage background/title/footer first, then body rows in bounded
-   chunks while polling input; a new key cancels/restarts the job. Never block
-   input behind the full frame.
+   chunks while polling input; a new **game** key cancels/restarts the job.
+   Non-game events (key-up, mouse-move, resize, paint) must be drained and
+   ignored, never abort a chunk. Hardware symptom of the bug: only rows 1–7
+   paint, so dock options and map Z6–Z8/D are missing. Never block input
+   behind the full frame.
 3. **Fight dirty render.** First fight frame full; after that use
    `renderScreen(full=false)` + `dirtyRects`, present only changed rects. Boss
    sprite only on phase/variant change; bars/log/buttons dirty as they change.
