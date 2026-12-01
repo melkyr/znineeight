@@ -196,7 +196,8 @@ Audit ranks 3 and 8.
   when `fg == bg`; forced present on focus/resize/restore.
 
 - [ ] **Step 1: Add `gfx_demo --present-test`** (windowed) asserting the exact
-  §10.6 sequence and `fill_calls`; wire it into `tier_gfx.sh`.
+  §10.6 sequence and `fill_calls`, including both `gfxFillRect(fg==bg)` (+1)
+  and `gfxFillRect(fg!=bg)` (+5); wire it into `tier_gfx.sh`.
 - [ ] **Step 2: Implement** frame-dirty tracking, the `gfxRequestPresent` force
   path, pump force on focus gained/resize, `gfxCellRestore` force, the
   `cols*rows` clear, and the `fg == bg` single fill. Keep all existing public
@@ -277,8 +278,9 @@ Audit ranks 5–7.
   with real-failure GDI fallback.
 
 - [ ] **Step 1: Add tests** for glyph-run byte-equivalence (all ASCII, clipped
-  offsets, solid/transparent) and the exact `pxCoreCoalesceRects` cases in
-  §10.6. Do not change app call sites in this task.
+  offsets, solid/transparent), blank-glyph skip, the §10.6 glyph counter
+  examples, and the exact `pxCoreCoalesceRects` cases. Do not change app call
+  sites in this task.
 - [ ] **Step 2: Implement** the core glyph-run, pure coalesce, wrapper
   `gfxPxGlyphRun*`/`gfxPxPresentRects`, DD-first bind/restore, and the one-time
   `gfxPx: backend=gdi` transition log. Keep `gfxPxPresent` and all old APIs.
@@ -307,7 +309,7 @@ Expected: all PASS; art checksum `0x8e103355`; perf shape
 - [ ] **Step 4: Commit.**
 
 ```bash
-git add sf/src/std_gfx_px_core.zig sf/src/std_gfx_px.zig sf/src/std_gfx_pal.zig examples/z98/undersanded/tests/px_core_test.zig examples/z98/undersanded/tests/art_test.zig
+git add sf/src/std_gfx_px_core.zig sf/src/std_gfx_px.zig sf/src/std_gfx_pal.zig examples/z98/undersanded/tests/px_core_test.zig
 git commit -m "perf(std): px glyph runs and present policy"
 ```
 
@@ -318,6 +320,8 @@ git commit -m "perf(std): px glyph runs and present policy"
 **Files:**
 - Modify: `examples/z98/undersanded/render_art.zig` (glyph-run call sites)
 - Modify: `examples/z98/undersanded/frame_gfx.zig` (present-union call site)
+- Modify: `examples/z98/undersanded/tests/art_test.zig` (`renderPage` run-count
+  assertions)
 - Modify: `examples/z98/z9edit/{main.zig,ui.zig}` only if required by a changed
   stdlib API.
 - No app optimization.
@@ -329,9 +333,12 @@ git commit -m "perf(std): px glyph runs and present policy"
 - [ ] **Step 1: Replace only call sites.** `drawRunOpaque`/`drawRunTransparent`
   call `pxCoreGlyphRun`/`pxCoreGlyphRunT` with the frozen `GlyphFont` built from
   `font8x16.GLYPHS`; `frame_gfx` collects the same log-band + dirty rects and
-  makes one `gfxPxPresentRects` call. Add the `art_test` `renderPage` run-count
-  assertions from §10.6. Do not change dirty collection, composition, or paint
-  policy. z9edit needs no change unless a signature forces it.
+  makes one `gfxPxPresentRects` call. The log band may merge into the union
+  (touching-only; present order does not affect pixels). Keep `frame_gfx`'s
+  existing `gfxPxNeedsFullRepaint` check and `gfxPxClearFullRepaint` call after
+  a full present. Add the `art_test` `renderPage` run-count assertions from
+  §10.6. Do not change dirty collection, composition, or paint policy. z9edit
+  needs no change unless a signature forces it.
 - [ ] **Step 2: Run the full direct-consumer matrix.**
 
 ```sh
@@ -379,10 +386,21 @@ git commit -m "refactor(examples): adopt stdlib paint APIs"
   UnderSanded app-perf tracking entries in the existing performance program (no
   app optimization).
 
-- [ ] **Step 1: Add `scripts/stdlib/run_gfx_consumers.sh`** that runs only the
-  Task 5 cell/px consumers with `ZIG`/`OUT`, `-I sf/src` on the native drivers,
-  and fails on any `FAIL -`.
+- [ ] **Step 1: Add `scripts/stdlib/run_gfx_consumers.sh`.** Contract: `ZIG`
+  and `OUT` are required env vars (no other env); the script resolves the repo
+  root from its own path, `cd`s there, runs only the Task 5 cell/px consumers
+  with `-I sf/src` on the native drivers, and fails on any `FAIL -` or nonzero
+  consumer exit.
 - [ ] **Step 2: Run it from repo root and `/tmp`; Expected: PASS both.**
+
+```sh
+# from repo root
+ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t6 sh scripts/stdlib/run_gfx_consumers.sh
+
+# from /tmp (absolute script path; the script resolves repo root itself)
+cd /tmp
+ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t6 sh /workspace/znineeight/.worktrees/stdlib-paint-present/scripts/stdlib/run_gfx_consumers.sh
+```
 - [ ] **Step 3: Add UnderSanded paint/present tracking to the existing
   performance program** (baseline fields, operator metrics, separate from this
   stdlib plan). Do not add app optimization tasks here.
@@ -419,7 +437,11 @@ Record hop1/hop2 and fixed point.
 bash scripts/stdlib/verify_stdlib.sh /tmp/stdpaint_close/zig1_5_clean
 ```
 Expected: `STDLIB GATE OK`.
-- [ ] **Step 3: Run the direct-consumer runner once more** (`scripts/stdlib/run_gfx_consumers.sh`). Expected: PASS.
+- [ ] **Step 3: Run the direct-consumer runner once more.** Expected: PASS.
+
+```sh
+ZIG=/tmp/stdpaint_close/zig1_5_clean OUT=/tmp/stdpaint_t7 sh scripts/stdlib/run_gfx_consumers.sh
+```
 - [ ] **Step 4: Rotate the seed.**
 ```bash
 bash scripts/seed/archive_seed.sh /tmp/stdpaint_close/zig1_5_clean /tmp/stdpaint_close/gen \

@@ -4983,21 +4983,28 @@ frozen commands/metrics are plan Task 0.2 Step 4 and spec §10.6.
   cell signatures unchanged. `gfxEndFrame` presents when
   `frame_dirty or present_forced or first_present`; a clean frame releases the
   DD back DC and skips only the driver present. The pump forces on focus
-  gained/resize; `gfxCellRestore` forces after restore.
+  gained/resize; `gfxCellRestore` forces on every windowed call.
 - Cell text: keep the atlas and batch at run level. Snapshot the 1bpp mask
-  atlas with `GetDIBits` at open/theme rebuild, compose one opaque 32bpp run
-  DIB from `paletteRgb(theme, fg/bg)`, and issue one `StretchDIBits` per run.
-  Byte identity is by construction; per-glyph atlas fallback stays.
+  atlas with `GetDIBits` at open/theme rebuild, compose one opaque 32bpp BI_RGB
+  run DIB, and issue one `StretchDIBits` per run. `paletteRgb` is COLORREF
+  `0x00BBGGRR`, so DIB pixels are written `[B,G,R,0]` (not raw COLORREF), the
+  same BGR order as the existing 24bpp `pxGdiPresent565` expansion. Byte
+  identity is by construction; per-glyph atlas fallback stays.
 - px fill/blit: `pxCoreFill` uses aligned `u32` pair span rows; `pxCoreBlitPart`
   scans each row for `s.key` and row-copies key-free rows. `Sprite` and all old
   APIs unchanged; `storePixel` and the per-glyph blits stay.
 - px glyph run: new `GlyphFont` + `pxCoreGlyphRun`/`pxCoreGlyphRunT`
   (single-color; app keeps shadow-then-foreground order) and wrapper
   `gfxPxGlyphRun*`. Input shape is font table, glyph stride, first char, count,
-  w/h.
-- px present: new `PxRect` + pure `pxCoreCoalesceRects` (touch-merge, up to 32
-  groups, >32 -> one full rect) + `gfxPxPresentRects`. `gfxPxNeedsFullRepaint`
-  stays authoritative.
+  w/h. Blank glyphs and wholly-outside glyphs are skipped; `glyph_run_cells`
+  counts only visible non-blank cells (solid runs pre-fill bg, then write fg,
+  so output stays per-glyph byte-identical). Counter semantics are frozen in
+  spec §10.2.
+- px present: new `PxRect` + pure `pxCoreCoalesceRects` (touching-only merge,
+  cap 33 = 32 dirty + log band; >33 -> one full rect) + `gfxPxPresentRects`.
+  The log band may merge into the union; present order does not affect pixel
+  output. `gfxPxNeedsFullRepaint` stays authoritative (the caller keeps its
+  check and clears it after a full present).
 - DD-vs-GDI: DD-first for every DD primary; remove the bind-time
   `!pxPrimaryIs565` gate. GDI only after a real DD present failure or missing
   primary; one-time `gfxPx: backend=gdi` transition log. `pxPrimaryIs565` is
@@ -5028,5 +5035,8 @@ Task 3 snippet omitted it and fails at BASE because the seed `lib/` lacks
 `std_gfx_px*.zig` (Task 0 concern C1). Cell tiers do not need `-I sf/src`. The
 exact block is plan Task 0.2 Step 4. Frozen work-count/byte assertions are spec
 §10.6 (px fill/blit row counters, cell present/text `GfxWork`, px glyph-run
-counts, coalesce cases, `art_test` `renderPage` run counts). No STOP-present:
+counts, coalesce cases, `art_test` `renderPage` run counts). Runner contract:
+`ZIG` and `OUT` are required; the script resolves the repo root itself; exact
+repo-root and `/tmp` invocations are plan Task 6 Step 2, and the closeout
+invocation is plan Task 7 Step 3. No STOP-present:
 0.1 did not invalidate scope or require app-side optimization.

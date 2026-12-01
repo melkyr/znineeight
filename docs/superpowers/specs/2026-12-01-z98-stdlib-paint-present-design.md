@@ -276,10 +276,12 @@ source instead of a per-frame direct-text proof.
   `GetDIBits`; the snapshot is rebuilt whenever the atlas is rebuilt. No
   per-frame readback.
 - `pal.drawText` keeps its signature. For each run chunk it composes an opaque
-  bottom-up 32bpp DIB from the snapshot mask using `paletteRgb(theme, fg)` and
-  `paletteRgb(theme, bg)` (MSB = leftmost, same sanitize/`?` substitution), then
-  issues exactly one `StretchDIBits` for the run rect. The DIB covers the
-  background, so no separate `FillRect` is needed.
+  bottom-up 32bpp BI_RGB DIB from the snapshot mask: `paletteRgb` returns
+  COLORREF `0x00BBGGRR`, so write each pixel as bytes `[B,G,R,0]` =
+  `[(c>>16)&255, (c>>8)&255, c&255, 0]` (the same BGR byte order the existing
+  24bpp `pxGdiPresent565` expansion uses), with MSB = leftmost and the same
+  sanitize/`?` substitution. It then issues exactly one `StretchDIBits` for the
+  run rect. The DIB covers the background, so no separate `FillRect` is needed.
 - If the snapshot or upload is unavailable/fails (or `cw > 8`, `ch > 16`,
   `TEXT_CHUNK*cw > 2048`), fall back to the existing per-glyph atlas loop, and
   if the atlas DCs are missing, to the existing one-call `TextOutA` path.
@@ -333,6 +335,24 @@ pub fn pxCoreWorkReset() void
 pub fn pxCoreWorkGet() PxWork
 ```
 
+Counter semantics (frozen):
+
+- `fill_span_rows`: visible destination rows `pxCoreFill` wrote through the
+  aligned span/pair path (rows touched, not pixels). A 0/1-pixel head or odd
+  tail stored with `storePixel` still counts as a span row.
+- `fill_pixel_rows`: visible destination rows `pxCoreFill` wrote through the
+  per-pixel fallback; target is 0 for every fill case. Head/tail single-pixel
+  stores do not increment it.
+- `blit_copy_rows`: visible destination rows `pxCoreBlitPart`/`pxCoreBlit`
+  wrote through the key-free LUT-expand + pair-copy path.
+- `blit_scan_rows`: visible destination rows written through the per-pixel
+  key/LUT path; a row with any key pixel uses scan for that whole row.
+- `glyph_run_calls`: `pxCoreGlyphRun*` entry calls (one per run, including an
+  empty-text call).
+- `glyph_run_cells`: non-blank glyph cells whose cell rect intersects the
+  surface (blank and wholly-outside glyphs excluded).
+- `glyph_single_calls`: legacy `pxCoreBlit1bpp*` entry calls.
+
 New additive wrapper API (re-exports `PxRect`/`GlyphFont`):
 
 ```zig
@@ -345,13 +365,18 @@ pub fn gfxPxPresentRects(g: *Gfx, rects: []const PxRect) void
 
 Frozen px behavior:
 
-- `pxCoreGlyphRun*` clips once per run, skips glyphs wholly outside, indexes
-  `font.bits` by `(code - first_char) * glyph_bytes`, substitutes `?` (63) for
-  out-of-range codes exactly like the cell path, advances by `font.w`, and
-  writes only visible bits. Transparent writes fg on set bits only; solid writes
-  fg or bg on every visible pixel. Output must be byte-identical to calling
-  `pxCoreBlit1bpp*` once per glyph at the same positions. It is single-color:
-  the app keeps its existing shadow-then-foreground two-call order.
+- `pxCoreGlyphRun*` clips once per run, indexes `font.bits` by
+  `(code - first_char) * glyph_bytes`, substitutes `?` (63) for out-of-range
+  codes exactly like the cell path, and advances by `font.w`. A glyph is
+  *wholly outside* when its cell rect has no visible pixel; it is *blank* when
+  all `glyph_bytes` row bytes are zero (independent of clipping). Both are
+  skipped with no per-cell work. Transparent writes fg on set bits only. Solid
+  first fills the visible run rect with bg using span rows (this internal fill
+  does not touch the `fill_*` counters), then writes fg on set bits; this
+  reproduces per-glyph `pxCoreBlit1bpp` byte-for-byte while still skipping
+  blank cells. Output must be byte-identical to calling `pxCoreBlit1bpp*` once
+  per glyph at the same positions. It is single-color: the app keeps its
+  existing shadow-then-foreground two-call order.
 - `pxCoreFill` writes each clipped row with an aligned `u32` pair span
   (little-endian 565, low u16 = left pixel), handling a 0/1-pixel head and an
   odd tail; `storePixel` is not used in the row body. Clipping and bytes are
@@ -368,11 +393,14 @@ Frozen px behavior:
   `out[0] = {0,0,full_w,full_h}` and returns 1. This mirrors the app's current
   `coalesceRects`.
 - `gfxPxPresentRects` coalesces into a static `[33]PxRect` (the app's
-  `MAX_PRESENT=32` plus the log band) via `pxCoreCoalesceRects` and presents
-  each merged rect once. If
-  `gfxPxNeedsFullRepaint(g)` is set, it presents `(0,0,w,h)` once instead and
-  leaves the flag for the caller to clear. A memory Gfx is a no-op. Failure
-  logging reuses `warnPresent`.
+  `MAX_PRESENT=32` dirty rects plus the log band; 33 merged groups maximum, and
+  `>33` non-mergeable groups becomes one full rect) via
+  `pxCoreCoalesceRects` and presents each merged rect once. Coalescing is
+  touching-only; the log band may merge into the union. Present order does not
+  affect pixel output. If `gfxPxNeedsFullRepaint(g)` is set, it presents
+  `(0,0,w,h)` once instead; the caller keeps its existing check and clears the
+  flag after a full present. A memory Gfx is a no-op. Failure logging reuses
+  `warnPresent`.
 - `gfxPxPresent(x,y,w,h)` keeps its signature and presents that one rect (it
   may call the same single-rect helper); existing behavior is unchanged.
 
@@ -407,9 +435,12 @@ Frozen px behavior:
 - Apps change only call sites: UnderSanded `render_art.drawRunOpaque`/
   `drawRunTransparent` call the core glyph-run; `frame_gfx` replaces its
   per-rect present loop with one `gfxPxPresentRects` over the same collected
-  rects (log band still included). z9edit needs no call-site change for text or
-  present (it already uses `gfxDrawText`/`gfxEndFrame`); it does not need to
-  call `gfxRequestPresent` because the pump forces on focus/resize.
+  rects (log band still included and may merge; present order does not affect
+  pixels) and keeps its existing `gfxPxNeedsFullRepaint` check plus
+  `gfxPxClearFullRepaint` call after a full present. z9edit needs no call-site
+  change for text or present (it already uses `gfxDrawText`/`gfxEndFrame`); it
+  does not need to call `gfxRequestPresent` because the pump forces on
+  focus/resize.
 - No app repaint/cache/layout/scheduling optimization. The app's
   `coalesceRects`/`dirtyRects` collection stays; present coalescing moves into
   the stdlib API.
@@ -436,21 +467,28 @@ UnderSanded native driver command includes `-I sf/src` (Task 0 concern C1).
 Cell tiers need no `-I sf/src`.
 
 - Task 1 (px fill/blit): `px_core_test` + `art_test`.
-  - 640x480 `pxCoreFill`: `fill_span_rows == 480`, `fill_pixel_rows == 0`,
+  - `pxCoreFill(0,0,640,480)`: `fill_span_rows == 480`, `fill_pixel_rows == 0`,
     bytes equal to the current per-pixel output.
-  - unaligned/clipped fill: same row counters, same bytes.
-  - opaque 16x16 `pxCoreBlitPart`: `blit_copy_rows == 16`,
+  - `pxCoreFill(1,0,5,3)`: `fill_span_rows == 3`, `fill_pixel_rows == 0`.
+  - `pxCoreFill(-3,-2,10,6)`: 4 visible rows -> `fill_span_rows == 4`,
+    `fill_pixel_rows == 0`.
+  - `pxCoreFill(-1000,0,10,6)`: fully clipped -> both counters `0`.
+  - opaque 16x16 `pxCoreBlitPart` fully visible: `blit_copy_rows == 16`,
     `blit_scan_rows == 0`, bytes equal to a per-pixel reference.
-  - keyed 16x16 sprite: `blit_scan_rows == 16`, bytes equal to reference.
+  - opaque 16x16 at `dy = -2`: 14 visible rows -> `blit_copy_rows == 14`,
+    `blit_scan_rows == 0`.
+  - keyed 16x16 (every row contains a key pixel): `blit_scan_rows == 16`,
+    `blit_copy_rows == 0`; at `dy = -2` -> `blit_scan_rows == 14`.
   - `art_test` checksums unchanged.
 - Task 2 (cell present/clear): three cell tiers. `gfx_demo --present-test`
-  (new, run by `tier_gfx.sh`) asserts, in order: first Begin/End
-  `presents=1`; clean Begin/End `presents=1, clean_skips=1`;
-  `gfxRequestPresent`+Begin/End `presents=2`; `gfxClear`+Begin/End
-  `presents=3`; `gfxCellRestore`+Begin/End `presents=4`; `gfxFillRect`+Begin/End
-  `presents=5`. `gfxClear` increments `fill_calls` by 1, `gfxFillRect(fg==bg)`
-  by 1, `gfxFillRect(fg!=bg)` by 5; grid dump is unchanged. z9edit lexer md5,
-  save bytes, and theme pixels are unchanged.
+  (new, run by `tier_gfx.sh`) resets `GfxWork`, drains startup/focus events,
+  then asserts this exact cumulative sequence: first Begin/End `presents=1`;
+  clean Begin/End `presents=1, clean_skips=1`; `gfxRequestPresent`+Begin/End
+  `presents=2`; `gfxClear`+Begin/End `presents=3, fill_calls=1`;
+  `gfxCellRestore`+Begin/End `presents=4`; `gfxFillRect(fg==bg)`+Begin/End
+  `presents=5, fill_calls=2`; `gfxFillRect(fg!=bg)`+Begin/End `presents=6,
+  fill_calls=7`. Grid dump is unchanged. z9edit lexer md5, save bytes, and
+  theme pixels are unchanged.
 - Task 3 (cell text): three cell tiers. `gfx_demo --text-test` asserts after a
   40-character `gfxDrawText`: `text_runs == 1`, `text_uploads == 1`,
   `text_glyph_blits == 0`, `text_bg_fills == 0`. Theme goldens/screenshots and
@@ -459,8 +497,13 @@ Cell tiers need no `-I sf/src`.
 - Task 4 (px glyph/present/DD): four px drivers. No app call-site change yet.
   - `px_core_test`: glyph-run byte-equivalence for every ASCII 32..126 at
     offsets including negative/clipped, solid and transparent, vs the per-glyph
-    reference; counters `glyph_run_calls == 1`, `glyph_run_cells == text.len`,
-    `glyph_single_calls == 0` for each run call.
+    reference. Counter examples (8-pixel advance): `"AB C"` (4 bytes, one
+    blank space) unclipped -> `glyph_run_calls == 1`, `glyph_run_cells == 3`,
+    `glyph_single_calls == 0`; `"    "` (all blank) -> `glyph_run_cells == 0`;
+    wholly off-surface (`dx = -1000`) -> `glyph_run_cells == 0`; `"ABC"` at
+    `dx = -16` -> A and B wholly outside, C visible -> `glyph_run_cells == 1`.
+    `glyph_run_cells` is never `text.len` when the run contains blank or
+    wholly-outside glyphs.
   - `px_core_test`: exact `pxCoreCoalesceRects` cases: adjacent rows -> 1 rect;
     disjoint rows -> 2; adjacent columns -> 1; 40 disjoint 1x1 with cap 32 -> 1
     full rect; zero/negative ignored -> 0.
@@ -470,14 +513,23 @@ Cell tiers need no `-I sf/src`.
     `gfxPx: backend=gdi` log on a real failure. Host has no 555/24/32 primary,
     so this is evidence-only (operator hardware authoritative), not a gate.
 - Task 5 (adoption): full matrix. After the call-site change, `art_test`
-  `renderPage` full 80x30 with background -> `glyph_run_calls == 60`,
-  `glyph_run_cells == 4800`; without background -> `glyph_run_calls == 30`,
-  `glyph_run_cells == 2400`; `glyph_single_calls == 0`. `px_test`
-  `art_fight_checksum=0x8e103355` and `perf_shape` unchanged; cell tiers
-  unchanged.
+  `renderPage` full 80x30 with background -> `glyph_run_calls == 60` (shadow +
+  fg, 2 per row) and `glyph_run_cells == 2 * N`; without background ->
+  `glyph_run_calls == 30` (1 per row) and `glyph_run_cells == N`; where `N` is
+  the test-computed non-blank visible cell count for that screen (blank glyphs
+  excluded, so `N <= 2400`). `glyph_single_calls == 0`. `frame_gfx` keeps its
+  `gfxPxNeedsFullRepaint` check and
+  `gfxPxClearFullRepaint` call after a full present, and may include the log
+  band in the same `gfxPxPresentRects` list (touching-only merge; present
+  order does not affect pixels). `px_test` `art_fight_checksum=0x8e103355` and
+  `perf_shape` unchanged; cell tiers unchanged.
 - Task 6 (runner): `scripts/stdlib/run_gfx_consumers.sh` runs Task 5's matrix
-  with `-I sf/src` and fails on any `FAIL -`; app perf tracking entries only.
-- Task 7 (closeout): full `STDLIB GATE OK`, seed rotation records.
+  with `-I sf/src` and fails on any `FAIL -`. Contract: `ZIG` and `OUT` are
+  required env vars (no other env); the script resolves the repo root from its
+  own path, `cd`s there, and uses repo-root-relative consumer paths. Exact
+  commands are in plan Task 6 Step 2 (repo root and `/tmp`).
+- Task 7 (closeout): full `STDLIB GATE OK`, seed rotation records; exact runner
+  invocation with the closeout compiler is in plan Task 7 Step 3.
 
 ### 10.7 No STOP-present
 
