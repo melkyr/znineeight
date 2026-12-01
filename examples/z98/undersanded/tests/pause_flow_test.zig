@@ -87,6 +87,20 @@ fn tFocusGainedNoResume() bool {
     return pf.isPaused(&p);
 }
 
+// M16/P45: focus regain forces one full repaint, restores px+cell surfaces, and
+// never resumes audio.
+fn tFocusGainedPlan() bool {
+    const with_px = pf.focusGainedPlan(true);
+    if (!with_px.force_repaint) return false;
+    if (!with_px.restore_px or !with_px.restore_cell) return false;
+    if (with_px.resume_audio) return false;
+
+    const no_px = pf.focusGainedPlan(false);
+    if (no_px.restore_px) return false;
+    if (!no_px.restore_cell or !no_px.force_repaint) return false;
+    return !no_px.resume_audio;
+}
+
 fn tOnlyCResumes() bool {
     var p = pf.init();
     _ = pf.onFocusLost(&p);
@@ -142,6 +156,16 @@ fn tLoopWiringSource() bool {
     if (!contains(loop_src, "audio.ambientStop")) return false;
     if (!contains(loop_src, "audio.ambientStart")) return false;
     if (!contains(loop_src, "pause_flow.pauseText")) return false;
+    if (!contains(loop_src, "pause_flow.focusGainedPlan")) return false;
+    if (!contains(loop_src, "px.gfxPxRestore(p)")) return false;
+    if (!contains(loop_src, "gfx.gfxCellRestore(")) return false;
+    if (!contains(loop_src, "need_draw")) return false;
+    if (!contains(loop_src, "perf.addIdleWake")) return false;
+
+    const gfx_src = readFile("sf/src/std_gfx.zig") orelse return false;
+    if (!contains(gfx_src, "pub fn gfxCellRestore(g: *Gfx) bool")) return false;
+    if (!contains(gfx_src, "pal.pxIsLost(s.st.primary)")) return false;
+    if (!contains(gfx_src, "pal.pxIsLost(s.st.back)")) return false;
 
     const audio_src = readFile("examples/z98/undersanded/audio.zig") orelse return false;
     if (!contains(audio_src, "pub fn ambientStop(")) return false;
@@ -171,6 +195,7 @@ pub fn main() void {
     report("focus_lost_first_pauses", tFocusLostFirstPauses());
     report("focus_lost_idempotent", tFocusLostIdempotent());
     report("focus_gained_no_resume", tFocusGainedNoResume());
+    report("focus_gained_plan_restore_repaint", tFocusGainedPlan());
     report("resume_only_c", tOnlyCResumes());
     report("resume_uppercase_c", tUppercaseCResumes());
     report("counter_freezes_until_c", tCounterFreezesUntilC());

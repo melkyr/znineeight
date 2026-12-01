@@ -23,6 +23,10 @@ fn mark(s: []const u8) void {
     io.write("\n");
 }
 
+fn nullWindow() *void {
+    return @ptrCast(*void, @intToPtr(*void, 0));
+}
+
 fn fail(what: []const u8) *audio.Buffer {
     io.write("DSPROBE fail ");
     io.write(what);
@@ -37,7 +41,7 @@ fn loadOrDie(path: []const u8, what: []const u8) *audio.Buffer {
 }
 
 pub fn main() void {
-    _ = audio.audioOpen() orelse {
+    _ = audio.audioOpen(nullWindow()) orelse {
         mark("skip no-device");
         return;
     };
@@ -56,30 +60,30 @@ pub fn main() void {
 
     audio.audioSetVolume(100);
     mark("volume=100");
-    audio.audioPlay(hit, false);
+    _ = audio.audioPlay(hit, false);
     mark("play=hit");
     io.sleepMs(40);
     audio.audioStop(hit);
     mark("stop=hit");
 
     // Replay protocol: a stopped/finished buffer must rewind before Play.
-    audio.audioPlay(hit, false);
+    _ = audio.audioPlay(hit, false);
     mark("replay=hit");
     io.sleepMs(40);
     audio.audioStop(hit);
     mark("stop=hit2");
 
-    audio.audioPlay(subdue, false);
+    _ = audio.audioPlay(subdue, false);
     mark("play=subdue");
     io.sleepMs(20);
-    audio.audioPlay(kill, false);
+    _ = audio.audioPlay(kill, false);
     mark("play=kill");
     io.sleepMs(20);
-    audio.audioPlay(bosskill, false);
+    _ = audio.audioPlay(bosskill, false);
     mark("play=bosskill");
     io.sleepMs(20);
 
-    audio.audioPlay(ambient, true);
+    _ = audio.audioPlay(ambient, true);
     mark("play=ambient");
     io.sleepMs(60);
     audio.audioStop(ambient);

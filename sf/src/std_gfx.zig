@@ -86,6 +86,22 @@ pub fn gfxNativeState(g: *Gfx) *pal.State {
     return &g.opaque.st;
 }
 
+// M16/P45 cell-backend lost-surface restore. Focus regain/minimize restore can
+// drop the cell primary/back surfaces; restore each only when IsLost says so.
+// A remaining failure is non-fatal (the next frame simply redraws).
+pub fn gfxCellRestore(g: *Gfx) bool {
+    const s = g.opaque;
+    if (s.mem_only) return true;
+    var ok = true;
+    if (pal.pxIsLost(s.st.primary)) {
+        if (!pal.pxRestore(s.st.primary)) ok = false;
+    }
+    if (pal.pxIsLost(s.st.back)) {
+        if (!pal.pxRestore(s.st.back)) ok = false;
+    }
+    return ok;
+}
+
 var g_state: GfxState = undefined;
 var g_gfx: Gfx = undefined;
 var g_opened: bool = false;

@@ -11,16 +11,32 @@ pub const MAX_FRAMES: usize = 1024;
 pub const Perf = struct {
     samples: [MAX_FRAMES]i64,
     n: usize,
+    // M16/P45 idle accounting: separate from the frame-time sample line so the
+    // existing `perf frames=...` shape and golden stay byte-identical.
+    idle_wakes: i64,
+    frames: i64,
 };
 
 pub fn reset(p: *Perf) void {
     p.n = 0;
+    p.idle_wakes = 0;
+    p.frames = 0;
 }
 
 pub fn addMs(p: *Perf, ms: i64) void {
     if (p.n >= MAX_FRAMES) return;
     p.samples[p.n] = ms;
     p.n += 1;
+}
+
+// Idle accounting: one wake per blocked wait timeout with no event, one frame
+// per actually drawn/presented frame. Pure counters, never samples.
+pub fn addIdleWake(p: *Perf) void {
+    p.idle_wakes += 1;
+}
+
+pub fn addFrame(p: *Perf) void {
+    p.frames += 1;
 }
 
 // Whole milliseconds from a high-res tick delta (integer division, truncated).
@@ -84,5 +100,16 @@ pub fn format(p: *const Perf, out: []u8) []const u8 {
     text_scan.appendText(out, &at, "ms p99=");
     text_scan.appendInt(out, &at, p99);
     text_scan.appendText(out, &at, "ms");
+    return out[0..at];
+}
+
+// Separate idle summary line (M16/P45): `perf idle_wakes=N frames=N`. The
+// frame-time `format` line above is unchanged.
+pub fn formatIdle(p: *const Perf, out: []u8) []const u8 {
+    var at: usize = 0;
+    text_scan.appendText(out, &at, "perf idle_wakes=");
+    text_scan.appendInt(out, &at, p.idle_wakes);
+    text_scan.appendText(out, &at, " frames=");
+    text_scan.appendInt(out, &at, p.frames);
     return out[0..at];
 }

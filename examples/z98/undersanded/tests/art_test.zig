@@ -21,8 +21,10 @@ const game = @import("../game.zig");
 const fight = @import("../fight.zig");
 const creatures = @import("../creatures_t1.zig");
 const render = @import("../render_term.zig");
+const render_text = @import("../render_text.zig");
 const art = @import("../render_art.zig");
 const assets = @import("../assets.zig");
+const nav = @import("../nav.zig");
 const tween = @import("../tween.zig");
 const font = @import("../font8x16.zig");
 const paths = @import("../paths.zig");
@@ -879,6 +881,149 @@ fn tGolden() bool {
     return got == want;
 }
 
+// --- M16/P45 window page path ---------------------------------------------
+
+var page_a_buf: [640 * 480 * 2]u8 = undefined;
+var page_b_buf: [640 * 480 * 2]u8 = undefined;
+
+fn renderPageDock(g: *def.GameState, st: *const nav.NavState,
+    bg: ?*const core.Sprite) []const u8 {
+    const handle = core.gfxPxOpenMemory(640, 480) catch return empty_px[0..0];
+    var sf = core.pxCoreSurface(handle.opaque);
+    var sc: render.Screen = undefined;
+    nav.drawScreen(g, st, &sc);
+    art.renderPage(&sf, &sc, bg);
+    return core.gfxPxDump(handle);
+}
+
+fn copyDump(dst: []u8, src: []const u8) bool {
+    if (src.len != dst.len) return false;
+    var i: usize = 0;
+    while (i < src.len) : (i += 1) dst[i] = src[i];
+    return true;
+}
+
+fn pageCellInked(d: []const u8, col: i32, row: i32) bool {
+    var dy: i32 = 0;
+    while (dy < art.GLYPH_H) : (dy += 1) {
+        var dx: i32 = 0;
+        while (dx < art.GLYPH_W) : (dx += 1) {
+            const p = dumpPix(d, col * art.GLYPH_W + dx, row * art.GLYPH_H + dy);
+            if (p != art.C_BG) return true;
+        }
+    }
+    return false;
+}
+
+// Full dark panel with no background: every pixel of a cleared page is the
+// dark page colour (no white terminal).
+fn tPageDarkPanel() bool {
+    const handle = core.gfxPxOpenMemory(640, 480) catch return false;
+    var sf = core.pxCoreSurface(handle.opaque);
+    var sc: render.Screen = undefined;
+    render.clear(&sc);
+    art.renderPage(&sf, &sc, null);
+    const d = core.gfxPxDump(handle);
+    if (d.len != 640 * 480 * 2) return false;
+    if (dumpPix(d, 0, 0) != art.C_BG) return false;
+    if (dumpPix(d, 320, 240) != art.C_BG) return false;
+    if (dumpPix(d, 639, 479) != art.C_BG) return false;
+    return art.C_BG != 0xFFFF;
+}
+
+// Representative rows preserve every non-space cell; a blank cell stays dark.
+fn tPageTextPreserved() bool {
+    const handle = core.gfxPxOpenMemory(640, 480) catch return false;
+    var sf = core.pxCoreSurface(handle.opaque);
+    var sc: render.Screen = undefined;
+    render.clear(&sc);
+    _ = render_text.put(&sc, 0, 0, "UNDERSANDED  DOCK");
+    _ = render_text.put(&sc, 2, 5, "ROW FIVE TEXT");
+    _ = render_text.put(&sc, 4, 15, "MIDDLE");
+    _ = render_text.put(&sc, 1, 29, "BOTTOM ROW");
+    art.renderPage(&sf, &sc, null);
+    const d = core.gfxPxDump(handle);
+    if (d.len != 640 * 480 * 2) return false;
+
+    const rows = [4]i32{ 0, 5, 15, 29 };
+    var r: usize = 0;
+    while (r < rows.len) : (r += 1) {
+        const row = rows[r];
+        var col: i32 = 0;
+        while (col < @intCast(i32, render.COLS)) : (col += 1) {
+            const c = sc.cells[@intCast(usize, row) * render.COLS
+                + @intCast(usize, col)];
+            if (c != ' ') {
+                if (!pageCellInked(d, col, row)) return false;
+            }
+        }
+    }
+    // A blank cell far from the text stays entirely dark.
+    if (pageCellInked(d, 60, 15)) return false;
+    return true;
+}
+
+// Checksum the page with and without the resident background header band. The
+// band changes only y<16; the dark body (rows 1..29) is byte-identical.
+fn tPageChecksum() bool {
+    var g: def.GameState = undefined;
+    game.newGame(&g);
+    g.screen = def.NAV_DOCK;
+    const st = nav.initState();
+
+    const plain1 = fnv(renderPageDock(&g, &st, null));
+    if (!copyDump(page_a_buf[0..], renderPageDock(&g, &st, null))) return false;
+    const plain2 = fnv(renderPageDock(&g, &st, null));
+    if (plain1 != plain2) return false;
+
+    const zbg = assets.ensureBackgroundZone(g.exp.zone) orelse return false;
+    const band1 = fnv(renderPageDock(&g, &st, zbg));
+    if (!copyDump(page_b_buf[0..], renderPageDock(&g, &st, zbg))) return false;
+    const band2 = fnv(renderPageDock(&g, &st, zbg));
+    if (band1 != band2) return false;
+    if (band1 == plain1) return false;
+
+    var off: usize = @intCast(usize, art.PAGE_TOP_H) * 640 * 2;
+    while (off < page_a_buf.len) : (off += 1) {
+        if (page_a_buf[off] != page_b_buf[off]) return false;
+    }
+    return true;
+}
+
+fn tPageChecksumPinned() bool {
+    var g: def.GameState = undefined;
+    game.newGame(&g);
+    g.screen = def.NAV_DOCK;
+    const st = nav.initState();
+    const plain = fnv(renderPageDock(&g, &st, null));
+    const zbg = assets.ensureBackgroundZone(g.exp.zone) orelse return false;
+    const band = fnv(renderPageDock(&g, &st, zbg));
+    return plain == 0x1f2a4843 and band == 0x3460a780;
+}
+
+fn sliceContains(hay: []const u8, needle: []const u8) bool {
+    if (needle.len == 0) return true;
+    if (needle.len > hay.len) return false;
+    var i: usize = 0;
+    while (i + needle.len <= hay.len) : (i += 1) {
+        if (eq(hay[i .. i + needle.len], needle)) return true;
+    }
+    return false;
+}
+
+// The window loop must route cell screens through the px page renderer and use
+// the resident zone background only for top-level pages.
+fn tPagePathSource() bool {
+    arena = arena_mod.init(arena_buf[0..]);
+    const src = file_mod.readAll(&arena,
+        "examples/z98/undersanded/loop_gfx.zig") catch return false;
+    if (!sliceContains(src, "art.renderPage(")) return false;
+    if (!sliceContains(src, "drawPageFrame")) return false;
+    if (!sliceContains(src, "art.isTopLevelPage")) return false;
+    if (!sliceContains(src, "assets.ensureBackgroundZone")) return false;
+    return true;
+}
+
 pub fn main() void {
     _ = assets.load(ASSETS_DIR);
     report("font_glyph_blit_pitch_pad", tFontGlyphBlit());
@@ -903,6 +1048,11 @@ pub fn main() void {
     report("assets_malformed_v_manifest_falls_back", tMalformedVManifestFallsBack());
     report("score_credits_art_deterministic", tScoreCreditsArtDeterministic());
     report("golden_art_fight_640x480", tGolden());
+    report("page_dark_panel", tPageDarkPanel());
+    report("page_text_preserved", tPageTextPreserved());
+    report("page_checksum_with_without_background", tPageChecksum());
+    report("page_checksum_pinned", tPageChecksumPinned());
+    report("page_path_source_wiring", tPagePathSource());
 
     if (fails != 0) os.exit(1);
     io.write("art_test PASS\n");

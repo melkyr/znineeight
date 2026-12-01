@@ -47,6 +47,17 @@ pub const STATS_X: i32 = 120;
 
 pub const BAR_H: i32 = 24;
 
+// M16/P45 window page path: the 80x30 cell Screen maps 1:1 onto 640x480
+// (8x16 glyphs). Top-level dock/map/node pages show the resident zone
+// background as a 16px header band with a dark body panel; every other page is
+// a full dark panel. All 30 rows are preserved (no reflow).
+pub const PAGE_TOP_H: i32 = 16;
+
+pub fn isTopLevelPage(screen: i32) bool {
+    return screen == def.NAV_DOCK or screen == def.NAV_MAP
+        or screen == def.NAV_NODE or screen == def.NAV_SETTLE;
+}
+
 // Subdue-failure screen shake (§13.1/§31): a deterministic tween sweep that
 // decays to zero. The offset is applied to every art drawing primitive.
 pub const SHAKE_X: i32 = 4;
@@ -277,6 +288,61 @@ pub fn drawText(sf: *px.Surface, x: i32, y: i32, text: []const u8,
         px.pxCoreBlit1bpp(sf, dx + @intCast(i32, i) * GLYPH_W, dy, bits,
             GLYPH_W, GLYPH_H, fg, bg);
     }
+}
+
+// Rightmost non-space column + 1 for row 0; used so the header band stays
+// visible past a short page title rather than being covered by a full dark row.
+fn rowZeroLen(sc: *const render_text.Screen) i32 {
+    var last: i32 = -1;
+    var x: i32 = 0;
+    while (x < @intCast(i32, render.COLS)) : (x += 1) {
+        const c = sc.cells[@intCast(usize, x)];
+        if (c != ' ') last = x;
+    }
+    return last + 1;
+}
+
+// Draw one cell row as 8x16 glyphs at its 1:1 pixel position. `cols` limits how
+// many columns are inked (row 0 over a header band inks only the title span).
+fn drawPageRow(sf: *px.Surface, sc: *const render_text.Screen, row: i32,
+    fg: u16, bg: u16, cols: i32) void {
+    const base = @intCast(usize, row) * render.COLS;
+    const y = row * GLYPH_H;
+    var x: i32 = 0;
+    while (x < cols) : (x += 1) {
+        const c = sc.cells[base + @intCast(usize, x)];
+        const bits = font.glyph(c);
+        px.pxCoreBlit1bpp(sf, x * GLYPH_W, y, bits,
+            GLYPH_W, GLYPH_H, fg, bg);
+    }
+}
+
+// Pure page renderer: an existing 80x30 cell Screen into the 640x480 px
+// surface. A non-null `bg` means a top-level dock/map/node page: the resident
+// zone background is the 16px header band, rows 1..29 sit in the dark body
+// panel, and row 0 is inked over the band. Null `bg` is a full dark panel
+// (journal/help/submenus and the px fallback when no background is resident).
+pub fn renderPage(sf: *px.Surface, sc: *const render_text.Screen,
+    bg: ?*const px.Sprite) void {
+    if (bg) |b| {
+        // Clear first so transparent background pixels cannot expose the
+        // previous frame in the header band; then blit and lay the body panel.
+        px.pxCoreFill(sf, 0, 0, def.SCREEN_W, def.SCREEN_H, C_BG);
+        px.pxCoreBlit(sf, 0, 0, b);
+        px.pxCoreFill(sf, 0, PAGE_TOP_H, def.SCREEN_W,
+            def.SCREEN_H - PAGE_TOP_H, C_BG);
+    } else {
+        px.pxCoreFill(sf, 0, 0, def.SCREEN_W, def.SCREEN_H, C_BG);
+    }
+
+    var row: i32 = 1;
+    while (row < @intCast(i32, render.ROWS)) : (row += 1) {
+        drawPageRow(sf, sc, row, C_TEXT, C_BG, @intCast(i32, render.COLS));
+    }
+
+    var cols0: i32 = @intCast(i32, render.COLS);
+    if (bg != null) cols0 = rowZeroLen(sc);
+    drawPageRow(sf, sc, 0, C_TITLE, C_BG, cols0);
 }
 
 pub fn drawDottedRect(sf: *px.Surface, x: i32, y: i32, w: i32, h: i32,

@@ -120,6 +120,30 @@ fn tCap() bool {
     return p.n == perf.MAX_FRAMES;
 }
 
+// M16/P45: idle wake/frame counters are separate fields and a separate line;
+// the pinned frame-time line stays byte-identical.
+fn tIdleCounters() bool {
+    var p: perf.Perf = undefined;
+    perf.reset(&p);
+    if (p.idle_wakes != 0 or p.frames != 0) return false;
+    perf.addIdleWake(&p);
+    perf.addIdleWake(&p);
+    perf.addFrame(&p);
+    perf.addFrame(&p);
+    perf.addFrame(&p);
+
+    var buf: [128]u8 = undefined;
+    if (!eq(perf.formatIdle(&p, buf[0..]),
+        "perf idle_wakes=2 frames=3")) return false;
+
+    perf.addMs(&p, 4);
+    perf.addMs(&p, 1);
+    perf.addMs(&p, 3);
+    perf.addMs(&p, 2);
+    return eq(perf.format(&p, buf[0..]),
+        "perf frames=4 p50=2ms p95=4ms p99=4ms");
+}
+
 // The pure filter is the one contract both stdin readKey and the window
 // gameplay loop apply: line endings/space ignored, 0/255 end the stream.
 fn filterStream(stream: []const u8, out: []u8) usize {
@@ -231,6 +255,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     report("format_pinned_shape", tFormatShape());
     report("ticks_to_ms_and_sort", tTicksAndSort());
     report("sample_cap", tCap());
+    report("idle_counters_and_perf_line_unchanged", tIdleCounters());
     report("key_filter_parity", tKeyFilterParity());
     report("scripted_walk_dock_map_node_fight_settle_dock", tWalk());
 

@@ -44,6 +44,8 @@ pub const InputEvent = struct {
 
 var g_perf: perf.Perf = undefined;
 var g_perf_buf: [256]u8 = undefined;
+var g_perf_idle_buf: [128]u8 = undefined;
+var g_perf_on: bool = false;
 var g_win: ?*gfx.Gfx = null;
 
 pub fn perfReset() void {
@@ -52,6 +54,11 @@ pub fn perfReset() void {
 
 pub fn perfLine() []const u8 {
     return perf.format(&g_perf, g_perf_buf[0..]);
+}
+
+// Separate M16/P45 line; the frame-time line above is byte-identical.
+pub fn perfIdleLine() []const u8 {
+    return perf.formatIdle(&g_perf, g_perf_idle_buf[0..]);
 }
 
 // gfx key event -> the same input.Key the stdin loops see: printable ASCII,
@@ -113,6 +120,7 @@ fn sampleFrame(perf_on: bool, t0: u64, freq: u64) void {
     if (!perf_on) return;
     const t1 = time.highRes();
     perf.addTicks(&g_perf, t1 - t0, freq);
+    perf.addFrame(&g_perf);
 }
 
 // Wait for one window event. Close, focus transitions and keys are returned;
@@ -127,7 +135,10 @@ fn emptyKey() input.Key {
 
 pub fn nextWindowInput(g: *gfx.Gfx, fight_art: bool) InputEvent {
     while (true) {
-        if (!gfx.gfxWaitEvent(g, IDLE_WAIT_MS)) continue;
+        if (!gfx.gfxWaitEvent(g, IDLE_WAIT_MS)) {
+            if (g_perf_on) perf.addIdleWake(&g_perf);
+            continue;
+        }
         var ev: gfx.Event = undefined;
         if (!gfx.gfxPollEvent(g, &ev)) continue;
         if (ev.kind == .close) {
@@ -204,6 +215,51 @@ fn drawArtFrame(g: *def.GameState, p: *px.Gfx, st: *const nav.NavState,
     return true;
 }
 
+// Resident zone background is a header band only for top-level dock/map/node
+// pages (settle renders as a node page); journal/help/submenus pass null for a
+// full dark panel.
+fn pageBackground(g: *def.GameState, st: *const nav.NavState) ?*const px.Sprite {
+    if (st.help_page != nav.HELP_PAGE_NONE) return null;
+    if (!art.isTopLevelPage(g.screen)) return null;
+    return assets.ensureBackgroundZone(g.exp.zone);
+}
+
+// One lock/fill/blit/present for a whole cell-screen page, replacing 30
+// per-row gfxDrawText cell blits on the px path.
+fn drawPageRaw(p: *px.Gfx, sc: *render.Screen,
+    bg: ?*const px.Sprite) bool {
+    const sf = px.gfxPxLock(p) catch return false;
+    art.renderPage(&sf, sc, bg);
+    px.gfxPxUnlock(p);
+    px.gfxPxPresent(p, 0, 0, 640, 480);
+    return true;
+}
+
+fn drawPageFrame(g: *def.GameState, p: *px.Gfx, st: *const nav.NavState,
+    sc: *render.Screen) bool {
+    return drawPageRaw(p, sc, pageBackground(g, st));
+}
+
+// Boot/menu screens have no zone background; route them through the same dark
+// px page path when px is live, else keep the cell fallback.
+fn drawBootFrame(win: *gfx.Gfx, p_in: ?*px.Gfx, sc: *render.Screen,
+    perf_on: bool) ?*px.Gfx {
+    const freq = time.highResFreq();
+    var t0: u64 = 0;
+    if (perf_on) t0 = time.highRes();
+    var p_opt = p_in;
+    if (p_opt) |p| {
+        if (drawPageRaw(p, sc, null)) {
+            sampleFrame(perf_on, t0, freq);
+            return p_opt;
+        }
+        if (!px.gfxPxRestore(p)) p_opt = null;
+    }
+    blitScreen(win, sc);
+    sampleFrame(perf_on, t0, freq);
+    return p_opt;
+}
+
 // Presentation step for one rendered frame. Returns the (possibly disabled) px
 // handle: a failed lock+restore falls back to cell mode for the rest of the
 // session.
@@ -227,6 +283,17 @@ fn drawScene(win: *gfx.Gfx, g: *def.GameState, p_in: ?*px.Gfx,
     var sc: render.Screen = undefined;
     nav.drawScreen(g, st, &sc);
     if (notice.len > 0) setRow29(&sc, notice);
+
+    // Route cell screens through the px page path when px is live: one
+    // lock/fill/blit/present instead of 30 per-row cell text blits.
+    if (p_opt) |p| {
+        if (drawPageFrame(g, p, st, &sc)) {
+            sampleFrame(perf_on, t0, freq);
+            return p_opt;
+        }
+        if (!px.gfxPxRestore(p)) p_opt = null;
+    }
+
     blitScreen(win, &sc);
     sampleFrame(perf_on, t0, freq);
     return p_opt;
@@ -235,22 +302,24 @@ fn drawScene(win: *gfx.Gfx, g: *def.GameState, p_in: ?*px.Gfx,
 // Boot driver over the shared pure machine. Returns true when the dock is
 // reached; false on quit/close (app then skips navRunGfx).
 pub fn bootGfx(win: *gfx.Gfx, gs: *def.GameState, dir: []const u8,
-    perf_on: bool) bool {
+    perf_on: bool, px0: ?*px.Gfx, px_out: *?*px.Gfx) bool {
     g_win = win;
+    g_perf_on = perf_on;
+    var p_opt = px0;
+    defer px_out.* = p_opt;
     var screen = nav.bootReset(gs, dir);
     var st = nav.initState();
     nav.refreshMenuOptions(&st, dir);
     var pause = pause_flow.init();
-    var pause_drawn = false;
     var sc: render.Screen = undefined;
     var msg: [256]u8 = undefined;
     var msg_len: usize = 0;
     var pause_buf: [64]u8 = undefined;
-    const freq = time.highResFreq();
+    var need_draw = true;
 
     while (true) {
         const paused = pause_flow.isPaused(&pause);
-        if (!paused or !pause_drawn) {
+        if (need_draw) {
             gs.screen = screen;
             nav.bootDraw(gs, &st, screen, &sc);
             if (paused) {
@@ -259,12 +328,9 @@ pub fn bootGfx(win: *gfx.Gfx, gs: *def.GameState, dir: []const u8,
                 setRow29(&sc, msg[0..msg_len]);
             }
 
-            var t0: u64 = 0;
-            if (perf_on) t0 = time.highRes();
-            blitScreen(win, &sc);
-            sampleFrame(perf_on, t0, freq);
+            p_opt = drawBootFrame(win, p_opt, &sc, perf_on);
             if (!paused) msg_len = 0;
-            pause_drawn = paused;
+            need_draw = false;
         }
 
         const in = nextWindowInput(win, false);
@@ -272,17 +338,25 @@ pub fn bootGfx(win: *gfx.Gfx, gs: *def.GameState, dir: []const u8,
         if (in.kind == INPUT_FOCUS_LOST) {
             _ = pause_flow.onFocusLost(&pause);
             audio.ambientStop();
-            pause_drawn = false;
+            need_draw = true;
             continue;
         }
         if (in.kind == INPUT_FOCUS_GAINED) {
+            const plan = pause_flow.focusGainedPlan(p_opt != null);
             pause_flow.onFocusGained(&pause);
+            if (plan.restore_px) {
+                if (p_opt) |p| {
+                    if (!px.gfxPxRestore(p)) p_opt = null;
+                }
+            }
+            if (plan.restore_cell) _ = gfx.gfxCellRestore(win);
+            if (plan.force_repaint) need_draw = true;
             continue;
         }
         if (pause_flow.isPaused(&pause)) {
             if (pause_flow.resumeKey(&pause, @intCast(i32, in.key.ch))) {
                 audio.ambientStart();
-                pause_drawn = false;
+                need_draw = true;
             }
             continue;
         }
@@ -291,6 +365,7 @@ pub fn bootGfx(win: *gfx.Gfx, gs: *def.GameState, dir: []const u8,
         audio.setVolume(options.current.volume);
         msg_len = out.msg_len;
         screen = out.screen;
+        need_draw = true;
         if (out.done) return true;
         if (out.quit) return false;
     }
@@ -300,6 +375,7 @@ pub fn bootGfx(win: *gfx.Gfx, gs: *def.GameState, dir: []const u8,
 // Playable navigation loop with cell screens and the art fight.
 pub fn navRunGfx(g: *def.GameState, px0: ?*px.Gfx, perf_on: bool) void {
     const win = g_win orelse return;
+    g_perf_on = perf_on;
     if (!nav.screenAllowed(g.screen)) {
         g.screen = def.NAV_DOCK;
     }
@@ -309,24 +385,25 @@ pub fn navRunGfx(g: *def.GameState, px0: ?*px.Gfx, perf_on: bool) void {
     const dir = paths.dataDirOrFallback(dir_buf[0..]);
     var st = nav.initState();
     var pause = pause_flow.init();
-    var pause_drawn = false;
     var notice_buf: [256]u8 = undefined;
     var line_buf: [256]u8 = undefined;
     var pause_buf: [64]u8 = undefined;
     var notice_len: usize = 0;
     var quit_armed = false;
     var quit_key = input.Key{ .ch = 0, .code = 0 };
+    var need_draw = true;
 
     while (true) {
         const paused = pause_flow.isPaused(&pause);
-        if (!paused) {
-            audio.update(g);
-            p_opt = drawScene(win, g, p_opt, &st, notice_buf[0..notice_len], perf_on);
-            notice_len = 0;
-            pause_drawn = false;
-        } else if (!pause_drawn) {
-            p_opt = drawScene(win, g, p_opt, &st, pause_flow.pauseText(pause_buf[0..]), perf_on);
-            pause_drawn = true;
+        if (need_draw) {
+            if (!paused) {
+                audio.update(g);
+                p_opt = drawScene(win, g, p_opt, &st, notice_buf[0..notice_len], perf_on);
+                notice_len = 0;
+            } else {
+                p_opt = drawScene(win, g, p_opt, &st, pause_flow.pauseText(pause_buf[0..]), perf_on);
+            }
+            need_draw = false;
         }
 
         const fight_art = g.screen == def.SCREEN_FIGHT;
@@ -335,17 +412,25 @@ pub fn navRunGfx(g: *def.GameState, px0: ?*px.Gfx, perf_on: bool) void {
         if (in.kind == INPUT_FOCUS_LOST) {
             _ = pause_flow.onFocusLost(&pause);
             audio.ambientStop();
-            pause_drawn = false;
+            need_draw = true;
             continue;
         }
         if (in.kind == INPUT_FOCUS_GAINED) {
+            const plan = pause_flow.focusGainedPlan(p_opt != null);
             pause_flow.onFocusGained(&pause);
+            if (plan.restore_px) {
+                if (p_opt) |p| {
+                    if (!px.gfxPxRestore(p)) p_opt = null;
+                }
+            }
+            if (plan.restore_cell) _ = gfx.gfxCellRestore(win);
+            if (plan.force_repaint) need_draw = true;
             continue;
         }
         if (pause_flow.isPaused(&pause)) {
             if (pause_flow.resumeKey(&pause, @intCast(i32, in.key.ch))) {
                 audio.ambientStart();
-                pause_drawn = false;
+                need_draw = true;
             }
             continue;
         }
@@ -358,6 +443,7 @@ pub fn navRunGfx(g: *def.GameState, px0: ?*px.Gfx, perf_on: bool) void {
             continue;
         }
 
+        need_draw = true;
         if (quit_armed) {
             quit_armed = false;
             const it = nav.navIntercept(g, &st, dir, quit_key, key);

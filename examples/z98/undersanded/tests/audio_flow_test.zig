@@ -152,6 +152,42 @@ fn tAmbientSingleStart() bool {
     return true;
 }
 
+// M16/P45: one-shot failure gate (device open, WAV load, play each log once).
+fn tOneShotFailureSeam() bool {
+    var logged = false;
+    if (!flow.firstFailure(&logged)) return false;
+    if (!logged) return false;
+    if (flow.firstFailure(&logged)) return false;
+    if (flow.firstFailure(&logged)) return false;
+    return logged;
+}
+
+fn srcHas(path: []const u8, needle: []const u8) bool {
+    const s = readFile(path) orelse return false;
+    return contains(s, needle);
+}
+
+// M16/P45: audioOpen takes the real window handle and audio.zig logs the three
+// failure categories through persist with the one-shot gate.
+fn tAudioOpenWindowSource() bool {
+    const STD_AUDIO = "sf/src/std_audio.zig";
+    if (!srcHas(STD_AUDIO, "pub fn audioOpen(window: *void) ?*Audio")) return false;
+    if (!srcHas(STD_AUDIO, "pal.staticOpen(window, &g_audio_state.st)")) return false;
+
+    const AUDIO = "examples/z98/undersanded/audio.zig";
+    if (!srcHas(AUDIO, "std_audio.audioOpen(window)")) return false;
+    if (!srcHas(AUDIO, "persist.logError")) return false;
+    if (!srcHas(AUDIO, "flow.firstFailure")) return false;
+    if (!srcHas(AUDIO, "g_logged_open")) return false;
+    if (!srcHas(AUDIO, "g_logged_load")) return false;
+    if (!srcHas(AUDIO, "g_logged_play")) return false;
+    if (!srcHas(AUDIO, "play failed")) return false;
+
+    const APP = "examples/z98/undersanded/app.zig";
+    if (!srcHas(APP, "gfx.gfxNativeState(g).hwnd")) return false;
+    return srcHas(APP, "audio.start(exe_dir, writable_dir,");
+}
+
 fn tPurePathRaisesBitsOnly() bool {
     var si: usize = 0;
     while (si < SOURCES.len) : (si += 1) {
@@ -170,6 +206,8 @@ pub fn main() void {
     report("hit_slot_rotation_0_1", tHitRotation());
     report("hit_slot_not_rotated_by_non_hit", tNonHitDoesNotRotate());
     report("ambient_single_start", tAmbientSingleStart());
+    report("one_shot_failure_seam", tOneShotFailureSeam());
+    report("audio_open_window_and_failure_log_source", tAudioOpenWindowSource());
     report("pure_path_no_audio_calls", tPurePathRaisesBitsOnly());
 
     if (fails != 0) os.exit(1);

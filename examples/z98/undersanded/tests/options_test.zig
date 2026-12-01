@@ -286,7 +286,7 @@ fn tVolumeAppliedAfterAudioOpen() bool {
     const src = file_mod.readAll(&arena, AUDIO_SRC) catch return false;
     if (contains(src, "audioSetVolume(100)")) return false;
     if (!contains(src, "std_audio.audioSetVolume(options.current.volume)")) return false;
-    const open_at = indexOf(src, "audioOpen()");
+    const open_at = indexOf(src, "audioOpen(");
     const vol_at = indexOf(src, "audioSetVolume(options.current.volume)");
     const load_at = indexOf(src, "loadCue(exe_dir, \"ambient.wav\")");
     if (open_at < 0 or vol_at < 0 or load_at < 0) return false;
