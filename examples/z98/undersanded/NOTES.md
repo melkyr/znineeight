@@ -4757,7 +4757,7 @@ These are hardware-polish defects, not content or gameplay changes. Task 3a is
 inserted after Task 3 and must pass before Task 4 crash UX / Task 5 manual+CD /
 Task 6 operator session / Task 7 ship.
 
-**Task 3a binding repair:**
+**Task 3a binding repair (P45; P46 rework supersedes):**
 
 1. Force `THEME_DARK` for the game window after `gfxOpen`. Render top-level
    dock/map/node pages with the resident zone background where practical and a
@@ -4772,9 +4772,56 @@ Task 6 operator session / Task 7 ship.
    including the pause overlay. Do not auto-resume audio.
 4. Pass the real window HWND to `audioOpen`/`SetCooperativeLevel`; log
    device-open/WAV-load/play failures once. Verify ambient + one cue on
-   hardware. No WAV/audio-data changes.
+   hardware.
 5. Operator rerun records idle CPU, transition latency, dark-page consistency,
    minimize/restore, and audible ambient/cue. Task 3 is PASS only after this
    rerun.
 
-No save-format, RNG, phase, gameplay, or audio-data change.
+## M16 Task 3a rework (P46, user-authorized)
+
+The second hardware pass (kit rebuilt from first Task 3a code) showed:
+
+- The zone background is only a **16 px header**; the body from y=16 is filled
+  with near-black `C_BG=0x0861`, so the background is effectively hidden.
+- Lag is **overall**, not fight-only: every key has a perceptible delay.
+  Current pipeline is all-at-once: game state updates, then one full page/fight
+  frame is built and presented; audio is consumed before that draw.
+- WAV analysis: ambient RMS 5792/32768, peak 22937; hit/subdue/kill/bosskill
+  are non-zero too. `errors.log` had no audio failures, so open/load/play
+  succeeded. Ambient is too quiet/drone-like or masked; expected cues are
+  ambient loop, hit, subdue, kill, bosskill (kill/bosskill only on outcomes).
+- `render_art` already tracks dirty rects and `renderScreen(full=false)` exists,
+  but `loop_gfx` always requests full and presents full. Page path redraws all
+  30 rows (~2,400 per-cell glyph calls). Fight path re-renders full art and
+  presents full every action.
+
+**P46 binding rework (supersedes first Task 3a pass; review waits):**
+
+1. **Option A presentation.** Top-level dock/map/node: full-screen resident
+   zone background; no opaque full-body text box; transparent glyphs with a
+   dark 1px shadow/wash for readability. Journal/help/submenus keep solid dark
+   readable panels. Cell fallback remains for `<16bpp`/px failure.
+2. **Dirty-first/progressive frame job.** On input, first present a cheap
+   feedback region (row 29/status, pressed button/key, caret/selection, or
+   title). Then render only dirty page rows / fight widgets. Full-page
+   transitions stage background/title/footer first, then body rows in bounded
+   chunks while polling input; a new key cancels/restarts the job. Never block
+   input behind the full frame.
+3. **Fight dirty render.** First fight frame full; after that use
+   `renderScreen(full=false)` + `dirtyRects`, present only changed rects. Boss
+   sprite only on phase/variant change; bars/log/buttons dirty as they change.
+   Page path diffs the 80×30 Screen rows and presents dirty bands.
+4. **Batched text.** Add a pure glyph-run helper (one call per row/run) so a
+   full page is not ~2,400 per-cell calls; route page/art text through it
+   without changing terminal output.
+5. **Perf split.** `--perf` gains separate page text, art paint, dirty present,
+   full present fields; the existing `perf frames=...` line and its golden stay
+   byte-identical. Target input-to-first-pixel <100 ms and idle CPU 0–5%.
+6. **Audio.** Keep real HWND and one-shot failure logs; add one ambient-start
+   success log. Replace **only** `assets/audio/ambient.wav` with a
+   CC0/public-domain track (URL, license, SHA256 recorded). Other WAVs/audio
+   data unchanged. Verify ambient + hit + Kill on hardware.
+
+No save-format, RNG, phase, gameplay, or other audio-data change. The first
+Task 3a commit is a superseded implementation pass; Task 3a review happens only
+after this rework, full gate, kit rebuild, and operator rerun.
