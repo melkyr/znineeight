@@ -4611,3 +4611,29 @@ The `--perf` p50/p95/p99 evidence path exists (`README`, `loop_gfx`), matching
 2 explicitly adds it, so it is planned work, not a scope gap. `release/` and
 `manual/` do not exist at HEAD; Task 2 creates them, so their absence is
 expected. The native-tier vs operator-hardware split matches spec §26/§34.
+
+### M16 hardware-first reorder (user-authorized, P44)
+
+The M16 plan is reordered so the real Win9x build is proven before any ship
+artifacts. This supersedes the task order above; the five amendment findings
+remain applicable where they touch later tasks.
+
+**New order.** Task 0 preflight; Task 1 generate the git-ignored
+`lin_bin/undersanded_m16_kit/`; Task 2 operator OWC/MSVC compile gate; Task 3
+operator launch/play gate; only then Task 4 crash UX, Task 5 manual/release,
+Task 6 full operator session, Task 7 ship tier/close.
+
+**Kit gate.** The kit carries emitted C/H, support/runtime files, generated
+OWC/MSVC build scripts plus wrappers for `user32`/`gdi32`/`winmm` and the GUI
+subsystem, `data.z98`, `sample.txt`, `assets/assets.man`, `assets/out/*.zsp`,
+all five `assets/audio/*.wav`, and README. OWC 1.9 static-CRT and MSVC 6
+static-CRT are both attempted; at least one must produce `under.exe`. Both
+failing, or any launch/play failure, is a HARD STOP. No crash/manual/release/
+CD/tier work before the hardware gate passes.
+
+**Resolved amendments.** Manual is pages 1–9 + Legends. Exact static import
+set is KERNEL32/USER32/GDI32/WINMM; WINMM is the static `waveOut*` fallback,
+and static DDRAW/DSOUND stay rejected. The CD fallback path must be shown once
+in `under.exe` at Task 5. `tier_m16_ship.sh` nests `tier_m15_balance.sh` and
+requires the M15/M14/M13/M12/M10.1/M10/M13_SIM summaries. The ship tier uses a
+dedicated strict import assertion; the shared 9x profile is not rewritten.

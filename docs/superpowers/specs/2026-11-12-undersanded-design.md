@@ -25,7 +25,7 @@ Z98 is a self-hosted language targeting Win98-era PE32 binaries. The compiler ha
 - A **demo-complete gate at M11**: Tier-1 content (17 creatures + 2 flex), the full boss loop, score screen — shippable as a demo of the whole game, smaller.
 - Every milestone self-contained and **testable in isolation** (fight core testable in text mode; audio testable alone; calendar testable alone; etc.).
 - Schemas and module capacities sized for the **full game from milestone 1** — no retrofit of capacities (Z98 has no generics; retrofit is pain).
-- Ship on real Win98SE hardware within budget: ≤8 MB working set, no-CRT PE32, imports limited to GDI32/USER32/KERNEL32 + dynamically loaded ddraw/dsound.
+- Ship on real Win98SE hardware within budget: ≤8 MB working set, no-CRT PE32, imports limited to GDI32/USER32/KERNEL32/WINMM + dynamically loaded ddraw/dsound.
 
 ### 0.4 Non-goals
 
@@ -1053,7 +1053,7 @@ Z4 (Kelp Basin, T2 commons+named) · Z5 (The Shelf, T2 rares) · Z6 (Wreck Line,
 | OS | Win98SE / ME, PE32, **no-CRT** |
 | Graphics | DirectDraw7, **windowed** (`DDSCL_NORMAL`) |
 | Logical resolution | 640×480 |
-| Imports allowed | `GDI32`, `USER32`, `KERNEL32` only; `ddraw.dll` loaded dynamically |
+| Imports allowed | `GDI32`, `USER32`, `KERNEL32`, `WINMM` (static `waveOut*` fallback); `ddraw.dll`/`dsound.dll` loaded dynamically |
 | Audio | DirectSound, loaded dynamically |
 | RAM floor | 64 MB; target working set ≤ 8 MB |
 | Concurrency | single-threaded, no event loop, no preemption |
@@ -2006,9 +2006,9 @@ The delivery spine. Each milestone is self-contained, testable in isolation, and
 | **M13.1** | Playability & balance | Prepared-player sim policy (row counter tool, kill/subdue, Shell/Brine, Phasing, Lure/Sonar/Hook/Shield), prepared gate; no creature/mechanic cut. Residual rows go to a STOP-present proposal; content/stat changes or counterplay additions only after approval | Prepared gate passes all 33 rows + boss; bar-switch checked only for subdue/flee; mechanics and roster intact; no save/RNG/phase/audio change |
 | **M14** | T2–T4 assets | 33 recolor V rows (ids 20–52) + `bg_z4`–`bg_z8`; no new bases/overlays; exact ledger 31 A / 45 V / 1 F; 48 recolor LUTs = 45 V + 3 paint | Full-game resident budget + disk budget met; one-resident background verified; style set holds |
 | **M15** | Full-game balance pass | Normal-route simulator; CASUAL 16/16 completed 100%; boat-T3 median 562.5 d (253–1387), 100% median 1956 d (1402–7155); AGGRESSIVE report-only; per-zone telemetry; material income; boss rerun | 100% proven on CASUAL seeds 0–15; normal-route metrics recorded; no dead days; every material 1–7 positive; S3 target recorded (562.5 d / 1956 d); M14 regression green |
-| **M16** | Win98 validation + ship | Real hardware 64 MB, crash UX (3 files) incl. deliberate-trap-on-hardware item, manual HTML, CD layout (DX7 runtime prerequisite stated), imports = exact KERNEL32/USER32/GDI32 set, 256-colour desktop fallback item | Full loop completable on Win98SE / 64 MB; no crash dumps in operator session; CD ready |
+| **M16** | Win98 hardware bring-up + ship | Hardware-first: generated `lin_bin/undersanded_m16_kit/`, OWC 1.9/MSVC 6 static-CRT compile, operator launch/play on real Win98SE/64 MB; then crash UX (3 files), manual HTML pages 1–9 + Legends, CD layout/DX7, imports exact KERNEL32/USER32/GDI32/WINMM, 256-colour fallback | Kit compiles and runs on Win98SE/64 MB first; full loop completable; crash trio proven; CD ready |
 
-**Ordering:** M2–M3 are the design proof — nothing downstream starts until the sim gate passes. M4–M8 are terminal-mode only. M9–M10 build art. M11 is the demo. M12 may overlap M13. **M13.1 sits between M13 content and M13's final tier/Task 6**; M15 needs M13+M13.1+M14. M16 last.
+**Ordering:** M2–M3 are the design proof — nothing downstream starts until the sim gate passes. M4–M8 are terminal-mode only. M9–M10 build art. M11 is the demo. M12 may overlap M13. **M13.1 sits between M13 content and M13's final tier/Task 6**; M15 needs M13+M13.1+M14. **M16 is hardware-first:** OWC/MSVC compile + launch/play on real Win98SE before crash/manual/release/CD work.
 
 **Regression rule:** every milestone's gates keep passing in CI for all later milestones (z9edit goldens, replay goldens, save round-trip, sim thresholds).
 
@@ -2118,6 +2118,7 @@ The delivery spine. Each milestone is self-contained, testable in isolation, and
 | P41 | **M15 target-rotation ruling (user-authorized):** target selection uses missing-journal defs: if a missing def is available in an eligible Z1–Z8 with positive opportunity, choose such a zone with the fewest recorded encounters for that zone and current phase (rotate by `zone+phase`, never by zone total; do not camp one rare phase). If none, target needed upgrade/tool drops, then cost order. Blocked missing-def zones prioritize the parts/tools that raise the safety band. Boss readiness unchanged. No gameplay/data change. |
 | P42 | **M15 normal-route ruling (user-authorized B):** M15 no longer proves 100% completion. It measures normal-route economy/pacing/S3/fights/boss with AGGRESSIVE; CASUAL is report-only. 100% remains theoretically possible and is documented as unproven. S3 is median days-to-boat-T3; cosmetics and boss are reported separately. No completion gate. |
 | P43 | **M15 measured-result ruling (user-authorized):** CASUAL 16/16 seeds completed 100%; boat-T3 median 562.5 days (253–1387), 100% median 1956 days. These measured medians are the S3 baseline and supersede the §17 fast-run estimates as gates. AGGRESSIVE is report-only (0/16 boat T3; policy limitation). The four over-LOC files are split rather than grandfathered. |
+| P44 | **M16 hardware-first ruling (user-authorized):** M16 first proves the real Win9x build. Generate a git-ignored `lin_bin/undersanded_m16_kit/` containing emitted C, support files, `data.z98`, `sample.txt`, assets + all five WAVs, and OWC/MSVC6 static-CRT scripts. Operator compiles with OWC 1.9 and/or MSVC 6; at least one must produce `under.exe`, then launch/play on Win98SE/64 MB. Both failing or launch failure = HARD STOP; no crash/manual/release/CD/tier work before that pass. Final imports = `KERNEL32`/`USER32`/`GDI32`/**`WINMM`** (WINMM static `waveOut*` fallback; no static DDRAW/DSOUND); manual pages 1–9 + Legends; ship tier nests `tier_m15_balance.sh`. |
 | D9 | Manual save; prompt on quit; blocked mid-fight only (travel instantaneous, no persistent in-transit state); no autosave |
 | D10 | **Commons auto-roll silently; modal for rare/named only** |
 | D11 | **Dialog = Attempt / Fight on / Cancel; F and Esc identical, both set the flag** |

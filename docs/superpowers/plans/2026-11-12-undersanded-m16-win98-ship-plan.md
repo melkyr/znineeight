@@ -1,58 +1,96 @@
-# undersanded M16 — Win98 validation + ship — Implementation Plan
+# undersanded M16 — Win98 hardware bring-up + ship — Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Ship-ready *Undersanded* on real Windows 98SE hardware at the 64 MB floor: full loop completable, crash UX proven (3 files), manual + CD laid out, imports clean — the project's definition of done.
+**Goal:** Prove the game **compiles and runs on real Windows 98SE hardware first**, then ship: crash UX proven, manual + CD laid out, imports clean.
 
-**Architecture:** Release candidate = `under.exe` + `undtool.exe` + `data.z98` + `assets/` (loose `.ZSP`) + `manual/` (HTML 4.0, same content as embedded pages) + `README`. Operator validation session on real hardware against the spec §34 manual row; crash paths exercised with deliberate traps; final import + budget audit.
+**Architecture:** Hardware-first. Build a git-ignored `lin_bin/undersanded_m16_kit/` containing the emitted C, required support files, `data.z98`, assets/audio, `sample.txt`, and OWC/MSVC6 static-CRT build scripts. The operator compiles and launches on the P4/Win98 box; only after that gate passes do the crash probe, manual, release/CD staging, full session, and ship tier run.
 
-**Tech Stack:** Everything already built; `check_win9x_imports.sh <exe> 9x`; `std.debug` crash trio (§33).
+**Tech Stack:** Z98 `-osw` emission; OpenWatcom 1.9 static-CRT (`build_owc_crt.bat`), MSVC 6 static-CRT (`build_target_crt.bat`), MinGW CRT fallback; `check_win9x_imports.sh`; `std.debug` crash trio (§33).
 
-**Spec:** `docs/superpowers/specs/2026-11-12-undersanded-design.md` §22 (constraints), §32 (data dir on CD install), §33 (crash: `crash.dmp` registers / `crash.log` pre-allocated backtrace / `crashstate.dat` best-effort), §34 (Win98 fidelity row = manual), §35 (budgets: ≤8 MB working set, ≤8 ms dirty frame), §36 (M16 row), §40 (ship checklist).
+**Spec:** `docs/superpowers/specs/2026-11-12-undersanded-design.md` §22 (constraints/imports), §32 (CD data dir), §33 (crash files), §34 (operator hardware row), §35 (budgets), §36 (M16 row), §38 P44, §40 (ship checklist).
 
 **Sequence:** PREVIOUS: `2026-11-12-undersanded-m15-balance-plan.md`. NEXT: none — project complete.
 
 ## Global Constraints
 
-**Test model (spec §26, binding):** tiers run natively — `undtool.nix` (COMMAND.COM-analogue console) + native test drivers are the FAST gate; Wine/DD7/DSound probes are SLOW evidence only, never the gate; operator hardware is M16-only. Logic goldens must be runnable in CI without Wine.
+**HARDWARE-FIRST GATE (binding).** Tasks 4–7 must not start until Task 2 (compile) and Task 3 (launch/play) are recorded as PASS on real Win98SE hardware. Compile or launch failure is a **HARD STOP**: capture exact errors, fix the compiler/kit, retry. Producing crash/manual/CD/tier artifacts before the hardware build works is forbidden.
 
-As prior. Manual gates are **operator-attested** (record evidence in NOTES.md): full loop on Win98SE / 64 MB; no crash dumps during normal play; ambient audio gapless on real hardware (§31); focus loss pauses + silences on real hardware. CD scenario must exercise the §32 writability fallback (run from read-only medium → saves in `C:\WINDOWS\TEMP\UNDERSAN\`, path shown once). Fatal/non-fatal copy exactly §33. All tiers green on the RC (regression rule).
+**Kit location.** `lin_bin/undersanded_m16_kit/` (git-ignored). The generator script is committed; generated C, exes, logs, and local evidence are not. The kit must contain:
+- emitted C/H for the GUI entry (`under.exe`) and, optionally, the CUI `undtool.exe`;
+- compiler-generated `build_owc_crt.bat` / `build_target_crt.bat` plus the kit wrappers needed to link `user32`, `gdi32`, `winmm` and the GUI subsystem;
+- `data.z98`, `sample.txt`, `assets/assets.man`, `assets/out/*.zsp`, `assets/audio/{ambient,hit,subdue,kill,bosskill}.wav`;
+- `README.txt` with exact OWC/MSVC commands, expected output, and the DX7 runtime prerequisite.
+
+**Build-tool gate.** OWC 1.9 static-CRT (`build_owc_crt.bat`) and MSVC 6 static-CRT (`build_target_crt.bat`) are both attempted. At least one must compile and launch; if both fail, **STOP**. GUI no-CRT OWC is unsupported; use static CRT.
+
+**Imports.** Final exact set is `KERNEL32`, `USER32`, `GDI32`, **`WINMM`**. `WINMM` is the static `waveOut*` fallback; DirectDraw/DirectSound stay dynamically loaded. Static `DDRAW.DLL`/`DSOUND.DLL` are rejected. `MsgWaitForMultipleObjectsEx` must remain in USER32; verify, do not re-add.
+
+**Manual.** HTML 4.0 pages **1–9** + Legends, diffed against embedded `manual.1..9` and `legend.1..5`.
+
+**Test model (spec §26, binding):** native tiers are the FAST gate; Wine/DD7/DSound probes are SLOW evidence only; operator hardware is the M16 gate. Logic goldens must run without Wine.
+
+**Regression.** Task 0 records `TIER_M15 PASS 40/0` as baseline. `tier_m16_ship.sh` nests `tier_m15_balance.sh` and requires TIER_M15 PASS plus nested M14/M13/M12/M10.1/M10/M13_SIM summaries.
+
+**Release candidate.** `release/under.exe`, `release/undtool.exe`, `release/data.z98`, `release/sample.txt`, `release/assets/assets.man`, `release/assets/out/*.zsp`, `release/assets/audio/*.wav`, `release/manual/*.html`, `release/README`.
+
+**No changes** to save format, RNG semantics, phase rules, gameplay, or audio data during M16. Only the crash UX delta, manual/release files, kit generator, and ship tier.
 
 ## File Structure
 
-- `examples/z98/undersanded/release/` — RC staging (exes, `data.z98`, `assets/out/*.zsp`, `assets.man`, `manual/*.html`, README).
-- `examples/z98/undersanded/manual/` — HTML 4.0, one mechanic per page + Legends (content = the embedded `[text]` pages, republished).
-- `examples/z98/undersanded/tests/tier_m16_ship.sh`, `tests/crash_probe.zig` (deliberate trap fixture).
+- `examples/z98/undersanded/tests/prepare_m16_kit.sh` — generate/verify the hardware kit.
+- `lin_bin/undersanded_m16_kit/` — git-ignored operator kit (Task 1).
+- `examples/z98/undersanded/release/` — RC staging (Task 5).
+- `examples/z98/undersanded/manual/` — HTML 4.0 pages 1–9 + Legends (Task 5).
+- `examples/z98/undersanded/tests/tier_m16_ship.sh`, `tests/crash_probe.zig` — ship tier + deliberate trap (Tasks 4/7).
 
 ## Review Focus
 
-- Crash files that don't appear (trap handler faulting inside itself; buffered stdout lost) → `@stderrWrite` + pre-allocated backtrace verified by the deliberate-trap probe on real hardware.
-- CD fallback untested (the path most likely to break on real installs) → read-only-medium run is a mandatory session item.
-- Working-set drift >8 MB on 64 MB hardware (ambient + assets resident) → `measure_rss.sh` is a **host/Wine proxy (evidence only — Wine RSS is recorded, not gated, z9gb `tests/measure_rss.sh` precedent; Win98 has no such tool)**; the real gate is **operator attestation via System Monitor** (recorded reading + screenshot in NOTES.md).
-- Import creep in the final link (audit both exes after last-mile edits) → **strict import assertion: both exes import EXACTLY KERNEL32/USER32/GDI32** (ddraw/dsound via dynamic load only; `check_win9x_imports.sh` 9x mode whitelists DDRAW/WINMM/WSOCK32 — too weak, assert the exact set, z9edit `tier_edit_gui.sh` precedent). Whitelist amendment + operator sign-off for `MsgWaitForMultipleObjectsEx` (G4) in the check script's USER32 list.
-- Manual/embedded copy divergence (two sources of truth) → diff test: HTML text vs `[text]` section content.
+- Kit missing a runtime-required file (`sample.txt`, WAVs, manifest, `.ZSP`) → launch dies before dock; Task 1 must pin the full staged set, not only exes.
+- OWC/MSVC compile fails despite Linux/mingw evidence → hardware gate is the only proof; do not substitute cross-compilation.
+- Crash probe faults inside its own handler or loses buffered output → pre-allocated backtrace + `@stderrWrite`; prove on hardware.
+- Import creep or impossible exact-set claim → exact KERNEL32/USER32/GDI32/WINMM; no static DDRAW/DSOUND; strict check in the ship tier.
+- CD fallback path never shown → implement once in `under.exe` or explicitly amend spec/evidence.
 
 ---
 
 ### Task 0: Preflight
 
-- [ ] Freeze RC scope in NOTES.md: every tier green (M1–M15), git clean, known-issues list empty or explicitly waived.
+- [ ] Re-run `TIER_M15 PASS 40/0`; record baseline, compiler md5, git state.
+- [ ] Freeze hardware-first order, kit contents, import set, manual pages 1–9, RC layout, and operator evidence shapes in NOTES.
+- [ ] Commit `example(undersanded): M16 preflight`.
 
-### Task 1: Crash UX (`crash_probe.zig` + §33 paths)
+### Task 1: Win9x hardware kit
 
-- [ ] Deliberate trap fixture: overflow/OOB under `-fsafe` writes `crash.dmp` (registers via `writeCoreDump`) + `crash.log` (pre-allocated backtrace buffer) + best-effort `crashstate.dat` (skipped if arena poisoned); then error screen copy "The game has crashed. A crash file has been written. Please report it." Test asserts all three files' shapes (crash.dmp names per §33 line format). Commit `example(undersanded): crash UX probe`.
+- [ ] Add `tests/prepare_m16_kit.sh`: emit `-osw` C for `under.exe` (and optional `undtool.exe`), copy the generated build scripts/support files, `data.z98`, `sample.txt`, assets (manifest, `.zsp`, all five WAVs), and write `README.txt`. Output to `lin_bin/undersanded_m16_kit/`. Linux/mingw compile is evidence only, not the gate.
+- [ ] Verify kit completeness and compile the emitted C with the mingw fallback; record result. Commit `example(undersanded): Win9x hardware kit`.
 
-### Task 2: Manual HTML + release staging
+### Task 2: Operator compile gate (real hardware)
 
-- [ ] Generate `manual/*.html` (HTML 4.0, numbered pages 1–8 + Legends) from the embedded `[text]` content; diff test vs embedded. Stage RC in `release/` (art + terminal entry points, assets, manifest) + **CD image layout**: install steps, `manual/`, `README` with **DX7 runtime prerequisite statement** (98SE ships DX6a; IDirectDraw7 needs DX7), optional DX7 redist folder. `tier_m16_ship.sh`: full CI battery green on staged build + imports clean + budget audit (§35) + manual diff. Commit `example(undersanded): manual + release staging`.
+- [ ] On Win98SE/P4, run `build_owc_crt.bat`; then `build_target_crt.bat` if OWC fails. Capture exact commands, errors, and produced exe. At least one must produce `under.exe`; both failing is a HARD STOP.
+- [ ] Record operator evidence in NOTES. Commit `docs(undersanded): M16 hardware compile record`.
 
-### Task 3: Win98SE operator session (manual gate)
+### Task 3: Operator launch/play gate (real hardware)
 
-- [ ] On real hardware (64 MB): install to HDD; full loop fresh → … → boss kill → score → continue; **CD-scenario run** (read-only medium: fallback dir + path shown once); alt-tab pause/silence; ambient gapless; save/restore across reboot; idle CPU 0% (gfxWaitEvent); working set ≤8 MB (System Monitor attestation; host `measure_rss.sh` proxy recorded alongside); no crash dumps in normal play; **deliberate trap on hardware** → crash trio files written + error screen shows (SEH behavior ≠ Wine — mandatory item); **256-colour desktop** → art mode refused, terminal fallback with logged reason; **DX7 runtime prerequisite** present/redist noted on CD; **2nd-save + multi-save regression on FAT32** (the MoveFileA `.bak` bug class — saves 2, 3, 4 must all succeed); **soak**: ≥1 h idle + repeated save/restore. **Perf ≤8 ms dirty frame (§35):** consume the `--perf` log (toggle → frame-timing percentiles in errors.log) for the measurement/waiver on the 64 MB box — operator records numbers or signs an explicit waiver. Record **each item as attested evidence with artifact shape** (screenshot / pasted file contents / pasted log lines) in NOTES.md. Commit `docs(undersanded): M16 operator session record`.
+- [ ] Launch the hardware-built `under.exe`: fresh boot, dock, map, travel, one fight, save/restore, exit. Any crash or launch failure is a HARD STOP; no release work.
+- [ ] Record evidence. Commit `docs(undersanded): M16 hardware play record`.
 
-### Task 4: `tier_m16_ship.sh` + close
+### Task 4: Crash UX (`crash_probe.zig` + §33 paths)
 
-- [ ] Update `scripts/win32_cross/check_win9x_imports.sh` to the strict exact-set check for both exes (KERNEL32/USER32/GDI32 only; DDRAW/WINMM/WSOCK32 rejected) and add `MsgWaitForMultipleObjectsEx` to the USER32 allow-list; record operator sign-off in NOTES.md.
-- [ ] Tier: Task 1–2 tests + RC battery + manual diff + imports + budgets. Gate report: full loop completable on Win98SE/64 MB; CD ready. Final commit `release(undersanded): ship candidate` + project retrospective line in NOTES.md (what the M2 three questions and M15 numbers settled). STOP-present for final sign-off.
+- [ ] Deliberate trap fixture: overflow/OOB under `-fsafe` writes `crash.dmp`, `crash.log`, best-effort `crashstate.dat`; error screen copy *"The game has crashed. A crash file has been written. Please report it."* Test asserts all three shapes. Commit `example(undersanded): crash UX probe`.
 
-**Gate (project done):** full loop on Win98SE / 64 MB; crash trio proven; manual + CD ready; all milestones' gates green on the RC.
+### Task 5: Manual HTML + release staging
+
+- [ ] Generate `manual/*.html` pages **1–9 + Legends** from embedded text; diff test vs `manual.1..9` + `legend.1..5`.
+- [ ] Stage the exact RC layout, including `sample.txt`, WAVs, manifest, `.ZSP`; implement the CD read-only fallback path shown once; add CD layout, README, DX7 prerequisite. Commit `example(undersanded): manual + release staging`.
+
+### Task 6: Win98SE operator session (manual gate)
+
+- [ ] On real hardware 64 MB: full loop fresh → boss → score → continue; CD read-only run; alt-tab pause/silence; ambient gapless; save/restore across reboot; idle CPU; working set; deliberate trap; 256-colour desktop; DX7 prerequisite; 2nd/3rd/4th save on FAT32; ≥1 h soak; `--perf` numbers or explicit waiver. Record every item as attested evidence. Commit `docs(undersanded): M16 operator session record`.
+
+### Task 7: `tier_m16_ship.sh` + close
+
+- [ ] Add a dedicated strict import assertion for both exes: exactly KERNEL32/USER32/GDI32/WINMM; reject static DDRAW/DSOUND. Do not rewrite the shared 9x profile. Verify `MsgWaitForMultipleObjectsEx` already allowed.
+- [ ] Tier: Task 1 kit checks + Task 4–5 tests + staged RC battery + manual diff + imports + budgets + nested `tier_m15_balance.sh`. Gate report: full loop on Win98SE/64 MB; CD ready. Final commit `release(undersanded): ship candidate` + retrospective in NOTES. STOP-present for final sign-off.
+
+**Gate (project done):** hardware kit compiles and runs on Win98SE/64 MB first; full loop completes; crash trio proven; manual + CD ready; all tiers green on the RC.
