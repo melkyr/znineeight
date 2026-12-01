@@ -20,15 +20,15 @@ pub const ZONE_IS_BOSS = fallback.ZONE_IS_BOSS;
 pub const EMPTY = fallback.EMPTY;
 
 pub fn fallbackRows(zone: i32, phase: i32) []const def.EncounterRow {
-    if (zone < 0 or zone >= @intCast(i32, def.MAX_ZONES)) return EMPTY[0..];
-    if (phase < 0 or phase > 1) return EMPTY[0..];
+    if (zone < 0 or zone >= @intCast(i32, def.MAX_ZONES)) return EMPTY[0..0];
+    if (phase < 0 or phase > 1) return EMPTY[0..0];
     return fallback.ENCOUNTERS[@intCast(usize, zone)][@intCast(usize, phase)];
 }
 
 pub fn rows(zone: i32, phase: i32) []const def.EncounterRow {
     if (def.content_override) |t| {
         if (zone < 0 or zone >= def.MAX_ZONES or phase < 0 or phase > 1) {
-            return EMPTY[0..];
+            return EMPTY[0..0];
         }
         const ci: usize = @intCast(usize, zone) * 2 + @intCast(usize, phase);
         const base: usize = @intCast(usize, zone) * 2 * def.MAX_ENCOUNTER +

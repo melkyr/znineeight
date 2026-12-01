@@ -389,7 +389,7 @@ pub fn emit(t: *const def.Tables, out: *buf_mod.Buf) void {
     }
     put(out, " };\n\n");
 
-    put(out, "pub const EMPTY = [0]def.EncounterRow{};\n\n");
+    put(out, "pub const EMPTY = [1]def.EncounterRow{ def.EncounterRow{ .def_index = 0, .weight = 0 } };\n\n");
 
     var name_buf: [16]u8 = undefined;
     var z: usize = 0;
@@ -412,7 +412,7 @@ pub fn emit(t: *const def.Tables, out: *buf_mod.Buf) void {
             if (ph != 0) put(out, ", ");
             const n = encCount(t, z, ph);
             if (n == 0) {
-                put(out, "EMPTY[0..]");
+                put(out, "EMPTY[0..0]");
             } else {
                 put(out, encName(z, ph, name_buf[0..]));
                 put(out, "[0..]");

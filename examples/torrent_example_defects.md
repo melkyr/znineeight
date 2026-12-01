@@ -3,9 +3,9 @@
 Tracks only **open** compiler defects found while building the example programs.
 Fixed defects and closed investigations were removed at Phase 2.5 Task 6
 (2026-10-29); their history lives in git and the SDD reports. IDs are stable —
-deleted numbers are not reused. Next free slot: **D28**.
+deleted numbers are not reused. Next free slot: **D29**.
 
-Open: **D16, D17, D18, D19, D20, D21, D22, D23, D24, D25, D26**.
+Open: **D16, D17, D18, D19, D20, D21, D22, D23, D24, D25, D26, D28**.
 
 _(Add new entries at the next free slot as they are found; entries are doc-only
 unless a compiler fix is separately authorized.)_
@@ -767,3 +767,82 @@ gcc diagnostic before opening a numbered defect.
 **Evidence.** `/tmp/m9def/{arr_same.zig,arr_cross.zig,arr_copy.zig}` and
 `/tmp/m9def/o_rowmax/` (compiled with the two `[ROW_MAX]` edits applied to a
 temporary checkout, then reverted).
+
+---
+
+## D28 — Zero-length array const emits an empty C initializer (`{  }`)
+
+**Status:** OPEN (deferred — documented workaround, no compiler fix authorized
+yet). Confirmed 2026-12-01 with seed v151.
+
+**Symptom.** A zero-length array const is lowered to a C array typedef of
+length **1**, but its initializer is emitted empty:
+
+```zig
+pub const EMPTY = [0]T{};
+```
+```c
+/* zig_special_types.h */
+typedef zT_..._T zT_..._Arr_zT_..._T[1];
+
+/* <module>_<hash>.c */
+zT_..._Arr_zT_..._T const zG_..._EMPTY = {  };
+```
+
+The generated type is `[1]` while the initializer has no elements. GCC/mingw
+accepts the empty initializer (and zero-fills the one element) with a warning
+or silently; OpenWatcom 1.9 rejects it:
+
+```text
+Error! Initializer list cannot be empty
+```
+
+This blocks the OWC 1.9 leg of the M16 hardware kit (Undersanded).
+
+**Minimal repro.**
+```zig
+const std = @import("std");
+
+const Row = struct { a: i32, b: i32 };
+const EMPTY = [0]Row{};
+
+pub fn main() void {
+    std.io.printInt(@intCast(i32, EMPTY.len));
+    std.io.writeByte('\n');
+}
+```
+```sh
+/tmp/seed151_build/zig1_5_clean -ffast --output-dir /tmp/d28probe/out /tmp/d28probe/main.zig
+sh /tmp/d28probe/out/build_target.sh linux /tmp/d28probe/out/prog   # rc 0 on GCC
+```
+Generated C line (`/tmp/d28probe/out/main_FC98C400.c:2`):
+```c
+zT_356D5354_Arr_zT_A698B51B_Row const zG_0F47254E_EMPTY = {  };
+```
+with `typedef zT_A698B51B_Row zT_356D5354_Arr_zT_A698B51B_Row[1];`
+(`/tmp/d28probe/out/zig_special_types.h:1136`).
+
+**Evidence.** Probe `/tmp/d28probe/{main.zig,dump.log,build.log,out/}` above.
+Permanent mi_matrix fixture:
+`repro/mi_matrix/zero_len_array_init_xmod/` (`main.zig`, `expected.rc` 0,
+`expected.txt` `0\n`, `NOTES.md`). The fixture builds and runs green under
+GCC/mingw while its generated C still contains the empty initializer.
+
+**Scope.** Compile-time only; no runtime effect on GCC/mingw (the `[1]`
+zero-fill keeps `.len == 0` for the slice consumers). In Undersanded it appears
+in the generated `fallback_rows.zig` (`EMPTY` / `ENCOUNTERS`) and is consumed by
+`fallback_rows.zig` / `tables_t1.zig`. The OWC gate is the only affected build.
+
+**Workaround (example-only).** Do not emit a zero-length const initializer:
+emit one explicit zero row and slice it to length zero:
+
+```zig
+pub const EMPTY = [1]def.EncounterRow{ def.EncounterRow{ .def_index = 0, .weight = 0 } };
+// empty slices:
+EMPTY[0..0]
+```
+
+`examples/z98/undersanded/fallback_emit.zig` emits this form and
+`tables_t1.zig` returns `EMPTY[0..0]`; `fallback_rows.zig` is regenerated with
+`undtool --emit-fallback`. No gameplay/data/save/RNG/phase behaviour changes.
+This is an example-only workaround; the compiler emission defect remains open.

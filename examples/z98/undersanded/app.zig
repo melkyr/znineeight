@@ -202,24 +202,33 @@ fn runMode(g: *gfx.Gfx, argc: i32, argv: [*][*]u8, console_mode: bool, fight_mod
         const perf_on = hasArg("--perf");
         if (perf_on) loop_gfx.perfReset();
 
+        // M16/P45: dark game window before the first boot draw. Cell mode stays
+        // as the <16bpp/px-failure fallback, now on the dark palette too.
+        _ = gfx.gfxSetTheme(g, gfx.Theme.dark);
+
         if (!assets.loadFromExeDir(exe_dir)) {
             persist.logError(writable_dir, "assets: unavailable; art placeholder fallback");
         }
 
-        audio.start(exe_dir);
+        audio.start(exe_dir, writable_dir, gfx.gfxNativeState(g).hwnd);
 
         var s: def.GameState = undefined;
         var p: ?*gfx_px.Gfx = gfx_px.gfxPxAttach(g);
         if (p == null) {
             persist.logError(writable_dir, "px: attach unavailable; cell fallback");
         }
-        const reached = loop_gfx.bootGfx(g, &s, writable_dir, perf_on);
-        if (reached) loop_gfx.navRunGfx(&s, p, perf_on);
+        var p_boot: ?*gfx_px.Gfx = p;
+        const reached = loop_gfx.bootGfx(g, &s, writable_dir, perf_on, p_boot, &p_boot);
+        if (reached) loop_gfx.navRunGfx(&s, p_boot, perf_on);
         audio.stop();
 
         if (perf_on) {
             const line = loop_gfx.perfLine();
             if (line.len > 0) persist.logError(writable_dir, line);
+            const idle = loop_gfx.perfIdleLine();
+            if (idle.len > 0) persist.logError(writable_dir, idle);
+            const split = loop_gfx.perfSplitLine();
+            if (split.len > 0) persist.logError(writable_dir, split);
         }
         if (p) |pp| gfx_px.gfxPxClose(pp);
         return;

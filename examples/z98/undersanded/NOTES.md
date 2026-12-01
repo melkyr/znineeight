@@ -2607,13 +2607,15 @@ synthesized offline by a transitory, uncommitted Python generator under `/tmp`
 (deterministic seeded sine/noise synthesis, equal-power envelope fades; no
 sampled or external source). Files are RIFF/WAVE PCM16, 22050 Hz, mono. Ambient
 is exactly 90.0 s (1,984,500 frames) with a 250 ms tail→head equal-power
-crossfade over 5,513 frames (≈250.02 ms), giving a gapless loop. Cue lengths
+crossfade over 5,513 frames (≈250.02 ms), giving a gapless loop. (P46 later
+replaced **only** ambient with a 30.0 s CC0 melody; see "Ambient replacement
+provenance" under M16 Task 3a rework.) Cue lengths
 are exact: hit 0.50 s, subdue 1.00 s, kill 1.00 s, bosskill 3.00 s. No
 subdue-failure cue exists (spec §31 rejects it).
 
 | file | seconds | frames | data bytes | file bytes | SHA256 |
 | :--- | --: | --: | --: | --: | :--- |
-| `ambient.wav` | 90.00 | 1,984,500 | 3,969,000 | 3,969,044 | `cc4a51c9c25978f288d48af5dcb09cc146f50c004be0bcf29cfc5f27618fb793` |
+| `ambient.wav` | 30.00 | 661,500 | 1,323,000 | 1,323,044 | `f0bbbcae12410b09767b3cc1b157a30b35178d39a47d6489c7b897026cedf11b` |
 | `hit.wav` | 0.50 | 11,025 | 22,050 | 22,094 | `c80dd271afc5f6e7fd0e1389890d8be507df37933ce66b9626899a1a49c39bbb` |
 | `subdue.wav` | 1.00 | 22,050 | 44,100 | 44,144 | `b1550b5ebdabf734e6e9228c9c6776b0980b4aad7429e05d4c682bb8ffb1294b` |
 | `kill.wav` | 1.00 | 22,050 | 44,100 | 44,144 | `96c073e3d864891b95c1e2309af1264b4b01142eaa99ecbf1d2fc2168c9c0694` |
@@ -4637,3 +4639,210 @@ and static DDRAW/DSOUND stay rejected. The CD fallback path must be shown once
 in `under.exe` at Task 5. `tier_m16_ship.sh` nests `tier_m15_balance.sh` and
 requires the M15/M14/M13/M12/M10.1/M10/M13_SIM summaries. The ship tier uses a
 dedicated strict import assertion; the shared 9x profile is not rewritten.
+
+## M16 Task 0 preflight — baseline + frozen hardware-first contract
+
+**Scope:** docs-only. This task changes `NOTES.md` only; no code, `data.z98`,
+tests, assets, plan or spec edit. It records the M15 baseline, the compiler
+md5, and git state, then freezes the hardware-first order, kit contents, import
+set, manual scope, RC layout, and operator evidence shapes that Tasks 1–7 must
+implement. Commit subject `example(undersanded): M16 preflight`.
+
+### Baseline and compiler
+
+Command (fresh `OUT`, run from the worktree root; native test model only — no
+Wine/X11 gate):
+
+```
+rm -rf /tmp/m16_t0_base && ZIG=/tmp/seed151_build/zig1_5_clean \
+  OUT=/tmp/m16_t0_base sh examples/z98/undersanded/tests/tier_m15_balance.sh
+```
+
+Result: **`TIER_M15 PASS 40 passed / 0 failed`**, exit 0. Nested summaries:
+`TIER_M14 PASS 103/0`, `TIER_M13 PASS 158/0`, `TIER_M12 PASS 164/0`,
+`TIER_M10.1 PASS 133/0`, `TIER_M10 PASS 77/0`, `M13_SIM PASS 107/0`.
+
+- **Compiler:** `/tmp/seed151_build/zig1_5_clean` (seed v151), md5
+  `a2fc81055dc1cb7a67099fe3934d22ee`, size 3,761,104 bytes.
+- **Git state:** branch `undersanded/m16`, HEAD
+  `75f0b73f39fd47974c3ad35b4352d4e57a765f21`
+  (`docs(undersanded): M16 hardware-first reorder (P44)`), working tree clean.
+- This `TIER_M15 PASS 40/0` is the M16 regression baseline; `tier_m16_ship.sh`
+  must nest `tier_m15_balance.sh` and require `TIER_M15 PASS` plus the nested
+  M14/M13/M12/M10.1/M10/M13_SIM summaries above.
+
+### Frozen hardware-first order (P44)
+
+No Task 4–7 work starts until Task 2 (compile), Task 3 (first launch/play),
+and Task 3a (hardware UX/perf/audio repair) are recorded PASS on real
+Win98SE/64 MB. Compile or launch failure is a **HARD STOP**: capture exact
+errors, fix the compiler/kit, retry. Order:
+
+1. **Task 0** — this preflight (baseline + frozen contract).
+2. **Task 1** — generate the git-ignored `lin_bin/undersanded_m16_kit/`.
+3. **Task 2** — operator OWC/MSVC6 compile gate (real hardware).
+4. **Task 3** — operator first launch/play pass (real hardware; findings feed 3a).
+5. **Task 3a** — hardware UX/perf/audio repair (P45); rerun Task 3 evidence.
+6. **Task 4** — crash UX (`crash_probe.zig` + §33 trio).
+7. **Task 5** — manual HTML + release staging.
+8. **Task 6** — full Win98SE operator session.
+9. **Task 7** — `tier_m16_ship.sh` + close + retrospective.
+
+### Frozen kit contents
+
+`lin_bin/undersanded_m16_kit/` is git-ignored; the generator script is
+committed. The kit must contain:
+
+- emitted C/H for the GUI entry (`under.exe`) and, optionally, the CUI
+  `undtool.exe`;
+- compiler-generated `build_owc_crt.bat` / `build_target_crt.bat` plus kit
+  wrappers needed to link `user32`, `gdi32`, `winmm` and the GUI subsystem;
+- `data.z98`, `sample.txt`, `assets/assets.man`, `assets/out/*.zsp`,
+  `assets/audio/{ambient,hit,subdue,kill,bosskill}.wav`;
+- `README.txt` with exact OWC/MSVC commands, expected output, and the DX7
+  runtime prerequisite.
+
+Build-tool gate: OWC 1.9 static-CRT and MSVC 6 static-CRT are both attempted;
+at least one must produce/launch `under.exe`; both failing is a HARD STOP. GUI
+no-CRT OWC is unsupported — use static CRT.
+
+### Frozen import set
+
+Final exact set is **`KERNEL32`, `USER32`, `GDI32`, `WINMM`**. `WINMM` is the
+static `waveOut*` fallback; DirectDraw/DirectSound stay dynamically loaded.
+Static `DDRAW.DLL`/`DSOUND.DLL` are rejected. `MsgWaitForMultipleObjectsEx`
+must remain in USER32 — verify, do not re-add. The ship tier uses a dedicated
+strict import assertion for both exes; the shared 9x profile is not rewritten.
+
+### Frozen manual scope
+
+HTML 4.0 pages **1–9 + Legends**, diffed against embedded `manual.1..9` and
+`legend.1..5`. Page 9 is Journal & Speed (§18); do not truncate to 1–8.
+
+### Frozen RC layout
+
+`release/under.exe`, `release/undtool.exe`, `release/data.z98`,
+`release/sample.txt`, `release/assets/assets.man`,
+`release/assets/out/*.zsp`, `release/assets/audio/*.wav`,
+`release/manual/*.html`, `release/README`. `sample.txt` and all five WAVs are
+mandatory — without them the launch path exits before the dock or plays silent.
+The CD read-only fallback path (`C:\WINDOWS\TEMP\UNDERSAN\`) must be shown once
+in `under.exe` at Task 5.
+
+### Frozen operator evidence shapes
+
+Every hardware item is recorded as attested evidence in NOTES (exact command,
+result, and observed behaviour); a missing item is a STOP-present, not a pass.
+
+- **Task 2 compile:** exact OWC and/or MSVC commands, exact errors (if any),
+  and the produced exe path/size. At least one toolchain produces `under.exe`.
+- **Task 3 launch/play:** fresh boot → dock → map → travel → one fight →
+  save/restore → exit; any crash or launch failure is a HARD STOP.
+- **Task 6 full session:** full loop fresh → boss → score → continue; CD
+  read-only run; alt-tab pause/silence; ambient gapless; save/restore across
+  reboot; idle CPU; working set; deliberate trap; 256-colour desktop; DX7
+  prerequisite; 2nd/3rd/4th save on FAT32; ≥1 h soak; `--perf` numbers or an
+  explicit waiver.
+
+## M16 hardware UX/perf repair (P45, user-authorized option 1)
+
+The first real hardware play pass is **not shippable** as-is:
+
+- cell screens (dock/map/node/submenus) render as a white terminal while the
+  art fight uses the dark game palette;
+- transitions feel laggy; the cell path emits per-character glyph blits;
+- minimize/restore leaves a black window;
+- idle CPU is reported around 50%;
+- no ambient or cue is audible even though `assets/audio/*.wav` are staged.
+
+These are hardware-polish defects, not content or gameplay changes. Task 3a is
+inserted after Task 3 and must pass before Task 4 crash UX / Task 5 manual+CD /
+Task 6 operator session / Task 7 ship.
+
+**Task 3a binding repair (P45; P46 rework supersedes):**
+
+1. Force `THEME_DARK` for the game window after `gfxOpen`. Render top-level
+   dock/map/node pages with the resident zone background where practical and a
+   dark body panel; journal/help/submenus use readable dark panels. Cell mode
+   remains the `<16bpp`/px-failure fallback. Window-only; terminal dumps and
+   existing goldens stay unchanged.
+2. Idle redraw only on input, animation, focus change, or surface restore. Add
+   idle wake/frame counters to `--perf`; batch cell text or route cell screens
+   through the px page path. Target idle CPU near 0–5% and input-to-screen
+   <100 ms on the P4.
+3. On focus gained, restore px and cell surfaces and force one full repaint,
+   including the pause overlay. Do not auto-resume audio.
+4. Pass the real window HWND to `audioOpen`/`SetCooperativeLevel`; log
+   device-open/WAV-load/play failures once. Verify ambient + one cue on
+   hardware.
+5. Operator rerun records idle CPU, transition latency, dark-page consistency,
+   minimize/restore, and audible ambient/cue. Task 3 is PASS only after this
+   rerun.
+
+## M16 Task 3a rework (P46, user-authorized)
+
+The second hardware pass (kit rebuilt from first Task 3a code) showed:
+
+- The zone background is only a **16 px header**; the body from y=16 is filled
+  with near-black `C_BG=0x0861`, so the background is effectively hidden.
+- Lag is **overall**, not fight-only: every key has a perceptible delay.
+  Current pipeline is all-at-once: game state updates, then one full page/fight
+  frame is built and presented; audio is consumed before that draw.
+- WAV analysis: ambient RMS 5792/32768, peak 22937; hit/subdue/kill/bosskill
+  are non-zero too. `errors.log` had no audio failures, so open/load/play
+  succeeded. Ambient is too quiet/drone-like or masked; expected cues are
+  ambient loop, hit, subdue, kill, bosskill (kill/bosskill only on outcomes).
+- `render_art` already tracks dirty rects and `renderScreen(full=false)` exists,
+  but `loop_gfx` always requests full and presents full. Page path redraws all
+  30 rows (~2,400 per-cell glyph calls). Fight path re-renders full art and
+  presents full every action.
+
+**P46 binding rework (supersedes first Task 3a pass; review waits):**
+
+1. **Option A presentation.** Top-level dock/map/node: full-screen resident
+   zone background; no opaque full-body text box; transparent glyphs with a
+   dark 1px shadow/wash for readability. Journal/help/submenus keep solid dark
+   readable panels. Cell fallback remains for `<16bpp`/px failure.
+2. **Dirty-first/progressive frame job.** On input, first present a cheap
+   feedback region (row 29/status, pressed button/key, caret/selection, or
+   title). Then render only dirty page rows / fight widgets. Full-page
+   transitions stage background/title/footer first, then body rows in bounded
+   chunks while polling input; a new **game** key cancels/restarts the job.
+   Non-game events (key-up, mouse-move, resize, paint) must be drained and
+   ignored, never abort a chunk. Hardware symptom of the bug: only rows 1–7
+   paint, so dock options and map Z6–Z8/D are missing. Never block input
+   behind the full frame.
+3. **Fight dirty render.** First fight frame full; after that use
+   `renderScreen(full=false)` + `dirtyRects`, present only changed rects. Boss
+   sprite only on phase/variant change; bars/log/buttons dirty as they change.
+   Page path diffs the 80×30 Screen rows and presents dirty bands.
+4. **Batched text.** Add a pure glyph-run helper (one call per row/run) so a
+   full page is not ~2,400 per-cell calls; route page/art text through it
+   without changing terminal output.
+5. **Perf split.** `--perf` gains separate page text, art paint, dirty present,
+   full present fields; the existing `perf frames=...` line and its golden stay
+   byte-identical. Target input-to-first-pixel <100 ms and idle CPU 0–5%.
+6. **Audio.** Keep real HWND and one-shot failure logs; add one ambient-start
+   success log. Replace **only** `assets/audio/ambient.wav` with a
+   CC0/public-domain track (URL, license, SHA256 recorded). Other WAVs/audio
+   data unchanged. Verify ambient + hit + Kill on hardware.
+
+No save-format, RNG, phase, gameplay, or other audio-data change. The first
+Task 3a commit is a superseded implementation pass; Task 3a review happens only
+after this rework, full gate, kit rebuild, and operator rerun.
+
+### Ambient replacement provenance (P46)
+
+Only `assets/audio/ambient.wav` changed (all other WAV/audio data untouched).
+The prior ambient was a 90 s low-level drone; the replacement is a 30 s melodic
+loop so ambient is noticed on hardware.
+
+- URL: generated from public-domain Greensleeves (traditional English tune,
+  public domain); synthesized locally, no external recording.
+- License: CC0-1.0 (public-domain dedication; the underlying composition is
+  public domain).
+- Format: RIFF/WAVE PCM, 16-bit, mono, 22050 Hz, 661500 samples (30.0 s).
+- Peak 27556 / mean |sample| 6646 (clearly audible; old RMS 5792 drone).
+- SHA256: f0bbbcae12410b09767b3cc1b157a30b35178d39a47d6489c7b897026cedf11b
+- Loop: pad voices are exact integer multiples of 1/30 Hz so the pad is
+  periodic across the file boundary; the melody rests at both ends.

@@ -11,6 +11,25 @@ pub const Pause = struct {
     paused: bool,
 };
 
+// M16/P45 focus-gained repair plan: always force one full repaint including the
+// pause overlay, restore the cell surfaces and (when present) the px surfaces,
+// and never auto-resume audio. Pure so native tests can pin the seam.
+pub const FocusPlan = struct {
+    force_repaint: bool,
+    restore_px: bool,
+    restore_cell: bool,
+    resume_audio: bool,
+};
+
+pub fn focusGainedPlan(has_px: bool) FocusPlan {
+    return FocusPlan{
+        .force_repaint = true,
+        .restore_px = has_px,
+        .restore_cell = true,
+        .resume_audio = false,
+    };
+}
+
 pub fn init() Pause {
     return Pause{ .paused = false };
 }

@@ -364,7 +364,7 @@ else
 fi
 if ! grep -q 'audio\.start' "$UNDDIR/main_console.zig"; then
     guard="$(grep -n 'if (!console_mode)' "$UNDDIR/app.zig" | head -1 | cut -d: -f1)"
-    start="$(grep -n 'audio\.start(exe_dir)' "$UNDDIR/app.zig" | head -1 | cut -d: -f1)"
+    start="$(grep -n 'audio\.start(exe_dir' "$UNDDIR/app.zig" | head -1 | cut -d: -f1)"
     if [ -n "$guard" ] && [ -n "$start" ] && [ "$start" -gt "$guard" ]; then
         pass_case "audio.start is guarded by if (!console_mode) in app.zig"
     else

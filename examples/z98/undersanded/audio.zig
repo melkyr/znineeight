@@ -10,6 +10,7 @@ const flow = @import("audio_flow.zig");
 const def = @import("def.zig");
 const options = @import("options.zig");
 const paths = @import("paths.zig");
+const persist = @import("persist.zig");
 
 const PATH_BUF: usize = 512;
 
@@ -23,6 +24,39 @@ var g_hit1: ?*std_audio.Buffer = null;
 var g_subdue: ?*std_audio.Buffer = null;
 var g_kill: ?*std_audio.Buffer = null;
 var g_bosskill: ?*std_audio.Buffer = null;
+
+// M16/P45 one-shot failure logging. The writable dir is captured at start so
+// update() can log a play failure without another parameter.
+var g_dir_buf: [PATH_BUF]u8 = undefined;
+var g_dir_len: usize = 0;
+var g_logged_open: bool = false;
+var g_logged_load: bool = false;
+var g_logged_play: bool = false;
+var g_logged_ambient: bool = false;
+
+fn setDir(dir: []const u8) void {
+    var n = dir.len;
+    if (n > g_dir_buf.len) n = g_dir_buf.len;
+    var i: usize = 0;
+    while (i < n) : (i += 1) g_dir_buf[i] = dir[i];
+    g_dir_len = n;
+}
+
+fn logOnce(flag: *bool, msg: []const u8) void {
+    if (!flow.firstFailure(flag)) return;
+    if (g_dir_len == 0) return;
+    persist.logError(g_dir_buf[0..g_dir_len], msg);
+}
+
+// Play through std_audio and log the first play failure only.
+fn playBuffer(buf: ?*std_audio.Buffer, loop: bool) bool {
+    if (buf) |b| {
+        if (std_audio.audioPlay(b, loop)) return true;
+        logOnce(&g_logged_play, "audio: play failed");
+        return false;
+    }
+    return false;
+}
 
 fn loadCue(exe_dir: []const u8, name: []const u8) ?*std_audio.Buffer {
     var assets_buf: [PATH_BUF]u8 = undefined;
@@ -38,9 +72,13 @@ fn stopBuffer(buf: ?*std_audio.Buffer) void {
     if (buf) |b| std_audio.audioStop(b);
 }
 
-pub fn start(exe_dir: []const u8) void {
+pub fn start(exe_dir: []const u8, writable_dir: []const u8, window: *void) void {
+    setDir(writable_dir);
     if (g_started) return;
-    if (std_audio.audioOpen() == null) return;
+    if (std_audio.audioOpen(window) == null) {
+        logOnce(&g_logged_open, "audio: device open failed");
+        return;
+    }
     g_started = true;
 
     std_audio.audioSetVolume(options.current.volume);
@@ -51,11 +89,15 @@ pub fn start(exe_dir: []const u8) void {
     g_subdue = loadCue(exe_dir, "subdue.wav");
     g_kill = loadCue(exe_dir, "kill.wav");
     g_bosskill = loadCue(exe_dir, "bosskill.wav");
+    if (g_ambient == null or g_hit0 == null or g_hit1 == null
+        or g_subdue == null or g_kill == null or g_bosskill == null) {
+        logOnce(&g_logged_load, "audio: WAV load failed");
+    }
 
     if (flow.takeAmbient(&g_flow)) {
-        if (g_ambient) |b| {
-            std_audio.audioPlay(b, true);
+        if (playBuffer(g_ambient, true)) {
             g_ambient_running = true;
+            logOnce(&g_logged_ambient, "audio: ambient started");
         }
     }
 }
@@ -71,9 +113,9 @@ pub fn ambientStop() void {
 pub fn ambientStart() void {
     if (!g_started) return;
     if (g_ambient_running) return;
-    if (g_ambient) |b| {
-        std_audio.audioPlay(b, true);
+    if (playBuffer(g_ambient, true)) {
         g_ambient_running = true;
+        logOnce(&g_logged_ambient, "audio: ambient started");
     }
 }
 
@@ -111,18 +153,18 @@ pub fn update(g: *def.GameState) void {
     const plan = flow.take(&g_flow, &g.cue_mask);
     if (plan.hit) {
         if (plan.hit_slot == 0) {
-            if (g_hit0) |b| std_audio.audioPlay(b, false);
+            _ = playBuffer(g_hit0, false);
         } else {
-            if (g_hit1) |b| std_audio.audioPlay(b, false);
+            _ = playBuffer(g_hit1, false);
         }
     }
     if (plan.subdue) {
-        if (g_subdue) |b| std_audio.audioPlay(b, false);
+        _ = playBuffer(g_subdue, false);
     }
     if (plan.kill) {
-        if (g_kill) |b| std_audio.audioPlay(b, false);
+        _ = playBuffer(g_kill, false);
     }
     if (plan.bosskill) {
-        if (g_bosskill) |b| std_audio.audioPlay(b, false);
+        _ = playBuffer(g_bosskill, false);
     }
 }

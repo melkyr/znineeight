@@ -3473,7 +3473,7 @@ pub const COSMETICS = [12]def.CosmeticRow{
 pub const ZONE_COST = [def.MAX_ZONES]i32{ 1, 2, 3, 3, 4, 4, 5, 5, 5, 0, 0, 0 };
 pub const ZONE_IS_BOSS = [def.MAX_ZONES]i32{ 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0 };
 
-pub const EMPTY = [0]def.EncounterRow{};
+pub const EMPTY = [1]def.EncounterRow{ def.EncounterRow{ .def_index = 0, .weight = 0 } };
 
 pub const ENC_Z0_DAY = [5]def.EncounterRow{
     def.EncounterRow{ .def_index = 0, .weight = 30 },
@@ -3641,8 +3641,8 @@ pub const ENCOUNTERS = [def.MAX_ZONES][2][]const def.EncounterRow{
     [2][]const def.EncounterRow{ ENC_Z5_DAY[0..], ENC_Z5_NIGHT[0..] },
     [2][]const def.EncounterRow{ ENC_Z6_DAY[0..], ENC_Z6_NIGHT[0..] },
     [2][]const def.EncounterRow{ ENC_Z7_DAY[0..], ENC_Z7_NIGHT[0..] },
-    [2][]const def.EncounterRow{ EMPTY[0..], EMPTY[0..] },
-    [2][]const def.EncounterRow{ EMPTY[0..], EMPTY[0..] },
-    [2][]const def.EncounterRow{ EMPTY[0..], EMPTY[0..] },
-    [2][]const def.EncounterRow{ EMPTY[0..], EMPTY[0..] },
+    [2][]const def.EncounterRow{ EMPTY[0..0], EMPTY[0..0] },
+    [2][]const def.EncounterRow{ EMPTY[0..0], EMPTY[0..0] },
+    [2][]const def.EncounterRow{ EMPTY[0..0], EMPTY[0..0] },
+    [2][]const def.EncounterRow{ EMPTY[0..0], EMPTY[0..0] },
 };

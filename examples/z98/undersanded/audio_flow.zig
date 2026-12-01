@@ -31,6 +31,14 @@ pub fn takeAmbient(f: *Flow) bool {
     return true;
 }
 
+// One-shot failure gate for the Windows audio owner: true only the first time
+// a given category (device open, WAV load, play) fails, so errors log once.
+pub fn firstFailure(logged: *bool) bool {
+    if (logged.*) return false;
+    logged.* = true;
+    return true;
+}
+
 // Read every cue bit, clear the mask exactly once, and rotate HIT between the
 // two hit buffers on successive hits.
 pub fn take(f: *Flow, mask: *i32) CuePlan {

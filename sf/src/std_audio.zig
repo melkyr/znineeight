@@ -55,6 +55,7 @@ var g_buffer_used: [MAX_BUFFERS]bool = [MAX_BUFFERS]bool{ false, false, false, f
 var g_pcm_pool: [POOL_BYTES]u8 = undefined;
 var g_pcm_used: usize = 0;
 var g_volume: i32 = 100;
+var g_last_play_ok: bool = false;
 
 fn nullVoid() *void {
     return @ptrCast(*void, @intToPtr(*void, 0));
@@ -74,7 +75,7 @@ fn ctlPlay(ctx: *void, flags: u32) void {
     const sb: *pal.StaticBuffer = @ptrCast(*pal.StaticBuffer, ctx);
     var loop: bool = false;
     if (flags != 0) loop = true;
-    _ = pal.staticPlay(sb, loop);
+    g_last_play_ok = pal.staticPlay(sb, loop) == 0;
 }
 
 fn ctlSetVolume(ctx: *void, volume: i32) void {
@@ -82,9 +83,11 @@ fn ctlSetVolume(ctx: *void, volume: i32) void {
     _ = pal.staticSetVolume(sb, volume);
 }
 
-pub fn audioOpen() ?*Audio {
+// M16/P45: the game window handle is the real SetCooperativeLevel recipient.
+// A null handle remains legal for headless probes (the historical behaviour).
+pub fn audioOpen(window: *void) ?*Audio {
     if (g_audio_opened) return null;
-    const rc = pal.staticOpen(nullVoid(), &g_audio_state.st);
+    const rc = pal.staticOpen(window, &g_audio_state.st);
     if (rc != 0) return null;
     g_audio_opened = true;
     g_audio.opaque = &g_audio_state;
@@ -123,8 +126,8 @@ pub fn audioLoadWav(path: []const u8) ?*Buffer {
     return &g_buffer_objs[idx];
 }
 
-pub fn audioPlay(buf: *Buffer, loop: bool) void {
-    if (!g_audio_opened) return;
+pub fn audioPlay(buf: *Buffer, loop: bool) bool {
+    if (!g_audio_opened) return false;
     const bs = buf.opaque;
     var ctl = core.BufferControl{
         .ctx = @ptrCast(*void, &bs.st),
@@ -132,8 +135,10 @@ pub fn audioPlay(buf: *Buffer, loop: bool) void {
         .setCurrentPosition = ctlSetCurrentPosition,
         .play = ctlPlay,
     };
+    g_last_play_ok = false;
     core.fireCue(&ctl, loop, bs.played);
     bs.played = true;
+    return g_last_play_ok;
 }
 
 pub fn audioStop(buf: *Buffer) void {
