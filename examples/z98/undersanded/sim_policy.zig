@@ -17,6 +17,7 @@
 const def = @import("def.zig");
 const fight = @import("fight.zig");
 const tools = @import("tools.zig");
+const report = @import("simfull_report.zig");
 
 pub const PATH_SUBDUE: i32 = 0;
 pub const PATH_KILL: i32 = 1;
@@ -105,6 +106,106 @@ pub fn choose(s: *const def.GameState, cdef: *const def.CreatureDef) def.Action 
         return def.Action{ .kind = def.ACT_STRIKE, .arg = 0 };
     }
 
+    if (fight.abovePct(s.fight.hp, s.fight.max_hp, POLICY_PCT)) {
+        return def.Action{ .kind = def.ACT_STRIKE, .arg = 0 };
+    }
+    return def.Action{ .kind = def.ACT_RESTRAIN, .arg = 0 };
+}
+
+// ---- Prepared need/subdue policy (P39; split out for M15 LOC) -------------
+
+// Remaining upgrade costs (keystones 8/9 come from the hold, materials 1..7
+// from World.materials) reduced to a 0/1 need mask.
+pub fn upgradeNeedMask(g: *const def.GameState, mask: *[def.MAX_PARTS]i32) void {
+    report.upgradeNeedRaw(g, mask);
+    var k: i32 = 1;
+    while (k < def.MAX_PARTS) : (k += 1) {
+        const u: usize = @intCast(usize, k);
+        if (mask[u] <= report.stockFor(g, k)) {
+            mask[u] = 0;
+        } else {
+            mask[u] = 1;
+        }
+    }
+}
+
+// Unowned tool recipes are needs too (P39). Tool costs are hold parts, so the
+// stock comparison always uses Expedition.hold, never refined materials.
+pub fn toolNeedMask(g: *const def.GameState, mask: *[def.MAX_PARTS]i32) void {
+    report.toolNeedRaw(g, mask);
+    var k: i32 = 1;
+    while (k < def.MAX_PARTS) : (k += 1) {
+        const u: usize = @intCast(usize, k);
+        if (mask[u] <= g.exp.hold[u]) {
+            mask[u] = 0;
+        } else {
+            mask[u] = 1;
+        }
+    }
+}
+
+pub fn dropInMask(cdef: *const def.CreatureDef, mask: *const [def.MAX_PARTS]i32) bool {
+    var outcome: i32 = 0;
+    while (outcome < 3) : (outcome += 1) {
+        var i: usize = 0;
+        while (i < def.MAX_DROP_LINES) : (i += 1) {
+            var part: i32 = 0;
+            if (outcome == 0) {
+                part = cdef.sub[i].part;
+            } else if (outcome == 1) {
+                part = cdef.kill[i].part;
+            } else {
+                part = cdef.over[i].part;
+            }
+            if (part > 0 and part < def.MAX_PARTS) {
+                if (mask[@intCast(usize, part)] > 0) return true;
+            }
+        }
+    }
+    return false;
+}
+
+// P39 needed-subdue: if the current creature's Subdue table can drop a part
+// that is still needed (upgrade or unowned tool recipe) and stock is below
+// need, force the Subdue route even when kill is estimated shorter.
+pub fn preferSubdue(g: *def.GameState, cdef: *const def.CreatureDef) bool {
+    var up: [def.MAX_PARTS]i32 = undefined;
+    var tool: [def.MAX_PARTS]i32 = undefined;
+    upgradeNeedMask(g, &up);
+    toolNeedMask(g, &tool);
+    var i: usize = 0;
+    while (i < def.MAX_DROP_LINES) : (i += 1) {
+        const part = cdef.sub[i].part;
+        if (part > 0 and part < def.MAX_PARTS) {
+            const u: usize = @intCast(usize, part);
+            if (up[u] > 0 or tool[u] > 0) return true;
+        }
+    }
+    return false;
+}
+
+pub fn fightAction(g: *def.GameState, cdef: *const def.CreatureDef) i32 {
+    if (preferSubdue(g, cdef)) return chooseSubdue(g, cdef).kind;
+    return choose(g, cdef).kind;
+}
+
+// Subdue-forced variant (P39): identical modal/equip/Shell/Phasing handling,
+// but never takes the kill route when the kill estimate is shorter.
+pub fn chooseSubdue(s: *const def.GameState, cdef: *const def.CreatureDef) def.Action {
+    if (isModal(s.screen)) {
+        return def.Action{ .kind = def.ACT_ATTEMPT, .arg = 0 };
+    }
+    if (tools.isActivated(s.fight.tool) and s.fight.tool_active == 0 and
+        s.fight.tool_broken == 0 and s.fight.tool_charge > 0)
+    {
+        return def.Action{ .kind = def.ACT_EQUIP, .arg = 0 };
+    }
+    if (hasShell(cdef) and s.fight.tool != def.TOOL_BRINE_NET) {
+        return def.Action{ .kind = def.ACT_STRIKE, .arg = 0 };
+    }
+    if (hasPhasing(cdef) and fight.phaseState(s) == fight.PHASE_PHASED) {
+        return def.Action{ .kind = def.ACT_RESTRAIN, .arg = 0 };
+    }
     if (fight.abovePct(s.fight.hp, s.fight.max_hp, POLICY_PCT)) {
         return def.Action{ .kind = def.ACT_STRIKE, .arg = 0 };
     }

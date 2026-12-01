@@ -4054,7 +4054,7 @@ one empty-phase zone, one reachable-but-locked rare, and one zone with no
 material income.
 
 **Amendment 2 — Task 1 dead-day algorithm pinned (add).** A dead day is a phase
-where `for every Z1–Z8 zone z: encounter.apportion(w, z) returns n == 0`.
+where `for every Z1–Z8 zone z: encounter.apportion(w, z) returns n == 0 or sum(weights) == 0`.
 All Z1–Z8 stay in the denominator even if the policy avoids them; travel itself
 is not an opportunity and no dock action (Rest/Refine/Depart) is. The boss route
 counts only while the boss is actually available (gate open, not yet defeated);
@@ -4102,9 +4102,10 @@ record.
   least one completed seed is explicit proof.
 - **Time:** 1 cycle = 1 day = 2 phases; report days/cycles plus
   `field_phases`. Dead-day telemetry is phase-based.
-- **Dead day:** every reachable Z1–Z8 has no available encounter; all Z1–Z8
-  stay in the denominator even if the policy avoids them; boss only while
-  eligible and never masks a dead day.
+- **Dead day:** every reachable Z1–Z8 has no opportunity (`n > 0` and
+  `sum(weights) > 0`, same as `rollEncounter`); all Z1–Z8 stay in the
+  denominator even if the policy avoids them; boss only while eligible and
+  never masks a dead day.
 - **Telemetry:** per zone/phase encounters, empty-pool phases, phases spent,
   common/named/rare, `rare_reachable_locked`, via `encounter.apportion` +
   `world.available`. Materials 1–7 and parts 8–12 use separate arrays.
@@ -4116,3 +4117,497 @@ record.
   `tier_m14_assets.sh`; Task 4 nests `TIER_M14`.
 - **Tuning:** `data.z98` only, with `fallback_rows.zig` / `defs_golden.txt`
   regenerated; stale M3 levers are not re-pulled (rare subdue 65, surge 25%).
+
+## M15 Task 0 preflight — baseline + frozen contract
+
+**Scope:** docs-only. This task changes `NOTES.md` only; no Task 1 code, no
+`data.z98`, tests, assets, plan or spec edit. It records the M14 baseline, the
+compiler md5, and freezes the contract the M15 simulator/tier must implement.
+Commit subject `example(undersanded): M15 preflight`.
+
+### Baseline and compiler
+
+Command (fresh `OUT`, run from the worktree root; native test model only — no
+Wine/X11 gate):
+
+```
+ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/m15_t0_base \
+  sh examples/z98/undersanded/tests/tier_m14_assets.sh
+```
+
+Result: **`TIER_M14 PASS 103 passed / 0 failed`**, exit 0. Nested summaries:
+`TIER_M13 PASS 158/0`, `TIER_M12 PASS 164/0`, `TIER_M10.1 PASS 133/0`,
+`TIER_M10 PASS 77/0`, `M13_SIM PASS 107/0`.
+
+- **Compiler:** `/tmp/seed151_build/zig1_5_clean` (seed v151), md5
+  `a2fc81055dc1cb7a67099fe3934d22ee`, size 3,761,104 bytes.
+- This `TIER_M14 PASS 103/0` is the regression baseline for Task 0 and for
+  every post-tuning rerun in Task 2; Task 4 nests `TIER_M14` and must require
+  this summary.
+
+### Frozen completion check (100% set)
+
+A seed is `completed` only when **all** of the following hold at the end of the
+run, reached by real mechanics from `newGame`:
+
+1. all five boat axes at **T3** (111 materials + Steel Fins ×2 spent);
+2. all **12** cosmetics owned;
+3. the **Derelict defeated** (Kill or Overkill);
+4. all **52** journal entries unlocked;
+5. all **5** legends viewed.
+
+Journal `viewed` and legend viewing are UI actions with no phase cost; the
+simulator marks them when it visits/reads them. No other content counter
+substitutes. `completed` is independent of `days_cap`: a `days_cap` hit sets
+`cap_hit` and leaves `completed = false` (STOP-present, never a median sample).
+
+### Frozen Release/Sell policy
+
+On every Subdue: **Release if the creature is a rare; Sell if it is a common or
+Named.** Both choices keep the parts (`expedition.resolveSubdueChoice`); no
+recipe reservation changes this policy. Rare release is the showcase loop.
+
+### Frozen no-censor rule
+
+Each sweep seed must reach 100% by real mechanics. A `days_cap` hit is
+incomplete and a STOP-present, never a median sample. At least one completed
+seed must be printed as explicit proof; every seed used in the S3 median must
+complete. No silent censoring.
+
+### Frozen policy table (binding)
+
+Both policies use the §25.9 prepared fight policy; Subdue follows the
+Release/Sell rule above; one dock economy pass per visit in the order
+**Refine → Upgrade → Craft → Buy → Select tool → Rest → Depart** (refusals
+skipped).
+
+| | `POLICY_AGGRESSIVE` (0) | `POLICY_CASUAL` (1) |
+| :--- | :--- | :--- |
+| Zone choice | highest-cost Z1–Z8 with an available encounter (D only when gate open and undefeated) | lowest-cost Z1–Z8 with an available encounter |
+| Hunt depth | hunt until `maxFights` exhausted or no encounter | hunt one fight then surface |
+| Surface trigger | exhausted or `Hull <= 25` | `Hull <= 50` |
+| Dock Rest | only when `Hull < 50` | Rest to full before departing |
+| No-encounter phase | report empty phase, advance one phase, retry | same |
+
+Never treat Rest (or any dock action/travel) as an encounter opportunity.
+
+### Frozen dead-day algorithm
+
+For each phase, a zone has an opportunity only when `encounter.apportion(w, z)`
+returns `n > 0` **and** the sum of its returned weights is `> 0` (the same
+predicate as `rollEncounter`). A rare-only pool with `rareChance == 0` or a full
+rare lockout is therefore empty, not available. All Z1–Z8 stay in the
+denominator even if the policy would avoid them. The boss route counts only
+while the gate is open and the boss is undefeated, and never masks a dead day.
+If every Z1–Z8 has no opportunity and the boss is not eligible, increment
+`dead_days` and extend `max_gap_phases` (longest run with no reachable
+encounter). A manufactured one-zone-empty trace must detect a dead day; current
+zone empty + another zone non-empty is NOT a dead day.
+
+### Frozen telemetry schema
+
+Every telemetry count derives from `encounter.apportion` + `world.available`,
+never `availableCount` alone or asset/manifest data. Per `zone[9] x phase[2]`
+(zone 0–7 = Z1–Z8, zone 8 = boss; phase 0–1):
+
+- `encounters`, `empty_pool_phases`, `phases_spent`
+- `common`, `named`, `rare`
+- `rare_reachable_locked` (rare row present but `world.available` false or
+  `rareChance == 0`)
+
+`empty_pool_phases` and the dead-day test use `n > 0 && sum(weights) > 0`.
+Additional flat report fields: completion (`completed`, `cap_hit`, `days`,
+`cycles`, `field_phases`, phase ledger dock/travel/fight/rest/refine/upgrade/
+craft/buy); targets (`days_boat_max`, `days_cosmetics`, `days_100`, `hunts`,
+`sales`, `rare_releases`); per-tier fight actions/ascent/overkill; boss
+Hull150/Hull200 Armor kill rates (variants report-only); `dead_days`,
+`max_gap_phases`. No floats and no arrays returned (D25).
+
+### Frozen material vs part arrays
+
+- `part_income[1..13]` — gross parts from fights (all part ids).
+- `material_income[1..7]` — refined materials 1–7.
+- `material_spent[1..7]` — materials 1–7 spent.
+- Keystone parts 8–12 are **report-only** and are never indexed through
+  `World.materials`; materials 1–7 and parts 8–12 use separate arrays.
+- Over the ≥16-seed sweep, every material 1–7 must have positive income and at
+  least one reachable per-zone source; cross-check aggregate income against
+  `tests/fixtures/economy_full.md` within the stated tolerance.
+
+### Frozen time units
+
+1 cycle = 1 day = 2 phases (spec §5). Report both `cycles`/`days` and
+`field_phases`; all pacing targets use days. Dead-day telemetry is phase-based.
+
+### Frozen S3 / boss seed sets
+
+- **S3 sweep:** both policies x **seeds 0–15** (32 runs) with a high
+  `days_cap`. Every seed must reach 100%; any cap hit is STOP-present. S3 is
+  the median days-to-100 **per policy** over that policy's completed seeds
+  0–15, citing policy + seed set; it includes boss/journal/legends and
+  boat/cosmetics. No other seed substitutes.
+- **Boss rerun:** **seeds 0–15**, 200 fights per seed = 3,200 per
+  `(Hull, variant)`, Steel Plate (`--tool 1`), Armor variant 0 is the gate:
+  kill rate **≥50% at Hull 150 + Plate** and **≥90% at Hull 200 (max Hull)**.
+  Variants 1–4 are report-only. M15 re-runs this after tuning.
+
+### Source of truth + regeneration chain
+
+`examples/z98/undersanded/data.z98` is the single source of truth for all M15
+tuning. Only in-band numbers change (encounter weights, sale prices within
+§21.3 bands, drop counts within §21.5); spec-fixed values and coupling are
+untouched. Required chain after any `data.z98` edit:
+
+1. Build the native tool (from the worktree root; `ZIG` as above):
+   ```
+   mkdir -p examples/z98/undersanded/out/native
+   $ZIG -fsafe -W -osl --output-dir examples/z98/undersanded/out/native \
+     examples/z98/undersanded/undtool_native.zig
+   sh examples/z98/undersanded/out/native/build_target.sh linux \
+     examples/z98/undersanded/out/native/undtool.nix
+   ```
+2. Regenerate the checked-in fallback (deterministic; never hand-edit):
+   ```
+   cd examples/z98/undersanded && ./out/native/undtool.nix --emit-fallback .
+   ```
+   Writes `examples/z98/undersanded/fallback_rows.zig`.
+3. Regenerate the canonical dump golden (from the worktree root):
+   ```
+   examples/z98/undersanded/out/native/undtool.nix \
+     --dump-defs examples/z98/undersanded/data.z98 \
+     > examples/z98/undersanded/tests/fixtures/defs_golden.txt
+   ```
+4. Update affected content/balance tests to the new values **without weakening
+   assertions** (`tests/tier_m6_data.sh`, `tests/data_content_test.zig`,
+   `tests/data_load_test.zig`, `tests/m13_content_test.zig`, and any M13/M15
+   balance fixture), then re-run `tests/m13_sim_gate.sh` /
+   `tests/tier_m13_content.sh`.
+5. Re-run **`tests/tier_m14_assets.sh`** after every tuning batch and record
+   before/after in NOTES. Task 4 nests `TIER_M14`.
+
+Generated-file chain (all derived from `data.z98`, committed, byte-checked):
+
+- `examples/z98/undersanded/fallback_rows.zig` (`--emit-fallback`)
+- `examples/z98/undersanded/tests/fixtures/defs_golden.txt` (`--dump-defs`)
+- `examples/z98/undersanded/tests/fixtures/economy_full.md` (final economy
+  mirror; Task 3)
+- affected content/balance test expectations (values only; never weaken)
+
+### M15 execution ruling P37 (user-approved A)
+
+- Boss defeat (Kill or Overkill) sets `World.cosmetics_unlocked` bits for every
+  `CosmeticRow.unlock == UNLOCK_DERELICT` (Derelict Cog, Trench Mark, Boss
+  Sigil). This is the only approved runtime gameplay change in M15.
+- The full-run policy uses the P38 prepared expedition policy (zone safety
+  band, unseen/needed target preference, boss readiness, per-zone counter tool,
+  explicit legends read, per-phase telemetry). This is tooling only.
+- `legends_viewed` is an explicit no-cost read, not a silent completion side
+  effect.
+
+### M15 prepared-policy corrections P39 (user-approved B)
+
+- Dock order: **Craft → Refine → Upgrade → Buy → Select tool → Rest → Depart**.
+  Craft first so tool recipes are not consumed by refining.
+- Tool recipes count as goal-aware needs; missing tool parts are prioritized.
+- If the current creature's Subdue table contains a needed part, take Subdue
+  even when kill is shorter (covers Tunisteel → Steel Fins).
+- Boss readiness uses current `World.hull >= 150`, not `hullMax`.
+- Dead-day accounting starts at the first Hunt. Pre-Hunt phases are exempt and
+  tracked as `startup_dead_exempt`; every post-Hunt phase is sampled.
+
+### M15 completion-policy ruling P40 (user-approved 1A + 2A)
+
+- **AGGRESSIVE** rests at dock until current Hull reaches `min(150, hullMax)`
+  before every departure. It is the mandatory completion and S3 policy; every
+  AGGRESSIVE seed must reach 100%.
+- **CASUAL** is a report-only control. Its one-fight-per-trip pacing is
+  intentionally slow and does not gate S3 or the tier.
+- `snapshotMaterials` reads only `World.materials[1..7]`.
+- Add the missing negative dead-day fixture: current zone empty + another zone
+  non-empty is NOT a dead day.
+
+### M15 diagnostic-only pass
+
+Approved to locate the AGGRESSIVE completion blocker without tuning or behavior
+change. Add report fields for: missing journal def ids, unowned tool ids,
+materials/parts below remaining upgrade/tool needs, current boat tiers, and the
+first unmet completion condition. Run one AGGRESSIVE seed far enough to identify
+the blocker; no Task 2 tuning.
+
+### M15 target-rotation ruling P41 (user-approved)
+
+- If a missing journal def is available in an eligible Z1–Z8 with positive
+  opportunity, choose such a zone with the fewest recorded encounters for that
+  zone and current phase. Rotate by `zone+phase`; do not camp one rare phase
+  (seed 0 camped Z8 day while Z4 day/Z8 night stayed unseen).
+- If no missing journal target is currently available, use needed upgrade/tool
+  drops, then cost order.
+- If a missing def's zone is blocked by the safety band, prioritize the
+  parts/tools that raise the band.
+- No gameplay/data changes; Task 2 remains unstarted.
+
+### M15 normal-route ruling P42 (user-approved B)
+
+- M15 no longer proves 100% completion. 100% is theoretically possible and
+  recorded as unproven.
+- AGGRESSIVE is the primary normal-route policy; CASUAL is report-only.
+- S3 = median days-to-boat-T3; 12 cosmetics and boss are reported separately.
+- `days_cap` is valid; report the milestone reached and first unmet condition.
+- No `completed=1` gate. Dead-day, material-income, fight-length, boss, and M14
+  regression gates remain.
+- Task 1 simulator/tooling is accepted as-is; no more policy changes.
+
+## M15 Task 2 — normal-route balance measurement (P42) — HARD STOP
+
+**Status:** BLOCKED. No `data.z98` tuning; no simulator-policy or runtime
+change. AGGRESSIVE cannot reach boat T3 for policy reasons (not data), so the
+S3 boat-T3 target is not measurable. Per the P42/Task-2 ruling this is a HARD
+STOP, not a tuning task.
+
+**Environment.** Compiler `/tmp/seed151_build/zig1_5_clean` (md5
+`a2fc81055dc1cb7a67099fe3934d22ee`). Native tool built from this tree
+(`undtool_native.zig` -> `undtool.nix`). Runs:
+`undtool.nix --sim-full --policy <0|1> --seed <0..15> --days-cap 10000 --report ...`
+plus one AGGRESSIVE seed-0 probe at `--days-cap 50000`.
+
+**Result (seeds 0–15, high cap).**
+- AGGRESSIVE: **0/16 reach boat T3**; all 16 `cap_hit=1`,
+  `first_unmet=1` (boat). Boat is `3,2,3,3,3` on 13/16 seeds (Speed stuck T2)
+  and `3,0,3,3,3` on 3/16. Steel Fins (`part id=9`) income is 0 on 13/16.
+  Seed 0 at 50,000 days is unchanged: `boat_t3=0`, `upgrade=14`, `craft=5`,
+  `journal=36`, `cosmetics=9`, `boss=0` — a policy fixed point, not a cap.
+- CASUAL (report-only): **16/16 complete**. Median days-to-boat-T3
+  **562.5 d** (253–1387); median days-to-12-cosmetics and completion
+  **1956 d** (1402–7155). These are reported only, not S3.
+- Dead days 0 and `max_gap_phases=0` in all 32 runs. Material income 1–7 is
+  positive in aggregate (AGGRESSIVE Glass id 7 = 2324 with 3 zero-income seed
+  runs; CASUAL all positive). Keystones 8–12 report-only.
+- §17 boat prior ≈21 d: AGGRESSIVE unmeasurable; CASUAL 562.5 d (~26.8×),
+  outside ±15%. Cosmetics ≈73 d: CASUAL 1956 d. 100% remains theoretical.
+
+**Root cause (policy, not data).** `simfull.chooseZone` gives any available
+missing-journal def absolute priority (`simfull.zig:804–828`) and never falls
+through to needed-upgrade/tool targeting while one exists. The only Steel Fins
+source is Tunisteel (def 6, Z2 day-only), whose journal entry is already
+unlocked, so Z2 is never selected and Speed T3 cannot be bought. CASUAL's
+lowest-cost route keeps visiting Z1/Z2, obtains the fins, and completes 16/16,
+proving the rows/prices/drops are sufficient. Patching the policy or tuning
+data to compensate is explicitly out of scope.
+
+**Gate status.** `TIER_M14` is **FAIL 96/7** at this HEAD, but solely from the
+nested `quality_smells.sh` LOC check on accepted Task-1 files: `expedition.zig`
+613, `simfull.zig` 1232, `boss_test.zig` 653, `simfull_test.zig` 933 (all >600;
+the other 3 fail lines are the M13/M12/M101/M10 cascade). `M13_SIM PASS 107/0`,
+the boss gate (Hull150 2975/3200 = 92.9%, Hull200 3200/3200 = 100%), and all
+M14 asset pins/non-vacuity checks pass. Task 2 edited none of those files; the
+gate was green (`TIER_M14 PASS 103/0`) before Task 1 added them. Restoring
+green needs a LOC split or a grandfather-list ruling, not a Task-2 edit.
+
+**Files unchanged:** `data.z98`, `fallback_rows.zig`,
+`tests/fixtures/defs_golden.txt`, content/balance tests, simulator policy,
+runtime gameplay. Task-2 detail:
+`.superpowers/sdd/2026-11-12-undersanded-m15-balance-plan/task-2-report.md`.
+
+### M15 measured-result ruling P43 (user-approved)
+
+- CASUAL seeds 0–15: **16/16 completed 100%**; boat-T3 median **562.5 days**
+  (253–1387); 100% median **1956 days**.
+- These measured medians are the S3 baseline and replace the §17 fast-run
+  estimates as gates.
+- AGGRESSIVE is report-only (0/16 boat T3; policy limitation).
+- Over-LOC files are split, not grandfathered: `simfull.zig`,
+  `simfull_test.zig`, `boss_test.zig`, `expedition.zig`.
+
+## M15 Task 3 — S3 playtime target + economy close (P43)
+
+**Status:** COMPLETE. S3 is recorded from the accepted P43 measurement. No
+`data.z98` tuning, no simulator/runtime policy change, no 100% rework.
+
+**Environment.** Compiler `/tmp/seed151_build/zig1_5_clean` (md5
+`a2fc81055dc1cb7a67099fe3934d22ee`); native `undtool.nix` rebuilt from this
+tree at HEAD `497e3f3b`. Sweep:
+`undtool.nix --sim-full --policy <0|1> --seed <0..15> --days-cap 10000 --report ...`.
+
+**S3 result (CASUAL, seeds 0–15).** 16/16 completed 100%; boat-T3 median
+**562.5 days** (range **253–1387**); 100% median **1956 days** (range
+**1402–7155**); dead days **0**, `max_gap_phases=0` on every run. S3 is the
+measured CASUAL median; the §17 ~21-day boat, ~73-day cosmetics, and ~3-month
+100% figures remain historical planning priors, not gates.
+
+| Seed | Boat T3 (d) | 100% (d) |
+| --: | --: | --: |
+| 0 | 340 | 3672 |
+| 1 | 325 | 7155 |
+| 2 | 730 | 2281 |
+| 3 | 452 | 2628 |
+| 4 | 281 | 1938 |
+| 5 | 1387 | 1974 |
+| 6 | 596 | 1686 |
+| 7 | 762 | 1564 |
+| 8 | 1105 | 1634 |
+| 9 | 253 | 1402 |
+| 10 | 906 | 2024 |
+| 11 | 604 | 2450 |
+| 12 | 970 | 2339 |
+| 13 | 393 | 1884 |
+| 14 | 529 | 1602 |
+| 15 | 390 | 1923 |
+
+**AGGRESSIVE (report-only).** 0/16 reach boat T3; all 16 `cap_hit=1` at the
+10,000-day cap, with cosmetics 6 or 9. Steel Fins (part 9) income is 0 on 13/16
+seeds. This is a policy limitation, not a data failure; AGGRESSIVE is not an S3
+source or gate.
+
+**Economy close (CASUAL, seeds 0–15).** Every completed run spends exactly the
+§17 boat total: **111 materials + Steel Fins ×2**. Aggregate material spend over
+16 runs is **1,776 = 16 × 111** (ids 1–7: 304, 96, 336, 416, 416, 80, 128).
+Steel Fins income is positive on all 16 seeds (2–14; aggregate 78). Measured
+aggregate material income is positive for every material 1–7 with zero
+zero-income seed runs: id 1 27,891 · id 2 21,062 · id 3 21,336 · id 4 8,261 ·
+id 5 17,128 · id 6 5,561 · id 7 2,667. Keystone parts 8–12 are report-only.
+
+**CASUAL completed trace, seed 0 (verbatim):**
+```
+sim-full policy=1 seed=0 completed=1 cap_hit=0 days=3672 cycles=3672 field_phases=7345
+ledger dock=551 travel=4272 fight=24 rest=1499 refine=967 upgrade=15 craft=5 buy=12
+targets boat_t3=1 cosmetics=12 journal=52 legends=5 boss=1 days_boat_max=340 days_cosmetics=3672 days_100=3672 hunts=551 sales=367 rare_releases=53
+dead dead_days=0 max_gap_phases=0
+material id=1 income=2726 spent=19
+material id=2 income=2543 spent=6
+material id=3 income=2117 spent=21
+material id=4 income=580 spent=26
+material id=5 income=1776 spent=26
+material id=6 income=521 spent=5
+material id=7 income=172 spent=8
+part id=9 income=14
+tier id=1 fights=247 actions=2281 ascents=4 overkills=0
+tier id=2 fights=22 actions=293 ascents=3 overkills=0
+tier id=3 fights=36 actions=521 ascents=0 overkills=0
+tier id=4 fights=246 actions=3416 ascents=17 overkills=0
+diagnostics first_unmet=0 boat_tiers=3,3,3,3,3 missing_journal_count=0 missing_journal= unowned_tool_count=2 unowned_tools=5,6 short_part_count=5 short_parts=1:0:2,3:0:1,5:0:1,7:0:2,8:0:1
+```
+
+**§21.3 gates + boss Armor rerun (recorded).** Prepared M13_SIM worst-seed
+actions: T2 max **12** (≤12), T3 max **14** (≤14), T4 max **15** (≤15); ascent
+≤15%, bar-switch checks pass. Boss Armor: Hull 150 + Steel Plate
+**2975/3200 = 92.9%** (≥50%); Hull 200 **3200/3200 = 100%** (≥90%). Variants
+1–4 report-only. No gate changed.
+
+**Verification.**
+- `data_content_test` PASS · `economy_test` PASS · `economy_walk_test` PASS ·
+  `m13_content_test` PASS.
+- `quality_smells.sh` **PASS 8/0** (11 grandfathered warnings).
+- `TIER_M14` **PASS 103/0**; nested `TIER_M13` **158/0**, `TIER_M12` **164/0**,
+  `TIER_M10.1` **133/0**, `TIER_M10` **77/0**, `M13_SIM` **107/0**.
+
+**Files changed:** `tests/fixtures/economy_full.md`, the spec (§17/§21.3/§36,
+S3 row, §39), and this NOTES ledger. No product/runtime/data changes.
+
+### M16 amendment review (M15 Task 5)
+
+Reviewed `2026-11-12-undersanded-m16-win98-ship-plan.md` against the landed
+M15 project at HEAD `39c990b8`, spec §18/§31/§32/§33/§34/§35/§36/§38
+(P13/P36/P43), and this NOTES ledger. No plan, spec, code, data, asset, test,
+or product file is edited. Verdict: **amendment required** — the RC staging
+list is not the landed launchable set, the manual page count is stale, the
+exact import assertion contradicts the landed static WINMM audio path, the
+CD read-only "path shown once" behavior is not implemented, and the ship tier
+does not pin the preceding M15 regression tier.
+
+**Amendment 1 — RC artifacts: `sample.txt` and the audio WAVs are missing.**
+The plan's RC list (`:7`) and `release/` File Structure (`:23`) name the exes,
+`data.z98`, `assets/out/*.zsp`, `assets.man`, `manual/*.html`, and README. The
+landed launch path additionally requires:
+
+- **`sample.txt` beside both exes.** `app.zig:149-157` reads it before any
+  boot and exits 1 with "sample.txt missing beside the exe"; `build.sh:106-107`
+  stages it; `tier_m12_audio.sh:406-408` already asserts it in the product
+  staging set. A staged RC without it cannot reach the dock, so Task 3's full
+  loop gate is unreachable.
+- **`assets/audio/{ambient,hit,subdue,kill,bosskill}.wav`.** `audio.zig:19-33`
+  loads every cue from `<exe>/assets/audio/`; `build.sh:110-113` stages the
+  tree and asserts `ambient.wav`; `tier_m12_audio.sh:406-408` lists all five.
+  Omitting them is non-fatal but silent, which fails the §31/M16 ambient and
+  cue attestations.
+
+Required: pin the exact staged layout `release/under.exe`,
+`release/undtool.exe`, `release/data.z98`, `release/sample.txt`,
+`release/assets/assets.man` (loader joins `assets/assets.man` at
+`assets.zig:476,538`), `release/assets/out/*.zsp`,
+`release/assets/audio/*.wav`, `release/manual/*.html`, `release/README`.
+Alternatively Task 2 must explicitly retire the M1 sample/probe read
+(`app.zig:149-164`, which also writes `probe_out.txt` on every launch) from
+the release entry instead of shipping `sample.txt`.
+
+**Amendment 2 — manual is pages 1–9 + Legends, not 1–8.** Plan `:24` says one
+mechanic per page + Legends; Task 2 `:47` says "numbered pages 1–8 + Legends".
+Spec §18 defines **nine** pages (page 9 = Journal & Speed), and the landed
+`data.z98:279-310` ships `manual.1..9` plus `legend.1..5`
+(`data.z98:314-318`); the §7.1 page map sends JOURNAL to page 9. Required:
+Task 2 generates and diffs pages 1–9 + Legends against all `manual.1..9` and
+`legend.1..5`, and cites §18; otherwise the manual/embedded diff test either
+drops page 9 or fails.
+
+**Amendment 3 — exact KERNEL32/USER32/GDI32 imports conflict with landed
+WINMM audio.** Spec §0.3/§36 (M16 row, `:2009`) and plan `:32,55` require
+**exactly** KERNEL32/USER32/GDI32, rejecting WINMM. The landed product links
+`-lwinmm` (`build.sh:64,77`), and `sf/src/std_dsound_pal.zig:185-190,660`
+declares static `waveOut*` externs as the no-DirectSound fallback.
+`tier_m12_audio.sh:376-379` explicitly requires both exes to import WINMM.
+Built at this HEAD with
+`ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/m16_review_out sh
+examples/z98/undersanded/build.sh` (BUILD OK); `objdump -p` shows both
+`under.exe` and `undtool.exe` importing exactly
+`GDI32.dll/KERNEL32.dll/USER32.dll/WINMM.DLL`, and the current 9x gate passes
+only because it whitelists WINMM.
+
+Required: choose and record one direction before Task 4:
+(a) keep the three-DLL set — load the `waveOut*` fallback dynamically from
+`winmm.dll` (or drop the fallback), remove `-lwinmm`, and update
+`tier_m12_audio.sh`'s WINMM assertions; or
+(b) amend spec §0.3/§36 and the plan to allow WINMM as a fourth static import
+with an explicit `waveOut*` allow-list and operator sign-off.
+
+Do not rewrite the shared `scripts/win32_cross/check_win9x_imports.sh` 9x
+profile to an exact set: it gates 17 example test/probe scripts, and z9play already asserts
+its own exact `KERNEL32+WINMM` set in `tier_win9x.sh:168-171` /
+`tier_flac.sh:657-660` (the better precedent). Add a dedicated strict profile
+or assert the exact set inside `tier_m16_ship.sh`. Note that
+`MsgWaitForMultipleObjectsEx` is already in `USER32_ALL`
+(`check_win9x_imports.sh:35`), so the plan's "add it" item is already done.
+
+**Amendment 4 — CD read-only fallback does not show the redirected path.**
+Spec §32 requires the read-only fallback directory and its path "shown once";
+Task 3 `:51` makes this mandatory. The landed code only computes and creates
+it: `paths.zig:15,167-177` returns `C:\WINDOWS\TEMP\UNDERSAN\`, but the GUI
+boot (`loop_gfx.zig:237` onward) renders no path/notice, and no screen string
+carries it; only the console diagnostics print `writable_dir`
+(`app.zig:174-186`). The plan has no task to add this because it says
+"Everything already built". Required: add a Task 2 item that surfaces the
+redirect once in `under.exe` (boot notice and/or a logged line with an
+explicit accepted log-only rule), or amend spec §32 / Task 3 to make the
+log-only record the agreed evidence.
+
+**Amendment 5 — Task 0/Task 4 must pin the M15 regression tier.** Task 0
+(`:39`) requires every tier green M1–M15, and Task 4 (`:56`) says "RC battery",
+but no task names the immediately preceding tier. `tier_m15_balance.sh`
+exists and nests `TIER_M14` → `TIER_M13` → `TIER_M12` → `TIER_M10.1` →
+`TIER_M10` → … → `TIER_M1` (Task 4 report: `TIER_M15 PASS 40/0`). Required:
+Task 0 records `tier_m15_balance.sh` as the baseline, and `tier_m16_ship.sh`
+invokes it and requires `TIER_M15 PASS` plus the nested
+`TIER_M14`/`TIER_M13`/`TIER_M12`/`TIER_M10.1`/`TIER_M10`/`M13_SIM` summaries,
+matching the §36 regression rule and the M15 amendment pattern for M14.
+
+**Checked, no amendment needed.** The crash trio is correctly identified as
+work: the landed `app.zig:54-75` writes only `crash.dmp` + `crash.log`, so
+Task 1's `crashstate.dat`, best-effort guard, `@stderrWrite`, and error-screen
+copy are the right §33 delta. The 256-colour item is testable: `gfxPxAttach`
+returning null logs the reason and stays cell (`app.zig:214`), and Task 3
+exercises it. The save rollback path is already Win9x-correct —
+`persist.zig:130-159` deletes a stale `save.bak` before the `MoveFileA` rename
+— so the FAT32 multi-save hardware test is the right gate, not a code change.
+The `--perf` p50/p95/p99 evidence path exists (`README`, `loop_gfx`), matching
+§33/§35. The DX7 prerequisite statement is absent from today's README but Task
+2 explicitly adds it, so it is planned work, not a scope gap. `release/` and
+`manual/` do not exist at HEAD; Task 2 creates them, so their absence is
+expected. The native-tier vs operator-hardware split matches spec §26/§34.

@@ -12,14 +12,18 @@ const os = @import("std_os");
 const arena_mod = @import("std_arena");
 const def = @import("../def.zig");
 const data = @import("../data.zig");
-const game = @import("../game.zig");
 const fight = @import("../fight.zig");
 const boss = @import("../boss.zig");
 const world = @import("../world.zig");
 const journal = @import("../journal.zig");
 const creatures = @import("../creatures_t1.zig");
+const tables_t1 = @import("../tables_t1.zig");
 const expedition = @import("../expedition.zig");
 const render = @import("../render_text.zig");
+const boss_cosmetic = @import("boss_cosmetic_test.zig");
+
+fn prepare(s: *def.GameState) void { boss_cosmetic.prepare(s); }
+fn setBoat(s: *def.GameState, hull: i32, speed: i32, cargo: i32, oxygen: i32, precision: i32) void { boss_cosmetic.setBoat(s, hull, speed, cargo, oxygen, precision); }
 
 const BOSS_INDEX: i32 = 18;
 const DATA_PATH = "examples/z98/undersanded/data.z98";
@@ -45,25 +49,6 @@ fn eq(a: []const u8, b: []const u8) bool {
         if (a[i] != b[i]) return false;
     }
     return true;
-}
-
-fn prepare(s: *def.GameState) void {
-    game.newGame(s);
-    s.exp.active = 1;
-    s.exp.zone = 8;
-    s.exp.fight_index = 0;
-    s.exp.seed = 98;
-    var d = creatures.defAt(BOSS_INDEX);
-    fight.startFightDef(s, BOSS_INDEX, &d, creatures.rules());
-}
-
-fn setBoat(s: *def.GameState, hull: i32, speed: i32, cargo: i32, oxygen: i32, precision: i32) void {
-    const w = &s.world;
-    w.boat[world.BOAT_HULL] = hull;
-    w.boat[world.BOAT_SPEED] = speed;
-    w.boat[world.BOAT_CARGO] = cargo;
-    w.boat[world.BOAT_OXYGEN] = oxygen;
-    w.boat[world.BOAT_PRECISION] = precision;
 }
 
 fn step(s: *def.GameState, kind: i32) void {
@@ -590,6 +575,8 @@ pub fn main() void {
     report("subdue_rejected", tSubdueRejected());
     report("kill_bookkeeping", tKillBookkeeping());
     report("overkill_bookkeeping", tOverkillBookkeeping());
+    report("derelict_cosmetics_kill", boss_cosmetic.tDerelictCosmeticsKill());
+    report("derelict_cosmetics_overkill", boss_cosmetic.tDerelictCosmeticsOverkill());
     report("cue_first_boss_defeat_bosskill_kill", tCueFirstBossDefeat());
     report("cue_later_boss_defeat_no_bosskill", tCueLaterBossDefeat());
     report("phase2_identity_log_once", tPhase2Identity());

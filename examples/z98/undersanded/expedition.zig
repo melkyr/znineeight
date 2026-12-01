@@ -23,6 +23,7 @@ const game = @import("game.zig");
 const journal = @import("journal.zig");
 const boss = @import("boss.zig");
 const score = @import("score.zig");
+const cosmetics = @import("expedition_cosmetics.zig");
 
 // ---- Field actions --------------------------------------------------------
 //
@@ -313,6 +314,7 @@ fn postFight(g: *def.GameState) bool {
     if (boss.isBoss(g) and boss.isEngaged(g)) {
         if (g.world.boss_kills == 0) g.cue_mask = g.cue_mask | def.CUE_BOSSKILL;
         const first_defeat = boss.onDefeat(g);
+        cosmetics.unlockDerelictCosmetics(&g.world);
         if (first_defeat) {
             score.freezeFieldRecord(&g.world, g.fight.boss_variant);
             journal.journalOnBossKill(&g.world);
@@ -373,26 +375,6 @@ pub fn resolveSubdueChoice(g: *def.GameState, choice: i32) void {
 
 // ---- Actions --------------------------------------------------------------
 
-// Zone milestones de-gray the 12 cosmetics (R12: `CosmeticRow.unlock` is a
-// condition id, the stored bits are item indexes 0..11). Derelict bits stay 0
-// until M11.
-fn unlockZoneCosmetics(w: *def.World, zone: i32) void {
-    var cond: i32 = 0;
-    switch (zone) {
-        0 => cond = def.UNLOCK_Z1,
-        1 => cond = def.UNLOCK_Z2,
-        2 => cond = def.UNLOCK_Z3,
-        else => return,
-    }
-    const rows = tables.cosmetics();
-    var i: usize = 0;
-    while (i < rows.len) : (i += 1) {
-        if (rows[i].unlock != cond) continue;
-        const bit: u32 = @intCast(u32, i);
-        w.cosmetics_unlocked = w.cosmetics_unlocked | (@intCast(u32, 1) << bit);
-    }
-}
-
 pub fn depart(g: *def.GameState, zone: i32) *def.Expedition {
     const ep = &g.exp;
     ep.active = 1;
@@ -414,7 +396,7 @@ pub fn depart(g: *def.GameState, zone: i32) *def.Expedition {
     ep.tool_broken = 0;
 
     g.log_n = 0;
-    unlockZoneCosmetics(&g.world, zone);
+    cosmetics.unlockZoneCosmetics(&g.world, zone);
 
     g.fight.def_index = def.NO_FIGHT;
     g.fight.outcome = def.OUT_ONGOING;
