@@ -45,7 +45,7 @@ and backend identity. Every Linux/Wine/Xvfb number in this document is
 | End/present | `gfxEndFrame` (`std_gfx.zig:306`) | `pal.endFrame` (`std_gfx_pal.zig:1642`) | DDRAW: `back.ReleaseDC`, `GetClientRect`, `ClientToScreen`, one full-client `primary.Blt(...DDBLT_WAIT)` (`:1681`). GDI: `presentGdi` (`:1594`), one full-client window-DC `BitBlt` (`:1625`). |
 | Clear | `gfxClear` (`std_gfx.zig:312`) | `pal.fillRect` (`std_gfx_pal.zig:1704`) | Fills `MAX_CELLS` = 20,000 cell bytes always (`:62`, `:314-317`), then `pal.fillRect(cols*cw, rows*ch, bg, bg)`: one background `FillRect` (`:1708`) plus four one-pixel border `FillRect`s (`:1716-1719`) because `pw>2 and ph>2`. |
 | Fill rect | `gfxFillRect` (`std_gfx.zig:324`) | `pal.fillRect` | Clears only the clipped `w*h` cell range (`:333-338`), then the same 1+4 `FillRect` sequence. With `fg == bg` the four borders are redundant. |
-| Draw text | `gfxDrawText` (`std_gfx.zig:347`) | `pal.drawText` (`std_gfx_pal.zig:1723`) | Splits the run into `TEXT_CHUNK=256` chunks (`:359-368`). Per chunk: one background `FillRect` (`:1732`), then per glyph **two** `BitBlt`s (`:1752-1753`), mask `SRCAND` then color `SRCPAINT`. Fallback path is a single `TextOutA` (`:1735`, `:1755`) but is only reachable if the atlas DCs are missing; `open` fails instead if `buildAtlas` fails. |
+| Draw text | `gfxDrawText` (`std_gfx.zig:347`) | `pal.drawText` (`std_gfx_pal.zig:1723`) | Splits the run into `TEXT_CHUNK=256` chunks (`:359-368`). Per chunk: one background `FillRect` (`:1732`), then per glyph **two** `BitBlt`s (`:1752-1753`), mask `SRCAND` then color `SRCPAINT`. Fallback path is a single `TextOutA` (`:1735`, `:1755`) reachable when the atlas DCs are missing or when either glyph `BitBlt` fails (`:1752-1755`); `open` fails instead if `buildAtlas` fails. |
 | Atlas build | `buildAtlasInto` (`std_gfx_pal.zig:1181`) | GDI | Once at open: 95 glyphs × 16 colors × 2 DCs = **3,040 `TextOutA` calls** in the two atlases (`:1216-1232`). This is startup, not per-frame. |
 | Restore | `gfxCellRestore` (`std_gfx.zig:92`) | `pxIsLost`/`pxRestore` (`std_gfx_pal.zig:817`, `:809`) | Restores `primary` and `back` only when `IsLost` says so. z9edit does not call it; UnderSanded calls it on focus-gained (`loop_gfx.zig:196`). |
 
@@ -174,9 +174,9 @@ Measured on the host probe (`/tmp/audit_t01/probe/probe.zig`, real
 
 | Technique | 640×480 fill, `-O0` | 640×480 fill, `-O2` | Relative (`-O2`) |
 |---|---:|---:|---:|
-| current per-pixel `storePixel` | 22.7 ms | 8.67 ms | 1.00× |
+| current per-pixel `storePixel` | 22.9 ms | 8.67 ms | 1.00× |
 | `u16` span (inline two byte stores) | 15.3 ms | 6.45 ms | 1.34× |
-| aligned `u32` pair | 5.8 ms | 2.30 ms | 3.77× |
+| aligned `u32` pair | 5.9 ms | 2.30 ms | 3.77× |
 
 The `u32` pair must preserve little-endian 565 byte order, handle a one-pixel
 head to 4-byte alignment, and handle a trailing odd pixel. It is an internal
@@ -240,19 +240,27 @@ the run primitive must preserve the same write order and clipping.
   `DDERR_SURFACELOST` retry (`std_gfx_px.zig:227-235`).
 - GDI path: `pxGdiPresent565` locks the 565 surface, expands every pixel to
   24 bpp into a fixed DIB (`g_px_dib`), unlocks, then one `StretchDIBits`
-  (`std_gfx_pal.zig:863-931`). This is per-pixel work plus a blit and is
-  currently selected by *primary format*, not by an actual DD failure
-  (`std_gfx_px.zig:68`, `:219`).
+  (`std_gfx_pal.zig:863-931`). This is per-pixel work plus a blit. It is
+  entered two ways:
+  (a) at bind, `fallback = !pxPrimaryIs565(primary)` forces GDI for any
+  non-565 primary before DD is ever attempted (`std_gfx_px.zig:68`);
+  (b) for a 565 primary, a real DD present failure sets `s.fallback = true`
+  after the failed `Blt`, so the next present takes the GDI path
+  (`std_gfx_px.zig:236-240`, consumed at `:219`). The 565 real-failure
+  transition already exists.
 - Requirement from the spec: prefer DD for any DD primary that can convert;
   enter GDI only on a real DD present failure or unsupported surface, and make
-  the transition observable. The predicate must be a state transition, not a
-  startup format test.
+  the transition observable. For 565 primaries that transition is already
+  implemented (`std_gfx_px.zig:236-240`); the remaining gap is that non-565
+  primaries never get a DD attempt at all.
 
 ### 3.8 565 / 555 / 24 / 32 bpp primaries
 
 - The px offscreen is always 16 bpp 565 (`std_gfx_pal.zig:763-782`).
 - `pxPrimaryIs565` accepts exactly `F800/07E0/001F`; 555
-  (`7C00/03E0/001F`) and 24/32 bpp primaries take the GDI path today.
+  (`7C00/03E0/001F`) and 24/32 bpp primaries take the GDI path at bind today.
+  A 565 primary starts on DD and transitions to GDI on a real present failure
+  (`std_gfx_px.zig:236-240`).
 - DD `Blt` conversion from a 565 source to a different primary format is
   hardware/driver-dependent. The safe design is DD-first with a real-failure
   fallback, and a logged backend transition. 555 source bytes cannot simply
@@ -366,7 +374,7 @@ composition.
 | 4 | Cell run text via `ExtTextOutA` per run (atlas fallback) | ~2.1k `BitBlt` → ~50 text calls per z9edit reference frame; 160 `BitBlt` → 1 call per 80-cell row | Raster drift vs the atlas; bg/selection colors must match exactly | Pixel-identical only if proven; spec allows retaining atlas and batching at run level | Keep `gfxDrawText`; internal primitive choice; 0.2 must freeze proof/fallback |
 | 5 | Px glyph-run primitive | 1.19× glyph work on host probe (call/clip overhead) plus blank skip and one clip/run; reduces 2,400–4,800 calls/page to 30–60 | Two-pass shadow order and blank-glyph handling pinned by art checksums | Byte-identical if write order/clip preserved | New stdlib glyph-run API; UnderSanded call-site adoption only |
 | 6 | Px present union/coalesce | Up to 33 driver presents → 1 union for fight dirty frames; fewer for page bands | Larger copied area; must clip to client and keep full-repaint flag | Pixel output unchanged; only driver call count changes | New present-rect/list or union API; 0.2 freezes one-union vs list |
-| 7 | DD-first, GDI-on-real-failure fallback | Removes per-pixel 565→24 conversion and `StretchDIBits` on 555/24/32 primaries when DD can convert | DD conversion is driver-dependent; may fail on old Win9x drivers | Must preserve GDI fallback and observable backend transition | Internal predicate/state change; no public API if backend stays internal |
+| 7 | Try DD first for non-565 primaries | Lets a 555/24/32 primary attempt a DD `Blt` instead of bind-time GDI, avoiding per-pixel 565→24 conversion and `StretchDIBits` when the driver can convert | DD conversion is driver-dependent; may fail on old Win9x drivers | Must keep the existing 565 real-failure transition (`std_gfx_px.zig:236-240`) and GDI fallback | Internal predicate/state change; no public API if backend stays internal |
 | 8 | Clear/fill-range cleanup | Clear 20,000 → `cols*rows` cell writes; `fillRect` 5 → 1 GDI `FillRect` when `fg == bg` | None material; terminal/grid output must stay identical | Byte-identical | Internal only; optional API to expose dirty state |
 | 9 | Cached-line text fallback | 1 text + 1 blit per run if direct text drifts | Extra bitmap, theme/font cache invalidation | Atlas-quality pixels by construction | Internal alternative under the same `gfxDrawText` |
 
@@ -378,9 +386,11 @@ change, and their compatibility risk is contained by the existing px tests
 against the atlas is a gate the spec makes mandatory. `ExtTextOutA` should be
 proven against the theme goldens or the atlas-backed run path must be kept.
 
-**Why DD-first is rank 7:** it is potentially very large on non-565 machines
-but cannot be validated on the host and depends on the operator's Win98
-driver. It should follow the deterministic px wins.
+**Why DD-first is rank 7:** it only changes the non-565 bind path; the 565
+path already falls back on a real DD failure (`std_gfx_px.zig:236-240`). It is
+potentially large on non-565 machines but cannot be validated on the host and
+depends on the operator's Win98 driver. It should follow the deterministic px
+wins.
 
 ---
 
