@@ -4969,3 +4969,64 @@ Evidence scratch dirs were `/tmp/preflight_*`; logs/artifacts are not committed.
   (`scripts/seed/archive_seed.sh`), and the measured closeout record are
   **closeout-only**. Operator P4/Win98 evidence is authoritative; Wine/Xvfb is
   evidence-only.
+
+## Stdlib paint/present API/refactor gate (Task 0.2, 2026-12-01)
+
+Docs-only API/refactor gate for the standalone stdlib paint/present plan. No
+product code changed. Binding detail is spec §10
+(`docs/superpowers/specs/2026-12-01-z98-stdlib-paint-present-design.md`); the
+frozen commands/metrics are plan Task 0.2 Step 4 and spec §10.6.
+
+### Frozen API decisions
+
+- Cell force present: new additive `gfxRequestPresent(g: *Gfx) void`. Existing
+  cell signatures unchanged. `gfxEndFrame` presents when
+  `frame_dirty or present_forced or first_present`; a clean frame releases the
+  DD back DC and skips only the driver present. The pump forces on focus
+  gained/resize; `gfxCellRestore` forces after restore.
+- Cell text: keep the atlas and batch at run level. Snapshot the 1bpp mask
+  atlas with `GetDIBits` at open/theme rebuild, compose one opaque 32bpp run
+  DIB from `paletteRgb(theme, fg/bg)`, and issue one `StretchDIBits` per run.
+  Byte identity is by construction; per-glyph atlas fallback stays.
+- px fill/blit: `pxCoreFill` uses aligned `u32` pair span rows; `pxCoreBlitPart`
+  scans each row for `s.key` and row-copies key-free rows. `Sprite` and all old
+  APIs unchanged; `storePixel` and the per-glyph blits stay.
+- px glyph run: new `GlyphFont` + `pxCoreGlyphRun`/`pxCoreGlyphRunT`
+  (single-color; app keeps shadow-then-foreground order) and wrapper
+  `gfxPxGlyphRun*`. Input shape is font table, glyph stride, first char, count,
+  w/h.
+- px present: new `PxRect` + pure `pxCoreCoalesceRects` (touch-merge, up to 32
+  groups, >32 -> one full rect) + `gfxPxPresentRects`. `gfxPxNeedsFullRepaint`
+  stays authoritative.
+- DD-vs-GDI: DD-first for every DD primary; remove the bind-time
+  `!pxPrimaryIs565` gate. GDI only after a real DD present failure or missing
+  primary; one-time `gfxPx: backend=gdi` transition log. `pxPrimaryIs565` is
+  retained for diagnostics but is not the predicate.
+
+### Frozen refactors
+
+No file splits; no helper removed. Core owns pure pixel math/counters, wrapper
+owns lock/present/backend, PAL owns Windows/GDI/DD plus the cell atlas/run
+compositor, `std_gfx` owns the cell grid/public API. Apps change only call
+sites: UnderSanded glyph runs and one present-union call; z9edit needs no change
+because the pump forces on focus/resize.
+
+### Frozen priority order
+
+1. px span fill + row/span blit (audit ranks 1–2).
+2. cell present skip/force + clear/fill cleanup (audit ranks 3, 8).
+3. cell run text (audit rank 4).
+4. px glyph run + present coalescing + DD-first (audit ranks 5–7).
+5. direct-consumer API adoption.
+6. direct-consumer runner + app perf tracking.
+7. closeout (full stdlib gate + seed rotation).
+
+### Frozen command correction
+
+Every UnderSanded native driver command must pass `-I sf/src`; the original plan
+Task 3 snippet omitted it and fails at BASE because the seed `lib/` lacks
+`std_gfx_px*.zig` (Task 0 concern C1). Cell tiers do not need `-I sf/src`. The
+exact block is plan Task 0.2 Step 4. Frozen work-count/byte assertions are spec
+§10.6 (px fill/blit row counters, cell present/text `GfxWork`, px glyph-run
+counts, coalesce cases, `art_test` `renderPage` run counts). No STOP-present:
+0.1 did not invalidate scope or require app-side optimization.

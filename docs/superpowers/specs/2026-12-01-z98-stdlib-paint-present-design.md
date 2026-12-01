@@ -203,3 +203,285 @@ Wine/Xvfb remains evidence-only.
   keep GDI fallback for actual failure.
 - The existing stdlib gate is broad and slow; closeout is the only place it
   runs.
+
+## 10. Task 0.2 frozen API/refactor gate (2026-12-01)
+
+Task 0.2 is docs-only. This section is the binding freeze consumed literally by
+Tasks 1–7. The 0.1 audit did not invalidate the scope and did not require
+app-side optimization, so this plan proceeds. No product code is changed here.
+
+### 10.1 Frozen cell API (std_gfx.zig / std_gfx_pal.zig)
+
+All existing public signatures stay unchanged: `gfxBeginFrame`, `gfxEndFrame`,
+`gfxClear`, `gfxFillRect`, `gfxDrawText`, `gfxCellRestore`, `gfxSetTheme`, and
+every PAL entry (`beginFrame`, `endFrame`, `fillRect`, `drawText`).
+
+New additive cell API:
+
+```zig
+pub fn gfxRequestPresent(g: *Gfx) void
+```
+
+Forces the next `gfxEndFrame` to present even when the frame is clean. Windowed
+only; a memory Gfx ignores it. Cleared after a successful present.
+
+New additive test affordances (used by the direct-consumer tier):
+
+```zig
+pub const GfxWork = struct {
+    presents: u32,
+    clean_skips: u32,
+    forced_presents: u32,
+    fill_calls: u32,
+    text_runs: u32,
+    text_uploads: u32,
+    text_glyph_blits: u32,
+    text_bg_fills: u32,
+};
+pub fn gfxTestWork(g: *Gfx, out: *GfxWork) void
+pub fn gfxTestWorkReset(g: *Gfx) void
+```
+
+Counters live in `std_gfx_pal` module globals (not `State`), reset in
+`pal.open`/`pal.clearState`; `gfxTestWork` copies them out.
+
+Frozen cell behavior:
+
+- `gfxClear`, `gfxFillRect`, and `gfxDrawText` mark the frame dirty when they
+  draw on a windowed Gfx.
+- `gfxClear` clears only `cols*rows` cells (not `MAX_CELLS`) and still clears
+  the grid in memory mode. `resizeGrid` keeps re-initialising the whole
+  `MAX_CELLS` grid, so shrink-then-grow remains blank.
+- `gfxFillRect` emits one background `FillRect` and no border fills when
+  `fg == bg`; when `fg != bg` it keeps the exact current 1 background + 4
+  one-pixel border sequence. `fill_calls` counts the GDI `FillRect`s emitted by
+  `pal.fillRect` (`1` for `fg == bg`, `5` otherwise).
+- `gfxEndFrame` presents when `frame_dirty or present_forced or first_present`;
+  otherwise it releases the DD back DC (or GDI binding) and skips only the
+  driver present. A skip returns true and increments `clean_skips`.
+- A successful present clears `frame_dirty`, `present_forced`, and
+  `first_present`; a failed present keeps them set for retry. A minimized/0x0
+  client remains a no-op present.
+- The PAL pump sets `present_forced` on focus gained and on resize, so the skip
+  policy is correct for z9edit (which does not call `gfxCellRestore`) and for
+  UnderSanded. `gfxCellRestore` sets `present_forced` on every windowed call
+  (lost or not) so focus-gained/restore always repaints.
+- `gfxRequestPresent` is the only explicit force path.
+
+Cell text primitive (frozen): keep the atlas, batch at run level. This is the
+0.1 audit §3.1 cached-line option, using the atlas mask bits as the raster
+source instead of a per-frame direct-text proof.
+
+- At open/theme rebuild, snapshot the 1bpp mask atlas into a CPU DIB via
+  `GetDIBits`; the snapshot is rebuilt whenever the atlas is rebuilt. No
+  per-frame readback.
+- `pal.drawText` keeps its signature. For each run chunk it composes an opaque
+  bottom-up 32bpp DIB from the snapshot mask using `paletteRgb(theme, fg)` and
+  `paletteRgb(theme, bg)` (MSB = leftmost, same sanitize/`?` substitution), then
+  issues exactly one `StretchDIBits` for the run rect. The DIB covers the
+  background, so no separate `FillRect` is needed.
+- If the snapshot or upload is unavailable/fails (or `cw > 8`, `ch > 16`,
+  `TEXT_CHUNK*cw > 2048`), fall back to the existing per-glyph atlas loop, and
+  if the atlas DCs are missing, to the existing one-call `TextOutA` path.
+- Pixel identity is by construction (same atlas mask bits, same palette RGB),
+  so this satisfies §6.3 without an unproven direct-text raster.
+- Frozen counters: a successful run path is `text_runs += 1`,
+  `text_uploads += 1`, `text_bg_fills += 0`, `text_glyph_blits += 0`; the
+  fallback increments `text_glyph_blits` by 2 per glyph as today.
+
+### 10.2 Frozen px API (std_gfx_px_core.zig / std_gfx_px.zig)
+
+All existing public signatures stay unchanged: `pxCoreFill`, `pxCoreBlit`,
+`pxCoreBlitPart`, `pxCoreBlit1bpp`, `pxCoreBlit1bppT`, `pxCoreDump`,
+`pxCoreBar`, `gfxPxOpen*`, `gfxPxLock`/`gfxPxUnlock`, `gfxPxFill`, `gfxPxBlit`,
+`gfxPxBlitPart`, `gfxPxPresent`, `gfxPxRestore`, `gfxPxNeedsFullRepaint`,
+`gfxPxClearFullRepaint`. `storePixel` and the per-glyph blits are not removed
+(compatibility + equivalence oracle).
+
+New additive core types/functions:
+
+```zig
+pub const PxRect = struct { x: i32, y: i32, w: i32, h: i32 };
+
+pub const GlyphFont = struct {
+    bits: [*]const u8,   // glyph 0, row 0; MSB = leftmost pixel
+    glyph_bytes: u32,    // bytes per glyph (== h when w <= 8)
+    first_char: u8,      // first table code (32 for the art font)
+    count: u32,          // table entries (95)
+    w: i32,              // glyph advance/width (8)
+    h: i32,              // glyph height (16)
+};
+
+pub fn pxCoreGlyphRun(sf: *Surface, dx: i32, dy: i32, text: []const u8,
+    font: *const GlyphFont, fg: u16, bg: u16) void
+pub fn pxCoreGlyphRunT(sf: *Surface, dx: i32, dy: i32, text: []const u8,
+    font: *const GlyphFont, fg: u16) void
+
+pub fn pxCoreCoalesceRects(rects: []const PxRect, out: []PxRect,
+    full_w: i32, full_h: i32) i32
+
+pub const PxWork = struct {
+    fill_span_rows: u32,
+    fill_pixel_rows: u32,
+    blit_copy_rows: u32,
+    blit_scan_rows: u32,
+    glyph_run_calls: u32,
+    glyph_run_cells: u32,
+    glyph_single_calls: u32,
+};
+pub fn pxCoreWorkReset() void
+pub fn pxCoreWorkGet() PxWork
+```
+
+New additive wrapper API (re-exports `PxRect`/`GlyphFont`):
+
+```zig
+pub fn gfxPxGlyphRun(g: *Gfx, x: i32, y: i32, text: []const u8,
+    font: *const GlyphFont, fg: u16, bg: u16) void
+pub fn gfxPxGlyphRunT(g: *Gfx, x: i32, y: i32, text: []const u8,
+    font: *const GlyphFont, fg: u16) void
+pub fn gfxPxPresentRects(g: *Gfx, rects: []const PxRect) void
+```
+
+Frozen px behavior:
+
+- `pxCoreGlyphRun*` clips once per run, skips glyphs wholly outside, indexes
+  `font.bits` by `(code - first_char) * glyph_bytes`, substitutes `?` (63) for
+  out-of-range codes exactly like the cell path, advances by `font.w`, and
+  writes only visible bits. Transparent writes fg on set bits only; solid writes
+  fg or bg on every visible pixel. Output must be byte-identical to calling
+  `pxCoreBlit1bpp*` once per glyph at the same positions. It is single-color:
+  the app keeps its existing shadow-then-foreground two-call order.
+- `pxCoreFill` writes each clipped row with an aligned `u32` pair span
+  (little-endian 565, low u16 = left pixel), handling a 0/1-pixel head and an
+  odd tail; `storePixel` is not used in the row body. Clipping and bytes are
+  unchanged.
+- `pxCoreBlitPart` clips once per call and scans each row for `s.key`. A
+  key-free row is expanded through the LUT into a static 565 scratch row and
+  copied with `u32` pair writes (`blit_copy_rows`); a key-containing row keeps
+  the exact per-pixel key/LUT/store loop (`blit_scan_rows`). `Sprite` is
+  unchanged; no pre-expanded 565 sprite API is added.
+- `pxCoreCoalesceRects` is pure. It ignores zero/negative w/h rects, seeds
+  `out` with inputs up to `out.len`, merges any touching pair (inclusive
+  `a.x <= b.x+b.w && b.x <= a.x+a.w`, same for y) and repeats until stable. If
+  an input cannot be merged and `out` is full, it writes
+  `out[0] = {0,0,full_w,full_h}` and returns 1. This mirrors the app's current
+  `coalesceRects`.
+- `gfxPxPresentRects` coalesces into a static `[33]PxRect` (the app's
+  `MAX_PRESENT=32` plus the log band) via `pxCoreCoalesceRects` and presents
+  each merged rect once. If
+  `gfxPxNeedsFullRepaint(g)` is set, it presents `(0,0,w,h)` once instead and
+  leaves the flag for the caller to clear. A memory Gfx is a no-op. Failure
+  logging reuses `warnPresent`.
+- `gfxPxPresent(x,y,w,h)` keeps its signature and presents that one rect (it
+  may call the same single-rect helper); existing behavior is unchanged.
+
+### 10.3 Frozen DD-vs-GDI predicate and transition
+
+- `bind` sets `s.fallback = false` whenever a DD primary exists (DD-first for
+  565, 555, 24bpp, and 32bpp primaries). It sets `fallback = true` only when
+  there is no primary. The bind-time `!pxPrimaryIs565` gate is removed.
+- `pxPrimaryIs565` is retained (diagnostics/tests) but is not the fallback
+  predicate.
+- Present for each merged rect: if `!fallback`, call `pal.pxPresentRect`. On
+  `hr == 0`, success. On `DDERR_SURFACELOST` (and not already restored), mark
+  lost, `gfxPxRestore`, retry once. On any remaining non-zero hr, set
+  `fallback = true`, log exactly once `gfxPx: backend=gdi` (module flag
+  `fallback_logged`), and present this and remaining rects through
+  `pal.pxGdiPresent565`. A GDI present failure still logs via `warnPresent`.
+- `gfxPxRestore` re-arms DD-first (`fallback = false`) after restoring the
+  primary, then the first real failure re-enters GDI. `needs_full_repaint` is
+  unchanged and authoritative.
+- `gfxPxOpen`/`gfxPxAttach` log exactly one `gfxPx: backend=ddraw` line when a
+  DD primary is bound (evidence only; no timing claim).
+
+### 10.4 Frozen refactors and ownership
+
+- No file splits. No existing helper is removed. `std_gfx_px_core.zig` stays
+  pure (no Windows/pal/gfx imports); `std_gfx_px.zig` owns lock/present/backend;
+  `std_gfx_pal.zig` owns Windows/GDI/DD and the cell atlas/run compositor;
+  `std_gfx.zig` owns the cell grid/public API.
+- New state lives in the module that owns it: cell counters in `std_gfx_pal`
+  globals; px counters in `std_gfx_px_core` globals; the cell run DIB and mask
+  snapshot in `std_gfx_pal` static buffers (bounded by the frozen cw/ch guard).
+- Apps change only call sites: UnderSanded `render_art.drawRunOpaque`/
+  `drawRunTransparent` call the core glyph-run; `frame_gfx` replaces its
+  per-rect present loop with one `gfxPxPresentRects` over the same collected
+  rects (log band still included). z9edit needs no call-site change for text or
+  present (it already uses `gfxDrawText`/`gfxEndFrame`); it does not need to
+  call `gfxRequestPresent` because the pump forces on focus/resize.
+- No app repaint/cache/layout/scheduling optimization. The app's
+  `coalesceRects`/`dirtyRects` collection stays; present coalescing moves into
+  the stdlib API.
+
+### 10.5 Frozen priorities
+
+Task order is the audit's risk-adjusted order, grouped to keep the original
+seven-task shape:
+
+1. px span fill + row/span blit (audit ranks 1–2; no API change).
+2. cell present skip/force + clear/fill cleanup (audit ranks 3, 8).
+3. cell run text (audit rank 4; atlas-mask run compositor, §10.1).
+4. px glyph run + present coalescing + DD-first (audit ranks 5–7).
+5. direct-consumer API adoption.
+6. direct-consumer runner + app performance tracking.
+7. closeout (full stdlib gate + seed rotation).
+
+No task is dropped or replaced by app-side work.
+
+### 10.6 Frozen test metrics
+
+The canonical direct-consumer command block is in plan Task 0.2 Step 4; every
+UnderSanded native driver command includes `-I sf/src` (Task 0 concern C1).
+Cell tiers need no `-I sf/src`.
+
+- Task 1 (px fill/blit): `px_core_test` + `art_test`.
+  - 640x480 `pxCoreFill`: `fill_span_rows == 480`, `fill_pixel_rows == 0`,
+    bytes equal to the current per-pixel output.
+  - unaligned/clipped fill: same row counters, same bytes.
+  - opaque 16x16 `pxCoreBlitPart`: `blit_copy_rows == 16`,
+    `blit_scan_rows == 0`, bytes equal to a per-pixel reference.
+  - keyed 16x16 sprite: `blit_scan_rows == 16`, bytes equal to reference.
+  - `art_test` checksums unchanged.
+- Task 2 (cell present/clear): three cell tiers. `gfx_demo --present-test`
+  (new, run by `tier_gfx.sh`) asserts, in order: first Begin/End
+  `presents=1`; clean Begin/End `presents=1, clean_skips=1`;
+  `gfxRequestPresent`+Begin/End `presents=2`; `gfxClear`+Begin/End
+  `presents=3`; `gfxCellRestore`+Begin/End `presents=4`; `gfxFillRect`+Begin/End
+  `presents=5`. `gfxClear` increments `fill_calls` by 1, `gfxFillRect(fg==bg)`
+  by 1, `gfxFillRect(fg!=bg)` by 5; grid dump is unchanged. z9edit lexer md5,
+  save bytes, and theme pixels are unchanged.
+- Task 3 (cell text): three cell tiers. `gfx_demo --text-test` asserts after a
+  40-character `gfxDrawText`: `text_runs == 1`, `text_uploads == 1`,
+  `text_glyph_blits == 0`, `text_bg_fills == 0`. Theme goldens/screenshots and
+  z9edit save/lexer are unchanged. A forced fallback (`cw`/`ch` guard false)
+  must still produce identical grid output.
+- Task 4 (px glyph/present/DD): four px drivers. No app call-site change yet.
+  - `px_core_test`: glyph-run byte-equivalence for every ASCII 32..126 at
+    offsets including negative/clipped, solid and transparent, vs the per-glyph
+    reference; counters `glyph_run_calls == 1`, `glyph_run_cells == text.len`,
+    `glyph_single_calls == 0` for each run call.
+  - `px_core_test`: exact `pxCoreCoalesceRects` cases: adjacent rows -> 1 rect;
+    disjoint rows -> 2; adjacent columns -> 1; 40 disjoint 1x1 with cap 32 -> 1
+    full rect; zero/negative ignored -> 0.
+  - `art_test`, `px_test`, `perf_test`: unchanged output/checksums (the app
+    still uses the per-glyph and per-rect calls until Task 5).
+  - DD-first/transition: code inspection plus the one-time
+    `gfxPx: backend=gdi` log on a real failure. Host has no 555/24/32 primary,
+    so this is evidence-only (operator hardware authoritative), not a gate.
+- Task 5 (adoption): full matrix. After the call-site change, `art_test`
+  `renderPage` full 80x30 with background -> `glyph_run_calls == 60`,
+  `glyph_run_cells == 4800`; without background -> `glyph_run_calls == 30`,
+  `glyph_run_cells == 2400`; `glyph_single_calls == 0`. `px_test`
+  `art_fight_checksum=0x8e103355` and `perf_shape` unchanged; cell tiers
+  unchanged.
+- Task 6 (runner): `scripts/stdlib/run_gfx_consumers.sh` runs Task 5's matrix
+  with `-I sf/src` and fails on any `FAIL -`; app perf tracking entries only.
+- Task 7 (closeout): full `STDLIB GATE OK`, seed rotation records.
+
+### 10.7 No STOP-present
+
+0.1 did not invalidate scope; no app-side optimization is required. The cell
+text identity risk is closed by the atlas-mask run compositor (pixel identity by
+construction), not by unproven direct `ExtTextOutA`. No product code is changed
+by 0.2.
