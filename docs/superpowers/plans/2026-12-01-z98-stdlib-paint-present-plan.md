@@ -436,6 +436,7 @@ git commit -m "test(stdlib): direct consumer runner + app perf tracking"
 ### Task 7: Closeout — full stdlib gate + seed rotation
 
 **Files:**
+- Modify: `scripts/seed/archive_seed.sh` (package every current `sf/src/std*.zig` dynamically; commit this fix first)
 - Modify: `release/seed/zig1-seed.tgz`, `release/seed/zig1_seed_w9.zip`, `release/seed/CHANGELOG.md`
 - Modify: `README.md`, `docs/sf/QUICK_REF.md` current-seed records
 - Modify: `examples/z98/undersanded/NOTES.md`
@@ -464,6 +465,15 @@ The runner performs the standard pre-cell-test lib refresh from `sf/src/` before
 running the cell tiers; `ROOT="$PWD"` keeps worktree runs from building the
 primary checkout.
 - [ ] **Step 4: Rotate the seed.**
+
+`scripts/seed/archive_seed.sh` was amended (Task 7 operator ruling) to package
+every current `sf/src/std*.zig` dynamically in `LC_ALL=C` sorted order instead
+of the stale 65-name hard-coded list. The archive `lib/` therefore carries 69
+files (`std.zig` + 68 `std_*.zig`), including the previously omitted
+`std_audio.zig`, `std_audio_core.zig`, `std_gfx_px.zig`, and
+`std_gfx_px_core.zig`. Commit the script fix first (`fix(seed): package current
+std set`), then rotate:
+
 ```bash
 bash scripts/seed/archive_seed.sh /tmp/stdpaint_close/zig1_5_clean /tmp/stdpaint_close/gen \
   release/seed/zig1-seed.tgz --update-changelog \
@@ -485,7 +495,9 @@ md5sum sf/src/std_gfx.zig sf/src/std_gfx_pal.zig sf/src/std_gfx_px.zig sf/src/st
 ```
 
 All four in-archive files must be byte-identical to `sf/src/`; absent files
-fail the check.
+fail the check. Also verify the archive and Win9x zip `lib/` each contain
+exactly the current `sf/src/std*.zig` set (69 files) and that all 69 are
+byte-identical, including `std_audio.zig` and `std_audio_core.zig`.
 - [ ] **Step 5: Update seed records** (CHANGELOG, README, QUICK_REF, NOTES) with exact md5s and the reason `stdlib paint/present`. If the fixed point did not move, state that explicitly.
 - [ ] **Step 6: Commit + STOP-present for operator sign-off.** The sign-off
   includes the operator Win98 hardware check of the non-AA `SYSTEM_FIXED_FONT`
@@ -495,7 +507,9 @@ fail the check.
 ```bash
 git add release/seed/zig1-seed.tgz release/seed/zig1_seed_w9.zip \
   release/seed/CHANGELOG.md README.md docs/sf/QUICK_REF.md \
-  examples/z98/undersanded/NOTES.md
+  examples/z98/undersanded/NOTES.md \
+  docs/superpowers/plans/2026-12-01-z98-stdlib-paint-present-plan.md \
+  docs/superpowers/specs/2026-12-01-z98-stdlib-paint-present-design.md
 git commit -m "chore(seed): rotate stdlib paint/present"
 ```
 

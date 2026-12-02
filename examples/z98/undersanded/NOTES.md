@@ -5126,3 +5126,37 @@ commit `a642144e` is not amended; the fix is a new commit.
   `std_gfx`/`std_ddraw` convergence) so users are not confused between
   `std_gfx`'s internal DirectDraw and the public `std_ddraw`. It is not
   implemented here and this plan makes no `std_ddraw` code changes.
+
+## Stdlib paint/present Task 7 — closeout + seed v152 (2026-12-02)
+
+- **Gate/runner.** Reused the closeout compiler
+  `/tmp/stdpaint_close/zig1_5_clean` md5
+  `a2fc81055dc1cb7a67099fe3934d22ee` (hop1 == hop2, fixed point unchanged).
+  Full gate: `STDLIB GATE OK` (377/0 fixtures, 10/0 crosscheck). Direct
+  consumers: `DIRECT_CONSUMERS PASS`, 7/7 (tier_gfx 28/0, tier_edit 38/0,
+  tier_edit_gui 68/0; px_core_test/art_test/perf_test/px_test PASS;
+  `art_fight_checksum=0x8e103355`).
+- **Packaging fix.** `scripts/seed/archive_seed.sh` now packages every current
+  `sf/src/std*.zig` dynamically in `LC_ALL=C` sorted order instead of the
+  stale 65-name hard-coded list (commit `5032fc1d`). The generated
+  `SEED_README.txt` count/inventory is dynamic.
+- **Seed v152.** Rotated 2026-12-02 at packaging base HEAD `5032fc1d`; archive
+  md5 `a3a6af0c319677cef3da10f9e32893f6`; Win9x zip md5
+  `dd0b3ab6f11335283fdfb3f6efdb78c8`; `gen/` 48 `.c` + 49 `.h`
+  (12,953,676 bytes); `lib/` 69 std files; `lib/manifest.md5` md5
+  `a0e77db16ab7ef9cb4623fc81bed8247`; fixed point unchanged at
+  `a2fc81055dc1cb7a67099fe3934d22ee`; reason `stdlib paint/present`.
+- **R6 / full lib check.** The archive's `std_gfx.zig`, `std_gfx_pal.zig`,
+  `std_gfx_px.zig`, and `std_gfx_px_core.zig` are byte-identical to `sf/src/`.
+  The archive and Win9x zip libs each match the exact current `sf/src`
+  `std*.zig` set (69 files, all byte-identical), including
+  `std_audio.zig` (`032685f52aa76eef3fcb9d787b7fbcfa`),
+  `std_audio_core.zig` (`67b1cbb29885b49fae25cb39805863e9`),
+  `std_gfx_px.zig` (`6a629578e5d1fbf65fc35591d5365055`), and
+  `std_gfx_px_core.zig` (`bb417243e168e5641fda21ef62c55252`).
+- **Pins.** All 8 emission pins re-measured unchanged (the added audio/px
+  modules are not imported by those programs; the changed gfx modules are not
+  on their import paths).
+- **Hardware sign-off still required.** Operator Win98 hardware check of the
+  non-AA `SYSTEM_FIXED_FONT` text target. Wine full-screenshot AA differences
+  are accepted per IR1 and are not a gate.

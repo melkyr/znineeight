@@ -570,6 +570,12 @@ files into the lib as well.
   verify the rotated seed's `lib/` actually carries the updated stdlib by
   comparing the md5 of `std_gfx.zig`, `std_gfx_pal.zig`, `std_gfx_px.zig`, and
   `std_gfx_px_core.zig` inside `release/seed/zig1-seed.tgz` against `sf/src/`.
+  `scripts/seed/archive_seed.sh` packages every current `sf/src/std*.zig`
+  dynamically in `LC_ALL=C` sorted order (operator Task 7 ruling), so the
+  archive and Win9x zip libs carry 69 files (`std.zig` + 68 `std_*.zig`,
+  including `std_audio.zig`, `std_audio_core.zig`, `std_gfx_px.zig`, and
+  `std_gfx_px_core.zig`); closeout verifies the full 69-file set is
+  byte-identical, not only the four gfx files.
   Closeout also records the operator Win98 hardware sign-off for the non-AA
   `SYSTEM_FIXED_FONT` text target and the accepted Wine full-screenshot AA
   difference (IR1); those Wine diffs are not a gate.
