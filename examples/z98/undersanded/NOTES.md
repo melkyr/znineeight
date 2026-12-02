@@ -5092,3 +5092,37 @@ commit `a642144e` is not amended; the fix is a new commit.
 - **Task 7 closeout.** Record the operator Win98 hardware sign-off for the
   non-AA `SYSTEM_FIXED_FONT` text target; record the accepted Wine
   full-screenshot AA difference (IR1) as non-gating.
+
+## Stdlib paint/present Task 6 — direct-consumer runner + app perf tracking (2026-12-01)
+
+- **Runner.** `scripts/stdlib/run_gfx_consumers.sh` requires only `ZIG` and
+  `OUT`; it resolves the repo root from its own path and `cd`s there, so a
+  `/tmp` invocation still builds the worktree sources. The pre-cell step copies
+  the changed `sf/src/std_gfx*.zig` files into `<exe_dir>/lib/` (the compiler's
+  sibling lib). It runs only the Task 5 consumers: the three cell tiers with
+  `ROOT=<resolved root> ZIG=$ZIG OUT=$OUT`, then px `px_core_test`,
+  `art_test`, `perf_test`, `px_test` emitted with `-I sf/src` into
+  `$OUT/{px_core,art,perf,px}`, linked with each `build_target.sh`, and run.
+  Any `FAIL -` line or nonzero consumer exit fails the runner; it prints
+  `DIRECT_CONSUMERS PASS|FAIL` with a per-consumer summary.
+- **Both invocations PASS** with seed `/tmp/seed151_build/zig1_5_clean` and
+  `OUT=/tmp/stdpaint_t6`: repo root and absolute-path `/tmp` both report
+  `DIRECT_CONSUMERS PASS`, 7/7 consumers. Cell: tier_gfx 28/0, tier_edit 38/0,
+  tier_edit_gui 68/0. px: px_core_test 19/0, art_test 35/0, perf_test 8/0,
+  px_test 6/0; px_test prints `art_fight_checksum=0x8e103355` and
+  `perf_shape=perf frames=4 p50=2ms p95=4ms p99=4ms`.
+- **App perf tracking (separate plan).**
+  `docs/superpowers/plans/2026-11-17-example-performance-program.md` Phase 7 /
+  Task 20 records the tracking-only entry. Baseline fields are the three
+  `perf` lines (`format`, `formatIdle`, `formatSplit`), the `art_test`
+  glyph-run counters, present path/counts, and the px integrity pins; operator
+  metrics come from real-Win98 `under.exe --perf` `errors.log` lines plus
+  backend identity and responsiveness. This is explicitly separate from the
+  stdlib paint/present plan: no app optimization, no dirty-collection/paint-
+  policy change, and no stdlib behavior change.
+- **Ruling C (future/separate).** The same performance program records the
+  operator-directed future architecture entry: a separate plan must converge
+  usage on ONE DDraw-facing API (shared/deduped DDraw binding or
+  `std_gfx`/`std_ddraw` convergence) so users are not confused between
+  `std_gfx`'s internal DirectDraw and the public `std_ddraw`. It is not
+  implemented here and this plan makes no `std_ddraw` code changes.
