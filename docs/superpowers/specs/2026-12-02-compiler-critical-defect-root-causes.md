@@ -1230,13 +1230,16 @@ A separate probe boundary is explicit: same-module aliases of `extern`-bodied
 functions still fail even with a correct explicit pointer annotation because
 `CIE_FN` writes a mangled target while the definition uses its original C name.
 That independent pre-existing naming defect is not D26 evidence and is not
-silently included in F4. Cross-module callconv-qualified aliases do exercise
-D26 and are covered by the contract because pointer typing routes them through
-the already-working runtime lowering path.
+silently included in F4. Same-module extern-bodied alias naming is excluded
+from D26/F4 and deferred to Task 4a/I4a → F4b; F4 does not claim it.
+Cross-module callconv-qualified aliases do exercise D26 and are covered by the
+contract because pointer typing routes them through the already-working runtime
+lowering path.
 
 ### Investigation baseline
 
-- Worktree HEAD/BASE for I4: `6d3436736a5e5221e07c5364a1d1191b59766bad`.
+- Pre-task worktree HEAD/base for I4:
+  `6d3436736a5e5221e07c5364a1d1191b59766bad`.
 - Compiler: `/tmp/cdf_base/zig1_5_clean`, md5
   `a2fc81055dc1cb7a67099fe3934d22ee` (seed v153 fixed point).
 - Commands ran from the worktree. Durable output and all scratch sources,
@@ -1389,8 +1392,8 @@ signature and convention bits.
 Rejected alternatives:
 
 1. **`CIE_FN`-only mark/cast patch at `c89_emit.zig:2903-2914`.** Marking the
-   bare type there could make an internal default alias link by causing
-   `emitFnPtrType` to write a pointer typedef under the `FN_...` name, but the
+   bare type there could make an internal default alias link by causing a real
+   pointer typedef body for the wrapped function type to be emitted, but the
    semantic declaration would still be a by-value function type. The emitter
    would become the owner of value typing, cross-module pointer fallback would
    not occur, and stdcall/original-name cases remain broken. Removing only the
@@ -1509,10 +1512,11 @@ existing mechanisms suffice.
 
 1. In `semanticAnalyzerResolveModuleVarDecl`, after initializer resolution and
    before returning the inferred type, handle only an unannotated module const
-   (`decl.child_0 == 0`, const flag clear) whose `it` is a valid `fn_type`.
-   Call `typeRegistryMarkFnPtrUsed(registry, it)`, then replace the returned
-   `it` with `typeRegistryGetOrCreatePtr(registry, it, false)`. Do not rewrite
-   the initializer RTT, function symbol, annotation, or module-member resolver.
+   (`decl.child_0 == 0` and `(decl.flags & 1) == 0`) whose `it` is a valid
+   `fn_type`. Call `typeRegistryMarkFnPtrUsed(registry, it)`, then replace the
+   returned `it` with `typeRegistryGetOrCreatePtr(registry, it, false)`. Do not
+   rewrite the initializer RTT, function symbol, annotation, or module-member
+   resolver.
 2. Let `front_resolution.zig` persist that pointer on the declaration/symbol via
    its existing fixpoint. Make no front-resolution edit. Const-init then sees a
    pointer declaration type: same-module internal values retain the proven
@@ -1524,9 +1528,9 @@ existing mechanisms suffice.
    unconditional, add an emitter cast special case, change extern names, or
    broaden the fix to same-module extern-bodied alias closure.
 4. Flip only D26's focused gate expectation from `build_fail|expected ';'` to a
-   successful run with empty stdout. Require its `FN_void` typedef body to be
-   present and its alias initialization valid; require the wrapper control to
-   remain byte-identical and green. Add/edit no durable fixture.
+   successful run with empty stdout. Require a real typedef body for the
+   wrapped function type and a valid alias initialization; require the wrapper
+   control to remain byte-identical and green. Add/edit no durable fixture.
 5. Run the explicit and inferred same/cross probes, parameter/return signature
    transport, module-var/local controls, and cross cdecl/stdcall probes from
    §1. The unannotated internal same/cross and cross callconv aliases must print
