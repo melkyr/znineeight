@@ -18,6 +18,7 @@ const io = @import("std_io");
 
 @cInclude("<windows.h>");
 extern "stdcall" fn GetTickCount() u32;
+extern "stdcall" fn GetEnvironmentVariableA(name: [*]const u8, buf: [*]u8, size: u32) u32;
 
 const COLS: u32 = 64;
 const ROWS: u32 = 20;
@@ -380,6 +381,233 @@ fn runEventSelftest(g: *gfx.Gfx) bool {
     return all_ok;
 }
 
+// Frozen Task 2 present/clear cost gate (windowed only). Drains startup/focus
+// events, resets the cell work counters, then asserts the exact cumulative
+// spec §10.6 sequence.
+fn reportPresent(label: []const u8, w: *const gfx.GfxWork, p: u32, cs: u32, fc: u32) bool {
+    const ok = w.presents == p and w.clean_skips == cs and w.fill_calls == fc;
+    if (ok) {
+        io.write("ok - present ");
+    } else {
+        io.write("FAIL - present ");
+    }
+    io.write(label);
+    io.write(" presents=");
+    io.printInt(@intCast(i32, w.presents));
+    io.write(" clean_skips=");
+    io.printInt(@intCast(i32, w.clean_skips));
+    io.write(" fill_calls=");
+    io.printInt(@intCast(i32, w.fill_calls));
+    io.write("\n");
+    return ok;
+}
+
+fn presentStep(g: *gfx.Gfx, w: *gfx.GfxWork) bool {
+    if (!gfx.gfxBeginFrame(g)) return false;
+    if (!gfx.gfxEndFrame(g)) return false;
+    gfx.gfxTestWork(g, w);
+    return true;
+}
+
+fn runPresentTest(g: *gfx.Gfx) bool {
+    var ev: gfx.Event = undefined;
+    // Drain startup/focus events so they cannot perturb the measured sequence.
+    while (gfx.gfxPollEvent(g, &ev)) {}
+    gfx.gfxTestWorkReset(g);
+    var ok = true;
+    var w: gfx.GfxWork = undefined;
+
+    if (!presentStep(g, &w)) {
+        io.write("FAIL - present first begin/end\n");
+        return false;
+    }
+    if (!reportPresent("first", &w, 1, 0, 0)) ok = false;
+
+    if (!presentStep(g, &w)) {
+        io.write("FAIL - present clean begin/end\n");
+        return false;
+    }
+    if (!reportPresent("clean", &w, 1, 1, 0)) ok = false;
+
+    gfx.gfxRequestPresent(g);
+    if (!presentStep(g, &w)) {
+        io.write("FAIL - present request begin/end\n");
+        return false;
+    }
+    if (!reportPresent("request", &w, 2, 1, 0)) ok = false;
+
+    if (!gfx.gfxBeginFrame(g)) {
+        io.write("FAIL - present clear begin\n");
+        return false;
+    }
+    gfx.gfxClear(g, 8);
+    if (!gfx.gfxEndFrame(g)) {
+        io.write("FAIL - present clear end\n");
+        return false;
+    }
+    gfx.gfxTestWork(g, &w);
+    if (!reportPresent("clear", &w, 3, 1, 1)) ok = false;
+
+    _ = gfx.gfxCellRestore(g);
+    if (!presentStep(g, &w)) {
+        io.write("FAIL - present restore begin/end\n");
+        return false;
+    }
+    if (!reportPresent("restore", &w, 4, 1, 1)) ok = false;
+
+    if (!gfx.gfxBeginFrame(g)) {
+        io.write("FAIL - present fill_same begin\n");
+        return false;
+    }
+    gfx.gfxFillRect(g, 2, 2, 10, 4, 8, 8);
+    if (!gfx.gfxEndFrame(g)) {
+        io.write("FAIL - present fill_same end\n");
+        return false;
+    }
+    gfx.gfxTestWork(g, &w);
+    if (!reportPresent("fill_same", &w, 5, 1, 2)) ok = false;
+
+    if (!gfx.gfxBeginFrame(g)) {
+        io.write("FAIL - present fill_border begin\n");
+        return false;
+    }
+    gfx.gfxFillRect(g, 2, 2, 10, 4, 15, 4);
+    if (!gfx.gfxEndFrame(g)) {
+        io.write("FAIL - present fill_border end\n");
+        return false;
+    }
+    gfx.gfxTestWork(g, &w);
+    if (!reportPresent("fill_border", &w, 6, 1, 7)) ok = false;
+
+    return ok;
+}
+
+// Frozen Task 3 cell run-text gate (windowed only). After a 40-character
+// gfxDrawText the run compositor must report exactly one run/upload and no
+// per-glyph blits or background fills. The grid is compared byte-for-byte with
+// the same drawing through the memory (atlas-less) fallback path.
+const TEXT_TEST_STR: []const u8 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcd";
+const GRID_BUF_MAX: usize = @intCast(usize, ROWS * (COLS + 1));
+
+// Test-only expectation follows the same exact "1" switch read by pal.open.
+fn forceTextFallback() bool {
+    const lit: []const u8 = "Z98_GFX_FORCE_TEXT_FALLBACK";
+    var name: [32]u8 = undefined;
+    var i: usize = 0;
+    while (i < lit.len) : (i += 1) name[i] = lit[i];
+    name[lit.len] = 0;
+    var buf: [8]u8 = undefined;
+    const n = GetEnvironmentVariableA(@ptrCast([*]const u8, &name[0]),
+        @ptrCast([*]u8, &buf[0]), 8);
+    return n == 1 and buf[0] == 49; // "1"
+}
+
+fn reportText(w: *const gfx.GfxWork) bool {
+    const ok = w.text_runs == 1 and w.text_uploads == 1
+        and w.text_glyph_blits == 0 and w.text_bg_fills == 0;
+    if (ok) {
+        io.write("ok - text run ");
+    } else {
+        io.write("FAIL - text run ");
+    }
+    io.write("text_runs=");
+    io.printInt(@intCast(i32, w.text_runs));
+    io.write(" text_uploads=");
+    io.printInt(@intCast(i32, w.text_uploads));
+    io.write(" text_glyph_blits=");
+    io.printInt(@intCast(i32, w.text_glyph_blits));
+    io.write(" text_bg_fills=");
+    io.printInt(@intCast(i32, w.text_bg_fills));
+    io.write("\n");
+    return ok;
+}
+
+fn reportTextFallback(w: *const gfx.GfxWork) bool {
+    const expected: u32 = @intCast(u32, TEXT_TEST_STR.len) * 2;
+    const ok = w.text_runs == 0 and w.text_uploads == 0
+        and w.text_glyph_blits == expected and w.text_bg_fills == 0;
+    if (ok) {
+        io.write("ok - text fallback ");
+    } else {
+        io.write("FAIL - text fallback ");
+    }
+    io.write("text_runs=");
+    io.printInt(@intCast(i32, w.text_runs));
+    io.write(" text_uploads=");
+    io.printInt(@intCast(i32, w.text_uploads));
+    io.write(" text_glyph_blits=");
+    io.printInt(@intCast(i32, w.text_glyph_blits));
+    io.write(" text_bg_fills=");
+    io.printInt(@intCast(i32, w.text_bg_fills));
+    io.write("\n");
+    return ok;
+}
+
+fn gridEq(a: []const u8, b: []const u8) bool {
+    if (a.len != b.len) return false;
+    var i: usize = 0;
+    while (i < a.len) : (i += 1) {
+        if (a[i] != b[i]) return false;
+    }
+    return true;
+}
+
+fn runTextTest(g: *gfx.Gfx) bool {
+    var ev: gfx.Event = undefined;
+    while (gfx.gfxPollEvent(g, &ev)) {}
+    gfx.gfxTestWorkReset(g);
+    var ok = true;
+
+    if (!gfx.gfxBeginFrame(g)) {
+        io.write("FAIL - text begin frame\n");
+        return false;
+    }
+    gfx.gfxDrawText(g, 0, 0, TEXT_TEST_STR, 14, 0);
+    if (!gfx.gfxEndFrame(g)) {
+        io.write("FAIL - text end frame\n");
+        return false;
+    }
+    var w: gfx.GfxWork = undefined;
+    gfx.gfxTestWork(g, &w);
+    if (forceTextFallback()) {
+        if (!reportTextFallback(&w)) ok = false;
+    } else {
+        if (!reportText(&w)) ok = false;
+    }
+
+    // Snapshot the windowed grid before the single global Gfx is reused.
+    // Refuse a dump larger than this fixed grid instead of comparing a prefix.
+    var wgrid: [GRID_BUF_MAX]u8 = undefined;
+    const wsrc = gfx.gfxDumpGrid(g);
+    if (wsrc.len > wgrid.len) {
+        io.write("FAIL - text grid dump exceeds compare buffer\n");
+        return false;
+    }
+    const wlen: usize = wsrc.len;
+    var i: usize = 0;
+    while (i < wlen) : (i += 1) wgrid[i] = wsrc[i];
+
+    // Existing atlas-less fallback path: the memory Gfx writes the same cells
+    // without any glyph/atlas GDI. Its grid must match the windowed run.
+    gfx.gfxClose(g);
+    var fallback_ok = true;
+    const mg = gfx.gfxOpenMemory(COLS, ROWS) catch {
+        io.write("FAIL - text fallback open\n");
+        return false;
+    };
+    gfx.gfxDrawText(mg, 0, 0, TEXT_TEST_STR, 14, 0);
+    const mgrid = gfx.gfxDumpGrid(mg);
+    if (!gridEq(wgrid[0..wlen], mgrid)) fallback_ok = false;
+    gfx.gfxClose(mg);
+    if (fallback_ok) {
+        io.write("ok - text fallback grid identical\n");
+    } else {
+        io.write("FAIL - text fallback grid identical\n");
+        ok = false;
+    }
+    return ok;
+}
+
 pub fn main(argc: i32, argv: [*][*]u8) void {
     var smoke: bool = false;
     var dump: bool = false;
@@ -387,6 +615,8 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     var theme_test: bool = false;
     var live_smoke: bool = false;
     var event_selftest: bool = false;
+    var present_test: bool = false;
+    var text_test: bool = false;
     var smoke_n: u32 = 0;
     var i: i32 = 1;
     while (i < argc) : (i += 1) {
@@ -408,6 +638,10 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
             live_smoke = true;
         } else if (strEq(a, "--event-selftest")) {
             event_selftest = true;
+        } else if (strEq(a, "--present-test")) {
+            present_test = true;
+        } else if (strEq(a, "--text-test")) {
+            text_test = true;
         }
     }
 
@@ -464,6 +698,29 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
             @exit(@intCast(u8, 1));
             return;
         };
+    }
+
+    if (present_test) {
+        const ok = runPresentTest(g);
+        gfx.gfxClose(g);
+        if (ok) {
+            io.write("PRESENT_TEST OK\n");
+            return;
+        }
+        io.write("PRESENT_TEST FAIL\n");
+        @exit(@intCast(u8, 1));
+        return;
+    }
+
+    if (text_test) {
+        const ok = runTextTest(g);
+        if (ok) {
+            io.write("TEXT_TEST OK\n");
+            return;
+        }
+        io.write("TEXT_TEST FAIL\n");
+        @exit(@intCast(u8, 1));
+        return;
     }
 
     if (event_selftest) {

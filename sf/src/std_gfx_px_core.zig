@@ -31,6 +31,35 @@ pub const Bar = struct {
     red: i32,
 };
 
+pub const PxRect = struct {
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+};
+
+pub const GlyphFont = struct {
+    bits: [*]const u8,
+    glyph_bytes: u32,
+    first_char: u8,
+    count: u32,
+    w: i32,
+    h: i32,
+};
+
+pub const PxWork = struct {
+    fill_span_rows: u32,
+    // Reserved, always zero: pxCoreFill has no per-pixel fallback body; a
+    // 0/1-pixel head or odd tail stored with storePixel still counts as a span
+    // row. Expected zeros in spec §10.6 are frozen.
+    fill_pixel_rows: u32,
+    blit_copy_rows: u32,
+    blit_scan_rows: u32,
+    glyph_run_calls: u32,
+    glyph_run_cells: u32,
+    glyph_single_calls: u32,
+};
+
 pub const MAX_PX_W: u32 = 640;
 pub const MAX_PX_H: u32 = 480;
 pub const MAX_PX_BYTES: usize = 640 * 480 * 2;
@@ -64,6 +93,30 @@ pub const Gfx = struct { opaque: *GfxState };
 var g_canvas: [MAX_PX_BYTES]u8 = undefined;
 var g_state: GfxState = undefined;
 var g_gfx: Gfx = undefined;
+var g_blit_row: [MAX_PX_W]u16 = undefined;
+var g_px_work: PxWork = PxWork{
+    .fill_span_rows = 0,
+    .fill_pixel_rows = 0,
+    .blit_copy_rows = 0,
+    .blit_scan_rows = 0,
+    .glyph_run_calls = 0,
+    .glyph_run_cells = 0,
+    .glyph_single_calls = 0,
+};
+
+pub fn pxCoreWorkReset() void {
+    g_px_work.fill_span_rows = 0;
+    g_px_work.fill_pixel_rows = 0;
+    g_px_work.blit_copy_rows = 0;
+    g_px_work.blit_scan_rows = 0;
+    g_px_work.glyph_run_calls = 0;
+    g_px_work.glyph_run_cells = 0;
+    g_px_work.glyph_single_calls = 0;
+}
+
+pub fn pxCoreWorkGet() PxWork {
+    return g_px_work;
+}
 
 pub fn pxCoreSurface(s: *GfxState) Surface {
     return Surface{
@@ -108,6 +161,56 @@ fn storePixel(row: [*]u8, x: i32, px: u16) void {
     row[off + 1] = @intCast(u8, (px >> 8) & 0xFF);
 }
 
+// Fill one clipped row through aligned u32 pixel pairs. Pixels are little-endian
+// 565 (low u16 = left pixel), so each pair is px | (px << 16). A 0/1-pixel head
+// and an odd tail are stored with storePixel; only the body uses u32 stores.
+fn fillRowPairs(row: [*]u8, x0: i32, x1: i32, px: u16) void {
+    var xx = x0;
+    const base = @ptrToInt(row);
+    while (xx < x1) {
+        const addr = base + @intCast(usize, xx) * 2;
+        if ((addr & 3) == 0) break;
+        storePixel(row, xx, px);
+        xx += 1;
+    }
+    if (xx < x1) {
+        const word: u32 = @intCast(u32, px) | (@intCast(u32, px) << 16);
+        var p = @ptrCast([*]u32, row + @intCast(usize, xx) * 2);
+        const pairs = (x1 - xx) / 2;
+        var j: i32 = 0;
+        while (j < pairs) : (j += 1) {
+            p[@intCast(usize, j)] = word;
+        }
+        xx += pairs * 2;
+        if (xx < x1) storePixel(row, xx, px);
+    }
+}
+
+// Copy a key-free expanded row (src[0..count] u16 pixels) to dst starting at
+// dst_x0 through aligned u32 pairs, with a 0/1-pixel head and an odd tail.
+fn copyRowU16(dst: [*]u8, dst_x0: i32, count: i32, src: [*]const u16) void {
+    var i: i32 = 0;
+    const base = @ptrToInt(dst);
+    while (i < count) {
+        const addr = base + @intCast(usize, dst_x0 + i) * 2;
+        if ((addr & 3) == 0) break;
+        storePixel(dst, dst_x0 + i, src[@intCast(usize, i)]);
+        i += 1;
+    }
+    if (i < count) {
+        var p = @ptrCast([*]u32, dst + @intCast(usize, dst_x0 + i) * 2);
+        const pairs = (count - i) / 2;
+        var j: i32 = 0;
+        while (j < pairs) : (j += 1) {
+            const lo = @intCast(u32, src[@intCast(usize, i + j * 2)]);
+            const hi = @intCast(u32, src[@intCast(usize, i + j * 2 + 1)]);
+            p[@intCast(usize, j)] = lo | (hi << 16);
+        }
+        i += pairs * 2;
+        if (i < count) storePixel(dst, dst_x0 + i, src[@intCast(usize, i)]);
+    }
+}
+
 pub fn pxCoreFill(sf: *Surface, x: i32, y: i32, w: i32, h: i32, px: u16) void {
     if (w <= 0 or h <= 0) return;
     var x0 = x;
@@ -124,10 +227,8 @@ pub fn pxCoreFill(sf: *Surface, x: i32, y: i32, w: i32, h: i32, px: u16) void {
     var yy = y0;
     while (yy < y1) : (yy += 1) {
         const row = sf.pixels + @intCast(usize, yy) * @intCast(usize, sf.pitch);
-        var xx = x0;
-        while (xx < x1) : (xx += 1) {
-            storePixel(row, xx, px);
-        }
+        fillRowPairs(row, x0, x1, px);
+        g_px_work.fill_span_rows += 1;
     }
 }
 
@@ -180,17 +281,38 @@ pub fn pxCoreBlitPart(sf: *Surface, dx: i32, dy: i32, s: *const Sprite,
     if (dy0 + h0 > dest_h) h0 = dest_h - dy0;
     if (w0 <= 0 or h0 <= 0) return;
 
+    const max_scratch_w: i32 = @intCast(i32, MAX_PX_W);
     var y: i32 = 0;
     while (y < h0) : (y += 1) {
         const srow = @intCast(usize, sy0 + y) * @intCast(usize, s.w);
         const drow = sf.pixels + @intCast(usize, dy0 + y) * @intCast(usize, sf.pitch);
+        var has_key = false;
         var x: i32 = 0;
         while (x < w0) : (x += 1) {
             const k = s.idx[srow + @intCast(usize, sx0 + x)];
-            if (k != s.key) {
-                const px = s.lut[@intCast(usize, k)];
-                storePixel(drow, dx0 + x, px);
+            if (k == s.key) {
+                has_key = true;
+                break;
             }
+        }
+        if (!has_key and w0 <= max_scratch_w) {
+            var i: i32 = 0;
+            while (i < w0) : (i += 1) {
+                const k = s.idx[srow + @intCast(usize, sx0 + i)];
+                g_blit_row[@intCast(usize, i)] = s.lut[@intCast(usize, k)];
+            }
+            copyRowU16(drow, dx0, w0, @ptrCast([*]const u16, &g_blit_row[0]));
+            g_px_work.blit_copy_rows += 1;
+        } else {
+            var x2: i32 = 0;
+            while (x2 < w0) : (x2 += 1) {
+                const k = s.idx[srow + @intCast(usize, sx0 + x2)];
+                if (k != s.key) {
+                    const px = s.lut[@intCast(usize, k)];
+                    storePixel(drow, dx0 + x2, px);
+                }
+            }
+            g_px_work.blit_scan_rows += 1;
         }
     }
 }
@@ -205,6 +327,7 @@ pub fn pxCoreBlit(sf: *Surface, dx: i32, dy: i32, s: *const Sprite) void {
 // glyph cell (the art font's 8x16 atlas uses w=8, h=16). Clipped like fill.
 pub fn pxCoreBlit1bpp(sf: *Surface, dx: i32, dy: i32, bits: [*]const u8,
     w: i32, h: i32, fg: u16, bg: u16) void {
+    g_px_work.glyph_single_calls += 1;
     if (w <= 0 or h <= 0 or w > 8) return;
     var x0 = dx;
     var y0 = dy;
@@ -249,6 +372,7 @@ pub fn pxCoreBlit1bpp(sf: *Surface, dx: i32, dy: i32, bits: [*]const u8,
 // glyph blit, so the page can ink text over the resident zone background.
 pub fn pxCoreBlit1bppT(sf: *Surface, dx: i32, dy: i32, bits: [*]const u8,
     w: i32, h: i32, fg: u16) void {
+    g_px_work.glyph_single_calls += 1;
     if (w <= 0 or h <= 0 or w > 8) return;
     var x0 = dx;
     var y0 = dy;
@@ -282,6 +406,173 @@ pub fn pxCoreBlit1bppT(sf: *Surface, dx: i32, dy: i32, bits: [*]const u8,
             if ((brow & mask) != 0) storePixel(row, xx, fg);
         }
     }
+}
+
+// Glyph-table index for one code: out-of-range codes substitute '?' (63),
+// matching the cell path's sanitisation. The table is a flat byte array with
+// `glyph_bytes` bytes per cell.
+fn glyphOffset(code_in: u8, font: *const GlyphFont) usize {
+    var idx: i32 = @intCast(i32, code_in) - @intCast(i32, font.first_char);
+    if (idx < 0 or idx >= @intCast(i32, font.count)) {
+        idx = 63 - @intCast(i32, font.first_char);
+    }
+    if (idx < 0 or idx >= @intCast(i32, font.count)) idx = 0;
+    return @intCast(usize, idx) * @intCast(usize, font.glyph_bytes);
+}
+
+fn glyphBlank(off: usize, font: *const GlyphFont) bool {
+    var b: u32 = 0;
+    while (b < font.glyph_bytes) : (b += 1) {
+        if (font.bits[off + @intCast(usize, b)] != 0) return false;
+    }
+    return true;
+}
+
+// One run entry: clip the run once, skip blank and wholly-outside cells, and
+// advance by font.w. Solid pre-fills the visible run rect with bg through the
+// span-row path (internal; fill_* counters untouched) then inks set bits;
+// transparent inks set bits only. Cell byte output matches the per-glyph blits.
+fn glyphRunBody(sf: *Surface, dx: i32, dy: i32, text: []const u8,
+    font: *const GlyphFont, fg: u16, bg: u16, solid: bool) void {
+    if (text.len == 0) return;
+    if (font.w <= 0 or font.h <= 0) return;
+    const sw = @intCast(i32, sf.w);
+    const sh = @intCast(i32, sf.h);
+    var y0 = dy;
+    if (y0 < 0) y0 = 0;
+    var y1 = dy + font.h;
+    if (y1 > sh) y1 = sh;
+    if (y0 >= y1) return;
+
+    if (solid) {
+        var rx0 = dx;
+        if (rx0 < 0) rx0 = 0;
+        var rx1 = dx + @intCast(i32, text.len) * font.w;
+        if (rx1 > sw) rx1 = sw;
+        if (rx0 < rx1) {
+            var yy = y0;
+            while (yy < y1) : (yy += 1) {
+                const row = sf.pixels + @intCast(usize, yy) * @intCast(usize, sf.pitch);
+                fillRowPairs(row, rx0, rx1, bg);
+            }
+        }
+    }
+
+    const row_stride: i32 = @intCast(i32, font.glyph_bytes) / font.h;
+    var i: usize = 0;
+    while (i < text.len) : (i += 1) {
+        const gx = dx + @intCast(i32, i) * font.w;
+        var gx0 = gx;
+        if (gx0 < 0) gx0 = 0;
+        var gx1 = gx + font.w;
+        if (gx1 > sw) gx1 = sw;
+        if (gx0 >= gx1) continue;
+        const off = glyphOffset(text[i], font);
+        if (glyphBlank(off, font)) continue;
+        g_px_work.glyph_run_cells += 1;
+        var yy = y0;
+        while (yy < y1) : (yy += 1) {
+            const row = sf.pixels + @intCast(usize, yy) * @intCast(usize, sf.pitch);
+            const gbase = off + @intCast(usize, (yy - dy) * row_stride);
+            var xx = gx0;
+            while (xx < gx1) : (xx += 1) {
+                const bit_x = xx - gx;
+                const byte_i = @intCast(usize, bit_x / 8);
+                const shift = @intCast(u32, bit_x % 8);
+                const brow = font.bits[gbase + byte_i];
+                const mask: u8 = @intCast(u8, @intCast(u32, 128) >> shift);
+                if ((brow & mask) != 0) storePixel(row, xx, fg);
+            }
+        }
+    }
+}
+
+pub fn pxCoreGlyphRun(sf: *Surface, dx: i32, dy: i32, text: []const u8,
+    font: *const GlyphFont, fg: u16, bg: u16) void {
+    g_px_work.glyph_run_calls += 1;
+    glyphRunBody(sf, dx, dy, text, font, fg, bg, true);
+}
+
+pub fn pxCoreGlyphRunT(sf: *Surface, dx: i32, dy: i32, text: []const u8,
+    font: *const GlyphFont, fg: u16) void {
+    g_px_work.glyph_run_calls += 1;
+    glyphRunBody(sf, dx, dy, text, font, fg, 0, false);
+}
+
+fn rectTouch(a: PxRect, b: PxRect) bool {
+    return a.x <= b.x + b.w and b.x <= a.x + a.w
+        and a.y <= b.y + b.h and b.y <= a.y + a.h;
+}
+
+fn rectMerge(a: PxRect, b: PxRect) PxRect {
+    var x0 = a.x;
+    var y0 = a.y;
+    var x1 = a.x + a.w;
+    var y1 = a.y + a.h;
+    if (b.x < x0) x0 = b.x;
+    if (b.y < y0) y0 = b.y;
+    if (b.x + b.w > x1) x1 = b.x + b.w;
+    if (b.y + b.h > y1) y1 = b.y + b.h;
+    return PxRect{ .x = x0, .y = y0, .w = x1 - x0, .h = y1 - y0 };
+}
+
+// Spec §10.2 seed-then-merge: place every valid input up to `out.len`
+// (merging deferred while seeding), then merge touching pairs and repeat until
+// stable. Overflow inputs merge into an existing group or collapse to one full
+// rect. Pure; no counters.
+pub fn pxCoreCoalesceRects(rects: []const PxRect, out: []PxRect,
+    full_w: i32, full_h: i32) i32 {
+    if (out.len == 0) return 0;
+    var n: i32 = 0;
+    var i: usize = 0;
+    while (i < rects.len) : (i += 1) {
+        const r = rects[i];
+        if (r.w <= 0 or r.h <= 0) continue;
+        if (n < @intCast(i32, out.len)) {
+            out[@intCast(usize, n)] = r;
+            n += 1;
+        } else {
+            var merged = false;
+            var j: i32 = 0;
+            while (j < n) : (j += 1) {
+                if (rectTouch(r, out[@intCast(usize, j)])) {
+                    out[@intCast(usize, j)] =
+                        rectMerge(out[@intCast(usize, j)], r);
+                    merged = true;
+                    break;
+                }
+            }
+            if (!merged) {
+                out[0] = PxRect{ .x = 0, .y = 0, .w = full_w, .h = full_h };
+                return 1;
+            }
+        }
+    }
+
+    var changed = true;
+    while (changed) {
+        changed = false;
+        var a: i32 = 0;
+        while (a < n) : (a += 1) {
+            var b = a + 1;
+            while (b < n) {
+                if (rectTouch(out[@intCast(usize, a)],
+                    out[@intCast(usize, b)])) {
+                    out[@intCast(usize, a)] = rectMerge(
+                        out[@intCast(usize, a)], out[@intCast(usize, b)]);
+                    var k = b;
+                    while (k + 1 < n) : (k += 1) {
+                        out[@intCast(usize, k)] = out[@intCast(usize, k + 1)];
+                    }
+                    n -= 1;
+                    changed = true;
+                } else {
+                    b += 1;
+                }
+            }
+        }
+    }
+    return n;
 }
 
 pub fn pxCoreDump(sf: *const Surface, out: []u8) void {

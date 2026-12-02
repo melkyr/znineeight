@@ -4867,3 +4867,296 @@ priority.
 - Remaining M16 ship/cosmetic work is deferred to a future milestone/plan.
   Priority is the standalone stdlib paint/present plan; app-level performance
   tracking stays in the existing example-performance program.
+
+## Stdlib paint/present preflight (Task 0, 2026-12-01)
+
+Baseline for the standalone stdlib paint/present plan
+(`docs/superpowers/plans/2026-12-01-z98-stdlib-paint-present-plan.md`, spec
+`docs/superpowers/specs/2026-12-01-z98-stdlib-paint-present-design.md`).
+Docs/baseline only; no stdlib or app source change.
+
+### Repo state
+
+- Branch `stdlib/paint-present`; BASE `fcc1112c` (`zig1_start` = `de2efc98`
+  M16 partial closeout + committed plan/spec docs). `de2efc98` confirmed an
+  ancestor of HEAD (`git merge-base --is-ancestor de2efc98 HEAD`).
+- Compiler rebuilt from the committed seed (the old `/tmp/seed151_build` was
+  cleaned):
+  `bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/seed151_build`
+  - seed archive md5 `76c12fc49d4e584841233601bfbe658d`
+  - `/tmp/seed151_build/zig1_5_clean` md5 `a2fc81055dc1cb7a67099fe3934d22ee`
+    (seed v151 fixed point; two-hop closure hop1 == hop2)
+  - `lib/` 65 modules; **it does not contain `std_gfx_px*.zig`**.
+- Host GUI evidence tools present: `Xvfb`, `wine`/`wineboot`/`wineserver`,
+  `import`, `identify`, `convert`, `i686-w64-mingw32-gcc`.
+
+### Direct-consumer baseline commands (run from repo root)
+
+Cell tiers (plan-exact):
+
+```sh
+ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t1 sh examples/z98/gfx_demo/tests/tier_gfx.sh
+ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t1 sh examples/z98/z9edit/tests/tier_edit.sh
+ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t1 sh examples/z98/z9edit/tests/tier_edit_gui.sh
+```
+
+UnderSanded px drivers (the plan's Task 3 snippet omits `-I sf/src`; see the
+include-path finding below):
+
+```sh
+ZIG=/tmp/seed151_build/zig1_5_clean
+OUT=/tmp/stdpaint_t3
+"$ZIG" -fsafe -W -osl -I sf/src --output-dir "$OUT/px_core" examples/z98/undersanded/tests/px_core_test.zig
+sh "$OUT/px_core/build_target.sh" linux "$OUT/px_core/px_core_test"
+"$OUT/px_core/px_core_test"
+"$ZIG" -fsafe -W -osl -I sf/src --output-dir "$OUT/art" examples/z98/undersanded/tests/art_test.zig
+sh "$OUT/art/build_target.sh" linux "$OUT/art/art_test"
+"$OUT/art/art_test"
+"$ZIG" -fsafe -W -osl -I sf/src --output-dir "$OUT/perf" examples/z98/undersanded/tests/perf_test.zig
+sh "$OUT/perf/build_target.sh" linux "$OUT/perf/perf_test"
+"$OUT/perf/perf_test"
+"$ZIG" -fsafe -W -osl -I sf/src --output-dir "$OUT/px" examples/z98/undersanded/tests/px_test.zig
+sh "$OUT/px/build_target.sh" linux "$OUT/px/px_test"
+"$OUT/px/px_test"
+```
+
+Include-path finding: `examples/z98/undersanded/{assets,render_art,zsp}.zig`
+and the four drivers import `std_gfx_px_core.zig` by bare name, but neither
+the seed archive `lib/` nor `build_from_seed.sh`'s `lib/` copy set contains
+`std_gfx_px*.zig` (both carry the 65-module std set). Without `-I sf/src`,
+`art_test`/`perf_test`/`px_test` fail at BASE with `error[3048]: could not
+resolve imported file 'std_gfx_px_core.zig'` (`px_core_test` is unaffected: it
+imports the repo-relative `../../../../sf/src/std_gfx_px_core.zig`). Task 0.2
+must freeze `-I sf/src` (or an equivalent lib-dir) into the driver commands;
+do not rely on an augmented `/tmp` compiler lib.
+
+### Baseline evidence (run 2026-12-01)
+
+Evidence scratch dirs were `/tmp/preflight_*`; logs/artifacts are not committed.
+
+- `tier_gfx.sh`: **25 passed, 0 failed** (`TIER_GFX PASS`); headless grid.txt
+  md5 `ef5f8632fa1212a792020cbe1352e0f5` matches golden; windowed backend
+  `gfx: backend=ddraw` (Blt hr=0x0); Xvfb screenshots saved; Wine RSS
+  11,400 kB (evidence only).
+- `tier_edit.sh`: **38 passed, 0 failed** (`TIER_EDIT PASS`); lexer dump md5
+  `dcc81009e9a36c86e4d90e104c439871` identical 3x; compile max RSS 5,964 KiB.
+- `tier_edit_gui.sh`: **68 passed, 0 failed** (`TIER_EDIT_GUI PASS`);
+  `--smoke` save bytes md5 `974243c97df614039f01da3b86c67b3c` identical 2x and
+  in all three themes; backend `gfx: backend=ddraw`; compile max RSS
+  7,716 KiB; Wine RSS recorded (evidence only).
+- UnderSanded native drivers (`-fsafe -W -osl -I sf/src`, `build_target.sh
+  linux`): `px_core_test` PASS (10 cases), `art_test` PASS (34 cases),
+  `perf_test` PASS (8 cases), `px_test` PASS (6 cases).
+  - art-fight 640x480 565 checksum `0x8e103355` == `tests/fixtures/art_fight.golden`.
+  - perf shape line `perf frames=4 p50=2ms p95=4ms p99=4ms` ==
+    `tests/fixtures/perf_log.golden`.
+- Hardware `--perf` numbers: **none committed.** The M16 hardware session is
+  out-of-band (M16 partial closeout: formal Task 2/3 records and the Task 3a
+  operator rerun sign-off are not committed). Only the native perf shape line
+  above is a repo baseline; authoritative P4/Win98 latency/backend remains the
+  operator's hardware evidence.
+
+### Testing policy (frozen for this plan)
+
+- During implementation run **only the direct consumers** of the changed
+  library: the three cell tiers above (tier_gfx / tier_edit / tier_edit_gui)
+  and the four UnderSanded native px drivers (px_core_test / art_test /
+  perf_test / px_test). Byte/pixel goldens must stay identical.
+- Do **not** run the full milestone chains (`TIER_M1`–`TIER_M15`) during tasks;
+  they cover indirect content/save/audio/balance, not the paint/present
+  contract.
+- Full `scripts/stdlib/verify_stdlib.sh`, seed rebuild/rotation
+  (`scripts/seed/archive_seed.sh`), and the measured closeout record are
+  **closeout-only**. Operator P4/Win98 evidence is authoritative; Wine/Xvfb is
+  evidence-only.
+
+## Stdlib paint/present API/refactor gate (Task 0.2, 2026-12-01)
+
+Docs-only API/refactor gate for the standalone stdlib paint/present plan. No
+product code changed. Binding detail is spec §10
+(`docs/superpowers/specs/2026-12-01-z98-stdlib-paint-present-design.md`); the
+frozen commands/metrics are plan Task 0.2 Step 4 and spec §10.6.
+
+### Frozen API decisions
+
+- Cell force present: new additive `gfxRequestPresent(g: *Gfx) void`. Existing
+  cell signatures unchanged. `gfxEndFrame` presents when
+  `frame_dirty or present_forced or first_present`; a clean frame releases the
+  DD back DC and skips only the driver present. The pump forces on focus
+  gained/resize; `gfxCellRestore` forces on every windowed call.
+- Cell text: keep the atlas and batch at run level. Snapshot the 1bpp mask
+  atlas with `GetDIBits` at open/theme rebuild, compose one opaque 32bpp BI_RGB
+  run DIB, and issue one `StretchDIBits` per run. `paletteRgb` is COLORREF
+  `0x00BBGGRR`, so DIB pixels are written `[B,G,R,0]` (not raw COLORREF), the
+  same BGR order as the existing 24bpp `pxGdiPresent565` expansion. Byte
+  identity is by construction; per-glyph atlas fallback stays.
+- px fill/blit: `pxCoreFill` uses aligned `u32` pair span rows; `pxCoreBlitPart`
+  scans each row for `s.key` and row-copies key-free rows. `Sprite` and all old
+  APIs unchanged; `storePixel` and the per-glyph blits stay.
+- px glyph run: new `GlyphFont` + `pxCoreGlyphRun`/`pxCoreGlyphRunT`
+  (single-color; app keeps shadow-then-foreground order) and wrapper
+  `gfxPxGlyphRun*`. Input shape is font table, glyph stride, first char, count,
+  w/h. Blank glyphs and wholly-outside glyphs are skipped; `glyph_run_cells`
+  counts only visible non-blank cells (solid runs pre-fill bg, then write fg,
+  so output stays per-glyph byte-identical). Counter semantics are frozen in
+  spec §10.2.
+- px present: new `PxRect` + pure `pxCoreCoalesceRects` (touching-only merge,
+  cap 33 = 32 dirty + log band; >33 -> one full rect) + `gfxPxPresentRects`.
+  The log band may merge into the union; present order does not affect pixel
+  output. `gfxPxNeedsFullRepaint` stays authoritative (the caller keeps its
+  check and clears it after a full present).
+- DD-vs-GDI: DD-first for every DD primary; remove the bind-time
+  `!pxPrimaryIs565` gate. GDI only after a real DD present failure or missing
+  primary; one-time `gfxPx: backend=gdi` transition log. `pxPrimaryIs565` is
+  retained for diagnostics but is not the predicate.
+
+### Frozen refactors
+
+No file splits; no helper removed. Core owns pure pixel math/counters, wrapper
+owns lock/present/backend, PAL owns Windows/GDI/DD plus the cell atlas/run
+compositor, `std_gfx` owns the cell grid/public API. Apps change only call
+sites: UnderSanded glyph runs and one present-union call; z9edit needs no change
+because the pump forces on focus/resize.
+
+### Frozen priority order
+
+1. px span fill + row/span blit (audit ranks 1–2).
+2. cell present skip/force + clear/fill cleanup (audit ranks 3, 8).
+3. cell run text (audit rank 4).
+4. px glyph run + present coalescing + DD-first (audit ranks 5–7).
+5. direct-consumer API adoption.
+6. direct-consumer runner + app perf tracking.
+7. closeout (full stdlib gate + seed rotation).
+
+### Frozen command correction
+
+Every UnderSanded native driver command must pass `-I sf/src`; the original plan
+Task 3 snippet omitted it and fails at BASE because the seed `lib/` lacks
+`std_gfx_px*.zig` (Task 0 concern C1). Cell tiers do not need `-I sf/src`. The
+exact block is plan Task 0.2 Step 4. Frozen work-count/byte assertions are spec
+§10.6 (px fill/blit row counters, cell present/text `GfxWork`, px glyph-run
+counts, coalesce cases, `art_test` `renderPage` run counts). Runner contract:
+`ZIG` and `OUT` are required; the script resolves the repo root itself; exact
+repo-root and `/tmp` invocations are plan Task 6 Step 2, and the closeout
+invocation is plan Task 7 Step 3. No STOP-present:
+0.1 did not invalidate scope or require app-side optimization.
+
+## Stdlib paint/present Ruling B + test plumbing freeze (2026-12-01)
+
+Operator ruling B: the cell product library has no timer and no implicit
+startup force. `gfxEndFrame` presents iff
+`frame_dirty || present_forced || first_present`; `gfxRequestPresent` is the
+only explicit force. The Wine held-frame black issue is fixed test-only in the
+z9edit `--theme-paint` path: its hold loop pumps `gfxPollEvent` and calls
+`gfxRequestPresent` on each held frame before the tier screenshot. Normal
+z9edit behavior is unchanged and the theme-pixel assertions stay gated.
+
+Also frozen: cell-tier commands run from the worktree root with `ROOT="$PWD"`
+and first refresh `/tmp/seed151_build/lib/` from `sf/src/std_gfx.zig` +
+`sf/src/std_gfx_pal.zig` (R2/R3). `gfxFillRect` tiny-rect text matches existing
+behavior: `fg != bg` emits 1 background + 4 borders except when `pw <= 2` or
+`ph <= 2`, where only the background fill (1) is emitted; `fill_calls` counts
+what is actually emitted (R4). Task 7 closeout verifies the rotated seed `lib/`
+md5 of `std_gfx.zig`, `std_gfx_pal.zig`, `std_gfx_px.zig`, and
+`std_gfx_px_core.zig` against `sf/src/` (R6). The Task 6 runner performs the
+lib refresh and exports its resolved `ROOT`.
+
+## Stdlib paint/present Task 3 review rulings (2026-12-01)
+
+Append-only operator rulings after the Task 3 review. The Task 3 implementation
+commit `a642144e` is not amended; the fix is a new commit.
+
+- **IR1 — pixel identity target.** Accept the Win98 `SYSTEM_FIXED_FONT`
+  non-antialiased target assumption. Keep the sharp 1bpp-mask run path. Full
+  Wine screenshots may differ from the old color-atlas AA path (observed AE
+  1240/2929/2945 in the text area; distinct colors 83/191/256 -> 7/12/13); that
+  difference is **not** a gate. The gates remain the asserted theme cells, save
+  bytes, lexer md5, grid identity, and operator Win98 hardware sign-off. Spec
+  §6.3, §9, §10.1, §10.6 Task 3, and §10.7, plan Review Focus / Task 3
+  Expected / Task 7 Step 6, and this NOTES section record the ruling.
+- **IR2 — forced fallback.** Add the test-only
+  `Z98_GFX_FORCE_TEXT_FALLBACK=1` switch (read once at open, exact `"1"`,
+  default off) that makes `drawTextRun` decline and use the existing per-glyph
+  atlas loop. `gfx_demo --text-test` detects the same switch and asserts
+  `text_runs == 0`, `text_uploads == 0`, `text_glyph_blits == 2*len` (80 for
+  40 characters), `text_bg_fills == 0`, and grid identity. Normal behavior is
+  unchanged. Run-vs-fallback pixel equality is not required under IR1.
+- **M1 — snapshot orientation.** The 1bpp mask snapshot is now bottom-up
+  (positive `biHeight`) so old drivers cannot flip it; the run compositor
+  flips the top-down atlas row when indexing the snapshot. Failed snapshots
+  still fall back safely.
+- **M2 — grid compare bound.** `gfx_demo --text-test` no longer truncates the
+  windowed grid to fit a fixed buffer: the buffer is sized to
+  `ROWS*(COLS+1)` and a larger dump fails explicitly instead of comparing only
+  a prefix.
+- **Task 7 closeout.** Record the operator Win98 hardware sign-off for the
+  non-AA `SYSTEM_FIXED_FONT` text target; record the accepted Wine
+  full-screenshot AA difference (IR1) as non-gating.
+
+## Stdlib paint/present Task 6 — direct-consumer runner + app perf tracking (2026-12-01)
+
+- **Runner.** `scripts/stdlib/run_gfx_consumers.sh` requires only `ZIG` and
+  `OUT`; it resolves the repo root from its own path and `cd`s there, so a
+  `/tmp` invocation still builds the worktree sources. The pre-cell step copies
+  the changed `sf/src/std_gfx*.zig` files into `<exe_dir>/lib/` (the compiler's
+  sibling lib). It runs only the Task 5 consumers: the three cell tiers with
+  `ROOT=<resolved root> ZIG=$ZIG OUT=$OUT`, then px `px_core_test`,
+  `art_test`, `perf_test`, `px_test` emitted with `-I sf/src` into
+  `$OUT/{px_core,art,perf,px}`, linked with each `build_target.sh`, and run.
+  Any `FAIL -` line or nonzero consumer exit fails the runner; it prints
+  `DIRECT_CONSUMERS PASS|FAIL` with a per-consumer summary.
+- **Both invocations PASS** with seed `/tmp/seed151_build/zig1_5_clean` and
+  `OUT=/tmp/stdpaint_t6`: repo root and absolute-path `/tmp` both report
+  `DIRECT_CONSUMERS PASS`, 7/7 consumers. Cell: tier_gfx 28/0, tier_edit 38/0,
+  tier_edit_gui 68/0. px: px_core_test 19/0, art_test 35/0, perf_test 8/0,
+  px_test 6/0; px_test prints `art_fight_checksum=0x8e103355` and
+  `perf_shape=perf frames=4 p50=2ms p95=4ms p99=4ms`.
+- **App perf tracking (separate plan).**
+  `docs/superpowers/plans/2026-11-17-example-performance-program.md` Phase 7 /
+  Task 20 records the tracking-only entry. Baseline fields are the three
+  `perf` lines (`format`, `formatIdle`, `formatSplit`), the `art_test`
+  glyph-run counters, present path/counts, and the px integrity pins; operator
+  metrics come from real-Win98 `under.exe --perf` `errors.log` lines plus
+  backend identity and responsiveness. This is explicitly separate from the
+  stdlib paint/present plan: no app optimization, no dirty-collection/paint-
+  policy change, and no stdlib behavior change.
+- **Ruling C (future/separate).** The same performance program records the
+  operator-directed future architecture entry: a separate plan must converge
+  usage on ONE DDraw-facing API (shared/deduped DDraw binding or
+  `std_gfx`/`std_ddraw` convergence) so users are not confused between
+  `std_gfx`'s internal DirectDraw and the public `std_ddraw`. It is not
+  implemented here and this plan makes no `std_ddraw` code changes.
+
+## Stdlib paint/present Task 7 — closeout + seed v152 (2026-12-02)
+
+- **Gate/runner.** Reused the closeout compiler
+  `/tmp/stdpaint_close/zig1_5_clean` md5
+  `a2fc81055dc1cb7a67099fe3934d22ee` (hop1 == hop2, fixed point unchanged).
+  Full gate: `STDLIB GATE OK` (377/0 fixtures, 10/0 crosscheck). Direct
+  consumers: `DIRECT_CONSUMERS PASS`, 7/7 (tier_gfx 28/0, tier_edit 38/0,
+  tier_edit_gui 68/0; px_core_test/art_test/perf_test/px_test PASS;
+  `art_fight_checksum=0x8e103355`).
+- **Packaging fix.** `scripts/seed/archive_seed.sh` now packages every current
+  `sf/src/std*.zig` dynamically in `LC_ALL=C` sorted order instead of the
+  stale 65-name hard-coded list (commit `5032fc1d`). The generated
+  `SEED_README.txt` count/inventory is dynamic.
+- **Seed v152.** Rotated 2026-12-02 at packaging base HEAD `5032fc1d`; archive
+  md5 `a3a6af0c319677cef3da10f9e32893f6`; Win9x zip md5
+  `dd0b3ab6f11335283fdfb3f6efdb78c8`; `gen/` 48 `.c` + 49 `.h`
+  (12,953,676 bytes); `lib/` 69 std files; `lib/manifest.md5` md5
+  `a0e77db16ab7ef9cb4623fc81bed8247`; fixed point unchanged at
+  `a2fc81055dc1cb7a67099fe3934d22ee`; reason `stdlib paint/present`.
+- **R6 / full lib check.** The archive's `std_gfx.zig`, `std_gfx_pal.zig`,
+  `std_gfx_px.zig`, and `std_gfx_px_core.zig` are byte-identical to `sf/src/`.
+  The archive and Win9x zip libs each match the exact current `sf/src`
+  `std*.zig` set (69 files, all byte-identical), including
+  `std_audio.zig` (`032685f52aa76eef3fcb9d787b7fbcfa`),
+  `std_audio_core.zig` (`67b1cbb29885b49fae25cb39805863e9`),
+  `std_gfx_px.zig` (`6a629578e5d1fbf65fc35591d5365055`), and
+  `std_gfx_px_core.zig` (`bb417243e168e5641fda21ef62c55252`).
+- **Pins.** All 8 emission pins re-measured unchanged (the added audio/px
+  modules are not imported by those programs; the changed gfx modules are not
+  on their import paths).
+- **Hardware sign-off still required.** Operator Win98 hardware check of the
+  non-AA `SYSTEM_FIXED_FONT` text target. Wine full-screenshot AA differences
+  are accepted per IR1 and are not a gate.

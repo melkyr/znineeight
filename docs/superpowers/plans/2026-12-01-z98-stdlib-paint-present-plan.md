@@ -4,7 +4,7 @@
 
 **Goal:** Fix the shared Z98 cell/px paint and present hot paths without optimizing consumer app logic.
 
-**Architecture:** Standalone stdlib plan. Task 0.1 measures and ranks era-correct techniques. Task 0.2 freezes the API/refactor and may reorder later tasks. Implementation then fixes cell text/present/clear, px fill/blit/glyph/present/backend policy, and adapter-only consumer call sites. Closeout runs the full stdlib gate and rotates the seed.
+**Architecture:** Standalone stdlib plan. Task 0.1 measures and ranks era-correct techniques. Task 0.2 freezes the API/refactor and may reorder later tasks. Implementation then fixes px span fill/blit, cell present/skip/clear, cell run text, px glyph-run/present/backend policy, and adapter-only consumer call sites. Closeout runs the full stdlib gate and rotates the seed.
 
 **Tech Stack:** Z98 `sf/src/std_gfx*`, Windows GDI, DirectDraw7 windowed 16bpp, native Z98 test drivers, z9edit and UnderSanded direct-consumer tiers, seed/archive scripts.
 
@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - **Stdlib scope only.** No app-level optimization: no z9edit line-dirty/repaint work; no UnderSanded composition/present scheduling/log-band work.
-- **Direct-consumer testing only during implementation.** Cell: `gfx_demo/tests/tier_gfx.sh`, `z9edit/tests/tier_edit.sh`, `z9edit/tests/tier_edit_gui.sh`. px: UnderSanded `px_core_test`, `art_test`, `perf_test`, `px_test`. Do not run `TIER_M1`–`TIER_M15` during implementation.
+- **Direct-consumer testing only during implementation.** Cell: `gfx_demo/tests/tier_gfx.sh`, `z9edit/tests/tier_edit.sh`, `z9edit/tests/tier_edit_gui.sh`. px: UnderSanded `px_core_test`, `art_test`, `perf_test`, `px_test`. Every UnderSanded native driver command must pass `-I sf/src` (Task 0 concern C1). Do not run `TIER_M1`–`TIER_M15` during implementation.
 - **Closeout only:** full `scripts/stdlib/verify_stdlib.sh` and seed rotation.
 - **Byte-identical:** z9edit save bytes/theme pixels/lexer md5, UnderSanded art/page checksums, terminal dumps, `gfxDumpGrid`.
 - **No behavioral changes** to save, RNG, phase, gameplay, content, audio data, or compiler/emitter output.
@@ -23,8 +23,8 @@
 
 ## Review Focus
 
-- Cell text raster drift: direct GDI text may not match the atlas pixel-for-pixel; z9edit theme goldens must stay exact.
-- Present-skip stale window: skipping a clean frame must still force present after focus, resize, occlusion, restore, or first draw.
+- Cell text raster: the target is Win98 `SYSTEM_FIXED_FONT` non-antialiased output. Wine full screenshots may differ from the old color-atlas AA path and that difference is not a gate (IR1); the gates are asserted theme cells, save bytes, lexer md5, grid identity, and operator Win98 hardware sign-off.
+- Present-skip stale window: skipping a clean frame must still force present after focus, resize, occlusion/uncover (`WM_PAINT` / non-empty `GetUpdateRect`), restore, or first draw.
 - Span-write corruption: aligned/unaligned `u32` pair writes must preserve 565 little-endian bytes, clipping, pitch, and key transparency.
 - Glyph-run checksum drift: two-pass shadow/foreground order and blank-glyph handling must preserve UnderSanded art checksums.
 - DD-vs-GDI transition: a non-565 primary must not silently fall into per-pixel GDI conversion; a real DD failure must still fall back.
@@ -89,6 +89,36 @@ git commit -m "docs(stdlib): gfx state-of-the-art audit"
 - [ ] **Step 2: Freeze refactors.** Record file splits, ownership, and whether any existing helper is removed. No product code in this task.
 - [ ] **Step 3: Freeze priorities.** Reorder/replace Tasks 1–7 based on 0.1 evidence. If the findings invalidate the scope or require app-side optimization, STOP-present.
 - [ ] **Step 4: Freeze test metrics.** Record exact work-count assertions and direct-consumer commands for each later task.
+
+Canonical direct-consumer command block (frozen; every UnderSanded native
+driver needs `-I sf/src` per Task 0 concern C1). Cell tiers need no `-I sf/src`.
+
+```sh
+ZIG=/tmp/seed151_build/zig1_5_clean
+OUT=/tmp/stdpaint_t1
+mkdir -p "$OUT/px_core" "$OUT/art" "$OUT/perf" "$OUT/px"
+"$ZIG" -fsafe -W -osl -I sf/src --output-dir "$OUT/px_core" examples/z98/undersanded/tests/px_core_test.zig
+sh "$OUT/px_core/build_target.sh" linux "$OUT/px_core/px_core_test"
+"$OUT/px_core/px_core_test"
+"$ZIG" -fsafe -W -osl -I sf/src --output-dir "$OUT/art" examples/z98/undersanded/tests/art_test.zig
+sh "$OUT/art/build_target.sh" linux "$OUT/art/art_test"
+"$OUT/art/art_test"
+"$ZIG" -fsafe -W -osl -I sf/src --output-dir "$OUT/perf" examples/z98/undersanded/tests/perf_test.zig
+sh "$OUT/perf/build_target.sh" linux "$OUT/perf/perf_test"
+"$OUT/perf/perf_test"
+"$ZIG" -fsafe -W -osl -I sf/src --output-dir "$OUT/px" examples/z98/undersanded/tests/px_test.zig
+sh "$OUT/px/build_target.sh" linux "$OUT/px/px_test"
+"$OUT/px/px_test"
+```
+
+```sh
+ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t1 sh examples/z98/gfx_demo/tests/tier_gfx.sh
+ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t1 sh examples/z98/z9edit/tests/tier_edit.sh
+ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t1 sh examples/z98/z9edit/tests/tier_edit_gui.sh
+```
+
+The frozen work-count and byte assertions are in spec §10.6. Later tasks copy
+this block and change only the `OUT` task suffix.
 - [ ] **Step 5: Commit.**
 
 ```bash
@@ -100,116 +130,202 @@ git commit -m "docs(stdlib): paint/present API gate"
 
 ---
 
-### Task 1: Cell run-based text
+### Task 1: px row/span fill and blit
 
-**Files:**
-- Modify: `sf/src/std_gfx_pal.zig` (`drawText`)
-- Modify: `sf/src/std_gfx.zig` only if run plumbing is required.
-- Test: direct consumers below.
-
-**Interfaces:**
-- Consumes: Task 0.2 frozen text primitive.
-- Produces: one run draw per text run; no per-glyph GDI calls in the chosen path.
-
-- [ ] **Step 1: Add a focused test or probe** that counts cell text work for a known z9edit frame and pins the expected run count. If a native counter is impossible, pin it in the direct tier output.
-- [ ] **Step 2: Run it and record the current red/high count.**
-- [ ] **Step 3: Implement the Task 0.2 text primitive** (direct run `TextOutA`/`ExtTextOutA`, or atlas-backed run) preserving fg/bg pixels and the existing fallback.
-- [ ] **Step 4: Run direct cell consumers.**
-
-```bash
-ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t1 sh examples/z98/gfx_demo/tests/tier_gfx.sh
-ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t1 sh examples/z98/z9edit/tests/tier_edit.sh
-ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t1 sh examples/z98/z9edit/tests/tier_edit_gui.sh
-```
-
-Expected: all PASS; lexer md5 unchanged; theme/save goldens unchanged.
-- [ ] **Step 5: Commit.**
-
-```bash
-git add sf/src/std_gfx.zig sf/src/std_gfx_pal.zig
-git commit -m "perf(std): run-based cell text"
-```
-
----
-
-### Task 2: Cell present and clear cost
-
-**Files:**
-- Modify: `sf/src/std_gfx.zig` (`gfxBeginFrame`, `gfxEndFrame`, `gfxClear`, `gfxFillRect`)
-- Modify: `sf/src/std_gfx_pal.zig` (`fillRect`, `endFrame`) as required by 0.2.
-- Test: direct cell consumers.
-
-**Interfaces:**
-- Consumes: Task 0.2 forced-present rule.
-- Produces: clean-frame present skip; clear bounded to `cols*rows`; single fill when `fg == bg`.
-
-- [ ] **Step 1: Add/record a direct test that proves a clean z9edit frame does not present and a dirty frame does.**
-- [ ] **Step 2: Implement frame-dirty tracking and the 0.2 force-present path.**
-- [ ] **Step 3: Fix clear/fill bounds and same-color border waste.**
-- [ ] **Step 4: Run direct cell consumers** with the Task 1 commands. Expected: PASS, save/theme goldens unchanged.
-- [ ] **Step 5: Commit.**
-
-```bash
-git add sf/src/std_gfx.zig sf/src/std_gfx_pal.zig
-git commit -m "perf(std): cell present and clear fast path"
-```
-
----
-
-### Task 3: px row/span fill and blit
+Audit ranks 1–2. Internal core only; no public API change.
 
 **Files:**
 - Modify: `sf/src/std_gfx_px_core.zig`
 - Test: UnderSanded `px_core_test`, `art_test`.
 
 **Interfaces:**
-- Produces: `pxCoreFill` and `pxCoreBlitPart` fast paths; optional internal span helpers frozen by 0.2.
+- Consumes: spec §10.2 frozen row/span behavior and `PxWork` counters.
+- Produces: `pxCoreFill` `u32`-pair span rows and `pxCoreBlitPart` per-row key
+  scan/copy. Existing signatures and output bytes unchanged.
 
-- [ ] **Step 1: Add/record a test that exercises unaligned spans, left/right clipping, pitch > width*2, keyed transparency, and LUT mapping.**
-- [ ] **Step 2: Implement row/span fill and opaque/keyed blit fast paths** without changing output bytes.
+- [ ] **Step 1: Add tests** in `px_core_test.zig` for an unaligned fill, a
+  clipped fill, pitch > `width*2`, an opaque 16x16 sprite, and a keyed 16x16
+  sprite. Each case compares full bytes to a test-local per-pixel reference
+  loop and asserts the §10.6 counters (`fill_span_rows`, `fill_pixel_rows`,
+  `blit_copy_rows`, `blit_scan_rows`).
+- [ ] **Step 2: Implement** the aligned `u32` pair fill rows and the per-row
+  key-free copy / keyed scan blit. Keep `storePixel`, `pxCoreBlit1bpp`, and
+  `pxCoreBlit1bppT` untouched.
 - [ ] **Step 3: Run direct px tests.**
 
-```bash
+```sh
+export ROOT="$PWD"
+cp sf/src/std_gfx_px_core.zig /tmp/seed151_build/lib/
 ZIG=/tmp/seed151_build/zig1_5_clean
-OUT=/tmp/stdpaint_t3
-"$ZIG" -fsafe -W -osl --output-dir "$OUT/px_core" examples/z98/undersanded/tests/px_core_test.zig
+OUT=/tmp/stdpaint_t1
+mkdir -p "$OUT/px_core" "$OUT/art"
+"$ZIG" -fsafe -W -osl -I sf/src --output-dir "$OUT/px_core" examples/z98/undersanded/tests/px_core_test.zig
 sh "$OUT/px_core/build_target.sh" linux "$OUT/px_core/px_core_test"
 "$OUT/px_core/px_core_test"
-"$ZIG" -fsafe -W -osl --output-dir "$OUT/art" examples/z98/undersanded/tests/art_test.zig
+"$ZIG" -fsafe -W -osl -I sf/src --output-dir "$OUT/art" examples/z98/undersanded/tests/art_test.zig
 sh "$OUT/art/build_target.sh" linux "$OUT/art/art_test"
 "$OUT/art/art_test"
 ```
 
-Expected: PASS; art checksum unchanged.
+Expected: PASS; `art_test` checksums unchanged; counters and bytes exactly as
+§10.6.
 - [ ] **Step 4: Commit.**
 
 ```bash
-git add sf/src/std_gfx_px_core.zig
+git add sf/src/std_gfx_px_core.zig examples/z98/undersanded/tests/px_core_test.zig
 git commit -m "perf(std): px span fill and blit"
+```
+
+---
+
+### Task 2: Cell present and clear cost
+
+Audit ranks 3 and 8.
+
+**Files:**
+- Modify: `sf/src/std_gfx.zig` (`gfxEndFrame`, `gfxClear`, `gfxFillRect`, new
+  `gfxRequestPresent`/`gfxTestWork` affordances)
+- Modify: `sf/src/std_gfx_pal.zig` (dirty/force state, counters, `fillRect`,
+  `endFrame`, focus/resize force)
+- Modify: `examples/z98/gfx_demo/main.zig` and
+  `examples/z98/gfx_demo/tests/tier_gfx.sh` (new `--present-test` only)
+- Test path: `examples/z98/z9edit/main.zig` (`--theme-paint` pump/force,
+  test-only) and `examples/z98/z9edit/tests/tier_edit_gui.sh` only if needed.
+- Test: direct cell consumers.
+
+**Interfaces:**
+- Consumes: spec §10.1 frozen `gfxRequestPresent`, `GfxWork`, and present
+  predicate.
+- Produces: clean-frame present skip; clear bounded to `cols*rows`; one fill
+  when `fg == bg`; forced present on focus/resize/restore.
+
+- [ ] **Step 1: Add `gfx_demo --present-test`** (windowed) asserting the exact
+  §10.6 sequence and `fill_calls`, including both `gfxFillRect(fg==bg)` (+1)
+  and `gfxFillRect(fg!=bg)` (+5); wire it into `tier_gfx.sh`.
+- [ ] **Step 2: Implement** frame-dirty tracking, the `gfxRequestPresent` force
+  path, pump force on focus gained/resize, `gfxCellRestore` force, the
+  `cols*rows` clear, and the `fg == bg` single fill. Keep all existing public
+  signatures. The product library has no implicit startup/time-based force.
+  Test-only plumbing: the z9edit `--theme-paint` hold loop pumps the real
+  window and calls `gfxRequestPresent` on each held frame so the tier captures
+  a mapped frame; the normal z9edit loop is unchanged.
+- [ ] **Step 3: Run direct cell consumers.**
+
+```sh
+cp sf/src/std_gfx.zig sf/src/std_gfx_pal.zig /tmp/seed151_build/lib/
+ROOT="$PWD" ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t2 sh examples/z98/gfx_demo/tests/tier_gfx.sh
+ROOT="$PWD" ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t2 sh examples/z98/z9edit/tests/tier_edit.sh
+ROOT="$PWD" ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t2 sh examples/z98/z9edit/tests/tier_edit_gui.sh
+```
+
+Expected: all PASS; lexer md5 `dcc81009e9a36c86e4d90e104c439871`; save bytes
+`974243c97df614039f01da3b86c67b3c` across themes; theme screenshots unchanged;
+`--present-test` PASS.
+- [ ] **Step 4: Commit.**
+
+```bash
+git add sf/src/std_gfx.zig sf/src/std_gfx_pal.zig examples/z98/gfx_demo/main.zig examples/z98/gfx_demo/tests/tier_gfx.sh examples/z98/z9edit/main.zig
+git commit -m "perf(std): cell present and clear fast path"
+```
+
+---
+
+### Task 3: Cell run-based text
+
+Audit rank 4. Atlas-mask run compositor (spec §10.1), not unproven direct text.
+
+**Files:**
+- Modify: `sf/src/std_gfx_pal.zig` (`drawText`, atlas snapshot, run DIB)
+- Modify: `examples/z98/gfx_demo/main.zig` and
+  `examples/z98/gfx_demo/tests/tier_gfx.sh` (new `--text-test` only)
+- Test: direct cell consumers.
+
+**Interfaces:**
+- Consumes: spec §10.1 frozen run compositor and `GfxWork` text counters.
+- Produces: one `StretchDIBits` per text run; zero per-glyph GDI calls on the
+  fast path; atlas-backed fallback preserved.
+
+- [ ] **Step 1: Add `gfx_demo --text-test`** asserting the §10.6 40-character
+  counters and grid identity; wire it into `tier_gfx.sh`. Also run the same
+  windowed test with the test-only `Z98_GFX_FORCE_TEXT_FALLBACK=1` switch and
+  assert `text_runs == 0`, `text_uploads == 0`, `text_glyph_blits == 2*len`
+  (80), `text_bg_fills == 0`, and grid identity.
+- [ ] **Step 2: Implement** the bottom-up 1bpp mask snapshot at atlas
+  build/theme rebuild, the opaque 32bpp run DIB, the one-call upload, the
+  `cw`/`ch`/chunk guard fallback, and the test-only forced-fallback switch
+  (read at open, exact `"1"`, default off). `pal.drawText` keeps its signature.
+- [ ] **Step 3: Run direct cell consumers.**
+
+```sh
+cp sf/src/std_gfx.zig sf/src/std_gfx_pal.zig /tmp/seed151_build/lib/
+ROOT="$PWD" ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t3 sh examples/z98/gfx_demo/tests/tier_gfx.sh
+ROOT="$PWD" ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t3 sh examples/z98/z9edit/tests/tier_edit.sh
+ROOT="$PWD" ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t3 sh examples/z98/z9edit/tests/tier_edit_gui.sh
+```
+
+Expected: all PASS; normal `--text-test` counters 1/1/0/0; forced fallback
+counters 0/0/80; grid identity; lexer md5 `dcc81009e9a36c86e4d90e104c439871`;
+save bytes `974243c97df614039f01da3b86c67b3c`; asserted theme cells unchanged.
+Full Wine screenshot differences from the old color-atlas AA path are accepted
+per IR1 and are not a gate; operator Win98 hardware sign-off remains required.
+- [ ] **Step 4: Commit.**
+
+```bash
+git add sf/src/std_gfx_pal.zig examples/z98/gfx_demo/main.zig examples/z98/gfx_demo/tests/tier_gfx.sh
+git commit -m "perf(std): run-based cell text"
 ```
 
 ---
 
 ### Task 4: px glyph run, present union, DD-vs-GDI
 
+Audit ranks 5–7.
+
 **Files:**
-- Modify: `sf/src/std_gfx_px_core.zig` (glyph-run primitive)
-- Modify: `sf/src/std_gfx_px.zig` (present API, fallback policy)
-- Modify: `sf/src/std_gfx_pal.zig` (present/fallback helper as required)
-- Test: UnderSanded `art_test`, `perf_test`, `px_test`.
+- Modify: `sf/src/std_gfx_px_core.zig` (glyph run, coalesce, counters)
+- Modify: `sf/src/std_gfx_px.zig` (present union, fallback predicate, logs)
+- Modify: `sf/src/std_gfx_pal.zig` (present helper if required)
+- Test: UnderSanded `px_core_test`, `art_test`, `perf_test`, `px_test`.
 
 **Interfaces:**
-- Consumes: Task 0.2 frozen glyph-run and present-rect signatures.
-- Produces: one run call per text row; one present call per damage union; DD-first fallback policy.
+- Consumes: spec §10.2–§10.3 frozen `PxRect`, `GlyphFont`, glyph-run,
+  `pxCoreCoalesceRects`, `gfxPxPresentRects`, DD-first predicate, log line.
+- Produces: one run call per text row; one present per merged rect; DD-first
+  with real-failure GDI fallback.
 
-- [ ] **Step 1: Add/record tests for run clipping, blank glyphs, two-pass shadow order, dirty-rect union, and non-565 backend selection.**
-- [ ] **Step 2: Implement the glyph-run primitive and route direct consumers through it only where API adoption requires.**
-- [ ] **Step 3: Implement present union and DD-first/GDI-on-failure policy.**
-- [ ] **Step 4: Run direct px tests** with Task 3 commands plus `perf_test` and `px_test`; Expected: PASS; art checksum unchanged.
-- [ ] **Step 5: Commit.**
+- [ ] **Step 1: Add tests** for glyph-run byte-equivalence (all ASCII, clipped
+  offsets, solid/transparent), blank-glyph skip, the §10.6 glyph counter
+  examples, and the exact `pxCoreCoalesceRects` cases. Do not change app call
+  sites in this task.
+- [ ] **Step 2: Implement** the core glyph-run, pure coalesce, wrapper
+  `gfxPxGlyphRun*`/`gfxPxPresentRects`, DD-first bind/restore, and the one-time
+  `gfxPx: backend=gdi` transition log. Keep `gfxPxPresent` and all old APIs.
+- [ ] **Step 3: Run direct px tests.**
+
+```sh
+ZIG=/tmp/seed151_build/zig1_5_clean
+OUT=/tmp/stdpaint_t4
+mkdir -p "$OUT/px_core" "$OUT/art" "$OUT/perf" "$OUT/px"
+"$ZIG" -fsafe -W -osl -I sf/src --output-dir "$OUT/px_core" examples/z98/undersanded/tests/px_core_test.zig
+sh "$OUT/px_core/build_target.sh" linux "$OUT/px_core/px_core_test"
+"$OUT/px_core/px_core_test"
+"$ZIG" -fsafe -W -osl -I sf/src --output-dir "$OUT/art" examples/z98/undersanded/tests/art_test.zig
+sh "$OUT/art/build_target.sh" linux "$OUT/art/art_test"
+"$OUT/art/art_test"
+"$ZIG" -fsafe -W -osl -I sf/src --output-dir "$OUT/perf" examples/z98/undersanded/tests/perf_test.zig
+sh "$OUT/perf/build_target.sh" linux "$OUT/perf/perf_test"
+"$OUT/perf/perf_test"
+"$ZIG" -fsafe -W -osl -I sf/src --output-dir "$OUT/px" examples/z98/undersanded/tests/px_test.zig
+sh "$OUT/px/build_target.sh" linux "$OUT/px/px_test"
+"$OUT/px/px_test"
+```
+
+Expected: all PASS; art checksum `0x8e103355`; perf shape
+`perf frames=4 p50=2ms p95=4ms p99=4ms`; §10.6 counters.
+- [ ] **Step 4: Commit.**
 
 ```bash
-git add sf/src/std_gfx_px_core.zig sf/src/std_gfx_px.zig sf/src/std_gfx_pal.zig
+git add sf/src/std_gfx_px_core.zig sf/src/std_gfx_px.zig sf/src/std_gfx_pal.zig examples/z98/undersanded/tests/px_core_test.zig
 git commit -m "perf(std): px glyph runs and present policy"
 ```
 
@@ -218,16 +334,54 @@ git commit -m "perf(std): px glyph runs and present policy"
 ### Task 5: Direct-consumer API adoption
 
 **Files:**
-- Modify: `examples/z98/z9edit/{main.zig,ui.zig}` only if required by a changed stdlib API.
-- Modify: `examples/z98/undersanded/{render_art.zig,frame_gfx.zig}` only if required by a changed stdlib API.
+- Modify: `examples/z98/undersanded/render_art.zig` (glyph-run call sites)
+- Modify: `examples/z98/undersanded/frame_gfx.zig` (present-union call site)
+- Modify: `examples/z98/undersanded/tests/art_test.zig` (`renderPage` run-count
+  assertions)
+- Modify: `examples/z98/z9edit/{main.zig,ui.zig}` only if required by a changed
+  stdlib API.
 - No app optimization.
 
 **Interfaces:**
 - Consumes: Tasks 1–4 APIs.
-- Produces: consumers keep their current behavior and goldens using the new stdlib calls.
+- Produces: consumers keep current behavior and goldens using the new calls.
 
-- [ ] **Step 1: Replace old call sites with the frozen APIs; do not change scheduling, composition, or paint policy.**
-- [ ] **Step 2: Run direct consumer matrix.** Cell tiers plus UnderSanded `px_core_test`, `art_test`, `perf_test`, `px_test`. Expected: PASS; all goldens byte-identical.
+- [ ] **Step 1: Replace only call sites.** `drawRunOpaque`/`drawRunTransparent`
+  call `pxCoreGlyphRun`/`pxCoreGlyphRunT` with the frozen `GlyphFont` built from
+  `font8x16.GLYPHS`; `frame_gfx` collects the same log-band + dirty rects and
+  makes one `gfxPxPresentRects` call. The log band may merge into the union
+  (touching-only; present order does not affect pixels). Keep `frame_gfx`'s
+  existing `gfxPxNeedsFullRepaint` check and `gfxPxClearFullRepaint` call after
+  a full present. Add the `art_test` `renderPage` run-count assertions from
+  §10.6. Do not change dirty collection, composition, or paint policy. z9edit
+  needs no change unless a signature forces it.
+- [ ] **Step 2: Run the full direct-consumer matrix.**
+
+```sh
+cp sf/src/std_gfx.zig sf/src/std_gfx_pal.zig /tmp/seed151_build/lib/
+ROOT="$PWD" ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t5 sh examples/z98/gfx_demo/tests/tier_gfx.sh
+ROOT="$PWD" ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t5 sh examples/z98/z9edit/tests/tier_edit.sh
+ROOT="$PWD" ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t5 sh examples/z98/z9edit/tests/tier_edit_gui.sh
+ZIG=/tmp/seed151_build/zig1_5_clean
+OUT=/tmp/stdpaint_t5
+mkdir -p "$OUT/px_core" "$OUT/art" "$OUT/perf" "$OUT/px"
+"$ZIG" -fsafe -W -osl -I sf/src --output-dir "$OUT/px_core" examples/z98/undersanded/tests/px_core_test.zig
+sh "$OUT/px_core/build_target.sh" linux "$OUT/px_core/px_core_test"
+"$OUT/px_core/px_core_test"
+"$ZIG" -fsafe -W -osl -I sf/src --output-dir "$OUT/art" examples/z98/undersanded/tests/art_test.zig
+sh "$OUT/art/build_target.sh" linux "$OUT/art/art_test"
+"$OUT/art/art_test"
+"$ZIG" -fsafe -W -osl -I sf/src --output-dir "$OUT/perf" examples/z98/undersanded/tests/perf_test.zig
+sh "$OUT/perf/build_target.sh" linux "$OUT/perf/perf_test"
+"$OUT/perf/perf_test"
+"$ZIG" -fsafe -W -osl -I sf/src --output-dir "$OUT/px" examples/z98/undersanded/tests/px_test.zig
+sh "$OUT/px/build_target.sh" linux "$OUT/px/px_test"
+"$OUT/px/px_test"
+```
+
+Expected: all PASS; §10.6 `renderPage` counters with `glyph_single_calls == 0`;
+`art_fight_checksum=0x8e103355`; perf shape unchanged; all cell goldens
+unchanged.
 - [ ] **Step 3: Commit.**
 
 ```bash
@@ -245,11 +399,31 @@ git commit -m "refactor(examples): adopt stdlib paint APIs"
 - Modify: `examples/z98/undersanded/NOTES.md`
 
 **Interfaces:**
-- Produces: one FAST command for direct stdlib consumers; UnderSanded app-perf tracking entries in the existing performance program (no app optimization).
+- Produces: one FAST command for direct stdlib consumers (with `-I sf/src`);
+  UnderSanded app-perf tracking entries in the existing performance program (no
+  app optimization).
 
-- [ ] **Step 1: Add `scripts/stdlib/run_gfx_consumers.sh`** that runs only the direct cell/px consumers with `ZIG`/`OUT` and fails on any `FAIL -`.
-- [ ] **Step 2: Run it from repo root and `/tmp`; Expected: PASS both.
-- [ ] **Step 3: Add UnderSanded paint/present tracking to the existing performance program** (baseline fields, operator metrics, separate from this stdlib plan). Do not add app optimization tasks here.
+- [ ] **Step 1: Add `scripts/stdlib/run_gfx_consumers.sh`.** Contract: `ZIG`
+  and `OUT` are required env vars (no other env); the script resolves the repo
+  root from its own path, `cd`s there, runs only the Task 5 cell/px consumers
+  with `-I sf/src` on the native drivers, and fails on any `FAIL -` or nonzero
+  consumer exit. It performs the standard pre-cell-test lib refresh (copy the
+  changed `sf/src/std_gfx*.zig` files into `<exe_dir>/lib/`) and exports
+  `ROOT` as the resolved repo root for the cell tiers, so a `/tmp` invocation
+  still builds the worktree sources.
+- [ ] **Step 2: Run it from repo root and `/tmp`; Expected: PASS both.**
+
+```sh
+# from repo root
+ROOT="$PWD" ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t6 sh scripts/stdlib/run_gfx_consumers.sh
+
+# from /tmp (absolute script path; the script resolves repo root itself)
+cd /tmp
+ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t6 sh /workspace/znineeight/.worktrees/stdlib-paint-present/scripts/stdlib/run_gfx_consumers.sh
+```
+- [ ] **Step 3: Add UnderSanded paint/present tracking to the existing
+  performance program** (baseline fields, operator metrics, separate from this
+  stdlib plan). Do not add app optimization tasks here.
 - [ ] **Step 4: Commit.**
 
 ```bash
@@ -264,6 +438,7 @@ git commit -m "test(stdlib): direct consumer runner + app perf tracking"
 ### Task 7: Closeout — full stdlib gate + seed rotation
 
 **Files:**
+- Modify: `scripts/seed/archive_seed.sh` (package every current `sf/src/std*.zig` dynamically; commit this fix first)
 - Modify: `release/seed/zig1-seed.tgz`, `release/seed/zig1_seed_w9.zip`, `release/seed/CHANGELOG.md`
 - Modify: `README.md`, `docs/sf/QUICK_REF.md` current-seed records
 - Modify: `examples/z98/undersanded/NOTES.md`
@@ -283,21 +458,60 @@ Record hop1/hop2 and fixed point.
 bash scripts/stdlib/verify_stdlib.sh /tmp/stdpaint_close/zig1_5_clean
 ```
 Expected: `STDLIB GATE OK`.
-- [ ] **Step 3: Run the direct-consumer runner once more** (`scripts/stdlib/run_gfx_consumers.sh`). Expected: PASS.
+- [ ] **Step 3: Run the direct-consumer runner once more.** Expected: PASS.
+
+```sh
+ROOT="$PWD" ZIG=/tmp/stdpaint_close/zig1_5_clean OUT=/tmp/stdpaint_t7 sh scripts/stdlib/run_gfx_consumers.sh
+```
+The runner performs the standard pre-cell-test lib refresh from `sf/src/` before
+running the cell tiers; `ROOT="$PWD"` keeps worktree runs from building the
+primary checkout.
 - [ ] **Step 4: Rotate the seed.**
+
+`scripts/seed/archive_seed.sh` was amended (Task 7 operator ruling) to package
+every current `sf/src/std*.zig` dynamically in `LC_ALL=C` sorted order instead
+of the stale 65-name hard-coded list. The archive `lib/` therefore carries 69
+files (`std.zig` + 68 `std_*.zig`), including the previously omitted
+`std_audio.zig`, `std_audio_core.zig`, `std_gfx_px.zig`, and
+`std_gfx_px_core.zig`. Commit the script fix first (`fix(seed): package current
+std set`), then rotate:
+
 ```bash
 bash scripts/seed/archive_seed.sh /tmp/stdpaint_close/zig1_5_clean /tmp/stdpaint_close/gen \
   release/seed/zig1-seed.tgz --update-changelog \
   --win9x-zip release/seed/zig1_seed_w9.zip
 ```
 Record archive md5, zip md5, gen counts, lib manifest md5, fixed point.
+
+Verify the rotated seed's `lib/` actually carries the updated stdlib:
+
+```sh
+rm -rf /tmp/stdpaint_seedcheck && mkdir -p /tmp/stdpaint_seedcheck
+tar -xzf release/seed/zig1-seed.tgz -C /tmp/stdpaint_seedcheck \
+  zig1-seed/lib/std_gfx.zig zig1-seed/lib/std_gfx_pal.zig \
+  zig1-seed/lib/std_gfx_px.zig zig1-seed/lib/std_gfx_px_core.zig
+for f in std_gfx.zig std_gfx_pal.zig std_gfx_px.zig std_gfx_px_core.zig; do
+  cmp "sf/src/$f" "/tmp/stdpaint_seedcheck/zig1-seed/lib/$f" || exit 1
+done
+md5sum sf/src/std_gfx.zig sf/src/std_gfx_pal.zig sf/src/std_gfx_px.zig sf/src/std_gfx_px_core.zig
+```
+
+All four in-archive files must be byte-identical to `sf/src/`; absent files
+fail the check. Also verify the archive and Win9x zip `lib/` each contain
+exactly the current `sf/src/std*.zig` set (69 files) and that all 69 are
+byte-identical, including `std_audio.zig` and `std_audio_core.zig`.
 - [ ] **Step 5: Update seed records** (CHANGELOG, README, QUICK_REF, NOTES) with exact md5s and the reason `stdlib paint/present`. If the fixed point did not move, state that explicitly.
-- [ ] **Step 6: Commit + STOP-present for operator sign-off.**
+- [ ] **Step 6: Commit + STOP-present for operator sign-off.** The sign-off
+  includes the operator Win98 hardware check of the non-AA `SYSTEM_FIXED_FONT`
+  text target; Wine full-screenshot AA differences are recorded as accepted
+  (IR1) and are not a gate.
 
 ```bash
 git add release/seed/zig1-seed.tgz release/seed/zig1_seed_w9.zip \
   release/seed/CHANGELOG.md README.md docs/sf/QUICK_REF.md \
-  examples/z98/undersanded/NOTES.md
+  examples/z98/undersanded/NOTES.md \
+  docs/superpowers/plans/2026-12-01-z98-stdlib-paint-present-plan.md \
+  docs/superpowers/specs/2026-12-01-z98-stdlib-paint-present-design.md
 git commit -m "chore(seed): rotate stdlib paint/present"
 ```
 

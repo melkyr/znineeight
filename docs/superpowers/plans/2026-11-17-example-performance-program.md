@@ -586,6 +586,41 @@ git commit -m "test(z9play): fix tier_flac/tier_tui pty framing races"
 
 ---
 
+## Phase 7 — UnderSanded paint/present tracking (measurement only)
+
+> **Scope boundary:** This section tracks UnderSanded's **app-level** paint/present cost. It is deliberately separate from the `2026-12-01-z98-stdlib-paint-present-plan` (the stdlib `std_gfx`/px paint/present work). This program does **not** optimize UnderSanded, change stdlib behavior, or make app scheduling/composition/dirty-collection/paint-policy changes here. The only implementation-side artifact is the shared direct-consumer command `scripts/stdlib/run_gfx_consumers.sh` from that stdlib plan's Task 6; this section records baselines and operator measurements so a future app-performance plan can start from evidence.
+
+### Task 20: UnderSanded paint/present baseline + operator metrics (tracking only)
+
+**Files:**
+- Read: `examples/z98/undersanded/perf.zig`, `frame_gfx.zig`, `loop_gfx.zig`, `render_art.zig`, `tests/perf_test.zig`, `tests/px_test.zig`, `tests/art_test.zig`
+- Read: `scripts/stdlib/run_gfx_consumers.sh` (the shared direct-consumer command)
+- Modify: none (evidence goes in task reports; no app source, no stdlib source, no plan/spec edit here)
+
+**Interfaces:**
+- Consumes: the landed stdlib paint/present call-site adoption and the frozen `perf.Perf` lines.
+- Produces: baseline fields and operator-facing metrics for a later, separate app-performance plan. No implementation, no optimization.
+
+**Baseline fields (host; `under.exe --perf` / native drivers).** Record from `perf.format`, `perf.formatIdle`, and `perf.formatSplit`:
+- Frame time: `perf frames=N p50=Xms p95=Yms p99=Zms` (1024-sample cap).
+- Idle/frame accounting: `perf idle_wakes=N frames=N`.
+- Split cost: `perf split page_text=Nms art_paint=Nms dirty_present=Nms full_present=Nms`.
+- Paint path counts: glyph `glyph_run_calls` / `glyph_run_cells` / `glyph_single_calls` from `art_test` (`2*N` with background, `N` without, single calls 0); present calls per frame (`gfxPxPresentRects` union vs `presentFullTimed`), dirty-rect counts, and full-repaint clears.
+- px integrity (must stay pinned while only measuring): `px_test art_fight_checksum=0x8e103355` and `perf_shape=perf frames=4 p50=2ms p95=4ms p99=4ms`.
+- Backend/present: DDraw-vs-GDI backend marker, surface format, and the 1:1 client present.
+
+**Operator metrics (real Win98 hardware; not a gate).**
+- `under.exe --perf` summary lines written to `errors.log` on exit (frame percentiles, idle wakes/frames, split totals).
+- Frame-rate and typing/dock/nav responsiveness at 640x480, DDraw backend, 16bpp 565.
+- Backend identity on the operator's 555/24/32 desktop (DD-first; GDI fallback only on real failure).
+- Manual acceptance of paint ordering (shadow-then-foreground glyph runs, log band + dirty union present).
+
+- [ ] **Step 1: Baseline** at the stdlib paint/present implemented HEAD: record the three `perf` lines, the `art_test` glyph-run counters, and `px_test` checksum/shape on the host.
+- [ ] **Step 2: Operator run** with `under.exe --perf` on real Win98; copy the three `errors.log` perf lines and the backend identity into the separate app-performance plan/report.
+- [ ] **Step 3: STOP.** No app optimization, no dirty-collection/paint-policy change, and no stdlib change in this plan.
+
+---
+
 ## Notes / Open Decisions
 
 - **Ordering:** z9play (Task 1-3) → z9gb dynarec (Task 4) → z9gb perf (5-6) → z9edit (7-8) → z9torr/z9git (9-10). Adjust only if the operator rules differently.
@@ -597,3 +632,4 @@ git commit -m "test(z9play): fix tier_flac/tier_tui pty framing races"
 - **Not in scope:** compiler/emitter codegen changes (e.g. automatic slice→`memcpy` lowering) — that would move `--dump-c89` pins. `std_mem.copyU8` already exists; the example tasks adopt it.
 - **z9gb perf depth:** top-3 structural wins only (timer batching, dirty PPU sync, single-pass line render). KNOWN_GAPS §3.2 future work (dynarec block lengthening, negative cache, PPU-read block enders) stays out.
 - **z9gb dynarec fallback:** if Task 4 cannot establish a safe fix within this program, the acceptable closeout is fail-closed dynarec on Win9x with a clear diagnostic and the interpreter as the default — documented in KNOWN_GAPS, with a follow-up defect for the ABI fix.
+- **Future/separate (operator ruling C) — one DDraw-facing API.** A later, **separate** plan must converge usage on ONE DDraw-facing API so users are not confused between `std_gfx`'s internal DirectDraw and the public `std_ddraw`. Scope note for that future plan: either a shared/deduped DDraw binding or full `std_gfx`/`std_ddraw` convergence. Do **not** implement it here; no `std_ddraw` code changes in this plan. Current examples keep the existing stdlib split until that separate plan lands.

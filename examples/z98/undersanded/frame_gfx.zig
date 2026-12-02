@@ -204,15 +204,24 @@ fn drawArtFrame(pp: *perf.Perf, g: *def.GameState, p: *px.Gfx,
         presentFullTimed(pp, p, perf_on, freq);
         did_full = true;
     } else {
-        // Cheap feedback first: the log/status band carries the action result,
-        // then only the changed widgets (bars/log/buttons/sprite) are present.
+        // One present union: the log/status band carries the action result and
+        // the changed widgets (bars/log/buttons/sprite) follow; the stdlib
+        // coalesces touching rects (log band may merge; order does not affect
+        // pixels).
+        var pbuf: [art.MAX_PRESENT + 1]px.PxRect = undefined;
         const lr = art.logBandRect();
-        presentRectTimed(pp, p, lr.x, lr.y, lr.w, lr.h, perf_on, freq);
+        pbuf[0] = px.PxRect{ .x = lr.x, .y = lr.y, .w = lr.w, .h = lr.h };
+        var pn: usize = 1;
         var i: i32 = 0;
         while (i < n) : (i += 1) {
             const r = rects[@intCast(usize, i)];
-            presentRectTimed(pp, p, r.x, r.y, r.w, r.h, perf_on, freq);
+            pbuf[pn] = px.PxRect{ .x = r.x, .y = r.y, .w = r.w, .h = r.h };
+            pn += 1;
         }
+        var t0: u64 = 0;
+        if (perf_on) t0 = time.highRes();
+        px.gfxPxPresentRects(p, pbuf[0..pn]);
+        splitMark(pp, perf_on, t0, freq, perf.SLICE_DIRTY_PRESENT);
     }
     if (did_full) px.gfxPxClearFullRepaint(p);
 

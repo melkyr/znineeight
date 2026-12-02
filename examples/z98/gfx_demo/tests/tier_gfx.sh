@@ -386,6 +386,62 @@ else
             fail_case "live pump backend marker missing (want $EXPECT_BACKEND)"
         fi
         sed 's/^/       /' "$LIVE_LOG" | tail -8
+
+        # Cell present/clear cost gate (windowed): exact spec §10.6 cumulative
+        # presents/clean_skips/fill_calls sequence after the startup drain.
+        PRESENT_LOG="$SHOT_DIR/present.log"
+        ( cd "$SHOT_DIR" && timeout 90 wine "$EXE" --present-test ) >"$PRESENT_LOG" 2>&1
+        PRESENT_RC=$?
+        PRESENT_OK=1
+        grep -qx 'PRESENT_TEST OK' "$PRESENT_LOG" || PRESENT_OK=0
+        grep -qx 'ok - present first presents=1 clean_skips=0 fill_calls=0' "$PRESENT_LOG" || PRESENT_OK=0
+        grep -qx 'ok - present clean presents=1 clean_skips=1 fill_calls=0' "$PRESENT_LOG" || PRESENT_OK=0
+        grep -qx 'ok - present request presents=2 clean_skips=1 fill_calls=0' "$PRESENT_LOG" || PRESENT_OK=0
+        grep -qx 'ok - present clear presents=3 clean_skips=1 fill_calls=1' "$PRESENT_LOG" || PRESENT_OK=0
+        grep -qx 'ok - present restore presents=4 clean_skips=1 fill_calls=1' "$PRESENT_LOG" || PRESENT_OK=0
+        grep -qx 'ok - present fill_same presents=5 clean_skips=1 fill_calls=2' "$PRESENT_LOG" || PRESENT_OK=0
+        grep -qx 'ok - present fill_border presents=6 clean_skips=1 fill_calls=7' "$PRESENT_LOG" || PRESENT_OK=0
+        if [ "$PRESENT_RC" -eq 0 ] && [ "$PRESENT_OK" -eq 1 ]; then
+            pass_case "present/clear cost sequence (presents 1..6, clean_skips=1, fill_calls 1/2/7)"
+        else
+            fail_case "present/clear cost sequence failed (rc=$PRESENT_RC; see $PRESENT_LOG)"
+            sed 's/^/       /' "$PRESENT_LOG"
+        fi
+        # Cell run-text gate (windowed): a 40-character gfxDrawText must be one
+        # run upload with zero per-glyph blits/background fills, and the grid
+        # must match the atlas-less fallback path byte-for-byte.
+        TEXT_LOG="$SHOT_DIR/text.log"
+        # Normal run must not inherit the fallback switch from the caller.
+        ( cd "$SHOT_DIR" && unset Z98_GFX_FORCE_TEXT_FALLBACK && \
+            timeout 90 wine "$EXE" --text-test ) >"$TEXT_LOG" 2>&1
+        TEXT_RC=$?
+        TEXT_OK=1
+        grep -qx 'TEXT_TEST OK' "$TEXT_LOG" || TEXT_OK=0
+        grep -qx 'ok - text run text_runs=1 text_uploads=1 text_glyph_blits=0 text_bg_fills=0' "$TEXT_LOG" || TEXT_OK=0
+        grep -qx 'ok - text fallback grid identical' "$TEXT_LOG" || TEXT_OK=0
+        if [ "$TEXT_RC" -eq 0 ] && [ "$TEXT_OK" -eq 1 ]; then
+            pass_case "run-based cell text (1 run/upload, 0 glyph blits, fallback grid identical)"
+        else
+            fail_case "run-based cell text failed (rc=$TEXT_RC; see $TEXT_LOG)"
+            sed 's/^/       /' "$TEXT_LOG"
+        fi
+        # Forced per-glyph fallback (test-only env switch): same 40-character
+        # draw must report no runs/uploads, 2 glyph blits per character, and
+        # the identical grid.
+        TEXT_FB_LOG="$SHOT_DIR/text_fallback.log"
+        ( cd "$SHOT_DIR" && Z98_GFX_FORCE_TEXT_FALLBACK=1 \
+            timeout 90 wine "$EXE" --text-test ) >"$TEXT_FB_LOG" 2>&1
+        TEXT_FB_RC=$?
+        TEXT_FB_OK=1
+        grep -qx 'TEXT_TEST OK' "$TEXT_FB_LOG" || TEXT_FB_OK=0
+        grep -qx 'ok - text fallback text_runs=0 text_uploads=0 text_glyph_blits=80 text_bg_fills=0' "$TEXT_FB_LOG" || TEXT_FB_OK=0
+        grep -qx 'ok - text fallback grid identical' "$TEXT_FB_LOG" || TEXT_FB_OK=0
+        if [ "$TEXT_FB_RC" -eq 0 ] && [ "$TEXT_FB_OK" -eq 1 ]; then
+            pass_case "forced text fallback (0 runs/uploads, 80 glyph blits, grid identical)"
+        else
+            fail_case "forced text fallback failed (rc=$TEXT_FB_RC; see $TEXT_FB_LOG)"
+            sed 's/^/       /' "$TEXT_FB_LOG"
+        fi
         WINE_PID=""
         wineserver -k >/dev/null 2>&1 || true
     fi

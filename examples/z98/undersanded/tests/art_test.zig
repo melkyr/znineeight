@@ -964,6 +964,54 @@ fn tPageTextPreserved() bool {
     return true;
 }
 
+fn fontBlank(c: u8) bool {
+    const bits = font.glyph(c);
+    var i: usize = 0;
+    while (i < 16) : (i += 1) {
+        if (bits[i] != 0) return false;
+    }
+    return true;
+}
+
+// §10.6: renderPage batches one glyph run per visible row (the transparent row
+// also draws its 1px shadow as a second run) and never falls back to the legacy
+// per-glyph blit. N is the screen's non-blank cell count; blank cells are
+// excluded from glyph_run_cells.
+fn tPageGlyphRunCounters() bool {
+    var g: def.GameState = undefined;
+    game.newGame(&g);
+    g.screen = def.NAV_DOCK;
+    const st = nav.initState();
+    var sc: render.Screen = undefined;
+    nav.drawScreen(&g, &st, &sc);
+
+    var n: u32 = 0;
+    var i: usize = 0;
+    while (i < render.COLS * render.ROWS) : (i += 1) {
+        if (!fontBlank(sc.cells[i])) n += 1;
+    }
+    if (n == 0 or n > render.COLS * render.ROWS) return false;
+
+    const zbg = assets.ensureBackgroundZone(g.exp.zone) orelse return false;
+    const handle = core.gfxPxOpenMemory(640, 480) catch return false;
+    var sf = core.pxCoreSurface(handle.opaque);
+
+    core.pxCoreWorkReset();
+    art.renderPage(&sf, &sc, zbg);
+    const wbg = core.pxCoreWorkGet();
+    if (wbg.glyph_run_calls != 60) return false;
+    if (wbg.glyph_run_cells != 2 * n) return false;
+    if (wbg.glyph_single_calls != 0) return false;
+
+    core.pxCoreWorkReset();
+    art.renderPage(&sf, &sc, null);
+    const wplain = core.pxCoreWorkGet();
+    if (wplain.glyph_run_calls != 30) return false;
+    if (wplain.glyph_run_cells != n) return false;
+    if (wplain.glyph_single_calls != 0) return false;
+    return true;
+}
+
 // M16/P46 Option A: a full-screen resident background (not a 16px header) that
 // the dark body panel no longer covers; text pixels are the only opaque ink.
 fn tPageChecksum() bool {
@@ -1316,6 +1364,7 @@ pub fn main() void {
     report("golden_art_fight_640x480", tGolden());
     report("page_dark_panel", tPageDarkPanel());
     report("page_text_preserved", tPageTextPreserved());
+    report("page_glyph_run_counters", tPageGlyphRunCounters());
     report("page_checksum_with_without_background", tPageChecksum());
     report("page_checksum_pinned", tPageChecksumPinned());
     report("page_full_screen_background", tPageFullBackground());
