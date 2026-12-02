@@ -823,3 +823,392 @@ appears, F2 becomes **NO-GO** until a separate public C ABI ruling exists.
   outputs, and Windows import contracts remain unchanged. Any other movement is
   STOP. No seed rotation, rebaseline, public semantics change, per-surface copy
   loops, or new runtime dependency is authorized.
+
+## D24 — untyped nested array field literals
+
+**Verdict: GO for F3, only under the frozen contract below.** The durable
+failure has two semantic expected-type holes and no lowering or emitter root.
+The tuple resolver neither derives an element expectation from a known array
+expectation nor applies the declared array type at a struct-field boundary.
+The existing module D12 bridge repairs the root type only for module vars; the
+older local rule repairs only the root and is not recursive. The fix must
+complete those semantic rules. Once the resolved type is the declared array,
+the existing lowering materializes every row and the existing emitter copies
+it. An emitter-only zero-fill patch is rejected.
+
+### Investigation baseline
+
+- Worktree HEAD/BASE for I3: `078ebc1125f3d8ee2a8907af6e526e196fd46d09`.
+- Compiler: `/tmp/cdf_base/zig1_5_clean`, md5
+  `a2fc81055dc1cb7a67099fe3934d22ee` (seed v153 fixed point).
+- Commands ran from the worktree with `-I sf/src`. Generated C, binaries,
+  scratch sources, and logs are under `/tmp/d24_i3_078ebc11/`; no durable
+  fixture or product source changed.
+- `bash scripts/compiler/gate_compiler_defects.sh /tmp/cdf_base/zig1_5_clean`
+  passed all current expectations, including D24 dump rc 0 followed by a C
+  build failure containing `incompatible types`.
+
+### 1. Shapes: failing input, typed controls, and adjacent variants
+
+The durable inputs are
+`repro/compiler_defects/D24_untyped_nested_array_literal/main.zig` and
+`control_typed.zig`. Their only semantic difference is the field literal:
+untyped `.cost = .{ slot(2, 3), NONE_SLOT, NONE_SLOT }` versus typed
+`.cost = [3]CostSlot{ slot(2, 3), NONE_SLOT, NONE_SLOT }`. Both `--check
+-ffast` runs return 0 and both dumps return 0. The untyped C build fails;
+the typed build prints `3`.
+
+The untyped module initializer at
+`/tmp/d24_i3_078ebc11/main/main_7C17ADBB.c:48-85` proves value construction
+followed by data loss:
+
+```c
+zT_00790750_Tup_564 zT_4;
+zT_11 = zF_70954771_slot((int)((int)zT_7), (int)((int)zT_9));
+zT_4._0 = zT_11;
+zT_4._1 = zG_B74E5340_NONE_SLOT;
+zT_4._2 = zG_B74E5340_NONE_SLOT;
+(void)zT_1.cost;
+while (_j < 3) {
+    zT_1.cost[_j] = 0;
+    _j++;
+}
+```
+
+GCC rejects line 72 with `incompatible types when assigning to type
+'zT_5F22A424_CostSlot' from type 'int'`. The typed control instead declares an
+array temp at `control_typed_3A7D5F0C.c:54`, writes all three elements at
+`:67-73`, and byte-copies it into `zT_1.cost` at `:74-81`. It builds and prints
+`3`. Thus the required array materialization/copy mechanism already exists.
+
+Scratch probes isolate scope, runtime materialization, nesting, and element
+kinds:
+
+| Shape | Baseline result | Evidence / meaning |
+|---|---|---|
+| Module runtime scalar field `.xs = .{ one(), 2, 3 }` | builds, prints `0 0 0`, required `1 2 3` | `out/module_scalar_field_call_untyped/module_scalar_field_call_untyped_9B970BD2.c:47-69`; silent-drop twin of D24 |
+| Local scalar field `.xs = .{ 1, 2, 3 }` | builds, prints `0 0 0` | `out/local_scalar_field_untyped/local_scalar_field_untyped_5209BC6E.c:19-33` |
+| Module comptime scalar field, untyped and typed | both print `1 2 3` | untyped is static `const ... = { { 1, 2, 3 } }` at `module_scalar_field_untyped_3534269D.c:2`; const-init is a separate working path |
+| Module direct `[3]u32 = .{1,2,3}` | `1 42 3` | existing `module_untyped_array_init_ok_xmod` |
+| Local direct `[3]u32 = .{1,2,3}` | `1 42 3` | `local_array_untyped.zig`; root-only local rewrite handles 1-D |
+| Module direct `[2]Pair = .{ Pair{...}, Pair{...} }` | `1 2 3 9` | existing `sibling_struct_array_untyped.zig` |
+| Module direct `[2][3]u8 = .{ .{...}, .{...} }` | `1 2 3 4 5 9` | existing `sibling_2d_untyped.zig`; recursive D12 writes row array types and byte copies |
+| Local direct `[2][3]u8 = .{ .{...}, .{...} }` | C build fails: two `assignment to expression with array type` | `local_array_nested2d_untyped_47B974E6.c:29-50`; local root-only rewrite leaves tuple rows |
+| Module direct `[2]Pair = .{ .{...}, .{...} }` | C build fails: undeclared `zT_1`/`zT_5` | `module_array_anonymous_untyped_F8C09785.c:32-47`; missing element expectation |
+| Local direct anonymous-struct rows | warning tuple→array, then undeclared temps | same missing element expectation; no expected `Pair` reaches the anonymous struct |
+| Module/local struct field with anonymous-struct rows | C build fails: void tuple fields, undeclared temps, and/or scalar zero | same root at the field boundary; not fixed by a root-only post-pass alone |
+| Field `[2][]const u8` from `text(...)` calls, typed | `alpha|beta` | `module_field_slices_call_typed_B2C87364.c:55-77`; exact slice elements and array copy already work |
+| Same exact-slice field, untyped, module or local | C build fails on scalar zero to slice | same D24 root, not a string coercion problem |
+| `[2][]const u8{ "alpha", "beta" }`, typed direct or typed field | C build fails: `unsigned char *` to slice | independent missing string→slice element coercion; typed array syntax does not fix it |
+| Existing `array_of_slices_literal_xmod` | remains a C build failure at pointer-to-slice assignments | `array_of_slices_literal_xmod/main_3F2C7C11.c:29-47`; F3 must not silently reclassify it |
+| Existing `array_of_struct_literal_xmod` | `array of struct literal ok` | typed outer array propagates the expected element type correctly |
+| Existing `stdlib_const_field_decay_ok_xmod` | expected `cfd=1 3 2 3 2 3 1 3 1 4 6 5 4 2 3` | named-array field controls stay green; pre-existing warnings also remain |
+| `multiarray_literal_init_xmod`, `multiarray_row_store_xmod` | both build/run rc 0, empty stdout | typed nested-array controls |
+| `stdlib_tuple_model_ok_xmod` | expected `tp=12/20 ... nn=2` | ordinary tuple model remains green |
+
+The module comptime scalar result bounds the ledger wording: not every untyped
+field literal is currently zero-filled. A fully comptime-evaluable module
+constant can be emitted correctly as static C. The defect is the semantic /
+runtime lowering path exercised by D24, helper calls, and locals.
+
+### 2. First wrong state, with file:line evidence
+
+**D24's first wrong persistent semantic state is the tuple-typed field
+initializer left after `semanticAnalyzerInitStructFields` returns.**
+`semanticAnalyzerInitStructFields` correctly retrieves the declared field type
+and pushes it at `sf/src/semantic_analyzer.zig:4640-4642`. However,
+`semanticAnalyzerResolveTupleLiteral` at `:7573-7668` never reads the expected
+type stack. It resolves each child at `:7595-7598`, creates a tuple at
+`:7663-7668`, and the generic tail publishes that type at `:6048`. After the
+expected-type pop, the field site immediately coerces at `:4643-4644`; unlike
+module/local declarations, it never invokes the D12 array-type bridge. The
+wrong RTT entry therefore survives into lowering.
+
+For D24's already-typed `CostSlot` elements, tuple→array assignability itself
+succeeds (`type_registry.zig:2153-2163`), while `classifyCoercion` has no
+tuple→array operation and returns `none` (`coercion.zig:174-177,203-224`).
+Consequently no coercion entry repairs the type later. This is why the module
+D12 rule is conditioned on no recorded coercion and why the same boundary is
+needed at field init.
+
+There is an earlier, adjacent first wrong state for anonymous struct elements:
+the tuple loop resolves a child with the whole array still on the expected
+stack (`semantic_analyzer.zig:7595-7598`) instead of the array's element type.
+An anonymous `Pair{...}` shorthand therefore sees the array as its candidate
+target in `semanticAnalyzerResolveStructInit` (`:4682-4694`) and falls through
+at `:4695-4709` rather than resolving as `Pair`. The undeclared-temp/void-field
+C is downstream. A root-only call to the D12 helper cannot repair this child
+state; expected-element propagation is also required.
+
+The first wrong IR follows directly from the wrong RTT entry.
+`lowerTupleLiteralStep` reads it at `sf/src/lower.zig:4601-4605`: an array RTT
+selects `lowerArrayElemLoop` and per-element `.assign_index` at `:4606-4611`,
+whereas D24's tuple RTT selects the tuple temp at `:4618-4622` and tuple-field
+writes at `:4552-4581`. `lowerStructInitFieldPost` then emits `.assign_field`
+at `:4342-4353`. Lowering has both required paths; it simply receives the
+wrong type. The legacy recursive tuple branch at `:12455-12503` has the same
+array/tuple split and needs no parallel fix.
+
+The first wrong C is downstream in `emitFieldAssign`. The array-field facts
+are recognized at `sf/src/c89_emit.zig:350-368`, but the source temp is a
+tuple, not the same array type. The same-array byte copy at `:369-384` is
+therefore skipped and the residual scalar zero-fill at `:385-396` runs. This
+faithfully exposes the semantic mismatch; it is not the first wrong state.
+
+### 3. Root versus symptom; rejected symptom patches
+
+The typed durable control is the controlling experiment: identical values,
+helper call, named constant, struct shape, lowering, and emitter produce an
+array temp, three element stores, and a same-array byte copy solely when sema
+records the array type. The proposed semantic repair changes the input to
+that already-working path before LIR exists.
+
+Rejected alternatives:
+
+1. **Make the zero-fill valid C.** Replacing the scalar zero with a typed
+   zero/memset would turn the current struct-element compile error into a
+   silently zeroed table. It does not restore `slot(...)` or `NONE_SLOT`, and
+   is therefore tech debt that hides the defect rather than a fix.
+2. **Copy or reinterpret the tuple temp in `emitFieldAssign`.** The emitter
+   would have to rediscover the declared element type, map tuple fields to
+   array indices, recurse through nested arrays, and reproduce expected-type
+   handling for anonymous aggregates. Tuple C layout is not an array-layout
+   license, and slice/string coercions cannot be inferred from bytes. This
+   duplicates sema/lowering at the last pass and leaves local nested-array
+   and anonymous-element roots intact.
+3. **Special-case tuple-to-array conversion in `lowerTupleLiteralLoop`.**
+   That loop is the tuple-type consumer, not the array-type consumer. A
+   lowering-only patch would either duplicate the existing
+   `lowerArrayElemLoop` or guess the declared type after sema failed to record
+   it. It cannot repair anonymous children already typed `void`.
+4. **Only call `semanticAnalyzerTypeArrayLiteralTree` at the field site.**
+   This is sufficient for D24's already-typed elements, scalar rows, and exact
+   slice values, but insufficient for anonymous struct children. The helper
+   rewrites RTT entries after child resolution; it does not re-resolve them.
+5. **Only propagate the element expectation in the tuple resolver.** This
+   repairs anonymous children but leaves D24's root RTT as a tuple, so the
+   tuple temp and zero fallback remain. The root bridge at the field and the
+   recursive local rule are also required.
+6. **Add string→slice element coercions as part of F3.** Rejected as a
+   separate defect expansion. The typed `[2][]const u8{"alpha","beta"}`
+   control fails too, proving that this gap is independent of the untyped D24
+   root. F3 adds no new coercion and requires `array_of_slices_literal_xmod`
+   to keep its current FAIL classification.
+7. **Reject the untyped form.** Rejected. Sema already has the declared type,
+   tuple→array assignability, and a working typed lowering path. Rejecting a
+   valid shape would be an unnecessary public-language regression.
+
+### 4. Doc truth and required post-fix edits
+
+| Page | Current claim / truth gap | F3 disposition |
+|---|---|---|
+| `sf/docs/tech_docs/05_semantic_analysis.md:230-242` | Expected-type consumers are listed, but there is no rule for deriving an array-element expectation inside an untyped tuple. | Document known-array expectation → element expectation per tuple child, with no change to ordinary inferred tuple typing. |
+| Same file `:610-616` | Struct init says only push/resolve/coerce; it omits the missing post-resolution declared-array bridge. | Document the D12 tree rewrite at struct-field init after child resolution and before lowering, including why coercion classification alone is insufficient. |
+| Same file `:642-648` | Local var resolution omits the current root-only RTT rewrite at `semantic_analyzer.zig:7050-7053` and does not disclose its non-recursive 2-D failure. | Document replacement of the array root-only write with the recursive D12 helper; non-array and recorded-coercion behavior stays unchanged. |
+| Same file `:785-795` | Tuple resolution is documented as by-value; typed array init correctly documents expected-element propagation. The contrast explains both D24 and the anonymous-child failure, but the tuple half is incomplete. | Add the known-array tuple-child rule and distinguish it from the typed `array_init` path. Keep tuple fixpoint/idempotence rules. |
+| `sf/docs/tech_docs/07_lir_lowering.md:482-488` | Array and tuple materialization rules are accurate; “annotated tuple” does not enumerate the semantic module/local/field routes that produce an array RTT. | Clarify the semantic precondition and existing array-arm behavior. **No lowering code edit.** |
+| `sf/docs/tech_docs/08_c89_emission.md:598-600` | `.assign_field` is reduced to scalar `base.field = src`; the same-array byte copy and residual zero-fill are absent. | Document exact same-array copy versus mismatch fallback, and state that valid untyped declared-array field literals no longer use the fallback. **No emitter code edit.** |
+| `docs/reference/c89_emission.md:49-53` | General assignment-decomposition strategy is correct but does not define semantic expected typing. | No F3 edit: F3 brings this case onto the documented strategy; public C89 strategy does not change. |
+| Same file `:149-155` | Positional global initializers describe static const-init, not D24's runtime `__module_init` path. | No F3 edit. The working static module control explains why this page is not the runtime contract. |
+| `docs/reference/Language_Spec_Z98.md:59-62` | Tuple inference/coercion rules do not require the D24 defect or a new rejection. | No edit: this is a compiler defect repair, not a public language change. String-slice element coercion is not broadened. |
+| `docs/sf/QUICK_REF.md`, `docs/sf/AGENTS.md` | No D24 expected-type rule or affected current count. | No F3 edit. |
+| `examples/torrent_example_defects.md:540-612` | The exact D24 symptom/workaround is accurate. The broad claim that any untyped form gets invalid C/zero rows is too broad for fully comptime module constants. | Keep the entry open and unchanged in F3; closeout must narrow that wording while recording the fix. |
+| `repro/mi_matrix/EXPECTED_FAIL.md:1103-1109` and `stdlib_const_field_decay_ok_xmod/main.zig:20-23` | Historical FX11 residual comments identify the same inline-field gap; after F3 they are historical, not a remaining compiler contract. | Do not edit durable fixtures or historical EXPECTED_FAIL text in F3. Keep the named-`garr` controls as non-regression tests; closeout records D24 resolution separately. |
+| `array_of_slices_literal_xmod` comments / EXPECTED_FAIL history | They record an array-of-slices C failure; the exact current GCC wording is pointer→slice incompatibility, while some old text says whole-array assignment. | No rebaseline or fixture edit. Preserve the FAIL class and investigate diagnostic wording only if a later task owns that separate coercion defect. |
+
+### 5. Coverage: fixtures and gates that could move
+
+The focused defect gate and every runtime result above were run at baseline.
+F3 must first flip only the D24 gate row from `build_fail|incompatible types`
+to `run|3` and watch it fail on the unfixed compiler. The existing
+`control_typed.zig` must also continue to print `3`.
+
+The focused non-regression/adjacent set is:
+
+- `module_untyped_array_init_ok_xmod` → `1 42 3`;
+  `sibling_struct_array_untyped.zig` → `1 2 3 9`;
+  `sibling_2d_untyped.zig` → `1 2 3 4 5 9`.
+- `array_of_struct_literal_xmod` → `array of struct literal ok`;
+  `multiarray_literal_init_xmod` and `multiarray_row_store_xmod` → rc 0 with
+  empty stdout.
+- `array_of_slices_literal_xmod` stays FAIL with pointer→slice assignment
+  errors; it must not become an unreviewed GREEN mover.
+- `stdlib_const_field_decay_ok_xmod` keeps its exact `cfd=...` stdout;
+  `stdlib_const_decay_ok_xmod`, `const_decay_reject_xmod`, and
+  `const_field_decay_reject_xmod` preserve their const/qualifier outcomes.
+- `stdlib_tuple_model_ok_xmod` keeps its exact stdout;
+  `stdlib_print_tuple_var_ok_xmod`, `stdlib_print_tuple_fwd_ok_xmod`,
+  `tuple_model_reject_xmod`, `tuple_elem_type_reject_xmod`, and
+  `w3000fp_tuple_array_xmod` preserve ordinary tuple and mismatch behavior.
+- The scratch local 1-D array remains `1 42 3`; local 2-D changes from C build
+  failure to `1 9`; direct and field anonymous-struct probes change from C
+  build failure to `5`; exact-slice untyped fields change to `alpha|beta`;
+  module/local runtime scalar fields change to `1 2 3`.
+- Typed and fully comptime module controls must emit byte-identical C. The
+  typed string-slice direct/field probes remain failures, proving F3 did not
+  smuggle in a separate coercion change.
+
+No durable fixture addition or edit is authorized by I3. F3 reruns the scratch
+sources recorded under `/tmp/d24_i3_078ebc11/scratch/` or recreates those exact
+shapes in scratch. Durable regression coverage is the existing D24 pair plus
+the existing fixtures above and the focused gate.
+
+### 6. Invariants
+
+- C89 only; no compound literal, VLA, `memcpy` dependency, runtime helper,
+  public ABI change, or new LIR instruction.
+- A valid untyped literal under a declared `[N]T` expectation resolves its
+  children with the declared element expectation and reaches lowering with
+  the declared array RTT at every nested array level. Ordinary tuples and
+  non-array expected types keep their current typing and C bytes.
+- F3 adds no new coercions. Existing tuple→array assignability, arity checks,
+  qualifier gates, integer materialization, and exact-slice values retain
+  their current rules. String-literal→slice array-element coercion remains a
+  separate pre-existing gap, including in typed syntax.
+- Existing lowering evaluates each element once in source order, emits
+  `.assign_index`, and `.assign_field` copies the complete array. No scalar
+  zero-fill of D24's struct array may remain in module init.
+- Typed controls, fully comptime static initializers, named-array field
+  initializers, unrelated tuples, and all currently valid emitted C stay
+  byte-identical. Existing pins, runtime goldens, examples, and Windows ABI /
+  imports do not move.
+- No seed rotation, corpus/frozen-anchor/pin/golden rebaseline, durable fixture
+  edit, ledger closeout, or change to D17/D18/D22/D23/D25/D26/D28 behavior.
+
+### 7. Couplings and duplicate-fix risk
+
+The direct coupling is D12, not a new array transport. Module vars already
+call the recursive helper; local vars have an older root-only rule; fields
+have neither. F3 must complete those three semantic sites once rather than
+invent a field-only lowering conversion.
+
+`lowerArrayElemLoop` and `emitFieldAssign` are shared with typed arrays,
+multiarrays, exact slices, and const-field tests. The investigation shows no
+change is needed in either, which avoids duplicate D17/D25 array transport
+work. D17/D25 concerns value transport across optional/function boundaries;
+D18 concerns lvalue identity; D28 concerns zero-length const-init. None is a
+D24 fix site.
+
+The tuple resolver is shared with print tuples, named tuples, and global
+fixpoint resolution. The new child expectation must activate only for a known
+array expectation and must not bypass the existing tuple construction /
+recorded-type idempotence logic. Anonymous struct elements are in scope because
+they exercise that exact missing child expectation. String-slice coercion is
+out of scope because typed array init independently fails and changing it
+would move a declared corpus FAIL without authorization.
+
+### 8. Frozen fix strategy for F3
+
+Product-code scope is **`sf/src/semantic_analyzer.zig` only**. No
+`sf/src/lower.zig` or `sf/src/c89_emit.zig` edit is needed or authorized by
+this investigation.
+
+1. In `semanticAnalyzerResolveTupleLiteral`, before the element loop, detect a
+   known expected `array_type` and derive its element type. Around each
+   existing `semanticAnalyzerResolveExpr(elem_idx)` call, push/pop that element
+   expectation. Keep the existing tuple scratch list, forward-global fixpoint,
+   integer/type-value handling, tuple construction, and recorded-type
+   idempotence. Do not return the array directly and do not add a coercion.
+2. In `semanticAnalyzerInitStructFields`, after resolving/popping the field
+   initializer and before its existing coercion tail, mirror the module D12
+   rule: when the declared field is an array and the initializer has no
+   recorded coercion, call `semanticAnalyzerTypeArrayLiteralTree` on the field
+   initializer with the declared field type. The helper already no-ops for a
+   non-array/non-tuple and recursively types nested array rows.
+3. In the local var-decl tail at current `:7050-7053`, preserve the existing
+   no-coercion/non-array behavior but use `semanticAnalyzerTypeArrayLiteralTree`
+   for a declared array instead of only writing the root RTT. Keep the existing
+   module-var call at `:7930-7941` unchanged. Correct the stale local-rule line
+   reference in the adjacent comment while editing that code.
+4. Do not add per-element `tryRecordCoercion`, string→slice conversion, semantic
+   rejection, lowering conversion, emitter fallback change, or a second copy
+   loop. Existing `lowerArrayElemLoop` and same-array `.assign_field` emission
+   are the entire materialization mechanism.
+5. Flip only D24's focused gate expectation to `run|3`. Run D24 and its typed
+   control, every existing control in §5, and every scratch shape there. Check
+   module-init C for an array temp and element stores plus same-array copy, and
+   for absence of the old tuple discard/scalar zero-fill. Require typed and
+   fully comptime controls to remain byte-identical and
+   `array_of_slices_literal_xmod` to remain FAIL.
+6. Update exactly the three authorized tech-doc pages in §4:
+   `05_semantic_analysis.md`, `07_lir_lowering.md`, and
+   `08_c89_emission.md`. The latter two document unchanged lowering/emission;
+   they are not product-code changes. Do not edit the durable repro, defect
+   ledger, historical EXPECTED_FAIL, counts, or seed in F3.
+
+This repairs the semantic state before lowering and reuses the typed control's
+proven path. It is not an emitter materialization workaround.
+
+### 9. Battery forecast
+
+Intended movement is the off-corpus D24 case (C build failure → runtime `3`)
+and the previously invalid/silent scratch shapes listed in §5. No existing
+corpus directory, frozen-1124 entry, stdlib classification, eight-pin dump,
+runtime golden, example-matrix result, emit-support result, Windows import,
+or C ABI is expected to move. In particular,
+`array_of_slices_literal_xmod` must remain FAIL and all currently valid typed,
+comptime, tuple, multiarray, and const-field C must remain byte-identical.
+
+Because `semantic_analyzer.zig` changes, F3 records hop1/hop2/hop3 and requires
+hop2 == hop3. It then runs the complete Common Battery Gate: focused defects,
+full corpus and frozen comparison, eight pins, stdlib/crosscheck, emit support,
+all compiler gates, closeout/goldens/example matrix, and the applicable Windows
+checks. Any additional class, diagnostic, emitted-C, pin, golden, import, or
+runtime movement is STOP; no rebaseline or EXPECTED_FAIL migration is
+authorized.
+
+### Extra I3 answers
+
+- **Is missing expected-type application the first wrong state?** Yes. D24's
+  first persistent wrong state is the tuple RTT left by the field-init path;
+  anonymous children fail earlier because the tuple loop also omits the
+  element expectation. Lowered tuple temps and C zero-fill are downstream.
+- **Why is D12 only called for module vars? Is local obsolete/moved/missing?**
+  The only non-recursive call is the module-var site at `:7940`; the helper's
+  other call is its own recursion. The local rule was not deleted: it moved
+  with later edits to `:7050-7053`, making the `:6681-6685` comment stale. It
+  writes only the root, so it works for local 1-D but is missing D12 recursion
+  for local 2-D. Field init is the third, entirely missing call site.
+- **Where does the fix belong?** In a combination of semantic sites: tuple
+  child expectation, struct-field D12 application, and recursive local D12.
+  Existing lower materialization and emitter copy are reused unchanged. An
+  emitter or lower-only fix is rejected.
+- **Module/local arrays, anonymous structs, arrays of slices?** Module 1-D/2-D
+  and local 1-D already work and must not move. Local 2-D needs the recursive
+  local rule. Anonymous elements need the tuple child expectation. Exact
+  slice elements work once the array root is repaired. String-literal slice
+  elements remain a separate typed-and-untyped coercion failure, so the
+  existing array-of-slices fixture must not move.
+- **Rejected emitter-only zero-fill patch and why tech debt?** Making scalar
+  zero valid C would bless dropped rows; copying tuple bytes in the emitter
+  would duplicate semantic/layout decisions and still miss anonymous/nested
+  cases. Both leave the first wrong semantic state in place.
+
+## Closing verdict and frozen F3 contract
+
+**Verdict: GO for F3** under §8 and the limits below.
+
+- Change only `sf/src/semantic_analyzer.zig`: propagate a known array's element
+  expectation through tuple children; apply the D12 tree at struct-field init;
+  use recursive D12 for local declared arrays. Keep module D12 and all ordinary
+  tuple/fixpoint rules intact.
+- Add no coercion and no public semantic change. Anonymous aggregate elements
+  are covered; exact slice elements are covered; string-literal→slice element
+  coercion is explicitly out of scope and `array_of_slices_literal_xmod` stays
+  FAIL.
+- Make no lowering or emitter edit. Require array temps, element-wise stores,
+  and the existing same-array copy; D24 must not reach scalar zero-fill.
+- D24 and typed control print `3`; existing module/local/typed/comptime,
+  multiarray, tuple, const-field, and qualifier controls remain green with
+  byte-identical valid C. Scratch local 2-D prints `1 9`, anonymous probes
+  print `5`, exact-slice untyped fields print `alpha|beta`, and runtime scalar
+  fields print `1 2 3`.
+- Flip only D24's gate expectation; add/edit no durable fixture. Update only
+  `05_semantic_analysis.md`, `07_lir_lowering.md`, and
+  `08_c89_emission.md`. Do not close the ledger or change historical fixture
+  comments/EXPECTED_FAIL in F3.
+- Run the full Common Battery Gate. No existing corpus class, frozen anchor,
+  pin, golden, example output, stdlib result, Windows import, or ABI moves.
+  Any additional movement is STOP. No seed rotation, rebaseline, emitter
+  zero-fill patch, lowering special case, or string-slice coercion expansion
+  is authorized.
