@@ -2377,7 +2377,9 @@ operator-hardware gate.
 
 ### Investigation baseline
 
-- Worktree HEAD/BASE for I6: `35566c0c6c2f85f19d747029f12c971cb36cf905`.
+- Pre-task HEAD/base for I6: `35566c0c6c2f85f19d747029f12c971cb36cf905`.
+- Tracked worktree is clean; ignored `.zig1_*` spill files are outside the
+  commit and were not deleted or cleaned.
 - Compiler: `/tmp/pxfix_close/zig1_5_clean`, md5
   `a2fc81055dc1cb7a67099fe3934d22ee` (seed v153 fixed point).
 - Commands ran from the worktree. Generated C, binaries, and scratch sources
@@ -2452,8 +2454,11 @@ also has only two convention-relevant flags, `FN_FLAG_VARIADIC=1` and
 `FN_FLAG_STDCALL=2` (`sf/src/type_registry.zig:89-90`); `:1046` maps call-conv
 1 to the stdcall bit. The C type name at `:660-672` is `F_S_` for stdcall,
 `F_P_` for the pointer-used flag, otherwise `F_N_`; there is no cdecl name
-because cdecl is the absence of stdcall. Sema compares the same low convention
-bits at `sf/src/semantic_analyzer.zig:6081-6093`.
+because cdecl is the absence of stdcall. Sema's fn-pointer signature
+comparison tests `(flags_packed & 3)` at
+`sf/src/semantic_analyzer.zig:6081-6093`, i.e. the variadic and stdcall bits
+together, not a convention-only field; cdecl remains the absence of the
+stdcall bit.
 
 **The first wrong state is `emitFnPtrType` at `sf/src/c89_emit.zig:1812-1846`.**
 Its convention write is exactly `:1819-1823`:
@@ -2521,11 +2526,14 @@ Rejected alternatives:
 | `sf/docs/tech_docs/08_c89_emission.md:435` | Table says `fn_type` emits `typedef <ret> (<Z98_STDCALL >*<cname>)(<params>);` and shows only the stdcall token. It omits the bare/cdecl arm entirely. | Document `Z98_CDECL` on bare/cdecl fn-pointer typedefs, with `Z98_STDCALL` retained only for stdcall. |
 | `sf/docs/tech_docs/08_c89_emission.md:1553-1557` | Calling-convention paragraph says `emitFnPtrType` emits the `Z98_STDCALL` fn-pointer typedef (`FS_...`) and that `Z98_STDCALL` is the only convention macro. | Add the bare/cdecl `Z98_CDECL` typedef rule; keep the stdcall/use-site-cast description unchanged. |
 | `sf/docs/tech_docs/08_c89_emission.md:1464` | Support-file row lists `Z98_STDCALL` but not `Z98_CDECL`. | Add `Z98_CDECL` to the `zig_compat.h` description. |
+| `sf/docs/tech_docs/10_c_runtime.md:37` | The `zig_compat.h` macro table has only the `Z98_STDCALL` row; after F6 the same header also defines `Z98_CDECL`. | **F6 edit:** add a `Z98_CDECL` row: empty on non-Win32, `__cdecl` on MSVC/Watcom, `__attribute__((cdecl))` otherwise; used on emitted bare/cdecl fn-pointer typedefs. |
 | `docs/reference/c89_emission.md:298` | **Stale/wrong:** “Custom calling conventions ... are currently ignored and fallback to the default `__cdecl` for MSVC 6.0.” Extern stdcall and fn-pointer conventions are implemented; bare fn-pointer typedefs now carry explicit cdecl. | Replace with the current extern/fn-pointer convention model and the explicit-cdecl C contract. |
 | `docs/design/C89_Codegen.md:520` | **Stale/wrong:** “Calling Convention: Defaults to `__cdecl`. Custom calling conventions are not supported.” | State that cdecl is the language default, stdcall is supported on extern/fn-pointer types, and fn-pointer typedefs spell the convention explicitly. |
 | `docs/sf/manuals/en/vol5-11-c-interop.html:265-283` | Shows only the `Z98_STDCALL` macro block and says Windows gets “the toolchain's own spelling”; it does not mention explicit cdecl on bare fn-pointer typedefs. | Add the `Z98_CDECL` macro block and note that a bare fn pointer is explicitly cdecl on every target (empty off Windows because cdecl is the platform default). |
 | `docs/sf/QUICK_REF.md:261-264` | The convention summary describes only `Z98_STDCALL` and says non-Windows stdcall emission is empty. | Add `Z98_CDECL` beside `Z98_STDCALL`; keep the existing stdcall statement. |
-| `docs/sf/manuals/en/vol3-11-talking-to-c.html:287-325` | Accurately explains cdecl as the C default and stdcall as Win32; it does not claim bare fn-pointer typedefs are already explicit. | No F6 edit required; the primary macro/manual edit is vol5-11. |
+| `docs/sf/manuals/en/vol3-08-win9x.html:320-325` | The Win9x target-guard excerpt shows only the `Z98_STDCALL` block from `zig_compat.h`; after F6 the header also defines the sibling `Z98_CDECL` macro. The surrounding prose makes no exhaustive “only macro” claim, but the excerpt becomes incomplete. | **F6 edit:** add the `Z98_CDECL` block beside `Z98_STDCALL` (same guard order; empty off Windows). |
+| `docs/sf/manuals/en/vol3-11-talking-to-c.html:287-333` | The prose accurately explains cdecl as the C default and stdcall as Win32, and does not claim bare fn-pointer typedefs are already explicit. | No F6 edit required for the prose. |
+| `docs/sf/manuals/en/vol3-11-talking-to-c.html:334-340` | The emitted-`zig_compat.h` macro block shows only `Z98_STDCALL`; after F6 the header also defines `Z98_CDECL`, and this C-interop page is the natural place to state the bare fn-pointer rule. | **F6 edit:** add the `Z98_CDECL` block and state that bare/cdecl fn-pointer typedefs carry it explicitly. |
 | `docs/reference/Language_Spec_Z98.md:370,575` | Accurately says cdecl is the default and conventions are carried by `extern` strings / fn-pointer types; it makes no C-token claim. | No F6 edit required. |
 | `docs/reference/function_signatures_c89.md` | Contains no calling-convention or fn-pointer-token claim. | No F6 edit. |
 | `examples/torrent_example_defects.md:424-438`, fixture `NOTES.md` | Correctly records D22 as open and describes the expected explicit-cdecl contract. | Keep open in I6; close only after F6/operator evidence. Do not rewrite the durable repro in I6. |
@@ -2533,14 +2541,17 @@ Rejected alternatives:
 F6 must also keep the canonical support snapshot in sync:
 `sf/src/emit_support.zig` (hand-written bytes) and
 `sf/src/include/zig_compat.h` are checked byte-for-byte by
-`scripts/check_emit_support.sh`. The plan's Task 13 file list omits the canonical
-header; the frozen contract below adds it.
+`scripts/check_emit_support.sh`. The current plan's Task 13 file list already
+includes `sf/src/include/zig_compat.h` and the approved eight-pin rebaseline in
+`scripts/compiler/gate_lower_depth.sh`; F6 must land both with the emitter/macro
+change.
 
 ### 5. Coverage: fixtures and gates that could move
 
 F6 must first change only the D22 gate row to the fixed contract, for example
-`run_emit|5 | contains "Z98_CDECL"`, and watch the unfixed compiler fail that
-emitted-C assertion. It must then require:
+`run_emit|5 | contains "(Z98_CDECL *zT_DDF5E411_FP_int_int_int"`, and watch
+the unfixed compiler fail that emitted-C assertion. This pins the typedef
+token, not the `Z98_CDECL` macro definition. It must then require:
 
 - D22 builds and prints `5`; its emitted typedef becomes
   `typedef int (Z98_CDECL *zT_DDF5E411_FP_int_int_int)(int, int);`; no stdcall
@@ -2736,8 +2747,11 @@ upstream type-model defect. OWC signoff remains a required later gate.
   and still print `5`. All `callconv_*` fixtures, variadic controls,
   fnptr/aggregate fixtures, strict C89/warn-clean/Windows-compat gates,
   emit-support, z9gb ABI controls, and the Common Battery Gate must stay green.
-- Flip only D22's gate to `run_emit 5 | contains "Z98_CDECL"` and demonstrate
-  RED→GREEN. Add/edit no durable fixture.
+- Flip only D22's gate to
+  `run_emit 5 | contains "(Z98_CDECL *zT_DDF5E411_FP_int_int_int"` and
+  demonstrate RED→GREEN. The assertion pins the emitted typedef token; a bare
+  `contains "Z98_CDECL"` also matches the macro definition and is too weak.
+  Add/edit no durable fixture.
 - Update exactly the §4 documentation pages and keep the emitted/canonical
   `zig_compat.h` byte-identical. Rebaseline the eight expected dump pins or
   record the operator ruling; any other pin/corpus/golden/runtime/C movement is
