@@ -175,6 +175,7 @@ Rejected alternatives:
 | `sf/docs/tech_docs/08_c89_emission.md:866-873`, `:898-911` | The emitter forms are accurate, but the historical D5 statement that no-index local-aggregate field bases keep the value path becomes overbroad once D18 is fixed. | Keep `.assign_index`/`load_index` documentation emitter-focused; qualify the value-path statement as single-field/no-nested-field bases and record the D18 lowering source of `(*base)[idx]` / `&(*base)[idx]`. No emitter code change is needed. |
 | `docs/reference/c89_emission.md:49-54` | The strategy says complex lvalues are addressed and assigned through a pointer; D18 currently violates that strategy. | No F1 edit: this is general strategy, not a lowering/interface contract. The fix brings D18 into conformance; do not expand F1's authorized file set. |
 | `docs/reference/Language_Spec_Z98.md:67` | Runtime indexing and `-fsafe` checks are specified, with no temporary-write workaround. | No edit: public indexing semantics do not change. F1 must preserve the static/dynamic checks described here. |
+| `sf/docs/tech_docs/05_semantic_analysis.md:164-171`, `:293`; `docs/reference/Language_Spec_Z98.md:75` | Array fields decay to `*elem` in field access (`:293`), and the FX6/FX11 address-of arms rebuild an array/array-field base as `*[N]T` (`:164-171`); the spec documents `*[N]T` indexing/address forms and `pa.*[i]`. D18/indexed-base lowering depends on this unchanged sema behavior. | No F1 edit: sema behavior and public `*[N]T` semantics do not change; F1 must consume the recovered declared array type and the `*[N]T` element-address form exactly as documented. |
 | `docs/sf/QUICK_REF.md`, `docs/sf/AGENTS.md` | No D18 lvalue-lowering contract or workaround is documented. | No edit; counts do not change in I1/F1. |
 | `examples/torrent_example_defects.md:222-298` and repro `NOTES.md` | Accurately record the current open defect and `1 0` behavior. | Do not close or rewrite them in F1; final status is closeout-only. F1 may add the confirmed `address_of.zig` and `indexed_base_address_of.zig` durable siblings. |
 
@@ -259,12 +260,15 @@ Only `sf/src/lower.zig` is needed for product code:
    nested-field chain with **no** index. Existing callers pass false. When set
    for the recovered `*[N]T` override, select `load_index{decay=1}` rather than
    `BIN_ADD`; retain the same index lowering and `emitSafeCheckIndex` call.
-4. For the approved indexed-base address-of shape, select
-   `load_index{decay=1}` whenever a recovered `*[N]T` base is being addressed
-   as an element, instead of the current `BIN_ADD` at
-   `lower.zig:5877-5879`. This is the same element-address result as step 3,
-   not a broad rewrite of the D5 address arm. Existing D5/D7.3 store/copy
-   shapes must emit byte-identical C.
+4. For the approved indexed-base address-of shape only, select
+   `load_index{decay=1}` instead of the current `BIN_ADD` at
+   `lower.zig:5877-5879` when all of these hold: `base_override != TEMP_NONE`;
+   the override temp's type is pointer-to-array; and the base node resolves to
+   the decayed element pointer (the current `use_li` test false case). This is
+   the same element-address result as step 3. Leave the slice/many-pointer row
+   `BIN_ADD` behavior untouched; this does not authorize any other D5
+   address-of change. Existing D5/D7.3 store/copy shapes must emit
+   byte-identical C.
 5. Do not change `c89_emit.zig`: `emitBaseIdxAccess` already emits
    `(*base)[idx] = src` and `&(*base)[idx]` at `c89_emit.zig:239-242,258-270`.
 6. Add `repro/compiler_defects/D18_nested_array_field_store/address_of.zig`
@@ -337,3 +341,24 @@ The nested-field extension is sufficient. The declared array type is already
 recoverable, `lowerLValueAddr` already composes field addresses, and the emitter
 already supports the two required C89 forms. Broad always-by-address lowering
 would alter working single-field/local/pointer shapes and is rejected.
+
+## Closing verdict and frozen F1 contract
+
+**Verdict: GO for F1** under the contract in §8 and the limits below.
+
+- Fix only D18 nested-field `outer.inner.arr[i]` store/address composition and
+  the approved recovered `*[N]T` indexed-base element-address selection.
+- Use the narrow at-least-two-field helper plus `d5IndexAssignArrayType` for
+  nested fields; add `force_array_elem_addr` only for a no-index nested-field
+  chain.
+- For the indexed base, select `load_index{decay=1}` only under the step-4
+  conditions (`base_override != TEMP_NONE`, override pointer-to-array, base
+  node decayed element pointer). Leave slice/many-pointer row `BIN_ADD`
+  behavior untouched.
+- Add durable `address_of.zig` (`0 0`) and `indexed_base_address_of.zig`
+  (`11`, no incompatible-pointer warning).
+- Existing D5/D7.3 store/copy emitted C, runtime results, eight pins, goldens,
+  and corpus stay byte-identical; only the previously broken indexed-base
+  address-of shape moves. Any additional D5/D7.3 movement is STOP.
+- No emitter change, no rebaseline, no seed rotation, no public semantics
+  change, and no broader D5 rewrite.
