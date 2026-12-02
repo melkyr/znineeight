@@ -1,0 +1,170 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# scripts/compiler/gate_compiler_defects.sh <path/to/zig1>
+#
+# Focused, off-corpus gate for the durable compiler-defect repros. Task 0 pins
+# each case to the CURRENT (pre-fix) outcome; each fix task flips only its case
+# to the fixed contract. This gate does not touch the corpus/stdlib totals.
+#
+# Modes:
+#   run              compile + linux build + run; stdout must equal <expected>
+#   build_fail       compile rc=0, linux build fails; output contains <expected>
+#   check_fail       --check fails; stderr contains <expected>
+#   emit_contains    -osw dump rc=0; some emitted .c/.h contains <expected>
+#   emit_not_contains -osw dump rc=0; no emitted .c/.h contains <expected>
+#   run_emit         compile + linux build + run, plus emit assertion:
+#                    "<stdout> | contains \"<text>\"" or
+#                    "<stdout> | not_contains \"<text>\""
+#
+# usage: scripts/compiler/gate_compiler_defects.sh /tmp/cdf_base/zig1_5_clean
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+ZIG1="${1:-}"
+[ -n "$ZIG1" ] || { echo "usage: scripts/compiler/gate_compiler_defects.sh <path/to/zig1>" >&2; exit 1; }
+[ -x "$ZIG1" ] || { echo "error: zig1 '$ZIG1' is not executable" >&2; exit 1; }
+ZIG1="$(cd "$(dirname "$ZIG1")" && pwd)/$(basename "$ZIG1")"
+
+cd "$ROOT"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/gate_compiler_defects.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+
+fail=0
+ok()  { echo "[defects] OK   $*"; }
+bad() { echo "[defects] FAIL $*" >&2; fail=1; }
+
+# case|entry|mode|expected
+TABLE=$(cat <<'TABLE_EOF'
+D17|repro/compiler_defects/D17_optional_array_return/main.zig|build_fail|assignment to expression with array type
+D18|repro/compiler_defects/D18_nested_array_field_store/main.zig|run|1 0
+D22|repro/compiler_defects/D22_owc_bare_fnptr/main.zig|run|5
+D23|repro/compiler_defects/D23_mingw_fnptr_cast/main.zig|emit_contains|FS_
+D24|repro/compiler_defects/D24_untyped_nested_array_literal/main.zig|build_fail|incompatible types
+D25|repro/compiler_defects/D25_fixed_array_return/main.zig|build_fail|function returning an array
+D26|repro/compiler_defects/D26_cross_module_fn_alias/main.zig|build_fail|expected ';'
+D28|repro/mi_matrix/zero_len_array_init_xmod/main.zig|run_emit|0 | contains "{  }"
+TABLE_EOF
+)
+
+emit_has() {
+    local dir="$1" text="$2"
+    grep -R -F -q --include='*.c' --include='*.h' -- "$text" "$dir"
+}
+
+dump_case() {
+    local id="$1" entry="$2" target="$3"
+    local out="$WORK/$id"
+    mkdir -p "$out"
+    # shellcheck disable=SC2086
+    "$ZIG1" -I "$ROOT/sf/src" $target -ffast --output-dir "$out" "$entry" \
+        >"$out/dump.log" 2>&1
+}
+
+build_case() {
+    local id="$1" entry="$2"
+    local out="$WORK/$id"
+    dump_case "$id" "$entry" "" || return 1
+    sh "$out/build_target.sh" linux "$out/main" >"$out/build.log" 2>&1
+}
+
+while IFS='|' read -r id entry mode expected; do
+    [ -n "$id" ] || continue
+    case "$id" in \#*) continue ;; esac
+    out="$WORK/$id"
+
+    case "$mode" in
+        run)
+            if ! build_case "$id" "$entry"; then
+                bad "$id run build failed"; sed -n '1,20p' "$out/build.log" >&2; continue
+            fi
+            actual="$("$out/main")"
+            if [ "$actual" = "$expected" ]; then
+                ok "$id run stdout '$actual'"
+            else
+                bad "$id run stdout '$actual' != '$expected'"
+            fi
+            ;;
+        build_fail)
+            mkdir -p "$out"
+            if ! dump_case "$id" "$entry" ""; then
+                bad "$id dump rc != 0 (expected a build failure, not a dump failure)"
+                sed -n '1,20p' "$out/dump.log" >&2
+                continue
+            fi
+            if sh "$out/build_target.sh" linux "$out/main" >"$out/build.log" 2>&1; then
+                bad "$id build unexpectedly succeeded"
+                continue
+            fi
+            if grep -F -q -- "$expected" "$out/build.log"; then
+                ok "$id build_fail contains '$expected'"
+            else
+                bad "$id build_fail missing '$expected'"
+                sed -n '1,30p' "$out/build.log" >&2
+            fi
+            ;;
+        check_fail)
+            if "$ZIG1" -I "$ROOT/sf/src" --check -ffast "$entry" >"$out.check.log" 2>&1; then
+                bad "$id check unexpectedly succeeded"
+                continue
+            fi
+            if grep -F -q -- "$expected" "$out.check.log"; then
+                ok "$id check_fail contains '$expected'"
+            else
+                bad "$id check_fail missing '$expected'"
+                sed -n '1,30p' "$out.check.log" >&2
+            fi
+            ;;
+        emit_contains)
+            if ! dump_case "$id" "$entry" "-osw"; then
+                bad "$id emit dump failed"; sed -n '1,20p' "$out/dump.log" >&2; continue
+            fi
+            if emit_has "$out" "$expected"; then
+                ok "$id emit_contains '$expected'"
+            else
+                bad "$id emit_contains missing '$expected'"
+            fi
+            ;;
+        emit_not_contains)
+            if ! dump_case "$id" "$entry" "-osw"; then
+                bad "$id emit dump failed"; sed -n '1,20p' "$out/dump.log" >&2; continue
+            fi
+            if emit_has "$out" "$expected"; then
+                bad "$id emit_not_contains found '$expected'"
+            else
+                ok "$id emit_not_contains '$expected'"
+            fi
+            ;;
+        run_emit)
+            run_expected="${expected%% | *}"
+            emit_clause="${expected#* | }"
+            emit_kind="${emit_clause%% *}"
+            emit_text="${emit_clause#* }"
+            emit_text="${emit_text#\"}"
+            emit_text="${emit_text%\"}"
+            if ! build_case "$id" "$entry"; then
+                bad "$id run_emit build failed"; sed -n '1,20p' "$out/build.log" >&2; continue
+            fi
+            actual="$("$out/main")"
+            if [ "$actual" != "$run_expected" ]; then
+                bad "$id run_emit stdout '$actual' != '$run_expected'"
+            elif [ "$emit_kind" = "contains" ] && ! emit_has "$out" "$emit_text"; then
+                bad "$id run_emit emitted C missing '$emit_text'"
+            elif [ "$emit_kind" = "not_contains" ] && emit_has "$out" "$emit_text"; then
+                bad "$id run_emit emitted C unexpectedly contains '$emit_text'"
+            elif [ "$emit_kind" = "contains" ] || [ "$emit_kind" = "not_contains" ]; then
+                ok "$id run_emit stdout '$actual' and emit $emit_kind '$emit_text'"
+            else
+                bad "$id run_emit unknown emit clause '$emit_clause'"
+            fi
+            ;;
+        *)
+            bad "$id unknown mode '$mode'"
+            ;;
+    esac
+done <<< "$TABLE"
+
+if [ "$fail" -ne 0 ]; then
+    echo "DEFECT GATE FAILED" >&2
+    exit 1
+fi
+echo "DEFECT GATE OK"
+exit 0

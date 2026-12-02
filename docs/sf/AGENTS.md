@@ -73,7 +73,7 @@ in sf/docs/tech_docs/:
   `sf/src/c_exit.c` are **generated snapshots** — never hand-edit them.
 - **Refresh loop:** edit `emit_support.zig` → build the compiler
   (`scripts/seed/build_from_seed.sh`) → `bash scripts/gen_emit_support.sh <built-zig1>` →
-  `bash scripts/check_emit_support.sh <zig1>` must be **8/8** (byte-equality tripwire).
+  `bash scripts/check_emit_support.sh <zig1>` must be **9/9** (byte-equality tripwire).
 - **Runtime ABI:** the `-fsafe` helpers (`zig_ovf_*`, `zig_wrap_*`, `zig_overflow_flag_*`,
   `zig_cast_checked_s/u`, `zig_poison_fill`) and the `__bootstrap_*` casts are **external
   definitions in `zig_runtime.c` + prototypes in `zig_runtime.h`** (Task 9), not header statics.

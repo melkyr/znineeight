@@ -65,16 +65,22 @@ all 8 pins are unchanged; see
 [Determinism](#determinism)), and the maintained
 example matrix is **29/29** dump/gcc/link.
 The mi_matrix corpus at `-s0` is enumerated by the canonical generator
-[`scripts/corpus/list_corpus_dirs.sh`](scripts/corpus/list_corpus_dirs.sh); the Phase 4 P2
-measurement with the v147 compiler is
+[`scripts/corpus/list_corpus_dirs.sh`](scripts/corpus/list_corpus_dirs.sh). The
+current v153 remeasurement is
+1286 dirs = 1098 OK / 62 GREEN /
+126 FAIL / 0 ICE / 0 CRASH, class md5 `9363f3e52bc9268fd73b0dfb6e5f44f4`,
+with goldens 5/5 and stdlib 377/0 + crosscheck 10/10. The historical Phase 4 P2
+measurement with the v147 compiler was
 1279 dirs = 1093 OK / 63 GREEN /
 123 FAIL / 0 ICE / 0 CRASH, class md5 `47cac0ca24240759d0df922e5fd7a976` (the v147
 Phase 3.5 anchor was 1278 = 1092 OK / 63 GREEN / 123 FAIL, class md5
 `c0c3fdc5dbf09c294b75eac98523cd73`; the added OK entry is the now-enumerated
 `examples/z98/z9gb`), with goldens
-5/5 and stdlib 376/0 + crosscheck 10/10. The frozen-1124 subset is
+5/5 and stdlib 376/0 + crosscheck 10/10. The historical frozen-1124 subset was
 `17eb6474b9ff6895cd1b3b3615584e3c` (950 OK / 59 GREEN / 115 FAIL; one operator-accepted
-D15 consequence: `switch_case_qualifier_reject_xmod` FAIL→GREEN). The upgraded showcase gate
+D15 consequence: `switch_case_qualifier_reject_xmod` FAIL→GREEN). The current
+frozen-1124 subset is 1124 entries, md5
+`74aa4b134b557299dd1b40ab31a7f582` (950 OK / 58 GREEN / 116 FAIL). The upgraded showcase gate
 (`scripts/closeout/verify_upgraded.sh`) passes its full A1–B7 battery.
 
 **Phase 4 P3 (playable DMG) is complete.** The `z9gb` Win32 backend adds DirectDraw pixel
@@ -296,15 +302,21 @@ Analyzer
 warnings remain on stderr and do not contaminate the stdout hash; the
 runtime goldens remain byte-identical. Corpus/golden
 summary: the corpus universe is enumerated by
-`scripts/corpus/list_corpus_dirs.sh`; the Phase 4 P2 measurement with the v147 compiler is
-1279 dirs = 1093 OK / 63 GREEN / 123 FAIL / 0 ICE / 0 CRASH (class md5
-`47cac0ca24240759d0df922e5fd7a976`; the v147 Phase 3.5 anchor was 1278 = 1092 OK / 63 GREEN /
-123 FAIL, class md5 `c0c3fdc5dbf09c294b75eac98523cd73`; the added OK entry is the
+`scripts/corpus/list_corpus_dirs.sh`; the current v153 remeasurement is
+1286 dirs = 1098 OK / 62 GREEN / 126 FAIL / 0 ICE / 0 CRASH (class md5
+`9363f3e52bc9268fd73b0dfb6e5f44f4`). The historical Phase 4 P2 measurement
+with the v147 compiler was 1279 dirs = 1093 OK / 63 GREEN / 123 FAIL / 0 ICE /
+0 CRASH (class md5 `47cac0ca24240759d0df922e5fd7a976`; the v147 Phase 3.5
+anchor was 1278 = 1092 OK / 63 GREEN / 123 FAIL, class md5
+`c0c3fdc5dbf09c294b75eac98523cd73`; the added OK entry is the
 now-enumerated `examples/z98/z9gb`).
-The frozen-1124 subset is `17eb6474b9ff6895cd1b3b3615584e3c` (950 OK / 59 GREEN / 115 FAIL):
-one operator-accepted D15 consequence, `switch_case_qualifier_reject_xmod` FAIL→GREEN (the
-new `error[3000]` prong-type diagnostic makes the classifier's green-guard rule fire).
-Goldens 5/5; example matrix 29/29; stdlib 376/0 + crosscheck 10/10.
+The historical frozen-1124 subset was `17eb6474b9ff6895cd1b3b3615584e3c`
+(950 OK / 59 GREEN / 115 FAIL): one operator-accepted D15 consequence,
+`switch_case_qualifier_reject_xmod` FAIL→GREEN (the new `error[3000]`
+prong-type diagnostic makes the classifier's green-guard rule fire). The
+current frozen-1124 subset is 1124 entries, md5
+`74aa4b134b557299dd1b40ab31a7f582` (950 OK / 58 GREEN / 116 FAIL).
+Goldens 5/5; example matrix 29/29; stdlib 377/0 + crosscheck 10/10.
 
 ## Build Machine & Toolchain
 > AMD Ryzen 7 7700X 8-core/16-thread up to ~5.58 GHz, 32 GB RAM, Debian; gcc/g++ 12.2.0;
@@ -630,7 +642,7 @@ Runtime safety defaults to `-fsafe`. The compiler self-build passes `-ffast`, so
 - **Unit/analyzer tests**: the sf test binaries under `sf/src/tests/` (e.g. the analyzer test bin),
   built via `sf/scripts/build_test.sh`; plus `zig1 --test` / `--sanity-test`.
 - **Corpus gate**: the corpus universe is listed by `scripts/corpus/list_corpus_dirs.sh`
-  (manifest `repro/mi_matrix/EXPECTED_FAIL.md`, v130) — run `zig1 --dump-c89` + gcc `-c` per dir,
+  (manifest `repro/mi_matrix/EXPECTED_FAIL.md`, v296) — run `zig1 --dump-c89` + gcc `-c` per dir,
   classified OK/FAIL/GREEN per the QUICK_REF classifier. No corpus total is asserted.
 - **Example matrix**: 29 `examples/z98` programs, 29/29 dump/gcc/link.
 - **Golden fixtures**: 9/9 golden outputs.

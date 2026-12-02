@@ -362,6 +362,10 @@ depth limit of 8.
 
 **Durable repro:** `repro/compiler_defects/D20_void_cascade/`.
 
+The committed repro uses the function-local form; the module-scope
+parenthesized form did not cascade on the current compiler. This does not
+change the defect claim.
+
 **Fixed scope (verified).** `/tmp/t3bD/d20/simple.zig`:
 `const p = &h.nope;` with `h = @import("helper.zig")` and no `nope` member →
 `--check -ffast` rc=2, 0 `.c`, single `error[3060]` (`no field or member
