@@ -18,6 +18,7 @@ const io = @import("std_io");
 
 @cInclude("<windows.h>");
 extern "stdcall" fn GetTickCount() u32;
+extern "stdcall" fn GetEnvironmentVariableA(name: [*]const u8, buf: [*]u8, size: u32) u32;
 
 const COLS: u32 = 64;
 const ROWS: u32 = 20;
@@ -486,6 +487,20 @@ fn runPresentTest(g: *gfx.Gfx) bool {
 // per-glyph blits or background fills. The grid is compared byte-for-byte with
 // the same drawing through the memory (atlas-less) fallback path.
 const TEXT_TEST_STR: []const u8 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcd";
+const GRID_BUF_MAX: usize = @intCast(usize, ROWS * (COLS + 1));
+
+// Test-only expectation follows the same exact "1" switch read by pal.open.
+fn forceTextFallback() bool {
+    const lit: []const u8 = "Z98_GFX_FORCE_TEXT_FALLBACK";
+    var name: [32]u8 = undefined;
+    var i: usize = 0;
+    while (i < lit.len) : (i += 1) name[i] = lit[i];
+    name[lit.len] = 0;
+    var buf: [8]u8 = undefined;
+    const n = GetEnvironmentVariableA(@ptrCast([*]const u8, &name[0]),
+        @ptrCast([*]u8, &buf[0]), 8);
+    return n == 1 and buf[0] == 49; // "1"
+}
 
 fn reportText(w: *const gfx.GfxWork) bool {
     const ok = w.text_runs == 1 and w.text_uploads == 1
@@ -494,6 +509,27 @@ fn reportText(w: *const gfx.GfxWork) bool {
         io.write("ok - text run ");
     } else {
         io.write("FAIL - text run ");
+    }
+    io.write("text_runs=");
+    io.printInt(@intCast(i32, w.text_runs));
+    io.write(" text_uploads=");
+    io.printInt(@intCast(i32, w.text_uploads));
+    io.write(" text_glyph_blits=");
+    io.printInt(@intCast(i32, w.text_glyph_blits));
+    io.write(" text_bg_fills=");
+    io.printInt(@intCast(i32, w.text_bg_fills));
+    io.write("\n");
+    return ok;
+}
+
+fn reportTextFallback(w: *const gfx.GfxWork) bool {
+    const expected: u32 = @intCast(u32, TEXT_TEST_STR.len) * 2;
+    const ok = w.text_runs == 0 and w.text_uploads == 0
+        and w.text_glyph_blits == expected and w.text_bg_fills == 0;
+    if (ok) {
+        io.write("ok - text fallback ");
+    } else {
+        io.write("FAIL - text fallback ");
     }
     io.write("text_runs=");
     io.printInt(@intCast(i32, w.text_runs));
@@ -533,13 +569,21 @@ fn runTextTest(g: *gfx.Gfx) bool {
     }
     var w: gfx.GfxWork = undefined;
     gfx.gfxTestWork(g, &w);
-    if (!reportText(&w)) ok = false;
+    if (forceTextFallback()) {
+        if (!reportTextFallback(&w)) ok = false;
+    } else {
+        if (!reportText(&w)) ok = false;
+    }
 
     // Snapshot the windowed grid before the single global Gfx is reused.
-    var wgrid: [4096]u8 = undefined;
+    // Refuse a dump larger than this fixed grid instead of comparing a prefix.
+    var wgrid: [GRID_BUF_MAX]u8 = undefined;
     const wsrc = gfx.gfxDumpGrid(g);
-    var wlen: usize = wsrc.len;
-    if (wlen > wgrid.len) wlen = wgrid.len;
+    if (wsrc.len > wgrid.len) {
+        io.write("FAIL - text grid dump exceeds compare buffer\n");
+        return false;
+    }
+    const wlen: usize = wsrc.len;
     var i: usize = 0;
     while (i < wlen) : (i += 1) wgrid[i] = wsrc[i];
 

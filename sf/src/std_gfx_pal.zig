@@ -776,6 +776,17 @@ fn softwareForced() bool {
     return n == 1 and buf[0] == 49; // "1"
 }
 
+// Test-only text override: Z98_GFX_FORCE_TEXT_FALLBACK=1 (exact) forces the
+// per-glyph atlas fallback. Read once at open; default off.
+fn textFallbackForced() bool {
+    var name: [32]u8 = undefined;
+    copyCstr("Z98_GFX_FORCE_TEXT_FALLBACK", name[0..]);
+    var buf: [8]u8 = undefined;
+    const n = GetEnvironmentVariableA(@ptrCast([*]const u8, &name[0]),
+        @ptrCast([*]u8, &buf[0]), 8);
+    return n == 1 and buf[0] == 49; // "1"
+}
+
 // 16-color machines (< 8bpp) cannot use the 32-bit DirectDraw offscreen path.
 fn screenDepth() i32 {
     const dc = GetDC(nullVoid());
@@ -800,6 +811,9 @@ var g_text_mask_h: u32 = 0;
 var g_text_mask_stride: usize = 0;
 var g_text_mask_ok: bool = false;
 var g_text_dib: [TEXT_DIB_BYTES_MAX]u8 = undefined;
+// Test-only startup override: Z98_GFX_FORCE_TEXT_FALLBACK=1 makes the run
+// compositor decline so the existing per-glyph atlas loop is exercised.
+var g_text_force_fallback: bool = false;
 
 pub fn pxDepthOk() bool {
     return screenDepth() >= 16;
@@ -1048,6 +1062,7 @@ pub fn clearState(st: *State) void {
     st.first_present = false;
     workReset();
     resetTextMask();
+    g_text_force_fallback = false;
     var i: usize = 0;
     while (i < 16) : (i += 1) st.brushes[i] = nullVoid();
 }
@@ -1292,7 +1307,8 @@ fn snapshotAtlasMask(st: *State) void {
         .header = BitmapInfoHeader{
             .biSize = 40,
             .biWidth = @intCast(i32, aw),
-            .biHeight = 0 - @intCast(i32, ah), // top-down: row 0 is the atlas top
+            // Bottom-up: old drivers cannot flip a positive-height 1bpp DIB.
+            .biHeight = @intCast(i32, ah),
             .biPlanes = 1,
             .biBitCount = 1,
             .biCompression = BI_RGB,
@@ -1580,6 +1596,7 @@ pub fn open(title: []const u8, cols: u32, rows: u32, st: *State) bool {
     st.first_present = true;
     workReset();
     resetTextMask();
+    g_text_force_fallback = textFallbackForced();
     var bi: usize = 0;
     while (bi < 16) : (bi += 1) st.brushes[bi] = nullVoid();
     copyCstr(title, st.title[0..]);
@@ -1920,6 +1937,7 @@ pub fn fillRect(st: *State, px: i32, py: i32, pw: i32, ph: i32, fg: u8, bg: u8) 
 // the snapshot/upload is unavailable or the cw/ch/chunk guard fails, so the
 // caller can use the existing per-glyph atlas loop.
 fn drawTextRun(st: *State, px: i32, py: i32, s: []const u8, fg: u8, bg: u8, cw: u32, ch: u32) bool {
+    if (g_text_force_fallback) return false;
     if (!g_text_mask_ok) return false;
     if (cw == 0 or ch == 0 or cw > TEXT_CW_MAX or ch > TEXT_CH_MAX) return false;
     if (TEXT_CHUNK * @intCast(usize, cw) > 2048) return false;
@@ -1947,7 +1965,10 @@ fn drawTextRun(st: *State, px: i32, py: i32, s: []const u8, fg: u8, bg: u8, cw: 
         var row: usize = 0;
         while (row < chn) : (row += 1) {
             const drow: usize = (chn - 1 - row) * stride;
-            const my: usize = @intCast(usize, color * ch + @intCast(u32, row));
+            // The snapshot DIB is bottom-up (positive biHeight): flip the
+            // top-down atlas row before indexing the mask bits.
+            const atlas_row: u32 = color * ch + @intCast(u32, row);
+            const my: usize = @intCast(usize, g_text_mask_h - 1 - atlas_row);
             const mbase: usize = my * g_text_mask_stride;
             var gi_idx: usize = 0;
             while (gi_idx < n) : (gi_idx += 1) {

@@ -115,10 +115,13 @@ If it cannot preserve the contract, STOP-present.
 
 ### 6.3 Cell tier
 
-- Text rendering moves to one run-based call per line/run. The chosen primitive
-  must produce the same pixels as the current atlas path under the z9edit theme
-  test; if direct `TextOutA` cannot prove that, 0.2 keeps the atlas but batches
-  it at run level.
+- Text rendering moves to one run-based call per line/run using the atlas mask.
+  The pixel target is Win98 `SYSTEM_FIXED_FONT` non-antialiased output. Full
+  Wine screenshots may differ from the old color-atlas antialiased path; that
+  difference is **not** a gate. The gates are the asserted theme cells, save
+  bytes, lexer md5, grid identity, and operator Win98 hardware sign-off. If
+  direct `TextOutA` cannot prove that, 0.2 keeps the atlas but batches it at run
+  level.
 - The frame keeps a `dirty` state set by `gfxClear`, `gfxFillRect`, and
   `gfxDrawText`. `gfxEndFrame` skips the present when clean unless a forced
   present was requested.
@@ -193,8 +196,10 @@ Wine/Xvfb remains evidence-only.
 
 ## 9. Risks
 
-- Direct GDI text may rasterize differently from the atlas; 0.1/0.2 must prove
-  pixel identity or retain an atlas-backed run path.
+- Direct GDI text may rasterize differently from the atlas; 0.1/0.2 retain the
+  atlas-backed run path. The pixel target is Win98 `SYSTEM_FIXED_FONT`
+  non-antialiased output; Wine color-atlas antialias halos are an accepted
+  screenshot difference (IR1), not a gate.
 - Present skipping can leave a stale window after occlusion/focus; forced
   present on focus/restore is mandatory.
 - `u32` span writes must respect alignment and little-endian 565 order; host
@@ -289,8 +294,11 @@ source instead of a per-frame direct-text proof.
 - If the snapshot or upload is unavailable/fails (or `cw > 8`, `ch > 16`,
   `TEXT_CHUNK*cw > 2048`), fall back to the existing per-glyph atlas loop, and
   if the atlas DCs are missing, to the existing one-call `TextOutA` path.
-- Pixel identity is by construction (same atlas mask bits, same palette RGB),
-  so this satisfies §6.3 without an unproven direct-text raster.
+- Pixel identity targets Win98 `SYSTEM_FIXED_FONT` non-antialiased raster (same
+  atlas mask bits, same palette RGB), so this satisfies §6.3 without an
+  unproven direct-text raster. Wine's old color-atlas path renders grayscale
+  antialias halos; full-screenshot differences from that path are accepted and
+  are not a gate (operator ruling IR1).
 - Frozen counters: a successful run path is `text_runs += 1`,
   `text_uploads += 1`, `text_bg_fills += 0`, `text_glyph_blits += 0`; the
   fallback increments `text_glyph_blits` by 2 per glyph as today.
@@ -509,11 +517,17 @@ files into the lib as well.
   real window and explicitly calls `gfxRequestPresent` on each held frame
   before the tier screenshot; this is test-only plumbing (normal z9edit loop
   and product force semantics unchanged).
-- Task 3 (cell text): three cell tiers. `gfx_demo --text-test` asserts after a
-  40-character `gfxDrawText`: `text_runs == 1`, `text_uploads == 1`,
-  `text_glyph_blits == 0`, `text_bg_fills == 0`. Theme goldens/screenshots and
-  z9edit save/lexer are unchanged. A forced fallback (`cw`/`ch` guard false)
-  must still produce identical grid output.
+- Task 3 (cell text): three cell tiers. Normal `gfx_demo --text-test` asserts
+  after a 40-character `gfxDrawText`: `text_runs == 1`, `text_uploads == 1`,
+  `text_glyph_blits == 0`, `text_bg_fills == 0`, plus grid identity against the
+  atlas-less memory path. The test-only `Z98_GFX_FORCE_TEXT_FALLBACK=1` switch
+  (read once at open, exact `"1"`, default off) makes the run path decline; the
+  same windowed test then asserts `text_runs == 0`, `text_uploads == 0`,
+  `text_glyph_blits == 2*len` (80 for the 40-character string),
+  `text_bg_fills == 0`, and the identical grid. The gates are the asserted
+  theme cells, z9edit save bytes, lexer md5, grid identity, and operator Win98
+  hardware sign-off. Full Wine screenshot pixel differences from the old
+  color-atlas antialiased path are accepted per IR1 and are not a gate.
 - Task 4 (px glyph/present/DD): four px drivers. No app call-site change yet.
   - `px_core_test`: glyph-run byte-equivalence for every ASCII 32..126 at
     offsets including negative/clipped, solid and transparent, vs the per-glyph
@@ -556,10 +570,14 @@ files into the lib as well.
   verify the rotated seed's `lib/` actually carries the updated stdlib by
   comparing the md5 of `std_gfx.zig`, `std_gfx_pal.zig`, `std_gfx_px.zig`, and
   `std_gfx_px_core.zig` inside `release/seed/zig1-seed.tgz` against `sf/src/`.
+  Closeout also records the operator Win98 hardware sign-off for the non-AA
+  `SYSTEM_FIXED_FONT` text target and the accepted Wine full-screenshot AA
+  difference (IR1); those Wine diffs are not a gate.
 
 ### 10.7 No STOP-present
 
 0.1 did not invalidate scope; no app-side optimization is required. The cell
-text identity risk is closed by the atlas-mask run compositor (pixel identity by
-construction), not by unproven direct `ExtTextOutA`. No product code is changed
-by 0.2.
+text identity risk is closed by the atlas-mask run compositor targeting Win98
+`SYSTEM_FIXED_FONT` non-antialiased raster, not by unproven direct
+`ExtTextOutA`; Wine color-atlas AA screenshot differences are accepted (IR1)
+and are not a gate. No product code is changed by 0.2.

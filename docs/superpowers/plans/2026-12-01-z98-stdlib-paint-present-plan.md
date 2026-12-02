@@ -23,7 +23,7 @@
 
 ## Review Focus
 
-- Cell text raster drift: direct GDI text may not match the atlas pixel-for-pixel; z9edit theme goldens must stay exact.
+- Cell text raster: the target is Win98 `SYSTEM_FIXED_FONT` non-antialiased output. Wine full screenshots may differ from the old color-atlas AA path and that difference is not a gate (IR1); the gates are asserted theme cells, save bytes, lexer md5, grid identity, and operator Win98 hardware sign-off.
 - Present-skip stale window: skipping a clean frame must still force present after focus, resize, occlusion, restore, or first draw.
 - Span-write corruption: aligned/unaligned `u32` pair writes must preserve 565 little-endian bytes, clipping, pitch, and key transparency.
 - Glyph-run checksum drift: two-pass shadow/foreground order and blank-glyph handling must preserve UnderSanded art checksums.
@@ -244,10 +244,14 @@ Audit rank 4. Atlas-mask run compositor (spec §10.1), not unproven direct text.
   fast path; atlas-backed fallback preserved.
 
 - [ ] **Step 1: Add `gfx_demo --text-test`** asserting the §10.6 40-character
-  counters and grid identity; wire it into `tier_gfx.sh`.
-- [ ] **Step 2: Implement** the mask snapshot at atlas build/theme rebuild, the
-  opaque 32bpp run DIB, the one-call upload, and the `cw`/`ch`/chunk guard
-  fallback. `pal.drawText` keeps its signature.
+  counters and grid identity; wire it into `tier_gfx.sh`. Also run the same
+  windowed test with the test-only `Z98_GFX_FORCE_TEXT_FALLBACK=1` switch and
+  assert `text_runs == 0`, `text_uploads == 0`, `text_glyph_blits == 2*len`
+  (80), `text_bg_fills == 0`, and grid identity.
+- [ ] **Step 2: Implement** the bottom-up 1bpp mask snapshot at atlas
+  build/theme rebuild, the opaque 32bpp run DIB, the one-call upload, the
+  `cw`/`ch`/chunk guard fallback, and the test-only forced-fallback switch
+  (read at open, exact `"1"`, default off). `pal.drawText` keeps its signature.
 - [ ] **Step 3: Run direct cell consumers.**
 
 ```sh
@@ -257,8 +261,11 @@ ROOT="$PWD" ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t3 sh examples
 ROOT="$PWD" ZIG=/tmp/seed151_build/zig1_5_clean OUT=/tmp/stdpaint_t3 sh examples/z98/z9edit/tests/tier_edit_gui.sh
 ```
 
-Expected: all PASS; `--text-test` PASS; lexer md5 and save bytes unchanged;
-theme pixels unchanged; forced fallback grid identical.
+Expected: all PASS; normal `--text-test` counters 1/1/0/0; forced fallback
+counters 0/0/80; grid identity; lexer md5 `dcc81009e9a36c86e4d90e104c439871`;
+save bytes `974243c97df614039f01da3b86c67b3c`; asserted theme cells unchanged.
+Full Wine screenshot differences from the old color-atlas AA path are accepted
+per IR1 and are not a gate; operator Win98 hardware sign-off remains required.
 - [ ] **Step 4: Commit.**
 
 ```bash
@@ -480,7 +487,10 @@ md5sum sf/src/std_gfx.zig sf/src/std_gfx_pal.zig sf/src/std_gfx_px.zig sf/src/st
 All four in-archive files must be byte-identical to `sf/src/`; absent files
 fail the check.
 - [ ] **Step 5: Update seed records** (CHANGELOG, README, QUICK_REF, NOTES) with exact md5s and the reason `stdlib paint/present`. If the fixed point did not move, state that explicitly.
-- [ ] **Step 6: Commit + STOP-present for operator sign-off.**
+- [ ] **Step 6: Commit + STOP-present for operator sign-off.** The sign-off
+  includes the operator Win98 hardware check of the non-AA `SYSTEM_FIXED_FONT`
+  text target; Wine full-screenshot AA differences are recorded as accepted
+  (IR1) and are not a gate.
 
 ```bash
 git add release/seed/zig1-seed.tgz release/seed/zig1_seed_w9.zip \

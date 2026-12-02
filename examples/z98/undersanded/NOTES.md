@@ -5060,3 +5060,35 @@ what is actually emitted (R4). Task 7 closeout verifies the rotated seed `lib/`
 md5 of `std_gfx.zig`, `std_gfx_pal.zig`, `std_gfx_px.zig`, and
 `std_gfx_px_core.zig` against `sf/src/` (R6). The Task 6 runner performs the
 lib refresh and exports its resolved `ROOT`.
+
+## Stdlib paint/present Task 3 review rulings (2026-12-01)
+
+Append-only operator rulings after the Task 3 review. The Task 3 implementation
+commit `a642144e` is not amended; the fix is a new commit.
+
+- **IR1 — pixel identity target.** Accept the Win98 `SYSTEM_FIXED_FONT`
+  non-antialiased target assumption. Keep the sharp 1bpp-mask run path. Full
+  Wine screenshots may differ from the old color-atlas AA path (observed AE
+  1240/2929/2945 in the text area; distinct colors 83/191/256 -> 7/12/13); that
+  difference is **not** a gate. The gates remain the asserted theme cells, save
+  bytes, lexer md5, grid identity, and operator Win98 hardware sign-off. Spec
+  §6.3, §9, §10.1, §10.6 Task 3, and §10.7, plan Review Focus / Task 3
+  Expected / Task 7 Step 6, and this NOTES section record the ruling.
+- **IR2 — forced fallback.** Add the test-only
+  `Z98_GFX_FORCE_TEXT_FALLBACK=1` switch (read once at open, exact `"1"`,
+  default off) that makes `drawTextRun` decline and use the existing per-glyph
+  atlas loop. `gfx_demo --text-test` detects the same switch and asserts
+  `text_runs == 0`, `text_uploads == 0`, `text_glyph_blits == 2*len` (80 for
+  40 characters), `text_bg_fills == 0`, and grid identity. Normal behavior is
+  unchanged. Run-vs-fallback pixel equality is not required under IR1.
+- **M1 — snapshot orientation.** The 1bpp mask snapshot is now bottom-up
+  (positive `biHeight`) so old drivers cannot flip it; the run compositor
+  flips the top-down atlas row when indexing the snapshot. Failed snapshots
+  still fall back safely.
+- **M2 — grid compare bound.** `gfx_demo --text-test` no longer truncates the
+  windowed grid to fit a fixed buffer: the buffer is sized to
+  `ROWS*(COLS+1)` and a larger dump fails explicitly instead of comparing only
+  a prefix.
+- **Task 7 closeout.** Record the operator Win98 hardware sign-off for the
+  non-AA `SYSTEM_FIXED_FONT` text target; record the accepted Wine
+  full-screenshot AA difference (IR1) as non-gating.

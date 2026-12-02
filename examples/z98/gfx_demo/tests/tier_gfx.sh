@@ -423,6 +423,23 @@ else
             fail_case "run-based cell text failed (rc=$TEXT_RC; see $TEXT_LOG)"
             sed 's/^/       /' "$TEXT_LOG"
         fi
+        # Forced per-glyph fallback (test-only env switch): same 40-character
+        # draw must report no runs/uploads, 2 glyph blits per character, and
+        # the identical grid.
+        TEXT_FB_LOG="$SHOT_DIR/text_fallback.log"
+        ( cd "$SHOT_DIR" && Z98_GFX_FORCE_TEXT_FALLBACK=1 \
+            timeout 90 wine "$EXE" --text-test ) >"$TEXT_FB_LOG" 2>&1
+        TEXT_FB_RC=$?
+        TEXT_FB_OK=1
+        grep -qx 'TEXT_TEST OK' "$TEXT_FB_LOG" || TEXT_FB_OK=0
+        grep -qx 'ok - text fallback text_runs=0 text_uploads=0 text_glyph_blits=80 text_bg_fills=0' "$TEXT_FB_LOG" || TEXT_FB_OK=0
+        grep -qx 'ok - text fallback grid identical' "$TEXT_FB_LOG" || TEXT_FB_OK=0
+        if [ "$TEXT_FB_RC" -eq 0 ] && [ "$TEXT_FB_OK" -eq 1 ]; then
+            pass_case "forced text fallback (0 runs/uploads, 80 glyph blits, grid identical)"
+        else
+            fail_case "forced text fallback failed (rc=$TEXT_FB_RC; see $TEXT_FB_LOG)"
+            sed 's/^/       /' "$TEXT_FB_LOG"
+        fi
         WINE_PID=""
         wineserver -k >/dev/null 2>&1 || true
     fi
