@@ -27,7 +27,7 @@
 - Present-skip stale window: skipping a clean frame must still force present after focus, resize, occlusion/uncover (`WM_PAINT` / non-empty `GetUpdateRect`), restore, or first draw.
 - Span-write corruption: aligned/unaligned `u32` pair writes must preserve 565 little-endian bytes, clipping, pitch, and key transparency.
 - Glyph-run checksum drift: two-pass shadow/foreground order and blank-glyph handling must preserve UnderSanded art checksums.
-- DD-vs-GDI transition: a non-565 primary must not silently fall into per-pixel GDI conversion; a real DD failure must still fall back.
+- DD-vs-GDI transition: DD only for a 565 primary; non-565 must not rely on DD format conversion and uses GDI (or format-matched staging only if measured); a real DD failure on a 565 primary must still fall back.
 
 ---
 
@@ -289,17 +289,20 @@ Audit ranks 5–7.
 
 **Interfaces:**
 - Consumes: spec §10.2–§10.3 frozen `PxRect`, `GlyphFont`, glyph-run,
-  `pxCoreCoalesceRects`, `gfxPxPresentRects`, DD-first predicate, log line.
-- Produces: one run call per text row; one present per merged rect; DD-first
-  with real-failure GDI fallback.
+  `pxCoreCoalesceRects`, `gfxPxPresentRects`, format-gated present predicate,
+  log line.
+- Produces: one run call per text row; one present per merged rect; DD only for
+  a 565 primary, GDI for non-565, with real-failure GDI fallback for 565.
 
 - [ ] **Step 1: Add tests** for glyph-run byte-equivalence (all ASCII, clipped
   offsets, solid/transparent), blank-glyph skip, the §10.6 glyph counter
   examples, and the exact `pxCoreCoalesceRects` cases. Do not change app call
   sites in this task.
 - [ ] **Step 2: Implement** the core glyph-run, pure coalesce, wrapper
-  `gfxPxGlyphRun*`/`gfxPxPresentRects`, DD-first bind/restore, and the one-time
-  `gfxPx: backend=gdi` transition log. Keep `gfxPxPresent` and all old APIs.
+  `gfxPxGlyphRun*`/`gfxPxPresentRects`, format-gated bind/restore (DD only for
+  a 565 primary; GDI for non-565), the bind-time backend log, and the one-time
+  `gfxPx: backend=gdi` transition log for a real 565 DD failure. Keep
+  `gfxPxPresent` and all old APIs.
 - [ ] **Step 3: Run direct px tests.**
 
 ```sh
@@ -321,7 +324,12 @@ sh "$OUT/px/build_target.sh" linux "$OUT/px/px_test"
 ```
 
 Expected: all PASS; art checksum `0x8e103355`; perf shape
-`perf frames=4 p50=2ms p95=4ms p99=4ms`; §10.6 counters.
+`perf frames=4 p50=2ms p95=4ms p99=4ms`; §10.6 counters. Format-gated evidence
+by inspection: a 565 primary binds `gfxPx: backend=ddraw`, a non-565 primary
+binds `gfxPx: backend=gdi` and uses the 32bpp BGRX GDI present
+(`SetDIBitsToDevice`, `StretchDIBits` fallback), and a real 565 DD failure still
+logs the one-time transition. Host has no 555/24/32 primary, so this is
+operator-hardware evidence, not a host gate.
 - [ ] **Step 4: Commit.**
 
 ```bash
