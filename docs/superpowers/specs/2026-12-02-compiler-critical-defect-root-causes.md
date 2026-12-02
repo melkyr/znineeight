@@ -2362,3 +2362,387 @@ different root now.
   is supporting evidence only. No `[0]` typedef, semantic length change,
   synthetic const-tree child, source workaround, rebaseline, or seed rotation is
   authorized.
+
+## D22 — OpenWatcom bare/cdecl function-pointer types
+
+**Verdict: GO for F6, only under the frozen contract below.** The frontend
+models cdecl correctly as the absence of the stdcall bit. The first wrong state
+is the emitted C fn-pointer typedef: `emitFnPtrType` writes `Z98_STDCALL ` only
+inside its stdcall arm and emits nothing for the bare/cdecl arm. OWC 1.9
+therefore applies `__watcall` (its default), not cdecl. F6 belongs in
+`c89_emit.zig` plus a `Z98_CDECL` support macro. It must not add a registry
+convention bit, change `Z98_STDCALL`, or touch the z9gb stdcall workaround.
+Host GCC/mingw evidence is supporting only; the OWC 1.9/Win98 run remains an
+operator-hardware gate.
+
+### Investigation baseline
+
+- Worktree HEAD/BASE for I6: `35566c0c6c2f85f19d747029f12c971cb36cf905`.
+- Compiler: `/tmp/pxfix_close/zig1_5_clean`, md5
+  `a2fc81055dc1cb7a67099fe3934d22ee` (seed v153 fixed point).
+- Commands ran from the worktree. Generated C, binaries, and scratch sources
+  are under `/tmp/d22_baseline/`, `/tmp/d22_controls/`, `/tmp/d22_emit/`,
+  `/tmp/d22_varargs/`, and `/tmp/d22_pinprobe/`; no product source, durable
+  fixture, seed, or ledger changed.
+- The D22 baseline is Linux rc 0 with stdout `5`, matching the gate row
+  `D22|repro/compiler_defects/D22_owc_bare_fnptr/main.zig|run|5`.
+- `bash scripts/compiler/gate_compiler_defects.sh /tmp/pxfix_close/zig1_5_clean`
+  passed all current rows (`DEFECT GATE OK`).
+- `bash scripts/check_emit_support.sh /tmp/pxfix_close/zig1_5_clean` passed
+  9/9 support files; emitted `zig_compat.h` is byte-identical to
+  `sf/src/include/zig_compat.h`.
+- A scratch macro check compiled the selected `Z98_CDECL` form with host
+  `gcc -m32 -std=c89 -pedantic-errors` and `i686-w64-mingw32-gcc` (both rc 0;
+  the mingw executable also ran rc 0 under Wine). This is not OWC evidence.
+- The four fast `--dump-c89 --lib-dir <seed-lib>` pin dumps reproduce the
+  recorded md5s exactly (mud_server `59500217...`, game_of_life `906dbec2...`,
+  lisp_interpreter_curr `8e80d339...`, json_parser `c0192d5e...`) and contain
+  7/6/7/6 bare fn-pointer typedefs respectively, confirming the expected pin
+  movement in §9.
+
+### 1. Shapes: failing input, controls, and adjacent variants
+
+The durable input is `repro/compiler_defects/D22_owc_bare_fnptr/main.zig`:
+`fn add(a: i32, b: i32) i32`, then
+`const f: fn (i32, i32) i32 = add; std.io.printInt(f(2, 3));`. It is correct on
+Linux and prints `5`, but the emitted typedef is:
+
+```c
+/* /tmp/d22_baseline/zig_special_types.h:163-166 */
+#ifndef ZIG_FNPTR_zT_DDF5E411_FP_int_int_int
+#define ZIG_FNPTR_zT_DDF5E411_FP_int_int_int
+typedef int (*zT_DDF5E411_FP_int_int_int)(int, int);
+#endif /* ZIG_FNPTR_zT_DDF5E411_FP_int_int_int */
+```
+
+The value and indirect call are `/tmp/d22_baseline/main_CE9DD6B3.c:9,18-23`:
+`f = zT_1; ... zT_9 = f((int)((int)zT_5), (int)((int)zT_7));`. The indirect
+callee expression is therefore a bare C fn pointer whose convention is the
+target compiler's default.
+
+Controls and adjacent variants at baseline:
+
+| Shape | Baseline evidence | Contract |
+|---|---|---|
+| `callconv_default_cdecl_xmod` | builds, stdout `callconv default` | default cdecl extern declaration stays unchanged |
+| `callconv_explicit_cdecl_xmod` | builds, stdout `callconv explicit cdecl` | explicit cdecl extern declaration stays unchanged |
+| `callconv_cdecl_fnptr_xmod` | `main_42AD1EE9.c:6` `zT_1 = zF_79F0B007_z98_cdecl_probe;`; `zig_special_types.h:21` bare `typedef void (*...FP_void_int)(int);` | value emission stays uncast/mangled; only the typedef gains `Z98_CDECL` |
+| `callconv_mixed_fnptr_typedef_xmod` | two typedefs: bare `FP_void_int` at `:21`, `FS_void_int` with `Z98_STDCALL` at `:25` | keep exactly one stdcall typedef; add cdecl only to the bare one |
+| `callconv_stdcall_fnptr_xmod` | `main_120EC23D.c:6` `zT_1 = ((...FS_void_int)z98_stdcall_probe);` | `Z98_STDCALL` arm and use-site cast unchanged |
+| `callconv_stdcall_decl_xmod` | emitted `int MessageBoxA();` plus use-site cast to `FS_int_void__unsign`; no forced `Z98_STDCALL` prototype | D23/header-call path unchanged |
+| `callconv_stdcall_variadic_green_xmod` | rc 2, `error[3012]` variadic stdcall | unchanged |
+| `fn_varargs_unsupported` | dump rc 0; `main_8093FD60.h:9` `int printf(unsigned char*, ...);`; empty `FNPTR_*_FN_...` guard with no typedef body | variadic extern prototype path unchanged |
+| direct function definition | `main_CE9DD6B3.c:3` `int zF_3B391274_add(int a, int b)` | `emitCallConv` unchanged; no token on cdecl definitions |
+| adjacent pin programs | mud_server/game_of_life/lisp_interpreter_curr/json_parser each emit generated bare fn-pointer typedefs in `--dump-c89` | eight pin dumps are expected to move; see §9 |
+
+No baseline shape contradicts D22: cdecl-valued calls work on GCC/mingw because
+those compilers default to cdecl; OWC does not.
+
+### 2. First wrong state, with file:line evidence
+
+The parser already distinguishes only cdecl and stdcall:
+`sf/src/parser.zig:1750-1762` sets `CALL_CONV_CDECL=0` and
+`CALL_CONV_STDCALL=1`, and `parserParseFnType` at `:1332-1374` records only a
+stdcall AST flag at `:1370-1372`. A bare type is cdecl by absence.
+
+The resolver preserves that model: `sf/src/type_resolver.zig:2174-2175` leaves
+`fnt_conv=0` unless the stdcall flag is set, then `:2212-2215` calls
+`typeRegistryGetOrCreateFn` and marks the fn type pointer-used. The registry
+also has only two convention-relevant flags, `FN_FLAG_VARIADIC=1` and
+`FN_FLAG_STDCALL=2` (`sf/src/type_registry.zig:89-90`); `:1046` maps call-conv
+1 to the stdcall bit. The C type name at `:660-672` is `F_S_` for stdcall,
+`F_P_` for the pointer-used flag, otherwise `F_N_`; there is no cdecl name
+because cdecl is the absence of stdcall. Sema compares the same low convention
+bits at `sf/src/semantic_analyzer.zig:6081-6093`.
+
+**The first wrong state is `emitFnPtrType` at `sf/src/c89_emit.zig:1812-1846`.**
+Its convention write is exactly `:1819-1823`:
+
+```zig
+if ((fp.flags_packed & type_mod.FN_FLAG_STDCALL) != 0) {
+    var cc: []const u8 = "Z98_STDCALL ";
+    bufferedWriterWrite(&emitter.writer, cc);
+}
+```
+
+There is no `else`, so a bare/cdecl fn type is printed as
+`typedef int (*zT_...)(int, int);`. The emitter is the first pass that loses the
+required explicit spelling; all upstream stages correctly treat the type as
+cdecl. The support header has no cdecl macro either:
+`sf/src/emit_support.zig:90-96` (canonical `sf/src/include/zig_compat.h:73-79`)
+defines only `Z98_STDCALL`.
+
+### 3. Root versus symptom; rejected symptom patches
+
+The root is an omission at the C-spelling boundary, not a wrong Z98 type. OWC
+1.9's default convention is `__watcall`, not cdecl. The Open Watcom C guide
+(`cguide.html:4400-4414`, cloned only into `/tmp/owc-docs`) documents
+`__cdecl` and the predefined aliases `cdecl`/`_cdecl`/`_Cdecl`;
+`cguide.html:895,1368` and `clr.html:5639` identify `__watcall` as the default.
+The existing z9gb fault record independently confirms the consequence:
+OpenWatcom `wcc386` defaulted a bare fn pointer to register arguments while
+gcc/mingw defaulted to cdecl (`examples/z98/z9gb/KNOWN_GAPS.md` §3.1). The fix
+must make the intended cdecl convention explicit in the emitted typedef.
+
+Rejected alternatives:
+
+1. **Rely on the compiler default.** Rejected. That is the defect: OWC defaults
+   to `__watcall`; GCC/mingw happen to default to cdecl and hide it. A fix that
+   only changes tests or documentation leaves the OWC indirect call wrong.
+2. **Model every C type / add a cdecl bit to the type registry, parser, sema,
+   lowering, and LIR.** Rejected. The frontend already represents cdecl as the
+   absence of `FN_FLAG_STDCALL`, and sema/LIR/type dedup/name spelling all rely
+   on that. Adding a second convention bit would churn `F_N_`/`F_P_`/`F_S_`
+   names, type identity, signature matching, call records, and the stdcall
+   workaround for no type-modeling gain.
+3. **Hardcode `__cdecl` in the emitter.** Rejected. It is invalid on non-Windows
+   gcc (which needs `__attribute__((cdecl))`) and would duplicate target
+   knowledge already centralized in `zig_compat.h`.
+4. **Use `_cdecl` as the primary token.** Rejected in favor of the documented
+   `__cdecl` keyword. OWC and MSVC accept `__cdecl` directly; OWC's `_cdecl` is
+   a predefined compatibility macro, not a stronger spelling.
+5. **Emit the token only for the D22 fixture, only for Windows, or only for
+   indirect-call sites.** Rejected. `emitFnPtrType` has no fixture/call-site
+   identity, every bare fn-pointer typedef has the same ABI gap on OWC, and
+   target-conditioned Z98 semantics would make the same program's type
+   convention depend on the backend.
+6. **Change OWC's default with `-ecC` or a build-script option.** Rejected as
+   outside the language contract: it would change unrelated code, would not
+   travel with the emitted type, and would not fix users' own OWC builds.
+7. **Add `...`/variadic handling in this fix.** Rejected. Variadic fn-pointer
+   types are parse-rejected (`parser.zig:1339-1343`), variadic stdcall is
+   sema-rejected (`semantic_analyzer.zig:6185-6189`), and variadic extern
+   prototypes use a separate header path. D22 changes only the convention token.
+
+### 4. Doc truth and required post-fix edits
+
+| Page | Current claim / truth gap | F6 disposition |
+|---|---|---|
+| `sf/docs/tech_docs/08_c89_emission.md:435` | Table says `fn_type` emits `typedef <ret> (<Z98_STDCALL >*<cname>)(<params>);` and shows only the stdcall token. It omits the bare/cdecl arm entirely. | Document `Z98_CDECL` on bare/cdecl fn-pointer typedefs, with `Z98_STDCALL` retained only for stdcall. |
+| `sf/docs/tech_docs/08_c89_emission.md:1553-1557` | Calling-convention paragraph says `emitFnPtrType` emits the `Z98_STDCALL` fn-pointer typedef (`FS_...`) and that `Z98_STDCALL` is the only convention macro. | Add the bare/cdecl `Z98_CDECL` typedef rule; keep the stdcall/use-site-cast description unchanged. |
+| `sf/docs/tech_docs/08_c89_emission.md:1464` | Support-file row lists `Z98_STDCALL` but not `Z98_CDECL`. | Add `Z98_CDECL` to the `zig_compat.h` description. |
+| `docs/reference/c89_emission.md:298` | **Stale/wrong:** “Custom calling conventions ... are currently ignored and fallback to the default `__cdecl` for MSVC 6.0.” Extern stdcall and fn-pointer conventions are implemented; bare fn-pointer typedefs now carry explicit cdecl. | Replace with the current extern/fn-pointer convention model and the explicit-cdecl C contract. |
+| `docs/design/C89_Codegen.md:520` | **Stale/wrong:** “Calling Convention: Defaults to `__cdecl`. Custom calling conventions are not supported.” | State that cdecl is the language default, stdcall is supported on extern/fn-pointer types, and fn-pointer typedefs spell the convention explicitly. |
+| `docs/sf/manuals/en/vol5-11-c-interop.html:265-283` | Shows only the `Z98_STDCALL` macro block and says Windows gets “the toolchain's own spelling”; it does not mention explicit cdecl on bare fn-pointer typedefs. | Add the `Z98_CDECL` macro block and note that a bare fn pointer is explicitly cdecl on every target (empty off Windows because cdecl is the platform default). |
+| `docs/sf/QUICK_REF.md:261-264` | The convention summary describes only `Z98_STDCALL` and says non-Windows stdcall emission is empty. | Add `Z98_CDECL` beside `Z98_STDCALL`; keep the existing stdcall statement. |
+| `docs/sf/manuals/en/vol3-11-talking-to-c.html:287-325` | Accurately explains cdecl as the C default and stdcall as Win32; it does not claim bare fn-pointer typedefs are already explicit. | No F6 edit required; the primary macro/manual edit is vol5-11. |
+| `docs/reference/Language_Spec_Z98.md:370,575` | Accurately says cdecl is the default and conventions are carried by `extern` strings / fn-pointer types; it makes no C-token claim. | No F6 edit required. |
+| `docs/reference/function_signatures_c89.md` | Contains no calling-convention or fn-pointer-token claim. | No F6 edit. |
+| `examples/torrent_example_defects.md:424-438`, fixture `NOTES.md` | Correctly records D22 as open and describes the expected explicit-cdecl contract. | Keep open in I6; close only after F6/operator evidence. Do not rewrite the durable repro in I6. |
+
+F6 must also keep the canonical support snapshot in sync:
+`sf/src/emit_support.zig` (hand-written bytes) and
+`sf/src/include/zig_compat.h` are checked byte-for-byte by
+`scripts/check_emit_support.sh`. The plan's Task 13 file list omits the canonical
+header; the frozen contract below adds it.
+
+### 5. Coverage: fixtures and gates that could move
+
+F6 must first change only the D22 gate row to the fixed contract, for example
+`run_emit|5 | contains "Z98_CDECL"`, and watch the unfixed compiler fail that
+emitted-C assertion. It must then require:
+
+- D22 builds and prints `5`; its emitted typedef becomes
+  `typedef int (Z98_CDECL *zT_DDF5E411_FP_int_int_int)(int, int);`; no stdcall
+  token appears on that typedef.
+- `callconv_default_cdecl_xmod` and `callconv_explicit_cdecl_xmod` keep their
+  exact stdout and build results.
+- `callconv_cdecl_fnptr_xmod` keeps `zT_1 = zF_..._z98_cdecl_probe;` with no
+  cast; only its bare typedef gains `Z98_CDECL`.
+- `callconv_mixed_fnptr_typedef_xmod` still emits exactly two typedefs: the
+  cdecl one gains `Z98_CDECL`, the stdcall one keeps `Z98_STDCALL`.
+- `callconv_stdcall_fnptr_xmod`, `callconv_stdcall_decl_xmod`,
+  `callconv_nonpub_stdcall_xmod` (its existing baseline reject unless fixed
+  elsewhere), and the z9gb stdcall ABI controls are unchanged.
+- `callconv_stdcall_variadic_green_xmod` still rejects with `error[3012]`;
+  `fn_varargs_unsupported` still emits `int printf(unsigned char*, ...);`
+  without a new fn-pointer typedef body or convention change.
+- `fnptr_opt_aggregate_*`, `typealias_fn_xmod`,
+  `emission_opt_fptr_wrap_xmod`, and all existing `callconv_*` fixtures retain
+  their expected outcomes.
+- Strict C89, warning-clean, Windows-compat, emit-support, and the complete
+  Common Battery Gate remain mandatory.
+
+### 6. Invariants
+
+- C89 emission only. No new language semantics, typedef name, ABI, runtime
+  helper, or libc dependency.
+- The parser, resolver, type registry, sema, lowering, and LIR stay unchanged.
+  In particular, cdecl remains the absence of `FN_FLAG_STDCALL`; do not add a
+  second convention bit or change `F_N_`/`F_P_`/`F_S_` names.
+- `Z98_STDCALL` bytes and expansion stay exactly as they are. The stdcall
+  branch of `emitFnPtrType` and `emitCallConv` are untouched. No change to
+  `callconv_stdcall_*`, `Z98_STDCALL` typedefs, use-site casts, or z9gb's
+  explicit stdcall workaround.
+- Only bare/cdecl fn-pointer typedefs emitted by `emitFnPtrType` gain the
+  `Z98_CDECL ` token. Function definitions and extern declarations keep using
+  `emitCallConv`; their cdecl output is unchanged.
+- Variadic rules are unchanged: no parser/sema rule changes, no `...` changes,
+  no variadic-fn-pointer support added.
+- Linux/GCC/mingw runtime behavior stays identical (same stdout, same calls);
+  the macro is empty off Windows because cdecl is the platform default there.
+  The emitted source still carries the `Z98_CDECL` token.
+- `callconv_cdecl_fnptr_xmod`'s value spelling, all existing typedef names,
+  corpus/frozen classifications, stdlib results, runtime goldens, example
+  outputs, and Windows import sets remain unchanged.
+- The only expected emitted-C movement outside the focused D22 case is the new
+  `Z98_CDECL` token on bare fn-pointer typedefs, the new support macro, and
+  the eight authoritative dump pins that contain such typedefs.
+
+### 7. Couplings and duplicate-fix risk
+
+- **D23:** shares `c89_emit.zig` only at the convention/call boundary. D23 is
+  the MinGW header-aware extern call/cast rule; a cdecl token cannot fix it and
+  F6 must not touch `emitCalleeExpr`, `FS_...` use-site casts, header
+  visibility, or `func_ref` name selection.
+- **D26/F4/F4b:** shares fn types and `c89_emit.zig`. F4 marks unannotated
+  module-const function values as function-pointer declarations; F4b handles
+  same-module extern-bodied aliases. D22 must not change fn-pointer-used
+  marking, alias naming, const-init, or extern-definition selection. Coordinate
+  only the final emitted typedef spelling.
+- **z9gb:** its dynarec uses explicit `extern "stdcall"` entries, `Z98_STDCALL`
+  typedefs, and callee-clean glue. That is a workaround, not a D22 fix. F6 must
+  leave it byte-identical; changing it would be a duplicate/conflicting fix.
+- **Variadic/header path:** variadic extern prototypes and D23 header calls do
+  not go through `emitFnPtrType`; keep them separate.
+- **Support macro:** `Z98_CDECL` must be added beside `Z98_STDCALL` without
+  reordering or changing the existing `Z98_ALIGN8`/`Z98_STDCALL` bytes.
+
+### 8. Frozen fix strategy for F6
+
+Product-code scope is `sf/src/c89_emit.zig`, `sf/src/emit_support.zig`, and the
+canonical snapshot `sf/src/include/zig_compat.h`. No parser, resolver, registry,
+sema, lowering, LIR, z9gb, fixture, or seed edit.
+
+1. Add `Z98_CDECL` to `emitZigCompatHSupport` (and the same bytes to
+   `sf/src/include/zig_compat.h`), mirroring the existing guard order:
+
+   ```c
+   #if !defined(_WIN32)
+   #define Z98_CDECL
+   #elif defined(_MSC_VER) || defined(__WATCOMC__)
+   #define Z98_CDECL __cdecl
+   #else
+   #define Z98_CDECL __attribute__((cdecl))
+   #endif
+   ```
+
+2. In `emitFnPtrType`, keep the stdcall branch exactly as it is and add the
+   cdecl else arm before the `*`:
+
+   ```zig
+   if ((fp.flags_packed & type_mod.FN_FLAG_STDCALL) != 0) {
+       ... "Z98_STDCALL " ...
+   } else {
+       ... "Z98_CDECL " ...
+   }
+   ```
+
+   This produces `typedef int (Z98_CDECL *name)(int, int);` for D22 while
+   leaving names, parameters, stdcall typedefs, and calls unchanged.
+
+3. Flip only D22's focused gate row to the fixed emitted-C contract and show
+   RED before the emitter edit, GREEN after it. Do not add or edit durable
+   fixtures; the existing repro is sufficient.
+4. Update the documentation pages listed in §4. Do not pre-document D22 as
+   fixed in the ledger or fixture `NOTES.md`; close those in the later closeout.
+5. Rebaseline the eight `gate_lower_depth.sh` dump pins as an explicitly
+   expected D22 emission change, or obtain an explicit operator ruling to
+   accept their movement. They cannot stay green by construction once the
+   token is emitted; any other pin/corpus/golden movement is STOP.
+6. Run D22, all `callconv_*` fixtures, variadic controls, z9gb ABI controls,
+   strict C89, emit-support, the eight pins, and the complete Common Battery
+   Gate before closeout. Obtain the operator OWC 1.9/Win98 result in §10.
+
+### 9. Battery forecast
+
+Intended emitted-C movement:
+
+- Every bare/cdecl fn-pointer typedef emitted by `emitFnPtrType` gains the
+  literal `Z98_CDECL ` token before `*`. In D22 that is the one
+  `zT_DDF5E411_FP_int_int_int` typedef (plus the other five generated bare
+  typedefs in the same dump).
+- `zig_compat.h` gains the new `Z98_CDECL` block. `Z98_STDCALL` and every
+  stdcall typedef/cast stay byte-identical.
+- All four authoritative `--dump-c89` pin programs contain generated bare
+  fn-pointer typedefs (mud_server, game_of_life, lisp_interpreter_curr,
+  json_parser), so the eight md5 pins will move. This is expected, not a
+  semantic regression; F6 must rebaseline or obtain the operator ruling.
+- No corpus classification, frozen-1124 row, stdlib result, runtime golden,
+  example stdout, Windows import set, or public ABI is expected to move.
+- Linux runtime is unchanged in behavior because `Z98_CDECL` is empty there;
+  the D22 program still prints `5`.
+
+Because `c89_emit.zig` changes, F6 records hop1/hop2/hop3 and requires
+hop2 == hop3. It then runs the focused checks, strict C89/warn-clean/Windows
+gates, full corpus/frozen comparison, eight pins, stdlib/crosscheck, emit
+support, closeout/goldens/example matrix, and the Win32/Win9x paths in the
+Common Battery Gate. OWC's intended blocker-to-pass movement is accepted only
+from the operator run.
+
+### 10. Extra I6 answers
+
+- **Exact token/spelling for OWC, MSVC 6, MinGW, and non-Windows?** OWC 1.9 and
+  MSVC 6 accept the keyword `__cdecl`; OWC also predefines `cdecl`/`_cdecl` as
+  aliases, but `__cdecl` is the explicit documented spelling. MinGW GCC uses
+  `__attribute__((cdecl))` (modern MinGW also predefines `__cdecl`, but GCC
+  3.4.2 should not rely on the macro). Non-Windows GCC uses an empty expansion
+  because cdecl is the platform default; the emitted source still carries the
+  `Z98_CDECL` token. This mirrors the existing `Z98_STDCALL` guard order.
+  Host evidence: the macro compiled under `gcc -m32` and
+  `i686-w64-mingw32-gcc` with `-std=c89 -pedantic-errors`; OWC/MSVC remain
+  operator evidence.
+- **Fix belongs in `emitFnPtrType`, a support macro, or the type registry?**
+  Primarily `emitFnPtrType`, with the spelling centralized in the support
+  `Z98_CDECL` macro (and its canonical `zig_compat.h` snapshot). No type
+  registry edit: cdecl is already encoded as the absence of stdcall.
+- **Does it affect stdcall, variadic, function definitions, or only bare
+  fn-pointer typedefs?** Only bare/cdecl fn-pointer typedefs emitted by
+  `emitFnPtrType`. The stdcall branch is unchanged. Function definitions and
+  extern declarations use `emitCallConv` and are unchanged. Variadic
+  fn-pointer types are parse-rejected; variadic stdcall is sema-rejected; and
+  the supported variadic extern path is a header prototype that does not use
+  `emitFnPtrType`. Do not add variadic handling in F6.
+- **What OWC/Win98 evidence is required, and what is the fallback?** Emit D22
+  with `-osw`, verify the typedef contains
+  `typedef int (Z98_CDECL *...)(int, int);`, transfer the complete output,
+  run `OWSETENV.BAT` + `build_owc_nocrt.bat`, and run the EXE on OWC 1.9/Win98.
+  Require compile/link rc 0 and stdout `5`, plus the `callconv_*`/z9gb ABI
+  controls. If the hardware leg is unavailable, F6/D22 cannot close: GCC,
+  mingw, and Wine are supporting only because they default to cdecl and cannot
+  exercise OWC's `__watcall` default. There is no alternative host authority.
+- **Rejected “rely on the default” and “model every C type” approaches?**
+  “Rely on the default” is the defect: OWC defaults to `__watcall`, so the
+  indirect call still uses the wrong ABI. “Model every C type” means adding a
+  cdecl bit/name and threading it through parser, resolver, registry, sema,
+  lowering, and LIR; it is unnecessary because cdecl is already the absence of
+  stdcall, and it would churn type identity, signature matching, names, and the
+  z9gb stdcall boundary. The support macro plus the emitter else-arm is the
+  minimal change at the first wrong state.
+
+## Closing verdict and frozen F6 contract
+
+**Verdict: GO for F6** under §8 and the limits below. The root is proven, the
+token spelling is documented by Open Watcom, and no evidence points to an
+upstream type-model defect. OWC signoff remains a required later gate.
+
+- Change only `sf/src/c89_emit.zig`, `sf/src/emit_support.zig`, and the
+  canonical `sf/src/include/zig_compat.h`: add `Z98_CDECL` and emit it as the
+  else arm of `emitFnPtrType`'s stdcall test. Do not add a registry convention
+  bit or touch parser/resolver/sema/lowering/LIR/std/seed.
+- Keep `Z98_STDCALL`, all stdcall typedefs/casts, `emitCallConv`, variadic
+  rules, function definitions, and the z9gb stdcall workaround byte-identical.
+- D22 must emit `typedef int (Z98_CDECL *zT_DDF5E411_FP_int_int_int)(int, int);`
+  and still print `5`. All `callconv_*` fixtures, variadic controls,
+  fnptr/aggregate fixtures, strict C89/warn-clean/Windows-compat gates,
+  emit-support, z9gb ABI controls, and the Common Battery Gate must stay green.
+- Flip only D22's gate to `run_emit 5 | contains "Z98_CDECL"` and demonstrate
+  RED→GREEN. Add/edit no durable fixture.
+- Update exactly the §4 documentation pages and keep the emitted/canonical
+  `zig_compat.h` byte-identical. Rebaseline the eight expected dump pins or
+  record the operator ruling; any other pin/corpus/golden/runtime/C movement is
+  STOP.
+- Operator must compile/link and run the `-osw` D22 output with OWC 1.9/Win98
+  and archive the logs before D22 closeout. GCC/mingw/Wine is supporting
+  evidence only. No “rely on the default”, registry-wide cdecl bit, hardcoded
+  token, target-only emission, or OWC build-flag workaround is authorized.
