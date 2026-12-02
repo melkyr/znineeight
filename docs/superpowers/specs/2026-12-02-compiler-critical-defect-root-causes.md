@@ -1624,3 +1624,362 @@ callconv behavior must simply remain unchanged.
   bytes move. Any additional movement is STOP. No `CIE_FN`-only workaround,
   global symbol/member promotion, seed rotation, public semantics change, or
   early ledger closeout is authorized.
+
+## I4a — same-module extern-bodied function aliases (D26 extension)
+
+**Verdict: GO for F4b, only under the frozen contract below.** This is a
+separate defect from D26/F4 and must not be merged into it. For the explicit
+pointer-annotated same-module alias the declaration type is already correct
+(`FP_...` or `FS_...`) and the typedef body exists. The first wrong produced
+state is the `CIE_FN` target name in `emitConstInitFnName`, which unconditionally
+mangles, while the function definition is emitted under its original C symbol.
+The unannotated cdecl alias additionally carries D26's bare declaration type, so
+F4b is sequenced after F4; on top of F4, target naming is the only remaining
+wrong state. The fix belongs in const-init function-name emission, using the
+existing extern-definition fact. It is not a sema, type, or linkage-metadata
+change. Same-module header-declared extern **declarations** remain outside F4b
+and keep the existing pinned mangled value shape.
+
+### Investigation baseline
+
+- Pre-task worktree HEAD/base for I4a:
+  `604245fad567c7728e3e0c630375de0c1008f982`.
+- Compiler: `/tmp/cdf_base/zig1_5_clean`, md5
+  `a2fc81055dc1cb7a67099fe3934d22ee` (seed v153 fixed point).
+- Commands ran from the worktree. All scratch sources, generated C, and
+  binaries are under `/tmp/i4a_604245fa/`; std-importing probes used
+  `-I sf/src`. No product source, durable fixture, seed, ledger, or unrelated
+  doc changed.
+- `bash scripts/compiler/gate_compiler_defects.sh /tmp/cdf_base/zig1_5_clean`
+  passed every current expectation, including D26 dump success followed by
+  build failure containing `expected ';'`.
+- Each probe ran:
+  `/tmp/cdf_base/zig1_5_clean -I sf/src -ffast --output-dir OUT main.zig`,
+  then the emitted `sh build_target.sh linux prog`.
+
+### 1. Shapes: failing input, controls, and adjacent variants
+
+The same-module shape is an `extern`-bodied definition plus a module `const`
+alias:
+
+```zig
+extern "cdecl" fn add(a: i32, b: i32) i32 { return a + b; }
+pub const add_alias = add;                    // unannotated
+pub const add_alias: fn(i32, i32) i32 = add;  // annotated
+```
+
+The generated definition is always the original C symbol (`int add(...)`), not
+the mangled `zF_..._add`. The explicit cdecl annotation emits a real pointer
+typedef and static initializer, but the target is still mangled:
+
+```c
+/* out/same_extern_cdecl_annotated/main_788A3F0B.c:2 */
+zT_DDF5E411_FP_int_int_int const zG_FC5B9CF3_add_alias =
+    (zT_DDF5E411_FP_int_int_int)zF_3B391274_add;
+/* out/same_extern_cdecl_annotated/main_788A3F0B.c:4 */
+int add(int a, int b) { return (int)(a + b); }
+```
+
+GCC fails only at the target: `'zF_3B391274_add' undeclared`. The stdcall
+explicit annotation is identical apart from the `FS_...` typedef and
+`Z98_STDCALL` definition; it also fails only at `zF_3B391274_add`. The
+unannotated cdecl shape emits the empty `FN_...` guard in addition to the
+mangled target, so it fails on both D26's missing pointer typedef and this
+naming defect. Unannotated stdcall already has the `FS_...` body (the registry
+auto-marks stdcall) and fails only on target naming.
+
+| Scratch case | Emitted target / definition | Result |
+|---|---|---|
+| `same_extern_cdecl_unannotated` | `(FN_int_int_int)zF_3B391274_add`; definition `add` | C build FAIL: empty `FN_` body + undeclared target |
+| `same_extern_cdecl_annotated` | `(FP_int_int_int)zF_3B391274_add`; definition `add` | C build FAIL: undeclared target only |
+| `same_stdcall_unannotated` | `(FS_int_int_int)zF_3B391274_add`; definition `Z98_STDCALL add` | C build FAIL: undeclared target only |
+| `same_stdcall_annotated` | `(FS_int_int_int)zF_3B391274_add`; definition `Z98_STDCALL add` | C build FAIL: undeclared target only |
+| `cross_extern_cdecl_annotated` (control) | runtime `zT_0 = add; zG_..._add_alias = zT_0;` | C build/run OK, prints `42` |
+| `cross_extern_cdecl_unannotated` | `(FN_int_int_int)zF_3B391274_add` | C build FAIL: D26 empty `FN_` body + undeclared target |
+| `header_extern_decl_annotated` (no body, with `@cInclude`) | `(FP_int_int_int)zF_3B391274_add` | C build FAIL: undeclared target |
+| `cross_header_extern_decl_annotated` (no body) | runtime `zT_0 = zF_3B391274_add;` | C build FAIL: undeclared mangled target (pinned `func_ref` declaration shape) |
+
+The cross-module extern-bodied annotated control proves the root is not extern
+ABI or cross-module transport: pointer-typed cross field values fall through to
+runtime lowering, whose `func_ref` path already uses the original symbol for an
+extern definition. The unannotated cross extern-bodied shape is first blocked by
+D26's bare declaration type, so it cannot isolate naming until F4 lands; the
+cross annotated control isolates it now.
+
+The direct controlling experiment is a scratch-only name substitution. Replace
+only `zF_3B391274_add` with `add` in the emitted annotated cdecl and stdcall
+sources (`/tmp/i4a_604245fa/manual_cdecl/`, `manual_stdcall/`); both then
+compile and run `42` with the existing `FP_`/`FS_` typedefs. This proves target
+naming alone blocks the annotated shapes. A same-module header-declared
+extern-with-`@cInclude` probe also compiles/runs `42` after the same target-only
+substitution when a C header/prototype supplies the declaration; that shape is
+not F4b acceptance because it is not extern-bodied.
+
+### 2. First wrong state, with file:line evidence
+
+Function definitions emit the original symbol for `extern` functions at
+`c89_emit.zig:2155-2160` and forward declarations do the same at `:2190-2198`.
+That is correct and is not changed.
+
+The CIE_FN classification records only `name_id` and `module_id`:
+
+- same-module function ident: `const_init_eval.zig:366-370`;
+- module-member function: `:377-384`;
+- module `const` copy path: `:423` and `:443`;
+- pointer-typed same-module ident: `:832-839`.
+
+It does not record whether the target is an extern definition, although the LIR
+function header already carries that fact (`lower.zig:15296-15302` sets
+`is_extern = 1` for a declaration without a body and `2` for a body-carrying
+definition). The first missing fact is therefore at the CIE_FN node boundary.
+The first **wrong emitted state** is nevertheless the target string:
+`emitConstInitFnName` (`c89_emit.zig:2716-2719`) always calls
+`nameManglerMangle`, and `emitConstInitValue` uses its result for CIE_FN at
+`:2903-2914`. The emitted declaration type and cast are correct for an
+annotated alias; only the symbol spelling is wrong.
+
+The already-correct analogue is `func_ref` name selection. The emitter
+precomputes the whole-unit extern-definition set from the 13-byte LIR function
+header (`ensureExternDefinitionSet`, `c89_emit.zig:2087-2112`) and emits the
+original name for a referenced extern definition (`:9204-9225`). That is why
+the cross-module annotated control is green. F4b needs the same fact in the
+const-init path, not a new semantic type.
+
+For unannotated cdecl, D26's first wrong persistent state is still the bare
+declaration `fn_type` persisted by sema/front-resolution. F4 repairs that. The
+stdcall unannotated probe is the falsifier: the `FS_...` typedef body already
+exists, yet the alias still fails solely because the CIE_FN target is mangled.
+Thus target naming is genuinely independent of the D26 declaration-type fix.
+
+Explicit pointer annotation still fails because annotation changes the declared
+pointer type and typedef, not the CIE_FN identifier spelling. The initializer
+still reaches `emitConstInitFnName`, which has no extern/original-name rule, so
+the C error shrinks from "unknown type name + undeclared target" to exactly
+"undeclared target". No cast can repair a symbol that does not exist.
+
+### 3. Root versus symptom; rejected symptom patches
+
+The root is the const-init target-name policy: CIE_FN is a C identifier
+reference, and an extern function definition's C identifier is its original
+source name. The fix belongs in const-init name emission using the existing
+extern-definition fact. Sema already has the correct declaration type for
+annotated aliases; F4 owns the unannotated type; the type registry already
+records `FnPayload.is_extern`; the LIR header already distinguishes declaration
+from definition. No new type or linkage metadata is required.
+
+Rejected alternatives:
+
+1. **CIE_FN cast-only or cast-removal patch.** Removing the cast leaves the
+   declaration/typedef and mangled target unchanged. Casting to a fabricated
+   pointer type also leaves the target mangled; the C symbol must change. For an
+   unannotated internal alias, marking/casting at `CIE_FN` could coincidentally
+   create a typedef body, but it leaves the semantic declaration bare (D26
+   unfixed), makes the emitter own value typing, misses the cross runtime path,
+   and cannot fix stdcall/original-name cases. This is the same rejected
+   `CIE_FN`-only workaround as D26 §3.
+2. **Change the function type or add an "original name" bit to the type
+   registry.** The type is not wrong and `FnPayload.is_extern` already carries
+   extern-ness; the missing distinction is declaration-vs-definition, which the
+   LIR header already carries. Duplicating it in the type system adds state for
+   no semantic benefit.
+3. **Change `func_ref` or remove the cdecl extern-declaration name pin.**
+   `func_ref` deliberately keeps cdecl extern **declaration** values mangled
+   (`b528db46`, `6433e0b8`); the `callconv_cdecl_fnptr_xmod` fixture pins that
+   shape. F4b must not alter it. Header-declared declaration aliases therefore
+   remain a separate known failure and are not claimed by F4b.
+4. **Change extern definitions to use mangled names.** That would break the C
+   ABI and every already-correct extern definition/header/call path.
+5. **Promote CIE_FN to the runtime lowering path for all same-module aliases.**
+   Unnecessary and broader than the defect; the existing static initializer is
+   valid once it names the original symbol. It also risks changing valid C bytes.
+
+### 4. Doc truth and required post-fix edits
+
+| Page | Current claim / truth gap | F4b disposition |
+|---|---|---|
+| `sf/docs/tech_docs/08_c89_emission.md:499-517` | Correctly states that an extern function definition uses the original name, but documents only signatures/forward declarations, not const-init function-value target naming. | Add the const-init rule: a `CIE_FN` initializer names an extern **definition** with its original C symbol and an internal function with its mangled name. State that cdecl extern declaration `func_ref` value mangling is unchanged. |
+| `docs/reference/Language_Spec_Z98.md:370` | Already says body-carrying `extern` definitions are emitted under the original symbol name; body-less `extern` is a declaration. | No edit: public semantics are already correct. |
+| `sf/docs/tech_docs/03_type_resolution.md:81,129` | Correctly documents `FnPayload.is_extern` and fn-pointer-used marking; the annotated declaration type is already correct. | No F4b edit. Do not describe a type-system change. |
+| `sf/docs/tech_docs/05_semantic_analysis.md` fn-pointer/alias sections | Describes signature matching and calls; no contradictory same-module extern alias claim. | No F4b edit; F4b is emitter-only. |
+| `sf/docs/tech_docs/07_lir_lowering.md` | LIR header/`is_extern` serialization is accurate; no lowering change is needed. | No F4b edit. |
+| `docs/reference/c89_emission.md`, `docs/reference/function_signatures_c89.md` | No function-value alias rule; not the owning page for this emitter spelling. | No F4b edit. |
+| `docs/sf/QUICK_REF.md`, `docs/sf/AGENTS.md`, README test counts | No same-module extern alias claim. | No F4b edit; no counts change. |
+| `examples/torrent_example_defects.md` and D26 `NOTES.md` | Record D26 and note the same-module extern extension separately. | Keep open; closeout records the extension only if F4b lands. Do not call the workaround intended behavior. |
+
+### 5. Coverage: fixtures and gates that could move
+
+Baseline focused evidence in this investigation:
+
+- `gate_compiler_defects.sh` passed all eight current rows; D26 still expects
+  build failure containing `expected ';'`.
+- The failing/control matrix in §1 is scratch-only under
+  `/tmp/i4a_604245fa/`; no durable fixture was touched.
+- The existing D26 durable pair is unchanged: alias build failure and wrapper
+  control green.
+- The existing focused controls that F4b must preserve are the D26 §5 set:
+  `typealias_fn_xmod`, `emission_opt_fptr_wrap_xmod`,
+  `fnptr_opt_aggregate_emit_xmod`, `fnptr_opt_aggregate_coerce_xmod`, the
+  `callconv_*` set (including the emission-only `callconv_cdecl_fnptr_xmod`
+  mangled value pin and `callconv_stdcall_fnptr_xmod` `FS_` cast), plus all
+  eight dump pins, stdlib, emit support, runtime goldens, and the example
+  matrix.
+- F4b should add one durable sibling repro for the extern-bodied same-module
+  alias (cdecl annotated/unannotated and stdcall annotated/unannotated) with a
+  run contract of `42`. I4a authorizes no durable fixture edit; F4b owns that
+  addition and its gate/count updates. Header-declared extern declaration
+  probes stay documented as known failures, not acceptance rows.
+
+### 6. Invariants
+
+- C89 only: keep the existing static `FP_`/`FS_` typedef plus constant
+  initializer. No new runtime helper, allocation, C99 construct, public
+  language rule, or ABI change.
+- Only the CIE_FN target string changes, and only for an extern **definition**:
+  original source interned name instead of `zF_...`. Internal functions,
+  header-declared extern declarations, and all `func_ref` values keep their
+  existing spellings.
+- Preserve params, returns, variadic flag, `FN_FLAG_STDCALL`, `FP_`/`FS_`
+  typedef bodies, stdcall casts, cdecl/default behavior, and the complete C
+  signature.
+- Explicit internals, cross-module extern-bodied annotated aliases, module
+  `var`, function locals, signature transport, wrapper control, and every
+  currently valid non-alias program remain byte-identical.
+- No sema, type-registry, const-init classification, lowering, front-resolution,
+  `func_ref`, extern declaration, `@cInclude`, D22/D23 call/cast, seed, ledger,
+  corpus/pin/golden, or counts change.
+
+### 7. Couplings and duplicate-fix risk
+
+- D26/F4 shares the unannotated same-module declaration type. F4 must land
+  first; F4b must not reimplement the `*fn` wrap/mark, and F4 must not claim
+  this extern-alias closure.
+- D22 shares fn-pointer typedef/cdecl spelling; D23 shares `FS_...` and extern
+  call handling. F4b must not touch `emitCalleeExpr`, `emitFunctionSignature`,
+  call emission, or header-aware extern calls.
+- `func_ref` cdecl extern declaration mangling is intentionally pinned by
+  `b528db46`/`6433e0b8`; do not "fix" it as part of F4b. Header-declared extern
+  aliases are a separate shape with their own declaration/header contract.
+- The CIE_FN cast site is shared with D26's rejected patch. Applying a name fix
+  there is not the same as casting/typing there; do not add typedef emission,
+  used-bit marking, or value-type inference to the emitter.
+
+### 8. Frozen fix strategy for F4b
+
+Product-code scope is **`sf/src/c89_emit.zig` only**, after F4.
+
+1. Add a module-qualified extern-definition lookup over the already-available
+   full fn-slot header range, using the same 13-byte header read as
+   `ensureExternDefinitionSet`: match `name_id` and `module_id`, and require
+   `(hdr[12] & 2) != 0` (the streamed `is_extern == 2` extern-definition bit;
+   `lower.zig:15296-15302`). Do not change `func_ref` or its helper semantics.
+2. In `emitConstInitFnName` (`c89_emit.zig:2716-2719`), if the referenced
+   function is that module's extern definition, return the interned original
+   `name_id`; otherwise keep the existing `nameManglerMangle` result. The caller
+   at `:2903-2914` continues to cast through the already-correct declaration
+   type.
+3. Do not edit `const_init_eval.zig`, `semantic_analyzer.zig`,
+   `type_registry.zig`, `lower.zig`, `front_resolution.zig`, or `func_ref`.
+   Do not add a CIE_FN bit, an unconditional typedef, an extern-call cast, or a
+   header-declaration name change.
+4. Tests: recreate the §1 probes under `/tmp`. With F4 present, same-module
+   cdecl annotated/unannotated and stdcall annotated/unannotated extern-bodied
+   aliases build/run `42`; cross extern-bodied annotated remains `42`; cross
+   unannotated follows the F4 runtime path and prints `42`; explicit internal,
+   signature-transport, module-var, and local controls stay green. The direct
+   name-substitution control already shows the annotated fix is target-only.
+   Header-declared declaration aliases remain expected failures and are not
+   acceptance evidence. Add the durable sibling repro and gate row described in
+   §5; do not edit the D26 fixture.
+5. Keep the pinned `callconv_cdecl_fnptr_xmod`/`callconv_stdcall_fnptr_xmod`
+   emission, all eight dump pins, and valid C bytes unchanged. Inspect emitted C
+   before/after for every §5 control.
+6. Run the complete Common Battery Gate (focused defects, full corpus/frozen
+   comparison, eight pins, stdlib/crosscheck, emit support, compiler gates,
+   closeout/goldens/example matrix, applicable Windows checks). Because
+   `c89_emit.zig` changes, record hop1/hop2/hop3 and the fixed-point result. Any
+   movement outside the intended extern-bodied alias rows is STOP; no
+   rebaseline.
+7. Update only `sf/docs/tech_docs/08_c89_emission.md` with §4's rule. Do not
+   edit the public language/reference semantics, counts, ledger, or D26 docs.
+   F4b does not rotate the seed; closeout records the extension separately.
+
+### 9. Battery forecast
+
+Intended movement is limited to the previously broken same-module extern-bodied
+alias probes (C build failure → successful run printing `42`, and for cdecl the
+empty `FN_...` body disappears once F4 supplies the pointer declaration). The
+cross-module extern-bodied annotated control and all D26 paths are unmoved.
+Valid C for internal aliases, explicit annotations, header-declared declaration
+aliases (still failing), `func_ref` emission, callconv pin fixtures, module-var,
+local, signature transport, and wrapper control should be byte-identical.
+
+No existing corpus class, frozen-1124 entry, stdlib result, eight-pin dump,
+emit-support check, runtime golden, example-matrix result, Windows import, or
+public C ABI is expected to move. Any existing extern-definition alias that
+newly becomes valid must be reported as an intended F4b mover with evidence;
+any other movement is STOP. Cross-module header-declared extern declaration
+aliases remain a separate pinned/known failure and are not green movers.
+
+### Extra I4a answers
+
+- **Is the first wrong state CIE_FN target naming, declaration type, or a later
+  emitter choice?** For the annotated shape, the declaration type is correct and
+  the first wrong produced state is CIE_FN target naming in
+  `emitConstInitFnName`; the classification drops the extern-definition fact,
+  but no earlier type is wrong. For unannotated cdecl, D26's bare declaration
+  type is wrong first; after F4 the remaining wrong state is the same target
+  naming. It is not a later emitter choice beyond the name: the cast/type path
+  is already correct.
+- **Why does explicit pointer annotation still fail?** It fixes only the
+  declaration/typedef; the initializer still classifies as CIE_FN and
+  `emitConstInitFnName` still mangles, so the C compiler sees an undeclared
+  `zF_...` target. Scratch replacement of just that target with `add` makes the
+  annotated cdecl and stdcall cases build/run `42`.
+- **Does the fix belong in const-init name emission, sema, or type/linkage
+  metadata?** Const-init name emission, using the existing extern-definition
+  fact. Sema and the type system are correct for annotated values; F4 owns the
+  unannotated declaration type; the LIR header already carries the
+  definition/declaration distinction. No new linkage metadata is needed.
+- **cdecl, stdcall, cross-module, header-declared externs?** cdecl and stdcall
+  extern-bodied definitions fail identically on the target and both are fixed
+  by the target-name rule; stdcall keeps its `FS_` typedef/cast. Cross-module
+  extern-bodied annotated values already work through `func_ref`'s
+  extern-definition original-name path; unannotated cross waits on F4. Same-
+  module header-declared extern declarations also currently mangle through
+  CIE_FN, but F4b is scoped to extern-bodied definitions; cross header-declared
+  declarations use `func_ref` and remain deliberately mangled/pinned. Both are
+  separate known failures, not F4b acceptance.
+- **Rejected emitter-cast-only patch?** A cast or cast removal cannot create the
+  original C symbol and leaves the type/declaration path unchanged. Marking or
+  casting at CIE_FN could accidentally produce valid C for an internal default
+  alias but would make the emitter own value typing, skip D26's semantic
+  declaration fix and cross runtime path, and fail stdcall/original-name cases.
+  The correct patch changes the referenced symbol name only.
+
+## Closing verdict and frozen F4b contract
+
+**Verdict: GO for F4b** under §8 and these limits. No STOP condition was found.
+
+- Implement only after F4. Change only `sf/src/c89_emit.zig`: in const-init
+  function-name emission, spell an extern **definition** target with its
+  original interned C name using the module-qualified streamed
+  `is_extern == 2` fact; keep every other CIE_FN target mangled. Make no sema,
+  type-registry, const-init-classification, lowering, front-resolution,
+  `func_ref`, extern-call, or header-declaration edit.
+- Same-module extern-bodied cdecl/stdcall annotated and unannotated aliases
+  build/run `42` after F4+F4b. Cross extern-bodied annotated stays `42`; cross
+  unannotated follows F4's runtime path. Explicit internal, signature
+  transport, module-var, local, wrapper, and every existing `typealias_fn_xmod`,
+  `callconv_*`, `emission_opt_fptr_wrap_xmod`, `fnptr_opt_aggregate_*`, D26, and
+  valid-C control keep their existing outcome and bytes.
+- Header-declared extern declarations are not claimed: same-module declaration
+  aliases remain on the existing mangled CIE_FN path, and cross declaration
+  values remain on the pinned `func_ref` mangled path. Do not change either
+  without a separate declaration/header contract.
+- Add the durable sibling extern-bodied alias repro with a `42` run gate; do not
+  edit D26. Update only `sf/docs/tech_docs/08_c89_emission.md`. Preserve every
+  pin, golden, stdlib/example result, count, seed, ledger, and ABI.
+- Run the full Common Battery Gate and record hop1/hop2/hop3. Any unexpected
+  corpus, pin, golden, runtime, import, or valid-C movement is STOP. No
+  rebaseline, seed rotation, public semantics change, `CIE_FN`-only cast
+  workaround, or merge into D26/F4 is authorized.
