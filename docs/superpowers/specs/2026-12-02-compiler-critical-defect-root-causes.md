@@ -2155,10 +2155,12 @@ Rejected alternatives:
    conflates that tree with C's storage placeholder and risks teaching other
    consumers that `[0]T` has an element. The physical exception belongs only in
    the C emitter; no `const_init_eval.zig` edit is needed.
-4. **Drop the initializer or use a runtime assignment.** Rejected. File-scope C
-   `const` still needs a valid initializer, and runtime assignment to that
-   object is not the existing rodata model. Moving this case to `.bss` /
-   `__module_init` would be an unrelated linkage and byte-emission change.
+4. **Drop the initializer or move it to runtime/`.bss` initialization.**
+   Rejected as a Z98 representation change, not because C89 forbids it. C89
+   permits a tentative definition with static zero initialization. Z98
+   deliberately classifies this initializer as explicit const-init rodata;
+   dropping it or moving it to `.bss` / `__module_init` would change the
+   established const-init, linkage, and byte-emission model for no D28 reason.
 5. **Write a flat textual `0` without type-directed zero emission.** Although C
    brace elision can make `{ 0 }` work for a struct element, F5 must produce the
    explicit scalar/aggregate forms already supported by the const-init zero
@@ -2195,8 +2197,8 @@ emitted-C assertion. It must then require:
 - The nested live-copy C retains the same `while (_i < sizeof(copy))` form and
   source/destination types. Only the global initializer line changes.
 - `parsergap_zeroarr_slice_xmod`, `stdlib_ptrslice_ok_xmod`, and
-  `stdlib_ptrarray_for_ok_xmod` retain the exact outputs in §1. The latter two
-  are frozen-1124 entries and must have zero classification movement.
+  `stdlib_ptrarray_for_ok_xmod` retain the exact outputs in §1. All three are
+  frozen-1124 entries and must have zero classification movement.
 - `gate_const_rodata.sh` stays green. `stdlib_const_rodata_xmod` and
   `const_rodata_xmod_xmod` keep their outputs and byte-identical C/H, proving
   factoring the existing `CIE_ZERO` spelling does not churn nonzero aggregates.
