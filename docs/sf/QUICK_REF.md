@@ -486,7 +486,7 @@ This is the command that reproduces the 8-pin table below (the retired
 - `mud_server` server stdout: `66c8f0abb926cca7baf9a0d1692ab318` / client bytes: `93147d0f0bbd983a9d844fea8b7a6fa7` (canonical session via `demo/session.sh`, rc 0)
 - `scripts/closeout/verify_upgraded.sh` runs the whole battery and prints `CLOSEOUT OK` (A1-A5, B1-B7) on success.
 
-**8-pin table (current; seed v153 rotation — unchanged because the added audio/px modules are not imported by these programs and the changed gfx modules are not on their import paths).** Measured with the seed-built compiler from the repo
+**8-pin table (current; seed v153 rotation — unchanged because the v152-added audio/px modules are not imported by these programs and the changed gfx modules are not on their import paths).** Measured with the seed-built compiler from the repo
 root with relative entry paths:
 `<seed-built zig1_5_clean> <mode> --dump-c89 <ENTRY> | md5sum`. Pin values are
 **compiler-build dependent**; compare only same-build runs.

@@ -59,7 +59,7 @@ console prelude-guard rotation moved it to `a2fc8105…`, the v152 stdlib
 paint/present rotation updated the `lib/` payload to 69 std files, and the v153
 stdlib paint/present non-565 GDI fix rotation keeps that fixed point unchanged
 while carrying the fixed gfx std modules), the 4-program emission gate
-is unchanged at the v153 seed lib (the added audio/px modules are not imported
+is unchanged at the v153 seed lib (the v152-added audio/px modules are not imported
 by these programs, the changed gfx modules are not on their import paths, and
 all 8 pins are unchanged; see
 [Determinism](#determinism)), and the maintained
