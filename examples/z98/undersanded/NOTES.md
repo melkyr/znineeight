@@ -5183,3 +5183,28 @@ commit `a642144e` is not amended; the fix is a new commit.
   BI_RGB BGRX bottom-up DIB (two `u32` stores per iteration plus an odd tail)
   and presents 1:1 with `SetDIBitsToDevice`, falling back to `StretchDIBits`.
   No seed rotation in this follow-up; that is a separate closeout step.
+
+## Stdlib paint/present non-565 GDI fix rotation — seed v153 (2026-12-02)
+
+- **Gate/runner.** Closeout compiler `/tmp/pxfix_close/zig1_5_clean` md5
+  `a2fc81055dc1cb7a67099fe3934d22ee` (hop1 == hop2, fixed point unchanged).
+  Full gate: `STDLIB GATE OK` (377/0 fixtures, 10/0 crosscheck). Direct
+  consumers: `DIRECT_CONSUMERS PASS`, 7/7 (tier_gfx 28/0, tier_edit 38/0,
+  tier_edit_gui 68/0; px_core_test/art_test/perf_test/px_test PASS;
+  `art_fight_checksum=0x8e103355`).
+- **Seed v153.** Rotated 2026-12-02 at packaging base HEAD `69c75571`; archive
+  md5 `bf5bb7eba01b86cb561f6a96af46da91`; Win9x zip md5
+  `1424ad18abcde358e023d3656bf88e9d`; `gen/` 48 `.c` + 49 `.h`
+  (12,953,676 bytes); `lib/` 69 std files; `lib/manifest.md5` md5
+  `aca9e7cd3938ac6994a979c68d4e5f95`; fixed point unchanged at
+  `a2fc81055dc1cb7a67099fe3934d22ee`; reason
+  `stdlib paint/present non-565 GDI fix`.
+- **R6 / full lib check.** The archive and Win9x zip `lib/` each contain
+  exactly the current `sf/src/std*.zig` set (69 files, all byte-identical).
+  The four gfx files are byte-identical: `std_gfx.zig`
+  (`6ba7ac557955750e36ad942a4049df57`), `std_gfx_pal.zig`
+  (`11a5265e2b98856753eafd8a6c252d93`), `std_gfx_px.zig`
+  (`8028c96643add979879081455235bf07`), `std_gfx_px_core.zig`
+  (`98cf731617bedb3d38148d1a37c72b96`).
+- **Pins.** All 8 emission pins re-measured unchanged (the changed gfx
+  modules are not on the four programs' import paths).

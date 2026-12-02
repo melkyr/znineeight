@@ -30,31 +30,34 @@ zig0 is retired and the old zig0 cycle (`sf/scripts/build_release.sh`,
 the build path or gate on it. Rebuild from the committed seed with the recipe
 in the next section; that is the only supported path.
 
-### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-02 — seed v152]
+### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-02 — seed v153]
 
 **Seed location + contents:** the committed rotating seeds are
 `release/seed/zig1-seed.tgz` (Linux/gcc canonical fixed point) and
 `release/seed/zig1_seed_w9.zip` (Win9x companion) — both git-tracked;
 provenance + rotation history in `release/seed/CHANGELOG.md`, full recipes +
-current md5s in the archive's `zig1-seed/SEED_README.txt` and the v152 CHANGELOG entry.
+current md5s in the archive's `zig1-seed/SEED_README.txt` and the v153 CHANGELOG entry.
 
-**Current seed: v152** (rotated 2026-12-02 for the stdlib paint/present
-closeout; packaging base HEAD `5032fc1d`). Archived binary md5
+**Current seed: v153** (rotated 2026-12-02 for the stdlib paint/present
+non-565 GDI fix; packaging base HEAD `69c75571`). Archived binary md5
 (= fixed point) `a2fc81055dc1cb7a67099fe3934d22ee`; archive md5
-`a3a6af0c319677cef3da10f9e32893f6`; Win9x zip md5
-`dd0b3ab6f11335283fdfb3f6efdb78c8`; `gen/` 48 `.c` + 49 `.h` (12,953,676
+`bf5bb7eba01b86cb561f6a96af46da91`; Win9x zip md5
+`1424ad18abcde358e023d3656bf88e9d`; `gen/` 48 `.c` + 49 `.h` (12,953,676
 bytes); `lib/` **69** std `.zig` (`std.zig` + 68 `std_*.zig`) plus
 `lib/manifest.md5` (per-file std attribution pin, manifest md5
-`a0e77db16ab7ef9cb4623fc81bed8247`; now includes `std_audio.zig`,
-`std_audio_core.zig`, `std_gfx_px.zig`, and `std_gfx_px_core.zig`, which the
-stale 65-name archive list previously omitted).
-A rebuild from the committed v152 archive is two-hop
+`aca9e7cd3938ac6994a979c68d4e5f95`; includes `std_audio.zig`,
+`std_audio_core.zig`, `std_gfx_px.zig`, and `std_gfx_px_core.zig`).
+A rebuild from the committed v153 archive is two-hop
 **hop1 == hop2 == `a2fc8105…`**. The compiler source is **`-fsafe`-clean**.
-v152 is the stdlib paint/present rotation: `scripts/seed/archive_seed.sh` now
-packages every current `sf/src/std*.zig` dynamically in `LC_ALL=C` sorted
-order, so the archive `lib/` grows from 65 to 69 files and carries the updated
-gfx modules. The compiler source is unchanged, so the fixed point did not move
+v153 is the stdlib paint/present non-565 GDI fix rotation: it restores the
+format gate (DD only for a 565 primary, GDI otherwise) and carries the
+optimized `pxGdiPresent565` 565 -> 32bpp BGRX DIB path in the gfx std
+modules. The compiler source is unchanged, so the fixed point did not move
 (`a2fc8105…`) and all 8 emission pins are unchanged.
+v152 (now superseded) was the stdlib paint/present rotation:
+`scripts/seed/archive_seed.sh` packages every current `sf/src/std*.zig`
+dynamically in `LC_ALL=C` sorted order, so the archive `lib/` grew from 65 to
+69 files and carried the updated gfx modules.
 v151 (now superseded) was the Windows console prelude-guard rotation: it
 supersedes v150 (which was cut before the Task 3b-H prelude-guard fix) and
 carries the `c89_emit` console prelude macro guards for console+`std_net`
@@ -108,7 +111,7 @@ module set — 48 `.c` + 49 `.h`, including `zig_special_types.h`; the emitted
 runtime/support sources are NOT in `gen/`), top-level `c_exit.c`, `runtime/`
 (the emitted 6: `zig_compat.h`, `zig_runtime.h`, `zig_special_types.h`,
 `zig_runtime.c`, `zig_pal.c`, `zig_nocrt.c` — NO `net_prelude.h`), `lib/` (the
-tracked seed archive **v152 carries the full 69 std `.zig`** = `std.zig` plus
+tracked seed archive **v153 carries the full 69 std `.zig`** = `std.zig` plus
 68 `std_*.zig`; `scripts/seed/build_from_seed.sh` and `archive_seed.sh` install
 the current `sf/src` set into the produced compiler's `lib/` and the archive;
 `archive_seed.sh` packages every current `sf/src/std*.zig` dynamically in
@@ -483,7 +486,7 @@ This is the command that reproduces the 8-pin table below (the retired
 - `mud_server` server stdout: `66c8f0abb926cca7baf9a0d1692ab318` / client bytes: `93147d0f0bbd983a9d844fea8b7a6fa7` (canonical session via `demo/session.sh`, rc 0)
 - `scripts/closeout/verify_upgraded.sh` runs the whole battery and prints `CLOSEOUT OK` (A1-A5, B1-B7) on success.
 
-**8-pin table (current; seed v152 rotation — unchanged because the added audio/px modules are not imported by these programs and the changed gfx modules are not on their import paths).** Measured with the seed-built compiler from the repo
+**8-pin table (current; seed v153 rotation — unchanged because the added audio/px modules are not imported by these programs and the changed gfx modules are not on their import paths).** Measured with the seed-built compiler from the repo
 root with relative entry paths:
 `<seed-built zig1_5_clean> <mode> --dump-c89 <ENTRY> | md5sum`. Pin values are
 **compiler-build dependent**; compare only same-build runs.
