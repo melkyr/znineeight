@@ -49,6 +49,9 @@ pub const GlyphFont = struct {
 
 pub const PxWork = struct {
     fill_span_rows: u32,
+    // Reserved, always zero: pxCoreFill has no per-pixel fallback body; a
+    // 0/1-pixel head or odd tail stored with storePixel still counts as a span
+    // row. Expected zeros in spec §10.6 are frozen.
     fill_pixel_rows: u32,
     blit_copy_rows: u32,
     blit_scan_rows: u32,
@@ -513,6 +516,10 @@ fn rectMerge(a: PxRect, b: PxRect) PxRect {
     return PxRect{ .x = x0, .y = y0, .w = x1 - x0, .h = y1 - y0 };
 }
 
+// Spec §10.2 seed-then-merge: place every valid input up to `out.len`
+// (merging deferred while seeding), then merge touching pairs and repeat until
+// stable. Overflow inputs merge into an existing group or collapse to one full
+// rect. Pure; no counters.
 pub fn pxCoreCoalesceRects(rects: []const PxRect, out: []PxRect,
     full_w: i32, full_h: i32) i32 {
     if (out.len == 0) return 0;

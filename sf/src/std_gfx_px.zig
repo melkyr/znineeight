@@ -75,6 +75,9 @@ fn bind(s: *core.GfxState, pst: *pal.State, surface: *void, owned: bool, w: u32,
     s.unlocked_logged = false;
     s.present_failed_logged = false;
     g_fallback_logged = false;
+    // One-time backend evidence on process stdout, the same stream cell's
+    // pal.logLine uses (logLine is a thin io.write wrapper); collectors read
+    // stdout for both. Keep this exactly once per bind.
     if (!s.fallback) io.write("gfxPx: backend=ddraw\n");
 }
 

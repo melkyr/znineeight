@@ -39,6 +39,8 @@ const SWP_FRAMECHANGED: u32 = 0x0020;
 const WM_DESTROY: u32 = 0x0002;
 const WM_CLOSE: u32 = 0x0010;
 const WM_QUIT: u32 = 0x0012;
+const WM_PAINT: u32 = 0x000F;
+const WM_ERASEBKGND: u32 = 0x0014;
 const WM_KEYDOWN: u32 = 0x0100;
 const WM_KEYUP: u32 = 0x0101;
 const WM_CHAR: u32 = 0x0102;
@@ -593,6 +595,7 @@ pub extern "stdcall" fn PostMessageA(hwnd: *void, msg: u32, wparam: u32, lparam:
 pub extern "stdcall" fn MsgWaitForMultipleObjectsEx(n_count: u32, handles: *void, timeout: u32, mask: u32, flags: u32) u32;
 pub extern "stdcall" fn GetKeyState(vk: i32) i16;
 pub extern "stdcall" fn GetClientRect(hwnd: *void, rc: *void) i32;
+pub extern "stdcall" fn GetUpdateRect(hwnd: *void, rc: *void, erase: i32) i32;
 pub extern "stdcall" fn ClientToScreen(hwnd: *void, pt: *void) i32;
 pub extern "stdcall" fn AdjustWindowRect(rc: *void, style: u32, menu: i32) i32;
 pub extern "stdcall" fn SetWindowPos(hwnd: *void, after: *void, x: i32, y: i32, w: i32, h: i32, flags: u32) i32;
@@ -716,6 +719,8 @@ pub const Work = struct {
     text_runs: u32,
     text_uploads: u32,
     text_glyph_blits: u32,
+    // Reserved, always zero: the run compositor carries the background inside
+    // its DIB and the per-glyph fallback emits no separate background fill.
     text_bg_fills: u32,
 };
 
@@ -2355,6 +2360,19 @@ pub fn pollEvent(st: *State, raw: *RawEvent) bool {
     var msg: Msg = undefined;
     while (PeekMessageA(@ptrCast(*void, &msg), nullVoid(), 0, 0, PM_REMOVE) != 0) {
         const m = msg.message;
+        // Occlusion/uncover: WM_PAINT (and WM_ERASEBKGND) mean part of the
+        // client was invalidated. If the update rect is non-empty, force the
+        // next present so a clean-frame skip cannot leave a stale window.
+        // Checked before dispatch, because DefWindowProc validates the region.
+        if (m == WM_PAINT or m == WM_ERASEBKGND) {
+            var ur: Rect = undefined;
+            if (GetUpdateRect(st.hwnd, @ptrCast(*void, &ur), 0) != 0) {
+                st.present_forced = true;
+            }
+            _ = TranslateMessage(@ptrCast(*const void, &msg));
+            _ = DispatchMessageA(@ptrCast(*const void, &msg));
+            continue;
+        }
         if (m == WM_CHAR) {
             if (st.pending) {
                 zeroRaw(raw);

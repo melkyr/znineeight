@@ -411,7 +411,9 @@ else
         # run upload with zero per-glyph blits/background fills, and the grid
         # must match the atlas-less fallback path byte-for-byte.
         TEXT_LOG="$SHOT_DIR/text.log"
-        ( cd "$SHOT_DIR" && timeout 90 wine "$EXE" --text-test ) >"$TEXT_LOG" 2>&1
+        # Normal run must not inherit the fallback switch from the caller.
+        ( cd "$SHOT_DIR" && unset Z98_GFX_FORCE_TEXT_FALLBACK && \
+            timeout 90 wine "$EXE" --text-test ) >"$TEXT_LOG" 2>&1
         TEXT_RC=$?
         TEXT_OK=1
         grep -qx 'TEXT_TEST OK' "$TEXT_LOG" || TEXT_OK=0
