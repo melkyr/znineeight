@@ -373,10 +373,10 @@ fi
 # this fixture at 8 MB (measured: 115 terms OK, 118 SEGV; its pre-Task-2
 # `lowerExpr` costs ~70 KB/level). 64 MB is the script's established
 # baseline-ref stack (16/32 MB measured working too; all three agree byte for
-# byte). C6_REF_MD5 is the recorded reference: re-derived 2026-11-09 from
-# $GATE_BASELINE_ZIG1 at 64 MB for the Phase 3.5 Task 12 re-baseline (new and
-# baseline agree; the pre-Phase-3.5 value was 5cd515cd…), stable across runs.
-C6_REF_MD5="cdbb8746c4468252aaf1df1c589fc4d2"
+# byte). C6_REF_MD5 is the recorded reference: re-derived from the v153
+# fixed-point baseline ($GATE_BASELINE_ZIG1 at 64 MB; new and baseline agree),
+# stable across runs.
+C6_REF_MD5="cbf49fb97ee52ff06ee75a45ce3d8ee6"
 BASE_ZIG1="${GATE_BASELINE_ZIG1:-/tmp/lowerfix_t2base/zig1_5_clean}"
 if [ ! -x "$BASE_ZIG1" ]; then
     echo "case 6: md5 SKIP (md5 comparisons require GATE_BASELINE_ZIG1=<path to baseline zig1_5_clean>)"
