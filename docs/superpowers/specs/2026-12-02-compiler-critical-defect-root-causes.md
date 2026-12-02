@@ -2014,3 +2014,349 @@ aliases remain a separate pinned/known failure and are not green movers.
   corpus, pin, golden, runtime, import, or valid-C movement is STOP. No
   rebaseline, seed rotation, public semantics change, `CIE_FN`-only cast
   workaround, or merge into D26/F4 is authorized.
+
+## D28 — zero-length array const initializers
+
+**Verdict: GO for F5, only under the frozen contract below.** Neither the
+zero-child const tree nor the `[1]` C typedef is wrong. They are the correct
+logical and physical sides of the existing zero-length-array model. The first
+wrong state is the emitted C initializer: `emitConstInitAgg` emits no item for
+the one physical C slot, producing an empty initializer list. F5 belongs in
+`c89_emit.zig` only. It must emit one type-directed zero for that slot while
+leaving logical length, slicing, copies, and the typedef clamp unchanged.
+`const_init_eval.zig` needs no edit. Host GCC/mingw candidate evidence is green;
+OWC 1.9 acceptance remains an explicit operator-hardware gate, not a host-side
+claim.
+
+### Investigation baseline
+
+- Worktree HEAD/BASE for I5: `ec5876a4d6c553ffbac06d87f6ec9dee50275e5d`.
+- Compiler: `/tmp/cdf_base/zig1_5_clean`, md5
+  `a2fc81055dc1cb7a67099fe3934d22ee` (seed v153 fixed point).
+- Commands ran from the worktree with `-I sf/src`. Generated C, binaries, and
+  scratch sources are under `/tmp/d28_i5_ec5876a4/`; no product source, durable
+  fixture, seed, or ledger changed. Only scratch generated C was edited for the
+  candidate-initializer controlling experiment.
+- Each baseline probe used
+  `/tmp/cdf_base/zig1_5_clean -I sf/src -ffast --output-dir OUT main.zig`,
+  followed by `sh OUT/build_target.sh linux OUT/prog` and `OUT/prog`.
+- `bash scripts/compiler/gate_compiler_defects.sh /tmp/cdf_base/zig1_5_clean`
+  passed all current expectations, including D28 stdout `0` and emitted-C
+  `contains "{  }"`.
+- `bash scripts/compiler/gate_const_rodata.sh /tmp/cdf_base/zig1_5_clean`
+  printed `CONST_RODATA GATE OK`.
+
+### 1. Shapes: failing input, controls, and adjacent variants
+
+The durable input is `repro/mi_matrix/zero_len_array_init_xmod/main.zig`:
+`pub const EMPTY = [0]Row{}`, where `Row` has two `i32` fields. Its GCC build
+returns 0 and prints `0`, but the emitted pair is exactly:
+
+```c
+/* durable/zig_special_types.h:1134-1137 */
+typedef zT_A698B51B_Row zT_356D5354_Arr_zT_A698B51B_Row[1];
+
+/* durable/main_CF4B1EF1.c:2 */
+zT_356D5354_Arr_zT_A698B51B_Row const zG_0F47254E_EMPTY = {  };
+```
+
+Scalar-element and independent struct-element scratch probes isolate the two
+initializer shapes. Both print array length, `EMPTY[0..0].len`, local-copy
+length, and frontend `@sizeOf([0]T)`:
+
+| Shape | Baseline typedef / initializer | GCC runtime |
+|---|---|---|
+| `pub const EMPTY = [0]i32{}` | `typedef int zT_ABBEA9B9_Arr_int_0[1];` / `= {  };` (`scalar/zig_special_types.h:109`, `scalar/main_A758EB8C.c:2`) | `0 0 0 0` |
+| `pub const EMPTY = [0]Row{}` | `typedef Row Arr_Row[1];` / `= {  };` (`struct/zig_special_types.h:1140`, `struct/main_8F72915B.c:2`) | `0 0 0 0` |
+| `pub const EMPTY = [0][2]i32{}` plus live local copy | outer typedef `[1]` / `= {  };` (`nested_copy/zig_special_types.h:1145`, `main_48BFD30D.c:2`) | `0 0 0` |
+| `p[0..0]`, then slice the resulting `*[0]i32` | `typedef int zT_ABBEA9B9_Arr_int_0[1];`, no global const initializer (`pointer_slice/zig_special_types.h:1052`, `main_CEBCAF68.c:24-33`) | `0 0 0` |
+
+The nested live-copy probe is important for the storage contract. Its current C
+contains `while (_i < sizeof(copy))` and byte-copies the clamped source storage
+at `nested_copy/main_48BFD30D.c:13-19`. The frontend still prints `@sizeOf` 0,
+and both logical lengths are 0. Thus an initializer-only repair does not have
+to choose between logical size and the existing physical `sizeof` copy model:
+it changes neither.
+
+Existing adjacent controls were also run at baseline:
+
+- `parsergap_zeroarr_slice_xmod` prints `0` (with its two existing warning[3033]
+  diagnostics).
+- `stdlib_ptrslice_ok_xmod` prints
+  `lens=0 1 0 v=42 sl0=42 c=42 vv=7 pa1=20 pas1=20 dv=42 mp=20`.
+- `stdlib_ptrarray_for_ok_xmod` prints
+  `42 0 0 60 63 66 60 31 0 14 40 10`.
+- `stdlib_const_rodata_xmod` prints `7 12 8 1786 4 5 22`;
+  `const_rodata_xmod_xmod` prints `79`. Their generated C/H md5s are recorded
+  in the I5 report for post-F5 byte comparison.
+- A tracked-source search for direct `[0]T{...}` literals found only the durable
+  D28 case. Other in-tree zero-length arrays are undefined local storage or
+  `*[0]T` pointer-slice results, which do not take this const-init path.
+
+For the controlling experiment, only the scratch generated C initializer was
+changed. The selected forms were `{ 0 }` for scalar `i32`, `{ { 0 } }` for
+struct `Row`, and `{ { 0 } }` for the array element of the nested case. With no
+typedef, runtime, or other C change, all three passed GCC and mingw full builds,
+`gcc`/`i686-w64-mingw32-gcc -m32 -std=c89 -pedantic-errors` compilation of the
+edited module, and runtime with unchanged stdout (`0`, `0 0 0 0`, and `0 0 0`).
+The mingw executables also printed the same outputs under Wine. This proves the
+candidate and isolates the initializer as the defect; it is not OWC evidence.
+
+### 2. First wrong state, with file:line evidence
+
+The frontend type is correct. `typeRegistryGetOrCreateArray` stores the exact
+length and computes `arr_size = elem_ty.size * length` at
+`sf/src/type_registry.zig:942-976`; array completion repeats that rule at
+`:864-877`, and `type_resolver.zig:379-384` agrees. Length and frontend size are
+therefore both 0, matching the probes.
+
+The zero-child aggregate is also correct. In `classifyAgg`,
+`const_init_eval.zig:489-515` sets `want = ap.length`, classifies at most `want`
+children, and calls `tableFinishAgg(..., want)`. For D28, `want == 0`, the loop
+at `:500-512` executes zero times, and `:514` records `child_count == 0`. That
+is the faithful backend-neutral value tree for `[0]T{}`; it must not be
+rewritten into a one-element logical array.
+
+The `[1]` clamp is the intentional physical C model. `emitArrayType` reads the
+same `ap.length` but selects `decl_len = 1` only when it is zero at
+`c89_emit.zig:1733-1749`, specifically `:1745`. The emitted typedef is valid
+C89 and supplies addressable storage for the existing pointer/slice and
+`sizeof`-copy paths. The clamp does not alter `ap.length`.
+
+**The first wrong state is therefore the emitted initializer in
+`emitConstInitAgg`.** It writes `{ ` at `c89_emit.zig:2923-2924`; the array
+branch at `:2926-2931` iterates `nd.child_count`, so D28 emits no element; the
+common close at `:3025-3026` writes ` }`. Global const emission reaches this
+function through `emitConstInitValue` at `:3091` after writing the declaration
+and `= ` at `:3085-3090`. The result is the invalid empty list `{  }` beside a
+valid one-element C typedef. No earlier pass has produced a wrong type, tree,
+or storage declaration.
+
+### 3. Root versus symptom; rejected symptom patches
+
+The root is a C-representation mismatch local to const-init emission: logical
+array length 0 correctly produces zero tree children, while physical C storage
+length 1 requires at least one initializer item for OWC's C89 parser. The fix
+must supply a zero value for the physical slot at the emission boundary. The
+scratch candidate experiment changes exactly that state and no other.
+
+Rejected alternatives:
+
+1. **Remove the clamp / emit `typedef T Arr[0];`.** Rejected. A zero-length C
+   array is not valid C89 and is not an OWC 1.9 fallback. It also changes the
+   established physical `sizeof` and nested-byte-copy behavior, pointer/slice
+   storage, and every zero-length C declaration rather than repairing only the
+   bad initializer.
+2. **Change semantic length 0 to 1.** Rejected. That would make `.len`,
+   `@sizeOf`, bounds checks, iteration, and slicing observably wrong and would
+   violate the public language contract.
+3. **Synthesize one child in `classifyAgg`.** Rejected. The const tree describes
+   logical values and is shared by value-copy classification. A fake child
+   conflates that tree with C's storage placeholder and risks teaching other
+   consumers that `[0]T` has an element. The physical exception belongs only in
+   the C emitter; no `const_init_eval.zig` edit is needed.
+4. **Drop the initializer or use a runtime assignment.** Rejected. File-scope C
+   `const` still needs a valid initializer, and runtime assignment to that
+   object is not the existing rodata model. Moving this case to `.bss` /
+   `__module_init` would be an unrelated linkage and byte-emission change.
+5. **Write a flat textual `0` without type-directed zero emission.** Although C
+   brace elision can make `{ 0 }` work for a struct element, F5 must produce the
+   explicit scalar/aggregate forms already supported by the const-init zero
+   policy: `{ 0 }` for scalar elements and `{ { 0 } }` for aggregate elements.
+   This handles nested arrays/structs without duplicating a second zero-value
+   rule or relying on fixture-specific layout.
+6. **Keep the example-only `[1]T{zero}` + `[0..0]` workaround.** Rejected as a
+   compiler fix. It changes source programs and leaves valid `[0]T{}` broken.
+
+### 4. Doc truth and required post-fix edits
+
+| Page | Current claim / truth gap | F5 disposition |
+|---|---|---|
+| `sf/docs/tech_docs/05_semantic_analysis.md:783` | Correctly says a `*[0]T` keeps frontend length 0 while its C typedef clamps to `[1]`; it does not state the direct `[0]T{}` const-init consequence. | Extend the note to distinguish the unchanged logical length from the C storage placeholder and its one zero initializer. No semantic rule changes. |
+| `sf/docs/tech_docs/08_c89_emission.md:430` | **Incomplete/wrong for N=0:** the table says every array typedef is `[<len>]`, but actual emission clamps zero to `[1]`. The page does not document the zero-child aggregate emission rule. | Document `max(1,N)` only for the C typedef and the separate const-init rule: zero logical children, one type-directed C zero for the physical slot. Include scalar `{ 0 }` and aggregate `{ { 0 } }`; nonzero output stays unchanged. |
+| `docs/reference/Language_Spec_Z98.md:35` | Accurately documents the pointer-slice `*[0]T` clamp, `.len == 0`, and index rejection; §1.4 documents legal empty slices but has no direct `[0]T` C-storage note. | Add the same direct-array C-model note: `[0]T` remains logical length 0, empty slicing stays unchanged, and C uses one zero-initialized storage slot. Public semantics do not change. |
+| `docs/sf/manuals/en/vol4-03-pointers.html:358-360` | Accurate pointer-specific clamp note; it does not claim empty const initializers are valid. | **No F5 edit.** Avoid duplicating the general direct-array rule in a pointer-only page. |
+| `docs/reference/c89_emission.md:137-151` | General positional global-initializer description is true but does not discuss the zero-length storage exception. | **No F5 edit** under the authorized file bound; the general positional rule remains true. F5's precise implementation contract belongs in tech doc 08 and the public C-model note in the language spec. |
+| `docs/sf/QUICK_REF.md`, `docs/sf/AGENTS.md` | No D28 const-init contract or affected current count. | No edit; counts do not change in I5/F5. |
+| `examples/torrent_example_defects.md:799-876`, fixture `NOTES.md`, and D28 index README | Accurately record current `{  }` emission, GCC/mingw acceptance, recorded OWC rejection, and example workaround. | Keep open and unchanged in F5. Closeout records resolution; do not edit durable fixture prose or describe the workaround as intended language behavior. |
+
+### 5. Coverage: fixtures and gates that could move
+
+F5 must first change only the D28 gate row to
+`run_emit|0 | not_contains "{  }"` and watch the unfixed compiler fail that
+emitted-C assertion. It must then require:
+
+- Durable struct-element D28 builds and prints `0`; its typedef remains `[1]`,
+  its initializer becomes `{ { 0 } }`, and no empty `{  }` remains.
+- The scratch scalar-element probe builds and prints `0 0 0 0` with initializer
+  `{ 0 }`. The independent struct probe and nested-array probe retain their
+  exact baseline outputs. These are scratch checks; I5 authorizes no durable
+  fixture addition or edit.
+- The nested live-copy C retains the same `while (_i < sizeof(copy))` form and
+  source/destination types. Only the global initializer line changes.
+- `parsergap_zeroarr_slice_xmod`, `stdlib_ptrslice_ok_xmod`, and
+  `stdlib_ptrarray_for_ok_xmod` retain the exact outputs in §1. The latter two
+  are frozen-1124 entries and must have zero classification movement.
+- `gate_const_rodata.sh` stays green. `stdlib_const_rodata_xmod` and
+  `const_rodata_xmod_xmod` keep their outputs and byte-identical C/H, proving
+  factoring the existing `CIE_ZERO` spelling does not churn nonzero aggregates.
+- GCC and mingw full builds run the durable, scalar, struct, and nested cases.
+  Strict C89 compile checks cover both scalar and aggregate candidate forms.
+- The complete Common Battery Gate remains mandatory after F5. Compile-only
+  corpus classification cannot prove that the physical initializer matches the
+  clamp; emitted-C assertions and runtime slices/copies are both required.
+
+### 6. Invariants
+
+- C89 only; no zero-length C array, VLA, compound literal, new runtime helper,
+  allocation, public ABI change, or semantic rejection.
+- `ap.length`, frontend `@sizeOf`, `.len`, comptime/runtime bounds, and slice
+  lengths stay exactly as they are. `[0]T{}` has zero logical elements and
+  `[0..0]` stays empty.
+- `emitArrayType` keeps the existing `[1]` storage clamp. The const tree keeps
+  zero children. Only the C initializer gains a placeholder zero for the
+  physical slot.
+- Scalar-element output is `{ 0 }`; struct/array aggregate-element output is
+  `{ { 0 } }`. All nonzero arrays and every existing `CIE_ZERO` consumer retain
+  byte-identical spelling.
+- Existing scalar loop bounds and nested `sizeof(destination)` copies remain
+  unchanged. In particular, the nested zero-length probe continues to copy the
+  existing clamped storage; F5 does not introduce a second copy policy.
+- Global const linkage, rodata classification, pointer/slice storage, runtime
+  output, Windows import sets, all eight dump pins, runtime goldens, and example
+  behavior remain unchanged.
+- No seed rotation, corpus/frozen-anchor/pin/golden rebaseline, durable fixture
+  edit, ledger closeout, or change to D16-D26 behavior.
+
+### 7. Couplings and duplicate-fix risk
+
+D17/D25 share array-copy helpers and the zero-length signed-index guard, but
+they own value transport, not static const-init. F5 must not edit those loops;
+the nested `sizeof` probe is the non-regression boundary. D24 can reach static
+const-init after semantic materialization, but its expected-type root is
+separate and no D24 code or classification changes here.
+
+D26/F4b share `emitConstInitValue` and `c89_emit.zig`; their function-value
+naming/type rules are unrelated to the array arm. D22/D23 share the file only
+for convention/call spelling. F5 must not touch signatures, calls, function
+initializers, or global declaration linkage.
+
+The one deliberate shared-code coupling is the existing `CIE_ZERO` rendering at
+`c89_emit.zig:2745-2765`. Factoring that type-directed zero into a helper for
+reuse by the zero-length array arm must be byte-neutral for all current
+`CIE_ZERO` callers. `const_init_eval.zig` must not grow a parallel physical-zero
+rule.
+
+### 8. Frozen fix strategy for F5
+
+Product-code scope is **`sf/src/c89_emit.zig` only**. The anticipated
+`const_init_eval.zig` edit is unnecessary and unauthorized by this
+investigation.
+
+1. Factor the existing type-directed `CIE_ZERO` spelling into a small emitter
+   helper (or an equivalent shared local path) that emits `0` for scalar types
+   and `{ 0 }` for aggregate types. Route the existing `CIE_ZERO` arm through it
+   without changing any current output.
+2. In the array arm of `emitConstInitAgg`, when `ap.length == 0` and the
+   invariant `nd.child_count == 0` holds, emit that zero once for `ap.elem`
+   between the existing outer braces. Otherwise retain the existing child loop
+   exactly. This produces `{ 0 }` for scalar elements and `{ { 0 } }` for struct
+   or array elements, including copied/nested zero-length const trees.
+3. Do not change `emitArrayType`, semantic array length/size, const-init
+   classification, slicing, runtime array copies, global declarations, or any
+   non-array aggregate arm.
+4. Flip only D28's focused gate expectation to runtime `0` plus
+   `not_contains "{  }"`; show RED before the emitter edit and GREEN after it.
+   Run every baseline and scratch check in §5 and require nonzero const-init C
+   to remain byte-identical.
+5. Update exactly `sf/docs/tech_docs/05_semantic_analysis.md`,
+   `sf/docs/tech_docs/08_c89_emission.md`, and
+   `docs/reference/Language_Spec_Z98.md` as listed in §4. Do not edit the
+   pointer manual, general C89 reference, fixture, ledger, counts, or seed.
+6. Obtain the operator OWC 1.9 result in §10 before closeout. GCC/mingw/Wine
+   results do not substitute for it.
+
+This changes the first wrong emitted state and nothing upstream. It is a
+structural C-storage rule, not a fixture special case.
+
+### 9. Battery forecast
+
+Intended emitted-C movement is limited to zero-length array const initializers:
+the durable corpus fixture changes `{  }` to `{ { 0 } }`, and equivalent scalar
+or nested scratch shapes change to their corresponding one-zero forms. D28
+remains classification `OK`, prints `0`, and keeps its `[1]` typedef. No
+nonzero const initializer changes.
+
+No corpus classification, frozen-1124 row, stdlib/crosscheck result, eight-pin
+dump, emit-support file, runtime golden, example-matrix result, Windows import,
+or public ABI is expected to move. `parsergap_zeroarr_slice_xmod` and the two
+pointer-slice fixtures keep their exact outputs; all existing nonzero const
+rodata C stays byte-identical. Any other empty-initializer class, corpus row,
+pin, golden, runtime result, or valid-C diff is STOP, not a rebaseline.
+
+Because `c89_emit.zig` changes, F5 records hop1/hop2/hop3 and requires
+hop2 == hop3. It then runs the focused checks, strict C89 and const-rodata
+checks, full corpus/frozen comparison, eight pins, stdlib/crosscheck, emit
+support, all compiler gates, closeout/goldens/example matrix, and the
+Win32/Win9x paths in the Common Battery Gate. OWC's intended blocker-to-pass
+movement is accepted only from the operator run.
+
+### 10. Extra I5 answers
+
+- **First wrong state: zero-child aggregate or `[1]` clamp?** Neither. Both are
+  correct for their respective logical/physical models. The first wrong state
+  is `emitConstInitAgg` emitting zero items for a one-slot C array at
+  `c89_emit.zig:2923-2931,3025-3026`.
+- **Exact C initializer for scalar and struct elements under OWC 1.9?** The F5
+  contract is `{ 0 }` for `[0]i32{}` (C storage `int[1]`) and `{ { 0 } }` for
+  `[0]Row{}` (C storage `Row[1]`); nested aggregate elements likewise use
+  `{ { 0 } }`. These forms passed strict host C89 GCC/mingw checks. Actual OWC
+  1.9 acceptance is still to be measured by the operator and is not inferred.
+- **Can the fix preserve logical length 0, slicing, `sizeof` copies, and `[1]`
+  storage?** Yes. The initializer-only rule does not touch any of them. The
+  probes show logical length/frontend size 0, empty slices, and the unchanged
+  nested C `sizeof(copy)` loop alongside the clamped typedef.
+- **What OWC evidence exists, and what must the operator run?** Available
+  target evidence is the recorded OpenWatcom 1.9 diagnostic
+  `Error! Initializer list cannot be empty` in the D28 ledger and fixture NOTES.
+  No raw candidate-acceptance log exists, and neither `wcc386` nor `owcc` is
+  installed on this host. After F5, emit the durable struct case and the scalar
+  scratch case with `-osw`, inspect for `{ { 0 } }` / `{ 0 }` and no `{  }`,
+  transfer each complete output directory, run `C:\WATCOM\OWSETENV.BAT`, then
+  `build_owc_nocrt.bat` (or the emitted `build_owc.bat` alias), and run the EXE
+  on the OWC/Win98 authority. Require compile/link rc 0 and stdout `0` for the
+  durable case and `0 0 0 0` for the scalar case. Archive the exact compiler
+  output and run logs for closeout.
+- **Rejected typedef-length change?** Removing `decl_len`'s zero-to-one clamp
+  and emitting `[0]` is rejected: it is invalid C89, does not provide the
+  existing physical storage, and would perturb pointer/slice and
+  `sizeof`-based copies across every zero-length array instead of fixing the
+  one bad initializer.
+
+## Closing verdict and frozen F5 contract
+
+**Verdict: GO for F5** under §8 and the limits below. No evidence contradicts
+the known root. OWC signoff is a required later gate, not a reason to guess at a
+different root now.
+
+- Change only `sf/src/c89_emit.zig`: reuse the existing type-directed zero
+  spelling and emit one zero for `ap.elem` when a zero-length const array has
+  zero children. Keep the zero-child tree and `[1]` typedef. Make no
+  `const_init_eval.zig`, sema, lowering, typedef-length, copy, linkage, or
+  non-array aggregate change.
+- Require scalar `{ 0 }` and struct/nested `{ { 0 } }`; durable D28 prints `0`
+  with no `{  }`. Scalar/struct/nested/slice/`sizeof` scratch probes retain the
+  exact §1 outputs and storage forms. Existing nonzero const-init output and
+  every `CIE_ZERO` caller stay byte-identical.
+- Flip only D28's gate to `run_emit 0 | not_contains "{  }"` and demonstrate
+  RED→GREEN. Add/edit no durable fixture. Run GCC, mingw, Wine smoke, strict
+  C89, pointer-slice controls, const-rodata controls, and the full Common
+  Battery Gate. Any additional corpus/pin/golden/runtime/C movement is STOP.
+- Update exactly `05_semantic_analysis.md`, `08_c89_emission.md`, and
+  `Language_Spec_Z98.md`; make no pointer-manual, general-reference, fixture,
+  ledger, count, or seed edit in F5.
+- Operator must compile/link and run both struct- and scalar-element `-osw`
+  outputs with OWC 1.9 and archive the logs before D28 closeout. GCC/mingw/Wine
+  is supporting evidence only. No `[0]` typedef, semantic length change,
+  synthetic const-tree child, source workaround, rebaseline, or seed rotation is
+  authorized.
