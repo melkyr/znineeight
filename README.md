@@ -637,10 +637,10 @@ Runtime safety defaults to `-fsafe`. The compiler self-build passes `-ffast`, so
 ## Minimal Distribution
 To build a Z98 program on a target machine you need:
 1. **`zig1`** (or `zig1_w32.exe`) — the self-hosted compiler binary.
-2. **The std modules** — the shipped `lib/` set is **65 files**: `std.zig` plus 64
+2. **The std modules** — the shipped `lib/` set is **69 files**: `std.zig` plus 68
    `std_*.zig`. `std.zig` re-exports the 17 core modules (`io`, `fmt`, `arena`, `str`,
    `mem`, `math`, `debug`, `net`, `async`, `bits`, `os`, `time`, `page`, `gpa`,
-   `pool`, `buf`, `fold`); the by-path modules (38 public + 9 `*_pal` companions) are the same inventory documented
+   `pool`, `buf`, `fold`); the by-path modules (**51** = 42 public/core + 9 `*_pal` companions) are the same inventory documented
    under [Standard Library](#standard-library) above
    (linux: in a `lib/` dir beside the binary; windows: on the `-I` search path).
 3. **Runtime sources & headers** — emitted into the program's output dir by `zig1 -o <dir>`
