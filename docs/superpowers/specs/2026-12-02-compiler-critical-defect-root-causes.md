@@ -8,10 +8,13 @@ and fix contracts only; it does not pre-document unreleased behavior as fixed.
 
 **Verdict: GO for F1, only under the frozen contract below.** The store and
 address-of failures reproduce at the same overly narrow address-path gate. A
-simple gate-only change is **not** sufficient for address-of: the existing
-indexed-base address arm has a separate pointer-to-array arithmetic hazard that
-F1 must not reuse for the new nested-field case. The narrow field-chain
-extension below avoids both that hazard and unrelated D5/D7.3 emission changes.
+simple gate-only change is **not** sufficient for address-of: a recovered
+`*[N]T` base has a separate pointer-to-array arithmetic hazard. The operator
+approved folding the adjacent pre-existing `&backing[i].peer_id[1]` shape into
+F1. The frozen contract below therefore combines the narrow nested-field
+extension for D18 with an explicit `load_index{decay=1}` selection for that
+recovered element address, while leaving every other D5/D7.3 store/copy arm
+byte-identical.
 
 ### Investigation baseline
 
@@ -43,6 +46,7 @@ build script:
 | Scratch `const p: *i32 = &s.exp.hold[i]; p.* = 0` | 0 / 0 | `1 0`, expected `0 0` | `address_of/address_of_8AE33029.c:25-30` |
 | Scratch local `var s: State; s.exp.hold[i] = 0` | 0 / 0 | `1 0`, expected `0 0` | `local_nested/local_nested_76D0E2C6.c:72-74` |
 | Scratch explicit `a: *[4]i32 = &s.exp.hold; p = &a.*[i]` control | 0 / 0 | `0 0` | `address_of_control/address_of_control_BA416433.c:18-20,29-32` |
+| Scratch `const p: *u8 = &backing[i].peer_id[1]` (approved indexed base) | 0 / 0 | `0`, expected `11` | `address_of_d5/address_of_d5_797B75B5.c:23-29` |
 
 The durable store's wrong C is:
 
@@ -65,10 +69,10 @@ p = zT_9;
 The working explicit pointer-to-array control proves the required existing C89
 mechanism: `zT_2 = &s->exp; zT_3 = &zT_2->hold; zT_10 = &(*a)[i];`.
 
-An additional adjacent probe, `&backing[i].peer_id[1]`, was run to test the
-pre-existing D5 address arm rather than the new D18 no-index field-chain case.
-It currently builds with an incompatible-pointer warning and prints `0` rather
-than `11`:
+The adjacent probe `&backing[i].peer_id[1]` tests an already-enabled indexed
+base rather than the D18 no-index field-chain case. It builds with an
+incompatible-pointer warning, prints `0` rather than the required `11`, and is
+now part of the operator-approved D18/F1 scope:
 
 ```c
 zT_5 = zG_49D8D4BE_backing + i;
@@ -77,8 +81,14 @@ zT_7 = 1;
 zT_8 = zT_6 + zT_7;          /* wrong scaling for an element address */
 ```
 
-This is evidence against reusing that arm unchanged for D18 address-of. It is
-not the D18 first wrong state and is not authorization for a broader D5 fix.
+The first wrong state for this shape is in `lowerIndexElemAddr` around
+`sf/src/lower.zig:5853-5879`: the recovered `base_override` is `*[N]T`, but the
+base node resolves to the decayed element pointer, so the `use_li` test at
+`:5853-5870` stays false and `:5877-5879` selects `BIN_ADD`. That scales the
+pointer-to-array instead of selecting `load_index{decay=1}` for the `[N]T`
+element address; the bad pointer type then surfaces as the incompatible-pointer
+warning downstream. The approved fix is bounded to this recovered
+element-address selection; it is not a broad D5 rewrite.
 
 ### 2. First wrong state, with file:line evidence
 
@@ -118,11 +128,21 @@ condition for taking an array-field lvalue by address. Thus the gate at
 first wrong **decision**, not a downstream symptom. The value temporary is the
 first wrong **state/IR** caused by that decision.
 
+For the approved indexed-base shape there is a second, independent first wrong
+state: inside `lowerIndexElemAddr`, a base that is already a recovered `*[N]T`
+does not force the array-element form. When the recovered `base_override` is
+`*[N]T` but the base node resolves to the decayed element pointer, the `use_li`
+test at `sf/src/lower.zig:5853-5870` stays false and `:5877-5879` selects
+`BIN_ADD`, scaling the array pointer. The correct state is
+`load_index{decay=1}` (`&(*base)[idx]`).
+
 The proposed fix changes the decision before any value temporary exists:
 `d5IndexAssignArrayType` recovers `[4]i32`, `lowerLValueAddr` recursively emits
 `addr_of_field` for `exp` and `hold`, and the final store/address operation uses
 that original-object pointer. The explicit `*Exp` and `*[4]i32` source controls
-show both halves working today.
+show both halves working today. The same `load_index{decay=1}` requirement
+applies to the approved indexed-base address-of shape; the nested-field force
+alone does not cover it.
 
 Rejected alternatives:
 
@@ -136,8 +156,9 @@ Rejected alternatives:
    In `lowerIndexElemAddr`, a `*[N]T` `base_override` selects `BIN_ADD` at
    `lower.zig:5877-5879` whenever sema's field-access type is the decayed
    element pointer rather than array/pointer-to-array (`:5853-5870`). The
-   adjacent `&backing[i].peer_id[1]` probe demonstrates the resulting wrong
-   scaling and output. D18's new address-of path must explicitly request
+   approved `&backing[i].peer_id[1]` shape demonstrates the resulting wrong
+   scaling and output. Both D18's new nested-field address-of path and the
+   recovered `*[N]T` element address must explicitly select
    `load_index{decay=1}` instead.
 3. **Always compose every lvalue base by address.** Rejected as unnecessary and
    contrary to the D5 byte-identity contract at
@@ -149,13 +170,13 @@ Rejected alternatives:
 
 | Page | Current claim / truth gap | F1 disposition |
 |---|---|---|
-| `sf/docs/tech_docs/07_lir_lowering.md:297` | `lowerIndexElemAddr` signature omits the existing `base_override` parameter; its rule does not cover a forced array-element address for a recovered nested field array. | Update the complete signature and rule, including the new explicit force mode and why it is restricted to D18's no-index nested-field chain. |
-| Same file `:435-441`, `:463-480` | Plain index assignment and address-of are described as the shared value/helper path without the D5-only gate or the D18 nested-field exception. | Document original-object address composition for `outer.inner.arr[i]` in both store and address-of, and the required `load_index{decay=1}` result. |
+| `sf/docs/tech_docs/07_lir_lowering.md:297` | `lowerIndexElemAddr` signature omits the existing `base_override` parameter; its rule does not cover a forced array-element address for a recovered nested field array or a recovered `*[N]T` indexed base. | Update the complete signature and rule, including the new explicit force mode, the recovered `*[N]T` element-address selection, and why the scope is bounded to D18 plus that approved shape. |
+| Same file `:435-441`, `:463-480` | Plain index assignment and address-of are described as the shared value/helper path without the D5-only gate or the D18 nested-field exception. | Document original-object address composition for `outer.inner.arr[i]` in both store and address-of, and the required `load_index{decay=1}` result for nested fields and recovered `*[N]T` indexed bases. |
 | `sf/docs/tech_docs/08_c89_emission.md:866-873`, `:898-911` | The emitter forms are accurate, but the historical D5 statement that no-index local-aggregate field bases keep the value path becomes overbroad once D18 is fixed. | Keep `.assign_index`/`load_index` documentation emitter-focused; qualify the value-path statement as single-field/no-nested-field bases and record the D18 lowering source of `(*base)[idx]` / `&(*base)[idx]`. No emitter code change is needed. |
 | `docs/reference/c89_emission.md:49-54` | The strategy says complex lvalues are addressed and assigned through a pointer; D18 currently violates that strategy. | No F1 edit: this is general strategy, not a lowering/interface contract. The fix brings D18 into conformance; do not expand F1's authorized file set. |
 | `docs/reference/Language_Spec_Z98.md:67` | Runtime indexing and `-fsafe` checks are specified, with no temporary-write workaround. | No edit: public indexing semantics do not change. F1 must preserve the static/dynamic checks described here. |
 | `docs/sf/QUICK_REF.md`, `docs/sf/AGENTS.md` | No D18 lvalue-lowering contract or workaround is documented. | No edit; counts do not change in I1/F1. |
-| `examples/torrent_example_defects.md:222-298` and repro `NOTES.md` | Accurately record the current open defect and `1 0` behavior. | Do not close or rewrite them in F1; final status is closeout-only. F1 may add the confirmed `address_of.zig` durable sibling. |
+| `examples/torrent_example_defects.md:222-298` and repro `NOTES.md` | Accurately record the current open defect and `1 0` behavior. | Do not close or rewrite them in F1; final status is closeout-only. F1 may add the confirmed `address_of.zig` and `indexed_base_address_of.zig` durable siblings. |
 
 ### 5. Coverage: fixtures and gates that could move
 
@@ -175,6 +196,8 @@ The following were run at baseline and are the focused non-regression set:
 - D18 `control_pointer.zig` remains `0 0`; the whole-struct initializer in
   `main.zig` remains valid. The local nested scratch shape is an additional
   focused check, not a new durable fixture requirement.
+- New durable `indexed_base_address_of.zig` prints `11` with no
+  incompatible-pointer warning; the old shape must move from `0` to `11`.
 - `scripts/compiler/gate_compiler_defects.sh` and
   `scripts/compiler/gate_lower_depth.sh` are green at baseline. The latter's
   four programs × two modes supply the eight pins listed in §12 below.
@@ -187,31 +210,37 @@ stdout and emitted-C inspection are mandatory.
 - C89 only; reuse `.addr_of_field`, `.assign_index`, and
   `load_index{decay=1}`. No new runtime support, C99 construct, heap allocation,
   public language rule, or emitter special case.
-- The indexed store and address-of must evaluate the original base and index
-  once, address the original object, and preserve `-fsafe` checks through the
-  shared `lowerIndexElemAddr`/`emitSafeCheckIndex` path.
+- The nested-field indexed store and address-of, and the recovered `*[N]T`
+  indexed-base element address, must evaluate the original base and index once,
+  address the original object, and preserve `-fsafe` checks through the shared
+  `lowerIndexElemAddr`/`emitSafeCheckIndex` path.
 - Existing single-field local/pointer array decay, D5 root-index checks, D7.3
-  slice copy/reject behavior, tuple handling, and pointer-to-array row handling
-  remain unchanged.
-- D5/D7.3 runtime results and emitted C stay byte-identical; all eight dump
-  pins, five runtime goldens, example matrix, stdlib, emit support, frozen-1124,
-  and unrelated corpus classes stay unchanged.
+  slice copy/reject behavior, and tuple handling remain unchanged;
+  pointer-to-array row handling changes only for the approved recovered `*[N]T`
+  element-address selection.
+- Existing D5/D7.3 store/copy runtime results and emitted C stay byte-identical;
+  the only intended movement is the previously broken indexed-base address-of
+  shape (`0` → `11`). All eight dump pins, five runtime goldens, example matrix,
+  stdlib, emit support, frozen-1124, and unrelated corpus classes stay
+  unchanged.
 - No seed rotation, rebaseline, public API change, or D16/D19/D20/D21 behavior
   change.
 
 ### 7. Couplings and duplicate-fix risk
 
 D18 shares the D5 address-selection helpers and `lowerLValueAddr` with D5 and
-D7.3. The coupling requires one narrow predicate and careful preservation of
-the existing `hasIndex` branch. D7.3's slice-expression assignment/copy logic is
-not the D18 root and must not be edited. D17/D24/D25 involve array value
-transport/materialization, not lvalue identity, and need no duplicate D18 work.
+D7.3. The coupling requires one narrow nested-field predicate and careful
+preservation of the existing `hasIndex` branch. D7.3's slice-expression
+assignment/copy logic is not the D18 root and must not be edited. D17/D24/D25
+involve array value transport/materialization, not lvalue identity, and need no
+duplicate D18 work.
 
-The adjacent indexed-base address-of probe exposes a pre-existing hazard in the
-old D5 branch (`lowerIndexElemAddr` choosing `BIN_ADD` for a recovered
-pointer-to-array). F1 must neither route D18 through that behavior nor broadly
-rewrite/rebaseline the old branch under this defect. Any unexpected movement in
-that branch is a STOP for separate investigation, not a silent extra fix.
+The approved indexed-base address-of shape also touches the old D5 address arm:
+`lowerIndexElemAddr` chooses `BIN_ADD` for a recovered pointer-to-array. F1 must
+correct exactly that recovered `*[N]T` element-address selection to
+`load_index{decay=1}` while preserving every existing D5/D7.3 store/copy arm.
+This is the full approved scope. Any additional D5/D7.3 movement is a STOP for
+separate investigation, not a silent extra fix.
 
 ### 8. Frozen fix strategy for F1
 
@@ -230,32 +259,45 @@ Only `sf/src/lower.zig` is needed for product code:
    nested-field chain with **no** index. Existing callers pass false. When set
    for the recovered `*[N]T` override, select `load_index{decay=1}` rather than
    `BIN_ADD`; retain the same index lowering and `emitSafeCheckIndex` call.
-4. Do not change `c89_emit.zig`: `emitBaseIdxAccess` already emits
+4. For the approved indexed-base address-of shape, select
+   `load_index{decay=1}` whenever a recovered `*[N]T` base is being addressed
+   as an element, instead of the current `BIN_ADD` at
+   `lower.zig:5877-5879`. This is the same element-address result as step 3,
+   not a broad rewrite of the D5 address arm. Existing D5/D7.3 store/copy
+   shapes must emit byte-identical C.
+5. Do not change `c89_emit.zig`: `emitBaseIdxAccess` already emits
    `(*base)[idx] = src` and `&(*base)[idx]` at `c89_emit.zig:239-242,258-270`.
-5. Add `repro/compiler_defects/D18_nested_array_field_store/address_of.zig`
+6. Add `repro/compiler_defects/D18_nested_array_field_store/address_of.zig`
    using the confirmed `&s.exp.hold[i]` + `p.* = 0` shape. Change the D18 gate
    expectation to `0 0` and add the address-of run case with the same expected
-   stdout. Show both RED before the lower change and GREEN after it.
-6. Update only the two authorized tech-doc pages listed in §4. Do not close the
+   stdout. Also add
+   `repro/compiler_defects/D18_nested_array_field_store/indexed_base_address_of.zig`
+   for `&backing[i].peer_id[1]` with expected stdout `11` and no
+   incompatible-pointer warning. Show all three RED before the lower change and
+   GREEN after it.
+7. Update only the two authorized tech-doc pages listed in §4. Do not close the
    ledger entry before closeout.
 
-This is a field-chain extension, not a broad lvalue rewrite. It changes the
-first wrong decision, avoids the old indexed-base address-of hazard, and leaves
-the existing D5/D7.3 routes intact.
+This is a nested-field extension plus one bounded element-address correction,
+not a broad lvalue rewrite. It changes the first wrong decisions and leaves all
+other D5/D7.3 routes byte-identical.
 
 ### 9. Battery forecast
 
 Intended movement is limited to the off-corpus D18 durable store and new
-address-of sibling: both `1 0` → `0 0`, with no by-value `Exp` temporary in the
-reset/address path. The compiler fixed point moves normally because
-`lower.zig` changes; F1 must record hop1/hop2/hop3 and require hop2 == hop3.
+address-of sibling (`1 0` → `0 0`) and the approved indexed-base address-of
+shape (`0` → `11`, with no incompatible-pointer warning), with no by-value `Exp`
+temporary in the reset/address path. The compiler fixed point moves normally
+because `lower.zig` changes; F1 must record hop1/hop2/hop3 and require
+hop2 == hop3.
 
-No corpus classification, frozen-1124 entry, D5/D7.3 fixture, eight-pin dump,
-stdlib/crosscheck, emit-support check, runtime golden, example matrix result,
-or Windows import/ABI result is expected to move. The new durable sibling is
-off-corpus and does not change corpus totals. Any other class/pin/golden
-movement, any D5/D7.3 C diff, or any change to the pre-existing indexed-base
-address-of path is STOP; no rebaseline is authorized.
+No corpus classification, frozen-1124 entry, existing D5/D7.3 fixture, eight-pin
+dump, stdlib/crosscheck, emit-support check, runtime golden, example matrix
+result, or Windows import/ABI result is expected to move. Existing D5/D7.3
+store/copy emitted C must remain byte-identical; only the previously broken
+indexed-base address-of shape moves. The new durable fixtures are off-corpus and
+do not change corpus totals. Any other class/pin/golden movement or any
+additional D5/D7.3 C diff is STOP; no rebaseline is authorized.
 
 ### 10. Extra: is `d5BaseChainHasIndex` first wrong or downstream?
 
@@ -270,14 +312,17 @@ or its C spelling would treat the symptom.
 Yes. It has the same false gate and the same reproduced by-value temporary. It
 also needs the explicit `load_index{decay=1}` selection described above; copying
 only the store's gate change is insufficient. The working `&a.*[i]` control
-proves the required mechanism and output.
+proves the required mechanism and output. The approved indexed-base
+`&backing[i].peer_id[1]` shape shares that same required selection and is
+included in F1.
 
 ### 12. Extra: which D5/D7.3 fixtures and eight pins could move?
 
-All fixtures enumerated in §5 could move if the predicate or shared helper is
-broadened incorrectly; none may move under the frozen strategy. The eight
-authoritative `-fsafe` / `-ffast` MD5 pins, all passing at baseline and required
-to remain byte-identical, are:
+All existing D5/D7.3 fixtures enumerated in §5 could move if the predicate or
+shared helper is broadened incorrectly; none may move under the frozen
+strategy. The approved indexed-base address-of fixture is the sole intended
+movement. The eight authoritative `-fsafe` / `-ffast` MD5 pins, all passing at
+baseline and required to remain byte-identical, are:
 
 | Program | `-fsafe` | `-ffast` |
 |---|---|---|
