@@ -1212,3 +1212,411 @@ authorized.
   Any additional movement is STOP. No seed rotation, rebaseline, emitter
   zero-fill patch, lowering special case, or string-slice coercion expansion
   is authorized.
+
+## D26 — cross-module function aliases
+
+**Verdict: GO for F4, only under the frozen contract below.** The first wrong
+state is not the missing typedef flag and not the bare `fn_type` on a function
+symbol or module-member expression. Those bare types are required for direct
+calls and function-to-pointer coercion. The defect is that an unannotated
+module **const value binding** retains that bare declaration type. Const-init
+then consumes the bare type, emits an `FN_...` global/cast, and never marks the
+pointee typedef used. The fix belongs in module-var semantic typing: wrap the
+existing function type in `*fn`, mark that same function type used, and let the
+existing const-init or lowering paths emit it. No registry or emitter change is
+needed. A `CIE_FN`-only patch is rejected.
+
+A separate probe boundary is explicit: same-module aliases of `extern`-bodied
+functions still fail even with a correct explicit pointer annotation because
+`CIE_FN` writes a mangled target while the definition uses its original C name.
+That independent pre-existing naming defect is not D26 evidence and is not
+silently included in F4. Cross-module callconv-qualified aliases do exercise
+D26 and are covered by the contract because pointer typing routes them through
+the already-working runtime lowering path.
+
+### Investigation baseline
+
+- Worktree HEAD/BASE for I4: `6d3436736a5e5221e07c5364a1d1191b59766bad`.
+- Compiler: `/tmp/cdf_base/zig1_5_clean`, md5
+  `a2fc81055dc1cb7a67099fe3934d22ee` (seed v153 fixed point).
+- Commands ran from the worktree. Durable output and all scratch sources,
+  generated C, and binaries are under `/tmp/d26_i4_6d343673/`; std-importing
+  probes used `-I sf/src`. No product source or durable fixture changed.
+- `bash scripts/compiler/gate_compiler_defects.sh /tmp/cdf_base/zig1_5_clean`
+  passed every current expectation, including D26 dump success followed by C
+  build failure containing `expected ';'`.
+- Durable `--check -ffast` returned 0. Durable emission returned 0; its Linux
+  build failed at the alias declaration and initializer. The wrapper control
+  built and ran with rc 0 and empty stdout.
+
+### 1. Shapes: failing input, controls, and adjacent variants
+
+The durable input is
+`repro/compiler_defects/D26_cross_module_fn_alias/main.zig`:
+`pub const ping_alias = sub.ping;`, where the imported module defines ordinary
+internal `pub fn ping() void {}`. The emitted evidence is exact:
+
+```c
+/* out/main/zig_special_types.h:19-21 */
+#ifndef ZIG_FNPTR_zT_9EF551F0_FN_void
+#define ZIG_FNPTR_zT_9EF551F0_FN_void
+#endif /* ZIG_FNPTR_zT_9EF551F0_FN_void */
+
+/* out/main/main_89C63A3F.h:12 */
+extern zT_9EF551F0_FN_void const zG_D44F5D4E_ping_alias;
+
+/* out/main/main_89C63A3F.c:2 */
+zT_9EF551F0_FN_void const zG_D44F5D4E_ping_alias = (zT_9EF551F0_FN_void)zF_165DF089_ping;
+```
+
+There is no typedef body between the guard directives. GCC's first error is
+`expected ';' before 'const'` at the header; the source then reports the type
+undeclared and rejects the cast. The durable call itself is folded to a valid
+direct `zF_165DF089_ping()` at `main_89C63A3F.c:5`, proving that the bad global,
+not callability, blocks the program.
+
+Scratch probes isolate scope, signature, annotation, and convention:
+
+| Shape | Baseline result | Evidence / meaning |
+|---|---|---|
+| Same-module unannotated `pub const add_alias = add`, `(i32,i32)i32` | C build fails with empty `FN_int_int_int` guard | `scratch/same_unannotated/`; same root, not import-specific |
+| Same-module explicit `const add_alias: fn(i32,i32)i32 = add` | builds, prints `42` | `out/same_annotated/main_FAF5B372.c:2,16`; `FP_...` typedef at `zig_special_types.h:166-169` |
+| Cross-module unannotated `(i32,i32)i32` alias | same empty-`FN_` build failure | `scratch/cross_params/`; params/return do not alter root |
+| Cross-module explicit `fn(i32,i32)i32` alias | builds, prints `42` | `out/cross_annotated/main_256AABA6.c:2,23-28`; valid runtime `__module_init` |
+| Explicit fn-pointer parameter and return, cross-module function value | builds, prints `42\n7` | `out/signature_transport/main_5509F69F.c:3-15,29-40`; signature transport already works |
+| Cross-module unannotated explicit-cdecl definition | same empty-`FN_` failure | `scratch/cross_cdecl/`; explicit cdecl does not change default root |
+| Cross-module unannotated stdcall alias | `FS_...` typedef exists, but C build fails: mangled `zF_..._add` undeclared | `out/cross_stdcall/main_2505087D.c:2`; target is original-name `add` at `sub_E04A88C7.c:3` |
+| Cross-module explicit stdcall fn-pointer alias | builds, prints `42` | `out/cross_stdcall_annotated/main_95005620.c:2,23-28`; runtime init casts original `add` |
+| Cross-module unannotated `pub var add_alias = sub.add` | builds, prints `42` | `out/cross_var/main_DC00AF41.c:2,23-28`; no D26 const-init path |
+| Function-local unannotated `const add_alias = sub.add` | builds, prints `42` | `out/local_const/main_6227D602.c:10`; call folds directly |
+| Same-module extern-bodied stdcall alias, even explicitly annotated | C build fails: mangled target undeclared | `out/same_stdcall_annotated/main_C9D84BB4.c:2-5`; separate `CIE_FN` target-name defect |
+| Same-module extern-bodied cdecl alias, explicitly annotated | same mangled-target failure | `out/same_extern_cdecl_annotated/main_658D7C8B.c:2-5`; independent of missing pointer inference |
+
+The explicit same-module annotation emits a real pointer typedef and static
+initializer:
+
+```c
+typedef int (*zT_DDF5E411_FP_int_int_int)(int, int);
+zT_DDF5E411_FP_int_int_int const zG_FC5B9CF3_add_alias =
+    (zT_DDF5E411_FP_int_int_int)zF_3B391274_add;
+```
+
+The explicit cross-module annotation instead emits `.bss` plus
+`zT_0 = zF_3B391274_add; zG_..._add_alias = zT_0;` in `__module_init`. Both are
+valid C89 and both preserve the complete parameter/return signature. These are
+the two existing paths that an inferred pointer type must reach; F4 need not
+invent a third emission form.
+
+### 2. First wrong state, with file:line evidence
+
+**Function declarations and member expressions are intentionally bare.**
+`type_resolver.zig:2716-2720` creates the declaration's `fn_type`, records it on
+the declaration, and stores it on the function symbol. Same-module identifier
+resolution returns that symbol type unchanged at `semantic_analyzer.zig:939-949`.
+Cross-module member resolution likewise returns `mfs.type_id` unchanged at
+`semantic_analyzer.zig:2140-2143`; its declaration/fallback arms also return the
+created bare `fn_type` at `:2145-2150` and `:2160-2175`. The general call resolver
+accepts either that bare type or unwraps `*fn` at
+`semantic_analyzer.zig:3736-3747`. Changing these expression types globally
+would break direct-call facts and is not the fix.
+
+**The first wrong persistent state is the unannotated module const declaration
+type.** `semanticAnalyzerResolveModuleVarDecl` resolves the initializer into
+`it` at `semantic_analyzer.zig:7842-7852`, has no function-value inference rule,
+and returns `it` unchanged at `:7943`. For D26, `it` is the bare member
+`fn_type`. `front_resolution.zig:116-135` writes that returned type to the
+unannotated declaration RTT and `:144-156` writes it to the global symbol. This
+is earlier than const-init, lowering, typedef selection, or emitted C. The
+correct state is a pointer to the **same** function TypeId, with that function
+TypeId's fn-ptr-used bit set; the initializer expression and function symbol
+must remain bare.
+
+Const-init faithfully consumes the wrong declaration type:
+`const_init_eval.zig:203-210` reads the declaration RTT, and the generic scalar
+field-access arm recognizes `sub.ping` as `CIE_FN` at `:377-384`. In contrast, a
+pointer-typed explicit cross-module annotation enters the pointer arm at
+`:818-853`, which recognizes `address_of` and same-module `ident_expr` but not a
+plain module `field_access`; classification therefore falls back to runtime
+lowering. That explains the two green annotation controls without any emitter
+patch.
+
+The remaining wrong states are downstream:
+
+- `type_registry.zig:660-709` selects `FN_` for an unmarked default fn type,
+  `FP_` for a marked one, and `FS_` for stdcall. The used bit is exactly
+  `typeRegistryMarkFnPtrUsed` at `:1072-1074`.
+- `c89_emit.zig:1045-1068` writes the guard regardless; `emitTypeDefinition`
+  then emits the fn-pointer body only when the flag is set at `:1806-1808`.
+  The empty D26 guard is therefore a symptom of the unmarked bare type.
+- Global emission reads the persisted `g.type_id` at `c89_emit.zig:3040-3058`
+  and uses it for both header/definition at `:3062-3093`. `CIE_FN` casts through
+  that same type at `:2903-2914`. No independent emitter type inference exists
+  or should be added.
+- Runtime lowering already implements the correct value conversion:
+  `materializeFnRef` marks the symbol's function TypeId and creates `*fn` at
+  `lower.zig:8517-8529`, then emits `.func_ref` with the pointer result at
+  `:8539-8541`. Cross-module field values reach it at `lower.zig:6220-6234`.
+  Explicit cross-module annotations prove this path, including original-name
+  stdcall handling.
+
+### 3. Root versus symptom; rejected symptom patches
+
+The **bare declaration type is root; the missing used flag is downstream** for
+ordinary functions. The controlling experiment changes only the declaration
+annotation: identical function, initializer, signature, and call become valid
+when the declaration type is `*fn` and its pointee was marked by
+`type_resolver.zig:2212-2215`. The proposed inferred-binding rule performs that
+same two-step conversion before `front_resolution` persists the declaration
+type.
+
+Stdcall is a useful falsification control for a flag-only theory. Its fn type
+is automatically marked at creation (`type_registry.zig:1054` and `:1066`), so
+the typedef body is already present, yet the unannotated alias still fails.
+Therefore “just mark `CIE_FN` used” cannot be the general root repair. The
+separate same-module extern-bodied probes further show why broad claims about
+all aliases require the independent original-name issue to be investigated
+separately.
+
+Why explicit `fn(...)` works: type expression resolution creates a synthetic
+function type, marks it used, and returns `typeRegistryGetOrCreatePtr` at
+`type_resolver.zig:2212-2215`. Assignability already permits a bare function
+value to an exact `*fn` target at `type_registry.zig:2011-2020`. The correct
+analogue for an unannotated value alias is **not** to rewrite the function
+symbol or module-member expression; it is to wrap the initializer's existing
+`fn_type` for the declaration and mark that pointee used, preserving all
+signature and convention bits.
+
+Rejected alternatives:
+
+1. **`CIE_FN`-only mark/cast patch at `c89_emit.zig:2903-2914`.** Marking the
+   bare type there could make an internal default alias link by causing
+   `emitFnPtrType` to write a pointer typedef under the `FN_...` name, but the
+   semantic declaration would still be a by-value function type. The emitter
+   would become the owner of value typing, cross-module pointer fallback would
+   not occur, and stdcall/original-name cases remain broken. Removing only the
+   cast is even less sufficient: the global declaration and missing body stay.
+2. **Emit every fn typedef body unconditionally.** This churns valid programs
+   and typedef sets, hides the missing semantic value type, and does not fix
+   target naming or select the correct declaration path. The flag is useful
+   only when the producer sets it at the actual pointer-value boundary.
+3. **Promote module-member expressions or function symbols globally.** Bare fn
+   types are required by direct calls and exact-signature coercion. Global
+   promotion would alter unrelated call/lowering paths instead of repairing
+   the one wrong binding.
+4. **Broaden F4 into the same-module extern-name defect.** The explicit
+   pointer-annotated extern-bodied probes fail independently at
+   `emitConstInitFnName` (`c89_emit.zig:2716-2719`). Changing that name policy
+   or const-init eligibility needs its own root/ABI investigation and is not
+   necessary for D26's internal-function repro or the cross-module pointer
+   fallback.
+
+### 4. Doc truth and required post-fix edits
+
+| Page | Current claim / truth gap | F4 disposition |
+|---|---|---|
+| `sf/docs/tech_docs/03_type_resolution.md:128-129,149` | Fn creation, used-bit API, and `FN_`/`FP_`/`FS_` naming are accurate, but the producer contract does not say who marks an inferred module function value. | Document bare declaration/member types versus pointer-typed value bindings; unannotated module const inference wraps the same fn TypeId and marks it used. Keep stdcall naming and flag semantics unchanged. |
+| Same file `:463` and `:515-516` | Correctly documents explicit `fn(...)` as mark + `*fn`, and declaration symbols as bare fn types. It has no corresponding inferred module-const rule. | Add the missing inferred value-binding rule and its exact analogy to explicit annotations; do not rewrite the accurate declaration-symbol rule. |
+| `sf/docs/tech_docs/08_c89_emission.md:415-435` | Correctly says fn-pointer bodies are gated by fn-ptr-used. It does not state the producer invariant that prevents a valid function-value global from naming an unmarked bare type. | Document the semantic producer invariant and `CIE_FN`'s use of the persisted declaration type; valid aliases must have a real typedef body and valid static or runtime initializer. No emitter code edit. |
+| `sf/src/c89_emit.zig:1045-1068`; `sf/docs/tech_docs/08_c89_emission.md:1081-1085` | Guards surround a conditional body, so an empty `ZIG_FNPTR_...` guard is mechanically possible; the doc does not identify D26 as a producer violation. | Clarify that an empty guard for a referenced valid alias is invalid, not an accepted C representation. Keep guard/dedup behavior unchanged. |
+| Same file `:497-516,939-972` | Function definitions use original names for externs; stdcall calls cast to `FS_...`. These claims match the probes. | Preserve these rules. Do not document same-module extern aliases as fixed and do not alter D22/D23 convention/call rules. |
+| `sf/docs/tech_docs/05_semantic_analysis.md:501-517` | Accurately documents bare/pointer callee unwrapping and exact argument checking; it has no contradictory function-alias inference claim. | No F4 edit under the plan's file bound. The new declaration rule is recorded in doc 03; direct-call semantics do not change. |
+| `sf/docs/tech_docs/07_lir_lowering.md:140,382-387` | `.func_ref` and fn-value lowering are accurate but do not detail the used-bit helper. | No F4 edit: lowering does not change. Cross-module annotated controls prove the existing helper/path is sufficient. |
+| `docs/reference/Language_Spec_Z98.md:572-585` | Already says exact cross-module function values and module `const`/`var` initializers are legal with signature/convention matching. D26 violates this contract. | No edit: public semantics do not change. |
+| `docs/reference/c89_emission.md:130-151`; `docs/reference/function_signatures_c89.md` | No function-value-alias rule. The former's broad global-initializer wording is historical/general and is not the D26 mechanism; the latter concerns signatures, not inferred globals. | No F4 edit; do not expand the authorized docs or make unrelated truth repairs. |
+| `docs/sf/QUICK_REF.md:263-265`, `docs/sf/AGENTS.md` | Callconv/cast rules and current counts contain no D26 alias claim. | No edit; no counts change. |
+| `examples/torrent_example_defects.md:709-769` and D26 `NOTES.md` | Accurately record the empty guard, bare-type initializer, and wrapper workaround. | Keep open and unchanged in F4; closeout records resolution. Do not document the workaround as intended language behavior after closeout. |
+
+### 5. Coverage: fixtures and gates that could move
+
+Baseline focused evidence run in this investigation:
+
+- D26 durable alias fails as recorded; `control_wrapper.zig` builds/runs with
+  empty stdout. F4 first changes only the gate row to the fixed runtime contract
+  and shows RED on the unfixed compiler.
+- `typealias_fn_xmod` prints `42\n4\n7`; it pins explicit fn-type aliases in
+  annotation and parameter positions.
+- `emission_opt_fptr_wrap_xmod` prints `4`.
+- `fnptr_opt_aggregate_emit_xmod` prints `fnptr emit ok`;
+  `fnptr_opt_aggregate_coerce_xmod` prints `coerce sigint ok`. Together they pin
+  fn-pointer return/param typedef dependencies and structural signature matching.
+- `callconv_mixed_fnptr_typedef_xmod` builds/runs with empty stdout;
+  `callconv_default_cdecl_xmod` and `callconv_explicit_cdecl_xmod` print their
+  expected `callconv ...` lines.
+- `callconv_cdecl_fnptr_xmod` retains its exact uncast mangled-value emission
+  (`zT_1 = zF_..._z98_cdecl_probe;`), and `callconv_stdcall_fnptr_xmod` retains
+  its `FS_...` cast. These are emission-only controls: their deliberately absent
+  C extern declarations do not constitute link failures owned by D26. The
+  non-pub visibility control currently rejects with `error[3007]`; F4 preserves
+  the existing expected classification of every `callconv_*` fixture rather than
+  indiscriminately calling every one runnable/green.
+- The scratch signature-transport control prints `42\n7`; module `var` and local
+  const controls print `42`. Explicit same/cross and cross-stdcall annotation
+  controls print `42`. These must remain green and their valid C byte-identical.
+- The full `callconv_*` set, `typealias_fn_xmod`,
+  `emission_opt_fptr_wrap_xmod`, and both `fnptr_opt_aggregate_*` fixtures are
+  mandatory focused tests in F4. All eight dump pins, stdlib, emit support,
+  runtime goldens, and the example matrix remain mandatory non-regression gates.
+
+No durable fixture addition or edit is authorized by I4. F4 recreates the scratch
+same/cross, parameter/return, and callconv probes under `/tmp`; durable coverage
+is the existing D26 pair plus the existing fixtures above.
+
+### 6. Invariants
+
+- C89 only: a function-pointer typedef plus either a constant initializer or the
+  existing `.bss`/`__module_init` assignment. No new runtime helper, allocation,
+  C99 construct, public language rule, or ABI change.
+- Function declaration symbols and initializer/member expressions keep their
+  bare `fn_type`; direct-call return/arity/parameter facts, exact fn-pointer
+  signature checks, and callconv bits remain unchanged. Only an unannotated
+  module **const** binding whose initializer resolves to `fn_type` gains `*fn`.
+- Wrap the original TypeId; do not reconstruct the signature or synthesize a
+  second function type. Preserve params, returns, variadic flag, `is_extern`,
+  and `FN_FLAG_STDCALL`. Mark the pointee, not the pointer wrapper.
+- Annotated declarations, named fn-type aliases, module `var`, function locals,
+  ordinary values/type aliases, and every currently valid non-alias program
+  remain byte-identical. Existing `materializeFnRef` suspension checks and
+  original-name stdcall behavior are not bypassed or edited.
+- F4 does not claim closure of the independent same-module extern-bodied alias
+  naming failure demonstrated by the explicit annotation controls. No extern
+  name-policy, header visibility, `Z98_STDCALL`, cdecl, or D22/D23 behavior may
+  change under D26.
+- No emitter/registry/const-init code change, seed rotation, ledger closeout,
+  corpus/pin/golden rebaseline, or D16/D17/D18/D19/D20/D21/D22/D23/D24/D25/D28
+  behavior change.
+
+### 7. Couplings and duplicate-fix risk
+
+D22 shares `emitFnPtrType` and cdecl spelling; D23 shares `FS_...` and extern
+call handling; D17/D25 share fn signatures/typedef ordering. None is repaired by
+D26 and none should be edited in F4. The semantic-only contract avoids changing
+those surfaces. In particular, a missing cdecl token cannot be hidden by this
+alias fix, and header-aware extern calls are not a substitute for value typing.
+
+`typeRegistryGetOrCreateFn` auto-marks stdcall, while explicit fn-type resolution
+and `materializeFnRef` mark ordinary pointer uses. F4 must reuse that exact flag
+rather than introduce a second used-bit or typedef name. `fnptr_opt_aggregate_*`
+pins structural return/parameter identities, so wrapping the existing TypeId is
+mandatory. The independent `emitConstInitFnName` original-name issue must not be
+accidentally “fixed” as part of D23 or D26 without its own investigation.
+
+### 8. Frozen fix strategy for F4
+
+Product-code scope is **`sf/src/semantic_analyzer.zig` only**. The anticipated
+`type_registry.zig` and `c89_emit.zig` edits are unnecessary and unauthorized by
+this investigation; both explicit controls and runtime lowering prove their
+existing mechanisms suffice.
+
+1. In `semanticAnalyzerResolveModuleVarDecl`, after initializer resolution and
+   before returning the inferred type, handle only an unannotated module const
+   (`decl.child_0 == 0`, const flag clear) whose `it` is a valid `fn_type`.
+   Call `typeRegistryMarkFnPtrUsed(registry, it)`, then replace the returned
+   `it` with `typeRegistryGetOrCreatePtr(registry, it, false)`. Do not rewrite
+   the initializer RTT, function symbol, annotation, or module-member resolver.
+2. Let `front_resolution.zig` persist that pointer on the declaration/symbol via
+   its existing fixpoint. Make no front-resolution edit. Const-init then sees a
+   pointer declaration type: same-module internal values retain the proven
+   static path, while plain cross-module field values use the proven runtime
+   `materializeFnRef` path. Cross callconv-qualified values thereby preserve the
+   original-name cast instead of taking the broken bare `CIE_FN` route.
+3. Do not edit `type_registry.zig`, `c89_emit.zig`, `const_init_eval.zig`,
+   `lower.zig`, or `type_resolver.zig`. Do not make typedef emission
+   unconditional, add an emitter cast special case, change extern names, or
+   broaden the fix to same-module extern-bodied alias closure.
+4. Flip only D26's focused gate expectation from `build_fail|expected ';'` to a
+   successful run with empty stdout. Require its `FN_void` typedef body to be
+   present and its alias initialization valid; require the wrapper control to
+   remain byte-identical and green. Add/edit no durable fixture.
+5. Run the explicit and inferred same/cross probes, parameter/return signature
+   transport, module-var/local controls, and cross cdecl/stdcall probes from
+   §1. The unannotated internal same/cross and cross callconv aliases must print
+   `42`; explicit controls remain `42`; signature transport remains `42\n7`.
+   Keep the same-module extern-bodied naming probes documented as a separate
+   failure, not as newly fixed acceptance evidence.
+6. Run every existing fixture in §5 and compare valid emitted C byte-for-byte.
+   Update exactly `sf/docs/tech_docs/03_type_resolution.md` and
+   `sf/docs/tech_docs/08_c89_emission.md` with §4's contract. Do not close the
+   ledger, change counts, or edit durable fixtures in F4.
+
+This repairs the declaration type before const-init and emission. It does not
+teach the emitter to guess that a by-value function declaration was intended to
+be a pointer.
+
+### 9. Battery forecast
+
+Intended movement is the off-corpus D26 durable case (C build failure → successful
+run with empty stdout) and the previously broken unannotated scratch aliases:
+same/cross internal functions print `42`, and cross cdecl/stdcall aliases print
+`42` through the existing runtime path. Valid explicit-annotation, module-var,
+local, signature-transport, wrapper, and existing fixture C must remain
+byte-identical.
+
+No existing corpus class, frozen-1124 entry, stdlib result, eight-pin dump,
+emit-support check, runtime golden, example-matrix result, Windows import, or
+public C ABI is expected to move. Any existing corpus alias that newly becomes
+valid must be reported as an intended D26 mover with evidence; any other class,
+C diff, pin, golden, diagnostic, or runtime movement is STOP. The separately
+broken same-module extern-bodied alias shape is not a green mover and does not
+authorize a baseline change or an extra emitter fix.
+
+Because `semantic_analyzer.zig` changes, F4 records hop1/hop2/hop3 and requires
+hop2 == hop3. It then runs the complete Common Battery Gate: focused defects,
+full corpus/frozen comparison, eight pins, stdlib/crosscheck, emit support, all
+compiler gates, closeout/goldens/example matrix, and applicable Windows checks.
+GCC/mingw evidence does not claim new OWC/MSVC/P4 convention proof; existing
+callconv behavior must simply remain unchanged.
+
+### Extra I4 answers
+
+- **Does sema promote a module function value?** Not on the unannotated D26
+  binding. Function symbols and same/cross member expressions stay bare.
+  Explicit `fn(...)` type resolution and later `materializeFnRef` independently
+  create pointer values; the missing conversion is specifically the inferred
+  module-const declaration boundary.
+- **Is missing `typeRegistryMarkFnPtrUsed` first wrong?** No. It is the immediate
+  typedef-body cause for default functions, downstream of the wrong declaration
+  type. Stdcall is already marked and still has an unannotated-alias failure.
+- **Why explicit annotation, and value-alias analogue?** Annotation resolution
+  marks the fn type and returns `*fn`; exact assignability accepts the bare
+  function value. Inference must perform the same wrap + mark only for the
+  declaration, leaving the function expression/symbol bare.
+- **Same/cross, params/returns, callconv?** Unannotated same/cross internal
+  aliases share the root. Parameterized/returning aliases fail identically;
+  explicit fn-pointer parameter/return transport already works. Explicit cdecl
+  follows the default root. Cross stdcall already has a typedef but fails target
+  naming; its explicit pointer control works through runtime lowering and is the
+  required F4 analogue. Same-module extern-bodied aliases have an additional
+  independent `CIE_FN` original-name failure even when annotated and are not
+  claimed by F4.
+- **Rejected `CIE_FN`-only patch?** It leaves the semantic declaration bare,
+  makes the emitter own typing/flag decisions, misses the cross-module pointer
+  fallback, and cannot solve stdcall/original-name cases. A valid emitted
+  typedef under an `FN_...` name would be an accidental C workaround, not the
+  required function-value type contract.
+
+## Closing verdict and frozen F4 contract
+
+**Verdict: GO for F4** under §8 and the limits below.
+
+- Change only `sf/src/semantic_analyzer.zig`: for an unannotated module const
+  whose initializer resolves to bare `fn_type`, mark that exact TypeId used and
+  return `*fn` for the declaration. Keep function symbols and initializer/member
+  RTT entries bare. Make no registry, emitter, const-init, lowering, or
+  front-resolution edit.
+- Reuse existing static same-module and runtime cross-module initialization.
+  D26 builds/runs with empty stdout and a real typedef body; same/cross internal
+  and cross callconv scratch aliases print `42`; wrapper and explicit annotation
+  controls stay green and byte-identical. Signature transport stays `42\n7`.
+- Flip only D26's gate expectation; add/edit no durable fixture. Update only
+  `03_type_resolution.md` and `08_c89_emission.md`. Preserve all existing
+  `typealias_fn_xmod`, `callconv_*`, `emission_opt_fptr_wrap_xmod`, and
+  `fnptr_opt_aggregate_*` expected outcomes and valid C bytes.
+- Same-module extern-bodied aliases retain a separate proven `CIE_FN`
+  original-name defect, demonstrated even with explicit pointer annotations.
+  F4 does not claim or patch that broader defect, alter extern/callconv policy,
+  or rebaseline it.
+- Run the full Common Battery Gate. No unrelated corpus class, frozen anchor,
+  pin, golden, example output, stdlib result, Windows import, ABI, or valid C
+  bytes move. Any additional movement is STOP. No `CIE_FN`-only workaround,
+  global symbol/member promotion, seed rotation, public semantics change, or
+  early ledger closeout is authorized.
