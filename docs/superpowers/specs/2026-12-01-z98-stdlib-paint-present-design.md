@@ -431,22 +431,38 @@ Frozen px behavior:
 
 ### 10.3 Frozen DD-vs-GDI predicate and transition
 
-- `bind` sets `s.fallback = false` whenever a DD primary exists (DD-first for
-  565, 555, 24bpp, and 32bpp primaries). It sets `fallback = true` only when
-  there is no primary. The bind-time `!pxPrimaryIs565` gate is removed.
-- `pxPrimaryIs565` is retained (diagnostics/tests) but is not the fallback
-  predicate.
+- `bind` sets `s.fallback = @ptrToInt(pst.primary) == 0 or
+  !pal.pxPrimaryIs565(pst.primary)`: DirectDraw present is used only for a 565
+  primary (`F800/07E0/001F`); a non-565 primary binds straight to GDI. The
+  format-based gate is restored.
+- `pxPrimaryIs565` is retained and is the format predicate, not merely a
+  diagnostic.
+- Native `IDirectDrawSurface7::Blt` is a blitter, not a format converter; it
+  does not reliably convert 565 -> 24/32bpp. Hardware evidence on P4/Win98
+  (1024x768): a 16-bit primary normal run works; a 24/32-bit primary normal run
+  produces black/white, duplicated/garbled output, and an unresponsive system;
+  the cell `Z98_GFX_SOFTWARE=1` fallback at 32-bit works; the OWC exe under Wine
+  at 24-bit is healthy and responsive (LORE->DOCK, close rc=0). Therefore DD
+  565 -> 24/32 conversion is not a supported present path.
 - Present for each merged rect: if `!fallback`, call `pal.pxPresentRect`. On
   `hr == 0`, success. On `DDERR_SURFACELOST` (and not already restored), mark
   lost, `gfxPxRestore`, retry once. On any remaining non-zero hr, set
   `fallback = true`, log exactly once `gfxPx: backend=gdi` (module flag
   `fallback_logged`), and present this and remaining rects through
   `pal.pxGdiPresent565`. A GDI present failure still logs via `warnPresent`.
-- `gfxPxRestore` re-arms DD-first (`fallback = false`) after restoring the
-  primary, then the first real failure re-enters GDI. `needs_full_repaint` is
-  unchanged and authoritative.
-- `gfxPxOpen`/`gfxPxAttach` log exactly one `gfxPx: backend=ddraw` line when a
-  DD primary is bound (evidence only; no timing claim).
+- `gfxPxRestore` re-arms the same format gate after restoring the primary
+  (`fallback = true` when there is no primary or the primary is not 565).
+  `needs_full_repaint` is unchanged and authoritative.
+- `gfxPxOpen`/`gfxPxAttach` log exactly one backend line at bind:
+  `gfxPx: backend=gdi` when the format gate selects GDI, else
+  `gfxPx: backend=ddraw`. `g_fallback_logged` is set to the bind fallback, so a
+  non-565 bind does not log a second transition, while a later DD failure on a
+  565 primary still logs the one-time `gfxPx: backend=gdi` transition (evidence
+  only; no timing claim).
+- `pxGdiPresent565` converts 565 -> a 32bpp BI_RGB BGRX bottom-up DIB (4-byte
+  stride, 640*4*480 max buffer), two pixels per `u32`-store iteration plus an
+  odd tail, and presents 1:1 with `SetDIBitsToDevice`; `StretchDIBits` is the
+  fallback. Clipping and error returns are unchanged.
 
 ### 10.4 Frozen refactors and ownership
 
@@ -560,9 +576,13 @@ files into the lib as well.
     full rect; zero/negative ignored -> 0.
   - `art_test`, `px_test`, `perf_test`: unchanged output/checksums (the app
     still uses the per-glyph and per-rect calls until Task 5).
-  - DD-first/transition: code inspection plus the one-time
-    `gfxPx: backend=gdi` log on a real failure. Host has no 555/24/32 primary,
-    so this is evidence-only (operator hardware authoritative), not a gate.
+  - Format-gated present/transition: code inspection plus the bind-time backend
+    log. A 565 primary binds `gfxPx: backend=ddraw`; a non-565 primary binds
+    `gfxPx: backend=gdi` and never enters DD format conversion. A real DD
+    failure on a 565 primary still logs the one-time `gfxPx: backend=gdi`
+    transition. Host has no 555/24/32 primary, so non-565 hardware behavior is
+    operator evidence only (the generated mingw kit is a build artifact, not a
+    pixel gate), not a gate.
 - Task 5 (adoption): full matrix. After the call-site change, `art_test`
   `renderPage` full 80x30 with background -> `glyph_run_calls == 60` (shadow +
   fg, 2 per row) and `glyph_run_cells == 2 * N`; without background ->
@@ -573,7 +593,10 @@ files into the lib as well.
   `gfxPxClearFullRepaint` call after a full present, and may include the log
   band in the same `gfxPxPresentRects` list (touching-only merge; present
   order does not affect pixels). `px_test` `art_fight_checksum=0x8e103355` and
-  `perf_shape` unchanged; cell tiers unchanged.
+  `perf_shape` unchanged; cell tiers unchanged. Non-565 primaries present
+  through the optimized GDI BGRX path (`SetDIBitsToDevice`, `StretchDIBits`
+  fallback); host checksums cover the 565 core, so non-565 correctness is
+  operator-hardware evidence, not a host pixel gate.
 - Task 6 (runner): `scripts/stdlib/run_gfx_consumers.sh` runs Task 5's matrix
   with `-I sf/src` and fails on any `FAIL -`. Contract: `ZIG` and `OUT` are
   required env vars (no other env); the script resolves the repo root from its

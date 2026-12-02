@@ -85,7 +85,7 @@ const BI_RGB: u32 = 0;
 const DIB_RGB_COLORS: u32 = 0;
 const PX_MAX_W: u32 = 640;
 const PX_MAX_H: u32 = 480;
-const PX_DIB_STRIDE_MAX: usize = 640 * 3;
+const PX_DIB_STRIDE_MAX: usize = 640 * 4;
 const PX_DIB_BYTES_MAX: usize = PX_DIB_STRIDE_MAX * 480;
 const OFFSCREEN_W: u32 = 640;
 const OFFSCREEN_H: u32 = 480;
@@ -620,6 +620,7 @@ pub extern "stdcall" fn CreateCompatibleBitmap(hdc: *void, w: i32, h: i32) *void
 pub extern "stdcall" fn CreateBitmap(w: i32, h: i32, planes: u32, bits: u32, data: *void) *void;
 pub extern "stdcall" fn BitBlt(dest: *void, x: i32, y: i32, w: i32, h: i32, src: *void, sx: i32, sy: i32, rop: u32) i32;
 pub extern "stdcall" fn StretchDIBits(dc: *void, x_dst: i32, y_dst: i32, w_dst: i32, h_dst: i32, x_src: i32, y_src: i32, w_src: i32, h_src: i32, bits: *void, bmi: *void, usage: u32, rop: u32) i32;
+pub extern "stdcall" fn SetDIBitsToDevice(dc: *void, x_dst: i32, y_dst: i32, w_dst: u32, h_dst: u32, x_src: i32, y_src: i32, start_scan: u32, scan_lines: u32, bits: *void, bmi: *void, usage: u32) i32;
 pub extern "stdcall" fn DeleteDC(dc: *void) i32;
 pub extern "stdcall" fn OpenClipboard(hwnd: *void) i32;
 pub extern "stdcall" fn EmptyClipboard() i32;
@@ -960,9 +961,21 @@ pub fn pxPresentRect(primary: *void, hwnd: *void, src: *void, x: i32, y: i32, w:
         src, @ptrCast(*void, &src_rect), DDBLT_WAIT, nullVoid());
 }
 
+// Expand one 565 pixel to a little-endian BGRX word (alpha byte unused).
+fn expand565Bgrx(c: u16) u32 {
+    const r: u32 = @intCast(u32, (c >> 11) & 31);
+    const g: u32 = @intCast(u32, (c >> 5) & 63);
+    const b: u32 = @intCast(u32, c & 31);
+    const b8: u32 = (b << 3) | (b >> 2);
+    const g8: u32 = (g << 2) | (g >> 4);
+    const r8: u32 = (r << 3) | (r >> 2);
+    return b8 | (g8 << 8) | (r8 << 16);
+}
+
 // px-only GDI fallback at >=16bpp: lock the 565 surface, expand the requested
-// rect to a 24bpp bottom-up DIB, unlock, then one StretchDIBits to the window
-// DC. The DIB is a fixed module buffer: no heap and no CreateDIBSection.
+// rect to a 32bpp BI_RGB BGRX bottom-up DIB, unlock, then one 1:1
+// SetDIBitsToDevice to the window DC (StretchDIBits if that fails). The DIB is
+// a fixed module buffer: no heap and no CreateDIBSection.
 pub fn pxGdiPresent565(hwnd: *void, src: *void, x: i32, y: i32, w: i32, h: i32) bool {
     if (isNull(hwnd) or isNull(src)) return false;
     if (w <= 0 or h <= 0) return true;
@@ -986,7 +999,7 @@ pub fn pxGdiPresent565(hwnd: *void, src: *void, x: i32, y: i32, w: i32, h: i32) 
     const dh: i32 = bottom - top;
     const uw: usize = @intCast(usize, dw);
     const uh: usize = @intCast(usize, dh);
-    const stride: usize = (uw * 3 + 3) & ~@intCast(usize, 3);
+    const stride: usize = uw * 4;
     if (stride * uh > PX_DIB_BYTES_MAX) return false;
     var pixels: *void = nullVoid();
     var pitch: i32 = 0;
@@ -999,16 +1012,21 @@ pub fn pxGdiPresent565(hwnd: *void, src: *void, x: i32, y: i32, w: i32, h: i32) 
         const dbase = (uh - 1 - row) * stride;
         const sbase = (sy0 + row) * @intCast(usize, pitch);
         var col: usize = 0;
-        while (col < uw) : (col += 1) {
+        // Two pixels per iteration; the BGRX rows are 4-byte aligned and
+        // bottom-up, so each pixel is one u32 store.
+        while (col + 1 < uw) : (col += 2) {
+            const so = sbase + (sx0 + col) * 2;
+            const c0: u16 = @intCast(u16, base[so]) | (@intCast(u16, base[so + 1]) << 8);
+            const c1: u16 = @intCast(u16, base[so + 2]) | (@intCast(u16, base[so + 3]) << 8);
+            var p = @ptrCast([*]u32, &g_px_dib[dbase + col * 4]);
+            p[0] = expand565Bgrx(c0);
+            p[1] = expand565Bgrx(c1);
+        }
+        if (col < uw) {
             const so = sbase + (sx0 + col) * 2;
             const c: u16 = @intCast(u16, base[so]) | (@intCast(u16, base[so + 1]) << 8);
-            const r: u8 = @intCast(u8, (c >> 11) & 31);
-            const g: u8 = @intCast(u8, (c >> 5) & 63);
-            const b: u8 = @intCast(u8, c & 31);
-            const do = dbase + col * 3;
-            g_px_dib[do] = @intCast(u8, (b << 3) | (b >> 2));
-            g_px_dib[do + 1] = @intCast(u8, (g << 2) | (g >> 4));
-            g_px_dib[do + 2] = @intCast(u8, (r << 3) | (r >> 2));
+            var p = @ptrCast([*]u32, &g_px_dib[dbase + col * 4]);
+            p[0] = expand565Bgrx(c);
         }
     }
     if (!pxUnlock(src)) return false;
@@ -1017,7 +1035,7 @@ pub fn pxGdiPresent565(hwnd: *void, src: *void, x: i32, y: i32, w: i32, h: i32) 
         .biWidth = dw,
         .biHeight = dh,
         .biPlanes = 1,
-        .biBitCount = 24,
+        .biBitCount = 32,
         .biCompression = BI_RGB,
         .biSizeImage = @intCast(u32, stride * uh),
         .biXPelsPerMeter = 0,
@@ -1027,8 +1045,13 @@ pub fn pxGdiPresent565(hwnd: *void, src: *void, x: i32, y: i32, w: i32, h: i32) 
     };
     const dc = GetDC(hwnd);
     if (isNull(dc)) return false;
-    const rc = StretchDIBits(dc, left, top, dw, dh, 0, 0, dw, dh,
-        @ptrCast(*void, &g_px_dib[0]), @ptrCast(*void, &bmi), DIB_RGB_COLORS, SRCCOPY);
+    var rc = SetDIBitsToDevice(dc, left, top, @intCast(u32, dw), @intCast(u32, dh),
+        0, 0, 0, @intCast(u32, dh),
+        @ptrCast(*void, &g_px_dib[0]), @ptrCast(*void, &bmi), DIB_RGB_COLORS);
+    if (rc == 0) {
+        rc = StretchDIBits(dc, left, top, dw, dh, 0, 0, dw, dh,
+            @ptrCast(*void, &g_px_dib[0]), @ptrCast(*void, &bmi), DIB_RGB_COLORS, SRCCOPY);
+    }
     _ = ReleaseDC(hwnd, dc);
     return rc > 0;
 }

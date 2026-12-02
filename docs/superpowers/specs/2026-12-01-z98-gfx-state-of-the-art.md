@@ -88,8 +88,8 @@ UnderSanded cell fallback, 80×30 (`frame_gfx.zig:76-89`):
 | Blit | `gfxPxBlit` (`std_gfx_px.zig:171`) | `core.pxCoreBlit` (`std_gfx_px_core.zig:198`) | Delegates to `pxCoreBlitPart` with the full sprite. |
 | Glyph solid | app `drawRunOpaque` (`render_art.zig:356`) | `core.pxCoreBlit1bpp` (`std_gfx_px_core.zig:206`) | Called once per glyph. Per glyph: clip, then 8×16 bit tests and `storePixel(fg/bg)` (`:229-244`). |
 | Glyph transparent | app `drawRunTransparent` (`render_art.zig:368`) | `core.pxCoreBlit1bppT` (`std_gfx_px_core.zig:250`) | Called once per glyph. Per glyph: clip, then 8×16 bit tests; writes only set bits (`:274-284`). |
-| Present | `gfxPxPresent` / `gfxPxPresentRects` (`std_gfx_px.zig`) | `pal.pxPresentRect` (`std_gfx_pal.zig:943`) or `pal.pxGdiPresent565` (`:964`) | DD-first: one `primary.Blt` per rect with `DDBLT_WAIT` (`:956-960`). `gfxPxPresentRects` coalesces caller rects (touching-only; the log band may merge) into `[33]` and presents each merged group once. Bind arms DD whenever a primary exists (`fallback = isNull(primary)`, `std_gfx_px.zig:72`); a real DD failure switches to GDI with one `gfxPx: backend=gdi` log. |
-| Restore | `gfxPxRestore` (`std_gfx_px.zig:250`) | `pal.pxRestore`/`pxCreate565` | Recreates the 565 offscreen if lost (`:263-274`), restores primary, re-arms `fallback`, and sets `needs_full_repaint` via `pxCoreMarkRestored` (`std_gfx_px_core.zig:88-91`). |
+| Present | `gfxPxPresent` / `gfxPxPresentRects` (`std_gfx_px.zig`) | `pal.pxPresentRect` (`std_gfx_pal.zig:943`) or `pal.pxGdiPresent565` (`:964`) | Format-gated: one `primary.Blt` per rect with `DDBLT_WAIT` (`:956-960`) only for a 565 primary; non-565 binds to GDI. `gfxPxPresentRects` coalesces caller rects (touching-only; the log band may merge) into `[33]` and presents each merged group once. Bind uses `fallback = isNull(primary) or !pxPrimaryIs565(primary)` (`std_gfx_px.zig`); a real DD failure on 565 switches to GDI with one `gfxPx: backend=gdi` log. |
+| Restore | `gfxPxRestore` (`std_gfx_px.zig:250`) | `pal.pxRestore`/`pxCreate565` | Recreates the 565 offscreen if lost (`:263-274`), restores primary, re-arms the same format gate, and sets `needs_full_repaint` via `pxCoreMarkRestored` (`std_gfx_px_core.zig:88-91`). |
 
 ### 2.4 Px consumer call counts (analytic, 640×480)
 
@@ -130,13 +130,13 @@ Fight dirty frame (`frame_gfx.zig:166-223`):
   `gfx: backend=ddraw|gdi` line is logged (`:1538-1541`).
 - Cell observed under Wine/Xvfb (Task 0, evidence only): `gfx: backend=ddraw`,
   `Blt hr=0x0` for `tier_gfx.sh` and `tier_edit_gui.sh`.
-- Px: `bind` arms DD for any primary (`fallback = isNull(primary)`,
-  `std_gfx_px.zig:72`); `pxPrimaryIs565` (`std_gfx_pal.zig:923`) is retained
-  but no longer gates binding. A real DD present failure switches to GDI,
-  logs `gfxPx: backend=gdi` once, and retries that frame through GDI
-  (  `std_gfx_px.zig:279-287`). Backend evidence goes to process stdout via
-  `io.write`, the same stream cell `logLine` uses; the collector reads stdout
-  for both. The px probe (`run_px_probe.sh`) could not build
+- Px: `bind` arms DD only for a 565 primary
+  (`fallback = isNull(primary) or !pxPrimaryIs565(primary)`); a non-565 primary
+  binds directly to GDI and logs `gfxPx: backend=gdi`. A real DD present
+  failure on 565 switches to GDI, logs `gfxPx: backend=gdi` once, and retries
+  that frame through GDI (`std_gfx_px.zig:279-287`). Backend evidence goes to
+  process stdout via `io.write`, the same stream cell `logLine` uses; the
+  collector reads stdout for both. The px probe (`run_px_probe.sh`) could not build
   in this audit because the cross harness does not pass `-I sf/src` and the
   probe imports `std_gfx_px` by bare name (Task 0 concern C1). That include
   gap is Task 0.2 work, not fixed here.
@@ -241,31 +241,31 @@ the run primitive must preserve the same write order and clipping.
 - DD path: one `primary.Blt` from the 565 offscreen to the primary
   (`std_gfx_pal.zig:943-960`). Fast when the primary is 565. Also supports
   `DDERR_SURFACELOST` retry (`std_gfx_px.zig:270-277`).
-- GDI path: `pxGdiPresent565` locks the 565 surface, expands every pixel to
-  24 bpp into a fixed DIB (`g_px_dib`), unlocks, then one `StretchDIBits`
-  (`std_gfx_pal.zig:964-1029`). This is per-pixel work plus a blit. It is
-  entered two ways:
-  (a) when `bind` had no primary (`fallback = isNull(primary)`,
-  `std_gfx_px.zig:72`), so there is nothing to DD-present;
-  (b) on any real DD present failure (`hr != 0`) the present sets
+- GDI path: `pxGdiPresent565` locks the 565 surface, expands every pixel to a
+  32bpp BI_RGB BGRX bottom-up DIB (`g_px_dib`; two `u32` stores per iteration
+  plus an odd tail), unlocks, then one 1:1 `SetDIBitsToDevice` with a
+  `StretchDIBits` fallback (`std_gfx_pal.zig:964`). It is entered three ways:
+  (a) `bind` has no primary; (b) the primary is not 565 (format gate); (c) on
+  a real DD present failure (`hr != 0`) on a 565 primary the present sets
   `s.fallback = true`, logs `gfxPx: backend=gdi` once, and presents that frame
-  through GDI (`std_gfx_px.zig:279-287`). The earlier bind-time
-  `!pxPrimaryIs565` gate was removed (operator ruling, Task 0.2).
-- Requirement from the spec: DD is attempted for any DD primary that exists;
-  GDI is entered only on a real DD present failure or when no primary exists,
-  and the transition is observable. This is the landed behavior.
+  through GDI (`std_gfx_px.zig`).
+- Requirement from the spec: DD is used only for a 565 primary; non-565 uses
+  GDI, and a real 565 DD failure still transitions to GDI with an observable
+  one-time log. This is the landed behavior.
 
 ### 3.8 565 / 555 / 24 / 32 bpp primaries
 
 - The px offscreen is always 16 bpp 565 (`std_gfx_pal.zig`).
-- `pxPrimaryIs565` accepts exactly `F800/07E0/001F`, but it no longer gates
-  binding: the landed code is DD-first for 555 and 24/32 bpp primaries too.
-  Any real DD present failure transitions to GDI
-  (`std_gfx_px.zig:279-282`).
-- DD `Blt` conversion from a 565 source to a different primary format is
-  hardware/driver-dependent. The safe design is DD-first with a real-failure
-  fallback, and a logged backend transition. 555 source bytes cannot simply
-  be copied into a 555 primary without channel remap.
+- `pxPrimaryIs565` accepts exactly `F800/07E0/001F` and gates binding: DD is
+  used only for 565; 555 and 24/32 bpp primaries bind to GDI. A real DD
+  present failure on 565 still transitions to GDI.
+- Native `IDirectDrawSurface7::Blt` is a blitter, not a format converter; it
+  does not reliably convert 565 -> 24/32bpp. Target hardware (P4/Win98,
+  1024x768) evidence: 16-bit primary works; 24/32-bit primary with DD `Blt`
+  gives black/white, duplicated/garbled output and an unresponsive system;
+  cell `Z98_GFX_SOFTWARE=1` at 32-bit works; the OWC exe under Wine at 24-bit
+  is healthy (LORE->DOCK, close rc=0). Non-565 therefore uses GDI; 555 source
+  bytes still cannot simply be copied into a 555 primary without channel remap.
 - Cell primary format is whatever DirectDraw created (the cell comment says
   the surface is 32-bit, `std_gfx.zig:8`); the cell atlas is a GDI
   compatible-bitmap pair, so cell text does not do per-pixel format conversion.
@@ -375,7 +375,7 @@ composition.
 | 4 | Cell run text via `ExtTextOutA` per run (atlas fallback) | ~2.1k `BitBlt` → ~50 text calls per z9edit reference frame; 160 `BitBlt` → 1 call per 80-cell row | Raster drift vs the atlas; bg/selection colors must match exactly | Pixel-identical only if proven; spec allows retaining atlas and batching at run level | Keep `gfxDrawText`; internal primitive choice; 0.2 must freeze proof/fallback |
 | 5 | Px glyph-run primitive | 1.19× glyph work on host probe (call/clip overhead) plus blank skip and one clip/run; reduces 2,400–4,800 calls/page to 30–60 | Two-pass shadow order and blank-glyph handling pinned by art checksums | Byte-identical if write order/clip preserved | New stdlib glyph-run API; UnderSanded call-site adoption only |
 | 6 | Px present union/coalesce | Up to 33 driver presents → 1 union for fight dirty frames; fewer for page bands | Larger copied area; must clip to client and keep full-repaint flag | Pixel output unchanged; only driver call count changes | New present-rect/list or union API; 0.2 freezes one-union vs list |
-| 7 | Try DD first for non-565 primaries | Lets a 555/24/32 primary attempt a DD `Blt` instead of bind-time GDI, avoiding per-pixel 565→24 conversion and `StretchDIBits` when the driver can convert | DD conversion is driver-dependent; may fail on old Win9x drivers | Must keep the existing 565 real-failure transition (`std_gfx_px.zig:236-240`) and GDI fallback | Internal predicate/state change; no public API if backend stays internal |
+| 7 | Try DD first for non-565 primaries | **REJECTED on target hardware.** A 555/24/32 primary attempted a DD `Blt` instead of bind-time GDI, but the native blitter does not convert 565→24/32 reliably | **Failed P4/Win98:** 24/32-bit primary normal run gives black/white, duplicated/garbled output, and an unresponsive system; 16-bit works; cell software fallback at 32-bit works; Wine OWC exe at 24-bit is healthy | Restore the format gate: DD only for 565; non-565 uses GDI; keep the 565 real-failure transition and GDI fallback | Internal predicate/state change; no public API |
 | 8 | Clear/fill-range cleanup | Clear 20,000 → `cols*rows` cell writes; `fillRect` 5 → 1 GDI `FillRect` when `fg == bg` | None material; terminal/grid output must stay identical | Byte-identical | Internal only; optional API to expose dirty state |
 | 9 | Cached-line text fallback | 1 text + 1 blit per run if direct text drifts | Extra bitmap, theme/font cache invalidation | Atlas-quality pixels by construction | Internal alternative under the same `gfxDrawText` |
 
@@ -387,11 +387,14 @@ change, and their compatibility risk is contained by the existing px tests
 against the atlas is a gate the spec makes mandatory. `ExtTextOutA` should be
 proven against the theme goldens or the atlas-backed run path must be kept.
 
-**Why DD-first is rank 7:** it only changes the non-565 bind path; the 565
-path already falls back on a real DD failure (`std_gfx_px.zig:236-240`). It is
-potentially large on non-565 machines but cannot be validated on the host and
-depends on the operator's Win98 driver. It should follow the deterministic px
-wins.
+**Why DD-first was rank 7 and is now rejected:** it only changed the non-565
+bind path; the 565 path already falls back on a real DD failure. Hardware
+later showed the premise is false: `IDirectDrawSurface7::Blt` is a blitter, not
+a format converter, so 565 -> 24/32bpp is not portable and failed on the
+target (24/32-bit primary black/white/duplicated/garbled/unresponsive; 16-bit
+works; cell software fallback at 32-bit works; Wine OWC exe at 24-bit healthy).
+The landed fix restores the format gate (`!pxPrimaryIs565` -> GDI) and keeps
+the deterministic 565 DD path plus its real-failure GDI fallback.
 
 ---
 
@@ -399,12 +402,14 @@ wins.
 
 - P4/Win98 keystroke-to-screen latency, idle CPU, and backend identity:
   **unknown**. No committed `--perf` or `errors.log` hardware artifact.
-- Real DD `Blt` conversion behavior on 555/24/32 bpp primaries and old
-  drivers: **unknown**; requires operator hardware.
+- Real DD `Blt` conversion behavior on 555/24/32 bpp primaries: **rejected**;
+  target hardware showed it is not a reliable 565 -> 24/32 format converter.
+  Non-565 uses GDI.
 - Direct `TextOutA`/`ExtTextOutA` raster identity vs the atlas on the target
   font/DC: **not measured here**; must be proven or fallback-gated.
-- Px `StretchDIBits` fallback cost on the target: **not measured**; the code
-  path is per-pixel expansion plus one GDI blit.
+- Px `SetDIBitsToDevice` (BGRX) / `StretchDIBits` fallback cost on the target:
+  **not measured**; the code path is two-pixel `u32` expansion plus one GDI
+  present.
 - Wine/Xvfb cell backend result (`ddraw`) is evidence only and is not a
   target guarantee.
 

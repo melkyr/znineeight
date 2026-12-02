@@ -5160,3 +5160,26 @@ commit `a642144e` is not amended; the fix is a new commit.
 - **Hardware sign-off still required.** Operator Win98 hardware check of the
   non-AA `SYSTEM_FIXED_FONT` text target. Wine full-screenshot AA differences
   are accepted per IR1 and are not a gate.
+
+## Stdlib paint/present follow-up — non-565 px present fix (2026-12-02)
+
+- **Hardware evidence (P4/Win98, 1024x768).** A 16-bit primary normal run
+  works. A 24/32-bit primary normal run fails: black/white, duplicated/garbled
+  output, and an unresponsive system. The cell fallback
+  (`Z98_GFX_SOFTWARE=1`) at 32-bit works. The OWC 1.9 `under.exe` under Wine at
+  24-bit is healthy and responsive (LORE->DOCK, WM_CLOSE rc=0), so the
+  app/OWC/audio are not the cause.
+- **Root cause.** `IDirectDrawSurface7::Blt` is a blitter, not a format
+  converter; it does not reliably convert 565 -> 24/32bpp. The old library used
+  GDI for non-565 primaries. The paint/present plan removed that format gate
+  (spec §10.3) and armed DD for every primary, which is what failed at 24/32-bit.
+  16-bit (565 -> 565) still works.
+- **Fix.** Restore the format gate: `bind` and `gfxPxRestore` set
+  `fallback = no primary or !pxPrimaryIs565(primary)`. DD remains for 565
+  primaries and still falls back to GDI on a real DD failure. Bind logs exactly
+  one `gfxPx: backend=gdi|ddraw`; `g_fallback_logged` is seeded from the bind
+  fallback so a non-565 primary does not log twice while a 565 DD failure still
+  logs the one-time transition. `pxGdiPresent565` now expands 565 -> a 32bpp
+  BI_RGB BGRX bottom-up DIB (two `u32` stores per iteration plus an odd tail)
+  and presents 1:1 with `SetDIBitsToDevice`, falling back to `StretchDIBits`.
+  No seed rotation in this follow-up; that is a separate closeout step.

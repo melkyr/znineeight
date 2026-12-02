@@ -69,16 +69,21 @@ fn bind(s: *core.GfxState, pst: *pal.State, surface: *void, owned: bool, w: u32,
     s.pst = @ptrCast(*void, pst);
     s.locked = false;
     s.owned = owned;
-    s.fallback = @ptrToInt(pst.primary) == 0;
+    s.fallback = @ptrToInt(pst.primary) == 0 or !pal.pxPrimaryIs565(pst.primary);
     s.surface_lost = false;
     s.needs_full_repaint = false;
     s.unlocked_logged = false;
     s.present_failed_logged = false;
-    g_fallback_logged = false;
+    g_fallback_logged = s.fallback;
     // One-time backend evidence on process stdout, the same stream cell's
     // pal.logLine uses (logLine is a thin io.write wrapper); collectors read
-    // stdout for both. Keep this exactly once per bind.
-    if (!s.fallback) io.write("gfxPx: backend=ddraw\n");
+    // stdout for both. Keep this exactly once per bind: a non-565 primary is
+    // GDI from the start and must not log again on a later DD transition.
+    if (s.fallback) {
+        io.write("gfxPx: backend=gdi\n");
+    } else {
+        io.write("gfxPx: backend=ddraw\n");
+    }
 }
 
 // Standalone fixed 640x480 px window. pal.open creates the window + DD7 +
@@ -351,7 +356,7 @@ pub fn gfxPxRestore(g: *Gfx) bool {
         primary_ok = pal.pxRestore(s.primary);
         if (!primary_ok and !s.fallback) return false;
     }
-    if (primary_ok) s.fallback = @ptrToInt(s.primary) == 0;
+    if (primary_ok) s.fallback = @ptrToInt(s.primary) == 0 or !pal.pxPrimaryIs565(s.primary);
     core.pxCoreMarkRestored(s);
     return true;
 }
