@@ -350,29 +350,33 @@ fn fillRect(sf: *px.Surface, x: i32, y: i32, w: i32, h: i32,
     px.pxCoreFill(sf, x + g_shake_dx, y + g_shake_dy, w, h, color);
 }
 
-// Batched glyph run: one entry call for a whole row/run. The internal loop is a
-// tight direct surface write (never a per-glyph GDI call) and is pixel-for-pixel
+// Frozen GlyphFont view over the shared 8x16 table: glyph 0 row 0, MSB leftmost,
+// 16 bytes/glyph, ASCII 32..126 (see font8x16.zig).
+fn pageFont() px.GlyphFont {
+    return px.GlyphFont{
+        .bits = @ptrCast([*]const u8, &font.GLYPHS[0]),
+        .glyph_bytes = 16,
+        .first_char = 32,
+        .count = 95,
+        .w = GLYPH_W,
+        .h = GLYPH_H,
+    };
+}
+
+// Batched glyph run: one core entry call for a whole row/run, pixel-for-pixel
 // identical to the historical per-cell pxCoreBlit1bpp loop.
 fn drawRunOpaque(sf: *px.Surface, x: i32, y: i32, text: []const u8,
     fg: u16, bg: u16) void {
-    var i: usize = 0;
-    while (i < text.len) : (i += 1) {
-        const bits = font.glyph(text[i]);
-        px.pxCoreBlit1bpp(sf, x + @intCast(i32, i) * GLYPH_W, y, bits,
-            GLYPH_W, GLYPH_H, fg, bg);
-    }
+    const f = pageFont();
+    px.pxCoreGlyphRun(sf, x, y, text, &f, fg, bg);
 }
 
 // Transparent run (Option A): only glyph pixels are written; the background
 // shows through the rest of the cell.
 fn drawRunTransparent(sf: *px.Surface, x: i32, y: i32, text: []const u8,
     fg: u16) void {
-    var i: usize = 0;
-    while (i < text.len) : (i += 1) {
-        const bits = font.glyph(text[i]);
-        px.pxCoreBlit1bppT(sf, x + @intCast(i32, i) * GLYPH_W, y, bits,
-            GLYPH_W, GLYPH_H, fg);
-    }
+    const f = pageFont();
+    px.pxCoreGlyphRunT(sf, x, y, text, &f, fg);
 }
 
 pub fn drawText(sf: *px.Surface, x: i32, y: i32, text: []const u8,
