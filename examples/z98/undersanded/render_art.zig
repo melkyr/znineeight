@@ -363,8 +363,10 @@ fn pageFont() px.GlyphFont {
     };
 }
 
-// Batched glyph run: one core entry call for a whole row/run, pixel-for-pixel
-// identical to the historical per-cell pxCoreBlit1bpp loop.
+// Batched glyph run: one core entry call for a whole row/run, byte-identical
+// to the historical per-cell pxCoreBlit1bpp loop for in-range codes. Out-of-
+// range codes now draw '?' (cell-path substitution) where the old loop drew a
+// blank/space cell.
 fn drawRunOpaque(sf: *px.Surface, x: i32, y: i32, text: []const u8,
     fg: u16, bg: u16) void {
     const f = pageFont();

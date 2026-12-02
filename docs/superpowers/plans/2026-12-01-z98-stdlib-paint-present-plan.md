@@ -24,7 +24,7 @@
 ## Review Focus
 
 - Cell text raster: the target is Win98 `SYSTEM_FIXED_FONT` non-antialiased output. Wine full screenshots may differ from the old color-atlas AA path and that difference is not a gate (IR1); the gates are asserted theme cells, save bytes, lexer md5, grid identity, and operator Win98 hardware sign-off.
-- Present-skip stale window: skipping a clean frame must still force present after focus, resize, occlusion, restore, or first draw.
+- Present-skip stale window: skipping a clean frame must still force present after focus, resize, occlusion/uncover (`WM_PAINT` / non-empty `GetUpdateRect`), restore, or first draw.
 - Span-write corruption: aligned/unaligned `u32` pair writes must preserve 565 little-endian bytes, clipping, pitch, and key transparency.
 - Glyph-run checksum drift: two-pass shadow/foreground order and blank-glyph handling must preserve UnderSanded art checksums.
 - DD-vs-GDI transition: a non-565 primary must not silently fall into per-pixel GDI conversion; a real DD failure must still fall back.
@@ -154,6 +154,8 @@ Audit ranks 1–2. Internal core only; no public API change.
 - [ ] **Step 3: Run direct px tests.**
 
 ```sh
+export ROOT="$PWD"
+cp sf/src/std_gfx_px_core.zig /tmp/seed151_build/lib/
 ZIG=/tmp/seed151_build/zig1_5_clean
 OUT=/tmp/stdpaint_t1
 mkdir -p "$OUT/px_core" "$OUT/art"
@@ -222,7 +224,7 @@ Expected: all PASS; lexer md5 `dcc81009e9a36c86e4d90e104c439871`; save bytes
 - [ ] **Step 4: Commit.**
 
 ```bash
-git add sf/src/std_gfx.zig sf/src/std_gfx_pal.zig examples/z98/gfx_demo/main.zig examples/z98/gfx_demo/tests/tier_gfx.sh
+git add sf/src/std_gfx.zig sf/src/std_gfx_pal.zig examples/z98/gfx_demo/main.zig examples/z98/gfx_demo/tests/tier_gfx.sh examples/z98/z9edit/main.zig
 git commit -m "perf(std): cell present and clear fast path"
 ```
 

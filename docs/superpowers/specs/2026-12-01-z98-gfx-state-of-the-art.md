@@ -88,7 +88,7 @@ UnderSanded cell fallback, 80×30 (`frame_gfx.zig:76-89`):
 | Blit | `gfxPxBlit` (`std_gfx_px.zig:171`) | `core.pxCoreBlit` (`std_gfx_px_core.zig:198`) | Delegates to `pxCoreBlitPart` with the full sprite. |
 | Glyph solid | app `drawRunOpaque` (`render_art.zig:356`) | `core.pxCoreBlit1bpp` (`std_gfx_px_core.zig:206`) | Called once per glyph. Per glyph: clip, then 8×16 bit tests and `storePixel(fg/bg)` (`:229-244`). |
 | Glyph transparent | app `drawRunTransparent` (`render_art.zig:368`) | `core.pxCoreBlit1bppT` (`std_gfx_px_core.zig:250`) | Called once per glyph. Per glyph: clip, then 8×16 bit tests; writes only set bits (`:274-284`). |
-| Present | `gfxPxPresent` (`std_gfx_px.zig:204`) | `pal.pxPresentRect` (`std_gfx_pal.zig:842`) or `pal.pxGdiPresent565` (`:863`) | DDRAW: one `primary.Blt` for the rect with `DDBLT_WAIT` (`:856-857`). No union; each caller rect is its own driver call. Fallback is decided at bind by `fallback = !pxPrimaryIs565(primary)` (`std_gfx_px.zig:68`). |
+| Present | `gfxPxPresent` / `gfxPxPresentRects` (`std_gfx_px.zig`) | `pal.pxPresentRect` (`std_gfx_pal.zig:943`) or `pal.pxGdiPresent565` (`:964`) | DD-first: one `primary.Blt` per rect with `DDBLT_WAIT` (`:956-960`). `gfxPxPresentRects` coalesces caller rects (touching-only; the log band may merge) into `[33]` and presents each merged group once. Bind arms DD whenever a primary exists (`fallback = isNull(primary)`, `std_gfx_px.zig:72`); a real DD failure switches to GDI with one `gfxPx: backend=gdi` log. |
 | Restore | `gfxPxRestore` (`std_gfx_px.zig:250`) | `pal.pxRestore`/`pxCreate565` | Recreates the 565 offscreen if lost (`:263-274`), restores primary, re-arms `fallback`, and sets `needs_full_repaint` via `pxCoreMarkRestored` (`std_gfx_px_core.zig:88-91`). |
 
 ### 2.4 Px consumer call counts (analytic, 640×480)
@@ -130,11 +130,14 @@ Fight dirty frame (`frame_gfx.zig:166-223`):
   `gfx: backend=ddraw|gdi` line is logged (`:1538-1541`).
 - Cell observed under Wine/Xvfb (Task 0, evidence only): `gfx: backend=ddraw`,
   `Blt hr=0x0` for `tier_gfx.sh` and `tier_edit_gui.sh`.
-- Px: `bind` sets `fallback = !pxPrimaryIs565(primary)`
-  (`std_gfx_px.zig:68`); `pxPrimaryIs565` requires exactly 16 bpp and masks
-  `F800/07E0/001F` (`std_gfx_pal.zig:822-838`). Every other primary format
-  enters the GDI path. The px probe (`run_px_probe.sh`) could not build in
-  this audit because the cross harness does not pass `-I sf/src` and the
+- Px: `bind` arms DD for any primary (`fallback = isNull(primary)`,
+  `std_gfx_px.zig:72`); `pxPrimaryIs565` (`std_gfx_pal.zig:923`) is retained
+  but no longer gates binding. A real DD present failure switches to GDI,
+  logs `gfxPx: backend=gdi` once, and retries that frame through GDI
+  (  `std_gfx_px.zig:279-287`). Backend evidence goes to process stdout via
+  `io.write`, the same stream cell `logLine` uses; the collector reads stdout
+  for both. The px probe (`run_px_probe.sh`) could not build
+  in this audit because the cross harness does not pass `-I sf/src` and the
   probe imports `std_gfx_px` by bare name (Task 0 concern C1). That include
   gap is Task 0.2 work, not fixed here.
 - P4/Win98 backend identity for both cell and px: **unknown** (no committed
@@ -236,31 +239,29 @@ the run primitive must preserve the same write order and clipping.
 ### 3.7 DD `Blt` vs GDI `StretchDIBits`
 
 - DD path: one `primary.Blt` from the 565 offscreen to the primary
-  (`std_gfx_pal.zig:842-857`). Fast when the primary is 565. Also supports
-  `DDERR_SURFACELOST` retry (`std_gfx_px.zig:227-235`).
+  (`std_gfx_pal.zig:943-960`). Fast when the primary is 565. Also supports
+  `DDERR_SURFACELOST` retry (`std_gfx_px.zig:270-277`).
 - GDI path: `pxGdiPresent565` locks the 565 surface, expands every pixel to
   24 bpp into a fixed DIB (`g_px_dib`), unlocks, then one `StretchDIBits`
-  (`std_gfx_pal.zig:863-931`). This is per-pixel work plus a blit. It is
+  (`std_gfx_pal.zig:964-1029`). This is per-pixel work plus a blit. It is
   entered two ways:
-  (a) at bind, `fallback = !pxPrimaryIs565(primary)` forces GDI for any
-  non-565 primary before DD is ever attempted (`std_gfx_px.zig:68`);
-  (b) for a 565 primary, a real DD present failure sets `s.fallback = true`
-  after the failed `Blt`, so the next present takes the GDI path
-  (`std_gfx_px.zig:236-240`, consumed at `:219`). The 565 real-failure
-  transition already exists.
-- Requirement from the spec: prefer DD for any DD primary that can convert;
-  enter GDI only on a real DD present failure or unsupported surface, and make
-  the transition observable. For 565 primaries that transition is already
-  implemented (`std_gfx_px.zig:236-240`); the remaining gap is that non-565
-  primaries never get a DD attempt at all.
+  (a) when `bind` had no primary (`fallback = isNull(primary)`,
+  `std_gfx_px.zig:72`), so there is nothing to DD-present;
+  (b) on any real DD present failure (`hr != 0`) the present sets
+  `s.fallback = true`, logs `gfxPx: backend=gdi` once, and presents that frame
+  through GDI (`std_gfx_px.zig:279-287`). The earlier bind-time
+  `!pxPrimaryIs565` gate was removed (operator ruling, Task 0.2).
+- Requirement from the spec: DD is attempted for any DD primary that exists;
+  GDI is entered only on a real DD present failure or when no primary exists,
+  and the transition is observable. This is the landed behavior.
 
 ### 3.8 565 / 555 / 24 / 32 bpp primaries
 
-- The px offscreen is always 16 bpp 565 (`std_gfx_pal.zig:763-782`).
-- `pxPrimaryIs565` accepts exactly `F800/07E0/001F`; 555
-  (`7C00/03E0/001F`) and 24/32 bpp primaries take the GDI path at bind today.
-  A 565 primary starts on DD and transitions to GDI on a real present failure
-  (`std_gfx_px.zig:236-240`).
+- The px offscreen is always 16 bpp 565 (`std_gfx_pal.zig`).
+- `pxPrimaryIs565` accepts exactly `F800/07E0/001F`, but it no longer gates
+  binding: the landed code is DD-first for 555 and 24/32 bpp primaries too.
+  Any real DD present failure transitions to GDI
+  (`std_gfx_px.zig:279-282`).
 - DD `Blt` conversion from a 565 source to a different primary format is
   hardware/driver-dependent. The safe design is DD-first with a real-failure
   fallback, and a logged backend transition. 555 source bytes cannot simply

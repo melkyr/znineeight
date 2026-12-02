@@ -269,10 +269,13 @@ Frozen cell behavior:
 - A successful present clears `frame_dirty`, `present_forced`, and
   `first_present`; a failed present keeps them set for retry. A minimized/0x0
   client remains a no-op present.
-- The PAL pump sets `present_forced` on focus gained and on resize, so the skip
-  policy is correct for z9edit (which does not call `gfxCellRestore`) and for
-  UnderSanded. `gfxCellRestore` sets `present_forced` on every windowed call
-  (lost or not) so focus-gained/restore always repaints.
+- The PAL pump sets `present_forced` on focus gained, on resize, and on
+  `WM_PAINT`/`WM_ERASEBKGND` with a non-empty `GetUpdateRect` (checked before
+  dispatch, since `DefWindowProc` validates the region), so occlusion/uncover
+  also repaints; the skip policy is correct for z9edit (which does not call
+  `gfxCellRestore`) and for UnderSanded. `gfxCellRestore` sets
+  `present_forced` on every windowed call (lost or not) so
+  focus-gained/restore always repaints.
 - `gfxRequestPresent` is the only explicit force path. There is no implicit
   startup or time-based force; `first_present` is the only startup present and
   the predicate above is unchanged.
@@ -302,6 +305,9 @@ source instead of a per-frame direct-text proof.
 - Frozen counters: a successful run path is `text_runs += 1`,
   `text_uploads += 1`, `text_bg_fills += 0`, `text_glyph_blits += 0`; the
   fallback increments `text_glyph_blits` by 2 per glyph as today.
+  `text_bg_fills` is reserved and always zero: the run compositor carries the
+  background inside its DIB and the per-glyph fallback emits no separate
+  background fill.
 
 ### 10.2 Frozen px API (std_gfx_px_core.zig / std_gfx_px.zig)
 
@@ -352,9 +358,9 @@ Counter semantics (frozen):
 - `fill_span_rows`: visible destination rows `pxCoreFill` wrote through the
   aligned span/pair path (rows touched, not pixels). A 0/1-pixel head or odd
   tail stored with `storePixel` still counts as a span row.
-- `fill_pixel_rows`: visible destination rows `pxCoreFill` wrote through the
-  per-pixel fallback; target is 0 for every fill case. Head/tail single-pixel
-  stores do not increment it.
+- `fill_pixel_rows`: reserved and always zero — `pxCoreFill` has no per-pixel
+  fallback body; a 0/1-pixel head or odd tail stored with `storePixel` still
+  counts as a span row. Head/tail single-pixel stores do not increment it.
 - `blit_copy_rows`: visible destination rows `pxCoreBlitPart`/`pxCoreBlit`
   wrote through the key-free LUT-expand + pair-copy path.
 - `blit_scan_rows`: visible destination rows written through the per-pixel
@@ -374,6 +380,12 @@ pub fn gfxPxGlyphRunT(g: *Gfx, x: i32, y: i32, text: []const u8,
     font: *const GlyphFont, fg: u16) void
 pub fn gfxPxPresentRects(g: *Gfx, rects: []const PxRect) void
 ```
+
+`gfxPxGlyphRun*` are additive forward-API wrappers (lock/mem-only guards over
+the same core entry points). This plan tests the core directly
+(`px_core_test`) and UnderSanded adopts the core, so the wrappers have no
+separate test; they exist for future external consumers. `gfxPxPresentRects`
+is exercised by the adopted px consumers.
 
 Frozen px behavior:
 
@@ -399,7 +411,8 @@ Frozen px behavior:
   the exact per-pixel key/LUT/store loop (`blit_scan_rows`). `Sprite` is
   unchanged; no pre-expanded 565 sprite API is added.
 - `pxCoreCoalesceRects` is pure. It ignores zero/negative w/h rects, seeds
-  `out` with inputs up to `out.len`, merges any touching pair (inclusive
+  `out` with inputs up to `out.len` (merges are deferred while seeding), then
+  merges any touching pair (inclusive
   `a.x <= b.x+b.w && b.x <= a.x+a.w`, same for y) and repeats until stable. If
   an input cannot be merged and `out` is full, it writes
   `out[0] = {0,0,full_w,full_h}` and returns 1. This mirrors the app's current
@@ -516,7 +529,11 @@ files into the lib as well.
   theme pixels are unchanged. The z9edit `--theme-paint` test path pumps the
   real window and explicitly calls `gfxRequestPresent` on each held frame
   before the tier screenshot; this is test-only plumbing (normal z9edit loop
-  and product force semantics unchanged).
+  and product force semantics unchanged). Occlusion/uncover is not
+  deterministically reproducible under the provided Wine/Xvfb harness, so it
+  has no automated tier: operator Win98 check — cover then uncover the window
+  and confirm the next clean frame presents (no stale client) via
+  `forced_presents` or the visible repaint.
 - Task 3 (cell text): three cell tiers. Normal `gfx_demo --text-test` asserts
   after a 40-character `gfxDrawText`: `text_runs == 1`, `text_uploads == 1`,
   `text_glyph_blits == 0`, `text_bg_fills == 0`, plus grid identity against the
