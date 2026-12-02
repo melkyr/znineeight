@@ -16,6 +16,8 @@ pub const PxError = core.PxError;
 pub const Surface = core.Surface;
 pub const Sprite = core.Sprite;
 pub const Bar = core.Bar;
+pub const PxRect = core.PxRect;
+pub const GlyphFont = core.GlyphFont;
 pub const Gfx = core.Gfx;
 pub const MAX_PX_W = core.MAX_PX_W;
 pub const MAX_PX_H = core.MAX_PX_H;
@@ -23,6 +25,8 @@ pub const MAX_PX_H = core.MAX_PX_H;
 var g_px_state: core.GfxState = undefined;
 var g_px_gfx: Gfx = undefined;
 var g_px_win_state: pal.State = undefined;
+var g_fallback_logged: bool = false;
+var g_present_rects: [33]PxRect = undefined;
 
 // Memory target: the core owns the fixed canvas and its one Gfx handle.
 pub fn gfxPxOpenMemory(w: u32, h: u32) PxError!*Gfx {
@@ -65,11 +69,13 @@ fn bind(s: *core.GfxState, pst: *pal.State, surface: *void, owned: bool, w: u32,
     s.pst = @ptrCast(*void, pst);
     s.locked = false;
     s.owned = owned;
-    s.fallback = !pal.pxPrimaryIs565(pst.primary);
+    s.fallback = @ptrToInt(pst.primary) == 0;
     s.surface_lost = false;
     s.needs_full_repaint = false;
     s.unlocked_logged = false;
     s.present_failed_logged = false;
+    g_fallback_logged = false;
+    if (!s.fallback) io.write("gfxPx: backend=ddraw\n");
 }
 
 // Standalone fixed 640x480 px window. pal.open creates the window + DD7 +
@@ -199,11 +205,44 @@ pub fn gfxPxBlitPart(g: *Gfx, dx: i32, dy: i32, sprite: *const Sprite,
     core.pxCoreBlitPart(&sf, dx, dy, sprite, sx, sy, sw, sh);
 }
 
-// Present requires an unlocked surface. DD path = one 1:1 Blt with the primary
-// clipper; any failure at >=16bpp switches to the px-only GDI fallback.
-pub fn gfxPxPresent(g: *Gfx, x: i32, y: i32, w: i32, h: i32) void {
+pub fn gfxPxGlyphRun(g: *Gfx, x: i32, y: i32, text: []const u8,
+    font: *const GlyphFont, fg: u16, bg: u16) void {
     const s = g.opaque;
-    if (!s.opened or s.mem_only) return;
+    if (!s.opened) return;
+    if (s.mem_only) {
+        var sf = core.pxCoreSurface(s);
+        core.pxCoreGlyphRun(&sf, x, y, text, font, fg, bg);
+        return;
+    }
+    if (!s.locked) {
+        warnUnlocked(s);
+        return;
+    }
+    var sf = core.pxCoreSurface(s);
+    core.pxCoreGlyphRun(&sf, x, y, text, font, fg, bg);
+}
+
+pub fn gfxPxGlyphRunT(g: *Gfx, x: i32, y: i32, text: []const u8,
+    font: *const GlyphFont, fg: u16) void {
+    const s = g.opaque;
+    if (!s.opened) return;
+    if (s.mem_only) {
+        var sf = core.pxCoreSurface(s);
+        core.pxCoreGlyphRunT(&sf, x, y, text, font, fg);
+        return;
+    }
+    if (!s.locked) {
+        warnUnlocked(s);
+        return;
+    }
+    var sf = core.pxCoreSurface(s);
+    core.pxCoreGlyphRunT(&sf, x, y, text, font, fg);
+}
+
+// One present rect. DD-first; a lost primary is restored and retried once, and
+// any remaining DD failure permanently falls back to GDI with one transition log.
+fn presentOne(g: *Gfx, x: i32, y: i32, w: i32, h: i32) void {
+    const s = g.opaque;
     if (s.locked) {
         warnPresent(s, "locked");
         return;
@@ -235,8 +274,39 @@ pub fn gfxPxPresent(g: *Gfx, x: i32, y: i32, w: i32, h: i32) void {
     }
     if (hr == 0) return;
     s.fallback = true;
+    if (!g_fallback_logged) {
+        g_fallback_logged = true;
+        io.write("gfxPx: backend=gdi\n");
+    }
     if (!pal.pxGdiPresent565(s.win, s.px_surface, x, y, w, h)) {
         warnPresent(s, "dd+gdi");
+    }
+}
+
+// Present requires an unlocked surface. DD path = one 1:1 Blt with the primary
+// clipper; any failure at >=16bpp switches to the px-only GDI fallback.
+pub fn gfxPxPresent(g: *Gfx, x: i32, y: i32, w: i32, h: i32) void {
+    const s = g.opaque;
+    if (!s.opened or s.mem_only) return;
+    presentOne(g, x, y, w, h);
+}
+
+// Coalesce the caller's dirty rects (touching-only; the log band may merge)
+// into a static [33]PxRect and present each merged group once. A pending full
+// repaint is presented as the whole surface and the flag is left for the caller.
+pub fn gfxPxPresentRects(g: *Gfx, rects: []const PxRect) void {
+    const s = g.opaque;
+    if (!s.opened or s.mem_only) return;
+    if (core.pxCoreNeedsFullRepaint(s)) {
+        presentOne(g, 0, 0, @intCast(i32, s.w), @intCast(i32, s.h));
+        return;
+    }
+    const n = core.pxCoreCoalesceRects(rects, g_present_rects[0..],
+        @intCast(i32, s.w), @intCast(i32, s.h));
+    var i: i32 = 0;
+    while (i < n) : (i += 1) {
+        const r = g_present_rects[@intCast(usize, i)];
+        presentOne(g, r.x, r.y, r.w, r.h);
     }
 }
 
@@ -278,7 +348,7 @@ pub fn gfxPxRestore(g: *Gfx) bool {
         primary_ok = pal.pxRestore(s.primary);
         if (!primary_ok and !s.fallback) return false;
     }
-    if (primary_ok) s.fallback = !pal.pxPrimaryIs565(s.primary);
+    if (primary_ok) s.fallback = @ptrToInt(s.primary) == 0;
     core.pxCoreMarkRestored(s);
     return true;
 }

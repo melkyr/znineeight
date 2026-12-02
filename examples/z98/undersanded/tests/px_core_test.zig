@@ -15,6 +15,7 @@
 const io = @import("std_io");
 const os = @import("std_os");
 const core = @import("../../../../sf/src/std_gfx_px_core.zig");
+const fontmod = @import("../font8x16.zig");
 
 var fails: usize = 0;
 
@@ -159,6 +160,57 @@ fn workIs(span: u32, pixel: u32, copy: u32, scan: u32) bool {
     const w = core.pxCoreWorkGet();
     return w.fill_span_rows == span and w.fill_pixel_rows == pixel
         and w.blit_copy_rows == copy and w.blit_scan_rows == scan;
+}
+
+const GW: usize = 96;
+const GH: usize = 40;
+const GW_BYTES: usize = GW * GH * 2;
+
+var g_glyph_got: [GW_BYTES]u8 = undefined;
+var g_glyph_ref: [GW_BYTES]u8 = undefined;
+
+fn testFont() core.GlyphFont {
+    return core.GlyphFont{
+        .bits = @ptrCast([*]const u8, &fontmod.GLYPHS[0]),
+        .glyph_bytes = 16,
+        .first_char = 32,
+        .count = 95,
+        .w = 8,
+        .h = 16,
+    };
+}
+
+fn asciiBlank(code: u8) bool {
+    var i: usize = 0;
+    while (i < 16) : (i += 1) {
+        if (fontmod.GLYPHS[@intCast(usize, code - 32)][i] != 0) return false;
+    }
+    return true;
+}
+
+fn glyphCellVisible(code: u8, gx: i32, dy: i32) bool {
+    if (asciiBlank(code)) return false;
+    if (gx >= @intCast(i32, GW) or gx + 8 <= 0) return false;
+    if (dy >= @intCast(i32, GH) or dy + 16 <= 0) return false;
+    return true;
+}
+
+fn refGlyphRun(solid: bool, sf: *core.Surface, dx: i32, dy: i32,
+    text: []const u8, font: *const core.GlyphFont, fg: u16, bg: u16) void {
+    var i: usize = 0;
+    while (i < text.len) : (i += 1) {
+        const bits = fontmod.glyph(text[i]);
+        const x = dx + @intCast(i32, i) * font.w;
+        if (solid) {
+            core.pxCoreBlit1bpp(sf, x, dy, bits, font.w, font.h, fg, bg);
+        } else {
+            core.pxCoreBlit1bppT(sf, x, dy, bits, font.w, font.h, fg);
+        }
+    }
+}
+
+fn rectEq(a: core.PxRect, b: core.PxRect) bool {
+    return a.x == b.x and a.y == b.y and a.w == b.w and a.h == b.h;
 }
 
 fn tOpenMemory() bool {
@@ -651,6 +703,201 @@ fn tBlitKeyed16() bool {
     return bytesEqual(gotb[0..T_BYTES], refb[0..T_BYTES]);
 }
 
+fn tGlyphRunEquivalence() bool {
+    const font = testFont();
+    const dxs = [7]i32{ -12, -8, -4, -1, 0, 7, 93 };
+    const dys = [5]i32{ -9, -1, 0, 25, 33 };
+    var code: u8 = 32;
+    while (code <= 126) : (code += 1) {
+        var txt: [1]u8 = [1]u8{code};
+        var mi: usize = 0;
+        while (mi < 2) : (mi += 1) {
+            const solid = mi == 0;
+            var di: usize = 0;
+            while (di < dxs.len) : (di += 1) {
+                var yi: usize = 0;
+                while (yi < dys.len) : (yi += 1) {
+                    const sg = core.Surface{
+                        .pixels = @ptrCast([*]u8, &g_glyph_got[0]),
+                        .pitch = @intCast(i32, GW * 2),
+                        .w = @intCast(u32, GW),
+                        .h = @intCast(u32, GH),
+                    };
+                    const sr = core.Surface{
+                        .pixels = @ptrCast([*]u8, &g_glyph_ref[0]),
+                        .pitch = @intCast(i32, GW * 2),
+                        .w = @intCast(u32, GW),
+                        .h = @intCast(u32, GH),
+                    };
+                    initPair(sg.pixels, sr.pixels, GW_BYTES);
+                    core.pxCoreWorkReset();
+                    refGlyphRun(solid, &sr, dxs[di], dys[yi], txt[0..],
+                        &font, 0x1234, 0xABCD);
+                    core.pxCoreWorkReset();
+                    if (solid) {
+                        core.pxCoreGlyphRun(&sg, dxs[di], dys[yi], txt[0..],
+                            &font, 0x1234, 0xABCD);
+                    } else {
+                        core.pxCoreGlyphRunT(&sg, dxs[di], dys[yi], txt[0..],
+                            &font, 0x1234);
+                    }
+                    if (!bytesEqual(sg.pixels[0..GW_BYTES],
+                        sr.pixels[0..GW_BYTES])) return false;
+                    const w = core.pxCoreWorkGet();
+                    if (w.glyph_run_calls != 1) return false;
+                    if (w.glyph_single_calls != 0) return false;
+                    const want: u32 =
+                        if (glyphCellVisible(code, dxs[di], dys[yi])) 1 else 0;
+                    if (w.glyph_run_cells != want) return false;
+                }
+            }
+        }
+    }
+
+    // One long clipped run of the whole table (multi-glyph prefill/advance).
+    var all: [95]u8 = undefined;
+    var i: usize = 0;
+    while (i < 95) : (i += 1) all[i] = @intCast(u8, 32 + i);
+    var mi: usize = 0;
+    while (mi < 2) : (mi += 1) {
+        const solid = mi == 0;
+        const sg = core.Surface{
+            .pixels = @ptrCast([*]u8, &g_glyph_got[0]),
+            .pitch = @intCast(i32, GW * 2),
+            .w = @intCast(u32, GW),
+            .h = @intCast(u32, GH),
+        };
+        const sr = core.Surface{
+            .pixels = @ptrCast([*]u8, &g_glyph_ref[0]),
+            .pitch = @intCast(i32, GW * 2),
+            .w = @intCast(u32, GW),
+            .h = @intCast(u32, GH),
+        };
+        initPair(sg.pixels, sr.pixels, GW_BYTES);
+        core.pxCoreWorkReset();
+        refGlyphRun(solid, &sr, -60, 8, all[0..], &font, 0x3456, 0xBCDE);
+        core.pxCoreWorkReset();
+        if (solid) {
+            core.pxCoreGlyphRun(&sg, -60, 8, all[0..], &font, 0x3456, 0xBCDE);
+        } else {
+            core.pxCoreGlyphRunT(&sg, -60, 8, all[0..], &font, 0x3456);
+        }
+        if (!bytesEqual(sg.pixels[0..GW_BYTES], sr.pixels[0..GW_BYTES])) {
+            return false;
+        }
+        const w = core.pxCoreWorkGet();
+        if (w.glyph_run_calls != 1 or w.glyph_single_calls != 0) return false;
+        var want: u32 = 0;
+        var c: usize = 0;
+        while (c < 95) : (c += 1) {
+            const ch = @intCast(u8, 32 + c);
+            const gx = -60 + @intCast(i32, c) * 8;
+            if (glyphCellVisible(ch, gx, 8)) want += 1;
+        }
+        if (w.glyph_run_cells != want) return false;
+    }
+    return true;
+}
+
+fn tGlyphRunCounters() bool {
+    const font = testFont();
+    const sf = core.Surface{
+        .pixels = @ptrCast([*]u8, &g_glyph_got[0]),
+        .pitch = @intCast(i32, GW * 2),
+        .w = @intCast(u32, GW),
+        .h = @intCast(u32, GH),
+    };
+    initPair(sf.pixels, @ptrCast([*]u8, &g_glyph_ref[0]), GW_BYTES);
+
+    core.pxCoreWorkReset();
+    core.pxCoreGlyphRun(&sf, 0, 0, "AB C", &font, 0x1234, 0xABCD);
+    var w = core.pxCoreWorkGet();
+    if (w.glyph_run_calls != 1 or w.glyph_run_cells != 3) return false;
+    if (w.glyph_single_calls != 0) return false;
+
+    core.pxCoreWorkReset();
+    core.pxCoreGlyphRun(&sf, 0, 0, "    ", &font, 0x1234, 0xABCD);
+    w = core.pxCoreWorkGet();
+    if (w.glyph_run_calls != 1 or w.glyph_run_cells != 0) return false;
+    if (w.glyph_single_calls != 0) return false;
+
+    core.pxCoreWorkReset();
+    core.pxCoreGlyphRun(&sf, -1000, 0, "ABC", &font, 0x1234, 0xABCD);
+    w = core.pxCoreWorkGet();
+    if (w.glyph_run_calls != 1 or w.glyph_run_cells != 0) return false;
+
+    core.pxCoreWorkReset();
+    core.pxCoreGlyphRun(&sf, -16, 0, "ABC", &font, 0x1234, 0xABCD);
+    w = core.pxCoreWorkGet();
+    if (w.glyph_run_calls != 1 or w.glyph_run_cells != 1) return false;
+    if (w.glyph_single_calls != 0) return false;
+
+    core.pxCoreWorkReset();
+    core.pxCoreGlyphRunT(&sf, 0, 0, "AB C", &font, 0x1234);
+    w = core.pxCoreWorkGet();
+    if (w.glyph_run_calls != 1 or w.glyph_run_cells != 3) return false;
+    if (w.glyph_single_calls != 0) return false;
+    return true;
+}
+
+fn tCoalesceRects() bool {
+    var out: [32]core.PxRect = undefined;
+
+    const rows = [2]core.PxRect{
+        .{ .x = 0, .y = 0, .w = 10, .h = 10 },
+        .{ .x = 0, .y = 10, .w = 10, .h = 10 },
+    };
+    var n = core.pxCoreCoalesceRects(rows[0..], out[0..], 100, 50);
+    if (n != 1) return false;
+    if (!rectEq(out[0], core.PxRect{ .x = 0, .y = 0, .w = 10, .h = 20 })) {
+        return false;
+    }
+
+    const far = [2]core.PxRect{
+        .{ .x = 0, .y = 0, .w = 10, .h = 10 },
+        .{ .x = 0, .y = 20, .w = 10, .h = 10 },
+    };
+    n = core.pxCoreCoalesceRects(far[0..], out[0..], 100, 50);
+    if (n != 2) return false;
+
+    const cols = [2]core.PxRect{
+        .{ .x = 0, .y = 0, .w = 10, .h = 10 },
+        .{ .x = 10, .y = 0, .w = 10, .h = 10 },
+    };
+    n = core.pxCoreCoalesceRects(cols[0..], out[0..], 100, 50);
+    if (n != 1) return false;
+    if (!rectEq(out[0], core.PxRect{ .x = 0, .y = 0, .w = 20, .h = 10 })) {
+        return false;
+    }
+
+    var many: [40]core.PxRect = undefined;
+    var i: usize = 0;
+    while (i < 40) : (i += 1) {
+        many[i] = core.PxRect{
+            .x = @intCast(i32, i) * 4,
+            .y = 0,
+            .w = 1,
+            .h = 1,
+        };
+    }
+    n = core.pxCoreCoalesceRects(many[0..], out[0..], 100, 50);
+    if (n != 1) return false;
+    if (!rectEq(out[0], core.PxRect{ .x = 0, .y = 0, .w = 100, .h = 50 })) {
+        return false;
+    }
+
+    const bad = [5]core.PxRect{
+        .{ .x = 0, .y = 0, .w = 0, .h = 10 },
+        .{ .x = 1, .y = 0, .w = -2, .h = 10 },
+        .{ .x = 2, .y = 0, .w = 10, .h = 0 },
+        .{ .x = 3, .y = 0, .w = 10, .h = -4 },
+        .{ .x = 4, .y = 0, .w = 0, .h = 0 },
+    };
+    n = core.pxCoreCoalesceRects(bad[0..], out[0..], 100, 50);
+    if (n != 0) return false;
+    return true;
+}
+
 pub fn main() void {
     report("memory_open_dimensions", tOpenMemory());
     report("repaint_flag_set_clear", tRepaintFlagSemantics());
@@ -668,6 +915,9 @@ pub fn main() void {
     report("blit_opaque16_rowcopy", tBlitOpaque16());
     report("blit_keyed16_rowscan", tBlitKeyed16());
     report("golden_320x200_framebuffer", tGolden320x200());
+    report("glyph_run_byte_equivalence", tGlyphRunEquivalence());
+    report("glyph_run_counters", tGlyphRunCounters());
+    report("coalesce_rects_exact", tCoalesceRects());
 
     if (fails != 0) os.exit(1);
     io.write("px_core_test PASS\n");
