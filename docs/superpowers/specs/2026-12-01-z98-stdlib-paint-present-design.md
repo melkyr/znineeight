@@ -448,7 +448,7 @@ Frozen px behavior:
   `hr == 0`, success. On `DDERR_SURFACELOST` (and not already restored), mark
   lost, `gfxPxRestore`, retry once. On any remaining non-zero hr, set
   `fallback = true`, log exactly once `gfxPx: backend=gdi` (module flag
-  `fallback_logged`), and present this and remaining rects through
+  `g_fallback_logged`), and present this and remaining rects through
   `pal.pxGdiPresent565`. A GDI present failure still logs via `warnPresent`.
 - `gfxPxRestore` re-arms the same format gate after restoring the primary
   (`fallback = true` when there is no primary or the primary is not 565).
@@ -494,7 +494,8 @@ seven-task shape:
 1. px span fill + row/span blit (audit ranks 1–2; no API change).
 2. cell present skip/force + clear/fill cleanup (audit ranks 3, 8).
 3. cell run text (audit rank 4; atlas-mask run compositor, §10.1).
-4. px glyph run + present coalescing + DD-first (audit ranks 5–7).
+4. px glyph run + present coalescing + format-gated present (DD only for 565;
+   GDI otherwise) (audit ranks 5–7).
 5. direct-consumer API adoption.
 6. direct-consumer runner + app performance tracking.
 7. closeout (full stdlib gate + seed rotation).

@@ -807,7 +807,10 @@ fn screenDepth() i32 {
 // The px surface is a system-memory 16bpp 565 offscreen so Lock returns normal
 // process memory and the software pixel core can write it directly.
 
-var g_px_dib: [PX_DIB_BYTES_MAX]u8 = undefined;
+// u32 elements pin the BGRX DIB to 4-byte alignment for the u32 stores and
+// SetDIBitsToDevice (Z98 has no variable align(4) syntax). Size is unchanged:
+// PX_DIB_BYTES_MAX / 4 words == PX_DIB_BYTES_MAX bytes.
+var g_px_dib: [PX_DIB_BYTES_MAX / 4]u32 = undefined;
 
 // Frozen §10.4: the cell mask snapshot and run DIB live in static buffers,
 // bounded by the §10.1 cw/ch guard. No per-frame atlas readback.
@@ -1009,24 +1012,22 @@ pub fn pxGdiPresent565(hwnd: *void, src: *void, x: i32, y: i32, w: i32, h: i32) 
     const sy0: usize = @intCast(usize, top);
     var row: usize = 0;
     while (row < uh) : (row += 1) {
-        const dbase = (uh - 1 - row) * stride;
+        const drow = (uh - 1 - row) * uw;
         const sbase = (sy0 + row) * @intCast(usize, pitch);
         var col: usize = 0;
-        // Two pixels per iteration; the BGRX rows are 4-byte aligned and
-        // bottom-up, so each pixel is one u32 store.
+        // Two pixels per iteration; u32 elements keep the DIB 4-byte aligned
+        // and the rows are bottom-up, so each pixel is one u32 store.
         while (col + 1 < uw) : (col += 2) {
             const so = sbase + (sx0 + col) * 2;
             const c0: u16 = @intCast(u16, base[so]) | (@intCast(u16, base[so + 1]) << 8);
             const c1: u16 = @intCast(u16, base[so + 2]) | (@intCast(u16, base[so + 3]) << 8);
-            var p = @ptrCast([*]u32, &g_px_dib[dbase + col * 4]);
-            p[0] = expand565Bgrx(c0);
-            p[1] = expand565Bgrx(c1);
+            g_px_dib[drow + col] = expand565Bgrx(c0);
+            g_px_dib[drow + col + 1] = expand565Bgrx(c1);
         }
         if (col < uw) {
             const so = sbase + (sx0 + col) * 2;
             const c: u16 = @intCast(u16, base[so]) | (@intCast(u16, base[so + 1]) << 8);
-            var p = @ptrCast([*]u32, &g_px_dib[dbase + col * 4]);
-            p[0] = expand565Bgrx(c);
+            g_px_dib[drow + col] = expand565Bgrx(c);
         }
     }
     if (!pxUnlock(src)) return false;
@@ -1045,10 +1046,11 @@ pub fn pxGdiPresent565(hwnd: *void, src: *void, x: i32, y: i32, w: i32, h: i32) 
     };
     const dc = GetDC(hwnd);
     if (isNull(dc)) return false;
-    var rc = SetDIBitsToDevice(dc, left, top, @intCast(u32, dw), @intCast(u32, dh),
-        0, 0, 0, @intCast(u32, dh),
+    const scan_lines: u32 = @intCast(u32, dh);
+    var rc = SetDIBitsToDevice(dc, left, top, @intCast(u32, dw), scan_lines,
+        0, 0, 0, scan_lines,
         @ptrCast(*void, &g_px_dib[0]), @ptrCast(*void, &bmi), DIB_RGB_COLORS);
-    if (rc == 0) {
+    if (rc != @intCast(i32, scan_lines)) {
         rc = StretchDIBits(dc, left, top, dw, dh, 0, 0, dw, dh,
             @ptrCast(*void, &g_px_dib[0]), @ptrCast(*void, &bmi), DIB_RGB_COLORS, SRCCOPY);
     }
