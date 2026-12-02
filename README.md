@@ -677,7 +677,7 @@ To build a Z98 program on a target machine you need:
   async/coroutine deep-dive (`@async*` builtins, step machine, `Context` ABI, `std.async`).
 - [docs/superpowers/](docs/superpowers/) — plan/spec/design history for the self-hosted era.
 - [repro/mi_matrix/EXPECTED_FAIL.md](repro/mi_matrix/EXPECTED_FAIL.md) — the mi_matrix corpus
-  manifest (v130), paired with the canonical generator
+  manifest (v296), paired with the canonical generator
   [scripts/corpus/list_corpus_dirs.sh](scripts/corpus/list_corpus_dirs.sh).
 - [README_zig0_bootstrap.md](README_zig0_bootstrap.md) — the preserved bootstrap-era (`zig0`)
   README, kept byte-verbatim.

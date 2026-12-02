@@ -3,7 +3,7 @@
 # Builds <entry> with <zig1> into a fresh dir, runs it on <feed>, captures stdout.
 set -u
 ZIG1="$1"; ENTRY="$2"; FEED="$3"; OUT="$4"
-ROOT=/workspace/znineeight
+ROOT=${ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}
 W=$(mktemp -d)
 rm -rf "$W"; mkdir -p "$W"
 (cd "$ROOT" && "$ZIG1" --dump-c89 --output-dir "$W" "$ENTRY") >"$W/dump.log" 2>&1

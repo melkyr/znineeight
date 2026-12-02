@@ -23,7 +23,7 @@
 # (prints CLOSEOUT FAILED:<phase>).
 set -u
 
-ROOT=/workspace/znineeight
+ROOT=${ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}
 ZIG1=${1:-/tmp/fx_subfolder/zig1}
 INCLUDE="$ROOT/sf/src/include"
 ZIGRUNTIME="$INCLUDE/zig_runtime.c"
@@ -241,7 +241,7 @@ run_rogue_feed() {
 run_rogue_feed B2 "$RDEMO/canonical_feed.txt" "$RDEMO/canonical_expected.txt"
 echo "PASS B2 (canonical q feed byte-identity, md5 3fb6709e)"
 run_rogue_feed B3 "$RDEMO/canonical_move_feed.txt" "$RDEMO/canonical_move_expected.txt"
-echo "PASS B3 (canonical move feed byte-identity, md5 cf3c82f9)"
+echo "PASS B3 (canonical move feed byte-identity, md5 19a16722)"
 run_rogue_feed B4 "$RDEMO/demo_feed.txt" "$RDEMO/demo_expected.txt"
 echo "PASS B4 (demo feed byte-identity, md5 ad947e1e)"
 
@@ -329,7 +329,7 @@ echo "A4 export symbol gate ........ PASS"
 echo "A5 zig0 note (echo-only) ..... PASS"
 echo "B1 rogue build ............... PASS"
 echo "B2 canonical q (3fb6709e) .... PASS"
-echo "B3 canonical move (cf3c82f9) . PASS"
+echo "B3 canonical move (19a16722) . PASS"
 echo "B4 demo feed (ad947e1e) ...... PASS"
 echo "B5 export symbol gates ....... PASS"
 echo "B6 net variant (17c95831) .... PASS"
