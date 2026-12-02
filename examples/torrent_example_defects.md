@@ -20,6 +20,8 @@ Operator decision 2026-11-09: do not pursue full assignment/switch parity in
 Phase 3.5. D15 is closed for value-result switches by Task 9k; this entry records
 why the remaining Zig divergences are deferred and what evidence exists.
 
+**Durable repro:** `repro/compiler_defects/D16_assignment_switch_parity/`.
+
 **Why this is a decision, not a bug by itself.**
 Z98’s current behavior is stable for valid code. The 35 reproducible statement
 switches remain accepted; D15’s 12 valid expected-type cases are fixed; the five
@@ -156,6 +158,8 @@ Full Zig parity is not claimed.
 
 **Status:** OPEN (deferred — documented workaround, no compiler fix authorized).
 
+**Durable repro:** `repro/compiler_defects/D17_optional_array_return/`.
+
 **Symptom.** A function returning `?[2][]const u8` dumps cleanly (`-ffast
 --output-dir` rc=0), but the emitted C does not compile: the optional payload is
 copied with a plain C assignment, and C arrays are not assignable.
@@ -218,6 +222,8 @@ return/unwrap emission) is separately authorized and out of scope here.
 ## D18 — Indexed write to a nested array field targets a struct temporary
 
 **Status:** OPEN (deferred — documented workaround, no compiler fix authorized).
+
+**Durable repro:** `repro/compiler_defects/D18_nested_array_field_store/`.
 
 **Symptom.** A write of the form `outer.inner.arr[i] = v` dumps cleanly
 (`-ffast --output-dir` rc=0), links, and runs — but the store is lost. The emitted C
@@ -297,6 +303,8 @@ writes into nested arrays) is separately authorized and out of scope here.
 
 **Status:** OPEN (parity gap, deferred — no compiler fix authorized).
 
+**Durable repro:** `repro/compiler_defects/D19_module_type_values/`.
+
 **Symptom.** Z98 rejects module values in all measured positions, including the
 legal binding `const a = h.sub;`, while it silently accepts some type values in
 value positions (`_ = i32;`). Zig 0.17.1 accepts module bindings and rejects
@@ -352,6 +360,8 @@ subtree carries a `diagnosticCollectorMarkNodeOnce` mark from a level-0
 diagnostic. The walk uses kind-guarded `child_0`/`child_1` and extras, with a
 depth limit of 8.
 
+**Durable repro:** `repro/compiler_defects/D20_void_cascade/`.
+
 **Fixed scope (verified).** `/tmp/t3bD/d20/simple.zig`:
 `const p = &h.nope;` with `h = @import("helper.zig")` and no `nope` member →
 `--check -ffast` rc=2, 0 `.c`, single `error[3060]` (`no field or member
@@ -377,6 +387,8 @@ fix the member name. Doc-only entry; no further compiler fix authorized here.
 ## D21 — Current-source 0.15.2 references are stale (vs 0.17.1)
 
 **Status:** OPEN (documentation debt).
+
+**Durable repro:** `repro/compiler_defects/D21_oracle_ref_staleness/`.
 
 The recorded parity oracle is **Zig 0.17.1** (D16 / Task 9j; archive
 `sha256 3581863e…` in
@@ -410,6 +422,8 @@ cleanup.
 **Status:** OPEN (deferred, doc-only).
 **Backend:** OpenWatcom 1.9 (Win32).
 
+**Durable repro:** `repro/compiler_defects/D22_owc_bare_fnptr/`.
+
 A bare function-pointer type (no explicit calling convention) is not treated as
 cdecl on OpenWatcom, so indirect calls through such a pointer use the wrong
 convention. The z9gb workaround shipped in `1cb44c39`: machine-code entry
@@ -424,6 +438,8 @@ bare/cdecl case remains unfixed; any parity fix is separately authorized.
 **Status:** OPEN (emitted-C UB; direct-call workaround proved).
 
 **Backend:** MinGW GCC 3.4.2 (mingw-special), Win32, Pentium 4 / Win98.
+
+**Durable repro:** `repro/compiler_defects/D23_mingw_fnptr_cast/`.
 
 **Root cause.** The emitted C calls Win32 imports through a cast to a
 mismatched function-pointer type:
@@ -541,6 +557,8 @@ out.
 
 **Status:** OPEN (deferred — documented workaround, no compiler fix authorized).
 
+**Durable repro:** `repro/compiler_defects/D24_untyped_nested_array_literal/`.
+
 **Symptom.** A struct field of array-of-struct type initialised with an untyped
 nested array literal (`.cost = .{ slot(...), ... }`) dumps cleanly
 (`-ffast --output-dir` rc=0) but the emitted C does not materialise the rows:
@@ -617,6 +635,8 @@ rejecting the form with a diagnostic) is separately authorized.
 
 **Status:** OPEN (deferred — documented workaround, no compiler fix authorized).
 
+**Durable repro:** `repro/compiler_defects/D25_fixed_array_return/`.
+
 **Symptom.** A function with return type `[N]T` dumps cleanly
 (`-ffast --output-dir` rc=0) but the emitted C is invalid: the prototype is a
 C function returning an array type, and the call site assigns to an array.
@@ -685,6 +705,8 @@ is separately authorized; a D17 fix, if taken, should cover both surfaces.
 ## D26 — Cross-module function alias (`pub const f = sub.f`) emits invalid C with an empty function typedef
 
 **Status:** Open — confirmed 2026-11-20 (seed v151).
+
+**Durable repro:** `repro/compiler_defects/D26_cross_module_fn_alias/`.
 
 **Symptom.** A module-level const bound to a function imported from another
 module type-checks and dumps, but the generated C declares an empty function
@@ -774,6 +796,8 @@ temporary checkout, then reverted).
 
 **Status:** OPEN (deferred — documented workaround, no compiler fix authorized
 yet). Confirmed 2026-12-01 with seed v151.
+
+**Durable repro:** `repro/mi_matrix/zero_len_array_init_xmod/`.
 
 **Symptom.** A zero-length array const is lowered to a C array typedef of
 length **1**, but its initializer is emitted empty:
