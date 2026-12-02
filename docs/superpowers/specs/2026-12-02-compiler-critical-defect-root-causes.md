@@ -362,3 +362,411 @@ would alter working single-field/local/pointer shapes and is rejected.
   address-of shape moves. Any additional D5/D7.3 movement is STOP.
 - No emitter change, no rebaseline, no seed rotation, no public semantics
   change, and no broader D5 rewrite.
+
+## D17 + D25 — array-by-value transport
+
+**Verdict: GO for F2, only under the frozen contract below.** D17 and D25 have
+one C-value-transport root, but not one C signature shape. Optional payloads
+already cross the function boundary inside a C struct and need structural
+copies at wrap/unwrap. A plain `[N]T` return additionally needs a hidden result
+pointer at the Z98 C ABI; destination copy alone cannot transport a C array out
+of a callee. One copy helper and one hidden-result ABI rule must cover every
+Z98 direct, indirect, and tail-call surface. A patch only to the two observed
+D17 assignments is rejected.
+
+### Investigation baseline
+
+- Worktree HEAD/BASE for I2: `6b863b9ee4cd3623547e5072f89c80971ed611d8`.
+- Compiler: `/tmp/cdf_base/zig1_5_clean`, md5
+  `a2fc81055dc1cb7a67099fe3934d22ee` (seed v153 fixed point).
+- Commands ran from the worktree. Generated C, binaries, and all scratch Z98
+  probes are under `/tmp/d17_d25_i2_6b863b9e/`; no durable fixture changed.
+- `bash scripts/compiler/gate_compiler_defects.sh /tmp/cdf_base/zig1_5_clean`
+  passed all current expectations, including D17 build failure containing
+  `assignment to expression with array type` and D25 build failure containing
+  `function returning an array`.
+
+### 1. Shapes: failing inputs, controls, and adjacent variants
+
+The durable inputs are
+`repro/compiler_defects/D17_optional_array_return/main.zig` and
+`repro/compiler_defects/D25_fixed_array_return/main.zig`. Both `--check -ffast`
+and `-ffast --output-dir` return 0. The generated Linux builds then fail as
+follows; the safe D17 run uses `-fsafe` and reaches the checked unwrap arm.
+
+| Shape | Dump | Generated Linux build | Exact evidence |
+|---|---:|---:|---|
+| D17 `?[2][]const u8`, `-ffast` | 0 | fails at `zT_30.value = parts` and `parts = result.value` | `D17/main/main_9868F95F.c:82-84,118-123` |
+| D17 `?[2][]const u8`, `-fsafe` | 0 | fails at wrap and checked unwrap | `D17/main_safe/main_9868F95F.c:116-118,155-161` |
+| D25 `[3]MaterialAmt`, `-ffast` | 0 | header/definition return an array; `return out`; call assigns an array | `D25/main/main_D7A1C880.{h:10,c:3,55,76}` |
+| D17 explicit out-param struct control | 0 | builds, runs `left right` | `D17/control/control_out_param_2E69051E.c:3,49-59,93` |
+| D25 explicit `*[3]MaterialAmt` out-param control | 0 | builds, runs `2 6` | `D25/control/control_out_param_B01671B7.c:3,29-46,83-84` |
+| Scratch direct `[2][2]i32` return | 0 | same D25 signature/return/call failures | `probes/nested/main_80243FFC.c:3,53,64` |
+| Scratch optional `?[2][2]i32` return | 0 | same D17 wrap/unwrap failures | `probes/optional_nested/main_6C51A5FD.c:54-56,69-74` |
+| Scratch `[2]u32` return after writes through `*volatile [2]u32` | 0 | volatile accesses are valid; only D25 transport fails | `probes/volatile/main_FCE73631.c:9,17,31-41,52` |
+| Scratch indirect `fn() [2]i32` call | 0 | fn-pointer typedef, direct definition, and indirect assignment all reject | `probes/indirect/zig_special_types.h:724-727`; `main_57A79607.c:3,15,30` |
+| Scratch cross-function tail return `return inner()` | 0 | callee/caller array signatures plus call+return reject | `probes/tail/main_BFC9352F.c:3,15,19-22,33` |
+| `tests/analyzers/array_value_return_ok.zig` emitted directly | 0 | array signature/return/call reject; result storage exists despite discard | `probes/discard/array_value_return_ok_1B571294.c:3,23,28-30` |
+
+D17's invalid wrap and unchecked/checked payload reads are:
+
+```c
+zT_30.has_value = 1;
+zT_30.value = parts;
+return zT_30;                 /* optional struct return itself is valid */
+
+zT_7 = zF_82855986_splitOnce(zT_1, (unsigned char)(61));
+result = zT_7;                /* optional struct assignment is valid */
+parts = result.value;         /* invalid array assignment */
+/* -fsafe emits the pal_trap guard immediately before the same invalid copy. */
+```
+
+D25 exposes the additional ABI boundary, not merely another assignment site:
+
+```c
+zT_502C632A_Arr_zT_7974CA2A_Mat zF_EAC2F6BC_costRow(void);
+return out;
+zT_1 = zF_EAC2F6BC_costRow();
+```
+
+The existing `.assign` path already performs the required destination copy
+after that invalid call. For one-dimensional arrays of structs or slices it
+uses C struct element assignment; for nested arrays it uses whole-storage byte
+copies. D25 emits `row[_i] = zT_1[_i]` at `main_D7A1C880.c:77-82`, while the
+nested probe emits `sizeof(got)` byte copies at `main_80243FFC.c:65-70`. The
+implementation is `c89_emit.zig:7529-7549`, delegating to
+`emitArrayCopyLoop`/`emitArrayByteCopyLoop` at `:5026-5065`. `.assign_field`
+has the same whole-field byte-copy rule for matching array types at
+`c89_emit.zig:350-384`; its zero-fill fallback is D24's separate problem.
+
+The volatile probe is deliberate: `ArrayPayload` has only `{elem, length}`
+(`type_registry.zig:92-94`), so a by-value array return has no volatile
+qualifier. Volatile lives on pointer `Type.flags` (`:573-616`). The emitted
+`volatile Arr* p` and `(*p)[i]` accesses at `main_FCE73631.c:31-40` prove the
+adjacent qualifier surface. Existing `volatile_add_accept_xmod` and
+`volatile_mmio_xmod` controls print `4 8` and `4660\n85`, respectively. F2 must
+not cast a user volatile pointer to an unqualified byte pointer; the generated
+hidden result pointer is instead an unqualified pointer to the caller's
+ordinary array-result object.
+
+### 2. First wrong state, with file:line evidence
+
+**D17 — first wrong emitted state.** Sema and lowering preserve the correct
+value model. `materializeInto` emits `.wrap_optional` at `lower.zig:8141-8156`;
+this is valid backend-neutral IR, not an invalid C assignment. The optional
+typedef from `emitOptionalType` at `c89_emit.zig:1974-1998` is also valid C: an
+array may be a struct field. The first wrong C is the payload store in the
+`.wrap_optional` arm at `c89_emit.zig:8736-8756`, specifically the unconditional
+`result.value = src` spelling at `:8750-8756`. The same downstream spelling bug
+exists independently in `.unwrap_optional` at `:9143-9156` and
+`.unwrap_optional_checked` at `:9158-9173`. The call's optional struct
+assignment is valid and needs no ABI change.
+
+`.unwrap_optional_abi` at `c89_emit.zig:9175-9187` is not a third generic array
+unwrap: it implements the raw-pointer optional C ABI as
+`has_value ? value : NULL`. An optional array has no such raw-pointer C ABI. It
+must remain excluded rather than acquire an array ternary or a hidden argument
+on an extern declaration.
+
+**D25 — first wrong emitted state.** `lowerFn` retains semantic `[N]T` in
+`LirFunction.return_type` (`lower.zig:15292-15295`), and return lowering emits a
+backend-neutral `.ret` at `:14405-14416`. These are correct. The first wrong C
+contract is the array C return type written by both `emitFunctionSignature`
+(`c89_emit.zig:2153-2182`, `ret_c` at `:2167`) and
+`emitFunctionForwardDecl` (`:2186-2203`, `ret_c` at `:2187`). With that invalid
+prototype in force, `.ret` writes plain `return val` at `:7673-7679`, and the
+non-extern direct-call arm writes `result = fn(args)` at `:8589-8601`.
+
+The shared contract also has currently unobserved-by-the-durable-repro but
+mechanically identical surfaces: `emitFnPtrType` writes the array return into a
+function-pointer typedef at `c89_emit.zig:1812-1845`; `.call` writes an indirect
+array assignment at `:8419-8458`; `.tail_call` writes array assignment plus
+return at `:8604-8647`; and `.ret_void` can synthesize and return an array temp
+at `:7459-7475`. The scratch indirect and tail probes prove the first three are
+reachable. Any F2 patch that omits them is not a shared transport fix.
+
+There is no wrong semantic type, lvalue, or array materialization to repair in
+`lower.zig`. Moreover, adding a hidden parameter to every lowered array-return
+function would alter async frame parameter sets (`async_frame_layout.zig:576-638`)
+before the async transform. The hidden result belongs in the final C ABI mapping,
+where the actual transformed `LirFunction.return_type` is known.
+
+### 3. Root versus symptom; rejected symptom patches
+
+The root is the absence of one C89 array-value transport policy across optional
+payload copies and function-return/call emission. Existing `.assign` proves the
+copy policy; the explicit out-param controls prove the ABI mechanism. The bad
+assignments and prototypes are different symptoms of not applying those two
+mechanisms together.
+
+Rejected alternatives:
+
+1. **Per-surface emitter-only D17 patch.** Add loops only in `.wrap_optional`
+   and `.unwrap_optional` (or only replace the two reported lines). This can
+   repair the observed D17 fixture but leaves checked unwrap, D25's invalid
+   prototype/return/call, indirect fn pointers, and tail calls broken. It fails
+   the required shared transport and is explicitly rejected.
+2. **Return-only or call-only D25 patch.** Changing `.ret` to a loop cannot make
+   an array-returning C prototype valid and cannot move the value to the caller.
+   Changing only `.call_direct` to a destination loop has no returned array
+   object to copy and leaves `.call`, `.tail_call`, definitions, forward decls,
+   and fn-pointer typedefs inconsistent. Also rejected.
+3. **Array destination copy with no hidden result for plain returns.** Rejected
+   as impossible at the C boundary. The caller already has destination storage,
+   but the callee's local array lifetime ends on return; C supplies no array
+   value object to assign into that storage. Optional returns differ because
+   their containing struct is already a legal C return value.
+4. **A second struct-wrapper ABI.** Wrapping every plain array return in a new
+   synthesized C struct could be made legal, but it would require parallel
+   wrapper types, wrapper temporaries, DCE handling, and a second transport
+   contract beside the existing optional struct path. The existing out-param
+   control demonstrates the simpler C89 mechanism. Rejected as unnecessary
+   complexity, not as C-incorrect.
+5. **Sema rejection of array returns.** Rejected by spec §3/§6.2. Current sema
+   accepts the shape and the lifetime analyzer correctly treats it as a value
+   copy. No language or analyzer contract change is authorized.
+6. **`memcpy` or a new runtime helper.** Rejected as unnecessary dependency and
+   byte-policy churn. Reuse the existing C89 loops and their scalar-element /
+   nested-byte selection.
+
+One helper can and must cover all **copies**: `.assign`, optional wrap, plain
+and checked optional unwrap, and callee stores into a hidden array-result
+destination. One helper alone cannot cover the **ABI**: a single shared
+hidden-result predicate/call-shape rule must additionally coordinate function
+definitions, forward declarations, fn-pointer typedefs, direct/indirect calls,
+and tail calls. That is one transport design, not independent optional-only and
+return-only fixes.
+
+### 4. Doc truth and required post-fix edits
+
+| Page | Current claim / truth gap | F2 disposition |
+|---|---|---|
+| `sf/docs/tech_docs/07_lir_lowering.md:291,856-879` | Correctly documents `materializeInto` as optional/error-union layering; it does not claim C assignability and has no plain-array C ABI rule. | Preserve semantic `[N]T`, `.wrap_optional`, `.ret`, and call LIR. Add that array transport is selected at C89 emission, not by adding async-visible LIR params. Document direct/indirect/tail mapping and why lowering stays unchanged. |
+| Same file `:818-846` | TCO section describes same-type cross-function `.tail_call` but not array-result forwarding. | State that a same-type array tail passes the caller's hidden result pointer to the callee; self-recursion keeps the existing user-param rebind and final hidden-destination store. |
+| `sf/docs/tech_docs/08_c89_emission.md:422,430` | Optional struct and array typedef models are accurate, including array-valued optional fields. | Keep; add that field presence does not make field assignment legal. |
+| Same file `:435,499-516,861-864` | Fn-pointer, signature, and forward-declaration forms always use the semantic return type directly. | Document `void` + first hidden `Arr_* *` result parameter for Z98 array-return functions, consistently in all three plus definitions. Extern C declarations stay outside this mapping. |
+| Same file `:582-648` | `.ret`, `.call`, `.call_direct`, `.tail_call`, `.wrap_optional`, `.unwrap_optional`, and `.unwrap_optional_checked` are documented as plain assignments. `.assign` omits the nested-array byte-copy distinction. `.ret_void` says aggregates are returned directly. | Replace with the shared copy/hidden-result rules, including checked-guard ordering, nested byte copies, tail forwarding, and zeroed hidden-result completion. Keep `.unwrap_optional_abi` pointer-only. |
+| Same file `:1540-1558` | Correctly says volatile is a pointer qualifier and stdcall spelling is carried in signatures/typedefs. | No behavioral claim change; F2 must preserve both while adding the hidden first parameter. |
+| `docs/reference/function_signatures_c89.md:29-38` | Falsely says array returns are strictly rejected by `TypeChecker`. Current sema and the analyzer fixture accept them. | Move array returns to supported structural transport; specify the hidden-result Z98 ABI and unchanged extern C ABI restrictions. |
+| `docs/reference/c89_emission.md:294-298` | Repeats the false strict-rejection claim. | Replace with the same C89 copy/hidden-result contract; no array-returning C prototype and no plain array assignment. |
+| `docs/reference/Language_Spec_Z98.md` | Describes array types and by-value semantics without requiring a rejection; current analyzer behavior agrees. | No edit: public semantics do not change. |
+| `docs/sf/QUICK_REF.md`, `docs/sf/AGENTS.md` | No D17/D25 array-return ABI claim or affected current count. | No F2 edit. |
+| `examples/torrent_example_defects.md:157-218,638-705` and repro `NOTES.md` | Accurately record the current open defects and out-param workarounds. | Do not close or rewrite in F2; final status belongs to closeout. |
+
+### 5. Coverage: fixtures and gates that could move
+
+Baseline evidence run in this investigation:
+
+- D17/D25 durable failures and both out-param controls are recorded in §1.
+- `stdlib_str_splitonce_xmod` builds and prints `str splitonce ok`.
+- `array_of_struct_literal_xmod` prints `array of struct literal ok`;
+  `array_value_copy` prints `11`; `multiarray_literal_init_xmod` and
+  `multiarray_row_store_xmod` build/run with empty stdout and rc 0.
+- `volatile_add_accept_xmod` prints `4 8`; `volatile_mmio_xmod` prints
+  `4660\n85`.
+- The full analyzer binary builds and finishes `Analyzer tests passed.`,
+  including `fixture array_value_return_ok`. Direct emission of that same
+  fixture currently fails only at the D25 C transport lines shown above.
+- `gate_compiler_defects.sh` is green with current expected D17/D25 failures.
+
+F2 focused tests must flip D17 to runtime stdout `left right` and D25 to `2 6`,
+retain both out-param controls and `stdlib_str_splitonce_xmod`, rerun the full
+analyzer binary, and build/run the emitted analyzer fixture. Equivalent scratch
+probes in `/tmp/d17_d25_i2_6b863b9e/probes/` must then print `4` (direct and
+optional nested), `23` (volatile), and `16` (indirect and tail). No new durable
+fixture is authorized by I2.
+
+`tests/analyzers/array_value_return_ok.zig` stays **byte-identical** for a
+structural-only fix. It tests that by-value array return does not produce a
+lifetime warning, not that arrays are rejected. Sema/lifetime inputs and
+expectations do not change; only its previously invalid emitted C becomes
+buildable.
+
+Existing one-dimensional and nested `.assign` C must remain byte-identical when
+factored through the shared helper. `array_of_slices_literal_xmod` is a global
+literal-init defect, not a return/optional transport case; F2 does not change
+its expected classification. Error-union array payloads, extern optional-array
+returns, and async `.store`/`.load` array transport are not silently added to
+D17/D25 scope.
+
+### 6. Invariants
+
+- C89 only; no VLA, compound literal, heap allocation, new runtime support, or
+  mandatory `memcpy`. Preserve the existing `_i` declarations, including the
+  zero-length signed-index guard in `arrLoopDeclSigned`.
+- A Z98 internal array-return C signature becomes `void` with a first hidden
+  pointer to the exact array typedef. No array-returning C prototype and no
+  plain array assignment may remain on covered Z98 direct/indirect/tail paths.
+- The caller's array-result temp is real storage, including when ordinary DCE
+  would consider the result dead or expression nesting would inline its def.
+  Arguments and callee are evaluated exactly once; the hidden argument is an
+  address of that storage, never a pointer to a callee local.
+- Optional struct return/assignment remains unchanged. `has_value = 1` stays
+  before payload copy; checked unwrap keeps its trap before payload copy.
+- One-dimensional arrays of scalars, structs, and slices use the existing
+  element loop; any array whose element is itself an array uses the existing
+  `sizeof(destination)` byte loop. Nested depth, padding, and zero length do
+  not create a second policy.
+- Generated hidden result pointers are unqualified pointers to ordinary result
+  objects. Existing user `*volatile` accesses and qualifier-drop diagnostics
+  remain unchanged; no volatile cast-away is introduced.
+- Extern C declarations and the pointer-only optional ABI do not acquire hidden
+  parameters. Existing Z98 stdcall convention spelling stays in the same
+  position and the hidden result is first in the C parameter list.
+- Non-array functions, optionals with non-array payloads, and all existing
+  scalar/struct/slice return/call paths remain byte-identical. Existing
+  `.assign` output is byte-identical after helper factoring.
+- No semantic rejection, public API change, seed rotation, ledger closeout,
+  corpus/golden/pin rebaseline, or D16/D18/D19/D20/D21/D22/D23/D24/D26/D28
+  behavior change.
+
+### 7. Couplings and duplicate-fix risk
+
+D18 is original-object lvalue addressing; D24 is expected-type
+materialization; D28 is zero-length const initialization. None supplies the
+return/call transport and none should be patched again in F2. D22/D23 share
+signature/call spelling only for convention and header handling; hidden-result
+selection must not alter their predicates or extern declarations.
+
+`lower.zig` is shared with async TCO and frame layout, but this investigation
+shows no lowering edit is needed. In particular, do not add an async-visible
+`LirParam`: that would change frame parameter sets before
+`async_state_machine.zig` transforms the function. Apply the C ABI to the final
+LIR return type instead. Suspended functions already have a separate result
+pointer protocol (`async_state_machine.zig:1313-1329`); their `.store`/`.load`
+array gaps are not D17/D25 evidence and are not silently included.
+
+`emitFnPtrType`, `.call`, and `.tail_call` were absent from the two durable
+fixtures but are mandatory to avoid a duplicate follow-up fix. Likewise both
+plain and checked optional unwrap must call the same copy helper. The extern
+`call_direct` optional/error-union wrapping block at `c89_emit.zig:8496-8588`
+uses a different raw C ABI and must not be mistaken for the internal D17 path.
+
+### 8. Frozen fix strategy for F2
+
+Product-code scope is **`sf/src/c89_emit.zig` only**. Task 9 anticipated a
+`lower.zig` edit, but the evidence shows it would be unnecessary and potentially
+harmful to async frame layout. F2 must not make a cosmetic lowering edit; the
+frozen contract narrows that anticipated file list without changing the plan's
+shared-transport requirement.
+
+1. Add one array-copy dispatcher beside `emitArrayCopyLoop` and
+   `emitArrayByteCopyLoop`. Given the array `TypeId`, destination spelling, and
+   source spelling, it selects the existing scalar-element loop unless the
+   element kind is `array_type`, in which case it selects the existing
+   destination-sized byte loop. Route `.assign` through it without changing its
+   emitted bytes. Do not create separate optional and return copy loops.
+2. Add one hidden-result predicate for a non-extern Z98 function whose semantic
+   return kind is `array_type`. Use the existing `is_extern` bit convention:
+   definitions (including export bodies) are eligible; actual extern
+   declarations are not. Use the same predicate at every signature/call site.
+3. In `emitFunctionSignature`, `emitFunctionForwardDecl`, and `emitFnPtrType`,
+   emit C `void` plus a first `Arr_* *zT_array_result` parameter for eligible
+   array returns, followed by all user parameters and the existing variadic /
+   calling-convention forms. Keep ordinary return forms byte-identical. Ensure
+   the fn-pointer type and the function definition agree.
+4. In `.ret` for an eligible current function, call the shared copy dispatcher
+   with destination `(*zT_array_result)` and the return temp as source, then
+   emit `return;`. In array `.ret_void`, zero a local array temp, copy it to the
+   hidden destination with the same dispatcher, and return. Optional structs
+   and all non-array returns keep `return value`.
+5. In `.call_direct` and indirect `.call`, bypass `result = fn(...)` for eligible
+   array returns and emit `fn(&result, user_args...);`. Handle this case before
+   a dead-result `(void)fn(...)` shortcut and retain the result declaration even
+   if DCE or expression nesting otherwise suppresses it. Use `resolveTempName`
+   for the address, not an inlined value expression. Actual extern calls keep
+   their existing ABI.
+6. In same-type array `.tail_call`, pass the current function's
+   `zT_array_result` to the callee and emit `return;`; do not assign or return
+   `tc.result`. Self-recursion needs no new LIR param or rebind: the existing
+   final `.ret` writes the current hidden destination. Indirect tails already
+   fail the existing same-type guard and need no new optimization.
+7. In `.wrap_optional`, when the optional payload kind is `array_type`, keep
+   `has_value = 1` and call the shared dispatcher for `result.value`. In both
+   `.unwrap_optional` and `.unwrap_optional_checked`, use the same dispatcher
+   for the array destination; preserve the checked trap first. Do not modify
+   `emitOptionalType`, `materializeInto`, or `.unwrap_optional_abi`.
+8. Set gate D17/D25 to fixed runtime expectations and run every focused control
+   and scratch probe in §5. Check emitted C text to prove no covered C function
+   or fn-pointer typedef returns an array and no covered array wrap/unwrap,
+   return, or call uses plain assignment. Then run the complete Common Battery
+   Gate. Update exactly the four documentation pages listed in §4 and recapped
+   below.
+
+This is one C89 transport with one copy policy and one hidden-result ABI rule,
+not separate D17 and D25 emitter special cases.
+
+### 9. Battery forecast
+
+Intended behavior movement is limited to off-corpus D17/D25 and newly exercised
+array-return variants. No `sf/src` function currently returns a fixed array and
+no shipped `?[N]T` return exists, so no current corpus class, frozen-1124 entry,
+stdlib result, runtime golden, example-matrix entry, or eight-pin dump should
+move. The analyzer fixture remains source- and diagnostic-identical; only its
+optional direct C emission check becomes buildable.
+
+Factoring `.assign` must produce byte-identical C for all existing users. Any
+movement in `array_of_slices_literal_xmod`, error-union array payloads, extern
+optional-array calls, async frame sizes, D5/D7.3/D18 stores, D24/D28 behavior,
+or unrelated signatures/calls is STOP, not a rebaseline. All non-array C stays
+byte-identical; only previously invalid array transport receives new C forms.
+
+Because `c89_emit.zig` changes, F2 records hop1/hop2/hop3 and requires
+hop2 == hop3. It runs the focused checks in §5, strict C89 and emit-support
+checks, the eight dump pins, corpus/frozen-1124 comparison, stdlib/crosscheck,
+all compiler gates, five runtime goldens, example matrix, and the Win32/Win9x
+paths required by the Common Battery Gate. Any additional emitted-C, pin,
+golden, import, or runtime movement is STOP.
+
+### Extra I2 answers
+
+- **One helper for optional payload and return/call assignment?** Yes for every
+  copy, including checked unwrap and hidden-result return stores. A companion
+  shared hidden-result ABI rule is still mandatory; a copy helper alone cannot
+  repair a C signature.
+- **Hidden result or destination copy only?** Optional payload transport needs
+  only destination copies because the optional struct is already returned by
+  value. Plain `[N]T` requires the hidden result/out-param; destination-only is
+  insufficient across the callee/caller boundary.
+- **Arrays of structs/slices, nested arrays, volatile?** Structs and slices use
+  the existing element-assignment loop; nested arrays use the existing byte
+  loop. Volatile is pointer-qualified, not array-value-qualified; preserve user
+  volatile accesses and never cast them away for the generated hidden pointer.
+- **Analyzer fixture change?** None. Keep
+  `tests/analyzers/array_value_return_ok.zig` and its no-warning expectation
+  unchanged.
+- **Rejected per-surface patch?** Optional-only loops (and equally return-only
+  or direct-call-only loops) are rejected because they leave the shared ABI,
+  checked unwrap, fn pointers, and tail calls broken.
+
+## Closing verdict and frozen F2 contract
+
+**Verdict: GO for F2** under the contract in §8 and the limits below.
+
+- Change only `sf/src/c89_emit.zig` for product code; keep `lower.zig`, sema,
+  LIR layouts, async frame parameter sets, and analyzer fixtures unchanged.
+- Use one existing-policy array-copy dispatcher for `.assign`, optional array
+  wrap, plain/checked unwrap, and hidden-result return stores. Preserve scalar
+  element copies for one-dimensional arrays and byte copies for nested arrays.
+- Use one hidden-result ABI rule for every eligible Z98 array-return function:
+  `void` plus first `Arr_* *zT_array_result`, consistently in definitions,
+  forward declarations, fn-pointer typedefs, direct/indirect calls, and tail
+  calls. Caller result storage always exists; callee locals never escape.
+- Optional structs continue to return/assign normally. `.unwrap_optional_abi`
+  and actual extern C declarations stay pointer/extern-only and gain no hidden
+  parameter. Existing calling conventions and volatile qualifiers are preserved.
+- D17 prints `left right`; D25 prints `2 6`; out-param controls, splitOnce,
+  analyzer diagnostics, and existing array-copy/volatile controls stay green.
+  Nested, volatile, indirect, tail, and discarded-result scratch shapes build
+  and produce the values in §5. Existing non-array and `.assign` C is byte-
+  identical.
+- Update `sf/docs/tech_docs/07_lir_lowering.md`,
+  `sf/docs/tech_docs/08_c89_emission.md`,
+  `docs/reference/c89_emission.md`, and
+  `docs/reference/function_signatures_c89.md`. Flip only D17/D25 gate
+  expectations. Do not close the ledger before closeout.
+- Run the full Common Battery Gate. Only off-corpus D17/D25 behavior moves; all
+  corpus classes, frozen anchors, eight pins, stdlib results, goldens, example
+  outputs, and Windows import contracts remain unchanged. Any other movement is
+  STOP. No seed rotation, rebaseline, public semantics change, per-surface copy
+  loops, or new runtime dependency is authorized.
