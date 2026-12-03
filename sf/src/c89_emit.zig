@@ -2095,16 +2095,26 @@ fn tailCallForwardsHiddenResult(emitter: *C89Emitter, current: *LirFunction, tc:
     if (tc.is_extern != @intCast(u8, 0)) return false;
     return tc.return_type == current.return_type;
 }
-
-// Track1 Task 3R: write a callee expression, wrapping a stdcall extern in a cast
-// to the `FS_...` fn-pointer typedef (`((FS_x)name)`); plain `name` otherwise.
-fn emitCalleeExpr(emitter: *C89Emitter, fn_type_id: u32, name: []const u8) void {
+// Track1 Task 3R: write a callee expression. A Windows-target stdcall extern
+// whose original name is in the exhaustive Win32 provider map and whose exact
+// declaring header is visible in the call-site module closure is emitted as a
+// direct call (`name`); every other stdcall callee keeps the `FS_...` cast.
+fn emitCalleeExpr(emitter: *C89Emitter, fn_type_id: u32, name: []const u8, call_site_module_id: u32, is_extern: u8) void {
     if (fn_type_id != @intCast(u32, 0xFFFFFFFF)) {
         var reg = emitter.registry;
         var ty = reg.types_items[@intCast(usize, fn_type_id)];
         if (ty.kind == TypeKind.fn_type) {
             var fp = reg.fn_items[@intCast(usize, ty.payload_idx)];
             if ((fp.flags_packed & type_mod.FN_FLAG_STDCALL) != @intCast(u8, 0)) {
+                if (is_extern == @intCast(u8, 1)) {
+                    var required = win32ExternDeclaringHeader(name);
+                    if (required.len != @intCast(usize, 0) and
+                        moduleClosureHasNamedHeader(emitter, call_site_module_id, required))
+                    {
+                        bufferedWriterWrite(&emitter.writer, name);
+                        return;
+                    }
+                }
                 var cname = getCTypeName(reg, emitter.mangler, fn_type_id);
                 var o1: []const u8 = "((";
                 bufferedWriterWrite(&emitter.writer, o1);
@@ -2390,6 +2400,227 @@ fn moduleClosureHasCIncludes(emitter: *C89Emitter, module_id: u32) bool {
         var mid = stack[sp];
         var m = mods[@intCast(usize, mid)];
         if (m.c_includes.len != @intCast(usize, 0)) return true;
+        var ei: usize = @intCast(usize, m.imports_start) + @intCast(usize, m.import_count);
+        var si: usize = @intCast(usize, m.imports_start);
+        while (si < ei) : (si += @intCast(usize, 1)) {
+            var dep = emitter.module_reg.import_edges_items[si];
+            if (dep < n and seen[@intCast(usize, dep)] == @intCast(u8, 0)) {
+                seen[@intCast(usize, dep)] = @intCast(u8, 1);
+                if (sp < @intCast(usize, 256)) {
+                    stack[sp] = dep;
+                    sp += @intCast(usize, 1);
+                }
+            }
+        }
+    }
+    return false;
+}
+
+// F7/D23: exhaustive Win32 stdcall extern inventory (Task 7a, 158 declaration
+// lines / 121 unique names). Each entry maps the original Z98 extern name to
+// the exact header that declares it. `close_os` deliberately has no Windows
+// provider (the Windows branch uses `closesocket`), so its empty header keeps
+// the call on the cast path. Unknown/unmapped names fail closed to the cast.
+const Win32ExternHeaderEntry = struct {
+    name: []const u8,
+    header: []const u8,
+};
+
+const win32_extern_header_map = [_]Win32ExternHeaderEntry{
+    .{ .name = "AdjustWindowRect", .header = "windows.h" },
+    .{ .name = "BitBlt", .header = "windows.h" },
+    .{ .name = "ClientToScreen", .header = "windows.h" },
+    .{ .name = "CloseClipboard", .header = "windows.h" },
+    .{ .name = "CloseHandle", .header = "windows.h" },
+    .{ .name = "ContinueDebugEvent", .header = "windows.h" },
+    .{ .name = "CreateBitmap", .header = "windows.h" },
+    .{ .name = "CreateCompatibleBitmap", .header = "windows.h" },
+    .{ .name = "CreateCompatibleDC", .header = "windows.h" },
+    .{ .name = "CreateFileA", .header = "windows.h" },
+    .{ .name = "CreateProcessA", .header = "windows.h" },
+    .{ .name = "CreateSolidBrush", .header = "windows.h" },
+    .{ .name = "CreateWindowExA", .header = "windows.h" },
+    .{ .name = "DefWindowProcA", .header = "windows.h" },
+    .{ .name = "DeleteDC", .header = "windows.h" },
+    .{ .name = "DeleteFileA", .header = "windows.h" },
+    .{ .name = "DeleteObject", .header = "windows.h" },
+    .{ .name = "DestroyWindow", .header = "windows.h" },
+    .{ .name = "DispatchMessageA", .header = "windows.h" },
+    .{ .name = "EmptyClipboard", .header = "windows.h" },
+    .{ .name = "FillRect", .header = "windows.h" },
+    .{ .name = "FindClose", .header = "windows.h" },
+    .{ .name = "FindFirstFileA", .header = "windows.h" },
+    .{ .name = "FindNextFileA", .header = "windows.h" },
+    .{ .name = "FlushFileBuffers", .header = "windows.h" },
+    .{ .name = "FlushInstructionCache", .header = "windows.h" },
+    .{ .name = "FreeLibrary", .header = "windows.h" },
+    .{ .name = "GetAsyncKeyState", .header = "windows.h" },
+    .{ .name = "GetClientRect", .header = "windows.h" },
+    .{ .name = "GetClipboardData", .header = "windows.h" },
+    .{ .name = "GetCurrentDirectoryA", .header = "windows.h" },
+    .{ .name = "GetCurrentProcess", .header = "windows.h" },
+    .{ .name = "GetDC", .header = "windows.h" },
+    .{ .name = "GetDeviceCaps", .header = "windows.h" },
+    .{ .name = "GetEnvironmentVariableA", .header = "windows.h" },
+    .{ .name = "GetFileAttributesA", .header = "windows.h" },
+    .{ .name = "GetForegroundWindow", .header = "windows.h" },
+    .{ .name = "GetKeyState", .header = "windows.h" },
+    .{ .name = "GetModuleFileNameA", .header = "windows.h" },
+    .{ .name = "GetModuleHandleA", .header = "windows.h" },
+    .{ .name = "GetProcAddress", .header = "windows.h" },
+    .{ .name = "GetStdHandle", .header = "windows.h" },
+    .{ .name = "GetStockObject", .header = "windows.h" },
+    .{ .name = "GetTextMetricsA", .header = "windows.h" },
+    .{ .name = "GetThreadContext", .header = "windows.h" },
+    .{ .name = "GetTickCount", .header = "windows.h" },
+    .{ .name = "GetUpdateRect", .header = "windows.h" },
+    .{ .name = "GlobalAlloc", .header = "windows.h" },
+    .{ .name = "GlobalFree", .header = "windows.h" },
+    .{ .name = "GlobalLock", .header = "windows.h" },
+    .{ .name = "GlobalSize", .header = "windows.h" },
+    .{ .name = "GlobalUnlock", .header = "windows.h" },
+    .{ .name = "IsWindow", .header = "windows.h" },
+    .{ .name = "IsWindowVisible", .header = "windows.h" },
+    .{ .name = "LoadCursorA", .header = "windows.h" },
+    .{ .name = "LoadLibraryA", .header = "windows.h" },
+    .{ .name = "MessageBoxA", .header = "windows.h" },
+    .{ .name = "MoveFileA", .header = "windows.h" },
+    .{ .name = "MsgWaitForMultipleObjectsEx", .header = "windows.h" },
+    .{ .name = "OpenClipboard", .header = "windows.h" },
+    .{ .name = "PeekMessageA", .header = "windows.h" },
+    .{ .name = "PostMessageA", .header = "windows.h" },
+    .{ .name = "PostQuitMessage", .header = "windows.h" },
+    .{ .name = "QueryPerformanceCounter", .header = "windows.h" },
+    .{ .name = "QueryPerformanceFrequency", .header = "windows.h" },
+    .{ .name = "ReadFile", .header = "windows.h" },
+    .{ .name = "ReadProcessMemory", .header = "windows.h" },
+    .{ .name = "RegisterClassA", .header = "windows.h" },
+    .{ .name = "ReleaseDC", .header = "windows.h" },
+    .{ .name = "SelectObject", .header = "windows.h" },
+    .{ .name = "SetBkMode", .header = "windows.h" },
+    .{ .name = "SetClipboardData", .header = "windows.h" },
+    .{ .name = "SetDIBitsToDevice", .header = "windows.h" },
+    .{ .name = "SetForegroundWindow", .header = "windows.h" },
+    .{ .name = "SetTextColor", .header = "windows.h" },
+    .{ .name = "SetThreadContext", .header = "windows.h" },
+    .{ .name = "SetWindowLongA", .header = "windows.h" },
+    .{ .name = "SetWindowPos", .header = "windows.h" },
+    .{ .name = "SetWindowTextA", .header = "windows.h" },
+    .{ .name = "ShowWindow", .header = "windows.h" },
+    .{ .name = "StretchDIBits", .header = "windows.h" },
+    .{ .name = "TerminateProcess", .header = "windows.h" },
+    .{ .name = "TextOutA", .header = "windows.h" },
+    .{ .name = "TranslateMessage", .header = "windows.h" },
+    .{ .name = "UnregisterClassA", .header = "windows.h" },
+    .{ .name = "UpdateWindow", .header = "windows.h" },
+    .{ .name = "VirtualAlloc", .header = "windows.h" },
+    .{ .name = "VirtualFree", .header = "windows.h" },
+    .{ .name = "WaitForDebugEvent", .header = "windows.h" },
+    .{ .name = "WriteFile", .header = "windows.h" },
+    .{ .name = "WriteProcessMemory", .header = "windows.h" },
+    .{ .name = "WSACleanup", .header = "winsock.h" },
+    .{ .name = "WSAGetLastError", .header = "winsock.h" },
+    .{ .name = "WSAStartup", .header = "winsock.h" },
+    .{ .name = "accept_os", .header = "winsock.h" },
+    .{ .name = "bind", .header = "winsock.h" },
+    .{ .name = "closesocket", .header = "winsock.h" },
+    .{ .name = "connect_os", .header = "winsock.h" },
+    .{ .name = "gethostbyname", .header = "winsock.h" },
+    .{ .name = "getsockopt", .header = "winsock.h" },
+    .{ .name = "htonl", .header = "winsock.h" },
+    .{ .name = "htons", .header = "winsock.h" },
+    .{ .name = "ioctlsocket", .header = "winsock.h" },
+    .{ .name = "listen", .header = "winsock.h" },
+    .{ .name = "recv_os", .header = "winsock.h" },
+    .{ .name = "recvfrom", .header = "winsock.h" },
+    .{ .name = "select_os", .header = "winsock.h" },
+    .{ .name = "send_os", .header = "winsock.h" },
+    .{ .name = "sendto", .header = "winsock.h" },
+    .{ .name = "setsockopt", .header = "winsock.h" },
+    .{ .name = "shutdown", .header = "winsock.h" },
+    .{ .name = "socket", .header = "winsock.h" },
+    .{ .name = "timeBeginPeriod", .header = "mmsystem.h" },
+    .{ .name = "timeEndPeriod", .header = "mmsystem.h" },
+    .{ .name = "waveOutClose", .header = "mmsystem.h" },
+    .{ .name = "waveOutOpen", .header = "mmsystem.h" },
+    .{ .name = "waveOutPrepareHeader", .header = "mmsystem.h" },
+    .{ .name = "waveOutReset", .header = "mmsystem.h" },
+    .{ .name = "waveOutUnprepareHeader", .header = "mmsystem.h" },
+    .{ .name = "waveOutWrite", .header = "mmsystem.h" },
+    .{ .name = "close_os", .header = "" },
+};
+
+fn win32ExternDeclaringHeader(name: []const u8) []const u8 {
+    var i: usize = @intCast(usize, 0);
+    while (i < win32_extern_header_map.len) : (i += @intCast(usize, 1)) {
+        if (mem_mod.mem_eql(win32_extern_header_map[i].name, name)) {
+            return win32_extern_header_map[i].header;
+        }
+    }
+    return "";
+}
+
+// Strip the `@cInclude` quoting so `<windows.h>` and `"windows.h"` compare
+// equal. Only the wrapper is removed; the header name itself is compared whole.
+fn cincludeHeaderBase(inc_str: []const u8) []const u8 {
+    var s = inc_str;
+    if (s.len > @intCast(usize, 0) and (s[0] == @intCast(u8, '<') or s[0] == @intCast(u8, '"'))) {
+        s = s[1..];
+    }
+    if (s.len > @intCast(usize, 0) and (s[s.len - @intCast(usize, 1)] == @intCast(u8, '>') or s[s.len - @intCast(usize, 1)] == @intCast(u8, '"'))) {
+        s = s[0..s.len - @intCast(usize, 1)];
+    }
+    return s;
+}
+
+// The accepted provider set: a direct named header, plus the platform preludes
+// that include it under `_WIN32` (spec F7 step 2). `net_prelude.h` is also the
+// winsock provider. No other include authorizes a direct Win32 call.
+fn cincludeProvidesNamedHeader(inc_str: []const u8, required_header: []const u8) bool {
+    if (mem_mod.mem_eql(inc_str, required_header)) return true;
+    if (mem_mod.mem_eql(required_header, "windows.h")) {
+        return mem_mod.mem_eql(inc_str, "std_os_prelude.h") or
+            mem_mod.mem_eql(inc_str, "std_time_prelude.h") or
+            mem_mod.mem_eql(inc_str, "std_page_prelude.h") or
+            mem_mod.mem_eql(inc_str, "net_prelude.h");
+    }
+    if (mem_mod.mem_eql(required_header, "winsock.h")) {
+        return mem_mod.mem_eql(inc_str, "net_prelude.h");
+    }
+    return false;
+}
+
+// Walk the call-site module's import closure for the exact declaring header.
+// Unlike `moduleClosureHasCIncludes`, this is not satisfied by an unrelated
+// include: the required header (or an authorized prelude provider) must be
+// present. Windows target only; POSIX-only includes are pruned like the header
+// emitter. Fails closed on an out-of-range/oversized graph.
+fn moduleClosureHasNamedHeader(emitter: *C89Emitter, module_id: u32, required_header: []const u8) bool {
+    if (!emitter.module_reg.target_is_windows) return false;
+    if (required_header.len == @intCast(usize, 0)) return false;
+    var mods = mr_mod.moduleRegistryGetModules(emitter.module_reg);
+    var n: usize = mods.len;
+    if (n > @intCast(usize, 256)) return false;
+    if (@intCast(usize, module_id) >= n) return false;
+    var seen: [256]u8 = undefined;
+    var stack: [256]u32 = undefined;
+    var zi: usize = @intCast(usize, 0);
+    while (zi < n) : (zi += @intCast(usize, 1)) { seen[zi] = @intCast(u8, 0); }
+    var sp: usize = @intCast(usize, 0);
+    seen[@intCast(usize, module_id)] = @intCast(u8, 1);
+    stack[sp] = module_id;
+    sp += @intCast(usize, 1);
+    while (sp > @intCast(usize, 0)) {
+        sp -= @intCast(usize, 1);
+        var mid = stack[sp];
+        var m = mods[@intCast(usize, mid)];
+        var ci: usize = @intCast(usize, 0);
+        while (ci < m.c_includes.len) : (ci += @intCast(usize, 1)) {
+            var inc_str = interner_mod.stringInternerGet(emitter.interner, m.c_includes.items[ci]);
+            if (cinclude.cincludeIsPosixOnly(inc_str)) continue;
+            var base = cincludeHeaderBase(inc_str);
+            if (cincludeProvidesNamedHeader(base, required_header)) return true;
+        }
         var ei: usize = @intCast(usize, m.imports_start) + @intCast(usize, m.import_count);
         var si: usize = @intCast(usize, m.imports_start);
         while (si < ei) : (si += @intCast(usize, 1)) {
@@ -8684,7 +8915,7 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
               if (hiddenResultEligible(emitter, c.return_type, c.is_extern, @intCast(u8, 0))) {
                  var hres = resolveTempName(emitter, c.result);
                  bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
-                 emitCalleeExpr(emitter, cd_callee_tid, fn_name);
+                 emitCalleeExpr(emitter, cd_callee_tid, fn_name, emitter.current_fn.module_id, c.is_extern);
                  var hsp: []const u8 = "(&";
                  bufferedWriterWrite(&emitter.writer, hsp);
                  bufferedWriterWrite(&emitter.writer, hres);
@@ -8701,7 +8932,7 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                  bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
                  var vp: []const u8 = "(void)";
                  bufferedWriterWrite(&emitter.writer, vp);
-                 emitCalleeExpr(emitter, cd_callee_tid, fn_name);
+                 emitCalleeExpr(emitter, cd_callee_tid, fn_name, emitter.current_fn.module_id, c.is_extern);
                  var sp2: []const u8 = "(";
                  bufferedWriterWrite(&emitter.writer, sp2);
                  emitCallArgs(emitter, c.args_start, c.args_count);
@@ -8754,7 +8985,7 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                                 var cd_c1: []const u8 = ")";
                                 bufferedWriterWrite(&emitter.writer, cd_c1);
                             }
-                            emitCalleeExpr(emitter, cd_callee_tid, fn_name);
+                            emitCalleeExpr(emitter, cd_callee_tid, fn_name, emitter.current_fn.module_id, c.is_extern);
                             var sp: []const u8 = "(";
                             bufferedWriterWrite(&emitter.writer, sp);
                             emitCallArgs(emitter, c.args_start, c.args_count);
@@ -8773,7 +9004,7 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                             var l1: []const u8 = ".has_value = 1;\n";
                             bufferedWriterWrite(&emitter.writer, l1);
                             bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
-                            emitCalleeExpr(emitter, cd_callee_tid, fn_name);
+                            emitCalleeExpr(emitter, cd_callee_tid, fn_name, emitter.current_fn.module_id, c.is_extern);
                             var sp: []const u8 = "(";
                             bufferedWriterWrite(&emitter.writer, sp);
                             emitCallArgs(emitter, c.args_start, c.args_count);
@@ -8790,7 +9021,7 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                            bufferedWriterWrite(&emitter.writer, result);
                             var l2: []const u8 = ".data.payload = ";
                             bufferedWriterWrite(&emitter.writer, l2);
-                            emitCalleeExpr(emitter, cd_callee_tid, fn_name);
+                            emitCalleeExpr(emitter, cd_callee_tid, fn_name, emitter.current_fn.module_id, c.is_extern);
                            var sp: []const u8 = "(";
                            bufferedWriterWrite(&emitter.writer, sp);
                            emitCallArgs(emitter, c.args_start, c.args_count);
@@ -8798,7 +9029,7 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                            bufferedWriterWrite(&emitter.writer, s2);
                        } else {
                            bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
-                           emitCalleeExpr(emitter, cd_callee_tid, fn_name);
+                           emitCalleeExpr(emitter, cd_callee_tid, fn_name, emitter.current_fn.module_id, c.is_extern);
                            var sp: []const u8 = "(";
                            bufferedWriterWrite(&emitter.writer, sp);
                            emitCallArgs(emitter, c.args_start, c.args_count);
@@ -8813,7 +9044,7 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                 var s: []const u8 = " = ";
                  bufferedWriterWrite(&emitter.writer, s);
              }
-             emitCalleeExpr(emitter, cd_callee_tid, fn_name);
+             emitCalleeExpr(emitter, cd_callee_tid, fn_name, emitter.current_fn.module_id, c.is_extern);
              var sp: []const u8 = "(";
             bufferedWriterWrite(&emitter.writer, sp);
             emitCallArgs(emitter, c.args_start, c.args_count);
@@ -8842,7 +9073,7 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
             }
             if (tailCallForwardsHiddenResult(emitter, emitter.current_fn, tc)) {
                 bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
-                emitCalleeExpr(emitter, tc_callee_tid, fn_name);
+                emitCalleeExpr(emitter, tc_callee_tid, fn_name, emitter.current_fn.module_id, tc.is_extern);
                 var hto: []const u8 = "(";
                 bufferedWriterWrite(&emitter.writer, hto);
                 var htr: []const u8 = "zT_array_result";
@@ -8866,7 +9097,7 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                 var eq: []const u8 = " = ";
                 bufferedWriterWrite(&emitter.writer, eq);
             }
-            emitCalleeExpr(emitter, tc_callee_tid, fn_name);
+            emitCalleeExpr(emitter, tc_callee_tid, fn_name, emitter.current_fn.module_id, tc.is_extern);
             var op: []const u8 = "(";
             bufferedWriterWrite(&emitter.writer, op);
             emitCallArgs(emitter, tc.args_start, tc.args_count);
@@ -9478,7 +9709,7 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                 var fr_mangled = nm_mod.nameManglerMangle(emitter.mangler, fr.name_id, @intCast(u8, 0), fr.module_id);
                 fr_name = interner_mod.stringInternerGet(emitter.interner, fr_mangled);
             }
-            emitCalleeExpr(emitter, fr_tid, fr_name);
+            emitCalleeExpr(emitter, fr_tid, fr_name, emitter.current_fn.module_id, @intCast(u8, 0));
             var fr_semi: []const u8 = ";\n";
             bufferedWriterWrite(&emitter.writer, fr_semi);
         },

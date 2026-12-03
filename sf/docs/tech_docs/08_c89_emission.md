@@ -672,8 +672,8 @@ Every `LirInst` variant handled in `emitInst`:
 | `.undefined_const` | `result = 0;` (arrays: `{ ... for-loop zero ... }`; tagged union arrays: `[_i].tag = 0;`; nested struct arrays: recursive loop) |
 | `.poison_init` | `zig_poison_fill((void*)&result, (unsigned int)sizeof result);` (`-fsafe` `undefined` poison) |
 | `.call` | `result = callee(args...);` (indirect call through function pointer; a plain fixed-array return becomes `callee(&result, args...)` using the hidden result, with the result declaration retained even when DCE sees it as dead) |
-| `.call_direct` | `result = fn_name(args...);` (extern return wrapping for optional/error_union; an eligible internal plain fixed-array return becomes `fn_name(&result, args...)` before the dead-result `(void)` shortcut) |
-| `.tail_call` | `result = fn_name(args...); return result;` — call+ret **fallback**, NOT a jump; void return → `fn_name(args...); return;`; extern → original name; indirect callee via `resolveTempName`. Same-type internal plain fixed-array hidden-result → `fn_name(zT_array_result, args...); return;` (forwards the current hidden destination instead of assigning `tc.result`) |
+| `.call_direct` | `result = fn_name(args...);` (extern return wrapping for optional/error_union; a mapped Windows-target stdcall extern whose exact declaring header is visible in the call-site module closure calls the header prototype directly, while header-less/unmapped externs keep the `((FS_...)name)` cast; an eligible internal plain fixed-array return becomes `fn_name(&result, args...)` before the dead-result `(void)` shortcut) |
+| `.tail_call` | `result = fn_name(args...); return result;` — call+ret **fallback**, NOT a jump; void return → `fn_name(args...); return;`; extern → original name (header-covered mapped Win32 stdcall → direct call, header-less/unmapped → `FS_...` cast); indirect callee via `resolveTempName`. Same-type internal plain fixed-array hidden-result → `fn_name(zT_array_result, args...); return;` (forwards the current hidden destination instead of assigning `tc.result`) |
 | `.switch_br` | 32-bit: `switch (cond) { case <val>: goto z_bb_<target>; ... default: goto z_bb_<else>; }`; signed conditions (including an enum whose backing is signed) print negative labels (`case -1:`), unsigned conditions keep unsigned decimal. 64-bit conditions lower to a portable `if (cond == <literal>) goto z_bb_<target>; else if (...) ...; else goto z_bb_<else>;` chain (signed negative labels `(-Z98_I64_C(<n>))` / `Z98_I64_MIN`; unsigned labels `Z98_U64_C(<n>)`). |
 | `.wrap_optional` | `result.has_value = 1;\n result.value = src;` (array payload → `has_value = 1` then shared-dispatcher copy to `result.value`; never a hidden result) |
 | `.int_cast` | `result = (type)src;` (unchecked plain cast; the checked `-fsafe` path is the separate `.int_cast_checked`) |
@@ -696,7 +696,7 @@ Every `LirInst` variant handled in `emitInst`:
 | `.unwrap_optional_abi` | `result = src.has_value ? src.value : NULL;` |
 | `.int_to_ptr` | `result = (type)(unsigned int)src;` |
 | `.ptr_to_int` | `result = (usize)src;` |
-| `.func_ref` | `result = fn_name;` (function pointer; stdcall casts to the `FS_...` typedef) |
+| `.func_ref` | `result = fn_name;` (function pointer; stdcall still casts to the `FS_...` typedef; the header-aware direct-call selection applies only to calls, not `func_ref` values) |
 | `.va_start` | `va_start(vl, last_param);` |
 | `.va_arg` | `res = va_arg(vl, TYPE);` (TYPE = `getCTypeName(type_id)`) |
 | `.va_end` | `va_end(vl);` |
@@ -1033,7 +1033,7 @@ Resolves field access for `.assign_field`:
 | `aggregateKeyword` | Single source of the `struct `/`union ` keyword for named aggregates (struct/tagged_union → `struct `, union/packed_union → `union `) |
 | `ctypeGuardWrite` | Writes the `ZIG_<TAG>_` include-guard prefix for a type kind |
 | `emitCallConv` | Writes `Z98_STDCALL ` for a `stdcall` function |
-| `emitCalleeExpr` | Writes a callee expression, casting a stdcall callee to its `FS_...` fn-pointer typedef |
+| `emitCalleeExpr` | Writes a callee expression: a mapped Windows-target stdcall extern with its exact declaring header visible in the call-site module closure emits `name` directly; every other stdcall callee (header-less, unmapped, non-extern, or Linux target) casts to its `FS_...` fn-pointer typedef. `func_ref` stays on the cast path. |
 | `findCalleeFnTypeId` (P6: DELETED) / `tempFnTypeId` | The callee fn-type id is now a lowering-recorded fact on `CallDirectData`/`TailCallData` (`fn_type_id`); `tempFnTypeId` still unwraps a fn-pointer temp for `func_ref` |
 | `moduleQualifiedName` | Computes the `DIR/<basename>_<FNV1a8>` output stem for a module |
 | `emitSupportFiles` / `emitBuildScripts` | Write the self-contained support files and companion build scripts (§6) |
@@ -1624,8 +1624,17 @@ their lowering source sites (the emitter stays a dumb printer); the emitter-side
   typedef (`FS_...`) for a stdcall fn type and the explicit `Z98_CDECL ` token for every
   bare/cdecl fn-pointer typedef (`FP_...`) on every target; for an eligible internal plain
   fixed-array return the hidden `Arr_* *zT_array_result` parameter is first in the C parameter
-  list while the convention token keeps its existing position; `emitCalleeExpr` casts a stdcall
-  callee at the use site to that typedef (the OS header stays the sole declaration source).
+  list while the convention token keeps its existing position. Direct-call selection:
+  a Windows-target stdcall extern is emitted as `name(args)` only when its original
+  name is in the exhaustive Win32 provider map and the exact declaring header
+  (`windows.h`, `mmsystem.h`, or `winsock.h`, or a platform prelude that provides it
+  under `_WIN32`) is visible in the call-site module's import closure; `emitCalleeExpr`
+  keeps the `((FS_...)name)` cast for header-less or unmapped externs (including
+  `close_os`) and for `func_ref` values. The precise helper
+  `moduleClosureHasNamedHeader` is separate from `moduleClosureHasCIncludes`; the latter
+  still only suppresses old-style fallback declarations and does not authorize a direct
+  call. The OS header remains the sole declaration source; no second convention-bearing
+  prototype is emitted.
   `Z98_STDCALL` and `Z98_CDECL` are defined in `zig_compat.h` (empty off Windows).
   Function definitions and extern declarations keep the unchanged `emitCallConv` cdecl output.
   Unknown conventions are `error[3045]`; variadic `stdcall` is `error[3012]`; both are
