@@ -7985,5 +7985,12 @@ pub fn semanticAnalyzerResolveModuleVarDecl(self: *SemanticAnalyzer, decl_idx: u
             semanticAnalyzerTypeArrayLiteralTree(self, decl.child_1, decl_type);
         }
     }
+    if (decl.child_0 == @intCast(u32, 0) and (decl.flags & @intCast(u8, 1)) == @intCast(u8, 0)) {
+        if (@intCast(usize, it) < self.registry.types_len and
+            self.registry.types_items[@intCast(usize, it)].kind == type_mod.TypeKind.fn_type) {
+            type_mod.typeRegistryMarkFnPtrUsed(self.registry, it);
+            it = type_mod.typeRegistryGetOrCreatePtr(self.registry, it, false);
+        }
+    }
     return it;
 }

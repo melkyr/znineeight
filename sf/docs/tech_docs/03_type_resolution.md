@@ -126,7 +126,7 @@ Defined in `type_registry.zig`:
 | `typeRegistryGetOrCreateArray` | pub | `[inference: key = (elem<<32) \| length, array_cache check, emit O0/O1 markers, arrayAppend, size=elem.size*length, cache put only if elem resolved, emit O2 marker]` | Creates `[N]T`. `[updated: 2026-10-17 — D1 fix T1: cache put is UNCONDITIONAL (the old `elem resolved` guard minted duplicate ids); cache hit runs `arrayCompleteIfReady`.]` |
 | `typeRegistryGetOrCreateTuple` | pub | `[inference: tupAppend(TuplePayload), append(state=2,size=0,align=1), no caching]` | Creates a tuple type; size computed later by the layout resolver. |
 | `typeRegistryGetOrCreateFn` | pub | `[inference: linear scan for matching fn_type+name_id+module_id+stdcall bit, fnAppend(FnPayload), append(size=4,align=4,name_id), emit P2 marker]` | Creates/retrieves a function type. `is_variadic` is `flags_packed` bit0 (`FN_FLAG_VARIADIC`), `call_conv==1` sets bit1 (`FN_FLAG_STDCALL`). |
-| `typeRegistryMarkFnPtrUsed` | pub | `[inference: types_items[tid].flags \|= 1]` | Marks that this fn type is referenced as a pointer (enables C89 fn-ptr emission). |
+| `typeRegistryMarkFnPtrUsed` | pub | `[inference: types_items[tid].flags \|= 1]` | Marks that this fn type is referenced as a pointer (enables C89 fn-ptr emission). The producer for an unannotated module `const` function value is `semanticAnalyzerResolveModuleVarDecl`: it wraps the initializer's existing bare `fn_type` in `*fn` for the declaration and marks that exact TypeId used, while the initializer expression and function symbol stay bare. |
 | `typeRegistryGetOrCreateErrorSet` | pub | `[inference: key = FNV-fold of tag names, es_cache check, esAppend, append(size=4,align=4), cache put]` | Creates an error-set type. Tags are `xn_items[tags_start..tags_start+tags_count]`. |
 | `typeRegistryErrorSetMemberIndex` | pub | `[inference: bounds check, linear scan of xn_items for matching name_id]` | Returns the member index within an error set, or `0xFFFFFFFF` if not found. |
 | `typeRegistryGetOrCreateModule` | pub | `[inference: linear scan for matching module_type+module_id, append(state=0), emit MC marker]` | Creates/retrieves a module type reference. |
@@ -650,6 +650,18 @@ The front pass that resolves module-level initializer/type-annotation expression
      - `TYPE_INT_LIT` with an annotation: copy the annotation's resolved type onto the init node.
      - Back-fill `symbol.type_id` for the declaring symbol (sets `changed`). **Task 9 fix round 3 (Q7):** for an UNANNOTATED binding the symbol is updated whenever its type differs from the re-resolved init type (this drives another pass); an ANNOTATED binding is only back-filled when still 0.
 4. Repeat until a full pass makes no change (`changed == 0`), then `sandReset(scratch)`.
+
+**Inferred function-value bindings (D26/F4).** For an unannotated module `const`
+(`decl.child_0 == 0`, `(decl.flags & 1) == 0`) whose initializer resolves to a bare
+`fn_type`, `semanticAnalyzerResolveModuleVarDecl` treats the binding like an explicit
+`fn(...)` annotation: it calls `typeRegistryMarkFnPtrUsed` on the existing TypeId, then
+returns `typeRegistryGetOrCreatePtr(registry, it, false)` so the declaration type is
+`*fn`. The initializer expression's ResolvedTypeTable entry and the referenced function
+symbol remain bare `fn_type`. `frontResolveModuleInits` persists the returned pointer
+type on the decl node/symbol through its existing fixpoint and needs no special case.
+This is declaration-only value typing: function declaration symbols and module-member /
+function expressions stay bare for direct calls, and no signature, variadic, `is_extern`,
+or `FN_FLAG_STDCALL` bit is rebuilt.
 
 ---
 

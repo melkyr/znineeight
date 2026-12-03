@@ -434,6 +434,18 @@ boundary (doc 03) — `emitTypePasses` retains ZERO classification calls
 | `f64_type` | `emitF64Type` | `typedef double <cname> Z98_ALIGN8;` (FX14) |
 | `fn_type` | `emitFnPtrType` | `typedef <ret> (<Z98_STDCALL >*<cname>)(<params>);` — emitted only when the fn-ptr-used flag is set. For an internal, non-extern, non-export plain fixed-array return, `<ret>` is `void` and the first parameter is `Arr_<elem>_<len> *` (hidden result); optional array returns keep the optional-struct-by-value typedef, and actual extern declarations stay on their existing ABI. |
 
+**Function-value alias producer invariant.** A valid function-value global must carry a
+declaration type whose fn-ptr-used flag is set. For an unannotated module `const` whose
+initializer resolves to a bare `fn_type`, sema returns `*fn` for the declaration and
+marks that same TypeId used (`typeRegistryMarkFnPtrUsed`), so `emitFnPtrType` emits a real
+`typedef` body. The global/const-init paths consume the persisted declaration type:
+`CIE_FN` casts through that type, the declaration spells the fn-pointer typedef name, and
+the existing static initializer (same-module internal value) or runtime
+`.bss`/`__module_init` assignment (cross-module pointer fallback) is chosen unchanged.
+Emitter code does not infer or repair a by-value function declaration, so an empty
+`ZIG_FNPTR_...` guard on a referenced valid alias is a producer violation (invalid C),
+not an accepted representation.
+
 #### Tagged Union Emission
 
 `emitTaggedUnionType` handles two cases:
@@ -1116,7 +1128,11 @@ paths are branched on the CLI, never mixed.
   `#ifndef ZIG_<TAG>_<cname> / #define ZIG_<TAG>_<cname> / <def> / #endif`. Tag from
   `ctypeGuardWrite`: `ZIG_STRUCT_`, `ZIG_UNION_` (union + packed_union), `ZIG_ENUM_`,
   `ZIG_ERROR_SET_`, `ZIG_SLICE_`, `ZIG_OPTIONAL_`, `ZIG_ERRORUNION_`, `ZIG_ARRAY_`, `ZIG_FNPTR_`,
-  `ZIG_I64_`, `ZIG_U64_`, fallback `ZIG_TYPE_`.
+  `ZIG_I64_`, `ZIG_U64_`, fallback `ZIG_TYPE_`. An empty guard is mechanically possible
+  because the body is conditional, but for a referenced valid function-value alias it is
+  invalid C, not an accepted representation: the producer must set the fn-ptr-used flag so
+  the [`fn_type`](#17-type-definition-emission) typedef body is emitted. Guard and dedup
+  behavior are unchanged.
 - **Per-module `.h`** — `emitModuleHeaderFile`: module guard
   `ZIG_MODULE_<UPPER(qualified)>_H` (qualified stem uppercased, non-alnum → `_`; the path hash
   makes guards auto-unique); includes `zig_compat.h` + `zig_special_types.h`, the module's own
