@@ -3685,3 +3685,253 @@ helper calls / named constants.
 - Hardware evidence: operator OWC 1.9 (D22, D28), MinGW GCC 3.4.2/P4 (D23, no
   `int $5`), and Win98 runtime smoke are **PENDING** in this session. Wine is
   supporting evidence only and does not satisfy these gates.
+
+---
+
+## I9 — array-value sources and upstream root-cause investigation
+
+**Verdict: GO for F9 only under the frozen contract at the end of this section.**
+This is the operator-approved extension/generalization after the whole-branch review,
+not a claim that F2/F2a was wrong for its original local-source shapes. No product
+code changed in I9. Full execution report:
+`.superpowers/sdd/2026-12-02-compiler-critical-defect-fixes-plan/task-16-report.md`.
+
+### Investigation baseline and parity target
+
+- Worktree BASE/HEAD: `efb923bf`; seed v154 rebuilt into
+  `/tmp/i9_array_sources/build/zig1_5_clean`. `build_from_seed.sh` passed its
+  fixed-point gate: hop1 == hop2 == `0ed51f64e94ba8cfcdecca276938dc61`.
+- Official release index <https://ziglang.org/download/index.json>, fetched
+  2026-12-03: newest official release (excluding `master`) is **Zig 0.17.1**
+  (2026-11-02). Oracle:
+  <https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz>, SHA-256
+  `3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a`.
+  Download/extraction stayed in `/tmp/i9_array_sources/`; `zig version` = 0.17.1.
+  Zig 0.15.2 was not used.
+- Official semantics from that archive's `doc/langref.html`: Arrays lines
+  3018-3129 and Multidimensional Arrays 3137-3156 (array values and rows);
+  Pointers 3388-3434 (`ptr.*` and `*[N]T`); Functions 7054-7069 (runtime function
+  pointers); Pass-by-value Parameters 7071-7108 (arrays have value semantics,
+  implementation may pass by reference because parameters are immutable).
+  Expected results were executed with Zig 0.17.1, not inferred from Z98.
+- Durable matrix: `repro/compiler_defects/I9_array_sources/` and
+  `run_matrix.sh`. Baseline result: **21 fixtures, 42 checks OK**. Twenty
+  positive official fixtures build/run rc 0 with empty output; the mutable-array
+  parameter rejects with `cannot assign to constant`. The indirect official twin
+  changes only bare `fn` to official `*const fn`.
+
+### 1. Shapes: exact failing inputs, controls, and adjacent variants
+
+Status is Z98 dump/build/run; `NA` means not reached. Every positive source uses
+assertions so a wrong value traps instead of silently passing. Emitted C paths
+below are relative to `/tmp/i9_array_sources/z98/`.
+
+| Fixture | Zig expected/observed | Current Z98 emitted C | D/B/R | Classification | First wrong |
+|---|---|---|---|---|---|
+| `aggregate_variants.zig` | rc 0 | `aggregate_variants_6153FE4B.c:9,23`: `zT_1 = s.a` for struct and nested elements | 0/1/NA | loud GCC | S |
+| `d18_lvalue_return.zig` | rc 0; store+return see 9 | correct original-object store at `d18_lvalue_return_E68B49C9.c:17-20`; bad value load `zT_7 = zT_6.a` at `:22` | 0/1/NA | loud GCC | S |
+| `d29_hidden_name_field.zig` | rc 0 | pointer/integer comparison at `d29_hidden_name_field_1F2DBC98.c:18`; `zT_11 = s.a` at `:31` | 0/1/NA | loud warning+error | S; D29 separate |
+| `deref_return.zig` | rc 0 | `deref_return_8471B762.c:9`: `zT_1 = *p` | 0/1/NA | loud GCC | D |
+| `field_call_argument.zig` | rc 0 | valid `(int*)s.a`, element copy, `sum(zT_1)` at `field_call_argument_E95A3D16.c:24-32` | 0/0/0 | clean control | none |
+| `field_local.zig` | rc 0; caller field unchanged | valid element copies at `field_local_CAABBFAF.c:13-29` | 0/0/0 | false warning, correct runtime | W |
+| `field_return.zig` | rc 0 | `field_return_6BDC9E0E.c:9`: `zT_1 = s.a` | 0/1/NA | loud GCC | S |
+| `indirect_field_return.zig` | rc 0 | same bad field load at `indirect_field_return_48176357.c:9`; valid indirect call `f(&zT_11,zT_10)` at `:65` and hidden-result typedef `zig_special_types.h:29` | 0/1/NA | loud GCC | S; ABI correct |
+| `mutable_array_parameter.zig` | official compile reject | no C; Z98 `error[3002]: cannot assign to immutable variable` | 2/NA/NA | loud sema reject, parity | none |
+| `mutable_array_parameter_copy.zig` | rc 0; caller unchanged | valid local/result element copies at `mutable_array_parameter_copy_82963E11.c:13-27` | 0/0/0 | clean control | none |
+| `nested_parameter_return.zig` | rc 0 | `nested_parameter_return_4034C011.c:10-11`: destination-sized byte copy reads `&a` | 0/0/133 | **silent**, panic | P |
+| `optional_field_deref_return.zig` | rc 0 | optional-typed `zT_1 = s.a` at `optional_field_deref_return_FA88C114.c:8-10`; `zT_1 = *p` at `:17` | 0/1/NA | loud type/array errors | field S; deref D |
+| `parameter_return.zig` | rc 0 | valid `(*zT_array_result)[_i] = a[_i]` at `parameter_return_BEB3F9A3.c:11` | 0/0/0 | clean control | none |
+| `tail_field_parameter.zig` | rc 0 | valid copies and hidden forwarding at `tail_field_parameter_9689BC1C.c:22-30,37-44` | 0/0/0 | clean control | none |
+| `zero_length.zig` | rc 0, lengths 0 | `EMPTY = { 0 }` at `zero_length_33ECD184.c:6`; invalid `zT_1 = s.a` at `:10`; signed zero loops | 0/1/NA | loud GCC | S; D28 correct |
+| `nested_field_local.zig` | rc 0 | `nested_field_local_540DD191.c:15-20`: row pointer `zT_2`, but byte copy reads `&zT_2` | 0/0/133 | **silent**, panic | S then P |
+| `nested_parameter_local.zig` | rc 0; caller unchanged | `nested_parameter_local_78B286C2.c:15-18`: local byte copy reads `&a` | 0/0/133 | **silent**, panic | P |
+| `optional_nested_parameter_return.zig` | rc 0 | `optional_nested_parameter_return_F3ADED80.c:9-15`: optional payload byte copy reads `&a` | 0/0/133 | **silent**, panic | P |
+| `nested_tail_parameter.zig` | rc 0 | both copies read `&a` at `nested_tail_parameter_EC01E559.c:10-11,22-25`; hidden tail itself correct | 0/0/133 | **silent**, panic | P |
+| `nested_field_call_argument.zig` | rc 0, sum 10 | `nested_field_call_argument_35B688AC.c:48-56`: byte copy reads `&zT_2` before `sum(zT_1)` | 0/0/133 | **silent**, panic | S then P |
+| `zero_length_parameter.zig` | rc 0, length 0 | `EMPTY = { 0 }` and signed zero loop at `zero_length_parameter_805615AC.c:6,10-14` | 0/0/0 | clean control | none |
+
+### 2. First wrong state, with file:line evidence
+
+- **S — missing array-field value recovery.** Sema deliberately decays an array
+  field to `*elem` at `semantic_analyzer.zig:2255-2263`, even under an exact
+  array/optional-array value expectation. `resolveReturnStmt` (`:3441-3476`)
+  therefore records no array/optional coercion. `lowerFieldAccessRest` consumes
+  that decayed type (`lower.zig:6223-6265,6437-6448`), and
+  `lowerStmtLeafReturn` overwrites the temp type with the function return type at
+  `:14389-14397`, producing the first malformed LIR. Optional field return has no
+  `.wrap_optional` at all. The final wrong C is unconditional
+  `result = base.field` at `c89_emit.zig:8301-8370`.
+- **D — deref array assignment.** Deref sema/type is correct; `lowerDerefStep`
+  creates an array temp and valid `.load` at `lower.zig:2759-2765`. The first
+  wrong state is `result = *ptr` at `c89_emit.zig:8454-8464`.
+- **P — nested source representation.** Array parameter and return types remain
+  correct in LIR (`lower.zig:15336,15379`); C parameter adjustment is legal.
+  `emitArrayByteCopyLoop` always uses `sizeof(dst)` and `&src`
+  (`c89_emit.zig:5469-5480`), and `emitArrayValueCopy` has no source-form input
+  (`:5500-5508`). Nested copies therefore read the adjusted pointer object, or
+  the decayed field pointer left by S, instead of the pointed-to array.
+- **W — false warning only.** One-dimensional field local copies run correctly,
+  but declaration analysis reports pointer→array at
+  `semantic_analyzer.zig:7023-7025`. Expected-array recovery removes it.
+
+`field_local.zig` proves an explicit local repair for plain field return. The
+scratch optional-local control `/tmp/i9_array_sources/optional_field_local.zig`
+builds/runs on both compilers; its current C
+(`optional_field_local_163608AD.c:11-27`) proves `.wrap_optional` is correct when
+lowering receives a real array temp. Thus an emitter-only wrap patch cannot fix
+the missing upstream wrap.
+
+### 3. Root vs symptom; rejected symptom patches
+
+1. **Emitter-only:** rejected. It cannot create optional wrapping or remove W and
+   must guess source representation from C spellings. S is upstream.
+2. **Retype/copy only in return lowering:** rejected. It leaves local/call nested
+   sources broken, records no optional coercion, and duplicates sema field-type
+   knowledge. `lower.zig:14396` is a symptom, not the place to infer it.
+3. **Remove field decay globally:** rejected. Working one-dimensional calls and
+   D18/D7.3 lvalue/index/slice paths require it. Recover only array-valued
+   expectations.
+4. **Change array parameters to pointers-to-full-array:** rejected. Definitions,
+   declarations, fn pointers, calls, and public ABI would churn unnecessarily.
+   The strict-C89 `/tmp/i9_array_sources/copy_source_forms.c` harness builds/runs
+   rc 0 and proves stored `&src`, adjusted-parameter `src`, and dereference `src`
+   forms need no new ABI.
+5. **Sema rejection:** rejected. Official Zig accepts 20 positive fixtures, Z98
+   specifies values, and a bounded sema+emitter repair exists.
+6. **Defer async:** rejected. Local-only async already fails. One shared array
+   `.store` emitter arm closes it without touching async passes.
+7. **New `memcpy`/runtime helper:** rejected; existing C89 loops suffice.
+
+### 4. Doc truth and required post-F9 edits
+
+- `sf/docs/tech_docs/05_semantic_analysis.md:164-170,293-307`: preserve the
+  deliberate decay description; add exact direct/optional-array value recovery
+  and the absence of a pointer→array mismatch in that context.
+- `sf/docs/tech_docs/07_lir_lowering.md:447-448,715-722`: document sema-supplied
+  array field temps and backend-neutral load/store/return/optional/async ops; no
+  lowering algorithm change.
+- `sf/docs/tech_docs/08_c89_emission.md:548-572,654,664,667-668`: replace
+  unconditional load/store assignment claims with structural copies and the
+  stored/adjusted/dereferenced source forms and zero-length guard.
+- `docs/reference/function_signatures_c89.md:29-32`: narrow the async exclusion
+  after F9. `:51-52`: remove the false blanket array-parameter warning claim;
+  document semantic size retention and C adjustment.
+- `docs/reference/c89_emission.md:296-298`: cover field/deref/store and async;
+  retain extern/export and error-union exclusions.
+- `docs/reference/Language_Spec_Z98.md`: no semantic edit; current array and D28
+  rules are correct.
+- `repro/compiler_defects/README.md`: F9/closeout must update stale pre-F2
+  D17/D25 status and add I9. `examples/torrent_example_defects.md` records F9 at
+  closeout and keeps D29 open. `docs/sf/QUICK_REF.md` and `docs/sf/AGENTS.md`
+  need no I9-specific edit.
+
+### 5. Coverage: existing fixtures and gates that could move
+
+The current `gate_compiler_defects.sh` run passed all 31 cases plus
+`DEFECT GATE OK` with `TMPDIR=/tmp/i9_array_sources`.
+
+- D17 `left right`, D25 `2 6`, both out-param controls, and F2 stored-local C
+  must remain unchanged. F2a collision `5 6 7` stays green; exported/extern
+  array returns keep failing closed.
+- D18 `0 0`/`0 0`/`11`, D7.3 `5 6`/`7 9`, and `nested_agg_write_ok`
+  `77 88 77 88` keep their original-object lvalue paths. I9's D18 value return
+  becomes valid without changing the store.
+- D28 prints `0` with no `{  }`; clamp and signed zero loops stay. I8 net pins
+  and hidden-name D29 remain separate. H1/F4b print `42`; D26 stays empty.
+- `array_value_copy` stays `11`; `array_of_struct_literal_xmod`,
+  `multiarray_*`, `emission_array_copy_xmod`, `load_global_array_copy`, and
+  stored-array output stay unchanged. `array_of_slices_literal_xmod` is a
+  separate global literal gap and is not silently included.
+- Corpus/frozen/pins/goldens: source scans found no fixed-array returns beyond
+  the named D17/D25/I8/I9 fixtures, one analyzer fixture, one known-excluded
+  fixture, and one reject; no nested by-value array parameters beyond I9 and a
+  pointer control. No class movement is intended, but full corpus/frozen diffs,
+  eight lower-depth pins, stdlib/crosscheck, five goldens, example matrix, and
+  Windows gates remain mandatory. Any other movement is STOP.
+- Async frame sizes/layout and non-array output stay identical. Only previously
+  invalid array transport changes. No OWC/P4/Win98 evidence is claimed.
+
+### 6. Invariants
+
+C89 only; no VLA, compound literal, new runtime support, or `memcpy`. Preserve
+scalar/struct/slice element loops and destination-sized nested byte loops,
+zero-length signed `_i`, optional flag/trap ordering, optional-struct return ABI,
+internal hidden-result/fn-pointer/direct/indirect/tail ABI, and DCE. Array
+parameters remain immutable and caller values independent. No `lower.zig`, LIR
+layout, async frame layout, function signature, public language, export/extern,
+error-union, D29, or D30 change. Non-array and unaffected stored-array C stays
+byte-identical; no rebaseline is authorized by I9.
+
+### 7. Couplings and duplicate-fix risk
+
+D18 is lvalue addressing, D24 literal materialization, D28 zero storage, D29
+hidden naming, and D30 string-slice coercion; none is F9's root. F2's optional
+wrapper and internal hidden-result ABI already work when their LIR/source forms
+are correct. Async uses the same `.assign`/`.load`/`.store` emission family and
+needs no new transform. Actual extern/export array returns and error-union array
+payloads stay outside scope rather than acquiring another ABI.
+
+### 8. Frozen fix strategy for F9
+
+**GO. Product code is bounded to `sf/src/semantic_analyzer.zig` and
+`sf/src/c89_emit.zig`.** No lowering, LIR layout, async pass, runtime, gate,
+seed, or public-signature change.
+
+1. Reuse `semanticAnalyzerFieldAccessArrayType` only when the known expectation
+   is exactly the declared array or an optional payload of exactly that array.
+   Resolve the field as the array and record ordinary coercion. Do not unwrap
+   error unions, affect genuine pointer fields, or change lvalue/index/address/
+   slice decay. This covers all S shapes and removes W.
+2. Extend the shared copy helper with stored-array, C-adjusted-parameter, and
+   pointer-dereference forms. Scalar/struct/slice elements use `src[_i]`,
+   `src[_i]`, `(*src)[_i]`; nested bytes come from `&src`, `src`, `src`.
+   Identify adjusted parameters by `current_fn.params` temp identity only when
+   their semantic element is an array. Never infer form from spelling; preserve
+   stored-source C byte-for-byte.
+3. Array-result `.load_field` copies from the actual field as stored input after
+   resolving the designator once. Array-result `.load` copies from the pointer
+   as dereference. `.store` through array pointer copies to the dereferenced
+   destination with source-temp form. Non-array ops stay byte-identical.
+4. `.assign`, hidden-result `.ret`, and array `.wrap_optional` pass source temp
+   identity so nested parameters select adjusted form. Optional unwrap sources
+   stay stored `.value`. D17/D25 direct local C stays identical. S recovery makes
+   return LIR correct before the existing return handler; do not edit lowering.
+5. Array `.store` closes async terminal stores and `.load` parent-result loads.
+   Async local/field probes and a new nested-parameter suspending probe must run
+   rc 0. Frame sizes, parameter sets, result pointers, and non-array async C stay
+   unchanged.
+6. Keep extern/export negative gates, `.unwrap_optional_abi`, error-union
+   payloads, D29, D30, and array-of-slices global literal behavior out of scope.
+   D29's I9 fixture loses only its invalid field assignment and keeps the D29
+   collision; do not mark it green.
+7. Acceptance: 19/21 durable fixtures run rc 0 with empty output; mutable
+   parameter keeps its sema reject; D29 keeps its independent failure. The
+   field-local warning disappears. Every formerly silent nested case is checked
+   by assertions. Both async scratch probes and the new nested async case pass.
+8. Run the updated I9 runner, optional-local control, strict-C89 harness, safe
+   optional unwrap, focused existing controls, and the full Common Battery Gate.
+   Apply the §4 doc updates and update runner expectations without weakening
+   negative boundaries. Any unforecast corpus/frozen/pin/golden/ABI movement is
+   STOP.
+
+### 9. Battery forecast
+
+Seven non-D29 C-build failures and six silent runtime failures flip green; six
+existing positive controls stay green; mutable reject and D29 stay negative.
+Async local/field flip to runtime green. No current corpus class, frozen entry,
+stdlib result, eight-pin dump, runtime golden, example output, Windows import,
+export/extern ABI, or non-array emitted byte is intended to move. Product-source
+changes move the compiler binary: F9 records hop1/hop2/hop3 and requires
+hop2 == hop3; Task 18 owns v155 rotation. Any semantic movement in existing
+D17/D25/F2a/D18/D28/I8/H1/`array_value_copy`/`nested_agg_write_ok` is STOP.
+
+## Closing verdict and frozen F9 contract
+
+**GO for F9 under §8 only.** The first wrong states are shared array-field
+expected-value recovery (S), array `.load` emission (D), and nested copy source
+representation (P), not one emitter-only bug. The contract is bounded to sema +
+C89 emitter, preserves public ABI/language and all negative boundaries, and
+includes the proven async `.store` requirement. If implementation shows that S
+cannot be recovered without changing lvalue decay, or that adjusted-parameter
+handling requires a public signature change, F9 becomes **NO-GO/BLOCKED** and
+must stop rather than widen scope.
