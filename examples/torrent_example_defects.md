@@ -3,9 +3,17 @@
 Tracks only **open** compiler defects found while building the example programs.
 Fixed defects and closed investigations were removed at Phase 2.5 Task 6
 (2026-10-29); their history lives in git and the SDD reports. IDs are stable —
-deleted numbers are not reused. Next free slot: **D30**.
+deleted numbers are not reused. Next free slot: **D31**.
 
-Open: **D16, D17, D18, D19, D20, D21, D22, D23, D24, D25, D26, D28, D29**.
+Open: **D16, D19, D20, D21, D29, D30**.
+
+Closed at the 2026-12-03 compiler critical-defect fixes closeout (IDs preserved,
+not renumbered, sections kept below for history): **D17, D18, D22, D23, D24,
+D25, D26, D28**. D24's untyped-field wording is narrowed at closure; string-
+literal→slice element coercion is recorded separately as **D30** (not folded
+into D24). F4b (same-module extern-bodied alias) and Task 14a/H (header-declared
+same-module extern alias) are recorded in the closeout notes; D29 remains open
+and deferred.
 
 _(Add new entries at the next free slot as they are found; entries are doc-only
 unless a compiler fix is separately authorized.)_
@@ -156,7 +164,11 @@ Full Zig parity is not claimed.
 
 ## D17 — Optional array return emits a non-assignable C array assignment (`?[N]T`)
 
-**Status:** OPEN (deferred — documented workaround, no compiler fix authorized).
+**Status:** CLOSED (2026-12-03, F2/F2a Task 9/9a; ID preserved). The emitter now
+transports array values through hidden result parameters and never emits a plain
+array assignment; the durable D17 fixture builds and runs `left right`. The
+optional/checked unwrap and the D25 plain-return surfaces share the same
+transport fix. History below is the pre-fix record.
 
 **Durable repro:** `repro/compiler_defects/D17_optional_array_return/`.
 
@@ -221,7 +233,12 @@ return/unwrap emission) is separately authorized and out of scope here.
 
 ## D18 — Indexed write to a nested array field targets a struct temporary
 
-**Status:** OPEN (deferred — documented workaround, no compiler fix authorized).
+**Status:** CLOSED (2026-12-03, F1 Task 8; ID preserved). Lowering now composes
+the original-object address for nested field arrays and recovered `*[N]T`
+indexed bases. Durable D18 store/address-of print `0 0`, the indexed-base form
+prints `11`, and the old D7.3 nested-chain latent miscompile is fixed (runtime
+`5 6` unchanged; new nonzero-index regression `7 9`). History below is the
+pre-fix record.
 
 **Durable repro:** `repro/compiler_defects/D18_nested_array_field_store/`.
 
@@ -423,7 +440,13 @@ cleanup.
 
 ## D22 — OpenWatcom bare/cdecl function-pointer types are not cdecl
 
-**Status:** OPEN (deferred, doc-only).
+**Status:** CLOSED on emitted C (2026-12-03, F6 Task 13; ID preserved). Bare and
+`cdecl` function-pointer typedefs now carry the explicit `Z98_CDECL` token
+(`__attribute__((cdecl))` on Win32 gcc, `__cdecl` on MSVC/Watcom, empty off
+Windows); explicit `stdcall` typedefs are byte-identical. Durable D22 prints `5`
+and pins the emitted `(Z98_CDECL *…)` typedef. Operator OWC 1.9 hardware
+evidence is still pending (Wine is supporting evidence only); history below is
+the pre-fix record.
 **Backend:** OpenWatcom 1.9 (Win32).
 
 **Durable repro:** `repro/compiler_defects/D22_owc_bare_fnptr/`.
@@ -439,7 +462,12 @@ bare/cdecl case remains unfixed; any parity fix is separately authorized.
 
 ## D23 — MinGW GCC 3.4.2 traps incompatible Win32 function-pointer casts
 
-**Status:** OPEN (emitted-C UB; direct-call workaround proved).
+**Status:** CLOSED on emitted C (2026-12-03, F7 Task 14 + F8 Task 14c; ID
+preserved). A header-visible mapped stdcall extern is now called directly (no
+incompatible cast); a header-less/unmapped call keeps its cast, and an unrelated
+include is gated never to enable the direct path. The `*_os` aliases map to
+`net_prelude.h`, not bare `winsock.h`. Operator MinGW GCC 3.4.2/P4 evidence
+(no `int $5`) is still pending; history below is the pre-fix record.
 
 **Backend:** MinGW GCC 3.4.2 (mingw-special), Win32, Pentium 4 / Win98.
 
@@ -559,7 +587,15 @@ out.
 
 ## D24 — Untyped nested array literal of structs is zero-filled as int (invalid C / silent drop)
 
-**Status:** OPEN (deferred — documented workaround, no compiler fix authorized).
+**Status:** CLOSED for the observed field materialization (2026-12-03, F3 Task
+10; ID preserved). Sema now applies the expected array element type before
+runtime lowering, so the durable field fixture (`run|3`) and typed/scalar rows
+materialize correctly. The wording is narrowed at closure: only the observed
+runtime untyped nested field literal whose elements come from helper calls /
+named constants was affected; fully comptime module constants already worked,
+and this closure does **not** claim every untyped field literal was zero-filled.
+String-literal→slice element coercion is a separate open defect, **D30**, not
+part of this closure. History below is the pre-fix record.
 
 **Durable repro:** `repro/compiler_defects/D24_untyped_nested_array_literal/`.
 
@@ -571,7 +607,10 @@ the module initializer builds a tuple temporary, discards it
 (`zT_1.cost[_j] = 0;`). For struct elements that is invalid C
 (`incompatible types when assigning to type 'CostSlot' from type 'int'`); for
 an element type that accepts scalar `0`, the same zero-fill would compile and
-silently drop the rows (that variant was not separately probed).
+silently drop the rows (that variant was not separately probed). The observed
+trigger is the runtime nested field literal whose elements come from helper
+calls / named constants; fully comptime module constants already materialize
+correctly and are not part of this defect.
 
 **Minimal repro (Zig source shape).**
 
@@ -619,8 +658,10 @@ found during Undersanded M5 Task 0 while authoring `tables_t1.zig`.
 the shipped std surface is unaffected. In-repo workaround is effective: every
 table row array carries an explicit element type
 (`examples/z98/undersanded/tables_t1.zig:182+`, e.g. `[3]CostSlot{...}`), and
-the content/tier gates keep it pinned. Any program using the untyped form gets
-invalid C (struct elements) or silently zeroed rows (scalar elements).
+the content/tier gates keep it pinned. At closure the affected surface is the
+observed runtime field-literal shape (struct elements: invalid C; scalar
+elements: silently zeroed rows); fully comptime module constants were already
+correct. String-literal→slice element coercion remains open as D30.
 
 **Workaround.** Annotate the nested literal: `[N]T{ ... }` (the shipped tables
 form).
@@ -637,7 +678,10 @@ rejecting the form with a diagnostic) is separately authorized.
 
 ## D25 — Returning a fixed-size array emits a C function returning an array
 
-**Status:** OPEN (deferred — documented workaround, no compiler fix authorized).
+**Status:** CLOSED (2026-12-03, F2/F2a Task 9/9a; ID preserved). Fixed-size
+array returns now use the hidden result-parameter transport; the durable D25
+fixture prints `2 6` and the out-param control is unchanged. History below is
+the pre-fix record.
 
 **Durable repro:** `repro/compiler_defects/D25_fixed_array_return/`.
 
@@ -708,7 +752,11 @@ is separately authorized; a D17 fix, if taken, should cover both surfaces.
 
 ## D26 — Cross-module function alias (`pub const f = sub.f`) emits invalid C with an empty function typedef
 
-**Status:** Open — confirmed 2026-11-20 (seed v151).
+**Status:** CLOSED (2026-12-03, F4 Task 11; ID preserved). Cross-module function
+values are now typed as function pointers with a real typedef body; the durable
+D26 fixture builds and runs with empty stdout. The same-module extern-bodied
+alias was a distinct defect and is recorded separately as **F4b** (closed by
+Task 11a), not part of this D26 closure. History below is the pre-fix record.
 
 **Durable repro:** `repro/compiler_defects/D26_cross_module_fn_alias/`.
 
@@ -798,8 +846,12 @@ temporary checkout, then reverted).
 
 ## D28 — Zero-length array const emits an empty C initializer (`{  }`)
 
-**Status:** OPEN (deferred — documented workaround, no compiler fix authorized
-yet). Confirmed 2026-12-01 with seed v151.
+**Status:** CLOSED on emitted C (2026-12-03, F5 Task 12; ID preserved). A
+zero-length array const now emits a valid `{ 0 }` / `{ { 0 } }` initializer
+under the existing `[1]` clamp with logical length 0 preserved; the durable D28
+fixture emits no `{  }` and prints `0`. Operator OWC 1.9 evidence (the original
+`Initializer list cannot be empty` rejection) is still pending; history below is
+the pre-fix record.
 
 **Durable repro:** `repro/mi_matrix/zero_len_array_init_xmod/`.
 
@@ -978,3 +1030,29 @@ implementation.
 
 **F8 scope.** Task 14c makes no hidden-name product change and no export-ABI
 change; this defect is deferred and documented only.
+
+---
+
+## D30 — String-literal element cannot coerce to a slice in an untyped array literal
+
+**Status:** OPEN (recorded separately at the 2026-12-03 D24 closure; not fixed
+by F3). Next free slot after this entry is **D31**.
+
+**Durable repro:** `repro/mi_matrix/array_of_slices_literal_xmod/`.
+
+**Symptom.** An array literal whose elements are string literals and whose
+expected element type is a slice (`[]const u8`) stays a compile-time FAIL. The
+element coercion `string literal → []const u8` is required inside the untyped
+array literal, but the frontend/reject path does not apply it there. This is
+independent of D24: D24's observed runtime field-literal elements were
+struct/tuple values and are now materialized, while this slice-element
+coercion was already a separate typed-and-untyped gap before F3 and remains
+open.
+
+**Scope.** The durable fixture is expected to remain FAIL (`-ffast`, C build
+fails); F3 is explicitly forbidden from folding this into D24 and no fix is
+authorized in this plan. A fix would need expected-element-type slice coercion
+in array literals, gated so it does not broaden other implicit conversions.
+
+**Workaround.** Write an explicit element type plus an explicit slice value, or
+use an array of pointers/structs and build slices explicitly.

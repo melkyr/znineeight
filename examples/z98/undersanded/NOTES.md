@@ -1,5 +1,18 @@
 # UNDERSANDED M1 — notes
 
+## Compiler defect closeout (seed v154, 2026-12-03)
+
+The compiler critical-defect fixes closeout closed **D17, D18, D22, D23, D24,
+D25, D26, and D28** in `examples/torrent_example_defects.md`; the historical
+D18/D24/D25 workaround notes below are retained as the as-found record but are
+no longer required. D18 nested field-array stores, D24 runtime untyped nested
+field literals, and D25 fixed-array returns now compile/run. **D29** (hidden
+array-result name collision) remains open/deferred and **D30** records
+string-literal→slice element coercion as a separate open defect. Operator OWC
+1.9 / MinGW GCC 3.4.2 P4 / Win98 hardware evidence is pending; Wine is
+supporting evidence only. The current seed is **v154** (fixed point
+`0ed51f64e94ba8cfcdecca276938dc61`).
+
 ## Preflight
 
 - Compiler seed: **v149** (committed seed `release/seed/zig1-seed.tgz`).
@@ -681,10 +694,11 @@ wine in the native-only worktree); non-gating by design.
 - **D18 discipline:** no indexed writes through a nested struct field
   (`g.exp.hold[i]`, `g.world.ready[i]`, `g.world.boat[i]`) in nav/tests; use a
   `*Expedition`/`*World` pointer or a whole-struct literal.
-- **Do not edit `examples/torrent_example_defects.md` in this worktree.** Its
-  copy ends at D18; `zig1_start` now has D16–D23 (D22 OWC bare fn-ptr, D23
-  MinGW 3.4.2 import casts), next free slot D24. None of D16–D23 blocks M4;
-  D18 is the only one that touches game code.
+- **Historical snapshot:** `examples/torrent_example_defects.md` at the time
+  ended at D18; `zig1_start` then had D16–D23 (D22 OWC bare fn-ptr, D23 MinGW
+  3.4.2 import casts), next free slot D24. D18 was the only one that touched
+  game code. All of D17/D18/D22/D23/D24/D25/D26/D28 are now closed at the v154
+  closeout (see the top section); only D16/D19/D20/D21/D29/D30 remain open.
 
 ### M5 amendment review (M4 Task 6)
 

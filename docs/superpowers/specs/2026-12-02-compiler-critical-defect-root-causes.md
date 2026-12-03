@@ -3614,3 +3614,74 @@ pre-F6-baseline skip; it still must not move the eight pins.
   current references and do not touch the eight pins.
 - All failures above were observed on the current post-F6/F7 compiler before
   any product change; no product code was modified for this investigation.
+
+---
+
+## Task 15 closeout — final outcomes (2026-12-03)
+
+Final branch: `compiler/critical-defects`, base for this closeout `6155cc2f`
+(`fix(compiler): resolve header-declared extern alias targets`). No compiler
+code changed in Task 15.
+
+### Ledger closure (IDs preserved, not renumbered)
+
+Closed in `examples/torrent_example_defects.md`:
+
+| ID | Fix | Durable evidence |
+|---|---|---|
+| D17 | F2/F2a emitter array transport (Task 9/9a) | `D17` runs `left right` |
+| D18 | F1 lowering (Task 8) | `D18`/`D18_addr` `0 0`; `D18_idx` `11`; D7.3 `5 6`, nonzero `7 9` |
+| D22 | F6 explicit `Z98_CDECL` (Task 13) | D22 `5`, emitted `(Z98_CDECL *…)` typedef |
+| D23 | F7 + F8 header-visible direct calls, `*_os` provider (Task 14/14c) | header-covered direct call; header-less/unrelated keep cast |
+| D24 | F3 sema expected type (Task 10) | D24 `3`; wording narrowed to the observed runtime field shape |
+| D25 | F2/F2a array transport (Task 9/9a) | D25 `2 6` |
+| D26 | F4 cross-module alias typing (Task 11) | D26 builds, empty stdout |
+| D28 | F5 zero-length array const (Task 12) | D28 prints `0`, no `{  }` |
+
+Still open: **D16, D19, D20, D21** (unchanged parity/docs decisions), **D29**
+(hidden array-result parameter collision — deferred with a low-likelihood note;
+no hidden-result name hardening is claimed), and **D30** (string-literal→slice
+element coercion — recorded separately; not folded into D24).
+
+D24 wording narrowing: the closure does **not** claim every untyped field
+literal was zero-filled. Fully comptime module constants already worked; the
+fixed surface is the runtime nested field literal whose elements come from
+helper calls / named constants.
+
+### Separately recorded fixes
+
+- **F4b (Task 11a)** closed the same-module **extern-bodied** function alias
+  target naming; it is recorded separately from D26 and does not claim all
+  extern aliases.
+- **Task 14a / H** closed the header-declared same-module extern alias target
+  naming for a body-less declaration whose owning module has its own direct
+  `@cInclude`. This is separate from F4b and F7 and does not claim broad
+  extern-alias closure; import-closure-only and undeclared cases remain outside
+  the proven boundary.
+- **F8 baseline decision:** `C6_REF_MD5` and the case-8/9 references are post-F6
+  values; a pre-F6 baseline is stale by design. The eight approved lower-depth
+  pins moved only by F6's `Z98_CDECL` token.
+- **D29:** open/deferred per operator ruling; F8 makes no hidden-name or
+  export-ABI change.
+
+### Final battery and seed
+
+- Common Battery Gate: corpus `1286` = `1098 OK / 62 GREEN / 126 FAIL`, class
+  md5 `9363f3e52bc9268fd73b0dfb6e5f44f4` (diff vs the Task 0 anchor empty);
+  frozen-1124 `1124` entries md5 `74aa4b134b557299dd1b40ab31a7f582` (zero
+  movers); `LOWER_DEPTH GATE OK`; stdlib `377/0` + crosscheck `10/0`;
+  emit-support `9/9`; all 15 compiler gates pass; `verify_upgraded.sh`
+  `CLOSEOUT OK` (B3 `19a16722`); 5/5 runtime goldens; example matrix `29/29`;
+  Win32 CRT, Win9x no-CRT, 9x import, win-compat, win-prelude, and Wine compiler
+  parity all pass. No unexpected movement.
+- Seed rotation: **v154** (HEAD `6155cc2f`), fixed point moved
+  `a2fc8105…` → `0ed51f64e94ba8cfcdecca276938dc61`; archive md5
+  `1c58df863612e55b02e921835ec12018`; Win9x zip md5
+  `86f165a9fe19216ae6382291882fa902`; `gen/` 48 `.c` + 49 `.h`
+  (13,059,250 bytes); `lib/` 69 std files, manifest md5
+  `aca9e7cd3938ac6994a979c68d4e5f95`. Archive and zip `lib/` are byte-identical
+  and match the current `sf/src/std*.zig`; a rebuild from the v154 archive is
+  two-hop `hop1 == hop2 == 0ed51f64…`.
+- Hardware evidence: operator OWC 1.9 (D22, D28), MinGW GCC 3.4.2/P4 (D23, no
+  `int $5`), and Win98 runtime smoke are **PENDING** in this session. Wine is
+  supporting evidence only and does not satisfy these gates.

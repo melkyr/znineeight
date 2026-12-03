@@ -263,8 +263,8 @@ extern "watcom" fn foo(x: i32) i32;
 There is no silent fallback to <tt>cdecl</tt>, which is the safe choice: a
 <tt>stdcall</tt> function mis-declared as <tt>cdecl</tt> would link and then
 corrupt the stack. The emitted C carries the convention as a macro so one
-source builds for every toolchain. The compiler writes this into
-<tt>zig_compat.h</tt>:
+source builds for every toolchain. The compiler writes both the stdcall macro
+and the sibling cdecl macro into <tt>zig_compat.h</tt>:
 </p>
 <pre>
 #if !defined(_WIN32)
@@ -274,13 +274,24 @@ source builds for every toolchain. The compiler writes this into
 #else
 #define Z98_STDCALL __attribute__((stdcall))
 #endif
+
+#if !defined(_WIN32)
+#define Z98_CDECL
+#elif defined(_MSC_VER) || defined(__WATCOMC__)
+#define Z98_CDECL __cdecl
+#else
+#define Z98_CDECL __attribute__((cdecl))
+#endif
 </pre>
 <p>
-Off Windows the macro is empty, so a Linux default-cdecl build is unchanged. On
-Windows it becomes the toolchain's own spelling. A function pointer's type
-includes its convention, so a <tt>stdcall</tt> function value may not be
-assigned to a <tt>cdecl</tt> slot; that mismatch is rejected with the level-0
-<tt>error[3000]</tt>.
+Off Windows both macros are empty, so a Linux build is unchanged. On Windows
+each becomes the toolchain's own spelling. A bare function-pointer type (no
+explicit convention) is emitted with the explicit <tt>Z98_CDECL</tt> token, so
+OpenWatcom does not silently use its <tt>__watcall</tt> default; an explicit
+<tt>stdcall</tt> typedef keeps <tt>Z98_STDCALL</tt> byte-for-byte. A function
+pointer's type includes its convention, so a <tt>stdcall</tt> function value may
+not be assigned to a <tt>cdecl</tt> slot; that mismatch is rejected with the
+level-0 <tt>error[3000]</tt>.
 </p>
 </li>
 <li>

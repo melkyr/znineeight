@@ -7,7 +7,8 @@ This directory holds the closeout demo feeds for the upgraded rogue MUD
   boot text only). Output is fully deterministic (md5 `3fb6709e…`).
 - `canonical_move_feed.txt` / `canonical_move_expected.txt` — the Task 1
   move baseline (`d`/`l`/`q`; exercises a render + look + quit). Fully
-  deterministic (md5 `cf3c82f9…`; re-baselined by Task 11L — see below).
+  deterministic (md5 `19a16722…`; Task 11L re-baseline plus the Task 0
+  messages-first ordering re-baseline — see below).
 - `demo_feed.txt` / `demo_expected.txt` — the Task 5 observable demo surface
   (`i`/`q`). Deterministic; golden is the 3×-verified capture (md5 `ad947e1e…`).
 
@@ -58,6 +59,17 @@ and casts, no logic change; and the reconstructed final screen is identical
 under both the normal (buffered) run and an unbuffered (`flush.c` LD_PRELOAD)
 run. The golden is a whole-file byte gate, so it is re-baselined even though
 the visible output is unchanged.
+
+### Task 0 `canonical_move_expected.txt` ordering re-baseline (operator-approved)
+
+Task 0 found the committed `cf3c82f9…` golden predates `ffa277e6`, which changed
+`@stdoutWrite` from buffered `fwrite(stdout)` to direct `pal_print_stdout`. The
+current source prints its startup messages at `main.zig:41/56/65/93` before the
+first render at `:132/:272`, so the current output is messages-first; the old
+golden was screen-first. Actual and old expected were both exactly 31071 bytes
+with an identical multiset of non-ESC bytes, differing only in ordering; B4
+remained `ad947e1e…`. The golden was re-baselined to `19a16722…` as an
+ordering-only, not a regression. The closeout gate now pins `19a16722…`.
 
 ## Demo feed and golden
 

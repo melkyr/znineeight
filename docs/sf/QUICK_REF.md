@@ -30,30 +30,39 @@ zig0 is retired and the old zig0 cycle (`sf/scripts/build_release.sh`,
 the build path or gate on it. Rebuild from the committed seed with the recipe
 in the next section; that is the only supported path.
 
-### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-02 — seed v153]
+### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-03 — seed v154]
 
 **Seed location + contents:** the committed rotating seeds are
 `release/seed/zig1-seed.tgz` (Linux/gcc canonical fixed point) and
 `release/seed/zig1_seed_w9.zip` (Win9x companion) — both git-tracked;
 provenance + rotation history in `release/seed/CHANGELOG.md`, full recipes +
-current md5s in the archive's `zig1-seed/SEED_README.txt` and the v153 CHANGELOG entry.
+current md5s in the archive's `zig1-seed/SEED_README.txt` and the v154 CHANGELOG entry.
 
-**Current seed: v153** (rotated 2026-12-02 for the stdlib paint/present
-non-565 GDI fix; packaging base HEAD `69c75571`). Archived binary md5
-(= fixed point) `a2fc81055dc1cb7a67099fe3934d22ee`; archive md5
-`bf5bb7eba01b86cb561f6a96af46da91`; Win9x zip md5
-`1424ad18abcde358e023d3656bf88e9d`; `gen/` 48 `.c` + 49 `.h` (12,953,676
+**Current seed: v154** (rotated 2026-12-03 for the compiler critical-defect
+fixes closeout; packaging base HEAD `6155cc2f`). Archived binary md5
+(= fixed point) `0ed51f64e94ba8cfcdecca276938dc61`; archive md5
+`1c58df863612e55b02e921835ec12018`; Win9x zip md5
+`86f165a9fe19216ae6382291882fa902`; `gen/` 48 `.c` + 49 `.h` (13,059,250
 bytes); `lib/` **69** std `.zig` (`std.zig` + 68 `std_*.zig`) plus
 `lib/manifest.md5` (per-file std attribution pin, manifest md5
 `aca9e7cd3938ac6994a979c68d4e5f95`; includes `std_audio.zig`,
 `std_audio_core.zig`, `std_gfx_px.zig`, and `std_gfx_px_core.zig`).
-A rebuild from the committed v153 archive is two-hop
-**hop1 == hop2 == `a2fc8105…`**. The compiler source is **`-fsafe`-clean**.
-v153 is the stdlib paint/present non-565 GDI fix rotation: it restores the
-format gate (DD only for a 565 primary, GDI otherwise) and carries the
-optimized `pxGdiPresent565` 565 -> 32bpp BGRX DIB path in the gfx std
-modules. The compiler source is unchanged, so the fixed point did not move
-(`a2fc8105…`) and all 8 emission pins are unchanged.
+A rebuild from the committed v154 archive is two-hop
+**hop1 == hop2 == `0ed51f64…`**. The compiler source is **`-fsafe`-clean**.
+v154 is the compiler critical-defect fixes rotation: F1 nested/indexed-base
+array lvalues, F2/F2a array-by-value transport, F3 untyped nested array field
+materialization, F4/F4b function aliases, F5 zero-length array consts, F6
+explicit `Z98_CDECL` on bare function pointers, F7 header-visible mapped
+stdcall direct calls, F8 `*_os` provider + D23 negative + F6 baseline refs, and
+H/Task 14a header-declared same-module extern aliases. The fixed point moved
+from v153 `a2fc8105…` to `0ed51f64…`; the eight emission pins moved only by
+F6's `Z98_CDECL` token (table below). D29 remains open/deferred. Operator
+OWC 1.9 / MinGW GCC 3.4.2 P4 / Win98 hardware evidence is pending; Wine is
+supporting evidence only.
+v153 (now superseded) was the stdlib paint/present non-565 GDI fix rotation:
+it restored the format gate (DD only for a 565 primary, GDI otherwise) and
+carried the optimized `pxGdiPresent565` 565 -> 32bpp BGRX DIB path; the
+compiler source was unchanged, so the fixed point stayed `a2fc8105…`.
 v152 (now superseded) was the stdlib paint/present rotation:
 `scripts/seed/archive_seed.sh` packages every current `sf/src/std*.zig`
 dynamically in `LC_ALL=C` sorted order, so the archive `lib/` grew from 65 to
@@ -111,7 +120,7 @@ module set — 48 `.c` + 49 `.h`, including `zig_special_types.h`; the emitted
 runtime/support sources are NOT in `gen/`), top-level `c_exit.c`, `runtime/`
 (the emitted 6: `zig_compat.h`, `zig_runtime.h`, `zig_special_types.h`,
 `zig_runtime.c`, `zig_pal.c`, `zig_nocrt.c` — NO `net_prelude.h`), `lib/` (the
-tracked seed archive **v153 carries the full 69 std `.zig`** = `std.zig` plus
+tracked seed archive **v154 carries the full 69 std `.zig`** = `std.zig` plus
 68 `std_*.zig`; `scripts/seed/build_from_seed.sh` and `archive_seed.sh` install
 the current `sf/src` set into the produced compiler's `lib/` and the archive;
 `archive_seed.sh` packages every current `sf/src/std*.zig` dynamically in
@@ -262,6 +271,7 @@ stack per expression level. `repro/mi_matrix/emission_sibling_payload_xmod` (the
 
 - **Surface:** a calling convention may be written on an extern fn declaration and on a function-pointer type — `extern "stdcall" fn(...) T`, `extern "cdecl" fn(...) T`, `extern "c" fn(...) T`; a bare `fn(...) T` is default cdecl. Accepted names: `"c"`/`"cdecl"` → cdecl (byte-identical to no string), `"stdcall"` → stdcall. Unknown → `error[3045]`; variadic `stdcall` → `error[3012]`; assigning a cross-convention fn-pointer → `error[3000]` (all clean: rc=2, 0 `.c`).
 - **`Z98_STDCALL` macro** (emitted in `zig_compat.h`; single hand-edited source `sf/src/emit_support.zig`, `sf/src/include/zig_compat.h` is its generated snapshot): `__attribute__((stdcall))` on Win32 gcc, `__stdcall` on MSVC/Watcom, **empty on non-Windows** — so linux default-cdecl emission is byte-identical.
+- **`Z98_CDECL` macro** (same `zig_compat.h`, sibling of `Z98_STDCALL`, same guard order): `__attribute__((cdecl))` on Win32 gcc, `__cdecl` on MSVC/Watcom, **empty on non-Windows**. F6/D22 (2026-12-03) emits a bare/cdecl function-pointer typedef with the explicit `Z98_CDECL` token so OpenWatcom does not use its `__watcall` default; explicit `stdcall` typedefs keep `Z98_STDCALL` byte-for-byte. The eight dump pins below moved only by this token.
 - **Header-aware call selection (operator ruling; SUPERSEDES the earlier forced-prototype rule):** do **NOT** emit a second convention-bearing prototype for a convention extern. The C header remains the **sole declaration source** (this is what lets `std_net` use the real `<winsock.h>`/`windows.h` prototypes without conflict). On a Windows target, a mapped Win32 `stdcall` extern call emits the direct header call (`CreateFileA(args)`) only when its exact declaring header — `windows.h`, `mmsystem.h`, or `winsock.h`, or a platform prelude that provides it under `_WIN32` (`std_os_prelude.h`/`std_time_prelude.h`/`std_page_prelude.h`/`net_prelude.h`) — is visible in the call-site module's import closure; the exhaustive map covers all 121 names. Header-less, unmapped, non-extern, and non-Windows cases keep the convention-qualified `FS_…` typedef cast in `zig_special_types.h`: `((zT_…_FS_…)CreateFileA)(...)`. `func_ref` values stay on the cast path. `typeRegistryGetOrCreateFn` marks the stdcall fn type used so the `FS_…` typedef is emitted. Standalone header-less stdcall fixtures are **emission-inspection only** — the cast names the extern symbol, whose declaration is the C header's responsibility.
 - **`std_net` Win32 externs** are migrated to `extern "stdcall"` (all 15 in `sf/src/std_net.zig`); a `std`-importing dump gains the `FS_…` typedefs, header-covered winsock calls emit direct calls (`WSAStartup(...)`), and any header-less/unmapped name keeps the use-site cast (the re-export pulls `std_net` in).
 
@@ -487,17 +497,17 @@ This is the command that reproduces the 8-pin table below (the retired
 - `mud_server` server stdout: `66c8f0abb926cca7baf9a0d1692ab318` / client bytes: `93147d0f0bbd983a9d844fea8b7a6fa7` (canonical session via `demo/session.sh`, rc 0)
 - `scripts/closeout/verify_upgraded.sh` runs the whole battery and prints `CLOSEOUT OK` (A1-A5, B1-B7) on success.
 
-**8-pin table (current; seed v153 rotation — unchanged because the v152-added audio/px modules are not imported by these programs and the changed gfx modules are not on their import paths).** Measured with the seed-built compiler from the repo
+**8-pin table (current; seed v154 rotation, post-F6).** The v154 rotation packages the compiler critical-defect fixes; F6/D22 added the explicit `Z98_CDECL` token, so all eight values moved by exactly that token (proven by deleting the token+macro and recovering the pre-F6 dump byte-for-byte). Measured with the seed-built compiler from the repo
 root with relative entry paths:
 `<seed-built zig1_5_clean> <mode> --dump-c89 <ENTRY> | md5sum`. Pin values are
 **compiler-build dependent**; compare only same-build runs.
 
 | Entry Path | `-fsafe` md5 (authoritative) | `-ffast` md5 |
 |---|---|---|
-| `examples/z98/mud_server/main.zig` | `948f50001c6ee7ece790eb5c0355d77a` | `595002172e9ae517a5d0380f6748fa87` |
-| `examples/z98/game_of_life/main.zig` | `67faec5d617ad62f077f54642fdbd9a4` | `906dbec2ff71ea10b8429c2e3a55f8f8` |
-| `examples/z98/lisp_interpreter_curr/main.zig` | `080f1a36b27e38958ccec50de8d96bf9` | `8e80d33918b2e9304394caa906e5691c` |
-| `examples/z98/json_parser/main.zig` | `82a960f713d5fa81d3253bc877edbb82` | `c0192d5e73ef104fe425cf065cc0c6f0` |
+| `examples/z98/mud_server/main.zig` | `48200c70caee996ce36cafe01a1b620a` | `7d0bc17bde325434be90b6d3d887070e` |
+| `examples/z98/game_of_life/main.zig` | `2061d11e86ac97430ad9e185399dc7a4` | `2040edac91bb6a6f7526a1dda695b331` |
+| `examples/z98/lisp_interpreter_curr/main.zig` | `59831c00bcf4b4ab24ee362ed18b01b9` | `d51f210323ef7618bda4dbfa78aeeb34` |
+| `examples/z98/json_parser/main.zig` | `49914ca307e12df965030780623d735f` | `c7b3f90c11ba07f5e1062a8fa9749d2e` |
 
 - Self-consistency gate: compare current zig1 `--dump-c89` against a pre-captured reference .c file. If the reference .c is outdated (intentional baseline change), re-capture via `cp /tmp/new.c /tmp/ref.c`. Never compare against parent-zig1 output directly — parent builds may fail silently.
 - Do **NOT** compare `zig1 --dump-c89` output against `zig0`'s C output. `zig0` emits a legacy bootstrap format that is byte-level incompatible with zig1.
