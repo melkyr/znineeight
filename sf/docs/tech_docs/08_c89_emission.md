@@ -313,7 +313,7 @@ the typedef and `arena_multi_inst_xmod` compiles + runs clean. No emitter change
 | `c_char_type` | `"char"` | |
 | `va_list_type` | `"va_list"` | |
 | `enum_type` | mangled type | `typedef <backing> <mangled>;` |
-| `array_type` | `Arr_<elem-cname>_<len>` | Typedef'd — `typedef <elem> Arr_<elem>_<len>[<len>];` |
+| `array_type` | `Arr_<elem-cname>_<len>` | Typedef'd — `typedef <elem> Arr_<elem>_<len>[max(1,N)];`; only the C storage length is clamped (see §1.7). |
 | `tuple_type` | `Tup_<tid>` (mangled, module 0) | Task 4 — synthetic (name_id 0), so the name is derived from the global dense type id; typedef'd `typedef struct { <e0> _0; ... } <cname>;` |
 | `ptr_type` / `many_ptr_type` | `<base>*` | Direct pointer syntax; fn ptr → use fn name. A `volatile` flag emits the pointee-qualified `volatile T *` (or `T * volatile` for pointer-to-pointer) |
 | `slice_type` | `Slice_<elem>` | Typedef'd struct: `typedef struct { <elem>* ptr; unsigned int len; } ...;` |
@@ -427,12 +427,21 @@ boundary (doc 03) — `emitTypePasses` retains ZERO classification calls
 | `struct_type` | `emitStructType` | `struct <cname> { <type> <field>; ... };` — or, when `typeRegistryIsPacked`, a carrier `typedef struct { unsigned char _[N]; } <cname>;`; an empty non-packed `struct {}` (`fields_count == 0`) emits `struct <cname> { unsigned char _[1]; };` so the C layout matches the registry's min-1 size 1 / align 1 (**A2-F**) |
 | `union_type` | `emitUnionType` | `union <cname> { <type> <field>; ... };` — real C union (all members at offset 0, size = max member) matching `@sizeOf`'s union-max. Keyword from `aggregateKeyword(ty.kind)` — the same helper as the two fwd-decl sites, so the C89 tag-namespace (struct/union tags share one namespace) always agrees. Guard tag is `ZIG_UNION_` (see §1.17). |
 | `packed_union_type` | `emitUnionType` | carrier `typedef struct { unsigned char _[N]; } <cname>;` (untagged, members at bit 0 via bitfield access) |
-| `array_type` | `emitArrayType` | `typedef <elem> Arr_<elem>_<len>[<len>];`. Fixed arrays are never assigned as C values: `.assign`, optional array payload wrap/unwrap, and hidden-result return stores use the shared dispatcher (scalar element loop unless the element is itself an array, then destination-sized byte loop). |
+| `array_type` | `emitArrayType` | `typedef <elem> Arr_<elem>_<len>[max(1,N)];` — only the C storage length is clamped for N=0; the frontend length stays 0. Fixed arrays are never assigned as C values: `.assign`, optional array payload wrap/unwrap, and hidden-result return stores use the shared dispatcher (scalar element loop unless the element is itself an array, then destination-sized byte loop). |
 | `tuple_type` | `emitTupleType` | `typedef struct { <e0> _0; <e1> _1; ... } <cname>;` (positional C model; only for tuples in `needed_tuple_set`, see §1.18) |
 | `i64_type` | `emitInt64Type` | `typedef long long <cname> Z98_ALIGN8;` (FX14) |
 | `u64_type` | `emitUint64Type` | `typedef unsigned long long <cname> Z98_ALIGN8;` (FX14) |
 | `f64_type` | `emitF64Type` | `typedef double <cname> Z98_ALIGN8;` (FX14) |
 | `fn_type` | `emitFnPtrType` | `typedef <ret> (<Z98_STDCALL >*<cname>)(<params>);` — emitted only when the fn-ptr-used flag is set. For an internal, non-extern, non-export plain fixed-array return, `<ret>` is `void` and the first parameter is `Arr_<elem>_<len> *` (hidden result); optional array returns keep the optional-struct-by-value typedef, and actual extern declarations stay on their existing ABI. |
+
+**Zero-length array const initializers (D28/F5).** For `N == 0` the const-init
+value tree has zero logical children, while the C typedef supplies one storage slot
+(`max(1,N)` above). `emitConstInitAgg` therefore emits one type-directed zero for
+that physical slot when `ap.length == 0 and nd.child_count == 0`: `{ 0 }` for a
+scalar element and `{ { 0 } }` for a struct or array element. Logical length,
+`@sizeOf`, `.len`, empty slicing, and the existing `sizeof`-based copy paths remain
+unchanged. Nonzero array initializers and every existing `CIE_ZERO` spelling are
+byte-identical.
 
 **Function-value alias producer invariant.** A valid function-value global must carry a
 declaration type whose fn-ptr-used flag is set. For an unannotated module `const` whose

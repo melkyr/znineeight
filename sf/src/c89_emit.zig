@@ -2852,6 +2852,29 @@ fn constInitU8ish(emitter: *C89Emitter, elem: u32) bool {
     return constInitTypeKind(emitter, elem) == @intCast(u32, @enumToInt(type_mod.TypeKind.u8_type));
 }
 
+fn emitConstInitZero(emitter: *C89Emitter, type_id: u32) void {
+    var tk = constInitTypeKind(emitter, type_id);
+    var aggish: u8 = @intCast(u8, 0);
+    if (tk == @intCast(u32, @enumToInt(type_mod.TypeKind.array_type)) or
+        tk == @intCast(u32, @enumToInt(type_mod.TypeKind.struct_type)) or
+        tk == @intCast(u32, @enumToInt(type_mod.TypeKind.tuple_type)) or
+        tk == @intCast(u32, @enumToInt(type_mod.TypeKind.union_type)) or
+        tk == @intCast(u32, @enumToInt(type_mod.TypeKind.tagged_union_type)) or
+        tk == @intCast(u32, @enumToInt(type_mod.TypeKind.optional_type)) or
+        tk == @intCast(u32, @enumToInt(type_mod.TypeKind.error_union_type)) or
+        tk == @intCast(u32, @enumToInt(type_mod.TypeKind.slice_type)))
+    {
+        aggish = @intCast(u8, 1);
+    }
+    if (aggish != @intCast(u8, 0)) {
+        var z1: []const u8 = "{ 0 }";
+        bufferedWriterWrite(&emitter.writer, z1);
+    } else {
+        var z2: []const u8 = "0";
+        bufferedWriterWrite(&emitter.writer, z2);
+    }
+}
+
 fn emitConstInitValue(emitter: *C89Emitter, node_idx: u32, type_id: u32, depth: u32) void {
     if (depth > @intCast(u32, 24)) {
         var z0: []const u8 = "0";
@@ -2865,25 +2888,7 @@ fn emitConstInitValue(emitter: *C89Emitter, node_idx: u32, type_id: u32, depth: 
         return;
     }
     if (nd.kind == const_init_eval.CIE_ZERO) {
-        var aggish: u8 = @intCast(u8, 0);
-        if (tk == @intCast(u32, @enumToInt(type_mod.TypeKind.array_type)) or
-            tk == @intCast(u32, @enumToInt(type_mod.TypeKind.struct_type)) or
-            tk == @intCast(u32, @enumToInt(type_mod.TypeKind.tuple_type)) or
-            tk == @intCast(u32, @enumToInt(type_mod.TypeKind.union_type)) or
-            tk == @intCast(u32, @enumToInt(type_mod.TypeKind.tagged_union_type)) or
-            tk == @intCast(u32, @enumToInt(type_mod.TypeKind.optional_type)) or
-            tk == @intCast(u32, @enumToInt(type_mod.TypeKind.error_union_type)) or
-            tk == @intCast(u32, @enumToInt(type_mod.TypeKind.slice_type)))
-        {
-            aggish = @intCast(u8, 1);
-        }
-        if (aggish != @intCast(u8, 0)) {
-            var z1: []const u8 = "{ 0 }";
-            bufferedWriterWrite(&emitter.writer, z1);
-        } else {
-            var z2: []const u8 = "0";
-            bufferedWriterWrite(&emitter.writer, z2);
-        }
+        emitConstInitZero(emitter, type_id);
         return;
     }
     if (nd.kind == const_init_eval.CIE_INT or nd.kind == const_init_eval.CIE_CHAR) {
@@ -3047,9 +3052,13 @@ fn emitConstInitAgg(emitter: *C89Emitter, node_idx: u32, type_id: u32, depth: u3
     var i: u32 = @intCast(u32, 0);
     if (tk == @intCast(u32, @enumToInt(type_mod.TypeKind.array_type))) {
         var ap = emitter.registry.array_items[@intCast(usize, emitter.registry.types_items[@intCast(usize, type_id)].payload_idx)];
-        while (i < nd.child_count) : (i += @intCast(u32, 1)) {
-            if (i != @intCast(u32, 0)) { var cm: []const u8 = ", "; bufferedWriterWrite(&emitter.writer, cm); }
-            emitConstInitValue(emitter, const_init_eval.constInitChildAt(emitter.const_inits, node_idx, i), ap.elem, depth + @intCast(u32, 1));
+        if (ap.length == @intCast(u32, 0) and nd.child_count == @intCast(u32, 0)) {
+            emitConstInitZero(emitter, ap.elem);
+        } else {
+            while (i < nd.child_count) : (i += @intCast(u32, 1)) {
+                if (i != @intCast(u32, 0)) { var cm: []const u8 = ", "; bufferedWriterWrite(&emitter.writer, cm); }
+                emitConstInitValue(emitter, const_init_eval.constInitChildAt(emitter.const_inits, node_idx, i), ap.elem, depth + @intCast(u32, 1));
+            }
         }
     } else if (tk == @intCast(u32, @enumToInt(type_mod.TypeKind.struct_type))) {
         var sp = emitter.registry.st_items[@intCast(usize, emitter.registry.types_items[@intCast(usize, type_id)].payload_idx)];
