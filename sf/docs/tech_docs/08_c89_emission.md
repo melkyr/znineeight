@@ -427,7 +427,7 @@ boundary (doc 03) — `emitTypePasses` retains ZERO classification calls
 | `struct_type` | `emitStructType` | `struct <cname> { <type> <field>; ... };` — or, when `typeRegistryIsPacked`, a carrier `typedef struct { unsigned char _[N]; } <cname>;`; an empty non-packed `struct {}` (`fields_count == 0`) emits `struct <cname> { unsigned char _[1]; };` so the C layout matches the registry's min-1 size 1 / align 1 (**A2-F**) |
 | `union_type` | `emitUnionType` | `union <cname> { <type> <field>; ... };` — real C union (all members at offset 0, size = max member) matching `@sizeOf`'s union-max. Keyword from `aggregateKeyword(ty.kind)` — the same helper as the two fwd-decl sites, so the C89 tag-namespace (struct/union tags share one namespace) always agrees. Guard tag is `ZIG_UNION_` (see §1.17). |
 | `packed_union_type` | `emitUnionType` | carrier `typedef struct { unsigned char _[N]; } <cname>;` (untagged, members at bit 0 via bitfield access) |
-| `array_type` | `emitArrayType` | `typedef <elem> Arr_<elem>_<len>[max(1,N)];` — only the C storage length is clamped for N=0; the frontend length stays 0. Fixed arrays are never assigned as C values: `.assign`, optional array payload wrap/unwrap, and hidden-result return stores use the shared dispatcher (scalar element loop unless the element is itself an array, then destination-sized byte loop). |
+| `array_type` | `emitArrayType` | `typedef <elem> Arr_<elem>_<len>[max(1,N)];` — only the C storage length is clamped for N=0; the frontend length stays 0. Fixed arrays are never assigned as C values: `.assign`, optional array payload wrap/unwrap, and hidden-result return stores use the shared dispatcher (scalar element loop unless the element is itself an array, then destination-sized byte loop). The dispatcher carries an explicit source form: a stored array uses `&src` for nested bytes (and `src[_i]` elements), a C-adjusted array parameter uses `src` for nested bytes, and a pointer-dereference source uses `src` for nested bytes and `(*src)[_i]` for scalar elements. Forms are selected from semantic types and `current_fn.params` temp identity, never from C spelling; stored-source output is byte-identical. |
 | `tuple_type` | `emitTupleType` | `typedef struct { <e0> _0; <e1> _1; ... } <cname>;` (positional C model; only for tuples in `needed_tuple_set`, see §1.18) |
 | `i64_type` | `emitInt64Type` | `typedef long long <cname> Z98_ALIGN8;` (FX14) |
 | `u64_type` | `emitUint64Type` | `typedef unsigned long long <cname> Z98_ALIGN8;` (FX14) |
@@ -651,12 +651,12 @@ Every `LirInst` variant handled in `emitInst`:
 | `.loop_header` | `z_bb_0:` (entry-block label — TCO self-recursion jump target; emitted only when bb0 is referenced) |
 | `.label` | (nothing — waits for block label) |
 | `.decl_local` | Emitted by hoisting pass in emitFunctionBody |
-| `.assign` | `dst = src;` (array: shared dispatcher — scalar-element loop, or destination-sized byte loop when the element is itself an array; dead name → `(void)src;`) |
+| `.assign` | `dst = src;` (array: shared dispatcher — scalar-element loop, or destination-sized byte loop when the element is itself an array; nested source temps that are `current_fn.params` use the C-adjusted source form; dead name → `(void)src;`) |
 | `.assign_field` | `base.field = src;` for scalars (struct/union/packed_union/ptr/slice/tagged_union). When the field is an array and the source temp has the same array type, the existing same-array copy runs (scalar-element loop, or destination-sized byte loop for nested array elements). A source/field type mismatch falls back to the residual scalar zero-fill. A valid untyped declared-array field literal reaches the matching copy (D24/F3), not the fallback. |
 | `.assign_index` | `base[idx] = src;` or `(*base)[idx] = src;` |
 | `.jump` | `goto z_bb_<id>;` |
 | `.branch` | `if (cond) goto z_bb_<then>; else goto z_bb_<else>;` |
-| `.ret` | `return val;` (internal plain fixed-array hidden-result → shared-dispatcher copy of `val` to `(*zT_array_result)` then `return;`; optional array returns keep `return val;` because the optional struct is a C value) |
+| `.ret` | `return val;` (internal plain fixed-array hidden-result → shared-dispatcher copy of `val` to `(*zT_array_result)` then `return;`; a nested source temp that is `current_fn.params` uses the C-adjusted source form; optional array returns keep `return val;` because the optional struct is a C value) |
 | `.load_local` | `result = name;` (array: `{ ... for-loop copy ... }`) |
 | `.store_local` | `name = val;` (`_` → `(void)val;`) |
 | `.load_global` | `result = name;` |
@@ -664,7 +664,7 @@ Every `LirInst` variant handled in `emitInst`:
 | `.load_field` | `result = base.field;` (slice → `.ptr`/`.len`; tagged_union → `.tag`/`.payload`; ptr → `->field`; struct → `.field`) |
 | `.store_field` | `base.field = val;` (same field resolution as load_field; ptr-base struct/union pointee → `ptr->field`) |
 | `.load_index` | `result = base[idx];` or `result = (*base)[idx];` |
-| `.load` | `result = *ptr;` |
+| `.load` | `result = *ptr;` (array result → shared-dispatcher copy from the pointer-dereference source form: `result[_i] = (*ptr)[_i]` for scalar elements, destination-sized byte loop reading `ptr` for nested arrays) |
 | `.store` | `*ptr = val;` |
 | `.addr_of` | `result = &operand;` |
 | `.addr_of_field` | `result = &base.field;` / `&base->field;` (struct/union field address) |
@@ -683,7 +683,7 @@ Every `LirInst` variant handled in `emitInst`:
 | `.call_direct` | `result = fn_name(args...);` (extern return wrapping for optional/error_union; a mapped Windows-target stdcall extern whose exact declaring header is visible in the call-site module closure calls the header prototype directly, while header-less/unmapped externs keep the `((FS_...)name)` cast; an eligible internal plain fixed-array return becomes `fn_name(&result, args...)` before the dead-result `(void)` shortcut) |
 | `.tail_call` | `result = fn_name(args...); return result;` — call+ret **fallback**, NOT a jump; void return → `fn_name(args...); return;`; extern → original name (header-covered mapped Win32 stdcall → direct call, header-less/unmapped → `FS_...` cast); indirect callee via `resolveTempName`. Same-type internal plain fixed-array hidden-result → `fn_name(zT_array_result, args...); return;` (forwards the current hidden destination instead of assigning `tc.result`) |
 | `.switch_br` | 32-bit: `switch (cond) { case <val>: goto z_bb_<target>; ... default: goto z_bb_<else>; }`; signed conditions (including an enum whose backing is signed) print negative labels (`case -1:`), unsigned conditions keep unsigned decimal. 64-bit conditions lower to a portable `if (cond == <literal>) goto z_bb_<target>; else if (...) ...; else goto z_bb_<else>;` chain (signed negative labels `(-Z98_I64_C(<n>))` / `Z98_I64_MIN`; unsigned labels `Z98_U64_C(<n>)`). |
-| `.wrap_optional` | `result.has_value = 1;\n result.value = src;` (array payload → `has_value = 1` then shared-dispatcher copy to `result.value`; never a hidden result) |
+| `.wrap_optional` | `result.has_value = 1;\n result.value = src;` (array payload → `has_value = 1` then shared-dispatcher copy to `result.value`; a nested source temp that is `current_fn.params` uses the C-adjusted source form; never a hidden result) |
 | `.int_cast` | `result = (type)src;` (unchecked plain cast; the checked `-fsafe` path is the separate `.int_cast_checked`) |
 | `.int_cast_checked` | `result = (type)zig_cast_checked_s/u((unsigned long long)src, <sw>u, <ss>u, <dw>u);` (`-fsafe` width/sign-aware) |
 | `.width_wrap` | `result = (type)(src & <mask>);` (signed: `((... ^ <signbit>) - <signbit>)`) |

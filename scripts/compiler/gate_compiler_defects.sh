@@ -61,6 +61,15 @@ D25|repro/compiler_defects/D25_fixed_array_return/main.zig|run|2 6
 F2_collision|repro/compiler_defects/F2_array_transport/array_result_name_collision.zig|run|5 6 7
 F2_exported|repro/compiler_defects/F2_array_transport/exported_array_return.zig|build_fail|declared as function returning an array
 F2_extern|repro/compiler_defects/F2_array_transport/extern_array_return.zig|build_fail|declared as function returning an array
+I9_deref_return|repro/compiler_defects/I9_array_sources/deref_return.zig|run|
+I9_nested_parameter_return|repro/compiler_defects/I9_array_sources/nested_parameter_return.zig|run|
+I9_nested_parameter_local|repro/compiler_defects/I9_array_sources/nested_parameter_local.zig|run|
+I9_optional_nested_parameter_return|repro/compiler_defects/I9_array_sources/optional_nested_parameter_return.zig|run|
+I9_nested_tail_parameter|repro/compiler_defects/I9_array_sources/nested_tail_parameter.zig|run|
+I9_parameter_return|repro/compiler_defects/I9_array_sources/parameter_return.zig|run|
+I9_mutable_array_parameter_copy|repro/compiler_defects/I9_array_sources/mutable_array_parameter_copy.zig|run|
+I9_zero_length_parameter|repro/compiler_defects/I9_array_sources/zero_length_parameter.zig|run|
+I9_tail_field_parameter|repro/compiler_defects/I9_array_sources/tail_field_parameter.zig|run|
 D26|repro/compiler_defects/D26_cross_module_fn_alias/main.zig|run|
 F4b|repro/compiler_defects/F4b_same_module_extern_alias/main.zig|run|42
 H1|repro/compiler_defects/H1_header_declared_extern_alias/main.zig|run|42

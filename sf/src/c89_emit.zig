@@ -5440,10 +5440,38 @@ fn arrLoopDeclOpenSigned(len: u32) []const u8 {
     var s: []const u8 = "{\n    unsigned int _i = 0;\n    while (_i < "; return s;
 }
 
+// F9a: the C source representation of an array-copy source. A stored array
+// takes its address (`&src`), a C-adjusted array parameter is already a
+// pointer (`src`), and a pointer dereference reads through the pointer (`src`
+// for nested bytes, `(*src)[_i]` for scalar elements).
+const ArrayCopySourceForm = enum(u8) { stored, adjusted_param, deref };
+
+fn tempIsCurrentFnParam(emitter: *C89Emitter, temp_id: u32) bool {
+    var pi: usize = @intCast(usize, 0);
+    while (pi < emitter.current_fn.params.len) : (pi += @intCast(usize, 1)) {
+        if (emitter.current_fn.params.items[pi].temp_id == temp_id) return true;
+    }
+    return false;
+}
+
+// Only nested arrays (an array whose semantic element is itself an array) have
+// a distinct stored-vs-adjusted byte-copy spelling; identify adjusted
+// parameters by `current_fn.params` temp identity, never by C spelling.
+fn arraySourceFormForTemp(emitter: *C89Emitter, tid: u32, temp_id: u32) ArrayCopySourceForm {
+    if (tid == @intCast(u32, 0xFFFFFFFF) or tid == type_mod.TYPE_UNDEFINED or @intCast(usize, tid) >= emitter.registry.types_len) return .stored;
+    var ty = emitter.registry.types_items[@intCast(usize, tid)];
+    if (ty.kind != type_mod.TypeKind.array_type) return .stored;
+    var ap = emitter.registry.array_items[@intCast(usize, ty.payload_idx)];
+    var elem_ty = emitter.registry.types_items[@intCast(usize, ap.elem)];
+    if (elem_ty.kind != type_mod.TypeKind.array_type) return .stored;
+    if (tempIsCurrentFnParam(emitter, temp_id)) return .adjusted_param;
+    return .stored;
+}
+
 // D7-3: the `_i` scalar element copy loop
 //   { unsigned int _i = 0; while (_i < LEN) { DST[_i] = SRC[_i]; _i++; } }
 // shared byte-for-byte by `.assign`, `.store_local`, `.load_local`, `.store_global`.
-fn emitArrayCopyLoop(writer: *BufferedWriter, indent_val: u32, dst: []const u8, src: []const u8, len: u32) void {
+fn emitArrayCopyLoop(writer: *BufferedWriter, indent_val: u32, dst: []const u8, src: []const u8, len: u32, form: ArrayCopySourceForm) void {
     bufferedWriterWriteIndent(writer, indent_val);
     var ac_ob: []const u8 = "{\n";
     bufferedWriterWrite(writer, ac_ob);
@@ -5457,7 +5485,9 @@ fn emitArrayCopyLoop(writer: *BufferedWriter, indent_val: u32, dst: []const u8, 
     bufferedWriterWrite(writer, dst);
     var ac_eq: []const u8 = "[_i] = ";
     bufferedWriterWrite(writer, ac_eq);
+    if (form == .deref) { var ac_op: []const u8 = "(*"; bufferedWriterWrite(writer, ac_op); }
     bufferedWriterWrite(writer, src);
+    if (form == .deref) { var ac_cp: []const u8 = ")"; bufferedWriterWrite(writer, ac_cp); }
     var ac_end: []const u8 = "[_i];\n        _i++;\n    }\n}\n";
     bufferedWriterWrite(writer, ac_end);
 }
@@ -5466,7 +5496,7 @@ fn emitArrayCopyLoop(writer: *BufferedWriter, indent_val: u32, dst: []const u8, 
 //   { unsigned int _i = 0; while (_i < sizeof(DST)) { ((unsigned char*)&DST)[_i]
 //     = ((unsigned char*)&SRC)[_i]; _i++; } }
 // shared by `.assign` / `.store_global` multi-dimensional arms.
-fn emitArrayByteCopyLoop(writer: *BufferedWriter, indent_val: u32, dst: []const u8, src: []const u8) void {
+fn emitArrayByteCopyLoop(writer: *BufferedWriter, indent_val: u32, dst: []const u8, src: []const u8, form: ArrayCopySourceForm) void {
     bufferedWriterWriteIndent(writer, indent_val);
     var abc_ob: []const u8 = "{\n    unsigned int _i = 0;\n    while (_i < sizeof(";
     bufferedWriterWrite(writer, abc_ob);
@@ -5474,8 +5504,9 @@ fn emitArrayByteCopyLoop(writer: *BufferedWriter, indent_val: u32, dst: []const 
     var abc_m1: []const u8 = ")) {\n        ((unsigned char*)&";
     bufferedWriterWrite(writer, abc_m1);
     bufferedWriterWrite(writer, dst);
-    var abc_m2: []const u8 = ")[_i] = ((unsigned char*)&";
+    var abc_m2: []const u8 = ")[_i] = ((unsigned char*)";
     bufferedWriterWrite(writer, abc_m2);
+    if (form == .stored) { var abc_amp: []const u8 = "&"; bufferedWriterWrite(writer, abc_amp); }
     bufferedWriterWrite(writer, src);
     var abc_end: []const u8 = ")[_i];\n        _i++;\n    }\n}\n";
     bufferedWriterWrite(writer, abc_end);
@@ -5497,14 +5528,14 @@ fn hiddenResultEligible(emitter: *C89Emitter, return_type: u32, is_extern: u8, i
     return typeIsPlainArray(emitter.registry, return_type);
 }
 
-fn emitArrayValueCopy(emitter: *C89Emitter, tid: u32, dst: []const u8, src: []const u8) void {
+fn emitArrayValueCopy(emitter: *C89Emitter, tid: u32, dst: []const u8, src: []const u8, form: ArrayCopySourceForm) void {
     var ty = emitter.registry.types_items[@intCast(usize, tid)];
     var ap = emitter.registry.array_items[@intCast(usize, ty.payload_idx)];
     var elem_ty = emitter.registry.types_items[@intCast(usize, ap.elem)];
     if (elem_ty.kind == type_mod.TypeKind.array_type) {
-        emitArrayByteCopyLoop(&emitter.writer, emitter.indent, dst, src);
+        emitArrayByteCopyLoop(&emitter.writer, emitter.indent, dst, src, form);
     } else {
-        emitArrayCopyLoop(&emitter.writer, emitter.indent, dst, src, ap.length);
+        emitArrayCopyLoop(&emitter.writer, emitter.indent, dst, src, ap.length, form);
     }
 }
 
@@ -7939,7 +7970,7 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                 bufferedWriterWrite(&emitter.writer, rv_cn);
                 var s1: []const u8 = " zT_ret_void = {0};\n";
                 bufferedWriterWrite(&emitter.writer, s1);
-                emitArrayValueCopy(emitter, rv_rt, "(*zT_array_result)", "zT_ret_void");
+                emitArrayValueCopy(emitter, rv_rt, "(*zT_array_result)", "zT_ret_void", .stored);
                 bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
                 var s2: []const u8 = "return;\n";
                 bufferedWriterWrite(&emitter.writer, s2);
@@ -8019,7 +8050,8 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
             var a_dst_ty = hoistedTypeOf(emitter, a.dst);
             var dty = emitter.registry.types_items[@intCast(usize, a_dst_ty)];
             if (dty.kind == type_mod.TypeKind.array_type) {
-                emitArrayValueCopy(emitter, a_dst_ty, dst, src);
+                var a_copy_form = arraySourceFormForTemp(emitter, a_dst_ty, a.src);
+                emitArrayValueCopy(emitter, a_dst_ty, dst, src, a_copy_form);
             } else {
 
                 var as_cast: []const u8 = "";
@@ -8147,7 +8179,8 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
         .ret => |v| {
             if (hiddenResultEligible(emitter, emitter.current_fn.return_type, emitter.current_fn.is_extern, emitter.current_fn.is_export)) {
                 var rv = resolveTempName(emitter, v);
-                emitArrayValueCopy(emitter, emitter.current_fn.return_type, "(*zT_array_result)", rv);
+                var rv_copy_form = arraySourceFormForTemp(emitter, emitter.current_fn.return_type, v);
+                emitArrayValueCopy(emitter, emitter.current_fn.return_type, "(*zT_array_result)", rv, rv_copy_form);
                 bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
                 var s: []const u8 = "return;\n";
                 bufferedWriterWrite(&emitter.writer, s);
@@ -8176,7 +8209,7 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                 ll_arr_len = ll_ap.length;
             }
             if (ll_is_arr == @intCast(u8, 1)) {
-                emitArrayCopyLoop(&emitter.writer, emitter.indent, result, name, ll_arr_len);
+                emitArrayCopyLoop(&emitter.writer, emitter.indent, result, name, ll_arr_len, .stored);
             } else {
                 bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
                 bufferedWriterWrite(&emitter.writer, result);
@@ -8216,7 +8249,7 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                     arr_len = ap.length;
                 }
                 if (is_arr == @intCast(u8, 1)) {
-                    emitArrayCopyLoop(&emitter.writer, emitter.indent, name, val, arr_len);
+                    emitArrayCopyLoop(&emitter.writer, emitter.indent, name, val, arr_len, .stored);
                 } else {
                     var stl_cast: []const u8 = "";
                     var stl_ltid: u32 = @intCast(u32, 0xFFFFFFFF);
@@ -8284,9 +8317,9 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                     // Task 2g-F (d): a multi-dimensional global array initializer
                     // cannot be copied row-by-row (each row is an array; illegal
                     // array-to-array C89). Copy the whole storage byte-wise.
-                    emitArrayByteCopyLoop(&emitter.writer, emitter.indent, name, val);
+                    emitArrayByteCopyLoop(&emitter.writer, emitter.indent, name, val, .stored);
                 } else {
-                emitArrayCopyLoop(&emitter.writer, emitter.indent, name, val, sg_arr_len);
+                emitArrayCopyLoop(&emitter.writer, emitter.indent, name, val, sg_arr_len, .stored);
                 }
             } else {
                 bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
@@ -8455,13 +8488,18 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
             var vflow_ldv: []const u8 = "VFLOW:ldv\n"; pal.markerWrite(vflow_ldv);
             var ptr = resolveTempName(emitter, l.ptr);
             var result = resolveTempName(emitter, l.result);
-            bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
-            bufferedWriterWrite(&emitter.writer, result);
-            var s: []const u8 = " = *";
-            bufferedWriterWrite(&emitter.writer, s);
-            bufferedWriterWrite(&emitter.writer, ptr);
-            var s2: []const u8 = ";\n";
-            bufferedWriterWrite(&emitter.writer, s2);
+            var ld_res_ty = hoistedTypeOf(emitter, l.result);
+            if (typeIsPlainArray(emitter.registry, ld_res_ty)) {
+                emitArrayValueCopy(emitter, ld_res_ty, result, ptr, .deref);
+            } else {
+                bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
+                bufferedWriterWrite(&emitter.writer, result);
+                var s: []const u8 = " = *";
+                bufferedWriterWrite(&emitter.writer, s);
+                bufferedWriterWrite(&emitter.writer, ptr);
+                var s2: []const u8 = ";\n";
+                bufferedWriterWrite(&emitter.writer, s2);
+            }
         },
         .store => |s| {
             var ptr = resolveTempName(emitter, s.ptr);
@@ -9273,7 +9311,8 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                     var pay_tid = optionalPayloadType(emitter.registry, w.type_id);
                     var pay_dst_buf: [256]u8 = undefined;
                     var pay_dst = appendOptionalValueSuffix(pay_dst_buf[0..], dst);
-                    emitArrayValueCopy(emitter, pay_tid, pay_dst, src);
+                    var w_copy_form = arraySourceFormForTemp(emitter, pay_tid, w.value);
+                    emitArrayValueCopy(emitter, pay_tid, pay_dst, src, w_copy_form);
                 } else {
                     bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
                     writeOptionalValueField(&emitter.writer, dst);
@@ -9679,7 +9718,7 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                     var uo_tid = getTempTypeByIndex(emitter, e.result);
                     var uo_src_buf: [256]u8 = undefined;
                     var uo_src = appendOptionalValueSuffix(uo_src_buf[0..], src);
-                    emitArrayValueCopy(emitter, uo_tid, dst, uo_src);
+                    emitArrayValueCopy(emitter, uo_tid, dst, uo_src, .stored);
                 } else {
                     bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
                     bufferedWriterWrite(&emitter.writer, dst);
@@ -9704,7 +9743,7 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                 var uoc_tid = getTempTypeByIndex(emitter, e.result);
                 var uoc_src_buf: [256]u8 = undefined;
                 var uoc_src = appendOptionalValueSuffix(uoc_src_buf[0..], src);
-                emitArrayValueCopy(emitter, uoc_tid, dst, uoc_src);
+                emitArrayValueCopy(emitter, uoc_tid, dst, uoc_src, .stored);
             } else {
                 bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
                 bufferedWriterWrite(&emitter.writer, dst);
