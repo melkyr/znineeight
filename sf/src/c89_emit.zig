@@ -2065,6 +2065,33 @@ fn tempFnTypeId(emitter: *C89Emitter, temp_id: u32) u32 {
     if (ty.kind == TypeKind.fn_type) return tid;
     return @intCast(u32, 0xFFFFFFFF);
 }
+// Shared indirect-call callee resolution for emission and DCE. Uses the same
+// concrete hoisted-type view as `.call` (handles both ptr_type and many_ptr_type)
+// so the hidden-result decision cannot diverge from the call spelling.
+fn tempCalleeFnReturnType(emitter: *C89Emitter, temp_id: u32) u32 {
+    var callee_ty = hoistedTypeOf(emitter, temp_id);
+    if (callee_ty == @intCast(u32, 0)) return @intCast(u32, 0);
+    var ct = callee_ty;
+    var cty = emitter.registry.types_items[@intCast(usize, ct)];
+    if (cty.kind == type_mod.TypeKind.ptr_type or cty.kind == type_mod.TypeKind.many_ptr_type) {
+        ct = emitter.registry.ptr_items[@intCast(usize, cty.payload_idx)].base;
+        cty = emitter.registry.types_items[@intCast(usize, ct)];
+    }
+    if (cty.kind == type_mod.TypeKind.fn_type) {
+        var fp = emitter.registry.fn_items[@intCast(usize, cty.payload_idx)];
+        return fp.return_type;
+    }
+    return @intCast(u32, 0);
+}
+
+// One shared predicate for the same-type hidden-result tail-call forward. The
+// forward path never reads `tc.result`, so DCE must not declare/protect it.
+fn tailCallForwardsHiddenResult(emitter: *C89Emitter, current: *LirFunction, tc: lir_mod.TailCallData) bool {
+    if (!hiddenResultEligible(emitter, current.return_type, current.is_extern, current.is_export)) return false;
+    if (tc.is_indirect != @intCast(u8, 0)) return false;
+    if (tc.is_extern != @intCast(u8, 0)) return false;
+    return tc.return_type == current.return_type;
+}
 
 // Track1 Task 3R: write a callee expression, wrapping a stdcall extern in a cast
 // to the `FS_...` fn-pointer typedef (`((FS_x)name)`); plain `name` otherwise.
@@ -8548,20 +8575,9 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
             var callee = resolveTempName(emitter, c.callee);
             var is_void: u8 = @intCast(u8, 0);
             var is_hidden_array: u8 = @intCast(u8, 0);
-            var callee_ty = hoistedTypeOf(emitter, c.callee);
-            if (callee_ty != @intCast(u32, 0)) {
-                var ct = callee_ty;
-                var cty = emitter.registry.types_items[@intCast(usize, ct)];
-                if (cty.kind == type_mod.TypeKind.ptr_type or cty.kind == type_mod.TypeKind.many_ptr_type) {
-                    ct = emitter.registry.ptr_items[@intCast(usize, cty.payload_idx)].base;
-                    cty = emitter.registry.types_items[@intCast(usize, ct)];
-                }
-                if (cty.kind == type_mod.TypeKind.fn_type) {
-                    var fp = emitter.registry.fn_items[@intCast(usize, cty.payload_idx)];
-                    if (fp.return_type == type_mod.TYPE_VOID) { is_void = @intCast(u8, 1); }
-                    if (typeIsPlainArray(emitter.registry, fp.return_type)) { is_hidden_array = @intCast(u8, 1); }
-                }
-            }
+            var callee_ret = tempCalleeFnReturnType(emitter, c.callee);
+            if (callee_ret == type_mod.TYPE_VOID) { is_void = @intCast(u8, 1); }
+            if (typeIsPlainArray(emitter.registry, callee_ret)) { is_hidden_array = @intCast(u8, 1); }
             if (c.args_count > @intCast(u32, 0)) {
                 var ad_m: []const u8 = "AD:a"; pal.markerWrite(ad_m);
                 var ad_ab: [20]u8 = undefined; var ad_al = itoa_mod.itoa(c.args_count, ad_ab[0..]); var ad_as: usize = @intCast(usize, 19) - @intCast(usize, ad_al); pal.markerWrite(ad_ab[ad_as..@intCast(usize, 19)]);
@@ -8779,7 +8795,7 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                 // side entry (the emit-time `findCalleeFnTypeId` scan is gone).
                 tc_callee_tid = tc.fn_type_id;
             }
-            if (hiddenResultEligible(emitter, emitter.current_fn.return_type, emitter.current_fn.is_extern, emitter.current_fn.is_export) and tc.is_indirect == @intCast(u8, 0) and tc.is_extern == @intCast(u8, 0) and tc.return_type == emitter.current_fn.return_type) {
+            if (tailCallForwardsHiddenResult(emitter, emitter.current_fn, tc)) {
                 bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
                 emitCalleeExpr(emitter, tc_callee_tid, fn_name);
                 var hto: []const u8 = "(";
@@ -9615,14 +9631,8 @@ fn dceMarkAllReads(lir_fn: *LirFunction, max_temp: u32, tid_to_pos: [*]u32, read
                     dceMarkReadPos(max_temp, tid_to_pos, read_count, c.callee);
                     var ai: u32 = @intCast(u32, 0);
                     while (ai < c.args_count) : (ai += @intCast(u32, 1)) { dceMarkReadPos(max_temp, tid_to_pos, read_count, c.args_start + ai); }
-                    var call_fn_tid = tempFnTypeId(emitter, c.callee);
-                    if (call_fn_tid != @intCast(u32, 0xFFFFFFFF)) {
-                        var call_fn_ty = emitter.registry.types_items[@intCast(usize, call_fn_tid)];
-                        if (call_fn_ty.kind == type_mod.TypeKind.fn_type) {
-                            var call_fp = emitter.registry.fn_items[@intCast(usize, call_fn_ty.payload_idx)];
-                            if (typeIsPlainArray(emitter.registry, call_fp.return_type)) { dceProtectPos(max_temp, tid_to_pos, protected_arr, c.result); }
-                        }
-                    }
+                    var call_ret = tempCalleeFnReturnType(emitter, c.callee);
+                    if (typeIsPlainArray(emitter.registry, call_ret)) { dceProtectPos(max_temp, tid_to_pos, protected_arr, c.result); }
                 },
                 .load_field => |lf| { dceMarkReadPos(max_temp, tid_to_pos, read_count, lf.base); },
                 .load_bitfield => |lb| { dceMarkReadPos(max_temp, tid_to_pos, read_count, lb.base); },
@@ -9643,7 +9653,13 @@ fn dceMarkAllReads(lir_fn: *LirFunction, max_temp: u32, tid_to_pos: [*]u32, read
                 .va_start => |vs| { dceMarkReadPos(max_temp, tid_to_pos, read_count, vs.last_param_temp); },
                 .va_arg => |va| { dceMarkReadPos(max_temp, tid_to_pos, read_count, va.va_list_temp); },
                 .va_end => |ve| { dceMarkReadPos(max_temp, tid_to_pos, read_count, ve.va_list_temp); },
-                .tail_call => |tc_slot| { var tc = lir_mod.lirSideGetTailCall(lir_fn, tc_slot); if (tc.is_indirect != @intCast(u8, 0)) { dceMarkReadPos(max_temp, tid_to_pos, read_count, tc.callee); } var ai: u32 = @intCast(u32, 0); while (ai < tc.args_count) : (ai += @intCast(u32, 1)) { dceMarkReadPos(max_temp, tid_to_pos, read_count, tc.args_start + ai); } dceProtectPos(max_temp, tid_to_pos, protected_arr, tc.result); },
+                .tail_call => |tc_slot| {
+                    var tc = lir_mod.lirSideGetTailCall(lir_fn, tc_slot);
+                    if (tc.is_indirect != @intCast(u8, 0)) { dceMarkReadPos(max_temp, tid_to_pos, read_count, tc.callee); }
+                    var ai: u32 = @intCast(u32, 0);
+                    while (ai < tc.args_count) : (ai += @intCast(u32, 1)) { dceMarkReadPos(max_temp, tid_to_pos, read_count, tc.args_start + ai); }
+                    if (!tailCallForwardsHiddenResult(emitter, lir_fn, tc)) { dceProtectPos(max_temp, tid_to_pos, protected_arr, tc.result); }
+                },
                 .unwrap_optional => |u| { dceMarkReadPos(max_temp, tid_to_pos, read_count, u.value); },
                 .unwrap_optional_checked => |u| { dceMarkReadPos(max_temp, tid_to_pos, read_count, u.value); },
                 .unwrap_optional_abi => |u| { dceMarkReadPos(max_temp, tid_to_pos, read_count, u.value); },
