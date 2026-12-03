@@ -3276,3 +3276,218 @@ each contract section.
   header-covered emissions confirm the call-site decision point, and the
   module registry exposes the needed include closure for the new named-header
   predicate.
+
+## I8 — pre-14a boundary and alias investigation (Task 14b)
+
+**Verdict: GO for F8** under the frozen contract below. The hidden-result
+exported-name collision is real and produces a silent wrong answer. A
+`__`-prefixed hidden spelling is available because the Language Spec already
+reserves that namespace; no new public ABI/language rule is required. The
+`*_os` provider correction is a real bug but agrees with the frozen F7 prose
+(§5.1/§8), so it is not an F7-contract conflict. The D23 unrelated-include case
+already keeps its cast and must stay that way. F6's recorded lower-depth
+references are stale because of F6's own approved `Z98_CDECL` emission; F8 must
+update them to a post-F6 baseline, not move any of the eight approved pins.
+
+### Investigation baseline
+
+- Pre-task HEAD: `74ecd44e69e4f4f8f35e0cce5a3a1b7f9929f992` (Task 14 gate-only
+  fix); worktree clean.
+- Compiler used for all probes: `/tmp/cdf_task14_post/zig1_5_clean`, md5
+  `be22f972353a327c3eee0f36f9d32d45` (built after F6/F7 from the current product
+  source; the Task 14 gate-only commit changes no product bytes).
+- Scratch output and probes are under `/tmp/i8_probe/` and `/tmp/i8_final/`.
+- No product source, gate, seed, test, or public behavior changed. The only
+  committed files are this section and the three fixtures listed in the brief.
+
+### 1. Hidden-result exported-name collision
+
+`repro/compiler_defects/I8_hidden_name_exported_collision/main.zig` exports a
+raw global named `zT_array_result` and has an internal array-return function
+that reads it. The expected result is `7 2 8`:
+
+```zig
+export var zT_array_result: i32 = 7;
+
+fn makeRow(x: i32) [3]i32 {
+    var out: [3]i32 = [3]i32{ zT_array_result, x, zT_array_result + 1 };
+    return out;
+}
+```
+
+The emitted C proves the hidden parameter shadows the exported global:
+
+```c
+/* /tmp/i8_final/hidden/out/main_6EC195B2.c:2,4 */
+int zT_array_result;
+void zF_9EF0EB1D_makeRow(zT_A8BEA500_Arr_int_3 *zT_array_result, int x) {
+    ...
+    zT_2[zT_4] = zT_array_result;      /* reads the hidden pointer, not the global */
+    zT_8 = zT_array_result + zT_7;    /* pointer arithmetic, not 8 */
+```
+
+At the first wrong state the fixed literal is the definition parameter at
+`sf/src/c89_emit.zig:2274` (` *zT_array_result`), also referenced by the return
+stores at `:7890` and `:8098` and the tail-call forward at `:9079`. Definitions,
+forward declarations, and fn-pointer typedefs otherwise agree; only the hidden
+parameter/body spelling collides.
+
+The fixture builds (rc 0) with two warnings and prints a wrong pointer-derived
+result. Observed run: `-6425364 2 -6425352`, not `7 2 8`; the exact garbage
+value varies by run/ASLR but the shadowing is deterministic. A scratch variant
+with an exported `[3]i32` global instead of an `i32` fails to compile because the
+hidden pointer is indexed as the destination array
+(`out[_i] = zT_array_result[_i]`), confirming the same shadow at the type level.
+
+**Why an ordinary fixed name cannot fix it.** `export var` names are emitted as
+raw C ABI names. A scratch `export var __z98_hidden_array_result` emits exactly
+`int __z98_hidden_array_result;`, and a function-local with that spelling also
+emits raw. Therefore any fixed ordinary identifier (including a new `zT_*`
+name) can be spelled by an export and shadowed again.
+
+**Why a compiler-reserved name is available without a new public rule.**
+`docs/reference/Language_Spec_Z98.md:37` already states: "Identifiers starting
+with `__` are reserved for the compiler. User-defined identifiers starting with
+`__` are automatically mangled..." The `__` namespace is therefore a pre-existing
+public reservation, not a new rule. F8 must use a fixed `__`-prefixed spelling
+(for example `__z98_array_result`) and make the implementation honor that
+existing reservation for user local/parameter/export names that would otherwise
+shadow it; raw extern C ABI names keep their current exact spelling. The current
+implementation does not yet honor the reservation for local/export `__` names,
+so the F8 gate must include the reserved-name case, not only the `zT_array_result`
+fixture. If the operator rules that enforcing this already-documented
+reservation on export names is itself a public ABI change, this item becomes
+NO-GO and F8 must STOP rather than invent a reserved namespace.
+
+### 2. `*_os` provider mapping
+
+`repro/compiler_defects/I8_net_os_provider/main.zig` includes only
+`<winsock.h>` and calls `accept_os`/`connect_os`. The current map keys both names
+to `winsock.h` (`sf/src/c89_emit.zig:2524,2527`), and
+`cincludeProvidesNamedHeader` accepts exact `winsock.h` (`:2579-2590`), so F7
+currently emits direct calls even though only `<winsock.h>` is visible:
+
+```c
+/* /tmp/i8_final/net/out/main_FAC4F29F.c:17,22 */
+zT_12 = accept_os(...);
+zT_24 = connect_os(...);
+```
+
+`<winsock.h>` has no `accept_os`/`connect_os` spellings; only
+`net_prelude.h` defines `#define accept_os accept` and
+`#define connect_os connect` after including winsock. Compiling this output with
+`i686-w64-mingw32-gcc -std=c89` warns that both are implicitly declared, and the
+generated MinGW link fails:
+
+```text
+undefined reference to `accept_os'
+undefined reference to `connect_os'
+```
+
+A scratch twin using `<net_prelude.h>` instead emits the same direct calls
+(now macro-expanded) and links rc 0. The correct provider for the five alias
+spellings (`accept_os`, `connect_os`, `send_os`, `recv_os`, `select_os`) is
+therefore `net_prelude.h`, not `winsock.h`. Plain winsock names (`socket`,
+`bind`, `listen`, `WSAStartup`, ...) keep `winsock.h`; `close_os` keeps no
+Windows direct disposition.
+
+This does not conflict with the frozen F7 map: §5.1 explicitly says the `*_os`
+names map "to winsock via `net_prelude.h`", and §8 step 2 names `net_prelude.h`
+as the winsock provider. Current source diverges from that prose. F8 corrects
+only the five alias entries and gates the I8 fixture on retaining the cast
+(`)accept_os)` / `)connect_os)`, never the direct calls). Real `std_net` still
+direct-calls through its own `<net_prelude.h>` include.
+
+### 3. D23 unrelated-include negative case
+
+`repro/compiler_defects/D23_mingw_fnptr_cast/unrelated_include.zig` includes
+`<stdio.h>` and calls the same header-less `CreateFileA`. The current precise
+predicate keeps the cast:
+
+```c
+/* /tmp/i8_final/d23/out/unrelated_include_9D8D0F1C.c:34 */
+zT_23 = ((zT_04A29DB2_FS_void__unsigned_c)CreateFileA)(...);
+```
+
+The header-covered control still emits `zT_23 = CreateFileA(...)`. If the
+call-site test were the coarse `moduleClosureHasCIncludes`
+(`sf/src/c89_emit.zig:2386`), the stdio include would return true and the
+mapped `CreateFileA` would take the direct branch at `emitCalleeExpr`
+(`:2102-2120`). That is exactly the forbidden "any cInclude" predicate. Freeze
+the F8 assertion as: `unrelated_include.zig` emits the
+`...FS_...)CreateFileA)` cast and does not emit `zT_23 = CreateFileA(`;
+`header_covered.zig` keeps the direct call and cast absence; `main.zig` keeps
+the header-less cast.
+
+### 4. F6 optional-baseline staleness
+
+Running the gate with an explicit baseline exposed the F6 movement in cases
+6/8/9. Using the pre-F6 v153 baseline `/tmp/cdf_base/zig1_5_clean`
+(`a2fc81055dc1cb7a67099fe3934d22ee`):
+
+```text
+case 6: new=6bd383ab2b8c05540bfcf470d871e20a baseline=cbf49fb97ee52ff06ee75a45ce3d8ee6 recorded=cbf49fb97ee52ff06ee75a45ce3d8ee6 -> FAIL
+case 8: new=78521d10133c68094610e775b6e1a69b baseline=fadb1f983218c480268dd885c977a916 -> FAIL
+case 9: new=b604ca7de1de3bc4f8ac68c676676ac0 baseline=bcd1213d1be0496d697c0ff640898c45 -> FAIL
+```
+
+Using the post-F6 current baseline `/tmp/cdf_task14_post/zig1_5_clean`
+(`be22f972353a327c3eee0f36f9d32d45`):
+
+```text
+case 6: new=baseline=6bd383ab2b8c05540bfcf470d871e20a recorded=cbf49fb97ee52ff06ee75a45ce3d8ee6 -> FAIL (stale recorded reference)
+case 8: new=baseline=78521d10133c68094610e775b6e1a69b -> PASS
+case 9: new=baseline=b604ca7de1de3bc4f8ac68c676676ac0 -> PASS
+```
+
+A diff of the pre-F6 and post-F6 case-6 C shows exactly six bare fn-pointer
+typedefs gaining the authorized `Z98_CDECL` token (60 bytes); there is no other
+movement. The eight approved dump pins are unrelated and stay untouched.
+
+**F8 decision: update the references, not a blanket skip.** Set
+`C6_REF_MD5` to `6bd383ab2b8c05540bfcf470d871e20a`, update the adjacent comment
+to state the reference is post-F6 and that only a post-F6 baseline is valid
+(pre-F6 baselines are stale by design), and record the case-8/9 post-F6 values
+`78521d10133c68094610e775b6e1a69b` and
+`b604ca7de1de3bc4f8ac68c676676ac0` in the comment. Cases 8/9 remain live
+comparisons against `GATE_BASELINE_ZIG1`; with a post-F6 baseline they pass.
+Do not change any additional pin or fixture. If the operator requires old
+pre-F6 baselines to remain valid, F8 must instead document an explicit
+pre-F6-baseline skip; it still must not move the eight pins.
+
+### 5. Frozen F8 contract
+
+- **Hidden result:** use one fixed `__`-reserved spelling (for example
+  `__z98_array_result`) at the definition, forward declaration, fn-pointer
+  typedef, return stores, direct/indirect calls, tail calls, and DCE sites.
+  Enforce the already-documented `__` reservation for user local/parameter/
+  export identifiers so they cannot shadow it; keep raw extern C ABI names
+  unchanged. Add a gate proving the I8 fixture prints `7 2 8` and that an
+  exported/local identifier using the reserved hidden spelling cannot shadow
+  it. No new public ABI/language rule; if enforcement is ruled a public change,
+  STOP.
+- **`*_os` provider:** remap only `accept_os`, `connect_os`, `send_os`,
+  `recv_os`, `select_os` to `net_prelude.h`. Keep all other winsock names on
+  `winsock.h` and `close_os` on no Windows direct path. Gate the only-winsock
+  fixture on the cast, not a direct call; keep `std_net` direct via its visible
+  `net_prelude.h`. Do not change the frozen 121-name set or any Task 14a alias
+  behavior.
+- **D23 negative:** retain the unrelated-inside cast assertion above; never use
+  `moduleClosureHasCIncludes` as the call predicate.
+- **F6 baseline:** apply the update described in §4; no eight-pin movement.
+- C89 only; no public ABI, seed, corpus, frozen-anchor, runtime-golden, stdlib,
+  or non-Windows movement beyond the authorized hidden-name/`*_os` changes.
+
+### 6. Risks and self-review
+
+- The hidden-name fix is the only risky item: the Language Spec already reserves
+  `__`, but the current emitter does not honor it for local/export names. F8
+  must verify the reserved-name gate on the actual emitted C, not assume the
+  spec alone. A broad remangle of every `__` extern/runtime name is forbidden.
+- The only-winsock fixture is a negative provider proof; it is expected to keep
+  failing a MinGW link even after F8 because winsock alone has no `*_os`
+  aliases. The gate must assert emitted cast shape, not a successful build.
+- F6 reference updates require a post-F6 baseline; do not use pre-F6 md5s as
+  current references and do not touch the eight pins.
+- All failures above were observed on the current post-F6/F7 compiler before
+  any product change; no product code was modified for this investigation.
