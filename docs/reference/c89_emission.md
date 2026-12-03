@@ -293,7 +293,9 @@ Function bodies are emitted as a compound statement (`{ ... }`). The emitter use
 
 ### 9.5 Restrictions and Rejections
 
-- **Array Return Types**: Functions returning arrays (e.g., `fn f() [3]i32`) are strictly rejected by the `TypeChecker` as C89 does not support returning arrays by value.
+- **Array Return Types**: Sema/lifetime accept fixed arrays as values, so they are not rejected. C89 has no array value return: for an internal, non-extern, non-export plain `[N]T` return the emitter writes `void` plus a first hidden `Arr_<elem>_<len> *zT_array_result` parameter and uses one shared array-copy dispatcher for return stores, direct/indirect calls, and same-type tail calls; definitions, forward declarations, and fn-pointer typedefs agree.
+- **Optional array returns**: stay optional-struct-by-value; payload wrap/unwrap copy via the shared dispatcher and never use the hidden result. `.unwrap_optional_abi` remains pointer-only.
+- **Array transport exclusions**: actual `extern` declarations, exported array returns (separate public C ABI ruling required), error-union array payloads, and async `.store`/`.load` keep their existing ABI. Covered paths emit no array-returning C prototype and no plain array assignment; existing non-array and `.assign` C stays byte-identical.
 - **Extern with Body**: `extern fn` declarations must end with a semicolon and cannot have a body.
 - **Calling Conventions**: Custom calling conventions (e.g., `callconv(.Stdcall)`) are currently ignored and fallback to the default `__cdecl` for MSVC 6.0.
 

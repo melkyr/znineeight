@@ -419,7 +419,7 @@ boundary (doc 03) — `emitTypePasses` retains ZERO classification calls
 | TypeKind | Emitter Function | Output |
 |----------|-----------------|--------|
 | `slice_type` | `emitSliceType` | `typedef struct { <elem>* ptr; unsigned int len; } Slice_<elem>;` |
-| `optional_type` | `emitOptionalType` | `typedef struct { <type> value; int has_value; } Opt_<payload>;` (void payload: omit value). Null-payload temps for this type are emitted as `Opt_` (`set_optional_null` writes `has_value = 0;`) |
+| `optional_type` | `emitOptionalType` | `typedef struct { <type> value; int has_value; } Opt_<payload>;` (void payload: omit value). An array payload is a valid struct field, but C forbids array-valued field assignment; `.wrap_optional`/`.unwrap_optional` copy it through the shared array-value dispatcher. Null-payload temps for this type are emitted as `Opt_` (`set_optional_null` writes `has_value = 0;`) |
 | `error_union_type` | `emitErrorUnionType` | `typedef struct { union { <type> payload; int err; } data; int is_error; } EU_<payload>;` (void payload: `{ int err; int is_error; }`) |
 | `error_set_type` | `emitErrorSetType` | `typedef int <cname>;` + `#define <cname>_<tag> <N>` per tag |
 | `tagged_union_type` | `emitTaggedUnionType` | Complex struct + union + tag constants |
@@ -427,12 +427,12 @@ boundary (doc 03) — `emitTypePasses` retains ZERO classification calls
 | `struct_type` | `emitStructType` | `struct <cname> { <type> <field>; ... };` — or, when `typeRegistryIsPacked`, a carrier `typedef struct { unsigned char _[N]; } <cname>;`; an empty non-packed `struct {}` (`fields_count == 0`) emits `struct <cname> { unsigned char _[1]; };` so the C layout matches the registry's min-1 size 1 / align 1 (**A2-F**) |
 | `union_type` | `emitUnionType` | `union <cname> { <type> <field>; ... };` — real C union (all members at offset 0, size = max member) matching `@sizeOf`'s union-max. Keyword from `aggregateKeyword(ty.kind)` — the same helper as the two fwd-decl sites, so the C89 tag-namespace (struct/union tags share one namespace) always agrees. Guard tag is `ZIG_UNION_` (see §1.17). |
 | `packed_union_type` | `emitUnionType` | carrier `typedef struct { unsigned char _[N]; } <cname>;` (untagged, members at bit 0 via bitfield access) |
-| `array_type` | `emitArrayType` | `typedef <elem> Arr_<elem>_<len>[<len>];` |
+| `array_type` | `emitArrayType` | `typedef <elem> Arr_<elem>_<len>[<len>];`. Fixed arrays are never assigned as C values: `.assign`, optional array payload wrap/unwrap, and hidden-result return stores use the shared dispatcher (scalar element loop unless the element is itself an array, then destination-sized byte loop). |
 | `tuple_type` | `emitTupleType` | `typedef struct { <e0> _0; <e1> _1; ... } <cname>;` (positional C model; only for tuples in `needed_tuple_set`, see §1.18) |
 | `i64_type` | `emitInt64Type` | `typedef long long <cname> Z98_ALIGN8;` (FX14) |
 | `u64_type` | `emitUint64Type` | `typedef unsigned long long <cname> Z98_ALIGN8;` (FX14) |
 | `f64_type` | `emitF64Type` | `typedef double <cname> Z98_ALIGN8;` (FX14) |
-| `fn_type` | `emitFnPtrType` | `typedef <ret> (<Z98_STDCALL >*<cname>)(<params>);` — emitted only when the fn-ptr-used flag is set |
+| `fn_type` | `emitFnPtrType` | `typedef <ret> (<Z98_STDCALL >*<cname>)(<params>);` — emitted only when the fn-ptr-used flag is set. For an internal, non-extern, non-export plain fixed-array return, `<ret>` is `void` and the first parameter is `Arr_<elem>_<len> *` (hidden result); optional array returns keep the optional-struct-by-value typedef, and actual extern declarations stay on their existing ABI. |
 
 #### Tagged Union Emission
 
@@ -514,6 +514,13 @@ generated aggregate printer).
   `emitModuleHeader` / `emitModuleHeaderFile` are `is_extern==0 OR is_variadic!=0`, so a variadic
   `extern fn printf(fmt, ...)` emits its C prototype (`int printf(unsigned char*, ...);`,
   name-passthrough) while non-variadic externs rely on `@cInclude`'d headers.
+- **Internal plain fixed-array returns use a hidden result:** `emitFunctionSignature` emits
+  `void` plus a first `Arr_<elem>_<len> *zT_array_result` parameter, then all user parameters.
+  Eligibility is exactly internal, non-extern, non-export plain `array_type` returns. Optional
+  array returns keep the optional-struct-by-value signature (copy-only payload transport), and
+  actual extern declarations / exported array returns are outside this mapping. The same
+  predicate and shape are used by forward declarations, fn-pointer typedefs, direct/indirect
+  calls, and same-type tail calls.
 
 #### emitHoistedDecls
 
@@ -591,16 +598,16 @@ Every `LirInst` variant handled in `emitInst`:
 | `.add_with_overflow` / `.sub_with_overflow` / `.mul_with_overflow` / `.shl_with_overflow` | `result = zig_wrap_<op>_<s\|u>((T)lhs, (T)rhs, <w>u);` (`emitWrapOp`) |
 | `.neg_with_overflow` | `result = zig_wrap_neg_<s\|u>(value, <w>u);` (`emitWrapNeg`) |
 | `.overflow_flag` | `result = zig_overflow_flag_<op>_<s\|u>((T)lhs, (T)rhs, <w>u);` (`emitFlagOp`) |
-| `.ret_void` | `return;` (non-void scalar → `return 0;`; aggregate → `{ <type> zT_ret_void = {0}; return zT_ret_void; }`) |
+| `.ret_void` | `return;` (non-void scalar → `return 0;`; aggregate → `{ <type> zT_ret_void = {0}; return zT_ret_void; }`; internal plain fixed-array hidden-result → `{ <Arr> zT_ret_void = {0}; copy to (*zT_array_result); return; }`) |
 | `.loop_header` | `z_bb_0:` (entry-block label — TCO self-recursion jump target; emitted only when bb0 is referenced) |
 | `.label` | (nothing — waits for block label) |
 | `.decl_local` | Emitted by hoisting pass in emitFunctionBody |
-| `.assign` | `dst = src;` (array: `{ unsigned int _i=0; while(_i<N) { dst[_i]=src[_i]; _i++; } }`; dead name → `(void)src;`) |
+| `.assign` | `dst = src;` (array: shared dispatcher — scalar-element loop, or destination-sized byte loop when the element is itself an array; dead name → `(void)src;`) |
 | `.assign_field` | `base.field = src;` (struct/union/packed_union/ptr/slice/tagged_union) |
 | `.assign_index` | `base[idx] = src;` or `(*base)[idx] = src;` |
 | `.jump` | `goto z_bb_<id>;` |
 | `.branch` | `if (cond) goto z_bb_<then>; else goto z_bb_<else>;` |
-| `.ret` | `return val;` |
+| `.ret` | `return val;` (internal plain fixed-array hidden-result → shared-dispatcher copy of `val` to `(*zT_array_result)` then `return;`; optional array returns keep `return val;` because the optional struct is a C value) |
 | `.load_local` | `result = name;` (array: `{ ... for-loop copy ... }`) |
 | `.store_local` | `name = val;` (`_` → `(void)val;`) |
 | `.load_global` | `result = name;` |
@@ -623,11 +630,11 @@ Every `LirInst` variant handled in `emitInst`:
 | `.bool_const` | `result = 1;` or `result = 0;` |
 | `.undefined_const` | `result = 0;` (arrays: `{ ... for-loop zero ... }`; tagged union arrays: `[_i].tag = 0;`; nested struct arrays: recursive loop) |
 | `.poison_init` | `zig_poison_fill((void*)&result, (unsigned int)sizeof result);` (`-fsafe` `undefined` poison) |
-| `.call` | `result = callee(args...);` (indirect call through function pointer) |
-| `.call_direct` | `result = fn_name(args...);` (extern return wrapping for optional/error_union) |
-| `.tail_call` | `result = fn_name(args...); return result;` — call+ret **fallback**, NOT a jump; void return → `fn_name(args...); return;`; extern → original name; indirect callee via `resolveTempName` |
+| `.call` | `result = callee(args...);` (indirect call through function pointer; a plain fixed-array return becomes `callee(&result, args...)` using the hidden result, with the result declaration retained even when DCE sees it as dead) |
+| `.call_direct` | `result = fn_name(args...);` (extern return wrapping for optional/error_union; an eligible internal plain fixed-array return becomes `fn_name(&result, args...)` before the dead-result `(void)` shortcut) |
+| `.tail_call` | `result = fn_name(args...); return result;` — call+ret **fallback**, NOT a jump; void return → `fn_name(args...); return;`; extern → original name; indirect callee via `resolveTempName`. Same-type internal plain fixed-array hidden-result → `fn_name(zT_array_result, args...); return;` (forwards the current hidden destination instead of assigning `tc.result`) |
 | `.switch_br` | 32-bit: `switch (cond) { case <val>: goto z_bb_<target>; ... default: goto z_bb_<else>; }`; signed conditions (including an enum whose backing is signed) print negative labels (`case -1:`), unsigned conditions keep unsigned decimal. 64-bit conditions lower to a portable `if (cond == <literal>) goto z_bb_<target>; else if (...) ...; else goto z_bb_<else>;` chain (signed negative labels `(-Z98_I64_C(<n>))` / `Z98_I64_MIN`; unsigned labels `Z98_U64_C(<n>)`). |
-| `.wrap_optional` | `result.has_value = 1;\n result.value = src;` |
+| `.wrap_optional` | `result.has_value = 1;\n result.value = src;` (array payload → `has_value = 1` then shared-dispatcher copy to `result.value`; never a hidden result) |
 | `.int_cast` | `result = (type)src;` (unchecked plain cast; the checked `-fsafe` path is the separate `.int_cast_checked`) |
 | `.int_cast_checked` | `result = (type)zig_cast_checked_s/u((unsigned long long)src, <sw>u, <ss>u, <dw>u);` (`-fsafe` width/sign-aware) |
 | `.width_wrap` | `result = (type)(src & <mask>);` (signed: `((... ^ <signbit>) - <signbit>)`) |
@@ -643,8 +650,8 @@ Every `LirInst` variant handled in `emitInst`:
 | `.wrap_error_ok` | `result.data.payload = src;\n result.is_error = 0;` (void-payload → `result.err = 0;\n result.is_error = 0;`) |
 | `.wrap_error_err` | `result.data.err = src;\n result.is_error = 1;` (void-payload → same pattern, `.err`) |
 | `.check_optional` | `result = src.has_value;` |
-| `.unwrap_optional` | `result = src.value;` (void-payload → nothing) |
-| `.unwrap_optional_checked` | `if (!(src.has_value)) { pal_trap(); }\n result = src.value;` (`-fsafe`) |
+| `.unwrap_optional` | `result = src.value;` (void-payload → nothing; array payload → shared-dispatcher copy from `src.value`) |
+| `.unwrap_optional_checked` | `if (!(src.has_value)) { pal_trap(); }\n result = src.value;` (`-fsafe`; array payload keeps the trap first, then a shared-dispatcher copy) |
 | `.unwrap_optional_abi` | `result = src.has_value ? src.value : NULL;` |
 | `.int_to_ptr` | `result = (type)(unsigned int)src;` |
 | `.ptr_to_int` | `result = (usize)src;` |
@@ -861,7 +868,10 @@ preamble gated on actual builtin use.
 ### 1.12 emitFunctionForwardDecl
 
 Emits `return-type fn-name(param-types...);` — same mangling and calling convention as the
-signature but without param names.
+signature but without param names. For an eligible internal, non-extern, non-export plain
+fixed-array return the declaration is `void fn-name(Arr_<elem>_<len> *, ...);`, matching the
+definition and fn-pointer typedef. Optional array returns keep the optional-struct-by-value
+signature and use no hidden parameter.
 
 ### 1.13 emitBaseIdxAccess
 
@@ -1564,7 +1574,9 @@ their lowering source sites (the emitter stays a dumb printer); the emitter-side
   pointee-qualified form (`volatile T *`), and `T * volatile` for pointer-to-pointer.
 - **Calling convention** — `emitCallConv` writes `Z98_STDCALL ` before a `stdcall` extern
   signature and forward declaration; `emitFnPtrType` emits the `Z98_STDCALL` fn-pointer
-  typedef (`FS_...`); `emitCalleeExpr` casts a stdcall callee at the use site to that
+  typedef (`FS_...`); for an eligible internal plain fixed-array return the hidden
+  `Arr_* *zT_array_result` parameter is first in the C parameter list while the convention
+  token keeps its existing position; `emitCalleeExpr` casts a stdcall callee at the use site to that
   typedef (the OS header stays the sole declaration source). `Z98_STDCALL` is defined in
   `zig_compat.h`. Unknown conventions are `error[3045]`; variadic `stdcall` is
   `error[3012]`; both are frontend rejects (0 `.c`).

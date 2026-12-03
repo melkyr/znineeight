@@ -1814,8 +1814,14 @@ fn emitFnPtrType(emitter: *C89Emitter, tid: u32) void {
     var ty = reg.types_items[@intCast(usize, tid)];
     var fp = reg.fn_items[@intCast(usize, ty.payload_idx)];
     var s_td: []const u8 = "typedef "; bufferedWriterWrite(&emitter.writer, s_td);
-    var ret_c = getCTypeName(reg, emitter.mangler, fp.return_type);
-    bufferedWriterWrite(&emitter.writer, ret_c);
+    var hidden = typeIsPlainArray(reg, fp.return_type);
+    if (hidden) {
+        var hr: []const u8 = "void";
+        bufferedWriterWrite(&emitter.writer, hr);
+    } else {
+        var ret_c = getCTypeName(reg, emitter.mangler, fp.return_type);
+        bufferedWriterWrite(&emitter.writer, ret_c);
+    }
     var s_op: []const u8 = " ("; bufferedWriterWrite(&emitter.writer, s_op);
     if ((fp.flags_packed & type_mod.FN_FLAG_STDCALL) != @intCast(u8, 0)) {
         var cc: []const u8 = "Z98_STDCALL ";
@@ -1827,9 +1833,19 @@ fn emitFnPtrType(emitter: *C89Emitter, tid: u32) void {
     var s_cp: []const u8 = ")("; bufferedWriterWrite(&emitter.writer, s_cp);
     var fpc: u16 = fp.params_count;
     var fpend: usize = @intCast(usize, fp.params_start) + @intCast(usize, fpc);
+    if (hidden) {
+        var hc = getCTypeName(reg, emitter.mangler, fp.return_type);
+        bufferedWriterWrite(&emitter.writer, hc);
+        var hp: []const u8 = " *"; bufferedWriterWrite(&emitter.writer, hp);
+    }
     if (fpc == @intCast(u16, 0) or fpend > reg.xt_len) {
-        var s_v: []const u8 = "void"; bufferedWriterWrite(&emitter.writer, s_v);
+        if (!hidden) {
+            var s_v: []const u8 = "void"; bufferedWriterWrite(&emitter.writer, s_v);
+        }
     } else {
+        if (hidden) {
+            var s_hc: []const u8 = ", "; bufferedWriterWrite(&emitter.writer, s_hc);
+        }
         var pi: usize = @intCast(usize, fp.params_start);
         var firstp: u8 = @intCast(u8, 1);
         while (pi < fpend) : (pi += @intCast(usize, 1)) {
@@ -2164,8 +2180,14 @@ pub fn emitFunctionSignature(emitter: *C89Emitter, lir_fn: *LirFunction) void {
     var sd: []const u8 = " */\n";
     bufferedWriterWrite(&emitter.writer, sd);
 
-    var ret_c = getCTypeName(emitter.registry, emitter.mangler, lir_fn.return_type);
-    bufferedWriterWrite(&emitter.writer, ret_c);
+    var hidden = hiddenResultEligible(emitter, lir_fn.return_type, lir_fn.is_extern, lir_fn.is_export);
+    if (hidden) {
+        var hr: []const u8 = "void";
+        bufferedWriterWrite(&emitter.writer, hr);
+    } else {
+        var ret_c = getCTypeName(emitter.registry, emitter.mangler, lir_fn.return_type);
+        bufferedWriterWrite(&emitter.writer, ret_c);
+    }
     var sp: []const u8 = " ";
     bufferedWriterWrite(&emitter.writer, sp);
 
@@ -2176,7 +2198,24 @@ pub fn emitFunctionSignature(emitter: *C89Emitter, lir_fn: *LirFunction) void {
     var op: []const u8 = "(";
     bufferedWriterWrite(&emitter.writer, op);
 
-    emitParamList(emitter, lir_fn.params.items[0..lir_fn.params.len], lir_fn.is_variadic, @intCast(u8, 1), nm_mod.nameManglerFnScope(emitter.mangler, lir_fn.name_id, lir_fn.module_id));
+    if (hidden) {
+        var hc = getCTypeName(emitter.registry, emitter.mangler, lir_fn.return_type);
+        bufferedWriterWrite(&emitter.writer, hc);
+        var hp: []const u8 = " *zT_array_result";
+        bufferedWriterWrite(&emitter.writer, hp);
+    }
+    if (hidden) {
+        if (lir_fn.params.len > @intCast(usize, 0)) {
+            var hcm: []const u8 = ", ";
+            bufferedWriterWrite(&emitter.writer, hcm);
+            emitParamList(emitter, lir_fn.params.items[0..lir_fn.params.len], lir_fn.is_variadic, @intCast(u8, 1), nm_mod.nameManglerFnScope(emitter.mangler, lir_fn.name_id, lir_fn.module_id));
+        } else if (lir_fn.is_variadic != @intCast(u8, 0)) {
+            var hcv: []const u8 = ", ...";
+            bufferedWriterWrite(&emitter.writer, hcv);
+        }
+    } else {
+        emitParamList(emitter, lir_fn.params.items[0..lir_fn.params.len], lir_fn.is_variadic, @intCast(u8, 1), nm_mod.nameManglerFnScope(emitter.mangler, lir_fn.name_id, lir_fn.module_id));
+    }
 
     var cl: []const u8 = ") {\n";
     bufferedWriterWrite(&emitter.writer, cl);
@@ -2184,8 +2223,14 @@ pub fn emitFunctionSignature(emitter: *C89Emitter, lir_fn: *LirFunction) void {
 }
 
 fn emitFunctionForwardDecl(emitter: *C89Emitter, lir_fn: LirFunction) void {
-    var ret_c = getCTypeName(emitter.registry, emitter.mangler, lir_fn.return_type);
-    bufferedWriterWrite(&emitter.writer, ret_c);
+    var hidden = hiddenResultEligible(emitter, lir_fn.return_type, lir_fn.is_extern, lir_fn.is_export);
+    if (hidden) {
+        var hr: []const u8 = "void";
+        bufferedWriterWrite(&emitter.writer, hr);
+    } else {
+        var ret_c = getCTypeName(emitter.registry, emitter.mangler, lir_fn.return_type);
+        bufferedWriterWrite(&emitter.writer, ret_c);
+    }
     var sp: []const u8 = " ";
     bufferedWriterWrite(&emitter.writer, sp);
     emitCallConv(emitter, lir_fn.call_conv);
@@ -2198,7 +2243,24 @@ fn emitFunctionForwardDecl(emitter: *C89Emitter, lir_fn: LirFunction) void {
     bufferedWriterWrite(&emitter.writer, fn_name);
     var op: []const u8 = "(";
     bufferedWriterWrite(&emitter.writer, op);
-    emitParamList(emitter, lir_fn.params.items[0..lir_fn.params.len], lir_fn.is_variadic, @intCast(u8, 0), nm_mod.nameManglerFnScope(emitter.mangler, lir_fn.name_id, lir_fn.module_id));
+    if (hidden) {
+        var hc = getCTypeName(emitter.registry, emitter.mangler, lir_fn.return_type);
+        bufferedWriterWrite(&emitter.writer, hc);
+        var hp: []const u8 = " *";
+        bufferedWriterWrite(&emitter.writer, hp);
+    }
+    if (hidden) {
+        if (lir_fn.params.len > @intCast(usize, 0)) {
+            var hcm: []const u8 = ", ";
+            bufferedWriterWrite(&emitter.writer, hcm);
+            emitParamList(emitter, lir_fn.params.items[0..lir_fn.params.len], lir_fn.is_variadic, @intCast(u8, 0), nm_mod.nameManglerFnScope(emitter.mangler, lir_fn.name_id, lir_fn.module_id));
+        } else if (lir_fn.is_variadic != @intCast(u8, 0)) {
+            var hcv: []const u8 = ", ...";
+            bufferedWriterWrite(&emitter.writer, hcv);
+        }
+    } else {
+        emitParamList(emitter, lir_fn.params.items[0..lir_fn.params.len], lir_fn.is_variadic, @intCast(u8, 0), nm_mod.nameManglerFnScope(emitter.mangler, lir_fn.name_id, lir_fn.module_id));
+    }
     var rp: []const u8 = ");\n";
     bufferedWriterWrite(&emitter.writer, rp);
 }
@@ -5064,6 +5126,62 @@ fn emitArrayByteCopyLoop(writer: *BufferedWriter, indent_val: u32, dst: []const 
     bufferedWriterWrite(writer, abc_end);
 }
 
+// F2/D17+D25: one array-value copy dispatcher. Scalar-element arrays use the
+// existing element loop; any array whose element is itself an array uses the
+// existing destination-sized byte loop. Shared by `.assign`, optional array
+// wrap/unwrap, and hidden-result return stores.
+fn typeIsPlainArray(reg: *TypeRegistry, tid: u32) bool {
+    if (tid == @intCast(u32, 0xFFFFFFFF) or tid == type_mod.TYPE_UNDEFINED or tid == type_mod.TYPE_VOID) return false;
+    if (@intCast(usize, tid) >= reg.types_len) return false;
+    return reg.types_items[@intCast(usize, tid)].kind == type_mod.TypeKind.array_type;
+}
+
+fn hiddenResultEligible(emitter: *C89Emitter, return_type: u32, is_extern: u8, is_export: u8) bool {
+    if (is_extern != @intCast(u8, 0)) return false;
+    if (is_export != @intCast(u8, 0)) return false;
+    return typeIsPlainArray(emitter.registry, return_type);
+}
+
+fn emitArrayValueCopy(emitter: *C89Emitter, tid: u32, dst: []const u8, src: []const u8) void {
+    var ty = emitter.registry.types_items[@intCast(usize, tid)];
+    var ap = emitter.registry.array_items[@intCast(usize, ty.payload_idx)];
+    var elem_ty = emitter.registry.types_items[@intCast(usize, ap.elem)];
+    if (elem_ty.kind == type_mod.TypeKind.array_type) {
+        emitArrayByteCopyLoop(&emitter.writer, emitter.indent, dst, src);
+    } else {
+        emitArrayCopyLoop(&emitter.writer, emitter.indent, dst, src, ap.length);
+    }
+}
+
+fn optionalPayloadType(reg: *TypeRegistry, opt_tid: u32) u32 {
+    if (opt_tid == @intCast(u32, 0xFFFFFFFF) or @intCast(usize, opt_tid) >= reg.types_len) return @intCast(u32, 0);
+    var opt_ty = reg.types_items[@intCast(usize, opt_tid)];
+    if (opt_ty.kind != TypeKind.optional_type) return @intCast(u32, 0);
+    var op = reg.opt_items[@intCast(usize, opt_ty.payload_idx)];
+    return op.payload;
+}
+
+fn optionalPayloadIsArray(reg: *TypeRegistry, opt_tid: u32) u8 {
+    if (typeIsPlainArray(reg, optionalPayloadType(reg, opt_tid))) return @intCast(u8, 1);
+    return @intCast(u8, 0);
+}
+
+fn tempTypeIsArray(emitter: *C89Emitter, temp_id: u32) u8 {
+    var tid = getTempTypeByIndex(emitter, temp_id);
+    if (typeIsPlainArray(emitter.registry, tid)) return @intCast(u8, 1);
+    return @intCast(u8, 0);
+}
+
+fn appendOptionalValueSuffix(buf: []u8, src: []const u8) []const u8 {
+    var n: usize = 0;
+    while (n < src.len and n + @intCast(usize, 6) <= buf.len) : (n += 1) { buf[n] = src[n]; }
+    var suf: []const u8 = ".value";
+    var si: usize = 0;
+    while (si < suf.len) : (si += 1) { buf[n] = suf[si]; n += 1; }
+    return buf[0..n];
+}
+
+
 
 // D7-3: the `_i` byte-wise aggregate zero loop
 //   { unsigned int _i = 0; while (_i < sizeof(NAME)) { ((unsigned char*)&NAME)[_i]
@@ -7457,21 +7575,38 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
             bufferedWriterWrite(&emitter.writer, ct_c2);
         },
         .ret_void => {
-            bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
             var rv_rt = emitter.current_fn.return_type;
-            if (rv_rt == type_mod.TYPE_VOID or rv_rt == type_mod.TYPE_UNDEFINED or rv_rt == @intCast(u32, 0)) {
-                var s: []const u8 = "return;\n";
-                bufferedWriterWrite(&emitter.writer, s);
-            } else if (type_mod.typeRegistryIsScalarC(emitter.registry, rv_rt) == @intCast(u8, 1)) {
-                var s: []const u8 = "return 0;\n";
-                bufferedWriterWrite(&emitter.writer, s);
-            } else {
+            if (hiddenResultEligible(emitter, rv_rt, emitter.current_fn.is_extern, emitter.current_fn.is_export)) {
+                bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
                 var s0: []const u8 = "{ ";
                 bufferedWriterWrite(&emitter.writer, s0);
                 var rv_cn = getCTypeName(emitter.registry, emitter.mangler, rv_rt);
                 bufferedWriterWrite(&emitter.writer, rv_cn);
-                var s1: []const u8 = " zT_ret_void = {0}; return zT_ret_void; }\n";
+                var s1: []const u8 = " zT_ret_void = {0};\n";
                 bufferedWriterWrite(&emitter.writer, s1);
+                emitArrayValueCopy(emitter, rv_rt, "(*zT_array_result)", "zT_ret_void");
+                bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
+                var s2: []const u8 = "return;\n";
+                bufferedWriterWrite(&emitter.writer, s2);
+                bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
+                var s3: []const u8 = "}\n";
+                bufferedWriterWrite(&emitter.writer, s3);
+            } else {
+                bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
+                if (rv_rt == type_mod.TYPE_VOID or rv_rt == type_mod.TYPE_UNDEFINED or rv_rt == @intCast(u32, 0)) {
+                    var s: []const u8 = "return;\n";
+                    bufferedWriterWrite(&emitter.writer, s);
+                } else if (type_mod.typeRegistryIsScalarC(emitter.registry, rv_rt) == @intCast(u8, 1)) {
+                    var s: []const u8 = "return 0;\n";
+                    bufferedWriterWrite(&emitter.writer, s);
+                } else {
+                    var s0: []const u8 = "{ ";
+                    bufferedWriterWrite(&emitter.writer, s0);
+                    var rv_cn = getCTypeName(emitter.registry, emitter.mangler, rv_rt);
+                    bufferedWriterWrite(&emitter.writer, rv_cn);
+                    var s1: []const u8 = " zT_ret_void = {0}; return zT_ret_void; }\n";
+                    bufferedWriterWrite(&emitter.writer, s1);
+                }
             }
         },
         .loop_header => |hdr| {
@@ -7526,28 +7661,12 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                 bufferedWriterWrite(&emitter.writer, vd2);
                 return;
             }
-            var is_arr: u8 = @intCast(u8, 0);
-            var arr_len: u32 = @intCast(u32, 0);
-            var arr_elem_is_arr: u8 = @intCast(u8, 0);
             var a_dst_ty = hoistedTypeOf(emitter, a.dst);
             var dty = emitter.registry.types_items[@intCast(usize, a_dst_ty)];
             if (dty.kind == type_mod.TypeKind.array_type) {
-                is_arr = @intCast(u8, 1);
-                var ap = emitter.registry.array_items[@intCast(usize, dty.payload_idx)];
-                arr_len = ap.length;
-                var aety = emitter.registry.types_items[@intCast(usize, ap.elem)];
-                if (aety.kind == type_mod.TypeKind.array_type) { arr_elem_is_arr = @intCast(u8, 1); }
-            }
-            if (is_arr == @intCast(u8, 1)) {
-                if (arr_elem_is_arr != @intCast(u8, 0)) {
-                    // Task 2f-F: a multi-dimensional fixed array cannot be
-                    // copied row-by-row in C89 (array-to-array assignment is
-                    // illegal). Copy the whole storage byte-wise instead.
-                    emitArrayByteCopyLoop(&emitter.writer, emitter.indent, dst, src);
-                } else {
-                emitArrayCopyLoop(&emitter.writer, emitter.indent, dst, src, arr_len);
-                }
+                emitArrayValueCopy(emitter, a_dst_ty, dst, src);
             } else {
+
                 var as_cast: []const u8 = "";
                 var as_dty: u32 = @intCast(u32, 0xFFFFFFFF);
                 var as_dsg: u8 = @intCast(u8, 0);
@@ -7671,12 +7790,20 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
             bufferedWriterWrite(&emitter.writer, s4);
         },
         .ret => |v| {
-            bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
-            var s: []const u8 = "return ";
-            bufferedWriterWrite(&emitter.writer, s);
-            emitValueExpr(emitter, v, @intCast(u32, 0));
-            var s2: []const u8 = ";\n";
-            bufferedWriterWrite(&emitter.writer, s2);
+            if (hiddenResultEligible(emitter, emitter.current_fn.return_type, emitter.current_fn.is_extern, emitter.current_fn.is_export)) {
+                var rv = resolveTempName(emitter, v);
+                emitArrayValueCopy(emitter, emitter.current_fn.return_type, "(*zT_array_result)", rv);
+                bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
+                var s: []const u8 = "return;\n";
+                bufferedWriterWrite(&emitter.writer, s);
+            } else {
+                bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
+                var s: []const u8 = "return ";
+                bufferedWriterWrite(&emitter.writer, s);
+                emitValueExpr(emitter, v, @intCast(u32, 0));
+                var s2: []const u8 = ";\n";
+                bufferedWriterWrite(&emitter.writer, s2);
+            }
         },
         .load_local => |ll| {
             var result = resolveTempName(emitter, ll.result);
@@ -8420,6 +8547,7 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
             var result = resolveTempName(emitter, c.result);
             var callee = resolveTempName(emitter, c.callee);
             var is_void: u8 = @intCast(u8, 0);
+            var is_hidden_array: u8 = @intCast(u8, 0);
             var callee_ty = hoistedTypeOf(emitter, c.callee);
             if (callee_ty != @intCast(u32, 0)) {
                 var ct = callee_ty;
@@ -8431,6 +8559,7 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                 if (cty.kind == type_mod.TypeKind.fn_type) {
                     var fp = emitter.registry.fn_items[@intCast(usize, cty.payload_idx)];
                     if (fp.return_type == type_mod.TYPE_VOID) { is_void = @intCast(u8, 1); }
+                    if (typeIsPlainArray(emitter.registry, fp.return_type)) { is_hidden_array = @intCast(u8, 1); }
                 }
             }
             if (c.args_count > @intCast(u32, 0)) {
@@ -8438,24 +8567,38 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                 var ad_ab: [20]u8 = undefined; var ad_al = itoa_mod.itoa(c.args_count, ad_ab[0..]); var ad_as: usize = @intCast(usize, 19) - @intCast(usize, ad_al); pal.markerWrite(ad_ab[ad_as..@intCast(usize, 19)]);
             }
             bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
-            var cd_dead: u8 = @intCast(u8, 0);
-            if (is_void == @intCast(u8, 0)) {
-                if (dceTempIsDead(emitter, c.result)) { cd_dead = @intCast(u8, 1); }
-            }
-            if (cd_dead == @intCast(u8, 1)) {
-                var vp: []const u8 = "(void)";
-                bufferedWriterWrite(&emitter.writer, vp);
-            } else if (is_void == @intCast(u8, 0)) {
+            if (is_hidden_array != @intCast(u8, 0)) {
+                bufferedWriterWrite(&emitter.writer, callee);
+                var hp: []const u8 = "(&";
+                bufferedWriterWrite(&emitter.writer, hp);
                 bufferedWriterWrite(&emitter.writer, result);
-                var s: []const u8 = " = ";
-                bufferedWriterWrite(&emitter.writer, s);
+                if (c.args_count > @intCast(u32, 0)) {
+                    var hcm: []const u8 = ", ";
+                    bufferedWriterWrite(&emitter.writer, hcm);
+                }
+                emitCallArgs(emitter, c.args_start, c.args_count);
+                var hs: []const u8 = ");\n";
+                bufferedWriterWrite(&emitter.writer, hs);
+            } else {
+                var cd_dead: u8 = @intCast(u8, 0);
+                if (is_void == @intCast(u8, 0)) {
+                    if (dceTempIsDead(emitter, c.result)) { cd_dead = @intCast(u8, 1); }
+                }
+                if (cd_dead == @intCast(u8, 1)) {
+                    var vp: []const u8 = "(void)";
+                    bufferedWriterWrite(&emitter.writer, vp);
+                } else if (is_void == @intCast(u8, 0)) {
+                    bufferedWriterWrite(&emitter.writer, result);
+                    var s: []const u8 = " = ";
+                    bufferedWriterWrite(&emitter.writer, s);
+                }
+                bufferedWriterWrite(&emitter.writer, callee);
+                var sp: []const u8 = "(";
+                bufferedWriterWrite(&emitter.writer, sp);
+                emitCallArgs(emitter, c.args_start, c.args_count);
+                var s2: []const u8 = ");\n";
+                bufferedWriterWrite(&emitter.writer, s2);
             }
-            bufferedWriterWrite(&emitter.writer, callee);
-            var sp: []const u8 = "(";
-            bufferedWriterWrite(&emitter.writer, sp);
-            emitCallArgs(emitter, c.args_start, c.args_count);
-            var s2: []const u8 = ");\n";
-            bufferedWriterWrite(&emitter.writer, s2);
         },
          .call_direct => |c_slot| {
             var c = lir_mod.lirSideGetCallDirect(emitter.current_fn, c_slot);
@@ -8477,6 +8620,22 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
               // P6: the callee fn type id is a lowering-recorded fact on the
               // side entry (the emit-time `findCalleeFnTypeId` scan is gone).
               var cd_callee_tid = c.fn_type_id;
+              if (hiddenResultEligible(emitter, c.return_type, c.is_extern, @intCast(u8, 0))) {
+                 var hres = resolveTempName(emitter, c.result);
+                 bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
+                 emitCalleeExpr(emitter, cd_callee_tid, fn_name);
+                 var hsp: []const u8 = "(&";
+                 bufferedWriterWrite(&emitter.writer, hsp);
+                 bufferedWriterWrite(&emitter.writer, hres);
+                 if (c.args_count > @intCast(u32, 0)) {
+                     var hcm: []const u8 = ", ";
+                     bufferedWriterWrite(&emitter.writer, hcm);
+                 }
+                 emitCallArgs(emitter, c.args_start, c.args_count);
+                 var hs: []const u8 = ");\n";
+                 bufferedWriterWrite(&emitter.writer, hs);
+                 return;
+              }
               if (dceTempIsDead(emitter, c.result)) {
                  bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
                  var vp: []const u8 = "(void)";
@@ -8488,7 +8647,7 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                  var s2c: []const u8 = ");\n";
                  bufferedWriterWrite(&emitter.writer, s2c);
                  return;
-             }
+              }
              var dc2_nm: []const u8 = "DC2:N"; pal.markerWriteInt(dc2_nm, c.name_id);
              bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
               var dcr_m: []const u8 = "DC2:r"; pal.markerWriteInt(dcr_m, c.result);
@@ -8620,6 +8779,25 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                 // side entry (the emit-time `findCalleeFnTypeId` scan is gone).
                 tc_callee_tid = tc.fn_type_id;
             }
+            if (hiddenResultEligible(emitter, emitter.current_fn.return_type, emitter.current_fn.is_extern, emitter.current_fn.is_export) and tc.is_indirect == @intCast(u8, 0) and tc.is_extern == @intCast(u8, 0) and tc.return_type == emitter.current_fn.return_type) {
+                bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
+                emitCalleeExpr(emitter, tc_callee_tid, fn_name);
+                var hto: []const u8 = "(";
+                bufferedWriterWrite(&emitter.writer, hto);
+                var htr: []const u8 = "zT_array_result";
+                bufferedWriterWrite(&emitter.writer, htr);
+                if (tc.args_count > @intCast(u32, 0)) {
+                    var htc: []const u8 = ", ";
+                    bufferedWriterWrite(&emitter.writer, htc);
+                }
+                emitCallArgs(emitter, tc.args_start, tc.args_count);
+                var hte: []const u8 = ");\n";
+                bufferedWriterWrite(&emitter.writer, hte);
+                bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
+                var htr2: []const u8 = "return;\n";
+                bufferedWriterWrite(&emitter.writer, htr2);
+                return;
+            }
             bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
             if (tc.return_type != type_mod.TYPE_VOID) {
                 var result = resolveTempName(emitter, tc.result);
@@ -8747,13 +8925,20 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                 bufferedWriterWrite(&emitter.writer, dst);
                 var l1: []const u8 = ".has_value = 1;\n";
                 bufferedWriterWrite(&emitter.writer, l1);
-                bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
-                writeOptionalValueField(&emitter.writer, dst);
-                var l2: []const u8 = " = ";
-                bufferedWriterWrite(&emitter.writer, l2);
-                bufferedWriterWrite(&emitter.writer, src);
-                var semi: []const u8 = ";\n";
-                bufferedWriterWrite(&emitter.writer, semi);
+                if (optionalPayloadIsArray(emitter.registry, w.type_id) != @intCast(u8, 0)) {
+                    var pay_tid = optionalPayloadType(emitter.registry, w.type_id);
+                    var pay_dst_buf: [256]u8 = undefined;
+                    var pay_dst = appendOptionalValueSuffix(pay_dst_buf[0..], dst);
+                    emitArrayValueCopy(emitter, pay_tid, pay_dst, src);
+                } else {
+                    bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
+                    writeOptionalValueField(&emitter.writer, dst);
+                    var l2: []const u8 = " = ";
+                    bufferedWriterWrite(&emitter.writer, l2);
+                    bufferedWriterWrite(&emitter.writer, src);
+                    var semi: []const u8 = ";\n";
+                    bufferedWriterWrite(&emitter.writer, semi);
+                }
             }
         },
         .int_cast => |c| {
@@ -9146,13 +9331,20 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
             var src = resolveTempName(emitter, e.value);
             var uo_pay_void = tempPayloadIsVoid(emitter, e.value, @intCast(u8, 0));
             if (uo_pay_void == @intCast(u8, 0)) {
-                bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
-                bufferedWriterWrite(&emitter.writer, dst);
-                var s1: []const u8 = " = ";
-                bufferedWriterWrite(&emitter.writer, s1);
-                writeOptionalValueField(&emitter.writer, src);
-                var s2: []const u8 = ";\n";
-                bufferedWriterWrite(&emitter.writer, s2);
+                if (tempTypeIsArray(emitter, e.result) != @intCast(u8, 0)) {
+                    var uo_tid = getTempTypeByIndex(emitter, e.result);
+                    var uo_src_buf: [256]u8 = undefined;
+                    var uo_src = appendOptionalValueSuffix(uo_src_buf[0..], src);
+                    emitArrayValueCopy(emitter, uo_tid, dst, uo_src);
+                } else {
+                    bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
+                    bufferedWriterWrite(&emitter.writer, dst);
+                    var s1: []const u8 = " = ";
+                    bufferedWriterWrite(&emitter.writer, s1);
+                    writeOptionalValueField(&emitter.writer, src);
+                    var s2: []const u8 = ";\n";
+                    bufferedWriterWrite(&emitter.writer, s2);
+                }
             }
         },
         .unwrap_optional_checked => |e| {
@@ -9164,13 +9356,20 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
             bufferedWriterWrite(&emitter.writer, src);
             var uoc_g2: []const u8 = ".has_value)) { pal_trap(); }\n";
             bufferedWriterWrite(&emitter.writer, uoc_g2);
-            bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
-            bufferedWriterWrite(&emitter.writer, dst);
-            var uoc_s1: []const u8 = " = ";
-            bufferedWriterWrite(&emitter.writer, uoc_s1);
-            bufferedWriterWrite(&emitter.writer, src);
-            var uoc_s2: []const u8 = ".value;\n";
-            bufferedWriterWrite(&emitter.writer, uoc_s2);
+            if (tempTypeIsArray(emitter, e.result) != @intCast(u8, 0)) {
+                var uoc_tid = getTempTypeByIndex(emitter, e.result);
+                var uoc_src_buf: [256]u8 = undefined;
+                var uoc_src = appendOptionalValueSuffix(uoc_src_buf[0..], src);
+                emitArrayValueCopy(emitter, uoc_tid, dst, uoc_src);
+            } else {
+                bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
+                bufferedWriterWrite(&emitter.writer, dst);
+                var uoc_s1: []const u8 = " = ";
+                bufferedWriterWrite(&emitter.writer, uoc_s1);
+                bufferedWriterWrite(&emitter.writer, src);
+                var uoc_s2: []const u8 = ".value;\n";
+                bufferedWriterWrite(&emitter.writer, uoc_s2);
+            }
         },
         .unwrap_optional_abi => |e| {
             var dst = resolveTempName(emitter, e.result);
@@ -9412,7 +9611,19 @@ fn dceMarkAllReads(lir_fn: *LirFunction, max_temp: u32, tid_to_pos: [*]u32, read
                 .shl_with_overflow => |o| { dceMarkReadPos(max_temp, tid_to_pos, read_count, o.lhs); dceMarkReadPos(max_temp, tid_to_pos, read_count, o.rhs); },
                 .neg_with_overflow => |o| { dceMarkReadPos(max_temp, tid_to_pos, read_count, o.value); },
                 .overflow_flag => |o| { dceMarkReadPos(max_temp, tid_to_pos, read_count, o.lhs); dceMarkReadPos(max_temp, tid_to_pos, read_count, o.rhs); },
-                .call => |c| { dceMarkReadPos(max_temp, tid_to_pos, read_count, c.callee); var ai: u32 = @intCast(u32, 0); while (ai < c.args_count) : (ai += @intCast(u32, 1)) { dceMarkReadPos(max_temp, tid_to_pos, read_count, c.args_start + ai); } },
+                .call => |c| {
+                    dceMarkReadPos(max_temp, tid_to_pos, read_count, c.callee);
+                    var ai: u32 = @intCast(u32, 0);
+                    while (ai < c.args_count) : (ai += @intCast(u32, 1)) { dceMarkReadPos(max_temp, tid_to_pos, read_count, c.args_start + ai); }
+                    var call_fn_tid = tempFnTypeId(emitter, c.callee);
+                    if (call_fn_tid != @intCast(u32, 0xFFFFFFFF)) {
+                        var call_fn_ty = emitter.registry.types_items[@intCast(usize, call_fn_tid)];
+                        if (call_fn_ty.kind == type_mod.TypeKind.fn_type) {
+                            var call_fp = emitter.registry.fn_items[@intCast(usize, call_fn_ty.payload_idx)];
+                            if (typeIsPlainArray(emitter.registry, call_fp.return_type)) { dceProtectPos(max_temp, tid_to_pos, protected_arr, c.result); }
+                        }
+                    }
+                },
                 .load_field => |lf| { dceMarkReadPos(max_temp, tid_to_pos, read_count, lf.base); },
                 .load_bitfield => |lb| { dceMarkReadPos(max_temp, tid_to_pos, read_count, lb.base); },
                 .store_field => |sf| { dceMarkReadPos(max_temp, tid_to_pos, read_count, sf.base); dceMarkReadPos(max_temp, tid_to_pos, read_count, sf.value); },
@@ -9423,7 +9634,12 @@ fn dceMarkAllReads(lir_fn: *LirFunction, max_temp: u32, tid_to_pos: [*]u32, read
                 .addr_of => |a| { dceMarkReadPos(max_temp, tid_to_pos, read_count, a.operand); },
                 .addr_of_field => |a| { dceMarkReadPos(max_temp, tid_to_pos, read_count, a.base); },
                 .wrap_optional => |w| { dceMarkReadPos(max_temp, tid_to_pos, read_count, w.value); },
-                .call_direct => |c_slot| { var c = lir_mod.lirSideGetCallDirect(lir_fn, c_slot); var ai: u32 = @intCast(u32, 0); while (ai < c.args_count) : (ai += @intCast(u32, 1)) { dceMarkReadPos(max_temp, tid_to_pos, read_count, c.args_start + ai); } },
+                .call_direct => |c_slot| {
+                    var c = lir_mod.lirSideGetCallDirect(lir_fn, c_slot);
+                    var ai: u32 = @intCast(u32, 0);
+                    while (ai < c.args_count) : (ai += @intCast(u32, 1)) { dceMarkReadPos(max_temp, tid_to_pos, read_count, c.args_start + ai); }
+                    if (hiddenResultEligible(emitter, c.return_type, c.is_extern, @intCast(u8, 0))) { dceProtectPos(max_temp, tid_to_pos, protected_arr, c.result); }
+                },
                 .va_start => |vs| { dceMarkReadPos(max_temp, tid_to_pos, read_count, vs.last_param_temp); },
                 .va_arg => |va| { dceMarkReadPos(max_temp, tid_to_pos, read_count, va.va_list_temp); },
                 .va_end => |ve| { dceMarkReadPos(max_temp, tid_to_pos, read_count, ve.va_list_temp); },
