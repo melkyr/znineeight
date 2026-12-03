@@ -78,4 +78,12 @@ typedef int bool;
 #define Z98_STDCALL __attribute__((stdcall))
 #endif
 
+#if !defined(_WIN32)
+#define Z98_CDECL
+#elif defined(_MSC_VER) || defined(__WATCOMC__)
+#define Z98_CDECL __cdecl
+#else
+#define Z98_CDECL __attribute__((cdecl))
+#endif
+
 #endif /* ZIG_COMPAT_H */

@@ -40,7 +40,7 @@ D18_addr|repro/compiler_defects/D18_nested_array_field_store/address_of.zig|run|
 D18_idx|repro/compiler_defects/D18_nested_array_field_store/indexed_base_address_of.zig|run|11
 D73_chain|repro/mi_matrix/known_excluded/nested_agg_write_ok/sibling_nested_chain.zig|run|5 6
 D73_chain_nonzero|repro/mi_matrix/known_excluded/nested_agg_write_ok/sibling_nested_chain_nonzero.zig|run|7 9
-D22|repro/compiler_defects/D22_owc_bare_fnptr/main.zig|run|5
+D22|repro/compiler_defects/D22_owc_bare_fnptr/main.zig|run_emit|5 | contains "(Z98_CDECL *zT_DDF5E411_FP_int_int_int"
 D23|repro/compiler_defects/D23_mingw_fnptr_cast/main.zig|emit_contains|FS_
 D24|repro/compiler_defects/D24_untyped_nested_array_literal/main.zig|run|3
 D25|repro/compiler_defects/D25_fixed_array_return/main.zig|run|2 6

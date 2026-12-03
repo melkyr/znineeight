@@ -311,9 +311,10 @@ then your <tt>main</tt>. This is C89 a 1998 compiler can read: no
 </p>
 <p>
 The target guard is in the shared headers, not in the sample. The emitted
-<tt>zig_compat.h</tt> defines the calling-convention macro from the guard, so the
-same emitted C gets the right convention on each compiler &mdash; and gets an
-empty macro off Windows, which is what keeps the Linux emission byte-identical:
+<tt>zig_compat.h</tt> defines both calling-convention macros from the guard, so
+the same emitted C gets the right convention on each compiler &mdash; and gets
+empty macros off Windows, which is what keeps the Linux emission byte-identical
+while the emitted source still spells the convention explicitly:
 </p>
 <pre>
 #if !defined(_WIN32)
@@ -322,6 +323,14 @@ empty macro off Windows, which is what keeps the Linux emission byte-identical:
 #define Z98_STDCALL __stdcall
 #else
 #define Z98_STDCALL __attribute__((stdcall))
+#endif
+
+#if !defined(_WIN32)
+#define Z98_CDECL
+#elif defined(_MSC_VER) || defined(__WATCOMC__)
+#define Z98_CDECL __cdecl
+#else
+#define Z98_CDECL __attribute__((cdecl))
 #endif
 </pre>
 <p>

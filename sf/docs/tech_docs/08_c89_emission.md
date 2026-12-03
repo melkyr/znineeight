@@ -432,7 +432,7 @@ boundary (doc 03) — `emitTypePasses` retains ZERO classification calls
 | `i64_type` | `emitInt64Type` | `typedef long long <cname> Z98_ALIGN8;` (FX14) |
 | `u64_type` | `emitUint64Type` | `typedef unsigned long long <cname> Z98_ALIGN8;` (FX14) |
 | `f64_type` | `emitF64Type` | `typedef double <cname> Z98_ALIGN8;` (FX14) |
-| `fn_type` | `emitFnPtrType` | `typedef <ret> (<Z98_STDCALL >*<cname>)(<params>);` — emitted only when the fn-ptr-used flag is set. For an internal, non-extern, non-export plain fixed-array return, `<ret>` is `void` and the first parameter is `Arr_<elem>_<len> *` (hidden result); optional array returns keep the optional-struct-by-value typedef, and actual extern declarations stay on their existing ABI. |
+| `fn_type` | `emitFnPtrType` | `typedef <ret> (<Z98_STDCALL \| Z98_CDECL >*<cname>)(<params>);` — emitted only when the fn-ptr-used flag is set. A stdcall fn type carries `Z98_STDCALL `; every bare/cdecl fn type carries the explicit `Z98_CDECL ` token (on every target, so OWC cannot fall back to `__watcall`). For an internal, non-extern, non-export plain fixed-array return, `<ret>` is `void` and the first parameter is `Arr_<elem>_<len> *` (hidden result); optional array returns keep the optional-struct-by-value typedef, and actual extern declarations stay on their existing ABI. |
 
 **Zero-length array const initializers (D28/F5).** For `N == 0` the const-init
 value tree has zero logical children, while the C typedef supplies one storage slot
@@ -1530,7 +1530,7 @@ byte-for-byte.
 
 | Function | Writes |
 |----------|--------|
-| `emitZigCompatHSupport` | `zig_compat.h` (C89 compat typedefs incl. FX14 `Z98_ALIGN8` on `z64`/`zu64`/`f64`, `bool`, `NULL`, `Z98_STDCALL`) |
+| `emitZigCompatHSupport` | `zig_compat.h` (C89 compat typedefs incl. FX14 `Z98_ALIGN8` on `z64`/`zu64`/`f64`, `bool`, `NULL`, `Z98_STDCALL`, `Z98_CDECL`) |
 | `emitNetPreludeHSupport` | `net_prelude.h` (target-neutral Winsock/libc net include prelude + `_os` aliases) |
 | `emitStdOsPreludeHSupport` | `std_os_prelude.h` (target-neutral OS include prelude) |
 | `emitStdTimePreludeHSupport` | `std_time_prelude.h` (target-neutral time include prelude + monotonic probe) |
@@ -1621,12 +1621,15 @@ their lowering source sites (the emitter stays a dumb printer); the emitter-side
   pointee-qualified form (`volatile T *`), and `T * volatile` for pointer-to-pointer.
 - **Calling convention** — `emitCallConv` writes `Z98_STDCALL ` before a `stdcall` extern
   signature and forward declaration; `emitFnPtrType` emits the `Z98_STDCALL` fn-pointer
-  typedef (`FS_...`); for an eligible internal plain fixed-array return the hidden
-  `Arr_* *zT_array_result` parameter is first in the C parameter list while the convention
-  token keeps its existing position; `emitCalleeExpr` casts a stdcall callee at the use site to that
-  typedef (the OS header stays the sole declaration source). `Z98_STDCALL` is defined in
-  `zig_compat.h`. Unknown conventions are `error[3045]`; variadic `stdcall` is
-  `error[3012]`; both are frontend rejects (0 `.c`).
+  typedef (`FS_...`) for a stdcall fn type and the explicit `Z98_CDECL ` token for every
+  bare/cdecl fn-pointer typedef (`FP_...`) on every target; for an eligible internal plain
+  fixed-array return the hidden `Arr_* *zT_array_result` parameter is first in the C parameter
+  list while the convention token keeps its existing position; `emitCalleeExpr` casts a stdcall
+  callee at the use site to that typedef (the OS header stays the sole declaration source).
+  `Z98_STDCALL` and `Z98_CDECL` are defined in `zig_compat.h` (empty off Windows).
+  Function definitions and extern declarations keep the unchanged `emitCallConv` cdecl output.
+  Unknown conventions are `error[3045]`; variadic `stdcall` is `error[3012]`; both are
+  frontend rejects (0 `.c`).
 
 ### 6.5 C89-ahead guard emission (`-fsafe` / `-ffast`)
 

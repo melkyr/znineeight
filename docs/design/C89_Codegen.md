@@ -517,7 +517,7 @@ Indirect calls through function pointer variables or complex expressions (e.g., 
 #### Limitations
 - **Parameter Limit**: Arbitrary parameter limits (previously 4) have been removed; function pointers now support an unlimited number of parameters via dynamic allocation.
 - **Implicit Coercion**: Function declarations (names) implicitly coerce to their corresponding function pointer type when assigned or passed as arguments, provided signatures match exactly.
-- **Calling Convention**: Defaults to `__cdecl`. Custom calling conventions are not supported.
+- **Calling Convention**: `cdecl` is the language default; `stdcall` is supported on `extern` declarations and function-pointer types. Function-pointer typedefs spell the convention explicitly — `Z98_CDECL` on every bare/cdecl typedef and `Z98_STDCALL` on stdcall typedefs — so a compiler whose platform default is not cdecl (notably OWC's `__watcall`) still gets the intended ABI.
 - **Nullability**: Function pointers can be assigned `null` (temporary bootstrap extension).
 
 #### Const Qualifiers

@@ -35,6 +35,7 @@
 | `bool`/`true`/`false` | global | Boolean type | C89 has no `_Bool`; `bool` is `int`, `true`=1, `false`=0 (outside the `__cplusplus` guard) |
 | `NULL` | global | Null pointer macro | `((void*)0)` if not already defined |
 | `Z98_STDCALL` | global | Calling-convention macro | Empty on non-Win32; `__stdcall` on MSVC/Watcom; `__attribute__((stdcall))` otherwise. Used by emitted `stdcall` externs and the `FS_...` fn-pointer typedefs (see `08_c89_emission.md`) |
+| `Z98_CDECL` | global | Calling-convention macro | Empty on non-Win32; `__cdecl` on MSVC/Watcom; `__attribute__((cdecl))` otherwise. Used on every emitted bare/cdecl fn-pointer typedef (`FP_...`) so OWC's `__watcall` default cannot override cdecl (see `08_c89_emission.md`) |
 
 All typedefs at `sf/src/include/zig_compat.h`.
 

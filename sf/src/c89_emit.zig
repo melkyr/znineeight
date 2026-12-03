@@ -1826,6 +1826,9 @@ fn emitFnPtrType(emitter: *C89Emitter, tid: u32) void {
     if ((fp.flags_packed & type_mod.FN_FLAG_STDCALL) != @intCast(u8, 0)) {
         var cc: []const u8 = "Z98_STDCALL ";
         bufferedWriterWrite(&emitter.writer, cc);
+    } else {
+        var cc: []const u8 = "Z98_CDECL ";
+        bufferedWriterWrite(&emitter.writer, cc);
     }
     var s_star: []const u8 = "*"; bufferedWriterWrite(&emitter.writer, s_star);
     var name_c = getCTypeName(reg, emitter.mangler, tid);

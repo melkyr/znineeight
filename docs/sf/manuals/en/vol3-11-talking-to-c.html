@@ -326,8 +326,8 @@ extern "c" fn __errno_location() *i32;
 </pre>
 <p>
 The emitted C makes the convention a macro so that one source builds for every
-toolchain. The compiler writes this into <tt>zig_compat.h</tt>, and the standard
-headers beside the program:
+toolchain. The compiler writes both convention macros into <tt>zig_compat.h</tt>,
+and the standard headers beside the program:
 </p>
 <pre>
 #if !defined(_WIN32)
@@ -337,15 +337,34 @@ headers beside the program:
 #else
 #define Z98_STDCALL __attribute__((stdcall))
 #endif
+
+#if !defined(_WIN32)
+#define Z98_CDECL
+#elif defined(_MSC_VER) || defined(__WATCOMC__)
+#define Z98_CDECL __cdecl
+#else
+#define Z98_CDECL __attribute__((cdecl))
+#endif
 </pre>
 <p>
-Off Windows the macro is empty, because there is no <tt>stdcall</tt> in the
+Off Windows both macros are empty, because there is no <tt>stdcall</tt> in the
 Linux ABI and a Z98 program that declares a <tt>stdcall</tt> function would only
-do so when targeting Windows. On Windows it becomes the toolchain's own spelling
-&mdash; <tt>__stdcall</tt> for MSVC and for OpenWatcom's <tt>wcc386</tt>,
-<tt>__attribute__((stdcall))</tt> for mingw. That three-way spelling is the kind
-of detail a manual-vtable C89 project usually has to carry by hand; on this
-target the compiler carries it, and the declaration is all you write.
+do so when targeting Windows; cdecl is already the Linux default. On Windows they
+become the toolchain's own spellings &mdash; <tt>__stdcall</tt>/<tt>__cdecl</tt>
+for MSVC and for OpenWatcom's <tt>wcc386</tt>,
+<tt>__attribute__((stdcall))</tt>/<tt>__attribute__((cdecl))</tt> for mingw. That
+three-way spelling is the kind of detail a manual-vtable C89 project usually has
+to carry by hand; on this target the compiler carries it, and the declaration is
+all you write.
+</p>
+<p>
+Every bare or explicitly cdecl function-pointer typedef carries the
+<tt>Z98_CDECL</tt> token (for example
+<tt>typedef int (Z98_CDECL *fp)(int);</tt>), while stdcall typedefs keep
+<tt>Z98_STDCALL</tt>. That makes the cdecl convention explicit in the emitted
+source even on a compiler whose default is not cdecl &mdash; notably OpenWatcom's
+<tt>__watcall</tt> &mdash; so indirect calls through those pointers use the
+intended ABI.
 </p>
 <p>
 One consequence reaches into the language's type rules. A function pointer's

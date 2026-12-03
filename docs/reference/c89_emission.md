@@ -297,7 +297,7 @@ Function bodies are emitted as a compound statement (`{ ... }`). The emitter use
 - **Optional array returns**: stay optional-struct-by-value; payload wrap/unwrap copy via the shared dispatcher and never use the hidden result. `.unwrap_optional_abi` remains pointer-only.
 - **Array transport exclusions**: actual `extern` declarations, exported array returns (separate public C ABI ruling required), error-union array payloads, and async `.store`/`.load` keep their existing ABI. Covered paths emit no array-returning C prototype and no plain array assignment; existing non-array and `.assign` C stays byte-identical.
 - **Extern with Body**: `extern fn` declarations must end with a semicolon and cannot have a body.
-- **Calling Conventions**: Custom calling conventions (e.g., `callconv(.Stdcall)`) are currently ignored and fallback to the default `__cdecl` for MSVC 6.0.
+- **Calling Conventions**: `cdecl` is the language default (`extern "c"`/`"cdecl"` is byte-identical to no string); `stdcall` is supported on `extern` declarations and function-pointer types. The emitter spells the convention explicitly in `zig_compat.h` macros: `Z98_STDCALL` on stdcall externs and `FS_...` fn-pointer typedefs, and `Z98_CDECL` on every bare/cdecl `FP_...` fn-pointer typedef on every target (empty off Windows; `__cdecl` for MSVC/Watcom; `__attribute__((cdecl))` otherwise). This keeps OWC, whose default is `__watcall`, on cdecl for indirect calls. Unknown conventions are `error[3045]`; variadic `stdcall` is `error[3012]`.
 
 ## 10. Binary Operators
 
