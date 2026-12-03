@@ -39,14 +39,15 @@ set -euo pipefail
 #      green without tripping either. The baseline CANNOT emit the reference at
 #      8 MB (measured: 115 terms OK, 118 SEGV -- its pre-Task-2 `lowerExpr`
 #      costs ~70 KB/level; 30 the 1 MB threshold), so the reference run uses
-#      64 MB. Baseline binary comes from $GATE_BASELINE_ZIG1 (default
-#      /tmp/lowerfix_t2base/zig1_5_clean = the pre-change HEAD build; NOT
-#      /tmp/lowerfix_base -- that one predates the dense-`ERROR_*` emitter and
-#      its dump bytes differ by construction). Recorded reference md5 (stable
-#      across 16/32/64 MB baseline runs): C6_REF_MD5 below. When the baseline
-#      resolves to no executable, the md5 sub-asserts (cases 6/8/9/10-12) are
-#      SKIPPED with a clear message -- never a bogus md5 mismatch -- and the
-#      rc/guard/frame-size asserts still run.
+#      64 MB. Baseline binary comes only from an explicit $GATE_BASELINE_ZIG1
+#      (there is no default: the old /tmp/lowerfix_t2base default was pre-F6
+#      and its dumps are stale by construction against the post-F6 reference).
+#      That baseline must be a post-F6 build; F6's authorized Z98_CDECL token
+#      moved these dumps. Recorded reference md5 (stable across 16/32/64 MB
+#      baseline runs): C6_REF_MD5 below. Without GATE_BASELINE_ZIG1 the md5
+#      sub-asserts (cases 6/8/9/10-12) are SKIPPED with a clear message --
+#      never a bogus md5 mismatch -- and the rc/guard/frame-size asserts still
+#      run.
 #   7. a generated 200-term RUNTIME-VALUED left-deep `+` chain (same shape as
 #      case 6) is OVER the semantic-analyzer ceiling (~139 terms at 1 MB) and
 #      over SEMA_GUARD_MAX (130). It must fail as a CLEAN `error[3077]`
@@ -374,11 +375,12 @@ fi
 # this fixture at 8 MB (measured: 115 terms OK, 118 SEGV; its pre-Task-2
 # `lowerExpr` costs ~70 KB/level). 64 MB is the script's established
 # baseline-ref stack (16/32 MB measured working too; all three agree byte for
-# byte). C6_REF_MD5 is the recorded reference: re-derived from the v153
-# fixed-point baseline ($GATE_BASELINE_ZIG1 at 64 MB; new and baseline agree),
-# stable across runs.
-C6_REF_MD5="cbf49fb97ee52ff06ee75a45ce3d8ee6"
-BASE_ZIG1="${GATE_BASELINE_ZIG1:-/tmp/lowerfix_t2base/zig1_5_clean}"
+# byte). C6_REF_MD5 is the recorded post-F6 reference
+# (6bd383ab2b8c05540bfcf470d871e20a, re-derived from a post-F6 baseline at
+# 64 MB; new and baseline agree). A pre-F6 baseline is stale by construction
+# because F6 added the authorized Z98_CDECL token to the support typedefs.
+C6_REF_MD5="6bd383ab2b8c05540bfcf470d871e20a"
+BASE_ZIG1="${GATE_BASELINE_ZIG1:-}"
 if [ ! -x "$BASE_ZIG1" ]; then
     echo "case 6: md5 SKIP (md5 comparisons require GATE_BASELINE_ZIG1=<path to baseline zig1_5_clean>)"
 else
@@ -545,9 +547,12 @@ else
     report_case 9 "$RC" "PASS (if-expr chain arms @ 1MB)"
 fi
 
-# md5 reference for cases 8/9: the BASELINE compiler at 64 MB (same recipe and
-# $GATE_BASELINE_ZIG1 as case 6; its pre-Task-2 lowerExpr needs >8 MB on these
-# fixtures). Compare live: new@1MB must equal baseline@64MB.
+# md5 reference for cases 8/9: the BASELINE compiler at 64 MB (same explicit
+# post-F6 $GATE_BASELINE_ZIG1 as case 6; its pre-Task-2 lowerExpr needs >8 MB
+# on these fixtures). Recorded post-F6 values: callchain120
+# 78521d10133c68094610e775b6e1a69b and ifchain120
+# b604ca7de1de3bc4f8ac68c676676ac0. Compare live: new@1MB must equal
+# baseline@64MB; pre-F6 baselines are stale by construction.
 if [ ! -x "$BASE_ZIG1" ]; then
     echo "case 8: md5 SKIP (md5 comparisons require GATE_BASELINE_ZIG1=<path to baseline zig1_5_clean>)"
     echo "case 9: md5 SKIP (md5 comparisons require GATE_BASELINE_ZIG1=<path to baseline zig1_5_clean>)"

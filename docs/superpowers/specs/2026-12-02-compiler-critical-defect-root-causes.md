@@ -3279,15 +3279,23 @@ each contract section.
 
 ## I8 — pre-14a boundary and alias investigation (Task 14b)
 
-**Verdict: GO for F8** under the frozen contract below. The hidden-result
-exported-name collision is real and produces a silent wrong answer. A
-`__`-prefixed hidden spelling is available because the Language Spec already
-reserves that namespace; no new public ABI/language rule is required. The
-`*_os` provider correction is a real bug but agrees with the frozen F7 prose
+**Verdict: F8 GO for `*_os`, the D23 negative case, and the F6 references
+only; the hidden-name collision is deferred as D29.** The hidden-result
+exported-name collision is real and produces a silent wrong answer, but the
+operator ruled it deferred as D29 in `examples/torrent_example_defects.md`; F8
+makes no hidden-name product change and no export-ABI change. The `*_os`
+provider correction is a real bug but agrees with the frozen F7 prose
 (§5.1/§8), so it is not an F7-contract conflict. The D23 unrelated-include case
 already keeps its cast and must stay that way. F6's recorded lower-depth
 references are stale because of F6's own approved `Z98_CDECL` emission; F8 must
 update them to a post-F6 baseline, not move any of the eight approved pins.
+
+**Task 14c scope update.** The original I8 GO contract below included a
+hidden-name fix. The operator deferred that item as D29 (see
+`examples/torrent_example_defects.md`); F8 does not claim and must not implement
+hidden-name hardening, does not rename the hidden result, and does not change
+export-name ABI. Sections 1, 5, and 6 retain the I8 investigation evidence, but
+the hidden-result obligation is superseded by D29.
 
 ### Investigation baseline
 
@@ -3457,15 +3465,11 @@ pre-F6-baseline skip; it still must not move the eight pins.
 
 ### 5. Frozen F8 contract
 
-- **Hidden result:** use one fixed `__`-reserved spelling (for example
-  `__z98_array_result`) at the definition, forward declaration, fn-pointer
-  typedef, return stores, direct/indirect calls, tail calls, and DCE sites.
-  Enforce the already-documented `__` reservation for user local/parameter/
-  export identifiers so they cannot shadow it; keep raw extern C ABI names
-  unchanged. Add a gate proving the I8 fixture prints `7 2 8` and that an
-  exported/local identifier using the reserved hidden spelling cannot shadow
-  it. No new public ABI/language rule; if enforcement is ruled a public change,
-  STOP.
+- **Hidden result — DEFERRED as D29:** not part of F8. The collision evidence
+  remains in §1; the operator deferred any hidden-name fix and reserved-spelling
+  enforcement to D29. F8 must not rename the hidden result or change export-name
+  ABI. See `examples/torrent_example_defects.md` D29 for the repro, proposed
+  options, and the `__` reservation caveat.
 - **`*_os` provider:** remap only `accept_os`, `connect_os`, `send_os`,
   `recv_os`, `select_os` to `net_prelude.h`. Keep all other winsock names on
   `winsock.h` and `close_os` on no Windows direct path. Gate the only-winsock
@@ -3476,14 +3480,16 @@ pre-F6-baseline skip; it still must not move the eight pins.
   `moduleClosureHasCIncludes` as the call predicate.
 - **F6 baseline:** apply the update described in §4; no eight-pin movement.
 - C89 only; no public ABI, seed, corpus, frozen-anchor, runtime-golden, stdlib,
-  or non-Windows movement beyond the authorized hidden-name/`*_os` changes.
+  or non-Windows movement beyond the authorized `*_os` and F6-reference changes.
 
 ### 6. Risks and self-review
 
-- The hidden-name fix is the only risky item: the Language Spec already reserves
-  `__`, but the current emitter does not honor it for local/export names. F8
-  must verify the reserved-name gate on the actual emitted C, not assume the
-  spec alone. A broad remangle of every `__` extern/runtime name is forbidden.
+- The hidden-name collision is deferred as D29, not fixed by F8. It remains the
+  most severe known item: the Language Spec already reserves `__`, but the
+  current emitter does not honor that reservation for local/export names. Any
+  future fix must verify the reserved-name gate on actual emitted C, not assume
+  the spec alone, and must not broadly remangle every `__` extern/runtime name.
+
 - The only-winsock fixture is a negative provider proof; it is expected to keep
   failing a MinGW link even after F8 because winsock alone has no `*_os`
   aliases. The gate must assert emitted cast shape, not a successful build.

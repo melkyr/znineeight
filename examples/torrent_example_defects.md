@@ -3,9 +3,9 @@
 Tracks only **open** compiler defects found while building the example programs.
 Fixed defects and closed investigations were removed at Phase 2.5 Task 6
 (2026-10-29); their history lives in git and the SDD reports. IDs are stable —
-deleted numbers are not reused. Next free slot: **D29**.
+deleted numbers are not reused. Next free slot: **D30**.
 
-Open: **D16, D17, D18, D19, D20, D21, D22, D23, D24, D25, D26, D28**.
+Open: **D16, D17, D18, D19, D20, D21, D22, D23, D24, D25, D26, D28, D29**.
 
 _(Add new entries at the next free slot as they are found; entries are doc-only
 unless a compiler fix is separately authorized.)_
@@ -874,3 +874,107 @@ EMPTY[0..0]
 `tables_t1.zig` returns `EMPTY[0..0]`; `fallback_rows.zig` is regenerated with
 `undtool --emit-fallback`. No gameplay/data/save/RNG/phase behaviour changes.
 This is an example-only workaround; the compiler emission defect remains open.
+
+---
+
+## D29 — Hidden array-result parameter collides with an exported/visible C name
+
+**Status:** OPEN (deferred — operator ruling, Task 14c; no compiler fix
+authorized in F8). Confirmed 2026-12-03 with the post-F6/F7 compiler
+(md5 `be22f972353a327c3eee0f36f9d32d45`).
+
+**Durable repro:** `repro/compiler_defects/I8_hidden_name_exported_collision/`.
+
+**Symptom.** An internal function returning a plain fixed-size array uses a
+hidden C result parameter literally spelled `zT_array_result`. If the program
+also emits a C-visible identifier with the same spelling (for example an
+`export var`), the hidden parameter shadows the global inside the function body.
+The program compiles with only pointer-conversion warnings and silently prints
+garbage instead of the expected value.
+
+**Minimal repro.**
+
+```zig
+const std = @import("std");
+
+export var zT_array_result: i32 = 7;
+
+fn makeRow(x: i32) [3]i32 {
+    var out: [3]i32 = [3]i32{ zT_array_result, x, zT_array_result + 1 };
+    return out;
+}
+
+pub fn main() void {
+    var r: [3]i32 = makeRow(2);
+    std.io.printInt(r[0]);
+    std.io.write(" ");
+    std.io.printInt(r[1]);
+    std.io.write(" ");
+    std.io.printInt(r[2]);
+    std.io.write("\n");
+}
+```
+
+**Generated C.** In `main_6EC195B2.c:2,4`:
+
+```c
+int zT_array_result;
+void zF_9EF0EB1D_makeRow(zT_A8BEA500_Arr_int_3 *zT_array_result, int x) {
+    ...
+    zT_2[zT_4] = zT_array_result;      /* hidden pointer, not the global */
+    zT_8 = zT_array_result + zT_7;    /* pointer arithmetic, not 8 */
+```
+
+Observed stdout is `-6425364 2 -6425352` where `7 2 8` is expected; the garbage
+value varies by run/ASLR, but the shadowing is deterministic. A scratch variant
+with an exported `[3]i32` global instead of `i32` fails to compile because the
+hidden pointer is indexed as the destination array
+(`out[_i] = zT_array_result[_i]`), confirming the same shadow at type level.
+
+**Trigger conditions.** The function must take the plain fixed-array hidden
+result path (internal, non-extern, non-export return of `[N]T`), and a user
+identifier spelled exactly `zT_array_result` must be emitted in the same C
+translation unit as a C-visible name (an `export var` is the demonstrated
+case). The hidden spelling is a fixed literal shared by every such function, not
+a content hash, so an ordinary export can collide.
+
+**Likelihood.** Low but easy to trigger accidentally once observed: any user
+export/global/local/parameter with that exact spelling will hit it, and the
+failure is a silent wrong answer rather than a diagnostic. It does not affect
+code that avoids the literal spelling.
+
+**Workaround.** Do not use `zT_array_result` as an exported/global/local/
+parameter identifier in a program containing an internal fixed-array-returning
+function; rename the user identifier. This is a source-level avoidance, not a
+compiler fix.
+
+**Proposed fix options (deferred, not implemented).**
+1. Use one fixed reserved spelling such as `__z98_array_result` at the
+   definition, forward declaration, fn-pointer typedef, return stores, calls,
+   tail calls, and DCE sites, and enforce the already-documented `__`
+   reservation for user local/parameter/export identifiers that would shadow
+   it; raw extern C ABI names stay byte-exact. Add a reserved-name gate.
+2. Uniquify the hidden name per function/module (for example a content hash).
+   This reduces accidental collisions but cannot guarantee against raw export
+   names unless those names are also reserved/mangled, so it is not sufficient
+   alone.
+3. Give every compiler-owned C temporary/hidden name a reserved prefix and
+   enforce the reservation for all user names. This needs the same reservation
+   enforcement as option 1.
+
+**`__` reservation caveat.** `docs/reference/Language_Spec_Z98.md:37` already
+states that identifiers starting with `__` are reserved for the compiler and
+that user-defined `__` identifiers are automatically mangled. That is a
+pre-existing public reservation, so a `__`-prefixed hidden name needs no new
+public rule. However the current emitter does not honor the reservation for
+local/parameter/export names: a scratch
+`export var __z98_hidden_array_result` emits raw
+`int __z98_hidden_array_result;`, and a local of that spelling also emits raw.
+Any reserved-spelling fix must first make that reservation effective for exactly
+those user names while leaving extern C ABI names unchanged. If the operator
+rules that enforcing this documented reservation on export names is itself a
+public ABI change, option 1 is unavailable and this entry stays open with no
+implementation.
+
+**F8 scope.** Task 14c makes no hidden-name product change and no export-ABI
+change; this defect is deferred and documented only.

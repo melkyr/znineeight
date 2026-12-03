@@ -116,7 +116,7 @@ The live `zig_runtime.c` no longer defines the `__bootstrap_print*`/`__bootstrap
 
 Target-neutral include preludes selected at C-compile time (`_WIN32`). Each is emitted into the output directory only when a reachable module carries the matching `@cInclude`, so a stdio-only program carries none.
 
-- **`net_prelude.h`** — Winsock/libc includes for the `std_net` extern surface, plus the `_os` aliases `accept_os`/`connect_os`/`send_os`/`recv_os`/`close_os`/`select_os` (declared after the includes; `std_net`'s public API owns the unsuffixed names). See `std_net.zig`.
+- **`net_prelude.h`** — Winsock/libc includes for the `std_net` extern surface, plus the `_os` aliases `accept_os`/`connect_os`/`send_os`/`recv_os`/`close_os`/`select_os` (declared after the includes; `std_net`'s public API owns the unsuffixed names). The emitter maps the five direct-call aliases `accept_os`/`connect_os`/`send_os`/`recv_os`/`select_os` to this header; `<winsock.h>` alone is not a provider, so an only-winsock module keeps the `FS_...` cast. See `std_net.zig`.
 - **`std_os_prelude.h`** — `getcwd`/`getenv`/`exit`/`GetCurrentDirectoryA` for `std_os`/`std_file`/`std_stdin`.
 - **`std_time_prelude.h`** — `time`/`clock_gettime`/`gettimeofday` for `std_time`, the `Z98_HAS_CLOCK_MONOTONIC` compile-time probe, `z98_time_clock_monotonic_available()`, and `z98_time_monotonic_ns()` (POSIX only; Win32 uses `QueryPerformanceCounter`).
 

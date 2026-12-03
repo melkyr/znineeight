@@ -1627,8 +1627,10 @@ their lowering source sites (the emitter stays a dumb printer); the emitter-side
   list while the convention token keeps its existing position. Direct-call selection:
   a Windows-target stdcall extern is emitted as `name(args)` only when its original
   name is in the exhaustive Win32 provider map and the exact declaring header
-  (`windows.h`, `mmsystem.h`, or `winsock.h`, or a platform prelude that provides it
-  under `_WIN32`) is visible in the call-site module's import closure; `emitCalleeExpr`
+  (`windows.h`, `mmsystem.h`, `winsock.h`, or a platform prelude that provides it
+  under `_WIN32`; the `accept_os`/`connect_os`/`send_os`/`recv_os`/`select_os`
+  aliases require their only provider, `net_prelude.h`, while other winsock names
+  keep `winsock.h`) is visible in the call-site module's import closure; `emitCalleeExpr`
   keeps the `((FS_...)name)` cast for header-less or unmapped externs (including
   `close_os`) and for `func_ref` values. The precise helper
   `moduleClosureHasNamedHeader` is separate from `moduleClosureHasCIncludes`; the latter

@@ -44,6 +44,18 @@ D22|repro/compiler_defects/D22_owc_bare_fnptr/main.zig|run_emit|5 | contains "(Z
 D23|repro/compiler_defects/D23_mingw_fnptr_cast/main.zig|emit_contains|)CreateFileA)
 D23_header|repro/compiler_defects/D23_mingw_fnptr_cast/header_covered.zig|emit_contains|zT_23 = CreateFileA(
 D23_header_cast_absent|repro/compiler_defects/D23_mingw_fnptr_cast/header_covered.zig|emit_not_contains|)CreateFileA)
+D23_unrelated|repro/compiler_defects/D23_mingw_fnptr_cast/unrelated_include.zig|emit_contains|)CreateFileA)
+D23_unrelated_no_direct|repro/compiler_defects/D23_mingw_fnptr_cast/unrelated_include.zig|emit_not_contains|zT_23 = CreateFileA(
+I8_net_os_accept_cast|repro/compiler_defects/I8_net_os_provider/main.zig|emit_contains|)accept_os)
+I8_net_os_connect_cast|repro/compiler_defects/I8_net_os_provider/main.zig|emit_contains|)connect_os)
+I8_net_os_send_cast|repro/compiler_defects/I8_net_os_provider/main.zig|emit_contains|)send_os)
+I8_net_os_recv_cast|repro/compiler_defects/I8_net_os_provider/main.zig|emit_contains|)recv_os)
+I8_net_os_select_cast|repro/compiler_defects/I8_net_os_provider/main.zig|emit_contains|)select_os)
+I8_net_os_accept_no_direct|repro/compiler_defects/I8_net_os_provider/main.zig|emit_not_contains| = accept_os(
+I8_net_os_connect_no_direct|repro/compiler_defects/I8_net_os_provider/main.zig|emit_not_contains| = connect_os(
+I8_net_os_send_no_direct|repro/compiler_defects/I8_net_os_provider/main.zig|emit_not_contains| = send_os(
+I8_net_os_recv_no_direct|repro/compiler_defects/I8_net_os_provider/main.zig|emit_not_contains| = recv_os(
+I8_net_os_select_no_direct|repro/compiler_defects/I8_net_os_provider/main.zig|emit_not_contains| = select_os(
 D24|repro/compiler_defects/D24_untyped_nested_array_literal/main.zig|run|3
 D25|repro/compiler_defects/D25_fixed_array_return/main.zig|run|2 6
 F2_collision|repro/compiler_defects/F2_array_transport/array_result_name_collision.zig|run|5 6 7
