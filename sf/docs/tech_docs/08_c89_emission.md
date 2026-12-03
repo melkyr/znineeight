@@ -661,7 +661,7 @@ Every `LirInst` variant handled in `emitInst`:
 | `.store_local` | `name = val;` (`_` → `(void)val;`) |
 | `.load_global` | `result = name;` |
 | `.store_global` | `name = val;` |
-| `.load_field` | `result = base.field;` (slice → `.ptr`/`.len`; tagged_union → `.tag`/`.payload`; ptr → `->field`; struct → `.field`) |
+| `.load_field` | `result = base.field;` (slice → `.ptr`/`.len`; tagged_union → `.tag`/`.payload`; ptr → `->field`; struct → `.field`). Array result: the field designator is resolved once and the shared dispatcher copies from the stored field form (`src[_i]` scalar elements, destination-sized byte loop reading `&src` for nested arrays) instead of emitting an illegal C array assignment |
 | `.store_field` | `base.field = val;` (same field resolution as load_field; ptr-base struct/union pointee → `ptr->field`) |
 | `.load_index` | `result = base[idx];` or `result = (*base)[idx];` |
 | `.load` | `result = *ptr;` (array result → shared-dispatcher copy from the pointer-dereference source form: `result[_i] = (*ptr)[_i]` for scalar elements, destination-sized byte loop reading `ptr` for nested arrays) |

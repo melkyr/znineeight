@@ -8340,7 +8340,32 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                  var lf_res_void: u8 = @intCast(u8, 0);
                  var lf_res_ty = hoistedTypeOf(emitter, lf.result);
                  if (lf_res_ty == type_mod.TYPE_VOID) { lf_res_void = @intCast(u8, 1); }
-                if (lf_res_void == @intCast(u8, 0)) {
+                // F9b: an array-valued field load is not a C scalar assignment.
+                // Resolve the field designator once into a scratch text sink and
+                // copy the stored array value structurally.
+                if (typeIsPlainArray(emitter.registry, lf_res_ty)) {
+                    var lf_arr_src: BufferedWriter = bufferedWriterInitFd(@intCast(usize, 0xFFFFFFFF));
+                    lf_arr_src.pos = @intCast(usize, 0);
+                    bufferedWriterWrite(&lf_arr_src, base);
+                    var lf_arr_resolved: u8 = @intCast(u8, 0);
+                    var lf_arr_base_ty = hoistedTypeOf(emitter, lf.base);
+                    if (lf_arr_base_ty != type_mod.TYPE_UNDEFINED) {
+                        var lf_arr_mode: u32 = @intCast(u32, 255);
+                        if (resolveFieldAccess(&lf_arr_src, emitter.registry, emitter.interner, emitter.mangler, emitter.current_fn, lf_arr_base_ty, lf.field_id, lf_arr_mode, lf.result, lf.field_name_id, lf.field_type_id) != @intCast(u8, 0)) {
+                            lf_arr_resolved = @intCast(u8, 1);
+                        }
+                    }
+                    if (lf_arr_resolved == @intCast(u8, 0)) {
+                        var lf_arr_fb: [16]u8 = undefined;
+                        var lf_arr_fl = itoa_mod.itoa(lf.field_id, lf_arr_fb[0..]);
+                        var lf_arr_fi: u32 = @intCast(u32, @intCast(u32, 15) - lf_arr_fl);
+                        var lf_arr_fs: usize = @intCast(usize, lf_arr_fi);
+                        var lf_arr_fe: usize = 15;
+                        bufferedWriterWrite(&lf_arr_src, ".f_");
+                        bufferedWriterWrite(&lf_arr_src, lf_arr_fb[lf_arr_fs..lf_arr_fe]);
+                    }
+                    emitArrayValueCopy(emitter, lf_res_ty, result, lf_arr_src.buf[0..lf_arr_src.pos], .stored);
+                } else if (lf_res_void == @intCast(u8, 0)) {
              if (pal.isMarkersEnabled()) {
                 var lfcm: []const u8 = "/*==LF:f"; bufferedWriterWrite(&emitter.writer, lfcm);
                 bfWriteU32(&emitter.writer, lf.field_id);

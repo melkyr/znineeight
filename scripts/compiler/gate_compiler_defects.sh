@@ -70,6 +70,15 @@ I9_parameter_return|repro/compiler_defects/I9_array_sources/parameter_return.zig
 I9_mutable_array_parameter_copy|repro/compiler_defects/I9_array_sources/mutable_array_parameter_copy.zig|run|
 I9_zero_length_parameter|repro/compiler_defects/I9_array_sources/zero_length_parameter.zig|run|
 I9_tail_field_parameter|repro/compiler_defects/I9_array_sources/tail_field_parameter.zig|run|
+I9_field_return|repro/compiler_defects/I9_array_sources/field_return.zig|run|
+I9_optional_field_deref_return|repro/compiler_defects/I9_array_sources/optional_field_deref_return.zig|run|
+I9_aggregate_variants|repro/compiler_defects/I9_array_sources/aggregate_variants.zig|run|
+I9_d18_lvalue_return|repro/compiler_defects/I9_array_sources/d18_lvalue_return.zig|run|
+I9_zero_length|repro/compiler_defects/I9_array_sources/zero_length.zig|run|
+I9_nested_field_local|repro/compiler_defects/I9_array_sources/nested_field_local.zig|run|
+I9_nested_field_call_argument|repro/compiler_defects/I9_array_sources/nested_field_call_argument.zig|run|
+I9_indirect_field_return|repro/compiler_defects/I9_array_sources/indirect_field_return.zig|run|
+I9_field_local_no_warn|repro/compiler_defects/I9_array_sources/field_local.zig|run_no_warn|source: pointer
 D26|repro/compiler_defects/D26_cross_module_fn_alias/main.zig|run|
 F4b|repro/compiler_defects/F4b_same_module_extern_alias/main.zig|run|42
 H1|repro/compiler_defects/H1_header_declared_extern_alias/main.zig|run|42
@@ -114,6 +123,21 @@ while IFS='|' read -r id entry mode expected; do
             else
                 bad "$id run stdout '$actual' != '$expected'"
             fi
+            ;;
+        run_no_warn)
+            if ! build_case "$id" "$entry"; then
+                bad "$id run_no_warn build failed"; sed -n '1,20p' "$out/build.log" >&2; continue
+            fi
+            actual="$("$out/main")"
+            if [ "$actual" != "" ]; then
+                bad "$id run_no_warn stdout '$actual' != ''"
+            elif grep -F -q -- "$expected" "$out/dump.log"; then
+                bad "$id run_no_warn found warning '$expected'"
+                grep -F -- "$expected" "$out/dump.log" >&2
+            else
+                ok "$id run_no_warn stdout '' and no '$expected'"
+            fi
+
             ;;
         build_fail)
             mkdir -p "$out"

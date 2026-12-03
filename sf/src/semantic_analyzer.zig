@@ -2256,7 +2256,33 @@ pub fn semanticAnalyzerResolveFieldAccess(self: *SemanticAnalyzer, node_idx: u32
             var rt = self.registry.types_items[@intCast(usize, result)];
             if (rt.kind == type_mod.TypeKind.array_type) {
                 var elem = self.registry.array_items[@intCast(usize, rt.payload_idx)].elem;
-                result = type_mod.typeRegistryGetOrCreatePtr(self.registry, elem, semanticAnalyzerIsLValueConst(self, node_idx));
+                var decayed = type_mod.typeRegistryGetOrCreatePtr(self.registry, elem, semanticAnalyzerIsLValueConst(self, node_idx));
+                // F9b: recover the declared array only when the known value
+                // expectation is exactly that array or an optional whose payload
+                // is exactly it. Every other context (index/address/slice/
+                // lvalue) keeps the existing element-pointer decay.
+                rtt_mod.resolvedTypeTableSet(self.type_table, node_idx, decayed);
+                if (topExpectedTypeKind(self) == EXPECTED_KIND_KNOWN) {
+                    var exp = topExpectedTypeId(self);
+                    var decl_arr = semanticAnalyzerFieldAccessArrayType(self, node_idx);
+                    if (decl_arr != @intCast(u32, 0) and decl_arr == result and exp != @intCast(u32, 0) and exp != type_mod.TYPE_UNDEFINED and @intCast(usize, exp) < self.registry.types_len) {
+                        var matches = exp == decl_arr;
+                        if (!matches) {
+                            var exp_ty = self.registry.types_items[@intCast(usize, exp)];
+                            if (exp_ty.kind == type_mod.TypeKind.optional_type) {
+                                var exp_opt = self.registry.opt_items[@intCast(usize, exp_ty.payload_idx)];
+                                matches = exp_opt.payload == decl_arr;
+                            }
+                        }
+                        if (matches) {
+                            rtt_mod.resolvedTypeTableSet(self.type_table, node_idx, decl_arr);
+                            tryRecordCoercion(self, node_idx, decl_arr, exp);
+                            var ff_am: []const u8 = "FF:R"; pal_mod.markerWriteInt(ff_am, decl_arr);
+                            return decl_arr;
+                        }
+                    }
+                }
+                result = decayed;
             }
             var ff_m: []const u8 = "FF:R"; pal_mod.markerWriteInt(ff_m, result);
             rtt_mod.resolvedTypeTableSet(self.type_table, node_idx, result);

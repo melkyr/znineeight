@@ -20,26 +20,26 @@ fails=0
 
 # name|oracle expectation|current Z98 expectation
 TABLE=$(cat <<'TABLE_EOF'
-aggregate_variants|run_ok|build_fail
-d18_lvalue_return|run_ok|build_fail
-d29_hidden_name_field|run_ok|build_fail
+aggregate_variants|run_ok|run_ok
+d18_lvalue_return|run_ok|run_ok
+d29_hidden_name_field|run_ok|run_fail
 deref_return|run_ok|run_ok
 field_call_argument|run_ok|run_ok
-field_local|run_ok|warn_run_ok
-field_return|run_ok|build_fail
-indirect_field_return|run_ok|build_fail
+field_local|run_ok|run_ok
+field_return|run_ok|run_ok
+indirect_field_return|run_ok|run_ok
 mutable_array_parameter|compile_fail|dump_fail
 mutable_array_parameter_copy|run_ok|run_ok
 nested_parameter_return|run_ok|run_ok
-optional_field_deref_return|run_ok|build_fail
+optional_field_deref_return|run_ok|run_ok
 parameter_return|run_ok|run_ok
 tail_field_parameter|run_ok|run_ok
-zero_length|run_ok|build_fail
-nested_field_local|run_ok|run_fail
+zero_length|run_ok|run_ok
+nested_field_local|run_ok|run_ok
 nested_parameter_local|run_ok|run_ok
 optional_nested_parameter_return|run_ok|run_ok
 nested_tail_parameter|run_ok|run_ok
-nested_field_call_argument|run_ok|run_fail
+nested_field_call_argument|run_ok|run_ok
 zero_length_parameter|run_ok|run_ok
 TABLE_EOF
 )
