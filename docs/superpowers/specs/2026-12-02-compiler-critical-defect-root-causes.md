@@ -2843,7 +2843,9 @@ Controls and adjacent variants:
 | `callconv_stdcall_decl_xmod` (`MessageBoxA`) | header-less `int MessageBoxA();` + `FS_int_void__unsign` cast | unchanged |
 | `std_file`/`std_file_pal` | prelude visible, Win32 calls still cast | direct call for mapped imports |
 | `std_ddraw_pal`/`std_dsound_pal`/`std_dinput_pal`/`std_gfx_pal` | direct `<windows.h>`/DirectX headers | direct call for mapped imports |
-| z9gb `cache.zig`/`dynarec.zig`/`emu.zig`/`input_config.zig` | no `@cInclude` in module closure | keep cast; not fixed by F7 |
+| z9gb `dynarec/cache.zig` | closure `cache → ctx → cpu/mmu → cart → std_time → <std_time_prelude.h> → <windows.h>`; imports `VirtualAlloc`/`VirtualFree`/`FlushInstructionCache`/`GetCurrentProcess` | direct call (operator-approved) |
+| z9gb `emu.zig`/`input_config.zig` | closure reaches `std_file → <std_os_prelude.h>`; no local top-level stdcall externs | header-covered battery context; movement comes from included modules |
+| z9gb `platform/win32.zig` | direct `<windows.h>`, `<mmsystem.h>`; `timeBeginPeriod`/`timeEndPeriod` | direct call (operator-approved) |
 
 ### 2. First wrong state, with file:line evidence
 
@@ -2935,8 +2937,17 @@ call's generic `FS_...` cast. It must also run:
   `stdlib_file_*` fixtures), plus `std_os`, `std_time`, `std_page`, `std_stdin`,
   and the DirectDraw/DirectSound/DirectInput PAL paths. `std_net` uses
   `<net_prelude.h>` (winsock under `_WIN32`) and six `*_os` macro aliases; F7
-  may leave it on the existing cast path or map the emitted alias spelling, but
-  its Windows/POSIX behavior must not regress.
+  maps the winsock names/aliases and leaves `close_os` on its non-Win32 path,
+  without regressing Windows/POSIX behavior.
+- z9gb header-covered movement is expected under the operator ruling:
+  `dynarec/cache.zig` direct-calls `VirtualAlloc`/`VirtualFree`/
+  `FlushInstructionCache`/`GetCurrentProcess` through its
+  `std_time_prelude.h` closure; `platform/win32.zig` direct-calls
+  `timeBeginPeriod`/`timeEndPeriod`; `emu.zig`/`input_config.zig` are
+  header-covered battery context via `std_file` (no local stdcall imports).
+  `dynarec/dynarec.zig` has only the `GlueFn` fn-pointer type, and the
+  `helpers.zig` stdcall functions are definitions, so neither changes call
+  shape.
 - `scripts/compiler/gate_win_compat.sh`,
   `scripts/win32_cross/check_win9x_imports.sh`, the `cross_*` scripts, and the
   full Common Battery Gate.
@@ -2949,6 +2960,53 @@ The new durable fixture is
 `repro/compiler_defects/D23_mingw_fnptr_cast/header_covered.zig`: same
 `CreateFileA` declaration/call as `main.zig`, plus
 `@cInclude("<std_os_prelude.h>")`. `main.zig` remains the header-less control.
+
+### 5.1 Exhaustive Win32 stdcall inventory (I7a)
+
+Operator ruling: F7 maps **every** Win32 stdcall extern it can see, not a
+minimum subset. Exact enumeration command:
+
+```sh
+grep -nE '^[[:space:]]*(pub )?extern "stdcall" fn [A-Za-z0-9_]+\(.*;' \
+  sf/src/std_*.zig \
+  examples/z98/z9gb/platform/win32.zig \
+  examples/z98/z9gb/dynarec/cache.zig
+```
+
+This yields **158 declaration lines / 121 unique names**. The terminal-`;`
+pattern excludes `const GlueFn = extern "stdcall" fn ...` (fn-pointer type),
+`extern "stdcall" fn enumDeviceCallback(...) { ... }` (Z98 definition, not an
+import), and struct-field fn-pointer ABI types. Header evidence was checked by
+`grep -R -l -w --include='*.h' <symbol> /usr/share/mingw-w64/include`; every
+core symbol below resolves to the shown subheader, all reachable through
+`<windows.h>`. No symbol is unassignable.
+
+Umbrella header legend: `windows` means `<windows.h>` (the exact mingw
+declaration subheader is shown); `mmsystem`, `winsock`, `unistd` mean the
+eponymous header. Disposition is **direct** only when F7's accepted provider
+set for that header is visible in the call-site module closure; otherwise the
+cast remains.
+
+| Module | Symbol → declaring header | Disposition |
+|---|---|---|
+| `std_os_pal` | `GetCurrentDirectoryA` → windows(processenv.h); `GetModuleFileNameA` → windows(libloaderapi.h); `CreateProcessA`, `GetThreadContext`, `SetThreadContext`, `FlushInstructionCache`, `TerminateProcess` → windows(processthreadsapi.h); `WaitForDebugEvent`, `ContinueDebugEvent` → windows(debugapi.h); `ReadProcessMemory`, `WriteProcessMemory` → windows(memoryapi.h); `CloseHandle` → windows(handleapi.h) | direct via `<std_os_prelude.h>` |
+| `std_file_pal` | `CreateFileA`, `ReadFile`, `WriteFile`, `FlushFileBuffers`, `GetFileAttributesA`, `DeleteFileA`, `FindFirstFileA`, `FindNextFileA`, `FindClose` → windows(fileapi.h); `MoveFileA` → windows(winbase.h); `CloseHandle` → windows(handleapi.h) | direct via `<std_os_prelude.h>`; primary acceptance |
+| `std_time_pal` | `GetTickCount` → windows(sysinfoapi.h); `QueryPerformanceCounter`, `QueryPerformanceFrequency` → windows(profileapi.h) | direct via `<std_time_prelude.h>` |
+| `std_page_pal` | `VirtualAlloc`, `VirtualFree` → windows(memoryapi.h) | direct via `<std_page_prelude.h>` |
+| `std_stdin_pal` | `GetStdHandle` → windows(processenv.h) | direct via `<std_os_prelude.h>` |
+| `std_net` | `htons`, `htonl`, `socket`, `bind`, `listen`, `setsockopt`, `closesocket`, `WSAStartup`, `WSACleanup`, `sendto`, `recvfrom`, `WSAGetLastError`, `ioctlsocket`, `gethostbyname`, `getsockopt`, `shutdown` → winsock; `accept_os`→`accept`, `connect_os`→`connect`, `send_os`→`send`, `recv_os`→`recv`, `select_os`→`select` → winsock via `net_prelude.h`; `close_os`→`close` → unistd/io.h (POSIX; Windows branch uses `closesocket`) | direct via `<net_prelude.h>` for winsock names; `close_os` has no Win32 direct disposition (keep cast/no Windows call path) |
+| `std_ddraw_pal` | `GetModuleHandleA`, `LoadLibraryA`, `GetProcAddress`, `FreeLibrary` → windows(libloaderapi.h); `IsWindow`, `RegisterClassA`, `CreateWindowExA`, `DefWindowProcA`, `ShowWindow`, `UpdateWindow`, `SetForegroundWindow`, `DestroyWindow`, `UnregisterClassA`, `LoadCursorA`, `PeekMessageA`, `TranslateMessage`, `DispatchMessageA`, `PostQuitMessage`, `GetClientRect`, `ClientToScreen`, `AdjustWindowRect`, `SetWindowPos` → windows(winuser.h) | direct via `<windows.h>`/`<ddraw.h>` |
+| `std_dinput_pal` | `GetModuleHandleA`, `LoadLibraryA`, `GetProcAddress`, `FreeLibrary` → windows(libloaderapi.h); `GetAsyncKeyState` → windows(winuser.h) | direct via `<windows.h>` |
+| `std_dsound_pal` | `LoadLibraryA`, `GetProcAddress`, `FreeLibrary` → windows(libloaderapi.h); `QueryPerformanceCounter`, `QueryPerformanceFrequency` → windows(profileapi.h); `waveOutOpen`, `waveOutPrepareHeader`, `waveOutWrite`, `waveOutUnprepareHeader`, `waveOutReset`, `waveOutClose` → mmsystem | direct via `<windows.h>`/`<mmsystem.h>` (module also includes `<dsound.h>`) |
+| `std_gfx_pal` | libloaderapi: `GetModuleHandleA`, `LoadLibraryA`, `GetProcAddress`, `FreeLibrary`; processenv: `GetEnvironmentVariableA`, `GetStdHandle`; sysinfoapi: `GetTickCount`; winuser: `IsWindow`, `IsWindowVisible`, `RegisterClassA`, `CreateWindowExA`, `DefWindowProcA`, `ShowWindow`, `UpdateWindow`, `SetForegroundWindow`, `GetForegroundWindow`, `SetWindowTextA`, `DestroyWindow`, `UnregisterClassA`, `LoadCursorA`, `PeekMessageA`, `TranslateMessage`, `DispatchMessageA`, `PostQuitMessage`, `PostMessageA`, `MsgWaitForMultipleObjectsEx`, `GetKeyState`, `GetClientRect`, `GetUpdateRect`, `ClientToScreen`, `AdjustWindowRect`, `SetWindowPos`, `SetWindowLongA`, `GetDC`, `ReleaseDC`, `MessageBoxA`, `OpenClipboard`, `EmptyClipboard`, `CloseClipboard`, `SetClipboardData`, `GetClipboardData`; wingdi: `GetDeviceCaps`, `FillRect`, `CreateSolidBrush`, `DeleteObject`, `GetStockObject`, `SelectObject`, `SetBkMode`, `SetTextColor`, `GetTextMetricsA`, `TextOutA`, `CreateCompatibleDC`, `CreateCompatibleBitmap`, `CreateBitmap`, `BitBlt`, `StretchDIBits`, `SetDIBitsToDevice`, `DeleteDC`; winbase: `GlobalAlloc`, `GlobalLock`, `GlobalUnlock`, `GlobalFree`, `GlobalSize` — all via windows | direct via `<windows.h>`/`<ddraw.h>` |
+| z9gb `platform/win32.zig` | `timeBeginPeriod`, `timeEndPeriod` → mmsystem | direct via `<mmsystem.h>`/`<windows.h>` |
+| z9gb `dynarec/cache.zig` | `VirtualAlloc`, `VirtualFree` → windows(memoryapi.h); `FlushInstructionCache`, `GetCurrentProcess` → windows(processthreadsapi.h) | direct via the `std_time_prelude.h` closure (`cache → ctx → cpu/mmu → cart → std_time`) |
+
+All `std_gfx_pal` symbols above use `<windows.h>` as the accepted umbrella even
+where the mingw declaration lives in `winuser.h`, `wingdi.h`, `winbase.h`,
+`processenv.h`, `sysinfoapi.h`, or `libloaderapi.h`. `std_ddraw_pal`,
+`std_gfx_pal`, `std_dsound_pal`, and `std_dinput_pal` include the Windows/DirectX
+headers directly, so their accepted provider sets include those headers.
 
 ### 6. Invariants
 
@@ -2974,10 +3032,15 @@ The new durable fixture is
   extern-alias naming or const-init. Keeping `func_ref` on its pinned cast path
   avoids D26 movement.
 - **z9gb:** the dynarec's explicit `Z98_STDCALL`/callee-clean workaround is not
-  a D23 fix. Do not edit it. `cache.zig`, `dynarec.zig`, `emu.zig`, and
-  `input_config.zig` have header-less module closures, so they keep the cast;
-  F7 must not claim the full windowed path is fixed without a separate header
-  addition or per-extern marker.
+  a D23 fix; do not edit it. However the earlier “header-less z9gb” claim was
+  wrong: `cache.zig` reaches `<windows.h>` via
+  `cache → ctx → cpu/mmu → cart → std_time → <std_time_prelude.h>` and therefore
+  direct-calls its four stdcall imports; `platform/win32.zig` directly includes
+  `<windows.h>`/`<mmsystem.h>` and direct-calls `timeBeginPeriod`/
+  `timeEndPeriod`; `emu.zig`/`input_config.zig` reach `<std_os_prelude.h>` via
+  `std_file`. This movement is operator-approved. `dynarec.zig` only has the
+  `GlueFn` fn-pointer type and `helpers.zig` has stdcall definitions, so their
+  call shape does not change.
 - **Extern fallback:** do not tighten `moduleClosureHasCIncludes` itself. It
   gates old-style fallback declarations for modules with no includes; changing
   it would perturb modules that include unrelated libc headers. Add a separate
@@ -2994,17 +3057,14 @@ Product-code scope should remain `sf/src/c89_emit.zig`, plus the focused
 fixture/gate/docs. No parser, resolver, sema, lowering, type-registry, seed,
 z9gb, ledger, or unrelated doc edit.
 
-1. Add a per-symbol Win32 prototype-header mapping (or an equivalent per-extern
-   header marker) keyed by the original extern name. At minimum it covers the
-   D23 fixture and the real std/PAL imports: `CreateFileA`, `ReadFile`,
-   `WriteFile`, `MoveFileA`, `CloseHandle`, `FlushFileBuffers`,
-   `GetFileAttributesA`, `DeleteFileA`, `FindFirstFileA`, `FindNextFileA`,
-   `FindClose`, `GetCurrentDirectoryA`, `GetModuleFileNameA`, `GetStdHandle`,
-   `GetTickCount`, `QueryPerformanceCounter`, `QueryPerformanceFrequency`,
-   `VirtualAlloc`, `VirtualFree`, and the DirectDraw/DirectSound/DirectInput/
-   `mmsystem` imports. Map each to its real declaring header (or accepted
-   platform-prelude provider set). Unknown/unmapped names fail closed to the
-   cast.
+1. Add the **exhaustive** per-symbol Win32 prototype-header mapping enumerated
+   in §5.1 (or an equivalent per-extern header marker) keyed by the original
+   extern name. This is not a minimum subset: every top-level stdcall extern
+   import in the enumerated `std_*`/z9gb files must have an entry, including
+   `std_net`'s winsock names/aliases, the `mmsystem` wave/time symbols, and the
+   z9gb cache/platform imports. Map each to its real declaring header or
+   accepted platform-prelude provider set. `close_os` has no Win32 direct-call
+   disposition. Unknown/unmapped names fail closed to the cast.
 2. Add `moduleClosureHasNamedHeader(module_id, required_header)`. It walks the
    **call-site** module's import closure, normalizes quoted/angle spellings,
    applies `target_is_windows`, honors `cincludeIsPosixOnly`, and treats the
@@ -3036,9 +3096,18 @@ declaring header is visible:
 - Header-covered D23 and real `std_file` imports become direct
   `CreateFileA(args)` / `ReadFile(args)` / `WriteFile(args)` / `MoveFileA(args)`
   calls instead of `((FS_...)name)(args)`.
-- Other mapped std/PAL imports with visible Windows/DirectX headers do the same.
-- Header-less D23, `callconv_stdcall_decl_xmod`, z9gb header-less modules,
-  `func_ref` values, and all non-Windows output keep the existing cast.
+- Other mapped std/PAL imports with visible Windows/DirectX headers do the same,
+  including the full §5.1 inventory (std_os/file/time/page/stdin, all
+  DirectDraw/DirectInput/DirectSound/GDI imports, winsock names/aliases).
+- z9gb header-covered movement is expected under the operator ruling:
+  `dynarec/cache.zig` direct-calls its four mapped imports through
+  `<std_time_prelude.h>`; `platform/win32.zig` direct-calls
+  `timeBeginPeriod`/`timeEndPeriod`; `emu.zig`/`input_config.zig` are
+  header-covered battery context via `std_file`. `dynarec.zig` (`GlueFn` type)
+  and `helpers.zig` (stdcall definitions) keep their call shape.
+- Header-less D23, `callconv_stdcall_decl_xmod`, `func_ref` values,
+  `std_net`'s `close_os` non-Win32 path, and all non-Windows output keep the
+  existing cast.
 
 No corpus classification, frozen-1124 row, Linux dump pin, Linux runtime
 golden, public ABI, or non-Windows output is expected to move. Windows-target
@@ -3065,10 +3134,15 @@ or non-Windows movement is STOP.
   header-less control).
 - **Does the fix cover `std_file` and other Win32 imports without
   direct-calling header-less externs:** yes for `std_file`/`std_file_pal`,
-  `std_os`/`std_os_pal`, `std_time`, `std_page`, `std_stdin`, and the DirectX
-  PAL modules, whose call-site closures contain the required headers. No for
-  z9gb `cache.zig`/`dynarec.zig`/`emu.zig`/`input_config.zig`, which have no
-  such include and therefore stay on the cast path.
+  `std_os`/`std_os_pal`, `std_time`, `std_page`, `std_stdin`, `std_net`'s
+  winsock names/aliases, and the DirectX PAL modules, whose call-site closures
+  contain the required headers. Yes, under the operator ruling, for z9gb
+  `dynarec/cache.zig` (via `std_time_prelude.h`) and `platform/win32.zig`
+  (direct includes); `emu.zig`/`input_config.zig` are header-covered battery
+  context via `std_file` but have no local stdcall imports. `dynarec.zig`'s
+  `GlueFn` type and `helpers.zig` definitions do not change. Header-less or
+  unmapped externs, including `std_net`'s `close_os` non-Win32 path, keep the
+  cast.
 - **Rejected scalar-alias-only and blanket direct-call approaches:** scalar
   aliases cannot model struct-pointer prototypes or prove prototype visibility;
   blanket direct calls break ABI for header-less externs by using an implicit/
@@ -3092,21 +3166,27 @@ is separately pinned. No STOP condition was found. P4/GCC 3.4.2 acceptance is an
 operator gate and is not claimed here.
 
 - Change only `sf/src/c89_emit.zig`, the focused D23 fixture/gate, and the
-  authorized docs. Add a precise per-symbol/per-header Windows prototype check;
-  do not change `moduleClosureHasCIncludes` fallback semantics, type registry,
-  parser, resolver, sema, lowering, `func_ref` naming, or z9gb.
+  authorized docs. Add the **exhaustive** per-symbol Windows prototype map from
+  §5.1 and a precise named-header check; do not change
+  `moduleClosureHasCIncludes` fallback semantics, type registry, parser,
+  resolver, sema, lowering, `func_ref` naming, or z9gb sources.
 - Direct-call only a Windows-target stdcall **extern** whose exact declaring
-  header is visible in the call-site module closure. Otherwise keep the existing
-  `((FS_...)name)(args)` cast. Header-less `callconv_stdcall_decl_xmod`, D23
-  `main.zig`, and z9gb header-less modules must stay unchanged.
-- `std_file` open/read/write and the mapped PAL imports emit direct calls where
-  their prelude/header is visible; Linux-target output, the eight dump pins, and
-  all non-Windows behavior stay byte-identical.
+  header is visible in the call-site module closure; mapped+visible → direct,
+  header-less/unmapped → existing `((FS_...)name)(args)` cast. Header-less
+  `callconv_stdcall_decl_xmod`, D23 `main.zig`, `std_net`'s `close_os`
+  non-Win32 path, and `func_ref` values stay unchanged.
+- `std_file` open/read/write remains the primary acceptance; all mapped PAL
+  imports emit direct calls where their prelude/header is visible, and the
+  operator-approved z9gb movement (`cache.zig`, `platform/win32.zig`) is in the
+  forecast. Linux-target output, the eight dump pins, and all non-Windows
+  behavior stay byte-identical.
 - Add `header_covered.zig` with `<std_os_prelude.h>`; gate direct-call presence
   and cast absence for that call. Keep the ledger/fixture notes open.
-- Run `callconv_stdcall_*`, real `std_file`/stdlib paths, `gate_win_compat.sh`,
-  the 9x import gate, the cross scripts, all Linux pins, and the full Common
-  Battery Gate. Any Linux/non-Windows/pin/corpus/golden movement is STOP.
+- Run `callconv_stdcall_*`, real `std_file`/stdlib paths, z9gb header-covered
+  `cache`/`platform/win32` paths plus `emu`/`input_config` battery context,
+  `gate_win_compat.sh`, the 9x import gate, the cross scripts, all Linux pins,
+  and the full Common Battery Gate. Any Linux/non-Windows/pin/corpus/golden
+  movement is STOP; z9gb direct-call movement is expected and accepted.
 - Operator must produce P4/GCC 3.4.2 build, disassembly, import-gate, and Win98
   run evidence before D23 closeout. No scalar-alias-only workaround, blanket
   direct call, fixture special case, second prototype, or control-flow/GCC-flag
