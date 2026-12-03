@@ -2760,3 +2760,354 @@ upstream type-model defect. OWC signoff remains a required later gate.
   and archive the logs before D22 closeout. GCC/mingw/Wine is supporting
   evidence only. No “rely on the default”, registry-wide cdecl bit, hardcoded
   token, target-only emission, or OWC build-flag workaround is authorized.
+
+## D23 — MinGW Win32 extern calls and incompatible casts
+
+**Verdict: GO for F7, only under the frozen contract below.** The frontend and
+the stdcall type are correct. The first wrong state is the emitted callee
+expression: `emitCalleeExpr` casts every stdcall callee to the generic `FS_...`
+fn-pointer typedef even when the call-site module's emitted header supplies the
+real Win32 prototype. F7 belongs in `c89_emit.zig` and must select a direct C
+call only when the exact declaring header is visible; otherwise it keeps the
+cast. The GCC 3.4.2/P4 run is an operator gate, not a host-side claim.
+
+### Investigation baseline
+
+- Pre-task HEAD/BASE for I7: `8c3b3d52a2ae2512a676c12d92af832dbb55c7b2`.
+- Compiler: `/tmp/pxfix_close/zig1_5_clean`, md5
+  `a2fc81055dc1cb7a67099fe3934d22ee` (seed v153 fixed point).
+- `bash scripts/compiler/gate_compiler_defects.sh /tmp/pxfix_close/zig1_5_clean`
+  passed with D23 still pinned to the header-less cast:
+  `D23|repro/compiler_defects/D23_mingw_fnptr_cast/main.zig|emit_contains|FS_`.
+- Scratch generated C, probes, and binaries are under `/tmp/d23_i7/`; no
+  product source, durable fixture, seed, ledger, or unrelated doc changed.
+- Host `i686-w64-mingw32-gcc`/Wine probes are supporting evidence only. They
+  can reproduce the modern warning and object shape, but not GCC 3.4.2's
+  `int $5` replacement.
+
+### 1. Shapes: failing input, controls, and adjacent variants
+
+The durable input is `repro/compiler_defects/D23_mingw_fnptr_cast/main.zig`: it
+declares `extern "stdcall" fn CreateFileA(...)` and calls it, with no
+`@cInclude`. `--check` and `-osw --output-dir` both succeed. Generated C:
+
+```c
+/* /tmp/d23_i7/minimal/main_17A30FDE.c:2,35 */
+void* CreateFileA();
+...
+zT_23 = ((zT_04A29DB2_FS_void__unsigned_c)CreateFileA)(...);
+```
+
+```c
+/* /tmp/d23_i7/minimal/zig_special_types.h:19-22 */
+typedef void* (Z98_STDCALL *zT_04A29DB2_FS_void__unsigned_c)(
+    unsigned char*, unsigned int, unsigned int, void*,
+    unsigned int, unsigned int, void*);
+```
+
+The minimal repro therefore pins the header-less cast, not the fix. A scratch
+header-covered probe (`/tmp/d23_i7/hc/main.zig`) adds
+`@cInclude("<std_os_prelude.h>")`; its emitted header includes the prelude,
+which includes `<windows.h>` under `_WIN32`:
+
+```c
+/* /tmp/d23_i7/hc/main_0824E664.h:4-6 */
+#include "zig_compat.h"
+#include "zig_special_types.h"
+#include <std_os_prelude.h>
+```
+
+The call still uses the same generic cast
+(`/tmp/d23_i7/hc/main_0824E664.c:34`). The header-less control
+(`/tmp/d23_i7/hl/main.zig`) still emits `void* CreateFileA();` plus the cast.
+
+The real program shape is `std_file`. Emitting
+`repro/mi_matrix/stdlib_file_open_xmod/main.zig` with `-osw` produces
+`std_file_66DF70F6.h:6` with `<std_os_prelude.h>` and these calls:
+
+```c
+/* /tmp/d23_i7/stdfile/std_file_66DF70F6.c */
+:249 zT_47 = ((zT_04A29DB2_FS_void__unsigned_c)CreateFileA)(...);
+:338 zT_24 = ((zT_4E5CC50D_FS_int_void__unsign)ReadFile)(...);
+:396 zT_24 = ((zT_4E5CC50D_FS_int_void__unsign)WriteFile)(...);
+:960 zT_38 = ((zT_4D39C164_FS_int_unsigned_cha)MoveFileA)(...);
+```
+
+Controls and adjacent variants:
+
+| Shape | Baseline evidence | Contract |
+|---|---|---|
+| Durable D23 `main.zig` (no include) | old-style `void* CreateFileA();` + `FS_...` cast | keep cast |
+| Scratch `<std_os_prelude.h>` probe | prelude/`windows.h` visible, still cast | direct call |
+| Scratch `<stdio.h>`-only probe | only `<stdio.h>` visible, still cast | keep cast; stdio is not proof |
+| `callconv_stdcall_decl_xmod` (`MessageBoxA`) | header-less `int MessageBoxA();` + `FS_int_void__unsign` cast | unchanged |
+| `std_file`/`std_file_pal` | prelude visible, Win32 calls still cast | direct call for mapped imports |
+| `std_ddraw_pal`/`std_dsound_pal`/`std_dinput_pal`/`std_gfx_pal` | direct `<windows.h>`/DirectX headers | direct call for mapped imports |
+| z9gb `cache.zig`/`dynarec.zig`/`emu.zig`/`input_config.zig` | no `@cInclude` in module closure | keep cast; not fixed by F7 |
+
+### 2. First wrong state, with file:line evidence
+
+`sf/src/c89_emit.zig:2055-2076` `emitCalleeExpr` is the first wrong state.
+Its stdcall arm at `:2061-2072` is unconditional:
+
+```zig
+if ((fp.flags_packed & type_mod.FN_FLAG_STDCALL) != 0) {
+    var cname = getCTypeName(reg, emitter.mangler, fn_type_id);
+    ... "((" ... cname ... ")" ... name ... ")" ...
+    return;
+}
+```
+
+The function receives only `fn_type_id` and `name`. It does not receive the
+call-site module, the extern fact, or a header/prototype predicate, so it
+cannot distinguish `std_file`'s header-covered `CreateFileA` from the durable
+header-less fixture. The callers already hold the missing facts:
+`emitter.current_fn.module_id` is the call-site module; `call_direct` has
+`c.is_extern`/`c.name_id` (`c89_emit.zig:8484,8537,8556,8573,8581,8596`);
+`tail_call` has `tc.is_extern`/`tc.callee` (`:8630`); `func_ref` has
+`fr_is_extern`/`fr.name_id` (`:9205-9221`).
+
+`emitFnPtrType:1812-1846` correctly builds the Z98-typed `FS_...` typedef, and
+`emitExternDeclFor:2217-2251` / `moduleClosureHasCIncludes:2254-2288` correctly
+use the coarse include-closure fact only to suppress old-style fallback extern
+declarations. The wrong choice is selecting the cast at a call site where the
+real prototype is visible; no earlier pass produced a wrong type or call.
+
+### 3. Root versus symptom; rejected patches
+
+The root is extern-call selection, not control flow, block layout, bounds
+checks, stack probing, optimization, or symbol collisions. The emitted module
+`.h` already establishes exactly what the C compiler sees, and each module `.c`
+includes that `.h` first (`emitModuleHeader:2625-2658`,
+`emitModuleHeaderFile:3135-3233`).
+
+Rejected alternatives:
+
+1. **Scalar C aliases only.** `c_char` already exists, but adding
+   `c_ulong`/`c_long`/`c_uint`/`c_void` only improves some scalar spellings. It
+   cannot model `LPSECURITY_ATTRIBUTES`, `LPOVERLAPPED`, or DirectX/COM struct
+   pointers with exact C typedef names, and it does not establish that the C
+   compiler has a prototype at all.
+2. **Blanket direct-call all stdcall externs.** Rejected. Header-less externs
+   have no prototype; direct-calling them falls back to an implicit/old-style
+   declaration with the default cdecl symbol/ABI. The host probe shows the
+   header-less direct call references undecorated `_CreateFileA`, while the
+   header-covered call references `__imp__CreateFileA@28`. That would trade a
+   GCC 3.4.2 trap for a stack/ABI failure.
+3. **Use `moduleClosureHasCIncludes` at the call site.** Rejected. It returns
+   true for any `@cInclude` in the closure, so `<stdio.h>` would authorize a
+   direct `CreateFileA` call. That is exactly the coarse predicate the spec
+   forbids.
+4. **Remove the cast everywhere / change all stdcall callees to direct calls.**
+   Rejected: breaks the header-less fallback and the pinned
+   `callconv_stdcall_decl_xmod` behavior.
+5. **Fixture/hash special case.** Rejected: the real `std_file` and PAL imports
+   must move, and temp names are not a contract.
+6. **Emit a second convention-bearing prototype.** Already rejected by the
+   operator Option-B ruling; it conflicts with the OS headers.
+7. **Chase control-flow shapes or GCC flags.** Already ruled out in the D23
+   ledger; the C is UB independent of block layout, optimization, stack-probe,
+   or bounds settings.
+
+### 4. Doc truth and required post-fix edits
+
+| Page | Current claim / truth gap | F7 disposition |
+|---|---|---|
+| `sf/docs/tech_docs/08_c89_emission.md:971` | `emitCalleeExpr` “casting a stdcall callee to its `FS_...` typedef” with no header-aware exception. | Document direct-call selection for header-covered Win32 externs and cast retention otherwise. |
+| `sf/docs/tech_docs/08_c89_emission.md:1551-1557` | Calling-convention paragraph presents the use-site cast as the rule and says the OS header is the sole declaration source, but does not say the call is direct when that header is visible. | Add the header-covered direct-call arm; keep the no-second-prototype and header-less cast rules. |
+| `sf/docs/tech_docs/08_c89_emission.md:651` | `.func_ref` row says stdcall casts to `FS_...`. | Clarify direct-call vs value/`func_ref` behavior under the frozen contract. |
+| `sf/docs/tech_docs/08_c89_emission.md` §6 extern/`moduleClosureHasCIncludes` prose | Describes only fallback-declaration gating. | Document the separate precise named-header check used for direct calls; keep the coarse fallback function unchanged. |
+| `docs/reference/c89_emission.md:281,297,572` | Extern/prototype/mangling prose does not state the stdcall call-selection rule. | Update only if the F7 file list keeps this reference current; no language change. |
+| `docs/sf/QUICK_REF.md:265` | **Stale after F7:** unconditional Option-B use-site-cast rule. | Keep “no second prototype”, but amend: direct call when the declaring Windows header is visible; cast for header-less externs. |
+| `sf/docs/tech_docs/13_windows_support.md:172` | Correct that `std_os_prelude.h` supplies real prototypes; silent on call selection. | Optional cross-reference; not required by the F7 file list. |
+| `docs/sf/manuals/en/vol5-11-c-interop.html:363`, `vol3-11-talking-to-c.html:755` | Correctly warn that a bare extern does not emit a prototype. | No F7 edit; still true for header-less externs. Do not imply synthesized prototypes. |
+| `examples/torrent_example_defects.md:440-546`, fixture `NOTES.md` | Correctly record D23 open and the direct-call workaround. | Keep open through I7/F7; close only after operator P4 evidence. |
+
+### 5. Coverage: fixtures and gates that could move
+
+F7 must keep the durable D23 header-less row green as the cast control, and add
+a header-covered fixture that proves a direct call and the absence of that
+call's generic `FS_...` cast. It must also run:
+
+- `callconv_stdcall_decl_xmod` and `callconv_stdcall_fnptr_xmod`; all other
+  `callconv_*` fixtures; the z9gb explicit stdcall ABI controls.
+- Real `std_file` open/read/write/seek/size/mtime/dir paths (for example the
+  `stdlib_file_*` fixtures), plus `std_os`, `std_time`, `std_page`, `std_stdin`,
+  and the DirectDraw/DirectSound/DirectInput PAL paths. `std_net` uses
+  `<net_prelude.h>` (winsock under `_WIN32`) and six `*_os` macro aliases; F7
+  may leave it on the existing cast path or map the emitted alias spelling, but
+  its Windows/POSIX behavior must not regress.
+- `scripts/compiler/gate_win_compat.sh`,
+  `scripts/win32_cross/check_win9x_imports.sh`, the `cross_*` scripts, and the
+  full Common Battery Gate.
+- The eight `gate_lower_depth.sh` pins. They use the default Linux target, so
+  gating direct-call selection on `target_is_windows` must leave them
+  byte-identical. Windows-target self-emission is expected to move by removing
+  covered casts while keeping the same imports.
+
+The new durable fixture is
+`repro/compiler_defects/D23_mingw_fnptr_cast/header_covered.zig`: same
+`CreateFileA` declaration/call as `main.zig`, plus
+`@cInclude("<std_os_prelude.h>")`. `main.zig` remains the header-less control.
+
+### 6. Invariants
+
+- C89 only; no new language semantics, runtime helper, libc dependency, or
+  public ABI.
+- Header-less stdcall externs keep the old-style fallback declaration and the
+  `((FS_...)name)(args)` cast. `callconv_stdcall_decl_xmod`, `func_ref` values,
+  and the z9gb explicit stdcall workaround stay byte-identical.
+- Header-covered Win32 stdcall externs emit `name(args)` and rely on the real
+  header prototype. No second convention-bearing prototype is emitted.
+- Non-Windows output is unchanged. Direct-call selection is Windows-target-only
+  and requires the exact declaring header, not just any include.
+- `Z98_STDCALL`, `emitCallConv`, `emitFnPtrType`, fn-type names/flags, variadic
+  rules, and `moduleClosureHasCIncludes`' fallback semantics are unchanged.
+- No sema, lowering, type-registry, seed, ledger, control-flow, or block-layout
+  change. F7 adds only the focused fixture and gate expectation.
+
+### 7. Couplings and duplicate-fix risk
+
+- **D22:** cdecl spelling is a different predicate. F7 must not touch
+  `emitFnPtrType`'s `Z98_STDCALL`/`Z98_CDECL` tokens or `emitCallConv`.
+- **D26/F4/F4b:** `func_ref` shares `emitCalleeExpr`. F7 must not alter
+  extern-alias naming or const-init. Keeping `func_ref` on its pinned cast path
+  avoids D26 movement.
+- **z9gb:** the dynarec's explicit `Z98_STDCALL`/callee-clean workaround is not
+  a D23 fix. Do not edit it. `cache.zig`, `dynarec.zig`, `emu.zig`, and
+  `input_config.zig` have header-less module closures, so they keep the cast;
+  F7 must not claim the full windowed path is fixed without a separate header
+  addition or per-extern marker.
+- **Extern fallback:** do not tighten `moduleClosureHasCIncludes` itself. It
+  gates old-style fallback declarations for modules with no includes; changing
+  it would perturb modules that include unrelated libc headers. Add a separate
+  named-header helper.
+- **`std_net` aliases:** the six `accept_os`/`connect_os`/`send_os`/`recv_os`/
+  `close_os`/`select_os` externs are object-like macros defined after the
+  includes. Any direct-call map must key the emitted name spelling or leave
+  those calls on the cast; do not break the alias expansion.
+- **Variadic path:** variadic stdcall is rejected; do not add handling.
+
+### 8. Frozen fix strategy for F7
+
+Product-code scope should remain `sf/src/c89_emit.zig`, plus the focused
+fixture/gate/docs. No parser, resolver, sema, lowering, type-registry, seed,
+z9gb, ledger, or unrelated doc edit.
+
+1. Add a per-symbol Win32 prototype-header mapping (or an equivalent per-extern
+   header marker) keyed by the original extern name. At minimum it covers the
+   D23 fixture and the real std/PAL imports: `CreateFileA`, `ReadFile`,
+   `WriteFile`, `MoveFileA`, `CloseHandle`, `FlushFileBuffers`,
+   `GetFileAttributesA`, `DeleteFileA`, `FindFirstFileA`, `FindNextFileA`,
+   `FindClose`, `GetCurrentDirectoryA`, `GetModuleFileNameA`, `GetStdHandle`,
+   `GetTickCount`, `QueryPerformanceCounter`, `QueryPerformanceFrequency`,
+   `VirtualAlloc`, `VirtualFree`, and the DirectDraw/DirectSound/DirectInput/
+   `mmsystem` imports. Map each to its real declaring header (or accepted
+   platform-prelude provider set). Unknown/unmapped names fail closed to the
+   cast.
+2. Add `moduleClosureHasNamedHeader(module_id, required_header)`. It walks the
+   **call-site** module's import closure, normalizes quoted/angle spellings,
+   applies `target_is_windows`, honors `cincludeIsPosixOnly`, and treats the
+   platform preludes as providers of the headers they include under `_WIN32`
+   (`std_os_prelude.h`/`std_time_prelude.h`/`std_page_prelude.h`/
+   `net_prelude.h` provide `<windows.h>`; `net_prelude.h` also provides
+   `<winsock.h>`). It must not fall back to “any include”.
+3. Thread the call-site module id, `is_extern`, and original name into
+   `emitCalleeExpr`, or make the equivalent decision at each direct-call site.
+   Direct-call only when the target is Windows, the fn type is stdcall, the
+   callee is an actual extern (`is_extern == 1`), the name is mapped, and the
+   call-site closure contains its declaring header. All other cases emit the
+   existing `((FS_...)name)` cast.
+4. Apply the decision to `call_direct`, `tail_call`, and their
+   optional/error-union wrapper paths. Keep `func_ref` on its existing cast
+   path unless a separate ruling extends the contract; this avoids D26
+   movement.
+5. Add `header_covered.zig` and gate it on a direct call plus the absence of
+   that call's generic `FS_...` cast. Keep `main.zig` as the header-less cast
+   control. Do not pre-close the ledger or fixture prose.
+6. Update only the authorized docs listed in §4. Keep the ledger and z9gb
+   notes open until operator P4 evidence and closeout.
+
+### 9. Battery forecast
+
+Intended emitted-C movement is limited to Windows-target calls whose real
+declaring header is visible:
+
+- Header-covered D23 and real `std_file` imports become direct
+  `CreateFileA(args)` / `ReadFile(args)` / `WriteFile(args)` / `MoveFileA(args)`
+  calls instead of `((FS_...)name)(args)`.
+- Other mapped std/PAL imports with visible Windows/DirectX headers do the same.
+- Header-less D23, `callconv_stdcall_decl_xmod`, z9gb header-less modules,
+  `func_ref` values, and all non-Windows output keep the existing cast.
+
+No corpus classification, frozen-1124 row, Linux dump pin, Linux runtime
+golden, public ABI, or non-Windows output is expected to move. Windows-target
+self-emission and Win9x import gates are expected to move only by removing
+covered casts while retaining the same imports. Any Linux pin, header-less cast,
+or non-Windows movement is STOP.
+
+### 10. Extra I7 answers
+
+- **Exact signal that the C compiler sees the real prototype:** the call-site
+  module `.h` (included first by its `.c`) contains the exact declaring header
+  directly or through a prelude, in the active Windows branch. F7 must require
+  Windows target + named header in the call-site import closure + not
+  POSIX-pruned. Host probe proof: with `<std_os_prelude.h>`, a direct call binds
+  to `fileapi.h:53 CreateFileA`; without it, the same call is an implicit `int`
+  declaration.
+- **Is `moduleClosureHasCIncludes` sufficient:** no. It is "any include in the
+  closure" and is correct only for suppressing fallback declarations. It would
+  wrongly treat `<stdio.h>` as proof for a Win32 import. Use per-symbol/
+  per-header precision; leave the coarse helper's fallback use unchanged.
+- **Why the minimal D23 repro lacks the header; fixture to add:** it was authored
+  to pin the cast shape and has no `@cInclude`, so it cannot validate the fix.
+  Add `header_covered.zig` with `<std_os_prelude.h>` (and keep `main.zig` as the
+  header-less control).
+- **Does the fix cover `std_file` and other Win32 imports without
+  direct-calling header-less externs:** yes for `std_file`/`std_file_pal`,
+  `std_os`/`std_os_pal`, `std_time`, `std_page`, `std_stdin`, and the DirectX
+  PAL modules, whose call-site closures contain the required headers. No for
+  z9gb `cache.zig`/`dynarec.zig`/`emu.zig`/`input_config.zig`, which have no
+  such include and therefore stay on the cast path.
+- **Rejected scalar-alias-only and blanket direct-call approaches:** scalar
+  aliases cannot model struct-pointer prototypes or prove prototype visibility;
+  blanket direct calls break ABI for header-less externs by using an implicit/
+  default-cdecl declaration. Header-verified direct calls plus the header-less
+  cast fallback are the frozen design.
+- **P4/GCC 3.4.2 evidence required:** operator-only. Emit the fixed
+  header-covered fixture and the real `std_file` (or z9gb headless file path)
+  with `-osw`; transfer the complete output to the P4/Win98 machine; build with
+  the documented MinGW CRT/nocrt scripts (or the project
+  `build_mingw_full.bat`); archive GCC 3.4.2 warnings, object/EXE disassembly
+  showing direct `call _CreateFileA@28`, `_ReadFile@20`, `_WriteFile@20`,
+  `_MoveFileA@8` and no `int $5` for those sites; run the 9x import gate; and
+  run the EXE on Win98 through the file open/read/write path without exception
+  05H. Modern MinGW/Wine is supporting only and cannot substitute.
+
+## Closing verdict and frozen F7 contract
+
+**Verdict: GO for F7** under §8 and the limits below. The first wrong state is
+proven, the header signal is locally reproducible, and the header-less fallback
+is separately pinned. No STOP condition was found. P4/GCC 3.4.2 acceptance is an
+operator gate and is not claimed here.
+
+- Change only `sf/src/c89_emit.zig`, the focused D23 fixture/gate, and the
+  authorized docs. Add a precise per-symbol/per-header Windows prototype check;
+  do not change `moduleClosureHasCIncludes` fallback semantics, type registry,
+  parser, resolver, sema, lowering, `func_ref` naming, or z9gb.
+- Direct-call only a Windows-target stdcall **extern** whose exact declaring
+  header is visible in the call-site module closure. Otherwise keep the existing
+  `((FS_...)name)(args)` cast. Header-less `callconv_stdcall_decl_xmod`, D23
+  `main.zig`, and z9gb header-less modules must stay unchanged.
+- `std_file` open/read/write and the mapped PAL imports emit direct calls where
+  their prelude/header is visible; Linux-target output, the eight dump pins, and
+  all non-Windows behavior stay byte-identical.
+- Add `header_covered.zig` with `<std_os_prelude.h>`; gate direct-call presence
+  and cast absence for that call. Keep the ledger/fixture notes open.
+- Run `callconv_stdcall_*`, real `std_file`/stdlib paths, `gate_win_compat.sh`,
+  the 9x import gate, the cross scripts, all Linux pins, and the full Common
+  Battery Gate. Any Linux/non-Windows/pin/corpus/golden movement is STOP.
+- Operator must produce P4/GCC 3.4.2 build, disassembly, import-gate, and Win98
+  run evidence before D23 closeout. No scalar-alias-only workaround, blanket
+  direct call, fixture special case, second prototype, or control-flow/GCC-flag
+  chase is authorized.
