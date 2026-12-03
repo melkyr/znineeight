@@ -2150,6 +2150,36 @@ fn ensureExternDefinitionSet(emitter: *C89Emitter) void {
     emitter.extern_def_set_built = @intCast(u8, 1);
 }
 
+// F4b: const-init function values are C identifier references. A referenced
+// extern DEFINITION (streamed `is_extern` bit 1) is emitted under its original
+// C symbol, so the name must be looked up per owning module. This mirrors
+// `ensureExternDefinitionSet` (same 13-byte header read) but is module-qualified
+// because `funcRefHasExternDefinition` deliberately stays name-only for the
+// pinned `func_ref` paths.
+fn constInitHasExternDefinition(emitter: *C89Emitter, name_id: u32, module_id: u32) bool {
+    var total: usize = emitter.fn_slots_start + emitter.fn_slots_len;
+    var i: usize = @intCast(usize, 0);
+    while (i < total) : (i += @intCast(usize, 1)) {
+        var slot = emitter.fn_slots[i];
+        var hdr: [13]u8 = undefined;
+        spill_mod.spillReadAt(&emitter.spill.spill, slot.disk_offset, hdr[0..]);
+        var nm: u32 = @intCast(u32, 0);
+        nm = nm | @intCast(u32, hdr[0]);
+        nm = nm | (@intCast(u32, hdr[1]) << @intCast(u32, 8));
+        nm = nm | (@intCast(u32, hdr[2]) << @intCast(u32, 16));
+        nm = nm | (@intCast(u32, hdr[3]) << @intCast(u32, 24));
+        if (nm != name_id) continue;
+        var mid: u32 = @intCast(u32, 0);
+        mid = mid | @intCast(u32, hdr[4]);
+        mid = mid | (@intCast(u32, hdr[5]) << @intCast(u32, 8));
+        mid = mid | (@intCast(u32, hdr[6]) << @intCast(u32, 16));
+        mid = mid | (@intCast(u32, hdr[7]) << @intCast(u32, 24));
+        if (mid != module_id) continue;
+        if ((hdr[12] & @intCast(u8, 2)) != @intCast(u8, 0)) return true;
+    }
+    return false;
+}
+
 fn funcRefHasExternDefinition(emitter: *C89Emitter, name_id: u32) bool {
     ensureExternDefinitionSet(emitter);
     return hash_mod.u32ToU32MapGet(&emitter.extern_def_set, name_id) != null;
@@ -2803,6 +2833,9 @@ fn emitConstInitGlobalName(emitter: *C89Emitter, name_id: u32, module_id: u32, t
 }
 
 fn emitConstInitFnName(emitter: *C89Emitter, name_id: u32, module_id: u32) []const u8 {
+    if (constInitHasExternDefinition(emitter, name_id, module_id)) {
+        return interner_mod.stringInternerGet(emitter.interner, name_id);
+    }
     var fmid = nm_mod.nameManglerMangle(emitter.mangler, name_id, @intCast(u8, 0), module_id);
     return interner_mod.stringInternerGet(emitter.interner, fmid);
 }
