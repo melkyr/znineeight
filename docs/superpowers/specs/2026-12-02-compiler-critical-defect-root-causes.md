@@ -219,10 +219,14 @@ stdout and emitted-C inspection are mandatory.
   slice copy/reject behavior, and tuple handling remain unchanged;
   pointer-to-array row handling changes only for the approved recovered `*[N]T`
   element-address selection.
-- Existing D5/D7.3 store/copy runtime results and emitted C stay byte-identical;
-  the only intended movement is the previously broken indexed-base address-of
-  shape (`0` → `11`). All eight dump pins, five runtime goldens, example matrix,
-  stdlib, emit support, frozen-1124, and unrelated corpus classes stay
+- Existing D5/D7.3 store/copy runtime results and emitted C stay byte-identical,
+  except for the operator-authorized D7.3 `sibling_nested_chain` correction:
+  its C changes from `zT_4 + zT_5` to `&(*zT_4)[zT_5]` because the old C is a
+  latent miscompile for a nonzero inner index. Its existing runtime `5 6` stays
+  unchanged, and the new nonzero-index regression must print `7 9`. The only
+  other intended movement is the previously broken indexed-base address-of
+  shape (`0` -> `11`). All eight dump pins, five runtime goldens, example
+  matrix, stdlib, emit support, frozen-1124, and unrelated corpus classes stay
   unchanged.
 - No seed rotation, rebaseline, public API change, or D16/D19/D20/D21 behavior
   change.
@@ -268,7 +272,9 @@ Only `sf/src/lower.zig` is needed for product code:
    the same element-address result as step 3. Leave the slice/many-pointer row
    `BIN_ADD` behavior untouched; this does not authorize any other D5
    address-of change. Existing D5/D7.3 store/copy shapes must emit
-   byte-identical C.
+   byte-identical C, except the authorized D7.3 `sibling_nested_chain` change
+   from `zT_4 + zT_5` to `&(*zT_4)[zT_5]` (old form is a latent miscompile for
+   a nonzero inner index).
 5. Do not change `c89_emit.zig`: `emitBaseIdxAccess` already emits
    `(*base)[idx] = src` and `&(*base)[idx]` at `c89_emit.zig:239-242,258-270`.
 6. Add `repro/compiler_defects/D18_nested_array_field_store/address_of.zig`
@@ -277,7 +283,10 @@ Only `sf/src/lower.zig` is needed for product code:
    stdout. Also add
    `repro/compiler_defects/D18_nested_array_field_store/indexed_base_address_of.zig`
    for `&backing[i].peer_id[1]` with expected stdout `11` and no
-   incompatible-pointer warning. Show all three RED before the lower change and
+   incompatible-pointer warning. Add
+   `repro/mi_matrix/known_excluded/nested_agg_write_ok/sibling_nested_chain_nonzero.zig`
+   with expected stdout `7 9`; the existing `sibling_nested_chain.zig` remains
+   `5 6`. Add both to the focused gate. Show all RED before the lower change and
    GREEN after it.
 7. Update only the two authorized tech-doc pages listed in §4. Do not close the
    ledger entry before closeout.
@@ -289,18 +298,20 @@ other D5/D7.3 routes byte-identical.
 ### 9. Battery forecast
 
 Intended movement is limited to the off-corpus D18 durable store and new
-address-of sibling (`1 0` → `0 0`) and the approved indexed-base address-of
-shape (`0` → `11`, with no incompatible-pointer warning), with no by-value `Exp`
-temporary in the reset/address path. The compiler fixed point moves normally
-because `lower.zig` changes; F1 must record hop1/hop2/hop3 and require
-hop2 == hop3.
+address-of sibling (`1 0` -> `0 0`), the approved indexed-base address-of
+shape (`0` -> `11`, with no incompatible-pointer warning), and the authorized
+D7.3 `sibling_nested_chain` C correction (`zT_4 + zT_5` -> `&(*zT_4)[zT_5]`,
+runtime `5 6` unchanged), with no by-value `Exp` temporary in the
+reset/address path. The new nonzero-index D7.3 regression must print `7 9`.
+The compiler fixed point moves normally because `lower.zig` changes; F1 must
+record hop1/hop2/hop3 and require hop2 == hop3.
 
-No corpus classification, frozen-1124 entry, existing D5/D7.3 fixture, eight-pin
-dump, stdlib/crosscheck, emit-support check, runtime golden, example matrix
-result, or Windows import/ABI result is expected to move. Existing D5/D7.3
-store/copy emitted C must remain byte-identical; only the previously broken
-indexed-base address-of shape moves. The new durable fixtures are off-corpus and
-do not change corpus totals. Any other class/pin/golden movement or any
+No corpus classification, frozen-1124 entry, existing D5/D7.3 runtime result,
+eight-pin dump, stdlib/crosscheck, emit-support check, runtime golden, example
+matrix result, or Windows import/ABI result is expected to move. Existing
+D5/D7.3 store/copy emitted C must remain byte-identical except the authorized
+D7.3 `sibling_nested_chain` correction. The new durable fixtures are off-corpus
+and do not change corpus totals. Any other class/pin/golden movement or any
 additional D5/D7.3 C diff is STOP; no rebaseline is authorized.
 
 ### 10. Extra: is `d5BaseChainHasIndex` first wrong or downstream?
@@ -355,11 +366,14 @@ would alter working single-field/local/pointer shapes and is rejected.
   conditions (`base_override != TEMP_NONE`, override pointer-to-array, base
   node decayed element pointer). Leave slice/many-pointer row `BIN_ADD`
   behavior untouched.
-- Add durable `address_of.zig` (`0 0`) and `indexed_base_address_of.zig`
-  (`11`, no incompatible-pointer warning).
-- Existing D5/D7.3 store/copy emitted C, runtime results, eight pins, goldens,
-  and corpus stay byte-identical; only the previously broken indexed-base
-  address-of shape moves. Any additional D5/D7.3 movement is STOP.
+- Add durable `address_of.zig` (`0 0`), `indexed_base_address_of.zig`
+  (`11`, no incompatible-pointer warning), and D7.3
+  `sibling_nested_chain_nonzero.zig` (`7 9`).
+- Existing D5/D7.3 runtime results, eight pins, goldens, and corpus stay
+  unchanged; emitted C stays byte-identical except the authorized D7.3
+  `sibling_nested_chain` correction (`zT_4 + zT_5` -> `&(*zT_4)[zT_5]`, runtime
+  `5 6` unchanged). Only the previously broken indexed-base address-of shape
+  also moves. Any additional D5/D7.3 movement is STOP.
 - No emitter change, no rebaseline, no seed rotation, no public semantics
   change, and no broader D5 rewrite.
 

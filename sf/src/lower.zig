@@ -5817,7 +5817,7 @@ const IndexAddrResult = struct {
     is_tuple: u8,
 };
 
-fn lowerIndexElemAddr(self: *LirLowerer, lv_node_idx: u32, base_node: u32, idx_node: u32, result_type: u32, want_addr: u8, base_override: u32) IndexAddrResult {
+fn lowerIndexElemAddr(self: *LirLowerer, lv_node_idx: u32, base_node: u32, idx_node: u32, result_type: u32, want_addr: u8, base_override: u32, force_array_elem_addr: u8) IndexAddrResult {
     var res: IndexAddrResult = IndexAddrResult{
         .addr = TEMP_NONE,
         .orig_base = TEMP_NONE,
@@ -5868,6 +5868,17 @@ fn lowerIndexElemAddr(self: *LirLowerer, lv_node_idx: u32, base_node: u32, idx_n
             }
         }
     }
+    // F1: a nested no-index field chain that recovered a `*[N]T` override
+    // forces the array-element address. Separately, an existing recovered
+    // `*[N]T` override whose base node still resolves to the decayed element
+    // pointer selects the same element address instead of `ptr + idx` row
+    // scaling. Slice/many-pointer row bases keep their `BIN_ADD` route.
+    if (use_li == @intCast(u8, 0) and force_array_elem_addr != @intCast(u8, 0)) {
+        use_li = @intCast(u8, 1);
+    }
+    if (use_li == @intCast(u8, 0) and base_override != TEMP_NONE and tempTypeIsPtrToArray(self, base_override) != @intCast(u8, 0)) {
+        use_li = @intCast(u8, 1);
+    }
     if (use_li != @intCast(u8, 0)) {
         var la_atid = nextTemp(self, result_type);
         emitInst(self, LirInst{ .load_index = .{ .name_id = @intCast(u32, 0), .base = ptr_temp, .index = idx_temp, .result = la_atid, .decay = @intCast(u8, 1) } });
@@ -5895,16 +5906,20 @@ fn lowerLValueAddr(self: *LirLowerer, lv_node_idx: u32, result_type: u32) u32 {
         // ptr-to-array rule all live there.
         var lv_ibn = ast_mod.astStoreNodeAt(store, lv_node.child_0);
         if (lv_ibn.kind == AstKind.field_access) {
-            if (d5BaseChainHasIndex(self, lv_node.child_0)) {
+            var lv_has_idx = d5BaseChainHasIndex(self, lv_node.child_0);
+            var lv_has_nested = d5BaseChainHasNestedField(self, lv_node.child_0);
+            if (lv_has_idx or lv_has_nested) {
                 if (d5IndexAssignArrayType(self, lv_node.child_0)) |lv_barr_t| {
                     var lv_bptr_t = type_mod.typeRegistryGetOrCreatePtr(self.ctx.registry, lv_barr_t, false);
                     var lv_baddr = lowerLValueAddr(self, lv_node.child_0, lv_bptr_t);
-                    var lv_ia2 = lowerIndexElemAddr(self, lv_node_idx, lv_node.child_0, lv_node.child_1, result_type, @intCast(u8, 1), lv_baddr);
+                    var lv_force: u8 = @intCast(u8, 0);
+                    if (lv_has_nested and !lv_has_idx) lv_force = @intCast(u8, 1);
+                    var lv_ia2 = lowerIndexElemAddr(self, lv_node_idx, lv_node.child_0, lv_node.child_1, result_type, @intCast(u8, 1), lv_baddr, lv_force);
                     return lv_ia2.addr;
                 }
             }
         }
-        var lv_ia = lowerIndexElemAddr(self, lv_node_idx, lv_node.child_0, lv_node.child_1, result_type, @intCast(u8, 1), TEMP_NONE);
+        var lv_ia = lowerIndexElemAddr(self, lv_node_idx, lv_node.child_0, lv_node.child_1, result_type, @intCast(u8, 1), TEMP_NONE, @intCast(u8, 0));
         if (lv_ia.is_tuple != @intCast(u8, 0)) {
             var lv_ix_ptr_ty = type_mod.typeRegistryGetOrCreatePtr(self.ctx.registry, lv_ia.tuple_bt, false);
             var lv_ix_addr = lowerLValueAddr(self, lv_node.child_0, lv_ix_ptr_ty);
@@ -6615,7 +6630,7 @@ fn lowerAssignLValue(self: *LirLowerer, lv_node_idx: u32, value_temp: u32, diag_
         // targets the real storage.
         var d5_bn = ast_mod.astStoreNodeAt(store, lv_node.child_0);
         if (d5_bn.kind == AstKind.field_access or d5_bn.kind == AstKind.index_access or d5_bn.kind == AstKind.deref or d5_bn.kind == AstKind.paren_expr) {
-            if (d5BaseChainHasIndex(self, lv_node.child_0)) {
+            if (d5BaseChainHasIndex(self, lv_node.child_0) or d5BaseChainHasNestedField(self, lv_node.child_0)) {
                 if (d5IndexAssignArrayType(self, lv_node.child_0)) |d5_t| {
                     var d5_ptr_ty = type_mod.typeRegistryGetOrCreatePtr(self.ctx.registry, d5_t, false);
                     var d5_addr = lowerLValueAddr(self, lv_node.child_0, d5_ptr_ty);
@@ -6630,7 +6645,7 @@ fn lowerAssignLValue(self: *LirLowerer, lv_node_idx: u32, value_temp: u32, diag_
         // -> `emitSafeCheckIndex`) lives in the ONE shared path
         // (`lowerIndexElemAddr`); this arm stores via `assign_index{ptr, idx}`
         // and takes no element address (`want_addr = 0`).
-        var ai_res = lowerIndexElemAddr(self, lv_node_idx, lv_node.child_0, lv_node.child_1, @intCast(u32, 0), @intCast(u8, 0), TEMP_NONE);
+        var ai_res = lowerIndexElemAddr(self, lv_node_idx, lv_node.child_0, lv_node.child_1, @intCast(u32, 0), @intCast(u8, 0), TEMP_NONE, @intCast(u8, 0));
         // FB (D4): `t[ord] = value` is the field store `t._<ord> = value`
         // (same mechanism as `.0`/`._0`). A base that is itself an l-value
         // chain (field/index/deref/paren) must be taken by ADDRESS, exactly
@@ -6921,6 +6936,33 @@ fn d5BaseChainHasIndex(self: *LirLowerer, node_idx: u32) bool {
         var n = ast_mod.astStoreNodeAt(store, cur);
         if (n.kind == AstKind.index_access) return true;
         if (n.kind == AstKind.field_access or n.kind == AstKind.deref or n.kind == AstKind.paren_expr) {
+            cur = n.child_0;
+            continue;
+        }
+        return false;
+    }
+    return false;
+}
+
+// D18 (F1): true when the base l-value chain contains at least two
+// `field_access` nodes (e.g. `outer.inner.arr`). A bare indexed base or a
+// single-field chain keeps the existing D5/value routes byte-identical; only a
+// nested field chain needs original-object address composition. Same 64-node
+// guard as `d5BaseChainHasIndex`.
+fn d5BaseChainHasNestedField(self: *LirLowerer, node_idx: u32) bool {
+    var store = self.ctx.store;
+    var cur = node_idx;
+    var guard: u32 = @intCast(u32, 0);
+    var field_count: u32 = @intCast(u32, 0);
+    while (guard < @intCast(u32, 64)) : (guard += 1) {
+        var n = ast_mod.astStoreNodeAt(store, cur);
+        if (n.kind == AstKind.field_access) {
+            field_count += @intCast(u32, 1);
+            if (field_count >= @intCast(u32, 2)) return true;
+            cur = n.child_0;
+            continue;
+        }
+        if (n.kind == AstKind.index_access or n.kind == AstKind.deref or n.kind == AstKind.paren_expr) {
             cur = n.child_0;
             continue;
         }

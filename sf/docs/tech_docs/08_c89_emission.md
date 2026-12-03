@@ -902,13 +902,25 @@ aggregate l-value chain by ADDRESS before the value path: when the base is a
 `lowerLValueAddr` forms `&elem->field` once and `assign_index` emits `(*zT)[j] = src;`. An
 array field's resolved type decays to a bare element pointer, so the declared array type is
 recovered from the container's field table (mirroring `fieldStaticLenForBase`). Slice/pointer
-bases and local-aggregate field bases (no index in the chain) keep the value path
-**byte-identically**. This is a **runtime** defect — the compile-only corpus classify is OK
+bases and single-field local-aggregate field bases (no index in the chain) keep the value path
+**byte-identically**; a no-index **nested** field chain (`s.exp.hold[i]`) now takes the
+address path because its inner struct would otherwise be copied by value (D18/F1). This is a
+**runtime** defect — the compile-only corpus classify is OK
 both before and after the fix — so the gate is the runtime assertion in
 `repro/mi_matrix/slice_index_field_store_xmod/`: post-fix stdout is
 `9\n11\n22\nslice_index_field_store ok\n`; the emitted C drops the by-value copy and writes
 `zT_12 = backing + zT_11; zT_13 = &zT_12->peer_id; (*zT_13)[zT_14] = zT_9;`. All 8 dump-MD5
 pins are unchanged (slice/pointer/local bases byte-identical).
+
+**D18 nested field-array and indexed-base element address (FIXED; F1, 2026-12-03).**
+`lowerAssignLValue`/`lowerLValueAddr` admit a base chain with at least two `field_access`
+nodes. `s.exp.hold[i] = 0` and `&s.exp.hold[i]` compose `&s->exp` then `&...->hold`, and the
+emitter renders `(*base)[i]` / `&(*base)[i]`. For an already-recovered `*[N]T` indexed base
+(`&backing[i].peer_id[1]`), lowering selects `load_index{decay=1}` instead of `BIN_ADD`, so
+`zT = &(*base)[idx]` replaces pointer-to-array scaling. This also corrects the D7.3
+`sibling_nested_chain` inner `mids[j]` C (`zT_4 + zT_5` -> `&(*zT_4)[zT_5]`,
+operator-authorized; runtime `5 6` unchanged); the new nonzero regression prints `7 9`. No
+emitter code change: the `.assign_index` / `load_index` forms above are unchanged.
 
 **D5 `-fsafe` root-index check (RESTORED; task F6, 2026-10-10).** The address path above
 bypassed the by-value element read that used to carry the `-fsafe` bounds check, so the chain

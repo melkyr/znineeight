@@ -35,7 +35,11 @@ bad() { echo "[defects] FAIL $*" >&2; fail=1; }
 # case|entry|mode|expected
 TABLE=$(cat <<'TABLE_EOF'
 D17|repro/compiler_defects/D17_optional_array_return/main.zig|build_fail|assignment to expression with array type
-D18|repro/compiler_defects/D18_nested_array_field_store/main.zig|run|1 0
+D18|repro/compiler_defects/D18_nested_array_field_store/main.zig|run|0 0
+D18_addr|repro/compiler_defects/D18_nested_array_field_store/address_of.zig|run|0 0
+D18_idx|repro/compiler_defects/D18_nested_array_field_store/indexed_base_address_of.zig|run|11
+D73_chain|repro/mi_matrix/known_excluded/nested_agg_write_ok/sibling_nested_chain.zig|run|5 6
+D73_chain_nonzero|repro/mi_matrix/known_excluded/nested_agg_write_ok/sibling_nested_chain_nonzero.zig|run|7 9
 D22|repro/compiler_defects/D22_owc_bare_fnptr/main.zig|run|5
 D23|repro/compiler_defects/D23_mingw_fnptr_cast/main.zig|emit_contains|FS_
 D24|repro/compiler_defects/D24_untyped_nested_array_literal/main.zig|build_fail|incompatible types
