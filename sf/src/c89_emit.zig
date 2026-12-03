@@ -2193,6 +2193,55 @@ fn constInitHasExternDefinition(emitter: *C89Emitter, name_id: u32, module_id: u
     return false;
 }
 
+// H1: the header-declared sibling of F4b. A body-less same-module extern
+// DECLARATION (streamed `is_extern` bit 0, `is_extern == 1`) is also a C
+// identifier reference to a definition owned elsewhere, but the emitter
+// synthesizes no prototype for it: forward declarations skip `is_extern & 1`.
+// Only when the owning module itself carries a C header that survives target
+// pruning is the declaration's original C symbol visible; header-less (or
+// POSIX-pruned-on-Windows) declaration aliases keep their existing mangled
+// known-failure shape. Direct includes, not the import closure, keep the
+// predicate aligned with the module header that actually spells the prototype.
+// The lookup stays module-qualified so a same-name slot in another module
+// cannot alias the target.
+fn moduleHasVisibleCInclude(emitter: *C89Emitter, module_id: u32) bool {
+    var mods = mr_mod.moduleRegistryGetModules(emitter.module_reg);
+    if (@intCast(usize, module_id) >= mods.len) return false;
+    var m = mods[@intCast(usize, module_id)];
+    var ci: usize = @intCast(usize, 0);
+    while (ci < m.c_includes.len) : (ci += @intCast(usize, 1)) {
+        var inc_str = interner_mod.stringInternerGet(emitter.interner, m.c_includes.items[ci]);
+        if (emitter.module_reg.target_is_windows and cinclude.cincludeIsPosixOnly(inc_str)) continue;
+        return true;
+    }
+    return false;
+}
+
+fn constInitHasVisibleExternDeclaration(emitter: *C89Emitter, name_id: u32, module_id: u32) bool {
+    if (!moduleHasVisibleCInclude(emitter, module_id)) return false;
+    var total: usize = emitter.fn_slots_start + emitter.fn_slots_len;
+    var i: usize = @intCast(usize, 0);
+    while (i < total) : (i += @intCast(usize, 1)) {
+        var slot = emitter.fn_slots[i];
+        var hdr: [13]u8 = undefined;
+        spill_mod.spillReadAt(&emitter.spill.spill, slot.disk_offset, hdr[0..]);
+        var nm: u32 = @intCast(u32, 0);
+        nm = nm | @intCast(u32, hdr[0]);
+        nm = nm | (@intCast(u32, hdr[1]) << @intCast(u32, 8));
+        nm = nm | (@intCast(u32, hdr[2]) << @intCast(u32, 16));
+        nm = nm | (@intCast(u32, hdr[3]) << @intCast(u32, 24));
+        if (nm != name_id) continue;
+        var mid: u32 = @intCast(u32, 0);
+        mid = mid | @intCast(u32, hdr[4]);
+        mid = mid | (@intCast(u32, hdr[5]) << @intCast(u32, 8));
+        mid = mid | (@intCast(u32, hdr[6]) << @intCast(u32, 16));
+        mid = mid | (@intCast(u32, hdr[7]) << @intCast(u32, 24));
+        if (mid != module_id) continue;
+        if ((hdr[12] & @intCast(u8, 1)) != @intCast(u8, 0)) return true;
+    }
+    return false;
+}
+
 fn funcRefHasExternDefinition(emitter: *C89Emitter, name_id: u32) bool {
     ensureExternDefinitionSet(emitter);
     return hash_mod.u32ToU32MapGet(&emitter.extern_def_set, name_id) != null;
@@ -3068,6 +3117,9 @@ fn emitConstInitGlobalName(emitter: *C89Emitter, name_id: u32, module_id: u32, t
 
 fn emitConstInitFnName(emitter: *C89Emitter, name_id: u32, module_id: u32) []const u8 {
     if (constInitHasExternDefinition(emitter, name_id, module_id)) {
+        return interner_mod.stringInternerGet(emitter.interner, name_id);
+    }
+    if (constInitHasVisibleExternDeclaration(emitter, name_id, module_id)) {
         return interner_mod.stringInternerGet(emitter.interner, name_id);
     }
     var fmid = nm_mod.nameManglerMangle(emitter.mangler, name_id, @intCast(u8, 0), module_id);

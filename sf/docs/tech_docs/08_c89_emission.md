@@ -455,15 +455,23 @@ Emitter code does not infer or repair a by-value function declaration, so an emp
 `ZIG_FNPTR_...` guard on a referenced valid alias is a producer violation (invalid C),
 not an accepted representation.
 
-**Const-init target naming (F4b).** A `CIE_FN` initializer is a C identifier
-reference. A same-module extern **definition** (the streamed LIR function-header
-`is_extern` definition bit) is spelled with its original interned C symbol, while
-an internal function keeps its mangled `zF_...` name; the lookup is
-module-qualified (`name_id` + `module_id` + the definition bit) so same-name
-functions in other modules cannot alias. The declaration type and cast path are
-unchanged. This does not alter `func_ref`: body-less cdecl extern declaration
-values remain deliberately mangled on that path, and same-module header-declared
-extern declarations are not covered by the extern-definition predicate.
+**Const-init target naming (F4b + H1).** A `CIE_FN` initializer is a C
+identifier reference. A same-module extern **definition** (the streamed LIR
+function-header `is_extern` definition bit) is spelled with its original
+interned C symbol, while an internal function keeps its mangled `zF_...` name;
+the lookup is module-qualified (`name_id` + `module_id` + the definition bit) so
+same-name functions in other modules cannot alias. The declaration type and cast
+path are unchanged.
+
+The header-declared sibling covers a body-less same-module extern
+**declaration** (the streamed `is_extern` declaration bit) only when the owning
+module itself carries a C `@cInclude` that survives target pruning: that module
+header is what makes the original C prototype visible, so the `CIE_FN` target
+uses the original symbol instead of a mangled name. Header-less declarations
+(and POSIX-only includes pruned on Windows) keep the existing mangled target,
+because no prototype is synthesized for them. This does not alter `func_ref`:
+body-less cdecl extern declaration values remain deliberately mangled on that
+path.
 
 #### Tagged Union Emission
 

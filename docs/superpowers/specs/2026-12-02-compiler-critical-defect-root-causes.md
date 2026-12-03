@@ -2029,6 +2029,123 @@ aliases remain a separate pinned/known failure and are not green movers.
   rebaseline, seed rotation, public semantics change, `CIE_FN`-only cast
   workaround, or merge into D26/F4 is authorized.
 
+## H1 — header-declared same-module extern aliases (F4b follow-up)
+
+**Verdict: GO for the bounded target-naming extension.** The shape is the same
+`CIE_FN`/`emitConstInitFnName` target-naming defect as F4b, with one different
+LIR fact: the target is a body-less same-module extern **declaration**
+(`is_extern == 1`, streamed header bit 0), not an extern definition
+(`is_extern == 2`, bit 1). The owning module's `@cInclude` supplies the visible
+C prototype, so a target-only substitution fixes the C. This needs no new
+header/prototype semantics, ABI, or public rule: it reuses the module's existing
+`@cInclude` visibility and changes only the CIE_FN target string. D29, F7, and
+F8 are not touched.
+
+### Investigation baseline
+
+- Pre-task HEAD/base: `fb3a87786b9b2d97209fe7f90c7d00cdd15b6a28`.
+- Before-compiler: `/tmp/cdf_task14c_post/zig1_5_clean`, md5
+  `ced4746723b1ab2a55c6155f320575fc` (post-F8, same source as HEAD).
+- After-compiler: `/tmp/t14a_post/zig1_5_clean`, hop1 md5
+  `090618a4a7cf013b36a59d778ea81a90`; hop2 == hop3 ==
+  `0ed51f64e94ba8cfcdecca276938dc61` (three-hop closure OK, moving point).
+- Scratch probes, generated C, and binaries are under `/tmp/t14a_*`; no durable
+  fixture or gate row existed before this task.
+
+### 1. Shape, generated C, and the exact F4b difference
+
+Durable fixture `repro/compiler_defects/H1_header_declared_extern_alias/main.zig`:
+
+```zig
+@cInclude("<stdlib.h>");
+extern "cdecl" fn abs(x: i32) i32;
+extern "stdcall" fn atoi(s: [*]const u8) i32;
+pub const abs_alias: fn (i32) i32 = abs;
+pub const atoi_alias: extern "stdcall" fn ([*]const u8) i32 = atoi;
+```
+
+The externs have **no same-module body**. The emitted module header already
+contains `#include <stdlib.h>`, so the C compiler sees `int abs(int)` / `int
+atoi(const char*)`. RED target (pre-fix `/tmp/t14a_red/main_4BD38489.c:2-3`):
+
+```c
+zT_D803435F_FP_int_int const zG_4FB6E7B8_abs_alias =
+    (zT_D803435F_FP_int_int)zF_2A48023B_abs;
+zT_BA9CBA38_FS_int_unsigned_cha const zG_1D698A63_atoi_alias =
+    (zT_BA9CBA38_FS_int_unsigned_cha)zF_07744F24_atoi;
+```
+
+GCC fails only on the mangled targets (`'zF_2A48023B_abs' undeclared`,
+`'zF_07744F24_atoi' undeclared`). Copying the emitted C and substituting only
+those two targets with `abs` / `atoi` builds and runs `42`.
+
+| Shape | LIR fact | Visible prototype | Pre-fix target | Outcome |
+|---|---|---|---|---|
+| F4b extern-bodied same-module alias | `is_extern == 2` (bit 1) | same-module definition, original C symbol | mangled `zF_...` | F4b target rule -> `42` |
+| H1 header-declared same-module alias | `is_extern == 1` (bit 0) | owning module `@cInclude` header | mangled `zF_...` | C build FAIL -> target-only change -> `42` |
+| Header-less same-module declaration alias (control) | `is_extern == 1` (bit 0) | none; no prototype synthesized | mangled `zF_...` | stays mangled/FAIL (byte-identical) |
+| Cross header-declared declaration alias (control) | `func_ref` runtime path | target module header | `zT_0 = zF_..._abs;` | pinned `func_ref` path unchanged |
+
+The exact F4b difference is therefore only the streamed extern bit: F4b's
+`constInitHasExternDefinition` requires bit 1, so it never matches this
+declaration. Cross header-declared declaration values do not reach CIE_FN at
+all; they stay on the deliberately mangled `func_ref` runtime path.
+
+### 2. Root, boundary, and frozen fix
+
+The first wrong produced state is again the `emitConstInitFnName` target string.
+The bounded extension is:
+
+1. `moduleHasVisibleCInclude` (the owning module's own direct `@cInclude`,
+   skipping POSIX-only includes on Windows exactly as header emission does) is
+   the explicit declaration-visibility predicate.
+2. `constInitHasVisibleExternDeclaration` matches `name_id` + `module_id` and
+   requires streamed header bit 0, but only when that predicate holds.
+3. `emitConstInitFnName` returns the original interned name for either F4b's
+   extern definition or this visible extern declaration; every other CIE_FN
+   keeps the existing mangled name and cast path.
+
+An import-closure check (`moduleClosureHasCIncludes`) was **rejected**: it is
+true for an unrelated `@cInclude` anywhere in the import graph (for example via
+`std`), which changed a header-less control's target even though no prototype
+was visible. The direct owning-module include check leaves that control
+byte-identical. No prototype is synthesized, no header map is added, and
+`func_ref`/call/cast paths are untouched. No ABI or public rule changes; the
+only new C bytes are the original target spellings for header-visible
+body-less declaration aliases. The stdcall leg goes through the same target
+path with its `FS_...` typedef/cast; on non-Windows targets `Z98_STDCALL` is
+empty, so it is ABI-equivalent to cdecl there.
+
+### 3. Verification and battery (post-fix compiler)
+
+- Focused defect gate: all rows green including `H1 run stdout '42'`; F4b stays
+  `42`, D26 empty, D23 header-covered/header-less, D22, D28 unchanged.
+- Emitted-C comparison before->after: F4b, D26, D23 header-covered/header-less,
+  and the header-less declaration control are byte-identical; only the H1
+  fixture's two target strings change (`zF_2A48023B_abs`->`abs`,
+  `zF_07744F24_atoi`->`atoi`).
+- Corpus: `1286 dirs`, md5 `9363f3e52bc9268fd73b0dfb6e5f44f4`, diff vs Task 0
+  **empty**. Frozen-1124: `1124` lines, md5
+  `74aa4b134b557299dd1b40ab31a7f582`, diff **empty**.
+- `gate_lower_depth.sh` (no baseline and explicit post-F8 baseline): eight pins
+  and cases 6/8/9/10-12 PASS; `LOWER_DEPTH GATE OK`.
+- `verify_stdlib.sh`: `377 PASS / 0 FAIL`, crosscheck `10 PASS / 0 FAIL`;
+  `check_emit_support.sh`: `9/9` byte-identical.
+- All `scripts/compiler/gate_*.sh` rc=0. `verify_upgraded.sh`: `CLOSEOUT OK`.
+- Five runtime goldens exact: gol `fcbf7e7c...` (`TERM=dumb`), lisp
+  `b3d9f897...`, json `8bda3d5a...`, mud server `66c8f0ab...`, mud client
+  `93147d0f...`.
+- Example matrix: all 33 current `examples/z98/*` entries emit byte-identical
+  C/H before->after; 30/33 build under default linux, with the three Windows
+  GUI entries (`gfx_demo`, `z9edit`, `undersanded`) failing only on
+  `windows.h` (their dedicated Windows gates pass).
+- Windows: CRT and no-CRT hello cross-builds `XRUNRC=0`, 9x import gate PASS,
+  `gate_win_compat --exe` OK, `cross_compiler.sh` `COMPILER_PARITY=OK`,
+  `gate_win_prelude_guard` OK.
+- Docs: `sf/docs/tech_docs/08_c89_emission.md` records the header-declared
+  sibling rule. `03_type_resolution.md` is unchanged because this is an
+  emitter target-name fix, not a declaration/type rule change.
+
 ## D28 — zero-length array const initializers
 
 **Verdict: GO for F5, only under the frozen contract below.** Neither the

@@ -63,6 +63,7 @@ F2_exported|repro/compiler_defects/F2_array_transport/exported_array_return.zig|
 F2_extern|repro/compiler_defects/F2_array_transport/extern_array_return.zig|build_fail|declared as function returning an array
 D26|repro/compiler_defects/D26_cross_module_fn_alias/main.zig|run|
 F4b|repro/compiler_defects/F4b_same_module_extern_alias/main.zig|run|42
+H1|repro/compiler_defects/H1_header_declared_extern_alias/main.zig|run|42
 D28|repro/mi_matrix/zero_len_array_init_xmod/main.zig|run_emit|0 | not_contains "{  }"
 TABLE_EOF
 )
