@@ -4641,6 +4641,20 @@ fn semanticAnalyzerInitStructFields(self: *SemanticAnalyzer, node_idx: u32, targ
                         pushExpectedTypeMaybe(self, field_type);
                         var init_type = semanticAnalyzerResolveExpr(self, fi_node.child_0);
                         popExpectedType(self);
+                        // D24 (F3): mirror the module D12 rule at the field
+                        // boundary. The tuple resolver now propagates the
+                        // declared element expectation to anonymous children,
+                        // but the resolved root type is still a tuple; rewrite
+                        // it (recursively for nested array rows) to the declared
+                        // field array so lowering takes the element-wise array
+                        // path. A recorded coercion wins, as at module scope.
+                        if (field_type != @intCast(u32, 0) and
+                            @intCast(usize, field_type) < self.registry.types_len and
+                            self.registry.types_items[@intCast(usize, field_type)].kind == type_mod.TypeKind.array_type) {
+                            if (coercion_mod.coercionTableGet(self.coercion_table, fi_node.child_0) == null) {
+                                semanticAnalyzerTypeArrayLiteralTree(self, fi_node.child_0, field_type);
+                            }
+                        }
                         semanticAnalyzerCoerceFieldInit(self, fi_node.child_0, init_type, field_type);
                     }
                     break;
@@ -7047,9 +7061,21 @@ pub fn semanticAnalyzerResolveStmtIter(self: *SemanticAnalyzer, root_node: u32) 
                         _ = diag_mod.diagnosticCollectorAdd(self.diag, @intCast(u8, 0), @intCast(u16, 3000), self.source_file_id, vsp, vep, vv_msg);
                     }
                 }
+                // D12 (Phase 3.5): a declared local array's untyped `.{}`
+                // initializer resolves as a tuple because the expected-type
+                // stack does not rewrite it; type it as the declared array with
+                // the recursive helper so lowering takes the element-wise array
+                // path at every nested level. Non-array and recorded-coercion
+                // behavior is unchanged.
                 var ct_entry = coercion_mod.coercionTableGet(self.coercion_table, node.child_1);
                 if (ct_entry == null) {
-                    rtt_mod.resolvedTypeTableSet(self.type_table, node.child_1, decl_type);
+                    if (decl_type != @intCast(u32, type_mod.TYPE_UNDEFINED) and
+                        @intCast(usize, decl_type) < self.registry.types_len and
+                        self.registry.types_items[@intCast(usize, decl_type)].kind == type_mod.TypeKind.array_type) {
+                        semanticAnalyzerTypeArrayLiteralTree(self, node.child_1, decl_type);
+                    } else {
+                        rtt_mod.resolvedTypeTableSet(self.type_table, node.child_1, decl_type);
+                    }
                 }
             }
             // Task 2c-F (variant (e)): record a function-local `const` so a
@@ -7589,12 +7615,31 @@ fn semanticAnalyzerResolveTupleLiteral(self: *SemanticAnalyzer, node_idx: u32) u
     //     `__module_init` materialises `b` before `g`. No diagnostic is emitted
     //     here — the only unresolvable shape (a dependency cycle) is rejected
     //     by the init orderer.
+    // D24 (F3): a known array expectation supplies the element type for every
+    // tuple child, so an untyped `.{}` literal under a declared `[N]T`
+    // expectation resolves its elements (including anonymous aggregates) as
+    // `T`. Ordinary tuple inference and non-array expectations are unchanged.
+    var tuple_elem_expected: u32 = @intCast(u32, 0);
+    if (topExpectedTypeKind(self) == EXPECTED_KIND_KNOWN) {
+        var tuple_exp = topExpectedTypeId(self);
+        if (@intCast(usize, tuple_exp) < self.registry.types_len and
+            self.registry.types_items[@intCast(usize, tuple_exp)].kind == type_mod.TypeKind.array_type) {
+            tuple_elem_expected = self.registry.array_items[@intCast(usize, self.registry.types_items[@intCast(usize, tuple_exp)].payload_idx)].elem;
+        }
+    }
     var tmp_raw = alloc_mod.sandAlloc(self.registry.types_alloc, @intCast(usize, 4) * ec_n, @intCast(usize, 4)) catch unreachable;
     var tmp = @ptrCast([*]u32, tmp_raw);
     var i: usize = @intCast(usize, 0);
     while (i < ec_n) : (i += @intCast(usize, 1)) {
         var elem_idx = ast_mod.astStoreNodeExtraChildAt(self.store, node_idx, @intCast(u32, i));
-        var elem_tid = semanticAnalyzerResolveExpr(self, elem_idx);
+        var elem_tid: u32 = @intCast(u32, 0);
+        if (tuple_elem_expected != @intCast(u32, 0)) {
+            pushExpectedTypeMaybe(self, tuple_elem_expected);
+            elem_tid = semanticAnalyzerResolveExpr(self, elem_idx);
+            popExpectedType(self);
+        } else {
+            elem_tid = semanticAnalyzerResolveExpr(self, elem_idx);
+        }
         // FB2 (Volume II inferred-tuple-element typing family): type the
         // element by what it is, not by the FB fallbacks.
         //
@@ -7928,7 +7973,7 @@ pub fn semanticAnalyzerResolveModuleVarDecl(self: *SemanticAnalyzer, decl_idx: u
         }
     }
     // D12 (Phase 3.5): mirror the function-local var-decl rule at
-    // `:6681-6685`. A module-scope untyped array literal (`.{ ... }`) is
+    // `:7064-7079`. A module-scope untyped array literal (`.{ ... }`) is
     // resolved as a tuple because the expected-type stack does not rewrite it;
     // without this rule lowering materialises a tuple temp and the global
     // store emits an illegal whole-array C assignment. When no coercion was

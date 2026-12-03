@@ -613,7 +613,7 @@ Every `LirInst` variant handled in `emitInst`:
 | `.label` | (nothing — waits for block label) |
 | `.decl_local` | Emitted by hoisting pass in emitFunctionBody |
 | `.assign` | `dst = src;` (array: shared dispatcher — scalar-element loop, or destination-sized byte loop when the element is itself an array; dead name → `(void)src;`) |
-| `.assign_field` | `base.field = src;` (struct/union/packed_union/ptr/slice/tagged_union) |
+| `.assign_field` | `base.field = src;` for scalars (struct/union/packed_union/ptr/slice/tagged_union). When the field is an array and the source temp has the same array type, the existing same-array copy runs (scalar-element loop, or destination-sized byte loop for nested array elements). A source/field type mismatch falls back to the residual scalar zero-fill. A valid untyped declared-array field literal reaches the matching copy (D24/F3), not the fallback. |
 | `.assign_index` | `base[idx] = src;` or `(*base)[idx] = src;` |
 | `.jump` | `goto z_bb_<id>;` |
 | `.branch` | `if (cond) goto z_bb_<then>; else goto z_bb_<else>;` |
@@ -966,7 +966,7 @@ Resolves field access for `.assign_field`:
 | `slice_type` | `.ptr` (field 0), `.len` (field 1), `.f_<N>` (N>1) |
 | `tagged_union_type` | `.tag` (field 0), `.payload.<variant-name>._<sub>` or `.payload` (field 1) |
 | `ptr_type`/`many_ptr_type` → `struct_type` | `->field` |
-| `struct_type` | `.field` (with array copy: `{ ... while(_j < len) { base.field[_j] = src[_j]; _j++; } }`) |
+| `struct_type` | `.field`; when the field is an array and the source temp has the same array type, copy the complete array (`{ ... while(_j < len) { base.field[_j] = src[_j]; _j++; } }`, or the destination-sized byte loop when elements are themselves arrays). A mismatched source skips the copy and runs the residual scalar zero-fill; D24/F3's declared-array field literal reaches the matching copy instead. |
 | `union_type` / `packed_union_type` | `.field` — the base-type dispatch gained a `union_type` branch mirroring the `struct_type` branch but scanning `un_items[payload_idx].fields_start` + `fe_items` for `field_id` (same array-copy handling). A union-typed base now emits `.member_name` like `store_field`'s ptr-base `->` emitter instead of falling through to the numeric fallback. Regression guard: `union_literal_nested_xmod`. |
 | unknown | `.f_<field_id>` (numeric fallback) |
 

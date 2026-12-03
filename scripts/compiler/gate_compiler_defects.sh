@@ -42,7 +42,7 @@ D73_chain|repro/mi_matrix/known_excluded/nested_agg_write_ok/sibling_nested_chai
 D73_chain_nonzero|repro/mi_matrix/known_excluded/nested_agg_write_ok/sibling_nested_chain_nonzero.zig|run|7 9
 D22|repro/compiler_defects/D22_owc_bare_fnptr/main.zig|run|5
 D23|repro/compiler_defects/D23_mingw_fnptr_cast/main.zig|emit_contains|FS_
-D24|repro/compiler_defects/D24_untyped_nested_array_literal/main.zig|build_fail|incompatible types
+D24|repro/compiler_defects/D24_untyped_nested_array_literal/main.zig|run|3
 D25|repro/compiler_defects/D25_fixed_array_return/main.zig|run|2 6
 F2_collision|repro/compiler_defects/F2_array_transport/array_result_name_collision.zig|run|5 6 7
 F2_exported|repro/compiler_defects/F2_array_transport/exported_array_return.zig|build_fail|declared as function returning an array
