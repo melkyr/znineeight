@@ -518,9 +518,19 @@ generated aggregate printer).
   `void` plus a first `Arr_<elem>_<len> *zT_array_result` parameter, then all user parameters.
   Eligibility is exactly internal, non-extern, non-export plain `array_type` returns. Optional
   array returns keep the optional-struct-by-value signature (copy-only payload transport), and
-  actual extern declarations / exported array returns are outside this mapping. The same
+  actual extern declarations / exported array returns are outside this mapping and fail closed:
+  the C compiler rejects the emitted array-returning prototype ("declared as function returning
+  an array"), so covering either shape requires a separate public C ABI ruling. The same
   predicate and shape are used by forward declarations, fn-pointer typedefs, direct/indirect
   calls, and same-type tail calls.
+- **Hidden-result spelling and suffix bounds:** the hidden parameter is the fixed spelling
+  `zT_array_result`. It cannot collide with a user parameter or local because
+  `nameManglerMintRaw` treats every source identifier beginning `zT_` as runtime-reserved and
+  remangles it (a user parameter named `zT_array_result` emits as `z_zT_array_result`); the
+  probe `repro/compiler_defects/F2_array_transport/array_result_name_collision.zig` pins that
+  behavior. Optional `.value` suffix composition (`appendOptionalValueSuffix`) reserves the six
+  suffix bytes before copying the source spelling and bounds both writes, so it never writes at
+  or past the destination buffer; current short `zT_*` spellings are unchanged.
 
 #### emitHoistedDecls
 
@@ -871,7 +881,9 @@ Emits `return-type fn-name(param-types...);` — same mangling and calling conve
 signature but without param names. For an eligible internal, non-extern, non-export plain
 fixed-array return the declaration is `void fn-name(Arr_<elem>_<len> *, ...);`, matching the
 definition and fn-pointer typedef. Optional array returns keep the optional-struct-by-value
-signature and use no hidden parameter.
+signature and use no hidden parameter. Actual extern declarations and exported fixed-array
+returns stay outside this mapping and fail closed at the C build ("declared as function
+returning an array") until a separate public C ABI ruling.
 
 ### 1.13 emitBaseIdxAccess
 

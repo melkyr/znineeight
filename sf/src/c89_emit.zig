@@ -5201,10 +5201,10 @@ fn tempTypeIsArray(emitter: *C89Emitter, temp_id: u32) u8 {
 
 fn appendOptionalValueSuffix(buf: []u8, src: []const u8) []const u8 {
     var n: usize = 0;
-    while (n < src.len and n + @intCast(usize, 6) <= buf.len) : (n += 1) { buf[n] = src[n]; }
+    while (n < src.len and n + @intCast(usize, 6) < buf.len) : (n += 1) { buf[n] = src[n]; }
     var suf: []const u8 = ".value";
     var si: usize = 0;
-    while (si < suf.len) : (si += 1) { buf[n] = suf[si]; n += 1; }
+    while (si < suf.len and n < buf.len) : (si += 1) { buf[n] = suf[si]; n += 1; }
     return buf[0..n];
 }
 

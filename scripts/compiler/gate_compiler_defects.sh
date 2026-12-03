@@ -44,6 +44,9 @@ D22|repro/compiler_defects/D22_owc_bare_fnptr/main.zig|run|5
 D23|repro/compiler_defects/D23_mingw_fnptr_cast/main.zig|emit_contains|FS_
 D24|repro/compiler_defects/D24_untyped_nested_array_literal/main.zig|build_fail|incompatible types
 D25|repro/compiler_defects/D25_fixed_array_return/main.zig|run|2 6
+F2_collision|repro/compiler_defects/F2_array_transport/array_result_name_collision.zig|run|5 6 7
+F2_exported|repro/compiler_defects/F2_array_transport/exported_array_return.zig|build_fail|declared as function returning an array
+F2_extern|repro/compiler_defects/F2_array_transport/extern_array_return.zig|build_fail|declared as function returning an array
 D26|repro/compiler_defects/D26_cross_module_fn_alias/main.zig|build_fail|expected ';'
 D28|repro/mi_matrix/zero_len_array_init_xmod/main.zig|run_emit|0 | contains "{  }"
 TABLE_EOF
