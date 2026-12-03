@@ -3191,3 +3191,74 @@ operator gate and is not claimed here.
   run evidence before D23 closeout. No scalar-alias-only workaround, blanket
   direct call, fixture special case, second prototype, or control-flow/GCC-flag
   chase is authorized.
+
+## Preflight feasibility audit for the frozen F contracts (Task 7b)
+
+Audit HEAD: `9c9ca9ac491686f44ffdca541c6832fc0d84f696`. Compiler used for
+scratch proofs: `/tmp/cdf_base/zig1_5_clean`, md5
+`a2fc81055dc1cb7a67099fe3934d22ee` (the same seed fixed point used by I1-I7).
+All probes were emitted or copied under `/tmp/f_audit/`; no product source,
+fixture, gate, seed, or contract text was changed. Line numbers below are
+current-source anchors at this audit HEAD; the frozen prose above uses older
+anchors for the same symbols and rules.
+
+No contract was found to be unreachable or contradicted by current source. The
+audit verdict is GO for every contract, subject to the risks already frozen in
+each contract section.
+
+| Contract | Edit point (current source) | Source/probe evidence | GO/NO-GO | Risk |
+|---|---|---|---|---|
+| F1 | `sf/src/lower.zig`: `lowerAssignLValue` D5 arm `:6616-6633`; `lowerLValueAddr` index arm `:5888-5908`; `lowerIndexElemAddr` `:5820-5885`; `d5IndexAssignArrayType` `:6814-6854`; `d5BaseChainHasIndex` `:6916-6929`; `tempTypeIsPtrToArray` `:5713-5730` | `load_index{decay=1}` already emits `&(*base)[idx]` for the explicit `*[4]i32` control. Scratch store `items_ptr[0].arr[i].val = 7` reaches the base-override path (`zT_10 = &zT_9->arr; zT_11 = zT_10 + i`), and scratch address-of `&items[0].arr[1]` reaches the same override path (`zT_6 = zT_4 + zT_5`). Durable `s.exp.hold[i]` still emits the by-value `zT_8 = s->exp; zT_9 = (int*)zT_8.hold`. The two gates and the forced `load_index` selection are therefore reachable from both store and address-of. | GO | A broad nested-field predicate can move D5/D7.3; the force mode and indexed-base selection must stay limited to the frozen conditions. The doc's older inline line anchors are offset, but the named mechanisms are present. |
+| F2 | `sf/src/c89_emit.zig` only: copy dispatcher beside `emitArrayCopyLoop` `:5029` / `emitArrayByteCopyLoop` `:5052`; `emitFunctionSignature` `:2153`; `emitFunctionForwardDecl` `:2186`; `emitFnPtrType` `:1812`; `.ret` `:7673`; `.ret_void` `:7459`; `.call_direct` `:8460`; indirect `.call` `:8419`; `.tail_call` `:8604`; `.assign` `:7487`; `.wrap_optional` `:8736`; `.unwrap_optional` `:9143`; `.unwrap_optional_checked` `:9158`; `emitOptionalType` `:1974` stays unchanged | Durable D25 still emits an array return type, `return out`, and a call assignment; durable D17 still emits `zT_30.value = parts` and `parts = result.value`. The existing out-param control emits `void costRow(Arr *out)` and the caller passes `&row`; it built and printed `2 6`. The existing `.assign` path already emits array element loops and nested byte copies, so one copy dispatcher plus one hidden-result ABI rule covers the listed surfaces without a lowering edit. | GO | Result-temp preservation across DCE/expression nesting and consistency of definitions, forward declarations, fn-pointer typedefs, direct/indirect calls, and tail calls. The GO keeps the already-proven internal/non-extern/non-export export boundary. |
+| F3 | `sf/src/semantic_analyzer.zig`: `semanticAnalyzerResolveTupleLiteral` `:7573-7669` (element expectation around the existing child resolve at `:7595-7598`); `semanticAnalyzerInitStructFields` `:4628-4654` (D12 call after `:4643`, before the coercion tail); local var tail `:7050-7053`; `semanticAnalyzerTypeArrayLiteralTree` `:7806-7821`; module D12 site `:7930-7941` stays unchanged | Durable D24 untyped emits a tuple temp (`zT_4._0...`) and the scalar zero-fill (`zT_1.cost[_j] = 0`); its typed control emits an array temp, per-element stores, and a `sizeof` byte copy, then prints `3`. The D12 helper is recursive over nested array rows. The three semantic sites are distinct and reachable. | GO | Preserve tuple fixpoint/idempotence and anonymous-element handling; add no coercion. String-literal to slice elements remain a separate known failure and `array_of_slices_literal_xmod` must stay FAIL. |
+| F4 | `sf/src/semantic_analyzer.zig`: `semanticAnalyzerResolveModuleVarDecl` `:7823-7943`, insert the unannotated module-const `fn_type` wrap immediately before `return it` at `:7943`; use `typeRegistryMarkFnPtrUsed` `sf/src/type_registry.zig:1072` and `typeRegistryGetOrCreatePtr` `:739`; `front_resolution.zig:116-156` persists the returned type without change | Scratch annotated same-module `const add_alias: fn(i32,i32)i32 = add` emits a real `FP_` typedef and static initializer and ran with `5`. Scratch unannotated `const add_alias = add` keeps the bare `FN_` guard with no body and fails C. Function symbols and member expressions remain bare; the declaration-only wrap+mark is reachable before front-resolution persistence. | GO | Restrict to unannotated module `const` whose initializer resolves to bare `fn_type`; do not rewrite the initializer RTT, function symbol, annotation, or member resolver. Mark the pointee, not the pointer wrapper; repeated fixpoint passes must stay idempotent. |
+| F4b | `sf/src/c89_emit.zig`: `emitConstInitFnName` `:2716-2719` plus a module-qualified extern-definition lookup over the 13-byte fn header already read by `ensureExternDefinitionSet` `:2090-2113` (`name_id` `hdr[0..4]`, `module_id` `hdr[4..8]`, `is_extern` `hdr[12] & 2`); CIE_FN caller `:2903-2914` keeps its existing cast | Scratch same-module `extern "cdecl" fn add(...) { ... }` with `const add_alias: fn(i32,i32)i32 = add` emits `(FP_int_int_int)zF_3B391274_add` while the definition is `int add(...)`; the C build fails only with `'zF_3B391274_add' undeclared`. Copying the generated source and changing only that target to `add` builds and runs `5`. `lir_stream.zig:113-117` writes `name_id`, `module_id`, then `is_extern`; `lower.zig:15296-15302` writes `is_extern = 2` for a body-carrying extern definition. | GO | Requires F4 for the unannotated cdecl shape; annotated shapes already have the correct pointer type. The lookup must be module-qualified, must require the extern-definition bit, and must not change `func_ref`, header-declared extern declarations (`is_extern == 1`), or D22/D23 call/cast paths. Cross unannotated post-F4 success remains predicted, not measured. |
+| F5 | `sf/src/c89_emit.zig`: factor the existing type-directed zero in the `CIE_ZERO` arm `:2745-2767`; use it in the array arm of `emitConstInitAgg` `:2926-2931` when `ap.length == 0`; keep `emitArrayType`'s zero-to-one clamp at `:1745`; no `const_init_eval.zig` edit | Durable D28 currently emits `typedef Row Arr_Row[1]` and `= {  }`, builds, and prints `0`. The existing `CIE_ZERO` spelling already supplies `0` for scalars and `{ 0 }` for aggregates; the array arm reaches that same type-directed decision with `ap.elem`. | GO | Only zero-length const arrays may gain the placeholder zero; all nonzero `CIE_ZERO` callers and `[1]` typedef/copy/storage behavior must stay byte-identical. OWC 1.9 operator evidence remains a later gate. |
+| F6 | `sf/src/c89_emit.zig`: add the cdecl else arm to `emitFnPtrType` `:1812-1823`; add `Z98_CDECL` to `emitZigCompatHSupport` `sf/src/emit_support.zig:90-96` and the canonical `sf/src/include/zig_compat.h:73-79`; leave the `Z98_STDCALL` branch unchanged | Current `emitFnPtrType` writes only `Z98_STDCALL` and has no else, and the support header defines only `Z98_STDCALL`. The frozen `Z98_CDECL` macro from §8 was compiled by scratch `gcc -m32 -std=c89 -pedantic-errors` and `i686-w64-mingw32-gcc` (both rc 0), and the host program ran with rc 0. | GO | Bare/cdecl fn-pointer typedefs gain the token by design, so the eight dump pins and support header are expected movers; no other pin/golden/corpus movement is authorized. OWC 1.9/Win98 remains the operator gate. |
+| F7 | `sf/src/c89_emit.zig`: `emitCalleeExpr` `:2055-2076`; call sites `.call_direct` `:8460`, `.tail_call` `:8604`, optional/error wrappers `:8496-8588`; keep `func_ref` `:9204-9225` on its cast path; add a named-header helper beside `moduleClosureHasCIncludes` `:2254-2289` using the module registry's `c_includes`/import closure and `target_is_windows` (`:2637`, `:3162`); `emitExternDeclFor` `:2217-2251` and the coarse helper stay unchanged | `emitCalleeExpr` currently receives only `fn_type_id` and `name`; the call sites already have `module_id`, `is_extern`, `name_id`, and `fn_type_id`. `moduleClosureHasCIncludes` proves include-closure data is available but is intentionally too coarse. The durable D23 header-less call emits the `((FS_...)CreateFileA)` cast; the I7 scratch header-covered probe keeps the cast even with the prelude visible, confirming the selection is at this boundary. | GO | The per-symbol header map and prelude-provider set must be exact; unmapped/header-less calls keep the cast. Windows-target-only, no Linux pin/non-Windows movement, and P4/GCC 3.4.2 acceptance remains an operator gate. |
+
+### Contract ownership boundaries
+
+- F4 (D26) owns the unannotated module-const semantic declaration type
+  (`fn_type` to marked `*fn`). F4b owns only the const-init CIE_FN target
+  spelling for an extern **definition** (`is_extern == 2`). F4 must land first;
+  F4b must not reimplement the wrap/mark, and F4 must not claim extern-alias
+  closure.
+- The header-declared extern **declaration** follow-up is distinct from all
+  three adjacent contracts. It is the same target-name symptom but requires a
+  body-less extern declaration predicate plus header/prototype visibility and
+  an extern-declaration naming policy. F4b's `is_extern == 2` predicate does not
+  cover it; F6/D22 changes only the fn-pointer typedef convention token; F7/D23
+  changes only call-site direct-call selection when the real header is visible.
+  Cross header-declared declaration values remain on the pinned mangled
+  `func_ref` path. Joining it to F4b requires an explicit ruling.
+- F6/D22 and F7/D23 share `c89_emit.zig` only. F6 is the bare/cdecl typedef
+  spelling; F7 is extern-call selection. Neither changes CIE_FN target naming,
+  `func_ref` value naming, or the other's predicate.
+
+### Scratch proof summary
+
+- F1: emitted `/tmp/f_audit/f1/{fail,control,store_override,override_addr}`;
+  the failing store emitted the by-value `Exp` temporary; the explicit
+  `*[4]i32` control emitted `&(*a)[i]`; the store and address-of override
+  scratch shapes reached the `base_override` branch. The override shapes
+  currently take the `BIN_ADD` hazard that F1 step 4 corrects; this is the
+  expected pre-fix state, not a new defect.
+- F2: emitted the durable D17/D25 sources and a scratch out-param control under
+  `/tmp/f_audit/f2/control`; the control emitted `void costRow(Arr *out)` plus
+  `costRow(&row)` and ran `2 6`.
+- F3: emitted the durable D24 untyped and typed controls; only the typed control
+  used the array temp plus byte copy.
+- F4/F4b: emitted annotated and unannotated same-module aliases; the annotated
+  alias had the `FP_` typedef/body and ran `5`; the unannotated alias kept the
+  empty `FN_` guard and failed. The same-module extern-bodied annotated alias
+  failed only on the mangled target; a copy with only that target changed to
+  the original name built and ran `5`.
+- F5: emitted the durable D28 fixture and confirmed the `[1]` typedef and
+  `= {  }` initializer at baseline.
+- F6: compiled the frozen `Z98_CDECL` candidate under host GCC and mingw C89;
+  both RC 0 and the host program ran successfully.
+- F7: source-level mapping only; the existing I7 header-less and
+  header-covered emissions confirm the call-site decision point, and the
+  module registry exposes the needed include closure for the new named-header
+  predicate.
