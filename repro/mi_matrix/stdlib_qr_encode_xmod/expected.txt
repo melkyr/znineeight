@@ -1,0 +1,13 @@
+golden hello version 1 size 21 mask 0 fmt 77c4
+golden url version 1 size 21 mask 0 fmt 77c4
+golden probe version 2 size 25 mask 2 fmt 7daa
+golden fox version 3 size 29 mask 5 fmt 6318
+golden len53 version 3 size 29 mask 0 fmt 77c4
+render hello cells 29 mono 58
+accept53 ok
+reject54 TooLong
+penalty rule1 3
+penalty rule2 3
+penalty rule3 40
+penalty rule4 10
+qr ok

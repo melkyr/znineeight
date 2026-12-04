@@ -48,7 +48,7 @@ canonical, MSVC 6 `/MT`, MinGW CRT) with the Linux artifacts. It rolls up the v1
 the z9play/z9torr optimizations, example idiom modernization, and the portable switch /
 negative-case / enum emission fixes. The **self-hosted milestone is complete**: `zig1`
 compiles itself, the compilation is **deterministic to a fixed point** (current self-compile
-binary md5 `9b0f17fb245692bd4a93bc8008d4ef7c`; committed seed **v156**,
+binary md5 `9b0f17fb245692bd4a93bc8008d4ef7c`; committed seed **v158**,
 `release/seed/zig1-seed.tgz`; the fixed point moved from v141 `cf68f192…` by the Phase 3.1
 Task 1/7 compiler-source changes, v142-v145 retained `cd8d283b…`, the Phase 3.5 defect
 closure moved it to `de5e99b6…`, the final expected-type fix moved it to
@@ -60,14 +60,17 @@ paint/present rotation updated the `lib/` payload to 69 std files, the v153
 stdlib paint/present non-565 GDI fix rotation kept that fixed point unchanged,
 the provisional v154 compiler critical-defect fixes rotation (D17/D18/D22/D23/
 D24/D25/D26/D28; F1–F8, F4b, and H/Task 14a) moved it to `0ed51f64…`, the
-v155 F9 array-value generalization rotation moved it to `edaa9547…`, and the
-v156 F10 D31/F11b quality-remediation rotation moved it to `9b0f17fb…`), the
+v155 F9 array-value generalization rotation moved it to `edaa9547…`, the
+v156 F10 D31/F11b quality-remediation rotation moved it to `9b0f17fb…`, the
+v157 M1 trusted-base stdlib rotation kept it at `9b0f17fb…` with a 76-file
+`lib/` payload, and the v158 T2-1 `std_sntp` fix rotation kept it at
+`9b0f17fb…` with the same 76-file `lib/` payload), the
 4-program emission gate values moved only by F6's explicit `Z98_CDECL` token
 (see [Determinism](#determinism)), and the maintained
-example matrix is **29/29** dump/gcc/link.
+example matrix is **30/30** dump/gcc/link.
 The mi_matrix corpus at `-s0` is enumerated by the canonical generator
 [`scripts/corpus/list_corpus_dirs.sh`](scripts/corpus/list_corpus_dirs.sh). The
-current v156 remeasurement is
+historical v156 remeasurement is
 1306 dirs = 1118 OK / 62 GREEN /
 126 FAIL / 0 ICE / 0 CRASH, class md5 `528bdbe99f1d47abc2dbd1f5df0ea978`,
 with goldens 5/5 and stdlib 377/0 + crosscheck 10/10. The historical Phase 4 P2
@@ -221,13 +224,20 @@ C89** and rebuild **byte-identical binaries** — the self-compile fixed point i
 
 - **Current self-compile fixed point:** self-compiled `zig1` binary md5
   `9b0f17fb245692bd4a93bc8008d4ef7c` (48 module `.c` + 49 module `.h`,
-  13,103,893 bytes, 0 `error[`, 0 PANIC; a rebuild from the committed v156
+  13,103,893 bytes, 0 `error[`, 0 PANIC; a rebuild from the committed v158
   archive is hop1 == hop2 == `9b0f17fb245692bd4a93bc8008d4ef7c`), committed
-  seed **v156** (`release/seed/zig1-seed.tgz`, archive md5
-  `8657d76cb216583e6560964e983b734a`; Win9x zip md5
-  `39d690084591fefa771efed6b52baee0`; `lib/manifest.md5` md5
-  `aca9e7cd3938ac6994a979c68d4e5f95`, 69 std files). v156 is the F10 D31 /
-  F11b quality-remediation rotation: the shared array-copy sink transport now
+  seed **v158** (`release/seed/zig1-seed.tgz`, archive md5
+  `e8906dddd3bc35d3c0fb2be84a227672`; Win9x zip md5
+  `4241c516fe97666217b9856be8dff83c`; `lib/manifest.md5` md5
+  `e961f942d6cf6595ae399ea08a2f097f`, 76 std files). v158 is the T2-1
+  `std_sntp` budget-elapsed fix rotation: it packages the same compiler (fixed
+  point stays `9b0f17fb…`) with the same 76-file std set. v157 (now superseded)
+  was the M1 trusted-base stdlib rotation: it packaged the v156 compiler
+  unchanged (fixed point stays `9b0f17fb…`) with the expanded std set
+  (`std_time` extensions, `std_sntp`, `std_state`, `std_time_sync`,
+  `std_rootca`/`std_rootca_data`, `std_qr`, `std_bmp`). The underlying v156
+  compiler is the F10 D31 / F11b
+  quality-remediation rotation: the shared array-copy sink transport now
   covers C-adjusted parameters, indexed/field/global rows, pointer and
   pointer-to-array destinations, tagged/untagged union payloads, and the
   Z98-only async row source; F11b adds one shared `resolveFieldDesignator`, one
@@ -331,7 +341,7 @@ Analyzer
 warnings remain on stderr and do not contaminate the stdout hash; the
 runtime goldens remain byte-identical. Corpus/golden
 summary: the corpus universe is enumerated by
-`scripts/corpus/list_corpus_dirs.sh`; the current v156 remeasurement is
+`scripts/corpus/list_corpus_dirs.sh`; the historical v156 remeasurement is
 1306 dirs = 1118 OK / 62 GREEN / 126 FAIL / 0 ICE / 0 CRASH (class md5
 `528bdbe99f1d47abc2dbd1f5df0ea978`). The historical Phase 4 P2 measurement
 with the v147 compiler was 1279 dirs = 1093 OK / 63 GREEN / 123 FAIL / 0 ICE /
@@ -346,7 +356,7 @@ prong-type diagnostic makes the classifier's green-guard rule fire). The
 current v156 frozen-1124 subset is 1124 entries, md5
 `74aa4b134b557299dd1b40ab31a7f582` (950 OK / 58 GREEN / 116 FAIL; zero
 movers).
-Goldens 5/5; example matrix 29/29; stdlib 377/0 + crosscheck 10/10.
+Goldens 5/5; example matrix 30/30; stdlib 384/0 + crosscheck 10/10.
 
 ## Build Machine & Toolchain
 > AMD Ryzen 7 7700X 8-core/16-thread up to ~5.58 GHz, 32 GB RAM, Debian; gcc/g++ 12.2.0;
@@ -373,7 +383,7 @@ direct calls work.
 Use **modern `i686-w64-mingw32-gcc`** or **OpenWatcom** for a working build.
 The planned emitter fix is to emit a direct call when the call site has the
 platform header (`std_os_prelude.h`/`<windows.h>`) and keep the stdcall cast
-for header-less externs. See `examples/torrent_example_defects.md` D23 and
+for header-less externs. See `examples/compiler_defects.md` D23 and
 `examples/z98/z9gb/KNOWN_GAPS.md` §9.
 
 ## RAM & Wall-Clock Comparison
@@ -589,7 +599,7 @@ over) and pool 18,871K (18.4 MB; +2.4 MB over).
 ## Minimum Requirements
 | Requirement | Linux | Windows 9x |
 |---|---|---|
-| **RUNNING `zig1`** (compiling a program with a released binary) | `zig1` binary + the 69-file `lib/` std set next to it (auto-discovered; current v156 seed); **~21 MB peak RSS at `-s0 -ffast` at v156** (Task 24b: 21,516 KiB / 21.0 MB; `pool` 20,358K / 19.9 MB; historical v135: D-safe 20,716 kB / 20.2 MB, D-fast 20,100 kB / 19.6 MB, spill `-s0` pool 18,677K / 18.2 MB); the <16 MB goal is not met | `zig1_w32.exe` + the std set on the search path (`-I <lib>`; win has no exe-relative auto-discovery); **runtime not measured** — Wine is evidence only |
+| **RUNNING `zig1`** (compiling a program with a released binary) | `zig1` binary + the 76-file `lib/` std set next to it (auto-discovered; current v158 seed); **~21 MB peak RSS at `-s0 -ffast` at v156** (Task 24b: 21,516 KiB / 21.0 MB; `pool` 20,358K / 19.9 MB; historical v135: D-safe 20,716 kB / 20.2 MB, D-fast 20,100 kB / 19.6 MB, spill `-s0` pool 18,677K / 18.2 MB); the <16 MB goal is not met | `zig1_w32.exe` + the std set on the search path (`-I <lib>`; win has no exe-relative auto-discovery); **runtime not measured** — Wine is evidence only |
 | **BUILDING the compiler from source** | gcc (C89) for the emitted C — gcc backend **~177 MB** peak (Row E, 181,564 kB); rebuild from the committed seed (no zig0) | the three Windows compilers: `zig1_w32.exe` (OpenWatcom static CLIB, canonical), `zig1_w32_msvc.exe` (MSVC 6 `/MT`), and `z98_mingw_crt_w32.exe` (MinGW CRT, requires `msvcrt.dll`); built from the release seed zip (v135 for 0.21.2); cross-compile not measured here |
 
 > **At v156, Linux `zig1` self-compiles at ~21 MB peak RSS / ~19.9 MB pool at `-s0` (Task
@@ -634,7 +644,7 @@ Two workflows: run a released binary, or build `zig1` from the source archive.
 **Build `zig1` from source** — download the release source archive **`zig1_src.tgz`** (linux) or
 **`zig1_src.zip`** (win9x-unpackable). It contains the full compiler source tree (`sf/src/*.zig` +
 `sf/src/include/`), a `RELEASE_README.txt` with the exact where/how build commands, and a
-`lib/` std payload. The current repo seed is **v156** with **69** std files; the historical
+`lib/` std payload. The current repo seed is **v158** with **76** std files; the historical
 0.21.2 release source archive carried 51. This source is a Zig-subset program, **not** directly compilable by a C toolchain: the
 seed model is the only rebuild path — rebuild it from the committed seed
 `release/seed/zig1-seed.tgz` with only `gcc` via
@@ -654,14 +664,14 @@ sh out/build_target.sh          # or: ./out/build_target.sh after the first run
 objects, so no repo include path and no hand-listed runtime trio are needed. `--dump-c89` is now a
 **debug alias**: on its own it writes a single C file to stdout; with `-o <dir>` it writes
 per-module `.c`/`.h` files.
-(For the current repo seed, install the **69-file `lib/`** — `std.zig` plus 68 `std_*.zig` —
+(For the current repo seed, install the **76-file `lib/`** — `std.zig` plus 75 `std_*.zig` —
 next to the `zig1` binary in a `lib/` dir for `@import("std")`; the historical 0.21.2 release
 shipped 51 files. Windows users pass `-I <lib>` explicitly.)
 The authoritative, always-verified command set lives in [docs/sf/QUICK_REF.md](docs/sf/QUICK_REF.md);
 the build script is `scripts/seed/build_from_seed.sh`. Release binaries (`zig1_linux32` /
 `zig1_w32.exe`) ship with a sibling `lib/` and `MANIFEST.txt` (md5/sha256/sizes).
 
-**Historical release artifacts (0.21.2, seed v135; separate from the current v156/69-file repo seed — see [Determinism](#determinism))** — `zig1_linux32` (md5 `cf68f192900e7f6618c11e1712b74b3a`, the v135
+**Historical release artifacts (0.21.2, seed v135; separate from the current v158/76-file repo seed — see [Determinism](#determinism))** — `zig1_linux32` (md5 `cf68f192900e7f6618c11e1712b74b3a`, the v135
 fixed point); `zig1_w32.exe` (OpenWatcom static CLIB, md5 `3e944a2c4d4842422ff9108d534a9f42`);
 `zig1_w32_msvc.exe` (MSVC 6 `/MT`, md5 `1141ecbf15e720da955b0434eeb8624d`); `z98_mingw_crt_w32.exe`
 (MinGW CRT, md5 `f08ddae7fc7924e7a372174c437ed380`; requires `msvcrt.dll`);
@@ -702,7 +712,7 @@ Runtime safety defaults to `-fsafe`. The compiler self-build passes `-ffast`, so
 - **Corpus gate**: the corpus universe is listed by `scripts/corpus/list_corpus_dirs.sh`
   (manifest `repro/mi_matrix/EXPECTED_FAIL.md`, v296) — run `zig1 --dump-c89` + gcc `-c` per dir,
   classified OK/FAIL/GREEN per the QUICK_REF classifier. No corpus total is asserted.
-- **Example matrix**: 29 `examples/z98` programs, 29/29 dump/gcc/link.
+- **Example matrix**: 30 `examples/z98` programs, 30/30 dump/gcc/link.
 - **Golden fixtures**: 9/9 golden outputs.
 - **Upgraded-showcase gate**: `scripts/closeout/verify_upgraded.sh` (A1–B7) gates
   `lisp_interpreter_upgraded` and `rogue_mud_upgraded` against their committed canonical/demo
@@ -713,10 +723,10 @@ Runtime safety defaults to `-fsafe`. The compiler self-build passes `-ffast`, so
 ## Minimal Distribution
 To build a Z98 program on a target machine you need:
 1. **`zig1`** (or `zig1_w32.exe`) — the self-hosted compiler binary.
-2. **The std modules** — the shipped `lib/` set is **69 files**: `std.zig` plus 68
+2. **The std modules** — the shipped `lib/` set is **76 files**: `std.zig` plus 75
    `std_*.zig`. `std.zig` re-exports the 17 core modules (`io`, `fmt`, `arena`, `str`,
    `mem`, `math`, `debug`, `net`, `async`, `bits`, `os`, `time`, `page`, `gpa`,
-   `pool`, `buf`, `fold`); the by-path modules (**51** = 42 public/core + 9 `*_pal` companions) are the same inventory documented
+   `pool`, `buf`, `fold`); the by-path modules (**58** = 48 public/core + 9 `*_pal` companions + 1 internal `std_rootca_data` data module) are the same inventory documented
    under [Standard Library](#standard-library) above
    (linux: in a `lib/` dir beside the binary; windows: on the `-I` search path).
 3. **Runtime sources & headers** — emitted into the program's output dir by `zig1 -o <dir>`
@@ -740,19 +750,19 @@ To build a Z98 program on a target machine you need:
 - [README_zig0_bootstrap.md](README_zig0_bootstrap.md) — the preserved bootstrap-era (`zig0`)
   README, kept byte-verbatim.
 
-## Standard Library  [updated: 2026-12-04 — v156]
-The Z98 standard library lives in `sf/src/`. The shipped seed payload is **69**
-files: `std.zig` plus **68** `std_*.zig`. `std.zig` re-exports **17** modules
+## Standard Library  [updated: 2026-12-04 — v158]
+The Z98 standard library lives in `sf/src/`. The shipped seed payload is **76**
+files: `std.zig` plus **75** `std_*.zig`. `std.zig` re-exports **17** modules
 (`io`, `fmt`, `arena`, `str`, `mem`, `math`, `debug`, `net`, `async`, `bits`,
-`os`, `time`, `page`, `gpa`, `pool`, `buf`, `fold`); the remaining **51**
-`std_*.zig` files are imported by path — **42** public/core modules (`std_asn1`, `std_audio`, `std_audio_core`, `std_base64`,
-`std_bencode`, `std_cipher`, `std_crypto`, `std_ddraw`, `std_deflate`, `std_dinput`, `std_dsound`, `std_ecc`, `std_file`, `std_fft`, `std_gfx`, `std_gfx_px`, `std_gfx_px_core`,
+`os`, `time`, `page`, `gpa`, `pool`, `buf`, `fold`); the remaining **58**
+`std_*.zig` files are imported by path — **48** public/core modules (`std_asn1`, `std_audio`, `std_audio_core`, `std_base64`,
+`std_bencode`, `std_bmp`, `std_cipher`, `std_crypto`, `std_ddraw`, `std_deflate`, `std_dinput`, `std_dsound`, `std_ecc`, `std_file`, `std_fft`, `std_gfx`, `std_gfx_px`, `std_gfx_px_core`,
 `std_heap`, `std_hex`, `std_hpa`, `std_hpack`, `std_http`, `std_http2`, `std_lz4`, `std_map`, `std_noise`,
-`std_num`, `std_parse`, `std_pathfind`, `std_physics`, `std_rand`, `std_rle`,
-`std_sort`, `std_stdin`, `std_stream`, `std_tcpip`, `std_tls`, `std_tls_io`, `std_utf8`,
+`std_num`, `std_parse`, `std_pathfind`, `std_physics`, `std_qr`, `std_rand`, `std_rle`, `std_rootca`,
+`std_sntp`, `std_sort`, `std_state`, `std_stdin`, `std_stream`, `std_tcpip`, `std_time_sync`, `std_tls`, `std_tls_io`, `std_utf8`,
 `std_wireguard`, `std_x509`, `std_zstd`) plus **9** platform companions
 (`std_ddraw_pal`, `std_dinput_pal`, `std_dsound_pal`, `std_file_pal`, `std_gfx_pal`, `std_os_pal`, `std_page_pal`, `std_stdin_pal`,
-`std_time_pal`). `std_page` provides the portable page reservation API
+`std_time_pal`) and **1** internal `std_rootca_data` data module. `std_page` provides the portable page reservation API
 (`pageInit`/`pageReserve`/`pageCommit`/`pageDecommit`/`pageRelease`), `std_gpa`
 the TLSF/medium/large general-purpose allocator (default `target64`: 64 KiB
 medium cap, 2 MiB chunks, 64 MB target; `align` a power of two in `[8, 4096]`;
@@ -781,7 +791,7 @@ guide for the library's model and an index that links each domain's detailed doc
 - [STD_README.MD](STD_README.MD) — the Z98 standard library guide and index.
 
 ## Example Showcase
-`examples/z98/` carries the maintained example suite (matrix 29/29 dump/gcc/link), including
+`examples/z98/` carries the maintained example suite (matrix 30/30 dump/gcc/link), including
 complete programs that exercise the language-wins features and the PAL/networking runtime:
 - **`game_of_life`** — interactive simulation on the PAL UI layer.
 - **`lisp_interpreter_curr`** and the upgraded **`lisp_interpreter_upgraded`** — a complete Lisp
@@ -800,6 +810,10 @@ complete programs that exercise the language-wins features and the PAL/networkin
   shallow/partial clone, resumable prefix packs, and a bounded external-memory idx writer).
 - **`z9zstddecomp`** — a single-shot zstd frame decompressor CLI (`std_zstd` frames, skippable
   frames, checksums, and RFC 8878 magic/raw dictionaries; bounded output and window caps).
+- **`z98time`** — a no-CRT Win9x console clock-rescue tool (`--ensure`, `--status`, `--query`,
+  `--set-manual`; SNTP + CRC-guarded state; operator checklist in `examples/z98/z98time/WIN98.md`).
+- **`qrtool`** — a no-CRT QR-to-BMP exporter (`--capacity`, 1-bit BMP export, Windows-only
+  `--show`; max 53 bytes; operator checklist in `examples/z98/qrtool/WIN98.md`).
 - **`z9gb`** — a DMG (original Game Boy) and CGB (Game Boy Color) emulator, now at **P5
   (SM83 dynarec)**: CPU, MMU/timer/serial, scanline PPU, MBC1/MBC3(+RTC)/MBC5/MBC7,
   battery `.sav`/`.rtc` saves, DMG/CGB APU, CGB color palettes/attributes, VRAM/WRAM

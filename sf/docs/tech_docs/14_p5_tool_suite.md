@@ -1,0 +1,525 @@
+# 14 — P5 tool suite: M1 trusted base baseline and tooling [updated: 2026-12-04 — P5 M1 Task 0]
+
+> Covers: P5-M1 trusted-base baseline facts, the seed-built work compiler,
+> existing stdlib surfaces the M1 work reuses, the shipped CA bundle, and the
+> external-oracle/tooling policy for later tasks.
+>
+> Plan: `docs/superpowers/plans/2026-12-04-z98-p5-m1-trusted-base-plan.md`
+> (Task 0). Spec: `docs/superpowers/specs/2026-12-04-z98-p5-m1-trusted-base-design.md`.
+>
+> **Status: Task 0 preflight/baseline complete.** Later tasks keep the
+> baseline records below current (only the bundle provenance/validity and
+> oracle command notes are expected to grow). This document is not a runtime
+> dependency.
+
+## 1. Baseline repository state (Task 0 Step 1)
+
+Recorded at start of P5-M1 Task 0.
+
+| Fact | Value |
+|:--|:--|
+| Branch | `p5/m1-trusted-base` |
+| Worktree | `/workspace/znineeight/.worktrees/p5-m1-trusted-base` |
+| `zig1_start` HEAD | `e6113671bc8a9b7d91c28294303c593972baf501` |
+| HEAD subject | `docs(compiler): finish v156 record cleanup` |
+| Seed | **v156** (`release/seed/zig1-seed.tgz`) |
+| Fixed point / seed binary md5 | `9b0f17fb245692bd4a93bc8008d4ef7c` |
+| Seed lib/std count | 69 (`std.zig` + 68 `std_*.zig`) |
+| Working tree status | Clean except four untracked P5 docs (see below) |
+| M1 stdlib changes landed yet | None (baseline is pre-M1) |
+
+Untracked P5 docs present in the worktree at baseline:
+
+- `docs/superpowers/specs/2026-12-04-z98-p5-tool-suite-design.md` (umbrella — not committed by Task 0)
+- `docs/superpowers/plans/2026-12-04-z98-p5-tool-suite-umbrella-plan.md` (umbrella — not committed by Task 0)
+- `docs/superpowers/specs/2026-12-04-z98-p5-m1-trusted-base-design.md` (M1 — committed by Task 0)
+- `docs/superpowers/plans/2026-12-04-z98-p5-m1-trusted-base-plan.md` (M1 — committed by Task 0)
+
+## 2. Seed-built work compiler (Task 0 Step 2)
+
+Built exactly with the plan/brief recipe from the worktree root:
+
+```sh
+rm -rf /tmp/p5m1_work
+bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/p5m1_work
+ZIG=/tmp/p5m1_work/zig1_5_clean
+md5sum "$ZIG"
+```
+
+Result:
+
+| Fact | Value |
+|:--|:--|
+| Work compiler path | `/tmp/p5m1_work/zig1_5_clean` |
+| Work compiler md5 | `9b0f17fb245692bd4a93bc8008d4ef7c` |
+| Two-hop closure | `hop1 == hop2 == 9b0f17fb245692bd4a93bc8008d4ef7c` |
+| Work `lib/` std count | 69 |
+| Build result | OK (warnings only: `warning[18]`, `warning[3033]` in `source_manager.zig`; no errors) |
+
+The work compiler is the committed v156 seed fixed point, so M1 stdlib work
+starts from an unmodified compiler at the recorded fixed point. Task 0 does
+**not** run the full stdlib gate and does **not** rotate the seed; those are
+Task 8 actions after all M1 stdlib changes freeze.
+
+## 3. Existing stdlib surfaces reused by M1 (Task 0 Step 3)
+
+M1 reuses the existing stdlib. Do **not** add a second UDP/endpoint layer and
+do **not** add a DER-root list. The exact current surfaces (from `sf/src/`)
+are:
+
+### 3.1 `std_time.zig`
+
+```zig
+pub fn ticksMs() u32;
+pub fn highRes() u64;
+pub fn highResFreq() u64;
+pub fn wallClockUnix() i64;
+pub fn sleepMs(ms: u32) void;
+```
+
+`std_time` is read-only at baseline: there is no setter and no civil-date API.
+M1 adds `setWallClockUnix`, `unixToSystemTime`, `systemTimeToUnix`,
+`isPlausible`, `daysFromCivil`, `civilFromDays`, and `weekday` (spec §8.1).
+`highRes`/`highResFreq` are the monotonic duration clock and remain untouched
+by wall-clock setting.
+
+### 3.2 `std_time_pal.zig`
+
+Current OS externs relevant to time:
+
+```zig
+pub extern "stdcall" fn GetTickCount() u32;
+pub extern "stdcall" fn QueryPerformanceCounter(lpPerformanceCount: *i64) i32;
+pub extern "stdcall" fn QueryPerformanceFrequency(lpFrequency: *i64) i32;
+pub extern "c" fn gettimeofday(tv: *void, tz: *void) i32;
+pub extern "c" fn z98_time_monotonic_ns() i64;
+pub extern "c" fn z98_time_clock_monotonic_available() i32;
+pub extern "c" fn time(t: *void) i64;
+pub extern "c" fn pal_wallclock_unix() i64;
+```
+
+No `SetSystemTime`/`settimeofday` setter exists at baseline; M1 Task 1 adds
+them (spec §8.1).
+
+### 3.3 `std_net.zig` — existing UDP/resolve surface
+
+```zig
+pub const Socket = i32;
+pub const IpAddr = struct { a: u8, b: u8, c: u8, d: u8 };
+pub const NetError = error { /* ... */ };
+
+pub fn init() i32;
+pub fn cleanup() void;
+pub fn close(fd: i32) void;
+pub fn udpBind(port: u16) NetError!Socket;
+pub fn udpSendTo(s: *Socket, addr: IpAddr, port: u16, data: []const u8) NetError!void;
+pub fn udpRecvFrom(s: *Socket, buf: []u8, out_addr: *IpAddr, out_port: *u16) NetError!usize;
+pub fn udpSetTimeout(s: *Socket, ms: u32) NetError!void;
+pub fn resolve(host: []const u8) NetError!u32;
+```
+
+`resolve` returns a **low-byte-first packed `u32`**: byte 0 is `a`, byte 1 is
+`b`, byte 2 is `c`, byte 3 is `d`. Convert with
+`a = v & 0xff`, `b = (v >> 8) & 0xff`, `c = (v >> 16) & 0xff`,
+`d = (v >> 24) & 0xff`; do not treat it as network order. M1 `std_sntp`
+(Task 2) consumes this surface unchanged.
+
+### 3.4 `std_file.zig`
+
+```zig
+pub const FileError = error{ OpenFailed, ReadFailed, WriteFailed, SeekFailed,
+    SizeFailed, FlushFailed, RemoveFailed, RenameFailed, OpenDirFailed,
+    ReadDirFailed, OutOfMemory };
+pub const Mode = enum { Read, Write, Append, ReadWrite };
+pub const SeekWhence = enum { Set, Cur, End };
+pub const File = struct { /* ... */ };
+
+pub fn open(arena: *arena_mod.Arena, path: []const u8, mode: Mode) FileError!File;
+pub fn close(f: *File) void;
+pub fn read(f: *File, buf: []u8) FileError!usize;
+pub fn write(f: *File, buf: []const u8) FileError!usize;
+pub fn seek(f: *File, offset: i64, whence: SeekWhence) FileError!i64;
+pub fn size(f: *File) FileError!i64;
+pub fn flush(f: *File) FileError!void;
+pub fn exists(path: []const u8) bool;
+pub fn remove(path: []const u8) FileError!void;
+pub fn rename(old_path: []const u8, new_path: []const u8) FileError!void;
+pub fn readAll(arena: *arena_mod.Arena, path: []const u8) FileError![]u8;
+pub fn writeAll(path: []const u8, data: []const u8) FileError!void;
+```
+
+M1 `std_state` (Task 3) consumes `writeAll`/`readAll`/`exists`/`remove`/`rename`;
+`std_bmp` (Task 7) consumes `File`, `write`, and `flush`.
+
+### 3.5 `std_crypto.zig`
+
+```zig
+pub fn crc32(data: []const u8) u32;
+```
+
+This is the IEEE 802.3 one-shot CRC used by `std_state` (re-exported, not
+reimplemented).
+
+### 3.6 `std_x509.zig` — existing trust store
+
+```zig
+pub const TrustStoreError = error{ Corrupt, OutOfMemory };
+
+pub const TrustAnchor = struct {
+    subject: []const u8,
+    spki: []const u8,
+    not_before: i64,
+    not_after: i64,
+};
+
+pub const TrustStore = struct {
+    anchors: []TrustAnchor,
+};
+
+pub fn trustStoreLoad(arena: *arena_mod.Arena, bytes: []const u8, out: *TrustStore) TrustStoreError!void;
+```
+
+`trustStoreLoad` reads the pinned little-endian `Z98CA100` format
+(`"Z98CA100" | u32 count | u32 total_len | entries`) and copies subject/SPKI
+bytes into the arena. M1 `std_rootca` (Task 5) wraps this existing loader; it
+does not add a DER-root API.
+
+### 3.7 `std_tls.zig`
+
+```zig
+pub const TlsConfig = struct {
+    hostname: []const u8,
+    store: *x509.TrustStore,
+    rng: *rand.Xoshiro256,
+    now_unix: i64,
+    // ... min_version, max_version, ALPN/suite preferences ...
+};
+
+pub fn tlsInit(sess: *TlsSession, cfg: *TlsConfig) void;
+pub fn tlsStep(sess: *TlsSession, input: []const u8, output: []u8) TlsError!TlsAction;
+pub fn tlsRead(sess: *TlsSession, out: []u8) TlsError!usize;
+pub fn tlsWrite(sess: *TlsSession, data: []const u8, output: []u8) TlsError!usize;
+```
+
+`std_tls` consumes a `*x509.TrustStore` and a caller-supplied `now_unix`; M1
+does not change certificate policy or disable time checks. The M1 TLS time gate
+is the existing X.509 not-before/not-after validity check plus a correct UTC
+`now_unix` from `timeEnsure`/`std.time` (spec §8.5), with `std_rootca.timeGate`
+covering the bundle's supported window.
+
+## 4. CA bundle provenance (Task 0 Step 4)
+
+Shipped bundle: `examples/z98/demo/tls_demo/ca_store.bin`.
+
+| Fact | Value |
+|:--|:--|
+| Size | **55,710 bytes** |
+| Anchor count | **118 anchors** |
+| Within 64 KB | **55,710 <= 65,536** (yes) |
+| Format | `Z98CA100` pinned little-endian trust store |
+| Generator | committed Z98 `caconv` (`examples/z98/demo/tls_demo/caconv/`) |
+| Source | `https://curl.se/ca/cacert.pem` |
+| Downloaded | `2026-10-22` |
+| Bundle snapshot | "Certificate data from Mozilla as of: Tue Oct 20 13:32:40 2026 GMT" |
+| `cacert.pem` SHA-256 | `796f1389bfea13c0ed78f663b765baaff54a508e5483786bd6ece73c5e3e3cbe` |
+
+Provenance is recorded in `examples/z98/demo/tls_demo/caconv/README.md`.
+The existing 3-anchor fixture
+`examples/z98/demo/tls_demo/caconv/testdata/mini_store.bin` remains available
+for focused tests; M1 `std_rootca` embeds the full 118-anchor bundle as a Z98
+byte array (spec §5, §8.5). Refresh the bundle only if validity/coverage
+requires it.
+
+### 4.1 Embedded data module and time-gate facts (Task 5)
+
+`sf/src/std_rootca_data.zig` is the committed Z98 byte array generated
+byte-for-byte from `ca_store.bin` by a transient host pipeline (not committed):
+
+| Fact | Value |
+|:--|:--|
+| Generator | GNU coreutils `od` 9.1 + system `awk` (12 bytes/line, `0xNN` tokens) |
+| Command | `od -An -v -tu1 examples/z98/demo/tls_demo/ca_store.bin \| awk '{for(i=1;i<=NF;i++){printf "0x%02x,",$i; n++; if(n%12==0) printf "\n"; else printf " "}} END{if(n%12!=0) printf "\n"}'` wrapped by `printf` header/footer into `pub const bytes = [55710]u8{...};` |
+| Bundle MD5 | `604e08892c57e9c18b0742a7b3cc7304` |
+| Bundle SHA-256 | `4a83ee354bef176781ed6e76ff95015d6f1ce96830df975b3d74d9df8b97a3a9` |
+| Bundle CRC-32 | `0x8e6f85fc` (`std_crypto.crc32`) |
+| Valid at 2026-01-01T00:00:00Z | 118 / 118 anchors |
+| Earliest `not_after` | `1859728101` (2028-12-06T15:08:21Z) |
+| Valid at 2038-01-01T00:00:00Z (`2147472000`) | 74 anchors |
+| Valid at timeGate upper bound 2038-01-19T03:14:07Z (`2147483647`) | 72 anchors |
+
+A pre-implementation smoke program proved the single 55,710-element Z98 array
+literal is supported (emitted, compiled, linked, and printed
+`len=55710 magic=Z98CA100`), so no split data module was needed.
+
+### 4.2 QR matrix goldens and oracle (Task 6)
+
+The committed `stdlib_qr_encode_xmod` matrices are independent reference
+output, not generated from `std_qr`. Tools were acquired transiently under
+`/tmp/p5m1_work/qr_ref` and were not committed.
+
+| Fact | Value |
+|:--|:--|
+| Matrix oracle | `qrencode` 4.1.1 (Debian `qrencode` 4.1.1-1 + `libqrencode4` 4.1.1-1) |
+| Oracle mode | byte mode (`-8`), ECC L (`-l L`), no margin (`-m 0`), ASCII (`-t ASCII`) |
+| Matrix command | `qrencode -8 -l L -m 0 -t ASCII` with the payload on stdin; each ASCII module is two identical characters |
+| Scanner | `zbarimg` 0.23.92 (Debian `zbar-tools` 0.23.92-7+deb12u1 + `libzbar0`) |
+| Scan command | matrix rendered to a 10 px/module PBM (4-module quiet zone), converted with ImageMagick `convert` 6.9.11-60, then `zbarimg --raw`; all five payloads decoded byte-exactly |
+| Penalty cross-check | qrencode 4.1.1 `mask.c` (`Mask_evaluateSymbol` for rules 1-3 plus its N4 formula), compiled transiently with `-DWITH_TESTS -DSTATIC_IN_RELEASE=` as `penalty_parts` |
+
+Committed goldens:
+
+| Fixture label | Payload | Version | Size | Chosen mask | Format (ECC L) |
+|:--|:--|:--|:--|:--|:--|
+| `hello` | `HELLO` | 1 | 21 | 0 | `0x77c4` |
+| `url` | `http://example/` | 1 | 21 | 0 | `0x77c4` |
+| `probe` | `mask probe 1234567890` | 2 | 25 | 2 | `0x7daa` |
+| `fox` | `the quick brown fox jumps over 13 lazy dogs` | 3 | 29 | 5 | `0x6318` |
+| `len53` | 53 × `X` | 3 | 29 | 0 | `0x77c4` |
+
+Direct synthetic 21×21 `penaltyScore` cases (checkerboard base, target-rule
+perturbation; values from the independent qrencode penalty code): rule 1
+(`3`), rule 2 (`3`), rule 3 (`40`), rule 4 (`10`). The fixture embeds those
+matrices as literals and asserts the exact totals.
+
+## 5. External-oracle policy (Task 0 Step 5)
+
+External tools are allowed **only** for oracle generation and verification of
+test vectors (for example QR matrices, CA refresh, or host byte inspection).
+They are:
+
+- **never committed** (no binaries, package installs, Python scripts, or
+  downloaded PEM files);
+- **never a runtime dependency** (shipped tools and tests do not invoke them);
+- recorded here or in milestone notes with the exact tool name, version, and
+  command used.
+
+Only Z98 tests, goldens, stdlib data, and the generated Z98 data array are
+committed. Likely tools for later tasks:
+
+- QR reference: `qrencode` or Python `qrcode`; optional scanner `zbarimg`.
+- CA refresh: `curl` plus the committed Z98 `caconv`.
+- Host file inspection: `xxd`, `od`, standard shell.
+
+Later tasks must append their exact tool/version/command (and any recorded
+constants such as root-bundle CRC or earliest `not_after`) to this document
+when they use an oracle; Task 0 itself used no external oracle beyond the
+standard build toolchain.
+
+## 6. `z98time` application (Task 9)
+
+`examples/z98/z98time` is the P5-M1 console clock-rescue tool (spec §9.1). It
+consumes the frozen v158 seed stdlib and adds no stdlib changes.
+
+### 6.1 Modes and exit codes
+
+| Mode | Behavior |
+|:--|:--|
+| `--ensure` | `std_time_sync.timeEnsure`; exits 0 only for `ready` |
+| `--status` | prints RTC Unix time, last-good, source, validity; no mutation |
+| `--query` | `std_sntp.queryBest`; prints the sample, never sets the clock |
+| `--set-manual YYYY-MM-DDTHH:MM:SSZ` | validates UTC, then `timeSetManual` |
+
+Exit codes: 0 ready, 1 invalid/network failure, 2 bad args, 3 state failure,
+4 set-time failure, 5 approximate (`allow_approximate=true` only).
+
+### 6.2 Config, paths, crash files
+
+- Config: `z98time.ini`, section `[time]`, in the writable directory (exe dir
+  when the create+delete probe succeeds, else `std_os.env("TEMP")`, else
+  `C:\WINDOWS\TEMP`).
+- Defaults: `floor=1767225600` (2026-01-01T00:00:00Z), `slack=86400`,
+  `timeout_ms=1500`, `servers=pool.ntp.org,time.windows.com`,
+  `allow_approximate=false`; optional `state` path (relative values resolve in
+  the writable directory, absolute values are used as given).
+- Default state: `z98time.st` in the same writable directory; no fallback
+  subdirectory is created. State body is `version/last_good/source/
+  uncertainty_ms` plus the CRC-32 tail from `std_state`.
+- Exe directory: `std_os.modulePath` with the file name stripped; POSIX uses
+  the current directory because `modulePath` returns null there.
+- Trap: `std.debug.setTrapHandler`; `crash.dmp` register context plus
+  `crash.log` preallocated-buffer backtrace frames.
+
+### 6.3 Focused tier evidence (native, no live network, no host clock set)
+
+Command (v158 seed compiler; `ZIG=/tmp/p5m1_std_fix/zig1_5_clean`,
+`OUT=/tmp/p5m1_time`):
+
+```sh
+ZIG=/tmp/p5m1_std_fix/zig1_5_clean OUT=/tmp/p5m1_time \
+  sh examples/z98/z98time/tests/tier_time.sh
+```
+
+Result: `TIER_TIME PASS` — 15 passed, 0 failed, 3 pending. The tier covers
+missing/valid `--status`, invalid argument arity, state write/read, `--query`
+bad args and an empty server list, malformed/invalid-calendar/out-of-range
+`--set-manual` rejection with no state write, approximate exit 5 with
+`allow_approximate=true`, invalid exit 1 without it, and a read-only
+exe-directory/TEMP fallback. A transient 32-bit `settimeofday` interposer
+returns success without touching the host clock so the positive `--set-manual`
+state-write path is exercised; it is built by the tier and never committed.
+No live network is used.
+
+PENDING (real Win98 hardware, never PASS from CI): live-network SNTP
+`--query`/`--ensure` rescue; the real `SetSystemTime` host-clock set for
+`--set-manual`/SNTP success; the dead-CMOS -> SNTP -> `--status` operator
+checklist.
+
+### 6.4 No-CRT Win9x build evidence
+
+```sh
+ROOT="$PWD" DUMP_TARGET=-osw EXTRA_LIBS="-lwsock32" \
+  bash scripts/win32_cross/cross_nocrt.sh \
+  /tmp/p5m1_std_fix/zig1_5_clean examples/z98/z98time/main.zig \
+  /tmp/p5m1_time/win /tmp/p5m1_time/z98time.exe
+bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m1_time/z98time.exe 9x
+```
+
+Result: `XRUNRC=0` (dump rc 0, no errors/panics, no-CRT link ok) and
+`IMPORT GATE PASS (9x)`. Imports are KERNEL32 (`SetSystemTime`) and WSOCK32
+only. `SetSystemTime` was added to the 9x KERNEL32 whitelist exactly; no other
+whitelist entry changed.
+
+## 7. `qrtool` application (Task 10)
+
+`examples/z98/qrtool` is the P5-M1 QR/BMP export tool (spec §9.2). It consumes
+the frozen v158 seed stdlib (`std_qr`, `std_bmp`, `std_file`, `std_os`) and
+adds no stdlib changes. The Windows-only `--show` path additionally uses
+`std_gfx`; the native core and its tier never import it.
+
+### 7.1 Modes and exit codes
+
+| Mode | Behavior |
+|:--|:--|
+| `<payload> <out.bmp>` | encode and write a 1-bit BMP, 4 px/module, quiet zone |
+| `<payload> --show` | Windows-only 80x40 `std_gfx` cell window, two characters per module |
+| `--capacity` | print max payload and version table |
+
+Exit codes: 0 success, 1 encode/write/window failure (including `TooLong`),
+2 bad arguments. A payload above 53 bytes is rejected before the output file is
+opened, so no partial BMP is created. A later header/row/flush failure removes
+the partial file.
+
+### 7.2 Capacity and BMP geometry
+
+```text
+max_payload=53
+mode=byte ecc=L
+version=1 size=21 data_codewords=19 ecc_codewords=7 capacity=17
+version=2 size=25 data_codewords=34 ecc_codewords=10 capacity=32
+version=3 size=29 data_codewords=55 ecc_codewords=15 capacity=53
+```
+
+The renderer grid is `(size + 8)` cells including the 4-module quiet zone. At
+4 px/module the BMP is `(size + 8) * 4` square, rows are bottom-up and 1-bit
+MSB-first, `bfOffBits=62`, and the palette is black(0)/white(1). Light and
+quiet-zone pixels are white (bit 1); dark QR modules are black (bit 0).
+
+| Version | Modules | BMP width/height | 1-bit row stride | File size |
+|:--|:--|:--|:--|:--|
+| 1 | 21 | 116 | 16 | 1918 |
+| 2 | 25 | 132 | 20 | 2702 |
+| 3 | 29 | 148 | 20 | 3022 |
+
+### 7.3 Focused native tier
+
+No external oracle was needed: the tier reuses the independent qrencode
+4.1.1 HELLO matrix golden recorded in §4.2. Compiler: v158 seed
+`/tmp/p5m1_std_fix/zig1_5_clean` (md5
+`9b0f17fb245692bd4a93bc8008d4ef7c`).
+
+```sh
+ZIG=/tmp/p5m1_std_fix/zig1_5_clean OUT=/tmp/p5m1_qr \
+  sh examples/z98/qrtool/tests/tier_qr.sh
+```
+
+Result: `TIER_QR PASS` — 11 passed, 0 failed, 3 pending (Windows cross/import,
+Wine `--show`, and Win98 scan recorded separately). The tier builds `qrtool`
+and the no-`std_gfx` `tests/qr_core_test.zig` natively and covers:
+
+- exact `--capacity` table and `--capacity` extra-arg rc2;
+- 17/18, 32/33, 53/54 version and `TooLong` boundaries;
+- HELLO `renderCells` against the qrencode 4.1.1 21x21 golden and
+  `renderMono(scale 4)` shape;
+- HELLO BMP parse: header, palette, bottom-up rows, 4x4 px module blocks,
+  quiet zone, and the full HELLO matrix;
+- 53-byte version-3 BMP (148x148, stride 20) and 54-byte rejection with no
+  output file;
+- native `--show` reporting Windows-only with no file/window.
+
+### 7.4 No-CRT Win9x build and Wine `--show` evidence
+
+```sh
+ROOT="$PWD" DUMP_TARGET=-osw EXTRA_LIBS="-luser32 -lgdi32" \
+  bash scripts/win32_cross/cross_nocrt.sh \
+  /tmp/p5m1_std_fix/zig1_5_clean examples/z98/qrtool/main.zig \
+  /tmp/p5m1_qr/win /tmp/p5m1_qr/qrtool.exe
+bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m1_qr/qrtool.exe 9x
+```
+
+Result: `XRUNRC=0` (dump rc 0, no errors/panics, no-CRT link ok) and
+`IMPORT GATE PASS (9x)`. Imports are KERNEL32, GDI32, and USER32 only (DDraw is
+loaded dynamically; no MSVCRT).
+
+Wine evidence only (never a pixel gate): Wine 8.0 under Xvfb opened the real
+DDraw cell window for both HELLO (version 1) and a 53-byte payload (version 3,
+74 chars wide by 37 rows, inside the 80x40 grid). Each run printed
+`qrtool: show ready 80x40`, presented 1:1 at `632x453`, and produced a
+screenshot. A Wine run of `<payload> <out.bmp>` produced a BMP byte-identical
+to the native tier output (md5 `d3e15627ba2741d7497d95ed70d0a0e2` for HELLO).
+
+PENDING (operator Win98 hardware, never PASS from CI): scanning the exported
+BMP with a phone and opening it in Paint on real Win98.
+
+## 8. Win9x integration and operator acceptance (Task 11)
+
+[updated: 2026-12-04 — P5 M1 Task 11]
+
+### 8.1 Example matrix and fixture pin
+
+The maintained example matrix is **30/30** dump/gcc/link over the current
+`examples/z98` depth-1 entries. Per-entry recipe (there is no aggregate
+runner): `$ZIG -fsafe -o OUT <entry>`, then `(cd OUT && sh build_target.sh
+linux prog)`. The native `z98time` joins the matrix; `qrtool` imports
+`std_gfx` and is Windows-only, so it joins `gfx_demo`/`undersanded`/`z9dbg`/
+`z9edit` as a non-matrix entry (`demo` has no depth-1 entry).
+
+The stdlib fixture pin is **384** dirs = 374 `repro/mi_matrix/stdlib_*` + 10
+`stdlib_test/*` (`scripts/stdlib/expected_dirs.txt` was already correct).
+
+### 8.2 No-CRT import gates (re-run)
+
+Both apps were re-built with the v158 seed and `check_win9x_imports.sh ... 9x
+PASS`; no `MSVCRT.DLL`.
+
+| App | Dump/link | Imports |
+|:--|:--|:--|
+| `z98time` | `XRUNRC=0`, c=23, no-CRT link ok | KERNEL32 (`SetSystemTime`), WSOCK32 |
+| `qrtool` | `XRUNRC=0`, c=18, no-CRT link ok | KERNEL32, GDI32, USER32 (DDraw dynamic) |
+
+### 8.3 Wine smoke (evidence only, never PASS)
+
+Wine 8.0, `WINEDEBUG=-all`:
+
+- `z98time.exe --status` rc 0: `rtc=1796418520`, `last_good=none`,
+  `source=none`, `status=ready`.
+- `qrtool.exe --capacity` rc 0: exact `max_payload=53` version table.
+- `qrtool.exe HELLO hello.bmp` rc 0: 1918-byte BMP, md5
+  `d3e15627ba2741d7497d95ed70d0a0e2`.
+- `qrtool.exe HELLO --show` under Xvfb: `qrtool: show ready 80x40`,
+  `present 1:1 client=632x453 back=640x480 dest=(4,23)`.
+
+### 8.4 Operator checklist
+
+The real-hardware checklist lives with the apps:
+`examples/z98/z98time/WIN98.md` (dead CMOS -> `--ensure` -> `--status`, valid
+`--set-manual` on a scratch clock with `source`/validity, `--query` without
+setting, read-only exe dir + `TEMP` fallback) and `examples/z98/qrtool/WIN98.md`
+(`--capacity`, HELLO BMP, Paint, phone scan, 53/54 boundary, optional `--show`,
+end-to-end flow). State format is §6.2; capacity/BMP geometry is §7.2.
+
+### 8.5 PENDING (operator Win98, never PASS from CI)
+
+- Live-network SNTP `--query`/`--ensure` rescue.
+- Real `SetSystemTime` host-clock set for `--set-manual` / SNTP success.
+- Dead-CMOS -> SNTP -> `--status` operator checklist.
+- Phone QR scan from the exported BMP and the BMP opening in Paint on Win98.

@@ -108,6 +108,8 @@ pub fn main() void {
     expectOk(certs.ecdsa_leaf_der[0..], ecdsa_inters[0..], "LEAF-VERIFY.EXAMPLE.TEST", ECDSA_NOW, "exact case-insensitive");
     expectOk(certs.rsa_leaf_der[0..], rsa_inters[0..], "rsa-verify.example.test", ECDSA_NOW, "rsa valid");
     expectOk(certs.p256_leaf_der[0..], p256_inters[0..], "p256-verify.example.test", ECDSA_NOW, "p256 valid");
+    // M1 TLS time gate: the same committed chain is valid at 2026-01-01.
+    expectOk(certs.ecdsa_leaf_der[0..], ecdsa_inters[0..], "leaf-verify.example.test", 1767225600, "m1 2026 clock valid");
     expectOk(certs.wildcard_leaf_der[0..], ecdsa_inters[0..], "a.example.com", ECDSA_NOW, "wildcard one label");
     expectOk(certs.wildcard_leaf_der[0..], ecdsa_inters[0..], "A.EXAMPLE.COM", ECDSA_NOW, "wildcard case-insensitive");
 

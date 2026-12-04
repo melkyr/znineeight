@@ -52,3 +52,24 @@ pub extern "c" fn time(t: *void) i64;
 
 // win32: GetSystemTimeAsFileTime converted to Unix seconds (Win95+).
 pub extern "c" fn pal_wallclock_unix() i64;
+
+// win32: the exact SYSTEMTIME field layout (eight WORD/u16 fields, in Win32
+// order). setWallClockUnix marshals the portable SystemTime into this before
+// the call; it must never cast the portable struct directly.
+pub const WinSystemTime = struct {
+    year: u16,
+    month: u16,
+    day_of_week: u16,
+    day: u16,
+    hour: u16,
+    minute: u16,
+    second: u16,
+    millis: u16,
+};
+
+// win32: set the system UTC time; returns non-zero on success, zero on failure.
+pub extern "stdcall" fn SetSystemTime(lpSystemTime: *const void) i32;
+
+// POSIX: set the system wall clock; returns 0 on success, -1 on failure. tv is
+// *void (TimeVal is byte-exact at offset 0); tz is obsolete and passed null.
+pub extern "c" fn settimeofday(tv: *void, tz: *void) i32;
