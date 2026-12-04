@@ -1,0 +1,4 @@
+state roundtrip ok
+state crc CrcMismatch
+state rollback RenameFailed preserved
+state missing ReadFailed

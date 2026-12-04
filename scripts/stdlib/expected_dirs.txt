@@ -280,6 +280,7 @@ repro/mi_matrix/stdlib_sort_sorti32_xmod
 repro/mi_matrix/stdlib_sort_sortstr_xmod
 repro/mi_matrix/stdlib_sort_sortu32_xmod
 repro/mi_matrix/stdlib_sort_stress_xmod
+repro/mi_matrix/stdlib_state_rollback_xmod
 repro/mi_matrix/stdlib_std_fmt_seam_xmod
 repro/mi_matrix/stdlib_stdin_crlf_boundary_xmod
 repro/mi_matrix/stdlib_stdin_eof_notrailing_xmod
