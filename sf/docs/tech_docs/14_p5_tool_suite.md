@@ -378,3 +378,94 @@ Result: `XRUNRC=0` (dump rc 0, no errors/panics, no-CRT link ok) and
 `IMPORT GATE PASS (9x)`. Imports are KERNEL32 (`SetSystemTime`) and WSOCK32
 only. `SetSystemTime` was added to the 9x KERNEL32 whitelist exactly; no other
 whitelist entry changed.
+
+## 7. `qrtool` application (Task 10)
+
+`examples/z98/qrtool` is the P5-M1 QR/BMP export tool (spec §9.2). It consumes
+the frozen v158 seed stdlib (`std_qr`, `std_bmp`, `std_file`, `std_os`) and
+adds no stdlib changes. The Windows-only `--show` path additionally uses
+`std_gfx`; the native core and its tier never import it.
+
+### 7.1 Modes and exit codes
+
+| Mode | Behavior |
+|:--|:--|
+| `<payload> <out.bmp>` | encode and write a 1-bit BMP, 4 px/module, quiet zone |
+| `<payload> --show` | Windows-only 80x40 `std_gfx` cell window, two characters per module |
+| `--capacity` | print max payload and version table |
+
+Exit codes: 0 success, 1 encode/write/window failure (including `TooLong`),
+2 bad arguments. A payload above 53 bytes is rejected before the output file is
+opened, so no partial BMP is created. A later header/row/flush failure removes
+the partial file.
+
+### 7.2 Capacity and BMP geometry
+
+```text
+max_payload=53
+mode=byte ecc=L
+version=1 size=21 data_codewords=19 ecc_codewords=7 capacity=17
+version=2 size=25 data_codewords=34 ecc_codewords=10 capacity=32
+version=3 size=29 data_codewords=55 ecc_codewords=15 capacity=53
+```
+
+The renderer grid is `(size + 8)` cells including the 4-module quiet zone. At
+4 px/module the BMP is `(size + 8) * 4` square, rows are bottom-up and 1-bit
+MSB-first, `bfOffBits=62`, and the palette is black(0)/white(1). Light and
+quiet-zone pixels are white (bit 1); dark QR modules are black (bit 0).
+
+| Version | Modules | BMP width/height | 1-bit row stride | File size |
+|:--|:--|:--|:--|:--|
+| 1 | 21 | 116 | 16 | 1918 |
+| 2 | 25 | 132 | 20 | 2702 |
+| 3 | 29 | 148 | 20 | 3022 |
+
+### 7.3 Focused native tier
+
+No external oracle was needed: the tier reuses the independent qrencode
+4.1.1 HELLO matrix golden recorded in §4.2. Compiler: v158 seed
+`/tmp/p5m1_std_fix/zig1_5_clean` (md5
+`9b0f17fb245692bd4a93bc8008d4ef7c`).
+
+```sh
+ZIG=/tmp/p5m1_std_fix/zig1_5_clean OUT=/tmp/p5m1_qr \
+  sh examples/z98/qrtool/tests/tier_qr.sh
+```
+
+Result: `TIER_QR PASS` — 11 passed, 0 failed, 3 pending (Windows cross/import,
+Wine `--show`, and Win98 scan recorded separately). The tier builds `qrtool`
+and the no-`std_gfx` `tests/qr_core_test.zig` natively and covers:
+
+- exact `--capacity` table and `--capacity` extra-arg rc2;
+- 17/18, 32/33, 53/54 version and `TooLong` boundaries;
+- HELLO `renderCells` against the qrencode 4.1.1 21x21 golden and
+  `renderMono(scale 4)` shape;
+- HELLO BMP parse: header, palette, bottom-up rows, 4x4 px module blocks,
+  quiet zone, and the full HELLO matrix;
+- 53-byte version-3 BMP (148x148, stride 20) and 54-byte rejection with no
+  output file;
+- native `--show` reporting Windows-only with no file/window.
+
+### 7.4 No-CRT Win9x build and Wine `--show` evidence
+
+```sh
+ROOT="$PWD" DUMP_TARGET=-osw EXTRA_LIBS="-luser32 -lgdi32" \
+  bash scripts/win32_cross/cross_nocrt.sh \
+  /tmp/p5m1_std_fix/zig1_5_clean examples/z98/qrtool/main.zig \
+  /tmp/p5m1_qr/win /tmp/p5m1_qr/qrtool.exe
+bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m1_qr/qrtool.exe 9x
+```
+
+Result: `XRUNRC=0` (dump rc 0, no errors/panics, no-CRT link ok) and
+`IMPORT GATE PASS (9x)`. Imports are KERNEL32, GDI32, and USER32 only (DDraw is
+loaded dynamically; no MSVCRT).
+
+Wine evidence only (never a pixel gate): Wine 8.0 under Xvfb opened the real
+DDraw cell window for both HELLO (version 1) and a 53-byte payload (version 3,
+74 chars wide by 37 rows, inside the 80x40 grid). Each run printed
+`qrtool: show ready 80x40`, presented 1:1 at `632x453`, and produced a
+screenshot. A Wine run of `<payload> <out.bmp>` produced a BMP byte-identical
+to the native tier output (md5 `d3e15627ba2741d7497d95ed70d0a0e2` for HELLO).
+
+PENDING (operator Win98 hardware, never PASS from CI): scanning the exported
+BMP with a phone and opening it in Paint on real Win98.
