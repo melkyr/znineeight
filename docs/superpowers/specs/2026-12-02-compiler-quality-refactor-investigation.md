@@ -3,10 +3,12 @@
 **Date:** 2026-12-04
 **Task:** 23 (I11) — investigation-only
 **Branch:** `compiler/critical-defects`
-**Base / HEAD:** `4223960f`
+**Source-analysis base:** `4223960f`
+**Committed analysis HEAD:** `eb0f02c9`
+**Correction:** docs-only follow-up commit on top of `eb0f02c9` (this document corrected in place; source analysis unchanged).
 **Worktree:** `/workspace/znineeight/.worktrees/compiler-critical-defects`
 **Sources:** QA audit `docs/superpowers/specs/2026-12-02-compiler-quality-audit.md`
-(findings **M-6** and **M-7**), and the source at HEAD.
+(findings **M-6** and **M-7**), and the source at the source-analysis base.
 **Scratch evidence:** `/tmp/qa_audit/i11-inventory.txt`,
 `/tmp/qa_audit/i11-lookups.txt`.
 
@@ -22,16 +24,18 @@ It ran no build and no full battery. It only wrote this document.
 | Finding | Decision | Proof |
 |---|---|---|
 | **M-7** duplicate `d5BaseChain*` walks | **GO — merge** | The two walks traverse the same child-0 chain with the same 64-node guard; a single walk recording both facts is exactly equivalent. |
-| **M-6** pointer-to-array classification (`isBasePtrToArray` / `arrayValueShapeOfType`) | **GO — share one classifier** | Both contain the identical `ptr_type/many_ptr_type -> pointee -> typeIsPlainArray` test. One internal classifier preserves every result. |
+| **M-6** pointer-to-array classification (`isBasePtrToArray` / `arrayValueShapeOfType`) | **GO — share one classifier** | Both contain the identical `ptr_type/many_ptr_type -> pointee -> typeIsPlainArray` test. One internal classifier preserves every result for **valid** type ids; invalid ids now return 0 instead of a raw out-of-bounds read (§2.1). |
 | **M-6** "single `arrayInfo` helper" that also folds the temp accessors | **NO-GO — keep separate** | The five helpers are five different views (direct-array only, ptr-to-array only, shape-of-value, optional payload, temp's direct type). One boolean cannot serve all; see §2.2. The three temp→type lookups also have different filters/miss values. |
 | Collapsing the five named helpers into one `arrayInfo(temp)` predicate | **BLOCKED — not behaviour-preserving** | Counterexamples in §2.2. Do not guess; the bounded contract keeps the distinct views. |
 
 **Measured/estimated effect of the bounded contract**
 
-- **M-6:** ≈ **8 function-body lines** removed (≈ 8–10 with comments);
-  named M-6 helpers **5 → 4** (`arrayValueShapeOfType` is folded into its only
-  caller, `arrayValueShapeOfTemp`); **two** duplicated classification paths
-  collapse to one each. The three temp lookups are deliberately preserved.
+- **M-6:** ≈ **5 full-definition lines** removed (signature + body + closing
+  brace; comments roughly neutral). The listed M-6 helper count is **5 → 5**:
+  `arrayValueShapeOfType` is folded into its only caller
+  `arrayValueShapeOfTemp`, and one new internal helper `ptrPointeeIfArray` is
+  added. **Two** duplicated classification paths collapse to one each. The
+  three temp lookups are deliberately preserved.
 - **M-7:** ≈ **15–20 lines** removed (two 36-line bodies plus comments become one
   facts walk); walks **2 → 1**; double traversals at two call sites **2 → 1**.
 - **No emission change:** both refactors are structural; expected
@@ -41,7 +45,7 @@ It ran no build and no full battery. It only wrote this document.
 
 ## 1. Inventory
 
-### 1.1 Helper definitions (HEAD `4223960f`)
+### 1.1 Helper definitions (source-analysis base `4223960f`)
 
 All in `sf/src/c89_emit.zig` unless noted.
 
@@ -136,7 +140,7 @@ Supporting (not in the M-6 list, but load-bearing):
 | `getTempTypeByIndex` | `757-762` | `t2pos`; first raw entry (no filter) | `0xFFFFFFFF` |
 | `hoistedTypeId` | `829-834` | `t2pos`; first raw entry | `0` |
 | `isBasePtrToArray` direct | `157-159` | `hoisted_temps.items[base_temp]`; **no bounds guard**; relies on the contiguous `hoisted_temps[i].temp_id == i` invariant | n/a |
-| `getTempEffType` | `5996-6012` | `t2pos`; fail-fast on the first `0xFFFFFFFF`/`VOID`, also returns signedness | `0` (fail) |
+| `getTempEffType` | `5996-6012` | single `t2pos` lookup; returns fail (`0`) when the recorded type is `0xFFFFFFFF`/`VOID`; also returns signedness | `0` (fail) |
 
 The contiguity invariant holds today: `nextTemp` appends sequentially
 (`lower.zig:933-969`), the async step renumbers with `+2` (`async_state_machine.zig:991-997`),
@@ -174,7 +178,7 @@ OR-ed. At `12835` only the index fact is used.
   slice-base pointer typing. Primary behavioural fixtures:
   `repro/compiler_defects/D18_nested_array_field_store/*`,
   `repro/compiler_defects/I9_array_sources/d18_lvalue_return.zig`, and the
-  `d31_stored_source_*` / `d31_nested_array_*` matrix cases.
+  `d31_stored_source_*` / `D31_nested_array_param_to_*` matrix cases.
 
 ---
 
@@ -189,12 +193,16 @@ contain the same sequence:
 2. take `ptr_items[payload_idx].base`;
 3. `typeIsPlainArray(pointee)`.
 
-Extracting that sequence is exact by construction. The remaining
-`arrayValueShapeOfType` body is precisely
-*"direct array → itself; otherwise the pointer classifier"*, and the remaining
-`isBasePtrToArray` body is *"the pointer classifier on the same hoisted slot"*.
-`arrayValueShapeOfTemp` can be folded because `arrayValueShapeOfType` has
-exactly one caller (`:5475`).
+For every **valid** type id the extracted sequence is result-identical. It is
+not unconditional, because the old `isBasePtrToArray` indexed
+`hoisted_temps`/`types_items` without validating `btid`; on an invalid or
+out-of-range type id the old path was raw out-of-bounds/undefined behaviour,
+while `ptrPointeeIfArray` returns 0. That invalid-input change is intentional
+hardening and is recorded in §3.4. The remaining `arrayValueShapeOfType` body
+is precisely *"direct array → itself; otherwise the pointer classifier"*, and
+the remaining `isBasePtrToArray` body is *"the pointer classifier on the same
+hoisted slot"*. `arrayValueShapeOfTemp` can be folded because
+`arrayValueShapeOfType` has exactly one caller (`:5475`).
 
 ### 2.2 NO-GO: one `arrayInfo(temp)` predicate for all five helpers
 
@@ -204,7 +212,7 @@ The helpers are not interchangeable predicates. One concrete type per row:
 |---|---|---|---|---|---|
 | temp of `[4]u8` | true | `[4]u8` | **false** | **true** | n/a |
 | temp of `*[4]u8` / `[*][4]u8` | false | `[4]u8` | **true** | **false** | n/a |
-| type `?[4]u8` | false | n/a | n/a | n/a | **true** |
+| type `?[4]u8` | false | `0` | n/a | n/a | **true** |
 
 Therefore a single boolean (or a single "shape") cannot preserve all call
 sites:
@@ -242,16 +250,17 @@ the nested-field count remains identical to the old nested walk.
 
 ### 2.4 Quantification
 
-Line counts are current definition bodies at HEAD.
+Line counts are full function definitions (signature + body + closing brace)
+at source-analysis base `4223960f`.
 
 | Item | Before | After | Change |
 |---|---|---|---|
-| `isBasePtrToArray` | 11 | 4 | −7 |
+| `isBasePtrToArray` | 11 | 5 | −6 |
 | `arrayValueShapeOfType` | 11 | 0 (folded) | −11 |
-| `arrayValueShapeOfTemp` | 3 | 4 | +1 |
-| **new** `ptrPointeeIfArray` | 0 | 9 | +9 |
+| `arrayValueShapeOfTemp` | 3 | 5 | +2 |
+| **new** `ptrPointeeIfArray` | 0 | 10 | +10 |
 | `typeIsPlainArray`, `tempTypeIsArray`, `optionalPayloadIsArray` | 14 | 14 | 0 |
-| **M-6 body total** | **39** | **31** | **−8** |
+| **M-6 full-definition total** | **39** | **34** | **−5** |
 | M-6 comments | ~6 | ~6 | ~0 |
 | `d5BaseChainHasIndex` | 15 | 0 | −15 |
 | `d5BaseChainHasNestedField` | 21 | 0 | −21 |
@@ -263,8 +272,9 @@ Line counts are current definition bodies at HEAD.
 
 - M-6: duplicated `ptr/many_ptr → pointee → array` classifications **2 → 1**;
   duplicated direct-array kind tests (`typeIsPlainArray` vs the inline check in
-  `arrayValueShapeOfType`) **2 → 1**; named helpers **5 → 4**. Three temp
-  lookup paths are intentionally **kept**.
+  `arrayValueShapeOfType`) **2 → 1**; listed M-6 helper count **5 → 5** (one
+  folded, one new internal helper added). Three temp lookup paths are
+  intentionally **kept**.
 - M-7: walk loops **2 → 1**; guard counters **2 → 1**; sites that traversed the
   chain twice (`5922-5923`, `6646`) now traverse **once**.
 
@@ -327,6 +337,11 @@ fn isBasePtrToArray(emitter: *C89Emitter, base_temp: u32) u8 {
 }
 ```
 
+   The hoisted-slot lookup itself is unchanged, and valid type ids produce the
+   same result. Invalid/out-of-range `btid` values no longer cause a raw
+   `types_items` out-of-bounds read: `ptrPointeeIfArray` returns 0. This is an
+   intentional invalid-input hardening, not a claim of unconditional identity.
+
 4. Leave `typeIsPlainArray`, `tempTypeIsArray`, and `optionalPayloadIsArray`
    unchanged. In particular:
    - do **not** route `tempTypeIsArray` through `arrayValueShapeOfTemp`
@@ -335,10 +350,11 @@ fn isBasePtrToArray(emitter: *C89Emitter, base_temp: u32) u8 {
      (direct-array polarity);
    - do **not** unify `hoistedTypeOf`, `getTempTypeByIndex`, or the raw
      `hoisted_temps` index.
-5. Optional, only if I-2/I-3 have not already removed the pattern: replace the
-   duplicate pointer→array element extraction in `.assign_index`
-   (`8215-8220`) and `.store` (`8645-8649`) with `ptrPointeeIfArray`. Same
-   predicate, same result.
+5. **Deferred / out of F11b scope:** the duplicate pointer→array element
+   extraction in `.assign_index` (`8215-8220`) and `.store` (`8645-8649`) is
+   **not** part of this contract and must not be used to widen Task 24b I-2/I-3.
+   If I-2/I-3 leave the pattern in place, it may be revisited as a separate
+   follow-up after Task 24b; F11b itself does not require or authorize it.
 
 ### 3.3 M-7 exact edits
 
@@ -385,7 +401,9 @@ fn d5BaseChainFacts(self: *LirLowerer, node_idx: u32) D5BaseChainFacts {
    `many_ptr_type` to an array, and 0 otherwise — exactly as at HEAD.
 2. `isBasePtrToArray(t)` is non-zero iff the hoisted temp at `t` has a
    `ptr_type`/`many_ptr_type` whose pointee is a plain array; direct arrays are
-   not counted. The hoisted-slot lookup is unchanged.
+   not counted. The hoisted-slot lookup is unchanged. For a valid `btid` this
+   is identical to HEAD; an invalid/out-of-range `btid` returns 0 instead of
+   performing a raw out-of-bounds read.
 3. `tempTypeIsArray` remains direct-type only; `optionalPayloadIsArray`
    remains optional-payload only; `typeIsPlainArray` remains direct-only.
 4. Temp→type lookups stay distinct: `hoistedTypeOf` (`t2pos_conc`, non-
@@ -405,9 +423,9 @@ fn d5BaseChainFacts(self: *LirLowerer, node_idx: u32) D5BaseChainFacts {
   → `DEFECT GATE OK`, all D31 rows green.
 - M-7 runtime: `repro/compiler_defects/D18_nested_array_field_store/*`,
   `repro/compiler_defects/I9_array_sources/d18_lvalue_return.zig`, and the
-  `d31_stored_source_*` / `d31_nested_array_*` matrix cases.
+  `d31_stored_source_*` / `D31_nested_array_param_to_*` matrix cases.
 - M-6 runtime: all 19 D31 matrix cases (especially `stored_source_optional_field`,
-  `value_union_stores`, `nested_array_param_*`, `array_param_to_*`),
+  `value_union_stores`, `D31_nested_array_param_to_*`, `array_param_to_*`),
   `repro/compiler_defects/D31_array_copy_sinks/async_row_source.zig`, and the
   I9 matrix (`repro/compiler_defects/I9_array_sources/run_matrix.sh`).
 - Emission identity: compare `--dump-c89` before/after on the standard
@@ -421,6 +439,8 @@ fn d5BaseChainFacts(self: *LirLowerer, node_idx: u32) D5BaseChainFacts {
   `hoisted_temps` invariant.
 - No change to `arraySourceFormForTemp`, `arrayTypesSameShape`, or
   `ArrayCopySourceForm` semantics under F11b.
+- No `.assign_index`/`.store` pointer→array extraction rewrite under F11b; that
+  is explicitly deferred (§3.2 step 5) and must not widen Task 24b I-2/I-3.
 - No seed rotation, gate pins, corpus edits, or non-I11 doc changes.
 - No implementation of I-2/I-3/I-4 in I11.
 
@@ -441,7 +461,7 @@ fn d5BaseChainFacts(self: *LirLowerer, node_idx: u32) D5BaseChainFacts {
 ## 5. Evidence
 
 - `/tmp/qa_audit/i11-inventory.txt` — `grep -rn` inventory of all helper and
-  walk definitions/call sites at HEAD.
+  walk definitions/call sites at source-analysis base `4223960f`.
 - `/tmp/qa_audit/i11-lookups.txt` — temp lookup definitions and the
   pointer-type classification sites.
 - Static analysis only. No compiler build, no gate, no full battery, no test
