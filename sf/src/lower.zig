@@ -5919,8 +5919,9 @@ fn lowerLValueAddr(self: *LirLowerer, lv_node_idx: u32, result_type: u32) u32 {
         // ptr-to-array rule all live there.
         var lv_ibn = ast_mod.astStoreNodeAt(store, lv_node.child_0);
         if (lv_ibn.kind == AstKind.field_access) {
-            var lv_has_idx = d5BaseChainHasIndex(self, lv_node.child_0);
-            var lv_has_nested = d5BaseChainHasNestedField(self, lv_node.child_0);
+            var lv_facts = d5BaseChainFacts(self, lv_node.child_0);
+            var lv_has_idx = lv_facts.has_index;
+            var lv_has_nested = lv_facts.has_nested_field;
             if (lv_has_idx or lv_has_nested) {
                 if (d5IndexAssignArrayType(self, lv_node.child_0)) |lv_barr_t| {
                     var lv_bptr_t = type_mod.typeRegistryGetOrCreatePtr(self.ctx.registry, lv_barr_t, false);
@@ -6643,7 +6644,8 @@ fn lowerAssignLValue(self: *LirLowerer, lv_node_idx: u32, value_temp: u32, diag_
         // targets the real storage.
         var d5_bn = ast_mod.astStoreNodeAt(store, lv_node.child_0);
         if (d5_bn.kind == AstKind.field_access or d5_bn.kind == AstKind.index_access or d5_bn.kind == AstKind.deref or d5_bn.kind == AstKind.paren_expr) {
-            if (d5BaseChainHasIndex(self, lv_node.child_0) or d5BaseChainHasNestedField(self, lv_node.child_0)) {
+            var d5_facts = d5BaseChainFacts(self, lv_node.child_0);
+            if (d5_facts.has_index or d5_facts.has_nested_field) {
                 if (d5IndexAssignArrayType(self, lv_node.child_0)) |d5_t| {
                     var d5_ptr_ty = type_mod.typeRegistryGetOrCreatePtr(self.ctx.registry, d5_t, false);
                     var d5_addr = lowerLValueAddr(self, lv_node.child_0, d5_ptr_ty);
@@ -6938,50 +6940,39 @@ fn lowerFieldAccessDeclaredArrayType(self: *LirLowerer, node_idx: u32) ?u32 {
     return null;
 }
 
-// D5 (F5): true when the base l-value chain roots at an `index_access` (an
-// element read that the value path materialises as a by-value copy). A plain
-// local/parameter aggregate base has no index and keeps the value path.
-fn d5BaseChainHasIndex(self: *LirLowerer, node_idx: u32) bool {
-    var store = self.ctx.store;
-    var cur = node_idx;
-    var guard: u32 = @intCast(u32, 0);
-    while (guard < @intCast(u32, 64)) : (guard += 1) {
-        var n = ast_mod.astStoreNodeAt(store, cur);
-        if (n.kind == AstKind.index_access) return true;
-        if (n.kind == AstKind.field_access or n.kind == AstKind.deref or n.kind == AstKind.paren_expr) {
-            cur = n.child_0;
-            continue;
-        }
-        return false;
-    }
-    return false;
-}
+const D5BaseChainFacts = struct { has_index: bool, has_nested_field: bool };
 
-// D18 (F1): true when the base l-value chain contains at least two
-// `field_access` nodes (e.g. `outer.inner.arr`). A bare indexed base or a
-// single-field chain keeps the existing D5/value routes byte-identical; only a
-// nested field chain needs original-object address composition. Same 64-node
-// guard as `d5BaseChainHasIndex`.
-fn d5BaseChainHasNestedField(self: *LirLowerer, node_idx: u32) bool {
+// D5 (F5) + D18 (F1): one walk records both facts of the child-0 l-value chain.
+// `has_index` is true when the chain roots at an `index_access` (a by-value
+// element read). `has_nested_field` is true when at least two `field_access`
+// nodes occur (e.g. `outer.inner.arr`). Index nodes are traversed THROUGH so
+// the nested-field count matches the old independent walk; unknown kinds and
+// the 64-node guard stop exactly as before.
+fn d5BaseChainFacts(self: *LirLowerer, node_idx: u32) D5BaseChainFacts {
     var store = self.ctx.store;
     var cur = node_idx;
     var guard: u32 = @intCast(u32, 0);
     var field_count: u32 = @intCast(u32, 0);
+    var has_index: bool = false;
     while (guard < @intCast(u32, 64)) : (guard += 1) {
         var n = ast_mod.astStoreNodeAt(store, cur);
+        if (n.kind == AstKind.index_access) {
+            has_index = true;
+            cur = n.child_0;
+            continue;
+        }
         if (n.kind == AstKind.field_access) {
             field_count += @intCast(u32, 1);
-            if (field_count >= @intCast(u32, 2)) return true;
             cur = n.child_0;
             continue;
         }
-        if (n.kind == AstKind.index_access or n.kind == AstKind.deref or n.kind == AstKind.paren_expr) {
+        if (n.kind == AstKind.deref or n.kind == AstKind.paren_expr) {
             cur = n.child_0;
             continue;
         }
-        return false;
+        break;
     }
-    return false;
+    return D5BaseChainFacts{ .has_index = has_index, .has_nested_field = field_count >= @intCast(u32, 2) };
 }
 
 
@@ -12832,7 +12823,7 @@ fn lowerSliceBaseAddrPtrType(self: *LirLowerer, base_node: u32) ?u32 {
     var store = self.ctx.store;
     var bn = ast_mod.astStoreNodeAt(store, base_node);
     if (bn.kind == AstKind.field_access or bn.kind == AstKind.index_access or bn.kind == AstKind.deref or bn.kind == AstKind.paren_expr) {
-        if (d5BaseChainHasIndex(self, base_node)) {
+        if (d5BaseChainFacts(self, base_node).has_index) {
             var arr_t: ?u32 = d5IndexAssignArrayType(self, base_node);
             if (arr_t == null and bn.kind == AstKind.index_access) {
                 if (resolved_mod.resolvedTypeTableGet(self.ctx.resolved_types, bn.child_0)) |bt| {

@@ -70,6 +70,11 @@ pub fn bufferedWriterInitFdCrlf(fd: usize) BufferedWriter {
 
 pub fn bufferedWriterFlush(self: *BufferedWriter) void {
     if (self.pos == @intCast(usize, 0)) return;
+    if (self.fd == @intCast(usize, 0xFFFFFFFF)) {
+        // Scratch text sinks must fit their fixed buffer; never write to a
+        // sentinel fd or silently drop the prefix.
+        @panic("internal: scratch text buffer overflow");
+    }
     var fp_m: []const u8 = "FL:p"; pal.markerWriteInt(fp_m, @intCast(u32, self.pos));
     pal.fileWrite(self.fd, self.buf[0..self.pos]);
     self.pos = @intCast(usize, 0);
@@ -154,14 +159,8 @@ fn isMainName(name: []const u8) u8 {
 }
 
 fn isBasePtrToArray(emitter: *C89Emitter, base_temp: u32) u8 {
-    var hs = emitter.current_fn.hoisted_temps;
-    var ht = hs.items[@intCast(usize, base_temp)];
-    var btid = ht.type_id;
-    var bty = emitter.registry.types_items[@intCast(usize, btid)];
-    if (bty.kind != type_mod.TypeKind.ptr_type and bty.kind != type_mod.TypeKind.many_ptr_type) return @intCast(u8, 0);
-    var pointee = emitter.registry.ptr_items[@intCast(usize, bty.payload_idx)].base;
-    var pty = emitter.registry.types_items[@intCast(usize, pointee)];
-    if (pty.kind == type_mod.TypeKind.array_type) return @intCast(u8, 1);
+    var btid = emitter.current_fn.hoisted_temps.items[@intCast(usize, base_temp)].type_id;
+    if (ptrPointeeIfArray(emitter, btid) != @intCast(u32, 0)) return @intCast(u8, 1);
     return @intCast(u8, 0);
 }
 
@@ -356,38 +355,14 @@ fn emitFieldAssign(writer: *BufferedWriter, indent_val: u32, registry: *TypeRegi
     }
     if (is_arr != @intCast(u32, 0)) {
         // Task 4b-F/F10: an array-typed field initialized from an array value
-        // is copied byte-wise (C89 forbids array assignment). Accept exact
-        // array sources of the matching shape and pointer-to-array sources
-        // whose pointee matches; a non-array source keeps the D24 zero-fill
-        // fallback (e.g. the declared tuple-literal shorthand residual).
-        var src_shape = arrayValueShapeOfTemp(emitter2, src_temp);
-        if (src_shape != @intCast(u32, 0)) {
-            if (!arrayTypesSameShape(registry, src_shape, field_arr_tid)) {
-                var mm_msg: []const u8 = "internal: array field source shape mismatch";
-                emitArrayCopyIce(emitter2, mm_msg);
-                return;
-            }
-            var af_form = arraySourceFormForTemp(emitter2, field_arr_tid, src_temp);
-            if (af_form == .invalid) {
-                var af_msg: []const u8 = "internal: invalid array field source form";
-                emitArrayCopyIce(emitter2, af_msg);
-                return;
-            }
-            bufferedWriterWrite(writer, desig.buf[0..desig.pos]);
-            var afsemi: []const u8 = ";\n"; bufferedWriterWrite(writer, afsemi);
-            emitArrayForcedByteCopy(emitter2, field_arr_tid, desig.buf[0..desig.pos], src, af_form, "_j");
-        } else {
-            bufferedWriterWrite(writer, desig.buf[0..desig.pos]);
-            var afsemi: []const u8 = ";\n"; bufferedWriterWrite(writer, afsemi);
-            bufferedWriterWriteIndent(writer, indent_val);
-            var afblk: []const u8 = "{\n"; bufferedWriterWrite(writer, afblk);
-            var afli: []const u8 = "    unsigned int _j = 0;\n"; bufferedWriterWrite(writer, afli);
-            var aflw: []const u8 = "    while (_j < "; bufferedWriterWrite(writer, aflw);
-            bfWriteU32(writer, arr_len);
-            var aflb2: []const u8 = ") {\n        "; bufferedWriterWrite(writer, aflb2);
-            bufferedWriterWrite(writer, desig.buf[0..desig.pos]);
-            var aflb3: []const u8 = "[_j] = 0;\n        _j++;\n    }\n}\n"; bufferedWriterWrite(writer, aflb3);
-        }
+        // is copied byte-wise (C89 forbids array assignment). The shared
+        // designator store accepts exact array sources of the matching shape
+        // and pointer-to-array sources whose pointee matches; only the precise
+        // D24 tuple-shorthand residual keeps the historical zero-fill.
+        var af_not_msg: []const u8 = "internal: array field source is not an array value";
+        var af_mm_msg: []const u8 = "internal: array field source shape mismatch";
+        var af_form_msg: []const u8 = "internal: invalid array field source form";
+        emitArrayDesignatorStore(emitter2, desig.buf[0..desig.pos], field_arr_tid, arr_len, src, src_temp, "_j", true, true, af_not_msg, af_mm_msg, af_form_msg);
     } else {
         var fa_cast: []const u8 = "";
         if (cast_name.len != @intCast(usize, 0)) {
@@ -5435,12 +5410,13 @@ fn arrLoopDeclOpenSigned(len: u32) []const u8 {
 }
 
 // F9a/F10: the C source representation of an array-copy source. A stored
-// array takes its address (`&src`), a C-adjusted array parameter is already a
-// pointer (`src`), and a pointer-to-array dereference reads through the
-// pointer (`src` for nested/byte copies, `(*src)[_i]` for scalar elements).
-// Unknown or shape-mismatched sources are `.invalid`: the shared dispatchers
-// fail closed with ERR_9001_ICE instead of guessing `.stored`.
-const ArrayCopySourceForm = enum(u8) { stored, adjusted_param, deref, invalid };
+// array takes its address (`&src`); a C-adjusted array parameter and a decayed
+// element pointer are both already addressless (`src`, no `&`); a
+// pointer-to-array dereference reads through the pointer (`src` for
+// nested/byte copies, `(*src)[_i]` for scalar elements). Unknown or
+// shape-mismatched sources are `.invalid`: the shared dispatchers fail closed
+// with ERR_9001_ICE instead of guessing `.stored`.
+const ArrayCopySourceForm = enum(u8) { stored, no_address, deref, invalid };
 
 fn tempIsCurrentFnParam(emitter: *C89Emitter, temp_id: u32) bool {
     var pi: usize = @intCast(usize, 0);
@@ -5457,22 +5433,24 @@ fn arrayTypesSameShape(reg: *TypeRegistry, a_tid: u32, b_tid: u32) bool {
     return ap.elem == bp.elem and ap.length == bp.length;
 }
 
-// The array value represented by a temp: the array itself, or the pointee of
-// a pointer/many-pointer to an array. 0 when the temp is not an array value.
-fn arrayValueShapeOfType(emitter: *C89Emitter, stid: u32) u32 {
-    if (stid == @intCast(u32, 0xFFFFFFFF) or stid == type_mod.TYPE_UNDEFINED or stid == type_mod.TYPE_VOID) return @intCast(u32, 0);
-    if (@intCast(usize, stid) >= emitter.registry.types_len) return @intCast(u32, 0);
-    var ty = emitter.registry.types_items[@intCast(usize, stid)];
-    if (ty.kind == type_mod.TypeKind.array_type) return stid;
-    if (ty.kind == type_mod.TypeKind.ptr_type or ty.kind == type_mod.TypeKind.many_ptr_type) {
-        var pbase = emitter.registry.ptr_items[@intCast(usize, ty.payload_idx)].base;
-        if (typeIsPlainArray(emitter.registry, pbase)) return pbase;
-    }
+// The one pointer/many-pointer -> pointee-array classifier. Direct arrays are
+// not pointers and return 0; invalid/out-of-range ids also return 0.
+fn ptrPointeeIfArray(emitter: *C89Emitter, tid: u32) u32 {
+    if (tid == @intCast(u32, 0xFFFFFFFF) or tid == type_mod.TYPE_UNDEFINED or tid == type_mod.TYPE_VOID) return @intCast(u32, 0);
+    if (@intCast(usize, tid) >= emitter.registry.types_len) return @intCast(u32, 0);
+    var ty = emitter.registry.types_items[@intCast(usize, tid)];
+    if (ty.kind != type_mod.TypeKind.ptr_type and ty.kind != type_mod.TypeKind.many_ptr_type) return @intCast(u32, 0);
+    var pbase = emitter.registry.ptr_items[@intCast(usize, ty.payload_idx)].base;
+    if (typeIsPlainArray(emitter.registry, pbase)) return pbase;
     return @intCast(u32, 0);
 }
 
+// The array value represented by a temp: the array itself, or the pointee of
+// a pointer/many-pointer to an array. 0 when the temp is not an array value.
 fn arrayValueShapeOfTemp(emitter: *C89Emitter, temp_id: u32) u32 {
-    return arrayValueShapeOfType(emitter, hoistedTypeOf(emitter, temp_id));
+    var stid = hoistedTypeOf(emitter, temp_id);
+    if (typeIsPlainArray(emitter.registry, stid)) return stid;
+    return ptrPointeeIfArray(emitter, stid);
 }
 
 // The one source-form authority. Accepts exactly an array temp of the required
@@ -5487,7 +5465,7 @@ fn arraySourceFormForTemp(emitter: *C89Emitter, tid: u32, temp_id: u32) ArrayCop
     var sty = emitter.registry.types_items[@intCast(usize, stid)];
     if (sty.kind == type_mod.TypeKind.array_type) {
         if (!arrayTypesSameShape(emitter.registry, stid, tid)) return .invalid;
-        if (tempIsCurrentFnParam(emitter, temp_id)) return .adjusted_param;
+        if (tempIsCurrentFnParam(emitter, temp_id)) return .no_address;
         return .stored;
     }
     if (sty.kind == type_mod.TypeKind.ptr_type or sty.kind == type_mod.TypeKind.many_ptr_type) {
@@ -5498,10 +5476,83 @@ fn arraySourceFormForTemp(emitter: *C89Emitter, tid: u32, temp_id: u32) ArrayCop
         // adjusted array parameter (`src[_i]` / `(unsigned char*)src`), and it
         // is the pre-F10 representation of values such as `var p = s.f;`.
         var dap = emitter.registry.array_items[@intCast(usize, emitter.registry.types_items[@intCast(usize, tid)].payload_idx)];
-        if (!typeIsPlainArray(emitter.registry, dap.elem) and pbase == dap.elem) return .adjusted_param;
+        if (!typeIsPlainArray(emitter.registry, dap.elem) and pbase == dap.elem) return .no_address;
         return .invalid;
     }
     return .invalid;
+}
+
+const ArrayCopyPreflight = enum(u8) { ok, not_array_value, shape_mismatch, invalid_form };
+
+// One shared array-copy preflight for every sink: source-array shape, required
+// destination shape, and the address form. Callers map a non-`.ok` result to
+// their own sink-specific ICE message; valid inputs keep their sink-specific
+// destination spelling and copy loop.
+fn resolveArrayCopyForm(emitter: *C89Emitter, dst_tid: u32, src_temp: u32, form_out: *ArrayCopySourceForm) ArrayCopyPreflight {
+    var shape = arrayValueShapeOfTemp(emitter, src_temp);
+    if (shape == @intCast(u32, 0)) return .not_array_value;
+    if (!arrayTypesSameShape(emitter.registry, shape, dst_tid)) return .shape_mismatch;
+    var form = arraySourceFormForTemp(emitter, dst_tid, src_temp);
+    if (form == .invalid) return .invalid_form;
+    form_out.* = form;
+    return .ok;
+}
+
+// The D24 residual shape is a tuple literal that kept an array field's declared
+// type: a tuple source whose arity equals the destination array length. After
+// F3 sema no longer produces this for valid input, but the emitter preserves
+// only that exact fallback instead of silently zeroing every non-array source.
+fn isD24TupleArrayFieldSource(emitter: *C89Emitter, src_temp: u32, arr_len: u32) bool {
+    var tid = hoistedTypeOf(emitter, src_temp);
+    if (tid == @intCast(u32, 0xFFFFFFFF) or tid == type_mod.TYPE_UNDEFINED or tid == type_mod.TYPE_VOID) return false;
+    if (@intCast(usize, tid) >= emitter.registry.types_len) return false;
+    var ty = emitter.registry.types_items[@intCast(usize, tid)];
+    if (ty.kind != type_mod.TypeKind.tuple_type) return false;
+    var tp = emitter.registry.tup_items[@intCast(usize, ty.payload_idx)];
+    return tp.elems_count == arr_len;
+}
+
+// Shared array-field/index designator store for `.assign_field` and
+// `.store_field`. The caller resolves the designator spelling; this helper owns
+// the array source preflight, the D24 tuple zero-fill fallback, and the
+// forced-byte copy. `emit_stmt` preserves `.assign_field`'s historical
+// standalone designator statement; `.store_field` passes false.
+fn emitArrayDesignatorStore(emitter: *C89Emitter, dst: []const u8, dst_tid: u32, arr_len: u32, src: []const u8, src_temp: u32, idx_name: []const u8, emit_stmt: bool, allow_d24_zero: bool, ice_not_array: []const u8, ice_shape: []const u8, ice_form: []const u8) void {
+    var form: ArrayCopySourceForm = .invalid;
+    var pre = resolveArrayCopyForm(emitter, dst_tid, src_temp, &form);
+    if (pre == .not_array_value and allow_d24_zero and isD24TupleArrayFieldSource(emitter, src_temp, arr_len)) {
+        if (emit_stmt) {
+            bufferedWriterWrite(&emitter.writer, dst);
+            var d24_semi: []const u8 = ";\n";
+            bufferedWriterWrite(&emitter.writer, d24_semi);
+        }
+        bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
+        var d24_blk: []const u8 = "{\n    unsigned int _j = 0;\n    while (_j < ";
+        bufferedWriterWrite(&emitter.writer, d24_blk);
+        bfWriteU32(&emitter.writer, arr_len);
+        var d24_mid: []const u8 = ") {\n        ";
+        bufferedWriterWrite(&emitter.writer, d24_mid);
+        bufferedWriterWrite(&emitter.writer, dst);
+        var d24_end: []const u8 = "[_j] = 0;\n        _j++;\n    }\n}\n";
+        bufferedWriterWrite(&emitter.writer, d24_end);
+        return;
+    }
+    if (pre != .ok) {
+        var msg: []const u8 = ice_form;
+        if (pre == .not_array_value) {
+            msg = ice_not_array;
+        } else if (pre == .shape_mismatch) {
+            msg = ice_shape;
+        }
+        emitArrayCopyIce(emitter, msg);
+        return;
+    }
+    if (emit_stmt) {
+        bufferedWriterWrite(&emitter.writer, dst);
+        var ads_semi: []const u8 = ";\n";
+        bufferedWriterWrite(&emitter.writer, ads_semi);
+    }
+    emitArrayForcedByteCopy(emitter, dst_tid, dst, src, form, idx_name);
 }
 
 fn emitArrayCopyIce(emitter: *C89Emitter, msg_s: []const u8) void {
@@ -5710,6 +5761,9 @@ fn getUnOpStr(op: u8) []const u8 {
 }
 
 fn writeAllInto(buf: []u8, idx0: usize, s: []const u8) usize {
+    if (idx0 > buf.len or s.len > buf.len - idx0) {
+        @panic("internal: writeAllInto buffer overflow");
+    }
     var idx = idx0;
     var i: usize = @intCast(usize, 0);
     while (i < s.len) : (i += @intCast(usize, 1)) {
@@ -8198,7 +8252,6 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
             var src = resolveTempName(emitter, a.src);
             var src_name = resolveTempName(emitter, a.src);
 
-            var ai_src_shape = arrayValueShapeOfTemp(emitter, a.src);
             {
                 // Task 2g-F/F10: storing an array VALUE into an indexed element
                 // (`base[idx] = src;`) is an illegal array-to-array C
@@ -8223,22 +8276,9 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                 if (!typeIsPlainArray(emitter.registry, ai_dst_tid)) {
                     emitBaseIdxAccess(emitter, a.base, a.index, src_name, @intCast(u8, 1), @intCast(u8, 0), @intCast(u32, 0));
                 } else {
-                    if (ai_src_shape == @intCast(u32, 0)) {
-                        var ai_nmsg: []const u8 = "internal: array index source is not an array value";
-                        emitArrayCopyIce(emitter, ai_nmsg);
-                        return;
-                    }
-                    if (!arrayTypesSameShape(emitter.registry, ai_src_shape, ai_dst_tid)) {
-                        var ai_mmsg: []const u8 = "internal: array index source/destination shape mismatch";
-                        emitArrayCopyIce(emitter, ai_mmsg);
-                        return;
-                    }
-                    var ai_form = arraySourceFormForTemp(emitter, ai_dst_tid, a.src);
-                    if (ai_form == .invalid) {
-                        var ai_fmsg: []const u8 = "internal: invalid array index source form";
-                        emitArrayCopyIce(emitter, ai_fmsg);
-                        return;
-                    }
+                    var ai_not_msg: []const u8 = "internal: array index source is not an array value";
+                    var ai_mm_msg: []const u8 = "internal: array index source/destination shape mismatch";
+                    var ai_form_msg: []const u8 = "internal: invalid array index source form";
                     var ai_is_ptr_arr = isBasePtrToArray(emitter, a.base);
                     var ai_dst: BufferedWriter = bufferedWriterInitFd(@intCast(usize, 0xFFFFFFFF));
                     ai_dst.pos = @intCast(usize, 0);
@@ -8252,7 +8292,7 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                     var ai_lb: []const u8 = "["; bufferedWriterWrite(&ai_dst, ai_lb);
                     bufferedWriterWrite(&ai_dst, idx);
                     var ai_rb: []const u8 = "]"; bufferedWriterWrite(&ai_dst, ai_rb);
-                    emitArrayForcedByteCopy(emitter, ai_dst_tid, ai_dst.buf[0..ai_dst.pos], src, ai_form, "_i");
+                    emitArrayDesignatorStore(emitter, ai_dst.buf[0..ai_dst.pos], ai_dst_tid, @intCast(u32, 0), src, a.src, "_i", false, false, ai_not_msg, ai_mm_msg, ai_form_msg);
                 }
             }
         },
@@ -8356,8 +8396,9 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
             } else {
                 var sl_shape = arrayValueShapeOfTemp(emitter, sl.value);
                 if (sl_shape != @intCast(u32, 0)) {
-                    var sl_form = arraySourceFormForTemp(emitter, sl_shape, sl.value);
-                    if (sl_form == .invalid) {
+                    var sl_form: ArrayCopySourceForm = .invalid;
+                    var sl_pre = resolveArrayCopyForm(emitter, sl_shape, sl.value, &sl_form);
+                    if (sl_pre != .ok) {
                         var sl_msg: []const u8 = "internal: invalid array local-store source form";
                         emitArrayCopyIce(emitter, sl_msg);
                         return;
@@ -8415,8 +8456,9 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
             var sgmid = nm_mod.nameManglerMangleGlobal(emitter.mangler, emitter.registry, sg.name_id, sg.module_id, sg_mangle_tid);
             var name = interner_mod.stringInternerGet(emitter.interner, sgmid);
             if (sg_shape != @intCast(u32, 0)) {
-                var sg_form = arraySourceFormForTemp(emitter, sg_shape, sg.value);
-                if (sg_form == .invalid) {
+                var sg_form: ArrayCopySourceForm = .invalid;
+                var sg_pre = resolveArrayCopyForm(emitter, sg_shape, sg.value, &sg_form);
+                if (sg_pre != .ok) {
                     var sg_msg: []const u8 = "internal: invalid array global-store source form";
                     emitArrayCopyIce(emitter, sg_msg);
                     return;
@@ -8532,8 +8574,9 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
         .store_field => |sf| {
             var base = if (sf.name_id != @intCast(u32, 0) and sf.name_id != @intCast(u32, 0xFFFFFFFF)) nm_mod.nameManglerMintLocal(emitter.mangler, sf.name_id, emitter.current_fn_scope) else resolveTempName(emitter, sf.base);
               var val = resolveTempName(emitter, sf.value);
-             var is_arr2: u8 = @intCast(u8, 0);
-             var arr_tid2: u32 = @intCast(u32, 0xFFFFFFFF);
+              var is_arr2: u8 = @intCast(u8, 0);
+              var arr_tid2: u32 = @intCast(u32, 0xFFFFFFFF);
+              var arr_len2: u32 = @intCast(u32, 0);
 
               var found2: u8 = @intCast(u8, 0);
               var sf_cast: []const u8 = "";
@@ -8560,39 +8603,26 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                       if (sf_fety.kind == type_mod.TypeKind.array_type) {
                           is_arr2 = @intCast(u8, 1);
                           arr_tid2 = sf.field_type_id;
+                          var sf_ap = emitter.registry.array_items[@intCast(usize, sf_fety.payload_idx)];
+                          arr_len2 = sf_ap.length;
                       }
                   }
               }
              if (found2 == @intCast(u8, 0)) {
                  var fi_buf: [10]u8 = undefined;
                  var fi_l = itoa_mod.itoa(sf.field_id, fi_buf[0..]);
-                 var p0: []const u8 = "internal: store_field unresolved field (field_id ";
-                 var p1: []const u8 = ")";
                  var fi_s: usize = @intCast(usize, 9) - @intCast(usize, fi_l);
-                 var parts: [3][]const u8 = [3][]const u8{ p0, fi_buf[fi_s..@intCast(usize, 9)], p1 };
-                 var msg = diag_mod.diagnosticBuilderMakeMsg(emitter.interner, &parts[0], @intCast(u32, 3));
-                 diag_mod.diagnosticCollectorAdd(emitter.diag, @intCast(u8, 0), @intCast(u16, @enumToInt(diag_mod.ErrorCode.ERR_9001_ICE)), @intCast(u32, 0), @intCast(u32, 0), @intCast(u32, 0), msg);
-                 diag_mod.diagnosticCollectorFlushAndExit(emitter.diag, @intCast(u32, 3));
+                 var sf_ice_buf: [64]u8 = undefined;
+                 var sf_ice_pos = writeAllInto(sf_ice_buf[0..], 0, "internal: store_field unresolved field (field_id ");
+                 sf_ice_pos = writeAllInto(sf_ice_buf[0..], sf_ice_pos, fi_buf[fi_s..@intCast(usize, 9)]);
+                 sf_ice_pos = writeAllInto(sf_ice_buf[0..], sf_ice_pos, ")");
+                 emitArrayCopyIce(emitter, sf_ice_buf[0..sf_ice_pos]);
               }
              if (is_arr2 != @intCast(u8, 0)) {
-                var sf_src_shape = arrayValueShapeOfTemp(emitter, sf.value);
-                if (sf_src_shape == @intCast(u32, 0)) {
-                    var sf_nmsg: []const u8 = "internal: array store_field source is not an array value";
-                    emitArrayCopyIce(emitter, sf_nmsg);
-                    return;
-                }
-                if (!arrayTypesSameShape(emitter.registry, sf_src_shape, arr_tid2)) {
-                    var sf_mmsg: []const u8 = "internal: array store_field source/destination shape mismatch";
-                    emitArrayCopyIce(emitter, sf_mmsg);
-                    return;
-                }
-                var sf_form = arraySourceFormForTemp(emitter, arr_tid2, sf.value);
-                if (sf_form == .invalid) {
-                    var sf_imsg: []const u8 = "internal: invalid array store_field source form";
-                    emitArrayCopyIce(emitter, sf_imsg);
-                    return;
-                }
-                emitArrayForcedByteCopy(emitter, arr_tid2, sf_dst.buf[0..sf_dst.pos], val, sf_form, "_j");
+                var sf_not_msg: []const u8 = "internal: array store_field source is not an array value";
+                var sf_mm_msg: []const u8 = "internal: array store_field source/destination shape mismatch";
+                var sf_form_msg: []const u8 = "internal: invalid array store_field source form";
+                emitArrayDesignatorStore(emitter, sf_dst.buf[0..sf_dst.pos], arr_tid2, arr_len2, val, sf.value, "_j", false, false, sf_not_msg, sf_mm_msg, sf_form_msg);
              } else {
                  bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
                  bufferedWriterWrite(&emitter.writer, sf_dst.buf[0..sf_dst.pos]);
@@ -8653,13 +8683,14 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
             // C scalar assignment. Copy to the dereferenced destination using
             // the shared source-temp structural copy.
             if (st_arr_ty != @intCast(u32, 0xFFFFFFFF)) {
-                var st_dst_buf: [256]u8 = undefined;
-                var st_dst_pos = writeAllInto(st_dst_buf[0..], 0, "(*");
-                st_dst_pos = writeAllInto(st_dst_buf[0..], st_dst_pos, ptr);
-                st_dst_pos = writeAllInto(st_dst_buf[0..], st_dst_pos, ")");
+                var st_dst: BufferedWriter = bufferedWriterInitFd(@intCast(usize, 0xFFFFFFFF));
+                st_dst.pos = @intCast(usize, 0);
+                bufferedWriterWrite(&st_dst, "(*");
+                bufferedWriterWrite(&st_dst, ptr);
+                bufferedWriterWrite(&st_dst, ")");
                 var st_val = resolveTempName(emitter, s.value);
                 var st_form = arraySourceFormForTemp(emitter, st_arr_ty, s.value);
-                emitArrayValueCopy(emitter, st_arr_ty, st_dst_buf[0..st_dst_pos], st_val, st_form);
+                emitArrayValueCopy(emitter, st_arr_ty, st_dst.buf[0..st_dst.pos], st_val, st_form);
             } else {
                 var st_cast: []const u8 = "";
                 if (getTempEffType(emitter, s.ptr, &st_pty, &st_psg) == @intCast(u8, 1)) {

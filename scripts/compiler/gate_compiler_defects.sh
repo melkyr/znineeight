@@ -106,6 +106,7 @@ D31_stored_source_optional_field|repro/mi_matrix/d31_stored_source_optional_fiel
 D31_stored_source_controls|repro/mi_matrix/d31_stored_source_controls_xmod/main.zig|run_ok|
 D31_row_sources|repro/mi_matrix/d31_row_sources_xmod/main.zig|run_ok|
 D31_value_union_stores|repro/mi_matrix/d31_value_union_stores_xmod/main.zig|run_ok|
+D31_ptr_array_destinations|repro/mi_matrix/d31_ptr_array_destinations_xmod/main.zig|run_ok|
 D31_async_row_source|repro/compiler_defects/D31_array_copy_sinks/async_row_source.zig|run_ok|
 TABLE_EOF
 )
