@@ -324,6 +324,7 @@ repro/mi_matrix/stdlib_switch_enum_range_xmod
 repro/mi_matrix/stdlib_tcpip_dns_xmod
 repro/mi_matrix/stdlib_tcpip_tcp_xmod
 repro/mi_matrix/stdlib_tcpip_udp_xmod
+repro/mi_matrix/stdlib_time_civil_xmod
 repro/mi_matrix/stdlib_time_monotonic_avail_xmod
 repro/mi_matrix/stdlib_time_monotonic_xmod
 repro/mi_matrix/stdlib_time_sleep_xmod
