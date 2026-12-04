@@ -26,4 +26,6 @@ headresp resp=HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n
 short used=69 sent=2 want=1
 short final_used=0 final_sent=0 sink=HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\n\r\nhello
 compact out=DEFXYZ sink=ABCDEFXYZ used=0 sent=0
+midbody blocked used=6 sent=0 want=1 out=ABCDEF sink_len=0
+midbody final sink=ABCDEFGHIJ used=0 sent=0
 stream sink=0123456789ABCDEFGHIJ used=0 sent=0

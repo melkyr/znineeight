@@ -644,3 +644,53 @@ error classifications (`BadRequest`, `HeaderTooLarge`, `UnsupportedMethod`,
 `ExpectationFailed`), the exact 8192-byte header cap boundary, the
 `connWithSend` short-write/`WouldBlock` resume, and body streaming/compaction.
 No Python source or corpus is committed.
+
+### 9.5 P5-M2 Task 1 fix round 1 — error/ambiguous oracle (2026-12-04)
+
+[updated: 2026-12-04 — P5 M2 Task 1 fix round 1]
+
+Extended the transient Python 3.11.2 oracle to cover the Task 1 Step 1
+ambiguous/error cases. Exact command:
+
+```sh
+python3 /tmp/m2_oracle/http1_error_oracle.py
+```
+
+Observed output (Python 3.11.2; script not committed):
+
+```text
+python: oracle for split headers / errors / caps
+method GET     -> accepted
+method HEAD    -> accepted
+method POST    -> accepted
+method PUT     -> UnsupportedMethod
+method DELETE  -> UnsupportedMethod
+method OPTIONS -> UnsupportedMethod
+split headers -> {'method': 'GET', 'path': '/split', 'host': 'ex', 'x_a': '1'}
+bare-lf parsed headers -> [('Host', 'x'), ('X', 'y')]
+cap exact len=8192 endswith_crlfcrlf=True
+cap over  len=8193 endswith_crlfcrlf=True
+CL missing  -> None -> LengthRequired
+CL valid    -> '5' int=ok
+CL invalid  -> 'abc' int=ValueError
+CL negative -> '-1' int=ok
+chunked TE='chunked' contains_chunked=True -> UnsupportedTransferEncoding
+expect '100-continue' -> expect_continue
+expect '200-continue' -> ExpectationFailed
+```
+
+Interpretation pinned by the fixture/contract: split headers across TCP writes
+still parse; Python tolerates a bare LF, while §8.1 requires `BadRequest`; the
+8192-byte block is accepted and 8193 is `HeaderTooLarge`; a missing POST
+`Content-Length` is `LengthRequired` and non-digit/negative values are
+`BadRequest`; `chunked` is `UnsupportedTransferEncoding`;
+`Expect: 100-continue` sets `expect_continue` and any other expectation is
+`ExpectationFailed`; only GET/HEAD/POST are accepted.
+
+Also pinned in fix round 1: the response writer is all-or-nothing per caller
+chunk. Each writer call passes at most `out.len` bytes; a mid-chunk
+`WouldBlock` returns before copying any byte of that chunk, the caller resumes
+with `flush`, then retries the same chunk. The fixture's `midbody` case starts
+a chunk with 2 free bytes in an 8-byte `out` and asserts the buffer still ends
+at `ABCDEF` (no partial `GH` copied), `sink_len=0`, then drains and resumes to
+`ABCDEFGHIJ`. Bodies larger than `out` loop chunks + `flush`.

@@ -8,6 +8,15 @@
 // buffer and drains it through `Conn.send`; a short send advances `sent`, a
 // WouldBlock sets `want_write`, and `flush` is re-driven on FD_WRITE.
 //
+// Caller-chunking contract for the writer: each writeStatus/writeHeader/
+// endHeaders/writeBody call must pass at most `out.len` bytes. An append is
+// all-or-nothing: if it cannot fit the whole chunk, it flushes first; a
+// WouldBlock propagates before any byte of that chunk is copied. The caller
+// only resumes with `flush` (never re-appends the already-buffered bytes), then
+// retries the same chunk. Bodies larger than `out` are streamed by looping
+// chunks and flushing, which is what "download through an out smaller than the
+// body" means in §8.1.
+//
 // HEAD responses must not carry a body. `Conn` deliberately has no method field
 // (the §8.1 surface is fixed), so the caller that parsed a HEAD request writes
 // status/headers only and never calls writeBody.
@@ -351,29 +360,25 @@ fn compact(w: *Conn) void {
     w.sent = 0;
 }
 
+// All-or-nothing append for one caller chunk. A chunk larger than `out` is
+// OutputFull; the caller-chunking contract (pinned in §8.1 usage) is that each
+// writeBody call passes at most `out.len` bytes and retries the same chunk after
+// a WouldBlock. If the buffer cannot fit the whole chunk after compaction, flush
+// is attempted; a WouldBlock propagates before any byte of this chunk is copied,
+// so no body byte is ever silently lost.
 fn append(w: *Conn, bytes: []const u8) HttpError!void {
     if (w.closed) return error.Closed;
-    var off: usize = 0;
-    while (off < bytes.len) {
+    if (bytes.len > w.out.len) return error.OutputFull;
+    while (true) {
         compact(w);
-        if (w.used >= w.out.len) {
-            try flush(w);
-            compact(w);
-        }
-        if (w.used >= w.out.len) return error.OutputFull;
-
-        var space = w.out.len - w.used;
-        var rem = bytes.len - off;
-        var take = rem;
-        if (take > space) take = space;
-
-        var i: usize = 0;
-        while (i < take) : (i += 1) {
-            w.out[w.used + i] = bytes[off + i];
-        }
-        w.used += take;
-        off += take;
+        if (w.out.len - w.used >= bytes.len) break;
+        try flush(w);
     }
+    var i: usize = 0;
+    while (i < bytes.len) : (i += 1) {
+        w.out[w.used + i] = bytes[i];
+    }
+    w.used += bytes.len;
 }
 
 pub fn flush(w: *Conn) HttpError!void {

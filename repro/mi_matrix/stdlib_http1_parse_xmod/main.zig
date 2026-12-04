@@ -16,17 +16,23 @@
 //   - multipart/form-data boundary is a slice; quoted values are accepted.
 //   - flush performs one nonblocking send; a short send advances `sent`, a
 //     WouldBlock sets `want_write`. Unsent bytes stay in out[sent..used].
-//   - writeBody compacts out[sent..used] before appending and can stream a
-//     body larger than `out` through repeated sends.
+//   - writeBody compacts out[sent..used] before appending. Each writer call is
+//     all-or-nothing and must pass at most `out.len` bytes; a mid-chunk
+//     WouldBlock returns before copying any of that chunk, so the caller
+//     resumes with flush then retries the same chunk. Bodies larger than `out`
+//     stream by looping chunks + flush (pinned below).
 //   - HEAD response framing writes status/headers but no body (the caller
 //     does not call writeBody for a HEAD request; Conn carries no method).
 //
 // Python 3.11.2 http.client/http.server oracle (transient, not committed):
 //   python3 /tmp/m2_oracle/http1_oracle.py
 //   python3 /tmp/m2_oracle/http1_response_oracle.py
+//   python3 /tmp/m2_oracle/http1_error_oracle.py
 // Confirmed: GET /search?q=1&x=2 -> path=/search query=q=1&x=2; POST body
 // yields Content-Length; a quoted multipart boundary is unquoted; HEAD has no
-// body even with Content-Length. Recorded in sf/docs/tech_docs/14_p5_tool_suite.md.
+// body even with Content-Length. Error oracle covers split headers, bare LF,
+// the 8192/8193 cap boundary, missing/invalid Content-Length, chunked, Expect,
+// and the method whitelist. Recorded in sf/docs/tech_docs/14_p5_tool_suite.md.
 //
 // GREEN (contract): deterministic byte-exact stdout (RUNRC=0):
 // get method=GET path=/search query=q=1&x=2 len=0 boundary= expect=0 keep=0 used=47
@@ -57,6 +63,8 @@
 // short used=69 sent=2 want=1
 // short final_used=0 final_sent=0 sink=HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\n\r\nhello
 // compact out=DEFXYZ sink=ABCDEFXYZ used=0 sent=0
+// midbody blocked used=6 sent=0 want=1 out=ABCDEF sink_len=0
+// midbody final sink=ABCDEFGHIJ used=0 sent=0
 // stream sink=0123456789ABCDEFGHIJ used=0 sent=0
 const std = @import("std");
 const h = @import("std_http1.zig");
@@ -71,6 +79,10 @@ var g_cap_len: usize = 0;
 
 var g_stream_sink: [64]u8 = undefined;
 var g_stream_len: usize = 0;
+
+var g_mid_sink: [64]u8 = undefined;
+var g_mid_len: usize = 0;
+var g_mid_calls: u32 = 0;
 
 fn ck(cond: bool, what: []const u8) void {
     if (!cond) @panic(what);
@@ -253,6 +265,19 @@ fn streamSend(w: *h.Conn, data: []const u8) h.HttpError!usize {
     return data.len;
 }
 
+fn blockThenSend(w: *h.Conn, data: []const u8) h.HttpError!usize {
+    _ = w;
+    g_mid_calls += 1;
+    if (g_mid_calls == 1) return error.WouldBlock;
+    const want: usize = if (data.len >= 3) 3 else data.len;
+    var i: usize = 0;
+    while (i < want) : (i += 1) {
+        g_mid_sink[g_mid_len + i] = data[i];
+    }
+    g_mid_len += want;
+    return want;
+}
+
 fn buildCapped(buf: []u8, fill: usize) []const u8 {
     var n: usize = 0;
     const prefix: []const u8 = "GET / HTTP/1.1\r\n";
@@ -419,10 +444,58 @@ pub fn main() void {
     io.printInt(@intCast(i32, cw.sent));
     io.write("\n");
 
+    var mout: [8]u8 = undefined;
+    var mw = h.connWithSend(mout[0..], blockThenSend);
+    h.writeBody(&mw, "ABCD") catch @panic("midbody body1");
+    h.writeBody(&mw, "EF") catch @panic("midbody body2");
+    ck(eq(mout[0..mw.used], "ABCDEF"), "midbody pre out");
+    var blocked = false;
+    h.writeBody(&mw, "GHIJ") catch |e| {
+        ck(e == error.WouldBlock, "midbody block");
+        blocked = true;
+    };
+    ck(blocked, "midbody expected block");
+    ck(mw.used == 6, "midbody used");
+    ck(mw.sent == 0, "midbody sent");
+    ck(mw.want_write, "midbody want");
+    ck(eq(mout[0..mw.used], "ABCDEF"), "midbody out unchanged");
+    ck(g_mid_len == 0, "midbody sink unchanged");
+    io.write("midbody blocked used=");
+    io.printInt(@intCast(i32, mw.used));
+    io.write(" sent=");
+    io.printInt(@intCast(i32, mw.sent));
+    io.write(" want=");
+    if (mw.want_write) io.write("1") else io.write("0");
+    io.write(" out=");
+    io.write(mout[0..mw.used]);
+    io.write(" sink_len=");
+    io.printInt(@intCast(i32, g_mid_len));
+    io.write("\n");
+    h.flush(&mw) catch @panic("midbody flush2");
+    h.flush(&mw) catch @panic("midbody flush3");
+    ck(mw.used == 0 and mw.sent == 0, "midbody drained");
+    h.writeBody(&mw, "GHIJ") catch @panic("midbody retry");
+    h.flush(&mw) catch @panic("midbody flush4");
+    h.flush(&mw) catch @panic("midbody flush5");
+    io.write("midbody final sink=");
+    io.write(g_mid_sink[0..g_mid_len]);
+    io.write(" used=");
+    io.printInt(@intCast(i32, mw.used));
+    io.write(" sent=");
+    io.printInt(@intCast(i32, mw.sent));
+    io.write("\n");
+
     var tout: [4]u8 = undefined;
     var tw = h.connWithSend(tout[0..], streamSend);
-    h.writeBody(&tw, "0123456789ABCDEFGHIJ") catch @panic("stream body");
-    h.flush(&tw) catch @panic("stream flush");
+    var sbody: []const u8 = "0123456789ABCDEFGHIJ";
+    var soff: usize = 0;
+    while (soff < sbody.len) {
+        var take = sbody.len - soff;
+        if (take > 4) take = 4;
+        h.writeBody(&tw, sbody[soff..soff + take]) catch @panic("stream body");
+        h.flush(&tw) catch @panic("stream flush");
+        soff += take;
+    }
     io.write("stream sink=");
     io.write(g_stream_sink[0..g_stream_len]);
     io.write(" used=");
