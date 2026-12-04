@@ -30,25 +30,29 @@ zig0 is retired and the old zig0 cycle (`sf/scripts/build_release.sh`,
 the build path or gate on it. Rebuild from the committed seed with the recipe
 in the next section; that is the only supported path.
 
-### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-04 — seed v156]
+### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-04 — seed v157]
 
 **Seed location + contents:** the committed rotating seeds are
 `release/seed/zig1-seed.tgz` (Linux/gcc canonical fixed point) and
 `release/seed/zig1_seed_w9.zip` (Win9x companion) — both git-tracked;
 provenance + rotation history in `release/seed/CHANGELOG.md`, full recipes +
-current md5s in the archive's `zig1-seed/SEED_README.txt` and the v156 CHANGELOG entry.
+current md5s in the archive's `zig1-seed/SEED_README.txt` and the v157 CHANGELOG entry.
 
-**Current seed: v156** (rotated 2026-12-04 for the F10 D31 / F11b quality-
-remediation closeout; packaging base HEAD `3049734d`). Archived binary md5
+**Current seed: v157** (rotated 2026-12-04 for the M1 trusted-base stdlib
+closeout; packaging base HEAD `4043eb76`). Archived binary md5
 (= fixed point) `9b0f17fb245692bd4a93bc8008d4ef7c`; archive md5
-`8657d76cb216583e6560964e983b734a`; Win9x zip md5
-`39d690084591fefa771efed6b52baee0`; `gen/` 48 `.c` + 49 `.h` (13,103,893
-bytes); `lib/` **69** std `.zig` (`std.zig` + 68 `std_*.zig`) plus
-`lib/manifest.md5` (per-file std attribution pin, manifest md5
-`aca9e7cd3938ac6994a979c68d4e5f95`; includes `std_audio.zig`,
-`std_audio_core.zig`, `std_gfx_px.zig`, and `std_gfx_px_core.zig`).
-A rebuild from the committed v156 archive is two-hop
+`b79a4007af835577da9aa4213015bc1c`; Win9x zip md5
+`ddd284b53e6d61ae1074a64c14f6d1d0`; `gen/` 48 `.c` + 49 `.h` (13,103,893
+bytes); `lib/` **76** std `.zig` (`std.zig` + 75 `std_*.zig`; by-path **58** =
+48 public/core + 9 `*_pal` companions + 1 internal `std_rootca_data` data
+module) plus `lib/manifest.md5` (per-file std attribution pin, manifest md5
+`d175260357b3daadd73adb4b9ccce4a7`; includes `std_sntp.zig`, `std_state.zig`,
+`std_time_sync.zig`, `std_rootca.zig`, `std_rootca_data.zig`, `std_qr.zig`, and
+`std_bmp.zig`).
+A rebuild from the committed v157 archive is two-hop
 **hop1 == hop2 == `9b0f17fb…`**. The compiler source is **`-fsafe`-clean**.
+v157 is the M1 trusted-base stdlib rotation: the compiler is unchanged (the
+fixed point stays `9b0f17fb…`) and the `lib/` payload grows to 76 std files.
 v156 is the F10 D31 / F11b quality-remediation rotation: the shared array-copy
 sink transport now covers C-adjusted parameters, indexed/field/global rows,
 pointer and pointer-to-array destinations, tagged/untagged union payloads, and
@@ -137,28 +141,28 @@ module set — 48 `.c` + 49 `.h`, including `zig_special_types.h`; the emitted
 runtime/support sources are NOT in `gen/`), top-level `c_exit.c`, `runtime/`
 (the emitted 6: `zig_compat.h`, `zig_runtime.h`, `zig_special_types.h`,
 `zig_runtime.c`, `zig_pal.c`, `zig_nocrt.c` — NO `net_prelude.h`), `lib/` (the
-tracked seed archive **v156 carries the full 69 std `.zig`** = `std.zig` plus
-68 `std_*.zig`; `scripts/seed/build_from_seed.sh` and `archive_seed.sh` install
+tracked seed archive **v157 carries the full 76 std `.zig`** = `std.zig` plus
+75 `std_*.zig`; `scripts/seed/build_from_seed.sh` and `archive_seed.sh` install
 the current `sf/src` set into the produced compiler's `lib/` and the archive;
 `archive_seed.sh` packages every current `sf/src/std*.zig` dynamically in
 `LC_ALL=C` sorted order),
 and `SEED_README.txt`.
 
-**Std-module inventory:** the `sf/src` std set is **68** `std_*.zig` + `std.zig`
+**Std-module inventory:** the `sf/src` std set is **75** `std_*.zig` + `std.zig`
 (`std_io`, `std_fmt`, `std_arena`, `std_str`, `std_mem`, `std_math`, `std_debug`,
 `std_net`, `std_async`, `std_audio`, `std_audio_core`, `std_bits`, `std_os`, `std_os_pal`, `std_time`,
 `std_time_pal`, `std_page`, `std_page_pal`, `std_gpa`, `std_pool`, `std_buf`,
 `std_file`, `std_file_pal`, `std_stdin`,
 `std_stdin_pal`, `std_stream`, `std_crypto`, `std_cipher`, `std_ecc`,
-`std_parse`, `std_bencode`,
-`std_map`, `std_sort`, `std_heap`, `std_rle`, `std_base64`, `std_hex`,
+`std_parse`, `std_bencode`, `std_bmp`,
+`std_map`, `std_sort`, `std_heap`, `std_rle`, `std_rootca`, `std_rootca_data`, `std_base64`, `std_hex`,
 `std_utf8`, `std_http`, `std_rand`, `std_noise`, `std_lz4`, `std_zstd`,
-`std_deflate`, `std_ddraw`, `std_ddraw_pal`, `std_dinput`, `std_dinput_pal`, `std_dsound`, `std_dsound_pal`, `std_num`, `std_pathfind`, `std_hpa`, `std_physics`, `std_asn1`, `std_x509`,
+`std_deflate`, `std_ddraw`, `std_ddraw_pal`, `std_dinput`, `std_dinput_pal`, `std_dsound`, `std_dsound_pal`, `std_num`, `std_pathfind`, `std_hpa`, `std_physics`, `std_qr`, `std_asn1`, `std_x509`,
 `std_tls`, `std_tls_io`, `std_hpack`, `std_http2`, `std_wireguard`, `std_tcpip`, `std_gfx`, `std_gfx_pal`, `std_gfx_px`, `std_gfx_px_core`,
-`std_fold`, `std_fft`). `std.zig` re-exports
+`std_sntp`, `std_state`, `std_time_sync`, `std_fold`, `std_fft`). `std.zig` re-exports
 the core **17** names (`io/fmt/arena/str/mem/math/debug/net/async/bits/os/time/page/gpa/pool/buf/fold`);
 the higher-layer modules (L3-L6) are imported by path, not re-exported.
-`scripts/seed/build_from_seed.sh` installs all 69 into the rebuilt compiler's `lib/`.
+`scripts/seed/build_from_seed.sh` installs all 76 into the rebuilt compiler's `lib/`.
 
 **Phase 3.1 allocators (`std.page`/`std.gpa`/`std.pool`) — scope and limits.**
 `std.page` exposes `posix_mode` = `auto`/`remap`/`protect`/`modern` (POSIX
