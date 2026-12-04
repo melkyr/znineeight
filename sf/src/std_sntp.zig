@@ -278,8 +278,9 @@ pub fn queryBest(servers: []const []const u8, timeout_ms: u32, out: *SntpSample)
 
     var i: usize = 0;
     while (i < servers.len and i < MAX_QUERY_SERVERS) : (i += 1) {
-        if (elapsedMs(start, time.highRes(), freq) >= timeout_ms) break;
-        const remaining = timeout_ms - elapsedMs(start, time.highRes(), freq);
+        const elapsed = elapsedMs(start, time.highRes(), freq);
+        if (elapsed >= timeout_ms) break;
+        const remaining = timeout_ms - elapsed;
         queryServer(servers[i], remaining, &samples[count]) catch {
             continue;
         };
