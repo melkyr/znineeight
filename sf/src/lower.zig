@@ -791,11 +791,24 @@ fn lowerFieldRecord(self: *LirLowerer, base: u32, field_id: u32, payload_temp: u
                 src_ty = self.hoisted_temps.items[@intCast(usize, payload_temp)].type_id;
             }
             if (src_ty != @intCast(u32, 0xFFFFFFFF) and src_ty != type_mod.TYPE_VOID) {
+                // F10: a pointer/many-pointer temp to an array represents the
+                // same array payload as an exact array temp. Match the pointee
+                // against the variant, keeping exact-array matching unchanged.
+                var match_ty: u32 = src_ty;
+                if (@intCast(usize, src_ty) < self.ctx.registry.types_len) {
+                    var sty = self.ctx.registry.types_items[@intCast(usize, src_ty)];
+                    if (sty.kind == type_mod.TypeKind.ptr_type or sty.kind == type_mod.TypeKind.many_ptr_type) {
+                        var pbase = self.ctx.registry.ptr_items[@intCast(usize, sty.payload_idx)].base;
+                        if (@intCast(usize, pbase) < self.ctx.registry.types_len and self.ctx.registry.types_items[@intCast(usize, pbase)].kind == type_mod.TypeKind.array_type) {
+                            match_ty = pbase;
+                        }
+                    }
+                }
                 var tp = self.ctx.registry.tu_items[@intCast(usize, ty.payload_idx)];
                 var vfi: usize = @intCast(usize, 0);
                 while (vfi < @intCast(usize, tp.fields_count)) : (vfi += @intCast(usize, 1)) {
                     var vfe = self.ctx.registry.fe_items[@intCast(usize, tp.fields_start) + vfi];
-                    if (vfe.type_id == src_ty) {
+                    if (vfe.type_id == match_ty) {
                         return LowerFieldRecord{ .name_id = vfe.name_id, .type_id = @intCast(u32, 0) };
                     }
                 }
@@ -14393,7 +14406,22 @@ fn lowerStmtLeafReturn(self: *LirLowerer, node_idx: u32) void {
                         var rgvm: []const u8 = "RET_GAP:v"; pal.markerWriteInt(rgvm, vt);
                         var rgfm: []const u8 = "RET_GAP:f"; pal.markerWriteInt(rgfm, self.func.return_type);
                     }
-                    self.hoisted_temps.items[@intCast(usize, val)].type_id = self.func.return_type;
+                    var keep_ptr_arr: u8 = @intCast(u8, 0);
+                    if (self.func.return_type != type_mod.TYPE_UNDEFINED and self.func.return_type != type_mod.TYPE_VOID and @intCast(usize, self.func.return_type) < self.ctx.registry.types_len and self.ctx.registry.types_items[@intCast(usize, self.func.return_type)].kind == type_mod.TypeKind.array_type) {
+                        if (vt != @intCast(u32, 0xFFFFFFFF) and vt != type_mod.TYPE_UNDEFINED and vt != type_mod.TYPE_VOID and @intCast(usize, vt) < self.ctx.registry.types_len) {
+                            var vty = self.ctx.registry.types_items[@intCast(usize, vt)];
+                            if (vty.kind == type_mod.TypeKind.ptr_type or vty.kind == type_mod.TypeKind.many_ptr_type) {
+                                var vbase = self.ctx.registry.ptr_items[@intCast(usize, vty.payload_idx)].base;
+                                if (vbase == self.func.return_type) keep_ptr_arr = @intCast(u8, 1);
+                            }
+                        }
+                    }
+                    // F10: a pointer/many-pointer temp to the return array keeps
+                    // its representation; the emitter's `.deref` copy reads the
+                    // row value. Every other return retype is unchanged.
+                    if (keep_ptr_arr == @intCast(u8, 0)) {
+                        self.hoisted_temps.items[@intCast(usize, val)].type_id = self.func.return_type;
+                    }
                 }
                 if ((self.func.is_extern & @intCast(u8, 1)) == @intCast(u8, 0)) {
                     var tci = findTailCall(self, val);

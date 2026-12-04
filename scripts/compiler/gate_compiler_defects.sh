@@ -84,6 +84,26 @@ D26|repro/compiler_defects/D26_cross_module_fn_alias/main.zig|run|
 F4b|repro/compiler_defects/F4b_same_module_extern_alias/main.zig|run|42
 H1|repro/compiler_defects/H1_header_declared_extern_alias/main.zig|run|42
 D28|repro/mi_matrix/zero_len_array_init_xmod/main.zig|run_emit|0 | not_contains "{  }"
+D31_array_param_to_field|repro/mi_matrix/d31_array_param_to_field_xmod/main.zig|run_ok|
+D31_nested_array_param_to_field|repro/mi_matrix/d31_nested_array_param_to_field_xmod/main.zig|run_ok|
+D31_array_param_to_row|repro/mi_matrix/d31_array_param_to_row_xmod/main.zig|run_ok|
+D31_nested_array_param_to_row|repro/mi_matrix/d31_nested_array_param_to_row_xmod/main.zig|run_ok|
+D31_array_param_to_ptr_field|repro/mi_matrix/d31_array_param_to_ptr_field_xmod/main.zig|run_ok|
+D31_nested_array_param_to_global|repro/mi_matrix/d31_nested_array_param_to_global_xmod/main.zig|run_ok|
+D31_array_param_row_copy|repro/mi_matrix/d31_array_param_row_copy_xmod/main.zig|run_ok|
+D31_array_param_union_payload|repro/mi_matrix/d31_array_param_union_payload_xmod/main.zig|run_ok|
+D31_array_param_to_local|repro/mi_matrix/d31_array_param_to_local_xmod/main.zig|run_ok|
+D31_array_param_to_global|repro/mi_matrix/d31_array_param_to_global_xmod/main.zig|run_ok|
+D31_array_param_for_value|repro/mi_matrix/d31_array_param_for_value_xmod/main.zig|run_ok|
+D31_array_param_optional_field|repro/mi_matrix/d31_array_param_optional_field_xmod/main.zig|run_ok|
+D31_stored_source_row_copy|repro/mi_matrix/d31_stored_source_row_copy_xmod/main.zig|run_ok|
+D31_stored_source_union_payload|repro/mi_matrix/d31_stored_source_union_payload_xmod/main.zig|run_ok|
+D31_stored_source_nested_ptr_field|repro/mi_matrix/d31_stored_source_nested_ptr_field_xmod/main.zig|run_ok|
+D31_stored_source_optional_field|repro/mi_matrix/d31_stored_source_optional_field_xmod/main.zig|run_ok|
+D31_stored_source_controls|repro/mi_matrix/d31_stored_source_controls_xmod/main.zig|run_ok|
+D31_row_sources|repro/mi_matrix/d31_row_sources_xmod/main.zig|run_ok|
+D31_value_union_stores|repro/mi_matrix/d31_value_union_stores_xmod/main.zig|run_ok|
+D31_async_row_source|repro/compiler_defects/D31_array_copy_sinks/async_row_source.zig|run_ok|
 TABLE_EOF
 )
 
@@ -123,6 +143,20 @@ while IFS='|' read -r id entry mode expected; do
                 ok "$id run stdout '$actual'"
             else
                 bad "$id run stdout '$actual' != '$expected'"
+            fi
+            ;;
+        run_ok)
+            if ! build_case "$id" "$entry"; then
+                bad "$id run_ok build failed"; sed -n '1,20p' "$out/build.log" >&2; continue
+            fi
+            rrc=0
+            actual="$("$out/main" 2>"$out/run.err")" || rrc=$?
+            if [ "$rrc" -ne 0 ]; then
+                bad "$id run_ok runtime rc '$rrc' != 0"
+            elif [ "$actual" != "$expected" ]; then
+                bad "$id run_ok stdout '$actual' != '$expected'"
+            else
+                ok "$id run_ok rc 0 stdout '$actual'"
             fi
             ;;
         run_no_warn)

@@ -206,29 +206,23 @@ fn isLargeModuleVarArrayType(emitter: *C89Emitter, tid: u32) bool {
 /// pointer (`&(*base)[idx]`); 2 = base's indexed element is the array itself
 /// (`&base[idx]`, also correct for a genuine `*[N]T`); 3 = the result temp is
 /// an array value, so byte-copy the element array into it (by-value `for` item).
-fn emitBaseIdxAccess(emitter: *C89Emitter, base_temp: u32, idx_temp: u32, name_or_src: []const u8, kind: u8, decay: u8) void {
+fn emitBaseIdxAccess(emitter: *C89Emitter, base_temp: u32, idx_temp: u32, name_or_src: []const u8, kind: u8, decay: u8, result_temp: u32) void {
     bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
     var base_name = resolveTempName(emitter, base_temp);
     var idx_name = resolveTempName(emitter, idx_temp);
     var is_ptr_arr = isBasePtrToArray(emitter, base_temp);
     if (kind == @intCast(u8, 0) and decay == @intCast(u8, 3)) {
-        // Task 2g-F fix round 1: copy the indexed fixed-array ELEMENT into the
-        // array-typed result temp (the by-value `for |row|` item). `base[idx]`
-        // is the row for both an array-valued base and a many-pointer/slice
-        // base; `sizeof(result)` bounds the copy so any nesting depth works.
-        bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
-        var d3a: []const u8 = "{\n    unsigned int _i = 0;\n    while (_i < sizeof(";
-        bufferedWriterWrite(&emitter.writer, d3a);
-        bufferedWriterWrite(&emitter.writer, name_or_src);   // result
-        var d3b: []const u8 = ")) {\n        ((unsigned char*)&";
-        bufferedWriterWrite(&emitter.writer, d3b);
-        bufferedWriterWrite(&emitter.writer, name_or_src);
-        var d3c: []const u8 = ")[_i] = ((unsigned char*)&";
-        bufferedWriterWrite(&emitter.writer, d3c);
-        bufferedWriterWrite(&emitter.writer, base_name);
-        var d3d: []const u8 = "["; bufferedWriterWrite(&emitter.writer, d3d);
-        bufferedWriterWrite(&emitter.writer, idx_name);
-        var d3e: []const u8 = "])[_i];\n        _i++;\n    }\n}\n"; bufferedWriterWrite(&emitter.writer, d3e);
+        // Task 2g-F/F10: copy the indexed fixed-array ELEMENT into the
+        // array-typed result temp (the by-value `for |row|` item) through the
+        // shared forced-byte authority with explicit `.stored`.
+        var d3_src: BufferedWriter = bufferedWriterInitFd(@intCast(usize, 0xFFFFFFFF));
+        d3_src.pos = @intCast(usize, 0);
+        bufferedWriterWrite(&d3_src, base_name);
+        var d3d: []const u8 = "["; bufferedWriterWrite(&d3_src, d3d);
+        bufferedWriterWrite(&d3_src, idx_name);
+        var d3e: []const u8 = "]"; bufferedWriterWrite(&d3_src, d3e);
+        var d3_tid = hoistedTypeOf(emitter, result_temp);
+        emitArrayForcedByteCopy(emitter, d3_tid, name_or_src, d3_src.buf[0..d3_src.pos], .stored, "_i");
         return;
     }
     if (kind == @intCast(u8, 0)) {
@@ -274,13 +268,16 @@ fn emitBaseIdxAccess(emitter: *C89Emitter, base_temp: u32, idx_temp: u32, name_o
 fn emitFieldAssign(writer: *BufferedWriter, indent_val: u32, registry: *TypeRegistry, mangler: *NameMangler, interner: *StringInterner, current_fn: *LirFunction, hoisted_temps_items: [*]lir_mod.TempDecl, hoisted_temps_len: usize, base: []const u8, base_temp: u32, field_id: u32, src: []const u8, src_temp: u32, field_name_id: u32, field_type_id: u32, emitter2: *C89Emitter) void {
     var fn_prefix: []const u8 = ".f_";
     var found: u8 = @intCast(u8, 0);
-    var is_arr: [1]u32 = [1]u32{@intCast(u32, 0)};
-    var arr_len: [1]u32 = [1]u32{@intCast(u32, 0)};
+    var is_arr: u32 = @intCast(u32, 0);
+    var arr_len: u32 = @intCast(u32, 0);
     var field_arr_tid: u32 = @intCast(u32, 0xFFFFFFFF);
-    var field_arr_elem: u32 = @intCast(u32, 0xFFFFFFFF);
     var cast_name: []const u8 = "";
-    var fld_name_val: []const u8 = fn_prefix;
     var base_ty = hoistedTypeOfInFn(emitter2, base_temp);
+    // Resolve the complete designator once (base + accessor) into a scratch
+    // text sink. The array and scalar branches then reuse those exact bytes.
+    var desig: BufferedWriter = bufferedWriterInitFd(@intCast(usize, 0xFFFFFFFF));
+    desig.pos = @intCast(usize, 0);
+    bufferedWriterWrite(&desig, base);
     if (base_ty != type_mod.TYPE_UNDEFINED) {
         var bty: type_mod.Type = registry.types_items[@intCast(usize, base_ty)];
         if (bty.kind == TypeKind.tuple_type) {
@@ -301,27 +298,24 @@ fn emitFieldAssign(writer: *BufferedWriter, indent_val: u32, registry: *TypeRegi
                 var tfe_ty = registry.types_items[@intCast(usize, tfe_tid)];
                 var tname = interner_mod.stringInternerIntern(interner, tfd[0..tfp]);
                 fn_prefix = interner_mod.stringInternerGet(interner, tname);
-                fld_name_val = fn_prefix[1..];
                 found = @intCast(u8, 1);
                 if (type_mod.typeRegistryIsPointer(registry, tfe_tid)) { cast_name = getCTypeName(registry, mangler, tfe_tid); }
                 if (tfe_ty.kind == TypeKind.array_type) {
                     var tafap: type_mod.ArrayPayload = registry.array_items[@intCast(usize, tfe_ty.payload_idx)];
-                    is_arr[0] = @intCast(u32, 1);
-                    arr_len[0] = tafap.length;
+                    is_arr = @intCast(u32, 1);
+                    arr_len = tafap.length;
                     field_arr_tid = tfe_tid;
-                    field_arr_elem = tafap.elem;
                 }
+                bufferedWriterWrite(&desig, fn_prefix);
             }
         } else {
             // D7-1: value named / slice / tagged / ptr->struct all resolve
-            // through the shared helper (mode 45 = 1|4|8|32); emitFieldAssign's
-            // tuple arm stays local because it also synthesizes `fld_name_val`.
-            // P6: the field identity comes from the recorded inst facts.
+            // through the shared helper (mode 45 = 1|4|8|32). P6: the field
+            // identity comes from the recorded inst facts.
             var efa_mode: u32 = @intCast(u32, 45);
-            if (resolveFieldAccess(writer, registry, interner, mangler, current_fn, base_ty, field_id, efa_mode, src_temp, field_name_id, field_type_id) != @intCast(u8, 0)) {
+            if (resolveFieldAccess(&desig, registry, interner, mangler, current_fn, base_ty, field_id, efa_mode, src_temp, field_name_id, field_type_id) != @intCast(u8, 0)) {
                 found = @intCast(u8, 1);
                 var efa_empty: []const u8 = ""; fn_prefix = efa_empty;
-                if (field_name_id != @intCast(u32, 0) and (bty.kind == TypeKind.struct_type or bty.kind == TypeKind.union_type or bty.kind == TypeKind.packed_union_type)) { fld_name_val = if (bty.kind == TypeKind.struct_type) nm_mod.nameManglerMintField(mangler, field_name_id, base_ty) else nm_mod.nameManglerMintMember(mangler, field_name_id, base_ty); }
                 if (bty.kind == TypeKind.slice_type) {
                     if (field_id == type_mod.SLICE_FIELD_PTR) {
                         var efa_el = registry.slice_items[@intCast(usize, bty.payload_idx)].elem;
@@ -332,67 +326,66 @@ fn emitFieldAssign(writer: *BufferedWriter, indent_val: u32, registry: *TypeRegi
                     var efa_fety: type_mod.Type = registry.types_items[@intCast(usize, field_type_id)];
                     if (efa_fety.kind == TypeKind.array_type) {
                         var efa_ap: type_mod.ArrayPayload = registry.array_items[@intCast(usize, efa_fety.payload_idx)];
-                        is_arr[0] = @intCast(u32, 1);
-                        arr_len[0] = efa_ap.length;
+                        is_arr = @intCast(u32, 1);
+                        arr_len = efa_ap.length;
                         field_arr_tid = field_type_id;
-                        field_arr_elem = efa_ap.elem;
                     }
                 }
             }
         }
-    }
-    if (found == @intCast(u8, 0)) {
-        bufferedWriterWrite(writer, fn_prefix);
-        bfWriteU32(writer, field_id);
-    } else {
-        bufferedWriterWrite(writer, fn_prefix);
-    }
-    if (is_arr[0] != @intCast(u32, 0)) {
-        // Task 4b-F: an array-typed struct field initialized from an array
-        // literal/value must be copied from `src`; the old code zero-filled
-        // and discarded the value. C89 forbids array assignment, so copy the
-        // whole field storage byte-wise (any element kind / nesting depth),
-        // matching the `.assign` / `.assign_index` array-copy paths. The copy
-        // is emitted ONLY when `src` is the SAME array type as the field, so a
-        // non-array/short `src` (e.g. the declared tuple-literal shorthand
-        // residual `S{ .xs = .{1,2} }`, whose src lowers to a scalar) can never
-        // over-read `src`; that case falls back to the safe zero-fill below.
-        var src_same_arr: u8 = @intCast(u8, 0);
-        if (field_arr_tid != @intCast(u32, 0xFFFFFFFF)) {
-            var sa_src_ty = hoistedTypeOfInFn(emitter2, src_temp);
-            var sahty = registry.types_items[@intCast(usize, sa_src_ty)];
-            if (sahty.kind == TypeKind.array_type) {
-                var saap = registry.array_items[@intCast(usize, sahty.payload_idx)];
-                if (saap.elem == field_arr_elem and saap.length == arr_len[0]) { src_same_arr = @intCast(u8, 1); }
+        // A tagged-union array payload has no recorded field type; the matched
+        // variant (recorded name) makes the source's array shape authoritative.
+        if (bty.kind == TypeKind.tagged_union_type and field_id == type_mod.TU_FIELD_PAYLOAD) {
+            var tu_src_shape = arrayValueShapeOfTemp(emitter2, src_temp);
+            if (tu_src_shape != @intCast(u32, 0)) {
+                if (field_name_id == @intCast(u32, 0)) {
+                    var tu_msg: []const u8 = "internal: tagged-union array payload has no recorded variant";
+                    emitArrayCopyIce(emitter2, tu_msg);
+                    return;
+                }
+                is_arr = @intCast(u32, 1);
+                field_arr_tid = tu_src_shape;
+                var tu_ap: type_mod.ArrayPayload = registry.array_items[@intCast(usize, registry.types_items[@intCast(usize, tu_src_shape)].payload_idx)];
+                arr_len = tu_ap.length;
             }
         }
-        if (src_same_arr != @intCast(u8, 0)) {
+    }
+    if (found == @intCast(u8, 0)) {
+        bufferedWriterWrite(&desig, fn_prefix);
+        bfWriteU32(&desig, field_id);
+    }
+    if (is_arr != @intCast(u32, 0)) {
+        // Task 4b-F/F10: an array-typed field initialized from an array value
+        // is copied byte-wise (C89 forbids array assignment). Accept exact
+        // array sources of the matching shape and pointer-to-array sources
+        // whose pointee matches; a non-array source keeps the D24 zero-fill
+        // fallback (e.g. the declared tuple-literal shorthand residual).
+        var src_shape = arrayValueShapeOfTemp(emitter2, src_temp);
+        if (src_shape != @intCast(u32, 0)) {
+            if (!arrayTypesSameShape(registry, src_shape, field_arr_tid)) {
+                var mm_msg: []const u8 = "internal: array field source shape mismatch";
+                emitArrayCopyIce(emitter2, mm_msg);
+                return;
+            }
+            var af_form = arraySourceFormForTemp(emitter2, field_arr_tid, src_temp);
+            if (af_form == .invalid) {
+                var af_msg: []const u8 = "internal: invalid array field source form";
+                emitArrayCopyIce(emitter2, af_msg);
+                return;
+            }
+            bufferedWriterWrite(writer, desig.buf[0..desig.pos]);
             var afsemi: []const u8 = ";\n"; bufferedWriterWrite(writer, afsemi);
-            bufferedWriterWriteIndent(writer, indent_val);
-            var afblk: []const u8 = "{\n"; bufferedWriterWrite(writer, afblk);
-            var afli: []const u8 = "    unsigned int _j = 0;\n"; bufferedWriterWrite(writer, afli);
-            var aflw: []const u8 = "    while (_j < sizeof("; bufferedWriterWrite(writer, aflw);
-            bufferedWriterWrite(writer, base);
-            var dot_s2: []const u8 = "."; bufferedWriterWrite(writer, dot_s2);
-            bufferedWriterWrite(writer, fld_name_val);
-            var aflb2: []const u8 = ")) {\n        ((unsigned char*)&"; bufferedWriterWrite(writer, aflb2);
-            bufferedWriterWrite(writer, base);
-            var dot_s2b: []const u8 = "."; bufferedWriterWrite(writer, dot_s2b);
-            bufferedWriterWrite(writer, fld_name_val);
-            var aflb3: []const u8 = ")[_j] = ((unsigned char*)&"; bufferedWriterWrite(writer, aflb3);
-            bufferedWriterWrite(writer, src);
-            var aflb4: []const u8 = ")[_j];\n        _j++;\n    }\n}\n"; bufferedWriterWrite(writer, aflb4);
+            emitArrayForcedByteCopy(emitter2, field_arr_tid, desig.buf[0..desig.pos], src, af_form, "_j");
         } else {
+            bufferedWriterWrite(writer, desig.buf[0..desig.pos]);
             var afsemi: []const u8 = ";\n"; bufferedWriterWrite(writer, afsemi);
             bufferedWriterWriteIndent(writer, indent_val);
             var afblk: []const u8 = "{\n"; bufferedWriterWrite(writer, afblk);
             var afli: []const u8 = "    unsigned int _j = 0;\n"; bufferedWriterWrite(writer, afli);
             var aflw: []const u8 = "    while (_j < "; bufferedWriterWrite(writer, aflw);
-            bfWriteU32(writer, arr_len[0]);
+            bfWriteU32(writer, arr_len);
             var aflb2: []const u8 = ") {\n        "; bufferedWriterWrite(writer, aflb2);
-            bufferedWriterWrite(writer, base);
-            var dot_s2: []const u8 = "."; bufferedWriterWrite(writer, dot_s2);
-            bufferedWriterWrite(writer, fld_name_val);
+            bufferedWriterWrite(writer, desig.buf[0..desig.pos]);
             var aflb3: []const u8 = "[_j] = 0;\n        _j++;\n    }\n}\n"; bufferedWriterWrite(writer, aflb3);
         }
     } else {
@@ -404,6 +397,7 @@ fn emitFieldAssign(writer: *BufferedWriter, indent_val: u32, registry: *TypeRegi
                 fa_cast = cast_name;
             }
         }
+        bufferedWriterWrite(writer, desig.buf[0..desig.pos]);
         var sep2: []const u8 = " = "; bufferedWriterWrite(writer, sep2);
         if (fa_cast.len != @intCast(usize, 0)) {
             var fc0: []const u8 = "("; bufferedWriterWrite(writer, fc0);
@@ -5440,11 +5434,13 @@ fn arrLoopDeclOpenSigned(len: u32) []const u8 {
     var s: []const u8 = "{\n    unsigned int _i = 0;\n    while (_i < "; return s;
 }
 
-// F9a: the C source representation of an array-copy source. A stored array
-// takes its address (`&src`), a C-adjusted array parameter is already a
-// pointer (`src`), and a pointer dereference reads through the pointer (`src`
-// for nested bytes, `(*src)[_i]` for scalar elements).
-const ArrayCopySourceForm = enum(u8) { stored, adjusted_param, deref };
+// F9a/F10: the C source representation of an array-copy source. A stored
+// array takes its address (`&src`), a C-adjusted array parameter is already a
+// pointer (`src`), and a pointer-to-array dereference reads through the
+// pointer (`src` for nested/byte copies, `(*src)[_i]` for scalar elements).
+// Unknown or shape-mismatched sources are `.invalid`: the shared dispatchers
+// fail closed with ERR_9001_ICE instead of guessing `.stored`.
+const ArrayCopySourceForm = enum(u8) { stored, adjusted_param, deref, invalid };
 
 fn tempIsCurrentFnParam(emitter: *C89Emitter, temp_id: u32) bool {
     var pi: usize = @intCast(usize, 0);
@@ -5454,62 +5450,134 @@ fn tempIsCurrentFnParam(emitter: *C89Emitter, temp_id: u32) bool {
     return false;
 }
 
-// Only nested arrays (an array whose semantic element is itself an array) have
-// a distinct stored-vs-adjusted byte-copy spelling; identify adjusted
-// parameters by `current_fn.params` temp identity, never by C spelling.
-fn arraySourceFormForTemp(emitter: *C89Emitter, tid: u32, temp_id: u32) ArrayCopySourceForm {
-    if (tid == @intCast(u32, 0xFFFFFFFF) or tid == type_mod.TYPE_UNDEFINED or @intCast(usize, tid) >= emitter.registry.types_len) return .stored;
-    var ty = emitter.registry.types_items[@intCast(usize, tid)];
-    if (ty.kind != type_mod.TypeKind.array_type) return .stored;
-    var ap = emitter.registry.array_items[@intCast(usize, ty.payload_idx)];
-    var elem_ty = emitter.registry.types_items[@intCast(usize, ap.elem)];
-    if (elem_ty.kind != type_mod.TypeKind.array_type) return .stored;
-    if (tempIsCurrentFnParam(emitter, temp_id)) return .adjusted_param;
-    return .stored;
+fn arrayTypesSameShape(reg: *TypeRegistry, a_tid: u32, b_tid: u32) bool {
+    if (!typeIsPlainArray(reg, a_tid) or !typeIsPlainArray(reg, b_tid)) return false;
+    var ap = reg.array_items[@intCast(usize, reg.types_items[@intCast(usize, a_tid)].payload_idx)];
+    var bp = reg.array_items[@intCast(usize, reg.types_items[@intCast(usize, b_tid)].payload_idx)];
+    return ap.elem == bp.elem and ap.length == bp.length;
 }
 
-// D7-3: the `_i` scalar element copy loop
-//   { unsigned int _i = 0; while (_i < LEN) { DST[_i] = SRC[_i]; _i++; } }
-// shared byte-for-byte by `.assign`, `.store_local`, `.load_local`, `.store_global`.
-fn emitArrayCopyLoop(writer: *BufferedWriter, indent_val: u32, dst: []const u8, src: []const u8, len: u32, form: ArrayCopySourceForm) void {
+// The array value represented by a temp: the array itself, or the pointee of
+// a pointer/many-pointer to an array. 0 when the temp is not an array value.
+fn arrayValueShapeOfType(emitter: *C89Emitter, stid: u32) u32 {
+    if (stid == @intCast(u32, 0xFFFFFFFF) or stid == type_mod.TYPE_UNDEFINED or stid == type_mod.TYPE_VOID) return @intCast(u32, 0);
+    if (@intCast(usize, stid) >= emitter.registry.types_len) return @intCast(u32, 0);
+    var ty = emitter.registry.types_items[@intCast(usize, stid)];
+    if (ty.kind == type_mod.TypeKind.array_type) return stid;
+    if (ty.kind == type_mod.TypeKind.ptr_type or ty.kind == type_mod.TypeKind.many_ptr_type) {
+        var pbase = emitter.registry.ptr_items[@intCast(usize, ty.payload_idx)].base;
+        if (typeIsPlainArray(emitter.registry, pbase)) return pbase;
+    }
+    return @intCast(u32, 0);
+}
+
+fn arrayValueShapeOfTemp(emitter: *C89Emitter, temp_id: u32) u32 {
+    return arrayValueShapeOfType(emitter, hoistedTypeOf(emitter, temp_id));
+}
+
+// The one source-form authority. Accepts exactly an array temp of the required
+// shape or a pointer/many-pointer temp whose pointee is that shape. Adjusted
+// C array parameters are identified by `current_fn.params` temp identity (1D
+// and nested), never by C spelling.
+fn arraySourceFormForTemp(emitter: *C89Emitter, tid: u32, temp_id: u32) ArrayCopySourceForm {
+    if (!typeIsPlainArray(emitter.registry, tid)) return .invalid;
+    var stid = hoistedTypeOf(emitter, temp_id);
+    if (stid == @intCast(u32, 0xFFFFFFFF) or stid == type_mod.TYPE_UNDEFINED or stid == type_mod.TYPE_VOID) return .invalid;
+    if (@intCast(usize, stid) >= emitter.registry.types_len) return .invalid;
+    var sty = emitter.registry.types_items[@intCast(usize, stid)];
+    if (sty.kind == type_mod.TypeKind.array_type) {
+        if (!arrayTypesSameShape(emitter.registry, stid, tid)) return .invalid;
+        if (tempIsCurrentFnParam(emitter, temp_id)) return .adjusted_param;
+        return .stored;
+    }
+    if (sty.kind == type_mod.TypeKind.ptr_type or sty.kind == type_mod.TypeKind.many_ptr_type) {
+        var pbase = emitter.registry.ptr_items[@intCast(usize, sty.payload_idx)].base;
+        if (arrayTypesSameShape(emitter.registry, pbase, tid)) return .deref;
+        // A decayed array value is a pointer to its element type. For a
+        // scalar-element destination that is the same C spelling as an
+        // adjusted array parameter (`src[_i]` / `(unsigned char*)src`), and it
+        // is the pre-F10 representation of values such as `var p = s.f;`.
+        var dap = emitter.registry.array_items[@intCast(usize, emitter.registry.types_items[@intCast(usize, tid)].payload_idx)];
+        if (!typeIsPlainArray(emitter.registry, dap.elem) and pbase == dap.elem) return .adjusted_param;
+        return .invalid;
+    }
+    return .invalid;
+}
+
+fn emitArrayCopyIce(emitter: *C89Emitter, msg_s: []const u8) void {
+    var parts: [1][]const u8 = [1][]const u8{msg_s};
+    var msg = diag_mod.diagnosticBuilderMakeMsg(emitter.interner, &parts[0], @intCast(u32, 1));
+    diag_mod.diagnosticCollectorAdd(emitter.diag, @intCast(u8, 0), @intCast(u16, @enumToInt(diag_mod.ErrorCode.ERR_9001_ICE)), @intCast(u32, 0), @intCast(u32, 0), @intCast(u32, 0), msg);
+    diag_mod.diagnosticCollectorFlushAndExit(emitter.diag, @intCast(u32, 3));
+}
+
+// D7-3: the scalar element copy loop. `idx_name` is "_i" for the modern sinks
+// or "_j" for the legacy field/index byte sinks (spelling-only difference).
+fn emitArrayCopyLoop(writer: *BufferedWriter, indent_val: u32, dst: []const u8, src: []const u8, len: u32, form: ArrayCopySourceForm, idx_name: []const u8) void {
     bufferedWriterWriteIndent(writer, indent_val);
     var ac_ob: []const u8 = "{\n";
     bufferedWriterWrite(writer, ac_ob);
-    var ac_zi = arrLoopDeclSigned(len);
-    bufferedWriterWrite(writer, ac_zi);
-    var ac_w: []const u8 = "    while (_i < ";
-    bufferedWriterWrite(writer, ac_w);
+    if (idx_name.len == @intCast(usize, 2) and idx_name[1] == @intCast(u8, 'j')) {
+        var ac_zj: []const u8 = "    unsigned int _j = 0;\n    while (_j < ";
+        bufferedWriterWrite(writer, ac_zj);
+    } else {
+        var ac_zi = arrLoopDeclSigned(len);
+        bufferedWriterWrite(writer, ac_zi);
+        var ac_zw: []const u8 = "    while (_i < ";
+        bufferedWriterWrite(writer, ac_zw);
+    }
     bfWriteU32(writer, len);
     var ac_mid: []const u8 = ") {\n        ";
     bufferedWriterWrite(writer, ac_mid);
     bufferedWriterWrite(writer, dst);
-    var ac_eq: []const u8 = "[_i] = ";
+    var ac_lb: []const u8 = "[";
+    bufferedWriterWrite(writer, ac_lb);
+    bufferedWriterWrite(writer, idx_name);
+    var ac_eq: []const u8 = "] = ";
     bufferedWriterWrite(writer, ac_eq);
     if (form == .deref) { var ac_op: []const u8 = "(*"; bufferedWriterWrite(writer, ac_op); }
     bufferedWriterWrite(writer, src);
     if (form == .deref) { var ac_cp: []const u8 = ")"; bufferedWriterWrite(writer, ac_cp); }
-    var ac_end: []const u8 = "[_i];\n        _i++;\n    }\n}\n";
+    var ac_lb2: []const u8 = "[";
+    bufferedWriterWrite(writer, ac_lb2);
+    bufferedWriterWrite(writer, idx_name);
+    var ac_end: []const u8 = "];\n        ";
     bufferedWriterWrite(writer, ac_end);
+    bufferedWriterWrite(writer, idx_name);
+    var ac_end2: []const u8 = "++;\n    }\n}\n";
+    bufferedWriterWrite(writer, ac_end2);
 }
 
-// D7-3: the `_i` byte-wise aggregate copy loop
-//   { unsigned int _i = 0; while (_i < sizeof(DST)) { ((unsigned char*)&DST)[_i]
-//     = ((unsigned char*)&SRC)[_i]; _i++; } }
-// shared by `.assign` / `.store_global` multi-dimensional arms.
-fn emitArrayByteCopyLoop(writer: *BufferedWriter, indent_val: u32, dst: []const u8, src: []const u8, form: ArrayCopySourceForm) void {
+// D7-3: the byte-wise aggregate copy loop. `idx_name` is "_i" or legacy "_j".
+fn emitArrayByteCopyLoop(writer: *BufferedWriter, indent_val: u32, dst: []const u8, src: []const u8, form: ArrayCopySourceForm, idx_name: []const u8) void {
     bufferedWriterWriteIndent(writer, indent_val);
-    var abc_ob: []const u8 = "{\n    unsigned int _i = 0;\n    while (_i < sizeof(";
+    var abc_ob: []const u8 = "{\n    unsigned int ";
     bufferedWriterWrite(writer, abc_ob);
+    bufferedWriterWrite(writer, idx_name);
+    var abc_ob2: []const u8 = " = 0;\n    while (";
+    bufferedWriterWrite(writer, abc_ob2);
+    bufferedWriterWrite(writer, idx_name);
+    var abc_ob3: []const u8 = " < sizeof(";
+    bufferedWriterWrite(writer, abc_ob3);
     bufferedWriterWrite(writer, dst);
     var abc_m1: []const u8 = ")) {\n        ((unsigned char*)&";
     bufferedWriterWrite(writer, abc_m1);
     bufferedWriterWrite(writer, dst);
-    var abc_m2: []const u8 = ")[_i] = ((unsigned char*)";
+    var abc_m2: []const u8 = ")[";
     bufferedWriterWrite(writer, abc_m2);
+    bufferedWriterWrite(writer, idx_name);
+    var abc_m3: []const u8 = "] = ((unsigned char*)";
+    bufferedWriterWrite(writer, abc_m3);
     if (form == .stored) { var abc_amp: []const u8 = "&"; bufferedWriterWrite(writer, abc_amp); }
     bufferedWriterWrite(writer, src);
-    var abc_end: []const u8 = ")[_i];\n        _i++;\n    }\n}\n";
+    var abc_end: []const u8 = ")[";
     bufferedWriterWrite(writer, abc_end);
+    bufferedWriterWrite(writer, idx_name);
+    var abc_end2: []const u8 = "];\n        ";
+    bufferedWriterWrite(writer, abc_end2);
+    bufferedWriterWrite(writer, idx_name);
+    var abc_end3: []const u8 = "++;\n    }\n}\n";
+    bufferedWriterWrite(writer, abc_end3);
 }
 
 // F2/D17+D25: one array-value copy dispatcher. Scalar-element arrays use the
@@ -5529,14 +5597,40 @@ fn hiddenResultEligible(emitter: *C89Emitter, return_type: u32, is_extern: u8, i
 }
 
 fn emitArrayValueCopy(emitter: *C89Emitter, tid: u32, dst: []const u8, src: []const u8, form: ArrayCopySourceForm) void {
+    if (!typeIsPlainArray(emitter.registry, tid)) {
+        var m: []const u8 = "internal: array-copy destination type is not an array";
+        emitArrayCopyIce(emitter, m);
+        return;
+    }
+    if (form == .invalid) {
+        var m: []const u8 = "internal: invalid array-copy source form";
+        emitArrayCopyIce(emitter, m);
+        return;
+    }
     var ty = emitter.registry.types_items[@intCast(usize, tid)];
     var ap = emitter.registry.array_items[@intCast(usize, ty.payload_idx)];
     var elem_ty = emitter.registry.types_items[@intCast(usize, ap.elem)];
     if (elem_ty.kind == type_mod.TypeKind.array_type) {
-        emitArrayByteCopyLoop(&emitter.writer, emitter.indent, dst, src, form);
+        emitArrayByteCopyLoop(&emitter.writer, emitter.indent, dst, src, form, "_i");
     } else {
-        emitArrayCopyLoop(&emitter.writer, emitter.indent, dst, src, ap.length, form);
+        emitArrayCopyLoop(&emitter.writer, emitter.indent, dst, src, ap.length, form, "_i");
     }
+}
+
+// F10: the forced-byte entry for legacy field/index/global sinks. Validates
+// its destination and form before writing any copy statement.
+fn emitArrayForcedByteCopy(emitter: *C89Emitter, tid: u32, dst: []const u8, src: []const u8, form: ArrayCopySourceForm, idx_name: []const u8) void {
+    if (!typeIsPlainArray(emitter.registry, tid)) {
+        var m: []const u8 = "internal: array-copy destination type is not an array";
+        emitArrayCopyIce(emitter, m);
+        return;
+    }
+    if (form == .invalid) {
+        var m: []const u8 = "internal: invalid array-copy source form";
+        emitArrayCopyIce(emitter, m);
+        return;
+    }
+    emitArrayByteCopyLoop(&emitter.writer, emitter.indent, dst, src, form, idx_name);
 }
 
 fn optionalPayloadType(reg: *TypeRegistry, opt_tid: u32) u32 {
@@ -8086,7 +8180,6 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                   var vp: []const u8 = "(void)";
                   bufferedWriterWrite(&emitter.writer, vp);
               }
-              bufferedWriterWrite(&emitter.writer, base);
               emitFieldAssign(&emitter.writer, emitter.indent, emitter.registry, emitter.mangler, emitter.interner, emitter.current_fn, emitter.current_fn.hoisted_temps.items, emitter.current_fn.hoisted_temps.len, base, a.base, a.field_id, src, a.src, a.field_name_id, a.field_type_id, emitter);
               var afe_m: []const u8 = "AFE:b"; pal.markerWrite(afe_m);
               var afe_bb: [10]u8 = undefined; var afe_bl = itoa_mod.itoa(a.base, afe_bb[0..]); var afe_bs: usize = @intCast(usize, 9) - @intCast(usize, afe_bl); pal.markerWrite(afe_bb[afe_bs..@intCast(usize, 9)]);
@@ -8104,38 +8197,63 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
             var idx = resolveTempName(emitter, a.index);
             var src = resolveTempName(emitter, a.src);
             var src_name = resolveTempName(emitter, a.src);
-            var ai_src_is_arr: u8 = @intCast(u8, 0);
-            var ai_src_ty = hoistedTypeOf(emitter, a.src);
-            if (ai_src_ty != @intCast(u32, 0) and @intCast(usize, ai_src_ty) < emitter.registry.types_len) {
-                var ai_sty = emitter.registry.types_items[@intCast(usize, ai_src_ty)];
-                if (ai_sty.kind == type_mod.TypeKind.array_type) ai_src_is_arr = @intCast(u8, 1);
-            }
-            if (ai_src_is_arr != @intCast(u8, 0)) {
-                // Task 2g-F (d)/(e): storing an array VALUE into an indexed
-                // element (`base[idx] = src;`) is an illegal array-to-array C
-                // assignment (multi-dim array-literal init / row store). Copy
-                // the element storage byte-wise instead (any nesting depth),
-                // matching the 2f-F `.assign` multi-dim path.
-                var ai_is_ptr_arr = isBasePtrToArray(emitter, a.base);
-                bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
-                var ai_ob: []const u8 = "{\n    unsigned int _i = 0;\n    while (_i < sizeof(";
-                bufferedWriterWrite(&emitter.writer, ai_ob);
-                if (ai_is_ptr_arr != @intCast(u8, 0)) { var ai_op: []const u8 = "(*"; bufferedWriterWrite(&emitter.writer, ai_op); }
-                bufferedWriterWrite(&emitter.writer, base);
-                if (ai_is_ptr_arr != @intCast(u8, 0)) { var ai_cp: []const u8 = ")"; bufferedWriterWrite(&emitter.writer, ai_cp); }
-                var ai_lb: []const u8 = "["; bufferedWriterWrite(&emitter.writer, ai_lb);
-                bufferedWriterWrite(&emitter.writer, idx);
-                var ai_rc: []const u8 = "])) {\n        ((unsigned char*)&"; bufferedWriterWrite(&emitter.writer, ai_rc);
-                if (ai_is_ptr_arr != @intCast(u8, 0)) { var ai_op2: []const u8 = "(*"; bufferedWriterWrite(&emitter.writer, ai_op2); }
-                bufferedWriterWrite(&emitter.writer, base);
-                if (ai_is_ptr_arr != @intCast(u8, 0)) { var ai_cp2: []const u8 = ")"; bufferedWriterWrite(&emitter.writer, ai_cp2); }
-                bufferedWriterWrite(&emitter.writer, ai_lb);
-                bufferedWriterWrite(&emitter.writer, idx);
-                var ai_mid: []const u8 = "])[_i] = ((unsigned char*)&"; bufferedWriterWrite(&emitter.writer, ai_mid);
-                bufferedWriterWrite(&emitter.writer, src);
-                var ai_end: []const u8 = ")[_i];\n        _i++;\n    }\n}\n"; bufferedWriterWrite(&emitter.writer, ai_end);
-            } else {
-                emitBaseIdxAccess(emitter, a.base, a.index, src_name, @intCast(u8, 1), @intCast(u8, 0));
+
+            var ai_src_shape = arrayValueShapeOfTemp(emitter, a.src);
+            {
+                // Task 2g-F/F10: storing an array VALUE into an indexed element
+                // (`base[idx] = src;`) is an illegal array-to-array C
+                // assignment. Resolve the destination element type and
+                // designator once, then force the shared byte copy with `_i`.
+                // A non-array element keeps the legacy `emitBaseIdxAccess` path.
+                var ai_dst_tid: u32 = @intCast(u32, 0xFFFFFFFF);
+                var ai_base_ty = hoistedTypeOf(emitter, a.base);
+                if (ai_base_ty != @intCast(u32, 0) and @intCast(usize, ai_base_ty) < emitter.registry.types_len) {
+                    var ai_bty = emitter.registry.types_items[@intCast(usize, ai_base_ty)];
+                    if (ai_bty.kind == type_mod.TypeKind.array_type) {
+                        var ai_bap = emitter.registry.array_items[@intCast(usize, ai_bty.payload_idx)];
+                        ai_dst_tid = ai_bap.elem;
+                    } else if (ai_bty.kind == type_mod.TypeKind.ptr_type or ai_bty.kind == type_mod.TypeKind.many_ptr_type) {
+                        var ai_pbase = emitter.registry.ptr_items[@intCast(usize, ai_bty.payload_idx)].base;
+                        if (typeIsPlainArray(emitter.registry, ai_pbase)) {
+                            var ai_pap = emitter.registry.array_items[@intCast(usize, emitter.registry.types_items[@intCast(usize, ai_pbase)].payload_idx)];
+                            ai_dst_tid = ai_pap.elem;
+                        }
+                    }
+                }
+                if (!typeIsPlainArray(emitter.registry, ai_dst_tid)) {
+                    emitBaseIdxAccess(emitter, a.base, a.index, src_name, @intCast(u8, 1), @intCast(u8, 0), @intCast(u32, 0));
+                } else {
+                    if (ai_src_shape == @intCast(u32, 0)) {
+                        var ai_nmsg: []const u8 = "internal: array index source is not an array value";
+                        emitArrayCopyIce(emitter, ai_nmsg);
+                        return;
+                    }
+                    if (!arrayTypesSameShape(emitter.registry, ai_src_shape, ai_dst_tid)) {
+                        var ai_mmsg: []const u8 = "internal: array index source/destination shape mismatch";
+                        emitArrayCopyIce(emitter, ai_mmsg);
+                        return;
+                    }
+                    var ai_form = arraySourceFormForTemp(emitter, ai_dst_tid, a.src);
+                    if (ai_form == .invalid) {
+                        var ai_fmsg: []const u8 = "internal: invalid array index source form";
+                        emitArrayCopyIce(emitter, ai_fmsg);
+                        return;
+                    }
+                    var ai_is_ptr_arr = isBasePtrToArray(emitter, a.base);
+                    var ai_dst: BufferedWriter = bufferedWriterInitFd(@intCast(usize, 0xFFFFFFFF));
+                    ai_dst.pos = @intCast(usize, 0);
+                    if (ai_is_ptr_arr != @intCast(u8, 0)) {
+                        var ai_op: []const u8 = "(*"; bufferedWriterWrite(&ai_dst, ai_op);
+                    }
+                    bufferedWriterWrite(&ai_dst, base);
+                    if (ai_is_ptr_arr != @intCast(u8, 0)) {
+                        var ai_cp: []const u8 = ")"; bufferedWriterWrite(&ai_dst, ai_cp);
+                    }
+                    var ai_lb: []const u8 = "["; bufferedWriterWrite(&ai_dst, ai_lb);
+                    bufferedWriterWrite(&ai_dst, idx);
+                    var ai_rb: []const u8 = "]"; bufferedWriterWrite(&ai_dst, ai_rb);
+                    emitArrayForcedByteCopy(emitter, ai_dst_tid, ai_dst.buf[0..ai_dst.pos], src, ai_form, "_i");
+                }
             }
         },
         .jump => |bb| {
@@ -8200,16 +8318,13 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
             var llnb: [10]u8 = undefined; var llnl = itoa_mod.itoa(ll.name_id, llnb[0..]); var llns: usize = @intCast(usize, 9) - @intCast(usize, llnl); pal.markerWrite(llnb[llns..@intCast(usize, 9)]);
             var llrm: []const u8 = "r"; pal.markerWriteInt(llrm, ll.result);
             var ll_is_arr: u8 = @intCast(u8, 0);
-            var ll_arr_len: u32 = @intCast(u32, 0);
             var ll_res_ty = hoistedTypeOf(emitter, ll.result);
             var ll_dty = emitter.registry.types_items[@intCast(usize, ll_res_ty)];
             if (ll_dty.kind == type_mod.TypeKind.array_type) {
                 ll_is_arr = @intCast(u8, 1);
-                var ll_ap = emitter.registry.array_items[@intCast(usize, ll_dty.payload_idx)];
-                ll_arr_len = ll_ap.length;
             }
             if (ll_is_arr == @intCast(u8, 1)) {
-                emitArrayCopyLoop(&emitter.writer, emitter.indent, result, name, ll_arr_len, .stored);
+                emitArrayValueCopy(emitter, ll_res_ty, result, name, .stored);
             } else {
                 bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
                 bufferedWriterWrite(&emitter.writer, result);
@@ -8239,17 +8354,15 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                 var vd2: []const u8 = ";\n";
                 bufferedWriterWrite(&emitter.writer, vd2);
             } else {
-                var is_arr: u8 = @intCast(u8, 0);
-                var arr_len: u32 = @intCast(u32, 0);
-                var sl_val_ty = hoistedTypeOf(emitter, sl.value);
-                var dty = emitter.registry.types_items[@intCast(usize, sl_val_ty)];
-                if (dty.kind == type_mod.TypeKind.array_type) {
-                    is_arr = @intCast(u8, 1);
-                    var ap = emitter.registry.array_items[@intCast(usize, dty.payload_idx)];
-                    arr_len = ap.length;
-                }
-                if (is_arr == @intCast(u8, 1)) {
-                    emitArrayCopyLoop(&emitter.writer, emitter.indent, name, val, arr_len, .stored);
+                var sl_shape = arrayValueShapeOfTemp(emitter, sl.value);
+                if (sl_shape != @intCast(u32, 0)) {
+                    var sl_form = arraySourceFormForTemp(emitter, sl_shape, sl.value);
+                    if (sl_form == .invalid) {
+                        var sl_msg: []const u8 = "internal: invalid array local-store source form";
+                        emitArrayCopyIce(emitter, sl_msg);
+                        return;
+                    }
+                    emitArrayValueCopy(emitter, sl_shape, name, val, sl_form);
                 } else {
                     var stl_cast: []const u8 = "";
                     var stl_ltid: u32 = @intCast(u32, 0xFFFFFFFF);
@@ -8296,31 +8409,19 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
         },
         .store_global => |sg| {
             var sg_tid = hoistedTypeId(emitter, sg.value);
+            var sg_shape = arrayValueShapeOfTemp(emitter, sg.value);
+            var sg_mangle_tid: u32 = if (sg_shape != @intCast(u32, 0)) sg_shape else sg_tid;
             var val = resolveTempName(emitter, sg.value);
-            var sgmid = nm_mod.nameManglerMangleGlobal(emitter.mangler, emitter.registry, sg.name_id, sg.module_id, sg_tid);
+            var sgmid = nm_mod.nameManglerMangleGlobal(emitter.mangler, emitter.registry, sg.name_id, sg.module_id, sg_mangle_tid);
             var name = interner_mod.stringInternerGet(emitter.interner, sgmid);
-            var sg_is_arr: u8 = @intCast(u8, 0);
-            var sg_arr_len: u32 = @intCast(u32, 0);
-            var sg_elem_is_arr: u8 = @intCast(u8, 0);
-            if (sg_tid < @intCast(u32, emitter.registry.types_len)) {
-                var sg_dty = emitter.registry.types_items[@intCast(usize, sg_tid)];
-                if (sg_dty.kind == type_mod.TypeKind.array_type) {
-                    sg_is_arr = @intCast(u8, 1);
-                    var sg_ap = emitter.registry.array_items[@intCast(usize, sg_dty.payload_idx)];
-                    sg_arr_len = sg_ap.length;
-                    var sg_ety = emitter.registry.types_items[@intCast(usize, sg_ap.elem)];
-                    if (sg_ety.kind == type_mod.TypeKind.array_type) sg_elem_is_arr = @intCast(u8, 1);
+            if (sg_shape != @intCast(u32, 0)) {
+                var sg_form = arraySourceFormForTemp(emitter, sg_shape, sg.value);
+                if (sg_form == .invalid) {
+                    var sg_msg: []const u8 = "internal: invalid array global-store source form";
+                    emitArrayCopyIce(emitter, sg_msg);
+                    return;
                 }
-            }
-            if (sg_is_arr == @intCast(u8, 1)) {
-                if (sg_elem_is_arr != @intCast(u8, 0)) {
-                    // Task 2g-F (d): a multi-dimensional global array initializer
-                    // cannot be copied row-by-row (each row is an array; illegal
-                    // array-to-array C89). Copy the whole storage byte-wise.
-                    emitArrayByteCopyLoop(&emitter.writer, emitter.indent, name, val, .stored);
-                } else {
-                emitArrayCopyLoop(&emitter.writer, emitter.indent, name, val, sg_arr_len, .stored);
-                }
+                emitArrayValueCopy(emitter, sg_shape, name, val, sg_form);
             } else {
                 bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
                 bufferedWriterWrite(&emitter.writer, name);
@@ -8432,17 +8533,20 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
             var base = if (sf.name_id != @intCast(u32, 0) and sf.name_id != @intCast(u32, 0xFFFFFFFF)) nm_mod.nameManglerMintLocal(emitter.mangler, sf.name_id, emitter.current_fn_scope) else resolveTempName(emitter, sf.base);
               var val = resolveTempName(emitter, sf.value);
              var is_arr2: u8 = @intCast(u8, 0);
-             var arr_len2: u32 = @intCast(u32, 0);
-             bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
-             bufferedWriterWrite(&emitter.writer, base);
-              var fn_prefix2: []const u8 = ".f_";
+             var arr_tid2: u32 = @intCast(u32, 0xFFFFFFFF);
+
               var found2: u8 = @intCast(u8, 0);
               var sf_cast: []const u8 = "";
               var sf_base_ty = hoistedTypeOf(emitter, sf.base);
+              // Resolve the complete designator once so the copy destination
+              // never reconstructs a bogus `.f_<id>` spelling.
+              var sf_dst: BufferedWriter = bufferedWriterInitFd(@intCast(usize, 0xFFFFFFFF));
+              sf_dst.pos = @intCast(usize, 0);
+              bufferedWriterWrite(&sf_dst, base);
               if (sf_base_ty != type_mod.TYPE_UNDEFINED) {
                   var bty = emitter.registry.types_items[@intCast(usize, sf_base_ty)];
                   var sf_mode: u32 = @intCast(u32, 495);
-                  if (resolveFieldAccess(&emitter.writer, emitter.registry, emitter.interner, emitter.mangler, emitter.current_fn, sf_base_ty, sf.field_id, sf_mode, sf.value, sf.field_name_id, sf.field_type_id) != @intCast(u8, 0)) {
+                  if (resolveFieldAccess(&sf_dst, emitter.registry, emitter.interner, emitter.mangler, emitter.current_fn, sf_base_ty, sf.field_id, sf_mode, sf.value, sf.field_name_id, sf.field_type_id) != @intCast(u8, 0)) {
                       found2 = @intCast(u8, 1);
                   }
                   if (bty.kind == type_mod.TypeKind.slice_type) {
@@ -8452,13 +8556,10 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                       }
                   } else if (sf.field_type_id != @intCast(u32, 0)) {
                       if (type_mod.typeRegistryIsPointer(emitter.registry, sf.field_type_id)) { sf_cast = getCTypeName(emitter.registry, emitter.mangler, sf.field_type_id); }
-                      if (bty.kind == type_mod.TypeKind.struct_type) {
-                          var sf_fety = emitter.registry.types_items[@intCast(usize, sf.field_type_id)];
-                          if (sf_fety.kind == type_mod.TypeKind.array_type) {
-                              var sfap = emitter.registry.array_items[@intCast(usize, sf_fety.payload_idx)];
-                              is_arr2 = @intCast(u8, 1);
-                              arr_len2 = sfap.length;
-                          }
+                      var sf_fety = emitter.registry.types_items[@intCast(usize, sf.field_type_id)];
+                      if (sf_fety.kind == type_mod.TypeKind.array_type) {
+                          is_arr2 = @intCast(u8, 1);
+                          arr_tid2 = sf.field_type_id;
                       }
                   }
               }
@@ -8474,19 +8575,27 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                  diag_mod.diagnosticCollectorFlushAndExit(emitter.diag, @intCast(u32, 3));
               }
              if (is_arr2 != @intCast(u8, 0)) {
-                var sf_semi: []const u8 = ";\n"; bufferedWriterWrite(&emitter.writer, sf_semi);
-                bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
-                var sf_lb: []const u8 = "{\n"; bufferedWriterWrite(&emitter.writer, sf_lb);
-                var sf_ld: []const u8 = "    unsigned int _j = 0;\n"; bufferedWriterWrite(&emitter.writer, sf_ld);
-                var sf_lw: []const u8 = "    while (_j < "; bufferedWriterWrite(&emitter.writer, sf_lw);
-                bfWriteU32(&emitter.writer, arr_len2);
-                var sf_lw2: []const u8 = ") {\n        "; bufferedWriterWrite(&emitter.writer, sf_lw2);
-                bufferedWriterWrite(&emitter.writer, base);
-                bufferedWriterWrite(&emitter.writer, fn_prefix2);
-                var sf_lv: []const u8 = "[_j] = "; bufferedWriterWrite(&emitter.writer, sf_lv);
-                bufferedWriterWrite(&emitter.writer, val);
-                var sf_lv2: []const u8 = "[_j];\n        _j++;\n    }\n}\n"; bufferedWriterWrite(&emitter.writer, sf_lv2);
+                var sf_src_shape = arrayValueShapeOfTemp(emitter, sf.value);
+                if (sf_src_shape == @intCast(u32, 0)) {
+                    var sf_nmsg: []const u8 = "internal: array store_field source is not an array value";
+                    emitArrayCopyIce(emitter, sf_nmsg);
+                    return;
+                }
+                if (!arrayTypesSameShape(emitter.registry, sf_src_shape, arr_tid2)) {
+                    var sf_mmsg: []const u8 = "internal: array store_field source/destination shape mismatch";
+                    emitArrayCopyIce(emitter, sf_mmsg);
+                    return;
+                }
+                var sf_form = arraySourceFormForTemp(emitter, arr_tid2, sf.value);
+                if (sf_form == .invalid) {
+                    var sf_imsg: []const u8 = "internal: invalid array store_field source form";
+                    emitArrayCopyIce(emitter, sf_imsg);
+                    return;
+                }
+                emitArrayForcedByteCopy(emitter, arr_tid2, sf_dst.buf[0..sf_dst.pos], val, sf_form, "_j");
              } else {
+                 bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
+                 bufferedWriterWrite(&emitter.writer, sf_dst.buf[0..sf_dst.pos]);
                  var sf_cast_name: []const u8 = "";
                  if (sf_cast.len != @intCast(usize, 0)) {
                      var sf_src_ty: u32 = @intCast(u32, 0xFFFFFFFF);
@@ -8507,7 +8616,7 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
           },
           .load_index => |li| {
             var result = resolveTempName(emitter, li.result);
-            emitBaseIdxAccess(emitter, li.base, li.index, result, @intCast(u8, 0), li.decay);
+            emitBaseIdxAccess(emitter, li.base, li.index, result, @intCast(u8, 0), li.decay, li.result);
         },
         .load => |l| {
             var vflow_ldv: []const u8 = "VFLOW:ldv\n"; pal.markerWrite(vflow_ldv);
