@@ -942,7 +942,7 @@ EMPTY[0..0]
 `examples/z98/undersanded/fallback_emit.zig` emits this form and
 `tables_t1.zig` returns `EMPTY[0..0]`; `fallback_rows.zig` is regenerated with
 `undtool --emit-fallback`. No gameplay/data/save/RNG/phase behaviour changes.
-This is an example-only workaround; the compiler emission defect remains open.
+This was the example-only pre-F5 workaround for the then-open compiler emission defect (now CLOSED on emitted C, F5 Task 12).
 
 ---
 

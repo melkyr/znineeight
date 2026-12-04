@@ -1,8 +1,8 @@
 # D22 — OpenWatcom bare/cdecl function-pointer types are not cdecl
 
-**Defect:** D22 (open, deferred, doc-only).
+**Defect:** D22 (CLOSED at v156, `9b0f17fb…`; ID preserved).
 **Ledger:** `examples/torrent_example_defects.md` → `## D22`.
-**Compiler used:** `/tmp/pxfix_close/zig1_5_clean`
+**Compiler used (historical pre-fix record; superseded by v156 `9b0f17fb…`):** `/tmp/pxfix_close/zig1_5_clean`
 (md5 `a2fc81055dc1cb7a67099fe3934d22ee`, v153 fixed point).
 
 `main.zig` makes an indirect call through a bare function-pointer type. It is

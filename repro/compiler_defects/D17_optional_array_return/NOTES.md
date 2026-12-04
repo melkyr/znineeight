@@ -1,8 +1,8 @@
 # D17 — optional array return emits a non-assignable C array assignment
 
-**Defect:** D17 (open, deferred).
+**Defect:** D17 (CLOSED at v156, `9b0f17fb…`; ID preserved).
 **Ledger:** `examples/torrent_example_defects.md` → `## D17`.
-**Compiler used:** `/tmp/pxfix_close/zig1_5_clean`
+**Compiler used (historical pre-fix record; superseded by v156 `9b0f17fb…`):** `/tmp/pxfix_close/zig1_5_clean`
 (md5 `a2fc81055dc1cb7a67099fe3934d22ee`, v153 fixed point).
 
 `main.zig` is the `?[2][]const u8` `splitOnce` return-shape repro.

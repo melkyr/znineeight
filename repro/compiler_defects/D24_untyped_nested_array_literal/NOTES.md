@@ -1,8 +1,8 @@
 # D24 — untyped nested array literal of structs is zero-filled as int
 
-**Defect:** D24 (open, deferred).
+**Defect:** D24 (CLOSED at v156, `9b0f17fb…`; ID preserved).
 **Ledger:** `examples/torrent_example_defects.md` → `## D24`.
-**Compiler used:** `/tmp/pxfix_close/zig1_5_clean`
+**Compiler used (historical pre-fix record; superseded by v156 `9b0f17fb…`):** `/tmp/pxfix_close/zig1_5_clean`
 (md5 `a2fc81055dc1cb7a67099fe3934d22ee`, v153 fixed point).
 
 `main.zig` uses the ledger's `TOOLS` table with

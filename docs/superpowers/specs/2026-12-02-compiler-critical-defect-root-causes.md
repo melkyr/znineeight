@@ -4261,7 +4261,9 @@ STOP, not a rebaseline.
   fixtures Z98 dump/build/run 0 with empty stdout; the 19 corpus cases also stay
   0 with empty stdout on official Zig.
 - F10 therefore proves **20 runtime gates**: 19 corpus official-oracle arms plus
-  one off-corpus Z98-only async case. Existing `expected.rc=0` / empty
+  one off-corpus Z98-only async case. **Historical (superseded):** the final count
+  is 20 corpus fixtures plus the one async case, **21 runtime gates**; the
+  19-corpus figure above is preserved as the pre-final record. Existing `expected.rc=0` / empty
   `expected.txt` remains unchanged. Emitted C must show adjusted source without
   `&`, pointer-to-array as `(*src)[_i]` for scalar rows or `src` for nested
   bytes, no array assignment, and no bogus `.f_`.
@@ -4370,7 +4372,7 @@ does not satisfy these gates; no hardware evidence is claimed.
 
 `release/seed/zig1-seed.tgz`, `release/seed/zig1_seed_w9.zip`,
 `release/seed/CHANGELOG.md`, `README.md`, `docs/sf/QUICK_REF.md`,
-`examples/torrent_example_defects.md`, `examples/z98/undersanded/NOTES.md`,
+`docs/sf/AGENTS.md`, `examples/torrent_example_defects.md`, `examples/z98/undersanded/NOTES.md`,
 `repro/compiler_defects/README.md`,
 `repro/mi_matrix/d31_ptr_array_destinations_xmod/NOTES.md`,
 `docs/superpowers/specs/2026-12-02-array-copy-sink-family-repros.md`, and this

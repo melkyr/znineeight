@@ -1,8 +1,8 @@
 # D26 — cross-module function alias emits invalid C with an empty function typedef
 
-**Defect:** D26 (open; confirmed 2026-11-20).
+**Defect:** D26 (CLOSED at v156, `9b0f17fb…`; ID preserved).
 **Ledger:** `examples/torrent_example_defects.md` → `## D26`.
-**Compiler used:** `/tmp/pxfix_close/zig1_5_clean`
+**Compiler used (historical pre-fix record; superseded by v156 `9b0f17fb…`):** `/tmp/pxfix_close/zig1_5_clean`
 (md5 `a2fc81055dc1cb7a67099fe3934d22ee`, v153 fixed point).
 
 `sub/sub.zig` declares `pub fn ping() void {}`. `main.zig` binds

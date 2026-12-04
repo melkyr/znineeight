@@ -1,8 +1,8 @@
 # D23 — MinGW GCC 3.4.2 traps incompatible Win32 function-pointer casts
 
-**Defect:** D23 (open emitted-C UB; direct-call workaround proved).
+**Defect:** D23 (CLOSED at v156, `9b0f17fb…`; ID preserved).
 **Ledger:** `examples/torrent_example_defects.md` → `## D23`.
-**Compiler used:** `/tmp/pxfix_close/zig1_5_clean`
+**Compiler used (historical pre-fix record; superseded by v156 `9b0f17fb…`):** `/tmp/pxfix_close/zig1_5_clean`
 (md5 `a2fc81055dc1cb7a67099fe3934d22ee`, v153 fixed point).
 
 `main.zig` declares a minimal std_file-style `extern "stdcall"` Win32 import

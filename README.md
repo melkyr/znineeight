@@ -454,27 +454,27 @@ All 21 ladder emissions were byte-identical across levels and repetitions.
 | D | zig1 `-s0` self-compile → C89 | 3.90 | 16,376 | 16.0 | 45 module (48 full) |
 | E | gcc -m32 compile+link of zig1's self-emitted C89 → zig1_5 | 5.87 | 160,712 | 157.0 | (48 in; 45 module) |
 
-> **Note:** Rows A/B/C are historical 0.20.0-era bootstrap measurements (`zig0` retired; not re-measurable). Rows D/E were current at fixed point `553a39b4…` (historical; superseded by the current v135 measurements above): their Wall/Peak RSS figures are the medians at that fixed point and their emitted `.c` counts are 45 module (48 full) for D and 48 full (45 module) for E.
+> **Note:** Rows A/B/C are historical 0.20.0-era bootstrap measurements (`zig0` retired; not re-measurable). Rows D/E were current at fixed point `553a39b4…` (historical; superseded by the historical v135 measurements above, themselves superseded by v156): their Wall/Peak RSS figures are the medians at that fixed point and their emitted `.c` counts are 45 module (48 full) for D and 48 full (45 module) for E.
 
-> **The gcc caveat (current v135 ~177 MB; historical ~85 MB and ~157 MB, all measured).** The gcc
+> **The gcc caveat (historical v135 ~177 MB, superseded by v156; older historical ~85 MB and ~157 MB, all measured).** The gcc
 > backend is the memory hotspot of building the compiler from source. At v135, Row E — gcc `-m32`
 > over zig1's **own** self-emission — peaks at **~177 MB** (181,564 kB, 9.56 s). The historical
 > 0.20.0-era Row C (gcc over the gen-0 C89 that zig0 emitted) peaked at **~85 MB** (linux `-m32`;
 > the mingw cross higher, ~168 MB), and the historical Row E at `553a39b4…` peaked at **~157 MB**
 > (5.87 s). Because each self-host hop recompiles the same byte-identical self-emission, the
-> current Row E figure applies to every `zig1_5`-style next-generation hop and to any
+> historical v135 Row E figure applies to every `zig1_5`-style next-generation hop and to any
 > compiler-from-source build that starts from a self-hosted zig1. Row A (the g++ C++98 bootstrap)
 > was ~182 MB, but only matters when rebuilding `zig0` from scratch; 0.21.2 ships no zig0. Rows
-> B (~46 MB) and the historical D (~16 MB) fit comfortably in era-class RAM; the current v135 RUN
-> figure is ~20 MB (see above).
+> B (~46 MB) and the historical D (~16 MB) fit comfortably in era-class RAM; the historical v135 RUN
+> figure is ~20 MB (superseded by v156; see above).
 
 Supporting data for row D at fixed point `553a39b4…` (historical): `zig1 -s0 --markers --track-memory` self-compile reported
 `pool=14145K` (~13.8 MB pool) with RSS ~16.0 MB — that older build **met** the "~16 MB at `-s0`" figure (pool 14,145 K = 2,239 K under; RSS 16,376 kB = 8 kB under, at the boundary). At the **M1 measured** fixed point `21c957…` (historical; see the M1 section below), the measured peak is 20792 KiB RSS with pool 18871K.
 
 ### Historical full measured compiler peak (v123-era fixed point `2fc64ffe…`)  [measured 2026-10-27 at seed v123]
 
-**These are historical measurements, taken at seed v123 and superseded by the current v135 rows
-above; v132 is recorded in the 0.21.1 release notes.** Measured 2026-10-27 at
+**These are historical measurements, taken at seed v123 and superseded by the historical v135 rows
+above (themselves superseded by v156); v132 is recorded in the 0.21.1 release notes.** Measured 2026-10-27 at
 `a567926c223492787786dd460563f32a` (seed v123), fixed-point binary
 `/tmp/memfix_build/zig1_5_clean` built by
 `bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/memfix_build`
@@ -503,7 +503,7 @@ historical M1 figures below: (a) 20348 vs 20792 KiB (0.98×), (b) 16960 vs
 
 Pool from `--markers --track-memory` (3× identical); max RSS / wall are 3×
 medians of `-s<N> -ffast --dump-c89` self-emission runs. *Historical; superseded
-by the current v135 ladder above.*
+by the historical v135 ladder above (itself superseded by v156).*
 
 | Level | Arena pool | Max RSS (KiB) | Wall (s) | Notes |
 |---|---:|---:|---:|---|
@@ -541,8 +541,8 @@ One run on the build machine at the **M1 measured** seed v111 / fixed point
 `/usr/bin/time -v` (not the 3× medians used for the historical table above). **This section is
 historical.** The compiler fixed point has since moved on (M2 T1C-F `45158dce…`, then the
 iterative-lowering milestone); the v123-era fixed point `2fc64ffe…` is measured (last full
-measurements at seed v123) in the section above, and the current v135 fixed point is
-`cf68f192…` (re-measured in the current v135 section at the top of this comparison).
+measurements at seed v123) in the section above, and the historical v135 fixed point is
+`cf68f192…` (re-measured in the historical v135 section above; superseded by v156 `9b0f17fb…`).
 
 | Workload | Max RSS (KiB) | Wall (s) | Arena |
 |---|---:|---:|---|
@@ -559,7 +559,7 @@ Exact recipe, runnable from the repo root:
 
 ```bash
 # build the fixed-point binary first
-# M1 historical measurement; v123-era fixed point is 2fc64ffedb3ba5f4e8adf35896729e54 (figures last measured at seed v123 a567926c…, above); current v135 fixed point is cf68f192900e7f6618c11e1712b74b3a (re-measured in the current v135 section above)
+# M1 historical measurement; v123-era fixed point is 2fc64ffedb3ba5f4e8adf35896729e54 (figures last measured at seed v123 a567926c…, above); historical v135 fixed point is cf68f192900e7f6618c11e1712b74b3a (re-measured in the historical v135 section above; superseded by v156 9b0f17fb…)
 FIXED_POINT_MD5=21c957730d268f1e7883176fa5413b65 \
   bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/m1_build
 
@@ -595,8 +595,8 @@ over) and pool 18,871K (18.4 MB; +2.4 MB over).
 > **At v156, Linux `zig1` self-compiles at ~21 MB peak RSS / ~19.9 MB pool at `-s0` (Task
 > 24b) — the <16 MB compiler goal is not met, and the old ~16 MB RUN claim no longer holds.**
 > The historical v135 figure was ~20 MB / ~18.2 MB. Building the
-> compiler from source remains dominated by the gcc backend (current Row E ~177 MB; historical
-> self-host gcc step ~157 MB; see the gcc caveat above), so a 16 MB machine cannot build it from
+> compiler from source remains dominated by the gcc backend (historical v135 Row E ~177 MB,
+> superseded by v156; older self-host gcc step ~157 MB; see the gcc caveat above), so a 16 MB machine cannot build it from
 > source. Running (compiling programs) and building (recompiling the compiler) have different
 > memory profiles; do not assume a small-RAM era machine that can run the released binaries can
 > also build them.
