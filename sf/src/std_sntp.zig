@@ -173,15 +173,24 @@ pub fn parseResponse(packet: []const u8, request_originate_ntp: u64, recv_local_
     const ntp_sec = readBe32(packet, 40);
     const ntp_frac = readBe32(packet, 44);
     const era: i64 = if (ntp_sec < @intCast(u32, 0x80000000)) 1 else 0;
-    var server_unix: i64 = @intCast(i64, ntp_sec) + era * ERA_SECONDS - NTP_UNIX_DELTA;
-    if (ntp_frac >= @intCast(u32, 0x80000000)) server_unix += 1;
+    const server_unix: i64 = @intCast(i64, ntp_sec) + era * ERA_SECONDS - NTP_UNIX_DELTA;
 
-    const half_rtt: i64 = @intCast(i64, recv_elapsed_ms / 2);
-    const unix = server_unix + half_rtt;
+    // Add half the measured round trip in NTP fraction units (1 second =
+    // 2^32 units); rtt_ms * 2^31 / 1000 is exactly (rtt_ms / 2000) seconds.
+    const half_rtt_frac: u64 = (@intCast(u64, recv_elapsed_ms) * @intCast(u64, 0x80000000)) / @intCast(u64, 1000);
+    const total_frac: u64 = @intCast(u64, ntp_frac) + half_rtt_frac;
+    const carry: i64 = @intCast(i64, total_frac >> 32);
+    const rem: u32 = @intCast(u32, total_frac & @intCast(u64, 0xFFFFFFFF));
+
+    var unix = server_unix + carry;
+    if (rem >= @intCast(u32, 0x80000000)) unix += 1;
     if (unix < 0 or unix > MAX_UNIX) return error.TimeOutOfRange;
 
+    // offset_ms is milliseconds: server transmit + half RTT minus the local
+    // receive wall time, rounded to the nearest whole millisecond.
+    const frac_ms: i64 = @intCast(i64, (total_frac * @intCast(u64, 1000) + @intCast(u64, 0x80000000)) >> 32);
     out.unix = unix;
-    out.offset_ms = unix - recv_local_unix;
+    out.offset_ms = (server_unix - recv_local_unix) * 1000 + frac_ms;
     out.rtt_ms = recv_elapsed_ms;
     out.stratum = stratum;
     out.server_len = 0;

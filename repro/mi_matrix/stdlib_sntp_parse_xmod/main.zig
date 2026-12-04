@@ -13,8 +13,9 @@
 // No live network, DNS, or real NTP server is used.
 //
 // GREEN (contract): deterministic byte-exact stdout (RUNRC=0):
-// era0 1767225600 rtt=0 stratum=2
-// era1 2085978496 rtt=0 stratum=2
+// era0 1767225600 offset=0 rtt=0 stratum=2
+// era1 2085978496 offset=0 rtt=0 stratum=2
+// rttfrac 1767225601 offset=875 rtt=1500 stratum=2
 // kod KissOfDeath
 // badmode BadResponse
 // badstratum BadResponse
@@ -126,17 +127,19 @@ fn errName(e: sntp.SntpError) []const u8 {
     return u;
 }
 
-fn expectOk(pkt: []const u8, req: u64, recv_unix: i64, rtt: u32, label: []const u8, want_unix: i64, want_stratum: u8) void {
+fn expectOk(pkt: []const u8, req: u64, recv_unix: i64, rtt: u32, label: []const u8, want_unix: i64, want_stratum: u8, want_offset_ms: i64) void {
     var s: sntp.SntpSample = undefined;
     sntp.parseResponse(pkt, req, recv_unix, rtt, &s) catch @panic(label);
     ck(s.unix == want_unix, label);
     ck(s.rtt_ms == rtt, label);
     ck(s.stratum == want_stratum, label);
-    ck(s.offset_ms == want_unix - recv_unix, label);
+    ck(s.offset_ms == want_offset_ms, label);
     ck(s.server_len == 0, label);
     std.io.write(label);
     std.io.write(" ");
     writeU64(@intCast(u64, s.unix));
+    std.io.write(" offset=");
+    writeU64(@intCast(u64, s.offset_ms));
     std.io.write(" rtt=");
     writeU64(@intCast(u64, s.rtt_ms));
     std.io.write(" stratum=");
@@ -173,13 +176,19 @@ pub fn main() void {
     var pkt: [48]u8 = undefined;
 
     fillBase(pkt[0..]);
-    expectOk(pkt[0..], REQ_ORIG, 1767225600, 0, "era0", 1767225600, 2);
+    expectOk(pkt[0..], REQ_ORIG, 1767225600, 0, "era0", 1767225600, 2, 0);
 
     // Era 1: ntp_sec=0 is below 0x80000000, fraction 1 keeps transmit nonzero.
     fillBase(pkt[0..]);
     putBe32(pkt[0..], 40, 0);
     putBe32(pkt[0..], 44, 1);
-    expectOk(pkt[0..], REQ_ORIG, 2085978496, 0, "era1", 2085978496, 2);
+    expectOk(pkt[0..], REQ_ORIG, 2085978496, 0, "era1", 2085978496, 2, 0);
+
+    // Nonzero RTT: transmit fraction 0.125 s + half of 1500 ms (0.75 s)
+    // rounds to the next second; offset is 875 ms.
+    fillBase(pkt[0..]);
+    putBe32(pkt[0..], 44, 0x20000000);
+    expectOk(pkt[0..], REQ_ORIG, 1767225600, 1500, "rttfrac", 1767225601, 2, 875);
 
     fillBase(pkt[0..]);
     pkt[1] = 0;

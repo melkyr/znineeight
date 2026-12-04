@@ -1,5 +1,6 @@
-era0 1767225600 rtt=0 stratum=2
-era1 2085978496 rtt=0 stratum=2
+era0 1767225600 offset=0 rtt=0 stratum=2
+era1 2085978496 offset=0 rtt=0 stratum=2
+rttfrac 1767225601 offset=875 rtt=1500 stratum=2
 kod KissOfDeath
 badmode BadResponse
 badstratum BadResponse
