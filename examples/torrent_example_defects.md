@@ -1109,6 +1109,10 @@ runs them rc 0. `expected.rc`/`expected.txt` encode the desired green behavior.
 | 1D parameter -> global (control) | `repro/mi_matrix/d31_array_param_to_global_xmod/` | green |
 | by-value `for` over parameter (control) | `repro/mi_matrix/d31_array_param_for_value_xmod/` | green |
 | 1D parameter -> optional field (control) | `repro/mi_matrix/d31_array_param_optional_field_xmod/` | green |
+| stored-source row copy | `repro/mi_matrix/d31_stored_source_row_copy_xmod/` | dump 0 / build 0 / run 133, **silent** |
+| stored-source union payload | `repro/mi_matrix/d31_stored_source_union_payload_xmod/` | dump 0 / build 1, **loud C89** |
+| stored-source nested `*S` field store | `repro/mi_matrix/d31_stored_source_nested_ptr_field_xmod/` | dump 0 / build 1, **loud C89** |
+| stored-source optional field (control) | `repro/mi_matrix/d31_stored_source_optional_field_xmod/` | green |
 | stored-source controls | `repro/mi_matrix/d31_stored_source_controls_xmod/` | green |
 
 Representative emitted C (current v155):
@@ -1133,12 +1137,15 @@ zT_1.payload.f._0 = a;
 **Boundaries recorded by R10.** Local `.assign`, 1D `.store_global`, `.store`
 through a pointer, `.wrap_optional`, hidden returns, `.load`/`.load_field`,
 field/deref aggregation, and the by-value `for` item are green on v155 (F9
-covers them). The union-payload and nested `.store_field` failures are not
-parameter-source-specific: stored sources fail the same way. The row-copy load
-also fails with a stored source. Optional unwrap `.?` is a separate Z98 parse gap
-(`error[2000]`), and the async store/load shape is Z98-only (not legal official
-Zig 0.17), so neither was forced into the durable legal-Zig corpus.
+covers them). The union-payload, nested `.store_field`, and row-copy failures are
+not parameter-source-specific: their stored-source repros fail too (rows above).
+Optional unwrap `.?` is a separate Z98 parse gap (`error[2000]`), and the async
+store/load shape is Z98-only (not legal official Zig 0.17), so neither was forced
+into the durable legal-Zig corpus.
 
-**Workaround.** Copy the parameter into a stored local array first, then use the
-stored value at the sink; the stored-source controls are green. This is a
-source-level avoidance, not a compiler fix. D31 remains open pending I10/F10.
+**Workaround.** For the source-form-specific subcases (basic field, indexed row,
+global, local, optional field), copy the parameter into a stored local array
+first; the basic stored-source controls are green. This does **not** work for
+stored union payload, nested `*S` field store, or row-copy, which remain open
+(see their stored-source repros above). This is source-level avoidance, not a
+compiler fix. D31 remains open pending I10/F10.

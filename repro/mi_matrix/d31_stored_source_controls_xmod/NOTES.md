@@ -13,9 +13,17 @@
 - 1D stored array -> global
 - by-value `for` over a stored nested array
 
-Union payload and nested pointer-to-struct field stores are explicitly **not**
-green controls: they also fail with a stored source (see the separate union and
-ptr-field D31 cases), so those sinks are not parameter-source-only.
+Stored-source cases that are **not** green have their own durable repros:
+
+- row copy -> `repro/mi_matrix/d31_stored_source_row_copy_xmod/` (silent);
+- union payload -> `repro/mi_matrix/d31_stored_source_union_payload_xmod/`
+  (loud C89);
+- nested pointer-to-struct field ->
+  `repro/mi_matrix/d31_stored_source_nested_ptr_field_xmod/` (loud C89);
+- optional field -> `repro/mi_matrix/d31_stored_source_optional_field_xmod/`
+  (green).
+
+These sinks are not parameter-source-only.
 
 ## Results
 

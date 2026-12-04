@@ -165,10 +165,14 @@ D31 evidence, not fixed status.
 | `d31_array_param_to_global_xmod` | 1D param -> global | 0 | 0/0/0 | OK | green control |
 | `d31_array_param_for_value_xmod` | by-value `for` over param | 0 | 0/0/0 | OK | green control |
 | `d31_array_param_optional_field_xmod` | 1D param -> `?[2]i32` field | 0 | 0/0/0 | OK | green control |
+| `d31_stored_source_row_copy_xmod` | stored-source row copy | 0 | 0/0/133 | OK | silent wrong copy |
+| `d31_stored_source_union_payload_xmod` | stored-source union payload | 0 | 0/1/NA | FAIL | loud C89 array assignment |
+| `d31_stored_source_nested_ptr_field_xmod` | stored-source nested `*S` field | 0 | 0/1/NA | FAIL | loud C89 array assignment |
+| `d31_stored_source_optional_field_xmod` | stored-source optional field | 0 | 0/0/0 | OK | green control |
 | `d31_stored_source_controls_xmod` | stored-source controls for field/row/ptr-field-1D/local/global/for | 0 | 0/0/0 | OK | green control |
 
-Why nine new cases are corpus `OK` despite failing at runtime: the classifier
-compiles generated C and does not run programs. Two cases are `FAIL` because
+Why 13 new cases are corpus `OK` despite failing at runtime: the classifier
+compiles generated C and does not run programs. Four cases are `FAIL` because
 generated C is invalid. This is expected and is why the fixtures assert values
 and carry explicit NOTES.
 
@@ -179,17 +183,20 @@ same seed-built v155 compiler.
 
 | Measurement | Dirs | OK | GREEN | FAIL | ICE | CRASH | Class md5 |
 |---|---|---|---|---|---|---|---|
-| Before | 1286 | 1098 | 62 | 126 | 0 | 0 | `9363f3e52bc9268fd73b0dfb6e5f44f4` |
-| After | 1299 | 1109 | 62 | 128 | 0 | 0 | `1d95fedf10bb94e1cfd59259717ee973` |
+| Initial before R10 | 1286 | 1098 | 62 | 126 | 0 | 0 | `9363f3e52bc9268fd73b0dfb6e5f44f4` |
+| After initial 13 cases | 1299 | 1109 | 62 | 128 | 0 | 0 | `1d95fedf10bb94e1cfd59259717ee973` |
+| After review stored-source cases | 1303 | 1111 | 62 | 130 | 0 | 0 | `36bb31aaf7da499cd41fdf81d35f493c` |
 
-Diff = 13 new lines only (the new `d31_*` directories); zero movers among
-existing directories. `scripts/corpus/frozen_1124.txt`,
-`scripts/stdlib/expected_dirs.txt`, pins, goldens, and seed were not edited.
+The initial 13 cases added 13 lines (1286 -> 1299); the review fix added 4
+stored-source lines (1299 -> 1303). Total diff vs the initial universe is 17 new
+`d31_*` lines with zero movers among existing directories.
+`scripts/corpus/frozen_1124.txt`, `scripts/stdlib/expected_dirs.txt`, pins,
+goldens, and seed were not edited.
 
 ## 8. Files changed
 
 - Created `docs/superpowers/specs/2026-12-02-array-copy-sink-family-repros.md`.
-- Created 13 `repro/mi_matrix/d31_*_xmod/` directories, each with `main.zig`,
+- Created 17 `repro/mi_matrix/d31_*_xmod/` directories, each with `main.zig`,
   `expected.rc`, `expected.txt`, `NOTES.md`.
 - Modified `examples/torrent_example_defects.md` (D31 open family, subcase table,
   durable paths, next free slot).
@@ -204,10 +211,11 @@ existing directories. `scripts/corpus/frozen_1124.txt`,
   (build/run rc 0, empty stdout).
 - No product code was changed; D31 is recorded OPEN, not fixed. D29/D30 statuses
   are untouched except the required next-free-slot text.
-- The corpus class only moves by the two loud-C new cases; the silent cases are
-  intentionally `OK` under the compile-only classifier.
-- Concerns for I10: union-payload and nested `.store_field` failures are not
-  parameter-source-specific; row-copy also fails with a stored source. The `.?`
-  optional-unwrap probes and async stores are separate/front-end or non-official
-  shapes and were excluded from the durable legal-Zig set. Hardware evidence
-  remains pending.
+- Corpus movement is only by the two loud-C cases in the initial set plus the
+  two stored-source loud-C cases; the silent cases are intentionally `OK` under
+  the compile-only classifier.
+- Stored-source repros now pin row copy, union payload, nested `*S` store, and
+  optional field. Union, nested `*S`, and row-copy are not parameter-source-only.
+  The `.?` optional-unwrap probes and async stores are separate/front-end or
+  non-official shapes and were excluded from the durable legal-Zig set. Hardware
+  evidence remains pending.

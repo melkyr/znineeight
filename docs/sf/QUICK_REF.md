@@ -263,7 +263,7 @@ an iterable with a resolvable element type`. It is outside the corpus `ICE_RE`.
 
 **Real-world incidence is low.** Every real Z98 source in the repo was scanned — the
 compiler itself, the std library, all `examples/`, all 1193 corpus dirs (the count at scan
-time; the current live total is 1299). Longest operator
+time; the current live total is 1303). Longest operator
 chains: 35 ops (a synthetic repro fixture), 10 (`std_ecc.zig` curve polynomial multiplies),
 9 (`lexer.zig` keyword-match `and` chains). Distribution: 1 line ≥20 ops, **0 lines ≥40**.
 Production code tops out at ~10 terms, so the tightest platform (Win9x, 1 MB) has ~3.8x
