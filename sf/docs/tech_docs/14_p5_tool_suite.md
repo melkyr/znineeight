@@ -826,3 +826,41 @@ The committed `stdlib_path83_sanitize_xmod` fixture pins these lines.
 `reserveUnique` join/collision is covered only by the Windows cross/Wine
 `win_m2_path83_join_xmod` fixture (native Linux covers `sanitizeFilename` only
 because the joined separator is `\`). No Python source or corpus is committed.
+
+### 9.8 P5-M2 Task 4 — shell/writable-dir cross/Wine evidence (2026-12-04)
+
+[updated: 2026-12-04 — P5 M2 Task 4]
+
+Task 4 adds `std_shell` and its internal PAL `std_shell_pal`. There is no
+Python oracle and no native fixture for this Windows-only surface: the
+contract is the no-CRT cross build plus the Wine `win_m2_shell_xmod` probe,
+which prints the exe and writable directories and exits 0. It is intentionally
+not added to `scripts/stdlib/expected_dirs.txt`.
+
+Exact commands (work compiler `/tmp/p5m2_work/zig1_5_clean`; std sources copied
+to `/tmp/p5m2_work/lib/` first):
+
+```sh
+ROOT="$PWD" DUMP_TARGET=-osw EXTRA_LIBS="-lshell32 -ladvapi32 -luser32" \
+  bash scripts/win32_cross/cross_nocrt.sh \
+  /tmp/p5m2_work/zig1_5_clean \
+  repro/mi_matrix/win_m2_shell_xmod/main.zig \
+  /tmp/p5m2_shell /tmp/p5m2_shell/prog.exe
+xvfb-run -a wine /tmp/p5m2_shell/prog.exe
+```
+
+Observed (2026-12-04):
+
+```text
+dump: rc=0 error_brk=0 panic=0 c=13 no-crt link ok
+XRUNRC=0
+exe=Z:\tmp\p5m2_shell
+writable=Z:\tmp\p5m2_shell
+WINE_RC=0
+```
+
+Both directories are non-empty. `writableDir` selected the exe directory
+because its create+delete probe succeeded; the probe file was removed. The
+`TEMP` and `C:\WINDOWS\TEMP` fallbacks are implemented per spec §8.4 but were
+not exercised because the exe directory was writable. No Python source or
+corpus is committed.
