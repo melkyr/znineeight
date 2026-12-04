@@ -251,6 +251,36 @@ A pre-implementation smoke program proved the single 55,710-element Z98 array
 literal is supported (emitted, compiled, linked, and printed
 `len=55710 magic=Z98CA100`), so no split data module was needed.
 
+### 4.2 QR matrix goldens and oracle (Task 6)
+
+The committed `stdlib_qr_encode_xmod` matrices are independent reference
+output, not generated from `std_qr`. Tools were acquired transiently under
+`/tmp/p5m1_work/qr_ref` and were not committed.
+
+| Fact | Value |
+|:--|:--|
+| Matrix oracle | `qrencode` 4.1.1 (Debian `qrencode` 4.1.1-1 + `libqrencode4` 4.1.1-1) |
+| Oracle mode | byte mode (`-8`), ECC L (`-l L`), no margin (`-m 0`), ASCII (`-t ASCII`) |
+| Matrix command | `qrencode -8 -l L -m 0 -t ASCII` with the payload on stdin; each ASCII module is two identical characters |
+| Scanner | `zbarimg` 0.23.92 (Debian `zbar-tools` 0.23.92-7+deb12u1 + `libzbar0`) |
+| Scan command | matrix rendered to a 10 px/module PBM (4-module quiet zone), converted with ImageMagick `convert` 6.9.11-60, then `zbarimg --raw`; all five payloads decoded byte-exactly |
+| Penalty cross-check | qrencode 4.1.1 `mask.c` (`Mask_evaluateSymbol` for rules 1-3 plus its N4 formula), compiled transiently with `-DWITH_TESTS -DSTATIC_IN_RELEASE=` as `penalty_parts` |
+
+Committed goldens:
+
+| Fixture label | Payload | Version | Size | Chosen mask | Format (ECC L) |
+|:--|:--|:--|:--|:--|:--|
+| `hello` | `HELLO` | 1 | 21 | 0 | `0x77c4` |
+| `url` | `http://example/` | 1 | 21 | 0 | `0x77c4` |
+| `probe` | `mask probe 1234567890` | 2 | 25 | 2 | `0x7daa` |
+| `fox` | `the quick brown fox jumps over 13 lazy dogs` | 3 | 29 | 5 | `0x6318` |
+| `len53` | 53 × `X` | 3 | 29 | 0 | `0x77c4` |
+
+Direct synthetic 21×21 `penaltyScore` cases (checkerboard base, target-rule
+perturbation; values from the independent qrencode penalty code): rule 1
+(`3`), rule 2 (`3`), rule 3 (`40`), rule 4 (`10`). The fixture embeds those
+matrices as literals and asserts the exact totals.
+
 ## 5. External-oracle policy (Task 0 Step 5)
 
 External tools are allowed **only** for oracle generation and verification of
