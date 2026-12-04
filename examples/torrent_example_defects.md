@@ -3,9 +3,9 @@
 Tracks only **open** compiler defects found while building the example programs.
 Fixed defects and closed investigations were removed at Phase 2.5 Task 6
 (2026-10-29); their history lives in git and the SDD reports. IDs are stable —
-deleted numbers are not reused. Next free slot: **D31**.
+deleted numbers are not reused. Next free slot: **D32**.
 
-Open: **D16, D19, D20, D21, D29, D30**.
+Open: **D16, D19, D20, D21, D29, D30, D31**.
 
 Closed at the 2026-12-03 compiler critical-defect fixes closeout (IDs preserved,
 not renumbered, sections kept below for history): **D17, D18, D22, D23, D24,
@@ -1051,7 +1051,7 @@ change; this defect is deferred and documented only.
 ## D30 — String-literal element cannot coerce to a slice in an untyped array literal
 
 **Status:** OPEN (recorded separately at the 2026-12-03 D24 closure; not fixed
-by F3). Next free slot after this entry is **D31**.
+by F3). Next free slot after this entry is **D32**.
 
 **Durable repro:** `repro/mi_matrix/array_of_slices_literal_xmod/`.
 
@@ -1071,3 +1071,74 @@ in array literals, gated so it does not broaden other implicit conversions.
 
 **Workaround.** Write an explicit element type plus an explicit slice value, or
 use an array of pointers/structs and build slices explicitly.
+
+---
+
+## D31 — Array-copy sink family: C-adjusted array parameters still copy the pointer object
+
+**Status:** OPEN. Reproduced and inventoried by Task 19/R10; **no subcase fixed**,
+no product code changed, no I10/F10 work started. Full ladder, exact figures,
+emitted-C evidence, and corpus movement are in
+`docs/superpowers/specs/2026-12-02-array-copy-sink-family-repros.md`.
+
+**Symptom.** F9 made the shared array-value copy helper source-form aware
+(`arraySourceFormForTemp`/`emitArrayValueCopy`), but several legacy array sinks
+still spell the source as `&src` unconditionally. For a C-adjusted array
+parameter (`[N]T` emitted as `T*`; `[N][M]T` emitted as `T (*)[M]`) `&src` is the
+pointer object, not the array value. The result is either a silent wrong copy
+(the field/index/global receives pointer bytes plus adjacent stack bytes) or an
+illegal C89 array assignment. The first wrong pass is the C89 emitter, at
+`sf/src/c89_emit.zig:350-384` (`emitFieldAssign`), `:8081-8093`
+(`.assign_field`), `:8095-8136` (`.assign_index`), `:8431-8505`
+(`.store_field`), and the nested `.store_global` arm at `:8297-8327`.
+
+**Durable repros.** All are legal Zig 0.17 shapes; official Zig 0.17.1 builds and
+runs them rc 0. `expected.rc`/`expected.txt` encode the desired green behavior.
+
+| Subcase | Durable path | Current Z98 v155 |
+|---|---|---|
+| 1D array parameter -> struct field | `repro/mi_matrix/d31_array_param_to_field_xmod/` | dump 0 / build 0 / run 133, **silent** |
+| nested array parameter -> struct field | `repro/mi_matrix/d31_nested_array_param_to_field_xmod/` | dump 0 / build 0 / run 133, **silent** |
+| 1D array parameter -> indexed row | `repro/mi_matrix/d31_array_param_to_row_xmod/` | dump 0 / build 0 / run 133, **silent** |
+| nested array parameter -> indexed row | `repro/mi_matrix/d31_nested_array_param_to_row_xmod/` | dump 0 / build 0 / run 133, **silent** |
+| nested parameter -> pointer-to-struct field | `repro/mi_matrix/d31_array_param_to_ptr_field_xmod/` | dump 0 / build 1, **loud C89** |
+| nested parameter -> global | `repro/mi_matrix/d31_nested_array_param_to_global_xmod/` | dump 0 / build 0 / run 133, **silent** |
+| row copy from nested parameter | `repro/mi_matrix/d31_array_param_row_copy_xmod/` | dump 0 / build 0 / run 133, **silent** |
+| 1D parameter -> union payload | `repro/mi_matrix/d31_array_param_union_payload_xmod/` | dump 0 / build 1, **loud C89** |
+| 1D parameter -> local (control) | `repro/mi_matrix/d31_array_param_to_local_xmod/` | green |
+| 1D parameter -> global (control) | `repro/mi_matrix/d31_array_param_to_global_xmod/` | green |
+| by-value `for` over parameter (control) | `repro/mi_matrix/d31_array_param_for_value_xmod/` | green |
+| 1D parameter -> optional field (control) | `repro/mi_matrix/d31_array_param_optional_field_xmod/` | green |
+| stored-source controls | `repro/mi_matrix/d31_stored_source_controls_xmod/` | green |
+
+Representative emitted C (current v155):
+
+```c
+/* param -> field (1D or nested): &a is the adjusted parameter pointer object */
+((unsigned char*)&zT_1.f)[_j] = ((unsigned char*)&a)[_j];
+
+/* param -> indexed row */
+((unsigned char*)&zG_rows[zT_2])[_i] = ((unsigned char*)&a)[_i];
+
+/* param -> nested global */
+((unsigned char*)&zG_gm)[_i] = ((unsigned char*)&a)[_i];
+
+/* param -> *S field (nested): illegal C89 array assignment */
+s->f = a;
+
+/* param -> union payload: illegal C89 array assignment */
+zT_1.payload.f._0 = a;
+```
+
+**Boundaries recorded by R10.** Local `.assign`, 1D `.store_global`, `.store`
+through a pointer, `.wrap_optional`, hidden returns, `.load`/`.load_field`,
+field/deref aggregation, and the by-value `for` item are green on v155 (F9
+covers them). The union-payload and nested `.store_field` failures are not
+parameter-source-specific: stored sources fail the same way. The row-copy load
+also fails with a stored source. Optional unwrap `.?` is a separate Z98 parse gap
+(`error[2000]`), and the async store/load shape is Z98-only (not legal official
+Zig 0.17), so neither was forced into the durable legal-Zig corpus.
+
+**Workaround.** Copy the parameter into a stored local array first, then use the
+stored value at the sink; the stored-source controls are green. This is a
+source-level avoidance, not a compiler fix. D31 remains open pending I10/F10.
