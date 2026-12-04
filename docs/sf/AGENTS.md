@@ -455,12 +455,12 @@ pre-created output directory.
 
 `zig1` is rebuildable **zig0-independently** from the committed rotating seed
 `release/seed/zig1-seed.tgz` (tracked; provenance in
-`release/seed/CHANGELOG.md`). Current seed is **v119**:
+`release/seed/CHANGELOG.md`). Current seed is **v156**:
 
-- archive md5 `e7ac8cd2ed7e790a4b9225a82acaf4a5`
-- `gen/` 47 `.c` + 48 `.h`
-- `lib/` 47 std `.zig` + `lib/manifest.md5` (manifest md5 `e731a3d2a7aef913f5bbcfd8670e5a2e`)
-- archived binary = fixed point `45158dcede81125a39a2c2c58478e21e`
+- archive md5 `8657d76cb216583e6560964e983b734a`
+- `gen/` 48 `.c` + 49 `.h` (13,103,893 bytes)
+- `lib/` 69 std `.zig` + `lib/manifest.md5` (manifest md5 `aca9e7cd3938ac6994a979c68d4e5f95`)
+- archived binary = fixed point `9b0f17fb245692bd4a93bc8008d4ef7c`
 - `runtime/` contains `zig_compat.h`, `zig_runtime.h`, `zig_special_types.h`,
   `zig_runtime.c`, `zig_pal.c`, `zig_nocrt.c`; no `net_prelude.h`
 
@@ -473,8 +473,8 @@ the subset it already understands:
    `bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz <out_dir>`
    from the repo root with the relative `sf/src/main.zig` path. Gate on the
    script's closure line; the result is `<out_dir>/zig1_5_clean` + `lib/`.
-   For a std-only rotation (like v119) `hop1 == hop2`; a compiler-changing
-   rotation uses `hop2 == hop3`.
+   For a std-only rotation (like v152) `hop1 == hop2`; a compiler-changing
+   rotation (like v156) uses `hop2 == hop3`.
 2. **New compiler code must use constructs the current seed understands** —
    the seed (or its gcc-of-C reconstruction) compiles the next hop.
 3. **`sf/src` may adopt new syntax only after a new fixed point exists.**
@@ -490,7 +490,7 @@ seed at closeout via `scripts/seed/archive_seed.sh`."
 
 **Flag-set rule (binding):** every `gcc -c` MUST be
 `gcc -m32 -std=c89 -O0 -Wall -Wno-long-long -Wno-pointer-sign -Wno-implicit-function-declaration -I <inc>`
-— fixed point `45158dce…` reproduces only with `-Wall`. Link set for
+— fixed point `9b0f17fb…` reproduces only with `-Wall`. Link set for
 self-emission C89: `zig_runtime.c` + `zig_pal.c` + `c_exit.c` (plus
 `zig_nocrt.c` when `ZIG_NO_CRT` is used). `-Wextra -O3 -fsyntax-only` is a
 separate verification gate, never the build command. Exact recipes are in

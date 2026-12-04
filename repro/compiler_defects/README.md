@@ -10,7 +10,7 @@ Every subdirectory has its own `NOTES.md` with the compiler path/md5, exact
 commands, observed rc/stdout/stderr, expected fix contract, and ledger path,
 except `D28_zero_length_array_const/`, which is README-only by design, and
 `D31_array_copy_sinks/`, which holds the Z98-only off-corpus async row source
-(the 19 legal-Zig D31 fixtures live under `repro/mi_matrix/d31_*_xmod/`).
+(the 20 legal-Zig D31 fixtures live under `repro/mi_matrix/d31_*_xmod/`).
 `repro/compiler_defects/` has no `.zig` file directly, so
 `scripts/corpus/list_corpus_dirs.sh` does not treat it as a corpus entry.
 
@@ -28,4 +28,4 @@ except `D28_zero_length_array_const/`, which is README-only by design, and
 | D25 | `D25_fixed_array_return/` | `costRow() [3]MaterialAmt` vs out-param control | dump/build/run rc 0; prints `2 6`; out-param control unchanged | Linux |
 | D26 | `D26_cross_module_fn_alias/` | `pub const ping_alias = sub.ping;` vs wrapper control | dump/build/run rc 0; empty stdout; wrapper control unchanged | Linux |
 | D28 | `D28_zero_length_array_const/` | Index entry only — existing `repro/mi_matrix/zero_len_array_init_xmod/` | `run_emit` rc 0, prints `0`; emitted C has `{ 0 }` and no `{  }`; operator OWC 1.9 evidence pending | GCC/mingw green; OpenWatcom 1.9 pending |
-| D31 | `D31_array_copy_sinks/` + `repro/mi_matrix/d31_*_xmod/` | Array-copy sink family (19 legal-Zig fixtures + Z98-only async row source) | F10 (`af2b5460`, compiler md5 `5e2d498f…`): all 19 corpus fixtures and the async case dump/build/run rc 0, empty stdout; forced-byte copies replace pointer-object/illegal array assignments | Linux; official Zig 0.17.1 oracle for the 19 corpus cases |
+| D31 | `D31_array_copy_sinks/` + `repro/mi_matrix/d31_*_xmod/` | Array-copy sink family (20 legal-Zig fixtures + Z98-only async row source) | F10/F11 (`af2b5460`; final Task 24b compiler md5 `9b0f17fb…`): all 20 corpus fixtures and the async case dump/build/run rc 0, empty stdout; forced-byte copies replace pointer-object/illegal array assignments; pointer-to-array destinations covered and non-array field sources fail closed | Linux; official Zig 0.17.1 oracle for the 20 corpus cases |

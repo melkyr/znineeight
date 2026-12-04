@@ -15,6 +15,70 @@ a provenance entry here. Prior seeds remain recoverable in git history.
 
 
 
+## 2026-12-04 — seed v156 (HEAD 3049734d)
+
+Seed rotation via scripts/seed/archive_seed.sh. Archive layout: top-level dir
+`zig1-seed/` with `zig1`, `gen/` (48 `.c` + 49 `.h` incl.
+emitted `zig_special_types.h`, 13103893 bytes), `c_exit.c` (top level),
+`runtime/`, `lib/`, `SEED_README.txt`.
+
+Reason: `compiler critical defect fixes closeout — F10 D31 + F11b quality
+remediation`. This rotation packages the compiler after F10's shared array-copy
+sink transport (D31: C-adjusted parameters, indexed/field/global rows, pointer
+and pointer-to-array destinations, tagged/untagged union payloads, and the
+Z98-only async row source) and F11b's bounded quality work (one shared
+`resolveFieldDesignator`, one array-copy preflight, fail-closed non-array field
+sources, scratch-writer hardening, and the bounded M-6/M-7 helper/AST-walk
+merges). F2's original local-source shapes and F9's source-form transport are
+unchanged; the new `d31_ptr_array_destinations_xmod` fixture covers the
+pointer-to-array branches. The fixed point moves from v155
+`edaa9547d769ef6791bb5ff612b636a6` to
+`9b0f17fb245692bd4a93bc8008d4ef7c`; the eight lower-depth emission pins are
+unchanged because no stored-source emission moved. Corpus is
+`1306 = 1118 OK / 62 GREEN / 126 FAIL / 0 ICE / 0 CRASH` (class md5
+`528bdbe99f1d47abc2dbd1f5df0ea978`); frozen-1124 stays
+`74aa4b134b557299dd1b40ab31a7f582` with zero movers. D29 (hidden array-result
+parameter collision) and D30 (string-literal element → slice coercion) remain
+open. Operator OWC 1.9 / MSVC 6 / MinGW GCC 3.4.2 P4 / Win98 hardware evidence
+is pending; Wine is supporting evidence only.
+
+| field | value |
+|---|---|
+| date | 2026-12-04 |
+| HEAD | `3049734d` |
+| seed binary md5 | `9b0f17fb245692bd4a93bc8008d4ef7c` |
+| self-emission C | 48 `.c` + 49 `.h` (13103893 bytes) |
+| fixed point | `9b0f17fb245692bd4a93bc8008d4ef7c` |
+| lib manifest | `lib/manifest.md5` (69 std files; md5 `aca9e7cd3938ac6994a979c68d4e5f95`) |
+| archive md5 | `8657d76cb216583e6560964e983b734a` |
+
+### Win9x companion seed
+
+| field | value |
+|---|---|
+| zip | `release/seed/zig1_seed_w9.zip` |
+| zip md5 | `39d690084591fefa771efed6b52baee0` |
+| win/ C | 52 `.c` + 51 `.h` (full `zig1 -osw` compiler dump; MSVC/OWC no-CRT scripts, aliases, and `build_target.sh` removed; MinGW fallback pair shipped) |
+| compiler build scripts | `build_target_crt.bat`, `build_owc_crt.bat` (static CRT; no msvcrt.dll; single EXE) |
+| compiler source | `-fsafe`-clean (12 intentional wraps + 3 real safe-mode defects fixed) |
+| no-CRT zig1 | deferred to asm_x86; emitted programs still default to no-CRT |
+| status | Windows-hosted `std_async.zig:259` field-resolution failure root-caused to a C89 update-stream fseek elision in `spill_store.zig` and fixed; CRT build app-ready |
+| lib | 69 std `.zig` + `manifest.md5` |
+| HEAD/date | `3049734d` / 2026-12-04 |
+
+Provenance note: the archived binary (md5 9b0f17fb245692bd4a93bc8008d4ef7c) was captured by
+scripts/seed/archive_seed.sh from the sf/src tree at packaging base HEAD
+3049734d; gcc of the archive's self-emission C reproduces the fixed point
+`9b0f17fb245692bd4a93bc8008d4ef7c` — the binary and the C are the same compiler state. If sf/src
+carried uncommitted changes at capture time, the packaging base HEAD alone
+does not identify that source; the exact source commit is named in that
+rotation's seed commit. The compiler self-build uses `-ffast` (user programs
+default to `-fsafe`), so the recorded fixed point is the `-ffast` binary.
+Rebuild recipes + full canonical flag-set requirement (`gcc -m32
+-std=c89 -O0 -Wall -Wno-long-long -Wno-pointer-sign
+-Wno-implicit-function-declaration`; the fixed point reproduces ONLY with
+`-Wall` present) are recorded in `zig1-seed/SEED_README.txt`.
+
 ## 2026-12-04 — seed v155 (HEAD 040fdb41)
 
 Seed rotation via scripts/seed/archive_seed.sh. Archive layout: top-level dir

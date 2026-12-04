@@ -10,15 +10,18 @@ Open: **D16, D19, D20, D21, D29, D30**.
 Closed at the 2026-12-03 compiler critical-defect fixes closeout (IDs preserved,
 not renumbered, sections kept below for history): **D17, D18, D22, D23, D24,
 D25, D26, D28**. **D31** was closed after the closeout by F10 (`af2b5460`,
-2026-12-04); see its section. D24's untyped-field wording is narrowed at
-closure; string-literal→slice element coercion is recorded separately as **D30**
-(not folded into D24). F4b (same-module extern-bodied alias) and Task 14a/H (header-declared
-same-module extern alias) are recorded in the closeout notes; D29 remains open
-and deferred. Task 18/F9 (v155) extended the D17/D25 array-value transport to
-array-field and deref returns, optional returns, array parameters and call
-arguments, nested arrays, and async array stores; F2's original local-source
-shapes were correct and were not changed (F9 extends coverage, not a
-rebaseline). D29 and D30 remain open.
+2026-12-04) and finalized by F11/Task 24b (v156 fixed point `9b0f17fb…`) with
+pointer-to-array destination coverage; see its section. D24's untyped-field
+wording is narrowed at closure; string-literal→slice element coercion is
+recorded separately as **D30** (not folded into D24). F4b (same-module
+extern-bodied alias) and Task 14a/H (header-declared same-module extern alias)
+are recorded in the closeout notes; D29 remains open and deferred. Task 18/F9
+(v155) extended the D17/D25 array-value transport to array-field and deref
+returns, optional returns, array parameters and call arguments, nested arrays,
+and async array stores; F2's original local-source shapes were correct and were
+not changed (F9 extends coverage, not a rebaseline). F10/F11 (v156) kept
+D17/D25 generalized under the final array-copy sink transport and closed D31.
+D29 and D30 remain open at v156.
 
 _(Add new entries at the next free slot as they are found; entries are doc-only
 unless a compiler fix is separately authorized.)_
@@ -170,13 +173,15 @@ Full Zig parity is not claimed.
 ## D17 — Optional array return emits a non-assignable C array assignment (`?[N]T`)
 
 **Status:** CLOSED (2026-12-03, F2/F2a Task 9/9a; ID preserved; extended by
-Task 18/F9 for v155). The emitter transports array values through hidden result
-parameters and never emits a plain array assignment; the durable D17 fixture
-builds and runs `left right`. The optional/checked unwrap and the D25
-plain-return surfaces share the same transport fix. F9 extended the same
-transport to array-field/deref returns, optional returns, array parameters and
-call arguments, nested arrays, and async stores; F2's original shapes were
-correct and are unchanged. History below is the pre-fix record.
+Task 18/F9 for v155 and kept generalized by F10/F11 for v156). The emitter
+transports array values through hidden result parameters and never emits a plain
+array assignment; the durable D17 fixture builds and runs `left right`. The
+optional/checked unwrap and the D25 plain-return surfaces share the same
+transport fix. F9 extended the same transport to array-field/deref returns,
+optional returns, array parameters and call arguments, nested arrays, and async
+stores; F10/F11 extended the shared array-copy sink family (D31) without
+rebaselining D17. F2's original shapes were correct and are unchanged. History
+below is the pre-fix record.
 
 **Durable repro:** `repro/compiler_defects/D17_optional_array_return/`.
 
@@ -687,11 +692,13 @@ rejecting the form with a diagnostic) is separately authorized.
 ## D25 — Returning a fixed-size array emits a C function returning an array
 
 **Status:** CLOSED (2026-12-03, F2/F2a Task 9/9a; ID preserved; extended by
-Task 18/F9 for v155). Fixed-size array returns use the hidden result-parameter
-transport; the durable D25 fixture prints `2 6` and the out-param control is
-unchanged. F9 generalized the same transport to field/deref returns, array
-parameters and call arguments, nested arrays, and async stores; F2's original
-shapes were correct and are unchanged. History below is the pre-fix record.
+Task 18/F9 for v155 and kept generalized by F10/F11 for v156). Fixed-size array
+returns use the hidden result-parameter transport; the durable D25 fixture
+prints `2 6` and the out-param control is unchanged. F9 generalized the same
+transport to field/deref returns, array parameters and call arguments, nested
+arrays, and async stores; F10/F11 extended the shared array-copy sink family
+(D31) without rebaselining D25. F2's original shapes were correct and are
+unchanged. History below is the pre-fix record.
 
 **Durable repro:** `repro/compiler_defects/D25_fixed_array_return/`.
 
@@ -943,13 +950,14 @@ This is an example-only workaround; the compiler emission defect remains open.
 
 **Status:** OPEN (deferred — operator ruling, Task 14c; no compiler fix
 authorized in F8). Confirmed 2026-12-03 with the post-F6/F7 compiler
-(md5 `be22f972353a327c3eee0f36f9d32d45`).
+(md5 `be22f972353a327c3eee0f36f9d32d45`). Still OPEN at v156 (F10/F11 made no
+hidden-name or export-ABI change).
 
-**Failure mode after F9 (v155).** The I9 durable `d29_hidden_name_field.zig`
-fixture still fails at runtime (`run=133`, the hidden-name collision panic) with
-the v155/F9 compiler. F9 does not rename the hidden result or enforce the `__`
-reservation, so D29 remains an independent open defect; no hidden-name
-hardening is claimed.
+**Failure mode after F9/F10/F11 (v155/v156).** The I9 durable
+`d29_hidden_name_field.zig` fixture still fails at runtime (`run=133`, the
+hidden-name collision panic) with the v155/F9 and v156/F10/F11 compilers. F9 and
+F11 do not rename the hidden result or enforce the `__` reservation, so D29
+remains an independent open defect; no hidden-name hardening is claimed.
 
 **Durable repro:** `repro/compiler_defects/I8_hidden_name_exported_collision/`.
 
@@ -1052,7 +1060,8 @@ change; this defect is deferred and documented only.
 ## D30 — String-literal element cannot coerce to a slice in an untyped array literal
 
 **Status:** OPEN (recorded separately at the 2026-12-03 D24 closure; not fixed
-by F3). Next free slot after this entry is **D32**.
+by F3). Still OPEN at v156; F10/F11 do not change string-literal→slice element
+coercion. Next free slot after this entry is **D32**.
 
 **Durable repro:** `repro/mi_matrix/array_of_slices_literal_xmod/`.
 
@@ -1077,15 +1086,17 @@ use an array of pointers/structs and build slices explicitly.
 
 ## D31 — Array-copy sink family: C-adjusted array parameters copied the pointer object
 
-**Status:** CLOSED (2026-12-04, F10 `af2b5460`; compiler md5
-`5e2d498fb6c8c2d96d6ffe34d846862a`; ID preserved). Reproduced and inventoried
-by Task 19/R10, root-caused and frozen by I10, then implemented by F10. All 19
-legal-Zig corpus fixtures (`repro/mi_matrix/d31_*_xmod/`) and the Z98-only
-off-corpus async row source now dump/build/run rc 0 with empty stdout under the
-focused defect gate; forced-byte array-element copies replace the former
-pointer-object copies and illegal C89 array assignments. History below is the
-pre-F10 record. Full ladder, exact figures, emitted-C evidence, and corpus
-movement are in
+**Status:** CLOSED (2026-12-04, F10 `af2b5460`, finalized by F11/Task 24b;
+final compiler md5 `9b0f17fb245692bd4a93bc8008d4ef7c`; ID preserved).
+Reproduced and inventoried by Task 19/R10, root-caused and frozen by I10,
+implemented by F10, and extended by F11/Task 24b's pointer-to-array destination
+coverage. All 20 legal-Zig corpus fixtures (`repro/mi_matrix/d31_*_xmod/`) and
+the Z98-only off-corpus async row source now dump/build/run rc 0 with empty
+stdout under the focused defect gate; forced-byte array-element copies replace
+the former pointer-object copies and illegal C89 array assignments. Non-array
+array-field sources now fail closed (`error[3043]`) instead of zero-filling.
+History below is the pre-F10 record, with F10/F11 results in the table. Full
+ladder, exact figures, emitted-C evidence, and corpus movement are in
 `docs/superpowers/specs/2026-12-02-array-copy-sink-family-repros.md`.
 
 **Symptom (pre-F10).** F9 made the shared array-value copy helper source-form
@@ -1100,12 +1111,12 @@ at `sf/src/c89_emit.zig:350-384` (`emitFieldAssign`), `:8081-8093`
 (`.store_field`), and the nested `.store_global` arm at `:8297-8327`, plus the
 two lower representation-fact losses recorded by I10.
 
-**Durable repros.** The 19 corpus fixtures are legal Zig 0.17 shapes; official
+**Durable repros.** The 20 corpus fixtures are legal Zig 0.17 shapes; official
 Zig 0.17.1 builds and runs them rc 0. The async row source is Z98-only and
 off-corpus. `expected.rc`/`expected.txt` encode the desired green behavior. The
-F10 gate runs each fixture through dump, Linux build, and run.
+F10/F11 gate runs each fixture through dump, Linux build, and run.
 
-| Subcase | Durable path | F10 result |
+| Subcase | Durable path | F10/F11 result |
 |---|---|---|
 | 1D array parameter -> struct field | `repro/mi_matrix/d31_array_param_to_field_xmod/` | dump 0 / build 0 / run 0, empty stdout |
 | nested array parameter -> struct field | `repro/mi_matrix/d31_nested_array_param_to_field_xmod/` | dump 0 / build 0 / run 0, empty stdout |
@@ -1126,9 +1137,10 @@ F10 gate runs each fixture through dump, Linux build, and run.
 | stored-source controls | `repro/mi_matrix/d31_stored_source_controls_xmod/` | green, empty stdout |
 | row sources: field/optional/tagged-union/global/indexed row/`*S`/`*[N]T`/return | `repro/mi_matrix/d31_row_sources_xmod/` | dump 0 / build 0 / run 0, empty stdout |
 | value struct field + untagged union store | `repro/mi_matrix/d31_value_union_stores_xmod/` | dump 0 / build 0 / run 0, empty stdout |
+| pointer-to-array destinations: `p[0] = a` / `p.* = a` | `repro/mi_matrix/d31_ptr_array_destinations_xmod/` | dump 0 / build 0 / run 0, empty stdout; non-array tuple source fails closed (`error[3043]`) |
 | async row source (Z98-only, off-corpus) | `repro/compiler_defects/D31_array_copy_sinks/async_row_source.zig` | dump 0 / build 0 / run 0, empty stdout |
 
-Representative emitted C (F10, from the durable fixtures):
+Representative emitted C (F10/F11, from the durable fixtures):
 
 ```c
 /* C-adjusted parameter -> field: source is `a`, not `&a` */

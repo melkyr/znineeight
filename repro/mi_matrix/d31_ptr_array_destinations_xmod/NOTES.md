@@ -1,8 +1,8 @@
 # d31_ptr_array_destinations_xmod — D31 pointer-to-array array-value destinations
 
 **Status:** durable regression coverage for the F10 pointer-to-array array-value
-branches that had no corpus case before Task 24b. Correct on F10 and expected to
-stay green.
+branches that had no corpus case before Task 24b. Verified green on the final
+F11/Task 24b compiler (md5 `9b0f17fb245692bd4a93bc8008d4ef7c`, seed v156).
 
 ## Covered shapes
 
@@ -22,7 +22,8 @@ S{ .a = t };`) must ICE, never silently zero-fill the field.
 ## Results
 
 - Official Zig 0.17.1: build rc 0, run rc 0, stdout empty.
-- Z98/F10: dump rc 0, gcc/build rc 0, run rc 0, stdout empty.
+- Z98/F10/F11 (final Task 24b compiler `9b0f17fb…`): dump rc 0, gcc/build rc
+  0, run rc 0, stdout empty.
 - `tuple_source.zig` on Z98: dump fails closed with
   `internal: array field source is not an array value` (`error[3043]` ICE).
 

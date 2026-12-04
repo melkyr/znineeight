@@ -4021,8 +4021,9 @@ this root-cause document. No compiler/product code changed.
 
 ## D31 / I10 — array-copy sink family
 
-**Verdict: GO for F10 only under the frozen contract below.** D31 remains OPEN;
-I10 changed no product code, corpus, or seed. The family has one shared
+**Verdict: GO for F10 only under the frozen contract below.** D31 was OPEN at
+I10 time (it is CLOSED by F10/F11; see the Task 25 closeout at the end); I10
+changed no product code, corpus, or seed. The family has one shared
 source-form policy but multiple required sink routes and two bounded lowering
 representation-fact corrections. A single `&src` patch or an emitter-only patch
 is incomplete.
@@ -4303,3 +4304,75 @@ authorization: final battery; `scripts/seed/archive_seed.sh` archive + Win9x zip
 point; counts and measured hashes; then current seed/count/ledger records. I10
 performs no rotation and assigns no v156 hash. Hardware OWC/P4/Win98 remains
 PENDING; async row remains explicitly Z98-only.
+
+## Task 25 closeout — v156 (2026-12-04)
+
+Final branch: `compiler/critical-defects`, closeout base HEAD `3049734d` (Task
+24b `fix(compiler): fail closed array fields and share field designators`).
+No compiler/product code changed in Task 25. Task 24b's full Common Battery is
+the final product battery; it was not re-run because no product code changed.
+
+### Ledger after F10 + F11
+
+- **D31 — CLOSED.** F10 (`af2b5460`) implemented the shared array-copy sink
+  transport; F11/Task 24b (`3049734d`) added
+  `d31_ptr_array_destinations_xmod` and the fail-closed non-array field source.
+  The final focused gate covers 20 legal-Zig corpus fixtures plus the Z98-only
+  async row source, all green.
+- **D17 / D25 — extended/generalized, IDs preserved.** F2/F2a/F9 and the
+  F10/F11 sink work keep the hidden-result structural transport; F2's original
+  local-source shapes are correct and unchanged.
+- **D29 — remains OPEN/deferred.** No hidden-result rename or `__` reservation
+  enforcement was added; the durable fixture still fails at runtime with the
+  v156 compiler.
+- **D30 — remains OPEN.** String-literal element → slice coercion in an untyped
+  array literal remains a separate defect.
+- **D16/D19/D20/D21** are unchanged parity/docs decisions.
+
+### Final Common Battery (Task 24b, authoritative)
+
+- Built binary `/tmp/cdf24b_fix_build/zig1_5_clean`, md5/fixed point
+  `9b0f17fb245692bd4a93bc8008d4ef7c`, size 3,799,376 bytes.
+- Corpus: `1306 = 1118 OK / 62 GREEN / 126 FAIL / 0 ICE / 0 CRASH`; class md5
+  `528bdbe99f1d47abc2dbd1f5df0ea978`; frozen-1124 `1124` entries, md5
+  `74aa4b134b557299dd1b40ab31a7f582`, zero movers.
+- Eight dump pins exact; `LOWER_DEPTH GATE OK`.
+- Stdlib `377 PASS / 0 FAIL`; crosscheck `10 PASS / 0 FAIL`; emit support
+  `9/9`; all 15 compiler gates rc 0; `CLOSEOUT OK`; five runtime goldens exact;
+  29/29 examples; Windows CRT/no-CRT/import/compat/prelude/self-host green.
+- `size` (32-bit ELF): text 3,652,464; data 2,352; BSS 268,956,792; dec
+  272,611,608.
+- `-s0 -ffast` self-emission peak RSS median 21,516 KiB (runs 21,516 / 21,356
+  / 21,680), median wall 11.05 s. Arena: `perm=1023K mod=1023K scr=760K
+  pool=20358K type_db=504K total=2806K`.
+
+### Seed v156
+
+- Rotated with `scripts/seed/archive_seed.sh` at packaging base HEAD
+  `3049734d`; next unused version after v155.
+- Fixed point / seed binary: `9b0f17fb245692bd4a93bc8008d4ef7c`; archive md5
+  `8657d76cb216583e6560964e983b734a`; Win9x zip md5
+  `39d690084591fefa771efed6b52baee0`.
+- `gen/`: 48 `.c` + 49 `.h` (13,103,893 bytes); `win/`: 52 `.c` + 51 `.h`;
+  `lib/`: 69 std files, manifest md5 `aca9e7cd3938ac6994a979c68d4e5f95`.
+- Archive and zip `lib/` are byte-identical to each other and to the current
+  `sf/src/std*.zig`; both manifest checks pass; the archived binary is
+  byte-identical to the Task 24b binary.
+- A rebuild from the v156 archive is two-hop `hop1 == hop2 == 9b0f17fb…`.
+
+### Hardware evidence
+
+Operator OWC 1.9 (D22, D28), MSVC 6, MinGW GCC 3.4.2 / P4 (D23, no `int $5`),
+and Win98 runtime smoke remain **PENDING**. Wine is supporting evidence only and
+does not satisfy these gates; no hardware evidence is claimed.
+
+### Files changed
+
+`release/seed/zig1-seed.tgz`, `release/seed/zig1_seed_w9.zip`,
+`release/seed/CHANGELOG.md`, `README.md`, `docs/sf/QUICK_REF.md`,
+`examples/torrent_example_defects.md`, `examples/z98/undersanded/NOTES.md`,
+`repro/compiler_defects/README.md`,
+`repro/mi_matrix/d31_ptr_array_destinations_xmod/NOTES.md`,
+`docs/superpowers/specs/2026-12-02-array-copy-sink-family-repros.md`, and this
+root-cause document. No compiler/product code, tests, pins, goldens, or frozen
+anchors changed.

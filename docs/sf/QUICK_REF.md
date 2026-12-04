@@ -30,34 +30,44 @@ zig0 is retired and the old zig0 cycle (`sf/scripts/build_release.sh`,
 the build path or gate on it. Rebuild from the committed seed with the recipe
 in the next section; that is the only supported path.
 
-### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-04 — seed v155]
+### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-04 — seed v156]
 
 **Seed location + contents:** the committed rotating seeds are
 `release/seed/zig1-seed.tgz` (Linux/gcc canonical fixed point) and
 `release/seed/zig1_seed_w9.zip` (Win9x companion) — both git-tracked;
 provenance + rotation history in `release/seed/CHANGELOG.md`, full recipes +
-current md5s in the archive's `zig1-seed/SEED_README.txt` and the v155 CHANGELOG entry.
+current md5s in the archive's `zig1-seed/SEED_README.txt` and the v156 CHANGELOG entry.
 
-**Current seed: v155** (rotated 2026-12-04 for the F9 array-value generalization
-closeout; packaging base HEAD `040fdb41`). Archived binary md5
-(= fixed point) `edaa9547d769ef6791bb5ff612b636a6`; archive md5
-`96d427d6fedb25b57aaddafa7ab35754`; Win9x zip md5
-`347a55c79f9745f052a7500966bec615`; `gen/` 48 `.c` + 49 `.h` (13,085,371
+**Current seed: v156** (rotated 2026-12-04 for the F10 D31 / F11b quality-
+remediation closeout; packaging base HEAD `3049734d`). Archived binary md5
+(= fixed point) `9b0f17fb245692bd4a93bc8008d4ef7c`; archive md5
+`8657d76cb216583e6560964e983b734a`; Win9x zip md5
+`39d690084591fefa771efed6b52baee0`; `gen/` 48 `.c` + 49 `.h` (13,103,893
 bytes); `lib/` **69** std `.zig` (`std.zig` + 68 `std_*.zig`) plus
 `lib/manifest.md5` (per-file std attribution pin, manifest md5
 `aca9e7cd3938ac6994a979c68d4e5f95`; includes `std_audio.zig`,
 `std_audio_core.zig`, `std_gfx_px.zig`, and `std_gfx_px_core.zig`).
-A rebuild from the committed v155 archive is two-hop
-**hop1 == hop2 == `edaa9547…`**. The compiler source is **`-fsafe`-clean**.
-v155 is the F9 array-value generalization rotation: array-field and deref
-returns, optional returns, array parameters and call arguments, nested arrays,
-and async array stores share the F2 structural copy/ABI transport. F2's
-original local-source shapes were correct and are unchanged; F9 extends
-coverage, not a rebaseline. The fixed point moved from v154 `0ed51f64…` to
-`edaa9547…`; the eight emission pins are unchanged because no stored-source
-emission moved (table below). D29 and D30 remain open. Operator
-OWC 1.9 / MinGW GCC 3.4.2 P4 / Win98 hardware evidence is pending; Wine is
-supporting evidence only.
+A rebuild from the committed v156 archive is two-hop
+**hop1 == hop2 == `9b0f17fb…`**. The compiler source is **`-fsafe`-clean**.
+v156 is the F10 D31 / F11b quality-remediation rotation: the shared array-copy
+sink transport now covers C-adjusted parameters, indexed/field/global rows,
+pointer and pointer-to-array destinations, tagged/untagged union payloads, and
+the Z98-only async row source; F11b adds one shared `resolveFieldDesignator`,
+one array-copy preflight, fail-closed non-array field sources, scratch-writer
+hardening, and the bounded M-6/M-7 merges. F2/F9 source forms are unchanged.
+The fixed point moved from v155 `edaa9547…` to `9b0f17fb…`; the eight emission
+pins are unchanged because no stored-source emission moved (table below).
+Corpus is `1306 = 1118 OK / 62 GREEN / 126 FAIL / 0 ICE / 0 CRASH` (class md5
+`528bdbe99f1d47abc2dbd1f5df0ea978`); frozen-1124 is
+`74aa4b134b557299dd1b40ab31a7f582` with zero movers. D29 and D30 remain open.
+Operator OWC 1.9 / MSVC 6 / MinGW GCC 3.4.2 P4 / Win98 hardware evidence is
+pending; Wine is supporting evidence only.
+v155 (now superseded) was the F9 array-value generalization rotation:
+array-field and deref returns, optional returns, array parameters and call
+arguments, nested arrays, and async array stores share the F2 structural
+copy/ABI transport; F2's original local-source shapes were correct and are
+unchanged, so F9 extends coverage, not a rebaseline. It moved the fixed point
+from v154 `0ed51f64…` to `edaa9547…`.
 v154 (now superseded, provisional) was the compiler critical-defect fixes
 rotation: F1 nested/indexed-base array lvalues, F2/F2a array-by-value
 transport, F3 untyped nested array field materialization, F4/F4b function
@@ -127,7 +137,7 @@ module set — 48 `.c` + 49 `.h`, including `zig_special_types.h`; the emitted
 runtime/support sources are NOT in `gen/`), top-level `c_exit.c`, `runtime/`
 (the emitted 6: `zig_compat.h`, `zig_runtime.h`, `zig_special_types.h`,
 `zig_runtime.c`, `zig_pal.c`, `zig_nocrt.c` — NO `net_prelude.h`), `lib/` (the
-tracked seed archive **v155 carries the full 69 std `.zig`** = `std.zig` plus
+tracked seed archive **v156 carries the full 69 std `.zig`** = `std.zig` plus
 68 `std_*.zig`; `scripts/seed/build_from_seed.sh` and `archive_seed.sh` install
 the current `sf/src` set into the produced compiler's `lib/` and the archive;
 `archive_seed.sh` packages every current `sf/src/std*.zig` dynamically in
@@ -263,7 +273,7 @@ an iterable with a resolvable element type`. It is outside the corpus `ICE_RE`.
 
 **Real-world incidence is low.** Every real Z98 source in the repo was scanned — the
 compiler itself, the std library, all `examples/`, all 1193 corpus dirs (the count at scan
-time; the current live total is 1305). Longest operator
+time; the current live total is 1306). Longest operator
 chains: 35 ops (a synthetic repro fixture), 10 (`std_ecc.zig` curve polynomial multiplies),
 9 (`lexer.zig` keyword-match `and` chains). Distribution: 1 line ≥20 ops, **0 lines ≥40**.
 Production code tops out at ~10 terms, so the tightest platform (Win9x, 1 MB) has ~3.8x
@@ -436,7 +446,8 @@ Default `-s0` = all on disk. Deactivation order (oldest-spill-first): **S-AST �
 S-RES → S-SIDE → S-EXTRA** — `-s1` moves AST to RAM, `-s2` also LIR, ... `-s6` = all RAM (no spill
 files). S-EXTRA is the AST index-side `extra_children`/`extra_ranges` write-through pool pair
 (`.zig1_extra_ec.tmp` / `.zig1_extra_er.tmp`). Higher `-s` = more RAM, less disk I/O; emission is
-**byte-identical in every mode** (same data, different storage). **Current v137 spill ladder
+**byte-identical in every mode** (same data, different storage). **Current v156 `-s0` (Task
+24b):** pool=20358K (19.9 MB, all disk). **Historical v137 spill ladder
 (unchanged from v135/v136 — same fixed point `cf68f192…`; the numbers were measured on the v135
 seed on 2026-11-05, not re-measured for v136 or v137):** `-s0` pool=18677K (18.2 MB, all disk);
 `-s1` pool=50421K (49.2 MB); `-s2`/`-s3` pool=119477K (116.7 MB); `-s4` pool=123573K
@@ -504,7 +515,7 @@ This is the command that reproduces the 8-pin table below (the retired
 - `mud_server` server stdout: `66c8f0abb926cca7baf9a0d1692ab318` / client bytes: `93147d0f0bbd983a9d844fea8b7a6fa7` (canonical session via `demo/session.sh`, rc 0)
 - `scripts/closeout/verify_upgraded.sh` runs the whole battery and prints `CLOSEOUT OK` (A1-A5, B1-B7) on success.
 
-**8-pin table (current; seed v155 rotation, post-F6).** The v155 rotation packages the F9 array-value generalization; F9 changed no stored-source emission, so all eight values are unchanged from v154/post-F6. They first moved at v154 when F6/D22 added the explicit `Z98_CDECL` token, and deleting that token+macro recovers the pre-F6 dump byte-for-byte. Measured with the seed-built compiler from the repo
+**8-pin table (current; seed v156 rotation, post-F6).** The v156 rotation packages the F10 D31/F11b array-copy sink work; it changed no stored-source emission, so all eight values are unchanged from v155/v154/post-F6. They first moved at v154 when F6/D22 added the explicit `Z98_CDECL` token, and deleting that token+macro recovers the pre-F6 dump byte-for-byte. Measured with the seed-built compiler from the repo
 root with relative entry paths:
 `<seed-built zig1_5_clean> <mode> --dump-c89 <ENTRY> | md5sum`. Pin values are
 **compiler-build dependent**; compare only same-build runs.

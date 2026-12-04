@@ -5,9 +5,13 @@ contract; no product fix), and 20a / R10a (move the two legal audit fixtures
 into the corpus; no product fix).
 **Base:** worktree `/workspace/znineeight/.worktrees/compiler-critical-defects`,
 branch `compiler/critical-defects`, HEAD `762a2df6`, seed v155.
-**Status:** D31 remains **OPEN**. I10 returns **GO** for the frozen F10 contract
-below. R10a added the two legal I10 audit fixtures to the corpus; no `sf/src`
-change, no F10 implementation, and no seed rotation.
+**Status:** D31 is **CLOSED** (F10 `af2b5460`, finalized by F11/Task 24b; v156
+fixed point `9b0f17fb245692bd4a93bc8008d4ef7c`). I10 returned **GO** for the
+frozen F10 contract below, R10a added the two legal I10 audit fixtures to the
+corpus, F10 implemented the shared sink transport, and Task 24b added the
+pointer-to-array destination fixture and the fail-closed non-array field source.
+The investigation narrative below is the pre-fix record; see the v156 closeout
+note at the end.
 
 The two R10a fixtures were copied from `/tmp/i10_array_sinks/`; the remaining
 Z98-only probe `async_row_source.zig` stays off-corpus.
@@ -434,3 +438,25 @@ Concerns: hardware remains pending; async row has no official oracle; GO is
 conditional on the exact two-lower-site/shared-emitter contract. Any additional
 upstream source-form loss, public ABI/language need, or unlisted battery
 movement stops F10 rather than widening scope.
+
+### 10.7 v156 closeout (F10 + F11/Task 24b)
+
+- F10 (`af2b5460`) implemented the shared sink transport; the focused gate
+  covers the 19 then-existing legal-Zig corpus fixtures plus the Z98-only async
+  row source, all green.
+- F11/Task 24b (`3049734d`) added `d31_ptr_array_destinations_xmod` (indexed
+  pointer-to-array destination `p[0] = a` and whole-array dereference store
+  `p.* = a`) plus a fail-closed `tuple_source.zig` negative control, bringing
+  D31 to 20 legal-Zig corpus fixtures + 1 off-corpus async case. The final
+  compiler is md5/fixed point `9b0f17fb245692bd4a93bc8008d4ef7c`.
+- Final full battery: corpus `1306 = 1118 OK / 62 GREEN / 126 FAIL / 0 ICE / 0
+  CRASH`, class md5 `528bdbe99f1d47abc2dbd1f5df0ea978`; frozen-1124
+  `74aa4b134b557299dd1b40ab31a7f582`, zero movers; eight dump pins exact.
+- Seed v156: archive md5 `8657d76cb216583e6560964e983b734a`; Win9x zip md5
+  `39d690084591fefa771efed6b52baee0`; `gen/` 48 `.c` + 49 `.h` (13,103,893
+  bytes); `lib/` 69 std files, manifest md5
+  `aca9e7cd3938ac6994a979c68d4e5f95`; archive/zip `lib/` byte-identical to the
+  current `sf/src/std*.zig`.
+- D29 (hidden-name collision) and D30 (string-literal→slice coercion) remain
+  OPEN. OWC 1.9 / MSVC 6 / MinGW GCC 3.4.2 P4 / Win98 hardware evidence remains
+  PENDING; Wine is supporting evidence only.

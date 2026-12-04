@@ -1,5 +1,21 @@
 # UNDERSANDED M1 — notes
 
+## F10/F11 array-copy sinks and quality remediation (seed v156, 2026-12-04)
+
+The compiler critical-defect follow-up closed **D31** (array-copy sink family)
+under F10 and finalized it under F11/Task 24b: C-adjusted parameters,
+indexed/field/global rows, pointer and pointer-to-array destinations,
+tagged/untagged union payloads, and the Z98-only async row source now share the
+forced-byte array-copy transport. F11 additionally generalized the
+field-designator and array-copy preflights, made non-array array-field sources
+fail closed, hardened the scratch writers, and completed the bounded M-6/M-7
+merges. **D17/D25** remain closed and generalized; **D29** (hidden array-result
+name collision) and **D30** (string-literal→slice element coercion) remain open.
+Operator OWC 1.9 / MSVC 6 / MinGW GCC 3.4.2 P4 / Win98 hardware evidence is
+pending; Wine is supporting evidence only. The current seed is **v156** (fixed
+point `9b0f17fb245692bd4a93bc8008d4ef7c`; corpus
+`1306 = 1118 OK / 62 GREEN / 126 FAIL / 0 ICE / 0 CRASH`).
+
 ## F9 array-value generalization (seed v155, 2026-12-04)
 
 The compiler critical-defect follow-up extended **D17/D25** to the remaining
@@ -9,8 +25,9 @@ F2's original local-source shapes were correct and are unchanged; F9 extends
 coverage, not a rebaseline. D18/D24/D25 workarounds below remain historical.
 **D29** (hidden array-result name collision) and **D30** (string-literal→slice
 element coercion) remain open. Operator OWC 1.9 / MinGW GCC 3.4.2 P4 / Win98
-hardware evidence is pending; Wine is supporting evidence only. The current
-seed is **v155** (fixed point `edaa9547d769ef6791bb5ff612b636a6`).
+hardware evidence is pending; Wine is supporting evidence only. At that rotation
+the seed was **v155** (fixed point `edaa9547d769ef6791bb5ff612b636a6`); v156
+supersedes it (see the F10/F11 section above).
 
 ## Compiler defect closeout (seed v154, 2026-12-03)
 
