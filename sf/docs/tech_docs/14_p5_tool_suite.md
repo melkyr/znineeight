@@ -602,3 +602,45 @@ rotate the seed; those are Task 8 actions after the M2 stdlib freeze.
 
 Exact Win9x import whitelist additions for M2 are fixed in design §13 and are
 not restated here.
+
+### 9.4 P5-M2 Task 1 HTTP/1.1 oracle (2026-12-04)
+
+[updated: 2026-12-04 — P5 M2 Task 1]
+
+`python3 --version` at Task 1: **Python 3.11.2** (same as Task 0).
+
+Transient scripts under `/tmp/m2_oracle` (never committed) used
+`http.client`/`http.server`, `urllib.parse`, and `email.message` to generate
+valid request corpora and confirm the fixture's expected fields:
+
+```sh
+python3 /tmp/m2_oracle/http1_oracle.py
+python3 /tmp/m2_oracle/http1_response_oracle.py
+```
+
+`http1_oracle.py` starts an `http.server` handler on `127.0.0.1:0`, sends
+requests with `http.client.HTTPConnection`, and prints method/target/path/
+query/content-length/boundary. Observed corpus (Python 3.11.2):
+
+```text
+method=GET target=/search?q=1&x=2 path=/search query=q=1&x=2 content_length= boundary=None
+method=POST target=/up path=/up query= content_length=5 boundary=None
+method=POST target=/up path=/up query= content_length=87 boundary='----z98boundary'
+method=HEAD target=/index.html path=/index.html query= content_length= boundary=None
+```
+
+`http1_response_oracle.py` parses the pinned response bytes with
+`http.client.HTTPResponse` (`status`, `reason`, headers, body) and confirms a
+HEAD response with `Content-Length: 5` yields `body_len=0`:
+
+```text
+resp200 (200, 'OK', {'Content-Type': 'text/plain', 'Content-Length': '5'}, b'hello')
+head=200 reason=OK content-length=5 body_len=0
+```
+
+The committed `stdlib_http1_parse_xmod` fixture pins the tokenizer results,
+error classifications (`BadRequest`, `HeaderTooLarge`, `UnsupportedMethod`,
+`UnsupportedVersion`, `LengthRequired`, `UnsupportedTransferEncoding`,
+`ExpectationFailed`), the exact 8192-byte header cap boundary, the
+`connWithSend` short-write/`WouldBlock` resume, and body streaming/compaction.
+No Python source or corpus is committed.

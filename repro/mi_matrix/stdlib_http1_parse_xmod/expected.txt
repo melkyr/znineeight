@@ -1,0 +1,29 @@
+get method=GET path=/search query=q=1&x=2 len=0 boundary= expect=0 keep=0 used=47
+post method=POST path=/up query= len=5 boundary= expect=0 keep=0 used=40
+multipart method=POST path=/up query= len=87 boundary=----z98boundary expect=0 keep=0 used=104
+expect method=POST path=/up query= len=1 boundary= expect=1 keep=0 used=62
+mixed method=POST path=/up query= len=7 boundary=abc expect=1 keep=0 used=135
+head method=HEAD path=/index.html query= len=0 boundary= expect=0 keep=0 used=38
+incomplete mid-request null
+incomplete no-blank null
+incomplete missing-lf null
+cap method=GET path=/ query= len=0 boundary= expect=0 keep=0 used=8192
+err oversized HeaderTooLarge
+err bare-lf BadRequest
+err bare-lf-header BadRequest
+err bad-request-line BadRequest
+err method UnsupportedMethod
+err version UnsupportedVersion
+err post-missing-length LengthRequired
+err post-bad-length BadRequest
+err post-negative-length BadRequest
+err chunked UnsupportedTransferEncoding
+err expect-bad ExpectationFailed
+err header-no-colon BadRequest
+err empty-name BadRequest
+resp resp=HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\n\r\nhello
+headresp resp=HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n
+short used=69 sent=2 want=1
+short final_used=0 final_sent=0 sink=HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\n\r\nhello
+compact out=DEFXYZ sink=ABCDEFXYZ used=0 sent=0
+stream sink=0123456789ABCDEFGHIJ used=0 sent=0
