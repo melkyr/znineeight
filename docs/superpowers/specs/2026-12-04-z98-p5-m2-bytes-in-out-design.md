@@ -257,8 +257,10 @@ Rules, in order:
 1. strip directory components (`/`, `\`, `:`);
 2. reject `.` and `..`;
 3. map bytes outside `A-Z a-z 0-9 . _ -` to `_`;
-4. uppercase; split at the last dot;
-5. reject reserved device stems `CON PRN AUX NUL COM1..COM9 LPT1..LPT9`;
+4. uppercase; split at the last dot; keep the segment before the first dot;
+5. reject reserved device names when that first-dot segment, after trimming
+   trailing dots and spaces, is a reserved stem
+   `CON PRN AUX NUL COM1..COM9 LPT1..LPT9`;
 6. truncate stem to 8 bytes and extension to 3 bytes;
 7. `reserveUnique` writes the joined `dir\name` path; on collision append
    `~1`..`~9999` before the extension, truncating the stem to fit 8 bytes;

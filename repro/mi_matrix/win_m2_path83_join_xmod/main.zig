@@ -13,6 +13,7 @@ const SHOT1 = "p5m2_path83_tmp\\SHOT~1.BMP";
 const SHOT2 = "p5m2_path83_tmp\\SHOT~2.BMP";
 const LONG = "p5m2_path83_tmp\\LONGFILE.TXT";
 const LONG1 = "p5m2_path83_tmp\\LONGFI~1.TXT";
+const MULTI = "p5m2_path83_tmp\\FILE.TAR.GZ";
 
 fn nullVoid() *void {
     return @ptrCast(*void, @intToPtr(*void, 0));
@@ -112,8 +113,16 @@ pub fn main() void {
     p.reserveUnique(DIR, "longfilename.txt", out[0..]) catch @panic("join long");
     expectPath("join long", out[0..], LONG1);
 
+    fill(out[0..], 0xAA);
+    p.reserveUnique(DIR, "file.tar.gz", out[0..]) catch @panic("join multi");
+    expectPath("join multi", out[0..], MULTI);
+
     expectInvalid("dir dotdot", "..", "x");
     expectInvalid("dir embedded", "C:\\..\\OUTBOX", "x");
+    expectInvalid("res multi", DIR, "NUL.tar.gz");
+    expectInvalid("res trailing", DIR, "CON..");
+    expectInvalid("res trailing space", DIR, "CON .txt");
+    expectInvalid("res com multi", DIR, "COM1.x.y");
     expectTooLong("path too long", longdir[0..], "x");
 
     f.remove(SHOT) catch {};

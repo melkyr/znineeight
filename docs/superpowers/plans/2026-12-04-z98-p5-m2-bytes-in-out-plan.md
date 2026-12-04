@@ -177,7 +177,7 @@ bash scripts/stdlib/run_fixtures.sh "$ZIG" repro/mi_matrix/stdlib_path83_sanitiz
 ```
 
 Expected: FAIL because `std_path83.zig` is absent.
-- [ ] **Step 5: Implement exact rules.** Strip directory components; reject `.`/`..`; map outside `A-Z a-z 0-9 . _ -` to `_`; uppercase; split last dot; reject reserved stems; 8+3; `~N` collision with stem truncation; 260-byte joined path.
+- [ ] **Step 5: Implement exact rules.** Strip directory components; reject `.`/`..`; map outside `A-Z a-z 0-9 . _ -` to `_`; uppercase; reject reserved device names when the segment before the first dot, after trimming trailing dots and spaces, is a reserved stem; split last dot; 8+3; `~N` collision with stem truncation; 260-byte joined path.
 - [ ] **Step 6: Run focused GREEN and Windows cross/Wine join test.** Expected: native PASS; cross build success; Wine stdout `join ok`.
 
 ```sh

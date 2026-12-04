@@ -763,9 +763,11 @@ corpus is committed.
 
 `std_path83.sanitizeFilename` was checked with a transient Python 3.11.2 oracle
 implementing §8.3 in order (strip the last `/`, `\`, or `:` component; reject
-`.`/`..`; map outside `A-Z a-z 0-9 . _ -` to `_`; uppercase; split at the last
-dot; reject reserved device stems; truncate stem to 8 and extension to 3).
-Exact commands:
+`.`/`..`; map outside `A-Z a-z 0-9 . _ -` to `_`; uppercase; reject reserved
+device names when the segment before the first dot, after trimming trailing
+dots and spaces, is a reserved stem; split at the last dot; truncate stem to 8
+and extension to 3). A final `.`/`..` guard rejects an all-dot result
+(`all_dots`). Exact commands:
 
 ```sh
 python3 --version
@@ -792,6 +794,8 @@ stem12=ABCDEFGH.TXT
 ext4=ABCDEFGH.123
 stem9=ABCDEFGH.123
 last_dot=A.B.C
+multi_accept=FILE.TAR.GZ
+com_multi_accept=COM10.X.Y
 com0=COM0.TXT
 console=CONSOLE.TXT
 underscore=_FOO-.TXT
@@ -809,6 +813,10 @@ res_aux=err:InvalidName
 res_nul=err:InvalidName
 res_com1=err:InvalidName
 res_lpt9=err:InvalidName
+res_multi=err:InvalidName
+res_trailing=err:InvalidName
+res_trailing_space=err:InvalidName
+res_com_multi=err:InvalidName
 all_dots=err:InvalidName
 too_long=err:NameTooLong
 tiny=err:NameTooLong

@@ -59,6 +59,14 @@ fn reservedStem(stem: []const u8) bool {
     return false;
 }
 
+fn reservedName(comp: []const u8) bool {
+    var end: usize = 0;
+    while (end < comp.len and comp[end] != '.') : (end += 1) {}
+    var e = end;
+    while (e > 0 and (comp[e - 1] == '.' or comp[e - 1] == ' ')) : (e -= 1) {}
+    return reservedStem(comp[0..e]);
+}
+
 pub fn sanitizeFilename(raw: []const u8, out: []u8) PathError!usize {
     var start: usize = 0;
     var i: usize = 0;
@@ -79,7 +87,7 @@ pub fn sanitizeFilename(raw: []const u8, out: []u8) PathError!usize {
     var ext_src = comp[comp.len..comp.len];
     if (dot < comp.len) ext_src = comp[dot + 1 .. comp.len];
 
-    if (reservedStem(stem_src)) return error.InvalidName;
+    if (reservedName(comp)) return error.InvalidName;
 
     var stem_len = stem_src.len;
     if (stem_len > 8) stem_len = 8;

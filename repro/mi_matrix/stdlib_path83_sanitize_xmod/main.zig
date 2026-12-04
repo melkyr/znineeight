@@ -71,6 +71,8 @@ pub fn main() void {
     expectName("ext4", "abcdefgh.1234", "ABCDEFGH.123");
     expectName("stem9", "abcdefghi.123", "ABCDEFGH.123");
     expectName("last_dot", "a.b.c", "A.B.C");
+    expectName("multi_accept", "file.tar.gz", "FILE.TAR.GZ");
+    expectName("com_multi_accept", "COM10.x.y", "COM10.X.Y");
     expectName("com0", "com0.txt", "COM0.TXT");
     expectName("console", "console.txt", "CONSOLE.TXT");
     expectName("underscore", "_foo-.txt", "_FOO-.TXT");
@@ -89,6 +91,10 @@ pub fn main() void {
     expectInvalid("res_nul", "NUL.dat");
     expectInvalid("res_com1", "COM1.txt");
     expectInvalid("res_lpt9", "LPT9.foo");
+    expectInvalid("res_multi", "NUL.tar.gz");
+    expectInvalid("res_trailing", "CON..");
+    expectInvalid("res_trailing_space", "CON .txt");
+    expectInvalid("res_com_multi", "COM1.x.y");
     expectInvalid("all_dots", "...");
 
     expectTooLong("too_long", "plain.txt", 8);
