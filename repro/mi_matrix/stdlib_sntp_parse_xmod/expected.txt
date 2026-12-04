@@ -1,0 +1,15 @@
+era0 1767225600 rtt=0 stratum=2
+era1 2085978496 rtt=0 stratum=2
+kod KissOfDeath
+badmode BadResponse
+badstratum BadResponse
+zerotx BadResponse
+zeroorig BadResponse
+zeroboth BadResponse
+mismatch BadResponse
+short BadResponse
+range_lo TimeOutOfRange
+range_hi TimeOutOfRange
+ip 127.0.0.1
+sel3 12
+sel4 1767225601
