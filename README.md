@@ -67,8 +67,8 @@ example matrix is **29/29** dump/gcc/link.
 The mi_matrix corpus at `-s0` is enumerated by the canonical generator
 [`scripts/corpus/list_corpus_dirs.sh`](scripts/corpus/list_corpus_dirs.sh). The
 current v155 remeasurement is
-1303 dirs = 1111 OK / 62 GREEN /
-130 FAIL / 0 ICE / 0 CRASH, class md5 `36bb31aaf7da499cd41fdf81d35f493c`,
+1305 dirs = 1111 OK / 62 GREEN /
+132 FAIL / 0 ICE / 0 CRASH, class md5 `2da7b927cf9a926eca984f1e6f672ac1`,
 with goldens 5/5 and stdlib 377/0 + crosscheck 10/10. The historical Phase 4 P2
 measurement with the v147 compiler was
 1279 dirs = 1093 OK / 63 GREEN /
@@ -321,8 +321,8 @@ warnings remain on stderr and do not contaminate the stdout hash; the
 runtime goldens remain byte-identical. Corpus/golden
 summary: the corpus universe is enumerated by
 `scripts/corpus/list_corpus_dirs.sh`; the current v155 remeasurement is
-1303 dirs = 1111 OK / 62 GREEN / 130 FAIL / 0 ICE / 0 CRASH (class md5
-`36bb31aaf7da499cd41fdf81d35f493c`). The historical Phase 4 P2 measurement
+1305 dirs = 1111 OK / 62 GREEN / 132 FAIL / 0 ICE / 0 CRASH (class md5
+`2da7b927cf9a926eca984f1e6f672ac1`). The historical Phase 4 P2 measurement
 with the v147 compiler was 1279 dirs = 1093 OK / 63 GREEN / 123 FAIL / 0 ICE /
 0 CRASH (class md5 `47cac0ca24240759d0df922e5fd7a976`; the v147 Phase 3.5
 anchor was 1278 = 1092 OK / 63 GREEN / 123 FAIL, class md5

@@ -1077,8 +1077,9 @@ use an array of pointers/structs and build slices explicitly.
 ## D31 — Array-copy sink family: C-adjusted array parameters still copy the pointer object
 
 **Status:** OPEN. Reproduced and inventoried by Task 19/R10; **no subcase fixed**,
-no product code changed, no I10/F10 work started. Full ladder, exact figures,
-emitted-C evidence, and corpus movement are in
+no product code changed. I10 completed the root-cause/frozen contract and R10a
+added the two legal audit fixtures to the corpus; F10 is not started. Full
+ladder, exact figures, emitted-C evidence, and corpus movement are in
 `docs/superpowers/specs/2026-12-02-array-copy-sink-family-repros.md`.
 
 **Symptom.** F9 made the shared array-value copy helper source-form aware
@@ -1114,6 +1115,8 @@ runs them rc 0. `expected.rc`/`expected.txt` encode the desired green behavior.
 | stored-source nested `*S` field store | `repro/mi_matrix/d31_stored_source_nested_ptr_field_xmod/` | dump 0 / build 1, **loud C89** |
 | stored-source optional field (control) | `repro/mi_matrix/d31_stored_source_optional_field_xmod/` | green |
 | stored-source controls | `repro/mi_matrix/d31_stored_source_controls_xmod/` | green |
+| row sources: field/optional/tagged-union/global/indexed row/`*S`/`*[N]T`/return | `repro/mi_matrix/d31_row_sources_xmod/` | dump 0 / build 1, **loud C89** |
+| value struct field + untagged union store | `repro/mi_matrix/d31_value_union_stores_xmod/` | dump 0 / build 1, **loud C89** |
 
 Representative emitted C (current v155):
 
@@ -1148,4 +1151,4 @@ global, local, optional field), copy the parameter into a stored local array
 first; the basic stored-source controls are green. This does **not** work for
 stored union payload, nested `*S` field store, or row-copy, which remain open
 (see their stored-source repros above). This is source-level avoidance, not a
-compiler fix. D31 remains open pending I10/F10.
+compiler fix. D31 remains open pending F10.

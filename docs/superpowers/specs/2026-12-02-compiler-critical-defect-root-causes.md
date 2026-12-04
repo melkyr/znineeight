@@ -4032,13 +4032,17 @@ is incomplete.
 - Worktree BASE/HEAD: `762a2df6 test(compiler): reproduce array-copy sink family`.
 - Seed v155 compiler `/tmp/i10_array_sinks/zig1`, fixed point and md5
   `edaa9547d769ef6791bb5ff612b636a6`.
-- R10's 17 durable cases remain the exact baseline: **7 silent runtime failures,
-  4 loud C89 failures, 6 green controls**. Corpus moved 1286 -> 1303 and is
-  1111 OK / 62 GREEN / 130 FAIL / 0 ICE / 0 CRASH, class md5
-  `36bb31aaf7da499cd41fdf81d35f493c`.
-- Official oracle is Zig 0.17.1. All 17 positive durable fixtures build/run rc 0
-  with empty stdout. Scratch evidence is confined to `/tmp/i10_array_sinks/`.
-- Re-run: `run_d31_audit.sh` gave 17 cases / 0 mismatches; the I9 runner gave
+- R10's 17 durable cases were the I10 baseline: **7 silent runtime failures,
+  4 loud C89 failures, 6 green controls**. R10a adds 2 loud C89 corpus fixtures,
+  so the pre-F10 baseline is **19 corpus cases: 7 silent, 6 loud, 6 green**.
+  Corpus moved 1286 -> 1303 at I10 and then 1303 -> 1305 at R10a, now
+  1111 OK / 62 GREEN / 132 FAIL / 0 ICE / 0 CRASH, class md5
+  `2da7b927cf9a926eca984f1e6f672ac1`.
+- Official oracle is Zig 0.17.1. All 19 positive corpus fixtures build/run rc 0
+  with empty stdout. The only off-corpus D31 probe is Z98-only
+  `async_row_source.zig` under `/tmp/i10_array_sinks/`.
+- Re-run: `run_d31_audit.sh` gave the 17-case I10 baseline / 0 mismatches; R10a
+  verified both added fixtures (`0/1/NA`) and the I9 runner gave
   `I9 MATRIX OK (21 fixtures, 42 checks; async nested run_ok)`.
 
 ### 1. Per-subcase first wrong pass
@@ -4064,10 +4068,14 @@ is incomplete.
 | `d31_array_param_optional_field_xmod` | 0/0/0 | None; F9 `.wrap_optional` is source-form aware and the optional struct assignment is legal. |
 | `d31_stored_source_optional_field_xmod` | 0/0/0 | None; stored optional-field control. |
 | `d31_stored_source_controls_xmod` | 0/0/0 | None; stored field/row/ptr-field-1D/local/global/for controls stay green. |
+| `d31_row_sources_xmod` | 0/1/NA | Most sinks emitter-first; direct return **lowering-first** (`lower.zig:14389-14396`); tagged-union payload **lowering-fact-first** (`lower.zig:784-800`). |
+| `d31_value_union_stores_xmod` | 0/1/NA | **Emitter sink:** value struct emits nonexistent `local.f_`; untagged union emits `u.f = a`. |
 
-All 11 current failures are therefore emitter-first. Sema, LIR operation
-selection for these exact cases, and C parameter representation are correct.
-No public rejection or ABI change is needed.
+The 11 pre-R10a failures are therefore emitter-first. The two R10a fixtures add
+two lower representation-fact losses (return temp and tagged-union payload) on
+top of emitter sinks. Sema, LIR operation selection for the other cases, and C
+parameter representation are correct. No public rejection or ABI change is
+needed.
 
 ### 2. Related sinks and every unconditional `.stored`
 
@@ -4081,7 +4089,7 @@ No public rejection or ABI change is needed.
 | `.assign_index` (`:8095-8139`) | Resolve destination once and use shared forced-byte copy with classified source; keep non-array `emitBaseIdxAccess` path. |
 | `emitBaseIdxAccess` (`:209-272`) | `decay=1/2` are address forms; `decay=3` alone copies an array and its `&base[idx]` source is correctly stored. Route `decay=3` through forced-byte shared copy with explicit `.stored`, byte-identically. Leave all other modes unchanged. |
 | `emitFieldAssign` / `.assign_field` (`:274-416`, `:8081-8093`) | Resolve complete designator once, identify ordinary/tagged-union array destinations, and use shared forced-byte copy. Preserve D24 fallback and `(void)`/DCE behavior. |
-| `.store_field` (`:8431-8505`) | Pointer nested store is reproduced; scratch also proves bogus value-struct `.f_` and untagged-union plain assignment. Use recorded `field_type_id`, resolve once, dispatch structurally. |
+| `.store_field` (`:8431-8505`) | Pointer nested store is reproduced; the R10a fixtures also prove bogus value-struct `.f_` and untagged-union plain assignment. Use recorded `field_type_id`, resolve once, dispatch structurally. |
 | `.load_field` (`:8334-8429`) | Actual stored field designator; explicit `.stored` at `:8367` is correct and green. Keep output unchanged. |
 | `.load` (`:8512-8527`) | Explicit `.deref` is correct and green. |
 | `.store` (`:8529-8585`) | Already classifier + dispatcher; inherits pointer-to-array correction. Non-array store unchanged. |
@@ -4093,16 +4101,17 @@ No public rejection or ABI change is needed.
 | Async store/load | Existing I9 async nested transport is green through shared ops. No async pass, frame layout, parameter set, result pointer, or ABI edit. |
 | Tuple/error-union boundaries | Tuple-with-array remains the public `error[3000]` reject; error-union array payload transport remains outside F10. |
 
-### 3. Scratch siblings: why two lower edits are mandatory
+### 3. Audit siblings: why two lower edits are mandatory
 
-Scratch sources/results are under `/tmp/i10_array_sinks/` and do not change R10
-figures.
+R10a moved `row_sources.zig` and `value_union_stores.zig` into the corpus as
+`d31_row_sources_xmod` and `d31_value_union_stores_xmod`; `async_row_source.zig`
+remains under `/tmp/i10_array_sinks/` as the only off-corpus D31 probe.
 
 | Probe | Oracle | Current Z98 | First wrong pass |
 |---|---:|---:|---|
-| `row_sources.zig`: row to struct/optional/tagged-union field, global, indexed row, `*S`, `*[N]T`, direct return | build/run 0, empty | 0/1/NA | Most sinks are emitter-first. Direct return is **lowering-first**: `lowerStmtLeafReturn` overwrites pointer-to-array with the return array type at `lower.zig:14389-14396`, so `.load_index` writes an address into an array temp. Tagged-union payload is **lowering-fact-first**: `lowerFieldRecord` matches only exact temp type at `:784-800`, losing the variant for pointer-to-array. |
-| `value_union_stores.zig`: nested value-struct field and untagged-union array store | build/run 0, empty | 0/1/NA | **Emitter sink:** value struct emits nonexistent `local.f_`; untagged union emits `u.f = a`. |
-| `async_row_source.zig`: suspend then `return a[0]` | Z98-only | 0/1/NA | Same **lower-return-first** defect, followed by shared source-form copies. No independent async-transform fix is needed. |
+| `d31_row_sources_xmod`: row to struct/optional/tagged-union field, global, indexed row, `*S`, `*[N]T`, direct return | build/run 0, empty | 0/1/NA | Most sinks are emitter-first. Direct return is **lowering-first**: `lowerStmtLeafReturn` overwrites pointer-to-array with the return array type at `lower.zig:14389-14396`, so `.load_index` writes an address into an array temp. Tagged-union payload is **lowering-fact-first**: `lowerFieldRecord` matches only exact temp type at `:784-800`, losing the variant for pointer-to-array. |
+| `d31_value_union_stores_xmod`: nested value-struct field and untagged-union array store | build/run 0, empty | 0/1/NA | **Emitter sink:** value struct emits nonexistent `local.f_`; untagged union emits `u.f = a`. |
+| `async_row_source.zig`: suspend then `return a[0]` (off-corpus) | Z98-only | 0/1/NA | Same **lower-return-first** defect, followed by shared source-form copies. No independent async-transform fix is needed. |
 
 **One-root-vs-many-root ruling:** the shared mechanism must recognize stored,
 C-adjusted, and pointer-to-array sources at every sink, but independent field /
@@ -4144,10 +4153,11 @@ unchanged.
   **D24:** `3`, expected-type/fallback unchanged. **D28:** `0`, no `{  }`, zero
   guards unchanged. **I8:** emit pins unchanged. **H1:** `42`.
 - **`array_value_copy`:** `11`. **`nested_agg_write_ok`:** `77 88 77 88`.
-- **Corpus:** only four loud D31 cases move FAIL -> OK, forecast 1303 dirs =
-  **1115 OK / 62 GREEN / 126 FAIL / 0 ICE / 0 CRASH**. The other 13 D31 dirs
+- **Corpus:** only six loud D31 cases move FAIL -> OK, forecast 1305 dirs =
+  **1117 OK / 62 GREEN / 126 FAIL / 0 ICE / 0 CRASH**. The other 13 D31 dirs
   stay OK but gain runtime proof. Class md5 is measured, not guessed; zero
   other movers.
+
 - **Frozen:** exactly 1124 lines, md5 `74aa4b134b557299dd1b40ab31a7f582`,
   zero movers.
 - **Eight safe/fast pins:** mud `48200c70caee996ce36cafe01a1b620a` /
@@ -4237,22 +4247,24 @@ STOP, not a rebaseline.
 
 ### B. Durable gates and expected outputs
 
-- Update `scripts/compiler/gate_compiler_defects.sh` to build **and run** all 17
-  existing `repro/mi_matrix/d31_*_xmod/main.zig`. Every one must dump/build/run
-  rc 0 with empty stdout. RED stays exactly 7 silent `0/0/133`, 4 loud
-  `0/1/NA`, and 6 green `0/0/0`; compile-only classification is insufficient.
-- Create off-corpus `repro/compiler_defects/D31_array_copy_sinks/row_sources.zig`
-  (all row sinks above), `value_union_stores.zig` (nested value struct and
-  untagged union), and `async_row_source.zig` (suspend then row return), using
-  the proven scratch shapes. The first two have official build/run 0 empty and
-  current Z98 0/1/NA; async has current Z98 0/1/NA and no official arm. F10 must
-  make all three Z98 dump/build/run 0 with empty stdout and both official arms
-  0 with empty stdout.
-- F10 therefore proves **20 fixtures**: 19 official-oracle arms plus one
-  Z98-only async case. Existing `expected.rc=0` / empty `expected.txt` remains
-  unchanged. Emitted C must show adjusted source without `&`, pointer-to-array
-  as `(*src)[_i]` for scalar rows or `src` for nested bytes, no array
-  assignment, and no bogus `.f_`.
+- Update `scripts/compiler/gate_compiler_defects.sh` to build **and run** all 19
+  `repro/mi_matrix/d31_*_xmod/main.zig` corpus cases. Every one must
+  dump/build/run rc 0 with empty stdout. RED stays exactly 7 silent `0/0/133`,
+  6 loud `0/1/NA`, and 6 green `0/0/0`; compile-only classification is
+  insufficient.
+- Keep the Z98-only `async_row_source.zig` off-corpus. R10a already placed
+  `repro/mi_matrix/d31_row_sources_xmod/` (all row sinks above) and
+  `repro/mi_matrix/d31_value_union_stores_xmod/` (nested value struct and
+  untagged union) in the corpus from the proven scratch shapes. Both have
+  official build/run 0 empty and current Z98 0/1/NA. F10 must make all 20
+  fixtures Z98 dump/build/run 0 with empty stdout; the 19 corpus cases also stay
+  0 with empty stdout on official Zig.
+- F10 therefore proves **20 runtime gates**: 19 corpus official-oracle arms plus
+  one off-corpus Z98-only async case. Existing `expected.rc=0` / empty
+  `expected.txt` remains unchanged. Emitted C must show adjusted source without
+  `&`, pointer-to-array as `(*src)[_i]` for scalar rows or `src` for nested
+  bytes, no array assignment, and no bogus `.f_`.
+
 - Run I9, every §5 control, safe/fast variants, strict C89, and C inspection.
   Prove stored-source `.c/.h` byte identity against v155 for I9, D17/D25, F2a,
   D18/D7.3, D24, D28, `array_value_copy`, and `nested_agg_write_ok`.
@@ -4274,7 +4286,7 @@ STOP, not a rebaseline.
 - Unknown internal forms fail closed as `ERR_9001_ICE` rc 3; valid sources are
   not rejected. Non-array and unaffected stored-array C stays byte-identical.
   Evaluation order, optional order, DCE, aliases, and non-array ops are
-  preserved. Only four intended corpus flips are authorized.
+  preserved. Only six intended corpus flips are authorized.
 
 ### D. Battery and mandatory v156
 

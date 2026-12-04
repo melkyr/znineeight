@@ -1,14 +1,16 @@
 # D31 array-copy sink family — reproduction and inventory
 
-**Task:** 19 / R10 (reproduction/inventory) and 20 / I10 (root cause + frozen
-contract; no product fix).
+**Task:** 19 / R10 (reproduction/inventory), 20 / I10 (root cause + frozen
+contract; no product fix), and 20a / R10a (move the two legal audit fixtures
+into the corpus; no product fix).
 **Base:** worktree `/workspace/znineeight/.worktrees/compiler-critical-defects`,
 branch `compiler/critical-defects`, HEAD `762a2df6`, seed v155.
 **Status:** D31 remains **OPEN**. I10 returns **GO** for the frozen F10 contract
-below. No `sf/src` change, no F10 implementation, no corpus change, and no seed
-rotation.
+below. R10a added the two legal I10 audit fixtures to the corpus; no `sf/src`
+change, no F10 implementation, and no seed rotation.
 
-Scratch evidence lives under `/tmp/i10_array_sinks/` only.
+The two R10a fixtures were copied from `/tmp/i10_array_sinks/`; the remaining
+Z98-only probe `async_row_source.zig` stays off-corpus.
 
 ## 1. Baseline and oracle
 
@@ -172,9 +174,11 @@ D31 evidence, not fixed status.
 | `d31_stored_source_nested_ptr_field_xmod` | stored-source nested `*S` field | 0 | 0/1/NA | FAIL | loud C89 array assignment |
 | `d31_stored_source_optional_field_xmod` | stored-source optional field | 0 | 0/0/0 | OK | green control |
 | `d31_stored_source_controls_xmod` | stored-source controls for field/row/ptr-field-1D/local/global/for | 0 | 0/0/0 | OK | green control |
+| `d31_row_sources_xmod` | row to field/optional/tagged-union/global/indexed row/`*S`/`*[N]T`/return | 0 | 0/1/NA | FAIL | loud C89 assignment; lowering-first return, tagged-union fact |
+| `d31_value_union_stores_xmod` | value struct field + untagged union array store | 0 | 0/1/NA | FAIL | loud C89 bogus `.f_` and array assignment |
 
-Why 13 new cases are corpus `OK` despite failing at runtime: the classifier
-compiles generated C and does not run programs. Four cases are `FAIL` because
+Why 13 of the 19 cases are corpus `OK` despite runtime failures: the classifier
+compiles generated C and does not run programs. Six cases are `FAIL` because
 generated C is invalid. This is expected and is why the fixtures assert values
 and carry explicit NOTES.
 
@@ -188,18 +192,21 @@ same seed-built v155 compiler.
 | Initial before R10 | 1286 | 1098 | 62 | 126 | 0 | 0 | `9363f3e52bc9268fd73b0dfb6e5f44f4` |
 | After initial 13 cases | 1299 | 1109 | 62 | 128 | 0 | 0 | `1d95fedf10bb94e1cfd59259717ee973` |
 | After review stored-source cases | 1303 | 1111 | 62 | 130 | 0 | 0 | `36bb31aaf7da499cd41fdf81d35f493c` |
+| After R10a audit fixtures | 1305 | 1111 | 62 | 132 | 0 | 0 | `2da7b927cf9a926eca984f1e6f672ac1` |
 
 The initial 13 cases added 13 lines (1286 -> 1299); the review fix added 4
-stored-source lines (1299 -> 1303). Total diff vs the initial universe is 17 new
-`d31_*` lines with zero movers among existing directories.
+stored-source lines (1299 -> 1303); R10a added 2 loud-C lines (1303 -> 1305).
+Total diff vs the initial universe is 19 new `d31_*` lines with zero movers
+among existing directories.
 `scripts/corpus/frozen_1124.txt`, `scripts/stdlib/expected_dirs.txt`, pins,
 goldens, and seed were not edited.
 
 ## 8. Files changed
 
 - Created `docs/superpowers/specs/2026-12-02-array-copy-sink-family-repros.md`.
-- Created 17 `repro/mi_matrix/d31_*_xmod/` directories, each with `main.zig`,
-  `expected.rc`, `expected.txt`, `NOTES.md`.
+- Created 17 R10 `repro/mi_matrix/d31_*_xmod/` directories, then R10a added 2
+  more (`d31_row_sources_xmod`, `d31_value_union_stores_xmod`) for 19 total,
+  each with `main.zig`, `expected.rc`, `expected.txt`, `NOTES.md`.
 - Modified `examples/torrent_example_defects.md` (D31 open family, subcase table,
   durable paths, next free slot).
 - Modified current v155 corpus counts/class md5 only in `README.md` and
@@ -213,9 +220,9 @@ goldens, and seed were not edited.
   (build/run rc 0, empty stdout).
 - No product code was changed; D31 is recorded OPEN, not fixed. D29/D30 statuses
   are untouched except the required next-free-slot text.
-- Corpus movement is only by the two loud-C cases in the initial set plus the
-  two stored-source loud-C cases; the silent cases are intentionally `OK` under
-  the compile-only classifier.
+- Corpus movement is from six loud-C cases (four prior plus the two R10a
+  fixtures); the seven silent failures and six green controls are intentionally
+  `OK` under the compile-only classifier.
 - Stored-source repros now pin row copy, union payload, nested `*S` store, and
   optional field. Union, nested `*S`, and row-copy are not parameter-source-only.
   The `.?` optional-unwrap probes and async stores are separate/front-end or
@@ -231,10 +238,12 @@ implementation occurred.
 
 ### 10.1 Re-verified figures and first wrong pass
 
-The scratch runner re-ran every durable fixture with both compilers:
-`D31 AUDIT cases=17 mismatches=0 expected=7 silent/4 loud/6 green`. Every
-official-Zig-0.17.1 build/run returned 0 with empty stdout. The I9 runner again
-printed `I9 MATRIX OK (21 fixtures, 42 checks; async nested run_ok)`.
+The scratch runner re-ran every I10 durable fixture with both compilers:
+`D31 AUDIT cases=17 mismatches=0 expected=7 silent/4 loud/6 green` (the
+baseline before R10a's two corpus additions). Every official-Zig-0.17.1
+build/run returned 0 with empty stdout. The I9 runner again printed
+`I9 MATRIX OK (21 fixtures, 42 checks; async nested run_ok)`.
+
 
 | Subcases | First wrong pass |
 |---|---|
@@ -246,10 +255,12 @@ printed `I9 MATRIX OK (21 fixtures, 42 checks; async nested run_ok)`.
 | Param/stored -> tagged-union payload | **Emitter sink:** valid `.assign_field` has variant name and intentionally zero `field_type_id` (`lower.zig:784-800`; `lir.zig:52-65`); `emitFieldAssign` misses the array at `c89_emit.zig:324-340` and emits plain assignment. |
 | Six green controls | No wrong pass: 1D local/global, by-value `for` (`decay=3`), param/stored optional fields, and stored field/row/ptr-field-1D/local/global/for controls. |
 
-All 11 current failures are emitter-first. Sema, LIR operation selection for
-these exact cases, and the C-adjusted parameter ABI are correct. The stored
-union, stored nested `*S`, and stored row failures remain independent proof
-that D31 is not parameter-source-only.
+The 11 pre-R10a failures are emitter-first. The two R10a fixtures add two
+lower representation-fact losses (return temp and tagged-union payload) on top
+of emitter sinks. Sema, LIR operation selection for the other cases, and the
+C-adjusted parameter ABI are correct. The stored union, stored nested `*S`, and
+stored row failures remain independent proof that D31 is not
+parameter-source-only.
 
 ### 10.2 Complete related-sink audit
 
@@ -288,10 +299,11 @@ Scratch audit also proved two lower representation-fact losses:
    at `:784-800` only matches exact temp type, not pointer-to-array. This is
    **lowering-fact-first**.
 
-`row_sources.zig` and `value_union_stores.zig` each build/run 0 with empty
-output on official Zig and fail generated-C build on v155. Z98-only
-`async_row_source.zig` also fails generated-C build. Value-struct `.f_` and
-untagged-union direct assignment are emitter-first.
+The R10a corpus fixtures `d31_row_sources_xmod` and
+`d31_value_union_stores_xmod` each build/run 0 with empty output on official Zig
+and fail generated-C build on v155. Z98-only `async_row_source.zig` also fails
+generated-C build and remains off-corpus. Value-struct `.f_` and untagged-union
+direct assignment are emitter-first.
 
 ### 10.3 Verdict and rejected patches
 
@@ -342,17 +354,19 @@ Rejected:
 
 **Durable acceptance:**
 
-- Add all 17 existing D31 cases to `scripts/compiler/gate_compiler_defects.sh`
+- Add all 19 D31 corpus cases to `scripts/compiler/gate_compiler_defects.sh`
   as build **and run** gates; each must dump/build/run rc 0 with empty stdout.
-  RED remains 7 silent `0/0/133`, 4 loud `0/1/NA`, 6 green `0/0/0`.
-- Add off-corpus `repro/compiler_defects/D31_array_copy_sinks/row_sources.zig`,
-  `value_union_stores.zig`, and `async_row_source.zig` from the proven scratch
-  shapes. F10 makes all three Z98 dump/build/run 0 with empty stdout; the first
-  two also build/run 0 empty on official Zig. Async is explicitly Z98-only.
-- F10 therefore proves **20 fixtures: 19 official-oracle arms plus one Z98-only
-  async case**. Emitted C must have no array assignment or bogus `.f_`;
-  adjusted sources omit `&`, scalar rows use `(*src)[_i]`, nested bytes use
-  `src`.
+  RED remains 7 silent `0/0/133`, 6 loud `0/1/NA`, 6 green `0/0/0`.
+- Keep the Z98-only `async_row_source.zig` off-corpus. R10a already placed
+  `d31_row_sources_xmod` (all row sinks) and `d31_value_union_stores_xmod`
+  (nested value struct and untagged union) in the corpus from the proven scratch
+  shapes. F10 makes all 20 fixtures Z98 dump/build/run 0 with empty stdout; the
+  19 corpus cases also build/run 0 empty on official Zig.
+- F10 therefore proves **20 runtime gates: 19 corpus official-oracle arms plus
+  one off-corpus Z98-only async case**. Emitted C must have no array assignment
+  or bogus `.f_`; adjusted sources omit `&`, scalar rows use `(*src)[_i]`,
+  nested bytes use `src`.
+
 - Prove stored-source `.c/.h` byte identity for I9, D17/D25, F2a, D18/D7.3,
   D24, D28, `array_value_copy`, and `nested_agg_write_ok`; run safe/fast and
   strict-C89 checks.
@@ -372,8 +386,8 @@ tuple-with-array rejection, and array-of-slices global literals are excluded.
   rejecting; D17/D25 print `left right` / `2 6`; F2a `5 6 7`; D18 `0 0`, `0 0`,
   `11`; D7.3 `5 6`, `7 9`; D24 `3`; D28 `0` without `{  }`; H1 `42`;
   `array_value_copy` `11`; `nested_agg_write_ok` `77 88 77 88`.
-- Only the four loud D31 corpus cases flip FAIL -> OK. Forecast: 1303 dirs =
-  **1115 OK / 62 GREEN / 126 FAIL / 0 ICE / 0 CRASH**, with zero other movers;
+- Only the six loud D31 corpus cases flip FAIL -> OK. Forecast: 1305 dirs =
+  **1117 OK / 62 GREEN / 126 FAIL / 0 ICE / 0 CRASH**, with zero other movers;
   class md5 must be measured. Frozen-1124 stays 1124 lines, md5
   `74aa4b134b557299dd1b40ab31a7f582`, zero movers.
 - Eight safe/fast pins stay: mud `48200c70caee996ce36cafe01a1b620a` /
@@ -408,12 +422,13 @@ authorization: final battery; `scripts/seed/archive_seed.sh` archive + Win9x zip
 point; counts and measured hashes; then current seed/count/ledger records. I10
 rotates nothing and invents no v156 hash.
 
-### 10.6 I10 files and concerns
+### 10.6 I10/R10a files and concerns
 
-I10 modifies only this inventory and
-`2026-12-02-compiler-critical-defect-root-causes.md`. Commit those two docs
-only with `docs(compiler): root array-copy sink family`. No product code,
-corpus, seed, F10, push, or review dispatch occurred.
+I10 modified only this inventory and
+`2026-12-02-compiler-critical-defect-root-causes.md`; R10a then added the two
+legal audit fixtures under `repro/mi_matrix/` and updated the same docs plus
+`examples/torrent_example_defects.md`, `README.md`, and `docs/sf/QUICK_REF.md`.
+No product code, seed, F10, push, or review dispatch occurred.
 
 Concerns: hardware remains pending; async row has no official oracle; GO is
 conditional on the exact two-lower-site/shared-emitter contract. Any additional
