@@ -67,13 +67,13 @@ v157 M1 trusted-base stdlib rotation kept it at `9b0f17fb…` with a 76-file
 `9b0f17fb…` with the same 76-file `lib/` payload), the
 4-program emission gate values moved only by F6's explicit `Z98_CDECL` token
 (see [Determinism](#determinism)), and the maintained
-example matrix is **29/29** dump/gcc/link.
+example matrix is **30/30** dump/gcc/link.
 The mi_matrix corpus at `-s0` is enumerated by the canonical generator
 [`scripts/corpus/list_corpus_dirs.sh`](scripts/corpus/list_corpus_dirs.sh). The
 current v156 remeasurement is
 1306 dirs = 1118 OK / 62 GREEN /
 126 FAIL / 0 ICE / 0 CRASH, class md5 `528bdbe99f1d47abc2dbd1f5df0ea978`,
-with goldens 5/5 and stdlib 377/0 + crosscheck 10/10. The historical Phase 4 P2
+with goldens 5/5 and stdlib 384/0 + crosscheck 10/10. The historical Phase 4 P2
 measurement with the v147 compiler was
 1279 dirs = 1093 OK / 63 GREEN /
 123 FAIL / 0 ICE / 0 CRASH, class md5 `47cac0ca24240759d0df922e5fd7a976` (the v147
@@ -356,7 +356,7 @@ prong-type diagnostic makes the classifier's green-guard rule fire). The
 current v156 frozen-1124 subset is 1124 entries, md5
 `74aa4b134b557299dd1b40ab31a7f582` (950 OK / 58 GREEN / 116 FAIL; zero
 movers).
-Goldens 5/5; example matrix 29/29; stdlib 377/0 + crosscheck 10/10.
+Goldens 5/5; example matrix 30/30; stdlib 384/0 + crosscheck 10/10.
 
 ## Build Machine & Toolchain
 > AMD Ryzen 7 7700X 8-core/16-thread up to ~5.58 GHz, 32 GB RAM, Debian; gcc/g++ 12.2.0;
@@ -712,7 +712,7 @@ Runtime safety defaults to `-fsafe`. The compiler self-build passes `-ffast`, so
 - **Corpus gate**: the corpus universe is listed by `scripts/corpus/list_corpus_dirs.sh`
   (manifest `repro/mi_matrix/EXPECTED_FAIL.md`, v296) — run `zig1 --dump-c89` + gcc `-c` per dir,
   classified OK/FAIL/GREEN per the QUICK_REF classifier. No corpus total is asserted.
-- **Example matrix**: 29 `examples/z98` programs, 29/29 dump/gcc/link.
+- **Example matrix**: 30 `examples/z98` programs, 30/30 dump/gcc/link.
 - **Golden fixtures**: 9/9 golden outputs.
 - **Upgraded-showcase gate**: `scripts/closeout/verify_upgraded.sh` (A1–B7) gates
   `lisp_interpreter_upgraded` and `rogue_mud_upgraded` against their committed canonical/demo
@@ -791,7 +791,7 @@ guide for the library's model and an index that links each domain's detailed doc
 - [STD_README.MD](STD_README.MD) — the Z98 standard library guide and index.
 
 ## Example Showcase
-`examples/z98/` carries the maintained example suite (matrix 29/29 dump/gcc/link), including
+`examples/z98/` carries the maintained example suite (matrix 30/30 dump/gcc/link), including
 complete programs that exercise the language-wins features and the PAL/networking runtime:
 - **`game_of_life`** — interactive simulation on the PAL UI layer.
 - **`lisp_interpreter_curr`** and the upgraded **`lisp_interpreter_upgraded`** — a complete Lisp
@@ -810,6 +810,10 @@ complete programs that exercise the language-wins features and the PAL/networkin
   shallow/partial clone, resumable prefix packs, and a bounded external-memory idx writer).
 - **`z9zstddecomp`** — a single-shot zstd frame decompressor CLI (`std_zstd` frames, skippable
   frames, checksums, and RFC 8878 magic/raw dictionaries; bounded output and window caps).
+- **`z98time`** — a no-CRT Win9x console clock-rescue tool (`--ensure`, `--status`, `--query`,
+  `--set-manual`; SNTP + CRC-guarded state; operator checklist in `examples/z98/z98time/WIN98.md`).
+- **`qrtool`** — a no-CRT QR-to-BMP exporter (`--capacity`, 1-bit BMP export, Windows-only
+  `--show`; max 53 bytes; operator checklist in `examples/z98/qrtool/WIN98.md`).
 - **`z9gb`** — a DMG (original Game Boy) and CGB (Game Boy Color) emulator, now at **P5
   (SM83 dynarec)**: CPU, MMU/timer/serial, scanline PPU, MBC1/MBC3(+RTC)/MBC5/MBC7,
   battery `.sav`/`.rtc` saves, DMG/CGB APU, CGB color palettes/attributes, VRAM/WRAM

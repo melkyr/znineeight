@@ -469,3 +469,57 @@ to the native tier output (md5 `d3e15627ba2741d7497d95ed70d0a0e2` for HELLO).
 
 PENDING (operator Win98 hardware, never PASS from CI): scanning the exported
 BMP with a phone and opening it in Paint on real Win98.
+
+## 8. Win9x integration and operator acceptance (Task 11)
+
+[updated: 2026-12-04 — P5 M1 Task 11]
+
+### 8.1 Example matrix and fixture pin
+
+The maintained example matrix is **30/30** dump/gcc/link over the current
+`examples/z98` depth-1 entries. Per-entry recipe (there is no aggregate
+runner): `$ZIG -fsafe -o OUT <entry>`, then `(cd OUT && sh build_target.sh
+linux prog)`. The native `z98time` joins the matrix; `qrtool` imports
+`std_gfx` and is Windows-only, so it joins `gfx_demo`/`undersanded`/`z9dbg`/
+`z9edit` as a non-matrix entry (`demo` has no depth-1 entry).
+
+The stdlib fixture pin is **384** dirs = 374 `repro/mi_matrix/stdlib_*` + 10
+`stdlib_test/*` (`scripts/stdlib/expected_dirs.txt` was already correct).
+
+### 8.2 No-CRT import gates (re-run)
+
+Both apps were re-built with the v158 seed and `check_win9x_imports.sh ... 9x
+PASS`; no `MSVCRT.DLL`.
+
+| App | Dump/link | Imports |
+|:--|:--|:--|
+| `z98time` | `XRUNRC=0`, c=23, no-CRT link ok | KERNEL32 (`SetSystemTime`), WSOCK32 |
+| `qrtool` | `XRUNRC=0`, c=18, no-CRT link ok | KERNEL32, GDI32, USER32 (DDraw dynamic) |
+
+### 8.3 Wine smoke (evidence only, never PASS)
+
+Wine 8.0, `WINEDEBUG=-all`:
+
+- `z98time.exe --status` rc 0: `rtc=1796418520`, `last_good=none`,
+  `source=none`, `status=ready`.
+- `qrtool.exe --capacity` rc 0: exact `max_payload=53` version table.
+- `qrtool.exe HELLO hello.bmp` rc 0: 1918-byte BMP, md5
+  `d3e15627ba2741d7497d95ed70d0a0e2`.
+- `qrtool.exe HELLO --show` under Xvfb: `qrtool: show ready 80x40`,
+  `present 1:1 client=632x453 back=640x480 dest=(4,23)`.
+
+### 8.4 Operator checklist
+
+The real-hardware checklist lives with the apps:
+`examples/z98/z98time/WIN98.md` (dead CMOS -> `--ensure` -> `--status`, valid
+`--set-manual` on a scratch clock with `source`/validity, `--query` without
+setting, read-only exe dir + `TEMP` fallback) and `examples/z98/qrtool/WIN98.md`
+(`--capacity`, HELLO BMP, Paint, phone scan, 53/54 boundary, optional `--show`,
+end-to-end flow). State format is §6.2; capacity/BMP geometry is §7.2.
+
+### 8.5 PENDING (operator Win98, never PASS from CI)
+
+- Live-network SNTP `--query`/`--ensure` rescue.
+- Real `SetSystemTime` host-clock set for `--set-manual` / SNTP success.
+- Dead-CMOS -> SNTP -> `--status` operator checklist.
+- Phone QR scan from the exported BMP and the BMP opening in Paint on Win98.

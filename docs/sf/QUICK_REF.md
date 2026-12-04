@@ -620,10 +620,14 @@ immediately before each edit; edit bottom-to-top). No `sed`/python/bulk transfor
   (`@cInclude` + `extern fn`).
 - `examples/zig0/` is legacy oracle material only; do not use it as the current
   build/example reference.
-- **App entries (matrix 29/29):** `examples/z98/z9git` (local/`file://` +
+- **App entries (matrix 30/30):** `examples/z98/z9git` (local/`file://` +
   smart HTTP(S) clone/log/checkout, shallow/partial/resume; gate
   `tests/tier_git.sh`) and `examples/z98/z9zstddecomp` (`std_zstd` frame/dict
-  CLI; gate `tests/tier_zstddecomp.sh`). `examples/z98/z9gb` is the Phase 4 P5
+  CLI; gate `tests/tier_zstddecomp.sh`). `examples/z98/z98time` is the native
+  P5-M1 clock-rescue tool (`--ensure`, `--status`, `--query`, `--set-manual`;
+  gate `tests/tier_time.sh`), and `examples/z98/qrtool` is the Windows-only
+  (`std_gfx`) QR/BMP exporter (non-matrix; native core gate
+  `tests/tier_qr.sh`). `examples/z98/z9gb` is the Phase 4 P5
   SM83-dynarec emulator (`--headless`, `--windowed`, `--cgb`, `--dynarec`,
   `--no-dynarec`, `--dynarec-stats`, `--frames`, `--fb-out`, `--rom`, `--serial`,
   `--turbo`, `--audio`, `--scale`, `--mooneye`, `--save`, `--rtc-fixed`;
@@ -784,6 +788,36 @@ remains the operator's. A failed `VirtualAlloc` disables dynarec and falls back
 to the interpreter, which is not a dynarec PASS claim.
 
 
+### Build P5-M1 tools (z98time, qrtool)
+
+`z98time` is a native matrix entry; `qrtool`'s QR/BMP core is native but the
+app is Windows-only because `--show` imports `std_gfx`. Focused tiers (v158
+seed):
+
+```bash
+ZIG=${ZIG:-<out_dir>/zig1_5_clean}
+ZIG=$ZIG OUT=/tmp/p5m1_time sh examples/z98/z98time/tests/tier_time.sh
+ZIG=$ZIG OUT=/tmp/p5m1_qr sh examples/z98/qrtool/tests/tier_qr.sh
+```
+
+No-CRT Win9x build + import gate (KERNEL32+WSOCK32 for `z98time`;
+KERNEL32+GDI32+USER32 for `qrtool`; no MSVCRT):
+
+```bash
+ROOT="$PWD" DUMP_TARGET=-osw EXTRA_LIBS="-lwsock32" \
+  bash scripts/win32_cross/cross_nocrt.sh "$ZIG" examples/z98/z98time/main.zig \
+  /tmp/p5m1_time/win /tmp/p5m1_time/z98time.exe
+bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m1_time/z98time.exe 9x
+ROOT="$PWD" DUMP_TARGET=-osw EXTRA_LIBS="-luser32 -lgdi32" \
+  bash scripts/win32_cross/cross_nocrt.sh "$ZIG" examples/z98/qrtool/main.zig \
+  /tmp/p5m1_qr/win /tmp/p5m1_qr/qrtool.exe
+bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m1_qr/qrtool.exe 9x
+```
+
+Operator hardware checklists: `examples/z98/z98time/WIN98.md` and
+`examples/z98/qrtool/WIN98.md`. Wine/Xvfb is evidence only; dead-CMOS/SNTP,
+phone-scan, and Paint are PENDING until real Win98.
+
 ## Run tests
 
 Current coverage is the stdlib fixture/crosscheck harness; `build_test.sh` is a
@@ -841,7 +875,7 @@ CWD. A fixture passes only when all 3 stdouts are byte-identical, stdout
 - Discovery is `repro/mi_matrix/stdlib_*/` (any `stdlib_*` dir, not just
   `_xmod`) plus `stdlib_test/*/`. In discovery mode the harness asserts the
   discovered dir set EQUALS the committed baseline
-  `scripts/stdlib/expected_dirs.txt` (377 dirs today: 367
+  `scripts/stdlib/expected_dirs.txt` (384 dirs today: 374
   `repro/mi_matrix/stdlib_*` + 10 `stdlib_test/*`), so a dropped/renamed/added
   fixture FAILS the gate instead of silently shrinking coverage. Update the pin
   intentionally when a band adds/removes fixtures.
