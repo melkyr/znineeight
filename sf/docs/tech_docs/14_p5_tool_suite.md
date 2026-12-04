@@ -1,4 +1,4 @@
-# 14 — P5 tool suite: M1 trusted base baseline and tooling [updated: 2026-12-04 — P5 M1 Task 0]
+# 14 — P5 tool suite: M1 trusted base and M2 bytes-in/out baseline and tooling [updated: 2026-12-04 — P5 M2 Task 0]
 
 > Covers: P5-M1 trusted-base baseline facts, the seed-built work compiler,
 > existing stdlib surfaces the M1 work reuses, the shipped CA bundle, and the
@@ -11,6 +11,10 @@
 > baseline records below current (only the bundle provenance/validity and
 > oracle command notes are expected to grow). This document is not a runtime
 > dependency.
+>
+> **P5-M2 Task 0 (2026-12-04):** the M2 baseline, work compiler, and
+> Python-oracle policy are recorded in §9. The M1 sections 1-8 above remain
+> historical.
 
 ## 1. Baseline repository state (Task 0 Step 1)
 
@@ -523,3 +527,78 @@ end-to-end flow). State format is §6.2; capacity/BMP geometry is §7.2.
 - Real `SetSystemTime` host-clock set for `--set-manual` / SNTP success.
 - Dead-CMOS -> SNTP -> `--status` operator checklist.
 - Phone QR scan from the exported BMP and the BMP opening in Paint on Win98.
+
+## 9. P5-M2 Task 0 preflight, work compiler, and Python-oracle policy
+
+[updated: 2026-12-04 — P5 M2 Task 0]
+
+M2 execution root: `/workspace/znineeight/.worktrees/p5-m2-bytes-in-out`,
+branch `p5/m2-bytes-in-out`, created from `zig1_start` at
+`d932ec8a838a806c7f0f3d35bda5940ba3eb731a` (`Merge branch
+'p5/m1-trusted-base' into zig1_start`). This section records the M2 baseline
+only; the M1 sections above remain historical.
+
+### 9.1 Baseline repository state (Task 0 Step 3)
+
+| Fact | Value |
+|:--|:--|
+| Branch | `p5/m2-bytes-in-out` |
+| Worktree | `/workspace/znineeight/.worktrees/p5-m2-bytes-in-out` |
+| `zig1_start` HEAD | `d932ec8a838a806c7f0f3d35bda5940ba3eb731a` |
+| HEAD subject | `Merge branch 'p5/m1-trusted-base' into zig1_start` |
+| Seed | **v158** (`release/seed/zig1-seed.tgz`) |
+| Fixed point / seed binary md5 | `9b0f17fb245692bd4a93bc8008d4ef7c` |
+| std files | **76** (`std.zig` + 75 `std_*.zig`) |
+| by-path std | **58** (48 public/core + 9 `*_pal` + 1 internal `std_rootca_data`) |
+| Stdlib fixture pin | **384** = 374 `repro/mi_matrix` + 10 `stdlib_test` |
+| Native example matrix | **30/30** |
+| Working tree status | Clean except untracked M2 design+plan copied from the main tree for the Task 0 commit |
+| M2 stdlib changes landed | None (baseline is pre-M2) |
+
+M2 freeze target (not yet reached): **85** std files (`std.zig` + 84
+`std_*.zig`), by-path **67** = 55 public/core + 11 `*_pal` + 1
+`std_rootca_data`; stdlib pin **389** = 379 `repro/mi_matrix` + 10
+`stdlib_test`. Design §7 is the count authority.
+
+### 9.2 Seed-built M2 work compiler (Task 0 Step 2)
+
+Built exactly with the plan recipe from the worktree root:
+
+```sh
+rm -rf /tmp/p5m2_work
+bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/p5m2_work
+ZIG=/tmp/p5m2_work/zig1_5_clean
+md5sum "$ZIG"
+```
+
+| Fact | Value |
+|:--|:--|
+| Work compiler path | `/tmp/p5m2_work/zig1_5_clean` |
+| Work compiler md5 | `9b0f17fb245692bd4a93bc8008d4ef7c` |
+| Two-hop closure | `hop1 == hop2 == 9b0f17fb245692bd4a93bc8008d4ef7c` |
+| Work `lib/` std count | 76 (`std.zig` + 75 `std_*.zig`) |
+| Build result | OK; warnings only (`warning[18]`; `warning[3033]` in `source_manager.zig`); no errors |
+
+The work compiler is at the v158 fixed point, so M2 stdlib work starts from an
+unmodified compiler. Task 0 does not run the full stdlib gate and does not
+rotate the seed; those are Task 8 actions after the M2 stdlib freeze.
+
+### 9.3 Python-oracle policy (Task 0 Step 4)
+
+`python3 --version` at Task 0: **Python 3.11.2**.
+
+- Python is a **correctness oracle only**; it is never a performance authority
+  (performance is measured on Z98/Win98 hardware per design §12).
+- Oracle runs are transient and live under `/tmp/m2_oracle`; no Python source,
+  generated corpus, external code, or downloaded data is committed. Only the Z98
+  fixtures/goldens and their expected outputs are committed.
+- The oracle categories are fixed by design §14: Python `http.client`/
+  `http.server` for HTTP request corpora, Python `email.parser` for multipart
+  metadata/body checks, Python `bytes.find` for every multipart delimiter split
+  offset, and a Python reference for path-sanitizer vectors.
+- Each later task (Tasks 1-3) records its exact oracle command and version in
+  this document when it runs; Task 0 itself runs no oracle beyond the standard
+  build toolchain and `md5sum`.
+
+Exact Win9x import whitelist additions for M2 are fixed in design §13 and are
+not restated here.
