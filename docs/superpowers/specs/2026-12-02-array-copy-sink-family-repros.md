@@ -1,9 +1,11 @@
 # D31 array-copy sink family — reproduction and inventory
 
-**Task:** 19 / R10 (reproduction and inventory only; no product fix).
+**Task:** 19 / R10 (reproduction/inventory) and 20 / I10 (root cause + frozen
+contract; no product fix).
 **Base:** worktree `/workspace/znineeight/.worktrees/compiler-critical-defects`,
-branch `compiler/critical-defects`, HEAD `a785e5b2`, seed v155.
-**Status:** D31 remains **OPEN**. No `sf/src` change, no I10/F10 work, no seed
+branch `compiler/critical-defects`, HEAD `762a2df6`, seed v155.
+**Status:** D31 remains **OPEN**. I10 returns **GO** for the frozen F10 contract
+below. No `sf/src` change, no F10 implementation, no corpus change, and no seed
 rotation.
 
 Scratch evidence lives under `/tmp/i10_array_sinks/` only.
@@ -219,3 +221,201 @@ goldens, and seed were not edited.
   The `.?` optional-unwrap probes and async stores are separate/front-end or
   non-official shapes and were excluded from the durable legal-Zig set. Hardware
   evidence remains pending.
+
+## 10. I10 root-cause result and frozen F10 contract (2026-12-04)
+
+The full investigation is also recorded in
+`2026-12-02-compiler-critical-defect-root-causes.md` under **D31 / I10**. This
+section preserves the inventory-side verdict and acceptance boundaries. No F10
+implementation occurred.
+
+### 10.1 Re-verified figures and first wrong pass
+
+The scratch runner re-ran every durable fixture with both compilers:
+`D31 AUDIT cases=17 mismatches=0 expected=7 silent/4 loud/6 green`. Every
+official-Zig-0.17.1 build/run returned 0 with empty stdout. The I9 runner again
+printed `I9 MATRIX OK (21 fixtures, 42 checks; async nested run_ok)`.
+
+| Subcases | First wrong pass |
+|---|---|
+| Param -> 1D/nested struct field | **Emitter sink:** valid `.assign_field` (`lower.zig:4342-4353`) reaches hardcoded `&a` at `c89_emit.zig:350-384`. |
+| Param -> 1D/nested indexed row | **Emitter sink:** valid `.assign_index` (`lower.zig:6644-6648,6688`) reaches hardcoded `&src` at `c89_emit.zig:8107-8136`. |
+| Nested param -> global | **Emitter sink:** valid `.store_global` (`lower.zig:6608-6612`) reaches unconditional `.stored` at `c89_emit.zig:8315-8322`. |
+| Param/stored row copy | **Emitter source-form selection:** valid pointer-to-row `.load_index` (`lower.zig:6491-6519,6538`) is misclassified as stored at `c89_emit.zig:5460-5468`; 1D emits `src[_i]` instead of `(*src)[_i]`, nested copies `&src`. |
+| Nested param/stored -> `*S` field | **Emitter sink:** valid `.store_field` (`lower.zig:7441`) loses array detection on pointer bases at `c89_emit.zig:8453-8462`, then emits plain array assignment at `:8498-8505`. |
+| Param/stored -> tagged-union payload | **Emitter sink:** valid `.assign_field` has variant name and intentionally zero `field_type_id` (`lower.zig:784-800`; `lir.zig:52-65`); `emitFieldAssign` misses the array at `c89_emit.zig:324-340` and emits plain assignment. |
+| Six green controls | No wrong pass: 1D local/global, by-value `for` (`decay=3`), param/stored optional fields, and stored field/row/ptr-field-1D/local/global/for controls. |
+
+All 11 current failures are emitter-first. Sema, LIR operation selection for
+these exact cases, and the C-adjusted parameter ABI are correct. The stored
+union, stored nested `*S`, and stored row failures remain independent proof
+that D31 is not parameter-source-only.
+
+### 10.2 Complete related-sink audit
+
+- `.assign`, `.ret`, `.wrap_optional`, and `.store` already use the F9
+  classifier/dispatcher and need only generalized pointer-to-array
+  classification.
+- `.store_local` and `.store_global` must derive array value type from an array
+  temp or pointer-to-array and dispatch/classify. `.load_local` has a genuinely
+  stored named source but must use the general dispatcher for nested results.
+- `.assign_index` must resolve `base[idx]` / `(*base)[idx]` once and use shared
+  forced-byte copy. `emitBaseIdxAccess` `decay=3` is correct today and must be
+  factored byte-identically with explicit `.stored`; `decay=0/1/2` and scalar
+  assignment stay unchanged.
+- `emitFieldAssign` / `.assign_field` must resolve the full designator once,
+  recognize ordinary and tagged-union array destinations, and preserve D24's
+  non-array zero-fill and DCE output. `.store_field` must use recorded
+  `field_type_id` and resolve once, covering value/pointer struct and untagged
+  union arrays without bogus `.f_` reconstruction.
+- `.load_field` uses an actual stored field designator; `.load` uses explicit
+  `.deref`; `.ret_void` uses a known local temp; optional unwraps read stored
+  `.value`. Those unconditional `.stored` calls are correct and stay
+  byte-identical. `.load_global` is alias-only.
+- Runtime struct/union initialization has valid LIR for the durable cases.
+  Module/comptime initialization uses constant-init trees, not runtime source
+  temps, and stays unchanged. Async store/load uses the same emitter ops; no
+  async pass/layout/ABI edit is needed. Tuple-with-array rejection and
+  error-union array-payload exclusion remain unchanged.
+
+Scratch audit also proved two lower representation-fact losses:
+
+1. Direct `return a[0]` (including after suspension) overwrites pointer-to-array
+   with the array return type at `lower.zig:14389-14396`; the address load then
+   targets an array temp. This is **lowering-first**, not an async-transform
+   defect.
+2. Tagged-union row payload fails variant selection because `lowerFieldRecord`
+   at `:784-800` only matches exact temp type, not pointer-to-array. This is
+   **lowering-fact-first**.
+
+`row_sources.zig` and `value_union_stores.zig` each build/run 0 with empty
+output on official Zig and fail generated-C build on v155. Z98-only
+`async_row_source.zig` also fails generated-C build. Value-struct `.f_` and
+untagged-union direct assignment are emitter-first.
+
+### 10.3 Verdict and rejected patches
+
+**GO: one shared source-form policy, multiple sink routes, two small lower fact
+fixes.** It is not one defective line and not emitter-only. The shared resolver
+must recognize stored arrays, C-adjusted parameters, and pointer-to-array
+values; legacy emitter sinks must call it; aggregate destination designators
+must be resolved once.
+
+Rejected:
+
+- per-sink `&a` -> `a` / `if param` patches (miss stored and aggregate sinks);
+- emitter-only scope (misses the two lower fact losses);
+- broad row materialization (extra temps/copies and still misses legacy sinks);
+- removing array-field decay (breaks F9/D18/D7.3);
+- changing C parameter ABI (unnecessary and does not fix stored sources);
+- `memcpy` or runtime helpers (existing C89 loops suffice);
+- zero-fill/reject of valid arrays (discards values or violates parity);
+- async-transform changes (the probe shares ordinary return lowering).
+
+### 10.4 Frozen F10 product and test contract
+
+**Product files: `sf/src/lower.zig` and `sf/src/c89_emit.zig` only.**
+
+1. `lowerFieldRecord` (`lower.zig:784-800`): match pointer/many-pointer-to-array
+   pointee type for tagged-union payload variants, retaining zero
+   `field_type_id`, recorded names, subfield map, exact-array behavior, and LIR
+   layout.
+2. `lowerStmtLeafReturn` (`:14389-14396`): preserve pointer/many-pointer-to-array
+   temp type when returning the same array; all other return/tail/defer/error
+   and non-array behavior stays unchanged.
+3. `c89_emit.zig:5443-5540`: one resolver accepts exactly an array temp of the
+   required shape or pointer/many-pointer to that shape. Select `.stored`,
+   `.adjusted_param` by `current_fn.params` temp identity for 1D and nested
+   parameters, or `.deref`. Unknown/missing/mismatched forms are invalid and
+   never default to stored. Both dispatchers validate before output and fail
+   with `ERR_9001_ICE` + flush/exit rc 3 before writing a copy statement.
+4. Keep scalar/nested `emitArrayValueCopy`; add forced-byte shared entry for
+   legacy byte sinks. Parameterize only `_i` versus legacy `_j` spelling inside
+   shared helpers so existing stored C and eight pins stay byte-identical.
+5. Route `.store_local` (`:8242-8253`), `.load_local` (`:8202-8213`),
+   `.store_global` (`:8297-8323`), `.assign_index` (`:8107-8136`),
+   `emitBaseIdxAccess` `decay=3` (`:214-232`), `emitFieldAssign` /
+   `.assign_field` (`:274-416`, `:8081-8093`), and `.store_field`
+   (`:8431-8505`) exactly as audited above. Existing classifier users and
+   proven explicit-form users retain their routes and output. No sema, LIR
+   layout, async, signature, runtime/support, or public-language edit.
+
+**Durable acceptance:**
+
+- Add all 17 existing D31 cases to `scripts/compiler/gate_compiler_defects.sh`
+  as build **and run** gates; each must dump/build/run rc 0 with empty stdout.
+  RED remains 7 silent `0/0/133`, 4 loud `0/1/NA`, 6 green `0/0/0`.
+- Add off-corpus `repro/compiler_defects/D31_array_copy_sinks/row_sources.zig`,
+  `value_union_stores.zig`, and `async_row_source.zig` from the proven scratch
+  shapes. F10 makes all three Z98 dump/build/run 0 with empty stdout; the first
+  two also build/run 0 empty on official Zig. Async is explicitly Z98-only.
+- F10 therefore proves **20 fixtures: 19 official-oracle arms plus one Z98-only
+  async case**. Emitted C must have no array assignment or bogus `.f_`;
+  adjusted sources omit `&`, scalar rows use `(*src)[_i]`, nested bytes use
+  `src`.
+- Prove stored-source `.c/.h` byte identity for I9, D17/D25, F2a, D18/D7.3,
+  D24, D28, `array_value_copy`, and `nested_agg_write_ok`; run safe/fast and
+  strict-C89 checks.
+
+**Invariants / exclusions:** C89 only; no VLA, compound literal, `memcpy`,
+runtime helper, heap, support-file, sema/decay/coercion/LIR-layout/async-layout,
+public ABI, or public-language change. Optional flag/trap order, hidden result
+and optional-struct ABI, stdcall, extern/export negative boundaries, async
+result pointers, Windows imports, evaluation order, DCE, global aliases,
+non-array output, and unaffected stored-array C stay unchanged. Error-union
+array payloads, `.unwrap_optional_abi`, optional `.?`, D29, D30,
+tuple-with-array rejection, and array-of-slices global literals are excluded.
+
+### 10.5 Blast radius, full battery, and v156
+
+- I9 remains 21/42 with D29 independently failing and mutable parameter
+  rejecting; D17/D25 print `left right` / `2 6`; F2a `5 6 7`; D18 `0 0`, `0 0`,
+  `11`; D7.3 `5 6`, `7 9`; D24 `3`; D28 `0` without `{  }`; H1 `42`;
+  `array_value_copy` `11`; `nested_agg_write_ok` `77 88 77 88`.
+- Only the four loud D31 corpus cases flip FAIL -> OK. Forecast: 1303 dirs =
+  **1115 OK / 62 GREEN / 126 FAIL / 0 ICE / 0 CRASH**, with zero other movers;
+  class md5 must be measured. Frozen-1124 stays 1124 lines, md5
+  `74aa4b134b557299dd1b40ab31a7f582`, zero movers.
+- Eight safe/fast pins stay: mud `48200c70caee996ce36cafe01a1b620a` /
+  `7d0bc17bde325434be90b6d3d887070e`; gol
+  `2061d11e86ac97430ad9e185399dc7a4` /
+  `2040edac91bb6a6f7526a1dda695b331`; lisp
+  `59831c00bcf4b4ab24ee362ed18b01b9` /
+  `d51f210323ef7618bda4dbfa78aeeb34`; json
+  `49914ca307e12df965030780623d735f` /
+  `c7b3f90c11ba07f5e1062a8fa9749d2e`. All four fast values were reproduced in
+  I10. Existing `_j` copies in the pins make loop-spelling identity mandatory.
+- Stdlib 377/0 + crosscheck 10/0; emit support 9/9; closeout `CLOSEOUT OK` with
+  A2 `96654b39`, B2 `3fb6709e`, B3 `19a16722`, B4 `ad947e1e`, B6 `17c95831`;
+  29/29 examples. Goldens stay gol `fcbf7e7cead5082f0a8caadd5a8f0ff9`, lisp
+  `b3d9f8974da24ddbf9d389f3d7d97322`, json
+  `8bda3d5a1ec07d14a301bc343df32bf8`, mud server
+  `66c8f0abb926cca7baf9a0d1692ab318`, mud client
+  `93147d0f0bbd983a9d844fea8b7a6fa7`.
+- Windows CRT/no-CRT `XRUNRC=0`, no-CRT only `KERNEL32.DLL`,
+  compat/prelude/import gates green, worktree-rooted Wine parity. No ABI or
+  import movement. Hardware remains PENDING; Wine is not hardware proof.
+
+After RED/GREEN, F10 runs the full Common Battery Gate: source build with
+hop1/hop2/hop3 (`hop2 == hop3 == F_new`), focused gate, corpus differential,
+frozen, pins, stdlib/crosscheck, emit support, every compiler gate including
+strict C89, closeout, five goldens, 29 examples, and all Windows gates with
+`ROOT` at this worktree. Any unlisted movement is STOP.
+
+Any product change requires **v156** after F10 green/review under Task 22
+authorization: final battery; `scripts/seed/archive_seed.sh` archive + Win9x zip
++ changelog; current `std*.zig` archive/zip/source identity; manifests; fixed
+point; counts and measured hashes; then current seed/count/ledger records. I10
+rotates nothing and invents no v156 hash.
+
+### 10.6 I10 files and concerns
+
+I10 modifies only this inventory and
+`2026-12-02-compiler-critical-defect-root-causes.md`. Commit those two docs
+only with `docs(compiler): root array-copy sink family`. No product code,
+corpus, seed, F10, push, or review dispatch occurred.
+
+Concerns: hardware remains pending; async row has no official oracle; GO is
+conditional on the exact two-lower-site/shared-emitter contract. Any additional
+upstream source-form loss, public ABI/language need, or unlisted battery
+movement stops F10 rather than widening scope.
