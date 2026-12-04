@@ -3935,3 +3935,86 @@ includes the proven async `.store` requirement. If implementation shows that S
 cannot be recovered without changing lvalue decay, or that adjusted-parameter
 handling requires a public signature change, F9 becomes **NO-GO/BLOCKED** and
 must stop rather than widen scope.
+
+## Task 18 closeout — v155 array-value extension (2026-12-04)
+
+Final branch: `compiler/critical-defects`, pre-task HEAD `040fdb41` (Task 17c
+`test(compiler): assert async nested array values`). No compiler code changed in
+Task 18. Task 15's provisional v154 rotation is superseded by this closeout.
+
+### Ledger after F9
+
+- **D17 / D25 — extended/generalized, IDs preserved.** F9 (I9 S/D/P recovery)
+  extends the F2 structural copy/ABI transport beyond the original F2
+  local-source shapes to array-field and deref returns, optional returns, array
+  parameters and call arguments, nested arrays, and async array stores. F2's
+  original shapes were **correct and are unchanged**; F9 extends coverage and is
+  not a rebaseline of D17/D25/F2a/D18/D28/I8/H1/`array_value_copy`/
+  `nested_agg_write_ok`.
+- **D29 — remains OPEN/deferred.** The I9 durable
+  `d29_hidden_name_field.zig` fixture still fails at runtime (`run=133`, the
+  hidden-name collision panic) with the v155/F9 compiler. F9 does not rename the
+  hidden result or enforce the `__` reservation, so no hidden-name hardening is
+  claimed.
+- **D30 — remains OPEN.** String-literal element → slice coercion in an untyped
+  array literal is still a separate defect, not folded into D24.
+- **D16/D19/D20/D21** are unchanged parity/docs decisions.
+
+### Final Common Battery Gate
+
+- Build from the committed v154 seed: hop1 == hop2 ==
+  `edaa9547d769ef6791bb5ff612b636a6` (current source; two-hop closure).
+- `gate_compiler_defects.sh`: `DEFECT GATE OK` (includes
+  `I9_async_nested_parameter`).
+- Corpus: `1286` dirs = `1098 OK / 62 GREEN / 126 FAIL / 0 ICE / 0 CRASH`;
+  class md5 `9363f3e52bc9268fd73b0dfb6e5f44f4`; diff vs the Task 0 anchor
+  **empty (0 lines / 0 movers)**.
+- Frozen-1124: `1124` entries; md5 `74aa4b134b557299dd1b40ab31a7f582`; zero
+  movers.
+- `gate_lower_depth.sh`: `LOWER_DEPTH GATE OK` (eight post-F6 pins unchanged).
+- `verify_stdlib.sh`: `run_fixtures 377 PASS / 0 FAIL`; crosscheck `10 PASS / 0
+  FAIL`; `STDLIB GATE OK`.
+- `check_emit_support.sh`: `9/9 support files byte-identical`.
+- All 15 `scripts/compiler/gate_*.sh` rc=0, including `gate_strict_c89.sh` with
+  `examples/z98/hello/main.zig`.
+- `verify_upgraded.sh`: `CLOSEOUT OK` (A2 `96654b39`, B2 `3fb6709e`, B3
+  `19a16722`, B4 `ad947e1e`, B6 `17c95831`).
+- Five runtime goldens: gol `fcbf7e7cead5082f0a8caadd5a8f0ff9` (`TERM=dumb`),
+  lisp `(+ 1 2)` `b3d9f8974da24ddbf9d389f3d7d97322`, json
+  `8bda3d5a1ec07d14a301bc343df32bf8`, mud server
+  `66c8f0abb926cca7baf9a0d1692ab318`, mud client
+  `93147d0f0bbd983a9d844fea8b7a6fa7` — all exact.
+- Example matrix: `29 PASS / 0 FAIL over 29` (`-ffast --dump-c89` plus
+  `gcc -m32 -std=c89 -c`; `main.zig`/<name>.zig entry fallback).
+- Win32 CRT (`cross_build_run`), Win9x no-CRT (`cross_nocrt`), 9x import gate,
+  `gate_win_compat --exe`, `gate_win_prelude_guard`, and Wine
+  `cross_compiler` (`ROOT` = this worktree, `COMPILER_PARITY=OK`) all pass.
+- No unexpected corpus, frozen, pin, stdlib, golden, example, import, ABI, or
+  non-array byte movement.
+
+### Seed v155
+
+- Rotated with `scripts/seed/archive_seed.sh` at packaging base HEAD
+  `040fdb41`; next unused version after v154.
+- Fixed point / seed binary: `edaa9547d769ef6791bb5ff612b636a6`; archive md5
+  `96d427d6fedb25b57aaddafa7ab35754`; Win9x zip md5
+  `347a55c79f9745f052a7500966bec615`.
+- `gen/`: 48 `.c` + 49 `.h` (13,085,371 bytes); `win/`: 52 `.c` + 51 `.h`;
+  `lib/`: 69 std files, manifest md5 `aca9e7cd3938ac6994a979c68d4e5f95`.
+- Archive and zip `lib/` are byte-identical to each other and to the current
+  `sf/src/std*.zig`; both manifest checks pass.
+- A rebuild from the v155 archive is two-hop `hop1 == hop2 == edaa9547…`
+  (`FIXED_POINT_MD5` gate passed).
+
+### Hardware evidence
+
+Operator OWC 1.9 (D22, D28), MinGW GCC 3.4.2 / P4 (D23, no `int $5`), and Win98
+runtime smoke remain **PENDING** in this session. Wine is supporting evidence
+only and does not satisfy these gates; no hardware evidence is claimed.
+
+### Files changed
+
+`release/seed/zig1-seed.tgz`, `release/seed/zig1_seed_w9.zip`,
+`release/seed/CHANGELOG.md`, `README.md`, `docs/sf/QUICK_REF.md`,
+`examples/torrent_example_defects.md`, `examples/z98/undersanded/NOTES.md`, and
+this root-cause document. No compiler/product code changed.

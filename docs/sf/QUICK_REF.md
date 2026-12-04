@@ -30,35 +30,42 @@ zig0 is retired and the old zig0 cycle (`sf/scripts/build_release.sh`,
 the build path or gate on it. Rebuild from the committed seed with the recipe
 in the next section; that is the only supported path.
 
-### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-03 — seed v154]
+### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-04 — seed v155]
 
 **Seed location + contents:** the committed rotating seeds are
 `release/seed/zig1-seed.tgz` (Linux/gcc canonical fixed point) and
 `release/seed/zig1_seed_w9.zip` (Win9x companion) — both git-tracked;
 provenance + rotation history in `release/seed/CHANGELOG.md`, full recipes +
-current md5s in the archive's `zig1-seed/SEED_README.txt` and the v154 CHANGELOG entry.
+current md5s in the archive's `zig1-seed/SEED_README.txt` and the v155 CHANGELOG entry.
 
-**Current seed: v154** (rotated 2026-12-03 for the compiler critical-defect
-fixes closeout; packaging base HEAD `6155cc2f`). Archived binary md5
-(= fixed point) `0ed51f64e94ba8cfcdecca276938dc61`; archive md5
-`1c58df863612e55b02e921835ec12018`; Win9x zip md5
-`86f165a9fe19216ae6382291882fa902`; `gen/` 48 `.c` + 49 `.h` (13,059,250
+**Current seed: v155** (rotated 2026-12-04 for the F9 array-value generalization
+closeout; packaging base HEAD `040fdb41`). Archived binary md5
+(= fixed point) `edaa9547d769ef6791bb5ff612b636a6`; archive md5
+`96d427d6fedb25b57aaddafa7ab35754`; Win9x zip md5
+`347a55c79f9745f052a7500966bec615`; `gen/` 48 `.c` + 49 `.h` (13,085,371
 bytes); `lib/` **69** std `.zig` (`std.zig` + 68 `std_*.zig`) plus
 `lib/manifest.md5` (per-file std attribution pin, manifest md5
 `aca9e7cd3938ac6994a979c68d4e5f95`; includes `std_audio.zig`,
 `std_audio_core.zig`, `std_gfx_px.zig`, and `std_gfx_px_core.zig`).
-A rebuild from the committed v154 archive is two-hop
-**hop1 == hop2 == `0ed51f64…`**. The compiler source is **`-fsafe`-clean**.
-v154 is the compiler critical-defect fixes rotation: F1 nested/indexed-base
-array lvalues, F2/F2a array-by-value transport, F3 untyped nested array field
-materialization, F4/F4b function aliases, F5 zero-length array consts, F6
-explicit `Z98_CDECL` on bare function pointers, F7 header-visible mapped
-stdcall direct calls, F8 `*_os` provider + D23 negative + F6 baseline refs, and
-H/Task 14a header-declared same-module extern aliases. The fixed point moved
-from v153 `a2fc8105…` to `0ed51f64…`; the eight emission pins moved only by
-F6's `Z98_CDECL` token (table below). D29 remains open/deferred. Operator
+A rebuild from the committed v155 archive is two-hop
+**hop1 == hop2 == `edaa9547…`**. The compiler source is **`-fsafe`-clean**.
+v155 is the F9 array-value generalization rotation: array-field and deref
+returns, optional returns, array parameters and call arguments, nested arrays,
+and async array stores share the F2 structural copy/ABI transport. F2's
+original local-source shapes were correct and are unchanged; F9 extends
+coverage, not a rebaseline. The fixed point moved from v154 `0ed51f64…` to
+`edaa9547…`; the eight emission pins are unchanged because no stored-source
+emission moved (table below). D29 and D30 remain open. Operator
 OWC 1.9 / MinGW GCC 3.4.2 P4 / Win98 hardware evidence is pending; Wine is
 supporting evidence only.
+v154 (now superseded, provisional) was the compiler critical-defect fixes
+rotation: F1 nested/indexed-base array lvalues, F2/F2a array-by-value
+transport, F3 untyped nested array field materialization, F4/F4b function
+aliases, F5 zero-length array consts, F6 explicit `Z98_CDECL` on bare function
+pointers, F7 header-visible mapped stdcall direct calls, F8 `*_os` provider +
+D23 negative + F6 baseline refs, and H/Task 14a header-declared same-module
+extern aliases; it moved the fixed point from v153 `a2fc8105…` to `0ed51f64…`
+and the eight emission pins moved only by F6's `Z98_CDECL` token.
 v153 (now superseded) was the stdlib paint/present non-565 GDI fix rotation:
 it restored the format gate (DD only for a 565 primary, GDI otherwise) and
 carried the optimized `pxGdiPresent565` 565 -> 32bpp BGRX DIB path; the
@@ -120,7 +127,7 @@ module set — 48 `.c` + 49 `.h`, including `zig_special_types.h`; the emitted
 runtime/support sources are NOT in `gen/`), top-level `c_exit.c`, `runtime/`
 (the emitted 6: `zig_compat.h`, `zig_runtime.h`, `zig_special_types.h`,
 `zig_runtime.c`, `zig_pal.c`, `zig_nocrt.c` — NO `net_prelude.h`), `lib/` (the
-tracked seed archive **v154 carries the full 69 std `.zig`** = `std.zig` plus
+tracked seed archive **v155 carries the full 69 std `.zig`** = `std.zig` plus
 68 `std_*.zig`; `scripts/seed/build_from_seed.sh` and `archive_seed.sh` install
 the current `sf/src` set into the produced compiler's `lib/` and the archive;
 `archive_seed.sh` packages every current `sf/src/std*.zig` dynamically in
@@ -497,7 +504,7 @@ This is the command that reproduces the 8-pin table below (the retired
 - `mud_server` server stdout: `66c8f0abb926cca7baf9a0d1692ab318` / client bytes: `93147d0f0bbd983a9d844fea8b7a6fa7` (canonical session via `demo/session.sh`, rc 0)
 - `scripts/closeout/verify_upgraded.sh` runs the whole battery and prints `CLOSEOUT OK` (A1-A5, B1-B7) on success.
 
-**8-pin table (current; seed v154 rotation, post-F6).** The v154 rotation packages the compiler critical-defect fixes; F6/D22 added the explicit `Z98_CDECL` token, so all eight values moved by exactly that token (proven by deleting the token+macro and recovering the pre-F6 dump byte-for-byte). Measured with the seed-built compiler from the repo
+**8-pin table (current; seed v155 rotation, post-F6).** The v155 rotation packages the F9 array-value generalization; F9 changed no stored-source emission, so all eight values are unchanged from v154/post-F6. They first moved at v154 when F6/D22 added the explicit `Z98_CDECL` token, and deleting that token+macro recovers the pre-F6 dump byte-for-byte. Measured with the seed-built compiler from the repo
 root with relative entry paths:
 `<seed-built zig1_5_clean> <mode> --dump-c89 <ENTRY> | md5sum`. Pin values are
 **compiler-build dependent**; compare only same-build runs.

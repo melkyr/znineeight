@@ -1,5 +1,17 @@
 # UNDERSANDED M1 — notes
 
+## F9 array-value generalization (seed v155, 2026-12-04)
+
+The compiler critical-defect follow-up extended **D17/D25** to the remaining
+array-value sources and sinks: array-field and deref returns, optional returns,
+array parameters and call arguments, nested arrays, and async array stores.
+F2's original local-source shapes were correct and are unchanged; F9 extends
+coverage, not a rebaseline. D18/D24/D25 workarounds below remain historical.
+**D29** (hidden array-result name collision) and **D30** (string-literal→slice
+element coercion) remain open. Operator OWC 1.9 / MinGW GCC 3.4.2 P4 / Win98
+hardware evidence is pending; Wine is supporting evidence only. The current
+seed is **v155** (fixed point `edaa9547d769ef6791bb5ff612b636a6`).
+
 ## Compiler defect closeout (seed v154, 2026-12-03)
 
 The compiler critical-defect fixes closeout closed **D17, D18, D22, D23, D24,
@@ -10,8 +22,9 @@ field literals, and D25 fixed-array returns now compile/run. **D29** (hidden
 array-result name collision) remains open/deferred and **D30** records
 string-literal→slice element coercion as a separate open defect. Operator OWC
 1.9 / MinGW GCC 3.4.2 P4 / Win98 hardware evidence is pending; Wine is
-supporting evidence only. The current seed is **v154** (fixed point
-`0ed51f64e94ba8cfcdecca276938dc61`).
+supporting evidence only. At that closeout the seed was **v154** (fixed point
+`0ed51f64e94ba8cfcdecca276938dc61`); v155 supersedes it (see the F9 section
+above).
 
 ## Preflight
 

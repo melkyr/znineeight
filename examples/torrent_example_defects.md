@@ -13,7 +13,11 @@ D25, D26, D28**. D24's untyped-field wording is narrowed at closure; string-
 literal→slice element coercion is recorded separately as **D30** (not folded
 into D24). F4b (same-module extern-bodied alias) and Task 14a/H (header-declared
 same-module extern alias) are recorded in the closeout notes; D29 remains open
-and deferred.
+and deferred. Task 18/F9 (v155) extended the D17/D25 array-value transport to
+array-field and deref returns, optional returns, array parameters and call
+arguments, nested arrays, and async array stores; F2's original local-source
+shapes were correct and were not changed (F9 extends coverage, not a
+rebaseline). D29 and D30 remain open.
 
 _(Add new entries at the next free slot as they are found; entries are doc-only
 unless a compiler fix is separately authorized.)_
@@ -164,11 +168,14 @@ Full Zig parity is not claimed.
 
 ## D17 — Optional array return emits a non-assignable C array assignment (`?[N]T`)
 
-**Status:** CLOSED (2026-12-03, F2/F2a Task 9/9a; ID preserved). The emitter now
-transports array values through hidden result parameters and never emits a plain
-array assignment; the durable D17 fixture builds and runs `left right`. The
-optional/checked unwrap and the D25 plain-return surfaces share the same
-transport fix. History below is the pre-fix record.
+**Status:** CLOSED (2026-12-03, F2/F2a Task 9/9a; ID preserved; extended by
+Task 18/F9 for v155). The emitter transports array values through hidden result
+parameters and never emits a plain array assignment; the durable D17 fixture
+builds and runs `left right`. The optional/checked unwrap and the D25
+plain-return surfaces share the same transport fix. F9 extended the same
+transport to array-field/deref returns, optional returns, array parameters and
+call arguments, nested arrays, and async stores; F2's original shapes were
+correct and are unchanged. History below is the pre-fix record.
 
 **Durable repro:** `repro/compiler_defects/D17_optional_array_return/`.
 
@@ -678,10 +685,12 @@ rejecting the form with a diagnostic) is separately authorized.
 
 ## D25 — Returning a fixed-size array emits a C function returning an array
 
-**Status:** CLOSED (2026-12-03, F2/F2a Task 9/9a; ID preserved). Fixed-size
-array returns now use the hidden result-parameter transport; the durable D25
-fixture prints `2 6` and the out-param control is unchanged. History below is
-the pre-fix record.
+**Status:** CLOSED (2026-12-03, F2/F2a Task 9/9a; ID preserved; extended by
+Task 18/F9 for v155). Fixed-size array returns use the hidden result-parameter
+transport; the durable D25 fixture prints `2 6` and the out-param control is
+unchanged. F9 generalized the same transport to field/deref returns, array
+parameters and call arguments, nested arrays, and async stores; F2's original
+shapes were correct and are unchanged. History below is the pre-fix record.
 
 **Durable repro:** `repro/compiler_defects/D25_fixed_array_return/`.
 
@@ -934,6 +943,12 @@ This is an example-only workaround; the compiler emission defect remains open.
 **Status:** OPEN (deferred — operator ruling, Task 14c; no compiler fix
 authorized in F8). Confirmed 2026-12-03 with the post-F6/F7 compiler
 (md5 `be22f972353a327c3eee0f36f9d32d45`).
+
+**Failure mode after F9 (v155).** The I9 durable `d29_hidden_name_field.zig`
+fixture still fails at runtime (`run=133`, the hidden-name collision panic) with
+the v155/F9 compiler. F9 does not rename the hidden result or enforce the `__`
+reservation, so D29 remains an independent open defect; no hidden-name
+hardening is claimed.
 
 **Durable repro:** `repro/compiler_defects/I8_hidden_name_exported_collision/`.
 
