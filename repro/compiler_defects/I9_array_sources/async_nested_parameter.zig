@@ -12,6 +12,7 @@ fn caller(out: *i32) void {
         [2]i32{ 1, 2 },
         [2]i32{ 3, 4 },
     });
+    if (got[0][0] != 1 or got[0][1] != 2 or got[1][0] != 3 or got[1][1] != 4) @panic("async nested values");
     out.* = got[0][0] + got[0][1] + got[1][0] + got[1][1];
 }
 
