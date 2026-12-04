@@ -1,6 +1,11 @@
 # d31_array_param_to_local_xmod — D31 GREEN control (1D array parameter -> local)
 
-**Status:** GREEN control. This shape is already correct on v155/F9.
+**Status:** GREEN control. This shape was already correct before F10 and
+remains green after F10.
+
+## F10 result (committed)
+
+- Current Z98/F10: dump rc 0, gcc/build rc 0, run rc 0, stdout empty.
 
 ## Shape
 
@@ -9,7 +14,7 @@
 ## Results
 
 - Official Zig 0.17.1: build rc 0, run rc 0, stdout empty.
-- Current Z98 v155: dump rc 0, gcc/build rc 0, run rc 0, stdout empty.
+- Pre-F10 Z98 v155: dump rc 0, gcc/build rc 0, run rc 0, stdout empty.
 - Emitted C (`.assign` via `arraySourceFormForTemp`/`emitArrayValueCopy`):
   `local[_i] = a[_i];` — correct for the 1D C-adjusted parameter.
 - First wrong pass: none (control).

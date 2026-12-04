@@ -5,13 +5,14 @@ Fixed defects and closed investigations were removed at Phase 2.5 Task 6
 (2026-10-29); their history lives in git and the SDD reports. IDs are stable —
 deleted numbers are not reused. Next free slot: **D32**.
 
-Open: **D16, D19, D20, D21, D29, D30, D31**.
+Open: **D16, D19, D20, D21, D29, D30**.
 
 Closed at the 2026-12-03 compiler critical-defect fixes closeout (IDs preserved,
 not renumbered, sections kept below for history): **D17, D18, D22, D23, D24,
-D25, D26, D28**. D24's untyped-field wording is narrowed at closure; string-
-literal→slice element coercion is recorded separately as **D30** (not folded
-into D24). F4b (same-module extern-bodied alias) and Task 14a/H (header-declared
+D25, D26, D28**. **D31** was closed after the closeout by F10 (`af2b5460`,
+2026-12-04); see its section. D24's untyped-field wording is narrowed at
+closure; string-literal→slice element coercion is recorded separately as **D30**
+(not folded into D24). F4b (same-module extern-bodied alias) and Task 14a/H (header-declared
 same-module extern alias) are recorded in the closeout notes; D29 remains open
 and deferred. Task 18/F9 (v155) extended the D17/D25 array-value transport to
 array-field and deref returns, optional returns, array parameters and call
@@ -1074,81 +1075,93 @@ use an array of pointers/structs and build slices explicitly.
 
 ---
 
-## D31 — Array-copy sink family: C-adjusted array parameters still copy the pointer object
+## D31 — Array-copy sink family: C-adjusted array parameters copied the pointer object
 
-**Status:** OPEN. Reproduced and inventoried by Task 19/R10; **no subcase fixed**,
-no product code changed. I10 completed the root-cause/frozen contract and R10a
-added the two legal audit fixtures to the corpus; F10 is not started. Full
-ladder, exact figures, emitted-C evidence, and corpus movement are in
+**Status:** CLOSED (2026-12-04, F10 `af2b5460`; compiler md5
+`5e2d498fb6c8c2d96d6ffe34d846862a`; ID preserved). Reproduced and inventoried
+by Task 19/R10, root-caused and frozen by I10, then implemented by F10. All 19
+legal-Zig corpus fixtures (`repro/mi_matrix/d31_*_xmod/`) and the Z98-only
+off-corpus async row source now dump/build/run rc 0 with empty stdout under the
+focused defect gate; forced-byte array-element copies replace the former
+pointer-object copies and illegal C89 array assignments. History below is the
+pre-F10 record. Full ladder, exact figures, emitted-C evidence, and corpus
+movement are in
 `docs/superpowers/specs/2026-12-02-array-copy-sink-family-repros.md`.
 
-**Symptom.** F9 made the shared array-value copy helper source-form aware
-(`arraySourceFormForTemp`/`emitArrayValueCopy`), but several legacy array sinks
-still spell the source as `&src` unconditionally. For a C-adjusted array
-parameter (`[N]T` emitted as `T*`; `[N][M]T` emitted as `T (*)[M]`) `&src` is the
-pointer object, not the array value. The result is either a silent wrong copy
-(the field/index/global receives pointer bytes plus adjacent stack bytes) or an
-illegal C89 array assignment. The first wrong pass is the C89 emitter, at
-`sf/src/c89_emit.zig:350-384` (`emitFieldAssign`), `:8081-8093`
+**Symptom (pre-F10).** F9 made the shared array-value copy helper source-form
+aware (`arraySourceFormForTemp`/`emitArrayValueCopy`), but several legacy array
+sinks still spelled the source as `&src` unconditionally. For a C-adjusted array
+parameter (`[N]T` emitted as `T*`; `[N][M]T` emitted as `T (*)[M]`) `&src` was
+the pointer object, not the array value. The result was either a silent wrong
+copy (the field/index/global received pointer bytes plus adjacent stack bytes)
+or an illegal C89 array assignment. The first wrong pass was the C89 emitter,
+at `sf/src/c89_emit.zig:350-384` (`emitFieldAssign`), `:8081-8093`
 (`.assign_field`), `:8095-8136` (`.assign_index`), `:8431-8505`
-(`.store_field`), and the nested `.store_global` arm at `:8297-8327`.
+(`.store_field`), and the nested `.store_global` arm at `:8297-8327`, plus the
+two lower representation-fact losses recorded by I10.
 
-**Durable repros.** All are legal Zig 0.17 shapes; official Zig 0.17.1 builds and
-runs them rc 0. `expected.rc`/`expected.txt` encode the desired green behavior.
+**Durable repros.** The 19 corpus fixtures are legal Zig 0.17 shapes; official
+Zig 0.17.1 builds and runs them rc 0. The async row source is Z98-only and
+off-corpus. `expected.rc`/`expected.txt` encode the desired green behavior. The
+F10 gate runs each fixture through dump, Linux build, and run.
 
-| Subcase | Durable path | Current Z98 v155 |
+| Subcase | Durable path | F10 result |
 |---|---|---|
-| 1D array parameter -> struct field | `repro/mi_matrix/d31_array_param_to_field_xmod/` | dump 0 / build 0 / run 133, **silent** |
-| nested array parameter -> struct field | `repro/mi_matrix/d31_nested_array_param_to_field_xmod/` | dump 0 / build 0 / run 133, **silent** |
-| 1D array parameter -> indexed row | `repro/mi_matrix/d31_array_param_to_row_xmod/` | dump 0 / build 0 / run 133, **silent** |
-| nested array parameter -> indexed row | `repro/mi_matrix/d31_nested_array_param_to_row_xmod/` | dump 0 / build 0 / run 133, **silent** |
-| nested parameter -> pointer-to-struct field | `repro/mi_matrix/d31_array_param_to_ptr_field_xmod/` | dump 0 / build 1, **loud C89** |
-| nested parameter -> global | `repro/mi_matrix/d31_nested_array_param_to_global_xmod/` | dump 0 / build 0 / run 133, **silent** |
-| row copy from nested parameter | `repro/mi_matrix/d31_array_param_row_copy_xmod/` | dump 0 / build 0 / run 133, **silent** |
-| 1D parameter -> union payload | `repro/mi_matrix/d31_array_param_union_payload_xmod/` | dump 0 / build 1, **loud C89** |
-| 1D parameter -> local (control) | `repro/mi_matrix/d31_array_param_to_local_xmod/` | green |
-| 1D parameter -> global (control) | `repro/mi_matrix/d31_array_param_to_global_xmod/` | green |
-| by-value `for` over parameter (control) | `repro/mi_matrix/d31_array_param_for_value_xmod/` | green |
-| 1D parameter -> optional field (control) | `repro/mi_matrix/d31_array_param_optional_field_xmod/` | green |
-| stored-source row copy | `repro/mi_matrix/d31_stored_source_row_copy_xmod/` | dump 0 / build 0 / run 133, **silent** |
-| stored-source union payload | `repro/mi_matrix/d31_stored_source_union_payload_xmod/` | dump 0 / build 1, **loud C89** |
-| stored-source nested `*S` field store | `repro/mi_matrix/d31_stored_source_nested_ptr_field_xmod/` | dump 0 / build 1, **loud C89** |
-| stored-source optional field (control) | `repro/mi_matrix/d31_stored_source_optional_field_xmod/` | green |
-| stored-source controls | `repro/mi_matrix/d31_stored_source_controls_xmod/` | green |
-| row sources: field/optional/tagged-union/global/indexed row/`*S`/`*[N]T`/return | `repro/mi_matrix/d31_row_sources_xmod/` | dump 0 / build 1, **loud C89** |
-| value struct field + untagged union store | `repro/mi_matrix/d31_value_union_stores_xmod/` | dump 0 / build 1, **loud C89** |
+| 1D array parameter -> struct field | `repro/mi_matrix/d31_array_param_to_field_xmod/` | dump 0 / build 0 / run 0, empty stdout |
+| nested array parameter -> struct field | `repro/mi_matrix/d31_nested_array_param_to_field_xmod/` | dump 0 / build 0 / run 0, empty stdout |
+| 1D array parameter -> indexed row | `repro/mi_matrix/d31_array_param_to_row_xmod/` | dump 0 / build 0 / run 0, empty stdout |
+| nested array parameter -> indexed row | `repro/mi_matrix/d31_nested_array_param_to_row_xmod/` | dump 0 / build 0 / run 0, empty stdout |
+| nested parameter -> pointer-to-struct field | `repro/mi_matrix/d31_array_param_to_ptr_field_xmod/` | dump 0 / build 0 / run 0, empty stdout |
+| nested parameter -> global | `repro/mi_matrix/d31_nested_array_param_to_global_xmod/` | dump 0 / build 0 / run 0, empty stdout |
+| row copy from nested parameter | `repro/mi_matrix/d31_array_param_row_copy_xmod/` | dump 0 / build 0 / run 0, empty stdout |
+| 1D parameter -> union payload | `repro/mi_matrix/d31_array_param_union_payload_xmod/` | dump 0 / build 0 / run 0, empty stdout |
+| 1D parameter -> local (control) | `repro/mi_matrix/d31_array_param_to_local_xmod/` | green, empty stdout |
+| 1D parameter -> global (control) | `repro/mi_matrix/d31_array_param_to_global_xmod/` | green, empty stdout |
+| by-value `for` over parameter (control) | `repro/mi_matrix/d31_array_param_for_value_xmod/` | green, empty stdout |
+| 1D parameter -> optional field (control) | `repro/mi_matrix/d31_array_param_optional_field_xmod/` | green, empty stdout |
+| stored-source row copy | `repro/mi_matrix/d31_stored_source_row_copy_xmod/` | dump 0 / build 0 / run 0, empty stdout |
+| stored-source union payload | `repro/mi_matrix/d31_stored_source_union_payload_xmod/` | dump 0 / build 0 / run 0, empty stdout |
+| stored-source nested `*S` field store | `repro/mi_matrix/d31_stored_source_nested_ptr_field_xmod/` | dump 0 / build 0 / run 0, empty stdout |
+| stored-source optional field (control) | `repro/mi_matrix/d31_stored_source_optional_field_xmod/` | green, empty stdout |
+| stored-source controls | `repro/mi_matrix/d31_stored_source_controls_xmod/` | green, empty stdout |
+| row sources: field/optional/tagged-union/global/indexed row/`*S`/`*[N]T`/return | `repro/mi_matrix/d31_row_sources_xmod/` | dump 0 / build 0 / run 0, empty stdout |
+| value struct field + untagged union store | `repro/mi_matrix/d31_value_union_stores_xmod/` | dump 0 / build 0 / run 0, empty stdout |
+| async row source (Z98-only, off-corpus) | `repro/compiler_defects/D31_array_copy_sinks/async_row_source.zig` | dump 0 / build 0 / run 0, empty stdout |
 
-Representative emitted C (current v155):
+Representative emitted C (F10, from the durable fixtures):
 
 ```c
-/* param -> field (1D or nested): &a is the adjusted parameter pointer object */
-((unsigned char*)&zT_1.f)[_j] = ((unsigned char*)&a)[_j];
+/* C-adjusted parameter -> field: source is `a`, not `&a` */
+((unsigned char*)&zT_1.f)[_j] = ((unsigned char*)a)[_j];
 
-/* param -> indexed row */
-((unsigned char*)&zG_rows[zT_2])[_i] = ((unsigned char*)&a)[_i];
+/* C-adjusted parameter -> indexed row */
+((unsigned char*)&zG_2A37B398_rows[zT_2])[_i] = ((unsigned char*)a)[_i];
 
-/* param -> nested global */
-((unsigned char*)&zG_gm)[_i] = ((unsigned char*)&a)[_i];
+/* nested parameter -> *S field: destination-sized forced-byte loop */
+while (_j < sizeof(s->f)) {
+    ((unsigned char*)&s->f)[_j] = ((unsigned char*)a)[_j];
+}
 
-/* param -> *S field (nested): illegal C89 array assignment */
-s->f = a;
-
-/* param -> union payload: illegal C89 array assignment */
-zT_1.payload.f._0 = a;
+/* 1D parameter -> union payload: destination-sized forced-byte loop */
+while (_j < sizeof(zT_1.payload.f._0)) {
+    ((unsigned char*)&zT_1.payload.f._0)[_j] = ((unsigned char*)a)[_j];
+}
 ```
 
 **Boundaries recorded by R10.** Local `.assign`, 1D `.store_global`, `.store`
 through a pointer, `.wrap_optional`, hidden returns, `.load`/`.load_field`,
-field/deref aggregation, and the by-value `for` item are green on v155 (F9
-covers them). The union-payload, nested `.store_field`, and row-copy failures are
-not parameter-source-specific: their stored-source repros fail too (rows above).
-Optional unwrap `.?` is a separate Z98 parse gap (`error[2000]`), and the async
-store/load shape is Z98-only (not legal official Zig 0.17), so neither was forced
-into the durable legal-Zig corpus.
+field/deref aggregation, and the by-value `for` item were already green before
+F10 and remain green. F10 extends the same source-form/forced-byte policy to the
+former union-payload, nested `.store_field`, nested `.store_global`,
+`.assign_index`, `.assign_field`, `emitFieldAssign`, row-copy, and lower
+return/tagged-union fact paths. Optional unwrap `.?` is a separate Z98 parse gap
+(`error[2000]`), and the async store/load shape is Z98-only (not legal official
+Zig 0.17), so neither was forced into the durable legal-Zig corpus; the async row
+source is gated separately.
 
-**Workaround.** For the source-form-specific subcases (basic field, indexed row,
-global, local, optional field), copy the parameter into a stored local array
-first; the basic stored-source controls are green. This does **not** work for
-stored union payload, nested `*S` field store, or row-copy, which remain open
-(see their stored-source repros above). This is source-level avoidance, not a
-compiler fix. D31 remains open pending F10.
+**Workaround (historical, pre-F10).** For the source-form-specific subcases
+(basic field, indexed row, global, local, optional field), copying the parameter
+into a stored local array first avoided the bug; stored union payload, nested
+`*S` field store, and row-copy had no source-level avoidance. F10 removes the
+need for this avoidance across the closed subcases. D31 is closed; any new
+array-sink shape should be filed separately.

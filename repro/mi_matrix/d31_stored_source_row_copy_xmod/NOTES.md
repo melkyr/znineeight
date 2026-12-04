@@ -1,7 +1,14 @@
-# d31_stored_source_row_copy_xmod — D31 open repro (stored-source row copy)
+# d31_stored_source_row_copy_xmod — D31 fixed repro (F10) (stored-source row copy)
 
-**Status:** OPEN (D31 family / general row-copy sink). This is the stored-source
-counterpart of `d31_array_param_row_copy_xmod`; it is not parameter-only.
+**Status:** FIXED by F10 (2026-12-04, `af2b5460`; compiler md5
+`5e2d498f…`). This stored-source counterpart now builds and runs green; the
+pre-F10 repro detail below is preserved as history.
+
+## F10 result (committed)
+
+- Current Z98/F10: dump rc 0, gcc/build rc 0, run rc 0, stdout empty.
+- The fixture's assertion now passes; the former wrong-copy panic no longer
+  fires.
 
 ## Shape
 
@@ -11,7 +18,7 @@ const r: [2]i32 = stored[0]; return r; }`.
 ## Oracle / compiler results
 
 - Official Zig 0.17.1: build rc 0, run rc 0, stdout empty.
-- Current Z98 v155: dump rc 0, gcc/build rc 0, run rc 133 — **silent** wrong code
+- Pre-F10 Z98 v155: dump rc 0, gcc/build rc 0, run rc 133 — **silent** wrong code
   (`panic: p26 stored row copy`).
 - Emitted C: `zT_4 = &stored[zT_3];` then `r[_i] = zT_4[_i];`; the row load
   treats the row pointer as scalar elements, so the copy is wrong. GCC accepts it

@@ -653,7 +653,7 @@ Every `LirInst` variant handled in `emitInst`:
 | `.decl_local` | Emitted by hoisting pass in emitFunctionBody |
 | `.assign` | `dst = src;` (array: shared dispatcher — scalar-element loop, or destination-sized byte loop when the element is itself an array; nested source temps that are `current_fn.params` use the C-adjusted source form; dead name → `(void)src;`) |
 | `.assign_field` | `base.field = src;` for scalars (struct/union/packed_union/ptr/slice/tagged_union). When the field is an array and the source temp has the same array type, the existing same-array copy runs (scalar-element loop, or destination-sized byte loop for nested array elements). A source/field type mismatch falls back to the residual scalar zero-fill. A valid untyped declared-array field literal reaches the matching copy (D24/F3), not the fallback. |
-| `.assign_index` | `base[idx] = src;` or `(*base)[idx] = src;` |
+| `.assign_index` | Scalar: `base[idx] = src;` or `(*base)[idx] = src;`. Array destination: one resolved destination designator plus a forced-byte copy loop over `sizeof(dest)` (`((unsigned char*)&dest)[_i] = ((unsigned char*)srcForm)[_i]`), where `srcForm` is the stored value, a C-adjusted array parameter (no `&`), or a pointer-to-array dereference (F10); never an illegal C array assignment |
 | `.jump` | `goto z_bb_<id>;` |
 | `.branch` | `if (cond) goto z_bb_<then>; else goto z_bb_<else>;` |
 | `.ret` | `return val;` (internal plain fixed-array hidden-result → shared-dispatcher copy of `val` to `(*zT_array_result)` then `return;`; a nested source temp that is `current_fn.params` uses the C-adjusted source form; optional array returns keep `return val;` because the optional struct is a C value) |
@@ -662,7 +662,7 @@ Every `LirInst` variant handled in `emitInst`:
 | `.load_global` | `result = name;` |
 | `.store_global` | `name = val;` |
 | `.load_field` | `result = base.field;` (slice → `.ptr`/`.len`; tagged_union → `.tag`/`.payload`; ptr → `->field`; struct → `.field`). Array result: the field designator is resolved once and the shared dispatcher copies from the stored field form (`src[_i]` scalar elements, destination-sized byte loop reading `&src` for nested arrays) instead of emitting an illegal C array assignment |
-| `.store_field` | `base.field = val;` (same field resolution as load_field; ptr-base struct/union pointee → `ptr->field`) |
+| `.store_field` | Scalar: `base.field = val;` (same field resolution as load_field; ptr-base struct/union pointee → `ptr->field`). Array destination: resolve the ordinary, tagged-union, or untagged-union field designator once and emit a forced-byte copy loop over `sizeof(base.field)` with the source form resolved to stored value, C-adjusted array parameter, or pointer-to-array dereference (F10); covers value/pointer struct and untagged-union fields; never an illegal C array assignment or bogus `.f_` member |
 | `.load_index` | `result = base[idx];` or `result = (*base)[idx];` |
 | `.load` | `result = *ptr;` (array result → shared-dispatcher copy from the pointer-dereference source form: `result[_i] = (*ptr)[_i]` for scalar elements, destination-sized byte loop reading `ptr` for nested arrays; also covers async parent-result loads) |
 | `.store` | `*ptr = val;` (array result through a pointer to an array → shared-dispatcher copy to the dereferenced destination `(*ptr)`, using the same stored/C-adjusted/dereferenced source form; covers async terminal result stores and frame argument stores). Non-array stores keep `*ptr = val;` |
