@@ -304,3 +304,77 @@ Later tasks must append their exact tool/version/command (and any recorded
 constants such as root-bundle CRC or earliest `not_after`) to this document
 when they use an oracle; Task 0 itself used no external oracle beyond the
 standard build toolchain.
+
+## 6. `z98time` application (Task 9)
+
+`examples/z98/z98time` is the P5-M1 console clock-rescue tool (spec §9.1). It
+consumes the frozen v158 seed stdlib and adds no stdlib changes.
+
+### 6.1 Modes and exit codes
+
+| Mode | Behavior |
+|:--|:--|
+| `--ensure` | `std_time_sync.timeEnsure`; exits 0 only for `ready` |
+| `--status` | prints RTC Unix time, last-good, source, validity; no mutation |
+| `--query` | `std_sntp.queryBest`; prints the sample, never sets the clock |
+| `--set-manual YYYY-MM-DDTHH:MM:SSZ` | validates UTC, then `timeSetManual` |
+
+Exit codes: 0 ready, 1 invalid/network failure, 2 bad args, 3 state failure,
+4 set-time failure, 5 approximate (`allow_approximate=true` only).
+
+### 6.2 Config, paths, crash files
+
+- Config: `z98time.ini`, section `[time]`, in the writable directory (exe dir
+  when the create+delete probe succeeds, else `std_os.env("TEMP")`, else
+  `C:\WINDOWS\TEMP`).
+- Defaults: `floor=1767225600` (2026-01-01T00:00:00Z), `slack=86400`,
+  `timeout_ms=1500`, `servers=pool.ntp.org,time.windows.com`,
+  `allow_approximate=false`; optional `state` path (relative values resolve in
+  the writable directory, absolute values are used as given).
+- Default state: `z98time.st` in the same writable directory; no fallback
+  subdirectory is created. State body is `version/last_good/source/
+  uncertainty_ms` plus the CRC-32 tail from `std_state`.
+- Exe directory: `std_os.modulePath` with the file name stripped; POSIX uses
+  the current directory because `modulePath` returns null there.
+- Trap: `std.debug.setTrapHandler`; `crash.dmp` register context plus
+  `crash.log` preallocated-buffer backtrace frames.
+
+### 6.3 Focused tier evidence (native, no live network, no host clock set)
+
+Command (v158 seed compiler; `ZIG=/tmp/p5m1_std_fix/zig1_5_clean`,
+`OUT=/tmp/p5m1_time`):
+
+```sh
+ZIG=/tmp/p5m1_std_fix/zig1_5_clean OUT=/tmp/p5m1_time \
+  sh examples/z98/z98time/tests/tier_time.sh
+```
+
+Result: `TIER_TIME PASS` — 15 passed, 0 failed, 3 pending. The tier covers
+missing/valid `--status`, invalid argument arity, state write/read, `--query`
+bad args and an empty server list, malformed/invalid-calendar/out-of-range
+`--set-manual` rejection with no state write, approximate exit 5 with
+`allow_approximate=true`, invalid exit 1 without it, and a read-only
+exe-directory/TEMP fallback. A transient 32-bit `settimeofday` interposer
+returns success without touching the host clock so the positive `--set-manual`
+state-write path is exercised; it is built by the tier and never committed.
+No live network is used.
+
+PENDING (real Win98 hardware, never PASS from CI): live-network SNTP
+`--query`/`--ensure` rescue; the real `SetSystemTime` host-clock set for
+`--set-manual`/SNTP success; the dead-CMOS -> SNTP -> `--status` operator
+checklist.
+
+### 6.4 No-CRT Win9x build evidence
+
+```sh
+ROOT="$PWD" DUMP_TARGET=-osw EXTRA_LIBS="-lwsock32" \
+  bash scripts/win32_cross/cross_nocrt.sh \
+  /tmp/p5m1_std_fix/zig1_5_clean examples/z98/z98time/main.zig \
+  /tmp/p5m1_time/win /tmp/p5m1_time/z98time.exe
+bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m1_time/z98time.exe 9x
+```
+
+Result: `XRUNRC=0` (dump rc 0, no errors/panics, no-CRT link ok) and
+`IMPORT GATE PASS (9x)`. Imports are KERNEL32 (`SetSystemTime`) and WSOCK32
+only. `SetSystemTime` was added to the 9x KERNEL32 whitelist exactly; no other
+whitelist entry changed.
