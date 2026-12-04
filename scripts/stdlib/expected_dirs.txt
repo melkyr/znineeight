@@ -330,6 +330,7 @@ repro/mi_matrix/stdlib_time_civil_xmod
 repro/mi_matrix/stdlib_time_monotonic_avail_xmod
 repro/mi_matrix/stdlib_time_monotonic_xmod
 repro/mi_matrix/stdlib_time_sleep_xmod
+repro/mi_matrix/stdlib_time_sync_gate_xmod
 repro/mi_matrix/stdlib_truststore_xmod
 repro/mi_matrix/stdlib_try_return_type_ok_xmod
 repro/mi_matrix/stdlib_union_layout_payload_xmod
