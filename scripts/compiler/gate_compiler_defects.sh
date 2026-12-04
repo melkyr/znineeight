@@ -107,6 +107,7 @@ D31_stored_source_controls|repro/mi_matrix/d31_stored_source_controls_xmod/main.
 D31_row_sources|repro/mi_matrix/d31_row_sources_xmod/main.zig|run_ok|
 D31_value_union_stores|repro/mi_matrix/d31_value_union_stores_xmod/main.zig|run_ok|
 D31_ptr_array_destinations|repro/mi_matrix/d31_ptr_array_destinations_xmod/main.zig|run_ok|
+D31_ptr_array_tuple_source|repro/mi_matrix/d31_ptr_array_destinations_xmod/tuple_source.zig|dump_fail|internal: array field source is not an array value
 D31_async_row_source|repro/compiler_defects/D31_array_copy_sinks/async_row_source.zig|run_ok|
 TABLE_EOF
 )
@@ -212,6 +213,19 @@ while IFS='|' read -r id entry mode expected; do
             else
                 bad "$id check_fail missing '$expected'"
                 sed -n '1,30p' "$out.check.log" >&2
+            fi
+            ;;
+        dump_fail)
+            mkdir -p "$out"
+            if dump_case "$id" "$entry" ""; then
+                bad "$id dump unexpectedly succeeded"
+                continue
+            fi
+            if grep -F -q -- "$expected" "$out/dump.log"; then
+                ok "$id dump_fail contains '$expected'"
+            else
+                bad "$id dump_fail missing '$expected'"
+                sed -n '1,30p' "$out/dump.log" >&2
             fi
             ;;
         emit_contains)

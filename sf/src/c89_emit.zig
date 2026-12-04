@@ -264,25 +264,37 @@ fn emitBaseIdxAccess(emitter: *C89Emitter, base_temp: u32, idx_temp: u32, name_o
     }
 }
 
-fn emitFieldAssign(writer: *BufferedWriter, indent_val: u32, registry: *TypeRegistry, mangler: *NameMangler, interner: *StringInterner, current_fn: *LirFunction, hoisted_temps_items: [*]lir_mod.TempDecl, hoisted_temps_len: usize, base: []const u8, base_temp: u32, field_id: u32, src: []const u8, src_temp: u32, field_name_id: u32, field_type_id: u32, emitter2: *C89Emitter) void {
-    var fn_prefix: []const u8 = ".f_";
-    var found: u8 = @intCast(u8, 0);
-    var is_arr: u32 = @intCast(u32, 0);
-    var arr_len: u32 = @intCast(u32, 0);
-    var field_arr_tid: u32 = @intCast(u32, 0xFFFFFFFF);
-    var cast_name: []const u8 = "";
-    var base_ty = hoistedTypeOfInFn(emitter2, base_temp);
-    // Resolve the complete designator once (base + accessor) into a scratch
-    // text sink. The array and scalar branches then reuse those exact bytes.
-    var desig: BufferedWriter = bufferedWriterInitFd(@intCast(usize, 0xFFFFFFFF));
-    desig.pos = @intCast(usize, 0);
-    bufferedWriterWrite(&desig, base);
+const FieldDesignator = struct {
+    found: u8,
+    is_arr: u8,
+    arr_tid: u32,
+    cast_name: []const u8,
+};
+
+// Sink policy kept explicit where the historical `.assign_field` and
+// `.store_field` paths genuinely differ; the resolution mechanism itself is
+// shared below.
+const FieldDesignatorRules = struct {
+    mode: u32,
+    tuple_manual: bool,
+    tagged_payload_shape: bool,
+    restrict_array_to_aggregate: bool,
+    fallback_f_prefix: bool,
+};
+
+// Resolve the complete field designator once (base + accessor) into the
+// caller's scratch sink, and return the field facts both array/scalar branches
+// need. `.assign_field` and `.store_field` share this one resolver.
+fn resolveFieldDesignator(writer: *BufferedWriter, emitter: *C89Emitter, base: []const u8, base_temp: u32, field_id: u32, src_temp: u32, field_name_id: u32, field_type_id: u32, rules: FieldDesignatorRules) FieldDesignator {
+    var out = FieldDesignator{ .found = @intCast(u8, 0), .is_arr = @intCast(u8, 0), .arr_tid = @intCast(u32, 0xFFFFFFFF), .cast_name = "" };
+    var base_ty = hoistedTypeOfInFn(emitter, base_temp);
+    bufferedWriterWrite(writer, base);
     if (base_ty != type_mod.TYPE_UNDEFINED) {
-        var bty: type_mod.Type = registry.types_items[@intCast(usize, base_ty)];
-        if (bty.kind == TypeKind.tuple_type) {
-            // Task 4 (z98-print-formatting): tuple elements have no
-            // source name; the C field is `_<index>` (emitTupleType).
-            var tup = registry.tup_items[@intCast(usize, bty.payload_idx)];
+        var bty: type_mod.Type = emitter.registry.types_items[@intCast(usize, base_ty)];
+        if (rules.tuple_manual and bty.kind == TypeKind.tuple_type) {
+            // Task 4 (z98-print-formatting): tuple elements have no source
+            // name; the C field is `_<index>` (emitTupleType).
+            var tup = emitter.registry.tup_items[@intCast(usize, bty.payload_idx)];
             if (@intCast(usize, field_id) < @intCast(usize, tup.elems_count)) {
                 var tfd: [16]u8 = undefined;
                 tfd[0] = @intCast(u8, '.');
@@ -293,83 +305,84 @@ fn emitFieldAssign(writer: *BufferedWriter, indent_val: u32, registry: *TypeRegi
                 var tfi: usize = tfds;
                 var tfp: usize = @intCast(usize, 2);
                 while (tfi < @intCast(usize, 15) and tfp < @intCast(usize, 15)) : (tfi += 1) { tfd[tfp] = tfdb[tfi]; tfp += 1; }
-                var tfe_tid: u32 = registry.xt_items[@intCast(usize, tup.elems_start) + @intCast(usize, field_id)];
-                var tfe_ty = registry.types_items[@intCast(usize, tfe_tid)];
-                var tname = interner_mod.stringInternerIntern(interner, tfd[0..tfp]);
-                fn_prefix = interner_mod.stringInternerGet(interner, tname);
-                found = @intCast(u8, 1);
-                if (type_mod.typeRegistryIsPointer(registry, tfe_tid)) { cast_name = getCTypeName(registry, mangler, tfe_tid); }
+                var tfe_tid: u32 = emitter.registry.xt_items[@intCast(usize, tup.elems_start) + @intCast(usize, field_id)];
+                var tfe_ty = emitter.registry.types_items[@intCast(usize, tfe_tid)];
+                var tname = interner_mod.stringInternerIntern(emitter.interner, tfd[0..tfp]);
+                var tuple_name = interner_mod.stringInternerGet(emitter.interner, tname);
+                out.found = @intCast(u8, 1);
+                if (type_mod.typeRegistryIsPointer(emitter.registry, tfe_tid)) { out.cast_name = getCTypeName(emitter.registry, emitter.mangler, tfe_tid); }
                 if (tfe_ty.kind == TypeKind.array_type) {
-                    var tafap: type_mod.ArrayPayload = registry.array_items[@intCast(usize, tfe_ty.payload_idx)];
-                    is_arr = @intCast(u32, 1);
-                    arr_len = tafap.length;
-                    field_arr_tid = tfe_tid;
+                    out.is_arr = @intCast(u8, 1);
+                    out.arr_tid = tfe_tid;
                 }
-                bufferedWriterWrite(&desig, fn_prefix);
+                bufferedWriterWrite(writer, tuple_name);
             }
         } else {
             // D7-1: value named / slice / tagged / ptr->struct all resolve
-            // through the shared helper (mode 45 = 1|4|8|32). P6: the field
-            // identity comes from the recorded inst facts.
-            var efa_mode: u32 = @intCast(u32, 45);
-            if (resolveFieldAccess(&desig, registry, interner, mangler, current_fn, base_ty, field_id, efa_mode, src_temp, field_name_id, field_type_id) != @intCast(u8, 0)) {
-                found = @intCast(u8, 1);
-                var efa_empty: []const u8 = ""; fn_prefix = efa_empty;
+            // through the shared helper. P6: the field identity comes from the
+            // recorded inst facts.
+            if (resolveFieldAccess(writer, emitter.registry, emitter.interner, emitter.mangler, emitter.current_fn, base_ty, field_id, rules.mode, src_temp, field_name_id, field_type_id) != @intCast(u8, 0)) {
+                out.found = @intCast(u8, 1);
                 if (bty.kind == TypeKind.slice_type) {
                     if (field_id == type_mod.SLICE_FIELD_PTR) {
-                        var efa_el = registry.slice_items[@intCast(usize, bty.payload_idx)].elem;
-                        cast_name = ptrCTypeNameFromElem(registry, mangler, efa_el);
+                        var efa_el = emitter.registry.slice_items[@intCast(usize, bty.payload_idx)].elem;
+                        out.cast_name = ptrCTypeNameFromElem(emitter.registry, emitter.mangler, efa_el);
                     }
-                } else if (field_type_id != @intCast(u32, 0) and (bty.kind == TypeKind.struct_type or bty.kind == TypeKind.union_type or bty.kind == TypeKind.packed_union_type)) {
-                    if (type_mod.typeRegistryIsPointer(registry, field_type_id)) { cast_name = getCTypeName(registry, mangler, field_type_id); }
-                    var efa_fety: type_mod.Type = registry.types_items[@intCast(usize, field_type_id)];
+                } else if (field_type_id != @intCast(u32, 0) and (!rules.restrict_array_to_aggregate or bty.kind == TypeKind.struct_type or bty.kind == TypeKind.union_type or bty.kind == TypeKind.packed_union_type)) {
+                    if (type_mod.typeRegistryIsPointer(emitter.registry, field_type_id)) { out.cast_name = getCTypeName(emitter.registry, emitter.mangler, field_type_id); }
+                    var efa_fety: type_mod.Type = emitter.registry.types_items[@intCast(usize, field_type_id)];
                     if (efa_fety.kind == TypeKind.array_type) {
-                        var efa_ap: type_mod.ArrayPayload = registry.array_items[@intCast(usize, efa_fety.payload_idx)];
-                        is_arr = @intCast(u32, 1);
-                        arr_len = efa_ap.length;
-                        field_arr_tid = field_type_id;
+                        out.is_arr = @intCast(u8, 1);
+                        out.arr_tid = field_type_id;
                     }
                 }
             }
         }
         // A tagged-union array payload has no recorded field type; the matched
         // variant (recorded name) makes the source's array shape authoritative.
-        if (bty.kind == TypeKind.tagged_union_type and field_id == type_mod.TU_FIELD_PAYLOAD) {
-            var tu_src_shape = arrayValueShapeOfTemp(emitter2, src_temp);
+        if (rules.tagged_payload_shape and bty.kind == TypeKind.tagged_union_type and field_id == type_mod.TU_FIELD_PAYLOAD) {
+            var tu_src_shape = arrayValueShapeOfTemp(emitter, src_temp);
             if (tu_src_shape != @intCast(u32, 0)) {
                 if (field_name_id == @intCast(u32, 0)) {
                     var tu_msg: []const u8 = "internal: tagged-union array payload has no recorded variant";
-                    emitArrayCopyIce(emitter2, tu_msg);
-                    return;
+                    emitArrayCopyIce(emitter, tu_msg);
+                    return out;
                 }
-                is_arr = @intCast(u32, 1);
-                field_arr_tid = tu_src_shape;
-                var tu_ap: type_mod.ArrayPayload = registry.array_items[@intCast(usize, registry.types_items[@intCast(usize, tu_src_shape)].payload_idx)];
-                arr_len = tu_ap.length;
+                out.is_arr = @intCast(u8, 1);
+                out.arr_tid = tu_src_shape;
             }
         }
     }
-    if (found == @intCast(u8, 0)) {
-        bufferedWriterWrite(&desig, fn_prefix);
-        bfWriteU32(&desig, field_id);
+    if (out.found == @intCast(u8, 0) and rules.fallback_f_prefix) {
+        var fpb: []const u8 = ".f_";
+        bufferedWriterWrite(writer, fpb);
+        bfWriteU32(writer, field_id);
     }
-    if (is_arr != @intCast(u32, 0)) {
+    return out;
+}
+
+fn emitFieldAssign(writer: *BufferedWriter, indent_val: u32, registry: *TypeRegistry, mangler: *NameMangler, interner: *StringInterner, current_fn: *LirFunction, hoisted_temps_items: [*]lir_mod.TempDecl, hoisted_temps_len: usize, base: []const u8, base_temp: u32, field_id: u32, src: []const u8, src_temp: u32, field_name_id: u32, field_type_id: u32, emitter2: *C89Emitter) void {
+    // Resolve the complete designator once (base + accessor) into a scratch
+    // text sink. The array and scalar branches then reuse those exact bytes.
+    var desig: BufferedWriter = bufferedWriterInitFd(@intCast(usize, 0xFFFFFFFF));
+    desig.pos = @intCast(usize, 0);
+    var fd_rules = FieldDesignatorRules{ .mode = @intCast(u32, 45), .tuple_manual = true, .tagged_payload_shape = true, .restrict_array_to_aggregate = true, .fallback_f_prefix = true };
+    var fd = resolveFieldDesignator(&desig, emitter2, base, base_temp, field_id, src_temp, field_name_id, field_type_id, fd_rules);
+    if (fd.is_arr != @intCast(u8, 0)) {
         // Task 4b-F/F10: an array-typed field initialized from an array value
-        // is copied byte-wise (C89 forbids array assignment). The shared
-        // designator store accepts exact array sources of the matching shape
-        // and pointer-to-array sources whose pointee matches; only the precise
-        // D24 tuple-shorthand residual keeps the historical zero-fill.
+        // is copied byte-wise (C89 forbids array assignment). Every non-array
+        // source now fails closed; there is no silent zero-fill fallback.
         var af_not_msg: []const u8 = "internal: array field source is not an array value";
         var af_mm_msg: []const u8 = "internal: array field source shape mismatch";
         var af_form_msg: []const u8 = "internal: invalid array field source form";
-        emitArrayDesignatorStore(emitter2, desig.buf[0..desig.pos], field_arr_tid, arr_len, src, src_temp, "_j", true, true, af_not_msg, af_mm_msg, af_form_msg);
+        emitArrayDesignatorStore(emitter2, desig.buf[0..desig.pos], fd.arr_tid, src, src_temp, "_j", true, af_not_msg, af_mm_msg, af_form_msg);
     } else {
         var fa_cast: []const u8 = "";
-        if (cast_name.len != @intCast(usize, 0)) {
+        if (fd.cast_name.len != @intCast(usize, 0)) {
             var fa_src_ty: u32 = @intCast(u32, 0xFFFFFFFF);
             var fa_ssg: u8 = @intCast(u8, 0);
             if (getTempEffType(emitter2, src_temp, &fa_src_ty, &fa_ssg) == @intCast(u8, 1) and type_mod.typeRegistryIsIntKind(registry, fa_src_ty) != @intCast(u8, 0)) {
-                fa_cast = cast_name;
+                fa_cast = fd.cast_name;
             }
         }
         bufferedWriterWrite(writer, desig.buf[0..desig.pos]);
@@ -5498,45 +5511,15 @@ fn resolveArrayCopyForm(emitter: *C89Emitter, dst_tid: u32, src_temp: u32, form_
     return .ok;
 }
 
-// The D24 residual shape is a tuple literal that kept an array field's declared
-// type: a tuple source whose arity equals the destination array length. After
-// F3 sema no longer produces this for valid input, but the emitter preserves
-// only that exact fallback instead of silently zeroing every non-array source.
-fn isD24TupleArrayFieldSource(emitter: *C89Emitter, src_temp: u32, arr_len: u32) bool {
-    var tid = hoistedTypeOf(emitter, src_temp);
-    if (tid == @intCast(u32, 0xFFFFFFFF) or tid == type_mod.TYPE_UNDEFINED or tid == type_mod.TYPE_VOID) return false;
-    if (@intCast(usize, tid) >= emitter.registry.types_len) return false;
-    var ty = emitter.registry.types_items[@intCast(usize, tid)];
-    if (ty.kind != type_mod.TypeKind.tuple_type) return false;
-    var tp = emitter.registry.tup_items[@intCast(usize, ty.payload_idx)];
-    return tp.elems_count == arr_len;
-}
-
 // Shared array-field/index designator store for `.assign_field` and
 // `.store_field`. The caller resolves the designator spelling; this helper owns
-// the array source preflight, the D24 tuple zero-fill fallback, and the
-// forced-byte copy. `emit_stmt` preserves `.assign_field`'s historical
-// standalone designator statement; `.store_field` passes false.
-fn emitArrayDesignatorStore(emitter: *C89Emitter, dst: []const u8, dst_tid: u32, arr_len: u32, src: []const u8, src_temp: u32, idx_name: []const u8, emit_stmt: bool, allow_d24_zero: bool, ice_not_array: []const u8, ice_shape: []const u8, ice_form: []const u8) void {
+// the array source preflight and the forced-byte copy. Every non-array source
+// fails closed; there is no silent zero-fill fallback. `emit_stmt` preserves
+// `.assign_field`'s historical standalone designator statement; `.store_field`
+// passes false.
+fn emitArrayDesignatorStore(emitter: *C89Emitter, dst: []const u8, dst_tid: u32, src: []const u8, src_temp: u32, idx_name: []const u8, emit_stmt: bool, ice_not_array: []const u8, ice_shape: []const u8, ice_form: []const u8) void {
     var form: ArrayCopySourceForm = .invalid;
     var pre = resolveArrayCopyForm(emitter, dst_tid, src_temp, &form);
-    if (pre == .not_array_value and allow_d24_zero and isD24TupleArrayFieldSource(emitter, src_temp, arr_len)) {
-        if (emit_stmt) {
-            bufferedWriterWrite(&emitter.writer, dst);
-            var d24_semi: []const u8 = ";\n";
-            bufferedWriterWrite(&emitter.writer, d24_semi);
-        }
-        bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
-        var d24_blk: []const u8 = "{\n    unsigned int _j = 0;\n    while (_j < ";
-        bufferedWriterWrite(&emitter.writer, d24_blk);
-        bfWriteU32(&emitter.writer, arr_len);
-        var d24_mid: []const u8 = ") {\n        ";
-        bufferedWriterWrite(&emitter.writer, d24_mid);
-        bufferedWriterWrite(&emitter.writer, dst);
-        var d24_end: []const u8 = "[_j] = 0;\n        _j++;\n    }\n}\n";
-        bufferedWriterWrite(&emitter.writer, d24_end);
-        return;
-    }
     if (pre != .ok) {
         var msg: []const u8 = ice_form;
         if (pre == .not_array_value) {
@@ -8292,7 +8275,7 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                     var ai_lb: []const u8 = "["; bufferedWriterWrite(&ai_dst, ai_lb);
                     bufferedWriterWrite(&ai_dst, idx);
                     var ai_rb: []const u8 = "]"; bufferedWriterWrite(&ai_dst, ai_rb);
-                    emitArrayDesignatorStore(emitter, ai_dst.buf[0..ai_dst.pos], ai_dst_tid, @intCast(u32, 0), src, a.src, "_i", false, false, ai_not_msg, ai_mm_msg, ai_form_msg);
+                    emitArrayDesignatorStore(emitter, ai_dst.buf[0..ai_dst.pos], ai_dst_tid, src, a.src, "_i", false, ai_not_msg, ai_mm_msg, ai_form_msg);
                 }
             }
         },
@@ -8574,41 +8557,14 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
         .store_field => |sf| {
             var base = if (sf.name_id != @intCast(u32, 0) and sf.name_id != @intCast(u32, 0xFFFFFFFF)) nm_mod.nameManglerMintLocal(emitter.mangler, sf.name_id, emitter.current_fn_scope) else resolveTempName(emitter, sf.base);
               var val = resolveTempName(emitter, sf.value);
-              var is_arr2: u8 = @intCast(u8, 0);
-              var arr_tid2: u32 = @intCast(u32, 0xFFFFFFFF);
-              var arr_len2: u32 = @intCast(u32, 0);
-
-              var found2: u8 = @intCast(u8, 0);
-              var sf_cast: []const u8 = "";
-              var sf_base_ty = hoistedTypeOf(emitter, sf.base);
               // Resolve the complete designator once so the copy destination
-              // never reconstructs a bogus `.f_<id>` spelling.
+              // never reconstructs a bogus `.f_<id>` spelling. This is the same
+              // resolver used by `.assign_field`, with `.store_field`'s mode.
               var sf_dst: BufferedWriter = bufferedWriterInitFd(@intCast(usize, 0xFFFFFFFF));
               sf_dst.pos = @intCast(usize, 0);
-              bufferedWriterWrite(&sf_dst, base);
-              if (sf_base_ty != type_mod.TYPE_UNDEFINED) {
-                  var bty = emitter.registry.types_items[@intCast(usize, sf_base_ty)];
-                  var sf_mode: u32 = @intCast(u32, 495);
-                  if (resolveFieldAccess(&sf_dst, emitter.registry, emitter.interner, emitter.mangler, emitter.current_fn, sf_base_ty, sf.field_id, sf_mode, sf.value, sf.field_name_id, sf.field_type_id) != @intCast(u8, 0)) {
-                      found2 = @intCast(u8, 1);
-                  }
-                  if (bty.kind == type_mod.TypeKind.slice_type) {
-                      if (sf.field_id == type_mod.SLICE_FIELD_PTR) {
-                          var sf_el = emitter.registry.slice_items[@intCast(usize, bty.payload_idx)].elem;
-                          sf_cast = ptrCTypeNameFromElem(emitter.registry, emitter.mangler, sf_el);
-                      }
-                  } else if (sf.field_type_id != @intCast(u32, 0)) {
-                      if (type_mod.typeRegistryIsPointer(emitter.registry, sf.field_type_id)) { sf_cast = getCTypeName(emitter.registry, emitter.mangler, sf.field_type_id); }
-                      var sf_fety = emitter.registry.types_items[@intCast(usize, sf.field_type_id)];
-                      if (sf_fety.kind == type_mod.TypeKind.array_type) {
-                          is_arr2 = @intCast(u8, 1);
-                          arr_tid2 = sf.field_type_id;
-                          var sf_ap = emitter.registry.array_items[@intCast(usize, sf_fety.payload_idx)];
-                          arr_len2 = sf_ap.length;
-                      }
-                  }
-              }
-             if (found2 == @intCast(u8, 0)) {
+              var sf_rules = FieldDesignatorRules{ .mode = @intCast(u32, 495), .tuple_manual = false, .tagged_payload_shape = false, .restrict_array_to_aggregate = false, .fallback_f_prefix = false };
+              var sf_fd = resolveFieldDesignator(&sf_dst, emitter, base, sf.base, sf.field_id, sf.value, sf.field_name_id, sf.field_type_id, sf_rules);
+             if (sf_fd.found == @intCast(u8, 0)) {
                  var fi_buf: [10]u8 = undefined;
                  var fi_l = itoa_mod.itoa(sf.field_id, fi_buf[0..]);
                  var fi_s: usize = @intCast(usize, 9) - @intCast(usize, fi_l);
@@ -8618,20 +8574,20 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                  sf_ice_pos = writeAllInto(sf_ice_buf[0..], sf_ice_pos, ")");
                  emitArrayCopyIce(emitter, sf_ice_buf[0..sf_ice_pos]);
               }
-             if (is_arr2 != @intCast(u8, 0)) {
+             if (sf_fd.is_arr != @intCast(u8, 0)) {
                 var sf_not_msg: []const u8 = "internal: array store_field source is not an array value";
                 var sf_mm_msg: []const u8 = "internal: array store_field source/destination shape mismatch";
                 var sf_form_msg: []const u8 = "internal: invalid array store_field source form";
-                emitArrayDesignatorStore(emitter, sf_dst.buf[0..sf_dst.pos], arr_tid2, arr_len2, val, sf.value, "_j", false, false, sf_not_msg, sf_mm_msg, sf_form_msg);
+                emitArrayDesignatorStore(emitter, sf_dst.buf[0..sf_dst.pos], sf_fd.arr_tid, val, sf.value, "_j", false, sf_not_msg, sf_mm_msg, sf_form_msg);
              } else {
                  bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
                  bufferedWriterWrite(&emitter.writer, sf_dst.buf[0..sf_dst.pos]);
                  var sf_cast_name: []const u8 = "";
-                 if (sf_cast.len != @intCast(usize, 0)) {
+                 if (sf_fd.cast_name.len != @intCast(usize, 0)) {
                      var sf_src_ty: u32 = @intCast(u32, 0xFFFFFFFF);
                      var sf_ssg: u8 = @intCast(u8, 0);
                      if (getTempEffType(emitter, sf.value, &sf_src_ty, &sf_ssg) == @intCast(u8, 1) and type_mod.typeRegistryIsIntKind(emitter.registry, sf_src_ty) != @intCast(u8, 0)) {
-                         sf_cast_name = sf_cast;
+                         sf_cast_name = sf_fd.cast_name;
                      }
                  }
                  var s2: []const u8 = " = "; bufferedWriterWrite(&emitter.writer, s2);
