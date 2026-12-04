@@ -8528,38 +8528,61 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
         },
         .store => |s| {
             var ptr = resolveTempName(emitter, s.ptr);
-            var st_cast: []const u8 = "";
+            var st_arr_ty: u32 = @intCast(u32, 0xFFFFFFFF);
             var st_pty: u32 = @intCast(u32, 0xFFFFFFFF);
             var st_psg: u8 = @intCast(u8, 0);
             if (getTempEffType(emitter, s.ptr, &st_pty, &st_psg) == @intCast(u8, 1)) {
                 var st_pt = emitter.registry.types_items[@intCast(usize, st_pty)];
                 if (st_pt.kind == type_mod.TypeKind.ptr_type or st_pt.kind == type_mod.TypeKind.many_ptr_type) {
                     var st_base = emitter.registry.ptr_items[@intCast(usize, st_pt.payload_idx)].base;
-                    if (type_mod.typeRegistryIsPointer(emitter.registry, st_base)) {
-                        var st_vty: u32 = @intCast(u32, 0xFFFFFFFF);
-                        var st_vsg: u8 = @intCast(u8, 0);
-                        if (getTempEffType(emitter, s.value, &st_vty, &st_vsg) == @intCast(u8, 1) and type_mod.typeRegistryIsIntKind(emitter.registry, st_vty) != @intCast(u8, 0)) {
-                            st_cast = getCTypeName(emitter.registry, emitter.mangler, st_base);
-                        }
+                    if (typeIsPlainArray(emitter.registry, st_base)) {
+                        st_arr_ty = st_base;
                     }
                 }
             }
-            bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
-            var sp: []const u8 = "*";
-            bufferedWriterWrite(&emitter.writer, sp);
-            bufferedWriterWrite(&emitter.writer, ptr);
-            var sp2: []const u8 = " = ";
-            bufferedWriterWrite(&emitter.writer, sp2);
-            if (st_cast.len != @intCast(usize, 0)) {
-                var st_c0: []const u8 = "(";
-                bufferedWriterWrite(&emitter.writer, st_c0);
-                bufferedWriterWrite(&emitter.writer, st_cast);
-                var st_c1: []const u8 = ")";
-                bufferedWriterWrite(&emitter.writer, st_c1);
+            // F9c: an array-result store through a pointer to an array is not a
+            // C scalar assignment. Copy to the dereferenced destination using
+            // the shared source-temp structural copy.
+            if (st_arr_ty != @intCast(u32, 0xFFFFFFFF)) {
+                var st_dst_buf: [256]u8 = undefined;
+                var st_dst_pos = writeAllInto(st_dst_buf[0..], 0, "(*");
+                st_dst_pos = writeAllInto(st_dst_buf[0..], st_dst_pos, ptr);
+                st_dst_pos = writeAllInto(st_dst_buf[0..], st_dst_pos, ")");
+                var st_val = resolveTempName(emitter, s.value);
+                var st_form = arraySourceFormForTemp(emitter, st_arr_ty, s.value);
+                emitArrayValueCopy(emitter, st_arr_ty, st_dst_buf[0..st_dst_pos], st_val, st_form);
+            } else {
+                var st_cast: []const u8 = "";
+                if (getTempEffType(emitter, s.ptr, &st_pty, &st_psg) == @intCast(u8, 1)) {
+                    var st_pt = emitter.registry.types_items[@intCast(usize, st_pty)];
+                    if (st_pt.kind == type_mod.TypeKind.ptr_type or st_pt.kind == type_mod.TypeKind.many_ptr_type) {
+                        var st_base = emitter.registry.ptr_items[@intCast(usize, st_pt.payload_idx)].base;
+                        if (type_mod.typeRegistryIsPointer(emitter.registry, st_base)) {
+                            var st_vty: u32 = @intCast(u32, 0xFFFFFFFF);
+                            var st_vsg: u8 = @intCast(u8, 0);
+                            if (getTempEffType(emitter, s.value, &st_vty, &st_vsg) == @intCast(u8, 1) and type_mod.typeRegistryIsIntKind(emitter.registry, st_vty) != @intCast(u8, 0)) {
+                                st_cast = getCTypeName(emitter.registry, emitter.mangler, st_base);
+                            }
+                        }
+                    }
+                }
+                bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
+                var sp: []const u8 = "*";
+                bufferedWriterWrite(&emitter.writer, sp);
+                bufferedWriterWrite(&emitter.writer, ptr);
+                var sp2: []const u8 = " = ";
+                bufferedWriterWrite(&emitter.writer, sp2);
+                if (st_cast.len != @intCast(usize, 0)) {
+                    var st_c0: []const u8 = "(";
+                    bufferedWriterWrite(&emitter.writer, st_c0);
+                    bufferedWriterWrite(&emitter.writer, st_cast);
+                    var st_c1: []const u8 = ")";
+                    bufferedWriterWrite(&emitter.writer, st_c1);
+                }
+                emitValueExpr(emitter, s.value, @intCast(u32, 0));
+                var sp3: []const u8 = ";\n";
+                bufferedWriterWrite(&emitter.writer, sp3);
             }
-            emitValueExpr(emitter, s.value, @intCast(u32, 0));
-            var sp3: []const u8 = ";\n";
-            bufferedWriterWrite(&emitter.writer, sp3);
         },
         .addr_of => |a| {
             var op = resolveTempName(emitter, a.operand);

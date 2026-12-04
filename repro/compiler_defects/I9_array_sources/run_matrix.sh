@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 set -u
 # Usage: run_matrix.sh <z98-zig1> <official-zig-0.17.1> <scratch-output-dir>
-# Pins the I9 investigation baseline. Official positive cases build/run rc 0 with
-# empty output; the mutable-parameter case is a compile error on both compilers.
+# Final F9 acceptance for the 21 durable fixtures: 19 build/run rc 0 with empty
+# output; the mutable-parameter case is a compile error on both compilers; the
+# D29 hidden-name collision keeps its independent failure. The durable async
+# nested case is Z98-only because official Zig 0.17.1 rejects these async
+# builtins, so it is checked after the official/Z98 table.
 Z98=${1:-}
 ZIG=${2:-}
 OUT=${3:-}
@@ -117,8 +120,30 @@ done <<EOF
 $TABLE
 EOF
 
+
+# Durable async nested array transport. Official Zig 0.17.1 does not accept the
+# Z98 async builtins, so this case has no oracle arm and only exercises Z98.
+name=async_nested_parameter
+src=$R/$name.zig
+zd=$OUT/z98/$name
+mkdir -p "$zd/out"
+"$Z98" -I sf/src -ffast --output-dir "$zd/out" "$src" >"$zd/dump.log" 2>&1
+drc=$?
+brc=NA
+rrc=NA
+if [ "$drc" -eq 0 ]; then
+    (cd "$zd/out" && sh build_target.sh linux "$zd/main") >"$zd/build.log" 2>&1
+    brc=$?
+    if [ "$brc" -eq 0 ]; then
+        (cd "$zd" && timeout 5 ./main >run.log 2>&1)
+        rrc=$?
+    fi
+fi
+if [ "$drc" -eq 0 ] && [ "$brc" -eq 0 ] && [ "$rrc" -eq 0 ] && [ ! -s "$zd/run.log" ]; then rc=0; else rc=1; fi
+check "$rc" "$name z98-async-run_ok dump=$drc build=$brc run=$rrc"
+
 if [ "$fails" -ne 0 ]; then
-    printf 'I9 MATRIX BASELINE FAILED (%s mismatches)\n' "$fails" >&2
+    printf 'I9 MATRIX FAILED (%s mismatches)\n' "$fails" >&2
     exit 1
 fi
-printf 'I9 MATRIX BASELINE OK (21 fixtures, 42 checks)\n'
+printf 'I9 MATRIX OK (21 fixtures, 42 checks; async nested run_ok)\n'

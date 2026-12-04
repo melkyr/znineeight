@@ -79,6 +79,7 @@ I9_nested_field_local|repro/compiler_defects/I9_array_sources/nested_field_local
 I9_nested_field_call_argument|repro/compiler_defects/I9_array_sources/nested_field_call_argument.zig|run|
 I9_indirect_field_return|repro/compiler_defects/I9_array_sources/indirect_field_return.zig|run|
 I9_field_local_no_warn|repro/compiler_defects/I9_array_sources/field_local.zig|run_no_warn|source: pointer
+I9_async_nested_parameter|repro/compiler_defects/I9_array_sources/async_nested_parameter.zig|run|
 D26|repro/compiler_defects/D26_cross_module_fn_alias/main.zig|run|
 F4b|repro/compiler_defects/F4b_same_module_extern_alias/main.zig|run|42
 H1|repro/compiler_defects/H1_header_declared_extern_alias/main.zig|run|42
