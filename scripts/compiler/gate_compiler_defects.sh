@@ -12,6 +12,8 @@ set -euo pipefail
 #   check_fail       --check fails; stderr contains <expected>
 #   emit_contains    -osw dump rc=0; some emitted .c/.h contains <expected>
 #   emit_not_contains -osw dump rc=0; no emitted .c/.h contains <expected>
+#   emit_line_all    -osw dump rc=0; some emitted .c/.h LINE contains both
+#                    <fragment1> and <fragment2>, encoded "<f1>;;<f2>"
 #   run_emit         compile + linux build + run, plus emit assertion:
 #                    "<stdout> | contains \"<text>\"" or
 #                    "<stdout> | not_contains \"<text>\""
@@ -40,8 +42,8 @@ D18_addr|repro/compiler_defects/D18_nested_array_field_store/address_of.zig|run|
 D18_idx|repro/compiler_defects/D18_nested_array_field_store/indexed_base_address_of.zig|run|11
 D73_chain|repro/mi_matrix/known_excluded/nested_agg_write_ok/sibling_nested_chain.zig|run|5 6
 D73_chain_nonzero|repro/mi_matrix/known_excluded/nested_agg_write_ok/sibling_nested_chain_nonzero.zig|run|7 9
-D22|repro/compiler_defects/D22_owc_bare_fnptr/main.zig|run_emit|5 | contains "typedef int (Z98_CDECL *"
-D22_cdecl_signature|repro/compiler_defects/D22_owc_bare_fnptr/main.zig|emit_contains|_FP_int_int_int)(int, int);
+D22|repro/compiler_defects/D22_owc_bare_fnptr/main.zig|run|5
+D22_cdecl_signature|repro/compiler_defects/D22_owc_bare_fnptr/main.zig|emit_line_all|typedef int (Z98_CDECL *;;_FP_int_int_int)(int, int);
 D23|repro/compiler_defects/D23_mingw_fnptr_cast/main.zig|emit_contains|)CreateFileA)
 D23_header|repro/compiler_defects/D23_mingw_fnptr_cast/header_covered.zig|emit_contains|= CreateFileA(zT_
 D23_header_cast_absent|repro/compiler_defects/D23_mingw_fnptr_cast/header_covered.zig|emit_not_contains|)CreateFileA)
@@ -111,6 +113,12 @@ TABLE_EOF
 emit_has() {
     local dir="$1" text="$2"
     grep -R -F -q --include='*.c' --include='*.h' -- "$text" "$dir"
+}
+
+emit_line_has_all() {
+    local dir="$1" first="$2" second="$3"
+    grep -R -F --include='*.c' --include='*.h' -- "$first" "$dir" \
+        | grep -F -- "$second" >/dev/null
 }
 
 dump_case() {
@@ -223,6 +231,20 @@ while IFS='|' read -r id entry mode expected; do
                 bad "$id emit_not_contains found '$expected'"
             else
                 ok "$id emit_not_contains '$expected'"
+            fi
+            ;;
+        emit_line_all)
+            if ! dump_case "$id" "$entry" "-osw"; then
+                bad "$id emit dump failed"; sed -n '1,20p' "$out/dump.log" >&2; continue
+            fi
+            line_first="${expected%%;;*}"
+            line_second="${expected#*;;}"
+            if [ "$line_first" = "$expected" ] || [ "$line_second" = "$expected" ]; then
+                bad "$id emit_line_all malformed '<f1>;;<f2>' expected '$expected'"
+            elif emit_line_has_all "$out" "$line_first" "$line_second"; then
+                ok "$id emit_line_all '$line_first' + '$line_second'"
+            else
+                bad "$id emit_line_all missing '$line_first' + '$line_second' on one emitted line"
             fi
             ;;
         run_emit)
