@@ -367,7 +367,10 @@ Rejected:
   shapes. F10 makes all 20 fixtures Z98 dump/build/run 0 with empty stdout; the
   19 corpus cases also build/run 0 empty on official Zig.
 - F10 therefore proves **20 runtime gates: 19 corpus official-oracle arms plus
-  one off-corpus Z98-only async case**. Emitted C must have no array assignment
+  one off-corpus Z98-only async case**. **Historical (F10-time contract,
+  superseded):** the final count is 20 corpus fixtures plus the one async case,
+  **21 runtime gates**; the 20-gate F10 statement above is preserved as the
+  historical record. Emitted C must have no array assignment
   or bogus `.f_`; adjusted sources omit `&`, scalar rows use `(*src)[_i]`,
   nested bytes use `src`.
 

@@ -607,7 +607,7 @@ Engineering estimates — not measurements. Clock-scaled from the table above vi
 single-core figure for the 7700X; PII representative 300–450 MHz, PIII 700–1000 MHz). Each entry
 is a range spanning the clock band; the low end is the k=1.0 clock-only lower bound.
 
-Current v135 estimates (historical 0.20.0-era estimates are retained in the 0.20.0 release notes):
+Historical v135 estimates, superseded by v156 (0.20.0-era estimates are retained in the 0.20.0 release notes):
 
 | Row (median `T_m`) | PII 300–450 MHz (s) | PIII 700–1000 MHz (s) |
 |---|---|---|
