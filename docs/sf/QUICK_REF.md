@@ -30,29 +30,32 @@ zig0 is retired and the old zig0 cycle (`sf/scripts/build_release.sh`,
 the build path or gate on it. Rebuild from the committed seed with the recipe
 in the next section; that is the only supported path.
 
-### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-04 — seed v157]
+### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-04 — seed v158]
 
 **Seed location + contents:** the committed rotating seeds are
 `release/seed/zig1-seed.tgz` (Linux/gcc canonical fixed point) and
 `release/seed/zig1_seed_w9.zip` (Win9x companion) — both git-tracked;
 provenance + rotation history in `release/seed/CHANGELOG.md`, full recipes +
-current md5s in the archive's `zig1-seed/SEED_README.txt` and the v157 CHANGELOG entry.
+current md5s in the archive's `zig1-seed/SEED_README.txt` and the v158 CHANGELOG entry.
 
-**Current seed: v157** (rotated 2026-12-04 for the M1 trusted-base stdlib
-closeout; packaging base HEAD `4043eb76`). Archived binary md5
+**Current seed: v158** (rotated 2026-12-04 for the T2-1 `std_sntp` fix;
+packaging base HEAD `dfbb6d56`). Archived binary md5
 (= fixed point) `9b0f17fb245692bd4a93bc8008d4ef7c`; archive md5
-`b79a4007af835577da9aa4213015bc1c`; Win9x zip md5
-`ddd284b53e6d61ae1074a64c14f6d1d0`; `gen/` 48 `.c` + 49 `.h` (13,103,893
+`e8906dddd3bc35d3c0fb2be84a227672`; Win9x zip md5
+`4241c516fe97666217b9856be8dff83c`; `gen/` 48 `.c` + 49 `.h` (13,103,893
 bytes); `lib/` **76** std `.zig` (`std.zig` + 75 `std_*.zig`; by-path **58** =
 48 public/core + 9 `*_pal` companions + 1 internal `std_rootca_data` data
 module) plus `lib/manifest.md5` (per-file std attribution pin, manifest md5
-`d175260357b3daadd73adb4b9ccce4a7`; includes `std_sntp.zig`, `std_state.zig`,
+`e961f942d6cf6595ae399ea08a2f097f`; includes `std_sntp.zig`, `std_state.zig`,
 `std_time_sync.zig`, `std_rootca.zig`, `std_rootca_data.zig`, `std_qr.zig`, and
 `std_bmp.zig`).
-A rebuild from the committed v157 archive is two-hop
+A rebuild from the committed v158 archive is two-hop
 **hop1 == hop2 == `9b0f17fb…`**. The compiler source is **`-fsafe`-clean**.
-v157 is the M1 trusted-base stdlib rotation: the compiler is unchanged (the
-fixed point stays `9b0f17fb…`) and the `lib/` payload grows to 76 std files.
+v158 is the T2-1 `std_sntp` budget-elapsed fix rotation: the compiler is
+unchanged (the fixed point stays `9b0f17fb…`) and the 76-file `lib/` set is
+carried forward. v157 (now superseded) was the M1 trusted-base stdlib rotation:
+the compiler was unchanged (fixed point stays `9b0f17fb…`) and the `lib/`
+payload grew to 76 std files.
 v156 is the F10 D31 / F11b quality-remediation rotation: the shared array-copy
 sink transport now covers C-adjusted parameters, indexed/field/global rows,
 pointer and pointer-to-array destinations, tagged/untagged union payloads, and
@@ -141,7 +144,7 @@ module set — 48 `.c` + 49 `.h`, including `zig_special_types.h`; the emitted
 runtime/support sources are NOT in `gen/`), top-level `c_exit.c`, `runtime/`
 (the emitted 6: `zig_compat.h`, `zig_runtime.h`, `zig_special_types.h`,
 `zig_runtime.c`, `zig_pal.c`, `zig_nocrt.c` — NO `net_prelude.h`), `lib/` (the
-tracked seed archive **v157 carries the full 76 std `.zig`** = `std.zig` plus
+tracked seed archive **v158 carries the full 76 std `.zig`** = `std.zig` plus
 75 `std_*.zig`; `scripts/seed/build_from_seed.sh` and `archive_seed.sh` install
 the current `sf/src` set into the produced compiler's `lib/` and the archive;
 `archive_seed.sh` packages every current `sf/src/std*.zig` dynamically in
