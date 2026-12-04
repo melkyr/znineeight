@@ -230,6 +230,27 @@ for focused tests; M1 `std_rootca` embeds the full 118-anchor bundle as a Z98
 byte array (spec §5, §8.5). Refresh the bundle only if validity/coverage
 requires it.
 
+### 4.1 Embedded data module and time-gate facts (Task 5)
+
+`sf/src/std_rootca_data.zig` is the committed Z98 byte array generated
+byte-for-byte from `ca_store.bin` by a transient host pipeline (not committed):
+
+| Fact | Value |
+|:--|:--|
+| Generator | GNU coreutils `od` 9.1 + system `awk` (12 bytes/line, `0xNN` tokens) |
+| Command | `od -An -v -tu1 examples/z98/demo/tls_demo/ca_store.bin \| awk '{for(i=1;i<=NF;i++){printf "0x%02x,",$i; n++; if(n%12==0) printf "\n"; else printf " "}} END{if(n%12!=0) printf "\n"}'` wrapped by `printf` header/footer into `pub const bytes = [55710]u8{...};` |
+| Bundle MD5 | `604e08892c57e9c18b0742a7b3cc7304` |
+| Bundle SHA-256 | `4a83ee354bef176781ed6e76ff95015d6f1ce96830df975b3d74d9df8b97a3a9` |
+| Bundle CRC-32 | `0x8e6f85fc` (`std_crypto.crc32`) |
+| Valid at 2026-01-01T00:00:00Z | 118 / 118 anchors |
+| Earliest `not_after` | `1859728101` (2028-12-06T15:08:21Z) |
+| Valid at 2038-01-01T00:00:00Z (`2147472000`) | 74 anchors |
+| Valid at timeGate upper bound 2038-01-19T03:14:07Z (`2147483647`) | 72 anchors |
+
+A pre-implementation smoke program proved the single 55,710-element Z98 array
+literal is supported (emitted, compiled, linked, and printed
+`len=55710 magic=Z98CA100`), so no split data module was needed.
+
 ## 5. External-oracle policy (Task 0 Step 5)
 
 External tools are allowed **only** for oracle generation and verification of
