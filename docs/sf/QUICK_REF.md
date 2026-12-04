@@ -236,7 +236,7 @@ No `Type`-column user ceiling remains in practice.
 ### Compiler limits — expression / recursion depth  [added: 2026-10-26]
 
 Two independent depth ceilings exist. Both are documented here; the defects file
-(`examples/torrent_example_defects.md`) tracks only open defects.
+(`examples/compiler_defects.md`) tracks only open defects.
 
 **1. Parser — expression *nesting* cap: 12.** `sf/src/parser.zig:373-378` increments
 `expr_depth` per nested expression and emits `panic: max expression recursion depth

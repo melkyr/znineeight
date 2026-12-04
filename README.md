@@ -383,7 +383,7 @@ direct calls work.
 Use **modern `i686-w64-mingw32-gcc`** or **OpenWatcom** for a working build.
 The planned emitter fix is to emit a direct call when the call site has the
 platform header (`std_os_prelude.h`/`<windows.h>`) and keep the stdcall cast
-for header-less externs. See `examples/torrent_example_defects.md` D23 and
+for header-less externs. See `examples/compiler_defects.md` D23 and
 `examples/z98/z9gb/KNOWN_GAPS.md` §9.
 
 ## RAM & Wall-Clock Comparison
