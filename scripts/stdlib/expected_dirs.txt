@@ -267,6 +267,7 @@ repro/mi_matrix/stdlib_rand_advance_xmod
 repro/mi_matrix/stdlib_rand_cross_xmod
 repro/mi_matrix/stdlib_rand_kat_xmod
 repro/mi_matrix/stdlib_rand_stat_xmod
+repro/mi_matrix/stdlib_resident_dispatch_xmod
 repro/mi_matrix/stdlib_rle_decode_xmod
 repro/mi_matrix/stdlib_rle_decodedlen_xmod
 repro/mi_matrix/stdlib_rle_determinism_xmod
