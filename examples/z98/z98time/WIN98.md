@@ -68,9 +68,11 @@ Run each command from the Win98 command prompt and record the exact output.
    ```
 
    Expected on success: `ensure=ready` and exit code 0 (network reachable,
-   SNTP accepted). It exits 1 for `ensure=invalid` or a network failure, and 5
-   for `ensure=approximate` only when `allow_approximate=true` is explicitly
-   set. A successful run sets the clock and writes `source=sntp` state.
+   SNTP accepted). It exits 1 for `ensure=invalid` or a network failure. It can
+   exit 5 with `ensure=approximate` only when `allow_approximate=true` is
+   explicitly set **and** a prior manual/last-good state exists; on dead CMOS
+   with no state, `allow_approximate` alone still gives `ensure=invalid` and
+   exit 1. A successful run sets the clock and writes `source=sntp` state.
 3. **Confirm trusted status.** Run:
 
    ```text

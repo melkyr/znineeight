@@ -70,10 +70,10 @@ v157 M1 trusted-base stdlib rotation kept it at `9b0f17fb…` with a 76-file
 example matrix is **30/30** dump/gcc/link.
 The mi_matrix corpus at `-s0` is enumerated by the canonical generator
 [`scripts/corpus/list_corpus_dirs.sh`](scripts/corpus/list_corpus_dirs.sh). The
-current v156 remeasurement is
+historical v156 remeasurement is
 1306 dirs = 1118 OK / 62 GREEN /
 126 FAIL / 0 ICE / 0 CRASH, class md5 `528bdbe99f1d47abc2dbd1f5df0ea978`,
-with goldens 5/5 and stdlib 384/0 + crosscheck 10/10. The historical Phase 4 P2
+with goldens 5/5 and stdlib 377/0 + crosscheck 10/10. The historical Phase 4 P2
 measurement with the v147 compiler was
 1279 dirs = 1093 OK / 63 GREEN /
 123 FAIL / 0 ICE / 0 CRASH, class md5 `47cac0ca24240759d0df922e5fd7a976` (the v147
@@ -341,7 +341,7 @@ Analyzer
 warnings remain on stderr and do not contaminate the stdout hash; the
 runtime goldens remain byte-identical. Corpus/golden
 summary: the corpus universe is enumerated by
-`scripts/corpus/list_corpus_dirs.sh`; the current v156 remeasurement is
+`scripts/corpus/list_corpus_dirs.sh`; the historical v156 remeasurement is
 1306 dirs = 1118 OK / 62 GREEN / 126 FAIL / 0 ICE / 0 CRASH (class md5
 `528bdbe99f1d47abc2dbd1f5df0ea978`). The historical Phase 4 P2 measurement
 with the v147 compiler was 1279 dirs = 1093 OK / 63 GREEN / 123 FAIL / 0 ICE /
