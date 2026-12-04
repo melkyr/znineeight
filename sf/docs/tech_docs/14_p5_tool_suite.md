@@ -756,3 +756,65 @@ It also feeds the multi-part body one byte at a time and splits it in two at
 every byte offset (including every `bytes.find` delimiter offset) and checks the
 concatenated `part_data` bytes and metadata identically. No Python source or
 corpus is committed.
+
+### 9.7 P5-M2 Task 3 — path83 sanitizer oracle (2026-12-04)
+
+[updated: 2026-12-04 — P5 M2 Task 3]
+
+`std_path83.sanitizeFilename` was checked with a transient Python 3.11.2 oracle
+implementing §8.3 in order (strip the last `/`, `\`, or `:` component; reject
+`.`/`..`; map outside `A-Z a-z 0-9 . _ -` to `_`; uppercase; split at the last
+dot; reject reserved device stems; truncate stem to 8 and extension to 3).
+Exact commands:
+
+```sh
+python3 --version
+python3 /tmp/m2_oracle/path83_oracle.py
+```
+
+Observed (Python 3.11.2; script not committed):
+
+```text
+plain=PLAIN.TXT
+slash=TRAV.TXT
+backslash=TRAV.TXT
+drive=FILE.TXT
+drive_rel=FILE.TXT
+unc=UNC.TXT
+mixed_sep=D.TXT
+mixed_case=MIXED-CA.DAT
+long_stem=LONGFILE.TEX
+long_ext=LONGFILE.EXT
+dot_stem=REPORT-2.TXT
+map_chars=WEIRD_NA.BIN
+no_ext=NOEXT
+stem12=ABCDEFGH.TXT
+ext4=ABCDEFGH.123
+stem9=ABCDEFGH.123
+last_dot=A.B.C
+com0=COM0.TXT
+console=CONSOLE.TXT
+underscore=_FOO-.TXT
+stars=___.TXT
+empty=err:InvalidName
+dot=err:InvalidName
+dotdot=err:InvalidName
+traverse=err:InvalidName
+drive_only=err:InvalidName
+dir_only=err:InvalidName
+res_con=err:InvalidName
+res_con_ext=err:InvalidName
+res_prn=err:InvalidName
+res_aux=err:InvalidName
+res_nul=err:InvalidName
+res_com1=err:InvalidName
+res_lpt9=err:InvalidName
+all_dots=err:InvalidName
+too_long=err:NameTooLong
+tiny=err:NameTooLong
+```
+
+The committed `stdlib_path83_sanitize_xmod` fixture pins these lines.
+`reserveUnique` join/collision is covered only by the Windows cross/Wine
+`win_m2_path83_join_xmod` fixture (native Linux covers `sanitizeFilename` only
+because the joined separator is `\`). No Python source or corpus is committed.
