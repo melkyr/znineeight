@@ -694,3 +694,65 @@ with `flush`, then retries the same chunk. The fixture's `midbody` case starts
 a chunk with 2 free bytes in an 8-byte `out` and asserts the buffer still ends
 at `ABCDEF` (no partial `GH` copied), `sink_len=0`, then drains and resumes to
 `ABCDEFGHIJ`. Bodies larger than `out` loop chunks + `flush`.
+
+### 9.6 P5-M2 Task 2 — multipart oracle (2026-12-04)
+
+[updated: 2026-12-04 — P5 M2 Task 2]
+
+`std_multipart` was checked with a transient Python 3.11.2 oracle
+(`email.parser` for metadata/body, `bytes.find` for delimiter offsets). Exact
+commands:
+
+```sh
+python3 --version
+python3 /tmp/m2_oracle/multipart_oracle.py
+```
+
+Observed (Python 3.11.2; script not committed):
+
+```text
+CASE multi boundary='----z98mp' blen=9 body_len=203
+  delim_offsets=[0, 68, 188]
+  part0 name='field' filename=None ct='text/plain' data_len=5 data=b'hello'
+  part1 name='file' filename='a b.txt' ct='text/plain' data_len=12 data=b'line1\r\nline2'
+CASE zero boundary='----z98mp' blen=9 body_len=141
+  delim_offsets=[0, 63, 126]
+  part0 name='empty' filename=None ct='text/plain' data_len=0 data=b''
+  part1 name='tail' filename=None ct='text/plain' data_len=1 data=b'x'
+CASE quoted-filename boundary='----z98mp' blen=9 body_len=145
+  delim_offsets=[0, 130]
+  part0 name='up' filename='semi;colon.txt' ct='application/octet-stream' data_len=3 data=b'ABC'
+CASE missing-filename boundary='----z98mp' blen=9 body_len=88
+  delim_offsets=[0, 73]
+  part0 name='plain' filename=None ct='text/plain' data_len=10 data=b'nodatafile'
+CASE eight-accept boundary='----z98mp' blen=9 body_len=511
+  delim_offsets=[0, 62, 124, 186, 248, 310, 372, 434, 496]
+  part0..part7 name='p0'..'p7' filename=None data=b'd0'..b'd7'
+CASE nine-reject boundary='----z98mp' blen=9 body_len=573
+  delim_offsets=[0, 62, 124, 186, 248, 310, 372, 434, 496, 558]
+  part0..part8 name='q0'..'q8' filename=None data=b'e0'..b'e8'
+CASE epilogue boundary='----z98mp' blen=9 body_len=249
+  delim_offsets=[0, 68, 188]
+  part0 name='field' filename=None data=b'hello'
+  part1 name='file' filename='a b.txt' ct='text/plain' data=b'line1\r\nline2'
+CASE boundary-in-payload boundary='----z98mp' blen=9 body_len=123
+  delim_offsets=[0, 66, 85, 108]
+  part0 name='bin' filename=None data_len=47 data=b'before ------z98mp after\r\n------z98mpextra\r\nend'
+CASE boundary-71-reject boundary='a'*71 blen=71 body_len=8
+  (boundary cap -> malformed)
+CASE boundary-70-accept boundary='a'*70 blen=70 body_len=198
+  delim_offsets=[0, 122]
+  part0 name='ok' filename=None data_len=1 data=b'z'
+```
+
+Interpretation pinned by the committed `stdlib_multipart_scan_xmod` fixture:
+`email.parser` reports a default `text/plain` content type when the part has no
+`Content-Type`; the Z98 `Part` leaves `ct_len=0` in that case. The fixture pins
+the whole-body event trace (`part_begin`, exact `part_data` bytes, `part_end`,
+`done`), the 71-byte boundary reject (`malformed`), the 70-byte accept, the
+8-part accept / 9-part reject, the final delimiter + discarded epilogue, and the
+false boundary inside payload (`...\r\n------z98mpextra\r\n...` remains data).
+It also feeds the multi-part body one byte at a time and splits it in two at
+every byte offset (including every `bytes.find` delimiter offset) and checks the
+concatenated `part_data` bytes and metadata identically. No Python source or
+corpus is committed.
