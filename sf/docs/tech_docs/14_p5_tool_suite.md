@@ -1,0 +1,255 @@
+# 14 — P5 tool suite: M1 trusted base baseline and tooling [updated: 2026-12-04 — P5 M1 Task 0]
+
+> Covers: P5-M1 trusted-base baseline facts, the seed-built work compiler,
+> existing stdlib surfaces the M1 work reuses, the shipped CA bundle, and the
+> external-oracle/tooling policy for later tasks.
+>
+> Plan: `docs/superpowers/plans/2026-12-04-z98-p5-m1-trusted-base-plan.md`
+> (Task 0). Spec: `docs/superpowers/specs/2026-12-04-z98-p5-m1-trusted-base-design.md`.
+>
+> **Status: Task 0 preflight/baseline complete.** Later tasks keep the
+> baseline records below current (only the bundle provenance/validity and
+> oracle command notes are expected to grow). This document is not a runtime
+> dependency.
+
+## 1. Baseline repository state (Task 0 Step 1)
+
+Recorded at start of P5-M1 Task 0.
+
+| Fact | Value |
+|:--|:--|
+| Branch | `p5/m1-trusted-base` |
+| Worktree | `/workspace/znineeight/.worktrees/p5-m1-trusted-base` |
+| `zig1_start` HEAD | `e6113671bc8a9b7d91c28294303c593972baf501` |
+| HEAD subject | `docs(compiler): finish v156 record cleanup` |
+| Seed | **v156** (`release/seed/zig1-seed.tgz`) |
+| Fixed point / seed binary md5 | `9b0f17fb245692bd4a93bc8008d4ef7c` |
+| Seed lib/std count | 69 (`std.zig` + 68 `std_*.zig`) |
+| Working tree status | Clean except four untracked P5 docs (see below) |
+| M1 stdlib changes landed yet | None (baseline is pre-M1) |
+
+Untracked P5 docs present in the worktree at baseline:
+
+- `docs/superpowers/specs/2026-12-04-z98-p5-tool-suite-design.md` (umbrella — not committed by Task 0)
+- `docs/superpowers/plans/2026-12-04-z98-p5-tool-suite-umbrella-plan.md` (umbrella — not committed by Task 0)
+- `docs/superpowers/specs/2026-12-04-z98-p5-m1-trusted-base-design.md` (M1 — committed by Task 0)
+- `docs/superpowers/plans/2026-12-04-z98-p5-m1-trusted-base-plan.md` (M1 — committed by Task 0)
+
+## 2. Seed-built work compiler (Task 0 Step 2)
+
+Built exactly with the plan/brief recipe from the worktree root:
+
+```sh
+rm -rf /tmp/p5m1_work
+bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/p5m1_work
+ZIG=/tmp/p5m1_work/zig1_5_clean
+md5sum "$ZIG"
+```
+
+Result:
+
+| Fact | Value |
+|:--|:--|
+| Work compiler path | `/tmp/p5m1_work/zig1_5_clean` |
+| Work compiler md5 | `9b0f17fb245692bd4a93bc8008d4ef7c` |
+| Two-hop closure | `hop1 == hop2 == 9b0f17fb245692bd4a93bc8008d4ef7c` |
+| Work `lib/` std count | 69 |
+| Build result | OK (warnings only: `warning[18]`, `warning[3033]` in `source_manager.zig`; no errors) |
+
+The work compiler is the committed v156 seed fixed point, so M1 stdlib work
+starts from an unmodified compiler at the recorded fixed point. Task 0 does
+**not** run the full stdlib gate and does **not** rotate the seed; those are
+Task 8 actions after all M1 stdlib changes freeze.
+
+## 3. Existing stdlib surfaces reused by M1 (Task 0 Step 3)
+
+M1 reuses the existing stdlib. Do **not** add a second UDP/endpoint layer and
+do **not** add a DER-root list. The exact current surfaces (from `sf/src/`)
+are:
+
+### 3.1 `std_time.zig`
+
+```zig
+pub fn ticksMs() u32;
+pub fn highRes() u64;
+pub fn highResFreq() u64;
+pub fn wallClockUnix() i64;
+pub fn sleepMs(ms: u32) void;
+```
+
+`std_time` is read-only at baseline: there is no setter and no civil-date API.
+M1 adds `setWallClockUnix`, `unixToSystemTime`, `systemTimeToUnix`,
+`isPlausible`, `daysFromCivil`, `civilFromDays`, and `weekday` (spec §8.1).
+`highRes`/`highResFreq` are the monotonic duration clock and remain untouched
+by wall-clock setting.
+
+### 3.2 `std_time_pal.zig`
+
+Current OS externs relevant to time:
+
+```zig
+pub extern "stdcall" fn GetTickCount() u32;
+pub extern "stdcall" fn QueryPerformanceCounter(lpPerformanceCount: *i64) i32;
+pub extern "stdcall" fn QueryPerformanceFrequency(lpFrequency: *i64) i32;
+pub extern "c" fn gettimeofday(tv: *void, tz: *void) i32;
+pub extern "c" fn z98_time_monotonic_ns() i64;
+pub extern "c" fn z98_time_clock_monotonic_available() i32;
+pub extern "c" fn time(t: *void) i64;
+pub extern "c" fn pal_wallclock_unix() i64;
+```
+
+No `SetSystemTime`/`settimeofday` setter exists at baseline; M1 Task 1 adds
+them (spec §8.1).
+
+### 3.3 `std_net.zig` — existing UDP/resolve surface
+
+```zig
+pub const Socket = i32;
+pub const IpAddr = struct { a: u8, b: u8, c: u8, d: u8 };
+pub const NetError = error { /* ... */ };
+
+pub fn init() i32;
+pub fn cleanup() void;
+pub fn close(fd: i32) void;
+pub fn udpBind(port: u16) NetError!Socket;
+pub fn udpSendTo(s: *Socket, addr: IpAddr, port: u16, data: []const u8) NetError!void;
+pub fn udpRecvFrom(s: *Socket, buf: []u8, out_addr: *IpAddr, out_port: *u16) NetError!usize;
+pub fn udpSetTimeout(s: *Socket, ms: u32) NetError!void;
+pub fn resolve(host: []const u8) NetError!u32;
+```
+
+`resolve` returns a **low-byte-first packed `u32`**: byte 0 is `a`, byte 1 is
+`b`, byte 2 is `c`, byte 3 is `d`. Convert with
+`a = v & 0xff`, `b = (v >> 8) & 0xff`, `c = (v >> 16) & 0xff`,
+`d = (v >> 24) & 0xff`; do not treat it as network order. M1 `std_sntp`
+(Task 2) consumes this surface unchanged.
+
+### 3.4 `std_file.zig`
+
+```zig
+pub const FileError = error{ OpenFailed, ReadFailed, WriteFailed, SeekFailed,
+    SizeFailed, FlushFailed, RemoveFailed, RenameFailed, OpenDirFailed,
+    ReadDirFailed, OutOfMemory };
+pub const Mode = enum { Read, Write, Append, ReadWrite };
+pub const SeekWhence = enum { Set, Cur, End };
+pub const File = struct { /* ... */ };
+
+pub fn open(arena: *arena_mod.Arena, path: []const u8, mode: Mode) FileError!File;
+pub fn close(f: *File) void;
+pub fn read(f: *File, buf: []u8) FileError!usize;
+pub fn write(f: *File, buf: []const u8) FileError!usize;
+pub fn seek(f: *File, offset: i64, whence: SeekWhence) FileError!i64;
+pub fn size(f: *File) FileError!i64;
+pub fn flush(f: *File) FileError!void;
+pub fn exists(path: []const u8) bool;
+pub fn remove(path: []const u8) FileError!void;
+pub fn rename(old_path: []const u8, new_path: []const u8) FileError!void;
+pub fn readAll(arena: *arena_mod.Arena, path: []const u8) FileError![]u8;
+pub fn writeAll(path: []const u8, data: []const u8) FileError!void;
+```
+
+M1 `std_state` (Task 3) consumes `writeAll`/`readAll`/`exists`/`remove`/`rename`;
+`std_bmp` (Task 7) consumes `File`, `write`, and `flush`.
+
+### 3.5 `std_crypto.zig`
+
+```zig
+pub fn crc32(data: []const u8) u32;
+```
+
+This is the IEEE 802.3 one-shot CRC used by `std_state` (re-exported, not
+reimplemented).
+
+### 3.6 `std_x509.zig` — existing trust store
+
+```zig
+pub const TrustStoreError = error{ Corrupt, OutOfMemory };
+
+pub const TrustAnchor = struct {
+    subject: []const u8,
+    spki: []const u8,
+    not_before: i64,
+    not_after: i64,
+};
+
+pub const TrustStore = struct {
+    anchors: []TrustAnchor,
+};
+
+pub fn trustStoreLoad(arena: *arena_mod.Arena, bytes: []const u8, out: *TrustStore) TrustStoreError!void;
+```
+
+`trustStoreLoad` reads the pinned little-endian `Z98CA100` format
+(`"Z98CA100" | u32 count | u32 total_len | entries`) and copies subject/SPKI
+bytes into the arena. M1 `std_rootca` (Task 5) wraps this existing loader; it
+does not add a DER-root API.
+
+### 3.7 `std_tls.zig`
+
+```zig
+pub const TlsConfig = struct {
+    hostname: []const u8,
+    store: *x509.TrustStore,
+    rng: *rand.Xoshiro256,
+    now_unix: i64,
+    // ... min_version, max_version, ALPN/suite preferences ...
+};
+
+pub fn tlsInit(sess: *TlsSession, cfg: *TlsConfig) void;
+pub fn tlsStep(sess: *TlsSession, input: []const u8, output: []u8) TlsError!TlsAction;
+pub fn tlsRead(sess: *TlsSession, out: []u8) TlsError!usize;
+pub fn tlsWrite(sess: *TlsSession, data: []const u8, output: []u8) TlsError!usize;
+```
+
+`std_tls` consumes a `*x509.TrustStore` and a caller-supplied `now_unix`; M1
+does not change certificate policy or disable time checks. The M1 TLS time gate
+is the existing X.509 not-before/not-after validity check plus a correct UTC
+`now_unix` from `timeEnsure`/`std.time` (spec §8.5), with `std_rootca.timeGate`
+covering the bundle's supported window.
+
+## 4. CA bundle provenance (Task 0 Step 4)
+
+Shipped bundle: `examples/z98/demo/tls_demo/ca_store.bin`.
+
+| Fact | Value |
+|:--|:--|
+| Size | **55,710 bytes** |
+| Anchor count | **118 anchors** |
+| Within 64 KB | **55,710 <= 65,536** (yes) |
+| Format | `Z98CA100` pinned little-endian trust store |
+| Generator | committed Z98 `caconv` (`examples/z98/demo/tls_demo/caconv/`) |
+| Source | `https://curl.se/ca/cacert.pem` |
+| Downloaded | `2026-10-22` |
+| Bundle snapshot | "Certificate data from Mozilla as of: Tue Oct 20 13:32:40 2026 GMT" |
+| `cacert.pem` SHA-256 | `796f1389bfea13c0ed78f663b765baaff54a508e5483786bd6ece73c5e3e3cbe` |
+
+Provenance is recorded in `examples/z98/demo/tls_demo/caconv/README.md`.
+The existing 3-anchor fixture
+`examples/z98/demo/tls_demo/caconv/testdata/mini_store.bin` remains available
+for focused tests; M1 `std_rootca` embeds the full 118-anchor bundle as a Z98
+byte array (spec §5, §8.5). Refresh the bundle only if validity/coverage
+requires it.
+
+## 5. External-oracle policy (Task 0 Step 5)
+
+External tools are allowed **only** for oracle generation and verification of
+test vectors (for example QR matrices, CA refresh, or host byte inspection).
+They are:
+
+- **never committed** (no binaries, package installs, Python scripts, or
+  downloaded PEM files);
+- **never a runtime dependency** (shipped tools and tests do not invoke them);
+- recorded here or in milestone notes with the exact tool name, version, and
+  command used.
+
+Only Z98 tests, goldens, stdlib data, and the generated Z98 data array are
+committed. Likely tools for later tasks:
+
+- QR reference: `qrencode` or Python `qrcode`; optional scanner `zbarimg`.
+- CA refresh: `curl` plus the committed Z98 `caconv`.
+- Host file inspection: `xxd`, `od`, standard shell.
+
+Later tasks must append their exact tool/version/command (and any recorded
+constants such as root-bundle CRC or earliest `not_after`) to this document
+when they use an oracle; Task 0 itself used no external oracle beyond the
+standard build toolchain.
