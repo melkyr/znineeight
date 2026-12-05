@@ -1,7 +1,7 @@
 // std_win32_shell.zig — shared target-neutral declaration owner for the Win32
 // shell/tray/clipboard family (P5-M2 Task 11c; design §5.1). Declaration-only:
 // consumers import this module and call the shared externs. No wrapper bodies,
-// no re-export; this declaration-only module ships in the seed.
+// no re-export, no seed-visible module.
 //
 // The injection is the frozen type-compatible shellapi shape. It keeps the
 // i386 stdcall convention without requiring <shellapi.h> natively; the leading
