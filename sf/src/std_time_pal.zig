@@ -20,9 +20,9 @@ pub const TimeVal = struct {
     tv_usec: i32,
 };
 
-// win32 (kernel32, always present on win9x): milliseconds since boot; wraps
-// every ~49.7 days.
-pub extern "stdcall" fn GetTickCount() u32;
+// win32 (kernel32, always present on win9x): GetTickCount now lives in the
+// shared std_win32_base declaration owner (P5-M2 Task 11d); std_time.zig calls
+// it through that owner inside its @isWindows() guard.
 
 // win32: high-resolution performance counter + its frequency (counts/second).
 // Both return non-zero on success; zero when no hardware counter exists (the
