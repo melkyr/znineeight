@@ -14,10 +14,7 @@
 // unknown IDs). WM_QUERYENDSESSION shuts every task down; WM_ENDSESSION and
 // WM_DESTROY end the loop (the PAL removes the tray and posts quit).
 
-// The real PAL is target-neutral only on Windows; the non-Windows arm points
-// at a pure module so the Win32 file is never opened by the native fixture.
-// Every std_resident_pal body remains @isWindows-guarded as well.
-const pal = if (@isWindows()) @import("std_resident_pal.zig") else @import("std_mem.zig");
+const pal = @import("std_resident_pal.zig");
 
 pub const ResError = error{
     ClassFailed,

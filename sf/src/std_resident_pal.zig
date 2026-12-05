@@ -1,9 +1,9 @@
 // std_resident_pal.zig — Z98 std_resident std-side PAL: hidden overlapped
 // window, Win98 NOTIFYICONDATAA tray icon, popup menu, timers, single-instance
 // mutex, and the real extern "stdcall" WndProc (spec §8.5). The compiler PAL
-// (pal.zig / zig_pal.c) is not touched. Prototypes come from the authorized
-// target-neutral std_os_prelude.h (windows.h under _WIN32), which also pulls
-// in shellapi.h for Shell_NotifyIconA.
+// (pal.zig / zig_pal.c) is not touched. The target-neutral std_os_prelude.h
+// supplies the Win32 prototypes; Shell_NotifyIconA is loaded from shell32.dll
+// by name so this PAL never needs <shellapi.h>.
 //
 // Every body that touches Win32 is @isWindows()-guarded. On Linux the false
 // branch returns without referencing any Win32 symbol, so the pure native
@@ -15,7 +15,6 @@
 // workaround.
 
 @cInclude("<std_os_prelude.h>");
-@cInclude("<shellapi.h>");
 
 // window messages and constants (winuser.h / shellapi.h numeric values).
 const WM_NULL: u32 = 0x0000;
@@ -88,7 +87,7 @@ pub const State = struct {
     mutex: *void,
     menu: *void,
     icon: *void,
-    class_name: [32]u8,
+    class_name: [160]u8,
     title: [128]u8,
     nid: NotifyIconDataA,
     tray: bool,
@@ -104,6 +103,8 @@ pub extern "stdcall" fn CreateMutexA(lpMutexAttributes: *void, bInitialOwner: i3
 pub extern "stdcall" fn GetLastError() u32;
 pub extern "stdcall" fn CloseHandle(hObject: *void) i32;
 pub extern "stdcall" fn GetModuleHandleA(lpModuleName: *void) *void;
+pub extern "stdcall" fn LoadLibraryA(lpFileName: [*]const u8) *void;
+pub extern "stdcall" fn GetProcAddress(hModule: *void, lpProcName: [*]const u8) *void;
 
 // win32 (user32): window class + hidden overlapped window + message pump.
 pub extern "stdcall" fn RegisterClassA(lpWndClass: *void) u16;
@@ -128,8 +129,13 @@ pub extern "stdcall" fn TrackPopupMenu(hMenu: *void, uFlags: u32, x: i32, y: i32
 pub extern "stdcall" fn DestroyMenu(hMenu: *void) i32;
 pub extern "stdcall" fn SetTimer(hWnd: *void, nIDEvent: u32, uElapse: u32, lpTimerFunc: *void) u32;
 
-// win32 (shell32): tray icon add/modify/delete.
-pub extern "stdcall" fn Shell_NotifyIconA(dwMessage: u32, lpData: *void) i32;
+// shell32 tray callback. Shell_NotifyIconA is resolved by name at open time:
+// the compiler's stdcall extern map does not cover shellapi.h, and including
+// that header in this target-neutral PAL would break the native fixture.
+const ShellNotifyIconFn = extern "stdcall" fn(dwMessage: u32, lpData: *void) i32;
+var shell32_dll: *void = undefined;
+var shell_notify_fn: ShellNotifyIconFn = undefined;
+var shell_notify_ready: bool = false;
 
 fn nullVoid() *void {
     return @ptrCast(*void, @intToPtr(*void, 0));
@@ -151,6 +157,51 @@ fn copyCstr(s: []const u8, out: []u8) bool {
     return true;
 }
 
+// Deterministic prefix + title identity string. Reject overflow and embedded
+// NULs instead of truncating, so distinct titles cannot collapse to one name.
+fn copyJoinCstr(a: []const u8, b: []const u8, out: []u8) bool {
+    if (a.len + b.len >= out.len) return false;
+    var i: usize = 0;
+    while (i < a.len) : (i += 1) out[i] = a[i];
+    var j: usize = 0;
+    while (j < b.len) : (j += 1) {
+        if (b[j] == 0) return false;
+        out[i] = b[j];
+        i += 1;
+    }
+    out[i] = 0;
+    return true;
+}
+
+fn shellNotifyInit() bool {
+    if (@isWindows()) {
+        if (shell_notify_ready) return true;
+        var dll_name: [16]u8 = undefined;
+        var fn_name: [24]u8 = undefined;
+        if (!copyCstr("shell32.dll", dll_name[0..])) return false;
+        if (!copyCstr("Shell_NotifyIconA", fn_name[0..])) return false;
+        const dll = LoadLibraryA(@ptrCast([*]const u8, &dll_name[0]));
+        if (isNull(dll)) return false;
+        const proc = GetProcAddress(dll, @ptrCast([*]const u8, &fn_name[0]));
+        if (isNull(proc)) return false;
+        shell32_dll = dll;
+        shell_notify_fn = @ptrCast(ShellNotifyIconFn, proc);
+        shell_notify_ready = true;
+        return true;
+    } else {
+        return false;
+    }
+}
+
+fn shellNotify(dwMessage: u32, lpData: *void) i32 {
+    if (@isWindows()) {
+        if (!shell_notify_ready) return 0;
+        return shell_notify_fn(dwMessage, lpData);
+    } else {
+        return 0;
+    }
+}
+
 pub fn setDispatch(owner: *void, f: fn (*void, u32, u32, i32) void) void {
     dispatch_owner = owner;
     dispatch_fn = f;
@@ -170,11 +221,14 @@ pub fn open(title: []const u8) u8 {
         st.tray = false;
         st.opened = false;
 
-        if (!copyCstr("Z98ResidentWnd", st.class_name[0..])) return OPEN_CLASS_FAILED;
+        // Identity rule: window class and mutex name are prefix + title, so
+        // the same title maps to one instance (AlreadyRunning) and different
+        // titles get independent class/mutex/window identities.
+        if (!copyJoinCstr("Z98ResidentWnd_", title, st.class_name[0..])) return OPEN_CLASS_FAILED;
         if (!copyCstr(title, st.title[0..])) return OPEN_WINDOW_FAILED;
 
-        var mb: [32]u8 = undefined;
-        if (!copyCstr("Z98ResidentMutex", mb[0..])) return OPEN_CLASS_FAILED;
+        var mb: [160]u8 = undefined;
+        if (!copyJoinCstr("Z98ResidentMutex_", title, mb[0..])) return OPEN_CLASS_FAILED;
         const mutex = CreateMutexA(nullVoid(), 0, @ptrCast([*]const u8, &mb[0]));
         if (isNull(mutex)) return OPEN_WINDOW_FAILED;
         if (GetLastError() == ERROR_ALREADY_EXISTS) {
@@ -233,7 +287,11 @@ pub fn open(title: []const u8) u8 {
         var ti: usize = 0;
         while (ti < st.nid.szTip.len) : (ti += 1) st.nid.szTip[ti] = 0;
 
-        if (Shell_NotifyIconA(NIM_ADD, @ptrCast(*void, &st.nid)) == 0) {
+        if (!shellNotifyInit()) {
+            close();
+            return OPEN_TRAY_FAILED;
+        }
+        if (shellNotify(NIM_ADD, @ptrCast(*void, &st.nid)) == 0) {
             close();
             return OPEN_TRAY_FAILED;
         }
@@ -289,7 +347,7 @@ pub fn trayTip(text: []const u8) bool {
         if (!st.tray) return false;
         if (!copyCstr(text, st.nid.szTip[0..])) return false;
         st.nid.uFlags = NIF_TIP;
-        return Shell_NotifyIconA(NIM_MODIFY, @ptrCast(*void, &st.nid)) != 0;
+        return shellNotify(NIM_MODIFY, @ptrCast(*void, &st.nid)) != 0;
     } else {
         return false;
     }
@@ -334,7 +392,7 @@ fn showMenu() void {
 fn removeTray() void {
     if (@isWindows()) {
         if (st.tray) {
-            _ = Shell_NotifyIconA(NIM_DELETE, @ptrCast(*void, &st.nid));
+            _ = shellNotify(NIM_DELETE, @ptrCast(*void, &st.nid));
             st.tray = false;
         }
     } else {
