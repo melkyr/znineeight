@@ -979,3 +979,64 @@ classifies only the spec §13 additions (SHELL32/ADVAPI32 DLLs and the listed
 KERNEL32/USER32/WSOCK32 names) as PENDING and fails any other import. Real
 Win98 networking, throughput, file integrity, and the final 9x whitelist are
 **PENDING**; Wine is evidence only.
+
+### 9.11 P5-M2 Task 13 — `z98res` resident tray hub (2026-12-05)
+
+[updated: 2026-12-05 — P5 M2 Task 13]
+
+Task 13 adds `examples/z98/z98res`. The hub owns one hidden `std_resident`
+window/menu/tray and three task slots: clock (30 s retry, then 24 h
+`timeEnsure`), drop (1 s housekeeping plus `WM_SOCKET`), and shot (on-demand
+capture). It consumes the shared `../z98drop/drop.zig` engine and the public
+`writeShot` entry in `../z98shot/main.zig`; there is no second drop or capture
+implementation.
+
+`resident.ini` supplies `[resident] autostart/state_dir`, `[drop] host/port/
+inbox/outbox/max_file_mb/max_conn`, and `[shot] outdir/delay/cursor`.
+`z98time.ini` reuses the M1 `[time]` keys with the spec §9.3 defaults. The app
+calls `std_shell.ensureDir` for `state_dir`, `inbox`, and `outbox`, logs normal
+lifecycle/menu events to `resident.log`, and installs the M1 trap handler for
+`crash.dmp`/`crash.log`; `drop.zig` keeps `drop.state`/`drop.log`.
+
+Tray menu: Show upload URL / QR; Open inbox; Open outbox; Capture screenshot;
+Sync time now; Start with Windows; Exit. `WM_COMMAND` is broadcast to all tasks
+and each task ignores IDs it does not own. Show URL uses `[drop] host` only
+when it is a dotted IPv4 no longer than 15 characters, otherwise
+`std_net.localIp`; the URL is `http://HOST:PORT/?t=TOKEN`. A URL longer than 53
+bytes shows an error and skips the QR. A valid URL writes `qr.bmp` through
+`std_qr`/`std_bmp`, copies it to the clipboard, and shell-opens the BMP.
+
+Lifecycle: per-title resident identity for single instance; `--install` and
+`--uninstall` write/remove `HKCU\...\Run\z98res` with the quoted absolute exe
+path; `--self-test` uses `openTest`, never calls `Shell_NotifyIconA`, ticks the
+three slots 100 times with task work disabled, checks synthetic 53/54
+`qrUrlFits` vectors, and writes a deterministic `qr.bmp`.
+
+Exact focused-tier command:
+
+```sh
+ZIG=/tmp/p5m2_binding_std/zig1_5_clean OUT=/tmp/p5m2_res \
+  sh examples/z98/z98res/tests/tier_res.sh
+```
+
+Observed (2026-12-05):
+
+```text
+dump: rc=0 error_brk=0 panic=0 c=38 no-crt link ok
+XRUNRC=0
+ok   - file: /tmp/p5m2_res/z98res.exe: PE32 executable (console) Intel 80386
+PENDING - Task 14 import whitelist additions
+ok   - --self-test exit 0 (100 ticks, 53/54 qrUrlFits vectors)
+ok   - qr.bmp is a 148x148 1-bit BMP (3022 bytes)
+ok   - self-test wrote no stdout/stderr
+ok   - --install wrote the quoted absolute Run value
+ok   - --uninstall removed the Run value
+== tier_res summary: 8 passed, 0 failed, 6 pending ==
+TIER_RES PASS
+```
+
+The import check fails only on MSVCRT or an unexpected DLL; the spec §13
+whitelist additions remain PENDING until Task 14. Task 14 owns the final exact
+9x import gate. Real Win98 tray/menu, single-instance surfacing, phone QR scan,
+clipboard/shell-open, shutdown flush, Run-key persistence, idle CPU, capture
+pixels, and throughput are **PENDING**; Wine is evidence only.

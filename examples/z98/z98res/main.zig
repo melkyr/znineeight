@@ -1,0 +1,947 @@
+// main.zig -- z98res: resident tray hub for P5-M2 (spec §9.3, plan Task 13).
+//
+// The hub owns one std_resident hidden window/menu/tray and three tasks:
+//   slot 0 clock -- 30 s retry, then 24 h `timeEnsure`
+//   slot 1 drop  -- 1 s housekeeping plus WM_SOCKET async events
+//   slot 2 shot  -- on-demand capture into the configured outbox
+//
+// It consumes the shared drop engine in `../z98drop/drop.zig` and the shared
+// shot writer in `../z98shot/main.zig`. The drop engine owns resident.ini's
+// [drop] section, drop.state, and drop.log; this file owns [resident] and
+// [shot], z98time.ini, resident.log, crash.dmp/crash.log, the tray menu, the
+// URL/QR action, and the Run-key lifecycle.
+//
+// Z98 subset only; direct imports (no std barrel except std).
+
+@cInclude("<std_os_prelude.h>");
+
+const std = @import("std");
+const arena_mod = @import("std_arena.zig");
+const os = @import("std_os.zig");
+const file_mod = @import("std_file.zig");
+const shell = @import("std_shell.zig");
+const net = @import("std_net.zig");
+const qr = @import("std_qr.zig");
+const bmp = @import("std_bmp.zig");
+const parse = @import("std_parse.zig");
+const time = @import("std_time.zig");
+const sync = @import("std_time_sync.zig");
+const resident = @import("std_resident.zig");
+const drop = @import("../z98drop/drop.zig");
+const shot = @import("../z98shot/main.zig");
+
+const TITLE: []const u8 = "z98res";
+const RUN_VALUE: []const u8 = "z98res";
+const INI_NAME: []const u8 = "resident.ini";
+const TIME_INI_NAME: []const u8 = "z98time.ini";
+const LOG_NAME: []const u8 = "resident.log";
+const CRASH_DMP: []const u8 = "crash.dmp";
+const CRASH_LOG: []const u8 = "crash.log";
+const QR_NAME: []const u8 = "qr.bmp";
+const DEFAULT_STATE_DIR: []const u8 = "C:\\Z98";
+const DEFAULT_TIME_STATE: []const u8 = "z98time.st";
+
+const DEFAULT_FLOOR: i64 = 1767225600;
+const DEFAULT_SLACK: i64 = 86400;
+const DEFAULT_TIMEOUT_MS: u32 = 1500;
+
+const CLOCK_RETRY_MS: u32 = 30000;
+const CLOCK_READY_MS: u32 = 86400000;
+const DROP_HOUSEKEEP_MS: u32 = 1000;
+const SELF_TEST_TICKS: usize = 100;
+const QR_MAX_URL: usize = 53;
+const QR_SCALE: usize = 4;
+
+const ID_SHOW: u32 = 101;
+const ID_INBOX: u32 = 102;
+const ID_OUTBOX: u32 = 103;
+const ID_CAPTURE: u32 = 104;
+const ID_SYNC: u32 = 105;
+const ID_AUTOSTART: u32 = 106;
+const ID_EXIT: u32 = 107;
+
+const MB_OK: u32 = 0;
+const MB_ICONERROR: u32 = 0x00000010;
+
+const PATH_BUF: usize = 512;
+const ARENA_BUF: usize = 65536;
+const CRASH_BUF: usize = 4096;
+const MAX_FRAMES: usize = 32;
+const MAX_SERVERS: usize = 4;
+const SERVER_BUF: usize = 128;
+const CELL_BUF: usize = 1369;
+const ROW_BUF: usize = 128;
+
+const EXIT_OK: i32 = 0;
+const EXIT_FAIL: i32 = 1;
+const EXIT_ARGS: i32 = 2;
+
+pub extern "stdcall" fn MessageBoxA(hwnd: *void, text: [*]const u8, caption: [*]const u8, typ: u32) i32;
+
+var g_arena_buf: [ARENA_BUF]u8 = undefined;
+var g_work_arena_buf: [ARENA_BUF]u8 = undefined;
+var g_work_arena: arena_mod.Arena = undefined;
+var g_log_arena_buf: [CRASH_BUF]u8 = undefined;
+var g_crash_buf: [CRASH_BUF]u8 = undefined;
+
+var g_base_buf: [PATH_BUF]u8 = undefined;
+var g_base_len: usize = 0;
+var g_state_dir_buf: [PATH_BUF]u8 = undefined;
+var g_state_dir_len: usize = 0;
+var g_shot_out_buf: [PATH_BUF]u8 = undefined;
+var g_shot_out_len: usize = 0;
+var g_shot_delay: u32 = 0;
+var g_shot_cursor: bool = false;
+var g_autostart: bool = false;
+
+var g_log_path: [PATH_BUF]u8 = undefined;
+var g_log_len: usize = 0;
+var g_crash_dmp: [PATH_BUF]u8 = undefined;
+var g_crash_dmp_len: usize = 0;
+var g_crash_log: [PATH_BUF]u8 = undefined;
+var g_crash_log_len: usize = 0;
+
+var g_servers_buf: [MAX_SERVERS][SERVER_BUF]u8 = undefined;
+var g_servers: [MAX_SERVERS][]const u8 = undefined;
+var g_server_count: usize = 0;
+var g_time_state_buf: [PATH_BUF]u8 = undefined;
+var g_time_state_len: usize = 0;
+var g_time_floor: i64 = DEFAULT_FLOOR;
+var g_time_slack: i64 = DEFAULT_SLACK;
+var g_time_timeout: u32 = DEFAULT_TIMEOUT_MS;
+var g_time_allow: bool = false;
+var g_time_cfg: sync.TimeSyncConfig = undefined;
+
+var g_drop: drop.Drop = undefined;
+var g_drop_active: bool = false;
+var g_hwnd: *void = undefined;
+var g_self_test: bool = false;
+var g_open_status: u8 = 0;
+
+const TASKS = [3]resident.Task{
+    resident.Task{
+        .name = "clock",
+        .init = clockInit,
+        .tick = clockTick,
+        .command = clockCommand,
+        .message = clockMessage,
+        .shutdown = clockShutdown,
+    },
+    resident.Task{
+        .name = "drop",
+        .init = dropInit,
+        .tick = dropTick,
+        .command = dropCommand,
+        .message = dropMessage,
+        .shutdown = dropShutdown,
+    },
+    resident.Task{
+        .name = "shot",
+        .init = shotInit,
+        .tick = shotTick,
+        .command = shotCommand,
+        .message = shotMessage,
+        .shutdown = shotShutdown,
+    },
+};
+
+// --- small helpers ----------------------------------------------------------
+
+fn nullVoid() *void {
+    return @ptrCast(*void, @intToPtr(*void, 0));
+}
+
+fn eq(a: []const u8, b: []const u8) bool {
+    return std.str.eql(a, b);
+}
+
+fn copyTo(dst: []u8, src: []const u8) usize {
+    var n: usize = src.len;
+    if (n > dst.len) n = dst.len;
+    var i: usize = 0;
+    while (i < n) : (i += 1) dst[i] = src[i];
+    return n;
+}
+
+fn joinPath(dir: []const u8, name: []const u8, out: []u8) ?[]const u8 {
+    var sep = false;
+    if (dir.len > 0) {
+        const last = dir[dir.len - 1];
+        if (last != '\\' and last != '/') sep = true;
+    }
+    var need = dir.len + name.len;
+    if (sep) need += 1;
+    if (need > out.len) return null;
+    var at: usize = 0;
+    var i: usize = 0;
+    while (i < dir.len) : (i += 1) {
+        out[at] = dir[i];
+        at += 1;
+    }
+    if (sep) {
+        out[at] = '\\';
+        at += 1;
+    }
+    i = 0;
+    while (i < name.len) : (i += 1) {
+        out[at] = name[i];
+        at += 1;
+    }
+    return out[0..need];
+}
+
+fn appendStr(dst: []u8, at: *usize, s: []const u8) bool {
+    if (at.* + s.len > dst.len) return false;
+    var i: usize = 0;
+    while (i < s.len) : (i += 1) dst[at.* + i] = s[i];
+    at.* += s.len;
+    return true;
+}
+
+fn appendByte(dst: []u8, at: *usize, c: u8) bool {
+    if (at.* >= dst.len) return false;
+    dst[at.*] = c;
+    at.* += 1;
+    return true;
+}
+
+fn isAbsPath(p: []const u8) bool {
+    if (p.len == 0) return false;
+    if (p[0] == '/' or p[0] == '\\') return true;
+    if (p.len >= 2 and p[1] == ':') return true;
+    return false;
+}
+
+fn storePath(value: []const u8, buf: []u8, len: *usize) void {
+    if (value.len == 0) return;
+    if (isAbsPath(value)) {
+        len.* = copyTo(buf, value);
+        return;
+    }
+    var tmp: [PATH_BUF]u8 = undefined;
+    if (joinPath(g_base_buf[0..g_base_len], value, tmp[0..])) |p| {
+        len.* = copyTo(buf, p);
+    }
+}
+
+fn baseSlice() []const u8 {
+    return g_base_buf[0..g_base_len];
+}
+
+fn stateDirSlice() []const u8 {
+    return g_state_dir_buf[0..g_state_dir_len];
+}
+
+fn shotOutSlice() []const u8 {
+    return g_shot_out_buf[0..g_shot_out_len];
+}
+
+// --- logging and crash handling --------------------------------------------
+
+fn setLogPath() void {
+    var tmp: [PATH_BUF]u8 = undefined;
+    if (joinPath(baseSlice(), LOG_NAME, tmp[0..])) |p| {
+        g_log_len = copyTo(g_log_path[0..], p);
+    }
+}
+
+fn setCrashPaths() void {
+    var tmp: [PATH_BUF]u8 = undefined;
+    if (joinPath(baseSlice(), CRASH_DMP, tmp[0..])) |p| {
+        g_crash_dmp_len = copyTo(g_crash_dmp[0..], p);
+    }
+    if (joinPath(baseSlice(), CRASH_LOG, tmp[0..])) |p| {
+        g_crash_log_len = copyTo(g_crash_log[0..], p);
+    }
+}
+
+fn logLine(msg: []const u8) void {
+    if (g_log_len == 0) return;
+    var ar = arena_mod.init(g_log_arena_buf[0..]);
+    var f = file_mod.open(&ar, g_log_path[0..g_log_len], file_mod.Mode.Append) catch return;
+    _ = file_mod.write(&f, msg) catch {
+        file_mod.close(&f);
+        return;
+    };
+    _ = file_mod.write(&f, "\n") catch {};
+    file_mod.flush(&f) catch {};
+    file_mod.close(&f);
+}
+
+fn crashHandler(ctx: *std.debug.TrapContext) void {
+    std.debug.writeCoreDump(ctx, g_crash_dmp[0..g_crash_dmp_len]) catch {};
+    var ar = arena_mod.init(g_crash_buf[0..]);
+    var b = std.buf.init(&ar);
+    std.debug.backtraceLimited(ctx, &b, MAX_FRAMES) catch {};
+    file_mod.writeAll(g_crash_log[0..g_crash_log_len], std.buf.slice(&b)) catch {};
+}
+
+fn showError(text: []const u8) void {
+    var tb: [256]u8 = undefined;
+    var cb: [8]u8 = undefined;
+    if (text.len >= tb.len) return;
+    var i: usize = 0;
+    while (i < text.len) : (i += 1) tb[i] = text[i];
+    tb[text.len] = 0;
+    var cap: []const u8 = "z98res";
+    i = 0;
+    while (i < cap.len) : (i += 1) cb[i] = cap[i];
+    cb[cap.len] = 0;
+    _ = MessageBoxA(g_hwnd, @ptrCast([*]const u8, &tb[0]), @ptrCast([*]const u8, &cb[0]), MB_OK | MB_ICONERROR);
+}
+
+// --- URL / QR ---------------------------------------------------------------
+
+fn isDigit(c: u8) bool {
+    return c >= '0' and c <= '9';
+}
+
+// Dotted IPv4 only, bounded to the 15-byte QR budget; no names, ports, or
+// whitespace. A configured value that fails this check falls back to localIp.
+fn validDottedIp(s: []const u8) bool {
+    if (s.len == 0 or s.len > 15) return false;
+    var dots: u32 = 0;
+    var value: u32 = 0;
+    var digits: usize = 0;
+    var i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        const c = s[i];
+        if (c == '.') {
+            if (digits == 0 or value > 255) return false;
+            dots += 1;
+            value = 0;
+            digits = 0;
+        } else if (isDigit(c)) {
+            value = value * 10 + @intCast(u32, c - '0');
+            digits += 1;
+            if (digits > 3) return false;
+        } else {
+            return false;
+        }
+    }
+    if (digits == 0 or value > 255) return false;
+    return dots == 3;
+}
+
+fn buildUploadUrl(out: []u8) ?[]const u8 {
+    var host_buf: [16]u8 = undefined;
+    var host = drop.hostSlice(&g_drop);
+    if (!validDottedIp(host)) {
+        const ip = net.localIp() catch return null;
+        host = net.formatIp(host_buf[0..], ip);
+    }
+    var p: usize = 0;
+    if (!appendStr(out, &p, "http://")) return null;
+    if (!appendStr(out, &p, host)) return null;
+    if (!appendByte(out, &p, ':')) return null;
+    var nb: [16]u8 = undefined;
+    if (!appendStr(out, &p, parse.utoa64(nb[0..], @intCast(u64, drop.portOf(&g_drop))))) return null;
+    if (!appendStr(out, &p, "/?t=")) return null;
+    if (!appendStr(out, &p, drop.tokenSlice(&g_drop))) return null;
+    return out[0..p];
+}
+
+fn qrPath(out: []u8) ?[]const u8 {
+    return joinPath(baseSlice(), QR_NAME, out);
+}
+
+// 1-bit BMP: QR cells are expanded at QR_SCALE with the standard 4-module quiet
+// zone. `renderCells` returns 1 for a dark module, so the packed bit is inverted
+// to match std_bmp's palette (index 0 black, index 1 white).
+fn writeQrBmp(arena: *arena_mod.Arena, url: []const u8, path: []const u8) bool {
+    var q: qr.QrCode = undefined;
+    qr.encodeBytes(url, &q) catch return false;
+
+    arena_mod.reset(arena);
+    var f = file_mod.open(arena, path, file_mod.Mode.Write) catch return false;
+    var w: bmp.BmpWriter = undefined;
+    w.file = &f;
+
+    const n: usize = @intCast(usize, q.size);
+    const cells: usize = n + 8;
+    const dim: usize = cells * QR_SCALE;
+    const stride_i: i32 = @intCast(i32, ((dim * 1 + 31) / 32) * 4);
+    const stride: usize = @intCast(usize, stride_i);
+
+    var ok = true;
+    bmp.write1BitHeader(&w, @intCast(i32, dim), @intCast(i32, dim)) catch {
+        ok = false;
+    };
+
+    var cellbuf: [CELL_BUF]u8 = undefined;
+    qr.renderCells(&q, cellbuf[0..], cells);
+
+    var row: [ROW_BUF]u8 = undefined;
+    var y: i32 = @intCast(i32, dim) - 1;
+    while (ok and y >= 0) : (y -= 1) {
+        var z: usize = 0;
+        while (z < stride) : (z += 1) row[z] = 0;
+        const cy: usize = @intCast(usize, y) / QR_SCALE;
+        var px: usize = 0;
+        while (px < dim) : (px += 1) {
+            const cx = px / QR_SCALE;
+            if (cellbuf[cy * cells + cx] == 0) {
+                const mask: u32 = @intCast(u32, 1) << @intCast(u32, 7 - (px & 7));
+                row[px >> 3] = row[px >> 3] | @intCast(u8, mask);
+            }
+        }
+        bmp.writeRow(&w, row[0..stride]) catch {
+            ok = false;
+        };
+    }
+    if (ok) {
+        bmp.finish(&w) catch {
+            ok = false;
+        };
+    }
+    file_mod.close(&f);
+    if (!ok) {
+        file_mod.remove(path) catch {};
+        return false;
+    }
+    return true;
+}
+
+fn showUrlQr() void {
+    var url_buf: [160]u8 = undefined;
+    const url = buildUploadUrl(url_buf[0..]) orelse {
+        showError("Upload URL unavailable (local IP lookup failed)");
+        logLine("url unavailable");
+        return;
+    };
+    if (!drop.qrUrlFits(url)) {
+        showError("Upload URL is longer than 53 bytes; QR skipped");
+        logLine("url too long for qr");
+        return;
+    }
+    var path_buf: [PATH_BUF]u8 = undefined;
+    const path = qrPath(path_buf[0..]) orelse {
+        showError("QR path is too long");
+        return;
+    };
+    if (!writeQrBmp(&g_work_arena, url, path)) {
+        showError("QR BMP write failed");
+        logLine("qr write failed");
+        return;
+    }
+    _ = shell.clipboardSetText(url) catch {};
+    shell.shellOpen(path) catch showError("Could not open qr.bmp");
+    logLine("show url/qr");
+}
+
+// --- time -------------------------------------------------------------------
+
+fn setDefaultServers() void {
+    var a: []const u8 = "pool.ntp.org";
+    var b: []const u8 = "time.windows.com";
+    g_servers[0] = a;
+    g_servers[1] = b;
+    g_server_count = 2;
+}
+
+fn setServers(value: []const u8) void {
+    g_server_count = 0;
+    var start: usize = 0;
+    while (start <= value.len and g_server_count < MAX_SERVERS) {
+        var end: usize = start;
+        while (end < value.len and value[end] != ',') : (end += 1) {}
+        const piece = std.str.trim(value[start..end]);
+        if (piece.len > 0) {
+            const slot = g_server_count;
+            g_server_count += 1;
+            const n = copyTo(g_servers_buf[slot][0..], piece);
+            g_servers[slot] = g_servers_buf[slot][0..n];
+        }
+        if (end == value.len) break;
+        start = end + 1;
+    }
+}
+
+fn parseTimeKey(line: []const u8) void {
+    const eq_at = std.str.findChar(line, '=') orelse return;
+    const key = std.str.trim(line[0..eq_at]);
+    const value = std.str.trim(line[eq_at + 1 ..]);
+    if (eq(key, "floor")) {
+        if (parse.parseInt64(value)) |v| g_time_floor = v;
+        return;
+    }
+    if (eq(key, "slack")) {
+        if (parse.parseInt64(value)) |v| g_time_slack = v;
+        return;
+    }
+    if (eq(key, "timeout_ms")) {
+        if (parse.parseUint(value)) |v| g_time_timeout = v;
+        return;
+    }
+    if (eq(key, "servers")) {
+        setServers(value);
+        return;
+    }
+    if (eq(key, "state")) {
+        storePath(value, g_time_state_buf[0..], &g_time_state_len);
+        return;
+    }
+    if (eq(key, "allow_approximate")) {
+        if (std.str.eqIgnoreCase(value, "true") or eq(value, "1")) {
+            g_time_allow = true;
+        } else {
+            g_time_allow = false;
+        }
+        return;
+    }
+}
+
+fn parseTimeBody(body: []const u8) void {
+    var in_time = false;
+    var start: usize = 0;
+    while (start <= body.len) {
+        var end: usize = start;
+        while (end < body.len and body[end] != '\n') : (end += 1) {}
+        const line = std.str.trim(body[start..end]);
+        if (line.len > 0 and line[0] != '#' and line[0] != ';') {
+            if (line[0] == '[') {
+                const close = std.str.findChar(line, ']');
+                if (close) |c| {
+                    const name = std.str.trim(line[1..c]);
+                    in_time = eq(name, "time");
+                } else {
+                    in_time = false;
+                }
+            } else if (in_time) {
+                parseTimeKey(line);
+            }
+        }
+        if (end == body.len) break;
+        start = end + 1;
+    }
+}
+
+fn loadTimeConfig() void {
+    var tmp: [PATH_BUF]u8 = undefined;
+    if (joinPath(baseSlice(), DEFAULT_TIME_STATE, tmp[0..])) |p| {
+        g_time_state_len = copyTo(g_time_state_buf[0..], p);
+    }
+
+    setDefaultServers();
+    g_time_floor = DEFAULT_FLOOR;
+    g_time_slack = DEFAULT_SLACK;
+    g_time_timeout = DEFAULT_TIMEOUT_MS;
+    g_time_allow = false;
+
+    arena_mod.reset(&g_work_arena);
+    if (joinPath(baseSlice(), TIME_INI_NAME, tmp[0..])) |ini| {
+        const body = file_mod.readAll(&g_work_arena, ini) catch "";
+        if (body.len > 0) parseTimeBody(body);
+    }
+    arena_mod.reset(&g_work_arena);
+
+    g_time_cfg = sync.TimeSyncConfig{
+        .floor_unix = g_time_floor,
+        .regress_slack_sec = g_time_slack,
+        .state_path = g_time_state_buf[0..g_time_state_len],
+        .servers = g_servers[0..g_server_count],
+        .timeout_ms = g_time_timeout,
+        .allow_approximate = g_time_allow,
+    };
+}
+
+fn syncNow() bool {
+    var ar = arena_mod.init(g_work_arena_buf[0..]);
+    const st = sync.timeEnsure(&ar, g_time_cfg) catch {
+        logLine("time ensure error");
+        return false;
+    };
+    if (st == .invalid) {
+        logLine("time invalid");
+        return false;
+    }
+    logLine("time ok");
+    return true;
+}
+
+// --- resident.ini -----------------------------------------------------------
+
+fn parseResidentKey(line: []const u8) void {
+    const eq_at = std.str.findChar(line, '=') orelse return;
+    const key = std.str.trim(line[0..eq_at]);
+    const value = std.str.trim(line[eq_at + 1 ..]);
+    if (eq(key, "autostart")) {
+        if (std.str.eqIgnoreCase(value, "true") or eq(value, "1")) {
+            g_autostart = true;
+        } else {
+            g_autostart = false;
+        }
+        return;
+    }
+    if (eq(key, "state_dir")) {
+        storePath(value, g_state_dir_buf[0..], &g_state_dir_len);
+        return;
+    }
+}
+
+fn parseShotKey(line: []const u8) void {
+    const eq_at = std.str.findChar(line, '=') orelse return;
+    const key = std.str.trim(line[0..eq_at]);
+    const value = std.str.trim(line[eq_at + 1 ..]);
+    if (eq(key, "outdir")) {
+        storePath(value, g_shot_out_buf[0..], &g_shot_out_len);
+        return;
+    }
+    if (eq(key, "delay")) {
+        if (parse.parseUint(value)) |v| {
+            if (v <= shot.MAX_DELAY_MS) g_shot_delay = v;
+        }
+        return;
+    }
+    if (eq(key, "cursor")) {
+        if (std.str.eqIgnoreCase(value, "true") or eq(value, "1")) {
+            g_shot_cursor = true;
+        } else {
+            g_shot_cursor = false;
+        }
+        return;
+    }
+}
+
+fn parseResidentBody(body: []const u8) void {
+    var section: u8 = 0;
+    var start: usize = 0;
+    while (start <= body.len) {
+        var end: usize = start;
+        while (end < body.len and body[end] != '\n') : (end += 1) {}
+        const line = std.str.trim(body[start..end]);
+        if (line.len > 0 and line[0] != '#' and line[0] != ';') {
+            if (line[0] == '[') {
+                const close = std.str.findChar(line, ']');
+                if (close) |c| {
+                    const name = std.str.trim(line[1..c]);
+                    section = 0;
+                    if (eq(name, "resident")) section = 1;
+                    if (eq(name, "shot")) section = 3;
+                } else {
+                    section = 0;
+                }
+            } else if (section == 1) {
+                parseResidentKey(line);
+            } else if (section == 3) {
+                parseShotKey(line);
+            }
+        }
+        if (end == body.len) break;
+        start = end + 1;
+    }
+}
+
+fn loadResidentConfig() void {
+    g_autostart = false;
+    g_state_dir_len = copyTo(g_state_dir_buf[0..], DEFAULT_STATE_DIR);
+    g_shot_out_len = copyTo(g_shot_out_buf[0..], shot.DEFAULT_OUTDIR);
+    g_shot_delay = 0;
+    g_shot_cursor = false;
+
+    arena_mod.reset(&g_work_arena);
+    var tmp: [PATH_BUF]u8 = undefined;
+    if (joinPath(baseSlice(), INI_NAME, tmp[0..])) |ini| {
+        const body = file_mod.readAll(&g_work_arena, ini) catch "";
+        if (body.len > 0) parseResidentBody(body);
+    }
+    arena_mod.reset(&g_work_arena);
+}
+
+// --- Run key ----------------------------------------------------------------
+
+fn quotedExePath(out: []u8) ?[]const u8 {
+    var pb: [PATH_BUF]u8 = undefined;
+    const mp = os.modulePath(pb[0..]) orelse return null;
+    if (mp.len + 2 > out.len) return null;
+    out[0] = '"';
+    var i: usize = 0;
+    while (i < mp.len) : (i += 1) out[1 + i] = mp[i];
+    out[mp.len + 1] = '"';
+    return out[0 .. mp.len + 2];
+}
+
+fn installRunKey() bool {
+    var q: [PATH_BUF]u8 = undefined;
+    const cmd = quotedExePath(q[0..]) orelse return false;
+    shell.runKeySet(RUN_VALUE, cmd) catch return false;
+    return true;
+}
+
+fn removeRunKey() bool {
+    shell.runKeyRemove(RUN_VALUE) catch return false;
+    return true;
+}
+
+fn toggleAutostart() void {
+    if (g_autostart) {
+        if (removeRunKey()) {
+            g_autostart = false;
+            logLine("autostart off");
+        } else {
+            showError("Could not remove the Run key");
+        }
+    } else {
+        if (installRunKey()) {
+            g_autostart = true;
+            logLine("autostart on");
+        } else {
+            showError("Could not write the Run key");
+        }
+    }
+}
+
+// --- tasks ------------------------------------------------------------------
+
+fn clockInit(ctx: *resident.Ctx) resident.ResError!void {
+    _ = ctx;
+}
+
+fn clockTick(ctx: *resident.Ctx) void {
+    if (g_self_test) return;
+    const ok = syncNow();
+    const ms: u32 = if (ok) CLOCK_READY_MS else CLOCK_RETRY_MS;
+    _ = resident.timerSet(ctx.r, 0, ms);
+}
+
+fn clockCommand(ctx: *resident.Ctx, id: u32) void {
+    if (id == ID_SHOW) {
+        if (g_self_test) return;
+        showUrlQr();
+    } else if (id == ID_INBOX) {
+        if (g_self_test) return;
+        shell.shellOpen(drop.inboxSlice(&g_drop)) catch showError("Could not open the inbox");
+    } else if (id == ID_OUTBOX) {
+        if (g_self_test) return;
+        shell.shellOpen(drop.outboxSlice(&g_drop)) catch showError("Could not open the outbox");
+    } else if (id == ID_CAPTURE) {
+        if (g_self_test) return;
+        captureNow();
+    } else if (id == ID_SYNC) {
+        if (g_self_test) return;
+        const ok = syncNow();
+        _ = resident.timerSet(ctx.r, 0, if (ok) CLOCK_READY_MS else CLOCK_RETRY_MS);
+    } else if (id == ID_AUTOSTART) {
+        if (g_self_test) return;
+        toggleAutostart();
+    } else if (id == ID_EXIT) {
+        if (g_self_test) return;
+        logLine("exit");
+        resident.close(ctx.r);
+    }
+}
+
+fn clockMessage(ctx: *resident.Ctx, msg: u32, wparam: u32, lparam: i32) void {
+    _ = ctx;
+    _ = msg;
+    _ = wparam;
+    _ = lparam;
+}
+
+fn clockShutdown(ctx: *resident.Ctx) void {
+    _ = ctx;
+}
+
+fn dropInit(ctx: *resident.Ctx) resident.ResError!void {
+    if (g_self_test) return;
+    drop.init(&g_drop, baseSlice(), ctx.hwnd) catch return error.WindowFailed;
+    g_drop_active = true;
+}
+
+fn dropTick(ctx: *resident.Ctx) void {
+    _ = ctx;
+    if (g_self_test) return;
+    drop.tick(&g_drop);
+}
+
+fn dropCommand(ctx: *resident.Ctx, id: u32) void {
+    _ = ctx;
+    _ = id;
+}
+
+fn dropMessage(ctx: *resident.Ctx, msg: u32, wparam: u32, lparam: i32) void {
+    _ = ctx;
+    if (g_self_test) return;
+    if (msg == resident.WM_SOCKET) drop.asyncEvent(&g_drop, wparam, lparam);
+}
+
+fn shutdownDrop() void {
+    if (g_drop_active) {
+        drop.shutdown(&g_drop);
+        g_drop_active = false;
+    }
+}
+
+fn dropShutdown(ctx: *resident.Ctx) void {
+    _ = ctx;
+    shutdownDrop();
+}
+
+fn shotInit(ctx: *resident.Ctx) resident.ResError!void {
+    _ = ctx;
+}
+
+fn shotTick(ctx: *resident.Ctx) void {
+    _ = ctx;
+}
+
+fn shotCommand(ctx: *resident.Ctx, id: u32) void {
+    _ = ctx;
+    _ = id;
+}
+
+fn shotMessage(ctx: *resident.Ctx, msg: u32, wparam: u32, lparam: i32) void {
+    _ = ctx;
+    _ = msg;
+    _ = wparam;
+    _ = lparam;
+}
+
+fn shotShutdown(ctx: *resident.Ctx) void {
+    _ = ctx;
+}
+
+fn captureNow() void {
+    if (g_shot_delay > 0) time.sleepMs(g_shot_delay);
+    var path_buf: [PATH_BUF]u8 = undefined;
+    arena_mod.reset(&g_work_arena);
+    _ = shot.writeShot(&g_work_arena, shotOutSlice(), g_shot_cursor, path_buf[0..]) catch {
+        showError("Capture failed");
+        logLine("capture failed");
+        return;
+    };
+    logLine("capture ok");
+}
+
+// --- lifecycle --------------------------------------------------------------
+
+fn runSelfTest() i32 {
+    g_self_test = true;
+
+    var ctxs: [3]resident.Ctx = undefined;
+    const r = resident.openTest(TASKS[0..], ctxs[0..]);
+    var i: usize = 0;
+    while (i < SELF_TEST_TICKS) : (i += 1) {
+        resident.dispatchMessage(r, resident.WM_TIMER, 0, 0);
+        resident.dispatchMessage(r, resident.WM_TIMER, 1, 0);
+        resident.dispatchMessage(r, resident.WM_TIMER, 2, 0);
+    }
+    resident.dispatchMessage(r, resident.WM_COMMAND, 0xFFFF, 0);
+
+    var a53: [QR_MAX_URL]u8 = undefined;
+    i = 0;
+    while (i < a53.len) : (i += 1) a53[i] = 'A';
+    if (!drop.qrUrlFits(a53[0..])) return EXIT_FAIL;
+
+    var a54: [QR_MAX_URL + 1]u8 = undefined;
+    i = 0;
+    while (i < a54.len) : (i += 1) a54[i] = 'A';
+    if (drop.qrUrlFits(a54[0..])) return EXIT_FAIL;
+
+    var path_buf: [PATH_BUF]u8 = undefined;
+    const path = qrPath(path_buf[0..]) orelse return EXIT_FAIL;
+    if (!writeQrBmp(&g_work_arena, a53[0..], path)) return EXIT_FAIL;
+    return EXIT_OK;
+}
+
+fn usage() void {
+    std.io.write("usage: z98res [--install|--uninstall|--self-test]\n");
+}
+
+fn resolveBase(ar: *arena_mod.Arena) ?[]const u8 {
+    return shell.writableDir(ar) catch return null;
+}
+
+fn openResident() ?*resident.Resident {
+    g_open_status = 0;
+    return resident.open(TITLE, TASKS[0..]) catch |e| {
+        if (e == error.AlreadyRunning) {
+            g_open_status = 1;
+        } else {
+            g_open_status = 2;
+        }
+        return null;
+    };
+}
+
+fn runOpened(r: *resident.Resident) void {
+    g_hwnd = r.hwnd;
+
+    _ = resident.menuAdd(r, ID_SHOW, "Show upload URL / QR");
+    _ = resident.menuAdd(r, ID_INBOX, "Open inbox");
+    _ = resident.menuAdd(r, ID_OUTBOX, "Open outbox");
+    _ = resident.menuAdd(r, ID_CAPTURE, "Capture screenshot");
+    _ = resident.menuAdd(r, ID_SYNC, "Sync time now");
+    _ = resident.menuAdd(r, ID_AUTOSTART, "Start with Windows");
+    _ = resident.menuAdd(r, ID_EXIT, "Exit");
+
+    _ = resident.timerSet(r, 0, CLOCK_RETRY_MS);
+    _ = resident.timerSet(r, 1, DROP_HOUSEKEEP_MS);
+    _ = resident.trayTip(r, "z98res: LAN transfer ready");
+
+    if (g_autostart) _ = installRunKey();
+
+    logLine("start");
+    resident.run(r);
+    shutdownDrop();
+    logLine("stop");
+    resident.close(r);
+    os.exit(EXIT_OK);
+}
+
+fn run() void {
+    shell.ensureDir(stateDirSlice()) catch {
+        logLine("state dir failed");
+        os.exit(EXIT_FAIL);
+    };
+
+    const r_opt = openResident();
+    if (r_opt) |r| {
+        runOpened(r);
+    } else {
+        if (g_open_status == 1) os.exit(EXIT_OK);
+        logLine("resident open failed");
+        os.exit(EXIT_FAIL);
+    }
+}
+
+fn startApp(base: []const u8) void {
+    g_base_len = copyTo(g_base_buf[0..], base);
+    g_work_arena = arena_mod.init(g_work_arena_buf[0..]);
+    setLogPath();
+    setCrashPaths();
+    std.debug.setTrapHandler(crashHandler);
+
+    if (os.argc() >= 2) {
+        const arg = os.argv(1);
+        if (eq(arg, "--install")) {
+            if (installRunKey()) os.exit(EXIT_OK);
+            os.exit(EXIT_FAIL);
+        }
+        if (eq(arg, "--uninstall")) {
+            if (removeRunKey()) os.exit(EXIT_OK);
+            os.exit(EXIT_FAIL);
+        }
+        if (eq(arg, "--self-test")) {
+            os.exit(runSelfTest());
+        }
+        usage();
+        os.exit(EXIT_ARGS);
+    }
+
+    loadResidentConfig();
+    loadTimeConfig();
+    run();
+}
+
+pub fn main(argc: i32, argv: [*][*]u8) void {
+    os.initArgs(argc, argv);
+
+    var ar = arena_mod.init(g_arena_buf[0..]);
+    const base_opt = resolveBase(&ar);
+    if (base_opt) |base| {
+        startApp(base);
+    } else {
+        os.exit(EXIT_FAIL);
+    }
+}
