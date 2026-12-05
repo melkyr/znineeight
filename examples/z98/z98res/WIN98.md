@@ -21,8 +21,9 @@ bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m2_res/z98res.exe 9x
 Expected: `XRUNRC=0` and `IMPORT GATE PASS (9x)` after Task 14 adds the exact
 SHELL32/ADVAPI32 whitelist cases. Before Task 14 the focused tier records the
 expected whitelist additions as `PENDING`, and the binary must still import no
-`MSVCRT.DLL` and no unexpected DLL. Copy `z98res.exe` to an 8.3-safe test
-directory on the Win98 machine.
+`MSVCRT.DLL`, no unexpected DLL, and no non-§13 symbol. Copy `z98res.exe` to an
+8.3-safe test directory on the Win98 machine.
+
 
 ## Files and config
 

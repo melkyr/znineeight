@@ -114,7 +114,10 @@ remove the tray and quit; `WM_DESTROY` posts quit.
 the three task slots 100 times with task work disabled, checks the synthetic
 53/54 `qrUrlFits` vectors, writes a deterministic `qr.bmp`, and exits. It does
 not open the tray, start the listener, set the clock, touch the clipboard, or
-shell-open the BMP.
+shell-open the BMP. Plan Task 13 Step 6 requires the tier to run self-test and
+prove the QR write, so the QR step is the plan-mandated deviation from the
+spec §9.3 "ticks 100 times with no work" wording; the task ticks remain
+work-free.
 
 ## Build and focused tier
 
@@ -129,7 +132,8 @@ runs the Win9x import check, runs `--self-test` under Wine, validates the
 `qr.bmp` header, and exercises `--install`/`--uninstall` against the Run key.
 
 Expected: `TIER_RES PASS`. The final exact §13 import whitelist is Task 14;
-this tier records the expected additions as `PENDING` and fails only on
-MSVCRT or an unexpected DLL. Real Win98 tray/menu, QR scan, clipboard,
-shutdown flush, idle CPU, and capture remain **PENDING** until the operator
-records them. Wine is evidence only, never a hardware PASS.
+this tier records only the exact expected §13 additions as `PENDING` and fails
+MSVCRT, an unexpected DLL, or any other unexpected symbol. Real Win98
+tray/menu, QR scan, clipboard, shutdown flush, idle CPU, and capture remain
+**PENDING** until the operator records them. Wine is evidence only, never a
+hardware PASS.

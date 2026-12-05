@@ -714,9 +714,6 @@ fn clockCommand(ctx: *resident.Ctx, id: u32) void {
     } else if (id == ID_OUTBOX) {
         if (g_self_test) return;
         shell.shellOpen(drop.outboxSlice(&g_drop)) catch showError("Could not open the outbox");
-    } else if (id == ID_CAPTURE) {
-        if (g_self_test) return;
-        captureNow();
     } else if (id == ID_SYNC) {
         if (g_self_test) return;
         const ok = syncNow();
@@ -787,7 +784,8 @@ fn shotTick(ctx: *resident.Ctx) void {
 
 fn shotCommand(ctx: *resident.Ctx, id: u32) void {
     _ = ctx;
-    _ = id;
+    if (g_self_test) return;
+    if (id == ID_CAPTURE) captureNow();
 }
 
 fn shotMessage(ctx: *resident.Ctx, msg: u32, wparam: u32, lparam: i32) void {

@@ -3,8 +3,8 @@
 #
 # Windows-only app gate:
 #   - no-CRT cross-build of $OUT/z98res.exe with the Win9x libraries;
-#   - import check: fail on MSVCRT or an unexpected DLL; Task 14's missing
-#     symbol/DLL whitelist entries are recorded PENDING, never a silent pass;
+#   - import check: fail on MSVCRT, an unexpected DLL, or a non-Task-13 symbol;
+#     only the exact §13 expected additions/ DLLs may be PENDING;
 #   - Wine --self-test: 100 task ticks, the 53/54 qrUrlFits vectors, and a
 #     deterministic qr.bmp write;
 #   - Wine --install / --uninstall around the HKCU Run value.
@@ -105,26 +105,33 @@ else
     if grep -q 'FAIL msvcrt.dll' "$OUT/imports.log"; then
         fail_case "import gate imported MSVCRT (see $OUT/imports.log)"
     else
-        UNEXPECTED_DLL=""
-        while read -r dll; do
+        awk '/^DLL /{dll=$2} /^  FAIL /{print dll " " $2}' \
+            "$OUT/imports.log" >"$OUT/import_fail.txt"
+        UNEXPECTED=""
+        while read -r dll name; do
             [ -n "$dll" ] || continue
-            case "$dll" in
-                SHELL32.DLL|ADVAPI32.DLL) ;;
-                *) UNEXPECTED_DLL="$UNEXPECTED_DLL $dll" ;;
-            esac
-        done <<EOF
-$(awk '/^DLL /{d=$2} /FAIL unknown DLL/{print d}' "$OUT/imports.log")
-EOF
-        if [ -n "$UNEXPECTED_DLL" ]; then
-            fail_case "import gate has unexpected DLLs:$UNEXPECTED_DLL (see $OUT/imports.log)"
-        elif grep -q 'not in .* whitelist' "$OUT/imports.log"; then
-            pending_case "Task 14 import whitelist additions (see $OUT/imports.log)"
+            expected=0
+            if [ "$name" = "unknown" ]; then
+                case "$dll" in
+                    SHELL32.DLL|ADVAPI32.DLL) expected=1 ;;
+                esac
+            else
+                case " $EXPECTED_NEW " in
+                    *" $name "*) expected=1 ;;
+                esac
+            fi
+            if [ "$expected" -eq 0 ]; then
+                UNEXPECTED="$UNEXPECTED $dll:$name"
+            fi
+        done <"$OUT/import_fail.txt"
+        if [ -n "$UNEXPECTED" ] || [ ! -s "$OUT/import_fail.txt" ]; then
+            fail_case "import gate has non-Task-14 failures:$UNEXPECTED (see $OUT/imports.log)"
         else
-            fail_case "import gate failed (see $OUT/imports.log)"
-            sed 's/^/       /' "$OUT/imports.log"
+            pending_case "Task 14 import whitelist additions (see $OUT/imports.log)"
         fi
     fi
 fi
+
 sed 's/^/       /' "$OUT/imports.log"
 
 # --- BMP header helpers ----------------------------------------------------
@@ -242,10 +249,11 @@ else
     fail_case "qr.bmp validation failed"
 fi
 
-if [ ! -s "$CASE/selftest.log" ]; then
-    pass_case "self-test wrote no stdout/stderr"
-else
+if grep -vE 'X connection to .* broken|explicit kill or server shutdown' \
+    "$CASE/selftest.log" | grep -q .; then
     fail_case "self-test wrote to stdout/stderr (see $CASE/selftest.log)"
+else
+    pass_case "self-test wrote no stdout/stderr (Xvfb teardown noise ignored)"
 fi
 
 # --- Run-key install/uninstall --------------------------------------------
@@ -258,8 +266,8 @@ REG_PATH='HKCU\Software\Microsoft\Windows\CurrentVersion\Run'
 INSTALL_RC=$?
 QUERY="$(cd "$CASE" && xvfb-run -a -s "-screen 0 1024x768x24" \
     wine reg query "$REG_PATH" /v z98res 2>&1)"
-if [ "$INSTALL_RC" -eq 0 ] && printf '%s' "$QUERY" | grep -q 'z98res.exe' \
-    && printf '%s' "$QUERY" | grep -q '"'; then
+if [ "$INSTALL_RC" -eq 0 ] && printf '%s' "$QUERY" \
+    | grep -qE 'REG_SZ[[:space:]]+"[A-Za-z]:\\.*z98res\.exe"[[:space:]]*$'; then
     pass_case "--install wrote the quoted absolute Run value"
 else
     fail_case "--install or Run query (rc=$INSTALL_RC; output=${QUERY:-<none>})"

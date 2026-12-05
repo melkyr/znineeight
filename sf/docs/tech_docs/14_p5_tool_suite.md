@@ -1010,7 +1010,10 @@ Lifecycle: per-title resident identity for single instance; `--install` and
 `--uninstall` write/remove `HKCU\...\Run\z98res` with the quoted absolute exe
 path; `--self-test` uses `openTest`, never calls `Shell_NotifyIconA`, ticks the
 three slots 100 times with task work disabled, checks synthetic 53/54
-`qrUrlFits` vectors, and writes a deterministic `qr.bmp`.
+`qrUrlFits` vectors, and writes a deterministic `qr.bmp`. Plan Task 13 Step 6
+requires the tier to run self-test and prove the QR write, so this is the
+plan-mandated deviation from spec §9.3's "ticks 100 times with no work" wording;
+the task ticks themselves remain work-free.
 
 Exact focused-tier command:
 
