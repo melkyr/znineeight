@@ -7,12 +7,12 @@
 #
 # usage: check_win32_bindings.sh [<src_dir>]
 #
-# This gate is pure shell over sf/src/std*.zig. It is deterministic: files are
-# visited in LC_ALL=C order and every failure names the exact symbol/file.
+# This gate is pure shell (bash + awk) over sf/src/std*.zig. It is deterministic:
+# files are visited in LC_ALL=C order and every failure names the exact symbol/file.
 #
 # Checks, in order:
-#   1. each §5 symbol has exactly one owner entry, in its designated module;
-#   2. duplicate `pub extern` declarations keep identical canonical signatures,
+#   1. each §5 symbol has exactly one pinned `pub extern` owner entry;
+#   2. duplicate externs (pub and private) keep identical canonical signatures,
 #      except the §6/§7 frozen local duplicates; any unlisted duplicate fails;
 #   3. CreateWindowExA is exactly the two §15.4 deferred shapes;
 #   4. the §5.1 Shell_NotifyIconA injection is byte-for-byte the frozen string;
@@ -54,6 +54,44 @@ BASE_SYMBOLS="GetTickCount GetStdHandle"
 
 GDI_SYMBOLS="GetDC ReleaseDC CreateCompatibleDC SelectObject BitBlt DeleteDC
 DeleteObject"
+# Frozen §5 canonical signatures: the single pub owner must match exactly.
+declare -A EXPECTED_SIG=(
+  [Shell_NotifyIconA]='stdcall|u32,*void|i32'
+  [ShellExecuteA]='stdcall|*void,[*]const u8,[*]const u8,[*]const u8,[*]const u8,i32|*void'
+  [RegCreateKeyExA]='stdcall|*void,[*]const u8,u32,*void,u32,u32,*void,*void,*u32|i32'
+  [RegSetValueExA]='stdcall|*void,[*]const u8,u32,u32,[*]const u8,u32|i32'
+  [RegOpenKeyExA]='stdcall|*void,[*]const u8,u32,u32,*void|i32'
+  [RegDeleteValueA]='stdcall|*void,[*]const u8|i32'
+  [RegCloseKey]='stdcall|*void|i32'
+  [LoadIconA]='stdcall|*void,*void|*void'
+  [FindWindowA]='stdcall|[*]const u8,[*]const u8|*void'
+  [GetCursorPos]='stdcall|*void|i32'
+  [CreatePopupMenu]='stdcall||*void'
+  [AppendMenuA]='stdcall|*void,u32,u32,[*]const u8|i32'
+  [TrackPopupMenu]='stdcall|*void,u32,i32,i32,i32,*void,*void|i32'
+  [DestroyMenu]='stdcall|*void|i32'
+  [SetTimer]='stdcall|*void,u32,u32,*void|u32'
+  [OpenClipboard]='stdcall|*void|i32'
+  [EmptyClipboard]='stdcall||i32'
+  [SetClipboardData]='stdcall|u32,*void|*void'
+  [GetClipboardData]='stdcall|u32|*void'
+  [CloseClipboard]='stdcall||i32'
+  [GlobalAlloc]='stdcall|u32,u32|*void'
+  [GlobalLock]='stdcall|*void|*void'
+  [GlobalUnlock]='stdcall|*void|i32'
+  [GlobalFree]='stdcall|*void|*void'
+  [GlobalSize]='stdcall|*void|u32'
+  [GetTickCount]='stdcall||u32'
+  [GetStdHandle]='stdcall|i32|*void'
+  [GetDC]='stdcall|*void|*void'
+  [ReleaseDC]='stdcall|*void,*void|i32'
+  [CreateCompatibleDC]='stdcall|*void|*void'
+  [SelectObject]='stdcall|*void,*void|*void'
+  [BitBlt]='stdcall|*void,i32,i32,i32,i32,*void,i32,i32,u32|i32'
+  [DeleteDC]='stdcall|*void|i32'
+  [DeleteObject]='stdcall|*void|i32'
+)
+
 
 # --- §6/§7 frozen local/deferred duplicates --------------------------------
 # These may be declared in more than one PAL, but only with one identical
@@ -94,21 +132,81 @@ canon_signature() {
   printf '%s|%s|%s' "$cc" "$out" "$ret"
 }
 
-# Parse every `pub extern "cc" fn Name(params) ret;` into
-#   <file>\t<name>\t<canonical signature>
-EXTERN_RE='^[[:space:]]*pub[[:space:]]+extern[[:space:]]+"([^"]+)"[[:space:]]+fn[[:space:]]+([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*\((.*)\)[[:space:]]*([^;]+);[[:space:]]*$'
+# Join each extern declaration (single- or multi-line) into one record:
+#   <start-line>\t<joined declaration text>
+# A declaration ends at ';'. An `extern ... fn Name(...) { ... }` definition is
+# skipped at its first '{'. Line comments are stripped so commented forms do not
+# create phantom declarations.
+join_extern_decls() {
+  awk '
+    {
+      line=$0
+      sub(/\/\/.*/, "", line)
+      if (!in_decl) {
+        if (line ~ /(^|[^A-Za-z0-9_])extern([^A-Za-z0-9_]|$)/) {
+          in_decl=1; buf=line; start=NR
+        }
+      } else {
+        buf = buf " " line
+      }
+      if (in_decl) {
+        if (index(buf,"{") > 0) { in_decl=0; buf=""; next }
+        if (index(buf,";") > 0) {
+          print start "\t" buf
+          in_decl=0; buf=""
+        }
+      }
+    }
+  ' "$1"
+}
+
+# Parse every extern declaration (pub or private, single- or multi-line) into
+#   <file>\t<name>\t<canonical signature>\t<pub 0|1>\t<start line>
+# The bare `extern fn` form defaults to cdecl (language spec §7.2).
+EXTERN_CC_RE='(^|[^A-Za-z0-9_])extern[[:space:]]+"([^"]+)"[[:space:]]+fn[[:space:]]+([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*\('
+EXTERN_BARE_RE='(^|[^A-Za-z0-9_])extern[[:space:]]+fn[[:space:]]+([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*\('
+PUB_RE='(^|[^A-Za-z0-9_])pub([^A-Za-z0-9_]|$)'
 for f in "$SRC"/std*.zig; do
   base="$(basename "$f")"
-  while IFS= read -r line; do
-    if [[ "$line" =~ $EXTERN_RE ]]; then
-      cc="${BASH_REMATCH[1]}"
+  while IFS=$'\t' read -r start text; do
+    [ -n "$text" ] || continue
+    if [[ "$text" =~ $EXTERN_CC_RE ]]; then
+      cc="${BASH_REMATCH[2]}"
+      name="${BASH_REMATCH[3]}"
+      matched="${BASH_REMATCH[0]}"
+    elif [[ "$text" =~ $EXTERN_BARE_RE ]]; then
+      cc="c"
       name="${BASH_REMATCH[2]}"
-      params="${BASH_REMATCH[3]}"
-      ret="${BASH_REMATCH[4]}"
-      sig="$(canon_signature "$cc" "$params" "$ret")"
-      printf '%s\t%s\t%s\n' "$base" "$name" "$sig" >> "$DECLS"
+      matched="${BASH_REMATCH[0]}"
+    else
+      continue
     fi
-  done < "$f"
+    prefix="${text%%"$matched"*}"
+    pub=0
+    [[ "$prefix" =~ $PUB_RE ]] && pub=1
+    params_start=$((${#prefix} + ${#matched}))
+    rest="${text:$params_start}"
+    depth=1
+    i=0
+    close=-1
+    n=${#rest}
+    while [ "$i" -lt "$n" ]; do
+      c="${rest:$i:1}"
+      if [ "$c" = "(" ]; then
+        depth=$((depth + 1))
+      elif [ "$c" = ")" ]; then
+        depth=$((depth - 1))
+        if [ "$depth" -eq 0 ]; then close=$i; break; fi
+      fi
+      i=$((i + 1))
+    done
+    [ "$close" -ge 0 ] || continue
+    params="${rest:0:$close}"
+    after="${rest:$((close + 1))}"
+    ret="${after%%;*}"
+    sig="$(canon_signature "$cc" "$params" "$ret")"
+    printf '%s\t%s\t%s\t%s\t%s\n' "$base" "$name" "$sig" "$pub" "$start" >> "$DECLS"
+  done < <(join_extern_decls "$f")
 done
 
 # All declaration rows for a symbol, as "<file>\t<sig>" lines.
@@ -122,6 +220,17 @@ count_for() {
   awk -F'\t' -v n="$want" '$2 == n { c++ } END { print c + 0 }' "$DECLS"
 }
 
+# Owner rows are the `pub extern` declarations only; private externs are local.
+pub_rows_for() {
+  local want="$1"
+  awk -F'\t' -v n="$want" '$2 == n && $4 == 1 { print $1 "\t" $3 }' "$DECLS"
+}
+
+pub_count_for() {
+  local want="$1"
+  awk -F'\t' -v n="$want" '$2 == n && $4 == 1 { c++ } END { print c + 0 }' "$DECLS"
+}
+
 in_list() {
   local needle="$1" item
   for item in $2; do
@@ -132,13 +241,19 @@ in_list() {
 
 # --- Check 1: §5 owner entries ---------------------------------------------
 check_owner() {
-  local file="$1" syms="$2" sym count owner
+  local file="$1" syms="$2" sym total pubcount owner sig want
   for sym in $syms; do
-    count="$(count_for "$sym")"
-    [ "$count" -ge 1 ] || fail "§5 symbol '$sym' has no owner entry"
-    owner="$(rows_for "$sym" | awk -F'\t' -v f="$file" '$1 == f { c++ } END { print c + 0 }')"
-    [ "$owner" -eq 1 ] || fail "§5 symbol '$sym' must be declared once in $file (found $owner there, $count total)"
-    [ "$count" -eq 1 ] || fail "§5 symbol '$sym' is declared in more than one owner module"
+    total="$(count_for "$sym")"
+    [ "$total" -ge 1 ] || fail "§5 symbol '$sym' has no owner entry"
+    pubcount="$(pub_count_for "$sym")"
+    [ "$pubcount" -ge 1 ] || fail "§5 symbol '$sym' has no pub owner entry"
+    owner="$(pub_rows_for "$sym" | awk -F'\t' -v f="$file" '$1 == f { c++ } END { print c + 0 }')"
+    [ "$owner" -eq 1 ] || fail "§5 symbol '$sym' must be declared pub exactly once in $file (found $owner there, $total total, $pubcount pub)"
+    [ "$total" -eq 1 ] || fail "§5 symbol '$sym' must have exactly one declaration (found $total; shared owner is unique)"
+    sig="$(pub_rows_for "$sym" | awk -F'\t' '{ print $2 }')"
+    want="${EXPECTED_SIG[$sym]:-}"
+    [ -n "$want" ] || fail "internal: no pinned signature for §5 symbol '$sym'"
+    [ "$sig" = "$want" ] || fail "§5 symbol '$sym' signature drifted: got '$sig', expected '$want'"
   done
 }
 check_owner "$WIN32_SHELL_FILE" "$SHELL_SYMBOLS"
@@ -146,6 +261,9 @@ check_owner "$WIN32_BASE_FILE" "$BASE_SYMBOLS"
 check_owner "$WIN32_GDI_FILE" "$GDI_SYMBOLS"
 
 # --- Check 2: duplicates keep one canonical signature, or are §6/§7 ---------
+# Check 2 covers every extern declaration (pub and private) so private duplicates
+# such as std_net's __errno_location are not invisible; unique private externs
+# are local, not owners. Check 3 handles the CreateWindowExA named pair.
 # --- Check 3: CreateWindowExA is exactly the two named shapes --------------
 CWEA_RESIDENT='stdcall|u32,[*]const u8,[*]const u8,u32,i32,i32,i32,i32,*void,*void,*void,*void|*void'
 CWEA_VOID='stdcall|u32,*void,*void,u32,i32,i32,i32,i32,*void,*void,*void,*void|*void'
@@ -184,46 +302,68 @@ for name in $names; do
 done
 
 # --- Check 4: §5.1 injection drift -----------------------------------------
-INJECTION='@cInclude("<std_os_prelude.h>\nstruct _NOTIFYICONDATAA;\nZ98_STDCALL int Shell_NotifyIconA(unsigned long, struct _NOTIFYICONDATAA*);");'
+INJECTION_LITERAL='<std_os_prelude.h>\nstruct _NOTIFYICONDATAA;\nZ98_STDCALL int Shell_NotifyIconA(unsigned long, struct _NOTIFYICONDATAA*);'
+INJECTION="@cInclude(\"$INJECTION_LITERAL\");"
 grep -Fxq "$INJECTION" "$SRC/$WIN32_SHELL_FILE" \
   || fail "§5.1 Shell_NotifyIconA injection drifted from the frozen form"
 
+# Collect every @cInclude occurrence, joined across lines so a wrapped call or
+# `const _ = @cInclude(...)` cannot hide. Line comments are stripped first.
+CINCLUDE_RE='@cInclude[[:space:]]*\([[:space:]]*"([^"]*)"[[:space:]]*\)'
+PLAIN_HEADER_RE='^<([^<>]+)>$'
+include_matches() {
+  awk '{ line=$0; sub(/\/\/.*/, "", line); printf "%s ", line }' "$1" \
+    | grep -oE '@cInclude[[:space:]]*\([[:space:]]*"[^"]*"[[:space:]]*\)' || true
+}
+
 # --- Check 5: no new hand-written C prototype ------------------------------
-CINCLUDE_RE='@cInclude\("([^"]*)"\)'
-PLAIN_HEADER_RE='^<[^<>]+>$'
 for f in "$SRC"/std*.zig; do
   base="$(basename "$f")"
-  while IFS= read -r line; do
-    [[ "$line" =~ $CINCLUDE_RE ]] || continue
+  while IFS= read -r incl; do
+    [ -n "$incl" ] || continue
+    [[ "$incl" =~ $CINCLUDE_RE ]] || continue
     lit="${BASH_REMATCH[1]}"
-    if [[ "$lit" =~ $PLAIN_HEADER_RE ]]; then
-      continue
-    fi
-    if [ "$base" = "$WIN32_SHELL_FILE" ] && [[ "$lit" == *Shell_NotifyIconA* ]]; then
-      continue
-    fi
-    if [ "$base" = "std_net.zig" ] && [[ "$lit" == *gethostname* ]]; then
-      continue
-    fi
-    fail "new hand-written C prototype in $base: $line"
-  done < "$f"
+    if [[ "$lit" =~ $PLAIN_HEADER_RE ]]; then continue; fi
+    if [ "$base" = "$WIN32_SHELL_FILE" ] && [ "$lit" = "$INJECTION_LITERAL" ]; then continue; fi
+    if [ "$base" = "std_net.zig" ] && [[ "$lit" == *gethostname* ]]; then continue; fi
+    fail "new hand-written C prototype in $base: $incl"
+  done < <(include_matches "$f")
 done
 
 # --- Check 6: <shellapi.h> only in std_shell_pal.zig -----------------------
-while IFS= read -r hit; do
-  [ -z "$hit" ] && continue
-  base="$(basename "$hit")"
-  [ "$base" = "std_shell_pal.zig" ] || fail "<shellapi.h> appears outside std_shell_pal.zig: $hit"
-done < <(grep -l '@cInclude("<shellapi.h>")' "$SRC"/std*.zig)
+for f in "$SRC"/std*.zig; do
+  base="$(basename "$f")"
+  while IFS= read -r incl; do
+    [ -n "$incl" ] || continue
+    [[ "$incl" =~ $CINCLUDE_RE ]] || continue
+    lit="${BASH_REMATCH[1]}"
+    if [[ "$lit" == *"<shellapi.h>"* ]] && [ "$base" != "std_shell_pal.zig" ]; then
+      fail "<shellapi.h> appears outside std_shell_pal.zig: $base: $incl"
+    fi
+  done < <(include_matches "$f")
+done
 
 # --- Check 7: target-neutral owners require no Windows-only header ---------
-WINDOWS_ONLY_HEADERS="windows.h shellapi.h winreg.h ddraw.h dsound.h mmsystem.h dinput.h"
+# Allow only the frozen shell injection and the neutral std_os_prelude.h.
+# Any other @cInclude in a target-neutral owner fails, regardless of where the
+# call appears (`const _ = @cInclude(...)` included) or which Windows header it
+# names, so a denylist cannot be bypassed with a new Windows header spelling.
+NEUTRAL_HEADERS="std_os_prelude.h"
 for base in "$WIN32_SHELL_FILE" "$WIN32_BASE_FILE"; do
-  for h in $WINDOWS_ONLY_HEADERS; do
-    if grep -E '^[[:space:]]*@cInclude\(' "$SRC/$base" | grep -Fq "<$h>"; then
-      fail "target-neutral owner $base requires Windows-only header <$h>"
+  while IFS= read -r incl; do
+    [ -n "$incl" ] || continue
+    [[ "$incl" =~ $CINCLUDE_RE ]] || continue
+    lit="${BASH_REMATCH[1]}"
+    if [ "$base" = "$WIN32_SHELL_FILE" ] && [ "$lit" = "$INJECTION_LITERAL" ]; then continue; fi
+    if [[ "$lit" =~ $PLAIN_HEADER_RE ]]; then
+      hdr="${BASH_REMATCH[1]}"
+      case " $NEUTRAL_HEADERS " in
+        *" $hdr "*) continue ;;
+      esac
+      fail "target-neutral owner $base requires non-neutral header <$hdr>"
     fi
-  done
+    fail "target-neutral owner $base has non-header @cInclude payload: $incl"
+  done < <(include_matches "$SRC/$base")
 done
 
 # --- Check 8: NO-GO modules and §11 count contract -------------------------
