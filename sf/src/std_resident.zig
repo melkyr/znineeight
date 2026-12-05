@@ -75,50 +75,46 @@ fn dispatchFromPal(owner: *void, msg: u32, wparam: u32, lparam: i32) void {
 }
 
 pub fn open(title: []const u8, tasks: []const Task) ResError!*Resident {
-    if (@isWindows()) {
-        if (tasks.len > MAX_TASKS) return error.WindowFailed;
+    if (tasks.len > MAX_TASKS) return error.WindowFailed;
 
-        g_resident = Resident{
-            .tasks = tasks,
-            .ctxs = g_ctxs[0..tasks.len],
-            .count = tasks.len,
+    g_resident = Resident{
+        .tasks = tasks,
+        .ctxs = g_ctxs[0..tasks.len],
+        .count = tasks.len,
+        .hwnd = nullVoid(),
+        .is_test = false,
+        .running = true,
+        .quitting = false,
+    };
+
+    var i: usize = 0;
+    while (i < tasks.len) : (i += 1) {
+        g_ctxs[i] = Ctx{
+            .r = &g_resident,
+            .index = @intCast(u32, i),
             .hwnd = nullVoid(),
-            .is_test = false,
-            .running = true,
-            .quitting = false,
         };
-
-        var i: usize = 0;
-        while (i < tasks.len) : (i += 1) {
-            g_ctxs[i] = Ctx{
-                .r = &g_resident,
-                .index = @intCast(u32, i),
-                .hwnd = nullVoid(),
-            };
-        }
-
-        pal.setDispatch(@ptrCast(*void, &g_resident), dispatchFromPal);
-
-        const rc = pal.open(title);
-        if (rc == pal.OPEN_BUSY) return error.AlreadyRunning;
-        if (rc == pal.OPEN_CLASS_FAILED) return error.ClassFailed;
-        if (rc == pal.OPEN_WINDOW_FAILED) return error.WindowFailed;
-        if (rc == pal.OPEN_TRAY_FAILED) return error.TrayFailed;
-
-        g_resident.hwnd = pal.windowHandle();
-        i = 0;
-        while (i < tasks.len) : (i += 1) {
-            g_ctxs[i].hwnd = g_resident.hwnd;
-            tasks[i].init(&g_ctxs[i]) catch |e| {
-                pal.close();
-                g_resident.running = false;
-                return e;
-            };
-        }
-        return &g_resident;
-    } else {
-        return error.WindowFailed;
     }
+
+    pal.setDispatch(@ptrCast(*void, &g_resident), dispatchFromPal);
+
+    const rc = pal.open(title);
+    if (rc == pal.OPEN_BUSY) return error.AlreadyRunning;
+    if (rc == pal.OPEN_CLASS_FAILED) return error.ClassFailed;
+    if (rc == pal.OPEN_WINDOW_FAILED) return error.WindowFailed;
+    if (rc == pal.OPEN_TRAY_FAILED) return error.TrayFailed;
+
+    g_resident.hwnd = pal.windowHandle();
+    i = 0;
+    while (i < tasks.len) : (i += 1) {
+        g_ctxs[i].hwnd = g_resident.hwnd;
+        tasks[i].init(&g_ctxs[i]) catch |e| {
+            pal.close();
+            g_resident.running = false;
+            return e;
+        };
+    }
+    return &g_resident;
 }
 
 pub fn openTest(tasks: []const Task, ctxs: []Ctx) *Resident {

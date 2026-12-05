@@ -14,3 +14,4 @@ shutdown 1
 dispatch end
 dispatch destroy
 order ok
+open WindowFailed

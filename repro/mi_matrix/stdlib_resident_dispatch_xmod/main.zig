@@ -9,7 +9,10 @@
 // driven through WM_TIMER (slot 0 tick), WM_COMMAND (every task's command),
 // the synthetic WM_SOCKET message (every task's message), WM_QUERYENDSESSION
 // (every task's shutdown), WM_ENDSESSION, and WM_DESTROY. Event codes are
-// checked against the exact expected order before `order ok` is printed.
+// checked against the exact expected order before `order ok` is printed. The
+// final open("proof") call forces the PAL module to be emitted on Linux and
+// asserts its guarded false branch returns WindowFailed, making the nm proof
+// cover the real PAL translation unit.
 //
 // GREEN (contract): deterministic byte-exact stdout below (RUNRC=0):
 //   init 0
@@ -28,6 +31,7 @@
 //   dispatch end
 //   dispatch destroy
 //   order ok
+//   open WindowFailed
 const resident = @import("std_resident.zig");
 const io = @import("std_io.zig");
 
@@ -127,6 +131,14 @@ fn expectOrder() void {
     }
 }
 
+fn proveOpenFails(tasks: []const resident.Task) bool {
+    _ = resident.open("proof", tasks) catch |e| {
+        if (e == error.WindowFailed) return true;
+        return false;
+    };
+    return false;
+}
+
 pub fn main() void {
     var tasks: [N_TASKS]resident.Task = [N_TASKS]resident.Task{
         resident.Task{
@@ -171,4 +183,7 @@ pub fn main() void {
 
     expectOrder();
     put("order ok\n");
+
+    if (!proveOpenFails(tasks[0..])) @panic("open proof");
+    put("open WindowFailed\n");
 }
