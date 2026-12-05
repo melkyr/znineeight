@@ -25,7 +25,8 @@
 #
 # After the fixtures pass, this wrapper runs scripts/stdlib/run_crosscheck.sh
 # over every scripts/stdlib/ref/<module>/ module (Z98 == C89 ref == .out); any
-# crosscheck failure fails the gate.
+# crosscheck failure fails the gate. Finally it runs the P5-M2 Win32 binding
+# ownership gate (scripts/stdlib/check_win32_bindings.sh).
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -54,6 +55,14 @@ bash "$ROOT/scripts/stdlib/run_crosscheck.sh" "$ZIG1"
 rc=$?
 if [ "$rc" -ne 0 ]; then
   echo "STDLIB GATE FAILED (run_crosscheck rc=$rc)"
+  exit 1
+fi
+
+echo "== Win32 binding ownership gate =="
+bash "$ROOT/scripts/stdlib/check_win32_bindings.sh"
+rc=$?
+if [ "$rc" -ne 0 ]; then
+  echo "STDLIB GATE FAILED (check_win32_bindings rc=$rc)"
   exit 1
 fi
 echo "STDLIB GATE OK"

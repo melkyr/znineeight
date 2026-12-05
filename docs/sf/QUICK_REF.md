@@ -30,29 +30,33 @@ zig0 is retired and the old zig0 cycle (`sf/scripts/build_release.sh`,
 the build path or gate on it. Rebuild from the committed seed with the recipe
 in the next section; that is the only supported path.
 
-### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-05 — seed v159]
+### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-05 — seed v160]
 
 **Seed location + contents:** the committed rotating seeds are
 `release/seed/zig1-seed.tgz` (Linux/gcc canonical fixed point) and
 `release/seed/zig1_seed_w9.zip` (Win9x companion) — both git-tracked;
 provenance + rotation history in `release/seed/CHANGELOG.md`, full recipes +
-current md5s in the archive's `zig1-seed/SEED_README.txt` and the v159 CHANGELOG entry.
+current md5s in the archive's `zig1-seed/SEED_README.txt` and the v160 CHANGELOG entry.
 
-**Current seed: v159** (rotated 2026-12-05 for the M2 bytes-in/bytes-out
-stdlib closeout; packaging base HEAD `6493d798`). Archived binary md5
+**Current seed: v160** (rotated 2026-12-05 for the Task 11 Win32 binding
+ownership closeout; packaging base HEAD `af9f908b`). Archived binary md5
 (= fixed point) `9b0f17fb245692bd4a93bc8008d4ef7c`; archive md5
-`2712d1e64672118fec3cf90536ba0e6f`; Win9x zip md5
-`d07d7029b6bb6faa8cbf96989cbc06d2`; `gen/` 48 `.c` + 49 `.h` (13,103,893
-bytes); `lib/` **85** std `.zig` (`std.zig` + 84 `std_*.zig`; by-path **67** =
-55 public/core + 11 `*_pal` companions + 1 internal `std_rootca_data` data
+`c2be9bde4163a00de7ab53d561fa7fe3`; Win9x zip md5
+`f02aaf7d8475aba1b9525ef73dfb991f`; `gen/` 48 `.c` + 49 `.h` (13,103,893
+bytes); `lib/` **88** std `.zig` (`std.zig` + 87 `std_*.zig`; by-path **70** =
+58 public/core + 11 `*_pal` companions + 1 internal `std_rootca_data` data
 module) plus `lib/manifest.md5` (per-file std attribution pin, manifest md5
-`7f7864d64d9c2d4381ccb5e412f4194e`; includes `std_http1.zig`,
+`ad06343af284a47e4f6a37fb00c5b209`; includes `std_http1.zig`,
 `std_multipart.zig`, `std_path83.zig`, `std_shell.zig`, `std_resident.zig`,
-`std_wsa_async.zig`, and `std_gdi_capture.zig`).
-A rebuild from the committed v159 archive is two-hop
+`std_wsa_async.zig`, `std_gdi_capture.zig`, and the new `std_win32_shell.zig`,
+`std_win32_base.zig`, `std_win32_gdi.zig`).
+A rebuild from the committed v160 archive is two-hop
 **hop1 == hop2 == `9b0f17fb…`**. The compiler source is **`-fsafe`-clean**.
-v159 is the M2 bytes-in/bytes-out stdlib rotation: the compiler is unchanged
-(the fixed point stays `9b0f17fb…`) and the `lib/` payload grows to 85 std files.
+v160 is the Task 11 Win32 binding ownership rotation: the compiler is unchanged
+(the fixed point stays `9b0f17fb…`) and the `lib/` payload grows to 88 std files.
+v159 (now superseded) was the M2 bytes-in/bytes-out stdlib rotation: the
+compiler was unchanged (fixed point stays `9b0f17fb…`) and the `lib/` payload
+grew to 85 std files.
 v158 (now superseded) was the T2-1 `std_sntp` budget-elapsed fix rotation: the
 compiler was unchanged (fixed point stays `9b0f17fb…`) and the 76-file `lib/`
 set was carried forward. v157 (now superseded) was the M1 trusted-base stdlib
@@ -146,14 +150,14 @@ module set — 48 `.c` + 49 `.h`, including `zig_special_types.h`; the emitted
 runtime/support sources are NOT in `gen/`), top-level `c_exit.c`, `runtime/`
 (the emitted 6: `zig_compat.h`, `zig_runtime.h`, `zig_special_types.h`,
 `zig_runtime.c`, `zig_pal.c`, `zig_nocrt.c` — NO `net_prelude.h`), `lib/` (the
-tracked seed archive **v159 carries the full 85 std `.zig`** = `std.zig` plus
-84 `std_*.zig`; `scripts/seed/build_from_seed.sh` and `archive_seed.sh` install
+tracked seed archive **v160 carries the full 88 std `.zig`** = `std.zig` plus
+87 `std_*.zig`; `scripts/seed/build_from_seed.sh` and `archive_seed.sh` install
 the current `sf/src` set into the produced compiler's `lib/` and the archive;
 `archive_seed.sh` packages every current `sf/src/std*.zig` dynamically in
 `LC_ALL=C` sorted order),
 and `SEED_README.txt`.
 
-**Std-module inventory:** the `sf/src` std set is **84** `std_*.zig` + `std.zig`
+**Std-module inventory:** the `sf/src` std set is **87** `std_*.zig` + `std.zig`
 (`std_io`, `std_fmt`, `std_arena`, `std_str`, `std_mem`, `std_math`, `std_debug`,
 `std_net`, `std_async`, `std_audio`, `std_audio_core`, `std_bits`, `std_os`, `std_os_pal`, `std_time`,
 `std_time_pal`, `std_page`, `std_page_pal`, `std_gpa`, `std_pool`, `std_buf`,
@@ -163,11 +167,11 @@ and `SEED_README.txt`.
 `std_map`, `std_sort`, `std_heap`, `std_rle`, `std_rootca`, `std_rootca_data`, `std_base64`, `std_hex`,
 `std_utf8`, `std_http`, `std_http1`, `std_multipart`, `std_rand`, `std_noise`, `std_lz4`, `std_zstd`,
 `std_deflate`, `std_ddraw`, `std_ddraw_pal`, `std_dinput`, `std_dinput_pal`, `std_dsound`, `std_dsound_pal`, `std_num`, `std_path83`, `std_pathfind`, `std_hpa`, `std_physics`, `std_qr`, `std_asn1`, `std_x509`,
-`std_tls`, `std_tls_io`, `std_hpack`, `std_http2`, `std_wireguard`, `std_wsa_async`, `std_tcpip`, `std_gfx`, `std_gfx_pal`, `std_gfx_px`, `std_gfx_px_core`,
+`std_tls`, `std_tls_io`, `std_hpack`, `std_http2`, `std_win32_base`, `std_win32_gdi`, `std_win32_shell`, `std_wireguard`, `std_wsa_async`, `std_tcpip`, `std_gfx`, `std_gfx_pal`, `std_gfx_px`, `std_gfx_px_core`,
 `std_sntp`, `std_state`, `std_time_sync`, `std_shell`, `std_shell_pal`, `std_resident`, `std_resident_pal`, `std_gdi_capture`, `std_fold`, `std_fft`). `std.zig` re-exports
 the core **17** names (`io/fmt/arena/str/mem/math/debug/net/async/bits/os/time/page/gpa/pool/buf/fold`);
 the higher-layer modules (L3-L6) are imported by path, not re-exported.
-`scripts/seed/build_from_seed.sh` installs all 85 into the rebuilt compiler's `lib/`.
+`scripts/seed/build_from_seed.sh` installs all 88 into the rebuilt compiler's `lib/`.
 
 **Phase 3.1 allocators (`std.page`/`std.gpa`/`std.pool`) — scope and limits.**
 `std.page` exposes `posix_mode` = `auto`/`remap`/`protect`/`modern` (POSIX
@@ -793,7 +797,7 @@ to the interpreter, which is not a dynarec PASS claim.
 ### Build P5-M1 tools (z98time, qrtool)
 
 `z98time` is a native matrix entry; `qrtool`'s QR/BMP core is native but the
-app is Windows-only because `--show` imports `std_gfx`. Focused tiers (v159
+app is Windows-only because `--show` imports `std_gfx`. Focused tiers (v160
 seed):
 
 ```bash
