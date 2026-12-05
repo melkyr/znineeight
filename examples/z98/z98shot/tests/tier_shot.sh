@@ -3,7 +3,7 @@
 #
 # Windows-only app gate:
 #   - no-CRT cross-build of $OUT/z98shot.exe with the Win9x libraries;
-#   - the closed-world 9x import gate (Task 12 owns the final whitelist);
+#   - the closed-world 9x import gate;
 #   - Wine/Xvfb 1024x768 runs for the missing-config default, resident.ini,
 #     flags, and reserveUnique collision;
 #   - BMP header parse: 24-bit, bottom-up 1024x768, stride 3072, header 54,
@@ -93,9 +93,8 @@ case "$FILEOUT" in
 esac
 
 # --- Import gate -----------------------------------------------------------
-# The spec §13 whitelist additions are Task 12's file. Until then, record the
-# expected whitelist-only failure as PENDING instead of failing this tier; any
-# MSVCRT or unexpected DLL failure is still fatal here.
+# The spec §13 whitelist is applied by Task 14. Keep the expected-warning
+# fallback; any MSVCRT or unexpected DLL failure is still fatal here.
 echo "== import gate =="
 if bash "$CHECK" "$EXE" 9x >"$OUT/imports.log" 2>&1; then
     pass_case "check_win9x_imports.sh 9x PASS"

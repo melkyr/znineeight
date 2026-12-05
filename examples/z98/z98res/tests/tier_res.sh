@@ -32,8 +32,7 @@ export WINEPREFIX
 export WINEARCH=win32
 export WINEDEBUG="${WINEDEBUG:--all}"
 
-# Spec §13 additions owned by Task 14. Until that whitelist lands, only these
-# symbols (and the new SHELL32/ADVAPI32 DLL cases) may be PENDING here.
+# Spec §13 additions retained as the expected-PENDING fallback.
 EXPECTED_NEW="CreateDirectoryA GetCurrentProcessId GlobalAlloc GlobalFree GlobalLock GlobalUnlock GlobalMemoryStatus GetLastError CreateMutexA GetModuleFileNameA GetModuleHandleA LoadIconA LoadCursorA RegisterClassA CreateWindowExA DefWindowProcA DestroyWindow PostQuitMessage GetMessageA TranslateMessage DispatchMessageA SetForegroundWindow PostMessageA CreatePopupMenu AppendMenuA TrackPopupMenu DestroyMenu SetTimer KillTimer GetClientRect GetSystemMetrics GetDC ReleaseDC FindWindowA DrawIconEx GetWindowLongA SetWindowLongA MessageBoxA GetCursorPos Shell_NotifyIconA ShellExecuteA RegCreateKeyExA RegSetValueExA RegOpenKeyExA RegDeleteValueA RegCloseKey CryptAcquireContextA CryptGenRandom CryptReleaseContext BitBlt CreateCompatibleDC CreateDIBSection DeleteDC DeleteObject SelectObject GdiFlush WSAAsyncSelect gethostname"
 
 PASSES=0
@@ -97,7 +96,7 @@ case "$FILEOUT" in
     *) fail_case "not a PE32 i386 executable: ${FILEOUT:-<none>}" ;;
 esac
 
-# --- Import check (Task 14 additions PENDING) ------------------------------
+# --- Import check ----------------------------------------------------------
 echo "== import check =="
 if bash "$CHECK" "$EXE" 9x >"$OUT/imports.log" 2>&1; then
     pass_case "check_win9x_imports.sh 9x PASS"

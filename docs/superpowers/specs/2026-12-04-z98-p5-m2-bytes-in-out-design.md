@@ -532,7 +532,9 @@ Sync time now; Start with Windows toggle; Exit.
 - `--install` writes the Run key; `--uninstall` removes it; tray toggle uses
   the same policy. The Run value is the quoted absolute exe path.
 - `--self-test` uses `openTest`, skips `Shell_NotifyIconA`, ticks 100 times
-  with no work, and exits.
+  with resident task work disabled, then runs the synthetic 53/54 `qrUrlFits`
+  vectors and writes `qr.bmp` as test evidence, and exits; it does not start
+  the listener, set the clock, touch the clipboard, or shell-open.
 - Crash handler writes `crash.dmp`/`crash.log`; normal logs go to
   `resident.log`, never stdout.
 

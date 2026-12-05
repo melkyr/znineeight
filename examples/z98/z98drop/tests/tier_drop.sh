@@ -3,8 +3,7 @@
 #
 # Windows-only app gate:
 #   - no-CRT cross-build of $OUT/z98drop.exe with the Win9x libraries;
-#   - the closed-world 9x import gate (Task 14 owns the final whitelist, so the
-#     expected Task 14 additions are PENDING here, never a silent pass);
+#   - the closed-world 9x import gate;
 #   - Wine + curl route/auth/upload/traversal/concurrency/list/download smoke.
 #
 # Real Win98 networking, throughput, and hardware file integrity remain
@@ -30,10 +29,8 @@ export WINEPREFIX
 export WINEARCH=win32
 export WINEDEBUG="${WINEDEBUG:--all}"
 
-# Spec §13 import additions. The current gate predates Task 14, so only these
-# names (plus the new SHELL32/ADVAPI32 DLLs) may be PENDING here.
+# Spec §13 import additions retained as the expected-PENDING fallback.
 EXPECTED_NEW="CreateDirectoryA GetCurrentProcessId GlobalAlloc GlobalFree GlobalLock GlobalUnlock GlobalMemoryStatus GetLastError CreateMutexA GetModuleFileNameA GetModuleHandleA LoadIconA LoadCursorA RegisterClassA CreateWindowExA DefWindowProcA DestroyWindow PostQuitMessage GetMessageA TranslateMessage DispatchMessageA SetForegroundWindow PostMessageA CreatePopupMenu AppendMenuA TrackPopupMenu DestroyMenu SetTimer KillTimer GetClientRect GetSystemMetrics GetDC ReleaseDC FindWindowA DrawIconEx GetWindowLongA SetWindowLongA MessageBoxA GetCursorPos Shell_NotifyIconA ShellExecuteA RegCreateKeyExA RegSetValueExA RegOpenKeyExA RegDeleteValueA RegCloseKey CryptAcquireContextA CryptGenRandom CryptReleaseContext BitBlt CreateCompatibleDC CreateDIBSection DeleteDC DeleteObject SelectObject GdiFlush WSAAsyncSelect gethostname"
-
 PASSES=0
 FAILS=0
 PENDINGS=0
