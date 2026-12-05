@@ -916,3 +916,66 @@ Task 12 owns the §13 import-whitelist additions. The current
 unexpected DLL. Task 12 must re-run the exact 9x gate after updating the
 whitelist. Real Win98 pixel content and cursor-on pixels remain **PENDING**;
 Wine/Xvfb geometry is evidence only, never hardware PASS.
+
+### 9.10 P5-M2 Task 12 — `z98drop` and shared drop engine (2026-12-05)
+
+[updated: 2026-12-05 — P5 M2 Task 12]
+
+Task 12 resumes the paused `z98drop` draft on seed v160. `drop.zig` is the
+shared engine Task 13 imports. It implements `GET /`, `GET /shots`,
+`GET /shots/<name>`, and `POST /upload?t=TOKEN`; 4 connections; per-connection
+`PART0.TMP`..`PART3.TMP`; 8 KiB headers / 16 KiB body; 10 s header / 30 s body
+idle / 10 min total; 32 MiB default / 64 MiB hard cap; `Connection: close`;
+and HEAD/Content-Length rules. `pub fn qrUrlFits(url)` returns `url.len <= 53`.
+
+The token is 16 random bytes encoded as 22 Base64url characters.
+`CryptGenRandom` is used when available; the xorshift fallback is seeded from
+`highRes`, `ticksMs`, process id, cursor position, and memory stats. The 22
+byte comparison is a single XOR-accumulator loop with no early exit, and the
+token plus counters persist in `drop.state` through `std_state`.
+
+Two paused-draft defects surfaced under the Wine smoke and were fixed:
+`initConn` never entered `read_headers`, so accepted sockets were selected but
+never read; and `finalizeUpload` required `temp_open` after `part_end` had
+already closed it, so every valid upload became `500`. The draft's local
+`GetCursorPos` declaration was replaced with the Task 11 shared
+`std_win32_shell.GetCursorPos` owner.
+
+Exact focused-tier command:
+
+```sh
+ZIG=/tmp/p5m2_binding_std/zig1_5_clean OUT=/tmp/p5m2_drop \
+  sh examples/z98/z98drop/tests/tier_drop.sh
+```
+
+Observed (2026-12-05):
+
+```text
+dump: rc=0 error_brk=0 panic=0 c=28 no-crt link ok
+XRUNRC=0
+ok   - file: /tmp/p5m2_drop/z98drop.exe: PE32 executable (console) Intel 80386
+PENDING - Task 14 import whitelist additions
+ok   - z98drop listening on port 18644
+ok   - app wrote no stdout/stderr (drop.log only)
+ok   - drop.state token is 22-char Base64url
+ok   - GET / returns the upload form
+ok   - HEAD / has matching Content-Length and no body
+ok   - missing token -> 403
+ok   - one-char token mismatch -> 403
+ok   - multipart upload landed as INBOX/HELLO.TXT
+ok   - path traversal name sanitized inside INBOX
+ok   - 4 concurrent uploads all landed and left no PART*.TMP
+ok   - GET /shots lists SHOT.BMP
+ok   - GET /shots/SHOT.BMP served image/bmp bytes
+ok   - HEAD /shots/SHOT.BMP has matching Content-Length
+ok   - outbox traversal attempt -> 404
+ok   - drop.state up counter = 6
+== tier_drop summary: 18 passed, 0 failed, 4 pending ==
+TIER_DROP PASS
+```
+
+The current `check_win9x_imports.sh` still predates Task 14, so the tier
+classifies only the spec §13 additions (SHELL32/ADVAPI32 DLLs and the listed
+KERNEL32/USER32/WSOCK32 names) as PENDING and fails any other import. Real
+Win98 networking, throughput, file integrity, and the final 9x whitelist are
+**PENDING**; Wine is evidence only.

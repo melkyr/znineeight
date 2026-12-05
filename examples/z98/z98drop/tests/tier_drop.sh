@@ -1,0 +1,377 @@
+#!/bin/sh
+# tier_drop.sh -- focused gate for examples/z98/z98drop (P5-M2 Task 12).
+#
+# Windows-only app gate:
+#   - no-CRT cross-build of $OUT/z98drop.exe with the Win9x libraries;
+#   - the closed-world 9x import gate (Task 14 owns the final whitelist, so the
+#     expected Task 14 additions are PENDING here, never a silent pass);
+#   - Wine + curl route/auth/upload/traversal/concurrency/list/download smoke.
+#
+# Real Win98 networking, throughput, and hardware file integrity remain
+# PENDING; Wine is evidence only, never a hardware PASS.
+#
+# Env: ZIG  seed-built zig1_5_clean (default /tmp/p5m2_std/zig1_5_clean)
+#      OUT  scratch dir (default /tmp/p5m2_drop)
+
+set -u
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+APP_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+ROOT="$(cd "$APP_DIR/../../.." && pwd)"
+ZIG="${ZIG:-/tmp/p5m2_std/zig1_5_clean}"
+OUT="${OUT:-/tmp/p5m2_drop}"
+ENTRY="examples/z98/z98drop/main.zig"
+EXE="$OUT/z98drop.exe"
+CROSS="$ROOT/scripts/win32_cross/cross_nocrt.sh"
+CHECK="$ROOT/scripts/win32_cross/check_win9x_imports.sh"
+WINEPREFIX="${WINEPREFIX:-$OUT/wineprefix}"
+CASE="$OUT/case"
+export WINEPREFIX
+export WINEARCH=win32
+export WINEDEBUG="${WINEDEBUG:--all}"
+
+# Spec §13 import additions. The current gate predates Task 14, so only these
+# names (plus the new SHELL32/ADVAPI32 DLLs) may be PENDING here.
+EXPECTED_NEW="CreateDirectoryA GetCurrentProcessId GlobalAlloc GlobalFree GlobalLock GlobalUnlock GlobalMemoryStatus GetLastError CreateMutexA GetModuleFileNameA GetModuleHandleA LoadIconA LoadCursorA RegisterClassA CreateWindowExA DefWindowProcA DestroyWindow PostQuitMessage GetMessageA TranslateMessage DispatchMessageA SetForegroundWindow PostMessageA CreatePopupMenu AppendMenuA TrackPopupMenu DestroyMenu SetTimer KillTimer GetClientRect GetSystemMetrics GetDC ReleaseDC FindWindowA DrawIconEx GetWindowLongA SetWindowLongA MessageBoxA GetCursorPos Shell_NotifyIconA ShellExecuteA RegCreateKeyExA RegSetValueExA RegOpenKeyExA RegDeleteValueA RegCloseKey CryptAcquireContextA CryptGenRandom CryptReleaseContext BitBlt CreateCompatibleDC CreateDIBSection DeleteDC DeleteObject SelectObject GdiFlush WSAAsyncSelect gethostname"
+
+PASSES=0
+FAILS=0
+PENDINGS=0
+APP_PID=""
+
+pass_case() { echo "ok   - $1"; PASSES=$((PASSES + 1)); }
+fail_case() { echo "FAIL - $1"; FAILS=$((FAILS + 1)); }
+pending_case() { echo "PENDING - $1"; PENDINGS=$((PENDINGS + 1)); }
+
+stop_app() {
+    if [ -n "$APP_PID" ]; then
+        kill "$APP_PID" >/dev/null 2>&1 || true
+        wait "$APP_PID" >/dev/null 2>&1 || true
+        APP_PID=""
+    fi
+    wineserver -k >/dev/null 2>&1 || true
+}
+
+cleanup() {
+    stop_app
+}
+trap cleanup EXIT INT TERM
+
+finish() {
+    stop_app
+    echo
+    echo "== tier_drop summary: $PASSES passed, $FAILS failed, $PENDINGS pending =="
+    if [ "$FAILS" -ne 0 ]; then
+        echo "TIER_DROP FAIL"
+        exit 1
+    fi
+    echo "TIER_DROP PASS"
+    exit 0
+}
+
+if [ ! -x "$ZIG" ]; then
+    echo "FAIL: compiler not found: $ZIG"
+    echo "      build it: bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/p5m2_std"
+    exit 1
+fi
+for tool in i686-w64-mingw32-gcc i686-w64-mingw32-objdump file timeout wine wineserver xvfb-run curl awk grep wc od; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        echo "FAIL: required host tool not found: $tool"
+        exit 1
+    fi
+done
+
+rm -rf "$OUT"
+mkdir -p "$OUT"
+cd "$ROOT" || exit 1
+
+# --- Build the no-CRT Win9x executable -------------------------------------
+echo "== no-CRT cross-build =="
+BUILD_LOG="$OUT/build.log"
+ROOT="$ROOT" DUMP_TARGET=-osw \
+    EXTRA_LIBS="-lwsock32 -luser32 -lshell32 -ladvapi32" \
+    bash "$CROSS" "$ZIG" "$ENTRY" "$OUT/work" "$EXE" >"$BUILD_LOG" 2>&1
+BUILD_RC=$?
+tail -3 "$BUILD_LOG" | sed 's/^/       /'
+if [ "$BUILD_RC" -eq 0 ] && [ -f "$EXE" ]; then
+    pass_case "no-CRT build produced $EXE"
+else
+    fail_case "no-CRT build failed (rc=$BUILD_RC; see $BUILD_LOG)"
+    finish
+fi
+
+FILEOUT="$(file "$EXE" 2>/dev/null)"
+case "$FILEOUT" in
+    *PE32*Intel\ 80386*) pass_case "file: $FILEOUT" ;;
+    *) fail_case "not a PE32 i386 executable: ${FILEOUT:-<none>}" ;;
+esac
+
+# --- Import gate -----------------------------------------------------------
+echo "== import gate =="
+if bash "$CHECK" "$EXE" 9x >"$OUT/imports.log" 2>&1; then
+    pass_case "check_win9x_imports.sh 9x PASS"
+else
+    if grep -q 'FAIL msvcrt.dll' "$OUT/imports.log"; then
+        fail_case "import gate imported MSVCRT (see $OUT/imports.log)"
+    else
+        awk '/^DLL /{dll=$2} /^  FAIL /{print dll " " $2}' \
+            "$OUT/imports.log" >"$OUT/import_fail.txt"
+        UNEXPECTED=""
+        while read -r dll name; do
+            [ -n "$dll" ] || continue
+            expected=0
+            if [ "$name" = "unknown" ]; then
+                case "$dll" in
+                    SHELL32.DLL|ADVAPI32.DLL) expected=1 ;;
+                esac
+            else
+                case " $EXPECTED_NEW " in
+                    *" $name "*) expected=1 ;;
+                esac
+            fi
+            if [ "$expected" -eq 0 ]; then
+                UNEXPECTED="$UNEXPECTED $dll:$name"
+            fi
+        done <"$OUT/import_fail.txt"
+        if [ -n "$UNEXPECTED" ] || [ ! -s "$OUT/import_fail.txt" ]; then
+            fail_case "import gate has non-Task-14 failures:$UNEXPECTED (see $OUT/imports.log)"
+        else
+            pending_case "Task 14 import whitelist additions (see $OUT/imports.log)"
+        fi
+    fi
+fi
+sed 's/^/       /' "$OUT/imports.log"
+
+# --- Wine/Xvfb setup -------------------------------------------------------
+echo "== Wine/Xvfb setup =="
+if xvfb-run -a wineboot -i >"$OUT/wineboot.log" 2>&1; then
+    pass_case "Wine prefix initialized"
+else
+    fail_case "wineboot failed (see $OUT/wineboot.log)"
+    finish
+fi
+
+# Start the foreground app on a free-ish port; retry a few neighbours if bind
+# failed. The app writes drop.state and the listen log before we probe.
+start_app() {
+    PORT_TRY=$1
+    rm -rf "$CASE"
+    mkdir -p "$CASE"
+    cp "$EXE" "$CASE/z98drop.exe"
+    cat >"$CASE/resident.ini" <<EOF
+[drop]
+host=
+port=$PORT_TRY
+inbox=INBOX
+outbox=OUTBOX
+max_file_mb=32
+max_conn=4
+EOF
+    ( cd "$CASE" && exec xvfb-run -a wine z98drop.exe >"$CASE/run.log" 2>&1 ) &
+    APP_PID=$!
+    n=0
+    while [ "$n" -lt 60 ]; do
+        if [ -f "$CASE/drop.state" ] && grep -q '^listen$' "$CASE/drop.log" 2>/dev/null; then
+            return 0
+        fi
+        if ! kill -0 "$APP_PID" >/dev/null 2>&1; then
+            return 1
+        fi
+        sleep 0.5
+        n=$((n + 1))
+    done
+    return 1
+}
+
+echo "== start z98drop =="
+BASE_PORT=$((18000 + ($$ % 1000)))
+STARTED=0
+TRY=0
+while [ "$TRY" -lt 5 ]; do
+    PORT=$((BASE_PORT + TRY))
+    if start_app "$PORT"; then
+        STARTED=1
+        break
+    fi
+    stop_app
+    TRY=$((TRY + 1))
+done
+if [ "$STARTED" -ne 1 ]; then
+    fail_case "z98drop did not listen (see $CASE/drop.log and $CASE/run.log)"
+    finish
+fi
+pass_case "z98drop listening on port $PORT"
+
+if [ ! -s "$CASE/run.log" ]; then
+    pass_case "app wrote no stdout/stderr (drop.log only)"
+else
+    fail_case "app wrote to stdout/stderr (see $CASE/run.log)"
+fi
+
+TOKEN="$(sed -n 's/^token=//p' "$CASE/drop.state" | head -1)"
+if [ "${#TOKEN}" -eq 22 ] && printf '%s' "$TOKEN" | grep -Eq '^[A-Za-z0-9_-]{22}$'; then
+    pass_case "drop.state token is 22-char Base64url ($TOKEN)"
+else
+    fail_case "bad token in drop.state: '${TOKEN}'"
+    finish
+fi
+BASE_URL="http://127.0.0.1:$PORT"
+
+# --- Route/auth checks -----------------------------------------------------
+echo "== routes and token =="
+CODE="$(curl --max-time 10 -sS -o "$CASE/form.html" -w '%{http_code}' "$BASE_URL/?t=$TOKEN")"
+if [ "$CODE" = "200" ] && grep -q "/upload?t=$TOKEN" "$CASE/form.html"; then
+    pass_case "GET / returns the upload form"
+else
+    fail_case "GET / (code=$CODE)"
+fi
+
+HEAD_HDR="$CASE/head.h"
+CODE="$(curl --max-time 10 -sS -I -o "$HEAD_HDR" -w '%{http_code}' "$BASE_URL/?t=$TOKEN")"
+HEAD_CL="$(awk 'tolower($1)=="content-length:"{print $2}' "$HEAD_HDR" | tr -d '\r' | tail -1)"
+if [ "$CODE" = "200" ] && [ "$HEAD_CL" = "$(wc -c <"$CASE/form.html" | tr -d ' ')" ]; then
+    pass_case "HEAD / has matching Content-Length and no body"
+else
+    fail_case "HEAD / (code=$CODE content-length=${HEAD_CL:-<none>})"
+fi
+
+CODE="$(curl --max-time 10 -sS -o "$CASE/missing.txt" -w '%{http_code}' "$BASE_URL/")"
+if [ "$CODE" = "403" ]; then
+    pass_case "missing token -> 403"
+else
+    fail_case "missing token (code=$CODE, want 403)"
+fi
+
+FIRST="$(printf '%s' "$TOKEN" | cut -c1)"
+REST="$(printf '%s' "$TOKEN" | cut -c2-)"
+case "$FIRST" in
+    A) ALT="B" ;;
+    *) ALT="A" ;;
+esac
+MISMATCH="$ALT$REST"
+CODE="$(curl --max-time 10 -sS -o "$CASE/mismatch.txt" -w '%{http_code}' "$BASE_URL/?t=$MISMATCH")"
+if [ "$CODE" = "403" ]; then
+    pass_case "one-char token mismatch -> 403"
+else
+    fail_case "token mismatch (code=$CODE, want 403)"
+fi
+
+# --- Multipart upload + traversal -----------------------------------------
+echo "== upload =="
+printf 'drop-upload\n' >"$CASE/up.txt"
+CODE="$(curl --max-time 15 -sS -o "$CASE/up.status" -w '%{http_code}' \
+    -F "file=@$CASE/up.txt;filename=HELLO.TXT" "$BASE_URL/upload?t=$TOKEN")"
+if [ "$CODE" = "200" ] && cmp -s "$CASE/up.txt" "$CASE/INBOX/HELLO.TXT"; then
+    pass_case "multipart upload landed as INBOX/HELLO.TXT"
+else
+    fail_case "multipart upload (code=$CODE)"
+fi
+
+printf 'traversal-payload\n' >"$CASE/trav.txt"
+CODE="$(curl --max-time 15 -sS -o "$CASE/trav.status" -w '%{http_code}' \
+    -F "file=@$CASE/trav.txt;filename=../../EVIL.TXT" "$BASE_URL/upload?t=$TOKEN")"
+if [ "$CODE" = "200" ] && [ -f "$CASE/INBOX/EVIL.TXT" ] \
+    && [ ! -e "$CASE/EVIL.TXT" ] && [ ! -e "$OUT/EVIL.TXT" ] \
+    && cmp -s "$CASE/trav.txt" "$CASE/INBOX/EVIL.TXT"; then
+    pass_case "path traversal name sanitized inside INBOX"
+else
+    fail_case "path traversal attempt (code=$CODE; see $CASE/INBOX)"
+fi
+
+# --- Concurrent uploads ----------------------------------------------------
+echo "== concurrent uploads =="
+PIDS=""
+i=1
+while [ "$i" -le 4 ]; do
+    printf 'concurrent-%s\n' "$i" >"$CASE/c$i.txt"
+    ( curl --max-time 20 -sS -o /dev/null -w '%{http_code}' \
+        -F "file=@$CASE/c$i.txt;filename=CONC$i.TXT" \
+        "$BASE_URL/upload?t=$TOKEN" >"$CASE/code$i.txt" ) &
+    PIDS="$PIDS $!"
+    i=$((i + 1))
+done
+for p in $PIDS; do
+    wait "$p" || true
+done
+CONC_OK=1
+i=1
+while [ "$i" -le 4 ]; do
+    if [ "$(cat "$CASE/code$i.txt" 2>/dev/null)" != "200" ] \
+        || ! cmp -s "$CASE/c$i.txt" "$CASE/INBOX/CONC$i.TXT"; then
+        CONC_OK=0
+    fi
+    i=$((i + 1))
+done
+if [ "$CONC_OK" -eq 1 ] && ! find "$CASE/INBOX" -name 'PART*.TMP' -print | grep -q .; then
+    pass_case "4 concurrent uploads all landed and left no PART*.TMP"
+else
+    fail_case "concurrent uploads (see $CASE/INBOX)"
+fi
+
+# --- Outbox list/download --------------------------------------------------
+echo "== outbox list/download =="
+{
+    printf 'BM'
+    printf '\072\000\000\000'
+    printf '\000\000\000\000'
+    printf '\066\000\000\000'
+    printf '\050\000\000\000'
+    printf '\001\000\000\000'
+    printf '\001\000\000\000'
+    printf '\001\000'
+    printf '\030\000'
+    printf '\000\000\000\000'
+    printf '\004\000\000\000'
+    printf '\000\000\000\000'
+    printf '\000\000\000\000'
+    printf '\000\000\000\000'
+    printf '\000\000\000\000'
+    printf '\000\000\000\000'
+} >"$CASE/OUTBOX/SHOT.BMP"
+
+CODE="$(curl --max-time 10 -sS -o "$CASE/list.html" -w '%{http_code}' \
+    "$BASE_URL/shots?t=$TOKEN")"
+if [ "$CODE" = "200" ] && grep -q 'SHOT.BMP' "$CASE/list.html"; then
+    pass_case "GET /shots lists SHOT.BMP"
+else
+    fail_case "GET /shots (code=$CODE)"
+fi
+
+CODE="$(curl --max-time 10 -sS -o "$CASE/got.bmp" -D "$CASE/got.h" -w '%{http_code}' \
+    "$BASE_URL/shots/SHOT.BMP?t=$TOKEN")"
+if [ "$CODE" = "200" ] && cmp -s "$CASE/OUTBOX/SHOT.BMP" "$CASE/got.bmp" \
+    && grep -qi '^Content-Type: image/bmp' "$CASE/got.h"; then
+    pass_case "GET /shots/SHOT.BMP served image/bmp bytes"
+else
+    fail_case "GET /shots/SHOT.BMP (code=$CODE)"
+fi
+
+CODE="$(curl --max-time 10 -sS -I -o "$CASE/shothead.h" -w '%{http_code}' \
+    "$BASE_URL/shots/SHOT.BMP?t=$TOKEN")"
+SHOT_CL="$(awk 'tolower($1)=="content-length:"{print $2}' "$CASE/shothead.h" | tr -d '\r' | tail -1)"
+if [ "$CODE" = "200" ] && [ "$SHOT_CL" = "$(wc -c <"$CASE/OUTBOX/SHOT.BMP" | tr -d ' ')" ]; then
+    pass_case "HEAD /shots/SHOT.BMP has matching Content-Length"
+else
+    fail_case "HEAD /shots/SHOT.BMP (code=$CODE content-length=${SHOT_CL:-<none>})"
+fi
+
+CODE="$(curl --max-time 10 -sS --path-as-is -o /dev/null -w '%{http_code}' \
+    "$BASE_URL/shots/../../WINDOWS/WIN.INI?t=$TOKEN")"
+if [ "$CODE" = "404" ]; then
+    pass_case "outbox traversal attempt -> 404"
+else
+    fail_case "outbox traversal attempt (code=$CODE, want 404)"
+fi
+
+# --- Final state -----------------------------------------------------------
+if grep -q '^up=6$' "$CASE/drop.state"; then
+    pass_case "drop.state up counter = 6"
+else
+    fail_case "drop.state up counter wrong: $(grep '^up=' "$CASE/drop.state" || true)"
+fi
+
+pending_case "Win98 hardware upload/download integrity and throughput"
+pending_case "Win98 real-network token/auth behavior"
+pending_case "Win98 import whitelist confirmation after Task 14"
+
+finish
