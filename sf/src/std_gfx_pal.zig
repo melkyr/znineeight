@@ -25,6 +25,15 @@ const io = @import("std_io.zig");
 
 @cInclude("<windows.h>");
 @cInclude("<ddraw.h>");
+// The shared std_win32_shell owner's injected prototype begins with the
+// target-neutral std_os_prelude.h. Keep that header in this TU/dump as well so
+// gfx-only Windows builds (no std_shell_pal) can resolve it. Include it after
+// windows.h so gfx keeps its non-lean shellapi-pulling header behavior.
+@cInclude("<std_os_prelude.h>");
+
+const win32_base = @import("std_win32_base.zig");
+const win32_gdi = @import("std_win32_gdi.zig");
+const win32_shell = @import("std_win32_shell.zig");
 
 // --- constants (winuser.h / wingdi.h / ddraw.h numeric values) --------------
 const WS_OVERLAPPEDWINDOW: u32 = 0x00CF0000;
@@ -567,6 +576,33 @@ fn surfaceVtbl(p: *void) *const Surface7Vtbl {
 // exe imports no DDRAW.DLL (the Win9x build scripts ship no ddraw import lib).
 const DirectDrawCreateFn = extern "stdcall" fn(lpGuid: *void, out: **void, outer: *void) u32;
 const GetDIBitsFn = extern "stdcall" fn(dc: *void, bmp: *void, start: u32, lines: u32, bits: *void, bmi: *void, usage: u32) i32;
+
+// Shared declaration owners (P5-M2 Task 11): the gfx-only Win32 symbols stay
+// local below; GetTickCount/GetStdHandle come from std_win32_base, the seven
+// DC/object/blit calls from std_win32_gdi, and the clipboard family from
+// std_win32_shell. These aliases keep the original names and emit no duplicate
+// extern declarations (§2.4).
+pub const GetTickCount = win32_base.GetTickCount;
+pub const GetStdHandle = win32_base.GetStdHandle;
+pub const GetDC = win32_gdi.GetDC;
+pub const ReleaseDC = win32_gdi.ReleaseDC;
+pub const CreateCompatibleDC = win32_gdi.CreateCompatibleDC;
+pub const SelectObject = win32_gdi.SelectObject;
+pub const BitBlt = win32_gdi.BitBlt;
+pub const DeleteDC = win32_gdi.DeleteDC;
+pub const DeleteObject = win32_gdi.DeleteObject;
+pub const OpenClipboard = win32_shell.OpenClipboard;
+pub const EmptyClipboard = win32_shell.EmptyClipboard;
+pub const CloseClipboard = win32_shell.CloseClipboard;
+pub const SetClipboardData = win32_shell.SetClipboardData;
+pub const GetClipboardData = win32_shell.GetClipboardData;
+pub const GlobalAlloc = win32_shell.GlobalAlloc;
+pub const GlobalLock = win32_shell.GlobalLock;
+pub const GlobalUnlock = win32_shell.GlobalUnlock;
+pub const GlobalFree = win32_shell.GlobalFree;
+pub const GlobalSize = win32_shell.GlobalSize;
+
+// gfx-only Win32 declarations (unique owner, §9).
 pub extern "stdcall" fn GetModuleHandleA(name: *void) *void;
 pub extern "stdcall" fn LoadLibraryA(name: [*]const u8) *void;
 pub extern "stdcall" fn GetProcAddress(mod: *void, name: [*]const u8) *void;
@@ -580,7 +616,6 @@ pub extern "stdcall" fn ShowWindow(hwnd: *void, cmd: i32) i32;
 pub extern "stdcall" fn UpdateWindow(hwnd: *void) i32;
 pub extern "stdcall" fn SetForegroundWindow(hwnd: *void) i32;
 pub extern "stdcall" fn GetForegroundWindow() *void;
-pub extern "stdcall" fn GetTickCount() u32;
 pub extern "stdcall" fn SetWindowTextA(hwnd: *void, s: [*]const u8) i32;
 pub extern "stdcall" fn DestroyWindow(hwnd: *void) i32;
 pub extern "stdcall" fn UnregisterClassA(name: [*]const u8, inst: *void) i32;
@@ -600,38 +635,20 @@ pub extern "stdcall" fn ClientToScreen(hwnd: *void, pt: *void) i32;
 pub extern "stdcall" fn AdjustWindowRect(rc: *void, style: u32, menu: i32) i32;
 pub extern "stdcall" fn SetWindowPos(hwnd: *void, after: *void, x: i32, y: i32, w: i32, h: i32, flags: u32) i32;
 pub extern "stdcall" fn SetWindowLongA(hwnd: *void, index: i32, value: i32) i32;
-pub extern "stdcall" fn GetDC(hwnd: *void) *void;
-pub extern "stdcall" fn ReleaseDC(hwnd: *void, hdc: *void) i32;
 pub extern "stdcall" fn GetDeviceCaps(hdc: *void, index: i32) i32;
 pub extern "stdcall" fn GetEnvironmentVariableA(name: [*]const u8, buf: [*]u8, size: u32) u32;
-pub extern "stdcall" fn GetStdHandle(kind: i32) *void;
 pub extern "stdcall" fn MessageBoxA(hwnd: *void, text: [*]const u8, cap: [*]const u8, typ: u32) i32;
 pub extern "stdcall" fn FillRect(hdc: *void, rc: *const void, brush: *void) i32;
 pub extern "stdcall" fn CreateSolidBrush(color: u32) *void;
-pub extern "stdcall" fn DeleteObject(obj: *void) i32;
 pub extern "stdcall" fn GetStockObject(kind: i32) *void;
-pub extern "stdcall" fn SelectObject(hdc: *void, obj: *void) *void;
 pub extern "stdcall" fn SetBkMode(hdc: *void, mode: i32) i32;
 pub extern "stdcall" fn SetTextColor(hdc: *void, color: u32) u32;
 pub extern "stdcall" fn GetTextMetricsA(hdc: *void, tm: *void) i32;
 pub extern "stdcall" fn TextOutA(hdc: *void, x: i32, y: i32, s: [*]const u8, len: i32) i32;
-pub extern "stdcall" fn CreateCompatibleDC(hdc: *void) *void;
 pub extern "stdcall" fn CreateCompatibleBitmap(hdc: *void, w: i32, h: i32) *void;
 pub extern "stdcall" fn CreateBitmap(w: i32, h: i32, planes: u32, bits: u32, data: *void) *void;
-pub extern "stdcall" fn BitBlt(dest: *void, x: i32, y: i32, w: i32, h: i32, src: *void, sx: i32, sy: i32, rop: u32) i32;
 pub extern "stdcall" fn StretchDIBits(dc: *void, x_dst: i32, y_dst: i32, w_dst: i32, h_dst: i32, x_src: i32, y_src: i32, w_src: i32, h_src: i32, bits: *void, bmi: *void, usage: u32, rop: u32) i32;
 pub extern "stdcall" fn SetDIBitsToDevice(dc: *void, x_dst: i32, y_dst: i32, w_dst: u32, h_dst: u32, x_src: i32, y_src: i32, start_scan: u32, scan_lines: u32, bits: *void, bmi: *void, usage: u32) i32;
-pub extern "stdcall" fn DeleteDC(dc: *void) i32;
-pub extern "stdcall" fn OpenClipboard(hwnd: *void) i32;
-pub extern "stdcall" fn EmptyClipboard() i32;
-pub extern "stdcall" fn CloseClipboard() i32;
-pub extern "stdcall" fn SetClipboardData(fmt: u32, data: *void) *void;
-pub extern "stdcall" fn GetClipboardData(fmt: u32) *void;
-pub extern "stdcall" fn GlobalAlloc(flags: u32, bytes: u32) *void;
-pub extern "stdcall" fn GlobalLock(mem: *void) *void;
-pub extern "stdcall" fn GlobalUnlock(mem: *void) i32;
-pub extern "stdcall" fn GlobalFree(mem: *void) *void;
-pub extern "stdcall" fn GlobalSize(mem: *void) u32;
 
 // The window registers DefWindowProcA directly; there is no stdcall WndProc
 // shim. Resize/close state is polled from GetClientRect/IsWindow below.

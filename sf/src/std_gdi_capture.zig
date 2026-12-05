@@ -19,6 +19,8 @@ const std = @import("std");
 
 @cInclude("<windows.h>");
 
+const win32_gdi = @import("std_win32_gdi.zig");
+
 pub const CapError = error{ ScreenFailed, TooLarge, DibFailed, BltFailed, CursorFailed };
 
 pub const Capture = struct {
@@ -63,16 +65,19 @@ const BitmapInfoHeader = struct {
 
 const GetCursorInfoFn = extern "stdcall" fn(info: *CursorInfo) i32;
 
+// The seven GDI DC/object/blit calls shared with std_gfx_pal come from the
+// std_win32_gdi owner; the capture-only Win32 declarations stay local (§9).
+pub const GetDC = win32_gdi.GetDC;
+pub const ReleaseDC = win32_gdi.ReleaseDC;
+pub const CreateCompatibleDC = win32_gdi.CreateCompatibleDC;
+pub const SelectObject = win32_gdi.SelectObject;
+pub const BitBlt = win32_gdi.BitBlt;
+pub const DeleteDC = win32_gdi.DeleteDC;
+pub const DeleteObject = win32_gdi.DeleteObject;
+
 pub extern "stdcall" fn GetSystemMetrics(index: i32) i32;
-pub extern "stdcall" fn GetDC(hwnd: *void) *void;
-pub extern "stdcall" fn ReleaseDC(hwnd: *void, dc: *void) i32;
-pub extern "stdcall" fn CreateCompatibleDC(hdc: *void) *void;
 pub extern "stdcall" fn CreateDIBSection(dc: *void, bmi: *void, usage: u32, bits: **void, section: *void, offset: u32) *void;
-pub extern "stdcall" fn SelectObject(hdc: *void, obj: *void) *void;
-pub extern "stdcall" fn BitBlt(dest: *void, x: i32, y: i32, w: i32, h: i32, src: *void, sx: i32, sy: i32, rop: u32) i32;
 pub extern "stdcall" fn GdiFlush() i32;
-pub extern "stdcall" fn DeleteDC(dc: *void) i32;
-pub extern "stdcall" fn DeleteObject(obj: *void) i32;
 pub extern "stdcall" fn DrawIconEx(dc: *void, x: i32, y: i32, icon: *void, cx: i32, cy: i32, step: u32, brush: *void, flags: u32) i32;
 pub extern "stdcall" fn LoadLibraryA(name: [*]const u8) *void;
 pub extern "stdcall" fn GetProcAddress(mod: *void, name: [*]const u8) *void;
