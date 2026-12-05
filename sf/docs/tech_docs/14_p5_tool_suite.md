@@ -864,3 +864,55 @@ because its create+delete probe succeeded; the probe file was removed. The
 `TEMP` and `C:\WINDOWS\TEMP` fallbacks are implemented per spec §8.4 but were
 not exercised because the exe directory was writable. No Python source or
 corpus is committed.
+
+
+### 9.9 P5-M2 Task 9 — `z98shot` and shared shot writer (2026-12-05)
+
+[updated: 2026-12-05 — P5 M2 Task 9]
+
+Task 9 adds `examples/z98/z98shot`. The app reads `resident.ini` from
+`std_shell.writableDir` (section `[shot]`: `outdir`, `delay` in milliseconds,
+`cursor`), with missing/unreadable config falling back to `C:\OUTBOX`, 0 ms,
+cursor off. `--out DIR`, `--delay MS`, and `--cursor` override the config;
+delay is bounded `0..30000`. The app calls `std_shell.ensureDir`, reserves
+`SHOT.BMP`/`SHOT~N.BMP` with `std_path83.reserveUnique`, captures through
+`std_gdi_capture.screen`, optionally calls `drawCursor`, and writes a 24-bit
+bottom-up BMP through `std_bmp` with rows from `height-1` down to 0. There is
+no PNG path. The public `writeShot` entry point in
+`examples/z98/z98shot/main.zig` is the shared writer Task 11 imports; no
+separate shot module exists.
+
+Exact focused-tier command:
+
+```sh
+ZIG=/tmp/p5m2_std/zig1_5_clean OUT=/tmp/p5m2_shot \
+  sh examples/z98/z98shot/tests/tier_shot.sh
+```
+
+Observed (2026-12-05):
+
+```text
+dump: rc=0 error_brk=0 panic=0 c=22 no-crt link ok
+XRUNRC=0
+file: z98shot.exe: PE32 executable (console) Intel 80386
+ok   - no-CRT build produced /tmp/p5m2_shot/z98shot.exe
+ok   - missing config wrote C:\OUTBOX\SHOT.BMP (rc0)
+ok   - resident.ini [shot] outdir/delay/cursor selected config_out
+ok   - flags wrote flag_out/SHOT.BMP (rc0)
+ok   - second flag run reserved SHOT~1.BMP
+ok   - --delay 30001 -> rc2 with no capture
+== tier_shot summary: 8 passed, 0 failed, 3 pending ==
+TIER_SHOT PASS
+```
+
+The tier parsed the default and config/flag BMPs as 1024x768, 24 bpp,
+bottom-up (`height` positive), header 54, stride 3072, image size
+`768*3072`, and file size 2,359,350 bytes.
+
+Task 12 owns the §13 import-whitelist additions. The current
+`check_win9x_imports.sh` therefore records `PENDING` for the expected additions
+(ADVAPI32/SHELL32 cases plus GDI32 `CreateDIBSection`/`GdiFlush` and USER32
+`DrawIconEx`/`GetSystemMetrics`); it imported no `MSVCRT.DLL` and has no
+unexpected DLL. Task 12 must re-run the exact 9x gate after updating the
+whitelist. Real Win98 pixel content and cursor-on pixels remain **PENDING**;
+Wine/Xvfb geometry is evidence only, never hardware PASS.
