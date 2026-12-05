@@ -1,4 +1,4 @@
-# 14 — P5 tool suite: M1 trusted base and M2 bytes-in/out baseline and tooling [updated: 2026-12-04 — P5 M2 Task 0]
+# 14 — P5 tool suite: M1 trusted base and M2 bytes-in/out baseline and tooling [updated: 2026-12-05 — P5 M2 Task 14]
 
 > Covers: P5-M1 trusted-base baseline facts, the seed-built work compiler,
 > existing stdlib surfaces the M1 work reuses, the shipped CA bundle, and the
@@ -909,12 +909,11 @@ The tier parsed the default and config/flag BMPs as 1024x768, 24 bpp,
 bottom-up (`height` positive), header 54, stride 3072, image size
 `768*3072`, and file size 2,359,350 bytes.
 
-Task 12 owns the §13 import-whitelist additions. The current
-`check_win9x_imports.sh` therefore records `PENDING` for the expected additions
-(ADVAPI32/SHELL32 cases plus GDI32 `CreateDIBSection`/`GdiFlush` and USER32
-`DrawIconEx`/`GetSystemMetrics`); it imported no `MSVCRT.DLL` and has no
-unexpected DLL. Task 12 must re-run the exact 9x gate after updating the
-whitelist. Real Win98 pixel content and cursor-on pixels remain **PENDING**;
+Task 14 added the exact §13 import-whitelist cases (SHELL32/ADVAPI32 DLLs plus
+GDI32 `CreateDIBSection`/`GdiFlush` and USER32 `DrawIconEx`/`GetSystemMetrics`/
+other listed names), so the final 9x gate is now `IMPORT GATE PASS (9x)` for
+`z98shot.exe` (see §9.12); it imports no `MSVCRT.DLL` and has no unexpected
+DLL. Real Win98 pixel content and cursor-on pixels remain **PENDING**;
 Wine/Xvfb geometry is evidence only, never hardware PASS.
 
 ### 9.10 P5-M2 Task 12 — `z98drop` and shared drop engine (2026-12-05)
@@ -974,11 +973,10 @@ ok   - drop.state up counter = 6
 TIER_DROP PASS
 ```
 
-The current `check_win9x_imports.sh` still predates Task 14, so the tier
-classifies only the spec §13 additions (SHELL32/ADVAPI32 DLLs and the listed
-KERNEL32/USER32/WSOCK32 names) as PENDING and fails any other import. Real
-Win98 networking, throughput, file integrity, and the final 9x whitelist are
-**PENDING**; Wine is evidence only.
+Task 14 added the exact §13 whitelist cases (SHELL32/ADVAPI32 DLLs and the
+listed KERNEL32/USER32/GDI32/WSOCK32 names), so the final 9x gate is now
+`IMPORT GATE PASS (9x)` for `z98drop.exe` (see §9.12). Real Win98 networking,
+throughput, and file integrity remain **PENDING**; Wine is evidence only.
 
 ### 9.11 P5-M2 Task 13 — `z98res` resident tray hub (2026-12-05)
 
@@ -1038,8 +1036,88 @@ ok   - --uninstall removed the Run value
 TIER_RES PASS
 ```
 
-The import check fails only on MSVCRT or an unexpected DLL; the spec §13
-whitelist additions remain PENDING until Task 14. Task 14 owns the final exact
-9x import gate. Real Win98 tray/menu, single-instance surfacing, phone QR scan,
-clipboard/shell-open, shutdown flush, Run-key persistence, idle CPU, capture
-pixels, and throughput are **PENDING**; Wine is evidence only.
+Task 14 closed the import gap: the exact §13 whitelist cases are in
+`check_win9x_imports.sh` and the final 9x gate is `IMPORT GATE PASS (9x)` for
+`z98res.exe` (see §9.12). Real Win98 tray/menu, single-instance surfacing,
+phone QR scan, clipboard/shell-open, shutdown flush, Run-key persistence, idle
+CPU, capture pixels, and throughput remain **PENDING**; Wine is evidence only.
+
+### 9.12 P5-M2 Task 14 — Win9x integration, import gates, matrix, corpus, operator checklist (2026-12-05)
+
+[updated: 2026-12-05 — P5 M2 Task 14]
+
+Task 14 closes the M2 Win9x integration surface without changing stdlib or app
+source. `scripts/win32_cross/check_win9x_imports.sh` now carries the exact
+design §13 additions: KERNEL32 `CreateMutexA`/`GetCurrentProcessId`/
+`GlobalMemoryStatus`; USER32 `LoadIconA`/`GetMessageA`/`CreatePopupMenu`/
+`AppendMenuA`/`TrackPopupMenu`/`DestroyMenu`/`SetTimer`/`KillTimer`/
+`GetSystemMetrics`/`FindWindowA`/`DrawIconEx`/`GetWindowLongA`/`GetCursorPos`;
+GDI32 `CreateDIBSection`/`GdiFlush`; WSOCK32 `WSAAsyncSelect`/`gethostname`;
+and new SHELL32 (`Shell_NotifyIconA`, `ShellExecuteA`) and ADVAPI32
+(`RegCreateKeyExA`, `RegSetValueExA`, `RegOpenKeyExA`, `RegDeleteValueA`,
+`RegCloseKey`, `CryptAcquireContextA`, `CryptGenRandom`,
+`CryptReleaseContext`) cases. `GetCursorInfo` stays out because it is resolved
+dynamically. The three no-CRT v160 apps pass the exact 9x gate:
+
+```text
+IMPORT GATE PASS (9x): /tmp/p5m2_shot_v160/z98shot.exe
+IMPORT GATE PASS (9x): /tmp/p5m2_drop/z98drop.exe
+IMPORT GATE PASS (9x): /tmp/p5m2_res/z98res.exe
+```
+
+Native example matrix remains **30/30** dump/gcc/link over the design §14 list.
+The generic aggregate loop in plan Step 2a assumes `main.zig` for every entry;
+four entries actually use their own name (`func_ptr_return.zig`,
+`mandelbrot.zig`, `quicksort.zig`, `sort_strings.zig`), and the emitted headers
+include `<net_prelude.h>`/`<std_os_prelude.h>` with angle brackets so the dump
+directory needs `-I .`. The documented per-entry recipe (`-o OUT <entry>`, then
+`sh OUT/build_target.sh linux prog`) therefore remains authoritative and was
+used for all 30. No extra native Linux libs are needed. Windows-only recipes
+record their extras: `z98time` `-lwsock32`; `z9gb` `-luser32 -lgdi32 -lwinmm`;
+`z9git` `-lgcc -lkernel32 -lwinmm` plus WSOCK32 when the network path is built;
+`mud_server`/`z9torr` get `-lwsock32` from the emitted scripts.
+
+Corpus classification with the v160 seed-built compiler
+(`export ZIG=/tmp/p5m2_binding_std/zig1_5_clean`;
+`bash scripts/corpus/classify "$ZIG" /tmp/p5m2_corpus.txt`) is
+**1331 dirs = 1134 OK / 62 GREEN / 135 FAIL / 0 ICE / 0 CRASH**. The new M2
+directories are classified rather than excluded:
+
+| Directory | Class | Why |
+|:--|:--|:--|
+| `repro/mi_matrix/win_m2_resident_xmod` | OK | target-neutral resident PAL proof |
+| `repro/mi_matrix/win_m2_wsa_async_xmod` | OK | WSAAsyncSelect/TCP compile proof |
+| `repro/mi_matrix/win_m2_capture_xmod` | FAIL (Windows-only) | native gcc lacks `windows.h` |
+| `repro/mi_matrix/win_m2_gdi_gfx_xmod` | FAIL (Windows-only) | native gcc lacks `windows.h` |
+| `repro/mi_matrix/win_m2_path83_join_xmod` | FAIL (Windows-only) | native gcc lacks Win32 `CreateDirectoryA`/`RemoveDirectoryA` |
+| `repro/mi_matrix/win_m2_shell_gfx_xmod` | FAIL (Windows-only) | native gcc lacks `shellapi.h` |
+| `repro/mi_matrix/win_m2_shell_resident_xmod` | FAIL (Windows-only) | native gcc lacks `shellapi.h` |
+| `repro/mi_matrix/win_m2_shell_xmod` | FAIL (Windows-only) | native gcc lacks `shellapi.h` |
+| `examples/z98/z98drop` | FAIL (Windows-only) | native gcc lacks `wincrypt.h` |
+| `examples/z98/z98res` | FAIL (Windows-only) | native gcc lacks `wincrypt.h` |
+| `examples/z98/z98shot` | FAIL (Windows-only) | native gcc lacks `windows.h` |
+
+These FAIL rows are expected Windows-only native classifications, not silent
+exclusions; M2 adds **0 ICE / 0 CRASH**. Seed v160 is confirmed at **88 std
+files** (`std.zig` + 87 `std_*.zig`), by-path **70** (58 public/core + 11
+`*_pal` + 1 `std_rootca_data`), fixed point `9b0f17fb245692bd4a93bc8008d4ef7c`,
+archive md5 `c2be9bde4163a00de7ab53d561fa7fe3`, Win9x zip md5
+`f02aaf7d8475aba1b9525ef73dfb991f`, manifest md5
+`ad06343af284a47e4f6a37fb00c5b209`; stdlib pin **389** = 379
+`repro/mi_matrix` + 10 `stdlib_test`. The v159 85-file / 67-by-path values are
+historical only.
+
+Operator checklist for real Win98 (record exact output/screenshots; Wine/Xvfb
+is evidence only and every line is **PENDING** until the operator runs it):
+tray icon and seven-item menu; URL shown and QR BMP scanned by phone; upload
+lands in `[drop] inbox` (`C:\INBOX` by default); Capture writes
+`SHOT.BMP`/`SHOT~N.BMP` to `[shot] outdir` (`C:\OUTBOX` by default); browser
+download of the outbox BMP; `WM_QUERYENDSESSION` flush with no `PART*.TMP`
+left; `--install`/`--uninstall` Run-key write/remove and reboot persistence;
+100-tick idle CPU/timer budget; and P2 file-transfer throughput. The maintained
+hardware checklist is `examples/z98/z98res/WIN98.md`. Tray/menu, single-instance
+surfacing, phone QR scan, clipboard/shell-open, shutdown flush, Run-key
+persistence, idle CPU, capture pixel content, and throughput remain **PENDING**
+on real hardware. Matrix remains 30/30; `z98drop`, `z98res`, and `z98shot` are
+Windows-only non-matrix entries. No push, no seed rotation, and no full stdlib
+rerun in Task 14.

@@ -722,7 +722,9 @@ Runtime safety defaults to `-fsafe`. The compiler self-build passes `-ffast`, so
   built via `sf/scripts/build_test.sh`; plus `zig1 --test` / `--sanity-test`.
 - **Corpus gate**: the corpus universe is listed by `scripts/corpus/list_corpus_dirs.sh`
   (manifest `repro/mi_matrix/EXPECTED_FAIL.md`, v296) — run `zig1 --dump-c89` + gcc `-c` per dir,
-  classified OK/FAIL/GREEN per the QUICK_REF classifier. No corpus total is asserted.
+  classified OK/FAIL/GREEN per the QUICK_REF classifier. No corpus total is asserted;
+  the post-M2 v160 classification is 1331 dirs = 1134 OK / 62 GREEN / 135 FAIL /
+  0 ICE / 0 CRASH, with the M2 Windows-only native FAILs recorded as expected.
 - **Example matrix**: 30 `examples/z98` programs, 30/30 dump/gcc/link.
 - **Golden fixtures**: 9/9 golden outputs.
 - **Upgraded-showcase gate**: `scripts/closeout/verify_upgraded.sh` (A1–B7) gates
@@ -825,6 +827,13 @@ complete programs that exercise the language-wins features and the PAL/networkin
   `--set-manual`; SNTP + CRC-guarded state; operator checklist in `examples/z98/z98time/WIN98.md`).
 - **`qrtool`** — a no-CRT QR-to-BMP exporter (`--capacity`, 1-bit BMP export, Windows-only
   `--show`; max 53 bytes; operator checklist in `examples/z98/qrtool/WIN98.md`).
+- **`z98shot`** — a no-CRT Win9x screen-capture tool (on-demand 24-bit BMP,
+  `--delay`/`--cursor`, 8.3 `SHOT.BMP`/`SHOT~N.BMP` reservation).
+- **`z98drop`** — a no-CRT Win9x HTTP upload/download drop server (token URL,
+  4 connections, multipart upload to `C:\INBOX`, `/shots` outbox download).
+- **`z98res`** — the P5-M2 resident tray hub (clock/drop/shot tasks, URL/QR,
+  Start-with-Windows toggle, shutdown flush; operator checklist in
+  `examples/z98/z98res/WIN98.md`).
 - **`z9gb`** — a DMG (original Game Boy) and CGB (Game Boy Color) emulator, now at **P5
   (SM83 dynarec)**: CPU, MMU/timer/serial, scanline PPU, MBC1/MBC3(+RTC)/MBC5/MBC7,
   battery `.sav`/`.rtc` saves, DMG/CGB APU, CGB color palettes/attributes, VRAM/WRAM

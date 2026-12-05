@@ -18,11 +18,10 @@ ROOT="$PWD" DUMP_TARGET=-osw \
 bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m2_res/z98res.exe 9x
 ```
 
-Expected: `XRUNRC=0` and `IMPORT GATE PASS (9x)` after Task 14 adds the exact
-SHELL32/ADVAPI32 whitelist cases. Before Task 14 the focused tier records the
-expected whitelist additions as `PENDING`, and the binary must still import no
-`MSVCRT.DLL`, no unexpected DLL, and no non-§13 symbol. Copy `z98res.exe` to an
-8.3-safe test directory on the Win98 machine.
+Expected: `XRUNRC=0` and `IMPORT GATE PASS (9x)`. Task 14 added the exact
+SHELL32/ADVAPI32 and KERNEL32/USER32/GDI32/WSOCK32 whitelist cases, so the
+binary must import no `MSVCRT.DLL`, no unexpected DLL, and no non-§13 symbol.
+Copy `z98res.exe` to an 8.3-safe test directory on the Win98 machine.
 
 
 ## Files and config
@@ -85,7 +84,10 @@ Record exact output/screenshots for each entry.
    leaves, and no `PART*.TMP` remains in the inbox.
 10. **Idle CPU and memory.** Leave the hub idle for 100 timer ticks. Expected:
     0% idle CPU, timer tick < 0.2 ms, idle working set < 1.5 MiB.
-11. **Exit.** Choose Exit. Expected: the tray icon disappears and the process
+11. **P2 throughput.** Upload and download a representative file over the
+    Win98 network. Expected: the P2 file-transfer throughput is measured and
+    recorded; integrity still matches after the transfer.
+12. **Exit.** Choose Exit. Expected: the tray icon disappears and the process
     exits cleanly.
 
 ## PENDING real-hardware evidence (never PASS from CI)
@@ -96,4 +98,3 @@ Record exact output/screenshots for each entry.
 - `WM_QUERYENDSESSION` flush and `WM_ENDSESSION` tray removal.
 - Run-key persistence across reboot and the menu toggle.
 - 100-tick idle CPU, capture pixel content, and memory budget.
-- Final §13 import whitelist confirmation (Task 14).

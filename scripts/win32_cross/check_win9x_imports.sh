@@ -23,16 +23,18 @@ if ! file "$EXE" | grep -q 'PE32 executable.*Intel 80386'; then
     exit 1
 fi
 
-KERNEL32_9X="CloseHandle ContinueDebugEvent CreateDirectoryA CreateEventA CreateFileA CreateProcessA DeleteCriticalSection DeleteFileA EnterCriticalSection ExitProcess FillConsoleOutputCharacterA FindClose FindFirstFileA FindNextFileA FlushFileBuffers FlushInstructionCache FreeEnvironmentStringsA FreeLibrary GetACP GetCPInfo GetCommandLineA GetCommandLineW GetConsoleCursorInfo GetConsoleMode GetConsoleScreenBufferInfo GetCurrentDirectoryA GetCurrentProcess GetCurrentThreadId GetEnvironmentStringsA GetEnvironmentVariableA GetFileAttributesA GetFileSize GetFileType GetLastError GetModuleFileNameA GetModuleFileNameW GetModuleHandleA GetNumberOfConsoleInputEvents GetOEMCP GetProcAddress GetStartupInfoA GetStdHandle GetSystemTimeAsFileTime GetThreadContext GetTickCount GetVersion GlobalAlloc GlobalFree GlobalLock GlobalSize GlobalUnlock InitializeCriticalSection LeaveCriticalSection LoadLibraryA MoveFileA MultiByteToWideChar QueryPerformanceCounter QueryPerformanceFrequency ReadConsoleInputA ReadFile ReadProcessMemory SetConsoleCtrlHandler SetConsoleCursorInfo SetConsoleCursorPosition SetConsoleMode SetEnvironmentVariableA SetEnvironmentVariableW SetFilePointer SetLastError SetStdHandle SetSystemTime SetThreadContext SetUnhandledExceptionFilter Sleep TerminateProcess TlsGetValue UnhandledExceptionFilter VirtualAlloc VirtualFree VirtualProtect VirtualQuery WaitForDebugEvent WideCharToMultiByte WriteConsoleA WriteFile WriteProcessMemory"
+KERNEL32_9X="CloseHandle ContinueDebugEvent CreateDirectoryA CreateEventA CreateFileA CreateProcessA DeleteCriticalSection DeleteFileA EnterCriticalSection ExitProcess FillConsoleOutputCharacterA FindClose FindFirstFileA FindNextFileA FlushFileBuffers FlushInstructionCache FreeEnvironmentStringsA FreeLibrary GetACP GetCPInfo GetCommandLineA GetCommandLineW GetConsoleCursorInfo GetConsoleMode GetConsoleScreenBufferInfo GetCurrentDirectoryA GetCurrentProcess GetCurrentThreadId GetEnvironmentStringsA GetEnvironmentVariableA GetFileAttributesA GetFileSize GetFileType GetLastError GetModuleFileNameA GetModuleFileNameW GetModuleHandleA GetNumberOfConsoleInputEvents GetOEMCP GetProcAddress GetStartupInfoA GetStdHandle GetSystemTimeAsFileTime GetThreadContext GetTickCount GetVersion GlobalAlloc GlobalFree GlobalLock GlobalSize GlobalUnlock InitializeCriticalSection LeaveCriticalSection LoadLibraryA MoveFileA MultiByteToWideChar QueryPerformanceCounter QueryPerformanceFrequency ReadConsoleInputA ReadFile ReadProcessMemory SetConsoleCtrlHandler SetConsoleCursorInfo SetConsoleCursorPosition SetConsoleMode SetEnvironmentVariableA SetEnvironmentVariableW SetFilePointer SetLastError SetStdHandle SetSystemTime SetThreadContext SetUnhandledExceptionFilter Sleep TerminateProcess TlsGetValue UnhandledExceptionFilter VirtualAlloc VirtualFree VirtualProtect VirtualQuery WaitForDebugEvent WideCharToMultiByte WriteConsoleA WriteFile WriteProcessMemory CreateMutexA GetCurrentProcessId GlobalMemoryStatus"
 KERNEL32_NT="$KERNEL32_9X GetFileAttributesExA GetFileSizeEx SetFilePointerEx"
 WINMM_ALL="timeBeginPeriod timeEndPeriod waveOutClose waveOutOpen waveOutPrepareHeader waveOutReset waveOutUnprepareHeader waveOutWrite"
-WSOCK32_ALL="WSACleanup WSAGetLastError WSAStartup accept bind closesocket connect gethostbyname getsockopt htonl htons ioctlsocket listen recv recvfrom select send sendto setsockopt socket"
+WSOCK32_ALL="WSACleanup WSAGetLastError WSAStartup accept bind closesocket connect gethostbyname getsockopt htonl htons ioctlsocket listen recv recvfrom select send sendto setsockopt socket WSAAsyncSelect gethostname"
 MSVCRT_ALL="__getmainargs __initenv __p__acmdln __p__commode __p__fmode __set_app_type __setusermatherr _amsg_exit _cexit _initterm _iob _onexit abort calloc exit fprintf free fwrite getchar getenv malloc memcpy putchar signal strlen strncmp vfprintf time"
 # P4-M1 std_gfx/gfx_demo (Phase 2). Seeded from the T0-pre DirectDraw/GDI
 # probe and then trimmed to exactly the symbols the real no-CRT exe imports.
 DDRAW_ALL="DirectDrawCreate"
-GDI32_ALL="BitBlt CreateBitmap CreateCompatibleBitmap CreateCompatibleDC CreateSolidBrush DeleteDC DeleteObject GetDeviceCaps GetPixel GetStockObject GetTextMetricsA SelectObject SetBkMode SetDIBitsToDevice SetTextColor StretchDIBits TextOutA"
-USER32_ALL="AdjustWindowRect CharUpperA ClientToScreen CloseClipboard CreateWindowExA DefWindowProcA DestroyWindow DispatchMessageA EmptyClipboard FillRect GetAsyncKeyState GetClientRect GetClipboardData GetDC GetForegroundWindow GetKeyState GetUpdateRect IsWindow IsWindowVisible LoadCursorA MessageBoxA MsgWaitForMultipleObjectsEx OpenClipboard PeekMessageA PostMessageA PostQuitMessage RegisterClassA ReleaseDC SetClipboardData SetForegroundWindow SetWindowLongA SetWindowPos SetWindowTextA ShowWindow TranslateMessage UnregisterClassA UpdateWindow"
+GDI32_ALL="BitBlt CreateBitmap CreateCompatibleBitmap CreateCompatibleDC CreateSolidBrush DeleteDC DeleteObject GetDeviceCaps GetPixel GetStockObject GetTextMetricsA SelectObject SetBkMode SetDIBitsToDevice SetTextColor StretchDIBits TextOutA CreateDIBSection GdiFlush"
+USER32_ALL="AdjustWindowRect CharUpperA ClientToScreen CloseClipboard CreateWindowExA DefWindowProcA DestroyWindow DispatchMessageA EmptyClipboard FillRect GetAsyncKeyState GetClientRect GetClipboardData GetDC GetForegroundWindow GetKeyState GetUpdateRect IsWindow IsWindowVisible LoadCursorA MessageBoxA MsgWaitForMultipleObjectsEx OpenClipboard PeekMessageA PostMessageA PostQuitMessage RegisterClassA ReleaseDC SetClipboardData SetForegroundWindow SetWindowLongA SetWindowPos SetWindowTextA ShowWindow TranslateMessage UnregisterClassA UpdateWindow LoadIconA GetMessageA CreatePopupMenu AppendMenuA TrackPopupMenu DestroyMenu SetTimer KillTimer GetSystemMetrics FindWindowA DrawIconEx GetWindowLongA GetCursorPos"
+SHELL32_ALL="Shell_NotifyIconA ShellExecuteA"
+ADVAPI32_ALL="RegCreateKeyExA RegSetValueExA RegOpenKeyExA RegDeleteValueA RegCloseKey CryptAcquireContextA CryptGenRandom CryptReleaseContext"
 
 in_list() {
     local name=$1 list=$2
@@ -63,6 +65,8 @@ while read -r kind a b; do
             DDRAW.DLL) ;;
             GDI32.DLL) ;;
             USER32.DLL) ;;
+            SHELL32.DLL) ;;
+            ADVAPI32.DLL) ;;
             MSVCRT.DLL)
                 if [ "$PROFILE" = "9x" ]; then
                     echo "  FAIL msvcrt.dll is not allowed on the 9x no-CRT profile"
@@ -99,6 +103,13 @@ while read -r kind a b; do
             USER32.DLL)
                 in_list "$name" "$USER32_ALL" || { echo "  FAIL $name not in USER32 whitelist"; fail=1; }
                 ;;
+            SHELL32.DLL)
+                in_list "$name" "$SHELL32_ALL" || { echo "  FAIL $name not in SHELL32 whitelist"; fail=1; }
+                ;;
+            ADVAPI32.DLL)
+                in_list "$name" "$ADVAPI32_ALL" || { echo "  FAIL $name not in ADVAPI32 whitelist"; fail=1; }
+                ;;
+
             MSVCRT.DLL)
                 if [ "$PROFILE" = "nt" ]; then
                     in_list "$name" "$MSVCRT_ALL" || { echo "  FAIL $name not in msvcrt whitelist"; fail=1; }

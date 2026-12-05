@@ -824,6 +824,39 @@ Operator hardware checklists: `examples/z98/z98time/WIN98.md` and
 `examples/z98/qrtool/WIN98.md`. Wine/Xvfb is evidence only; dead-CMOS/SNTP,
 phone-scan, and Paint are PENDING until real Win98.
 
+### Build P5-M2 tools (z98shot, z98drop, z98res)
+
+`z98drop`, `z98res`, and `z98shot` are no-CRT Windows-only non-matrix apps; the
+native example matrix stays **30/30**. Focused tiers on the v160 seed:
+
+```bash
+ZIG=${ZIG:-<out_dir>/zig1_5_clean}
+ZIG=$ZIG OUT=/tmp/p5m2_shot_v160 sh examples/z98/z98shot/tests/tier_shot.sh
+ZIG=$ZIG OUT=/tmp/p5m2_drop sh examples/z98/z98drop/tests/tier_drop.sh
+ZIG=$ZIG OUT=/tmp/p5m2_res sh examples/z98/z98res/tests/tier_res.sh
+```
+
+`check_win9x_imports.sh` now carries the exact design §13 M2 additions
+(KERNEL32, USER32, GDI32, WSOCK32, plus SHELL32/ADVAPI32 cases; `GetCursorInfo`
+stays dynamic). All three v160 exes pass:
+
+```bash
+bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m2_shot_v160/z98shot.exe 9x
+bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m2_drop/z98drop.exe 9x
+bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m2_res/z98res.exe 9x
+# expected: IMPORT GATE PASS (9x)
+```
+
+Post-M2 corpus with the v160 compiler is **1331 dirs = 1134 OK / 62 GREEN /
+135 FAIL / 0 ICE / 0 CRASH**. The M2 Windows-only native FAILs are expected
+classifications (`win_m2_capture/gdi_gfx/path83_join/shell_gfx/shell_resident/
+shell_xmod` and `z98drop`/`z98res`/`z98shot`); `win_m2_resident_xmod` and
+`win_m2_wsa_async_xmod` are OK. Seed v160: **88** std files, by-path **70**,
+fixed point `9b0f17fb…`. Operator hardware checklist:
+`examples/z98/z98res/WIN98.md`. Tray/menu, QR scan, upload/download, capture,
+shutdown flush, Run key, idle CPU, and P2 throughput are PENDING until real
+Win98; Wine/Xvfb is evidence only.
+
 ## Run tests
 
 Current coverage is the stdlib fixture/crosscheck harness; `build_test.sh` is a
