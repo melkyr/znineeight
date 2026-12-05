@@ -30,32 +30,38 @@ zig0 is retired and the old zig0 cycle (`sf/scripts/build_release.sh`,
 the build path or gate on it. Rebuild from the committed seed with the recipe
 in the next section; that is the only supported path.
 
-### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-04 — seed v158]
+### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-05 — seed v160]
 
 **Seed location + contents:** the committed rotating seeds are
 `release/seed/zig1-seed.tgz` (Linux/gcc canonical fixed point) and
 `release/seed/zig1_seed_w9.zip` (Win9x companion) — both git-tracked;
 provenance + rotation history in `release/seed/CHANGELOG.md`, full recipes +
-current md5s in the archive's `zig1-seed/SEED_README.txt` and the v158 CHANGELOG entry.
+current md5s in the archive's `zig1-seed/SEED_README.txt` and the v160 CHANGELOG entry.
 
-**Current seed: v158** (rotated 2026-12-04 for the T2-1 `std_sntp` fix;
-packaging base HEAD `dfbb6d56`). Archived binary md5
+**Current seed: v160** (rotated 2026-12-05 for the Task 11 Win32 binding
+ownership closeout; packaging base HEAD `af9f908b`). Archived binary md5
 (= fixed point) `9b0f17fb245692bd4a93bc8008d4ef7c`; archive md5
-`e8906dddd3bc35d3c0fb2be84a227672`; Win9x zip md5
-`4241c516fe97666217b9856be8dff83c`; `gen/` 48 `.c` + 49 `.h` (13,103,893
-bytes); `lib/` **76** std `.zig` (`std.zig` + 75 `std_*.zig`; by-path **58** =
-48 public/core + 9 `*_pal` companions + 1 internal `std_rootca_data` data
+`c2be9bde4163a00de7ab53d561fa7fe3`; Win9x zip md5
+`f02aaf7d8475aba1b9525ef73dfb991f`; `gen/` 48 `.c` + 49 `.h` (13,103,893
+bytes); `lib/` **88** std `.zig` (`std.zig` + 87 `std_*.zig`; by-path **70** =
+58 public/core + 11 `*_pal` companions + 1 internal `std_rootca_data` data
 module) plus `lib/manifest.md5` (per-file std attribution pin, manifest md5
-`e961f942d6cf6595ae399ea08a2f097f`; includes `std_sntp.zig`, `std_state.zig`,
-`std_time_sync.zig`, `std_rootca.zig`, `std_rootca_data.zig`, `std_qr.zig`, and
-`std_bmp.zig`).
-A rebuild from the committed v158 archive is two-hop
+`ad06343af284a47e4f6a37fb00c5b209`; includes `std_http1.zig`,
+`std_multipart.zig`, `std_path83.zig`, `std_shell.zig`, `std_resident.zig`,
+`std_wsa_async.zig`, `std_gdi_capture.zig`, and the new `std_win32_shell.zig`,
+`std_win32_base.zig`, `std_win32_gdi.zig`).
+A rebuild from the committed v160 archive is two-hop
 **hop1 == hop2 == `9b0f17fb…`**. The compiler source is **`-fsafe`-clean**.
-v158 is the T2-1 `std_sntp` budget-elapsed fix rotation: the compiler is
-unchanged (the fixed point stays `9b0f17fb…`) and the 76-file `lib/` set is
-carried forward. v157 (now superseded) was the M1 trusted-base stdlib rotation:
-the compiler was unchanged (fixed point stays `9b0f17fb…`) and the `lib/`
-payload grew to 76 std files.
+v160 is the Task 11 Win32 binding ownership rotation: the compiler is unchanged
+(the fixed point stays `9b0f17fb…`) and the `lib/` payload grows to 88 std files.
+v159 (now superseded) was the M2 bytes-in/bytes-out stdlib rotation: the
+compiler was unchanged (fixed point stays `9b0f17fb…`) and the `lib/` payload
+grew to 85 std files.
+v158 (now superseded) was the T2-1 `std_sntp` budget-elapsed fix rotation: the
+compiler was unchanged (fixed point stays `9b0f17fb…`) and the 76-file `lib/`
+set was carried forward. v157 (now superseded) was the M1 trusted-base stdlib
+rotation: the compiler was unchanged (fixed point stays `9b0f17fb…`) and the
+`lib/` payload grew to 76 std files.
 v156 is the F10 D31 / F11b quality-remediation rotation: the shared array-copy
 sink transport now covers C-adjusted parameters, indexed/field/global rows,
 pointer and pointer-to-array destinations, tagged/untagged union payloads, and
@@ -144,14 +150,14 @@ module set — 48 `.c` + 49 `.h`, including `zig_special_types.h`; the emitted
 runtime/support sources are NOT in `gen/`), top-level `c_exit.c`, `runtime/`
 (the emitted 6: `zig_compat.h`, `zig_runtime.h`, `zig_special_types.h`,
 `zig_runtime.c`, `zig_pal.c`, `zig_nocrt.c` — NO `net_prelude.h`), `lib/` (the
-tracked seed archive **v158 carries the full 76 std `.zig`** = `std.zig` plus
-75 `std_*.zig`; `scripts/seed/build_from_seed.sh` and `archive_seed.sh` install
+tracked seed archive **v160 carries the full 88 std `.zig`** = `std.zig` plus
+87 `std_*.zig`; `scripts/seed/build_from_seed.sh` and `archive_seed.sh` install
 the current `sf/src` set into the produced compiler's `lib/` and the archive;
 `archive_seed.sh` packages every current `sf/src/std*.zig` dynamically in
 `LC_ALL=C` sorted order),
 and `SEED_README.txt`.
 
-**Std-module inventory:** the `sf/src` std set is **75** `std_*.zig` + `std.zig`
+**Std-module inventory:** the `sf/src` std set is **87** `std_*.zig` + `std.zig`
 (`std_io`, `std_fmt`, `std_arena`, `std_str`, `std_mem`, `std_math`, `std_debug`,
 `std_net`, `std_async`, `std_audio`, `std_audio_core`, `std_bits`, `std_os`, `std_os_pal`, `std_time`,
 `std_time_pal`, `std_page`, `std_page_pal`, `std_gpa`, `std_pool`, `std_buf`,
@@ -159,13 +165,13 @@ and `SEED_README.txt`.
 `std_stdin_pal`, `std_stream`, `std_crypto`, `std_cipher`, `std_ecc`,
 `std_parse`, `std_bencode`, `std_bmp`,
 `std_map`, `std_sort`, `std_heap`, `std_rle`, `std_rootca`, `std_rootca_data`, `std_base64`, `std_hex`,
-`std_utf8`, `std_http`, `std_rand`, `std_noise`, `std_lz4`, `std_zstd`,
-`std_deflate`, `std_ddraw`, `std_ddraw_pal`, `std_dinput`, `std_dinput_pal`, `std_dsound`, `std_dsound_pal`, `std_num`, `std_pathfind`, `std_hpa`, `std_physics`, `std_qr`, `std_asn1`, `std_x509`,
-`std_tls`, `std_tls_io`, `std_hpack`, `std_http2`, `std_wireguard`, `std_tcpip`, `std_gfx`, `std_gfx_pal`, `std_gfx_px`, `std_gfx_px_core`,
-`std_sntp`, `std_state`, `std_time_sync`, `std_fold`, `std_fft`). `std.zig` re-exports
+`std_utf8`, `std_http`, `std_http1`, `std_multipart`, `std_rand`, `std_noise`, `std_lz4`, `std_zstd`,
+`std_deflate`, `std_ddraw`, `std_ddraw_pal`, `std_dinput`, `std_dinput_pal`, `std_dsound`, `std_dsound_pal`, `std_num`, `std_path83`, `std_pathfind`, `std_hpa`, `std_physics`, `std_qr`, `std_asn1`, `std_x509`,
+`std_tls`, `std_tls_io`, `std_hpack`, `std_http2`, `std_win32_base`, `std_win32_gdi`, `std_win32_shell`, `std_wireguard`, `std_wsa_async`, `std_tcpip`, `std_gfx`, `std_gfx_pal`, `std_gfx_px`, `std_gfx_px_core`,
+`std_sntp`, `std_state`, `std_time_sync`, `std_shell`, `std_shell_pal`, `std_resident`, `std_resident_pal`, `std_gdi_capture`, `std_fold`, `std_fft`). `std.zig` re-exports
 the core **17** names (`io/fmt/arena/str/mem/math/debug/net/async/bits/os/time/page/gpa/pool/buf/fold`);
 the higher-layer modules (L3-L6) are imported by path, not re-exported.
-`scripts/seed/build_from_seed.sh` installs all 76 into the rebuilt compiler's `lib/`.
+`scripts/seed/build_from_seed.sh` installs all 88 into the rebuilt compiler's `lib/`.
 
 **Phase 3.1 allocators (`std.page`/`std.gpa`/`std.pool`) — scope and limits.**
 `std.page` exposes `posix_mode` = `auto`/`remap`/`protect`/`modern` (POSIX
@@ -791,7 +797,7 @@ to the interpreter, which is not a dynarec PASS claim.
 ### Build P5-M1 tools (z98time, qrtool)
 
 `z98time` is a native matrix entry; `qrtool`'s QR/BMP core is native but the
-app is Windows-only because `--show` imports `std_gfx`. Focused tiers (v158
+app is Windows-only because `--show` imports `std_gfx`. Focused tiers (v160
 seed):
 
 ```bash
@@ -817,6 +823,39 @@ bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m1_qr/qrtool.exe 9x
 Operator hardware checklists: `examples/z98/z98time/WIN98.md` and
 `examples/z98/qrtool/WIN98.md`. Wine/Xvfb is evidence only; dead-CMOS/SNTP,
 phone-scan, and Paint are PENDING until real Win98.
+
+### Build P5-M2 tools (z98shot, z98drop, z98res)
+
+`z98drop`, `z98res`, and `z98shot` are no-CRT Windows-only non-matrix apps; the
+native example matrix stays **30/30**. Focused tiers on the v160 seed:
+
+```bash
+ZIG=${ZIG:-<out_dir>/zig1_5_clean}
+ZIG=$ZIG OUT=/tmp/p5m2_shot_v160 sh examples/z98/z98shot/tests/tier_shot.sh
+ZIG=$ZIG OUT=/tmp/p5m2_drop sh examples/z98/z98drop/tests/tier_drop.sh
+ZIG=$ZIG OUT=/tmp/p5m2_res sh examples/z98/z98res/tests/tier_res.sh
+```
+
+`check_win9x_imports.sh` now carries the exact design §13 M2 additions
+(KERNEL32, USER32, GDI32, WSOCK32, plus SHELL32/ADVAPI32 cases; `GetCursorInfo`
+stays dynamic). All three v160 exes pass:
+
+```bash
+bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m2_shot_v160/z98shot.exe 9x
+bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m2_drop/z98drop.exe 9x
+bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m2_res/z98res.exe 9x
+# expected: IMPORT GATE PASS (9x)
+```
+
+Post-M2 corpus with the v160 compiler is **1331 dirs = 1134 OK / 62 GREEN /
+135 FAIL / 0 ICE / 0 CRASH**. The M2 Windows-only native FAILs are expected
+classifications (`win_m2_capture/gdi_gfx/path83_join/shell_gfx/shell_resident/
+shell_xmod` and `z98drop`/`z98res`/`z98shot`); `win_m2_resident_xmod` and
+`win_m2_wsa_async_xmod` are OK. Seed v160: **88** std files, by-path **70**,
+fixed point `9b0f17fb…`. Operator hardware checklist:
+`examples/z98/z98res/WIN98.md`. Tray/menu, QR scan, upload/download, capture,
+shutdown flush, Run key, idle CPU, and P2 throughput are PENDING until real
+Win98; Wine/Xvfb is evidence only.
 
 ## Run tests
 
@@ -875,7 +914,7 @@ CWD. A fixture passes only when all 3 stdouts are byte-identical, stdout
 - Discovery is `repro/mi_matrix/stdlib_*/` (any `stdlib_*` dir, not just
   `_xmod`) plus `stdlib_test/*/`. In discovery mode the harness asserts the
   discovered dir set EQUALS the committed baseline
-  `scripts/stdlib/expected_dirs.txt` (384 dirs today: 374
+  `scripts/stdlib/expected_dirs.txt` (389 dirs today: 379
   `repro/mi_matrix/stdlib_*` + 10 `stdlib_test/*`), so a dropped/renamed/added
   fixture FAILS the gate instead of silently shrinking coverage. Update the pin
   intentionally when a band adds/removes fixtures.

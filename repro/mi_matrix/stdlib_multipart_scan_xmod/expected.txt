@@ -1,0 +1,89 @@
+multi begin name=field filename= ct=
+multi data len=5 bytes=hello
+multi end
+multi begin name=file filename=a b.txt ct=text/plain
+multi data len=12 bytes=line1\r\nline2
+multi end
+multi done
+zero begin name=empty filename= ct=
+zero end
+zero begin name=tail filename= ct=
+zero data len=1 bytes=x
+zero end
+zero done
+qfile begin name=up filename=semi;colon.txt ct=application/octet-stream
+qfile data len=3 bytes=ABC
+qfile end
+qfile done
+nofn begin name=plain filename= ct=
+nofn data len=10 bytes=nodatafile
+nofn end
+nofn done
+epi begin name=field filename= ct=
+epi data len=5 bytes=hello
+epi end
+epi begin name=file filename=a b.txt ct=text/plain
+epi data len=12 bytes=line1\r\nline2
+epi end
+epi done
+pinpayload begin name=bin filename= ct=
+pinpayload data len=47 bytes=before ------z98mp after\r\n------z98mpextra\r\nend
+pinpayload end
+pinpayload done
+eight begin name=p0 filename= ct=
+eight data len=2 bytes=d0
+eight end
+eight begin name=p1 filename= ct=
+eight data len=2 bytes=d1
+eight end
+eight begin name=p2 filename= ct=
+eight data len=2 bytes=d2
+eight end
+eight begin name=p3 filename= ct=
+eight data len=2 bytes=d3
+eight end
+eight begin name=p4 filename= ct=
+eight data len=2 bytes=d4
+eight end
+eight begin name=p5 filename= ct=
+eight data len=2 bytes=d5
+eight end
+eight begin name=p6 filename= ct=
+eight data len=2 bytes=d6
+eight end
+eight begin name=p7 filename= ct=
+eight data len=2 bytes=d7
+eight end
+eight done
+nine begin name=q0 filename= ct=
+nine data len=2 bytes=e0
+nine end
+nine begin name=q1 filename= ct=
+nine data len=2 bytes=e1
+nine end
+nine begin name=q2 filename= ct=
+nine data len=2 bytes=e2
+nine end
+nine begin name=q3 filename= ct=
+nine data len=2 bytes=e3
+nine end
+nine begin name=q4 filename= ct=
+nine data len=2 bytes=e4
+nine end
+nine begin name=q5 filename= ct=
+nine data len=2 bytes=e5
+nine end
+nine begin name=q6 filename= ct=
+nine data len=2 bytes=e6
+nine end
+nine begin name=q7 filename= ct=
+nine data len=2 bytes=e7
+nine end
+nine malformed
+b71 malformed
+b70 begin name=ok filename= ct=
+b70 data len=1 bytes=z
+b70 end
+b70 done
+bytewise ok
+split ok

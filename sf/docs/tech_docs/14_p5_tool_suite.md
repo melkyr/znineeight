@@ -1,4 +1,4 @@
-# 14 — P5 tool suite: M1 trusted base baseline and tooling [updated: 2026-12-04 — P5 M1 Task 0]
+# 14 — P5 tool suite: M1 trusted base and M2 bytes-in/out baseline and tooling [updated: 2026-12-05 — P5 M2 Task 14]
 
 > Covers: P5-M1 trusted-base baseline facts, the seed-built work compiler,
 > existing stdlib surfaces the M1 work reuses, the shipped CA bundle, and the
@@ -11,6 +11,10 @@
 > baseline records below current (only the bundle provenance/validity and
 > oracle command notes are expected to grow). This document is not a runtime
 > dependency.
+>
+> **P5-M2 Task 0 (2026-12-04):** the M2 baseline, work compiler, and
+> Python-oracle policy are recorded in §9. The M1 sections 1-8 above remain
+> historical.
 
 ## 1. Baseline repository state (Task 0 Step 1)
 
@@ -523,3 +527,597 @@ end-to-end flow). State format is §6.2; capacity/BMP geometry is §7.2.
 - Real `SetSystemTime` host-clock set for `--set-manual` / SNTP success.
 - Dead-CMOS -> SNTP -> `--status` operator checklist.
 - Phone QR scan from the exported BMP and the BMP opening in Paint on Win98.
+
+## 9. P5-M2 Task 0 preflight, work compiler, and Python-oracle policy
+
+[updated: 2026-12-04 — P5 M2 Task 0]
+
+M2 execution root: `/workspace/znineeight/.worktrees/p5-m2-bytes-in-out`,
+branch `p5/m2-bytes-in-out`, created from `zig1_start` at
+`d932ec8a838a806c7f0f3d35bda5940ba3eb731a` (`Merge branch
+'p5/m1-trusted-base' into zig1_start`). This section records the M2 baseline
+only; the M1 sections above remain historical.
+
+### 9.1 Baseline repository state (Task 0 Step 3)
+
+| Fact | Value |
+|:--|:--|
+| Branch | `p5/m2-bytes-in-out` |
+| Worktree | `/workspace/znineeight/.worktrees/p5-m2-bytes-in-out` |
+| `zig1_start` HEAD | `d932ec8a838a806c7f0f3d35bda5940ba3eb731a` |
+| HEAD subject | `Merge branch 'p5/m1-trusted-base' into zig1_start` |
+| Seed | **v158** (`release/seed/zig1-seed.tgz`) |
+| Fixed point / seed binary md5 | `9b0f17fb245692bd4a93bc8008d4ef7c` |
+| std files | **76** (`std.zig` + 75 `std_*.zig`) |
+| by-path std | **58** (48 public/core + 9 `*_pal` + 1 internal `std_rootca_data`) |
+| Stdlib fixture pin | **384** = 374 `repro/mi_matrix` + 10 `stdlib_test` |
+| Native example matrix | **30/30** |
+| Working tree status | Clean except untracked M2 design+plan copied from the main tree for the Task 0 commit |
+| M2 stdlib changes landed | None (baseline is pre-M2) |
+
+M2 freeze target (not yet reached): **85** std files (`std.zig` + 84
+`std_*.zig`), by-path **67** = 55 public/core + 11 `*_pal` + 1
+`std_rootca_data`; stdlib pin **389** = 379 `repro/mi_matrix` + 10
+`stdlib_test`. Design §7 is the count authority.
+
+### 9.2 Seed-built M2 work compiler (Task 0 Step 2)
+
+Built exactly with the plan recipe from the worktree root:
+
+```sh
+rm -rf /tmp/p5m2_work
+bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/p5m2_work
+ZIG=/tmp/p5m2_work/zig1_5_clean
+md5sum "$ZIG"
+```
+
+| Fact | Value |
+|:--|:--|
+| Work compiler path | `/tmp/p5m2_work/zig1_5_clean` |
+| Work compiler md5 | `9b0f17fb245692bd4a93bc8008d4ef7c` |
+| Two-hop closure | `hop1 == hop2 == 9b0f17fb245692bd4a93bc8008d4ef7c` |
+| Work `lib/` std count | 76 (`std.zig` + 75 `std_*.zig`) |
+| Build result | OK; warnings only (`warning[18]`; `warning[3033]` in `source_manager.zig`); no errors |
+
+The work compiler is at the v158 fixed point, so M2 stdlib work starts from an
+unmodified compiler. Task 0 does not run the full stdlib gate and does not
+rotate the seed; those are Task 8 actions after the M2 stdlib freeze.
+
+### 9.3 Python-oracle policy (Task 0 Step 4)
+
+`python3 --version` at Task 0: **Python 3.11.2**.
+
+- Python is a **correctness oracle only**; it is never a performance authority
+  (performance is measured on Z98/Win98 hardware per design §12).
+- Oracle runs are transient and live under `/tmp/m2_oracle`; no Python source,
+  generated corpus, external code, or downloaded data is committed. Only the Z98
+  fixtures/goldens and their expected outputs are committed.
+- The oracle categories are fixed by design §14: Python `http.client`/
+  `http.server` for HTTP request corpora, Python `email.parser` for multipart
+  metadata/body checks, Python `bytes.find` for every multipart delimiter split
+  offset, and a Python reference for path-sanitizer vectors.
+- Each later task (Tasks 1-3) records its exact oracle command and version in
+  this document when it runs; Task 0 itself runs no oracle beyond the standard
+  build toolchain and `md5sum`.
+
+Exact Win9x import whitelist additions for M2 are fixed in design §13 and are
+not restated here.
+
+### 9.4 P5-M2 Task 1 HTTP/1.1 oracle (2026-12-04)
+
+[updated: 2026-12-04 — P5 M2 Task 1]
+
+`python3 --version` at Task 1: **Python 3.11.2** (same as Task 0).
+
+Transient scripts under `/tmp/m2_oracle` (never committed) used
+`http.client`/`http.server`, `urllib.parse`, and `email.message` to generate
+valid request corpora and confirm the fixture's expected fields:
+
+```sh
+python3 /tmp/m2_oracle/http1_oracle.py
+python3 /tmp/m2_oracle/http1_response_oracle.py
+```
+
+`http1_oracle.py` starts an `http.server` handler on `127.0.0.1:0`, sends
+requests with `http.client.HTTPConnection`, and prints method/target/path/
+query/content-length/boundary. Observed corpus (Python 3.11.2):
+
+```text
+method=GET target=/search?q=1&x=2 path=/search query=q=1&x=2 content_length= boundary=None
+method=POST target=/up path=/up query= content_length=5 boundary=None
+method=POST target=/up path=/up query= content_length=87 boundary='----z98boundary'
+method=HEAD target=/index.html path=/index.html query= content_length= boundary=None
+```
+
+`http1_response_oracle.py` parses the pinned response bytes with
+`http.client.HTTPResponse` (`status`, `reason`, headers, body) and confirms a
+HEAD response with `Content-Length: 5` yields `body_len=0`:
+
+```text
+resp200 (200, 'OK', {'Content-Type': 'text/plain', 'Content-Length': '5'}, b'hello')
+head=200 reason=OK content-length=5 body_len=0
+```
+
+The committed `stdlib_http1_parse_xmod` fixture pins the tokenizer results,
+error classifications (`BadRequest`, `HeaderTooLarge`, `UnsupportedMethod`,
+`UnsupportedVersion`, `LengthRequired`, `UnsupportedTransferEncoding`,
+`ExpectationFailed`), the exact 8192-byte header cap boundary, the
+`connWithSend` short-write/`WouldBlock` resume, and body streaming/compaction.
+No Python source or corpus is committed.
+
+### 9.5 P5-M2 Task 1 fix round 1 — error/ambiguous oracle (2026-12-04)
+
+[updated: 2026-12-04 — P5 M2 Task 1 fix round 1]
+
+Extended the transient Python 3.11.2 oracle to cover the Task 1 Step 1
+ambiguous/error cases. Exact command:
+
+```sh
+python3 /tmp/m2_oracle/http1_error_oracle.py
+```
+
+Observed output (Python 3.11.2; script not committed):
+
+```text
+python: oracle for split headers / errors / caps
+method GET     -> accepted
+method HEAD    -> accepted
+method POST    -> accepted
+method PUT     -> UnsupportedMethod
+method DELETE  -> UnsupportedMethod
+method OPTIONS -> UnsupportedMethod
+split headers -> {'method': 'GET', 'path': '/split', 'host': 'ex', 'x_a': '1'}
+bare-lf parsed headers -> [('Host', 'x'), ('X', 'y')]
+cap exact len=8192 endswith_crlfcrlf=True
+cap over  len=8193 endswith_crlfcrlf=True
+CL missing  -> None -> LengthRequired
+CL valid    -> '5' int=ok
+CL invalid  -> 'abc' int=ValueError
+CL negative -> '-1' int=ok
+chunked TE='chunked' contains_chunked=True -> UnsupportedTransferEncoding
+expect '100-continue' -> expect_continue
+expect '200-continue' -> ExpectationFailed
+```
+
+Interpretation pinned by the fixture/contract: split headers across TCP writes
+still parse; Python tolerates a bare LF, while §8.1 requires `BadRequest`; the
+8192-byte block is accepted and 8193 is `HeaderTooLarge`; a missing POST
+`Content-Length` is `LengthRequired` and non-digit/negative values are
+`BadRequest`; `chunked` is `UnsupportedTransferEncoding`;
+`Expect: 100-continue` sets `expect_continue` and any other expectation is
+`ExpectationFailed`; only GET/HEAD/POST are accepted.
+
+Also pinned in fix round 1: the response writer is all-or-nothing per caller
+chunk. Each writer call passes at most `out.len` bytes; a mid-chunk
+`WouldBlock` returns before copying any byte of that chunk, the caller resumes
+with `flush`, then retries the same chunk. The fixture's `midbody` case starts
+a chunk with 2 free bytes in an 8-byte `out` and asserts the buffer still ends
+at `ABCDEF` (no partial `GH` copied), `sink_len=0`, then drains and resumes to
+`ABCDEFGHIJ`. Bodies larger than `out` loop chunks + `flush`.
+
+### 9.6 P5-M2 Task 2 — multipart oracle (2026-12-04)
+
+[updated: 2026-12-04 — P5 M2 Task 2]
+
+`std_multipart` was checked with a transient Python 3.11.2 oracle
+(`email.parser` for metadata/body, `bytes.find` for delimiter offsets). Exact
+commands:
+
+```sh
+python3 --version
+python3 /tmp/m2_oracle/multipart_oracle.py
+```
+
+Observed (Python 3.11.2; script not committed):
+
+```text
+CASE multi boundary='----z98mp' blen=9 body_len=203
+  delim_offsets=[0, 68, 188]
+  part0 name='field' filename=None ct='text/plain' data_len=5 data=b'hello'
+  part1 name='file' filename='a b.txt' ct='text/plain' data_len=12 data=b'line1\r\nline2'
+CASE zero boundary='----z98mp' blen=9 body_len=141
+  delim_offsets=[0, 63, 126]
+  part0 name='empty' filename=None ct='text/plain' data_len=0 data=b''
+  part1 name='tail' filename=None ct='text/plain' data_len=1 data=b'x'
+CASE quoted-filename boundary='----z98mp' blen=9 body_len=145
+  delim_offsets=[0, 130]
+  part0 name='up' filename='semi;colon.txt' ct='application/octet-stream' data_len=3 data=b'ABC'
+CASE missing-filename boundary='----z98mp' blen=9 body_len=88
+  delim_offsets=[0, 73]
+  part0 name='plain' filename=None ct='text/plain' data_len=10 data=b'nodatafile'
+CASE eight-accept boundary='----z98mp' blen=9 body_len=511
+  delim_offsets=[0, 62, 124, 186, 248, 310, 372, 434, 496]
+  part0..part7 name='p0'..'p7' filename=None data=b'd0'..b'd7'
+CASE nine-reject boundary='----z98mp' blen=9 body_len=573
+  delim_offsets=[0, 62, 124, 186, 248, 310, 372, 434, 496, 558]
+  part0..part8 name='q0'..'q8' filename=None data=b'e0'..b'e8'
+CASE epilogue boundary='----z98mp' blen=9 body_len=249
+  delim_offsets=[0, 68, 188]
+  part0 name='field' filename=None data=b'hello'
+  part1 name='file' filename='a b.txt' ct='text/plain' data=b'line1\r\nline2'
+CASE boundary-in-payload boundary='----z98mp' blen=9 body_len=123
+  delim_offsets=[0, 66, 85, 108]
+  part0 name='bin' filename=None data_len=47 data=b'before ------z98mp after\r\n------z98mpextra\r\nend'
+CASE boundary-71-reject boundary='a'*71 blen=71 body_len=8
+  (boundary cap -> malformed)
+CASE boundary-70-accept boundary='a'*70 blen=70 body_len=198
+  delim_offsets=[0, 122]
+  part0 name='ok' filename=None data_len=1 data=b'z'
+```
+
+Interpretation pinned by the committed `stdlib_multipart_scan_xmod` fixture:
+`email.parser` reports a default `text/plain` content type when the part has no
+`Content-Type`; the Z98 `Part` leaves `ct_len=0` in that case. The fixture pins
+the whole-body event trace (`part_begin`, exact `part_data` bytes, `part_end`,
+`done`), the 71-byte boundary reject (`malformed`), the 70-byte accept, the
+8-part accept / 9-part reject, the final delimiter + discarded epilogue, and the
+false boundary inside payload (`...\r\n------z98mpextra\r\n...` remains data).
+It also feeds the multi-part body one byte at a time and splits it in two at
+every byte offset (including every `bytes.find` delimiter offset) and checks the
+concatenated `part_data` bytes and metadata identically. No Python source or
+corpus is committed.
+
+### 9.7 P5-M2 Task 3 — path83 sanitizer oracle (2026-12-04)
+
+[updated: 2026-12-04 — P5 M2 Task 3]
+
+`std_path83.sanitizeFilename` was checked with a transient Python 3.11.2 oracle
+implementing §8.3 in order (strip the last `/`, `\`, or `:` component; reject
+`.`/`..`; map outside `A-Z a-z 0-9 . _ -` to `_`; uppercase; reject reserved
+device names when the segment before the first dot, after trimming trailing
+dots and spaces, is a reserved stem; split at the last dot; truncate stem to 8
+and extension to 3). A final `.`/`..` guard rejects an all-dot result
+(`all_dots`). Exact commands:
+
+```sh
+python3 --version
+python3 /tmp/m2_oracle/path83_oracle.py
+```
+
+Observed (Python 3.11.2; script not committed):
+
+```text
+plain=PLAIN.TXT
+slash=TRAV.TXT
+backslash=TRAV.TXT
+drive=FILE.TXT
+drive_rel=FILE.TXT
+unc=UNC.TXT
+mixed_sep=D.TXT
+mixed_case=MIXED-CA.DAT
+long_stem=LONGFILE.TEX
+long_ext=LONGFILE.EXT
+dot_stem=REPORT-2.TXT
+map_chars=WEIRD_NA.BIN
+no_ext=NOEXT
+stem12=ABCDEFGH.TXT
+ext4=ABCDEFGH.123
+stem9=ABCDEFGH.123
+last_dot=A.B.C
+multi_accept=FILE.TAR.GZ
+com_multi_accept=COM10.X.Y
+com0=COM0.TXT
+console=CONSOLE.TXT
+underscore=_FOO-.TXT
+stars=___.TXT
+empty=err:InvalidName
+dot=err:InvalidName
+dotdot=err:InvalidName
+traverse=err:InvalidName
+drive_only=err:InvalidName
+dir_only=err:InvalidName
+res_con=err:InvalidName
+res_con_ext=err:InvalidName
+res_prn=err:InvalidName
+res_aux=err:InvalidName
+res_nul=err:InvalidName
+res_com1=err:InvalidName
+res_lpt9=err:InvalidName
+res_multi=err:InvalidName
+res_trailing=err:InvalidName
+res_trailing_space=err:InvalidName
+res_com_multi=err:InvalidName
+all_dots=err:InvalidName
+too_long=err:NameTooLong
+tiny=err:NameTooLong
+```
+
+The committed `stdlib_path83_sanitize_xmod` fixture pins these lines.
+`reserveUnique` join/collision is covered only by the Windows cross/Wine
+`win_m2_path83_join_xmod` fixture (native Linux covers `sanitizeFilename` only
+because the joined separator is `\`). No Python source or corpus is committed.
+
+### 9.8 P5-M2 Task 4 — shell/writable-dir cross/Wine evidence (2026-12-04)
+
+[updated: 2026-12-04 — P5 M2 Task 4]
+
+Task 4 adds `std_shell` and its internal PAL `std_shell_pal`. There is no
+Python oracle and no native fixture for this Windows-only surface: the
+contract is the no-CRT cross build plus the Wine `win_m2_shell_xmod` probe,
+which prints the exe and writable directories and exits 0. It is intentionally
+not added to `scripts/stdlib/expected_dirs.txt`.
+
+Exact commands (work compiler `/tmp/p5m2_work/zig1_5_clean`; std sources copied
+to `/tmp/p5m2_work/lib/` first):
+
+```sh
+ROOT="$PWD" DUMP_TARGET=-osw EXTRA_LIBS="-lshell32 -ladvapi32 -luser32" \
+  bash scripts/win32_cross/cross_nocrt.sh \
+  /tmp/p5m2_work/zig1_5_clean \
+  repro/mi_matrix/win_m2_shell_xmod/main.zig \
+  /tmp/p5m2_shell /tmp/p5m2_shell/prog.exe
+xvfb-run -a wine /tmp/p5m2_shell/prog.exe
+```
+
+Observed (2026-12-04):
+
+```text
+dump: rc=0 error_brk=0 panic=0 c=13 no-crt link ok
+XRUNRC=0
+exe=Z:\tmp\p5m2_shell
+writable=Z:\tmp\p5m2_shell
+WINE_RC=0
+```
+
+Both directories are non-empty. `writableDir` selected the exe directory
+because its create+delete probe succeeded; the probe file was removed. The
+`TEMP` and `C:\WINDOWS\TEMP` fallbacks are implemented per spec §8.4 but were
+not exercised because the exe directory was writable. No Python source or
+corpus is committed.
+
+
+### 9.9 P5-M2 Task 9 — `z98shot` and shared shot writer (2026-12-05)
+
+[updated: 2026-12-05 — P5 M2 Task 9]
+
+Task 9 adds `examples/z98/z98shot`. The app reads `resident.ini` from
+`std_shell.writableDir` (section `[shot]`: `outdir`, `delay` in milliseconds,
+`cursor`), with missing/unreadable config falling back to `C:\OUTBOX`, 0 ms,
+cursor off. `--out DIR`, `--delay MS`, and `--cursor` override the config;
+delay is bounded `0..30000`. The app calls `std_shell.ensureDir`, reserves
+`SHOT.BMP`/`SHOT~N.BMP` with `std_path83.reserveUnique`, captures through
+`std_gdi_capture.screen`, optionally calls `drawCursor`, and writes a 24-bit
+bottom-up BMP through `std_bmp` with rows from `height-1` down to 0. There is
+no PNG path. The public `writeShot` entry point in
+`examples/z98/z98shot/main.zig` is the shared writer Task 11 imports; no
+separate shot module exists.
+
+Exact focused-tier command:
+
+```sh
+ZIG=/tmp/p5m2_std/zig1_5_clean OUT=/tmp/p5m2_shot \
+  sh examples/z98/z98shot/tests/tier_shot.sh
+```
+
+Observed (2026-12-05):
+
+```text
+dump: rc=0 error_brk=0 panic=0 c=22 no-crt link ok
+XRUNRC=0
+file: z98shot.exe: PE32 executable (console) Intel 80386
+ok   - no-CRT build produced /tmp/p5m2_shot/z98shot.exe
+ok   - missing config wrote C:\OUTBOX\SHOT.BMP (rc0)
+ok   - resident.ini [shot] outdir/delay/cursor selected config_out
+ok   - flags wrote flag_out/SHOT.BMP (rc0)
+ok   - second flag run reserved SHOT~1.BMP
+ok   - --delay 30001 -> rc2 with no capture
+== tier_shot summary: 8 passed, 0 failed, 3 pending ==
+TIER_SHOT PASS
+```
+
+The tier parsed the default and config/flag BMPs as 1024x768, 24 bpp,
+bottom-up (`height` positive), header 54, stride 3072, image size
+`768*3072`, and file size 2,359,350 bytes.
+
+Task 14 added the exact §13 import-whitelist cases (SHELL32/ADVAPI32 DLLs plus
+GDI32 `CreateDIBSection`/`GdiFlush` and USER32 `DrawIconEx`/`GetSystemMetrics`/
+other listed names), so the final 9x gate is now `IMPORT GATE PASS (9x)` for
+`z98shot.exe` (see §9.12); it imports no `MSVCRT.DLL` and has no unexpected
+DLL. Real Win98 pixel content and cursor-on pixels remain **PENDING**;
+Wine/Xvfb geometry is evidence only, never hardware PASS.
+
+### 9.10 P5-M2 Task 12 — `z98drop` and shared drop engine (2026-12-05)
+
+[updated: 2026-12-05 — P5 M2 Task 12]
+
+Task 12 resumes the paused `z98drop` draft on seed v160. `drop.zig` is the
+shared engine Task 13 imports. It implements `GET /`, `GET /shots`,
+`GET /shots/<name>`, and `POST /upload?t=TOKEN`; 4 connections; per-connection
+`PART0.TMP`..`PART3.TMP`; 8 KiB headers / 16 KiB body; 10 s header / 30 s body
+idle / 10 min total; 32 MiB default / 64 MiB hard cap; `Connection: close`;
+and HEAD/Content-Length rules. `pub fn qrUrlFits(url)` returns `url.len <= 53`.
+
+The token is 16 random bytes encoded as 22 Base64url characters.
+`CryptGenRandom` is used when available; the xorshift fallback is seeded from
+`highRes`, `ticksMs`, process id, cursor position, and memory stats. The 22
+byte comparison is a single XOR-accumulator loop with no early exit, and the
+token plus counters persist in `drop.state` through `std_state`.
+
+Two paused-draft defects surfaced under the Wine smoke and were fixed:
+`initConn` never entered `read_headers`, so accepted sockets were selected but
+never read; and `finalizeUpload` required `temp_open` after `part_end` had
+already closed it, so every valid upload became `500`. The draft's local
+`GetCursorPos` declaration was replaced with the Task 11 shared
+`std_win32_shell.GetCursorPos` owner.
+
+Exact focused-tier command:
+
+```sh
+ZIG=/tmp/p5m2_binding_std/zig1_5_clean OUT=/tmp/p5m2_drop \
+  sh examples/z98/z98drop/tests/tier_drop.sh
+```
+
+Observed (2026-12-05):
+
+```text
+dump: rc=0 error_brk=0 panic=0 c=28 no-crt link ok
+XRUNRC=0
+ok   - file: /tmp/p5m2_drop/z98drop.exe: PE32 executable (console) Intel 80386
+PENDING - Task 14 import whitelist additions
+ok   - z98drop listening on port 18644
+ok   - app wrote no stdout/stderr (drop.log only)
+ok   - drop.state token is 22-char Base64url
+ok   - GET / returns the upload form
+ok   - HEAD / has matching Content-Length and no body
+ok   - missing token -> 403
+ok   - one-char token mismatch -> 403
+ok   - multipart upload landed as INBOX/HELLO.TXT
+ok   - path traversal name sanitized inside INBOX
+ok   - 4 concurrent uploads all landed and left no PART*.TMP
+ok   - GET /shots lists SHOT.BMP
+ok   - GET /shots/SHOT.BMP served image/bmp bytes
+ok   - HEAD /shots/SHOT.BMP has matching Content-Length
+ok   - outbox traversal attempt -> 404
+ok   - drop.state up counter = 6
+== tier_drop summary: 18 passed, 0 failed, 4 pending ==
+TIER_DROP PASS
+```
+
+Task 14 added the exact §13 whitelist cases (SHELL32/ADVAPI32 DLLs and the
+listed KERNEL32/USER32/GDI32/WSOCK32 names), so the final 9x gate is now
+`IMPORT GATE PASS (9x)` for `z98drop.exe` (see §9.12). Real Win98 networking,
+throughput, and file integrity remain **PENDING**; Wine is evidence only.
+
+### 9.11 P5-M2 Task 13 — `z98res` resident tray hub (2026-12-05)
+
+[updated: 2026-12-05 — P5 M2 Task 13]
+
+Task 13 adds `examples/z98/z98res`. The hub owns one hidden `std_resident`
+window/menu/tray and three task slots: clock (30 s retry, then 24 h
+`timeEnsure`), drop (1 s housekeeping plus `WM_SOCKET`), and shot (on-demand
+capture). It consumes the shared `../z98drop/drop.zig` engine and the public
+`writeShot` entry in `../z98shot/main.zig`; there is no second drop or capture
+implementation.
+
+`resident.ini` supplies `[resident] autostart/state_dir`, `[drop] host/port/
+inbox/outbox/max_file_mb/max_conn`, and `[shot] outdir/delay/cursor`.
+`z98time.ini` reuses the M1 `[time]` keys with the spec §9.3 defaults. The app
+calls `std_shell.ensureDir` for `state_dir`, `inbox`, and `outbox`, logs normal
+lifecycle/menu events to `resident.log`, and installs the M1 trap handler for
+`crash.dmp`/`crash.log`; `drop.zig` keeps `drop.state`/`drop.log`.
+
+Tray menu: Show upload URL / QR; Open inbox; Open outbox; Capture screenshot;
+Sync time now; Start with Windows; Exit. `WM_COMMAND` is broadcast to all tasks
+and each task ignores IDs it does not own. Show URL uses `[drop] host` only
+when it is a dotted IPv4 no longer than 15 characters, otherwise
+`std_net.localIp`; the URL is `http://HOST:PORT/?t=TOKEN`. A URL longer than 53
+bytes shows an error and skips the QR. A valid URL writes `qr.bmp` through
+`std_qr`/`std_bmp`, copies it to the clipboard, and shell-opens the BMP.
+
+Lifecycle: per-title resident identity for single instance; `--install` and
+`--uninstall` write/remove `HKCU\...\Run\z98res` with the quoted absolute exe
+path; `--self-test` uses `openTest`, never calls `Shell_NotifyIconA`, ticks the
+three slots 100 times with task work disabled, checks synthetic 53/54
+`qrUrlFits` vectors, and writes a deterministic `qr.bmp`. Plan Task 13 Step 6
+requires the tier to run self-test and prove the QR write, so this is the
+plan-mandated deviation from spec §9.3's "ticks 100 times with no work" wording;
+the task ticks themselves remain work-free.
+
+Exact focused-tier command:
+
+```sh
+ZIG=/tmp/p5m2_binding_std/zig1_5_clean OUT=/tmp/p5m2_res \
+  sh examples/z98/z98res/tests/tier_res.sh
+```
+
+Observed (2026-12-05):
+
+```text
+dump: rc=0 error_brk=0 panic=0 c=38 no-crt link ok
+XRUNRC=0
+ok   - file: /tmp/p5m2_res/z98res.exe: PE32 executable (console) Intel 80386
+PENDING - Task 14 import whitelist additions
+ok   - --self-test exit 0 (100 ticks, 53/54 qrUrlFits vectors)
+ok   - qr.bmp is a 148x148 1-bit BMP (3022 bytes)
+ok   - self-test wrote no stdout/stderr
+ok   - --install wrote the quoted absolute Run value
+ok   - --uninstall removed the Run value
+== tier_res summary: 8 passed, 0 failed, 6 pending ==
+TIER_RES PASS
+```
+
+Task 14 closed the import gap: the exact §13 whitelist cases are in
+`check_win9x_imports.sh` and the final 9x gate is `IMPORT GATE PASS (9x)` for
+`z98res.exe` (see §9.12). Real Win98 tray/menu, single-instance surfacing,
+phone QR scan, clipboard/shell-open, shutdown flush, Run-key persistence, idle
+CPU, capture pixels, and throughput remain **PENDING**; Wine is evidence only.
+
+### 9.12 P5-M2 Task 14 — Win9x integration, import gates, matrix, corpus, operator checklist (2026-12-05)
+
+[updated: 2026-12-05 — P5 M2 Task 14]
+
+Task 14 closes the M2 Win9x integration surface without changing stdlib or app
+source. `scripts/win32_cross/check_win9x_imports.sh` now carries the exact
+design §13 additions: KERNEL32 `CreateMutexA`/`GetCurrentProcessId`/
+`GlobalMemoryStatus`; USER32 `LoadIconA`/`GetMessageA`/`CreatePopupMenu`/
+`AppendMenuA`/`TrackPopupMenu`/`DestroyMenu`/`SetTimer`/`KillTimer`/
+`GetSystemMetrics`/`FindWindowA`/`DrawIconEx`/`GetWindowLongA`/`GetCursorPos`;
+GDI32 `CreateDIBSection`/`GdiFlush`; WSOCK32 `WSAAsyncSelect`/`gethostname`;
+and new SHELL32 (`Shell_NotifyIconA`, `ShellExecuteA`) and ADVAPI32
+(`RegCreateKeyExA`, `RegSetValueExA`, `RegOpenKeyExA`, `RegDeleteValueA`,
+`RegCloseKey`, `CryptAcquireContextA`, `CryptGenRandom`,
+`CryptReleaseContext`) cases. `GetCursorInfo` stays out because it is resolved
+dynamically. The three no-CRT v160 apps pass the exact 9x gate:
+
+```text
+IMPORT GATE PASS (9x): /tmp/p5m2_shot_v160/z98shot.exe
+IMPORT GATE PASS (9x): /tmp/p5m2_drop/z98drop.exe
+IMPORT GATE PASS (9x): /tmp/p5m2_res/z98res.exe
+```
+
+Native example matrix remains **30/30** dump/gcc/link over the design §14 list.
+The generic aggregate loop in plan Step 2a assumes `main.zig` for every entry;
+four entries actually use their own name (`func_ptr_return.zig`,
+`mandelbrot.zig`, `quicksort.zig`, `sort_strings.zig`), and the emitted headers
+include `<net_prelude.h>`/`<std_os_prelude.h>` with angle brackets so the dump
+directory needs `-I .`. The documented per-entry recipe (`-o OUT <entry>`, then
+`sh OUT/build_target.sh linux prog`) therefore remains authoritative and was
+used for all 30. No extra native Linux libs are needed. Windows-only recipes
+record their extras: `z98time` `-lwsock32`; `z9gb` `-luser32 -lgdi32 -lwinmm`;
+`z9git` `-lgcc -lkernel32 -lwinmm` plus WSOCK32 when the network path is built;
+`mud_server`/`z9torr` get `-lwsock32` from the emitted scripts.
+
+Corpus classification with the v160 seed-built compiler
+(`export ZIG=/tmp/p5m2_binding_std/zig1_5_clean`;
+`bash scripts/corpus/classify "$ZIG" /tmp/p5m2_corpus.txt`) is
+**1331 dirs = 1134 OK / 62 GREEN / 135 FAIL / 0 ICE / 0 CRASH**. The new M2
+directories are classified rather than excluded:
+
+| Directory | Class | Why |
+|:--|:--|:--|
+| `repro/mi_matrix/win_m2_resident_xmod` | OK | target-neutral resident PAL proof |
+| `repro/mi_matrix/win_m2_wsa_async_xmod` | OK | WSAAsyncSelect/TCP compile proof |
+| `repro/mi_matrix/win_m2_capture_xmod` | FAIL (Windows-only) | native gcc lacks `windows.h` |
+| `repro/mi_matrix/win_m2_gdi_gfx_xmod` | FAIL (Windows-only) | native gcc lacks `windows.h` |
+| `repro/mi_matrix/win_m2_path83_join_xmod` | FAIL (Windows-only) | native gcc lacks Win32 `CreateDirectoryA`/`RemoveDirectoryA` |
+| `repro/mi_matrix/win_m2_shell_gfx_xmod` | FAIL (Windows-only) | native gcc lacks `shellapi.h` |
+| `repro/mi_matrix/win_m2_shell_resident_xmod` | FAIL (Windows-only) | native gcc lacks `shellapi.h` |
+| `repro/mi_matrix/win_m2_shell_xmod` | FAIL (Windows-only) | native gcc lacks `shellapi.h` |
+| `examples/z98/z98drop` | FAIL (Windows-only) | native gcc lacks `wincrypt.h` |
+| `examples/z98/z98res` | FAIL (Windows-only) | native gcc lacks `wincrypt.h` |
+| `examples/z98/z98shot` | FAIL (Windows-only) | native gcc lacks `windows.h` |
+
+These FAIL rows are expected Windows-only native classifications, not silent
+exclusions; M2 adds **0 ICE / 0 CRASH**. Seed v160 is confirmed at **88 std
+files** (`std.zig` + 87 `std_*.zig`), by-path **70** (58 public/core + 11
+`*_pal` + 1 `std_rootca_data`), fixed point `9b0f17fb245692bd4a93bc8008d4ef7c`,
+archive md5 `c2be9bde4163a00de7ab53d561fa7fe3`, Win9x zip md5
+`f02aaf7d8475aba1b9525ef73dfb991f`, manifest md5
+`ad06343af284a47e4f6a37fb00c5b209`; stdlib pin **389** = 379
+`repro/mi_matrix` + 10 `stdlib_test`. The v159 85-file / 67-by-path values are
+historical only.
+
+Operator checklist for real Win98 (record exact output/screenshots; Wine/Xvfb
+is evidence only and every line is **PENDING** until the operator runs it):
+tray icon and seven-item menu; URL shown and QR BMP scanned by phone; upload
+lands in `[drop] inbox` (`C:\INBOX` by default); Capture writes
+`SHOT.BMP`/`SHOT~N.BMP` to `[shot] outdir` (`C:\OUTBOX` by default); browser
+download of the outbox BMP; `WM_QUERYENDSESSION` flush with no `PART*.TMP`
+left; `--install`/`--uninstall` Run-key write/remove and reboot persistence;
+100-tick idle CPU/timer budget; and P2 file-transfer throughput. The maintained
+hardware checklist is `examples/z98/z98res/WIN98.md`. Tray/menu, single-instance
+surfacing, phone QR scan, clipboard/shell-open, shutdown flush, Run-key
+persistence, idle CPU, capture pixel content, and throughput remain **PENDING**
+on real hardware. Matrix remains 30/30; `z98drop`, `z98res`, and `z98shot` are
+Windows-only non-matrix entries. No push, no seed rotation, and no full stdlib
+rerun in Task 14.

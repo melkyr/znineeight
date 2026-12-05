@@ -1,0 +1,17 @@
+init 0
+init 1
+dispatch timer 0
+tick 0
+dispatch command 7
+command 0 7
+command 1 7
+dispatch socket 3 4660
+message 0 1025 3 4660
+message 1 1025 3 4660
+dispatch query
+shutdown 0
+shutdown 1
+dispatch end
+dispatch destroy
+order ok
+open WindowFailed

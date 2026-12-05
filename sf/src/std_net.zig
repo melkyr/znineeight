@@ -4,7 +4,13 @@
 // prototypes for non-variadic externs, so net_prelude.h (found on the
 // compiler include path) supplies the per-OS declarations.
 
+// net_prelude.h omits gethostname under the binding c89 feature set, so inject
+// its prototype via the std_os_prelude include (the std_resident_pal
+// Shell_NotifyIconA pattern). The exact-spelling includes make the emitter emit
+// both preludes into the self-contained dump.
 @cInclude("<net_prelude.h>");
+@cInclude("<std_os_prelude.h>");
+@cInclude("<std_os_prelude.h>\n#ifdef _WIN32\nZ98_STDCALL int gethostname(char*, int);\n#else\nint gethostname(char*, int);\n#endif");
 
 pub const fd_set = struct {
     // Opaque fd_set blob (Windows 260B / Linux 128B layouts covered by 512B).
@@ -200,6 +206,30 @@ pub fn accept(fd: i32) i32 {
     }
 }
 
+// §8.6 TCP listen/accept wrappers over the existing createTcpServer /
+// bindListen / accept layer. tcpListen keeps the configured backlog; tcpAccept
+// turns EAGAIN/WSAEWOULDBLOCK into null and maps every other failure.
+pub fn tcpListen(port: u16, backlog: u32) NetError!Socket {
+    const s = createTcpServer(port);
+    if (s < 0) return mapErr(lastErr());
+    if (bindListen(s, @intCast(i32, backlog)) != 0) {
+        const e = lastErr();
+        close(s);
+        return mapErr(e);
+    }
+    return s;
+}
+
+pub fn tcpAccept(s: *Socket) NetError!?Socket {
+    const c = accept(s.*);
+    if (c < 0) {
+        const e = mapErr(lastErr());
+        if (e == error.WouldBlock) return null;
+        return e;
+    }
+    return c;
+}
+
 pub fn connect(fd: i32, port: u16) i32 {
     var addr = SockAddrIn{
         .sin_family = @intCast(u16, 2),
@@ -287,6 +317,46 @@ fn mapRecvErr(code: i32) NetError {
 // htonl then places the bytes in memory order on either endianness.
 fn ipToU32(addr: IpAddr) u32 {
     return (@intCast(u32, addr.a) << 24) | (@intCast(u32, addr.b) << 16) | (@intCast(u32, addr.c) << 8) | @intCast(u32, addr.d);
+}
+
+// Write one dotted-decimal octet into dst[pos..]; returns the new position.
+fn appendOctet(dst: *[15]u8, pos: usize, v: u8) usize {
+    var p = pos;
+    const vv: u32 = @intCast(u32, v);
+    if (vv >= @intCast(u32, 100)) {
+        dst[p] = '0' + @intCast(u8, vv / @intCast(u32, 100));
+        p += 1;
+    }
+    if (vv >= @intCast(u32, 10)) {
+        dst[p] = '0' + @intCast(u8, (vv / @intCast(u32, 10)) % @intCast(u32, 10));
+        p += 1;
+    }
+    dst[p] = '0' + @intCast(u8, vv % @intCast(u32, 10));
+    p += 1;
+    return p;
+}
+
+// Render addr as a.b.c.d into the caller's buffer without allocating. Returns
+// the written prefix; a buffer shorter than 15 bytes truncates.
+pub fn formatIp(buf: []u8, addr: IpAddr) []u8 {
+    var tmp: [15]u8 = undefined;
+    var n: usize = 0;
+    n = appendOctet(&tmp, n, addr.a);
+    tmp[n] = '.';
+    n += 1;
+    n = appendOctet(&tmp, n, addr.b);
+    tmp[n] = '.';
+    n += 1;
+    n = appendOctet(&tmp, n, addr.c);
+    tmp[n] = '.';
+    n += 1;
+    n = appendOctet(&tmp, n, addr.d);
+
+    var i: usize = 0;
+    while (i < n and i < buf.len) : (i += 1) {
+        buf[i] = tmp[i];
+    }
+    return buf[0..i];
 }
 
 fn emptySockAddr() SockAddrIn {
@@ -617,6 +687,8 @@ const HostEntWin = struct {
 // cast. The call site round-trips through @intToPtr, which is how the module
 // already models raw addresses.
 extern "stdcall" fn gethostbyname(name: [*]const u8) usize;
+// Hostname query for localIp (§8.6); winsock.h/netdb.h both declare it.
+extern "stdcall" fn gethostname(name: [*]u8, namelen: i32) i32;
 extern "stdcall" fn getsockopt(s: i32, level: i32, optname: i32, optval: *void, optlen: *void) i32;
 
 // A non-blocking connect reports "still in progress" as EINPROGRESS (POSIX) or
@@ -654,6 +726,44 @@ pub fn resolve(host: []const u8) NetError!u32 {
         if (h.h_addrtype != @intCast(i32, 2)) return error.ResolveFailed;
         var p: [*]u8 = h.h_addr_list[0];
         return @intCast(u32, p[0]) | (@intCast(u32, p[1]) << 8) | (@intCast(u32, p[2]) << 16) | (@intCast(u32, p[3]) << 24);
+    }
+}
+
+// Hostname -> first non-loopback IPv4, else 127.0.0.1 (spec §8.6). The address
+// bytes are network order, so p[0] is the first dotted octet.
+fn firstNonLoopback(list: [*][*]u8) IpAddr {
+    const fallback = IpAddr{ .a = 127, .b = 0, .c = 0, .d = 1 };
+    var i: usize = 0;
+    while (i < @intCast(usize, 64)) : (i += 1) {
+        const p = list[i];
+        if (@ptrToInt(p) == @intCast(usize, 0)) break;
+        if (p[0] != @intCast(u8, 127)) {
+            return IpAddr{ .a = p[0], .b = p[1], .c = p[2], .d = p[3] };
+        }
+    }
+    return fallback;
+}
+
+pub fn localIp() NetError!IpAddr {
+    var name: [256]u8 = undefined;
+    var z: usize = 0;
+    while (z < @intCast(usize, 256)) : (z += 1) {
+        name[z] = 0;
+    }
+    const rc = gethostname(@ptrCast([*]u8, &name[0]), @intCast(i32, 256));
+    if (rc != 0) return error.ResolveFailed;
+    // A truncated gethostname need not NUL-terminate; force the last byte.
+    name[255] = 0;
+    const hv = gethostbyname(@ptrCast([*]const u8, &name[0]));
+    if (hv == @intCast(usize, 0)) return error.ResolveFailed;
+    if (@isWindows()) {
+        var h: *HostEntWin = @intToPtr(*HostEntWin, hv);
+        if (h.h_addrtype != @intCast(i16, 2)) return error.ResolveFailed;
+        return firstNonLoopback(h.h_addr_list);
+    } else {
+        var h: *HostEnt = @intToPtr(*HostEnt, hv);
+        if (h.h_addrtype != @intCast(i32, 2)) return error.ResolveFailed;
+        return firstNonLoopback(h.h_addr_list);
     }
 }
 
