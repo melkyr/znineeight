@@ -706,6 +706,7 @@ fn drain(c: *Conn) bool {
     while (c.w.sent < c.w.used) {
         http1.flush(&c.w) catch |err| {
             if (err == error.WouldBlock) return false;
+            closeConn(c);
             return false;
         };
     }
@@ -1078,9 +1079,16 @@ fn buildForm(c: *Conn, e: *const Drop, out: []u8) ?usize {
 
 fn buildList(e: *Drop, c: *Conn, out: []u8) ?usize {
     _ = c;
+    arena_mod.reset(&e.arena);
     var p: usize = 0;
-    if (!appendStr(out, &p, "<!doctype html><title>z98drop shots</title><h1>Shots</h1><ul>\n")) return null;
-    var d = file_mod.openDir(&e.arena, e.outbox_buf[0..e.outbox_len]) catch return p;
+    if (!appendStr(out, &p, "<!doctype html><title>z98drop shots</title><h1>Shots</h1><ul>\n")) {
+        arena_mod.reset(&e.arena);
+        return null;
+    }
+    var d = file_mod.openDir(&e.arena, e.outbox_buf[0..e.outbox_len]) catch {
+        arena_mod.reset(&e.arena);
+        return p;
+    };
     while (true) {
         const ent_opt = file_mod.readDir(&e.arena, &d) catch break;
         if (ent_opt) |ent| {
@@ -1102,7 +1110,8 @@ fn buildList(e: *Drop, c: *Conn, out: []u8) ?usize {
         }
     }
     file_mod.closeDir(&d);
-    if (!appendStr(out, &p, "</ul>\n")) return p;
+    arena_mod.reset(&e.arena);
+    _ = appendStr(out, &p, "</ul>\n");
     return p;
 }
 

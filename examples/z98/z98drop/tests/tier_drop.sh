@@ -363,6 +363,37 @@ else
     fail_case "outbox traversal attempt (code=$CODE, want 404)"
 fi
 
+# --- Shots-list arena reuse ------------------------------------------------
+# readDir allocates every entry name into the 64 KiB shared arena. Create
+# enough outbox entries that a missing reset truncates the listing well before
+# the loop ends, then require every entry on the final response.
+echo "== shots-list arena reuse =="
+i=0
+while [ "$i" -lt 120 ]; do
+    NAME="$(printf 'F%03d.BMP' "$i")"
+    printf 'BM' >"$CASE/OUTBOX/$NAME"
+    i=$((i + 1))
+done
+STRESS_OK=1
+i=0
+while [ "$i" -lt 160 ]; do
+    CODE="$(curl --max-time 10 -sS -o "$CASE/stress.html" -w '%{http_code}' \
+        "$BASE_URL/shots?t=$TOKEN")"
+    if [ "$CODE" != "200" ]; then
+        STRESS_OK=0
+        break
+    fi
+    i=$((i + 1))
+done
+STRESS_ENTRIES="$(grep -c '<li>' "$CASE/stress.html" 2>/dev/null || true)"
+if [ "$STRESS_OK" -eq 1 ] && [ "$STRESS_ENTRIES" = "121" ] \
+    && grep -q 'SHOT.BMP' "$CASE/stress.html" \
+    && grep -q 'F119.BMP' "$CASE/stress.html"; then
+    pass_case "160 repeated /shots keep all 121 outbox entries"
+else
+    fail_case "repeated /shots lost entries (entries=${STRESS_ENTRIES:-<none>})"
+fi
+
 # --- Final state -----------------------------------------------------------
 if grep -q '^up=6$' "$CASE/drop.state"; then
     pass_case "drop.state up counter = 6"
