@@ -1043,27 +1043,72 @@ fn contentTypeForFile(path: []const u8) []const u8 {
     return "application/octet-stream";
 }
 
-fn safeOutboxName(raw: []const u8) bool {
-    if (raw.len == 0 or raw.len > 12) return false;
-    var i: usize = 0;
-    while (i < raw.len) : (i += 1) {
-        const c = raw[i];
-        var ok = false;
-        if (c >= 'A' and c <= 'Z') ok = true;
-        if (c >= 'a' and c <= 'z') ok = true;
-        if (c >= '0' and c <= '9') ok = true;
-        if (c == '.' or c == '_' or c == '-') ok = true;
-        if (!ok) return false;
-    }
-    if (eq(raw, ".") or eq(raw, "..")) return false;
-    return endsWithIgnoreCase(raw, ".bmp");
+fn outboxNameByte(c: u8) bool {
+    if (c >= 'A' and c <= 'Z') return true;
+    if (c >= 'a' and c <= 'z') return true;
+    if (c >= '0' and c <= '9') return true;
+    if (c == '.' or c == '_' or c == '-' or c == '~') return true;
+    return false;
 }
 
-fn sanitizedBmpName(raw: []const u8, out: []u8) ?usize {
-    if (!safeOutboxName(raw)) return null;
-    const n = path83.sanitizeFilename(raw, out) catch return null;
-    if (!endsWithIgnoreCase(out[0..n], ".bmp")) return null;
-    return n;
+fn upperByte(c: u8) u8 {
+    if (c >= 'a' and c <= 'z') return c - @intCast(u8, 32);
+    return c;
+}
+
+fn outboxStemEq(s: []const u8, lit: []const u8) bool {
+    if (s.len != lit.len) return false;
+    var i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        if (upperByte(s[i]) != lit[i]) return false;
+    }
+    return true;
+}
+
+fn outboxReservedStem(stem: []const u8) bool {
+    if (outboxStemEq(stem, "CON")) return true;
+    if (outboxStemEq(stem, "PRN")) return true;
+    if (outboxStemEq(stem, "AUX")) return true;
+    if (outboxStemEq(stem, "NUL")) return true;
+    if (stem.len != 4) return false;
+    const d = stem[3];
+    if (d < '1' or d > '9') return false;
+    if (upperByte(stem[0]) == 'C' and upperByte(stem[1]) == 'O' and upperByte(stem[2]) == 'M') return true;
+    if (upperByte(stem[0]) == 'L' and upperByte(stem[1]) == 'P' and upperByte(stem[2]) == 'T') return true;
+    return false;
+}
+
+// Validate an outbox BMP entry as a safe 8.3 name and copy it unchanged.
+// Collision names from std_path83.reserveUnique contain `~`; sanitizeFilename
+// would rewrite that byte to `_`, so this path validates and preserves the
+// on-disk name instead. Traversal, reserved devices, and non-BMP/non-8.3
+// names are still rejected.
+fn outboxBmpName(raw: []const u8, out: []u8) ?usize {
+    if (raw.len == 0 or raw.len > 12) return null;
+    var dots: usize = 0;
+    var dot: usize = raw.len;
+    var i: usize = 0;
+    while (i < raw.len) : (i += 1) {
+        if (!outboxNameByte(raw[i])) return null;
+        if (raw[i] == '.') {
+            dots += 1;
+            dot = i;
+        }
+    }
+    if (dots != 1 or dot == 0 or dot + 1 >= raw.len) return null;
+    const stem = raw[0..dot];
+    const ext = raw[dot + 1 .. raw.len];
+    if (stem.len > 8 or ext.len > 3) return null;
+    if (!endsWithIgnoreCase(ext, "bmp")) return null;
+    if (outboxReservedStem(stem)) return null;
+    if (raw.len > out.len) return null;
+    var o: usize = 0;
+    i = 0;
+    while (i < raw.len) : (i += 1) {
+        out[o] = raw[i];
+        o += 1;
+    }
+    return o;
 }
 
 fn buildForm(c: *Conn, e: *const Drop, out: []u8) ?usize {
@@ -1094,7 +1139,7 @@ fn buildList(e: *Drop, c: *Conn, out: []u8) ?usize {
         if (ent_opt) |ent| {
             if (!ent.is_dir) {
                 var nb: [NAME_CAP]u8 = undefined;
-                if (sanitizedBmpName(ent.name, nb[0..])) |n| {
+                if (outboxBmpName(ent.name, nb[0..])) |n| {
                     const safe = nb[0..n];
                     if (!appendStr(out, &p, "<li><a href=\"/shots/")) break;
                     if (!appendStr(out, &p, safe)) break;
@@ -1117,7 +1162,7 @@ fn buildList(e: *Drop, c: *Conn, out: []u8) ?usize {
 
 fn serveFile(c: *Conn, e: *Drop, raw_name: []const u8, head: bool) void {
     var nb: [NAME_CAP]u8 = undefined;
-    const n = sanitizedBmpName(raw_name, nb[0..]) orelse {
+    const n = outboxBmpName(raw_name, nb[0..]) orelse {
         sendError(c, 404, "Not Found", head);
         return;
     };

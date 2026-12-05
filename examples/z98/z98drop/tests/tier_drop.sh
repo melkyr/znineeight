@@ -391,6 +391,28 @@ else
     fail_case "repeated /shots lost entries (entries=${STRESS_ENTRIES:-<none>})"
 fi
 
+# --- Outbox 8.3 collision name --------------------------------------------
+# std_path83.reserveUnique emits names like SHOT~1.BMP. The listing/download
+# path must preserve `~` rather than sanitize it to `_`.
+echo "== outbox 8.3 collision =="
+cp "$CASE/OUTBOX/SHOT.BMP" "$CASE/OUTBOX/SHOT~1.BMP"
+CODE="$(curl --max-time 10 -sS -o "$CASE/collision-list.html" -w '%{http_code}' \
+    "$BASE_URL/shots?t=$TOKEN")"
+if [ "$CODE" = "200" ] && grep -q 'SHOT~1.BMP' "$CASE/collision-list.html"; then
+    pass_case "GET /shots lists SHOT~1.BMP"
+else
+    fail_case "GET /shots collision name (code=$CODE)"
+fi
+
+CODE="$(curl --max-time 10 -sS -o "$CASE/collision.bmp" -D "$CASE/collision.h" -w '%{http_code}' \
+    "$BASE_URL/shots/SHOT~1.BMP?t=$TOKEN")"
+if [ "$CODE" = "200" ] && cmp -s "$CASE/OUTBOX/SHOT~1.BMP" "$CASE/collision.bmp" \
+    && grep -qi '^Content-Type: image/bmp' "$CASE/collision.h"; then
+    pass_case "GET /shots/SHOT~1.BMP served image/bmp bytes"
+else
+    fail_case "GET /shots/SHOT~1.BMP (code=$CODE)"
+fi
+
 # --- Final state -----------------------------------------------------------
 if grep -q '^up=6$' "$CASE/drop.state"; then
     pass_case "drop.state up counter = 6"
@@ -400,6 +422,5 @@ fi
 
 pending_case "Win98 hardware upload/download integrity and throughput"
 pending_case "Win98 real-network token/auth behavior"
-pending_case "Win98 import whitelist confirmation after Task 14"
 
 finish

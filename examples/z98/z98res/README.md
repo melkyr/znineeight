@@ -55,7 +55,9 @@ cursor=0
 - `[resident] autostart` is the initial Start-with-Windows state; the menu
   toggle writes/removes the Run value.
 - `state_dir`, `inbox`, and `outbox` are created with `std_shell.ensureDir`
-  (one level). Relative values resolve against the writable directory.
+  (one level). A relative `state_dir` resolves against the writable directory.
+  `[drop]` is parsed by `drop.zig`; relative `inbox`/`outbox` values resolve
+  against the process current working directory, not the writable directory.
 - `[drop]` is owned by `drop.zig`; `host` is optional.
 - `[shot] delay` is milliseconds, bounded `0..30000`.
 

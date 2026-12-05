@@ -109,11 +109,16 @@ remaining 48 higher-layer public/core modules, 9 `*_pal` companions, and 1
 internal `std_rootca_data`. Current v158: 17 core + 48 by-path public/core +
 9 PAL + 1 data = 75 `std_*.zig`; plus `std.zig` = 76 files.
 
-M2 adds 7 higher-layer public/core + 2 PAL:
-**85 std files** (`std.zig` + 84 `std_*.zig`), by-path **67** =
-55 public/core + 11 `*_pal` + 1 `std_rootca_data`.
+M2's Task 8 contract adds 7 higher-layer public/core + 2 PAL:
+v159 had 85 std files (`std.zig` + 84 `std_*.zig`), by-path 67 =
+55 public/core + 11 `*_pal` + 1 `std_rootca_data`. The binding-ownership
+change then adds three public/core modules (`std_win32_shell`,
+`std_win32_base`, `std_win32_gdi`), so the shipped counts are **v160: 88 std
+files** (`std.zig` + 87 `std_*.zig`), by-path **70** =
+58 public/core + 11 `*_pal` + 1 `std_rootca_data`. See
+`2026-12-04-z98-win32-binding-ownership-design.md` §11.
 
-The compiler fixed point must remain v158
+The compiler fixed point must remain
 `9b0f17fb245692bd4a93bc8008d4ef7c`. M2 changes stdlib files only.
 
 ## 8. Stdlib contracts
@@ -669,9 +674,10 @@ Python 3 oracle policy:
 
 ## 15. Seed and records
 
-- Current seed v158; M2 freeze rotates **v159**.
+- Current seed v158; M2 baseline rotated v159 and Task 11g froze **v160**.
 - Fixed point MUST remain `9b0f17fb245692bd4a93bc8008d4ef7c`.
-- 85 std files / 84 `std_*.zig`; by-path 67.
+- v160: 88 std files / 87 `std_*.zig`; by-path 70 =
+  58 public/core + 11 `*_pal` + 1 `std_rootca_data` (binding design §11).
 - Archive, Win9x zip, manifest, fixed point, and generation counts recorded in
   README/QUICK_REF/CHANGELOG after rotation.
 - Historical v158 counts stay historical.
@@ -695,7 +701,7 @@ Python 3 oracle policy:
 
 ## 17. Hardware signoff and merge
 
-Implementation, full gates, seed v159, and docs finish first. Then STOP for
+Implementation, full gates, seed v160, and docs finish first. Then STOP for
 operator Win98 signoff: tray, QR scan, upload, download, screenshot, shutdown,
 Run-key install/uninstall, idle CPU, and throughput. No merge or push before
 signoff. Missing hardware evidence is recorded `PENDING`, never `PASS`.

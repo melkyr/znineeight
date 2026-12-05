@@ -36,8 +36,17 @@ succeeds, else `%TEMP%`, else `C:\WINDOWS\TEMP`. Expected files:
 - `drop.state`, `drop.log`, `resident.log`, `crash.dmp`, `crash.log`, `qr.bmp`.
 
 `state_dir`, `inbox`, and `outbox` are created one level with `ensureDir`.
-Relative paths resolve against the writable directory. No time or token is
-written to the registry.
+Relative `state_dir`, `[shot] outdir`, and time `state` values resolve against
+the writable directory. `[drop]` is parsed by `drop.zig`, so relative `inbox`
+and `outbox` values resolve against the process current working directory. No
+time or token is written to the registry.
+
+## LAN threat model (spec §11)
+
+This is a casual-LAN tool. The 22-character token protects URL/QR access on
+every route (upload, listing, and download); it is not hostile-network
+hardening, and the hub provides no TLS. Do not expose the listener to an
+untrusted network.
 
 ## Command-line modes
 
@@ -85,8 +94,9 @@ Record exact output/screenshots for each entry.
 10. **Idle CPU and memory.** Leave the hub idle for 100 timer ticks. Expected:
     0% idle CPU, timer tick < 0.2 ms, idle working set < 1.5 MiB.
 11. **P2 throughput.** Upload and download a representative file over the
-    Win98 network. Expected: the P2 file-transfer throughput is measured and
-    recorded; integrity still matches after the transfer.
+    Win98 network. Expected on a P2/300 with a 10 Mbps NIC: upload >= 150 KB/s
+    and download >= 250 KB/s. Record the measured values and confirm integrity
+    still matches after the transfer.
 12. **Exit.** Choose Exit. Expected: the tray icon disappears and the process
     exits cleanly.
 

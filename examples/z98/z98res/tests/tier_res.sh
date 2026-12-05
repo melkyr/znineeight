@@ -291,6 +291,5 @@ pending_case "Win98 tray icon/menu and single-instance surfacing"
 pending_case "Win98 phone QR scan, clipboard copy, and shell-open"
 pending_case "Win98 WM_QUERYENDSESSION flush and WM_ENDSESSION tray removal"
 pending_case "Win98 100-tick idle CPU and capture-to-outbox"
-pending_case "Win98 import whitelist confirmation after Task 14"
 
 finish
