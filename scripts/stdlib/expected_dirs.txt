@@ -215,6 +215,7 @@ repro/mi_matrix/stdlib_net_sendnonblocking_xmod
 repro/mi_matrix/stdlib_net_setnonblocking_xmod
 repro/mi_matrix/stdlib_net_shutdown_xmod
 repro/mi_matrix/stdlib_net_soerror_xmod
+repro/mi_matrix/stdlib_net_tcp_xmod
 repro/mi_matrix/stdlib_net_udp_bind_xmod
 repro/mi_matrix/stdlib_net_udp_loopback_xmod
 repro/mi_matrix/stdlib_net_udp_recvfrom_xmod

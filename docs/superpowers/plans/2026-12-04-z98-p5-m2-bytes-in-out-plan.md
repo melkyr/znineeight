@@ -297,7 +297,7 @@ git commit -m "feat(std): add resident tray framework"
 
 **Interfaces:**
 - Consumes: existing `std_net` TCP primitives.
-- Produces: spec §8.6 `tcpListen`, `tcpAccept`, `localIp`, `FD_*`, `bindToWindow`, `event`, `error`.
+- Produces: spec §8.6 `tcpListen`, `tcpAccept`, `localIp`, `FD_*`, `bindToWindow`, `event`, `eventError`.
 
 - [ ] **Step 1: Write the failing native TCP fixture.** `tcpListen(0, 4)` succeeds on Linux and closes; `formatIp(IpAddr{192,168,1,100})` prints `192.168.1.100`; expected `ok 192.168.1.100`. Add the fixture to `expected_dirs.txt` before RED.
 - [ ] **Step 2: Run focused RED.**

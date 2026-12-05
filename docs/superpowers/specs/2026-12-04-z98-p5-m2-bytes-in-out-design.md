@@ -383,7 +383,7 @@ pub const FD_WRITE: u32;
 pub const FD_CLOSE: u32;
 pub fn bindToWindow(s: *std_net.Socket, hwnd: *void, msg: u32, events: u32) std_net.NetError!void;
 pub fn event(lparam: i32) u32;
-pub fn error(lparam: i32) u32;
+pub fn eventError(lparam: i32) u32;
 ```
 
 `tcpListen` reuses `createTcpServer` + `bindListen`; `tcpAccept` reuses
