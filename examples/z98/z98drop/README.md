@@ -88,8 +88,8 @@ the Win9x import gate, and drives the app under Wine/Xvfb with `curl`:
 - four concurrent uploads with no `PART*.TMP` leftovers;
 - outbox list, `image/bmp` download, HEAD length, and traversal rejection.
 
-Expected: `TIER_DROP PASS`. The focused tier records the Task 14 import
-whitelist additions as `PENDING`; it never silently passes them. Real Win98
-network throughput, hardware file integrity, and the final Win9x import gate
-remain **PENDING** until recorded by the operator. Wine is evidence only,
-never a hardware PASS.
+Expected: `TIER_DROP PASS`. The Task 14 exact §13 import whitelist is applied,
+and the three app import gates (`z98shot`, `z98drop`, `z98res`) pass on the
+v160 seed. Real Win98 network throughput and hardware file integrity remain
+**PENDING** until recorded by the operator. Wine is evidence only, never a
+hardware PASS.

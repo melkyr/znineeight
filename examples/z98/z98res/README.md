@@ -131,9 +131,8 @@ The tier cross-builds the no-CRT executable with
 runs the Win9x import check, runs `--self-test` under Wine, validates the
 `qr.bmp` header, and exercises `--install`/`--uninstall` against the Run key.
 
-Expected: `TIER_RES PASS`. The final exact §13 import whitelist is Task 14;
-this tier records only the exact expected §13 additions as `PENDING` and fails
-MSVCRT, an unexpected DLL, or any other unexpected symbol. Real Win98
-tray/menu, QR scan, clipboard, shutdown flush, idle CPU, and capture remain
-**PENDING** until the operator records them. Wine is evidence only, never a
-hardware PASS.
+Expected: `TIER_RES PASS`. The Task 14 exact §13 import whitelist is applied,
+and the three app import gates (`z98shot`, `z98drop`, `z98res`) pass on the
+v160 seed. Real Win98 tray/menu, QR scan, clipboard, shutdown flush, idle CPU,
+and capture remain **PENDING** until the operator records them. Wine is
+evidence only, never a hardware PASS.
