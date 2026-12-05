@@ -237,7 +237,10 @@ Frozen GDI decisions:
 | GDI duplicated API (`GetDC`, `ReleaseDC`, `CreateCompatibleDC`, `SelectObject`, `BitBlt`, `DeleteDC`, `DeleteObject`) | `std_win32_gdi` (11e) | gdi_capture, gfx |
 | `LoadLibraryA`, `GetProcAddress`, `FreeLibrary` | PAL-local | gdi_capture, gfx, ddraw, dinput, dsound (deferred duplicate; ddraw/input/dsound NO-GO) |
 | `GetModuleHandleA` | PAL-local | ddraw, dinput, gfx, resident (deferred duplicate) |
-| window/message cluster (`RegisterClassA`, `CreateWindowExA`, `DefWindowProcA`, `DestroyWindow`, `UnregisterClassA`, `TranslateMessage`, `DispatchMessageA`, `PostQuitMessage`, `SetForegroundWindow`, `ShowWindow`, `UpdateWindow`, `LoadCursorA`, `PeekMessageA`, `GetClientRect`, `ClientToScreen`, `AdjustWindowRect`, `SetWindowPos`, `PostMessageA`, `IsWindow`) | PAL-local | resident, gfx, ddraw (deferred duplicate; `PostMessageA` is resident+gfx) |
+| core window/message cluster (`RegisterClassA`, `DefWindowProcA`, `DestroyWindow`, `UnregisterClassA`, `TranslateMessage`, `DispatchMessageA`, `PostQuitMessage`, `SetForegroundWindow`) | PAL-local | resident, gfx, ddraw (deferred duplicate; identical signatures) |
+| `CreateWindowExA` | PAL-local | resident, gfx, ddraw; **I1-unsettled signature drift deferred to I2** (resident `u32, [*]const u8, [*]const u8, ...` vs gfx/ddraw `u32, *void, *void, ...`) |
+| gfx+ddraw-only window/message (`ShowWindow`, `UpdateWindow`, `LoadCursorA`, `PeekMessageA`, `GetClientRect`, `ClientToScreen`, `AdjustWindowRect`, `SetWindowPos`, `IsWindow`) | PAL-local | gfx, ddraw (deferred duplicate; identical signatures) |
+| `PostMessageA` | PAL-local | resident, gfx (deferred duplicate; identical signatures) |
 | `CloseHandle` | PAL-local | file, os, resident (deferred duplicate) |
 | `GetModuleFileNameA` | PAL-local | os, shell (deferred duplicate) |
 | `QueryPerformanceCounter`, `QueryPerformanceFrequency` | PAL-local | time, dsound (deferred duplicate; dsound NO-GO) |
@@ -246,11 +249,13 @@ Frozen GDI decisions:
 
 Deferred duplicates are explicit and frozen in §7: they retain identical
 canonical signatures in each local owner and are exempt from the shared-owner
-"multiple owners" failure only while listed there. User32 symbols used by only
-one PAL (`GetMessageA`, `IsWindowVisible`, `GetForegroundWindow`,
-`MsgWaitForMultipleObjectsEx`, `GetKeyState`, `GetUpdateRect`, `SetWindowTextA`,
-`SetWindowLongA`, `MessageBoxA`, `GetEnvironmentVariableA`) stay PAL-local as
-unique owners.
+"multiple owners" failure only while listed there. The one exception is
+`CreateWindowExA`, whose resident and gfx/ddraw shapes already differ; it is
+recorded in §7 as an I1-unsettled drift for I2 rather than pretending the
+signatures match. User32 symbols used by only one PAL (`GetMessageA`,
+`IsWindowVisible`, `GetForegroundWindow`, `MsgWaitForMultipleObjectsEx`,
+`GetKeyState`, `GetUpdateRect`, `SetWindowTextA`, `SetWindowLongA`,
+`MessageBoxA`, `GetEnvironmentVariableA`) stay PAL-local as unique owners.
 
 ## 7. Deferred / NO-GO symbols and modules
 
@@ -264,16 +269,21 @@ These stay local and are not given shared owners in Task 11:
 | Dynamic APIs | `GetCursorInfo` fn type, `GetDIBits` fn type | `std_gdi_capture.zig`, `std_gfx_pal.zig` | Not static imports; stay local. |
 | WinSock / net | all winsock externs plus `gethostname`, `gethostbyname`, `ioctlsocket`, `shutdown`, `WSAAsyncSelect`. Signature drift deliberately deferred: `gethostbyname` returns `usize` where winsock returns a pointer, `ioctlsocket` takes `*u32` where winsock takes `u_long*`, and `shutdown` returns `void` where winsock returns `int`. | `std_net.zig`, `std_wsa_async.zig` | Split and drift deferred; no shared module and no signature change in Task 11. |
 | POSIX CRT | `open`, `close`, `__errno_location`, `fork`/`execv`/`waitpid`/`ptrace`/`getpid`/`kill`/`dup2`, `read`/`write`/`syscall`/`fsync`/`unlink`/`rename`/`access`/`stat`/`fstat`, `opendir`/`readdir`/`closedir`, `gettimeofday`/`settimeofday`, `mmap`/`mprotect`/`munmap` | existing PALs | Out of scope (not Win32); stays local. |
-| Deferred local base symbols | `LoadLibraryA`, `GetProcAddress`, `FreeLibrary`, `GetModuleHandleA`, the window/message cluster, `CloseHandle`, `GetModuleFileNameA`, `QueryPerformanceCounter`, `QueryPerformanceFrequency` | their current PALs | Not migrated by 11d/11e/11f: at least one consumer is resident/shell (outside 11d/11e) or ddraw/dinput/dsound (NO-GO). Each keeps one canonical signature in every local owner. |
+| `CreateWindowExA` I1-unsettled drift | resident shape: `fn(ex_style: u32, lpClassName: [*]const u8, lpWindowName: [*]const u8, dwStyle: u32, x: i32, y: i32, w: i32, h: i32, hWndParent: *void, hMenu: *void, hInstance: *void, lpParam: *void) *void`; gfx/ddraw shape: `fn(ex_style: u32, lpClassName: *void, lpWindowName: *void, dwStyle: u32, x: i32, y: i32, w: i32, h: i32, hWndParent: *void, hMenu: *void, hInstance: *void, lpParam: *void) *void` | `std_resident_pal.zig`, `std_gfx_pal.zig`, `std_ddraw_pal.zig` | Explicitly deferred to I2 (plan Step 11b includes signature drift I1 cannot settle). I1 does not pick a canonical shape. The 11g gate must recognize exactly these two shapes as the named deferred pair, fail on any third/different shape, and never wildcard `CreateWindowExA`. |
+| Deferred local base symbols | `LoadLibraryA`, `GetProcAddress`, `FreeLibrary`, `GetModuleHandleA`, the window/message cluster except `CreateWindowExA`, `CloseHandle`, `GetModuleFileNameA`, `QueryPerformanceCounter`, `QueryPerformanceFrequency` | their current PALs | Not migrated by 11d/11e/11f: at least one consumer is resident/shell (outside 11d/11e) or ddraw/dinput/dsound (NO-GO). Each keeps one canonical signature in every local owner. |
 
 The DDraw duplicate vtables and the audio/input vtables are **type definitions
 and function-pointer fields**, not extern symbol declarations. They are not
 counted as "multiple owners" by the binding gate. Likewise, the deferred local
 base symbols in the last row are exempt from the shared-owner "multiple owners"
 failure only because they are explicitly listed here with identical canonical
-signatures; any new duplicate or signature drift fails. If I2 upgrades a
-subsystem, it must delete that row from this table, name the new module, add its
-exact symbols/signatures, and update §11.
+signatures; any new duplicate or signature drift fails. `CreateWindowExA` is the
+single named exception: it is an I1-unsettled drift, not a silently accepted
+shape. The gate must compare it against the two signatures above and fail on
+anything else (including a third spelling or a missing I2 resolution). If I2
+upgrades or resolves a subsystem/drift, it must delete or rewrite that row,
+name the new module or chosen shape, add its exact symbols/signatures, and
+update §11.
 
 ## 8. Frozen `Shell_NotifyIconA` conflict resolution
 
@@ -315,9 +325,9 @@ convention instead of falling back to an implicit cdecl declaration.
 | `std_page_pal.zig` | `mmap`, `mprotect`, `munmap`, `VirtualAlloc`, `VirtualFree`, all page constants |
 | `std_stdin_pal.zig` | no extern after `GetStdHandle` moves to base; imports `std_win32_base` |
 | `std_shell_pal.zig` | `GetModuleFileNameA` (deferred), `CreateDirectoryA`, local constants/helpers; Reg*, `ShellExecuteA`, and clipboard move to `std_win32_shell` |
-| `std_resident_pal.zig` | `CreateMutexA`, `GetLastError`, `CloseHandle` (deferred), `GetModuleHandleA` (deferred), `RegisterClassA`, `CreateWindowExA`, `DefWindowProcA`, `DestroyWindow`, `PostQuitMessage`, `GetMessageA`, `TranslateMessage`, `DispatchMessageA`, `UnregisterClassA`, `SetForegroundWindow`, `PostMessageA`; structs `WndClassA`, `Point`, `Msg`, `NotifyIconDataA`, local constants/state. `Shell_NotifyIconA` and tray/menu/timer move to shell |
-| `std_gfx_pal.zig` | `GetModuleHandleA`, `LoadLibraryA`, `GetProcAddress`, `FreeLibrary`, `IsWindow`, `IsWindowVisible`, `RegisterClassA`, `CreateWindowExA`, `DefWindowProcA`, `ShowWindow`, `UpdateWindow`, `SetForegroundWindow`, `GetForegroundWindow`, `SetWindowTextA`, `DestroyWindow`, `UnregisterClassA`, `LoadCursorA`, `PeekMessageA`, `TranslateMessage`, `DispatchMessageA`, `PostQuitMessage`, `PostMessageA`, `MsgWaitForMultipleObjectsEx`, `GetKeyState`, `GetClientRect`, `GetUpdateRect`, `ClientToScreen`, `AdjustWindowRect`, `SetWindowPos`, `SetWindowLongA`, `GetDeviceCaps`, `GetEnvironmentVariableA`, `MessageBoxA`, `FillRect`, `CreateSolidBrush`, `GetStockObject`, `SetBkMode`, `SetTextColor`, `GetTextMetricsA`, `TextOutA`, `CreateCompatibleBitmap`, `CreateBitmap`, `StretchDIBits`, `SetDIBitsToDevice`, DDraw/Gfx vtables/GUIDs. GDI DC/object/blit moves to GDI; `GetTickCount`/`GetStdHandle` to base; clipboard to shell |
-| `std_ddraw_pal.zig` | all declarations are local under NO-GO: DDraw vtables/GUIDs/local layouts, `GetModuleHandleA`, `LoadLibraryA`, `GetProcAddress`, `FreeLibrary`, `IsWindow`, `RegisterClassA`, `CreateWindowExA`, `DefWindowProcA`, `ShowWindow`, `UpdateWindow`, `SetForegroundWindow`, `DestroyWindow`, `UnregisterClassA`, `LoadCursorA`, `PeekMessageA`, `TranslateMessage`, `DispatchMessageA`, `PostQuitMessage`, `GetClientRect`, `ClientToScreen`, `AdjustWindowRect`, `SetWindowPos` |
+| `std_resident_pal.zig` | `CreateMutexA`, `GetLastError`, `CloseHandle` (deferred), `GetModuleHandleA` (deferred), `RegisterClassA`, `CreateWindowExA` (I1-unsettled drift, §7), `DefWindowProcA`, `DestroyWindow`, `PostQuitMessage`, `GetMessageA`, `TranslateMessage`, `DispatchMessageA`, `UnregisterClassA`, `SetForegroundWindow`, `PostMessageA`; structs `WndClassA`, `Point`, `Msg`, `NotifyIconDataA`, local constants/state. `Shell_NotifyIconA` and tray/menu/timer move to shell |
+| `std_gfx_pal.zig` | `GetModuleHandleA`, `LoadLibraryA`, `GetProcAddress`, `FreeLibrary`, `IsWindow`, `IsWindowVisible`, `RegisterClassA`, `CreateWindowExA` (I1-unsettled drift, §7), `DefWindowProcA`, `ShowWindow`, `UpdateWindow`, `SetForegroundWindow`, `GetForegroundWindow`, `SetWindowTextA`, `DestroyWindow`, `UnregisterClassA`, `LoadCursorA`, `PeekMessageA`, `TranslateMessage`, `DispatchMessageA`, `PostQuitMessage`, `PostMessageA`, `MsgWaitForMultipleObjectsEx`, `GetKeyState`, `GetClientRect`, `GetUpdateRect`, `ClientToScreen`, `AdjustWindowRect`, `SetWindowPos`, `SetWindowLongA`, `GetDeviceCaps`, `GetEnvironmentVariableA`, `MessageBoxA`, `FillRect`, `CreateSolidBrush`, `GetStockObject`, `SetBkMode`, `SetTextColor`, `GetTextMetricsA`, `TextOutA`, `CreateCompatibleBitmap`, `CreateBitmap`, `StretchDIBits`, `SetDIBitsToDevice`, DDraw/Gfx vtables/GUIDs. GDI DC/object/blit moves to GDI; `GetTickCount`/`GetStdHandle` to base; clipboard to shell |
+| `std_ddraw_pal.zig` | all declarations are local under NO-GO: DDraw vtables/GUIDs/local layouts, `GetModuleHandleA`, `LoadLibraryA`, `GetProcAddress`, `FreeLibrary`, `IsWindow`, `RegisterClassA`, `CreateWindowExA` (I1-unsettled drift, `*void` shape), `DefWindowProcA`, `ShowWindow`, `UpdateWindow`, `SetForegroundWindow`, `DestroyWindow`, `UnregisterClassA`, `LoadCursorA`, `PeekMessageA`, `TranslateMessage`, `DispatchMessageA`, `PostQuitMessage`, `GetClientRect`, `ClientToScreen`, `AdjustWindowRect`, `SetWindowPos` |
 | `std_dinput_pal.zig` | all declarations are local under NO-GO: DInput vtables/local layouts, `GetModuleHandleA`, `LoadLibraryA`, `GetProcAddress`, `FreeLibrary`, `GetAsyncKeyState`, enum callback |
 | `std_dsound_pal.zig` | all declarations are local under NO-GO: DSound/waveOut vtables/local layouts, `LoadLibraryA`, `GetProcAddress`, `FreeLibrary`, `QueryPerformanceCounter`, `QueryPerformanceFrequency`, `waveOutOpen`, `waveOutPrepareHeader`, `waveOutWrite`, `waveOutUnprepareHeader`, `waveOutReset`, `waveOutClose` |
 | `std_gdi_capture.zig` | `GetSystemMetrics`, `CreateDIBSection`, `GdiFlush`, `DrawIconEx`, `LoadLibraryA`, `GetProcAddress`, `FreeLibrary`, local `CursorInfo`/`BitmapInfoHeader`/`GetCursorInfoFn`/constants; the seven duplicated GDI calls come from `std_win32_gdi` |
@@ -415,6 +425,10 @@ registry and §6/§7 as the frozen local/deferred tables:
 - allow the deferred local duplicates listed in §6/§7 only while they remain
   listed and keep identical canonical signatures; any unlisted duplicate or
   signature drift fails;
+- treat `CreateWindowExA` as the single named I1-unsettled deferred drift:
+  allow exactly the two §7 signatures (resident `[*]const u8` shape; gfx/ddraw
+  `*void` shape) and fail on any other shape, missing entry, or unrecorded I2
+  resolution. This is an explicit pair, never a wildcard;
 - ignore function-pointer fields and local type definitions in §7 (they are
   not extern symbol owners).
 
@@ -467,6 +481,8 @@ NO-GO in I1:
   prototype outside the §5.1 injection (the `std_net.zig` `gethostname`
   injection is grandfathered).
 - No new `win32_extern_header_map` entries.
+- No wildcard or blanket exemption for `CreateWindowExA` drift; only the two
+  §7 shapes are allowed until I2 resolves it.
 
 I2 may re-open only DDraw, audio, input, and signature drift that I1 could not
 settle, and only by amending §7/§11 before writing code. Any other change
@@ -491,9 +507,13 @@ requires a plan amendment.
    duplicated GDI declarations plus the gfx clipboard/base imports. Resident,
    gfx unique, ddraw, dinput, and dsound unique/deferred base declarations
    remain local.
-8. The §10.1 fixtures exist, build, run, and pass the binding gate:
+8. `CreateWindowExA` is the single I1-unsettled drift deferred to I2; I1 does
+   not choose a canonical shape. The 11g gate matches exactly the two §7 shapes
+   (resident `[*]const u8`; gfx/ddraw `*void`) and fails on any third shape,
+   unlisted drift, or missing I2 resolution. No wildcard exemption.
+9. The §10.1 fixtures exist, build, run, and pass the binding gate:
    `win_m2_shell_resident_xmod`, `win_m2_gdi_gfx_xmod`,
    `win_m2_shell_gfx_xmod`.
-9. Seed v160 has 88 std files / 87 `std_*.zig` / by-path 70 (58 public/core +
-   11 PAL + 1 data) for the three-module contract.
-10. The fixed point remains `9b0f17fb245692bd4a93bc8008d4ef7c`.
+10. Seed v160 has 88 std files / 87 `std_*.zig` / by-path 70 (58 public/core +
+    11 PAL + 1 data) for the three-module contract.
+11. The fixed point remains `9b0f17fb245692bd4a93bc8008d4ef7c`.
