@@ -15,7 +15,6 @@
 // which the monotonicity fixture allows).
 
 const pal = @import("std_time_pal.zig");
-const win32_base = @import("std_win32_base.zig");
 
 @cInclude("<std_time_prelude.h>");
 
@@ -56,7 +55,7 @@ fn winQpcPair(counter: *i64, freq: *i64) u32 {
 // wrapping contract).
 pub fn ticksMs() u32 {
     if (@isWindows()) {
-        return win32_base.GetTickCount();
+        return pal.GetTickCount();
     } else {
         var tv: pal.TimeVal = undefined;
         _ = pal.gettimeofday(@ptrCast(*void, &tv), nullVoid());

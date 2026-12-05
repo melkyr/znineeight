@@ -12,6 +12,8 @@
 
 @cInclude("<std_time_prelude.h>");
 
+const win32_base = @import("std_win32_base.zig");
+
 // POSIX gettimeofday's struct timeval (32-bit: { time_t sec, suseconds_t usec }
 // = { i32, i32 }; byte-exact vs <sys/time.h>, the same S2-I layout probe as
 // std_net's TimeVal).
@@ -20,9 +22,14 @@ pub const TimeVal = struct {
     tv_usec: i32,
 };
 
-// win32 (kernel32, always present on win9x): GetTickCount now lives in the
-// shared std_win32_base declaration owner (P5-M2 Task 11d); std_time.zig calls
-// it through that owner inside its @isWindows() guard.
+// win32 (kernel32, always present on win9x): milliseconds since boot; wraps
+// every ~49.7 days. The extern is owned by the shared std_win32_base module;
+// this PAL-local wrapper keeps the original name/signature for std_time.zig and
+// keeps the call inside @isWindows() so native C never references the extern.
+pub fn GetTickCount() u32 {
+    if (@isWindows()) return win32_base.GetTickCount();
+    return 0;
+}
 
 // win32: high-resolution performance counter + its frequency (counts/second).
 // Both return non-zero on success; zero when no hardware counter exists (the

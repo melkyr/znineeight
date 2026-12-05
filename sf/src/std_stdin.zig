@@ -1,12 +1,11 @@
 // std_stdin.zig — Z98 std lib L3: line-based input from process stdin.
 //
 // Contract (blueprint §3 L3): alloc readAll only | errors OutOfMemory, Io |
-// coroutine no (see §4). OS specifics live in the shared target-neutral
-// std_win32_base declaration owner (P5-M2 Task 11d); the compiler PAL
-// (pal.zig / zig_pal.c) is never touched. The stdin handle is wrapped in a
-// std_file.File and read through std_file, so the win32 HANDLE / POSIX fd logic
-// is shared with std_file and the compiler-PAL `pal_file_*` surface stays
-// untouched.
+// coroutine no (see §4). OS specifics live in the std-side PAL
+// std_stdin_pal.zig (R8); the compiler PAL (pal.zig / zig_pal.c) is never
+// touched. The stdin handle is wrapped in a std_file.File and read through
+// std_file, so the win32 HANDLE / POSIX fd logic is shared with std_file and
+// the compiler-PAL `pal_file_*` surface stays untouched.
 //
 // readLine reads one byte at a time so it never consumes past the line's
 // terminator (no internal buffer, no allocation); the module state is the
@@ -15,7 +14,7 @@
 
 const file_mod = @import("std_file.zig");
 const arena_mod = @import("std_arena.zig");
-const win32_base = @import("std_win32_base.zig");
+const pal = @import("std_stdin_pal.zig");
 
 @cInclude("<std_os_prelude.h>");
 
@@ -40,7 +39,7 @@ fn nullArena() *arena_mod.Arena {
 
 // The process stdin handle: POSIX fd 0, or win32 GetStdHandle(STD_INPUT_HANDLE).
 fn stdinHandle() *void {
-    if (@isWindows()) return win32_base.GetStdHandle(STD_INPUT_HANDLE);
+    if (@isWindows()) return pal.GetStdHandle(STD_INPUT_HANDLE);
     return @intToPtr(*void, 0);
 }
 

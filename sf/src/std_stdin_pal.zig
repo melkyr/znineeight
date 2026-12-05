@@ -13,6 +13,13 @@
 
 @cInclude("<std_os_prelude.h>");
 
-// win32: GetStdHandle now lives in the shared std_win32_base declaration owner
-// (P5-M2 Task 11d); std_stdin.zig calls it through that owner inside its
-// @isWindows() guard.
+const win32_base = @import("std_win32_base.zig");
+
+// win32: the process standard handle for STD_INPUT_HANDLE. The extern is owned
+// by the shared std_win32_base module; this PAL-local wrapper keeps the
+// original name/signature for std_stdin.zig and keeps the call inside
+// @isWindows() so native C never references the extern.
+pub fn GetStdHandle(nStdHandle: i32) *void {
+    if (@isWindows()) return win32_base.GetStdHandle(nStdHandle);
+    return @intToPtr(*void, 0);
+}
