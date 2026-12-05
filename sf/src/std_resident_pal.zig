@@ -2,8 +2,8 @@
 // window, Win98 NOTIFYICONDATAA tray icon, popup menu, timers, single-instance
 // mutex, and the real extern "stdcall" WndProc (spec §8.5). The compiler PAL
 // (pal.zig / zig_pal.c) is not touched. The target-neutral std_os_prelude.h
-// supplies the Win32 prototypes; Shell_NotifyIconA is a hand-declared stdcall
-// extern whose C89 prototype is injected beside the prelude (no shellapi.h).
+// supplies the resident-local Win32 prototypes; Shell_NotifyIconA and the
+// tray/menu/timer declarations come from the shared std_win32_shell owner.
 //
 // Every body that touches Win32 is @isWindows()-guarded. On Linux the false
 // branch returns without referencing any Win32 symbol, so the pure native
@@ -16,10 +16,7 @@
 
 @cInclude("<std_os_prelude.h>");
 
-// The compiler's Win32 extern map has no shellapi.h provider, and this PAL must
-// not include <shellapi.h> natively. This line injects the C89 stdcall
-// prototype after the target-neutral prelude for the hand-declared extern.
-@cInclude("<std_os_prelude.h>\nZ98_STDCALL int Shell_NotifyIconA(unsigned int, void*);");
+const win32_shell = @import("std_win32_shell.zig");
 
 // window messages and constants (winuser.h / shellapi.h numeric values).
 const WM_NULL: u32 = 0x0000;
@@ -121,22 +118,10 @@ pub extern "stdcall" fn TranslateMessage(lpMsg: *const void) i32;
 pub extern "stdcall" fn DispatchMessageA(lpMsg: *const void) i32;
 pub extern "stdcall" fn UnregisterClassA(lpClassName: [*]const u8, hInstance: *void) i32;
 
-// win32 (user32): tray + menu + timer + single-instance surfacing.
-pub extern "stdcall" fn LoadIconA(hInstance: *void, lpIconName: *void) *void;
+// win32 (user32): single-instance surfacing stays local; tray/menu/timer come
+// from the shared std_win32_shell owner.
 pub extern "stdcall" fn SetForegroundWindow(hwnd: *void) i32;
 pub extern "stdcall" fn PostMessageA(hwnd: *void, msg: u32, wparam: u32, lparam: i32) i32;
-pub extern "stdcall" fn FindWindowA(lpClassName: [*]const u8, lpWindowName: [*]const u8) *void;
-pub extern "stdcall" fn GetCursorPos(lpPoint: *void) i32;
-pub extern "stdcall" fn CreatePopupMenu() *void;
-pub extern "stdcall" fn AppendMenuA(hMenu: *void, uFlags: u32, uIDNewItem: u32, lpNewItem: [*]const u8) i32;
-pub extern "stdcall" fn TrackPopupMenu(hMenu: *void, uFlags: u32, x: i32, y: i32, nReserved: i32, hWnd: *void, prcRect: *void) i32;
-pub extern "stdcall" fn DestroyMenu(hMenu: *void) i32;
-pub extern "stdcall" fn SetTimer(hWnd: *void, nIDEvent: u32, uElapse: u32, lpTimerFunc: *void) u32;
-
-// win32 (shell32): tray icon add/modify/delete. The C89 stdcall prototype is
-// injected by the @cInclude line above (the compiler's Win32 extern map has no
-// shellapi.h provider); this source never includes <shellapi.h>.
-pub extern "stdcall" fn Shell_NotifyIconA(dwMessage: u32, lpData: *void) i32;
 
 fn nullVoid() *void {
     return @ptrCast(*void, @intToPtr(*void, 0));
@@ -206,7 +191,7 @@ pub fn open(title: []const u8) u8 {
         if (isNull(mutex)) return OPEN_WINDOW_FAILED;
         if (GetLastError() == ERROR_ALREADY_EXISTS) {
             _ = CloseHandle(mutex);
-            const existing = FindWindowA(@ptrCast([*]const u8, &st.class_name[0]), nullBytes());
+            const existing = win32_shell.FindWindowA(@ptrCast([*]const u8, &st.class_name[0]), nullBytes());
             if (!isNull(existing)) {
                 _ = SetForegroundWindow(existing);
                 _ = PostMessageA(existing, WM_SHOW, 0, 0);
@@ -244,8 +229,8 @@ pub fn open(title: []const u8) u8 {
         }
         st.hwnd = wnd;
 
-        st.icon = LoadIconA(nullVoid(), @intToPtr(*void, IDI_APPLICATION));
-        st.menu = CreatePopupMenu();
+        st.icon = win32_shell.LoadIconA(nullVoid(), @intToPtr(*void, IDI_APPLICATION));
+        st.menu = win32_shell.CreatePopupMenu();
         if (isNull(st.menu)) {
             close();
             return OPEN_TRAY_FAILED;
@@ -260,7 +245,7 @@ pub fn open(title: []const u8) u8 {
         var ti: usize = 0;
         while (ti < st.nid.szTip.len) : (ti += 1) st.nid.szTip[ti] = 0;
 
-        if (Shell_NotifyIconA(NIM_ADD, @ptrCast(*void, &st.nid)) == 0) {
+        if (win32_shell.Shell_NotifyIconA(NIM_ADD, @ptrCast(*void, &st.nid)) == 0) {
             close();
             return OPEN_TRAY_FAILED;
         }
@@ -294,7 +279,7 @@ pub fn close() void {
             st.hwnd = nullVoid();
         }
         if (!isNull(st.menu)) {
-            _ = DestroyMenu(st.menu);
+            _ = win32_shell.DestroyMenu(st.menu);
             st.menu = nullVoid();
         }
         if (!isNull(st.mutex)) {
@@ -316,7 +301,7 @@ pub fn trayTip(text: []const u8) bool {
         if (!st.tray) return false;
         if (!copyCstr(text, st.nid.szTip[0..])) return false;
         st.nid.uFlags = NIF_TIP;
-        return Shell_NotifyIconA(NIM_MODIFY, @ptrCast(*void, &st.nid)) != 0;
+        return win32_shell.Shell_NotifyIconA(NIM_MODIFY, @ptrCast(*void, &st.nid)) != 0;
     } else {
         return false;
     }
@@ -325,12 +310,12 @@ pub fn trayTip(text: []const u8) bool {
 pub fn menuAdd(id: u32, text: []const u8) bool {
     if (@isWindows()) {
         if (isNull(st.menu)) {
-            st.menu = CreatePopupMenu();
+            st.menu = win32_shell.CreatePopupMenu();
             if (isNull(st.menu)) return false;
         }
         var b: [128]u8 = undefined;
         if (!copyCstr(text, b[0..])) return false;
-        return AppendMenuA(st.menu, MF_STRING, id, @ptrCast([*]const u8, &b[0])) != 0;
+        return win32_shell.AppendMenuA(st.menu, MF_STRING, id, @ptrCast([*]const u8, &b[0])) != 0;
     } else {
         return false;
     }
@@ -339,7 +324,7 @@ pub fn menuAdd(id: u32, text: []const u8) bool {
 pub fn timerSet(id: u32, ms: u32) bool {
     if (@isWindows()) {
         if (isNull(st.hwnd)) return false;
-        return SetTimer(st.hwnd, id, ms, nullVoid()) != 0;
+        return win32_shell.SetTimer(st.hwnd, id, ms, nullVoid()) != 0;
     } else {
         return false;
     }
@@ -349,9 +334,9 @@ fn showMenu() void {
     if (@isWindows()) {
         if (isNull(st.menu) or isNull(st.hwnd)) return;
         var pt: Point = undefined;
-        _ = GetCursorPos(@ptrCast(*void, &pt));
+        _ = win32_shell.GetCursorPos(@ptrCast(*void, &pt));
         _ = SetForegroundWindow(st.hwnd);
-        _ = TrackPopupMenu(st.menu, TPM_RIGHTBUTTON, pt.x, pt.y, 0, st.hwnd, nullVoid());
+        _ = win32_shell.TrackPopupMenu(st.menu, TPM_RIGHTBUTTON, pt.x, pt.y, 0, st.hwnd, nullVoid());
         _ = PostMessageA(st.hwnd, WM_NULL, 0, 0);
     } else {
         return;
@@ -361,7 +346,7 @@ fn showMenu() void {
 fn removeTray() void {
     if (@isWindows()) {
         if (st.tray) {
-            _ = Shell_NotifyIconA(NIM_DELETE, @ptrCast(*void, &st.nid));
+            _ = win32_shell.Shell_NotifyIconA(NIM_DELETE, @ptrCast(*void, &st.nid));
             st.tray = false;
         }
     } else {

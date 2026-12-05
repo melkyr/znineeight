@@ -1,15 +1,18 @@
 # win_m2_shell_resident_xmod
 
-Purpose: durable repro for the P5-M2 Win32 binding collision between
-`std_shell` and `std_resident`.
+Purpose: durable repro and regression guard for the P5-M2 Win32 binding
+collision between `std_shell` and `std_resident` (Task 10; fixed by Task 11c).
 
 - Seed: v159, fixed point `9b0f17fb245692bd4a93bc8008d4ef7c`
 - Compiler: `/tmp/p5m2_std/zig1_5_clean`
 - Not in `scripts/stdlib/expected_dirs.txt`; this is a Windows cross fixture.
-- Current expected result: `XRUNRC=GCCFAIL` because two declarations of
-  `Shell_NotifyIconA` enter one translation unit:
-  - `std_shell_pal.zig:8` includes `<shellapi.h>` (`DWORD`, `PNOTIFYICONDATAA*`)
-  - `std_resident_pal.zig:22,139` injects/declares `(unsigned int, void*)`
+- Before Task 11c: `XRUNRC=GCCFAIL` because two declarations of
+  `Shell_NotifyIconA` entered one translation unit:
+  - `std_shell_pal.zig` included `<shellapi.h>` (`DWORD`, `PNOTIFYICONDATAA*`)
+  - `std_resident_pal.zig` injected/declared `(unsigned int, void*)`
+- After Task 11c: `XRUNRC=0` and the PE32 console image runs. Both PALs use the
+  shared `std_win32_shell` owner, whose injection is type-compatible with
+  shellapi.h.
 
 Command:
 
@@ -20,10 +23,10 @@ ROOT="$PWD" DUMP_TARGET=-osw EXTRA_LIBS="-luser32 -lshell32 -ladvapi32" \
   /tmp/p5m2_shell_resident /tmp/p5m2_shell_resident/prog.exe
 ```
 
-Observed failure:
+Run:
 
-```text
-conflicting types for 'Shell_NotifyIconA'
+```sh
+xvfb-run -a wine /tmp/p5m2_shell_resident/prog.exe
 ```
 
-After Task 11, this same fixture must build and run with `XRUNRC=0`.
+Expected: `XRUNRC=0`, run exit code 0, no conflicting-types diagnostic.

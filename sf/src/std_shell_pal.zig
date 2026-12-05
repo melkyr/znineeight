@@ -7,6 +7,8 @@
 @cInclude("<std_os_prelude.h>");
 @cInclude("<shellapi.h>");
 
+const win32_shell = @import("std_win32_shell.zig");
+
 // win32 (kernel32): full path of the running executable. hModule=0 names the
 // current process. Returns the copied length excluding the NUL, or the required
 // size when the buffer is too small.
@@ -16,28 +18,9 @@ pub extern "stdcall" fn GetModuleFileNameA(hModule: u32, lpFilename: [*]u8, nSiz
 // exists or fails; the caller distinguishes existence via std_file.exists.
 pub extern "stdcall" fn CreateDirectoryA(lpPathName: [*]const u8, lpSecurityAttributes: *void) i32;
 
-// win32 (advapi32): HKCU Run value create/write/open/delete. Each Reg* call
-// returns the Win32 error code directly (0 is success).
-pub extern "stdcall" fn RegCreateKeyExA(hKey: *void, lpSubKey: [*]const u8, Reserved: u32, lpClass: *void, dwOptions: u32, samDesired: u32, lpSecurityAttributes: *void, phkResult: *void, lpdwDisposition: *u32) i32;
-pub extern "stdcall" fn RegSetValueExA(hKey: *void, lpValueName: [*]const u8, Reserved: u32, dwType: u32, lpData: [*]const u8, cbData: u32) i32;
-pub extern "stdcall" fn RegOpenKeyExA(hKey: *void, lpSubKey: [*]const u8, ulOptions: u32, samDesired: u32, phkResult: *void) i32;
-pub extern "stdcall" fn RegDeleteValueA(hKey: *void, lpValueName: [*]const u8) i32;
-pub extern "stdcall" fn RegCloseKey(hKey: *void) i32;
-
-// win32 (user32): CF_TEXT clipboard ownership. SetClipboardData takes ownership
-// of hMem on success; GlobalFree releases it on failure.
-pub extern "stdcall" fn OpenClipboard(hWndNewOwner: *void) i32;
-pub extern "stdcall" fn EmptyClipboard() i32;
-pub extern "stdcall" fn SetClipboardData(uFormat: u32, hMem: *void) *void;
-pub extern "stdcall" fn GlobalAlloc(uFlags: u32, dwBytes: u32) *void;
-pub extern "stdcall" fn GlobalLock(hMem: *void) *void;
-pub extern "stdcall" fn GlobalUnlock(hMem: *void) i32;
-pub extern "stdcall" fn GlobalFree(hMem: *void) *void;
-pub extern "stdcall" fn CloseClipboard() i32;
-
-// win32 (shell32): ShellExecuteA returns an HINSTANCE-shaped value; <= 32 is a
-// failure sentinel per the Win32 contract.
-pub extern "stdcall" fn ShellExecuteA(hwnd: *void, lpOperation: [*]const u8, lpFile: [*]const u8, lpParameters: [*]const u8, lpDirectory: [*]const u8, nShowCmd: i32) usize;
+// Reg*, ShellExecuteA, and the clipboard family come from the shared
+// std_win32_shell owner. <shellapi.h> stays here only for the real
+// ShellExecuteA prototype.
 
 const PATH_BUF: usize = 4096;
 const RUN_KEY: []const u8 = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -97,10 +80,10 @@ pub fn runKeySet(name: []const u8, cmd: []const u8) bool {
 
     var hkey: *void = nullVoid();
     var disp: u32 = 0;
-    const rc = RegCreateKeyExA(hkeyCurrentUser(), @ptrCast([*]const u8, &sub[0]), 0, nullVoid(), 0, KEY_SET_VALUE, nullVoid(), @ptrCast(*void, &hkey), &disp);
+    const rc = win32_shell.RegCreateKeyExA(hkeyCurrentUser(), @ptrCast([*]const u8, &sub[0]), 0, nullVoid(), 0, KEY_SET_VALUE, nullVoid(), @ptrCast(*void, &hkey), &disp);
     if (rc != 0) return false;
-    const rc2 = RegSetValueExA(hkey, @ptrCast([*]const u8, &nb[0]), 0, REG_SZ, @ptrCast([*]const u8, &cb[0]), @intCast(u32, cmd.len + 1));
-    _ = RegCloseKey(hkey);
+    const rc2 = win32_shell.RegSetValueExA(hkey, @ptrCast([*]const u8, &nb[0]), 0, REG_SZ, @ptrCast([*]const u8, &cb[0]), @intCast(u32, cmd.len + 1));
+    _ = win32_shell.RegCloseKey(hkey);
     return rc2 == 0;
 }
 
@@ -111,47 +94,47 @@ pub fn runKeyRemove(name: []const u8) bool {
     if (!cstr(name, nb[0..])) return false;
 
     var hkey: *void = nullVoid();
-    const rc = RegOpenKeyExA(hkeyCurrentUser(), @ptrCast([*]const u8, &sub[0]), 0, KEY_SET_VALUE, @ptrCast(*void, &hkey));
+    const rc = win32_shell.RegOpenKeyExA(hkeyCurrentUser(), @ptrCast([*]const u8, &sub[0]), 0, KEY_SET_VALUE, @ptrCast(*void, &hkey));
     if (rc != 0) {
         if (rc == ERROR_FILE_NOT_FOUND) return true;
         return false;
     }
-    const rc2 = RegDeleteValueA(hkey, @ptrCast([*]const u8, &nb[0]));
-    _ = RegCloseKey(hkey);
+    const rc2 = win32_shell.RegDeleteValueA(hkey, @ptrCast([*]const u8, &nb[0]));
+    _ = win32_shell.RegCloseKey(hkey);
     if (rc2 == 0) return true;
     if (rc2 == ERROR_FILE_NOT_FOUND) return true;
     return false;
 }
 
 pub fn clipboardSetText(s: []const u8) bool {
-    if (OpenClipboard(nullVoid()) == 0) return false;
-    _ = EmptyClipboard();
+    if (win32_shell.OpenClipboard(nullVoid()) == 0) return false;
+    _ = win32_shell.EmptyClipboard();
 
     const n: u32 = @intCast(u32, s.len + 1);
-    const mem = GlobalAlloc(GMEM_MOVEABLE, n);
+    const mem = win32_shell.GlobalAlloc(GMEM_MOVEABLE, n);
     if (isNull(mem)) {
-        _ = CloseClipboard();
+        _ = win32_shell.CloseClipboard();
         return false;
     }
-    const dst = GlobalLock(mem);
+    const dst = win32_shell.GlobalLock(mem);
     if (isNull(dst)) {
-        _ = GlobalFree(mem);
-        _ = CloseClipboard();
+        _ = win32_shell.GlobalFree(mem);
+        _ = win32_shell.CloseClipboard();
         return false;
     }
     const dp: [*]u8 = @ptrCast([*]u8, dst);
     var i: usize = 0;
     while (i < s.len) : (i += 1) dp[i] = s[i];
     dp[s.len] = 0;
-    _ = GlobalUnlock(mem);
+    _ = win32_shell.GlobalUnlock(mem);
 
-    const owned = SetClipboardData(CF_TEXT, mem);
+    const owned = win32_shell.SetClipboardData(CF_TEXT, mem);
     if (isNull(owned)) {
-        _ = GlobalFree(mem);
-        _ = CloseClipboard();
+        _ = win32_shell.GlobalFree(mem);
+        _ = win32_shell.CloseClipboard();
         return false;
     }
-    _ = CloseClipboard();
+    _ = win32_shell.CloseClipboard();
     return true;
 }
 
@@ -164,6 +147,6 @@ pub fn shellOpen(path: []const u8) bool {
     op[2] = 'e';
     op[3] = 'n';
     op[4] = 0;
-    const rc = ShellExecuteA(nullVoid(), @ptrCast([*]const u8, &op[0]), @ptrCast([*]const u8, &pb[0]), nullBytes(), nullBytes(), SW_SHOWNORMAL);
-    return rc > 32;
+    const rc = win32_shell.ShellExecuteA(nullVoid(), @ptrCast([*]const u8, &op[0]), @ptrCast([*]const u8, &pb[0]), nullBytes(), nullBytes(), SW_SHOWNORMAL);
+    return @ptrToInt(rc) > 32;
 }
