@@ -48,7 +48,7 @@ canonical, MSVC 6 `/MT`, MinGW CRT) with the Linux artifacts. It rolls up the v1
 the z9play/z9torr optimizations, example idiom modernization, and the portable switch /
 negative-case / enum emission fixes. The **self-hosted milestone is complete**: `zig1`
 compiles itself, the compilation is **deterministic to a fixed point** (current self-compile
-binary md5 `9b0f17fb245692bd4a93bc8008d4ef7c`; committed seed **v160**,
+binary md5 `1a42993a219f5f402bd906503ba814d5`; committed seed **v161**,
 `release/seed/zig1-seed.tgz`; the fixed point moved from v141 `cf68f192…` by the Phase 3.1
 Task 1/7 compiler-source changes, v142-v145 retained `cd8d283b…`, the Phase 3.5 defect
 closure moved it to `de5e99b6…`, the final expected-type fix moved it to
@@ -66,10 +66,12 @@ v157 M1 trusted-base stdlib rotation kept it at `9b0f17fb…` with a 76-file
 `lib/` payload, the v158 T2-1 `std_sntp` fix rotation kept it at
 `9b0f17fb…` with the same 76-file `lib/` payload, the v159 M2
 bytes-in/bytes-out stdlib rotation kept it at `9b0f17fb…` with the 85-file
-`lib/` payload, and the v160 Task 11 Win32 binding ownership rotation kept it
-at `9b0f17fb…` with the 88-file `lib/` payload), the
-4-program emission gate values moved only by F6's explicit `Z98_CDECL` token
-(see [Determinism](#determinism)), and the maintained
+`lib/` payload, the v160 Task 11 Win32 binding ownership rotation kept it
+at `9b0f17fb…` with the 88-file `lib/` payload, and the v161 P5-M2 F1
+cdecl-convention rotation moved it to `1a42993a…` with the same 88-file `lib/`
+payload), the 4-program emission gate values moved by F6's explicit
+`Z98_CDECL` typedef token and F1's definition/forward-declaration `Z98_CDECL`
+token (see [Determinism](#determinism)), and the maintained
 example matrix is **30/30** dump/gcc/link.
 The mi_matrix corpus at `-s0` is enumerated by the canonical generator
 [`scripts/corpus/list_corpus_dirs.sh`](scripts/corpus/list_corpus_dirs.sh). The
@@ -226,14 +228,18 @@ The self-hosted compiler is deterministic end-to-end. Successive self-host hops 
 C89** and rebuild **byte-identical binaries** — the self-compile fixed point is closed.
 
 - **Current self-compile fixed point:** self-compiled `zig1` binary md5
-  `9b0f17fb245692bd4a93bc8008d4ef7c` (48 module `.c` + 49 module `.h`,
-  13,103,893 bytes, 0 `error[`, 0 PANIC; a rebuild from the committed v160
-  archive is hop1 == hop2 == `9b0f17fb245692bd4a93bc8008d4ef7c`), committed
-  seed **v160** (`release/seed/zig1-seed.tgz`, archive md5
-  `c2be9bde4163a00de7ab53d561fa7fe3`; Win9x zip md5
-  `f02aaf7d8475aba1b9525ef73dfb991f`; `lib/manifest.md5` md5
-  `ad06343af284a47e4f6a37fb00c5b209`, 88 std files). v160 is the Task 11
-  Win32 binding ownership rotation: it packages the same compiler (fixed
+  `1a42993a219f5f402bd906503ba814d5` (48 module `.c` + 49 module `.h`,
+  13,105,389 bytes, 0 `error[`, 0 PANIC; a rebuild from the committed v161
+  archive is hop1 == hop2 == `1a42993a219f5f402bd906503ba814d5`), committed
+  seed **v161** (`release/seed/zig1-seed.tgz`, archive md5
+  `7bc4c88b0e5cee5bde69a42ae06f9157`; Win9x zip md5
+  `9d971bc377fcf42932468dc9a2399ed5`; `lib/manifest.md5` md5
+  `685bbc750bd08495cc733b068c56734d`, 88 std files). v161 is the P5-M2 F1
+  cdecl-convention rotation: default-cdecl Z98 definitions and forward
+  declarations now carry `Z98_CDECL`, the two hand-written stdlib injections
+  use the OWC postfix spelling, and the eight emission pins moved by the added
+  token; the std set stays at 88 files. v160 (now superseded) was the Task 11
+  Win32 binding ownership rotation: it packaged the same compiler (fixed
   point stays `9b0f17fb…`) with the expanded 88-file std set (adds
   `std_win32_shell`, `std_win32_base`, `std_win32_gdi`). v159 (now superseded)
   was the M2 bytes-in/bytes-out stdlib rotation: it packaged the same compiler
@@ -328,32 +334,32 @@ C89** and rebuild **byte-identical binaries** — the self-compile fixed point i
   emitted `.c`/`.h` only). Output is byte-identical at every `-s0`…`-s6` spill level and under
   both target flavours (linux / `-osw`).
 
-**4-program emission gate** (seed v156 rotation; F10/F11b changed no
-stored-source emission, so these values are unchanged from v155 and
-v154/post-F6; md5 of `zig1 --dump-c89 …`; repo-root CWD; reference `zig1` md5
-`9b0f17fb245692bd4a93bc8008d4ef7c`; rows are the default `-fsafe` emission — the full 8-pin
+**4-program emission gate** (seed v161 rotation, P5-M2 F1; md5 of
+`zig1 --dump-c89 …`; repo-root CWD; reference `zig1` md5
+`1a42993a219f5f402bd906503ba814d5`; rows are the default `-fsafe` emission — the full 8-pin
 safe/fast table is in `docs/sf/QUICK_REF.md`):
 
 | Program | md5 (default `-fsafe`) |
 |---|---|
-| `examples/z98/game_of_life/main.zig` | `2061d11e86ac97430ad9e185399dc7a4` |
-| `examples/z98/lisp_interpreter_curr/main.zig` | `59831c00bcf4b4ab24ee362ed18b01b9` |
-| `examples/z98/json_parser/main.zig` | `49914ca307e12df965030780623d735f` |
-| `examples/z98/mud_server/main.zig` | `48200c70caee996ce36cafe01a1b620a` |
+| `examples/z98/game_of_life/main.zig` | `89a13eebec83ce3e5aed8efdb769fee1` |
+| `examples/z98/lisp_interpreter_curr/main.zig` | `b3fd6ab2ad81ce2f1862531af5a64b72` |
+| `examples/z98/json_parser/main.zig` | `b5a03608b5caf6cfa4dc9107c4cf849a` |
+| `examples/z98/mud_server/main.zig` | `abddf9da1e457f611b1cf140bad054d2` |
 
-These four hashes moved at v154 (re-measured with the v154 seed-built
-compiler): F6/D22 added the explicit `Z98_CDECL` token to every bare
-function-pointer typedef, and deleting that token plus the `Z98_CDECL` macro
-block from each dump recovers the pre-F6 bytes exactly. No other emission
-moved; the full 8-pin safe/fast table in `docs/sf/QUICK_REF.md` moved by the
-same token. They are byte-identical at v156: F10/F11b change only
-previously broken or non-stored-source array sink shapes.
+These four hashes moved at v154 when F6/D22 added the explicit `Z98_CDECL`
+token to every bare function-pointer typedef, and again at v161 when P5-M2 F1
+added `Z98_CDECL` to default-cdecl definitions and forward declarations.
+Deleting those added tokens recovers the prior dumps exactly; no other
+emission moved. The full 8-pin safe/fast table in `docs/sf/QUICK_REF.md` moved
+by the same tokens.
 Analyzer
 warnings remain on stderr and do not contaminate the stdout hash; the
 runtime goldens remain byte-identical. Corpus/golden
 summary: the corpus universe is enumerated by
-`scripts/corpus/list_corpus_dirs.sh`; the historical v156 remeasurement is
-1306 dirs = 1118 OK / 62 GREEN / 126 FAIL / 0 ICE / 0 CRASH (class md5
+`scripts/corpus/list_corpus_dirs.sh`; the v161 measurement is
+1337 dirs = 1140 OK / 62 GREEN / 135 FAIL / 0 ICE / 0 CRASH (the six added
+I1/I2 `-osw` repros are all OK; the historical v156 remeasurement was
+1306 dirs = 1118 OK / 62 GREEN / 126 FAIL / 0 ICE / 0 CRASH, class md5
 `528bdbe99f1d47abc2dbd1f5df0ea978`). The historical Phase 4 P2 measurement
 with the v147 compiler was 1279 dirs = 1093 OK / 63 GREEN / 123 FAIL / 0 ICE /
 0 CRASH (class md5 `47cac0ca24240759d0df922e5fd7a976`; the v147 Phase 3.5
@@ -364,7 +370,7 @@ The historical frozen-1124 subset was `17eb6474b9ff6895cd1b3b3615584e3c`
 (950 OK / 59 GREEN / 115 FAIL): one operator-accepted D15 consequence,
 `switch_case_qualifier_reject_xmod` FAIL→GREEN (the new `error[3000]`
 prong-type diagnostic makes the classifier's green-guard rule fire). The
-current v156 frozen-1124 subset is 1124 entries, md5
+current v161 frozen-1124 subset is 1124 entries, md5
 `74aa4b134b557299dd1b40ab31a7f582` (950 OK / 58 GREEN / 116 FAIL; zero
 movers).
 Goldens 5/5; example matrix 30/30; stdlib 389/0 + crosscheck 10/10.
@@ -610,7 +616,7 @@ over) and pool 18,871K (18.4 MB; +2.4 MB over).
 ## Minimum Requirements
 | Requirement | Linux | Windows 9x |
 |---|---|---|
-| **RUNNING `zig1`** (compiling a program with a released binary) | `zig1` binary + the 88-file `lib/` std set next to it (auto-discovered; current v160 seed); **~21 MB peak RSS at `-s0 -ffast` at v156** (Task 24b: 21,516 KiB / 21.0 MB; `pool` 20,358K / 19.9 MB; historical v135: D-safe 20,716 kB / 20.2 MB, D-fast 20,100 kB / 19.6 MB, spill `-s0` pool 18,677K / 18.2 MB); the <16 MB goal is not met | `zig1_w32.exe` + the std set on the search path (`-I <lib>`; win has no exe-relative auto-discovery); **runtime not measured** — Wine is evidence only |
+| **RUNNING `zig1`** (compiling a program with a released binary) | `zig1` binary + the 88-file `lib/` std set next to it (auto-discovered; current v161 seed); **~21 MB peak RSS at `-s0 -ffast` at v156** (Task 24b: 21,516 KiB / 21.0 MB; `pool` 20,358K / 19.9 MB; historical v135: D-safe 20,716 kB / 20.2 MB, D-fast 20,100 kB / 19.6 MB, spill `-s0` pool 18,677K / 18.2 MB); the <16 MB goal is not met | `zig1_w32.exe` + the std set on the search path (`-I <lib>`; win has no exe-relative auto-discovery); **runtime not measured** — Wine is evidence only |
 | **BUILDING the compiler from source** | gcc (C89) for the emitted C — gcc backend **~177 MB** peak (Row E, 181,564 kB); rebuild from the committed seed (no zig0) | the three Windows compilers: `zig1_w32.exe` (OpenWatcom static CLIB, canonical), `zig1_w32_msvc.exe` (MSVC 6 `/MT`), and `z98_mingw_crt_w32.exe` (MinGW CRT, requires `msvcrt.dll`); built from the release seed zip (v135 for 0.21.2); cross-compile not measured here |
 
 > **At v156, Linux `zig1` self-compiles at ~21 MB peak RSS / ~19.9 MB pool at `-s0` (Task
@@ -655,7 +661,7 @@ Two workflows: run a released binary, or build `zig1` from the source archive.
 **Build `zig1` from source** — download the release source archive **`zig1_src.tgz`** (linux) or
 **`zig1_src.zip`** (win9x-unpackable). It contains the full compiler source tree (`sf/src/*.zig` +
 `sf/src/include/`), a `RELEASE_README.txt` with the exact where/how build commands, and a
-`lib/` std payload. The current repo seed is **v160** with **88** std files; the historical
+`lib/` std payload. The current repo seed is **v161** with **88** std files; the historical
 0.21.2 release source archive carried 51. This source is a Zig-subset program, **not** directly compilable by a C toolchain: the
 seed model is the only rebuild path — rebuild it from the committed seed
 `release/seed/zig1-seed.tgz` with only `gcc` via
@@ -682,7 +688,7 @@ The authoritative, always-verified command set lives in [docs/sf/QUICK_REF.md](d
 the build script is `scripts/seed/build_from_seed.sh`. Release binaries (`zig1_linux32` /
 `zig1_w32.exe`) ship with a sibling `lib/` and `MANIFEST.txt` (md5/sha256/sizes).
 
-**Historical release artifacts (0.21.2, seed v135; separate from the current v160/88-file repo seed — see [Determinism](#determinism))** — `zig1_linux32` (md5 `cf68f192900e7f6618c11e1712b74b3a`, the v135
+**Historical release artifacts (0.21.2, seed v135; separate from the current v161/88-file repo seed — see [Determinism](#determinism))** — `zig1_linux32` (md5 `cf68f192900e7f6618c11e1712b74b3a`, the v135
 fixed point); `zig1_w32.exe` (OpenWatcom static CLIB, md5 `3e944a2c4d4842422ff9108d534a9f42`);
 `zig1_w32_msvc.exe` (MSVC 6 `/MT`, md5 `1141ecbf15e720da955b0434eeb8624d`); `z98_mingw_crt_w32.exe`
 (MinGW CRT, md5 `f08ddae7fc7924e7a372174c437ed380`; requires `msvcrt.dll`);
@@ -723,7 +729,7 @@ Runtime safety defaults to `-fsafe`. The compiler self-build passes `-ffast`, so
 - **Corpus gate**: the corpus universe is listed by `scripts/corpus/list_corpus_dirs.sh`
   (manifest `repro/mi_matrix/EXPECTED_FAIL.md`, v296) — run `zig1 --dump-c89` + gcc `-c` per dir,
   classified OK/FAIL/GREEN per the QUICK_REF classifier. No corpus total is asserted;
-  the post-M2 v160 classification is 1331 dirs = 1134 OK / 62 GREEN / 135 FAIL /
+  the post-M2 v161 classification is 1337 dirs = 1140 OK / 62 GREEN / 135 FAIL /
   0 ICE / 0 CRASH, with the M2 Windows-only native FAILs recorded as expected.
 - **Example matrix**: 30 `examples/z98` programs, 30/30 dump/gcc/link.
 - **Golden fixtures**: 9/9 golden outputs.
@@ -763,7 +769,7 @@ To build a Z98 program on a target machine you need:
 - [README_zig0_bootstrap.md](README_zig0_bootstrap.md) — the preserved bootstrap-era (`zig0`)
   README, kept byte-verbatim.
 
-## Standard Library  [updated: 2026-12-05 — v160]
+## Standard Library  [updated: 2026-12-06 — v161]
 The Z98 standard library lives in `sf/src/`. The shipped seed payload is **88**
 files: `std.zig` plus **87** `std_*.zig`. `std.zig` re-exports **17** modules
 (`io`, `fmt`, `arena`, `str`, `mem`, `math`, `debug`, `net`, `async`, `bits`,

@@ -30,30 +30,35 @@ zig0 is retired and the old zig0 cycle (`sf/scripts/build_release.sh`,
 the build path or gate on it. Rebuild from the committed seed with the recipe
 in the next section; that is the only supported path.
 
-### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-05 — seed v160]
+### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-06 — seed v161]
 
 **Seed location + contents:** the committed rotating seeds are
 `release/seed/zig1-seed.tgz` (Linux/gcc canonical fixed point) and
 `release/seed/zig1_seed_w9.zip` (Win9x companion) — both git-tracked;
 provenance + rotation history in `release/seed/CHANGELOG.md`, full recipes +
-current md5s in the archive's `zig1-seed/SEED_README.txt` and the v160 CHANGELOG entry.
+current md5s in the archive's `zig1-seed/SEED_README.txt` and the v161 CHANGELOG entry.
 
-**Current seed: v160** (rotated 2026-12-05 for the Task 11 Win32 binding
-ownership closeout; packaging base HEAD `af9f908b`). Archived binary md5
-(= fixed point) `9b0f17fb245692bd4a93bc8008d4ef7c`; archive md5
-`c2be9bde4163a00de7ab53d561fa7fe3`; Win9x zip md5
-`f02aaf7d8475aba1b9525ef73dfb991f`; `gen/` 48 `.c` + 49 `.h` (13,103,893
+**Current seed: v161** (rotated 2026-12-06 for the P5-M2 F1 cdecl-convention
+closeout; packaging base HEAD `352a8655`). Archived binary md5
+(= fixed point) `1a42993a219f5f402bd906503ba814d5`; archive md5
+`7bc4c88b0e5cee5bde69a42ae06f9157`; Win9x zip md5
+`9d971bc377fcf42932468dc9a2399ed5`; `gen/` 48 `.c` + 49 `.h` (13,105,389
 bytes); `lib/` **88** std `.zig` (`std.zig` + 87 `std_*.zig`; by-path **70** =
 58 public/core + 11 `*_pal` companions + 1 internal `std_rootca_data` data
 module) plus `lib/manifest.md5` (per-file std attribution pin, manifest md5
-`ad06343af284a47e4f6a37fb00c5b209`; includes `std_http1.zig`,
+`685bbc750bd08495cc733b068c56734d`; includes `std_http1.zig`,
 `std_multipart.zig`, `std_path83.zig`, `std_shell.zig`, `std_resident.zig`,
-`std_wsa_async.zig`, `std_gdi_capture.zig`, and the new `std_win32_shell.zig`,
+`std_wsa_async.zig`, `std_gdi_capture.zig`, and `std_win32_shell.zig`,
 `std_win32_base.zig`, `std_win32_gdi.zig`).
-A rebuild from the committed v160 archive is two-hop
-**hop1 == hop2 == `9b0f17fb…`**. The compiler source is **`-fsafe`-clean**.
-v160 is the Task 11 Win32 binding ownership rotation: the compiler is unchanged
-(the fixed point stays `9b0f17fb…`) and the `lib/` payload grows to 88 std files.
+A rebuild from the committed v161 archive is two-hop
+**hop1 == hop2 == `1a42993a…`**. The compiler source is **`-fsafe`-clean**.
+v161 is the P5-M2 F1 cdecl-convention rotation: default-cdecl Z98 definitions
+and forward declarations carry `Z98_CDECL`, the two stdlib Win32 injections use
+the OWC postfix spelling, and the eight emission pins moved by the added token;
+the `lib/` payload stays at 88 std files.
+v160 (now superseded) was the Task 11 Win32 binding ownership rotation: the
+compiler was unchanged (fixed point stayed `9b0f17fb…`) and the `lib/` payload
+grew to 88 std files.
 v159 (now superseded) was the M2 bytes-in/bytes-out stdlib rotation: the
 compiler was unchanged (fixed point stays `9b0f17fb…`) and the `lib/` payload
 grew to 85 std files.
@@ -150,7 +155,7 @@ module set — 48 `.c` + 49 `.h`, including `zig_special_types.h`; the emitted
 runtime/support sources are NOT in `gen/`), top-level `c_exit.c`, `runtime/`
 (the emitted 6: `zig_compat.h`, `zig_runtime.h`, `zig_special_types.h`,
 `zig_runtime.c`, `zig_pal.c`, `zig_nocrt.c` — NO `net_prelude.h`), `lib/` (the
-tracked seed archive **v160 carries the full 88 std `.zig`** = `std.zig` plus
+tracked seed archive **v161 carries the full 88 std `.zig`** = `std.zig` plus
 87 `std_*.zig`; `scripts/seed/build_from_seed.sh` and `archive_seed.sh` install
 the current `sf/src` set into the produced compiler's `lib/` and the archive;
 `archive_seed.sh` packages every current `sf/src/std*.zig` dynamically in
@@ -528,17 +533,21 @@ This is the command that reproduces the 8-pin table below (the retired
 - `mud_server` server stdout: `66c8f0abb926cca7baf9a0d1692ab318` / client bytes: `93147d0f0bbd983a9d844fea8b7a6fa7` (canonical session via `demo/session.sh`, rc 0)
 - `scripts/closeout/verify_upgraded.sh` runs the whole battery and prints `CLOSEOUT OK` (A1-A5, B1-B7) on success.
 
-**8-pin table (current; seed v156 rotation, post-F6).** The v156 rotation packages the F10 D31/F11b array-copy sink work; it changed no stored-source emission, so all eight values are unchanged from v155/v154/post-F6. They first moved at v154 when F6/D22 added the explicit `Z98_CDECL` token, and deleting that token+macro recovers the pre-F6 dump byte-for-byte. Measured with the seed-built compiler from the repo
-root with relative entry paths:
+**8-pin table (current; seed v161 rotation, P5-M2 F1).** The v161 rotation moves
+all eight pins by the `Z98_CDECL` token added to default-cdecl definitions and
+forward declarations. They first moved at v154 when F6/D22 added the explicit
+`Z98_CDECL` token to bare function-pointer typedefs; deleting the F6 and F1
+tokens recovers the pre-F6 dump byte-for-byte. Measured with the seed-built
+compiler from the repo root with relative entry paths:
 `<seed-built zig1_5_clean> <mode> --dump-c89 <ENTRY> | md5sum`. Pin values are
 **compiler-build dependent**; compare only same-build runs.
 
 | Entry Path | `-fsafe` md5 (authoritative) | `-ffast` md5 |
 |---|---|---|
-| `examples/z98/mud_server/main.zig` | `48200c70caee996ce36cafe01a1b620a` | `7d0bc17bde325434be90b6d3d887070e` |
-| `examples/z98/game_of_life/main.zig` | `2061d11e86ac97430ad9e185399dc7a4` | `2040edac91bb6a6f7526a1dda695b331` |
-| `examples/z98/lisp_interpreter_curr/main.zig` | `59831c00bcf4b4ab24ee362ed18b01b9` | `d51f210323ef7618bda4dbfa78aeeb34` |
-| `examples/z98/json_parser/main.zig` | `49914ca307e12df965030780623d735f` | `c7b3f90c11ba07f5e1062a8fa9749d2e` |
+| `examples/z98/mud_server/main.zig` | `abddf9da1e457f611b1cf140bad054d2` | `8eba2111f8f9c702f23fd92aaabc5a26` |
+| `examples/z98/game_of_life/main.zig` | `89a13eebec83ce3e5aed8efdb769fee1` | `04271eb840a1921c670826ceb640af3c` |
+| `examples/z98/lisp_interpreter_curr/main.zig` | `b3fd6ab2ad81ce2f1862531af5a64b72` | `3fbab6b70cb577d698ea41da45333ef1` |
+| `examples/z98/json_parser/main.zig` | `b5a03608b5caf6cfa4dc9107c4cf849a` | `15789074c1683e173808091da79c552c` |
 
 - Self-consistency gate: compare current zig1 `--dump-c89` against a pre-captured reference .c file. If the reference .c is outdated (intentional baseline change), re-capture via `cp /tmp/new.c /tmp/ref.c`. Never compare against parent-zig1 output directly — parent builds may fail silently.
 - Do **NOT** compare `zig1 --dump-c89` output against `zig0`'s C output. `zig0` emits a legacy bootstrap format that is byte-level incompatible with zig1.
@@ -797,7 +806,7 @@ to the interpreter, which is not a dynarec PASS claim.
 ### Build P5-M1 tools (z98time, qrtool)
 
 `z98time` is a native matrix entry; `qrtool`'s QR/BMP core is native but the
-app is Windows-only because `--show` imports `std_gfx`. Focused tiers (v160
+app is Windows-only because `--show` imports `std_gfx`. Focused tiers (v161
 seed):
 
 ```bash
@@ -827,32 +836,32 @@ phone-scan, and Paint are PENDING until real Win98.
 ### Build P5-M2 tools (z98shot, z98drop, z98res)
 
 `z98drop`, `z98res`, and `z98shot` are no-CRT Windows-only non-matrix apps; the
-native example matrix stays **30/30**. Focused tiers on the v160 seed:
+native example matrix stays **30/30**. Focused tiers on the v161 seed:
 
 ```bash
 ZIG=${ZIG:-<out_dir>/zig1_5_clean}
-ZIG=$ZIG OUT=/tmp/p5m2_shot_v160 sh examples/z98/z98shot/tests/tier_shot.sh
+ZIG=$ZIG OUT=/tmp/p5m2_shot_v161 sh examples/z98/z98shot/tests/tier_shot.sh
 ZIG=$ZIG OUT=/tmp/p5m2_drop sh examples/z98/z98drop/tests/tier_drop.sh
 ZIG=$ZIG OUT=/tmp/p5m2_res sh examples/z98/z98res/tests/tier_res.sh
 ```
 
 `check_win9x_imports.sh` now carries the exact design §13 M2 additions
 (KERNEL32, USER32, GDI32, WSOCK32, plus SHELL32/ADVAPI32 cases; `GetCursorInfo`
-stays dynamic). All three v160 exes pass:
+stays dynamic). All three v161 exes pass:
 
 ```bash
-bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m2_shot_v160/z98shot.exe 9x
+bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m2_shot_v161/z98shot.exe 9x
 bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m2_drop/z98drop.exe 9x
 bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m2_res/z98res.exe 9x
 # expected: IMPORT GATE PASS (9x)
 ```
 
-Post-M2 corpus with the v160 compiler is **1331 dirs = 1134 OK / 62 GREEN /
+Post-M2 corpus with the v161 compiler is **1337 dirs = 1140 OK / 62 GREEN /
 135 FAIL / 0 ICE / 0 CRASH**. The M2 Windows-only native FAILs are expected
 classifications (`win_m2_capture/gdi_gfx/path83_join/shell_gfx/shell_resident/
 shell_xmod` and `z98drop`/`z98res`/`z98shot`); `win_m2_resident_xmod` and
-`win_m2_wsa_async_xmod` are OK. Seed v160: **88** std files, by-path **70**,
-fixed point `9b0f17fb…`. Operator hardware checklist:
+`win_m2_wsa_async_xmod` are OK. Seed v161: **88** std files, by-path **70**,
+fixed point `1a42993a…`. Operator hardware checklist:
 `examples/z98/z98res/WIN98.md`. Tray/menu, QR scan, upload/download, capture,
 shutdown flush, Run key, idle CPU, and P2 throughput are PENDING until real
 Win98; Wine/Xvfb is evidence only.
