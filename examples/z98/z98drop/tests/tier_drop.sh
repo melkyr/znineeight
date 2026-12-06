@@ -40,6 +40,28 @@ pass_case() { echo "ok   - $1"; PASSES=$((PASSES + 1)); }
 fail_case() { echo "FAIL - $1"; FAILS=$((FAILS + 1)); }
 pending_case() { echo "PENDING - $1"; PENDINGS=$((PENDINGS + 1)); }
 
+expect_fixed() {
+    LOG=$1
+    LINE=$2
+    DESC=$3
+    if grep -Fxq "$LINE" "$LOG"; then
+        pass_case "$DESC"
+    else
+        fail_case "$DESC (see $LOG)"
+    fi
+}
+
+expect_re() {
+    LOG=$1
+    PAT=$2
+    DESC=$3
+    if grep -Eq "$PAT" "$LOG"; then
+        pass_case "$DESC"
+    else
+        fail_case "$DESC (see $LOG)"
+    fi
+}
+
 stop_app() {
     if [ -n "$APP_PID" ]; then
         kill "$APP_PID" >/dev/null 2>&1 || true
@@ -168,7 +190,9 @@ EOF
     APP_PID=$!
     n=0
     while [ "$n" -lt 60 ]; do
-        if [ -f "$CASE/drop.state" ] && grep -q '^listen$' "$CASE/drop.log" 2>/dev/null; then
+        if [ -f "$CASE/drop.state" ] \
+            && grep -q '^listen$' "$CASE/drop.log" 2>/dev/null \
+            && grep -Fq "z98drop: listening on port $PORT_TRY" "$CASE/drop.log" 2>/dev/null; then
             return 0
         fi
         if ! kill -0 "$APP_PID" >/dev/null 2>&1; then
@@ -199,11 +223,9 @@ if [ "$STARTED" -ne 1 ]; then
 fi
 pass_case "z98drop listening on port $PORT"
 
-if [ ! -s "$CASE/run.log" ]; then
-    pass_case "app wrote no stdout/stderr (drop.log only)"
-else
-    fail_case "app wrote to stdout/stderr (see $CASE/run.log)"
-fi
+LISTEN_LINE="z98drop: listening on port $PORT"
+expect_fixed "$CASE/run.log" "$LISTEN_LINE" "console: $LISTEN_LINE"
+expect_fixed "$CASE/drop.log" "$LISTEN_LINE" "drop.log mirrors: $LISTEN_LINE"
 
 TOKEN="$(sed -n 's/^token=//p' "$CASE/drop.state" | head -1)"
 if [ "${#TOKEN}" -eq 22 ] && printf '%s' "$TOKEN" | grep -Eq '^[A-Za-z0-9_-]{22}$'; then
@@ -304,6 +326,23 @@ if [ "$CONC_OK" -eq 1 ] && ! find "$CASE/INBOX" -name 'PART*.TMP' -print | grep 
 else
     fail_case "concurrent uploads (see $CASE/INBOX)"
 fi
+
+# --- Console status lines --------------------------------------------------
+echo "== console status =="
+UP_BYTES="$(wc -c <"$CASE/up.txt" | tr -d ' ')"
+expect_re "$CASE/run.log" '^z98drop: connection accepted \([0-9]+/4\)$' \
+    "console: connection accepted (<active>/4)"
+expect_re "$CASE/drop.log" '^z98drop: connection accepted \([0-9]+/4\)$' \
+    "drop.log mirrors: connection accepted"
+expect_re "$CASE/run.log" '^z98drop: upload request \([0-9]+ bytes\)$' \
+    "console: upload request (<Content-Length> bytes)"
+expect_fixed "$CASE/run.log" 'z98drop: receiving file "HELLO.TXT"' \
+    "console: receiving file HELLO.TXT"
+expect_fixed "$CASE/run.log" "z98drop: saved \"HELLO.TXT\" ($UP_BYTES bytes)" \
+    "console: saved HELLO.TXT ($UP_BYTES bytes)"
+expect_fixed "$CASE/drop.log" "z98drop: saved \"HELLO.TXT\" ($UP_BYTES bytes)" \
+    "drop.log mirrors: saved HELLO.TXT ($UP_BYTES bytes)"
+
 
 # --- Outbox list/download --------------------------------------------------
 echo "== outbox list/download =="

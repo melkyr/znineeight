@@ -304,9 +304,8 @@ fn writableBase(arena: *arena_mod.Arena) ?[]const u8 {
     return base;
 }
 
-fn tryWriteShot(arena: *arena_mod.Arena, outdir: []const u8, use_cursor: bool, out_path: []u8) bool {
-    _ = writeShot(arena, outdir, use_cursor, out_path) catch return false;
-    return true;
+fn tryWriteShot(arena: *arena_mod.Arena, outdir: []const u8, use_cursor: bool, out_path: []u8) ?usize {
+    return writeShot(arena, outdir, use_cursor, out_path) catch return null;
 }
 
 fn runShot(arena: *arena_mod.Arena, base: []const u8) void {
@@ -324,12 +323,17 @@ fn runShot(arena: *arena_mod.Arena, base: []const u8) void {
     if (cfg.delay_ms > 0) time.sleepMs(cfg.delay_ms);
 
     var path_buf: [PATH_BUF]u8 = undefined;
-    if (!tryWriteShot(arena, cfg.outdir, cfg.cursor, path_buf[0..])) {
+    if (tryWriteShot(arena, cfg.outdir, cfg.cursor, path_buf[0..])) |path_len| {
+        writeStr("z98shot: screenshot taken and saved to ");
+        writeStr(path_buf[0..path_len]);
+        writeStr("\n");
+        os.exit(EXIT_OK);
+    } else {
         writeStr("z98shot: capture failed\n");
         os.exit(EXIT_FAIL);
     }
-    os.exit(EXIT_OK);
 }
+
 
 pub fn main(argc: i32, argv: [*][*]u8) void {
     os.initArgs(argc, argv);

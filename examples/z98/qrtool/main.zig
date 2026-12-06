@@ -21,6 +21,7 @@ const os = @import("std_os.zig");
 const file_mod = @import("std_file.zig");
 const bmp = @import("std_bmp.zig");
 const qr = @import("std_qr.zig");
+const parse = @import("std_parse.zig");
 
 // Only the live arm is resolved. On POSIX this fallback module is never
 // referenced: every std_gfx use below is inside the folded @isWindows() arm.
@@ -72,17 +73,18 @@ fn printCapacity() void {
 // Pack the top-down 0/255 mono pixels into bottom-up 1-bit BMP rows. The BMP
 // palette is black(index 0)/white(index 1), so a QR dark module (255) becomes
 // bit 0 and every light/quiet pixel becomes bit 1.
-fn writeBmp(arena: *std.arena.Arena, path: []const u8, q: *const qr.QrCode) bool {
+fn writeBmp(arena: *std.arena.Arena, path: []const u8, q: *const qr.QrCode) ?i64 {
     const n: usize = @intCast(usize, q.size);
     const dim: usize = (n + 8) * @intCast(usize, QR_SCALE);
-    if (dim > QR_MAX_DIM) return false;
+    if (dim > QR_MAX_DIM) return null;
     qr.renderMono(q, QR_SCALE, g_mono[0..], dim);
 
-    var file = file_mod.open(arena, path, file_mod.Mode.Write) catch return false;
+    var file = file_mod.open(arena, path, file_mod.Mode.Write) catch return null;
     var w: bmp.BmpWriter = undefined;
     w.file = &file;
 
     var ok = true;
+    var out_size: i64 = 0;
     bmp.write1BitHeader(&w, @intCast(i32, dim), @intCast(i32, dim)) catch {
         ok = false;
     };
@@ -117,12 +119,18 @@ fn writeBmp(arena: *std.arena.Arena, path: []const u8, q: *const qr.QrCode) bool
             ok = false;
         };
     }
+    if (ok) {
+        out_size = file_mod.size(&file) catch 0;
+        if (out_size <= 0) ok = false;
+    }
     file_mod.close(&file);
     if (!ok) {
         file_mod.remove(path) catch {};
+        return null;
     }
-    return ok;
+    return out_size;
 }
+
 
 pub fn main(argc: i32, argv: [*][*]u8) void {
     os.initArgs(argc, argv);
@@ -227,9 +235,16 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
 
     const path = os.argv(2);
     var arena = std.arena.init(g_arena_buf[0..]);
-    if (!writeBmp(&arena, path, &q)) {
+    if (writeBmp(&arena, path, &q)) |sz| {
+        writeStr("qrtool: wrote ");
+        writeStr(path);
+        writeStr(" (");
+        var nb: [24]u8 = undefined;
+        writeStr(parse.utoa64(nb[0..], @intCast(u64, sz)));
+        writeStr(" bytes)\n");
+        os.exit(EXIT_OK);
+    } else {
         writeStr("qrtool: BMP write failed\n");
         os.exit(EXIT_FAIL);
     }
-    os.exit(EXIT_OK);
 }

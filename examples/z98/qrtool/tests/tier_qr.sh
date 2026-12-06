@@ -62,6 +62,24 @@ done
 
 rm -rf "$OUT"
 mkdir -p "$OUT/bin" "$OUT/corebin" "$OUT/cases"
+
+expect_qr_msg() {
+    LOG=$1
+    NAME=$2
+    FILE=$3
+    if [ ! -f "$FILE" ]; then
+        echo "       missing BMP: $FILE"
+        return 1
+    fi
+    N=$(wc -c <"$FILE" | tr -d ' ')
+    if grep -Fxq "qrtool: wrote $NAME ($N bytes)" "$LOG"; then
+        return 0
+    fi
+    echo "       missing success line for $NAME ($N bytes)"
+    return 1
+}
+
+
 cd "$ROOT" || exit 1
 
 # --- Build native qrtool and the headless core test -------------------------
@@ -151,7 +169,8 @@ D="$OUT/cases/hello"
 mkdir -p "$D"
 ( cd "$D" && "$PROG" HELLO hello.bmp ) >"$D/run.out" 2>&1
 RC=$?
-if [ "$RC" -eq 0 ] && [ -s "$D/hello.bmp" ]; then
+if [ "$RC" -eq 0 ] && [ -s "$D/hello.bmp" ] \
+    && expect_qr_msg "$D/run.out" hello.bmp "$D/hello.bmp"; then
     pass_case "qrtool HELLO hello.bmp -> rc0, file written"
 else
     fail_case "qrtool HELLO hello.bmp (rc=$RC)"
@@ -175,7 +194,8 @@ D="$OUT/cases/len53"
 mkdir -p "$D"
 ( cd "$D" && "$PROG" "$LEN53" out53.bmp ) >"$D/run.out" 2>&1
 RC=$?
-if [ "$RC" -eq 0 ] && [ -s "$D/out53.bmp" ]; then
+if [ "$RC" -eq 0 ] && [ -s "$D/out53.bmp" ] \
+    && expect_qr_msg "$D/run.out" out53.bmp "$D/out53.bmp"; then
     pass_case "53-byte payload encodes and writes a BMP"
 else
     fail_case "53-byte payload (rc=$RC)"

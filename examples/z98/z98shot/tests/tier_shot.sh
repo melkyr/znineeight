@@ -177,6 +177,17 @@ check_bmp() {
     return 0
 }
 
+expect_shot_msg() {
+    LOG=$1
+    WANT=$2
+    if grep -Fxq "z98shot: screenshot taken and saved to $WANT" "$LOG"; then
+        return 0
+    fi
+    echo "       missing success line for $WANT"
+    return 1
+}
+
+
 # --- Prepare an isolated Wine prefix under the Xvfb screen -----------------
 echo "== Wine/Xvfb 1024x768 setup =="
 if xvfb-run -a -s "-screen 0 1024x768x24" wineboot -i >"$OUT/wineboot.log" 2>&1; then
@@ -202,7 +213,8 @@ D="$OUT/cases/default"
 run_app "$D"
 RC=$?
 DEFAULT_SHOT="$WINEPREFIX/drive_c/OUTBOX/SHOT.BMP"
-if [ "$RC" -eq 0 ] && check_bmp "$DEFAULT_SHOT"; then
+if [ "$RC" -eq 0 ] && check_bmp "$DEFAULT_SHOT" \
+    && expect_shot_msg "$D/run.log" 'C:\OUTBOX\SHOT.BMP'; then
     pass_case "missing config wrote C:\\OUTBOX\\SHOT.BMP (rc0)"
 else
     fail_case "missing config default (rc=$RC)"
@@ -220,7 +232,8 @@ cursor=0
 EOF
 run_app "$D"
 RC=$?
-if [ "$RC" -eq 0 ] && check_bmp "$D/config_out/SHOT.BMP"; then
+if [ "$RC" -eq 0 ] && check_bmp "$D/config_out/SHOT.BMP" \
+    && expect_shot_msg "$D/run.log" 'config_out\SHOT.BMP'; then
     pass_case "resident.ini [shot] outdir/delay/cursor selected config_out"
 else
     fail_case "resident.ini config (rc=$RC)"
@@ -232,7 +245,8 @@ echo "== flags + reserveUnique =="
 D="$OUT/cases/flags"
 run_app "$D" --out 'flag_out' --delay 1 --cursor
 RC=$?
-if [ "$RC" -eq 0 ] && check_bmp "$D/flag_out/SHOT.BMP"; then
+if [ "$RC" -eq 0 ] && check_bmp "$D/flag_out/SHOT.BMP" \
+    && expect_shot_msg "$D/run.log" 'flag_out\SHOT.BMP'; then
     pass_case "flags wrote flag_out/SHOT.BMP (rc0)"
 else
     fail_case "flag run (rc=$RC)"
@@ -240,7 +254,8 @@ else
 fi
 run_app "$D" --out 'flag_out' --delay 1 --cursor
 RC=$?
-if [ "$RC" -eq 0 ] && check_bmp "$D/flag_out/SHOT~1.BMP"; then
+if [ "$RC" -eq 0 ] && check_bmp "$D/flag_out/SHOT~1.BMP" \
+    && expect_shot_msg "$D/run.log" 'flag_out\SHOT~1.BMP'; then
     pass_case "second flag run reserved SHOT~1.BMP"
 else
     fail_case "reserveUnique collision (rc=$RC)"

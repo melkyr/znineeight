@@ -177,6 +177,7 @@ pub const Drop = struct {
     listener: net.Socket,
     has_listener: bool,
     hwnd: *void,
+    console: bool,
     conns: [MAX_CONN]Conn,
 };
 
@@ -304,6 +305,67 @@ fn logLine(e: *Drop, msg: []const u8) void {
 fn utoaStr(buf: []u8, v: u64) []const u8 {
     return parse.utoa64(buf, v);
 }
+
+fn statusLine(e: *Drop, msg: []const u8) void {
+    if (e.console) {
+        std.io.write(msg);
+        std.io.write("\n");
+    }
+    logLine(e, msg);
+}
+
+fn statusListen(e: *Drop) void {
+    var buf: [64]u8 = undefined;
+    var p: usize = 0;
+    _ = appendStr(buf[0..], &p, "z98drop: listening on port ");
+    var nb: [24]u8 = undefined;
+    _ = appendStr(buf[0..], &p, utoaStr(nb[0..], @intCast(u64, e.port)));
+    statusLine(e, buf[0..p]);
+}
+
+fn statusAccept(e: *Drop) void {
+    var buf: [80]u8 = undefined;
+    var p: usize = 0;
+    _ = appendStr(buf[0..], &p, "z98drop: connection accepted (");
+    var nb: [24]u8 = undefined;
+    _ = appendStr(buf[0..], &p, utoaStr(nb[0..], @intCast(u64, countActive(e))));
+    _ = appendByte(buf[0..], &p, '/');
+    _ = appendStr(buf[0..], &p, utoaStr(nb[0..], @intCast(u64, e.max_conn)));
+    _ = appendByte(buf[0..], &p, ')');
+    statusLine(e, buf[0..p]);
+}
+
+fn statusUploadRequest(e: *Drop, bytes: i64) void {
+    var buf: [80]u8 = undefined;
+    var p: usize = 0;
+    _ = appendStr(buf[0..], &p, "z98drop: upload request (");
+    var nb: [24]u8 = undefined;
+    _ = appendStr(buf[0..], &p, utoaStr(nb[0..], @intCast(u64, bytes)));
+    _ = appendStr(buf[0..], &p, " bytes)");
+    statusLine(e, buf[0..p]);
+}
+
+fn statusReceiving(e: *Drop, name: []const u8) void {
+    var buf: [96]u8 = undefined;
+    var p: usize = 0;
+    _ = appendStr(buf[0..], &p, "z98drop: receiving file \"");
+    _ = appendStr(buf[0..], &p, name);
+    _ = appendByte(buf[0..], &p, '"');
+    statusLine(e, buf[0..p]);
+}
+
+fn statusSaved(e: *Drop, name: []const u8, bytes: u64) void {
+    var buf: [96]u8 = undefined;
+    var p: usize = 0;
+    _ = appendStr(buf[0..], &p, "z98drop: saved \"");
+    _ = appendStr(buf[0..], &p, name);
+    _ = appendStr(buf[0..], &p, "\" (");
+    var nb: [24]u8 = undefined;
+    _ = appendStr(buf[0..], &p, utoaStr(nb[0..], bytes));
+    _ = appendStr(buf[0..], &p, " bytes)");
+    statusLine(e, buf[0..p]);
+}
+
 
 fn writeState(e: *Drop) bool {
     var body: [192]u8 = undefined;
@@ -579,6 +641,15 @@ pub fn portOf(e: *const Drop) u16 {
     return e.port;
 }
 
+pub fn setConsole(e: *Drop, on: bool) void {
+    e.console = on;
+}
+
+pub fn announceListen(e: *Drop) void {
+    statusListen(e);
+}
+
+
 // --- connection lifecycle ---------------------------------------------------
 
 fn resetW(c: *Conn) void {
@@ -689,7 +760,7 @@ fn acceptLoop(e: *Drop) void {
                     continue;
                 };
             }
-            logLine(e, "accept");
+            statusAccept(e);
         } else {
             return;
         }
@@ -845,6 +916,7 @@ fn onPartBegin(e: *Drop, c: *Conn) bool {
     c.temp_open = true;
     c.temp_exists = true;
     c.file_bytes = 0;
+    statusReceiving(e, c.final_base[0..c.final_len]);
     return true;
 }
 
@@ -902,6 +974,7 @@ fn finalizeUpload(e: *Drop, c: *Conn) bool {
     };
     c.temp_exists = false;
     c.uploaded_any = true;
+    statusSaved(e, c.final_base[0..c.final_len], c.file_bytes);
     return true;
 }
 
@@ -1223,6 +1296,7 @@ fn handleHeaders(e: *Drop, c: *Conn, used: usize) void {
             sendError(c, 413, "Payload Too Large", false);
             return;
         }
+        statusUploadRequest(e, c.req.content_length);
         c.mp_state = mp.init(c.mp_buf[0..], c.req.boundary);
         c.body_remaining = c.req.content_length;
         c.body_off = used;
@@ -1364,6 +1438,7 @@ pub fn defaultConfig() DropConfig {
 
 pub fn init(e: *Drop, base: []const u8, hwnd: *void) DropError!void {
     e.arena = arena_mod.init(e.arena_buf[0..]);
+    e.console = false;
     e.port = DEFAULT_PORT;
     e.max_file_mb = DEFAULT_MAX_FILE_MB;
     e.max_conn = HARD_MAX_CONN;

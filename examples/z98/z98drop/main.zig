@@ -55,11 +55,14 @@ fn writableBase(arena: *arena_mod.Arena) []const u8 {
 
 fn initDrop(base: []const u8) bool {
     drop.init(&g_drop, base, nullVoid()) catch return false;
+    drop.setConsole(&g_drop, true);
+    drop.announceListen(&g_drop);
     return true;
 }
 
 fn run(base: []const u8) void {
     if (!initDrop(base)) os.exit(EXIT_FAIL);
+
 
     var ctxs: [1]resident.Ctx = undefined;
     const tasks = [_]resident.Task{
