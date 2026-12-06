@@ -761,3 +761,378 @@ No stdlib change. If a stdlib defect appears, reopen Task 11.
 - **Review Focus tests:** boundary split/boundary cap (Task 2), path traversal (Task 3), HTTP ambiguity/short write (Task 1), token/QR capacity (Task 12/13), single loop (Task 5/13), capture memory/geometry (Task 7/9), Win32 ownership and target-neutrality (Task 10/11).
 - **Python policy:** oracle commands recorded; no Python files committed; performance remains Z98/hardware.
 - **Executability:** Task 10 captures the existing exploration; Task 11a/11b use that baseline instead of re-exploring; all Windows cross commands specify `DUMP_TARGET=-osw` and `EXTRA_LIBS`; Task 14 gives exact import-gate commands and corpus classification.
+
+---
+
+## Extra post tasks
+
+These are post-closeout hardware-enablement tasks. They do not reopen M2 product code or seed v160. Later post tasks (clipboard failure handling, seed build stamp, docs consolidation) are not added until the operator verifies this kit.
+
+### Extra Task A: P4 Win98 OWC kit
+
+**Files:**
+- Create: `scripts/win32_cross/prepare_p5_m2_kit.sh`
+- Modify: `lin_bin/README.md`
+- Create: `lin_bin/p5_m2_kit/` (generated)
+- Create: `lin_bin/p5_m2_kit.zip` (generated)
+- Remove: old generated kit directories and zips under `lin_bin/` (`undersanded_paint_kit*`, `z9edit_paint_kit*`); keep `lin_bin/README.md`, `lin_bin/k_dl.gb`, `lin_bin/sample.txt`
+
+**Interfaces:**
+- Consumes: seed v160 compiler `/tmp/p5m2_binding_std/zig1_5_clean`; app sources under `examples/z98/{z98time,qrtool,z98shot,z98drop,z98res}`.
+- Produces: a self-contained Win98/OWC source kit for the P4 machine. No prebuilt exe is shipped.
+
+- [ ] **Step 1: Clean `lin_bin`.** Remove only old generated kits/zips. Keep the base files (`README.md`, `k_dl.gb`, `sample.txt`) and do not touch unrelated worktrees.
+- [ ] **Step 2: Add the kit generator.** Implement `scripts/win32_cross/prepare_p5_m2_kit.sh`. It must:
+  - use the v160 seed compiler;
+  - run `-osw` for each app into `lin_bin/p5_m2_kit/<app>/`;
+  - keep emitted `.c/.h`, runtime support, and the compiler-generated `build_owc_crt.bat`;
+  - remove any `.zig1_*.tmp` spill files;
+  - add app-specific OWC wrappers using the established `examples/z98/undersanded/tests/prepare_m16_kit.sh` pattern;
+  - write a root `README.txt` and per-app notes with exact `C:\WATCOM\OWSETENV.BAT` commands.
+- [ ] **Step 3: Generate the five app directories.**
+  - `z98time` — console; OWC wrapper links `wsock32`.
+  - `qrtool` — console wrapper with `user32 gdi32`; provide a GUI wrapper for `--show` as well. Note that DirectX 7 headers are required for `--show`.
+  - `z98shot` — console; `user32 gdi32 shell32 advapi32`.
+  - `z98drop` — console; `wsock32 user32 shell32 advapi32`.
+  - `z98res` — GUI/tray; `user32 shell32 wsock32 advapi32 gdi32`.
+- [ ] **Step 4: Add sample configs** for `z98time`, `z98drop`, and `z98res` in their kit directories. Do not include real tokens or machine-specific paths.
+- [ ] **Step 5: Verify the kit contents.**
+  - `bash -n scripts/win32_cross/prepare_p5_m2_kit.sh`
+  - all five `-osw` dumps return 0;
+  - every app directory has emitted C/H, runtime support, generated OWC script, wrapper(s), and a README;
+  - wrappers name the correct subsystem and libraries above;
+  - no `.zig1_*.tmp` remains;
+  - `zip -T lin_bin/p5_m2_kit.zip` passes.
+  - Do not claim OWC compile or Win98 runtime success; that is the operator gate below.
+- [ ] **Step 6: Commit.**
+  ```bash
+  git add scripts/win32_cross/prepare_p5_m2_kit.sh lin_bin/README.md lin_bin/p5_m2_kit lin_bin/p5_m2_kit.zip
+  git commit -m "chore(p5m2): add P4 OWC hardware kit"
+  ```
+  Old-kit removals are included in the same commit.
+
+### Extra STOP: operator OWC/Win98 verification gate
+
+- [ ] Copy `lin_bin/p5_m2_kit.zip` to the P4 Win98 machine and unpack it.
+- [ ] Run `C:\WATCOM\OWSETENV.BAT`.
+- [ ] Compile `z98time`, `qrtool`, `z98shot`, `z98drop`, and `z98res` with the provided OWC scripts.
+- [ ] Record exact compile/link results and a first-run smoke result for each app. OWC/Win98 hardware remains the authority; Wine is not a substitute.
+- [ ] **STOP. Do not start the later post tasks** (clipboard failure handling, seed build stamp, docs consolidation) until the operator reports whether the kit works.
+
+---
+
+## After operator tried M1/M2 apps
+
+Status: kit v1 (`bc870b0f`) is **not closed**. The operator ran the P5-M2 kit and hit
+OWC compile failures plus MinGW build/runtime failures. The Extra Task A / Extra STOP
+text above is retained as the kit-v1 record; it is **historical** and does not close
+the kit. The active work is the two investigations below, then F1/F2.
+
+Observed evidence:
+
+- OWC rejects generated prototypes:
+  - `std_win32_shell_547433DF.h(8)`: `E1026 Invalid declarator`, `E1009 Expecting ';' but found 'int'`
+  - `std_net_A8A17192.h(10)`: same pair
+  - Generated spellings are `Z98_STDCALL int Shell_NotifyIconA(...)` and
+    `Z98_STDCALL int gethostname(...)`; the existing resident WndProc uses the
+    OWC-valid `int Z98_STDCALL ...` form.
+- OWC rejects cdecl function-pointer assignment:
+  - `main_*.c` `E1010 Type mismatch`
+  - source conversion type is `(*)(...)` (OWC default `__watcall`)
+  - target conversion type is `(__cdecl *)(...)`
+  - F6/D22 put `Z98_CDECL` on function-pointer typedefs, but cdecl function
+    definitions/forward declarations do not carry it.
+- MinGW build/runtime results are separate:
+  - `z98drop` MinGW built `prog.exe`, then crashed with
+    `PROG caused an exception 05H ... 0187:00406857`, `EAX=00000000`, stack
+    containing `0xAAAAAAAA` poison (`z98drop/mingw_out/Mingw_error.txt`).
+  - `z98res` MinGW failed at link because the generated script omits app libs
+    (`user32`, `shell32`, `advapi32`, `gdi32`).
+  - `z98drop/mingw_out/main_E62FAFF1.err` contains OWC diagnostics, proving the
+    kit log capture mixes toolchains.
+  - MinGW syntax checks pass with warnings only: `long long` under
+    `-std=c89 -pedantic`, ignored `#pragma comment`, dllimport attribute
+    redeclaration, and pointer-signedness warnings. These are not the OWC
+    compile failure.
+
+Ownership boundary: the compiler owns Z98 ABI/convention emission and the
+stdlib-owned injected prototypes. The compiler must **not** learn app-specific
+DLL/header policy. Per-app libraries, subsystem, DirectX7 header requirements,
+and wrappers belong to the app/kit build layer.
+
+### Investigation Task I1: OWC ABI and convention roots
+
+**Files:**
+- Create: `docs/superpowers/specs/2026-12-04-z98-owc-abi-investigation.md`
+- Create: focused `-osw` repros under `repro/mi_matrix/owc_*_xmod/`
+- Read: `sf/src/c89_emit.zig`, `sf/src/std_win32_shell.zig`, `sf/src/std_net.zig`,
+  `sf/src/std_resident_pal.zig`, `sf/src/emit_support.zig`, the kit logs.
+
+**Interfaces:**
+- Consumes: kit-v1 OWC logs and generated C.
+- Produces: confirmed root-cause table, exact F1 contract, and durable generated-C
+  conformance gate design. No product code.
+
+- [ ] **Step 1:** Reproduce the two OWC classes from minimal `-osw` output: injected
+  prototype order, and cdecl function definition versus `Z98_CDECL` pointer type.
+- [ ] **Step 2:** Audit every convention-bearing emission site: function definitions,
+  forward declarations, extern declarations, `FP_*`/`FS_*` typedefs, `func_ref`,
+  and the two hand-written injections.
+- [ ] **Step 3:** Decide whether cdecl definitions always emit `Z98_CDECL` or only
+  when used as function values. State the invariant and why.
+- [ ] **Step 4:** Freeze canonical injected spellings for `Shell_NotifyIconA` and
+  `gethostname`; identify every other hand-written `Z98_STDCALL` prototype.
+- [ ] **Step 5:** Define the durable conformance gate: no `Z98_STDCALL <type>`
+  prefixes; cdecl definitions match `Z98_CDECL` consumers; injections pinned.
+  State what remains OWC-hardware-only.
+- [ ] **Step 6:** End with explicit GO/NO-GO and the frozen F1 contract. Commit docs
+  and repros only with `docs(p5m2): investigate OWC ABI roots`.
+
+### Investigation Task I2: build and runtime toolchain conformance
+
+**Files:**
+- Create: `docs/superpowers/specs/2026-12-04-z98-build-toolchain-investigation.md`
+- Create: focused MinGW/OWC build-origin repros as needed
+- Read: `scripts/win32_cross/prepare_p5_m2_kit.sh`, compiler-generated
+  `build_owc_*.bat` / `build_mingw_*.bat`, app sources/tiers, and all kit logs.
+
+**Interfaces:**
+- Consumes: kit-v1 build/runtime evidence and app dependency graph.
+- Produces: build-ownership decision, app dependency manifest design, MinGW
+  runtime crash root cause, C89 warning policy, and frozen F2 contract. No product
+  code.
+
+- [ ] **Step 1:** Inventory per-app build facts: subsystem, libraries, DirectX7/header
+  needs, output names, and any no-CRT/CRT split.
+- [ ] **Step 2:** Determine what compiler-generated build scripts know and what the
+  kit/app layer must own. Freeze the rule that compiler scripts stay generic and
+  app-specific dependencies come from an app/kit manifest or wrapper.
+- [ ] **Step 3:** Diagnose the `z98drop` MinGW runtime crash: reproduce under Wine if
+  possible; classify app logic, generated C, startup/no-CRT, resident loop, missing
+  config, or MinGW-specific ABI. Do not label it a warning or an OWC failure.
+- [ ] **Step 4:** Fix the log-integrity defect: OWC and MinGW compile/link/run logs
+  must be separate and must record stderr. Cross-contaminated `.err` files are a
+  kit-generator defect.
+- [ ] **Step 5:** Classify the MinGW C89 warnings. Decide whether `long long` is the
+  sanctioned 64-bit extension with a documented/gated warning policy, or whether a
+  stricter no-extension path is required. Do not hide unrelated errors.
+- [ ] **Step 6:** Decide whether qrtool needs a DirectX7 preflight or a headless app
+  split; do not make the compiler know DirectX policy.
+- [ ] **Step 7:** End with explicit GO/NO-GO and the frozen F2 contract. Commit docs
+  and repros only with `docs(p5m2): investigate build toolchain roots`.
+
+### F1/F2 after I1/I2
+
+F1 is frozen by I1: compiler/stdlib convention and injected-prototype fix; durable
+generated-C gate; full compiler/stdlib battery; seed v161.
+
+F2 is frozen by I2 and is **extended by operator ruling (2026-12-06) to cover
+MSVC as a first-class toolchain**, not just OWC/MinGW:
+
+- Manifest toolchains are `owc`, `mingw`, and `msvc`. Each app variant carries
+  `{toolchain, crt, output, subsystem, libs}`; there is no singular app-level
+  `subsystem`. MSVC variants use the same per-app library set as their OWC
+  counterparts, in MSVC `.lib` spelling.
+- Per-app MSVC variants:
+  - `z98time`: console, CRT and no-CRT.
+  - `qrtool`: console CRT/no-CRT; GUI (`/SUBSYSTEM:WINDOWS`) CRT/no-CRT for
+    `--show`; `needs_dx7=true` for the GUI variant.
+  - `z98shot`, `z98drop`: console, CRT and no-CRT.
+  - `z98res`: GUI/tray (`/SUBSYSTEM:WINDOWS`), CRT and no-CRT.
+- MSVC wrappers compile through the compiler-generated MSVC
+  `build_target_crt.bat` / `build_target_nocrt.bat` (or their exact flags) and
+  then relink from all objects with the manifest variant libs, subsystem, and
+  output name. The generated link result remains a lower bound and is not
+  trusted as the final app link.
+- MSVC stdout/stderr evidence uses the same separation and cross-signature
+  rules as OWC/MinGW: `msvc_build.log` plus per-toolchain logs; no mixing with
+  OWC/MinGW logs. A Win9x `command.com` capture is not MSVC evidence.
+- MSVC compile/link/runtime evidence is operator Windows/MSVC 6 evidence (or a
+  real Windows CI runner if one exists); Linux/Wine only validates manifest,
+  wrapper text, and generated-C shape. If operator MSVC 6 evidence is not
+  available at F2 closeout, record MSVC as **PENDING**, never PASS.
+- Compiler scripts stay generic. MSVC app libs, subsystem, output, DirectX7
+  headers, and wrappers are manifest/kit policy only; no compiler change may
+  encode app-specific MSVC policy.
+- F2 done criteria add: every MSVC variant has a manifest entry and wrapper;
+  wrappers carry the correct `.lib` set and `/SUBSYSTEM`; generated MSVC
+  script identity is recorded; MSVC evidence is either operator-confirmed or
+  explicitly PENDING. The OWC/Win98 hardware gate remains authoritative.
+
+No app or compiler code changes start until I1/I2 end with GO/NO-GO.
+
+
+The later post tasks (clipboard failure handling, seed build stamp, docs
+consolidation) stay queued after the kit is hardware-verified.
+
+## Approved kit repair tasks (2026-12-06)
+
+### Task K1 — UnderSanded regression, then P5 kit audit
+
+**Files:** none unless UnderSanded is broken.
+
+- [ ] Build UnderSanded with the v161 compiler:
+      `examples/z98/undersanded/build.sh`,
+      `tests/tier_m1_std.sh`, `tests/tier_m9_px.sh`,
+      `tests/tier_m15_balance.sh`, and
+      `tests/prepare_m16_kit.sh` with `VERIFY=1`.
+- [ ] Regenerate `lin_bin/undersanded_m16_kit` and record OWC/MinGW
+      compile/link evidence.
+- [ ] If any UnderSanded step fails: **STOP** and root-cause. Do not proceed
+      to kit UX changes.
+- [ ] Read-only P5 kit audit: reproduce only the supported wrapper commands,
+      separate wrapper logs from generated-script logs, and capture the OWC
+      "creating file" error exactly.
+- [ ] No product code changes unless UnderSanded is broken; then STOP.
+
+### Task K2 — Kit entry points, logs, qrtool DX7
+
+**Files:** `scripts/win32_cross/prepare_p5_m2_kit.sh`;
+generated `lin_bin/p5_m2_kit/` and `lin_bin/p5_m2_kit.zip`.
+
+- [ ] Rename every supported manifest wrapper to
+      `<app>_<toolchain>_<shape>_<crt>`, e.g.
+      `z98time_owc_console_crt.bat`,
+      `qrtool_owc_gui_crt.bat`,
+      `z98drop_mingw_console_nocrt.sh`,
+      `z98res_msvc_gui_nocrt.bat`.
+- [ ] Move compiler-generated `build_target*`, `build_mingw*`, and
+      `build_owc*` scripts into `generated/`; root contains only the wrappers
+      users should run.
+- [ ] Write one `<app>_<toolchain>_<variant>.log` per wrapper; print the
+      exact failing command and the log path; keep generated logs under
+      `generated/`; never mix OWC/MinGW/MSVC logs.
+- [ ] Reproduce and fix the OWC "creating file" error wrapper-only; do not
+      suppress it.
+- [ ] qrtool DirectX7: preflight is a warning only; always attempt the
+      build. Missing `<ddraw.h>` fails naturally with the real compiler
+      error. Document runtime DDraw DLL vs DirectX7 headers and an explicit
+      DX7 include path for old MinGW. Do not bundle headers by default.
+- [ ] Compare UnderSanded/z9gb/z9edit DDraw build/link policy; apply the same
+      header/library ownership pattern where the plan allows.
+- [ ] Regenerate the kit and rerun all five apps using only the renamed
+      wrappers. Hardware remains PENDING.
+
+### Task K3 — App usability and kit instructions
+
+**Files:** `examples/z98/{z98shot,z98drop,qrtool,z98res}` sources/docs;
+regenerated kit.
+
+- [ ] `z98shot`: print a concise success line naming the written BMP.
+- [ ] `z98drop`: add `--help` and `--self-test`; self-test uses `openTest`,
+      ticks without networking, and prints `z98drop self-test OK`.
+- [ ] `qrtool`: keep the warning-only DX7 preflight and document what
+      `--show` needs.
+- [ ] `z98res`: explicit run/expected matrix in README/WIN98, including
+      `--self-test`.
+- [ ] Regenerate the kit and record wrapper-only evidence; hardware remains
+      PENDING.
+### Task K4 — same-directory P5 kit, no zip artifacts
+
+**Files:** `scripts/win32_cross/prepare_p5_m2_kit.sh`;
+`lin_bin/README.md`; generated `lin_bin/p5_m2_kit/` only. No zip. Preserve
+`lin_bin/README.md`, `lin_bin/k_dl.gb`, `lin_bin/sample.txt`, and the known-good
+`lin_bin/undersanded_m16_kit/` folder. Remove stale zips and old P5 kit output.
+
+- [ ] Clean `/tmp` P5/K kit/build artifacts before and after; do not remove
+      the committed seed or repo files.
+- [ ] Remove zip output from the generator: no `ZIPFILE`/`ZIP_BIN`, no zip
+      creation, no zip verification, no zip instructions.
+- [ ] Keep compiler-generated `build_owc*`, `build_mingw*`, and
+      `build_target*` scripts in each app directory. Do not create or use a
+      `generated/` subdirectory.
+- [ ] Every OWC/MSVC wrapper starts with `cd /d "%~dp0"`. MinGW wrappers keep
+      their existing `cd "$(dirname "$0")"`.
+- [ ] Write app logs under `logs/`: wrapper `<wrapper>.log`, OWC
+      `00.txt` -> `logs/<wrapper>_00.txt`, OWC per-TU `.err` ->
+      `logs/<wrapper>_<tu>.err`, preflight logs under `logs/`. Do not delete
+      retained error logs after a failed build.
+- [ ] Link files use the literal output name (`echo name <app>.exe`), never a
+      possibly-empty `%OUT%`; fail early if the output variable is empty.
+- [ ] Remove `clib3r` from every no-CRT OWC manifest/library row. No-CRT links
+      only the manifest OS libraries plus `zig_nocrt`/`c_exit` objects.
+- [ ] qrtool DX7 preflight stays warning-only and lives in the app directory;
+      its log goes under `logs/`.
+- [ ] Completeness checks expect app-root build scripts, no `generated/`,
+      no `.obj`/`.lnk`/`.exe`/logs in the source kit, and no zip.
+- [ ] Host verification: seed v161 compiler; five `-osw` dumps; all ten
+      MinGW wrappers build from both the kit root and the app directory; all
+      wrapper logs are under `logs/`; no zip. OWC/MSVC/Win98 remain PENDING.
+- [ ] Hardware STOP after operator runs `z98time` OWC first and reports the
+      exact wrapper log + `logs/*.err` before any other app.
+- [ ] Commit generator changes with
+      `chore(p5m2): simplify hardware kit to app directories`.
+
+### Final cosmetic closeout — console status
+
+**Status:** operator-approved final code task. Cosmetic only; no kit
+regeneration, no seed rotation, no wrapper changes, no stdlib changes.
+
+**Files:**
+- Modify: `examples/z98/z98shot/main.zig`
+- Modify: `examples/z98/z98drop/main.zig`
+- Modify: `examples/z98/z98drop/drop.zig`
+- Modify: `examples/z98/qrtool/main.zig`
+- Modify: `examples/z98/z98shot/tests/tier_shot.sh`
+- Modify: `examples/z98/z98drop/tests/tier_drop.sh`
+- Modify: `examples/z98/qrtool/tests/tier_qr.sh`
+- Modify: `lin_bin/cookbook.md`
+
+**Interfaces / contracts:**
+- `z98shot` prints exactly `z98shot: screenshot taken and saved to <path>` on
+  success, where `<path>` is the written `SHOT.BMP` / `SHOT~N.BMP` path.
+- `z98drop` prints:
+  - `z98drop: listening on port <port>` after successful init;
+  - `z98drop: connection accepted (<active>/<max>)` on accept;
+  - `z98drop: upload request (<Content-Length> bytes)` after valid POST headers;
+  - `z98drop: receiving file "<NAME>"` on multipart file part begin;
+  - `z98drop: saved "<NAME>" (<file_bytes> bytes)` after finalize.
+  Key lines are also appended to `drop.log`. The shared `Drop` engine gets a
+  console flag; `z98drop` sets it true, `z98res` leaves it false. No peer IP.
+- `qrtool` prints `qrtool: wrote <path> (<bytes> bytes)` after a successful BMP
+  write.
+- `z98time` and `z9git` are unchanged; `z98res` gets no console output.
+
+**Steps:**
+- [x] Add a small console/status helper in `drop.zig`; log and console the
+      events above, using existing `appendStr`/`utoaStr` helpers and `std.io`
+      writes. Do not add stdlib APIs or peer-address plumbing.
+- [x] Change `z98shot`'s `tryWriteShot` to return the written path length and
+      print the success line from `runShot`.
+- [x] Add the `qrtool` success line after `writeBmp` returns true. Use
+      `std_file.size` or the writer result for the byte count; do not invent a
+      size.
+- [x] Update `tier_shot.sh` to assert the success line.
+- [x] Replace `tier_drop.sh`'s “app wrote no stdout/stderr” assertion with
+      assertions for the expected status lines; keep the existing `drop.log`
+      checks and the `z98res` console-silence expectation.
+- [x] Add a qrtool tier assertion for the success line.
+- [x] Update `lin_bin/cookbook.md` expected-output examples for z98shot,
+      z98drop, and qrtool. Do not regenerate `lin_bin/p5_m2_kit/`.
+- [x] Run focused app tiers with the v161 seed compiler; no full stdlib gate,
+      no seed rotation, no kit regeneration.
+- [x] Commit with `example(p5m2): report app console status`.
+
+**Known remaining pending at plan close:**
+- z98res hardware verification (tray/menu, single instance, Run key/reboot,
+  QR/clipboard/shell-open, hub upload/download, capture, time sync, shutdown,
+  idle CPU/memory, throughput).
+- MSVC 6 compile/link (license pending).
+- z98drop throughput numbers and z98shot cursor-on pixel proof.
+- P5 kit wrapper `cd /d` Win9x path remains deferred; use the
+  compiler-generated `build_owc_crt.bat` for hardware builds.
+- Deferred doc nits: z98drop source/README still say “never stdout”; one
+  receiving-line test is not anchored; duplicate legacy `listen` log line.
+
+## Plan closeout — 2026-12-06
+
+**Status:** closed for code work. Hardware evidence remains pending.
+
+- Final code commit: `f4085187 example(p5m2): report app console status`.
+- Focused evidence: `tier_shot` 9/0/2; `tier_drop` 29/0/2; `tier_qr` 11/0/3;
+  `tier_res` 9/0/4. All PASS on v161.
+- No kit regeneration, no seed rotation, no stdlib change in the final task.
+- K3 app-usability items are superseded/deferred; no separate `--help` or
+  dedicated self-test was added beyond existing app behavior.
+- Do not claim OWC/MSVC/Win98 PASS. Continue hardware testing in the next
+  milestone.
