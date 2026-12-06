@@ -74,13 +74,13 @@
 
 **Interfaces:**
 - Consumes: M2 `z98drop`, its `statusLine` console/log path, and `/tmp/p5m3_work`.
-- Produces: upload/download average speed lines used by the M3 cookbook and kit.
+- Produces: receive average transfer-speed line used by the M3 cookbook and kit. (Operator ruling 2026-12-06: z98drop is an HTTP file receiver; there is no download/sent line. Measure achieved receive throughput only.)
 
-- [ ] **Step 1: Add a failing tier assertion.** Extend `tier_drop.sh` to require upload and download saved/sent lines to include `[0-9]+ KB/s`.
+- [ ] **Step 1: Add a failing tier assertion.** Extend `tier_drop.sh` to require the server's upload-receive completion `saved` line (console `run.log` and `drop.log`) to include `, [0-9]+ KB/s`. There is no download/sent line; none is asserted.
 - [ ] **Step 2: Run the focused tier.** Run `ZIG=/tmp/p5m3_work/zig1_5_clean OUT=/tmp/p5m3_drop sh examples/z98/z98drop/tests/tier_drop.sh`; expect `TIER_DROP FAIL` on missing speed.
-- [ ] **Step 3: Add timing fields and computation.** In `drop.zig`, add `transfer_start_ms` and `transfer_total_bytes` to `Conn`; start on first body byte for upload and first response body byte for download; compute `elapsed = max(1, now - start)`, `bps = bytes * 1000 / elapsed`, `KBps = (bps + 512) / 1024`; append `, N KB/s` to existing saved/sent lines; mirror to `drop.log`.
+- [ ] **Step 3: Add timing fields and computation.** In `drop.zig`, add `transfer_start_ms` and `transfer_total_bytes` to `Conn`; start on the first received file-body byte (`onPartData`); compute `elapsed = max(1, now - start)`, `bps = bytes * 1000 / elapsed`, `KBps = (bps + 512) / 1024`; append `, N KB/s` to the existing `saved` line (e.g. `z98drop: saved "HELLO.TXT" (11 bytes), 1 KB/s`); `statusLine` already mirrors to `drop.log`.
 - [ ] **Step 4: Run the focused tier.** Same command; expect `TIER_DROP PASS`.
-- [ ] **Step 5: Update docs.** Add the new lines to `README.md` and `lin_bin/cookbook.md`.
+- [ ] **Step 5: Update docs.** Add the new receive-speed line to `README.md` and `lin_bin/cookbook.md`.
 - [ ] **Step 6: Commit.** `git add examples/z98/z98drop lin_bin/cookbook.md`; `git commit -m "example(p5m2): report transfer speed"`.
 
 ---
