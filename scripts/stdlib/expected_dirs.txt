@@ -186,6 +186,8 @@ repro/mi_matrix/stdlib_http_transport_xmod
 repro/mi_matrix/stdlib_intcast_loop_capture_xmod
 repro/mi_matrix/stdlib_intcast_range_xmod
 repro/mi_matrix/stdlib_intcast_widen_sign_runtime_xmod
+repro/mi_matrix/stdlib_json_events_xmod
+repro/mi_matrix/stdlib_json_limits_xmod
 repro/mi_matrix/stdlib_layout_align8_xmod
 repro/mi_matrix/stdlib_local_type_emission_xmod
 repro/mi_matrix/stdlib_local_type_fieldcap_xmod
