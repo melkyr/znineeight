@@ -7,21 +7,26 @@
 #       section 11 (frozen F2 contract).
 #
 # Emits each app with `-osw` from the committed v161 seed compiler into
-# lin_bin/p5_m2_kit/<app>/, keeps the emitted C/H, runtime support, and the
-# compiler-generated scripts, removes compiler temp spill files, then writes a
-# manifest-driven wrapper per app variant for OpenWatcom 1.9, MinGW, and MSVC.
+# lin_bin/p5_m2_kit/<app>/, keeps the emitted C/H and runtime support, moves the
+# compiler-generated build_target*/build_mingw*/build_owc* scripts under
+# <app>/generated/, removes compiler temp spill files, then writes one renamed
+# manifest wrapper per app variant for OpenWatcom 1.9, MinGW, and MSVC:
+#   <app>_<toolchain>_<shape>_<crt>
 #
 # App-specific link libraries, subsystem, output name, and the DirectX7
-# preflight are owned by the manifest below; compiler-generated scripts stay
-# generic and are never trusted as the final app link.
+# warning-only preflight are owned by the manifest below; compiler-generated
+# scripts stay generic, live under generated/, and are never trusted as the
+# final app link.
 #
-# Logs are separated per toolchain: OWC uses owc_00.txt + owc_<tu>.err; MinGW
-# uses mingw_build.log (POSIX/Wine/MSYS, stdout+stderr); MSVC uses
-# msvc_build.log. A Win9x command.com capture is not MinGW or MSVC evidence.
+# Logs are separated per wrapper and per toolchain: each wrapper owns exactly
+# one <wrapper>.log; OWC/MSVC compiler transcripts stay under generated/ as
+# <wrapper>_00.txt (plus <wrapper>_<tu>.err for OWC). MinGW captures both
+# streams in its wrapper log. A Win9x command.com capture is not MinGW or MSVC
+# evidence.
 #
-# The kit ships source only: no prebuilt EXE. OpenWatcom 1.9 / MSVC 6 / real
-# Win98 hardware remain the operator gate; this script makes no compile or
-# runtime success claim.
+# The kit ships source only: no prebuilt EXE and no DirectX SDK headers.
+# OpenWatcom 1.9 / MSVC 6 / real Win98 hardware remain the operator gate; this
+# script makes no compile or runtime success claim.
 #
 # Env: ZIG      v161 seed compiler (default /tmp/p5m2_f2_std/zig1_5_clean)
 #      KIT      kit directory (default <repo>/lin_bin/p5_m2_kit)
@@ -89,40 +94,40 @@ EOF
 
 variant_manifest() {
     cat <<'EOF'
-z98time|owc|crt|console|z98time.exe|nt|0|kernel32,winmm,wsock32|build_owc_console_crt.bat
-z98time|owc|nocrt|console|z98time.exe|nt|0|kernel32,clib3r,winmm,wsock32|build_owc_console_nocrt.bat
-z98time|mingw|crt|console|z98time.exe|console|0|-lkernel32 -lwinmm -lwsock32|build_mingw_console_crt.sh
-z98time|mingw|nocrt|console|z98time.exe|console|0|-lgcc -lkernel32 -lwinmm -lwsock32|build_mingw_console_nocrt.sh
-z98time|msvc|crt|console|z98time.exe|console|0|kernel32.lib winmm.lib wsock32.lib|build_msvc_console_crt.bat
-z98time|msvc|nocrt|console|z98time.exe|console|0|kernel32.lib winmm.lib wsock32.lib|build_msvc_console_nocrt.bat
-qrtool|owc|crt|console|qrtool.exe|nt|0|kernel32,winmm,user32,gdi32|build_owc_console_crt.bat
-qrtool|owc|nocrt|console|qrtool.exe|nt|0|kernel32,clib3r,winmm,user32,gdi32|build_owc_console_nocrt.bat
-qrtool|owc|crt|gui|qrtool_gui.exe|nt_win|1|kernel32,winmm,user32,gdi32|build_owc_gui_crt.bat
-qrtool|owc|nocrt|gui|qrtool_gui.exe|nt_win|1|kernel32,clib3r,winmm,user32,gdi32|build_owc_gui_nocrt.bat
-qrtool|mingw|crt|console|qrtool.exe|console|0|-lkernel32 -lwinmm -luser32 -lgdi32|build_mingw_console_crt.sh
-qrtool|mingw|nocrt|console|qrtool.exe|console|0|-lgcc -lkernel32 -lwinmm -luser32 -lgdi32|build_mingw_console_nocrt.sh
-qrtool|msvc|crt|console|qrtool.exe|console|0|kernel32.lib winmm.lib user32.lib gdi32.lib|build_msvc_console_crt.bat
-qrtool|msvc|nocrt|console|qrtool.exe|console|0|kernel32.lib winmm.lib user32.lib gdi32.lib|build_msvc_console_nocrt.bat
-qrtool|msvc|crt|gui|qrtool_gui.exe|windows|1|kernel32.lib winmm.lib user32.lib gdi32.lib|build_msvc_gui_crt.bat
-qrtool|msvc|nocrt|gui|qrtool_gui.exe|windows|1|kernel32.lib winmm.lib user32.lib gdi32.lib|build_msvc_gui_nocrt.bat
-z98shot|owc|crt|console|z98shot.exe|nt|0|kernel32,winmm,user32,gdi32,shell32,advapi32|build_owc_console_crt.bat
-z98shot|owc|nocrt|console|z98shot.exe|nt|0|kernel32,clib3r,winmm,user32,gdi32,shell32,advapi32|build_owc_console_nocrt.bat
-z98shot|mingw|crt|console|z98shot.exe|console|0|-lkernel32 -lwinmm -luser32 -lgdi32 -lshell32 -ladvapi32|build_mingw_console_crt.sh
-z98shot|mingw|nocrt|console|z98shot.exe|console|0|-lgcc -lkernel32 -lwinmm -luser32 -lgdi32 -lshell32 -ladvapi32|build_mingw_console_nocrt.sh
-z98shot|msvc|crt|console|z98shot.exe|console|0|kernel32.lib winmm.lib user32.lib gdi32.lib shell32.lib advapi32.lib|build_msvc_console_crt.bat
-z98shot|msvc|nocrt|console|z98shot.exe|console|0|kernel32.lib winmm.lib user32.lib gdi32.lib shell32.lib advapi32.lib|build_msvc_console_nocrt.bat
-z98drop|owc|crt|console|z98drop.exe|nt|0|kernel32,winmm,wsock32,user32,shell32,advapi32|build_owc_console_crt.bat
-z98drop|owc|nocrt|console|z98drop.exe|nt|0|kernel32,clib3r,winmm,wsock32,user32,shell32,advapi32|build_owc_console_nocrt.bat
-z98drop|mingw|crt|console|z98drop.exe|console|0|-lkernel32 -lwinmm -lwsock32 -luser32 -lshell32 -ladvapi32|build_mingw_console_crt.sh
-z98drop|mingw|nocrt|console|z98drop.exe|console|0|-lgcc -lkernel32 -lwinmm -lwsock32 -luser32 -lshell32 -ladvapi32|build_mingw_console_nocrt.sh
-z98drop|msvc|crt|console|z98drop.exe|console|0|kernel32.lib winmm.lib wsock32.lib user32.lib shell32.lib advapi32.lib|build_msvc_console_crt.bat
-z98drop|msvc|nocrt|console|z98drop.exe|console|0|kernel32.lib winmm.lib wsock32.lib user32.lib shell32.lib advapi32.lib|build_msvc_console_nocrt.bat
-z98res|owc|crt|gui|z98res.exe|nt_win|0|kernel32,winmm,user32,shell32,wsock32,advapi32,gdi32|build_owc_gui_crt.bat
-z98res|owc|nocrt|gui|z98res.exe|nt_win|0|kernel32,clib3r,winmm,user32,shell32,wsock32,advapi32,gdi32|build_owc_gui_nocrt.bat
-z98res|mingw|crt|console|z98res.exe|console|0|-lkernel32 -lwinmm -luser32 -lshell32 -lwsock32 -ladvapi32 -lgdi32|build_mingw_console_crt.sh
-z98res|mingw|nocrt|console|z98res.exe|console|0|-lgcc -lkernel32 -lwinmm -luser32 -lshell32 -lwsock32 -ladvapi32 -lgdi32|build_mingw_console_nocrt.sh
-z98res|msvc|crt|gui|z98res.exe|windows|0|kernel32.lib winmm.lib user32.lib shell32.lib wsock32.lib advapi32.lib gdi32.lib|build_msvc_gui_crt.bat
-z98res|msvc|nocrt|gui|z98res.exe|windows|0|kernel32.lib winmm.lib user32.lib shell32.lib wsock32.lib advapi32.lib gdi32.lib|build_msvc_gui_nocrt.bat
+z98time|owc|crt|console|z98time.exe|nt|0|kernel32,winmm,wsock32|z98time_owc_console_crt.bat
+z98time|owc|nocrt|console|z98time.exe|nt|0|kernel32,clib3r,winmm,wsock32|z98time_owc_console_nocrt.bat
+z98time|mingw|crt|console|z98time.exe|console|0|-lkernel32 -lwinmm -lwsock32|z98time_mingw_console_crt.sh
+z98time|mingw|nocrt|console|z98time.exe|console|0|-lgcc -lkernel32 -lwinmm -lwsock32|z98time_mingw_console_nocrt.sh
+z98time|msvc|crt|console|z98time.exe|console|0|kernel32.lib winmm.lib wsock32.lib|z98time_msvc_console_crt.bat
+z98time|msvc|nocrt|console|z98time.exe|console|0|kernel32.lib winmm.lib wsock32.lib|z98time_msvc_console_nocrt.bat
+qrtool|owc|crt|console|qrtool.exe|nt|0|kernel32,winmm,user32,gdi32|qrtool_owc_console_crt.bat
+qrtool|owc|nocrt|console|qrtool.exe|nt|0|kernel32,clib3r,winmm,user32,gdi32|qrtool_owc_console_nocrt.bat
+qrtool|owc|crt|gui|qrtool_gui.exe|nt_win|1|kernel32,winmm,user32,gdi32|qrtool_owc_gui_crt.bat
+qrtool|owc|nocrt|gui|qrtool_gui.exe|nt_win|1|kernel32,clib3r,winmm,user32,gdi32|qrtool_owc_gui_nocrt.bat
+qrtool|mingw|crt|console|qrtool.exe|console|0|-lkernel32 -lwinmm -luser32 -lgdi32|qrtool_mingw_console_crt.sh
+qrtool|mingw|nocrt|console|qrtool.exe|console|0|-lgcc -lkernel32 -lwinmm -luser32 -lgdi32|qrtool_mingw_console_nocrt.sh
+qrtool|msvc|crt|console|qrtool.exe|console|0|kernel32.lib winmm.lib user32.lib gdi32.lib|qrtool_msvc_console_crt.bat
+qrtool|msvc|nocrt|console|qrtool.exe|console|0|kernel32.lib winmm.lib user32.lib gdi32.lib|qrtool_msvc_console_nocrt.bat
+qrtool|msvc|crt|gui|qrtool_gui.exe|windows|1|kernel32.lib winmm.lib user32.lib gdi32.lib|qrtool_msvc_gui_crt.bat
+qrtool|msvc|nocrt|gui|qrtool_gui.exe|windows|1|kernel32.lib winmm.lib user32.lib gdi32.lib|qrtool_msvc_gui_nocrt.bat
+z98shot|owc|crt|console|z98shot.exe|nt|0|kernel32,winmm,user32,gdi32,shell32,advapi32|z98shot_owc_console_crt.bat
+z98shot|owc|nocrt|console|z98shot.exe|nt|0|kernel32,clib3r,winmm,user32,gdi32,shell32,advapi32|z98shot_owc_console_nocrt.bat
+z98shot|mingw|crt|console|z98shot.exe|console|0|-lkernel32 -lwinmm -luser32 -lgdi32 -lshell32 -ladvapi32|z98shot_mingw_console_crt.sh
+z98shot|mingw|nocrt|console|z98shot.exe|console|0|-lgcc -lkernel32 -lwinmm -luser32 -lgdi32 -lshell32 -ladvapi32|z98shot_mingw_console_nocrt.sh
+z98shot|msvc|crt|console|z98shot.exe|console|0|kernel32.lib winmm.lib user32.lib gdi32.lib shell32.lib advapi32.lib|z98shot_msvc_console_crt.bat
+z98shot|msvc|nocrt|console|z98shot.exe|console|0|kernel32.lib winmm.lib user32.lib gdi32.lib shell32.lib advapi32.lib|z98shot_msvc_console_nocrt.bat
+z98drop|owc|crt|console|z98drop.exe|nt|0|kernel32,winmm,wsock32,user32,shell32,advapi32|z98drop_owc_console_crt.bat
+z98drop|owc|nocrt|console|z98drop.exe|nt|0|kernel32,clib3r,winmm,wsock32,user32,shell32,advapi32|z98drop_owc_console_nocrt.bat
+z98drop|mingw|crt|console|z98drop.exe|console|0|-lkernel32 -lwinmm -lwsock32 -luser32 -lshell32 -ladvapi32|z98drop_mingw_console_crt.sh
+z98drop|mingw|nocrt|console|z98drop.exe|console|0|-lgcc -lkernel32 -lwinmm -lwsock32 -luser32 -lshell32 -ladvapi32|z98drop_mingw_console_nocrt.sh
+z98drop|msvc|crt|console|z98drop.exe|console|0|kernel32.lib winmm.lib wsock32.lib user32.lib shell32.lib advapi32.lib|z98drop_msvc_console_crt.bat
+z98drop|msvc|nocrt|console|z98drop.exe|console|0|kernel32.lib winmm.lib wsock32.lib user32.lib shell32.lib advapi32.lib|z98drop_msvc_console_nocrt.bat
+z98res|owc|crt|gui|z98res.exe|nt_win|0|kernel32,winmm,user32,shell32,wsock32,advapi32,gdi32|z98res_owc_gui_crt.bat
+z98res|owc|nocrt|gui|z98res.exe|nt_win|0|kernel32,clib3r,winmm,user32,shell32,wsock32,advapi32,gdi32|z98res_owc_gui_nocrt.bat
+z98res|mingw|crt|console|z98res.exe|console|0|-lkernel32 -lwinmm -luser32 -lshell32 -lwsock32 -ladvapi32 -lgdi32|z98res_mingw_console_crt.sh
+z98res|mingw|nocrt|console|z98res.exe|console|0|-lgcc -lkernel32 -lwinmm -luser32 -lshell32 -lwsock32 -ladvapi32 -lgdi32|z98res_mingw_console_nocrt.sh
+z98res|msvc|crt|gui|z98res.exe|windows|0|kernel32.lib winmm.lib user32.lib shell32.lib wsock32.lib advapi32.lib gdi32.lib|z98res_msvc_gui_crt.bat
+z98res|msvc|nocrt|gui|z98res.exe|windows|0|kernel32.lib winmm.lib user32.lib shell32.lib wsock32.lib advapi32.lib gdi32.lib|z98res_msvc_gui_nocrt.bat
 EOF
 }
 
@@ -187,7 +192,20 @@ while IFS='|' read -r app entry config_sample; do
         || fail "$app did not emit build_mingw_crt.bat"
     [ -f "$KIT/$app/build_target_crt.bat" ] \
         || fail "$app did not emit build_target_crt.bat"
-    echo "ok   - $app C/H + generated OWC/MinGW/MSVC scripts"
+    mkdir -p "$KIT/$app/generated" || fail "mkdir $KIT/$app/generated"
+    for f in "$KIT/$app"/build_target* "$KIT/$app"/build_mingw* \
+             "$KIT/$app"/build_owc*; do
+        [ -e "$f" ] || continue
+        mv "$f" "$KIT/$app/generated/" \
+            || fail "move $(basename "$f") to $app/generated/"
+    done
+    [ -f "$KIT/$app/generated/build_owc_crt.bat" ] \
+        || fail "$app missing generated/build_owc_crt.bat"
+    [ -f "$KIT/$app/generated/build_mingw_crt.bat" ] \
+        || fail "$app missing generated/build_mingw_crt.bat"
+    [ -f "$KIT/$app/generated/build_target_crt.bat" ] \
+        || fail "$app missing generated/build_target_crt.bat"
+    echo "ok   - $app C/H + generated scripts under generated/"
 done < "$APP_LIST"
 
 # ---- manifest file (authoritative for wrappers and verification) ----------
@@ -203,10 +221,11 @@ done < "$APP_LIST"
             "$output" "$subsystem" "$needs_dx7" "$libs" "$wrapper"
     done < "$VARIANT_LIST"
 } > "$KIT/manifest.txt" || fail "write manifest.txt"
-# ---- DirectX7 preflight ---------------------------------------------------
+# ---- DirectX7 preflight (warning only; logs under generated/) --------------
 write_dx7_probe() {
     app="$1"
-    cat > "$KIT/$app/p5_dx7_probe.c" <<'EOF'
+    mkdir -p "$KIT/$app/generated" || fail "mkdir $KIT/$app/generated"
+    cat > "$KIT/$app/generated/p5_dx7_probe.c" <<'EOF'
 /* Generated DirectX7 header probe for qrtool. Compile-only; no link. */
 #include <ddraw.h>
 int z98_dx7_probe(void) { return 0; }
@@ -214,72 +233,74 @@ EOF
 }
 
 write_owc_preflight() {
-    app="$1"
-    write_bat "$KIT/$app/owc_preflight_dx7.bat" <<'EOF'
+    app="$1"; wrapper="$2"
+    base="${wrapper%.*}"
+    write_bat "$KIT/$app/generated/${base}_preflight_dx7.bat" <<EOF
 @echo off
-REM owc_preflight_dx7.bat - generated DirectX7 header preflight (OpenWatcom).
-REM The emitted qrtool source includes <ddraw.h>. This probe makes a missing
-REM DirectX7 SDK include path fail clearly before the app build.
-set P5LOG=owc_preflight_dx7.log
-if exist %P5LOG% del %P5LOG%
-if exist owc_dx7_ok del owc_dx7_ok
+REM ${base}_preflight_dx7.bat - generated DirectX7 header WARNING probe (OWC).
+REM Warning only: the wrapper always runs the real build after this probe.
+set P5LOG=generated\\${base}_preflight_dx7.log
+if exist "%P5LOG%" del "%P5LOG%"
 if exist p5_dx7_probe.obj del p5_dx7_probe.obj
 if exist p5_dx7_probe.err del p5_dx7_probe.err
-echo === qrtool DirectX7 header preflight (OpenWatcom) === > %P5LOG%
-echo Checking ^<ddraw.h^> on the OWC INCLUDE path... >> %P5LOG%
-wcc386 /fpc /bt=nt /d_WIN32 /dWINVER=0x0410 /dZIG_WIN32 /i=. p5_dx7_probe.c >> %P5LOG%
-if errorlevel 1 goto p5_dx7_fail
-if not exist p5_dx7_probe.obj goto p5_dx7_fail
-echo DirectX7 preflight OK: ^<ddraw.h^> compiled. >> %P5LOG%
-echo ok> owc_dx7_ok
+echo === ${base} DirectX7 header probe (OpenWatcom, warning only) === > "%P5LOG%"
+echo Checking ^<ddraw.h^> on the OWC INCLUDE path... >> "%P5LOG%"
+wcc386 /fpc /bt=nt /d_WIN32 /dWINVER=0x0410 /dZIG_WIN32 /i=. generated\\p5_dx7_probe.c >> "%P5LOG%"
+if errorlevel 1 goto p5_dx7_warn
+if not exist p5_dx7_probe.obj goto p5_dx7_warn
+echo DirectX7 headers OK: ^<ddraw.h^> compiled. >> "%P5LOG%"
+echo DirectX7 headers OK for ${base} (warning-only preflight). See %P5LOG%
 goto p5_dx7_done
-:p5_dx7_fail
-if exist p5_dx7_probe.err type p5_dx7_probe.err >> %P5LOG%
-echo. >> %P5LOG%
-echo DIRECTX7 PREFLIGHT FAILED for qrtool (OpenWatcom). >> %P5LOG%
-echo ^<ddraw.h^> was not found or did not compile. >> %P5LOG%
-echo Add the DirectX 7 SDK INCLUDE directory to the OWC INCLUDE path, >> %P5LOG%
-echo then rerun this wrapper. See %P5LOG%. >> %P5LOG%
-echo DIRECTX7 PREFLIGHT FAILED: see %P5LOG%
+:p5_dx7_warn
+echo. >> "%P5LOG%"
+echo WARNING: DirectX7 ^<ddraw.h^> preflight did not compile for ${base}. >> "%P5LOG%"
+echo The wrapper will still attempt the real build; a missing header fails there. >> "%P5LOG%"
+echo WARNING: DirectX7 preflight did not compile; continuing to the real build.
+echo WARNING: see %P5LOG%
 :p5_dx7_done
+if exist p5_dx7_probe.obj del p5_dx7_probe.obj
+if exist p5_dx7_probe.err del p5_dx7_probe.err
 EOF
 }
 
 write_msvc_preflight() {
-    app="$1"
-    write_bat "$KIT/$app/msvc_preflight_dx7.bat" <<'EOF'
+    app="$1"; wrapper="$2"
+    base="${wrapper%.*}"
+    write_bat "$KIT/$app/generated/${base}_preflight_dx7.bat" <<EOF
 @echo off
-REM msvc_preflight_dx7.bat - generated DirectX7 header preflight (MSVC cl).
-REM The emitted qrtool source includes <ddraw.h>. Run under a stderr-capable
-REM cmd.exe (NT/2000+) or MSVC CI; Win9x command.com is not MSVC evidence.
-set P5LOG=msvc_preflight_dx7.log
-if exist %P5LOG% del %P5LOG%
-if exist msvc_dx7_ok del msvc_dx7_ok
+REM ${base}_preflight_dx7.bat - generated DirectX7 header WARNING probe (MSVC).
+REM Warning only: the wrapper always runs the real build after this probe.
+set P5LOG=generated\\${base}_preflight_dx7.log
+if exist "%P5LOG%" del "%P5LOG%"
 if exist p5_dx7_probe.obj del p5_dx7_probe.obj
-echo === qrtool DirectX7 header preflight (MSVC) === > %P5LOG%
-echo Checking ^<ddraw.h^> on the MSVC INCLUDE path... >> %P5LOG%
+if exist p5_dx7_probe.err del p5_dx7_probe.err
 if "%CL_EXE%"=="" set CL_EXE=cl
-%CL_EXE% /c /nologo /D_WIN32 /DZIG_WIN32 /DWINVER=0x0410 /D_WIN32_WINNT=0x0410 /I. p5_dx7_probe.c >> %P5LOG% 2>&1
-if errorlevel 1 goto p5_dx7_fail
-if not exist p5_dx7_probe.obj goto p5_dx7_fail
-echo DirectX7 preflight OK: ^<ddraw.h^> compiled. >> %P5LOG%
-echo ok> msvc_dx7_ok
+echo === ${base} DirectX7 header probe (MSVC, warning only) === > "%P5LOG%"
+echo Checking ^<ddraw.h^> on the MSVC INCLUDE path... >> "%P5LOG%"
+%CL_EXE% /c /nologo /D_WIN32 /DZIG_WIN32 /DWINVER=0x0410 /D_WIN32_WINNT=0x0410 /I. generated\\p5_dx7_probe.c >> "%P5LOG%" 2>&1
+if errorlevel 1 goto p5_dx7_warn
+if not exist p5_dx7_probe.obj goto p5_dx7_warn
+echo DirectX7 headers OK: ^<ddraw.h^> compiled. >> "%P5LOG%"
+echo DirectX7 headers OK for ${base} (warning-only preflight). See %P5LOG%
 goto p5_dx7_done
-:p5_dx7_fail
-echo. >> %P5LOG%
-echo DIRECTX7 PREFLIGHT FAILED for qrtool (MSVC). >> %P5LOG%
-echo ^<ddraw.h^> was not found or did not compile. >> %P5LOG%
-echo Add the DirectX 7 SDK INCLUDE directory to the MSVC INCLUDE path, >> %P5LOG%
-echo then rerun this wrapper. See %P5LOG%. >> %P5LOG%
-echo DIRECTX7 PREFLIGHT FAILED: see %P5LOG%
+:p5_dx7_warn
+echo. >> "%P5LOG%"
+echo WARNING: DirectX7 ^<ddraw.h^> preflight did not compile for ${base}. >> "%P5LOG%"
+echo The wrapper will still attempt the real build; a missing header fails there. >> "%P5LOG%"
+echo WARNING: DirectX7 preflight did not compile; continuing to the real build.
+echo WARNING: see %P5LOG%
 :p5_dx7_done
+if exist p5_dx7_probe.obj del p5_dx7_probe.obj
+if exist p5_dx7_probe.err del p5_dx7_probe.err
 EOF
 }
-
 # ---- OWC wrappers (compile with generated script, then relink) ------------
 write_owc_console() {
     app="$1"; crt="$2"; output="$3"; libs="$4"; wrapper="$5"; needs_dx7="$6"
     compile="build_owc_${crt}.bat"
+    base="${wrapper%.*}"
+    log="${base}.log"
+    genlog="generated\\${base}_00.txt"
     if [ "$crt" = nocrt ]; then
         extra="echo option nodefaultlibs >> p5_link.lnk
 echo option start=_mainCRTStartup >> p5_link.lnk"
@@ -289,9 +310,8 @@ echo option start=_mainCRTStartup >> p5_link.lnk"
         crt_note="CRT"
     fi
     if [ "$needs_dx7" = 1 ]; then
-        preflight="if exist owc_dx7_ok del owc_dx7_ok
-call owc_preflight_dx7.bat
-if not exist owc_dx7_ok goto p5_preflightfail"
+        preflight="if exist generated\\${base}_preflight_dx7.bat call generated\\${base}_preflight_dx7.bat
+if exist generated\\${base}_preflight_dx7.log type generated\\${base}_preflight_dx7.log >> \"%LOG%\""
     else
         preflight=""
     fi
@@ -300,29 +320,41 @@ if not exist owc_dx7_ok goto p5_preflightfail"
 REM $wrapper - $app P5-M2 kit wrapper (OpenWatcom 1.9, $crt_note, console).
 REM Generated by scripts/win32_cross/prepare_p5_m2_kit.sh from manifest.txt.
 REM PREREQ: run C:\\WATCOM\\OWSETENV.BAT in this window first.
-REM Compile: generated $compile. Final link: system nt with manifest libs.
+REM Supported entry point: run this wrapper from the $app directory.
+REM Compiler script: generated\\$compile. Final link: system nt, manifest libs.
 REM Manifest libs: $libs
-REM Logs: owc_00.txt plus per-TU owc_<tu>.err. Do not rely on exit codes.
+REM Wrapper log: $log
+REM Compiler log: $genlog plus generated\\${base}_<tu>.err.
+REM DirectX7 preflight is a warning only; the real build always runs.
 set OUT=$output
-set LOG=owc_00.txt
-if exist owc_00.txt del owc_00.txt
-if exist owc_*.err del owc_*.err
+set LOG=$log
+if exist "%LOG%" del "%LOG%"
+if exist $genlog del $genlog
+if exist generated\\${base}_*.err del generated\\${base}_*.err
+if exist generated\\${base}_preflight_dx7.log del generated\\${base}_preflight_dx7.log
 if exist 00.txt del 00.txt
 if exist *.err del *.err
 if exist *.obj del *.obj
 if exist %OUT% del %OUT%
 if exist prog.exe del prog.exe
 if exist p5_link.lnk del p5_link.lnk
+echo === $wrapper ($app, OpenWatcom 1.9, $crt_note, console) === > "%LOG%"
+echo needs_dx7=$needs_dx7 >> "%LOG%"
 $preflight
-echo === $wrapper ($app) ===
-echo Compiling with OpenWatcom 1.9 ($compile)...
-call $compile
-if exist 00.txt ren 00.txt owc_00.txt
-if exist *.err for %%f in (*.err) do ren "%%f" "owc_%%f"
+echo Compiling with OpenWatcom 1.9 (generated\\$compile)...
+echo Compiling with OpenWatcom 1.9 (generated\\$compile) >> "%LOG%"
+call generated\\$compile
+if exist 00.txt type 00.txt >> "%LOG%"
+if exist $genlog del $genlog
+if exist 00.txt copy 00.txt $genlog >nul
+if exist 00.txt del 00.txt
+if exist *.err for %%f in (*.err) do copy "%%f" "generated\\${base}_%%f" >nul
+if exist *.err del *.err
 if not exist c_exit.obj goto p5_nocompile
 if exist %OUT% del %OUT%
 if exist prog.exe del prog.exe
-echo Linking console %OUT% (system nt)... >> %LOG%
+echo Linking console %OUT% (system nt)...
+echo Linking console %OUT% (system nt)... >> "%LOG%"
 if exist p5_link.lnk del p5_link.lnk
 echo system nt > p5_link.lnk
 $extra
@@ -330,19 +362,28 @@ echo option stack=2097152 >> p5_link.lnk
 echo file *.obj >> p5_link.lnk
 echo name %OUT% >> p5_link.lnk
 echo library $libs >> p5_link.lnk
-wlink @p5_link.lnk >> %LOG%
+wlink @p5_link.lnk >> "%LOG%"
 if errorlevel 1 goto p5_linkfail
 if not exist %OUT% goto p5_linkfail
 echo Built: %OUT%
+echo Built: %OUT% >> "%LOG%"
 goto p5_done
 :p5_nocompile
-echo BUILD FAILED: compile did not produce c_exit.obj (see %LOG%, owc_*.err)
+echo BUILD FAILED: compile did not produce c_exit.obj
+echo FAILED COMMAND: call generated\\$compile
+echo WRAPPER LOG: %LOG%
+echo COMPILER LOG: $genlog
+echo COMPILER ERR: generated\\${base}_<tu>.err
+if exist "%LOG%" type "%LOG%"
+if exist generated\\${base}_*.err for %%f in (generated\\${base}_*.err) do type "%%f"
 goto p5_done
 :p5_linkfail
-echo BUILD FAILED: link did not produce %OUT% (see %LOG%)
+echo BUILD FAILED: link did not produce %OUT%
+echo FAILED COMMAND: wlink @p5_link.lnk
+echo WRAPPER LOG: %LOG%
+echo COMPILER LOG: $genlog
+if exist "%LOG%" type "%LOG%"
 goto p5_done
-:p5_preflightfail
-echo BUILD FAILED: DirectX7 preflight failed (see owc_preflight_dx7.log)
 :p5_done
 EOF
 }
@@ -350,6 +391,9 @@ EOF
 write_owc_gui() {
     app="$1"; crt="$2"; output="$3"; libs="$4"; wrapper="$5"; needs_dx7="$6"
     compile="build_owc_${crt}.bat"
+    base="${wrapper%.*}"
+    log="${base}.log"
+    genlog="generated\\${base}_00.txt"
     if [ "$crt" = nocrt ]; then
         extra="echo option nodefaultlibs >> p5_gui.lnk"
         crt_note="no-CRT"
@@ -358,9 +402,8 @@ write_owc_gui() {
         crt_note="CRT"
     fi
     if [ "$needs_dx7" = 1 ]; then
-        preflight="if exist owc_dx7_ok del owc_dx7_ok
-call owc_preflight_dx7.bat
-if not exist owc_dx7_ok goto p5_preflightfail"
+        preflight="if exist generated\\${base}_preflight_dx7.bat call generated\\${base}_preflight_dx7.bat
+if exist generated\\${base}_preflight_dx7.log type generated\\${base}_preflight_dx7.log >> \"%LOG%\""
     else
         preflight=""
     fi
@@ -369,32 +412,44 @@ if not exist owc_dx7_ok goto p5_preflightfail"
 REM $wrapper - $app P5-M2 kit wrapper (OpenWatcom 1.9, $crt_note, GUI).
 REM Generated by scripts/win32_cross/prepare_p5_m2_kit.sh from manifest.txt.
 REM PREREQ: run C:\\WATCOM\\OWSETENV.BAT in this window first.
-REM Compile: generated $compile. Final link: system nt_win, manifest libs.
+REM Supported entry point: run this wrapper from the $app directory.
+REM Compiler script: generated\\$compile. Final link: system nt_win, manifest libs.
 REM Manifest libs: $libs
+REM Wrapper log: $log
+REM Compiler log: $genlog plus generated\\${base}_<tu>.err.
 REM The explicit mainCRTStartup start keeps the CRT console startup (the
 REM windowed default would look for WinMain; Z98 emits main). If that spelling
 REM is not accepted, this wrapper retries once with _mainCRTStartup.
-REM Logs: owc_00.txt plus per-TU owc_<tu>.err. Do not rely on exit codes.
+REM DirectX7 preflight is a warning only; the real build always runs.
 set OUT=$output
-set LOG=owc_00.txt
-if exist owc_00.txt del owc_00.txt
-if exist owc_*.err del owc_*.err
+set LOG=$log
+if exist "%LOG%" del "%LOG%"
+if exist $genlog del $genlog
+if exist generated\\${base}_*.err del generated\\${base}_*.err
+if exist generated\\${base}_preflight_dx7.log del generated\\${base}_preflight_dx7.log
 if exist 00.txt del 00.txt
 if exist *.err del *.err
 if exist *.obj del *.obj
 if exist %OUT% del %OUT%
 if exist prog.exe del prog.exe
 if exist p5_gui.lnk del p5_gui.lnk
+echo === $wrapper ($app, OpenWatcom 1.9, $crt_note, GUI) === > "%LOG%"
+echo needs_dx7=$needs_dx7 >> "%LOG%"
 $preflight
-echo === $wrapper ($app) ===
-echo Compiling with OpenWatcom 1.9 ($compile)...
-call $compile
-if exist 00.txt ren 00.txt owc_00.txt
-if exist *.err for %%f in (*.err) do ren "%%f" "owc_%%f"
+echo Compiling with OpenWatcom 1.9 (generated\\$compile)...
+echo Compiling with OpenWatcom 1.9 (generated\\$compile) >> "%LOG%"
+call generated\\$compile
+if exist 00.txt type 00.txt >> "%LOG%"
+if exist $genlog del $genlog
+if exist 00.txt copy 00.txt $genlog >nul
+if exist 00.txt del 00.txt
+if exist *.err for %%f in (*.err) do copy "%%f" "generated\\${base}_%%f" >nul
+if exist *.err del *.err
 if not exist c_exit.obj goto p5_nocompile
 if exist %OUT% del %OUT%
 if exist prog.exe del prog.exe
-echo Linking GUI %OUT% (system nt_win)... >> %LOG%
+echo Linking GUI %OUT% (system nt_win)...
+echo Linking GUI %OUT% (system nt_win)... >> "%LOG%"
 if exist p5_gui.lnk del p5_gui.lnk
 echo system nt_win > p5_gui.lnk
 $extra
@@ -403,11 +458,11 @@ echo option stack=2097152 >> p5_gui.lnk
 echo file *.obj >> p5_gui.lnk
 echo name %OUT% >> p5_gui.lnk
 echo library $libs >> p5_gui.lnk
-wlink @p5_gui.lnk >> %LOG%
+wlink @p5_gui.lnk >> "%LOG%"
 if errorlevel 1 goto p5_retry
 if exist %OUT% goto p5_built
 :p5_retry
-echo First GUI link failed; retrying with _mainCRTStartup... >> %LOG%
+echo First GUI link failed; retrying with _mainCRTStartup... >> "%LOG%"
 if exist %OUT% del %OUT%
 if exist p5_gui.lnk del p5_gui.lnk
 echo system nt_win > p5_gui.lnk
@@ -417,20 +472,29 @@ echo option stack=2097152 >> p5_gui.lnk
 echo file *.obj >> p5_gui.lnk
 echo name %OUT% >> p5_gui.lnk
 echo library $libs >> p5_gui.lnk
-wlink @p5_gui.lnk >> %LOG%
+wlink @p5_gui.lnk >> "%LOG%"
 if errorlevel 1 goto p5_linkfail
 if not exist %OUT% goto p5_linkfail
 :p5_built
 echo Built: %OUT%
+echo Built: %OUT% >> "%LOG%"
 goto p5_done
 :p5_nocompile
-echo BUILD FAILED: compile did not produce c_exit.obj (see %LOG%, owc_*.err)
+echo BUILD FAILED: compile did not produce c_exit.obj
+echo FAILED COMMAND: call generated\\$compile
+echo WRAPPER LOG: %LOG%
+echo COMPILER LOG: $genlog
+echo COMPILER ERR: generated\\${base}_<tu>.err
+if exist "%LOG%" type "%LOG%"
+if exist generated\\${base}_*.err for %%f in (generated\\${base}_*.err) do type "%%f"
 goto p5_done
 :p5_linkfail
-echo BUILD FAILED: GUI link did not produce %OUT% (see %LOG%)
+echo BUILD FAILED: GUI link did not produce %OUT%
+echo FAILED COMMAND: wlink @p5_gui.lnk
+echo WRAPPER LOG: %LOG%
+echo COMPILER LOG: $genlog
+if exist "%LOG%" type "%LOG%"
 goto p5_done
-:p5_preflightfail
-echo BUILD FAILED: DirectX7 preflight failed (see owc_preflight_dx7.log)
 :p5_done
 EOF
 }
@@ -438,6 +502,8 @@ EOF
 # ---- MinGW wrappers (frozen compile line, manifest relink) ----------------
 write_mingw() {
     app="$1"; crt="$2"; output="$3"; libs="$4"; wrapper="$5"
+    base="${wrapper%.*}"
+    log="${base}.log"
     if [ "$crt" = nocrt ]; then
         defs="-DZIG_NO_CRT"
         linkextra="-nostdlib -Wl,-e,_mainCRTStartup"
@@ -454,11 +520,13 @@ write_mingw() {
 # Frozen warning line: -std=c89 -O2 -pedantic -Wall -Wno-long-long only.
 # Deliberately does NOT inherit -Wno-pointer-sign or
 # -Wno-implicit-function-declaration from build_target.sh.
+# Compiler-generated scripts live under generated/; this wrapper uses the
+# frozen compile/link line directly. Run from the $app directory.
 # Run with a POSIX sh/MSYS/Wine harness; Win9x command.com is not MinGW evidence.
 set -u
 cd "\$(dirname "\$0")" || exit 1
 OUT=$output
-LOG=mingw_build.log
+LOG=$log
 rm -f "\$LOG" *.o "\$OUT"
 exec 3>&1
 exec >"\$LOG" 2>&1
@@ -469,17 +537,18 @@ LIBS="$libs"
 fail() {
     echo "BUILD FAILED: \$1" >&3
     echo "BUILD FAILED: \$1"
-    echo "see \$LOG" >&3
+    echo "LOG: \$LOG" >&3
+    echo "LOG: \$LOG"
     exit 1
 }
 for src in *.c; do
     echo "\$CC \$CFLAGS \$src"
-    "\$CC" \$CFLAGS "\$src" || fail "compile \$src"
+    "\$CC" \$CFLAGS "\$src" || fail "compile failed: \$CC \$CFLAGS \$src"
 done
 [ -f c_exit.o ] || fail "compile sentinel c_exit.o missing"
 echo "Linking console \$OUT with manifest libs: \$LIBS"
 # shellcheck disable=SC2086
-"\$CC" -m32 -mconsole -static-libgcc $linkextra -o "\$OUT" *.o \$LIBS || fail "link"
+"\$CC" -m32 -mconsole -static-libgcc $linkextra -o "\$OUT" *.o \$LIBS || fail "link failed: \$CC -m32 -mconsole -static-libgcc $linkextra -o \$OUT *.o \$LIBS"
 [ -f "\$OUT" ] || fail "link did not produce \$OUT"
 echo "Built: \$OUT"
 echo "Built: \$OUT" >&3
@@ -492,6 +561,9 @@ write_msvc() {
     app="$1"; crt="$2"; shape="$3"; output="$4"; subsystem="$5"
     libs="$6"; wrapper="$7"; needs_dx7="$8"
     compile="build_target_${crt}.bat"
+    base="${wrapper%.*}"
+    log="${base}.log"
+    genlog="generated\\${base}_00.txt"
     if [ "$shape" = gui ]; then
         sysver="windows,4.0"
         sysdesc="GUI (/SUBSYSTEM:WINDOWS)"
@@ -520,20 +592,19 @@ write_msvc() {
         retry_block="if errorlevel 1 goto p5_retry
 if exist %OUT% goto p5_built
 :p5_retry
-echo First GUI link failed; retrying with undecorated mainCRTStartup... >> %LOG%
+echo First GUI link failed; retrying with undecorated mainCRTStartup... >> \"%LOG%\"
 if exist %OUT% del %OUT%
 if exist p5_msvc.rsp del p5_msvc.rsp
 echo /nologo /subsystem:$sysver /STACK:2097152 $retry /out:%OUT% > p5_msvc.rsp
 echo *.obj %LIBS% >> p5_msvc.rsp
-%LINK_EXE% @p5_msvc.rsp >> %LOG% 2>&1
+%LINK_EXE% @p5_msvc.rsp >> \"%LOG%\" 2>&1
 :p5_built"
     else
         retry_block=""
     fi
     if [ "$needs_dx7" = 1 ]; then
-        preflight="if exist msvc_dx7_ok del msvc_dx7_ok
-call msvc_preflight_dx7.bat
-if not exist msvc_dx7_ok goto p5_preflightfail"
+        preflight="if exist generated\\${base}_preflight_dx7.bat call generated\\${base}_preflight_dx7.bat
+if exist generated\\${base}_preflight_dx7.log type generated\\${base}_preflight_dx7.log >> \"%LOG%\""
     else
         preflight=""
     fi
@@ -542,47 +613,62 @@ if not exist msvc_dx7_ok goto p5_preflightfail"
 REM $wrapper - $app P5-M2 kit wrapper (MSVC cl, $crt_note, $shape).
 REM Generated by scripts/win32_cross/prepare_p5_m2_kit.sh from manifest.txt.
 REM PREREQ: fresh window + VCVARS32.BAT first; not with the Watcom env.
-REM Compile: generated $compile. Final link: manifest .lib set.
+REM Compiler script: generated\\$compile. Final link: manifest .lib set.
 REM Manifest libs: $libs
+REM Wrapper log: $log. Compiler log: $genlog (never mixed with OWC/MinGW).
 REM no-CRT variants: no default libs + decorated Z98 entry; no libcmt.
-REM Log: msvc_build.log (stdout+stderr). Use an NT/2000+ cmd.exe or MSVC CI;
+REM DirectX7 preflight is a warning only; the real build always runs.
+REM Use an NT/2000+ cmd.exe or MSVC CI for stderr capture;
 REM a Win9x command.com capture is not MSVC evidence.
 set OUT=$output
 set LIBS=$libs
-set LOG=msvc_build.log
-if exist %LOG% del %LOG%
+set LOG=$log
+if exist "%LOG%" del "%LOG%"
+if exist $genlog del $genlog
+if exist generated\\${base}_preflight_dx7.log del generated\\${base}_preflight_dx7.log
 if exist 00.txt del 00.txt
 if exist *.obj del *.obj
 if exist %OUT% del %OUT%
 if exist prog.exe del prog.exe
 if exist p5_msvc.rsp del p5_msvc.rsp
+echo === $wrapper ($app, MSVC cl, $crt_note, $shape) === > "%LOG%"
+echo needs_dx7=$needs_dx7 >> "%LOG%"
 $preflight
-echo === $wrapper ($app) === > %LOG%
-echo Compiling with generated $compile... >> %LOG%
-call $compile >> %LOG% 2>&1
-if exist 00.txt type 00.txt >> %LOG%
+echo Compiling with generated\\$compile... >> "%LOG%"
+call generated\\$compile >> "%LOG%" 2>&1
+if exist 00.txt type 00.txt >> "%LOG%"
+if exist $genlog del $genlog
+if exist 00.txt copy 00.txt $genlog >nul
+if exist 00.txt del 00.txt
 if not exist c_exit.obj goto p5_nocompile
 if "%LINK_EXE%"=="" set LINK_EXE=link
 if exist %OUT% del %OUT%
 if exist prog.exe del prog.exe
-echo Linking $sysdesc %OUT%... >> %LOG%
+echo Linking $sysdesc %OUT%... >> "%LOG%"
 if exist p5_msvc.rsp del p5_msvc.rsp
 echo /nologo /subsystem:$sysver /STACK:2097152 $linkopts /out:%OUT% > p5_msvc.rsp
 echo *.obj %LIBS% >> p5_msvc.rsp
-%LINK_EXE% @p5_msvc.rsp >> %LOG% 2>&1
+%LINK_EXE% @p5_msvc.rsp >> "%LOG%" 2>&1
 $retry_block
 if errorlevel 1 goto p5_linkfail
 if not exist %OUT% goto p5_linkfail
 echo Built: %OUT%
+echo Built: %OUT% >> "%LOG%"
 goto p5_done
 :p5_nocompile
-echo BUILD FAILED: compile did not produce c_exit.obj (see %LOG%)
+echo BUILD FAILED: compile did not produce c_exit.obj
+echo FAILED COMMAND: call generated\\$compile
+echo WRAPPER LOG: %LOG%
+echo COMPILER LOG: $genlog
+if exist "%LOG%" type "%LOG%"
 goto p5_done
 :p5_linkfail
-echo BUILD FAILED: link did not produce %OUT% (see %LOG%)
+echo BUILD FAILED: link did not produce %OUT%
+echo FAILED COMMAND: %LINK_EXE% @p5_msvc.rsp
+echo WRAPPER LOG: %LOG%
+echo COMPILER LOG: $genlog
+if exist "%LOG%" type "%LOG%"
 goto p5_done
-:p5_preflightfail
-echo BUILD FAILED: DirectX7 preflight failed (see msvc_preflight_dx7.log)
 :p5_done
 EOF
 }
@@ -613,8 +699,8 @@ while IFS='|' read -r app toolchain crt shape output subsystem needs_dx7 libs wr
     if [ "$needs_dx7" = 1 ]; then
         write_dx7_probe "$app"
         case "$toolchain" in
-            owc) write_owc_preflight "$app" ;;
-            msvc) write_msvc_preflight "$app" ;;
+            owc) write_owc_preflight "$app" "$wrapper" ;;
+            msvc) write_msvc_preflight "$app" "$wrapper" ;;
             *) fail "needs_dx7 unsupported for toolchain: $toolchain" ;;
         esac
     fi
@@ -627,9 +713,10 @@ cat > "$KIT/check_logs.sh" <<'EOF'
 #!/bin/sh
 # check_logs.sh - reject missing, empty, or cross-toolchain logs in this kit.
 # usage: check_logs.sh [owc] [mingw] [msvc]
-# With no args all three toolchains are expected. A toolchain is expected in
-# every app directory that has a wrapper for it; its main log must exist and be
-# non-empty. Per-TU OWC .err files and preflight logs are checked when present.
+# With no args all three toolchains are expected. For every supported wrapper
+# <app>_<toolchain>_<shape>_<crt> its wrapper log <wrapper>.log must exist and
+# be non-empty. OWC/MSVC compiler transcripts stay under <app>/generated/ and
+# are checked when present. Cross-toolchain signatures fail.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 cd "$here" || exit 1
@@ -650,61 +737,61 @@ require() {
     fi
     [ -s "$f" ] || err "empty log: $f"
 }
-has_wrap() {
-    d=$1; shift
-    for w in "$@"; do
-        [ -e "$w" ] && return 0
-    done
-    return 1
-}
-check_owc() {
-    for d in */; do
-        d=${d%/}; case "$d" in .*|'') continue ;; esac
-        has_wrap "$d" "$d"/build_owc_console_*.bat \
-            "$d"/build_owc_gui_*.bat || continue
-        if require "$d/owc_00.txt"; then
-            bad "$d/owc_00.txt" 'undefined reference|gcc:|error:' 'gcc diagnostics'
-            bad "$d/owc_00.txt" 'error C[0-9][0-9][0-9][0-9]|fatal error C[0-9][0-9][0-9][0-9]' 'MSVC diagnostics'
-        fi
-        for f in "$d"/owc_*.err; do
-            [ -e "$f" ] || continue
-            [ -s "$f" ] || err "empty log: $f"
+check_tool_signatures() {
+    f=$1; tool=$2
+    case "$tool" in
+        owc)
             bad "$f" 'undefined reference|gcc:|error:' 'gcc diagnostics'
             bad "$f" 'error C[0-9][0-9][0-9][0-9]|fatal error C[0-9][0-9][0-9][0-9]' 'MSVC diagnostics'
-        done
-        f="$d/owc_preflight_dx7.log"
-        if [ -f "$f" ]; then
-            require "$f"
-            bad "$f" 'undefined reference|gcc:|error:' 'gcc diagnostics'
+            ;;
+        mingw)
+            bad "$f" 'Error! E[0-9][0-9][0-9][0-9]|Warning! W[0-9][0-9][0-9][0-9]|Note! I[0-9][0-9][0-9][0-9]' 'OpenWatcom diagnostics'
             bad "$f" 'error C[0-9][0-9][0-9][0-9]|fatal error C[0-9][0-9][0-9][0-9]' 'MSVC diagnostics'
-        fi
-    done
-}
-check_mingw() {
-    for d in */; do
-        d=${d%/}; case "$d" in .*|'') continue ;; esac
-        has_wrap "$d" "$d"/build_mingw_console_*.sh || continue
-        if require "$d/mingw_build.log"; then
-            bad "$d/mingw_build.log" 'Error! E[0-9][0-9][0-9][0-9]|Warning! W[0-9][0-9][0-9][0-9]|Note! I[0-9][0-9][0-9][0-9]' 'OpenWatcom diagnostics'
-            bad "$d/mingw_build.log" 'error C[0-9][0-9][0-9][0-9]|fatal error C[0-9][0-9][0-9][0-9]' 'MSVC diagnostics'
-        fi
-    done
-}
-check_msvc() {
-    for d in */; do
-        d=${d%/}; case "$d" in .*|'') continue ;; esac
-        has_wrap "$d" "$d"/build_msvc_console_*.bat \
-            "$d"/build_msvc_gui_*.bat || continue
-        if require "$d/msvc_build.log"; then
-            bad "$d/msvc_build.log" 'Error! E[0-9][0-9][0-9][0-9]|Warning! W[0-9][0-9][0-9][0-9]|Note! I[0-9][0-9][0-9][0-9]' 'OpenWatcom diagnostics'
-            bad "$d/msvc_build.log" 'undefined reference|gcc:|error:' 'gcc diagnostics'
-        fi
-        f="$d/msvc_preflight_dx7.log"
-        if [ -f "$f" ]; then
-            require "$f"
+            ;;
+        msvc)
             bad "$f" 'Error! E[0-9][0-9][0-9][0-9]|Warning! W[0-9][0-9][0-9][0-9]|Note! I[0-9][0-9][0-9][0-9]' 'OpenWatcom diagnostics'
             bad "$f" 'undefined reference|gcc:|error:' 'gcc diagnostics'
-        fi
+            ;;
+    esac
+}
+check_wrappers() {
+    tool=$1; ext=$2
+    for d in */; do
+        d=${d%/}; case "$d" in .*|'') continue ;; esac
+        for w in "$d/${d}_${tool}_"*."$ext"; do
+            [ -e "$w" ] || continue
+            base=${w%.*}
+            base=${base##*/}
+            log="$d/$base.log"
+            require "$log" || continue
+            check_tool_signatures "$log" "$tool"
+            case "$tool" in
+                owc)
+                    g="$d/generated/${base}_00.txt"
+                    if [ -f "$g" ]; then
+                        require "$g"
+                        check_tool_signatures "$g" "$tool"
+                    fi
+                    for e in "$d/generated/${base}_"*.err; do
+                        [ -e "$e" ] || continue
+                        [ -s "$e" ] || err "empty log: $e"
+                        check_tool_signatures "$e" "$tool"
+                    done
+                    ;;
+                msvc)
+                    g="$d/generated/${base}_00.txt"
+                    if [ -f "$g" ]; then
+                        require "$g"
+                        check_tool_signatures "$g" "$tool"
+                    fi
+                    ;;
+            esac
+            f="$d/generated/${base}_preflight_dx7.log"
+            if [ -f "$f" ]; then
+                require "$f"
+                check_tool_signatures "$f" "$tool"
+            fi
+        done
     done
 }
 if [ "$#" -eq 0 ]; then
@@ -712,9 +799,9 @@ if [ "$#" -eq 0 ]; then
 fi
 for t in "$@"; do
     case "$t" in
-        owc) check_owc ;;
-        mingw) check_mingw ;;
-        msvc) check_msvc ;;
+        owc) check_wrappers owc bat ;;
+        mingw) check_wrappers mingw sh ;;
+        msvc) check_wrappers msvc bat ;;
         *) err "unknown toolchain: $t" ;;
     esac
 done
@@ -778,17 +865,29 @@ seed compiler. This directory is git-ignored. Edit the generator, not these
 generated files.
 
 This kit contains Z98-emitted C89 sources, runtime support, the compiler-
-generated OWC/MinGW/MSVC scripts, and manifest-driven wrappers for five P5-M2
-apps. It ships NO prebuilt EXE. OpenWatcom 1.9 / MSVC 6 / real Win98 hardware
-remain the operator gate; this kit makes no compile or runtime success claim.
+generated OWC/MinGW/MSVC scripts under each app's generated\ directory, and
+manifest-driven wrappers for five P5-M2 apps. It ships NO prebuilt EXE and NO
+DirectX SDK headers. OpenWatcom 1.9 / MSVC 6 / real Win98 hardware remain the
+operator gate; this kit makes no compile or runtime success claim.
+
+Entry points
+------------
+Run ONLY the renamed wrappers in each app directory:
+  <app>_<toolchain>_<shape>_<crt>.<ext>
+Examples:
+  z98time_owc_console_crt.bat
+  qrtool_owc_gui_crt.bat
+  z98drop_mingw_console_nocrt.sh
+  z98res_msvc_gui_nocrt.bat
+The compiler-generated build_target*, build_mingw*, and build_owc* scripts
+were moved to <app>\generated\ and are NOT entry points. Run the wrapper.
 
 Manifest
 --------
 manifest.txt is authoritative for every variant: toolchain, CRT/no-CRT, output
 name, subsystem, complete library set, and DirectX7 preflight requirement.
 Compiler-generated build scripts are a lower bound; the wrappers relink from all
-objects with the manifest libraries. The supported app build path is the
-wrapper, not the generated script.
+objects with the manifest libraries.
 
 Apps and variants
 -----------------
@@ -808,44 +907,52 @@ Prerequisites
   * OpenWatcom 1.9 for OWC wrappers (run C:\WATCOM\OWSETENV.BAT first).
   * MinGW gcc for MinGW wrappers, run from POSIX sh/MSYS/Wine.
   * MSVC 6 cl/link for MSVC wrappers (run VCVARS32.BAT in a fresh window).
-  * DirectX 7 SDK headers for qrtool: the emitted std_gfx source includes
-    <ddraw.h> for every qrtool build because @isWindows() folds true. The GUI
-    wrappers run an explicit preflight; console builds fail at compile if the
-    header is absent. DirectDraw is loaded dynamically; no DDRAW import library
-    is linked.
+  * DirectX 7 SDK headers for qrtool only. The emitted std_gfx source includes
+    <ddraw.h> for every qrtool build because @isWindows() folds true.
+    DirectDraw is loaded dynamically from the installed DDRAW.DLL at runtime;
+    no DDRAW.LIB/DXGUID import library is linked and no headers are bundled.
+    Put the DirectX 7 SDK include directory on the OWC/MSVC INCLUDE path or,
+    for an old MinGW whose own headers lack <ddraw.h>, add the GCC include
+    environment, for example:
+      C_INCLUDE_PATH=<dx7sdk>\include;%C_INCLUDE_PATH%
+    The qrtool wrappers run a warning-only preflight: a missing header warns
+    and the real compiler error is not hidden.
   * Keep each app's emitted files together in its own directory.
 
 OWC build commands (MS-DOS Prompt; repeat per app)
 --------------------------------------------------
     C:\WATCOM\OWSETENV.BAT
     cd C:\<path>\p5_m2_kit\z98time
-    build_owc_console_crt.bat
-    REM or build_owc_console_nocrt.bat for the no-CRT shape
+    z98time_owc_console_crt.bat
+    REM or z98time_owc_console_nocrt.bat for the no-CRT shape
 
 MinGW build commands (POSIX sh / MSYS / Wine)
 ---------------------------------------------
     cd <path>/p5_m2_kit/z98time
-    sh build_mingw_console_nocrt.sh
-    REM log: mingw_build.log (stdout+stderr). The .bat files are not evidence.
+    sh z98time_mingw_console_crt.sh
+    REM or z98time_mingw_console_nocrt.sh
+    REM log: z98time_mingw_console_crt.log (stdout+stderr).
 
 MSVC build commands (fresh cmd.exe + VCVARS32.BAT)
 --------------------------------------------------
     cd C:\<path>\p5_m2_kit\z98time
-    build_msvc_console_crt.bat
-    REM log: msvc_build.log. Use an NT/2000+ cmd.exe or MSVC CI.
+    z98time_msvc_console_crt.bat
+    REM or z98time_msvc_console_nocrt.bat
+    REM log: z98time_msvc_console_crt.log. Use an NT/2000+ cmd.exe or MSVC CI.
 
 Logs
 ----
-  * OWC:    owc_00.txt plus per-TU owc_<tu>.err.
-  * MinGW:  mingw_build.log (both streams; POSIX/Wine/MSYS harness only).
-  * MSVC:   msvc_build.log (both streams on a stderr-capable cmd.exe).
-  * Each wrapper clears only its own log names at start. check_logs.sh rejects
-    missing/empty logs and cross-toolchain diagnostics (OWC Error!/Warning!/
-    Note!, gcc undefined reference/error:, MSVC error C####). Win9x command.com
-    is not MinGW or MSVC evidence. Run `sh check_logs.sh mingw` after a MinGW
-    pass, `sh check_logs.sh owc` after OWC, `sh check_logs.sh msvc` after MSVC,
-    or no args to require all three.
-
+  * Every wrapper writes exactly one <wrapper>.log in the app directory.
+  * Compiler-generated transcripts stay under <app>\generated\:
+      OWC:  <wrapper>_00.txt plus <wrapper>_<tu>.err
+      MSVC: <wrapper>_00.txt
+    (MinGW wrappers capture both streams in the wrapper log.)
+  * On failure a wrapper prints the exact failing command and the log path;
+    the OWC/MSVC compiler transcript and per-TU .err contents are echoed.
+  * Logs never mix OWC/MinGW/MSVC diagnostics. check_logs.sh rejects missing
+    or empty wrapper logs and cross-toolchain signatures. Run it with no args
+    to require all three, or `sh check_logs.sh mingw` after a MinGW pass. A
+    Win9x command.com capture is not MinGW or MSVC evidence.
 
 Sample configs
 --------------
@@ -858,10 +965,10 @@ directories, host, and network values for your machine.
 
 Verification boundary
 ---------------------
-Generation proves only the -osw C/H dump, manifest, and wrapper text. It does
-not prove that OWC, MinGW, or MSVC compiles or links, nor that any app runs on
-Win98. Record exact OWC/MSVC hardware results and first-run smoke on the P4
-machine before claiming success.
+Generation proves only the -osw C/H dump, manifest, wrapper text, and layout.
+It does not prove that OWC, MinGW, or MSVC compiles or links, nor that any app
+runs on Win98. Record exact OWC/MSVC hardware results and first-run smoke on the
+P4 machine before claiming success.
 EOF
 
 # ---- per-app README -------------------------------------------------------
@@ -882,36 +989,45 @@ while IFS='|' read -r app entry config_sample; do
         echo "$app - Win98/OWC/MinGW/MSVC source kit"
         echo "========================================="
         echo "Generated from $entry with the committed v161 seed compiler (-osw)."
-        echo "Source only; no EXE is shipped."
+        echo "Source only; no EXE and no DirectX SDK headers are shipped."
         echo
         echo "Description: $(app_desc "$app")"
         echo
-        echo "Variants (from manifest.txt)"
-        echo "-----------------------------"
+        echo "Entry points (from manifest.txt)"
+        echo "--------------------------------"
         while IFS='|' read -r vapp toolchain crt shape output subsystem needs_dx7 libs wrapper; do
             [ "$vapp" = "$app" ] || continue
             echo "  $toolchain $crt $shape -> $output (subsystem $subsystem)"
             echo "    wrapper: $wrapper"
+            echo "    log:     ${wrapper%.*}.log"
             echo "    libs:    $libs"
             if [ "$needs_dx7" = 1 ]; then
-                echo "    requires DirectX7 headers; wrapper runs the preflight"
+                echo "    requires DirectX7 headers; wrapper preflight is warning-only"
             fi
         done < "$VARIANT_LIST"
+        echo
+        echo "Compiler-generated build_target*, build_mingw*, and build_owc*"
+        echo "scripts were moved to generated\\. Run the wrappers above, not those."
+        echo "Compiler transcripts stay under generated\\ as"
+        echo "<wrapper>_00.txt plus <wrapper>_<tu>.err (OWC/MSVC)."
         echo
         if [ "$app" = qrtool ]; then
             echo "DirectX 7"
             echo "---------"
-            echo "The emitted std_gfx source includes <ddraw.h> for every qrtool"
-            echo "build because @isWindows() folds true. The GUI wrappers run an"
-            echo "explicit OWC/MSVC preflight; console builds fail at compile if the"
-            echo "header is missing. DirectDraw is loaded dynamically at runtime."
+            echo "Every qrtool build includes <ddraw.h> because @isWindows() folds"
+            echo "true. DirectDraw is loaded dynamically from the installed"
+            echo "DDRAW.DLL at runtime; no DDRAW.LIB/DXGUID is linked. The GUI"
+            echo "wrappers run a warning-only preflight and then always attempt the"
+            echo "real build; a missing header fails with the real compiler error."
+            echo "No headers are bundled. Point OWC/MSVC INCLUDE, or an old"
+            echo "MinGW's C_INCLUDE_PATH, at the DirectX 7 SDK include directory."
             echo
         fi
         echo "Logs"
         echo "----"
-        echo "  OWC:   owc_00.txt + owc_<tu>.err"
-        echo "  MinGW: mingw_build.log (POSIX/Wine/MSYS; not command.com)"
-        echo "  MSVC:  msvc_build.log (NT/2000+ cmd.exe or MSVC CI)"
+        echo "  Wrapper log: <wrapper>.log (one per wrapper)."
+        echo "  Compiler logs: generated\\<wrapper>_00.txt + <wrapper>_<tu>.err."
+        echo "  OWC, MinGW, and MSVC diagnostics are never mixed."
         echo
         if [ -n "$config_sample" ]; then
             echo "Config: copy $config_sample to its real name. The sample has no"
@@ -930,6 +1046,7 @@ while IFS='|' read -r app entry config_sample; do
     [ -n "$app" ] || continue
     d="$KIT/$app"
     [ -f "$d/README.txt" ] || fail "$app missing README.txt"
+    [ -d "$d/generated" ] || fail "$app missing generated/"
     [ -n "$(find "$d" -maxdepth 1 -name '*.c' -print 2>/dev/null)" ] \
         || fail "$app has no emitted .c"
     [ -n "$(find "$d" -maxdepth 1 -name '*.h' -print 2>/dev/null)" ] \
@@ -937,12 +1054,24 @@ while IFS='|' read -r app entry config_sample; do
     [ -f "$d/zig_runtime.c" ] || fail "$app missing zig_runtime.c"
     [ -f "$d/zig_pal.c" ] || fail "$app missing zig_pal.c"
     [ -f "$d/zig_nocrt.c" ] || fail "$app missing zig_nocrt.c"
-    [ -f "$d/build_owc_crt.bat" ] || fail "$app missing build_owc_crt.bat"
-    [ -f "$d/build_owc_nocrt.bat" ] || fail "$app missing build_owc_nocrt.bat"
-    [ -f "$d/build_mingw_crt.bat" ] || fail "$app missing build_mingw_crt.bat"
-    [ -f "$d/build_mingw_nocrt.bat" ] || fail "$app missing build_mingw_nocrt.bat"
-    [ -f "$d/build_target_crt.bat" ] || fail "$app missing build_target_crt.bat"
-    [ -f "$d/build_target_nocrt.bat" ] || fail "$app missing build_target_nocrt.bat"
+    [ -f "$d/generated/build_owc_crt.bat" ] \
+        || fail "$app missing generated/build_owc_crt.bat"
+    [ -f "$d/generated/build_owc_nocrt.bat" ] \
+        || fail "$app missing generated/build_owc_nocrt.bat"
+    [ -f "$d/generated/build_mingw_crt.bat" ] \
+        || fail "$app missing generated/build_mingw_crt.bat"
+    [ -f "$d/generated/build_mingw_nocrt.bat" ] \
+        || fail "$app missing generated/build_mingw_nocrt.bat"
+    [ -f "$d/generated/build_target_crt.bat" ] \
+        || fail "$app missing generated/build_target_crt.bat"
+    [ -f "$d/generated/build_target_nocrt.bat" ] \
+        || fail "$app missing generated/build_target_nocrt.bat"
+    for pat in build_target build_mingw build_owc; do
+        [ -z "$(find "$d" -maxdepth 1 -name "$pat*" -print 2>/dev/null)" ] \
+            || fail "$app has compiler-generated $pat script at app root"
+    done
+    [ -z "$(find "$d" -maxdepth 1 -name '*preflight*' -print 2>/dev/null)" ] \
+        || fail "$app left a preflight script at app root"
     [ -z "$(find "$d" -maxdepth 1 -name '.zig1_*.tmp' -print 2>/dev/null)" ] \
         || fail "$app left .zig1_*.tmp files"
     [ ! -f "$d/emit.log" ] || fail "$app left emit.log"
@@ -952,11 +1081,16 @@ variant_check() {
     app="$1"; toolchain="$2"; crt="$3"; shape="$4"; output="$5"
     subsystem="$6"; needs_dx7="$7"; libs="$8"; wrapper="$9"
     f="$KIT/$app/$wrapper"
+    base="${wrapper%.*}"
     [ -f "$f" ] || fail "$app missing wrapper $wrapper"
     case "$toolchain" in
         owc)
             grep -F -e "set OUT=$output" "$f" >/dev/null \
                 || fail "$app $wrapper output"
+            grep -F -e "set LOG=$base.log" "$f" >/dev/null \
+                || fail "$app $wrapper log name"
+            grep -F -e "call generated\\build_owc_${crt}.bat" "$f" >/dev/null \
+                || fail "$app $wrapper generated compile path"
             if [ "$shape" = gui ]; then
                 grep -F -e "system nt_win" "$f" >/dev/null \
                     || fail "$app $wrapper GUI subsystem"
@@ -973,6 +1107,8 @@ variant_check() {
         mingw)
             grep -F -e "OUT=$output" "$f" >/dev/null \
                 || fail "$app $wrapper output"
+            grep -F -e "LOG=$base.log" "$f" >/dev/null \
+                || fail "$app $wrapper log name"
             grep -F -e "-mconsole" "$f" >/dev/null \
                 || fail "$app $wrapper subsystem"
             grep -F -e "LIBS=\"$libs\"" "$f" >/dev/null \
@@ -990,6 +1126,10 @@ variant_check() {
         msvc)
             grep -F -e "set OUT=$output" "$f" >/dev/null \
                 || fail "$app $wrapper output"
+            grep -F -e "set LOG=$base.log" "$f" >/dev/null \
+                || fail "$app $wrapper log name"
+            grep -F -e "call generated\\build_target_${crt}.bat" "$f" >/dev/null \
+                || fail "$app $wrapper generated compile path"
             grep -F -e "/subsystem:$subsystem,4.0" "$f" >/dev/null \
                 || fail "$app $wrapper subsystem"
             grep -F -e "set LIBS=$libs" "$f" >/dev/null \
@@ -1022,20 +1162,17 @@ variant_check() {
 
     esac
     if [ "$needs_dx7" = 1 ]; then
-        case "$toolchain" in
-            owc)
-                [ -f "$KIT/$app/owc_preflight_dx7.bat" ] \
-                    || fail "$app missing OWC DX7 preflight"
-                grep -F -e "call owc_preflight_dx7.bat" "$f" >/dev/null \
-                    || fail "$app $wrapper missing preflight call"
-                ;;
-            msvc)
-                [ -f "$KIT/$app/msvc_preflight_dx7.bat" ] \
-                    || fail "$app missing MSVC DX7 preflight"
-                grep -F -e "call msvc_preflight_dx7.bat" "$f" >/dev/null \
-                    || fail "$app $wrapper missing preflight call"
-                ;;
-        esac
+        pf="$KIT/$app/generated/${base}_preflight_dx7.bat"
+        [ -f "$pf" ] || fail "$app $wrapper missing DX7 preflight"
+        grep -F -e "call generated\\${base}_preflight_dx7.bat" "$f" >/dev/null \
+            || fail "$app $wrapper missing preflight call"
+        grep -F -e "warning only" "$pf" >/dev/null \
+            || fail "$app $wrapper preflight is not warning-only"
+        if grep -F -e "goto p5_preflightfail" "$f" >/dev/null; then
+            fail "$app $wrapper still fails on preflight"
+        fi
+        [ -f "$KIT/$app/generated/p5_dx7_probe.c" ] \
+            || fail "$app missing generated/p5_dx7_probe.c"
     fi
     printf '  ok   %-6s %-5s %-5s %-7s -> %s\n' \
         "$app" "$toolchain" "$crt" "$shape" "$output"
