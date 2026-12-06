@@ -1,0 +1,523 @@
+# Z98 P5-M3 — Codecs and Pixels Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Deliver the M3 image pipeline: decode PNG/JPEG/GIF/BMP/TGA/PNM, resize/fit/compose, write BMP, set a Win98 wallpaper, and provide a minimal viewer and collection/fetch app.
+
+**Architecture:** Reuse-first stdlib: extend `std_deflate`, `std_bmp`, `std_gdi_capture`, `std_shell`; add only `std_json`, `std_image`, `std_zip`, `std_png`, `std_pngenc`, `std_jpeg`, `std_gif`, `std_tga`, `std_pnm`. Stdlib owns codec/math; apps own source policy, collection, manifest adapters, watermark layout, and wallpaper/setting policy. Freeze stdlib once, rotate seed v162, then build apps against it.
+
+**Tech Stack:** Z98 -> C89, existing seed/archive/test scripts, MinGW/OWC/MSVC compatibility wrappers, Win9x PE32 no-CRT, Wine/Xvfb evidence only.
+
+**Spec:** `docs/superpowers/specs/2026-12-06-z98-p5-m3-codecs-pixels-design.md`
+
+## Global Constraints
+
+- Start from seed v161: fixed point `1a42993a219f5f402bd906503ba814d5`, 88 std files / 87 `std_*.zig` / by-path 70.
+- No new compiler feature. If Z98 cannot express a required codec/image/JSON construct, STOP and reopen a compiler plan.
+- No stdlib change after the Task 11 freeze. If an app finds a stdlib defect, reopen Task 11, rerun focused + full gate, and rotate a new seed.
+- Focused stdlib fixtures during stdlib tasks; one full stdlib gate at Task 11; no full gate per module.
+- Standard stdlib focused command: `ZIG=/tmp/p5m3_work/zig1_5_clean; cp sf/src/std*.zig /tmp/p5m3_work/lib/; bash scripts/stdlib/run_fixtures.sh "$ZIG" <task fixture dirs>`. Use the exact dirs listed in each task.
+- All image codecs output canonical RGBA8 image data; 4,000,000-pixel cap; arena-only allocation; no hidden heap.
+- BMP input profile: uncompressed `BI_RGB`, 1/4/8/24/32 bpp, bottom-up and top-down; 32-bit BGRX; reject RLE4/RLE8, BI_BITFIELDS, compressed.
+- No `std_inflate`; extend `std_deflate`. No public `std_font8x16`; embed the verified public-domain 8x16 table privately in `std_image`. No app imports assets from another example.
+- Reuse `std_http`/`std_tls_io`/`std_rootca`/`std_time_sync` for HTTPS; adapters stay app-side. No new TLS/HTTP module.
+- Win9x wallpaper is BMP output only; screen-sized; `TileWallpaper=0`, `WallpaperStyle=0`; primary monitor only.
+- Windows wrappers must be Win9x-safe: no `cd /d "%~dp0"`; do not use `%~dp0`; require running from the app directory. Compiler-generated scripts remain the compile step.
+- Real Win98/Win9x hardware and OWC/MSVC on target are operator gates. Wine/Xvfb are evidence only.
+- No app-to-app asset copy (the z9git `ca_store.bin` case is not a precedent). Use stdlib root CA `std_rootca`; document any external asset download separately.
+- Use `fastedit`/`edit`; no Python/sed/awk source rewrites.
+- No destructive git, no push, no merge before operator hardware signoff.
+- Update `STD_README.MD` and current seed records after the Task 11 freeze, before apps.
+
+## Review Focus
+
+- **Resolution:** every wallpaper/composition gate uses 640x480, 800x600, 1024x768, 1280x1024, 1600x1200; 1024x768 is the P4 acceptance case.
+- **Memory:** 4M pixel cap, row streaming, arena exhaustion, no hidden heap; image metadata must not force align-8 across the codec stack.
+- **C89/toolchain:** codec kernels compile under C89/OWC/MSVC; no unsupported C99 beyond the permitted 64-bit spelling; no `u8` overflow traps.
+- **Win9x:** wallpaper BMP only; no stretch dependency; exact import gate; DDraw dynamic; wrapper entry points safe on `COMMAND.COM`.
+- **Offline/corruption:** bad/empty cache, truncated manifest/codec, CRC mismatch must fail cleanly and keep the last wallpaper.
+- **Kit usability:** one directory per app, clear app-toolchain wrapper names, no ambiguous generated scripts as the advertised entry point, logs retained.
+
+---
+
+### Task 0: M3 preflight and assumption gate
+
+**Files:**
+- Create: `docs/superpowers/specs/2026-12-06-z98-p5-m3-preflight.md`
+- Create: `/tmp/p5m3_preflight/` probes (not committed)
+
+**Interfaces:**
+- Consumes: seed v161, current stdlib, M1/M2 modules, current Win9x/OWC tooling.
+- Produces: GO/NO-GO, a recorded assumption ledger, and the shared work compiler at `/tmp/p5m3_work`.
+
+- [ ] **Step 1: Build the work compiler.** Run `rm -rf /tmp/p5m3_work && bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/p5m3_work`; expect hop1 == hop2 == `1a42993a...`, 88 lib files, 87 `std_*.zig`, by-path 70. Record archive/zip/manifest md5s.
+- [ ] **Step 2: Verify reusable surfaces.** Use read-only probes to confirm `std_deflate.inflateRaw/inflateZlib`, `std_bmp` writer symbols, `std_gfx_px` lock/present symbols, `std_gdi_capture.screen`, `std_http.HttpTransport`, `std_tls_io`, `std_rootca`, `std_time_sync`, `std_shell`, `std_state`, `std_path83`, `std_file`, and `std_resident.Task/Ctx`.
+- [ ] **Step 3: Verify names are free.** Confirm no `std_json`, `std_image`, `std_zip`, `std_png`, `std_pngenc`, `std_jpeg`, `std_gif`, `std_tga`, `std_pnm` files exist.
+- [ ] **Step 4: Verify font/asset rule.** Confirm the existing 8x16 font is public-domain and can be copied into `std_image` with provenance; no app will import `examples/z98/undersanded`.
+- [ ] **Step 5: Verify Z98 expressiveness.** Compile `/tmp` probes for a tagged-union JSON event, an RGBA8 struct, fixed codec tables, `std_gfx_px` calls, and `std_bmp` calls with `/tmp/p5m3_work/zig1_5_clean`.
+- [ ] **Step 6: Verify toolchain.** Run `-osw` no-CRT probe compile, `scripts/compiler/gate_owc_conventions.sh`, and a MinGW `-std=c89 -pedantic` probe; record OWC/MSVC as target-only checks. Confirm `Z98_CDECL`/`Z98_STDCALL` spelling from F1.
+- [ ] **Step 7: Verify Win9x imports.** List the exact required symbols (`GetSystemMetrics`, `SystemParametersInfoA`, `Reg*`, `CreateDIBSection`, `GetDC`, `ReleaseDC`, `StretchDIBits`, etc.); record additions needed in Task 19. Do not add `GetDeviceCaps`.
+- [ ] **Step 8: Verify GDI/screen/wallpaper paths.** Confirm `GetSystemMetrics` returns screen size, `SystemParametersInfoA`/desktop registry style are testable under Wine, DDraw7 is dynamic, GDI DIB fallback exists, and DX7 headers are only required for GUI viewers. Hardware remains operator-only.
+- [ ] **Step 9: Verify memory.** Record 4M pixel cap, 16MB RGBA image, 24bpp screen DIB sizes, row buffers, and peak budget.
+- [ ] **Step 10: Write GO/NO-GO.** If any assumption is false, STOP and amend the plan; do not implement a workaround.
+- [ ] **Step 11: Commit docs only.** `git add docs/superpowers/specs/2026-12-06-z98-p5-m3-preflight.md`; `git commit -m "docs(p5m3): preflight codec assumptions"`.
+
+---
+
+### Task 1: z98drop average transfer speed
+
+**Files:**
+- Modify: `examples/z98/z98drop/drop.zig`
+- Modify: `examples/z98/z98drop/tests/tier_drop.sh`
+- Modify: `examples/z98/z98drop/README.md`
+- Modify: `lin_bin/cookbook.md`
+
+**Interfaces:**
+- Consumes: M2 `z98drop`, its `statusLine` console/log path, and `/tmp/p5m3_work`.
+- Produces: upload/download average speed lines used by the M3 cookbook and kit.
+
+- [ ] **Step 1: Add a failing tier assertion.** Extend `tier_drop.sh` to require upload and download saved/sent lines to include `[0-9]+ KB/s`.
+- [ ] **Step 2: Run the focused tier.** Run `ZIG=/tmp/p5m3_work/zig1_5_clean OUT=/tmp/p5m3_drop sh examples/z98/z98drop/tests/tier_drop.sh`; expect `TIER_DROP FAIL` on missing speed.
+- [ ] **Step 3: Add timing fields and computation.** In `drop.zig`, add `transfer_start_ms` and `transfer_total_bytes` to `Conn`; start on first body byte for upload and first response body byte for download; compute `elapsed = max(1, now - start)`, `bps = bytes * 1000 / elapsed`, `KBps = (bps + 512) / 1024`; append `, N KB/s` to existing saved/sent lines; mirror to `drop.log`.
+- [ ] **Step 4: Run the focused tier.** Same command; expect `TIER_DROP PASS`.
+- [ ] **Step 5: Update docs.** Add the new lines to `README.md` and `lin_bin/cookbook.md`.
+- [ ] **Step 6: Commit.** `git add examples/z98/z98drop lin_bin/cookbook.md`; `git commit -m "example(p5m2): report transfer speed"`.
+
+---
+
+### Task 2: `std_json`
+
+**Files:**
+- Create: `sf/src/std_json.zig`
+- Create: `repro/mi_matrix/stdlib_json_events_xmod/main.zig`, `expected.txt`, `expected.rc`, `NOTES.md`
+- Create: `repro/mi_matrix/stdlib_json_limits_xmod/main.zig`, `expected.txt`, `expected.rc`, `NOTES.md`
+- Modify: `scripts/stdlib/expected_dirs.txt`
+
+**Interfaces:**
+- Consumes: `std.arena`, `std_utf8` if needed.
+- Produces: iterative `JsonEvent` stream for manifest and config parsing.
+
+- [ ] **Step 1: Add both fixture dirs to `expected_dirs.txt` before RED.**
+- [ ] **Step 2: Write fixtures.** Cover object/array/key/string/number/bool/null/done; escaped string; truncated input; depth cap; node cap; malformed syntax. Assert exact event text.
+- [ ] **Step 3: Run RED.** `ZIG=/tmp/p5m3_work/zig1_5_clean; cp sf/src/std*.zig /tmp/p5m3_work/lib/; bash scripts/stdlib/run_fixtures.sh "$ZIG" repro/mi_matrix/stdlib_json_events_xmod`; expect missing module.
+- [ ] **Step 4: Implement `std_json.zig`.** Use the exact spec §7.12 API; iterative state machine; no global buffer; no recursion; UTF-8 smoke; arena only for escapes.
+- [ ] **Step 5: Run GREEN.** Run both fixtures and expect PASS.
+- [ ] **Step 6: Commit.** `git add sf/src/std_json.zig repro/mi_matrix/stdlib_json_* scripts/stdlib/expected_dirs.txt`; `git commit -m "feat(std): add iterative JSON parser"`.
+
+---
+
+### Task 3: `std_image` and private 8x16 font
+
+**Files:**
+- Create: `sf/src/std_image.zig`
+- Create: `repro/mi_matrix/stdlib_image_resize_xmod/main.zig`, `expected.txt`, `expected.rc`, `NOTES.md`
+- Create: `repro/mi_matrix/stdlib_image_font_blend_xmod/main.zig`, `expected.txt`, `expected.rc`, `NOTES.md`
+- Modify: `scripts/stdlib/expected_dirs.txt`
+
+**Interfaces:**
+- Consumes: `std.arena`, `std.math` only.
+- Produces: canonical `Image` RGBA8; resize/fit/flip/rotate/blend; private font table; `drawText8x16`; `sniff`.
+
+- [ ] **Step 1: Add fixtures before RED.**
+- [ ] **Step 2: Write resize fixture.** 4x4 -> 2x2 box exact; 2x2 -> 4x4 bilinear exact; fit letterbox, fill crop, and stretch dimensions/corner pixels; rotate90 both directions plus flipH/flipV goldens; 4,000,000 accept and 4,000,001 `TooLarge`; `sniff` hits PNG/JPEG/GIF/BMP/TGA/PNM, WebP/AVIF/HEIC/JXL -> `unsupported`, truncated/unknown -> `unknown`.
+- [ ] **Step 3: Write font/blend fixture.** Exact Porter-Duff /255 case; 8x16 glyph pixels at scale 1/2; fractional anchor not in this test; RGBA/alpha.
+- [ ] **Step 4: Run RED.** `ZIG=/tmp/p5m3_work/zig1_5_clean; cp sf/src/std*.zig /tmp/p5m3_work/lib/; bash scripts/stdlib/run_fixtures.sh "$ZIG" repro/mi_matrix/stdlib_image_resize_xmod repro/mi_matrix/stdlib_image_font_blend_xmod`; expect missing module.
+- [ ] **Step 5: Implement.** Copy the verified public-domain VGA8.F16 table into `std_image.zig` with provenance header; implement spec §7.8 APIs; no imports from examples.
+- [ ] **Step 6: Run GREEN.** Same command; expect both PASS.
+- [ ] **Step 7: Commit.** `git commit -m "feat(std): add RGBA8 image operations and font"`.
+
+---
+
+### Task 4: `std_deflate` gzip + `std_zip`
+
+**Files:**
+- Modify: `sf/src/std_deflate.zig`
+- Create: `sf/src/std_zip.zig`
+- Create: `repro/mi_matrix/stdlib_deflate_gzip_xmod/main.zig` + expected files
+- Create: `repro/mi_matrix/stdlib_zip_extract_xmod/main.zig` + expected files
+- Modify: `scripts/stdlib/expected_dirs.txt`
+
+**Interfaces:**
+- Consumes: `std_deflate.inflateRaw`, `std_crypto.crc32`, `std.arena`.
+- Produces: gzip wrapper, public `adler32`, ZIP list/extract.
+
+- [ ] **Step 1: Add fixtures before RED.**
+- [ ] **Step 2: Write gzip fixture.** Valid gzip (FNAME and no FNAME), FEXTRA/FCOMMENT/FHCRC, CRC/ISIZE mismatch, truncated header, 4M boundary.
+- [ ] **Step 3: Write ZIP fixture.** Stored and deflate entries, data descriptor, CRC mismatch, ZIP64 reject.
+- [ ] **Step 4: Run RED.**
+- [ ] **Step 5: Implement gzip and `adler32`; implement `std_zip` per spec §7.2.**
+- [ ] **Step 6: Run GREEN.**
+- [ ] **Step 7: Commit.** `git commit -m "feat(std): add gzip and ZIP extraction"`.
+
+---
+
+### Task 5: `std_bmp` read
+
+**Files:**
+- Modify: `sf/src/std_bmp.zig`
+- Create: `repro/mi_matrix/stdlib_bmp_read_xmod/main.zig` + expected files
+- Modify: `scripts/stdlib/expected_dirs.txt`
+
+**Interfaces:**
+- Consumes: `std_image.Image`.
+- Produces: BMP input decode for 1/4/8/24/32 uncompressed BI_RGB.
+
+- [ ] **Step 1: Add fixture before RED.**
+- [ ] **Step 2: Write fixture.** 1/4/8/24/32 images; top-down and bottom-up; odd row padding; palette validation; 32-bit BGRX alpha; RLE/BI_BITFIELDS reject; 4,000,000 accept and 4,000,001 `TooLarge`.
+- [ ] **Step 3: Run RED.**
+- [ ] **Step 4: Implement `read(src, arena, max_pixels)` per spec §7.9; keep writer unchanged.**
+- [ ] **Step 5: Run GREEN.**
+- [ ] **Step 6: Commit.** `git commit -m "feat(std): add BMP reader"`.
+
+---
+
+### Task 6: `std_png`
+
+**Files:**
+- Create: `sf/src/std_png.zig`
+- Create: `repro/mi_matrix/stdlib_png_decode_xmod/main.zig` + expected files
+- Create: `repro/mi_matrix/stdlib_png_reject_xmod/main.zig` + expected files
+- Modify: `scripts/stdlib/expected_dirs.txt`
+
+**Interfaces:**
+- Consumes: `std_deflate.inflateZlib`, `std_crypto.crc32`, `std_image.Image`.
+- Produces: PNG decoder to RGBA8.
+
+- [ ] **Step 1: Add fixtures before RED.**
+- [ ] **Step 2: Write decode fixture.** Embedded small PNGs for 1/2/4/8-bit gray and palette, RGB, gray+alpha, RGBA; all five filters; 16-bit high-byte; tRNS color-key and alpha; concatenated IDATs; chunk-boundary splits; 4,000,000 accept / 4,000,001 `TooLarge`.
+- [ ] **Step 3: Write reject fixture.** Bad signature/CRC, palette OOB, Adam7, truncated.
+- [ ] **Step 4: Host-only PngSuite baseline.** Run the PngSuite corpus outside the repo; record tool/version/commands in `sf/docs/tech_docs/14_p5_tool_suite.md`; never commit the corpus.
+- [ ] **Step 5: Run RED.**
+- [ ] **Step 6: Implement spec §7.3 with row streaming.**
+- [ ] **Step 7: Run GREEN.**
+- [ ] **Step 8: Commit.** `git commit -m "feat(std): add PNG decoder"`.
+
+---
+
+### Task 7: `std_pngenc`
+
+**Files:**
+- Create: `sf/src/std_pngenc.zig`
+- Create: `repro/mi_matrix/stdlib_png_encode_xmod/main.zig` + expected files
+- Modify: `scripts/stdlib/expected_dirs.txt`
+
+**Interfaces:**
+- Consumes: `std_image.Image`, `std_deflate.adler32`, `std_crypto.crc32`.
+- Produces: deterministic RGBA8 PNG with stored DEFLATE blocks.
+
+- [ ] **Step 1: Add fixture before RED.**
+- [ ] **Step 2: Write fixture.** Encode 1x1 and 4x4 RGBA; decode with `std_png` and compare bytes; output-size boundary.
+- [ ] **Step 3: Run RED.**
+- [ ] **Step 4: Implement spec §7.4; no compressor.**
+- [ ] **Step 5: Run GREEN.**
+- [ ] **Step 6: Commit.** `git commit -m "feat(std): add PNG encoder"`.
+
+---
+
+### Task 8: `std_gif`
+
+**Files:**
+- Create: `sf/src/std_gif.zig`
+- Create: `repro/mi_matrix/stdlib_gif_decode_xmod/main.zig` + expected files
+- Modify: `scripts/stdlib/expected_dirs.txt`
+
+**Interfaces:**
+- Consumes: `std_image.Image`.
+- Produces: first-frame GIF87a/89a decode to RGBA8.
+
+- [ ] **Step 1: Add fixture before RED.**
+- [ ] **Step 2: Write fixture.** LZW KwKwK, clear/no-clear at 4096, code-width boundary, sub-block spanning, interlace, GCT/LCT, transparency, 4M boundary.
+- [ ] **Step 3: Run RED.**
+- [ ] **Step 4: Implement spec §7.6.**
+- [ ] **Step 5: Run GREEN.**
+- [ ] **Step 6: Commit.** `git commit -m "feat(std): add GIF decoder"`.
+
+---
+
+### Task 9: `std_tga` and `std_pnm`
+
+**Files:**
+- Create: `sf/src/std_tga.zig`
+- Create: `sf/src/std_pnm.zig`
+- Create: `repro/mi_matrix/stdlib_tga_decode_xmod/main.zig` + expected files
+- Create: `repro/mi_matrix/stdlib_pnm_decode_xmod/main.zig` + expected files
+- Modify: `scripts/stdlib/expected_dirs.txt`
+
+**Interfaces:**
+- Consumes: `std_image.Image`.
+- Produces: TGA and P5/P6 decoders to RGBA8.
+
+- [ ] **Step 1: Add fixtures before RED.**
+- [ ] **Step 2: Write TGA fixture.** 8-bit color-mapped, type-3 grayscale, 16-bit 5551 alpha, 24/32-bit, TGA 2.0 footer, RLE 9/10/11 packets crossing scanlines, both origin bits, 4M boundary.
+- [ ] **Step 3: Write PNM fixture.** P5/P6, comments, maxval 255, 4M boundary; ASCII forms reject.
+- [ ] **Step 4: Run RED.**
+- [ ] **Step 5: Implement spec §7.7.**
+- [ ] **Step 6: Run GREEN.**
+- [ ] **Step 7: Commit.** `git commit -m "feat(std): add TGA and PNM decoders"`.
+
+---
+
+### Task 10: `std_jpeg`
+
+**Files:**
+- Create: `sf/src/std_jpeg.zig`
+- Create: `repro/mi_matrix/stdlib_jpeg_decode_xmod/main.zig` + expected files
+- Create: `repro/mi_matrix/stdlib_jpeg_reject_xmod/main.zig` + expected files
+- Modify: `scripts/stdlib/expected_dirs.txt`
+
+**Interfaces:**
+- Consumes: `std_image.Image`, `std_image.rotate90`, `std_image.flipH`, `std_image.flipV`.
+- Produces: baseline JPEG decode to RGBA8.
+
+- [ ] **Step 1: Add fixtures before RED.**
+- [ ] **Step 2: Write decode fixture.** Grayscale, 4:4:4, 4:2:2, 4:2:0, restarts, Adobe APP14, EXIF orientation 1-8, 4M boundary.
+- [ ] **Step 3: Write reject fixture.** Progressive SOF2, arithmetic, unsupported precision, truncated.
+- [ ] **Step 4: Host-only IJG/ITU baseline.** Run the IJG/ITU JPEG corpus outside the repo; record tool/version/commands in `sf/docs/tech_docs/14_p5_tool_suite.md`; never commit the corpus.
+- [ ] **Step 5: Run RED.**
+- [ ] **Step 6: Implement spec §7.5: Huffman lookahead, AAN IDCT with folded dequant, merged upsample/color, range clamp.**
+- [ ] **Step 7: Run GREEN.**
+- [ ] **Step 8: Commit.** `git commit -m "feat(std): add baseline JPEG decoder"`.
+
+---
+
+### Task 10a: `std_gdi_capture.screenMetrics` and `std_shell.setWallpaper`
+
+**Files:**
+- Modify: `sf/src/std_gdi_capture.zig`
+- Modify: `sf/src/std_shell.zig`, `sf/src/std_shell_pal.zig`
+- Create: `repro/mi_matrix/win_m3_screen_metrics_xmod/main.zig`, `NOTES.md`
+- Create: `repro/mi_matrix/win_m3_wallpaper_xmod/main.zig`, `NOTES.md`
+
+**Interfaces:**
+- Consumes: existing local `GetSystemMetrics` in `std_gdi_capture.zig`; existing `std_shell_pal` registry/GDI patterns.
+- Produces: `std_gdi_capture.ScreenMetrics { width, height }` and `std_shell.setWallpaper(path)` before the Task 11 freeze. No new shared Win32 binding owner; no `GetDeviceCaps`.
+
+- [ ] **Step 1: Write the two Windows cross fixtures first.** `win_m3_screen_metrics_xmod` asserts non-zero width/height. `win_m3_wallpaper_xmod` writes a tiny BMP, calls `setWallpaper`, then reads `HKCU\Control Panel\Desktop` with `RegOpenKeyExA`/`RegQueryValueExA` and asserts `TileWallpaper=0` and `WallpaperStyle=0`. The fixture declares `RegQueryValueExA` locally; it is test-only, not a shared owner or a Task 19 import-whitelist addition.
+- [ ] **Step 2: Run RED.** `cp sf/src/std*.zig /tmp/p5m3_work/lib/`; cross-build both with `/tmp/p5m3_work/zig1_5_clean`; expect missing-symbol failure.
+- [ ] **Step 3: Implement `screenMetrics` with `GetSystemMetrics(SM_CXSCREEN/SM_CYSCREEN)` only and `setWallpaper` with a local `SystemParametersInfoA` plus `TileWallpaper=0`/`WallpaperStyle=0` registry writes in `std_shell_pal.zig`.
+- [ ] **Step 4: Run GREEN.** `cp sf/src/std*.zig /tmp/p5m3_work/lib/`; cross-build:
+  `ROOT="$PWD" DUMP_TARGET=-osw EXTRA_LIBS="-luser32 -lgdi32" bash scripts/win32_cross/cross_nocrt.sh /tmp/p5m3_work/zig1_5_clean repro/mi_matrix/win_m3_screen_metrics_xmod/main.zig /tmp/p5m3_screen /tmp/p5m3_screen/prog.exe`
+  `ROOT="$PWD" DUMP_TARGET=-osw EXTRA_LIBS="-luser32 -lshell32 -ladvapi32" bash scripts/win32_cross/cross_nocrt.sh /tmp/p5m3_work/zig1_5_clean repro/mi_matrix/win_m3_wallpaper_xmod/main.zig /tmp/p5m3_wallpaper /tmp/p5m3_wallpaper/prog.exe`
+  Then run both with an isolated prefix: `WINEPREFIX=/tmp/p5m3_wine WINEARCH=win32 xvfb-run -a wine /tmp/p5m3_screen/prog.exe` and `WINEPREFIX=/tmp/p5m3_wine WINEARCH=win32 xvfb-run -a wine /tmp/p5m3_wallpaper/prog.exe`.
+  Expect `XRUNRC=0` and Wine rc 0. These are Windows cross fixtures, not `expected_dirs.txt` entries.
+- [ ] **Step 5: Commit.** `git commit -m "feat(std): add screen metrics and wallpaper setter"`.
+
+---
+
+### Task 11: Stdlib freeze, seed v162, and STD_README update
+
+**Files:**
+- Modify: `README.md`, `docs/sf/QUICK_REF.md`, `STD_README.MD`, `release/seed/CHANGELOG.md`, seed archives
+- Modify: `scripts/seed/archive_seed.sh`, `scripts/seed/build_from_seed.sh` current-count comments
+- Modify: `scripts/stdlib/check_win32_bindings.sh` count contract
+
+**Interfaces:**
+- Consumes: all M3 stdlib modules and focused fixtures.
+- Produces: frozen stdlib, seed v162, updated public inventory.
+
+- [ ] **Step 1: Build the freeze compiler.** `rm -rf /tmp/p5m3_std; bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/p5m3_std; ZIG=/tmp/p5m3_std/zig1_5_clean; cp sf/src/std*.zig /tmp/p5m3_std/lib/`.
+- [ ] **Step 2: Update the binding-gate count contract.** In `scripts/stdlib/check_win32_bindings.sh`, change the hard-coded v161 counts to v162: 97 std files, 96 `std_*.zig`, 17 re-exports, by-path 79, public/core 67, 11 PAL, 1 data. Do this before running the full gate.
+- [ ] **Step 3: Run the full stdlib gate once.** `bash scripts/stdlib/verify_stdlib.sh "$ZIG"`; expect `STDLIB GATE OK` with the new fixture count (expected 404 = 389 + 15) and crosscheck 10/10.
+- [ ] **Step 4: Run the binding gate and emit support.** `bash scripts/stdlib/check_win32_bindings.sh`; `bash scripts/check_emit_support.sh "$ZIG"`; both PASS.
+- [ ] **Step 5: Rotate seed v162.** `bash scripts/seed/archive_seed.sh "$ZIG" /tmp/p5m3_std/gen release/seed/zig1-seed.tgz --update-changelog --win9x-zip release/seed/zig1_seed_w9.zip`.
+- [ ] **Step 6: Verify seed.** `ls sf/src/std*.zig | wc -l` = 97; `ls sf/src/std_*.zig | wc -l` = 96; by-path 79 = 67 public/core + 11 PAL + 1 data; binding gate prints `BINDING GATE OK (... 79 by-path = 67 public/core + 11 PAL + 1 data)`. Fixed point remains `1a42993a...`; archive/zip/manifest byte-identical to `sf/src`.
+- [ ] **Step 7: Update `STD_README.MD` after freeze.** Set Shipped seed v162 and md5s; update 97/96/79; add all 9 new modules; list internal `std_win32_shell/base/gdi` owners from M2; revise the "Win32 declarations out of scope" line to say DDraw/audio/input remain out of scope while internal declaration owners exist.
+- [ ] **Step 8: Update README/QUICK_REF/CHANGELOG and current-count comments.** Historical counts stay historical.
+- [ ] **Step 9: Commit.** `git add` docs, seed, comments; `git commit -m "chore(p5m3): freeze stdlib and rotate seed v162"`.
+
+---
+
+### Task 12: `z98view`
+
+**Files:**
+- Create: `examples/z98/z98view/main.zig`
+- Create: `examples/z98/z98view/README.md`
+- Create: `examples/z98/z98view/WIN98.md`
+- Create: `examples/z98/z98view/tests/tier_view.sh`
+
+**Interfaces:**
+- Consumes: seed v162; `std_image.sniff`; codecs; `std_bmp`; `std_gfx_px`.
+- Produces: minimal open/fit/save/Esc viewer; no zoom.
+
+- [ ] **Step 1: Write the tier first.** `tier_view.sh` builds `$OUT/z98view.exe` with `DUMP_TARGET=-osw EXTRA_LIBS="-luser32 -lgdi32 -lshell32 -ladvapi32"`; copies small PNG/JPEG/BMP/GIF/TGA/PNM inputs; asserts BMP dimensions/header and Esc behavior. Codec fixtures own pixel identity; Wine pixels are evidence only. Add WebP/AVIF/HEIC/JXL magic inputs expecting `unsupported format; convert...`, and truncated/unknown magic expecting `unreadable image`.
+- [ ] **Step 2: Run RED.** `ZIG=/tmp/p5m3_std/zig1_5_clean OUT=/tmp/p5m3_view sh examples/z98/z98view/tests/tier_view.sh`; expect failure.
+- [ ] **Step 3: Implement decode dispatch, fit, save, present, Esc.**
+- [ ] **Step 4: Run GREEN.** Same command; expect `TIER_VIEW PASS`.
+
+- [ ] **Step 5: Commit.** `git commit -m "example(p5m3): add z98view image viewer"`.
+
+---
+
+### Task 13: `z98wall` composition and wallpaper setter
+
+**Files:**
+- Create: `examples/z98/z98wall/main.zig`
+- Create: `examples/z98/z98wall/wall.zig`
+- Create: `examples/z98/z98wall/README.md`
+- Create: `examples/z98/z98wall/WIN98.md`
+- Create: `examples/z98/z98wall/tests/compose_test.zig`
+- Create: `examples/z98/z98wall/tests/tier_wall.sh`
+
+**Interfaces:**
+- Consumes: seed v162; `std_image`, `std_bmp`, `std_gdi_capture.screenMetrics`, `std_shell.setWallpaper`, `std_pngenc` for tests.
+- Produces: `--once` local-image compose/set; screen-sized BMP; watermark; five-resolution native composition gate.
+
+- [ ] **Step 1: Write `compose_test.zig` first.** For 640x480, 800x600, 1024x768, 1280x1024, and 1600x1200, assert exact output BMP width/height, watermark anchor positions, and watermark scale (1x at 640/800; 2x at 1024/1280/1600); no Wine pixels are a byte gate.
+- [ ] **Step 2: Write `tier_wall.sh`.** Native compose test PASS; `--once` under Wine writes a screen-sized BMP and calls the SPI/registry path; Wine pixels are evidence only.
+- [ ] **Step 3: Run RED.** `ZIG=/tmp/p5m3_std/zig1_5_clean OUT=/tmp/p5m3_wall sh examples/z98/z98wall/tests/tier_wall.sh`; expect failure.
+- [ ] **Step 4: Implement composition and wallpaper setting.**
+- [ ] **Step 5: Run GREEN.** Same command; expect `TIER_WALL PASS`.
+- [ ] **Step 6: Commit.** `git commit -m "example(p5m3): add z98wall composition"`.
+
+
+---
+
+### Task 14: `z98wall` collection, cache, and manifest
+
+**Files:**
+- Create: `examples/z98/z98wall/cache.zig`
+- Create: `examples/z98/z98wall/tests/cache_test.zig`
+- Create: `examples/z98/z98wall/tests/tier_wall_collection.sh`
+- Create: `examples/z98/z98wall/wall.ini.sample`
+- Modify: `examples/z98/z98wall/main.zig`
+
+**Interfaces:**
+- Consumes: seed v162; `std_state`, `std_path83`, `std_json`, `std_file`.
+- Produces: `wall.ini`/`mode folder|collection|fetch`; `--folder` scan; `COLLECT\MANIFEST.INI`, five-slot encoded cache, offline rotation, eviction.
+
+- [ ] **Step 1: Write cache/config tests first.** New slot, duplicate id, CRC mismatch, corrupt/truncated manifest, empty collection, offline rotate, keep=5/max=50; `--folder C:\PICS` scans only supported image files; `wall.ini` selects folder/collection/fetch mode; an unsupported WebP source is skipped, the last wallpaper is kept, and the generic reason is logged.
+- [ ] **Step 2: Run RED.** `ZIG=/tmp/p5m3_std/zig1_5_clean OUT=/tmp/p5m3_wall sh examples/z98/z98wall/tests/tier_wall_collection.sh`; expect the cache/config assertions to fail.
+- [ ] **Step 3: Implement `cache.zig`, `wall.ini` parsing, `--folder`, and mode dispatch.**
+- [ ] **Step 4: Run GREEN.** Same command; expect `TIER_WALL_COLLECTION PASS`.
+- [ ] **Step 5: Commit.** `git commit -m "example(p5m3): add z98wall collection cache"`.
+
+
+---
+
+### Task 15: `z98wall` HTTPS fetch adapters
+
+**Files:**
+- Create: `examples/z98/z98wall/fetch.zig`
+- Create: `examples/z98/z98wall/tests/fetch_test.zig`
+- Create: `examples/z98/z98wall/tests/tier_wall_fetch.sh`
+- Modify: `examples/z98/z98wall/main.zig`
+
+**Interfaces:**
+- Consumes: seed v162; `std_http.HttpTransport`, `std_tls_io`, `std_rootca`, `std_time_sync`, `std_json`.
+- Produces: static manifest, NASA, Wikimedia, custom adapters; 304/backoff; CRC verify.
+
+- [ ] **Step 1: Write mock-transport tests.** Manifest parse, new/duplicate id, 304, bad CRC, missing field, truncated JSON; no live network.
+- [ ] **Step 2: Run RED.** `ZIG=/tmp/p5m3_std/zig1_5_clean OUT=/tmp/p5m3_wall sh examples/z98/z98wall/tests/tier_wall_fetch.sh`; expect the mock-transport assertions to fail.
+- [ ] **Step 3: Implement adapters and HTTPS transport adapter.**
+- [ ] **Step 4: Run GREEN.** Same command; expect `TIER_WALL_FETCH PASS`.
+- [ ] **Step 5: Commit.** `git commit -m "example(p5m3): add z98wall fetch adapters"`.
+
+
+---
+
+### Task 16: `z98wall` resident integration
+
+**Files:**
+- Modify: `examples/z98/z98wall/main.zig`
+- Create: `examples/z98/z98wall/tests/tier_wall_resident.sh`
+- Modify: `examples/z98/z98res/main.zig` only if a frozen shared task contract requires it
+
+**Interfaces:**
+- Consumes: `std_resident`, `z98res` M2 resident; seed v162.
+- Produces: `--resident` hourly task; Wine/self-test evidence only.
+
+- [ ] **Step 1: Write resident tier.** `--resident` under Wine with a self-test/once tick; no tray claim.
+- [ ] **Step 2: Run RED.** `ZIG=/tmp/p5m3_std/zig1_5_clean OUT=/tmp/p5m3_wall sh examples/z98/z98wall/tests/tier_wall_resident.sh`; expect the resident assertions to fail.
+- [ ] **Step 3: Implement resident task registration and timer.**
+- [ ] **Step 4: Run GREEN.** Same command; expect `TIER_WALL_RESIDENT PASS`.
+
+- [ ] **Step 5: Commit.** `git commit -m "example(p5m3): add z98wall resident task"`.
+
+---
+
+### Task 17: Optional `z98zip`
+
+**Files:**
+- Create: `examples/z98/z98zip/main.zig`
+- Create: `examples/z98/z98zip/README.md`
+- Create: `examples/z98/z98zip/tests/tier_zip.sh`
+
+**Interfaces:**
+- Consumes: `std_zip`, `std_path83`, `std_file`.
+- Produces: optional list/extract CLI; no stdlib change.
+
+- [ ] **Step 1: Write tier first.** Stored/deflate archive, traversal/reject cases, CRC mismatch.
+- [ ] **Step 2: Run RED.** `ZIG=/tmp/p5m3_std/zig1_5_clean OUT=/tmp/p5m3_zip sh examples/z98/z98zip/tests/tier_zip.sh`; expect failure.
+- [ ] **Step 3: Implement list/extract.**
+- [ ] **Step 4: Run GREEN.** Same command; expect `TIER_ZIP PASS`.
+- [ ] **Step 5: Commit.** `git commit -m "example(p5m3): add optional z98zip"`. If not built, record `z98zip skipped` in Task 19/20.
+
+---
+
+### Task 18: M3 kit and Win9x-safe wrappers
+
+**Files:**
+- Create/Modify: `scripts/win32_cross/prepare_p5_m3_kit.sh`
+- Create: `lin_bin/p5_m3_kit/` (ignored)
+- Modify: `lin_bin/README.md`, `lin_bin/cookbook.md`
+
+**Interfaces:**
+- Consumes: seed v162; z98view/z98wall/z98zip sources.
+- Produces: one source-only M3 kit; app-toolchain wrappers; no zip.
+
+- [ ] **Step 1: Implement generator from the M2 manifest pattern.**
+- [ ] **Step 2: Fix wrapper entry policy.** No `cd /d`, no `%~dp0`; require the app directory; add `if not exist c_exit.c` guard with a clear message; keep logs in `logs/`; use compiler-generated scripts as compile step.
+- [ ] **Step 3: Generate kit.** Run `bash scripts/win32_cross/prepare_p5_m3_kit.sh`; include z98view and z98wall; include z98zip only if Task 17 was built. Emit OWC/MinGW/MSVC variants; no prebuilt EXEs, no `.obj/.log/.err/.lnk/.rsp`.
+- [ ] **Step 4: Verify.** `sh -n`/`bash -n`; all MinGW wrappers build; `LOG CHECK OK`; no cross signatures; zip absent; do not recreate `lin_bin/undersanded_m16_kit`.
+- [ ] **Step 5: Commit.** `git commit -m "chore(p5m3): add Win9x M3 kit"`.
+
+---
+
+### Task 19: Win9x integration, docs, imports, matrix, corpus
+
+**Files:**
+- Modify: `scripts/win32_cross/check_win9x_imports.sh`
+- Modify: `README.md`, `docs/sf/QUICK_REF.md`, `sf/docs/tech_docs/14_p5_tool_suite.md`, `STD_README.MD` only if freeze records need correction
+- Modify: `lin_bin/README.md`, `lin_bin/cookbook.md`
+
+**Interfaces:**
+- Consumes: Tasks 0-18.
+- Produces: exact import table, matrix/corpus evidence, operator checklist.
+
+- [ ] **Step 1: Add exact M3 import symbols.** Include `SystemParametersInfoA`, `GetSystemMetrics`, `CreateDIBSection`, `GetDC`, `ReleaseDC`, `StretchDIBits`, `RegCreateKeyExA`, `RegSetValueExA`, `RegOpenKeyExA`, `RegCloseKey`; keep DDraw dynamic and `GetCursorInfo` out. Do not add `GetDeviceCaps`.
+- [ ] **Step 2: Run app import gates.** `bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m3_view/z98view.exe 9x`, `... /tmp/p5m3_wall/z98wall.exe 9x`, and `... /tmp/p5m3_zip/z98zip.exe 9x` only if z98zip was built. Each must print `IMPORT GATE PASS (9x)`.
+- [ ] **Step 3: Run native matrix 30/30 and corpus classification.** Use `ZIG=/tmp/p5m3_std/zig1_5_clean`; `bash scripts/corpus/classify "$ZIG" /tmp/p5m3_corpus.txt`; record new dirs and require 0 ICE/0 CRASH. Run the 30-entry dump/gcc/link loop from `docs/sf/QUICK_REF.md`.
+- [ ] **Step 4: Write operator checklist.** 1024x768 wallpaper, resolution matrix, offline cache, fetch, watermark, viewer, ZIP optional; hardware PENDING.
+- [ ] **Step 5: Commit.** `git commit -m "docs(p5m3): add Win9x M3 operator notes"`.
+
+---
+
+### Task 20: Final review and hardware STOP
+
+**Files:**
+- Read: all M3 changes
+- Modify: only review fixes
+
+**Interfaces:**
+- Consumes: Tasks 0-19.
+- Produces: final verdict and operator STOP.
+
+- [ ] **Step 1: Re-run focused evidence.** Codec fixtures, full gate, seed v162, viewer/wall tiers, z98zip tier only if built, import gates, matrix, corpus.
+- [ ] **Step 2: Dispatch the SDD final reviewer.** Review spec, plan, stdlib, apps, kit, seed, docs.
+- [ ] **Step 3: Fix Critical/Important only.** Any stdlib fix reopens Task 11 and rotates a new seed.
+- [ ] **Step 4: STOP for operator Win98.** Record PENDING; no merge/push until signoff.
+
+---
+
+## Self-review
+
+- **Spec coverage:** M3 sections 1-14 map to Tasks 0-20; preflight is Task 0 and speed Task 1; stdlib freeze/STD_README is Task 11; Task 10a adds the pre-freeze screen/wallpaper adapters; apps, kit, integration, final STOP are Tasks 12-20.
+- **Reuse:** `std_inflate` and public `std_font8x16` are explicitly dropped; `std_deflate`/`std_bmp`/`std_gdi_capture`/`std_shell` adapt; nine new modules only.
+- **Counts:** v161 start 88/87/70; v162 expected 97/96/79; 15 new stdlib fixtures expected 404 total. If a task adds an extra fixture, Task 11 derives the exact count.
+- **Interfaces:** `Image` is RGBA8; all decoders and `std_bmp.read` produce it; `std_image` does not import codecs; `std_json` is iterative; no app imports another app's assets.
+- **Win9x:** wallpaper BMP only; no stretch; wrappers no `cd /d`; DDraw dynamic; hardware PENDING.
+- **Review Focus:** resolution, memory, C89/toolchain, Win9x, corrupt/offline, kit usability all have owning tests.
+
+## Execution handoff
+
+Plan is complete and saved. Review the spec and plan. Recommended execution: subagent-driven development, one fresh implementer and reviewer per task, with the Task 0 preflight gate before any product code. Stop after plan approval; no implementation starts until the operator confirms.
