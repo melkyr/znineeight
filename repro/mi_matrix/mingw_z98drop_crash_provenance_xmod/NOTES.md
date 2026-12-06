@@ -80,11 +80,13 @@ until the harness timeout. There is no crash.
 
 ## Classification
 
-**Stale/mismatched build artifact (old MinGW codegen), not a live app/generated-C
-defect.** It is not app logic, not current generated C, not startup/no-CRT, not
-the resident loop, and not missing config (config is optional; first run creates
-the token/state). The current kit C builds with proper CryptoAPI imports and runs
-under Wine. `0xAAAAAAAA` is the Z98 `-fsafe` poison value in locals; the
+**Stale/mismatched generated-C/stdlib artifact set, not a live app/current
+generated-C defect.** It is not app logic, not current generated C, not
+startup/no-CRT, not the resident loop, and not missing config (config is
+optional; first run creates the token/state). The current kit C builds with
+proper CryptoAPI imports and runs under Wine. `0xAAAAAAAA` is the Z98 `-fsafe`
+poison value in locals; the
+
 triggering instruction is the deliberate `int $0x5` trap in the stale object,
 not a hardware divide/abort fault.
 

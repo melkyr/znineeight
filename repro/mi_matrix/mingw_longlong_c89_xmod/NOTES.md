@@ -15,7 +15,7 @@ rm -rf /tmp/i2_ll && mkdir -p /tmp/i2_ll
   repro/mi_matrix/mingw_longlong_c89_xmod/main.zig
 
 cd /tmp/i2_ll
-i686-w64-mingw32-gcc -std=c89 -pedantic -Wall -c main_*.c
+i686-w64-mingw32-gcc -std=c89 -pedantic -Wall -I. -c main_*.c
 ```
 
 Observed (class only; four `-Wlong-long` diagnostics):
@@ -27,12 +27,12 @@ main_*.c:...: warning: use of C99 long long integer constant [-Wlong-long]
 main_*.c:...: warning: use of C99 long long integer constant [-Wlong-long]
 ```
 
-
 With the documented extension flag:
 
 ```sh
-i686-w64-mingw32-gcc -std=c89 -pedantic -Wall -Wno-long-long -c main_*.c
+i686-w64-mingw32-gcc -std=c89 -pedantic -Wall -Wno-long-long -I. -c main_*.c
 ```
+
 
 The `-Wlong-long` diagnostics disappear. No other warning class is suppressed
 by this flag; unrelated warnings remain visible and must be triaged separately.
@@ -41,13 +41,17 @@ by this flag; unrelated warnings remain visible and must be triaged separately.
 
 `long long` is the only C89-compliant-size 64-bit carrier available to reach
 the frozen 32-bit layout (i64/u64/f64 = 8 bytes, align 8). It is a **sanctioned
-64-bit extension**, not an accidental dialect leak. The existing POSIX/MinGW
-`build_target.sh` already carries `-Wno-long-long`; the Windows `.bat` MinGW
-scripts do not, which is why kit-v1 showed the warnings.
+64-bit extension**, not an accidental dialect leak. The POSIX/MinGW
+`build_target.sh` already carries `-Wno-long-long`, but also suppresses
+`-Wno-pointer-sign`/`-Wno-implicit-function-declaration`; it is not the F2 app
+wrapper. The Windows `.bat` MinGW scripts carry neither suppression, which is
+why kit-v1 showed the long-long warnings there.
 
 ## F2 requirement (frozen in the I2 investigation doc)
 
-Adopt one documented warning policy: `-std=c89 -pedantic -Wall` plus the
-targeted `-Wno-long-long` extension flag, in every MinGW compile line. Do not
-add `-w`, `-Wno-everything`, or blanket suppression; other warning classes stay
-visible and are classified separately.
+Adopt the exact F2 wrapper line in the I2 investigation doc:
+`-std=c89 -O2 -pedantic -Wall -Wno-long-long ... -I.` with `-Wno-long-long` as the only
+sanctioned extension. Do not inherit `-Wno-pointer-sign`/
+`-Wno-implicit-function-declaration` from `build_target.sh`; do not add `-w`,
+`-Wno-everything`, or blanket suppression; other warning classes stay visible
+and are classified separately.

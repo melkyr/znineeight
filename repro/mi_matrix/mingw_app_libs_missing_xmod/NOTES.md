@@ -7,6 +7,9 @@ compiler's generic base libraries, not the app's real Windows DLL dependencies.
 - Seed: v160, `/tmp/p5m2_binding_std/zig1_5_clean`
 - Build host: `i686-w64-mingw32-gcc` (GCC 12-win32) on Linux
 - Dump-only Z98 fixture; not in `scripts/stdlib/expected_dirs.txt`
+- Host-corpus neutral: the shell/user32 arm is behind folded `@isWindows()`, so
+  the host classifier dump emits no `<shellapi.h>` (see `main.zig`)
+
 
 ## Dump and compile
 
@@ -27,21 +30,26 @@ is:
 gcc -m32 -nostdlib -Wl,-e,_mainCRTStartup ... -lgcc -lkernel32 -lwinmm
 ```
 
-Observed link failure (representative; 15 undefined symbols):
+Observed link failure: 15 undefined-reference lines, 11 unique symbols:
 
 ```text
 undefined reference to `_imp__Shell_NotifyIconA@8'
 undefined reference to `_imp__RegCreateKeyExA@36'
 undefined reference to `_imp__RegSetValueExA@24'
+undefined reference to `_imp__RegOpenKeyExA@20'
+undefined reference to `_imp__RegDeleteValueA@8'
+undefined reference to `_imp__RegCloseKey@4'
 undefined reference to `_imp__OpenClipboard@4'
+undefined reference to `_imp__EmptyClipboard@0'
 undefined reference to `_imp__SetClipboardData@8'
 undefined reference to `_imp__CloseClipboard@0'
+undefined reference to `_imp__ShellExecuteA@24'
 ```
 
 The same objects link when the app layer supplies the missing libraries:
 
-
 ```sh
+
 i686-w64-mingw32-gcc -m32 -nostdlib -Wl,-e,_mainCRTStartup \
   -o prog.exe *.o -lgcc -lkernel32 -lwinmm -luser32 -lshell32 -ladvapi32
 ```

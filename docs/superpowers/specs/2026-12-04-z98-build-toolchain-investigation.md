@@ -1,8 +1,10 @@
 # Z98 P5-M2 — Build and Runtime Toolchain Conformance (Investigation I2)
 
-Status: investigation complete. This document is the sole I2 output; it does
-not change product, stdlib, compiler, kit-generator, app, script, test, or seed
-code.
+Status: investigation complete. This document is the main I2 analysis output;
+the focused `repro/mi_matrix/mingw_*` NOTES files are companion evidence. It
+does not change product, stdlib, compiler, kit-generator, app, script, test, or
+seed code.
+
 
 Authority: `docs/superpowers/plans/2026-12-04-z98-p5-m2-bytes-in-out-plan.md`
 §"After operator tried M1/M2 apps" and §"Investigation Task I2".
@@ -24,15 +26,17 @@ Kit v1 `lin_bin/p5_m2_kit/` was generated at `bc870b0f` (git-ignored).
      (`z98drop/mingw_out/main_E62FAFF1.err`), and the real MinGW linker errors
      were lost to the console. F2 must separate and capture both streams.
   3. **`z98drop` MinGW runtime crash.** The reported `exception 05H` /
-     `EAX=0` / `0xAAAAAAAA` capture is a **stale/mismatched artifact**, not a
-     live app or generated-C defect. It reproduces under Wine from the stored
-     `prog.exe` and is an `int $0x5` trap in `fillRandom`; the stale objects
-     contain no CryptoAPI imports. Re-emitting the current `z98drop` with v160
-     reproduces the kit C byte-for-byte; compiling that C with the current
-     MinGW emits the real `CryptAcquireContextA`/`CryptGenRandom` imports; the
-     fresh CRT and no-CRT builds run under Wine into the resident loop. No
-     product fix is indicated; F2's regenerated kit and provenance rules make
-     the stale capture impossible to misread.
+     `EAX=0` / `0xAAAAAAAA` capture is a **stale/mismatched generated-C/stdlib
+     artifact set**, not a live app or current generated-C defect. It reproduces
+     under Wine from the stored `prog.exe` and is an `int $0x5` trap in
+     `fillRandom`; the stale objects contain no CryptoAPI imports. Re-emitting
+     the current `z98drop` with v160 reproduces the kit C byte-for-byte;
+     compiling that C with the current MinGW emits the real
+     `CryptAcquireContextA`/`CryptGenRandom` imports; the fresh CRT and no-CRT
+     builds run under Wine into the resident loop. No product fix is indicated;
+     F2's regenerated kit and provenance rules make the stale capture
+     impossible to misread.
+
   4. **C89 warnings.** `long long` is a required, deliberate 64-bit extension
      under the frozen 32-bit layout; it is the sanctioned extension. The other
      warning classes are pre-existing generated-C type/dialect findings and are
@@ -97,41 +101,46 @@ manifest; it is not currently documented in the kit.
 
 ## 4. What the compiler-generated scripts know and omit
 
-The generated link lines are feature-based, not app-based:
-
-- POSIX/MinGW `build_target.sh`: `-lgcc -lkernel32 -lwinmm`, plus `-lwsock32`
-  when the net prelude is emitted (`sf/src/c89_emit.zig:10513-10529`). It does
-  not add gfx/app libs.
-- MinGW CRT/no-CRT `.bat`: `-lkernel32 -lwinmm`, plus `-lwsock32` for net and
-  `-luser32 -lgdi32` when the ddraw include is present
+- POSIX/MinGW `build_target.sh` link: `-lgcc -lkernel32 -lwinmm`, plus
+  `-lwsock32` when the net prelude is emitted (`sf/src/c89_emit.zig:10513-10529`).
+  It does not add gfx/user32/gdi32/shell32/advapi32.
+- MinGW CRT/no-CRT `.bat` link: `-lkernel32 -lwinmm`, plus `-lwsock32` for net
+  and `-luser32 -lgdi32` when the ddraw include is present
   (`:10713-10741`). It does not add shell32/advapi32.
-- OWC CRT/no-CRT `.bat`: `kernel32,winmm` plus `wsock32` for net
+- OWC CRT/no-CRT `.bat` link: `kernel32,winmm` plus `wsock32` for net
   (`:10926-10929`, `:10892-10895`). It does **not** add gfx user32/gdi32, still
   less shell32/advapi32.
-- MSVC CRT/no-CRT `.bat` (`:10811-10818`) and the MinGW final-link line
-  (`:10734-10741`) add gfx user32/gdi32; OWC `.bat` and `build_target.sh` do
-  not. This inconsistency proves the in-script lib list is not a complete app
-  dependency model.
+- MSVC CRT/no-CRT `.bat` (`:10811-10818`) adds gfx user32/gdi32. Only the
+  MinGW `.bat` and MSVC `.bat` have the ddraw-based gfx hint; OWC `.bat` and
+  `build_target.sh` do not. This inconsistency proves the in-script lib list is
+  not a complete app dependency model.
 
+Observed consequences from fresh v160 emissions using the generated MinGW
+**no-CRT** `build_target.sh` (its link line is the POSIX/MinGW row above, not
+the `.bat` row):
 
-Observed consequences from kit v1 / fresh v160 emissions:
+| App | `build_target.sh mingw` rc | undefined-reference lines | unique symbols |
+|---|---:|---:|---:|
+| `z98time` | 0 | 0 | 0 |
+| `qrtool` | 1 | 104 | 51 |
+| `z98shot` | 1 | 26 | 21 |
+| `z98drop` | 1 | 45 | 33 |
+| `z98res` | 1 | 58 | 45 |
 
-- `z98drop` MinGW CRT links only because the CRT specs implicitly add
-  user32/advapi32/shell32. Its generated no-CRT link fails.
-- `z98shot` no-CRT fails on user32/gdi32/shell32/advapi32 (26 undefined
-  references).
-- `z98res` no-CRT fails on 58 undefined references across the same families.
-- `qrtool` no-CRT fails on 104 undefined references (gfx/user32/gdi32 plus
-  clipboard).
+- `z98drop` CRT `.bat` links only because the CRT specs implicitly add
+  user32/advapi32/shell32; its no-CRT path fails as above.
 - OWC `qrtool`/`z98shot`/`z98drop`/`z98res` generated links also omit
   user32/gdi32/shell32/advapi32; kit v1 only works because the wrappers relink
   with the app libs.
 
 Repro: `repro/mi_matrix/mingw_app_libs_missing_xmod/` (dump + `build_target.sh`
 failure + successful relink with the app libs). The C itself is valid; the
-missing policy is the defect.
+missing policy is the defect. The fixture is host-corpus neutral via folded
+`@isWindows()`: the host dump emits no `<shellapi.h>` and host gcc compiles it,
+while the `-osw` dump still reaches the Windows modules.
 
 ## 5. Build-ownership decision (frozen)
+
 
 **Rule: compiler scripts stay generic; the app/kit manifest is the sole
 authority for app-specific link libraries, subsystem, DirectX7 header
@@ -144,9 +153,19 @@ requirement, and output names.**
   remove them, but they are a lower bound, never the final app link. No
   compiler/stdlib/app source change is required for F2.
 - The kit generator owns a manifest entry per app. Minimum fields:
-  `entry`, `output` (per variant), `subsystem` (`nt`/`nt_win` or
-  `-mconsole`/`-mwindows`), `libs_owc`, `libs_mingw`, `needs_dx7`,
-  `variant` (`crt`/`nocrt`), `config_samples`, `gui_output` if any.
+  `entry`, `variants[]`, `needs_dx7`, `config_samples`. Each `variants[]` item
+  carries `{ toolchain (`owc`|`mingw`), crt (`crt`|`nocrt`), output,
+  subsystem (`nt`|`nt_win` for OWC; `console`|`windows` for MinGW),
+  libs }`. There is no singular app-level subsystem.
+- The verified default map is per variant:
+  - `z98time`/`z98shot`/`z98drop`: OWC console (`nt`) and MinGW console
+    (`-mconsole`).
+  - `qrtool`: OWC console `qrtool.exe` plus OWC GUI `qrtool_gui.exe`
+    (`nt_win`); MinGW console only (no `-mwindows` variant is generated).
+  - `z98res`: OWC GUI `z98res.exe` (`nt_win`); **MinGW console is
+    intentional** because the generated MinGW path has no windowed subsystem
+    variant and MinGW is a cross-check, not the Win98 tray gate.
+
 - Both toolchains final-link from the manifest. The existing OWC wrapper
   pattern (compile with the generated script, then relink from `*.obj`) is
   correct and extends to MinGW: call the generated MinGW script for compile,
@@ -157,9 +176,10 @@ requirement, and output names.**
 
 ## 6. `z98drop` MinGW runtime crash diagnosis
 
-**Classification: stale/mismatched build artifact. Not app logic, not current
-generated C, not startup/no-CRT, not the resident loop, not missing config,
-not a current MinGW ABI defect. It is not a warning and not an OWC failure.**
+**Classification: stale/mismatched generated-C/stdlib artifact set. Not app
+logic, not current generated C, not startup/no-CRT, not the resident loop, not
+missing config, not a current MinGW ABI defect. It is not a warning and not an
+OWC failure.**
 
 Evidence:
 
@@ -173,10 +193,12 @@ Evidence:
   `CryptAcquireContextA`/`CryptGenRandom`/`CryptReleaseContext`,
   `GetCurrentProcessId`, or `GlobalMemoryStatus`; it contains `int $0x5` traps
   in several modules. The stale binary imports USER32 + msvcrt but not
-  ADVAPI32/SHELL32 and carries an old MinGW libgcc SJLJ/EH marker. It was built
-  from a different/inconsistent artifact set than the current kit C.
+  ADVAPI32/SHELL32 and carries an older MinGW libgcc SJLJ/EH marker. It is a
+  different/inconsistent generated-C/stdlib artifact set than the current
+  v160 kit C, not evidence about that C.
 - Re-emitting current `z98drop` with v160 reproduces the kit C byte-for-byte
   (§2). Compiling that C with current MinGW produces a normal `fillRandom` with
+
   indirect calls through `__imp__CryptAcquireContextA@20`,
   `__imp__CryptGenRandom@12`, and `__imp__CryptReleaseContext@8`; no `int $0x5`.
 - Fresh builds (CRT and no-CRT with the missing app libs supplied) start under
@@ -272,9 +294,13 @@ Classifications:
 - **`-Wlong-long`: sanctioned 64-bit extension.** The frozen layout needs
   i64/u64/f64 = 8 bytes, align 8; C89 has no 64-bit type. The emitter uses
   `long long`/`unsigned long long` and `ULL` constants deliberately
-  (`zig_compat.h:29-32`). The existing `build_target.sh` already compiles with
-  `-Wno-long-long`; the Windows MinGW `.bat` does not, which is why kit v1
-  showed hundreds of diagnostics.
+  (`zig_compat.h:29-32`). The POSIX/MinGW `build_target.sh` already adds
+  `-Wno-long-long`, but it also adds `-Wno-pointer-sign
+  -Wno-implicit-function-declaration` (`sf/src/c89_emit.zig:10511`,
+  `:10515`); the Windows MinGW `.bat` adds neither. `build_target.sh` is not
+  the F2 app wrapper because its extra suppressions would hide classes this
+  investigation requires visible.
+
 - **`-Wunknown-pragmas`:** the MSVC `#pragma comment(lib,"wsock32.lib")` in the
   net prelude. Harmless on MinGW; the link manifest owns libs.
 - **`-Wattributes`:** the injected `Shell_NotifyIconA`/`gethostname`
@@ -296,13 +322,25 @@ Classifications:
   are outside F2 scope and must stay visible for a separate compiler-quality
   task.
 
-**Frozen warning policy:** all MinGW compile lines use
-`-std=c89 -pedantic -Wall -Wno-long-long`, with `-Wno-long-long` documented as
-the single sanctioned-extension allowance. No `-w`, no
-`-Wno-everything`, and no blanket suppression of the other classes. A warning
-gate (if added) compares the classified classes and fails on new classes; it
-must not turn the remaining classes into hidden output. F2 does not claim a
-warning-free build.
+**Frozen warning policy:** the F2 MinGW wrapper compile line is exactly
+
+```text
+gcc -m32 -mconsole -static-libgcc -std=c89 -O2 -pedantic -Wall -Wno-long-long \
+  -c -D_WIN32 -DZIG_WIN32 [-DZIG_NO_CRT] -DWINVER=0x0410 \
+  -D_WIN32_WINNT=0x0410 -D_CRT_SECURE_NO_WARNINGS \
+  -D_CRT_NONSTDC_NO_DEPRECATE -I. <file.c>
+```
+
+for CRT, with `-DZIG_NO_CRT` added for no-CRT. `-Wno-long-long` is the single
+sanctioned-extension allowance. The wrapper must **not** inherit
+`-Wno-pointer-sign` or `-Wno-implicit-function-declaration` from
+`build_target.sh`; it may call the generated `build_mingw_crt.bat`/
+`build_mingw_nocrt.bat` compile prefix (which lacks them) and then relink, or
+replicate the exact flag set above. No `-w`, no `-Wno-everything`, and no
+blanket suppression of the other classes. A warning gate (if added) compares
+the classified classes and fails on new classes; it must not turn the remaining
+classes into hidden output. F2 does not claim a warning-free build.
+
 
 ## 10. Other findings
 
@@ -334,16 +372,21 @@ warning-free build.
 
 ### 11.2 Manifest authority
 
-- Add one app manifest entry per app with: entry, output name(s), subsystem,
-  OWC and MinGW library lists, CRT/no-CRT variant, `needs_dx7`, config samples,
-  and any GUI variant.
+- Add one app manifest entry per app with: entry, a `variants[]` list, and
+  `needs_dx7`/config samples. Each variant carries toolchain (`owc`/`mingw`),
+  CRT/no-CRT, output name, subsystem for that toolchain/variant, and the
+  complete library set. There is no singular app-level `subsystem` field.
 - The manifest library lists are complete and authoritative, at least the
   values in §3. Generated script libs are a lower bound and are never trusted
   as the final link.
-- Both OWC and MinGW wrappers compile with the generated script (or the
+- Both OWC and MinGW wrappers compile with the generated script (or the exact
   generated compile flags) and then relink from all objects with the manifest
-  libs/subsystem/output name. A compile sentinel (`c_exit.o`/`c_exit.obj`)
-  distinguishes compile failure from link failure.
+  variant libs/subsystem/output name. A compile sentinel
+  (`c_exit.o`/`c_exit.obj`) distinguishes compile failure from link failure.
+- The verified defaults are the per-variant map in §5. In particular,
+  `z98res`'s OWC variant is `nt_win` GUI; its MinGW variant is intentionally
+  `-mconsole` because no MinGW GUI variant is generated and MinGW is the
+  cross-check path, not the Win98 tray gate.
 
 ### 11.3 Logs
 
@@ -366,19 +409,22 @@ dynamically).
   `listen`, creates `drop.state`, and enters the resident loop under Wine
   (CRT and the manifest-selected variant). Do not reuse the stale
   `mingw_out/prog.exe` as evidence.
-- The stale `int $0x5` capture is documented as stale-artifact provenance, not
-  a product defect. No chase of old-MinGW codegen is authorized.
+- The stale `int $0x5` capture is documented as stale
+  generated-C/stdlib-artifact provenance, not a product defect. Do not chase
+  old-toolchain artifacts.
 
 ### 11.6 Warning policy
 
-Implement §9: `-Wno-long-long` only, with a comment/README naming it the
-sanctioned 64-bit extension. Keep the other classes visible. Do not add
-blanket suppression. Do not claim warning-free.
+Implement §9 exactly: the frozen MinGW wrapper compile line with
+`-Wno-long-long` as the single sanctioned extension. Do not inherit
+`-Wno-pointer-sign`/`-Wno-implicit-function-declaration` from
+`build_target.sh`; keep the other classes visible. Do not add blanket
+suppression. Do not claim warning-free.
 
 ### 11.7 Done criteria
 
 1. Regenerated kit has a manifest-driven wrapper for every app and both
-   toolchains, with complete libs/subsystem/output.
+   toolchains, with complete per-variant libs/subsystem/output.
 2. Fresh no-CRT MinGW links succeed for `z98time`, `qrtool`, `z98shot`,
    `z98drop`, `z98res` (with their app libs), and OWC wrappers carry the same
    complete libs.
@@ -388,10 +434,12 @@ blanket suppression. Do not claim warning-free.
    when it is; console and GUI wrappers both build.
 5. Fresh `z98drop` runs to the resident loop under Wine in the selected
    variant; the stale crash is not reproduced from the regenerated kit.
-6. MinGW compile logs show only the documented `-Wno-long-long` allowance; all
-   other warning classes remain visible and recorded.
+6. MinGW compile logs use the frozen wrapper line: only `-Wno-long-long`;
+   `-Wno-pointer-sign` and `-Wno-implicit-function-declaration` are absent, so
+   all other warning classes remain visible and recorded.
 7. Operator OWC/Win98 hardware re-test remains the authority for OWC compile,
    link, and runtime behavior; F2 makes no hardware success claim.
+
 
 ## 12. Residual risks / concerns
 
