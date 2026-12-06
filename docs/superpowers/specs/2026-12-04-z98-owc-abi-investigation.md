@@ -678,4 +678,3 @@ convention-bearing site; the cdecl invariant is technically necessary for the
 observed cross-module callback failure; and the stdlib injections are the only
 prefix-form tokens in the kit. The unresolved items are explicitly hardware-only
 (§9.7), not code-scope ambiguity.
-
