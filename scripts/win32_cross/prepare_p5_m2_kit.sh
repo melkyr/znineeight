@@ -94,7 +94,7 @@ z98time|owc|nocrt|console|z98time.exe|nt|0|kernel32,clib3r,winmm,wsock32|build_o
 z98time|mingw|crt|console|z98time.exe|console|0|-lkernel32 -lwinmm -lwsock32|build_mingw_console_crt.sh
 z98time|mingw|nocrt|console|z98time.exe|console|0|-lgcc -lkernel32 -lwinmm -lwsock32|build_mingw_console_nocrt.sh
 z98time|msvc|crt|console|z98time.exe|console|0|kernel32.lib winmm.lib wsock32.lib|build_msvc_console_crt.bat
-z98time|msvc|nocrt|console|z98time.exe|console|0|kernel32.lib winmm.lib wsock32.lib libcmt.lib|build_msvc_console_nocrt.bat
+z98time|msvc|nocrt|console|z98time.exe|console|0|kernel32.lib winmm.lib wsock32.lib|build_msvc_console_nocrt.bat
 qrtool|owc|crt|console|qrtool.exe|nt|0|kernel32,winmm,user32,gdi32|build_owc_console_crt.bat
 qrtool|owc|nocrt|console|qrtool.exe|nt|0|kernel32,clib3r,winmm,user32,gdi32|build_owc_console_nocrt.bat
 qrtool|owc|crt|gui|qrtool_gui.exe|nt_win|1|kernel32,winmm,user32,gdi32|build_owc_gui_crt.bat
@@ -102,27 +102,27 @@ qrtool|owc|nocrt|gui|qrtool_gui.exe|nt_win|1|kernel32,clib3r,winmm,user32,gdi32|
 qrtool|mingw|crt|console|qrtool.exe|console|0|-lkernel32 -lwinmm -luser32 -lgdi32|build_mingw_console_crt.sh
 qrtool|mingw|nocrt|console|qrtool.exe|console|0|-lgcc -lkernel32 -lwinmm -luser32 -lgdi32|build_mingw_console_nocrt.sh
 qrtool|msvc|crt|console|qrtool.exe|console|0|kernel32.lib winmm.lib user32.lib gdi32.lib|build_msvc_console_crt.bat
-qrtool|msvc|nocrt|console|qrtool.exe|console|0|kernel32.lib winmm.lib user32.lib gdi32.lib libcmt.lib|build_msvc_console_nocrt.bat
+qrtool|msvc|nocrt|console|qrtool.exe|console|0|kernel32.lib winmm.lib user32.lib gdi32.lib|build_msvc_console_nocrt.bat
 qrtool|msvc|crt|gui|qrtool_gui.exe|windows|1|kernel32.lib winmm.lib user32.lib gdi32.lib|build_msvc_gui_crt.bat
-qrtool|msvc|nocrt|gui|qrtool_gui.exe|windows|1|kernel32.lib winmm.lib user32.lib gdi32.lib libcmt.lib|build_msvc_gui_nocrt.bat
+qrtool|msvc|nocrt|gui|qrtool_gui.exe|windows|1|kernel32.lib winmm.lib user32.lib gdi32.lib|build_msvc_gui_nocrt.bat
 z98shot|owc|crt|console|z98shot.exe|nt|0|kernel32,winmm,user32,gdi32,shell32,advapi32|build_owc_console_crt.bat
 z98shot|owc|nocrt|console|z98shot.exe|nt|0|kernel32,clib3r,winmm,user32,gdi32,shell32,advapi32|build_owc_console_nocrt.bat
 z98shot|mingw|crt|console|z98shot.exe|console|0|-lkernel32 -lwinmm -luser32 -lgdi32 -lshell32 -ladvapi32|build_mingw_console_crt.sh
 z98shot|mingw|nocrt|console|z98shot.exe|console|0|-lgcc -lkernel32 -lwinmm -luser32 -lgdi32 -lshell32 -ladvapi32|build_mingw_console_nocrt.sh
 z98shot|msvc|crt|console|z98shot.exe|console|0|kernel32.lib winmm.lib user32.lib gdi32.lib shell32.lib advapi32.lib|build_msvc_console_crt.bat
-z98shot|msvc|nocrt|console|z98shot.exe|console|0|kernel32.lib winmm.lib user32.lib gdi32.lib shell32.lib advapi32.lib libcmt.lib|build_msvc_console_nocrt.bat
+z98shot|msvc|nocrt|console|z98shot.exe|console|0|kernel32.lib winmm.lib user32.lib gdi32.lib shell32.lib advapi32.lib|build_msvc_console_nocrt.bat
 z98drop|owc|crt|console|z98drop.exe|nt|0|kernel32,winmm,wsock32,user32,shell32,advapi32|build_owc_console_crt.bat
 z98drop|owc|nocrt|console|z98drop.exe|nt|0|kernel32,clib3r,winmm,wsock32,user32,shell32,advapi32|build_owc_console_nocrt.bat
 z98drop|mingw|crt|console|z98drop.exe|console|0|-lkernel32 -lwinmm -lwsock32 -luser32 -lshell32 -ladvapi32|build_mingw_console_crt.sh
 z98drop|mingw|nocrt|console|z98drop.exe|console|0|-lgcc -lkernel32 -lwinmm -lwsock32 -luser32 -lshell32 -ladvapi32|build_mingw_console_nocrt.sh
 z98drop|msvc|crt|console|z98drop.exe|console|0|kernel32.lib winmm.lib wsock32.lib user32.lib shell32.lib advapi32.lib|build_msvc_console_crt.bat
-z98drop|msvc|nocrt|console|z98drop.exe|console|0|kernel32.lib winmm.lib wsock32.lib user32.lib shell32.lib advapi32.lib libcmt.lib|build_msvc_console_nocrt.bat
+z98drop|msvc|nocrt|console|z98drop.exe|console|0|kernel32.lib winmm.lib wsock32.lib user32.lib shell32.lib advapi32.lib|build_msvc_console_nocrt.bat
 z98res|owc|crt|gui|z98res.exe|nt_win|0|kernel32,winmm,user32,shell32,wsock32,advapi32,gdi32|build_owc_gui_crt.bat
 z98res|owc|nocrt|gui|z98res.exe|nt_win|0|kernel32,clib3r,winmm,user32,shell32,wsock32,advapi32,gdi32|build_owc_gui_nocrt.bat
 z98res|mingw|crt|console|z98res.exe|console|0|-lkernel32 -lwinmm -luser32 -lshell32 -lwsock32 -ladvapi32 -lgdi32|build_mingw_console_crt.sh
 z98res|mingw|nocrt|console|z98res.exe|console|0|-lgcc -lkernel32 -lwinmm -luser32 -lshell32 -lwsock32 -ladvapi32 -lgdi32|build_mingw_console_nocrt.sh
 z98res|msvc|crt|gui|z98res.exe|windows|0|kernel32.lib winmm.lib user32.lib shell32.lib wsock32.lib advapi32.lib gdi32.lib|build_msvc_gui_crt.bat
-z98res|msvc|nocrt|gui|z98res.exe|windows|0|kernel32.lib winmm.lib user32.lib shell32.lib wsock32.lib advapi32.lib gdi32.lib libcmt.lib|build_msvc_gui_nocrt.bat
+z98res|msvc|nocrt|gui|z98res.exe|windows|0|kernel32.lib winmm.lib user32.lib shell32.lib wsock32.lib advapi32.lib gdi32.lib|build_msvc_gui_nocrt.bat
 EOF
 }
 
@@ -133,6 +133,16 @@ find_app_entry() {
         z98shot) echo "examples/z98/z98shot/main.zig" ;;
         z98drop) echo "examples/z98/z98drop/main.zig" ;;
         z98res) echo "examples/z98/z98res/main.zig" ;;
+        *) fail "unknown app in manifest: $1" ;;
+    esac
+}
+
+find_app_config() {
+    case "$1" in
+        z98time) echo "z98time.ini.sample" ;;
+        z98drop) echo "resident.ini.sample" ;;
+        z98res) echo "resident.ini.sample" ;;
+        qrtool|z98shot) echo "" ;;
         *) fail "unknown app in manifest: $1" ;;
     esac
 }
@@ -183,16 +193,16 @@ done < "$APP_LIST"
 # ---- manifest file (authoritative for wrappers and verification) ----------
 {
     echo "# P5-M2 kit manifest (generated by scripts/win32_cross/prepare_p5_m2_kit.sh)."
-    echo "# app|entry|toolchain|crt|shape|output|subsystem|needs_dx7|libs|wrapper"
+    echo "# app|entry|config_samples|toolchain|crt|shape|output|subsystem|needs_dx7|libs|wrapper"
     while IFS='|' read -r app toolchain crt shape output subsystem needs_dx7 libs wrapper; do
         [ -n "$app" ] || continue
         entry="$(find_app_entry "$app")"
-        printf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n' \
-            "$app" "$entry" "$toolchain" "$crt" "$shape" "$output" \
-            "$subsystem" "$needs_dx7" "$libs" "$wrapper"
+        config="$(find_app_config "$app")"
+        printf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n' \
+            "$app" "$entry" "$config" "$toolchain" "$crt" "$shape" \
+            "$output" "$subsystem" "$needs_dx7" "$libs" "$wrapper"
     done < "$VARIANT_LIST"
 } > "$KIT/manifest.txt" || fail "write manifest.txt"
-
 # ---- DirectX7 preflight ---------------------------------------------------
 write_dx7_probe() {
     app="$1"
@@ -248,7 +258,8 @@ if exist msvc_dx7_ok del msvc_dx7_ok
 if exist p5_dx7_probe.obj del p5_dx7_probe.obj
 echo === qrtool DirectX7 header preflight (MSVC) === > %P5LOG%
 echo Checking ^<ddraw.h^> on the MSVC INCLUDE path... >> %P5LOG%
-cl /c /nologo /D_WIN32 /DZIG_WIN32 /DWINVER=0x0410 /D_WIN32_WINNT=0x0410 /I. p5_dx7_probe.c >> %P5LOG% 2>&1
+if "%CL_EXE%"=="" set CL_EXE=cl
+%CL_EXE% /c /nologo /D_WIN32 /DZIG_WIN32 /DWINVER=0x0410 /D_WIN32_WINNT=0x0410 /I. p5_dx7_probe.c >> %P5LOG% 2>&1
 if errorlevel 1 goto p5_dx7_fail
 if not exist p5_dx7_probe.obj goto p5_dx7_fail
 echo DirectX7 preflight OK: ^<ddraw.h^> compiled. >> %P5LOG%
@@ -482,18 +493,42 @@ write_msvc() {
     libs="$6"; wrapper="$7"; needs_dx7="$8"
     compile="build_target_${crt}.bat"
     if [ "$shape" = gui ]; then
-        entry="/ENTRY:mainCRTStartup"
         sysver="windows,4.0"
         sysdesc="GUI (/SUBSYSTEM:WINDOWS)"
     else
-        entry=""
         sysver="console,4.0"
         sysdesc="console (/SUBSYSTEM:CONSOLE)"
     fi
     if [ "$crt" = nocrt ]; then
         crt_note="no-CRT"
+        # Mirror build_target_nocrt.bat: no default libs, Z98's __stdcall
+        # mainCRTStartup is decorated as _mainCRTStartup@0. No libcmt.
+        linkopts="/NODEFAULTLIB /entry:_mainCRTStartup@0 "
+        retry=""
     else
         crt_note="CRT"
+        if [ "$shape" = gui ]; then
+            # M16 pattern: try _mainCRTStartup, then undecorated.
+            linkopts="/entry:_mainCRTStartup "
+            retry="/entry:mainCRTStartup "
+        else
+            linkopts=""
+            retry=""
+        fi
+    fi
+    if [ -n "$retry" ]; then
+        retry_block="if errorlevel 1 goto p5_retry
+if exist %OUT% goto p5_built
+:p5_retry
+echo First GUI link failed; retrying with undecorated mainCRTStartup... >> %LOG%
+if exist %OUT% del %OUT%
+if exist p5_msvc.rsp del p5_msvc.rsp
+echo /nologo /subsystem:$sysver /STACK:2097152 $retry /out:%OUT% > p5_msvc.rsp
+echo *.obj %LIBS% >> p5_msvc.rsp
+%LINK_EXE% @p5_msvc.rsp >> %LOG% 2>&1
+:p5_built"
+    else
+        retry_block=""
     fi
     if [ "$needs_dx7" = 1 ]; then
         preflight="if exist msvc_dx7_ok del msvc_dx7_ok
@@ -509,6 +544,7 @@ REM Generated by scripts/win32_cross/prepare_p5_m2_kit.sh from manifest.txt.
 REM PREREQ: fresh window + VCVARS32.BAT first; not with the Watcom env.
 REM Compile: generated $compile. Final link: manifest .lib set.
 REM Manifest libs: $libs
+REM no-CRT variants: no default libs + decorated Z98 entry; no libcmt.
 REM Log: msvc_build.log (stdout+stderr). Use an NT/2000+ cmd.exe or MSVC CI;
 REM a Win9x command.com capture is not MSVC evidence.
 set OUT=$output
@@ -526,13 +562,15 @@ echo Compiling with generated $compile... >> %LOG%
 call $compile >> %LOG% 2>&1
 if exist 00.txt type 00.txt >> %LOG%
 if not exist c_exit.obj goto p5_nocompile
+if "%LINK_EXE%"=="" set LINK_EXE=link
 if exist %OUT% del %OUT%
 if exist prog.exe del prog.exe
 echo Linking $sysdesc %OUT%... >> %LOG%
 if exist p5_msvc.rsp del p5_msvc.rsp
-echo /nologo /subsystem:$sysver /STACK:2097152 $entry /out:%OUT% > p5_msvc.rsp
+echo /nologo /subsystem:$sysver /STACK:2097152 $linkopts /out:%OUT% > p5_msvc.rsp
 echo *.obj %LIBS% >> p5_msvc.rsp
-link @p5_msvc.rsp >> %LOG% 2>&1
+%LINK_EXE% @p5_msvc.rsp >> %LOG% 2>&1
+$retry_block
 if errorlevel 1 goto p5_linkfail
 if not exist %OUT% goto p5_linkfail
 echo Built: %OUT%
@@ -587,15 +625,16 @@ echo "ok   - $VARIANT_COUNT manifest wrappers written"
 # ---- log separation helper -------------------------------------------------
 cat > "$KIT/check_logs.sh" <<'EOF'
 #!/bin/sh
-# check_logs.sh - reject cross-toolchain log contamination in this kit.
-# OWC owns owc_00.txt + owc_<tu>.err; MinGW owns mingw_build.log; MSVC owns
-# msvc_build.log. A failed build must leave non-empty evidence.
+# check_logs.sh - reject missing, empty, or cross-toolchain logs in this kit.
+# usage: check_logs.sh [owc] [mingw] [msvc]
+# With no args all three toolchains are expected. A toolchain is expected in
+# every app directory that has a wrapper for it; its main log must exist and be
+# non-empty. Per-TU OWC .err files and preflight logs are checked when present.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 cd "$here" || exit 1
 rc=0
 err() { echo "LOG CHECK FAIL: $*"; rc=1; }
-needfile() { [ -f "$1" ] || return 0; [ -s "$1" ] || err "$1 is empty"; }
 bad() {
     f=$1; pat=$2; what=$3
     [ -f "$f" ] || return 0
@@ -603,26 +642,81 @@ bad() {
         err "$f contains $what"
     fi
 }
-for f in */owc_00.txt; do
-    needfile "$f"
-    bad "$f" 'undefined reference|gcc:|error:' 'gcc diagnostics'
-    bad "$f" 'error C[0-9][0-9][0-9][0-9]|fatal error C[0-9][0-9][0-9][0-9]' 'MSVC diagnostics'
-done
-for f in */owc_*.err */owc_preflight_dx7.log; do
-    [ -e "$f" ] || continue
-    bad "$f" 'undefined reference|gcc:|error:' 'gcc diagnostics'
-    bad "$f" 'error C[0-9][0-9][0-9][0-9]|fatal error C[0-9][0-9][0-9][0-9]' 'MSVC diagnostics'
-done
-for f in */mingw_build.log; do
-    needfile "$f"
-    bad "$f" 'Error! E[0-9][0-9][0-9][0-9]|Warning! W[0-9][0-9][0-9][0-9]|Note! I[0-9][0-9][0-9][0-9]' 'OpenWatcom diagnostics'
-    bad "$f" 'error C[0-9][0-9][0-9][0-9]|fatal error C[0-9][0-9][0-9][0-9]' 'MSVC diagnostics'
-done
-for f in */msvc_build.log */msvc_preflight_dx7.log; do
-    [ -e "$f" ] || continue
-    needfile "$f"
-    bad "$f" 'Error! E[0-9][0-9][0-9][0-9]|Warning! W[0-9][0-9][0-9][0-9]|Note! I[0-9][0-9][0-9][0-9]' 'OpenWatcom diagnostics'
-    bad "$f" 'undefined reference|gcc:|error:' 'gcc diagnostics'
+require() {
+    f=$1
+    if [ ! -f "$f" ]; then
+        err "missing expected log: $f"
+        return 1
+    fi
+    [ -s "$f" ] || err "empty log: $f"
+}
+has_wrap() {
+    d=$1; shift
+    for w in "$@"; do
+        [ -e "$w" ] && return 0
+    done
+    return 1
+}
+check_owc() {
+    for d in */; do
+        d=${d%/}; case "$d" in .*|'') continue ;; esac
+        has_wrap "$d" "$d"/build_owc_console_*.bat \
+            "$d"/build_owc_gui_*.bat || continue
+        if require "$d/owc_00.txt"; then
+            bad "$d/owc_00.txt" 'undefined reference|gcc:|error:' 'gcc diagnostics'
+            bad "$d/owc_00.txt" 'error C[0-9][0-9][0-9][0-9]|fatal error C[0-9][0-9][0-9][0-9]' 'MSVC diagnostics'
+        fi
+        for f in "$d"/owc_*.err; do
+            [ -e "$f" ] || continue
+            [ -s "$f" ] || err "empty log: $f"
+            bad "$f" 'undefined reference|gcc:|error:' 'gcc diagnostics'
+            bad "$f" 'error C[0-9][0-9][0-9][0-9]|fatal error C[0-9][0-9][0-9][0-9]' 'MSVC diagnostics'
+        done
+        f="$d/owc_preflight_dx7.log"
+        if [ -f "$f" ]; then
+            require "$f"
+            bad "$f" 'undefined reference|gcc:|error:' 'gcc diagnostics'
+            bad "$f" 'error C[0-9][0-9][0-9][0-9]|fatal error C[0-9][0-9][0-9][0-9]' 'MSVC diagnostics'
+        fi
+    done
+}
+check_mingw() {
+    for d in */; do
+        d=${d%/}; case "$d" in .*|'') continue ;; esac
+        has_wrap "$d" "$d"/build_mingw_console_*.sh || continue
+        if require "$d/mingw_build.log"; then
+            bad "$d/mingw_build.log" 'Error! E[0-9][0-9][0-9][0-9]|Warning! W[0-9][0-9][0-9][0-9]|Note! I[0-9][0-9][0-9][0-9]' 'OpenWatcom diagnostics'
+            bad "$d/mingw_build.log" 'error C[0-9][0-9][0-9][0-9]|fatal error C[0-9][0-9][0-9][0-9]' 'MSVC diagnostics'
+        fi
+    done
+}
+check_msvc() {
+    for d in */; do
+        d=${d%/}; case "$d" in .*|'') continue ;; esac
+        has_wrap "$d" "$d"/build_msvc_console_*.bat \
+            "$d"/build_msvc_gui_*.bat || continue
+        if require "$d/msvc_build.log"; then
+            bad "$d/msvc_build.log" 'Error! E[0-9][0-9][0-9][0-9]|Warning! W[0-9][0-9][0-9][0-9]|Note! I[0-9][0-9][0-9][0-9]' 'OpenWatcom diagnostics'
+            bad "$d/msvc_build.log" 'undefined reference|gcc:|error:' 'gcc diagnostics'
+        fi
+        f="$d/msvc_preflight_dx7.log"
+        if [ -f "$f" ]; then
+            require "$f"
+            bad "$f" 'Error! E[0-9][0-9][0-9][0-9]|Warning! W[0-9][0-9][0-9][0-9]|Note! I[0-9][0-9][0-9][0-9]' 'OpenWatcom diagnostics'
+            bad "$f" 'undefined reference|gcc:|error:' 'gcc diagnostics'
+        fi
+    done
+}
+if [ "$#" -eq 0 ]; then
+    set -- owc mingw msvc
+fi
+for t in "$@"; do
+    case "$t" in
+        owc) check_owc ;;
+        mingw) check_mingw ;;
+        msvc) check_msvc ;;
+        *) err "unknown toolchain: $t" ;;
+    esac
 done
 if [ "$rc" -eq 0 ]; then
     echo "LOG CHECK OK"
@@ -746,9 +840,12 @@ Logs
   * MinGW:  mingw_build.log (both streams; POSIX/Wine/MSYS harness only).
   * MSVC:   msvc_build.log (both streams on a stderr-capable cmd.exe).
   * Each wrapper clears only its own log names at start. check_logs.sh rejects
-    cross-toolchain diagnostics (OWC Error!/Warning!/Note!, gcc undefined
-    reference/error:, MSVC error C####). Win9x command.com is not MinGW or MSVC
-    evidence.
+    missing/empty logs and cross-toolchain diagnostics (OWC Error!/Warning!/
+    Note!, gcc undefined reference/error:, MSVC error C####). Win9x command.com
+    is not MinGW or MSVC evidence. Run `sh check_logs.sh mingw` after a MinGW
+    pass, `sh check_logs.sh owc` after OWC, `sh check_logs.sh msvc` after MSVC,
+    or no args to require all three.
+
 
 Sample configs
 --------------
@@ -897,7 +994,32 @@ variant_check() {
                 || fail "$app $wrapper subsystem"
             grep -F -e "set LIBS=$libs" "$f" >/dev/null \
                 || fail "$app $wrapper libs"
+            grep -F -e 'if "%LINK_EXE%"=="" set LINK_EXE=link' "$f" >/dev/null \
+                || fail "$app $wrapper missing LINK_EXE fallback"
+            grep -F -e '%LINK_EXE% @p5_msvc.rsp' "$f" >/dev/null \
+                || fail "$app $wrapper missing LINK_EXE relink"
+            if grep -F -e "set LIBS=" "$f" | grep -F -e "libcmt" >/dev/null; then
+                fail "$app $wrapper links libcmt"
+            fi
+            if [ "$crt" = nocrt ]; then
+                grep -F -e "/NODEFAULTLIB" "$f" >/dev/null \
+                    || fail "$app $wrapper missing /NODEFAULTLIB"
+                grep -F -e "/entry:_mainCRTStartup@0" "$f" >/dev/null \
+                    || fail "$app $wrapper missing decorated no-CRT entry"
+            else
+                if [ "$shape" = gui ]; then
+                    grep -F -e "/entry:_mainCRTStartup " "$f" >/dev/null \
+                        || fail "$app $wrapper missing GUI CRT entry"
+                    grep -F -e "/entry:mainCRTStartup " "$f" >/dev/null \
+                        || fail "$app $wrapper missing GUI CRT entry retry"
+                else
+                    if grep -F -e "/entry:" "$f" >/dev/null; then
+                        fail "$app $wrapper console CRT has an explicit entry"
+                    fi
+                fi
+            fi
             ;;
+
     esac
     if [ "$needs_dx7" = 1 ]; then
         case "$toolchain" in
