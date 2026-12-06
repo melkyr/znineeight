@@ -8,7 +8,7 @@
 // target-neutral prelude provides the Win32 base prototypes on Windows and
 // expands to nothing extra on POSIX.
 
-@cInclude("<std_os_prelude.h>\nstruct _NOTIFYICONDATAA;\nZ98_STDCALL int Shell_NotifyIconA(unsigned long, struct _NOTIFYICONDATAA*);");
+@cInclude("<std_os_prelude.h>\nstruct _NOTIFYICONDATAA;\nint Z98_STDCALL Shell_NotifyIconA(unsigned long, struct _NOTIFYICONDATAA*);");
 
 // win32 (shell32): tray icon add/modify/delete. The C prototype is the injected
 // type-compatible shellapi shape above.

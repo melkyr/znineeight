@@ -2031,6 +2031,16 @@ fn emitCallConv(emitter: *C89Emitter, call_conv: u8) void {
     }
 }
 
+fn emitDeclCallConv(emitter: *C89Emitter, call_conv: u8) void {
+    if (call_conv == @intCast(u8, 1)) {
+        var cc: []const u8 = "Z98_STDCALL ";
+        bufferedWriterWrite(&emitter.writer, cc);
+    } else {
+        var cc: []const u8 = "Z98_CDECL ";
+        bufferedWriterWrite(&emitter.writer, cc);
+    }
+}
+
 // P6: the emit-time `findCalleeFnTypeId` registry scan is DELETED — the callee
 // fn type id is a lowering-recorded fact on `CallDirectData`/`TailCallData`
 // (`fn_type_id`; recorded by `lower.zig` `lowerCalleeFnTypeId`, the same
@@ -2292,7 +2302,7 @@ pub fn emitFunctionSignature(emitter: *C89Emitter, lir_fn: *LirFunction) void {
     var sp: []const u8 = " ";
     bufferedWriterWrite(&emitter.writer, sp);
 
-    emitCallConv(emitter, lir_fn.call_conv);
+    emitDeclCallConv(emitter, lir_fn.call_conv);
 
     bufferedWriterWrite(&emitter.writer, fn_name);
 
@@ -2334,7 +2344,7 @@ fn emitFunctionForwardDecl(emitter: *C89Emitter, lir_fn: LirFunction) void {
     }
     var sp: []const u8 = " ";
     bufferedWriterWrite(&emitter.writer, sp);
-    emitCallConv(emitter, lir_fn.call_conv);
+    emitDeclCallConv(emitter, lir_fn.call_conv);
     var fn_mid = nm_mod.nameManglerMangle(emitter.mangler, lir_fn.name_id, @intCast(u8, 0), lir_fn.module_id);
     var fn_name = interner_mod.stringInternerGet(emitter.interner, fn_mid);
     if (lir_fn.is_extern != @intCast(u8, 0)) {
@@ -2378,6 +2388,7 @@ fn emitFunctionForwardDecl(emitter: *C89Emitter, lir_fn: LirFunction) void {
 // platform headers (std_os_prelude.h / net_prelude.h / <stdio.h> etc.), exactly
 // as the preludes document.
 fn emitExternDeclFor(emitter: *C89Emitter, name_id: u32, return_type: u32, call_conv: u8) void {
+    if (funcRefHasExternDefinition(emitter, name_id)) return;
     var ret_c = getCTypeName(emitter.registry, emitter.mangler, return_type);
     if (return_type < @intCast(u32, emitter.registry.types_len)) {
         var ret_ty = emitter.registry.types_items[@intCast(usize, return_type)];

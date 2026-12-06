@@ -10,7 +10,7 @@
 // both preludes into the self-contained dump.
 @cInclude("<net_prelude.h>");
 @cInclude("<std_os_prelude.h>");
-@cInclude("<std_os_prelude.h>\n#ifdef _WIN32\nZ98_STDCALL int gethostname(char*, int);\n#else\nint gethostname(char*, int);\n#endif");
+@cInclude("<std_os_prelude.h>\n#ifdef _WIN32\nint Z98_STDCALL gethostname(char*, int);\n#else\nint gethostname(char*, int);\n#endif");
 
 pub const fd_set = struct {
     // Opaque fd_set blob (Windows 260B / Linux 128B layouts covered by 512B).

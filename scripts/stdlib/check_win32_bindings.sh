@@ -302,10 +302,14 @@ for name in $names; do
 done
 
 # --- Check 4: §5.1 injection drift -----------------------------------------
-INJECTION_LITERAL='<std_os_prelude.h>\nstruct _NOTIFYICONDATAA;\nZ98_STDCALL int Shell_NotifyIconA(unsigned long, struct _NOTIFYICONDATAA*);'
+INJECTION_LITERAL='<std_os_prelude.h>\nstruct _NOTIFYICONDATAA;\nint Z98_STDCALL Shell_NotifyIconA(unsigned long, struct _NOTIFYICONDATAA*);'
+GETHOSTNAME_LITERAL='<std_os_prelude.h>\n#ifdef _WIN32\nint Z98_STDCALL gethostname(char*, int);\n#else\nint gethostname(char*, int);\n#endif'
 INJECTION="@cInclude(\"$INJECTION_LITERAL\");"
 grep -Fxq "$INJECTION" "$SRC/$WIN32_SHELL_FILE" \
   || fail "§5.1 Shell_NotifyIconA injection drifted from the frozen form"
+GETHOSTNAME_INJECTION="@cInclude(\"$GETHOSTNAME_LITERAL\");"
+grep -Fxq "$GETHOSTNAME_INJECTION" "$SRC/std_net.zig" \
+  || fail "std_net gethostname injection drifted from the frozen form"
 
 # Collect every @cInclude occurrence, joined across lines so a wrapped call or
 # `const _ = @cInclude(...)` cannot hide. Line comments are stripped first.
@@ -325,7 +329,7 @@ for f in "$SRC"/std*.zig; do
     lit="${BASH_REMATCH[1]}"
     if [[ "$lit" =~ $PLAIN_HEADER_RE ]]; then continue; fi
     if [ "$base" = "$WIN32_SHELL_FILE" ] && [ "$lit" = "$INJECTION_LITERAL" ]; then continue; fi
-    if [ "$base" = "std_net.zig" ] && [[ "$lit" == *gethostname* ]]; then continue; fi
+    if [ "$base" = "std_net.zig" ] && [ "$lit" = "$GETHOSTNAME_LITERAL" ]; then continue; fi
     fail "new hand-written C prototype in $base: $incl"
   done < <(include_matches "$f")
 done
