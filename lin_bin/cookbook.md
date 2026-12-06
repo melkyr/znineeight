@@ -247,9 +247,10 @@ z98drop: listening on port 8080
 z98drop: connection accepted (1/4)
 z98drop: upload request (1234 bytes)
 z98drop: receiving file "HELLO.TXT"
-z98drop: saved "HELLO.TXT" (12 bytes)
+z98drop: saved "HELLO.TXT" (12 bytes), 12 KB/s
 ```
-The same status lines are written to `drop.log`.
+The same status lines are written to `drop.log`. The `saved` line ends with the
+achieved receive speed in KB/s; a zero-byte file reports `0 KB/s`.
 
 Check it is running:
 ```bat

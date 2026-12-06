@@ -338,10 +338,10 @@ expect_re "$CASE/run.log" '^z98drop: upload request \([0-9]+ bytes\)$' \
     "console: upload request (<Content-Length> bytes)"
 expect_fixed "$CASE/run.log" 'z98drop: receiving file "HELLO.TXT"' \
     "console: receiving file HELLO.TXT"
-expect_fixed "$CASE/run.log" "z98drop: saved \"HELLO.TXT\" ($UP_BYTES bytes)" \
-    "console: saved HELLO.TXT ($UP_BYTES bytes)"
-expect_fixed "$CASE/drop.log" "z98drop: saved \"HELLO.TXT\" ($UP_BYTES bytes)" \
-    "drop.log mirrors: saved HELLO.TXT ($UP_BYTES bytes)"
+expect_re "$CASE/run.log" "^z98drop: saved \"HELLO.TXT\" \\($UP_BYTES bytes\\), [0-9]+ KB/s\$" \
+    "console: saved HELLO.TXT ($UP_BYTES bytes), <N> KB/s"
+expect_re "$CASE/drop.log" "^z98drop: saved \"HELLO.TXT\" \\($UP_BYTES bytes\\), [0-9]+ KB/s\$" \
+    "drop.log mirrors: saved HELLO.TXT ($UP_BYTES bytes), <N> KB/s"
 
 
 # --- Outbox list/download --------------------------------------------------
