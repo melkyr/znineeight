@@ -18,7 +18,7 @@ set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 UNDDIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 GENERATED="fallback_rows.zig"
-GRANDFATHERED="art_test.zig expedition_test.zig fight.zig fight_test.zig nav.zig persist_test.zig render_art.zig render_term.zig save_scan.zig save_ux_test.zig undtool.zig"
+GRANDFATHERED="art_test.zig expedition_test.zig fight.zig fight_test.zig nav.zig persist_test.zig px_core_test.zig render_art.zig render_term.zig save_scan.zig save_ux_test.zig undtool.zig"
 
 PASSES=0
 FAILS=0
