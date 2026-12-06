@@ -23,12 +23,13 @@ set -euo pipefail
 #      `--dump-c89` md5s match the authoritative 8-pin table. D22/F6 added
 #      the explicit Z98_CDECL token on bare fn-pointer typedefs (seed v151
 #      re-baseline); P5-M2 F1 adds Z98_CDECL to default-cdecl definitions and
-#      forward declarations, so all eight pins were re-baselined again for F1;
-#      no other emitted bytes moved):
-#        mud  abddf9da1e457f611b1cf140bad054d2 / 8eba2111f8f9c702f23fd92aaabc5a26
-#        gol  89a13eebec83ce3e5aed8efdb769fee1 / 04271eb840a1921c670826ceb640af3c
-#        lisp b3fd6ab2ad81ce2f1862531af5a64b72 / 3fbab6b70cb577d698ea41da45333ef1
-#        json b5a03608b5caf6cfa4dc9107c4cf849a / 15789074c1683e173808091da79c552c
+#      forward declarations and freezes the two postfix stdlib injections, so
+#      all eight pins were re-baselined again for F1 (no other emitted bytes
+#      moved):
+#        mud  49ec25972e7a90970458f51c09399ec1 / 14220195790eb1d9b54eb696c86f023e
+#        gol  2986d99385165e9a7a7f8a2aaff47509 / a6796b21a5d65aa9c13c04df28f84f00
+#        lisp e126e109d821d76edda060571d55e607 / fa603923b4e01a6c4721eb6755cd3d1c
+#        json 421e3e366ccdf7de94a2b1031e58044b / 8b03b9ed6aa4be6c50e730fc4407bc34
 #      (left = `-fsafe`, right = `-ffast`);
 #   6. a generated 120-term RUNTIME-VALUED (not literal-folded) left-deep `+`
 #      chain compiles rc=0 under `ulimit -s 1024` (Task 2 trampoline) and its
@@ -331,13 +332,13 @@ pin_check() {
 
 if [ "$seed_ok" -eq 1 ]; then
     pin_check "examples/z98/mud_server/main.zig" \
-        "abddf9da1e457f611b1cf140bad054d2" "8eba2111f8f9c702f23fd92aaabc5a26" mud_server
+        "49ec25972e7a90970458f51c09399ec1" "14220195790eb1d9b54eb696c86f023e" mud_server
     pin_check "examples/z98/game_of_life/main.zig" \
-        "89a13eebec83ce3e5aed8efdb769fee1" "04271eb840a1921c670826ceb640af3c" game_of_life
+        "2986d99385165e9a7a7f8a2aaff47509" "a6796b21a5d65aa9c13c04df28f84f00" game_of_life
     pin_check "examples/z98/lisp_interpreter_curr/main.zig" \
-        "b3fd6ab2ad81ce2f1862531af5a64b72" "3fbab6b70cb577d698ea41da45333ef1" lisp_interpreter_curr
+        "e126e109d821d76edda060571d55e607" "fa603923b4e01a6c4721eb6755cd3d1c" lisp_interpreter_curr
     pin_check "examples/z98/json_parser/main.zig" \
-        "b5a03608b5caf6cfa4dc9107c4cf849a" "15789074c1683e173808091da79c552c" json_parser
+        "421e3e366ccdf7de94a2b1031e58044b" "8b03b9ed6aa4be6c50e730fc4407bc34" json_parser
 fi
 
 # ---- 6. 120-term runtime-valued left-deep `+` chain (Task 2 RED->GREEN) ----

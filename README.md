@@ -341,17 +341,17 @@ safe/fast table is in `docs/sf/QUICK_REF.md`):
 
 | Program | md5 (default `-fsafe`) |
 |---|---|
-| `examples/z98/game_of_life/main.zig` | `89a13eebec83ce3e5aed8efdb769fee1` |
-| `examples/z98/lisp_interpreter_curr/main.zig` | `b3fd6ab2ad81ce2f1862531af5a64b72` |
-| `examples/z98/json_parser/main.zig` | `b5a03608b5caf6cfa4dc9107c4cf849a` |
-| `examples/z98/mud_server/main.zig` | `abddf9da1e457f611b1cf140bad054d2` |
+| `examples/z98/game_of_life/main.zig` | `2986d99385165e9a7a7f8a2aaff47509` |
+| `examples/z98/lisp_interpreter_curr/main.zig` | `e126e109d821d76edda060571d55e607` |
+| `examples/z98/json_parser/main.zig` | `421e3e366ccdf7de94a2b1031e58044b` |
+| `examples/z98/mud_server/main.zig` | `49ec25972e7a90970458f51c09399ec1` |
 
 These four hashes moved at v154 when F6/D22 added the explicit `Z98_CDECL`
 token to every bare function-pointer typedef, and again at v161 when P5-M2 F1
-added `Z98_CDECL` to default-cdecl definitions and forward declarations.
-Deleting those added tokens recovers the prior dumps exactly; no other
+added `Z98_CDECL` to default-cdecl definitions and forward declarations and
+froze the two postfix stdlib injection spellings in the seed `lib/`. No other
 emission moved. The full 8-pin safe/fast table in `docs/sf/QUICK_REF.md` moved
-by the same tokens.
+by the same changes.
 Analyzer
 warnings remain on stderr and do not contaminate the stdout hash; the
 runtime goldens remain byte-identical. Corpus/golden

@@ -535,19 +535,19 @@ This is the command that reproduces the 8-pin table below (the retired
 
 **8-pin table (current; seed v161 rotation, P5-M2 F1).** The v161 rotation moves
 all eight pins by the `Z98_CDECL` token added to default-cdecl definitions and
-forward declarations. They first moved at v154 when F6/D22 added the explicit
-`Z98_CDECL` token to bare function-pointer typedefs; deleting the F6 and F1
-tokens recovers the pre-F6 dump byte-for-byte. Measured with the seed-built
+forward declarations plus the two frozen postfix stdlib injection spellings in
+the seed `lib/`. They first moved at v154 when F6/D22 added the explicit
+`Z98_CDECL` token to bare function-pointer typedefs. Measured with the seed-built
 compiler from the repo root with relative entry paths:
 `<seed-built zig1_5_clean> <mode> --dump-c89 <ENTRY> | md5sum`. Pin values are
 **compiler-build dependent**; compare only same-build runs.
 
 | Entry Path | `-fsafe` md5 (authoritative) | `-ffast` md5 |
 |---|---|---|
-| `examples/z98/mud_server/main.zig` | `abddf9da1e457f611b1cf140bad054d2` | `8eba2111f8f9c702f23fd92aaabc5a26` |
-| `examples/z98/game_of_life/main.zig` | `89a13eebec83ce3e5aed8efdb769fee1` | `04271eb840a1921c670826ceb640af3c` |
-| `examples/z98/lisp_interpreter_curr/main.zig` | `b3fd6ab2ad81ce2f1862531af5a64b72` | `3fbab6b70cb577d698ea41da45333ef1` |
-| `examples/z98/json_parser/main.zig` | `b5a03608b5caf6cfa4dc9107c4cf849a` | `15789074c1683e173808091da79c552c` |
+| `examples/z98/mud_server/main.zig` | `49ec25972e7a90970458f51c09399ec1` | `14220195790eb1d9b54eb696c86f023e` |
+| `examples/z98/game_of_life/main.zig` | `2986d99385165e9a7a7f8a2aaff47509` | `a6796b21a5d65aa9c13c04df28f84f00` |
+| `examples/z98/lisp_interpreter_curr/main.zig` | `e126e109d821d76edda060571d55e607` | `fa603923b4e01a6c4721eb6755cd3d1c` |
+| `examples/z98/json_parser/main.zig` | `421e3e366ccdf7de94a2b1031e58044b` | `8b03b9ed6aa4be6c50e730fc4407bc34` |
 
 - Self-consistency gate: compare current zig1 `--dump-c89` against a pre-captured reference .c file. If the reference .c is outdated (intentional baseline change), re-capture via `cp /tmp/new.c /tmp/ref.c`. Never compare against parent-zig1 output directly — parent builds may fail silently.
 - Do **NOT** compare `zig1 --dump-c89` output against `zig0`'s C output. `zig0` emits a legacy bootstrap format that is byte-level incompatible with zig1.
