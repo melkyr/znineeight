@@ -10,8 +10,9 @@ Worktree `/workspace/znineeight`, branch `zig1_start`, base HEAD `bc870b0f`.
 ## 1. Verdict summary
 
 - **GO for F1**, under the frozen contract in §10. Both observed OWC failure
-  classes are confirmed from the kit-v1 logs and from minimal `-osw` repros.
-- The two classes have **different roots**:
+  classes are confirmed from the kit-v1 logs and from minimal `-osw` repros, and
+  the review-1 C1 regression is reproduced and resolved inside F1.
+- The observed classes have **different roots**:
   1. **Hand-written injection spelling.** The two stdlib `@cInclude`
      injections write the convention as a *prefix* (`Z98_STDCALL int ...`).
      OWC 1.9 requires the convention *after* the return type
@@ -23,11 +24,18 @@ Worktree `/workspace/znineeight`, branch `zig1_start`, base HEAD `bc870b0f`.
      default convention is `__watcall`, so those definitions are not cdecl and
      cannot be assigned to a `Z98_CDECL` function-pointer consumer
      (`E1010 Type mismatch`).
+  3. **C1 (review 1) — old-style declaration vs Z98-owned extern definition.**
+     `emitExternDeclFor` also fires for `extern "c"` *definitions* in a
+     no-`@cInclude` closure, emitting a bare `<ret> zz();` (no `extern`
+     keyword). Once F1 makes the definition/forward declaration `Z98_CDECL`,
+     that stale line would be a conflicting convention on OWC. F1 resolves C1
+     by **skipping** the old-style declaration whenever the symbol has a Z98
+     extern definition in the compilation (slot `is_extern & 2` signal; §5.3).
 - The cdecl invariant is: **always emit `Z98_CDECL` on default-cdecl Z98
   function definitions and their forward declarations**, not only when used as
-  function values. §6 states why. This deliberately does **not** extend to the
-  header-less old-style `extern` declarations emitted for PAL/libc call
-  targets; those bind a foreign ABI and must remain convention-tokenless (§5.3).
+  function values. §6 states why. The header-less old-style declaration is
+  **skipped for Z98-owned extern definitions** and stays convention-tokenless
+  for foreign-only PAL/libc call targets (§5.3, C1).
 - Gate design and F1 contract are frozen in §§9-10. OWC 1.9/Win98 remains the
   only authority for actual wcc386 acceptance and runtime calling-convention
   behavior; MinGW/Wine cannot authorize either class (§9.7).
@@ -82,6 +90,24 @@ main_E62FAFF1.c(184): Note! I2004: target conversion type is
 The `I2004` target `(__cdecl *)` is the D22/F6 function-pointer typedef in
 `zig_special_types.h`; the `I2003` source is the bare definition, which OWC
 defaults to `__watcall`.
+
+C1 (review 1) is a latent regression that kit v1 cannot show yet because F1 has
+not landed. Reproduced on v160 from
+`repro/mi_matrix/owc_extern_def_selfdecl_xmod` and `owc_extern_def_cross_xmod`
+(a Z98 `extern "c"` definition called without imports / across a module):
+
+```c
+/* self: main_*.c */
+int zz();                 /* emitExternDeclFor: bare, no `extern`, no conv  */
+int zz(int x) { ... }     /* emitFunctionSignature: definition              */
+/* cross: main_*.c */
+int zz();                 /* + main_*.h includes zz_*.h with int zz(int);   */
+```
+
+Pre-F1 these are all bare (watcall on OWC) and agree. Post-F1, without the C1
+fix, the definition/forward declaration become `int Z98_CDECL zz(...)` while
+`int zz();` stays watcall: OWC sees two conventions for `zz`. F1's skip rule
+(§5.3) removes the old-style line.
 
 Two log-integrity observations belong to I2, not I1, but are recorded so they
 are not mistaken for ABI root causes:
@@ -149,6 +175,18 @@ otherwise OWC sees a conflicting redeclaration or a different ABI.
 Required: cdecl forward declarations carry `Z98_CDECL`; stdcall stays
 `Z98_STDCALL`.
 
+Variadic extern impact (documented per review 1): variadic externs without a
+visible header are emitted through this same path. `repro/mi_matrix/fn_varargs_unsupported`
+currently emits `int printf(unsigned char*, ...);` (`main_8093FD60.h:9`); after
+F1 it becomes `int Z98_CDECL printf(unsigned char*, ...);`. This is benign and
+arguably more correct: i386 variadic calls are cdecl (the callee cannot be
+`__watcall`), MinGW's `__attribute__((cdecl))` matches its default, and the
+token expands to nothing off Windows. It does change emitted text, so the
+historical D22/F6 statement that the variadic prototype path is "unchanged" is
+superseded for the cdecl token by F1's explicit invariant. No gate currently
+asserts the `printf` spelling (`gate_compiler_defects.sh` has no `printf`/
+`varargs` row), so no gate edit is needed beyond the pin re-baseline.
+
 ### 5.3 Extern declarations — two distinct paths
 
 1. **Header-backed externs** (module closure has an `@cInclude`): the emitter
@@ -157,17 +195,54 @@ Required: cdecl forward declarations carry `Z98_CDECL`; stdcall stays
    is intentional (D23/3R) and must stay.
 2. **Header-less old-style externs** — `emitExternDeclFor`
    (`sf/src/c89_emit.zig:2380`, convention at `:2406`), reached only from
-   `emitModuleExternDecls` when the module closure has no `@cInclude`. It emits
-   `extern <ret> <name>();` (empty parameter list). Kit app dumps contain 80 of
-   these, e.g. `extern void pal_print_stdout();`, `extern int usleep();`,
-   `unsigned int pal_file_open();`. These bind **hand-written C** definitions in
+   `emitModuleExternDecls` (`:2694`, multi-file `emitModuleFile` only) when the
+   module closure has no `@cInclude`. It emits `<ret> <name>();` with an
+   **empty parameter list and no `extern` keyword** — e.g. `int pal_file_close();`,
+   `unsigned int pal_file_open();`. (The `extern`-prefixed lines in the kit,
+   `extern void pal_print_stdout();`, `extern int usleep();`, come from separate
+   sources: the hardcoded `emitBuiltinIncludes` block at `:2987`/`:2999` and
+   storage-global `extern` declarations at `:3467/:3497/:3522`, not from
+   `emitExternDeclFor`.) These bind **hand-written C** definitions in
    `zig_pal.c` / `zig_runtime.c` / `std_*_pal` and foreign libc, compiled
    independently with the toolchain's default convention.
 
-Required: **leave these convention-tokenless** (current stdcall-only behavior).
-Forcing `Z98_CDECL` here without also changing every hand-written provider's
-definition would break the OWC ABI of the `pal_*` boundary. This is the reason
-F1 must not simply change `emitCallConv` for all three call sites (§10).
+Required for foreign-only symbols: **leave the old-style declaration
+convention-tokenless** (current stdcall-only behavior). Forcing `Z98_CDECL` here
+without also changing every hand-written provider's definition would break the
+OWC ABI of the `pal_*` boundary. This is the reason F1 must not simply change
+`emitCallConv` for all three call sites (§10).
+
+#### C1 (review 1) — Z98-owned extern *definitions*
+
+`emitExternDeclFor` also fires for calls to Z98 `extern "c"` **definitions**
+(`is_extern` slot value 2, original linkage), not only foreign declarations. In
+a no-`@cInclude` closure it therefore emits a bare `int zz();` in front of a
+definition that F1 makes `int Z98_CDECL zz(...)`. Pre-F1 both are watcall on
+OWC, so they agree; post-F1 the old-style line would disagree
+(watcall vs cdecl). This is C1.
+
+Note on the signal: the call record's `CallDirectData.is_extern` is the
+`FnPayload.is_extern` byte, which is `1` for both extern declarations and extern
+definitions (`type_resolver.zig:2212`/`:2716`). The `1` vs `2` extern-definition
+distinction exists only on the emitted function slot (`LirFunction.is_extern`,
+`lower.zig:15357-15362`; slot header bit `& 2`). F1 must therefore use the
+existing emit-time extern-definition set (`ensureExternDefinitionSet` /
+`funcRefHasExternDefinition`, built in `emitSharedHeader` at `:1385`), not
+`cd.is_extern == 2`.
+
+Frozen resolution (F1 implements **skip**, not rewrite):
+
+> `emitExternDeclFor` is skipped for any called name that has a Z98 extern
+> **definition** in this compilation. The owning module's typed forward
+> declaration (now `Z98_CDECL`/`Z98_STDCALL`) plus its definition are the single
+> declaration source. Foreign-only names (no Z98 definition) keep the tokenless
+> old-style declaration.
+
+Why skip rather than emit a matching form: the definition owner already emits a
+typed forward declaration into its module header, which the caller sees (same
+module header, or an imported dependency header). A second old-style `()`
+declaration is redundant and type-erasing; removing it is strictly safer than
+threading a convention through a duplicate.
 
 ### 5.4 `FP_*` / `FS_*` function-pointer typedefs — `emitFnPtrType`
 
@@ -193,11 +268,13 @@ default-cdecl value it emits the bare/mangled identifier
 definition/forward-declaration token, not from `func_ref`. No `func_ref` change
 is required; D22/F6 deliberately kept cdecl value emission uncast.
 
-Non-goal noted for completeness: a default-cdecl `extern` value taken in a
-header-less module is a separate surface (it can fall back to the old-style
-`()`, tokenless declaration). Kit v1 does not exercise it — the failing values
-(`dropInit`, `dropTick`, `dropCommand`, `dropMessage`, `dropShutdown`,
-`crashHandler`) are all Z98-defined functions. F1 does not expand this surface.
+Non-goal noted for completeness: a default-cdecl foreign `extern` value taken in
+a header-less module is a separate surface (a foreign-only name can still fall
+back to the tokenless old-style `()` declaration). Z98-owned extern *definitions*
+now use their typed header declaration after the C1 skip (§5.3). Kit v1 does not
+exercise the foreign-value case — the failing values (`dropInit`, `dropTick`,
+`dropCommand`, `dropMessage`, `dropShutdown`, `crashHandler`) are all
+Z98-defined functions. F1 does not expand this surface.
 
 ### 5.6 Hand-written C and compiler runtime
 
@@ -219,7 +296,9 @@ header-less module is a separate surface (it can fall back to the old-style
 | Function definition (`emitFunctionSignature`) | bare | `Z98_CDECL` |
 | Forward declaration (`emitFunctionForwardDecl`) | bare | `Z98_CDECL` |
 | Header-backed extern | header owns it | unchanged |
-| Header-less old-style extern (`emitExternDeclFor`) | bare | unchanged (foreign ABI) |
+| Header-less old-style extern, foreign (`emitExternDeclFor`) | bare, no `extern` | unchanged (foreign ABI) |
+| Header-less old-style extern, Z98-owned definition | bare, no `extern` | **skipped** (C1; typed header wins) |
+| Hardcoded builtin `extern` decls (`emitBuiltinIncludes`, globals) | bare `extern` | unchanged (PAL/libc ABI) |
 | `FP_*` typedef (`emitFnPtrType`) | `(Z98_CDECL *` | unchanged |
 | `FS_*` typedef (`emitFnPtrType`) | `(Z98_STDCALL *` | unchanged |
 | `func_ref` / `emitCalleeExpr` | name only | unchanged |
@@ -232,6 +311,11 @@ header-less module is a separate surface (it can fall back to the old-style
 **Invariant chosen: a default-cdecl Z98 function definition and its forward
 declaration always spell `Z98_CDECL`, regardless of whether the function value
 is taken.**
+
+**Companion invariant (C1): the header-less old-style `<ret> <name>();`
+declaration emitted for an extern *call* is skipped when the called symbol has a
+Z98 extern definition in this compilation (slot `is_extern & 2`); foreign-only
+names keep the tokenless old-style declaration.**
 
 Why "always", not "only when used as a function value":
 
@@ -265,6 +349,12 @@ Rejected alternatives:
   `pal_*`/libc declarations, §5.3), whose providers are compiled independently
   and are allowed to use the toolchain default. That is an unproven OWC ABI
   change outside this defect.
+- **Rewrite the old-style extern-definition declaration to carry the matching
+  convention** (e.g. `int Z98_CDECL zz();`). Rejected in favour of skip (C1):
+  the owner already emits a typed forward declaration into its module header, so
+  the old-style `()` line is a redundant, type-erasing duplicate. Skipping the
+  duplicate cannot drift from the definition's convention; a rewritten duplicate
+  would have to be kept in lockstep forever.
 - **Target-gate the token (Windows only).** Not chosen. The emitted C already
   carries `Z98_STDCALL` on all targets (the macro is empty off Windows), and
   D22/F6 already emits `Z98_CDECL` typedef text on all targets. Keeping one
@@ -340,6 +430,8 @@ pure text (no OWC required).
 
 - `repro/mi_matrix/owc_injected_proto_prefix_xmod` (actual injections).
 - `repro/mi_matrix/owc_cdecl_def_fnptr_xmod` (cross-module cdecl value).
+- `repro/mi_matrix/owc_extern_def_selfdecl_xmod` and
+  `owc_extern_def_cross_xmod` (C1 old-style extern-definition conflict).
 - One self-emission dump (`<zig1> -osw -o <dir> sf/src/main.zig`) for breadth:
   many definitions, forward declarations, `FP_*`/`FS_*` typedefs, old-style
   externs.
@@ -348,34 +440,57 @@ pure text (no OWC required).
 
 ### 9.2 Rule R1 — no prefix-form convention token
 
-For every emitted module `.c`/`.h` (not support files), scan each occurrence of
-`Z98_STDCALL` or `Z98_CDECL` and classify by the preceding non-space character:
+Scan every emitted module `.c`/`.h` (support/runtime files excluded, as in
+`gate_win_compat.sh`) for each `Z98_STDCALL`/`Z98_CDECL` occurrence and classify
+by the text **after** the token (leading spaces skipped), not only by the
+preceding character:
 
-- allowed: `(` (function-pointer typedef, `(Z98_STDCALL *`) or a return-type
-  character `[A-Za-z0-9_*]` (postfix `int Z98_STDCALL name`);
-- forbidden: start of line/declaration, `;`, `{`, `}`, `)`, `,`, or `#include`
-  context.
+- If the next non-space char is `*`: legal only when the preceding non-space
+  char is `(` — the parenthesised function-pointer typedef `(Z98_STDCALL *`.
+- Else if the next token is `<identifier>(` (an identifier immediately followed
+  by `(` after optional spaces): legal postfix declarator
+  (`int Z98_STDCALL name(`, `static int Z98_CDECL name(`).
+- Else: FAIL. This covers a following type keyword (`int`, `void`, `unsigned`,
+  `signed`, `char`, `short`, `long`, `struct`, `enum`, `union`, ...) and any
+  identifier not directly followed by `(`.
 
-This rejects `Z98_STDCALL int ...`, `Z98_CDECL int ...`, and the injection
-strings, while accepting the resident WndProc postfix and every typedef. A
-simpler equivalent that catches both observed injections and any prefix:
-reject lines matching `^[[:space:]]*Z98_(STDCALL|CDECL)[[:space:]]`.
+This catches `Z98_STDCALL int ...`, the mid-line `static Z98_STDCALL int f(...)`
+(the earlier preceding-char test wrongly accepted it because the previous char
+was `c` of `static`), `Z98_CDECL int ...`, and both injection strings; it still
+accepts the resident WndProc postfix and every typedef. The `#define Z98_STDCALL`
+/ `#define Z98_CDECL` macro lines are excluded (they live in the support file,
+which is skipped, and have no following declarator anyway).
 
 ### 9.3 Rule R2 — cdecl definitions/forward declarations carry `Z98_CDECL`
 
 For every emitted function definition (a `(...)` declarator followed by `{`) and
 every typed forward declaration (a `(...)` declarator followed by `;`) in module
 files, require a `Z98_CDECL`/`Z98_STDCALL` token between the return type and the
-function name, except the two documented exceptions:
+function name. Anchored exceptions only (exact spellings/families, no blanket
+regex):
 
-- the hardcoded compiler entry shim `int main(int argc, char** argv)`
-  (`sf/src/c89_emit.zig:3709`), which must match `zig_pal.c`'s bare declaration;
-- old-style header-less extern declarations with an empty parameter list
-  (`extern int usleep();`, `... pal_file_open();`), which bind foreign/PAL
-  symbols (§5.3).
+- compiler entry shims: `int main(void) {` and
+  `int main(int argc, char** argv) {` (`sf/src/c89_emit.zig:3708-3709`), which
+  must match `zig_pal.c`'s bare `main` declaration;
+- old-style foreign/PAL declarations with an empty parameter list and no
+  convention token: `extern int usleep();` (hardcoded `emitBuiltinIncludes`) and
+  the `<ret> <name>();` shape from `emitExternDeclFor`
+  (`int pal_file_close();`, `unsigned int pal_file_open();`);
+- compiler-generated static printer helpers, emitted as hand-written text by
+  `emitGeneratedPrinters`, not through `emitFunctionSignature`:
+  `static void z98_printStruct_*`, `static void z98_printTuple_*`,
+  `static void z98_printTaggedUnion_*`, `static void z98_printUnion_*`,
+  `static void z98_printPackedUnion_*`, the name printers
+  `static void z98_printEnum_*` / `static void z98_printErrorSet_*`, and
+  `static void z98_printFloatHex32(float` / `z98_printFloatHex64(double`;
+- the compiler/support foreign declaration
+  `void std_print_len(const char* s, unsigned int len);` (`zig_runtime.h:58`;
+  typed foreign ABI, deliberately tokenless).
 
-Both exceptions are anchored (exact shim signature; `name()` with no parameter
-list) so they cannot hide a real definition.
+These are anchored to exact signatures/families so they cannot hide a real Z98
+definition. Everything else must carry a token. The C1 fixtures assert a
+Z98-owned `extern "c"` definition carries `Z98_CDECL` and is not shadowed by a
+bare old-style declaration.
 
 ### 9.4 Rule R3 — typedef convention completeness
 
@@ -393,20 +508,34 @@ list) so they cannot hide a real definition.
 
 ### 9.6 Rule R5 — durable fixtures
 
-Add rows (to `gate_compiler_defects.sh` or the new gate; **F1 only**, not I1):
+Add rows (to `gate_compiler_defects.sh` or the new gate; **F1 only**, not I1).
+`;;` separates the two `emit_line_all` fragments. Every row below is a real
+RED-on-v160 assertion except the explicitly marked regression guard.
 
 ```text
-owc_injected_prefix|repro/mi_matrix/owc_injected_proto_prefix_xmod/main.zig|emit_contains|int Z98_STDCALL Shell_NotifyIconA(unsigned long,
-owc_injected_gethost|repro/mi_matrix/owc_injected_proto_prefix_xmod/main.zig|emit_contains|int Z98_STDCALL gethostname(char*, int);
-owc_injected_prefix_absent|...|emit_not_contains|Z98_STDCALL int Shell_NotifyIconA
-owc_injected_gethost_absent|...|emit_not_contains|Z98_STDCALL int gethostname
+# injections: prefix -> postfix
+owc_injected_shell_postfix|repro/mi_matrix/owc_injected_proto_prefix_xmod/main.zig|emit_contains|int Z98_STDCALL Shell_NotifyIconA(unsigned long,
+owc_injected_gethost_postfix|repro/mi_matrix/owc_injected_proto_prefix_xmod/main.zig|emit_contains|int Z98_STDCALL gethostname(char*, int);
+owc_injected_shell_prefix_absent|repro/mi_matrix/owc_injected_proto_prefix_xmod/main.zig|emit_not_contains|Z98_STDCALL int Shell_NotifyIconA
+owc_injected_gethost_prefix_absent|repro/mi_matrix/owc_injected_proto_prefix_xmod/main.zig|emit_not_contains|Z98_STDCALL int gethostname
+
+# cdecl definition / forward declaration carry the token (RED on v160)
+owc_cdecl_fwd_token|repro/mi_matrix/owc_cdecl_def_fnptr_xmod/main.zig|emit_line_all|void Z98_CDECL ;; _handler(int);
+owc_cdecl_def_token|repro/mi_matrix/owc_cdecl_def_fnptr_xmod/main.zig|emit_line_all|void Z98_CDECL ;; _handler(int x)
+# post-D22 regression guard, already GREEN on v160 (not a new RED)
 owc_cdecl_fp_typedef|repro/mi_matrix/owc_cdecl_def_fnptr_xmod/main.zig|emit_contains|(Z98_CDECL *zT_
-owc_cdecl_fwd|repro/mi_matrix/owc_cdecl_def_fnptr_xmod/main.zig|emit_contains|void Z98_CDECL
-owc_cdecl_def|repro/mi_matrix/owc_cdecl_def_fnptr_xmod/main.zig|emit_contains|) {
+
+# C1: Z98-owned extern definition has no bare old-style declaration (RED on v160)
+owc_extern_self_no_oldschool|repro/mi_matrix/owc_extern_def_selfdecl_xmod/main.zig|emit_not_contains|int zz();
+owc_extern_self_fwd_token|repro/mi_matrix/owc_extern_def_selfdecl_xmod/main.zig|emit_contains|int Z98_CDECL zz(int);
+owc_extern_self_def_token|repro/mi_matrix/owc_extern_def_selfdecl_xmod/main.zig|emit_contains|int Z98_CDECL zz(int x)
+owc_extern_cross_no_oldschool|repro/mi_matrix/owc_extern_def_cross_xmod/main.zig|emit_not_contains|int zz();
+owc_extern_cross_fwd_token|repro/mi_matrix/owc_extern_def_cross_xmod/main.zig|emit_contains|int Z98_CDECL zz(int);
+owc_extern_cross_def_token|repro/mi_matrix/owc_extern_def_cross_xmod/main.zig|emit_contains|int Z98_CDECL zz(int x)
 ```
 
-The table above is illustrative; F1 fixes the exact `emit_line_all` fragments
-when it adds the rows. The rows must be RED on v160 and GREEN only after F1.
+The earlier draft's `owc_cdecl_def|...|) {` row was trivially green/vacuous and
+is removed. F1 must confirm each row is RED on v160 and GREEN after F1.
 
 ### 9.7 What remains OWC-hardware-only
 
@@ -431,8 +560,13 @@ These stay in the operator OWC/Win98 gate after F1's regenerated kit.
   - Make default-cdecl **definitions** (`emitFunctionSignature`, `:2295`) and
     **forward declarations** (`emitFunctionForwardDecl`, `:2337`) emit
     `Z98_CDECL `; stdcall keeps `Z98_STDCALL `.
-  - Keep `emitExternDeclFor` (`:2406`) on the stdcall-only behavior (old-style
-    header-less externs unchanged, §5.3).
+  - Leave `emitExternDeclFor` (`:2406`) on its current stdcall-only behavior for
+    **foreign-only** header-less externs; **skip** it when the called name has a
+    Z98 extern definition in this compilation (C1; use the existing
+    extern-definition set from `ensureExternDefinitionSet` /
+    `funcRefHasExternDefinition`, not the call record's always-1 `is_extern`).
+    The owner's typed header forward declaration is the single source. This is
+    the one extra `c89_emit.zig` change beyond the token addition.
   - Do not touch `emitFnPtrType`, `emitCalleeExpr`, `func_ref` name selection,
     the hardcoded `main` shim, the Win32 provider map, or the stdcall path.
 - `sf/src/std_win32_shell.zig:11` and `sf/src/std_net.zig:13` — replace the two
@@ -448,8 +582,12 @@ These stay in the operator OWC/Win98 gate after F1's regenerated kit.
 - Stdcall emission (`FS_*`, `Z98_STDCALL`, use-site casts, z9gb ABI) is
   byte-identical.
 - Header-backed externs still emit no prototype.
-- Header-less old-style extern declarations stay tokenless.
-- `int main(int argc, char** argv)` shim stays bare.
+- Header-less old-style extern declarations stay tokenless **for foreign-only
+  names**; they are skipped for Z98-owned extern definitions (C1).
+- `int main(void)` / `int main(int argc, char** argv)` shims stay bare.
+- Variadic extern declarations emitted through `emitFunctionForwardDecl`
+  (e.g. `printf`) gain `Z98_CDECL`; i386 variadic is cdecl, so this is
+  ABI-correct and MinGW/GCC-compatible.
 - Emitted C remains strict C89 and warning-clean under the existing gates.
 - Off-Windows runtime ABI is unchanged (`Z98_CDECL` expands to nothing).
 
@@ -459,8 +597,11 @@ These stay in the operator OWC/Win98 gate after F1's regenerated kit.
   is a test/gate change, permitted as part of F1 because it guards the stdlib
   edit.
 - Add the `gate_owc_conventions.sh` gate (§9) and the R5 fixture rows.
-- Add/keep the two I1 repros as the durable focused evidence.
-- Every new assertion must be RED on v160 and GREEN only after F1.
+- Add/keep the four I1 repros as the durable focused evidence:
+  `owc_injected_proto_prefix_xmod`, `owc_cdecl_def_fnptr_xmod`,
+  `owc_extern_def_selfdecl_xmod`, `owc_extern_def_cross_xmod`.
+- Every new assertion must be RED on v160 and GREEN only after F1, except the
+  explicitly marked post-D22 `owc_cdecl_fp_typedef` regression guard.
 
 ### 10.4 Battery
 
@@ -478,8 +619,11 @@ These stay in the operator OWC/Win98 gate after F1's regenerated kit.
 Because the cdecl token text is emitted on all targets, F1 must re-baseline the
 exact-text pins that contain function definitions:
 
-- the eight `gate_lower_depth.sh` md5 pins (`:332-339`: `mud_server`,
-  `game_of_life`, `lisp_interpreter_curr`, `json_parser`, safe + fast);
+- the eight `gate_lower_depth.sh` md5 pins in the `:332-338` pin-start range
+  (four `pin_check` calls start at `:332`, `:334`, `:336`, `:338`; each md5 is
+  on the next line, and the final one is `:339`, block `:332-339`);
+  `mud_server`, `game_of_life`, `lisp_interpreter_curr`, `json_parser`,
+  safe + fast;
 - any other exact-text golden the battery reports.
 
 This is the only authorized re-baseline. **BLOCKED** if F1 finds emitted-byte
@@ -490,9 +634,10 @@ broaden F1. Do not edit `scripts/corpus/frozen_1124.txt` or
 
 ### 10.6 Done criteria
 
-1. Both OWC compile-failure classes are gone from a regenerated `-osw` kit dump:
-   zero prefix tokens; every cdecl definition/forward declaration carries
-   `Z98_CDECL`; injections are the frozen postfix spellings.
+1. All three OWC compile-failure classes are gone from a regenerated `-osw` kit
+   dump: zero prefix tokens; every cdecl definition/forward declaration carries
+   `Z98_CDECL`; injections are the frozen postfix spellings; no bare old-style
+   declaration shadows a Z98-owned extern definition (C1).
 2. The durable gate is RED on v160 and GREEN on the F1 build.
 3. Full battery green; the only byte movement is §10.5.
 4. Seed v161 recorded.
@@ -503,21 +648,31 @@ broaden F1. Do not edit `scripts/corpus/frozen_1124.txt` or
 
 **GO for F1** under §10.
 
-Confidence: the two roots are reproduced from the exact kit logs and from
-minimal `-osw` fixtures; the emission audit accounts for every
-convention-bearing site; the cdecl invariant is technically necessary for the
-observed cross-module callback failure; and the stdlib injections are the only
-prefix-form tokens in the kit. The unresolved items are explicitly hardware-only
-(§9.7), not code-scope ambiguity.
+Confidence: the two observed roots are reproduced from the exact kit logs and
+from minimal `-osw` fixtures; the C1 old-style/extern-definition conflict is
+reproduced from same- and cross-module fixtures and is resolved inside F1 by
+the skip rule (§5.3) without a plan change; the emission audit accounts for
+every convention-bearing site; the cdecl invariant is technically necessary for
+the observed cross-module callback failure; and the stdlib injections are the
+only prefix-form tokens in the kit. The unresolved items are explicitly
+hardware-only (§9.7), not code-scope ambiguity. **Not BLOCKED.**
 
 ## 12. Residual risks / concerns
 
 - **Pin churn** (§10.5) is the largest mechanical cost; bounded to the known
   exact-text pins but must be verified by the battery.
-- **Header-less cdecl `extern` function values** (§5.5) are a separate surface
-  not exercised by kit v1; F1 deliberately does not change it, so a future
-  header-less extern-value assignment could still mismatch on OWC. Recorded as
-  a follow-up, not a blocker.
+- **C1 skip uses the name-only extern-definition set.** `false`-positive skip
+  is only possible if a *foreign* extern declaration shares an original name
+  with a Z98 extern definition in the same compilation; that would already be a
+  C-symbol collision. False-negative (missing an aliased definition) is covered
+  by using the name-only set, not the module-qualified one. F1 should add the
+  two C1 fixtures to the durable gate to pin this.
+- **Variadic extern text moves** (`int Z98_CDECL printf(...)`); ABI-benign but
+  re-baselines exact-text pins (§10.5). The historical D22 "variadic path
+  unchanged" statement is superseded by F1's explicit cdecl invariant.
+- **Foreign header-less cdecl `extern` function values** (§5.5) remain a
+  separate surface not exercised by kit v1; F1 deliberately does not change it.
+  Recorded as a follow-up, not a blocker.
 - **Extern declaration / PAL ABI** is intentionally untouched; if a future app
   takes the address of a `pal_*` extern as a cdecl value, that needs its own
   ruling.
