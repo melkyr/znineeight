@@ -117,7 +117,7 @@ build_prog() {
 # assert_export <label> <dir> <symbol> — source-name non-static defn, no zF_.
 assert_export() {
     local label=$1 dir=$2 sym=$3
-    if ! grep -qE "^[A-Za-z0-9_]+( (Z98_CDECL|Z98_STDCALL))? ${sym}\(" "$dir"/*.c; then
+    if ! grep -qE "^[A-Za-z0-9_]+( Z98_CDECL)? ${sym}\(" "$dir"/*.c; then
         echo "    $label: exported symbol '$sym' definition NOT found in emitted C"
         phase_fail "$label($sym-defn-missing)"
     fi
