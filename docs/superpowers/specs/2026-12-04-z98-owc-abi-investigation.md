@@ -644,27 +644,14 @@ broaden F1. Do not edit `scripts/corpus/frozen_1124.txt` or
 5. Operator OWC/Win98 hardware re-test is the remaining authority; F1 does not
    claim OWC compile or Win98 runtime success.
 
-## 11. GO / NO-GO
-
-**GO for F1** under §10.
-
-Confidence: the two observed roots are reproduced from the exact kit logs and
-from minimal `-osw` fixtures; the C1 old-style/extern-definition conflict is
-reproduced from same- and cross-module fixtures and is resolved inside F1 by
-the skip rule (§5.3) without a plan change; the emission audit accounts for
-every convention-bearing site; the cdecl invariant is technically necessary for
-the observed cross-module callback failure; and the stdlib injections are the
-only prefix-form tokens in the kit. The unresolved items are explicitly
-hardware-only (§9.7), not code-scope ambiguity. **Not BLOCKED.**
-
-## 12. Residual risks / concerns
+## 11. Residual risks / concerns
 
 - **Pin churn** (§10.5) is the largest mechanical cost; bounded to the known
   exact-text pins but must be verified by the battery.
-- **C1 skip uses the name-only extern-definition set.** `false`-positive skip
+- **C1 skip uses the name-only extern-definition set.** A false-positive skip
   is only possible if a *foreign* extern declaration shares an original name
   with a Z98 extern definition in the same compilation; that would already be a
-  C-symbol collision. False-negative (missing an aliased definition) is covered
+  C-symbol collision. False-negative (missing an aliased definition) is avoided
   by using the name-only set, not the module-qualified one. F1 should add the
   two C1 fixtures to the durable gate to pin this.
 - **Variadic extern text moves** (`int Z98_CDECL printf(...)`); ABI-benign but
@@ -678,3 +665,17 @@ hardware-only (§9.7), not code-scope ambiguity. **Not BLOCKED.**
   ruling.
 - **OWC hardware** remains the authority for parse acceptance and runtime
   behavior; the local gate can only prove the emitted text.
+
+## 12. Final GO / NO-GO
+
+**GO for F1** under the revised frozen contract in §10. **Not BLOCKED.**
+
+Confidence: the two observed roots are reproduced from the exact kit logs and
+from minimal `-osw` fixtures; the C1 old-style/extern-definition conflict is
+reproduced from same- and cross-module fixtures and is resolved inside F1 by the
+skip rule (§5.3) without a plan change; the emission audit accounts for every
+convention-bearing site; the cdecl invariant is technically necessary for the
+observed cross-module callback failure; and the stdlib injections are the only
+prefix-form tokens in the kit. The unresolved items are explicitly hardware-only
+(§9.7), not code-scope ambiguity.
+
