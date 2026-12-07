@@ -3,9 +3,9 @@
 Tracks only **open** compiler defects found while building the example programs.
 Fixed defects and closed investigations were removed at Phase 2.5 Task 6
 (2026-10-29); their history lives in git and the SDD reports. IDs are stable —
-deleted numbers are not reused. Next free slot: **D36**.
+deleted numbers are not reused. Next free slot: **D37**.
 
-Open: **D16, D19, D20, D21, D29, D30, D32, D33, D34, D35**.
+Open: **D16, D19, D20, D21, D29, D30, D32, D33, D34, D35, D36**.
 
 Closed at the 2026-12-03 compiler critical-defect fixes closeout (IDs preserved,
 not renumbered, sections kept below for history): **D17, D18, D22, D23, D24,
@@ -1477,3 +1477,62 @@ Task 13 report
 `.superpowers/sdd/2026-12-06-z98-p5-m3-codecs-pixels-plan/task-13-report.md`
 (§Implementation notes / Z98 subset); seed v166; compiler
 `/tmp/p5m3_std/zig1_5_clean`.
+
+## D36 — `-ffast` lowers aggregate `return undefined` to a scalar zero
+
+**Status:** OPEN (2026-12-07, seed v166). `-ffast` only; `-fsafe` is correct.
+
+**Symptom.** A function returning an aggregate (struct/slice/array) with
+`return undefined;` dumps cleanly under `-ffast`, but the emitted C assigns a
+scalar `0` to the aggregate temporary and gcc rejects it. `-fsafe` emits a
+poison fill and compiles.
+
+**Minimal repro.**
+
+```zig
+const S = struct { a: i32, b: i32 };
+fn f() S { return undefined; }
+pub fn main() void { const s = f(); if (s.a == 123456) {} }
+```
+
+Commands:
+
+```sh
+mkdir -p /tmp/d36/out
+cd /tmp/d36
+/tmp/p5m3_std/zig1_5_clean -ffast --dump-c89 --output-dir out main.zig
+gcc -m32 -std=c89 -pedantic -Wall -I out -c out/main_*.c -o main.o
+```
+
+Expected: dump and gcc both succeed. Actual gcc:
+
+```text
+error: incompatible types when assigning to type 'zT_..._S' from type 'int'
+```
+
+Emitted C:
+
+- `-fsafe`: `zig_poison_fill((void*)&zT_0, (unsigned int)sizeof zT_0); return zT_0;`
+- `-ffast`: `zT_0 = 0; return zT_0;` — invalid for an aggregate.
+
+**Impact.** Real `-ffast` z98view and z98wall cross-builds fail (4 and 2 sites;
+z98zip is unaffected). The fast-mode timing in the Task 23 report used a
+diagnostic patched build, not a valid shipping artifact. No `-fsafe` traps were
+observed; `-ffast` cannot be shipped or validly timed as-is.
+
+**Workaround.** Ship `-fsafe`. Do not use `-ffast` for z98view/z98wall until
+fixed. If an app-local workaround is ever needed, replace aggregate
+`return undefined` with an explicit correctly typed value; do not edit generated
+C.
+
+**Future fix.** Under `-ffast`, lower aggregate `undefined` returns to a valid
+fill (memset/poison/zero initializer) matching `-fsafe`; add `-ffast`
+cross-build tiers; re-run startup and decode/fit benchmarks. The diagnostic fast
+timing showed startup is dominated by the GDI atlas, but general fast/safe
+performance is not established.
+
+**References.** Task 23 report
+`.superpowers/sdd/2026-12-06-z98-p5-m3-codecs-pixels-plan/task-23-report.md`
+§2a/§2b; source sites `examples/z98/z98view/main.zig:406-414` and
+`examples/z98/z98wall/main.zig:212-215,260-271`; seed v166. D34/D35 are distinct
+lowering defects.
