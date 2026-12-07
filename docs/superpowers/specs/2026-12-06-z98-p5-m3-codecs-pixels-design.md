@@ -155,7 +155,7 @@ pub const Image = struct {
 - Alpha is carried through resize/blend; wallpaper output drops alpha to 24-bit
   BMP by writing BGR.
 - `max_pixels = 4_000_000`. Larger images fail with `TooLarge`.
-- Row buffers are at most `16 KiB` for PNG/GIF. PNG enforces `rowbytes = ceil(w * bits_pp / 8) <= 16384` (wider -> `TooLarge`) and keeps a separate 32 KiB DEFLATE history window; GIF uses the same row cap policy. JPEG MCU buffers are separate.
+- Row buffers are at most `16 KiB` for PNG/GIF. PNG enforces `rowbytes = ceil(w * bits_pp / 8) <= 16384` (wider -> `TooLarge`) and keeps a separate 32 KiB DEFLATE history window; GIF enforces its source index row `w <= 16384` (wider -> `TooLarge`). JPEG MCU buffers are separate.
 - Pixel arithmetic uses `i32` to avoid `-fsafe` `u8` overflow traps.
 
 ## 7. Stdlib contracts
@@ -251,6 +251,10 @@ pub fn decode(src: []const u8, arena: *Arena, max_pixels: i32) GifError!Image;
 - GIF87a/89a; first frame only.
 - LZW with KwKwK, clear at/without 4096, code-width boundary, sub-block spanning.
 - Interlace 4-pass row mapping; GCT/LCT; GCE transparency.
+- Source index row `w <= 16384` (wider -> `TooLarge`); decode row-wise.
+- A first frame smaller than the logical screen fills uncovered pixels with
+  the GCT background colour (alpha 255), or transparent black (0,0,0,0) when
+  no GCT is present.
 - Output RGBA8.
 
 ### 7.7 `std_tga` and `std_pnm`
