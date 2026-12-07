@@ -175,22 +175,24 @@
 
 **Files:**
 - Create: `sf/src/std_png.zig`
+- Modify: `sf/src/std_deflate.zig` (add `InflateSource`/`InflateSink`/`inflateZlibStream`)
 - Create: `repro/mi_matrix/stdlib_png_decode_xmod/main.zig` + expected files
 - Create: `repro/mi_matrix/stdlib_png_reject_xmod/main.zig` + expected files
 - Modify: `scripts/stdlib/expected_dirs.txt`
+- Modify: `sf/docs/tech_docs/14_p5_tool_suite.md` (host baseline record)
 
 **Interfaces:**
-- Consumes: `std_deflate.inflateZlib`, `std_crypto.crc32`, `std_image.Image`.
-- Produces: PNG decoder to RGBA8.
+- Consumes: `std_deflate.inflateZlibStream`, `std_crypto.crc32`, `std_image.Image`.
+- Produces: PNG decoder to RGBA8 using row streaming (peak ~16.3 MB at the 4M cap).
 
 - [ ] **Step 1: Add fixtures before RED.**
-- [ ] **Step 2: Write decode fixture.** Embedded small PNGs for 1/2/4/8-bit gray and palette, RGB, gray+alpha, RGBA; all five filters; 16-bit high-byte; tRNS color-key and alpha; concatenated IDATs; chunk-boundary splits; 4,000,000 accept / 4,000,001 `TooLarge`.
+- [ ] **Step 2: Write decode fixture.** Embedded small PNGs for 1/2/4/8-bit gray and 1/2/4/8-bit palette (each palette depth exercised), RGB, gray+alpha, RGBA; all five filters; 16-bit high-byte; tRNS color-key and alpha; concatenated IDATs; chunk-boundary splits; 4,000,000 accept / 4,000,001 `TooLarge`; `rowbytes > 16384` -> `TooLarge`.
 - [ ] **Step 3: Write reject fixture.** Bad signature/CRC, palette OOB, Adam7, truncated.
 - [ ] **Step 4: Host-only PngSuite baseline.** Run the PngSuite corpus outside the repo; record tool/version/commands in `sf/docs/tech_docs/14_p5_tool_suite.md`; never commit the corpus.
 - [ ] **Step 5: Run RED.**
-- [ ] **Step 6: Implement spec §7.3 with row streaming.**
+- [ ] **Step 6: Implement spec §7.3 with row streaming.** Add `std_deflate.inflateZlibStream` (`InflateSource`/`InflateSink`, 32 KiB window) and decode PNG rows through it; enforce `rowbytes <= 16384` (wider -> `TooLarge`).
 - [ ] **Step 7: Run GREEN.**
-- [ ] **Step 8: Commit.** `git commit -m "feat(std): add PNG decoder"`.
+- [ ] **Step 8: Commit.** Include `sf/src/std_deflate.zig` and `sf/docs/tech_docs/14_p5_tool_suite.md`; `git commit -m "feat(std): add PNG decoder"` (follow-up fixes use `fix(std): ...`).
 
 ---
 

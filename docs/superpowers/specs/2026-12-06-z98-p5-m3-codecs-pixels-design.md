@@ -155,7 +155,7 @@ pub const Image = struct {
 - Alpha is carried through resize/blend; wallpaper output drops alpha to 24-bit
   BMP by writing BGR.
 - `max_pixels = 4_000_000`. Larger images fail with `TooLarge`.
-- Row buffers are at most `16 KiB` for PNG/GIF; JPEG MCU buffers are separate.
+- Row buffers are at most `16 KiB` for PNG/GIF. PNG enforces `rowbytes = ceil(w * bits_pp / 8) <= 16384` (wider -> `TooLarge`) and keeps a separate 32 KiB DEFLATE history window; GIF uses the same row cap policy. JPEG MCU buffers are separate.
 - Pixel arithmetic uses `i32` to avoid `-fsafe` `u8` overflow traps.
 
 ## 7. Stdlib contracts
@@ -167,11 +167,20 @@ Keep existing `inflateRaw`/`inflateZlib` signatures. Add:
 ```zig
 pub fn inflateGzip(src: []const u8, dst: []u8, used: *usize) !u32;
 pub fn adler32(b: []const u8) u32;
+
+pub const InflateSource = struct { state: *void, read_fn: fn (*void, []u8) !usize };
+pub const InflateSink = struct { state: *void, write_fn: fn (*void, []const u8) !void };
+pub fn inflateZlibStream(src: InflateSource, sink: InflateSink) !u32;
 ```
 
 - `inflateGzip`: RFC 1952 header (FEXTRA/FNAME/FCOMMENT/FHCRC skipped), CRC32
   and ISIZE verification; reject malformed wrapper.
 - `adler32`: expose the existing verified implementation for `std_pngenc`.
+- `inflateZlibStream`: streaming RFC 1950 inflater used by `std_png`. The source
+  yields zlib bytes (PNG IDAT payloads, skipping chunk framing) and the sink
+  receives decompressed bytes in order; Adler-32 is verified. It keeps only a
+  32 KiB LZ77 history window plus small I/O buffers, so no full decompressed or
+  IDAT buffer is required. (Operator amendment 2026-12-06.)
 - No `std_inflate` module.
 
 ### 7.2 `std_zip`
@@ -199,6 +208,8 @@ pub fn decode(src: []const u8, arena: *Arena, max_pixels: i32) PngError!Image;
 - Color types 0/2/3/4/6; bit depths 1/2/4/8 for gray/palette, 8 for
   truecolor/RGBA; 16-bit uses high byte.
 - Five filters, row streaming with one previous row; Paeth required.
+- Row streaming uses `std_deflate.inflateZlibStream`; `rowbytes <= 16384`
+  (wider -> `TooLarge`); only the output image plus the 32 KiB window is buffered.
 - `tRNS` palette/key support.
 - Adam7 `Unsupported`.
 - Palette bounds, CRC over type+data, IDAT concatenation, exact stride.
