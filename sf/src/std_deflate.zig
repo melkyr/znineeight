@@ -11,6 +11,8 @@
 // Adler-32. `sf/src/std.zig` is intentionally not modified: L4 modules are
 // imported by path.
 
+const crypto = @import("std_crypto.zig");
+
 const MAXBITS: usize = 15;
 const TABLE_SIZE: usize = 32768;
 const INVALID: u16 = 0xFFFF;
@@ -348,7 +350,7 @@ fn inflateStream(br: *Bits, dst: []u8, op: *usize) !void {
     }
 }
 
-fn adler32(data: []const u8) u32 {
+pub fn adler32(data: []const u8) u32 {
     var s1: u32 = 1;
     var s2: u32 = 0;
     var i: usize = 0;
@@ -477,5 +479,66 @@ pub fn inflateZlib(src: []const u8, dst: []u8, used: *usize) !u32 {
     if (got != want) return error.Corrupt;
 
     used.* = apos + 4;
+    return @intCast(u32, op);
+}
+
+// RFC 1952 gzip wrapper around RFC 1951 deflate. Optional FEXTRA/FNAME/
+// FCOMMENT/FHCRC header fields are skipped (FHCRC is not recomputed); the
+// trailer CRC-32 and ISIZE are verified. `used` includes the wrapper.
+pub fn inflateGzip(src: []const u8, dst: []u8, used: *usize) !u32 {
+    if (src.len < 18) return error.Corrupt;
+    if (src[0] != 0x1F or src[1] != 0x8B) return error.Corrupt;
+    if (src[2] != 8) return error.Corrupt;
+    const flg: u8 = src[3];
+    if ((flg & 0xE0) != 0) return error.Corrupt;
+
+    var p: usize = 10;
+    if ((flg & 0x04) != 0) {
+        if (src.len < 12) return error.Corrupt;
+        const xlen: usize = @intCast(usize, src[10]) | (@intCast(usize, src[11]) << 8);
+        p = 12 + xlen;
+        if (p > src.len) return error.Corrupt;
+    }
+    if ((flg & 0x08) != 0) {
+        while (p < src.len and src[p] != 0) : (p += 1) {}
+        if (p >= src.len) return error.Corrupt;
+        p += 1;
+    }
+    if ((flg & 0x10) != 0) {
+        while (p < src.len and src[p] != 0) : (p += 1) {}
+        if (p >= src.len) return error.Corrupt;
+        p += 1;
+    }
+    if ((flg & 0x02) != 0) {
+        if (p > src.len or src.len - p < 2) return error.Corrupt;
+        p += 2;
+    }
+
+    var br: Bits = undefined;
+    br.src = src[p..];
+    br.pos = 0;
+    br.buf = 0;
+    br.cnt = 0;
+    var op: usize = 0;
+    try inflateStream(&br, dst, &op);
+
+    const deflate_used: usize = bUsed(&br);
+    const tpos: usize = p + deflate_used;
+    if (tpos > src.len) return error.Corrupt;
+    if (src.len - tpos < 8) return error.Corrupt;
+
+    var got_crc: u32 = @intCast(u32, src[tpos]);
+    got_crc |= @intCast(u32, src[tpos + 1]) << 8;
+    got_crc |= @intCast(u32, src[tpos + 2]) << 16;
+    got_crc |= @intCast(u32, src[tpos + 3]) << 24;
+    var got_isize: u32 = @intCast(u32, src[tpos + 4]);
+    got_isize |= @intCast(u32, src[tpos + 5]) << 8;
+    got_isize |= @intCast(u32, src[tpos + 6]) << 16;
+    got_isize |= @intCast(u32, src[tpos + 7]) << 24;
+
+    if (got_crc != crypto.crc32(dst[0..op])) return error.Corrupt;
+    if (got_isize != @intCast(u32, op)) return error.Corrupt;
+
+    used.* = tpos + 8;
     return @intCast(u32, op);
 }

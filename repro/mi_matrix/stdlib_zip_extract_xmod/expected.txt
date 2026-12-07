@@ -1,0 +1,17 @@
+zip list 2
+zip e0 stored.txt
+zip e1 deflated.txt
+zip x0 15
+115
+10
+zip x1 36
+100
+10
+zip desc 1 36
+100
+10
+zip local BadEntry
+zip crc CrcMismatch
+zip zip64 Unsupported
+zip bad BadArchive
+zip ok

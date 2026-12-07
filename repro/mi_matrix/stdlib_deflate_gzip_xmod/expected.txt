@@ -1,0 +1,8 @@
+gzip nofname ok
+gzip fname ok
+gzip allfields ok
+gzip crcbad Corrupt
+gzip isizebad Corrupt
+gzip trunc Corrupt
+gzip big ok
+gzip ok
