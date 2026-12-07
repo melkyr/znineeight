@@ -265,6 +265,27 @@ else
     sed 's/^/       /' "$D/run.log" | head -20
 fi
 
+# --- Missing slot continues to the next slot in the same run ---------------
+echo "== missing slot =="
+D="$OUT/case/missing"
+mkdir -p "$D/COLLECT"
+cp "$FIX" "$D/COLLECT/IMG000.PNG"
+cp "$FIX" "$D/COLLECT/IMG001.PNG"
+"$CT" addslot "$D/COLLECT" IMG000.PNG id-missing >"$D/add0.log" 2>&1
+"$CT" addslot "$D/COLLECT" IMG001.PNG id-good >"$D/add1.log" 2>&1
+rm -f "$D/COLLECT/IMG000.PNG"
+printf 'mode=collection\ncollection=COLLECT\nkeep=5\n' >"$D/wall.ini"
+make_sentinel "$D"
+run_app "$D"; RC=$?
+if [ "$RC" -eq 0 ] && check_bmp "$D/wall.bmp" 1024 768 \
+    && grep -q "cannot read image" "$D/run.log" \
+    && [ "$(show_next "$D/COLLECT")" = "next=2" ]; then
+    pass_case "missing slot: skipped in-run, next valid slot sets BMP, next=2"
+else
+    fail_case "missing slot (rc=$RC; next=$(show_next "$D/COLLECT"))"
+    sed 's/^/       /' "$D/run.log" | head -20
+fi
+
 # --- Unsupported WebP collection slot --------------------------------------
 echo "== unsupported WebP slot =="
 D="$OUT/case/webp"

@@ -503,6 +503,38 @@ pub fn slotFileName(index: u32, ext: []const u8, out: []u8) ?usize {
 
 // --- manifest persistence ---------------------------------------------------
 
+fn putGuard(data: []u8, pos: *usize, body: []const u8) bool {
+    if (!put(data, pos, "[crc32]\nhash=0x")) return false;
+    var hash: [8]u8 = undefined;
+    const h = state_mod.crc32(body);
+    var shift: u32 = 28;
+    var i: usize = 0;
+    while (i < 8) : (i += 1) {
+        const nib: u32 = (h >> shift) & 0xF;
+        if (nib < 10) {
+            hash[i] = @intCast(u8, '0' + nib);
+        } else {
+            hash[i] = @intCast(u8, 'a' + (nib - 10));
+        }
+        if (i < 7) shift -= 4;
+    }
+    if (!put(data, pos, hash[0..])) return false;
+    if (!put(data, pos, "\n")) return false;
+    return true;
+}
+
+// Large manifests cannot use std_state (4096 B cap), so keep the same
+// [crc32]/hash trailer by hand: the CRC guard, not structural parsing, is what
+// rejects a truncated body. Rollback (.tp/.bk) is not used above the cap.
+fn writeGuarded(path: []const u8, body: []const u8) bool {
+    var data: [MAX_MANIFEST_BYTES + 64]u8 = undefined;
+    var pos: usize = 0;
+    if (!put(data[0..], &pos, body)) return false;
+    if (!putGuard(data[0..], &pos, body)) return false;
+    file_mod.writeAll(path, data[0..pos]) catch return false;
+    return true;
+}
+
 pub fn saveManifest(dir: []const u8, m: *const Manifest) bool {
     var body: [MAX_MANIFEST_BYTES]u8 = undefined;
     if (formatManifest(m, body[0..])) |n| {
@@ -511,7 +543,7 @@ pub fn saveManifest(dir: []const u8, m: *const Manifest) bool {
         if (n + 64 <= 4096) {
             state_mod.writeTextState(path, body[0..n]) catch return false;
         } else {
-            file_mod.writeAll(path, body[0..n]) catch return false;
+            if (!writeGuarded(path, body[0..n])) return false;
         }
         return true;
     }
@@ -521,15 +553,16 @@ pub fn saveManifest(dir: []const u8, m: *const Manifest) bool {
 pub fn loadManifest(dir: []const u8, keep_hint: u32, m: *Manifest) bool {
     var pathbuf: [MAX_PATH]u8 = undefined;
     const path = manifestPath(dir, pathbuf[0..]) orelse return false;
-    var store1: [MAX_MANIFEST_BYTES]u8 = undefined;
-    var store2: [MAX_MANIFEST_BYTES]u8 = undefined;
+    var store1: [MAX_MANIFEST_BYTES + 64]u8 = undefined;
+    var store2: [MAX_MANIFEST_BYTES + 64]u8 = undefined;
     var a1 = arena_mod.init(store1[0..]);
     const raw = file_mod.readAll(&a1, path) catch return false;
-    var body: []const u8 = raw;
-    if (std.str.indexOf(raw, "[crc32]") != null) {
-        var a2 = arena_mod.init(store2[0..]);
-        body = state_mod.readTextState(&a2, path) catch return false;
-    }
+    // Every manifest this app writes carries the [crc32] trailer. A missing
+    // trailer means a truncated/foreign file: reject rather than parse a
+    // partial body structurally.
+    if (std.str.indexOf(raw, "[crc32]") == null) return false;
+    var a2 = arena_mod.init(store2[0..]);
+    const body = state_mod.readTextState(&a2, path) catch return false;
     return parseManifest(body, keep_hint, m);
 }
 

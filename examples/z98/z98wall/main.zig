@@ -252,10 +252,12 @@ fn failSet() void {
 const IMG_OK: i32 = 0;
 const IMG_SKIP: i32 = 1;
 const IMG_BADCRC: i32 = 2;
+const IMG_MISSING: i32 = 3;
 
 // Decode one chosen encoded original, compose, stream wall.bmp, and set it.
-// Returns IMG_OK (set), IMG_SKIP (source skipped, keep last wallpaper), or
-// IMG_BADCRC (collection CRC mismatch, caller may rotate to the next slot).
+// Returns IMG_OK (set), IMG_SKIP (source skipped, keep last wallpaper),
+// IMG_BADCRC (CRC mismatch) or IMG_MISSING (open/stat/read failure): the
+// collection caller rotates past BADCRC/MISSING in the same run.
 // Allocation/BMP-write/SPI failures exit non-zero through the helpers above.
 fn runImage(g: *std.gpa.Gpa, path: []const u8, check_crc: bool,
     want_crc: u32) i32 {
@@ -267,22 +269,22 @@ fn runImage(g: *std.gpa.Gpa, path: []const u8, check_crc: bool,
     var file_arena = arena_mod.init(tiny[0..]);
     var f = file_mod.open(&file_arena, path, file_mod.Mode.Read) catch {
         writeStr(MSG_READ);
-        return IMG_SKIP;
+        return IMG_MISSING;
     };
     const sz = file_mod.size(&f) catch {
         file_mod.close(&f);
         writeStr(MSG_READ);
-        return IMG_SKIP;
+        return IMG_MISSING;
     };
     file_mod.close(&f);
     if (sz < 0) {
         writeStr(MSG_READ);
-        return IMG_SKIP;
+        return IMG_MISSING;
     }
     const src_len: usize = @intCast(usize, sz);
     if (src_len == 0) {
         writeStr(MSG_UNREADABLE);
-        return IMG_SKIP;
+        return IMG_MISSING;
     }
     if (src_len > SOURCE_CAP) {
         writeStr(MSG_TOO_LARGE);
@@ -291,7 +293,7 @@ fn runImage(g: *std.gpa.Gpa, path: []const u8, check_crc: bool,
 
     const src_ptr = allocStage(g, src_len);
     var source_arena = arena_mod.init(src_ptr[0..src_len]);
-    const src = readSource(g, path, &source_arena, src_ptr) orelse return IMG_SKIP;
+    const src = readSource(g, path, &source_arena, src_ptr) orelse return IMG_MISSING;
     if (check_crc and !cache.crcMatches(src, want_crc)) {
         _ = std.gpa.gpaFree(g, src_ptr);
         writeStr(MSG_UNREADABLE);
@@ -412,7 +414,7 @@ fn runCollection(g: *std.gpa.Gpa, dir: []const u8, keep: u32) i32 {
         if (cache.slotPath(dir, cache.slotFile(&m, idx), pbuf[0..])) |p| {
             const st = runImage(g, p, true, cache.slotCrc(&m, idx));
             if (st == IMG_OK) return EXIT_OK;
-            if (st == IMG_BADCRC) continue;
+            if (st == IMG_BADCRC or st == IMG_MISSING) continue;
             return EXIT_OK;
         }
         writeStr(MSG_MANIFEST);

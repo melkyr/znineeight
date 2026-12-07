@@ -238,6 +238,41 @@ fn runSelftest(work: []const u8) void {
         ck("keep_50_evict", false);
     }
 
+    // >4 KB body exercises the non-std_state guard path: it must still
+    // round-trip and a truncated file must be rejected, not partially parsed.
+    const lt = "0123456789abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    var large: cache.Manifest = undefined;
+    cache.emptyManifest(50, &large);
+    var j: u32 = 0;
+    while (j < 50) : (j += 1) {
+        var nb: [16]u8 = undefined;
+        const ids = parse_mod.utoa(nb[0..], j);
+        _ = cache.addSlot(&large, ids, "IMG000.PNG", 0, lt, lt);
+    }
+    var lpathbuf: [cache.MAX_PATH]u8 = undefined;
+    const lpath = cache.manifestPath(work, lpathbuf[0..]) orelse lpathbuf[0..0];
+    ck("large_save", cache.saveManifest(work, &large));
+    var lstore: [32768]u8 = undefined;
+    var lar = arena_mod.init(lstore[0..]);
+    const lraw = file_mod.readAll(&lar, lpath) catch failReadAll();
+    ck("large_gt_4k", lraw.len > 4096);
+    ck("large_guard", std.str.indexOf(lraw, "[crc32]") != null);
+    var lm: cache.Manifest = undefined;
+    ck("large_load", cache.loadManifest(work, 50, &lm));
+    ck("large_keep", lm.keep == 50);
+    ck("large_title49", eq(cache.slotTitle(&lm, 49), lt));
+
+    var trunc: [5000]u8 = undefined;
+    var t: usize = 0;
+    while (t < 5000 and t < lraw.len) : (t += 1) trunc[t] = lraw[t];
+    file_mod.writeAll(lpath, trunc[0..t]) catch {};
+    ck("large_truncated_len", t == 5000);
+    if (cache.loadManifest(work, 50, &lm)) {
+        ck("large_truncated_rejected", false);
+    } else {
+        ck("large_truncated_rejected", true);
+    }
+
     const bytes = "hello crc";
     const want = state_mod.crc32(bytes);
     ck("crc_match", cache.crcMatches(bytes, want));
