@@ -1,6 +1,6 @@
 // std_gif.zig — Z98 std lib L5: GIF87a/89a first-frame decoder (design §6, §7.6).
 //
-// Contract: `decode(src, arena, max_pixels) GifError!Image`. Accepts GIF87a and
+// Contract: `decode(src, arena, max_px) GifError!Image`. Accepts GIF87a and
 // GIF89a, decodes the first image descriptor into canonical top-down tightly
 // packed RGBA8 (stride = w*4), and ignores any later frames. The logical screen
 // is the output canvas; a first frame smaller than the screen is composited at
@@ -17,7 +17,7 @@
 // Memory follows §6: the caller's arena holds only the output image; LZW state
 // is fixed local storage (8 KiB `u16[4096]` prefix, 4 KiB suffix, 4 KiB
 // expansion stack; 16 KiB total) and no full index image or extra output row
-// buffer is allocated. `w*h > max_pixels` or a source index row wider than
+// buffer is allocated. `w*h > max_px` or a source index row wider than
 // 16 KiB is `TooLarge` before any pixel allocation. There is no hidden heap.
 
 const std = @import("std");
@@ -385,7 +385,7 @@ fn decodeFrame(src: []const u8, pos0: usize, canvas_w: usize, canvas_h: usize,
 }
 
 // Decode the first frame of a GIF87a/GIF89a stream into RGBA8.
-pub fn decode(src: []const u8, arena: *Arena, max_pixels: i32) GifError!Image {
+pub fn decode(src: []const u8, arena: *Arena, max_px: i32) GifError!Image {
     if (src.len < 13) return error.BadHeader;
     if (!isGifMagic(src)) return error.BadHeader;
 
@@ -396,7 +396,7 @@ pub fn decode(src: []const u8, arena: *Arena, max_pixels: i32) GifError!Image {
     const canvas_w: usize = @intCast(usize, sw16);
     const canvas_h: usize = @intCast(usize, sh16);
     const npix: i64 = @intCast(i64, canvas_w) * @intCast(i64, canvas_h);
-    if (npix > @intCast(i64, max_pixels)) return error.TooLarge;
+    if (npix > @intCast(i64, max_px)) return error.TooLarge;
     if (canvas_w > MAX_ROWBYTES) return error.TooLarge;
 
     const flags: u8 = src[10];

@@ -137,6 +137,20 @@ fn expectError(label: []const u8, src: []const u8, ar: *std.arena.Arena,
     ck(false, label);
 }
 
+fn expectErrorCap(label: []const u8, src: []const u8, ar: *std.arena.Arena,
+    cap: i32, want: gif.GifError) void {
+    const im = gif.decode(src, ar, cap) catch |e| {
+        ck(e == want, label);
+        std.io.write(label);
+        std.io.write(" ");
+        std.io.write(errorName(e));
+        std.io.write("\n");
+        return;
+    };
+    _ = im;
+    ck(false, label);
+}
+
 fn ckPixelsFromIndices(im: image.Image, idx: []const u8, pal: []const u8,
     pal_entries: usize, has_trans: bool, trans_index: u8) void {
     const npix: usize = @intCast(usize, im.w) * @intCast(usize, im.h);
@@ -594,6 +608,12 @@ pub fn main() void {
     }
     dump("interlace", im_i);
     std.arena.reset(&ar);
+
+    // --- passed cap 3: a valid 4x1 (4 pixels) is TooLarge below 4M ---
+    const low_idx = [_]u8{ 0, 1, 2, 3 };
+    n = buildGif(g_gif[0..], 4, 1, pal4[0..], no, 2, low_idx[0..],
+        false, false, 0, 0, false, &stats);
+    expectErrorCap("low cap 3", g_gif[0..n], &ar, 3, error.TooLarge);
 
     // --- 4,000,000 pixels accepted ---
     var z: usize = 0;

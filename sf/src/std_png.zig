@@ -1,6 +1,6 @@
 // std_png.zig — Z98 std lib L5: PNG decoder to canonical RGBA8 (design §7.3).
 //
-// Contract: `decode(src, arena, max_pixels) PngError!Image`. Accepts PNG color
+// Contract: `decode(src, arena, max_px) PngError!Image`. Accepts PNG color
 // types 0/2/3/4/6; bit depths 1/2/4/8 for gray/palette and 8/16 for every type
 // (16-bit samples contribute their high byte to the output). CRC-32 is verified
 // over each chunk's type+data. IDAT chunks are concatenated, and the zlib stream
@@ -11,7 +11,7 @@
 // filters (None/Sub/Up/Average/Paeth) are supported. `tRNS` palette alpha and
 // color-key transparency are supported; Adam7 is `Unsupported`.
 //
-// Output is top-down tightly packed RGBA8 with stride w*4. `w*h > max_pixels`
+// Output is top-down tightly packed RGBA8 with stride w*4. `w*h > max_px`
 // or `rowbytes > 16384` is `TooLarge` before any pixel allocation. Peak storage
 // is the output image plus the inflater's 32 KiB history/row buffers; there is
 // no full IDAT or decompressed-image buffer. All storage comes from the caller's
@@ -99,7 +99,7 @@ fn isChunkType(src: []const u8, off: usize, a: u8, b: u8, c: u8, d: u8) bool {
 }
 
 // Decode one PNG into top-down tightly packed RGBA8.
-pub fn decode(src: []const u8, arena: *Arena, max_pixels: i32) PngError!Image {
+pub fn decode(src: []const u8, arena: *Arena, max_px: i32) PngError!Image {
     if (src.len < 8) return error.BadSignature;
     if (src[0] != 137 or src[1] != 80 or src[2] != 78 or src[3] != 71) {
         return error.BadSignature;
@@ -168,7 +168,7 @@ pub fn decode(src: []const u8, arena: *Arena, max_pixels: i32) PngError!Image {
             if (w32 == 0 or h32 == 0) return error.BadChunk;
             if (w32 > 2147483647 or h32 > 2147483647) return error.TooLarge;
             const npix: i64 = @intCast(i64, w32) * @intCast(i64, h32);
-            if (npix > @intCast(i64, max_pixels)) return error.TooLarge;
+            if (npix > @intCast(i64, max_px)) return error.TooLarge;
             const ihdr_bits: i32 = channelCount(color_type) * @intCast(i32, bit_depth);
             const ihdr_rb: i64 = (@intCast(i64, w32) * @intCast(i64, ihdr_bits) + 7) / 8;
             if (ihdr_rb > 16384) return error.TooLarge;

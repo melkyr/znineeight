@@ -111,6 +111,20 @@ fn expectError(label: []const u8, src: []const u8, ar: *std.arena.Arena,
     ck(false, label);
 }
 
+fn expectErrorCap(label: []const u8, src: []const u8, ar: *std.arena.Arena,
+    cap: i32, want: png.PngError) void {
+    const im = png.decode(src, ar, cap) catch |e| {
+        ck(e == want, label);
+        std.io.write(label);
+        std.io.write(" ");
+        std.io.write(errorName(e));
+        std.io.write("\n");
+        return;
+    };
+    _ = im;
+    ck(false, label);
+}
+
 fn errorName(e: png.PngError) []const u8 {
     if (e == error.BadSignature) {
         var v: []const u8 = "BadSignature";
@@ -426,6 +440,12 @@ pub fn main() void {
     n = buildPng(pngbuf[0..], 2, 1, 8, 6, raw_rgba[0..], no_pal, no_trns, 0, comp[0..], 1);
     decodeDump("chunk split", pngbuf[0..n], &ar);
     std.arena.reset(&ar);
+
+    // --- passed cap 3: 4x1 1-bit gray (4 pixels) is TooLarge below 4M ---
+    const raw_low = [_]u8{ 0, 0x00 };
+    n = buildPng(pngbuf[0..], 4, 1, 1, 0, raw_low[0..],
+        no_pal, no_trns, 0, comp[0..], 0);
+    expectErrorCap("low cap 3", pngbuf[0..n], &ar, 3, error.TooLarge);
 
     // --- cap: 4,000,000 = 16000x250 1-bit gray accepted (rowbytes 2000) ---
     var z: usize = 0;

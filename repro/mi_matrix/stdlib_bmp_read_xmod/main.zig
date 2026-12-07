@@ -121,6 +121,13 @@ fn expectErr(label: []const u8, src: []const u8, ar: *std.arena.Arena,
     ck(false, label);
 }
 
+fn expectErrCap(label: []const u8, src: []const u8, ar: *std.arena.Arena,
+    cap: i32, want: bmp.BmpReadError) void {
+    const im = bmp.read(src, ar, cap) catch |e| return reportErr(label, e, want);
+    _ = im;
+    ck(false, label);
+}
+
 fn putU16(b: []u8, off: usize, v: u16) void {
     b[off] = @intCast(u8, v & 255);
     b[off + 1] = @intCast(u8, (v >> 8) & 255);
@@ -331,6 +338,12 @@ pub fn main() void {
     var cap_ar = std.arena.init(g_cap[0..]);
     const im_cap = readOk("cap accept", g_big[0..500062], &cap_ar);
     dumpCap("cap 4000000", im_cap);
+
+    // --- passed cap 3: a valid 4x1 24bpp image is TooLarge below the 4M const ---
+    makeHeader(buf[0..], 4, 1, 24, 0, 54, 0, 66);
+    var lc: usize = 54;
+    while (lc < 66) : (lc += 1) buf[lc] = 0;
+    expectErrCap("low cap 3", buf[0..66], &ar, 3, error.TooLarge);
 
     // --- cap: 4,000,001x1 1bpp TooLarge before pixel allocation ---
     makeHeader(buf[0..], 4000001, 1, 1, 0, 62, 0, 500074);

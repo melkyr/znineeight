@@ -3,9 +3,9 @@
 Tracks only **open** compiler defects found while building the example programs.
 Fixed defects and closed investigations were removed at Phase 2.5 Task 6
 (2026-10-29); their history lives in git and the SDD reports. IDs are stable —
-deleted numbers are not reused. Next free slot: **D33**.
+deleted numbers are not reused. Next free slot: **D34**.
 
-Open: **D16, D19, D20, D21, D29, D30, D32**.
+Open: **D16, D19, D20, D21, D29, D30, D32, D33**.
 
 Closed at the 2026-12-03 compiler critical-defect fixes closeout (IDs preserved,
 not renumbered, sections kept below for history): **D17, D18, D22, D23, D24,
@@ -1210,3 +1210,84 @@ module’s constant. `qrtool` uses `QR_MAX_CELLS` for this reason.
 first, and only then use the all-module fallback; alternatively require module
 qualification when the name is ambiguous. Needs a compiler plan and full
 compiler battery.
+
+---
+
+## D33 — `@intCast` binds a same-named parameter to an imported module const
+
+**Status:** OPEN (2026-12-07, seed v165; no compiler fix authorized). Found while
+implementing the `z98view` 2,000,000-pixel app cap; a stdlib parameter-rename
+workaround was used and shipped in seed v166.
+
+**Symptom.** A function parameter named `max_pixels` is ignored when the same
+function imports a module with `pub const max_pixels`. Inside
+`@intCast(i64, max_pixels)` the compiler resolves the identifier to the imported
+module constant (`std_image.max_pixels = 4_000_000`), not the parameter, and
+emits the parameter as `(void)max_pixels;`. The passed cap is silently discarded.
+Affected frozen-v165 source lines:
+`sf/src/std_bmp.zig:194`, `sf/src/std_png.zig:171`, `sf/src/std_gif.zig:399`,
+`sf/src/std_tga.zig:204`, `sf/src/std_pnm.zig:111`. The imported constant is
+`sf/src/std_image.zig:28` (`pub const max_pixels: i32 = 4000000;`).
+
+**Minimal two-module repro** (transient under `/tmp`, not committed):
+
+```zig
+// scope_other.zig
+pub const max_pixels: i32 = 4000000;
+pub const Image = struct { w: i32 };
+// scope_mid.zig
+const o = @import("scope_other.zig");
+const Image = o.Image;
+pub fn f(src: []const u8, max_pixels: i32) i32 {
+    _ = src;
+    _ = Image{ .w = 1 };
+    const npix: i64 = 7;
+    if (npix > @intCast(i64, max_pixels)) return 1;
+    return 0;
+}
+// main calls f("x", 5): expected 1 (7 > 5); actual returned value is 0.
+```
+
+Emitted C from the repro:
+
+```c
+int Z98_CDECL zF_..._f(..., int max_pixels) {
+    (void)max_pixels;                                  /* parameter dropped */
+    if ((unsigned char)(npix > (zT_...i64)(4000000)))  /* module const used */
+```
+
+With a different imported constant name (`pub const foo`) the same function
+emits `(zT_...i64)max_pixels` and returns 1; the name collision is the trigger.
+Expected result 1 vs actual 0.
+
+**Root cause.** Identifier resolution in the `@intCast` operand prefers the
+imported module's public constant over the same-named local parameter. The
+parameter is then considered unused and emitted as a void cast. This is a
+name-resolution defect, not a codec defect: the same five decoders honor a
+differently named cap (`max_px`). `std_jpeg` is unaffected because it stores the
+cap in `d.max_pixels` and tests `d.max_pixels` (`sf/src/std_jpeg.zig:521`).
+
+**Impact.** In frozen v165 the BMP/PNG/GIF/TGA/PNM decoders ignore every caller
+cap and always use the 4,000,000 library constant. The M3 apps pass
+`max_pixels = 2_000_000` to bound memory; that 2M app cap was ineffective for
+these five formats (JPEG was safe). Existing stdlib fixtures passed the 4M cap,
+so they never exposed it.
+
+**Workaround.** Rename the parameter to `max_px` in the five decoders and keep
+`@intCast(i64, max_px)`. Caller signatures and types are unchanged; the
+4,000,000 library constant and all other logic are untouched. Shipped as
+`fix(std): avoid D33 decoder cap shadowing` and rotated into seed v166. Avoid
+naming a parameter or local the same as an imported public constant used in
+`@intCast` until the compiler is fixed.
+
+**Possible fix (not authorized).** In expression name resolution (at minimum the
+`@intCast` operand), bind a function parameter/local before falling back to an
+imported module's public constant; add a same-named parameter-vs-import
+regression to the compiler battery. Needs a compiler plan and the full compiler
+gate battery.
+
+**References.** Task 12 report,
+`.superpowers/sdd/2026-12-06-z98-p5-m3-codecs-pixels-plan/task-12-report.md`
+(§Root cause and emitted C); P5-M3 design §6/§9,
+`docs/superpowers/specs/2026-12-06-z98-p5-m3-codecs-pixels-design.md`; seed v165;
+Task 11d report.

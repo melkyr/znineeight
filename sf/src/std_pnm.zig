@@ -1,6 +1,6 @@
 // std_pnm.zig — Z98 std lib: binary PNM decoder (design §6, §7.7).
 //
-// Contract: `decode(src, arena, max_pixels) PnmError!Image`. Accepts binary PGM
+// Contract: `decode(src, arena, max_px) PnmError!Image`. Accepts binary PGM
 // (P5) and binary PPM (P6) with 1 <= maxval <= 255 and writes canonical
 // top-down tightly packed RGBA8 (stride = w*4). P5 expands one gray sample to
 // R=G=B and P6 maps RGB triplets in order; alpha is always 255. Header comments
@@ -11,7 +11,7 @@
 //
 // ASCII PNM (P1/P2/P3), binary PBM (P4), PAM (P7), and maxval > 255 are cleanly
 // `Unsupported`. Malformed/truncated headers and rasters are `BadHeader`; a
-// `w*h` over max_pixels is `TooLarge` before allocation.
+// `w*h` over max_px is `TooLarge` before allocation.
 //
 // The raster is copied row-major straight into the output image, so only the
 // image itself is allocated from the caller's arena and there is no hidden heap.
@@ -76,7 +76,7 @@ fn mapSample(v: u8, maxval: u32) u8 {
 }
 
 // Decode a binary PGM/PPM stream into top-down tightly packed RGBA8.
-pub fn decode(src: []const u8, arena: *Arena, max_pixels: i32) PnmError!Image {
+pub fn decode(src: []const u8, arena: *Arena, max_px: i32) PnmError!Image {
     if (src.len < 2) return error.BadHeader;
     if (src[0] != 'P') return error.BadHeader;
     const kind: u8 = src[1];
@@ -108,7 +108,7 @@ pub fn decode(src: []const u8, arena: *Arena, max_pixels: i32) PnmError!Image {
     const w: usize = @intCast(usize, w32);
     const h: usize = @intCast(usize, h32);
     const npix: i64 = @intCast(i64, w) * @intCast(i64, h);
-    if (npix > @intCast(i64, max_pixels)) return error.TooLarge;
+    if (npix > @intCast(i64, max_px)) return error.TooLarge;
 
     const sample_count: usize = @intCast(usize, npix) * chans;
     if (sample_count > src.len - p.pos) return error.BadHeader;

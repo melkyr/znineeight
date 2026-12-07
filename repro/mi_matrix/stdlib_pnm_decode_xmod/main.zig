@@ -119,6 +119,20 @@ fn expectError(label: []const u8, src: []const u8, ar: *std.arena.Arena,
     ck(false, label);
 }
 
+fn expectErrorCap(label: []const u8, src: []const u8, ar: *std.arena.Arena,
+    cap: i32, want: pnm.PnmError) void {
+    const im = pnm.decode(src, ar, cap) catch |e| {
+        ck(e == want, label);
+        std.io.write(label);
+        std.io.write(" ");
+        std.io.write(errorName(e));
+        std.io.write("\n");
+        return;
+    };
+    _ = im;
+    ck(false, label);
+}
+
 fn ckImage(label: []const u8, im: image.Image, rgba: []const u8, w: i32,
     h: i32) void {
     ck(im.w == w and im.h == h, label);
@@ -175,6 +189,12 @@ pub fn main() void {
     ckImage("p5 maxval 15", im_max15, want_max15[0..], 3, 1);
     dump("p5 maxval 15", im_max15);
     std.arena.reset(&ar);
+
+    // --- passed cap 3: a valid 4x1 P5 (4 pixels) is TooLarge below 4M ---
+    const low_pnm = [_]u8{
+        'P', '5', '\n', '4', ' ', '1', '\n', '2', '5', '5', '\n', 1, 2, 3, 4,
+    };
+    expectErrorCap("low cap 3", low_pnm[0..], &ar, 3, error.TooLarge);
 
     // --- 4,000,000 pixels accepted (4000x1000 P5) ---
     var i: usize = 0;

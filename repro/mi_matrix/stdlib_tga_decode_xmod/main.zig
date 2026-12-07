@@ -126,6 +126,20 @@ fn expectError(label: []const u8, src: []const u8, ar: *std.arena.Arena,
     ck(false, label);
 }
 
+fn expectErrorCap(label: []const u8, src: []const u8, ar: *std.arena.Arena,
+    cap: i32, want: tga.TgaError) void {
+    const im = tga.decode(src, ar, cap) catch |e| {
+        ck(e == want, label);
+        std.io.write(label);
+        std.io.write(" ");
+        std.io.write(errorName(e));
+        std.io.write("\n");
+        return;
+    };
+    _ = im;
+    ck(false, label);
+}
+
 fn ckImage(label: []const u8, im: image.Image, rgba: []const u8, w: i32,
     h: i32) void {
     ck(im.w == w and im.h == h, label);
@@ -531,6 +545,13 @@ pub fn main() void {
     ckImage("tga 2.0 footer", im_footer, footer_src[0..], 2, 2);
     dump("tga 2.0 footer", im_footer);
     std.arena.reset(&ar);
+
+    // --- passed cap 3: a valid 4x1 (4 pixels) is TooLarge below 4M ---
+    const low_rgba = [_]u8{
+        1, 2, 3, 255, 4, 5, 6, 255, 7, 8, 9, 255, 10, 11, 12, 255,
+    };
+    n = buildTrue(g_tga[0..], 4, 1, 24, true, false, low_rgba[0..]);
+    expectErrorCap("low cap 3", g_tga[0..n], &ar, 3, error.TooLarge);
 
     // --- 4,000,000 pixels accepted (4000x1000, 24-bit black) ---
     i = 0;

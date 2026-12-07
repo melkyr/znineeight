@@ -1,6 +1,6 @@
 // std_tga.zig — Z98 std lib: TGA decoder (design §6, §7.7).
 //
-// Contract: `decode(src, arena, max_pixels) TgaError!Image`. Accepts image types
+// Contract: `decode(src, arena, max_px) TgaError!Image`. Accepts image types
 // 1/2/3 and RLE types 9/10/11 at 8/16/24/32-bit and writes canonical top-down
 // tightly packed RGBA8 (stride = w*4). Colour-mapped pixels (8- or 16-bit
 // indices) use 15/16/24/32-bit BGR/BGRA/5551 palettes; true-colour pixels are
@@ -14,7 +14,7 @@
 // TGA 2.0 footer (and any other bytes past the pixel data) is ignored.
 //
 // Only the output image is allocated, from the caller's arena; `w*h >
-// max_pixels` is `TooLarge` before allocation and there is no hidden heap.
+// max_px` is `TooLarge` before allocation and there is no hidden heap.
 // §6's 16 KiB row-buffer cap names PNG/GIF only and is not applied here.
 
 const std = @import("std");
@@ -156,7 +156,7 @@ fn putOne(src: []const u8, base: u8, depth: u8, cmap_off: usize,
 }
 
 // Decode a TGA stream into top-down tightly packed RGBA8.
-pub fn decode(src: []const u8, arena: *Arena, max_pixels: i32) TgaError!Image {
+pub fn decode(src: []const u8, arena: *Arena, max_px: i32) TgaError!Image {
     if (src.len < 18) return error.BadHeader;
 
     const id_len: usize = @intCast(usize, src[0]);
@@ -201,7 +201,7 @@ pub fn decode(src: []const u8, arena: *Arena, max_pixels: i32) TgaError!Image {
     const w: usize = @intCast(usize, w16);
     const h: usize = @intCast(usize, h16);
     const npix: i64 = @intCast(i64, w) * @intCast(i64, h);
-    if (npix > @intCast(i64, max_pixels)) return error.TooLarge;
+    if (npix > @intCast(i64, max_px)) return error.TooLarge;
 
     var pb: usize = 0;
     if (base == 1) {

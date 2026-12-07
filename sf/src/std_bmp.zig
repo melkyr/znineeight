@@ -162,7 +162,7 @@ fn putRgbaFromBgra(src: []const u8, so: usize, dst: []u8, o: usize) void {
 // Decode one uncompressed BI_RGB BMP into top-down tightly packed RGBA8.
 // Indexed 1/4/8-bit input is palette validated (palette fits before the pixel
 // offset and every index is in range) and 32-bit input is treated as BGRX.
-pub fn read(src: []const u8, arena: *Arena, max_pixels: i32) BmpReadError!Image {
+pub fn read(src: []const u8, arena: *Arena, max_px: i32) BmpReadError!Image {
     if (src.len < 54) return error.BadHeader;
     if (src[0] != 'B' or src[1] != 'M') return error.BadHeader;
 
@@ -191,7 +191,7 @@ pub fn read(src: []const u8, arena: *Arena, max_pixels: i32) BmpReadError!Image 
     }
 
     const npix: i64 = @intCast(i64, w) * h64;
-    if (npix > @intCast(i64, max_pixels)) return error.TooLarge;
+    if (npix > @intCast(i64, max_px)) return error.TooLarge;
 
     var pal_entries: i64 = 0;
     const pal_start: i64 = header_end;
