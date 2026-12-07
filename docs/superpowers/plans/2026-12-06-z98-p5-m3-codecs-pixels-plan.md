@@ -4,11 +4,18 @@
 
 **Goal:** Deliver the M3 image pipeline: decode PNG/JPEG/GIF/BMP/TGA/PNM, resize/fit/compose, write BMP, set a Win98 wallpaper, and provide a minimal viewer and collection/fetch app.
 
-**Architecture:** Reuse-first stdlib: extend `std_deflate`, `std_bmp`, `std_gdi_capture`, `std_shell`; add only `std_json`, `std_image`, `std_zip`, `std_png`, `std_pngenc`, `std_jpeg`, `std_gif`, `std_tga`, `std_pnm`. Stdlib owns codec/math; apps own source policy, collection, manifest adapters, watermark layout, and wallpaper/setting policy. Freeze stdlib once, rotate seed v162, then build apps against it.
+**Architecture:** Reuse-first stdlib: extend `std_deflate`, `std_bmp`, `std_gdi_capture`, `std_shell`; add only `std_json`, `std_image`, `std_zip`, `std_png`, `std_pngenc`, `std_jpeg`, `std_gif`, `std_tga`, `std_pnm`. Stdlib owns codec/math; apps own source policy, collection, manifest adapters, watermark layout, and wallpaper/setting policy. Freeze stdlib once, rotate seed at authorized reopen points (current v165), then build apps against it.
 
 **Tech Stack:** Z98 -> C89, existing seed/archive/test scripts, MinGW/OWC/MSVC compatibility wrappers, Win9x PE32 no-CRT, Wine/Xvfb evidence only.
 
 **Spec:** `docs/superpowers/specs/2026-12-06-z98-p5-m3-codecs-pixels-design.md`
+
+> **2026-12-07 operator amendment:** M3 app budget is 24,000,000 B live
+> image-pipeline bytes (source + decoded + one fit intermediate; excludes the
+> 565 surface, stack, and code). Codec scratch arenas are approved:
+> `std_jpeg.decode(..., scratch, ...)` and `std_image.fitCrop(..., scratch, ...)`.
+> Task 11c reopens the freeze for bounded JPEG/fit lifetimes and rotates seed
+> v165. Encoded app source is capped at 10,000,000 B.
 
 ## Global Constraints
 
@@ -17,7 +24,7 @@
 - No stdlib change after the Task 11 freeze. If an app finds a stdlib defect, reopen Task 11, rerun focused + full gate, and rotate a new seed.
 - Focused stdlib fixtures during stdlib tasks; one full stdlib gate at Task 11; no full gate per module.
 - Standard stdlib focused command: `ZIG=/tmp/p5m3_work/zig1_5_clean; cp sf/src/std*.zig /tmp/p5m3_work/lib/; bash scripts/stdlib/run_fixtures.sh "$ZIG" <task fixture dirs>`. Use the exact dirs listed in each task.
-- All image codecs output canonical RGBA8 image data; 4,000,000-pixel cap; arena-only allocation; no hidden heap.
+- All image codecs output canonical RGBA8 image data; 4,000,000-pixel library cap and 2,000,000-pixel app cap; caller-owned arena allocation; apps may back stage arenas with `std_gpa`; 24,000,000 B live image-pipeline working set; encoded app source <=10,000,000 B; no hidden heap.
 - BMP input profile: uncompressed `BI_RGB`, 1/4/8/24/32 bpp, bottom-up and top-down; 32-bit BGRX; reject RLE4/RLE8, BI_BITFIELDS, compressed.
 - No `std_inflate`; extend `std_deflate`. No public `std_font8x16`; embed the verified public-domain 8x16 table privately in `std_image`. No app imports assets from another example.
 - Reuse `std_http`/`std_tls_io`/`std_rootca`/`std_time_sync` for HTTPS; adapters stay app-side. No new TLS/HTTP module.
@@ -32,7 +39,7 @@
 ## Review Focus
 
 - **Resolution:** every wallpaper/composition gate uses 640x480, 800x600, 1024x768, 1280x1024, 1600x1200; 1024x768 is the P4 acceptance case.
-- **Memory:** 4M pixel cap, row streaming, arena exhaustion, no hidden heap; image metadata must not force align-8 across the codec stack.
+- **Memory:** 4M pixel library cap, 2M app cap, 24,000,000 B live app image-pipeline budget, row streaming, stage-arena reset/release, encoded source <=10,000,000 B, no hidden heap; image metadata must not force align-8 across the codec stack.
 - **C89/toolchain:** codec kernels compile under C89/OWC/MSVC; no unsupported C99 beyond the permitted 64-bit spelling; no `u8` overflow traps.
 - **Win9x:** wallpaper BMP only; no stretch dependency; exact import gate; DDraw dynamic; wrapper entry points safe on `COMMAND.COM`.
 - **Offline/corruption:** bad/empty cache, truncated manifest/codec, CRC mismatch must fail cleanly and keep the last wallpaper.
@@ -354,6 +361,32 @@
 
 ---
 
+### Task 11c: Reopen freeze — bounded JPEG/fit lifetimes + seed v165
+
+**Files:**
+- Modify: `sf/src/std_jpeg.zig`
+- Modify: `sf/src/std_image.zig`
+- Modify: `repro/mi_matrix/stdlib_jpeg_decode_xmod/main.zig`
+- Modify: `repro/mi_matrix/stdlib_jpeg_reject_xmod/main.zig`
+- Modify: `repro/mi_matrix/stdlib_image_resize_xmod/main.zig`
+- Modify: `README.md`, `docs/sf/QUICK_REF.md`, `STD_README.MD`, `release/seed/CHANGELOG.md`, `scripts/seed/build_from_seed.sh`, `scripts/seed/archive_seed.sh`
+- Rotate: `release/seed/zig1-seed.tgz`, `release/seed/zig1_seed_w9.zip`
+
+**Interfaces:**
+- Consumes: frozen v164; `std_jpeg`, `std_image`.
+- Produces: `std_jpeg.decode(src, arena, scratch, max_pixels)` with the final RGBA8 in `arena` and component planes/MCU buffers in `scratch`; EXIF orientation applied while writing the final image (no extra full RGBA copy); `std_image.fitCrop(src, dw, dh, mode, arena, scratch)` with the final image in `arena` and at most one full-size intermediate in `scratch`; public `boxDownscale`/`bilinearUpscale` signatures unchanged; all other codecs unchanged; seed v165.
+
+- [ ] **Step 1: Write the RED fixtures first.** Update the JPEG decode/reject fixtures and the image resize fixture for the new scratch argument. Extend `stdlib_image_resize_xmod` with a 1600x1200 fit-budget case: call `fitCrop` with a separate scratch arena, assert the output golden, `scratch.used <= 8_000_000`, and the final image is in the output arena. Add JPEG scratch assertions to the 4:4:4/4:2:0 decode fixture: after decode the output is in `arena`, plane/MCU data is in `scratch`, and `scratch.reset()` yields `used == 0`; for EXIF 3/5/7 assert the pixels and that no second full-size RGBA image was allocated. Do not add a new `expected_dirs.txt` entry.
+- [ ] **Step 2: Run RED.** `ZIG=/tmp/p5m3_std/zig1_5_clean; cp sf/src/std*.zig /tmp/p5m3_std/lib/; bash scripts/stdlib/run_fixtures.sh "$ZIG" repro/mi_matrix/stdlib_jpeg_decode_xmod repro/mi_matrix/stdlib_jpeg_reject_xmod repro/mi_matrix/stdlib_image_resize_xmod`; expect compile/signature failure.
+- [ ] **Step 3: Implement the scratch APIs.** In `std_jpeg.zig`, allocate all component planes and MCU/row buffers from `scratch`, write the final RGBA8 to `arena`, and apply EXIF 1-8 orientation during the final write, preserving the existing dihedral map and pixel values; do not call `std_image.rotate90`/`flipH`/`flipV` for EXIF. In `std_image.zig`, change `fitCrop` to take `scratch` and use at most one full-size horizontal intermediate from `scratch`; the vertical pass writes the final image in `arena`. Do not allocate boxH + boxV + output. Keep FIT/FILL/STRETCH and box/bilinear arithmetic byte-identical to the current fixtures.
+- [ ] **Step 4: Run GREEN.** Same focused command; JPEG decode/reject and image resize (including the 1600x1200 budget case) PASS. Re-run the host IJG JPEG baseline if available; record max diff/mean.
+- [ ] **Step 5: Full gate once.** `bash scripts/stdlib/verify_stdlib.sh "$ZIG"` -> `STDLIB GATE OK` 404/0 + crosscheck 10/10; `check_win32_bindings.sh` 97/96/17/79/67/11/1; `check_emit_support.sh` 9/9.
+- [ ] **Step 6: Rotate seed v165.** `archive_seed.sh ... --update-changelog --win9x-zip`; verify fixed point `1a42993a...` unchanged, 97 std files, archive/zip/manifest byte-identical to `sf/src`, record md5s; rebuild `/tmp/p5m3_std` from v165.
+- [ ] **Step 7: Update records.** `STD_README`/README/QUICK_REF/CHANGELOG + build/archive current-count comments to v165 (counts remain 97/96/79).
+- [ ] **Step 8: Commit.** `git commit -m "fix(std): bound JPEG and fit lifetimes"` then `git commit -m "chore(p5m3): rotate seed v165"`.
+
+---
+
 ### Task 12: `z98view`
 
 **Files:**
@@ -361,18 +394,21 @@
 - Create: `examples/z98/z98view/README.md`
 - Create: `examples/z98/z98view/WIN98.md`
 - Create: `examples/z98/z98view/tests/tier_view.sh`
+- Create: `examples/z98/z98view/tests/budget_test.zig`
 
 **Interfaces:**
-- Consumes: seed v164; `std_image.sniff`; codecs; `std_bmp`; `std_gfx_px` (variable-size windowed open).
-- Produces: minimal open/fit/save/Esc viewer; no zoom.
-- App decode cap: `max_pixels = 2_000_000`; `TooLarge` -> `image too large`.
+- Consumes: seed v165; `std_image.sniff`; `std_jpeg.decode(src, arena, scratch, max_pixels)`; `std_image.fitCrop(src, dw, dh, mode, arena, scratch)`; `std_bmp`; `std_gfx_px`; `std_gpa`.
+- Produces: minimal open/fit/save/Esc viewer; no zoom; three GPA-backed stage arenas (`source` <=10,000,000 B, `image` 8,000,000 B, `scratch` <=8,000,000 B) with reset/release at stage boundaries; no 40 MiB static BSS.
+- App decode cap: `max_pixels = 2_000_000`; encoded source cap 10,000,000 B; `TooLarge`/source cap -> `image too large`; allocator failure -> `out of memory`.
+- Live image-pipeline budget: 24,000,000 B (excludes the 565 surface, stack, code).
 
-- [ ] **Step 1: Write the tier first.** `tier_view.sh` builds `$OUT/z98view.exe` with `DUMP_TARGET=-osw EXTRA_LIBS="-luser32 -lgdi32 -lshell32 -ladvapi32"`; copies six tiny deterministic per-format fixtures committed under `examples/z98/z98view/tests/fixtures/`; asserts BMP dimensions/header and Esc behavior via a documented `z98view --esc-test` hook. Codec fixtures own pixel identity; Wine pixels are evidence only. Add WebP/AVIF/HEIC/JXL magic inputs expecting `unsupported format; convert...`, and truncated/unknown magic expecting `unreadable image`.
+- [ ] **Step 1: Write the tier first.** `tier_view.sh` builds `$OUT/z98view.exe` with `DUMP_TARGET=-osw EXTRA_LIBS="-luser32 -lgdi32 -lshell32 -ladvapi32"`; copies six tiny deterministic per-format fixtures committed under `examples/z98/z98view/tests/fixtures/`; asserts BMP dimensions/header and Esc behavior via a documented `z98view --esc-test` hook. Codec fixtures own pixel identity; Wine pixels are evidence only. Add WebP/AVIF/HEIC/JXL magic inputs expecting `unsupported format; convert...`, and truncated/unknown magic expecting `unreadable image`. Add a 2,000,001-pixel BMP expecting `image too large` and a >10,000,000 B source expecting `image too large`. Add `budget_test.zig`: build a 1600x1200 RGBA image, run `fitCrop` into a separate output arena with an 8,000,000 B scratch arena, and assert output, `scratch.used <= 8_000_000`, and total live <=24,000,000 B.
 - [ ] **Step 2: Run RED.** `ZIG=/tmp/p5m3_std/zig1_5_clean OUT=/tmp/p5m3_view sh examples/z98/z98view/tests/tier_view.sh`; expect failure.
-- [ ] **Step 3: Implement decode dispatch, fit, save, present, Esc.** Pass `max_pixels = 2_000_000` to decoders (`TooLarge` -> `image too large`); size the window to `min(image, work area)` up to 1600x1200 via the v164 variable-size `std_gfx_px` open; implement `--esc-test` as a documented self-test hook.
-- [ ] **Step 4: Run GREEN.** Same command; expect `TIER_VIEW PASS`.
-
-- [ ] **Step 5: Commit.** `git commit -m "example(p5m3): add z98view image viewer"`.
+- [ ] **Step 3: Implement decode dispatch, fit, save, present, Esc.** Pass `max_pixels = 2_000_000` to decoders (`TooLarge`/source cap -> `image too large`; OOM -> `out of memory`); size the window to `min(image, work area)` up to 1600x1200 via the v164 variable-size `std_gfx_px` open; if `SPI_GETWORKAREA` fails, fall back to `screenMetrics` and document it; implement `--esc-test` as a documented self-test hook.
+- [ ] **Step 4: Implement the three stage arenas.** `gpaInit(std.gpa.gpaConfigTarget64())`; open/stat the source with `std_file.size` and reject >10,000,000 B before allocating; `gpaAlloc` a `source` arena, read the file, decode into an 8,000,000 B `image` arena (JPEG uses a `scratch` arena <=6,000,000 B), then `gpaFree` source and reset/free scratch. For `--fit`, `gpaAlloc` an 8,000,000 B compose arena and an 8,000,000 B fit scratch, call `fitCrop(image, ..., compose_arena, scratch)`, then reset/free scratch; present/save the compose image and free the stage blocks. Non-fit presents/saves the image arena directly. Never hold source + decoded + compose + scratch outside the stated live budget.
+- [ ] **Step 5: Run GREEN.** Same command; expect `TIER_VIEW PASS`, including the TooLarge/source-cap and budget cases.
+- [ ] **Step 6: Document the memory budget.** In `README.md`/`WIN98.md`, state the 2,000,000-pixel cap, 10,000,000 B source cap, 24,000,000 B live image-pipeline budget, and that the 565 surface/stack/code are excluded; list which formats/options fit (see plan amendment).
+- [ ] **Step 7: Commit.** `git commit -m "example(p5m3): add z98view image viewer"`.
 
 ---
 
@@ -387,14 +423,14 @@
 - Create: `examples/z98/z98wall/tests/tier_wall.sh`
 
 **Interfaces:**
-- Consumes: seed v164; `std_image`, `std_bmp`, `std_gdi_capture.screenMetrics`, `std_shell.setWallpaper`, `std_pngenc` for tests.
+- Consumes: seed v165; `std_image` (`fitCrop(..., arena, scratch)`), `std_bmp`, `std_gdi_capture.screenMetrics`, `std_shell.setWallpaper`, `std_pngenc` for tests, `std_gpa`.
 - Produces: `--once` local-image compose/set; screen-sized BMP; watermark; five-resolution native composition gate.
-- App decode cap: `max_pixels = 2_000_000`; `TooLarge` -> skip source, keep last wallpaper. Stage decode/compose/BMP via arena reset so source + screen + BMP do not coexist.
+- App decode cap: `max_pixels = 2_000_000`; encoded source cap 10,000,000 B; `TooLarge`/source cap -> skip source, keep last wallpaper. Use the same three GPA-backed stage arenas and 24,000,000 B live budget; stage source/decode, compose, and BMP with reset/release so source + screen + BMP do not coexist.
 
-- [ ] **Step 1: Write `compose_test.zig` first.** For 640x480, 800x600, 1024x768, 1280x1024, and 1600x1200, assert exact output BMP width/height, watermark anchor positions, and watermark scale (1x at 640/800; 2x at 1024/1280/1600); no Wine pixels are a byte gate.
+- [ ] **Step 1: Write `compose_test.zig` first.** For 640x480, 800x600, 1024x768, 1280x1024, and 1600x1200, assert exact output BMP width/height, watermark anchor positions, and watermark scale (1x at 640/800; 2x at 1024/1280/1600); no Wine pixels are a byte gate. Add a 1600x1200 stage-budget assertion: decoded + screen + one fit intermediate <=24,000,000 B live.
 - [ ] **Step 2: Write `tier_wall.sh`.** Native compose test PASS; `--once` under Wine writes a screen-sized BMP and calls the SPI/registry path; Wine pixels are evidence only.
 - [ ] **Step 3: Run RED.** `ZIG=/tmp/p5m3_std/zig1_5_clean OUT=/tmp/p5m3_wall sh examples/z98/z98wall/tests/tier_wall.sh`; expect failure.
-- [ ] **Step 4: Implement composition and wallpaper setting.**
+- [ ] **Step 4: Implement composition and wallpaper setting.** Release the source arena after decode; allocate/reset the compose and fit-scratch arenas per image; stream the BMP row buffer; never hold source + screen + BMP simultaneously.
 - [ ] **Step 5: Run GREEN.** Same command; expect `TIER_WALL PASS`.
 - [ ] **Step 6: Commit.** `git commit -m "example(p5m3): add z98wall composition"`.
 
@@ -411,7 +447,7 @@
 - Modify: `examples/z98/z98wall/main.zig`
 
 **Interfaces:**
-- Consumes: seed v164; `std_state`, `std_path83`, `std_json`, `std_file`.
+- Consumes: seed v165; `std_state`, `std_path83`, `std_json`, `std_file`.
 - Produces: `wall.ini`/`mode folder|collection|fetch`; `--folder` scan; `COLLECT\MANIFEST.INI`, five-slot encoded cache, offline rotation, eviction.
 
 - [ ] **Step 1: Write cache/config tests first.** New slot, duplicate id, CRC mismatch, corrupt/truncated manifest, empty collection, offline rotate, keep=5/max=50; `--folder C:\PICS` scans only supported image files; `wall.ini` selects folder/collection/fetch mode; an unsupported WebP source is skipped, the last wallpaper is kept, and the generic reason is logged.
@@ -432,7 +468,7 @@
 - Modify: `examples/z98/z98wall/main.zig`
 
 **Interfaces:**
-- Consumes: seed v164; `std_http.HttpTransport`, `std_tls_io`, `std_rootca`, `std_time_sync`, `std_json`.
+- Consumes: seed v165; `std_http.HttpTransport`, `std_tls_io`, `std_rootca`, `std_time_sync`, `std_json`.
 - Produces: static manifest, NASA, Wikimedia, custom adapters; 304/backoff; CRC verify.
 
 - [ ] **Step 1: Write mock-transport tests.** Manifest parse, new/duplicate id, 304, bad CRC, missing field, truncated JSON; no live network.
@@ -452,7 +488,7 @@
 - Modify: `examples/z98/z98res/main.zig` only if a frozen shared task contract requires it
 
 **Interfaces:**
-- Consumes: `std_resident`, `z98res` M2 resident; seed v162.
+- Consumes: `std_resident`, `z98res` M2 resident; seed v165.
 - Produces: `--resident` hourly task; Wine/self-test evidence only.
 
 - [ ] **Step 1: Write resident tier.** `--resident` under Wine with a self-test/once tick; no tray claim.
@@ -491,7 +527,7 @@
 - Modify: `lin_bin/README.md`, `lin_bin/cookbook.md`
 
 **Interfaces:**
-- Consumes: seed v164; z98view/z98wall/z98zip sources.
+- Consumes: seed v165; z98view/z98wall/z98zip sources.
 - Produces: one source-only M3 kit; app-toolchain wrappers; no zip.
 
 - [ ] **Step 1: Implement generator from the M2 manifest pattern.**
@@ -531,7 +567,7 @@
 - Consumes: Tasks 0-19.
 - Produces: final verdict and operator STOP.
 
-- [ ] **Step 1: Re-run focused evidence.** Codec fixtures, full gate, seed v162, viewer/wall tiers, z98zip tier only if built, import gates, matrix, corpus.
+- [ ] **Step 1: Re-run focused evidence.** Codec fixtures, full gate, seed v165, viewer/wall tiers, z98zip tier only if built, import gates, matrix, corpus.
 - [ ] **Step 2: Dispatch the SDD final reviewer.** Review spec, plan, stdlib, apps, kit, seed, docs.
 - [ ] **Step 3: Fix Critical/Important only.** Any stdlib fix reopens Task 11 and rotates a new seed.
 - [ ] **Step 4: STOP for operator Win98.** Record PENDING; no merge/push until signoff.
@@ -542,7 +578,7 @@
 
 - **Spec coverage:** M3 sections 1-14 map to Tasks 0-20; preflight is Task 0 and speed Task 1; stdlib freeze/STD_README is Task 11; Task 10a adds the pre-freeze screen/wallpaper adapters; apps, kit, integration, final STOP are Tasks 12-20.
 - **Reuse:** `std_inflate` and public `std_font8x16` are explicitly dropped; `std_deflate`/`std_bmp`/`std_gdi_capture`/`std_shell` adapt; nine new modules only.
-- **Counts:** v161 start 88/87/70; v162 expected 97/96/79; 15 new stdlib fixtures expected 404 total. If a task adds an extra fixture, Task 11 derives the exact count.
+- **Counts:** v161 start 88/87/70; v162 expected 97/96/79; v165 retains 97/96/79; 15 new stdlib fixtures expected 404 total. If a task adds an extra fixture, Task 11 derives the exact count.
 - **Interfaces:** `Image` is RGBA8; all decoders and `std_bmp.read` produce it; `std_image` does not import codecs; `std_json` is iterative; no app imports another app's assets.
 - **Win9x:** wallpaper BMP only; no stretch; wrappers no `cd /d`; DDraw dynamic; hardware PENDING.
 - **Review Focus:** resolution, memory, C89/toolchain, Win9x, corrupt/offline, kit usability all have owning tests.

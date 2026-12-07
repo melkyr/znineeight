@@ -1,6 +1,6 @@
 # Z98 P5-M3 — Codecs and Pixels Design
 
-**Status:** Proposed. Not approved, not implemented.
+**Status:** Approved; implementation through Task 11b complete. Task 11c/12 amended 2026-12-07.
 **Date:** 2026-12-06
 **Milestone:** P5-M3 (P4 viewer/codecs + P6 wallpaper)
 **Primary target:** Windows 98SE/ME, PE32, no-CRT, Z98 -> C89
@@ -41,10 +41,12 @@ server.
 
 - Correct at 640x480, 800x600, 1024x768, 1280x1024, and 1600x1200.
 - 1024x768 is the P4 acceptance case; P2/300 numbers are stretch targets.
-- Decode and compose entirely inside the caller's arena; no hidden heap.
+- Decode and compose entirely inside caller-owned arenas; codecs never allocate
+  hidden heap. M3 apps may back stage arenas with `std_gpa` (see §6).
 - Deterministic codec results on Linux native C89 KATs.
 - Win32 integration is evidence under Wine; real Win98 is authoritative.
-- One stdlib freeze followed by one seed rotation (v162), then all M3 apps.
+- One stdlib freeze plus authorized reopen rotations (current v165), then all
+  M3 apps.
 - One M3 hardware kit with clear, Win9x-safe entry points.
 - Update `STD_README.MD` and seed records after the stdlib freeze, before apps.
 
@@ -157,6 +159,18 @@ pub const Image = struct {
 - `max_pixels = 4_000_000`. Larger images fail with `TooLarge`. M3 apps pass
   `max_pixels = 2_000_000` (covers 1600x1200) to bound app memory; the library
   cap remains 4M for fixtures.
+- M3 apps use three stage arenas: `source` (encoded bytes, <=10,000,000 B),
+  `image` (decoded RGBA8), and `scratch` (codec/fit intermediates). `source`
+  is released after decode; `scratch` is reset after each codec/fit call;
+  `image` is released after compose/present. `gpaAlloc`/`gpaFree` back the
+  stages; codecs still receive caller-owned arenas and allocate no hidden heap.
+- The M3 app image-pipeline budget is 24,000,000 B live bytes: source +
+  decoded image + scratch/one fit intermediate. It excludes the existing
+  `std_gfx_px` 565 surface (<=3.84 MB at 1600x1200), stack, and code. At
+  2,000,000 pixels: 8 MB decoded + 8 MB composed + 8 MB fit scratch = 24 MB;
+  at 1600x1200: 3 x 7.68 MB = 23.04 MB. JPEG 4:4:4 planes are <=6 MB and
+  4:2:0 planes <=3 MB in `scratch`. An encoded source larger than
+  10,000,000 B is rejected by the apps as `image too large`.
 - Row buffers are at most `16 KiB` for PNG/GIF. PNG enforces `rowbytes = ceil(w * bits_pp / 8) <= 16384` (wider -> `TooLarge`) and keeps a separate 32 KiB DEFLATE history window; GIF enforces its source index row `w <= 16384` (wider -> `TooLarge`). JPEG MCU buffers are separate.
 - Pixel arithmetic uses `i32` to avoid `-fsafe` `u8` overflow traps.
 
@@ -234,13 +248,15 @@ pub fn encode(img: Image, out: []u8) PngEncodeError!usize;
 
 ```zig
 pub const JpegError = error{ BadHeader, BadHuffman, BadCoefficient, Unsupported, TooLarge, OutOfMemory };
-pub fn decode(src: []const u8, arena: *Arena, max_pixels: i32) JpegError!Image;
+pub fn decode(src: []const u8, arena: *Arena, scratch: *Arena, max_pixels: i32) JpegError!Image;
 ```
 
 - Baseline SOF0; SOF1 accepted if trivial; progressive/arithmetic rejected.
 - Huffman lookahead, AAN IDCT with dequant folding, merged upsample + color.
 - Grayscale, 4:4:4, 4:2:2, 4:2:0; restart markers; Adobe APP14 transform.
-- EXIF orientation 1-8 parsed and applied via `std_image.rotate90`/flip.
+- EXIF orientation 1-8 parsed and applied while writing the final image; no
+  extra full RGBA copy. `scratch` holds component planes and MCU/row buffers;
+  the caller may reset it after return.
 - Output RGBA8.
 
 ### 7.6 `std_gif`
@@ -280,7 +296,7 @@ pub fn decode(src: []const u8, arena: *Arena, max_pixels: i32) PnmError!Image;
 pub const ImageError = error{ InvalidSize, TooLarge, OutOfMemory };
 pub fn boxDownscale(src: Image, dw: i32, dh: i32, arena: *Arena) ImageError!Image;
 pub fn bilinearUpscale(src: Image, dw: i32, dh: i32, arena: *Arena) ImageError!Image;
-pub fn fitCrop(src: Image, dw: i32, dh: i32, mode: u8, arena: *Arena) ImageError!Image;
+pub fn fitCrop(src: Image, dw: i32, dh: i32, mode: u8, arena: *Arena, scratch: *Arena) ImageError!Image;
 pub fn blendOver(dst: []u8, src: []const u8, w: i32, h: i32) void;
 pub fn rotate90(src: Image, dir: u8, arena: *Arena) ImageError!Image;
 pub fn flipH(src: Image, arena: *Arena) ImageError!Image;
@@ -298,7 +314,10 @@ pub fn sniff(src: []const u8) SniffFormat;
   `unreadable image`, respectively.
 
 - `fitCrop` modes: `FIT=0` letterbox, `FILL=1` crop, `STRETCH=2` documented
-  but not used for wallpaper.
+  but not used for wallpaper. It writes the final image to `arena`; `scratch`
+  holds at most one full-size intermediate. It must not allocate boxH + boxV +
+  output simultaneously. Public `boxDownscale`/`bilinearUpscale` signatures
+  stay unchanged.
 - Box downscale two-pass; bilinear 16.16; exact Porter-Duff divide-by-255.
 - Private 8x16 font table copied from the verified public-domain IBM VGA font
   with provenance; ASCII 32-126. No public font module.
@@ -388,9 +407,17 @@ z98view.exe image.png --save out.bmp
 - Window sized to `min(image, work area)` up to 1600x1200 via the seed-v164
   variable-size `std_gfx_px` windowed open (memory mode and `gfxPxAttach` stay
   at 640x480; GDI present is banded through a ~200 KiB buffer); no tray/timers.
-- Decode with `max_pixels = 2_000_000`; `TooLarge` -> `image too large`.
-- Tests use six committed tiny per-format fixtures and a documented
-  `z98view --esc-test` hook; Wine pixels are evidence only.
+  If `SPI_GETWORKAREA` fails, fall back to `screenMetrics` and document the
+  full-screen fallback.
+- Decode with `max_pixels = 2_000_000`; `TooLarge` or encoded source
+  >10,000,000 B -> `image too large`; allocator failure -> `out of memory`.
+- Use three GPA-backed stage arenas (`source` 10,000,000 B, `image`
+  8,000,000 B, `scratch` up to 8,000,000 B), releasing/resetting each at
+  stage boundaries. The image-pipeline live budget is 24,000,000 B; no 40 MiB
+  static BSS.
+- Tests use six committed tiny per-format fixtures, a documented
+  `z98view --esc-test` hook, a 2,000,001-pixel `TooLarge` case, and a host
+  fit-budget test asserting <=24,000,000 B live. Wine pixels are evidence only.
 
 ### 8.2 `z98wall.exe`
 
@@ -413,8 +440,11 @@ z98wall.exe --folder C:\PICS
   width >800; fraction anchors and `max(8,w/64)` margins; date + credit.
 - Cache: `COLLECT\MANIFEST.INI`, `IMG000.JPG`..; encoded originals only; M1
   `std_state` CRC and rollback; eviction oldest `fetched`.
-- Decode with `max_pixels = 2_000_000`; `TooLarge` -> skip source, keep last
-  wallpaper. Stage decode/compose/BMP via arena reset so all three do not coexist.
+- Decode with `max_pixels = 2_000_000`; `TooLarge` or encoded source
+  >10,000,000 B -> skip source, keep last wallpaper. Stage source/decode,
+  compose, and BMP with the same three GPA-backed stage arenas and the
+  24,000,000 B live budget; reset/release each stage so source + screen + BMP
+  do not coexist.
 
 ### 8.3 Fetch adapters (app-side)
 
@@ -447,18 +477,21 @@ z98zip.exe extract archive.zip outdir
 - M3 starts from seed v161: fixed point `1a42993a219f5f402bd906503ba814d5`,
   88 std files / 87 `std_*.zig` / by-path 70.
 - During stdlib work: focused fixtures only.
-- After the last stdlib change: run the full stdlib gate once, rotate seed
-  **v162**, verify archive/zip/manifest and byte identity, then build apps.
+- After the last stdlib change: run the full stdlib gate once, rotate the seed,
+  verify archive/zip/manifest and byte identity, then build apps. The freeze
+  was rotated v162, then v164 for variable-size pixels; the codec scratch/fit
+  reopen rotates **v165**.
 - New modules: `std_json`, `std_image`, `std_zip`, `std_png`, `std_pngenc`,
   `std_jpeg`, `std_gif`, `std_tga`, `std_pnm` (9). M4 consumes this `std_json`
   and must not create a second JSON module.
-- Expected v162: **97 std files / 96 `std_*.zig` / by-path 79** = 67
-  public/core + 11 PAL + 1 data.
+- v165 retains the v162 inventory: **97 std files / 96 `std_*.zig` / by-path
+  79** = 67 public/core + 11 PAL + 1 data.
 - Fixed point MUST remain `1a42993a...` unless a compiler source change is
   separately authorized; stdlib additions do not change the compiler binary.
-- After the freeze, update `STD_README.MD` to v162 and the new module inventory,
-  plus `README.md`, `docs/sf/QUICK_REF.md`, `release/seed/CHANGELOG.md`, and
-  current-count comments. Historical counts stay historical.
+- After the freeze, update `STD_README.MD` to the current seed (v165) and the
+  new module inventory, plus `README.md`, `docs/sf/QUICK_REF.md`,
+  `release/seed/CHANGELOG.md`, and current-count comments. Historical counts
+  stay historical.
 - No app changes stdlib. If an app finds a stdlib defect, reopen the stdlib
   phase, rerun focused + full gate, and rotate a new seed.
 
