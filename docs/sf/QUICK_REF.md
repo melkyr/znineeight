@@ -30,34 +30,40 @@ zig0 is retired and the old zig0 cycle (`sf/scripts/build_release.sh`,
 the build path or gate on it. Rebuild from the committed seed with the recipe
 in the next section; that is the only supported path.
 
-### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-07 — seed v162]
+### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-07 — seed v163]
 
 **Seed location + contents:** the committed rotating seeds are
 `release/seed/zig1-seed.tgz` (Linux/gcc canonical fixed point) and
 `release/seed/zig1_seed_w9.zip` (Win9x companion) — both git-tracked;
 provenance + rotation history in `release/seed/CHANGELOG.md`, full recipes +
-current md5s in the archive's `zig1-seed/SEED_README.txt` and the v162 CHANGELOG entry.
+current md5s in the archive's `zig1-seed/SEED_README.txt` and the v163 CHANGELOG entry.
 
-**Current seed: v162** (rotated 2026-12-07 for the P5-M3 codecs/pixels
-stdlib freeze; packaging base HEAD `1ac06480`). Archived binary md5
+**Current seed: v163** (rotated 2026-12-07 to reopen the P5-M3 freeze for
+variable-size px windows; packaging base HEAD `3089c305`). Archived binary md5
 (= fixed point) `1a42993a219f5f402bd906503ba814d5`; archive md5
-`f752c765b5a023955d092250f71409b4`; Win9x zip md5
-`32b05388a61e34ee1c9f9434b8847936`; `gen/` 48 `.c` + 49 `.h` (13,146,829
+`0a29eaf9a0b7e55e30e81c4d973ce137`; Win9x zip md5
+`05475b5fac0db9a123bfd5844d88a179`; `gen/` 48 `.c` + 49 `.h` (13,146,829
 bytes); `lib/` **97** std `.zig` (`std.zig` + 96 `std_*.zig`; by-path **79** =
 67 public/core + 11 `*_pal` companions + 1 internal `std_rootca_data` data
 module) plus `lib/manifest.md5` (per-file std attribution pin, manifest md5
-`062d3bbaf751037432a049b04e2206bf`; includes `std_http1.zig`,
+`1aba0bdfbcbd38b7b577d001ecd6fe30`; includes `std_http1.zig`,
 `std_multipart.zig`, `std_path83.zig`, `std_shell.zig`, `std_resident.zig`,
 `std_wsa_async.zig`, `std_gdi_capture.zig`, the `std_win32_shell.zig`,
 `std_win32_base.zig`, `std_win32_gdi.zig` internal owners, and the nine new
 `std_json.zig`, `std_image.zig`, `std_zip.zig`, `std_png.zig`, `std_pngenc.zig`,
 `std_jpeg.zig`, `std_gif.zig`, `std_tga.zig`, `std_pnm.zig`).
-A rebuild from the committed v162 archive is two-hop
+A rebuild from the committed v163 archive is two-hop
 **hop1 == hop2 == `1a42993a…`**. The compiler source is **`-fsafe`-clean**.
-v162 is the P5-M3 codecs/pixels stdlib freeze: the compiler is unchanged (fixed
-point stays `1a42993a…`) and the `lib/` payload grows to 97 std files from nine
-new codec/image/JSON modules (`std_json`, `std_image`, `std_zip`, `std_png`,
-`std_pngenc`, `std_jpeg`, `std_gif`, `std_tga`, `std_pnm`), by-path 79.
+v163 reopens the P5-M3 freeze for variable-size windowed `std_gfx_px`:
+`gfxPxOpen` accepts `1..1600x1200`, memory mode and `gfxPxAttach` keep the
+640x480 canvas, and the px GDI present BGRX buffer covers the larger view. The
+compiler is unchanged from v162 (fixed point stays `1a42993a…`) and the `lib/`
+payload stays at 97 std files, by-path 79.
+v162 (now superseded) was the P5-M3 codecs/pixels stdlib freeze: the compiler
+was unchanged (fixed point stays `1a42993a…`) and the `lib/` payload grew to 97
+std files from nine new codec/image/JSON modules (`std_json`, `std_image`,
+`std_zip`, `std_png`, `std_pngenc`, `std_jpeg`, `std_gif`, `std_tga`,
+`std_pnm`), by-path 79.
 v161 (now superseded) is the P5-M2 F1 cdecl-convention rotation: default-cdecl
 Z98 definitions and forward declarations carry `Z98_CDECL`, the two stdlib Win32
 injections use the OWC postfix spelling, and the eight emission pins moved by
@@ -161,7 +167,7 @@ module set — 48 `.c` + 49 `.h`, including `zig_special_types.h`; the emitted
 runtime/support sources are NOT in `gen/`), top-level `c_exit.c`, `runtime/`
 (the emitted 6: `zig_compat.h`, `zig_runtime.h`, `zig_special_types.h`,
 `zig_runtime.c`, `zig_pal.c`, `zig_nocrt.c` — NO `net_prelude.h`), `lib/` (the
-tracked seed archive **v162 carries the full 97 std `.zig`** = `std.zig` plus
+tracked seed archive **v163 carries the full 97 std `.zig`** = `std.zig` plus
 96 `std_*.zig`; `scripts/seed/build_from_seed.sh` and `archive_seed.sh` install
 the current `sf/src` set into the produced compiler's `lib/` and the archive;
 `archive_seed.sh` packages every current `sf/src/std*.zig` dynamically in
@@ -539,7 +545,7 @@ This is the command that reproduces the 8-pin table below (the retired
 - `mud_server` server stdout: `66c8f0abb926cca7baf9a0d1692ab318` / client bytes: `93147d0f0bbd983a9d844fea8b7a6fa7` (canonical session via `demo/session.sh`, rc 0)
 - `scripts/closeout/verify_upgraded.sh` runs the whole battery and prints `CLOSEOUT OK` (A1-A5, B1-B7) on success.
 
-**8-pin table (current; seed v162 retains the v161 rotation pins, P5-M2 F1).** The v161 rotation moves
+**8-pin table (current; seed v163 retains the v161 rotation pins, P5-M2 F1).** The v161 rotation moves
 all eight pins by the `Z98_CDECL` token added to default-cdecl definitions and
 forward declarations plus the two frozen postfix stdlib injection spellings in
 the seed `lib/`. They first moved at v154 when F6/D22 added the explicit

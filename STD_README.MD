@@ -61,18 +61,20 @@ const std_crypto = @import("std_crypto.zig"); // equivalent, explicit
 
 ## Shipped seed
 
-The committed seed is **v162** (`release/seed/zig1-seed.tgz`, archive md5
-`f752c765b5a023955d092250f71409b4`), with **97** std files (`std.zig` +
+The committed seed is **v163** (`release/seed/zig1-seed.tgz`, archive md5
+`0a29eaf9a0b7e55e30e81c4d973ce137`), with **97** std files (`std.zig` +
 96 `std_*.zig`; by-path **79** = 67 public/core + 11 private `*_pal`
 companions + 1 internal `std_rootca_data` data module) and `lib/manifest.md5`
-md5 `062d3bbaf751037432a049b04e2206bf`. v162 is the P5-M3 codecs/pixels
-stdlib freeze: it packages the unchanged compiler with nine new
-codec/image/JSON modules (`std_json`, `std_image`, `std_zip`, `std_png`,
-`std_pngenc`, `std_jpeg`, `std_gif`, `std_tga`, `std_pnm`). There is no
-compiler-source or barrel change, so the fixed point is unchanged from v161:
-`1a42993a219f5f402bd906503ba814d5`. The Win9x companion zip is
-`release/seed/zig1_seed_w9.zip` (md5
-`32b05388a61e34ee1c9f9434b8847936`).
+md5 `1aba0bdfbcbd38b7b577d001ecd6fe30`. v163 reopens the P5-M3 freeze for
+variable-size windowed `std_gfx_px`: `gfxPxOpen` now accepts
+`1..1600x1200` while memory mode and `gfxPxAttach` keep the 640x480 canvas,
+and the px GDI present BGRX buffer covers the larger view. The compiler is
+unchanged from v162, so the fixed point is still
+`1a42993a219f5f402bd906503ba814d5`, and the std set stays at 97 files (the
+v162 freeze had added `std_json`, `std_image`, `std_zip`, `std_png`,
+`std_pngenc`, `std_jpeg`, `std_gif`, `std_tga`, `std_pnm`). The Win9x
+companion zip is `release/seed/zig1_seed_w9.zip` (md5
+`05475b5fac0db9a123bfd5844d88a179`).
 
 **Phase 3.3 HTTP/2 surface.** `std_tls` gains ALPN (`alpn_h2`,
 `tlsAlpnSelected`) and the opt-in `prefer_chacha20` suite/group ordering;
