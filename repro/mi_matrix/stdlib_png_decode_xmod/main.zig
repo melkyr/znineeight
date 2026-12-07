@@ -1,12 +1,13 @@
 // stdlib_png_decode_xmod — STDLIB std_png (M3 spec §7.3) decoder GREEN fixture.
 //
 // Contract: `decode(src, arena, max_pixels)` decodes color types 0/2/3/4/6 at
-// bit depths 1/2/4/8 (gray/palette) and 8/16 (all types; 16-bit uses the high
-// byte) into canonical top-down tightly packed RGBA8 (stride = w*4). All five
-// PNG row filters (None/Sub/Up/Average/Paeth) are exercised with bpp=4. tRNS
-// palette alpha and color-key transparency are supported. IDAT chunks are
-// concatenated and may split the zlib stream at any byte. The 4,000,000-pixel
-// cap is accepted and 4,000,001 is `TooLarge` before pixel allocation.
+// bit depths 1/2/4/8 (gray) and 1/2/4/8 (palette) plus 8/16 for the other
+// types (16-bit uses the high byte) into canonical top-down tightly packed
+// RGBA8 (stride = w*4). All five PNG row filters (None/Sub/Up/Average/Paeth)
+// are exercised with bpp=4. tRNS palette alpha and color-key transparency are
+// supported. IDAT chunks are concatenated and may split the zlib stream at any
+// byte. The 4,000,000-pixel cap is accepted and 4,000,001 is `TooLarge`;
+// `rowbytes > 16384` is also `TooLarge` (row streaming cap).
 //
 // Every PNG below is generated in-fixture (signature, IHDR/PLTE/tRNS/IDAT/IEND,
 // CRC-32, and a stored-block zlib stream). Small images are fully dumped as
@@ -267,10 +268,10 @@ fn buildPng(out: []u8, w: u32, h: u32, bd: u8, ct: u8, raw: []const u8,
     return p;
 }
 
-var g_cap_raw: [500001]u8 = undefined;
-var g_cap_comp: [500100]u8 = undefined;
-var g_cap_png: [500200]u8 = undefined;
-var g_cap_arena: [18000000]u8 = undefined;
+var g_cap_raw: [500250]u8 = undefined;
+var g_cap_comp: [500320]u8 = undefined;
+var g_cap_png: [500400]u8 = undefined;
+var g_cap_arena: [16000000]u8 = undefined;
 
 pub fn main() void {
     var backing: [131072]u8 = undefined;
@@ -320,6 +321,28 @@ pub fn main() void {
     const raw_pal1 = [_]u8{ 0, 0x50 };
     n = buildPng(pngbuf[0..], 4, 1, 1, 3, raw_pal1[0..], pal1[0..], trns_pal[0..], 0, comp[0..], 0);
     decodeDump("pal1 trns", pngbuf[0..n], &ar);
+    std.arena.reset(&ar);
+
+    // --- 4-bit palette 4x1: indices 0,5,10,15 from a 16-entry PLTE ---
+    var pal16: [48]u8 = undefined;
+    var pi: usize = 0;
+    while (pi < 16) : (pi += 1) {
+        pal16[pi * 3] = @intCast(u8, pi * 16);
+        pal16[pi * 3 + 1] = @intCast(u8, pi * 8);
+        pal16[pi * 3 + 2] = @intCast(u8, pi * 4);
+    }
+    const raw_pal4 = [_]u8{ 0, 0x05, 0xAF };
+    n = buildPng(pngbuf[0..], 4, 1, 4, 3, raw_pal4[0..], pal16[0..], no_trns, 0, comp[0..], 0);
+    decodeDump("pal4", pngbuf[0..n], &ar);
+    std.arena.reset(&ar);
+
+    // --- 8-bit palette 3x1: indices 0,1,5 from a 6-entry PLTE ---
+    const pal8 = [_]u8{
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
+    };
+    const raw_pal8 = [_]u8{ 0, 0, 1, 5 };
+    n = buildPng(pngbuf[0..], 3, 1, 8, 3, raw_pal8[0..], pal8[0..], no_trns, 0, comp[0..], 0);
+    decodeDump("pal8", pngbuf[0..n], &ar);
     std.arena.reset(&ar);
 
     // --- RGB 8-bit 2x1 ---
@@ -404,19 +427,24 @@ pub fn main() void {
     decodeDump("chunk split", pngbuf[0..n], &ar);
     std.arena.reset(&ar);
 
-    // --- cap: 4,000,000x1 1-bit gray accepted (16,000,000-byte RGBA8) ---
+    // --- cap: 4,000,000 = 16000x250 1-bit gray accepted (rowbytes 2000) ---
     var z: usize = 0;
     while (z < g_cap_raw.len) : (z += 1) g_cap_raw[z] = 0;
-    n = buildPng(g_cap_png[0..], 4000000, 1, 1, 0, g_cap_raw[0..],
+    n = buildPng(g_cap_png[0..], 16000, 250, 1, 0, g_cap_raw[0..],
         no_pal, no_trns, 0, g_cap_comp[0..], 0);
     var cap_ar = std.arena.init(g_cap_arena[0..]);
     decodeCap("cap 4000000", g_cap_png[0..n], &cap_ar);
 
-    // --- cap: 4,000,001x1 -> TooLarge before any pixel allocation ---
+    // --- cap: 1x4,000,001 -> TooLarge (rowbytes 1, pixel cap exceeded) ---
     const raw_tiny = [_]u8{0};
-    n = buildPng(pngbuf[0..], 4000001, 1, 1, 0, raw_tiny[0..],
+    n = buildPng(pngbuf[0..], 1, 4000001, 1, 0, raw_tiny[0..],
         no_pal, no_trns, 0, comp[0..], 0);
     expectError("cap 4000001", pngbuf[0..n], &cap_ar, error.TooLarge);
+
+    // --- row streaming cap: 4097x1 RGBA8 has rowbytes 16388 > 16384 ---
+    n = buildPng(pngbuf[0..], 4097, 1, 8, 6, raw_tiny[0..],
+        no_pal, no_trns, 0, comp[0..], 0);
+    expectError("too wide", pngbuf[0..n], &cap_ar, error.TooLarge);
 
     std.io.write("png decode ok\n");
 }

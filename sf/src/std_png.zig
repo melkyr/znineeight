@@ -4,14 +4,18 @@
 // types 0/2/3/4/6; bit depths 1/2/4/8 for gray/palette and 8/16 for every type
 // (16-bit samples contribute their high byte to the output). CRC-32 is verified
 // over each chunk's type+data. IDAT chunks are concatenated, and the zlib stream
-// may split at any chunk boundary. All five filters (None/Sub/Up/Average/Paeth)
-// are applied with row streaming and one previous unfiltered row. `tRNS` palette
-// alpha and color-key transparency are supported; Adam7 is `Unsupported`.
+// may split at any chunk boundary. Rows are streamed through
+// `std_deflate.inflateZlibStream`: the sink accumulates exactly one filtered
+// scanline (filter byte + rowbytes) at a time, unfilters it with the previous
+// unfiltered row, and writes RGBA8 directly into the output image. All five
+// filters (None/Sub/Up/Average/Paeth) are supported. `tRNS` palette alpha and
+// color-key transparency are supported; Adam7 is `Unsupported`.
 //
 // Output is top-down tightly packed RGBA8 with stride w*4. `w*h > max_pixels`
-// is `TooLarge` before any pixel allocation. All storage comes from the caller's
-// arena; there is no hidden heap and no allocation beyond the IDAT buffer, the
-// filtered scanline buffer, and the output image.
+// or `rowbytes > 16384` is `TooLarge` before any pixel allocation. Peak storage
+// is the output image plus the inflater's 32 KiB history/row buffers; there is
+// no full IDAT or decompressed-image buffer. All storage comes from the caller's
+// arena; there is no hidden heap.
 
 const std = @import("std");
 const crypto = @import("std_crypto.zig");
@@ -165,6 +169,9 @@ pub fn decode(src: []const u8, arena: *Arena, max_pixels: i32) PngError!Image {
             if (w32 > 2147483647 or h32 > 2147483647) return error.TooLarge;
             const npix: i64 = @intCast(i64, w32) * @intCast(i64, h32);
             if (npix > @intCast(i64, max_pixels)) return error.TooLarge;
+            const ihdr_bits: i32 = channelCount(color_type) * @intCast(i32, bit_depth);
+            const ihdr_rb: i64 = (@intCast(i64, w32) * @intCast(i64, ihdr_bits) + 7) / 8;
+            if (ihdr_rb > 16384) return error.TooLarge;
             have_ihdr = true;
         } else if (is_plte) {
             if (have_plte or have_idat) return error.BadChunk;
@@ -221,44 +228,12 @@ pub fn decode(src: []const u8, arena: *Arena, max_pixels: i32) PngError!Image {
     const bits_pp: i32 = ch * @intCast(i32, bit_depth);
 
     const rowbytes64: i64 = (@intCast(i64, w32) * @intCast(i64, bits_pp) + 7) / 8;
-    const raw_len64: i64 = (rowbytes64 + 1) * @intCast(i64, h32);
-    if (raw_len64 < 0 or raw_len64 > 2147483647) return error.TooLarge;
+    if (rowbytes64 < 0 or rowbytes64 > 16384) return error.TooLarge;
     const rowbytes: usize = @intCast(usize, rowbytes64);
-    const raw_len: usize = @intCast(usize, raw_len64);
     const out_bytes: usize = wu * hu * 4;
 
-    const idat_buf = std.arena.alloc(arena, idat_total) catch return error.OutOfMemory;
-    const raw_buf = std.arena.alloc(arena, raw_len) catch return error.OutOfMemory;
     const out_buf = std.arena.alloc(arena, out_bytes) catch return error.OutOfMemory;
-    const raw = raw_buf[0..raw_len];
     const out = out_buf[0..out_bytes];
-
-    // Pass 2: copy the already-validated IDAT payloads into one buffer.
-    var ipos: usize = 0;
-    var p2: usize = 8;
-    while (p2 < src.len) {
-        const l2: usize = @intCast(usize, getU32BE(src, p2));
-        const d2: usize = p2 + 8;
-        const is_idat = isChunkType(src, p2 + 4, 'I', 'D', 'A', 'T');
-        const is_iend = isChunkType(src, p2 + 4, 'I', 'E', 'N', 'D');
-        if (is_idat) {
-            var i: usize = 0;
-            while (i < l2) : (i += 1) {
-                idat_buf[ipos] = src[d2 + i];
-                ipos += 1;
-            }
-        }
-        if (is_iend) break;
-        p2 = d2 + l2 + 4;
-    }
-    if (ipos != idat_total) return error.BadChunk;
-
-    var used: usize = 0;
-    const produced = deflate.inflateZlib(idat_buf[0..idat_total], raw[0..], &used) catch {
-        return error.BadChunk;
-    };
-    if (@intCast(usize, produced) != raw_len) return error.BadChunk;
-    if (used != idat_total) return error.BadChunk;
 
     const img = Image{
         .w = w,
@@ -270,133 +245,256 @@ pub fn decode(src: []const u8, arena: *Arena, max_pixels: i32) PngError!Image {
 
     const filter_bpp: usize = if (bits_pp < 8) 1 else @intCast(usize, bits_pp / 8);
 
-    var y: usize = 0;
-    while (y < hu) : (y += 1) {
-        const base: usize = y * (rowbytes + 1);
-        const f: u8 = raw[base];
-        if (f > 4) return error.BadChunk;
+    var sink: RowSink = undefined;
+    sink.out = out;
+    sink.w = wu;
+    sink.h = hu;
+    sink.rowbytes = rowbytes;
+    sink.stride = img.stride;
+    sink.bit_depth = bit_depth;
+    sink.color_type = color_type;
+    sink.pal = pal[0 .. plte_entries * 3];
+    sink.plte_entries = plte_entries;
+    sink.trns_alpha = trns_alpha[0..trns_plte_len];
+    sink.trns_plte_len = trns_plte_len;
+    sink.have_trns = have_trns;
+    sink.trns_gray_key = trns_gray_key;
+    sink.trns_key_r = trns_key_r;
+    sink.trns_key_g = trns_key_g;
+    sink.trns_key_b = trns_key_b;
+    sink.filter_bpp = filter_bpp;
+    sink.row = 0;
+    sink.cur_len = 0;
 
-        // Unfilter this row in place; `raw` keeps the previous unfiltered row.
-        var i: usize = 0;
-        while (i < rowbytes) : (i += 1) {
-            const cur: i32 = @intCast(i32, raw[base + 1 + i]);
-            var left: i32 = 0;
-            var up: i32 = 0;
-            var ul: i32 = 0;
-            if (i >= filter_bpp) left = @intCast(i32, raw[base + 1 + i - filter_bpp]);
-            if (y > 0) up = @intCast(i32, raw[base - (rowbytes + 1) + 1 + i]);
-            if (y > 0 and i >= filter_bpp) {
-                ul = @intCast(i32, raw[base - (rowbytes + 1) + 1 + i - filter_bpp]);
-            }
-            if (f == 1) {
-                raw[base + 1 + i] = @intCast(u8, (cur + left) & 255);
-            } else if (f == 2) {
-                raw[base + 1 + i] = @intCast(u8, (cur + up) & 255);
-            } else if (f == 3) {
-                raw[base + 1 + i] = @intCast(u8, (cur + (left + up) / 2) & 255);
-            } else if (f == 4) {
-                raw[base + 1 + i] = @intCast(u8, (cur + paeth(left, up, ul)) & 255);
-            }
+    var idr = IdatReader{ .src = src, .pos = 8, .data_off = 0, .data_left = 0 };
+    const source = deflate.InflateSource{
+        .state = @ptrCast(*void, &idr),
+        .read_fn = idatRead,
+    };
+    const snk = deflate.InflateSink{
+        .state = @ptrCast(*void, &sink),
+        .write_fn = rowWrite,
+    };
+    _ = deflate.inflateZlibStream(source, snk) catch return error.BadChunk;
+    if (sink.row != hu or sink.cur_len != 0) return error.BadChunk;
+    return img;
+}
+
+const MAX_ROWBYTES: usize = 16384;
+
+// Yields only IDAT payload bytes, walking past chunk length/type/CRC framing
+// and any non-IDAT chunks (all bounds were validated in decode's pass 1).
+const IdatReader = struct {
+    src: []const u8,
+    pos: usize,
+    data_off: usize,
+    data_left: usize,
+};
+
+fn idatRead(state: *void, out: []u8) !usize {
+    const r: *IdatReader = @ptrCast(*IdatReader, state);
+    var n: usize = 0;
+    while (n < out.len) {
+        if (r.data_left > 0) {
+            var take: usize = out.len - n;
+            if (take > r.data_left) take = r.data_left;
+            var i: usize = 0;
+            while (i < take) : (i += 1) out[n + i] = r.src[r.data_off + i];
+            r.data_off += take;
+            r.data_left -= take;
+            n += take;
+            continue;
         }
+        if (r.pos >= r.src.len) break;
+        if (r.src.len - r.pos < 12) return error.BadChunk;
+        const len32: u32 = getU32BE(r.src, r.pos);
+        const end64: i64 = @intCast(i64, r.pos) + 12 + @intCast(i64, len32);
+        if (end64 > @intCast(i64, r.src.len)) return error.BadChunk;
+        const len: usize = @intCast(usize, len32);
+        const d: usize = r.pos + 8;
+        const is_idat = isChunkType(r.src, r.pos + 4, 'I', 'D', 'A', 'T');
+        const is_iend = isChunkType(r.src, r.pos + 4, 'I', 'E', 'N', 'D');
+        r.pos = d + len + 4;
+        if (is_idat) {
+            r.data_off = d;
+            r.data_left = len;
+        } else if (is_iend) {
+            break;
+        }
+    }
+    return n;
+}
 
-        const rb: usize = base + 1;
-        const dst_base: usize = y * img.stride;
-        var x: usize = 0;
-        while (x < wu) : (x += 1) {
-            const o: usize = dst_base + x * 4;
-            if (color_type == 0) {
-                var v: u8 = 0;
-                var match_key = false;
-                if (bit_depth == 8) {
-                    v = raw[rb + x];
-                    if (have_trns and trns_gray_key == @intCast(u16, v)) match_key = true;
-                } else if (bit_depth == 16) {
-                    const hi: u8 = raw[rb + x * 2];
-                    const lo: u8 = raw[rb + x * 2 + 1];
-                    const s16: u16 = (@intCast(u16, hi) << 8) | @intCast(u16, lo);
-                    v = hi;
-                    if (have_trns and trns_gray_key == s16) match_key = true;
-                } else {
-                    const s: u8 = extractSample(raw, rb, x, bit_depth);
-                    v = scaleSample(s, bit_depth);
-                    if (have_trns and trns_gray_key == @intCast(u16, s)) match_key = true;
-                }
-                out[o] = v;
-                out[o + 1] = v;
-                out[o + 2] = v;
-                out[o + 3] = if (match_key) 0 else 255;
-            } else if (color_type == 2) {
-                var r: u8 = 0;
-                var g: u8 = 0;
-                var b: u8 = 0;
-                var match_key = false;
-                if (bit_depth == 8) {
-                    r = raw[rb + x * 3];
-                    g = raw[rb + x * 3 + 1];
-                    b = raw[rb + x * 3 + 2];
-                    if (have_trns and trns_key_r == @intCast(u16, r)
-                        and trns_key_g == @intCast(u16, g)
-                        and trns_key_b == @intCast(u16, b)) match_key = true;
-                } else {
-                    r = raw[rb + x * 6];
-                    g = raw[rb + x * 6 + 2];
-                    b = raw[rb + x * 6 + 4];
-                    const r16: u16 = (@intCast(u16, r) << 8) | @intCast(u16, raw[rb + x * 6 + 1]);
-                    const g16: u16 = (@intCast(u16, g) << 8) | @intCast(u16, raw[rb + x * 6 + 3]);
-                    const b16: u16 = (@intCast(u16, b) << 8) | @intCast(u16, raw[rb + x * 6 + 5]);
-                    if (have_trns and trns_key_r == r16 and trns_key_g == g16
-                        and trns_key_b == b16) match_key = true;
-                }
-                out[o] = r;
-                out[o + 1] = g;
-                out[o + 2] = b;
-                out[o + 3] = if (match_key) 0 else 255;
-            } else if (color_type == 3) {
-                var idx: u8 = 0;
-                if (bit_depth == 8) {
-                    idx = raw[rb + x];
-                } else {
-                    idx = extractSample(raw, rb, x, bit_depth);
-                }
-                const pi: usize = @intCast(usize, idx);
-                if (pi >= plte_entries) return error.BadChunk;
-                out[o] = pal[pi * 3];
-                out[o + 1] = pal[pi * 3 + 1];
-                out[o + 2] = pal[pi * 3 + 2];
-                if (have_trns and pi < trns_plte_len) {
-                    out[o + 3] = trns_alpha[pi];
-                } else {
-                    out[o + 3] = 255;
-                }
-            } else if (color_type == 4) {
-                var v: u8 = 0;
-                var a: u8 = 0;
-                if (bit_depth == 8) {
-                    v = raw[rb + x * 2];
-                    a = raw[rb + x * 2 + 1];
-                } else {
-                    v = raw[rb + x * 4];
-                    a = raw[rb + x * 4 + 2];
-                }
-                out[o] = v;
-                out[o + 1] = v;
-                out[o + 2] = v;
-                out[o + 3] = a;
-            } else {
-                if (bit_depth == 8) {
-                    out[o] = raw[rb + x * 4];
-                    out[o + 1] = raw[rb + x * 4 + 1];
-                    out[o + 2] = raw[rb + x * 4 + 2];
-                    out[o + 3] = raw[rb + x * 4 + 3];
-                } else {
-                    out[o] = raw[rb + x * 8];
-                    out[o + 1] = raw[rb + x * 8 + 2];
-                    out[o + 2] = raw[rb + x * 8 + 4];
-                    out[o + 3] = raw[rb + x * 8 + 6];
-                }
-            }
+// Row sink: accumulates exactly rowbytes+1 bytes (filter byte + filtered
+// scanline), unfilters with one previous row, converts to RGBA8, and writes
+// straight into the output image.
+const RowSink = struct {
+    out: []u8,
+    w: usize,
+    h: usize,
+    rowbytes: usize,
+    stride: usize,
+    bit_depth: u8,
+    color_type: u8,
+    pal: []const u8,
+    plte_entries: usize,
+    trns_alpha: []const u8,
+    trns_plte_len: usize,
+    have_trns: bool,
+    trns_gray_key: u16,
+    trns_key_r: u16,
+    trns_key_g: u16,
+    trns_key_b: u16,
+    filter_bpp: usize,
+    row: usize,
+    cur_len: usize,
+    cur: [MAX_ROWBYTES + 1]u8,
+    prev: [MAX_ROWBYTES]u8,
+};
+
+fn rowWrite(state: *void, data: []const u8) !void {
+    const s: *RowSink = @ptrCast(*RowSink, state);
+    var i: usize = 0;
+    while (i < data.len) : (i += 1) {
+        if (s.row >= s.h) return error.BadChunk;
+        s.cur[s.cur_len] = data[i];
+        s.cur_len += 1;
+        if (s.cur_len == s.rowbytes + 1) {
+            try finishRow(s);
+        }
+    }
+}
+
+fn finishRow(s: *RowSink) !void {
+    const f: u8 = s.cur[0];
+    if (f > 4) return error.BadChunk;
+
+    var i: usize = 0;
+    while (i < s.rowbytes) : (i += 1) {
+        const cur: i32 = @intCast(i32, s.cur[1 + i]);
+        var left: i32 = 0;
+        var up: i32 = 0;
+        var ul: i32 = 0;
+        if (i >= s.filter_bpp) left = @intCast(i32, s.cur[1 + i - s.filter_bpp]);
+        if (s.row > 0) up = @intCast(i32, s.prev[i]);
+        if (s.row > 0 and i >= s.filter_bpp) {
+            ul = @intCast(i32, s.prev[i - s.filter_bpp]);
+        }
+        if (f == 1) {
+            s.cur[1 + i] = @intCast(u8, (cur + left) & 255);
+        } else if (f == 2) {
+            s.cur[1 + i] = @intCast(u8, (cur + up) & 255);
+        } else if (f == 3) {
+            s.cur[1 + i] = @intCast(u8, (cur + (left + up) / 2) & 255);
+        } else if (f == 4) {
+            s.cur[1 + i] = @intCast(u8, (cur + paeth(left, up, ul)) & 255);
         }
     }
 
-    return img;
+    try convertRow(s);
+
+    i = 0;
+    while (i < s.rowbytes) : (i += 1) s.prev[i] = s.cur[1 + i];
+    s.row += 1;
+    s.cur_len = 0;
+}
+
+fn convertRow(s: *RowSink) !void {
+    const rb: usize = 1;
+    const dst_base: usize = s.row * s.stride;
+    var x: usize = 0;
+    while (x < s.w) : (x += 1) {
+        const o: usize = dst_base + x * 4;
+        if (s.color_type == 0) {
+            var v: u8 = 0;
+            var match_key = false;
+            if (s.bit_depth == 8) {
+                v = s.cur[rb + x];
+                if (s.have_trns and s.trns_gray_key == @intCast(u16, v)) match_key = true;
+            } else if (s.bit_depth == 16) {
+                const hi: u8 = s.cur[rb + x * 2];
+                const lo: u8 = s.cur[rb + x * 2 + 1];
+                const s16: u16 = (@intCast(u16, hi) << 8) | @intCast(u16, lo);
+                v = hi;
+                if (s.have_trns and s.trns_gray_key == s16) match_key = true;
+            } else {
+                const sm: u8 = extractSample(s.cur[0..], rb, x, s.bit_depth);
+                v = scaleSample(sm, s.bit_depth);
+                if (s.have_trns and s.trns_gray_key == @intCast(u16, sm)) match_key = true;
+            }
+            s.out[o] = v;
+            s.out[o + 1] = v;
+            s.out[o + 2] = v;
+            s.out[o + 3] = if (match_key) 0 else 255;
+        } else if (s.color_type == 2) {
+            var r: u8 = 0;
+            var g: u8 = 0;
+            var b: u8 = 0;
+            var match_key = false;
+            if (s.bit_depth == 8) {
+                r = s.cur[rb + x * 3];
+                g = s.cur[rb + x * 3 + 1];
+                b = s.cur[rb + x * 3 + 2];
+                if (s.have_trns and s.trns_key_r == @intCast(u16, r)
+                    and s.trns_key_g == @intCast(u16, g)
+                    and s.trns_key_b == @intCast(u16, b)) match_key = true;
+            } else {
+                r = s.cur[rb + x * 6];
+                g = s.cur[rb + x * 6 + 2];
+                b = s.cur[rb + x * 6 + 4];
+                const r16: u16 = (@intCast(u16, r) << 8) | @intCast(u16, s.cur[rb + x * 6 + 1]);
+                const g16: u16 = (@intCast(u16, g) << 8) | @intCast(u16, s.cur[rb + x * 6 + 3]);
+                const b16: u16 = (@intCast(u16, b) << 8) | @intCast(u16, s.cur[rb + x * 6 + 5]);
+                if (s.have_trns and s.trns_key_r == r16 and s.trns_key_g == g16
+                    and s.trns_key_b == b16) match_key = true;
+            }
+            s.out[o] = r;
+            s.out[o + 1] = g;
+            s.out[o + 2] = b;
+            s.out[o + 3] = if (match_key) 0 else 255;
+        } else if (s.color_type == 3) {
+            var idx: u8 = 0;
+            if (s.bit_depth == 8) {
+                idx = s.cur[rb + x];
+            } else {
+                idx = extractSample(s.cur[0..], rb, x, s.bit_depth);
+            }
+            const pi: usize = @intCast(usize, idx);
+            if (pi >= s.plte_entries) return error.BadChunk;
+            s.out[o] = s.pal[pi * 3];
+            s.out[o + 1] = s.pal[pi * 3 + 1];
+            s.out[o + 2] = s.pal[pi * 3 + 2];
+            if (s.have_trns and pi < s.trns_plte_len) {
+                s.out[o + 3] = s.trns_alpha[pi];
+            } else {
+                s.out[o + 3] = 255;
+            }
+        } else if (s.color_type == 4) {
+            var v: u8 = 0;
+            var a: u8 = 0;
+            if (s.bit_depth == 8) {
+                v = s.cur[rb + x * 2];
+                a = s.cur[rb + x * 2 + 1];
+            } else {
+                v = s.cur[rb + x * 4];
+                a = s.cur[rb + x * 4 + 2];
+            }
+            s.out[o] = v;
+            s.out[o + 1] = v;
+            s.out[o + 2] = v;
+            s.out[o + 3] = a;
+        } else {
+            if (s.bit_depth == 8) {
+                s.out[o] = s.cur[rb + x * 4];
+                s.out[o + 1] = s.cur[rb + x * 4 + 1];
+                s.out[o + 2] = s.cur[rb + x * 4 + 2];
+                s.out[o + 3] = s.cur[rb + x * 4 + 3];
+            } else {
+                s.out[o] = s.cur[rb + x * 8];
+                s.out[o + 1] = s.cur[rb + x * 8 + 2];
+                s.out[o + 2] = s.cur[rb + x * 8 + 4];
+                s.out[o + 3] = s.cur[rb + x * 8 + 6];
+            }
+        }
+    }
 }

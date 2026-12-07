@@ -1190,3 +1190,10 @@ Result: `include=127 interlaced_skipped=35 invalid_skipped=14`;
 `summary ok 127 fail 0`. All 127 included PNGs (all valid non-interlaced
 PngSuite files plus the `PngSuite.png` logo) decoded to RGBA8 with no failures.
 The corpus and harness live only under `/tmp` and are not tracked by git.
+
+Fix round 1 (streaming PNG rework): `std_png` now decodes through
+`std_deflate.inflateZlibStream` (32 KiB LZ77 history), so this baseline also
+exercises the streaming fixed/dynamic-Huffman path. The same harness was
+rebuilt against the streaming decoder and rerun over the same 127 files:
+`summary ok 127 fail 0`, and the per-file `run.txt` output was byte-identical to
+the pre-streaming baseline (`diff` empty).
