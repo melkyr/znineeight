@@ -41,7 +41,7 @@ set -euo pipefail
 #               (net_prelude.h excluded — 0 references in a linux -osl dump)
 #   lib/        repo sf/src/std*.zig (std.zig + every std_*.zig), packaged
 #               dynamically in deterministic LC_ALL=C sorted order; the
-#               current set is 97 files (v162/v163)
+#               current set is 97 files (v162/v163/v164)
 #   SEED_README.txt  provenance + rebuild recipes + canonical flag-set rule
 #
 # Before packing, the archive's C is gcc-rebuilt self-contained in a scratch dir
