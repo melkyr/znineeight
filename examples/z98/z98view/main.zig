@@ -63,10 +63,19 @@ const SCRATCH_FIT_BYTES: usize = 8000000;
 const TITLE: []const u8 = "z98view";
 const UNSUPPORTED_MSG: []const u8 =
     "unsupported format; convert to PNG/JPEG/GIF/BMP/TGA/PNM\n";
+const UNSUPPORTED_FEATURE_MSG: []const u8 =
+    "unsupported image feature; convert to a basic non-interlaced PNG, JPEG, or BMP\n";
 const UNREADABLE_MSG: []const u8 = "unreadable image\n";
 const TOO_LARGE_MSG: []const u8 = "image too large\n";
 const OOM_MSG: []const u8 = "out of memory\n";
 const ESC_MSG: []const u8 = "z98view: esc-test ok\n";
+const OPENING_IMAGE_MSG: []const u8 = "Opening image...\n";
+const OPENING_PNG_MSG: []const u8 = "Opening PNG image...\n";
+const OPENING_JPEG_MSG: []const u8 = "Opening JPEG image...\n";
+const OPENING_GIF_MSG: []const u8 = "Opening GIF image...\n";
+const OPENING_BMP_MSG: []const u8 = "Opening BMP image...\n";
+const OPENING_TGA_MSG: []const u8 = "Opening TGA image...\n";
+const OPENING_PNM_MSG: []const u8 = "Opening PNM image...\n";
 
 // SPI_GETWORKAREA (winuser.h). Declared locally so the app stays independent of
 // the shell PAL; user32 is already in the Win9x link line.
@@ -94,6 +103,18 @@ fn writeStr(s: []const u8) void {
     if (s.len != 0) std.io.write(s);
 }
 
+fn openingMsg(fmt: std_image.SniffFormat) []const u8 {
+    switch (fmt) {
+        .png => return OPENING_PNG_MSG,
+        .jpeg => return OPENING_JPEG_MSG,
+        .gif => return OPENING_GIF_MSG,
+        .bmp => return OPENING_BMP_MSG,
+        .tga => return OPENING_TGA_MSG,
+        .pnm => return OPENING_PNM_MSG,
+        else => return OPENING_IMAGE_MSG,
+    }
+}
+
 fn usage() void {
     writeStr("usage: z98view <image> [--fit] [--save out.bmp] [--esc-test]\n");
     writeStr("  formats: PNG/JPEG/GIF/BMP/TGA/PNM\n");
@@ -114,15 +135,21 @@ fn unsupported() noreturn {
     os.exit(EXIT_FAIL);
 }
 
+fn unsupportedFeature() noreturn {
+    writeStr(UNSUPPORTED_FEATURE_MSG);
+    os.exit(EXIT_FAIL);
+}
+
 fn outOfMemory() noreturn {
     writeStr(OOM_MSG);
     os.exit(EXIT_FAIL);
 }
 // Catch-expression helpers: Z98 lowers a noreturn catch *block* poorly here,
 // so failures produce a never-returned value of the expected type instead.
-fn failImage(too_large: bool, oom: bool) std_image.Image {
+fn failImage(too_large: bool, oom: bool, unsupported_feature: bool) std_image.Image {
     if (oom) outOfMemory();
     if (too_large) tooLarge();
+    if (unsupported_feature) unsupportedFeature();
     unreadable();
     return undefined;
 }
@@ -204,16 +231,16 @@ fn workArea() cap.ScreenMetrics {
     return wa;
 }
 
-fn decode(src: []const u8, image_arena: *arena_mod.Arena,
+fn decode(fmt: std_image.SniffFormat, src: []const u8,
+    image_arena: *arena_mod.Arena,
     scratch: *arena_mod.Arena) std_image.Image {
-    const fmt = std_image.sniff(src);
     switch (fmt) {
-        .png => return std_png.decode(src, image_arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory),
-        .jpeg => return std_jpeg.decode(src, image_arena, scratch, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory),
-        .gif => return std_gif.decode(src, image_arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory),
-        .bmp => return bmp.read(src, image_arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory),
-        .tga => return std_tga.decode(src, image_arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory),
-        .pnm => return std_pnm.decode(src, image_arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory),
+        .png => return std_png.decode(src, image_arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported),
+        .jpeg => return std_jpeg.decode(src, image_arena, scratch, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported),
+        .gif => return std_gif.decode(src, image_arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported),
+        .bmp => return bmp.read(src, image_arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported),
+        .tga => return std_tga.decode(src, image_arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported),
+        .pnm => return std_pnm.decode(src, image_arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported),
         .unsupported => unsupported(),
         .unknown => unreadable(),
         else => unreadable(),
@@ -423,12 +450,15 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     var source_arena = arena_mod.init(src_ptr[0..src_len]);
     const src = file_mod.readAll(&source_arena, opt.path) catch |e| failReadAll(e == error.OutOfMemory);
 
+    const fmt = std_image.sniff(src);
+    writeStr(openingMsg(fmt));
+
     const img_ptr = allocStage(&g, IMAGE_BYTES);
     var image_arena = arena_mod.init(img_ptr[0..IMAGE_BYTES]);
     const scratch_ptr = allocStage(&g, SCRATCH_JPEG_BYTES);
     var scratch_arena = arena_mod.init(scratch_ptr[0..SCRATCH_JPEG_BYTES]);
 
-    const img = decode(src, &image_arena, &scratch_arena);
+    const img = decode(fmt, src, &image_arena, &scratch_arena);
 
     // Stage boundary: release the encoded source and decode scratch before the
     // fit compose arena is allocated.
@@ -446,7 +476,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         const fit_scratch_ptr = allocStage(&g, SCRATCH_FIT_BYTES);
         var fit_scratch = arena_mod.init(fit_scratch_ptr[0..SCRATCH_FIT_BYTES]);
         shown = std_image.fitCrop(img, vd.w, vd.h, std_image.FIT,
-            &compose_arena, &fit_scratch) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory);
+            &compose_arena, &fit_scratch) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, false);
         _ = std.gpa.gpaFree(&g, fit_scratch_ptr);
     }
 

@@ -93,9 +93,16 @@ What to expect:
 - `--fit` letterboxes with black bars; without it, a too-large image is a
   top-left crop.
 - `--save` writes a 24-bit bottom-up BMP that opens in Paint.
+- Before decode, the app prints `Opening <FORMAT> image...` (uppercase PNG,
+  JPEG, GIF, BMP, TGA, PNM) or `Opening image...` for an unknown format.
 - Supported: PNG, JPEG, GIF (first frame), uncompressed BMP, TGA, PNM.
 - WebP/AVIF/HEIC/JPEG XL print the conversion message; unknown or corrupt input
   prints `unreadable image`.
+- Adam7 interlaced PNG is unsupported and prints
+  `unsupported image feature; convert to a basic non-interlaced PNG, JPEG, or BMP`
+  (the same message covers other decoder `Unsupported` features such as
+  progressive JPEG). Convert the file outside the app; z98view does not convert
+  it.
 - Use 8.3-safe paths such as `C:\PICS\IMG1.PNG`.
 - Real Win98 window pixels are **PENDING**; Wine/Xvfb is evidence only.
 

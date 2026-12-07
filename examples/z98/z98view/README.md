@@ -32,6 +32,9 @@ work area is `SPI_GETWORKAREA`; the primary screen metrics are the fallback.
 - Dispatch uses `std_image.sniff` magic; the six supported decoders are
   `std_png`, `std_jpeg`, `std_gif`, `std_bmp` (reader), `std_tga`, and
   `std_pnm`.
+- After sniff and before decode, the app prints `Opening <FORMAT> image...`
+  with the uppercase sniffed format (`PNG`, `JPEG`, `GIF`, `BMP`, `TGA`, `PNM`),
+  or `Opening image...` when the format is unknown.
 - Decode cap is `max_pixels = 2_000_000`. `TooLarge` prints
   `image too large`.
 - Encoded source cap is 10,000,000 B. The source is opened and stat'ed before
@@ -40,6 +43,10 @@ work area is `SPI_GETWORKAREA`; the primary screen metrics are the fallback.
   `OutOfMemory`) prints `out of memory`.
 - WebP/AVIF/HEIC/JPEG XL magic prints exactly
   `unsupported format; convert to PNG/JPEG/GIF/BMP/TGA/PNM`.
+- Decoder `Unsupported` features (Adam7 interlaced PNG, progressive JPEG, and
+  other non-basic variants) print exactly
+  `unsupported image feature; convert to a basic non-interlaced PNG, JPEG, or BMP`.
+  Convert such files outside the app; z98view does not convert them.
 - Unknown magic or undecodable/truncated data prints exactly
   `unreadable image`.
 - Animated GIF uses the first frame only (stdlib decoder policy).
@@ -80,14 +87,16 @@ Expected: `TIER_VIEW PASS`.
 The tier cross-builds the no-CRT executable with
 `DUMP_TARGET=-osw EXTRA_LIBS="-luser32 -lgdi32 -lshell32 -ladvapi32"`, runs it
 under an isolated Wine prefix and Xvfb 1024x768, copies the six committed tiny
-fixtures from `tests/fixtures/`, asserts each saved BMP header/dimensions and
-the `--esc-test` exit, and checks the exact unsupported/unreadable messages.
-It also checks a 2,000,001-pixel BMP and a >10,000,000 B source for
-`image too large`, and builds/runs the native `tests/budget_test.zig` fit-budget
-case (scratch <=8,000,000 B, live <=24,000,000 B). The fixtures were generated
-once with ImageMagick (`-strip`, 8x8 gradient;
-`PNG24`, `JPEG`, `BMP3`, `GIF`, uncompressed `TGA`, 8-bit `PPM`) and committed
-as bytes; the tier does not download or regenerate corpora. Codec pixel
-identity is owned by the stdlib KATs; Wine pixels are evidence only.
+fixtures from `tests/fixtures/`, asserts each saved BMP header/dimensions, the
+`Opening <FORMAT> image...` line, and the `--esc-test` exit, and checks the exact
+unsupported/unreadable messages. It also checks a committed interlaced (Adam7)
+PNG fixture for the exact unsupported-image-feature message, a 2,000,001-pixel
+BMP and a >10,000,000 B source for `image too large`, and builds/runs the native
+`tests/budget_test.zig` fit-budget case (scratch <=8,000,000 B, live
+<=24,000,000 B). The fixtures were generated once with ImageMagick (`-strip`,
+8x8 gradient; `PNG24`, `JPEG`, `BMP3`, `GIF`, uncompressed `TGA`, 8-bit `PPM`,
+and an Adam7-interlaced `PNG`) and committed as bytes; the tier does not
+download or regenerate corpora. Codec pixel identity is owned by the stdlib
+KATs; Wine pixels are evidence only.
 
 Real Win98 is the operator gate. See [`WIN98.md`](WIN98.md).
