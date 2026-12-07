@@ -94,11 +94,12 @@ const BI_RGB: u32 = 0;
 const DIB_RGB_COLORS: u32 = 0;
 const PX_MAX_W: u32 = 1600;
 const PX_MAX_H: u32 = 1200;
-// The px-only GDI present expands one clipped rect into this static BGRX DIB.
-// It must cover a full variable-size window (PX_MAX_W x PX_MAX_H), not just
-// the 640x480 memory canvas, or large GDI-fallback presents silently fail.
+// The px-only GDI present expands one clipped rect in 32-row horizontal bands
+// into this static BGRX DIB. Full-width band stride is 1600*4, so the buffer is
+// ~200 KiB instead of the 7.68 MB a full 1600x1200 frame would require.
+const PX_BAND_ROWS: usize = 32;
 const PX_DIB_STRIDE_MAX: usize = 1600 * 4;
-const PX_DIB_BYTES_MAX: usize = PX_DIB_STRIDE_MAX * 1200;
+const PX_DIB_BYTES_MAX: usize = PX_DIB_STRIDE_MAX * PX_BAND_ROWS;
 const OFFSCREEN_W: u32 = 640;
 const OFFSCREEN_H: u32 = 480;
 const WHEEL_DELTA: i32 = 120;
@@ -995,10 +996,12 @@ fn expand565Bgrx(c: u16) u32 {
     return b8 | (g8 << 8) | (r8 << 16);
 }
 
-// px-only GDI fallback at >=16bpp: lock the 565 surface, expand the requested
-// rect to a 32bpp BI_RGB BGRX bottom-up DIB, unlock, then one 1:1
-// SetDIBitsToDevice to the window DC (StretchDIBits if that fails). The DIB is
-// a fixed module buffer: no heap and no CreateDIBSection.
+// px-only GDI fallback at >=16bpp: lock the 565 surface once and present the
+// clipped rect in PX_BAND_ROWS-tall horizontal bands through the fixed BGRX
+// DIB. Each band is expanded bottom-up and drawn 1:1 with SetDIBitsToDevice
+// (StretchDIBits if that fails), so the static buffer stays ~200 KiB instead
+// of a full 1600x1200 frame. No heap and no CreateDIBSection; the DD path
+// never calls this.
 pub fn pxGdiPresent565(hwnd: *void, src: *void, x: i32, y: i32, w: i32, h: i32) bool {
     if (isNull(hwnd) or isNull(src)) return false;
     if (w <= 0 or h <= 0) return true;
@@ -1021,61 +1024,79 @@ pub fn pxGdiPresent565(hwnd: *void, src: *void, x: i32, y: i32, w: i32, h: i32) 
     const dw: i32 = right - left;
     const dh: i32 = bottom - top;
     const uw: usize = @intCast(usize, dw);
-    const uh: usize = @intCast(usize, dh);
     const stride: usize = uw * 4;
-    if (stride * uh > PX_DIB_BYTES_MAX) return false;
+    const band_cap: i32 = @intCast(i32, PX_BAND_ROWS);
     var pixels: *void = nullVoid();
     var pitch: i32 = 0;
     if (!pxLock(src, &pixels, &pitch)) return false;
     const base: [*]u8 = @ptrCast([*]u8, pixels);
     const sx0: usize = @intCast(usize, left);
     const sy0: usize = @intCast(usize, top);
-    var row: usize = 0;
-    while (row < uh) : (row += 1) {
-        const drow = (uh - 1 - row) * uw;
-        const sbase = (sy0 + row) * @intCast(usize, pitch);
-        var col: usize = 0;
-        // Two pixels per iteration; u32 elements keep the DIB 4-byte aligned
-        // and the rows are bottom-up, so each pixel is one u32 store.
-        while (col + 1 < uw) : (col += 2) {
-            const so = sbase + (sx0 + col) * 2;
-            const c0: u16 = @intCast(u16, base[so]) | (@intCast(u16, base[so + 1]) << 8);
-            const c1: u16 = @intCast(u16, base[so + 2]) | (@intCast(u16, base[so + 3]) << 8);
-            g_px_dib[drow + col] = expand565Bgrx(c0);
-            g_px_dib[drow + col + 1] = expand565Bgrx(c1);
-        }
-        if (col < uw) {
-            const so = sbase + (sx0 + col) * 2;
-            const c: u16 = @intCast(u16, base[so]) | (@intCast(u16, base[so + 1]) << 8);
-            g_px_dib[drow + col] = expand565Bgrx(c);
-        }
-    }
-    if (!pxUnlock(src)) return false;
-    var bmi = BitmapInfoHeader{
-        .biSize = 40,
-        .biWidth = dw,
-        .biHeight = dh,
-        .biPlanes = 1,
-        .biBitCount = 32,
-        .biCompression = BI_RGB,
-        .biSizeImage = @intCast(u32, stride * uh),
-        .biXPelsPerMeter = 0,
-        .biYPelsPerMeter = 0,
-        .biClrUsed = 0,
-        .biClrImportant = 0,
-    };
     const dc = GetDC(hwnd);
-    if (isNull(dc)) return false;
-    const scan_lines: u32 = @intCast(u32, dh);
-    var rc = SetDIBitsToDevice(dc, left, top, @intCast(u32, dw), scan_lines,
-        0, 0, 0, scan_lines,
-        @ptrCast(*void, &g_px_dib[0]), @ptrCast(*void, &bmi), DIB_RGB_COLORS);
-    if (rc != @intCast(i32, scan_lines)) {
-        rc = StretchDIBits(dc, left, top, dw, dh, 0, 0, dw, dh,
-            @ptrCast(*void, &g_px_dib[0]), @ptrCast(*void, &bmi), DIB_RGB_COLORS, SRCCOPY);
+    if (isNull(dc)) {
+        _ = pxUnlock(src);
+        return false;
+    }
+    var ok = true;
+    var row0: i32 = 0;
+    while (row0 < dh) {
+        var band_h: i32 = band_cap;
+        if (dh - row0 < band_h) band_h = dh - row0;
+        const buh: usize = @intCast(usize, band_h);
+        if (stride * buh > PX_DIB_BYTES_MAX) {
+            ok = false;
+            break;
+        }
+        var r: usize = 0;
+        while (r < buh) : (r += 1) {
+            const drow = (buh - 1 - r) * uw;
+            const sbase = (sy0 + @intCast(usize, row0) + r) * @intCast(usize, pitch);
+            var col: usize = 0;
+            // Two pixels per iteration; u32 elements keep the DIB 4-byte
+            // aligned and the rows are bottom-up, so each pixel is one store.
+            while (col + 1 < uw) : (col += 2) {
+                const so = sbase + (sx0 + col) * 2;
+                const c0: u16 = @intCast(u16, base[so]) | (@intCast(u16, base[so + 1]) << 8);
+                const c1: u16 = @intCast(u16, base[so + 2]) | (@intCast(u16, base[so + 3]) << 8);
+                g_px_dib[drow + col] = expand565Bgrx(c0);
+                g_px_dib[drow + col + 1] = expand565Bgrx(c1);
+            }
+            if (col < uw) {
+                const so = sbase + (sx0 + col) * 2;
+                const c: u16 = @intCast(u16, base[so]) | (@intCast(u16, base[so + 1]) << 8);
+                g_px_dib[drow + col] = expand565Bgrx(c);
+            }
+        }
+        var bmi = BitmapInfoHeader{
+            .biSize = 40,
+            .biWidth = dw,
+            .biHeight = band_h,
+            .biPlanes = 1,
+            .biBitCount = 32,
+            .biCompression = BI_RGB,
+            .biSizeImage = @intCast(u32, stride * buh),
+            .biXPelsPerMeter = 0,
+            .biYPelsPerMeter = 0,
+            .biClrUsed = 0,
+            .biClrImportant = 0,
+        };
+        const scan_lines: u32 = @intCast(u32, band_h);
+        var rc = SetDIBitsToDevice(dc, left, top + row0,
+            @intCast(u32, dw), scan_lines, 0, 0, 0, scan_lines,
+            @ptrCast(*void, &g_px_dib[0]), @ptrCast(*void, &bmi), DIB_RGB_COLORS);
+        if (rc != @intCast(i32, scan_lines)) {
+            rc = StretchDIBits(dc, left, top + row0, dw, band_h, 0, 0, dw, band_h,
+                @ptrCast(*void, &g_px_dib[0]), @ptrCast(*void, &bmi), DIB_RGB_COLORS, SRCCOPY);
+        }
+        if (rc <= 0) {
+            ok = false;
+            break;
+        }
+        row0 += band_h;
     }
     _ = ReleaseDC(hwnd, dc);
-    return rc > 0;
+    if (!pxUnlock(src)) return false;
+    return ok;
 }
 
 // A GUI-subsystem process launched without a console has no stderr handle;
