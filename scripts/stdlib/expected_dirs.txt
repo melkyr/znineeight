@@ -264,6 +264,7 @@ repro/mi_matrix/stdlib_physics_panic_xmod
 repro/mi_matrix/stdlib_png_decode_xmod
 repro/mi_matrix/stdlib_png_encode_xmod
 repro/mi_matrix/stdlib_png_reject_xmod
+repro/mi_matrix/stdlib_pnm_decode_xmod
 repro/mi_matrix/stdlib_pool_xmod
 repro/mi_matrix/stdlib_print_alias_xmod
 repro/mi_matrix/stdlib_print_autoimport_xmod
@@ -344,6 +345,7 @@ repro/mi_matrix/stdlib_switch_enum_range_xmod
 repro/mi_matrix/stdlib_tcpip_dns_xmod
 repro/mi_matrix/stdlib_tcpip_tcp_xmod
 repro/mi_matrix/stdlib_tcpip_udp_xmod
+repro/mi_matrix/stdlib_tga_decode_xmod
 repro/mi_matrix/stdlib_time_civil_xmod
 repro/mi_matrix/stdlib_time_monotonic_avail_xmod
 repro/mi_matrix/stdlib_time_monotonic_xmod

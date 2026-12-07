@@ -1,0 +1,20 @@
+cmap24 3x2 0a141eff28323cff46505aff646e78ff28323cff0a141eff
+cmap32 2x2 0a0b0cff070809ff0405068001020300
+gray8 3x2 000000ff404040ff808080ffc0c0c0ffe0e0e0ffffffffff
+gray16 2x2 0a0a0a00141414801e1e1eff28282807
+rgb24 bottom-up 3x2 010203ff040506ff070809ff0a0b0cff0d0e0fff101112ff
+rgb24 top-down 3x2 010203ff040506ff070809ff0a0b0cff0d0e0fff101112ff
+rgb24 right origin 3x1 010b15ff020c16ff030d17ff
+rgba32 2x2 0102030004050680070809ff0a0b0c28
+rgb16 5551 2x2 ff008cff00ff000052a5ffff08101800
+rle9 cmap run w 2 h 6 stride 8 p0 0c2238ff pend 0c2238ff
+rle10 rgb run w 3 h 4 stride 12 p0 c86432ff pend c86432ff
+rle11 gray raw w 3 h 4 stride 12 p0 0a0a0aff pend c8c8c8ff
+tga 2.0 footer 2x2 050607ff08090aff0b0c0dff0e0f10ff
+cap 4000000 w 4000 h 1000 stride 16000 p0 000000ff pend 000000ff
+cap 4000001 TooLarge
+short header BadHeader
+bad type Unsupported
+bad depth Unsupported
+truncated pixels BadHeader
+tga decode ok
