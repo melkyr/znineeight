@@ -1,0 +1,20 @@
+img 1bpp bottom-up 3x2 ffffffff000000ffffffffff000000ff000000ff000000ff
+img 4bpp bottom-up 3x2 010101ff020202ff030303ff040404ff050505ff060606ff
+img 8bpp top-down 3x2 010101ff020202ff030303ff040404ff050505ff060606ff
+img 24bpp bottom-up 3x2 010203ff040506ff070809ff0a0b0cff0d0e0fff101112ff
+img 32bpp top-down 2x2 030201ff060504ff090807ff0c0b0aff
+palette oob BadHeader
+palette short BadHeader
+rle8 Unsupported
+rle4 Unsupported
+bitfields Unsupported
+16bpp Unsupported
+bad signature BadHeader
+zero width BadHeader
+zero height BadHeader
+truncated file header BadHeader
+bad biSize BadHeader
+truncated pixels BadHeader
+cap 4000000 w 4000000 h 1 stride 16000000 p0 000000ff pend 000000ff
+cap 4000001 TooLarge
+bmp read ok

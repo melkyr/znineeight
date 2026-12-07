@@ -15,6 +15,11 @@
 // allocates.
 
 const std_file = @import("std_file.zig");
+const std = @import("std");
+const std_image = @import("std_image.zig");
+
+const Arena = std.arena.Arena;
+const Image = std_image.Image;
 
 pub const BmpError = error{ WriteFailed, InvalidSize, OutOfMemory };
 
@@ -125,4 +130,148 @@ pub fn finish(w: *BmpWriter) BmpError!void {
     std_file.flush(w.file) catch {
         return error.WriteFailed;
     };
+}
+
+// --- reader (M3 §7.9) -------------------------------------------------------
+
+pub const BmpReadError = error{ BadHeader, Unsupported, TooLarge, OutOfMemory };
+
+fn getU16(src: []const u8, off: usize) u16 {
+    return @intCast(u16, src[off]) | (@intCast(u16, src[off + 1]) << 8);
+}
+
+fn getU32(src: []const u8, off: usize) u32 {
+    var v: u32 = @intCast(u32, src[off]);
+    v = v | (@intCast(u32, src[off + 1]) << 8);
+    v = v | (@intCast(u32, src[off + 2]) << 16);
+    v = v | (@intCast(u32, src[off + 3]) << 24);
+    return v;
+}
+
+fn getI32(src: []const u8, off: usize) i32 {
+    return @bitCast(i32, getU32(src, off));
+}
+
+fn putRgbaFromBgra(src: []const u8, so: usize, dst: []u8, o: usize) void {
+    dst[o] = src[so + 2];
+    dst[o + 1] = src[so + 1];
+    dst[o + 2] = src[so];
+    dst[o + 3] = 255;
+}
+
+// Decode one uncompressed BI_RGB BMP into top-down tightly packed RGBA8.
+// Indexed 1/4/8-bit input is palette validated (palette fits before the pixel
+// offset and every index is in range) and 32-bit input is treated as BGRX.
+pub fn read(src: []const u8, arena: *Arena, max_pixels: i32) BmpReadError!Image {
+    if (src.len < 54) return error.BadHeader;
+    if (src[0] != 'B' or src[1] != 'M') return error.BadHeader;
+
+    const off_bits: u32 = getU32(src, 10);
+    const bi_size: u32 = getU32(src, 14);
+    if (bi_size < 40) return error.BadHeader;
+    const header_end: i64 = 14 + @intCast(i64, bi_size);
+    if (header_end > @intCast(i64, src.len)) return error.BadHeader;
+
+    const w: i32 = getI32(src, 18);
+    if (w <= 0) return error.BadHeader;
+    const raw_h: i32 = getI32(src, 22);
+    if (raw_h == 0) return error.BadHeader;
+    const top_down = raw_h < 0;
+    var h64: i64 = @intCast(i64, raw_h);
+    if (h64 < 0) h64 = -h64;
+    if (h64 > 2147483647) return error.BadHeader;
+    const h: i32 = @intCast(i32, h64);
+
+    if (getU16(src, 26) != 1) return error.BadHeader;
+    const bpp: u16 = getU16(src, 28);
+    const compression: u32 = getU32(src, 30);
+    if (compression != 0) return error.Unsupported;
+    if (!(bpp == 1 or bpp == 4 or bpp == 8 or bpp == 24 or bpp == 32)) {
+        return error.Unsupported;
+    }
+
+    const npix: i64 = @intCast(i64, w) * h64;
+    if (npix > @intCast(i64, max_pixels)) return error.TooLarge;
+
+    var pal_entries: i64 = 0;
+    const pal_start: i64 = header_end;
+    if (bpp <= 8) {
+        const clr_used: u32 = getU32(src, 46);
+        if (clr_used != 0) {
+            pal_entries = @intCast(i64, clr_used);
+        } else if (bpp == 1) {
+            pal_entries = 2;
+        } else if (bpp == 4) {
+            pal_entries = 16;
+        } else {
+            pal_entries = 256;
+        }
+        if (pal_entries <= 0 or pal_entries > 256) return error.BadHeader;
+        const pal_end: i64 = pal_start + pal_entries * 4;
+        if (pal_end > @intCast(i64, src.len)) return error.BadHeader;
+        if (pal_end > @intCast(i64, off_bits)) return error.BadHeader;
+    }
+
+    const bits: i64 = @intCast(i64, w) * @intCast(i64, bpp);
+    const stride64: i64 = ((bits + 31) / 32) * 4;
+    if (stride64 <= 0 or stride64 > 2147483647) return error.BadHeader;
+    const data_start: i64 = @intCast(i64, off_bits);
+    if (data_start < header_end) return error.BadHeader;
+    if (data_start > @intCast(i64, src.len)) return error.BadHeader;
+    const need: i64 = data_start + stride64 * h64;
+    if (need > @intCast(i64, src.len)) return error.BadHeader;
+
+    const out_bytes: usize = @intCast(usize, npix * 4);
+    const p = std.arena.alloc(arena, out_bytes) catch return error.OutOfMemory;
+    const img = Image{
+        .w = w,
+        .h = h,
+        .stride = @intCast(usize, @intCast(i64, w) * 4),
+        .pixels = p[0..out_bytes],
+        .fmt = std_image.RGBA8,
+    };
+
+    const dstart: usize = @intCast(usize, data_start);
+    const ps: usize = @intCast(usize, pal_start);
+    const entries: usize = @intCast(usize, pal_entries);
+
+    var y: i32 = 0;
+    while (y < h) : (y += 1) {
+        var file_row: i64 = @intCast(i64, y);
+        if (!top_down) file_row = h64 - 1 - file_row;
+        const src_off: usize = dstart + @intCast(usize, file_row * stride64);
+        const dst_off: usize = @intCast(usize, @intCast(i64, y) * @intCast(i64, img.stride));
+        var x: i32 = 0;
+        while (x < w) : (x += 1) {
+            const o: usize = dst_off + @intCast(usize, @intCast(i64, x) * 4);
+            if (bpp == 24) {
+                const so: usize = src_off + @intCast(usize, @intCast(i64, x) * 3);
+                putRgbaFromBgra(src, so, img.pixels, o);
+            } else if (bpp == 32) {
+                const so: usize = src_off + @intCast(usize, @intCast(i64, x) * 4);
+                putRgbaFromBgra(src, so, img.pixels, o);
+            } else {
+                var idx: usize = 0;
+                if (bpp == 8) {
+                    idx = @intCast(usize, src[src_off + @intCast(usize, x)]);
+                } else if (bpp == 4) {
+                    const xb: usize = @intCast(usize, x);
+                    const byte = src[src_off + xb / 2];
+                    if ((xb & 1) == 0) {
+                        idx = @intCast(usize, byte >> 4);
+                    } else {
+                        idx = @intCast(usize, byte & 15);
+                    }
+                } else {
+                    const xb: usize = @intCast(usize, x);
+                    const byte = src[src_off + xb / 8];
+                    const sh: u32 = @intCast(u32, 7 - @intCast(i32, xb & 7));
+                    idx = @intCast(usize, (byte >> sh) & 1);
+                }
+                if (idx >= entries) return error.BadHeader;
+                putRgbaFromBgra(src, ps + idx * 4, img.pixels, o);
+            }
+        }
+    }
+    return img;
 }
