@@ -3,9 +3,9 @@
 Tracks only **open** compiler defects found while building the example programs.
 Fixed defects and closed investigations were removed at Phase 2.5 Task 6
 (2026-10-29); their history lives in git and the SDD reports. IDs are stable —
-deleted numbers are not reused. Next free slot: **D34**.
+deleted numbers are not reused. Next free slot: **D36**.
 
-Open: **D16, D19, D20, D21, D29, D30, D32, D33**.
+Open: **D16, D19, D20, D21, D29, D30, D32, D33, D34, D35**.
 
 Closed at the 2026-12-03 compiler critical-defect fixes closeout (IDs preserved,
 not renumbered, sections kept below for history): **D17, D18, D22, D23, D24,
@@ -1291,3 +1291,189 @@ gate battery.
 (§Root cause and emitted C); P5-M3 design §6/§9,
 `docs/superpowers/specs/2026-12-06-z98-p5-m3-codecs-pixels-design.md`; seed v165;
 Task 11d report.
+
+---
+
+## D34 — Indirect destination `out.* = fallible() catch { noreturn(); }` emits `aggregate = pointer`
+
+**Status:** OPEN (2026-12-07, seed v166; no compiler fix authorized). Found while
+building the Task 13 apps; an app-local workaround is used. Doc-only entry.
+
+**Symptom.** A fallible call assigned through a pointer destination with a
+`catch { noreturn(); }` error path dumps cleanly (`--dump-c89` rc 0, no
+diagnostic) but the emitted C assigns the pointer `out` to an aggregate
+temporary, so gcc rejects it with a type error. The error path is unreachable,
+but the emitted C must still be type-correct.
+
+**Minimal repro.** `/tmp/d34/main.zig`:
+
+```zig
+const std = @import("std");
+const S = struct { a: i32 };
+fn die() noreturn { std.os.exit(0); }
+fn f() error{Bad}!S { return error.Bad; }
+fn decode(out: *S) void {
+    out.* = f() catch {
+        die();
+    };
+}
+pub fn main() void {
+    var s: S = undefined;
+    decode(&s);
+}
+```
+
+Commands:
+
+```sh
+mkdir -p /tmp/d34/out
+cd /tmp/d34
+/tmp/p5m3_std/zig1_5_clean --dump-c89 --output-dir out main.zig
+# rc=0, no diagnostic
+
+gcc -m32 -std=c89 -pedantic -Wall -I out -c out/main_3DF5832C.c -o main.o
+# rc=1
+```
+
+Expected: dump rc 0 and gcc rc 0. Actual gcc error:
+
+```text
+out/main_3DF5832C.c:36:12: error: incompatible types when assigning to type 'zT_D60C1322_S' from type 'zT_D60C1322_S *'
+```
+
+Emitted C (suffixes may vary; use `out/main_*.c`):
+
+```c
+/* decode */
+void Z98_CDECL zF_B345874F_decode(zT_D60C1322_S* out) {
+    zT_4E757CD1_EU_32 zT_1;
+    unsigned char zT_2;
+    zT_D60C1322_S zT_3;
+    zT_D60C1322_S zT_4;
+    zig_poison_fill((void*)&zT_1, (unsigned int)sizeof zT_1);
+    zT_1 = zF_E30C2799_f();
+    zT_2 = zT_1.is_error;
+    if (zT_2) goto z_bb_1; else goto z_bb_2;
+    z_bb_1: ;
+    zF_D86296D1_die();
+    zT_3 = out;              /* pointer assigned to struct temp */
+    goto z_bb_3;
+    z_bb_2: ;
+    zT_4 = zT_1.data.payload;
+    zT_3 = zT_4;
+    goto z_bb_3;
+    z_bb_3: ;
+    *out = zT_3;
+    return;
+}
+```
+
+**Smallest affected shape.** Indirect destination
+`out.* = fallible() catch { noreturn(); };` where `out: *T` and `T` is
+aggregate. A one-field struct is enough; `T = i32` only warns about
+pointer-to-int conversion. Plain `const x = fallible() catch { noreturn(); };`
+compiles but reads uninitialized `x` on the unreachable path:
+
+```c
+z_bb_1: ;
+zF_D86296D1_die();
+zT_3 = x;        /* type-correct, but reads uninitialized x */
+goto z_bb_3;
+...
+x = zT_3;
+```
+
+**Workaround (app-local).** Return a never-returned value from a helper function
+instead of a `catch { noreturn(); }` block (as `z98view` does), or decode through
+an out-parameter/status path rather than assigning `out.*` inside the catch. The
+workaround is app-local; no compiler fix is authorized.
+
+**References.** Repro artifact
+`.superpowers/sdd/2026-12-06-z98-p5-m3-codecs-pixels-plan/task-13a-repros.md`;
+Task 13 report
+`.superpowers/sdd/2026-12-06-z98-p5-m3-codecs-pixels-plan/task-13-report.md`
+(§Implementation notes / Z98 subset); seed v166; compiler
+`/tmp/p5m3_std/zig1_5_clean`.
+
+---
+
+## D35 — `undefined` struct-literal field with non-int field type emits `field = int_temp`
+
+**Status:** OPEN (2026-12-07, seed v166; no compiler fix authorized). Found while
+building the Task 13 apps; an app-local workaround is used. Doc-only entry.
+
+**Symptom.** A struct-literal field initialized with `undefined` where the field
+type is not `int` dumps cleanly (`--dump-c89` rc 0, no diagnostic) but the
+emitter creates an `int` temporary and assigns it to the field, so gcc rejects
+it with a type error. `undefined` is legal; the field should be
+poison-filled/uninitialized with a correctly typed temp or no scalar assignment.
+
+**Minimal repro.** `/tmp/d35/main.zig`:
+
+```zig
+const std = @import("std");
+const S = struct { a: i32, b: []const u8 };
+pub fn main() void {
+    var s: S = undefined;
+    s = S{ .a = 1, .b = undefined };
+    std.io.printInt(s.a);
+    std.io.write("\n");
+}
+```
+
+Commands:
+
+```sh
+mkdir -p /tmp/d35/out
+cd /tmp/d35
+/tmp/p5m3_std/zig1_5_clean --dump-c89 --output-dir out main.zig
+# rc=0, no diagnostic
+
+gcc -m32 -std=c89 -pedantic -Wall -I out -c out/main_3DF5832C.c -o main.o
+# rc=1
+```
+
+Expected: `undefined` is legal; the field should be poison-filled/uninitialized
+with a correctly typed temp or no scalar assignment; gcc should compile. Actual
+gcc error:
+
+```text
+out/main_3DF5832C.c:21:14: error: incompatible types when assigning to type 'zT_8F083A69_Slice_zT_0B42B2F8_u' from type 'int'
+```
+
+Emitted C (suffixes may vary; use `out/main_*.c`):
+
+```c
+void Z98_CDECL zF_EA90E208_main(void) {
+    zT_D60C1322_S zT_1;
+    zT_D60C1322_S zT_2;
+    int zT_3;
+    int zT_4;
+    int zT_5;                              /* undefined field temp is int */
+    ...
+    zT_3 = 1;
+    zT_4 = (int)zT_3;
+    zT_2.a = zT_4;
+    zig_poison_fill((void*)&zT_5, (unsigned int)sizeof zT_5);
+    zT_2.b = zT_5;                         /* slice field = int temp */
+    s = zT_2;
+    ...
+}
+```
+
+**Smallest affected shape.** Struct-literal field initializer
+`s = S{ .a = 1, .b = undefined };`. A whole-value `var s: S = undefined;` does
+not hit this; it lowers to a poison-filled aggregate temporary.
+
+**Workaround (app-local).** Do not initialize a non-int struct-literal field
+with `undefined`; give it an explicit correctly typed value, or use the
+whole-value `var s: S = undefined;` form, which does not hit this path. The
+Task 13 apps decode through an out-parameter/status path instead. The workaround
+is app-local; no compiler fix is authorized.
+
+**References.** Repro artifact
+`.superpowers/sdd/2026-12-06-z98-p5-m3-codecs-pixels-plan/task-13a-repros.md`;
+Task 13 report
+`.superpowers/sdd/2026-12-06-z98-p5-m3-codecs-pixels-plan/task-13-report.md`
+(§Implementation notes / Z98 subset); seed v166; compiler
+`/tmp/p5m3_std/zig1_5_clean`.

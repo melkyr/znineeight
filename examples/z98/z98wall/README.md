@@ -57,6 +57,11 @@ z98wall.exe --once C:\PICS\IMG.JPG
   `std_gfx_px` surface.
 - 1600x1200 is 1,920,000 pixels (under the 2,000,000 cap); decoded + screen +
   one full-size fit intermediate is 3 x 7,680,000 = 23,040,000 B.
+- The `8,000,000 B` fit scratch covers 1600x1200 and common 2,000,000-pixel
+  fits. A 2000x1000 source fitted to 1600x1200 needs a ~9.6 MB horizontal
+  intermediate and returns `out of memory`; a near-cap 4:4:4 JPEG can exceed
+  the `6,000,000 B` decode scratch. These are documented limits, not crashes:
+  `setWallpaper` is not called on failure, so the previous wallpaper remains.
 
 ## Supported formats
 

@@ -46,6 +46,11 @@ written in the current directory and its absolute path is passed to
   (8,000,000 B). Source and decode scratch are freed before compose; fit scratch
   is freed after fit; the decoded image and compose arena are freed after the
   BMP is streamed. There is no 40 MiB static BSS.
+- The `8,000,000 B` fit scratch covers 1600x1200 and common 2,000,000-pixel
+  fits. A 2000x1000 source fitted to 1600x1200 needs a ~9.6 MB horizontal
+  intermediate and returns `out of memory`; a near-cap 4:4:4 JPEG can exceed
+  the `6,000,000 B` decode scratch. These are documented limits, not crashes:
+  `setWallpaper` is not called on failure, so the previous wallpaper remains.
 - The BMP is streamed one row at a time (row buffer `<=4800 B` at 1600 wide), so
   the source, screen image, and BMP never coexist.
 - Unsupported or unreadable sources are skipped with the reason; allocation,
