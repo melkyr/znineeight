@@ -4,9 +4,8 @@ This folder is for operator testing. It is git-ignored.
 
 Current contents:
 
-- `p5_m2_kit/` — source kit for z98time, qrtool, z9git, z98shot, z98drop, z98res
+- `p5_m3_kit/` — source kit for z98view, z98wall, z98zip (z98zip optional)
 - `cookbook.md` — step-by-step test instructions
-- `k_dl.gb`, `sample.txt` — kept base files
 
 No zip files. No prebuilt EXEs. No UnderSanded kit; that was already tested.
 

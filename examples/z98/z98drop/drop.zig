@@ -142,6 +142,8 @@ const Conn = struct {
     final_base: [NAME_CAP]u8,
     final_len: usize,
     file_bytes: u64,
+    transfer_start_ms: u32,
+    transfer_total_bytes: u64,
     uploaded_any: bool,
     fail_code: u16,
     resp_kind: RespKind,
@@ -354,7 +356,7 @@ fn statusReceiving(e: *Drop, name: []const u8) void {
     statusLine(e, buf[0..p]);
 }
 
-fn statusSaved(e: *Drop, name: []const u8, bytes: u64) void {
+fn statusSaved(e: *Drop, name: []const u8, bytes: u64, kbps: u64) void {
     var buf: [96]u8 = undefined;
     var p: usize = 0;
     _ = appendStr(buf[0..], &p, "z98drop: saved \"");
@@ -362,7 +364,9 @@ fn statusSaved(e: *Drop, name: []const u8, bytes: u64) void {
     _ = appendStr(buf[0..], &p, "\" (");
     var nb: [24]u8 = undefined;
     _ = appendStr(buf[0..], &p, utoaStr(nb[0..], bytes));
-    _ = appendStr(buf[0..], &p, " bytes)");
+    _ = appendStr(buf[0..], &p, " bytes), ");
+    _ = appendStr(buf[0..], &p, utoaStr(nb[0..], kbps));
+    _ = appendStr(buf[0..], &p, " KB/s");
     statusLine(e, buf[0..p]);
 }
 
@@ -700,6 +704,8 @@ fn initConn(e: *Drop, c: *Conn, i: usize, fd: net.Socket) void {
     c.temp_exists = false;
     c.final_len = 0;
     c.file_bytes = 0;
+    c.transfer_start_ms = 0;
+    c.transfer_total_bytes = 0;
     c.uploaded_any = false;
     c.fail_code = 0;
     c.temp_len = 0;
@@ -932,6 +938,9 @@ fn writeAllFile(f: *file_mod.File, data: []const u8) bool {
 
 fn onPartData(e: *Drop, c: *Conn, data: []const u8) bool {
     if (!c.temp_open) return true;
+    if (c.transfer_start_ms == 0 and data.len > 0) {
+        c.transfer_start_ms = time.ticksMs();
+    }
     const next = c.file_bytes + @intCast(u64, data.len);
     if (next > e.max_file_bytes) {
         c.fail_code = 413;
@@ -974,7 +983,13 @@ fn finalizeUpload(e: *Drop, c: *Conn) bool {
     };
     c.temp_exists = false;
     c.uploaded_any = true;
-    statusSaved(e, c.final_base[0..c.final_len], c.file_bytes);
+    c.transfer_total_bytes = c.file_bytes;
+    const now = time.ticksMs();
+    var elapsed: u64 = 1;
+    if (now > c.transfer_start_ms) elapsed = @intCast(u64, now - c.transfer_start_ms);
+    const bps = (c.transfer_total_bytes * @intCast(u64, 1000)) / elapsed;
+    const kbps = (bps + @intCast(u64, 512)) / @intCast(u64, 1024);
+    statusSaved(e, c.final_base[0..c.final_len], c.file_bytes, kbps);
     return true;
 }
 

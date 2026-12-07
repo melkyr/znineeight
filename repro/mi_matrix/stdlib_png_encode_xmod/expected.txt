@@ -1,0 +1,17 @@
+enc 1x1 size 73
+sig 89504e470d0a1a0a
+ihdr 1x1 depth 8 color 6
+iend 0000000049454e44ae426082
+rt 1x1 1x1 11223344
+det 1x1 same
+bound exact 1x1 73
+bound short 1x1 OutputFull
+enc 4x4 size 136
+sig 89504e470d0a1a0a
+ihdr 4x4 depth 8 color 6
+iend 0000000049454e44ae426082
+rt 4x4 4x4 030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3eaf1f8ff060d141b222930373e454c535a61686f767d848b9299a0a7aeb5bc
+det 4x4 same
+bound exact 4x4 136
+bound short 4x4 OutputFull
+png encode ok

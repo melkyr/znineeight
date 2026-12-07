@@ -1,0 +1,18 @@
+depth-64: ok
+depth-65: TooDeep
+node-100000: ok
+node-100001: TooManyNodes
+[1,]: BadSyntax
+{"a" 1}: BadSyntax
+{"a":1 "b":2}: BadSyntax
+[1 2]: BadSyntax
+01: BadSyntax
++1: BadSyntax
+tru: BadSyntax
+"\x": BadSyntax
+"unterminated: BadSyntax
+{"a":1,}: BadSyntax
+[}: BadSyntax
+null x: BadSyntax
+empty: BadSyntax
+limits ok

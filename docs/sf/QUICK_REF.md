@@ -30,32 +30,57 @@ zig0 is retired and the old zig0 cycle (`sf/scripts/build_release.sh`,
 the build path or gate on it. Rebuild from the committed seed with the recipe
 in the next section; that is the only supported path.
 
-### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-06 — seed v161]
+### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-07 — seed v166]
 
 **Seed location + contents:** the committed rotating seeds are
 `release/seed/zig1-seed.tgz` (Linux/gcc canonical fixed point) and
 `release/seed/zig1_seed_w9.zip` (Win9x companion) — both git-tracked;
 provenance + rotation history in `release/seed/CHANGELOG.md`, full recipes +
-current md5s in the archive's `zig1-seed/SEED_README.txt` and the v161 CHANGELOG entry.
+current md5s in the archive's `zig1-seed/SEED_README.txt` and the v166 CHANGELOG entry.
 
-**Current seed: v161** (rotated 2026-12-06 for the P5-M2 F1 cdecl-convention
-closeout; packaging base HEAD `352a8655`). Archived binary md5
+**Current seed: v166** (rotated 2026-12-07 for the D33 decoder-cap workaround;
+packaging base HEAD `9b7c245d`). Archived binary md5
 (= fixed point) `1a42993a219f5f402bd906503ba814d5`; archive md5
-`7bc4c88b0e5cee5bde69a42ae06f9157`; Win9x zip md5
-`9d971bc377fcf42932468dc9a2399ed5`; `gen/` 48 `.c` + 49 `.h` (13,105,389
-bytes); `lib/` **88** std `.zig` (`std.zig` + 87 `std_*.zig`; by-path **70** =
-58 public/core + 11 `*_pal` companions + 1 internal `std_rootca_data` data
+`fd0258186b960b06dbeae6a47247b5ea`; Win9x zip md5
+`4187735d8c42bcb864eb6eae0b2a0603`; `gen/` 48 `.c` + 49 `.h` (13,146,829
+bytes); `lib/` **97** std `.zig` (`std.zig` + 96 `std_*.zig`; by-path **79** =
+67 public/core + 11 `*_pal` companions + 1 internal `std_rootca_data` data
 module) plus `lib/manifest.md5` (per-file std attribution pin, manifest md5
-`685bbc750bd08495cc733b068c56734d`; includes `std_http1.zig`,
+`598bd116c4afa69113f26cc61358c7c7`; includes `std_http1.zig`,
 `std_multipart.zig`, `std_path83.zig`, `std_shell.zig`, `std_resident.zig`,
-`std_wsa_async.zig`, `std_gdi_capture.zig`, and `std_win32_shell.zig`,
-`std_win32_base.zig`, `std_win32_gdi.zig`).
-A rebuild from the committed v161 archive is two-hop
+`std_wsa_async.zig`, `std_gdi_capture.zig`, the `std_win32_shell.zig`,
+`std_win32_base.zig`, `std_win32_gdi.zig` internal owners, and the nine new
+`std_json.zig`, `std_image.zig`, `std_zip.zig`, `std_png.zig`, `std_pngenc.zig`,
+`std_jpeg.zig`, `std_gif.zig`, `std_tga.zig`, `std_pnm.zig`).
+A rebuild from the committed v166 archive is two-hop
 **hop1 == hop2 == `1a42993a…`**. The compiler source is **`-fsafe`-clean**.
-v161 is the P5-M2 F1 cdecl-convention rotation: default-cdecl Z98 definitions
-and forward declarations carry `Z98_CDECL`, the two stdlib Win32 injections use
-the OWC postfix spelling, and the eight emission pins moved by the added token;
-the `lib/` payload stays at 88 std files.
+v166 reopens the P5-M3 freeze for the D33 decoder-cap workaround: the five
+BMP/PNG/GIF/TGA/PNM decoders rename their `max_pixels` parameter to `max_px` so
+a passed 2M app cap is honored instead of the imported 4M library constant (the
+Z98 `@intCast` name-resolution collision is recorded as D33 in
+`examples/compiler_defects.md`). The compiler is unchanged (fixed point stays
+`1a42993a…`) and the `lib/` payload stays at 97 std files, by-path 79.
+v165 (now superseded) was the bounded JPEG/fit lifetime rotation: `std_jpeg.decode`
+takes a caller-owned scratch arena for component planes/MCU buffers and writes
+the final RGBA8 (EXIF orientation applied during the final write) to the output
+arena; `std_image.fitCrop` keeps at most one full-size horizontal intermediate
+in scratch and writes the final image to the output arena, so boxH + boxV +
+output are never live together.
+v164 (now superseded) was the banded GDI px present rotation: it enabled
+`1..1600x1200` `gfxPxOpen` while memory mode and `gfxPxAttach` keep 640x480,
+and the px GDI fallback presents in 32-row horizontal bands through a ~200 KiB
+static BGRX DIB instead of a 7.68 MB full-frame buffer.
+v163 (now superseded) first reopened the freeze for the variable-size window
+with a full-frame GDI DIB.
+v162 (now superseded) was the P5-M3 codecs/pixels stdlib freeze: the compiler
+was unchanged (fixed point stays `1a42993a…`) and the `lib/` payload grew to 97
+std files from nine new codec/image/JSON modules (`std_json`, `std_image`,
+`std_zip`, `std_png`, `std_pngenc`, `std_jpeg`, `std_gif`, `std_tga`,
+`std_pnm`), by-path 79.
+v161 (now superseded) is the P5-M2 F1 cdecl-convention rotation: default-cdecl
+Z98 definitions and forward declarations carry `Z98_CDECL`, the two stdlib Win32
+injections use the OWC postfix spelling, and the eight emission pins moved by
+the added token; the `lib/` payload stayed at 88 std files.
 v160 (now superseded) was the Task 11 Win32 binding ownership rotation: the
 compiler was unchanged (fixed point stayed `9b0f17fb…`) and the `lib/` payload
 grew to 88 std files.
@@ -155,14 +180,14 @@ module set — 48 `.c` + 49 `.h`, including `zig_special_types.h`; the emitted
 runtime/support sources are NOT in `gen/`), top-level `c_exit.c`, `runtime/`
 (the emitted 6: `zig_compat.h`, `zig_runtime.h`, `zig_special_types.h`,
 `zig_runtime.c`, `zig_pal.c`, `zig_nocrt.c` — NO `net_prelude.h`), `lib/` (the
-tracked seed archive **v161 carries the full 88 std `.zig`** = `std.zig` plus
-87 `std_*.zig`; `scripts/seed/build_from_seed.sh` and `archive_seed.sh` install
+tracked seed archive **v166 carries the full 97 std `.zig`** = `std.zig` plus
+96 `std_*.zig`; `scripts/seed/build_from_seed.sh` and `archive_seed.sh` install
 the current `sf/src` set into the produced compiler's `lib/` and the archive;
 `archive_seed.sh` packages every current `sf/src/std*.zig` dynamically in
 `LC_ALL=C` sorted order),
 and `SEED_README.txt`.
 
-**Std-module inventory:** the `sf/src` std set is **87** `std_*.zig` + `std.zig`
+**Std-module inventory:** the `sf/src` std set is **96** `std_*.zig` + `std.zig`
 (`std_io`, `std_fmt`, `std_arena`, `std_str`, `std_mem`, `std_math`, `std_debug`,
 `std_net`, `std_async`, `std_audio`, `std_audio_core`, `std_bits`, `std_os`, `std_os_pal`, `std_time`,
 `std_time_pal`, `std_page`, `std_page_pal`, `std_gpa`, `std_pool`, `std_buf`,
@@ -173,10 +198,10 @@ and `SEED_README.txt`.
 `std_utf8`, `std_http`, `std_http1`, `std_multipart`, `std_rand`, `std_noise`, `std_lz4`, `std_zstd`,
 `std_deflate`, `std_ddraw`, `std_ddraw_pal`, `std_dinput`, `std_dinput_pal`, `std_dsound`, `std_dsound_pal`, `std_num`, `std_path83`, `std_pathfind`, `std_hpa`, `std_physics`, `std_qr`, `std_asn1`, `std_x509`,
 `std_tls`, `std_tls_io`, `std_hpack`, `std_http2`, `std_win32_base`, `std_win32_gdi`, `std_win32_shell`, `std_wireguard`, `std_wsa_async`, `std_tcpip`, `std_gfx`, `std_gfx_pal`, `std_gfx_px`, `std_gfx_px_core`,
-`std_sntp`, `std_state`, `std_time_sync`, `std_shell`, `std_shell_pal`, `std_resident`, `std_resident_pal`, `std_gdi_capture`, `std_fold`, `std_fft`). `std.zig` re-exports
+`std_sntp`, `std_state`, `std_time_sync`, `std_shell`, `std_shell_pal`, `std_resident`, `std_resident_pal`, `std_gdi_capture`, `std_fold`, `std_fft`, `std_json`, `std_image`, `std_zip`, `std_png`, `std_pngenc`, `std_jpeg`, `std_gif`, `std_tga`, `std_pnm`). `std.zig` re-exports
 the core **17** names (`io/fmt/arena/str/mem/math/debug/net/async/bits/os/time/page/gpa/pool/buf/fold`);
 the higher-layer modules (L3-L6) are imported by path, not re-exported.
-`scripts/seed/build_from_seed.sh` installs all 88 into the rebuilt compiler's `lib/`.
+`scripts/seed/build_from_seed.sh` installs all 97 into the rebuilt compiler's `lib/`.
 
 **Phase 3.1 allocators (`std.page`/`std.gpa`/`std.pool`) — scope and limits.**
 `std.page` exposes `posix_mode` = `auto`/`remap`/`protect`/`modern` (POSIX
@@ -533,7 +558,7 @@ This is the command that reproduces the 8-pin table below (the retired
 - `mud_server` server stdout: `66c8f0abb926cca7baf9a0d1692ab318` / client bytes: `93147d0f0bbd983a9d844fea8b7a6fa7` (canonical session via `demo/session.sh`, rc 0)
 - `scripts/closeout/verify_upgraded.sh` runs the whole battery and prints `CLOSEOUT OK` (A1-A5, B1-B7) on success.
 
-**8-pin table (current; seed v161 rotation, P5-M2 F1).** The v161 rotation moves
+**8-pin table (current; seed v166 retains the v161 rotation pins, P5-M2 F1).** The v161 rotation moves
 all eight pins by the `Z98_CDECL` token added to default-cdecl definitions and
 forward declarations plus the two frozen postfix stdlib injection spellings in
 the seed `lib/`. They first moved at v154 when F6/D22 added the explicit
@@ -865,6 +890,49 @@ fixed point `1a42993a…`. Operator hardware checklist:
 `examples/z98/z98res/WIN98.md`. Tray/menu, QR scan, upload/download, capture,
 shutdown flush, Run key, idle CPU, and P2 throughput are PENDING until real
 Win98; Wine/Xvfb is evidence only.
+
+### Build P5-M3 tools (z98view, z98wall, z98zip)
+
+`z98view`, `z98wall`, and the optional `z98zip` are no-CRT Windows-only
+non-matrix apps; the native example matrix stays **30/30**. Focused tiers and
+9x import gates on seed v166:
+
+```bash
+ZIG=${ZIG:-<out_dir>/zig1_5_clean}
+ZIG=$ZIG OUT=/tmp/p5m3_view sh examples/z98/z98view/tests/tier_view.sh
+ZIG=$ZIG OUT=/tmp/p5m3_wall sh examples/z98/z98wall/tests/tier_wall.sh
+ZIG=$ZIG OUT=/tmp/p5m3_zip sh examples/z98/z98zip/tests/tier_zip.sh   # optional
+
+bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m3_view/z98view.exe 9x
+bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m3_wall/z98wall.exe 9x
+bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m3_zip/z98zip.exe 9x
+# expected for each: IMPORT GATE PASS (9x)
+```
+
+M3 adds USER32 `SystemParametersInfoA` to the 9x whitelist. The other M3
+imports were already present (`GetSystemMetrics`, `CreateDIBSection`, `GetDC`,
+`ReleaseDC`, `StretchDIBits`, `RegCreateKeyExA`, `RegSetValueExA`,
+`RegOpenKeyExA`, `RegCloseKey`); DDraw stays dynamic (`DirectDrawCreate`) and
+`GetCursorInfo` stays out. `GetDeviceCaps` is not a new M3 addition (it was
+already whitelisted for the GDI/gfx path). The z98wall wrappers link
+`-lwsock32` because HTTPS fetch pulls `std_net`; z98view and z98zip do not.
+
+Native matrix (30 entries, `-ffast -o OUT` + `build_target.sh linux`; the
+Windows-only non-matrix entries are excluded: `demo gfx_demo qrtool undersanded
+z9dbg z9edit z98drop z98res z98shot z98view z98wall z98zip`) is **30/30 PASS**.
+Corpus with the v166 seed:
+
+```bash
+ZIG=/tmp/p5m3_std/zig1_5_clean
+bash scripts/corpus/classify "$ZIG" /tmp/p5m3_corpus.txt
+```
+
+Result: **1358 dirs = 1156 OK / 62 GREEN / 140 FAIL / 0 ICE / 0 CRASH**. The 21 new
+M3 dirs are 16 OK plus 5 Windows-only native FAILs (`win_m3_px_variable`,
+`win_m3_screen_metrics`, `win_m3_wallpaper`, `z98view`, `z98wall`);
+`z98zip` is OK. Operator checklist: `lin_bin/cookbook.md` (1024x768,
+resolution matrix, collection/offline cache, fetch, watermark, viewer, optional
+ZIP). Real Win98/hardware remains **PENDING**; Wine/Xvfb is evidence only.
 
 ## Run tests
 

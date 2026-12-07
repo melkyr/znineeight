@@ -25,9 +25,15 @@ same on linux and win32.
 - **Not concurrent.** No threads, locking, or atomics (R5).
 - **Not a hidden runtime.** Coroutines have no executor and no poll loop; the
   caller drives the scheduler (R4).
-- **Not a grab-bag.** Image codecs, graph algorithms, application math,
-  Win32/DirectX/COM declarations, regex, container types beyond the three maps
-  and one heap, and a testing framework are explicitly out of scope.
+- **Not a grab-bag.** Application policy, graph algorithms, application math,
+  regex, container types beyond the three maps and one heap, and a testing
+  framework are explicitly out of scope. Image/codec kernels (`std_json`,
+  `std_image`, `std_zip`, `std_png`, `std_pngenc`, `std_jpeg`, `std_gif`,
+  `std_tga`, `std_pnm`) are in scope as of seed v162.
+- **Win32 declarations are internal owners, not public API.** DirectDraw, audio,
+  and input declarations remain out of scope; the M2 internal declaration owners
+  `std_win32_shell`, `std_win32_base`, and `std_win32_gdi` (plus the private
+  `*_pal` units) hold the shared bindings behind the public wrappers.
 - **Not a set of public PAL modules.** The private `std_<module>_pal.zig` units
   are implementation details and are never imported directly.
 
@@ -55,17 +61,28 @@ const std_crypto = @import("std_crypto.zig"); // equivalent, explicit
 
 ## Shipped seed
 
-The committed seed is **v149** (`release/seed/zig1-seed.tgz`, archive md5
-`52984a63a5dcdf41e8c4c142e3bb366f`), with **65** std files (`std.zig` +
-64 `std_*.zig`) and `lib/manifest.md5` md5
-`b4089e728b41aff27afbeffd9aa7e862`. v149 is the std-only Phase 4 P3
-final-review rotation: it updates `std_ddraw_pal.zig` and
-`std_dsound_pal.zig` for the z9gb Win32 DirectDraw/DirectSound backend while
-retaining the full TLS/HTTP2 and allocator inventory. There is no
-compiler-source or barrel change, so the fixed point is unchanged from v147:
-`73c75a65e30dfd212fdf93ae1e57a687`. The Win9x companion zip is
-`release/seed/zig1_seed_w9.zip` (md5
-`9b9326db35dc3f3a6adffe9a6b9c8e9b`).
+The committed seed is **v166** (`release/seed/zig1-seed.tgz`, archive md5
+`fd0258186b960b06dbeae6a47247b5ea`), with **97** std files (`std.zig` +
+96 `std_*.zig`; by-path **79** = 67 public/core + 11 private `*_pal`
+companions + 1 internal `std_rootca_data` data module) and `lib/manifest.md5`
+md5 `598bd116c4afa69113f26cc61358c7c7`. v166 reopens the P5-M3 freeze for
+the D33 decoder-cap workaround: the five BMP/PNG/GIF/TGA/PNM decoders rename
+their `max_pixels` parameter to `max_px` so a passed 2M app cap is honored
+instead of the imported 4M library constant (the Z98 `@intCast`
+name-resolution collision is recorded as D33 in `examples/compiler_defects.md`).
+The compiler is unchanged, so the fixed point
+is still `1a42993a219f5f402bd906503ba814d5`, and the std set stays at 97 files
+(the v162 freeze had added `std_json`, `std_image`, `std_zip`, `std_png`,
+`std_pngenc`, `std_jpeg`, `std_gif`, `std_tga`, `std_pnm`). v165 (now
+superseded) was the bounded JPEG/fit lifetime rotation: `std_jpeg.decode`
+takes a caller-owned scratch arena for component planes/MCU buffers and writes
+the final RGBA8 (EXIF orientation applied during the final write) to the
+output arena, and `std_image.fitCrop` keeps at most one full-size horizontal
+intermediate in scratch and writes the final image to the output arena, so
+boxH + boxV + output are never live together. v164 (now
+superseded) added the banded GDI px present with variable-size `gfxPxOpen`.
+The Win9x companion zip is `release/seed/zig1_seed_w9.zip` (md5
+`4187735d8c42bcb864eb6eae0b2a0603`).
 
 **Phase 3.3 HTTP/2 surface.** `std_tls` gains ALPN (`alpn_h2`,
 `tlsAlpnSelected`) and the opt-in `prefer_chacha20` suite/group ordering;
@@ -187,6 +204,15 @@ apply to its modules.
 | LZ4 raw block decode | `std_lz4` | [codecs.md](sf/docs/std_lib/codecs.md) |
 | Zstd frame decode, including RFC 8878 dictionaries | `std_zstd` | [zstd.md](sf/docs/std_lib/zstd.md) |
 | Raw DEFLATE / zlib inflate with consumed-input reporting | `std_deflate` | [deflate.md](sf/docs/std_lib/deflate.md) |
+| JSON tokenizer / parser / serializer (streaming, no heap) | `std_json` | [codecs.md](sf/docs/std_lib/codecs.md) |
+| RGBA8 image buffer: box/bilinear resize, fit/fill, blend, rotate, font | `std_image` | [codecs.md](sf/docs/std_lib/codecs.md) |
+| ZIP archive read/extract (stored + deflate, CRC, ZIP64 reject) | `std_zip` | [codecs.md](sf/docs/std_lib/codecs.md) |
+| PNG decode (baseline, five filters, color types, tRNS, 16-bit) | `std_png` | [codecs.md](sf/docs/std_lib/codecs.md) |
+| PNG encode (RGBA8) | `std_pngenc` | [codecs.md](sf/docs/std_lib/codecs.md) |
+| Baseline JPEG decode (4:4:4/4:2:2/4:2:0, restarts, APP14/EXIF) | `std_jpeg` | [codecs.md](sf/docs/std_lib/codecs.md) |
+| GIF decode (LZW, interlace, transparency) | `std_gif` | [codecs.md](sf/docs/std_lib/codecs.md) |
+| TGA decode (RLE, origins) | `std_tga` | [codecs.md](sf/docs/std_lib/codecs.md) |
+| PNM decode (P5/P6, comments, maxval) | `std_pnm` | [codecs.md](sf/docs/std_lib/codecs.md) |
 | HTTP/1.1 GET/POST over a caller transport; streaming response sink | `std_http` | [http.md](sf/docs/std_lib/http.md) |
 | HTTP/2 client over TLS+ALPN `h2` or h2c prior knowledge; multiplexed streams | `std_http2` | [QUICK_REF](docs/sf/QUICK_REF.md) |
 | HPACK decode (Huffman + dynamic table); literal-only encode | `std_hpack` | [QUICK_REF](docs/sf/QUICK_REF.md) |
@@ -316,6 +342,10 @@ entry for each public function. Read the one for the job at hand:
   `std_utf8`, `std_parse`, `std_lz4`: encoders/decoders, number parsing, and
   raw LZ4 block decode (legacy `std_crypto` primitives are indexed in
   [crypto.md](sf/docs/std_lib/crypto.md)).
+- [codecs.md](sf/docs/std_lib/codecs.md) — `std_json`, `std_image`, `std_zip`,
+  `std_png`, `std_pngenc`, `std_jpeg`, `std_gif`, `std_tga`, `std_pnm`: the M3
+  JSON and image/codec kernels (no dedicated domain doc yet; the API source of
+  truth is each `sf/src/std_*.zig`).
 - [zstd.md](sf/docs/std_lib/zstd.md) — `std_zstd`: single-shot zstd frame
   decode with a caller-overridable window cap, plus RFC 8878 dictionaries
   (`zstdDecompressDict`; magic or raw content).

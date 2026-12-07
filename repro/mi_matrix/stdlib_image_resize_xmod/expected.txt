@@ -1,0 +1,31 @@
+box 4x4->2x2 2x2 0064c8ff0264c8ff0664c8ff0a64c8ff
+bilinear 2x2->4x4 4x4 0064c8ff0164c8ff0364c8ff0464c8ff0264c8ff0364c8ff0564c8ff0664c8ff0664c8ff0764c8ff0964c8ff0a64c8ff0864c8ff0964c8ff0b64c8ff0c64c8ff
+fit 2x2->6x3 6x3 000000ff0a141eff0a141eff0a141eff000000ff000000ff000000ff0a141eff0a141eff0a141eff000000ff000000ff000000ff0a141eff0a141eff0a141eff000000ff000000ff
+fill 5x4->2x4 2x4 0164c8ff0264c8ff0664c8ff0764c8ff0b64c8ff0c64c8ff1064c8ff1164c8ff
+stretchdown 4x4->2x2 2x2 0064c8ff0264c8ff0664c8ff0a64c8ff
+stretchup 2x2->4x4 4x4 0064c8ff0164c8ff0364c8ff0464c8ff0264c8ff0364c8ff0564c8ff0664c8ff0664c8ff0764c8ff0964c8ff0a64c8ff0864c8ff0964c8ff0b64c8ff0c64c8ff
+rot90cw 2x3 040a14ff010a14ff050a14ff020a14ff060a14ff030a14ff
+rot90ccw 2x3 030a14ff060a14ff020a14ff050a14ff010a14ff040a14ff
+fliph 3x2 030a14ff020a14ff010a14ff060a14ff050a14ff040a14ff
+flipv 3x2 040a14ff050a14ff060a14ff010a14ff020a14ff030a14ff
+sniff png png
+sniff jpeg jpeg
+sniff gif87 gif
+sniff gif89 gif
+sniff bmp bmp
+sniff tga tga
+sniff pnm pnm
+sniff webp unsupported
+sniff avif unsupported
+sniff heic unsupported
+sniff jxl-codestream unsupported
+sniff jxl-container4 unsupported
+sniff jxl-container8 unsupported
+sniff truncated-png unknown
+sniff truncated-tga unknown
+sniff unknown unknown
+sniff ok
+cap 4000000 accept
+cap 4000001 TooLarge
+fit 1600x1200 budget ok
+resize ok

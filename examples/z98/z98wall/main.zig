@@ -1,0 +1,581 @@
+// main.zig — z98wall: P5-M3 wallpaper composer/setter (spec §8.2).
+//
+// Task 13 usage (local override; Task 14 keeps it and adds --folder/config):
+//   z98wall.exe --once IMAGE.JPG
+//
+// Flow: stat the encoded source (reject >10,000,000 B), decode with
+// max_pixels = 2_000_000, FILL/fit to the primary screen size, stamp the
+// deterministic date/credit watermark, stream wall.bmp as an exactly
+// screen-sized 24-bit bottom-up BMP, and call std_shell.setWallpaper.
+// TooLarge/unreadable/unsupported sources are skipped and the last wallpaper is
+// kept; only allocation/write/SPI failures exit non-zero.
+//
+// Three GPA-backed stage arenas keep the live image-pipeline budget at or below
+// 24,000,000 B: source (<=10,000,000 B, freed after decode), decoded image
+// (8,000,000 B), JPEG decode scratch (<=6,000,000 B, freed after decode), plus
+// the per-image compose arena (8,000,000 B) and fit scratch (8,000,000 B, freed
+// after fit). The BMP is streamed one row at a time, so source + screen + BMP
+// never coexist. No static 40 MiB BSS.
+//
+// Z98 subset only; direct imports (no std barrel except std).
+
+const std = @import("std");
+const arena_mod = @import("std_arena.zig");
+const os = @import("std_os.zig");
+const file_mod = @import("std_file.zig");
+const bmp = @import("std_bmp.zig");
+const cap = @import("std_gdi_capture.zig");
+const shell = @import("std_shell.zig");
+const resident = @import("std_resident.zig");
+const std_image = @import("std_image.zig");
+const std_png = @import("std_png.zig");
+const std_jpeg = @import("std_jpeg.zig");
+const std_gif = @import("std_gif.zig");
+const std_tga = @import("std_tga.zig");
+const std_pnm = @import("std_pnm.zig");
+const wall = @import("wall.zig");
+const cache = @import("cache.zig");
+const fetch = @import("fetch.zig");
+
+const EXIT_OK: i32 = 0;
+const EXIT_FAIL: i32 = 1;
+const EXIT_ARGS: i32 = 2;
+
+const DECODE_MAX_PIXELS: i32 = 2000000;
+const SOURCE_CAP: usize = 10000000;
+const IMAGE_BYTES: usize = 8000000;
+const SCRATCH_JPEG_BYTES: usize = 6000000;
+const COMPOSE_BYTES: usize = 8000000;
+const SCRATCH_FIT_BYTES: usize = 8000000;
+
+const WALL_NAME: []const u8 = "wall.bmp";
+const WALL_INI: []const u8 = "wall.ini";
+const PATH_STORE_BYTES: usize = 4096;
+const PATH_OUT_BYTES: usize = 4200;
+
+const MSG_TOO_LARGE: []const u8 =
+    "z98wall: image too large; keeping last wallpaper\n";
+const MSG_UNREADABLE: []const u8 =
+    "z98wall: unreadable image; keeping last wallpaper\n";
+const MSG_UNSUPPORTED: []const u8 =
+    "z98wall: unsupported format; keeping last wallpaper\n";
+const MSG_READ: []const u8 =
+    "z98wall: cannot read image; keeping last wallpaper\n";
+const MSG_OOM: []const u8 = "z98wall: out of memory\n";
+const MSG_WRITE: []const u8 = "z98wall: cannot write wall.bmp\n";
+const MSG_SET: []const u8 = "z98wall: cannot set wallpaper\n";
+const MSG_OK: []const u8 = "z98wall: wallpaper set\n";
+const MSG_FETCH: []const u8 =
+    "z98wall: fetch unsupported; keeping last wallpaper\n";
+const MSG_FETCH_FAIL: []const u8 =
+    "z98wall: fetch failed; keeping last wallpaper\n";
+const MSG_MANIFEST: []const u8 =
+    "z98wall: manifest unreadable; keeping last wallpaper\n";
+const MSG_EMPTY: []const u8 =
+    "z98wall: collection empty; keeping last wallpaper\n";
+
+const DEC_OK: u8 = 0;
+const DEC_TOO_LARGE: u8 = 1;
+const DEC_UNREADABLE: u8 = 2;
+const DEC_UNSUPPORTED: u8 = 3;
+const DEC_OOM: u8 = 4;
+
+const Options = struct {
+    once_path: []const u8,
+    folder_path: []const u8,
+    resident: bool,
+};
+
+fn eq(a: []const u8, b: []const u8) bool {
+    return std.str.eql(a, b);
+}
+
+fn writeStr(s: []const u8) void {
+    if (s.len != 0) std.io.write(s);
+}
+
+fn usage() void {
+    writeStr("usage: z98wall [--once <image>] [--folder <dir>] [--resident]\n");
+    writeStr("  no option: use wall.ini mode (folder/collection/fetch)\n");
+    writeStr("  formats: PNG/JPEG/GIF/BMP/TGA/PNM\n");
+}
+
+fn parseArgs() Options {
+    var opt = Options{ .once_path = "", .folder_path = "", .resident = false };
+    var i: usize = 1;
+    while (i < os.argc()) : (i += 1) {
+        const a = os.argv(i);
+        if (eq(a, "--once")) {
+            i += 1;
+            if (i >= os.argc() or opt.once_path.len != 0) {
+                usage();
+                os.exit(EXIT_ARGS);
+            }
+            opt.once_path = os.argv(i);
+        } else if (eq(a, "--folder")) {
+            i += 1;
+            if (i >= os.argc() or opt.folder_path.len != 0) {
+                usage();
+                os.exit(EXIT_ARGS);
+            }
+            opt.folder_path = os.argv(i);
+        } else if (eq(a, "--resident")) {
+            opt.resident = true;
+        } else {
+            usage();
+            os.exit(EXIT_ARGS);
+        }
+    }
+    return opt;
+}
+
+fn classify(too_large: bool, oom: bool) u8 {
+    if (oom) return DEC_OOM;
+    if (too_large) return DEC_TOO_LARGE;
+    return DEC_UNREADABLE;
+}
+
+// Decode into `out` and return a status code. An out-param avoids returning a
+// struct that carries an `undefined` image field (Z98 lowers that inner
+// `undefined` to an int in the emitted C).
+fn decode(src: []const u8, image_arena: *arena_mod.Arena,
+    scratch: *arena_mod.Arena, out: *std_image.Image) u8 {
+    const fmt = std_image.sniff(src);
+    switch (fmt) {
+        .png => {
+            out.* = std_png.decode(src, image_arena, DECODE_MAX_PIXELS) catch |e| return classify(e == error.TooLarge, e == error.OutOfMemory);
+            return DEC_OK;
+        },
+        .jpeg => {
+            out.* = std_jpeg.decode(src, image_arena, scratch, DECODE_MAX_PIXELS) catch |e| return classify(e == error.TooLarge, e == error.OutOfMemory);
+            return DEC_OK;
+        },
+        .gif => {
+            out.* = std_gif.decode(src, image_arena, DECODE_MAX_PIXELS) catch |e| return classify(e == error.TooLarge, e == error.OutOfMemory);
+            return DEC_OK;
+        },
+        .bmp => {
+            out.* = bmp.read(src, image_arena, DECODE_MAX_PIXELS) catch |e| return classify(e == error.TooLarge, e == error.OutOfMemory);
+            return DEC_OK;
+        },
+        .tga => {
+            out.* = std_tga.decode(src, image_arena, DECODE_MAX_PIXELS) catch |e| return classify(e == error.TooLarge, e == error.OutOfMemory);
+            return DEC_OK;
+        },
+        .pnm => {
+            out.* = std_pnm.decode(src, image_arena, DECODE_MAX_PIXELS) catch |e| return classify(e == error.TooLarge, e == error.OutOfMemory);
+            return DEC_OK;
+        },
+        .unsupported => return DEC_UNSUPPORTED,
+        .unknown => return DEC_UNREADABLE,
+        else => return DEC_UNREADABLE,
+    }
+}
+
+fn screenSize() cap.ScreenMetrics {
+    var sm = cap.ScreenMetrics{ .width = 1024, .height = 768 };
+    const got = cap.screenMetrics() catch return sm;
+    if (got.width > 0 and got.height > 0) {
+        sm.width = got.width;
+        sm.height = got.height;
+    }
+    return sm;
+}
+
+fn failGpa() std.gpa.Gpa {
+    writeStr(MSG_OOM);
+    os.exit(EXIT_FAIL);
+    return undefined;
+}
+
+fn oomPtr() [*]u8 {
+    writeStr(MSG_OOM);
+    os.exit(EXIT_FAIL);
+    return undefined;
+}
+
+fn allocStage(g: *std.gpa.Gpa, size: usize) [*]u8 {
+    const p = std.gpa.gpaAlloc(g, size, 8) orelse return oomPtr();
+    return p;
+}
+
+fn buildWallPath(out: []u8) []const u8 {
+    var store: [PATH_STORE_BYTES]u8 = undefined;
+    var ar = arena_mod.init(store[0..]);
+    const cwd = os.cwd(&ar) catch return WALL_NAME;
+    const sep: u8 = if (@isWindows()) '\\' else '/';
+    if (cwd.len + 1 + WALL_NAME.len >= out.len) return WALL_NAME;
+    var i: usize = 0;
+    while (i < cwd.len) : (i += 1) out[i] = cwd[i];
+    out[cwd.len] = sep;
+    var j: usize = 0;
+    while (j < WALL_NAME.len) : (j += 1) out[cwd.len + 1 + j] = WALL_NAME[j];
+    return out[0..cwd.len + 1 + WALL_NAME.len];
+}
+
+// Catch-expression helpers. Z98 lowers a noreturn catch *block* poorly (it
+// emits a fallthrough value of the wrong type), so failures return a
+// never-returned value of the expected type instead, as in z98view.
+fn readSource(g: *std.gpa.Gpa, path: []const u8, arena: *arena_mod.Arena,
+    src_ptr: [*]u8) ?[]const u8 {
+    const src = file_mod.readAll(arena, path) catch |e| {
+        _ = std.gpa.gpaFree(g, src_ptr);
+        if (e == error.OutOfMemory) {
+            writeStr(MSG_OOM);
+            os.exit(EXIT_FAIL);
+        }
+        writeStr(MSG_READ);
+        return null;
+    };
+    return src;
+}
+
+fn failCompose(oom: bool, g: *std.gpa.Gpa, fit_ptr: [*]u8,
+    compose_ptr: [*]u8, img_ptr: [*]u8) std_image.Image {
+    _ = std.gpa.gpaFree(g, fit_ptr);
+    _ = std.gpa.gpaFree(g, compose_ptr);
+    _ = std.gpa.gpaFree(g, img_ptr);
+    if (oom) {
+        writeStr(MSG_OOM);
+        os.exit(EXIT_FAIL);
+    }
+    writeStr(MSG_TOO_LARGE);
+    os.exit(EXIT_OK);
+    return undefined;
+}
+
+fn failWrite(g: *std.gpa.Gpa, compose_ptr: [*]u8, img_ptr: [*]u8) void {
+    _ = std.gpa.gpaFree(g, compose_ptr);
+    _ = std.gpa.gpaFree(g, img_ptr);
+    writeStr(MSG_WRITE);
+    os.exit(EXIT_FAIL);
+}
+
+fn failSet() void {
+    writeStr(MSG_SET);
+    os.exit(EXIT_FAIL);
+}
+
+const IMG_OK: i32 = 0;
+const IMG_SKIP: i32 = 1;
+const IMG_BADCRC: i32 = 2;
+const IMG_MISSING: i32 = 3;
+
+// Decode one chosen encoded original, compose, stream wall.bmp, and set it.
+// Returns IMG_OK (set), IMG_SKIP (source skipped, keep last wallpaper),
+// IMG_BADCRC (CRC mismatch) or IMG_MISSING (open/stat/read failure): the
+// collection caller rotates past BADCRC/MISSING in the same run.
+// Allocation/BMP-write/SPI failures exit non-zero through the helpers above.
+fn runImage(g: *std.gpa.Gpa, path: []const u8, check_crc: bool,
+    want_crc: u32) i32 {
+    const sm = screenSize();
+
+    // Open and stat the source before allocating the source arena: a file over
+    // the 10,000,000 B cap is skipped without being allocated or read.
+    var tiny: [1]u8 = undefined;
+    var file_arena = arena_mod.init(tiny[0..]);
+    var f = file_mod.open(&file_arena, path, file_mod.Mode.Read) catch {
+        writeStr(MSG_READ);
+        return IMG_MISSING;
+    };
+    const sz = file_mod.size(&f) catch {
+        file_mod.close(&f);
+        writeStr(MSG_READ);
+        return IMG_MISSING;
+    };
+    file_mod.close(&f);
+    if (sz < 0) {
+        writeStr(MSG_READ);
+        return IMG_MISSING;
+    }
+    const src_len: usize = @intCast(usize, sz);
+    if (src_len == 0) {
+        writeStr(MSG_UNREADABLE);
+        return IMG_MISSING;
+    }
+    if (src_len > SOURCE_CAP) {
+        writeStr(MSG_TOO_LARGE);
+        return IMG_SKIP;
+    }
+
+    const src_ptr = allocStage(g, src_len);
+    var source_arena = arena_mod.init(src_ptr[0..src_len]);
+    const src = readSource(g, path, &source_arena, src_ptr) orelse return IMG_MISSING;
+    if (check_crc and !cache.crcMatches(src, want_crc)) {
+        _ = std.gpa.gpaFree(g, src_ptr);
+        writeStr(MSG_UNREADABLE);
+        return IMG_BADCRC;
+    }
+
+    const img_ptr = allocStage(g, IMAGE_BYTES);
+    var image_arena = arena_mod.init(img_ptr[0..IMAGE_BYTES]);
+    const scratch_ptr = allocStage(g, SCRATCH_JPEG_BYTES);
+    var scratch_arena = arena_mod.init(scratch_ptr[0..SCRATCH_JPEG_BYTES]);
+
+    var decoded_img: std_image.Image = undefined;
+    const dec_status = decode(src, &image_arena, &scratch_arena, &decoded_img);
+
+    // Stage boundary: release the encoded source and decode scratch before the
+    // compose arena is allocated.
+    _ = std.gpa.gpaFree(g, src_ptr);
+    _ = std.gpa.gpaFree(g, scratch_ptr);
+
+    if (dec_status != DEC_OK) {
+        _ = std.gpa.gpaFree(g, img_ptr);
+        if (dec_status == DEC_OOM) {
+            writeStr(MSG_OOM);
+            os.exit(EXIT_FAIL);
+        }
+        if (dec_status == DEC_TOO_LARGE) {
+            writeStr(MSG_TOO_LARGE);
+        } else if (dec_status == DEC_UNSUPPORTED) {
+            writeStr(MSG_UNSUPPORTED);
+        } else {
+            writeStr(MSG_UNREADABLE);
+        }
+        return IMG_SKIP;
+    }
+
+    const compose_ptr = allocStage(g, COMPOSE_BYTES);
+    var compose_arena = arena_mod.init(compose_ptr[0..COMPOSE_BYTES]);
+    const fit_scratch_ptr = allocStage(g, SCRATCH_FIT_BYTES);
+    var fit_scratch = arena_mod.init(fit_scratch_ptr[0..SCRATCH_FIT_BYTES]);
+
+    const composed = wall.compose(sm.width, sm.height, decoded_img,
+        &compose_arena, &fit_scratch) catch |e| failCompose(e == error.OutOfMemory, g, fit_scratch_ptr, compose_ptr, img_ptr);
+    _ = std.gpa.gpaFree(g, fit_scratch_ptr);
+
+    var row_buf: [wall.MAX_ROW_BYTES]u8 = undefined;
+    var path_arena_store: [1]u8 = undefined;
+    var path_arena = arena_mod.init(path_arena_store[0..]);
+    wall.writeBmp(WALL_NAME, composed, row_buf[0..], &path_arena) catch failWrite(g, compose_ptr, img_ptr);
+
+    // The BMP is complete and streamed; the screen image can go before SPI.
+    _ = std.gpa.gpaFree(g, compose_ptr);
+    _ = std.gpa.gpaFree(g, img_ptr);
+
+    var abs_buf: [PATH_OUT_BYTES]u8 = undefined;
+    const abs_path = buildWallPath(abs_buf[0..]);
+    shell.setWallpaper(abs_path) catch failSet();
+    writeStr(MSG_OK);
+    return IMG_OK;
+}
+
+// Folder mode: scan the directory, skip unsupported/unreadable files (each
+// runImage logs the generic reason), and set the first usable image. If none
+// is usable, the last wallpaper stays.
+fn runFolder(g: *std.gpa.Gpa, dir: []const u8) i32 {
+    var store: [65536]u8 = undefined;
+    var ar = arena_mod.init(store[0..]);
+    var d = file_mod.openDir(&ar, dir) catch {
+        writeStr(MSG_READ);
+        return EXIT_OK;
+    };
+    var saw_candidate = false;
+    while (true) {
+        const ent_opt = file_mod.readDir(&ar, &d) catch null;
+        if (ent_opt) |ent| {
+            if (!ent.is_dir and !cache.isDotName(ent.name)) {
+                var pbuf: [cache.MAX_PATH]u8 = undefined;
+                if (cache.join(dir, ent.name, pbuf[0..])) |p| {
+                    saw_candidate = true;
+                    const st = runImage(g, p, false, 0);
+                    if (st == IMG_OK) {
+                        file_mod.closeDir(&d);
+                        return EXIT_OK;
+                    }
+                }
+            }
+        } else {
+            break;
+        }
+    }
+    file_mod.closeDir(&d);
+    if (!saw_candidate) writeStr(MSG_EMPTY);
+    return EXIT_OK;
+}
+
+// Collection mode: load MANIFEST.INI, rotate from `next`, verify the slot file
+// CRC, and try the next slot only on a CRC/missing-file skip. A corrupt or
+// truncated manifest, an empty collection, or an unsupported/unreadable source
+// keeps the last wallpaper.
+fn runCollection(g: *std.gpa.Gpa, dir: []const u8, keep: u32) i32 {
+    var m: cache.Manifest = undefined;
+    if (!cache.loadManifest(dir, keep, &m)) {
+        writeStr(MSG_MANIFEST);
+        return EXIT_OK;
+    }
+    var attempts: u32 = 0;
+    while (attempts < m.keep) : (attempts += 1) {
+        var idx: u32 = 0;
+        if (cache.selectNext(&m)) |i| {
+            idx = i;
+        } else {
+            break;
+        }
+        if (!cache.saveManifest(dir, &m)) {
+            writeStr(MSG_WRITE);
+            return EXIT_FAIL;
+        }
+        var pbuf: [cache.MAX_PATH]u8 = undefined;
+        if (cache.slotPath(dir, cache.slotFile(&m, idx), pbuf[0..])) |p| {
+            const st = runImage(g, p, true, cache.slotCrc(&m, idx));
+            if (st == IMG_OK) return EXIT_OK;
+            if (st == IMG_BADCRC or st == IMG_MISSING) continue;
+            return EXIT_OK;
+        }
+        writeStr(MSG_MANIFEST);
+        return EXIT_OK;
+    }
+    writeStr(MSG_EMPTY);
+    return EXIT_OK;
+}
+
+// Fetch mode: one HTTPS manifest fetch through the real std_tls_io adapter,
+// then download the selected image, store it in COLLECT with its CRC, and run
+// the same decode/compose/set path. Unsupported URLs (non-HTTPS or static with
+// no manifest_url) keep Task 14's `fetch unsupported` behavior; every other
+// failure keeps the last wallpaper with the generic reason.
+fn runFetch(g: *std.gpa.Gpa, cfg: *cache.Config) i32 {
+    const now = fetch.currentUnix();
+    if (!fetch.supported(cfg, now)) {
+        writeStr(MSG_FETCH);
+        return EXIT_OK;
+    }
+    const FETCH_ARENA_BYTES: usize = 4 * 1024 * 1024;
+    const fetch_ptr = allocStage(g, FETCH_ARENA_BYTES);
+    var fetch_arena = arena_mod.init(fetch_ptr[0..FETCH_ARENA_BYTES]);
+    const dl_ptr = allocStage(g, fetch.MAX_DOWNLOAD);
+
+    var rfal: fetch.RealFactory = undefined;
+    fetch.realFactoryInit(&rfal, &fetch_arena);
+    var st: fetch.FetchState = undefined;
+    fetch.initState(&st);
+    const out = fetch.fetchOnce(&fetch_arena, &rfal.factory, cfg,
+        cache.collectionSlice(cfg), &st, now, dl_ptr[0..fetch.MAX_DOWNLOAD]);
+
+    _ = std.gpa.gpaFree(g, dl_ptr);
+    _ = std.gpa.gpaFree(g, fetch_ptr);
+
+    if (out.status != fetch.STATUS_SET) {
+        writeStr(MSG_FETCH_FAIL);
+        return EXIT_OK;
+    }
+    var m: cache.Manifest = undefined;
+    if (!cache.loadManifest(cache.collectionSlice(cfg), cfg.keep, &m)) {
+        writeStr(MSG_MANIFEST);
+        return EXIT_OK;
+    }
+    var pbuf: [cache.MAX_PATH]u8 = undefined;
+    if (cache.slotPath(cache.collectionSlice(cfg), cache.slotFile(&m, out.slot), pbuf[0..])) |p| {
+        _ = runImage(g, p, true, cache.slotCrc(&m, out.slot));
+    } else {
+        writeStr(MSG_MANIFEST);
+    }
+    return EXIT_OK;
+}
+
+// --- resident (hourly) ------------------------------------------------------
+
+const HOURLY_MS: u32 = 3600000;
+
+var g_wall_gpa: std.gpa.Gpa = undefined;
+var g_wall_cfg: *cache.Config = undefined;
+
+// One hourly task, driven synchronously by the WM_TIMER tick. Production
+// hosting (z98res tray + message loop) remains PENDING from M2; the
+// self-test/once tick below runs the decode/compose/set path through
+// std_resident.openTest without claiming a tray, window, or mutex.
+const TASKS = [1]resident.Task{
+    resident.Task{
+        .name = "wall",
+        .init = wallInit,
+        .tick = wallTick,
+        .command = wallCommand,
+        .message = wallMessage,
+        .shutdown = wallShutdown,
+    },
+};
+
+fn wallInit(ctx: *resident.Ctx) resident.ResError!void {
+    _ = ctx;
+}
+
+fn runResidentWork(g: *std.gpa.Gpa, cfg: *cache.Config) void {
+    if (cfg.mode == cache.Mode.fetch) {
+        _ = runFetch(g, cfg);
+        return;
+    }
+    if (cfg.mode == cache.Mode.collection) {
+        _ = runCollection(g, cache.collectionSlice(cfg), cfg.keep);
+        return;
+    }
+    _ = runFolder(g, cache.folderSlice(cfg));
+}
+
+fn wallTick(ctx: *resident.Ctx) void {
+    runResidentWork(&g_wall_gpa, g_wall_cfg);
+    _ = resident.timerSet(ctx.r, 0, HOURLY_MS);
+}
+
+fn wallCommand(ctx: *resident.Ctx, id: u32) void {
+    _ = ctx;
+    _ = id;
+}
+
+fn wallMessage(ctx: *resident.Ctx, msg: u32, wparam: u32, lparam: i32) void {
+    _ = ctx;
+    _ = msg;
+    _ = wparam;
+    _ = lparam;
+}
+
+fn wallShutdown(ctx: *resident.Ctx) void {
+    _ = ctx;
+}
+
+// --resident: register the hourly wall task through std_resident and run one
+// synchronous tick via openTest (no tray, window, or mutex). Real z98res
+// hosting and the tray message loop remain PENDING from M2.
+fn runResident(cfg: *cache.Config) i32 {
+    g_wall_cfg = cfg;
+    var gcfg = std.gpa.gpaConfigTarget64();
+    g_wall_gpa = std.gpa.gpaInit(gcfg) catch failGpa();
+
+    var ctxs: [1]resident.Ctx = undefined;
+    const r = resident.openTest(TASKS[0..], ctxs[0..]);
+    resident.dispatchMessage(r, resident.WM_TIMER, 0, 0);
+    return EXIT_OK;
+}
+
+pub fn main(argc: i32, argv: [*][*]u8) void {
+    os.initArgs(argc, argv);
+    const opt = parseArgs();
+
+    var cfg: cache.Config = undefined;
+    cache.defaultConfig(&cfg);
+    cache.loadConfig(WALL_INI, &cfg);
+    if (opt.folder_path.len != 0) {
+        cache.setFolder(&cfg, opt.folder_path);
+        cfg.mode = cache.Mode.folder;
+    }
+
+    if (opt.resident) {
+        os.exit(runResident(&cfg));
+    }
+
+    var gcfg = std.gpa.gpaConfigTarget64();
+    var g = std.gpa.gpaInit(gcfg) catch failGpa();
+
+    if (opt.once_path.len != 0) {
+        _ = runImage(&g, opt.once_path, false, 0);
+        os.exit(EXIT_OK);
+    }
+    if (cfg.mode == cache.Mode.fetch) {
+        os.exit(runFetch(&g, &cfg));
+    }
+    if (cfg.mode == cache.Mode.collection) {
+        os.exit(runCollection(&g, cache.collectionSlice(&cfg), cfg.keep));
+    }
+    os.exit(runFolder(&g, cache.folderSlice(&cfg)));
+}

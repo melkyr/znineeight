@@ -52,6 +52,18 @@ Outbox names are sanitized and constrained to `.BMP` before any list or file
 open. Path traversal, reserved device names, and over-long names are rejected
 by `std_path83`.
 
+## Status and receive speed
+
+The upload-receive completion line reports the achieved receive speed, for
+example:
+
+```text
+z98drop: saved "HELLO.TXT" (12 bytes), 12 KB/s
+```
+
+Speed is the average over the received file body; a zero-byte file reports
+`0 KB/s`. `statusLine` mirrors every status line to the console and `drop.log`.
+
 ## Config: `resident.ini`
 
 `z98drop` reads `resident.ini` from the `std_shell.writableDir` and uses the

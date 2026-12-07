@@ -11,6 +11,8 @@
 // Adler-32. `sf/src/std.zig` is intentionally not modified: L4 modules are
 // imported by path.
 
+const crypto = @import("std_crypto.zig");
+
 const MAXBITS: usize = 15;
 const TABLE_SIZE: usize = 32768;
 const INVALID: u16 = 0xFFFF;
@@ -348,7 +350,7 @@ fn inflateStream(br: *Bits, dst: []u8, op: *usize) !void {
     }
 }
 
-fn adler32(data: []const u8) u32 {
+pub fn adler32(data: []const u8) u32 {
     var s1: u32 = 1;
     var s2: u32 = 0;
     var i: usize = 0;
@@ -478,4 +480,358 @@ pub fn inflateZlib(src: []const u8, dst: []u8, used: *usize) !u32 {
 
     used.* = apos + 4;
     return @intCast(u32, op);
+}
+
+// RFC 1952 gzip wrapper around RFC 1951 deflate. Optional FEXTRA/FNAME/
+// FCOMMENT/FHCRC header fields are skipped (FHCRC is not recomputed); the
+// trailer CRC-32 and ISIZE are verified. `used` includes the wrapper.
+pub fn inflateGzip(src: []const u8, dst: []u8, used: *usize) !u32 {
+    if (src.len < 18) return error.Corrupt;
+    if (src[0] != 0x1F or src[1] != 0x8B) return error.Corrupt;
+    if (src[2] != 8) return error.Corrupt;
+    const flg: u8 = src[3];
+    if ((flg & 0xE0) != 0) return error.Corrupt;
+
+    var p: usize = 10;
+    if ((flg & 0x04) != 0) {
+        if (src.len < 12) return error.Corrupt;
+        const xlen: usize = @intCast(usize, src[10]) | (@intCast(usize, src[11]) << 8);
+        p = 12 + xlen;
+        if (p > src.len) return error.Corrupt;
+    }
+    if ((flg & 0x08) != 0) {
+        while (p < src.len and src[p] != 0) : (p += 1) {}
+        if (p >= src.len) return error.Corrupt;
+        p += 1;
+    }
+    if ((flg & 0x10) != 0) {
+        while (p < src.len and src[p] != 0) : (p += 1) {}
+        if (p >= src.len) return error.Corrupt;
+        p += 1;
+    }
+    if ((flg & 0x02) != 0) {
+        if (p > src.len or src.len - p < 2) return error.Corrupt;
+        p += 2;
+    }
+
+    var br: Bits = undefined;
+    br.src = src[p..];
+    br.pos = 0;
+    br.buf = 0;
+    br.cnt = 0;
+    var op: usize = 0;
+    try inflateStream(&br, dst, &op);
+
+    const deflate_used: usize = bUsed(&br);
+    const tpos: usize = p + deflate_used;
+    if (tpos > src.len) return error.Corrupt;
+    if (src.len - tpos < 8) return error.Corrupt;
+
+    var got_crc: u32 = @intCast(u32, src[tpos]);
+    got_crc |= @intCast(u32, src[tpos + 1]) << 8;
+    got_crc |= @intCast(u32, src[tpos + 2]) << 16;
+    got_crc |= @intCast(u32, src[tpos + 3]) << 24;
+    var got_isize: u32 = @intCast(u32, src[tpos + 4]);
+    got_isize |= @intCast(u32, src[tpos + 5]) << 8;
+    got_isize |= @intCast(u32, src[tpos + 6]) << 16;
+    got_isize |= @intCast(u32, src[tpos + 7]) << 24;
+
+    if (got_crc != crypto.crc32(dst[0..op])) return error.Corrupt;
+    if (got_isize != @intCast(u32, op)) return error.Corrupt;
+
+    used.* = tpos + 8;
+    return @intCast(u32, op);
+}
+
+// ---------------------------------------------------------------------------
+// Streaming zlib inflater (operator amendment 2026-12-06, design §7.1/§7.3).
+//
+// Source yields zlib bytes (for PNG: concatenated IDAT payloads) and the sink
+// receives decompressed bytes in order. Only a 32 KiB LZ77 history ring, a
+// small input buffer, and a small output buffer are kept; there is no full
+// decompressed or compressed buffer. The zlib header and Adler-32 trailer are
+// verified and the decompressed byte count is returned.
+// ---------------------------------------------------------------------------
+
+pub const InflateSource = struct {
+    state: *void,
+    read_fn: fn (*void, []u8) !usize,
+};
+
+pub const InflateSink = struct {
+    state: *void,
+    write_fn: fn (*void, []const u8) !void,
+};
+
+const STREAM_IN_SIZE: usize = 512;
+const STREAM_OUT_SIZE: usize = 4096;
+const HISTORY_SIZE: usize = 32768;
+
+const StreamBits = struct {
+    src: InflateSource,
+    inbuf: [STREAM_IN_SIZE]u8,
+    in_pos: usize,
+    in_len: usize,
+    buf: u32,
+    cnt: u8,
+};
+
+fn sbNextByte(sb: *StreamBits) !u8 {
+    if (sb.in_pos >= sb.in_len) {
+        const got = sb.src.read_fn(sb.src.state, sb.inbuf[0..]) catch return error.Corrupt;
+        if (got == 0 or got > sb.inbuf.len) return error.Corrupt;
+        sb.in_pos = 0;
+        sb.in_len = got;
+    }
+    const b: u8 = sb.inbuf[sb.in_pos];
+    sb.in_pos += 1;
+    return b;
+}
+
+fn sbFill(sb: *StreamBits, n: u8) !void {
+    while (sb.cnt < n) {
+        const b: u8 = try sbNextByte(sb);
+        sb.buf |= @intCast(u32, b) << @intCast(u32, sb.cnt);
+        sb.cnt += 8;
+    }
+}
+
+fn sbPeek(sb: *StreamBits, n: u8) !u32 {
+    try sbFill(sb, n);
+    const mask: u32 = (@intCast(u32, 1) << @intCast(u32, n)) - 1;
+    return sb.buf & mask;
+}
+
+fn sbDrop(sb: *StreamBits, n: u8) void {
+    if (n == 0) return;
+    sb.buf = sb.buf >> @intCast(u32, n);
+    sb.cnt -= n;
+}
+
+fn sbRead(sb: *StreamBits, n: u8) !u32 {
+    if (n == 0) return 0;
+    try sbFill(sb, n);
+    if (sb.cnt < n) return error.Corrupt;
+    const mask: u32 = (@intCast(u32, 1) << @intCast(u32, n)) - 1;
+    const v: u32 = sb.buf & mask;
+    sb.buf = sb.buf >> @intCast(u32, n);
+    sb.cnt -= n;
+    return v;
+}
+
+fn sbAlign(sb: *StreamBits) void {
+    sbDrop(sb, sb.cnt % 8);
+}
+
+fn sbAlignedByte(sb: *StreamBits) !u8 {
+    if (sb.cnt >= 8) {
+        const v: u8 = @intCast(u8, sb.buf & 255);
+        sb.buf = sb.buf >> 8;
+        sb.cnt -= 8;
+        return v;
+    }
+    return try sbNextByte(sb);
+}
+
+fn streamDecodeSym(br: *StreamBits, h: *const Huff) !u16 {
+    const raw: u32 = try sbPeek(br, h.maxbits);
+    const idx: usize = @intCast(usize, raw);
+    const e: u16 = h.table[idx];
+    if (e == INVALID) return error.Corrupt;
+    const nb: u8 = @intCast(u8, e >> 9);
+    if (nb > br.cnt) return error.Corrupt;
+    sbDrop(br, nb);
+    return e & 0x01FF;
+}
+
+fn streamBuildDynamic(br: *StreamBits, lit: *Huff, dist: *Huff) !void {
+    const hlit: usize = @intCast(usize, try sbRead(br, 5)) + 257;
+    const hdist: usize = @intCast(usize, try sbRead(br, 5)) + 1;
+    const hclen: usize = @intCast(usize, try sbRead(br, 4)) + 4;
+    if (hlit > 286 or hdist > 30) return error.Corrupt;
+
+    var cl_lens: [19]u8 = undefined;
+    var i: usize = 0;
+    while (i < 19) : (i += 1) cl_lens[i] = 0;
+
+    i = 0;
+    while (i < hclen) : (i += 1) {
+        const slot: usize = @intCast(usize, CL_ORDER[i]);
+        cl_lens[slot] = @intCast(u8, try sbRead(br, 3));
+    }
+
+    var cl: Huff = undefined;
+    try buildHuff(&cl, cl_lens[0..], 19, false);
+
+    var all: [320]u8 = undefined;
+    const total: usize = hlit + hdist;
+    i = 0;
+    while (i < total) {
+        const sym: u16 = try streamDecodeSym(br, &cl);
+        if (sym < 16) {
+            all[i] = @intCast(u8, sym);
+            i += 1;
+        } else if (sym == 16) {
+            if (i == 0) return error.Corrupt;
+            const prev: u8 = all[i - 1];
+            const rep: usize = @intCast(usize, try sbRead(br, 2)) + 3;
+            if (rep > total - i) return error.Corrupt;
+            var k: usize = 0;
+            while (k < rep) : (k += 1) all[i + k] = prev;
+            i += rep;
+        } else if (sym == 17) {
+            const rep: usize = @intCast(usize, try sbRead(br, 3)) + 3;
+            if (rep > total - i) return error.Corrupt;
+            var k: usize = 0;
+            while (k < rep) : (k += 1) all[i + k] = 0;
+            i += rep;
+        } else if (sym == 18) {
+            const rep: usize = @intCast(usize, try sbRead(br, 7)) + 11;
+            if (rep > total - i) return error.Corrupt;
+            var k: usize = 0;
+            while (k < rep) : (k += 1) all[i + k] = 0;
+            i += rep;
+        } else {
+            return error.Corrupt;
+        }
+    }
+
+    if (all[256] == 0) return error.Corrupt;
+    try buildHuff(lit, all[0..hlit], hlit, true);
+    try buildHuff(dist, all[hlit..total], hdist, true);
+}
+
+const StreamOut = struct {
+    sink: InflateSink,
+    hist: [HISTORY_SIZE]u8,
+    hist_pos: usize,
+    total: u64,
+    s1: u32,
+    s2: u32,
+    outbuf: [STREAM_OUT_SIZE]u8,
+    out_len: usize,
+};
+
+fn streamFlush(o: *StreamOut) !void {
+    if (o.out_len == 0) return;
+    try o.sink.write_fn(o.sink.state, o.outbuf[0..o.out_len]);
+    o.out_len = 0;
+}
+
+fn streamPutByte(o: *StreamOut, b: u8) !void {
+    o.hist[o.hist_pos] = b;
+    o.hist_pos = (o.hist_pos + 1) & (HISTORY_SIZE - 1);
+    o.total += 1;
+    o.s1 += @intCast(u32, b);
+    if (o.s1 >= 65521) o.s1 -= 65521;
+    o.s2 += o.s1;
+    if (o.s2 >= 65521) o.s2 -= 65521;
+    o.outbuf[o.out_len] = b;
+    o.out_len += 1;
+    if (o.out_len == STREAM_OUT_SIZE) try streamFlush(o);
+}
+
+fn streamDecodeBlock(br: *StreamBits, lit: *const Huff, dist: *const Huff,
+    o: *StreamOut) !void {
+    while (true) {
+        const sym: usize = @intCast(usize, try streamDecodeSym(br, lit));
+        if (sym < 256) {
+            try streamPutByte(o, @intCast(u8, sym));
+        } else if (sym == 256) {
+            return;
+        } else if (sym <= 285) {
+            const li: usize = sym - 257;
+            const len: usize = @intCast(usize, LENGTH_BASE[li]) +
+                @intCast(usize, try sbRead(br, LENGTH_EXTRA[li]));
+            const dsym: u16 = try streamDecodeSym(br, dist);
+            if (dsym > 29) return error.Corrupt;
+            const di: usize = @intCast(usize, dsym);
+            const distance: usize = @intCast(usize, DIST_BASE[di]) +
+                @intCast(usize, try sbRead(br, DIST_EXTRA[di]));
+            if (distance == 0 or @intCast(u64, distance) > o.total) return error.Corrupt;
+            var k: usize = 0;
+            while (k < len) : (k += 1) {
+                const idx: usize = (o.hist_pos + HISTORY_SIZE - distance) & (HISTORY_SIZE - 1);
+                const b: u8 = o.hist[idx];
+                try streamPutByte(o, b);
+            }
+        } else {
+            return error.Corrupt;
+        }
+    }
+}
+
+fn streamInflateBlocks(br: *StreamBits, o: *StreamOut) !void {
+    var final: bool = false;
+    while (!final) {
+        final = (try sbRead(br, 1)) != 0;
+        const btype: u32 = try sbRead(br, 2);
+        if (btype == 0) {
+            sbAlign(br);
+            const blen: u32 = try sbRead(br, 16);
+            const nlen: u32 = try sbRead(br, 16);
+            if ((blen ^ nlen) != 0xFFFF) return error.Corrupt;
+            const len: usize = @intCast(usize, blen);
+            var i: usize = 0;
+            while (i < len) : (i += 1) {
+                try streamPutByte(o, @intCast(u8, try sbRead(br, 8)));
+            }
+        } else if (btype == 1 or btype == 2) {
+            var lit: Huff = undefined;
+            var dist: Huff = undefined;
+            if (btype == 1) {
+                try buildFixed(&lit, &dist);
+            } else {
+                try streamBuildDynamic(br, &lit, &dist);
+            }
+            try streamDecodeBlock(br, &lit, &dist, o);
+        } else {
+            return error.Corrupt;
+        }
+    }
+}
+
+pub fn inflateZlibStream(src: InflateSource, sink: InflateSink) !u32 {
+    var br: StreamBits = undefined;
+    br.src = src;
+    br.in_pos = 0;
+    br.in_len = 0;
+    br.buf = 0;
+    br.cnt = 0;
+
+    const cmf: u8 = try sbNextByte(&br);
+    const flg: u8 = try sbNextByte(&br);
+    if ((cmf & 0x0F) != 8) return error.Corrupt;
+    if ((cmf >> 4) > 7) return error.Corrupt;
+    const hdr: u32 = @intCast(u32, cmf) * 256 + @intCast(u32, flg);
+    if (hdr % 31 != 0) return error.Corrupt;
+    if ((flg & 0x20) != 0) return error.Corrupt;
+
+    var o: StreamOut = undefined;
+    o.sink = sink;
+    o.hist_pos = 0;
+    o.total = 0;
+    o.s1 = 1;
+    o.s2 = 0;
+    o.out_len = 0;
+
+    try streamInflateBlocks(&br, &o);
+    sbAlign(&br);
+
+    var t: [4]u8 = undefined;
+    var i: usize = 0;
+    while (i < 4) : (i += 1) t[i] = try sbAlignedByte(&br);
+    const got: u32 = (@intCast(u32, t[0]) << 24) | (@intCast(u32, t[1]) << 16)
+        | (@intCast(u32, t[2]) << 8) | @intCast(u32, t[3]);
+    const want: u32 = (o.s2 << 16) | o.s1;
+    if (got != want) return error.Corrupt;
+
+    if (br.cnt != 0 or br.in_pos != br.in_len) return error.Corrupt;
+    var extra: [1]u8 = undefined;
+    const n = src.read_fn(src.state, extra[0..]) catch return error.Corrupt;
+    if (n != 0) return error.Corrupt;
+
+    try streamFlush(&o);
+    if (o.total > 4294967295) return error.Corrupt;
+    return @intCast(u32, o.total);
 }

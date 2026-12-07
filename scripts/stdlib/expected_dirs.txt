@@ -55,6 +55,7 @@ repro/mi_matrix/stdlib_bits_extract_trap_xmod
 repro/mi_matrix/stdlib_bits_insert_trap_xmod
 repro/mi_matrix/stdlib_bits_stress_xmod
 repro/mi_matrix/stdlib_bits_table_xmod
+repro/mi_matrix/stdlib_bmp_read_xmod
 repro/mi_matrix/stdlib_bmp_write_xmod
 repro/mi_matrix/stdlib_bool_size_align_xmod
 repro/mi_matrix/stdlib_buf_clear_xmod
@@ -103,6 +104,7 @@ repro/mi_matrix/stdlib_defer_queue_reset_xmod
 repro/mi_matrix/stdlib_defer_switch_block_xmod
 repro/mi_matrix/stdlib_deflate_corrupt_xmod
 repro/mi_matrix/stdlib_deflate_dynamic_xmod
+repro/mi_matrix/stdlib_deflate_gzip_xmod
 repro/mi_matrix/stdlib_deflate_multiblock_xmod
 repro/mi_matrix/stdlib_deflate_raw_xmod
 repro/mi_matrix/stdlib_deflate_toosmall_xmod
@@ -143,6 +145,7 @@ repro/mi_matrix/stdlib_fold_u32_ok_xmod
 repro/mi_matrix/stdlib_fold_usize_ok_xmod
 repro/mi_matrix/stdlib_for_continue_xmod
 repro/mi_matrix/stdlib_for_index_range_xmod
+repro/mi_matrix/stdlib_gif_decode_xmod
 repro/mi_matrix/stdlib_gpa_large_xmod
 repro/mi_matrix/stdlib_gpa_medium_xmod
 repro/mi_matrix/stdlib_gpa_resize_xmod
@@ -183,9 +186,15 @@ repro/mi_matrix/stdlib_http_percentencode_xmod
 repro/mi_matrix/stdlib_http_post_stream_xmod
 repro/mi_matrix/stdlib_http_post_xmod
 repro/mi_matrix/stdlib_http_transport_xmod
+repro/mi_matrix/stdlib_image_font_blend_xmod
+repro/mi_matrix/stdlib_image_resize_xmod
 repro/mi_matrix/stdlib_intcast_loop_capture_xmod
 repro/mi_matrix/stdlib_intcast_range_xmod
 repro/mi_matrix/stdlib_intcast_widen_sign_runtime_xmod
+repro/mi_matrix/stdlib_jpeg_decode_xmod
+repro/mi_matrix/stdlib_jpeg_reject_xmod
+repro/mi_matrix/stdlib_json_events_xmod
+repro/mi_matrix/stdlib_json_limits_xmod
 repro/mi_matrix/stdlib_layout_align8_xmod
 repro/mi_matrix/stdlib_local_type_emission_xmod
 repro/mi_matrix/stdlib_local_type_fieldcap_xmod
@@ -254,6 +263,10 @@ repro/mi_matrix/stdlib_physics_basic_xmod
 repro/mi_matrix/stdlib_physics_cross_xmod
 repro/mi_matrix/stdlib_physics_panic_distance_xmod
 repro/mi_matrix/stdlib_physics_panic_xmod
+repro/mi_matrix/stdlib_png_decode_xmod
+repro/mi_matrix/stdlib_png_encode_xmod
+repro/mi_matrix/stdlib_png_reject_xmod
+repro/mi_matrix/stdlib_pnm_decode_xmod
 repro/mi_matrix/stdlib_pool_xmod
 repro/mi_matrix/stdlib_print_alias_xmod
 repro/mi_matrix/stdlib_print_autoimport_xmod
@@ -334,6 +347,7 @@ repro/mi_matrix/stdlib_switch_enum_range_xmod
 repro/mi_matrix/stdlib_tcpip_dns_xmod
 repro/mi_matrix/stdlib_tcpip_tcp_xmod
 repro/mi_matrix/stdlib_tcpip_udp_xmod
+repro/mi_matrix/stdlib_tga_decode_xmod
 repro/mi_matrix/stdlib_time_civil_xmod
 repro/mi_matrix/stdlib_time_monotonic_avail_xmod
 repro/mi_matrix/stdlib_time_monotonic_xmod
@@ -375,6 +389,7 @@ repro/mi_matrix/stdlib_wireguard_cross_xmod
 repro/mi_matrix/stdlib_x25519_xmod
 repro/mi_matrix/stdlib_x509_parse_xmod
 repro/mi_matrix/stdlib_x509_verify_xmod
+repro/mi_matrix/stdlib_zip_extract_xmod
 repro/mi_matrix/stdlib_zstd_basic_xmod
 repro/mi_matrix/stdlib_zstd_cross_xmod
 repro/mi_matrix/stdlib_zstd_dict_basic_xmod

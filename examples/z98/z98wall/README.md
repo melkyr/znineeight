@@ -1,0 +1,94 @@
+# z98wall — Win98 wallpaper composer/setter
+
+`z98wall.exe` reads a local image, fits it to the actual screen size, stamps a
+deterministic date/credit watermark, writes an exactly screen-sized 24-bit BMP,
+and sets it as the Win98 wallpaper. It is a no-CRT Win9x PE32 tool. Task 13 ships
+the local override only; a later task keeps it and adds `--folder`/config.
+
+## Usage
+
+```text
+z98wall.exe --once C:\PICS\IMG.JPG
+```
+
+- `--once IMAGE` — open/stat `IMAGE`, decode it, compose, write `wall.bmp` in the
+  current directory, set it as the wallpaper, and exit.
+- A source larger than 10,000,000 B is skipped without being read; the current
+  wallpaper is kept.
+- Decode cap is `max_pixels = 2_000_000`. `TooLarge`, unsupported formats, and
+  unreadable/truncated data are skipped; the current wallpaper is kept.
+- Allocation, BMP-write, or SPI/registry failure prints the reason and exits
+  non-zero.
+
+## Composition policy
+
+- **FILL** (cover/center-crop). The image is scaled to cover the screen and the
+  overflow is cropped, so the saved BMP is exactly screen-sized and never relies
+  on Windows stretching. `FIT` (letterbox) is the documented alternative but is
+  not used for wallpaper.
+- The output is a bottom-up 24-bit `BI_RGB` BMP with a 40-byte
+  `BITMAPINFOHEADER`, header offset 54, and row stride
+  `((width * 24 + 31) / 32) * 4`.
+
+## Watermark
+
+- Drawn with `std_image.drawText8x16`.
+- Compile-time deterministic strings live in `wall.zig` (`DATE`, `CREDIT`);
+  Task 13 uses `DATE = "1998-06-25"` and `CREDIT = "Z98 P5-M3"`. A later task may
+  wire configured values.
+- Scale is **1x** for screen width `<= 800`, **2x** for width `> 800`.
+- Margin is `max(8, width / 64)` (integer division).
+- The two-line block is bottom-left anchored: `DATE` sits at
+  `(margin, height - margin - block_height)`, then a `2*scale` gap, then
+  `CREDIT`. `block_height = 2 * 16 * scale + 2 * scale`.
+
+## Memory budget
+
+- Live image-pipeline budget: **24,000,000 B**.
+- Three GPA-backed stage arenas (`std.gpa.gpaConfigTarget64`): encoded source
+  `<=10,000,000 B`, decoded RGBA image `8,000,000 B`, JPEG decode scratch
+  `<=6,000,000 B`. Per image the composer allocates an `8,000,000 B` compose
+  arena and an `8,000,000 B` fit scratch.
+- The source arena and JPEG scratch are freed after decode; the fit scratch is
+  freed after `fitCrop`; the decoded image and compose arena are freed after the
+  BMP is streamed. The BMP is written one row at a time, so source + screen +
+  BMP never coexist. There is no static 40 MiB BSS.
+- The budget excludes the stack and code; the wallpaper app has no
+  `std_gfx_px` surface.
+- 1600x1200 is 1,920,000 pixels (under the 2,000,000 cap); decoded + screen +
+  one full-size fit intermediate is 3 x 7,680,000 = 23,040,000 B.
+- The `8,000,000 B` fit scratch covers 1600x1200 and common 2,000,000-pixel
+  fits. A 2000x1000 source fitted to 1600x1200 needs a ~9.6 MB horizontal
+  intermediate and returns `out of memory`; a near-cap 4:4:4 JPEG can exceed
+  the `6,000,000 B` decode scratch. These are documented limits, not crashes:
+  `setWallpaper` is not called on failure, so the previous wallpaper remains.
+
+## Supported formats
+
+PNG, baseline JPEG, GIF (first frame), uncompressed `BI_RGB` BMP, TGA, and
+binary P5/P6 PNM with maxval <= 255, dispatched by `std_image.sniff` magic.
+WebP/AVIF/HEIC/JPEG XL and unknown/truncated input are skipped with a logged
+reason.
+
+## Build and focused tier
+
+```sh
+ZIG=/tmp/p5m3_std/zig1_5_clean OUT=/tmp/p5m3_wall \
+  sh examples/z98/z98wall/tests/tier_wall.sh
+```
+
+Expected: `TIER_WALL PASS`.
+
+The tier runs the native `tests/compose_test.zig` five-resolution gate
+(640x480, 800x600, 1024x768, 1280x1024, 1600x1200): exact screen-sized BMP
+headers, watermark anchor/scale policy, and the 1600x1200 24,000,000 B stage
+budget. It then cross-builds the no-CRT executable with
+`DUMP_TARGET=-osw EXTRA_LIBS="-luser32 -lgdi32 -lshell32 -ladvapi32"`, runs
+`--once wall.png` under an isolated Wine prefix + Xvfb 1024x768, and checks a
+1024x768 24-bit bottom-up `wall.bmp` plus the `std_shell.setWallpaper`
+registry style (`TileWallpaper=0`, `WallpaperStyle=0`). The committed 8x8
+`tests/fixtures/wall.png` is generated once by a `std_pngenc` helper and
+committed as bytes; it is not copied from another app. Wine pixels are evidence
+only; real Win98 is the operator gate.
+
+See [`WIN98.md`](WIN98.md).

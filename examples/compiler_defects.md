@@ -3,9 +3,9 @@
 Tracks only **open** compiler defects found while building the example programs.
 Fixed defects and closed investigations were removed at Phase 2.5 Task 6
 (2026-10-29); their history lives in git and the SDD reports. IDs are stable —
-deleted numbers are not reused. Next free slot: **D33**.
+deleted numbers are not reused. Next free slot: **D36**.
 
-Open: **D16, D19, D20, D21, D29, D30, D32**.
+Open: **D16, D19, D20, D21, D29, D30, D32, D33, D34, D35**.
 
 Closed at the 2026-12-03 compiler critical-defect fixes closeout (IDs preserved,
 not renumbered, sections kept below for history): **D17, D18, D22, D23, D24,
@@ -1210,3 +1210,270 @@ module’s constant. `qrtool` uses `QR_MAX_CELLS` for this reason.
 first, and only then use the all-module fallback; alternatively require module
 qualification when the name is ambiguous. Needs a compiler plan and full
 compiler battery.
+
+---
+
+## D33 — `@intCast` binds a same-named parameter to an imported module const
+
+**Status:** OPEN (2026-12-07, seed v165; no compiler fix authorized). Found while
+implementing the `z98view` 2,000,000-pixel app cap; a stdlib parameter-rename
+workaround was used and shipped in seed v166.
+
+**Symptom.** A function parameter named `max_pixels` is ignored when the same
+function imports a module with `pub const max_pixels`. Inside
+`@intCast(i64, max_pixels)` the compiler resolves the identifier to the imported
+module constant (`std_image.max_pixels = 4_000_000`), not the parameter, and
+emits the parameter as `(void)max_pixels;`. The passed cap is silently discarded.
+Affected frozen-v165 source lines:
+`sf/src/std_bmp.zig:194`, `sf/src/std_png.zig:171`, `sf/src/std_gif.zig:399`,
+`sf/src/std_tga.zig:204`, `sf/src/std_pnm.zig:111`. The imported constant is
+`sf/src/std_image.zig:28` (`pub const max_pixels: i32 = 4000000;`).
+
+**Minimal two-module repro** (transient under `/tmp`, not committed):
+
+```zig
+// scope_other.zig
+pub const max_pixels: i32 = 4000000;
+pub const Image = struct { w: i32 };
+// scope_mid.zig
+const o = @import("scope_other.zig");
+const Image = o.Image;
+pub fn f(src: []const u8, max_pixels: i32) i32 {
+    _ = src;
+    _ = Image{ .w = 1 };
+    const npix: i64 = 7;
+    if (npix > @intCast(i64, max_pixels)) return 1;
+    return 0;
+}
+// main calls f("x", 5): expected 1 (7 > 5); actual returned value is 0.
+```
+
+Emitted C from the repro:
+
+```c
+int Z98_CDECL zF_..._f(..., int max_pixels) {
+    (void)max_pixels;                                  /* parameter dropped */
+    if ((unsigned char)(npix > (zT_...i64)(4000000)))  /* module const used */
+```
+
+With a different imported constant name (`pub const foo`) the same function
+emits `(zT_...i64)max_pixels` and returns 1; the name collision is the trigger.
+Expected result 1 vs actual 0.
+
+**Root cause.** Identifier resolution in the `@intCast` operand prefers the
+imported module's public constant over the same-named local parameter. The
+parameter is then considered unused and emitted as a void cast. This is a
+name-resolution defect, not a codec defect: the same five decoders honor a
+differently named cap (`max_px`). `std_jpeg` is unaffected because it stores the
+cap in `d.max_pixels` and tests `d.max_pixels` (`sf/src/std_jpeg.zig:521`).
+
+**Impact.** In frozen v165 the BMP/PNG/GIF/TGA/PNM decoders ignore every caller
+cap and always use the 4,000,000 library constant. The M3 apps pass
+`max_pixels = 2_000_000` to bound memory; that 2M app cap was ineffective for
+these five formats (JPEG was safe). Existing stdlib fixtures passed the 4M cap,
+so they never exposed it.
+
+**Workaround.** Rename the parameter to `max_px` in the five decoders and keep
+`@intCast(i64, max_px)`. Caller signatures and types are unchanged; the
+4,000,000 library constant and all other logic are untouched. Shipped as
+`fix(std): avoid D33 decoder cap shadowing` and rotated into seed v166. Avoid
+naming a parameter or local the same as an imported public constant used in
+`@intCast` until the compiler is fixed.
+
+**Possible fix (not authorized).** In expression name resolution (at minimum the
+`@intCast` operand), bind a function parameter/local before falling back to an
+imported module's public constant; add a same-named parameter-vs-import
+regression to the compiler battery. Needs a compiler plan and the full compiler
+gate battery.
+
+**References.** Task 12 report,
+`.superpowers/sdd/2026-12-06-z98-p5-m3-codecs-pixels-plan/task-12-report.md`
+(§Root cause and emitted C); P5-M3 design §6/§9,
+`docs/superpowers/specs/2026-12-06-z98-p5-m3-codecs-pixels-design.md`; seed v165;
+Task 11d report.
+
+---
+
+## D34 — Indirect destination `out.* = fallible() catch { noreturn(); }` emits `aggregate = pointer`
+
+**Status:** OPEN (2026-12-07, seed v166; no compiler fix authorized). Found while
+building the Task 13 apps; an app-local workaround is used. Doc-only entry.
+
+**Symptom.** A fallible call assigned through a pointer destination with a
+`catch { noreturn(); }` error path dumps cleanly (`--dump-c89` rc 0, no
+diagnostic) but the emitted C assigns the pointer `out` to an aggregate
+temporary, so gcc rejects it with a type error. The error path is unreachable,
+but the emitted C must still be type-correct.
+
+**Minimal repro.** `/tmp/d34/main.zig`:
+
+```zig
+const std = @import("std");
+const S = struct { a: i32 };
+fn die() noreturn { std.os.exit(0); }
+fn f() error{Bad}!S { return error.Bad; }
+fn decode(out: *S) void {
+    out.* = f() catch {
+        die();
+    };
+}
+pub fn main() void {
+    var s: S = undefined;
+    decode(&s);
+}
+```
+
+Commands:
+
+```sh
+mkdir -p /tmp/d34/out
+cd /tmp/d34
+/tmp/p5m3_std/zig1_5_clean --dump-c89 --output-dir out main.zig
+# rc=0, no diagnostic
+
+gcc -m32 -std=c89 -pedantic -Wall -I out -c out/main_3DF5832C.c -o main.o
+# rc=1
+```
+
+Expected: dump rc 0 and gcc rc 0. Actual gcc error:
+
+```text
+out/main_3DF5832C.c:36:12: error: incompatible types when assigning to type 'zT_D60C1322_S' from type 'zT_D60C1322_S *'
+```
+
+Emitted C (suffixes may vary; use `out/main_*.c`):
+
+```c
+/* decode */
+void Z98_CDECL zF_B345874F_decode(zT_D60C1322_S* out) {
+    zT_4E757CD1_EU_32 zT_1;
+    unsigned char zT_2;
+    zT_D60C1322_S zT_3;
+    zT_D60C1322_S zT_4;
+    zig_poison_fill((void*)&zT_1, (unsigned int)sizeof zT_1);
+    zT_1 = zF_E30C2799_f();
+    zT_2 = zT_1.is_error;
+    if (zT_2) goto z_bb_1; else goto z_bb_2;
+    z_bb_1: ;
+    zF_D86296D1_die();
+    zT_3 = out;              /* pointer assigned to struct temp */
+    goto z_bb_3;
+    z_bb_2: ;
+    zT_4 = zT_1.data.payload;
+    zT_3 = zT_4;
+    goto z_bb_3;
+    z_bb_3: ;
+    *out = zT_3;
+    return;
+}
+```
+
+**Smallest affected shape.** Indirect destination
+`out.* = fallible() catch { noreturn(); };` where `out: *T` and `T` is
+aggregate. A one-field struct is enough; `T = i32` only warns about
+pointer-to-int conversion. Plain `const x = fallible() catch { noreturn(); };`
+compiles but reads uninitialized `x` on the unreachable path:
+
+```c
+z_bb_1: ;
+zF_D86296D1_die();
+zT_3 = x;        /* type-correct, but reads uninitialized x */
+goto z_bb_3;
+...
+x = zT_3;
+```
+
+**Workaround (app-local).** Return a never-returned value from a helper function
+instead of a `catch { noreturn(); }` block (as `z98view` does), or decode through
+an out-parameter/status path rather than assigning `out.*` inside the catch. The
+workaround is app-local; no compiler fix is authorized.
+
+**References.** Repro artifact
+`.superpowers/sdd/2026-12-06-z98-p5-m3-codecs-pixels-plan/task-13a-repros.md`;
+Task 13 report
+`.superpowers/sdd/2026-12-06-z98-p5-m3-codecs-pixels-plan/task-13-report.md`
+(§Implementation notes / Z98 subset); seed v166; compiler
+`/tmp/p5m3_std/zig1_5_clean`.
+
+---
+
+## D35 — `undefined` struct-literal field with non-int field type emits `field = int_temp`
+
+**Status:** OPEN (2026-12-07, seed v166; no compiler fix authorized). Found while
+building the Task 13 apps; an app-local workaround is used. Doc-only entry.
+
+**Symptom.** A struct-literal field initialized with `undefined` where the field
+type is not `int` dumps cleanly (`--dump-c89` rc 0, no diagnostic) but the
+emitter creates an `int` temporary and assigns it to the field, so gcc rejects
+it with a type error. `undefined` is legal; the field should be
+poison-filled/uninitialized with a correctly typed temp or no scalar assignment.
+
+**Minimal repro.** `/tmp/d35/main.zig`:
+
+```zig
+const std = @import("std");
+const S = struct { a: i32, b: []const u8 };
+pub fn main() void {
+    var s: S = undefined;
+    s = S{ .a = 1, .b = undefined };
+    std.io.printInt(s.a);
+    std.io.write("\n");
+}
+```
+
+Commands:
+
+```sh
+mkdir -p /tmp/d35/out
+cd /tmp/d35
+/tmp/p5m3_std/zig1_5_clean --dump-c89 --output-dir out main.zig
+# rc=0, no diagnostic
+
+gcc -m32 -std=c89 -pedantic -Wall -I out -c out/main_3DF5832C.c -o main.o
+# rc=1
+```
+
+Expected: `undefined` is legal; the field should be poison-filled/uninitialized
+with a correctly typed temp or no scalar assignment; gcc should compile. Actual
+gcc error:
+
+```text
+out/main_3DF5832C.c:21:14: error: incompatible types when assigning to type 'zT_8F083A69_Slice_zT_0B42B2F8_u' from type 'int'
+```
+
+Emitted C (suffixes may vary; use `out/main_*.c`):
+
+```c
+void Z98_CDECL zF_EA90E208_main(void) {
+    zT_D60C1322_S zT_1;
+    zT_D60C1322_S zT_2;
+    int zT_3;
+    int zT_4;
+    int zT_5;                              /* undefined field temp is int */
+    ...
+    zT_3 = 1;
+    zT_4 = (int)zT_3;
+    zT_2.a = zT_4;
+    zig_poison_fill((void*)&zT_5, (unsigned int)sizeof zT_5);
+    zT_2.b = zT_5;                         /* slice field = int temp */
+    s = zT_2;
+    ...
+}
+```
+
+**Smallest affected shape.** Struct-literal field initializer
+`s = S{ .a = 1, .b = undefined };`. A whole-value `var s: S = undefined;` does
+not hit this; it lowers to a poison-filled aggregate temporary.
+
+**Workaround (app-local).** Do not initialize a non-int struct-literal field
+with `undefined`; give it an explicit correctly typed value, or use the
+whole-value `var s: S = undefined;` form, which does not hit this path. The
+Task 13 apps decode through an out-parameter/status path instead. The workaround
+is app-local; no compiler fix is authorized.
+
+**References.** Repro artifact
+`.superpowers/sdd/2026-12-06-z98-p5-m3-codecs-pixels-plan/task-13a-repros.md`;
+Task 13 report
+`.superpowers/sdd/2026-12-06-z98-p5-m3-codecs-pixels-plan/task-13-report.md`
+(§Implementation notes / Z98 subset); seed v166; compiler
+`/tmp/p5m3_std/zig1_5_clean`.
