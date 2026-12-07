@@ -48,7 +48,7 @@ canonical, MSVC 6 `/MT`, MinGW CRT) with the Linux artifacts. It rolls up the v1
 the z9play/z9torr optimizations, example idiom modernization, and the portable switch /
 negative-case / enum emission fixes. The **self-hosted milestone is complete**: `zig1`
 compiles itself, the compilation is **deterministic to a fixed point** (current self-compile
-binary md5 `1a42993a219f5f402bd906503ba814d5`; committed seed **v165**,
+binary md5 `1a42993a219f5f402bd906503ba814d5`; committed seed **v166**,
 `release/seed/zig1-seed.tgz`; the fixed point moved from v141 `cf68f192…` by the Phase 3.1
 Task 1/7 compiler-source changes, v142-v145 retained `cd8d283b…`, the Phase 3.5 defect
 closure moved it to `de5e99b6…`, the final expected-type fix moved it to
@@ -73,9 +73,10 @@ payload, the v162 P5-M3 codecs/pixels stdlib freeze kept it at
 `1a42993a…` with a 97-file `lib/` payload, the v163 P5-M3 freeze reopen
 for variable-size px windows kept it at `1a42993a…` with the same 97-file
 `lib/` payload, the v164 banded GDI px present rotation kept it at
-`1a42993a…` with the same 97-file `lib/` payload, and the v165 bounded
+`1a42993a…` with the same 97-file `lib/` payload, the v165 bounded
 JPEG/fit lifetime rotation kept it at `1a42993a…` with the same 97-file
-`lib/` payload), the 4-program emission gate values moved by F6's explicit
+`lib/` payload, and the v166 D33 decoder-cap workaround rotation kept it at
+`1a42993a…` with the same 97-file `lib/` payload), the 4-program emission gate values moved by F6's explicit
 `Z98_CDECL` typedef token and F1's definition/forward-declaration `Z98_CDECL`
 token (see [Determinism](#determinism)), and the maintained
 example matrix is **30/30** dump/gcc/link.
@@ -235,19 +236,24 @@ C89** and rebuild **byte-identical binaries** — the self-compile fixed point i
 
 - **Current self-compile fixed point:** self-compiled `zig1` binary md5
   `1a42993a219f5f402bd906503ba814d5` (48 module `.c` + 49 module `.h`,
-  13,146,829 bytes, 0 `error[`, 0 PANIC; a rebuild from the committed v165
+  13,146,829 bytes, 0 `error[`, 0 PANIC; a rebuild from the committed v166
   archive is hop1 == hop2 == `1a42993a219f5f402bd906503ba814d5`), committed
-  seed **v165** (`release/seed/zig1-seed.tgz`, archive md5
-  `f1e4a9c8351e020608dfcab1860d52db`; Win9x zip md5
-  `e16dfb48eafaa5644e7d34a8152570b4`; `lib/manifest.md5` md5
-  `66465c086e7196e6d875b5fd3b4f9a81`, 97 std files). v165 reopens the P5-M3
-  freeze for bounded JPEG/fit lifetimes: `std_jpeg.decode` takes a
+  seed **v166** (`release/seed/zig1-seed.tgz`, archive md5
+  `fd0258186b960b06dbeae6a47247b5ea`; Win9x zip md5
+  `4187735d8c42bcb864eb6eae0b2a0603`; `lib/manifest.md5` md5
+  `598bd116c4afa69113f26cc61358c7c7`, 97 std files). v166 reopens the P5-M3
+  freeze for the D33 decoder-cap workaround: the five BMP/PNG/GIF/TGA/PNM
+  decoders rename their `max_pixels` parameter to `max_px` so a passed 2M app
+  cap is honored instead of the imported 4M library constant (the Z98
+  `@intCast` name-resolution collision is recorded as D33 in
+  `examples/compiler_defects.md`). The compiler is unchanged (fixed point stays
+  `1a42993a…`) and the std set stays at 97 files. v165 (now superseded) was the
+  bounded JPEG/fit lifetime rotation: `std_jpeg.decode` takes a
   caller-owned scratch arena for component planes/MCU buffers and writes the
   final RGBA8 (EXIF orientation applied during the final write) to the output
   arena, and `std_image.fitCrop` keeps at most one full-size horizontal
   intermediate in scratch and writes its final image to the output arena, so
-  boxH + boxV + output are never live together. The compiler is unchanged
-  (fixed point stays `1a42993a…`) and the std set stays at 97 files. v164
+  boxH + boxV + output are never live together. v164
   (now superseded) was the banded GDI px present rotation: `gfxPxOpen`
   accepts `1..1600x1200` while memory mode and `gfxPxAttach` keep the 640x480
   canvas, and the px GDI fallback presents in 32-row horizontal bands through
@@ -639,7 +645,7 @@ over) and pool 18,871K (18.4 MB; +2.4 MB over).
 ## Minimum Requirements
 | Requirement | Linux | Windows 9x |
 |---|---|---|
-| **RUNNING `zig1`** (compiling a program with a released binary) | `zig1` binary + the 97-file `lib/` std set next to it (auto-discovered; current v165 seed); **~21 MB peak RSS at `-s0 -ffast` at v156** (Task 24b: 21,516 KiB / 21.0 MB; `pool` 20,358K / 19.9 MB; historical v135: D-safe 20,716 kB / 20.2 MB, D-fast 20,100 kB / 19.6 MB, spill `-s0` pool 18,677K / 18.2 MB); the <16 MB goal is not met | `zig1_w32.exe` + the std set on the search path (`-I <lib>`; win has no exe-relative auto-discovery); **runtime not measured** — Wine is evidence only |
+| **RUNNING `zig1`** (compiling a program with a released binary) | `zig1` binary + the 97-file `lib/` std set next to it (auto-discovered; current v166 seed); **~21 MB peak RSS at `-s0 -ffast` at v156** (Task 24b: 21,516 KiB / 21.0 MB; `pool` 20,358K / 19.9 MB; historical v135: D-safe 20,716 kB / 20.2 MB, D-fast 20,100 kB / 19.6 MB, spill `-s0` pool 18,677K / 18.2 MB); the <16 MB goal is not met | `zig1_w32.exe` + the std set on the search path (`-I <lib>`; win has no exe-relative auto-discovery); **runtime not measured** — Wine is evidence only |
 | **BUILDING the compiler from source** | gcc (C89) for the emitted C — gcc backend **~177 MB** peak (Row E, 181,564 kB); rebuild from the committed seed (no zig0) | the three Windows compilers: `zig1_w32.exe` (OpenWatcom static CLIB, canonical), `zig1_w32_msvc.exe` (MSVC 6 `/MT`), and `z98_mingw_crt_w32.exe` (MinGW CRT, requires `msvcrt.dll`); built from the release seed zip (v135 for 0.21.2); cross-compile not measured here |
 
 > **At v156, Linux `zig1` self-compiles at ~21 MB peak RSS / ~19.9 MB pool at `-s0` (Task
@@ -684,7 +690,7 @@ Two workflows: run a released binary, or build `zig1` from the source archive.
 **Build `zig1` from source** — download the release source archive **`zig1_src.tgz`** (linux) or
 **`zig1_src.zip`** (win9x-unpackable). It contains the full compiler source tree (`sf/src/*.zig` +
 `sf/src/include/`), a `RELEASE_README.txt` with the exact where/how build commands, and a
-`lib/` std payload. The current repo seed is **v165** with **97** std files; the historical
+`lib/` std payload. The current repo seed is **v166** with **97** std files; the historical
 0.21.2 release source archive carried 51. This source is a Zig-subset program, **not** directly compilable by a C toolchain: the
 seed model is the only rebuild path — rebuild it from the committed seed
 `release/seed/zig1-seed.tgz` with only `gcc` via
@@ -711,7 +717,7 @@ The authoritative, always-verified command set lives in [docs/sf/QUICK_REF.md](d
 the build script is `scripts/seed/build_from_seed.sh`. Release binaries (`zig1_linux32` /
 `zig1_w32.exe`) ship with a sibling `lib/` and `MANIFEST.txt` (md5/sha256/sizes).
 
-**Historical release artifacts (0.21.2, seed v135; separate from the current v165/97-file repo seed — see [Determinism](#determinism))** — `zig1_linux32` (md5 `cf68f192900e7f6618c11e1712b74b3a`, the v135
+**Historical release artifacts (0.21.2, seed v135; separate from the current v166/97-file repo seed — see [Determinism](#determinism))** — `zig1_linux32` (md5 `cf68f192900e7f6618c11e1712b74b3a`, the v135
 fixed point); `zig1_w32.exe` (OpenWatcom static CLIB, md5 `3e944a2c4d4842422ff9108d534a9f42`);
 `zig1_w32_msvc.exe` (MSVC 6 `/MT`, md5 `1141ecbf15e720da955b0434eeb8624d`); `z98_mingw_crt_w32.exe`
 (MinGW CRT, md5 `f08ddae7fc7924e7a372174c437ed380`; requires `msvcrt.dll`);
@@ -792,7 +798,7 @@ To build a Z98 program on a target machine you need:
 - [README_zig0_bootstrap.md](README_zig0_bootstrap.md) — the preserved bootstrap-era (`zig0`)
   README, kept byte-verbatim.
 
-## Standard Library  [updated: 2026-12-07 — v165]
+## Standard Library  [updated: 2026-12-07 — v166]
 The Z98 standard library lives in `sf/src/`. The shipped seed payload is **97**
 files: `std.zig` plus **96** `std_*.zig`. `std.zig` re-exports **17** modules
 (`io`, `fmt`, `arena`, `str`, `mem`, `math`, `debug`, `net`, `async`, `bits`,

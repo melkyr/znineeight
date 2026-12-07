@@ -61,23 +61,28 @@ const std_crypto = @import("std_crypto.zig"); // equivalent, explicit
 
 ## Shipped seed
 
-The committed seed is **v165** (`release/seed/zig1-seed.tgz`, archive md5
-`f1e4a9c8351e020608dfcab1860d52db`), with **97** std files (`std.zig` +
+The committed seed is **v166** (`release/seed/zig1-seed.tgz`, archive md5
+`fd0258186b960b06dbeae6a47247b5ea`), with **97** std files (`std.zig` +
 96 `std_*.zig`; by-path **79** = 67 public/core + 11 private `*_pal`
 companions + 1 internal `std_rootca_data` data module) and `lib/manifest.md5`
-md5 `66465c086e7196e6d875b5fd3b4f9a81`. v165 reopens the P5-M3 freeze for
-bounded JPEG/fit lifetimes: `std_jpeg.decode` takes a caller-owned scratch
-arena for component planes/MCU buffers and writes the final RGBA8 (EXIF
-orientation applied during the final write) to the output arena, and
-`std_image.fitCrop` keeps at most one full-size horizontal intermediate in
-scratch and writes the final image to the output arena, so boxH + boxV +
-output are never live together. The compiler is unchanged, so the fixed point
+md5 `598bd116c4afa69113f26cc61358c7c7`. v166 reopens the P5-M3 freeze for
+the D33 decoder-cap workaround: the five BMP/PNG/GIF/TGA/PNM decoders rename
+their `max_pixels` parameter to `max_px` so a passed 2M app cap is honored
+instead of the imported 4M library constant (the Z98 `@intCast`
+name-resolution collision is recorded as D33 in `examples/compiler_defects.md`).
+The compiler is unchanged, so the fixed point
 is still `1a42993a219f5f402bd906503ba814d5`, and the std set stays at 97 files
 (the v162 freeze had added `std_json`, `std_image`, `std_zip`, `std_png`,
-`std_pngenc`, `std_jpeg`, `std_gif`, `std_tga`, `std_pnm`). v164 (now
+`std_pngenc`, `std_jpeg`, `std_gif`, `std_tga`, `std_pnm`). v165 (now
+superseded) was the bounded JPEG/fit lifetime rotation: `std_jpeg.decode`
+takes a caller-owned scratch arena for component planes/MCU buffers and writes
+the final RGBA8 (EXIF orientation applied during the final write) to the
+output arena, and `std_image.fitCrop` keeps at most one full-size horizontal
+intermediate in scratch and writes the final image to the output arena, so
+boxH + boxV + output are never live together. v164 (now
 superseded) added the banded GDI px present with variable-size `gfxPxOpen`.
 The Win9x companion zip is `release/seed/zig1_seed_w9.zip` (md5
-`e16dfb48eafaa5644e7d34a8152570b4`).
+`4187735d8c42bcb864eb6eae0b2a0603`).
 
 **Phase 3.3 HTTP/2 surface.** `std_tls` gains ALPN (`alpn_h2`,
 `tlsAlpnSelected`) and the opt-in `prefer_chacha20` suite/group ordering;
