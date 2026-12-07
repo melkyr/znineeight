@@ -168,9 +168,13 @@ pub const Image = struct {
   decoded image + scratch/one fit intermediate. It excludes the existing
   `std_gfx_px` 565 surface (<=3.84 MB at 1600x1200), stack, and code. At
   2,000,000 pixels: 8 MB decoded + 8 MB composed + 8 MB fit scratch = 24 MB;
-  at 1600x1200: 3 x 7.68 MB = 23.04 MB. JPEG 4:4:4 planes are <=6 MB and
-  4:2:0 planes <=3 MB in `scratch`. An encoded source larger than
-  10,000,000 B is rejected by the apps as `image too large`.
+  at 1600x1200: 3 x 7.68 MB = 23.04 MB. JPEG 4:4:4 planes are typically
+  <=6 MB and 4:2:0 planes <=3 MB in `scratch`; near-cap 4:4:4 MCU padding can
+  exceed 6 MB. The 8 MB fit scratch covers 1600x1200 and common 2M aspect
+  ratios; a 2000x1000 -> 1600x1200 fit needs a ~9.6 MB horizontal intermediate
+  and returns `OutOfMemory`. These edge limits are documented by the apps.
+  An encoded source larger than 10,000,000 B is rejected by the apps as
+  `image too large`.
 - Row buffers are at most `16 KiB` for PNG/GIF. PNG enforces `rowbytes = ceil(w * bits_pp / 8) <= 16384` (wider -> `TooLarge`) and keeps a separate 32 KiB DEFLATE history window; GIF enforces its source index row `w <= 16384` (wider -> `TooLarge`). JPEG MCU buffers are separate.
 - Pixel arithmetic uses `i32` to avoid `-fsafe` `u8` overflow traps.
 
@@ -449,6 +453,11 @@ z98wall.exe --folder C:\PICS
   compose, and BMP with the same three GPA-backed stage arenas and the
   24,000,000 B live budget; reset/release each stage so source + screen + BMP
   do not coexist.
+- Limits: the 8,000,000 B fit scratch covers 1600x1200 and common 2M fits.
+  Extreme aspect (e.g. 2000x1000 -> 1600x1200, ~9.6 MB horizontal intermediate)
+  and near-cap 4:4:4 JPEG scratch padding return `out of memory`; the app exits
+  before `setWallpaper`, so the previous wallpaper remains. Documented in the
+  app README/WIN98.
 
 ### 8.3 Fetch adapters (app-side)
 

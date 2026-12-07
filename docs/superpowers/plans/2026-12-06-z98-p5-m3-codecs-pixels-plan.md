@@ -462,6 +462,22 @@
 
 ---
 
+### Task 13a: Document D34/D35 and 24MB fit limits (docs-only)
+
+**Files:**
+- Modify: `examples/compiler_defects.md`
+- Modify: `examples/z98/z98wall/README.md`, `examples/z98/z98wall/WIN98.md`
+
+**Interfaces:**
+- Consumes: seed v166; the Task 13 review follow-up repro artifact `.superpowers/sdd/2026-12-06-z98-p5-m3-codecs-pixels-plan/task-13a-repros.md`.
+- Produces: D34/D35 entries with exact minimal repros; documented 24MB fit/JPEG limits in the app docs. No code, no seed rotation.
+
+- [ ] **Step 1: Add D34/D35.** In `examples/compiler_defects.md`, change "Next free slot" to D36, add D34/D35 to the open-ID list, and add sections using the exact source, commands, expected/actual, and emitted C in `task-13a-repros.md`. D34 = indirect destination `out.* = fallible() catch { noreturn(); }` emits aggregate = pointer; D35 = `undefined` non-int struct-literal field emits `field = int_temp`. Status OPEN, 2026-12-07, seed v166; workarounds are app-local; no compiler fix.
+- [ ] **Step 2: Document the limits.** In `examples/z98/z98wall/README.md` and `WIN98.md`, state: 8,000,000 B fit scratch covers 1600x1200 and common 2M fits; 2000x1000 -> 1600x1200 needs a ~9.6 MB horizontal intermediate and returns `out of memory`; near-cap 4:4:4 JPEG can exceed the 6 MB decode scratch; these are documented limits, not crashes, and `setWallpaper` is not called on failure so the previous wallpaper remains.
+- [ ] **Step 3: Commit.** `git commit -m "docs(p5m3): track D34/D35 and 24MB limits"`. Do not rotate the seed; do not touch code.
+
+---
+
 ### Task 14: `z98wall` collection, cache, and manifest
 
 **Files:**
