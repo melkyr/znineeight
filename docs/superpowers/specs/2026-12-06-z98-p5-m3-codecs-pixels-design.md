@@ -154,7 +154,9 @@ pub const Image = struct {
 - All decoders produce RGBA8. RGB sources expand alpha to 255.
 - Alpha is carried through resize/blend; wallpaper output drops alpha to 24-bit
   BMP by writing BGR.
-- `max_pixels = 4_000_000`. Larger images fail with `TooLarge`.
+- `max_pixels = 4_000_000`. Larger images fail with `TooLarge`. M3 apps pass
+  `max_pixels = 2_000_000` (covers 1600x1200) to bound app memory; the library
+  cap remains 4M for fixtures.
 - Row buffers are at most `16 KiB` for PNG/GIF. PNG enforces `rowbytes = ceil(w * bits_pp / 8) <= 16384` (wider -> `TooLarge`) and keeps a separate 32 KiB DEFLATE history window; GIF enforces its source index row `w <= 16384` (wider -> `TooLarge`). JPEG MCU buffers are separate.
 - Pixel arithmetic uses `i32` to avoid `-fsafe` `u8` overflow traps.
 
@@ -383,9 +385,10 @@ z98view.exe image.png --save out.bmp
 - `unsupported` -> `unsupported format; convert to PNG/JPEG/GIF/BMP/TGA/PNM`.
 - `unknown` or decoder `BadHeader`/`Unsupported` -> `unreadable image`.
 - Present through existing `std_gfx_px`; GDI DIB fallback if DD not usable.
-- Window sized to `min(image, work area)` up to 1600x1200 via the seed-v163
+- Window sized to `min(image, work area)` up to 1600x1200 via the seed-v164
   variable-size `std_gfx_px` windowed open (memory mode and `gfxPxAttach` stay
-  at 640x480); no tray/timers.
+  at 640x480; GDI present is banded through a ~200 KiB buffer); no tray/timers.
+- Decode with `max_pixels = 2_000_000`; `TooLarge` -> `image too large`.
 - Tests use six committed tiny per-format fixtures and a documented
   `z98view --esc-test` hook; Wine pixels are evidence only.
 
@@ -410,6 +413,8 @@ z98wall.exe --folder C:\PICS
   width >800; fraction anchors and `max(8,w/64)` margins; date + credit.
 - Cache: `COLLECT\MANIFEST.INI`, `IMG000.JPG`..; encoded originals only; M1
   `std_state` CRC and rollback; eviction oldest `fetched`.
+- Decode with `max_pixels = 2_000_000`; `TooLarge` -> skip source, keep last
+  wallpaper. Stage decode/compose/BMP via arena reset so all three do not coexist.
 
 ### 8.3 Fetch adapters (app-side)
 

@@ -329,7 +329,7 @@
 
 ---
 
-### Task 11b: Reopen freeze — variable-size `std_gfx_px` window + seed v163
+### Task 11b: Reopen freeze — variable-size `std_gfx_px` window + banded GDI + seed v164
 
 **Files:**
 - Modify: `sf/src/std_gfx_px.zig`
@@ -341,16 +341,16 @@
 
 **Interfaces:**
 - Consumes: frozen v162, `std_gfx_px`.
-- Produces: windowed `gfxPxOpen(title,w,h)` for `1..1600x1200`; memory mode and attach remain 640x480; seed v163.
+- Produces: windowed `gfxPxOpen(title,w,h)` for `1..1600x1200`; banded GDI present (32-row, ~200 KiB static); memory mode and attach remain 640x480; seed v164.
 
-- [ ] **Step 1: Add view limits.** Add `MAX_VIEW_W = 1600`, `MAX_VIEW_H = 1200` in `std_gfx_px_core.zig`; raise `std_gfx_pal.zig` `PX_MAX_W/H` to the same. Keep `MAX_PX_W/H` (memory mode) at 640x480.
-- [ ] **Step 2: Allow variable windowed open.** In `gfxPxOpen`, replace the equality check with `w==0 or h==0 or w>MAX_VIEW_W or h>MAX_VIEW_H -> OpenFailed`; update the comment. Do not change `gfxPxOpenMemory` (640x480) or `gfxPxAttach` (640x480). Document/guard `gfxPxDump` as memory-mode-only.
-- [ ] **Step 3: Windows cross fixture.** `win_m3_px_variable_xmod` opens 800x600 and 1024x768, fills/locks/presents/closes, rc0; run under isolated Wine prefix + Xvfb. Not an `expected_dirs` entry.
+- [ ] **Step 1: Add view limits + band size.** Add `MAX_VIEW_W = 1600`, `MAX_VIEW_H = 1200` in `std_gfx_px_core.zig`; raise `std_gfx_pal.zig` `PX_MAX_W/H` to the same. Set `PX_BAND_ROWS = 32` and `PX_DIB_BYTES_MAX = PX_DIB_STRIDE_MAX * PX_BAND_ROWS` (204,800 B). Keep `MAX_PX_W/H` (memory mode) at 640x480.
+- [ ] **Step 2: Variable windowed open + banded GDI.** In `gfxPxOpen`, replace the equality check with `w==0 or h==0 or w>MAX_VIEW_W or h>MAX_VIEW_H -> OpenFailed`; update the comment. Do not change `gfxPxOpenMemory` (640x480) or `gfxPxAttach` (640x480). Document/guard `gfxPxDump` as memory-mode-only. Rewrite `pxGdiPresent565` to present the clipped rect in 32-row bands through `g_px_dib` (bottom-up per band, one lock, `SetDIBitsToDevice`/`StretchDIBits` per band); no heap/CreateDIBSection.
+- [ ] **Step 3: Windows cross fixture + band test.** `win_m3_px_variable_xmod` opens 800x600 and 1024x768, fills a row/band pattern/locks/presents/closes, rc0; run under isolated Wine prefix + Xvfb; include a deterministic band-boundary check (rows 31/32, 63/64) via a pure native-testable helper or `GetPixel` readback. Not an `expected_dirs` entry.
 - [ ] **Step 4: Focused regression.** Run the existing undersanded px tests/probe (memory mode/attach unchanged) if feasible; record evidence.
 - [ ] **Step 5: Full gate once.** `verify_stdlib` -> `STDLIB GATE OK` 404/0 + crosscheck 10/10; binding gate (counts unchanged 97/96/17/79/67/11/1); `check_emit_support` 9/9.
-- [ ] **Step 6: Rotate seed v163.** `archive_seed.sh ... --update-changelog --win9x-zip`; verify fixed point `1a42993a...` unchanged, 97 std files, archive/zip/manifest byte-identical to `sf/src`, record md5s; rebuild `/tmp/p5m3_std` from the v163 seed.
-- [ ] **Step 7: Update records.** `STD_README`/README/QUICK_REF/CHANGELOG + build/archive current-count comments to v163 (counts remain 97/96/79).
-- [ ] **Step 8: Commit.** `git commit -m "feat(std): allow variable-size px windows"` then `git commit -m "chore(p5m3): rotate seed v163"`.
+- [ ] **Step 6: Rotate seed v164.** `archive_seed.sh ... --update-changelog --win9x-zip`; verify fixed point `1a42993a...` unchanged, 97 std files, archive/zip/manifest byte-identical to `sf/src`, record md5s; rebuild `/tmp/p5m3_std` from the v164 seed.
+- [ ] **Step 7: Update records.** `STD_README`/README/QUICK_REF/CHANGELOG + build/archive current-count comments to v164 (counts remain 97/96/79).
+- [ ] **Step 8: Commit.** `git commit -m "fix(std): band the GDI px present"` then `git commit -m "chore(p5m3): rotate seed v164"`.
 
 ---
 
@@ -363,12 +363,13 @@
 - Create: `examples/z98/z98view/tests/tier_view.sh`
 
 **Interfaces:**
-- Consumes: seed v163; `std_image.sniff`; codecs; `std_bmp`; `std_gfx_px` (variable-size windowed open).
+- Consumes: seed v164; `std_image.sniff`; codecs; `std_bmp`; `std_gfx_px` (variable-size windowed open).
 - Produces: minimal open/fit/save/Esc viewer; no zoom.
+- App decode cap: `max_pixels = 2_000_000`; `TooLarge` -> `image too large`.
 
 - [ ] **Step 1: Write the tier first.** `tier_view.sh` builds `$OUT/z98view.exe` with `DUMP_TARGET=-osw EXTRA_LIBS="-luser32 -lgdi32 -lshell32 -ladvapi32"`; copies six tiny deterministic per-format fixtures committed under `examples/z98/z98view/tests/fixtures/`; asserts BMP dimensions/header and Esc behavior via a documented `z98view --esc-test` hook. Codec fixtures own pixel identity; Wine pixels are evidence only. Add WebP/AVIF/HEIC/JXL magic inputs expecting `unsupported format; convert...`, and truncated/unknown magic expecting `unreadable image`.
 - [ ] **Step 2: Run RED.** `ZIG=/tmp/p5m3_std/zig1_5_clean OUT=/tmp/p5m3_view sh examples/z98/z98view/tests/tier_view.sh`; expect failure.
-- [ ] **Step 3: Implement decode dispatch, fit, save, present, Esc.** Size the window to `min(image, work area)` up to 1600x1200 via the v163 variable-size `std_gfx_px` open; implement `--esc-test` as a documented self-test hook.
+- [ ] **Step 3: Implement decode dispatch, fit, save, present, Esc.** Pass `max_pixels = 2_000_000` to decoders (`TooLarge` -> `image too large`); size the window to `min(image, work area)` up to 1600x1200 via the v164 variable-size `std_gfx_px` open; implement `--esc-test` as a documented self-test hook.
 - [ ] **Step 4: Run GREEN.** Same command; expect `TIER_VIEW PASS`.
 
 - [ ] **Step 5: Commit.** `git commit -m "example(p5m3): add z98view image viewer"`.
@@ -386,8 +387,9 @@
 - Create: `examples/z98/z98wall/tests/tier_wall.sh`
 
 **Interfaces:**
-- Consumes: seed v162; `std_image`, `std_bmp`, `std_gdi_capture.screenMetrics`, `std_shell.setWallpaper`, `std_pngenc` for tests.
+- Consumes: seed v164; `std_image`, `std_bmp`, `std_gdi_capture.screenMetrics`, `std_shell.setWallpaper`, `std_pngenc` for tests.
 - Produces: `--once` local-image compose/set; screen-sized BMP; watermark; five-resolution native composition gate.
+- App decode cap: `max_pixels = 2_000_000`; `TooLarge` -> skip source, keep last wallpaper. Stage decode/compose/BMP via arena reset so source + screen + BMP do not coexist.
 
 - [ ] **Step 1: Write `compose_test.zig` first.** For 640x480, 800x600, 1024x768, 1280x1024, and 1600x1200, assert exact output BMP width/height, watermark anchor positions, and watermark scale (1x at 640/800; 2x at 1024/1280/1600); no Wine pixels are a byte gate.
 - [ ] **Step 2: Write `tier_wall.sh`.** Native compose test PASS; `--once` under Wine writes a screen-sized BMP and calls the SPI/registry path; Wine pixels are evidence only.
@@ -409,7 +411,7 @@
 - Modify: `examples/z98/z98wall/main.zig`
 
 **Interfaces:**
-- Consumes: seed v162; `std_state`, `std_path83`, `std_json`, `std_file`.
+- Consumes: seed v164; `std_state`, `std_path83`, `std_json`, `std_file`.
 - Produces: `wall.ini`/`mode folder|collection|fetch`; `--folder` scan; `COLLECT\MANIFEST.INI`, five-slot encoded cache, offline rotation, eviction.
 
 - [ ] **Step 1: Write cache/config tests first.** New slot, duplicate id, CRC mismatch, corrupt/truncated manifest, empty collection, offline rotate, keep=5/max=50; `--folder C:\PICS` scans only supported image files; `wall.ini` selects folder/collection/fetch mode; an unsupported WebP source is skipped, the last wallpaper is kept, and the generic reason is logged.
@@ -430,7 +432,7 @@
 - Modify: `examples/z98/z98wall/main.zig`
 
 **Interfaces:**
-- Consumes: seed v162; `std_http.HttpTransport`, `std_tls_io`, `std_rootca`, `std_time_sync`, `std_json`.
+- Consumes: seed v164; `std_http.HttpTransport`, `std_tls_io`, `std_rootca`, `std_time_sync`, `std_json`.
 - Produces: static manifest, NASA, Wikimedia, custom adapters; 304/backoff; CRC verify.
 
 - [ ] **Step 1: Write mock-transport tests.** Manifest parse, new/duplicate id, 304, bad CRC, missing field, truncated JSON; no live network.
@@ -489,7 +491,7 @@
 - Modify: `lin_bin/README.md`, `lin_bin/cookbook.md`
 
 **Interfaces:**
-- Consumes: seed v162; z98view/z98wall/z98zip sources.
+- Consumes: seed v164; z98view/z98wall/z98zip sources.
 - Produces: one source-only M3 kit; app-toolchain wrappers; no zip.
 
 - [ ] **Step 1: Implement generator from the M2 manifest pattern.**
