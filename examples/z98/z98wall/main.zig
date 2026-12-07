@@ -5,8 +5,9 @@
 //
 // Flow: stat the encoded source (reject >10,000,000 B), decode with
 // max_pixels = 2_000_000, FILL/fit to the primary screen size, stamp the
-// deterministic date/credit watermark, stream wall.bmp as an exactly
-// screen-sized 24-bit bottom-up BMP, and call std_shell.setWallpaper.
+// top-right calendar for the PC's local date (plus optional wall.ini credit),
+// stream wall.bmp as an exactly screen-sized 24-bit bottom-up BMP, and call
+// std_shell.setWallpaper.
 // TooLarge/unreadable/unsupported sources are skipped and the last wallpaper is
 // kept; only allocation/write/SPI failures exit non-zero.
 //
@@ -79,6 +80,32 @@ const DEC_TOO_LARGE: u8 = 1;
 const DEC_UNREADABLE: u8 = 2;
 const DEC_UNSUPPORTED: u8 = 3;
 const DEC_OOM: u8 = 4;
+
+// Exact Win32 SYSTEMTIME field layout (eight WORD/u16 fields in order). The
+// calendar uses the PC's local date; the portable/UTC std_time path is not
+// involved, so main.zig owns this small local declaration.
+const WinSystemTime = struct {
+    year: u16,
+    month: u16,
+    day_of_week: u16,
+    day: u16,
+    hour: u16,
+    minute: u16,
+    second: u16,
+    millis: u16,
+};
+
+extern "stdcall" fn GetLocalTime(lpSystemTime: *WinSystemTime) void;
+
+fn localDate() wall.Date {
+    var wst: WinSystemTime = undefined;
+    GetLocalTime(&wst);
+    return wall.Date{
+        .year = @intCast(i32, wst.year),
+        .month = @intCast(i32, wst.month),
+        .day = @intCast(i32, wst.day),
+    };
+}
 
 const Options = struct {
     once_path: []const u8,
@@ -267,7 +294,7 @@ const IMG_MISSING: i32 = 3;
 // collection caller rotates past BADCRC/MISSING in the same run.
 // Allocation/BMP-write/SPI failures exit non-zero through the helpers above.
 fn runImage(g: *std.gpa.Gpa, path: []const u8, check_crc: bool,
-    want_crc: u32) i32 {
+    want_crc: u32, credit: []const u8) i32 {
     const sm = screenSize();
 
     // Open and stat the source before allocating the source arena: a file over
@@ -342,6 +369,7 @@ fn runImage(g: *std.gpa.Gpa, path: []const u8, check_crc: bool,
     var fit_scratch = arena_mod.init(fit_scratch_ptr[0..SCRATCH_FIT_BYTES]);
 
     const composed = wall.compose(sm.width, sm.height, decoded_img,
+        localDate(), credit,
         &compose_arena, &fit_scratch) catch |e| failCompose(e == error.OutOfMemory, g, fit_scratch_ptr, compose_ptr, img_ptr);
     _ = std.gpa.gpaFree(g, fit_scratch_ptr);
 
@@ -364,7 +392,7 @@ fn runImage(g: *std.gpa.Gpa, path: []const u8, check_crc: bool,
 // Folder mode: scan the directory, skip unsupported/unreadable files (each
 // runImage logs the generic reason), and set the first usable image. If none
 // is usable, the last wallpaper stays.
-fn runFolder(g: *std.gpa.Gpa, dir: []const u8) i32 {
+fn runFolder(g: *std.gpa.Gpa, dir: []const u8, credit: []const u8) i32 {
     var store: [65536]u8 = undefined;
     var ar = arena_mod.init(store[0..]);
     var d = file_mod.openDir(&ar, dir) catch {
@@ -379,7 +407,7 @@ fn runFolder(g: *std.gpa.Gpa, dir: []const u8) i32 {
                 var pbuf: [cache.MAX_PATH]u8 = undefined;
                 if (cache.join(dir, ent.name, pbuf[0..])) |p| {
                     saw_candidate = true;
-                    const st = runImage(g, p, false, 0);
+                    const st = runImage(g, p, false, 0, credit);
                     if (st == IMG_OK) {
                         file_mod.closeDir(&d);
                         return EXIT_OK;
@@ -399,7 +427,8 @@ fn runFolder(g: *std.gpa.Gpa, dir: []const u8) i32 {
 // CRC, and try the next slot only on a CRC/missing-file skip. A corrupt or
 // truncated manifest, an empty collection, or an unsupported/unreadable source
 // keeps the last wallpaper.
-fn runCollection(g: *std.gpa.Gpa, dir: []const u8, keep: u32) i32 {
+fn runCollection(g: *std.gpa.Gpa, dir: []const u8, keep: u32,
+    credit: []const u8) i32 {
     var m: cache.Manifest = undefined;
     if (!cache.loadManifest(dir, keep, &m)) {
         writeStr(MSG_MANIFEST);
@@ -419,7 +448,7 @@ fn runCollection(g: *std.gpa.Gpa, dir: []const u8, keep: u32) i32 {
         }
         var pbuf: [cache.MAX_PATH]u8 = undefined;
         if (cache.slotPath(dir, cache.slotFile(&m, idx), pbuf[0..])) |p| {
-            const st = runImage(g, p, true, cache.slotCrc(&m, idx));
+            const st = runImage(g, p, true, cache.slotCrc(&m, idx), credit);
             if (st == IMG_OK) return EXIT_OK;
             if (st == IMG_BADCRC or st == IMG_MISSING) continue;
             return EXIT_OK;
@@ -468,7 +497,8 @@ fn runFetch(g: *std.gpa.Gpa, cfg: *cache.Config) i32 {
     }
     var pbuf: [cache.MAX_PATH]u8 = undefined;
     if (cache.slotPath(cache.collectionSlice(cfg), cache.slotFile(&m, out.slot), pbuf[0..])) |p| {
-        _ = runImage(g, p, true, cache.slotCrc(&m, out.slot));
+        _ = runImage(g, p, true, cache.slotCrc(&m, out.slot),
+            cache.creditSlice(cfg));
     } else {
         writeStr(MSG_MANIFEST);
     }
@@ -507,10 +537,11 @@ fn runResidentWork(g: *std.gpa.Gpa, cfg: *cache.Config) void {
         return;
     }
     if (cfg.mode == cache.Mode.collection) {
-        _ = runCollection(g, cache.collectionSlice(cfg), cfg.keep);
+        _ = runCollection(g, cache.collectionSlice(cfg), cfg.keep,
+            cache.creditSlice(cfg));
         return;
     }
-    _ = runFolder(g, cache.folderSlice(cfg));
+    _ = runFolder(g, cache.folderSlice(cfg), cache.creditSlice(cfg));
 }
 
 fn wallTick(ctx: *resident.Ctx) void {
@@ -568,14 +599,15 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     var g = std.gpa.gpaInit(gcfg) catch failGpa();
 
     if (opt.once_path.len != 0) {
-        _ = runImage(&g, opt.once_path, false, 0);
+        _ = runImage(&g, opt.once_path, false, 0, cache.creditSlice(&cfg));
         os.exit(EXIT_OK);
     }
     if (cfg.mode == cache.Mode.fetch) {
         os.exit(runFetch(&g, &cfg));
     }
     if (cfg.mode == cache.Mode.collection) {
-        os.exit(runCollection(&g, cache.collectionSlice(&cfg), cfg.keep));
+        os.exit(runCollection(&g, cache.collectionSlice(&cfg), cfg.keep,
+            cache.creditSlice(&cfg)));
     }
-    os.exit(runFolder(&g, cache.folderSlice(&cfg)));
+    os.exit(runFolder(&g, cache.folderSlice(&cfg), cache.creditSlice(&cfg)));
 }

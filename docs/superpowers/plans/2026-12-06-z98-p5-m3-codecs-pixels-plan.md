@@ -17,6 +17,12 @@
 > Task 11c reopens the freeze for bounded JPEG/fit lifetimes and rotates seed
 > v165. Task 11d applies the D33 parameter-shadowing workaround and rotates
 > seed v166. Encoded app source is capped at 10,000,000 B.
+>
+> **2026-12-07 post-M3 amendment:** Tasks 21-23 add the top-right z98wall
+> calendar with local PC date and optional `credit=`, clear z98view
+> opening/unsupported messages, document the interlaced-PNG limit without
+> converting the user's file, and investigate `-fsafe`/`-ffast` startup. These
+> are app/docs changes; no stdlib or seed change.
 
 ## Global Constraints
 
@@ -662,9 +668,73 @@ credit=...
 
 ---
 
+### Task 21: `z98wall` top-right calendar overlay + credit config
+
+**Files:**
+- Modify: `examples/z98/z98wall/wall.zig`, `main.zig`, `cache.zig`, `wall.ini.sample`
+- Modify: `examples/z98/z98wall/README.md`, `WIN98.md`, `tests/compose_test.zig`, `tests/tier_wall.sh`
+- Modify: `lin_bin/cookbook.md`
+- Modify: `scripts/win32_cross/check_win9x_imports.sh` (add `GetLocalTime`)
+- Regenerate: `lin_bin/p5m4_kit` (existing p5m4 generator; copy to `zig1_start` after merge)
+
+**Interfaces:**
+- Consumes: seed v166; `std_time` civil helpers; local `GetLocalTime`; `wall.ini`.
+- Produces: top-right calendar watermark, local PC date, optional `credit=`, no compile-time DATE/CREDIT.
+
+Calendar policy:
+- scale 1x at width <=800, 2x above; margin `max(8,w/64)`.
+- top-right: month/year title (uppercase), weekday header `S M T W T F S`, 7-column grid, 6 rows, correct first weekday, days 1..30/31.
+- cell `20*scale` x `18*scale`; today gets a filled white disc (`r=9*scale`) with the day number transparent (snapshot cell, draw disc, restore glyph pixels from the snapshot).
+- optional `credit=` line under the calendar, right-aligned, same scale; empty default.
+- local date from `GetLocalTime`; add a local `WinSystemTime`/extern in `main.zig` and `GetLocalTime` to the 9x KERNEL32 whitelist. `wall.zig` stays headless and takes a `Date {year,month,day}`.
+- Interlaced PNG remains unsupported; document it.
+
+- [ ] **Step 1: Write RED tests.** `compose_test.zig` with fixed dates: a 31-day month, a 30-day month, February 2024 (leap, 29), and a Sunday-start alignment case. Assert top-right bounds, month header, weekday header, every day cell, current-day disc, transparent-number pixels, and empty/non-empty credit. Update the five-resolution table. `tier_wall.sh` must still pass.
+- [ ] **Step 2: Implement the calendar.** Replace `DATE`/`CREDIT` and bottom-left layout in `wall.zig`; add month names, `daysInMonth`, first-weekday, top-right layout, disc/restore, credit. Change `compose` to accept the date and credit. Add `GetLocalTime` and date plumbing in `main.zig`; parse `credit=` in `cache.zig`; update `wall.ini.sample`.
+- [ ] **Step 3: Docs/import.** Update z98wall README/WIN98/cookbook: top-right calendar, local date, `credit=`, and the Adam7/interlaced-PNG limit. Add `GetLocalTime` to the 9x import whitelist.
+- [ ] **Step 4: Run GREEN.** `TIER_WALL`, `TIER_WALL_COLLECTION`, `TIER_WALL_FETCH`, `TIER_WALL_RESIDENT`, and the 9x import gate for z98wall.
+- [ ] **Step 5: Regenerate kit.** Run the p5m4 generator with seed v166; verify the MinGW wrappers build and the kit contains no EXE/log/zip. Do not commit the ignored kit.
+- [ ] **Step 6: Commit.** `example(p5m3): add z98wall calendar overlay`.
+
+---
+
+### Task 22: `z98view` clearer open/unsupported messages + interlaced-PNG limit
+
+**Files:**
+- Modify: `examples/z98/z98view/main.zig`, `README.md`, `WIN98.md`, `tests/tier_view.sh`
+- Create: `examples/z98/z98view/tests/fixtures/img_interlaced.png`
+- Modify: `lin_bin/cookbook.md`
+
+**Interfaces:**
+- Print `Opening <FORMAT> image...` before decode (uppercase format from sniff; `Opening image...` for unknown).
+- Sniff `unsupported` -> existing `unsupported format; convert to PNG/JPEG/GIF/BMP/TGA/PNM`.
+- Decoder `Unsupported` (e.g. interlaced PNG, progressive JPEG) -> `unsupported image feature; convert to a basic non-interlaced PNG, JPEG, or BMP`.
+- `unknown`/`BadHeader` -> `unreadable image` unchanged.
+- Document Adam7 interlaced PNG as unsupported; do not convert the user's file in the app.
+
+- [ ] **Step 1: Write RED tests.** Add a tiny interlaced PNG fixture and tier assertions for `Opening PNG image...` and the new unsupported-feature line. Keep all existing messages/exit behavior.
+- [ ] **Step 2: Implement messages.** Print the opening line after sniff; split decoder `Unsupported` from `BadHeader`/`unknown`.
+- [ ] **Step 3: Docs.** Add the interlaced-PNG limit to z98view README/WIN98/cookbook.
+- [ ] **Step 4: Run GREEN.** `TIER_VIEW` and the viewer tier with the interlaced fixture.
+- [ ] **Step 5: Commit.** `example(p5m3): clarify z98view open failures`.
+
+---
+
+### Task 23: `-fsafe`/`-ffast` startup and trap investigation (read-only)
+
+**Files:**
+- Read/test only; report under `.superpowers/sdd/.../task-23-report.md`.
+
+- [ ] **Step 1: Determine the current z98view emission mode** (`-osw`/`-fsafe`/`-ffast`) and the kit compile flags.
+- [ ] **Step 2: Build z98view in both modes** and measure startup-to-`--esc-test` under Wine/Xvfb with a small PNG. Record wall-clock.
+- [ ] **Step 3: Build/run the M1-M3 apps** (z98view, z98wall, z98zip) with `-fsafe` and `-ffast`; check for traps, `-fsafe` runtime checks, and regressions.
+- [ ] **Step 4: Report** the exact commands, timings, trap evidence, and a recommendation. No code changes without operator approval.
+
+---
+
 ## Self-review
 
-- **Spec coverage:** M3 sections 1-14 map to Tasks 0-20; preflight is Task 0 and speed Task 1; stdlib freeze/STD_README is Task 11; Task 10a adds the pre-freeze screen/wallpaper adapters; apps, kit, integration, final STOP are Tasks 12-20.
+- **Spec coverage:** M3 sections 1-14 map to Tasks 0-20; preflight is Task 0 and speed Task 1; stdlib freeze/STD_README is Task 11; Task 10a adds the pre-freeze screen/wallpaper adapters; apps, kit, integration, final STOP are Tasks 12-20. Post-M3 Tasks 21-23 add the calendar, clearer viewer messages, and the `-fsafe`/`-ffast` startup investigation.
 - **Reuse:** `std_inflate` and public `std_font8x16` are explicitly dropped; `std_deflate`/`std_bmp`/`std_gdi_capture`/`std_shell` adapt; nine new modules only.
 - **Counts:** v161 start 88/87/70; v162 expected 97/96/79; v166 retains 97/96/79; 15 new stdlib fixtures expected 404 total. If a task adds an extra fixture, Task 11 derives the exact count.
 - **Interfaces:** `Image` is RGBA8; all decoders and `std_bmp.read` produce it; `std_image` does not import codecs; `std_json` is iterative; no app imports another app's assets.

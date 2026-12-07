@@ -50,6 +50,12 @@ the file in the current directory unless a path is given.
   (top-left crop), `--fit` (letterbox), and `--save` (24-bit BMP) modes.
 - WebP/AVIF/HEIC/JPEG XL are rejected with conversion guidance; unknown or
   truncated data prints `unreadable image`.
+- Before decode, the app prints `Opening <FORMAT> image...` (uppercase sniffed
+  format) or `Opening image...` when the format is unknown.
+- Adam7 interlaced PNG and other decoder `Unsupported` features (for example
+  progressive JPEG) print
+  `unsupported image feature; convert to a basic non-interlaced PNG, JPEG, or BMP`.
+  Convert the file outside the app; z98view does not convert it.
 - `--save` always writes a 24-bit bottom-up BMP.
 
 ## Verification on hardware

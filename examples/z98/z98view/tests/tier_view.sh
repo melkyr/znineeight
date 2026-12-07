@@ -6,10 +6,12 @@
 #   - isolated Wine prefix + Xvfb 1024x768 screen;
 #   - six committed tiny fixtures (PNG/JPEG/BMP/GIF/TGA/PNM) copied into a
 #     scratch case dir, decoded, saved as 24-bit BMP, and checked for the exact
-#     header/dimensions;
+#     header/dimensions plus the sniff-time `Opening <FORMAT> image...` line;
 #   - documented --esc-test hook: open/fit/present then one synthetic Esc exits
 #     cleanly;
 #   - WebP/AVIF/HEIC/JXL magic -> exact unsupported guidance;
+#   - a committed interlaced (Adam7) PNG -> exact unsupported-image-feature
+#     guidance, with the same exit behavior;
 #   - truncated/unknown magic -> exact unreadable message;
 #   - 2,000,001-pixel BMP and >10,000,000 B source -> exact `image too large`
 #     (the source cap is checked before the file is allocated or read);
@@ -40,6 +42,7 @@ export WINEARCH=win32
 export WINEDEBUG="${WINEDEBUG:--all}"
 
 UNSUPPORTED_MSG="unsupported format; convert to PNG/JPEG/GIF/BMP/TGA/PNM"
+UNSUPPORTED_FEATURE_MSG="unsupported image feature; convert to a basic non-interlaced PNG, JPEG, or BMP"
 UNREADABLE_MSG="unreadable image"
 TOO_LARGE_MSG="image too large"
 ESC_MSG="z98view: esc-test ok"
@@ -82,7 +85,7 @@ rm -rf "$OUT"
 mkdir -p "$OUT/cases"
 cd "$ROOT" || exit 1
 
-for f in img.png img.jpg img.bmp img.gif img.tga img.pnm; do
+for f in img.png img.jpg img.bmp img.gif img.tga img.pnm img_interlaced.png; do
     if [ ! -f "$FIX/$f" ]; then
         echo "FAIL: missing committed fixture: $f"
         finish
@@ -209,12 +212,21 @@ echo "== decode/save/Esc per format =="
 for spec in png:img.png jpg:img.jpg bmp:img.bmp gif:img.gif tga:img.tga pnm:img.pnm; do
     kind=${spec%%:*}
     file=${spec#*:}
+    case "$kind" in
+        png) OPEN_MSG="Opening PNG image..." ;;
+        jpg) OPEN_MSG="Opening JPEG image..." ;;
+        bmp) OPEN_MSG="Opening BMP image..." ;;
+        gif) OPEN_MSG="Opening GIF image..." ;;
+        tga) OPEN_MSG="Opening TGA image..." ;;
+        pnm) OPEN_MSG="Opening PNM image..." ;;
+    esac
     D="$OUT/cases/$kind"
     mkdir -p "$D"
     cp "$FIX/$file" "$D/input.$kind"
     run_app "$D" "input.$kind" --save "out.bmp" --esc-test
     RC=$?
     if [ "$RC" -eq 0 ] && check_bmp "$D/out.bmp" 8 8 \
+        && expect_line "$D/run.log" "$OPEN_MSG" \
         && expect_line "$D/run.log" "$ESC_MSG"; then
         pass_case "$kind: decode -> 8x8 24-bit BMP, --esc-test exit 0"
     else
@@ -231,6 +243,7 @@ cp "$FIX/img.jpg" "$D/input.jpg"
 run_app "$D" "input.jpg" --fit --save "fit.bmp" --esc-test
 RC=$?
 if [ "$RC" -eq 0 ] && check_bmp "$D/fit.bmp" 8 8 \
+    && expect_line "$D/run.log" "Opening JPEG image..." \
     && expect_line "$D/run.log" "$ESC_MSG"; then
     pass_case "--fit: decode -> 8x8 24-bit BMP, --esc-test exit 0"
 else
@@ -258,7 +271,23 @@ for f in x.webp x.avif x.heic x.jxl; do
     rm -f "$D/run.log"
 done
 
-# --- 4. Truncated/unknown magic -> unreadable image -----------------------
+# --- 4. Interlaced (Adam7) PNG -> unsupported image feature ----------------
+echo "== unsupported image feature =="
+D="$OUT/cases/interlaced"
+mkdir -p "$D"
+cp "$FIX/img_interlaced.png" "$D/input.png"
+run_app "$D" "input.png" --esc-test
+RC=$?
+if [ "$RC" -ne 0 ] \
+    && expect_line "$D/run.log" "Opening PNG image..." \
+    && expect_line "$D/run.log" "$UNSUPPORTED_FEATURE_MSG"; then
+    pass_case "interlaced PNG -> rc$RC, exact unsupported image feature message"
+else
+    fail_case "interlaced PNG unsupported-feature dispatch (rc=$RC)"
+    sed 's/^/       /' "$D/run.log" | head -20
+fi
+
+# --- 5. Truncated/unknown magic -> unreadable image -----------------------
 echo "== unreadable magic =="
 D="$OUT/cases/unreadable"
 mkdir -p "$D"
@@ -266,9 +295,15 @@ printf '\211PNG\r\n\032\n' >"$D/truncated.png"
 printf '\377\330\377' >"$D/truncated.jpg"
 printf 'not an image\n' >"$D/unknown.bin"
 for f in truncated.png truncated.jpg unknown.bin; do
+    case "$f" in
+        truncated.png) OPEN_MSG="Opening PNG image..." ;;
+        truncated.jpg) OPEN_MSG="Opening JPEG image..." ;;
+        *) OPEN_MSG="Opening image..." ;;
+    esac
     run_app "$D" "$f" --esc-test
     RC=$?
-    if [ "$RC" -ne 0 ] && expect_line "$D/run.log" "$UNREADABLE_MSG"; then
+    if [ "$RC" -ne 0 ] && expect_line "$D/run.log" "$OPEN_MSG" \
+        && expect_line "$D/run.log" "$UNREADABLE_MSG"; then
         pass_case "$f -> rc$RC, exact unreadable message"
     else
         fail_case "$f unreadable dispatch (rc=$RC)"
@@ -277,7 +312,7 @@ for f in truncated.png truncated.jpg unknown.bin; do
     rm -f "$D/run.log"
 done
 
-# --- 5. 2,000,001-pixel BMP -> image too large -----------------------------
+# --- 6. 2,000,001-pixel BMP -> image too large -----------------------------
 # The reader's pixel-count check fires before it validates the pixel array, so
 # a valid 54-byte BI_RGB header with width*height = 2,000,001 is enough.
 echo "== too-large pixels =="
@@ -297,7 +332,7 @@ else
     sed 's/^/       /' "$D/run.log" | head -20
 fi
 
-# --- 6. >10,000,000 B source -> image too large ----------------------------
+# --- 7. >10,000,000 B source -> image too large ----------------------------
 # 10,000,001+ bytes; the app must reject by size before reading the payload.
 echo "== too-large source =="
 D="$OUT/cases/source_cap"
@@ -314,7 +349,7 @@ else
     sed 's/^/       /' "$D/run.log" | head -20
 fi
 
-# --- 7. Native fit budget: scratch <=8 MB, live <=24 MB --------------------
+# --- 8. Native fit budget: scratch <=8 MB, live <=24 MB --------------------
 echo "== fit budget (native) =="
 BUDGET="examples/z98/z98view/tests/budget_test.zig"
 mkdir -p "$OUT/bin"

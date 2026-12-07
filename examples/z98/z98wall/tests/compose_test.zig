@@ -3,12 +3,20 @@
 // No std_gfx and no Windows call: this test stays headless on Linux. For each
 // screen size in the M3 matrix (640x480, 800x600, 1024x768, 1280x1024,
 // 1600x1200) it composes a solid-source image with the app's real FILL policy
-// and watermark layout, then asserts:
+// and top-right calendar layout, then asserts:
 //   * the composed image is exactly screen-sized (RGBA8 stride w*4);
-//   * the watermark scale is 1x at width <=800 and 2x above that;
-//   * the watermark margins/anchors match the documented fractional policy;
-//   * pixels inside the watermark block changed and a pixel above it did not;
+//   * the calendar scale is 1x at width <=800 and 2x above that;
+//   * margin/right/grid/title/header/credit bounds match the documented policy;
+//   * the month/year title is uppercase and right-aligned in the top-right;
+//   * the `S M T W T F S` header has one drawn cell per column;
+//   * every day 1..N lands in the correct weekday cell for the fixed date;
+//   * today's cell has a filled white disc with a transparent day number;
+//   * an empty credit leaves the band clean and a non-empty credit is
+//     right-aligned under the calendar;
 //   * the streamed 24-bit bottom-up BMP header is exactly screen-sized.
+//
+// Fixed dates cover a 31-day month, a 30-day month, February 2024 (leap, 29),
+// and Sunday-start alignment (2023-01-01 and 2010-08-01 both start Sunday).
 //
 // The 1600x1200 case also asserts the stage budget: decoded image + composed
 // screen + one full-size fit intermediate <= 24,000,000 B live, and the fit
@@ -41,21 +49,48 @@ const Case = struct {
     h: i32,
     scale: i32,
     margin: i32,
-    date_y: i32,
-    credit_y: i32,
+    date: wall.Date,
+    title: []const u8,
+    credit: []const u8,
+    days: i32,
+    first_weekday: i32,
 };
 
 // Expected values are the documented policy, written out independently of the
 // wall.zig helpers so a layout regression fails the gate.
-//   scale  = 1 for w <= 800, else 2
-//   margin = max(8, w/64)
-//   block  = 2 lines of 16*scale + 2*scale gap, bottom-anchored by margin
+//   scale   = 1 for w <= 800, else 2
+//   margin  = max(8, w/64)
+//   cell    = 20*scale x 18*scale; grid = 7 columns x 6 rows
+//   title   = margin from the top, right-aligned to w - margin
+//   header  = 16*scale below the title, one centered label per column
+//   grid    = 16*scale below the header
+//   credit  = 2*scale below the grid, right-aligned
 const CASES = [_]Case{
-    .{ .w = 640, .h = 480, .scale = 1, .margin = 10, .date_y = 436, .credit_y = 454 },
-    .{ .w = 800, .h = 600, .scale = 1, .margin = 12, .date_y = 554, .credit_y = 572 },
-    .{ .w = 1024, .h = 768, .scale = 2, .margin = 16, .date_y = 684, .credit_y = 720 },
-    .{ .w = 1280, .h = 1024, .scale = 2, .margin = 20, .date_y = 936, .credit_y = 972 },
-    .{ .w = 1600, .h = 1200, .scale = 2, .margin = 25, .date_y = 1107, .credit_y = 1143 },
+    .{
+        .w = 640, .h = 480, .scale = 1, .margin = 10,
+        .date = wall.Date{ .year = 1998, .month = 6, .day = 25 },
+        .title = "JUNE 1998", .credit = "", .days = 30, .first_weekday = 1,
+    },
+    .{
+        .w = 800, .h = 600, .scale = 1, .margin = 12,
+        .date = wall.Date{ .year = 1998, .month = 7, .day = 31 },
+        .title = "JULY 1998", .credit = "Z98 P5-M3", .days = 31, .first_weekday = 3,
+    },
+    .{
+        .w = 1024, .h = 768, .scale = 2, .margin = 16,
+        .date = wall.Date{ .year = 2024, .month = 2, .day = 29 },
+        .title = "FEBRUARY 2024", .credit = "LEAP DAY", .days = 29, .first_weekday = 4,
+    },
+    .{
+        .w = 1280, .h = 1024, .scale = 2, .margin = 20,
+        .date = wall.Date{ .year = 2023, .month = 1, .day = 15 },
+        .title = "JANUARY 2023", .credit = "", .days = 31, .first_weekday = 0,
+    },
+    .{
+        .w = 1600, .h = 1200, .scale = 2, .margin = 25,
+        .date = wall.Date{ .year = 2010, .month = 8, .day = 1 },
+        .title = "AUGUST 2010", .credit = "Z98 P5-M4", .days = 31, .first_weekday = 0,
+    },
 };
 
 var g_src: [MAX_BYTES]u8 = undefined;
@@ -72,6 +107,10 @@ fn ck(what: []const u8, cond: bool) void {
         std.io.write(" 0\n");
         g_fail += 1;
     }
+}
+
+fn eq(a: []const u8, b: []const u8) bool {
+    return std.str.eql(a, b);
 }
 
 fn le16(b: []const u8, off: usize) u16 {
@@ -111,6 +150,45 @@ fn isSolid(im: image.Image, x: i32, y: i32) bool {
     const off: usize = @intCast(usize, y) * im.stride + @intCast(usize, x) * 4;
     return im.pixels[off] == PIX_R and im.pixels[off + 1] == PIX_G and
         im.pixels[off + 2] == PIX_B and im.pixels[off + 3] == PIX_A;
+}
+
+fn isWhite(im: image.Image, x: i32, y: i32) bool {
+    const off: usize = @intCast(usize, y) * im.stride + @intCast(usize, x) * 4;
+    return im.pixels[off] == 0xFF and im.pixels[off + 1] == 0xFF and
+        im.pixels[off + 2] == 0xFF and im.pixels[off + 3] == 0xFF;
+}
+
+fn countWhite(im: image.Image, x0: i32, y0: i32, cw: i32, ch: i32) i32 {
+    var n: i32 = 0;
+    var y: i32 = y0;
+    while (y < y0 + ch) : (y += 1) {
+        if (y < 0 or y >= im.h) continue;
+        var x: i32 = x0;
+        while (x < x0 + cw) : (x += 1) {
+            if (x < 0 or x >= im.w) continue;
+            if (isWhite(im, x, y)) n += 1;
+        }
+    }
+    return n;
+}
+
+fn countSolid(im: image.Image, x0: i32, y0: i32, cw: i32, ch: i32) i32 {
+    var n: i32 = 0;
+    var y: i32 = y0;
+    while (y < y0 + ch) : (y += 1) {
+        if (y < 0 or y >= im.h) continue;
+        var x: i32 = x0;
+        while (x < x0 + cw) : (x += 1) {
+            if (x < 0 or x >= im.w) continue;
+            if (isSolid(im, x, y)) n += 1;
+        }
+    }
+    return n;
+}
+
+fn dayDigits(day: i32) i32 {
+    if (day < 10) return 1;
+    return 2;
 }
 
 fn writeBmpCheck(path: []const u8, img: image.Image, c: Case) void {
@@ -160,21 +238,147 @@ fn checkBudget(out: image.Image, scratch_used: usize) void {
     std.io.write("\n");
 }
 
+fn checkLayout(c: Case, layout: wall.Layout) void {
+    const right: i32 = c.w - c.margin;
+    const cell_w: i32 = 20 * c.scale;
+    const cell_h: i32 = 18 * c.scale;
+    const grid_w: i32 = 7 * cell_w;
+    const grid_x: i32 = right - grid_w;
+    const title_y: i32 = c.margin;
+    const header_y: i32 = title_y + 16 * c.scale;
+    const grid_y: i32 = header_y + 16 * c.scale;
+    const grid_bottom: i32 = grid_y + 6 * cell_h;
+    const credit_y: i32 = grid_bottom + 2 * c.scale;
+    const title_x: i32 = right - @intCast(i32, c.title.len) * 8 * c.scale;
+
+    ck("scale", wall.calendarScale(c.w) == c.scale);
+    ck("layout_scale", layout.scale == c.scale);
+    ck("margin", wall.calendarMargin(c.w) == c.margin);
+    ck("layout_margin", layout.margin == c.margin);
+    ck("layout_right", layout.right == right);
+    ck("top_right_grid", grid_x + grid_w == right);
+    ck("layout_grid_x", layout.grid_x == grid_x);
+    ck("layout_title_x", layout.title_x == title_x);
+    ck("layout_title_y", layout.title_y == title_y);
+    ck("layout_header_y", layout.header_y == header_y);
+    ck("layout_grid_y", layout.grid_y == grid_y);
+    ck("layout_cell_w", layout.cell_w == cell_w);
+    ck("layout_cell_h", layout.cell_h == cell_h);
+    ck("layout_credit_y", layout.credit_y == credit_y);
+    ck("layout_bottom", layout.grid_y + 6 * layout.cell_h == grid_bottom);
+    ck("calendar_fits", grid_bottom <= c.h);
+
+    var month_buf: [24]u8 = undefined;
+    const month_title = wall.monthTitle(c.date, month_buf[0..]);
+    ck("month_title", eq(month_title, c.title));
+    ck("days_in_month", wall.daysInMonth(c.date.year, c.date.month) == c.days);
+    ck("first_weekday", wall.firstWeekday(c.date.year, c.date.month) == c.first_weekday);
+}
+
+fn checkTitle(out: image.Image, c: Case, layout: wall.Layout) void {
+    const right: i32 = c.w - c.margin;
+    const title_x: i32 = right - @intCast(i32, c.title.len) * 8 * c.scale;
+    const title_band: i32 = 16 * c.scale;
+    ck("title_pixels", countWhite(out, title_x, layout.title_y,
+        @intCast(i32, c.title.len) * 8 * c.scale, title_band) > 0);
+    ck("title_right_aligned", countWhite(out, right - 8 * c.scale,
+        layout.title_y, 8 * c.scale, title_band) > 0);
+    if (title_x > 0) {
+        ck("title_left_clean", countWhite(out, 0, layout.title_y,
+            title_x, title_band) == 0);
+    }
+}
+
+fn checkHeader(out: image.Image, c: Case, layout: wall.Layout) void {
+    var col: i32 = 0;
+    var hits: i32 = 0;
+    while (col < 7) : (col += 1) {
+        const hx: i32 = layout.grid_x + col * layout.cell_w +
+            (layout.cell_w - 8 * c.scale) / 2;
+        if (countWhite(out, hx, layout.header_y, 8 * c.scale, 16 * c.scale) > 0) {
+            hits += 1;
+        }
+    }
+    ck("header_columns", hits == 7);
+    ck("header_bounds", layout.grid_x + 7 * layout.cell_w == layout.right);
+}
+
+fn checkDays(out: image.Image, c: Case, layout: wall.Layout) void {
+    const today: i32 = c.date.day;
+    var hits: i32 = 0;
+    var disc_ok = false;
+    var transparent_ok = false;
+    var day: i32 = 1;
+    while (day <= c.days) : (day += 1) {
+        const index: i32 = c.first_weekday + day - 1;
+        const row: i32 = index / 7;
+        const col: i32 = index % 7;
+        const digits: i32 = dayDigits(day);
+        const cell_x: i32 = layout.grid_x + col * layout.cell_w;
+        const cell_y: i32 = layout.grid_y + row * layout.cell_h;
+        const text_w: i32 = digits * 8 * c.scale;
+        const day_x: i32 = cell_x + (layout.cell_w - text_w) / 2;
+        const day_y: i32 = cell_y + (layout.cell_h - 16 * c.scale) / 2;
+        if (day == today) {
+            const whites: i32 = countWhite(out, cell_x, cell_y,
+                layout.cell_w, layout.cell_h);
+            const glyph_white: i32 = countWhite(out, day_x, day_y,
+                text_w, 16 * c.scale);
+            const glyph_solid: i32 = countSolid(out, day_x, day_y,
+                text_w, 16 * c.scale);
+            disc_ok = whites > 150 * c.scale * c.scale;
+            transparent_ok = glyph_white > 0 and glyph_solid > 0;
+            if (disc_ok and transparent_ok) hits += 1;
+        } else {
+            if (countWhite(out, day_x, day_y, text_w, 16 * c.scale) > 0) {
+                hits += 1;
+            }
+        }
+    }
+    ck("day_cells_drawn", hits == c.days);
+    ck("today_disc", disc_ok);
+    ck("today_number_transparent", transparent_ok);
+
+    const after: i32 = c.first_weekday + c.days;
+    if (after < 42) {
+        const row: i32 = after / 7;
+        const col: i32 = after % 7;
+        const cell_x: i32 = layout.grid_x + col * layout.cell_w;
+        const cell_y: i32 = layout.grid_y + row * layout.cell_h;
+        ck("trailing_cell_empty", countWhite(out, cell_x, cell_y,
+            layout.cell_w, layout.cell_h) == 0);
+    }
+}
+
+fn checkCredit(out: image.Image, c: Case, layout: wall.Layout) void {
+    const right: i32 = c.w - c.margin;
+    if (c.credit.len == 0) {
+        ck("credit_empty_clean", countWhite(out, c.margin, layout.credit_y,
+            right - c.margin, 16 * c.scale) == 0);
+        return;
+    }
+    const credit_w: i32 = @intCast(i32, c.credit.len) * 8 * c.scale;
+    const credit_x: i32 = right - credit_w;
+    ck("credit_pixels", countWhite(out, credit_x, layout.credit_y,
+        credit_w, 16 * c.scale) > 0);
+    ck("credit_right_aligned", countWhite(out, right - 8 * c.scale,
+        layout.credit_y, 8 * c.scale, 16 * c.scale) > 0);
+    if (credit_x > c.margin) {
+        ck("credit_left_clean", countWhite(out, c.margin, layout.credit_y,
+            credit_x - c.margin, 16 * c.scale) == 0);
+    }
+}
+
 fn checkCase(c: Case, bmp_path: []const u8) void {
     const src = fillSrc(c.w, c.h);
 
-    const layout = wall.watermarkLayout(c.w, c.h);
-    ck("scale", wall.watermarkScale(c.w) == c.scale);
-    ck("layout_scale", layout.scale == c.scale);
-    ck("margin", wall.watermarkMargin(c.w) == c.margin);
-    ck("layout_margin", layout.margin == c.margin);
-    ck("anchor_x", layout.date_x == c.margin and layout.credit_x == c.margin);
-    ck("anchor_date_y", layout.date_y == c.date_y);
-    ck("anchor_credit_y", layout.credit_y == c.credit_y);
+    const layout = wall.calendarLayout(c.w, c.date);
+    checkLayout(c, layout);
 
     var out_arena = arena_mod.init(g_out[0..MAX_BYTES]);
     var scratch = arena_mod.init(g_scratch[0..FIT_SCRATCH_BYTES]);
-    const out = wall.compose(c.w, c.h, src, &out_arena, &scratch) catch |e| {
+    const out = wall.compose(c.w, c.h, src, c.date, c.credit,
+        &out_arena, &scratch) catch |e| {
         if (e == error.OutOfMemory) {
             std.io.write("compose_test: compose out of memory\n");
         } else {
@@ -189,23 +393,14 @@ fn checkCase(c: Case, bmp_path: []const u8) void {
     ck("out_stride", out.stride == @intCast(usize, c.w) * 4);
     ck("out_bytes", out.pixels.len == @intCast(usize, c.w) * @intCast(usize, c.h) * 4);
 
-    // The anchored watermark block must contain drawn (non-source) pixels.
-    const text_w: i32 = @intCast(i32, wall.DATE.len) * 8 * c.scale;
-    var changed: i32 = 0;
-    var y: i32 = layout.date_y;
-    while (y < layout.credit_y + 16 * c.scale) : (y += 1) {
-        var x: i32 = layout.date_x;
-        while (x < layout.date_x + text_w) : (x += 1) {
-            if (x >= 0 and x < out.w and y >= 0 and y < out.h) {
-                if (!isSolid(out, x, y)) changed += 1;
-            }
-        }
-    }
-    ck("watermark_pixels", changed > 0);
+    checkTitle(out, c, layout);
+    checkHeader(out, c, layout);
+    checkDays(out, c, layout);
+    checkCredit(out, c, layout);
 
-    // One row above the block is untouched in this same-size FILL case.
-    if (layout.date_y >= 1) {
-        ck("outside_clean", isSolid(out, layout.margin, layout.date_y - 1));
+    // One row above the title is untouched in this same-size FILL case.
+    if (layout.title_y >= 1) {
+        ck("outside_clean", isSolid(out, layout.grid_x, layout.title_y - 1));
     }
 
     writeBmpCheck(bmp_path, out, c);
