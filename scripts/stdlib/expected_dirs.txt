@@ -145,6 +145,7 @@ repro/mi_matrix/stdlib_fold_u32_ok_xmod
 repro/mi_matrix/stdlib_fold_usize_ok_xmod
 repro/mi_matrix/stdlib_for_continue_xmod
 repro/mi_matrix/stdlib_for_index_range_xmod
+repro/mi_matrix/stdlib_gif_decode_xmod
 repro/mi_matrix/stdlib_gpa_large_xmod
 repro/mi_matrix/stdlib_gpa_medium_xmod
 repro/mi_matrix/stdlib_gpa_resize_xmod
