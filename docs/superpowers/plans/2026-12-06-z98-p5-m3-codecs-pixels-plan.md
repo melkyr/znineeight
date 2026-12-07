@@ -542,15 +542,22 @@ credit=...
 - Create: `examples/z98/z98wall/tests/fetch_test.zig`
 - Create: `examples/z98/z98wall/tests/tier_wall_fetch.sh`
 - Modify: `examples/z98/z98wall/main.zig`
+- Modify: `examples/z98/z98wall/cache.zig` (parse `source`/`api_key`)
+- Modify: `examples/z98/z98wall/wall.ini.sample`
 
 **Interfaces:**
 - Consumes: seed v166; `std_http.HttpTransport`, `std_tls_io`, `std_rootca`, `std_time_sync`, `std_json`.
-- Produces: static manifest, NASA, Wikimedia, custom adapters; 304/backoff; CRC verify.
+- Produces: static/custom, NASA, Wikimedia adapters; a common fetched-item schema; 304/backoff; CRC verify; no live network tests.
+- `wall.ini`: add `source=static|custom|nasa|wikimedia` (default static) and `api_key=` (default `DEMO_KEY`).
+- Static/custom JSON: `{"images":[{"id":"...","url":"https://...","title":"...","credit":"..."}]}`; id/url required; title/credit optional; unknown fields ignored; invalid/truncated -> keep last wallpaper.
+- NASA: `https://api.nasa.gov/planetary/apod?api_key=<api_key>` or `manifest_url` override; `date` -> id, `url`/`hdurl` -> url, `title` -> title, `copyright` -> credit; skip `media_type != image`.
+- Wikimedia: `https://api.wikimedia.org/feed/v1/wikipedia/en/featured/YYYY/MM/DD` or `manifest_url` override; image object -> url/title/credit.
+- `If-Modified-Since`/304; backoff 1h -> 3h -> 6h -> 12h in memory for Task 16; no new persistent schema. User-Agent `Z98Wall/1.0`; download cap 10,000,000 B; CRC via cache; over-cap/invalid -> keep last wallpaper.
 
-- [ ] **Step 1: Write mock-transport tests.** Manifest parse, new/duplicate id, 304, bad CRC, missing field, truncated JSON; no live network.
+- [ ] **Step 1: Write mock-transport tests.** Static/custom manifest parse, NASA mapping, Wikimedia mapping, new/duplicate id, 304, bad CRC, missing field, truncated JSON; no live network. Cover source/api_key config parsing and the in-memory backoff transitions.
 - [ ] **Step 2: Run RED.** `ZIG=/tmp/p5m3_std/zig1_5_clean OUT=/tmp/p5m3_wall sh examples/z98/z98wall/tests/tier_wall_fetch.sh`; expect the mock-transport assertions to fail.
-- [ ] **Step 3: Implement adapters and HTTPS transport adapter.**
-- [ ] **Step 4: Run GREEN.** Same command; expect `TIER_WALL_FETCH PASS`.
+- [ ] **Step 3: Implement adapters and HTTPS transport adapter.** Parse `source`/`api_key`; use the common fetched-item schema; download through the mock/real `std_http.HttpTransport`; enforce 10MB and CRC; keep last wallpaper on any failure.
+- [ ] **Step 4: Run GREEN.** Same command; expect `TIER_WALL_FETCH PASS`. Re-run `tier_wall_collection.sh` and `tier_wall.sh`.
 - [ ] **Step 5: Commit.** `git commit -m "example(p5m3): add z98wall fetch adapters"`.
 
 

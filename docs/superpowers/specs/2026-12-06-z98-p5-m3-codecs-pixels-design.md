@@ -438,10 +438,12 @@ z98wall.exe --folder C:\PICS
 - `--resident`: one `std_resident` task; hourly timer; hosted by z98res.
 - `--folder`: scan local collection, no network.
 - Config: `wall.ini` INI keys `mode=folder|collection|fetch`, `folder=`,
-  `collection=COLLECT`, `keep=5` (clamp 1..50), `manifest_url=`. Missing file
-  -> defaults; unknown keys ignored. `--folder PATH` selects folder mode;
-  `--once IMAGE` remains the local override. Task 14 parses `fetch` but, without
-  its Task 15 adapter, logs unsupported and keeps the last wallpaper.
+  `collection=COLLECT`, `keep=5` (clamp 1..50), `manifest_url=`,
+  `source=static|custom|nasa|wikimedia` (default static), `api_key=` (default
+  `DEMO_KEY`). Missing file -> defaults; unknown keys ignored. `--folder PATH`
+  selects folder mode; `--once IMAGE` remains the local override. Task 14 parses
+  `fetch` but, without its Task 15 adapter, logs unsupported and keeps the last
+  wallpaper.
 - Offline: rotate collection; if empty, keep last good BMP; never blank.
 - Unsupported/unreadable source: skip it, keep the last wallpaper, and log the
   generic `unsupported format` or `unreadable image` reason.
@@ -469,14 +471,24 @@ z98wall.exe --folder C:\PICS
 
 ### 8.3 Fetch adapters (app-side)
 
-- Static manifest: HTTPS GET JSON; schema from P5-M3 addendum.
-- NASA APOD: `date` -> id, `url`/`hdurl` -> url, title, copyright -> credit;
-  skip `media_type != image`.
-- Wikimedia featured: date path; image object -> url/title/credit.
-- Custom: direct manifest URL.
+- Static/custom manifest JSON: `{"images":[{"id":"...","url":"https://...",
+  "title":"...","credit":"..."}]}`. `id` and `url` required; `title`/`credit`
+  optional; unknown fields ignored; invalid/truncated -> keep last wallpaper.
+  `source=custom` uses the same schema at `manifest_url`; `source=static` uses
+  `manifest_url` (or the configured default).
+- NASA APOD: `https://api.nasa.gov/planetary/apod?api_key=<api_key>` (default
+  `DEMO_KEY`) or `manifest_url` override; `date` -> id, `url`/`hdurl` -> url,
+  `title` -> title, `copyright` -> credit; skip `media_type != image`.
+- Wikimedia featured: `https://api.wikimedia.org/feed/v1/wikipedia/en/featured/
+  YYYY/MM/DD` or `manifest_url` override; image object -> url/title/credit.
+- Custom: direct `manifest_url` using the static schema.
 - HTTPS transport: `std_http.HttpTransport` over `std_tls_io`; trust from
-  `std_rootca`; clock from `std_time_sync`; no new TLS/HTTP module.
-- `If-Modified-Since`/304; backoff 1h -> 3h -> 6h -> 12h cap; real User-Agent.
+  `std_rootca`; clock from `std_time_sync`; no new TLS/HTTP module. Tests use a
+  mock transport; no live network.
+- `If-Modified-Since`/304; backoff 1h -> 3h -> 6h -> 12h cap held in memory for
+  Task 16; no new persistent schema. User-Agent `Z98Wall/1.0`. Downloaded
+  source cap 10,000,000 B; CRC via cache; over-cap/invalid -> keep last
+  wallpaper.
 
 ### 8.4 `z98zip.exe` (optional)
 
