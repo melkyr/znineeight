@@ -4,7 +4,7 @@
 
 **Goal:** Deliver the M3 image pipeline: decode PNG/JPEG/GIF/BMP/TGA/PNM, resize/fit/compose, write BMP, set a Win98 wallpaper, and provide a minimal viewer and collection/fetch app.
 
-**Architecture:** Reuse-first stdlib: extend `std_deflate`, `std_bmp`, `std_gdi_capture`, `std_shell`; add only `std_json`, `std_image`, `std_zip`, `std_png`, `std_pngenc`, `std_jpeg`, `std_gif`, `std_tga`, `std_pnm`. Stdlib owns codec/math; apps own source policy, collection, manifest adapters, watermark layout, and wallpaper/setting policy. Freeze stdlib once, rotate seed at authorized reopen points (current v165), then build apps against it.
+**Architecture:** Reuse-first stdlib: extend `std_deflate`, `std_bmp`, `std_gdi_capture`, `std_shell`; add only `std_json`, `std_image`, `std_zip`, `std_png`, `std_pngenc`, `std_jpeg`, `std_gif`, `std_tga`, `std_pnm`. Stdlib owns codec/math; apps own source policy, collection, manifest adapters, watermark layout, and wallpaper/setting policy. Freeze stdlib once, rotate seed at authorized reopen points (current v166), then build apps against it.
 
 **Tech Stack:** Z98 -> C89, existing seed/archive/test scripts, MinGW/OWC/MSVC compatibility wrappers, Win9x PE32 no-CRT, Wine/Xvfb evidence only.
 
@@ -15,7 +15,8 @@
 > 565 surface, stack, and code). Codec scratch arenas are approved:
 > `std_jpeg.decode(..., scratch, ...)` and `std_image.fitCrop(..., scratch, ...)`.
 > Task 11c reopens the freeze for bounded JPEG/fit lifetimes and rotates seed
-> v165. Encoded app source is capped at 10,000,000 B.
+> v165. Task 11d applies the D33 parameter-shadowing workaround and rotates
+> seed v166. Encoded app source is capped at 10,000,000 B.
 
 ## Global Constraints
 
@@ -387,6 +388,29 @@
 
 ---
 
+### Task 11d: Reopen freeze — D33 decoder cap workaround + seed v166
+
+**Files:**
+- Modify: `sf/src/std_bmp.zig`, `sf/src/std_png.zig`, `sf/src/std_gif.zig`, `sf/src/std_tga.zig`, `sf/src/std_pnm.zig`
+- Modify: `examples/compiler_defects.md`
+- Modify: `repro/mi_matrix/stdlib_bmp_read_xmod/main.zig`, `stdlib_png_decode_xmod/main.zig`, `stdlib_gif_decode_xmod/main.zig`, `stdlib_tga_decode_xmod/main.zig`, `stdlib_pnm_decode_xmod/main.zig` and their `expected.txt`
+- Modify: `README.md`, `docs/sf/QUICK_REF.md`, `STD_README.MD`, `release/seed/CHANGELOG.md`, `scripts/seed/build_from_seed.sh`, `scripts/seed/archive_seed.sh`
+- Rotate: `release/seed/zig1-seed.tgz`, `release/seed/zig1_seed_w9.zip`
+
+**Interfaces:**
+- Consumes: frozen v165; the five decoders; the D33 evidence in the Task 12 report.
+- Produces: parameter rename only (`max_pixels` -> `max_px`) in `std_bmp.read`, `std_png.decode`, `std_gif.decode`, `std_tga.decode`, `std_pnm.decode`; caller signatures/types unchanged; low-cap fixture cases; D33 documented in `examples/compiler_defects.md`; seed v166. No compiler source change; do not modify or commit the uncommitted z98view Task 12 work.
+
+- [ ] **Step 1: Write the RED low-cap cases first.** Add a low-cap case to each affected existing fixture (`stdlib_bmp_read_xmod`, `stdlib_png_decode_xmod`, `stdlib_gif_decode_xmod`, `stdlib_tga_decode_xmod`, `stdlib_pnm_decode_xmod`): a tiny image whose pixel count is below the 4,000,000 library cap but above a small passed cap (e.g. 3 pixels) must return `TooLarge`. Do not add a new `expected_dirs.txt` entry. Run the focused fixtures and confirm they fail on v165 because the decoders use the 4M module const.
+- [ ] **Step 2: Apply the D33 workaround.** In the five decoders, rename the `max_pixels` parameter to `max_px` and use `@intCast(i64, max_px)`. Update the contract comments to match. Do not change the 4,000,000 library constant or any other logic. Do not change `std_jpeg` (it uses `d.max_pixels`).
+- [ ] **Step 3: Document D33.** In `examples/compiler_defects.md`, update the open-ID list and add the next free slot **D33**: status OPEN, 2026-12-07, seed v165; affected files/lines; symptom; the minimal two-module repro and emitted C from the Task 12 report; expected result 1 vs actual 0; root cause (`@intCast` shadows a same-named local parameter with an imported public const); impact (2M app cap ignored by five decoders); workaround (parameter rename); future compiler-fix notes; references. Doc-only for the compiler; no compiler source edits.
+- [ ] **Step 4: Run the focused GREEN.** Re-run the five fixtures; all PASS. Full gate once: `STDLIB GATE OK` 404/0 + crosscheck 10/10; binding 97/96/17/79/67/11/1; emit 9/9.
+- [ ] **Step 5: Rotate seed v166.** `archive_seed.sh ... --update-changelog --win9x-zip`; verify fixed point `1a42993a...` unchanged, 97 std files, archive/zip/manifest byte-identical to `sf/src`, record md5s; rebuild `/tmp/p5m3_std` from v166.
+- [ ] **Step 6: Update records.** `STD_README`/README/QUICK_REF/CHANGELOG + build/archive current-count comments to v166 (counts remain 97/96/79).
+- [ ] **Step 7: Commit.** Stage only Task 11d files; do not stage the dirty `examples/z98/z98view/` work. `git commit -m "fix(std): avoid D33 decoder cap shadowing"` then `git commit -m "chore(p5m3): rotate seed v166"`.
+
+---
+
 ### Task 12: `z98view`
 
 **Files:**
@@ -397,7 +421,7 @@
 - Create: `examples/z98/z98view/tests/budget_test.zig`
 
 **Interfaces:**
-- Consumes: seed v165; `std_image.sniff`; `std_jpeg.decode(src, arena, scratch, max_pixels)`; `std_image.fitCrop(src, dw, dh, mode, arena, scratch)`; `std_bmp`; `std_gfx_px`; `std_gpa`.
+- Consumes: seed v166; `std_image.sniff`; `std_jpeg.decode(src, arena, scratch, max_pixels)`; `std_image.fitCrop(src, dw, dh, mode, arena, scratch)`; `std_bmp`; `std_gfx_px`; `std_gpa`.
 - Produces: minimal open/fit/save/Esc viewer; no zoom; three GPA-backed stage arenas (`source` <=10,000,000 B, `image` 8,000,000 B, `scratch` <=8,000,000 B) with reset/release at stage boundaries; no 40 MiB static BSS.
 - App decode cap: `max_pixels = 2_000_000`; encoded source cap 10,000,000 B; `TooLarge`/source cap -> `image too large`; allocator failure -> `out of memory`.
 - Live image-pipeline budget: 24,000,000 B (excludes the 565 surface, stack, code).
@@ -423,7 +447,7 @@
 - Create: `examples/z98/z98wall/tests/tier_wall.sh`
 
 **Interfaces:**
-- Consumes: seed v165; `std_image` (`fitCrop(..., arena, scratch)`), `std_bmp`, `std_gdi_capture.screenMetrics`, `std_shell.setWallpaper`, `std_pngenc` for tests, `std_gpa`.
+- Consumes: seed v166; `std_image` (`fitCrop(..., arena, scratch)`), `std_bmp`, `std_gdi_capture.screenMetrics`, `std_shell.setWallpaper`, `std_pngenc` for tests, `std_gpa`.
 - Produces: `--once` local-image compose/set; screen-sized BMP; watermark; five-resolution native composition gate.
 - App decode cap: `max_pixels = 2_000_000`; encoded source cap 10,000,000 B; `TooLarge`/source cap -> skip source, keep last wallpaper. Use the same three GPA-backed stage arenas and 24,000,000 B live budget; stage source/decode, compose, and BMP with reset/release so source + screen + BMP do not coexist.
 
@@ -447,7 +471,7 @@
 - Modify: `examples/z98/z98wall/main.zig`
 
 **Interfaces:**
-- Consumes: seed v165; `std_state`, `std_path83`, `std_json`, `std_file`.
+- Consumes: seed v166; `std_state`, `std_path83`, `std_json`, `std_file`.
 - Produces: `wall.ini`/`mode folder|collection|fetch`; `--folder` scan; `COLLECT\MANIFEST.INI`, five-slot encoded cache, offline rotation, eviction.
 
 - [ ] **Step 1: Write cache/config tests first.** New slot, duplicate id, CRC mismatch, corrupt/truncated manifest, empty collection, offline rotate, keep=5/max=50; `--folder C:\PICS` scans only supported image files; `wall.ini` selects folder/collection/fetch mode; an unsupported WebP source is skipped, the last wallpaper is kept, and the generic reason is logged.
@@ -468,7 +492,7 @@
 - Modify: `examples/z98/z98wall/main.zig`
 
 **Interfaces:**
-- Consumes: seed v165; `std_http.HttpTransport`, `std_tls_io`, `std_rootca`, `std_time_sync`, `std_json`.
+- Consumes: seed v166; `std_http.HttpTransport`, `std_tls_io`, `std_rootca`, `std_time_sync`, `std_json`.
 - Produces: static manifest, NASA, Wikimedia, custom adapters; 304/backoff; CRC verify.
 
 - [ ] **Step 1: Write mock-transport tests.** Manifest parse, new/duplicate id, 304, bad CRC, missing field, truncated JSON; no live network.
@@ -488,7 +512,7 @@
 - Modify: `examples/z98/z98res/main.zig` only if a frozen shared task contract requires it
 
 **Interfaces:**
-- Consumes: `std_resident`, `z98res` M2 resident; seed v165.
+- Consumes: `std_resident`, `z98res` M2 resident; seed v166.
 - Produces: `--resident` hourly task; Wine/self-test evidence only.
 
 - [ ] **Step 1: Write resident tier.** `--resident` under Wine with a self-test/once tick; no tray claim.
@@ -527,7 +551,7 @@
 - Modify: `lin_bin/README.md`, `lin_bin/cookbook.md`
 
 **Interfaces:**
-- Consumes: seed v165; z98view/z98wall/z98zip sources.
+- Consumes: seed v166; z98view/z98wall/z98zip sources.
 - Produces: one source-only M3 kit; app-toolchain wrappers; no zip.
 
 - [ ] **Step 1: Implement generator from the M2 manifest pattern.**
@@ -567,7 +591,7 @@
 - Consumes: Tasks 0-19.
 - Produces: final verdict and operator STOP.
 
-- [ ] **Step 1: Re-run focused evidence.** Codec fixtures, full gate, seed v165, viewer/wall tiers, z98zip tier only if built, import gates, matrix, corpus.
+- [ ] **Step 1: Re-run focused evidence.** Codec fixtures, full gate, seed v166, viewer/wall tiers, z98zip tier only if built, import gates, matrix, corpus.
 - [ ] **Step 2: Dispatch the SDD final reviewer.** Review spec, plan, stdlib, apps, kit, seed, docs.
 - [ ] **Step 3: Fix Critical/Important only.** Any stdlib fix reopens Task 11 and rotates a new seed.
 - [ ] **Step 4: STOP for operator Win98.** Record PENDING; no merge/push until signoff.
@@ -578,7 +602,7 @@
 
 - **Spec coverage:** M3 sections 1-14 map to Tasks 0-20; preflight is Task 0 and speed Task 1; stdlib freeze/STD_README is Task 11; Task 10a adds the pre-freeze screen/wallpaper adapters; apps, kit, integration, final STOP are Tasks 12-20.
 - **Reuse:** `std_inflate` and public `std_font8x16` are explicitly dropped; `std_deflate`/`std_bmp`/`std_gdi_capture`/`std_shell` adapt; nine new modules only.
-- **Counts:** v161 start 88/87/70; v162 expected 97/96/79; v165 retains 97/96/79; 15 new stdlib fixtures expected 404 total. If a task adds an extra fixture, Task 11 derives the exact count.
+- **Counts:** v161 start 88/87/70; v162 expected 97/96/79; v166 retains 97/96/79; 15 new stdlib fixtures expected 404 total. If a task adds an extra fixture, Task 11 derives the exact count.
 - **Interfaces:** `Image` is RGBA8; all decoders and `std_bmp.read` produce it; `std_image` does not import codecs; `std_json` is iterative; no app imports another app's assets.
 - **Win9x:** wallpaper BMP only; no stretch; wrappers no `cd /d`; DDraw dynamic; hardware PENDING.
 - **Review Focus:** resolution, memory, C89/toolchain, Win9x, corrupt/offline, kit usability all have owning tests.

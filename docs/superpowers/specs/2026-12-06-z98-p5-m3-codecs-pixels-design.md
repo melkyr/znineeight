@@ -1,6 +1,6 @@
 # Z98 P5-M3 — Codecs and Pixels Design
 
-**Status:** Approved; implementation through Task 11b complete. Task 11c/12 amended 2026-12-07.
+**Status:** Approved; implementation through Task 11c complete. Task 11d/12 amended 2026-12-07.
 **Date:** 2026-12-06
 **Milestone:** P5-M3 (P4 viewer/codecs + P6 wallpaper)
 **Primary target:** Windows 98SE/ME, PE32, no-CRT, Z98 -> C89
@@ -480,11 +480,11 @@ z98zip.exe extract archive.zip outdir
 - After the last stdlib change: run the full stdlib gate once, rotate the seed,
   verify archive/zip/manifest and byte identity, then build apps. The freeze
   was rotated v162, then v164 for variable-size pixels; the codec scratch/fit
-  reopen rotates **v165**.
+  reopen rotated v165; the D33 parameter-shadowing workaround rotates **v166**.
 - New modules: `std_json`, `std_image`, `std_zip`, `std_png`, `std_pngenc`,
   `std_jpeg`, `std_gif`, `std_tga`, `std_pnm` (9). M4 consumes this `std_json`
   and must not create a second JSON module.
-- v165 retains the v162 inventory: **97 std files / 96 `std_*.zig` / by-path
+- v166 retains the v162 inventory: **97 std files / 96 `std_*.zig` / by-path
   79** = 67 public/core + 11 PAL + 1 data.
 - Fixed point MUST remain `1a42993a...` unless a compiler source change is
   separately authorized; stdlib additions do not change the compiler binary.
