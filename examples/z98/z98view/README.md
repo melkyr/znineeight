@@ -34,11 +34,33 @@ work area is `SPI_GETWORKAREA`; the primary screen metrics are the fallback.
   `std_pnm`.
 - Decode cap is `max_pixels = 2_000_000`. `TooLarge` prints
   `image too large`.
+- Encoded source cap is 10,000,000 B. The source is opened and stat'ed before
+  allocation; a larger file prints `image too large` without being read.
+- Allocator failure (a null `gpaAlloc`, decoder `OutOfMemory`, or fit
+  `OutOfMemory`) prints `out of memory`.
 - WebP/AVIF/HEIC/JPEG XL magic prints exactly
   `unsupported format; convert to PNG/JPEG/GIF/BMP/TGA/PNM`.
 - Unknown magic or undecodable/truncated data prints exactly
   `unreadable image`.
 - Animated GIF uses the first frame only (stdlib decoder policy).
+
+## Memory budget
+
+- Live image-pipeline budget: **24,000,000 B**. That is the encoded source
+  (`source` <=10,000,000 B) plus the decoded RGBA `image` (8,000,000 B) plus
+  the JPEG decode `scratch` (<=6,000,000 B) or the `--fit` compose arena
+  (8,000,000 B) plus fit `scratch` (8,000,000 B).
+- The three stages are GPA-backed (`std.gpa.gpaConfigTarget64`,
+  `gpaAlloc`/`gpaFree`). The `source` arena and decode `scratch` are freed
+  after decode, before the compose arena is allocated; fit `scratch` is freed
+  after `fitCrop`. There is no 40 MiB static BSS.
+- The budget excludes the existing `std_gfx_px` 565 surface (<=3.84 MB at
+  1600x1200), the stack, and code.
+- Formats/options that fit: PNG, baseline JPEG, GIF (first frame), uncompressed
+  `BI_RGB` BMP, TGA, and binary P5/P6 PNM with maxval <=255, in default
+  (top-left `min(image, work area)` crop), `--fit` (letterbox), and `--save`
+  (24-bit BMP) modes, all at the 2,000,000-pixel / 10,000,000 B caps. 1600x1200
+  is 1,920,000 pixels.
 
 ## Save format
 
@@ -60,7 +82,10 @@ The tier cross-builds the no-CRT executable with
 under an isolated Wine prefix and Xvfb 1024x768, copies the six committed tiny
 fixtures from `tests/fixtures/`, asserts each saved BMP header/dimensions and
 the `--esc-test` exit, and checks the exact unsupported/unreadable messages.
-The fixtures were generated once with ImageMagick (`-strip`, 8x8 gradient;
+It also checks a 2,000,001-pixel BMP and a >10,000,000 B source for
+`image too large`, and builds/runs the native `tests/budget_test.zig` fit-budget
+case (scratch <=8,000,000 B, live <=24,000,000 B). The fixtures were generated
+once with ImageMagick (`-strip`, 8x8 gradient;
 `PNG24`, `JPEG`, `BMP3`, `GIF`, uncompressed `TGA`, 8-bit `PPM`) and committed
 as bytes; the tier does not download or regenerate corpora. Codec pixel
 identity is owned by the stdlib KATs; Wine pixels are evidence only.

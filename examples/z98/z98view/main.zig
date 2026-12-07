@@ -16,9 +16,15 @@
 // feeds exactly one synthetic Esc through the same event handler the window
 // pump uses, prints `z98view: esc-test ok`, and exits 0.
 //
-// Decode is capped at max_pixels = 2_000_000; TooLarge prints
-// `image too large`. Unsupported formats print the conversion guidance and
+// Decode is capped at max_pixels = 2_000_000 and the encoded source at
+// 10,000,000 B; either cap prints `image too large`. Allocator failure prints
+// `out of memory`. Unsupported formats print the conversion guidance and
 // unknown/undecodable data prints `unreadable image`.
+//
+// Three GPA-backed stage arenas (`source` <=10,000,000 B, `image` 8,000,000 B,
+// JPEG `scratch` <=6,000,000 B / fit scratch 8,000,000 B) keep the live
+// image-pipeline budget at or below 24,000,000 B; source and decode scratch are
+// released before the fit compose arena is allocated. No static 40 MiB BSS.
 //
 // Z98 subset only; direct imports (no std barrel except std).
 
@@ -46,16 +52,20 @@ const MAX_VIEW_W: i32 = 1600;
 const MAX_VIEW_H: i32 = 1200;
 const MAX_ROW_BYTES: usize = ((MAX_VIEW_W * 24 + 31) / 32) * 4;
 
-// The decoder arena holds the source bytes plus the decoded/fitted RGBA image.
-// A 2M-pixel cap is 8 MiB of RGBA; JPEG planes and an EXIF rotation can add
-// several more buffers before the call returns.
-const ARENA_BUF: usize = 40 * 1024 * 1024;
+// GPA-backed stage arenas (spec §6/§8.1). The live image-pipeline budget is
+// 24,000,000 B: source + decoded image + scratch/one fit intermediate.
+const SOURCE_CAP: usize = 10000000;
+const IMAGE_BYTES: usize = 8000000;
+const SCRATCH_JPEG_BYTES: usize = 6000000;
+const COMPOSE_BYTES: usize = 8000000;
+const SCRATCH_FIT_BYTES: usize = 8000000;
 
 const TITLE: []const u8 = "z98view";
 const UNSUPPORTED_MSG: []const u8 =
     "unsupported format; convert to PNG/JPEG/GIF/BMP/TGA/PNM\n";
 const UNREADABLE_MSG: []const u8 = "unreadable image\n";
 const TOO_LARGE_MSG: []const u8 = "image too large\n";
+const OOM_MSG: []const u8 = "out of memory\n";
 const ESC_MSG: []const u8 = "z98view: esc-test ok\n";
 
 // SPI_GETWORKAREA (winuser.h). Declared locally so the app stays independent of
@@ -67,7 +77,6 @@ const WinRect = struct { left: i32, top: i32, right: i32, bottom: i32 };
 pub extern "stdcall" fn SystemParametersInfoA(uiAction: u32, uiParam: u32,
     pvParam: *void, fWinIni: u32) i32;
 
-var g_arena_buf: [ARENA_BUF]u8 = undefined;
 var g_row_buf: [MAX_ROW_BYTES]u8 = undefined;
 
 const Options = struct {
@@ -104,9 +113,15 @@ fn unsupported() noreturn {
     writeStr(UNSUPPORTED_MSG);
     os.exit(EXIT_FAIL);
 }
+
+fn outOfMemory() noreturn {
+    writeStr(OOM_MSG);
+    os.exit(EXIT_FAIL);
+}
 // Catch-expression helpers: Z98 lowers a noreturn catch *block* poorly here,
 // so failures produce a never-returned value of the expected type instead.
-fn failImage(too_large: bool) std_image.Image {
+fn failImage(too_large: bool, oom: bool) std_image.Image {
+    if (oom) outOfMemory();
     if (too_large) tooLarge();
     unreadable();
     return undefined;
@@ -189,15 +204,16 @@ fn workArea() cap.ScreenMetrics {
     return wa;
 }
 
-fn decode(src: []const u8, arena: *arena_mod.Arena) std_image.Image {
+fn decode(src: []const u8, image_arena: *arena_mod.Arena,
+    scratch: *arena_mod.Arena) std_image.Image {
     const fmt = std_image.sniff(src);
     switch (fmt) {
-        .png => return std_png.decode(src, arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge),
-        .jpeg => return std_jpeg.decode(src, arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge),
-        .gif => return std_gif.decode(src, arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge),
-        .bmp => return bmp.read(src, arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge),
-        .tga => return std_tga.decode(src, arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge),
-        .pnm => return std_pnm.decode(src, arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge),
+        .png => return std_png.decode(src, image_arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory),
+        .jpeg => return std_jpeg.decode(src, image_arena, scratch, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory),
+        .gif => return std_gif.decode(src, image_arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory),
+        .bmp => return bmp.read(src, image_arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory),
+        .tga => return std_tga.decode(src, image_arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory),
+        .pnm => return std_pnm.decode(src, image_arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory),
         .unsupported => unsupported(),
         .unknown => unreadable(),
         else => unreadable(),
@@ -350,35 +366,107 @@ fn pump(g: *px.Gfx, esc_test: bool) void {
     }
 }
 
+fn oomPtr() [*]u8 {
+    outOfMemory();
+    return undefined;
+}
+
+fn allocStage(g: *std.gpa.Gpa, size: usize) [*]u8 {
+    const p = std.gpa.gpaAlloc(g, size, 8) orelse return oomPtr();
+    return p;
+}
+
+fn failGpa() std.gpa.Gpa {
+    outOfMemory();
+    return undefined;
+}
+
+fn failFile() file_mod.File {
+    writeStr("cannot read image\n");
+    os.exit(EXIT_FAIL);
+    return undefined;
+}
+
+fn failReadSize() i64 {
+    writeStr("cannot read image\n");
+    os.exit(EXIT_FAIL);
+    return -1;
+}
+
+fn failReadAll(oom: bool) []const u8 {
+    if (oom) outOfMemory();
+    writeStr("cannot read image\n");
+    os.exit(EXIT_FAIL);
+    return "";
+}
+
 pub fn main(argc: i32, argv: [*][*]u8) void {
     os.initArgs(argc, argv);
     const opt = parseArgs();
 
-    var arena = arena_mod.init(g_arena_buf[0..]);
-    const src = file_mod.readAll(&arena, opt.path) catch failRead();
+    var cfg = std.gpa.gpaConfigTarget64();
+    var g = std.gpa.gpaInit(cfg) catch failGpa();
 
-    const img = decode(src, &arena);
+    // Open and stat the source before allocating the source arena. A file over
+    // the 10,000,000 B cap is rejected without allocating or reading it.
+    var tiny: [1]u8 = undefined;
+    var file_arena = arena_mod.init(tiny[0..]);
+    var f = file_mod.open(&file_arena, opt.path, file_mod.Mode.Read) catch failFile();
+    const sz = file_mod.size(&f) catch failReadSize();
+    file_mod.close(&f);
+    if (sz < 0) failRead();
+    const src_len: usize = @intCast(usize, sz);
+    if (src_len > SOURCE_CAP) tooLarge();
+    if (src_len == 0) unreadable();
+
+    const src_ptr = allocStage(&g, src_len);
+    var source_arena = arena_mod.init(src_ptr[0..src_len]);
+    const src = file_mod.readAll(&source_arena, opt.path) catch |e| failReadAll(e == error.OutOfMemory);
+
+    const img_ptr = allocStage(&g, IMAGE_BYTES);
+    var image_arena = arena_mod.init(img_ptr[0..IMAGE_BYTES]);
+    const scratch_ptr = allocStage(&g, SCRATCH_JPEG_BYTES);
+    var scratch_arena = arena_mod.init(scratch_ptr[0..SCRATCH_JPEG_BYTES]);
+
+    const img = decode(src, &image_arena, &scratch_arena);
+
+    // Stage boundary: release the encoded source and decode scratch before the
+    // fit compose arena is allocated.
+    _ = std.gpa.gpaFree(&g, src_ptr);
+    _ = std.gpa.gpaFree(&g, scratch_ptr);
 
     const vd = viewDims(img);
     var shown = img;
+    var compose_ptr: [*]u8 = undefined;
+    var have_compose = false;
     if (opt.fit) {
-        shown = std_image.fitCrop(img, vd.w, vd.h, std_image.FIT, &arena) catch |e| failImage(e == error.TooLarge or e == error.OutOfMemory);
+        compose_ptr = allocStage(&g, COMPOSE_BYTES);
+        have_compose = true;
+        var compose_arena = arena_mod.init(compose_ptr[0..COMPOSE_BYTES]);
+        const fit_scratch_ptr = allocStage(&g, SCRATCH_FIT_BYTES);
+        var fit_scratch = arena_mod.init(fit_scratch_ptr[0..SCRATCH_FIT_BYTES]);
+        shown = std_image.fitCrop(img, vd.w, vd.h, std_image.FIT,
+            &compose_arena, &fit_scratch) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory);
+        _ = std.gpa.gpaFree(&g, fit_scratch_ptr);
     }
 
     if (opt.save_path.len != 0) {
-        if (!saveBmp(&arena, opt.save_path, shown, vd.w, vd.h)) {
+        if (!saveBmp(&image_arena, opt.save_path, shown, vd.w, vd.h)) {
             writeStr("cannot save image\n");
             os.exit(EXIT_FAIL);
         }
     }
 
-    const g = px.gfxPxOpen(TITLE, @intCast(u32, vd.w), @intCast(u32, vd.h)) catch failWindow();
-    if (!present(g, shown, vd.w, vd.h)) {
+    const gfxp = px.gfxPxOpen(TITLE, @intCast(u32, vd.w), @intCast(u32, vd.h)) catch failWindow();
+    if (!present(gfxp, shown, vd.w, vd.h)) {
         writeStr("z98view: could not present image\n");
-        px.gfxPxClose(g);
+        px.gfxPxClose(gfxp);
         os.exit(EXIT_FAIL);
     }
-    pump(g, opt.esc_test);
-    px.gfxPxClose(g);
+    pump(gfxp, opt.esc_test);
+    px.gfxPxClose(gfxp);
+
+    if (have_compose) _ = std.gpa.gpaFree(&g, compose_ptr);
+    _ = std.gpa.gpaFree(&g, img_ptr);
     os.exit(EXIT_OK);
 }

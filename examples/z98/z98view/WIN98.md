@@ -33,11 +33,21 @@ the file in the current directory unless a path is given.
 
 ## Memory and limits
 
-- Decoder cap: 2,000,000 pixels. Larger decodes print `image too large`.
-- The app uses a single 40 MiB arena for the source bytes, decoded image, and
-  optional fitted image; there is no hidden heap allocation in the codecs.
+- Decoder cap: 2,000,000 pixels (1600x1200 is 1,920,000). Larger decodes print
+  `image too large`.
+- Encoded source cap: 10,000,000 B. The file is stat'ed before allocation; a
+  larger file prints `image too large` without being read.
+- Live image-pipeline budget: 24,000,000 B = source (<=10,000,000 B) + decoded
+  image (8,000,000 B) + JPEG scratch (<=6,000,000 B) or `--fit` compose
+  (8,000,000 B) + fit scratch (8,000,000 B). The stages are GPA-backed
+  (`std.gpa`), the source and decode scratch are released before the compose
+  arena is allocated, and there is no 40 MiB static BSS.
+- The 24,000,000 B budget excludes the `std_gfx_px` 565 surface (<=3.84 MB at
+  1600x1200), the stack, and code.
+- Allocator failure prints `out of memory`.
 - Supported inputs are PNG, JPEG (baseline), GIF (first frame), uncompressed
-  BI_RGB BMP, TGA, and binary P5/P6 PNM with maxval <= 255.
+  BI_RGB BMP, TGA, and binary P5/P6 PNM with maxval <= 255, in default
+  (top-left crop), `--fit` (letterbox), and `--save` (24-bit BMP) modes.
 - WebP/AVIF/HEIC/JPEG XL are rejected with conversion guidance; unknown or
   truncated data prints `unreadable image`.
 - `--save` always writes a 24-bit bottom-up BMP.
