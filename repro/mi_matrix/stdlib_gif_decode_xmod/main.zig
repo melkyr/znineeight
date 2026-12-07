@@ -154,6 +154,35 @@ fn ckPixelsFromIndices(im: image.Image, idx: []const u8, pal: []const u8,
     }
 }
 
+fn ckSubFrame(im: image.Image, left: usize, top: usize, fw: usize, fh: usize,
+    idx: []const u8, pal: []const u8, pal_entries: usize,
+    bg_r: u8, bg_g: u8, bg_b: u8, bg_a: u8) void {
+    ck(idx.len == fw * fh, "subframe index count");
+    const iw: usize = @intCast(usize, im.w);
+    const ih: usize = @intCast(usize, im.h);
+    var y: usize = 0;
+    while (y < ih) : (y += 1) {
+        var x: usize = 0;
+        while (x < iw) : (x += 1) {
+            const o: usize = y * im.stride + x * 4;
+            if (x >= left and x < left + fw and y >= top and y < top + fh) {
+                const fi: usize = (y - top) * fw + (x - left);
+                const pi: usize = @intCast(usize, idx[fi]);
+                ck(pi < pal_entries, "subframe palette index");
+                ck(im.pixels[o] == pal[pi * 3], "subframe red");
+                ck(im.pixels[o + 1] == pal[pi * 3 + 1], "subframe green");
+                ck(im.pixels[o + 2] == pal[pi * 3 + 2], "subframe blue");
+                ck(im.pixels[o + 3] == 255, "subframe alpha");
+            } else {
+                ck(im.pixels[o] == bg_r, "bg red");
+                ck(im.pixels[o + 1] == bg_g, "bg green");
+                ck(im.pixels[o + 2] == bg_b, "bg blue");
+                ck(im.pixels[o + 3] == bg_a, "bg alpha");
+            }
+        }
+    }
+}
+
 // --- in-fixture palette + GIF/LZW writer ------------------------------------
 
 fn fillPal(pal: []u8, n: usize, rbase: u8, gbase: u8, bbase: u8) void {
@@ -299,6 +328,15 @@ fn buildGif(out: []u8, sw: u16, sh: u16, gct: []const u8, lct: []const u8,
     min_code: u8, idx: []const u8, interlaced: bool, has_trans: bool,
     trans_index: u8, sub_block: usize, clear_at_full: bool,
     stats: *EncStats) usize {
+    return buildGifRect(out, sw, sh, 0, 0, sw, sh, gct, lct, min_code, idx,
+        interlaced, has_trans, trans_index, sub_block, clear_at_full, stats);
+}
+
+fn buildGifRect(out: []u8, sw: u16, sh: u16, left: u16, top: u16,
+    fw: u16, fh: u16, gct: []const u8, lct: []const u8,
+    min_code: u8, idx: []const u8, interlaced: bool, has_trans: bool,
+    trans_index: u8, sub_block: usize, clear_at_full: bool,
+    stats: *EncStats) usize {
     var p: usize = 0;
     out[0] = 'G';
     out[1] = 'I';
@@ -336,10 +374,10 @@ fn buildGif(out: []u8, sw: u16, sh: u16, gct: []const u8, lct: []const u8,
     }
 
     out[p] = 0x2C;
-    putU16LE(out, p + 1, 0);
-    putU16LE(out, p + 3, 0);
-    putU16LE(out, p + 5, sw);
-    putU16LE(out, p + 7, sh);
+    putU16LE(out, p + 1, left);
+    putU16LE(out, p + 3, top);
+    putU16LE(out, p + 5, fw);
+    putU16LE(out, p + 7, fh);
     var id_packed: u8 = 0;
     if (lct_entries > 0) id_packed |= 0x80 | sizeField(lct_entries);
     if (interlaced) id_packed |= 0x40;
@@ -483,6 +521,42 @@ pub fn main() void {
     ckPixelsFromIndices(im_t, t_idx[0..], pal4[0..], 4, true, 1);
     dump("transparency", im_t);
     std.arena.reset(&ar);
+
+    // --- sub-frame with GCT: uncovered -> GCT background colour, alpha 255 ---
+    const sub_idx = [_]u8{ 1, 2, 3, 1 };
+    n = buildGifRect(g_gif[0..], 4, 4, 1, 1, 2, 2, pal4[0..], no, 2,
+        sub_idx[0..], false, false, 0, 0, false, &stats);
+    const im_sub = gif.decode(g_gif[0..n], &ar, image.max_pixels) catch @panic("subframe gct");
+    ck(im_sub.w == 4 and im_sub.h == 4 and im_sub.stride == 16, "subframe gct dims");
+    ckSubFrame(im_sub, 1, 1, 2, 2, sub_idx[0..], pal4[0..], 4,
+        pal4[0], pal4[1], pal4[2], 255);
+    dump("subframe gct", im_sub);
+    std.arena.reset(&ar);
+
+    // --- sub-frame without GCT: uncovered -> transparent black ---
+    n = buildGifRect(g_gif[0..], 4, 4, 1, 1, 2, 2, no, pal4[0..], 2,
+        sub_idx[0..], false, false, 0, 0, false, &stats);
+    const im_sub2 = gif.decode(g_gif[0..n], &ar, image.max_pixels) catch @panic("subframe nogct");
+    ck(im_sub2.w == 4 and im_sub2.h == 4 and im_sub2.stride == 16, "subframe nogct dims");
+    ckSubFrame(im_sub2, 1, 1, 2, 2, sub_idx[0..], pal4[0..], 4, 0, 0, 0, 0);
+    dump("subframe nogct", im_sub2);
+    std.arena.reset(&ar);
+
+    // --- row cap: source index row width 16384 accepted, 16385 TooLarge ---
+    var z2: usize = 0;
+    while (z2 < 16384) : (z2 += 1) g_idx[z2] = 0;
+    n = buildGifRect(g_gif[0..], 16384, 1, 0, 0, 16384, 1, pal4[0..], no, 2,
+        g_idx[0..16384], false, false, 0, 0, false, &stats);
+    const im_row = gif.decode(g_gif[0..n], &ar, image.max_pixels) catch @panic("row cap accept");
+    ck(im_row.w == 16384 and im_row.h == 1 and im_row.stride == 65536, "row cap dims");
+    ckPixelsFromIndices(im_row, g_idx[0..16384], pal4[0..], 4, false, 0);
+    dumpCap("row cap 16384", im_row);
+    std.arena.reset(&ar);
+
+    g_idx[16384] = 0;
+    n = buildGifRect(g_gif[0..], 16385, 1, 0, 0, 16385, 1, pal4[0..], no, 2,
+        g_idx[0..16385], false, false, 0, 0, false, &stats);
+    expectError("row cap 16385", g_gif[0..n], &ar, error.TooLarge);
 
     // --- interlace: stream rows in pass order, decode back to top-down ---
     // Final pixel (x,y) = y*5 + x over a 5x6 grayscale palette.

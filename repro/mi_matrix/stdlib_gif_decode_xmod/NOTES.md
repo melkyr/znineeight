@@ -30,19 +30,21 @@ checked against its source index sequence (a mismatch panics).
 - `cap 4000000`: 4000x1000 = 4,000,000 pixels (stride 16000) is accepted and
   produces a 16,000,000-byte RGBA8 image; `4001x1000` = 4,001,000 pixels returns
   `TooLarge` from the logical screen descriptor before any palette or LZW work.
+- `subframe gct` / `subframe nogct`: a 2x2 first frame at (1,1) inside a 4x4
+  logical screen leaves uncovered pixels. With a GCT the border is the GCT
+  background colour (entry 0) with alpha 255; without a GCT the border is
+  transparent black `(0,0,0,0)` while the frame uses its LCT.
+- `row cap 16384` / `row cap 16385`: a 16384-wide, 1-row GIF is accepted
+  (stride 65536); width 16385 (still under the 4M-pixel cap) is the sole
+  `TooLarge` reject.
 - Error probes: missing GCT/LCT -> `BadTable`; LZW minimum code size 1 ->
   `BadLzw`; a broken GIF magic -> `BadHeader`.
 
 ## Row-buffer note
 
-§6 says "GIF uses the same row cap policy" as PNG, where the capped `rowbytes`
-is the source scanline (`ceil(w * bits_pp / 8)`) rather than the expanded RGBA
-output row. GIF source pixels are 8-bit palette indices, so the capped source
-row is the logical-screen width in bytes: `screen_w <= 16384`. This fixture
-avoids pinning the ambiguous case by using width 4000 for the 4M-pixel accept,
-which passes under either an index-row (w) or an RGBA-row (w*4) reading; the
-implementation applies the source-index reading (`screen_w <= 16384`) and does
-not allocate an index row or an extra RGBA row at all (LZW indices stream
-straight into the output image).
+§6 was amended to pin the GIF source index-row cap: `w <= 16384` (wider ->
+`TooLarge`). The implementation applies that reading and allocates no index row
+or extra RGBA row at all: LZW indices stream straight into the output image, and
+only the caller's output image lives in the arena.
 
 RUNRC=0. Any mismatch panics; only a clean run reaches `gif decode ok`.

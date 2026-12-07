@@ -15,10 +15,10 @@
 // The four-pass interlace row order is mapped back to normal top-down rows.
 //
 // Memory follows §6: the caller's arena holds only the output image; LZW state
-// is fixed local storage (4 KiB prefix/suffix tables plus a 4 KiB expansion
-// stack) and no full index image or extra output row buffer is allocated.
-// `w*h > max_pixels` or a logical-screen row wider than 16 KiB is `TooLarge`
-// before any pixel allocation. There is no hidden heap.
+// is fixed local storage (8 KiB `u16[4096]` prefix, 4 KiB suffix, 4 KiB
+// expansion stack; 16 KiB total) and no full index image or extra output row
+// buffer is allocated. `w*h > max_pixels` or a source index row wider than
+// 16 KiB is `TooLarge` before any pixel allocation. There is no hidden heap.
 
 const std = @import("std");
 const std_image = @import("std_image.zig");
