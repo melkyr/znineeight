@@ -10,6 +10,7 @@
 //   manifest_url=
 //   source=static|custom|nasa|wikimedia  (default static)
 //   api_key=DEMO_KEY
+//   credit=                         (optional calendar line; default empty)
 //
 // COLLECT\MANIFEST.INI (body; std_state appends a [crc32] guard when it fits):
 //   version=1
@@ -70,6 +71,8 @@ pub const Config = struct {
     source: Source,
     api_key: [MAX_API_KEY]u8,
     api_key_len: usize,
+    credit: [MAX_CREDIT]u8,
+    credit_len: usize,
 };
 
 pub const Slot = struct {
@@ -121,6 +124,7 @@ pub fn defaultConfig(cfg: *Config) void {
     cfg.manifest_url_len = 0;
     cfg.source = Source.static;
     cfg.api_key_len = copyStr(cfg.api_key[0..], "DEMO_KEY");
+    cfg.credit_len = 0;
 }
 
 pub fn folderSlice(cfg: *const Config) []const u8 {
@@ -141,6 +145,10 @@ pub fn sourceValue(cfg: *const Config) Source {
 
 pub fn apiKeySlice(cfg: *const Config) []const u8 {
     return cfg.api_key[0..cfg.api_key_len];
+}
+
+pub fn creditSlice(cfg: *const Config) []const u8 {
+    return cfg.credit[0..cfg.credit_len];
 }
 
 pub fn setFolder(cfg: *Config, path: []const u8) void {
@@ -192,6 +200,10 @@ fn parseConfigKey(key: []const u8, val: []const u8, cfg: *Config) void {
     }
     if (eq(key, "api_key")) {
         cfg.api_key_len = copyStr(cfg.api_key[0..], val);
+        return;
+    }
+    if (eq(key, "credit")) {
+        cfg.credit_len = copyStr(cfg.credit[0..], val);
         return;
     }
 }

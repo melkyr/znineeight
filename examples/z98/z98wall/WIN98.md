@@ -26,10 +26,13 @@ written in the current directory and its absolute path is passed to
   `SystemParametersInfoA(SPI_SETDESKWALLPAPER, 0, path,
   SPIF_UPDATEINIFILE | SPIF_SENDWININICHANGE)` and writes
   `HKCU\Control Panel\Desktop` `TileWallpaper=0`, `WallpaperStyle=0`.
-- Watermark: `std_image.drawText8x16`, scale 1x at width `<=800` and 2x above,
-  margin `max(8, width/64)`, two-line bottom-left block with a `2*scale` gap.
-  Task 13 uses the compile-time strings `DATE = "1998-06-25"` and
-  `CREDIT = "Z98 P5-M3"`.
+- Calendar overlay: `std_image.drawText8x16`, scale 1x at width `<=800` and 2x
+  above, margin `max(8, width/64)`. The date is the **local** PC date from
+  `GetLocalTime` (no compile-time date), drawn top-right as an uppercase
+  month/year title, `S M T W T F S` header, and a 7x6 grid of
+  `20*scale` x `18*scale` cells. Today gets a filled white disc (`r=9*scale`)
+  with the day number transparent. `wall.ini` `credit=` adds an optional
+  right-aligned line under the calendar; the default is empty.
 - `--once` exits after one image. There is no resident/timer behavior yet; that
   is a later task. `--folder`/config source selection is not present in
   Task 13 but `--once IMAGE` remains the local override.
@@ -55,6 +58,9 @@ written in the current directory and its absolute path is passed to
   the source, screen image, and BMP never coexist.
 - Unsupported or unreadable sources are skipped with the reason; allocation,
   BMP-write, and SPI/registry failures exit non-zero.
+- Interlaced (Adam7) PNG is unsupported for wallpaper sources: it is skipped and
+  the last wallpaper is kept. Convert it to a non-interlaced PNG outside the app;
+  z98wall never rewrites or converts source files.
 - `--save`-style alternate outputs are not provided; `wall.bmp` is the only
   output.
 
@@ -64,8 +70,8 @@ Wine/Xvfb behavior is evidence only. The operator gate on real Win98 checks:
 
 1. `z98wall.exe --once IMG.JPG` writes `WALL.BMP` at the exact screen size and
    the desktop shows it centered/untiled with no Windows stretching.
-2. The watermark date/credit block is visible at the bottom-left with the
-   expected 1x/2x scale for the installed resolution.
+2. The top-right calendar shows the local date with the expected 1x/2x scale for
+   the installed resolution, today's disc, and any configured `credit=` line.
 3. A >10,000,000 B or >2,000,000-pixel input leaves the previous wallpaper in
    place and logs the skip reason.
 4. `HKCU\Control Panel\Desktop` shows `TileWallpaper=0` and `WallpaperStyle=0`

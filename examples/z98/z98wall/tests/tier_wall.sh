@@ -3,9 +3,9 @@
 #
 # Checks:
 #   - native tests/compose_test.zig: 640x480, 800x600, 1024x768, 1280x1024,
-#     1600x1200 exact screen-sized BMP headers, watermark anchors/scale, and
-#     the 1600x1200 decoded + screen + one-fit-intermediate <=24,000,000 B
-#     stage budget;
+#     1600x1200 exact screen-sized BMP headers, top-right calendar
+#     bounds/title/header/day cells/today disc/credit, and the 1600x1200
+#     decoded + screen + one-fit-intermediate <=24,000,000 B stage budget;
 #   - no-CRT cross-build of $OUT/z98wall.exe with the Win9x GUI libraries;
 #   - `z98wall.exe --once wall.png` under an isolated Wine prefix + Xvfb
 #     1024x768 writes a 1024x768 24-bit bottom-up wall.bmp and reaches the
@@ -94,7 +94,7 @@ if ! sh "$OUT/compose/build_target.sh" linux "$OUT/compose/compose_test" \
 fi
 if "$OUT/compose/compose_test" "$OUT/compose/wall.bmp" >"$OUT/compose.out" 2>&1 \
     && grep -Fxq "compose_test ok" "$OUT/compose.out"; then
-    pass_case "compose_test: 5 resolutions, BMP geometry, anchors, scale, 24 MB budget"
+    pass_case "compose_test: 5 resolutions, BMP geometry, calendar bounds/cells, credit, 24 MB budget"
 else
     fail_case "compose_test assertions (see $OUT/compose.out)"
     sed 's/^/       /' "$OUT/compose.out" | head -60

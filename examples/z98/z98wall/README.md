@@ -1,9 +1,10 @@
 # z98wall — Win98 wallpaper composer/setter
 
 `z98wall.exe` reads a local image, fits it to the actual screen size, stamps a
-deterministic date/credit watermark, writes an exactly screen-sized 24-bit BMP,
-and sets it as the Win98 wallpaper. It is a no-CRT Win9x PE32 tool. Task 13 ships
-the local override only; a later task keeps it and adds `--folder`/config.
+top-right calendar for the PC's local date (plus an optional `credit=` line),
+writes an exactly screen-sized 24-bit BMP, and sets it as the Win98 wallpaper.
+It is a no-CRT Win9x PE32 tool. Task 13 ships the local override only; a later
+task keeps it and adds `--folder`/config.
 
 ## Usage
 
@@ -19,6 +20,8 @@ z98wall.exe --once C:\PICS\IMG.JPG
   unreadable/truncated data are skipped; the current wallpaper is kept.
 - Allocation, BMP-write, or SPI/registry failure prints the reason and exits
   non-zero.
+- `wall.ini` can set `credit=` for the optional calendar credit line (default
+  empty); a missing file keeps the defaults.
 
 ## Composition policy
 
@@ -30,17 +33,23 @@ z98wall.exe --once C:\PICS\IMG.JPG
   `BITMAPINFOHEADER`, header offset 54, and row stride
   `((width * 24 + 31) / 32) * 4`.
 
-## Watermark
+## Calendar overlay
 
+- The date is the PC's **local** date from `GetLocalTime` (no compile-time date).
 - Drawn with `std_image.drawText8x16`.
-- Compile-time deterministic strings live in `wall.zig` (`DATE`, `CREDIT`);
-  Task 13 uses `DATE = "1998-06-25"` and `CREDIT = "Z98 P5-M3"`. A later task may
-  wire configured values.
 - Scale is **1x** for screen width `<= 800`, **2x** for width `> 800`.
-- Margin is `max(8, width / 64)` (integer division).
-- The two-line block is bottom-left anchored: `DATE` sits at
-  `(margin, height - margin - block_height)`, then a `2*scale` gap, then
-  `CREDIT`. `block_height = 2 * 16 * scale + 2 * scale`.
+- Margin is `max(8, width / 64)` (integer division); the grid is right-aligned
+  at `width - margin`.
+- The title is the uppercase month/year (for example `JUNE 1998`). The header is
+  `S M T W T F S` (Sunday start), followed by a 7-column, 6-row grid of
+  `20*scale` by `18*scale` cells with the correct first weekday and days
+  `1..30/31`.
+- Today's cell gets a filled white disc (`r = 9*scale`) with the day number
+  transparent: the cell is snapshotted, the disc is drawn, then the glyph pixels
+  are restored from the snapshot.
+- `wall.ini` `credit=` adds an optional line under the calendar, right-aligned
+  at the same scale. The default is empty. This replaces the old compile-time
+  `DATE`/`CREDIT` strings.
 
 ## Memory budget
 
@@ -68,7 +77,9 @@ z98wall.exe --once C:\PICS\IMG.JPG
 PNG, baseline JPEG, GIF (first frame), uncompressed `BI_RGB` BMP, TGA, and
 binary P5/P6 PNM with maxval <= 255, dispatched by `std_image.sniff` magic.
 WebP/AVIF/HEIC/JPEG XL and unknown/truncated input are skipped with a logged
-reason.
+reason. Interlaced (Adam7) PNG is not supported: it is skipped and the last
+wallpaper is kept. Convert an interlaced PNG to a non-interlaced one outside the
+app; z98wall does not rewrite or convert source files.
 
 ## Build and focused tier
 
@@ -81,8 +92,9 @@ Expected: `TIER_WALL PASS`.
 
 The tier runs the native `tests/compose_test.zig` five-resolution gate
 (640x480, 800x600, 1024x768, 1280x1024, 1600x1200): exact screen-sized BMP
-headers, watermark anchor/scale policy, and the 1600x1200 24,000,000 B stage
-budget. It then cross-builds the no-CRT executable with
+headers, fixed-date calendar bounds/title/header/day cells/disc/credit policy,
+and the 1600x1200 24,000,000 B stage budget. It then cross-builds the no-CRT
+executable with
 `DUMP_TARGET=-osw EXTRA_LIBS="-luser32 -lgdi32 -lshell32 -ladvapi32"`, runs
 `--once wall.png` under an isolated Wine prefix + Xvfb 1024x768, and checks a
 1024x768 24-bit bottom-up `wall.bmp` plus the `std_shell.setWallpaper`

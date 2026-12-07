@@ -133,10 +133,13 @@ collection=COLLECT
 keep=5
 source=static
 api_key=DEMO_KEY
+credit=
 ```
 
 `mode` is `folder`, `collection`, or `fetch`. With no option, z98wall uses the
-`wall.ini` mode. Run the resident task after a successful one-shot test:
+`wall.ini` mode. `credit=` is the optional calendar credit line under the
+top-right calendar; leave it empty for no credit line. Run the resident task
+after a successful one-shot test:
 ```bat
 z98wall.exe --resident
 ```
@@ -145,7 +148,13 @@ What to expect:
 - `--once` writes `wall.bmp` in the current directory, exactly the screen size,
   then sets it as the wallpaper.
 - The image is scaled to FILL (cover/center-crop); Windows does not stretch it.
-- The date/credit watermark is bottom-left: 1x scale at width <= 800, 2x above.
+- The top-right calendar uses the PC's local date: uppercase month/year title,
+  `S M T W T F S` header, 7x6 day grid, and a white disc on today. Scale is 1x
+  at width <= 800 and 2x above; the margin is `max(8, width/64)`.
+- An optional `credit=` line sits under the calendar, right-aligned at the same
+  scale. The default is empty.
+- Interlaced (Adam7) PNG is unsupported; it is skipped and the previous
+  wallpaper stays. Convert it outside the app; z98wall does not convert files.
 - `HKCU\Control Panel\Desktop` shows `TileWallpaper=0` and `WallpaperStyle=0`
   after a successful set.
 - A >10,000,000 B or >2,000,000-pixel source is skipped; the previous wallpaper
@@ -162,14 +171,15 @@ z98wall.exe --once C:\PICS\IMG.JPG
 - `wall.bmp` is exactly 1024x768, 24-bit, bottom-up.
 - The image fills the screen with no Windows stretching (`TileWallpaper=0`,
   `WallpaperStyle=0`).
-- The watermark is bottom-left at 2x scale because the width is above 800.
+- The top-right calendar is 2x because the width is above 800; today's day
+  number is transparent through a white disc.
 
 ### Resolution matrix
 
 Repeat `--once` at each resolution the adapter reports; the BMP header must
 match the screen exactly and the desktop must be centred/untiled:
 
-| Resolution | Watermark scale |
+| Resolution | Calendar scale |
 |:--|:--|
 | 640x480 | 1x |
 | 800x600 | 1x |
