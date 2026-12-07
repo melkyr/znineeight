@@ -422,13 +422,15 @@ z98view.exe image.png --save out.bmp
 ### 8.2 `z98wall.exe`
 
 ```text
-z98wall.exe --once
+z98wall.exe --once C:\PICS\IMG.JPG
 z98wall.exe --resident
 z98wall.exe --folder C:\PICS
 ```
 
 - `--once`: choose collection/cache/source, decode, fit/fill to screen, watermark,
-  write `wall.bmp` at exactly screen size, set wallpaper, exit.
+  write `wall.bmp` at exactly screen size, set wallpaper, exit. Task 13 requires
+  the explicit local image path shown above as the local override; Task 14 keeps
+  it and adds `--folder`/config source selection.
 - `--resident`: one `std_resident` task; hourly timer; hosted by z98res.
 - `--folder`: scan local collection, no network.
 - Config: `wall.ini`/`resident.ini` M2/M3 keys; mode `folder|collection|fetch`;
@@ -438,6 +440,8 @@ z98wall.exe --folder C:\PICS
   generic `unsupported format` or `unreadable image` reason.
 - Watermark: `std_image.drawText8x16`; scale 1x for screen width <=800, 2x for
   width >800; fraction anchors and `max(8,w/64)` margins; date + credit.
+  Task 13 uses deterministic compile-time date/credit strings; later tasks may
+  wire configured values.
 - Cache: `COLLECT\MANIFEST.INI`, `IMG000.JPG`..; encoded originals only; M1
   `std_state` CRC and rollback; eviction oldest `fetched`.
 - Decode with `max_pixels = 2_000_000`; `TooLarge` or encoded source

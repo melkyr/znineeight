@@ -445,16 +445,17 @@
 - Create: `examples/z98/z98wall/WIN98.md`
 - Create: `examples/z98/z98wall/tests/compose_test.zig`
 - Create: `examples/z98/z98wall/tests/tier_wall.sh`
+- Create: `examples/z98/z98wall/tests/fixtures/wall.png` (tiny 8x8 deterministic input)
 
 **Interfaces:**
 - Consumes: seed v166; `std_image` (`fitCrop(..., arena, scratch)`), `std_bmp`, `std_gdi_capture.screenMetrics`, `std_shell.setWallpaper`, `std_pngenc` for tests, `std_gpa`.
-- Produces: `--once` local-image compose/set; screen-sized BMP; watermark; five-resolution native composition gate.
+- Produces: `z98wall --once <image>` local-image compose/set; screen-sized BMP; watermark; five-resolution native composition gate. Task 13 uses deterministic compile-time date/credit strings; Task 14 keeps the explicit `--once <image>` override and adds `--folder`/config.
 - App decode cap: `max_pixels = 2_000_000`; encoded source cap 10,000,000 B; `TooLarge`/source cap -> skip source, keep last wallpaper. Use the same three GPA-backed stage arenas and 24,000,000 B live budget; stage source/decode, compose, and BMP with reset/release so source + screen + BMP do not coexist.
 
-- [ ] **Step 1: Write `compose_test.zig` first.** For 640x480, 800x600, 1024x768, 1280x1024, and 1600x1200, assert exact output BMP width/height, watermark anchor positions, and watermark scale (1x at 640/800; 2x at 1024/1280/1600); no Wine pixels are a byte gate. Add a 1600x1200 stage-budget assertion: decoded + screen + one fit intermediate <=24,000,000 B live.
-- [ ] **Step 2: Write `tier_wall.sh`.** Native compose test PASS; `--once` under Wine writes a screen-sized BMP and calls the SPI/registry path; Wine pixels are evidence only.
+- [ ] **Step 1: Write `compose_test.zig` first.** For 640x480, 800x600, 1024x768, 1280x1024, and 1600x1200, assert exact output BMP width/height, watermark anchor positions, and watermark scale (1x at 640/800; 2x at 1024/1280/1600); no Wine pixels are a byte gate. Add a 1600x1200 stage-budget assertion: decoded + screen + one fit intermediate <=24,000,000 B live. Use in-memory images and the deterministic compile-time date/credit strings.
+- [ ] **Step 2: Write `tier_wall.sh`.** Native compose test PASS; `--once tests/fixtures/wall.png` under Wine writes a screen-sized BMP and calls the SPI/registry path; Wine pixels are evidence only. The tiny 8x8 fixture is committed under the app's own tests; no app-to-app asset copy.
 - [ ] **Step 3: Run RED.** `ZIG=/tmp/p5m3_std/zig1_5_clean OUT=/tmp/p5m3_wall sh examples/z98/z98wall/tests/tier_wall.sh`; expect failure.
-- [ ] **Step 4: Implement composition and wallpaper setting.** Release the source arena after decode; allocate/reset the compose and fit-scratch arenas per image; stream the BMP row buffer; never hold source + screen + BMP simultaneously.
+- [ ] **Step 4: Implement composition and wallpaper setting.** Implement `--once <image>` as the Task 13 local override; release the source arena after decode; allocate/reset the compose and fit-scratch arenas per image; stream the BMP row buffer; never hold source + screen + BMP simultaneously. Use compile-time `DATE`/`CREDIT` strings in `wall.zig`.
 - [ ] **Step 5: Run GREEN.** Same command; expect `TIER_WALL PASS`.
 - [ ] **Step 6: Commit.** `git commit -m "example(p5m3): add z98wall composition"`.
 
