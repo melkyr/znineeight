@@ -1121,3 +1121,72 @@ persistence, idle CPU, capture pixel content, and throughput remain **PENDING**
 on real hardware. Matrix remains 30/30; `z98drop`, `z98res`, and `z98shot` are
 Windows-only non-matrix entries. No push, no seed rotation, and no full stdlib
 rerun in Task 14.
+
+### 9.13 P5-M3 Task 6 — `std_png` host-only PngSuite baseline (2026-12-07)
+
+The PngSuite corpus is not present in the repository. Per the operator-approved
+Step 4 authorization it was downloaded once to `/tmp` and is **never committed**
+(as is the temporary harness).
+
+- Source page: `http://www.schaik.com/pngsuite/` (official PngSuite page)
+- Archive: `http://www.schaik.com/pngsuite/PngSuite-2017jul19.tgz`
+- Version/date: **2017jul19** (Willem van Schaik; README copyright 2011)
+- Archive SHA-256: `0294b244c95a8342c01b00010cf34abdcabc7c6a34fd0fe1bd963917537bfdc8`
+- Archive MD5: `c46287810b2ac63ddff10d454b16dcff`
+- Extracted archive file count: 178 (176 `*.png`, plus README/LICENSE)
+
+Commands used:
+
+```sh
+curl -sSL -o /tmp/PngSuite-2017jul19.tgz \
+  http://www.schaik.com/pngsuite/PngSuite-2017jul19.tgz
+sha256sum /tmp/PngSuite-2017jul19.tgz
+md5sum /tmp/PngSuite-2017jul19.tgz
+rm -rf /tmp/pngsuite_2017jul19 && mkdir -p /tmp/pngsuite_2017jul19
+tar xzf /tmp/PngSuite-2017jul19.tgz -C /tmp/pngsuite_2017jul19
+```
+
+Host harness (`/tmp/pngsuite_harness/main.zig`, not committed): a Z98 program
+with `pub fn main(argc: i32, argv: [*]*const u8)` that calls `os.initArgs`,
+`file.readAll` per argv path, `std_png.decode` into a 32 MiB arena, then prints
+`OK <path> <w>x<h> crc <pixel-crc32>` or `ERR <path> <error>`, and a final
+summary. Built with the seed work compiler and the same host gcc flags as the
+fixture gate:
+
+```sh
+ZIG=/tmp/p5m3_work/zig1_5_clean
+cp sf/src/std*.zig /tmp/p5m3_work/lib/
+cd /tmp/pngsuite_harness && rm -rf out && mkdir out
+"$ZIG" -ffast -o out main.zig
+cd out && for f in *.c; do
+  gcc -m32 -std=c89 -O0 -Wall -Wno-long-long -Wno-pointer-sign \
+      -Wno-implicit-function-declaration -I . -c "$f" -o /dev/null
+done
+sh ./build_target.sh linux ./prog
+```
+
+Selection and run (interlaced `*i*` files and corrupted `x*.png` files are out
+of the non-interlaced decoder profile; 35 interlaced and 14 corrupted files were
+skipped):
+
+```sh
+cd /tmp/pngsuite_2017jul19
+files=(); interlaced=0; invalid=0
+for f in *.png; do
+  b=${f%.png}
+  case "$b" in x*) invalid=$((invalid+1)); continue;; esac
+  if [ "${#b}" -ge 8 ] && [ "${b:3:1}" = "i" ]; then
+    interlaced=$((interlaced+1)); continue
+  fi
+  files+=("$f")
+done
+echo "include=${#files[@]} interlaced_skipped=$interlaced invalid_skipped=$invalid"
+/tmp/pngsuite_harness/out/prog "${files[@]}" \
+  > /tmp/pngsuite_harness/run.txt 2>/tmp/pngsuite_harness/run.err
+tail -1 /tmp/pngsuite_harness/run.txt
+```
+
+Result: `include=127 interlaced_skipped=35 invalid_skipped=14`;
+`summary ok 127 fail 0`. All 127 included PNGs (all valid non-interlaced
+PngSuite files plus the `PngSuite.png` logo) decoded to RGBA8 with no failures.
+The corpus and harness live only under `/tmp` and are not tracked by git.
