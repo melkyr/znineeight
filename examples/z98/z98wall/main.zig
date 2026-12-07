@@ -33,6 +33,7 @@ const std_gif = @import("std_gif.zig");
 const std_tga = @import("std_tga.zig");
 const std_pnm = @import("std_pnm.zig");
 const wall = @import("wall.zig");
+const cache = @import("cache.zig");
 
 const EXIT_OK: i32 = 0;
 const EXIT_FAIL: i32 = 1;
@@ -46,6 +47,7 @@ const COMPOSE_BYTES: usize = 8000000;
 const SCRATCH_FIT_BYTES: usize = 8000000;
 
 const WALL_NAME: []const u8 = "wall.bmp";
+const WALL_INI: []const u8 = "wall.ini";
 const PATH_STORE_BYTES: usize = 4096;
 const PATH_OUT_BYTES: usize = 4200;
 
@@ -61,6 +63,12 @@ const MSG_OOM: []const u8 = "z98wall: out of memory\n";
 const MSG_WRITE: []const u8 = "z98wall: cannot write wall.bmp\n";
 const MSG_SET: []const u8 = "z98wall: cannot set wallpaper\n";
 const MSG_OK: []const u8 = "z98wall: wallpaper set\n";
+const MSG_FETCH: []const u8 =
+    "z98wall: fetch unsupported; keeping last wallpaper\n";
+const MSG_MANIFEST: []const u8 =
+    "z98wall: manifest unreadable; keeping last wallpaper\n";
+const MSG_EMPTY: []const u8 =
+    "z98wall: collection empty; keeping last wallpaper\n";
 
 const DEC_OK: u8 = 0;
 const DEC_TOO_LARGE: u8 = 1;
@@ -70,6 +78,7 @@ const DEC_OOM: u8 = 4;
 
 const Options = struct {
     once_path: []const u8,
+    folder_path: []const u8,
 };
 
 fn eq(a: []const u8, b: []const u8) bool {
@@ -81,12 +90,13 @@ fn writeStr(s: []const u8) void {
 }
 
 fn usage() void {
-    writeStr("usage: z98wall --once <image>\n");
+    writeStr("usage: z98wall [--once <image>] [--folder <dir>]\n");
+    writeStr("  no option: use wall.ini mode (folder/collection/fetch)\n");
     writeStr("  formats: PNG/JPEG/GIF/BMP/TGA/PNM\n");
 }
 
 fn parseArgs() Options {
-    var opt = Options{ .once_path = "" };
+    var opt = Options{ .once_path = "", .folder_path = "" };
     var i: usize = 1;
     while (i < os.argc()) : (i += 1) {
         const a = os.argv(i);
@@ -97,14 +107,17 @@ fn parseArgs() Options {
                 os.exit(EXIT_ARGS);
             }
             opt.once_path = os.argv(i);
+        } else if (eq(a, "--folder")) {
+            i += 1;
+            if (i >= os.argc() or opt.folder_path.len != 0) {
+                usage();
+                os.exit(EXIT_ARGS);
+            }
+            opt.folder_path = os.argv(i);
         } else {
             usage();
             os.exit(EXIT_ARGS);
         }
-    }
-    if (opt.once_path.len == 0) {
-        usage();
-        os.exit(EXIT_ARGS);
     }
     return opt;
 }
@@ -196,28 +209,18 @@ fn buildWallPath(out: []u8) []const u8 {
 // Catch-expression helpers. Z98 lowers a noreturn catch *block* poorly (it
 // emits a fallthrough value of the wrong type), so failures return a
 // never-returned value of the expected type instead, as in z98view.
-fn failOpen() file_mod.File {
-    writeStr(MSG_READ);
-    os.exit(EXIT_OK);
-    return undefined;
-}
-
-fn failSize(f: *file_mod.File) i64 {
-    file_mod.close(f);
-    writeStr(MSG_READ);
-    os.exit(EXIT_OK);
-    return -1;
-}
-
-fn failReadAll(oom: bool, g: *std.gpa.Gpa, ptr: [*]u8) []const u8 {
-    _ = std.gpa.gpaFree(g, ptr);
-    if (oom) {
-        writeStr(MSG_OOM);
-        os.exit(EXIT_FAIL);
-    }
-    writeStr(MSG_READ);
-    os.exit(EXIT_OK);
-    return "";
+fn readSource(g: *std.gpa.Gpa, path: []const u8, arena: *arena_mod.Arena,
+    src_ptr: [*]u8) ?[]const u8 {
+    const src = file_mod.readAll(arena, path) catch |e| {
+        _ = std.gpa.gpaFree(g, src_ptr);
+        if (e == error.OutOfMemory) {
+            writeStr(MSG_OOM);
+            os.exit(EXIT_FAIL);
+        }
+        writeStr(MSG_READ);
+        return null;
+    };
+    return src;
 }
 
 fn failCompose(oom: bool, g: *std.gpa.Gpa, fit_ptr: [*]u8,
@@ -246,43 +249,58 @@ fn failSet() void {
     os.exit(EXIT_FAIL);
 }
 
-pub fn main(argc: i32, argv: [*][*]u8) void {
-    os.initArgs(argc, argv);
-    const opt = parseArgs();
+const IMG_OK: i32 = 0;
+const IMG_SKIP: i32 = 1;
+const IMG_BADCRC: i32 = 2;
 
-    var cfg = std.gpa.gpaConfigTarget64();
-    var g = std.gpa.gpaInit(cfg) catch failGpa();
-
+// Decode one chosen encoded original, compose, stream wall.bmp, and set it.
+// Returns IMG_OK (set), IMG_SKIP (source skipped, keep last wallpaper), or
+// IMG_BADCRC (collection CRC mismatch, caller may rotate to the next slot).
+// Allocation/BMP-write/SPI failures exit non-zero through the helpers above.
+fn runImage(g: *std.gpa.Gpa, path: []const u8, check_crc: bool,
+    want_crc: u32) i32 {
     const sm = screenSize();
 
     // Open and stat the source before allocating the source arena: a file over
     // the 10,000,000 B cap is skipped without being allocated or read.
     var tiny: [1]u8 = undefined;
     var file_arena = arena_mod.init(tiny[0..]);
-    var f = file_mod.open(&file_arena, opt.once_path, file_mod.Mode.Read) catch failOpen();
-    const sz = file_mod.size(&f) catch failSize(&f);
+    var f = file_mod.open(&file_arena, path, file_mod.Mode.Read) catch {
+        writeStr(MSG_READ);
+        return IMG_SKIP;
+    };
+    const sz = file_mod.size(&f) catch {
+        file_mod.close(&f);
+        writeStr(MSG_READ);
+        return IMG_SKIP;
+    };
     file_mod.close(&f);
     if (sz < 0) {
         writeStr(MSG_READ);
-        os.exit(EXIT_OK);
+        return IMG_SKIP;
     }
     const src_len: usize = @intCast(usize, sz);
     if (src_len == 0) {
         writeStr(MSG_UNREADABLE);
-        os.exit(EXIT_OK);
+        return IMG_SKIP;
     }
     if (src_len > SOURCE_CAP) {
         writeStr(MSG_TOO_LARGE);
-        os.exit(EXIT_OK);
+        return IMG_SKIP;
     }
 
-    const src_ptr = allocStage(&g, src_len);
+    const src_ptr = allocStage(g, src_len);
     var source_arena = arena_mod.init(src_ptr[0..src_len]);
-    const src = file_mod.readAll(&source_arena, opt.once_path) catch |e| failReadAll(e == error.OutOfMemory, &g, src_ptr);
+    const src = readSource(g, path, &source_arena, src_ptr) orelse return IMG_SKIP;
+    if (check_crc and !cache.crcMatches(src, want_crc)) {
+        _ = std.gpa.gpaFree(g, src_ptr);
+        writeStr(MSG_UNREADABLE);
+        return IMG_BADCRC;
+    }
 
-    const img_ptr = allocStage(&g, IMAGE_BYTES);
+    const img_ptr = allocStage(g, IMAGE_BYTES);
     var image_arena = arena_mod.init(img_ptr[0..IMAGE_BYTES]);
-    const scratch_ptr = allocStage(&g, SCRATCH_JPEG_BYTES);
+    const scratch_ptr = allocStage(g, SCRATCH_JPEG_BYTES);
     var scratch_arena = arena_mod.init(scratch_ptr[0..SCRATCH_JPEG_BYTES]);
 
     var decoded_img: std_image.Image = undefined;
@@ -290,11 +308,11 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
 
     // Stage boundary: release the encoded source and decode scratch before the
     // compose arena is allocated.
-    _ = std.gpa.gpaFree(&g, src_ptr);
-    _ = std.gpa.gpaFree(&g, scratch_ptr);
+    _ = std.gpa.gpaFree(g, src_ptr);
+    _ = std.gpa.gpaFree(g, scratch_ptr);
 
     if (dec_status != DEC_OK) {
-        _ = std.gpa.gpaFree(&g, img_ptr);
+        _ = std.gpa.gpaFree(g, img_ptr);
         if (dec_status == DEC_OOM) {
             writeStr(MSG_OOM);
             os.exit(EXIT_FAIL);
@@ -306,30 +324,129 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         } else {
             writeStr(MSG_UNREADABLE);
         }
-        os.exit(EXIT_OK);
+        return IMG_SKIP;
     }
 
-    const compose_ptr = allocStage(&g, COMPOSE_BYTES);
+    const compose_ptr = allocStage(g, COMPOSE_BYTES);
     var compose_arena = arena_mod.init(compose_ptr[0..COMPOSE_BYTES]);
-    const fit_scratch_ptr = allocStage(&g, SCRATCH_FIT_BYTES);
+    const fit_scratch_ptr = allocStage(g, SCRATCH_FIT_BYTES);
     var fit_scratch = arena_mod.init(fit_scratch_ptr[0..SCRATCH_FIT_BYTES]);
 
     const composed = wall.compose(sm.width, sm.height, decoded_img,
-        &compose_arena, &fit_scratch) catch |e| failCompose(e == error.OutOfMemory, &g, fit_scratch_ptr, compose_ptr, img_ptr);
-    _ = std.gpa.gpaFree(&g, fit_scratch_ptr);
+        &compose_arena, &fit_scratch) catch |e| failCompose(e == error.OutOfMemory, g, fit_scratch_ptr, compose_ptr, img_ptr);
+    _ = std.gpa.gpaFree(g, fit_scratch_ptr);
 
     var row_buf: [wall.MAX_ROW_BYTES]u8 = undefined;
     var path_arena_store: [1]u8 = undefined;
     var path_arena = arena_mod.init(path_arena_store[0..]);
-    wall.writeBmp(WALL_NAME, composed, row_buf[0..], &path_arena) catch failWrite(&g, compose_ptr, img_ptr);
+    wall.writeBmp(WALL_NAME, composed, row_buf[0..], &path_arena) catch failWrite(g, compose_ptr, img_ptr);
 
     // The BMP is complete and streamed; the screen image can go before SPI.
-    _ = std.gpa.gpaFree(&g, compose_ptr);
-    _ = std.gpa.gpaFree(&g, img_ptr);
+    _ = std.gpa.gpaFree(g, compose_ptr);
+    _ = std.gpa.gpaFree(g, img_ptr);
 
     var abs_buf: [PATH_OUT_BYTES]u8 = undefined;
     const abs_path = buildWallPath(abs_buf[0..]);
     shell.setWallpaper(abs_path) catch failSet();
     writeStr(MSG_OK);
-    os.exit(EXIT_OK);
+    return IMG_OK;
+}
+
+// Folder mode: scan the directory, skip unsupported/unreadable files (each
+// runImage logs the generic reason), and set the first usable image. If none
+// is usable, the last wallpaper stays.
+fn runFolder(g: *std.gpa.Gpa, dir: []const u8) i32 {
+    var store: [65536]u8 = undefined;
+    var ar = arena_mod.init(store[0..]);
+    var d = file_mod.openDir(&ar, dir) catch {
+        writeStr(MSG_READ);
+        return EXIT_OK;
+    };
+    var saw_candidate = false;
+    while (true) {
+        const ent_opt = file_mod.readDir(&ar, &d) catch null;
+        if (ent_opt) |ent| {
+            if (!ent.is_dir and !cache.isDotName(ent.name)) {
+                var pbuf: [cache.MAX_PATH]u8 = undefined;
+                if (cache.join(dir, ent.name, pbuf[0..])) |p| {
+                    saw_candidate = true;
+                    const st = runImage(g, p, false, 0);
+                    if (st == IMG_OK) {
+                        file_mod.closeDir(&d);
+                        return EXIT_OK;
+                    }
+                }
+            }
+        } else {
+            break;
+        }
+    }
+    file_mod.closeDir(&d);
+    if (!saw_candidate) writeStr(MSG_EMPTY);
+    return EXIT_OK;
+}
+
+// Collection mode: load MANIFEST.INI, rotate from `next`, verify the slot file
+// CRC, and try the next slot only on a CRC/missing-file skip. A corrupt or
+// truncated manifest, an empty collection, or an unsupported/unreadable source
+// keeps the last wallpaper.
+fn runCollection(g: *std.gpa.Gpa, dir: []const u8, keep: u32) i32 {
+    var m: cache.Manifest = undefined;
+    if (!cache.loadManifest(dir, keep, &m)) {
+        writeStr(MSG_MANIFEST);
+        return EXIT_OK;
+    }
+    var attempts: u32 = 0;
+    while (attempts < m.keep) : (attempts += 1) {
+        var idx: u32 = 0;
+        if (cache.selectNext(&m)) |i| {
+            idx = i;
+        } else {
+            break;
+        }
+        if (!cache.saveManifest(dir, &m)) {
+            writeStr(MSG_WRITE);
+            return EXIT_FAIL;
+        }
+        var pbuf: [cache.MAX_PATH]u8 = undefined;
+        if (cache.slotPath(dir, cache.slotFile(&m, idx), pbuf[0..])) |p| {
+            const st = runImage(g, p, true, cache.slotCrc(&m, idx));
+            if (st == IMG_OK) return EXIT_OK;
+            if (st == IMG_BADCRC) continue;
+            return EXIT_OK;
+        }
+        writeStr(MSG_MANIFEST);
+        return EXIT_OK;
+    }
+    writeStr(MSG_EMPTY);
+    return EXIT_OK;
+}
+
+pub fn main(argc: i32, argv: [*][*]u8) void {
+    os.initArgs(argc, argv);
+    const opt = parseArgs();
+
+    var cfg: cache.Config = undefined;
+    cache.defaultConfig(&cfg);
+    cache.loadConfig(WALL_INI, &cfg);
+    if (opt.folder_path.len != 0) {
+        cache.setFolder(&cfg, opt.folder_path);
+        cfg.mode = cache.Mode.folder;
+    }
+
+    var gcfg = std.gpa.gpaConfigTarget64();
+    var g = std.gpa.gpaInit(gcfg) catch failGpa();
+
+    if (opt.once_path.len != 0) {
+        _ = runImage(&g, opt.once_path, false, 0);
+        os.exit(EXIT_OK);
+    }
+    if (cfg.mode == cache.Mode.fetch) {
+        writeStr(MSG_FETCH);
+        os.exit(EXIT_OK);
+    }
+    if (cfg.mode == cache.Mode.collection) {
+        os.exit(runCollection(&g, cache.collectionSlice(&cfg), cfg.keep));
+    }
+    os.exit(runFolder(&g, cache.folderSlice(&cfg)));
 }
