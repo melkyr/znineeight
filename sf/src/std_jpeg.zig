@@ -1,10 +1,10 @@
 // std_jpeg.zig — Z98 std lib: baseline JPEG decoder (design §6, §7.5).
 //
-// Contract: `decode(src, arena, max_pixels) JpegError!Image`. Decodes baseline
-// sequential DCT (SOF0; SOF1 accepted) to canonical top-down tightly packed
-// RGBA8 (stride = w*4). Progressive (SOF2) and arithmetic (SOF9 and the other
-// arithmetic/lossless SOF markers) are `Unsupported`; so are non-8-bit sample
-// precision and CMYK/YCCK four-component streams.
+// Contract: `decode(src, arena, scratch, max_pixels) JpegError!Image`. Decodes
+// baseline sequential DCT (SOF0; SOF1 accepted) to canonical top-down tightly
+// packed RGBA8 (stride = w*4). Progressive (SOF2) and arithmetic (SOF9 and the
+// other arithmetic/lossless SOF markers) are `Unsupported`; so are non-8-bit
+// sample precision and CMYK/YCCK four-component streams.
 //
 // Supported colour layouts: grayscale, 4:4:4, 4:2:2, 4:2:0 (and other uniform
 // sampling factors up to 4 where the ratios divide). Huffman decoding uses a
@@ -14,11 +14,13 @@
 // transform using nearest-sample replication; range is clamped to 0..255.
 // DRI restart markers reset the DC predictors; Adobe APP14 transform 0 is RGB
 // and transform 1 is YCbCr. EXIF APP1 orientation 1-8 is parsed from IFD0 tag
-// 0x0112 and applied with std_image.rotate90/flipH/flipV.
+// 0x0112 and applied while writing the final image, preserving the existing
+// dihedral map and pixel values without a second full RGBA image.
 //
-// `w*h > max_pixels` is `TooLarge` before any plane allocation. All storage is
-// allocated from the caller's arena; there is no hidden heap. Pixel arithmetic
-// is i64 inside the IDCT, so `-fsafe` cannot trap on u8 overflow.
+// Component planes and MCU/row buffers are allocated from the caller-owned
+// `scratch`; only the final RGBA8 image comes from `arena`. `w*h > max_pixels`
+// is `TooLarge` before any plane allocation. There is no hidden heap. Pixel
+// arithmetic is i64 inside the IDCT, so `-fsafe` cannot trap on u8 overflow.
 
 const std = @import("std");
 const std_image = @import("std_image.zig");
@@ -83,6 +85,7 @@ const Decoder = struct {
     src: []const u8,
     pos: usize,
     arena: *Arena,
+    scratch: *Arena,
     max_pixels: i32,
     w: i32,
     h: i32,
@@ -494,7 +497,7 @@ fn allocPlanes(d: *Decoder) JpegError!void {
         const ph: i64 = by * 8;
         if (pw <= 0 or ph <= 0) return error.BadHeader;
         const bytes: usize = @intCast(usize, pw * ph);
-        const raw = std.arena.alloc(d.arena, bytes) catch return error.OutOfMemory;
+        const raw = std.arena.alloc(d.scratch, bytes) catch return error.OutOfMemory;
         comp.plane = raw[0..bytes];
         var z: usize = 0;
         while (z < bytes) : (z += 1) comp.plane[z] = 0;
@@ -806,95 +809,88 @@ fn compSample(comp: *Comp, x: i32, y: i32, max_h: i32, max_v: i32) u8 {
 fn buildImage(d: *Decoder) JpegError!Image {
     const w = d.w;
     const h = d.h;
-    const stride: usize = @intCast(usize, @intCast(i64, w) * 4);
-    const bytes: usize = @intCast(usize, @intCast(i64, w) * @intCast(i64, h) * 4);
+    const o = d.orientation;
+    const swap: bool = (o == 5 or o == 6 or o == 7 or o == 8);
+    const ow: i32 = if (swap) h else w;
+    const oh: i32 = if (swap) w else h;
+    const stride: usize = @intCast(usize, @intCast(i64, ow) * 4);
+    const bytes: usize = @intCast(usize, @intCast(i64, ow) * @intCast(i64, oh) * 4);
     const raw = std.arena.alloc(d.arena, bytes) catch return error.OutOfMemory;
     const out = raw[0..bytes];
 
     const rgb_mode = (d.adobe == 0 and d.ncomp == 3);
     var y: i32 = 0;
-    while (y < h) : (y += 1) {
+    while (y < oh) : (y += 1) {
         var x: i32 = 0;
-        while (x < w) : (x += 1) {
-            const o: usize = @intCast(usize,
+        while (x < ow) : (x += 1) {
+            var sx: i32 = x;
+            var sy: i32 = y;
+            if (o == 2) {
+                sx = w - 1 - x;
+            } else if (o == 3) {
+                sx = w - 1 - x;
+                sy = h - 1 - y;
+            } else if (o == 4) {
+                sy = h - 1 - y;
+            } else if (o == 5) {
+                sx = y;
+                sy = x;
+            } else if (o == 6) {
+                sx = y;
+                sy = h - 1 - x;
+            } else if (o == 7) {
+                sx = w - 1 - y;
+                sy = h - 1 - x;
+            } else if (o == 8) {
+                sx = w - 1 - y;
+                sy = x;
+            }
+            const off: usize = @intCast(usize,
                 @intCast(i64, y) * @intCast(i64, stride) + @intCast(i64, x) * 4);
             if (d.ncomp == 1) {
-                const g = compSample(&d.comps[0], x, y, d.max_h, d.max_v);
-                out[o] = g;
-                out[o + 1] = g;
-                out[o + 2] = g;
+                const g = compSample(&d.comps[0], sx, sy, d.max_h, d.max_v);
+                out[off] = g;
+                out[off + 1] = g;
+                out[off + 2] = g;
             } else if (rgb_mode) {
-                out[o] = compSample(&d.comps[0], x, y, d.max_h, d.max_v);
-                out[o + 1] = compSample(&d.comps[1], x, y, d.max_h, d.max_v);
-                out[o + 2] = compSample(&d.comps[2], x, y, d.max_h, d.max_v);
+                out[off] = compSample(&d.comps[0], sx, sy, d.max_h, d.max_v);
+                out[off + 1] = compSample(&d.comps[1], sx, sy, d.max_h, d.max_v);
+                out[off + 2] = compSample(&d.comps[2], sx, sy, d.max_h, d.max_v);
             } else {
-                const yy: i32 = @intCast(i32, compSample(&d.comps[0], x, y, d.max_h, d.max_v));
-                const cb: i32 = @intCast(i32, compSample(&d.comps[1], x, y, d.max_h, d.max_v)) - 128;
-                const cr: i32 = @intCast(i32, compSample(&d.comps[2], x, y, d.max_h, d.max_v)) - 128;
+                const yy: i32 = @intCast(i32, compSample(&d.comps[0], sx, sy, d.max_h, d.max_v));
+                const cb: i32 = @intCast(i32, compSample(&d.comps[1], sx, sy, d.max_h, d.max_v)) - 128;
+                const cr: i32 = @intCast(i32, compSample(&d.comps[2], sx, sy, d.max_h, d.max_v)) - 128;
                 const yfix: i64 = (@intCast(i64, yy) << 20) + (1 << 19);
                 const r = (yfix + @intCast(i64, cr) * 1470208) >> 20;
                 const g = (yfix - @intCast(i64, cr) * 748800
                     - @intCast(i64, cb) * 360960) >> 20;
                 const b = (yfix + @intCast(i64, cb) * 1858048) >> 20;
-                out[o] = clamp8(r);
-                out[o + 1] = clamp8(g);
-                out[o + 2] = clamp8(b);
+                out[off] = clamp8(r);
+                out[off + 1] = clamp8(g);
+                out[off + 2] = clamp8(b);
             }
-            out[o + 3] = 255;
+            out[off + 3] = 255;
         }
     }
     return Image{
-        .w = w,
-        .h = h,
+        .w = ow,
+        .h = oh,
         .stride = stride,
         .pixels = out,
         .fmt = std_image.RGBA8,
     };
 }
 
-fn applyOrientation(d: *Decoder, img: Image) JpegError!Image {
-    const o = d.orientation;
-    if (o <= 1 or o > 8) return img;
-    if (o == 2) {
-        const a = std_image.flipH(img, d.arena) catch return error.OutOfMemory;
-        return a;
-    }
-    if (o == 3) {
-        const a = std_image.flipH(img, d.arena) catch return error.OutOfMemory;
-        const b = std_image.flipV(a, d.arena) catch return error.OutOfMemory;
-        return b;
-    }
-    if (o == 4) {
-        const a = std_image.flipV(img, d.arena) catch return error.OutOfMemory;
-        return a;
-    }
-    if (o == 5) {
-        const a = std_image.rotate90(img, 0, d.arena) catch return error.OutOfMemory;
-        const b = std_image.flipH(a, d.arena) catch return error.OutOfMemory;
-        return b;
-    }
-    if (o == 6) {
-        const a = std_image.rotate90(img, 0, d.arena) catch return error.OutOfMemory;
-        return a;
-    }
-    if (o == 7) {
-        const a = std_image.rotate90(img, 1, d.arena) catch return error.OutOfMemory;
-        const b = std_image.flipH(a, d.arena) catch return error.OutOfMemory;
-        return b;
-    }
-    const a = std_image.rotate90(img, 1, d.arena) catch return error.OutOfMemory;
-    return a;
-}
-
 // --- top level ---------------------------------------------------------------
 
-pub fn decode(src: []const u8, arena: *Arena, max_pixels: i32) JpegError!Image {
+pub fn decode(src: []const u8, arena: *Arena, scratch: *Arena, max_pixels: i32) JpegError!Image {
     if (src.len < 2 or src[0] != 0xFF or src[1] != 0xD8) return error.BadHeader;
 
     var d: Decoder = undefined;
     d.src = src;
     d.pos = 2;
     d.arena = arena;
+    d.scratch = scratch;
     d.max_pixels = max_pixels;
     d.w = 0;
     d.h = 0;
@@ -979,6 +975,5 @@ pub fn decode(src: []const u8, arena: *Arena, max_pixels: i32) JpegError!Image {
     while (ci < @intCast(usize, d.ncomp)) : (ci += 1) {
         if (!d.comps[ci].covered) return error.BadHeader;
     }
-    const img = try buildImage(&d);
-    return applyOrientation(&d, img);
+    return buildImage(&d);
 }

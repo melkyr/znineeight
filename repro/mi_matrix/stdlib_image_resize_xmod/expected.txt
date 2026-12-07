@@ -27,4 +27,5 @@ sniff unknown unknown
 sniff ok
 cap 4000000 accept
 cap 4000001 TooLarge
+fit 1600x1200 budget ok
 resize ok

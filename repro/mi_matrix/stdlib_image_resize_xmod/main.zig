@@ -155,10 +155,15 @@ fn rejectCap(src: image.Image, ar: *std.arena.Arena) void {
 }
 
 var g_big: [16100000]u8 = undefined;
+var g_fit_src: [7680000]u8 = undefined;
+var g_fit_out: [3145728]u8 = undefined;
+var g_fit_scratch: [12000000]u8 = undefined;
 
 pub fn main() void {
     var backing: [262144]u8 = undefined;
     var ar = std.arena.init(backing[0..]);
+    var fit_backing: [65536]u8 = undefined;
+    var fit_scratch = std.arena.init(fit_backing[0..]);
 
     // --- box 4x4 -> 2x2 (horizontal pass then vertical pass, floor each) ---
     var box_px: [64]u8 = undefined;
@@ -185,7 +190,7 @@ pub fn main() void {
     var fit_src = image.Image{ .w = 2, .h = 2, .stride = 8, .pixels = fit_px[0..], .fmt = image.RGBA8 };
     var fit_r = [_]u8{ 10, 10, 10, 10 };
     setAll(fit_src, fit_r[0..], 20, 30, 255);
-    const fit_got = image.fitCrop(fit_src, 6, 3, image.FIT, &ar) catch @panic("fit");
+    const fit_got = image.fitCrop(fit_src, 6, 3, image.FIT, &ar, &fit_scratch) catch @panic("fit");
     var fy: i32 = 0;
     while (fy < 3) : (fy += 1) {
         ckPixel(fit_got, 0, fy, 0, 0, 0, 255, "fit left bar");
@@ -196,6 +201,7 @@ pub fn main() void {
         ckPixel(fit_got, 5, fy, 0, 0, 0, 255, "fit right bar2");
     }
     dump("fit 2x2->6x3", fit_got);
+    std.arena.reset(&fit_scratch);
 
     // --- FILL 5x4 -> 2x4: scaled stays 5x4, crop origin floor(3/2)=1 ---
     var fill_px: [80]u8 = undefined;
@@ -207,18 +213,21 @@ pub fn main() void {
         15, 16, 17, 18, 19,
     };
     setAll(fill_src, fill_r[0..], 100, 200, 255);
-    const fill_got = image.fitCrop(fill_src, 2, 4, image.FILL, &ar) catch @panic("fill");
+    const fill_got = image.fitCrop(fill_src, 2, 4, image.FILL, &ar, &fit_scratch) catch @panic("fill");
     var fill_want = [_]u8{ 1, 2, 6, 7, 11, 12, 16, 17 };
     expectMono(fill_got, fill_want[0..], 100, 200, 255, "fill pixels");
     dump("fill 5x4->2x4", fill_got);
+    std.arena.reset(&fit_scratch);
 
     // --- STRETCH down (box) and up (bilinear) ---
-    const sd_got = image.fitCrop(box_src, 2, 2, image.STRETCH, &ar) catch @panic("stretch down");
+    const sd_got = image.fitCrop(box_src, 2, 2, image.STRETCH, &ar, &fit_scratch) catch @panic("stretch down");
     expectMono(sd_got, box_want[0..], 100, 200, 255, "stretch down pixels");
     dump("stretchdown 4x4->2x2", sd_got);
-    const su_got = image.fitCrop(bil_src, 4, 4, image.STRETCH, &ar) catch @panic("stretch up");
+    std.arena.reset(&fit_scratch);
+    const su_got = image.fitCrop(bil_src, 4, 4, image.STRETCH, &ar, &fit_scratch) catch @panic("stretch up");
     expectMono(su_got, bil_want[0..], 100, 200, 255, "stretch up pixels");
     dump("stretchup 2x2->4x4", su_got);
+    std.arena.reset(&fit_scratch);
 
     // --- rotate90 both directions + flipH/flipV on a 3x2 image ---
     var rot_px: [24]u8 = undefined;
@@ -301,6 +310,84 @@ pub fn main() void {
     acceptCap(one, &big_ar);
     std.arena.reset(&big_ar);
     rejectCap(one, &big_ar);
+
+    // --- 1600x1200 FIT budget: final in output arena, <=8 MB fit scratch ---
+    {
+        const fit_w: i32 = 1600;
+        const fit_h: i32 = 1200;
+        var fsrc = image.Image{
+            .w = fit_w,
+            .h = fit_h,
+            .stride = @intCast(usize, fit_w * 4),
+            .pixels = g_fit_src[0..],
+            .fmt = image.RGBA8,
+        };
+        var sy: i32 = 0;
+        while (sy < fit_h) : (sy += 1) {
+            var sx: i32 = 0;
+            while (sx < fit_w) : (sx += 1) {
+                var r: u8 = 10;
+                var g: u8 = 20;
+                var b: u8 = 30;
+                if (sy >= 600) {
+                    r = 70;
+                    g = 80;
+                    b = 90;
+                }
+                if (sx >= 800) {
+                    if (sy >= 600) {
+                        r = 100;
+                        g = 110;
+                        b = 120;
+                    } else {
+                        r = 40;
+                        g = 50;
+                        b = 60;
+                    }
+                }
+                setPixel(fsrc, sx, sy, r, g, b, 255);
+            }
+        }
+        var out_ar = std.arena.init(g_fit_out[0..]);
+        var scratch_ar = std.arena.init(g_fit_scratch[0..]);
+        const fout = image.fitCrop(fsrc, 1024, 768, image.FIT, &out_ar, &scratch_ar) catch @panic("fit budget");
+        ck(fout.w == 1024 and fout.h == 768, "fit budget dims");
+        ck(scratch_ar.used > 0, "fit budget scratch used");
+        ck(scratch_ar.used <= 8000000, "fit budget scratch bound");
+        const out_base: usize = @ptrToInt(out_ar.data);
+        const out_ptr: usize = @ptrToInt(fout.pixels.ptr);
+        ck(out_ptr >= out_base and out_ptr < out_base + out_ar.capacity, "fit budget output arena");
+        ck(out_ar.used == @intCast(usize, 1024 * 768 * 4), "fit budget only final");
+        var oy: i32 = 0;
+        while (oy < 768) : (oy += 1) {
+            var ox: i32 = 0;
+            while (ox < 1024) : (ox += 1) {
+                var r: u8 = 10;
+                var g: u8 = 20;
+                var b: u8 = 30;
+                if (oy >= 384) {
+                    r = 70;
+                    g = 80;
+                    b = 90;
+                }
+                if (ox >= 512) {
+                    if (oy >= 384) {
+                        r = 100;
+                        g = 110;
+                        b = 120;
+                    } else {
+                        r = 40;
+                        g = 50;
+                        b = 60;
+                    }
+                }
+                ckPixel(fout, ox, oy, r, g, b, 255, "fit budget pixel");
+            }
+        }
+        std.arena.reset(&scratch_ar);
+        ck(scratch_ar.used == 0, "fit budget scratch reset");
+        std.io.write("fit 1600x1200 budget ok\n");
+    }
 
     std.io.write("resize ok\n");
 }

@@ -19,6 +19,7 @@ const image = @import("std_image.zig");
 
 var g_buf: [1024]u8 = undefined;
 var g_backing: [1048576]u8 = undefined;
+var g_scratch: [1048576]u8 = undefined;
 
 fn ck(cond: bool, what: []const u8) void {
     if (!cond) @panic(what);
@@ -50,8 +51,8 @@ fn errorName(e: jpeg.JpegError) []const u8 {
 }
 
 fn expectError(label: []const u8, src: []const u8, ar: *std.arena.Arena,
-    want: jpeg.JpegError) void {
-    const im = jpeg.decode(src, ar, image.max_pixels) catch |e| {
+    scratch: *std.arena.Arena, want: jpeg.JpegError) void {
+    const im = jpeg.decode(src, ar, scratch, image.max_pixels) catch |e| {
         ck(e == want, label);
         std.io.write(label);
         std.io.write(" ");
@@ -244,41 +245,48 @@ fn buildIncomplete(w: *W) void {
 
 pub fn main() void {
     var ar = std.arena.init(g_backing[0..]);
+    var scratch = std.arena.init(g_scratch[0..]);
     var w = W{ .out = g_buf[0..], .pos = 0 };
 
     buildSof(&w, 0xC2, 8);
-    expectError("progressive", g_buf[0..w.pos], &ar, error.Unsupported);
+    expectError("progressive", g_buf[0..w.pos], &ar, &scratch, error.Unsupported);
     std.arena.reset(&ar);
+    std.arena.reset(&scratch);
 
     w.pos = 0;
     buildSof(&w, 0xC9, 8);
-    expectError("arithmetic", g_buf[0..w.pos], &ar, error.Unsupported);
+    expectError("arithmetic", g_buf[0..w.pos], &ar, &scratch, error.Unsupported);
     std.arena.reset(&ar);
+    std.arena.reset(&scratch);
 
     w.pos = 0;
     buildSof(&w, 0xC0, 12);
-    expectError("precision 12", g_buf[0..w.pos], &ar, error.Unsupported);
+    expectError("precision 12", g_buf[0..w.pos], &ar, &scratch, error.Unsupported);
     std.arena.reset(&ar);
+    std.arena.reset(&scratch);
 
     w.pos = 0;
     buildValid(&w);
     const full = w.pos;
-    expectError("truncated scan", g_buf[0 .. full - 3], &ar, error.BadHuffman);
+    expectError("truncated scan", g_buf[0 .. full - 3], &ar, &scratch, error.BadHuffman);
     std.arena.reset(&ar);
+    std.arena.reset(&scratch);
 
     w.pos = 0;
     buildValid(&w);
-    expectError("truncated header", g_buf[0..10], &ar, error.BadHeader);
+    expectError("truncated header", g_buf[0..10], &ar, &scratch, error.BadHeader);
     std.arena.reset(&ar);
+    std.arena.reset(&scratch);
 
     w.pos = 0;
     buildBadDht(&w);
-    expectError("oversubscribed huffman", g_buf[0..w.pos], &ar, error.BadHuffman);
+    expectError("oversubscribed huffman", g_buf[0..w.pos], &ar, &scratch, error.BadHuffman);
     std.arena.reset(&ar);
+    std.arena.reset(&scratch);
 
     w.pos = 0;
     buildIncomplete(&w);
-    expectError("incomplete components", g_buf[0..w.pos], &ar, error.BadHeader);
+    expectError("incomplete components", g_buf[0..w.pos], &ar, &scratch, error.BadHeader);
 
     std.io.write("jpeg reject ok\n");
 }

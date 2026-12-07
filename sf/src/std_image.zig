@@ -3,10 +3,12 @@
 // sniffing (design §6, §7.8).
 //
 // Contract: images are top-down, tightly packed RGBA8 (stride = w*4 for
-// decoders). Every resize/fit/rotate/flip allocates only from the caller's
-// arena; the 4,000,000-pixel cap rejects larger results with TooLarge before
-// allocating. Pixel arithmetic is i32/i64 (no u8 overflow traps). `std_image`
-// imports no codec module.
+// decoders). Every resize/fit/rotate/flip allocates only from caller-owned
+// arenas; the 4,000,000-pixel cap rejects larger results with TooLarge before
+// allocating. `fitCrop` writes its final image to `arena` and keeps at most one
+// full-size horizontal intermediate in `scratch`, so boxH + boxV + output are
+// never live together. Pixel arithmetic is i32/i64 (no u8 overflow traps).
+// `std_image` imports no codec module.
 //
 // Resize conventions (operator-approved):
 //   * boxDownscale: horizontal then vertical, per-pass integer average (floor),
@@ -14,7 +16,8 @@
 //   * bilinearUpscale: src=(out+0.5)*src_n/dst_n-0.5, clamped to the source,
 //     16.16 fixed point with >>16 truncation.
 //   * fitCrop modes FIT=0 (opaque-black letterbox), FILL=1 (centered crop with
-//     floor origin), STRETCH=2 (box when both axes shrink, else bilinear).
+//     floor origin), STRETCH=2 (box when both axes shrink, else bilinear);
+//     final output in `arena`, one horizontal intermediate in `scratch`.
 //   * rotate90 dir 0 = clockwise, dir 1 = counter-clockwise.
 //
 // The 8x16 font table at the bottom is copied from the verified public-domain
@@ -252,12 +255,6 @@ pub fn bilinearUpscale(src: Image, dw: i32, dh: i32, arena: *std.arena.Arena) Im
 
 // --- fit / fill / stretch ---
 
-fn resizeFitAspect(src: Image, nw: i32, nh: i32, arena: *std.arena.Arena) ImageError!Image {
-    if (nw == src.w and nh == src.h) return copyImage(src, arena);
-    if (nw <= src.w and nh <= src.h) return boxDownscale(src, nw, nh, arena);
-    return bilinearUpscale(src, nw, nh, arena);
-}
-
 fn fillBlack(out: Image) void {
     var i: usize = 0;
     while (i < out.pixels.len) : (i += 4) {
@@ -268,25 +265,107 @@ fn fillBlack(out: Image) void {
     }
 }
 
-fn blitCopy(dst: Image, src: Image, ox: i32, oy: i32) void {
+fn copyInto(src: Image, crop_x: i32, crop_y: i32, out_w: i32, out_h: i32,
+    dst: Image, ox: i32, oy: i32) void {
     var y: i32 = 0;
-    while (y < src.h) : (y += 1) {
+    while (y < out_h) : (y += 1) {
         var x: i32 = 0;
-        while (x < src.w) : (x += 1) {
-            const dx = ox + x;
-            const dy = oy + y;
-            if (dx < 0 or dx >= dst.w or dy < 0 or dy >= dst.h) continue;
-            const so = pixOff(src, x, y);
-            const dst_off = pixOff(dst, dx, dy);
-            dst.pixels[dst_off] = src.pixels[so];
-            dst.pixels[dst_off + 1] = src.pixels[so + 1];
-            dst.pixels[dst_off + 2] = src.pixels[so + 2];
-            dst.pixels[dst_off + 3] = src.pixels[so + 3];
+        while (x < out_w) : (x += 1) {
+            const so = pixOff(src, crop_x + x, crop_y + y);
+            const oo = pixOff(dst, ox + x, oy + y);
+            dst.pixels[oo] = src.pixels[so];
+            dst.pixels[oo + 1] = src.pixels[so + 1];
+            dst.pixels[oo + 2] = src.pixels[so + 2];
+            dst.pixels[oo + 3] = src.pixels[so + 3];
         }
     }
 }
 
-pub fn fitCrop(src: Image, dw: i32, dh: i32, mode: u8, arena: *std.arena.Arena) ImageError!Image {
+fn boxVInto(src: Image, scaled_h: i32, crop_x: i32, crop_y: i32,
+    dst: Image, ox: i32, oy: i32, out_w: i32, out_h: i32) ImageError!void {
+    var r: i32 = 0;
+    while (r < out_h) : (r += 1) {
+        const sy: i64 = @intCast(i64, crop_y) + @intCast(i64, r);
+        const y0: i64 = (sy * @intCast(i64, src.h)) / @intCast(i64, scaled_h);
+        const y1: i64 = ((sy + 1) * @intCast(i64, src.h)) / @intCast(i64, scaled_h);
+        const cnt: i64 = y1 - y0;
+        if (cnt <= 0) return error.InvalidSize;
+        var c: i32 = 0;
+        while (c < out_w) : (c += 1) {
+            const sx: i64 = @intCast(i64, crop_x) + @intCast(i64, c);
+            var sr: i64 = 0;
+            var sg: i64 = 0;
+            var sb: i64 = 0;
+            var sa: i64 = 0;
+            var yy: i64 = y0;
+            while (yy < y1) : (yy += 1) {
+                const off: usize = @intCast(usize,
+                    yy * @intCast(i64, src.stride) + sx * 4);
+                sr += @intCast(i64, src.pixels[off]);
+                sg += @intCast(i64, src.pixels[off + 1]);
+                sb += @intCast(i64, src.pixels[off + 2]);
+                sa += @intCast(i64, src.pixels[off + 3]);
+            }
+            const oo = pixOff(dst, ox + c, oy + r);
+            dst.pixels[oo] = @intCast(u8, sr / cnt);
+            dst.pixels[oo + 1] = @intCast(u8, sg / cnt);
+            dst.pixels[oo + 2] = @intCast(u8, sb / cnt);
+            dst.pixels[oo + 3] = @intCast(u8, sa / cnt);
+        }
+    }
+}
+
+fn bilinearVInto(src: Image, scaled_h: i32, crop_x: i32, crop_y: i32,
+    dst: Image, ox: i32, oy: i32, out_w: i32, out_h: i32) void {
+    var r: i32 = 0;
+    while (r < out_h) : (r += 1) {
+        const sy: i32 = crop_y + r;
+        const cf = clampCoord(coordFixed(sy, src.h, scaled_h), src.h);
+        const y0: i32 = @intCast(i32, cf >> 16);
+        var y1: i32 = y0 + 1;
+        if (y1 >= src.h) y1 = src.h - 1;
+        const fy: i64 = cf & 65535;
+        const inv: i64 = 65536 - fy;
+        var c: i32 = 0;
+        while (c < out_w) : (c += 1) {
+            const sx: i32 = crop_x + c;
+            const o0 = pixOff(src, sx, y0);
+            const o1 = pixOff(src, sx, y1);
+            const oo = pixOff(dst, ox + c, oy + r);
+            var k: usize = 0;
+            while (k < 4) : (k += 1) {
+                const a: i64 = @intCast(i64, src.pixels[o0 + k]);
+                const b: i64 = @intCast(i64, src.pixels[o1 + k]);
+                dst.pixels[oo + k] = @intCast(u8, (a * inv + b * fy) >> 16);
+            }
+        }
+    }
+}
+
+fn scaleInto(src: Image, nw: i32, nh: i32,
+    crop_x: i32, crop_y: i32, out_w: i32, out_h: i32,
+    dst: Image, ox: i32, oy: i32,
+    scratch: *std.arena.Arena) ImageError!void {
+    if (nw == src.w and nh == src.h) {
+        copyInto(src, crop_x, crop_y, out_w, out_h, dst, ox, oy);
+        return;
+    }
+    const use_box: bool = (nw <= src.w and nh <= src.h);
+    var h: Image = undefined;
+    if (use_box) {
+        h = try boxH(src, nw, scratch);
+    } else {
+        h = try bilinearH(src, nw, scratch);
+    }
+    if (use_box) {
+        try boxVInto(h, nh, crop_x, crop_y, dst, ox, oy, out_w, out_h);
+    } else {
+        bilinearVInto(h, nh, crop_x, crop_y, dst, ox, oy, out_w, out_h);
+    }
+}
+
+pub fn fitCrop(src: Image, dw: i32, dh: i32, mode: u8, arena: *std.arena.Arena,
+    scratch: *std.arena.Arena) ImageError!Image {
     try checkImage(src);
     try checkDims(dw, dh);
     const lhs: i64 = @intCast(i64, src.w) * @intCast(i64, dh);
@@ -304,10 +383,11 @@ pub fn fitCrop(src: Image, dw: i32, dh: i32, mode: u8, arena: *std.arena.Arena) 
         }
         if (nw < 1) nw = 1;
         if (nh < 1) nh = 1;
-        const scaled = try resizeFitAspect(src, nw, nh, arena);
         const out = try allocImage(dw, dh, arena);
         fillBlack(out);
-        blitCopy(out, scaled, (dw - nw) / 2, (dh - nh) / 2);
+        const ox: i32 = (dw - nw) / 2;
+        const oy: i32 = (dh - nh) / 2;
+        try scaleInto(src, nw, nh, 0, 0, nw, nh, out, ox, oy, scratch);
         return out;
     }
 
@@ -323,28 +403,17 @@ pub fn fitCrop(src: Image, dw: i32, dh: i32, mode: u8, arena: *std.arena.Arena) 
         }
         if (nw < dw) nw = dw;
         if (nh < dh) nh = dh;
-        const scaled = try resizeFitAspect(src, nw, nh, arena);
         const ox: i32 = (nw - dw) / 2;
         const oy: i32 = (nh - dh) / 2;
         const out = try allocImage(dw, dh, arena);
-        var y: i32 = 0;
-        while (y < dh) : (y += 1) {
-            var x: i32 = 0;
-            while (x < dw) : (x += 1) {
-                const so = pixOff(scaled, ox + x, oy + y);
-                const oo = pixOff(out, x, y);
-                out.pixels[oo] = scaled.pixels[so];
-                out.pixels[oo + 1] = scaled.pixels[so + 1];
-                out.pixels[oo + 2] = scaled.pixels[so + 2];
-                out.pixels[oo + 3] = scaled.pixels[so + 3];
-            }
-        }
+        try scaleInto(src, nw, nh, ox, oy, dw, dh, out, 0, 0, scratch);
         return out;
     }
 
     if (mode == STRETCH) {
-        if (dw <= src.w and dh <= src.h) return boxDownscale(src, dw, dh, arena);
-        return bilinearUpscale(src, dw, dh, arena);
+        const out = try allocImage(dw, dh, arena);
+        try scaleInto(src, dw, dh, 0, 0, dw, dh, out, 0, 0, scratch);
+        return out;
     }
 
     return error.InvalidSize;

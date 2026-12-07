@@ -1,10 +1,12 @@
 // stdlib_jpeg_decode_xmod — STDLIB std_jpeg (M3 spec §7.5) decoder GREEN fixture.
 //
-// Contract: `decode(src, arena, max_pixels)` decodes baseline sequential
-// SOF0/SOF1 JPEG (grayscale, 4:4:4, 4:2:2, 4:2:0) to canonical top-down
-// tightly packed RGBA8 (stride = w*4), honours DRI restart markers, Adobe
-// APP14 transform 0 (RGB) / 1 (YCbCr), and EXIF APP1 orientation 1-8 applied
-// with std_image.rotate90/flipH/flipV. The 4,000,000-pixel cap is exact.
+// Contract: `decode(src, arena, scratch, max_pixels)` decodes baseline
+// sequential SOF0/SOF1 JPEG (grayscale, 4:4:4, 4:2:2, 4:2:0) to canonical
+// top-down tightly packed RGBA8 (stride = w*4), honours DRI restart markers,
+// Adobe APP14 transform 0 (RGB) / 1 (YCbCr), and EXIF APP1 orientation 1-8
+// applied while writing the final image. Component planes/MCU buffers live in
+// `scratch`; only the final RGBA8 is allocated from `arena`. The
+// 4,000,000-pixel cap is exact.
 //
 // Every JPEG is generated in-fixture by a tiny baseline encoder: a single DQT
 // (all 8), a custom DC Huffman table (12 categories, 4-bit codes) and a
@@ -25,6 +27,7 @@ var g_buf: [8192]u8 = undefined;
 var g_small: [1048576]u8 = undefined;
 var g_cap_src: [80000]u8 = undefined;
 var g_cap_arena: [24000000]u8 = undefined;
+var g_scratch: [8388608]u8 = undefined;
 
 fn ck(cond: bool, what: []const u8) void {
     if (!cond) @panic(what);
@@ -100,8 +103,8 @@ fn errorName(e: jpeg.JpegError) []const u8 {
 }
 
 fn expectError(label: []const u8, src: []const u8, ar: *std.arena.Arena,
-    want: jpeg.JpegError) void {
-    const im = jpeg.decode(src, ar, MAX_PIXELS) catch |e| {
+    scratch: *std.arena.Arena, want: jpeg.JpegError) void {
+    const im = jpeg.decode(src, ar, scratch, MAX_PIXELS) catch |e| {
         ck(e == want, label);
         std.io.write(label);
         std.io.write(" ");
@@ -505,22 +508,25 @@ fn buildGrayRestart(out: []u8, w: i32, h: i32, vals: []const i32,
 
 pub fn main() void {
     var ar = std.arena.init(g_small[0..]);
+    var scratch = std.arena.init(g_scratch[0..]);
 
     // grayscale 8x8
     const gray8_vals = [_]i32{100};
     var n = buildGray(g_buf[0..], 8, 8, gray8_vals[0..], 1);
-    const im_gray = jpeg.decode(g_buf[0..n], &ar, MAX_PIXELS) catch @panic("gray8");
+    const im_gray = jpeg.decode(g_buf[0..n], &ar, &scratch, MAX_PIXELS) catch @panic("gray8");
     ckFlat("gray8", im_gray, 8, 8, 100);
     dump("gray8", im_gray);
     std.arena.reset(&ar);
+    std.arena.reset(&scratch);
 
     // grayscale 16x8 with a nonzero DC difference
     const gray_diff_vals = [_]i32{ 40, 200 };
     n = buildGray(g_buf[0..], 16, 8, gray_diff_vals[0..], 1);
-    const im_diff = jpeg.decode(g_buf[0..n], &ar, MAX_PIXELS) catch @panic("gray diff");
+    const im_diff = jpeg.decode(g_buf[0..n], &ar, &scratch, MAX_PIXELS) catch @panic("gray diff");
     ckHalves("gray diff", im_diff, 40, 200);
     dump("gray diff", im_diff);
     std.arena.reset(&ar);
+    std.arena.reset(&scratch);
 
     // 8x8 grayscale with one AC coefficient at zigzag k=1 (DC=0, AC=8):
     // exercises AC Huffman decode, AC dequant folding and the full IDCT.
@@ -531,12 +537,13 @@ pub fn main() void {
         encHeaders(&e, 8, 8, 1, hs[0..], vs[0..], -1, 1, 0);
         encBlockAc(&e, 0, 0, 8);
         encEnd(&e);
-        const im_ac = jpeg.decode(g_buf[0..e.pos], &ar, MAX_PIXELS) catch @panic("ac coeff");
+        const im_ac = jpeg.decode(g_buf[0..e.pos], &ar, &scratch, MAX_PIXELS) catch @panic("ac coeff");
         ck(im_ac.w == 8 and im_ac.h == 8, "ac coeff dims");
         ck(!(im_ac.pixels[0] == 128 and im_ac.pixels[4] == 128
             and im_ac.pixels[8] == 128 and im_ac.pixels[12] == 128), "ac coeff varies");
         dump("ac coeff", im_ac);
         std.arena.reset(&ar);
+        std.arena.reset(&scratch);
     }
 
     // 4:4:4 RGB via Adobe APP14 transform 0
@@ -555,8 +562,13 @@ pub fn main() void {
             encBlock(&e, 2, bv[q] - 128);
         }
         encEnd(&e);
-        const im_rgb = jpeg.decode(g_buf[0..e.pos], &ar, MAX_PIXELS) catch @panic("444 rgb");
+        const im_rgb = jpeg.decode(g_buf[0..e.pos], &ar, &scratch, MAX_PIXELS) catch @panic("444 rgb");
         ck(im_rgb.w == 16 and im_rgb.h == 16, "444 rgb dims");
+        const ar_base: usize = @ptrToInt(ar.data);
+        const rgb_ptr: usize = @ptrToInt(im_rgb.pixels.ptr);
+        ck(rgb_ptr >= ar_base and rgb_ptr < ar_base + ar.capacity, "444 output in arena");
+        ck(scratch.used > 0, "444 planes in scratch");
+        ck(ar.used == @intCast(usize, 16 * 16 * 4), "444 only final in arena");
         q = 0;
         while (q < 4) : (q += 1) {
             ckQuadRgb("444 rgb", im_rgb, q, @intCast(u8, rv[q]),
@@ -564,6 +576,8 @@ pub fn main() void {
         }
         dump("444 rgb", im_rgb);
         std.arena.reset(&ar);
+        std.arena.reset(&scratch);
+        ck(scratch.used == 0, "444 scratch reset");
     }
 
     // 4:2:2 YCbCr, neutral chroma, luma halves
@@ -580,10 +594,11 @@ pub fn main() void {
             encBlock(&e, 2, 0);
         }
         encEnd(&e);
-        const im_422 = jpeg.decode(g_buf[0..e.pos], &ar, MAX_PIXELS) catch @panic("422");
+        const im_422 = jpeg.decode(g_buf[0..e.pos], &ar, &scratch, MAX_PIXELS) catch @panic("422");
         ckHalves("422", im_422, 30, 220);
         dump("422", im_422);
         std.arena.reset(&ar);
+        std.arena.reset(&scratch);
     }
 
     // 4:2:0 YCbCr, neutral chroma, luma quadrants
@@ -599,19 +614,27 @@ pub fn main() void {
         encBlock(&e, 1, 0);
         encBlock(&e, 2, 0);
         encEnd(&e);
-        const im_420 = jpeg.decode(g_buf[0..e.pos], &ar, MAX_PIXELS) catch @panic("420");
+        const im_420 = jpeg.decode(g_buf[0..e.pos], &ar, &scratch, MAX_PIXELS) catch @panic("420");
         ckQuad("420", im_420, 20, 60, 100, 140);
+        const ar_base: usize = @ptrToInt(ar.data);
+        const rgb_ptr: usize = @ptrToInt(im_420.pixels.ptr);
+        ck(rgb_ptr >= ar_base and rgb_ptr < ar_base + ar.capacity, "420 output in arena");
+        ck(scratch.used > 0, "420 planes in scratch");
+        ck(ar.used == @intCast(usize, 16 * 16 * 4), "420 only final in arena");
         dump("420", im_420);
         std.arena.reset(&ar);
+        std.arena.reset(&scratch);
+        ck(scratch.used == 0, "420 scratch reset");
     }
 
     // restart markers (DRI=1) on a 16x8 grayscale image
     const restart_vals = [_]i32{ 50, 150 };
     n = buildGrayRestart(g_buf[0..], 16, 8, restart_vals[0..], 1);
-    const im_rst = jpeg.decode(g_buf[0..n], &ar, MAX_PIXELS) catch @panic("restart");
+    const im_rst = jpeg.decode(g_buf[0..n], &ar, &scratch, MAX_PIXELS) catch @panic("restart");
     ckHalves("restart", im_rst, 50, 150);
     dump("restart", im_rst);
     std.arena.reset(&ar);
+    std.arena.reset(&scratch);
 
     // 4,000,000 pixels accepted (2000x2000 grayscale, all DC 128)
     {
@@ -626,9 +649,12 @@ pub fn main() void {
         }
         encEnd(&ce);
         var big_ar = std.arena.init(g_cap_arena[0..]);
-        const im_big = jpeg.decode(g_cap_src[0..ce.pos], &big_ar, MAX_PIXELS) catch @panic("cap accept");
+        const im_big = jpeg.decode(g_cap_src[0..ce.pos], &big_ar, &scratch, MAX_PIXELS) catch @panic("cap accept");
         ck(im_big.w == 2000 and im_big.h == 2000 and im_big.stride == 8000, "cap dims");
+        ck(big_ar.used == @intCast(usize, 2000 * 2000 * 4), "cap final in arena");
+        ck(scratch.used == @intCast(usize, 2000 * 2000), "cap plane in scratch");
         dumpCap("cap 4000000", im_big);
+        std.arena.reset(&scratch);
     }
 
     // 4,002,000 pixels -> TooLarge from the SOF header
@@ -638,7 +664,8 @@ pub fn main() void {
         const vs = [1]u8{1};
         encHeaders(&e, 2001, 2000, 1, hs[0..], vs[0..], -1, 1, 0);
         encEnd(&e);
-        expectError("cap 4002000", g_buf[0..e.pos], &ar, error.TooLarge);
+        expectError("cap 4002000", g_buf[0..e.pos], &ar, &scratch, error.TooLarge);
+        std.arena.reset(&scratch);
     }
 
     // EXIF orientation 1-8 on a 16x16 four-quadrant grayscale image
@@ -655,7 +682,7 @@ pub fn main() void {
             if (o == 7) label = "orient 7";
             if (o == 8) label = "orient 8";
             n = buildGray(g_buf[0..], 16, 16, quad_vals[0..], o);
-            const im = jpeg.decode(g_buf[0..n], &ar, MAX_PIXELS) catch @panic(label);
+            const im = jpeg.decode(g_buf[0..n], &ar, &scratch, MAX_PIXELS) catch @panic(label);
             if (o == 1) ckQuad(label, im, 20, 60, 100, 140);
             if (o == 2) ckQuad(label, im, 60, 20, 140, 100);
             if (o == 3) ckQuad(label, im, 140, 100, 60, 20);
@@ -664,8 +691,13 @@ pub fn main() void {
             if (o == 6) ckQuad(label, im, 100, 20, 140, 60);
             if (o == 7) ckQuad(label, im, 140, 60, 100, 20);
             if (o == 8) ckQuad(label, im, 60, 140, 20, 100);
+            if (o == 3 or o == 5 or o == 7) {
+                ck(scratch.used > 0, "orient planes in scratch");
+                ck(ar.used == @intCast(usize, 16 * 16 * 4), "orient no second image");
+            }
             dump(label, im);
             std.arena.reset(&ar);
+            std.arena.reset(&scratch);
         }
     }
 
@@ -673,7 +705,7 @@ pub fn main() void {
     {
         const wide_vals = [_]i32{ 30, 210 };
         n = buildGray(g_buf[0..], 16, 8, wide_vals[0..], 6);
-        const im = jpeg.decode(g_buf[0..n], &ar, MAX_PIXELS) catch @panic("orient6 wide");
+        const im = jpeg.decode(g_buf[0..n], &ar, &scratch, MAX_PIXELS) catch @panic("orient6 wide");
         ck(im.w == 8 and im.h == 16, "orient6 wide dims");
         var y: i32 = 0;
         while (y < 16) : (y += 1) {
@@ -689,6 +721,7 @@ pub fn main() void {
         }
         dump("orient6 wide", im);
         std.arena.reset(&ar);
+        std.arena.reset(&scratch);
     }
 
     std.io.write("jpeg decode ok\n");
