@@ -405,8 +405,15 @@ z98view.exe image.png --save out.bmp
 
 - Minimal per operator decision: open, fit, save BMP, Esc. No zoom.
 - Dispatch by `std_image.sniff`; decode PNG/JPEG/GIF/BMP/TGA/PNM.
+- Before decode, print `Opening <FORMAT> image...` (uppercase format from
+  sniff; `Opening image...` when unknown).
 - `unsupported` -> `unsupported format; convert to PNG/JPEG/GIF/BMP/TGA/PNM`.
-- `unknown` or decoder `BadHeader`/`Unsupported` -> `unreadable image`.
+- Decoder `Unsupported` (interlaced PNG, progressive JPEG, etc.) ->
+  `unsupported image feature; convert to a basic non-interlaced PNG, JPEG, or
+  BMP`.
+- `unknown` or decoder `BadHeader` -> `unreadable image`.
+- Adam7 interlaced PNG is unsupported; the app reports the clearer message and
+  does not convert the file. Document the limit in README/WIN98/cookbook.
 - Present through existing `std_gfx_px`; GDI DIB fallback if DD not usable.
 - Window sized to `min(image, work area)` up to 1600x1200 via the seed-v164
   variable-size `std_gfx_px` windowed open (memory mode and `gfxPxAttach` stay
@@ -440,17 +447,23 @@ z98wall.exe --folder C:\PICS
 - Config: `wall.ini` INI keys `mode=folder|collection|fetch`, `folder=`,
   `collection=COLLECT`, `keep=5` (clamp 1..50), `manifest_url=`,
   `source=static|custom|nasa|wikimedia` (default static), `api_key=` (default
-  `DEMO_KEY`). Missing file -> defaults; unknown keys ignored. `--folder PATH`
+  `DEMO_KEY`), `credit=` (default empty). Missing file -> defaults; unknown keys ignored. `--folder PATH`
   selects folder mode; `--once IMAGE` remains the local override. Task 14 parses
   `fetch` but, without its Task 15 adapter, logs unsupported and keeps the last
   wallpaper.
 - Offline: rotate collection; if empty, keep last good BMP; never blank.
 - Unsupported/unreadable source: skip it, keep the last wallpaper, and log the
   generic `unsupported format` or `unreadable image` reason.
-- Watermark: `std_image.drawText8x16`; scale 1x for screen width <=800, 2x for
-  width >800; fraction anchors and `max(8,w/64)` margins; date + credit.
-  Task 13 uses deterministic compile-time date/credit strings; later tasks may
-  wire configured values.
+- Calendar overlay: top-right; scale 1x for screen width <=800, 2x for width
+  >800; margin `max(8,w/64)`. Month/year title, weekday header `S M T W T F S`,
+  7-column grid, 6 rows, correct first weekday, days 1..30/31. Today gets a
+  filled white disc with a transparent day number (background restored through
+  the glyph). Optional `credit=` under the calendar, right-aligned; default
+  empty. Use local `GetLocalTime` (local declaration; add `GetLocalTime` to the
+  9x import whitelist); no compile-time date/credit strings.
+- Interlaced PNG is unsupported for wallpaper sources; skip it and keep the
+  last wallpaper, with the clearer unsupported-feature message and the
+  documented conversion note.
 - Cache: `COLLECT\MANIFEST.INI` INI: `version=1`, `next=0`, `keep=5`, then
   `[0]`..`[keep-1]` sections with `id`, `file`, `crc`, `fetched`, `title`,
   `credit`. `fetched` is an opaque monotonic integer (Task 14 counter; Task 15
