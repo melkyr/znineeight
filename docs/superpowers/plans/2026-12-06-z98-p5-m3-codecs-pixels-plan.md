@@ -592,6 +592,7 @@ credit=...
 - Create: `examples/z98/z98zip/main.zig`
 - Create: `examples/z98/z98zip/README.md`
 - Create: `examples/z98/z98zip/tests/tier_zip.sh`
+- Create: `examples/z98/z98zip/tests/mkzip.zig` (test-only deterministic zip fixture builder; operator-approved)
 
 **Interfaces:**
 - Consumes: `std_zip`, `std_path83`, `std_file`.
