@@ -8,6 +8,8 @@
 //   collection=COLLECT
 //   keep=5                          (clamped 1..50)
 //   manifest_url=
+//   source=static|custom|nasa|wikimedia  (default static)
+//   api_key=DEMO_KEY
 //
 // COLLECT\MANIFEST.INI (body; std_state appends a [crc32] guard when it fits):
 //   version=1
@@ -46,6 +48,7 @@ pub const MAX_FILE: usize = 16;
 pub const MAX_TITLE: usize = 96;
 pub const MAX_CREDIT: usize = 96;
 pub const MAX_URL: usize = 260;
+pub const MAX_API_KEY: usize = 128;
 pub const MAX_MANIFEST_BYTES: usize = 20480;
 pub const CONFIG_MAX: usize = 4096;
 
@@ -53,6 +56,7 @@ pub const CONFIG_NAME: []const u8 = "wall.ini";
 pub const MANIFEST_NAME: []const u8 = "MANIFEST.INI";
 
 pub const Mode = enum(u8) { folder, collection, fetch };
+pub const Source = enum(u8) { static, custom, nasa, wikimedia };
 
 pub const Config = struct {
     mode: Mode,
@@ -63,6 +67,9 @@ pub const Config = struct {
     keep: u32,
     manifest_url: [MAX_URL]u8,
     manifest_url_len: usize,
+    source: Source,
+    api_key: [MAX_API_KEY]u8,
+    api_key_len: usize,
 };
 
 pub const Slot = struct {
@@ -112,6 +119,8 @@ pub fn defaultConfig(cfg: *Config) void {
     cfg.folder_len = copyStr(cfg.folder[0..], "C:\\PICS");
     cfg.collection_len = copyStr(cfg.collection[0..], "COLLECT");
     cfg.manifest_url_len = 0;
+    cfg.source = Source.static;
+    cfg.api_key_len = copyStr(cfg.api_key[0..], "DEMO_KEY");
 }
 
 pub fn folderSlice(cfg: *const Config) []const u8 {
@@ -124,6 +133,14 @@ pub fn collectionSlice(cfg: *const Config) []const u8 {
 
 pub fn manifestUrlSlice(cfg: *const Config) []const u8 {
     return cfg.manifest_url[0..cfg.manifest_url_len];
+}
+
+pub fn sourceValue(cfg: *const Config) Source {
+    return cfg.source;
+}
+
+pub fn apiKeySlice(cfg: *const Config) []const u8 {
+    return cfg.api_key[0..cfg.api_key_len];
 }
 
 pub fn setFolder(cfg: *Config, path: []const u8) void {
@@ -159,6 +176,22 @@ fn parseConfigKey(key: []const u8, val: []const u8, cfg: *Config) void {
     }
     if (eq(key, "manifest_url")) {
         cfg.manifest_url_len = copyStr(cfg.manifest_url[0..], val);
+        return;
+    }
+    if (eq(key, "source")) {
+        if (eq(val, "static")) {
+            cfg.source = Source.static;
+        } else if (eq(val, "custom")) {
+            cfg.source = Source.custom;
+        } else if (eq(val, "nasa")) {
+            cfg.source = Source.nasa;
+        } else if (eq(val, "wikimedia")) {
+            cfg.source = Source.wikimedia;
+        }
+        return;
+    }
+    if (eq(key, "api_key")) {
+        cfg.api_key_len = copyStr(cfg.api_key[0..], val);
         return;
     }
 }

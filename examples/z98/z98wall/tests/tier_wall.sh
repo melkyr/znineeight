@@ -104,7 +104,7 @@ fi
 echo "== no-CRT cross-build =="
 BUILD_LOG="$OUT/build.log"
 ROOT="$ROOT" DUMP_TARGET=-osw \
-    EXTRA_LIBS="-luser32 -lgdi32 -lshell32 -ladvapi32" \
+    EXTRA_LIBS="-luser32 -lgdi32 -lshell32 -ladvapi32 -lwsock32" \
     bash "$CROSS" "$ZIG" "$ENTRY" "$OUT/work" "$EXE" >"$BUILD_LOG" 2>&1
 BUILD_RC=$?
 tail -3 "$BUILD_LOG" | sed 's/^/       /'

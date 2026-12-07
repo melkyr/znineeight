@@ -34,6 +34,7 @@ const std_tga = @import("std_tga.zig");
 const std_pnm = @import("std_pnm.zig");
 const wall = @import("wall.zig");
 const cache = @import("cache.zig");
+const fetch = @import("fetch.zig");
 
 const EXIT_OK: i32 = 0;
 const EXIT_FAIL: i32 = 1;
@@ -65,6 +66,8 @@ const MSG_SET: []const u8 = "z98wall: cannot set wallpaper\n";
 const MSG_OK: []const u8 = "z98wall: wallpaper set\n";
 const MSG_FETCH: []const u8 =
     "z98wall: fetch unsupported; keeping last wallpaper\n";
+const MSG_FETCH_FAIL: []const u8 =
+    "z98wall: fetch failed; keeping last wallpaper\n";
 const MSG_MANIFEST: []const u8 =
     "z98wall: manifest unreadable; keeping last wallpaper\n";
 const MSG_EMPTY: []const u8 =
@@ -424,6 +427,50 @@ fn runCollection(g: *std.gpa.Gpa, dir: []const u8, keep: u32) i32 {
     return EXIT_OK;
 }
 
+// Fetch mode: one HTTPS manifest fetch through the real std_tls_io adapter,
+// then download the selected image, store it in COLLECT with its CRC, and run
+// the same decode/compose/set path. Unsupported URLs (non-HTTPS or static with
+// no manifest_url) keep Task 14's `fetch unsupported` behavior; every other
+// failure keeps the last wallpaper with the generic reason.
+fn runFetch(g: *std.gpa.Gpa, cfg: *cache.Config) i32 {
+    const now = fetch.currentUnix();
+    if (!fetch.supported(cfg, now)) {
+        writeStr(MSG_FETCH);
+        return EXIT_OK;
+    }
+    const FETCH_ARENA_BYTES: usize = 4 * 1024 * 1024;
+    const fetch_ptr = allocStage(g, FETCH_ARENA_BYTES);
+    var fetch_arena = arena_mod.init(fetch_ptr[0..FETCH_ARENA_BYTES]);
+    const dl_ptr = allocStage(g, fetch.MAX_DOWNLOAD);
+
+    var rfal: fetch.RealFactory = undefined;
+    fetch.realFactoryInit(&rfal, &fetch_arena);
+    var st: fetch.FetchState = undefined;
+    fetch.initState(&st);
+    const out = fetch.fetchOnce(&fetch_arena, &rfal.factory, cfg,
+        cache.collectionSlice(cfg), &st, now, dl_ptr[0..fetch.MAX_DOWNLOAD]);
+
+    _ = std.gpa.gpaFree(g, dl_ptr);
+    _ = std.gpa.gpaFree(g, fetch_ptr);
+
+    if (out.status != fetch.STATUS_SET) {
+        writeStr(MSG_FETCH_FAIL);
+        return EXIT_OK;
+    }
+    var m: cache.Manifest = undefined;
+    if (!cache.loadManifest(cache.collectionSlice(cfg), cfg.keep, &m)) {
+        writeStr(MSG_MANIFEST);
+        return EXIT_OK;
+    }
+    var pbuf: [cache.MAX_PATH]u8 = undefined;
+    if (cache.slotPath(cache.collectionSlice(cfg), cache.slotFile(&m, out.slot), pbuf[0..])) |p| {
+        _ = runImage(g, p, true, cache.slotCrc(&m, out.slot));
+    } else {
+        writeStr(MSG_MANIFEST);
+    }
+    return EXIT_OK;
+}
+
 pub fn main(argc: i32, argv: [*][*]u8) void {
     os.initArgs(argc, argv);
     const opt = parseArgs();
@@ -444,8 +491,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         os.exit(EXIT_OK);
     }
     if (cfg.mode == cache.Mode.fetch) {
-        writeStr(MSG_FETCH);
-        os.exit(EXIT_OK);
+        os.exit(runFetch(&g, &cfg));
     }
     if (cfg.mode == cache.Mode.collection) {
         os.exit(runCollection(&g, cache.collectionSlice(&cfg), cfg.keep));
