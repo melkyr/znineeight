@@ -544,6 +544,8 @@ credit=...
 - Modify: `examples/z98/z98wall/main.zig`
 - Modify: `examples/z98/z98wall/cache.zig` (parse `source`/`api_key`)
 - Modify: `examples/z98/z98wall/wall.ini.sample`
+- Modify: `examples/z98/z98wall/tests/tier_wall.sh` (add `-lwsock32` to `EXTRA_LIBS`)
+- Modify: `examples/z98/z98wall/tests/tier_wall_collection.sh` (add `-lwsock32` to `EXTRA_LIBS`)
 
 **Interfaces:**
 - Consumes: seed v166; `std_http.HttpTransport`, `std_tls_io`, `std_rootca`, `std_time_sync`, `std_json`.
@@ -557,7 +559,7 @@ credit=...
 - [ ] **Step 1: Write mock-transport tests.** Static/custom manifest parse, NASA mapping, Wikimedia mapping, new/duplicate id, 304, bad CRC, missing field, truncated JSON; no live network. Cover source/api_key config parsing and the in-memory backoff transitions.
 - [ ] **Step 2: Run RED.** `ZIG=/tmp/p5m3_std/zig1_5_clean OUT=/tmp/p5m3_wall sh examples/z98/z98wall/tests/tier_wall_fetch.sh`; expect the mock-transport assertions to fail.
 - [ ] **Step 3: Implement adapters and HTTPS transport adapter.** Parse `source`/`api_key`; use the common fetched-item schema; download through the mock/real `std_http.HttpTransport`; enforce 10MB and CRC; keep last wallpaper on any failure.
-- [ ] **Step 4: Run GREEN.** Same command; expect `TIER_WALL_FETCH PASS`. Re-run `tier_wall_collection.sh` and `tier_wall.sh`.
+- [ ] **Step 4: Run GREEN.** Same command; expect `TIER_WALL_FETCH PASS`. Add `-lwsock32` to the `EXTRA_LIBS` of `tier_wall.sh` and `tier_wall_collection.sh` (HTTPS pulls `std_net`/Winsock into `z98wall.exe`), then re-run `tier_wall_collection.sh` and `tier_wall.sh`.
 - [ ] **Step 5: Commit.** `git commit -m "example(p5m3): add z98wall fetch adapters"`.
 
 
@@ -573,6 +575,7 @@ credit=...
 **Interfaces:**
 - Consumes: `std_resident`, `z98res` M2 resident; seed v166.
 - Produces: `--resident` hourly task; Wine/self-test evidence only.
+- The resident tier cross-build must link `-lwsock32` (HTTPS fetch pulls `std_net`).
 
 - [ ] **Step 1: Write resident tier.** `--resident` under Wine with a self-test/once tick; no tray claim.
 - [ ] **Step 2: Run RED.** `ZIG=/tmp/p5m3_std/zig1_5_clean OUT=/tmp/p5m3_wall sh examples/z98/z98wall/tests/tier_wall_resident.sh`; expect the resident assertions to fail.
@@ -612,6 +615,7 @@ credit=...
 **Interfaces:**
 - Consumes: seed v166; z98view/z98wall/z98zip sources.
 - Produces: one source-only M3 kit; app-toolchain wrappers; no zip.
+- z98wall wrappers must link `-lwsock32` (HTTPS fetch pulls `std_net`); z98view/z98zip do not.
 
 - [ ] **Step 1: Implement generator from the M2 manifest pattern.**
 - [ ] **Step 2: Fix wrapper entry policy.** No `cd /d`, no `%~dp0`; require the app directory; add `if not exist c_exit.c` guard with a clear message; keep logs in `logs/`; use compiler-generated scripts as compile step.
