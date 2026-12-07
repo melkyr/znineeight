@@ -101,16 +101,16 @@ pub fn main() void {
     }
     std.io.write("\n");
 
-    // --- scale 1: 8x16 canvas, opaque glyph, dst alpha preserved (200) ---
+    // --- scale 1: 8x16 canvas, sa=255 over da=200 (source-over -> A=255) ---
     var t1_buf: [512]u8 = undefined;
     var t1 = image.Image{ .w = 8, .h = 16, .stride = 32, .pixels = t1_buf[0..], .fmt = image.RGBA8 };
     fill(t1, 10, 20, 30, 200);
     var one: []const u8 = "I";
     image.drawText8x16(t1.pixels, t1.w, t1.h, t1.stride, 0, 0, one, 1, 0x00332211, 255);
-    const c1 = countColor(t1, 0x11, 0x22, 0x33, 200);
+    const c1 = countColor(t1, 0x11, 0x22, 0x33, 255);
     ck(c1 == 24, "s1 count 24");
-    ckPixel(t1, 2, 2, 0x11, 0x22, 0x33, 200, "s1 (2,2)");
-    ckPixel(t1, 3, 3, 0x11, 0x22, 0x33, 200, "s1 (3,3)");
+    ckPixel(t1, 2, 2, 0x11, 0x22, 0x33, 255, "s1 (2,2)");
+    ckPixel(t1, 3, 3, 0x11, 0x22, 0x33, 255, "s1 (3,3)");
     ckPixel(t1, 2, 3, 10, 20, 30, 200, "s1 (2,3) bg");
     std.io.write("text s1 count=");
     std.io.printInt(c1);
@@ -122,15 +122,15 @@ pub fn main() void {
     writePixHex(t1, 2, 3);
     std.io.write("\n");
 
-    // --- scale 2: 16x32 canvas, alpha=128, R,G,B only blend (A stays 200) ---
+    // --- scale 2: 16x32 canvas, sa=128 over da=200 (true source-over) ---
     var t2_buf: [2048]u8 = undefined;
     var t2 = image.Image{ .w = 16, .h = 32, .stride = 64, .pixels = t2_buf[0..], .fmt = image.RGBA8 };
     fill(t2, 10, 20, 30, 200);
     image.drawText8x16(t2.pixels, t2.w, t2.h, t2.stride, 0, 0, one, 2, 0x0000FF00, 128);
-    const c2 = countColor(t2, 4, 137, 14, 200);
+    const c2 = countColor(t2, 0, 143, 0, 227);
     ck(c2 == 96, "s2 count 96");
-    ckPixel(t2, 4, 4, 4, 137, 14, 200, "s2 (4,4)");
-    ckPixel(t2, 5, 5, 4, 137, 14, 200, "s2 (5,5)");
+    ckPixel(t2, 4, 4, 0, 143, 0, 227, "s2 (4,4)");
+    ckPixel(t2, 5, 5, 0, 143, 0, 227, "s2 (5,5)");
     ckPixel(t2, 2, 2, 10, 20, 30, 200, "s2 (2,2) bg");
     std.io.write("text s2 count=");
     std.io.printInt(c2);
@@ -148,9 +148,9 @@ pub fn main() void {
     fill(t3, 10, 20, 30, 200);
     var two: []const u8 = "II";
     image.drawText8x16(t3.pixels, t3.w, t3.h, t3.stride, 0, 0, two, 1, 0x00332211, 255);
-    const c3 = countColor(t3, 0x11, 0x22, 0x33, 200);
+    const c3 = countColor(t3, 0x11, 0x22, 0x33, 255);
     ck(c3 == 48, "adv count 48");
-    ckPixel(t3, 10, 2, 0x11, 0x22, 0x33, 200, "adv (10,2)");
+    ckPixel(t3, 10, 2, 0x11, 0x22, 0x33, 255, "adv (10,2)");
     ckPixel(t3, 8, 2, 10, 20, 30, 200, "adv (8,2) bg");
     std.io.write("text adv count=");
     std.io.printInt(c3);

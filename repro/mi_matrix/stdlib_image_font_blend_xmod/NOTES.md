@@ -17,16 +17,27 @@ blend and private-font conventions.
 ## drawText8x16
 
 `rgb` packs R in bits 0..7, G in 8..15, B in 16..23 (matching
-`std_gfx_pal.rgb`). Glyph pixels blend only R,G,B with `alpha`; the destination
-alpha is preserved (the approved convention writes RGBA8 R,G,B bytes). Top-left
-anchor, advance `8*scale`, and bytes outside ASCII 32..126 draw a space.
+`std_gfx_pal.rgb`). Glyph pixels use true source-over compositing including the
+destination alpha channel (integer, truncating):
+
+```
+inv = 255 - sa
+tmp_da = (da * inv) / 255
+out_a = sa + tmp_da
+if out_a == 0: out_r = out_g = out_b = out_a = 0
+else: out_c = (src_c * sa + ((dst_c * tmp_da) / 255)) / out_a
+```
+
+Top-left anchor, advance `8*scale`, and bytes outside ASCII 32..126 draw a
+space.
 
 - Scale 1: glyph `I` (VGA8.F16, 24 set pixels) with `rgb=0x00332211`,
-  `alpha=255` on `(10,20,30,200)` gives set pixels `112233c8`; empty
-  `(2,3)` stays background.
-- Scale 2: same glyph with `rgb=0x0000FF00`, `alpha=128`; each set pixel
-  becomes a 2x2 block (96 pixels) blended to `(4,137,14)` while alpha stays
-  200 -> `04890ec8`.
+  `alpha=255` over dst alpha 200 gives `tmp_da=0`, `out_a=255`, so set pixels
+  become `112233ff`; empty `(2,3)` stays background.
+- Scale 2: same glyph with `rgb=0x0000FF00`, `alpha=128`, dst `(10,20,30,200)`
+  gives `tmp_da=(200*127)/255=99`, `out_a=227`, `R=0`,
+  `G=(32640+1980/255)/227=143`, `B=0` -> `(0,143,0,227)` / `008f00e3`
+  for each of the 96 set pixels.
 - Advance: `"II"` on a 17x16 canvas gives 48 set pixels; the second glyph
   starts at x=8 so `(10,2)` is ink and `(8,2)` is background.
 - Non-printable bytes 31 and 127 draw spaces, leaving all 128 pixels unchanged.

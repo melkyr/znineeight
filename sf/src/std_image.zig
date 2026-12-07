@@ -596,9 +596,20 @@ pub fn drawText8x16(dst: []u8, w: i32, h: i32, stride: usize, x: i32, y: i32,
                             const dr: i64 = @intCast(i64, dst[off]);
                             const dg: i64 = @intCast(i64, dst[off + 1]);
                             const db: i64 = @intCast(i64, dst[off + 2]);
-                            dst[off] = @intCast(u8, (@intCast(i64, cr) * al + dr * inv) / 255);
-                            dst[off + 1] = @intCast(u8, (@intCast(i64, cg) * al + dg * inv) / 255);
-                            dst[off + 2] = @intCast(u8, (@intCast(i64, cb) * al + db * inv) / 255);
+                            const da: i64 = @intCast(i64, dst[off + 3]);
+                            const tmp_da: i64 = (da * inv) / 255;
+                            const out_a: i64 = al + tmp_da;
+                            if (out_a == 0) {
+                                dst[off] = 0;
+                                dst[off + 1] = 0;
+                                dst[off + 2] = 0;
+                                dst[off + 3] = 0;
+                            } else {
+                                dst[off] = @intCast(u8, (@intCast(i64, cr) * al + (dr * tmp_da) / 255) / out_a);
+                                dst[off + 1] = @intCast(u8, (@intCast(i64, cg) * al + (dg * tmp_da) / 255) / out_a);
+                                dst[off + 2] = @intCast(u8, (@intCast(i64, cb) * al + (db * tmp_da) / 255) / out_a);
+                                dst[off + 3] = @intCast(u8, out_a);
+                            }
                         }
                     }
                 }
