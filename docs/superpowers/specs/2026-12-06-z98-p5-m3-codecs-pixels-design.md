@@ -437,8 +437,11 @@ z98wall.exe --folder C:\PICS
   it and adds `--folder`/config source selection.
 - `--resident`: one `std_resident` task; hourly timer; hosted by z98res.
 - `--folder`: scan local collection, no network.
-- Config: `wall.ini`/`resident.ini` M2/M3 keys; mode `folder|collection|fetch`;
-  `keep` default 5, max 50; source selection.
+- Config: `wall.ini` INI keys `mode=folder|collection|fetch`, `folder=`,
+  `collection=COLLECT`, `keep=5` (clamp 1..50), `manifest_url=`. Missing file
+  -> defaults; unknown keys ignored. `--folder PATH` selects folder mode;
+  `--once IMAGE` remains the local override. Task 14 parses `fetch` but, without
+  its Task 15 adapter, logs unsupported and keeps the last wallpaper.
 - Offline: rotate collection; if empty, keep last good BMP; never blank.
 - Unsupported/unreadable source: skip it, keep the last wallpaper, and log the
   generic `unsupported format` or `unreadable image` reason.
@@ -446,8 +449,13 @@ z98wall.exe --folder C:\PICS
   width >800; fraction anchors and `max(8,w/64)` margins; date + credit.
   Task 13 uses deterministic compile-time date/credit strings; later tasks may
   wire configured values.
-- Cache: `COLLECT\MANIFEST.INI`, `IMG000.JPG`..; encoded originals only; M1
-  `std_state` CRC and rollback; eviction oldest `fetched`.
+- Cache: `COLLECT\MANIFEST.INI` INI: `version=1`, `next=0`, `keep=5`, then
+  `[0]`..`[keep-1]` sections with `id`, `file`, `crc`, `fetched`, `title`,
+  `credit`. `fetched` is an opaque monotonic integer (Task 14 counter; Task 15
+  may use `YYYYMMDDHHMMSS`). Evict smallest `fetched`, tie -> lowest slot.
+  Duplicate `id` rejected; CRC mismatch/truncated slot skipped; corrupt/
+  truncated manifest keeps the last wallpaper. Encoded originals only; slot
+  files are `IMG000.*`..; M1 `std_state` CRC/rollback where practical.
 - Decode with `max_pixels = 2_000_000`; `TooLarge` or encoded source
   >10,000,000 B -> skip source, keep last wallpaper. Stage source/decode,
   compose, and BMP with the same three GPA-backed stage arenas and the

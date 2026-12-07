@@ -488,12 +488,47 @@
 - Modify: `examples/z98/z98wall/main.zig`
 
 **Interfaces:**
-- Consumes: seed v166; `std_state`, `std_path83`, `std_json`, `std_file`.
-- Produces: `wall.ini`/`mode folder|collection|fetch`; `--folder` scan; `COLLECT\MANIFEST.INI`, five-slot encoded cache, offline rotation, eviction.
+- Consumes: seed v166; `std_state`, `std_path83`, `std_file`. `std_json` is deferred to Task 15 (INI only here).
+- Produces: `wall.ini` INI, `COLLECT\MANIFEST.INI` INI, five-slot encoded cache, offline rotation, eviction, `--folder` scan, and mode dispatch. `--once <image>` remains the local override. Task 14 parses `mode=fetch` but logs unsupported and keeps the last wallpaper until Task 15.
 
-- [ ] **Step 1: Write cache/config tests first.** New slot, duplicate id, CRC mismatch, corrupt/truncated manifest, empty collection, offline rotate, keep=5/max=50; `--folder C:\PICS` scans only supported image files; `wall.ini` selects folder/collection/fetch mode; an unsupported WebP source is skipped, the last wallpaper is kept, and the generic reason is logged.
+`wall.ini` keys:
+
+```ini
+mode=folder
+folder=C:\PICS
+collection=COLLECT
+keep=5
+manifest_url=
+```
+
+- `mode=folder|collection|fetch` (default folder)
+- `keep` default 5, clamp 1..50
+- unknown keys ignored; missing file -> defaults
+
+`COLLECT\MANIFEST.INI`:
+
+```ini
+version=1
+next=0
+keep=5
+[0]
+id=2026-12-07-apod
+file=IMG000.JPG
+crc=DEADBEEF
+fetched=1
+title=...
+credit=...
+```
+
+- slots `0..keep-1`; `next` is the rotation cursor; `file` is the encoded original `IMG000.*`
+- `fetched` is an opaque monotonic integer (Task 14 counter; Task 15 may use `YYYYMMDDHHMMSS`)
+- eviction: smallest `fetched`, tie -> lowest slot
+- duplicate `id` rejected; CRC mismatch/truncated slot skipped; corrupt/truncated manifest keeps the last wallpaper
+- encoded originals only; `std_state` CRC/rollback where practical
+
+- [ ] **Step 1: Write cache/config tests first.** New slot, duplicate id, CRC mismatch, corrupt/truncated manifest, empty collection, offline rotate, keep=5/max=50; `--folder C:\PICS` scans only supported image files; `wall.ini` selects folder/collection/fetch (fetch logs unsupported here); an unsupported WebP source is skipped, the last wallpaper is kept, and the generic reason is logged. Cover the exact `wall.ini`/`MANIFEST.INI` schema above, including `next` rotation and eviction ties.
 - [ ] **Step 2: Run RED.** `ZIG=/tmp/p5m3_std/zig1_5_clean OUT=/tmp/p5m3_wall sh examples/z98/z98wall/tests/tier_wall_collection.sh`; expect the cache/config assertions to fail.
-- [ ] **Step 3: Implement `cache.zig`, `wall.ini` parsing, `--folder`, and mode dispatch.**
+- [ ] **Step 3: Implement `cache.zig`, `wall.ini` parsing, `--folder`, and mode dispatch.** Use INI only; do not add JSON parsing in Task 14.
 - [ ] **Step 4: Run GREEN.** Same command; expect `TIER_WALL_COLLECTION PASS`.
 - [ ] **Step 5: Commit.** `git commit -m "example(p5m3): add z98wall collection cache"`.
 
