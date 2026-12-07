@@ -758,8 +758,10 @@ Runtime safety defaults to `-fsafe`. The compiler self-build passes `-ffast`, so
 - **Corpus gate**: the corpus universe is listed by `scripts/corpus/list_corpus_dirs.sh`
   (manifest `repro/mi_matrix/EXPECTED_FAIL.md`, v296) — run `zig1 --dump-c89` + gcc `-c` per dir,
   classified OK/FAIL/GREEN per the QUICK_REF classifier. No corpus total is asserted;
-  the post-M2 v161 classification is 1337 dirs = 1140 OK / 62 GREEN / 135 FAIL /
-  0 ICE / 0 CRASH, with the M2 Windows-only native FAILs recorded as expected.
+  the current P5-M3 v166 classification is 1358 dirs = 1156 OK / 62 GREEN / 140 FAIL /
+  0 ICE / 0 CRASH (21 new M3 dirs: 16 OK, 5 Windows-only native FAILs; the
+  post-M2 v161 measurement was 1337 dirs = 1140 OK / 62 GREEN / 135 FAIL / 0 ICE /
+  0 CRASH).
 - **Example matrix**: 30 `examples/z98` programs, 30/30 dump/gcc/link.
 - **Golden fixtures**: 9/9 golden outputs.
 - **Upgraded-showcase gate**: `scripts/closeout/verify_upgraded.sh` (A1–B7) gates
@@ -869,6 +871,16 @@ complete programs that exercise the language-wins features and the PAL/networkin
 - **`z98res`** — the P5-M2 resident tray hub (clock/drop/shot tasks, URL/QR,
   Start-with-Windows toggle, shutdown flush; operator checklist in
   `examples/z98/z98res/WIN98.md`).
+- **`z98view`** — a no-CRT Win9x image viewer (PNG/JPEG/GIF/uncompressed BMP/TGA/PNM
+  through the shared `std_gfx_px` tier; `--fit`, `--save`, `--esc-test`; window
+  capped at 1600x1200). Real Win98 pixels are operator evidence only.
+- **`z98wall`** — a no-CRT Win9x wallpaper composer/setter (FILL cover crop,
+  deterministic date/credit watermark, exact screen-sized BMP,
+  `SystemParametersInfoA` + `TileWallpaper=0`/`WallpaperStyle=0`; folder,
+  `COLLECT\MANIFEST.INI` collection, and HTTPS fetch modes plus `--resident`).
+- **`z98zip`** — an optional no-CRT Win9x console ZIP list/extract tool
+  (`std_zip` stored/deflate, CRC-32 verified, unsafe paths rejected); not
+  required for the M3 exit demo.
 - **`z9gb`** — a DMG (original Game Boy) and CGB (Game Boy Color) emulator, now at **P5
   (SM83 dynarec)**: CPU, MMU/timer/serial, scanline PPU, MBC1/MBC3(+RTC)/MBC5/MBC7,
   battery `.sav`/`.rtc` saves, DMG/CGB APU, CGB color palettes/attributes, VRAM/WRAM

@@ -13,4 +13,3 @@ Start with `cookbook.md`.
 
 Hardware OWC/MSVC/Win98 results remain operator evidence. Nothing here claims
 a hardware PASS.
-

@@ -97,6 +97,7 @@ What to expect:
 - WebP/AVIF/HEIC/JPEG XL print the conversion message; unknown or corrupt input
   prints `unreadable image`.
 - Use 8.3-safe paths such as `C:\PICS\IMG1.PNG`.
+- Real Win98 window pixels are **PENDING**; Wine/Xvfb is evidence only.
 
 ## z98wall — set a wallpaper
 
@@ -152,6 +153,50 @@ What to expect:
 - The z98wall wrappers link WSOCK32 because the HTTPS fetch path pulls
   `std_net`.
 
+### 1024x768 wallpaper check
+
+Set the desktop to 1024x768, then:
+```bat
+z98wall.exe --once C:\PICS\IMG.JPG
+```
+- `wall.bmp` is exactly 1024x768, 24-bit, bottom-up.
+- The image fills the screen with no Windows stretching (`TileWallpaper=0`,
+  `WallpaperStyle=0`).
+- The watermark is bottom-left at 2x scale because the width is above 800.
+
+### Resolution matrix
+
+Repeat `--once` at each resolution the adapter reports; the BMP header must
+match the screen exactly and the desktop must be centred/untiled:
+
+| Resolution | Watermark scale |
+|:--|:--|
+| 640x480 | 1x |
+| 800x600 | 1x |
+| 1024x768 | 2x |
+| 1280x1024 | 2x |
+| 1600x1200 | 2x |
+
+1600x1200 is 1,920,000 pixels (under the 2,000,000 cap) and uses the full
+24,000,000 B compose budget. Record `out of memory` at larger sizes as the
+documented limit, not a crash; the previous wallpaper stays.
+
+### Offline cache and fetch
+
+- `mode=collection` reads `COLLECT\MANIFEST.INI` and rotates the cached slots;
+  it needs no network. A missing/corrupt manifest prints `manifest unreadable`;
+  no usable slot prints `collection empty`. Both keep the last wallpaper.
+- `mode=fetch` does one HTTPS manifest fetch, then downloads the selected image
+  (<=10,000,000 B) into `COLLECT` and stores its CRC in `MANIFEST.INI`. A 304
+  keeps the current wallpaper.
+- Offline or TLS/DNS failure prints `fetch failed; keeping last wallpaper`; the
+  desktop is untouched. A non-HTTPS or `static` URL with no `manifest_url`
+  prints `fetch unsupported`.
+- `--resident` repeats collection/fetch work hourly through the resident task.
+- Fetch needs a valid wall clock (`std_time_sync`); on a dead-CMOS machine run
+  `z98time --ensure` first.
+- Real Win98 results are **PENDING**; Wine/Xvfb is evidence only.
+
 ## z98zip — optional ZIP list/extract
 
 Folder: `C:\P5KIT\z98zip`
@@ -191,4 +236,3 @@ For every app, send these three things:
    the last 20 lines from the DOS window.
 
 That is enough to diagnose the build without guessing.
-

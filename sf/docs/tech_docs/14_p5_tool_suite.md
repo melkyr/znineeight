@@ -1,4 +1,4 @@
-# 14 — P5 tool suite: M1 trusted base and M2 bytes-in/out baseline and tooling [updated: 2026-12-05 — P5 M2 Task 14]
+# 14 — P5 tool suite: M1 trusted base, M2 bytes-in/out, and M3 codecs/pixels tooling [updated: 2026-12-07 — P5 M3 Task 19]
 
 > Covers: P5-M1 trusted-base baseline facts, the seed-built work compiler,
 > existing stdlib surfaces the M1 work reuses, the shipped CA bundle, and the
@@ -1263,3 +1263,75 @@ and colour-conversion rounding versus libjpeg's fast 16-bit multipliers. No
 channel differs by more than 6. Both progressive files are cleanly
 `Unsupported`. The corpus, binaries, oracle PPMs, harness, and Python script
 live only under `/tmp` and are not tracked by git.
+
+### 9.15 P5-M3 Task 19 — Win9x integration, imports, matrix, corpus, operator checklist (2026-12-07)
+
+[updated: 2026-12-07 — P5 M3 Task 19]
+
+Task 19 closes the M3 Win9x integration surface without changing stdlib or app
+source. `scripts/win32_cross/check_win9x_imports.sh` now carries the exact M3
+USER32 addition `SystemParametersInfoA` (the wallpaper setter). The other M3
+symbols were already whitelisted: USER32 `GetSystemMetrics`, `GetDC`,
+`ReleaseDC`; GDI32 `CreateDIBSection`, `StretchDIBits`; ADVAPI32
+`RegCreateKeyExA`, `RegSetValueExA`, `RegOpenKeyExA`, `RegCloseKey`. DDraw
+stays dynamic (`DirectDrawCreate` is the only DDRAW import) and `GetCursorInfo`
+stays out. `GetDeviceCaps` is not a new M3 addition (it was already whitelisted
+for the GDI/gfx path). The three no-CRT v166 apps pass the exact 9x gate:
+
+```text
+IMPORT GATE PASS (9x): /tmp/p5m3_view/z98view.exe
+IMPORT GATE PASS (9x): /tmp/p5m3_wall/z98wall.exe
+IMPORT GATE PASS (9x): /tmp/p5m3_zip/z98zip.exe
+```
+
+`z98wall` imports WSOCK32 because the HTTPS fetch path pulls `std_net`;
+`z98view` and `z98zip` do not. Native example matrix remains **30/30**
+dump/gcc/link (documented per-entry recipe: `-ffast -o OUT <entry>`, then
+`sh OUT/build_target.sh linux prog`). The Windows-only non-matrix entries are
+`demo`, `gfx_demo`, `qrtool`, `undersanded`, `z9dbg`, `z9edit`, `z98drop`,
+`z98res`, `z98shot`, `z98view`, `z98wall`, `z98zip`; the remaining 30 include
+`z98time`, `z9gb`, `z9git`, `z9play`, `z9torr`, and `z9zstddecomp`.
+
+Corpus classification with the v166 seed-built compiler
+(`ZIG=/tmp/p5m3_std/zig1_5_clean`;
+`bash scripts/corpus/classify "$ZIG" /tmp/p5m3_corpus.txt`) is
+**1358 dirs = 1156 OK / 62 GREEN / 140 FAIL / 0 ICE / 0 CRASH**. The 21 new M3
+directories are classified rather than excluded:
+
+| Directory | Class | Why |
+|:--|:--|:--|
+| 15 `repro/mi_matrix/stdlib_*_xmod` M3 fixtures | OK | codec/image/JSON/ZIP baseline |
+| `repro/mi_matrix/win_m3_px_variable_xmod` | FAIL (Windows-only) | native gcc lacks `windows.h` |
+| `repro/mi_matrix/win_m3_screen_metrics_xmod` | FAIL (Windows-only) | native gcc lacks `windows.h` |
+| `repro/mi_matrix/win_m3_wallpaper_xmod` | FAIL (Windows-only) | native gcc lacks `windows.h`/`shellapi.h` |
+| `examples/z98/z98view` | FAIL (Windows-only) | `std_gfx_px` GDI path |
+| `examples/z98/z98wall` | FAIL (Windows-only) | `std_shell`/Win32 registry |
+| `examples/z98/z98zip` | OK | target-neutral console ZIP tool |
+
+These are expected Windows-only native classifications, not silent exclusions;
+M3 adds **0 ICE / 0 CRASH**. Relative to the post-M2 v161 baseline (1337 dirs =
+1140 OK / 62 GREEN / 135 FAIL) M3 is **+21 dirs = +16 OK / +5 FAIL**.
+
+Operator checklist for real Win98 (record exact output/screenshots; Wine/Xvfb
+is evidence only and every line is **PENDING** until the operator runs it):
+
+- **Viewer:** open PNG/JPEG/GIF/BMP/TGA/PNM, `--fit` letterbox, `--save` BMP
+  opens in Paint, Esc/close exits; unsupported WebP/AVIF/HEIC/JPEG XL print the
+  conversion message.
+- **Watermark:** 1x at width `<=800`, 2x above; bottom-left date/credit block.
+- **1024x768 wallpaper:** `wall.bmp` is exactly 1024x768, 24-bit, fills the
+  screen untiled/unstretched; `TileWallpaper=0`, `WallpaperStyle=0`.
+- **Resolution matrix:** 640x480, 800x600, 1024x768, 1280x1024, 1600x1200 —
+  exact screen-sized BMP and the expected watermark scale each time.
+- **Offline cache:** `mode=collection` rotates `COLLECT\MANIFEST.INI` with no
+  network; missing/corrupt manifest or no usable slot keeps the last wallpaper.
+- **Fetch:** `mode=fetch` fetches the manifest and one image over HTTPS (CRC
+  stored in `MANIFEST.INI`); offline/TLS/DNS failure keeps the last wallpaper.
+- **ZIP optional:** `z98zip list`/`extract` are optional and not required for
+  the M3 exit demo.
+- **PENDING:** real Win98 OWC/MSVC/MinGW hardware results, window pixels, tray/
+  resident hourly behavior, and fetch on real hardware remain operator evidence.
+
+The maintained app checklists are `examples/z98/z98view/WIN98.md` and
+`examples/z98/z98wall/WIN98.md`; the kit cookbook is `lin_bin/cookbook.md`. No
+push, no seed rotation, and no full stdlib rerun in Task 19.

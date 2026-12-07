@@ -891,6 +891,49 @@ fixed point `1a42993a…`. Operator hardware checklist:
 shutdown flush, Run key, idle CPU, and P2 throughput are PENDING until real
 Win98; Wine/Xvfb is evidence only.
 
+### Build P5-M3 tools (z98view, z98wall, z98zip)
+
+`z98view`, `z98wall`, and the optional `z98zip` are no-CRT Windows-only
+non-matrix apps; the native example matrix stays **30/30**. Focused tiers and
+9x import gates on seed v166:
+
+```bash
+ZIG=${ZIG:-<out_dir>/zig1_5_clean}
+ZIG=$ZIG OUT=/tmp/p5m3_view sh examples/z98/z98view/tests/tier_view.sh
+ZIG=$ZIG OUT=/tmp/p5m3_wall sh examples/z98/z98wall/tests/tier_wall.sh
+ZIG=$ZIG OUT=/tmp/p5m3_zip sh examples/z98/z98zip/tests/tier_zip.sh   # optional
+
+bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m3_view/z98view.exe 9x
+bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m3_wall/z98wall.exe 9x
+bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m3_zip/z98zip.exe 9x
+# expected for each: IMPORT GATE PASS (9x)
+```
+
+M3 adds USER32 `SystemParametersInfoA` to the 9x whitelist. The other M3
+imports were already present (`GetSystemMetrics`, `CreateDIBSection`, `GetDC`,
+`ReleaseDC`, `StretchDIBits`, `RegCreateKeyExA`, `RegSetValueExA`,
+`RegOpenKeyExA`, `RegCloseKey`); DDraw stays dynamic (`DirectDrawCreate`) and
+`GetCursorInfo` stays out. `GetDeviceCaps` is not a new M3 addition (it was
+already whitelisted for the GDI/gfx path). The z98wall wrappers link
+`-lwsock32` because HTTPS fetch pulls `std_net`; z98view and z98zip do not.
+
+Native matrix (30 entries, `-ffast -o OUT` + `build_target.sh linux`; the
+Windows-only non-matrix entries are excluded: `demo gfx_demo qrtool undersanded
+z9dbg z9edit z98drop z98res z98shot z98view z98wall z98zip`) is **30/30 PASS**.
+Corpus with the v166 seed:
+
+```bash
+ZIG=/tmp/p5m3_std/zig1_5_clean
+bash scripts/corpus/classify "$ZIG" /tmp/p5m3_corpus.txt
+```
+
+Result: **1358 dirs = 1156 OK / 62 GREEN / 140 FAIL / 0 ICE / 0 CRASH**. The 21 new
+M3 dirs are 16 OK plus 5 Windows-only native FAILs (`win_m3_px_variable`,
+`win_m3_screen_metrics`, `win_m3_wallpaper`, `z98view`, `z98wall`);
+`z98zip` is OK. Operator checklist: `lin_bin/cookbook.md` (1024x768,
+resolution matrix, collection/offline cache, fetch, watermark, viewer, optional
+ZIP). Real Win98/hardware remains **PENDING**; Wine/Xvfb is evidence only.
+
 ## Run tests
 
 Current coverage is the stdlib fixture/crosscheck harness; `build_test.sh` is a
