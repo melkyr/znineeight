@@ -317,9 +317,10 @@ fn encDhtAc(e: *Enc) void {
     putU8(e, 0x10);
     var i: usize = 0;
     while (i < 16) : (i += 1) {
-        if (i == 0) putU8(e, 1) else putU8(e, 0);
+        if (i == 1) putU8(e, 2) else putU8(e, 0);
     }
     putU8(e, 0x00);
+    putU8(e, 0x01);
     endMarker(e, lp);
 }
 
@@ -425,7 +426,19 @@ fn encBlock(e: *Enc, ci: usize, dc: i32) void {
     const cat = dcCategory(diff);
     writeBits(e, @intCast(u32, cat), 4);
     if (cat > 0) writeBits(e, ampBits(diff, cat), cat);
-    writeBits(e, 0, 1);
+    writeBits(e, 0, 2);
+}
+
+fn encBlockAc(e: *Enc, ci: usize, dc: i32, ac: i32) void {
+    const diff = dc - e.pred[ci];
+    e.pred[ci] = dc;
+    const cat = dcCategory(diff);
+    writeBits(e, @intCast(u32, cat), 4);
+    if (cat > 0) writeBits(e, ampBits(diff, cat), cat);
+    const acat = dcCategory(ac);
+    writeBits(e, 1, 2);
+    writeBits(e, ampBits(ac, acat), acat);
+    writeBits(e, 0, 2);
 }
 
 fn encFlush(e: *Enc) void {
@@ -508,6 +521,23 @@ pub fn main() void {
     ckHalves("gray diff", im_diff, 40, 200);
     dump("gray diff", im_diff);
     std.arena.reset(&ar);
+
+    // 8x8 grayscale with one AC coefficient at zigzag k=1 (DC=0, AC=8):
+    // exercises AC Huffman decode, AC dequant folding and the full IDCT.
+    {
+        var e = initEnc(g_buf[0..]);
+        const hs = [1]u8{1};
+        const vs = [1]u8{1};
+        encHeaders(&e, 8, 8, 1, hs[0..], vs[0..], -1, 1, 0);
+        encBlockAc(&e, 0, 0, 8);
+        encEnd(&e);
+        const im_ac = jpeg.decode(g_buf[0..e.pos], &ar, MAX_PIXELS) catch @panic("ac coeff");
+        ck(im_ac.w == 8 and im_ac.h == 8, "ac coeff dims");
+        ck(!(im_ac.pixels[0] == 128 and im_ac.pixels[4] == 128
+            and im_ac.pixels[8] == 128 and im_ac.pixels[12] == 128), "ac coeff varies");
+        dump("ac coeff", im_ac);
+        std.arena.reset(&ar);
+    }
 
     // 4:4:4 RGB via Adobe APP14 transform 0
     {

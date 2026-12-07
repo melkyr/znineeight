@@ -14,6 +14,12 @@ Reject GREEN fixture for `sf/src/std_jpeg.zig` `decode(src, arena, max_pixels)`
   the block finishes).
 - `truncated header`: the same stream cut inside the first marker sequence ->
   `BadHeader`.
+- `oversubscribed huffman`: a DHT with three 1-bit DC codes, which cannot fit
+  the two-entry length-1 code space -> `BadHuffman` (canonical-space and
+  look-table bounds are validated before use).
+- `incomplete components`: a valid SOF with three components whose only SOS
+  decodes component 1; components 2 and 3 are never covered -> `BadHeader`
+  before output (planes are zero-initialized as well).
 
 ## Decisions and limits
 

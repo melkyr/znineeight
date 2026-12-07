@@ -56,6 +56,7 @@ const Quant = struct {
 
 const Huff = struct {
     valid: bool,
+    total: usize,
     bits: [17]u8,
     vals: [256]u8,
     mincode: [17]i32,
@@ -75,6 +76,7 @@ const Comp = struct {
     ph: i32,
     plane: []u8,
     pred: i32,
+    covered: bool,
 };
 
 const Decoder = struct {
@@ -215,6 +217,7 @@ fn buildHuff(h: *Huff, bits: [17]u8, vals: []const u8) JpegError!void {
     l = 1;
     while (l <= 16) : (l += 1) total += @intCast(usize, bits[l]);
     if (total == 0 or total > 256 or total > vals.len) return error.BadHuffman;
+    h.total = total;
     var i: usize = 0;
     while (i < total) : (i += 1) h.vals[i] = vals[i];
 
@@ -223,6 +226,8 @@ fn buildHuff(h: *Huff, bits: [17]u8, vals: []const u8) JpegError!void {
     l = 1;
     while (l <= 16) : (l += 1) {
         const nb: i32 = @intCast(i32, bits[l]);
+        const space: i32 = @intCast(i32, @intCast(u32, 1) << @intCast(u32, l));
+        if (code < 0 or code + nb > space) return error.BadHuffman;
         h.valptr[l] = k;
         h.mincode[l] = code;
         code += nb;
@@ -247,6 +252,7 @@ fn buildHuff(h: *Huff, bits: [17]u8, vals: []const u8) JpegError!void {
                 const sym: u8 = h.vals[@intCast(usize, k + j)];
                 const c: i32 = code + j;
                 const start: usize = @intCast(usize, c << @intCast(u32, shift));
+                if (start > 512 or count > 512 - start) return error.BadHuffman;
                 var t: usize = 0;
                 while (t < count) : (t += 1) {
                     h.look[start + t] = (@intCast(u16, l) << 8) | @intCast(u16, sym);
@@ -282,7 +288,9 @@ fn huffDecode(br: *BitReader, h: *Huff) JpegError!u8 {
         const lu: usize = @intCast(usize, l);
         if (h.bits[lu] != 0 and code >= h.mincode[lu] and code <= h.maxcode[lu]) {
             const idx: i32 = h.valptr[lu] + code - h.mincode[lu];
-            if (idx < 0 or idx >= 256) return error.BadHuffman;
+            if (idx < 0 or idx >= @intCast(i32, h.total) or idx >= 256) {
+                return error.BadHuffman;
+            }
             return h.vals[@intCast(usize, idx)];
         }
     }
@@ -488,6 +496,8 @@ fn allocPlanes(d: *Decoder) JpegError!void {
         const bytes: usize = @intCast(usize, pw * ph);
         const raw = std.arena.alloc(d.arena, bytes) catch return error.OutOfMemory;
         comp.plane = raw[0..bytes];
+        var z: usize = 0;
+        while (z < bytes) : (z += 1) comp.plane[z] = 0;
         comp.pw = @intCast(i32, pw);
         comp.ph = @intCast(i32, ph);
     }
@@ -527,6 +537,7 @@ fn parseSOF(d: *Decoder, p: []const u8) JpegError!void {
         comp.td = 0;
         comp.ta = 0;
         comp.pred = 0;
+        comp.covered = false;
         if (h > d.max_h) d.max_h = h;
         if (v > d.max_v) d.max_v = v;
     }
@@ -600,7 +611,7 @@ fn parseExif(d: *Decoder, p: []const u8) void {
     }
     if (rd16(t, 2, little) != 42) return;
     const ifd: usize = @intCast(usize, rd32(t, 4, little));
-    if (ifd + 2 > t.len) return;
+    if (ifd >= t.len or t.len - ifd < 2) return;
     const count: usize = @intCast(usize, rd16(t, ifd, little));
     var i: usize = 0;
     while (i < count) : (i += 1) {
@@ -775,6 +786,10 @@ fn decodeScan(d: *Decoder, start: usize) JpegError!usize {
         }
     }
 
+    var si: usize = 0;
+    while (si < @intCast(usize, ns)) : (si += 1) {
+        d.comps[d.scan_idx[si]].covered = true;
+    }
     return scanToMarker(d, br.pos);
 }
 
@@ -910,6 +925,7 @@ pub fn decode(src: []const u8, arena: *Arena, max_pixels: i32) JpegError!Image {
         d.comps[i].pw = 0;
         d.comps[i].ph = 0;
         d.comps[i].pred = 0;
+        d.comps[i].covered = false;
         d.scan_idx[i] = 0;
     }
 
@@ -959,6 +975,10 @@ pub fn decode(src: []const u8, arena: *Arena, max_pixels: i32) JpegError!Image {
 
     if (!d.have_sof or !saw_sos) return error.BadHeader;
     if (d.adobe > 1) return error.Unsupported;
+    var ci: usize = 0;
+    while (ci < @intCast(usize, d.ncomp)) : (ci += 1) {
+        if (!d.comps[ci].covered) return error.BadHeader;
+    }
     const img = try buildImage(&d);
     return applyOrientation(&d, img);
 }

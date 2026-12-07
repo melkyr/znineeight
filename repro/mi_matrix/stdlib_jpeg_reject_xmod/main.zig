@@ -162,6 +162,86 @@ fn buildValid(w: *W) void {
     putU8(w, 0xD9);
 }
 
+// A DC Huffman table with three 1-bit codes: the canonical code space at
+// length 1 has only two entries, so the table is over-subscribed.
+fn buildBadDht(w: *W) void {
+    putU8(w, 0xFF);
+    putU8(w, 0xD8);
+    const lp = beginMarker(w, 0xC4);
+    putU8(w, 0x00);
+    var i: usize = 0;
+    while (i < 16) : (i += 1) {
+        if (i == 0) putU8(w, 3) else putU8(w, 0);
+    }
+    putU8(w, 0x00);
+    putU8(w, 0x01);
+    putU8(w, 0x02);
+    endMarker(w, lp);
+    putU8(w, 0xFF);
+    putU8(w, 0xD9);
+}
+
+// A valid SOF with three components, but the single SOS decodes only
+// component 1. Components 2 and 3 are never covered.
+fn buildIncomplete(w: *W) void {
+    putU8(w, 0xFF);
+    putU8(w, 0xD8);
+
+    var lp = beginMarker(w, 0xDB);
+    putU8(w, 0x00);
+    var i: usize = 0;
+    while (i < 64) : (i += 1) putU8(w, 8);
+    endMarker(w, lp);
+
+    lp = beginMarker(w, 0xC4);
+    putU8(w, 0x00);
+    i = 0;
+    while (i < 16) : (i += 1) {
+        if (i == 3) putU8(w, 12) else putU8(w, 0);
+    }
+    i = 0;
+    while (i < 12) : (i += 1) putU8(w, @intCast(u8, i));
+    endMarker(w, lp);
+
+    lp = beginMarker(w, 0xC4);
+    putU8(w, 0x10);
+    i = 0;
+    while (i < 16) : (i += 1) {
+        if (i == 0) putU8(w, 1) else putU8(w, 0);
+    }
+    putU8(w, 0x00);
+    endMarker(w, lp);
+
+    lp = beginMarker(w, 0xC0);
+    putU8(w, 8);
+    putU16BE(w, 8);
+    putU16BE(w, 8);
+    putU8(w, 3);
+    putU8(w, 1);
+    putU8(w, 0x11);
+    putU8(w, 0);
+    putU8(w, 2);
+    putU8(w, 0x11);
+    putU8(w, 0);
+    putU8(w, 3);
+    putU8(w, 0x11);
+    putU8(w, 0);
+    endMarker(w, lp);
+
+    lp = beginMarker(w, 0xDA);
+    putU8(w, 1);
+    putU8(w, 1);
+    putU8(w, 0x00);
+    putU8(w, 0x00);
+    putU8(w, 0x3F);
+    putU8(w, 0x00);
+    endMarker(w, lp);
+
+    putU8(w, 0x07);
+    putU8(w, 0xFF);
+    putU8(w, 0xD9);
+}
+
 pub fn main() void {
     var ar = std.arena.init(g_backing[0..]);
     var w = W{ .out = g_buf[0..], .pos = 0 };
@@ -189,6 +269,16 @@ pub fn main() void {
     w.pos = 0;
     buildValid(&w);
     expectError("truncated header", g_buf[0..10], &ar, error.BadHeader);
+    std.arena.reset(&ar);
+
+    w.pos = 0;
+    buildBadDht(&w);
+    expectError("oversubscribed huffman", g_buf[0..w.pos], &ar, error.BadHuffman);
+    std.arena.reset(&ar);
+
+    w.pos = 0;
+    buildIncomplete(&w);
+    expectError("incomplete components", g_buf[0..w.pos], &ar, error.BadHeader);
 
     std.io.write("jpeg reject ok\n");
 }

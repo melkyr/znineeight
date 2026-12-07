@@ -3,16 +3,19 @@
 GREEN fixture for `sf/src/std_jpeg.zig` `decode(src, arena, max_pixels)` (design
 §6, §7.5). Every JPEG is generated in-fixture by a small baseline encoder
 (APP0 JFIF, optional APP1 EXIF orientation, optional APP14 Adobe transform, one
-all-8 DQT, a custom 12-symbol 4-bit DC Huffman table, a one-symbol EOB AC table,
-and DC-only 8x8 blocks). With quant 8 the integer AA&N IDCT reconstructs the
-requested sample exactly (`(dc*8)>>3 + 128 == dc + 128`), so the goldens are
-byte-exact rather than tolerance-based.
+all-8 DQT, a custom 12-symbol 4-bit DC Huffman table, a two-symbol AC table
+(EOB and run-0/size-1), and 8x8 blocks). With quant 8 the integer AA&N IDCT
+reconstructs a DC-only sample exactly (`(dc*8)>>3 + 128 == dc + 128`), so the
+goldens are byte-exact rather than tolerance-based.
 
 ## Coverage
 
 - `gray8`: 8x8 grayscale, flat 100.
 - `gray diff`: 16x8 grayscale blocks 40/200, exercising a nonzero DC
   difference and the non-interleaved single-component MCU path.
+- `ac coeff`: 8x8 grayscale, DC=0 with one AC coefficient at zigzag position 1
+  (amplitude 8). Exercises the AC Huffman symbol path, AC dequant folding and
+  the full two-pass IDCT; the golden (not a flat block) proves AC survives.
 - `444 rgb`: 16x16, three 1x1 components plus APP14 Adobe transform 0. Output
   is direct RGB per quadrant (10/20/30, 40/50/60, 70/80/90, 100/110/120).
 - `422`: 16x16, Y 2x1, Cb/Cr 1x1, APP14 transform 1, neutral chroma. Luma
