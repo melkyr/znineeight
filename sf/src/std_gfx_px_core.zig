@@ -64,6 +64,11 @@ pub const MAX_PX_W: u32 = 640;
 pub const MAX_PX_H: u32 = 480;
 pub const MAX_PX_BYTES: usize = 640 * 480 * 2;
 
+// Windowed px ceiling. Memory mode keeps MAX_PX_W/H (the fixed canvas), while
+// gfxPxOpen may create any 1..MAX_VIEW_W x MAX_VIEW_H client.
+pub const MAX_VIEW_W: u32 = 1600;
+pub const MAX_VIEW_H: u32 = 1200;
+
 // The Windows wrapper shares this state type. The COM/window handles are
 // opaque `*void` here (and only here) so the pure core stays free of Windows
 // headers and of std_gfx/std_gfx_pal imports.
@@ -633,9 +638,12 @@ pub fn gfxPxOpenMemory(w: u32, h: u32) PxError!*Gfx {
     return &g_gfx;
 }
 
+// Memory-mode-only: the fixed canvas backs gfxPxOpenMemory. A windowed px
+// surface lives in the DDraw/GDI offscreen, so slicing the fixed canvas would
+// run past it; return an empty slice instead of the memory canvas.
 pub fn gfxPxDump(g: *Gfx) []const u8 {
     const s = g.opaque;
-    if (!s.opened) return g_canvas[0..0];
+    if (!s.opened or !s.mem_only) return g_canvas[0..0];
     const n: usize = @intCast(usize, s.w) * @intCast(usize, s.h) * 2;
     return g_canvas[0..n];
 }

@@ -92,10 +92,13 @@ const WS_VISIBLE: u32 = 0x10000000;
 const PX_WINDOW_STYLE: u32 = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_VISIBLE;
 const BI_RGB: u32 = 0;
 const DIB_RGB_COLORS: u32 = 0;
-const PX_MAX_W: u32 = 640;
-const PX_MAX_H: u32 = 480;
-const PX_DIB_STRIDE_MAX: usize = 640 * 4;
-const PX_DIB_BYTES_MAX: usize = PX_DIB_STRIDE_MAX * 480;
+const PX_MAX_W: u32 = 1600;
+const PX_MAX_H: u32 = 1200;
+// The px-only GDI present expands one clipped rect into this static BGRX DIB.
+// It must cover a full variable-size window (PX_MAX_W x PX_MAX_H), not just
+// the 640x480 memory canvas, or large GDI-fallback presents silently fail.
+const PX_DIB_STRIDE_MAX: usize = 1600 * 4;
+const PX_DIB_BYTES_MAX: usize = PX_DIB_STRIDE_MAX * 1200;
 const OFFSCREEN_W: u32 = 640;
 const OFFSCREEN_H: u32 = 480;
 const WHEEL_DELTA: i32 = 120;

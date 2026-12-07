@@ -86,12 +86,15 @@ fn bind(s: *core.GfxState, pst: *pal.State, surface: *void, owned: bool, w: u32,
     }
 }
 
-// Standalone fixed 640x480 px window. pal.open creates the window + DD7 +
-// primary clipper; pxFixClient makes the client exactly w x h and removes the
-// resizable frame. The cell/back/atlas resources in pal.State are released by
-// gfxPxClose because this px Gfx owns the window.
+// Standalone variable-size px window (w/h in 1..MAX_VIEW_W x MAX_VIEW_H).
+// pal.open creates the window + DD7 + primary clipper; pxFixClient makes the
+// client exactly w x h and removes the resizable frame. The cell/back/atlas
+// resources in pal.State are released by gfxPxClose because this px Gfx owns
+// the window. Memory mode and gfxPxAttach keep the 640x480 canvas.
 pub fn gfxPxOpen(title: []const u8, w: u32, h: u32) PxError!*Gfx {
-    if (w != MAX_PX_W or h != MAX_PX_H) return error.OpenFailed;
+    if (w == 0 or h == 0 or w > core.MAX_VIEW_W or h > core.MAX_VIEW_H) {
+        return error.OpenFailed;
+    }
     if (!pal.pxDepthOk()) return error.OpenFailed;
     if (!pal.open(title, 80, 30, &g_px_win_state)) return error.OpenFailed;
     if (!pal.pxFixClient(&g_px_win_state, w, h)) {
