@@ -26,6 +26,7 @@ const file_mod = @import("std_file.zig");
 const bmp = @import("std_bmp.zig");
 const cap = @import("std_gdi_capture.zig");
 const shell = @import("std_shell.zig");
+const resident = @import("std_resident.zig");
 const std_image = @import("std_image.zig");
 const std_png = @import("std_png.zig");
 const std_jpeg = @import("std_jpeg.zig");
@@ -82,6 +83,7 @@ const DEC_OOM: u8 = 4;
 const Options = struct {
     once_path: []const u8,
     folder_path: []const u8,
+    resident: bool,
 };
 
 fn eq(a: []const u8, b: []const u8) bool {
@@ -93,13 +95,13 @@ fn writeStr(s: []const u8) void {
 }
 
 fn usage() void {
-    writeStr("usage: z98wall [--once <image>] [--folder <dir>]\n");
+    writeStr("usage: z98wall [--once <image>] [--folder <dir>] [--resident]\n");
     writeStr("  no option: use wall.ini mode (folder/collection/fetch)\n");
     writeStr("  formats: PNG/JPEG/GIF/BMP/TGA/PNM\n");
 }
 
 fn parseArgs() Options {
-    var opt = Options{ .once_path = "", .folder_path = "" };
+    var opt = Options{ .once_path = "", .folder_path = "", .resident = false };
     var i: usize = 1;
     while (i < os.argc()) : (i += 1) {
         const a = os.argv(i);
@@ -117,6 +119,8 @@ fn parseArgs() Options {
                 os.exit(EXIT_ARGS);
             }
             opt.folder_path = os.argv(i);
+        } else if (eq(a, "--resident")) {
+            opt.resident = true;
         } else {
             usage();
             os.exit(EXIT_ARGS);
@@ -471,6 +475,79 @@ fn runFetch(g: *std.gpa.Gpa, cfg: *cache.Config) i32 {
     return EXIT_OK;
 }
 
+// --- resident (hourly) ------------------------------------------------------
+
+const HOURLY_MS: u32 = 3600000;
+
+var g_wall_gpa: std.gpa.Gpa = undefined;
+var g_wall_cfg: *cache.Config = undefined;
+
+// One hourly task, driven synchronously by the WM_TIMER tick. Production
+// hosting (z98res tray + message loop) remains PENDING from M2; the
+// self-test/once tick below runs the decode/compose/set path through
+// std_resident.openTest without claiming a tray, window, or mutex.
+const TASKS = [1]resident.Task{
+    resident.Task{
+        .name = "wall",
+        .init = wallInit,
+        .tick = wallTick,
+        .command = wallCommand,
+        .message = wallMessage,
+        .shutdown = wallShutdown,
+    },
+};
+
+fn wallInit(ctx: *resident.Ctx) resident.ResError!void {
+    _ = ctx;
+}
+
+fn runResidentWork(g: *std.gpa.Gpa, cfg: *cache.Config) void {
+    if (cfg.mode == cache.Mode.fetch) {
+        _ = runFetch(g, cfg);
+        return;
+    }
+    if (cfg.mode == cache.Mode.collection) {
+        _ = runCollection(g, cache.collectionSlice(cfg), cfg.keep);
+        return;
+    }
+    _ = runFolder(g, cache.folderSlice(cfg));
+}
+
+fn wallTick(ctx: *resident.Ctx) void {
+    runResidentWork(&g_wall_gpa, g_wall_cfg);
+    _ = resident.timerSet(ctx.r, 0, HOURLY_MS);
+}
+
+fn wallCommand(ctx: *resident.Ctx, id: u32) void {
+    _ = ctx;
+    _ = id;
+}
+
+fn wallMessage(ctx: *resident.Ctx, msg: u32, wparam: u32, lparam: i32) void {
+    _ = ctx;
+    _ = msg;
+    _ = wparam;
+    _ = lparam;
+}
+
+fn wallShutdown(ctx: *resident.Ctx) void {
+    _ = ctx;
+}
+
+// --resident: register the hourly wall task through std_resident and run one
+// synchronous tick via openTest (no tray, window, or mutex). Real z98res
+// hosting and the tray message loop remain PENDING from M2.
+fn runResident(cfg: *cache.Config) i32 {
+    g_wall_cfg = cfg;
+    var gcfg = std.gpa.gpaConfigTarget64();
+    g_wall_gpa = std.gpa.gpaInit(gcfg) catch failGpa();
+
+    var ctxs: [1]resident.Ctx = undefined;
+    const r = resident.openTest(TASKS[0..], ctxs[0..]);
+    resident.dispatchMessage(r, resident.WM_TIMER, 0, 0);
+    return EXIT_OK;
+}
+
 pub fn main(argc: i32, argv: [*][*]u8) void {
     os.initArgs(argc, argv);
     const opt = parseArgs();
@@ -481,6 +558,10 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     if (opt.folder_path.len != 0) {
         cache.setFolder(&cfg, opt.folder_path);
         cfg.mode = cache.Mode.folder;
+    }
+
+    if (opt.resident) {
+        os.exit(runResident(&cfg));
     }
 
     var gcfg = std.gpa.gpaConfigTarget64();
