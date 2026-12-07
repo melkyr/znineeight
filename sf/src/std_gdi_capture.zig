@@ -31,6 +31,8 @@ pub const Capture = struct {
     stride: i32,
 };
 
+pub const ScreenMetrics = struct { width: i32, height: i32 };
+
 // SM_CXSCREEN / SM_CYSCREEN, BI_RGB, DIB_RGB_COLORS, SRCCOPY.
 const SM_CXSCREEN: i32 = 0;
 const SM_CYSCREEN: i32 = 1;
@@ -160,6 +162,17 @@ pub fn screen(arena: *std.arena.Arena) CapError!Capture {
         .height = height,
         .stride = stride,
     };
+}
+
+// Primary screen dimensions only. The wallpaper composer sizes its BMP from
+// these and never needs a capture DC (spec §7.10): two local GetSystemMetrics
+// queries, no GetDeviceCaps and no GetDC/ReleaseDC.
+pub fn screenMetrics() CapError!ScreenMetrics {
+    if (!@isWindows()) return error.ScreenFailed;
+    const width = GetSystemMetrics(SM_CXSCREEN);
+    const height = GetSystemMetrics(SM_CYSCREEN);
+    if (width <= 0 or height <= 0) return error.ScreenFailed;
+    return ScreenMetrics{ .width = width, .height = height };
 }
 
 pub fn release(c: *Capture) void {

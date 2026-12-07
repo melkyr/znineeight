@@ -18,12 +18,18 @@ pub extern "stdcall" fn GetModuleFileNameA(hModule: u32, lpFilename: [*]u8, nSiz
 // exists or fails; the caller distinguishes existence via std_file.exists.
 pub extern "stdcall" fn CreateDirectoryA(lpPathName: [*]const u8, lpSecurityAttributes: *void) i32;
 
+// win32 (user32): desktop wallpaper apply. Unique local declaration for §7.11;
+// no new shared binding owner. The C prototype comes from <windows.h> via
+// std_os_prelude.h.
+pub extern "stdcall" fn SystemParametersInfoA(uiAction: u32, uiParam: u32, pvParam: *void, fWinIni: u32) i32;
+
 // Reg*, ShellExecuteA, and the clipboard family come from the shared
 // std_win32_shell owner. <shellapi.h> stays here only for the real
 // ShellExecuteA prototype.
 
 const PATH_BUF: usize = 4096;
 const RUN_KEY: []const u8 = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+const DESKTOP_KEY: []const u8 = "Control Panel\\Desktop";
 const HKEY_CURRENT_USER_ADDR: usize = 0x80000001;
 const KEY_SET_VALUE: u32 = 0x0002;
 const REG_SZ: u32 = 1;
@@ -31,6 +37,9 @@ const ERROR_FILE_NOT_FOUND: i32 = 2;
 const GMEM_MOVEABLE: u32 = 0x0002;
 const CF_TEXT: u32 = 1;
 const SW_SHOWNORMAL: i32 = 1;
+const SPI_SETDESKWALLPAPER: u32 = 0x0014;
+const SPIF_UPDATEINIFILE: u32 = 0x0001;
+const SPIF_SENDWININICHANGE: u32 = 0x0002;
 
 fn nullVoid() *void {
     return @ptrCast(*void, @intToPtr(*void, 0));
@@ -104,6 +113,37 @@ pub fn runKeyRemove(name: []const u8) bool {
     if (rc2 == 0) return true;
     if (rc2 == ERROR_FILE_NOT_FOUND) return true;
     return false;
+}
+
+fn setRegSzZero(hkey: *void, name: []const u8) i32 {
+    var nb: [64]u8 = undefined;
+    if (!cstr(name, nb[0..])) return 1;
+    var zero: [2]u8 = undefined;
+    zero[0] = '0';
+    zero[1] = 0;
+    return win32_shell.RegSetValueExA(hkey, @ptrCast([*]const u8, &nb[0]), 0, REG_SZ, @ptrCast([*]const u8, &zero[0]), 2);
+}
+
+// Write the centered/untiled desktop style first, then apply the image, so a
+// screen-sized BMP shows at native size (spec §7.11).
+pub fn setWallpaper(path: []const u8) bool {
+    var pb: [PATH_BUF]u8 = undefined;
+    var sub: [PATH_BUF]u8 = undefined;
+    if (!cstr(path, pb[0..])) return false;
+    if (!cstr(DESKTOP_KEY, sub[0..])) return false;
+
+    var hkey: *void = nullVoid();
+    var disp: u32 = 0;
+    const rc = win32_shell.RegCreateKeyExA(hkeyCurrentUser(), @ptrCast([*]const u8, &sub[0]), 0, nullVoid(), 0, KEY_SET_VALUE, nullVoid(), @ptrCast(*void, &hkey), &disp);
+    if (rc != 0) return false;
+
+    const tile_rc = setRegSzZero(hkey, "TileWallpaper");
+    const style_rc = setRegSzZero(hkey, "WallpaperStyle");
+    _ = win32_shell.RegCloseKey(hkey);
+    if (tile_rc != 0 or style_rc != 0) return false;
+
+    const spi = SystemParametersInfoA(SPI_SETDESKWALLPAPER, 0, @ptrCast(*void, &pb[0]), SPIF_UPDATEINIFILE | SPIF_SENDWININICHANGE);
+    return spi != 0;
 }
 
 pub fn clipboardSetText(s: []const u8) bool {

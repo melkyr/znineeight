@@ -132,3 +132,9 @@ pub fn clipboardSetText(s: []const u8) ShellError!void {
 pub fn shellOpen(path: []const u8) ShellError!void {
     if (!pal.shellOpen(path)) return error.OpenFailed;
 }
+
+// Apply a screen-sized BMP as the desktop wallpaper, centered and untiled, and
+// persist the style so later wallpaper changes stay centered (spec §7.11).
+pub fn setWallpaper(path: []const u8) ShellError!void {
+    if (!pal.setWallpaper(path)) return error.RegistryFailed;
+}
