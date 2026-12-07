@@ -56,6 +56,7 @@ const CRC_PRE: []const u8 = "z98zip: crc mismatch: ";
 const CORRUPT_PRE: []const u8 = "z98zip: corrupt entry: ";
 const CANT_WRITE_PRE: []const u8 = "z98zip: cannot write: ";
 const CANT_WRITE_DIR: []const u8 = "z98zip: cannot create outdir\n";
+const PATH_TOO_LONG: []const u8 = "z98zip: path too long\n";
 const EXTRACTED_PRE: []const u8 = "z98zip: extracted ";
 const EXTRACTED_SUF: []const u8 = " entries\n";
 
@@ -135,6 +136,11 @@ fn failWrite(name: []const u8) void {
     std.os.exit(EXIT_FAIL);
 }
 
+fn failPathTooLong() []const u8 {
+    fail(PATH_TOO_LONG);
+    @panic("unreachable");
+}
+
 fn nullVoid() *void {
     return @ptrCast(*void, @intToPtr(*void, 0));
 }
@@ -197,9 +203,13 @@ fn isSafeName(name: []const u8) bool {
     return true;
 }
 
-fn joinPath(dir: []const u8, name: []const u8, out: []u8) []const u8 {
+fn joinPath(dir: []const u8, name: []const u8, out: []u8) ?[]const u8 {
     var sep: u8 = '\\';
     if (!@isWindows()) sep = '/';
+    // Worst case is dir + separator + name; the separator is skipped when dir
+    // already ends in one, so this is a conservative upper bound. Refuse to
+    // write when it does not fit rather than overflow the caller's buffer.
+    if (dir.len + 1 + name.len > out.len) return null;
     var at: usize = 0;
     var i: usize = 0;
     while (i < dir.len) : (i += 1) {
@@ -268,7 +278,7 @@ fn doExtract(g: *std.gpa.Gpa, archive_path: []const u8, outdir: []const u8) void
         var name_buf: [NAME_BUF]u8 = undefined;
         const name_len = path83.sanitizeFilename(entry.name, name_buf[0..]) catch failReject(entry.name);
         var path_buf: [PATH_BUF]u8 = undefined;
-        const path = joinPath(outdir, name_buf[0..name_len], path_buf[0..]);
+        const path = joinPath(outdir, name_buf[0..name_len], path_buf[0..]) orelse failPathTooLong();
 
         const dst_len: usize = @intCast(usize, entry.uncompressed);
         var alloc_len: usize = dst_len;
