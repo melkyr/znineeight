@@ -1,0 +1,6 @@
+progressive Unsupported
+arithmetic Unsupported
+precision 12 Unsupported
+truncated scan BadHuffman
+truncated header BadHeader
+jpeg reject ok

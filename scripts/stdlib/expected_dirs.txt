@@ -191,6 +191,8 @@ repro/mi_matrix/stdlib_image_resize_xmod
 repro/mi_matrix/stdlib_intcast_loop_capture_xmod
 repro/mi_matrix/stdlib_intcast_range_xmod
 repro/mi_matrix/stdlib_intcast_widen_sign_runtime_xmod
+repro/mi_matrix/stdlib_jpeg_decode_xmod
+repro/mi_matrix/stdlib_jpeg_reject_xmod
 repro/mi_matrix/stdlib_json_events_xmod
 repro/mi_matrix/stdlib_json_limits_xmod
 repro/mi_matrix/stdlib_layout_align8_xmod

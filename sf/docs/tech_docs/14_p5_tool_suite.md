@@ -1197,3 +1197,69 @@ exercises the streaming fixed/dynamic-Huffman path. The same harness was
 rebuilt against the streaming decoder and rerun over the same 127 files:
 `summary ok 127 fail 0`, and the per-file `run.txt` output was byte-identical to
 the pre-streaming baseline (`diff` empty).
+
+### 9.14 P5-M3 Task 10 — `std_jpeg` host-only IJG/ITU baseline (2026-12-07)
+
+The IJG/ITU JPEG corpus is not present in the repository. Per the
+operator-approved Step 4 authorization it was downloaded once to `/tmp` and is
+**never committed** (as is the temporary harness).
+
+- Source: `https://www.ijg.org/files/jpegsrc.v9f.tar.gz` (Independent JPEG
+  Group official source archive)
+- Version/date: **9f, 14-Jan-2024** (`change.log`: `Version 9f  14-Jan-2024`)
+- Archive SHA-256: `04705c110cb2469caa79fb71fba3d7bf834914706e9641a4589485c1f832565b`
+- Archive MD5: `9ca58d68febb0fa9c1c087045b9a5483`
+- Corpus in the archive: IJG `testorig.jpg` and `testimg.jpg` (baseline SOF0,
+  227x149, Y 2x2 + chroma 1x1), `testimgp.jpg` and `testprog.jpg`
+  (progressive SOF2), and `testimg.ppm` (reference pixels).
+
+Commands used (transient, under `/tmp`):
+
+```sh
+curl -sSL -o /tmp/jpegsrc.v9f.tar.gz https://www.ijg.org/files/jpegsrc.v9f.tar.gz
+sha256sum /tmp/jpegsrc.v9f.tar.gz
+md5sum /tmp/jpegsrc.v9f.tar.gz
+rm -rf /tmp/ijg9f && mkdir -p /tmp/ijg9f
+tar xzf /tmp/jpegsrc.v9f.tar.gz -C /tmp/ijg9f
+cd /tmp/ijg9f/jpeg-9f
+./configure --disable-shared
+make -j2 djpeg cjpeg
+./djpeg -dct fast -nosmooth -ppm testorig.jpg > /tmp/ijg9f/testorig.ppm
+./cjpeg -sample 1x1 -quality 90 -outfile /tmp/ijg9f/testimg_444.jpg testimg.ppm
+./cjpeg -sample 2x1 -quality 90 -outfile /tmp/ijg9f/testimg_422.jpg testimg.ppm
+./cjpeg -sample 2x2 -quality 90 -outfile /tmp/ijg9f/testimg_420.jpg testimg.ppm
+./cjpeg -sample 2x2 -quality 90 -restart 1 -outfile /tmp/ijg9f/testimg_rst.jpg testimg.ppm
+```
+
+Oracle configuration: **IJG `djpeg` 9f** with `-dct fast -nosmooth -ppm`,
+matching `std_jpeg`'s integer AA&N IDCT and nearest-sample chroma upsampling
+(the default ISLOW/fancy configuration is not a like-for-like comparison).
+Host harness `/tmp/jpeg_harness/main.zig` (not committed): a Z98 program that
+reads each JPEG with `std_file.readAll`, calls `std_jpeg.decode` into a 64 MiB
+arena, and writes raw RGBA8. It was emitted with the seed work compiler
+`/tmp/p5m3_work/zig1_5_clean` and compiled with the fixture gate's host gcc
+flags (`-m32 -std=c89 -O0 -Wall ...`). A transient Python 3.11.2 script
+(`/tmp/jpeg_harness/compare.py`, not committed) compared R/G/B channels against
+the `djpeg` PPM, reporting max and mean absolute differences.
+
+Results (`max` = largest absolute per-channel difference, `mean` over all
+R/G/B samples):
+
+| Input | Layout | Result | max | mean | channels > 4 | > 8 |
+|:--|:--|:--|--:|--:|--:|--:|
+| `testorig.jpg` | baseline 4:2:0 | OK 227x149 | 5 | 1.0171 | 7 | 0 |
+| `testimg.jpg` | baseline 4:2:0 | OK 227x149 | 5 | 0.9639 | 7 | 0 |
+| `testimg_444.jpg` | generated 4:4:4 | OK 227x149 | 6 | 1.0165 | 23 | 0 |
+| `testimg_422.jpg` | generated 4:2:2 | OK 227x149 | 5 | 1.0153 | 24 | 0 |
+| `testimg_420.jpg` | generated 4:2:0 | OK 227x149 | 6 | 1.0209 | 28 | 0 |
+| `testimg_rst.jpg` | generated 4:2:0 + restart 1 | OK 227x149 | 6 | 1.0209 | 28 | 0 |
+| `testgray.jpg` | generated grayscale | OK 227x149 | 4 | 0.5187 | 0 | 0 |
+| `testimgp.jpg` | progressive SOF2 | `ERR Unsupported` | - | - | - | - |
+| `testprog.jpg` | progressive SOF2 | `ERR Unsupported` | - | - | - | - |
+
+Summary: all six baseline files decoded; the residual difference is bounded by
+6 levels (mean ~1.0) and comes from `std_jpeg`'s wider integer IDCT arithmetic
+and colour-conversion rounding versus libjpeg's fast 16-bit multipliers. No
+channel differs by more than 6. Both progressive files are cleanly
+`Unsupported`. The corpus, binaries, oracle PPMs, harness, and Python script
+live only under `/tmp` and are not tracked by git.
