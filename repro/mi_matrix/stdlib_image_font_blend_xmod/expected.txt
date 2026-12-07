@@ -1,0 +1,6 @@
+blend 2x1 969668ff070809ff
+text s1 count=24 (2,2)=112233c8 (3,3)=112233c8 (2,3)=0a141ec8
+text s2 count=96 (4,4)=04890ec8 (5,5)=04890ec8 (2,2)=0a141ec8
+text adv count=48 (10,2)=112233c8 (8,2)=0a141ec8
+text nonprint unchanged
+font ok

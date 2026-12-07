@@ -183,6 +183,8 @@ repro/mi_matrix/stdlib_http_percentencode_xmod
 repro/mi_matrix/stdlib_http_post_stream_xmod
 repro/mi_matrix/stdlib_http_post_xmod
 repro/mi_matrix/stdlib_http_transport_xmod
+repro/mi_matrix/stdlib_image_font_blend_xmod
+repro/mi_matrix/stdlib_image_resize_xmod
 repro/mi_matrix/stdlib_intcast_loop_capture_xmod
 repro/mi_matrix/stdlib_intcast_range_xmod
 repro/mi_matrix/stdlib_intcast_widen_sign_runtime_xmod
