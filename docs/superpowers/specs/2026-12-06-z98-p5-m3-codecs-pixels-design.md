@@ -383,7 +383,11 @@ z98view.exe image.png --save out.bmp
 - `unsupported` -> `unsupported format; convert to PNG/JPEG/GIF/BMP/TGA/PNM`.
 - `unknown` or decoder `BadHeader`/`Unsupported` -> `unreadable image`.
 - Present through existing `std_gfx_px`; GDI DIB fallback if DD not usable.
-- Window sized to image clipped to work area; no tray/timers.
+- Window sized to `min(image, work area)` up to 1600x1200 via the seed-v163
+  variable-size `std_gfx_px` windowed open (memory mode and `gfxPxAttach` stay
+  at 640x480); no tray/timers.
+- Tests use six committed tiny per-format fixtures and a documented
+  `z98view --esc-test` hook; Wine pixels are evidence only.
 
 ### 8.2 `z98wall.exe`
 
