@@ -515,34 +515,45 @@ fn runCollection(g: *std.gpa.Gpa, dir: []const u8, keep: u32,
     return EXIT_OK;
 }
 
-// Fetch mode: one HTTPS manifest fetch through the real std_tls_io adapter,
-// then download the selected image, store it in COLLECT with its CRC, and run
-// the same decode/compose/set path. Unsupported URLs (non-HTTPS or static with
-// no manifest_url) keep Task 14's `fetch unsupported` behavior; every other
-// failure keeps the last wallpaper with the generic reason.
+
+fn failList() fetch.FetchList {
+    writeStr(MSG_OOM);
+    cleanupExit(EXIT_FAIL);
+    return undefined;
+}
+
+// Fetch mode: one metadata-first fetch through the real std_tls_io adapter.
+// Static/custom/NASA/Wikimedia metadata is gated before any image GET; images
+// stream through a GPA-backed 16 KiB caller buffer to a temp file, then move
+// into a free COLLECT slot. Up to min(keep,5) slots fill per run. A 304 or any
+// fetch failure keeps the last wallpaper. On `updated`, main decodes the
+// newest filled slot through the same decode/compose/set path.
 fn runFetch(g: *std.gpa.Gpa, cfg: *cache.Config) i32 {
     const now = fetch.currentUnix();
     if (!fetch.supported(cfg, now)) {
         writeStr(MSG_FETCH);
         return EXIT_OK;
     }
-    const FETCH_ARENA_BYTES: usize = 4 * 1024 * 1024;
+    const FETCH_ARENA_BYTES: usize = 8 * 1024 * 1024;
     const fetch_ptr = allocStage(g, FETCH_ARENA_BYTES);
     var fetch_arena = arena_mod.init(fetch_ptr[0..FETCH_ARENA_BYTES]);
-    const dl_ptr = allocStage(g, fetch.MAX_DOWNLOAD);
+    const dl_ptr = allocStage(g, fetch.DOWNLOAD_BUF_BYTES);
+    var list = fetch.initList(&fetch_arena, fetch.MAX_ITEMS) catch failList();
 
     var rfal: fetch.RealFactory = undefined;
     fetch.realFactoryInit(&rfal, &fetch_arena);
     var st: fetch.FetchState = undefined;
     fetch.initState(&st);
     const out = fetch.fetchOnce(&fetch_arena, &rfal.factory, cfg,
-        cache.collectionSlice(cfg), &st, now, dl_ptr[0..fetch.MAX_DOWNLOAD]);
+        cache.collectionSlice(cfg), &st, now, dl_ptr[0..fetch.DOWNLOAD_BUF_BYTES], &list);
 
+    // Every fetch stage lives in the fetch arena or the two GPA stages; release
+    // both before the decode pipeline allocates its own arenas.
     _ = std.gpa.gpaFree(g, dl_ptr);
     _ = std.gpa.gpaFree(g, fetch_ptr);
 
-    if (out.status != fetch.STATUS_SET) {
-        writeStr(MSG_FETCH_FAIL);
+    if (out.status != fetch.FetchStatus.updated) {
+        if (out.status == fetch.FetchStatus.err) writeStr(MSG_FETCH_FAIL);
         return EXIT_OK;
     }
     const m_ptr = allocStage(g, @sizeOf(cache.Manifest));
@@ -553,8 +564,8 @@ fn runFetch(g: *std.gpa.Gpa, cfg: *cache.Config) i32 {
         return EXIT_OK;
     }
     var pbuf: [cache.MAX_PATH]u8 = undefined;
-    if (cache.slotPath(cache.collectionSlice(cfg), cache.slotFile(m, out.slot), pbuf[0..])) |p| {
-        _ = runImage(g, p, true, cache.slotCrc(m, out.slot),
+    if (cache.slotPath(cache.collectionSlice(cfg), cache.slotFile(m, @intCast(u32, out.slot)), pbuf[0..])) |p| {
+        _ = runImage(g, p, true, cache.slotCrc(m, @intCast(u32, out.slot)),
             cache.creditSlice(cfg));
     } else {
         writeStr(MSG_MANIFEST);

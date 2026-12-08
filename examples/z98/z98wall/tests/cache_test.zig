@@ -76,13 +76,15 @@ fn runSelftest(work: []const u8) void {
     ck("cfg_default_folder", eq(cache.folderSlice(&cfg), "C:\\PICS"));
     ck("cfg_default_collection", eq(cache.collectionSlice(&cfg), "COLLECT"));
     ck("cfg_default_url_empty", cache.manifestUrlSlice(&cfg).len == 0);
+    ck("cfg_default_contact_empty", cache.httpContactSlice(&cfg).len == 0);
 
-    const sample = "mode=collection\nfolder=C:\\PICS\ncollection=COLLECT\nkeep=5\nmanifest_url=\nunknown=1\n";
+    const sample = "mode=collection\nfolder=C:\\PICS\ncollection=COLLECT\nkeep=5\nmanifest_url=\nhttp_contact=ops@example.com\nunknown=1\n";
     cache.parseConfig(sample, &cfg);
     ck("cfg_mode_collection", cfg.mode == cache.Mode.collection);
     ck("cfg_keep_5", cfg.keep == 5);
     ck("cfg_ignore_unknown", cfg.keep == 5);
     ck("cfg_url_empty", cache.manifestUrlSlice(&cfg).len == 0);
+    ck("cfg_contact_value", eq(cache.httpContactSlice(&cfg), "ops@example.com"));
 
     cache.defaultConfig(&cfg);
     cache.parseConfig("mode=fetch\nkeep=0\n", &cfg);
@@ -115,7 +117,7 @@ fn runSelftest(work: []const u8) void {
         ck("empty_select_none", true);
     }
 
-    if (cache.addSlot(&m, "id-a", "IMG000.PNG", 0xDEADBEEF, "Title A", "Credit A")) |s0| {
+    if (cache.addSlotMeta(&m, "id-a", "IMG000.PNG", 0xDEADBEEF, "Title A", "Credit A", 800, 600, 1234, 2)) |s0| {
         ck("new_slot0", s0 == 0);
     } else {
         ck("new_slot0", false);
@@ -126,6 +128,10 @@ fn runSelftest(work: []const u8) void {
     ck("new_crc", cache.slotCrc(&m, 0) == 0xDEADBEEF);
     ck("new_title", eq(cache.slotTitle(&m, 0), "Title A"));
     ck("new_credit", eq(cache.slotCredit(&m, 0), "Credit A"));
+    ck("new_width", cache.slotWidth(&m, 0) == 800);
+    ck("new_height", cache.slotHeight(&m, 0) == 600);
+    ck("new_bytes", cache.slotBytes(&m, 0) == 1234);
+    ck("new_mime", cache.slotMime(&m, 0) == 2);
 
     if (cache.addSlot(&m, "id-b", "IMG001.JPG", 0x12345678, "Title B", "Credit B")) |s1| {
         ck("new_slot1", s1 == 1);
@@ -133,6 +139,8 @@ fn runSelftest(work: []const u8) void {
         ck("new_slot1", false);
     }
     ck("new_fetched2", cache.slotFetched(&m, 1) == 2);
+    ck("new_defaults", cache.slotWidth(&m, 1) == 0 and cache.slotHeight(&m, 1) == 0 and
+        cache.slotBytes(&m, 1) == 0 and cache.slotMime(&m, 1) == 0);
 
     if (cache.addSlot(&m, "id-a", "IMG999.PNG", 0, "", "")) |_| {
         ck("dup_id_rejected", false);
@@ -154,6 +162,10 @@ fn runSelftest(work: []const u8) void {
         ck("schema_fetched", has(body, "fetched=1\n"));
         ck("schema_title", has(body, "title=Title A\n"));
         ck("schema_credit", has(body, "credit=Credit A\n"));
+        ck("schema_width", has(body, "width=800\n"));
+        ck("schema_height", has(body, "height=600\n"));
+        ck("schema_bytes", has(body, "bytes=1234\n"));
+        ck("schema_mime", has(body, "mime=2\n"));
     } else {
         ck("schema_format", false);
     }
@@ -167,6 +179,11 @@ fn runSelftest(work: []const u8) void {
     ck("roundtrip_crc1", cache.slotCrc(&m2, 1) == 0x12345678);
     ck("roundtrip_fetched1", cache.slotFetched(&m2, 1) == 2);
     ck("roundtrip_title1", eq(cache.slotTitle(&m2, 1), "Title B"));
+    ck("roundtrip_width0", cache.slotWidth(&m2, 0) == 800);
+    ck("roundtrip_height0", cache.slotHeight(&m2, 0) == 600);
+    ck("roundtrip_bytes0", cache.slotBytes(&m2, 0) == 1234);
+    ck("roundtrip_mime0", cache.slotMime(&m2, 0) == 2);
+    ck("roundtrip_defaults1", cache.slotWidth(&m2, 1) == 0 and cache.slotMime(&m2, 1) == 0);
 
     var mpath: [cache.MAX_PATH]u8 = undefined;
     const mp = cache.manifestPath(work, mpath[0..]) orelse mpath[0..0];

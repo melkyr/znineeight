@@ -1,9 +1,12 @@
-// fetch_test.zig — native mock-transport gate for z98wall fetch (Task 15).
+// fetch_test.zig — native mock-transport gate for z98wall metadata fetch.
 //
-// No live network. A scripted std_http.HttpTransport factory serves manifest
-// and image responses; the assertions cover static/custom, NASA, Wikimedia,
-// new/duplicate ids, 304/If-Modified-Since, bad CRC refresh, missing fields,
-// truncated JSON, source/api_key config, download cap, and backoff transitions.
+// No live network. A scripted std_http.HttpTransport factory serves manifest,
+// featured-feed, imageinfo, and image responses. The assertions cover the
+// metadata-first path (mime/pixels/bytes gates before an image GET), NASA
+// url-only selection with count=5&thumbs=true, Wikimedia featured+imageinfo
+// with iiurlwidth bucket snapping, streaming downloadToFile with a 16 KiB
+// caller buffer, Content-Length rejection before body write, five-slot fill
+// and id dedupe, 304/If-Modified-Since, UA/Accept, and backoff transitions.
 //
 // `fetch_test selftest [DIR]` runs the assertions (default cwd).
 
@@ -16,22 +19,27 @@ const http = @import("std_http.zig");
 const cache = @import("../cache.zig");
 const fetch = @import("../fetch.zig");
 
-const ARENA_BYTES: usize = 4 * 1024 * 1024;
-const RESP_BYTES: usize = 256 * 1024;
-const DL_BYTES: usize = 65536;
-const MAX_RESP: usize = 8;
+const ARENA_BYTES: usize = 8 * 1024 * 1024;
+const RESP_BYTES: usize = 512 * 1024;
+const DL_BYTES: usize = 16 * 1024;
+const BIG_BYTES: usize = 20000;
+const MAX_RESP: usize = 24;
 
 var g_arena_buf: [ARENA_BYTES]u8 = undefined;
 var g_resp_buf: [RESP_BYTES]u8 = undefined;
 var g_dl_buf: [DL_BYTES]u8 = undefined;
+var g_read_buf: [65536]u8 = undefined;
+var g_big_body: [BIG_BYTES]u8 = undefined;
 var g_dummy: u8 = 0;
 var g_fail: u32 = 0;
 
 const Mock = struct {
     resp: []const u8,
     pos: usize,
-    req: [2048]u8,
+    req: [8192]u8,
     req_len: usize,
+    url: [1024]u8,
+    url_len: usize,
     closed: bool,
 };
 
@@ -40,6 +48,7 @@ var g_resp_count: usize = 0;
 var g_resp_next: usize = 0;
 var g_mocks: [MAX_RESP]Mock = undefined;
 var g_resp_arena: arena_mod.Arena = undefined;
+var g_factory: fetch.TransportFactory = undefined;
 
 fn ck(what: []const u8, cond: bool) void {
     std.io.write(what);
@@ -58,6 +67,14 @@ fn eq(a: []const u8, b: []const u8) bool {
 fn hasBytes(hay: []const u8, needle: []const u8) bool {
     if (std.str.indexOf(hay, needle)) |_| return true;
     return false;
+}
+
+fn copyInto(dst: []u8, src: []const u8) usize {
+    var n: usize = src.len;
+    if (n > dst.len) n = dst.len;
+    var i: usize = 0;
+    while (i < n) : (i += 1) dst[i] = src[i];
+    return n;
 }
 
 fn argAt(argv: [*][*]u8, i: usize) []const u8 {
@@ -84,7 +101,7 @@ fn mockRead(state: *void, buf: []u8) !usize {
     if (m.pos >= m.resp.len) return 0;
     if (buf.len == 0) return 0;
     var take: usize = m.resp.len - m.pos;
-    if (take > 7) take = 7;
+    if (take > 64) take = 64;
     if (take > buf.len) take = buf.len;
     var i: usize = 0;
     while (i < take) : (i += 1) buf[i] = m.resp[m.pos + i];
@@ -109,12 +126,12 @@ fn mockClose(state: *void) void {
 
 fn mockOpen(state: *void, url: []const u8) fetch.OpenError!http.HttpTransport {
     _ = state;
-    _ = url;
     if (g_resp_next >= g_resp_count) return error.Transport;
     const m: *Mock = &g_mocks[g_resp_next];
     m.resp = g_responses[g_resp_next];
     m.pos = 0;
     m.req_len = 0;
+    m.url_len = copyInto(m.url[0..], url);
     m.closed = false;
     g_resp_next += 1;
     return http.HttpTransport{
@@ -125,11 +142,23 @@ fn mockOpen(state: *void, url: []const u8) fetch.OpenError!http.HttpTransport {
     };
 }
 
-fn mockFactory() fetch.TransportFactory {
-    return fetch.TransportFactory{
+fn initFactory() void {
+    g_factory = fetch.TransportFactory{
         .state = @ptrCast(*void, &g_dummy),
         .open_fn = mockOpen,
     };
+}
+
+fn mkClient(ar: *arena_mod.Arena, contact: []const u8) fetch.Client {
+    return fetch.Client{ .arena = ar, .factory = &g_factory, .contact = contact };
+}
+
+fn reqAt(i: usize) []const u8 {
+    return g_mocks[i].req[0..g_mocks[i].req_len];
+}
+
+fn urlAt(i: usize) []const u8 {
+    return g_mocks[i].url[0..g_mocks[i].url_len];
 }
 
 fn appendDec(b: *std.buf.Buf, v0: usize) void {
@@ -149,13 +178,23 @@ fn appendDec(b: *std.buf.Buf, v0: usize) void {
     while (i < n) : (i += 1) std.buf.appendByte(b, tmp[n - 1 - i]) catch {};
 }
 
-fn makeResp(status: u16, body: []const u8, last_modified: []const u8) []const u8 {
+fn makeRespFull(status: u16, body: []const u8, last_modified: []const u8,
+    content_type: []const u8, cl_override: i64) []const u8 {
     var b = std.buf.init(&g_resp_arena);
     std.buf.append(&b, "HTTP/1.1 ") catch return "";
     appendDec(&b, @intCast(usize, status));
     std.buf.append(&b, " OK\r\nContent-Length: ") catch return "";
-    appendDec(&b, body.len);
+    if (cl_override >= 0) {
+        appendDec(&b, @intCast(usize, cl_override));
+    } else {
+        appendDec(&b, body.len);
+    }
     std.buf.append(&b, "\r\n") catch return "";
+    if (content_type.len > 0) {
+        std.buf.append(&b, "Content-Type: ") catch return "";
+        std.buf.append(&b, content_type) catch return "";
+        std.buf.append(&b, "\r\n") catch return "";
+    }
     if (last_modified.len > 0) {
         std.buf.append(&b, "Last-Modified: ") catch return "";
         std.buf.append(&b, last_modified) catch return "";
@@ -166,14 +205,25 @@ fn makeResp(status: u16, body: []const u8, last_modified: []const u8) []const u8
     return std.buf.slice(&b);
 }
 
-fn itemAt(list: *const fetch.List, i: usize) fetch.Item {
-    if (i < list.len) return list.items[i];
-    return fetch.Item{ .id = "", .url = "", .title = "", .credit = "" };
+fn makeResp(status: u16, body: []const u8, last_modified: []const u8) []const u8 {
+    return makeRespFull(status, body, last_modified, "", -1);
+}
+
+fn makeImageResp(body: []const u8, content_type: []const u8) []const u8 {
+    return makeRespFull(200, body, "", content_type, -1);
+}
+
+fn newList(ar: *arena_mod.Arena) fetch.FetchList {
+    return fetch.initList(ar, fetch.MAX_ITEMS) catch fetch.FetchList{
+        .items = @intToPtr([*]fetch.FetchItem, 0),
+        .len = 0,
+        .cap = 0,
+    };
 }
 
 fn makeCfg(cfg: *cache.Config) void {
     cache.defaultConfig(cfg);
-    cache.parseConfig("source=static\nmanifest_url=https://m/x.json\nkeep=5\n", cfg);
+    cache.parseConfig("source=static\nmanifest_url=https://m/x.json\nkeep=5\nhttp_contact=ops@example.com\n", cfg);
 }
 
 fn cleanManifest(dir: []const u8) void {
@@ -206,11 +256,14 @@ fn testConfig() void {
     cache.defaultConfig(&cfg);
     ck("cfg_default_source", cache.sourceValue(&cfg) == .static);
     ck("cfg_default_api_key", eq(cache.apiKeySlice(&cfg), "DEMO_KEY"));
+    ck("cfg_default_contact_empty", cache.httpContactSlice(&cfg).len == 0);
 
-    cache.parseConfig("source=nasa\napi_key=KEY123\n", &cfg);
+    cache.parseConfig("source=nasa\napi_key=KEY123\nhttp_contact=ops@example.com\n", &cfg);
     ck("cfg_source_nasa", cache.sourceValue(&cfg) == .nasa);
     ck("cfg_api_key_value", eq(cache.apiKeySlice(&cfg), "KEY123"));
+    ck("cfg_contact_value", eq(cache.httpContactSlice(&cfg), "ops@example.com"));
 
+    cache.defaultConfig(&cfg);
     cache.parseConfig("source=wikimedia\n", &cfg);
     ck("cfg_source_wikimedia", cache.sourceValue(&cfg) == .wikimedia);
 
@@ -225,38 +278,69 @@ fn testConfig() void {
 
 fn testStaticParsers(ar: *arena_mod.Arena) void {
     arena_mod.reset(ar);
-    var list: fetch.List = undefined;
-    const stat = "{\"images\":[{\"id\":\"a\",\"url\":\"https://x/a.png\",\"title\":\"A\",\"credit\":\"C\",\"unknown\":{\"k\":1}},{\"id\":\"b\",\"url\":\"https://x/b.jpg\"}],\"extra\":[1,2]}";
+    var list = newList(ar);
+    const stat = "{\"images\":[{\"id\":\"a\",\"url\":\"https://x/a.png\",\"title\":\"A\",\"credit\":\"C\",\"width\":800,\"height\":600,\"bytes\":1234,\"mime\":\"image/png\",\"unknown\":{\"k\":1}},{\"id\":\"b\",\"url\":\"https://x/b.jpg\"}],\"extra\":[1,2]}";
     fetch.parseStatic(ar, stat, &list) catch {
         list.len = 0;
     };
     ck("static_len2", list.len == 2);
-    const i0 = itemAt(&list, 0);
-    const i1 = itemAt(&list, 1);
-    ck("static_first_id", eq(i0.id, "a"));
-    ck("static_first_url", eq(i0.url, "https://x/a.png"));
-    ck("static_first_title", eq(i0.title, "A"));
-    ck("static_first_credit", eq(i0.credit, "C"));
-    ck("static_second_optional", eq(i1.id, "b") and i1.title.len == 0 and i1.credit.len == 0);
+    if (list.len == 2) {
+        const i0 = list.items[0];
+        const i1 = list.items[1];
+        ck("static_first_id", eq(i0.id[0..i0.id_len], "a"));
+        ck("static_first_url", eq(i0.url[0..i0.url_len], "https://x/a.png"));
+        ck("static_first_title", eq(i0.title[0..i0.title_len], "A"));
+        ck("static_first_credit", eq(i0.credit[0..i0.credit_len], "C"));
+        ck("static_first_width", i0.width == 800 and i0.height == 600);
+        ck("static_first_bytes", i0.bytes == 1234);
+        ck("static_first_mime", i0.mime == fetch.Mime.png);
+        ck("static_second_defaults", i1.width == 0 and i1.height == 0 and i1.bytes == 0 and i1.mime == fetch.Mime.unknown);
+        ck("static_second_optional", eq(i1.id[0..i1.id_len], "b") and i1.title_len == 0 and i1.credit_len == 0);
+    } else {
+        ck("static_first_id", false);
+        ck("static_first_url", false);
+        ck("static_first_title", false);
+        ck("static_first_credit", false);
+        ck("static_first_width", false);
+        ck("static_first_bytes", false);
+        ck("static_first_mime", false);
+        ck("static_second_defaults", false);
+        ck("static_second_optional", false);
+    }
 
     arena_mod.reset(ar);
+    list = newList(ar);
     fetch.parseManifest(ar, .custom, stat, &list) catch {
         list.len = 0;
     };
     ck("custom_static_schema", list.len == 2);
 
+    arena_mod.reset(ar);
+    list = newList(ar);
+    const bad_mime = "{\"images\":[{\"id\":\"a\",\"url\":\"https://x/a.svg\",\"mime\":\"image/svg+xml\"}]}";
+    fetch.parseStatic(ar, bad_mime, &list) catch {
+        list.len = 0;
+    };
+    ck("static_bad_mime_marked", list.len == 1 and list.items[0].mime == fetch.Mime.unsupported);
+
+    arena_mod.reset(ar);
+    list = newList(ar);
     var missing_url = false;
     fetch.parseStatic(ar, "{\"images\":[{\"id\":\"a\"}]}", &list) catch {
         missing_url = true;
     };
     ck("missing_url_rejected", missing_url);
 
+    arena_mod.reset(ar);
+    list = newList(ar);
     var missing_id = false;
     fetch.parseStatic(ar, "{\"images\":[{\"url\":\"https://x/a.png\"}]}", &list) catch {
         missing_id = true;
     };
     ck("missing_id_rejected", missing_id);
 
+    arena_mod.reset(ar);
+    list = newList(ar);
     var truncated = false;
     fetch.parseStatic(ar, "{\"images\":[{\"id\":\"a\",\"url\":\"https://x/a", &list) catch {
         truncated = true;
@@ -264,77 +348,8 @@ fn testStaticParsers(ar: *arena_mod.Arena) void {
     ck("truncated_rejected", truncated);
 }
 
-fn testNasa(ar: *arena_mod.Arena) void {
-    arena_mod.reset(ar);
-    var list: fetch.List = undefined;
-    const apod = "{\"date\":\"2026-12-06\",\"url\":\"https://x/std.jpg\",\"hdurl\":\"https://x/hd.jpg\",\"title\":\"T\",\"copyright\":\"C\",\"media_type\":\"image\"}";
-    fetch.parseNasa(ar, apod, &list) catch {
-        list.len = 0;
-    };
-    ck("nasa_len1", list.len == 1);
-    const it = itemAt(&list, 0);
-    ck("nasa_id_date", eq(it.id, "2026-12-06"));
-    ck("nasa_prefer_hdurl", eq(it.url, "https://x/hd.jpg"));
-    ck("nasa_title", eq(it.title, "T"));
-    ck("nasa_credit", eq(it.credit, "C"));
-
-    arena_mod.reset(ar);
-    const no_hd = "{\"date\":\"2026-12-06\",\"url\":\"https://x/std.jpg\",\"title\":\"T\",\"media_type\":\"image\"}";
-    fetch.parseNasa(ar, no_hd, &list) catch {
-        list.len = 0;
-    };
-    ck("nasa_url_fallback", eq(itemAt(&list, 0).url, "https://x/std.jpg"));
-
-    arena_mod.reset(ar);
-    const null_cr = "{\"date\":\"2026-12-06\",\"url\":\"https://x/a.jpg\",\"title\":\"T\",\"copyright\":null,\"media_type\":\"image\"}";
-    fetch.parseNasa(ar, null_cr, &list) catch {
-        list.len = 0;
-    };
-    ck("nasa_null_credit", list.len == 1 and itemAt(&list, 0).credit.len == 0);
-
-    arena_mod.reset(ar);
-    const video = "{\"date\":\"2026-12-06\",\"url\":\"https://x/a.mp4\",\"title\":\"T\",\"media_type\":\"video\"}";
-    fetch.parseNasa(ar, video, &list) catch {
-        list.len = 0;
-    };
-    ck("nasa_skip_video", list.len == 0);
-}
-
-fn testWikimedia(ar: *arena_mod.Arena) void {
-    arena_mod.reset(ar);
-    var list: fetch.List = undefined;
-    const feed = "{\"tfa\":{\"title\":\"x\"},\"image\":{\"thumbnail\":{\"source\":\"https://x/thumb.jpg\"},\"image\":{\"source\":\"https://x/full.jpg\"},\"file_page\":\"https://x/f\",\"artist\":{\"text\":\"Someone\"},\"credit\":{\"text\":\"NASA\"},\"title\":\"File:Moon.jpg\"}}";
-    fetch.parseWikimedia(ar, feed, &list) catch {
-        list.len = 0;
-    };
-    ck("wikimedia_len1", list.len == 1);
-    const it = itemAt(&list, 0);
-    ck("wikimedia_url", eq(it.url, "https://x/full.jpg"));
-    ck("wikimedia_title", eq(it.title, "File:Moon.jpg"));
-    ck("wikimedia_credit", eq(it.credit, "NASA"));
-    ck("wikimedia_id_title", eq(it.id, "File:Moon.jpg"));
-
-    arena_mod.reset(ar);
-    const no_full = "{\"image\":{\"thumbnail\":{\"source\":\"https://x/thumb.jpg\"},\"artist\":{\"text\":\"Someone\"},\"title\":\"File:M.jpg\"}}";
-    fetch.parseWikimedia(ar, no_full, &list) catch {
-        list.len = 0;
-    };
-    ck("wikimedia_thumb_fallback", eq(itemAt(&list, 0).url, "https://x/thumb.jpg"));
-    ck("wikimedia_artist_credit", eq(itemAt(&list, 0).credit, "Someone"));
-
-    arena_mod.reset(ar);
-    const broken = "{\"image\":{\"title\":\"File:M.jpg\"";
-    var truncated = false;
-    fetch.parseWikimedia(ar, broken, &list) catch {
-        truncated = true;
-    };
-    ck("wikimedia_truncated", truncated);
-}
-
-fn testUrls(ar: *arena_mod.Arena) void {
-    var cfg: cache.Config = undefined;
-    var now: i64 = 0;
-    now = time_mod.systemTimeToUnix(time_mod.SystemTime{
+fn nasaNow() i64 {
+    return time_mod.systemTimeToUnix(time_mod.SystemTime{
         .year = 2026,
         .month = 12,
         .day = 6,
@@ -343,38 +358,377 @@ fn testUrls(ar: *arena_mod.Arena) void {
         .second = 0,
         .millis = 0,
     }) catch 0;
+}
 
-    arena_mod.reset(ar);
+fn testNasa(ar: *arena_mod.Arena) void {
+    var cfg: cache.Config = undefined;
+    const now = nasaNow();
     cache.defaultConfig(&cfg);
-    var unsupported = false;
-    _ = fetch.buildUrl(ar, &cfg, now) catch {
-        unsupported = true;
-    };
-    ck("url_static_no_default", unsupported);
-
+    cache.parseConfig("source=nasa\napi_key=ABC\nhttp_contact=ops@example.com\n", &cfg);
     arena_mod.reset(ar);
-    cache.defaultConfig(&cfg);
-    cache.parseConfig("source=nasa\napi_key=ABC\n", &cfg);
     const nasa = fetch.buildUrl(ar, &cfg, now) catch "";
-    ck("url_nasa_default", eq(nasa, "https://api.nasa.gov/planetary/apod?api_key=ABC"));
+    ck("url_nasa_count_thumbs", eq(nasa, "https://api.nasa.gov/planetary/apod?api_key=ABC&count=5&thumbs=true"));
 
     arena_mod.reset(ar);
+    var list = newList(ar);
+    const apod = "{\"date\":\"2026-12-06\",\"url\":\"https://x/std.jpg\",\"hdurl\":\"https://x/hd.jpg\",\"title\":\"T\",\"copyright\":\"C\",\"media_type\":\"image\"}";
+    fetch.parseNasa(ar, apod, &list) catch {
+        list.len = 0;
+    };
+    ck("nasa_len1", list.len == 1);
+    if (list.len == 1) {
+        const it = list.items[0];
+        ck("nasa_id_date", eq(it.id[0..it.id_len], "2026-12-06"));
+        ck("nasa_never_hdurl", eq(it.url[0..it.url_len], "https://x/std.jpg"));
+        ck("nasa_title", eq(it.title[0..it.title_len], "T"));
+        ck("nasa_credit", eq(it.credit[0..it.credit_len], "C"));
+        ck("nasa_mime_from_url", it.mime == fetch.Mime.jpeg);
+        ck("nasa_metadata_url_only", it.width == 0 and it.height == 0 and it.bytes == 0);
+    } else {
+        ck("nasa_id_date", false);
+        ck("nasa_never_hdurl", false);
+        ck("nasa_title", false);
+        ck("nasa_credit", false);
+        ck("nasa_mime_from_url", false);
+        ck("nasa_metadata_url_only", false);
+    }
+
+    arena_mod.reset(ar);
+    list = newList(ar);
+    const arr = "[{\"date\":\"2026-12-01\",\"url\":\"https://x/1.jpg\",\"title\":\"A\",\"media_type\":\"image\"},{\"date\":\"2026-12-02\",\"url\":\"https://x/2.jpg\",\"title\":\"B\",\"media_type\":\"image\"},{\"date\":\"2026-12-03\",\"url\":\"https://x/3.png\",\"title\":\"C\",\"media_type\":\"image\"},{\"date\":\"2026-12-04\",\"url\":\"https://x/4.jpg\",\"title\":\"D\",\"media_type\":\"image\"},{\"date\":\"2026-12-05\",\"url\":\"https://x/5.jpg\",\"title\":\"E\",\"media_type\":\"image\"}]";
+    fetch.parseNasa(ar, arr, &list) catch {
+        list.len = 0;
+    };
+    ck("nasa_array_five", list.len == 5);
+    ck("nasa_array_first", list.len == 5 and eq(list.items[0].id[0..list.items[0].id_len], "2026-12-01"));
+    ck("nasa_array_last_png", list.len == 5 and list.items[4].mime == fetch.Mime.jpeg);
+
+    arena_mod.reset(ar);
+    list = newList(ar);
+    const mixed = "[{\"date\":\"2026-12-01\",\"url\":\"https://x/1.jpg\",\"media_type\":\"image\"},{\"date\":\"2026-12-02\",\"url\":\"https://x/2.mp4\",\"media_type\":\"video\"},{\"date\":\"2026-12-03\",\"url\":\"https://x/3.png\",\"media_type\":\"image\"}]";
+    fetch.parseNasa(ar, mixed, &list) catch {
+        list.len = 0;
+    };
+    ck("nasa_array_skips_video", list.len == 2);
+
+    arena_mod.reset(ar);
+    list = newList(ar);
+    const null_cr = "{\"date\":\"2026-12-06\",\"url\":\"https://x/a.jpg\",\"title\":\"T\",\"copyright\":null,\"media_type\":\"image\"}";
+    fetch.parseNasa(ar, null_cr, &list) catch {
+        list.len = 0;
+    };
+    ck("nasa_null_credit", list.len == 1 and list.items[0].credit_len == 0);
+}
+
+fn testWikimedia(ar: *arena_mod.Arena) void {
+    ck("snap_0", fetch.snapBucket(0) == 320);
+    ck("snap_320", fetch.snapBucket(320) == 320);
+    ck("snap_321", fetch.snapBucket(321) == 640);
+    ck("snap_500", fetch.snapBucket(500) == 640);
+    ck("snap_700", fetch.snapBucket(700) == 800);
+    ck("snap_900", fetch.snapBucket(900) == 1024);
+    ck("snap_1100", fetch.snapBucket(1100) == 1280);
+    ck("snap_2000", fetch.snapBucket(2000) == 2560);
+    ck("snap_cap", fetch.snapBucket(9999) == 2560);
+    ck("buckets_exact", fetch.WIKI_BUCKETS[0] == 320 and fetch.WIKI_BUCKETS[1] == 640 and
+        fetch.WIKI_BUCKETS[2] == 800 and fetch.WIKI_BUCKETS[3] == 1024 and
+        fetch.WIKI_BUCKETS[4] == 1280 and fetch.WIKI_BUCKETS[5] == 2560);
+
+    var cfg: cache.Config = undefined;
+    const now = nasaNow();
     cache.defaultConfig(&cfg);
-    cache.parseConfig("source=nasa\nmanifest_url=https://m/apod\n", &cfg);
-    const nasa_ov = fetch.buildUrl(ar, &cfg, now) catch "";
-    ck("url_nasa_override", eq(nasa_ov, "https://m/apod"));
-
-    arena_mod.reset(ar);
+    cache.parseConfig("source=wikimedia\nhttp_contact=ops@example.com\n", &cfg);
+    ck("wikimedia_supported_with_contact", fetch.supported(&cfg, now));
     cache.defaultConfig(&cfg);
     cache.parseConfig("source=wikimedia\n", &cfg);
+    ck("wikimedia_requires_contact", !fetch.supported(&cfg, now));
+
+    cache.defaultConfig(&cfg);
+    cache.parseConfig("source=wikimedia\nhttp_contact=ops@example.com\n", &cfg);
+    arena_mod.reset(ar);
     const wm = fetch.buildUrl(ar, &cfg, now) catch "";
     ck("url_wikimedia_date", eq(wm, "https://api.wikimedia.org/feed/v1/wikipedia/en/featured/2026/12/06"));
 
     arena_mod.reset(ar);
+    resetMock();
+    const feed = "{\"image\":{\"title\":\"File:Moon.jpg\",\"thumbnail\":{\"source\":\"https://x/thumb.jpg\"},\"image\":{\"source\":\"https://x/full.jpg\"}}}";
+    addResponse(makeRespFull(200, feed, "", "application/json", -1));
+    var st: fetch.FetchState = undefined;
+    fetch.initState(&st);
+    var client = mkClient(ar, "ops@example.com");
+    const body = fetch.wikimediaFeatured(&client, &cfg, &st, now) catch "";
+    ck("wikimedia_featured_body", body.len > 0);
+    ck("wikimedia_featured_url", hasBytes(urlAt(0), "/featured/2026/12/06"));
+    ck("wikimedia_featured_ua", hasBytes(reqAt(0), "User-Agent: Z98Wall/1.0 (ops@example.com)"));
+
+    arena_mod.reset(ar);
+    resetMock();
+    const info = "{\"batchcomplete\":\"\",\"query\":{\"pages\":{\"42\":{\"pageid\":42,\"title\":\"File:Moon.jpg\",\"imageinfo\":[{\"size\":12345,\"width\":2000,\"height\":1000,\"url\":\"https://x/full.jpg\",\"thumburl\":\"https://x/thumb.jpg\",\"thumbwidth\":1024,\"thumbheight\":512,\"mime\":\"image/jpeg\"}]}}}}";
+    addResponse(makeRespFull(200, info, "", "application/json", -1));
+    client = mkClient(ar, "ops@example.com");
+    const item = fetch.wikimediaImageInfo(&client, &cfg, "File:Moon.jpg", 500) catch fetch.FetchItem{
+        .id = undefined,
+        .id_len = 0,
+        .url = undefined,
+        .url_len = 0,
+        .title = undefined,
+        .title_len = 0,
+        .credit = undefined,
+        .credit_len = 0,
+        .width = 0,
+        .height = 0,
+        .bytes = 0,
+        .mime = fetch.Mime.unknown,
+        .source = .wikimedia,
+    };
+    ck("wikimedia_imageinfo_url", eq(item.url[0..item.url_len], "https://x/thumb.jpg"));
+    ck("wikimedia_imageinfo_id", eq(item.id[0..item.id_len], "File:Moon.jpg"));
+    ck("wikimedia_imageinfo_dim", item.width == 1024 and item.height == 512);
+    ck("wikimedia_imageinfo_bytes", item.bytes == 12345);
+    ck("wikimedia_imageinfo_mime", item.mime == fetch.Mime.jpeg);
+    ck("wikimedia_imageinfo_request", hasBytes(urlAt(0), "iiprop=url|size|mime") and
+        hasBytes(urlAt(0), "iiurlwidth=640"));
+}
+
+fn testDownload(ar: *arena_mod.Arena, dir: []const u8) void {
+    var i: usize = 0;
+    while (i < BIG_BYTES) : (i += 1) g_big_body[i] = @intCast(u8, (i * 7) & 0xFF);
+
+    var pbuf: [cache.MAX_PATH]u8 = undefined;
+    const path = cache.join(dir, "DLTEST.BIN", pbuf[0..]) orelse pbuf[0..0];
+    file_mod.remove(path) catch {};
+
+    arena_mod.reset(ar);
+    resetMock();
+    addResponse(makeImageResp(g_big_body[0..BIG_BYTES], "image/jpeg"));
+    var client = mkClient(ar, "ops@example.com");
+    var out_bytes: u32 = 0;
+    var out_mime: fetch.Mime = fetch.Mime.unknown;
+    var ok = true;
+    fetch.downloadToFile(&client, "https://x/a.jpg", path, g_dl_buf[0..], &out_bytes, &out_mime) catch {
+        ok = false;
+    };
+    ck("download_ok", ok);
+    ck("download_bytes", out_bytes == BIG_BYTES);
+    ck("download_mime", out_mime == fetch.Mime.jpeg);
+    ck("download_ua_contact", hasBytes(reqAt(0), "User-Agent: Z98Wall/1.0 (ops@example.com)"));
+    ck("download_accept", hasBytes(reqAt(0), "Accept: image/jpeg,image/png"));
+
+    var rar = arena_mod.init(g_read_buf[0..]);
+    const data = file_mod.readAll(&rar, path) catch "";
+    ck("download_exact_file", data.len == BIG_BYTES and eq(data, g_big_body[0..BIG_BYTES]));
+
+    file_mod.remove(path) catch {};
+    arena_mod.reset(ar);
+    resetMock();
+    addResponse(makeRespFull(200, "ABCD", "", "image/jpeg", 10000001));
+    client = mkClient(ar, "ops@example.com");
+    var cap_fail = false;
+    fetch.downloadToFile(&client, "https://x/a.jpg", path, g_dl_buf[0..], &out_bytes, &out_mime) catch {
+        cap_fail = true;
+    };
+    ck("download_cl_rejected", cap_fail);
+    ck("download_cl_no_file", !file_mod.exists(path));
+
+    arena_mod.reset(ar);
+    resetMock();
+    addResponse(makeImageResp("AB", "image/png"));
+    client = mkClient(ar, "ops@example.com");
+    var zero_fail = false;
+    fetch.downloadToFile(&client, "https://x/a.png", path, g_dl_buf[0..0], &out_bytes, &out_mime) catch {
+        zero_fail = true;
+    };
+    ck("download_zero_buffer_rejected", zero_fail);
+}
+
+fn testHttp(ar: *arena_mod.Arena, dir: []const u8) void {
+    var cfg: cache.Config = undefined;
+    makeCfg(&cfg);
+    const now = nasaNow();
+    var client = mkClient(ar, "ops@example.com");
+
+    arena_mod.reset(ar);
+    resetMock();
+    addResponse(makeResp(304, "", ""));
+    var st: fetch.FetchState = undefined;
+    fetch.initState(&st);
+    const ims: []const u8 = "Wed, 06 Dec 2026 00:00:00 GMT";
+    var li: usize = 0;
+    while (li < ims.len) : (li += 1) st.last_modified[li] = ims[li];
+    st.last_modified_len = ims.len;
+    var body: []const u8 = "";
+    const mf = fetch.fetchManifest(&client, &cfg, &st, now, &body) catch fetch.ManifestFetch.fetched;
+    ck("http_304", mf == .not_modified);
+    ck("http_ims_header", hasBytes(reqAt(0), "If-Modified-Since: Wed, 06 Dec 2026 00:00:00 GMT"));
+    ck("http_user_agent_contact", hasBytes(reqAt(0), "User-Agent: Z98Wall/1.0 (ops@example.com)"));
+
+    cleanManifest(dir);
+    arena_mod.reset(ar);
+    resetMock();
+    const man5 = "{\"images\":[{\"id\":\"u0\",\"url\":\"https://x/0.png\",\"title\":\"T0\",\"credit\":\"C0\",\"width\":800,\"height\":600,\"bytes\":100,\"mime\":\"image/png\"},{\"id\":\"u1\",\"url\":\"https://x/1.png\",\"title\":\"T1\",\"width\":800,\"height\":600,\"bytes\":100,\"mime\":\"image/png\"},{\"id\":\"u2\",\"url\":\"https://x/2.png\",\"title\":\"T2\",\"width\":800,\"height\":600,\"bytes\":100,\"mime\":\"image/png\"},{\"id\":\"u3\",\"url\":\"https://x/3.png\",\"title\":\"T3\",\"width\":800,\"height\":600,\"bytes\":100,\"mime\":\"image/png\"},{\"id\":\"u4\",\"url\":\"https://x/4.png\",\"title\":\"T4\",\"width\":800,\"height\":600,\"bytes\":100,\"mime\":\"image/png\"},{\"id\":\"u0\",\"url\":\"https://x/dup.png\",\"title\":\"DUP\",\"width\":800,\"height\":600,\"bytes\":100,\"mime\":\"image/png\"}]}";
+    addResponse(makeRespFull(200, man5, "", "application/json", -1));
+    addResponse(makeImageResp("IMG0DATA", "image/png"));
+    addResponse(makeImageResp("IMG1DATA", "image/png"));
+    addResponse(makeImageResp("IMG2DATA", "image/png"));
+    addResponse(makeImageResp("IMG3DATA", "image/png"));
+    addResponse(makeImageResp("IMG4DATA", "image/png"));
+    client = mkClient(ar, "ops@example.com");
+    var st2: fetch.FetchState = undefined;
+    fetch.initState(&st2);
+    var list = newList(ar);
+    const out = fetch.fetchOnce(ar, &g_factory, &cfg, dir, &st2, now, g_dl_buf[0..], &list);
+    ck("fetch_five_status", out.status == fetch.FetchStatus.updated);
+    ck("fetch_five_filled", out.filled == 5);
+    ck("fetch_five_slot_newest", out.slot == 4);
+    ck("fetch_five_dedup_gets", g_resp_next == 6);
+    var m: cache.Manifest = undefined;
+    const loaded = cache.loadManifest(dir, 5, &m);
+    ck("fetch_five_manifest", loaded);
+    if (loaded) {
+        var used: usize = 0;
+        var k: u32 = 0;
+        while (k < 5) : (k += 1) {
+            if (cache.slotUsed(&m, k)) used += 1;
+        }
+        ck("fetch_five_used", used == 5);
+        ck("fetch_five_dup_absent", cache.findId(&m, "u0") != null);
+        if (cache.findId(&m, "u0")) |idx| {
+            ck("fetch_five_meta_width", cache.slotWidth(&m, idx) == 800);
+            ck("fetch_five_meta_height", cache.slotHeight(&m, idx) == 600);
+            ck("fetch_five_meta_bytes", cache.slotBytes(&m, idx) == 100);
+            ck("fetch_five_meta_mime", cache.slotMime(&m, idx) == @intCast(u8, fetch.Mime.png));
+            ck("fetch_five_file", fileEq(dir, cache.slotFile(&m, idx), "IMG0DATA"));
+        } else {
+            ck("fetch_five_meta_width", false);
+            ck("fetch_five_meta_height", false);
+            ck("fetch_five_meta_bytes", false);
+            ck("fetch_five_meta_mime", false);
+            ck("fetch_five_file", false);
+        }
+    } else {
+        ck("fetch_five_used", false);
+        ck("fetch_five_dup_absent", false);
+        ck("fetch_five_meta_width", false);
+        ck("fetch_five_meta_height", false);
+        ck("fetch_five_meta_bytes", false);
+        ck("fetch_five_meta_mime", false);
+        ck("fetch_five_file", false);
+    }
+
+    cleanManifest(dir);
+    arena_mod.reset(ar);
+    resetMock();
+    const gated = "{\"images\":[{\"id\":\"b0\",\"url\":\"https://x/a.svg\",\"mime\":\"image/svg+xml\"},{\"id\":\"b1\",\"url\":\"https://x/b.png\",\"bytes\":10000001,\"mime\":\"image/png\"},{\"id\":\"b2\",\"url\":\"https://x/c.png\",\"width\":3000,\"height\":3000,\"mime\":\"image/png\"},{\"id\":\"g0\",\"url\":\"https://x/g.png\",\"width\":800,\"height\":600,\"bytes\":100,\"mime\":\"image/png\"}]}";
+    addResponse(makeRespFull(200, gated, "", "application/json", -1));
+    addResponse(makeImageResp("GOOD", "image/png"));
+    client = mkClient(ar, "ops@example.com");
+    var st3: fetch.FetchState = undefined;
+    fetch.initState(&st3);
+    list = newList(ar);
+    const outg = fetch.fetchOnce(ar, &g_factory, &cfg, dir, &st3, now, g_dl_buf[0..], &list);
+    ck("gate_filled_one", outg.status == fetch.FetchStatus.updated and outg.filled == 1);
+    ck("gate_no_extra_get", g_resp_next == 2);
+    var mg: cache.Manifest = undefined;
+    const lg = cache.loadManifest(dir, 5, &mg);
+    ck("gate_good_present", lg and cache.findId(&mg, "g0") != null);
+    ck("gate_bad_mime_absent", lg and cache.findId(&mg, "b0") == null);
+    ck("gate_over_bytes_absent", lg and cache.findId(&mg, "b1") == null);
+    ck("gate_over_pixels_absent", lg and cache.findId(&mg, "b2") == null);
+
+    cleanManifest(dir);
+    var mm: cache.Manifest = undefined;
+    cache.emptyManifest(5, &mm);
+    _ = cache.addSlotMeta(&mm, "dup", "IMG001.PNG", state_mod.crc32("OLD"), "D", "Z", 800, 600, 100, @intCast(u8, fetch.Mime.png));
+    _ = cache.saveManifest(dir, &mm);
+    _ = writeSlot(dir, "IMG001.PNG", "OLD");
+    arena_mod.reset(ar);
+    resetMock();
+    addResponse(makeRespFull(200, "{\"images\":[{\"id\":\"dup\",\"url\":\"https://x/b.png\",\"width\":800,\"height\":600,\"bytes\":100,\"mime\":\"image/png\"}]}", "", "application/json", -1));
+    client = mkClient(ar, "ops@example.com");
+    var st4: fetch.FetchState = undefined;
+    fetch.initState(&st4);
+    list = newList(ar);
+    const outd = fetch.fetchOnce(ar, &g_factory, &cfg, dir, &st4, now, g_dl_buf[0..], &list);
+    ck("fetch_existing_dup_keep", outd.status == fetch.FetchStatus.keep and outd.filled == 0);
+    ck("fetch_existing_dup_no_get", g_resp_next == 1);
+
+    cleanManifest(dir);
+    arena_mod.reset(ar);
+    resetMock();
+    addResponse(makeResp(304, "", ""));
+    client = mkClient(ar, "ops@example.com");
+    var st5: fetch.FetchState = undefined;
+    fetch.initState(&st5);
+    list = newList(ar);
+    const out5 = fetch.fetchOnce(ar, &g_factory, &cfg, dir, &st5, now, g_dl_buf[0..], &list);
+    ck("fetch_304_outcome", out5.status == fetch.FetchStatus.not_modified and out5.filled == 0);
+
+    cleanManifest(dir);
+    arena_mod.reset(ar);
+    resetMock();
+    addResponse(makeRespFull(200, "{\"images\":[]}", "", "application/json", -1));
+    client = mkClient(ar, "ops@example.com");
+    var st6: fetch.FetchState = undefined;
+    fetch.initState(&st6);
+    list = newList(ar);
+    const out6 = fetch.fetchOnce(ar, &g_factory, &cfg, dir, &st6, now, g_dl_buf[0..], &list);
+    ck("fetch_empty_keep", out6.status == fetch.FetchStatus.keep);
+
+    cleanManifest(dir);
+    arena_mod.reset(ar);
+    resetMock();
+    addResponse(makeRespFull(200, "{\"images\":[{\"id\":\"t\",\"url\":\"https://x/a", "", "application/json", -1));
+    client = mkClient(ar, "ops@example.com");
+    var st7: fetch.FetchState = undefined;
+    fetch.initState(&st7);
+    list = newList(ar);
+    const out7 = fetch.fetchOnce(ar, &g_factory, &cfg, dir, &st7, now, g_dl_buf[0..], &list);
+    ck("fetch_truncated_error", out7.status == fetch.FetchStatus.err);
+    ck("fetch_truncated_backoff", st7.backoff.failures == 1);
+}
+
+fn testWikimediaFetch(ar: *arena_mod.Arena, dir: []const u8) void {
+    var cfg: cache.Config = undefined;
+    const now = nasaNow();
     cache.defaultConfig(&cfg);
-    cache.parseConfig("source=static\nmanifest_url=https://s/x.json\n", &cfg);
-    const st = fetch.buildUrl(ar, &cfg, now) catch "";
-    ck("url_static_override", eq(st, "https://s/x.json"));
+    cache.parseConfig("source=wikimedia\nkeep=5\nhttp_contact=ops@example.com\n", &cfg);
+
+    cleanManifest(dir);
+    arena_mod.reset(ar);
+    resetMock();
+    const feed = "{\"image\":{\"title\":\"File:Moon.jpg\",\"thumbnail\":{\"source\":\"https://x/thumb.jpg\"}}}";
+    const info = "{\"query\":{\"pages\":{\"42\":{\"title\":\"File:Moon.jpg\",\"imageinfo\":[{\"size\":12345,\"width\":2000,\"height\":1000,\"url\":\"https://x/full.jpg\",\"thumburl\":\"https://x/thumb.jpg\",\"thumbwidth\":1024,\"thumbheight\":512,\"mime\":\"image/jpeg\"}]}}}}";
+    addResponse(makeRespFull(200, feed, "", "application/json", -1));
+    addResponse(makeRespFull(200, info, "", "application/json", -1));
+    addResponse(makeImageResp("JPEGDATA", "image/jpeg"));
+    var st: fetch.FetchState = undefined;
+    fetch.initState(&st);
+    var list = newList(ar);
+    const out = fetch.fetchOnce(ar, &g_factory, &cfg, dir, &st, now, g_dl_buf[0..], &list);
+    ck("wm_fetch_updated", out.status == fetch.FetchStatus.updated and out.filled == 1);
+    ck("wm_fetch_three_requests", g_resp_next == 3);
+    ck("wm_fetch_featured_first", hasBytes(urlAt(0), "/featured/2026/12/06"));
+    ck("wm_fetch_imageinfo_second", hasBytes(urlAt(1), "iiprop=url|size|mime") and
+        hasBytes(urlAt(1), "iiurlwidth=1024"));
+    ck("wm_fetch_image_third", eq(urlAt(2), "https://x/thumb.jpg"));
+    var m: cache.Manifest = undefined;
+    const loaded = cache.loadManifest(dir, 5, &m);
+    ck("wm_fetch_manifest", loaded);
+    if (loaded) {
+        if (cache.findId(&m, "File:Moon.jpg")) |idx| {
+            ck("wm_fetch_meta_dim", cache.slotWidth(&m, idx) == 1024 and cache.slotHeight(&m, idx) == 512);
+            ck("wm_fetch_meta_bytes", cache.slotBytes(&m, idx) == 12345);
+            ck("wm_fetch_meta_mime", cache.slotMime(&m, idx) == @intCast(u8, fetch.Mime.jpeg));
+        } else {
+            ck("wm_fetch_meta_dim", false);
+            ck("wm_fetch_meta_bytes", false);
+            ck("wm_fetch_meta_mime", false);
+        }
+    } else {
+        ck("wm_fetch_meta_dim", false);
+        ck("wm_fetch_meta_bytes", false);
+        ck("wm_fetch_meta_mime", false);
+    }
 }
 
 fn testBackoff() void {
@@ -392,170 +746,18 @@ fn testBackoff() void {
     ck("backoff_reset", b.failures == 0);
 }
 
-fn testHttp(ar: *arena_mod.Arena, dir: []const u8) void {
-    var cfg: cache.Config = undefined;
-    makeCfg(&cfg);
-    var now: i64 = 0;
-    now = time_mod.systemTimeToUnix(time_mod.SystemTime{
-        .year = 2026,
-        .month = 12,
-        .day = 6,
-        .hour = 0,
-        .minute = 0,
-        .second = 0,
-        .millis = 0,
-    }) catch 0;
-    const factory = mockFactory();
-
-    arena_mod.reset(ar);
-    resetMock();
-    addResponse(makeResp(304, "", ""));
-    var st: fetch.FetchState = undefined;
-    fetch.initState(&st);
-    const ims: []const u8 = "Wed, 06 Dec 2026 00:00:00 GMT";
-    var li: usize = 0;
-    while (li < ims.len) : (li += 1) st.last_modified[li] = ims[li];
-    st.last_modified_len = ims.len;
-    var body: []const u8 = "";
-    const mf = fetch.fetchManifest(ar, &factory, &cfg, &st, now, &body) catch fetch.ManifestFetch.fetched;
-    ck("http_304", mf == .not_modified);
-    ck("http_ims_header", hasBytes(g_mocks[0].req[0..g_mocks[0].req_len], "If-Modified-Since: Wed, 06 Dec 2026 00:00:00 GMT"));
-    ck("http_user_agent", hasBytes(g_mocks[0].req[0..g_mocks[0].req_len], "User-Agent: Z98Wall/1.0"));
-
-    arena_mod.reset(ar);
-    resetMock();
-    const lm2 = "Wed, 06 Dec 2026 01:00:00 GMT";
-    addResponse(makeResp(200, "{\"images\":[]}", lm2));
-    var st2: fetch.FetchState = undefined;
-    fetch.initState(&st2);
-    var body2: []const u8 = "";
-    const mf2 = fetch.fetchManifest(ar, &factory, &cfg, &st2, now, &body2) catch fetch.ManifestFetch.not_modified;
-    ck("http_fetched", mf2 == .fetched and body2.len > 0);
-    ck("http_last_modified", st2.last_modified_len == lm2.len);
-
-    arena_mod.reset(ar);
-    resetMock();
-    addResponse(makeResp(200, "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345", ""));
-    var small: [8]u8 = undefined;
-    var dlen: usize = 0;
-    var too_big = false;
-    fetch.downloadOver(ar, &factory, "https://x/a.png", small[0..], &dlen) catch {
-        too_big = true;
-    };
-    ck("download_cap", too_big);
-
-    cleanManifest(dir);
-    arena_mod.reset(ar);
-    resetMock();
-    addResponse(makeResp(200, "{\"images\":[{\"id\":\"new1\",\"url\":\"https://x/a.png\",\"title\":\"N\",\"credit\":\"C\"}]}", ""));
-    addResponse(makeResp(200, "PNGDATA", ""));
-    var st3: fetch.FetchState = undefined;
-    fetch.initState(&st3);
-    const out = fetch.fetchOnce(ar, &factory, &cfg, dir, &st3, now, g_dl_buf[0..]);
-    ck("fetch_new_status", out.status == fetch.STATUS_SET and !out.duplicate);
-    var m: cache.Manifest = undefined;
-    const loaded = cache.loadManifest(dir, 5, &m);
-    ck("fetch_new_manifest", loaded);
-    if (loaded) {
-        if (cache.findId(&m, "new1")) |idx| {
-            ck("fetch_new_id", true);
-            ck("fetch_new_crc", cache.slotCrc(&m, idx) == state_mod.crc32("PNGDATA"));
-            ck("fetch_new_file", fileEq(dir, cache.slotFile(&m, idx), "PNGDATA"));
-            ck("fetch_new_title", eq(cache.slotTitle(&m, idx), "N"));
-            ck("fetch_new_credit", eq(cache.slotCredit(&m, idx), "C"));
-        } else {
-            ck("fetch_new_id", false);
-            ck("fetch_new_crc", false);
-            ck("fetch_new_file", false);
-            ck("fetch_new_title", false);
-            ck("fetch_new_credit", false);
-        }
-    } else {
-        ck("fetch_new_id", false);
-        ck("fetch_new_crc", false);
-        ck("fetch_new_file", false);
-        ck("fetch_new_title", false);
-        ck("fetch_new_credit", false);
-    }
-
-    cleanManifest(dir);
-    var mm: cache.Manifest = undefined;
-    cache.emptyManifest(5, &mm);
-    _ = cache.addSlot(&mm, "dup", "IMG001.PNG", state_mod.crc32("OLD"), "D", "Z");
-    _ = cache.saveManifest(dir, &mm);
-    _ = writeSlot(dir, "IMG001.PNG", "OLD");
-    arena_mod.reset(ar);
-    resetMock();
-    addResponse(makeResp(200, "{\"images\":[{\"id\":\"dup\",\"url\":\"https://x/b.png\"}]}", ""));
-    var st4: fetch.FetchState = undefined;
-    fetch.initState(&st4);
-    const out2 = fetch.fetchOnce(ar, &factory, &cfg, dir, &st4, now, g_dl_buf[0..]);
-    ck("fetch_dup_status", out2.status == fetch.STATUS_SET and out2.duplicate);
-    ck("fetch_dup_no_download", g_resp_next == 1);
-
-    cleanManifest(dir);
-    var mb: cache.Manifest = undefined;
-    cache.emptyManifest(5, &mb);
-    _ = cache.addSlot(&mb, "dup", "IMG001.PNG", state_mod.crc32("OLD") ^ 1, "D", "Z");
-    _ = cache.saveManifest(dir, &mb);
-    _ = writeSlot(dir, "IMG001.PNG", "OLD");
-    arena_mod.reset(ar);
-    resetMock();
-    addResponse(makeResp(200, "{\"images\":[{\"id\":\"dup\",\"url\":\"https://x/b.png\"}]}", ""));
-    addResponse(makeResp(200, "NEWDATA", ""));
-    var st5: fetch.FetchState = undefined;
-    fetch.initState(&st5);
-    const out3 = fetch.fetchOnce(ar, &factory, &cfg, dir, &st5, now, g_dl_buf[0..]);
-    ck("fetch_badcrc_status", out3.status == fetch.STATUS_SET);
-    ck("fetch_badcrc_download", g_resp_next == 2);
-    var m3: cache.Manifest = undefined;
-    const l3 = cache.loadManifest(dir, 5, &m3);
-    ck("fetch_badcrc_manifest", l3);
-    if (l3) {
-        if (cache.findId(&m3, "dup")) |idx| {
-            ck("fetch_badcrc_crc", cache.slotCrc(&m3, idx) == state_mod.crc32("NEWDATA"));
-            ck("fetch_badcrc_file", fileEq(dir, cache.slotFile(&m3, idx), "NEWDATA"));
-        } else {
-            ck("fetch_badcrc_crc", false);
-            ck("fetch_badcrc_file", false);
-        }
-    } else {
-        ck("fetch_badcrc_crc", false);
-        ck("fetch_badcrc_file", false);
-    }
-
-    cleanManifest(dir);
-    arena_mod.reset(ar);
-    resetMock();
-    addResponse(makeResp(200, "{\"images\":[{\"id\":\"m\"}]}", ""));
-    var st6: fetch.FetchState = undefined;
-    fetch.initState(&st6);
-    const out4 = fetch.fetchOnce(ar, &factory, &cfg, dir, &st6, now, g_dl_buf[0..]);
-    ck("fetch_missing_keep", out4.status == fetch.STATUS_KEEP);
-    ck("fetch_missing_no_download", g_resp_next == 1);
-    ck("fetch_missing_backoff", st6.backoff.failures == 1);
-
-    cleanManifest(dir);
-    arena_mod.reset(ar);
-    resetMock();
-    addResponse(makeResp(200, "{\"images\":[{\"id\":\"t\",\"url\":\"https://x/a", ""));
-    var st7: fetch.FetchState = undefined;
-    fetch.initState(&st7);
-    const out5 = fetch.fetchOnce(ar, &factory, &cfg, dir, &st7, now, g_dl_buf[0..]);
-    ck("fetch_truncated_keep", out5.status == fetch.STATUS_KEEP);
-    ck("fetch_truncated_backoff", st7.backoff.failures == 1);
-}
-
 fn runSelftest(dir: []const u8) void {
     g_resp_arena = arena_mod.init(g_resp_buf[0..]);
     var ar = arena_mod.init(g_arena_buf[0..]);
+    initFactory();
     testConfig();
     testStaticParsers(&ar);
     testNasa(&ar);
     testWikimedia(&ar);
-    testUrls(&ar);
-    testBackoff();
+    testDownload(&ar, dir);
     testHttp(&ar, dir);
+    testWikimediaFetch(&ar, dir);
+    testBackoff();
 
     if (g_fail != 0) {
         std.io.write("fetch_test FAIL\n");

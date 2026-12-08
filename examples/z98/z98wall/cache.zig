@@ -10,6 +10,7 @@
 //   manifest_url=
 //   source=static|custom|nasa|wikimedia  (default static)
 //   api_key=DEMO_KEY
+//   http_contact=                   (required for wikimedia; default empty)
 //   credit=                         (optional calendar line; default empty)
 //
 // COLLECT\MANIFEST.INI (body; std_state appends a [crc32] guard when it fits):
@@ -23,6 +24,10 @@
 //   fetched=1
 //   title=...
 //   credit=...
+//   width=0
+//   height=0
+//   bytes=0
+//   mime=0                         (fetch Mime code; 0=unknown)
 //
 // `fetched` is the Task 14 monotonic counter: a new slot gets
 // `max(existing fetched)+1`; eviction removes the smallest fetched value and
@@ -50,6 +55,7 @@ pub const MAX_TITLE: usize = 96;
 pub const MAX_CREDIT: usize = 96;
 pub const MAX_URL: usize = 260;
 pub const MAX_API_KEY: usize = 128;
+pub const MAX_HTTP_CONTACT: usize = 128;
 pub const MAX_MANIFEST_BYTES: usize = 20480;
 pub const CONFIG_MAX: usize = 4096;
 
@@ -71,6 +77,8 @@ pub const Config = struct {
     source: Source,
     api_key: [MAX_API_KEY]u8,
     api_key_len: usize,
+    http_contact: [MAX_HTTP_CONTACT]u8,
+    http_contact_len: usize,
     credit: [MAX_CREDIT]u8,
     credit_len: usize,
 };
@@ -87,6 +95,10 @@ pub const Slot = struct {
     title_len: usize,
     credit: [MAX_CREDIT]u8,
     credit_len: usize,
+    width: i32,
+    height: i32,
+    bytes: u32,
+    mime: u8,
 };
 
 pub const Manifest = struct {
@@ -124,6 +136,7 @@ pub fn defaultConfig(cfg: *Config) void {
     cfg.manifest_url_len = 0;
     cfg.source = Source.static;
     cfg.api_key_len = copyStr(cfg.api_key[0..], "DEMO_KEY");
+    cfg.http_contact_len = 0;
     cfg.credit_len = 0;
 }
 
@@ -145,6 +158,10 @@ pub fn sourceValue(cfg: *const Config) Source {
 
 pub fn apiKeySlice(cfg: *const Config) []const u8 {
     return cfg.api_key[0..cfg.api_key_len];
+}
+
+pub fn httpContactSlice(cfg: *const Config) []const u8 {
+    return cfg.http_contact[0..cfg.http_contact_len];
 }
 
 pub fn creditSlice(cfg: *const Config) []const u8 {
@@ -202,6 +219,10 @@ fn parseConfigKey(key: []const u8, val: []const u8, cfg: *Config) void {
         cfg.api_key_len = copyStr(cfg.api_key[0..], val);
         return;
     }
+    if (eq(key, "http_contact")) {
+        cfg.http_contact_len = copyStr(cfg.http_contact[0..], val);
+        return;
+    }
     if (eq(key, "credit")) {
         cfg.credit_len = copyStr(cfg.credit[0..], val);
         return;
@@ -250,6 +271,10 @@ pub fn emptyManifest(keep: u32, m: *Manifest) void {
         m.slots[i].fetched = 0;
         m.slots[i].title_len = 0;
         m.slots[i].credit_len = 0;
+        m.slots[i].width = 0;
+        m.slots[i].height = 0;
+        m.slots[i].bytes = 0;
+        m.slots[i].mime = 0;
     }
 }
 
@@ -328,6 +353,37 @@ fn parseSlotKey(s: *Slot, key: []const u8, val: []const u8) bool {
         s.credit_len = copyStr(s.credit[0..], val);
         return true;
     }
+    if (eq(key, "width")) {
+        if (parse_mod.parseInt(val)) |v| {
+            if (v < 0) return false;
+            s.width = v;
+            return true;
+        }
+        return false;
+    }
+    if (eq(key, "height")) {
+        if (parse_mod.parseInt(val)) |v| {
+            if (v < 0) return false;
+            s.height = v;
+            return true;
+        }
+        return false;
+    }
+    if (eq(key, "bytes")) {
+        if (parse_mod.parseUint(val)) |v| {
+            s.bytes = v;
+            return true;
+        }
+        return false;
+    }
+    if (eq(key, "mime")) {
+        if (parse_mod.parseUint(val)) |v| {
+            if (v > 7) return false;
+            s.mime = @intCast(u8, v);
+            return true;
+        }
+        return false;
+    }
     return true;
 }
 
@@ -360,6 +416,10 @@ pub fn parseManifest(body: []const u8, keep_hint: u32, m: *Manifest) bool {
                     slot.fetched = 0;
                     slot.title_len = 0;
                     slot.credit_len = 0;
+                    slot.width = 0;
+                    slot.height = 0;
+                    slot.bytes = 0;
+                    slot.mime = 0;
                 }
             } else if (std.str.findChar(line, '=')) |eq_at| {
                 const key = std.str.trim(line[0..eq_at]);
@@ -418,6 +478,14 @@ fn putU32(out: []u8, pos: *usize, v: u32) bool {
     return put(out, pos, s);
 }
 
+fn putI32(out: []u8, pos: *usize, v: i32) bool {
+    if (v < 0) {
+        if (!put(out, pos, "-")) return false;
+        return putU32(out, pos, @intCast(u32, -v));
+    }
+    return putU32(out, pos, @intCast(u32, v));
+}
+
 fn putU64(out: []u8, pos: *usize, v: u64) bool {
     var buf: [24]u8 = undefined;
     const s = parse_mod.utoa64(buf[0..], v);
@@ -468,6 +536,14 @@ pub fn formatManifest(m: *const Manifest, out: []u8) ?usize {
         if (!put(out, &pos, s.title[0..s.title_len])) return null;
         if (!put(out, &pos, "\ncredit=")) return null;
         if (!put(out, &pos, s.credit[0..s.credit_len])) return null;
+        if (!put(out, &pos, "\nwidth=")) return null;
+        if (!putI32(out, &pos, s.width)) return null;
+        if (!put(out, &pos, "\nheight=")) return null;
+        if (!putI32(out, &pos, s.height)) return null;
+        if (!put(out, &pos, "\nbytes=")) return null;
+        if (!putU32(out, &pos, s.bytes)) return null;
+        if (!put(out, &pos, "\nmime=")) return null;
+        if (!putU32(out, &pos, @intCast(u32, s.mime))) return null;
         if (!put(out, &pos, "\n")) return null;
     }
     return pos;
@@ -685,6 +761,12 @@ fn evictSlot(m: *const Manifest) u32 {
 
 pub fn addSlot(m: *Manifest, id: []const u8, file: []const u8,
     crc: u32, title: []const u8, credit: []const u8) ?u32 {
+    return addSlotMeta(m, id, file, crc, title, credit, 0, 0, 0, 0);
+}
+
+pub fn addSlotMeta(m: *Manifest, id: []const u8, file: []const u8,
+    crc: u32, title: []const u8, credit: []const u8,
+    width: i32, height: i32, bytes: u32, mime: u8) ?u32 {
     if (id.len == 0 or file.len == 0) return null;
     if (findId(m, id) != null) return null;
     const fetched = nextFetched(m);
@@ -702,6 +784,10 @@ pub fn addSlot(m: *Manifest, id: []const u8, file: []const u8,
     s.fetched = fetched;
     s.title_len = copyStr(s.title[0..], title);
     s.credit_len = copyStr(s.credit[0..], credit);
+    s.width = width;
+    s.height = height;
+    s.bytes = bytes;
+    s.mime = mime;
     return idx;
 }
 
@@ -736,6 +822,26 @@ pub fn slotCrc(m: *const Manifest, idx: u32) u32 {
 
 pub fn slotFetched(m: *const Manifest, idx: u32) u64 {
     return m.slots[@intCast(usize, idx)].fetched;
+}
+
+pub fn nextFreeSlot(m: *const Manifest) ?u32 {
+    return freeSlot(m);
+}
+
+pub fn slotWidth(m: *const Manifest, idx: u32) i32 {
+    return m.slots[@intCast(usize, idx)].width;
+}
+
+pub fn slotHeight(m: *const Manifest, idx: u32) i32 {
+    return m.slots[@intCast(usize, idx)].height;
+}
+
+pub fn slotBytes(m: *const Manifest, idx: u32) u32 {
+    return m.slots[@intCast(usize, idx)].bytes;
+}
+
+pub fn slotMime(m: *const Manifest, idx: u32) u8 {
+    return m.slots[@intCast(usize, idx)].mime;
 }
 
 pub fn slotTitle(m: *const Manifest, idx: u32) []const u8 {
