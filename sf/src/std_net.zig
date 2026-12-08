@@ -883,24 +883,24 @@ fn parseIpv4(s: []const u8) ?IpAddr {
 
 // Filter localAddresses down to the picker's RFC1918 candidates, dropping
 // duplicates. Returns the count written (at most 8).
-pub fn lanCandidates(out: *[8]IpAddr) usize {
-    var all: [8]IpAddr = undefined;
-    const n = localAddresses(&all);
-    var count: usize = 0;
-    var i: usize = 0;
-    while (i < n) : (i += 1) {
-        if (!addrIsUsable(all[i])) continue;
-        var dup = false;
-        var j: usize = 0;
-        while (j < count) : (j += 1) {
-            if (sameIp(out[j], all[i])) dup = true;
+pub fn lanCandidates(lan_out: *[8]IpAddr) usize {
+    var lan_all: [8]IpAddr = undefined;
+    const lan_n = localAddresses(&lan_all);
+    var lan_count: usize = 0;
+    var lan_i: usize = 0;
+    while (lan_i < lan_n) : (lan_i += 1) {
+        if (!addrIsUsable(lan_all[lan_i])) continue;
+        var lan_dup = false;
+        var lan_j: usize = 0;
+        while (lan_j < lan_count) : (lan_j += 1) {
+            if (sameIp(lan_out[lan_j], lan_all[lan_i])) lan_dup = true;
         }
-        if (!dup and count < out.len) {
-            out[count] = all[i];
-            count += 1;
+        if (!lan_dup and lan_count < lan_out.len) {
+            lan_out[lan_count] = lan_all[lan_i];
+            lan_count += 1;
         }
     }
-    return count;
+    return lan_count;
 }
 
 // Select a LAN address: a usable explicit override wins, otherwise the first
