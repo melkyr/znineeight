@@ -35,7 +35,9 @@ WINEPREFIX=/tmp/p5m4a_res_wine WINEARCH=win32 \
   xvfb-run -a wine /tmp/p5m4a_res_launch/prog.exe
 ```
 
-Expected: `child ok`, `parent ok`, run exit code 0. Import gate:
+Expected: `parent ok` only (`spawnProcessA` uses `bInheritHandles = 0`, so the
+child's stdout is not inherited; the parent asserts the child exit code 7
+before printing), run exit code 0. Import gate:
 
 ```sh
 bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m4a_res_launch/prog.exe 9x
