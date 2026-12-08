@@ -17,6 +17,8 @@
 @cInclude("<std_os_prelude.h>");
 
 const win32_shell = @import("std_win32_shell.zig");
+const qr_mod = @import("std_qr.zig");
+const img_mod = @import("std_image.zig");
 
 // window messages and constants (winuser.h / shellapi.h numeric values).
 const WM_NULL: u32 = 0x0000;
@@ -99,6 +101,12 @@ pub const State = struct {
 var st: State = undefined;
 var dispatch_fn: fn (*void, u32, u32, i32) void = undefined;
 var dispatch_owner: *void = undefined;
+
+// The single resident QR window. std_gfx_px owns the window, the offscreen
+// surface, and the GDI/DDraw resources; this PAL remembers the opaque handle
+// so std_resident can drive show/poll/close from the resident loop.
+var g_qr_gfx: *void = undefined;
+var g_qr_open: bool = false;
 
 // win32 (kernel32)
 pub extern "stdcall" fn CreateMutexA(lpMutexAttributes: *void, bInitialOwner: i32, lpName: [*]const u8) *void;
@@ -327,6 +335,135 @@ pub fn timerSet(id: u32, ms: u32) bool {
         return win32_shell.SetTimer(st.hwnd, id, ms, nullVoid()) != 0;
     } else {
         return false;
+    }
+}
+
+// --- QR window (P5-M4A Task 4) ---------------------------------------------
+// std_gfx_px owns the non-blocking pixel window and its GDI/DDraw resources.
+// showQrWindow opens and draws once, the resident loop drains events through
+// qrPoll (no nested GetMessage pump), and qrClose releases the window. On
+// Linux every entry returns without a window or Win32 symbol.
+
+const QR_MAX_DIM: u32 = 512;
+const QR_CAPTION_H: u32 = 16;
+const QR_WHITE: u16 = 0xFFFF;
+const QR_BLACK: u16 = 0x0000;
+const VK_ESCAPE: u16 = 0x1B;
+
+fn qrDraw(handle: *void, code: *const qr_mod.QrCode, caption: []const u8,
+    scale: u32, dim: u32) bool {
+    if (@isWindows()) {
+        const px = @import("std_gfx_px.zig");
+        const g: *px.Gfx = @ptrCast(*px.Gfx, handle);
+        const sf = px.gfxPxLock(g) catch return false;
+        if (sf.pitch <= 0) {
+            px.gfxPxUnlock(g);
+            return false;
+        }
+        const dimi: i32 = @intCast(i32, dim);
+        const hi: i32 = @intCast(i32, dim + QR_CAPTION_H);
+        const si: i32 = @intCast(i32, scale);
+        px.gfxPxFill(g, 0, 0, dimi, hi, QR_WHITE);
+
+        var mods: [29][29]u8 = code.modules;
+        const n: usize = @intCast(usize, code.size);
+        const s: usize = @intCast(usize, scale);
+        var my: usize = 0;
+        while (my < n) : (my += 1) {
+            var mx: usize = 0;
+            while (mx < n) : (mx += 1) {
+                if (mods[my][mx] != 0) {
+                    const x: i32 = @intCast(i32, (mx + 4) * s);
+                    const y: i32 = @intCast(i32, (my + 4) * s);
+                    px.gfxPxFill(g, x, y, si, si, QR_BLACK);
+                }
+            }
+        }
+
+        var font: px.GlyphFont = px.GlyphFont{
+            .bits = @ptrCast([*]const u8, &img_mod.GLYPHS[0]),
+            .glyph_bytes = 16,
+            .first_char = 32,
+            .count = 95,
+            .w = 8,
+            .h = 16,
+        };
+        px.gfxPxGlyphRun(g, 0, dimi, caption, &font, QR_BLACK, QR_WHITE);
+        px.gfxPxUnlock(g);
+        px.gfxPxPresent(g, 0, 0, dimi, hi);
+        return true;
+    } else {
+        return false;
+    }
+}
+
+// Encode the URL, open a window sized to the QR + quiet zone + one caption
+// text row, draw once, and return without pumping. The largest integer scale
+// whose QR+quiet zone fits the 512-pixel cap is chosen.
+pub fn qrShow(url: []const u8, caption: []const u8) bool {
+    if (@isWindows()) {
+        const px = @import("std_gfx_px.zig");
+        if (g_qr_open) qrClose();
+        var code: qr_mod.QrCode = undefined;
+        qr_mod.encodeBytes(url, &code) catch return false;
+        const n32: u32 = @intCast(u32, code.size);
+        const cells: u32 = n32 + 8;
+        var scale: u32 = 1;
+        while (scale + 1 <= QR_MAX_DIM / cells) : (scale += 1) {}
+        const dim: u32 = cells * scale;
+        const g = px.gfxPxOpen(caption, dim, dim + QR_CAPTION_H) catch return false;
+        const handle: *void = @ptrCast(*void, g);
+        if (!qrDraw(handle, &code, caption, scale, dim)) {
+            px.gfxPxClose(g);
+            return false;
+        }
+        g_qr_gfx = handle;
+        g_qr_open = true;
+        return true;
+    } else {
+        return false;
+    }
+}
+
+// Drain every queued window event through the shared std_gfx_px poll (never a
+// blocking GetMessage loop). A close, Esc, or left click closes the window.
+// Returns true when at least one event was processed.
+pub fn qrPoll() bool {
+    if (@isWindows() and g_qr_open) {
+        const px = @import("std_gfx_px.zig");
+        const gfx = @import("std_gfx.zig");
+        const g: *px.Gfx = @ptrCast(*px.Gfx, g_qr_gfx);
+        var any = false;
+        var ev: gfx.Event = undefined;
+        while (px.gfxPxPollEvent(g, &ev)) {
+            any = true;
+            if (ev.kind == gfx.EventKind.close) {
+                qrClose();
+                return true;
+            }
+            if (ev.kind == gfx.EventKind.key_down) {
+                if (ev.code == VK_ESCAPE or ev.ch == 27) {
+                    qrClose();
+                    return true;
+                }
+            }
+            if (ev.kind == gfx.EventKind.mouse_down) {
+                qrClose();
+                return true;
+            }
+        }
+        return any;
+    } else {
+        return false;
+    }
+}
+
+pub fn qrClose() void {
+    if (@isWindows() and g_qr_open) {
+        const px = @import("std_gfx_px.zig");
+        const g: *px.Gfx = @ptrCast(*px.Gfx, g_qr_gfx);
+        px.gfxPxClose(g);
+        g_qr_open = false;
     }
 }
 

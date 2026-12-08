@@ -20,6 +20,7 @@ const file = @import("std_file.zig");
 const arena_mod = @import("std_arena.zig");
 const shell = @import("std_shell.zig");
 const io = @import("std_io.zig");
+const qr_mod = @import("std_qr.zig");
 
 pub const ResError = error{
     ClassFailed,
@@ -256,6 +257,89 @@ pub fn timerSet(r: *Resident, id: u32, ms: u32) bool {
     } else {
         return false;
     }
+}
+
+// --- Resident QR window (P5-M4A Task 4) ------------------------------------
+//
+// The resident owns one non-blocking QR window. showQrWindow opens a pixel
+// window sized to the QR modules + quiet zone + one caption text row, draws
+// once, and returns; the resident loop calls pollQrWindow each iteration to
+// drain that window's events, so no nested GetMessage pump is ever started.
+// std_gfx_px/std_gfx_pal own the window and GDI resources; renderQrDib is a
+// pure caller-buffer DIB writer used only for the BMP fallback and fixtures.
+
+pub const QR_DIB_MAX_BYTES: usize = 512 * 4 * 512;
+
+const QR_MAX_DIM: u32 = 512;
+
+// 24-bit bottom-up DIB: image row y at memory row (dim - 1 - y), each row
+// aligned up to 4 bytes. Pure: no allocation, no static DIB, returns the
+// exact byte count or 0 when the scale exceeds the 512-pixel cap, the buffer
+// is too small, or the requested size overflows the DIB budget.
+pub fn renderQrDib(qr: *const qr_mod.QrCode, scale: u32, out: []u8) usize {
+    if (scale == 0) return 0;
+    const n32: u32 = @intCast(u32, qr.size);
+    const cells: u32 = n32 + 8;
+    if (scale > QR_MAX_DIM / cells) return 0;
+
+    const dim: usize = @intCast(usize, cells * scale);
+    const stride: usize = ((dim * 3 + 3) / 4) * 4;
+    const need: usize = stride * dim;
+    if (need == 0 or need > out.len or need > QR_DIB_MAX_BYTES) return 0;
+
+    var mods: [29][29]u8 = qr.modules;
+    const n: usize = @intCast(usize, n32);
+    const s: usize = @intCast(usize, scale);
+    const edge: usize = 4 + n;
+
+    var i: usize = 0;
+    while (i < need) : (i += 1) out[i] = 0xFF;
+
+    var y: usize = 0;
+    while (y < dim) : (y += 1) {
+        const cy: usize = y / s;
+        if (cy < 4 or cy >= edge) continue;
+        const row: usize = dim - 1 - y;
+        const roff: usize = row * stride;
+        var x: usize = 0;
+        while (x < dim) : (x += 1) {
+            const cx: usize = x / s;
+            if (cx < 4 or cx >= edge) continue;
+            if (mods[cy - 4][cx - 4] != 0) {
+                const off: usize = roff + x * 3;
+                out[off] = 0;
+                out[off + 1] = 0;
+                out[off + 2] = 0;
+            }
+        }
+    }
+    return need;
+}
+
+// Open a non-blocking QR window. The window, its integer scale, the module
+// fills, and the caption glyph run live in the Win32 PAL (std_gfx_px owns the
+// resources); this entry returns as soon as the frame is drawn.
+pub fn showQrWindow(r: *Resident, url: []const u8, caption: []const u8) ResError!void {
+    if (!r.running) return error.WindowFailed;
+    if (@isWindows()) {
+        if (!pal.qrShow(url, caption)) return error.WindowFailed;
+    } else {
+        return error.WindowFailed;
+    }
+}
+
+// Drain the QR window queue without a second pump: the PAL polls the shared
+// std_gfx_px queue, never a blocking GetMessage loop. Returns true when at
+// least one event was processed. Esc, a close, or a left click closes it.
+pub fn pollQrWindow(r: *Resident) bool {
+    _ = r;
+    if (@isWindows()) return pal.qrPoll();
+    return false;
+}
+
+pub fn closeQrWindow(r: *Resident) void {
+    _ = r;
+    if (@isWindows()) pal.qrClose();
 }
 
 // --- Resident launcher (P5-M4A Task 3) -------------------------------------
