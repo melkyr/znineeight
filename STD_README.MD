@@ -61,28 +61,40 @@ const std_crypto = @import("std_crypto.zig"); // equivalent, explicit
 
 ## Shipped seed
 
-The committed seed is **v166** (`release/seed/zig1-seed.tgz`, archive md5
-`fd0258186b960b06dbeae6a47247b5ea`), with **97** std files (`std.zig` +
+The committed seed is **v167** (`release/seed/zig1-seed.tgz`, archive md5
+`4e6fb6cae4181f88333b2a4e3fefa5e4`), with **97** std files (`std.zig` +
 96 `std_*.zig`; by-path **79** = 67 public/core + 11 private `*_pal`
 companions + 1 internal `std_rootca_data` data module) and `lib/manifest.md5`
-md5 `598bd116c4afa69113f26cc61358c7c7`. v166 reopens the P5-M3 freeze for
-the D33 decoder-cap workaround: the five BMP/PNG/GIF/TGA/PNM decoders rename
-their `max_pixels` parameter to `max_px` so a passed 2M app cap is honored
-instead of the imported 4M library constant (the Z98 `@intCast`
-name-resolution collision is recorded as D33 in `examples/compiler_defects.md`).
-The compiler is unchanged, so the fixed point
-is still `1a42993a219f5f402bd906503ba814d5`, and the std set stays at 97 files
-(the v162 freeze had added `std_json`, `std_image`, `std_zip`, `std_png`,
-`std_pngenc`, `std_jpeg`, `std_gif`, `std_tga`, `std_pnm`). v165 (now
-superseded) was the bounded JPEG/fit lifetime rotation: `std_jpeg.decode`
-takes a caller-owned scratch arena for component planes/MCU buffers and writes
-the final RGBA8 (EXIF orientation applied during the final write) to the
-output arena, and `std_image.fitCrop` keeps at most one full-size horizontal
-intermediate in scratch and writes the final image to the output arena, so
-boxH + boxV + output are never live together. v164 (now
+md5 `9dc24e80799b0279a5deea5dc0e3d68e`. v167 is the P5-M4A refinements
+rotation: `std_jpeg` adds scaled decode (`JpegScale` = full/half/quarter/
+eighth), `std_png` adds row-streaming `decodeScaled` downscale, `std_resident`
+adds menu/launch modes plus a non-blocking QR window and caller-buffer DIB
+renderer, `std_os` gains spawn/wait bindings, and `std_net` owns the LAN
+address selection (`localAddresses`, `lanCandidates`, `selectLanAddress`,
+`lanAddress`; `std_shell` stays clean). The compiler is unchanged, so the
+fixed point is still `1a42993a219f5f402bd906503ba814d5`, and the std set stays
+at 97 files. The five new pinned Linux fixtures (`stdlib_jpeg_scale_xmod`,
+`stdlib_png_downscale_xmod`, `stdlib_resident_launch_xmod`,
+`stdlib_qr_dib_xmod`, `stdlib_shell_lan_xmod`) take the full gate to
+**409 dirs / 0 failures**, crosscheck **10/10**, and emit **9/9**. The PngSuite
+host baseline remains **full-decode-only** (it calls `std_png.decode` and does
+not exercise `decodeScaled`); `stdlib_png_downscale_xmod` is the scaled-path
+gate. v166 (now superseded) was the D33 decoder-cap workaround: the five
+BMP/PNG/GIF/TGA/PNM decoders rename their `max_pixels` parameter to `max_px`
+so a passed 2M app cap is honored instead of the imported 4M library constant
+(the Z98 `@intCast` name-resolution collision is recorded as D33 in
+`examples/compiler_defects.md`); the fixed point stayed `1a42993a…` at 97
+files (the v162 freeze had added `std_json`, `std_image`, `std_zip`,
+`std_png`, `std_pngenc`, `std_jpeg`, `std_gif`, `std_tga`, `std_pnm`). v165
+(now superseded) was the bounded JPEG/fit lifetime rotation:
+`std_jpeg.decode` takes a caller-owned scratch arena for component planes/MCU
+buffers and writes the final RGBA8 (EXIF orientation applied during the final
+write) to the output arena, and `std_image.fitCrop` keeps at most one
+full-size horizontal intermediate in scratch and writes the final image to the
+output arena, so boxH + boxV + output are never live together. v164 (now
 superseded) added the banded GDI px present with variable-size `gfxPxOpen`.
 The Win9x companion zip is `release/seed/zig1_seed_w9.zip` (md5
-`4187735d8c42bcb864eb6eae0b2a0603`).
+`29c660410e78d8ce4e2137ef560b1f6b`).
 
 **Phase 3.3 HTTP/2 surface.** `std_tls` gains ALPN (`alpn_h2`,
 `tlsAlpnSelected`) and the opt-in `prefer_chacha20` suite/group ordering;

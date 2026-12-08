@@ -30,36 +30,50 @@ zig0 is retired and the old zig0 cycle (`sf/scripts/build_release.sh`,
 the build path or gate on it. Rebuild from the committed seed with the recipe
 in the next section; that is the only supported path.
 
-### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-07 — seed v166]
+### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-08 — seed v167]
 
 **Seed location + contents:** the committed rotating seeds are
 `release/seed/zig1-seed.tgz` (Linux/gcc canonical fixed point) and
 `release/seed/zig1_seed_w9.zip` (Win9x companion) — both git-tracked;
 provenance + rotation history in `release/seed/CHANGELOG.md`, full recipes +
-current md5s in the archive's `zig1-seed/SEED_README.txt` and the v166 CHANGELOG entry.
+current md5s in the archive's `zig1-seed/SEED_README.txt` and the v167 CHANGELOG entry.
 
-**Current seed: v166** (rotated 2026-12-07 for the D33 decoder-cap workaround;
-packaging base HEAD `9b7c245d`). Archived binary md5
+**Current seed: v167** (rotated 2026-12-08 for the P5-M4A refinements;
+packaging base HEAD `f79c3e4d`). Archived binary md5
 (= fixed point) `1a42993a219f5f402bd906503ba814d5`; archive md5
-`fd0258186b960b06dbeae6a47247b5ea`; Win9x zip md5
-`4187735d8c42bcb864eb6eae0b2a0603`; `gen/` 48 `.c` + 49 `.h` (13,146,829
+`4e6fb6cae4181f88333b2a4e3fefa5e4`; Win9x zip md5
+`29c660410e78d8ce4e2137ef560b1f6b`; `gen/` 48 `.c` + 49 `.h` (13,146,829
 bytes); `lib/` **97** std `.zig` (`std.zig` + 96 `std_*.zig`; by-path **79** =
 67 public/core + 11 `*_pal` companions + 1 internal `std_rootca_data` data
 module) plus `lib/manifest.md5` (per-file std attribution pin, manifest md5
-`598bd116c4afa69113f26cc61358c7c7`; includes `std_http1.zig`,
+`9dc24e80799b0279a5deea5dc0e3d68e`; includes `std_http1.zig`,
 `std_multipart.zig`, `std_path83.zig`, `std_shell.zig`, `std_resident.zig`,
 `std_wsa_async.zig`, `std_gdi_capture.zig`, the `std_win32_shell.zig`,
 `std_win32_base.zig`, `std_win32_gdi.zig` internal owners, and the nine new
 `std_json.zig`, `std_image.zig`, `std_zip.zig`, `std_png.zig`, `std_pngenc.zig`,
 `std_jpeg.zig`, `std_gif.zig`, `std_tga.zig`, `std_pnm.zig`).
-A rebuild from the committed v166 archive is two-hop
+A rebuild from the committed v167 archive is two-hop
 **hop1 == hop2 == `1a42993a…`**. The compiler source is **`-fsafe`-clean**.
-v166 reopens the P5-M3 freeze for the D33 decoder-cap workaround: the five
+v167 is the P5-M4A refinements rotation: `std_jpeg` adds scaled decode
+(`JpegScale` = full/half/quarter/eighth), `std_png` adds row-streaming
+`decodeScaled` downscale, `std_resident` adds menu/launch modes plus a
+non-blocking QR window and caller-buffer DIB renderer, `std_os` gains
+spawn/wait bindings, and `std_net` owns the LAN address selection
+(`localAddresses`/`lanCandidates`/`selectLanAddress`/`lanAddress`;
+`std_shell` stays clean). The five new pinned Linux fixtures
+(`stdlib_jpeg_scale_xmod`, `stdlib_png_downscale_xmod`,
+`stdlib_resident_launch_xmod`, `stdlib_qr_dib_xmod`, `stdlib_shell_lan_xmod`)
+take the full gate to 409 dirs / 0 failures, crosscheck 10/10, emit 9/9. The
+PngSuite host baseline is **full-decode-only** and does not exercise
+`decodeScaled`; `stdlib_png_downscale_xmod` is the scaled-path gate. The
+compiler is unchanged (fixed point stays `1a42993a…`) and the `lib/` payload
+stays at 97 std files, by-path 79.
+v166 (now superseded) was the D33 decoder-cap workaround: the five
 BMP/PNG/GIF/TGA/PNM decoders rename their `max_pixels` parameter to `max_px` so
 a passed 2M app cap is honored instead of the imported 4M library constant (the
 Z98 `@intCast` name-resolution collision is recorded as D33 in
-`examples/compiler_defects.md`). The compiler is unchanged (fixed point stays
-`1a42993a…`) and the `lib/` payload stays at 97 std files, by-path 79.
+`examples/compiler_defects.md`); the fixed point stayed `1a42993a…` at 97 std
+files, by-path 79.
 v165 (now superseded) was the bounded JPEG/fit lifetime rotation: `std_jpeg.decode`
 takes a caller-owned scratch arena for component planes/MCU buffers and writes
 the final RGBA8 (EXIF orientation applied during the final write) to the output
@@ -180,7 +194,7 @@ module set — 48 `.c` + 49 `.h`, including `zig_special_types.h`; the emitted
 runtime/support sources are NOT in `gen/`), top-level `c_exit.c`, `runtime/`
 (the emitted 6: `zig_compat.h`, `zig_runtime.h`, `zig_special_types.h`,
 `zig_runtime.c`, `zig_pal.c`, `zig_nocrt.c` — NO `net_prelude.h`), `lib/` (the
-tracked seed archive **v166 carries the full 97 std `.zig`** = `std.zig` plus
+tracked seed archive **v167 carries the full 97 std `.zig`** = `std.zig` plus
 96 `std_*.zig`; `scripts/seed/build_from_seed.sh` and `archive_seed.sh` install
 the current `sf/src` set into the produced compiler's `lib/` and the archive;
 `archive_seed.sh` packages every current `sf/src/std*.zig` dynamically in
@@ -558,7 +572,7 @@ This is the command that reproduces the 8-pin table below (the retired
 - `mud_server` server stdout: `66c8f0abb926cca7baf9a0d1692ab318` / client bytes: `93147d0f0bbd983a9d844fea8b7a6fa7` (canonical session via `demo/session.sh`, rc 0)
 - `scripts/closeout/verify_upgraded.sh` runs the whole battery and prints `CLOSEOUT OK` (A1-A5, B1-B7) on success.
 
-**8-pin table (current; seed v166 retains the v161 rotation pins, P5-M2 F1).** The v161 rotation moves
+**8-pin table (current; seed v167 retains the v161 rotation pins, P5-M2 F1).** The v161 rotation moves
 all eight pins by the `Z98_CDECL` token added to default-cdecl definitions and
 forward declarations plus the two frozen postfix stdlib injection spellings in
 the seed `lib/`. They first moved at v154 when F6/D22 added the explicit
@@ -895,7 +909,7 @@ Win98; Wine/Xvfb is evidence only.
 
 `z98view`, `z98wall`, and the optional `z98zip` are no-CRT Windows-only
 non-matrix apps; the native example matrix stays **30/30**. Focused tiers and
-9x import gates on seed v166:
+9x import gates on seed v167:
 
 ```bash
 ZIG=${ZIG:-<out_dir>/zig1_5_clean}
@@ -920,7 +934,7 @@ already whitelisted for the GDI/gfx path). The z98wall wrappers link
 Native matrix (30 entries, `-ffast -o OUT` + `build_target.sh linux`; the
 Windows-only non-matrix entries are excluded: `demo gfx_demo qrtool undersanded
 z9dbg z9edit z98drop z98res z98shot z98view z98wall z98zip`) is **30/30 PASS**.
-Corpus with the v166 seed:
+Corpus with the v167 seed:
 
 ```bash
 ZIG=/tmp/p5m3_std/zig1_5_clean

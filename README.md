@@ -48,7 +48,7 @@ canonical, MSVC 6 `/MT`, MinGW CRT) with the Linux artifacts. It rolls up the v1
 the z9play/z9torr optimizations, example idiom modernization, and the portable switch /
 negative-case / enum emission fixes. The **self-hosted milestone is complete**: `zig1`
 compiles itself, the compilation is **deterministic to a fixed point** (current self-compile
-binary md5 `1a42993a219f5f402bd906503ba814d5`; committed seed **v166**,
+binary md5 `1a42993a219f5f402bd906503ba814d5`; committed seed **v167**,
 `release/seed/zig1-seed.tgz`; the fixed point moved from v141 `cf68f192…` by the Phase 3.1
 Task 1/7 compiler-source changes, v142-v145 retained `cd8d283b…`, the Phase 3.5 defect
 closure moved it to `de5e99b6…`, the final expected-type fix moved it to
@@ -75,8 +75,10 @@ for variable-size px windows kept it at `1a42993a…` with the same 97-file
 `lib/` payload, the v164 banded GDI px present rotation kept it at
 `1a42993a…` with the same 97-file `lib/` payload, the v165 bounded
 JPEG/fit lifetime rotation kept it at `1a42993a…` with the same 97-file
-`lib/` payload, and the v166 D33 decoder-cap workaround rotation kept it at
-`1a42993a…` with the same 97-file `lib/` payload), the 4-program emission gate values moved by F6's explicit
+`lib/` payload, the v166 D33 decoder-cap workaround rotation kept it at
+`1a42993a…` with the same 97-file `lib/` payload, and the v167 P5-M4A
+refinements rotation kept it at `1a42993a…` with the same 97-file `lib/`
+payload), the 4-program emission gate values moved by F6's explicit
 `Z98_CDECL` typedef token and F1's definition/forward-declaration `Z98_CDECL`
 token (see [Determinism](#determinism)), and the maintained
 example matrix is **30/30** dump/gcc/link.
@@ -236,18 +238,29 @@ C89** and rebuild **byte-identical binaries** — the self-compile fixed point i
 
 - **Current self-compile fixed point:** self-compiled `zig1` binary md5
   `1a42993a219f5f402bd906503ba814d5` (48 module `.c` + 49 module `.h`,
-  13,146,829 bytes, 0 `error[`, 0 PANIC; a rebuild from the committed v166
+  13,146,829 bytes, 0 `error[`, 0 PANIC; a rebuild from the committed v167
   archive is hop1 == hop2 == `1a42993a219f5f402bd906503ba814d5`), committed
-  seed **v166** (`release/seed/zig1-seed.tgz`, archive md5
-  `fd0258186b960b06dbeae6a47247b5ea`; Win9x zip md5
-  `4187735d8c42bcb864eb6eae0b2a0603`; `lib/manifest.md5` md5
-  `598bd116c4afa69113f26cc61358c7c7`, 97 std files). v166 reopens the P5-M3
-  freeze for the D33 decoder-cap workaround: the five BMP/PNG/GIF/TGA/PNM
-  decoders rename their `max_pixels` parameter to `max_px` so a passed 2M app
-  cap is honored instead of the imported 4M library constant (the Z98
-  `@intCast` name-resolution collision is recorded as D33 in
-  `examples/compiler_defects.md`). The compiler is unchanged (fixed point stays
-  `1a42993a…`) and the std set stays at 97 files. v165 (now superseded) was the
+  seed **v167** (`release/seed/zig1-seed.tgz`, archive md5
+  `4e6fb6cae4181f88333b2a4e3fefa5e4`; Win9x zip md5
+  `29c660410e78d8ce4e2137ef560b1f6b`; `lib/manifest.md5` md5
+  `9dc24e80799b0279a5deea5dc0e3d68e`, 97 std files). v167 is the P5-M4A
+  refinements rotation: `std_jpeg` adds scaled decode (`JpegScale` =
+  full/half/quarter/eighth), `std_png` adds row-streaming `decodeScaled`
+  downscale, `std_resident` adds menu/launch modes plus a non-blocking QR
+  window and caller-buffer DIB renderer, `std_os` gains spawn/wait bindings,
+  and `std_net` owns the LAN address selection (`localAddresses`,
+  `lanCandidates`, `selectLanAddress`, `lanAddress`; `std_shell` stays clean).
+  The compiler is unchanged (fixed point stays `1a42993a…`) and the std set
+  stays at 97 files; the five new Linux fixtures
+  (`stdlib_jpeg_scale_xmod`, `stdlib_png_downscale_xmod`,
+  `stdlib_resident_launch_xmod`, `stdlib_qr_dib_xmod`, `stdlib_shell_lan_xmod`)
+  bring the pinned std gate to 409 dirs / 0 failures, crosscheck 10/10, and
+  emit 9/9. v166 (now superseded) was the D33 decoder-cap workaround: the five
+  BMP/PNG/GIF/TGA/PNM decoders rename their `max_pixels` parameter to `max_px`
+  so a passed 2M app cap is honored instead of the imported 4M library
+  constant (the Z98 `@intCast` name-resolution collision is recorded as D33 in
+  `examples/compiler_defects.md`); the fixed point stayed `1a42993a…` at 97
+  files. v165 (now superseded) was the
   bounded JPEG/fit lifetime rotation: `std_jpeg.decode` takes a
   caller-owned scratch arena for component planes/MCU buffers and writes the
   final RGBA8 (EXIF orientation applied during the final write) to the output
@@ -645,7 +658,7 @@ over) and pool 18,871K (18.4 MB; +2.4 MB over).
 ## Minimum Requirements
 | Requirement | Linux | Windows 9x |
 |---|---|---|
-| **RUNNING `zig1`** (compiling a program with a released binary) | `zig1` binary + the 97-file `lib/` std set next to it (auto-discovered; current v166 seed); **~21 MB peak RSS at `-s0 -ffast` at v156** (Task 24b: 21,516 KiB / 21.0 MB; `pool` 20,358K / 19.9 MB; historical v135: D-safe 20,716 kB / 20.2 MB, D-fast 20,100 kB / 19.6 MB, spill `-s0` pool 18,677K / 18.2 MB); the <16 MB goal is not met | `zig1_w32.exe` + the std set on the search path (`-I <lib>`; win has no exe-relative auto-discovery); **runtime not measured** — Wine is evidence only |
+| **RUNNING `zig1`** (compiling a program with a released binary) | `zig1` binary + the 97-file `lib/` std set next to it (auto-discovered; current v167 seed); **~21 MB peak RSS at `-s0 -ffast` at v156** (Task 24b: 21,516 KiB / 21.0 MB; `pool` 20,358K / 19.9 MB; historical v135: D-safe 20,716 kB / 20.2 MB, D-fast 20,100 kB / 19.6 MB, spill `-s0` pool 18,677K / 18.2 MB); the <16 MB goal is not met | `zig1_w32.exe` + the std set on the search path (`-I <lib>`; win has no exe-relative auto-discovery); **runtime not measured** — Wine is evidence only |
 | **BUILDING the compiler from source** | gcc (C89) for the emitted C — gcc backend **~177 MB** peak (Row E, 181,564 kB); rebuild from the committed seed (no zig0) | the three Windows compilers: `zig1_w32.exe` (OpenWatcom static CLIB, canonical), `zig1_w32_msvc.exe` (MSVC 6 `/MT`), and `z98_mingw_crt_w32.exe` (MinGW CRT, requires `msvcrt.dll`); built from the release seed zip (v135 for 0.21.2); cross-compile not measured here |
 
 > **At v156, Linux `zig1` self-compiles at ~21 MB peak RSS / ~19.9 MB pool at `-s0` (Task
@@ -690,7 +703,7 @@ Two workflows: run a released binary, or build `zig1` from the source archive.
 **Build `zig1` from source** — download the release source archive **`zig1_src.tgz`** (linux) or
 **`zig1_src.zip`** (win9x-unpackable). It contains the full compiler source tree (`sf/src/*.zig` +
 `sf/src/include/`), a `RELEASE_README.txt` with the exact where/how build commands, and a
-`lib/` std payload. The current repo seed is **v166** with **97** std files; the historical
+`lib/` std payload. The current repo seed is **v167** with **97** std files; the historical
 0.21.2 release source archive carried 51. This source is a Zig-subset program, **not** directly compilable by a C toolchain: the
 seed model is the only rebuild path — rebuild it from the committed seed
 `release/seed/zig1-seed.tgz` with only `gcc` via
@@ -717,7 +730,7 @@ The authoritative, always-verified command set lives in [docs/sf/QUICK_REF.md](d
 the build script is `scripts/seed/build_from_seed.sh`. Release binaries (`zig1_linux32` /
 `zig1_w32.exe`) ship with a sibling `lib/` and `MANIFEST.txt` (md5/sha256/sizes).
 
-**Historical release artifacts (0.21.2, seed v135; separate from the current v166/97-file repo seed — see [Determinism](#determinism))** — `zig1_linux32` (md5 `cf68f192900e7f6618c11e1712b74b3a`, the v135
+**Historical release artifacts (0.21.2, seed v135; separate from the current v167/97-file repo seed — see [Determinism](#determinism))** — `zig1_linux32` (md5 `cf68f192900e7f6618c11e1712b74b3a`, the v135
 fixed point); `zig1_w32.exe` (OpenWatcom static CLIB, md5 `3e944a2c4d4842422ff9108d534a9f42`);
 `zig1_w32_msvc.exe` (MSVC 6 `/MT`, md5 `1141ecbf15e720da955b0434eeb8624d`); `z98_mingw_crt_w32.exe`
 (MinGW CRT, md5 `f08ddae7fc7924e7a372174c437ed380`; requires `msvcrt.dll`);
@@ -800,7 +813,7 @@ To build a Z98 program on a target machine you need:
 - [README_zig0_bootstrap.md](README_zig0_bootstrap.md) — the preserved bootstrap-era (`zig0`)
   README, kept byte-verbatim.
 
-## Standard Library  [updated: 2026-12-07 — v166]
+## Standard Library  [updated: 2026-12-08 — v167]
 The Z98 standard library lives in `sf/src/`. The shipped seed payload is **97**
 files: `std.zig` plus **96** `std_*.zig`. `std.zig` re-exports **17** modules
 (`io`, `fmt`, `arena`, `str`, `mem`, `math`, `debug`, `net`, `async`, `bits`,
@@ -812,7 +825,19 @@ files: `std.zig` plus **96** `std_*.zig`. `std.zig` re-exports **17** modules
 `std_shell`, `std_sntp`, `std_sort`, `std_state`, `std_stdin`, `std_stream`, `std_tcpip`, `std_time_sync`, `std_tls`, `std_tls_io`, `std_utf8`,
 `std_win32_base`, `std_win32_gdi`, `std_win32_shell`, `std_wireguard`, `std_wsa_async`, `std_x509`, `std_zstd`, `std_json`, `std_image`, `std_zip`, `std_png`, `std_pngenc`, `std_jpeg`, `std_gif`, `std_tga`, `std_pnm`) plus **11** platform companions
 (`std_ddraw_pal`, `std_dinput_pal`, `std_dsound_pal`, `std_file_pal`, `std_gfx_pal`, `std_os_pal`, `std_page_pal`, `std_resident_pal`, `std_shell_pal`, `std_stdin_pal`,
-`std_time_pal`) and **1** internal `std_rootca_data` data module. `std_page` provides the portable page reservation API
+`std_time_pal`) and **1** internal `std_rootca_data` data module. v167 adds the
+P5-M4A refinements: `std_jpeg` scaled decode (`JpegScale` =
+full/half/quarter/eighth), `std_png` row-streaming `decodeScaled` downscale,
+`std_resident` menu/launch modes plus a non-blocking QR window and
+caller-buffer DIB renderer, `std_os` spawn/wait bindings, and `std_net` LAN
+address selection (`localAddresses`/`lanCandidates`/`selectLanAddress`/
+`lanAddress`; `std_shell` stays clean). The five new pinned Linux fixtures
+(`stdlib_jpeg_scale_xmod`, `stdlib_png_downscale_xmod`,
+`stdlib_resident_launch_xmod`, `stdlib_qr_dib_xmod`, `stdlib_shell_lan_xmod`)
+take the full gate to 409 dirs / 0 failures, crosscheck 10/10, emit 9/9. The
+PngSuite host baseline remains **full-decode-only** (it calls `std_png.decode`
+and does not exercise `decodeScaled`); `stdlib_png_downscale_xmod` is the
+scaled-path gate. `std_page` provides the portable page reservation API
 (`pageInit`/`pageReserve`/`pageCommit`/`pageDecommit`/`pageRelease`), `std_gpa`
 the TLSF/medium/large general-purpose allocator (default `target64`: 64 KiB
 medium cap, 2 MiB chunks, 64 MB target; `align` a power of two in `[8, 4096]`;

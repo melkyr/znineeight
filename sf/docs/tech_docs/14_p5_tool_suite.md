@@ -1342,3 +1342,69 @@ is evidence only and every line is **PENDING** until the operator runs it):
 The maintained app checklists are `examples/z98/z98view/WIN98.md` and
 `examples/z98/z98wall/WIN98.md`; the kit cookbook is `lin_bin/cookbook.md`. No
 push, no seed rotation, and no full stdlib rerun in Task 19.
+
+### 9.16 P5-M4A Task 6 — full stdlib gate and seed v167 (2026-12-08)
+
+The P5-M4A refinements freeze at seed **v167**, rotated with
+`scripts/seed/archive_seed.sh` from packaging base HEAD `f79c3e4d`. The
+compiler is unchanged, so the fixed point stays
+`1a42993a219f5f402bd906503ba814d5`; the archived binary, the `gen/` set (48
+`.c` + 49 `.h`, 13,146,829 bytes), and `lib/` are the same compiler state as
+v166, with `lib/` carrying the new std sources.
+
+| field | value |
+|---|---|
+| seed | `release/seed/zig1-seed.tgz` (v167) |
+| archive md5 | `4e6fb6cae4181f88333b2a4e3fefa5e4` |
+| Win9x zip | `release/seed/zig1_seed_w9.zip` (md5 `29c660410e78d8ce4e2137ef560b1f6b`) |
+| fixed point | `1a42993a219f5f402bd906503ba814d5` |
+| `lib/manifest.md5` | `9dc24e80799b0279a5deea5dc0e3d68e` (97 std files) |
+| std counts | 97 files / 96 `std_*.zig` / by-path 79 (67+11+1) |
+
+The archived `lib/` is byte-identical to `sf/src/std*.zig` (all 97 files
+`cmp`-equal); archive/zip/manifest md5s above are recorded in
+`release/seed/CHANGELOG.md` and the docs.
+
+Gates (all on `/tmp/p5m4a_work/zig1_5_clean` with `sf/src/std*.zig` copied to
+its `lib/`):
+
+- **Full stdlib gate:** `run_fixtures.sh` = **409 PASS / 0 FAIL over 409
+  dirs** (404-dir baseline + the five new pinned Linux fixtures).
+- **Default `-fsafe` harness:** **18/18 PASS**, all `rc=0`, **0 traps**, over
+  the new JPEG/PNG/resident/shell fixtures plus the existing crypto/JPEG/PNG
+  (and resident dispatch) fixtures. `run_fixtures.sh` alone is `-ffast`; this
+  safe run is the trap-count evidence.
+- **Crosscheck:** **10/10** modules.
+- **Binding gate:** `BINDING GATE OK (97 std files; 79 by-path = 67
+  public/core + 11 PAL + 1 data)` (97/96/17/79/67/11/1 unchanged; no edit
+  required).
+- **Emit gate:** `check_emit_support.sh` = **9/9** support files
+  byte-identical (6 core + 3 conditional preludes).
+
+New pinned Linux fixtures (all PASS, in `scripts/stdlib/expected_dirs.txt`):
+`repro/mi_matrix/stdlib_jpeg_scale_xmod`,
+`repro/mi_matrix/stdlib_png_downscale_xmod`,
+`repro/mi_matrix/stdlib_resident_launch_xmod`,
+`repro/mi_matrix/stdlib_qr_dib_xmod`,
+`repro/mi_matrix/stdlib_shell_lan_xmod`. The Windows-only companion fixtures
+(`win_m4a_resident_launch_xmod`, `win_m4a_qr_window_xmod`,
+`win_m4a_lan_xmod`) are intentionally not pinned.
+
+PngSuite caveat (repeated from §9.13): the host PngSuite harness is
+**full-decode-only** — it calls `std_png.decode` and does not exercise the
+row-streaming `decodeScaled` path, and it remains a manual `/tmp` procedure.
+`stdlib_png_downscale_xmod` is the scaled-path gate (filters, palette depths,
+16-bit high byte, fractional boxes, the row-width cap, 2M/4M destination caps,
+and the 4000x3000 dimensions-only case).
+
+LAN API placement / D37: per the Task 5 operator ruling the LAN address
+selection lives in `std_net` (`localAddresses`, `lanCandidates`,
+`selectLanAddress`, `lanAddress`) and `std_shell` stays clean. The full gate
+initially exposed a cross-module local name collision in the compiler
+(`error[3062]: index 61 outside array of length 8` from `std_net.lanCandidates`
+in `stdlib_pathfind_plus_xmod`), recorded as **D37** in
+`examples/compiler_defects.md` (docs commits `c0d41f5d`, corrected
+`f79c3e4d`). The authorized workaround prefixes every `lanCandidates`
+local/parameter (`lan_out`, `lan_all`, `lan_n`, `lan_count`, `lan_i`,
+`lan_j`, `lan_dup`) at commit `952e865e`; the fixture now emits `rc 0`.
+Those D37 docs/fix commits are separate from the Task 6 freeze commit.
