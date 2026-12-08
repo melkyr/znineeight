@@ -25,7 +25,14 @@ the file in the current directory unless a path is given.
   first; the stdlib falls back to a banded GDI present (about 200 KiB buffer)
   when DD is unavailable.
 - The window client is `min(image, work area)` per axis, capped at 1600x1200,
-  using `SPI_GETWORKAREA` with primary screen metrics as the fallback.
+  using `SPI_GETWORKAREA` with primary screen metrics as the fallback. A
+  zero/tiny work area (below 64x64) falls back to 640x480 and logs
+  `work area too small; using 640x480`.
+- JPEG and PNG read the source dimensions first and decode scaled: JPEG picks
+  the first of full/1-2/1-4/1-8 that covers the window and fits 2,000,000
+  pixels (else the least reduction that fits and compose-upscales), while PNG
+  row-downscales to the window target. The chosen path is logged as `full`,
+  `jpeg-scale=1/2|1/4|1/8`, or `png-downscale=WxH`. GIF/BMP/TGA/PNM decode full.
 - Images larger than the work area are shown as a top-left crop unless `--fit`
   is given; `--fit` letterboxes with opaque black bars.
 - Esc or the window close box exits; there are no timers, tray icons, or
@@ -33,8 +40,8 @@ the file in the current directory unless a path is given.
 
 ## Memory and limits
 
-- Decoder cap: 2,000,000 pixels (1600x1200 is 1,920,000). Larger decodes print
-  `image too large`.
+- Decoder cap: 2,000,000 pixels (1600x1200 is 1,920,000) on the scaled output,
+  not the source. Larger decodes print `image too large`.
 - Encoded source cap: 10,000,000 B. The file is stat'ed before allocation; a
   larger file prints `image too large` without being read.
 - Live image-pipeline budget: 24,000,000 B = source (<=10,000,000 B) + decoded

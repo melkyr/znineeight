@@ -6,7 +6,13 @@
 #   - isolated Wine prefix + Xvfb 1024x768 screen;
 #   - six committed tiny fixtures (PNG/JPEG/BMP/GIF/TGA/PNM) copied into a
 #     scratch case dir, decoded, saved as 24-bit BMP, and checked for the exact
-#     header/dimensions plus the sniff-time `Opening <FORMAT> image...` line;
+#     header/dimensions plus the sniff-time `Opening <FORMAT> image...` line
+#     and the chosen `full` decode path;
+#   - scaled-decode selection across work areas 640x480..1600x1200: a
+#     3000x2000 JPEG picks 1/2, a 4000x3000 JPEG picks 1/4 and compose-upscales,
+#     a 1000x800 PNG row-downscales (or full-decodes when the window does not
+#     clip it), and a 1601x600 PNG uses min(target, source) per axis; plus a
+#     zero/tiny work-area fallback to 640x480 with a logged reason;
 #   - documented --esc-test hook: open/fit/present then one synthetic Esc exits
 #     cleanly;
 #   - WebP/AVIF/HEIC/JXL magic -> exact unsupported guidance;
@@ -40,6 +46,9 @@ WINEPREFIX="${WINEPREFIX:-$OUT/wineprefix}"
 export WINEPREFIX
 export WINEARCH=win32
 export WINEDEBUG="${WINEDEBUG:--all}"
+# Xvfb Screen resolution for run_app; scaled-decode cases set it to the work
+# area so the presented window fits the virtual screen.
+SCREEN_RES="${SCREEN_RES:-1024x768}"
 
 UNSUPPORTED_MSG="unsupported format; convert to PNG/JPEG/GIF/BMP/TGA/PNM"
 UNSUPPORTED_FEATURE_MSG="unsupported image feature; convert to a basic non-interlaced PNG, JPEG, or BMP"
@@ -85,7 +94,8 @@ rm -rf "$OUT"
 mkdir -p "$OUT/cases"
 cd "$ROOT" || exit 1
 
-for f in img.png img.jpg img.bmp img.gif img.tga img.pnm img_interlaced.png; do
+for f in img.png img.jpg img.bmp img.gif img.tga img.pnm img_interlaced.png \
+    img_big.jpg img_4x3.jpg img_big.png img_mixed.png; do
     if [ ! -f "$FIX/$f" ]; then
         echo "FAIL: missing committed fixture: $f"
         finish
@@ -93,9 +103,12 @@ for f in img.png img.jpg img.bmp img.gif img.tga img.pnm img_interlaced.png; do
 done
 
 # --- Build the no-CRT Win9x executable -------------------------------------
+# EXTRA_CFLAGS=-O2 is the documented shipping optimization for emitted C; the
+# row-downscale inner loop is impractical under Wine when compiled -O0.
 echo "== no-CRT cross-build =="
 BUILD_LOG="$OUT/build.log"
 ROOT="$ROOT" DUMP_TARGET=-osw \
+    EXTRA_CFLAGS="-O2" \
     EXTRA_LIBS="-luser32 -lgdi32 -lshell32 -ladvapi32" \
     bash "$CROSS" "$ZIG" "$ENTRY" "$OUT/work" "$EXE" >"$BUILD_LOG" 2>&1
 BUILD_RC=$?
@@ -202,7 +215,7 @@ run_app() {
     RUNDIR=$1
     shift
     mkdir -p "$RUNDIR"
-    ( cd "$RUNDIR" && xvfb-run -a -s "-screen 0 1024x768x24" \
+    ( cd "$RUNDIR" && xvfb-run -a -s "-screen 0 ${SCREEN_RES}x24" \
         timeout 120 wine "$EXE" "$@" ) >"$RUNDIR/run.log" 2>&1
     return $?
 }
@@ -227,8 +240,9 @@ for spec in png:img.png jpg:img.jpg bmp:img.bmp gif:img.gif tga:img.tga pnm:img.
     RC=$?
     if [ "$RC" -eq 0 ] && check_bmp "$D/out.bmp" 8 8 \
         && expect_line "$D/run.log" "$OPEN_MSG" \
+        && expect_line "$D/run.log" "full" \
         && expect_line "$D/run.log" "$ESC_MSG"; then
-        pass_case "$kind: decode -> 8x8 24-bit BMP, --esc-test exit 0"
+        pass_case "$kind: decode -> 8x8 24-bit BMP, full path, --esc-test exit 0"
     else
         fail_case "$kind: decode/save/Esc (rc=$RC)"
         sed 's/^/       /' "$D/run.log" | head -20
@@ -244,8 +258,9 @@ run_app "$D" "input.jpg" --fit --save "fit.bmp" --esc-test
 RC=$?
 if [ "$RC" -eq 0 ] && check_bmp "$D/fit.bmp" 8 8 \
     && expect_line "$D/run.log" "Opening JPEG image..." \
+    && expect_line "$D/run.log" "full" \
     && expect_line "$D/run.log" "$ESC_MSG"; then
-    pass_case "--fit: decode -> 8x8 24-bit BMP, --esc-test exit 0"
+    pass_case "--fit: decode -> 8x8 24-bit BMP, full path, --esc-test exit 0"
 else
     fail_case "--fit decode/save/Esc (rc=$RC)"
     sed 's/^/       /' "$D/run.log" | head -20
@@ -349,7 +364,116 @@ else
     sed 's/^/       /' "$D/run.log" | head -20
 fi
 
-# --- 8. Native fit budget: scratch <=8 MB, live <=24 MB --------------------
+# --- 8. Scaled decode selection -------------------------------------------
+# The window target is min(source, work area) capped at 1600x1200. Every work
+# area below is <=1600x1200 and <= the source, so the saved BMP is exactly the
+# work-area rectangle. --work-area is the documented test seam; it bypasses
+# SPI_GETWORKAREA so the tier can pin each window target.
+echo "== scaled decode selection =="
+OLD_SCREEN="$SCREEN_RES"
+for wa in 640x480 800x600 1024x768 1280x1024 1600x1200; do
+    ww=${wa%x*}
+    wh=${wa#*x}
+    SCREEN_RES="$wa"
+
+    # 3000x2000 JPEG: 1/2 is the first scale that covers and fits 2M.
+    D="$OUT/cases/scale_jpeg_half_$wa"
+    mkdir -p "$D"
+    cp "$FIX/img_big.jpg" "$D/input.jpg"
+    run_app "$D" "input.jpg" --work-area "$wa" --save "out.bmp" --esc-test
+    RC=$?
+    if [ "$RC" -eq 0 ] && check_bmp "$D/out.bmp" "$ww" "$wh" \
+        && expect_line "$D/run.log" "jpeg-scale=1/2" \
+        && expect_line "$D/run.log" "$ESC_MSG"; then
+        pass_case "3000x2000 JPEG @$wa -> jpeg-scale=1/2, ${ww}x${wh} BMP"
+    else
+        fail_case "3000x2000 JPEG @$wa scale 1/2 (rc=$RC)"
+        sed 's/^/       /' "$D/run.log" | head -20
+    fi
+
+    # 4000x3000 JPEG: full/1/2 exceed 2M; 1/4 is the least reduction that fits
+    # and compose-upscales when it does not cover the window.
+    D="$OUT/cases/scale_jpeg_quarter_$wa"
+    mkdir -p "$D"
+    cp "$FIX/img_4x3.jpg" "$D/input.jpg"
+    run_app "$D" "input.jpg" --work-area "$wa" --save "out.bmp" --esc-test
+    RC=$?
+    if [ "$RC" -eq 0 ] && check_bmp "$D/out.bmp" "$ww" "$wh" \
+        && expect_line "$D/run.log" "jpeg-scale=1/4" \
+        && expect_line "$D/run.log" "$ESC_MSG"; then
+        pass_case "4000x3000 JPEG @$wa -> jpeg-scale=1/4, ${ww}x${wh} BMP"
+    else
+        fail_case "4000x3000 JPEG @$wa scale 1/4 (rc=$RC)"
+        sed 's/^/       /' "$D/run.log" | head -20
+    fi
+
+    # 1000x800 PNG: row-downscale while an axis shrinks; full decode once the
+    # window target no longer clips the source. 1024x768 clips only height, so
+    # the destination is min(target, source) per axis (1000x768).
+    case "$wa" in
+        640x480) png_exp="png-downscale=640x480"; png_w=640; png_h=480 ;;
+        800x600) png_exp="png-downscale=800x600"; png_w=800; png_h=600 ;;
+        1024x768) png_exp="png-downscale=1000x768"; png_w=1000; png_h=768 ;;
+        *) png_exp="full"; png_w=1000; png_h=800 ;;
+    esac
+    D="$OUT/cases/scale_png_$wa"
+    mkdir -p "$D"
+    cp "$FIX/img_big.png" "$D/input.png"
+    run_app "$D" "input.png" --work-area "$wa" --save "out.bmp" --esc-test
+    RC=$?
+    if [ "$RC" -eq 0 ] && check_bmp "$D/out.bmp" "$png_w" "$png_h" \
+        && expect_line "$D/run.log" "$png_exp" \
+        && expect_line "$D/run.log" "$ESC_MSG"; then
+        pass_case "1000x800 PNG @$wa -> $png_exp, ${png_w}x${png_h} BMP"
+    else
+        fail_case "1000x800 PNG @$wa row downscale (rc=$RC)"
+        sed 's/^/       /' "$D/run.log" | head -20
+    fi
+done
+SCREEN_RES="$OLD_SCREEN"
+
+# Mixed-axis: source wider than the window but already shorter on the other
+# axis. Pass min(target, source) per axis (1600x1200 -> 1600x600) and stay
+# under the 2M output cap.
+echo "== scaled decode mixed-axis PNG =="
+D="$OUT/cases/scale_png_mixed"
+mkdir -p "$D"
+cp "$FIX/img_mixed.png" "$D/input.png"
+SCREEN_RES=1600x1200
+run_app "$D" "input.png" --work-area 1600x1200 --save "out.bmp" --esc-test
+RC=$?
+SCREEN_RES="$OLD_SCREEN"
+if [ "$RC" -eq 0 ] && check_bmp "$D/out.bmp" 1600 600 \
+    && expect_line "$D/run.log" "png-downscale=1600x600" \
+    && expect_line "$D/run.log" "$ESC_MSG"; then
+    pass_case "1601x600 PNG -> png-downscale=1600x600, 1600x600 BMP"
+else
+    fail_case "1601x600 PNG mixed-axis row downscale (rc=$RC)"
+    sed 's/^/       /' "$D/run.log" | head -20
+fi
+
+# Zero/tiny work area: fall back to 640x480 and log the reason.
+echo "== scaled decode tiny work area =="
+for wa in 0x0 8x8; do
+    D="$OUT/cases/scale_tiny_$wa"
+    mkdir -p "$D"
+    cp "$FIX/img_big.jpg" "$D/input.jpg"
+    SCREEN_RES=1024x768
+    run_app "$D" "input.jpg" --work-area "$wa" --save "out.bmp" --esc-test
+    RC=$?
+    if [ "$RC" -eq 0 ] && check_bmp "$D/out.bmp" 640 480 \
+        && expect_line "$D/run.log" "work area too small; using 640x480" \
+        && expect_line "$D/run.log" "jpeg-scale=1/2" \
+        && expect_line "$D/run.log" "$ESC_MSG"; then
+        pass_case "work area $wa -> fallback 640x480, jpeg-scale=1/2"
+    else
+        fail_case "work area $wa fallback (rc=$RC)"
+        sed 's/^/       /' "$D/run.log" | head -20
+    fi
+done
+SCREEN_RES="$OLD_SCREEN"
+
+# --- 9. Native fit budget: scratch <=8 MB, live <=24 MB --------------------
 echo "== fit budget (native) =="
 BUDGET="examples/z98/z98view/tests/budget_test.zig"
 mkdir -p "$OUT/bin"
@@ -361,7 +485,7 @@ elif ! sh "$OUT/bin/build_target.sh" linux "$OUT/bin/budget_test" >"$OUT/budget.
     tail -40 "$OUT/budget.link.log" | sed 's/^/       /'
 elif "$OUT/bin/budget_test" >"$OUT/budget.out" 2>&1 \
     && grep -Fxq "budget_test ok" "$OUT/budget.out"; then
-    pass_case "budget_test: 1600x1200 fit scratch <=8,000,000 B, live <=24,000,000 B"
+    pass_case "budget_test: full/scaled fit scratch <=8,000,000 B, live <=24,000,000 B"
 else
     fail_case "budget_test assertions (see $OUT/budget.out)"
     sed 's/^/       /' "$OUT/budget.out" | head -40

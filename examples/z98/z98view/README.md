@@ -25,18 +25,35 @@ z98view.exe image.png --save out.bmp --esc-test
   handler.
 
 The window is `min(image, work area)` in each axis, capped at 1600x1200. The
-work area is `SPI_GETWORKAREA`; the primary screen metrics are the fallback.
+work area is `SPI_GETWORKAREA`; the primary screen metrics are the fallback. A
+zero/tiny work area (below 64x64 on either axis) falls back to 640x480 and logs
+`work area too small; using 640x480`.
+
+`--work-area WxH` is the tier seam: it pins the window target without calling
+`SPI_GETWORKAREA`, so the scaled-decode matrix can cover 640x480 through
+1600x1200.
 
 ## Decode policy
 
 - Dispatch uses `std_image.sniff` magic; the six supported decoders are
   `std_png`, `std_jpeg`, `std_gif`, `std_bmp` (reader), `std_tga`, and
   `std_pnm`.
+- JPEG and PNG read the source dimensions first (`jpegDimensions`/
+  `pngDimensions`) and decode at a scaled size; GIF/BMP/TGA/PNM keep a full
+  decode. The chosen path is logged as `full`, `jpeg-scale=1/2` (also `1/4`,
+  `1/8`), or `png-downscale=WxH`.
+- JPEG searches `full, 1/2, 1/4, 1/8` in that order and picks the first scale
+  whose output both covers the window target and fits `max_px = 2_000_000`. If
+  none covers and fits, it picks the least reduction that fits (a 4000x3000
+  JPEG is 1/4, not 1/8) and the compose pass upscales it.
+- PNG row-downscales to `min(target, source)` per axis when at least one axis
+  shrinks and the destination fits `max_px`; a mixed-axis target lets the
+  compose pass upscale the short axis.
 - After sniff and before decode, the app prints `Opening <FORMAT> image...`
   with the uppercase sniffed format (`PNG`, `JPEG`, `GIF`, `BMP`, `TGA`, `PNM`),
   or `Opening image...` when the format is unknown.
-- Decode cap is `max_pixels = 2_000_000`. `TooLarge` prints
-  `image too large`.
+- Decode cap is `max_pixels = 2_000_000` (the scaled output, not the source).
+  `TooLarge` prints `image too large`.
 - Encoded source cap is 10,000,000 B. The source is opened and stat'ed before
   allocation; a larger file prints `image too large` without being read.
 - Allocator failure (a null `gpaAlloc`, decoder `OutOfMemory`, or fit
@@ -55,8 +72,11 @@ work area is `SPI_GETWORKAREA`; the primary screen metrics are the fallback.
 
 - Live image-pipeline budget: **24,000,000 B**. That is the encoded source
   (`source` <=10,000,000 B) plus the decoded RGBA `image` (8,000,000 B) plus
-  the JPEG decode `scratch` (<=6,000,000 B) or the `--fit` compose arena
-  (8,000,000 B) plus fit `scratch` (8,000,000 B).
+  the JPEG decode `scratch` (<=6,000,000 B) or the compose arena
+  (8,000,000 B) plus fit scratch (8,000,000 B). A scaled decode is smaller than
+  the source, so the same caps hold: the decode phase is at most 10 MB source +
+  8 MB scaled image + 6 MB JPEG scratch, and the compose phase is scaled image
+  + 8 MB window + 8 MB fit scratch.
 - The three stages are GPA-backed (`std.gpa.gpaConfigTarget64`,
   `gpaAlloc`/`gpaFree`). The `source` arena and decode `scratch` are freed
   after decode, before the compose arena is allocated; fit `scratch` is freed
@@ -85,18 +105,26 @@ ZIG=/tmp/p5m3_std/zig1_5_clean OUT=/tmp/p5m3_view \
 Expected: `TIER_VIEW PASS`.
 
 The tier cross-builds the no-CRT executable with
-`DUMP_TARGET=-osw EXTRA_LIBS="-luser32 -lgdi32 -lshell32 -ladvapi32"`, runs it
-under an isolated Wine prefix and Xvfb 1024x768, copies the six committed tiny
-fixtures from `tests/fixtures/`, asserts each saved BMP header/dimensions, the
-`Opening <FORMAT> image...` line, and the `--esc-test` exit, and checks the exact
-unsupported/unreadable messages. It also checks a committed interlaced (Adam7)
-PNG fixture for the exact unsupported-image-feature message, a 2,000,001-pixel
-BMP and a >10,000,000 B source for `image too large`, and builds/runs the native
-`tests/budget_test.zig` fit-budget case (scratch <=8,000,000 B, live
-<=24,000,000 B). The fixtures were generated once with ImageMagick (`-strip`,
-8x8 gradient; `PNG24`, `JPEG`, `BMP3`, `GIF`, uncompressed `TGA`, 8-bit `PPM`,
-and an Adam7-interlaced `PNG`) and committed as bytes; the tier does not
-download or regenerate corpora. Codec pixel identity is owned by the stdlib
-KATs; Wine pixels are evidence only.
+`DUMP_TARGET=-osw EXTRA_CFLAGS="-O2" EXTRA_LIBS="-luser32 -lgdi32 -lshell32 -ladvapi32"`,
+runs it under an isolated Wine prefix and Xvfb 1024x768, copies the six
+committed tiny fixtures from `tests/fixtures/`, asserts each saved BMP
+header/dimensions, the
+`Opening <FORMAT> image...` line, the chosen `full` path, and the `--esc-test`
+exit, and checks the exact unsupported/unreadable messages. It also checks a
+committed interlaced (Adam7) PNG fixture for the exact unsupported-image-feature
+message, a 2,000,001-pixel BMP and a >10,000,000 B source for `image too large`,
+and runs the scaled-decode matrix over work areas 640x480..1600x1200: a
+3000x2000 JPEG logs `jpeg-scale=1/2`, a 4000x3000 JPEG logs `jpeg-scale=1/4`
+and compose-upscales, a 1000x800 PNG logs `png-downscale=WxH` while the window
+clips it (and `full` once it does not), a 1601x600 PNG uses
+`min(target, source)` per axis, and a zero/tiny work area falls back to 640x480
+with a logged reason. Finally it builds/runs the native `tests/budget_test.zig`
+full and scaled fit-budget cases (scratch <=8,000,000 B, live <=24,000,000 B).
+The tiny fixtures were generated once with ImageMagick (`-strip`, 8x8 gradient;
+`PNG24`, `JPEG`, `BMP3`, `GIF`, uncompressed `TGA`, 8-bit `PPM`, and an
+Adam7-interlaced `PNG`); the scaled fixtures are committed 3000x2000/4000x3000
+gradient JPEGs and 1000x800/1601x600 8-bit PNGs. The tier does not download or
+regenerate corpora. Codec pixel identity is owned by the stdlib KATs; Wine
+pixels are evidence only.
 
 Real Win98 is the operator gate. See [`WIN98.md`](WIN98.md).

@@ -12,9 +12,18 @@
 // on Esc or window close. `--save` writes the visible image as a bottom-up
 // 24-bit BMP. No zoom, tray, or timers.
 //
+// JPEG and PNG read the source dimensions first and decode at a scaled size.
+// JPEG searches full, 1/2, 1/4, 1/8 for the first scale that covers the target
+// and fits 2,000,000 pixels, else the least reduction that fits and lets the
+// compose pass upscale. PNG row-downscales to min(target, source) per axis when
+// at least one axis shrinks. The chosen path is logged (`jpeg-scale=1/2`,
+// `png-downscale=WxH`, or `full`). Other formats decode full. A zero/tiny work
+// area falls back to 640x480 with a logged reason.
+//
 // `--esc-test` is the documented self-test hook: after open/fit/present it
 // feeds exactly one synthetic Esc through the same event handler the window
-// pump uses, prints `z98view: esc-test ok`, and exits 0.
+// pump uses, prints `z98view: esc-test ok`, and exits 0. `--work-area WxH` is
+// the tier seam that pins the window target without SPI_GETWORKAREA.
 //
 // Decode is capped at max_pixels = 2_000_000 and the encoded source at
 // 10,000,000 B; either cap prints `image too large`. Allocator failure prints
@@ -42,6 +51,7 @@ const std_jpeg = @import("std_jpeg.zig");
 const std_gif = @import("std_gif.zig");
 const std_tga = @import("std_tga.zig");
 const std_pnm = @import("std_pnm.zig");
+const parse = @import("std_parse.zig");
 
 const EXIT_OK: i32 = 0;
 const EXIT_FAIL: i32 = 1;
@@ -51,6 +61,14 @@ const DECODE_MAX_PIXELS: i32 = 2000000;
 const MAX_VIEW_W: i32 = 1600;
 const MAX_VIEW_H: i32 = 1200;
 const MAX_ROW_BYTES: usize = ((MAX_VIEW_W * 24 + 31) / 32) * 4;
+
+// Work-area fallback (spec: zero/tiny work area -> 640x480 with a logged
+// reason). A work area below this many pixels on either axis is unusable for
+// the 640x480-floor window.
+const WORK_FALLBACK_W: i32 = 640;
+const WORK_FALLBACK_H: i32 = 480;
+const WORK_MIN_W: i32 = 64;
+const WORK_MIN_H: i32 = 64;
 
 // GPA-backed stage arenas (spec §6/§8.1). The live image-pipeline budget is
 // 24,000,000 B: source + decoded image + scratch/one fit intermediate.
@@ -69,6 +87,13 @@ const UNREADABLE_MSG: []const u8 = "unreadable image\n";
 const TOO_LARGE_MSG: []const u8 = "image too large\n";
 const OOM_MSG: []const u8 = "out of memory\n";
 const ESC_MSG: []const u8 = "z98view: esc-test ok\n";
+const FULL_PATH_MSG: []const u8 = "full\n";
+const JPEG_HALF_MSG: []const u8 = "jpeg-scale=1/2\n";
+const JPEG_QUARTER_MSG: []const u8 = "jpeg-scale=1/4\n";
+const JPEG_EIGHTH_MSG: []const u8 = "jpeg-scale=1/8\n";
+const PNG_DOWNSCALE_MSG: []const u8 = "png-downscale=";
+const WORK_FALLBACK_MSG: []const u8 =
+    "work area too small; using 640x480\n";
 const OPENING_IMAGE_MSG: []const u8 = "Opening image...\n";
 const OPENING_PNG_MSG: []const u8 = "Opening PNG image...\n";
 const OPENING_JPEG_MSG: []const u8 = "Opening JPEG image...\n";
@@ -93,7 +118,11 @@ const Options = struct {
     save_path: []const u8,
     fit: bool,
     esc_test: bool,
+    work_w: i32,
+    work_h: i32,
 };
+
+const Dims = struct { w: i32, h: i32 };
 
 fn eq(a: []const u8, b: []const u8) bool {
     return std.str.eql(a, b);
@@ -116,7 +145,7 @@ fn openingMsg(fmt: std_image.SniffFormat) []const u8 {
 }
 
 fn usage() void {
-    writeStr("usage: z98view <image> [--fit] [--save out.bmp] [--esc-test]\n");
+    writeStr("usage: z98view <image> [--fit] [--save out.bmp] [--esc-test] [--work-area WxH]\n");
     writeStr("  formats: PNG/JPEG/GIF/BMP/TGA/PNM\n");
 }
 
@@ -154,6 +183,16 @@ fn failImage(too_large: bool, oom: bool, unsupported_feature: bool) std_image.Im
     return undefined;
 }
 
+// Same noreturn classification for a dimension probe, whose success type is
+// std_image.Dim rather than Image.
+fn failDim(too_large: bool, oom: bool, unsupported_feature: bool) std_image.Dim {
+    if (oom) outOfMemory();
+    if (too_large) tooLarge();
+    if (unsupported_feature) unsupportedFeature();
+    unreadable();
+    return undefined;
+}
+
 fn failRead() []const u8 {
     writeStr("cannot read image\n");
     os.exit(EXIT_FAIL);
@@ -170,12 +209,23 @@ fn isFlag(a: []const u8) bool {
     return a.len > 0 and a[0] == '-';
 }
 
+fn parseWorkArea(s: []const u8) Dims {
+    var i: usize = 0;
+    while (i < s.len and s[i] != 'x' and s[i] != 'X') : (i += 1) {}
+    if (i >= s.len) return .{ .w = -1, .h = -1 };
+    const w = parse.parseInt(s[0..i]) orelse return .{ .w = -1, .h = -1 };
+    const h = parse.parseInt(s[i + 1 ..]) orelse return .{ .w = -1, .h = -1 };
+    return .{ .w = w, .h = h };
+}
+
 fn parseArgs() Options {
     var opt = Options{
         .path = "",
         .save_path = "",
         .fit = false,
         .esc_test = false,
+        .work_w = -1,
+        .work_h = -1,
     };
     var i: usize = 1;
     while (i < os.argc()) : (i += 1) {
@@ -191,6 +241,15 @@ fn parseArgs() Options {
                 os.exit(EXIT_ARGS);
             }
             opt.save_path = os.argv(i);
+        } else if (eq(a, "--work-area")) {
+            i += 1;
+            if (i >= os.argc()) {
+                usage();
+                os.exit(EXIT_ARGS);
+            }
+            const wa = parseWorkArea(os.argv(i));
+            opt.work_w = wa.w;
+            opt.work_h = wa.h;
         } else if (isFlag(a)) {
             usage();
             os.exit(EXIT_ARGS);
@@ -209,26 +268,36 @@ fn parseArgs() Options {
     return opt;
 }
 
-fn workArea() cap.ScreenMetrics {
-    var wa = cap.ScreenMetrics{ .width = 1024, .height = 768 };
-    const sm = cap.screenMetrics() catch return wa;
-    wa.width = sm.width;
-    wa.height = sm.height;
+fn normalizeWorkArea(w: i32, h: i32) cap.ScreenMetrics {
+    if (w < WORK_MIN_W or h < WORK_MIN_H) {
+        writeStr(WORK_FALLBACK_MSG);
+        return .{ .width = WORK_FALLBACK_W, .height = WORK_FALLBACK_H };
+    }
+    return .{ .width = w, .height = h };
+}
+
+fn workArea(ow: i32, oh: i32) cap.ScreenMetrics {
+    // --work-area pins the target for the tier; it bypasses SPI_GETWORKAREA.
+    if (ow >= 0 and oh >= 0) return normalizeWorkArea(ow, oh);
+
+    var w: i32 = 0;
+    var h: i32 = 0;
+    const sm = cap.screenMetrics() catch cap.ScreenMetrics{ .width = 0, .height = 0 };
+    w = sm.width;
+    h = sm.height;
     if (@isWindows()) {
         var rc = WinRect{ .left = 0, .top = 0, .right = 0, .bottom = 0 };
         if (SystemParametersInfoA(SPI_GETWORKAREA, 0,
             @ptrCast(*void, &rc), 0) != 0) {
-            const w = rc.right - rc.left;
-            const h = rc.bottom - rc.top;
-            if (w > 0 and h > 0) {
-                wa.width = w;
-                wa.height = h;
+            const rw = rc.right - rc.left;
+            const rh = rc.bottom - rc.top;
+            if (rw > 0 and rh > 0) {
+                w = rw;
+                h = rh;
             }
         }
     }
-    if (wa.width <= 0) wa.width = 1024;
-    if (wa.height <= 0) wa.height = 768;
-    return wa;
+    return normalizeWorkArea(w, h);
 }
 
 fn decode(fmt: std_image.SniffFormat, src: []const u8,
@@ -248,12 +317,9 @@ fn decode(fmt: std_image.SniffFormat, src: []const u8,
     return undefined;
 }
 
-const Dims = struct { w: i32, h: i32 };
-
-fn viewDims(img: std_image.Image) Dims {
-    const wa = workArea();
-    var w = img.w;
-    var h = img.h;
+fn targetDims(src_w: i32, src_h: i32, wa: cap.ScreenMetrics) Dims {
+    var w = src_w;
+    var h = src_h;
     if (w > wa.width) w = wa.width;
     if (h > wa.height) h = wa.height;
     if (w > MAX_VIEW_W) w = MAX_VIEW_W;
@@ -261,6 +327,81 @@ fn viewDims(img: std_image.Image) Dims {
     if (w < 1) w = 1;
     if (h < 1) h = 1;
     return .{ .w = w, .h = h };
+}
+
+const JpegChoice = struct { scale: std_jpeg.JpegScale, w: i32, h: i32 };
+
+fn scaledDims(src_w: i32, src_h: i32, denom: i32) Dims {
+    return .{
+        .w = (src_w + denom - 1) / denom,
+        .h = (src_h + denom - 1) / denom,
+    };
+}
+
+// Ordered full, 1/2, 1/4, 1/8: the first scale whose output covers the target
+// and fits max_px. If none covers and fits, the least reduction that fits
+// max_px (so 4000x3000 is 1/4, not 1/8); fitCrop upscales it in compose.
+fn chooseJpeg(src: std_image.Dim, tgt: Dims) JpegChoice {
+    const scales = [_]std_jpeg.JpegScale{ .full, .half, .quarter, .eighth };
+    var i: usize = 0;
+    while (i < 4) : (i += 1) {
+        const denom = @intCast(i32, @enumToInt(scales[i]));
+        const d = scaledDims(src.w, src.h, denom);
+        const out_px = @intCast(i64, d.w) * @intCast(i64, d.h);
+        if (out_px <= DECODE_MAX_PIXELS and d.w >= tgt.w and d.h >= tgt.h) {
+            return .{ .scale = scales[i], .w = d.w, .h = d.h };
+        }
+    }
+    i = 0;
+    while (i < 4) : (i += 1) {
+        const denom = @intCast(i32, @enumToInt(scales[i]));
+        const d = scaledDims(src.w, src.h, denom);
+        const out_px = @intCast(i64, d.w) * @intCast(i64, d.h);
+        if (out_px <= DECODE_MAX_PIXELS) {
+            return .{ .scale = scales[i], .w = d.w, .h = d.h };
+        }
+    }
+    tooLarge();
+    return .{ .scale = .full, .w = 0, .h = 0 };
+}
+
+fn logJpegChoice(scale: std_jpeg.JpegScale) void {
+    switch (scale) {
+        .half => writeStr(JPEG_HALF_MSG),
+        .quarter => writeStr(JPEG_QUARTER_MSG),
+        .eighth => writeStr(JPEG_EIGHTH_MSG),
+        else => writeStr(FULL_PATH_MSG),
+    }
+}
+
+const PngChoice = struct { w: i32, h: i32, downscale: bool };
+
+// Row downscale when at least one axis shrinks and the destination fits max_px.
+// For a mixed-axis target, min(target, source) per axis; compose upscales any
+// remaining short axis.
+fn choosePng(src: std_image.Dim, tgt: Dims) PngChoice {
+    var dw = tgt.w;
+    var dh = tgt.h;
+    if (dw > src.w) dw = src.w;
+    if (dh > src.h) dh = src.h;
+    if (dw == src.w and dh == src.h) {
+        return .{ .w = dw, .h = dh, .downscale = false };
+    }
+    const out_px = @intCast(i64, dw) * @intCast(i64, dh);
+    if (out_px > DECODE_MAX_PIXELS) tooLarge();
+    return .{ .w = dw, .h = dh, .downscale = true };
+}
+
+fn logPngChoice(pc: PngChoice) void {
+    if (!pc.downscale) {
+        writeStr(FULL_PATH_MSG);
+        return;
+    }
+    writeStr(PNG_DOWNSCALE_MSG);
+    std.io.printInt(pc.w);
+    writeStr("x");
+    std.io.printInt(pc.h);
+    writeStr("\n");
 }
 
 fn saveBmp(arena: *arena_mod.Arena, path: []const u8,
@@ -458,37 +599,70 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     const scratch_ptr = allocStage(&g, SCRATCH_JPEG_BYTES);
     var scratch_arena = arena_mod.init(scratch_ptr[0..SCRATCH_JPEG_BYTES]);
 
-    const img = decode(fmt, src, &image_arena, &scratch_arena);
+    const wa = workArea(opt.work_w, opt.work_h);
+
+    var img: std_image.Image = undefined;
+    var tgt: Dims = undefined;
+    switch (fmt) {
+        .jpeg => {
+            const sd = std_jpeg.jpegDimensions(src) catch |e| failDim(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported);
+            tgt = targetDims(sd.w, sd.h, wa);
+            const choice = chooseJpeg(sd, tgt);
+            logJpegChoice(choice.scale);
+            img = std_jpeg.decodeScaled(src, &image_arena, &scratch_arena,
+                DECODE_MAX_PIXELS, choice.scale) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported);
+        },
+        .png => {
+            const sd = std_png.pngDimensions(src) catch |e| failDim(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported);
+            tgt = targetDims(sd.w, sd.h, wa);
+            const choice = choosePng(sd, tgt);
+            logPngChoice(choice);
+            if (choice.downscale) {
+                img = std_png.decodeScaled(src, &image_arena, DECODE_MAX_PIXELS,
+                    choice.w, choice.h) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported);
+            } else {
+                img = std_png.decode(src, &image_arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported);
+            }
+        },
+        else => {
+            img = decode(fmt, src, &image_arena, &scratch_arena);
+            tgt = targetDims(img.w, img.h, wa);
+            writeStr(FULL_PATH_MSG);
+        },
+    }
 
     // Stage boundary: release the encoded source and decode scratch before the
     // fit compose arena is allocated.
     _ = std.gpa.gpaFree(&g, src_ptr);
     _ = std.gpa.gpaFree(&g, scratch_ptr);
 
-    const vd = viewDims(img);
     var shown = img;
     var compose_ptr: [*]u8 = undefined;
     var have_compose = false;
-    if (opt.fit) {
+    // A scaled decode can be smaller than the window target (for example a
+    // 4000x3000 JPEG at 1/4 is 1000x750); fitCrop upscales it in the compose
+    // arena. The default path fills the window; --fit letterboxes.
+    if (opt.fit or img.w < tgt.w or img.h < tgt.h) {
         compose_ptr = allocStage(&g, COMPOSE_BYTES);
         have_compose = true;
         var compose_arena = arena_mod.init(compose_ptr[0..COMPOSE_BYTES]);
         const fit_scratch_ptr = allocStage(&g, SCRATCH_FIT_BYTES);
         var fit_scratch = arena_mod.init(fit_scratch_ptr[0..SCRATCH_FIT_BYTES]);
-        shown = std_image.fitCrop(img, vd.w, vd.h, std_image.FIT,
+        const mode: u8 = if (opt.fit) std_image.FIT else std_image.FILL;
+        shown = std_image.fitCrop(img, tgt.w, tgt.h, mode,
             &compose_arena, &fit_scratch) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, false);
         _ = std.gpa.gpaFree(&g, fit_scratch_ptr);
     }
 
     if (opt.save_path.len != 0) {
-        if (!saveBmp(&image_arena, opt.save_path, shown, vd.w, vd.h)) {
+        if (!saveBmp(&image_arena, opt.save_path, shown, tgt.w, tgt.h)) {
             writeStr("cannot save image\n");
             os.exit(EXIT_FAIL);
         }
     }
 
-    const gfxp = px.gfxPxOpen(TITLE, @intCast(u32, vd.w), @intCast(u32, vd.h)) catch failWindow();
-    if (!present(gfxp, shown, vd.w, vd.h)) {
+    const gfxp = px.gfxPxOpen(TITLE, @intCast(u32, tgt.w), @intCast(u32, tgt.h)) catch failWindow();
+    if (!present(gfxp, shown, tgt.w, tgt.h)) {
         writeStr("z98view: could not present image\n");
         px.gfxPxClose(gfxp);
         os.exit(EXIT_FAIL);
