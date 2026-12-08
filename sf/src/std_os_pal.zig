@@ -70,3 +70,10 @@ pub extern "stdcall" fn WriteProcessMemory(hProcess: *void, lpBaseAddress: *cons
 pub extern "stdcall" fn FlushInstructionCache(hProcess: *void, lpBaseAddress: *const void, dwSize: usize) i32;
 pub extern "stdcall" fn TerminateProcess(hProcess: *void, uExitCode: u32) i32;
 pub extern "stdcall" fn CloseHandle(hObject: *void) i32;
+
+// Win9x kernel32 process wait/reap (P5-M4A Task 3). WaitForSingleObject returns
+// WAIT_OBJECT_0 (0) / WAIT_TIMEOUT (258) / WAIT_FAILED (0xFFFFFFFF);
+// GetExitCodeProcess returns nonzero on success and fills STILL_ACTIVE or the
+// child's exit code.
+pub extern "stdcall" fn WaitForSingleObject(hHandle: *void, dwMilliseconds: u32) u32;
+pub extern "stdcall" fn GetExitCodeProcess(hProcess: *void, lpExitCode: *u32) i32;

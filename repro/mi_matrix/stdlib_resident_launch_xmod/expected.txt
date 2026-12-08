@@ -1,0 +1,15 @@
+menu load ok
+menu missing exe MenuParse
+menu unknown mode MenuParse
+menu duplicate number MenuParse
+spawn wait ok code 7
+resident launch: timed out
+spawn wait timeout TimedOut
+resident launch: spawn failed
+spawn failed SpawnFailed
+detached pid 5000
+resident launch: already running
+detached singleton AlreadyRunning
+detached reap ok
+in process 200
+resident launch ok

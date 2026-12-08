@@ -186,6 +186,33 @@ pub fn createProcessA(app: *const void, cmd: [*]u8, startup: *void, info: *void)
     return 0;
 }
 
+// --- Win32 process launcher/wait (P5-M4A) ----------------------------------
+//
+// spawnProcessA is the non-debug sibling of the debugger helper above: it
+// always creates the child without a console window and with an explicit
+// current directory, and never sets DEBUG_ONLY_THIS_PROCESS (0x00000002).
+pub const CREATE_NO_WINDOW: u32 = 0x08000000;
+pub const WAIT_OBJECT_0: i32 = 0;
+pub const WAIT_TIMEOUT: i32 = 258;
+
+pub fn spawnProcessA(app: *const void, cmd: [*]u8, dir: *const void, startup: *void, info: *void, flags: u32) i32 {
+    if (@isWindows()) {
+        const creation: u32 = (flags & @intCast(u32, 0xFFFFFFFD)) | CREATE_NO_WINDOW;
+        return pal.CreateProcessA(app, cmd, nullVoid(), nullVoid(), @intCast(i32, 0), creation, nullVoid(), dir, startup, info);
+    }
+    return 0;
+}
+
+pub fn waitForSingleObject(handle: *void, timeout_ms: u32) i32 {
+    if (@isWindows()) return @intCast(i32, pal.WaitForSingleObject(handle, timeout_ms));
+    return -1;
+}
+
+pub fn getExitCodeProcess(handle: *void, code: *u32) i32 {
+    if (@isWindows()) return pal.GetExitCodeProcess(handle, code);
+    return 0;
+}
+
 pub fn waitForDebugEvent(event: *void, ms: u32) i32 {
     if (@isWindows()) return pal.WaitForDebugEvent(event, ms);
     return 0;
