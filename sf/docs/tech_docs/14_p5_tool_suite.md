@@ -1198,6 +1198,13 @@ rebuilt against the streaming decoder and rerun over the same 127 files:
 `summary ok 127 fail 0`, and the per-file `run.txt` output was byte-identical to
 the pre-streaming baseline (`diff` empty).
 
+M4A note (plan Task 2): this PngSuite harness is **full-decode-only** — it calls
+`std_png.decode` and does not exercise the row-streaming `decodeScaled` path.
+It is still a manual `/tmp` procedure, not a committed script. The
+`stdlib_png_downscale_xmod` fixture is the scaled-path gate (filters, palette
+depths, 16-bit high byte, fractional boxes, the row-width cap, 2M/4M destination
+caps, and the 4000x3000 dimensions-only case).
+
 ### 9.14 P5-M3 Task 10 — `std_jpeg` host-only IJG/ITU baseline (2026-12-07)
 
 The IJG/ITU JPEG corpus is not present in the repository. Per the

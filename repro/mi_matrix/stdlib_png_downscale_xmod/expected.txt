@@ -1,0 +1,21 @@
+filters 3x2 sum 38068
+fractional 3x2 sum 39499
+pal1 4x2 sum 57984
+pal2 4x2 sum 71328
+pal4 4x2 sum 80408
+pal8 4x2 sum 85088
+rgba16 3x2 sum 26240
+row cap TooLarge
+upscale x Unsupported
+upscale y Unsupported
+big dims 4000x3000
+big dims ihdr 4000x3000
+big 1000x750 1000x750 sum 61581312960
+big full cap TooLarge
+mixed row 1600x1000 sum 131300747244
+mixed up 1600x1200 sum 157336446282
+cap2m ok 2000x1000 sum 167101687602
+cap2m over TooLarge
+cap4m ok 2000x2000 sum 328489547520
+cap4m over TooLarge
+png downscale ok
