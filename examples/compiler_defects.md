@@ -1550,10 +1550,14 @@ passes. Calling `lanCandidates` directly from a small program passes, and
 renaming its local `count` makes the failing fixture pass.
 
 **Root cause.** Identifier resolution binds the `count` local inside
-`std_net.lanCandidates` to a same-spelled `count` from another module/scope in
-the program (the fixture imports `std` and `std_pathfind`). There is no
-`@intCast` and no imported public const involved, so this is **not** D33; it is
-recorded as a distinct cross-module/local collision (related class to D32/D33).
+`std_net.lanCandidates` to the same-spelled module-level
+`pub const count: u32 = 61` in
+`repro/mi_matrix/stdlib_pathfind_plus_xmod/vectors_data.zig:6`, so the index
+expression evaluates with 61 and trips `error[3062]`. The fixture imports `std`
+and `std_pathfind`; `sf/src/std_pathfind.zig` only has function-local `count`
+variables (`:315,:427,:454,:784`), so it is not the concrete 61 source. There is
+no `@intCast` in `lanCandidates`, so this is **not** D33; it is recorded as a
+distinct cross-module/local collision (related class to D32/D33).
 
 **Impact.** Adding a new function with a generic local name can break unrelated
 fixtures at emit time even when the new function's own focused fixture passes.
