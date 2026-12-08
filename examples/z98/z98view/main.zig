@@ -388,10 +388,18 @@ fn jpegCandidateValid(src: std_image.Dim, tgt: Dims, denom: i32, fit: bool, need
     return true;
 }
 
+fn jpegMaxPixelsOk(src: std_image.Dim, denom: i32) bool {
+    const d = scaledDims(src.w, src.h, denom);
+    const out_px = @intCast(i64, d.w) * @intCast(i64, d.h);
+    return out_px <= DECODE_MAX_PIXELS;
+}
+
 // Ordered full, 1/2, 1/4, 1/8: the first scale whose output covers the target,
 // fits max_px, and whose compose intermediate fits the fit scratch. If none
 // covers, the least reduction that fits max_px and the compose scratch (so
-// 4000x3000 is 1/4, not 1/8); fitCrop upscales it in compose.
+// 4000x3000 is 1/4, not 1/8); fitCrop upscales it in compose. Exhaustion is
+// classified separately: no scale under max_px is `image too large`; scales
+// that fit max_px but all exceed the scratch/24 MB budget are `out of memory`.
 fn chooseJpeg(src: std_image.Dim, tgt: Dims, fit: bool) JpegChoice {
     const scales = [_]std_jpeg.JpegScale{ .full, .half, .quarter, .eighth };
     var i: usize = 0;
@@ -402,15 +410,18 @@ fn chooseJpeg(src: std_image.Dim, tgt: Dims, fit: bool) JpegChoice {
             return .{ .scale = scales[i], .w = d.w, .h = d.h };
         }
     }
+    var max_px_fit_any = false;
     i = 0;
     while (i < 4) : (i += 1) {
         const denom = @intCast(i32, @enumToInt(scales[i]));
+        if (jpegMaxPixelsOk(src, denom)) max_px_fit_any = true;
         if (jpegCandidateValid(src, tgt, denom, fit, false)) {
             const d = scaledDims(src.w, src.h, denom);
             return .{ .scale = scales[i], .w = d.w, .h = d.h };
         }
     }
-    outOfMemory();
+    if (max_px_fit_any) outOfMemory();
+    tooLarge();
     return .{ .scale = .full, .w = 0, .h = 0 };
 }
 

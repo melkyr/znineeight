@@ -11,10 +11,11 @@
 #   - scaled-decode selection across work areas 640x480..1600x1200: a
 #     3000x2000 JPEG picks 1/2, a 4000x3000 JPEG picks 1/4 and compose-upscales,
 #     a 4000x2000 JPEG @1600x1200 skips 1/2 because its compose scratch would
-#     exceed 8 MB and picks 1/4, a 1000x800 PNG row-downscales (or full-decodes
-#     when the window does not clip it), a 1601x600 PNG uses min(target, source)
-#     per axis, and a >2,000,000-pixel PNG streams down; plus a zero/tiny
-#     work-area fallback to 640x480 with a logged reason;
+#     exceed 8 MB and picks 1/4, a 12000x12000 JPEG (1/8 = 2.25M) exhausts the
+#     max-pixel cap with `image too large`, a 1000x800 PNG row-downscales (or
+#     full-decodes when the window does not clip it), a 1601x600 PNG uses
+#     min(target, source) per axis, and a >2,000,000-pixel PNG streams down;
+#     plus a zero/tiny work-area fallback to 640x480 with a logged reason;
 #   - documented --esc-test hook: open/fit/present then one synthetic Esc exits
 #     cleanly;
 #   - WebP/AVIF/HEIC/JXL magic -> exact unsupported guidance;
@@ -97,7 +98,7 @@ mkdir -p "$OUT/cases"
 cd "$ROOT" || exit 1
 
 for f in img.png img.jpg img.bmp img.gif img.tga img.pnm img_interlaced.png \
-    img_big.jpg img_4x3.jpg img_2x1.jpg img_big.png img_mixed.png img_huge.png; do
+    img_big.jpg img_4x3.jpg img_2x1.jpg img_12000.jpg img_big.png img_mixed.png img_huge.png; do
     if [ ! -f "$FIX/$f" ]; then
         echo "FAIL: missing committed fixture: $f"
         finish
@@ -459,6 +460,25 @@ if [ "$RC" -eq 0 ] && check_bmp "$D/out.bmp" 1600 1200 \
     pass_case "4000x2000 JPEG @1600x1200 -> jpeg-scale=1/4 (1/2 scratch 9.6 MB)"
 else
     fail_case "4000x2000 JPEG @1600x1200 compose-scratch selection (rc=$RC)"
+    sed 's/^/       /' "$D/run.log" | head -20
+fi
+
+# Max-pixel exhaustion is `image too large`, not `out of memory`: 12000x12000
+# at 1/8 is 1500x1500 = 2,250,000 > 2,000,000, so no scale can decode.
+echo "== scaled decode max-pixel exhaustion =="
+D="$OUT/cases/scale_jpeg_12000"
+mkdir -p "$D"
+cp "$FIX/img_12000.jpg" "$D/input.jpg"
+SCREEN_RES="$OLD_SCREEN"
+run_app "$D" "input.jpg" --save "out.bmp" --esc-test
+RC=$?
+if [ "$RC" -ne 0 ] && expect_line "$D/run.log" "Opening JPEG image..." \
+    && expect_line "$D/run.log" "image too large" \
+    && ! grep -Fq "out of memory" "$D/run.log" \
+    && [ ! -f "$D/out.bmp" ]; then
+    pass_case "12000x12000 JPEG (1/8 = 2.25M) -> image too large"
+else
+    fail_case "12000x12000 JPEG max-pixel exhaustion (rc=$RC)"
     sed 's/^/       /' "$D/run.log" | head -20
 fi
 
