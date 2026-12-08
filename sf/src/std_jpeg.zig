@@ -438,32 +438,129 @@ fn idctBlock(data: []const i64, plane: []u8, pw: i32, x0: i32, y0: i32) void {
     }
 }
 
-// Reduced (scaled) IDCT: run the full 8x8 integer IDCT into a local block,
-// then box-average each scaleFactor x scaleFactor group to 1, 2, or 4 output
-// samples per axis. Plane coordinates advance by `s = 8 / scaleFactor`, so the
-// stored plane is the source component downsampled by an integer box factor.
-fn idctBlockScaled(data: []const i64, plane: []u8, pw: i32, x0: i32,
-    y0: i32, s: i32) void {
-    var tmp: [64]u8 = undefined;
-    idctBlock(data, tmp[0..], 8, 0, 0);
-    const step: i32 = 8 / s;
-    const denom: i64 = @intCast(i64, step * step);
-    var oy: i32 = 0;
-    while (oy < s) : (oy += 1) {
-        var ox: i32 = 0;
-        while (ox < s) : (ox += 1) {
-            var sum: i64 = 0;
-            var yy: i32 = oy * step;
-            while (yy < oy * step + step) : (yy += 1) {
-                var xx: i32 = ox * step;
-                while (xx < ox * step + step) : (xx += 1) {
-                    sum += @intCast(i64, tmp[@intCast(usize, yy * 8 + xx)]);
-                }
-            }
-            const avg: u8 = @intCast(u8, sum / denom);
-            setPix(plane, pw, x0 + ox, y0 + oy, avg);
+// --- reduced (scaled) inverse DCT: IJG jidctred shape -----------------------
+//
+// Produce the 4x4, 2x2, or 1x1 averages of an 8x8 block directly from the raw
+// dequantized coefficients (coef * quant) using the LL&M-derived reduced steps
+// from IJG jidctred.c (CONST_BITS=13, PASS1_BITS=2). No full-size sample block
+// is materialised. Final samples are level-shifted by +128 and clamped 0..255.
+
+fn descaleN(x: i64, n: u32) i64 {
+    if (n == 0) return x;
+    const half: i64 = @intCast(i64, @intCast(u32, 1) << @intCast(u32, n - 1));
+    return (x + half) >> @intCast(u32, n);
+}
+
+fn dcSample(ws0: i64) u8 {
+    return clamp8(descaleN(ws0, 5) + 128);
+}
+
+fn idctBlock4x4(data: []const i64, plane: []u8, pw: i32, x0: i32, y0: i32) void {
+    var ws: [32]i64 = undefined;
+    var ctr: usize = 0;
+    while (ctr < 8) : (ctr += 1) {
+        if (ctr == 4) continue;
+        if (data[8 + ctr] == 0 and data[16 + ctr] == 0 and data[24 + ctr] == 0
+            and data[40 + ctr] == 0 and data[48 + ctr] == 0 and data[56 + ctr] == 0) {
+            const dcval = data[ctr] << 2;
+            ws[0 * 8 + ctr] = dcval;
+            ws[1 * 8 + ctr] = dcval;
+            ws[2 * 8 + ctr] = dcval;
+            ws[3 * 8 + ctr] = dcval;
+            continue;
         }
+        var tmp0 = data[ctr] << 14;
+        const z2 = data[16 + ctr];
+        const z3 = data[48 + ctr];
+        const tmp2 = z2 * 15137 + z3 * (-6270);
+        const tmp10 = tmp0 + tmp2;
+        const tmp12 = tmp0 - tmp2;
+        const z1 = data[56 + ctr];
+        const z5 = data[40 + ctr];
+        const z3o = data[24 + ctr];
+        const z4 = data[8 + ctr];
+        tmp0 = z1 * (-1730) + z5 * 11893 + z3o * (-17799) + z4 * 8697;
+        const tmp2o = z1 * (-4176) + z5 * (-4926) + z3o * 7373 + z4 * 20995;
+        ws[0 * 8 + ctr] = descaleN(tmp10 + tmp2o, 12);
+        ws[3 * 8 + ctr] = descaleN(tmp10 - tmp2o, 12);
+        ws[1 * 8 + ctr] = descaleN(tmp12 + tmp0, 12);
+        ws[2 * 8 + ctr] = descaleN(tmp12 - tmp0, 12);
     }
+    var r: usize = 0;
+    while (r < 4) : (r += 1) {
+        const base = r * 8;
+        if (ws[base + 1] == 0 and ws[base + 2] == 0 and ws[base + 3] == 0
+            and ws[base + 5] == 0 and ws[base + 6] == 0 and ws[base + 7] == 0) {
+            const dc = dcSample(ws[base]);
+            const yy = y0 + @intCast(i32, r);
+            setPix(plane, pw, x0 + 0, yy, dc);
+            setPix(plane, pw, x0 + 1, yy, dc);
+            setPix(plane, pw, x0 + 2, yy, dc);
+            setPix(plane, pw, x0 + 3, yy, dc);
+            continue;
+        }
+        const tmp0 = ws[base] << 14;
+        const tmp2 = ws[base + 2] * 15137 + ws[base + 6] * (-6270);
+        const tmp10 = tmp0 + tmp2;
+        const tmp12 = tmp0 - tmp2;
+        const z1 = ws[base + 7];
+        const z2 = ws[base + 5];
+        const z3 = ws[base + 3];
+        const z4 = ws[base + 1];
+        const o0 = z1 * (-1730) + z2 * 11893 + z3 * (-17799) + z4 * 8697;
+        const o2 = z1 * (-4176) + z2 * (-4926) + z3 * 7373 + z4 * 20995;
+        const yy = y0 + @intCast(i32, r);
+        setPix(plane, pw, x0 + 0, yy, clamp8(descaleN(tmp10 + o2, 19) + 128));
+        setPix(plane, pw, x0 + 3, yy, clamp8(descaleN(tmp10 - o2, 19) + 128));
+        setPix(plane, pw, x0 + 1, yy, clamp8(descaleN(tmp12 + o0, 19) + 128));
+        setPix(plane, pw, x0 + 2, yy, clamp8(descaleN(tmp12 - o0, 19) + 128));
+    }
+}
+
+fn idctBlock2x2(data: []const i64, plane: []u8, pw: i32, x0: i32, y0: i32) void {
+    var ws: [16]i64 = undefined;
+    var ctr: usize = 0;
+    while (ctr < 8) : (ctr += 1) {
+        if (ctr == 2 or ctr == 4 or ctr == 6) continue;
+        if (data[8 + ctr] == 0 and data[24 + ctr] == 0
+            and data[40 + ctr] == 0 and data[56 + ctr] == 0) {
+            const dcval = data[ctr] << 2;
+            ws[0 * 8 + ctr] = dcval;
+            ws[1 * 8 + ctr] = dcval;
+            continue;
+        }
+        const tmp10 = data[ctr] << 15;
+        var tmp0 = data[56 + ctr] * (-5906);
+        tmp0 += data[40 + ctr] * 6967;
+        tmp0 += data[24 + ctr] * (-10426);
+        tmp0 += data[8 + ctr] * 29692;
+        ws[0 * 8 + ctr] = descaleN(tmp10 + tmp0, 13);
+        ws[1 * 8 + ctr] = descaleN(tmp10 - tmp0, 13);
+    }
+    var r: usize = 0;
+    while (r < 2) : (r += 1) {
+        const base = r * 8;
+        if (ws[base + 1] == 0 and ws[base + 3] == 0
+            and ws[base + 5] == 0 and ws[base + 7] == 0) {
+            const dc = dcSample(ws[base]);
+            const yy = y0 + @intCast(i32, r);
+            setPix(plane, pw, x0 + 0, yy, dc);
+            setPix(plane, pw, x0 + 1, yy, dc);
+            continue;
+        }
+        const tmp10 = ws[base] << 15;
+        var tmp0 = ws[base + 7] * (-5906);
+        tmp0 += ws[base + 5] * 6967;
+        tmp0 += ws[base + 3] * (-10426);
+        tmp0 += ws[base + 1] * 29692;
+        const yy = y0 + @intCast(i32, r);
+        setPix(plane, pw, x0 + 0, yy, clamp8(descaleN(tmp10 + tmp0, 20) + 128));
+        setPix(plane, pw, x0 + 1, yy, clamp8(descaleN(tmp10 - tmp0, 20) + 128));
+    }
+}
+
+fn idctBlock1x1(data: []const i64, plane: []u8, pw: i32, x0: i32, y0: i32) void {
+    setPix(plane, pw, x0, y0, clamp8(descaleN(data[0], 3) + 128));
 }
 
 // --- marker parsers ----------------------------------------------------------
@@ -727,13 +824,21 @@ fn decodeBlock(d: *Decoder, br: *BitReader, ci: usize, x0: i32, y0: i32) JpegErr
     while (i < 64) : (i += 1) {
         const nat: usize = @intCast(usize, ZIGZAG[i]);
         const q = d.qt[comp.tq].val[nat];
-        const qs: i64 = (@intCast(i64, q) * @intCast(i64, AANSCALE[nat])) >> 12;
-        data[nat] = @intCast(i64, coef[i]) * qs;
+        if (d.s == 8) {
+            const qs: i64 = (@intCast(i64, q) * @intCast(i64, AANSCALE[nat])) >> 12;
+            data[nat] = @intCast(i64, coef[i]) * qs;
+        } else {
+            data[nat] = @intCast(i64, coef[i]) * @intCast(i64, q);
+        }
     }
     if (d.s == 8) {
         idctBlock(data[0..], comp.plane, comp.pw, x0, y0);
+    } else if (d.s == 4) {
+        idctBlock4x4(data[0..], comp.plane, comp.pw, x0, y0);
+    } else if (d.s == 2) {
+        idctBlock2x2(data[0..], comp.plane, comp.pw, x0, y0);
     } else {
-        idctBlockScaled(data[0..], comp.plane, comp.pw, x0, y0, d.s);
+        idctBlock1x1(data[0..], comp.plane, comp.pw, x0, y0);
     }
 }
 

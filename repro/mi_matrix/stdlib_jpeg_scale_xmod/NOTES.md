@@ -58,11 +58,13 @@ bash scripts/stdlib/run_crypto_safe.sh /tmp/p5m4a_work/zig1_5_clean \
 
 - Dimensions are read from SOI/SOF0-SOF1 markers only; no planes or scan are
   touched. Progressive/arithmetic SOF markers are `Unsupported`.
-- The reduced path runs the existing integer 8x8 IDCT per block and box-averages
-  each `scaleFactor x scaleFactor` group into a 1/2/4-sample-per-axis plane.
-  Scaled chroma upsampling reuses the same nearest-sample component mapping.
-  Component planes are allocated at the scaled size, so no full-size plane is
-  ever built; only the scaled RGBA output comes from `arena`.
+- The reduced path uses the IJG `jidctred.c` (LL&M-derived) 4x4 / 2x2 / 1x1
+  reduced inverse DCT directly on the raw dequantized coefficients
+  (`coef * quant`, `CONST_BITS=13`, `PASS1_BITS=2`). It never materialises a
+  full 8x8 sample block. Scaled chroma upsampling reuses the same
+  nearest-sample component mapping. Component planes are allocated at the
+  scaled size, so no full-size plane is ever built; only the scaled RGBA
+  output comes from `arena`.
 - Restart handling, component coverage checks, and the four error
   classifications are shared with the full decoder.
 
