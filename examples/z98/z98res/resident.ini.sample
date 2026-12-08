@@ -1,0 +1,55 @@
+; resident.ini.sample -- z98res tray hub (P5-M4A Task 8).
+;
+; Copy to resident.ini beside z98res.exe. Relative paths resolve against the
+; writable directory (the exe directory when writable).
+
+[resident]
+autostart=0
+state_dir=C:\Z98
+lan_ip=
+
+[drop]
+host=
+port=8080
+inbox=C:\INBOX
+outbox=C:\OUTBOX
+max_file_mb=32
+max_conn=4
+
+[shot]
+outdir=C:\OUTBOX
+delay=0
+cursor=0
+
+; Wall refresh worker. No-arg `--once` is the worker tick; z98res runs it at
+; startup and then every WALL_TIMER_MS (6 hours). 120 s bounded wait.
+[menu.0]
+label=Refresh wallpaper now
+exe=z98wall.exe
+args=--once
+command_id=108
+mode=spawn_wait
+timeout_ms=120000
+singleton=true
+
+; In-process drop QR window. Uses the hub's own drop token/listener; never
+; starts z98drop.
+[menu.1]
+label=Show drop QR
+exe=z98res.exe
+args=
+command_id=109
+mode=in_process
+timeout_ms=0
+singleton=false
+
+; In-process LAN picker. When several private addresses exist, one menu entry
+; per candidate is added; the choice is persisted as lan_ip= in [resident].
+[menu.2]
+label=Choose LAN address
+exe=z98res.exe
+args=
+command_id=110
+mode=in_process
+timeout_ms=0
+singleton=false

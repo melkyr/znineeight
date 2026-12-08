@@ -59,6 +59,19 @@ const ID_CAPTURE: u32 = 104;
 const ID_SYNC: u32 = 105;
 const ID_AUTOSTART: u32 = 106;
 const ID_EXIT: u32 = 107;
+const ID_WALL: u32 = 108;
+const ID_DROP_QR: u32 = 109;
+const ID_LAN: u32 = 110;
+const ID_LAN_BASE: u32 = 120;
+
+const WALL_TIMER_ID: u32 = 3;
+const WALL_TIMER_MS: u32 = 6 * 60 * 60 * 1000;
+const WALL_TIMEOUT_MS: u32 = 120000;
+
+const QS_ALLINPUT: u32 = 0x04FF;
+const PM_REMOVE: u32 = 0x0001;
+const MSG_BYTES: usize = 64;
+const LAN_IP_BUF: usize = 16;
 
 const MB_OK: u32 = 0;
 const MB_ICONERROR: u32 = 0x00000010;
@@ -77,6 +90,10 @@ const EXIT_FAIL: i32 = 1;
 const EXIT_ARGS: i32 = 2;
 
 pub extern "stdcall" fn MessageBoxA(hwnd: *void, text: [*]const u8, caption: [*]const u8, typ: u32) i32;
+pub extern "stdcall" fn MsgWaitForMultipleObjectsEx(n_count: u32, handles: *void, timeout: u32, mask: u32, flags: u32) u32;
+pub extern "stdcall" fn PeekMessageA(msg: *void, hwnd: *void, min: u32, max: u32, remove: u32) i32;
+pub extern "stdcall" fn TranslateMessage(msg: *const void) i32;
+pub extern "stdcall" fn DispatchMessageA(msg: *const void) i32;
 
 var g_arena_buf: [ARENA_BUF]u8 = undefined;
 var g_work_arena_buf: [ARENA_BUF]u8 = undefined;
@@ -118,7 +135,16 @@ var g_hwnd: *void = undefined;
 var g_self_test: bool = false;
 var g_open_status: u8 = 0;
 
-const TASKS = [3]resident.Task{
+var g_resident_ptr: *resident.Resident = undefined;
+var g_resident_ready: bool = false;
+var g_wall_item: resident.MenuItem = undefined;
+var g_wall_item_ready: bool = false;
+var g_wall_running: bool = false;
+var g_lan_ip_buf: [LAN_IP_BUF]u8 = undefined;
+var g_lan_ip_len: usize = 0;
+var g_lan_write_buf: [4096]u8 = undefined;
+
+const TASKS = [4]resident.Task{
     resident.Task{
         .name = "clock",
         .init = clockInit,
@@ -142,6 +168,14 @@ const TASKS = [3]resident.Task{
         .command = shotCommand,
         .message = shotMessage,
         .shutdown = shotShutdown,
+    },
+    resident.Task{
+        .name = "wall",
+        .init = wallInit,
+        .tick = wallTick,
+        .command = wallCommand,
+        .message = wallMessage,
+        .shutdown = wallShutdown,
     },
 };
 
@@ -323,12 +357,21 @@ fn validDottedIp(s: []const u8) bool {
     return dots == 3;
 }
 
+fn lanIpSlice() []const u8 {
+    return g_lan_ip_buf[0..g_lan_ip_len];
+}
+
 fn buildUploadUrl(out: []u8) ?[]const u8 {
     var host_buf: [16]u8 = undefined;
     var host = drop.hostSlice(&g_drop);
     if (!validDottedIp(host)) {
-        const ip = net.localIp() catch return null;
-        host = net.formatIp(host_buf[0..], ip);
+        var lan_buf: [16]u8 = undefined;
+        if (net.lanAddress(lan_buf[0..], lanIpSlice())) |selected| {
+            host = selected;
+        } else {
+            const ip = net.localIp() catch return null;
+            host = net.formatIp(host_buf[0..], ip);
+        }
     }
     var p: usize = 0;
     if (!appendStr(out, &p, "http://")) return null;
@@ -577,6 +620,12 @@ fn parseResidentKey(line: []const u8) void {
         storePath(value, g_state_dir_buf[0..], &g_state_dir_len);
         return;
     }
+    if (eq(key, "lan_ip")) {
+        if (validDottedIp(value)) {
+            g_lan_ip_len = copyTo(g_lan_ip_buf[0..], value);
+        }
+        return;
+    }
 }
 
 fn parseShotKey(line: []const u8) void {
@@ -638,6 +687,7 @@ fn loadResidentConfig() void {
     g_shot_out_len = copyTo(g_shot_out_buf[0..], shot.DEFAULT_OUTDIR);
     g_shot_delay = 0;
     g_shot_cursor = false;
+    g_lan_ip_len = 0;
 
     arena_mod.reset(&g_work_arena);
     var tmp: [PATH_BUF]u8 = undefined;
@@ -689,6 +739,324 @@ fn toggleAutostart() void {
             showError("Could not write the Run key");
         }
     }
+}
+
+// --- wall launcher, menu loader, LAN picker, in-process QR -----------------
+
+const LaunchInfo = struct {
+    hProcess: *void,
+    hThread: *void,
+    dwProcessId: u32,
+    dwThreadId: u32,
+};
+
+fn launchSpawn(app: *const void, cmd: [*]u8, cwd: *const void, startup: *void, info: *void, flags: u32) i32 {
+    const rc = os.spawnProcessA(app, cmd, cwd, startup, info, flags);
+    if (rc == 0) return 0;
+    const pi: *LaunchInfo = @ptrCast(*LaunchInfo, info);
+    _ = os.closeHandle(pi.hThread);
+    return rc;
+}
+
+fn launchExitCode(info: *void) u32 {
+    var code: u32 = 0;
+    _ = os.getExitCodeProcess(info, &code);
+    return code;
+}
+
+fn launchTerminate(info: *void) void {
+    _ = os.terminateProcess(info, 1);
+}
+
+fn launchClose(info: *void) void {
+    _ = os.closeHandle(info);
+}
+
+var g_launch_io: resident.LaunchIo = resident.LaunchIo{
+    .spawn = launchSpawn,
+    .wait = launchWait,
+    .exit_code = launchExitCode,
+    .terminate = launchTerminate,
+    .close = launchClose,
+};
+
+fn drainMessages() void {
+    var msg: [MSG_BYTES]u8 = undefined;
+    while (PeekMessageA(@ptrCast(*void, &msg[0]), nullVoid(), 0, 0, PM_REMOVE) != 0) {
+        _ = TranslateMessage(@ptrCast(*const void, &msg[0]));
+        _ = DispatchMessageA(@ptrCast(*const void, &msg[0]));
+    }
+}
+
+// Bounded spawn_wait pump. The resident owns this loop: poll the QR window
+// before dispatch so Esc/click is seen, then drain resident messages. Never a
+// second GetMessage/run pump and never gfxPxWaitEvent.
+fn launchWait(info: *void, timeout_ms: u32) i32 {
+    if (timeout_ms == 0) return os.waitForSingleObject(info, 0);
+    var handles: [1]*void = undefined;
+    handles[0] = info;
+    const start = time.ticksMs();
+    while (true) {
+        const elapsed = time.ticksMs() - start;
+        if (elapsed >= timeout_ms) return os.waitForSingleObject(info, 0);
+        const r = MsgWaitForMultipleObjectsEx(1, @ptrCast(*void, &handles[0]), timeout_ms - elapsed, QS_ALLINPUT, 0);
+        if (r == 0) return 0;
+        if (r == 1) {
+            if (g_resident_ready) _ = resident.pollQrWindow(g_resident_ptr);
+            drainMessages();
+            continue;
+        }
+        return os.waitForSingleObject(info, 0);
+    }
+}
+
+fn runMessageLoop(r: *resident.Resident) void {
+    while (r.running) {
+        _ = resident.pollQrWindow(r);
+        var msg: [MSG_BYTES]u8 = undefined;
+        var got = false;
+        while (PeekMessageA(@ptrCast(*void, &msg[0]), nullVoid(), 0, 0, PM_REMOVE) != 0) {
+            got = true;
+            _ = TranslateMessage(@ptrCast(*const void, &msg[0]));
+            _ = DispatchMessageA(@ptrCast(*const void, &msg[0]));
+        }
+        if (!r.running) break;
+        if (!got) _ = MsgWaitForMultipleObjectsEx(0, nullVoid(), 100, QS_ALLINPUT, 0);
+    }
+}
+
+fn logU32(prefix: []const u8, value: u32) void {
+    var b: [64]u8 = undefined;
+    var at: usize = 0;
+    _ = appendStr(b[0..], &at, prefix);
+    var nb: [16]u8 = undefined;
+    const digits = parse.utoa64(nb[0..], @intCast(u64, value));
+    _ = appendStr(b[0..], &at, digits);
+    logLine(b[0..at]);
+}
+
+fn zeroItem(m: *resident.MenuItem) void {
+    var i: usize = 0;
+    while (i < m.label.len) : (i += 1) m.label[i] = 0;
+    i = 0;
+    while (i < m.exe.len) : (i += 1) m.exe[i] = 0;
+    i = 0;
+    while (i < m.args.len) : (i += 1) m.args[i] = 0;
+    m.command_id = 0;
+    m.mode = resident.LaunchMode.in_process;
+    m.timeout_ms = 0;
+    m.singleton = false;
+}
+
+fn defaultWallItem() resident.MenuItem {
+    var m: resident.MenuItem = undefined;
+    zeroItem(&m);
+    _ = copyTo(m.label[0..], "Refresh wallpaper now");
+    _ = copyTo(m.exe[0..], "z98wall.exe");
+    _ = copyTo(m.args[0..], "--once");
+    m.command_id = ID_WALL;
+    m.mode = resident.LaunchMode.spawn_wait;
+    m.timeout_ms = WALL_TIMEOUT_MS;
+    m.singleton = true;
+    return m;
+}
+
+fn cstrSlice(buf: []const u8) []const u8 {
+    var i: usize = 0;
+    while (i < buf.len and buf[i] != 0) : (i += 1) {}
+    return buf[0..i];
+}
+
+fn loadMenus(r: *resident.Resident) void {
+    var tmp: [PATH_BUF]u8 = undefined;
+    if (joinPath(baseSlice(), INI_NAME, tmp[0..])) |ini| {
+        resident.residentMenuLoad(r, ini) catch {
+            logLine("menu parse failed");
+            r.menu_count = 0;
+        };
+    }
+    logU32("menu count ", @intCast(u32, r.menu_count));
+
+    var i: usize = 0;
+    while (i < r.menu_count) : (i += 1) {
+        _ = resident.menuAdd(r, r.menu[i].command_id, cstrSlice(r.menu[i].label[0..]));
+    }
+
+    g_wall_item_ready = false;
+    i = 0;
+    while (i < r.menu_count) : (i += 1) {
+        if (r.menu[i].command_id == ID_WALL) {
+            g_wall_item = r.menu[i];
+            g_wall_item_ready = true;
+        }
+    }
+    if (!g_wall_item_ready) {
+        g_wall_item = defaultWallItem();
+        g_wall_item_ready = true;
+    }
+}
+
+fn persistLanIp(ip: []const u8) bool {
+    var tmp: [PATH_BUF]u8 = undefined;
+    const path = joinPath(baseSlice(), INI_NAME, tmp[0..]) orelse return false;
+    arena_mod.reset(&g_work_arena);
+    const body = file_mod.readAll(&g_work_arena, path) catch "";
+    var out = g_lan_write_buf[0..];
+    var at: usize = 0;
+    var wrote = false;
+    var in_res = false;
+    var pos: usize = 0;
+    while (pos < body.len) {
+        var end = pos;
+        while (end < body.len and body[end] != '\n') : (end += 1) {}
+        var line = body[pos..end];
+        if (line.len > 0 and line[line.len - 1] == '\r') line = line[0 .. line.len - 1];
+        const t = std.str.trim(line);
+        if (t.len > 0 and t[0] == '[') {
+            const close = std.str.findChar(t, ']');
+            if (close) |c| {
+                in_res = eq(std.str.trim(t[1..c]), "resident");
+            } else {
+                in_res = false;
+            }
+            if (!appendStr(out, &at, line)) return false;
+            if (!appendByte(out, &at, '\n')) return false;
+            if (in_res and !wrote) {
+                if (!appendStr(out, &at, "lan_ip=")) return false;
+                if (!appendStr(out, &at, ip)) return false;
+                if (!appendByte(out, &at, '\n')) return false;
+                wrote = true;
+            }
+        } else {
+            var keep = true;
+            if (in_res) {
+                if (std.str.findChar(t, '=')) |ea| {
+                    if (eq(std.str.trim(t[0..ea]), "lan_ip")) {
+                        if (!appendStr(out, &at, "lan_ip=")) return false;
+                        if (!appendStr(out, &at, ip)) return false;
+                        if (!appendByte(out, &at, '\n')) return false;
+                        wrote = true;
+                        keep = false;
+                    }
+                }
+            }
+            if (keep) {
+                if (!appendStr(out, &at, line)) return false;
+                if (!appendByte(out, &at, '\n')) return false;
+            }
+        }
+        pos = end + 1;
+    }
+    if (!wrote) {
+        if (at > 0 and out[at - 1] != '\n') {
+            if (!appendByte(out, &at, '\n')) return false;
+        }
+        if (!appendStr(out, &at, "[resident]")) return false;
+        if (!appendByte(out, &at, '\n')) return false;
+        if (!appendStr(out, &at, "lan_ip=")) return false;
+        if (!appendStr(out, &at, ip)) return false;
+        if (!appendByte(out, &at, '\n')) return false;
+    }
+    file_mod.writeAll(path, out[0..at]) catch return false;
+    arena_mod.reset(&g_work_arena);
+    return true;
+}
+
+fn setLanIp(ip: []const u8) void {
+    if (ip.len == 0 or ip.len > LAN_IP_BUF) return;
+    g_lan_ip_len = copyTo(g_lan_ip_buf[0..], ip);
+    _ = persistLanIp(ip);
+    logLine("lan set");
+}
+
+fn initLanPicker(r: *resident.Resident) void {
+    var cands: [8]net.IpAddr = undefined;
+    const n = net.lanCandidates(&cands);
+    if (n > 1) {
+        var i: usize = 0;
+        while (i < n) : (i += 1) {
+            var ipb: [LAN_IP_BUF]u8 = undefined;
+            const ip = net.formatIp(ipb[0..], cands[i]);
+            var label: [48]u8 = undefined;
+            var at: usize = 0;
+            _ = appendStr(label[0..], &at, "LAN: ");
+            _ = appendStr(label[0..], &at, ip);
+            _ = resident.menuAdd(r, ID_LAN_BASE + @intCast(u32, i), label[0..at]);
+        }
+        logU32("lan candidates ", @intCast(u32, n));
+    } else if (n == 1 and g_lan_ip_len == 0) {
+        var ipb: [LAN_IP_BUF]u8 = undefined;
+        const ip = net.formatIp(ipb[0..], cands[0]);
+        g_lan_ip_len = copyTo(g_lan_ip_buf[0..], ip);
+    }
+}
+
+fn lanPick(id: u32) bool {
+    if (id < ID_LAN_BASE) return false;
+    const idx: usize = @intCast(usize, id - ID_LAN_BASE);
+    var cands: [8]net.IpAddr = undefined;
+    const n = net.lanCandidates(&cands);
+    if (idx >= n) return false;
+    var ipb: [LAN_IP_BUF]u8 = undefined;
+    const ip = net.formatIp(ipb[0..], cands[idx]);
+    setLanIp(ip);
+    return true;
+}
+
+fn lanPickerAction() void {
+    var cands: [8]net.IpAddr = undefined;
+    const n = net.lanCandidates(&cands);
+    if (n == 1) {
+        var ipb: [LAN_IP_BUF]u8 = undefined;
+        const ip = net.formatIp(ipb[0..], cands[0]);
+        setLanIp(ip);
+        return;
+    }
+    logU32("lan picker ", @intCast(u32, n));
+}
+
+fn dropQrShow(r: *resident.Resident) void {
+    if (!g_drop_active) {
+        logLine("qr no listener");
+        return;
+    }
+    var url_buf: [160]u8 = undefined;
+    const url = buildUploadUrl(url_buf[0..]) orelse {
+        logLine("qr url unavailable");
+        return;
+    };
+    if (!drop.qrUrlFits(url)) {
+        logLine("qr url too long");
+        return;
+    }
+    resident.showQrWindow(r, url, "z98res QR") catch {
+        logLine("qr window failed");
+        return;
+    };
+    logLine("qr window");
+}
+
+fn wallLaunch() void {
+    if (!g_wall_item_ready or !g_resident_ready) return;
+    if (g_wall_running) {
+        logLine("wall busy");
+        return;
+    }
+    g_wall_running = true;
+    const code = resident.residentLaunch(g_resident_ptr, &g_wall_item, &g_launch_io) catch |e| {
+        if (e == error.TimedOut) {
+            logLine("wall timed out");
+        } else if (e == error.AlreadyRunning) {
+            logLine("wall already running");
+        } else if (e == error.SpawnFailed) {
+            logLine("wall spawn failed");
+        } else {
+            logLine("wall path failed");
+        }
+        @intCast(u32, 0xFFFFFFFF)
+    };
+    if (code != @intCast(u32, 0xFFFFFFFF)) logU32("wall exit ", code);
+    g_wall_running = false;
 }
 
 // --- tasks ------------------------------------------------------------------
@@ -799,6 +1167,49 @@ fn shotShutdown(ctx: *resident.Ctx) void {
     _ = ctx;
 }
 
+fn wallInit(ctx: *resident.Ctx) resident.ResError!void {
+    _ = ctx;
+}
+
+fn wallTick(ctx: *resident.Ctx) void {
+    if (g_self_test) return;
+    wallLaunch();
+    _ = resident.timerSet(ctx.r, WALL_TIMER_ID, WALL_TIMER_MS);
+    logU32("wall timer ", WALL_TIMER_MS);
+}
+
+fn wallCommand(ctx: *resident.Ctx, id: u32) void {
+    if (g_self_test) return;
+    if (id == ID_WALL) {
+        wallLaunch();
+        _ = resident.timerSet(ctx.r, WALL_TIMER_ID, WALL_TIMER_MS);
+        logU32("wall timer ", WALL_TIMER_MS);
+        return;
+    }
+    if (id == ID_DROP_QR) {
+        dropQrShow(ctx.r);
+        return;
+    }
+    if (id == ID_LAN) {
+        lanPickerAction();
+        return;
+    }
+    if (id >= ID_LAN_BASE and id < ID_LAN_BASE + 8) {
+        if (!lanPick(id)) logLine("lan pick failed");
+    }
+}
+
+fn wallMessage(ctx: *resident.Ctx, msg: u32, wparam: u32, lparam: i32) void {
+    _ = ctx;
+    _ = msg;
+    _ = wparam;
+    _ = lparam;
+}
+
+fn wallShutdown(ctx: *resident.Ctx) void {
+    _ = ctx;
+}
+
 fn captureNow() void {
     if (g_shot_delay > 0) time.sleepMs(g_shot_delay);
     var path_buf: [PATH_BUF]u8 = undefined;
@@ -816,7 +1227,7 @@ fn captureNow() void {
 fn runSelfTest() i32 {
     g_self_test = true;
 
-    var ctxs: [3]resident.Ctx = undefined;
+    var ctxs: [4]resident.Ctx = undefined;
     const r = resident.openTest(TASKS[0..], ctxs[0..]);
     var i: usize = 0;
     while (i < SELF_TEST_TICKS) : (i += 1) {
@@ -864,6 +1275,8 @@ fn openResident() ?*resident.Resident {
 
 fn runOpened(r: *resident.Resident) void {
     g_hwnd = r.hwnd;
+    g_resident_ptr = r;
+    g_resident_ready = true;
 
     _ = resident.menuAdd(r, ID_SHOW, "Show upload URL / QR");
     _ = resident.menuAdd(r, ID_INBOX, "Open inbox");
@@ -873,6 +1286,9 @@ fn runOpened(r: *resident.Resident) void {
     _ = resident.menuAdd(r, ID_AUTOSTART, "Start with Windows");
     _ = resident.menuAdd(r, ID_EXIT, "Exit");
 
+    loadMenus(r);
+    initLanPicker(r);
+
     _ = resident.timerSet(r, 0, CLOCK_RETRY_MS);
     _ = resident.timerSet(r, 1, DROP_HOUSEKEEP_MS);
     _ = resident.trayTip(r, "z98res: LAN transfer ready");
@@ -880,7 +1296,9 @@ fn runOpened(r: *resident.Resident) void {
     if (g_autostart) _ = installRunKey();
 
     logLine("start");
-    resident.run(r);
+    resident.dispatchMessage(r, resident.WM_TIMER, WALL_TIMER_ID, 0);
+    runMessageLoop(r);
+    g_resident_ready = false;
     shutdownDrop();
     logLine("stop");
     resident.close(r);

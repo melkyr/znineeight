@@ -1,23 +1,34 @@
 # z98res — resident tray hub
 
 `z98res.exe` is the P5-M2 resident tray hub. It owns one hidden `std_resident`
-window/menu/tray and three tasks:
+window/menu/tray and four tasks:
 
 | Slot | Task | Timer | Responsibility |
 |:--|:--|:--|:--|
 | 0 | clock | 30 s retry, then 24 h | `std_time_sync.timeEnsure` |
 | 1 | drop | 1 s housekeeping + `WM_SOCKET` | shared `drop.zig` listener/reaper |
 | 2 | shot | on demand | shared `z98shot` capture writer |
+| 3 | wall | 6 h after the first launch | no-arg `z98wall.exe --once` worker |
 
 The drop engine is `../z98drop/drop.zig`; the capture writer is the public
 `writeShot` entry in `../z98shot/main.zig`. There is no second drop or capture
-implementation. The resident never opens a `std_gfx` window and never writes
-normal status text to stdout.
+implementation. The wall task launches the no-arg `z98wall.exe --once` worker
+through `residentLaunch` (`spawn_wait`, 120 s bounded wait, explicit cwd = exe
+dir, singleton) at startup and re-launches it on each `WM_TIMER`; the worker
+exit code, timeout, and busy refusal are logged. The resident never opens a
+`std_gfx` window outside the in-process QR action and never writes normal
+status text to stdout.
 
 ## Tray menu
 
 - **Show upload URL / QR** — choose the URL host, verify the 53-byte QR limit,
   write `qr.bmp`, copy the URL to the clipboard, and shell-open the BMP.
+- **Show drop QR** — open the non-blocking in-process QR window directly with
+  the hub's drop token; no second listener and no `z98drop --qr`.
+- **Refresh wallpaper now** — run the configured `z98wall.exe --once` worker
+  immediately.
+- **Choose LAN address** — when several private addresses exist, one entry per
+  `lanCandidates` address is added; the choice is persisted as `lan_ip=`.
 - **Open inbox** / **Open outbox** — `ShellExecuteA` the configured folders.
 - **Capture screenshot** — write a `SHOT.BMP`/`SHOT~N.BMP` into the shot outbox.
 - **Sync time now** — run `timeEnsure` immediately; success schedules the 24 h
@@ -26,6 +37,10 @@ normal status text to stdout.
 - **Exit** — close the hidden window and quit.
 
 `WM_COMMAND` is broadcast to all tasks; each task ignores IDs it does not own.
+The wall/menu/QR/LAN entries are loaded from `[menu.N]` in `resident.ini`
+(see `resident.ini.sample`). The resident loop is a `PeekMessage`/`MsgWait`
+pump that calls `pollQrWindow` before dispatch, so QR Esc/click is never
+consumed by a nested `GetMessage` pump.
 
 ## Config: `resident.ini`
 
@@ -37,6 +52,7 @@ defaults.
 [resident]
 autostart=0
 state_dir=C:\Z98
+lan_ip=
 
 [drop]
 host=
@@ -50,10 +66,43 @@ max_conn=4
 outdir=C:\OUTBOX
 delay=0
 cursor=0
+
+[menu.0]
+label=Refresh wallpaper now
+exe=z98wall.exe
+args=--once
+command_id=108
+mode=spawn_wait
+timeout_ms=120000
+singleton=true
+
+[menu.1]
+label=Show drop QR
+exe=z98res.exe
+args=
+command_id=109
+mode=in_process
+timeout_ms=0
+singleton=false
+
+[menu.2]
+label=Choose LAN address
+exe=z98res.exe
+args=
+command_id=110
+mode=in_process
+timeout_ms=0
+singleton=false
 ```
 
 - `[resident] autostart` is the initial Start-with-Windows state; the menu
   toggle writes/removes the Run value.
+- `[resident] lan_ip` is the persisted LAN picker choice consumed by
+  `std_net.lanAddress`; an empty value selects the first private candidate.
+- `[menu.N]` sections (N 0..7, unique) load the tray wall/QR/LAN entries.
+  `exe` must be non-empty; `mode` is `in_process`, `spawn_wait`, or
+  `spawn_detached`. The Task 8 sample uses `spawn_wait`/120000 for the wall
+  worker and `in_process` for the drop QR window and LAN picker.
 - `state_dir`, `inbox`, and `outbox` are created with `std_shell.ensureDir`
   (one level). A relative `state_dir` resolves against the writable directory.
   `[drop]` is parsed by `drop.zig`; relative `inbox`/`outbox` values resolve
@@ -80,14 +129,17 @@ A relative `state` resolves against the writable directory.
 ## URL and QR
 
 The host is `[drop] host` only when it is a dotted IPv4 no longer than 15
-characters; otherwise the app uses `std_net.localIp`. The URL is
+characters; otherwise the app uses `std_net.lanAddress` with the persisted
+`lan_ip` override, falling back to `std_net.localIp`. The URL is
 `http://HOST:PORT/?t=TOKEN`. If the result is longer than 53 bytes (the M1 QR
 version-3 payload limit), the app shows an error and does not write a QR.
 `drop.qrUrlFits` is the shared predicate; the tier verifies synthetic 53-byte
 accept and 54-byte reject vectors.
 
 A valid URL writes `qr.bmp` as a 1-bit BMP through `std_qr`/`std_bmp`, copies
-the URL to the clipboard, and shell-opens the BMP.
+the URL to the clipboard, and shell-opens the BMP. The **Show drop QR** menu
+entry instead calls `showQrWindow` with the same in-process token and opens a
+non-blocking window; the resident loop polls it on every iteration.
 
 ## State, logs, crash files
 
@@ -113,28 +165,34 @@ identity (mutex/window/class). `WM_QUERYENDSESSION` runs each task's shutdown
 remove the tray and quit; `WM_DESTROY` posts quit.
 
 `--self-test` uses `openTest`, so it never calls `Shell_NotifyIconA`. It ticks
-the three task slots 100 times with task work disabled, checks the synthetic
-53/54 `qrUrlFits` vectors, writes a deterministic `qr.bmp`, and exits. It does
-not open the tray, start the listener, set the clock, touch the clipboard, or
-shell-open the BMP. Plan Task 13 Step 6 requires the tier to run self-test and
-prove the QR write, so the QR step is the plan-mandated deviation from the
-spec §9.3 "ticks 100 times with no work" wording; the task ticks remain
-work-free.
+the clock/drop/shot slots 100 times with task work disabled, checks the
+synthetic 53/54 `qrUrlFits` vectors, writes a deterministic `qr.bmp`, and
+exits. It does not launch the wall worker, open the tray, start the listener,
+set the clock, touch the clipboard, or shell-open the BMP. Plan Task 13 Step 6
+requires the tier to run self-test and prove the QR write, so the QR step is
+the plan-mandated deviation from the spec §9.3 "ticks 100 times with no work"
+wording; the task ticks remain work-free.
 
 ## Build and focused tier
 
 ```sh
-ZIG=/tmp/p5m2_binding_std/zig1_5_clean OUT=/tmp/p5m2_res \
+ZIG=/tmp/p5m4a_work/zig1_5_clean OUT=/tmp/p5m4a_res \
   sh examples/z98/z98res/tests/tier_res.sh
+ZIG=/tmp/p5m4a_work/zig1_5_clean OUT=/tmp/p5m4a_res_launch \
+  sh examples/z98/z98res/tests/tier_res_launch.sh
 ```
 
-The tier cross-builds the no-CRT executable with
+The tiers cross-build the no-CRT executable with
 `DUMP_TARGET=-osw EXTRA_LIBS="-luser32 -lshell32 -lwsock32 -ladvapi32 -lgdi32"`,
-runs the Win9x import check, runs `--self-test` under Wine, validates the
-`qr.bmp` header, and exercises `--install`/`--uninstall` against the Run key.
+run the Win9x import check, run `--self-test` under Wine, validate the
+`qr.bmp` header, and exercise `--install`/`--uninstall` against the Run key.
+`tier_res_launch.sh` additionally drives the real PE under Wine with test
+`z98wall.exe`/`z98drop.exe` helpers: it verifies `[menu.N]` loading, the
+no-arg `--once` spawn/cwd/exit-code log, the timeout termination, the
+singleton refusal, a simulated `WM_TIMER` re-launch, the 6-hour timer arm, and
+the in-process drop QR window (with no second listener).
 
-Expected: `TIER_RES PASS`. The Task 14 exact §13 import whitelist is applied,
-and the three app import gates (`z98shot`, `z98drop`, `z98res`) pass on the
-v160 seed. Real Win98 tray/menu, QR scan, clipboard, shutdown flush, idle CPU,
-and capture remain **PENDING** until the operator records them. Wine is
+Expected: `TIER_RES PASS` and `TIER_RES_LAUNCH PASS`. Real Win98 tray/menu, QR
+scan, clipboard, shutdown flush, idle CPU, the 6-hour wall timer, the LAN
+picker, and capture remain **PENDING** until the operator records them. Wine is
 evidence only, never a hardware PASS.

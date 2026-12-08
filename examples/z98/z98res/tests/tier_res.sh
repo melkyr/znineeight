@@ -7,10 +7,14 @@
 #     only the exact §13 expected additions/ DLLs may be PENDING;
 #   - Wine --self-test: 100 task ticks, the 53/54 qrUrlFits vectors, and a
 #     deterministic qr.bmp write;
-#   - Wine --install / --uninstall around the HKCU Run value.
+#   - Wine --install / --uninstall around the HKCU Run value;
+#   - source assertions: the resident loop uses PeekMessage/MsgWait and polls
+#     the QR window before dispatch (never gfxPxWaitEvent), and the wall/menu
+#     launcher hooks are present.
 #
-# Real Win98 tray/menu, QR scan, clipboard/shell-open, shutdown flush, and
-# idle CPU remain PENDING; Wine is evidence only, never a hardware PASS.
+# Real Win98 tray/menu, QR scan, clipboard/shell-open, shutdown flush, idle CPU,
+# the 6-hour wall timer, and the LAN picker remain PENDING; Wine is evidence
+# only, never a hardware PASS.
 #
 # Env: ZIG  seed-built zig1_5_clean (default /tmp/p5m2_std/zig1_5_clean)
 #      OUT  scratch dir (default /tmp/p5m2_res)
@@ -132,6 +136,34 @@ else
 fi
 
 sed 's/^/       /' "$OUT/imports.log"
+
+# --- Resident loop and wall/menu source assertions -------------------------
+echo "== resident loop / wall source =="
+SRC="examples/z98/z98res/main.zig"
+SAMPLE="examples/z98/z98res/resident.ini.sample"
+if grep -Fq 'MsgWaitForMultipleObjectsEx' "$SRC" \
+    && grep -Fq 'PeekMessageA' "$SRC" \
+    && grep -Fq 'pollQrWindow' "$SRC" \
+    && ! grep -Fq 'gfxPxWaitEvent(' "$SRC"; then
+    pass_case "resident loop: PeekMessage/MsgWait + pollQrWindow, no gfxPxWaitEvent"
+else
+    fail_case "resident loop restructure or QR polling missing"
+fi
+if grep -Fq 'residentMenuLoad' "$SRC" \
+    && grep -Fq 'residentLaunch' "$SRC" \
+    && grep -Fq 'WALL_TIMER_MS: u32 = 6 * 60 * 60 * 1000' "$SRC"; then
+    pass_case "wall launcher and 6-hour timer present"
+else
+    fail_case "wall launcher/timer missing"
+fi
+if [ -f "$SAMPLE" ] \
+    && grep -Fq '[menu.0]' "$SAMPLE" \
+    && grep -Fq '[menu.1]' "$SAMPLE" \
+    && grep -Fq '[menu.2]' "$SAMPLE"; then
+    pass_case "resident.ini.sample has wall + drop QR + LAN picker menus"
+else
+    fail_case "resident.ini.sample menu sections missing"
+fi
 
 # --- BMP header helpers ----------------------------------------------------
 read_u8() {
@@ -291,5 +323,7 @@ pending_case "Win98 tray icon/menu and single-instance surfacing"
 pending_case "Win98 phone QR scan, clipboard copy, and shell-open"
 pending_case "Win98 WM_QUERYENDSESSION flush and WM_ENDSESSION tray removal"
 pending_case "Win98 100-tick idle CPU and capture-to-outbox"
+pending_case "Win98 6-hour wall timer and process-per-run worker"
+pending_case "Win98 LAN picker persistence and in-process drop QR window"
 
 finish
