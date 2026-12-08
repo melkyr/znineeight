@@ -3,17 +3,22 @@
 `z98wall.exe` reads a local image, fits it to the actual screen size, stamps a
 top-right calendar for the PC's local date (plus an optional `credit=` line),
 writes an exactly screen-sized 24-bit BMP, and sets it as the Win98 wallpaper.
-It is a no-CRT Win9x PE32 tool. Task 13 ships the local override only; a later
-task keeps it and adds `--folder`/config.
+It is a no-CRT Win9x PE32 tool. No-arg `--once` is the worker entry point: it
+runs exactly one configured rotation/fetch tick and exits. `--once IMAGE` stays
+a local override; `--resident` is only a synchronous self-test tick.
 
 ## Usage
 
 ```text
+z98wall.exe --once
 z98wall.exe --once C:\PICS\IMG.JPG
 ```
 
-- `--once IMAGE` — open/stat `IMAGE`, decode it, compose, write `wall.bmp` in the
-  current directory, set it as the wallpaper, and exit.
+- `--once` (no image) — worker entry point. Load `wall.ini`, perform one
+  configured folder/collection/fetch tick, write `wall.bmp` in the current
+  directory if an image is chosen, set the wallpaper, and exit.
+- `--once IMAGE` — local override: open/stat `IMAGE`, decode it, compose, write
+  `wall.bmp` in the current directory, set it as the wallpaper, and exit.
 - A source larger than 10,000,000 B is skipped without being read; the current
   wallpaper is kept.
 - Decode cap is `max_pixels = 2_000_000`. `TooLarge`, unsupported formats, and
@@ -62,6 +67,12 @@ z98wall.exe --once C:\PICS\IMG.JPG
   freed after `fitCrop`; the decoded image and compose arena are freed after the
   BMP is streamed. The BMP is written one row at a time, so source + screen +
   BMP never coexist. There is no static 40 MiB BSS.
+- Worker/scratch buffers that used to live on the stack are GPA/arena-backed:
+  the 64 KiB folder scan store, the 4200 B absolute-path buffer, the 4800 B BMP
+  row buffer, and `Manifest` values are allocated from the process GPA; the
+  5760 B calendar cell snapshot comes from the compose arena. No local array is
+  larger than 4 KB. One cleanup helper calls `gpaDeinit` on success and every
+  error path, freeing all stages and releasing the worker.
 - The budget excludes the stack and code; the wallpaper app has no
   `std_gfx_px` surface.
 - 1600x1200 is 1,920,000 pixels (under the 2,000,000 cap); decoded + screen +
@@ -96,9 +107,11 @@ headers, fixed-date calendar bounds/title/header/day cells/disc/credit policy,
 and the 1600x1200 24,000,000 B stage budget. It then cross-builds the no-CRT
 executable with
 `DUMP_TARGET=-osw EXTRA_LIBS="-luser32 -lgdi32 -lshell32 -ladvapi32"`, runs
-`--once wall.png` under an isolated Wine prefix + Xvfb 1024x768, and checks a
-1024x768 24-bit bottom-up `wall.bmp` plus the `std_shell.setWallpaper`
-registry style (`TileWallpaper=0`, `WallpaperStyle=0`). The committed 8x8
+`--once wall.png` and no-arg `--once` under an isolated Wine prefix + Xvfb
+1024x768, and checks a 1024x768 24-bit bottom-up `wall.bmp` plus the
+`std_shell.setWallpaper` registry style (`TileWallpaper=0`,
+`WallpaperStyle=0`). It also asserts the removed stack locals, `gpaDeinit`
+cleanup, and a linked-PE `.bss` below 2 MiB. The committed 8x8
 `tests/fixtures/wall.png` is generated once by a `std_pngenc` helper and
 committed as bytes; it is not copied from another app. Wine pixels are evidence
 only; real Win98 is the operator gate.

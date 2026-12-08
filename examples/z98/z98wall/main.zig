@@ -1,7 +1,8 @@
 // main.zig — z98wall: P5-M3 wallpaper composer/setter (spec §8.2).
 //
-// Task 13 usage (local override; Task 14 keeps it and adds --folder/config):
-//   z98wall.exe --once IMAGE.JPG
+// Worker usage: no-arg `z98wall.exe --once` performs one configured
+// rotation/fetch tick; `--once IMAGE.JPG` is the local override; `--resident`
+// is a synchronous self-test tick only.
 //
 // Flow: stat the encoded source (reject >10,000,000 B), decode with
 // max_pixels = 2_000_000, FILL/fit to the primary screen size, stamp the
@@ -16,7 +17,9 @@
 // (8,000,000 B), JPEG decode scratch (<=6,000,000 B, freed after decode), plus
 // the per-image compose arena (8,000,000 B) and fit scratch (8,000,000 B, freed
 // after fit). The BMP is streamed one row at a time, so source + screen + BMP
-// never coexist. No static 40 MiB BSS.
+// never coexist. No static 40 MiB BSS. Worker/scratch buffers (folder store,
+// abs path, BMP row, Manifest, calendar cell) are GPA/arena-backed, and one
+// cleanup helper calls gpaDeinit on success and every error path.
 //
 // Z98 subset only; direct imports (no std barrel except std).
 
@@ -53,6 +56,7 @@ const WALL_NAME: []const u8 = "wall.bmp";
 const WALL_INI: []const u8 = "wall.ini";
 const PATH_STORE_BYTES: usize = 4096;
 const PATH_OUT_BYTES: usize = 4200;
+const FOLDER_STORE_BYTES: usize = 65536;
 
 const MSG_TOO_LARGE: []const u8 =
     "z98wall: image too large; keeping last wallpaper\n";
@@ -108,6 +112,7 @@ fn localDate() wall.Date {
 }
 
 const Options = struct {
+    once: bool,
     once_path: []const u8,
     folder_path: []const u8,
     resident: bool,
@@ -122,35 +127,54 @@ fn writeStr(s: []const u8) void {
 }
 
 fn usage() void {
-    writeStr("usage: z98wall [--once <image>] [--folder <dir>] [--resident]\n");
-    writeStr("  no option: use wall.ini mode (folder/collection/fetch)\n");
+    writeStr("usage: z98wall [--once [image]] [--folder <dir>] [--resident]\n");
+    writeStr("  --once            one configured rotation/fetch tick (worker)\n");
+    writeStr("  --once <image>    local image override\n");
+    writeStr("  no option         use wall.ini mode (folder/collection/fetch)\n");
     writeStr("  formats: PNG/JPEG/GIF/BMP/TGA/PNM\n");
 }
 
+fn isOptionArg(a: []const u8) bool {
+    return a.len >= 2 and a[0] == '-' and a[1] == '-';
+}
+
 fn parseArgs() Options {
-    var opt = Options{ .once_path = "", .folder_path = "", .resident = false };
+    var opt = Options{
+        .once = false,
+        .once_path = "",
+        .folder_path = "",
+        .resident = false,
+    };
     var i: usize = 1;
     while (i < os.argc()) : (i += 1) {
         const a = os.argv(i);
         if (eq(a, "--once")) {
-            i += 1;
-            if (i >= os.argc() or opt.once_path.len != 0) {
+            if (opt.once or opt.once_path.len != 0) {
                 usage();
-                os.exit(EXIT_ARGS);
+                cleanupExit(EXIT_ARGS);
             }
-            opt.once_path = os.argv(i);
+            opt.once = true;
+            // An image argument is optional: no image means one configured
+            // rotation/fetch tick (the worker entry point).
+            if (i + 1 < os.argc()) {
+                const nxt = os.argv(i + 1);
+                if (!isOptionArg(nxt)) {
+                    i += 1;
+                    opt.once_path = os.argv(i);
+                }
+            }
         } else if (eq(a, "--folder")) {
             i += 1;
             if (i >= os.argc() or opt.folder_path.len != 0) {
                 usage();
-                os.exit(EXIT_ARGS);
+                cleanupExit(EXIT_ARGS);
             }
             opt.folder_path = os.argv(i);
         } else if (eq(a, "--resident")) {
             opt.resident = true;
         } else {
             usage();
-            os.exit(EXIT_ARGS);
+            cleanupExit(EXIT_ARGS);
         }
     }
     return opt;
@@ -209,15 +233,32 @@ fn screenSize() cap.ScreenMetrics {
     return sm;
 }
 
+// Single exit helper: deinit the process GPA (freeing every live stage) before
+// terminating. Every path routes here instead of calling os.exit directly.
+fn cleanupExit(code: i32) noreturn {
+    if (g_wall_gpa_live) {
+        std.gpa.gpaDeinit(&g_wall_gpa);
+        g_wall_gpa_live = false;
+    }
+    os.exit(code);
+}
+
 fn failGpa() std.gpa.Gpa {
     writeStr(MSG_OOM);
-    os.exit(EXIT_FAIL);
+    cleanupExit(EXIT_FAIL);
     return undefined;
+}
+
+fn initGpa() void {
+    if (g_wall_gpa_live) return;
+    var gcfg = std.gpa.gpaConfigTarget64();
+    g_wall_gpa = std.gpa.gpaInit(gcfg) catch failGpa();
+    g_wall_gpa_live = true;
 }
 
 fn oomPtr() [*]u8 {
     writeStr(MSG_OOM);
-    os.exit(EXIT_FAIL);
+    cleanupExit(EXIT_FAIL);
     return undefined;
 }
 
@@ -249,7 +290,7 @@ fn readSource(g: *std.gpa.Gpa, path: []const u8, arena: *arena_mod.Arena,
         _ = std.gpa.gpaFree(g, src_ptr);
         if (e == error.OutOfMemory) {
             writeStr(MSG_OOM);
-            os.exit(EXIT_FAIL);
+            cleanupExit(EXIT_FAIL);
         }
         writeStr(MSG_READ);
         return null;
@@ -264,10 +305,10 @@ fn failCompose(oom: bool, g: *std.gpa.Gpa, fit_ptr: [*]u8,
     _ = std.gpa.gpaFree(g, img_ptr);
     if (oom) {
         writeStr(MSG_OOM);
-        os.exit(EXIT_FAIL);
+        cleanupExit(EXIT_FAIL);
     }
     writeStr(MSG_TOO_LARGE);
-    os.exit(EXIT_OK);
+    cleanupExit(EXIT_OK);
     return undefined;
 }
 
@@ -275,12 +316,12 @@ fn failWrite(g: *std.gpa.Gpa, compose_ptr: [*]u8, img_ptr: [*]u8) void {
     _ = std.gpa.gpaFree(g, compose_ptr);
     _ = std.gpa.gpaFree(g, img_ptr);
     writeStr(MSG_WRITE);
-    os.exit(EXIT_FAIL);
+    cleanupExit(EXIT_FAIL);
 }
 
 fn failSet() void {
     writeStr(MSG_SET);
-    os.exit(EXIT_FAIL);
+    cleanupExit(EXIT_FAIL);
 }
 
 const IMG_OK: i32 = 0;
@@ -351,7 +392,7 @@ fn runImage(g: *std.gpa.Gpa, path: []const u8, check_crc: bool,
         _ = std.gpa.gpaFree(g, img_ptr);
         if (dec_status == DEC_OOM) {
             writeStr(MSG_OOM);
-            os.exit(EXIT_FAIL);
+            cleanupExit(EXIT_FAIL);
         }
         if (dec_status == DEC_TOO_LARGE) {
             writeStr(MSG_TOO_LARGE);
@@ -373,18 +414,20 @@ fn runImage(g: *std.gpa.Gpa, path: []const u8, check_crc: bool,
         &compose_arena, &fit_scratch) catch |e| failCompose(e == error.OutOfMemory, g, fit_scratch_ptr, compose_ptr, img_ptr);
     _ = std.gpa.gpaFree(g, fit_scratch_ptr);
 
-    var row_buf: [wall.MAX_ROW_BYTES]u8 = undefined;
+    const row_ptr = allocStage(g, wall.MAX_ROW_BYTES);
     var path_arena_store: [1]u8 = undefined;
     var path_arena = arena_mod.init(path_arena_store[0..]);
-    wall.writeBmp(WALL_NAME, composed, row_buf[0..], &path_arena) catch failWrite(g, compose_ptr, img_ptr);
+    wall.writeBmp(WALL_NAME, composed, row_ptr[0..wall.MAX_ROW_BYTES], &path_arena) catch failWrite(g, compose_ptr, img_ptr);
+    _ = std.gpa.gpaFree(g, row_ptr);
 
     // The BMP is complete and streamed; the screen image can go before SPI.
     _ = std.gpa.gpaFree(g, compose_ptr);
     _ = std.gpa.gpaFree(g, img_ptr);
 
-    var abs_buf: [PATH_OUT_BYTES]u8 = undefined;
-    const abs_path = buildWallPath(abs_buf[0..]);
+    const abs_ptr = allocStage(g, PATH_OUT_BYTES);
+    const abs_path = buildWallPath(abs_ptr[0..PATH_OUT_BYTES]);
     shell.setWallpaper(abs_path) catch failSet();
+    _ = std.gpa.gpaFree(g, abs_ptr);
     writeStr(MSG_OK);
     return IMG_OK;
 }
@@ -393,9 +436,10 @@ fn runImage(g: *std.gpa.Gpa, path: []const u8, check_crc: bool,
 // runImage logs the generic reason), and set the first usable image. If none
 // is usable, the last wallpaper stays.
 fn runFolder(g: *std.gpa.Gpa, dir: []const u8, credit: []const u8) i32 {
-    var store: [65536]u8 = undefined;
-    var ar = arena_mod.init(store[0..]);
+    const store_ptr = allocStage(g, FOLDER_STORE_BYTES);
+    var ar = arena_mod.init(store_ptr[0..FOLDER_STORE_BYTES]);
     var d = file_mod.openDir(&ar, dir) catch {
+        _ = std.gpa.gpaFree(g, store_ptr);
         writeStr(MSG_READ);
         return EXIT_OK;
     };
@@ -410,6 +454,7 @@ fn runFolder(g: *std.gpa.Gpa, dir: []const u8, credit: []const u8) i32 {
                     const st = runImage(g, p, false, 0, credit);
                     if (st == IMG_OK) {
                         file_mod.closeDir(&d);
+                        _ = std.gpa.gpaFree(g, store_ptr);
                         return EXIT_OK;
                     }
                 }
@@ -419,6 +464,7 @@ fn runFolder(g: *std.gpa.Gpa, dir: []const u8, credit: []const u8) i32 {
         }
     }
     file_mod.closeDir(&d);
+    _ = std.gpa.gpaFree(g, store_ptr);
     if (!saw_candidate) writeStr(MSG_EMPTY);
     return EXIT_OK;
 }
@@ -429,33 +475,42 @@ fn runFolder(g: *std.gpa.Gpa, dir: []const u8, credit: []const u8) i32 {
 // keeps the last wallpaper.
 fn runCollection(g: *std.gpa.Gpa, dir: []const u8, keep: u32,
     credit: []const u8) i32 {
-    var m: cache.Manifest = undefined;
-    if (!cache.loadManifest(dir, keep, &m)) {
+    const m_ptr = allocStage(g, @sizeOf(cache.Manifest));
+    const m: *cache.Manifest = @ptrCast(*cache.Manifest, m_ptr);
+    if (!cache.loadManifest(dir, keep, m)) {
+        _ = std.gpa.gpaFree(g, m_ptr);
         writeStr(MSG_MANIFEST);
         return EXIT_OK;
     }
     var attempts: u32 = 0;
     while (attempts < m.keep) : (attempts += 1) {
         var idx: u32 = 0;
-        if (cache.selectNext(&m)) |i| {
+        if (cache.selectNext(m)) |i| {
             idx = i;
         } else {
             break;
         }
-        if (!cache.saveManifest(dir, &m)) {
+        if (!cache.saveManifest(dir, m)) {
+            _ = std.gpa.gpaFree(g, m_ptr);
             writeStr(MSG_WRITE);
             return EXIT_FAIL;
         }
         var pbuf: [cache.MAX_PATH]u8 = undefined;
-        if (cache.slotPath(dir, cache.slotFile(&m, idx), pbuf[0..])) |p| {
-            const st = runImage(g, p, true, cache.slotCrc(&m, idx), credit);
-            if (st == IMG_OK) return EXIT_OK;
+        if (cache.slotPath(dir, cache.slotFile(m, idx), pbuf[0..])) |p| {
+            const st = runImage(g, p, true, cache.slotCrc(m, idx), credit);
+            if (st == IMG_OK) {
+                _ = std.gpa.gpaFree(g, m_ptr);
+                return EXIT_OK;
+            }
             if (st == IMG_BADCRC or st == IMG_MISSING) continue;
+            _ = std.gpa.gpaFree(g, m_ptr);
             return EXIT_OK;
         }
+        _ = std.gpa.gpaFree(g, m_ptr);
         writeStr(MSG_MANIFEST);
         return EXIT_OK;
     }
+    _ = std.gpa.gpaFree(g, m_ptr);
     writeStr(MSG_EMPTY);
     return EXIT_OK;
 }
@@ -490,18 +545,21 @@ fn runFetch(g: *std.gpa.Gpa, cfg: *cache.Config) i32 {
         writeStr(MSG_FETCH_FAIL);
         return EXIT_OK;
     }
-    var m: cache.Manifest = undefined;
-    if (!cache.loadManifest(cache.collectionSlice(cfg), cfg.keep, &m)) {
+    const m_ptr = allocStage(g, @sizeOf(cache.Manifest));
+    const m: *cache.Manifest = @ptrCast(*cache.Manifest, m_ptr);
+    if (!cache.loadManifest(cache.collectionSlice(cfg), cfg.keep, m)) {
+        _ = std.gpa.gpaFree(g, m_ptr);
         writeStr(MSG_MANIFEST);
         return EXIT_OK;
     }
     var pbuf: [cache.MAX_PATH]u8 = undefined;
-    if (cache.slotPath(cache.collectionSlice(cfg), cache.slotFile(&m, out.slot), pbuf[0..])) |p| {
-        _ = runImage(g, p, true, cache.slotCrc(&m, out.slot),
+    if (cache.slotPath(cache.collectionSlice(cfg), cache.slotFile(m, out.slot), pbuf[0..])) |p| {
+        _ = runImage(g, p, true, cache.slotCrc(m, out.slot),
             cache.creditSlice(cfg));
     } else {
         writeStr(MSG_MANIFEST);
     }
+    _ = std.gpa.gpaFree(g, m_ptr);
     return EXIT_OK;
 }
 
@@ -510,6 +568,7 @@ fn runFetch(g: *std.gpa.Gpa, cfg: *cache.Config) i32 {
 const HOURLY_MS: u32 = 3600000;
 
 var g_wall_gpa: std.gpa.Gpa = undefined;
+var g_wall_gpa_live: bool = false;
 var g_wall_cfg: *cache.Config = undefined;
 
 // One hourly task, driven synchronously by the WM_TIMER tick. Production
@@ -531,17 +590,17 @@ fn wallInit(ctx: *resident.Ctx) resident.ResError!void {
     _ = ctx;
 }
 
-fn runResidentWork(g: *std.gpa.Gpa, cfg: *cache.Config) void {
-    if (cfg.mode == cache.Mode.fetch) {
-        _ = runFetch(g, cfg);
-        return;
-    }
+fn runConfigured(g: *std.gpa.Gpa, cfg: *cache.Config) i32 {
+    if (cfg.mode == cache.Mode.fetch) return runFetch(g, cfg);
     if (cfg.mode == cache.Mode.collection) {
-        _ = runCollection(g, cache.collectionSlice(cfg), cfg.keep,
+        return runCollection(g, cache.collectionSlice(cfg), cfg.keep,
             cache.creditSlice(cfg));
-        return;
     }
-    _ = runFolder(g, cache.folderSlice(cfg), cache.creditSlice(cfg));
+    return runFolder(g, cache.folderSlice(cfg), cache.creditSlice(cfg));
+}
+
+fn runResidentWork(g: *std.gpa.Gpa, cfg: *cache.Config) void {
+    _ = runConfigured(g, cfg);
 }
 
 fn wallTick(ctx: *resident.Ctx) void {
@@ -568,15 +627,13 @@ fn wallShutdown(ctx: *resident.Ctx) void {
 // --resident: register the hourly wall task through std_resident and run one
 // synchronous tick via openTest (no tray, window, or mutex). Real z98res
 // hosting and the tray message loop remain PENDING from M2.
-fn runResident(cfg: *cache.Config) i32 {
+fn runResident(cfg: *cache.Config) void {
     g_wall_cfg = cfg;
-    var gcfg = std.gpa.gpaConfigTarget64();
-    g_wall_gpa = std.gpa.gpaInit(gcfg) catch failGpa();
+    initGpa();
 
     var ctxs: [1]resident.Ctx = undefined;
     const r = resident.openTest(TASKS[0..], ctxs[0..]);
     resident.dispatchMessage(r, resident.WM_TIMER, 0, 0);
-    return EXIT_OK;
 }
 
 pub fn main(argc: i32, argv: [*][*]u8) void {
@@ -591,23 +648,20 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         cfg.mode = cache.Mode.folder;
     }
 
-    if (opt.resident) {
-        os.exit(runResident(&cfg));
-    }
+    initGpa();
 
-    var gcfg = std.gpa.gpaConfigTarget64();
-    var g = std.gpa.gpaInit(gcfg) catch failGpa();
+    if (opt.resident) {
+        runResident(&cfg);
+        cleanupExit(EXIT_OK);
+    }
 
     if (opt.once_path.len != 0) {
-        _ = runImage(&g, opt.once_path, false, 0, cache.creditSlice(&cfg));
-        os.exit(EXIT_OK);
+        _ = runImage(&g_wall_gpa, opt.once_path, false, 0,
+            cache.creditSlice(&cfg));
+        cleanupExit(EXIT_OK);
     }
-    if (cfg.mode == cache.Mode.fetch) {
-        os.exit(runFetch(&g, &cfg));
-    }
-    if (cfg.mode == cache.Mode.collection) {
-        os.exit(runCollection(&g, cache.collectionSlice(&cfg), cfg.keep,
-            cache.creditSlice(&cfg)));
-    }
-    os.exit(runFolder(&g, cache.folderSlice(&cfg), cache.creditSlice(&cfg)));
+
+    // No-arg `--once` (the worker entry point) and a bare invocation both run
+    // exactly one configured rotation/fetch tick, then exit through cleanup.
+    cleanupExit(runConfigured(&g_wall_gpa, &cfg));
 }

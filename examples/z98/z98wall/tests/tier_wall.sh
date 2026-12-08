@@ -7,9 +7,12 @@
 #     bounds/title/header/day cells/today disc/credit, and the 1600x1200
 #     decoded + screen + one-fit-intermediate <=24,000,000 B stage budget;
 #   - no-CRT cross-build of $OUT/z98wall.exe with the Win9x GUI libraries;
-#   - `z98wall.exe --once wall.png` under an isolated Wine prefix + Xvfb
-#     1024x768 writes a 1024x768 24-bit bottom-up wall.bmp and reaches the
-#     std_shell.setWallpaper SPI/registry path (TileWallpaper/WallpaperStyle).
+#   - `z98wall.exe --once wall.png` and no-arg `--once` (worker tick) under an
+#     isolated Wine prefix + Xvfb 1024x768 write a 1024x768 24-bit bottom-up
+#     wall.bmp and reach the std_shell.setWallpaper SPI/registry path
+#     (TileWallpaper/WallpaperStyle);
+#   - source/objdump assertions: no >4 KB stack local remains, gpaDeinit runs
+#     through one cleanup helper, and the linked PE .bss is below 2 MiB.
 #
 # The committed 8x8 tests/fixtures/wall.png is the app's own input. Wine pixels
 # are evidence only; the operator gate on real Win98 remains authoritative.
@@ -63,7 +66,7 @@ if [ ! -x "$ZIG" ]; then
     echo "      build it from seed v166: /tmp/p5m3_std/zig1_5_clean"
     exit 1
 fi
-for tool in i686-w64-mingw32-gcc file timeout wine xvfb-run od wc grep; do
+for tool in i686-w64-mingw32-gcc i686-w64-mingw32-size file timeout wine xvfb-run od wc grep awk; do
     if ! command -v "$tool" >/dev/null 2>&1; then
         echo "FAIL: required host tool not found: $tool"
         exit 1
@@ -120,6 +123,47 @@ case "$FILEOUT" in
     *PE32*Intel\ 80386*) pass_case "file: $FILEOUT" ;;
     *) fail_case "not a PE32 i386 executable: ${FILEOUT:-<none>}" ;;
 esac
+
+# --- Worker/memory source and BSS assertions -------------------------------
+echo "== worker/memory assertions =="
+MAIN_SRC="examples/z98/z98wall/main.zig"
+WALL_SRC="examples/z98/z98wall/wall.zig"
+CACHE_SRC="examples/z98/z98wall/cache.zig"
+
+if ! grep -q '\[65536\]u8' "$MAIN_SRC" \
+    && ! grep -q 'abs_buf: \[PATH_OUT_BYTES\]' "$MAIN_SRC" \
+    && ! grep -q 'row_buf: \[wall.MAX_ROW_BYTES\]' "$MAIN_SRC" \
+    && ! grep -q 'var m: cache.Manifest' "$MAIN_SRC"; then
+    pass_case "main.zig: 64KiB/4200B/4800B/Manifest locals gone (GPA/arena)"
+else
+    fail_case "main.zig still declares 64KiB/4200B/4800B/Manifest stack locals"
+fi
+
+if ! grep -q '\[MAX_CELL_BYTES\]u8' "$WALL_SRC"; then
+    pass_case "wall.zig: 5760B cell snapshot is no longer a stack local"
+else
+    fail_case "wall.zig still declares a 5760B MAX_CELL_BYTES stack buffer"
+fi
+
+if ! grep -q '\[MAX_MANIFEST_BYTES' "$CACHE_SRC"; then
+    pass_case "cache.zig: 20KiB+ manifest locals gone (GPA-backed)"
+else
+    fail_case "cache.zig still declares 20KiB+ manifest stack buffers"
+fi
+
+if grep -q 'gpaDeinit' "$MAIN_SRC" \
+    && [ "$(grep -c 'os.exit(' "$MAIN_SRC")" -eq 1 ]; then
+    pass_case "main.zig: gpaDeinit reached via single cleanup/os.exit helper"
+else
+    fail_case "main.zig: gpaDeinit not reached or direct os.exit call remains"
+fi
+
+BSS_DEC="$(i686-w64-mingw32-size "$EXE" 2>/dev/null | awk 'NR==2 {print $3}')"
+if [ -n "$BSS_DEC" ] && [ "$BSS_DEC" -lt 2097152 ]; then
+    pass_case "PE .bss $BSS_DEC B < 2 MiB (no multi-MB image BSS)"
+else
+    fail_case "PE .bss is missing or multi-MB (${BSS_DEC:-<none>} B)"
+fi
 
 # --- BMP header helpers -----------------------------------------------------
 read_u8() {
@@ -211,6 +255,26 @@ if [ "$RC" -eq 0 ] && grep -Fxq "$SET_MSG" "$D/run.log" \
 else
     fail_case "--once wallpaper (rc=$RC; see $D/run.log)"
     sed 's/^/       /' "$D/run.log" | head -20
+fi
+
+# --- no-arg --once: one configured worker tick -----------------------------
+echo "== --once configured tick =="
+T="$OUT/case/once-tick"
+mkdir -p "$T/PICS"
+cp "$FIX" "$T/PICS/wall.png"
+printf 'mode=folder\nfolder=PICS\nkeep=5\n' >"$T/wall.ini"
+rm -f "$T/wall.bmp"
+(
+    cd "$T" && xvfb-run -a -s "-screen 0 1024x768x24" \
+        timeout 120 wine "$EXE" --once
+) >"$T/run.log" 2>&1
+RC=$?
+if [ "$RC" -eq 0 ] && grep -Fxq "$SET_MSG" "$T/run.log" \
+    && check_bmp "$T/wall.bmp" 1024 768; then
+    pass_case "--once (no image): one configured tick sets BMP and exits 0"
+else
+    fail_case "--once configured tick (rc=$RC; see $T/run.log)"
+    sed 's/^/       /' "$T/run.log" | head -20
 fi
 
 REGLOG="$D/registry.log"

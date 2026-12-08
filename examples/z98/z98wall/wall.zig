@@ -287,7 +287,8 @@ fn restoreGlyph(out: image.Image, snap: []const u8, x0: i32, y0: i32,
     }
 }
 
-fn drawCalendar(out: image.Image, date: Date, credit: []const u8) void {
+fn drawCalendar(out: image.Image, date: Date, credit: []const u8,
+    snap_buf: []u8) void {
     const l = calendarLayout(out.w, date);
     var title_buf: [24]u8 = undefined;
     const title = monthTitle(date, title_buf[0..]);
@@ -319,12 +320,11 @@ fn drawCalendar(out: image.Image, date: Date, credit: []const u8) void {
         const dx: i32 = cell_x + (l.cell_w - text_w) / 2;
         const dy: i32 = cell_y + (l.cell_h - 16 * l.scale) / 2;
         if (day == date.day) {
-            var snap: [MAX_CELL_BYTES]u8 = undefined;
-            snapshotCell(out, cell_x, cell_y, l.cell_w, l.cell_h, snap[0..]);
+            snapshotCell(out, cell_x, cell_y, l.cell_w, l.cell_h, snap_buf);
             const cx: i32 = cell_x + l.cell_w / 2;
             const cy: i32 = cell_y + l.cell_h / 2;
             drawDisc(out, cx, cy, 9 * l.scale);
-            restoreGlyph(out, snap[0..], cell_x, cell_y, l.cell_w, l.cell_h,
+            restoreGlyph(out, snap_buf, cell_x, cell_y, l.cell_w, l.cell_h,
                 dx, dy, text, l.scale);
         } else {
             image.drawText8x16(out.pixels, out.w, out.h, out.stride,
@@ -347,7 +347,11 @@ fn drawCalendar(out: image.Image, date: Date, credit: []const u8) void {
 pub fn compose(screen_w: i32, screen_h: i32, src: image.Image, date: Date,
     credit: []const u8, arena: *arena_mod.Arena, scratch: *arena_mod.Arena) image.ImageError!image.Image {
     const out = try image.fitCrop(src, screen_w, screen_h, MODE, arena, scratch);
-    drawCalendar(out, date, credit);
+    // The largest calendar cell snapshot (40x36 RGBA = 5760 B) reuses the fit
+    // scratch arena instead of a stack local; it is only needed while the
+    // calendar is drawn, after fitCrop has finished with the intermediate.
+    const snap = arena_mod.alloc(scratch, MAX_CELL_BYTES) catch return error.OutOfMemory;
+    drawCalendar(out, date, credit, snap[0..MAX_CELL_BYTES]);
     return out;
 }
 

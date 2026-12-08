@@ -10,11 +10,15 @@ Run from the directory that should receive `wall.bmp`; no wrapper uses `%~dp0`
 or `cd /d`:
 
 ```text
+z98wall.exe --once
 z98wall.exe --once C:\PICS\IMG.JPG
 ```
 
-Use 8.3-safe paths (`C:\PICS\IMG1.JPG`) on a stock Win98 shell. `wall.bmp` is
-written in the current directory and its absolute path is passed to
+No-arg `--once` is the worker entry point: it performs one configured
+folder/collection/fetch tick and exits. `--once IMAGE` is a local override.
+`--resident` runs one synchronous self-test tick only. Use 8.3-safe paths
+(`C:\PICS\IMG1.JPG`) on a stock Win98 shell. `wall.bmp` is written in the
+current directory and its absolute path is passed to
 `std_shell.setWallpaper`.
 
 ## Wallpaper policy
@@ -33,9 +37,9 @@ written in the current directory and its absolute path is passed to
   `20*scale` x `18*scale` cells. Today gets a filled white disc (`r=9*scale`)
   with the day number transparent. `wall.ini` `credit=` adds an optional
   right-aligned line under the calendar; the default is empty.
-- `--once` exits after one image. There is no resident/timer behavior yet; that
-  is a later task. `--folder`/config source selection is not present in
-  Task 13 but `--once IMAGE` remains the local override.
+- `--once` runs one configured tick and exits; `--once IMAGE` remains the local
+  override; `--resident` is a synchronous self-test tick only. Production
+  z98res hosting/timers are a separate process (later task).
 
 ## Memory and limits
 
@@ -56,6 +60,10 @@ written in the current directory and its absolute path is passed to
   `setWallpaper` is not called on failure, so the previous wallpaper remains.
 - The BMP is streamed one row at a time (row buffer `<=4800 B` at 1600 wide), so
   the source, screen image, and BMP never coexist.
+- The 64 KiB folder scan store, 4200 B absolute-path buffer, 4800 B BMP row
+  buffer, and `Manifest` values are GPA-backed; the 5760 B calendar snapshot is
+  compose-arena-backed. No local array exceeds 4 KB, and one cleanup helper
+  calls `gpaDeinit` on success and every error path.
 - Unsupported or unreadable sources are skipped with the reason; allocation,
   BMP-write, and SPI/registry failures exit non-zero.
 - Interlaced (Adam7) PNG is unsupported for wallpaper sources: it is skipped and

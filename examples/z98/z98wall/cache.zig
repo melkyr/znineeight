@@ -571,44 +571,59 @@ fn putGuard(data: []u8, pos: *usize, body: []const u8) bool {
 // Large manifests cannot use std_state (4096 B cap), so keep the same
 // [crc32]/hash trailer by hand: the CRC guard, not structural parsing, is what
 // rejects a truncated body. Rollback (.tp/.bk) is not used above the cap.
-fn writeGuarded(path: []const u8, body: []const u8) bool {
-    var data: [MAX_MANIFEST_BYTES + 64]u8 = undefined;
+// `data` is a caller buffer of at least MAX_MANIFEST_BYTES + 64 bytes: the body
+// (from `body`) plus the [crc32] trailer are assembled there.
+fn writeGuarded(path: []const u8, body: []const u8, data: []u8) bool {
     var pos: usize = 0;
-    if (!put(data[0..], &pos, body)) return false;
-    if (!putGuard(data[0..], &pos, body)) return false;
+    if (!put(data, &pos, body)) return false;
+    if (!putGuard(data, &pos, body)) return false;
     file_mod.writeAll(path, data[0..pos]) catch return false;
     return true;
 }
 
-pub fn saveManifest(dir: []const u8, m: *const Manifest) bool {
-    var body: [MAX_MANIFEST_BYTES]u8 = undefined;
-    if (formatManifest(m, body[0..])) |n| {
-        var pathbuf: [MAX_PATH]u8 = undefined;
-        const path = manifestPath(dir, pathbuf[0..]) orelse return false;
-        if (n + 64 <= 4096) {
-            state_mod.writeTextState(path, body[0..n]) catch return false;
-        } else {
-            if (!writeGuarded(path, body[0..n])) return false;
-        }
-        return true;
-    }
+// Manifest bodies are 20 KiB+, so the working buffers come from a short-lived
+// GPA instead of a >4 KB stack local. Explicit cleanup (no defer: this compiler
+// runs a function-top defer before the tail expression) releases every mapping.
+fn manifestFail(g: *std.gpa.Gpa) bool {
+    std.gpa.gpaDeinit(g);
     return false;
+}
+
+pub fn saveManifest(dir: []const u8, m: *const Manifest) bool {
+    var cfg = std.gpa.gpaConfigTarget64();
+    var g = std.gpa.gpaInit(cfg) catch return false;
+    const mem = std.gpa.gpaAlloc(&g, MAX_MANIFEST_BYTES + 64, 8) orelse return manifestFail(&g);
+    const data = mem[0 .. MAX_MANIFEST_BYTES + 64];
+    var pathbuf: [MAX_PATH]u8 = undefined;
+    const path = manifestPath(dir, pathbuf[0..]) orelse return manifestFail(&g);
+    const n = formatManifest(m, data[0..MAX_MANIFEST_BYTES]) orelse return manifestFail(&g);
+    if (n + 64 <= 4096) {
+        state_mod.writeTextState(path, data[0..n]) catch return manifestFail(&g);
+    } else {
+        if (!writeGuarded(path, data[0..n], data)) return manifestFail(&g);
+    }
+    std.gpa.gpaDeinit(&g);
+    return true;
 }
 
 pub fn loadManifest(dir: []const u8, keep_hint: u32, m: *Manifest) bool {
     var pathbuf: [MAX_PATH]u8 = undefined;
     const path = manifestPath(dir, pathbuf[0..]) orelse return false;
-    var store1: [MAX_MANIFEST_BYTES + 64]u8 = undefined;
-    var store2: [MAX_MANIFEST_BYTES + 64]u8 = undefined;
-    var a1 = arena_mod.init(store1[0..]);
-    const raw = file_mod.readAll(&a1, path) catch return false;
+    var cfg = std.gpa.gpaConfigTarget64();
+    var g = std.gpa.gpaInit(cfg) catch return false;
+    const span = MAX_MANIFEST_BYTES + 64;
+    const mem = std.gpa.gpaAlloc(&g, 2 * span, 8) orelse return manifestFail(&g);
+    var a1 = arena_mod.init(mem[0..span]);
+    const raw = file_mod.readAll(&a1, path) catch return manifestFail(&g);
     // Every manifest this app writes carries the [crc32] trailer. A missing
     // trailer means a truncated/foreign file: reject rather than parse a
     // partial body structurally.
-    if (std.str.indexOf(raw, "[crc32]") == null) return false;
-    var a2 = arena_mod.init(store2[0..]);
-    const body = state_mod.readTextState(&a2, path) catch return false;
-    return parseManifest(body, keep_hint, m);
+    if (std.str.indexOf(raw, "[crc32]") == null) return manifestFail(&g);
+    var a2 = arena_mod.init(mem[span .. 2 * span]);
+    const body = state_mod.readTextState(&a2, path) catch return manifestFail(&g);
+    const ok = parseManifest(body, keep_hint, m);
+    std.gpa.gpaDeinit(&g);
+    return ok;
 }
 
 // --- slot operations --------------------------------------------------------
