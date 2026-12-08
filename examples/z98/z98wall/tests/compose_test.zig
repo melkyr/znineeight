@@ -20,7 +20,9 @@
 //
 // The 1600x1200 case also asserts the stage budget: decoded image + composed
 // screen + one full-size fit intermediate <= 24,000,000 B live, and the fit
-// scratch arena stays within its 8,000,000 B cap.
+// scratch arena stays within its 8,000,000 B cap. The compose output arena is
+// the app's 8,000,000 B COMPOSE_BYTES, which leaves room for the 5760 B
+// calendar cell snapshot on top of a full 1600x1200 screen image.
 //
 // Optional argv[1] is the BMP path to write/read back (default
 // wall_compose.bmp in the current directory); it is removed at the end.
@@ -36,6 +38,7 @@ const wall = @import("../wall.zig");
 const MAX_W: i32 = 1600;
 const MAX_H: i32 = 1200;
 const MAX_BYTES: usize = 1600 * 1200 * 4;
+const COMPOSE_BYTES: usize = 8000000;
 const FIT_SCRATCH_BYTES: usize = 8000000;
 const LIVE_BUDGET: usize = 24000000;
 
@@ -94,7 +97,9 @@ const CASES = [_]Case{
 };
 
 var g_src: [MAX_BYTES]u8 = undefined;
-var g_out: [MAX_BYTES]u8 = undefined;
+// The compose output arena matches main.zig COMPOSE_BYTES so the screen image
+// plus the 5760 B calendar snapshot fit as they do in the app.
+var g_out: [COMPOSE_BYTES]u8 = undefined;
 var g_scratch: [FIT_SCRATCH_BYTES]u8 = undefined;
 var g_row: [wall.MAX_ROW_BYTES]u8 = undefined;
 var g_fail: u32 = 0;
@@ -375,7 +380,7 @@ fn checkCase(c: Case, bmp_path: []const u8) void {
     const layout = wall.calendarLayout(c.w, c.date);
     checkLayout(c, layout);
 
-    var out_arena = arena_mod.init(g_out[0..MAX_BYTES]);
+    var out_arena = arena_mod.init(g_out[0..COMPOSE_BYTES]);
     var scratch = arena_mod.init(g_scratch[0..FIT_SCRATCH_BYTES]);
     const out = wall.compose(c.w, c.h, src, c.date, c.credit,
         &out_arena, &scratch) catch |e| {

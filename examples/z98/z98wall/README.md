@@ -64,7 +64,7 @@ z98wall.exe --once C:\PICS\IMG.JPG
   `<=6,000,000 B`. Per image the composer allocates an `8,000,000 B` compose
   arena and an `8,000,000 B` fit scratch.
 - The source arena and JPEG scratch are freed after decode; the fit scratch is
-  freed after `fitCrop`; the decoded image and compose arena are freed after the
+  freed after compose; the decoded image and compose arena are freed after the
   BMP is streamed. The BMP is written one row at a time, so source + screen +
   BMP never coexist. There is no static 40 MiB BSS.
 - Worker/scratch buffers that used to live on the stack are GPA/arena-backed:

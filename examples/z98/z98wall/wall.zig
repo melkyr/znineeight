@@ -347,10 +347,10 @@ fn drawCalendar(out: image.Image, date: Date, credit: []const u8,
 pub fn compose(screen_w: i32, screen_h: i32, src: image.Image, date: Date,
     credit: []const u8, arena: *arena_mod.Arena, scratch: *arena_mod.Arena) image.ImageError!image.Image {
     const out = try image.fitCrop(src, screen_w, screen_h, MODE, arena, scratch);
-    // The largest calendar cell snapshot (40x36 RGBA = 5760 B) reuses the fit
-    // scratch arena instead of a stack local; it is only needed while the
-    // calendar is drawn, after fitCrop has finished with the intermediate.
-    const snap = arena_mod.alloc(scratch, MAX_CELL_BYTES) catch return error.OutOfMemory;
+    // The largest calendar cell snapshot (40x36 RGBA = 5760 B) comes from the
+    // compose arena, which has room for the screen image plus this overlay; the
+    // fit scratch may already be full of the intermediate.
+    const snap = arena_mod.alloc(arena, MAX_CELL_BYTES) catch return error.OutOfMemory;
     drawCalendar(out, date, credit, snap[0..MAX_CELL_BYTES]);
     return out;
 }

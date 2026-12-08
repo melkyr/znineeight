@@ -51,7 +51,7 @@ current directory and its absolute path is passed to
   (`<=10,000,000 B`) + decoded image (8,000,000 B) + JPEG decode scratch
   (`<=6,000,000 B`), then per image compose arena (8,000,000 B) + fit scratch
   (8,000,000 B). Source and decode scratch are freed before compose; fit scratch
-  is freed after fit; the decoded image and compose arena are freed after the
+  is freed after compose; the decoded image and compose arena are freed after the
   BMP is streamed. There is no 40 MiB static BSS.
 - The `8,000,000 B` fit scratch covers 1600x1200 and common 2,000,000-pixel
   fits. A 2000x1000 source fitted to 1600x1200 needs a ~9.6 MB horizontal
