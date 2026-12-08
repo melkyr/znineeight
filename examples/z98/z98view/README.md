@@ -18,7 +18,10 @@ z98view.exe image.png --save out.bmp --esc-test
   opaque-black letterbox bars.
 - `--save PATH` — write the visible image as a bottom-up 24-bit BMP before the
   window is shown. Without `--fit`, the visible image is the top-left
-  `min(image, work area)` crop.
+  `min(image, work area)` crop when the decoded image covers the window; when a
+  scaled decode is smaller than the window target (for example a 4000x2000
+  JPEG at 1/4), the compose step fills the window with `FILL` (centred fill and
+  crop) so there are no bars. `--fit` always letterboxes with `FIT`.
 - `--esc-test` — documented self-test hook. After open/fit/present it feeds one
   synthetic Esc through the same event handler the window pump uses, prints
   `z98view: esc-test ok`, and exits `0`. Real keyboard Esc still uses the same
@@ -45,7 +48,10 @@ zero/tiny work area (below 64x64 on either axis) falls back to 640x480 and logs
 - JPEG searches `full, 1/2, 1/4, 1/8` in that order and picks the first scale
   whose output both covers the window target and fits `max_px = 2_000_000`. If
   none covers and fits, it picks the least reduction that fits (a 4000x3000
-  JPEG is 1/4, not 1/8) and the compose pass upscales it.
+  JPEG is 1/4, not 1/8) and the compose pass upscales it. A candidate is also
+  skipped when its compose intermediate would exceed the 8 MB fit scratch, so
+  a 4000x2000 JPEG at 1600x1200 picks 1/4 (1/2 would need a 9.6 MB
+  intermediate) rather than failing.
 - PNG row-downscales to `min(target, source)` per axis when at least one axis
   shrinks and the destination fits `max_px`; a mixed-axis target lets the
   compose pass upscale the short axis.
@@ -85,9 +91,9 @@ zero/tiny work area (below 64x64 on either axis) falls back to 640x480 and logs
   1600x1200), the stack, and code.
 - Formats/options that fit: PNG, baseline JPEG, GIF (first frame), uncompressed
   `BI_RGB` BMP, TGA, and binary P5/P6 PNM with maxval <=255, in default
-  (top-left `min(image, work area)` crop), `--fit` (letterbox), and `--save`
-  (24-bit BMP) modes, all at the 2,000,000-pixel / 10,000,000 B caps. 1600x1200
-  is 1,920,000 pixels.
+  (top-left crop, or `FILL` when a scaled decode is under-sized), `--fit`
+  (letterbox), and `--save` (24-bit BMP) modes, all at the 2,000,000-pixel /
+  10,000,000 B caps. 1600x1200 is 1,920,000 pixels.
 
 ## Save format
 
@@ -115,16 +121,18 @@ committed interlaced (Adam7) PNG fixture for the exact unsupported-image-feature
 message, a 2,000,001-pixel BMP and a >10,000,000 B source for `image too large`,
 and runs the scaled-decode matrix over work areas 640x480..1600x1200: a
 3000x2000 JPEG logs `jpeg-scale=1/2`, a 4000x3000 JPEG logs `jpeg-scale=1/4`
-and compose-upscales, a 1000x800 PNG logs `png-downscale=WxH` while the window
-clips it (and `full` once it does not), a 1601x600 PNG uses
-`min(target, source)` per axis, and a zero/tiny work area falls back to 640x480
-with a logged reason. Finally it builds/runs the native `tests/budget_test.zig`
-full and scaled fit-budget cases (scratch <=8,000,000 B, live <=24,000,000 B).
-The tiny fixtures were generated once with ImageMagick (`-strip`, 8x8 gradient;
-`PNG24`, `JPEG`, `BMP3`, `GIF`, uncompressed `TGA`, 8-bit `PPM`, and an
-Adam7-interlaced `PNG`); the scaled fixtures are committed 3000x2000/4000x3000
-gradient JPEGs and 1000x800/1601x600 8-bit PNGs. The tier does not download or
-regenerate corpora. Codec pixel identity is owned by the stdlib KATs; Wine
-pixels are evidence only.
+and compose-upscales, a 4000x2000 JPEG at 1600x1200 skips 1/2 (its compose
+intermediate would be 9.6 MB) and logs `jpeg-scale=1/4`, a 1000x800 PNG logs
+`png-downscale=WxH` while the window clips it (and `full` once it does not), a
+1601x600 PNG uses `min(target, source)` per axis, a >2,000,000-pixel PNG
+streams through `png-downscale=1600x1200`, and a zero/tiny work area falls back
+to 640x480 with a logged reason. Finally it builds/runs the native
+`tests/budget_test.zig` full and scaled fit-budget cases (scratch <=8,000,000 B,
+live <=24,000,000 B). The tiny fixtures were generated once with ImageMagick
+(`-strip`, 8x8 gradient; `PNG24`, `JPEG`, `BMP3`, `GIF`, uncompressed `TGA`,
+8-bit `PPM`, and an Adam7-interlaced `PNG`); the scaled fixtures are committed
+3000x2000/4000x3000/4000x2000 gradient JPEGs and 1000x800/1601x600/1601x1250
+(>2M) 8-bit PNGs. The tier does not download or regenerate corpora. Codec pixel
+identity is owned by the stdlib KATs; Wine pixels are evidence only.
 
 Real Win98 is the operator gate. See [`WIN98.md`](WIN98.md).

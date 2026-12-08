@@ -31,10 +31,15 @@ the file in the current directory unless a path is given.
 - JPEG and PNG read the source dimensions first and decode scaled: JPEG picks
   the first of full/1-2/1-4/1-8 that covers the window and fits 2,000,000
   pixels (else the least reduction that fits and compose-upscales), while PNG
-  row-downscales to the window target. The chosen path is logged as `full`,
+  row-downscales to the window target. A JPEG scale whose compose intermediate
+  would exceed the 8 MB fit scratch is skipped (a 4000x2000 JPEG at 1600x1200
+  picks 1/4, not 1/2). The chosen path is logged as `full`,
   `jpeg-scale=1/2|1/4|1/8`, or `png-downscale=WxH`. GIF/BMP/TGA/PNM decode full.
-- Images larger than the work area are shown as a top-left crop unless `--fit`
-  is given; `--fit` letterboxes with opaque black bars.
+- Images larger than the work area are shown as a top-left crop when the
+  decoded image covers the window. When a scaled decode is smaller than the
+  window target, the compose step fills the window with `FILL` (centred fill
+  and crop) instead of leaving bars. `--fit` always letterboxes with opaque
+  black bars (`FIT`).
 - Esc or the window close box exits; there are no timers, tray icons, or
   resident hooks.
 
@@ -54,7 +59,8 @@ the file in the current directory unless a path is given.
 - Allocator failure prints `out of memory`.
 - Supported inputs are PNG, JPEG (baseline), GIF (first frame), uncompressed
   BI_RGB BMP, TGA, and binary P5/P6 PNM with maxval <= 255, in default
-  (top-left crop), `--fit` (letterbox), and `--save` (24-bit BMP) modes.
+  (top-left crop, or `FILL` when a scaled decode is under-sized), `--fit`
+  (letterbox), and `--save` (24-bit BMP) modes.
 - WebP/AVIF/HEIC/JPEG XL are rejected with conversion guidance; unknown or
   truncated data prints `unreadable image`.
 - Before decode, the app prints `Opening <FORMAT> image...` (uppercase sniffed

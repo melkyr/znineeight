@@ -338,30 +338,79 @@ fn scaledDims(src_w: i32, src_h: i32, denom: i32) Dims {
     };
 }
 
-// Ordered full, 1/2, 1/4, 1/8: the first scale whose output covers the target
-// and fits max_px. If none covers and fits, the least reduction that fits
-// max_px (so 4000x3000 is 1/4, not 1/8); fitCrop upscales it in compose.
-fn chooseJpeg(src: std_image.Dim, tgt: Dims) JpegChoice {
+// Mirror fitCrop's first (horizontal) pass allocation: boxH and bilinearH both
+// allocate nw * src.h * 4 in the fit scratch arena. A copy (nw/nh equal to the
+// source) allocates nothing. This is the compose intermediate that must fit
+// SCRATCH_FIT_BYTES for the chosen scale.
+fn composeScratchBytes(src: Dims, dw: i32, dh: i32, fit_mode: bool) i64 {
+    const lhs: i64 = @intCast(i64, src.w) * @intCast(i64, dh);
+    const rhs: i64 = @intCast(i64, src.h) * @intCast(i64, dw);
+    var nw: i32 = 0;
+    var nh: i32 = 0;
+    if (fit_mode) {
+        if (lhs > rhs) {
+            nw = dw;
+            nh = @intCast(i32, (@intCast(i64, src.h) * @intCast(i64, dw)) / @intCast(i64, src.w));
+        } else {
+            nh = dh;
+            nw = @intCast(i32, (@intCast(i64, src.w) * @intCast(i64, dh)) / @intCast(i64, src.h));
+        }
+        if (nw < 1) nw = 1;
+        if (nh < 1) nh = 1;
+    } else {
+        if (lhs > rhs) {
+            nh = dh;
+            nw = @intCast(i32, (@intCast(i64, src.w) * @intCast(i64, dh)) / @intCast(i64, src.h));
+        } else {
+            nw = dw;
+            nh = @intCast(i32, (@intCast(i64, src.h) * @intCast(i64, dw)) / @intCast(i64, src.w));
+        }
+        if (nw < dw) nw = dw;
+        if (nh < dh) nh = dh;
+    }
+    if (nw == src.w and nh == src.h) return 0;
+    return @intCast(i64, nw) * @intCast(i64, src.h) * 4;
+}
+
+fn jpegCandidateValid(src: std_image.Dim, tgt: Dims, denom: i32, fit: bool, need_cover: bool) bool {
+    const d = scaledDims(src.w, src.h, denom);
+    const out_px = @intCast(i64, d.w) * @intCast(i64, d.h);
+    if (out_px > DECODE_MAX_PIXELS) return false;
+    if (need_cover and !(d.w >= tgt.w and d.h >= tgt.h)) return false;
+    // The default path only composes when the scaled image is under-sized; --fit
+    // always composes. Reject a scale whose compose intermediate exceeds the
+    // 8 MB fit-scratch arena so the next reduction gets a chance.
+    const compose = fit or (d.w < tgt.w or d.h < tgt.h);
+    if (compose) {
+        const scratch = composeScratchBytes(d, tgt.w, tgt.h, fit);
+        if (scratch > @intCast(i64, SCRATCH_FIT_BYTES)) return false;
+    }
+    return true;
+}
+
+// Ordered full, 1/2, 1/4, 1/8: the first scale whose output covers the target,
+// fits max_px, and whose compose intermediate fits the fit scratch. If none
+// covers, the least reduction that fits max_px and the compose scratch (so
+// 4000x3000 is 1/4, not 1/8); fitCrop upscales it in compose.
+fn chooseJpeg(src: std_image.Dim, tgt: Dims, fit: bool) JpegChoice {
     const scales = [_]std_jpeg.JpegScale{ .full, .half, .quarter, .eighth };
     var i: usize = 0;
     while (i < 4) : (i += 1) {
         const denom = @intCast(i32, @enumToInt(scales[i]));
-        const d = scaledDims(src.w, src.h, denom);
-        const out_px = @intCast(i64, d.w) * @intCast(i64, d.h);
-        if (out_px <= DECODE_MAX_PIXELS and d.w >= tgt.w and d.h >= tgt.h) {
+        if (jpegCandidateValid(src, tgt, denom, fit, true)) {
+            const d = scaledDims(src.w, src.h, denom);
             return .{ .scale = scales[i], .w = d.w, .h = d.h };
         }
     }
     i = 0;
     while (i < 4) : (i += 1) {
         const denom = @intCast(i32, @enumToInt(scales[i]));
-        const d = scaledDims(src.w, src.h, denom);
-        const out_px = @intCast(i64, d.w) * @intCast(i64, d.h);
-        if (out_px <= DECODE_MAX_PIXELS) {
+        if (jpegCandidateValid(src, tgt, denom, fit, false)) {
+            const d = scaledDims(src.w, src.h, denom);
             return .{ .scale = scales[i], .w = d.w, .h = d.h };
         }
     }
-    tooLarge();
+    outOfMemory();
     return .{ .scale = .full, .w = 0, .h = 0 };
 }
 
@@ -607,7 +656,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         .jpeg => {
             const sd = std_jpeg.jpegDimensions(src) catch |e| failDim(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported);
             tgt = targetDims(sd.w, sd.h, wa);
-            const choice = chooseJpeg(sd, tgt);
+            const choice = chooseJpeg(sd, tgt, opt.fit);
             logJpegChoice(choice.scale);
             img = std_jpeg.decodeScaled(src, &image_arena, &scratch_arena,
                 DECODE_MAX_PIXELS, choice.scale) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported);

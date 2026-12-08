@@ -10,9 +10,11 @@
 #     and the chosen `full` decode path;
 #   - scaled-decode selection across work areas 640x480..1600x1200: a
 #     3000x2000 JPEG picks 1/2, a 4000x3000 JPEG picks 1/4 and compose-upscales,
-#     a 1000x800 PNG row-downscales (or full-decodes when the window does not
-#     clip it), and a 1601x600 PNG uses min(target, source) per axis; plus a
-#     zero/tiny work-area fallback to 640x480 with a logged reason;
+#     a 4000x2000 JPEG @1600x1200 skips 1/2 because its compose scratch would
+#     exceed 8 MB and picks 1/4, a 1000x800 PNG row-downscales (or full-decodes
+#     when the window does not clip it), a 1601x600 PNG uses min(target, source)
+#     per axis, and a >2,000,000-pixel PNG streams down; plus a zero/tiny
+#     work-area fallback to 640x480 with a logged reason;
 #   - documented --esc-test hook: open/fit/present then one synthetic Esc exits
 #     cleanly;
 #   - WebP/AVIF/HEIC/JXL magic -> exact unsupported guidance;
@@ -95,7 +97,7 @@ mkdir -p "$OUT/cases"
 cd "$ROOT" || exit 1
 
 for f in img.png img.jpg img.bmp img.gif img.tga img.pnm img_interlaced.png \
-    img_big.jpg img_4x3.jpg img_big.png img_mixed.png; do
+    img_big.jpg img_4x3.jpg img_2x1.jpg img_big.png img_mixed.png img_huge.png; do
     if [ ! -f "$FIX/$f" ]; then
         echo "FAIL: missing committed fixture: $f"
         finish
@@ -143,6 +145,14 @@ read_u32() {
     off=$2
     set -- $(od -An -v -tu1 -j "$off" -N 4 "$f")
     echo $(( $1 + $2 * 256 + $3 * 65536 + $4 * 16777216 ))
+}
+
+# PNG IHDR width/height are big-endian.
+read_u32_be() {
+    f=$1
+    off=$2
+    set -- $(od -An -v -tu1 -j "$off" -N 4 "$f")
+    echo $(( $1 * 16777216 + $2 * 65536 + $3 * 256 + $4 ))
 }
 
 # check_bmp <file> <expected-width> <expected-height>
@@ -432,6 +442,26 @@ for wa in 640x480 800x600 1024x768 1280x1024 1600x1200; do
 done
 SCREEN_RES="$OLD_SCREEN"
 
+# Compose-scratch accounting: 4000x2000 @1600x1200 has 1/2 = 2000x1000, whose
+# FILL compose intermediate is 2400x1000*4 = 9,600,000 B > the 8 MB fit
+# scratch. Selection must reject 1/2 and take 1/4 (intermediate 4.8 MB).
+echo "== scaled decode compose scratch =="
+D="$OUT/cases/scale_jpeg_2x1"
+mkdir -p "$D"
+cp "$FIX/img_2x1.jpg" "$D/input.jpg"
+SCREEN_RES=1600x1200
+run_app "$D" "input.jpg" --work-area 1600x1200 --save "out.bmp" --esc-test
+RC=$?
+SCREEN_RES="$OLD_SCREEN"
+if [ "$RC" -eq 0 ] && check_bmp "$D/out.bmp" 1600 1200 \
+    && expect_line "$D/run.log" "jpeg-scale=1/4" \
+    && expect_line "$D/run.log" "$ESC_MSG"; then
+    pass_case "4000x2000 JPEG @1600x1200 -> jpeg-scale=1/4 (1/2 scratch 9.6 MB)"
+else
+    fail_case "4000x2000 JPEG @1600x1200 compose-scratch selection (rc=$RC)"
+    sed 's/^/       /' "$D/run.log" | head -20
+fi
+
 # Mixed-axis: source wider than the window but already shorter on the other
 # axis. Pass min(target, source) per axis (1600x1200 -> 1600x600) and stay
 # under the 2M output cap.
@@ -449,6 +479,29 @@ if [ "$RC" -eq 0 ] && check_bmp "$D/out.bmp" 1600 600 \
     pass_case "1601x600 PNG -> png-downscale=1600x600, 1600x600 BMP"
 else
     fail_case "1601x600 PNG mixed-axis row downscale (rc=$RC)"
+    sed 's/^/       /' "$D/run.log" | head -20
+fi
+
+# >2,000,000-pixel PNG: a full decode is over the app cap, so the app must
+# stream row-downscale it (1601x1250 = 2,001,250 px). The IHDR is read straight
+# from the committed fixture to prove the source exceeds the cap.
+echo "== scaled decode >2M PNG =="
+HUGE_W=$(read_u32_be "$FIX/img_huge.png" 16)
+HUGE_H=$(read_u32_be "$FIX/img_huge.png" 20)
+D="$OUT/cases/scale_png_huge"
+mkdir -p "$D"
+cp "$FIX/img_huge.png" "$D/input.png"
+SCREEN_RES=1600x1200
+run_app "$D" "input.png" --work-area 1600x1200 --save "out.bmp" --esc-test
+RC=$?
+SCREEN_RES="$OLD_SCREEN"
+if [ "$((HUGE_W * HUGE_H))" -gt 2000000 ] && [ "$RC" -eq 0 ] \
+    && check_bmp "$D/out.bmp" 1600 1200 \
+    && expect_line "$D/run.log" "png-downscale=1600x1200" \
+    && expect_line "$D/run.log" "$ESC_MSG"; then
+    pass_case "${HUGE_W}x${HUGE_H} PNG ($((HUGE_W * HUGE_H)) px > 2M) -> streaming png-downscale=1600x1200"
+else
+    fail_case ">2M PNG streaming row downscale (rc=$RC, ${HUGE_W}x${HUGE_H})"
     sed 's/^/       /' "$D/run.log" | head -20
 fi
 
