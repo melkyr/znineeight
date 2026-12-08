@@ -2,7 +2,11 @@
 //
 // Contract: `decode(src, arena, scratch, max_pixels) JpegError!Image`. Decodes
 // baseline sequential DCT (SOF0; SOF1 accepted) to canonical top-down tightly
-// packed RGBA8 (stride = w*4). Progressive (SOF2) and arithmetic (SOF9 and the
+// packed RGBA8 (stride = w*4). `decode` is `decodeScaled(..., .full)`; the
+// additive `decodeScaled` runs a 1/2, 1/4, or 1/8 reduced IDCT with scaled
+// chroma upsampling and caps the scaled output (not the source) with `max_px`.
+// `jpegDimensions` reads the SOF dimensions without decoding pixels.
+// Progressive (SOF2) and arithmetic (SOF9 and the
 // other arithmetic/lossless SOF markers) are `Unsupported`; so are non-8-bit
 // sample precision and CMYK/YCCK four-component streams.
 //
@@ -29,6 +33,8 @@ const Arena = std.arena.Arena;
 const Image = std_image.Image;
 
 pub const JpegError = error{ BadHeader, BadHuffman, BadCoefficient, Unsupported, TooLarge, OutOfMemory };
+
+pub const JpegScale = enum(u8) { full = 1, half = 2, quarter = 4, eighth = 8 };
 
 // Natural (row-major) index for each zigzag position.
 const ZIGZAG = [64]u8{
@@ -87,6 +93,8 @@ const Decoder = struct {
     arena: *Arena,
     scratch: *Arena,
     max_pixels: i32,
+    scale: i32,
+    s: i32,
     w: i32,
     h: i32,
     ncomp: i32,
@@ -140,6 +148,11 @@ fn clamp8(v: i64) u8 {
     if (v < 0) return 0;
     if (v > 255) return 255;
     return @intCast(u8, v);
+}
+
+fn scaledDim(n: i32, scale: i32) i32 {
+    return @intCast(i32, (@intCast(i64, n) + @intCast(i64, scale) - 1)
+        / @intCast(i64, scale));
 }
 
 // --- entropy bit reader ------------------------------------------------------
@@ -425,6 +438,34 @@ fn idctBlock(data: []const i64, plane: []u8, pw: i32, x0: i32, y0: i32) void {
     }
 }
 
+// Reduced (scaled) IDCT: run the full 8x8 integer IDCT into a local block,
+// then box-average each scaleFactor x scaleFactor group to 1, 2, or 4 output
+// samples per axis. Plane coordinates advance by `s = 8 / scaleFactor`, so the
+// stored plane is the source component downsampled by an integer box factor.
+fn idctBlockScaled(data: []const i64, plane: []u8, pw: i32, x0: i32,
+    y0: i32, s: i32) void {
+    var tmp: [64]u8 = undefined;
+    idctBlock(data, tmp[0..], 8, 0, 0);
+    const step: i32 = 8 / s;
+    const denom: i64 = @intCast(i64, step * step);
+    var oy: i32 = 0;
+    while (oy < s) : (oy += 1) {
+        var ox: i32 = 0;
+        while (ox < s) : (ox += 1) {
+            var sum: i64 = 0;
+            var yy: i32 = oy * step;
+            while (yy < oy * step + step) : (yy += 1) {
+                var xx: i32 = ox * step;
+                while (xx < ox * step + step) : (xx += 1) {
+                    sum += @intCast(i64, tmp[@intCast(usize, yy * 8 + xx)]);
+                }
+            }
+            const avg: u8 = @intCast(u8, sum / denom);
+            setPix(plane, pw, x0 + ox, y0 + oy, avg);
+        }
+    }
+}
+
 // --- marker parsers ----------------------------------------------------------
 
 fn parseDQT(d: *Decoder, p: []const u8) JpegError!void {
@@ -493,8 +534,8 @@ fn allocPlanes(d: *Decoder) JpegError!void {
         const comp = &d.comps[ci];
         const bx: i64 = @intCast(i64, d.mcu_cols) * @intCast(i64, comp.h);
         const by: i64 = @intCast(i64, d.mcu_rows) * @intCast(i64, comp.v);
-        const pw: i64 = bx * 8;
-        const ph: i64 = by * 8;
+        const pw: i64 = bx * @intCast(i64, d.s);
+        const ph: i64 = by * @intCast(i64, d.s);
         if (pw <= 0 or ph <= 0) return error.BadHeader;
         const bytes: usize = @intCast(usize, pw * ph);
         const raw = std.arena.alloc(d.scratch, bytes) catch return error.OutOfMemory;
@@ -517,7 +558,8 @@ fn parseSOF(d: *Decoder, p: []const u8) JpegError!void {
     if (nc != 1 and nc != 3) return error.Unsupported;
     const need: usize = 6 + @intCast(usize, nc) * 3;
     if (p.len < need) return error.BadHeader;
-    const npix: i64 = @intCast(i64, wid) * @intCast(i64, hgt);
+    const npix: i64 = @intCast(i64, scaledDim(wid, d.scale))
+        * @intCast(i64, scaledDim(hgt, d.scale));
     if (npix > @intCast(i64, d.max_pixels)) return error.TooLarge;
 
     d.max_h = 1;
@@ -688,7 +730,11 @@ fn decodeBlock(d: *Decoder, br: *BitReader, ci: usize, x0: i32, y0: i32) JpegErr
         const qs: i64 = (@intCast(i64, q) * @intCast(i64, AANSCALE[nat])) >> 12;
         data[nat] = @intCast(i64, coef[i]) * qs;
     }
-    idctBlock(data[0..], comp.plane, comp.pw, x0, y0);
+    if (d.s == 8) {
+        idctBlock(data[0..], comp.plane, comp.pw, x0, y0);
+    } else {
+        idctBlockScaled(data[0..], comp.plane, comp.pw, x0, y0, d.s);
+    }
 }
 
 fn consumeRestart(d: *Decoder, br: *BitReader) JpegError!void {
@@ -757,8 +803,8 @@ fn decodeScan(d: *Decoder, start: usize) JpegError!usize {
                     while (vy < comp.v) : (vy += 1) {
                         var hx: i32 = 0;
                         while (hx < comp.h) : (hx += 1) {
-                            const x0 = (mx * comp.h + hx) * 8;
-                            const y0 = (my * comp.v + vy) * 8;
+                            const x0 = (mx * comp.h + hx) * d.s;
+                            const y0 = (my * comp.v + vy) * d.s;
                             try decodeBlock(d, &br, ci, x0, y0);
                         }
                     }
@@ -783,7 +829,8 @@ fn decodeScan(d: *Decoder, start: usize) JpegError!usize {
                     and mcu % @intCast(i64, d.restart_interval) == 0) {
                     try consumeRestart(d, &br);
                 }
-                try decodeBlock(d, &br, ci, @intCast(i32, bx * 8), @intCast(i32, by * 8));
+                try decodeBlock(d, &br, ci, @intCast(i32, bx * @intCast(i64, d.s)),
+                    @intCast(i32, by * @intCast(i64, d.s)));
                 mcu += 1;
             }
         }
@@ -807,8 +854,8 @@ fn compSample(comp: *Comp, x: i32, y: i32, max_h: i32, max_v: i32) u8 {
 }
 
 fn buildImage(d: *Decoder) JpegError!Image {
-    const w = d.w;
-    const h = d.h;
+    const w = scaledDim(d.w, d.scale);
+    const h = scaledDim(d.h, d.scale);
     const o = d.orientation;
     const swap: bool = (o == 5 or o == 6 or o == 7 or o == 8);
     const ow: i32 = if (swap) h else w;
@@ -883,7 +930,46 @@ fn buildImage(d: *Decoder) JpegError!Image {
 
 // --- top level ---------------------------------------------------------------
 
-pub fn decode(src: []const u8, arena: *Arena, scratch: *Arena, max_pixels: i32) JpegError!Image {
+// Parse headers only up to the first SOF and report the source dimensions.
+// No component planes are allocated and no entropy scan is decoded.
+pub fn jpegDimensions(src: []const u8) JpegError!std_image.Dim {
+    if (src.len < 2 or src[0] != 0xFF or src[1] != 0xD8) return error.BadHeader;
+    var pos: usize = 2;
+    while (pos < src.len) {
+        if (src[pos] != 0xFF) return error.BadHeader;
+        while (pos < src.len and src[pos] == 0xFF) pos += 1;
+        if (pos >= src.len) return error.BadHeader;
+        const m = src[pos];
+        pos += 1;
+        if (m == 0xD9) break;
+        if (m == 0xD8 or m == 0x01 or (m >= 0xD0 and m <= 0xD7)) continue;
+        if (pos + 2 > src.len) return error.BadHeader;
+        const seg_len: usize = @intCast(usize, getU16(src, pos));
+        if (seg_len < 2 or pos + seg_len > src.len) return error.BadHeader;
+        const p = src[pos + 2 .. pos + seg_len];
+        if (m == 0xC0 or m == 0xC1) {
+            if (p.len < 6) return error.BadHeader;
+            if (p[0] != 8) return error.Unsupported;
+            const hgt: i32 = @intCast(i32, getU16(p, 1));
+            const wid: i32 = @intCast(i32, getU16(p, 3));
+            const nc: i32 = @intCast(i32, p[5]);
+            if (wid == 0 or hgt == 0) return error.BadHeader;
+            if (nc != 1 and nc != 3) return error.Unsupported;
+            const need: usize = 6 + @intCast(usize, nc) * 3;
+            if (p.len < need) return error.BadHeader;
+            return std_image.Dim{ .w = wid, .h = hgt };
+        } else if (m == 0xC4 or m == 0xC8) {
+            // DHT / JPG extension: not an SOF marker.
+        } else if (m >= 0xC0 and m <= 0xCF) {
+            return error.Unsupported;
+        }
+        pos += seg_len;
+    }
+    return error.BadHeader;
+}
+
+pub fn decodeScaled(src: []const u8, arena: *Arena, scratch: *Arena,
+    max_px: i32, scale: JpegScale) JpegError!Image {
     if (src.len < 2 or src[0] != 0xFF or src[1] != 0xD8) return error.BadHeader;
 
     var d: Decoder = undefined;
@@ -891,7 +977,12 @@ pub fn decode(src: []const u8, arena: *Arena, scratch: *Arena, max_pixels: i32) 
     d.pos = 2;
     d.arena = arena;
     d.scratch = scratch;
-    d.max_pixels = max_pixels;
+    d.max_pixels = max_px;
+    d.scale = @intCast(i32, @enumToInt(scale));
+    if (d.scale != 1 and d.scale != 2 and d.scale != 4 and d.scale != 8) {
+        return error.BadHeader;
+    }
+    d.s = 8 / d.scale;
     d.w = 0;
     d.h = 0;
     d.ncomp = 0;
@@ -976,4 +1067,8 @@ pub fn decode(src: []const u8, arena: *Arena, scratch: *Arena, max_pixels: i32) 
         if (!d.comps[ci].covered) return error.BadHeader;
     }
     return buildImage(&d);
+}
+
+pub fn decode(src: []const u8, arena: *Arena, scratch: *Arena, max_pixels: i32) JpegError!Image {
+    return decodeScaled(src, arena, scratch, max_pixels, .full);
 }

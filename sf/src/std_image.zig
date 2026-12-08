@@ -42,6 +42,11 @@ pub const Image = struct {
     fmt: u8,
 };
 
+pub const Dim = struct {
+    w: i32,
+    h: i32,
+};
+
 pub const ImageError = error{ InvalidSize, TooLarge, OutOfMemory };
 
 pub const SniffFormat = enum(u8) {
