@@ -1,0 +1,1002 @@
+#!/bin/sh
+# prepare_p5_m4_kit.sh - generate the git-ignored P5-M4 Win98 source kit.
+#
+# Plan: docs/superpowers/plans/2026-12-06-z98-p5-m3-codecs-pixels-plan.md
+#       Task 18 (source-only folder kit, no zip).
+# Spec: docs/superpowers/specs/2026-12-06-z98-p5-m3-codecs-pixels-design.md
+#
+# Emits each app with `-osw` from the committed v166 seed compiler into
+# lin_bin/p5m4_kit/<app>/, keeps the emitted C/H and runtime support, and keeps
+# the compiler-generated build_target*/build_mingw*/build_owc* scripts in the
+# SAME app directory. It then writes one renamed manifest wrapper per app
+# variant for OpenWatcom 1.9, MinGW, and MSVC:
+#   <app>_<toolchain>_<shape>_<crt>
+#
+# Wrapper entry policy (Win9x COMMAND.COM safe): no `cd /d`, no `%~dp0`. The
+# operator must change into the app directory before running a wrapper; the
+# emitted c_exit.c is the guard that proves the current directory is the app
+# directory. Logs live under <app>/logs/. OWC/MSVC use the compiler-generated
+# build scripts as the compile step and then relink from all objects using the
+# manifest libraries. MinGW uses the frozen compile/link line directly.
+#
+# The kit is a folder only: no zip is created, verified, or documented. No
+# prebuilt EXE is shipped. OpenWatcom 1.9 / MSVC 6 / real Win98 hardware remain
+# the operator gate; this script makes no compile or runtime success claim.
+#
+# Env: ZIG   v166 seed compiler (default /tmp/p5m3_std/zig1_5_clean)
+#      KIT   kit directory (default <repo>/lin_bin/p5m4_kit)
+#
+# Run from anywhere. Exits non-zero on generation or completeness failure.
+
+set -u
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+ZIG="${ZIG:-/tmp/p5m3_std/zig1_5_clean}"
+KIT="${KIT:-$ROOT/lin_bin/p5m4_kit}"
+
+fail() {
+    echo "P5_M4_KIT FAIL: $1"
+    exit 1
+}
+
+[ -x "$ZIG" ] || fail "compiler not found or not executable: $ZIG"
+case "$KIT" in
+    ""|"/"|".") fail "refusing unsafe KIT path: '$KIT'" ;;
+esac
+KIT_NAME="$(basename "$KIT")"
+LIN_BIN="$(dirname "$KIT")"
+
+# Task 17 z98zip is included only when its source was built.
+HAVE_ZIP=0
+[ -f "$ROOT/examples/z98/z98zip/main.zig" ] && HAVE_ZIP=1
+
+# write_bat <path> : stdin -> CRLF file (Win98 Notepad/command.com safe).
+write_bat() {
+    while IFS= read -r line; do
+        printf '%s\r\n' "$line"
+    done > "$1"
+}
+
+# ---------------------------------------------------------------------------
+# Manifest authority. The compiler scripts are generic; these rows own every
+# app-specific output, subsystem, and library set.
+#
+# apps:     app|entry|config_sample
+# variants: app|toolchain|crt|shape|output|subsystem|libs|wrapper
+# ---------------------------------------------------------------------------
+app_manifest() {
+    cat <<'EOF'
+z98view|examples/z98/z98view/main.zig|
+z98wall|examples/z98/z98wall/main.zig|wall.ini.sample
+EOF
+    if [ "$HAVE_ZIP" = 1 ]; then
+        echo 'z98zip|examples/z98/z98zip/main.zig|'
+    fi
+    return 0
+}
+
+variant_manifest() {
+    cat <<'EOF'
+z98view|owc|crt|console|z98view.exe|nt|kernel32,winmm,user32,gdi32,shell32,advapi32|z98view_owc_crt.bat
+z98view|owc|nocrt|console|z98view.exe|nt|kernel32,winmm,user32,gdi32,shell32,advapi32|z98view_owc_nocrt.bat
+z98view|mingw|crt|console|z98view.exe|console|-lkernel32 -lwinmm -luser32 -lgdi32 -lshell32 -ladvapi32|z98view_mingw_crt.sh
+z98view|mingw|nocrt|console|z98view.exe|console|-lgcc -lkernel32 -lwinmm -luser32 -lgdi32 -lshell32 -ladvapi32|z98view_mingw_nocrt.sh
+z98view|msvc|crt|console|z98view.exe|console|kernel32.lib winmm.lib user32.lib gdi32.lib shell32.lib advapi32.lib|z98view_msvc_crt.bat
+z98view|msvc|nocrt|console|z98view.exe|console|kernel32.lib winmm.lib user32.lib gdi32.lib shell32.lib advapi32.lib|z98view_msvc_nocrt.bat
+z98wall|owc|crt|console|z98wall.exe|nt|kernel32,winmm,user32,gdi32,shell32,advapi32,wsock32|z98wall_owc_crt.bat
+z98wall|owc|nocrt|console|z98wall.exe|nt|kernel32,winmm,user32,gdi32,shell32,advapi32,wsock32|z98wall_owc_nocrt.bat
+z98wall|mingw|crt|console|z98wall.exe|console|-lkernel32 -lwinmm -luser32 -lgdi32 -lshell32 -ladvapi32 -lwsock32|z98wall_mingw_crt.sh
+z98wall|mingw|nocrt|console|z98wall.exe|console|-lgcc -lkernel32 -lwinmm -luser32 -lgdi32 -lshell32 -ladvapi32 -lwsock32|z98wall_mingw_nocrt.sh
+z98wall|msvc|crt|console|z98wall.exe|console|kernel32.lib winmm.lib user32.lib gdi32.lib shell32.lib advapi32.lib wsock32.lib|z98wall_msvc_crt.bat
+z98wall|msvc|nocrt|console|z98wall.exe|console|kernel32.lib winmm.lib user32.lib gdi32.lib shell32.lib advapi32.lib wsock32.lib|z98wall_msvc_nocrt.bat
+EOF
+    if [ "$HAVE_ZIP" = 1 ]; then
+        cat <<'EOF'
+z98zip|owc|crt|console|z98zip.exe|nt|kernel32,winmm|z98zip_owc_crt.bat
+z98zip|owc|nocrt|console|z98zip.exe|nt|kernel32,winmm|z98zip_owc_nocrt.bat
+z98zip|mingw|crt|console|z98zip.exe|console|-lkernel32 -lwinmm|z98zip_mingw_crt.sh
+z98zip|mingw|nocrt|console|z98zip.exe|console|-lgcc -lkernel32 -lwinmm|z98zip_mingw_nocrt.sh
+z98zip|msvc|crt|console|z98zip.exe|console|kernel32.lib winmm.lib|z98zip_msvc_crt.bat
+z98zip|msvc|nocrt|console|z98zip.exe|console|kernel32.lib winmm.lib|z98zip_msvc_nocrt.bat
+EOF
+    fi
+    return 0
+}
+
+find_app_entry() {
+    case "$1" in
+        z98view) echo "examples/z98/z98view/main.zig" ;;
+        z98wall) echo "examples/z98/z98wall/main.zig" ;;
+        z98zip) echo "examples/z98/z98zip/main.zig" ;;
+        *) fail "unknown app in manifest: $1" ;;
+    esac
+}
+
+find_app_config() {
+    case "$1" in
+        z98wall) echo "wall.ini.sample" ;;
+        z98view|z98zip) echo "" ;;
+        *) fail "unknown app in manifest: $1" ;;
+    esac
+}
+
+# ---- Step 1: clean only the old generated M3 kit ---------------------------
+echo "== clean old generated M3 kit =="
+rm -f "$LIN_BIN"/*.zip 2>/dev/null || true
+rm -rf "$KIT" || fail "remove old $KIT"
+mkdir -p "$KIT" || fail "mkdir $KIT"
+cd "$ROOT" || fail "cannot cd to $ROOT"
+
+APP_LIST="$KIT/.apps"
+VARIANT_LIST="$KIT/.variants"
+app_manifest > "$APP_LIST" || fail "write app manifest"
+variant_manifest > "$VARIANT_LIST" || fail "write variant manifest"
+APP_COUNT="$(wc -l < "$APP_LIST" | tr -d ' ')"
+
+# ---- Step 2/3: emit each app ----------------------------------------------
+while IFS='|' read -r app entry config_sample; do
+    [ -n "$app" ] || continue
+    [ -f "$entry" ] || fail "entry missing: $entry"
+    mkdir -p "$KIT/$app" || fail "mkdir $KIT/$app"
+    echo "== $app: emit $entry ( -osw ) =="
+    if ! timeout 300 "$ZIG" -osw -o "$KIT/$app" "$entry" \
+            >"$KIT/$app/emit.log" 2>&1; then
+        tail -40 "$KIT/$app/emit.log" || true
+        fail "-osw emit for $app"
+    fi
+    rm -f "$KIT/$app"/.zig1_*.tmp "$KIT/$app/emit.log"
+    # Compiler-generated scripts stay in the app directory.
+    [ -f "$KIT/$app/c_exit.c" ] || fail "$app did not emit c_exit.c"
+    for s in build_owc_crt.bat build_owc_nocrt.bat build_mingw_crt.bat \
+             build_mingw_nocrt.bat build_target_crt.bat build_target_nocrt.bat; do
+        [ -f "$KIT/$app/$s" ] || fail "$app did not emit $s"
+    done
+    echo "ok   - $app C/H + compiler scripts in the app directory"
+done < "$APP_LIST"
+
+# ---- manifest file (authoritative for wrappers and verification) ----------
+{
+    echo "# P5-M4 kit manifest (generated by scripts/win32_cross/prepare_p5_m4_kit.sh)."
+    echo "# app|entry|config_samples|toolchain|crt|shape|output|subsystem|libs|wrapper"
+    while IFS='|' read -r app toolchain crt shape output subsystem libs wrapper; do
+        [ -n "$app" ] || continue
+        entry="$(find_app_entry "$app")"
+        config="$(find_app_config "$app")"
+        printf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n' \
+            "$app" "$entry" "$config" "$toolchain" "$crt" "$shape" \
+            "$output" "$subsystem" "$libs" "$wrapper"
+    done < "$VARIANT_LIST"
+} > "$KIT/manifest.txt" || fail "write manifest.txt"
+
+# ---- OWC wrappers (compiler-generated compile script, then relink) --------
+write_owc_console() {
+    app="$1"; crt="$2"; output="$3"; libs="$4"; wrapper="$5"
+    compile="build_owc_${crt}.bat"
+    base="${wrapper%.*}"
+    log="logs\\${base}.log"
+    genlog="logs\\${base}_00.txt"
+    if [ "$crt" = nocrt ]; then
+        extra="echo option nodefaultlibs >> p5_link.lnk
+echo option start=_mainCRTStartup >> p5_link.lnk"
+        crt_note="no-CRT"
+    else
+        extra=""
+        crt_note="CRT"
+    fi
+    write_bat "$KIT/$app/$wrapper" <<EOF
+@echo off
+REM $wrapper - $app P5-M4 kit wrapper (OpenWatcom 1.9, $crt_note, console).
+REM Generated by scripts/win32_cross/prepare_p5_m4_kit.sh from manifest.txt.
+REM PREREQ: run C:\\WATCOM\\OWSETENV.BAT in this window first.
+REM Entry point: CHANGE TO THE $app APP DIRECTORY and run this wrapper there.
+REM This wrapper does not change directory; c_exit.c proves the app directory.
+REM Compiler script: $compile (same app directory). Final link: system nt.
+REM Manifest libs: $libs
+REM Wrapper log: $log. Compiler log: $genlog plus logs\\${base}_<tu>.err.
+set OUT=$output
+set LOG=$log
+if not exist c_exit.c goto p5_noappdir
+if "%OUT%"=="" goto p5_noout
+if not exist logs mkdir logs
+if exist "%LOG%" del "%LOG%"
+if exist ${genlog} del ${genlog}
+if exist logs\\${base}_*.err for %%f in (logs\\${base}_*.err) do del "%%f"
+if exist 00.txt del 00.txt
+if exist *.err del *.err
+if exist *.obj del *.obj
+if exist %OUT% del %OUT%
+if exist prog.exe del prog.exe
+if exist p5_link.lnk del p5_link.lnk
+if exist z98_cc.rsp del z98_cc.rsp
+if exist z98_link.lnk del z98_link.lnk
+echo === $wrapper ($app, OpenWatcom 1.9, $crt_note, console) === > "%LOG%"
+echo Compiling with OpenWatcom 1.9 ($compile)...
+echo Compiling with OpenWatcom 1.9 ($compile) >> "%LOG%"
+call $compile
+if exist 00.txt copy 00.txt "${genlog}" >nul
+if exist 00.txt del 00.txt
+if exist "${genlog}" type "${genlog}" >> "%LOG%"
+if exist *.err for %%f in (*.err) do copy "%%f" "logs\\${base}_%%f" >nul
+if exist *.err for %%f in (*.err) do del "%%f"
+if exist logs\\${base}_*.err for %%f in (logs\\${base}_*.err) do type "%%f" >> "%LOG%"
+if not exist c_exit.obj goto p5_nocompile
+if exist %OUT% del %OUT%
+if exist prog.exe del prog.exe
+echo Linking console ${output} (system nt)...
+echo Linking console ${output} (system nt)... >> "%LOG%"
+if exist p5_link.lnk del p5_link.lnk
+echo system nt > p5_link.lnk
+$extra
+echo option stack=2097152 >> p5_link.lnk
+echo file *.obj >> p5_link.lnk
+echo name ${output} >> p5_link.lnk
+echo library $libs >> p5_link.lnk
+wlink @p5_link.lnk >> "%LOG%"
+if errorlevel 1 goto p5_linkfail
+if not exist %OUT% goto p5_linkfail
+echo Built: %OUT%
+echo Built: %OUT% >> "%LOG%"
+goto p5_done
+:p5_nocompile
+echo BUILD FAILED: compile did not produce c_exit.obj
+echo FAILED COMMAND: call $compile
+echo WRAPPER LOG: %LOG%
+echo COMPILER LOG: ${genlog}
+echo COMPILER ERR: logs\\${base}_<tu>.err
+if exist "%LOG%" type "%LOG%"
+if exist "${genlog}" type "${genlog}"
+if exist logs\\${base}_*.err for %%f in (logs\\${base}_*.err) do type "%%f"
+goto p5_done
+:p5_linkfail
+echo BUILD FAILED: link did not produce ${output}
+echo FAILED COMMAND: wlink @p5_link.lnk
+echo WRAPPER LOG: %LOG%
+echo COMPILER LOG: ${genlog}
+if exist "%LOG%" type "%LOG%"
+goto p5_done
+:p5_noappdir
+echo BUILD FAILED: c_exit.c not found in the current directory.
+echo Run this wrapper from the $app app directory.
+echo For example: cd C:\\P5KIT\\$app
+echo Then run $wrapper again.
+goto p5_done
+:p5_noout
+echo BUILD FAILED: output name is empty
+goto p5_done
+:p5_done
+EOF
+}
+
+# ---- MinGW wrappers (frozen compile line, manifest relink) ----------------
+write_mingw() {
+    app="$1"; crt="$2"; output="$3"; libs="$4"; wrapper="$5"
+    base="${wrapper%.*}"
+    log="logs/${base}.log"
+    if [ "$crt" = nocrt ]; then
+        defs="-DZIG_NO_CRT"
+        linkextra="-nostdlib -Wl,-e,_mainCRTStartup"
+        crt_note="no-CRT"
+    else
+        defs=""
+        linkextra=""
+        crt_note="CRT"
+    fi
+    cat > "$KIT/$app/$wrapper" <<EOF
+#!/bin/sh
+# $wrapper - $app P5-M4 kit wrapper (MinGW, $crt_note, console).
+# Generated by scripts/win32_cross/prepare_p5_m4_kit.sh from manifest.txt.
+# Frozen warning line: -std=c89 -O2 -pedantic -Wall -Wno-long-long only.
+# Deliberately does NOT inherit -Wno-pointer-sign or
+# -Wno-implicit-function-declaration from build_target.sh.
+# Entry point: CHANGE TO THE $app APP DIRECTORY and run this wrapper there.
+# This wrapper does not cd; c_exit.c proves the app directory.
+# Compiler-generated scripts stay in this app directory; this wrapper uses the
+# frozen compile/link line directly. Run with a POSIX sh/MSYS/Wine harness;
+# Win9x command.com is not MinGW evidence.
+set -u
+if [ ! -f c_exit.c ]; then
+    echo "BUILD FAILED: c_exit.c not found in the current directory." >&2
+    echo "Run this wrapper from the $app app directory." >&2
+    echo "For example: cd <path>/$app" >&2
+    echo "Then run $wrapper again." >&2
+    exit 1
+fi
+OUT=$output
+LOG=$log
+mkdir -p logs
+rm -f "\$LOG" *.o "\$OUT"
+exec 3>&1
+exec >"\$LOG" 2>&1
+echo "=== $wrapper ($app) ==="
+CC="\${CC:-i686-w64-mingw32-gcc}"
+CFLAGS="-m32 -mconsole -static-libgcc -std=c89 -O2 -pedantic -Wall -Wno-long-long -c -D_WIN32 -DZIG_WIN32 $defs -DWINVER=0x0410 -D_WIN32_WINNT=0x0410 -D_CRT_SECURE_NO_WARNINGS -D_CRT_NONSTDC_NO_DEPRECATE -I."
+LIBS="$libs"
+fail() {
+    echo "BUILD FAILED: \$1" >&3
+    echo "BUILD FAILED: \$1"
+    echo "LOG: \$LOG" >&3
+    echo "LOG: \$LOG"
+    exit 1
+}
+for src in *.c; do
+    echo "\$CC \$CFLAGS \$src"
+    "\$CC" \$CFLAGS "\$src" || fail "compile failed: \$CC \$CFLAGS \$src"
+done
+[ -f c_exit.o ] || fail "compile sentinel c_exit.o missing"
+echo "Linking console \$OUT with manifest libs: \$LIBS"
+# shellcheck disable=SC2086
+"\$CC" -m32 -mconsole -static-libgcc $linkextra -o "\$OUT" *.o \$LIBS || fail "link failed: \$CC -m32 -mconsole -static-libgcc $linkextra -o \$OUT *.o \$LIBS"
+[ -f "\$OUT" ] || fail "link did not produce \$OUT"
+echo "Built: \$OUT"
+echo "Built: \$OUT" >&3
+EOF
+    chmod +x "$KIT/$app/$wrapper"
+}
+
+# ---- MSVC wrappers (compiler-generated compile script, then relink) ------
+write_msvc() {
+    app="$1"; crt="$2"; output="$3"; subsystem="$4"; libs="$5"; wrapper="$6"
+    compile="build_target_${crt}.bat"
+    base="${wrapper%.*}"
+    log="logs\\${base}.log"
+    genlog="logs\\${base}_00.txt"
+    if [ "$crt" = nocrt ]; then
+        crt_note="no-CRT"
+        # Mirror build_target_nocrt.bat: no default libs, Z98's __stdcall
+        # mainCRTStartup is decorated as _mainCRTStartup@0. No libcmt.
+        linkopts="/NODEFAULTLIB /entry:_mainCRTStartup@0 "
+    else
+        crt_note="CRT"
+        linkopts=""
+    fi
+    write_bat "$KIT/$app/$wrapper" <<EOF
+@echo off
+REM $wrapper - $app P5-M4 kit wrapper (MSVC cl, $crt_note, console).
+REM Generated by scripts/win32_cross/prepare_p5_m4_kit.sh from manifest.txt.
+REM PREREQ: fresh window + VCVARS32.BAT first; not with the Watcom env.
+REM Entry point: CHANGE TO THE $app APP DIRECTORY and run this wrapper there.
+REM This wrapper does not change directory; c_exit.c proves the app directory.
+REM Compiler script: $compile (same app directory). Final link: manifest .libs.
+REM Manifest libs: $libs
+REM Wrapper log: $log. Compiler log: $genlog (never mixed with OWC/MinGW).
+REM no-CRT variants: no default libs + decorated Z98 entry; no libcmt.
+REM Use an NT/2000+ cmd.exe or MSVC CI for stderr capture;
+REM a Win9x command.com capture is not MSVC evidence.
+set OUT=$output
+set LIBS=$libs
+set LOG=$log
+if not exist c_exit.c goto p5_noappdir
+if "%OUT%"=="" goto p5_noout
+if not exist logs mkdir logs
+if exist "%LOG%" del "%LOG%"
+if exist ${genlog} del ${genlog}
+if exist 00.txt del 00.txt
+if exist *.obj del *.obj
+if exist %OUT% del %OUT%
+if exist prog.exe del prog.exe
+if exist p5_msvc.rsp del p5_msvc.rsp
+if exist z98_cc.rsp del z98_cc.rsp
+if exist z98_link.rsp del z98_link.rsp
+echo === $wrapper ($app, MSVC cl, $crt_note, console) === > "%LOG%"
+echo Compiling with $compile... >> "%LOG%"
+call $compile >> "%LOG%" 2>&1
+if exist 00.txt copy 00.txt "${genlog}" >nul
+if exist 00.txt del 00.txt
+if exist "${genlog}" type "${genlog}" >> "%LOG%"
+if not exist c_exit.obj goto p5_nocompile
+if "%LINK_EXE%"=="" set LINK_EXE=link
+if exist %OUT% del %OUT%
+if exist prog.exe del prog.exe
+echo Linking console ${output} (/SUBSYSTEM:CONSOLE)...
+echo Linking console ${output} (/SUBSYSTEM:CONSOLE)... >> "%LOG%"
+if exist p5_msvc.rsp del p5_msvc.rsp
+echo /nologo /subsystem:$subsystem,4.0 /STACK:2097152 $linkopts /out:${output} > p5_msvc.rsp
+echo *.obj %LIBS% >> p5_msvc.rsp
+%LINK_EXE% @p5_msvc.rsp >> "%LOG%" 2>&1
+if errorlevel 1 goto p5_linkfail
+if not exist %OUT% goto p5_linkfail
+echo Built: %OUT%
+echo Built: %OUT% >> "%LOG%"
+goto p5_done
+:p5_nocompile
+echo BUILD FAILED: compile did not produce c_exit.obj
+echo FAILED COMMAND: call $compile
+echo WRAPPER LOG: %LOG%
+echo COMPILER LOG: ${genlog}
+if exist "%LOG%" type "%LOG%"
+goto p5_done
+:p5_linkfail
+echo BUILD FAILED: link did not produce ${output}
+echo FAILED COMMAND: %LINK_EXE% @p5_msvc.rsp
+echo WRAPPER LOG: %LOG%
+echo COMPILER LOG: ${genlog}
+if exist "%LOG%" type "%LOG%"
+goto p5_done
+:p5_noappdir
+echo BUILD FAILED: c_exit.c not found in the current directory.
+echo Run this wrapper from the $app app directory.
+echo For example: cd C:\\P5KIT\\$app
+echo Then run $wrapper again.
+goto p5_done
+:p5_noout
+echo BUILD FAILED: output name is empty
+goto p5_done
+:p5_done
+EOF
+}
+
+# ---- generate every wrapper from the manifest ------------------------------
+VARIANT_COUNT=0
+while IFS='|' read -r app toolchain crt shape output subsystem libs wrapper; do
+    [ -n "$app" ] || continue
+    [ "$shape" = console ] || fail "M3 kit only supports console shape: $app $shape"
+    case "$toolchain" in
+        owc) write_owc_console "$app" "$crt" "$output" "$libs" "$wrapper" ;;
+        mingw) write_mingw "$app" "$crt" "$output" "$libs" "$wrapper" ;;
+        msvc) write_msvc "$app" "$crt" "$output" "$subsystem" "$libs" "$wrapper" ;;
+        *) fail "unknown toolchain in manifest: $toolchain" ;;
+    esac
+    VARIANT_COUNT=$((VARIANT_COUNT + 1))
+done < "$VARIANT_LIST"
+echo "ok   - $VARIANT_COUNT manifest wrappers written"
+
+# ---- log separation helper -------------------------------------------------
+cat > "$KIT/check_logs.sh" <<'EOF'
+#!/bin/sh
+# check_logs.sh - reject missing, empty, or cross-toolchain logs in this kit.
+# usage: check_logs.sh [owc] [mingw] [msvc]
+# With no args all three toolchains are expected. For every supported wrapper
+# <app>_<toolchain>_<shape>_<crt> its wrapper log <app>/logs/<wrapper>.log must
+# exist and be non-empty. OWC/MSVC compiler transcripts stay under <app>/logs/
+# and are checked when present. Cross-toolchain signatures fail.
+set -u
+here=$(cd "$(dirname "$0")" && pwd)
+cd "$here" || exit 1
+rc=0
+err() { echo "LOG CHECK FAIL: $*"; rc=1; }
+bad() {
+    f=$1; pat=$2; what=$3
+    [ -f "$f" ] || return 0
+    if grep -E -i "$pat" "$f" >/dev/null 2>&1; then
+        err "$f contains $what"
+    fi
+}
+require() {
+    f=$1
+    if [ ! -f "$f" ]; then
+        err "missing expected log: $f"
+        return 1
+    fi
+    [ -s "$f" ] || err "empty log: $f"
+}
+check_tool_signatures() {
+    f=$1; tool=$2
+    case "$tool" in
+        owc)
+            bad "$f" 'undefined reference|gcc:|error:' 'gcc diagnostics'
+            bad "$f" 'error C[0-9][0-9][0-9][0-9]|fatal error C[0-9][0-9][0-9][0-9]' 'MSVC diagnostics'
+            ;;
+        mingw)
+            bad "$f" 'Error! E[0-9][0-9][0-9][0-9]|Warning! W[0-9][0-9][0-9][0-9]|Note! I[0-9][0-9][0-9][0-9]' 'OpenWatcom diagnostics'
+            bad "$f" 'error C[0-9][0-9][0-9][0-9]|fatal error C[0-9][0-9][0-9][0-9]' 'MSVC diagnostics'
+            ;;
+        msvc)
+            bad "$f" 'Error! E[0-9][0-9][0-9][0-9]|Warning! W[0-9][0-9][0-9][0-9]|Note! I[0-9][0-9][0-9][0-9]' 'OpenWatcom diagnostics'
+            bad "$f" 'undefined reference|gcc:|error:' 'gcc diagnostics'
+            ;;
+    esac
+}
+check_wrappers() {
+    tool=$1; ext=$2
+    for d in */; do
+        d=${d%/}; case "$d" in .*|'') continue ;; esac
+        for w in "$d/${d}_${tool}_"*."$ext"; do
+            [ -e "$w" ] || continue
+            base=${w%.*}
+            base=${base##*/}
+            log="$d/logs/$base.log"
+            require "$log" || continue
+            check_tool_signatures "$log" "$tool"
+            case "$tool" in
+                owc)
+                    g="$d/logs/${base}_00.txt"
+                    if [ -f "$g" ]; then
+                        require "$g"
+                        check_tool_signatures "$g" "$tool"
+                    fi
+                    for e in "$d/logs/${base}_"*.err; do
+                        [ -e "$e" ] || continue
+                        [ -s "$e" ] || err "empty log: $e"
+                        check_tool_signatures "$e" "$tool"
+                    done
+                    ;;
+                msvc)
+                    g="$d/logs/${base}_00.txt"
+                    if [ -f "$g" ]; then
+                        require "$g"
+                        check_tool_signatures "$g" "$tool"
+                    fi
+                    ;;
+            esac
+        done
+    done
+}
+if [ "$#" -eq 0 ]; then
+    set -- owc mingw msvc
+fi
+for t in "$@"; do
+    case "$t" in
+        owc) check_wrappers owc bat ;;
+        mingw) check_wrappers mingw sh ;;
+        msvc) check_wrappers msvc bat ;;
+        *) err "unknown toolchain: $t" ;;
+    esac
+done
+if [ "$rc" -eq 0 ]; then
+    echo "LOG CHECK OK"
+else
+    echo "LOG CHECK FAILED"
+fi
+exit "$rc"
+EOF
+chmod +x "$KIT/check_logs.sh"
+
+# ---- safe sample config (no tokens, no machine paths) --------------------
+write_bat "$KIT/z98wall/wall.ini.sample" <<'EOF'
+mode=folder
+folder=C:\PICS
+collection=COLLECT
+keep=5
+manifest_url=
+source=static
+api_key=DEMO_KEY
+credit=
+EOF
+echo "ok   - sample config (z98wall)"
+
+# ---- root README ----------------------------------------------------------
+write_bat "$KIT/README.txt" <<'EOF'
+P5-M4 Win98 / OpenWatcom + MinGW + MSVC source kit
+==================================================
+
+Generated by scripts/win32_cross/prepare_p5_m4_kit.sh from the committed v166
+seed compiler. This directory is git-ignored. Edit the generator, not these
+generated files.
+
+This kit contains Z98-emitted C89 sources, runtime support, the compiler-
+generated OWC/MinGW/MSVC scripts in each app directory, and manifest-driven
+wrappers for the P5-M4 apps. It is a folder only (no zip). It ships NO prebuilt
+EXE. OpenWatcom 1.9 / MSVC 6 / real Win98 hardware remain the operator gate;
+this kit makes no compile or runtime success claim.
+
+Apps
+----
+  z98view   image viewer (PNG/JPEG/GIF/BMP/TGA/PNM)
+  z98wall   wallpaper composer/setter + collection/HTTPS fetch + resident task
+  z98zip    optional ZIP list/extract (included when Task 17 was built)
+
+Entry points
+------------
+CHANGE INTO THE APP DIRECTORY FIRST, then run ONLY the renamed wrapper:
+  <app>_<toolchain>_<shape>_<crt>.<ext>
+Examples:
+  cd C:\P5KIT\z98view
+  z98view_owc_crt.bat
+  z98wall_mingw_nocrt.sh
+  z98zip_msvc_crt.bat
+The wrappers never use cd /d or %~dp0. They check for c_exit.c in the current
+directory; if it is missing, change to the app directory and try again.
+The compiler-generated build_target*, build_mingw*, and build_owc* scripts stay
+in the same app directory but are NOT entry points. Run the wrapper.
+
+Manifest
+--------
+manifest.txt is authoritative for every variant: toolchain, CRT/no-CRT, output
+name, subsystem, and complete library set. Compiler-generated build scripts are
+a lower bound; the wrappers relink from all objects with the manifest libraries.
+
+Variants
+--------
+Each app has OWC CRT/no-CRT, MinGW CRT/no-CRT, and MSVC CRT/no-CRT console
+variants. z98wall wrappers link WSOCK32 for the HTTPS fetch path; z98view and
+z98zip do not. See manifest.txt for the exact output/subsystem/libs per variant.
+
+Prerequisites
+-------------
+  * OpenWatcom 1.9 for OWC wrappers (run C:\WATCOM\OWSETENV.BAT first).
+  * MinGW gcc for MinGW wrappers, run from POSIX sh/MSYS/Wine.
+  * MSVC 6 cl/link for MSVC wrappers (run VCVARS32.BAT in a fresh window).
+  * Keep each app's emitted files together in its own directory.
+
+OWC build commands (MS-DOS Prompt; repeat per app)
+--------------------------------------------------
+    C:\WATCOM\OWSETENV.BAT
+    cd C:\<path>\p5m4_kit\z98view
+    z98view_owc_crt.bat
+    REM or z98view_owc_nocrt.bat for the no-CRT shape
+    REM logs are under logs\ in the same app directory.
+
+MinGW build commands (POSIX sh / MSYS / Wine)
+---------------------------------------------
+    cd <path>/p5m4_kit/z98view
+    sh z98view_mingw_crt.sh
+    REM or z98view_mingw_nocrt.sh
+    REM log: logs/z98view_mingw_crt.log (stdout+stderr).
+
+MSVC build commands (fresh cmd.exe + VCVARS32.BAT)
+--------------------------------------------------
+    cd C:\<path>\p5m4_kit\z98view
+    z98view_msvc_crt.bat
+    REM or z98view_msvc_nocrt.bat
+    REM log: logs\z98view_msvc_crt.log. Use an NT/2000+ cmd.exe or CI.
+
+Logs
+----
+  * Every wrapper writes exactly one logs/<wrapper>.log in the app directory.
+  * Compiler-generated transcripts stay under <app>\logs\:
+      OWC:  <wrapper>_00.txt plus <wrapper>_<tu>.err
+      MSVC: <wrapper>_00.txt
+    (MinGW wrappers capture both streams in the wrapper log.)
+  * On failure a wrapper prints the exact failing command and the log paths.
+  * Logs never mix OWC/MinGW/MSVC diagnostics. check_logs.sh rejects missing
+    or empty wrapper logs and cross-toolchain signatures. Run it with no args
+    to require all three, or `sh check_logs.sh mingw` after a MinGW pass. A
+    Win9x command.com capture is not MinGW or MSVC evidence.
+
+Sample config
+-------------
+  z98wall\wall.ini.sample   copy to wall.ini
+
+The sample contains no real tokens and no machine-specific paths. Set the
+directories, source, and network values for your machine.
+
+Verification boundary
+---------------------
+Generation proves only the -osw C/H dump, manifest, wrapper text, and layout.
+It does not prove that OWC, MinGW, or MSVC compiles or links, nor that any app
+runs on Win98. Record exact OWC/MSVC hardware results and first-run smoke on the
+P4 machine before claiming success.
+EOF
+
+# ---- cookbook.md ----------------------------------------------------------
+cat > "$KIT/cookbook.md" <<'EOF'
+# P5-M4 Win9x kit cookbook
+
+This folder is a source kit for a Pentium 4 PC running Windows 98/ME/2000/XP.
+It contains Z98-emitted C89 source and build wrappers. No EXE is included.
+
+## 1. Copy the kit
+
+Copy the whole `p5m4_kit` folder to a short path such as `C:\P5M4`.
+Keep every app folder and its files together.
+
+## 2. Pick a compiler
+
+- **OpenWatcom 1.9:** run `C:\WATCOM\OWSETENV.BAT` in the same DOS window.
+- **MSVC 6:** run `VCVARS32.BAT` in a fresh command window.
+- **MinGW:** use MSYS/POSIX shell. Stock Win98 `COMMAND.COM` cannot run `.sh`.
+
+## 3. Build one app
+
+Change into the app folder first, then run one wrapper:
+
+```bat
+C:\P5M4\z98view> z98view_owc_nocrt.bat
+```
+
+Variants (same pattern for `z98wall` and `z98zip`):
+
+- OWC: `z98view_owc_nocrt.bat` or `z98view_owc_crt.bat`
+- MSVC: `z98view_msvc_nocrt.bat` or `z98view_msvc_crt.bat`
+- MinGW: `sh z98view_mingw_nocrt.sh` or `sh z98view_mingw_crt.sh`
+
+Do **not** run `build_owc_*.bat`, `build_target_*.bat`, or
+`build_mingw_*.sh` directly. The wrappers do the compile and relink.
+
+Expected success:
+
+```text
+Built: z98view.exe
+```
+
+`z98wall` links WSOCK32 for HTTPS fetch. `z98view` and `z98zip` do not.
+Logs are written under `logs\` in the same app folder.
+If the wrapper says `c_exit.c` is missing, you are in the wrong folder.
+
+## 4. Run the apps
+
+### z98view
+
+```bat
+z98view.exe C:\PICS\IMAGE.JPG
+z98view.exe C:\PICS\IMAGE.JPG --fit
+z98view.exe C:\PICS\IMAGE.PNG --save OUT.BMP
+```
+
+`--fit` fits the image into the window. `--save` writes a 24-bit BMP.
+`--esc-test` is a self-test hook and exits 0 with `z98view: esc-test ok`.
+Before opening a file it prints `Opening <FORMAT> image...`. Interlaced (Adam7)
+PNG is unsupported: it prints `unsupported image feature; convert to a basic
+non-interlaced PNG, JPEG, or BMP` and exits. Convert such files outside the app.
+
+### z98wall
+
+Copy `wall.ini.sample` to `wall.ini` first. Create a `COLLECT` folder next to
+`z98wall.exe` for collection/fetch mode.
+
+```bat
+z98wall.exe --once C:\PICS\IMAGE.JPG
+z98wall.exe --folder C:\PICS
+z98wall.exe --resident
+```
+
+`--once` composes `wall.bmp` and sets it as the wallpaper.
+`--folder` scans a folder and sets a supported image.
+`--resident` runs one self-test tick. Real z98res/tray hosting is PENDING.
+
+The overlay is a top-right calendar for the PC's local date (`GetLocalTime`):
+uppercase month/year title, `S M T W T F S` header, 7x6 day grid, and a white
+disc on today. Scale is 1x at width <= 800 and 2x above; margin is
+`max(8, width/64)`. Optional `credit=` in `wall.ini` adds a right-aligned line
+under the calendar (default empty). Interlaced (Adam7) PNG is unsupported; it is
+skipped and the previous wallpaper stays. Convert it outside the app; z98wall
+does not convert source files.
+
+Expected: `z98wall: wallpaper set`.
+
+### z98zip
+
+```bat
+z98zip.exe list ARCHIVE.ZIP
+z98zip.exe extract ARCHIVE.ZIP OUTDIR
+```
+
+`extract` rejects path traversal, absolute/drive paths, and CRC mismatch.
+
+## 5. Limits
+
+- Decode cap: 2,000,000 pixels; encoded source cap: 10,000,000 bytes.
+- Live image-pipeline budget: 24,000,000 bytes.
+- Larger inputs print `image too large`.
+- Extreme-aspect fit or near-cap 4:4:4 JPEG can return `out of memory`;
+  the previous wallpaper remains because `setWallpaper` is not called.
+
+## 6. Logs and troubleshooting
+
+- Every wrapper writes `logs\<wrapper>.log` in its app folder.
+- OWC/MSVC compiler transcripts also stay under `logs\`.
+- `sh check_logs.sh mingw` checks MinGW wrapper logs.
+- On failure read the log; do not edit the emitted `.c`/`.h` files.
+- Real Win98/OWC/MSVC hardware results remain the operator gate.
+EOF
+echo "ok   - cookbook.md"
+
+# ---- per-app README -------------------------------------------------------
+app_desc() {
+    case "$1" in
+        z98view) echo "image viewer (USER32/GDI32/SHELL32/ADVAPI32)" ;;
+        z98wall) echo "wallpaper composer/setter + fetch/resident (USER32/GDI32/SHELL32/ADVAPI32/WSOCK32)" ;;
+        z98zip) echo "optional ZIP list/extract (KERNEL32)" ;;
+        *) echo "$1" ;;
+    esac
+}
+
+while IFS='|' read -r app entry config_sample; do
+    [ -n "$app" ] || continue
+    {
+        echo "$app - Win98/OWC/MinGW/MSVC source kit"
+        echo "========================================="
+        echo "Generated from $entry with the committed v166 seed compiler (-osw)."
+        echo "Source only; no EXE and no zip are shipped."
+        echo
+        echo "Description: $(app_desc "$app")"
+        echo
+        echo "Entry points (from manifest.txt)"
+        echo "--------------------------------"
+        while IFS='|' read -r vapp toolchain crt shape output subsystem libs wrapper; do
+            [ "$vapp" = "$app" ] || continue
+            echo "  $toolchain $crt $shape -> $output (subsystem $subsystem)"
+            echo "    wrapper: $wrapper"
+            echo "    log:     logs/${wrapper%.*}.log"
+            echo "    libs:    $libs"
+        done < "$VARIANT_LIST"
+        echo
+        echo "Change to this app directory first. The wrapper checks for c_exit.c"
+        echo "in the current directory and never uses cd /d or %~dp0."
+        echo
+        echo "Compiler-generated build_target*, build_mingw*, and build_owc*"
+        echo "scripts stay in this same app directory. Run the wrappers above, not"
+        echo "those. Compiler transcripts stay under logs/ as"
+        echo "<wrapper>_00.txt plus <wrapper>_<tu>.err (OWC/MSVC)."
+        echo
+        echo "Logs"
+        echo "----"
+        echo "  Wrapper log: logs/<wrapper>.log (one per wrapper)."
+        echo "  Compiler logs: logs/<wrapper>_00.txt + logs/<wrapper>_<tu>.err."
+        echo "  OWC, MinGW, and MSVC diagnostics are never mixed."
+        echo
+        if [ -n "$config_sample" ]; then
+            echo "Config: copy $config_sample to its real name. The sample has no"
+            echo "real tokens and no machine-specific paths."
+            echo
+        fi
+        echo "No OWC/MSVC compile or Win98 runtime success is claimed."
+        echo "Real hardware is the gate."
+    } | write_bat "$KIT/$app/README.txt"
+done < "$APP_LIST"
+echo "ok   - root README.txt + per-app README.txt"
+
+# ---- Step 5: completeness checks ------------------------------------------
+echo "== verify kit layout =="
+while IFS='|' read -r app entry config_sample; do
+    [ -n "$app" ] || continue
+    d="$KIT/$app"
+    [ -f "$d/README.txt" ] || fail "$app missing README.txt"
+    [ -f "$d/c_exit.c" ] || fail "$app missing c_exit.c"
+    [ -n "$(find "$d" -maxdepth 1 -name '*.c' -print 2>/dev/null)" ] \
+        || fail "$app has no emitted .c"
+    [ -n "$(find "$d" -maxdepth 1 -name '*.h' -print 2>/dev/null)" ] \
+        || fail "$app has no emitted .h"
+    [ -f "$d/zig_runtime.c" ] || fail "$app missing zig_runtime.c"
+    [ -f "$d/zig_pal.c" ] || fail "$app missing zig_pal.c"
+    [ -f "$d/zig_nocrt.c" ] || fail "$app missing zig_nocrt.c"
+    for s in build_owc_crt.bat build_owc_nocrt.bat build_mingw_crt.bat \
+             build_mingw_nocrt.bat build_target_crt.bat build_target_nocrt.bat; do
+        [ -f "$d/$s" ] || fail "$app missing app-root $s"
+    done
+    [ -z "$(find "$d" -type d -name generated -print 2>/dev/null)" ] \
+        || fail "$app has a generated/ directory"
+    [ -z "$(find "$d" -type f \( -name '*.obj' -o -name '*.o' \
+            -o -name '*.lnk' -o -name '*.rsp' -o -name '*.exe' \
+            -o -iname '*.err' -o -iname '*.log' \) -print 2>/dev/null)" ] \
+        || fail "$app contains build artifacts (obj/lnk/rsp/exe/err/log)"
+    [ -z "$(find "$d" -maxdepth 1 -name '.zig1_*.tmp' -print 2>/dev/null)" ] \
+        || fail "$app left .zig1_*.tmp files"
+    [ ! -f "$d/emit.log" ] || fail "$app left emit.log"
+done < "$APP_LIST"
+
+variant_check() {
+    app="$1"; toolchain="$2"; crt="$3"; shape="$4"; output="$5"
+    subsystem="$6"; libs="$7"; wrapper="$8"
+    f="$KIT/$app/$wrapper"
+    base="${wrapper%.*}"
+    [ -f "$f" ] || fail "$app missing wrapper $wrapper"
+    if grep -F -e 'cd /d' "$f" >/dev/null; then
+        fail "$app $wrapper still uses cd /d"
+    fi
+    if grep -F -e '%~dp0' "$f" >/dev/null; then
+        fail "$app $wrapper still uses %~dp0"
+    fi
+    case "$app" in
+        z98wall)
+            case "$libs" in
+                *wsock32*|*WSOCK32*) ;;
+                *) fail "$app $wrapper missing wsock32" ;;
+            esac
+            ;;
+        z98view|z98zip)
+            case "$libs" in
+                *wsock32*|*WSOCK32*) fail "$app $wrapper must not link wsock32" ;;
+            esac
+            ;;
+    esac
+    case "$toolchain" in
+        owc)
+            grep -F -e "set OUT=$output" "$f" >/dev/null \
+                || fail "$app $wrapper output"
+            grep -F -e "set LOG=logs\\$base.log" "$f" >/dev/null \
+                || fail "$app $wrapper log name"
+            grep -F -e "if not exist c_exit.c goto p5_noappdir" "$f" >/dev/null \
+                || fail "$app $wrapper app-directory guard"
+            grep -F -e "call build_owc_${crt}.bat" "$f" >/dev/null \
+                || fail "$app $wrapper app-root compile path"
+            grep -F -e "system nt" "$f" >/dev/null \
+                || fail "$app $wrapper console subsystem"
+            if grep -F -e "system nt_win" "$f" >/dev/null; then
+                fail "$app $wrapper console wrapper is windowed"
+            fi
+            grep -F -e "library $libs" "$f" >/dev/null \
+                || fail "$app $wrapper libs"
+            grep -F -e "echo name $output" "$f" >/dev/null \
+                || fail "$app $wrapper literal link name"
+            if [ "$crt" = nocrt ]; then
+                case ",$libs," in
+                    *,clib3r,*) fail "$app $wrapper no-CRT libs still contain clib3r" ;;
+                esac
+                grep -F -e "option nodefaultlibs" "$f" >/dev/null \
+                    || fail "$app $wrapper no-CRT missing nodefaultlibs"
+                grep -F -e "option start=_mainCRTStartup" "$f" >/dev/null \
+                    || fail "$app $wrapper no-CRT missing decorated entry"
+            fi
+            ;;
+        mingw)
+            grep -F -e '[ ! -f c_exit.c ]' "$f" >/dev/null \
+                || fail "$app $wrapper app-directory guard"
+            if grep -F -e 'cd "$(dirname "$0")"' "$f" >/dev/null; then
+                fail "$app $wrapper still cd's to its own directory"
+            fi
+            grep -F -e "OUT=$output" "$f" >/dev/null \
+                || fail "$app $wrapper output"
+            grep -F -e "LOG=logs/$base.log" "$f" >/dev/null \
+                || fail "$app $wrapper log name"
+            grep -F -e "-mconsole" "$f" >/dev/null \
+                || fail "$app $wrapper subsystem"
+            grep -F -e "LIBS=\"$libs\"" "$f" >/dev/null \
+                || fail "$app $wrapper libs"
+            if grep -F -e "CFLAGS=" "$f" | grep -F -e "-Wno-pointer-sign" >/dev/null; then
+                fail "$app $wrapper inherits -Wno-pointer-sign"
+            fi
+            if grep -F -e "CFLAGS=" "$f" | grep -F -e "-Wno-implicit-function-declaration" >/dev/null; then
+                fail "$app $wrapper inherits -Wno-implicit-function-declaration"
+            fi
+            if ! grep -F -e "CFLAGS=" "$f" | grep -F -e "-std=c89 -O2 -pedantic -Wall -Wno-long-long" >/dev/null; then
+                fail "$app $wrapper frozen warning line"
+            fi
+            ;;
+        msvc)
+            grep -F -e "set OUT=$output" "$f" >/dev/null \
+                || fail "$app $wrapper output"
+            grep -F -e "set LOG=logs\\$base.log" "$f" >/dev/null \
+                || fail "$app $wrapper log name"
+            grep -F -e "if not exist c_exit.c goto p5_noappdir" "$f" >/dev/null \
+                || fail "$app $wrapper app-directory guard"
+            grep -F -e "call build_target_${crt}.bat" "$f" >/dev/null \
+                || fail "$app $wrapper app-root compile path"
+            grep -F -e "/subsystem:$subsystem,4.0" "$f" >/dev/null \
+                || fail "$app $wrapper subsystem"
+            grep -F -e "set LIBS=$libs" "$f" >/dev/null \
+                || fail "$app $wrapper libs"
+            grep -F -e 'if "%LINK_EXE%"=="" set LINK_EXE=link' "$f" >/dev/null \
+                || fail "$app $wrapper missing LINK_EXE fallback"
+            grep -F -e '%LINK_EXE% @p5_msvc.rsp' "$f" >/dev/null \
+                || fail "$app $wrapper missing LINK_EXE relink"
+            grep -F -e "/out:$output" "$f" >/dev/null \
+                || fail "$app $wrapper literal MSVC output"
+            if [ "$crt" = nocrt ]; then
+                grep -F -e "/NODEFAULTLIB" "$f" >/dev/null \
+                    || fail "$app $wrapper missing /NODEFAULTLIB"
+                grep -F -e "/entry:_mainCRTStartup@0" "$f" >/dev/null \
+                    || fail "$app $wrapper missing decorated no-CRT entry"
+            else
+                if grep -F -e "/entry:" "$f" >/dev/null; then
+                    fail "$app $wrapper console CRT has an explicit entry"
+                fi
+            fi
+            if grep -F -e "set LIBS=" "$f" | grep -F -e "libcmt" >/dev/null; then
+                fail "$app $wrapper links libcmt"
+            fi
+            ;;
+    esac
+    printf '  ok   %-6s %-5s %-5s %-7s -> %s\n' \
+        "$app" "$toolchain" "$crt" "$shape" "$output"
+}
+
+while IFS='|' read -r app toolchain crt shape output subsystem libs wrapper; do
+    [ -n "$app" ] || continue
+    variant_check "$app" "$toolchain" "$crt" "$shape" "$output" \
+        "$subsystem" "$libs" "$wrapper"
+done < "$VARIANT_LIST"
+
+[ -f "$KIT/manifest.txt" ] || fail "manifest.txt missing"
+[ -f "$KIT/check_logs.sh" ] || fail "check_logs.sh missing"
+[ -f "$KIT/z98wall/wall.ini.sample" ] || fail "missing wall.ini.sample"
+[ -z "$(find "$KIT" -type d -name generated -print 2>/dev/null)" ] \
+    || fail "kit still contains a generated/ directory"
+[ -z "$(find "$KIT" -type f \( -name '*.obj' -o -name '*.o' \
+        -o -name '*.lnk' -o -name '*.rsp' -o -name '*.exe' \
+        -o -iname '*.err' -o -iname '*.log' \) -print 2>/dev/null)" ] \
+    || fail "kit contains build artifacts (obj/lnk/rsp/exe/err/log)"
+[ -z "$(find "$KIT" -iname '*.zip' -print 2>/dev/null)" ] \
+    || fail "kit contains a zip"
+if [ "$LIN_BIN" = "$ROOT/lin_bin" ]; then
+    [ -z "$(find "$LIN_BIN" -maxdepth 1 -iname '*.zip' -print 2>/dev/null)" ] \
+        || fail "lin_bin contains a zip"
+fi
+echo "ok   - $APP_COUNT apps, $VARIANT_COUNT manifest variants, samples, READMEs, manifest, check_logs"
+
+rm -f "$APP_LIST" "$VARIANT_LIST"
+
+echo "P5_M4_KIT OK"
+echo "  $KIT"
+echo "  manifest variants: $VARIANT_COUNT"

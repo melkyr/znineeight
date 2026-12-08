@@ -744,6 +744,21 @@ fn firstNonLoopback(list: [*][*]u8) IpAddr {
     return fallback;
 }
 
+// Copy a NUL-terminated hostent h_addr_list into the caller's fixed buffer.
+// Entries are network-order bytes, so p[0] is the first dotted octet. Stops at
+// the null list terminator or out.len, whichever comes first.
+fn copyAddressList(list: [*][*]u8, out: *[8]IpAddr) usize {
+    var n: usize = 0;
+    var i: usize = 0;
+    while (i < out.len) : (i += 1) {
+        const p = list[i];
+        if (@ptrToInt(p) == @intCast(usize, 0)) break;
+        out[n] = IpAddr{ .a = p[0], .b = p[1], .c = p[2], .d = p[3] };
+        n += 1;
+    }
+    return n;
+}
+
 pub fn localIp() NetError!IpAddr {
     var name: [256]u8 = undefined;
     var z: usize = 0;
@@ -764,6 +779,33 @@ pub fn localIp() NetError!IpAddr {
         var h: *HostEnt = @intToPtr(*HostEnt, hv);
         if (h.h_addrtype != @intCast(i32, 2)) return error.ResolveFailed;
         return firstNonLoopback(h.h_addr_list);
+    }
+}
+
+// Enumerate the IPv4 addresses associated with this host's name. Reuses the
+// existing gethostname/gethostbyname bindings (Winsock 1.1 on win32, libc
+// elsewhere); no WSAIoctl/WS2_32/IPHLPAPI. Returns the number written to
+// `out` (0 on any failure), preserving the resolver's enumeration order.
+pub fn localAddresses(out: *[8]IpAddr) usize {
+    var name: [256]u8 = undefined;
+    var z: usize = 0;
+    while (z < @intCast(usize, 256)) : (z += 1) {
+        name[z] = 0;
+    }
+    const rc = gethostname(@ptrCast([*]u8, &name[0]), @intCast(i32, 256));
+    if (rc != 0) return 0;
+    // A truncated gethostname need not NUL-terminate; force the last byte.
+    name[255] = 0;
+    const hv = gethostbyname(@ptrCast([*]const u8, &name[0]));
+    if (hv == @intCast(usize, 0)) return 0;
+    if (@isWindows()) {
+        var h: *HostEntWin = @intToPtr(*HostEntWin, hv);
+        if (h.h_addrtype != @intCast(i16, 2)) return 0;
+        return copyAddressList(h.h_addr_list, out);
+    } else {
+        var h: *HostEnt = @intToPtr(*HostEnt, hv);
+        if (h.h_addrtype != @intCast(i32, 2)) return 0;
+        return copyAddressList(h.h_addr_list, out);
     }
 }
 

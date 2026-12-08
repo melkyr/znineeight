@@ -1,0 +1,14 @@
+loopback-only null ok
+link-local-only null ok
+zero null ok
+10.x ok
+172.16-31.x ok
+192.168.x ok
+multiple adapters ok
+dns order ok
+override ok
+lan candidates invariants ok
+lan address override ok
+lan address auto ok
+local addresses invariants ok
+lan ok
