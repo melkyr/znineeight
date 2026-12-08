@@ -3,9 +3,9 @@
 Tracks only **open** compiler defects found while building the example programs.
 Fixed defects and closed investigations were removed at Phase 2.5 Task 6
 (2026-10-29); their history lives in git and the SDD reports. IDs are stable —
-deleted numbers are not reused. Next free slot: **D37**.
+deleted numbers are not reused. Next free slot: **D38**.
 
-Open: **D16, D19, D20, D21, D29, D30, D32, D33, D34, D35, D36**.
+Open: **D16, D19, D20, D21, D29, D30, D32, D33, D34, D35, D36, D37**.
 
 Closed at the 2026-12-03 compiler critical-defect fixes closeout (IDs preserved,
 not renumbered, sections kept below for history): **D17, D18, D22, D23, D24,
@@ -1536,3 +1536,37 @@ performance is not established.
 §2a/§2b; source sites `examples/z98/z98view/main.zig:406-414` and
 `examples/z98/z98wall/main.zig:212-215,260-271`; seed v166. D34/D35 are distinct
 lowering defects.
+
+## D37 — Cross-module function-local name collision in an array index expression
+
+**Status:** OPEN (2026-12-08, seed v166; no compiler fix authorized).
+
+**Symptom.** The full gate fixture
+`repro/mi_matrix/stdlib_pathfind_plus_xmod/main.zig` fails at
+`sf/src/std_net.zig:899` on `out[count] = all[i];` with
+`error[3062]: index 61 outside array of length 8` during `--dump-c89`. The same
+compiler and tree with the base `std_net.zig` (before the Task 5 LAN addition)
+passes. Calling `lanCandidates` directly from a small program passes, and
+renaming its local `count` makes the failing fixture pass.
+
+**Root cause.** Identifier resolution binds the `count` local inside
+`std_net.lanCandidates` to a same-spelled `count` from another module/scope in
+the program (the fixture imports `std` and `std_pathfind`). There is no
+`@intCast` and no imported public const involved, so this is **not** D33; it is
+recorded as a distinct cross-module/local collision (related class to D32/D33).
+
+**Impact.** Adding a new function with a generic local name can break unrelated
+fixtures at emit time even when the new function's own focused fixture passes.
+
+**Workaround.** Unique-prefix all identifiers inside `lanCandidates` and keep
+`stdlib_pathfind_plus_xmod` in the gate. Renaming `count` alone was proven
+sufficient, but unique prefixes reduce recurrence.
+
+**Possible fix (not authorized).** Bind function parameters/locals before any
+other-module symbol fallback for index/expression name resolution; add a
+cross-module same-named-local regression to the compiler battery.
+
+**References.**
+`.superpowers/sdd/2026-12-07-z98-p5-m4a-refinements-resident-plan/task-6-report.md`;
+`.superpowers/sdd/2026-12-07-z98-p5-m4a-refinements-resident-plan/task-5-report.md`;
+D32/D33; seed v166.
