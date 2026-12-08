@@ -12,9 +12,9 @@
 420-17 half 9x9 max 2 mean_x100 44
 420-17 quarter 5x5 max 2 mean_x100 80
 420-17 eighth 3x3 max 2 mean_x100 133
-420-16-rst half 8x8 max 0 mean_x100 0
-420-16-rst quarter 4x4 max 0 mean_x100 0
-420-16-rst eighth 2x2 max 0 mean_x100 0
+420-32-rst half 16x16 max 0 mean_x100 0
+420-32-rst quarter 8x8 max 0 mean_x100 0
+420-32-rst eighth 4x4 max 0 mean_x100 0
 big dims 4000x3000
 big quarter 1000x750 p0 808080ff
 big quarter cap TooLarge

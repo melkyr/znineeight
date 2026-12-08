@@ -46,6 +46,16 @@ fn ceilDiv(n: i32, d: i32) i32 {
     return @intCast(i32, (@intCast(i64, n) + @intCast(i64, d) - 1) / @intCast(i64, d));
 }
 
+fn hasRestart(src: []const u8) bool {
+    var i: usize = 0;
+    while (i + 1 < src.len) : (i += 1) {
+        if (src[i] == 0xFF and src[i + 1] >= 0xD0 and src[i + 1] <= 0xD7) {
+            return true;
+        }
+    }
+    return false;
+}
+
 fn errorName(e: jpeg.JpegError) []const u8 {
     if (e == error.BadHeader) {
         var v: []const u8 = "BadHeader";
@@ -541,13 +551,14 @@ pub fn main() void {
         checkScale("420-17 eighth", src, 3, 3, .eighth, 20);
     }
 
-    // 16x16 4:2:0 with DRI=2 restart markers.
+    // 32x32 4:2:0 (four MCUs) with DRI=1: three real RST markers between MCUs.
     {
-        const n = build420(g_src[0..], 16, 16, 2);
+        const n = build420(g_src[0..], 32, 32, 1);
         const src = g_src[0..n];
-        checkScale("420-16-rst half", src, 8, 8, .half, 8);
-        checkScale("420-16-rst quarter", src, 4, 4, .quarter, 12);
-        checkScale("420-16-rst eighth", src, 2, 2, .eighth, 20);
+        ck(hasRestart(src), "420-32-rst has RST");
+        checkScale("420-32-rst half", src, 16, 16, .half, 8);
+        checkScale("420-32-rst quarter", src, 8, 8, .quarter, 12);
+        checkScale("420-32-rst eighth", src, 4, 4, .eighth, 20);
     }
 
     // 4000x3000 grayscale: dimensions without a full decode, and a 1/4

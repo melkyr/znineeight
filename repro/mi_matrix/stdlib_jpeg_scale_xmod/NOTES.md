@@ -26,7 +26,10 @@ followed by `std_image.boxDownscale`.
 - `420-16` family: 16x16 4:2:0 YCbCr, neutral chroma, same four scales.
 - `444-17` / `420-17` families: 17x17 sources; `half`/`quarter`/`eighth` assert
   `w == ceil(17 / scale)` and `h == ceil(17 / scale)` (9x9, 5x5, 3x3).
-- `420-16-rst` family: 16x16 4:2:0 with `DRI=2` restart markers, three scales.
+- `420-32-rst` family: 32x32 4:2:0 (four MCUs) with `DRI=1`, which emits
+  three real `RST0`/`RST1`/`RST2` markers between MCUs; the fixture asserts the
+  source contains an RST marker before checking the `half`/`quarter`/`eighth`
+  scales.
 - Every scaled case asserts `alpha == 255`, exact ceil dimensions, and the
   pinned tolerance table against full decode + `boxDownscale`:
   scale 1/2 max channel delta 8, 1/4 max 12, 1/8 max 20, mean delta <= 3.
