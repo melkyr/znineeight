@@ -25,8 +25,7 @@ pub extern "stdcall" fn SystemParametersInfoA(uiAction: u32, uiParam: u32, pvPar
 
 // Reg*, ShellExecuteA, and the clipboard family come from the shared
 // std_win32_shell owner. <shellapi.h> stays here only for the real
-// ShellExecuteA prototype; std_shell imports this PAL inside @isWindows()
-// branches, so Linux fixtures that import std_shell do not emit it.
+// ShellExecuteA prototype.
 
 const PATH_BUF: usize = 4096;
 const RUN_KEY: []const u8 = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -68,158 +67,126 @@ fn cstr(s: []const u8, out: []u8) bool {
 
 pub fn modulePath(out: []u8) ?[]u8 {
     if (out.len == 0) return null;
-    if (@isWindows()) {
-        const n = GetModuleFileNameA(0, out.ptr, @intCast(u32, out.len));
-        if (n == 0) return null;
-        if (@intCast(usize, n) >= out.len) return null;
-        return out[0..@intCast(usize, n)];
-    } else {
-        return null;
-    }
+    const n = GetModuleFileNameA(0, out.ptr, @intCast(u32, out.len));
+    if (n == 0) return null;
+    if (@intCast(usize, n) >= out.len) return null;
+    return out[0..@intCast(usize, n)];
 }
 
 pub fn createDirectory(path: []const u8) bool {
-    if (@isWindows()) {
-        var b: [PATH_BUF]u8 = undefined;
-        if (!cstr(path, b[0..])) return false;
-        return CreateDirectoryA(@ptrCast([*]const u8, &b[0]), nullVoid()) != 0;
-    } else {
-        return false;
-    }
+    var b: [PATH_BUF]u8 = undefined;
+    if (!cstr(path, b[0..])) return false;
+    return CreateDirectoryA(@ptrCast([*]const u8, &b[0]), nullVoid()) != 0;
 }
 
 pub fn runKeySet(name: []const u8, cmd: []const u8) bool {
-    if (@isWindows()) {
-        var sub: [PATH_BUF]u8 = undefined;
-        var nb: [PATH_BUF]u8 = undefined;
-        var cb: [PATH_BUF]u8 = undefined;
-        if (!cstr(RUN_KEY, sub[0..])) return false;
-        if (!cstr(name, nb[0..])) return false;
-        if (!cstr(cmd, cb[0..])) return false;
+    var sub: [PATH_BUF]u8 = undefined;
+    var nb: [PATH_BUF]u8 = undefined;
+    var cb: [PATH_BUF]u8 = undefined;
+    if (!cstr(RUN_KEY, sub[0..])) return false;
+    if (!cstr(name, nb[0..])) return false;
+    if (!cstr(cmd, cb[0..])) return false;
 
-        var hkey: *void = nullVoid();
-        var disp: u32 = 0;
-        const rc = win32_shell.RegCreateKeyExA(hkeyCurrentUser(), @ptrCast([*]const u8, &sub[0]), 0, nullVoid(), 0, KEY_SET_VALUE, nullVoid(), @ptrCast(*void, &hkey), &disp);
-        if (rc != 0) return false;
-        const rc2 = win32_shell.RegSetValueExA(hkey, @ptrCast([*]const u8, &nb[0]), 0, REG_SZ, @ptrCast([*]const u8, &cb[0]), @intCast(u32, cmd.len + 1));
-        _ = win32_shell.RegCloseKey(hkey);
-        return rc2 == 0;
-    } else {
-        return false;
-    }
+    var hkey: *void = nullVoid();
+    var disp: u32 = 0;
+    const rc = win32_shell.RegCreateKeyExA(hkeyCurrentUser(), @ptrCast([*]const u8, &sub[0]), 0, nullVoid(), 0, KEY_SET_VALUE, nullVoid(), @ptrCast(*void, &hkey), &disp);
+    if (rc != 0) return false;
+    const rc2 = win32_shell.RegSetValueExA(hkey, @ptrCast([*]const u8, &nb[0]), 0, REG_SZ, @ptrCast([*]const u8, &cb[0]), @intCast(u32, cmd.len + 1));
+    _ = win32_shell.RegCloseKey(hkey);
+    return rc2 == 0;
 }
 
 pub fn runKeyRemove(name: []const u8) bool {
-    if (@isWindows()) {
-        var sub: [PATH_BUF]u8 = undefined;
-        var nb: [PATH_BUF]u8 = undefined;
-        if (!cstr(RUN_KEY, sub[0..])) return false;
-        if (!cstr(name, nb[0..])) return false;
+    var sub: [PATH_BUF]u8 = undefined;
+    var nb: [PATH_BUF]u8 = undefined;
+    if (!cstr(RUN_KEY, sub[0..])) return false;
+    if (!cstr(name, nb[0..])) return false;
 
-        var hkey: *void = nullVoid();
-        const rc = win32_shell.RegOpenKeyExA(hkeyCurrentUser(), @ptrCast([*]const u8, &sub[0]), 0, KEY_SET_VALUE, @ptrCast(*void, &hkey));
-        if (rc != 0) {
-            if (rc == ERROR_FILE_NOT_FOUND) return true;
-            return false;
-        }
-        const rc2 = win32_shell.RegDeleteValueA(hkey, @ptrCast([*]const u8, &nb[0]));
-        _ = win32_shell.RegCloseKey(hkey);
-        if (rc2 == 0) return true;
-        if (rc2 == ERROR_FILE_NOT_FOUND) return true;
-        return false;
-    } else {
+    var hkey: *void = nullVoid();
+    const rc = win32_shell.RegOpenKeyExA(hkeyCurrentUser(), @ptrCast([*]const u8, &sub[0]), 0, KEY_SET_VALUE, @ptrCast(*void, &hkey));
+    if (rc != 0) {
+        if (rc == ERROR_FILE_NOT_FOUND) return true;
         return false;
     }
+    const rc2 = win32_shell.RegDeleteValueA(hkey, @ptrCast([*]const u8, &nb[0]));
+    _ = win32_shell.RegCloseKey(hkey);
+    if (rc2 == 0) return true;
+    if (rc2 == ERROR_FILE_NOT_FOUND) return true;
+    return false;
 }
 
 fn setRegSzZero(hkey: *void, name: []const u8) i32 {
-    if (@isWindows()) {
-        var nb: [64]u8 = undefined;
-        if (!cstr(name, nb[0..])) return 1;
-        var zero: [2]u8 = undefined;
-        zero[0] = '0';
-        zero[1] = 0;
-        return win32_shell.RegSetValueExA(hkey, @ptrCast([*]const u8, &nb[0]), 0, REG_SZ, @ptrCast([*]const u8, &zero[0]), 2);
-    } else {
-        return 1;
-    }
+    var nb: [64]u8 = undefined;
+    if (!cstr(name, nb[0..])) return 1;
+    var zero: [2]u8 = undefined;
+    zero[0] = '0';
+    zero[1] = 0;
+    return win32_shell.RegSetValueExA(hkey, @ptrCast([*]const u8, &nb[0]), 0, REG_SZ, @ptrCast([*]const u8, &zero[0]), 2);
 }
 
 // Write the centered/untiled desktop style first, then apply the image, so a
 // screen-sized BMP shows at native size (spec §7.11).
 pub fn setWallpaper(path: []const u8) bool {
-    if (@isWindows()) {
-        var pb: [PATH_BUF]u8 = undefined;
-        var sub: [PATH_BUF]u8 = undefined;
-        if (!cstr(path, pb[0..])) return false;
-        if (!cstr(DESKTOP_KEY, sub[0..])) return false;
+    var pb: [PATH_BUF]u8 = undefined;
+    var sub: [PATH_BUF]u8 = undefined;
+    if (!cstr(path, pb[0..])) return false;
+    if (!cstr(DESKTOP_KEY, sub[0..])) return false;
 
-        var hkey: *void = nullVoid();
-        var disp: u32 = 0;
-        const rc = win32_shell.RegCreateKeyExA(hkeyCurrentUser(), @ptrCast([*]const u8, &sub[0]), 0, nullVoid(), 0, KEY_SET_VALUE, nullVoid(), @ptrCast(*void, &hkey), &disp);
-        if (rc != 0) return false;
+    var hkey: *void = nullVoid();
+    var disp: u32 = 0;
+    const rc = win32_shell.RegCreateKeyExA(hkeyCurrentUser(), @ptrCast([*]const u8, &sub[0]), 0, nullVoid(), 0, KEY_SET_VALUE, nullVoid(), @ptrCast(*void, &hkey), &disp);
+    if (rc != 0) return false;
 
-        const tile_rc = setRegSzZero(hkey, "TileWallpaper");
-        const style_rc = setRegSzZero(hkey, "WallpaperStyle");
-        _ = win32_shell.RegCloseKey(hkey);
-        if (tile_rc != 0 or style_rc != 0) return false;
+    const tile_rc = setRegSzZero(hkey, "TileWallpaper");
+    const style_rc = setRegSzZero(hkey, "WallpaperStyle");
+    _ = win32_shell.RegCloseKey(hkey);
+    if (tile_rc != 0 or style_rc != 0) return false;
 
-        const spi = SystemParametersInfoA(SPI_SETDESKWALLPAPER, 0, @ptrCast(*void, &pb[0]), SPIF_UPDATEINIFILE | SPIF_SENDWININICHANGE);
-        return spi != 0;
-    } else {
-        return false;
-    }
+    const spi = SystemParametersInfoA(SPI_SETDESKWALLPAPER, 0, @ptrCast(*void, &pb[0]), SPIF_UPDATEINIFILE | SPIF_SENDWININICHANGE);
+    return spi != 0;
 }
 
 pub fn clipboardSetText(s: []const u8) bool {
-    if (@isWindows()) {
-        if (win32_shell.OpenClipboard(nullVoid()) == 0) return false;
-        _ = win32_shell.EmptyClipboard();
+    if (win32_shell.OpenClipboard(nullVoid()) == 0) return false;
+    _ = win32_shell.EmptyClipboard();
 
-        const n: u32 = @intCast(u32, s.len + 1);
-        const mem = win32_shell.GlobalAlloc(GMEM_MOVEABLE, n);
-        if (isNull(mem)) {
-            _ = win32_shell.CloseClipboard();
-            return false;
-        }
-        const dst = win32_shell.GlobalLock(mem);
-        if (isNull(dst)) {
-            _ = win32_shell.GlobalFree(mem);
-            _ = win32_shell.CloseClipboard();
-            return false;
-        }
-        const dp: [*]u8 = @ptrCast([*]u8, dst);
-        var i: usize = 0;
-        while (i < s.len) : (i += 1) dp[i] = s[i];
-        dp[s.len] = 0;
-        _ = win32_shell.GlobalUnlock(mem);
-
-        const owned = win32_shell.SetClipboardData(CF_TEXT, mem);
-        if (isNull(owned)) {
-            _ = win32_shell.GlobalFree(mem);
-            _ = win32_shell.CloseClipboard();
-            return false;
-        }
+    const n: u32 = @intCast(u32, s.len + 1);
+    const mem = win32_shell.GlobalAlloc(GMEM_MOVEABLE, n);
+    if (isNull(mem)) {
         _ = win32_shell.CloseClipboard();
-        return true;
-    } else {
         return false;
     }
+    const dst = win32_shell.GlobalLock(mem);
+    if (isNull(dst)) {
+        _ = win32_shell.GlobalFree(mem);
+        _ = win32_shell.CloseClipboard();
+        return false;
+    }
+    const dp: [*]u8 = @ptrCast([*]u8, dst);
+    var i: usize = 0;
+    while (i < s.len) : (i += 1) dp[i] = s[i];
+    dp[s.len] = 0;
+    _ = win32_shell.GlobalUnlock(mem);
+
+    const owned = win32_shell.SetClipboardData(CF_TEXT, mem);
+    if (isNull(owned)) {
+        _ = win32_shell.GlobalFree(mem);
+        _ = win32_shell.CloseClipboard();
+        return false;
+    }
+    _ = win32_shell.CloseClipboard();
+    return true;
 }
 
 pub fn shellOpen(path: []const u8) bool {
-    if (@isWindows()) {
-        var pb: [PATH_BUF]u8 = undefined;
-        if (!cstr(path, pb[0..])) return false;
-        var op: [5]u8 = undefined;
-        op[0] = 'o';
-        op[1] = 'p';
-        op[2] = 'e';
-        op[3] = 'n';
-        op[4] = 0;
-        const rc = win32_shell.ShellExecuteA(nullVoid(), @ptrCast([*]const u8, &op[0]), @ptrCast([*]const u8, &pb[0]), nullBytes(), nullBytes(), SW_SHOWNORMAL);
-        return @ptrToInt(rc) > 32;
-    } else {
-        return false;
-    }
+    var pb: [PATH_BUF]u8 = undefined;
+    if (!cstr(path, pb[0..])) return false;
+    var op: [5]u8 = undefined;
+    op[0] = 'o';
+    op[1] = 'p';
+    op[2] = 'e';
+    op[3] = 'n';
+    op[4] = 0;
+    const rc = win32_shell.ShellExecuteA(nullVoid(), @ptrCast([*]const u8, &op[0]), @ptrCast([*]const u8, &pb[0]), nullBytes(), nullBytes(), SW_SHOWNORMAL);
+    return @ptrToInt(rc) > 32;
 }

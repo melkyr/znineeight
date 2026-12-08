@@ -1,8 +1,9 @@
 // win_m4a_lan_xmod — Windows/Wine evidence for the Task 5 LAN selection API.
 //
 // Calls the real Winsock 1.1 path: std_net.init (WSAStartup 1.1),
-// std_net.localAddresses (gethostname + gethostbyname), std_shell.lanCandidates,
-// std_shell.selectLanAddress (synthetic arrays), and std_shell.lanAddress.
+// std_net.localAddresses (gethostname + gethostbyname),
+// std_net.lanCandidates, std_net.selectLanAddress (synthetic arrays), and
+// std_net.lanAddress.
 // Assertions are invariant-based because Wine's adapter set is not fixed:
 // enumeration writes at most 8 entries, candidates are RFC1918 only and never
 // loopback/link-local/0.0.0.0, an explicit override always wins, and the
@@ -13,7 +14,6 @@
 
 const std = @import("std");
 const net = @import("std_net.zig");
-const shell = @import("std_shell.zig");
 const io = @import("std_io.zig");
 const os = @import("std_os.zig");
 
@@ -69,7 +69,7 @@ pub fn main() void {
     }
 
     var cands: [8]net.IpAddr = undefined;
-    const nc = shell.lanCandidates(&cands);
+    const nc = net.lanCandidates(&cands);
     ck(nc <= 8, "candidate count bound");
     var ci: usize = 0;
     while (ci < nc) : (ci += 1) {
@@ -81,7 +81,7 @@ pub fn main() void {
 
     const ten = [1]net.IpAddr{mk(10, 1, 2, 3)};
     var sel_out: [16]u8 = undefined;
-    const sel = shell.selectLanAddress(ten[0..], "", sel_out[0..]);
+    const sel = net.selectLanAddress(ten[0..], "", sel_out[0..]);
     if (sel) |g| {
         ck(eql(g, "10.1.2.3"), "synthetic selection");
     } else {
@@ -90,10 +90,10 @@ pub fn main() void {
 
     const loop_only = [1]net.IpAddr{mk(127, 0, 0, 1)};
     var null_out: [16]u8 = undefined;
-    ck(shell.selectLanAddress(loop_only[0..], "", null_out[0..]) == null, "loopback-only not null");
+    ck(net.selectLanAddress(loop_only[0..], "", null_out[0..]) == null, "loopback-only not null");
 
     var ov_out: [16]u8 = undefined;
-    const ov = shell.lanAddress(ov_out[0..], "192.168.50.7");
+    const ov = net.lanAddress(ov_out[0..], "192.168.50.7");
     if (ov) |g| {
         ck(eql(g, "192.168.50.7"), "override text");
     } else {
@@ -101,7 +101,7 @@ pub fn main() void {
     }
 
     var auto_out: [16]u8 = undefined;
-    const auto = shell.lanAddress(auto_out[0..], "");
+    const auto = net.lanAddress(auto_out[0..], "");
     if (auto) |g| {
         ck(nc > 0, "auto without candidates");
         var matched = false;

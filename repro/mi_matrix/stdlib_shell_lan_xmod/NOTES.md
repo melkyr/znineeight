@@ -5,9 +5,12 @@ GREEN fixture for the Task 5 LAN address selection API:
 - `std_net.localAddresses(out: *[8]std_net.IpAddr) usize` — reuses the existing
   Winsock 1.1 `gethostname`/`gethostbyname` bindings (libc on Linux); no
   `WSAIoctl`, `WS2_32.DLL`, or `IPHLPAPI.DLL` and no duplicate externs.
-- `std_shell.lanCandidates(out: *[8]std_net.IpAddr) usize`
-- `std_shell.selectLanAddress(addrs: []const std_net.IpAddr, override_ip: []const u8, out: []u8) ?[]const u8`
-- `std_shell.lanAddress(out: []u8, override_ip: []const u8) ?[]const u8`
+- `std_net.lanCandidates(out: *[8]std_net.IpAddr) usize`
+- `std_net.selectLanAddress(addrs: []const std_net.IpAddr, override_ip: []const u8, out: []u8) ?[]const u8`
+- `std_net.lanAddress(out: []u8, override_ip: []const u8) ?[]const u8`
+
+The LAN API lives in `std_net` (operator ruling), so this fixture imports only
+`std_net`; `std_shell` is untouched.
 
 The pure selector uses synthetic `IpAddr` arrays, so the golden is
 host-independent. `lanCandidates`/`localAddresses` are asserted for invariants

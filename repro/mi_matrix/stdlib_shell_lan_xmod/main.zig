@@ -1,4 +1,4 @@
-// stdlib_shell_lan_xmod — pure std_shell LAN address selection GREEN fixture.
+// stdlib_shell_lan_xmod — pure std_net LAN address selection GREEN fixture.
 //
 // Covers RFC1918 10/8, 172.16/12, 192.168/16, loopback-only, link-local,
 // 0.0.0.0, multiple adapters, DNS-order variation, an explicit INI override,
@@ -9,7 +9,6 @@
 
 const std = @import("std");
 const net = @import("std_net.zig");
-const shell = @import("std_shell.zig");
 const io = @import("std_io.zig");
 
 fn ck(cond: bool, what: []const u8) void {
@@ -50,14 +49,14 @@ fn eql(a: []const u8, b: []const u8) bool {
 
 fn expectAddr(addrs: []const net.IpAddr, override_ip: []const u8, want: []const u8) bool {
     var out: [16]u8 = undefined;
-    const got = shell.selectLanAddress(addrs, override_ip, out[0..]);
+    const got = net.selectLanAddress(addrs, override_ip, out[0..]);
     if (got) |g| return eql(g, want);
     return false;
 }
 
 fn expectNull(addrs: []const net.IpAddr, override_ip: []const u8) bool {
     var out: [16]u8 = undefined;
-    return shell.selectLanAddress(addrs, override_ip, out[0..]) == null;
+    return net.selectLanAddress(addrs, override_ip, out[0..]) == null;
 }
 
 pub fn main() void {
@@ -113,7 +112,7 @@ pub fn main() void {
     io.write("override ok\n");
 
     var cands: [8]net.IpAddr = undefined;
-    const nc = shell.lanCandidates(&cands);
+    const nc = net.lanCandidates(&cands);
     ck(nc <= 8, "candidate count bound");
     var ci: usize = 0;
     while (ci < nc) : (ci += 1) {
@@ -125,7 +124,7 @@ pub fn main() void {
     io.write("lan candidates invariants ok\n");
 
     var addr_out: [16]u8 = undefined;
-    const ov = shell.lanAddress(addr_out[0..], "192.168.50.7");
+    const ov = net.lanAddress(addr_out[0..], "192.168.50.7");
     if (ov) |g| {
         ck(eql(g, "192.168.50.7"), "lanAddress override text");
     } else {
@@ -134,7 +133,7 @@ pub fn main() void {
     io.write("lan address override ok\n");
 
     var addr_out2: [16]u8 = undefined;
-    const auto = shell.lanAddress(addr_out2[0..], "");
+    const auto = net.lanAddress(addr_out2[0..], "");
     if (auto) |g| {
         ck(nc > 0, "lanAddress auto without candidates");
         var matched = false;

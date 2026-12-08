@@ -809,6 +809,124 @@ pub fn localAddresses(out: *[8]IpAddr) usize {
     }
 }
 
+// --- LAN address selection (P5-M4A Task 5) ----------------------------------
+//
+// Private RFC1918 addresses only: 10/8, 172.16/12, 192.168/16. Loopback
+// (127/8), link-local (169.254/16), and 0.0.0.0 are never returned. When
+// several candidates exist, callers read lanCandidates to show a picker; an
+// explicit override (INI lan_ip=) wins whenever it is a usable private address,
+// otherwise selection falls back to the first enumerated candidate.
+
+fn addrIsLoopback(a: IpAddr) bool {
+    return a.a == @intCast(u8, 127);
+}
+
+fn addrIsLinkLocal(a: IpAddr) bool {
+    return a.a == @intCast(u8, 169) and a.b == @intCast(u8, 254);
+}
+
+fn addrIsZero(a: IpAddr) bool {
+    return a.a == @intCast(u8, 0) and a.b == @intCast(u8, 0) and a.c == @intCast(u8, 0) and a.d == @intCast(u8, 0);
+}
+
+fn addrIsPrivate(a: IpAddr) bool {
+    if (a.a == @intCast(u8, 10)) return true;
+    if (a.a == @intCast(u8, 172) and a.b >= @intCast(u8, 16) and a.b <= @intCast(u8, 31)) return true;
+    if (a.a == @intCast(u8, 192) and a.b == @intCast(u8, 168)) return true;
+    return false;
+}
+
+fn addrIsUsable(a: IpAddr) bool {
+    if (addrIsLoopback(a) or addrIsLinkLocal(a) or addrIsZero(a)) return false;
+    return addrIsPrivate(a);
+}
+
+fn sameIp(a: IpAddr, b: IpAddr) bool {
+    return a.a == b.a and a.b == b.b and a.c == b.c and a.d == b.d;
+}
+
+fn parseOctet(s: []const u8, pos: *usize, ok: *bool) u8 {
+    var v: u32 = @intCast(u32, 0);
+    var n: usize = 0;
+    while (pos.* < s.len and s[pos.*] >= '0' and s[pos.*] <= '9') {
+        v = v * @intCast(u32, 10) + @intCast(u32, s[pos.*] - '0');
+        pos.* += 1;
+        n += 1;
+        if (n > 3) {
+            ok.* = false;
+            return 0;
+        }
+    }
+    if (n == 0 or v > @intCast(u32, 255)) {
+        ok.* = false;
+        return 0;
+    }
+    return @intCast(u8, v);
+}
+
+fn parseIpv4(s: []const u8) ?IpAddr {
+    var pos: usize = 0;
+    var ok = true;
+    const a = parseOctet(s, &pos, &ok);
+    if (!ok or pos >= s.len or s[pos] != '.') return null;
+    pos += 1;
+    const b = parseOctet(s, &pos, &ok);
+    if (!ok or pos >= s.len or s[pos] != '.') return null;
+    pos += 1;
+    const c = parseOctet(s, &pos, &ok);
+    if (!ok or pos >= s.len or s[pos] != '.') return null;
+    pos += 1;
+    const d = parseOctet(s, &pos, &ok);
+    if (!ok or pos != s.len) return null;
+    return IpAddr{ .a = a, .b = b, .c = c, .d = d };
+}
+
+// Filter localAddresses down to the picker's RFC1918 candidates, dropping
+// duplicates. Returns the count written (at most 8).
+pub fn lanCandidates(out: *[8]IpAddr) usize {
+    var all: [8]IpAddr = undefined;
+    const n = localAddresses(&all);
+    var count: usize = 0;
+    var i: usize = 0;
+    while (i < n) : (i += 1) {
+        if (!addrIsUsable(all[i])) continue;
+        var dup = false;
+        var j: usize = 0;
+        while (j < count) : (j += 1) {
+            if (sameIp(out[j], all[i])) dup = true;
+        }
+        if (!dup and count < out.len) {
+            out[count] = all[i];
+            count += 1;
+        }
+    }
+    return count;
+}
+
+// Select a LAN address: a usable explicit override wins, otherwise the first
+// usable private address in the supplied list. Returns null only when neither
+// exists; the text is written into `out`.
+pub fn selectLanAddress(addrs: []const IpAddr, override_ip: []const u8, out: []u8) ?[]const u8 {
+    if (out.len == 0) return null;
+    if (override_ip.len != 0) {
+        if (parseIpv4(override_ip)) |ip| {
+            if (addrIsUsable(ip)) return formatIp(out, ip);
+        }
+    }
+    var i: usize = 0;
+    while (i < addrs.len) : (i += 1) {
+        if (addrIsUsable(addrs[i])) return formatIp(out, addrs[i]);
+    }
+    return null;
+}
+
+// Enumerate and select in one call: the app-facing entry point.
+pub fn lanAddress(out: []u8, override_ip: []const u8) ?[]const u8 {
+    var cands: [8]IpAddr = undefined;
+    const n = lanCandidates(&cands);
+    return selectLanAddress(cands[0..n], override_ip, out);
+}
+
 pub fn tcpSocket() NetError!Socket {
     const s = socket(@intCast(i32, 2), @intCast(i32, 1), @intCast(i32, 6));
     if (s < 0) return mapErr(lastErr());

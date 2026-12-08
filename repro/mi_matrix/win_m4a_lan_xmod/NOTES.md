@@ -4,11 +4,11 @@ Purpose: Windows/Wine evidence for the Task 5 LAN address selection:
 
 - `std_net.localAddresses` over the existing Winsock 1.1 `gethostname` /
   `gethostbyname` bindings (`WSAStartup(1,1)` via `std_net.init`).
-- `std_shell.lanCandidates`, `std_shell.selectLanAddress`,
-  `std_shell.lanAddress`.
+- `std_net.lanCandidates`, `std_net.selectLanAddress`,
+  `std_net.lanAddress`.
 - No `WSAIoctl`, `WS2_32.DLL`, or `IPHLPAPI.DLL`; no new DLL is added. The
-  cross link adds only the already-authorized `-lwsock32` (plus the shell OS
-  libs that `std_shell_pal` already needs).
+  cross link adds only the already-authorized `-lwsock32`; this fixture does
+  not import `std_shell`, so it needs no shell OS libs.
 
 Assertions are invariant-based because Wine's adapter set is not fixed:
 `localAddresses` writes at most 8 entries and never `0.0.0.0`; `lanCandidates`
@@ -23,7 +23,7 @@ Command:
 
 ```sh
 ROOT="$PWD" DUMP_TARGET=-osw \
-  EXTRA_LIBS="-lwsock32 -luser32 -lshell32 -ladvapi32" \
+  EXTRA_LIBS="-lwsock32" \
   bash scripts/win32_cross/cross_nocrt.sh /tmp/p5m4a_work/zig1_5_clean \
   repro/mi_matrix/win_m4a_lan_xmod/main.zig \
   /tmp/p5m4a_lan_win /tmp/p5m4a_lan_win/prog.exe
