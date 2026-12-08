@@ -905,6 +905,7 @@ fn persistLanIp(ip: []const u8) bool {
     var at: usize = 0;
     var wrote = false;
     var in_res = false;
+    var saw_res = false;
     var pos: usize = 0;
     while (pos < body.len) {
         var end = pos;
@@ -913,20 +914,23 @@ fn persistLanIp(ip: []const u8) bool {
         if (line.len > 0 and line[line.len - 1] == '\r') line = line[0 .. line.len - 1];
         const t = std.str.trim(line);
         if (t.len > 0 and t[0] == '[') {
-            const close = std.str.findChar(t, ']');
-            if (close) |c| {
-                in_res = eq(std.str.trim(t[1..c]), "resident");
-            } else {
-                in_res = false;
-            }
-            if (!appendStr(out, &at, line)) return false;
-            if (!appendByte(out, &at, '\n')) return false;
+            // Insert at the end of the current [resident] section only when no
+            // lan_ip line was replaced, before writing the next section header.
             if (in_res and !wrote) {
                 if (!appendStr(out, &at, "lan_ip=")) return false;
                 if (!appendStr(out, &at, ip)) return false;
                 if (!appendByte(out, &at, '\n')) return false;
                 wrote = true;
             }
+            const close = std.str.findChar(t, ']');
+            if (close) |c| {
+                in_res = eq(std.str.trim(t[1..c]), "resident");
+            } else {
+                in_res = false;
+            }
+            if (in_res) saw_res = true;
+            if (!appendStr(out, &at, line)) return false;
+            if (!appendByte(out, &at, '\n')) return false;
         } else {
             var keep = true;
             if (in_res) {
@@ -947,7 +951,15 @@ fn persistLanIp(ip: []const u8) bool {
         }
         pos = end + 1;
     }
-    if (!wrote) {
+    // [resident] is the final section (or the file has no trailing section):
+    // append lan_ip at its end only if no line was replaced.
+    if (in_res and !wrote) {
+        if (!appendStr(out, &at, "lan_ip=")) return false;
+        if (!appendStr(out, &at, ip)) return false;
+        if (!appendByte(out, &at, '\n')) return false;
+        wrote = true;
+    }
+    if (!wrote and !saw_res) {
         if (at > 0 and out[at - 1] != '\n') {
             if (!appendByte(out, &at, '\n')) return false;
         }
@@ -965,8 +977,11 @@ fn persistLanIp(ip: []const u8) bool {
 fn setLanIp(ip: []const u8) void {
     if (ip.len == 0 or ip.len > LAN_IP_BUF) return;
     g_lan_ip_len = copyTo(g_lan_ip_buf[0..], ip);
-    _ = persistLanIp(ip);
-    logLine("lan set");
+    if (persistLanIp(ip)) {
+        logLine("lan set");
+    } else {
+        logLine("lan persist failed");
+    }
 }
 
 fn initLanPicker(r: *resident.Resident) void {

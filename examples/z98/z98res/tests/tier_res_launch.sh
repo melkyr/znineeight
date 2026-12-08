@@ -250,6 +250,46 @@ int main(int argc, char **argv) {
         printf("qr missing\n");
         return 5;
     }
+    if (strcmp(argv[1], "wait-qr-gone") == 0) {
+        int tries = argc > 2 ? atoi(argv[2]) : 100;
+        for (i = 0; i < tries; i++) {
+            if (!FindWindowA(NULL, "z98res QR")) {
+                printf("qr gone\n");
+                return 0;
+            }
+            Sleep(50);
+        }
+        printf("qr still open\n");
+        return 5;
+    }
+    if (strcmp(argv[1], "qr-key") == 0) {
+        int tries = argc > 2 ? atoi(argv[2]) : 100;
+        for (i = 0; i < tries; i++) {
+            HWND q = FindWindowA(NULL, "z98res QR");
+            if (q) {
+                if (!PostMessageA(q, 0x0100, 0x1B, 0)) return 4;
+                printf("posted esc\n");
+                return 0;
+            }
+            Sleep(50);
+        }
+        printf("qr missing\n");
+        return 5;
+    }
+    if (strcmp(argv[1], "qr-click") == 0) {
+        int tries = argc > 2 ? atoi(argv[2]) : 100;
+        for (i = 0; i < tries; i++) {
+            HWND q = FindWindowA(NULL, "z98res QR");
+            if (q) {
+                if (!PostMessageA(q, 0x0201, 0, 0)) return 4;
+                printf("posted click\n");
+                return 0;
+            }
+            Sleep(50);
+        }
+        printf("qr missing\n");
+        return 5;
+    }
     return 2;
 }
 C
@@ -446,6 +486,30 @@ if run_probe wait-qr 120; then
 else
     fail_case "QR window not found by caption"
 fi
+if run_probe qr-key 120; then
+    :
+fi
+if run_probe wait-qr-gone 120; then
+    pass_case "QR window closed on real WM_KEYDOWN/VK_ESCAPE via pollQrWindow"
+else
+    fail_case "QR window did not close on Esc"
+fi
+if run_probe post-command 109; then
+    :
+fi
+if run_probe wait-qr 120; then
+    pass_case "QR window reopened for the click close check"
+else
+    fail_case "QR window did not reopen (see $res_log)"
+fi
+if run_probe qr-click 120; then
+    :
+fi
+if run_probe wait-qr-gone 120; then
+    pass_case "QR window closed on real WM_LBUTTONDOWN via pollQrWindow"
+else
+    fail_case "QR window did not close on left click"
+fi
 if [ ! -f "$drop_log" ]; then
     pass_case "no second drop listener / z98drop process started"
 else
@@ -550,11 +614,17 @@ if grep -Fq 'residentMenuLoad' "$SRC" && grep -Fq 'residentLaunch' "$SRC"; then
 else
     fail_case "main.zig: menu loader/launcher missing"
 fi
-if grep -Fq 'MsgWaitForMultipleObjectsEx' "$SRC" \
-    && grep -Fq 'PeekMessageA' "$SRC" \
-    && grep -Fq 'pollQrWindow' "$SRC" \
-    && ! grep -Fq 'gfxPxWaitEvent(' "$SRC"; then
-    pass_case "main.zig: PeekMessage/MsgWait loop polls QR before dispatch"
+LOOP_BLOCK="$(grep -A8 '^fn runMessageLoop' "$SRC" 2>/dev/null)"
+case "$LOOP_BLOCK" in
+    *"resident.pollQrWindow(r);"*"while (PeekMessageA"*) LOOP_ORDER=0 ;;
+    *) LOOP_ORDER=1 ;;
+esac
+if [ "$LOOP_ORDER" -eq 0 ] \
+    && grep -Fq 'MsgWaitForMultipleObjectsEx' "$SRC" \
+    && ! grep -Fq 'gfxPxWaitEvent(' "$SRC" \
+    && ! grep -Fq 'resident.run(' "$SRC" \
+    && ! grep -Fq 'GetMessageA(' "$SRC"; then
+    pass_case "main.zig: pollQrWindow before PeekMessage dispatch, no second pump"
 else
     fail_case "main.zig: loop restructure/poll ordering missing"
 fi
