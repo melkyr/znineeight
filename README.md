@@ -771,10 +771,11 @@ Runtime safety defaults to `-fsafe`. The compiler self-build passes `-ffast`, so
 - **Corpus gate**: the corpus universe is listed by `scripts/corpus/list_corpus_dirs.sh`
   (manifest `repro/mi_matrix/EXPECTED_FAIL.md`, v296) — run `zig1 --dump-c89` + gcc `-c` per dir,
   classified OK/FAIL/GREEN per the QUICK_REF classifier. No corpus total is asserted;
-  the current P5-M3 v166 classification is 1358 dirs = 1156 OK / 62 GREEN / 140 FAIL /
-  0 ICE / 0 CRASH (21 new M3 dirs: 16 OK, 5 Windows-only native FAILs; the
-  post-M2 v161 measurement was 1337 dirs = 1140 OK / 62 GREEN / 135 FAIL / 0 ICE /
-  0 CRASH).
+  the current P5-M4A v167 classification is 1366 dirs = 1162 OK / 62 GREEN / 142 FAIL /
+  0 ICE / 0 CRASH (8 new M4A dirs: 6 OK, 2 Windows-only native FAILs; the
+  P5-M3 v166 measurement was 1358 dirs = 1156 OK / 62 GREEN / 140 FAIL / 0 ICE /
+  0 CRASH, and the post-M2 v161 measurement was 1337 dirs = 1140 OK / 62 GREEN /
+  135 FAIL / 0 ICE / 0 CRASH).
 - **Example matrix**: 30 `examples/z98` programs, 30/30 dump/gcc/link.
 - **Golden fixtures**: 9/9 golden outputs.
 - **Upgraded-showcase gate**: `scripts/closeout/verify_upgraded.sh` (A1–B7) gates
@@ -892,20 +893,25 @@ complete programs that exercise the language-wins features and the PAL/networkin
 - **`z98shot`** — a no-CRT Win9x screen-capture tool (on-demand 24-bit BMP,
   `--delay`/`--cursor`, 8.3 `SHOT.BMP`/`SHOT~N.BMP` reservation).
 - **`z98drop`** — a no-CRT Win9x HTTP upload/download drop server (token URL,
-  4 connections, multipart upload to `C:\INBOX`, `/shots` outbox download).
-- **`z98res`** — the P5-M2 resident tray hub (clock/drop/shot tasks, URL/QR,
-  Start-with-Windows toggle, shutdown flush; operator checklist in
-  `examples/z98/z98res/WIN98.md`).
+  4 connections, multipart upload to `C:\INBOX`, `/shots` outbox download;
+  `--qr` opens a real resident QR window and falls back to a local BMP).
+- **`z98res`** — the resident tray hub (clock/drop/shot tasks, URL/QR,
+  Start-with-Windows toggle, shutdown flush; spawns no-arg `z98wall.exe --once`
+  at startup and every 6 hours; in-process drop QR and LAN picker; operator
+  checklist in `examples/z98/z98res/WIN98.md`).
 - **`z98view`** — a no-CRT Win9x image viewer (PNG/JPEG/GIF/uncompressed BMP/TGA/PNM
   through the shared `std_gfx_px` tier; `--fit`, `--save`, `--esc-test`; window
-  capped at 1600x1200). Real Win98 pixels are operator evidence only.
+  capped at 1600x1200; JPEG scaled IDCT / PNG row downscale to the target with
+  a 2,000,000-pixel output cap). Real Win98 pixels are operator evidence only.
 - **`z98wall`** — a no-CRT Win9x wallpaper composer/setter (FILL cover crop,
   deterministic date/credit watermark, exact screen-sized BMP,
   `SystemParametersInfoA` + `TileWallpaper=0`/`WallpaperStyle=0`; folder,
-  `COLLECT\MANIFEST.INI` collection, and HTTPS fetch modes plus `--resident`).
+  `COLLECT\MANIFEST.INI` collection, and HTTPS fetch modes; target-sized scaled
+  decode with the same 2,000,000-pixel cap and 24,000,000 B budget; `--resident`
+  self-test only).
 - **`z98zip`** — an optional no-CRT Win9x console ZIP list/extract tool
   (`std_zip` stored/deflate, CRC-32 verified, unsafe paths rejected); not
-  required for the M3 exit demo.
+  required for the M4A exit demo.
 - **`z9gb`** — a DMG (original Game Boy) and CGB (Game Boy Color) emulator, now at **P5
   (SM83 dynarec)**: CPU, MMU/timer/serial, scanline PPU, MBC1/MBC3(+RTC)/MBC5/MBC7,
   battery `.sav`/`.rtc` saves, DMG/CGB APU, CGB color palettes/attributes, VRAM/WRAM

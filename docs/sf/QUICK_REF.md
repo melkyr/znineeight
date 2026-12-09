@@ -931,22 +931,67 @@ imports were already present (`GetSystemMetrics`, `CreateDIBSection`, `GetDC`,
 already whitelisted for the GDI/gfx path). The z98wall wrappers link
 `-lwsock32` because HTTPS fetch pulls `std_net`; z98view and z98zip do not.
 
+### Build P5-M4A tools (z98view, z98wall, z98res, z98drop)
+
+v167 adds scaled JPEG/PNG decode, `std_resident` menu/launch modes plus a
+non-blocking QR window and caller-buffer DIB renderer, `std_os` spawn/wait
+bindings, and `std_net` LAN address selection (`std_shell` stays clean). The
+M4A apps stay no-CRT Windows-only non-matrix entries; the native matrix stays
+**30/30**. Focused tiers on seed v167:
+
+```bash
+ZIG=${ZIG:-<out_dir>/zig1_5_clean}
+ZIG=$ZIG OUT=/tmp/p5m4a_view sh examples/z98/z98view/tests/tier_view.sh
+ZIG=$ZIG OUT=/tmp/p5m4a_wall sh examples/z98/z98wall/tests/tier_wall.sh
+ZIG=$ZIG OUT=/tmp/p5m4a_wallc sh examples/z98/z98wall/tests/tier_wall_collection.sh
+ZIG=$ZIG OUT=/tmp/p5m4a_wallf sh examples/z98/z98wall/tests/tier_wall_fetch.sh
+ZIG=$ZIG OUT=/tmp/p5m4a_wallr sh examples/z98/z98wall/tests/tier_wall_resident.sh
+ZIG=$ZIG OUT=/tmp/p5m4a_res sh examples/z98/z98res/tests/tier_res.sh
+ZIG=$ZIG OUT=/tmp/p5m4a_resl sh examples/z98/z98res/tests/tier_res_launch.sh
+ZIG=$ZIG OUT=/tmp/p5m4a_drop sh examples/z98/z98drop/tests/tier_drop.sh
+
+bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m4a_view/z98view.exe 9x
+bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m4a_wall/z98wall.exe 9x
+bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m4a_res/z98res.exe 9x
+bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m4a_drop/z98drop.exe 9x
+# expected for each: IMPORT GATE PASS (9x)
+```
+
+The 9x whitelist adds exactly `WaitForSingleObject` and `GetExitCodeProcess`
+(already owned: `MsgWaitForMultipleObjectsEx`, `CreateProcessA`,
+`TerminateProcess`); no `WS2_32`/`WSAIoctl`/`IPHLPAPI` symbol is added.
+z98wall/z98res/z98drop link `-lwsock32` (fetch/drop/LAN); z98view and z98zip do
+not. All window/DIB apps link `-lgdi32`. The kit generator
+`scripts/win32_cross/prepare_p5_m4_kit.sh` emits z98view/z98wall/z98res/
+z98drop plus optional z98zip with source-only output and manifest wrappers.
+P5-M4 says `safe_checks` off in release, but `-ffast` is unbuildable (D36), so
+release also uses `-fsafe` until D36 is fixed; do not claim an off-in-release
+safe mode. The PngSuite host baseline remains **full-decode-only**
+(`std_png.decode`); `stdlib_png_downscale_xmod` is the scaled-path gate.
+Operator checklist: `lin_bin/cookbook.md`. Real Win98/hardware remains
+**PENDING**; Wine/Xvfb is evidence only.
+
 Native matrix (30 entries, `-ffast -o OUT` + `build_target.sh linux`; the
 Windows-only non-matrix entries are excluded: `demo gfx_demo qrtool undersanded
 z9dbg z9edit z98drop z98res z98shot z98view z98wall z98zip`) is **30/30 PASS**.
 Corpus with the v167 seed:
 
 ```bash
-ZIG=/tmp/p5m3_std/zig1_5_clean
-bash scripts/corpus/classify "$ZIG" /tmp/p5m3_corpus.txt
+ZIG=/tmp/p5m4a_work/zig1_5_clean
+bash scripts/corpus/classify "$ZIG" /tmp/p5m4a_corpus.txt
 ```
 
-Result: **1358 dirs = 1156 OK / 62 GREEN / 140 FAIL / 0 ICE / 0 CRASH**. The 21 new
-M3 dirs are 16 OK plus 5 Windows-only native FAILs (`win_m3_px_variable`,
+Result: **1366 dirs = 1162 OK / 62 GREEN / 142 FAIL / 0 ICE / 0 CRASH**. The 21
+new M3 dirs are 16 OK plus 5 Windows-only native FAILs (`win_m3_px_variable`,
 `win_m3_screen_metrics`, `win_m3_wallpaper`, `z98view`, `z98wall`);
-`z98zip` is OK. Operator checklist: `lin_bin/cookbook.md` (1024x768,
-resolution matrix, collection/offline cache, fetch, watermark, viewer, optional
-ZIP). Real Win98/hardware remains **PENDING**; Wine/Xvfb is evidence only.
+`z98zip` is OK. The 8 new M4A dirs are 6 OK (`stdlib_jpeg_scale_xmod`,
+`stdlib_png_downscale_xmod`, `stdlib_qr_dib_xmod`,
+`stdlib_resident_launch_xmod`, `stdlib_shell_lan_xmod`, `win_m4a_lan_xmod`)
+plus 2 Windows-only native FAILs (`win_m4a_qr_window_xmod`,
+`win_m4a_resident_launch_xmod`). Operator checklist: `lin_bin/cookbook.md`
+(1024x768, resolution matrix, collection/offline cache, fetch, watermark,
+viewer, resident hub, standalone drop QR, optional ZIP). Real Win98/hardware
+remains **PENDING**; Wine/Xvfb is evidence only.
 
 ## Run tests
 

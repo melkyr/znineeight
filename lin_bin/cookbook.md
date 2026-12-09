@@ -1,20 +1,20 @@
 # Win98 test cookbook
 
-This folder contains the P5-M3 app source kit only.
+This folder contains the P5-M4A app source kit only (seed v167).
 
 UnderSanded is not here. It was already tested and has been removed to keep
 this folder clean.
 
 ## What is in this folder
 
-- `p5_m3_kit/` — three apps: z98view, z98wall, z98zip (optional)
+- `p5m4_kit/` — z98view, z98wall, z98res, z98drop, and z98zip (optional)
 - `README.md` — short folder note
 
 There are no zip files and no prebuilt EXEs.
 
 ## Build once per DOS window
 
-1. Copy the whole `p5_m3_kit` folder to the Win98 machine, for example:
+1. Copy the whole `p5m4_kit` folder to the Win98 machine, for example:
    ```bat
    C:\P5KIT
    ```
@@ -29,11 +29,11 @@ There are no zip files and no prebuilt EXEs.
    ```
 5. Run the wrapper for the shape you want:
    ```bat
-   z98view_owc_console_crt.bat
+   z98view_owc_crt.bat
    ```
    or the no-CRT shape:
    ```bat
-   z98view_owc_console_nocrt.bat
+   z98view_owc_nocrt.bat
    ```
 6. The wrapper writes its log under `logs\` in the same folder. The output EXE
    is named after the app, for example `z98view.exe`.
@@ -48,9 +48,9 @@ output. Run the named wrappers, not those.
 ### Other toolchains
 
 - MinGW (from POSIX sh/MSYS/Wine): `cd` into the app folder, then
-  `sh z98view_mingw_console_crt.sh` (or `_nocrt`).
+  `sh z98view_mingw_crt.sh` (or `_nocrt`).
 - MSVC (fresh `cmd.exe` + `VCVARS32.BAT`): `cd` into the app folder, then
-  `z98view_msvc_console_crt.bat` (or `_nocrt`).
+  `z98view_msvc_crt.bat` (or `_nocrt`).
 
 If a build fails, send:
 - the wrapper log under `logs\`
@@ -64,7 +64,7 @@ Folder: `C:\P5KIT\z98view`
 Build:
 ```bat
 cd C:\P5KIT\z98view
-z98view_owc_console_crt.bat
+z98view_owc_crt.bat
 ```
 
 Open an image:
@@ -89,6 +89,9 @@ z98view.exe IMAGE.PNG --esc-test
 
 What to expect:
 - The window is `min(image, work area)` per axis, capped at 1600x1200.
+- JPEG/PNG read dimensions first and decode scaled (`full`,
+  `jpeg-scale=1/2|1/4|1/8`, or `png-downscale=WxH`) to the window target; the
+  capped output stays at or below 2,000,000 pixels. GIF/BMP/TGA/PNM decode full.
 - Esc or the close box exits.
 - `--fit` letterboxes with black bars; without it, a too-large image is a
   top-left crop.
@@ -113,7 +116,7 @@ Folder: `C:\P5KIT\z98wall`
 Build:
 ```bat
 cd C:\P5KIT\z98wall
-z98wall_owc_console_crt.bat
+z98wall_owc_crt.bat
 ```
 
 Use one local image:
@@ -145,8 +148,9 @@ credit=
 
 `mode` is `folder`, `collection`, or `fetch`. With no option, z98wall uses the
 `wall.ini` mode. `credit=` is the optional calendar credit line under the
-top-right calendar; leave it empty for no credit line. Run the resident task
-after a successful one-shot test:
+top-right calendar; leave it empty for no credit line. `--resident` is only a
+self-test tick; the production host is z98res, which spawns no-arg
+`z98wall.exe --once` at startup and every 6 hours:
 ```bat
 z98wall.exe --resident
 ```
@@ -155,6 +159,10 @@ What to expect:
 - `--once` writes `wall.bmp` in the current directory, exactly the screen size,
   then sets it as the wallpaper.
 - The image is scaled to FILL (cover/center-crop); Windows does not stretch it.
+- JPEG/PNG wallpaper sources read dimensions first and decode scaled
+  (`jpeg-scale=1/2|1/4|1/8` or `png-downscale=WxH`) to the screen target, with
+  the chosen path in the log. The output cap stays 2,000,000 pixels and the
+  live image budget stays 24,000,000 B.
 - The top-right calendar uses the PC's local date: uppercase month/year title,
   `S M T W T F S` header, 7x6 day grid, and a white disc on today. Scale is 1x
   at width <= 800 and 2x above; the margin is `max(8, width/64)`.
@@ -166,8 +174,9 @@ What to expect:
   after a successful set.
 - A >10,000,000 B or >2,000,000-pixel source is skipped; the previous wallpaper
   stays.
-- The z98wall wrappers link WSOCK32 because the HTTPS fetch path pulls
-  `std_net`.
+- The z98wall wrappers link WSOCK32 (the HTTPS fetch path pulls `std_net`) and
+  GDI32 (window/DIB paths). z98res and z98drop link both too; z98view links
+  GDI32 but not WSOCK32; z98zip links neither.
 
 ### 1024x768 wallpaper check
 
@@ -214,6 +223,59 @@ documented limit, not a crash; the previous wallpaper stays.
   `z98time --ensure` first.
 - Real Win98 results are **PENDING**; Wine/Xvfb is evidence only.
 
+## z98res — resident tray hub
+
+Folder: `C:\P5KIT\z98res`
+
+Build:
+```bat
+cd C:\P5KIT\z98res
+z98res_owc_nocrt.bat
+```
+
+Copy `resident.ini.sample` to `resident.ini`, then run:
+```bat
+z98res.exe
+z98res.exe --install
+z98res.exe --uninstall
+z98res.exe --self-test
+```
+
+What to expect:
+- `z98res.exe` runs the resident tray loop and its own drop listener.
+- `[menu.0]` spawns no-arg `z98wall.exe --once` with cwd = exe dir and a 120 s
+  bounded wait; it runs at startup and every 6 hours.
+- `[menu.1]` opens the in-process drop QR window and never starts `z98drop`.
+- `[menu.2]` picks a LAN address and persists `lan_ip=` under `[resident]`.
+- `--self-test` runs 100 ticks and the 53/54 QR vectors, writes `qr.bmp`, and
+  starts no listener.
+- Real Win98 tray/menu, QR scan, Run-key reboot, 6-hour timer, LAN picker, and
+  shutdown flush are **PENDING**; Wine/Xvfb is evidence only.
+
+## z98drop — foreground LAN upload/download
+
+Folder: `C:\P5KIT\z98drop`
+
+Build:
+```bat
+cd C:\P5KIT\z98drop
+z98drop_owc_nocrt.bat
+```
+
+Run the foreground listener or the standalone QR window:
+```bat
+z98drop.exe
+z98drop.exe --qr
+```
+
+What to expect:
+- Default mode listens on port 8080 (or `[drop] port`) and logs to `drop.log`.
+- `--qr` opens a real resident window for `http://HOST:PORT/?t=TOKEN`; a URL
+  over 53 bytes, or a failed window open, logs the reason and writes
+  `z98drop-qr.bmp`.
+- Real Win98 networking, integrity, and throughput are **PENDING**;
+  Wine/Xvfb is evidence only.
+
 ## z98zip — optional ZIP list/extract
 
 Folder: `C:\P5KIT\z98zip`
@@ -221,7 +283,7 @@ Folder: `C:\P5KIT\z98zip`
 Build:
 ```bat
 cd C:\P5KIT\z98zip
-z98zip_owc_console_crt.bat
+z98zip_owc_crt.bat
 ```
 
 List an archive:
@@ -242,7 +304,7 @@ What to expect:
 - Unsafe names (`..`, `.`, absolute, drive/ADS) are rejected before anything is
   written.
 - A CRC mismatch, ZIP64, encryption, or unknown method fails cleanly.
-- z98zip is optional and not required for the M3 exit demo.
+- z98zip is optional and not required for the M4A exit demo.
 
 ## If something fails
 

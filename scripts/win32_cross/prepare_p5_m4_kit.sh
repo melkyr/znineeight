@@ -1,11 +1,11 @@
 #!/bin/sh
 # prepare_p5_m4_kit.sh - generate the git-ignored P5-M4 Win98 source kit.
 #
-# Plan: docs/superpowers/plans/2026-12-06-z98-p5-m3-codecs-pixels-plan.md
-#       Task 18 (source-only folder kit, no zip).
-# Spec: docs/superpowers/specs/2026-12-06-z98-p5-m3-codecs-pixels-design.md
+# Plan: docs/superpowers/plans/2026-12-07-z98-p5-m4a-refinements-resident-plan.md
+#       Task 13 (source-only folder kit, no zip).
+# Spec: examples/P5-M4.txt (Part 1 R1-R6, Part 2 memory) with plan amendments.
 #
-# Emits each app with `-osw` from the committed v166 seed compiler into
+# Emits each app with `-osw` from the committed v167 seed compiler into
 # lin_bin/p5m4_kit/<app>/, keeps the emitted C/H and runtime support, and keeps
 # the compiler-generated build_target*/build_mingw*/build_owc* scripts in the
 # SAME app directory. It then writes one renamed manifest wrapper per app
@@ -23,7 +23,7 @@
 # prebuilt EXE is shipped. OpenWatcom 1.9 / MSVC 6 / real Win98 hardware remain
 # the operator gate; this script makes no compile or runtime success claim.
 #
-# Env: ZIG   v166 seed compiler (default /tmp/p5m3_std/zig1_5_clean)
+# Env: ZIG   v167 seed compiler (default /tmp/p5m4a_work/zig1_5_clean)
 #      KIT   kit directory (default <repo>/lin_bin/p5m4_kit)
 #
 # Run from anywhere. Exits non-zero on generation or completeness failure.
@@ -32,7 +32,7 @@ set -u
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-ZIG="${ZIG:-/tmp/p5m3_std/zig1_5_clean}"
+ZIG="${ZIG:-/tmp/p5m4a_work/zig1_5_clean}"
 KIT="${KIT:-$ROOT/lin_bin/p5m4_kit}"
 
 fail() {
@@ -69,6 +69,8 @@ app_manifest() {
     cat <<'EOF'
 z98view|examples/z98/z98view/main.zig|
 z98wall|examples/z98/z98wall/main.zig|wall.ini.sample
+z98res|examples/z98/z98res/main.zig|resident.ini.sample
+z98drop|examples/z98/z98drop/main.zig|
 EOF
     if [ "$HAVE_ZIP" = 1 ]; then
         echo 'z98zip|examples/z98/z98zip/main.zig|'
@@ -90,6 +92,18 @@ z98wall|mingw|crt|console|z98wall.exe|console|-lkernel32 -lwinmm -luser32 -lgdi3
 z98wall|mingw|nocrt|console|z98wall.exe|console|-lgcc -lkernel32 -lwinmm -luser32 -lgdi32 -lshell32 -ladvapi32 -lwsock32|z98wall_mingw_nocrt.sh
 z98wall|msvc|crt|console|z98wall.exe|console|kernel32.lib winmm.lib user32.lib gdi32.lib shell32.lib advapi32.lib wsock32.lib|z98wall_msvc_crt.bat
 z98wall|msvc|nocrt|console|z98wall.exe|console|kernel32.lib winmm.lib user32.lib gdi32.lib shell32.lib advapi32.lib wsock32.lib|z98wall_msvc_nocrt.bat
+z98res|owc|crt|console|z98res.exe|nt|kernel32,user32,gdi32,shell32,advapi32,wsock32|z98res_owc_crt.bat
+z98res|owc|nocrt|console|z98res.exe|nt|kernel32,user32,gdi32,shell32,advapi32,wsock32|z98res_owc_nocrt.bat
+z98res|mingw|crt|console|z98res.exe|console|-lkernel32 -luser32 -lgdi32 -lshell32 -ladvapi32 -lwsock32|z98res_mingw_crt.sh
+z98res|mingw|nocrt|console|z98res.exe|console|-lgcc -lkernel32 -luser32 -lgdi32 -lshell32 -ladvapi32 -lwsock32|z98res_mingw_nocrt.sh
+z98res|msvc|crt|console|z98res.exe|console|kernel32.lib user32.lib gdi32.lib shell32.lib advapi32.lib wsock32.lib|z98res_msvc_crt.bat
+z98res|msvc|nocrt|console|z98res.exe|console|kernel32.lib user32.lib gdi32.lib shell32.lib advapi32.lib wsock32.lib|z98res_msvc_nocrt.bat
+z98drop|owc|crt|console|z98drop.exe|nt|kernel32,user32,gdi32,shell32,advapi32,wsock32|z98drop_owc_crt.bat
+z98drop|owc|nocrt|console|z98drop.exe|nt|kernel32,user32,gdi32,shell32,advapi32,wsock32|z98drop_owc_nocrt.bat
+z98drop|mingw|crt|console|z98drop.exe|console|-lkernel32 -luser32 -lgdi32 -lshell32 -ladvapi32 -lwsock32|z98drop_mingw_crt.sh
+z98drop|mingw|nocrt|console|z98drop.exe|console|-lgcc -lkernel32 -luser32 -lgdi32 -lshell32 -ladvapi32 -lwsock32|z98drop_mingw_nocrt.sh
+z98drop|msvc|crt|console|z98drop.exe|console|kernel32.lib user32.lib gdi32.lib shell32.lib advapi32.lib wsock32.lib|z98drop_msvc_crt.bat
+z98drop|msvc|nocrt|console|z98drop.exe|console|kernel32.lib user32.lib gdi32.lib shell32.lib advapi32.lib wsock32.lib|z98drop_msvc_nocrt.bat
 EOF
     if [ "$HAVE_ZIP" = 1 ]; then
         cat <<'EOF'
@@ -108,6 +122,8 @@ find_app_entry() {
     case "$1" in
         z98view) echo "examples/z98/z98view/main.zig" ;;
         z98wall) echo "examples/z98/z98wall/main.zig" ;;
+        z98res) echo "examples/z98/z98res/main.zig" ;;
+        z98drop) echo "examples/z98/z98drop/main.zig" ;;
         z98zip) echo "examples/z98/z98zip/main.zig" ;;
         *) fail "unknown app in manifest: $1" ;;
     esac
@@ -116,13 +132,14 @@ find_app_entry() {
 find_app_config() {
     case "$1" in
         z98wall) echo "wall.ini.sample" ;;
-        z98view|z98zip) echo "" ;;
+        z98res) echo "resident.ini.sample" ;;
+        z98view|z98drop|z98zip) echo "" ;;
         *) fail "unknown app in manifest: $1" ;;
     esac
 }
 
-# ---- Step 1: clean only the old generated M3 kit ---------------------------
-echo "== clean old generated M3 kit =="
+# ---- Step 1: clean only the old generated M4A kit -------------------------
+echo "== clean old generated M4A kit =="
 rm -f "$LIN_BIN"/*.zip 2>/dev/null || true
 rm -rf "$KIT" || fail "remove old $KIT"
 mkdir -p "$KIT" || fail "mkdir $KIT"
@@ -430,7 +447,7 @@ EOF
 VARIANT_COUNT=0
 while IFS='|' read -r app toolchain crt shape output subsystem libs wrapper; do
     [ -n "$app" ] || continue
-    [ "$shape" = console ] || fail "M3 kit only supports console shape: $app $shape"
+    [ "$shape" = console ] || fail "M4A kit only supports console shape: $app $shape"
     case "$toolchain" in
         owc) write_owc_console "$app" "$crt" "$output" "$libs" "$wrapper" ;;
         mingw) write_mingw "$app" "$crt" "$output" "$libs" "$wrapper" ;;
@@ -555,12 +572,58 @@ credit=
 EOF
 echo "ok   - sample config (z98wall)"
 
+write_bat "$KIT/z98res/resident.ini.sample" <<'EOF'
+; resident.ini.sample -- z98res tray hub (P5-M4A).
+; Copy to resident.ini beside z98res.exe. Relative paths resolve against the
+; writable directory (the exe directory when writable).
+[resident]
+autostart=0
+state_dir=C:\Z98
+lan_ip=
+[drop]
+host=
+port=8080
+inbox=C:\INBOX
+outbox=C:\OUTBOX
+max_file_mb=32
+max_conn=4
+[shot]
+outdir=C:\OUTBOX
+delay=0
+cursor=0
+[menu.0]
+label=Refresh wallpaper now
+exe=z98wall.exe
+args=--once
+command_id=108
+mode=spawn_wait
+timeout_ms=120000
+singleton=true
+[menu.1]
+label=Show drop QR
+exe=z98res.exe
+args=
+command_id=109
+mode=in_process
+timeout_ms=0
+singleton=false
+[menu.2]
+label=Choose LAN address
+exe=z98res.exe
+args=
+command_id=110
+mode=in_process
+timeout_ms=0
+singleton=false
+EOF
+echo "ok   - sample config (z98res)"
+
 # ---- root README ----------------------------------------------------------
 write_bat "$KIT/README.txt" <<'EOF'
 P5-M4 Win98 / OpenWatcom + MinGW + MSVC source kit
 ==================================================
 
-Generated by scripts/win32_cross/prepare_p5_m4_kit.sh from the committed v166
+Generated by scripts/win32_cross/prepare_p5_m4_kit.sh from the committed v167
 seed compiler. This directory is git-ignored. Edit the generator, not these
 generated files.
 
@@ -574,6 +637,8 @@ Apps
 ----
   z98view   image viewer (PNG/JPEG/GIF/BMP/TGA/PNM)
   z98wall   wallpaper composer/setter + collection/HTTPS fetch + resident task
+  z98res    resident tray hub + wall worker launcher + in-process drop QR
+  z98drop   foreground LAN upload/download + standalone `--qr` window
   z98zip    optional ZIP list/extract (included when Task 17 was built)
 
 Entry points
@@ -584,6 +649,8 @@ Examples:
   cd C:\P5KIT\z98view
   z98view_owc_crt.bat
   z98wall_mingw_nocrt.sh
+  z98res_owc_nocrt.bat
+  z98drop_mingw_crt.sh
   z98zip_msvc_crt.bat
 The wrappers never use cd /d or %~dp0. They check for c_exit.c in the current
 directory; if it is missing, change to the app directory and try again.
@@ -599,8 +666,10 @@ a lower bound; the wrappers relink from all objects with the manifest libraries.
 Variants
 --------
 Each app has OWC CRT/no-CRT, MinGW CRT/no-CRT, and MSVC CRT/no-CRT console
-variants. z98wall wrappers link WSOCK32 for the HTTPS fetch path; z98view and
-z98zip do not. See manifest.txt for the exact output/subsystem/libs per variant.
+variants. z98wall, z98res, and z98drop link WSOCK32 (fetch, drop, and LAN
+address selection) and GDI32 (window/DIB paths); z98view links GDI32 but not
+WSOCK32; z98zip links neither. See manifest.txt for the exact
+output/subsystem/libs per variant.
 
 Prerequisites
 -------------
@@ -700,9 +769,10 @@ Expected success:
 Built: z98view.exe
 ```
 
-`z98wall` links WSOCK32 for HTTPS fetch. `z98view` and `z98zip` do not.
-Logs are written under `logs\` in the same app folder.
-If the wrapper says `c_exit.c` is missing, you are in the wrong folder.
+`z98wall`, `z98res`, and `z98drop` link WSOCK32; `z98view` and `z98zip` do
+not. All window/DIB apps link GDI32. Logs are written under `logs\` in the same
+app folder. If the wrapper says `c_exit.c` is missing, you are in the wrong
+folder.
 
 ## 4. Run the apps
 
@@ -716,6 +786,9 @@ z98view.exe C:\PICS\IMAGE.PNG --save OUT.BMP
 
 `--fit` fits the image into the window. `--save` writes a 24-bit BMP.
 `--esc-test` is a self-test hook and exits 0 with `z98view: esc-test ok`.
+JPEG and PNG read dimensions first and decode scaled (`full`,
+`jpeg-scale=1/2|1/4|1/8`, or `png-downscale=WxH`) to the work-area target,
+capped at 2,000,000 output pixels; GIF/BMP/TGA/PNM decode full.
 Before opening a file it prints `Opening <FORMAT> image...`. Interlaced (Adam7)
 PNG is unsupported: it prints `unsupported image feature; convert to a basic
 non-interlaced PNG, JPEG, or BMP` and exits. Convert such files outside the app.
@@ -733,7 +806,10 @@ z98wall.exe --resident
 
 `--once` composes `wall.bmp` and sets it as the wallpaper.
 `--folder` scans a folder and sets a supported image.
-`--resident` runs one self-test tick. Real z98res/tray hosting is PENDING.
+`--resident` runs one self-test tick; production hosting is z98res, which
+spawns no-arg `z98wall.exe --once` at startup and every 6 hours.
+JPEG/PNG wallpaper sources also use the scaled decode path and the same
+2,000,000-pixel output cap; the compose budget stays 24,000,000 bytes.
 
 The overlay is a top-right calendar for the PC's local date (`GetLocalTime`):
 uppercase month/year title, `S M T W T F S` header, 7x6 day grid, and a white
@@ -744,6 +820,36 @@ skipped and the previous wallpaper stays. Convert it outside the app; z98wall
 does not convert source files.
 
 Expected: `z98wall: wallpaper set`.
+
+### z98res
+
+Copy `resident.ini.sample` to `resident.ini` first. `z98res.exe` is the resident
+tray hub: it runs the clock/drop/shot tasks and its own in-process drop
+listener. `[menu.0]` spawns no-arg `z98wall.exe --once` with cwd = exe dir and a
+120 s bounded wait; `[menu.1]` opens the in-process drop QR window (it never
+starts `z98drop`); `[menu.2]` chooses the LAN address and persists `lan_ip=`.
+
+```bat
+z98res.exe
+z98res.exe --install
+z98res.exe --uninstall
+z98res.exe --self-test
+```
+
+Real Win98 tray/menu, QR scan, Run-key persistence, 6-hour timer, and shutdown
+flush are PENDING. Wine/Xvfb is evidence only.
+
+### z98drop
+
+```bat
+z98drop.exe
+z98drop.exe --qr
+```
+
+`z98drop.exe` is the foreground LAN upload/download harness on port 8080
+(default). `--qr` opens a real resident window for the token URL; a URL longer
+than 53 bytes or a failed window open logs the reason and writes
+`z98drop-qr.bmp`. Real Win98 networking and throughput are PENDING.
 
 ### z98zip
 
@@ -777,6 +883,8 @@ app_desc() {
     case "$1" in
         z98view) echo "image viewer (USER32/GDI32/SHELL32/ADVAPI32)" ;;
         z98wall) echo "wallpaper composer/setter + fetch/resident (USER32/GDI32/SHELL32/ADVAPI32/WSOCK32)" ;;
+        z98res) echo "resident tray hub + wall worker + drop QR (USER32/GDI32/SHELL32/ADVAPI32/WSOCK32)" ;;
+        z98drop) echo "foreground LAN upload/download + --qr (USER32/GDI32/SHELL32/ADVAPI32/WSOCK32)" ;;
         z98zip) echo "optional ZIP list/extract (KERNEL32)" ;;
         *) echo "$1" ;;
     esac
@@ -787,7 +895,7 @@ while IFS='|' read -r app entry config_sample; do
     {
         echo "$app - Win98/OWC/MinGW/MSVC source kit"
         echo "========================================="
-        echo "Generated from $entry with the committed v166 seed compiler (-osw)."
+        echo "Generated from $entry with the committed v167 seed compiler (-osw)."
         echo "Source only; no EXE and no zip are shipped."
         echo
         echo "Description: $(app_desc "$app")"
@@ -869,13 +977,26 @@ variant_check() {
         fail "$app $wrapper still uses %~dp0"
     fi
     case "$app" in
-        z98wall)
+        z98wall|z98res|z98drop)
             case "$libs" in
                 *wsock32*|*WSOCK32*) ;;
                 *) fail "$app $wrapper missing wsock32" ;;
             esac
+            case "$libs" in
+                *gdi32*|*GDI32*) ;;
+                *) fail "$app $wrapper missing gdi32" ;;
+            esac
             ;;
-        z98view|z98zip)
+        z98view)
+            case "$libs" in
+                *wsock32*|*WSOCK32*) fail "$app $wrapper must not link wsock32" ;;
+            esac
+            case "$libs" in
+                *gdi32*|*GDI32*) ;;
+                *) fail "$app $wrapper missing gdi32" ;;
+            esac
+            ;;
+        z98zip)
             case "$libs" in
                 *wsock32*|*WSOCK32*) fail "$app $wrapper must not link wsock32" ;;
             esac
@@ -981,6 +1102,7 @@ done < "$VARIANT_LIST"
 [ -f "$KIT/manifest.txt" ] || fail "manifest.txt missing"
 [ -f "$KIT/check_logs.sh" ] || fail "check_logs.sh missing"
 [ -f "$KIT/z98wall/wall.ini.sample" ] || fail "missing wall.ini.sample"
+[ -f "$KIT/z98res/resident.ini.sample" ] || fail "missing resident.ini.sample"
 [ -z "$(find "$KIT" -type d -name generated -print 2>/dev/null)" ] \
     || fail "kit still contains a generated/ directory"
 [ -z "$(find "$KIT" -type f \( -name '*.obj' -o -name '*.o' \
