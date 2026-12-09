@@ -1286,6 +1286,8 @@ pub fn fetchOnce(arena: *arena_mod.Arena, factory: *const TransportFactory,
     var fpath_buf: [cache.MAX_PATH]u8 = undefined;
     var old_path_buf: [cache.MAX_PATH]u8 = undefined;
     var old_file_buf: [cache.MAX_FILE]u8 = undefined;
+    var bak_name_buf: [24]u8 = undefined;
+    var bak_path_buf: [cache.MAX_PATH]u8 = undefined;
     var ext_buf: [8]u8 = undefined;
 
     var i: usize = 0;
@@ -1339,20 +1341,51 @@ pub fn fetchOnce(arena: *arena_mod.Arena, factory: *const TransportFactory,
             failed = true;
             continue;
         };
-        file_mod.remove(final_path) catch {};
+        const old_file = cache.slotFile(m, slot_u);
+        const old_file_len = copyInto(old_file_buf[0..], old_file);
+        const same_name = old_file_len > 0 and eq(old_file_buf[0..old_file_len], fname);
+        var backup_path: []const u8 = "";
+        var have_backup = false;
+        if (same_name) {
+            const bn_len = cache.slotFileName(slot_u, "BAK", bak_name_buf[0..]) orelse {
+                file_mod.remove(tmp_path) catch {};
+                failed = true;
+                continue;
+            };
+            const bn = bak_name_buf[0..bn_len];
+            backup_path = cache.slotPath(dir, bn, bak_path_buf[0..]) orelse {
+                file_mod.remove(tmp_path) catch {};
+                failed = true;
+                continue;
+            };
+            file_mod.remove(backup_path) catch {};
+        }
+        if (same_name and file_mod.exists(final_path)) {
+            file_mod.rename(final_path, backup_path) catch {
+                file_mod.remove(tmp_path) catch {};
+                failed = true;
+                continue;
+            };
+            have_backup = true;
+        } else {
+            file_mod.remove(final_path) catch {};
+        }
         file_mod.rename(tmp_path, final_path) catch {
             file_mod.remove(tmp_path) catch {};
+            if (have_backup) file_mod.rename(backup_path, final_path) catch {};
             failed = true;
             continue;
         };
-        const old_file = cache.slotFile(m, slot_u);
-        const old_file_len = copyInto(old_file_buf[0..], old_file);
         setSlot(m, slot_u, item, fname, crc, out_bytes, out_mime);
         if (!cache.saveManifest(dir, m)) {
+            file_mod.remove(final_path) catch {};
+            if (have_backup) file_mod.rename(backup_path, final_path) catch {};
             markFailure(st);
             return errOutcome();
         }
-        if (old_file_len > 0 and !eq(old_file_buf[0..old_file_len], fname)) {
+        if (have_backup) {
+            file_mod.remove(backup_path) catch {};
+        } else if (!same_name and old_file_len > 0) {
             if (cache.slotPath(dir, old_file_buf[0..old_file_len], old_path_buf[0..])) |old_path| {
                 file_mod.remove(old_path) catch {};
             }
