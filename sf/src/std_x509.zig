@@ -25,6 +25,8 @@
 const asn1 = @import("std_asn1.zig");
 const crypto = @import("std_crypto.zig");
 const ecc = @import("std_ecc.zig");
+const mldsa = @import("std_mldsa.zig");
+const slhdsa = @import("std_slhdsa.zig");
 const arena_mod = @import("std_arena.zig");
 
 pub const X509Error = error{Corrupt};
@@ -38,6 +40,21 @@ pub const SigAlg = enum {
     rsa_pkcs1_sha384,
     rsa_pkcs1_sha512,
     rsa_pss,
+    mldsa44,
+    mldsa65,
+    mldsa87,
+    slhdsa_sha2_128s,
+    slhdsa_sha2_128f,
+    slhdsa_sha2_192s,
+    slhdsa_sha2_192f,
+    slhdsa_sha2_256s,
+    slhdsa_sha2_256f,
+    slhdsa_shake_128s,
+    slhdsa_shake_128f,
+    slhdsa_shake_192s,
+    slhdsa_shake_192f,
+    slhdsa_shake_256s,
+    slhdsa_shake_256f,
     unknown,
 };
 
@@ -45,6 +62,21 @@ pub const PkAlg = enum {
     ec_p256,
     ec_p384,
     rsa,
+    mldsa44,
+    mldsa65,
+    mldsa87,
+    slhdsa_sha2_128s,
+    slhdsa_sha2_128f,
+    slhdsa_sha2_192s,
+    slhdsa_sha2_192f,
+    slhdsa_sha2_256s,
+    slhdsa_sha2_256f,
+    slhdsa_shake_128s,
+    slhdsa_shake_128f,
+    slhdsa_shake_192s,
+    slhdsa_shake_192f,
+    slhdsa_shake_256s,
+    slhdsa_shake_256f,
     unknown,
 };
 
@@ -76,6 +108,23 @@ const OID_SECP384R1 = [_]u8{ 0x2b, 0x81, 0x04, 0x00, 0x22 };
 const OID_RSA_ENCRYPTION = [_]u8{ 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01 };
 const OID_BASIC_CONSTRAINTS = [_]u8{ 0x55, 0x1d, 0x13 };
 const OID_SUBJECT_ALT_NAME = [_]u8{ 0x55, 0x1d, 0x11 };
+
+// NIST CSOR sigAlgs arc 2.16.840.1.101.3.4.3 (see the M4B preflight §4.5).
+const OID_MLDSA44 = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x11 };
+const OID_MLDSA65 = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x12 };
+const OID_MLDSA87 = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x13 };
+const OID_SLH_SHA2_128S = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x14 };
+const OID_SLH_SHA2_128F = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x15 };
+const OID_SLH_SHA2_192S = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x16 };
+const OID_SLH_SHA2_192F = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x17 };
+const OID_SLH_SHA2_256S = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x18 };
+const OID_SLH_SHA2_256F = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x19 };
+const OID_SLH_SHAKE_128S = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x1a };
+const OID_SLH_SHAKE_128F = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x1b };
+const OID_SLH_SHAKE_192S = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x1c };
+const OID_SLH_SHAKE_192F = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x1d };
+const OID_SLH_SHAKE_256S = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x1e };
+const OID_SLH_SHAKE_256F = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x1f };
 
 fn eqBytes(a: []const u8, b: []const u8) bool {
     if (a.len != b.len) return false;
@@ -112,16 +161,84 @@ fn sigAlgFromOid(oid: []const u8) SigAlg {
     if (eqBytes(oid, OID_RSA_SHA384[0..])) return SigAlg.rsa_pkcs1_sha384;
     if (eqBytes(oid, OID_RSA_SHA512[0..])) return SigAlg.rsa_pkcs1_sha512;
     if (eqBytes(oid, OID_RSA_PSS[0..])) return SigAlg.rsa_pss;
+    if (eqBytes(oid, OID_MLDSA44[0..])) return SigAlg.mldsa44;
+    if (eqBytes(oid, OID_MLDSA65[0..])) return SigAlg.mldsa65;
+    if (eqBytes(oid, OID_MLDSA87[0..])) return SigAlg.mldsa87;
+    if (eqBytes(oid, OID_SLH_SHA2_128S[0..])) return SigAlg.slhdsa_sha2_128s;
+    if (eqBytes(oid, OID_SLH_SHA2_128F[0..])) return SigAlg.slhdsa_sha2_128f;
+    if (eqBytes(oid, OID_SLH_SHA2_192S[0..])) return SigAlg.slhdsa_sha2_192s;
+    if (eqBytes(oid, OID_SLH_SHA2_192F[0..])) return SigAlg.slhdsa_sha2_192f;
+    if (eqBytes(oid, OID_SLH_SHA2_256S[0..])) return SigAlg.slhdsa_sha2_256s;
+    if (eqBytes(oid, OID_SLH_SHA2_256F[0..])) return SigAlg.slhdsa_sha2_256f;
+    if (eqBytes(oid, OID_SLH_SHAKE_128S[0..])) return SigAlg.slhdsa_shake_128s;
+    if (eqBytes(oid, OID_SLH_SHAKE_128F[0..])) return SigAlg.slhdsa_shake_128f;
+    if (eqBytes(oid, OID_SLH_SHAKE_192S[0..])) return SigAlg.slhdsa_shake_192s;
+    if (eqBytes(oid, OID_SLH_SHAKE_192F[0..])) return SigAlg.slhdsa_shake_192f;
+    if (eqBytes(oid, OID_SLH_SHAKE_256S[0..])) return SigAlg.slhdsa_shake_256s;
+    if (eqBytes(oid, OID_SLH_SHAKE_256F[0..])) return SigAlg.slhdsa_shake_256f;
     return SigAlg.unknown;
+}
+
+fn pkAlgFromOid(oid: []const u8) PkAlg {
+    if (eqBytes(oid, OID_MLDSA44[0..])) return PkAlg.mldsa44;
+    if (eqBytes(oid, OID_MLDSA65[0..])) return PkAlg.mldsa65;
+    if (eqBytes(oid, OID_MLDSA87[0..])) return PkAlg.mldsa87;
+    if (eqBytes(oid, OID_SLH_SHA2_128S[0..])) return PkAlg.slhdsa_sha2_128s;
+    if (eqBytes(oid, OID_SLH_SHA2_128F[0..])) return PkAlg.slhdsa_sha2_128f;
+    if (eqBytes(oid, OID_SLH_SHA2_192S[0..])) return PkAlg.slhdsa_sha2_192s;
+    if (eqBytes(oid, OID_SLH_SHA2_192F[0..])) return PkAlg.slhdsa_sha2_192f;
+    if (eqBytes(oid, OID_SLH_SHA2_256S[0..])) return PkAlg.slhdsa_sha2_256s;
+    if (eqBytes(oid, OID_SLH_SHA2_256F[0..])) return PkAlg.slhdsa_sha2_256f;
+    if (eqBytes(oid, OID_SLH_SHAKE_128S[0..])) return PkAlg.slhdsa_shake_128s;
+    if (eqBytes(oid, OID_SLH_SHAKE_128F[0..])) return PkAlg.slhdsa_shake_128f;
+    if (eqBytes(oid, OID_SLH_SHAKE_192S[0..])) return PkAlg.slhdsa_shake_192s;
+    if (eqBytes(oid, OID_SLH_SHAKE_192F[0..])) return PkAlg.slhdsa_shake_192f;
+    if (eqBytes(oid, OID_SLH_SHAKE_256S[0..])) return PkAlg.slhdsa_shake_256s;
+    if (eqBytes(oid, OID_SLH_SHAKE_256F[0..])) return PkAlg.slhdsa_shake_256f;
+    return PkAlg.unknown;
+}
+
+fn isPqSigAlg(a: SigAlg) bool {
+    if (a == SigAlg.mldsa44 or a == SigAlg.mldsa65 or a == SigAlg.mldsa87) return true;
+    if (a == SigAlg.slhdsa_sha2_128s or a == SigAlg.slhdsa_sha2_128f) return true;
+    if (a == SigAlg.slhdsa_sha2_192s or a == SigAlg.slhdsa_sha2_192f) return true;
+    if (a == SigAlg.slhdsa_sha2_256s or a == SigAlg.slhdsa_sha2_256f) return true;
+    if (a == SigAlg.slhdsa_shake_128s or a == SigAlg.slhdsa_shake_128f) return true;
+    if (a == SigAlg.slhdsa_shake_192s or a == SigAlg.slhdsa_shake_192f) return true;
+    if (a == SigAlg.slhdsa_shake_256s or a == SigAlg.slhdsa_shake_256f) return true;
+    return false;
+}
+
+fn pqPkAlgForSig(a: SigAlg) PkAlg {
+    if (a == SigAlg.mldsa44) return PkAlg.mldsa44;
+    if (a == SigAlg.mldsa65) return PkAlg.mldsa65;
+    if (a == SigAlg.mldsa87) return PkAlg.mldsa87;
+    if (a == SigAlg.slhdsa_sha2_128s) return PkAlg.slhdsa_sha2_128s;
+    if (a == SigAlg.slhdsa_sha2_128f) return PkAlg.slhdsa_sha2_128f;
+    if (a == SigAlg.slhdsa_sha2_192s) return PkAlg.slhdsa_sha2_192s;
+    if (a == SigAlg.slhdsa_sha2_192f) return PkAlg.slhdsa_sha2_192f;
+    if (a == SigAlg.slhdsa_sha2_256s) return PkAlg.slhdsa_sha2_256s;
+    if (a == SigAlg.slhdsa_sha2_256f) return PkAlg.slhdsa_sha2_256f;
+    if (a == SigAlg.slhdsa_shake_128s) return PkAlg.slhdsa_shake_128s;
+    if (a == SigAlg.slhdsa_shake_128f) return PkAlg.slhdsa_shake_128f;
+    if (a == SigAlg.slhdsa_shake_192s) return PkAlg.slhdsa_shake_192s;
+    if (a == SigAlg.slhdsa_shake_192f) return PkAlg.slhdsa_shake_192f;
+    if (a == SigAlg.slhdsa_shake_256s) return PkAlg.slhdsa_shake_256s;
+    if (a == SigAlg.slhdsa_shake_256f) return PkAlg.slhdsa_shake_256f;
+    return PkAlg.unknown;
 }
 
 fn parseAlgId(r: *asn1.Asn1Reader) X509Error!asn1.Tlv {
     const seq = try expectUniversal(r, 16, true);
     var sr = asn1.asn1Init(seq.data);
     const oid = try expectUniversal(&sr, 6, false);
+    var has_params: bool = false;
     while (!atEnd(&sr)) {
         _ = asn1.asn1ReadTlv(&sr) catch return error.Corrupt;
+        has_params = true;
     }
+    // CSOR PQ algorithm identifiers carry no parameters; reject any deliberately.
+    if (has_params and isPqSigAlg(sigAlgFromOid(oid.data))) return error.Corrupt;
     return oid;
 }
 
@@ -250,7 +367,14 @@ fn parseSpki(t: *const asn1.Tlv, out: *Cert) X509Error!void {
             out.pk_alg = PkAlg.unknown;
         }
     } else {
-        out.pk_alg = PkAlg.unknown;
+        const pq = pkAlgFromOid(oid.data);
+        if (pq != PkAlg.unknown) {
+            // CSOR PQ SPKI algorithm identifiers carry no parameters.
+            if (!atEnd(&ar)) return error.Corrupt;
+            out.pk_alg = pq;
+        } else {
+            out.pk_alg = PkAlg.unknown;
+        }
     }
     const bits = try expectUniversal(&r, 3, false);
     _ = try bitStringOctets(&bits);
@@ -613,11 +737,103 @@ fn pathCopy(dst: *PathNode, cert: *const Cert) void {
     };
 }
 
+fn pqPkLen(pk: PkAlg) usize {
+    if (pk == PkAlg.mldsa44) return mldsa.mldsa44.pk_bytes;
+    if (pk == PkAlg.mldsa65) return mldsa.mldsa65.pk_bytes;
+    if (pk == PkAlg.mldsa87) return mldsa.mldsa87.pk_bytes;
+    if (pk == PkAlg.slhdsa_sha2_128s) return slhdsa.slh_sha2_128s.pk_bytes;
+    if (pk == PkAlg.slhdsa_sha2_128f) return slhdsa.slh_sha2_128f.pk_bytes;
+    if (pk == PkAlg.slhdsa_sha2_192s) return slhdsa.slh_sha2_192s.pk_bytes;
+    if (pk == PkAlg.slhdsa_sha2_192f) return slhdsa.slh_sha2_192f.pk_bytes;
+    if (pk == PkAlg.slhdsa_sha2_256s) return slhdsa.slh_sha2_256s.pk_bytes;
+    if (pk == PkAlg.slhdsa_sha2_256f) return slhdsa.slh_sha2_256f.pk_bytes;
+    if (pk == PkAlg.slhdsa_shake_128s) return slhdsa.slh_shake_128s.pk_bytes;
+    if (pk == PkAlg.slhdsa_shake_128f) return slhdsa.slh_shake_128f.pk_bytes;
+    if (pk == PkAlg.slhdsa_shake_192s) return slhdsa.slh_shake_192s.pk_bytes;
+    if (pk == PkAlg.slhdsa_shake_192f) return slhdsa.slh_shake_192f.pk_bytes;
+    if (pk == PkAlg.slhdsa_shake_256s) return slhdsa.slh_shake_256s.pk_bytes;
+    if (pk == PkAlg.slhdsa_shake_256f) return slhdsa.slh_shake_256f.pk_bytes;
+    return 0;
+}
+
+fn verifyPqSig(cert: *const PathNode, pk: PkAlg, key: []const u8) X509VerifyError!void {
+    if (key.len != pqPkLen(pk)) return error.BadSignature;
+    if (pk == PkAlg.mldsa44) {
+        mldsa.mldsaVerify(mldsa.mldsa44, key, cert.tbs, cert.sig) catch return error.BadSignature;
+        return;
+    }
+    if (pk == PkAlg.mldsa65) {
+        mldsa.mldsaVerify(mldsa.mldsa65, key, cert.tbs, cert.sig) catch return error.BadSignature;
+        return;
+    }
+    if (pk == PkAlg.mldsa87) {
+        mldsa.mldsaVerify(mldsa.mldsa87, key, cert.tbs, cert.sig) catch return error.BadSignature;
+        return;
+    }
+    if (pk == PkAlg.slhdsa_sha2_128s) {
+        slhdsa.slhdsaVerify(slhdsa.slh_sha2_128s, key, cert.tbs, cert.sig) catch return error.BadSignature;
+        return;
+    }
+    if (pk == PkAlg.slhdsa_sha2_128f) {
+        slhdsa.slhdsaVerify(slhdsa.slh_sha2_128f, key, cert.tbs, cert.sig) catch return error.BadSignature;
+        return;
+    }
+    if (pk == PkAlg.slhdsa_sha2_192s) {
+        slhdsa.slhdsaVerify(slhdsa.slh_sha2_192s, key, cert.tbs, cert.sig) catch return error.BadSignature;
+        return;
+    }
+    if (pk == PkAlg.slhdsa_sha2_192f) {
+        slhdsa.slhdsaVerify(slhdsa.slh_sha2_192f, key, cert.tbs, cert.sig) catch return error.BadSignature;
+        return;
+    }
+    if (pk == PkAlg.slhdsa_sha2_256s) {
+        slhdsa.slhdsaVerify(slhdsa.slh_sha2_256s, key, cert.tbs, cert.sig) catch return error.BadSignature;
+        return;
+    }
+    if (pk == PkAlg.slhdsa_sha2_256f) {
+        slhdsa.slhdsaVerify(slhdsa.slh_sha2_256f, key, cert.tbs, cert.sig) catch return error.BadSignature;
+        return;
+    }
+    if (pk == PkAlg.slhdsa_shake_128s) {
+        slhdsa.slhdsaVerify(slhdsa.slh_shake_128s, key, cert.tbs, cert.sig) catch return error.BadSignature;
+        return;
+    }
+    if (pk == PkAlg.slhdsa_shake_128f) {
+        slhdsa.slhdsaVerify(slhdsa.slh_shake_128f, key, cert.tbs, cert.sig) catch return error.BadSignature;
+        return;
+    }
+    if (pk == PkAlg.slhdsa_shake_192s) {
+        slhdsa.slhdsaVerify(slhdsa.slh_shake_192s, key, cert.tbs, cert.sig) catch return error.BadSignature;
+        return;
+    }
+    if (pk == PkAlg.slhdsa_shake_192f) {
+        slhdsa.slhdsaVerify(slhdsa.slh_shake_192f, key, cert.tbs, cert.sig) catch return error.BadSignature;
+        return;
+    }
+    if (pk == PkAlg.slhdsa_shake_256s) {
+        slhdsa.slhdsaVerify(slhdsa.slh_shake_256s, key, cert.tbs, cert.sig) catch return error.BadSignature;
+        return;
+    }
+    if (pk == PkAlg.slhdsa_shake_256f) {
+        slhdsa.slhdsaVerify(slhdsa.slh_shake_256f, key, cert.tbs, cert.sig) catch return error.BadSignature;
+        return;
+    }
+    return error.UnsupportedAlgorithm;
+}
+
 fn verifySignature(cert: *const PathNode, issuer_spki: []const u8) X509VerifyError!void {
     var alg: []const u8 = undefined;
     var curve: []const u8 = undefined;
     var key: []const u8 = undefined;
     try spkiParts(issuer_spki, &alg, &curve, &key);
+
+    const want_pk = pqPkAlgForSig(cert.sig_alg);
+    if (want_pk != PkAlg.unknown) {
+        if (pkAlgFromOid(alg) != want_pk) return error.UnsupportedAlgorithm;
+        if (curve.len != 0) return error.UnsupportedAlgorithm;
+        try verifyPqSig(cert, want_pk, key);
+        return;
+    }
 
     if (cert.sig_alg == SigAlg.ecdsa_sha256) {
         if (!eqBytes(alg, OID_EC_PUBLIC_KEY[0..])) return error.UnsupportedAlgorithm;
