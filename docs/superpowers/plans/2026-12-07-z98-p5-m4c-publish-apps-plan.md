@@ -4,7 +4,7 @@
 
 **Goal:** Deliver the M4 publish and local-pairing apps: Internet Archive (`z98arch`), Bluesky (`z98sky`), YouTube (`z98up --youtube`), clipboard handoff (`z98clip`), and photo-ingest automation. Bilibili is removed; phone-as-input is excluded.
 
-**Architecture:** Extend the v169 stdlib with a shared upload substrate (`std_http` streaming PUT + `Expect: 100-continue`, `std_upload`, `std_jsonw`, `std_time` ISO8601, fixed-Huffman `std_pngenc`, `std_qr` v4-v6, `std_shell` clipboard get/set), freeze once for seed v170, then build the shared app TLS/credential helpers and `z98arch`, `z98sky`, `z98up`, `z98clip`, `z98wall --ingest`, and the z98res routes/menu entries.
+**Architecture:** Extend the v170 stdlib with a shared upload substrate (`std_http` streaming PUT + `Expect: 100-continue`, `std_upload`, `std_jsonw`, `std_time` ISO8601, fixed-Huffman `std_pngenc`, `std_qr` v4-v6, `std_shell` clipboard get/set), freeze once for seed v170, then build the shared app TLS/credential helpers and `z98arch`, `z98sky`, `z98up`, `z98clip`, `z98wall --ingest`, and the z98res routes/menu entries.
 
 **Tech Stack:** Z98 -> C89, seed-built `zig1_5_clean`, M4B TLS/root-CA/time gate reused through a shared app helper, existing HTTP/JSON/QR/file modules, recorded HTTP fixtures, Win9x PE32 no-CRT, Wine/Xvfb evidence only.
 
@@ -27,7 +27,7 @@
 
 ## Global Constraints
 
-- Start from committed seed **v169 (M4B)**. If v169 is absent or mismatched, STOP; do not use the latest M4 seed. Task 0 pins the exact fixed point/counts.
+- Start from committed seed **v170 (M4B)**. If v170 is absent or mismatched, STOP; do not use the latest M4 seed. Task 0 pins the exact fixed point/counts.
 - No compiler feature change. D36 blocks real `-ffast`; use `bash scripts/stdlib/run_crypto_safe.sh "$ZIG" <dirs>` (the default-mode `-fsafe` harness, usable for any fixture dirs) for tests and release unless D36 is separately fixed. `run_fixtures.sh` is not sufficient for safety gates.
 - One full stdlib gate at Task 9; focused fixtures during stdlib tasks.
 - Standard focused command: `ZIG=/tmp/p5m4c_work/zig1_5_clean; cp sf/src/std*.zig /tmp/p5m4c_work/lib/; bash scripts/stdlib/run_fixtures.sh "$ZIG" <task fixture dirs>`.
@@ -58,10 +58,10 @@
 - Create: `/tmp/p5m4c_preflight/` probes (not committed)
 
 **Interfaces:**
-- Consumes: committed seed v169 (M4B); current `std_http`, `std_tls`, `std_tls_io`, `std_rootca`, `std_time_sync`, `std_file`, `std_qr`, `std_json`, `std_pngenc`, `std_shell`, `std_gfx`, `std_resident`.
+- Consumes: committed seed v170 (M4B); current `std_http`, `std_tls`, `std_tls_io`, `std_rootca`, `std_time_sync`, `std_file`, `std_qr`, `std_json`, `std_pngenc`, `std_shell`, `std_gfx`, `std_resident`.
 - Produces: GO/NO-GO and pinned service/fixture facts.
 
-- [ ] **Step 1: Build the work compiler.** `rm -rf /tmp/p5m4c_work && bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/p5m4c_work`; require the exact M4B v169 fixed point `1a42993a219f5f402bd906503ba814d5` and counts (103 std files / 102 `std_*.zig` / by-path 85) and lib byte-identity to `sf/src`. If v169 is absent or mismatched, STOP.
+- [ ] **Step 1: Build the work compiler.** `rm -rf /tmp/p5m4c_work && bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/p5m4c_work`; require the exact M4B v170 fixed point `1a42993a219f5f402bd906503ba814d5` and counts (103 std files / 102 `std_*.zig` / by-path 85) and lib byte-identity to `sf/src`. If v170 is absent or mismatched, STOP.
 - [ ] **Step 2: Run existing app/stdlib baselines.** Run TIER_VIEW, TIER_WALL, TIER_RES, TIER_DROP, TIER_ZIP, HTTP/TLS/JSON/PNG fixtures.
 - [ ] **Step 3: Audit `std_file` 64-bit behavior.** Read `std_file.seek`, `std_file.size`, `std_file_pal.pal_file_seek64`, the existing `repro/mi_matrix/stdlib_file_seek64_xmod`, and the Win9x path; record the exact high-word behavior. Do not recreate the existing Linux fixture.
 - [ ] **Step 4: Audit HTTP and TLS request construction.** Record `buildPostHead`, `httpPostStreamBodyOver`, `httpGetHeadersOver`, redirect behavior, the missing PUT/header/`100-continue` surface, and z98wall's app-local `RealFactory` TLS/root-CA/time path. Design the shared app helper; do not duplicate it.

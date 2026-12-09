@@ -27,11 +27,6 @@
 // Z98 subset only; direct imports (no std barrel except std).
 
 const std = @import("std");
-// Emit std_slhdsa first: the frozen emitter references unqualified `MAX_K`
-// globals, and std_mldsa(8)/std_mlkem(4)/std_slhdsa(35) collide. Importing it
-// first pins SLH-DSA's real bounds; the other modules then get oversized (safe)
-// arrays. Same workaround in tests/make_fixture.zig. Pre-existing emitter bug.
-const slh_early = @import("std_slhdsa.zig");
 const tls = @import("std_tls.zig");
 const x509 = @import("std_x509.zig");
 const rootca = @import("std_rootca.zig");

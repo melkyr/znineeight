@@ -1456,7 +1456,7 @@ stands (full-decode-only; `stdlib_png_downscale_xmod` is the scaled-path gate).
 
 ### 9.18 P5-M4B Task 13 — full stdlib gate, PQ/TLS freeze, and seed v169 (2026-12-09)
 
-The P5-M4B post-quantum/TLS freeze closes at seed **v169**, rotated with
+The P5-M4B post-quantum/TLS freeze first closed at seed **v169**, rotated with
 `scripts/seed/archive_seed.sh` from packaging base HEAD `ad71915d`. Only the
 stdlib payload changed; the compiler source is unchanged, so the self-emission
 fixed point stays `1a42993a219f5f402bd906503ba814d5` and the `gen/` set is
@@ -1570,3 +1570,93 @@ round-trips), ML-DSA KAT 2.26 s, SLH-DSA KAT 65.47 s, large-chain fixture
 
 The independent plan review and operator approval are still required; no merge
 until then.
+
+### 9.19 P5-M4B Task 15 — post-review PQ constant-collision fix, stack measurement, and seed v170 (2026-12-09)
+
+The post-review Critical defect was a cross-module top-level constant collision
+in the frozen emitter (**D38**): `std_mlkem`, `std_mldsa`, and `std_slhdsa` each
+declared `MAX_K`, and the first module in the import graph won for every
+unqualified reference. A program importing `std_mlkem` before `std_mldsa` got
+ML-DSA arrays sized 4 instead of 8 (stack OOB); SLH-DSA's 35-entry arrays could
+be undersized in the reverse order. The same class also affected the shared
+`Q` (`std_mlkem.Q = 3329` vs `std_mldsa.Q = 8380417`): an inlined ML-DSA
+modulus comparison used the literal `3329`. No compiler fix was authorized.
+
+**Source workaround (operator-approved).** Unique-prefix the colliding module
+constants and update every use:
+
+| module | constants |
+|---|---|
+| `std_mlkem` | `MLKEM_MAX_K = 4`, `MLKEM_Q = 3329` |
+| `std_mldsa` | `MLDSA_MAX_K = 8` |
+| `std_slhdsa` | `SLH_MAX_K = 35` |
+
+The shared `N = 256` and the module-hashed `Zetas`/`Poly` symbols did not cause
+observable corruption and were left unchanged. The `std_slhdsa`-first import
+workarounds were removed from `examples/z98/z98tls/main.zig` and
+`examples/z98/z98tls/tests/make_fixture.zig`.
+
+**Hostile import-order regressions.** `stdlib_mldsa_kat_xmod` now imports
+`std_mlkem` before `std_mldsa`; `stdlib_slhdsa_kat_xmod` imports `std_mldsa`
+before `std_slhdsa`. With the pre-rename constants both fixtures fail
+(RED: trace/breakpoint trap, stdout mismatch); with the rename both valid KAT
+sets pass (GREEN). No new fixture dirs were added; the pin stays 427.
+
+**`sampleInBall`.** `sf/src/std_mldsa.zig` now copies the first 8 sign bytes
+into a local before any SHAKE256 re-squeeze, so sign bits are never read from a
+re-filled block (they were previously read from the working buffer and could
+drift after the first 136-byte block).
+
+**`-fsafe` app tier.** `examples/z98/z98tls/tests/tier_tls_probe.sh` now builds
+a second `z98tls` with `-fsafe` and reruns the four recorded replay cases
+(classical/PQ x key=value/`--json`); the `-ffast` build and replay remain as the
+supplemental regression. Result: **14/14 PASS** (8 fast-path + safe build + 4
+safe replay + Win9x import gate 2 DLLs).
+
+**Stack measurement (renamed source, `-fsafe`, gcc `-m32 -O0
+-fstack-usage`).** The emitted `z98tls` safe tree has 33 `.su` files. Largest
+frames (bytes): `std_tls handleCertificateVerify` 190,800;
+`std_tls handleRecord` 66,896; `main handshake` 66,640;
+`std_mldsa verifyWithContext` 52,512; `std_tls verifyServerKeyExch` 50,416;
+`std_tls tlsWrite` 33,872; `std_tls queueRecord` 33,600;
+`main replayHandshake` 33,472; `std_tls protectRecord13` 33,424;
+`sha512Block` 23,344; `buildClientHello13` 21,120; `mlkemDecapsInternal`
+11,680; ML-KEM `pkeEncrypt` 19,120 / keygen 17,280; `pkeDecrypt` 13,952.
+The measured replay path fits a 1 MB stack: both committed fixtures run with
+`ulimit -s 1024` at `rc=0` and exact `version`/`group`/`cert_sig`/`fallback`
+output (`server_classical.bin` -> classical/fallback=true;
+`server_pq.bin` -> x25519mlkem768/fallback=false). Stack safety is therefore
+established for Task 16's prerequisite; no kit was built and `tls_demo` was not
+modified.
+
+**Gates (current renamed source, seed-built `/tmp/p5m4b_work/zig1_5_clean`).**
+- Focused PQ/TLS/X.509 fixtures: **21 PASS / 0 FAIL** (fast) and **21/21
+  PASS** (`-fsafe`).
+- Full gate: `verify_stdlib.sh` = **427 PASS / 0 FAIL over 427 dirs**,
+  crosscheck **10/10**, `BINDING GATE OK (103 std files; 85 by-path)`,
+  **`STDLIB GATE OK`**.
+- Safe gates: `run_crypto_safe.sh` **41/41 PASS**, `run_ecc_safe.sh` **41/41
+  PASS** over the crypto/KEM/signature/TLS/X.509 set (the unrelated pre-existing
+  `stdlib_wg_transport_xmod` safe-mode trap was kept out of this list; it also
+  traps on the pre-rename baseline).
+- Emit gate: `check_emit_support.sh` **9/9** support files byte-identical.
+
+**Seed v170.** Rotated with `scripts/seed/archive_seed.sh` from current
+`sf/src`; only the std payload changed, so the compiler fixed point is unchanged.
+
+| field | value |
+|---|---|
+| seed | `release/seed/zig1-seed.tgz` (v170) |
+| packaging base HEAD | `6a8955df` |
+| archive md5 | `c672101b6e25c9a4c238ae4afa483221` |
+| Win9x zip | `release/seed/zig1_seed_w9.zip` (md5 `f2d14aa751b16ae28ddeb08841d9e7bf`) |
+| archive binary md5 | `1a42993a219f5f402bd906503ba814d5` (= fixed point) |
+| fixed point | `1a42993a219f5f402bd906503ba814d5` (unchanged) |
+| `lib/manifest.md5` | `146ba757cd85b2aacca2190196f40aa9` (103 std files) |
+| std counts | 103 files / 102 `std_*.zig` / by-path 85 (73+11+1) |
+
+A fresh build from the committed v169 archive closed two-hop at
+`hop1 == hop2 == 1a42993a219f5f402bd906503ba814d5`; the archived `lib/` is
+byte-identical to all 103 `sf/src/std*.zig` files and the manifest verifies.
+The M4C plan start seed is updated to v170. Hardware performance and real
+Win98 acceptance remain **PENDING**.

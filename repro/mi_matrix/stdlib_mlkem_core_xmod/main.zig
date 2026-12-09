@@ -37,22 +37,22 @@ fn eqPoly(a: *const ml.Poly, b: *const ml.Poly) bool {
 fn fillPattern(a: *ml.Poly, mul: u32, add: u32) void {
     var i: usize = 0;
     while (i < ml.N) : (i += 1) {
-        var v: u32 = (@intCast(u32, i) * mul + add) % ml.Q;
+        var v: u32 = (@intCast(u32, i) * mul + add) % ml.MLKEM_Q;
         a[i] = @intCast(u16, v);
     }
 }
 
 fn addm(a: u32, b: u32) u32 {
-    return (a + b) % ml.Q;
+    return (a + b) % ml.MLKEM_Q;
 }
 
 fn subm(a: u32, b: u32) u32 {
-    return (a + ml.Q - b) % ml.Q;
+    return (a + ml.MLKEM_Q - b) % ml.MLKEM_Q;
 }
 
 fn checkParams() void {
     ck(ml.N == 256, "n");
-    ck(ml.Q == 3329, "q");
+    ck(ml.MLKEM_Q == 3329, "q");
     ck(@sizeOf(ml.Poly) == 512, "poly size");
     ck(@sizeOf(u16) == 2, "u16 size");
 
@@ -119,7 +119,7 @@ fn checkNttRoundTrip(tag: u32) void {
     // invntt_tomont returns R * NTT^-1, so the round-trip target is f * R.
     var i: usize = 0;
     while (i < ml.N) : (i += 1) {
-        var scaled: u32 = (@intCast(u32, p[i]) * ml.R_MOD_Q) % ml.Q;
+        var scaled: u32 = (@intCast(u32, p[i]) * ml.R_MOD_Q) % ml.MLKEM_Q;
         want[i] = @intCast(u16, scaled);
     }
 
@@ -140,7 +140,7 @@ fn checkNttMul() void {
     while (i < ml.N) : (i += 1) {
         var j: usize = 0;
         while (j < ml.N) : (j += 1) {
-            var prod: u32 = (@intCast(u32, f[i]) * @intCast(u32, g[j])) % ml.Q;
+            var prod: u32 = (@intCast(u32, f[i]) * @intCast(u32, g[j])) % ml.MLKEM_Q;
             var k: usize = i + j;
             if (k < ml.N) {
                 want[k] = @intCast(u16, addm(@intCast(u32, want[k]), prod));
@@ -245,7 +245,7 @@ fn checkCompress() void {
         var y: u32 = 0;
         while (y < lim) : (y += 1) {
             var x: u32 = ml.decompress(y, d);
-            ck(x < ml.Q, "decompress range");
+            ck(x < ml.MLKEM_Q, "decompress range");
             ck(ml.compress(x, d) == y, "compress(decompress) id");
             ck(ml.decompress(ml.compress(x, d), d) == x, "decompress fixed point");
         }
@@ -262,7 +262,7 @@ fn checkCompress() void {
     ck(ml.decompress(1024, 11) == 1665, "decompress d11 mid");
 }
 
-// A deliberately inconsistent parameter struct (k=5 is past MAX_K, eta1=99 is
+// A deliberately inconsistent parameter struct (k=5 is past MLKEM_MAX_K, eta1=99 is
 // not a FIPS 203 value, and ek_bytes=800 belongs to k=2) must be rejected by
 // every public entry point before any work, never trapping or writing OOB.
 fn checkInvalidParams() void {

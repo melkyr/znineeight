@@ -30,23 +30,23 @@ zig0 is retired and the old zig0 cycle (`sf/scripts/build_release.sh`,
 the build path or gate on it. Rebuild from the committed seed with the recipe
 in the next section; that is the only supported path.
 
-### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-09 — seed v169]
+### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-09 — seed v170]
 
 **Seed location + contents:** the committed rotating seeds are
 `release/seed/zig1-seed.tgz` (Linux/gcc canonical fixed point) and
 `release/seed/zig1_seed_w9.zip` (Win9x companion) — both git-tracked;
 provenance + rotation history in `release/seed/CHANGELOG.md`, full recipes +
-current md5s in the archive's `zig1-seed/SEED_README.txt` and the v169 CHANGELOG entry.
+current md5s in the archive's `zig1-seed/SEED_README.txt` and the v170 CHANGELOG entry.
 
-**Current seed: v169** (rotated 2026-12-09 for the P5-M4B PQ/TLS freeze;
-packaging base HEAD `ad71915d`). Archived binary md5
+**Current seed: v170** (rotated 2026-12-09 for the P5-M4B PQ/TLS freeze plus
+the constant-collision fix; packaging base HEAD `6a8955df`). Archived binary md5
 (= fixed point) `1a42993a219f5f402bd906503ba814d5`; archive md5
-`0299e98c68d41ee0d9cb3f42e5cf2d8e`; Win9x zip md5
-`06235b86850f5c978f59f1c57fc99503`; `gen/` 48 `.c` + 49 `.h` (13,146,829
+`c672101b6e25c9a4c238ae4afa483221`; Win9x zip md5
+`f2d14aa751b16ae28ddeb08841d9e7bf`; `gen/` 48 `.c` + 49 `.h` (13,146,829
 bytes); `lib/` **103** std `.zig` (`std.zig` + 102 `std_*.zig`; by-path **85** =
 73 public/core + 11 `*_pal` companions + 1 internal `std_rootca_data` data
 module) plus `lib/manifest.md5` (per-file std attribution pin, manifest md5
-`b43890ee1bf59161cec3d8c04e410aac`; includes `std_http1.zig`,
+`146ba757cd85b2aacca2190196f40aa9`; includes `std_http1.zig`,
 `std_multipart.zig`, `std_path83.zig`, `std_shell.zig`, `std_resident.zig`,
 `std_wsa_async.zig`, `std_gdi_capture.zig`, the `std_win32_shell.zig`,
 `std_win32_base.zig`, `std_win32_gdi.zig` internal owners, the nine M3
@@ -54,9 +54,9 @@ module) plus `lib/manifest.md5` (per-file std attribution pin, manifest md5
 `std_jpeg.zig`/`std_gif.zig`/`std_tga.zig`/`std_pnm.zig` modules, and the six
 new M4B `std_shake.zig`, `std_mlkem.zig`, `std_mldsa.zig`, `std_slhdsa.zig`,
 `std_pq_hybrid.zig`, `std_pq_test.zig`).
-A rebuild from the committed v169 archive is two-hop
+A rebuild from the committed v170 archive is two-hop
 **hop1 == hop2 == `1a42993a…`**. The compiler source is **`-fsafe`-clean**.
-v169 is the P5-M4B PQ/TLS seed: `std_shake` (SHAKE128/256, SHA3-256/512,
+v170 is the P5-M4B PQ/TLS seed: `std_shake` (SHAKE128/256, SHA3-256/512,
 Keccak-f[1600]), `std_mlkem` (FIPS 203), `std_mldsa` (FIPS 204 verify),
 `std_slhdsa` (FIPS 205 verify), `std_pq_hybrid` (RFC 10024), and the
 test-only `std_pq_test` KAT/root registry. PQ TLS offers hybrid groups
@@ -70,7 +70,10 @@ Python `hashlib` plus an independent Keccak for SHAKE, and locally derived
 RFC 10024 transcripts for the hybrid combiner. The 18 new pinned P5-M4B
 fixtures take the full gate to 427 dirs / 0 failures, crosscheck 10/10, emit
 9/9. Hardware performance is **PENDING** (no hardware claim). The compiler is
-unchanged (fixed point stays `1a42993a…`) and the `lib/` payload grows to 103
+unchanged; v170 additionally unique-prefixes the colliding PQ module constants
+(`MLKEM_MAX_K = 4`, `MLDSA_MAX_K = 8`, `SLH_MAX_K = 35`, `MLKEM_Q = 3329`) and
+fixes ML-DSA `sampleInBall` sign-bit capture (compiler defect **D38**). The
+fixed point stays `1a42993a…` and the `lib/` payload grows to 103
 std files, by-path 85.
 v168 (now superseded) was the P5-M4A PNG-scratch rotation.
 v167 (now superseded) was the initial P5-M4A refinements rotation.
@@ -200,7 +203,7 @@ module set — 48 `.c` + 49 `.h`, including `zig_special_types.h`; the emitted
 runtime/support sources are NOT in `gen/`), top-level `c_exit.c`, `runtime/`
 (the emitted 6: `zig_compat.h`, `zig_runtime.h`, `zig_special_types.h`,
 `zig_runtime.c`, `zig_pal.c`, `zig_nocrt.c` — NO `net_prelude.h`), `lib/` (the
-tracked seed archive **v169 carries the full 103 std `.zig`** = `std.zig` plus
+tracked seed archive **v170 carries the full 103 std `.zig`** = `std.zig` plus
 102 `std_*.zig`; `scripts/seed/build_from_seed.sh` and `archive_seed.sh` install
 the current `sf/src` set into the produced compiler's `lib/` and the archive;
 `archive_seed.sh` packages every current `sf/src/std*.zig` dynamically in
@@ -578,7 +581,7 @@ This is the command that reproduces the 8-pin table below (the retired
 - `mud_server` server stdout: `66c8f0abb926cca7baf9a0d1692ab318` / client bytes: `93147d0f0bbd983a9d844fea8b7a6fa7` (canonical session via `demo/session.sh`, rc 0)
 - `scripts/closeout/verify_upgraded.sh` runs the whole battery and prints `CLOSEOUT OK` (A1-A5, B1-B7) on success.
 
-**8-pin table (current; seed v169 retains the v161 rotation pins, P5-M2 F1).** The v161 rotation moves
+**8-pin table (current; seed v170 retains the v161 rotation pins, P5-M2 F1).** The v161 rotation moves
 all eight pins by the `Z98_CDECL` token added to default-cdecl definitions and
 forward declarations plus the two frozen postfix stdlib injection spellings in
 the seed `lib/`. They first moved at v154 when F6/D22 added the explicit
@@ -915,7 +918,7 @@ Win98; Wine/Xvfb is evidence only.
 
 `z98view`, `z98wall`, and the optional `z98zip` are no-CRT Windows-only
 non-matrix apps; the native example matrix stays **30/30**. Focused tiers and
-9x import gates on seed v169:
+9x import gates on seed v170:
 
 ```bash
 ZIG=${ZIG:-<out_dir>/zig1_5_clean}
@@ -939,12 +942,12 @@ already whitelisted for the GDI/gfx path). The z98wall wrappers link
 
 ### Build P5-M4A tools (z98view, z98wall, z98res, z98drop)
 
-v169 retains the P5-M4A refinements (v167 added them; v168 added the PNG
+v170 retains the P5-M4A refinements (v167 added them; v168 added the PNG
 scratch arena): scaled JPEG/PNG decode, `std_resident` menu/launch modes plus
 a non-blocking QR window and caller-buffer DIB renderer, `std_os` spawn/wait
 bindings, and `std_net` LAN address selection (`std_shell` stays clean). The
 M4A apps stay no-CRT Windows-only non-matrix entries; the native matrix stays
-**30/30**. Focused tiers on seed v169:
+**30/30**. Focused tiers on seed v170:
 
 ```bash
 ZIG=${ZIG:-<out_dir>/zig1_5_clean}
@@ -981,7 +984,7 @@ Operator checklist: `lin_bin/cookbook.md`. Real Win98/hardware remains
 Native matrix (30 entries, `-ffast -o OUT` + `build_target.sh linux`; the
 Windows-only non-matrix entries are excluded: `demo gfx_demo qrtool undersanded
 z9dbg z9edit z98drop z98res z98shot z98view z98wall z98zip`) is **30/30 PASS**.
-Corpus with the v169 seed:
+Corpus with the v170 seed:
 
 ```bash
 ZIG=/tmp/p5m4a_work/zig1_5_clean

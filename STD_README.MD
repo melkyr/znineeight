@@ -61,17 +61,22 @@ const std_crypto = @import("std_crypto.zig"); // equivalent, explicit
 
 ## Shipped seed
 
-The committed seed is **v169** (`release/seed/zig1-seed.tgz`, archive md5
-`0299e98c68d41ee0d9cb3f42e5cf2d8e`), with **103** std files (`std.zig` +
+The committed seed is **v170** (`release/seed/zig1-seed.tgz`, archive md5
+`c672101b6e25c9a4c238ae4afa483221`), with **103** std files (`std.zig` +
 102 `std_*.zig`; by-path **85** = 73 public/core + 11 private `*_pal`
 companions + 1 internal `std_rootca_data` data module) and `lib/manifest.md5`
-md5 `b43890ee1bf59161cec3d8c04e410aac`. v169 is the P5-M4B PQ/TLS seed: the
-compiler is unchanged, so the fixed point is still
+md5 `146ba757cd85b2aacca2190196f40aa9`. v170 is the P5-M4B PQ/TLS seed plus
+the post-review constant-collision fix: the compiler is unchanged, so the
+fixed point is still
 `1a42993a219f5f402bd906503ba814d5`, and the std set grows by the six modules
 `std_shake` (SHAKE/SHA3/Keccak-f[1600]), `std_mlkem` (ML-KEM FIPS 203),
 `std_mldsa` (ML-DSA FIPS 204 verify), `std_slhdsa` (SLH-DSA FIPS 205 verify),
 `std_pq_hybrid` (RFC 10024 hybrid combiners), and `std_pq_test` (test-only
-KAT/root registry). PQ TLS offers hybrid groups `0x11EC`/`0x11EB`, ML-DSA
+KAT/root registry). The module-top-level `MAX_K` constants are unique-prefixed
+(`MLKEM_MAX_K = 4`, `MLDSA_MAX_K = 8`, `SLH_MAX_K = 35`) and the shared
+modulus is `MLKEM_Q = 3329`, so each module uses its true bound in any import
+order (compiler defect **D38**); ML-DSA `sampleInBall` captures its sign bits
+before the first XOF re-squeeze. PQ TLS offers hybrid groups `0x11EC`/`0x11EB`, ML-DSA
 `0x0904..0x0906`, and SLH-DSA-SHA2/SHAKE `0x0911..0x091C`; PQ X.509
 classifies the 15 CSOR OIDs `2.16.840.1.101.3.4.3.17..31` with no
 AlgorithmIdentifier parameters. The classical X25519/P-256/P-384/RSA-PSS and

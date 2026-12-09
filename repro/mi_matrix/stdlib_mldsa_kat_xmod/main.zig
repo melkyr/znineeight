@@ -11,6 +11,9 @@
 // GREEN (contract): deterministic byte-exact stdout `mldsa kat ok\n` (RUNRC=0).
 // A mismatch increments g_fail and calls @panic.
 const std = @import("std");
+// Hostile import-order regression: ML-KEM is emitted before ML-DSA so the
+// module-local max constants cannot rely on the first-emitted module.
+const mlkem = @import("std_mlkem.zig");
 const ml = @import("std_mldsa.zig");
 const pq = @import("std_pq_test.zig");
 

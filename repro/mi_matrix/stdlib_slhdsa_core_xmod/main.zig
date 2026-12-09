@@ -57,7 +57,7 @@ const tiny_shake = slh.SlhParams{
 };
 
 var g_sig: [slh.MAX_SIG]u8 = undefined;
-var g_fors_sig: [slh.MAX_K * (slh.MAX_A + 1) * slh.MAX_N]u8 = undefined;
+var g_fors_sig: [slh.SLH_MAX_K * (slh.MAX_A + 1) * slh.MAX_N]u8 = undefined;
 var g_wots_sig: [slh.MAX_LEN * slh.MAX_N]u8 = undefined;
 
 fn ck(cond: bool, what: []const u8) void {
@@ -236,7 +236,7 @@ fn checkFors(p: slh.SlhParams, tag: u8) void {
 
     // Full FORS public key: T over the k per-tree roots. At height a, tree i
     // is the subtree rooted at node index i.
-    var roots: [slh.MAX_K * slh.MAX_N]u8 = undefined;
+    var roots: [slh.SLH_MAX_K * slh.MAX_N]u8 = undefined;
     var i: usize = 0;
     while (i < p.k) : (i += 1) {
         forsSetup(adrs[0..], 2);

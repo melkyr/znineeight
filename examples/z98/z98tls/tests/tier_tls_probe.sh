@@ -9,6 +9,8 @@
 #     tests/fixtures bytes are exactly reproducible;
 #   - runs --probe in recorded-transport mode for both flights, in key=value
 #     and --json form, and asserts the exact version/group/cert_sig/fallback;
+#   - repeats the replay run against a -fsafe build (the shipping mode) and
+#     keeps the -ffast build as the supplemental regression;
 #   - cross-builds the no-CRT Win9x PE and runs the closed-world import gate.
 #
 # Live endpoints are operator-only evidence, never a gate. No secrets are
@@ -71,7 +73,7 @@ if [ ! -f "$APP_DIR/main.zig" ]; then
 fi
 
 rm -rf "$OUT"
-mkdir -p "$OUT/bin" "$OUT/gen" "$OUT/regen" "$OUT/cases"
+mkdir -p "$OUT/bin" "$OUT/bin_safe" "$OUT/gen" "$OUT/regen" "$OUT/cases"
 cd "$ROOT" || exit 1
 
 # --- Build the app and the fixture recorder ---------------------------------
@@ -178,6 +180,30 @@ run_case "classical --json" "$OUT/cases/classical.json.exp" \
 write_json_expected "$OUT/cases/pq.json.exp" "x25519mlkem768" "false"
 run_case "pq hybrid --json" "$OUT/cases/pq.json.exp" \
     "$PROBE" $COMMON --replay "$FIX/server_pq.bin" --json
+
+# --- -fsafe build + replay (shipping safe mode) ----------------------------
+echo "== -fsafe build and replay =="
+if ! "$ZIG" -fsafe -o "$OUT/bin_safe" "$ENTRY" >"$OUT/app.safe.dump.log" 2>&1; then
+    fail_case "z98tls zig dump -fsafe (see $OUT/app.safe.dump.log)"
+    tail -30 "$OUT/app.safe.dump.log"
+    finish
+fi
+if ! sh "$OUT/bin_safe/build_target.sh" linux "$OUT/bin_safe/z98tls" >"$OUT/app.safe.link.log" 2>&1; then
+    fail_case "z98tls native link -fsafe (see $OUT/app.safe.link.log)"
+    tail -30 "$OUT/app.safe.link.log"
+    finish
+fi
+pass_case "built z98tls -fsafe"
+
+PROBE_SAFE="$OUT/bin_safe/z98tls"
+run_case "safe classical key=value" "$OUT/cases/classical.kv.exp" \
+    "$PROBE_SAFE" $COMMON --replay "$FIX/server_classical.bin"
+run_case "safe pq hybrid key=value" "$OUT/cases/pq.kv.exp" \
+    "$PROBE_SAFE" $COMMON --replay "$FIX/server_pq.bin"
+run_case "safe classical --json" "$OUT/cases/classical.json.exp" \
+    "$PROBE_SAFE" $COMMON --replay "$FIX/server_classical.bin" --json
+run_case "safe pq hybrid --json" "$OUT/cases/pq.json.exp" \
+    "$PROBE_SAFE" $COMMON --replay "$FIX/server_pq.bin" --json
 
 # --- No-CRT Win9x build + import gate ---------------------------------------
 echo "== no-CRT Win9x build =="

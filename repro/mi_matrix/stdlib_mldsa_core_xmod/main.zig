@@ -227,7 +227,7 @@ fn zeroHintBuf(y: []u8) void {
 }
 
 fn expectBadHint(y: []const u8, k: usize, omega: usize) void {
-    var h: [ml.MAX_K * ml.N]u8 = undefined;
+    var h: [ml.MLDSA_MAX_K * ml.N]u8 = undefined;
     var bad: bool = false;
     ml.hintBitUnpack(h[0..k * ml.N], y, k, omega) catch {
         bad = true;
@@ -236,8 +236,8 @@ fn expectBadHint(y: []const u8, k: usize, omega: usize) void {
 }
 
 fn checkHints() void {
-    var h: [ml.MAX_K * ml.N]u8 = undefined;
-    var y: [ml.MAX_OMEGA + ml.MAX_K]u8 = undefined;
+    var h: [ml.MLDSA_MAX_K * ml.N]u8 = undefined;
+    var y: [ml.MAX_OMEGA + ml.MLDSA_MAX_K]u8 = undefined;
     var k: usize = 4;
     var omega: usize = 80;
 

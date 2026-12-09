@@ -1574,3 +1574,64 @@ cross-module same-named-local regression to the compiler battery.
 `.superpowers/sdd/2026-12-07-z98-p5-m4a-refinements-resident-plan/task-6-report.md`;
 `.superpowers/sdd/2026-12-07-z98-p5-m4a-refinements-resident-plan/task-5-report.md`;
 D32/D33; seed v166.
+
+## D38 — Cross-module unqualified top-level constant resolves to the first emitted module
+
+**Status:** OPEN (2026-12-09, seed v169; source rename workaround applied in
+`std_mlkem`/`std_mldsa`/`std_slhdsa`; no compiler fix authorized).
+
+**Symptom.** `std_mlkem.MAX_K` (4), `std_mldsa.MAX_K` (8), and
+`std_slhdsa.MAX_K` (35) are same-spelled module-top-level constants. When one
+program emits more than one of those modules, the emitter's C output uses the
+*first emitted module's* value for every unqualified `MAX_K` reference. A
+program that imports `std_mlkem` before `std_mldsa` therefore emits ML-DSA's
+fixed arrays with length 4 instead of 8; the verifier then writes past the
+array end (stack out-of-bounds) while parsing a real ML-DSA-65/87 signature.
+The reverse order undersizes SLH-DSA's 35-entry arrays when ML-DSA is emitted
+first.
+
+The same collision applies to other shared top-level scalars. `std_mlkem.Q`
+(3329) and `std_mldsa.Q` (8380417) share a spelling: with `std_mlkem` imported
+first, an inlined ML-DSA modulus comparison emitted the literal `3329`, so
+valid ML-DSA KAT vectors failed even after the `MAX_K` rename. `N` happens to
+be 256 in both modules and the shared array/type symbols (`Zetas`, `Poly`) are
+emitted with module-hashed C names, so only the differing scalar values caused
+observable corruption.
+
+**Durable repro.** `repro/mi_matrix/stdlib_mldsa_kat_xmod/main.zig` imports
+`std_mlkem.zig` before `std_mldsa.zig`; `stdlib_slhdsa_kat_xmod/main.zig`
+imports `std_mldsa.zig` before `std_slhdsa.zig`. With the pre-rename constants
+the emitted C shows the wrong array lengths and the valid KAT vectors fail (or
+trap) under `-fsafe`; with the unique-prefixed constants both vectors pass in
+either import order. `examples/z98/z98tls/main.zig` reproduced the same defect
+before the rename (it previously pinned `std_slhdsa` first as a workaround).
+
+**Root cause.** The frozen emitter resolves an unqualified identifier in
+generated C by first-match across emitted module symbols, not by the owning
+module's lexical scope. Top-level constants in different modules share one C
+namespace keyed only by spelling; the first emitted definition wins for all
+later uses. This is a distinct cross-module top-level constant collision (the
+same resolution class as D32/D33, but at module scope rather than an
+app-local const or `@intCast` binding).
+
+**Impact.** Any two std modules that declare a same-spelled top-level constant
+can silently corrupt each other's fixed-size buffers depending on import
+order. Here it is a real stack OOB in PQ signature verification; the earlier
+SLH-first import was only a safe-by-luck ordering because 35 happens to be the
+largest bound.
+
+**Workaround.** Unique-prefix the colliding module-top-level constants:
+`MLKEM_MAX_K = 4`, `MLDSA_MAX_K = 8`, `SLH_MAX_K = 35`, and `MLKEM_Q = 3329`,
+and update every use. The hostile import-order fixtures above pin that each
+module uses its own true bound and modulus. Do not rely on import order. (The
+shared `N = 256` and the module-hashed `Zetas`/`Poly` type symbols did not
+cause observable corruption and were left unchanged.)
+
+**Future compiler fix.** Resolve unqualified top-level identifiers against the
+declaring module's symbol table before any first-match global fallback (or
+mangle module-top-level constants with the module prefix in emitted C); add
+cross-module same-named top-level constant fixtures to the compiler battery.
+
+**References.** `.superpowers/sdd/2026-12-07-z98-p5-m4b-pq-tls-plan/task-14-report.md`;
+`.superpowers/sdd/2026-12-07-z98-p5-m4b-pq-tls-plan/task-15-report.md`;
+D32/D33; seed v169.

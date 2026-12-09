@@ -93,13 +93,11 @@ ZIG=/tmp/p5m4b_work/zig1_5_clean \
 
 Live endpoints are operator-only evidence, never a gate.
 
-## Build note: std_slhdsa import order
+## Build note: PQ module constants (D38)
 
-The frozen compiler emits array sizes as references to unqualified module
-constants. `std_mldsa`, `std_mlkem`, and `std_slhdsa` all declare `MAX_K`
-(8, 4, 35). If another module is emitted first, `std_slhdsa` array bounds can
-resolve to the smaller constants and verification fails. Importing
-`std_slhdsa.zig` first (before `std_tls.zig`) pins `MAX_K=35` for SLH-DSA; the
-other modules then receive oversized (safe) arrays. This is a workaround for a
-pre-existing emitter collision, not a library change. `make_fixture.zig` uses
-the same import order for the same reason.
+The frozen compiler resolves unqualified top-level constants by first match
+across the import graph, so same-spelled constants in different modules can
+collide (compiler defect **D38**). The std modules now use unique-prefixed
+constants — `MLKEM_MAX_K = 4`, `MLKEM_Q = 3329`, `MLDSA_MAX_K = 8`, and
+`SLH_MAX_K = 35` — so every module gets its true bound in any import order.
+The former `std_slhdsa`-first workaround is no longer needed or used.

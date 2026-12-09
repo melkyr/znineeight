@@ -34,7 +34,7 @@ pub const Q: i32 = 8380417;
 pub const D: i32 = 13;
 pub const ZETA: i32 = 1753;
 pub const INV_N: i32 = 8347681; // 256^-1 mod q
-pub const MAX_K: usize = 8;
+pub const MLDSA_MAX_K: usize = 8;
 pub const MAX_L: usize = 7;
 pub const MAX_OMEGA: usize = 80;
 
@@ -318,7 +318,7 @@ pub const HintError = error{BadHint};
 // the last k are cumulative counts. Malformed encodings return BadHint before
 // indexing beyond y.
 pub fn hintBitUnpack(out: []u8, y: []const u8, k: usize, omega: usize) HintError!void {
-    if (k > MAX_K or omega > MAX_OMEGA) return HintError.BadHint;
+    if (k > MLDSA_MAX_K or omega > MAX_OMEGA) return HintError.BadHint;
     if (y.len != omega + k) return HintError.BadHint;
     if (out.len < k * N) return HintError.BadHint;
 
@@ -402,6 +402,9 @@ fn sampleInBall(out: *Poly, seed: []const u8, tau: usize) void {
     shake.shake256Update(&xof, seed);
     var buf: [136]u8 = undefined;
     shake.shake256Final(&xof, buf[0..]);
+    var signs: [8]u8 = undefined;
+    var si: usize = 0;
+    while (si < 8) : (si += 1) signs[si] = buf[si];
     var signidx: usize = 0;
     var pos: usize = 8;
     polyZero(out);
@@ -417,7 +420,7 @@ fn sampleInBall(out: *Poly, seed: []const u8, tau: usize) void {
             pos += 1;
             if (b <= k) break;
         }
-        var sb: u32 = @intCast(u32, buf[signidx >> 3]);
+        var sb: u32 = @intCast(u32, signs[signidx >> 3]);
         sb = sb >> @intCast(u32, signidx & 7);
         out[k] = out[b];
         out[b] = 1 - 2 * @intCast(i32, sb & 1);
@@ -451,7 +454,7 @@ fn verifyWithContext(params: MlDsaParams, pk: []const u8, msg: []const u8, ctx: 
     if (!isKnownMlDsaParams(params)) return VerifyError.BadSignature;
     if (pk.len != params.pk_bytes or sig.len != params.sig_bytes) return VerifyError.BadSignature;
     if (ctx.len > 255) return VerifyError.BadSignature;
-    if (params.k > MAX_K or params.l > MAX_L or params.omega > MAX_OMEGA) return VerifyError.BadSignature;
+    if (params.k > MLDSA_MAX_K or params.l > MAX_L or params.omega > MAX_OMEGA) return VerifyError.BadSignature;
     if (params.challenge_bytes > 64) return VerifyError.BadSignature;
 
     var zbits: u32 = 20;
@@ -499,7 +502,7 @@ fn verifyWithContext(params: MlDsaParams, pk: []const u8, msg: []const u8, ctx: 
         off += zbytes;
     }
 
-    var hint: [MAX_K * N]u8 = undefined;
+    var hint: [MLDSA_MAX_K * N]u8 = undefined;
     hintBitUnpack(hint[0 .. params.k * N], sig[hintoff .. sig.len], params.k, params.omega) catch {
         return VerifyError.BadSignature;
     };
@@ -508,7 +511,7 @@ fn verifyWithContext(params: MlDsaParams, pk: []const u8, msg: []const u8, ctx: 
     i = 0;
     while (i < 32) : (i += 1) rho[i] = pk[i];
 
-    var t1: [MAX_K]Poly = undefined;
+    var t1: [MLDSA_MAX_K]Poly = undefined;
     off = 32;
     i = 0;
     while (i < params.k) : (i += 1) {
@@ -525,7 +528,7 @@ fn verifyWithContext(params: MlDsaParams, pk: []const u8, msg: []const u8, ctx: 
 
     var per: usize = 128;
     if (params.gamma2 == 95232) per = 192;
-    var wbuf: [MAX_K * 192]u8 = undefined;
+    var wbuf: [MLDSA_MAX_K * 192]u8 = undefined;
 
     i = 0;
     while (i < params.k) : (i += 1) {

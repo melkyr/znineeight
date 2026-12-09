@@ -35,8 +35,8 @@ const shake = @import("std_shake.zig");
 const rand = @import("std_rand.zig");
 
 pub const N: usize = 256;
-pub const Q: u32 = 3329;
-pub const MAX_K: usize = 4;
+pub const MLKEM_Q: u32 = 3329;
+pub const MLKEM_MAX_K: usize = 4;
 
 // Published constants (Kyber/ML-KEM reference).
 pub const QINV: u32 = 62209; // q^-1 mod 2^16 (unsigned)
@@ -76,7 +76,7 @@ pub const Poly = [N]u16;
 
 // Maximum-size polynomial vector (k = 4). Callers use the first `params.k`
 // entries.
-pub const PolyVec = [MAX_K]Poly;
+pub const PolyVec = [MLKEM_MAX_K]Poly;
 
 pub const MlKemParams = struct {
     k: u32,
@@ -148,7 +148,7 @@ pub fn polyCopy(dst: *Poly, src: *const Poly) void {
 // Branchless canonical add: assumes a,b < q; returns (a+b) mod q.
 fn addQ(a: u32, b: u32) u32 {
     var s: u32 = a +% b;
-    var d: u32 = s -% Q;
+    var d: u32 = s -% MLKEM_Q;
     var mask: u32 = 0 -% (d >> 31);
     return (s & mask) | (d & ~mask);
 }
@@ -157,7 +157,7 @@ fn addQ(a: u32, b: u32) u32 {
 fn subQ(a: u32, b: u32) u32 {
     var d: u32 = a -% b;
     var borrow: u32 = d >> 31;
-    return d +% (borrow *% Q);
+    return d +% (borrow *% MLKEM_Q);
 }
 
 fn polyAddInPlace(a: *Poly, b: *const Poly) void {
@@ -314,11 +314,11 @@ pub fn parse(a: *Poly, buf: []const u8) ParseResult {
         i += 3;
         var d1: u32 = b0 + 256 * (b1 & 0x0F);
         var d2: u32 = (b1 >> 4) + 16 * b2;
-        if (d1 < Q) {
+        if (d1 < MLKEM_Q) {
             a[j] = @intCast(u16, d1);
             j += 1;
         }
-        if (j < N and d2 < Q) {
+        if (j < N and d2 < MLKEM_Q) {
             a[j] = @intCast(u16, d2);
             j += 1;
         }
@@ -330,15 +330,15 @@ pub fn parse(a: *Poly, buf: []const u8) ParseResult {
 pub fn compress(x: u32, d: u32) u32 {
     var one: u32 = 1;
     var scale: u32 = one << d;
-    var rounded: u32 = (x << d) + (Q / 2);
-    var c: u32 = rounded / Q;
+    var rounded: u32 = (x << d) + (MLKEM_Q / 2);
+    var c: u32 = rounded / MLKEM_Q;
     return c & (scale - 1);
 }
 
 // Decompress_d(y) = round(q * y / 2^d) (FIPS 203 Section 4.2).
 pub fn decompress(y: u32, d: u32) u32 {
     var one: u32 = 1;
-    var rounded: u32 = y * Q + (one << (d - 1));
+    var rounded: u32 = y * MLKEM_Q + (one << (d - 1));
     return rounded >> d;
 }
 
@@ -519,11 +519,11 @@ fn sampleNtt(p: *Poly, seed: *const [34]u8) void {
             i += 3;
             var d1: u32 = b0 + 256 * (b1 & 0x0F);
             var d2: u32 = (b1 >> 4) + 16 * b2;
-            if (d1 < Q) {
+            if (d1 < MLKEM_Q) {
                 p[j] = @intCast(u16, d1);
                 j += 1;
             }
-            if (j < N and d2 < Q) {
+            if (j < N and d2 < MLKEM_Q) {
                 p[j] = @intCast(u16, d2);
                 j += 1;
             }
@@ -552,7 +552,7 @@ fn pkeEncrypt(ct: []u8, ek: []const u8, m: *const [32]u8, r: *const [32]u8, para
         polyByteDecode(&that[i], ek[i * 384 .. i * 384 + 384], 12);
         var j: usize = 0;
         while (j < N) : (j += 1) {
-            if (@intCast(u32, that[i][j]) >= Q) return false;
+            if (@intCast(u32, that[i][j]) >= MLKEM_Q) return false;
         }
     }
     var rho: [32]u8 = undefined;

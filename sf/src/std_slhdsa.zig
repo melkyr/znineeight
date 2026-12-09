@@ -35,7 +35,7 @@ pub const MAX_H: usize = 68;
 pub const MAX_D: usize = 22;
 pub const MAX_HM: usize = 9;
 pub const MAX_A: usize = 14;
-pub const MAX_K: usize = 35;
+pub const SLH_MAX_K: usize = 35;
 pub const MAX_LEN: usize = 67;
 pub const MAX_M: usize = 49;
 pub const MAX_SIG: usize = 49856;
@@ -794,7 +794,7 @@ fn base2b(input: []const u8, b: u32, out: []u32) void {
 
 // FORS signature generation (FIPS 205 Algorithm 16).
 pub fn forsSign(out: []u8, md: []const u8, sk_seed: []const u8, pk_seed: []const u8, adrs: []u8, p: SlhParams) void {
-    var ids: [MAX_K]u32 = undefined;
+    var ids: [SLH_MAX_K]u32 = undefined;
     base2b(md, @intCast(u32, p.a), ids[0..p.k]);
 
     var two_a: u32 = @intCast(u32, 1) << @intCast(u32, p.a);
@@ -820,10 +820,10 @@ pub fn forsSign(out: []u8, md: []const u8, sk_seed: []const u8, pk_seed: []const
 
 // FORS public key from signature (FIPS 205 Algorithm 17).
 pub fn forsPkFromSig(out: []u8, sig: []const u8, md: []const u8, pk_seed: []const u8, adrs: []u8, p: SlhParams) void {
-    var ids: [MAX_K]u32 = undefined;
+    var ids: [SLH_MAX_K]u32 = undefined;
     base2b(md, @intCast(u32, p.a), ids[0..p.k]);
 
-    var roots: [MAX_K * MAX_N]u8 = undefined;
+    var roots: [SLH_MAX_K * MAX_N]u8 = undefined;
     var two_a: u32 = @intCast(u32, 1) << @intCast(u32, p.a);
     var aoff: u32 = 0;
     var sigoff: usize = 0;
@@ -1025,7 +1025,7 @@ pub fn slhdsaVerifyContext(p: SlhParams, pk: []const u8, msg: []const u8, ctx: [
     if (!isKnownSlhParams(p)) return error.BadSignature;
     if (p.n == 0 or p.n > MAX_N or p.m == 0 or p.m > MAX_M) return error.BadSignature;
     if (p.d == 0 or p.d > MAX_D or p.hm == 0 or p.hm > MAX_HM or p.h > MAX_H) return error.BadSignature;
-    if (p.len == 0 or p.len > MAX_LEN or p.a == 0 or p.a > MAX_A or p.k == 0 or p.k > MAX_K) return error.BadSignature;
+    if (p.len == 0 or p.len > MAX_LEN or p.a == 0 or p.a > MAX_A or p.k == 0 or p.k > SLH_MAX_K) return error.BadSignature;
     if (pk.len != p.pk_bytes or sig.len != p.sig_bytes) return error.BadSignature;
     if (ctx.len > 255) return error.BadSignature;
 

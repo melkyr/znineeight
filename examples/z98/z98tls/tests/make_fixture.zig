@@ -13,8 +13,6 @@
 //
 // The server RNG seed is fixed so re-generation is byte-for-byte stable.
 const std = @import("std");
-// Same MAX_K emit-order workaround as main.zig: keep SLH-DSA's bounds correct.
-const slh_early = @import("std_slhdsa.zig");
 const rand = @import("std_rand.zig");
 const pq = @import("../../../../repro/mi_matrix/stdlib_tls_pq_handshake_xmod/pq_fixture.zig");
 
