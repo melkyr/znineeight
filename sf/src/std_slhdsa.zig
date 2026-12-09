@@ -560,13 +560,22 @@ fn mgf1(out: []u8, seed: []const u8, use_sha512: bool) void {
     }
 }
 
-// H_msg(R, PK.seed, PK.root, M) — output is exactly m bytes.
-pub fn hMsg(p: SlhParams, r: []const u8, pk_seed: []const u8, pk_root: []const u8, msg: []const u8, out: []u8) void {
+// H_msg core: hashes r || PK.seed || PK.root || M' where M' is either the raw
+// message (encoded=false) or the FIPS 205 pure encoding
+// 0x00 || |ctx| || ctx || msg (encoded=true). Output is exactly m bytes.
+fn hMsgCore(p: SlhParams, r: []const u8, pk_seed: []const u8, pk_root: []const u8, ctx: []const u8, encoded: bool, msg: []const u8, out: []u8) void {
     if (p.family == FAMILY_SHAKE) {
         var s = shake.shake256Init();
         shake.shake256Update(&s, r[0..p.n]);
         shake.shake256Update(&s, pk_seed[0..p.n]);
         shake.shake256Update(&s, pk_root[0..p.n]);
+        if (encoded) {
+            var dom: [2]u8 = undefined;
+            dom[0] = 0;
+            dom[1] = @intCast(u8, ctx.len);
+            shake.shake256Update(&s, dom[0..]);
+            shake.shake256Update(&s, ctx);
+        }
         shake.shake256Update(&s, msg);
         shake.shake256Final(&s, out[0..p.m]);
         return;
@@ -576,11 +585,18 @@ pub fn hMsg(p: SlhParams, r: []const u8, pk_seed: []const u8, pk_root: []const u
     var se: []u8 = seed[0..];
     copyBytes(se[0..p.n], r[0..p.n]);
     copyBytes(se[p.n .. 2 * p.n], pk_seed[0..p.n]);
+    var dom: [2]u8 = undefined;
+    dom[0] = 0;
+    dom[1] = @intCast(u8, ctx.len);
     if (p.category == 1) {
         var h = crypto.sha256Init();
         crypto.sha256Update(&h, r[0..p.n]);
         crypto.sha256Update(&h, pk_seed[0..p.n]);
         crypto.sha256Update(&h, pk_root[0..p.n]);
+        if (encoded) {
+            crypto.sha256Update(&h, dom[0..]);
+            crypto.sha256Update(&h, ctx);
+        }
         crypto.sha256Update(&h, msg);
         var d: [32]u8 = undefined;
         crypto.sha256Final(&h, &d);
@@ -591,12 +607,21 @@ pub fn hMsg(p: SlhParams, r: []const u8, pk_seed: []const u8, pk_root: []const u
         crypto.sha512Update(&h, r[0..p.n]);
         crypto.sha512Update(&h, pk_seed[0..p.n]);
         crypto.sha512Update(&h, pk_root[0..p.n]);
+        if (encoded) {
+            crypto.sha512Update(&h, dom[0..]);
+            crypto.sha512Update(&h, ctx);
+        }
         crypto.sha512Update(&h, msg);
         var d: [64]u8 = undefined;
         crypto.sha512Final(&h, &d);
         copyBytes(se[2 * p.n .. 2 * p.n + 64], d[0..64]);
         mgf1(out[0..p.m], se[0 .. 2 * p.n + 64], true);
     }
+}
+
+// H_msg(R, PK.seed, PK.root, M) — hashes the caller's message bytes directly.
+pub fn hMsg(p: SlhParams, r: []const u8, pk_seed: []const u8, pk_root: []const u8, msg: []const u8, out: []u8) void {
+    hMsgCore(p, r, pk_seed, pk_root, "", false, msg, out);
 }
 
 // WOTS+ chain (FIPS 205 Algorithm 5): apply F `steps` times starting at
@@ -959,4 +984,71 @@ pub fn htVerify(msg: []const u8, sig: []const u8, pk_seed: []const u8, tree_id: 
     var i: usize = 0;
     while (i < p.n) : (i += 1) diff = diff | (got[i] ^ pk_root[i]);
     return diff == 0;
+}
+
+pub const VerifyError = error{BadSignature};
+
+fn readBe64(bytes: []const u8) u64 {
+    var v: u64 = 0;
+    var i: usize = 0;
+    while (i < bytes.len) : (i += 1) v = (v << 8) | @intCast(u64, bytes[i]);
+    return v;
+}
+
+fn lowMask(bits: u32) u64 {
+    if (bits >= 64) return ~@as(u64, 0);
+    return (@as(u64, 1) << @intCast(u64, bits)) - 1;
+}
+
+// SLH-DSA verification with an explicit FIPS 205 context. The message is
+// encoded as M' = 0x00 || |ctx| || ctx || msg (pure external), matching the
+// NIST ACVP SLH-DSA sigVer "external pure" vectors. Deterministic and
+// allocation-free; all parameter-set size checks happen before parsing.
+pub fn slhdsaVerifyContext(p: SlhParams, pk: []const u8, msg: []const u8, ctx: []const u8, sig: []const u8) VerifyError!void {
+    if (p.n == 0 or p.n > MAX_N or p.m == 0 or p.m > MAX_M) return error.BadSignature;
+    if (p.d == 0 or p.d > MAX_D or p.hm == 0 or p.hm > MAX_HM or p.h > MAX_H) return error.BadSignature;
+    if (p.len == 0 or p.len > MAX_LEN or p.a == 0 or p.a > MAX_A or p.k == 0 or p.k > MAX_K) return error.BadSignature;
+    if (pk.len != p.pk_bytes or sig.len != p.sig_bytes) return error.BadSignature;
+    if (ctx.len > 255) return error.BadSignature;
+
+    var digest: [MAX_M]u8 = undefined;
+    var r = sig[0..p.n];
+    var pk_seed = pk[0..p.n];
+    var pk_root = pk[p.n .. 2 * p.n];
+    hMsgCore(p, r, pk_seed, pk_root, ctx, true, msg, digest[0..p.m]);
+
+    // Split H_msg output into the FORS digest, tree index and leaf index.
+    // FIPS 205 sizes are byte-rounded: |md| = ceil(k*a/8),
+    // |tree| = ceil((h-h')/8), |leaf| = ceil(h'/8).
+    var md_len: usize = (p.k * p.a + 7) / 8;
+    var tree_len: usize = (p.h - p.hm + 7) / 8;
+    var leaf_len: usize = (p.hm + 7) / 8;
+    if (md_len + tree_len + leaf_len > p.m) return error.BadSignature;
+    var tree_id: u64 = readBe64(digest[md_len .. md_len + tree_len]) & lowMask(@intCast(u32, p.h - p.hm));
+    var leaf_id: u32 = @intCast(u32, readBe64(digest[md_len + tree_len .. md_len + tree_len + leaf_len]) & lowMask(@intCast(u32, p.hm)));
+
+    var fors_len: usize = p.k * (p.a + 1) * p.n;
+    var ht_len: usize = (p.h + p.d * p.len) * p.n;
+    if (p.n + fors_len + ht_len != p.sig_bytes) return error.BadSignature;
+
+    // FORS ADRS preconditions: layer zero (already), tree address, type
+    // FORS_TREE and keypair address set to the XMSS leaf.
+    var adrs: Adrs = undefined;
+    adrsZero(adrs[0..]);
+    adrsSetTree(adrs[0..], tree_id);
+    adrsSetTypeClear(adrs[0..], ADRS_FORS_TREE);
+    adrsSetKeypair(adrs[0..], leaf_id);
+
+    var pk_fors: [MAX_N]u8 = undefined;
+    forsPkFromSig(pk_fors[0..p.n], sig[p.n .. p.n + fors_len], digest[0..md_len], pk_seed, adrs[0..], p);
+
+    // The hypertree helper sets its own WOTS_HASH/TREE ADRS types per layer.
+    if (!htVerify(pk_fors[0..p.n], sig[p.n + fors_len .. p.n + fors_len + ht_len], pk_seed, tree_id, leaf_id, pk_root, p)) {
+        return error.BadSignature;
+    }
+}
+
+// SLH-DSA verification with the empty context (TLS pure signatures).
+pub fn slhdsaVerify(p: SlhParams, pk: []const u8, msg: []const u8, sig: []const u8) VerifyError!void {
+    return slhdsaVerifyContext(p, pk, msg, "", sig);
 }

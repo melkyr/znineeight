@@ -305,6 +305,7 @@ repro/mi_matrix/stdlib_rsa_verify_xmod
 repro/mi_matrix/stdlib_shake_kat_xmod
 repro/mi_matrix/stdlib_shell_lan_xmod
 repro/mi_matrix/stdlib_slhdsa_core_xmod
+repro/mi_matrix/stdlib_slhdsa_kat_xmod
 repro/mi_matrix/stdlib_slice_to_many_ptr_xmod
 repro/mi_matrix/stdlib_sntp_parse_xmod
 repro/mi_matrix/stdlib_sort_binarysearchu32_xmod
