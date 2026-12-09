@@ -491,3 +491,53 @@
 - [ ] **Step 3: Implement.** Reuse the existing TLS client and time gate; enable `offer_pq`; never print secrets; print exact values `group=x25519mlkem768|secp256r1mlkem768|classical`, `version=TLS1.3|TLS1.2`, `cert_sig=mldsa44|mldsa65|mldsa87|slhdsa-sha2-128s|slhdsa-sha2-128f|slhdsa-sha2-192s|slhdsa-sha2-192f|slhdsa-sha2-256s|slhdsa-sha2-256f|slhdsa-shake-128s|slhdsa-shake-128f|slhdsa-shake-192s|slhdsa-shake-192f|slhdsa-shake-256s|slhdsa-shake-256f|ecdsa-p256|ecdsa-p384|rsa-pss|rsa-pkcs1`, `fallback=true|false`; emit the fixed JSON line without `std_json`.
 - [ ] **Step 4: Run GREEN.** Run `tier_tls_probe.sh`; expect PASS. Build the Win9x no-CRT PE and run `bash scripts/win32_cross/check_win9x_imports.sh <exe> 9x`; existing TLS fixtures unchanged.
 - [ ] **Step 5: Commit.** `git add examples/z98/z98tls`; `git commit -m "example(p5m4b): add TLS probe"`.
+
+---
+
+### Task 15: Post-review constant-collision fix and stack measurement
+
+**Files:**
+- Modify: `sf/src/std_mlkem.zig`, `sf/src/std_mldsa.zig`, `sf/src/std_slhdsa.zig`
+- Modify: `examples/z98/z98tls/main.zig`, `examples/z98/z98tls/tests/make_fixture.zig`
+- Modify: `examples/z98/z98tls/tests/tier_tls_probe.sh`
+- Modify: `repro/mi_matrix/stdlib_mldsa_kat_xmod/main.zig`, `stdlib_slhdsa_kat_xmod/main.zig`
+- Modify: `examples/compiler_defects.md`
+- Modify: `README.md`, `STD_README.MD`, `docs/sf/QUICK_REF.md`, `release/seed/CHANGELOG.md`, `sf/docs/tech_docs/14_p5_tool_suite.md`
+- Modify: `scripts/seed/archive_seed.sh`, `scripts/seed/build_from_seed.sh` seed comments
+- Modify: `docs/superpowers/plans/2026-12-07-z98-p5-m4c-publish-apps-plan.md` start seed only (v169 -> v170)
+- No new fixture dirs; expected_dirs remains 427.
+
+**Interfaces:**
+- Rename every colliding module-top-level max constant to a unique prefix, at minimum `MLKEM_MAX_K`, `MLDSA_MAX_K`, `SLH_MAX_K`; update every use. This is the operator-approved workaround for the emitter's unqualified top-level name collision; each module must use its own true bound, including ML-DSA `MAX_K=8`.
+- Remove the `std_slhdsa`-first import workaround from `z98tls` and `make_fixture`; document the compiler defect as **D38** in `examples/compiler_defects.md` with symptom, repro, root cause, impact, source workaround, and future compiler fix.
+- Fix `sampleInBall`: copy the first 8 sign bytes before any XOF re-squeeze; never read sign bits from a re-filled block.
+- Add import-order regressions to the existing fixtures: ML-DSA KAT imports `std_mlkem` before `std_mldsa`; SLH-DSA KAT imports `std_mldsa` before `std_slhdsa`; valid vectors must still pass without the workaround.
+- Add a `-fsafe` build/replay run to `tier_tls_probe.sh`; keep the `-ffast` run as the supplemental regression.
+- Record `-fstack-usage` maxima and run the local replay path under a 1 MB stack (`ulimit -s 1024` or equivalent). If the stack is not safe on the measured path, STOP before Task 16 and present exact frames.
+
+- [ ] **Step 1: Rename the constants and update all uses; remove the import-order workaround.** Add the D38 defect entry.
+- [ ] **Step 2: Fix `sampleInBall` sign-bit capture; add the two import-order regressions.**
+- [ ] **Step 3: Run focused ML-KEM/ML-DSA/SLH/TLS fixtures, the `-fsafe` app tier, and full 427 gate; no traps/panics.**
+- [ ] **Step 4: Measure emitted stack frames; run the local replay under a 1 MB stack; record exact results.**
+- [ ] **Step 5: Run safe/crosscheck/emit; rotate seed v170; update docs and the M4C start seed to v170.**
+- [ ] **Step 6: Commit.** `git add sf/src examples/z98/z98tls examples/compiler_defects.md repro/mi_matrix/stdlib_mldsa_kat_xmod repro/mi_matrix/stdlib_slhdsa_kat_xmod README.md STD_README.MD docs/sf/QUICK_REF.md release/seed/CHANGELOG.md sf/docs/tech_docs/14_p5_tool_suite.md scripts/seed docs/superpowers/plans/2026-12-07-z98-p5-m4c-publish-apps-plan.md release/seed`; `git commit -m "fix(p5m4b): resolve PQ constant collision and reseed v170"`.
+
+---
+
+### Task 16: Adapt tls_demo and build the W9x PQ kit
+
+**Files:**
+- Modify: `examples/z98/demo/tls_demo/main.zig`, `README.md`, `WIN98.md` (create if absent)
+- Modify: `scripts/win32_cross/prepare_p5_m4_kit.sh`
+- Modify: `lin_bin/README.md`, `lin_bin/cookbook.md`
+- Create/refresh generated kit under `lin_bin/p5m4_kit` (git-ignored, source-only)
+
+**Interfaces:**
+- Adapt `tls_demo` to exercise the new PQ-capable `TlsConfig` fields without changing its default HTTPS behavior; support an explicit PQ/classical probe mode sufficient for a W9x smoke test. Use only the frozen stdlib APIs.
+- Extend the kit generator to include `z98tls` and `tls_demo` with the correct KERNEL32/WSOCK32/CRT/no-CRT variants, app fixtures, and a short `cookbook` section for a W9x PQ probe.
+- Build the kit from the v170 seed; verify all wrappers, logs, and no artifacts. OWC/MSVC/hardware remain operator gates; Wine evidence is not a substitute.
+
+- [ ] **Step 1: Adapt `tls_demo` and add its tier/docs.**
+- [ ] **Step 2: Extend the kit manifest/generator for `z98tls` and `tls_demo`; include fixtures and cookbook steps.**
+- [ ] **Step 3: Build all wrappers from v170; run the available MinGW/Wine smoke gates.**
+- [ ] **Step 4: Commit.** `git add examples/z98/demo/tls_demo scripts/win32_cross/prepare_p5_m4_kit.sh lin_bin/README.md lin_bin/cookbook.md`; `git commit -m "example(p5m4b): add PQ W9x kit"`.
