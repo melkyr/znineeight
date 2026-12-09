@@ -24,6 +24,35 @@
 - `z98res` owns its existing in-process drop task and its drop QR menu calls `showQrWindow` with that token; `z98drop --qr` is the standalone app's own real resident window/message loop. Never run two drop listeners, and never spawn `z98drop --qr` from z98res.
 - The PngSuite `-fsafe` baseline is a manual `/tmp` host harness recorded in `sf/docs/tech_docs/14_p5_tool_suite.md` §9.13; it is not a committed script and it does not exercise `decodeScaled`.
 
+## Amendment 2026-12-09 — operator rulings (M4A closure)
+
+- **Ruling 1A:** `std_png` must use an explicit scratch arena for `RowSink`, `ScaledSink`, and `vsum`; the image arena holds only the output image. Reopen the stdlib freeze, rotate **seed v168**, and make v168 the M4A seed. M4B starts from v168 and freezes v169; M4C starts from v169 and freezes v170.
+- **Ruling 2:** No full 8-tier rerun is required solely for the fast-forward merge. Run the full stdlib gate after the PNG change and the affected app tiers; the active worktree owns the integration.
+- **Ruling 3:** MinGW-built artifacts in `lin_bin/p5m4_kit` are waived because the kit also contains the C sources and OWC/MSVC wrapper scripts needed for a clean rebuild.
+- **Ruling 4:** Do not add an EXIF-orientation rotation test now; it is a later improvement.
+- **Ruling 5:** Accept the z98drop >53-byte URL text-BMP fallback for M4A; QR v4-v6 remains M4C.
+- **Ruling 6:** Add fetch eviction/refresh so `mode=fetch` continues to replace the oldest cache slot when `keep` is full.
+- **Ruling 7:** Leave the RFC1918-only LAN override behavior as-is for this demo milestone.
+
+## Task 6b: PNG scratch API and seed v168
+
+**Files:**
+- Modify: `sf/src/std_png.zig`
+- Modify: PNG fixtures/callers under `repro/mi_matrix/stdlib_png_*`, `examples/z98/z98view/main.zig`, `examples/z98/z98wall/main.zig`
+- Modify: seed/docs files listed in Task 6
+
+**Interfaces:**
+- `std_png.decode(src, arena, scratch, max_px) PngError!Image`
+- `std_png.decodeScaled(src, arena, scratch, max_px, dst_w, dst_h) PngError!Image`
+- `RowSink`, `ScaledSink`, and `vsum` are allocated from `scratch`; the output image is allocated from `arena`.
+- Existing scratch consumers pass their existing 6,000,000 B scratch arena.
+
+- [ ] Update all callers and fixtures to pass the scratch arena.
+- [ ] Remove the 33 KB stack `RowSink`/`ScaledSink` and the image-arena `vsum`.
+- [ ] Run the full stdlib gate and affected TIER_VIEW/TIER_WALL/TIER_WALL_COLLECTION.
+- [ ] Rotate seed v168 with fixed point unchanged, 97/96/79, and docs updated.
+- [ ] Commit the fix, then the seed rotation.
+
 ## Global Constraints
 
 - Start from seed v166: fixed point `1a42993a219f5f402bd906503ba814d5`, 97 std files / 96 `std_*.zig` / by-path 79.

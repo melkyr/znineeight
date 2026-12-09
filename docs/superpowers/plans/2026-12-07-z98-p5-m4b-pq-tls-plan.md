@@ -4,7 +4,7 @@
 
 **Goal:** Complete the Z98 TLS library: SHAKE/Keccak, all FIPS 203 ML-KEM parameter sets, registered X25519/P-256 hybrids, all FIPS 204 ML-DSA verification parameter sets, all FIPS 205 SLH-DSA verification parameter sets, PQ X.509, PQ TLS negotiation, classical fallback, the approved classical gaps, and a minimal `z98tls --probe` app.
 
-**Architecture:** Add pure algorithm modules (`std_shake`, `std_mlkem`, `std_pq_hybrid`, `std_mldsa`, `std_slhdsa`) plus `std_pq_test` for committed KAT/downgrade helpers, extend `std_cipher`/`std_crypto`/`std_x509`/`std_tls`/`std_rootca`, and keep all existing classical wire fixtures byte-identical when PQ is disabled. Freeze once and rotate seed v168, then add only the `z98tls --probe` app.
+**Architecture:** Add pure algorithm modules (`std_shake`, `std_mlkem`, `std_pq_hybrid`, `std_mldsa`, `std_slhdsa`) plus `std_pq_test` for committed KAT/downgrade helpers, extend `std_cipher`/`std_crypto`/`std_x509`/`std_tls`/`std_rootca`, and keep all existing classical wire fixtures byte-identical when PQ is disabled. Freeze once and rotate seed v169, then add only the `z98tls --probe` app.
 
 **Tech Stack:** Z98 -> C89, seed-built `zig1_5_clean`, NIST ACVP/FIPS vectors, existing stdlib fixture harness, Win9x PE32 no-CRT for import evidence.
 
@@ -22,7 +22,7 @@
 
 ## Global Constraints
 
-- Start from seed **v167 (M4A)**. If v167 is not committed and available, STOP; do not fall back to v166 or any earlier M4 seed. Task 0 pins the exact fixed point/counts.
+- Start from seed **v168 (M4A)**. If v168 is not committed and available, STOP; do not fall back to v166 or any earlier M4 seed. Task 0 pins the exact fixed point/counts.
 - No compiler feature change. D36 blocks real `-ffast`; use the default `-fsafe` harness for tests and release unless D36 is separately fixed. `run_fixtures.sh` is the `-ffast` regression harness; use `run_crypto_safe.sh`/`run_ecc_safe.sh` (or an equivalent default-mode harness) for every KAT/safety gate.
 - One full stdlib gate at Task 13; focused fixtures during algorithm tasks.
 - Standard focused command: `ZIG=/tmp/p5m4b_work/zig1_5_clean; cp sf/src/std*.zig /tmp/p5m4b_work/lib/; bash scripts/stdlib/run_fixtures.sh "$ZIG" <task fixture dirs>`.
@@ -52,10 +52,10 @@
 - Create: `/tmp/p5m4b_preflight/` probes (not committed)
 
 **Interfaces:**
-- Consumes: committed M4A seed v167.
+- Consumes: committed M4A seed v168.
 - Produces: GO/NO-GO, KAT provenance, exact OIDs/codepoints, and baseline TLS traces.
 
-- [ ] **Step 1: Build the work compiler.** `rm -rf /tmp/p5m4b_work && bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/p5m4b_work`; require the exact M4A v167 fixed point `1a42993a219f5f402bd906503ba814d5`, counts 97/96/79, 409 fixture dirs (404 baseline + 5 M4A), and lib byte-identity to `sf/src`. If v167 is absent or mismatched, STOP.
+- [ ] **Step 1: Build the work compiler.** `rm -rf /tmp/p5m4b_work && bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/p5m4b_work`; require the exact M4A v168 fixed point `1a42993a219f5f402bd906503ba814d5`, counts 97/96/79, 409 fixture dirs (404 baseline + 5 M4A), and lib byte-identity to `sf/src`. If v168 is absent or mismatched, STOP.
 - [ ] **Step 2: Run the existing crypto/TLS/X.509 fixtures.** Record TLS 1.2, TLS 1.3, TLS auth, TLS fallback, ALPN, TLS IO, HTTP/2 TLS, X.509 parse/verify, SHA/ECC/RSA fixtures.
 - [ ] **Step 3: Inventory the exact current TLS surface.** Record `TlsConfig` (all initializers), `TlsSession`, group/suite constants (raw `u16`, not a `SignatureScheme` type), `PeerKey` kinds, `TLS_HANDSHAKE_MAX`, `parseAlgId` parameter handling, and certificate verification policy. List every `TlsConfig` call site in the plan.
 - [ ] **Step 4: Record KAT and OID sources.** FIPS 203/204/205, NIST ACVP-Server, RFC 10024, NIST CSOR for every ML-DSA/SLH-DSA OID, IANA codepoints `X25519MLKEM768=0x11EC` and `SecP256r1MLKEM768=0x11EB`; record licenses/checksums in the preflight doc. There are no published RFC 10024 transcript vectors; derive local transcript vectors from a fixed test server and label them as such.
@@ -399,7 +399,7 @@
 
 ---
 
-### Task 13: Full gate, seed v168, docs, and review
+### Task 13: Full gate, seed v169, docs, and review
 
 **Files:**
 - Modify: `README.md`, `STD_README.MD`, `docs/sf/QUICK_REF.md`, `release/seed/CHANGELOG.md`
@@ -410,18 +410,18 @@
 
 **Interfaces:**
 - Consumes: Tasks 1-12.
-- Produces: frozen seed v168 and full evidence.
+- Produces: frozen seed v169 and full evidence.
 
 - [ ] **Step 1: Update the binding contract before any gate.** Change `scripts/stdlib/check_win32_bindings.sh` to expect **103 std files / 102 `std_*.zig` / 17 re-exports / by-path 85 = 73 + 11 + 1**. Commit this script change in the seed commit; do not run `verify_stdlib.sh` before it is applied.
 - [ ] **Step 2: Run the full stdlib gate once.**
   `ZIG=/tmp/p5m4b_work/zig1_5_clean; bash scripts/stdlib/verify_stdlib.sh "$ZIG"`; expect `STDLIB GATE OK`, 0 failures over the expected 427 fixture dirs (404 + M4A 5 + M4B 18). Record the exact new `expected_dirs.txt` paths.
 - [ ] **Step 3: Run the default `-fsafe` gate.** Run `bash scripts/stdlib/run_crypto_safe.sh "$ZIG"` and `bash scripts/stdlib/run_ecc_safe.sh "$ZIG"` over all crypto/KEM/signature/TLS fixtures; record no traps/panics. Do not use only `run_fixtures.sh`.
 - [ ] **Step 4: Run crosscheck and emit.** Run `bash scripts/stdlib/run_crosscheck.sh "$ZIG"` and `bash scripts/check_emit_support.sh "$ZIG"`; record exact counts. Any mismatch is a STOP.
-- [ ] **Step 5: Rotate seed v168.** Base must be v167; fixed point must remain unchanged unless a compiler change was separately authorized; lib byte-identical to `sf/src`; use `bash scripts/seed/archive_seed.sh`; record exact archive/zip/manifest md5s.
+- [ ] **Step 5: Rotate seed v169.** Base must be v168; fixed point must remain unchanged unless a compiler change was separately authorized; lib byte-identical to `sf/src`; use `bash scripts/seed/archive_seed.sh`; record exact archive/zip/manifest md5s.
 - [ ] **Step 6: Update docs.** Seed facts, six new modules, KAT provenance, exact OIDs/codepoints, classical closure, hardware PENDING.
 - [ ] **Step 7: Run performance/memory.** Run the KEM/signature fixtures under `bash scripts/stdlib/run_crypto_safe.sh "$ZIG" <dirs>` and record `size`/stack-frame evidence. Assert ML-KEM working set <=16 KB, ML-DSA-65 verify <=16 KB, largest stack frame <=4 KB, and SLH-DSA chains >64 KiB are explicitly rejected. Record Keccak/NTT timing; no hardware claim.
 - [ ] **Step 8: Record constant-time audit evidence.** Attach the Task 0 checklist results for ML-KEM decapsulation/FO, ML-DSA verify, and Keccak.
-- [ ] **Step 9: Commit.** `git add README.md STD_README.MD docs/sf/QUICK_REF.md release/seed/CHANGELOG.md scripts/seed scripts/stdlib/check_win32_bindings.sh sf/docs/tech_docs/14_p5_tool_suite.md release/seed`; `git commit -m "chore(p5m4b): freeze stdlib and rotate seed v168"`.
+- [ ] **Step 9: Commit.** `git add README.md STD_README.MD docs/sf/QUICK_REF.md release/seed/CHANGELOG.md scripts/seed scripts/stdlib/check_win32_bindings.sh sf/docs/tech_docs/14_p5_tool_suite.md release/seed`; `git commit -m "chore(p5m4b): freeze stdlib and rotate seed v169"`.
 - [ ] **Step 10: Review.** No merge until the independent plan review and operator approval; hardware remains PENDING.
 
 ---
