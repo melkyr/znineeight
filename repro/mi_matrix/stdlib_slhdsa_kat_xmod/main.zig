@@ -203,6 +203,40 @@ fn checkAllSets() void {
     }
 }
 
+// A deliberately inconsistent parameter struct (pk_bytes < n, h < hm, and a
+// len that does not match n) must return BadSignature from both verify entry
+// points before any pk/sig slicing.
+fn checkInvalidParams() void {
+    const bad = slh.SlhParams{
+        .family = slh.FAMILY_SHA2,
+        .n = 16,
+        .h = 3,
+        .d = 7,
+        .hm = 9,
+        .a = 12,
+        .k = 14,
+        .m = 30,
+        .len = 1,
+        .pk_bytes = 1,
+        .sk_bytes = 64,
+        .sig_bytes = 32,
+        .category = 1,
+    };
+
+    var pk: [1]u8 = [_]u8{0};
+    var sig: [32]u8 = undefined;
+    var i: usize = 0;
+    while (i < 32) : (i += 1) sig[i] = 0;
+
+    expectBad(bad, pk[0..], "x", "", sig[0..], "invalid params verify context rejected");
+
+    var ok: bool = false;
+    slh.slhdsaVerify(bad, pk[0..], "x", sig[0..]) catch {
+        ok = true;
+    };
+    ck(ok, "invalid params verify rejected");
+}
+
 pub fn main() void {
     var i: usize = 0;
     while (i < vectors.len) : (i += 1) {
@@ -220,6 +254,7 @@ pub fn main() void {
     checkWrongContext(vectors[5].name, vectors[5].params);
     checkWrongContext(vectors[1].name, vectors[1].params);
     checkAllSets();
+    checkInvalidParams();
 
     if (g_fail == 0) {
         std.io.write("slhdsa kat ok\n");

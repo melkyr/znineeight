@@ -15,6 +15,7 @@
 // zetas[] Montgomery table.
 const std = @import("std");
 const ml = @import("std_mlkem.zig");
+const rand = @import("std_rand.zig");
 
 var g_fail: u32 = 0;
 
@@ -261,6 +262,60 @@ fn checkCompress() void {
     ck(ml.decompress(1024, 11) == 1665, "decompress d11 mid");
 }
 
+// A deliberately inconsistent parameter struct (k=5 is past MAX_K, eta1=99 is
+// not a FIPS 203 value, and ek_bytes=800 belongs to k=2) must be rejected by
+// every public entry point before any work, never trapping or writing OOB.
+fn checkInvalidParams() void {
+    const bad = ml.MlKemParams{
+        .k = 5,
+        .eta1 = 99,
+        .eta2 = 2,
+        .du = 10,
+        .dv = 4,
+        .ek_bytes = 800,
+        .dk_bytes = 1632,
+        .ct_bytes = 768,
+    };
+
+    var rng = rand.xoshiroInit(0x11c0ffee);
+    var ek: [1568]u8 = undefined;
+    var dk: [3168]u8 = undefined;
+    var ct: [1568]u8 = undefined;
+    var ss: [32]u8 = undefined;
+    var ok: bool = false;
+
+    ml.mlkemKeygen(bad, &rng, ek[0..800], dk[0..1632]) catch {
+        ok = true;
+    };
+    ck(ok, "invalid keygen params rejected");
+
+    ok = false;
+    ml.mlkemEncaps(bad, ek[0..800], &rng, ct[0..768], &ss) catch {
+        ok = true;
+    };
+    ck(ok, "invalid encaps params rejected");
+
+    ok = false;
+    ml.mlkemDecaps(bad, dk[0..1632], ct[0..768], &ss) catch {
+        ok = true;
+    };
+    ck(ok, "invalid decaps params rejected");
+
+    // The deterministic keygen entry must reject the same struct directly.
+    var d: [32]u8 = undefined;
+    var z: [32]u8 = undefined;
+    var i: usize = 0;
+    while (i < 32) : (i += 1) {
+        d[i] = 0;
+        z[i] = 0;
+    }
+    ok = false;
+    ml.mlkemKeygenInternal(bad, &d, &z, ek[0..800], dk[0..1632]) catch {
+        ok = true;
+    };
+    ck(ok, "invalid keygen internal params rejected");
+}
+
 pub fn main() void {
     checkParams();
     checkConstants();
@@ -273,6 +328,7 @@ pub fn main() void {
     checkCbd();
     checkParse();
     checkCompress();
+    checkInvalidParams();
 
     if (g_fail == 0) {
         std.io.write("mlkem core ok\n");

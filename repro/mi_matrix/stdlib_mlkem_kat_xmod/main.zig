@@ -85,7 +85,10 @@ fn checkKeygen(name: []const u8, p: ml.MlKemParams) void {
 
     var ek: [1568]u8 = undefined;
     var dk: [3168]u8 = undefined;
-    ml.mlkemKeygenInternal(p, &d, &z, ek[0..ekLen(p)], dk[0..dkLen(p)]);
+    ml.mlkemKeygenInternal(p, &d, &z, ek[0..ekLen(p)], dk[0..dkLen(p)]) catch {
+        ck(false, "keygen internal");
+        return;
+    };
 
     ck(ekLen(p) == 32 * (@intCast(usize, p.k) * 12 + 1), "ek size");
     ck(dkLen(p) == 768 * @intCast(usize, p.k) + 96, "dk size");
@@ -183,7 +186,10 @@ fn implicitRejection(p: ml.MlKemParams, tag: u8) void {
     var dk: [3168]u8 = undefined;
     var ct: [1568]u8 = undefined;
     var ss: [32]u8 = undefined;
-    ml.mlkemKeygenInternal(p, &d, &z, ek[0..ekLen(p)], dk[0..dkLen(p)]);
+    ml.mlkemKeygenInternal(p, &d, &z, ek[0..ekLen(p)], dk[0..dkLen(p)]) catch {
+        ck(false, "keygen internal");
+        return;
+    };
     ck(ml.mlkemEncapsInternal(ek[0..ekLen(p)], &m, ct[0..ctLen(p)], &ss), "ir encaps");
 
     // Flip one ciphertext byte (valid length, malformed contents).

@@ -216,7 +216,7 @@ fn checkX25519Vector() void {
 
     var ek: [1184]u8 = undefined;
     var dk: [2400]u8 = undefined;
-    ml.mlkemKeygenInternal(ml.mlkem768, &d, &z, ek[0..], dk[0..]);
+    ml.mlkemKeygenInternal(ml.mlkem768, &d, &z, ek[0..], dk[0..]) catch @panic("mlkem keygen internal");
     var ct: [1088]u8 = undefined;
     var mlss: [32]u8 = undefined;
     ck(ml.mlkemEncapsInternal(ek[0..], &m, ct[0..], &mlss), "x encaps");
@@ -280,7 +280,7 @@ fn checkP256Vector() void {
 
     var ek: [1184]u8 = undefined;
     var dk: [2400]u8 = undefined;
-    ml.mlkemKeygenInternal(ml.mlkem768, &d, &z, ek[0..], dk[0..]);
+    ml.mlkemKeygenInternal(ml.mlkem768, &d, &z, ek[0..], dk[0..]) catch @panic("mlkem keygen internal");
     var ct: [1088]u8 = undefined;
     var mlss: [32]u8 = undefined;
     ck(ml.mlkemEncapsInternal(ek[0..], &m, ct[0..], &mlss), "p encaps");

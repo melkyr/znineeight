@@ -206,6 +206,54 @@ fn checkLengths(name: []const u8, p: ml.MlDsaParams) void {
     ck(ok, "long sig");
 }
 
+// A deliberately inconsistent parameter struct (pk_bytes=1 with k=8 and a
+// sig_bytes that does not correspond to the ML-DSA-87 sizes) must return
+// BadSignature from both verify entry points before any pk/sig slicing.
+fn checkInvalidParams() void {
+    const bad = ml.MlDsaParams{
+        .k = 8,
+        .l = 7,
+        .eta = 2,
+        .tau = 60,
+        .beta = 120,
+        .gamma1 = 524288,
+        .gamma2 = 261888,
+        .omega = 75,
+        .challenge_bytes = 64,
+        .pk_bytes = 1,
+        .sig_bytes = MAX_SIG,
+    };
+
+    var pk: [1]u8 = [_]u8{0};
+    var sig: [MAX_SIG]u8 = undefined;
+    var i: usize = 0;
+    while (i < MAX_SIG) : (i += 1) sig[i] = 0;
+
+    var ok: bool = false;
+    ml.mldsaVerify(bad, pk[0..], "x", sig[0..]) catch {
+        ok = true;
+    };
+    ck(ok, "invalid params verify rejected");
+
+    ok = false;
+    ml.mldsaVerifyContext(bad, pk[0..], "x", "", sig[0..]) catch {
+        ok = true;
+    };
+    ck(ok, "invalid params verify context rejected");
+
+    // Exactness: a valid ML-DSA-44 vector with a perturbed (verify-unused in the
+    // pre-guard code) eta field must still be rejected as an unknown set.
+    var k = findKat("mldsa44-acvp-good");
+    var v = unpack(k, ml.mldsa44);
+    var near = ml.mldsa44;
+    near.eta = 99;
+    ok = false;
+    ml.mldsaVerifyContext(near, v.pk, v.msg, v.ctx, v.sig) catch {
+        ok = true;
+    };
+    ck(ok, "invalid eta rejected");
+}
+
 pub fn main() void {
     ck(pq.mldsaKats().len == 6, "mldsa kat count");
 
@@ -231,6 +279,7 @@ pub fn main() void {
     checkLengths("mldsa44-acvp-good", ml.mldsa44);
     checkLengths("mldsa65-acvp-good", ml.mldsa65);
     checkLengths("mldsa87-acvp-good", ml.mldsa87);
+    checkInvalidParams();
 
     if (g_fail == 0) {
         std.io.write("mldsa kat ok\n");

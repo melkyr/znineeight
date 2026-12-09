@@ -284,6 +284,23 @@ pub const all_sets: [12]ParamEntry = [_]ParamEntry{
     .{ .name = "SLH-DSA-SHAKE-256f", .params = slh_shake_256f },
 };
 
+fn slhParamsEql(a: SlhParams, b: SlhParams) bool {
+    return a.family == b.family and a.n == b.n and a.h == b.h and
+        a.d == b.d and a.hm == b.hm and a.a == b.a and a.k == b.k and
+        a.m == b.m and a.len == b.len and a.pk_bytes == b.pk_bytes and
+        a.sk_bytes == b.sk_bytes and a.sig_bytes == b.sig_bytes and
+        a.category == b.category;
+}
+
+// Exact known-set check: only the twelve FIPS 205 parameter sets are accepted.
+pub fn isKnownSlhParams(p: SlhParams) bool {
+    var i: usize = 0;
+    while (i < all_sets.len) : (i += 1) {
+        if (slhParamsEql(p, all_sets[i].params)) return true;
+    }
+    return false;
+}
+
 fn zeroBytes(buf: []u8) void {
     var i: usize = 0;
     while (i < buf.len) : (i += 1) buf[i] = 0;
@@ -1005,6 +1022,7 @@ fn lowMask(bits: u32) u64 {
 // NIST ACVP SLH-DSA sigVer "external pure" vectors. Deterministic and
 // allocation-free; all parameter-set size checks happen before parsing.
 pub fn slhdsaVerifyContext(p: SlhParams, pk: []const u8, msg: []const u8, ctx: []const u8, sig: []const u8) VerifyError!void {
+    if (!isKnownSlhParams(p)) return error.BadSignature;
     if (p.n == 0 or p.n > MAX_N or p.m == 0 or p.m > MAX_M) return error.BadSignature;
     if (p.d == 0 or p.d > MAX_D or p.hm == 0 or p.hm > MAX_HM or p.h > MAX_H) return error.BadSignature;
     if (p.len == 0 or p.len > MAX_LEN or p.a == 0 or p.a > MAX_A or p.k == 0 or p.k > MAX_K) return error.BadSignature;
@@ -1050,5 +1068,6 @@ pub fn slhdsaVerifyContext(p: SlhParams, pk: []const u8, msg: []const u8, ctx: [
 
 // SLH-DSA verification with the empty context (TLS pure signatures).
 pub fn slhdsaVerify(p: SlhParams, pk: []const u8, msg: []const u8, sig: []const u8) VerifyError!void {
+    if (!isKnownSlhParams(p)) return error.BadSignature;
     return slhdsaVerifyContext(p, pk, msg, "", sig);
 }

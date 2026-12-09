@@ -122,6 +122,19 @@ pub const mlkem1024 = MlKemParams{
     .ct_bytes = 1568,
 };
 
+fn mlkemParamsEql(a: MlKemParams, b: MlKemParams) bool {
+    return a.k == b.k and a.eta1 == b.eta1 and a.eta2 == b.eta2 and
+        a.du == b.du and a.dv == b.dv and a.ek_bytes == b.ek_bytes and
+        a.dk_bytes == b.dk_bytes and a.ct_bytes == b.ct_bytes;
+}
+
+// Exact known-set check: only the three FIPS 203 parameter sets are accepted.
+// Callers must reject anything else before indexing or writing from `p`.
+pub fn isKnownMlKemParams(p: MlKemParams) bool {
+    return mlkemParamsEql(p, mlkem512) or mlkemParamsEql(p, mlkem768) or
+        mlkemParamsEql(p, mlkem1024);
+}
+
 pub fn polyZero(a: *Poly) void {
     var i: usize = 0;
     while (i < N) : (i += 1) a[i] = 0;
@@ -682,7 +695,11 @@ fn paramsFromDkLen(n: usize, out: *MlKemParams) bool {
     return false;
 }
 
-pub fn mlkemKeygenInternal(params: MlKemParams, d: *const [32]u8, z: *const [32]u8, ek: []u8, dk: []u8) void {
+pub fn mlkemKeygenInternal(params: MlKemParams, d: *const [32]u8, z: *const [32]u8, ek: []u8, dk: []u8) !void {
+    if (!isKnownMlKemParams(params)) return error.Corrupt;
+    if (ek.len != @intCast(usize, params.ek_bytes)) return error.Corrupt;
+    if (dk.len != @intCast(usize, params.dk_bytes)) return error.Corrupt;
+
     var k: usize = @intCast(usize, params.k);
     var eta1: u32 = params.eta1;
 
@@ -873,16 +890,18 @@ fn fillRandom(out: []u8, rng: *rand.Xoshiro256) void {
 }
 
 pub fn mlkemKeygen(params: MlKemParams, rng: *rand.Xoshiro256, ek: []u8, dk: []u8) !void {
+    if (!isKnownMlKemParams(params)) return error.Corrupt;
     if (ek.len != @intCast(usize, params.ek_bytes)) return error.Corrupt;
     if (dk.len != @intCast(usize, params.dk_bytes)) return error.Corrupt;
     var d: [32]u8 = undefined;
     var z: [32]u8 = undefined;
     fillRandom(d[0..], rng);
     fillRandom(z[0..], rng);
-    mlkemKeygenInternal(params, &d, &z, ek, dk);
+    try mlkemKeygenInternal(params, &d, &z, ek, dk);
 }
 
 pub fn mlkemEncaps(params: MlKemParams, ek: []const u8, rng: *rand.Xoshiro256, ct: []u8, ss: *[32]u8) !void {
+    if (!isKnownMlKemParams(params)) return error.Corrupt;
     if (ek.len != @intCast(usize, params.ek_bytes)) return error.Corrupt;
     if (ct.len != @intCast(usize, params.ct_bytes)) return error.Corrupt;
     var m: [32]u8 = undefined;
@@ -891,6 +910,7 @@ pub fn mlkemEncaps(params: MlKemParams, ek: []const u8, rng: *rand.Xoshiro256, c
 }
 
 pub fn mlkemDecaps(params: MlKemParams, dk: []const u8, ct: []const u8, ss: *[32]u8) !void {
+    if (!isKnownMlKemParams(params)) return error.Corrupt;
     if (dk.len != @intCast(usize, params.dk_bytes)) return error.Corrupt;
     if (ct.len != @intCast(usize, params.ct_bytes)) return error.Corrupt;
     mlkemDecapsInternal(dk, ct, ss);

@@ -136,6 +136,19 @@ pub const mldsa87 = MlDsaParams{
     .sig_bytes = 4627,
 };
 
+fn mldsaParamsEql(a: MlDsaParams, b: MlDsaParams) bool {
+    return a.k == b.k and a.l == b.l and a.eta == b.eta and a.tau == b.tau and
+        a.beta == b.beta and a.gamma1 == b.gamma1 and a.gamma2 == b.gamma2 and
+        a.omega == b.omega and a.challenge_bytes == b.challenge_bytes and
+        a.pk_bytes == b.pk_bytes and a.sig_bytes == b.sig_bytes;
+}
+
+// Exact known-set check: only ML-DSA-44/65/87 are accepted.
+pub fn isKnownMlDsaParams(p: MlDsaParams) bool {
+    return mldsaParamsEql(p, mldsa44) or mldsaParamsEql(p, mldsa65) or
+        mldsaParamsEql(p, mldsa87);
+}
+
 // Canonical representative in [0, q). Inputs in this module stay within a few
 // multiples of q, so lifting the (at most one) negative multiple first keeps
 // the remainder operand nonnegative. That matters because the C emitter
@@ -435,6 +448,7 @@ fn packW1(out: []u8, w: *const Poly, gamma2: i32, hint: []const u8, base: usize)
 }
 
 fn verifyWithContext(params: MlDsaParams, pk: []const u8, msg: []const u8, ctx: []const u8, sig: []const u8) VerifyError!void {
+    if (!isKnownMlDsaParams(params)) return VerifyError.BadSignature;
     if (pk.len != params.pk_bytes or sig.len != params.sig_bytes) return VerifyError.BadSignature;
     if (ctx.len > 255) return VerifyError.BadSignature;
     if (params.k > MAX_K or params.l > MAX_L or params.omega > MAX_OMEGA) return VerifyError.BadSignature;
@@ -546,9 +560,11 @@ fn verifyWithContext(params: MlDsaParams, pk: []const u8, msg: []const u8, ctx: 
 }
 
 pub fn mldsaVerify(params: MlDsaParams, pk: []const u8, msg: []const u8, sig: []const u8) VerifyError!void {
+    if (!isKnownMlDsaParams(params)) return VerifyError.BadSignature;
     return verifyWithContext(params, pk, msg, "", sig);
 }
 
 pub fn mldsaVerifyContext(params: MlDsaParams, pk: []const u8, msg: []const u8, ctx: []const u8, sig: []const u8) VerifyError!void {
+    if (!isKnownMlDsaParams(params)) return VerifyError.BadSignature;
     return verifyWithContext(params, pk, msg, ctx, sig);
 }
