@@ -687,6 +687,92 @@ pub fn aes128EncryptBlock(a: *const Aes128, in: *const [16]u8, out: *[16]u8) voi
 }
 
 // ---------------------------------------------------------------------------
+// AES-256 (FIPS-197), reuses the AES-128 SBOX/T-tables
+// ---------------------------------------------------------------------------
+
+pub const Aes256 = struct {
+    rk: [60]u32,
+};
+
+pub fn aes256Init(key: *const [32]u8) Aes256 {
+    var a: Aes256 = undefined;
+    var i: usize = 0;
+    while (i < 8) : (i += 1) {
+        a.rk[i] = load32be(key[0..], i * 4);
+    }
+    i = 8;
+    while (i < 60) : (i += 1) {
+        var t: u32 = a.rk[i - 1];
+        if (i % 8 == 0) {
+            t = rotl32(t, 8);
+            t = subWord(t);
+            t = t ^ (RCON[i / 8 - 1] << 24);
+        } else if (i % 8 == 4) {
+            t = subWord(t);
+        }
+        a.rk[i] = a.rk[i - 8] ^ t;
+    }
+    return a;
+}
+
+pub fn aes256EncryptBlock(a: *const Aes256, in: *const [16]u8, out: *[16]u8) void {
+    var s0: u32 = load32be(in[0..], 0) ^ a.rk[0];
+    var s1: u32 = load32be(in[0..], 4) ^ a.rk[1];
+    var s2: u32 = load32be(in[0..], 8) ^ a.rk[2];
+    var s3: u32 = load32be(in[0..], 12) ^ a.rk[3];
+
+    var r: usize = 1;
+    while (r < 14) : (r += 1) {
+        var t0: u32 = Te0[@intCast(usize, s0 >> 24)] ^
+            Te1[@intCast(usize, (s1 >> 16) & 0xFF)] ^
+            Te2[@intCast(usize, (s2 >> 8) & 0xFF)] ^
+            Te3[@intCast(usize, s3 & 0xFF)] ^
+            a.rk[r * 4];
+        var t1: u32 = Te0[@intCast(usize, s1 >> 24)] ^
+            Te1[@intCast(usize, (s2 >> 16) & 0xFF)] ^
+            Te2[@intCast(usize, (s3 >> 8) & 0xFF)] ^
+            Te3[@intCast(usize, s0 & 0xFF)] ^
+            a.rk[r * 4 + 1];
+        var t2: u32 = Te0[@intCast(usize, s2 >> 24)] ^
+            Te1[@intCast(usize, (s3 >> 16) & 0xFF)] ^
+            Te2[@intCast(usize, (s0 >> 8) & 0xFF)] ^
+            Te3[@intCast(usize, s1 & 0xFF)] ^
+            a.rk[r * 4 + 2];
+        var t3: u32 = Te0[@intCast(usize, s3 >> 24)] ^
+            Te1[@intCast(usize, (s0 >> 16) & 0xFF)] ^
+            Te2[@intCast(usize, (s1 >> 8) & 0xFF)] ^
+            Te3[@intCast(usize, s2 & 0xFF)] ^
+            a.rk[r * 4 + 3];
+        s0 = t0;
+        s1 = t1;
+        s2 = t2;
+        s3 = t3;
+    }
+
+    var t0: u32 = (@intCast(u32, SBOX[@intCast(usize, s0 >> 24)]) << 24) |
+        (@intCast(u32, SBOX[@intCast(usize, (s1 >> 16) & 0xFF)]) << 16) |
+        (@intCast(u32, SBOX[@intCast(usize, (s2 >> 8) & 0xFF)]) << 8) |
+        @intCast(u32, SBOX[@intCast(usize, s3 & 0xFF)]);
+    var t1: u32 = (@intCast(u32, SBOX[@intCast(usize, s1 >> 24)]) << 24) |
+        (@intCast(u32, SBOX[@intCast(usize, (s2 >> 16) & 0xFF)]) << 16) |
+        (@intCast(u32, SBOX[@intCast(usize, (s3 >> 8) & 0xFF)]) << 8) |
+        @intCast(u32, SBOX[@intCast(usize, s0 & 0xFF)]);
+    var t2: u32 = (@intCast(u32, SBOX[@intCast(usize, s2 >> 24)]) << 24) |
+        (@intCast(u32, SBOX[@intCast(usize, (s3 >> 16) & 0xFF)]) << 16) |
+        (@intCast(u32, SBOX[@intCast(usize, (s0 >> 8) & 0xFF)]) << 8) |
+        @intCast(u32, SBOX[@intCast(usize, s1 & 0xFF)]);
+    var t3: u32 = (@intCast(u32, SBOX[@intCast(usize, s3 >> 24)]) << 24) |
+        (@intCast(u32, SBOX[@intCast(usize, (s0 >> 16) & 0xFF)]) << 16) |
+        (@intCast(u32, SBOX[@intCast(usize, (s1 >> 8) & 0xFF)]) << 8) |
+        @intCast(u32, SBOX[@intCast(usize, s2 & 0xFF)]);
+
+    store32be(out[0..], 0, t0 ^ a.rk[56]);
+    store32be(out[0..], 4, t1 ^ a.rk[57]);
+    store32be(out[0..], 8, t2 ^ a.rk[58]);
+    store32be(out[0..], 12, t3 ^ a.rk[59]);
+}
+
+// ---------------------------------------------------------------------------
 // GHASH (4-bit tables) and AES-128-GCM (SP800-38D)
 // ---------------------------------------------------------------------------
 
@@ -899,4 +985,80 @@ pub fn aes128GcmOpen(key: *const [16]u8, iv: *const [12]u8, ad: []const u8, ct: 
     gcmTag(&a, &g, j0[0..], ad, ct, want[0..]);
     if (!ctEq16(want[0..], tag[0..])) return error.AuthenticationFailed;
     gcmCtr(&a, j0[0..], ct, pt);
+}
+
+// ---------------------------------------------------------------------------
+// AES-256-GCM (SP800-38D), reusing the GHASH tables above
+// ---------------------------------------------------------------------------
+
+fn gcmCtr256(a: *const Aes256, j0: []const u8, in: []const u8, out: []u8) void {
+    var ctr: [16]u8 = undefined;
+    var i: usize = 0;
+    while (i < 16) : (i += 1) ctr[i] = j0[i];
+    var off: usize = 0;
+    while (off < in.len) {
+        inc32(ctr[0..]);
+        var ks: [16]u8 = undefined;
+        aes256EncryptBlock(a, &ctr, &ks);
+        var take: usize = in.len - off;
+        if (take > 16) take = 16;
+        var j: usize = 0;
+        while (j < take) : (j += 1) out[off + j] = in[off + j] ^ ks[j];
+        off += take;
+    }
+}
+
+fn gcmTag256(a: *const Aes256, g: *const GHash, j0: []const u8, ad: []const u8, ct: []const u8, tag: []u8) void {
+    var y: [16]u8 = undefined;
+    var i: usize = 0;
+    while (i < 16) : (i += 1) y[i] = 0;
+    ghashUpdate(g, y[0..], ad);
+    ghashUpdate(g, y[0..], ct);
+    var lens: [16]u8 = undefined;
+    store64be(lens[0..], 0, @intCast(u64, ad.len) *% 8);
+    store64be(lens[0..], 8, @intCast(u64, ct.len) *% 8);
+    xor16(y[0..], lens[0..], 0);
+    var t: [16]u8 = undefined;
+    ghashMulH(g, y[0..], t[0..]);
+    var jj: [16]u8 = undefined;
+    i = 0;
+    while (i < 16) : (i += 1) jj[i] = j0[i];
+    var ek: [16]u8 = undefined;
+    aes256EncryptBlock(a, &jj, &ek);
+    i = 0;
+    while (i < 16) : (i += 1) tag[i] = t[i] ^ ek[i];
+}
+
+pub fn aes256GcmSeal(key: *const [32]u8, iv: *const [12]u8, ad: []const u8, pt: []const u8, ct: []u8, tag: *[16]u8) !void {
+    if (ct.len != pt.len) return error.Corrupt;
+    var a = aes256Init(key);
+    var h: [16]u8 = undefined;
+    var zero: [16]u8 = undefined;
+    var i: usize = 0;
+    while (i < 16) : (i += 1) zero[i] = 0;
+    aes256EncryptBlock(&a, &zero, &h);
+    var g: GHash = undefined;
+    ghashInit(&g, h[0..]);
+    var j0: [16]u8 = undefined;
+    gcmJ0(iv[0..], j0[0..]);
+    gcmCtr256(&a, j0[0..], pt, ct);
+    gcmTag256(&a, &g, j0[0..], ad, ct, tag[0..]);
+}
+
+pub fn aes256GcmOpen(key: *const [32]u8, iv: *const [12]u8, ad: []const u8, ct: []const u8, tag: *const [16]u8, pt: []u8) !void {
+    if (pt.len != ct.len) return error.Corrupt;
+    var a = aes256Init(key);
+    var h: [16]u8 = undefined;
+    var zero: [16]u8 = undefined;
+    var i: usize = 0;
+    while (i < 16) : (i += 1) zero[i] = 0;
+    aes256EncryptBlock(&a, &zero, &h);
+    var g: GHash = undefined;
+    ghashInit(&g, h[0..]);
+    var j0: [16]u8 = undefined;
+    gcmJ0(iv[0..], j0[0..]);
+    var want: [16]u8 = undefined;
+    gcmTag256(&a, &g, j0[0..], ad, ct, want[0..]);
+    if (!ctEq16(want[0..], tag[0..])) return error.AuthenticationFailed;
+    gcmCtr256(&a, j0[0..], ct, pt);
 }

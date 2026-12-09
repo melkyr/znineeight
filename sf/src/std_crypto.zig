@@ -1685,6 +1685,85 @@ pub fn hkdfExpand(prk: *const [32]u8, info: []const u8, out: []u8) !void {
     }
 }
 
+pub const HmacSha384 = struct {
+    inner: Sha384,
+    outer: Sha384,
+};
+
+pub fn hmacSha384Init(key: []const u8) HmacSha384 {
+    var k: [128]u8 = undefined;
+    var i: usize = 0;
+    while (i < 128) : (i += 1) k[i] = 0;
+    if (key.len > 128) {
+        var kh: [48]u8 = undefined;
+        var ks = sha384Init();
+        sha384Update(&ks, key);
+        sha384Final(&ks, &kh);
+        i = 0;
+        while (i < 48) : (i += 1) k[i] = kh[i];
+    } else {
+        i = 0;
+        while (i < key.len) : (i += 1) k[i] = key[i];
+    }
+
+    var s: HmacSha384 = undefined;
+    s.inner = sha384Init();
+    s.outer = sha384Init();
+    var pad: [128]u8 = undefined;
+    i = 0;
+    while (i < 128) : (i += 1) pad[i] = k[i] ^ 0x36;
+    sha384Update(&s.inner, pad[0..]);
+    i = 0;
+    while (i < 128) : (i += 1) pad[i] = k[i] ^ 0x5c;
+    sha384Update(&s.outer, pad[0..]);
+    return s;
+}
+
+pub fn hmacSha384Update(s: *HmacSha384, data: []const u8) void {
+    sha384Update(&s.inner, data);
+}
+
+pub fn hmacSha384Final(s: *HmacSha384, out: *[48]u8) void {
+    var inner: [48]u8 = undefined;
+    sha384Final(&s.inner, &inner);
+    sha384Update(&s.outer, inner[0..]);
+    sha384Final(&s.outer, out);
+}
+
+pub fn hmacSha384(key: []const u8, msg: []const u8, out: *[48]u8) void {
+    var s = hmacSha384Init(key);
+    hmacSha384Update(&s, msg);
+    hmacSha384Final(&s, out);
+}
+
+pub fn hkdfExtractSha384(salt: []const u8, ikm: []const u8, out: *[48]u8) void {
+    hmacSha384(salt, ikm, out);
+}
+
+pub fn hkdfExpandSha384(prk: *const [48]u8, info: []const u8, out: []u8) !void {
+    if (out.len > 255 * 48) return error.Corrupt;
+    var t: [48]u8 = undefined;
+    var tlen: usize = 0;
+    var off: usize = 0;
+    var counter: u8 = 1;
+    while (off < out.len) {
+        var s = hmacSha384Init(prk[0..]);
+        hmacSha384Update(&s, t[0..tlen]);
+        hmacSha384Update(&s, info);
+        var cb: [1]u8 = undefined;
+        cb[0] = counter;
+        hmacSha384Update(&s, cb[0..]);
+        hmacSha384Final(&s, &t);
+        tlen = 48;
+        var take: usize = out.len - off;
+        if (take > 48) take = 48;
+        var i: usize = 0;
+        while (i < take) : (i += 1) out[off + i] = t[i];
+        off += take;
+        counter = counter +% 1;
+    }
+}
+
 pub const Blake2s = struct {
     h: [8]u32,
     t: u64,
