@@ -4,10 +4,15 @@
 # Windows-only app gate:
 #   - no-CRT cross-build of $OUT/z98drop.exe with the Win9x libraries;
 #   - the closed-world 9x import gate;
-#   - Wine + curl route/auth/upload/traversal/concurrency/list/download smoke.
+#   - Wine + curl route/auth/upload/traversal/concurrency/list/download smoke;
+#   - source/objdump checks: --qr uses resident.open/run + pollQrWindow, the
+#     headless path keeps openTest, LAN selection uses std_net.lanAddress, and
+#     the 16 KiB body locals are GPA-backed;
+#   - Wine --qr: a 53-byte token URL opens the window; a 54-byte long-host /
+#     5-digit-port URL logs the reason and writes z98drop-qr.bmp.
 #
-# Real Win98 networking, throughput, and hardware file integrity remain
-# PENDING; Wine is evidence only, never a hardware PASS.
+# Real Win98 networking, throughput, QR scan, and hardware file integrity
+# remain PENDING; Wine is evidence only, never a hardware PASS.
 #
 # Env: ZIG  seed-built zig1_5_clean (default /tmp/p5m2_std/zig1_5_clean)
 #      OUT  scratch dir (default /tmp/p5m2_drop)
@@ -108,7 +113,7 @@ cd "$ROOT" || exit 1
 echo "== no-CRT cross-build =="
 BUILD_LOG="$OUT/build.log"
 ROOT="$ROOT" DUMP_TARGET=-osw \
-    EXTRA_LIBS="-lwsock32 -luser32 -lshell32 -ladvapi32" \
+    EXTRA_LIBS="-lwsock32 -luser32 -lshell32 -ladvapi32 -lgdi32" \
     bash "$CROSS" "$ZIG" "$ENTRY" "$OUT/work" "$EXE" >"$BUILD_LOG" 2>&1
 BUILD_RC=$?
 tail -3 "$BUILD_LOG" | sed 's/^/       /'
@@ -459,7 +464,162 @@ else
     fail_case "drop.state up counter wrong: $(grep '^up=' "$CASE/drop.state" || true)"
 fi
 
+# --- QR host mode source assertions ----------------------------------------
+echo "== QR host mode source =="
+DROP_SRC="examples/z98/z98drop/drop.zig"
+QR_SRC="examples/z98/z98drop/main.zig"
+
+if grep -Fq 'resident.open(' "$QR_SRC" \
+    && grep -Fq 'resident.run(' "$QR_SRC" \
+    && grep -Fq 'resident.openTest(' "$QR_SRC" \
+    && grep -Fq 'showQrWindow' "$QR_SRC" \
+    && grep -Fq 'pollQrWindow' "$QR_SRC" \
+    && grep -Fq 'timerSet' "$QR_SRC"; then
+    pass_case "main.zig: --qr uses resident.open/run, headless keeps openTest, QR is polled"
+else
+    fail_case "main.zig: real resident QR host or headless openTest missing"
+fi
+
+if grep -Fq 'net.lanAddress' "$QR_SRC" \
+    && grep -Fq 'net.lanCandidates' "$QR_SRC" \
+    && ! grep -Fq 'shell.lanAddress' "$QR_SRC"; then
+    pass_case "main.zig: LAN selection uses std_net.lanAddress/lanCandidates (not std_shell)"
+else
+    fail_case "main.zig: LAN selection must use std_net, not std_shell"
+fi
+
+if grep -Fq '/?t=' "$QR_SRC" && grep -Fq 'tokenSlice' "$QR_SRC"; then
+    pass_case "main.zig: QR URL carries /?t= and the persisted token"
+else
+    fail_case "main.zig: QR URL builder does not embed the token"
+fi
+
+if ! grep -Fq 'gfxPxWaitEvent(' "$QR_SRC" \
+    && ! grep -Fq 'GetMessageA(' "$QR_SRC" \
+    && ! grep -Fq 'gfxPxWaitEvent(' "$DROP_SRC"; then
+    pass_case "QR host: no second GetMessage pump or gfxPxWaitEvent"
+else
+    fail_case "QR host added a second message pump"
+fi
+
+if ! grep -Eq 'var body: \[BODY_CAP\]u8' "$DROP_SRC" \
+    && grep -Fq 'gpaAlloc' "$DROP_SRC"; then
+    pass_case "drop.zig: 16 KiB body locals are GPA-backed (no stack array)"
+else
+    fail_case "drop.zig still declares a 16 KiB body stack local"
+fi
+
+# --- QR host runtime: 53-byte window, 54-byte BMP fallback -----------------
+echo "== QR host runtime =="
+stop_app
+read_u8() {
+    od -An -v -tu1 -j "$2" -N 1 "$1" | tr -d ' \n'
+}
+if ! grep -Fq 'qr window' "$CASE/drop.log" \
+    && ! grep -Eq '^z98drop: (download|sent)' "$CASE/drop.log"; then
+    pass_case "normal mode keeps openTest (no QR or download/sent line)"
+else
+    fail_case "normal mode unexpectedly entered QR mode or added a download/sent line"
+fi
+
+wait_for_line() {
+    WLOG=$1
+    WPAT=$2
+    WN=0
+    while [ "$WN" -lt 160 ]; do
+        if grep -Fq "$WPAT" "$WLOG" 2>/dev/null; then
+            return 0
+        fi
+        if ! kill -0 "$APP_PID" >/dev/null 2>&1; then
+            return 1
+        fi
+        sleep 0.25
+        WN=$((WN + 1))
+    done
+    return 1
+}
+
+wait_for_file() {
+    WFILE=$1
+    WN=0
+    while [ "$WN" -lt 160 ]; do
+        if [ -s "$WFILE" ]; then
+            return 0
+        fi
+        if ! kill -0 "$APP_PID" >/dev/null 2>&1; then
+            return 1
+        fi
+        sleep 0.25
+        WN=$((WN + 1))
+    done
+    return 1
+}
+
+start_qr() {
+    QCASE=$1
+    QHOST=$2
+    QPORT=$3
+    rm -rf "$QCASE"
+    mkdir -p "$QCASE"
+    cp "$EXE" "$QCASE/z98drop.exe"
+    cat >"$QCASE/resident.ini" <<EOF
+[resident]
+lan_ip=
+
+[drop]
+host=$QHOST
+port=$QPORT
+inbox=INBOX
+outbox=OUTBOX
+max_file_mb=32
+max_conn=4
+EOF
+    ( cd "$QCASE" && exec xvfb-run -a -s "-screen 0 1024x768x24" \
+        wine z98drop.exe --qr >"$QCASE/run.log" 2>&1 ) &
+    APP_PID=$!
+}
+
+# 53 bytes = 34 + 14-char host + 5-digit port.
+Q53DIR="$OUT/qr53"
+start_qr "$Q53DIR" 192.168.100.10 54321
+if wait_for_line "$Q53DIR/drop.log" "z98drop: qr window"; then
+    Q53TOKEN="$(sed -n 's/^token=//p' "$Q53DIR/drop.state" | head -1)"
+    Q53LINE="$(grep -F 'z98drop: qr url http://' "$Q53DIR/drop.log" | tail -1)"
+    Q53URL="${Q53LINE#z98drop: qr url }"
+    if [ "$Q53URL" = "http://192.168.100.10:54321/?t=$Q53TOKEN" ] \
+        && [ "${#Q53URL}" -eq 53 ]; then
+        pass_case "53-byte QR URL contains the token and opens the window"
+    else
+        fail_case "53-byte QR URL mismatch (len=${#Q53URL}, url='$Q53URL')"
+    fi
+else
+    fail_case "53-byte QR URL did not open a window (see $Q53DIR/drop.log)"
+fi
+stop_app
+
+# 54 bytes = 34 + 15-char host + 5-digit port; falls back to the local BMP.
+Q54DIR="$OUT/qr54"
+start_qr "$Q54DIR" 192.168.100.100 54322
+if wait_for_line "$Q54DIR/drop.log" "z98drop: qr url too long"; then
+    Q54TOKEN="$(sed -n 's/^token=//p' "$Q54DIR/drop.state" | head -1)"
+    Q54LINE="$(grep -F 'z98drop: qr url http://' "$Q54DIR/drop.log" | tail -1)"
+    Q54URL="${Q54LINE#z98drop: qr url }"
+    Q54BMP="$Q54DIR/z98drop-qr.bmp"
+    if [ "${#Q54URL}" -eq 54 ] && wait_for_file "$Q54BMP" \
+        && [ "$(read_u8 "$Q54BMP" 0)" = "66" ] \
+        && [ "$(read_u8 "$Q54BMP" 1)" = "77" ] \
+        && ! grep -Fq 'z98drop: qr window' "$Q54DIR/drop.log"; then
+        pass_case "54-byte QR URL logs reason and writes z98drop-qr.bmp"
+    else
+        fail_case "54-byte QR BMP fallback failed (len=${#Q54URL})"
+    fi
+else
+    fail_case "54-byte QR URL did not log the BMP fallback reason"
+fi
+stop_app
+
 pending_case "Win98 hardware upload/download integrity and throughput"
 pending_case "Win98 real-network token/auth behavior"
+pending_case "Win98 standalone z98drop QR scan and window Esc/click"
 
 finish

@@ -8,6 +8,25 @@ writes request or status text to stdout.
 The same engine is consumed by the `z98res` resident hub in Task 13. This app
 is the focused, foreground harness for that engine.
 
+## `--qr` window mode
+
+`z98drop.exe --qr` starts the listener and then opens a real `std_resident`
+window/message loop instead of the headless `openTest` loop. Once the listener
+is up it shows a non-blocking QR window for
+`http://HOST:PORT/?t=TOKEN`. `WM_TIMER` drives `drop.poll` and the resident
+loop calls `pollQrWindow`; a window close, Esc, or left click closes the QR
+window without starting a second message pump. Normal (no-argument) mode keeps
+the headless `openTest` loop.
+
+The host comes from `[drop] host` when it is a dotted IPv4 address; otherwise
+the address is selected with `std_net.lanAddress`, honoring the persisted
+`[resident] lan_ip` override (or the first private address). When several
+private candidates exist the list is written to `drop.log`.
+
+A URL longer than 53 bytes, or a QR window that cannot open, logs the reason
+and writes a z98drop-local `z98drop-qr.bmp` fallback (1-bit BMP, scale 4,
+4-module quiet zone) instead of showing the window.
+
 ## Routes
 
 Every route requires the persisted 22-character Base64url token in `t=TOKEN`.
@@ -82,6 +101,10 @@ max_conn=4
 `inbox` and `outbox` are created with `std_shell.ensureDir` (one level).
 `max_file_mb` is clamped to `1..64`; `max_conn` is clamped to `1..4`.
 
+`--qr` also reads the shared `[resident] lan_ip=` value (written by the z98res
+LAN picker) as the `std_net.lanAddress` override; the address is only accepted
+when it is a usable private IPv4 address.
+
 ## Build and focused tier
 
 ```sh
@@ -90,15 +113,18 @@ ZIG=/tmp/p5m2_binding_std/zig1_5_clean OUT=/tmp/p5m2_drop \
 ```
 
 The tier cross-builds the no-CRT executable with
-`DUMP_TARGET=-osw EXTRA_LIBS="-lwsock32 -luser32 -lshell32 -ladvapi32"`, runs
-the Win9x import gate, and drives the app under Wine/Xvfb with `curl`:
+`DUMP_TARGET=-osw EXTRA_LIBS="-lwsock32 -luser32 -lshell32 -ladvapi32 -lgdi32"`,
+runs the Win9x import gate, and drives the app under Wine/Xvfb with `curl`:
 
 - GET/HEAD form and matching `Content-Length`;
 - missing, mismatched, and valid tokens;
 - multipart upload and byte comparison;
 - path-traversal filename sanitization inside the inbox;
 - four concurrent uploads with no `PART*.TMP` leftovers;
-- outbox list, `image/bmp` download, HEAD length, and traversal rejection.
+- outbox list, `image/bmp` download, HEAD length, and traversal rejection;
+- `--qr` opens a 53-byte-token window; a 54-byte URL logs the reason and
+  writes `z98drop-qr.bmp`; normal mode stays on `openTest`;
+- the upload-form/list 16 KiB bodies come from GPA, not stack locals.
 
 Expected: `TIER_DROP PASS`. The Task 14 exact §13 import whitelist is applied,
 and the three app import gates (`z98shot`, `z98drop`, `z98res`) pass on the

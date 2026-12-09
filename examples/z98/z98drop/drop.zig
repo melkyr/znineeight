@@ -59,6 +59,7 @@ pub const LOG_NAME: []const u8 = "drop.log";
 const PATH_CAP: usize = 300;
 const NAME_CAP: usize = 16;
 const ARENA_CAP: usize = 65536;
+const LAN_IP_CAP: usize = 16;
 
 const B64: []const u8 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
@@ -160,6 +161,8 @@ pub const Drop = struct {
     arena: arena_mod.Arena,
     host_buf: [64]u8,
     host_len: usize,
+    lan_ip_buf: [LAN_IP_CAP]u8,
+    lan_ip_len: usize,
     inbox_buf: [PATH_CAP]u8,
     inbox_len: usize,
     outbox_buf: [PATH_CAP]u8,
@@ -287,7 +290,7 @@ fn tempName(i: usize) []const u8 {
 
 // --- logging/state ----------------------------------------------------------
 
-fn logLine(e: *Drop, msg: []const u8) void {
+pub fn logLine(e: *Drop, msg: []const u8) void {
     if (e.log_len == 0) return;
     var f = file_mod.open(&e.arena, e.log_path[0..e.log_len], file_mod.Mode.Append) catch return;
     var n = file_mod.write(&f, msg) catch {
@@ -561,6 +564,16 @@ fn parseDropKey(e: *Drop, line: []const u8) void {
     }
 }
 
+fn parseResidentKey(e: *Drop, line: []const u8) void {
+    const eq_at = std.str.findChar(line, '=') orelse return;
+    const key = std.str.trim(line[0..eq_at]);
+    const value = std.str.trim(line[eq_at + 1 ..]);
+    if (eq(key, "lan_ip")) {
+        e.lan_ip_len = copyTo(e.lan_ip_buf[0..], value);
+        return;
+    }
+}
+
 fn loadConfig(e: *Drop, ini_path: []const u8) void {
     arena_mod.reset(&e.arena);
     const body = file_mod.readAll(&e.arena, ini_path) catch {
@@ -568,6 +581,7 @@ fn loadConfig(e: *Drop, ini_path: []const u8) void {
         return;
     };
     var in_drop = false;
+    var in_resident = false;
     var start: usize = 0;
     while (start <= body.len) {
         var end = start;
@@ -579,11 +593,15 @@ fn loadConfig(e: *Drop, ini_path: []const u8) void {
                 if (close) |at| {
                     const name = std.str.trim(line[1..at]);
                     in_drop = eq(name, "drop");
+                    in_resident = eq(name, "resident");
                 } else {
                     in_drop = false;
+                    in_resident = false;
                 }
             } else if (in_drop) {
                 parseDropKey(e, line);
+            } else if (in_resident) {
+                parseResidentKey(e, line);
             }
         }
         if (end == body.len) break;
@@ -631,6 +649,10 @@ pub fn tokenSlice(e: *const Drop) []const u8 {
 
 pub fn hostSlice(e: *const Drop) []const u8 {
     return e.host_buf[0..e.host_len];
+}
+
+pub fn lanIpSlice(e: *const Drop) []const u8 {
+    return e.lan_ip_buf[0..e.lan_ip_len];
 }
 
 pub fn inboxSlice(e: *const Drop) []const u8 {
@@ -1286,6 +1308,38 @@ fn serveFile(c: *Conn, e: *Drop, raw_name: []const u8, head: bool) void {
     beginResponse(c, 200, "OK", contentTypeForFile(nb[0..n]), @intCast(u64, sz), RespKind.file);
 }
 
+// The upload form and shots listing can each fill a 16 KiB body. Build them
+// from a short-lived GPA mapping instead of a stack local; sendBodyResponse
+// copies the page into the connection's response buffer before the free.
+fn sendBuiltPage(e: *Drop, c: *Conn, is_list: bool, head: bool) void {
+    var cfg = std.gpa.gpaConfigTarget64();
+    var g = std.gpa.gpaInit(cfg) catch {
+        sendError(c, 500, "Internal Server Error", head);
+        return;
+    };
+    const mem = std.gpa.gpaAlloc(&g, BODY_CAP, 8) orelse {
+        std.gpa.gpaDeinit(&g);
+        sendError(c, 500, "Internal Server Error", head);
+        return;
+    };
+    var n: usize = 0;
+    if (is_list) {
+        n = buildList(e, c, mem[0..BODY_CAP]) orelse {
+            std.gpa.gpaDeinit(&g);
+            sendError(c, 500, "Internal Server Error", head);
+            return;
+        };
+    } else {
+        n = buildForm(c, e, mem[0..BODY_CAP]) orelse {
+            std.gpa.gpaDeinit(&g);
+            sendError(c, 500, "Internal Server Error", head);
+            return;
+        };
+    }
+    sendBodyResponse(c, 200, "OK", "text/html", mem[0..n], head);
+    std.gpa.gpaDeinit(&g);
+}
+
 fn handleHeaders(e: *Drop, c: *Conn, used: usize) void {
     const head = eq(c.req.method, "HEAD");
     const got = queryToken(c.req.query);
@@ -1341,21 +1395,11 @@ fn handleHeaders(e: *Drop, c: *Conn, used: usize) void {
 
     if (eq(c.req.method, "GET") or head) {
         if (eq(c.req.path, "/")) {
-            var body: [BODY_CAP]u8 = undefined;
-            const n = buildForm(c, e, body[0..]) orelse {
-                sendError(c, 500, "Internal Server Error", head);
-                return;
-            };
-            sendBodyResponse(c, 200, "OK", "text/html", body[0..n], head);
+            sendBuiltPage(e, c, false, head);
             return;
         }
         if (eq(c.req.path, "/shots")) {
-            var body: [BODY_CAP]u8 = undefined;
-            const n = buildList(e, c, body[0..]) orelse {
-                sendError(c, 500, "Internal Server Error", head);
-                return;
-            };
-            sendBodyResponse(c, 200, "OK", "text/html", body[0..n], head);
+            sendBuiltPage(e, c, true, head);
             return;
         }
         const prefix = "/shots/";
@@ -1458,6 +1502,7 @@ pub fn init(e: *Drop, base: []const u8, hwnd: *void) DropError!void {
     e.max_file_mb = DEFAULT_MAX_FILE_MB;
     e.max_conn = HARD_MAX_CONN;
     e.host_len = 0;
+    e.lan_ip_len = 0;
     e.inbox_len = copyTo(e.inbox_buf[0..], DEFAULT_INBOX);
     e.outbox_len = copyTo(e.outbox_buf[0..], DEFAULT_OUTBOX);
     e.token_len = 0;
