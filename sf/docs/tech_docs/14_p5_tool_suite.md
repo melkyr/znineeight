@@ -1511,7 +1511,7 @@ classical server selection remain fail-closed. `TLS_HANDSHAKE_MAX` stays
 larger SLH-DSA chain (70,013-byte message) is explicitly `RecordTooLarge`
 (`stdlib_tls_large_chain_xmod`).
 
-Gates (all on the v168-built `/tmp/p5m4b_work/zig1_5_clean`):
+Gates (all on the v169-built `/tmp/p5m4b_work/zig1_5_clean`):
 
 - **Full stdlib gate:** `verify_stdlib.sh` = `run_fixtures` **427 PASS / 0 FAIL
   over 427 dirs** (409 baseline + the 18 new M4B dirs), crosscheck **10/10**,
@@ -1536,11 +1536,19 @@ section sizes (`text`/`data`/`bss`): `stdlib_mlkem_kat_xmod`
 `stdlib_tls_large_chain_xmod` 1,513,766/1,088/1,038,676 B. Primitive stack
 frames are small: Keccak-f[1600] 2,432 B, ML-KEM/ML-DSA `ntt`/`invNtt` 320-416
 B, `sampleNtt` 2,160 B (all <=4 KiB); ML-KEM decapsulation
-(`mlkemDecapsInternal`) is 11,680 B (<=16 KiB). The generic `-O0` lowerings
-keep MAX-bounded working arrays in one C frame: ML-KEM keygen/encaps
-17,280/19,120 B and ML-DSA `verifyWithContext` 52,512 B. Those are reported as
-a memory-budget concern for operator review; the algorithmic working sets are
-bounded and caller output buffers are not stack copies. Timings (unoptimized
+(`mlkemDecapsInternal`) is 11,680 B (<=16 KiB). The full emitted `-O0` stack
+frames (observed `.su` maxima across the KAT/TLS fixtures) are larger because
+the emitter hoists nested locals and the fixtures own large buffers:
+`pq_fixture buildFlight` 251,456 B, `std_tls handleCertificateVerify`
+190,800 B, `std_mldsa verifyWithContext` 132,000 B (TLS PQ fixture),
+`std_mlkem pkeEncrypt` 114,352 B, `std_mlkem` keygen 112,512 B, ML-DSA KAT
+`verifyWithContext` 50,960 B, `sha512Block` 23,344 B, and ML-KEM KAT
+`pkeEncrypt` 18,288 B. Per operator ruling R7, the literal all-set ML-DSA-65
+<=16 KiB and largest-frame <=4 KiB budgets are **waived as recorded
+limitations**; this document does not claim them. The recorded primitive
+Keccak/NTT <=4 KiB and ML-KEM decapsulation <=16 KiB bounds above stand, the
+algorithmic working sets remain bounded, and caller output buffers are not
+stack copies. Timings (unoptimized
 `-O0`, no hardware claim): SHAKE KAT 0.07 s, ML-KEM KAT 75.58 s (includes 1,000
 round-trips), ML-DSA KAT 2.26 s, SLH-DSA KAT 65.47 s, large-chain fixture
 10.98 s; peak RSS 2.0-3.4 MiB. **Hardware performance remains PENDING.**

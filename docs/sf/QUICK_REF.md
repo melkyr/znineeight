@@ -915,7 +915,7 @@ Win98; Wine/Xvfb is evidence only.
 
 `z98view`, `z98wall`, and the optional `z98zip` are no-CRT Windows-only
 non-matrix apps; the native example matrix stays **30/30**. Focused tiers and
-9x import gates on seed v168:
+9x import gates on seed v169:
 
 ```bash
 ZIG=${ZIG:-<out_dir>/zig1_5_clean}
@@ -939,12 +939,12 @@ already whitelisted for the GDI/gfx path). The z98wall wrappers link
 
 ### Build P5-M4A tools (z98view, z98wall, z98res, z98drop)
 
-v168 carries the P5-M4A refinements (v167 added them; v168 adds the PNG
+v169 retains the P5-M4A refinements (v167 added them; v168 added the PNG
 scratch arena): scaled JPEG/PNG decode, `std_resident` menu/launch modes plus
 a non-blocking QR window and caller-buffer DIB renderer, `std_os` spawn/wait
 bindings, and `std_net` LAN address selection (`std_shell` stays clean). The
 M4A apps stay no-CRT Windows-only non-matrix entries; the native matrix stays
-**30/30**. Focused tiers on seed v168:
+**30/30**. Focused tiers on seed v169:
 
 ```bash
 ZIG=${ZIG:-<out_dir>/zig1_5_clean}
@@ -981,7 +981,7 @@ Operator checklist: `lin_bin/cookbook.md`. Real Win98/hardware remains
 Native matrix (30 entries, `-ffast -o OUT` + `build_target.sh linux`; the
 Windows-only non-matrix entries are excluded: `demo gfx_demo qrtool undersanded
 z9dbg z9edit z98drop z98res z98shot z98view z98wall z98zip`) is **30/30 PASS**.
-Corpus with the v168 seed:
+Corpus with the v169 seed:
 
 ```bash
 ZIG=/tmp/p5m4a_work/zig1_5_clean
@@ -1057,7 +1057,7 @@ CWD. A fixture passes only when all 3 stdouts are byte-identical, stdout
 - Discovery is `repro/mi_matrix/stdlib_*/` (any `stdlib_*` dir, not just
   `_xmod`) plus `stdlib_test/*/`. In discovery mode the harness asserts the
   discovered dir set EQUALS the committed baseline
-  `scripts/stdlib/expected_dirs.txt` (389 dirs today: 379
+  `scripts/stdlib/expected_dirs.txt` (427 dirs today: 417
   `repro/mi_matrix/stdlib_*` + 10 `stdlib_test/*`), so a dropped/renamed/added
   fixture FAILS the gate instead of silently shrinking coverage. Update the pin
   intentionally when a band adds/removes fixtures.
