@@ -332,3 +332,223 @@ pub fn hintBitUnpack(out: []u8, y: []const u8, k: usize, omega: usize) HintError
         if (y[j] != 0) return HintError.BadHint;
     }
 }
+
+pub const VerifyError = error{BadSignature};
+
+fn bitUnpack(out: *Poly, data: []const u8, bits: u32, mask: u32) void {
+    var idx: usize = 0;
+    var acc: u32 = 0;
+    var have: u32 = 0;
+    var i: usize = 0;
+    while (i < N) : (i += 1) {
+        while (have < bits) {
+            acc = acc | (@intCast(u32, data[idx]) << have);
+            idx += 1;
+            have += 8;
+        }
+        out[i] = @intCast(i32, acc & mask);
+        acc = acc >> bits;
+        have -= bits;
+    }
+}
+
+fn expandA(out: *Poly, rho: []const u8, col: usize, row: usize) void {
+    var xof = shake.shake128Init();
+    shake.shake128Update(&xof, rho);
+    var nonce: [2]u8 = undefined;
+    nonce[0] = @intCast(u8, col);
+    nonce[1] = @intCast(u8, row);
+    shake.shake128Update(&xof, nonce[0..]);
+    var buf: [171]u8 = undefined;
+    var len: usize = 0;
+    var count: usize = 0;
+    while (count < N) {
+        shake.shake128Final(&xof, buf[len .. len + 168]);
+        len += 168;
+        var pos: usize = 0;
+        while (pos + 3 <= len and count < N) {
+            var b0: u32 = @intCast(u32, buf[pos]);
+            var b1: u32 = @intCast(u32, buf[pos + 1]);
+            var b2: u32 = @intCast(u32, buf[pos + 2]);
+            pos += 3;
+            var t: u32 = (b0 | (b1 << 8) | (b2 << 16)) & 0x7FFFFF;
+            if (t < @intCast(u32, Q)) {
+                out[count] = @intCast(i32, t);
+                count += 1;
+            }
+        }
+        var rem: usize = len - pos;
+        var k: usize = 0;
+        while (k < rem) : (k += 1) buf[k] = buf[pos + k];
+        len = rem;
+    }
+}
+
+fn sampleInBall(out: *Poly, seed: []const u8, tau: usize) void {
+    var xof = shake.shake256Init();
+    shake.shake256Update(&xof, seed);
+    var buf: [136]u8 = undefined;
+    shake.shake256Final(&xof, buf[0..]);
+    var signidx: usize = 0;
+    var pos: usize = 8;
+    polyZero(out);
+    var k: usize = N - tau;
+    while (k < N) : (k += 1) {
+        var b: usize = 0;
+        while (true) {
+            if (pos >= 136) {
+                shake.shake256Final(&xof, buf[0..]);
+                pos = 0;
+            }
+            b = @intCast(usize, buf[pos]);
+            pos += 1;
+            if (b <= k) break;
+        }
+        var sb: u32 = @intCast(u32, buf[signidx >> 3]);
+        sb = sb >> @intCast(u32, signidx & 7);
+        out[k] = out[b];
+        out[b] = 1 - 2 * @intCast(i32, sb & 1);
+        signidx += 1;
+    }
+}
+
+fn packW1(out: []u8, w: *const Poly, gamma2: i32, hint: []const u8, base: usize) void {
+    if (gamma2 == 95232) {
+        var i: usize = 0;
+        while (i < 64) : (i += 1) {
+            var a0: i32 = useHint(hint[base + 4 * i], w[4 * i], gamma2);
+            var a1: i32 = useHint(hint[base + 4 * i + 1], w[4 * i + 1], gamma2);
+            var a2: i32 = useHint(hint[base + 4 * i + 2], w[4 * i + 2], gamma2);
+            var a3: i32 = useHint(hint[base + 4 * i + 3], w[4 * i + 3], gamma2);
+            out[3 * i] = @intCast(u8, (a0 | (a1 << 6)) & 0xFF);
+            out[3 * i + 1] = @intCast(u8, ((a1 >> 2) | (a2 << 4)) & 0xFF);
+            out[3 * i + 2] = @intCast(u8, ((a2 >> 4) | (a3 << 2)) & 0xFF);
+        }
+    } else {
+        var i: usize = 0;
+        while (i < 128) : (i += 1) {
+            var a0: i32 = useHint(hint[base + 2 * i], w[2 * i], gamma2);
+            var a1: i32 = useHint(hint[base + 2 * i + 1], w[2 * i + 1], gamma2);
+            out[i] = @intCast(u8, a0 | (a1 << 4));
+        }
+    }
+}
+
+fn verifyWithContext(params: MlDsaParams, pk: []const u8, msg: []const u8, ctx: []const u8, sig: []const u8) VerifyError!void {
+    if (pk.len != params.pk_bytes or sig.len != params.sig_bytes) return VerifyError.BadSignature;
+    if (ctx.len > 255) return VerifyError.BadSignature;
+    if (params.k > MAX_K or params.l > MAX_L or params.omega > MAX_OMEGA) return VerifyError.BadSignature;
+    if (params.challenge_bytes > 64) return VerifyError.BadSignature;
+
+    var zbits: u32 = 20;
+    var zmask: u32 = 0xFFFFF;
+    var zbytes: usize = 640;
+    if (params.gamma1 == 131072) {
+        zbits = 18;
+        zmask = 0x3FFFF;
+        zbytes = 576;
+    }
+    var hintoff: usize = params.challenge_bytes + params.l * zbytes;
+    if (hintoff + params.omega + params.k != sig.len) return VerifyError.BadSignature;
+
+    var tr: [64]u8 = undefined;
+    shake.shake256(pk, tr[0..]);
+
+    var pre: [2]u8 = undefined;
+    pre[0] = 0;
+    pre[1] = @intCast(u8, ctx.len);
+    var hs = shake.shake256Init();
+    shake.shake256Update(&hs, tr[0..]);
+    shake.shake256Update(&hs, pre[0..]);
+    shake.shake256Update(&hs, ctx);
+    shake.shake256Update(&hs, msg);
+    var mu: [64]u8 = undefined;
+    shake.shake256Final(&hs, mu[0..]);
+
+    var ctilde: [64]u8 = undefined;
+    var i: usize = 0;
+    while (i < params.challenge_bytes) : (i += 1) ctilde[i] = sig[i];
+
+    var zhat: [MAX_L]Poly = undefined;
+    var off: usize = params.challenge_bytes;
+    var j: usize = 0;
+    while (j < params.l) : (j += 1) {
+        var z: Poly = undefined;
+        bitUnpack(&z, sig[off .. off + zbytes], zbits, zmask);
+        var n: usize = 0;
+        while (n < N) : (n += 1) {
+            z[n] = params.gamma1 - z[n];
+        }
+        if (!polyChkNorm(&z, params.gamma1 - params.beta)) return VerifyError.BadSignature;
+        zhat[j] = z;
+        ntt(&zhat[j]);
+        off += zbytes;
+    }
+
+    var hint: [MAX_K * N]u8 = undefined;
+    hintBitUnpack(hint[0 .. params.k * N], sig[hintoff .. sig.len], params.k, params.omega) catch {
+        return VerifyError.BadSignature;
+    };
+
+    var rho: [32]u8 = undefined;
+    i = 0;
+    while (i < 32) : (i += 1) rho[i] = pk[i];
+
+    var t1: [MAX_K]Poly = undefined;
+    off = 32;
+    i = 0;
+    while (i < params.k) : (i += 1) {
+        bitUnpack(&t1[i], pk[off .. off + 320], 10, 0x3FF);
+        off += 320;
+        var n: usize = 0;
+        while (n < N) : (n += 1) t1[i][n] = t1[i][n] * TWO_D;
+        ntt(&t1[i]);
+    }
+
+    var chat: Poly = undefined;
+    sampleInBall(&chat, ctilde[0..params.challenge_bytes], @intCast(usize, params.tau));
+    ntt(&chat);
+
+    var per: usize = 128;
+    if (params.gamma2 == 95232) per = 192;
+    var wbuf: [MAX_K * 192]u8 = undefined;
+
+    i = 0;
+    while (i < params.k) : (i += 1) {
+        var acc: Poly = undefined;
+        polyZero(&acc);
+        j = 0;
+        while (j < params.l) : (j += 1) {
+            var aij: Poly = undefined;
+            expandA(&aij, rho[0..], j, i);
+            polyMulNtt(&aij, &aij, &zhat[j]);
+            polyAdd(&acc, &aij);
+        }
+        var ct: Poly = undefined;
+        polyMulNtt(&ct, &chat, &t1[i]);
+        polySub(&acc, &ct);
+        invNtt(&acc);
+        packW1(wbuf[i * per .. i * per + per], &acc, params.gamma2, hint[0..], i * N);
+    }
+
+    var hc = shake.shake256Init();
+    shake.shake256Update(&hc, mu[0..]);
+    shake.shake256Update(&hc, wbuf[0 .. params.k * per]);
+    var c2: [64]u8 = undefined;
+    shake.shake256Final(&hc, c2[0..params.challenge_bytes]);
+
+    var diff: u8 = 0;
+    i = 0;
+    while (i < params.challenge_bytes) : (i += 1) {
+        diff = diff | (sig[i] ^ c2[i]);
+    }
+    if (diff != 0) return VerifyError.BadSignature;
+}
+
+pub fn mldsaVerify(params: MlDsaParams, pk: []const u8, msg: []const u8, sig: []const u8) VerifyError!void {
+    return verifyWithContext(params, pk, msg, "", sig);
+}
+
+pub fn mldsaVerifyContext(params: MlDsaParams, pk: []const u8, msg: []const u8, ctx: []const u8, sig: []const u8) VerifyError!void {
+    return verifyWithContext(params, pk, msg, ctx, sig);
+}
