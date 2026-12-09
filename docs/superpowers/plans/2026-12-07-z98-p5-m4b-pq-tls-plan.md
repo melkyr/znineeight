@@ -347,7 +347,7 @@
 - Modify: `scripts/stdlib/expected_dirs.txt`
 
 **Interfaces:**
-- Produces: `TlsConfig.offer_pq` (default `false`, preserving current wire fixtures); hybrid `supported_groups` and `key_share`; PQ `signature_algorithms` using IANA codepoints for ML-DSA-44/65/87 (`0x0904/0x0905/0x0906`) and SLH-DSA-SHA2/SHAKE sets (`0x0907..0x0912` as pinned in preflight); PQ `PeerKey`/SPKI state; ML-KEM decapsulation-key storage (max 3168 bytes); ML-DSA public keys (max 2592), SLH-DSA public keys (max 64), peer-share 1120/1153; PQ CertificateVerify; classical fallback; `peerCertSigAlg() u16`; `fallbackUsed() bool`. Existing TLS fixture bytes remain unchanged when `offer_pq=false`.
+- Produces: `TlsConfig.offer_pq` (default `false`, preserving current wire fixtures); hybrid `supported_groups` and `key_share`; PQ `signature_algorithms` using IANA codepoints for ML-DSA-44/65/87 (`0x0904/0x0905/0x0906`) and SLH-DSA-SHA2/SHAKE sets (`0x0911..0x091C` per the preflight IANA table); PQ `PeerKey`/SPKI state; ML-KEM decapsulation-key storage (max 3168 bytes); ML-DSA public keys (max 2592), SLH-DSA public keys (max 64), peer-share 1120/1153; PQ CertificateVerify; classical fallback; `peerCertSigAlg() u16`; `fallbackUsed() bool`. Existing TLS fixture bytes remain unchanged when `offer_pq=false`.
 
 - [ ] **Step 1: Add both fixture dirs to `expected_dirs.txt` before RED.**
 - [ ] **Step 2: Write the failing fixtures.** PQ ClientHello/ServerHello with X25519MLKEM768 and SecP256r1MLKEM768; 1216/1120 and 1249/1153-byte key shares and fragmentation; server selects classical; downgrade safety; PQ CertificateVerify with each signature codepoint; cert-chain bounds; zero/invalid ML-KEM ct length; all-zero ECDHE reject. Assert `cert_sig`/`fallback` getters.
