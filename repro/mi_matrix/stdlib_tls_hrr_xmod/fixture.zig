@@ -442,12 +442,21 @@ fn thFinal(t: *const Th, kind: SuiteKind, out: *[48]u8) []const u8 {
 // ---- server handshake pieces ---------------------------------------------
 
 pub fn buildHrrMsg(out: []u8, kind: SuiteKind, group: u16, cookie: []const u8) usize {
+    return buildHrrMsgEx(out, suiteId(kind), group, cookie, 0, "");
+}
+
+// Like buildHrrMsg but with an explicit cipher-suite id and an optional extra
+// extension appended inside the extension block (`extra_type == 0` appends
+// nothing). Used by the negative cases to inject a mismatched suite, an
+// unexpected extension, or a duplicate supported_versions extension.
+pub fn buildHrrMsgEx(out: []u8, sid: u16, group: u16, cookie: []const u8,
+    extra_type: u16, extra_data: []const u8) usize
+{
     var w = W{ .b = out, .n = 4 };
     wByte(&w, @intCast(u8, tls.TLS_VERSION_12 >> 8));
     wByte(&w, @intCast(u8, tls.TLS_VERSION_12 & 0xFF));
     wBytes(&w, hrr_random[0..]);
     wByte(&w, 0); // session id
-    const sid = suiteId(kind);
     wByte(&w, @intCast(u8, sid >> 8));
     wByte(&w, @intCast(u8, sid & 0xFF));
     wByte(&w, 0); // compression
@@ -479,6 +488,14 @@ pub fn buildHrrMsg(out: []u8, kind: SuiteKind, group: u16, cookie: []const u8) u
         wByte(&w, @intCast(u8, cookie.len >> 8));
         wByte(&w, @intCast(u8, cookie.len & 0xFF));
         wBytes(&w, cookie);
+    }
+
+    if (extra_type != 0) {
+        wByte(&w, @intCast(u8, extra_type >> 8));
+        wByte(&w, @intCast(u8, extra_type & 0xFF));
+        wByte(&w, @intCast(u8, extra_data.len >> 8));
+        wByte(&w, @intCast(u8, extra_data.len & 0xFF));
+        wBytes(&w, extra_data);
     }
 
     const ext_len = w.n - ext_start;
@@ -538,6 +555,18 @@ fn makeServerHelloMsg(out: []u8, kind: SuiteKind, group: u16, share: []const u8)
     out[0] = 2;
     put24(out, 1, w.n - 4);
     return w.n;
+}
+
+// Build a standalone ServerHello record (handshake message + record header)
+// for the suite-mismatch negative case. The key share is a fixed placeholder:
+// the client rejects the suite before it ever uses the share.
+pub fn buildServerHelloRecord(out: []u8, kind: SuiteKind, group: u16) usize {
+    var share: [65]u8 = undefined;
+    var i: usize = 0;
+    while (i < share.len) : (i += 1) share[i] = @intCast(u8, i + 1);
+    var msg: [256]u8 = undefined;
+    const n = makeServerHelloMsg(msg[0..], kind, group, share[0..]);
+    return appendRecord(out, 0, tls.content_handshake, msg[0..n]);
 }
 
 fn makeEeMsg(out: []u8) usize {

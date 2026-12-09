@@ -43,6 +43,8 @@ derivation, and the AES-256 record key/IV expansion.
 - exact server application plaintext
 - `offer_aes256=false` regression: the 1.3-only ClientHello still offers exactly
   the two original 1.3 suites and never offers 0x1302
+- `offer_aes256=false` with a server that selects 0x1302 fails closed at the
+  ServerHello with `UnsupportedSuite`
 
 ## GREEN contract
 

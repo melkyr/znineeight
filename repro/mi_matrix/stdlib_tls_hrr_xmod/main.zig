@@ -9,6 +9,10 @@
 //   - only secp256r1 is a legal retry group in this profile: x25519 is already
 //     in the first key_share (HandshakeFailed), unknown groups are
 //     UnsupportedGroup, and a second HRR aborts (HandshakeFailed)
+//   - the retry suite and group must be advertised by the client; an HRR with
+//     an unexpected or duplicate extension aborts (HandshakeFailed)
+//   - a ServerHello that switches away from the HRR-selected suite aborts
+//     (HandshakeFailed), even when both suites were offered
 //   - message_hash(ClientHello1) transcript replacement under SHA-256 (0x1301)
 //     and SHA-384 (0x1302), plus the real group ECDH after the retry
 //   - cookie extension echo in ClientHello2 (raw extension_data preserved)
@@ -102,6 +106,12 @@ fn startClientEx(kind: fx.SuiteKind, offer_aes256: bool, min_version: u16, offer
 
 fn buildHrr(kind: fx.SuiteKind, group: u16, cookie: []const u8) void {
     g_hrr_msg_len = fx.buildHrrMsg(g_hrr_msg[0..], kind, group, cookie);
+    g_hrr_rec_len = fx.appendRecord(g_hrr_rec[0..], 0, tls.content_handshake,
+        g_hrr_msg[0..g_hrr_msg_len]);
+}
+
+fn buildHrrEx(suite: u16, group: u16, extra_type: u16, extra_data: []const u8) void {
+    g_hrr_msg_len = fx.buildHrrMsgEx(g_hrr_msg[0..], suite, group, "", extra_type, extra_data);
     g_hrr_rec_len = fx.appendRecord(g_hrr_rec[0..], 0, tls.content_handshake,
         g_hrr_msg[0..g_hrr_msg_len]);
 }
@@ -271,6 +281,33 @@ fn runNotAdvertised() !void {
     feedExpectError(g_hrr_rec[0..g_hrr_rec_len], 97, error.UnsupportedGroup, "retry group not advertised");
 }
 
+fn runHrrExtensionNegatives() !void {
+    // An HRR may only carry supported_versions, key_share and cookie, and at
+    // most one of each. Anything else must fail closed before ClientHello2.
+    try startClient(fx.SuiteKind.sha256, false);
+    buildHrrEx(fx.suiteId(fx.SuiteKind.sha256), group_secp256r1, 0x1234, "");
+    feedExpectError(g_hrr_rec[0..g_hrr_rec_len], 97, error.HandshakeFailed, "unexpected hrr extension");
+
+    const vers = [_]u8{ 0x03, 0x04 };
+    try startClient(fx.SuiteKind.sha256, false);
+    buildHrrEx(fx.suiteId(fx.SuiteKind.sha256), group_secp256r1, 0x002b, vers[0..]);
+    feedExpectError(g_hrr_rec[0..g_hrr_rec_len], 97, error.HandshakeFailed, "duplicate hrr extension");
+}
+
+fn runSuiteMismatch() !void {
+    // HRR selects 0x1301 and the offered client also advertises 0x1302, so a
+    // ServerHello that switches to 0x1302 is well-formed but must be rejected
+    // for not matching the retry suite. Only the ServerHello record is fed:
+    // accepting it (and awaiting more records) is the RED failure.
+    try startClient(fx.SuiteKind.sha256, true);
+    buildHrr(fx.SuiteKind.sha256, group_secp256r1, "");
+    try sendHrr(97);
+
+    var rec: [512]u8 = undefined;
+    const n = fx.buildServerHelloRecord(rec[0..], fx.SuiteKind.sha384, group_secp256r1);
+    feedExpectError(rec[0..n], 97, error.HandshakeFailed, "hrr/serverhello suite mismatch");
+}
+
 
 pub fn main() void {
     fx.initIdentity(0);
@@ -279,6 +316,8 @@ pub fn main() void {
     runSecondHrrAbort() catch @panic("second hrr");
     runIllegalGroup() catch @panic("illegal group");
     runNotAdvertised() catch @panic("not advertised");
+    runHrrExtensionNegatives() catch @panic("hrr extension negatives");
+    runSuiteMismatch() catch @panic("suite mismatch");
     if (g_fail == 0) {
         std.io.write("tls hrr ok\n");
     } else {

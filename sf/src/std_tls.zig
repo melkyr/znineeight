@@ -1796,6 +1796,21 @@ fn isHelloRetryRequest(body: []const u8) bool {
     return true;
 }
 
+// Mirror of the cipher-suite vector written by buildClientHello13.
+fn clientOffersSuite(sess: *const TlsSession, suite_id: u16) bool {
+    const offer_12 = sess.cfg.min_version <= TLS_VERSION_12;
+    if (suite_id == suite_tls13_aes_128_gcm_sha256) return true;
+    if (suite_id == suite_tls13_chacha20_poly1305_sha256) return true;
+    if (suite_id == suite_tls13_aes_256_gcm_sha384) return sess.cfg.offer_aes256;
+    if (offer_12) {
+        if (suite_id == suite_ecdsa_aes_128_gcm_sha256) return true;
+        if (suite_id == suite_rsa_aes_128_gcm_sha256) return true;
+        if (suite_id == suite_ecdsa_chacha20_poly1305_sha256) return true;
+        if (suite_id == suite_rsa_chacha20_poly1305_sha256) return true;
+    }
+    return false;
+}
+
 fn clientOffersGroup(sess: *const TlsSession, group: u16) bool {
     const offer_12 = sess.cfg.min_version <= TLS_VERSION_12;
     if (group == group_x25519) return true;
@@ -1847,6 +1862,7 @@ fn handleHelloRetryRequest(sess: *TlsSession, msg: []const u8, body: []const u8)
     pos += 2;
     const suite = try suiteFromId(suite_id);
     if (!suiteIsTls13(suite)) return error.UnsupportedSuite;
+    if (!clientOffersSuite(sess, suite_id)) return error.UnsupportedSuite;
     if (body[pos] != 0) return error.HandshakeFailed;
     pos += 1;
 
@@ -1869,17 +1885,23 @@ fn handleHelloRetryRequest(sess: *TlsSession, msg: []const u8, body: []const u8)
         pos += 4;
         if (ext_len > ext_end - pos) return error.Corrupt;
         if (ext_type == ext_supported_versions) {
+            if (have_versions) return error.HandshakeFailed;
             if (ext_len != 2) return error.Corrupt;
             if (loadU16be(body, pos) != TLS_VERSION_13) return error.HandshakeFailed;
             have_versions = true;
         } else if (ext_type == ext_key_share) {
+            if (have_group) return error.HandshakeFailed;
             if (ext_len != 2) return error.Corrupt;
             selected_group = loadU16be(body, pos);
             have_group = true;
         } else if (ext_type == ext_cookie) {
+            if (have_cookie) return error.HandshakeFailed;
             cookie_start = pos;
             cookie_len = ext_len;
             have_cookie = true;
+        } else {
+            // An HRR may only carry supported_versions, key_share and cookie.
+            return error.HandshakeFailed;
         }
         pos += ext_len;
     }
@@ -1989,8 +2011,11 @@ fn handleServerHello(sess: *TlsSession, body: []const u8) TlsError!void {
     if (have_supported_versions and selected_version == TLS_VERSION_13) {
         if (sess.cfg.max_version < TLS_VERSION_13) return error.UnsupportedVersion;
         sess.version = TLS_VERSION_13;
-        sess.suite = try suiteFromId(suite_id);
-        if (!suiteIsTls13(sess.suite)) return error.UnsupportedSuite;
+        const suite = try suiteFromId(suite_id);
+        if (!suiteIsTls13(suite)) return error.UnsupportedSuite;
+        if (!clientOffersSuite(sess, suite_id)) return error.UnsupportedSuite;
+        if (sess.hrr_done and suite != sess.suite) return error.HandshakeFailed;
+        sess.suite = suite;
         if (!have_key_share) return error.HandshakeFailed;
 
         const peer_share = body[peer_start .. peer_start + peer_len];
@@ -2070,6 +2095,7 @@ fn handleServerHello(sess: *TlsSession, body: []const u8) TlsError!void {
     }
     sess.version = TLS_VERSION_12;
     sess.suite = try suiteFromId(suite_id);
+    if (!clientOffersSuite(sess, suite_id)) return error.UnsupportedSuite;
     sess.fallback_used = sess.cfg.offer_pq;
     if (suiteIsTls13(sess.suite)) return error.UnsupportedSuite;
     if (have_alpn) try parseAlpnExtension(sess, body[alpn_start .. alpn_start + alpn_len]);

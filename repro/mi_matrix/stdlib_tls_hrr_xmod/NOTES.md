@@ -26,6 +26,10 @@ Coverage:
   ClientHello omits secp256r1 from `supported_groups`; an HRR naming it is
   rejected with `UnsupportedGroup` and no ClientHello2 is emitted (the group
   predicate mirrors the wire advertisement exactly).
+- A retry suite the client never advertised is `UnsupportedSuite`; an HRR with
+  an unexpected or duplicate extension aborts with `HandshakeFailed`.
+- The ServerHello after an HRR must keep the HRR-selected suite; switching to a
+  different (even offered) suite aborts with `HandshakeFailed`.
 - The whole HRR + server flight is delivered one byte at a time in the SHA-384
   scenario (record reassembly / ClientHello fragmentation on the receive side).
 - `g_session` reports TLS 1.3, the negotiated suite, the retry group, and the

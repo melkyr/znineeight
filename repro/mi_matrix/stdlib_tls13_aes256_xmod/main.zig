@@ -15,7 +15,8 @@
 //   - exact ClientHello (offers 0x1302 only when offer_aes256=true) and client
 //     Finished bytes, and the server application plaintext.
 //   - offer_aes256=false keeps the classical 1.3-only ClientHello (two suites)
-//     and does not offer 0x1302.
+//     and does not offer 0x1302; a server that selects the unadvertised 0x1302
+//     fails closed with UnsupportedSuite.
 //
 // GREEN (contract): deterministic byte-exact stdout `tls 1.3 aes256 handshake ok\n`.
 const std = @import("std");
@@ -218,8 +219,63 @@ fn checkClassicalOffer() void {
     }
 }
 
+// Feed a server flight until the client rejects it, requiring an exact error.
+fn feedExpectError(raw: []const u8, want: tls.TlsError, what: []const u8) void {
+    var out: [8192]u8 = undefined;
+    var pos: usize = 0;
+    while (pos < raw.len) {
+        var take: usize = 97;
+        if (take > raw.len - pos) take = raw.len - pos;
+        const act = tls.tlsStep(&g_session, raw[pos .. pos + take], out[0..]) catch |e| {
+            ck(e == want, what);
+            return;
+        };
+        _ = act;
+        pos += take;
+    }
+    _ = tls.tlsStep(&g_session, "", out[0..]) catch |e| {
+        ck(e == want, what);
+        return;
+    };
+    @panic(what);
+}
+
+// offer_aes256=false: a server that selects 0x1302 picked a suite the client
+// never advertised. The captured flight (valid for offer_aes256=true) must be
+// rejected at the ServerHello with UnsupportedSuite, not accepted and then
+// fail later for an unrelated transcript reason.
+fn checkUnadvertisedAes256() void {
+    var rng = rand.xoshiroInit(d.seed);
+    var arena = std.arena.init(g_store_arena_buf[0..]);
+    var store: x509.TrustStore = undefined;
+    x509.trustStoreLoad(&arena, d.store_bin[0..], &store) catch @panic("store load");
+
+    var cfg = tls.TlsConfig{
+        .hostname = d.hostname[0..],
+        .store = &store,
+        .rng = &rng,
+        .now_unix = d.now_unix,
+        .min_version = tls.TLS_VERSION_13,
+        .max_version = tls.TLS_VERSION_13,
+        .alpn_h2 = false,
+        .prefer_chacha20 = false,
+        .offer_aes256 = false,
+        .offer_pq = false,
+    };
+    tls.tlsInit(&g_session, &cfg);
+
+    var out: [8192]u8 = undefined;
+    const act = tls.tlsStep(&g_session, "", out[0..]) catch @panic("unadvertised hello");
+    switch (act) {
+        .send => |bytes| ck(!suiteOffered(bytes, 0x1302), "0x1302 not offered when disabled"),
+        else => @panic("unadvertised hello action"),
+    }
+    feedExpectError(d.server_raw[0..], error.UnsupportedSuite, "unadvertised aes256 selected");
+}
+
 pub fn main() void {
     checkClassicalOffer();
+    checkUnadvertisedAes256();
     drive() catch @panic("tls 1.3 aes256 handshake");
 
     if (g_fail == 0) {
