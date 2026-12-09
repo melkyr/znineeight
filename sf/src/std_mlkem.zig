@@ -1,9 +1,11 @@
-// std_mlkem.zig — Z98 std lib: FIPS 203 ML-KEM core arithmetic (Task 2).
+// std_mlkem.zig — Z98 std lib: FIPS 203 ML-KEM (core + KEM).
 //
-// Contract: alloc no | errors no | coroutine no. Pure (no imports) and fixed
-// arrays only: every polynomial is a caller-provided value or pointer. This
-// Task 2 module owns only the algebra primitives; keygen/encaps/decaps and the
-// deterministic `d,z,m` KAT entry points are added by Task 3.
+// Contract: alloc no | errors only for invalid argument lengths/keys |
+// coroutine no. Fixed arrays only: every polynomial is a caller-provided value
+// or pointer. Task 2 owns the algebra primitives; Task 3 adds keygen/encaps/
+// decaps, the FO transform, and the deterministic `d,z,m` KAT entry points.
+// The only imports are the pure `std_shake` (SHAKE/SHA3) and `std_rand`
+// (caller-supplied xoshiro256 state for the randomized public wrappers).
 //
 // Parameters (FIPS 203):
 //   q = 3329, n = 256, incomplete 7-layer NTT (len 128..2), 128 zeta values.
@@ -25,8 +27,12 @@
 // `invNtt(ntt(f)) == f * R (mod q)` and `invNtt(polyMulNtt(...))` is the
 // normal-domain product.
 //
-// All left shifts are small constant sizes (d <= 11, coefficient products
-// < q^2), so the default -fsafe build never traps.
+// All left shifts are small constant sizes (d <= 12 for ByteEncode, u32
+// accumulators hold at most 20 bits; coefficient products < q^2), so the
+// default -fsafe build never traps.
+
+const shake = @import("std_shake.zig");
+const rand = @import("std_rand.zig");
 
 pub const N: usize = 256;
 pub const Q: u32 = 3329;
@@ -37,6 +43,7 @@ pub const QINV: u32 = 62209; // q^-1 mod 2^16 (unsigned)
 pub const QINV_SIGNED: i32 = -3327; // same, signed 16-bit
 pub const MONT: i32 = -1044; // 2^16 mod q, signed
 pub const R_MOD_Q: u32 = 2285; // 2^16 mod q, unsigned
+pub const R2_MOD_Q: u32 = 1353; // 2^32 mod q = (2^16 mod q)^2 mod q
 pub const BARRETT_V: u32 = 20159; // ((1<<26) + q/2) / q
 pub const INV_NTT_SCALE: i32 = 1441; // mont^2/128 (reference invntt_tomont f)
 pub const INV_128: u32 = 3303; // 128^-1 mod q
@@ -343,4 +350,548 @@ pub fn montgomeryReduce(a: i32) i32 {
     var t: i16 = trunc16(prod);
     var diff: i32 = a - @intCast(i32, t) * Q_I32;
     return diff / 65536;
+}
+
+// ---------------------------------------------------------------------------
+// Serialization (FIPS 203 ByteEncode/ByteDecode/Compress/Decompress)
+// ---------------------------------------------------------------------------
+
+fn copyN(dst: []u8, src: []const u8, n: usize) void {
+    var i: usize = 0;
+    while (i < n) : (i += 1) dst[i] = src[i];
+}
+
+fn zeroN(dst: []u8) void {
+    var i: usize = 0;
+    while (i < dst.len) : (i += 1) dst[i] = 0;
+}
+
+fn fieldMask(d: u32) u32 {
+    var one: u32 = 1;
+    return (one << d) - 1;
+}
+
+// ByteEncode_d (FIPS 203 Algorithm 5): little-endian bit packing of 256
+// d-bit coefficients into 32*d bytes.
+pub fn polyByteEncode(out: []u8, a: *const Poly, d: u32) void {
+    var acc: u32 = 0;
+    var nbits: u32 = 0;
+    var oi: usize = 0;
+    var m: u32 = fieldMask(d);
+    var i: usize = 0;
+    while (i < N) : (i += 1) {
+        acc |= (@intCast(u32, a[i]) & m) << nbits;
+        nbits += d;
+        while (nbits >= 8) {
+            out[oi] = @intCast(u8, acc & 0xFF);
+            oi += 1;
+            acc >>= 8;
+            nbits -= 8;
+        }
+    }
+}
+
+// ByteDecode_d (FIPS 203 Algorithm 6). For d = 12 the caller must still run the
+// FIPS modulus check (all coefficients < q) if the bytes are attacker-supplied.
+pub fn polyByteDecode(a: *Poly, in: []const u8, d: u32) void {
+    var acc: u32 = 0;
+    var nbits: u32 = 0;
+    var ii: usize = 0;
+    var m: u32 = fieldMask(d);
+    var i: usize = 0;
+    while (i < N) : (i += 1) {
+        while (nbits < d) {
+            acc |= @intCast(u32, in[ii]) << nbits;
+            ii += 1;
+            nbits += 8;
+        }
+        a[i] = @intCast(u16, acc & m);
+        acc >>= d;
+        nbits -= d;
+    }
+}
+
+fn polyCompressInPlace(a: *Poly, d: u32) void {
+    var i: usize = 0;
+    while (i < N) : (i += 1) {
+        a[i] = @intCast(u16, compress(@intCast(u32, a[i]), d));
+    }
+}
+
+fn polyDecompressInPlace(a: *Poly, d: u32) void {
+    var i: usize = 0;
+    while (i < N) : (i += 1) {
+        a[i] = @intCast(u16, decompress(@intCast(u32, a[i]), d));
+    }
+}
+
+// poly += Decompress_1(m) with m's 256 bits in ByteDecode_1 order.
+fn polyAddMessage(a: *Poly, m: *const [32]u8) void {
+    var ms: []const u8 = m[0..];
+    var i: usize = 0;
+    while (i < N) : (i += 1) {
+        var byteidx: usize = i >> 3;
+        var sh: u32 = @intCast(u32, i & 7);
+        var bit: u32 = (@intCast(u32, ms[byteidx]) >> sh) & 1;
+        var mu: u32 = decompress(bit, 1);
+        a[i] = @intCast(u16, addQ(@intCast(u32, a[i]), mu));
+    }
+}
+
+// m = ByteEncode_1(Compress_1(a)); data-independent select per bit.
+fn polySetMessage(m: *[32]u8, a: *const Poly) void {
+    var ms: []u8 = m[0..];
+    zeroN(ms);
+    var i: usize = 0;
+    while (i < N) : (i += 1) {
+        var bit: u32 = compress(@intCast(u32, a[i]), 1) & 1;
+        var byteidx: usize = i >> 3;
+        var sh: u32 = @intCast(u32, i & 7);
+        ms[byteidx] = @intCast(u8, @intCast(u32, ms[byteidx]) | (bit << sh));
+    }
+}
+
+// poly_tomont: multiply each coefficient by R = 2^16 mod q via Montgomery
+// reduction of x * R^2 (reference `poly_tomont`, public domain).
+fn polyTomont(a: *Poly) void {
+    var i: usize = 0;
+    while (i < N) : (i += 1) {
+        a[i] = @intCast(u16, canonical(montgomeryReduce(@intCast(i32, a[i]) * @intCast(i32, R2_MOD_Q))));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Sampling helpers
+// ---------------------------------------------------------------------------
+
+fn matrixSeed(seed: *[34]u8, rho: *const [32]u8, first: u8, second: u8) void {
+    var sd: []u8 = seed[0..];
+    var rhos: []const u8 = rho[0..];
+    var i: usize = 0;
+    while (i < 32) : (i += 1) sd[i] = rhos[i];
+    sd[32] = first;
+    sd[33] = second;
+}
+
+// PRF_eta(s, b) = SHAKE256(s || b, 64*eta) then SamplePolyCBD_eta.
+fn prfCbd(p: *Poly, seed: *const [32]u8, ctr: u8, eta: u32) void {
+    var seeds: []const u8 = seed[0..];
+    var in: [33]u8 = undefined;
+    var i: usize = 0;
+    while (i < 32) : (i += 1) in[i] = seeds[i];
+    in[32] = ctr;
+    var buf: [192]u8 = undefined;
+    var n: usize = @intCast(usize, 64 * eta);
+    shake.shake256(in[0..], buf[0..n]);
+    cbd(p, buf[0..n], eta);
+}
+
+// SampleNTT (FIPS 203 Algorithm 7) from XOF = SHAKE128(rho || first || second).
+// The rejection loop walks only the public XOF byte stream; the buffer carries
+// the 0..2 trailing bytes between rate-sized squeezes.
+fn sampleNtt(p: *Poly, seed: *const [34]u8) void {
+    var xof = shake.shake128Init();
+    shake.shake128Update(&xof, seed[0..]);
+    var buf: [256]u8 = undefined;
+    var len: usize = 0;
+    var j: usize = 0;
+    while (j < N) {
+        shake.shake128Final(&xof, buf[len .. len + 168]);
+        len += 168;
+        var i: usize = 0;
+        while (i + 3 <= len and j < N) {
+            var b0: u32 = @intCast(u32, buf[i]);
+            var b1: u32 = @intCast(u32, buf[i + 1]);
+            var b2: u32 = @intCast(u32, buf[i + 2]);
+            i += 3;
+            var d1: u32 = b0 + 256 * (b1 & 0x0F);
+            var d2: u32 = (b1 >> 4) + 16 * b2;
+            if (d1 < Q) {
+                p[j] = @intCast(u16, d1);
+                j += 1;
+            }
+            if (j < N and d2 < Q) {
+                p[j] = @intCast(u16, d2);
+                j += 1;
+            }
+        }
+        var rem: usize = len - i;
+        var t: usize = 0;
+        while (t < rem) : (t += 1) buf[t] = buf[i + t];
+        len = rem;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// K-PKE (FIPS 203 Algorithms 13/14/15)
+// ---------------------------------------------------------------------------
+
+fn pkeEncrypt(ct: []u8, ek: []const u8, m: *const [32]u8, r: *const [32]u8, params: MlKemParams) bool {
+    var k: usize = @intCast(usize, params.k);
+    var eta1: u32 = params.eta1;
+    var eta2: u32 = params.eta2;
+    var du: u32 = params.du;
+    var dv: u32 = params.dv;
+
+    var that: PolyVec = undefined;
+    var i: usize = 0;
+    while (i < k) : (i += 1) {
+        polyByteDecode(&that[i], ek[i * 384 .. i * 384 + 384], 12);
+        var j: usize = 0;
+        while (j < N) : (j += 1) {
+            if (@intCast(u32, that[i][j]) >= Q) return false;
+        }
+    }
+    var rho: [32]u8 = undefined;
+    copyN(rho[0..], ek[k * 384 .. k * 384 + 32], 32);
+
+    var y: PolyVec = undefined;
+    var e1: PolyVec = undefined;
+    var e2: Poly = undefined;
+    var n: u8 = 0;
+    i = 0;
+    while (i < k) : (i += 1) {
+        prfCbd(&y[i], r, n, eta1);
+        n += 1;
+    }
+    i = 0;
+    while (i < k) : (i += 1) {
+        prfCbd(&e1[i], r, n, eta2);
+        n += 1;
+    }
+    prfCbd(&e2, r, n, eta2);
+    i = 0;
+    while (i < k) : (i += 1) ntt(&y[i]);
+
+    var ct1: usize = 32 * @intCast(usize, du);
+    i = 0;
+    while (i < k) : (i += 1) {
+        var acc: Poly = undefined;
+        polyZero(&acc);
+        var j: usize = 0;
+        while (j < k) : (j += 1) {
+            // A^T[i][j] = SampleNTT(rho || i || j).
+            var seed: [34]u8 = undefined;
+            matrixSeed(&seed, &rho, @intCast(u8, i), @intCast(u8, j));
+            var aij: Poly = undefined;
+            sampleNtt(&aij, &seed);
+            var tmp: Poly = undefined;
+            polyMulNtt(&tmp, &aij, &y[j]);
+            polyAddInPlace(&acc, &tmp);
+        }
+        invNtt(&acc);
+        polyAddInPlace(&acc, &e1[i]);
+        polyCompressInPlace(&acc, du);
+        polyByteEncode(ct[i * ct1 .. i * ct1 + ct1], &acc, du);
+    }
+
+    var accv: Poly = undefined;
+    polyZero(&accv);
+    var j2: usize = 0;
+    while (j2 < k) : (j2 += 1) {
+        var tmp: Poly = undefined;
+        polyMulNtt(&tmp, &that[j2], &y[j2]);
+        polyAddInPlace(&accv, &tmp);
+    }
+    invNtt(&accv);
+    polyAddInPlace(&accv, &e2);
+    polyAddMessage(&accv, m);
+    polyCompressInPlace(&accv, dv);
+    var ctoff: usize = k * ct1;
+    polyByteEncode(ct[ctoff .. ctoff + 32 * @intCast(usize, dv)], &accv, dv);
+    return true;
+}
+
+fn pkeDecrypt(m: *[32]u8, dk_pke: []const u8, ct: []const u8, params: MlKemParams) void {
+    var k: usize = @intCast(usize, params.k);
+    var du: u32 = params.du;
+    var dv: u32 = params.dv;
+    var ct1: usize = 32 * @intCast(usize, du);
+
+    var u: PolyVec = undefined;
+    var i: usize = 0;
+    while (i < k) : (i += 1) {
+        polyByteDecode(&u[i], ct[i * ct1 .. i * ct1 + ct1], du);
+        polyDecompressInPlace(&u[i], du);
+    }
+    var v: Poly = undefined;
+    var ctoff: usize = k * ct1;
+    polyByteDecode(&v, ct[ctoff .. ctoff + 32 * @intCast(usize, dv)], dv);
+    polyDecompressInPlace(&v, dv);
+
+    var shat: PolyVec = undefined;
+    i = 0;
+    while (i < k) : (i += 1) {
+        polyByteDecode(&shat[i], dk_pke[i * 384 .. i * 384 + 384], 12);
+    }
+
+    var acc: Poly = undefined;
+    polyZero(&acc);
+    i = 0;
+    while (i < k) : (i += 1) {
+        var uh: Poly = undefined;
+        polyCopy(&uh, &u[i]);
+        ntt(&uh);
+        var tmp: Poly = undefined;
+        polyMulNtt(&tmp, &shat[i], &uh);
+        polyAddInPlace(&acc, &tmp);
+    }
+    invNtt(&acc);
+
+    var w: Poly = undefined;
+    var x: usize = 0;
+    while (x < N) : (x += 1) {
+        w[x] = @intCast(u16, subQ(@intCast(u32, v[x]), @intCast(u32, acc[x])));
+    }
+    polySetMessage(m, &w);
+}
+
+// ---------------------------------------------------------------------------
+// Deterministic KAT entry points (d, z, m injection)
+// ---------------------------------------------------------------------------
+
+fn paramsFromEkLen(n: usize, out: *MlKemParams) bool {
+    if (n == @intCast(usize, mlkem512.ek_bytes)) {
+        out.* = mlkem512;
+        return true;
+    }
+    if (n == @intCast(usize, mlkem768.ek_bytes)) {
+        out.* = mlkem768;
+        return true;
+    }
+    if (n == @intCast(usize, mlkem1024.ek_bytes)) {
+        out.* = mlkem1024;
+        return true;
+    }
+    return false;
+}
+
+fn paramsFromDkLen(n: usize, out: *MlKemParams) bool {
+    if (n == @intCast(usize, mlkem512.dk_bytes)) {
+        out.* = mlkem512;
+        return true;
+    }
+    if (n == @intCast(usize, mlkem768.dk_bytes)) {
+        out.* = mlkem768;
+        return true;
+    }
+    if (n == @intCast(usize, mlkem1024.dk_bytes)) {
+        out.* = mlkem1024;
+        return true;
+    }
+    return false;
+}
+
+pub fn mlkemKeygenInternal(params: MlKemParams, d: *const [32]u8, z: *const [32]u8, ek: []u8, dk: []u8) void {
+    var k: usize = @intCast(usize, params.k);
+    var eta1: u32 = params.eta1;
+
+    // (rho, sigma) = G(d || k).
+    var gin: [33]u8 = undefined;
+    copyN(gin[0..], d[0..], 32);
+    gin[32] = @intCast(u8, params.k);
+    var g: [64]u8 = undefined;
+    shake.sha3_512(gin[0..], &g);
+    var rho: [32]u8 = undefined;
+    var sigma: [32]u8 = undefined;
+    copyN(rho[0..], g[0..32], 32);
+    copyN(sigma[0..], g[32..64], 32);
+
+    var s: PolyVec = undefined;
+    var e: PolyVec = undefined;
+    var n: u8 = 0;
+    var i: usize = 0;
+    while (i < k) : (i += 1) {
+        prfCbd(&s[i], &sigma, n, eta1);
+        n += 1;
+    }
+    i = 0;
+    while (i < k) : (i += 1) {
+        prfCbd(&e[i], &sigma, n, eta1);
+        n += 1;
+    }
+    i = 0;
+    while (i < k) : (i += 1) {
+        ntt(&s[i]);
+        ntt(&e[i]);
+    }
+
+    // t_hat = A_hat o s_hat + e_hat. polyMulNtt leaves an R^-1 factor, so the
+    // accumulator is converted with polyTomont before adding e_hat.
+    var t: PolyVec = undefined;
+    i = 0;
+    while (i < k) : (i += 1) {
+        var acc: Poly = undefined;
+        polyZero(&acc);
+        var j: usize = 0;
+        while (j < k) : (j += 1) {
+            // A[i][j] = SampleNTT(rho || j || i).
+            var seed: [34]u8 = undefined;
+            matrixSeed(&seed, &rho, @intCast(u8, j), @intCast(u8, i));
+            var aij: Poly = undefined;
+            sampleNtt(&aij, &seed);
+            var tmp: Poly = undefined;
+            polyMulNtt(&tmp, &aij, &s[j]);
+            polyAddInPlace(&acc, &tmp);
+        }
+        polyTomont(&acc);
+        polyAddInPlace(&acc, &e[i]);
+        polyCopy(&t[i], &acc);
+    }
+
+    i = 0;
+    while (i < k) : (i += 1) {
+        polyByteEncode(ek[i * 384 .. i * 384 + 384], &t[i], 12);
+    }
+    copyN(ek[k * 384 .. k * 384 + 32], rho[0..], 32);
+
+    // dk = ByteEncode12(s_hat) || ek || H(ek) || z.
+    i = 0;
+    while (i < k) : (i += 1) {
+        polyByteEncode(dk[i * 384 .. i * 384 + 384], &s[i], 12);
+    }
+    var ekoff: usize = k * 384;
+    copyN(dk[ekoff .. ekoff + ek.len], ek, ek.len);
+    var hoff: usize = ekoff + ek.len;
+    var h: [32]u8 = undefined;
+    shake.sha3_256(ek, &h);
+    copyN(dk[hoff .. hoff + 32], h[0..], 32);
+    copyN(dk[hoff + 32 .. hoff + 64], z[0..], 32);
+}
+
+pub fn mlkemEncapsInternal(ek: []const u8, m: *const [32]u8, ct: []u8, ss: *[32]u8) bool {
+    var params: MlKemParams = undefined;
+    if (!paramsFromEkLen(ek.len, &params)) return false;
+    if (ct.len != @intCast(usize, params.ct_bytes)) return false;
+
+    // (K, r) = G(m || H(ek)).
+    var h: [32]u8 = undefined;
+    shake.sha3_256(ek, &h);
+    var gin: [64]u8 = undefined;
+    copyN(gin[0..], m[0..], 32);
+    copyN(gin[32..], h[0..], 32);
+    var g: [64]u8 = undefined;
+    shake.sha3_512(gin[0..], &g);
+    var r: [32]u8 = undefined;
+    copyN(r[0..], g[32..64], 32);
+
+    if (!pkeEncrypt(ct, ek, m, &r, params)) {
+        zeroN(ss[0..]);
+        return false;
+    }
+    copyN(ss[0..], g[0..32], 32);
+    return true;
+}
+
+pub fn mlkemDecapsInternal(dk: []const u8, ct: []const u8, ss: *[32]u8) void {
+    var params: MlKemParams = undefined;
+    if (!paramsFromDkLen(dk.len, &params)) {
+        zeroN(ss[0..]);
+        return;
+    }
+    var k: usize = @intCast(usize, params.k);
+    var zoff: usize = 768 * k + 64;
+    var z: [32]u8 = undefined;
+    copyN(z[0..], dk[zoff .. zoff + 32], 32);
+
+    // Length mismatch is the only public early reject (A4); output J(z || ct).
+    if (ct.len != @intCast(usize, params.ct_bytes)) {
+        var jbuf: [2080]u8 = undefined;
+        if (ct.len > 2048) {
+            zeroN(ss[0..]);
+            return;
+        }
+        copyN(jbuf[0..], z[0..], 32);
+        copyN(jbuf[32..], ct, ct.len);
+        shake.shake256(jbuf[0 .. 32 + ct.len], ss[0..]);
+        return;
+    }
+
+    var mp: [32]u8 = undefined;
+    pkeDecrypt(&mp, dk[0 .. 384 * k], ct, params);
+
+    var h: [32]u8 = undefined;
+    copyN(h[0..], dk[768 * k + 32 .. 768 * k + 64], 32);
+    var gin: [64]u8 = undefined;
+    copyN(gin[0..], mp[0..], 32);
+    copyN(gin[32..], h[0..], 32);
+    var g: [64]u8 = undefined;
+    shake.sha3_512(gin[0..], &g);
+    var kprime: [32]u8 = undefined;
+    var rprime: [32]u8 = undefined;
+    copyN(kprime[0..], g[0..32], 32);
+    copyN(rprime[0..], g[32..64], 32);
+
+    var jbuf: [2080]u8 = undefined;
+    copyN(jbuf[0..], z[0..], 32);
+    copyN(jbuf[32..], ct, ct.len);
+    var kbar: [32]u8 = undefined;
+    shake.shake256(jbuf[0 .. 32 + ct.len], kbar[0..]);
+
+    var ekoff: usize = 384 * k;
+    var ek: []const u8 = dk[ekoff .. ekoff + @intCast(usize, params.ek_bytes)];
+    var cprime: [1568]u8 = undefined;
+    var valid: bool = pkeEncrypt(cprime[0..ct.len], ek, &mp, &rprime, params);
+
+    // Constant-time compare (full-length XOR/OR, no early exit) and
+    // constant-time implicit-rejection select (no secret-dependent branch).
+    var diff: u8 = 0;
+    if (!valid) {
+        diff = 1;
+    } else {
+        var i: usize = 0;
+        while (i < ct.len) : (i += 1) diff = diff | (cprime[i] ^ ct[i]);
+    }
+    var nz: u8 = diff;
+    nz = nz | (0 -% nz);
+    var eq: u8 = (nz >> 7) ^ 1;
+    var mask: u8 = 0 -% eq;
+    var sss: []u8 = ss[0..];
+    var i2: usize = 0;
+    while (i2 < 32) : (i2 += 1) {
+        sss[i2] = (kprime[i2] & mask) | (kbar[i2] & ~mask);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Randomized public wrappers (caller supplies xoshiro256** state)
+// ---------------------------------------------------------------------------
+
+fn fillRandom(out: []u8, rng: *rand.Xoshiro256) void {
+    var i: usize = 0;
+    while (i < out.len) : (i += 8) {
+        var v: u64 = rand.xoshiroNext(rng);
+        out[i] = @intCast(u8, (v >> 56) & 0xFF);
+        out[i + 1] = @intCast(u8, (v >> 48) & 0xFF);
+        out[i + 2] = @intCast(u8, (v >> 40) & 0xFF);
+        out[i + 3] = @intCast(u8, (v >> 32) & 0xFF);
+        out[i + 4] = @intCast(u8, (v >> 24) & 0xFF);
+        out[i + 5] = @intCast(u8, (v >> 16) & 0xFF);
+        out[i + 6] = @intCast(u8, (v >> 8) & 0xFF);
+        out[i + 7] = @intCast(u8, v & 0xFF);
+    }
+}
+
+pub fn mlkemKeygen(params: MlKemParams, rng: *rand.Xoshiro256, ek: []u8, dk: []u8) !void {
+    if (ek.len != @intCast(usize, params.ek_bytes)) return error.Corrupt;
+    if (dk.len != @intCast(usize, params.dk_bytes)) return error.Corrupt;
+    var d: [32]u8 = undefined;
+    var z: [32]u8 = undefined;
+    fillRandom(d[0..], rng);
+    fillRandom(z[0..], rng);
+    mlkemKeygenInternal(params, &d, &z, ek, dk);
+}
+
+pub fn mlkemEncaps(params: MlKemParams, ek: []const u8, rng: *rand.Xoshiro256, ct: []u8, ss: *[32]u8) !void {
+    if (ek.len != @intCast(usize, params.ek_bytes)) return error.Corrupt;
+    if (ct.len != @intCast(usize, params.ct_bytes)) return error.Corrupt;
+    var m: [32]u8 = undefined;
+    fillRandom(m[0..], rng);
+    if (!mlkemEncapsInternal(ek, &m, ct, ss)) return error.Corrupt;
+}
+
+pub fn mlkemDecaps(params: MlKemParams, dk: []const u8, ct: []const u8, ss: *[32]u8) !void {
+    if (dk.len != @intCast(usize, params.dk_bytes)) return error.Corrupt;
+    if (ct.len != @intCast(usize, params.ct_bytes)) return error.Corrupt;
+    mlkemDecapsInternal(dk, ct, ss);
 }
