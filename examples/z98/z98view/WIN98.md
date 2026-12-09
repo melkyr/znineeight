@@ -57,6 +57,10 @@ the file in the current directory unless a path is given.
 - The 24,000,000 B budget excludes the `std_gfx_px` 565 surface (<=3.84 MB at
   1600x1200), the stack, and code.
 - Allocator failure prints `out of memory`.
+- Known boundary: the `8,000,000 B` decoded-image stage holds the RGBA output
+  **plus** the PNG row-downscale `vsum` accumulator (`dst_w * 4 * 8 B`), so an
+  exact 2,000,000-pixel PNG output can exceed the stage and print
+  `out of memory`. Use <=1600x1200 targets; those leave enough headroom.
 - Supported inputs are PNG, JPEG (baseline), GIF (first frame), uncompressed
   BI_RGB BMP, TGA, and binary P5/P6 PNM with maxval <= 255, in default
   (top-left crop, or `FILL` when a scaled decode is under-sized), `--fit`

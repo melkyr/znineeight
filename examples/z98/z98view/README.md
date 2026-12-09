@@ -94,6 +94,10 @@ zero/tiny work area (below 64x64 on either axis) falls back to 640x480 and logs
   (top-left crop, or `FILL` when a scaled decode is under-sized), `--fit`
   (letterbox), and `--save` (24-bit BMP) modes, all at the 2,000,000-pixel /
   10,000,000 B caps. 1600x1200 is 1,920,000 pixels.
+- Known boundary: the `8,000,000 B` `image` arena holds the decoded RGBA output
+  **plus** the PNG row-downscale `vsum` accumulator (`dst_w * 4 * 8 B`), so an
+  exact 2,000,000-pixel PNG output can exceed the arena and report
+  `out of memory`. Use <=1600x1200 targets; those leave enough headroom.
 
 ## Save format
 

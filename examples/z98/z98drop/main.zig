@@ -34,6 +34,14 @@ const QR_CELL_BUF: usize = 1369;
 const QR_ROW_BUF: usize = 160;
 const URL_BMP_ROW_BUF: usize = 256;
 const QR_TIMER_MS: u32 = 100;
+const QS_ALLINPUT: u32 = 0x04FF;
+const PM_REMOVE: u32 = 0x0001;
+const MSG_BYTES: usize = 64;
+
+pub extern "stdcall" fn MsgWaitForMultipleObjectsEx(n_count: u32, handles: *void, timeout: u32, mask: u32, flags: u32) u32;
+pub extern "stdcall" fn PeekMessageA(msg: *void, hwnd: *void, min: u32, max: u32, remove: u32) i32;
+pub extern "stdcall" fn TranslateMessage(msg: *const void) i32;
+pub extern "stdcall" fn DispatchMessageA(msg: *const void) i32;
 
 var g_arena_buf: [ARENA_BUF]u8 = undefined;
 var g_qr_arena_buf: [QR_ARENA_BUF]u8 = undefined;
@@ -399,12 +407,30 @@ fn run(base: []const u8) void {
     os.exit(EXIT_OK);
 }
 
+// Bounded resident pump that mirrors z98res: poll the QR window before
+// dispatch so Esc/click is seen, then drain queued messages. Never a blocking
+// GetMessage pump, a second resident.run, or gfxPxWaitEvent.
+fn runQrLoop(r: *resident.Resident) void {
+    while (r.running) {
+        _ = resident.pollQrWindow(r);
+        var msg: [MSG_BYTES]u8 = undefined;
+        var got = false;
+        while (PeekMessageA(@ptrCast(*void, &msg[0]), nullVoid(), 0, 0, PM_REMOVE) != 0) {
+            got = true;
+            _ = TranslateMessage(@ptrCast(*const void, &msg[0]));
+            _ = DispatchMessageA(@ptrCast(*const void, &msg[0]));
+        }
+        if (!r.running) break;
+        if (!got) _ = MsgWaitForMultipleObjectsEx(0, nullVoid(), 100, QS_ALLINPUT, 0);
+    }
+}
+
 fn runQr(base: []const u8) i32 {
     g_qr_mode = true;
     g_base_len = copyTo(g_base_buf[0..], base);
-    const r = resident.open("z98drop QR", TASKS[0..]) catch return EXIT_FAIL;
+    const r = resident.open("z98drop", TASKS[0..]) catch return EXIT_FAIL;
     showQr(r);
-    resident.run(r);
+    runQrLoop(r);
     resident.close(r);
     drop.shutdown(&g_drop);
     return EXIT_OK;

@@ -1022,7 +1022,7 @@ pub fn wikimediaImageInfo(t: *const Client, cfg: *const cache.Config, title: []c
         it.width = inf.width;
         it.height = inf.height;
     }
-    it.bytes = inf.bytes;
+    it.bytes = if (use_thumb) 0 else inf.bytes;
     it.mime = inf.mime;
     if (it.mime == .unknown) it.mime = mimeFromUrl(chosen_url);
     return it;

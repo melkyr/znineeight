@@ -484,7 +484,7 @@ fn testWikimedia(ar: *arena_mod.Arena) void {
     ck("wikimedia_imageinfo_url", eq(item.url[0..item.url_len], "https://x/thumb.jpg"));
     ck("wikimedia_imageinfo_id", eq(item.id[0..item.id_len], "File:Moon.jpg"));
     ck("wikimedia_imageinfo_dim", item.width == 1024 and item.height == 512);
-    ck("wikimedia_imageinfo_bytes", item.bytes == 12345);
+    ck("wikimedia_imageinfo_bytes", item.bytes == 0);
     ck("wikimedia_imageinfo_mime", item.mime == fetch.Mime.jpeg);
     ck("wikimedia_imageinfo_request", hasBytes(urlAt(0), "iiprop=url|size|mime") and
         hasBytes(urlAt(0), "iiurlwidth=640"));
@@ -717,7 +717,7 @@ fn testWikimediaFetch(ar: *arena_mod.Arena, dir: []const u8) void {
     if (loaded) {
         if (cache.findId(&m, "File:Moon.jpg")) |idx| {
             ck("wm_fetch_meta_dim", cache.slotWidth(&m, idx) == 1024 and cache.slotHeight(&m, idx) == 512);
-            ck("wm_fetch_meta_bytes", cache.slotBytes(&m, idx) == 12345);
+            ck("wm_fetch_meta_bytes", cache.slotBytes(&m, idx) == 8);
             ck("wm_fetch_meta_mime", cache.slotMime(&m, idx) == @intCast(u8, fetch.Mime.jpeg));
         } else {
             ck("wm_fetch_meta_dim", false);
@@ -728,6 +728,39 @@ fn testWikimediaFetch(ar: *arena_mod.Arena, dir: []const u8) void {
         ck("wm_fetch_meta_dim", false);
         ck("wm_fetch_meta_bytes", false);
         ck("wm_fetch_meta_mime", false);
+    }
+
+    // A featured image whose original file exceeds the 10,000,000 B download
+    // cap must still fetch its small requested thumbnail, and the manifest
+    // slot records the actual downloaded byte count, not the original size.
+    cleanManifest(dir);
+    arena_mod.reset(ar);
+    resetMock();
+    const bigfeed = "{\"image\":{\"title\":\"File:Big.jpg\",\"thumbnail\":{\"source\":\"https://x/bigthumb.jpg\"}}}";
+    const biginfo = "{\"query\":{\"pages\":{\"7\":{\"title\":\"File:Big.jpg\",\"imageinfo\":[{\"size\":12000000,\"width\":4000,\"height\":3000,\"url\":\"https://x/bigfull.jpg\",\"thumburl\":\"https://x/bigthumb.jpg\",\"thumbwidth\":800,\"thumbheight\":600,\"mime\":\"image/jpeg\"}]}}}}";
+    addResponse(makeRespFull(200, bigfeed, "", "application/json", -1));
+    addResponse(makeRespFull(200, biginfo, "", "application/json", -1));
+    addResponse(makeImageResp("SMALLTHUMB", "image/jpeg"));
+    var bigst: fetch.FetchState = undefined;
+    fetch.initState(&bigst);
+    var biglist = newList(ar);
+    const bigout = fetch.fetchOnce(ar, &g_factory, &cfg, dir, &bigst, now, g_dl_buf[0..], &biglist);
+    ck("wm_big_original_thumb_updated", bigout.status == fetch.FetchStatus.updated and bigout.filled == 1);
+    ck("wm_big_original_thumb_get", g_resp_next == 3 and eq(urlAt(2), "https://x/bigthumb.jpg"));
+    var bigm: cache.Manifest = undefined;
+    const bigloaded = cache.loadManifest(dir, 5, &bigm);
+    ck("wm_big_original_thumb_manifest", bigloaded);
+    if (bigloaded) {
+        if (cache.findId(&bigm, "File:Big.jpg")) |idx| {
+            ck("wm_big_original_thumb_bytes", cache.slotBytes(&bigm, idx) == 10);
+            ck("wm_big_original_thumb_dim", cache.slotWidth(&bigm, idx) == 800 and cache.slotHeight(&bigm, idx) == 600);
+        } else {
+            ck("wm_big_original_thumb_bytes", false);
+            ck("wm_big_original_thumb_dim", false);
+        }
+    } else {
+        ck("wm_big_original_thumb_bytes", false);
+        ck("wm_big_original_thumb_dim", false);
     }
 }
 

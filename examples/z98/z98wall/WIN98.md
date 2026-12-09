@@ -58,6 +58,10 @@ current directory and its absolute path is passed to
   intermediate and returns `out of memory`; a near-cap 4:4:4 JPEG can exceed
   the `6,000,000 B` decode scratch. These are documented limits, not crashes:
   `setWallpaper` is not called on failure, so the previous wallpaper remains.
+- Known boundary: the `8,000,000 B` decoded-image stage holds the RGBA output
+  **plus** the PNG row-downscale `vsum` accumulator (`dst_w * 4 * 8 B`), so an
+  exact 2,000,000-pixel PNG output can exceed the stage and report
+  `out of memory`. Use <=1600x1200 targets; those leave enough headroom.
 - The BMP is streamed one row at a time (row buffer `<=4800 B` at 1600 wide), so
   the source, screen image, and BMP never coexist.
 - The 64 KiB folder scan store, 4200 B absolute-path buffer, 4800 B BMP row

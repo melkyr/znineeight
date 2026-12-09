@@ -175,6 +175,84 @@ else
     finish
 fi
 
+# Tiny Win32 probe: find the z98drop QR caption and post a real
+# WM_KEYDOWN/VK_ESCAPE or WM_LBUTTONDOWN to it, then wait for it to disappear.
+cat >"$OUT/probe.c" <<'C'
+#include <windows.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static HWND find_qr(void) {
+    int i;
+    for (i = 0; i < 200; i++) {
+        HWND q = FindWindowA(NULL, "z98drop QR");
+        if (q) return q;
+        Sleep(25);
+    }
+    return NULL;
+}
+
+int main(int argc, char **argv) {
+    HWND q;
+    int i, tries;
+    if (argc < 2) return 2;
+    if (strcmp(argv[1], "qr-key") == 0) {
+        tries = argc > 2 ? atoi(argv[2]) : 120;
+        for (i = 0; i < tries; i++) {
+            q = FindWindowA(NULL, "z98drop QR");
+            if (q) {
+                if (!PostMessageA(q, 0x0100, 0x1B, 0)) return 4;
+                printf("posted esc\n");
+                return 0;
+            }
+            Sleep(50);
+        }
+        printf("qr missing\n");
+        return 5;
+    }
+    if (strcmp(argv[1], "qr-click") == 0) {
+        tries = argc > 2 ? atoi(argv[2]) : 120;
+        for (i = 0; i < tries; i++) {
+            q = FindWindowA(NULL, "z98drop QR");
+            if (q) {
+                if (!PostMessageA(q, 0x0201, 0, 0)) return 4;
+                printf("posted click\n");
+                return 0;
+            }
+            Sleep(50);
+        }
+        printf("qr missing\n");
+        return 5;
+    }
+    if (strcmp(argv[1], "wait-qr") == 0) {
+        tries = argc > 2 ? atoi(argv[2]) : 120;
+        if (find_qr()) { printf("qr found\n"); return 0; }
+        printf("qr missing\n");
+        return 5;
+    }
+    if (strcmp(argv[1], "wait-qr-gone") == 0) {
+        tries = argc > 2 ? atoi(argv[2]) : 120;
+        for (i = 0; i < tries; i++) {
+            if (!FindWindowA(NULL, "z98drop QR")) {
+                printf("qr gone\n");
+                return 0;
+            }
+            Sleep(50);
+        }
+        printf("qr still open\n");
+        return 5;
+    }
+    return 2;
+}
+C
+PROBE="$OUT/probe.exe"
+if ! i686-w64-mingw32-gcc -O2 -o "$PROBE" "$OUT/probe.c" >"$OUT/probe.log" 2>&1; then
+    fail_case "probe build (see $OUT/probe.log)"
+    finish
+fi
+pass_case "QR close probe built"
+
 # Start the foreground app on a free-ish port; retry a few neighbours if bind
 # failed. The app writes drop.state and the listen log before we probe.
 start_app() {
@@ -470,14 +548,28 @@ DROP_SRC="examples/z98/z98drop/drop.zig"
 QR_SRC="examples/z98/z98drop/main.zig"
 
 if grep -Fq 'resident.open(' "$QR_SRC" \
-    && grep -Fq 'resident.run(' "$QR_SRC" \
     && grep -Fq 'resident.openTest(' "$QR_SRC" \
     && grep -Fq 'showQrWindow' "$QR_SRC" \
     && grep -Fq 'pollQrWindow' "$QR_SRC" \
     && grep -Fq 'timerSet' "$QR_SRC"; then
-    pass_case "main.zig: --qr uses resident.open/run, headless keeps openTest, QR is polled"
+    pass_case "main.zig: --qr uses resident.open, headless keeps openTest, QR is polled"
 else
     fail_case "main.zig: real resident QR host or headless openTest missing"
+fi
+
+LOOP_BLOCK="$(grep -A8 '^fn runQrLoop' "$QR_SRC" 2>/dev/null)"
+case "$LOOP_BLOCK" in
+    *"resident.pollQrWindow(r);"*"while (PeekMessageA"*) LOOP_ORDER=0 ;;
+    *) LOOP_ORDER=1 ;;
+esac
+if [ "$LOOP_ORDER" -eq 0 ] \
+    && grep -Fq 'MsgWaitForMultipleObjectsEx' "$QR_SRC" \
+    && ! grep -Fq 'gfxPxWaitEvent(' "$QR_SRC" \
+    && ! grep -Fq 'resident.run(' "$QR_SRC" \
+    && ! grep -Fq 'GetMessageA(' "$QR_SRC"; then
+    pass_case "main.zig: pollQrWindow before PeekMessage dispatch, no second pump"
+else
+    fail_case "main.zig: QR loop restructure/poll ordering missing"
 fi
 
 if grep -Fq 'net.lanAddress' "$QR_SRC" \
@@ -579,6 +671,10 @@ EOF
     APP_PID=$!
 }
 
+run_probe() {
+    ( cd "$OUT" && xvfb-run -a wine "$PROBE" "$@" ) >"$OUT/probe.log" 2>&1
+}
+
 # 53 bytes = 34 + 14-char host + 5-digit port.
 Q53DIR="$OUT/qr53"
 start_qr "$Q53DIR" 192.168.100.10 54321
@@ -592,8 +688,30 @@ if wait_for_line "$Q53DIR/drop.log" "z98drop: qr window"; then
     else
         fail_case "53-byte QR URL mismatch (len=${#Q53URL}, url='$Q53URL')"
     fi
+    if run_probe wait-qr 120 \
+        && run_probe qr-key 120 \
+        && run_probe wait-qr-gone 120; then
+        pass_case "QR window closed on real WM_KEYDOWN/VK_ESCAPE via pollQrWindow"
+    else
+        fail_case "QR window did not close on Esc (see $OUT/probe.log)"
+    fi
 else
     fail_case "53-byte QR URL did not open a window (see $Q53DIR/drop.log)"
+fi
+stop_app
+
+# Left-click close on a fresh QR window.
+QCLICKDIR="$OUT/qrclick"
+start_qr "$QCLICKDIR" 192.168.100.11 54323
+if wait_for_line "$QCLICKDIR/drop.log" "z98drop: qr window" \
+    && run_probe wait-qr 120; then
+    if run_probe qr-click 120 && run_probe wait-qr-gone 120; then
+        pass_case "QR window closed on real WM_LBUTTONDOWN via pollQrWindow"
+    else
+        fail_case "QR window did not close on left click (see $OUT/probe.log)"
+    fi
+else
+    fail_case "click-close QR scenario did not open a window"
 fi
 stop_app
 
