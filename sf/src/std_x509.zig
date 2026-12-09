@@ -80,6 +80,23 @@ pub const PkAlg = enum {
     unknown,
 };
 
+// RSA-PSS hash selection. `.unsupported` records a well-formed but
+// out-of-policy hash (notably SHA-1, which is the RFC 4055 default when the
+// field is absent) so verification can reject it explicitly.
+pub const PssHash = enum {
+    sha256,
+    sha384,
+    sha512,
+    unsupported,
+};
+
+pub const PssParams = struct {
+    hash: PssHash,
+    mgf_hash: PssHash,
+    salt_len: u32,
+    trailer_field: u32,
+};
+
 pub const Cert = struct {
     subject: []const u8,
     issuer: []const u8,
@@ -88,6 +105,7 @@ pub const Cert = struct {
     sig: []const u8,
     sig_alg: SigAlg,
     pk_alg: PkAlg,
+    pss: PssParams,
     not_before: i64,
     not_after: i64,
     is_ca: bool,
@@ -108,6 +126,12 @@ const OID_SECP384R1 = [_]u8{ 0x2b, 0x81, 0x04, 0x00, 0x22 };
 const OID_RSA_ENCRYPTION = [_]u8{ 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01 };
 const OID_BASIC_CONSTRAINTS = [_]u8{ 0x55, 0x1d, 0x13 };
 const OID_SUBJECT_ALT_NAME = [_]u8{ 0x55, 0x1d, 0x11 };
+
+// RFC 4055 RSA-PSS parameter OIDs and the SHA-2 hash OIDs.
+const OID_MGF1 = [_]u8{ 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x08 };
+const OID_SHA256 = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01 };
+const OID_SHA384 = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x02 };
+const OID_SHA512 = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03 };
 
 // NIST CSOR sigAlgs arc 2.16.840.1.101.3.4.3 (see the M4B preflight §4.5).
 const OID_MLDSA44 = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x11 };
@@ -228,10 +252,136 @@ fn pqPkAlgForSig(a: SigAlg) PkAlg {
     return PkAlg.unknown;
 }
 
-fn parseAlgId(r: *asn1.Asn1Reader) X509Error!asn1.Tlv {
+const AlgId = struct {
+    oid: asn1.Tlv,
+    pss: PssParams,
+};
+
+// RFC 4055 defaults are SHA-1/MGF1-SHA1/salt 20/trailer 1. The SHA-1 defaults
+// are recorded as `.unsupported` for an explicit verification reject.
+const PSS_DEFAULTS = PssParams{
+    .hash = PssHash.unsupported,
+    .mgf_hash = PssHash.unsupported,
+    .salt_len = 20,
+    .trailer_field = 1,
+};
+
+fn hashFromOid(oid: []const u8) PssHash {
+    if (eqBytes(oid, OID_SHA256[0..])) return PssHash.sha256;
+    if (eqBytes(oid, OID_SHA384[0..])) return PssHash.sha384;
+    if (eqBytes(oid, OID_SHA512[0..])) return PssHash.sha512;
+    return PssHash.unsupported;
+}
+
+fn parseHashAlg(t: *const asn1.Tlv) X509Error!PssHash {
+    if (t.cls != asn1.TagClass.universal or t.tag != 16 or !t.constructed) return error.Corrupt;
+    var r = asn1.asn1Init(t.data);
+    const oid = try expectUniversal(&r, 6, false);
+    if (!atEnd(&r)) {
+        const param = try expectUniversal(&r, 5, false);
+        if (param.data.len != 0) return error.Corrupt;
+        if (!atEnd(&r)) return error.Corrupt;
+    }
+    return hashFromOid(oid.data);
+}
+
+fn parseMgfHash(t: *const asn1.Tlv) X509Error!PssHash {
+    if (t.cls != asn1.TagClass.universal or t.tag != 16 or !t.constructed) return error.Corrupt;
+    var r = asn1.asn1Init(t.data);
+    const oid = try expectUniversal(&r, 6, false);
+    if (!eqBytes(oid.data, OID_MGF1[0..])) {
+        // Well-formed but unsupported mask generator.
+        while (!atEnd(&r)) {
+            _ = asn1.asn1ReadTlv(&r) catch return error.Corrupt;
+        }
+        return PssHash.unsupported;
+    }
+    var mgf_hash = PssHash.unsupported;
+    if (!atEnd(&r)) {
+        const param = try expectUniversal(&r, 16, true);
+        mgf_hash = try parseHashAlg(&param);
+    }
+    if (!atEnd(&r)) return error.Corrupt;
+    return mgf_hash;
+}
+
+fn parseU32Int(t: *const asn1.Tlv) X509Error!u32 {
+    if (t.cls != asn1.TagClass.universal or t.tag != 2 or t.constructed) return error.Corrupt;
+    if (t.data.len == 0) return error.Corrupt;
+    if ((t.data[0] & 0x80) != 0) return error.Corrupt;
+    var i: usize = 0;
+    while (i < t.data.len and t.data[i] == 0) : (i += 1) {}
+    if (t.data.len - i > 4) return error.Corrupt;
+    var v: u32 = 0;
+    while (i < t.data.len) : (i += 1) v = (v << 8) | @intCast(u32, t.data[i]);
+    return v;
+}
+
+fn parsePssParams(seq: *const asn1.Tlv) X509Error!PssParams {
+    if (seq.cls != asn1.TagClass.universal or seq.tag != 16 or !seq.constructed) return error.Corrupt;
+    var r = asn1.asn1Init(seq.data);
+    var out = PSS_DEFAULTS;
+    var seen_hash: bool = false;
+    var seen_mgf: bool = false;
+    var seen_salt: bool = false;
+    var seen_trailer: bool = false;
+    while (!atEnd(&r)) {
+        const t = asn1.asn1ReadTlv(&r) catch return error.Corrupt;
+        if (t.cls != asn1.TagClass.context or !t.constructed) return error.Corrupt;
+        var cr = asn1.asn1Init(t.data);
+        if (t.tag == 0) {
+            if (seen_hash) return error.Corrupt;
+            const alg = asn1.asn1ReadTlv(&cr) catch return error.Corrupt;
+            if (!atEnd(&cr)) return error.Corrupt;
+            out.hash = try parseHashAlg(&alg);
+            seen_hash = true;
+        } else if (t.tag == 1) {
+            if (seen_mgf) return error.Corrupt;
+            const alg = asn1.asn1ReadTlv(&cr) catch return error.Corrupt;
+            if (!atEnd(&cr)) return error.Corrupt;
+            out.mgf_hash = try parseMgfHash(&alg);
+            seen_mgf = true;
+        } else if (t.tag == 2) {
+            if (seen_salt) return error.Corrupt;
+            const i = asn1.asn1ReadTlv(&cr) catch return error.Corrupt;
+            if (!atEnd(&cr)) return error.Corrupt;
+            out.salt_len = try parseU32Int(&i);
+            seen_salt = true;
+        } else if (t.tag == 3) {
+            if (seen_trailer) return error.Corrupt;
+            const i = asn1.asn1ReadTlv(&cr) catch return error.Corrupt;
+            if (!atEnd(&cr)) return error.Corrupt;
+            out.trailer_field = try parseU32Int(&i);
+            seen_trailer = true;
+        } else {
+            return error.Corrupt;
+        }
+    }
+    return out;
+}
+
+fn pssEqual(a: PssParams, b: PssParams) bool {
+    if (a.hash != b.hash) return false;
+    if (a.mgf_hash != b.mgf_hash) return false;
+    if (a.salt_len != b.salt_len) return false;
+    if (a.trailer_field != b.trailer_field) return false;
+    return true;
+}
+
+fn parseAlgId(r: *asn1.Asn1Reader) X509Error!AlgId {
     const seq = try expectUniversal(r, 16, true);
     var sr = asn1.asn1Init(seq.data);
     const oid = try expectUniversal(&sr, 6, false);
+    var out = AlgId{ .oid = oid, .pss = PSS_DEFAULTS };
+    if (eqBytes(oid.data, OID_RSA_PSS[0..])) {
+        // RSASSA-PSS requires an explicit params SEQUENCE. Per RFC 4055 an
+        // omitted SEQUENCE means SHA-1 defaults, which this policy rejects.
+        if (atEnd(&sr)) return error.Corrupt;
+        const params = try expectUniversal(&sr, 16, true);
+        if (!atEnd(&sr)) return error.Corrupt;
+        out.pss = try parsePssParams(&params);
+        return out;
+    }
     var has_params: bool = false;
     while (!atEnd(&sr)) {
         _ = asn1.asn1ReadTlv(&sr) catch return error.Corrupt;
@@ -239,7 +389,7 @@ fn parseAlgId(r: *asn1.Asn1Reader) X509Error!asn1.Tlv {
     }
     // CSOR PQ algorithm identifiers carry no parameters; reject any deliberately.
     if (has_params and isPqSigAlg(sigAlgFromOid(oid.data))) return error.Corrupt;
-    return oid;
+    return out;
 }
 
 fn bitStringOctets(t: *const asn1.Tlv) X509Error![]const u8 {
@@ -354,7 +504,11 @@ fn parseSpki(t: *const asn1.Tlv, out: *Cert) X509Error!void {
     const alg = try expectUniversal(&r, 16, true);
     var ar = asn1.asn1Init(alg.data);
     const oid = try expectUniversal(&ar, 6, false);
-    if (eqBytes(oid.data, OID_RSA_ENCRYPTION[0..])) {
+    if (eqBytes(oid.data, OID_RSA_ENCRYPTION[0..]) or
+        eqBytes(oid.data, OID_RSA_PSS[0..]))
+    {
+        // RFC 4055 id-RSASSA-PSS keys are accepted; the key restriction
+        // parameters do not change signature verification here.
         out.pk_alg = PkAlg.rsa;
     } else if (eqBytes(oid.data, OID_EC_PUBLIC_KEY[0..])) {
         if (atEnd(&ar)) return error.Corrupt;
@@ -448,7 +602,7 @@ fn parseExtensions(data: []const u8, out: *Cert) X509Error!void {
     }
 }
 
-fn parseTbs(data: []const u8, out: *Cert, inner_alg: *[]const u8) X509Error!void {
+fn parseTbs(data: []const u8, out: *Cert, inner_alg: *AlgId) X509Error!void {
     var r = asn1.asn1Init(data);
     var first = asn1.asn1ReadTlv(&r) catch return error.Corrupt;
     if (first.cls == asn1.TagClass.context and first.tag == 0 and first.constructed) {
@@ -465,7 +619,7 @@ fn parseTbs(data: []const u8, out: *Cert, inner_alg: *[]const u8) X509Error!void
     }
 
     const inner_sig_alg = try parseAlgId(&r);
-    inner_alg.* = inner_sig_alg.data;
+    inner_alg.* = inner_sig_alg;
     const issuer = try expectUniversal(&r, 16, true);
     const validity = try expectUniversal(&r, 16, true);
     const subject = try expectUniversal(&r, 16, true);
@@ -504,11 +658,13 @@ pub fn x509Parse(der: []const u8, out: *Cert) X509Error!void {
 
     const sig = try bitStringOctets(&sig_bits);
     out.sig = sig;
-    out.sig_alg = sigAlgFromOid(alg.data);
+    out.sig_alg = sigAlgFromOid(alg.oid.data);
+    out.pss = alg.pss;
     out.tbs = tbs.full;
-    var inner_alg: []const u8 = undefined;
+    var inner_alg: AlgId = undefined;
     try parseTbs(tbs.data, out, &inner_alg);
-    if (!eqBytes(inner_alg, alg.data)) return error.Corrupt;
+    if (!eqBytes(inner_alg.oid.data, alg.oid.data)) return error.Corrupt;
+    if (out.sig_alg == SigAlg.rsa_pss and !pssEqual(inner_alg.pss, alg.pss)) return error.Corrupt;
 }
 
 // ---------------------------------------------------------------------------
@@ -718,6 +874,12 @@ const PathNode = struct {
     tbs: []const u8,
     sig: []const u8,
     sig_alg: SigAlg,
+    // Kept as scalar fields (not a nested struct): the compiler's array
+    // zero-init emits `field = 0`, which only works for scalar fields.
+    pss_hash: PssHash,
+    pss_mgf_hash: PssHash,
+    pss_salt_len: u32,
+    pss_trailer_field: u32,
     not_before: i64,
     not_after: i64,
     is_ca: bool,
@@ -731,6 +893,10 @@ fn pathCopy(dst: *PathNode, cert: *const Cert) void {
         .tbs = cert.tbs,
         .sig = cert.sig,
         .sig_alg = cert.sig_alg,
+        .pss_hash = cert.pss.hash,
+        .pss_mgf_hash = cert.pss.mgf_hash,
+        .pss_salt_len = cert.pss.salt_len,
+        .pss_trailer_field = cert.pss.trailer_field,
         .not_before = cert.not_before,
         .not_after = cert.not_after,
         .is_ca = cert.is_ca,
@@ -897,8 +1063,50 @@ fn verifySignature(cert: *const PathNode, issuer_spki: []const u8) X509VerifyErr
         }
         return;
     }
-    // RSA-PSS is reserved, SHA-1 OIDs parse as unknown, and every other sig alg
-    // is outside the validation policy.
+    if (cert.sig_alg == SigAlg.rsa_pss) {
+        if (!eqBytes(alg, OID_RSA_ENCRYPTION[0..]) and
+            !eqBytes(alg, OID_RSA_PSS[0..])) return error.UnsupportedAlgorithm;
+        const p = PssParams{
+            .hash = cert.pss_hash,
+            .mgf_hash = cert.pss_mgf_hash,
+            .salt_len = cert.pss_salt_len,
+            .trailer_field = cert.pss_trailer_field,
+        };
+        if (p.hash == PssHash.unsupported) return error.UnsupportedAlgorithm;
+        if (p.mgf_hash != p.hash) return error.UnsupportedAlgorithm;
+        if (p.trailer_field != 1) return error.UnsupportedAlgorithm;
+        var hlen: usize = 32;
+        if (p.hash == PssHash.sha384) hlen = 48;
+        if (p.hash == PssHash.sha512) hlen = 64;
+        // RFC 4055 baseline: the salt length matches the message digest.
+        if (p.salt_len != @intCast(u32, hlen)) return error.UnsupportedAlgorithm;
+        var n: []const u8 = undefined;
+        var e: u32 = 0;
+        try rsaKeyParams(key, &n, &e);
+        if (effectiveBitLen(n) < 2048) return error.UnsupportedAlgorithm;
+        if (p.hash == PssHash.sha256) {
+            var hash: [32]u8 = undefined;
+            var h = crypto.sha256Init();
+            crypto.sha256Update(&h, cert.tbs);
+            crypto.sha256Final(&h, &hash);
+            crypto.rsaVerifyPss(n, e, crypto.HashAlg.sha256, hash[0..], p.salt_len, cert.sig) catch return error.BadSignature;
+        } else if (p.hash == PssHash.sha384) {
+            var hash: [48]u8 = undefined;
+            var h = crypto.sha384Init();
+            crypto.sha384Update(&h, cert.tbs);
+            crypto.sha384Final(&h, &hash);
+            crypto.rsaVerifyPss(n, e, crypto.HashAlg.sha384, hash[0..], p.salt_len, cert.sig) catch return error.BadSignature;
+        } else {
+            var hash: [64]u8 = undefined;
+            var h = crypto.sha512Init();
+            crypto.sha512Update(&h, cert.tbs);
+            crypto.sha512Final(&h, &hash);
+            crypto.rsaVerifyPss(n, e, crypto.HashAlg.sha512, hash[0..], p.salt_len, cert.sig) catch return error.BadSignature;
+        }
+        return;
+    }
+    // SHA-1 OIDs parse as unknown, and every other sig alg is outside the
+    // validation policy.
     return error.UnsupportedAlgorithm;
 }
 
@@ -1090,7 +1298,8 @@ pub fn x509VerifyChain(arena: *arena_mod.Arena, leaf_der: []const u8,
         var curve: []const u8 = undefined;
         var key: []const u8 = undefined;
         try spkiParts(leaf.spki, &alg, &curve, &key);
-        if (!eqBytes(alg, OID_RSA_ENCRYPTION[0..])) return error.UnsupportedAlgorithm;
+        if (!eqBytes(alg, OID_RSA_ENCRYPTION[0..]) and
+            !eqBytes(alg, OID_RSA_PSS[0..])) return error.UnsupportedAlgorithm;
         var n: []const u8 = undefined;
         var e: u32 = 0;
         try rsaKeyParams(key, &n, &e);
