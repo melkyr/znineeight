@@ -87,6 +87,7 @@ fn driveRaw(raw: []const u8) !void {
         .alpn_h2 = false,
         .prefer_chacha20 = false,
         .offer_aes256 = false,
+        .offer_pq = false,
     };
     tls.tlsInit(&g_session, &cfg);
 

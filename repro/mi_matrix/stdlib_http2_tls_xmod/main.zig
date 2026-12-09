@@ -479,6 +479,7 @@ fn setupTls(host: []const u8, port: u16) bool {
         .alpn_h2 = true,
         .prefer_chacha20 = true,
         .offer_aes256 = false,
+        .offer_pq = false,
     };
     tls.tlsInit(&g_session, &cfg);
 

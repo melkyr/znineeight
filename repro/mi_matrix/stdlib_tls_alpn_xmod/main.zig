@@ -240,6 +240,7 @@ pub fn main(argc: i32, argv: [*]*const u8) void {
         .alpn_h2 = alpn_h2,
         .prefer_chacha20 = prefer_chacha20,
         .offer_aes256 = false,
+        .offer_pq = false,
     };
     tls.tlsInit(&g_session, &cfg);
 

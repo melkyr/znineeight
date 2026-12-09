@@ -104,6 +104,7 @@ fn drive() !void {
         .alpn_h2 = false,
         .prefer_chacha20 = false,
         .offer_aes256 = true,
+        .offer_pq = false,
     };
     tls.tlsInit(&g_session, &cfg);
 
@@ -202,6 +203,7 @@ fn checkClassicalOffer() void {
         .alpn_h2 = false,
         .prefer_chacha20 = false,
         .offer_aes256 = false,
+        .offer_pq = false,
     };
     tls.tlsInit(&g_session, &cfg);
 

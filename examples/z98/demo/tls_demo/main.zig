@@ -413,6 +413,7 @@ fn openTls(url: []const u8, now_unix: i64) DemoError!Conn {
         .alpn_h2 = false,
         .prefer_chacha20 = false,
         .offer_aes256 = false,
+        .offer_pq = false,
     };
     tls.tlsInit(&g_session, &cfg);
 
