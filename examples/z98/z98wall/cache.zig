@@ -828,6 +828,12 @@ pub fn nextFreeSlot(m: *const Manifest) ?u32 {
     return freeSlot(m);
 }
 
+pub fn nextFetchSlot(m: *const Manifest) ?u32 {
+    if (m.keep == 0) return null;
+    if (freeSlot(m)) |f| return f;
+    return evictSlot(m);
+}
+
 pub fn slotWidth(m: *const Manifest, idx: u32) i32 {
     return m.slots[@intCast(usize, idx)].width;
 }

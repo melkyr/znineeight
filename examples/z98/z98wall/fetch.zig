@@ -1284,6 +1284,8 @@ pub fn fetchOnce(arena: *arena_mod.Arena, factory: *const TransportFactory,
     var tmp_path_buf: [cache.MAX_PATH]u8 = undefined;
     var fn_buf: [24]u8 = undefined;
     var fpath_buf: [cache.MAX_PATH]u8 = undefined;
+    var old_path_buf: [cache.MAX_PATH]u8 = undefined;
+    var old_file_buf: [cache.MAX_FILE]u8 = undefined;
     var ext_buf: [8]u8 = undefined;
 
     var i: usize = 0;
@@ -1291,7 +1293,7 @@ pub fn fetchOnce(arena: *arena_mod.Arena, factory: *const TransportFactory,
         const item = &list.items[i];
         if (cache.findId(m, item.id[0..item.id_len]) != null) continue;
         if (!metadataOk(item)) continue;
-        const slot = cache.nextFreeSlot(m) orelse break;
+        const slot = cache.nextFetchSlot(m) orelse break;
         had_candidate = true;
         const slot_u: u32 = @intCast(u32, slot);
 
@@ -1343,10 +1345,17 @@ pub fn fetchOnce(arena: *arena_mod.Arena, factory: *const TransportFactory,
             failed = true;
             continue;
         };
+        const old_file = cache.slotFile(m, slot_u);
+        const old_file_len = copyInto(old_file_buf[0..], old_file);
         setSlot(m, slot_u, item, fname, crc, out_bytes, out_mime);
         if (!cache.saveManifest(dir, m)) {
             markFailure(st);
             return errOutcome();
+        }
+        if (old_file_len > 0 and !eq(old_file_buf[0..old_file_len], fname)) {
+            if (cache.slotPath(dir, old_file_buf[0..old_file_len], old_path_buf[0..])) |old_path| {
+                file_mod.remove(old_path) catch {};
+            }
         }
         filled += 1;
         last_slot = @intCast(usize, slot);

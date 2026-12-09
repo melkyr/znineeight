@@ -251,6 +251,12 @@ fn writeSlot(dir: []const u8, name: []const u8, data: []const u8) bool {
     return true;
 }
 
+fn fileExists(dir: []const u8, name: []const u8) bool {
+    var pb: [cache.MAX_PATH]u8 = undefined;
+    const p = slotPathOf(dir, name, pb[0..]) orelse return false;
+    return file_mod.exists(p);
+}
+
 fn testConfig() void {
     var cfg: cache.Config = undefined;
     cache.defaultConfig(&cfg);
@@ -687,6 +693,102 @@ fn testHttp(ar: *arena_mod.Arena, dir: []const u8) void {
     ck("fetch_truncated_backoff", st7.backoff.failures == 1);
 }
 
+fn testFetchEviction(ar: *arena_mod.Arena, dir: []const u8) void {
+    var cfg: cache.Config = undefined;
+    cache.defaultConfig(&cfg);
+    cache.parseConfig("source=static\nmanifest_url=https://m/x.json\nkeep=2\nhttp_contact=ops@example.com\n", &cfg);
+    const now = nasaNow();
+
+    cleanManifest(dir);
+    var mm: cache.Manifest = undefined;
+    cache.emptyManifest(2, &mm);
+    _ = cache.addSlotMeta(&mm, "old-a", "IMG000.PNG", state_mod.crc32("AAAA"), "A", "C", 100, 100, 4, @intCast(u8, fetch.Mime.png));
+    _ = cache.addSlotMeta(&mm, "old-b", "IMG001.PNG", state_mod.crc32("BBBB"), "B", "C", 100, 100, 4, @intCast(u8, fetch.Mime.png));
+    ck("evict_seed_manifest", cache.saveManifest(dir, &mm));
+    ck("evict_seed_a", writeSlot(dir, "IMG000.PNG", "AAAA"));
+    ck("evict_seed_b", writeSlot(dir, "IMG001.PNG", "BBBB"));
+
+    arena_mod.reset(ar);
+    resetMock();
+    addResponse(makeRespFull(200, "{\"images\":[{\"id\":\"new-c\",\"url\":\"https://x/new.jpg\",\"title\":\"New\",\"credit\":\"C2\",\"width\":640,\"height\":480,\"bytes\":7,\"mime\":\"image/jpeg\"}]}", "", "application/json", -1));
+    addResponse(makeImageResp("NEWDATA", "image/jpeg"));
+    var st: fetch.FetchState = undefined;
+    fetch.initState(&st);
+    var list = newList(ar);
+    const out = fetch.fetchOnce(ar, &g_factory, &cfg, dir, &st, now, g_dl_buf[0..], &list);
+    ck("evict_updated", out.status == fetch.FetchStatus.updated and out.filled == 1);
+    ck("evict_slot_oldest", out.slot == 0);
+    ck("evict_two_gets", g_resp_next == 2);
+    var lm: cache.Manifest = undefined;
+    const loaded = cache.loadManifest(dir, 2, &lm);
+    ck("evict_manifest", loaded);
+    if (loaded) {
+        ck("evict_old_gone", cache.findId(&lm, "old-a") == null);
+        ck("evict_keep_present", cache.findId(&lm, "old-b") != null);
+        if (cache.findId(&lm, "new-c")) |idx| {
+            ck("evict_new_idx", idx == 0);
+            ck("evict_new_file", eq(cache.slotFile(&lm, idx), "IMG000.JPG"));
+            ck("evict_new_fetched", cache.slotFetched(&lm, idx) == 3);
+            ck("evict_new_width", cache.slotWidth(&lm, idx) == 640);
+            ck("evict_new_height", cache.slotHeight(&lm, idx) == 480);
+            ck("evict_new_bytes", cache.slotBytes(&lm, idx) == 7);
+            ck("evict_new_mime", cache.slotMime(&lm, idx) == @intCast(u8, fetch.Mime.jpeg));
+        } else {
+            ck("evict_new_idx", false);
+            ck("evict_new_file", false);
+            ck("evict_new_fetched", false);
+            ck("evict_new_width", false);
+            ck("evict_new_height", false);
+            ck("evict_new_bytes", false);
+            ck("evict_new_mime", false);
+        }
+    } else {
+        ck("evict_old_gone", false);
+        ck("evict_keep_present", false);
+        ck("evict_new_idx", false);
+        ck("evict_new_file", false);
+        ck("evict_new_fetched", false);
+        ck("evict_new_width", false);
+        ck("evict_new_height", false);
+        ck("evict_new_bytes", false);
+        ck("evict_new_mime", false);
+    }
+    ck("evict_new_file_data", fileEq(dir, "IMG000.JPG", "NEWDATA"));
+    ck("evict_old_file_removed", !fileExists(dir, "IMG000.PNG"));
+    ck("evict_keep_file_intact", fileEq(dir, "IMG001.PNG", "BBBB"));
+
+    arena_mod.reset(ar);
+    resetMock();
+    addResponse(makeRespFull(200, "{\"images\":[{\"id\":\"old-b\",\"url\":\"https://x/dup.jpg\",\"width\":640,\"height\":480,\"bytes\":7,\"mime\":\"image/jpeg\"}]}", "", "application/json", -1));
+    var st2: fetch.FetchState = undefined;
+    fetch.initState(&st2);
+    list = newList(ar);
+    const outd = fetch.fetchOnce(ar, &g_factory, &cfg, dir, &st2, now, g_dl_buf[0..], &list);
+    ck("evict_dup_keep", outd.status == fetch.FetchStatus.keep and outd.filled == 0);
+    ck("evict_dup_no_get", g_resp_next == 1);
+    var md: cache.Manifest = undefined;
+    const ld = cache.loadManifest(dir, 2, &md);
+    ck("evict_dup_old_intact", ld and cache.findId(&md, "old-b") != null and
+        fileEq(dir, "IMG001.PNG", "BBBB"));
+
+    arena_mod.reset(ar);
+    resetMock();
+    addResponse(makeRespFull(200, "{\"images\":[{\"id\":\"fail-d\",\"url\":\"https://x/fail.jpg\",\"width\":640,\"height\":480,\"bytes\":7,\"mime\":\"image/jpeg\"}]}", "", "application/json", -1));
+    addResponse(makeRespFull(500, "NOPE", "", "image/jpeg", -1));
+    var st3: fetch.FetchState = undefined;
+    fetch.initState(&st3);
+    list = newList(ar);
+    const outf = fetch.fetchOnce(ar, &g_factory, &cfg, dir, &st3, now, g_dl_buf[0..], &list);
+    ck("evict_fail_err", outf.status == fetch.FetchStatus.err and st3.backoff.failures == 1);
+    var mf: cache.Manifest = undefined;
+    const lf = cache.loadManifest(dir, 2, &mf);
+    ck("evict_fail_manifest_intact", lf and cache.findId(&mf, "old-b") != null and
+        cache.slotFetched(&mf, 1) == 2);
+    ck("evict_fail_new_absent", lf and cache.findId(&mf, "fail-d") == null);
+    ck("evict_fail_old_file_intact", fileEq(dir, "IMG001.PNG", "BBBB"));
+    ck("evict_fail_no_new_file", !fileExists(dir, "IMG001.JPG"));
+}
+
 fn testWikimediaFetch(ar: *arena_mod.Arena, dir: []const u8) void {
     var cfg: cache.Config = undefined;
     const now = nasaNow();
@@ -789,6 +891,7 @@ fn runSelftest(dir: []const u8) void {
     testWikimedia(&ar);
     testDownload(&ar, dir);
     testHttp(&ar, dir);
+    testFetchEviction(&ar, dir);
     testWikimediaFetch(&ar, dir);
     testBackoff();
 

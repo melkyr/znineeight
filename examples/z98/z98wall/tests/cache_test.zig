@@ -234,6 +234,57 @@ fn runSelftest(work: []const u8) void {
     } else {
         ck("evict_tie_lowest", false);
     }
+    var pick: cache.Manifest = undefined;
+    cache.emptyManifest(3, &pick);
+    if (cache.nextFetchSlot(&pick)) |f0| {
+        ck("fetch_slot_free0", f0 == 0);
+    } else {
+        ck("fetch_slot_free0", false);
+    }
+    _ = cache.addSlot(&pick, "p0", "IMG000.PNG", 0, "", "");
+    _ = cache.addSlot(&pick, "p1", "IMG001.PNG", 0, "", "");
+    if (cache.nextFetchSlot(&pick)) |f2| {
+        ck("fetch_slot_free2", f2 == 2);
+    } else {
+        ck("fetch_slot_free2", false);
+    }
+    _ = cache.addSlot(&pick, "p2", "IMG002.PNG", 0, "", "");
+    pick.slots[0].fetched = 9;
+    pick.slots[1].fetched = 3;
+    pick.slots[2].fetched = 7;
+    if (cache.nextFetchSlot(&pick)) |old| {
+        ck("fetch_slot_oldest", old == 1);
+    } else {
+        ck("fetch_slot_oldest", false);
+    }
+
+    var fm: cache.Manifest = undefined;
+    cache.emptyManifest(2, &fm);
+    _ = cache.addSlotMeta(&fm, "m0", "IMG000.PNG", 0xAA, "old", "c0", 1, 2, 3, 1);
+    _ = cache.addSlotMeta(&fm, "m1", "IMG001.JPG", 0xBB, "keep", "c1", 4, 5, 6, 2);
+    fm.slots[0].fetched = 5;
+    fm.slots[1].fetched = 9;
+    if (cache.addSlotMeta(&fm, "m2", "IMG000.JPG", 0xCC, "new", "c2", 10, 20, 30, 2)) |es| {
+        ck("fetch_evict_oldest", es == 0);
+    } else {
+        ck("fetch_evict_oldest", false);
+    }
+    ck("fetch_evict_id", eq(cache.slotId(&fm, 0), "m2"));
+    ck("fetch_evict_file", eq(cache.slotFile(&fm, 0), "IMG000.JPG"));
+    ck("fetch_evict_crc", cache.slotCrc(&fm, 0) == 0xCC);
+    ck("fetch_evict_title", eq(cache.slotTitle(&fm, 0), "new"));
+    ck("fetch_evict_credit", eq(cache.slotCredit(&fm, 0), "c2"));
+    ck("fetch_evict_width", cache.slotWidth(&fm, 0) == 10);
+    ck("fetch_evict_height", cache.slotHeight(&fm, 0) == 20);
+    ck("fetch_evict_bytes", cache.slotBytes(&fm, 0) == 30);
+    ck("fetch_evict_mime", cache.slotMime(&fm, 0) == 2);
+    ck("fetch_evict_fetched", cache.slotFetched(&fm, 0) == 10);
+    ck("fetch_evict_kept", eq(cache.slotId(&fm, 1), "m1"));
+    if (cache.addSlotMeta(&fm, "m1", "IMG999.PNG", 0, "", "", 0, 0, 0, 0)) |_| {
+        ck("fetch_full_dup_rejected", false);
+    } else {
+        ck("fetch_full_dup_rejected", true);
+    }
 
     var big: cache.Manifest = undefined;
     cache.emptyManifest(50, &big);
