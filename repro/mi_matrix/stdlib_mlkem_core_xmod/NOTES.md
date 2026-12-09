@@ -17,13 +17,15 @@ properties and a handful of externally generated expected values.
   and exact ek/dk/ct sizes (`800/1632/768`, `1184/2400/1088`,
   `1568/3168/1568`). `@sizeOf(Poly) == 512`, `@sizeOf(u16) == 2`.
 - **Constants:** `QINV=62209`, `QINV_SIGNED=-3327`, `MONT=-1044`,
-  `R_MOD_Q=2285`, `BARRETT_V=20159`, `INV_NTT_SCALE=3303`; selected normal
-  `Zetas[]` entries; reference `barrettReduce`/`montgomeryReduce` on positive,
-  negative, and boundary inputs.
+  `R_MOD_Q=2285`, `BARRETT_V=20159`, `INV_NTT_SCALE=1441` (mont^2/128),
+  `INV_128=3303`; selected published signed Montgomery `Zetas[]` entries;
+  reference `barrettReduce` (with the published `+ (1<<25)` rounding) and
+  `montgomeryReduce` on positive, negative, and boundary inputs.
 - **NTT:** forward+inverse round-trip for each parameter set (three different
-  deterministic polynomials), plus an NTT-domain multiply checked against a
-  schoolbook negacyclic convolution (`x^256 + 1`) to validate the zeta table
-  and basemul layout.
+  deterministic polynomials). Because `invNtt` has the reference
+  `invntt_tomont` semantics, the target is `f * R mod q`; plus an NTT-domain
+  multiply checked against a schoolbook negacyclic convolution (`x^256 + 1`)
+  to validate the Montgomery zeta table and basemul layout.
 - **CBD:** eta=2 and eta=3 on all-zero and all-0xFF inputs (both sample to all
   zeros), plus a deterministic byte pattern with externally generated head and
   tail coefficients.
@@ -38,11 +40,11 @@ properties and a handful of externally generated expected values.
 ## Expected-value provenance
 
 All expected values were generated with an independent Python FIPS 203
-reference implementation: normal-domain zetas `17^BitRev7(i) mod q` (their
-Montgomery form was verified byte-for-byte against the published Kyber
-`zetas[]` table), the `SamplePolyCBD_eta` bit-sum, the `SampleNTT` 3-byte
-rejection rule, integer `Compress_d`/`Decompress_d` rounding, and reference
-Montgomery/Barrett reductions. Binary values are computed at runtime where
+reference implementation: the published signed Montgomery zetas
+`17^BitRev7(i) * 2^16 mod q`, the `SamplePolyCBD_eta` bit-sum, the
+`SampleNTT` 3-byte rejection rule, integer `Compress_d`/`Decompress_d`
+rounding, and reference Montgomery/Barrett reductions (including the published
+Barrett `+ (1<<25)` rounding). Binary values are computed at runtime where
 practical; only small head/tail/consumed values are embedded.
 
 RUNRC=0, stdout is byte-exact (`expected.txt`, `mlkem core ok`).

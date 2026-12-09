@@ -11,15 +11,19 @@
 //   mlkem768   k=3 eta1=2 eta2=2 du=10 dv=4 ek=1184 dk=2400 ct=1088
 //   mlkem1024  k=4 eta1=2 eta2=2 du=11 dv=5 ek=1568 dk=3168 ct=1568
 //
-// Field arithmetic is plain canonical 32-bit modular arithmetic with explicit
-// casts (u32 intermediates, u16 storage). addQ/subQ are branchless so no
-// coefficient value controls a branch. Zetas are the normal-domain powers
-// 17^BitRev7(i) mod q (i = 1..127) used directly by the incomplete NTT.
+// Field arithmetic uses the published Kyber/ML-KEM Montgomery/Barrett path:
+// QINV = q^-1 mod 2^16, MONT = 2^16 mod q (signed), R_MOD_Q = 2^16 mod q
+// (unsigned), BARRETT_V = 20159 = ((1<<26)+q/2)/q. The NTT/basemul hot path
+// uses the published signed Montgomery zetas table, `montgomeryReduce` for
+// every zeta product, and `barrettReduce` to keep coefficients bounded; no
+// `% q` and no 64-bit hot loop. `Zetas[i]` is `17^BitRev7(i) * 2^16 mod q` in
+// centered form, i = 1..127 (index 0 is the published MONT entry, unused).
 //
-// Published Montgomery/Barrett constants are exported for the reference
-// helpers and for the later FO transform: QINV = q^-1 mod 2^16, MONT = 2^16
-// mod q (signed), R_MOD_Q = 2^16 mod q (unsigned), BARRETT_V = 20159 =
-// ((1<<26)+q/2)/q, INV_NTT_SCALE = 128^-1 mod q = 3303.
+// Poly stores canonical [0,q) u16 values; the NTT reduces back to canonical
+// with the branchless `canonical` helper. `invNtt` has the reference
+// `invntt_tomont` semantics: it returns R * NTT^-1 of its input, so
+// `invNtt(ntt(f)) == f * R (mod q)` and `invNtt(polyMulNtt(...))` is the
+// normal-domain product.
 //
 // All left shifts are small constant sizes (d <= 11, coefficient products
 // < q^2), so the default -fsafe build never traps.
@@ -34,30 +38,31 @@ pub const QINV_SIGNED: i32 = -3327; // same, signed 16-bit
 pub const MONT: i32 = -1044; // 2^16 mod q, signed
 pub const R_MOD_Q: u32 = 2285; // 2^16 mod q, unsigned
 pub const BARRETT_V: u32 = 20159; // ((1<<26) + q/2) / q
-pub const INV_NTT_SCALE: u32 = 3303; // 128^-1 mod q
+pub const INV_NTT_SCALE: i32 = 1441; // mont^2/128 (reference invntt_tomont f)
+pub const INV_128: u32 = 3303; // 128^-1 mod q
 
 const Q_I32: i32 = 3329;
 
-// Normal-domain zetas: Zetas[i] = 17^BitRev7(i) mod q, i = 1..127. Index 0 is
-// unused. The Montgomery representation (zeta * 2^16 mod q, signed) of this
-// table is exactly the published Kyber zetas[] table.
-pub const Zetas: [128]u16 = [_]u16{
-    0, 1729, 2580, 3289, 2642, 630, 1897, 848,
-    1062, 1919, 193, 797, 2786, 3260, 569, 1746,
-    296, 2447, 1339, 1476, 3046, 56, 2240, 1333,
-    1426, 2094, 535, 2882, 2393, 2879, 1974, 821,
-    289, 331, 3253, 1756, 1197, 2304, 2277, 2055,
-    650, 1977, 2513, 632, 2865, 33, 1320, 1915,
-    2319, 1435, 807, 452, 1438, 2868, 1534, 2402,
-    2647, 2617, 1481, 648, 2474, 3110, 1227, 910,
-    17, 2761, 583, 2649, 1637, 723, 2288, 1100,
-    1409, 2662, 3281, 233, 756, 2156, 3015, 3050,
-    1703, 1651, 2789, 1789, 1847, 952, 1461, 2687,
-    939, 2308, 2437, 2388, 733, 2337, 268, 641,
-    1584, 2298, 2037, 3220, 375, 2549, 2090, 1645,
-    1063, 319, 2773, 757, 2099, 561, 2466, 2594,
-    2804, 1092, 403, 1026, 1143, 2150, 2775, 886,
-    1722, 1212, 1874, 1029, 2110, 2935, 885, 2154,
+// Published signed Montgomery zetas: Zetas[i] = 17^BitRev7(i) * 2^16 mod q,
+// centered, i = 1..127. Zetas[0] is the published MONT entry (unused by the
+// NTT). This is the Kyber reference zetas[] table verbatim.
+pub const Zetas: [128]i16 = [_]i16{
+    -1044, -758, -359, -1517, 1493, 1422, 287, 202,
+    -171, 622, 1577, 182, 962, -1202, -1474, 1468,
+    573, -1325, 264, 383, -829, 1458, -1602, -130,
+    -681, 1017, 732, 608, -1542, 411, -205, -1571,
+    1223, 652, -552, 1015, -1293, 1491, -282, -1544,
+    516, -8, -320, -666, -1618, -1162, 126, 1469,
+    -853, -90, -271, 830, 107, -1421, -247, -951,
+    -398, 961, -1508, -725, 448, -1065, 677, -1275,
+    -1103, 430, 555, 843, -1251, 871, 1550, 105,
+    422, 587, 177, -235, -291, -460, 1574, 1653,
+    -246, 778, 1159, -147, -777, 1483, -602, 1119,
+    -1590, 644, -872, 349, 418, 329, -156, -75,
+    817, 1097, 603, 610, 1322, -1285, -1465, 384,
+    -1215, -136, 1218, -1335, -874, 220, -1187, -1659,
+    -1185, -1530, -1278, 794, -1510, -854, -870, 478,
+    -108, -308, 996, 991, 958, -1460, 1522, 1628,
 };
 
 pub const Poly = [N]u16;
@@ -135,12 +140,6 @@ fn subQ(a: u32, b: u32) u32 {
     return d +% (borrow *% Q);
 }
 
-// Canonical multiply: assumes a,b < q (product < q^2 < 2^32).
-fn mulQ(a: u32, b: u32) u32 {
-    var p: u32 = a *% b;
-    return p % Q;
-}
-
 fn polyAddInPlace(a: *Poly, b: *const Poly) void {
     var i: usize = 0;
     while (i < N) : (i += 1) {
@@ -155,61 +154,82 @@ fn polySubInPlace(a: *Poly, b: *const Poly) void {
     }
 }
 
+// Bring a centered integer back to canonical [0,q) using the published
+// Barrett reduction. The sign mask is branchless.
+fn canonical(x: i32) u32 {
+    var r: i32 = barrettReduce(x);
+    var mask: i32 = r >> 31;
+    var v: i32 = r + (Q_I32 & mask);
+    return @intCast(u32, v);
+}
+
 // Incomplete 7-layer forward NTT (FIPS 203 Algorithm 9): len = 128, 64, ..., 2.
+// Each zeta product uses the published Montgomery reduction; every butterfly
+// result is Barrett-reduced back to canonical form.
 pub fn ntt(a: *Poly) void {
     var k: usize = 1;
     var len: usize = 128;
     while (len >= 2) : (len >>= 1) {
         var start: usize = 0;
         while (start < N) : (start += 2 * len) {
-            var zeta: u32 = @intCast(u32, Zetas[k]);
+            var zeta: i32 = @intCast(i32, Zetas[k]);
             k += 1;
             var j: usize = start;
             while (j < start + len) : (j += 1) {
-                var x: u32 = @intCast(u32, a[j]);
-                var t: u32 = mulQ(zeta, @intCast(u32, a[j + len]));
-                a[j] = @intCast(u16, addQ(x, t));
-                a[j + len] = @intCast(u16, subQ(x, t));
+                var x: i32 = @intCast(i32, a[j]);
+                var y: i32 = @intCast(i32, a[j + len]);
+                var t: i32 = montgomeryReduce(zeta * y);
+                a[j] = @intCast(u16, canonical(x + t));
+                a[j + len] = @intCast(u16, canonical(x - t));
             }
         }
     }
 }
 
-// Incomplete 7-layer inverse NTT (FIPS 203 Algorithm 10): len = 2, 4, ..., 128
-// then multiply every coefficient by 128^-1 mod q.
+// Incomplete 7-layer inverse NTT with the reference `invntt_tomont` semantics:
+// len = 2, 4, ..., 128, then multiply every coefficient by f = mont^2/128 =
+// 1441. The result is R * NTT^-1 of the input, so `invNtt(ntt(f)) == f*R` and
+// `invNtt(polyMulNtt(ntt(f), ntt(g)))` is the normal-domain product f*g.
 pub fn invNtt(a: *Poly) void {
     var k: usize = 127;
     var len: usize = 2;
     while (len <= 128) : (len <<= 1) {
         var start: usize = 0;
         while (start < N) : (start += 2 * len) {
-            var zeta: u32 = @intCast(u32, Zetas[k]);
+            var zeta: i32 = @intCast(i32, Zetas[k]);
             k -= 1;
             var j: usize = start;
             while (j < start + len) : (j += 1) {
-                var t: u32 = @intCast(u32, a[j]);
-                var u: u32 = @intCast(u32, a[j + len]);
-                a[j] = @intCast(u16, addQ(t, u));
-                a[j + len] = @intCast(u16, mulQ(zeta, subQ(u, t)));
+                var t: i32 = @intCast(i32, a[j]);
+                var u: i32 = @intCast(i32, a[j + len]);
+                a[j] = @intCast(u16, canonical(t + u));
+                a[j + len] = @intCast(u16, canonical(montgomeryReduce(zeta * (u - t))));
             }
         }
     }
     var i: usize = 0;
     while (i < N) : (i += 1) {
-        a[i] = @intCast(u16, mulQ(@intCast(u32, a[i]), INV_NTT_SCALE));
+        a[i] = @intCast(u16, canonical(montgomeryReduce(INV_NTT_SCALE * @intCast(i32, a[i]))));
     }
 }
 
-// Base-case multiplication of two NTT-domain polynomial pairs, using the
-// reference basemul layout: pairs (4i,4i+1) with zeta[64+i], pairs
-// (4i+2,4i+3) with -zeta[64+i].
-fn basemul(r: *Poly, a: *const Poly, b: *const Poly, off: usize, z: u32) void {
-    var a0: u32 = @intCast(u32, a[off]);
-    var a1: u32 = @intCast(u32, a[off + 1]);
-    var b0: u32 = @intCast(u32, b[off]);
-    var b1: u32 = @intCast(u32, b[off + 1]);
-    r[off] = @intCast(u16, addQ(mulQ(a0, b0), mulQ(z, mulQ(a1, b1))));
-    r[off + 1] = @intCast(u16, addQ(mulQ(a0, b1), mulQ(a1, b0)));
+// Base-case multiplication of two NTT-domain polynomial pairs (reference
+// basemul): pairs (4i,4i+1) with zeta[64+i], pairs (4i+2,4i+3) with
+// -zeta[64+i], using Montgomery reductions of the products.
+fn basemul(r: *Poly, a: *const Poly, b: *const Poly, off: usize, z: i32) void {
+    var a0: i32 = @intCast(i32, a[off]);
+    var a1: i32 = @intCast(i32, a[off + 1]);
+    var b0: i32 = @intCast(i32, b[off]);
+    var b1: i32 = @intCast(i32, b[off + 1]);
+
+    var r0: i32 = montgomeryReduce(a1 * b1);
+    r0 = montgomeryReduce(r0 * z);
+    r0 = barrettReduce(r0 + montgomeryReduce(a0 * b0));
+
+    var r1: i32 = barrettReduce(montgomeryReduce(a0 * b1) + montgomeryReduce(a1 * b0));
+
+    r[off] = @intCast(u16, canonical(r0));
+    r[off + 1] = @intCast(u16, canonical(r1));
 }
 
 // Pointwise NTT-domain multiply: r = a o b (does not run the NTT). Inputs and
@@ -217,9 +237,9 @@ fn basemul(r: *Poly, a: *const Poly, b: *const Poly, off: usize, z: u32) void {
 pub fn polyMulNtt(r: *Poly, a: *const Poly, b: *const Poly) void {
     var i: usize = 0;
     while (i < 64) : (i += 1) {
-        var z: u32 = @intCast(u32, Zetas[64 + i]);
+        var z: i32 = @intCast(i32, Zetas[64 + i]);
         basemul(r, a, b, i * 4, z);
-        basemul(r, a, b, i * 4 + 2, subQ(0, z));
+        basemul(r, a, b, i * 4 + 2, -z);
     }
 }
 
@@ -302,10 +322,11 @@ pub fn decompress(y: u32, d: u32) u32 {
     return rounded >> d;
 }
 
-// Reference Barrett reduction for an int16-range input.
+// Reference Barrett reduction for an int16-range input, with the published
+// + (1 << 25) rounding before the >> 26 shift.
 pub fn barrettReduce(a: i32) i32 {
     var va: i32 = @intCast(i32, BARRETT_V) * a;
-    var t: i32 = va >> 26;
+    var t: i32 = (va + (1 << 25)) >> 26;
     return a - t * Q_I32;
 }
 

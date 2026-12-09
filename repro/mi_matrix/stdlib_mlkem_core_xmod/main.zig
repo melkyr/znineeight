@@ -74,23 +74,26 @@ fn checkConstants() void {
     ck(ml.MONT == -1044, "mont");
     ck(ml.R_MOD_Q == 2285, "r mod q");
     ck(ml.BARRETT_V == 20159, "barrett v");
-    ck(ml.INV_NTT_SCALE == 3303, "inv ntt scale");
+    ck(ml.INV_NTT_SCALE == 1441, "inv ntt mont scale");
+    ck(ml.INV_128 == 3303, "inv128");
 
-    ck(ml.Zetas[1] == 1729, "zeta1");
-    ck(ml.Zetas[2] == 2580, "zeta2");
-    ck(ml.Zetas[64] == 17, "zeta64");
-    ck(ml.Zetas[127] == 2154, "zeta127");
+    ck(ml.Zetas[1] == -758, "zeta1");
+    ck(ml.Zetas[2] == -359, "zeta2");
+    ck(ml.Zetas[64] == -1103, "zeta64");
+    ck(ml.Zetas[127] == 1628, "zeta127");
 
     ck(ml.barrettReduce(-3328) == 1, "barrett -3328");
-    ck(ml.barrettReduce(-1044) == 2285, "barrett -1044");
-    ck(ml.barrettReduce(-1) == 3328, "barrett -1");
+    ck(ml.barrettReduce(-1044) == -1044, "barrett -1044");
+    ck(ml.barrettReduce(-1000) == -1000, "barrett -1000");
+    ck(ml.barrettReduce(-1) == -1, "barrett -1");
     ck(ml.barrettReduce(0) == 0, "barrett 0");
     ck(ml.barrettReduce(1) == 1, "barrett 1");
     ck(ml.barrettReduce(1234) == 1234, "barrett 1234");
-    ck(ml.barrettReduce(3328) == 3328, "barrett 3328");
+    ck(ml.barrettReduce(1664) == 1664, "barrett 1664");
+    ck(ml.barrettReduce(3328) == -1, "barrett 3328");
     ck(ml.barrettReduce(10000) == 13, "barrett 10000");
-    ck(ml.barrettReduce(-20000) == 3303, "barrett -20000");
-    ck(ml.barrettReduce(32767) == 2806, "barrett 32767");
+    ck(ml.barrettReduce(-20000) == -26, "barrett -20000");
+    ck(ml.barrettReduce(32767) == -523, "barrett 32767");
     ck(ml.barrettReduce(-32768) == 522, "barrett -32768");
 
     ck(ml.montgomeryReduce(-3328) == 169, "mont -3328");
@@ -112,8 +115,12 @@ fn checkNttRoundTrip(tag: u32) void {
     var p: ml.Poly = undefined;
     var want: ml.Poly = undefined;
     fillPattern(&p, tag * 7 + 3, tag * 11 + 5);
+    // invntt_tomont returns R * NTT^-1, so the round-trip target is f * R.
     var i: usize = 0;
-    while (i < ml.N) : (i += 1) want[i] = p[i];
+    while (i < ml.N) : (i += 1) {
+        var scaled: u32 = (@intCast(u32, p[i]) * ml.R_MOD_Q) % ml.Q;
+        want[i] = @intCast(u16, scaled);
+    }
 
     ml.ntt(&p);
     ml.invNtt(&p);
