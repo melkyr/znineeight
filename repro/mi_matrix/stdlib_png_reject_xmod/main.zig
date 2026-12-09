@@ -44,9 +44,12 @@ fn errorName(e: png.PngError) []const u8 {
     return v;
 }
 
+var g_scratch: [1048576]u8 = undefined;
+
 fn expectError(label: []const u8, src: []const u8, ar: *std.arena.Arena,
     want: png.PngError) void {
-    const im = png.decode(src, ar, image.max_pixels) catch |e| {
+    var scratch = std.arena.init(g_scratch[0..]);
+    const im = png.decode(src, ar, &scratch, image.max_pixels) catch |e| {
         ck(e == want, label);
         std.io.write(label);
         std.io.write(" ");

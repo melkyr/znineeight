@@ -88,18 +88,21 @@ fn dumpCap(label: []const u8, im: image.Image) void {
 }
 
 fn decodeDump(label: []const u8, src: []const u8, ar: *std.arena.Arena) void {
-    const im = png.decode(src, ar, image.max_pixels) catch @panic(label);
+    var scratch = std.arena.init(g_scratch[0..]);
+    const im = png.decode(src, ar, &scratch, image.max_pixels) catch @panic(label);
     dump(label, im);
 }
 
 fn decodeCap(label: []const u8, src: []const u8, ar: *std.arena.Arena) void {
-    const im = png.decode(src, ar, image.max_pixels) catch @panic(label);
+    var scratch = std.arena.init(g_scratch[0..]);
+    const im = png.decode(src, ar, &scratch, image.max_pixels) catch @panic(label);
     dumpCap(label, im);
 }
 
 fn expectError(label: []const u8, src: []const u8, ar: *std.arena.Arena,
     want: png.PngError) void {
-    const im = png.decode(src, ar, image.max_pixels) catch |e| {
+    var scratch = std.arena.init(g_scratch[0..]);
+    const im = png.decode(src, ar, &scratch, image.max_pixels) catch |e| {
         ck(e == want, label);
         std.io.write(label);
         std.io.write(" ");
@@ -113,7 +116,8 @@ fn expectError(label: []const u8, src: []const u8, ar: *std.arena.Arena,
 
 fn expectErrorCap(label: []const u8, src: []const u8, ar: *std.arena.Arena,
     cap: i32, want: png.PngError) void {
-    const im = png.decode(src, ar, cap) catch |e| {
+    var scratch = std.arena.init(g_scratch[0..]);
+    const im = png.decode(src, ar, &scratch, cap) catch |e| {
         ck(e == want, label);
         std.io.write(label);
         std.io.write(" ");
@@ -286,6 +290,7 @@ var g_cap_raw: [500250]u8 = undefined;
 var g_cap_comp: [500320]u8 = undefined;
 var g_cap_png: [500400]u8 = undefined;
 var g_cap_arena: [16000000]u8 = undefined;
+var g_scratch: [1048576]u8 = undefined;
 
 pub fn main() void {
     var backing: [131072]u8 = undefined;

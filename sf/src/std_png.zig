@@ -1,10 +1,10 @@
 // std_png.zig — Z98 std lib L5: PNG decoder to canonical RGBA8 (design §7.3).
 //
-// Contract: `decode(src, arena, max_px) PngError!Image`. Accepts PNG color
-// types 0/2/3/4/6; bit depths 1/2/4/8 for gray/palette and 8/16 for every type
-// (16-bit samples contribute their high byte to the output). CRC-32 is verified
-// over each chunk's type+data. IDAT chunks are concatenated, and the zlib stream
-// may split at any chunk boundary. Rows are streamed through
+// Contract: `decode(src, arena, scratch, max_px) PngError!Image`. Accepts PNG
+// color types 0/2/3/4/6; bit depths 1/2/4/8 for gray/palette and 8/16 for every
+// type (16-bit samples contribute their high byte to the output). CRC-32 is
+// verified over each chunk's type+data. IDAT chunks are concatenated, and the
+// zlib stream may split at any chunk boundary. Rows are streamed through
 // `std_deflate.inflateZlibStream`: the sink accumulates exactly one filtered
 // scanline (filter byte + rowbytes) at a time, unfilters it with the previous
 // unfiltered row, and writes RGBA8 directly into the output image. All five
@@ -12,10 +12,13 @@
 // color-key transparency are supported; Adam7 is `Unsupported`.
 //
 // Output is top-down tightly packed RGBA8 with stride w*4. `w*h > max_px`
-// or `rowbytes > 16384` is `TooLarge` before any pixel allocation. Peak storage
-// is the output image plus the inflater's 32 KiB history/row buffers; there is
-// no full IDAT or decompressed-image buffer. All storage comes from the caller's
-// arena; there is no hidden heap.
+// or `rowbytes > 16384` is `TooLarge` before any pixel allocation. `decodeScaled`
+// row-downscales while streaming. The output image comes from `arena`; the
+// `RowSink`/`ScaledSink` row buffers and the scaled vertical accumulator come
+// from the caller's `scratch` arena, so the image arena holds only pixels.
+// Peak storage is the output image plus the inflater's 32 KiB history/row
+// buffers; there is no full IDAT or decompressed-image buffer. There is no
+// hidden heap.
 
 const std = @import("std");
 const crypto = @import("std_crypto.zig");
@@ -288,7 +291,7 @@ pub fn pngDimensions(src: []const u8) PngError!std_image.Dim {
 }
 
 // Decode one PNG into top-down tightly packed RGBA8.
-pub fn decode(src: []const u8, arena: *Arena, max_px: i32) PngError!Image {
+pub fn decode(src: []const u8, arena: *Arena, scratch: *Arena, max_px: i32) PngError!Image {
     var hdr: Header = undefined;
     try parseHeader(src, max_px, true, &hdr);
 
@@ -317,7 +320,8 @@ pub fn decode(src: []const u8, arena: *Arena, max_px: i32) PngError!Image {
 
     const filter_bpp: usize = if (bits_pp < 8) 1 else @intCast(usize, bits_pp / 8);
 
-    var sink: RowSink = undefined;
+    const sink_raw = std.arena.alloc(scratch, @sizeOf(RowSink)) catch return error.OutOfMemory;
+    const sink: *RowSink = @ptrCast(*RowSink, sink_raw);
     sink.out = out;
     sink.w = wu;
     sink.h = hu;
@@ -344,7 +348,7 @@ pub fn decode(src: []const u8, arena: *Arena, max_px: i32) PngError!Image {
         .read_fn = idatRead,
     };
     const snk = deflate.InflateSink{
-        .state = @ptrCast(*void, &sink),
+        .state = @ptrCast(*void, sink),
         .write_fn = rowWrite,
     };
     _ = deflate.inflateZlibStream(source, snk) catch return error.BadChunk;
@@ -352,7 +356,7 @@ pub fn decode(src: []const u8, arena: *Arena, max_px: i32) PngError!Image {
     return img;
 }
 
-pub fn decodeScaled(src: []const u8, arena: *Arena, max_px: i32,
+pub fn decodeScaled(src: []const u8, arena: *Arena, scratch: *Arena, max_px: i32,
     dst_w: i32, dst_h: i32) PngError!Image {
     var hdr: Header = undefined;
     try parseHeader(src, 0, false, &hdr);
@@ -386,14 +390,15 @@ pub fn decodeScaled(src: []const u8, arena: *Arena, max_px: i32,
         .fmt = std_image.RGBA8,
     };
 
-    const vsum_raw = std.arena.alloc(arena, dwu * 4 * @sizeOf(i64)) catch return error.OutOfMemory;
+    const vsum_raw = std.arena.alloc(scratch, dwu * 4 * @sizeOf(i64)) catch return error.OutOfMemory;
     const vsum: []i64 = @ptrCast([*]i64, vsum_raw)[0 .. dwu * 4];
     var vi: usize = 0;
     while (vi < vsum.len) : (vi += 1) vsum[vi] = 0;
 
     const filter_bpp: usize = if (bits_pp < 8) 1 else @intCast(usize, bits_pp / 8);
 
-    var ss: ScaledSink = undefined;
+    const ss_raw = std.arena.alloc(scratch, @sizeOf(ScaledSink)) catch return error.OutOfMemory;
+    const ss: *ScaledSink = @ptrCast(*ScaledSink, ss_raw);
     ss.rs.out = out[0..0];
     ss.rs.w = wu;
     ss.rs.h = hu;
@@ -430,13 +435,13 @@ pub fn decodeScaled(src: []const u8, arena: *Arena, max_px: i32,
         .read_fn = idatRead,
     };
     const snk = deflate.InflateSink{
-        .state = @ptrCast(*void, &ss),
+        .state = @ptrCast(*void, ss),
         .write_fn = scaledRowWrite,
     };
     _ = deflate.inflateZlibStream(source, snk) catch return error.BadChunk;
     if (ss.rs.row != hu or ss.rs.cur_len != 0) return error.BadChunk;
     if (ss.cur_dy + 1 != dhu) return error.BadChunk;
-    try emitScaledRow(&ss);
+    try emitScaledRow(ss);
     return img;
 }
 

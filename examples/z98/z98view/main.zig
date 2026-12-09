@@ -304,7 +304,7 @@ fn decode(fmt: std_image.SniffFormat, src: []const u8,
     image_arena: *arena_mod.Arena,
     scratch: *arena_mod.Arena) std_image.Image {
     switch (fmt) {
-        .png => return std_png.decode(src, image_arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported),
+        .png => return std_png.decode(src, image_arena, scratch, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported),
         .jpeg => return std_jpeg.decode(src, image_arena, scratch, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported),
         .gif => return std_gif.decode(src, image_arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported),
         .bmp => return bmp.read(src, image_arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported),
@@ -678,10 +678,10 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
             const choice = choosePng(sd, tgt);
             logPngChoice(choice);
             if (choice.downscale) {
-                img = std_png.decodeScaled(src, &image_arena, DECODE_MAX_PIXELS,
+                img = std_png.decodeScaled(src, &image_arena, &scratch_arena, DECODE_MAX_PIXELS,
                     choice.w, choice.h) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported);
             } else {
-                img = std_png.decode(src, &image_arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported);
+                img = std_png.decode(src, &image_arena, &scratch_arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported);
             }
         },
         else => {

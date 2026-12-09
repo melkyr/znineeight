@@ -15,6 +15,7 @@ big full cap TooLarge
 mixed row 1600x1000 sum 131300747244
 mixed up 1600x1200 sum 157336446282
 cap2m ok 2000x1000 sum 167101687602
+2m image arena 8000000
 cap2m over TooLarge
 cap4m ok 2000x2000 sum 328489547520
 cap4m over TooLarge

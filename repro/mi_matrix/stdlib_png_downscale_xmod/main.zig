@@ -17,6 +17,8 @@ var g_arena_full: [2000000]u8 = undefined;
 var g_arena_down: [2000000]u8 = undefined;
 var g_arena_scaled: [2000000]u8 = undefined;
 var g_arena_big: [22000000]u8 = undefined;
+var g_arena_2m: [8000000]u8 = undefined;
+var g_scratch: [1048576]u8 = undefined;
 
 fn ck(cond: bool, what: []const u8) void {
     if (!cond) @panic(what);
@@ -390,12 +392,14 @@ fn buildGray1Png(out: []u8, comp: []u8, raw: []u8, w: i32, h: i32) usize {
 
 fn expectScaledMatch(label: []const u8, src: []const u8, dw: i32, dh: i32,
     max_px: i32) void {
+    var fs = std.arena.init(g_scratch[0..]);
     var fa = std.arena.init(g_arena_full[0..]);
-    const full = png.decode(src, &fa, MAX_PIXELS) catch @panic(label);
+    const full = png.decode(src, &fa, &fs, MAX_PIXELS) catch @panic(label);
     var da = std.arena.init(g_arena_down[0..]);
     const want = image.boxDownscale(full, dw, dh, &da) catch @panic(label);
+    var ss = std.arena.init(g_scratch[0..]);
     var sa = std.arena.init(g_arena_scaled[0..]);
-    const got = png.decodeScaled(src, &sa, max_px, dw, dh) catch @panic(label);
+    const got = png.decodeScaled(src, &sa, &ss, max_px, dw, dh) catch @panic(label);
     ck(got.w == dw and got.h == dh, label);
     ck(got.stride == @intCast(usize, @intCast(i64, dw) * 4), label);
     ck(want.w == dw and want.h == dh, label);
@@ -409,7 +413,8 @@ fn expectScaledMatch(label: []const u8, src: []const u8, dw: i32, dh: i32,
 
 fn expectScaledDims(label: []const u8, src: []const u8, dw: i32, dh: i32,
     max_px: i32, ar: *std.arena.Arena) image.Image {
-    const got = png.decodeScaled(src, ar, max_px, dw, dh) catch @panic(label);
+    var scratch = std.arena.init(g_scratch[0..]);
+    const got = png.decodeScaled(src, ar, &scratch, max_px, dw, dh) catch @panic(label);
     ck(got.w == dw and got.h == dh, label);
     ck(got.stride == @intCast(usize, @intCast(i64, dw) * 4), label);
     report(label, got);
@@ -418,8 +423,9 @@ fn expectScaledDims(label: []const u8, src: []const u8, dw: i32, dh: i32,
 
 fn expectScaledError(label: []const u8, src: []const u8, dw: i32, dh: i32,
     max_px: i32, want: png.PngError) void {
+    var scratch = std.arena.init(g_scratch[0..]);
     var sa = std.arena.init(g_arena_scaled[0..]);
-    const got = png.decodeScaled(src, &sa, max_px, dw, dh) catch |e| {
+    const got = png.decodeScaled(src, &sa, &scratch, max_px, dw, dh) catch |e| {
         ck(e == want, label);
         std.io.write(label);
         std.io.write(" ");
@@ -530,9 +536,11 @@ pub fn main() void {
     {
         const n = buildGray1Png(g_big_png[0..], g_big_comp[0..],
             g_big_raw[0..], 2000, 2000);
-        var cap2 = std.arena.init(g_arena_big[0..]);
+        var cap2 = std.arena.init(g_arena_2m[0..]);
         _ = expectScaledDims("cap2m ok", g_big_png[0..n], 2000, 1000,
             2000000, &cap2);
+        ck(cap2.used == 8000000, "2m image arena");
+        std.io.write("2m image arena 8000000\n");
         expectScaledError("cap2m over", g_big_png[0..n], 2000, 1000,
             1999999, error.TooLarge);
         var cap4 = std.arena.init(g_arena_big[0..]);

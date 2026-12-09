@@ -199,7 +199,7 @@ fn decode(src: []const u8, image_arena: *arena_mod.Arena,
     const fmt = std_image.sniff(src);
     switch (fmt) {
         .png => {
-            out.* = std_png.decode(src, image_arena, DECODE_MAX_PIXELS) catch |e| return classify(e == error.TooLarge, e == error.OutOfMemory);
+            out.* = std_png.decode(src, image_arena, scratch, DECODE_MAX_PIXELS) catch |e| return classify(e == error.TooLarge, e == error.OutOfMemory);
             return DEC_OK;
         },
         .jpeg => {
@@ -303,11 +303,11 @@ fn decodeForScreen(src: []const u8, sm: cap.ScreenMetrics,
             if (st != DEC_OK) return st;
             if (choice.downscale) {
                 logPngDownscale(choice.w, choice.h);
-                out.* = std_png.decodeScaled(src, image_arena, DECODE_MAX_PIXELS,
+                out.* = std_png.decodeScaled(src, image_arena, scratch, DECODE_MAX_PIXELS,
                     choice.w, choice.h) catch |e| return classify(e == error.TooLarge, e == error.OutOfMemory);
             } else {
                 writeStr(MSG_SCALE_FULL);
-                out.* = std_png.decode(src, image_arena, DECODE_MAX_PIXELS) catch |e| return classify(e == error.TooLarge, e == error.OutOfMemory);
+                out.* = std_png.decode(src, image_arena, scratch, DECODE_MAX_PIXELS) catch |e| return classify(e == error.TooLarge, e == error.OutOfMemory);
             }
             return DEC_OK;
         },

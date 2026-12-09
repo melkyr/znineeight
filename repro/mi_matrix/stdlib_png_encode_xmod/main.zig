@@ -86,9 +86,12 @@ fn reportFraming(label: []const u8, img: image.Image, enc: []const u8) void {
     std.io.write("\n");
 }
 
+var g_scratch: [1048576]u8 = undefined;
+
 fn checkRoundTrip(label: []const u8, img: image.Image, enc: []const u8,
     ar: *std.arena.Arena) void {
-    const dec = png.decode(enc, ar, image.max_pixels) catch @panic(label);
+    var scratch = std.arena.init(g_scratch[0..]);
+    const dec = png.decode(enc, ar, &scratch, image.max_pixels) catch @panic(label);
     ck(dec.w == img.w, label);
     ck(dec.h == img.h, label);
     ck(dec.stride == img.stride, label);
