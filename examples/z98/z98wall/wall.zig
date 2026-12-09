@@ -82,6 +82,120 @@ pub fn calendarMargin(w: i32) i32 {
     return m;
 }
 
+// --- decode scale policy ----------------------------------------------------
+//
+// Same ordered search as z98view Task 10: full, 1/2, 1/4, 1/8; choose the first
+// scale whose output covers the screen target and fits max_px, else the least
+// reduction that fits. Wallpaper always composes to the screen with FILL, so
+// every candidate also pays the fitCrop first-pass intermediate
+// (nw * src.h * 4). Exhaustion is classified: no scale under max_px is
+// too_large; scales that fit max_px but exhaust the scratch/24 MB budget are
+// out_of_memory.
+
+pub const SelectStatus = enum(u8) { ok = 0, too_large = 1, out_of_memory = 2 };
+
+pub const ScaleChoice = struct {
+    status: SelectStatus,
+    denom: i32,
+    w: i32,
+    h: i32,
+};
+
+pub const PngChoice = struct {
+    status: SelectStatus,
+    w: i32,
+    h: i32,
+    downscale: bool,
+};
+
+pub fn scaledDims(src_w: i32, src_h: i32, denom: i32) image.Dim {
+    return image.Dim{
+        .w = (src_w + denom - 1) / denom,
+        .h = (src_h + denom - 1) / denom,
+    };
+}
+
+// Mirror fitCrop's FILL first pass: boxH and bilinearH both allocate
+// nw * src.h * 4 in the fit scratch arena. A copy (nw/nh equal to the source)
+// allocates nothing.
+pub fn composeScratchBytes(src_w: i32, src_h: i32, dw: i32, dh: i32) i64 {
+    const lhs: i64 = @intCast(i64, src_w) * @intCast(i64, dh);
+    const rhs: i64 = @intCast(i64, src_h) * @intCast(i64, dw);
+    var nw: i32 = 0;
+    var nh: i32 = 0;
+    if (lhs > rhs) {
+        nh = dh;
+        nw = @intCast(i32, (@intCast(i64, src_w) * @intCast(i64, dh)) / @intCast(i64, src_h));
+    } else {
+        nw = dw;
+        nh = @intCast(i32, (@intCast(i64, src_h) * @intCast(i64, dw)) / @intCast(i64, src_w));
+    }
+    if (nw < dw) nw = dw;
+    if (nh < dh) nh = dh;
+    if (nw == src_w and nh == src_h) return 0;
+    return @intCast(i64, nw) * @intCast(i64, src_h) * 4;
+}
+
+fn jpegCandidateValid(src_w: i32, src_h: i32, tgt_w: i32, tgt_h: i32,
+    denom: i32, max_px: i32, scratch_bytes: usize, need_cover: bool) bool {
+    const d = scaledDims(src_w, src_h, denom);
+    const out_px: i64 = @intCast(i64, d.w) * @intCast(i64, d.h);
+    if (out_px > @intCast(i64, max_px)) return false;
+    if (need_cover and !(d.w >= tgt_w and d.h >= tgt_h)) return false;
+    const scratch = composeScratchBytes(d.w, d.h, tgt_w, tgt_h);
+    if (scratch > @intCast(i64, scratch_bytes)) return false;
+    return true;
+}
+
+fn jpegMaxPixelsOk(src_w: i32, src_h: i32, denom: i32, max_px: i32) bool {
+    const d = scaledDims(src_w, src_h, denom);
+    const out_px: i64 = @intCast(i64, d.w) * @intCast(i64, d.h);
+    return out_px <= @intCast(i64, max_px);
+}
+
+pub fn chooseJpegScale(src_w: i32, src_h: i32, tgt_w: i32, tgt_h: i32,
+    max_px: i32, scratch_bytes: usize) ScaleChoice {
+    const denoms = [_]i32{ 1, 2, 4, 8 };
+    var i: usize = 0;
+    while (i < 4) : (i += 1) {
+        if (jpegCandidateValid(src_w, src_h, tgt_w, tgt_h, denoms[i],
+            max_px, scratch_bytes, true)) {
+            const d = scaledDims(src_w, src_h, denoms[i]);
+            return ScaleChoice{ .status = .ok, .denom = denoms[i], .w = d.w, .h = d.h };
+        }
+    }
+    var max_px_fit_any = false;
+    i = 0;
+    while (i < 4) : (i += 1) {
+        if (jpegMaxPixelsOk(src_w, src_h, denoms[i], max_px)) max_px_fit_any = true;
+        if (jpegCandidateValid(src_w, src_h, tgt_w, tgt_h, denoms[i],
+            max_px, scratch_bytes, false)) {
+            const d = scaledDims(src_w, src_h, denoms[i]);
+            return ScaleChoice{ .status = .ok, .denom = denoms[i], .w = d.w, .h = d.h };
+        }
+    }
+    if (max_px_fit_any) {
+        return ScaleChoice{ .status = .out_of_memory, .denom = 0, .w = 0, .h = 0 };
+    }
+    return ScaleChoice{ .status = .too_large, .denom = 0, .w = 0, .h = 0 };
+}
+
+pub fn choosePngScale(src_w: i32, src_h: i32, tgt_w: i32, tgt_h: i32,
+    max_px: i32) PngChoice {
+    var dw = tgt_w;
+    var dh = tgt_h;
+    if (dw > src_w) dw = src_w;
+    if (dh > src_h) dh = src_h;
+    if (dw == src_w and dh == src_h) {
+        return PngChoice{ .status = .ok, .w = dw, .h = dh, .downscale = false };
+    }
+    const out_px: i64 = @intCast(i64, dw) * @intCast(i64, dh);
+    if (out_px > @intCast(i64, max_px)) {
+        return PngChoice{ .status = .too_large, .w = 0, .h = 0, .downscale = false };
+    }
+    return PngChoice{ .status = .ok, .w = dw, .h = dh, .downscale = true };
+}
+
 fn isLeapYear(y: i32) bool {
     if (y % 4 != 0) return false;
     if (y % 100 != 0) return true;

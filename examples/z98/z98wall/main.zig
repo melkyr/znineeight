@@ -78,6 +78,11 @@ const MSG_MANIFEST: []const u8 =
     "z98wall: manifest unreadable; keeping last wallpaper\n";
 const MSG_EMPTY: []const u8 =
     "z98wall: collection empty; keeping last wallpaper\n";
+const MSG_SCALE_FULL: []const u8 = "z98wall: scale=full\n";
+const MSG_SCALE_HALF: []const u8 = "z98wall: scale=1/2\n";
+const MSG_SCALE_QUARTER: []const u8 = "z98wall: scale=1/4\n";
+const MSG_SCALE_EIGHTH: []const u8 = "z98wall: scale=1/8\n";
+const MSG_PNG_DOWNSCALE: []const u8 = "z98wall: png-downscale=";
 
 const DEC_OK: u8 = 0;
 const DEC_TOO_LARGE: u8 = 1;
@@ -233,6 +238,87 @@ fn screenSize() cap.ScreenMetrics {
     return sm;
 }
 
+fn scaleStatus(status: wall.SelectStatus) u8 {
+    if (status == .out_of_memory) return DEC_OOM;
+    if (status == .too_large) return DEC_TOO_LARGE;
+    return DEC_OK;
+}
+
+fn jpegScaleFor(denom: i32) std_jpeg.JpegScale {
+    if (denom == 2) return .half;
+    if (denom == 4) return .quarter;
+    if (denom == 8) return .eighth;
+    return .full;
+}
+
+fn logJpegScale(denom: i32) void {
+    if (denom == 2) {
+        writeStr(MSG_SCALE_HALF);
+        return;
+    }
+    if (denom == 4) {
+        writeStr(MSG_SCALE_QUARTER);
+        return;
+    }
+    if (denom == 8) {
+        writeStr(MSG_SCALE_EIGHTH);
+        return;
+    }
+    writeStr(MSG_SCALE_FULL);
+}
+
+fn logPngDownscale(w: i32, h: i32) void {
+    writeStr(MSG_PNG_DOWNSCALE);
+    std.io.printInt(w);
+    writeStr("x");
+    std.io.printInt(h);
+    writeStr("\n");
+}
+
+// Decode at the screen target: JPEG picks a scaled IDCT and PNG row-downscales
+// through the Task 10 policy in wall.zig; other formats keep full decode. The
+// chosen path is logged. Selection failure is classified as too large vs out of
+// memory; the caller keeps the last wallpaper for TooLarge/Unreadable.
+fn decodeForScreen(src: []const u8, sm: cap.ScreenMetrics,
+    image_arena: *arena_mod.Arena, scratch: *arena_mod.Arena,
+    out: *std_image.Image) u8 {
+    const fmt = std_image.sniff(src);
+    switch (fmt) {
+        .jpeg => {
+            const sd = std_jpeg.jpegDimensions(src) catch |e| return classify(e == error.TooLarge, e == error.OutOfMemory);
+            const choice = wall.chooseJpegScale(sd.w, sd.h, sm.width, sm.height,
+                DECODE_MAX_PIXELS, SCRATCH_FIT_BYTES);
+            const st = scaleStatus(choice.status);
+            if (st != DEC_OK) return st;
+            logJpegScale(choice.denom);
+            out.* = std_jpeg.decodeScaled(src, image_arena, scratch,
+                DECODE_MAX_PIXELS, jpegScaleFor(choice.denom)) catch |e| return classify(e == error.TooLarge, e == error.OutOfMemory);
+            return DEC_OK;
+        },
+        .png => {
+            const sd = std_png.pngDimensions(src) catch |e| return classify(e == error.TooLarge, e == error.OutOfMemory);
+            const choice = wall.choosePngScale(sd.w, sd.h, sm.width, sm.height,
+                DECODE_MAX_PIXELS);
+            const st = scaleStatus(choice.status);
+            if (st != DEC_OK) return st;
+            if (choice.downscale) {
+                logPngDownscale(choice.w, choice.h);
+                out.* = std_png.decodeScaled(src, image_arena, DECODE_MAX_PIXELS,
+                    choice.w, choice.h) catch |e| return classify(e == error.TooLarge, e == error.OutOfMemory);
+            } else {
+                writeStr(MSG_SCALE_FULL);
+                out.* = std_png.decode(src, image_arena, DECODE_MAX_PIXELS) catch |e| return classify(e == error.TooLarge, e == error.OutOfMemory);
+            }
+            return DEC_OK;
+        },
+        else => {
+            const st = decode(src, image_arena, scratch, out);
+            if (st == DEC_OK) writeStr(MSG_SCALE_FULL);
+            return st;
+        },
+    }
+}
+
 // Single exit helper: deinit the process GPA (freeing every live stage) before
 // terminating. Every path routes here instead of calling os.exit directly.
 fn cleanupExit(code: i32) noreturn {
@@ -381,7 +467,8 @@ fn runImage(g: *std.gpa.Gpa, path: []const u8, check_crc: bool,
     var scratch_arena = arena_mod.init(scratch_ptr[0..SCRATCH_JPEG_BYTES]);
 
     var decoded_img: std_image.Image = undefined;
-    const dec_status = decode(src, &image_arena, &scratch_arena, &decoded_img);
+    const dec_status = decodeForScreen(src, sm, &image_arena, &scratch_arena,
+        &decoded_img);
 
     // Stage boundary: release the encoded source and decode scratch before the
     // compose arena is allocated.

@@ -28,7 +28,8 @@ ENTRY="examples/z98/z98wall/main.zig"
 CACHE_TEST="examples/z98/z98wall/tests/cache_test.zig"
 EXE="$OUT/z98wall.exe"
 CT="$OUT/cache/cache_test"
-FIX="$APP_DIR/tests/fixtures/wall.png"
+FIXDIR="$APP_DIR/tests/fixtures"
+FIX="$FIXDIR/wall.png"
 CROSS="$ROOT/scripts/win32_cross/cross_nocrt.sh"
 WINEPREFIX="${WINEPREFIX:-$OUT/wineprefix}"
 export WINEPREFIX
@@ -369,6 +370,23 @@ if [ "$RC" -eq 0 ] && check_bmp "$D/wall.bmp" 1024 768; then
     pass_case "keep=50 accepted (max clamp)"
 else
     fail_case "keep=50 (rc=$RC; see $D/run.log)"
+    sed 's/^/       /' "$D/run.log" | head -20
+fi
+
+# --- Collection slot uses the scaled decode path ---------------------------
+echo "== collection scaled decode =="
+D="$OUT/case/scale"
+mkdir -p "$D/COLLECT"
+cp "$FIXDIR/img_big.jpg" "$D/COLLECT/IMG000.JPG"
+"$CT" addslot "$D/COLLECT" IMG000.JPG id-scale >"$D/add.log" 2>&1
+printf 'mode=collection\ncollection=COLLECT\nkeep=5\n' >"$D/wall.ini"
+run_app "$D"; RC=$?
+if [ "$RC" -eq 0 ] && check_bmp "$D/wall.bmp" 1024 768 \
+    && grep -Fxq "z98wall: scale=1/2" "$D/run.log" \
+    && grep -Fxq "$SET_MSG" "$D/run.log"; then
+    pass_case "collection 3000x2000 JPEG @1024x768 -> scale=1/2, BMP set"
+else
+    fail_case "collection scaled decode (rc=$RC; see $D/run.log)"
     sed 's/^/       /' "$D/run.log" | head -20
 fi
 

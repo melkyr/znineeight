@@ -15,6 +15,13 @@
 //     right-aligned under the calendar;
 //   * the streamed 24-bit bottom-up BMP header is exactly screen-sized.
 //
+// It also pins the decode-scale policy shared with z98view (Task 10): ordered
+// full/1/2/1/4/1/8 JPEG selection with FILL compose-scratch accounting, PNG
+// row-downscale to min(screen, source) per axis, the 4000x2000 -> 1/4 scratch
+// case, and the too-large vs scratch-only out-of-memory classification. Two
+// scaled-source cases (1000x750 @1600x1200 and 1500x1000 @1024x768) compose
+// through the unchanged FILL calendar overlay and assert the exact BMP header.
+//
 // Fixed dates cover a 31-day month, a 30-day month, February 2024 (leap, 29),
 // and Sunday-start alignment (2023-01-01 and 2010-08-01 both start Sunday).
 //
@@ -41,6 +48,7 @@ const MAX_BYTES: usize = 1600 * 1200 * 4;
 const COMPOSE_BYTES: usize = 8000000;
 const FIT_SCRATCH_BYTES: usize = 8000000;
 const LIVE_BUDGET: usize = 24000000;
+const DECODE_MAX_PIXELS: i32 = 2000000;
 
 const PIX_R: u8 = 0x40;
 const PIX_G: u8 = 0x80;
@@ -415,6 +423,108 @@ fn checkCase(c: Case, bmp_path: []const u8) void {
     }
 }
 
+// Decode-scale policy: same ordered search as Task 10, but the wallpaper always
+// composes to the screen (FILL), so every candidate pays its compose
+// intermediate. Independent cases pin the chosen scale plus the two exhaustion
+// classes (too large vs scratch-only out of memory).
+fn checkJpegScale() void {
+    var c = wall.chooseJpegScale(3000, 2000, 1024, 768,
+        DECODE_MAX_PIXELS, FIT_SCRATCH_BYTES);
+    ck("jpeg_3000_half_1024", c.status == .ok and c.denom == 2);
+    ck("jpeg_3000_half_dims", c.w == 1500 and c.h == 1000);
+
+    c = wall.chooseJpegScale(3000, 2000, 1600, 1200,
+        DECODE_MAX_PIXELS, FIT_SCRATCH_BYTES);
+    ck("jpeg_3000_half_1600", c.status == .ok and c.denom == 2);
+
+    c = wall.chooseJpegScale(4000, 3000, 1024, 768,
+        DECODE_MAX_PIXELS, FIT_SCRATCH_BYTES);
+    ck("jpeg_4000_quarter_1024", c.status == .ok and c.denom == 4);
+    ck("jpeg_4000_quarter_dims", c.w == 1000 and c.h == 750);
+
+    c = wall.chooseJpegScale(4000, 3000, 1600, 1200,
+        DECODE_MAX_PIXELS, FIT_SCRATCH_BYTES);
+    ck("jpeg_4000_quarter_1600", c.status == .ok and c.denom == 4);
+
+    // 4000x2000 @1600x1200: 1/2 fits max_px (2,000,000) but its FILL compose
+    // intermediate is 2400x1000*4 = 9,600,000 B > 8 MB, so 1/4 is chosen.
+    c = wall.chooseJpegScale(4000, 2000, 1600, 1200,
+        DECODE_MAX_PIXELS, FIT_SCRATCH_BYTES);
+    ck("jpeg_2x1_scratch_quarter", c.status == .ok and c.denom == 4);
+
+    c = wall.chooseJpegScale(800, 600, 640, 480,
+        DECODE_MAX_PIXELS, FIT_SCRATCH_BYTES);
+    ck("jpeg_small_full", c.status == .ok and c.denom == 1);
+
+    // 12000x12000: 1/8 is 1500x1500 = 2,250,000 > 2,000,000, so no scale can
+    // decode at all -> too large, not out of memory.
+    c = wall.chooseJpegScale(12000, 12000, 1024, 768,
+        DECODE_MAX_PIXELS, FIT_SCRATCH_BYTES);
+    ck("jpeg_maxpx_too_large", c.status == .too_large);
+
+    // 100x12000: every scale fits max_px, but FILL compose scratch is >8 MB
+    // even at 1/8 (1600x1500*4 = 9,600,000 B) -> scratch-only out of memory.
+    c = wall.chooseJpegScale(100, 12000, 1600, 1200,
+        DECODE_MAX_PIXELS, FIT_SCRATCH_BYTES);
+    ck("jpeg_scratch_oom", c.status == .out_of_memory);
+}
+
+fn checkPngScale() void {
+    var p = wall.choosePngScale(1000, 800, 640, 480, DECODE_MAX_PIXELS);
+    ck("png_1000_640", p.status == .ok and p.downscale and
+        p.w == 640 and p.h == 480);
+
+    p = wall.choosePngScale(1000, 800, 1024, 768, DECODE_MAX_PIXELS);
+    ck("png_1000_1024", p.status == .ok and p.downscale and
+        p.w == 1000 and p.h == 768);
+
+    p = wall.choosePngScale(1000, 800, 1280, 1024, DECODE_MAX_PIXELS);
+    ck("png_1000_1280_full", p.status == .ok and !p.downscale and
+        p.w == 1000 and p.h == 800);
+
+    p = wall.choosePngScale(1601, 1250, 1600, 1200, DECODE_MAX_PIXELS);
+    ck("png_huge_1600", p.status == .ok and p.downscale and
+        p.w == 1600 and p.h == 1200);
+
+    p = wall.choosePngScale(4000, 3000, 1600, 1200, DECODE_MAX_PIXELS);
+    ck("png_4000_1600", p.status == .ok and p.downscale and
+        p.w == 1600 and p.h == 1200);
+}
+
+// A scaled decode result (smaller than the screen) still fills the screen
+// through wall.compose with the unchanged FILL calendar overlay.
+fn checkScaledCompose(c: Case, src_w: i32, src_h: i32,
+    bmp_path: []const u8) void {
+    const src = fillSrc(src_w, src_h);
+    const layout = wall.calendarLayout(c.w, c.date);
+    checkLayout(c, layout);
+
+    var out_arena = arena_mod.init(g_out[0..COMPOSE_BYTES]);
+    var scratch = arena_mod.init(g_scratch[0..FIT_SCRATCH_BYTES]);
+    const out = wall.compose(c.w, c.h, src, c.date, c.credit,
+        &out_arena, &scratch) catch |e| {
+        if (e == error.OutOfMemory) {
+            std.io.write("compose_test: scaled compose out of memory\n");
+        } else {
+            std.io.write("compose_test: scaled compose failed\n");
+        }
+        g_fail += 1;
+        return;
+    };
+
+    ck("scaled_out_w", out.w == c.w);
+    ck("scaled_out_h", out.h == c.h);
+    ck("scaled_out_stride", out.stride == @intCast(usize, c.w) * 4);
+    ck("scaled_out_bytes", out.pixels.len ==
+        @intCast(usize, c.w) * @intCast(usize, c.h) * 4);
+    checkTitle(out, c, layout);
+    checkHeader(out, c, layout);
+    checkDays(out, c, layout);
+    checkCredit(out, c, layout);
+    ck("scaled_scratch_cap", scratch.used <= FIT_SCRATCH_BYTES);
+    writeBmpCheck(bmp_path, out, c);
+}
+
 fn argAt(argv: [*][*]u8, i: usize) []const u8 {
     const p: [*]const u8 = @ptrCast([*]const u8, argv[i]);
     var n: usize = 0;
@@ -427,6 +537,10 @@ fn mainInner(bmp_path: []const u8) void {
     while (ci < CASES.len) : (ci += 1) {
         checkCase(CASES[ci], bmp_path);
     }
+    checkJpegScale();
+    checkPngScale();
+    checkScaledCompose(CASES[4], 1000, 750, bmp_path);
+    checkScaledCompose(CASES[2], 1500, 1000, bmp_path);
     f.remove(bmp_path) catch {};
 
     if (g_fail != 0) {
