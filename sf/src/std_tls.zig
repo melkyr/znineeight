@@ -1799,7 +1799,7 @@ fn isHelloRetryRequest(body: []const u8) bool {
 fn clientOffersGroup(sess: *const TlsSession, group: u16) bool {
     const offer_12 = sess.cfg.min_version <= TLS_VERSION_12;
     if (group == group_x25519) return true;
-    if (group == group_secp256r1) return offer_12 or sess.cfg.offer_pq;
+    if (group == group_secp256r1) return offer_12;
     if (group == group_x25519_mlkem768 or group == group_secp256r1_mlkem768) {
         return sess.cfg.offer_pq;
     }

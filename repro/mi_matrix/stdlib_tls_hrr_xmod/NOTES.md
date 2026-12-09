@@ -22,6 +22,10 @@ Coverage:
 - Second HRR aborts with `HandshakeFailed`.
 - A retry for x25519 (already in the first key_share) aborts with
   `HandshakeFailed`; an unknown group is `UnsupportedGroup`.
+- With `min_version = TLS 1.3` and `offer_pq = true` (`offer_12` false) the
+  ClientHello omits secp256r1 from `supported_groups`; an HRR naming it is
+  rejected with `UnsupportedGroup` and no ClientHello2 is emitted (the group
+  predicate mirrors the wire advertisement exactly).
 - The whole HRR + server flight is delivered one byte at a time in the SHA-384
   scenario (record reassembly / ClientHello fragmentation on the receive side).
 - `g_session` reports TLS 1.3, the negotiated suite, the retry group, and the

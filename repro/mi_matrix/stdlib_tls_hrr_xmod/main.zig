@@ -67,18 +67,22 @@ fn recordHandshake(record: []const u8) []const u8 {
 }
 
 fn startClient(kind: fx.SuiteKind, offer_aes256: bool) !void {
+    try startClientEx(kind, offer_aes256, tls.TLS_VERSION_12, false);
+}
+
+fn startClientEx(kind: fx.SuiteKind, offer_aes256: bool, min_version: u16, offer_pq: bool) !void {
     g_rng = rand.xoshiroInit(0x0123456789abcdef);
     var cfg = tls.TlsConfig{
         .hostname = fx.hostname[0..],
         .store = fx.trustStore(),
         .rng = &g_rng,
         .now_unix = fx.now_unix,
-        .min_version = tls.TLS_VERSION_12,
+        .min_version = min_version,
         .max_version = tls.TLS_VERSION_13,
         .alpn_h2 = false,
         .prefer_chacha20 = false,
         .offer_aes256 = offer_aes256,
-        .offer_pq = false,
+        .offer_pq = offer_pq,
     };
     tls.tlsInit(&g_session, &cfg);
     var out: [8192]u8 = undefined;
@@ -168,17 +172,23 @@ fn feedEstablished(raw: []const u8, chunk: usize) !void {
 fn feedExpectError(raw: []const u8, chunk: usize, want: tls.TlsError, what: []const u8) void {
     var out: [8192]u8 = undefined;
     var pos: usize = 0;
+    var sent = false;
     while (pos < raw.len) {
         var take: usize = chunk;
         if (take > raw.len - pos) take = raw.len - pos;
         const act = tls.tlsStep(&g_session, raw[pos .. pos + take], out[0..]) catch |e| {
+            ck(!sent, what);
             ck(e == want, what);
             return;
         };
-        _ = act;
+        switch (act) {
+            .send => |_| sent = true,
+            else => {},
+        }
         pos += take;
     }
     _ = tls.tlsStep(&g_session, "", out[0..]) catch |e| {
+        ck(!sent, what);
         ck(e == want, what);
         return;
     };
@@ -252,12 +262,23 @@ fn runIllegalGroup() !void {
 }
 
 
+fn runNotAdvertised() !void {
+    // offer_pq=true with min_version TLS 1.3 omits secp256r1 from
+    // supported_groups (offer_12 is false). An HRR naming it must be rejected
+    // and must not emit a ClientHello2 key_share for the unadvertised group.
+    try startClientEx(fx.SuiteKind.sha256, false, tls.TLS_VERSION_13, true);
+    buildHrr(fx.SuiteKind.sha256, group_secp256r1, "");
+    feedExpectError(g_hrr_rec[0..g_hrr_rec_len], 97, error.UnsupportedGroup, "retry group not advertised");
+}
+
+
 pub fn main() void {
     fx.initIdentity(0);
     runHrr(fx.SuiteKind.sha256, "task11b-cookie", 97) catch @panic("sha256 hrr");
     runHrr(fx.SuiteKind.sha384, "task11b-cookie", 1) catch @panic("sha384 hrr");
     runSecondHrrAbort() catch @panic("second hrr");
     runIllegalGroup() catch @panic("illegal group");
+    runNotAdvertised() catch @panic("not advertised");
     if (g_fail == 0) {
         std.io.write("tls hrr ok\n");
     } else {
