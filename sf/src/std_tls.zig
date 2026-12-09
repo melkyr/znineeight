@@ -445,6 +445,9 @@ const hs_key_update: u8 = 24;
 
 const group_secp256r1: u16 = 0x0017;
 const group_x25519: u16 = 0x001D;
+// RFC 10024 registered hybrid groups (handshake wiring lands in Task 11).
+const group_x25519_mlkem768: u16 = 0x11EC;
+const group_secp256r1_mlkem768: u16 = 0x11EB;
 
 const sig_ecdsa_sha256: u16 = 0x0403;
 const sig_ecdsa_sha384: u16 = 0x0503;

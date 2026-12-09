@@ -272,7 +272,31 @@ const MLKEM_KATS = [_]PqKat{
 };
 const MLDSA_KATS = [_]PqKat{EMPTY_KAT};
 const SLHDSA_KATS = [_]PqKat{EMPTY_KAT};
-const HYBRID_KATS = [_]PqKat{EMPTY_KAT};
+
+// RFC 10024 hybrid transcript vectors. No RFC 10024 transcript vectors are
+// published, so these are DERIVED locally: fixed ML-KEM-768 d||z and m plus
+// fixed X25519 (RFC 7748) / P-256 (seeded xoshiro) key pairs. `input` is
+// SHA3-256(client_share || server_share); `expected` is the 64-byte hybrid
+// shared secret in the RFC 10024 order. Stored as printable ASCII hex and
+// decoded into raw bytes by the runtime module initializer.
+const HYBRID_X25519_IN_HEX = "bec7c88efe70e4ae4fa2bddb48dd8d1e1f3f54530d4dce8f005e8e18f5b62f38";
+var HYBRID_X25519_IN: [32]u8 = undefined;
+const HYBRID_X25519_IN_INIT = hexDecode(HYBRID_X25519_IN_HEX[0..], HYBRID_X25519_IN[0..]);
+const HYBRID_X25519_EX_HEX = "b24631e2cfb0c2439a618864d3ad4076a7612858e562292d59b27d7eb99da3b04a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742";
+var HYBRID_X25519_EX: [64]u8 = undefined;
+const HYBRID_X25519_EX_INIT = hexDecode(HYBRID_X25519_EX_HEX[0..], HYBRID_X25519_EX[0..]);
+
+const HYBRID_P256_IN_HEX = "56279de3275dc32bb41910d1a07b810407bdaba6c8938aecffd0868a6a59d32d";
+var HYBRID_P256_IN: [32]u8 = undefined;
+const HYBRID_P256_IN_INIT = hexDecode(HYBRID_P256_IN_HEX[0..], HYBRID_P256_IN[0..]);
+const HYBRID_P256_EX_HEX = "31d4c7b720a4eb2edde8282d0b8f9e77360e68079016eee3295b9166886b61aeb24631e2cfb0c2439a618864d3ad4076a7612858e562292d59b27d7eb99da3b0";
+var HYBRID_P256_EX: [64]u8 = undefined;
+const HYBRID_P256_EX_INIT = hexDecode(HYBRID_P256_EX_HEX[0..], HYBRID_P256_EX[0..]);
+
+const HYBRID_KATS = [_]PqKat{
+    .{ .name = "x25519mlkem768-derived-transcript", .input = HYBRID_X25519_IN[0..], .expected = HYBRID_X25519_EX[0..] },
+    .{ .name = "secp256r1mlkem768-derived-transcript", .input = HYBRID_P256_IN[0..], .expected = HYBRID_P256_EX[0..] },
+};
 
 pub fn shakeKats() []const PqKat {
     return SHAKE_KATS[0..];
@@ -291,5 +315,5 @@ pub fn slhdsaKats() []const PqKat {
 }
 
 pub fn hybridKats() []const PqKat {
-    return HYBRID_KATS[0..0];
+    return HYBRID_KATS[0..];
 }
