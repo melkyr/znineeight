@@ -396,7 +396,9 @@ repro/mi_matrix/stdlib_tls13_auth_xmod
 repro/mi_matrix/stdlib_tls13_fallback_xmod
 repro/mi_matrix/stdlib_tls13_handshake_xmod
 repro/mi_matrix/stdlib_tls_alpn_xmod
+repro/mi_matrix/stdlib_tls_hrr_xmod
 repro/mi_matrix/stdlib_tls_io_xmod
+repro/mi_matrix/stdlib_tls_large_chain_xmod
 repro/mi_matrix/stdlib_tls_pq_fallback_xmod
 repro/mi_matrix/stdlib_tls_pq_handshake_xmod
 repro/mi_matrix/stdlib_tls_record_xmod
