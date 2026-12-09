@@ -98,7 +98,7 @@ full-size horizontal intermediate in scratch and writes the final image to the
 output arena, so boxH + boxV + output are never live together. v164 (now
 superseded) added the banded GDI px present with variable-size `gfxPxOpen`.
 The Win9x companion zip is `release/seed/zig1_seed_w9.zip` (md5
-`29c660410e78d8ce4e2137ef560b1f6b`).
+`a59e43f35747f2ad3633506b61d1562d`).
 
 **Phase 3.3 HTTP/2 surface.** `std_tls` gains ALPN (`alpn_h2`,
 `tlsAlpnSelected`) and the opt-in `prefer_chacha20` suite/group ordering;
