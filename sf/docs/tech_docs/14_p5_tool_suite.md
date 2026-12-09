@@ -1453,3 +1453,112 @@ The PNG fixtures and the `z98view`/`z98wall` callers pass the new scratch
 arena; the 2M/8MB boundary evidence in `stdlib_png_downscale_xmod` confirms the
 image arena holds only the output pixels. The PngSuite caveat from §9.13/§9.16
 stands (full-decode-only; `stdlib_png_downscale_xmod` is the scaled-path gate).
+
+### 9.18 P5-M4B Task 13 — full stdlib gate, PQ/TLS freeze, and seed v169 (2026-12-09)
+
+The P5-M4B post-quantum/TLS freeze closes at seed **v169**, rotated with
+`scripts/seed/archive_seed.sh` from packaging base HEAD `ad71915d`. Only the
+stdlib payload changed; the compiler source is unchanged, so the self-emission
+fixed point stays `1a42993a219f5f402bd906503ba814d5` and the `gen/` set is
+unchanged (48 `.c` + 49 `.h`, 13,146,829 bytes). The binding contract was
+updated **before** the gate to 103 files / 102 `std_*.zig` / 17 re-exports /
+by-path 85 = 73 public/core + 11 PAL + 1 data.
+
+| field | value |
+|---|---|
+| seed | `release/seed/zig1-seed.tgz` (v169) |
+| packaging base HEAD | `ad71915d` |
+| archive md5 | `0299e98c68d41ee0d9cb3f42e5cf2d8e` |
+| Win9x zip | `release/seed/zig1_seed_w9.zip` (md5 `06235b86850f5c978f59f1c57fc99503`) |
+| archive binary md5 | `1a42993a219f5f402bd906503ba814d5` (= fixed point) |
+| fixed point | `1a42993a219f5f402bd906503ba814d5` (unchanged) |
+| `lib/manifest.md5` | `b43890ee1bf59161cec3d8c04e410aac` (103 std files) |
+| std counts | 103 files / 102 `std_*.zig` / by-path 85 (73+11+1) |
+
+A fresh build from the committed v168 archive (`scripts/seed/build_from_seed.sh`)
+closed two-hop at `hop1 == hop2 == 1a42993a219f5f402bd906503ba814d5` with 103
+`lib/` files. The archived `lib/` is byte-identical to `sf/src/std*.zig` (all
+103 files `cmp`-equal) and the archive/zip/manifest md5s above are recorded in
+`release/seed/CHANGELOG.md`.
+
+**Six new modules.** `std_shake` (SHAKE128/256, SHA3-256/512, Keccak-f[1600]),
+`std_mlkem` (FIPS 203 ML-KEM-512/768/1024), `std_mldsa` (FIPS 204 verify for
+ML-DSA-44/65/87), `std_slhdsa` (FIPS 205 verify for all 12 SHA2/SHAKE
+128/192/256 s/f sets), `std_pq_hybrid` (RFC 10024 X25519MLKEM768 and
+SecP256r1MLKEM768 combiners), and the test-only `std_pq_test` KAT/downgrade/root
+registry.
+
+**KAT provenance.** NIST ACVP FIPS 203 (`std_mlkem`: 9 vectors), FIPS 204
+(`std_mldsa`: 6 external-pure `sigVer` vectors), and FIPS 205 (`std_slhdsa`: 12
+external-pure good vectors) subsets; SHAKE/SHA3 vectors generated with Python
+`hashlib` plus an independent Keccak-f[1600]; hybrid combiner vectors are
+locally derived RFC 10024 transcripts (RFC 10024 publishes no transcript test
+vectors, and the plan claims none).
+
+**Exact wire values.** PQ TLS hybrid groups `X25519MLKEM768 = 0x11EC` and
+`SecP256r1MLKEM768 = 0x11EB` (client shares 1216/1249 B, server shares
+1120/1153 B); ML-DSA signature schemes `0x0904`/`0x0905`/`0x0906`; SLH-DSA
+SHA2-128s/128f/192s/192f/256s/256f = `0x0911..0x0916` and SHAKE-128s/128f/
+192s/192f/256s/256f = `0x0917..0x091C`. PQ X.509 uses the 15 CSOR OIDs
+`2.16.840.1.101.3.4.3.17..31` (ML-DSA-44/65/87 then the 12 SLH-DSA sets), with
+no AlgorithmIdentifier parameters; the unregistered sibling
+`2.16.840.1.101.3.4.3.99` and SHA-1 remain unknown/`UnsupportedAlgorithm`.
+
+**Classical closure.** X25519/P-256/P-384, RSA PKCS#1 v1.5/PSS, TLS 1.2, and
+the TLS 1.3 classical fallback are unchanged; `offer_pq = false` and a
+classical server selection remain fail-closed. `TLS_HANDSHAKE_MAX` stays
+`65536`: a certificate handshake message exactly at 64 KiB is accepted and a
+larger SLH-DSA chain (70,013-byte message) is explicitly `RecordTooLarge`
+(`stdlib_tls_large_chain_xmod`).
+
+Gates (all on the v168-built `/tmp/p5m4b_work/zig1_5_clean`):
+
+- **Full stdlib gate:** `verify_stdlib.sh` = `run_fixtures` **427 PASS / 0 FAIL
+  over 427 dirs** (409 baseline + the 18 new M4B dirs), crosscheck **10/10**,
+  then `BINDING GATE OK (103 std files; 85 by-path = 73 public/core + 11 PAL +
+  1 data)`, ending in **`STDLIB GATE OK`**.
+- **KAT accessors non-empty:** SHAKE 16, ML-KEM 9, ML-DSA 6, SLH-DSA 12, hybrid
+  2 vectors; the registry fixture returns `pq registry ok`.
+- **Default `-fsafe`:** `run_crypto_safe.sh` **40/40 PASS** and
+  `run_ecc_safe.sh` **40/40 PASS** over the crypto/KEM/signature/TLS/X.509
+  fixtures, all `rc=0`, **0 traps/panics**.
+- **Crosscheck:** **10 PASS / 0 FAIL over 10 modules**.
+- **Emit gate:** `check_emit_support.sh` **9/9** support files byte-identical
+  (6 core + 3 conditional preludes). The known pre-existing
+  `examples/z98/z9git/httpgit.zig` emit failure is outside this gate and did not
+  appear; it remains a pre-existing base blocker, not fixed here.
+
+**Performance/memory (default `-fsafe`, gcc `-O0`, 32-bit).** Emitted-binary
+section sizes (`text`/`data`/`bss`): `stdlib_mlkem_kat_xmod`
+1,023,862/596/421,684 B, `stdlib_mldsa_kat_xmod` 992,862/596/421,684 B,
+`stdlib_slhdsa_kat_xmod` 1,497,386/2,048/421,684 B,
+`stdlib_tls_pq_handshake_xmod` 1,505,906/1,088/292,404 B,
+`stdlib_tls_large_chain_xmod` 1,513,766/1,088/1,038,676 B. Primitive stack
+frames are small: Keccak-f[1600] 2,432 B, ML-KEM/ML-DSA `ntt`/`invNtt` 320-416
+B, `sampleNtt` 2,160 B (all <=4 KiB); ML-KEM decapsulation
+(`mlkemDecapsInternal`) is 11,680 B (<=16 KiB). The generic `-O0` lowerings
+keep MAX-bounded working arrays in one C frame: ML-KEM keygen/encaps
+17,280/19,120 B and ML-DSA `verifyWithContext` 52,512 B. Those are reported as
+a memory-budget concern for operator review; the algorithmic working sets are
+bounded and caller output buffers are not stack copies. Timings (unoptimized
+`-O0`, no hardware claim): SHAKE KAT 0.07 s, ML-KEM KAT 75.58 s (includes 1,000
+round-trips), ML-DSA KAT 2.26 s, SLH-DSA KAT 65.47 s, large-chain fixture
+10.98 s; peak RSS 2.0-3.4 MiB. **Hardware performance remains PENDING.**
+
+**Constant-time audit (Task 0 checklist, re-checked on the frozen source).**
+- **ML-KEM decaps/FO (A1-A8): PASS.** `mlkemDecapsInternal` branches only on
+  public lengths/parameters; secret bytes are read sequentially; the
+  re-encryption compare is a full-length XOR/OR with no early exit and the
+  implicit-rejection select is a mask/select (no secret branch); malformed
+  ciphertext takes the full path; Keccak/NTT loops are fixed-bound; no secret
+  logging.
+- **ML-DSA verify (B1-B6): PASS.** Public-only inputs; pk/sig lengths checked
+  before parse; `hintBitUnpack` validates count/order/bounds before indexing;
+  fixed loops; 64-bit products only at the modulus boundary; wrong
+  message/key/signature/length reject with `error.BadSignature` and no panic.
+- **Keccak/SHAKE (C1-C6): PASS.** `keccakF1600` always runs 24 rounds; state is
+  `[50]u32`; lane rotates use the masked-shift idiom; XOF padding/domain are
+  fixed by algorithm/output length; no secret logging.
+
+The independent plan review and operator approval are still required; no merge
+until then.

@@ -61,44 +61,31 @@ const std_crypto = @import("std_crypto.zig"); // equivalent, explicit
 
 ## Shipped seed
 
-The committed seed is **v168** (`release/seed/zig1-seed.tgz`, archive md5
-`3c23fe3a3806f400c7c7712b3de346ca`), with **97** std files (`std.zig` +
-96 `std_*.zig`; by-path **79** = 67 public/core + 11 private `*_pal`
+The committed seed is **v169** (`release/seed/zig1-seed.tgz`, archive md5
+`0299e98c68d41ee0d9cb3f42e5cf2d8e`), with **103** std files (`std.zig` +
+102 `std_*.zig`; by-path **85** = 73 public/core + 11 private `*_pal`
 companions + 1 internal `std_rootca_data` data module) and `lib/manifest.md5`
-md5 `b7831914677b41cd4bdfc78f8e1c97c9`. v168 is the P5-M4A seed: it carries
-the v167 P5-M4A refinements — `std_jpeg` scaled decode (`JpegScale` =
-full/half/quarter/eighth), `std_png` row-streaming `decodeScaled` downscale,
-`std_resident` menu/launch modes plus a non-blocking QR window and
-caller-buffer DIB renderer, `std_os` spawn/wait bindings, and `std_net` LAN
-address selection (`localAddresses`, `lanCandidates`, `selectLanAddress`,
-`lanAddress`; `std_shell` stays clean) — plus the Task 6b `std_png`
-scratch-arena API (`decode`/`decodeScaled` take an explicit scratch arena for
-`RowSink`/`ScaledSink`/`vsum`; the image arena holds only the output image).
-v167 (now superseded) was the initial P5-M4A refinements rotation. The
-compiler is unchanged, so the
-fixed point is still `1a42993a219f5f402bd906503ba814d5`, and the std set stays
-at 97 files. The five new pinned Linux fixtures (`stdlib_jpeg_scale_xmod`,
-`stdlib_png_downscale_xmod`, `stdlib_resident_launch_xmod`,
-`stdlib_qr_dib_xmod`, `stdlib_shell_lan_xmod`) take the full gate to
-**409 dirs / 0 failures**, crosscheck **10/10**, and emit **9/9**. The PngSuite
-host baseline remains **full-decode-only** (it calls `std_png.decode` and does
-not exercise `decodeScaled`); `stdlib_png_downscale_xmod` is the scaled-path
-gate. v166 (now superseded) was the D33 decoder-cap workaround: the five
-BMP/PNG/GIF/TGA/PNM decoders rename their `max_pixels` parameter to `max_px`
-so a passed 2M app cap is honored instead of the imported 4M library constant
-(the Z98 `@intCast` name-resolution collision is recorded as D33 in
-`examples/compiler_defects.md`); the fixed point stayed `1a42993a…` at 97
-files (the v162 freeze had added `std_json`, `std_image`, `std_zip`,
-`std_png`, `std_pngenc`, `std_jpeg`, `std_gif`, `std_tga`, `std_pnm`). v165
-(now superseded) was the bounded JPEG/fit lifetime rotation:
-`std_jpeg.decode` takes a caller-owned scratch arena for component planes/MCU
-buffers and writes the final RGBA8 (EXIF orientation applied during the final
-write) to the output arena, and `std_image.fitCrop` keeps at most one
-full-size horizontal intermediate in scratch and writes the final image to the
-output arena, so boxH + boxV + output are never live together. v164 (now
-superseded) added the banded GDI px present with variable-size `gfxPxOpen`.
-The Win9x companion zip is `release/seed/zig1_seed_w9.zip` (md5
-`a59e43f35747f2ad3633506b61d1562d`).
+md5 `b43890ee1bf59161cec3d8c04e410aac`. v169 is the P5-M4B PQ/TLS seed: the
+compiler is unchanged, so the fixed point is still
+`1a42993a219f5f402bd906503ba814d5`, and the std set grows by the six modules
+`std_shake` (SHAKE/SHA3/Keccak-f[1600]), `std_mlkem` (ML-KEM FIPS 203),
+`std_mldsa` (ML-DSA FIPS 204 verify), `std_slhdsa` (SLH-DSA FIPS 205 verify),
+`std_pq_hybrid` (RFC 10024 hybrid combiners), and `std_pq_test` (test-only
+KAT/root registry). PQ TLS offers hybrid groups `0x11EC`/`0x11EB`, ML-DSA
+`0x0904..0x0906`, and SLH-DSA-SHA2/SHAKE `0x0911..0x091C`; PQ X.509
+classifies the 15 CSOR OIDs `2.16.840.1.101.3.4.3.17..31` with no
+AlgorithmIdentifier parameters. The classical X25519/P-256/P-384/RSA-PSS and
+TLS 1.2/1.3 paths are unchanged and fail-closed; a handshake chain over
+64 KiB (`TLS_HANDSHAKE_MAX = 65536`) is an explicit `RecordTooLarge`. KAT
+provenance: NIST ACVP FIPS 203/204/205 subsets, Python `hashlib` plus an
+independent Keccak for SHAKE, and locally derived RFC 10024 transcripts for
+the hybrid combiner. The 18 new pinned P5-M4B fixtures take the full gate to
+**427 dirs / 0 failures**, crosscheck **10/10**, and emit **9/9**. Hardware
+performance is **PENDING** (no hardware claim). v168 (now superseded) was the
+P5-M4A PNG-scratch rotation; v167/v166/v165/v164 were the P5-M4A refinements
+and JPEG/PNG lifetime rotations. The Win9x companion zip is
+`release/seed/zig1_seed_w9.zip` (md5
+`06235b86850f5c978f59f1c57fc99503`).
 
 **Phase 3.3 HTTP/2 surface.** `std_tls` gains ALPN (`alpn_h2`,
 `tlsAlpnSelected`) and the opt-in `prefer_chacha20` suite/group ordering;
@@ -244,6 +231,12 @@ apply to its modules.
 | RSA PKCS#1 v1.5 / PSS signature verify | `std_crypto` | [crypto.md](sf/docs/std_lib/crypto.md) |
 | ChaCha20, Poly1305, ChaCha20-Poly1305 AEAD | `std_cipher` | [cipher.md](sf/docs/std_lib/cipher.md) |
 | AES-128 block and AES-128-GCM AEAD | `std_cipher` | [cipher.md](sf/docs/std_lib/cipher.md) |
+| SHAKE128/256, SHA3-256/512, raw Keccak-f[1600] | `std_shake` | [crypto.md](sf/docs/std_lib/crypto.md) |
+| ML-KEM-512/768/1024 keygen, encaps, decaps (FIPS 203) | `std_mlkem` | [crypto.md](sf/docs/std_lib/crypto.md) |
+| ML-DSA-44/65/87 signature verify (FIPS 204) | `std_mldsa` | [crypto.md](sf/docs/std_lib/crypto.md) |
+| SLH-DSA SHA2/SHAKE 128/192/256 s/f verify (FIPS 205) | `std_slhdsa` | [crypto.md](sf/docs/std_lib/crypto.md) |
+| RFC 10024 X25519/P-256 + ML-KEM hybrid combiners | `std_pq_hybrid` | [crypto.md](sf/docs/std_lib/crypto.md) |
+| PQ KAT/downgrade/root registry (test-only) | `std_pq_test` | [crypto.md](sf/docs/std_lib/crypto.md) |
 | X25519 key agreement | `std_ecc` | [ecc.md](sf/docs/std_lib/ecc.md) |
 | P-256 keygen / ECDH / ECDSA verify; P-384 ECDSA verify | `std_ecc` | [ecc.md](sf/docs/std_lib/ecc.md) |
 | DER TLV read/scan (streaming, no allocation) | `std_asn1` | [asn1.md](sf/docs/std_lib/asn1.md) |
@@ -337,6 +330,11 @@ entry for each public function. Read the one for the job at hand:
 - [crypto.md](sf/docs/std_lib/crypto.md) — `std_crypto`: SHA-1/256/384/512,
   MD5, CRC-32, HMAC-SHA256, HKDF, BLAKE2s/HMAC-BLAKE2s, RC4, modexp, and RSA
   PKCS#1 v1.5 / PSS verify.
+- [crypto.md](sf/docs/std_lib/crypto.md) — post-quantum: `std_shake`
+  (SHAKE/SHA3/Keccak), `std_mlkem` (FIPS 203), `std_mldsa` (FIPS 204 verify),
+  `std_slhdsa` (FIPS 205 verify), `std_pq_hybrid` (RFC 10024), and the
+  test-only `std_pq_test` KAT/root registry. No dedicated PQ domain doc yet;
+  the API source of truth is each `sf/src/std_*.zig`.
 - [cipher.md](sf/docs/std_lib/cipher.md) — `std_cipher`: ChaCha20, Poly1305,
   ChaCha20-Poly1305 AEAD, AES-128, and AES-128-GCM (const T-tables, GHASH).
 - [ecc.md](sf/docs/std_lib/ecc.md) — `std_ecc`: X25519, P-256
