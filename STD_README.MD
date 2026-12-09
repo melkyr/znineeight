@@ -61,17 +61,21 @@ const std_crypto = @import("std_crypto.zig"); // equivalent, explicit
 
 ## Shipped seed
 
-The committed seed is **v167** (`release/seed/zig1-seed.tgz`, archive md5
-`4e6fb6cae4181f88333b2a4e3fefa5e4`), with **97** std files (`std.zig` +
+The committed seed is **v168** (`release/seed/zig1-seed.tgz`, archive md5
+`3c23fe3a3806f400c7c7712b3de346ca`), with **97** std files (`std.zig` +
 96 `std_*.zig`; by-path **79** = 67 public/core + 11 private `*_pal`
 companions + 1 internal `std_rootca_data` data module) and `lib/manifest.md5`
-md5 `9dc24e80799b0279a5deea5dc0e3d68e`. v167 is the P5-M4A refinements
-rotation: `std_jpeg` adds scaled decode (`JpegScale` = full/half/quarter/
-eighth), `std_png` adds row-streaming `decodeScaled` downscale, `std_resident`
-adds menu/launch modes plus a non-blocking QR window and caller-buffer DIB
-renderer, `std_os` gains spawn/wait bindings, and `std_net` owns the LAN
+md5 `b7831914677b41cd4bdfc78f8e1c97c9`. v168 is the P5-M4A seed: it carries
+the v167 P5-M4A refinements — `std_jpeg` scaled decode (`JpegScale` =
+full/half/quarter/eighth), `std_png` row-streaming `decodeScaled` downscale,
+`std_resident` menu/launch modes plus a non-blocking QR window and
+caller-buffer DIB renderer, `std_os` spawn/wait bindings, and `std_net` LAN
 address selection (`localAddresses`, `lanCandidates`, `selectLanAddress`,
-`lanAddress`; `std_shell` stays clean). The compiler is unchanged, so the
+`lanAddress`; `std_shell` stays clean) — plus the Task 6b `std_png`
+scratch-arena API (`decode`/`decodeScaled` take an explicit scratch arena for
+`RowSink`/`ScaledSink`/`vsum`; the image arena holds only the output image).
+v167 (now superseded) was the initial P5-M4A refinements rotation. The
+compiler is unchanged, so the
 fixed point is still `1a42993a219f5f402bd906503ba814d5`, and the std set stays
 at 97 files. The five new pinned Linux fixtures (`stdlib_jpeg_scale_xmod`,
 `stdlib_png_downscale_xmod`, `stdlib_resident_launch_xmod`,

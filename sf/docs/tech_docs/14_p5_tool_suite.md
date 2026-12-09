@@ -1408,3 +1408,48 @@ in `stdlib_pathfind_plus_xmod`), recorded as **D37** in
 local/parameter (`lan_out`, `lan_all`, `lan_n`, `lan_count`, `lan_i`,
 `lan_j`, `lan_dup`) at commit `952e865e`; the fixture now emits `rc 0`.
 Those D37 docs/fix commits are separate from the Task 6 freeze commit.
+
+### 9.17 P5-M4A Task 6c — PNG scratch API and seed v168 (2026-12-09)
+
+Task 6b moved the PNG row buffers to a caller scratch arena
+(`std_png.decode`/`decodeScaled` now take `(src, arena, scratch, ...)`;
+`RowSink`, `ScaledSink`, and `vsum` live in `scratch`, and `arena` holds only
+the output image). Task 6c rotates the seed for that operator-approved API
+change. Per plan amendment Ruling 1A, **v168 is the M4A seed**; the compiler
+source is unchanged, so the self-emission fixed point is unmodified.
+
+| field | value |
+|---|---|
+| seed | `release/seed/zig1-seed.tgz` (v168) |
+| packaging base HEAD | `45e7c55e` (Task 6b `feat(std): move PNG row buffers to scratch`) |
+| archive md5 | `3c23fe3a3806f400c7c7712b3de346ca` |
+| Win9x zip | `release/seed/zig1_seed_w9.zip` (md5 `a59e43f35747f2ad3633506b61d1562d`) |
+| archive binary md5 | `1a42993a219f5f402bd906503ba814d5` (= fixed point) |
+| fixed point | `1a42993a219f5f402bd906503ba814d5` (unchanged) |
+| `gen/` | 48 `.c` + 49 `.h`, 13,146,829 bytes |
+| `lib/manifest.md5` | `b7831914677b41cd4bdfc78f8e1c97c9` (97 std files) |
+| std counts | 97 files / 96 `std_*.zig` / by-path 79 (67+11+1) |
+
+A fresh compiler built from the committed v167 archive
+(`scripts/seed/build_from_seed.sh`) closed two-hop at
+`hop1 == hop2 == 1a42993a219f5f402bd906503ba814d5` with 97 `lib/` files; the
+self-emission dump had the same module `gen/` set as v167. The archived `lib/`
+is byte-identical to `sf/src/std*.zig` (all 97 files `cmp`-equal) and the
+archive/zip/manifest md5s above are recorded in `release/seed/CHANGELOG.md`.
+
+Gates (all on `scripts/seed/build_from_seed.sh`-built `/tmp/p5m4a_work/zig1_5_clean`
+with `sf/src/std*.zig` copied to its `lib/`):
+
+- **Full stdlib gate:** `run_fixtures.sh` = **409 PASS / 0 FAIL over 409
+  dirs**.
+- **Crosscheck:** **10/10** modules.
+- **Binding gate:** `BINDING GATE OK (97 std files; 79 by-path = 67
+  public/core + 11 PAL + 1 data)` (97/96/17/79/67/11/1 unchanged; no edit
+  required).
+- **Emit gate:** `check_emit_support.sh` = **9/9** support files
+  byte-identical (6 core + 3 conditional preludes).
+
+The PNG fixtures and the `z98view`/`z98wall` callers pass the new scratch
+arena; the 2M/8MB boundary evidence in `stdlib_png_downscale_xmod` confirms the
+image arena holds only the output pixels. The PngSuite caveat from §9.13/§9.16
+stands (full-decode-only; `stdlib_png_downscale_xmod` is the scaled-path gate).
