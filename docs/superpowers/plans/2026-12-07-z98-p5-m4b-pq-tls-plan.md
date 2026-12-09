@@ -32,6 +32,7 @@
 - KAT vectors: commit only small, deterministic vectors required by fixtures; record source URL, version, and checksum in the tech doc. Do not commit the full ACVP corpus. Deterministic ML-KEM KAT entry points must expose `d,z,m` injection.
 - The `std_pq_test` module is required: it owns the committed KAT/downgrade/hybrid test helpers. Do not substitute private fixtures without an explicit operator waiver.
 - No app work except the post-seed `z98tls --probe` capability proof. Mechanical `TlsConfig` initializer updates in existing examples/fixtures are allowed and required. No new Win9x DLL without an approved owner.
+- Every public crypto entry point validates its parameter set before indexing or writing; TLS accepts only offered suites/groups. Task 11C/11D extend existing fixtures only; expected_dirs remains 427.
 - No destructive git; no push; local merge only after review and operator approval; hardware remains PENDING.
 
 ## Review Focus
@@ -375,6 +376,52 @@
 - [ ] **Step 4: Implement HRR and bounds.** Add magic-random detection, `message_hash` transcript replacement, state reset, cookie echo, second-HRR abort, and explicit over-size rejection.
 - [ ] **Step 5: Run GREEN.** Run both fixtures plus all existing TLS fixtures.
 - [ ] **Step 6: Commit.** `git add sf/src/std_tls.zig repro/mi_matrix/stdlib_tls_hrr_xmod repro/mi_matrix/stdlib_tls_large_chain_xmod scripts/stdlib/expected_dirs.txt`; `git commit -m "feat(std): add TLS HRR and bounds"`.
+
+---
+
+### Task 11C: Public crypto parameter validation
+
+**Files:**
+- Modify: `sf/src/std_mlkem.zig`, `sf/src/std_mldsa.zig`, `sf/src/std_slhdsa.zig`
+- Modify: `repro/mi_matrix/stdlib_mlkem_core_xmod/main.zig`, `expected.txt`
+- Modify: `repro/mi_matrix/stdlib_mldsa_kat_xmod/main.zig`, `expected.txt`
+- Modify: `repro/mi_matrix/stdlib_slhdsa_kat_xmod/main.zig`, `expected.txt`
+- Do not modify `scripts/stdlib/expected_dirs.txt`; extend existing fixtures only.
+
+**Interfaces:**
+- Produces: exact known-set validation at every public entry point. No public entry may index or write from an unvalidated parameter struct.
+- `std_mlkem`: add `fn isKnownMlKemParams(p: MlKemParams) bool` (exact match against `mlkem512`/`mlkem768`/`mlkem1024`); change `mlkemKeygenInternal` to return `!void` and reject invalid params with `error.Corrupt`; `mlkemKeygen`, `mlkemEncaps`, and `mlkemDecaps` validate before any work. Update all in-tree call sites, including Task 3 KATs.
+- `std_mldsa`: add `fn isKnownMlDsaParams(p: MlDsaParams) bool` (exact match against `mldsa44`/`mldsa65`/`mldsa87`); both verify entry points reject invalid params with `VerifyError.BadSignature` before any slicing.
+- `std_slhdsa`: add `fn isKnownSlhParams(p: SlhParams) bool` (exact match against all 12 FIPS 205 parameter constants); both verify entry points reject invalid params with `VerifyError.BadSignature` before any slicing.
+
+- [ ] **Step 1: Extend the three existing fixtures with invalid-parameter cases before implementation.** Add a case that builds a deliberately inconsistent parameter struct (for ML-KEM: `k=5`, `eta1=99`, and a byte-length mismatch; for ML-DSA: `pk_bytes=1` with `k=8` and a `sig_bytes` mismatch; for SLH-DSA: `pk_bytes<n`, `h<hm`, and a `len` mismatch) and asserts the public entry rejects it without trap/panic.
+- [ ] **Step 2: Run RED.** Run the three existing fixtures and confirm the new invalid-parameter cases fail or trap before the guards exist.
+- [ ] **Step 3: Implement the known-set guards and move all length/identity checks before the first slice or write.**
+- [ ] **Step 4: Run GREEN.** Run the three existing fixtures plus the ML-KEM/ML-DSA/SLH-DSA KATs and safe harnesses; no traps or panics.
+- [ ] **Step 5: Commit.** `git add sf/src/std_mlkem.zig sf/src/std_mldsa.zig sf/src/std_slhdsa.zig repro/mi_matrix/stdlib_mlkem_core_xmod repro/mi_matrix/stdlib_mldsa_kat_xmod repro/mi_matrix/stdlib_slhdsa_kat_xmod`; `git commit -m "fix(std): validate crypto parameter sets"`.
+
+---
+
+### Task 11D: TLS offer and selected-value validation
+
+**Files:**
+- Modify: `sf/src/std_tls.zig`
+- Modify: `repro/mi_matrix/stdlib_tls_hrr_xmod/main.zig`, `expected.txt`
+- Modify: `repro/mi_matrix/stdlib_tls_pq_handshake_xmod/main.zig`, `expected.txt`
+- Modify: `repro/mi_matrix/stdlib_tls13_aes256_xmod/main.zig`, `expected.txt`
+- Do not modify `scripts/stdlib/expected_dirs.txt`; extend existing fixtures only.
+
+**Interfaces:**
+- Produces: server selections must be values the client actually advertised. Add `fn clientOffersSuite(sess: *const TlsSession, suite_id: u16) bool` and use it in ServerHello and HRR handling; an unoffered suite fails closed (`UnsupportedSuite`).
+- Make `clientOffersGroup` exactly mirror the groups written by `buildClientHello13`/`buildClientHello12`; secp256r1 is offered only when `offer_12`, not merely when `offer_pq`.
+- HRR must reject a selected group or cipher suite not offered, require the retry cipher suite to be TLS 1.3 and offered, and require the subsequent ServerHello to use the same suite. Reject unexpected or duplicate HRR extensions.
+- Existing classical TLS fixtures remain byte-identical when `offer_aes256=false` and `offer_pq=false`.
+
+- [ ] **Step 1: Extend the three existing TLS fixtures with the failing cases before implementation:** `min_version=TLS1.3, offer_pq=true` HRR selecting secp256r1; `offer_aes256=false` server selecting `0x1302`; HRR with an unexpected extension; HRR/ServerHello suite mismatch.
+- [ ] **Step 2: Run RED.** Run the three fixtures and confirm the new cases are wrongly accepted or fail for the wrong reason before the guards exist.
+- [ ] **Step 3: Implement offer tracking and selection validation.** Match the wire advertisement exactly; check selected suite/group before using it; keep the existing classical bytes.
+- [ ] **Step 4: Run GREEN.** Run the three fixtures plus all existing TLS fixtures and the safe harnesses; assert classical byte identity.
+- [ ] **Step 5: Commit.** `git add sf/src/std_tls.zig repro/mi_matrix/stdlib_tls_hrr_xmod repro/mi_matrix/stdlib_tls_pq_handshake_xmod repro/mi_matrix/stdlib_tls13_aes256_xmod`; `git commit -m "fix(std): validate TLS offer selection"`.
 
 ---
 
