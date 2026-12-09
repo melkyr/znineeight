@@ -19,6 +19,9 @@ const http = @import("std_http.zig");
 const cache = @import("../cache.zig");
 const fetch = @import("../fetch.zig");
 
+extern "c" fn mkdir(path: [*]const u8, mode: u32) i32;
+extern "c" fn rmdir(path: [*]const u8) i32;
+
 const ARENA_BYTES: usize = 8 * 1024 * 1024;
 const RESP_BYTES: usize = 512 * 1024;
 const DL_BYTES: usize = 16 * 1024;
@@ -255,6 +258,24 @@ fn fileExists(dir: []const u8, name: []const u8) bool {
     var pb: [cache.MAX_PATH]u8 = undefined;
     const p = slotPathOf(dir, name, pb[0..]) orelse return false;
     return file_mod.exists(p);
+}
+
+fn makeDir(path: []const u8) bool {
+    var buf: [cache.MAX_PATH + 1]u8 = undefined;
+    if (path.len >= buf.len) return false;
+    var i: usize = 0;
+    while (i < path.len) : (i += 1) buf[i] = path[i];
+    buf[path.len] = 0;
+    return mkdir(@ptrCast([*]const u8, &buf[0]), 493) == 0;
+}
+
+fn removeDir(path: []const u8) bool {
+    var buf: [cache.MAX_PATH + 1]u8 = undefined;
+    if (path.len >= buf.len) return false;
+    var i: usize = 0;
+    while (i < path.len) : (i += 1) buf[i] = path[i];
+    buf[path.len] = 0;
+    return rmdir(@ptrCast([*]const u8, &buf[0])) == 0;
 }
 
 fn testConfig() void {
@@ -797,6 +818,34 @@ fn testFetchEviction(ar: *arena_mod.Arena, dir: []const u8) void {
     ck("same_ext_seed_a", writeSlot(dir, "IMG000.PNG", "OLDPNG"));
     ck("same_ext_seed_b", writeSlot(dir, "IMG001.PNG", "KEEPPNG"));
 
+    var tp_buf: [cache.MAX_PATH]u8 = undefined;
+    const tp_path = cache.join(dir, "MANIFEST.tp", tp_buf[0..]) orelse tp_buf[0..0];
+    _ = removeDir(tp_path);
+    file_mod.remove(tp_path) catch {};
+    ck("same_ext_fail_mkdir", makeDir(tp_path));
+
+    arena_mod.reset(ar);
+    resetMock();
+    addResponse(makeRespFull(200, "{\"images\":[{\"id\":\"same-fail\",\"url\":\"https://x/fail.png\",\"title\":\"Fail\",\"credit\":\"C3\",\"width\":320,\"height\":240,\"bytes\":7,\"mime\":\"image/png\"}]}", "", "application/json", -1));
+    addResponse(makeImageResp("FAILNEW", "image/png"));
+    var fst: fetch.FetchState = undefined;
+    fetch.initState(&fst);
+    list = newList(ar);
+    const fo = fetch.fetchOnce(ar, &g_factory, &cfg, dir, &fst, now, g_dl_buf[0..], &list);
+    ck("same_ext_fail_err", fo.status == fetch.FetchStatus.err and fst.backoff.failures == 1);
+    var fml: cache.Manifest = undefined;
+    const fl = cache.loadManifest(dir, 2, &fml);
+    ck("same_ext_fail_manifest_intact", fl and cache.findId(&fml, "same-a") != null and
+        cache.slotFetched(&fml, 0) == 1 and cache.findId(&fml, "same-b") != null and
+        cache.slotFetched(&fml, 1) == 2);
+    ck("same_ext_fail_new_absent", fl and cache.findId(&fml, "same-fail") == null);
+    ck("same_ext_fail_target_old_intact", fileEq(dir, "IMG000.PNG", "OLDPNG"));
+    ck("same_ext_fail_keep_intact", fileEq(dir, "IMG001.PNG", "KEEPPNG"));
+    ck("same_ext_fail_no_backup", !fileExists(dir, "IMG000.BAK") and
+        !fileExists(dir, "IMG001.BAK"));
+    _ = removeDir(tp_path);
+    file_mod.remove(tp_path) catch {};
+
     arena_mod.reset(ar);
     resetMock();
     addResponse(makeRespFull(200, "{\"images\":[{\"id\":\"same-c\",\"url\":\"https://x/same.png\",\"title\":\"Same\",\"credit\":\"C3\",\"width\":320,\"height\":240,\"bytes\":6,\"mime\":\"image/png\"}]}", "", "application/json", -1));
@@ -830,23 +879,6 @@ fn testFetchEviction(ar: *arena_mod.Arena, dir: []const u8) void {
     ck("same_ext_new_data", fileEq(dir, "IMG000.PNG", "NEWPNG"));
     ck("same_ext_no_backup", !fileExists(dir, "IMG000.BAK"));
     ck("same_ext_keep_intact", fileEq(dir, "IMG001.PNG", "KEEPPNG"));
-
-    arena_mod.reset(ar);
-    resetMock();
-    addResponse(makeRespFull(200, "{\"images\":[{\"id\":\"same-d\",\"url\":\"https://x/drop.png\",\"width\":320,\"height\":240,\"bytes\":6,\"mime\":\"image/png\"}]}", "", "application/json", -1));
-    addResponse(makeRespFull(500, "NOPE", "", "image/png", -1));
-    var dst: fetch.FetchState = undefined;
-    fetch.initState(&dst);
-    list = newList(ar);
-    const do = fetch.fetchOnce(ar, &g_factory, &cfg, dir, &dst, now, g_dl_buf[0..], &list);
-    ck("same_ext_fail_err", do.status == fetch.FetchStatus.err and dst.backoff.failures == 1);
-    var dml: cache.Manifest = undefined;
-    const dl = cache.loadManifest(dir, 2, &dml);
-    ck("same_ext_fail_manifest_intact", dl and cache.findId(&dml, "same-b") != null and
-        cache.slotFetched(&dml, 1) == 2);
-    ck("same_ext_fail_new_absent", dl and cache.findId(&dml, "same-d") == null);
-    ck("same_ext_fail_old_intact", fileEq(dir, "IMG001.PNG", "KEEPPNG"));
-    ck("same_ext_fail_no_backup", !fileExists(dir, "IMG001.BAK"));
 }
 
 fn testWikimediaFetch(ar: *arena_mod.Arena, dir: []const u8) void {
