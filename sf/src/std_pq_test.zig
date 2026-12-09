@@ -468,3 +468,22 @@ pub fn slhdsaKats() []const PqKat {
 pub fn hybridKats() []const PqKat {
     return HYBRID_KATS[0..];
 }
+
+// PQ test root trust-store bundle (M4B Task 12). This is a TEST-ONLY
+// `Z98CA100` bundle with one SLH-DSA-SHA2-128f anchor; it is not a production
+// PQ root and makes no production-root claim. The pinned bytes were generated
+// once from the fixture-local test identity (fixed seeds) and are stored as
+// hex then decoded into a raw `[N]u8` global, matching the KAT convention.
+// `std_rootca.pqTestBundle()`/`pqTestAnchorCount()` forward to these
+// accessors; the classical bundle and `anchorCount()` are unchanged.
+const PQ_TEST_ROOT_BUNDLE_HEX = "5a39384341313030010000006a0000001c0032008000926580d8db70301a3118301606035504030c0f5051205465737420526f6f742043413030300b0609608648016503040315032100404142434445464748494a4b4c4d4e4fdbb442dd030135b04568764525ff566f";
+var PQ_TEST_ROOT_BUNDLE: [106]u8 = undefined;
+const PQ_TEST_ROOT_BUNDLE_INIT = hexDecode(PQ_TEST_ROOT_BUNDLE_HEX[0..], PQ_TEST_ROOT_BUNDLE[0..]);
+
+pub fn pqTestBundle() []const u8 {
+    return PQ_TEST_ROOT_BUNDLE[0..];
+}
+
+pub fn pqTestAnchorCount() u32 {
+    return 1;
+}

@@ -15,6 +15,7 @@
 const x509 = @import("std_x509.zig");
 const arena_mod = @import("std_arena.zig");
 const data = @import("std_rootca_data.zig");
+const pq_test = @import("std_pq_test.zig");
 
 pub const RootCaError = error{ Corrupt, OutOfMemory };
 
@@ -24,6 +25,17 @@ pub fn bundle() []const u8 {
 
 pub fn anchorCount() u32 {
     return 118;
+}
+
+// Test-only PQ trust roots (M4B Task 12). These forward to the committed
+// vectors in `std_pq_test`; they are NOT production PQ roots, do not extend
+// the shipped classical bundle, and do not change `anchorCount()`.
+pub fn pqTestBundle() []const u8 {
+    return pq_test.pqTestBundle();
+}
+
+pub fn pqTestAnchorCount() u32 {
+    return pq_test.pqTestAnchorCount();
 }
 
 pub fn loadStore(arena: *arena_mod.Arena, out: *x509.TrustStore) RootCaError!void {
