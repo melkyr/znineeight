@@ -478,6 +478,7 @@ fn setupTls(host: []const u8, port: u16) bool {
         .max_version = tls.TLS_VERSION_13,
         .alpn_h2 = true,
         .prefer_chacha20 = true,
+        .offer_aes256 = false,
     };
     tls.tlsInit(&g_session, &cfg);
 

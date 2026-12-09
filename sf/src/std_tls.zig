@@ -67,6 +67,7 @@ pub const CipherSuite = enum {
     rsa_chacha20_poly1305_sha256,
     tls13_aes_128_gcm_sha256,
     tls13_chacha20_poly1305_sha256,
+    tls13_aes_256_gcm_sha384,
 };
 
 // RFC 7301 ALPN selection. `none` means no protocol was negotiated (either the
@@ -112,26 +113,45 @@ fn copyBytes(dst: []u8, src: []const u8) void {
     while (i < src.len) : (i += 1) dst[i] = src[i];
 }
 
+fn zeroBytes(dst: []u8) void {
+    var i: usize = 0;
+    while (i < dst.len) : (i += 1) dst[i] = 0;
+}
+
 pub fn suiteIsAesGcm(suite: CipherSuite) bool {
     if (suite == CipherSuite.ecdsa_aes_128_gcm_sha256) return true;
     if (suite == CipherSuite.rsa_aes_128_gcm_sha256) return true;
     if (suite == CipherSuite.tls13_aes_128_gcm_sha256) return true;
+    if (suite == CipherSuite.tls13_aes_256_gcm_sha384) return true;
     return false;
 }
 
 pub fn suiteIsTls13(suite: CipherSuite) bool {
     if (suite == CipherSuite.tls13_aes_128_gcm_sha256) return true;
     if (suite == CipherSuite.tls13_chacha20_poly1305_sha256) return true;
+    if (suite == CipherSuite.tls13_aes_256_gcm_sha384) return true;
     return false;
 }
 
+pub fn suiteIsAes256Gcm(suite: CipherSuite) bool {
+    return suite == CipherSuite.tls13_aes_256_gcm_sha384;
+}
+
 pub fn suiteKeyLen(suite: CipherSuite) usize {
+    if (suiteIsAes256Gcm(suite)) return 32;
     if (suiteIsAesGcm(suite)) return 16;
     return 32;
 }
 
+// TLS 1.3 hashes the transcript with the suite hash (SHA-256 or SHA-384);
+// every TLS 1.2 suite in this profile uses SHA-256.
+pub fn suiteHashLen(suite: CipherSuite) usize {
+    if (suite == CipherSuite.tls13_aes_256_gcm_sha384) return 48;
+    return 32;
+}
+
 pub fn suiteFixedIvLen(suite: CipherSuite) usize {
-    if (suite == CipherSuite.tls13_aes_128_gcm_sha256) return 12;
+    if (suiteIsTls13(suite)) return 12;
     if (suiteIsAesGcm(suite)) return 4;
     return 12;
 }
@@ -265,6 +285,10 @@ pub fn recordNonce(suite: CipherSuite, fixed_iv: []const u8, seq: u64, out: *[12
 pub fn sealFragment(suite: CipherSuite, key: []const u8, nonce: *const [12]u8, ad: []const u8, pt: []const u8, ct: []u8, tag: *[16]u8) RecordError!void {
     if (key.len != suiteKeyLen(suite)) return error.Corrupt;
     if (ct.len != pt.len) return error.Corrupt;
+    if (suiteIsAes256Gcm(suite)) {
+        cipher.aes256GcmSeal(@ptrCast(*const [32]u8, key.ptr), nonce, ad, pt, ct, tag) catch return error.Corrupt;
+        return;
+    }
     if (suiteIsAesGcm(suite)) {
         cipher.aes128GcmSeal(@ptrCast(*const [16]u8, key.ptr), nonce, ad, pt, ct, tag) catch return error.Corrupt;
         return;
@@ -275,6 +299,13 @@ pub fn sealFragment(suite: CipherSuite, key: []const u8, nonce: *const [12]u8, a
 pub fn openFragment(suite: CipherSuite, key: []const u8, nonce: *const [12]u8, ad: []const u8, ct: []const u8, tag: *const [16]u8, pt: []u8) RecordError!void {
     if (key.len != suiteKeyLen(suite)) return error.Corrupt;
     if (pt.len != ct.len) return error.Corrupt;
+    if (suiteIsAes256Gcm(suite)) {
+        cipher.aes256GcmOpen(@ptrCast(*const [32]u8, key.ptr), nonce, ad, ct, tag, pt) catch |e| {
+            if (e == error.AuthenticationFailed) return error.AuthenticationFailed;
+            return error.Corrupt;
+        };
+        return;
+    }
     if (suiteIsAesGcm(suite)) {
         cipher.aes128GcmOpen(@ptrCast(*const [16]u8, key.ptr), nonce, ad, ct, tag, pt) catch |e| {
             if (e == error.AuthenticationFailed) return error.AuthenticationFailed;
@@ -465,6 +496,7 @@ const suite_rsa_aes_128_gcm_sha256: u16 = 0xC02F;
 const suite_ecdsa_chacha20_poly1305_sha256: u16 = 0xCCA9;
 const suite_rsa_chacha20_poly1305_sha256: u16 = 0xCCA8;
 const suite_tls13_aes_128_gcm_sha256: u16 = 0x1301;
+const suite_tls13_aes_256_gcm_sha384: u16 = 0x1302;
 const suite_tls13_chacha20_poly1305_sha256: u16 = 0x1303;
 
 const ext_server_name: u16 = 0x0000;
@@ -526,6 +558,10 @@ pub const TlsConfig = struct {
     // Offer ChaCha20-Poly1305 / x25519 first. `false` preserves the original
     // suite and supported-group order byte-for-byte.
     prefer_chacha20: bool,
+    // Offer TLS_AES_256_GCM_SHA384 (0x1302). `false` keeps the pre-9B
+    // ClientHello wire image byte-identical. (This dialect has no struct
+    // field defaults; all initializers set it explicitly.)
+    offer_aes256: bool,
 };
 
 pub const HandshakeState = enum {
@@ -560,7 +596,8 @@ pub const TlsSession = struct {
     reader: RecordReader,
     hs_buf: [TLS_HANDSHAKE_MAX]u8,
     hs_len: usize,
-    transcript: crypto.Sha256,
+    transcript_sha256: crypto.Sha256,
+    transcript_sha384: crypto.Sha384,
     client_random: [32]u8,
     server_random: [32]u8,
     version: u16,
@@ -570,15 +607,16 @@ pub const TlsSession = struct {
     peer_pub: [65]u8,
     peer_pub_len: usize,
     peer_key: PeerKey,
+    peer_cert_verify_len: usize,
     client_priv: [32]u8,
     client_pub: [32]u8,
-    early_secret: [32]u8,
-    handshake_secret: [32]u8,
-    master_secret: [32]u8,
-    client_hs_secret: [32]u8,
-    server_hs_secret: [32]u8,
-    client_app_secret: [32]u8,
-    server_app_secret: [32]u8,
+    early_secret: [48]u8,
+    handshake_secret: [48]u8,
+    master_secret: [48]u8,
+    client_hs_secret: [48]u8,
+    server_hs_secret: [48]u8,
+    client_app_secret: [48]u8,
+    server_app_secret: [48]u8,
     pre_master: [32]u8,
     master: [48]u8,
     client_key: [32]u8,
@@ -662,14 +700,30 @@ fn prfSha256(secret: []const u8, label: []const u8, seed: []const u8, out: []u8)
     }
 }
 
-fn transcriptHash(t: *const crypto.Sha256, out: *[32]u8) void {
-    var h = t.*;
-    crypto.sha256Final(&h, out);
+fn transcriptUpdate(sess: *TlsSession, data: []const u8) void {
+    crypto.sha256Update(&sess.transcript_sha256, data);
+    crypto.sha384Update(&sess.transcript_sha384, data);
+}
+
+// Hash the running transcript with the negotiated suite hash. The returned
+// slice aliases `out` and is 32 (SHA-256) or 48 (SHA-384) bytes.
+fn transcriptHash(sess: *const TlsSession, suite: CipherSuite, out: *[48]u8) []const u8 {
+    if (suiteHashLen(suite) == 48) {
+        var h = sess.transcript_sha384;
+        crypto.sha384Final(&h, out);
+        return out[0..48];
+    }
+    var h = sess.transcript_sha256;
+    var d: [32]u8 = undefined;
+    crypto.sha256Final(&h, &d);
+    copyBytes(out[0..32], d[0..]);
+    return out[0..32];
 }
 
 // RFC 8446 §7.1 HKDF-Expand-Label; the label is prefixed with "tls13 ".
+// The secret (PRK) length selects the HKDF hash: 32 = SHA-256, 48 = SHA-384.
 fn hkdfExpandLabel(secret: []const u8, label: []const u8, context: []const u8, out: []u8) TlsError!void {
-    if (secret.len != 32) return error.Corrupt;
+    if (secret.len != 32 and secret.len != 48) return error.Corrupt;
     if (label.len + 6 > 255) return error.Corrupt;
     if (context.len > 255) return error.Corrupt;
     if (out.len > 65535) return error.Corrupt;
@@ -690,14 +744,19 @@ fn hkdfExpandLabel(secret: []const u8, label: []const u8, context: []const u8, o
     n += 1;
     copyBytes(info[n .. n + context.len], context);
     n += context.len;
-    const prk: *const [32]u8 = @ptrCast(*const [32]u8, secret.ptr);
-    crypto.hkdfExpand(prk, info[0..n], out) catch return error.Corrupt;
+    if (secret.len == 48) {
+        const prk: *const [48]u8 = @ptrCast(*const [48]u8, secret.ptr);
+        crypto.hkdfExpandSha384(prk, info[0..n], out) catch return error.Corrupt;
+    } else {
+        const prk: *const [32]u8 = @ptrCast(*const [32]u8, secret.ptr);
+        crypto.hkdfExpand(prk, info[0..n], out) catch return error.Corrupt;
+    }
 }
 
-fn deriveSecret(secret: []const u8, label: []const u8, transcript: *const crypto.Sha256, out: *[32]u8) TlsError!void {
-    var th: [32]u8 = undefined;
-    transcriptHash(transcript, &th);
-    try hkdfExpandLabel(secret, label, th[0..], out[0..]);
+fn deriveSecret(secret: []const u8, label: []const u8, sess: *const TlsSession, suite: CipherSuite, out: []u8) TlsError!void {
+    var th: [48]u8 = undefined;
+    const h = transcriptHash(sess, suite, &th);
+    try hkdfExpandLabel(secret, label, h, out[0..h.len]);
 }
 
 fn deriveKeyIv(secret: []const u8, suite: CipherSuite, key_out: []u8, iv_out: []u8) TlsError!void {
@@ -712,12 +771,21 @@ fn deriveKeyIv(secret: []const u8, suite: CipherSuite, key_out: []u8, iv_out: []
     try hkdfExpandLabel(secret, "iv", "", iv_out[0..12]);
 }
 
-fn finishedVerify13(secret: []const u8, transcript: *const crypto.Sha256, out: *[32]u8) TlsError!void {
-    var fk: [32]u8 = undefined;
-    try hkdfExpandLabel(secret, "finished", "", fk[0..]);
-    var th: [32]u8 = undefined;
-    transcriptHash(transcript, &th);
-    crypto.hmacSha256(fk[0..], th[0..], out);
+fn finishedVerify13(secret: []const u8, sess: *const TlsSession, suite: CipherSuite, out: []u8) TlsError!void {
+    const hlen = suiteHashLen(suite);
+    var fk: [48]u8 = undefined;
+    try hkdfExpandLabel(secret, "finished", "", fk[0..hlen]);
+    var th: [48]u8 = undefined;
+    const h = transcriptHash(sess, suite, &th);
+    if (hlen == 48) {
+        var d: [48]u8 = undefined;
+        crypto.hmacSha384(fk[0..48], h, &d);
+        copyBytes(out[0..48], d[0..]);
+    } else {
+        var d: [32]u8 = undefined;
+        crypto.hmacSha256(fk[0..32], h, &d);
+        copyBytes(out[0..32], d[0..]);
+    }
 }
 
 fn suiteFromId(id: u16) TlsError!CipherSuite {
@@ -727,6 +795,7 @@ fn suiteFromId(id: u16) TlsError!CipherSuite {
     if (id == suite_rsa_chacha20_poly1305_sha256) return CipherSuite.rsa_chacha20_poly1305_sha256;
     if (id == suite_tls13_aes_128_gcm_sha256) return CipherSuite.tls13_aes_128_gcm_sha256;
     if (id == suite_tls13_chacha20_poly1305_sha256) return CipherSuite.tls13_chacha20_poly1305_sha256;
+    if (id == suite_tls13_aes_256_gcm_sha384) return CipherSuite.tls13_aes_256_gcm_sha384;
     return error.UnsupportedSuite;
 }
 
@@ -1003,58 +1072,94 @@ fn deriveKeys(sess: *TlsSession) void {
 
 fn computeFinished(sess: *TlsSession, label: []const u8, out: *[TLS_FINISHED_LEN]u8) void {
     var hash: [32]u8 = undefined;
-    var h = sess.transcript;
+    var h = sess.transcript_sha256;
     crypto.sha256Final(&h, &hash);
     prfSha256(sess.master[0..], label, hash[0..], out[0..]);
 }
 
 fn deriveTls13Handshake(sess: *TlsSession, shared: []const u8) TlsError!void {
-    var zeros: [32]u8 = undefined;
-    var zi: usize = 0;
-    while (zi < 32) : (zi += 1) zeros[zi] = 0;
+    const hlen = suiteHashLen(sess.suite);
+    var zeros: [48]u8 = undefined;
+    zeroBytes(zeros[0..]);
+    zeroBytes(sess.early_secret[0..]);
+    zeroBytes(sess.handshake_secret[0..]);
+    zeroBytes(sess.master_secret[0..]);
+    zeroBytes(sess.client_hs_secret[0..]);
+    zeroBytes(sess.server_hs_secret[0..]);
 
-    // No PSK: Early Secret = HKDF-Extract(0^32, 0^32).
-    crypto.hkdfExtract(zeros[0..], zeros[0..], &sess.early_secret);
-    var empty_hash: [32]u8 = undefined;
-    var eh = crypto.sha256Init();
-    crypto.sha256Final(&eh, &empty_hash);
+    if (hlen == 48) {
+        // No PSK: Early Secret = HKDF-Extract(0^48, 0^48).
+        crypto.hkdfExtractSha384(zeros[0..48], zeros[0..48], &sess.early_secret);
+        var empty_hash: [48]u8 = undefined;
+        var eh = crypto.sha384Init();
+        crypto.sha384Final(&eh, &empty_hash);
 
-    var derived: [32]u8 = undefined;
-    try hkdfExpandLabel(sess.early_secret[0..], "derived", empty_hash[0..], derived[0..]);
-    crypto.hkdfExtract(derived[0..], shared, &sess.handshake_secret);
+        var derived: [48]u8 = undefined;
+        try hkdfExpandLabel(sess.early_secret[0..48], "derived", empty_hash[0..48], derived[0..]);
+        crypto.hkdfExtractSha384(derived[0..], shared, &sess.handshake_secret);
 
-    try deriveSecret(sess.handshake_secret[0..], "c hs traffic", &sess.transcript, &sess.client_hs_secret);
-    try deriveSecret(sess.handshake_secret[0..], "s hs traffic", &sess.transcript, &sess.server_hs_secret);
-    try deriveKeyIv(sess.client_hs_secret[0..], sess.suite, sess.client_key[0..], sess.client_iv[0..]);
-    try deriveKeyIv(sess.server_hs_secret[0..], sess.suite, sess.server_key[0..], sess.server_iv[0..]);
+        try deriveSecret(sess.handshake_secret[0..48], "c hs traffic", sess, sess.suite, sess.client_hs_secret[0..48]);
+        try deriveSecret(sess.handshake_secret[0..48], "s hs traffic", sess, sess.suite, sess.server_hs_secret[0..48]);
+        try deriveKeyIv(sess.client_hs_secret[0..48], sess.suite, sess.client_key[0..], sess.client_iv[0..]);
+        try deriveKeyIv(sess.server_hs_secret[0..48], sess.suite, sess.server_key[0..], sess.server_iv[0..]);
 
-    var derived2: [32]u8 = undefined;
-    try hkdfExpandLabel(sess.handshake_secret[0..], "derived", empty_hash[0..], derived2[0..]);
-    crypto.hkdfExtract(derived2[0..], zeros[0..], &sess.master_secret);
+        var derived2: [48]u8 = undefined;
+        try hkdfExpandLabel(sess.handshake_secret[0..48], "derived", empty_hash[0..48], derived2[0..]);
+        crypto.hkdfExtractSha384(derived2[0..], zeros[0..48], &sess.master_secret);
+    } else {
+        // No PSK: Early Secret = HKDF-Extract(0^32, 0^32).
+        var es: [32]u8 = undefined;
+        crypto.hkdfExtract(zeros[0..32], zeros[0..32], &es);
+        copyBytes(sess.early_secret[0..32], es[0..]);
+        var empty_hash: [32]u8 = undefined;
+        var eh = crypto.sha256Init();
+        crypto.sha256Final(&eh, &empty_hash);
+
+        var derived: [32]u8 = undefined;
+        try hkdfExpandLabel(es[0..], "derived", empty_hash[0..], derived[0..]);
+        var hs: [32]u8 = undefined;
+        crypto.hkdfExtract(derived[0..], shared, &hs);
+        copyBytes(sess.handshake_secret[0..32], hs[0..]);
+
+        try deriveSecret(hs[0..], "c hs traffic", sess, sess.suite, sess.client_hs_secret[0..32]);
+        try deriveSecret(hs[0..], "s hs traffic", sess, sess.suite, sess.server_hs_secret[0..32]);
+        try deriveKeyIv(sess.client_hs_secret[0..32], sess.suite, sess.client_key[0..], sess.client_iv[0..]);
+        try deriveKeyIv(sess.server_hs_secret[0..32], sess.suite, sess.server_key[0..], sess.server_iv[0..]);
+
+        var derived2: [32]u8 = undefined;
+        try hkdfExpandLabel(hs[0..], "derived", empty_hash[0..], derived2[0..]);
+        var ms: [32]u8 = undefined;
+        crypto.hkdfExtract(derived2[0..], zeros[0..32], &ms);
+        copyBytes(sess.master_secret[0..32], ms[0..]);
+    }
 
     sess.read_seq = 0;
     sess.write_seq = 0;
 }
 
 fn deriveTls13Application(sess: *TlsSession) TlsError!void {
-    try deriveSecret(sess.master_secret[0..], "c ap traffic", &sess.transcript, &sess.client_app_secret);
-    try deriveSecret(sess.master_secret[0..], "s ap traffic", &sess.transcript, &sess.server_app_secret);
+    const hlen = suiteHashLen(sess.suite);
+    zeroBytes(sess.client_app_secret[0..]);
+    zeroBytes(sess.server_app_secret[0..]);
+    try deriveSecret(sess.master_secret[0..hlen], "c ap traffic", sess, sess.suite, sess.client_app_secret[0..hlen]);
+    try deriveSecret(sess.master_secret[0..hlen], "s ap traffic", sess, sess.suite, sess.server_app_secret[0..hlen]);
 }
 
 fn finishServerFlight13(sess: *TlsSession) TlsError!void {
     try deriveTls13Application(sess);
 
-    var verify: [32]u8 = undefined;
-    try finishedVerify13(sess.client_hs_secret[0..], &sess.transcript, &verify);
-    var fin: [4 + 32]u8 = undefined;
+    const hlen = suiteHashLen(sess.suite);
+    var verify: [48]u8 = undefined;
+    try finishedVerify13(sess.client_hs_secret[0..hlen], sess, sess.suite, verify[0..hlen]);
+    var fin: [4 + 48]u8 = undefined;
     fin[0] = hs_finished;
-    putU24(fin[0..], 1, 32);
-    copyBytes(fin[4..36], verify[0..]);
-    crypto.sha256Update(&sess.transcript, fin[0..36]);
-    try queueRecord(sess, content_handshake, fin[0..36]);
+    putU24(fin[0..], 1, hlen);
+    copyBytes(fin[4 .. 4 + hlen], verify[0..hlen]);
+    transcriptUpdate(sess, fin[0 .. 4 + hlen]);
+    try queueRecord(sess, content_handshake, fin[0 .. 4 + hlen]);
 
-    try deriveKeyIv(sess.client_app_secret[0..], sess.suite, sess.client_key[0..], sess.client_iv[0..]);
-    try deriveKeyIv(sess.server_app_secret[0..], sess.suite, sess.server_key[0..], sess.server_iv[0..]);
+    try deriveKeyIv(sess.client_app_secret[0..hlen], sess.suite, sess.client_key[0..], sess.client_iv[0..]);
+    try deriveKeyIv(sess.server_app_secret[0..hlen], sess.suite, sess.server_key[0..], sess.server_iv[0..]);
     sess.read_seq = 0;
     sess.write_seq = 0;
     sess.state = .Established;
@@ -1167,7 +1272,7 @@ fn sendClientHello(sess: *TlsSession) TlsError!void {
         putU16(msg2[0..], ext_len_off2, @intCast(u16, off2 - ext_start2));
         msg2[0] = hs_client_hello;
         putU24(msg2[0..], 1, off2 - 4);
-        crypto.sha256Update(&sess.transcript, msg2[0..off2]);
+        transcriptUpdate(sess, msg2[0..off2]);
         try queueRecord(sess, content_handshake, msg2[0..off2]);
         sess.state = .RecvServerHello;
         return;
@@ -1187,6 +1292,7 @@ fn sendClientHello(sess: *TlsSession) TlsError!void {
     off += 1;
 
     var suite_count: usize = 2;
+    if (sess.cfg.offer_aes256) suite_count += 1;
     if (offer_12) suite_count += 4;
     putU16(msg[0..], off, @intCast(u16, 2 * suite_count));
     off += 2;
@@ -1199,6 +1305,10 @@ fn sendClientHello(sess: *TlsSession) TlsError!void {
         putU16(msg[0..], off, suite_tls13_aes_128_gcm_sha256);
         off += 2;
         putU16(msg[0..], off, suite_tls13_chacha20_poly1305_sha256);
+        off += 2;
+    }
+    if (sess.cfg.offer_aes256) {
+        putU16(msg[0..], off, suite_tls13_aes_256_gcm_sha384);
         off += 2;
     }
     if (offer_12) {
@@ -1337,7 +1447,7 @@ fn sendClientHello(sess: *TlsSession) TlsError!void {
     putU16(msg[0..], ext_len_off, @intCast(u16, off - ext_start));
     msg[0] = hs_client_hello;
     putU24(msg[0..], 1, off - 4);
-    crypto.sha256Update(&sess.transcript, msg[0..off]);
+    transcriptUpdate(sess, msg[0..off]);
     try queueRecord(sess, content_handshake, msg[0..off]);
     sess.state = .RecvServerHello;
 }
@@ -1513,15 +1623,16 @@ fn handleCertificateVerify(sess: *TlsSession, body: []const u8) TlsError!void {
     }
 
     const context = "TLS 1.3, server CertificateVerify";
-    var content: [64 + 33 + 1 + 32]u8 = undefined;
+    var content: [64 + 33 + 1 + 48]u8 = undefined;
     var i: usize = 0;
     while (i < 64) : (i += 1) content[i] = 0x20;
     copyBytes(content[64 .. 64 + context.len], context);
     content[64 + context.len] = 0;
-    var th: [32]u8 = undefined;
-    transcriptHash(&sess.transcript, &th);
-    copyBytes(content[64 + context.len + 1 .. content.len], th[0..]);
-    const content_len = 64 + context.len + 1 + 32;
+    var th: [48]u8 = undefined;
+    const transcript = transcriptHash(sess, sess.suite, &th);
+    copyBytes(content[64 + context.len + 1 .. 64 + context.len + 1 + transcript.len], transcript);
+    const content_len = 64 + context.len + 1 + transcript.len;
+    sess.peer_cert_verify_len = body.len;
 
     if (scheme == sig_ecdsa_sha256) {
         if (sess.peer_key.kind != 1) return error.UnsupportedAlgorithm;
@@ -1635,7 +1746,7 @@ fn sendClientFlight(sess: *TlsSession) TlsError!void {
     putU24(msg[0..], 1, 1 + pub_len);
     copyBytes(msg[4 .. 4 + 1 + pub_len], cke[0 .. 1 + pub_len]);
     const msg_len = 4 + 1 + pub_len;
-    crypto.sha256Update(&sess.transcript, msg[0..msg_len]);
+    transcriptUpdate(sess, msg[0..msg_len]);
     try queueRecord(sess, content_handshake, msg[0..msg_len]);
 
     deriveKeys(sess);
@@ -1650,17 +1761,18 @@ fn sendClientFlight(sess: *TlsSession) TlsError!void {
     fin[0] = hs_finished;
     putU24(fin[0..], 1, TLS_FINISHED_LEN);
     copyBytes(fin[4..16], verify[0..]);
-    crypto.sha256Update(&sess.transcript, fin[0..16]);
+    transcriptUpdate(sess, fin[0..16]);
     try queueRecord(sess, content_handshake, fin[0..16]);
 
     sess.state = .RecvChangeCipherSpec;
 }
 
 fn verifyFinished13(sess: *TlsSession, body: []const u8) TlsError!void {
-    if (body.len != 32) return error.HandshakeFailed;
-    var want: [32]u8 = undefined;
-    try finishedVerify13(sess.server_hs_secret[0..], &sess.transcript, &want);
-    if (!eqSlice(body, want[0..])) return error.HandshakeFailed;
+    const hlen = suiteHashLen(sess.suite);
+    if (body.len != hlen) return error.HandshakeFailed;
+    var want: [48]u8 = undefined;
+    try finishedVerify13(sess.server_hs_secret[0..hlen], sess, sess.suite, want[0..hlen]);
+    if (!eqSlice(body, want[0..hlen])) return error.HandshakeFailed;
 }
 
 fn handleFinished(sess: *TlsSession, body: []const u8) TlsError!void {
@@ -1754,21 +1866,21 @@ fn drainHandshake(sess: *TlsSession) TlsError!void {
             } else if (msg_type == hs_certificate_verify) {
                 if (sess.state != .RecvCertificateVerify) return error.HandshakeFailed;
                 try handleCertificateVerify(sess, sess.hs_buf[4..total]);
-                crypto.sha256Update(&sess.transcript, sess.hs_buf[0..total]);
+                transcriptUpdate(sess, sess.hs_buf[0..total]);
                 sess.state = .RecvFinished;
             } else if (msg_type == hs_finished and sess.state == .RecvFinished) {
                 try verifyFinished13(sess, sess.hs_buf[4..total]);
-                crypto.sha256Update(&sess.transcript, sess.hs_buf[0..total]);
+                transcriptUpdate(sess, sess.hs_buf[0..total]);
                 try finishServerFlight13(sess);
             } else {
-                crypto.sha256Update(&sess.transcript, sess.hs_buf[0..total]);
+                transcriptUpdate(sess, sess.hs_buf[0..total]);
                 try handleHandshakeMessage(sess, msg_type, sess.hs_buf[4..total]);
             }
         } else if (msg_type == hs_finished and sess.state == .RecvFinished) {
             try handleFinished(sess, sess.hs_buf[4..total]);
-            crypto.sha256Update(&sess.transcript, sess.hs_buf[0..total]);
+            transcriptUpdate(sess, sess.hs_buf[0..total]);
         } else {
-            crypto.sha256Update(&sess.transcript, sess.hs_buf[0..total]);
+            transcriptUpdate(sess, sess.hs_buf[0..total]);
             try handleHandshakeMessage(sess, msg_type, sess.hs_buf[4..total]);
         }
         var i: usize = 0;
@@ -1893,7 +2005,8 @@ pub fn tlsInit(sess: *TlsSession, cfg: *TlsConfig) void {
     sess.state = .SendClientHello;
     readerInit(&sess.reader);
     sess.hs_len = 0;
-    sess.transcript = crypto.sha256Init();
+    sess.transcript_sha256 = crypto.sha256Init();
+    sess.transcript_sha384 = crypto.sha384Init();
     sess.version = 0;
     sess.suite = CipherSuite.ecdsa_aes_128_gcm_sha256;
     sess.alpn = AlpnProtocol.none;
@@ -1902,8 +2015,16 @@ pub fn tlsInit(sess: *TlsSession, cfg: *TlsConfig) void {
     sess.peer_key.kind = 0;
     sess.peer_key.rsa_n_len = 0;
     sess.peer_key.rsa_e = 0;
+    sess.peer_cert_verify_len = 0;
     sess.client_priv[0] = 0;
     sess.client_pub[0] = 0;
+    zeroBytes(sess.early_secret[0..]);
+    zeroBytes(sess.handshake_secret[0..]);
+    zeroBytes(sess.master_secret[0..]);
+    zeroBytes(sess.client_hs_secret[0..]);
+    zeroBytes(sess.server_hs_secret[0..]);
+    zeroBytes(sess.client_app_secret[0..]);
+    zeroBytes(sess.server_app_secret[0..]);
     sess.write_seq = 0;
     sess.read_seq = 0;
     sess.write_cipher = false;

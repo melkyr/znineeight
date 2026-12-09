@@ -91,6 +91,7 @@ fn drive(s: Scenario, chunk: usize) !void {
         .max_version = tls.TLS_VERSION_13,
         .alpn_h2 = false,
         .prefer_chacha20 = false,
+        .offer_aes256 = false,
     };
     tls.tlsInit(&g_session, &cfg);
 
@@ -151,13 +152,13 @@ fn drive(s: Scenario, chunk: usize) !void {
     ck(g_session.version == tls.TLS_VERSION_13, "negotiated version");
     ck(g_session.suite == s.suite, "negotiated suite");
     ckBytes(app_buf[0..app_len], s.app_plain[0..], "application plaintext");
-    ckBytes(g_session.early_secret[0..], s.early_secret[0..], "early secret");
-    ckBytes(g_session.handshake_secret[0..], s.handshake_secret[0..], "handshake secret");
-    ckBytes(g_session.master_secret[0..], s.master_secret[0..], "master secret");
-    ckBytes(g_session.client_hs_secret[0..], s.client_hs_secret[0..], "client hs traffic");
-    ckBytes(g_session.server_hs_secret[0..], s.server_hs_secret[0..], "server hs traffic");
-    ckBytes(g_session.client_app_secret[0..], s.client_app_secret[0..], "client app traffic");
-    ckBytes(g_session.server_app_secret[0..], s.server_app_secret[0..], "server app traffic");
+    ckBytes(g_session.early_secret[0..s.early_secret.len], s.early_secret[0..], "early secret");
+    ckBytes(g_session.handshake_secret[0..s.handshake_secret.len], s.handshake_secret[0..], "handshake secret");
+    ckBytes(g_session.master_secret[0..s.master_secret.len], s.master_secret[0..], "master secret");
+    ckBytes(g_session.client_hs_secret[0..s.client_hs_secret.len], s.client_hs_secret[0..], "client hs traffic");
+    ckBytes(g_session.server_hs_secret[0..s.server_hs_secret.len], s.server_hs_secret[0..], "server hs traffic");
+    ckBytes(g_session.client_app_secret[0..s.client_app_secret.len], s.client_app_secret[0..], "client app traffic");
+    ckBytes(g_session.server_app_secret[0..s.server_app_secret.len], s.server_app_secret[0..], "server app traffic");
 }
 
 fn checkWriteRoundTrip() void {

@@ -113,6 +113,7 @@ fn drive(s: []const u8, chunk: usize) !void {
         .max_version = tls.TLS_VERSION_13,
         .alpn_h2 = false,
         .prefer_chacha20 = false,
+        .offer_aes256 = false,
     };
     tls.tlsInit(&g_session, &cfg);
 

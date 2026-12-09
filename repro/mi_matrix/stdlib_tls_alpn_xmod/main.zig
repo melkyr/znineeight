@@ -239,6 +239,7 @@ pub fn main(argc: i32, argv: [*]*const u8) void {
         .max_version = max_version,
         .alpn_h2 = alpn_h2,
         .prefer_chacha20 = prefer_chacha20,
+        .offer_aes256 = false,
     };
     tls.tlsInit(&g_session, &cfg);
 

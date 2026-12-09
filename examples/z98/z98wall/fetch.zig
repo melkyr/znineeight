@@ -1584,6 +1584,7 @@ fn openReal(state: *void, url: []const u8) OpenError!http.HttpTransport {
         .max_version = tls.TLS_VERSION_13,
         .alpn_h2 = false,
         .prefer_chacha20 = false,
+        .offer_aes256 = false,
     };
     tls.tlsInit(&g_tls_session, &cfg);
     const raw = arena_mod.alloc(rf.arena, @sizeOf(RealConn)) catch {
