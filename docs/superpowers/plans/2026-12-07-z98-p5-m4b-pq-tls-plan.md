@@ -386,6 +386,7 @@
 - Modify: `repro/mi_matrix/stdlib_mlkem_core_xmod/main.zig`, `expected.txt`
 - Modify: `repro/mi_matrix/stdlib_mldsa_kat_xmod/main.zig`, `expected.txt`
 - Modify: `repro/mi_matrix/stdlib_slhdsa_kat_xmod/main.zig`, `expected.txt`
+- Modify: `repro/mi_matrix/stdlib_mlkem_kat_xmod/main.zig` and `repro/mi_matrix/stdlib_pq_hybrid_xmod/main.zig` for the `mlkemKeygenInternal` signature change.
 - Do not modify `scripts/stdlib/expected_dirs.txt`; extend existing fixtures only.
 
 **Interfaces:**
@@ -398,7 +399,7 @@
 - [ ] **Step 2: Run RED.** Run the three existing fixtures and confirm the new invalid-parameter cases fail or trap before the guards exist.
 - [ ] **Step 3: Implement the known-set guards and move all length/identity checks before the first slice or write.**
 - [ ] **Step 4: Run GREEN.** Run the three existing fixtures plus the ML-KEM/ML-DSA/SLH-DSA KATs and safe harnesses; no traps or panics.
-- [ ] **Step 5: Commit.** `git add sf/src/std_mlkem.zig sf/src/std_mldsa.zig sf/src/std_slhdsa.zig repro/mi_matrix/stdlib_mlkem_core_xmod repro/mi_matrix/stdlib_mldsa_kat_xmod repro/mi_matrix/stdlib_slhdsa_kat_xmod`; `git commit -m "fix(std): validate crypto parameter sets"`.
+- [ ] **Step 5: Commit.** `git add sf/src/std_mlkem.zig sf/src/std_mldsa.zig sf/src/std_slhdsa.zig repro/mi_matrix/stdlib_mlkem_core_xmod repro/mi_matrix/stdlib_mldsa_kat_xmod repro/mi_matrix/stdlib_slhdsa_kat_xmod repro/mi_matrix/stdlib_mlkem_kat_xmod repro/mi_matrix/stdlib_pq_hybrid_xmod`; `git commit -m "fix(std): validate crypto parameter sets"`.
 
 ---
 
