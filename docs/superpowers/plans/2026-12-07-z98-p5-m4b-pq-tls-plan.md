@@ -75,7 +75,7 @@
 
 **Interfaces:**
 - Consumes: none; stores byte vectors only.
-- Produces: `PqKat = struct { name: []const u8, input: []const u8, expected: []const u8 }`; `shakeKats()`, `mlkemKats()`, `mldsaKats()`, `slhdsaKats()`, `hybridKats()` returning `[]const PqKat`; all vectors are committed in this module before the algorithm tasks consume them. No algorithm code, no allocation. Later KAT tasks add their vectors to this module in the same commit as their fixture; no private fixture-only ownership. Do not add `std_pq_test` to `sf/src/std.zig`: the baseline 17 re-exports stay unchanged, so by-path 85 = 73 + 11 + 1 remains correct.
+- Produces: `PqKat = struct { name: []const u8, input: []const u8, expected: []const u8 }`; `shakeKats()`, `mlkemKats()`, `mldsaKats()`, `slhdsaKats()`, `hybridKats()` returning `[]const PqKat`; this task creates the registry with empty slices; each later KAT task appends its vectors in the same commit as its fixture, and the final gate asserts non-empty coverage. No algorithm code, no allocation. Later KAT tasks add their vectors to this module in the same commit as their fixture; no private fixture-only ownership. Do not add `std_pq_test` to `sf/src/std.zig`: the baseline 17 re-exports stay unchanged, so by-path 85 = 73 + 11 + 1 remains correct.
 
 - [ ] **Step 1: Add the fixture dir to `expected_dirs.txt` before RED.**
 - [ ] **Step 2: Write the failing registry fixture.** Assert the five accessors exist and return deterministic slices; empty slices are allowed at this stage because later KAT tasks populate them, and the final gate asserts non-empty coverage. Assert no duplicate names among whatever is present.
@@ -414,7 +414,7 @@
 
 - [ ] **Step 1: Update the binding contract before any gate.** Change `scripts/stdlib/check_win32_bindings.sh` to expect **103 std files / 102 `std_*.zig` / 17 re-exports / by-path 85 = 73 + 11 + 1**. Commit this script change in the seed commit; do not run `verify_stdlib.sh` before it is applied.
 - [ ] **Step 2: Run the full stdlib gate once.**
-  `ZIG=/tmp/p5m4b_work/zig1_5_clean; bash scripts/stdlib/verify_stdlib.sh "$ZIG"`; expect `STDLIB GATE OK`, 0 failures over the expected 427 fixture dirs (404 + M4A 5 + M4B 18). Record the exact new `expected_dirs.txt` paths.
+  `ZIG=/tmp/p5m4b_work/zig1_5_clean; bash scripts/stdlib/verify_stdlib.sh "$ZIG"`; expect `STDLIB GATE OK`, 0 failures over the expected 427 fixture dirs (404 + M4A 5 + M4B 18). Record the exact new `expected_dirs.txt` paths. Also assert the `std_pq_test` KAT accessors populated by Tasks 1-8 are each non-empty.
 - [ ] **Step 3: Run the default `-fsafe` gate.** Run `bash scripts/stdlib/run_crypto_safe.sh "$ZIG"` and `bash scripts/stdlib/run_ecc_safe.sh "$ZIG"` over all crypto/KEM/signature/TLS fixtures; record no traps/panics. Do not use only `run_fixtures.sh`.
 - [ ] **Step 4: Run crosscheck and emit.** Run `bash scripts/stdlib/run_crosscheck.sh "$ZIG"` and `bash scripts/check_emit_support.sh "$ZIG"`; record exact counts. Any mismatch is a STOP.
 - [ ] **Step 5: Rotate seed v169.** Base must be v168; fixed point must remain unchanged unless a compiler change was separately authorized; lib byte-identical to `sf/src`; use `bash scripts/seed/archive_seed.sh`; record exact archive/zip/manifest md5s.
