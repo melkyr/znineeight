@@ -212,6 +212,7 @@ repro/mi_matrix/stdlib_math_f64_xmod
 repro/mi_matrix/stdlib_math_xmod
 repro/mi_matrix/stdlib_mem_xmod
 repro/mi_matrix/stdlib_method_syntax_ok_xmod
+repro/mi_matrix/stdlib_mlkem_core_xmod
 repro/mi_matrix/stdlib_multipart_scan_xmod
 repro/mi_matrix/stdlib_nested_mod_call_xmod
 repro/mi_matrix/stdlib_net_async_xmod
