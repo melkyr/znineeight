@@ -28,6 +28,8 @@ KERNEL32_NT="$KERNEL32_9X GetFileAttributesExA GetFileSizeEx SetFilePointerEx"
 WINMM_ALL="timeBeginPeriod timeEndPeriod waveOutClose waveOutOpen waveOutPrepareHeader waveOutReset waveOutUnprepareHeader waveOutWrite"
 WSOCK32_ALL="WSACleanup WSAGetLastError WSAStartup accept bind closesocket connect gethostbyname getsockopt htonl htons ioctlsocket listen recv recvfrom select send sendto setsockopt socket WSAAsyncSelect gethostname"
 MSVCRT_ALL="__getmainargs __initenv __p__acmdln __p__commode __p__fmode __set_app_type __setusermatherr _amsg_exit _cexit _initterm _iob _onexit abort calloc exit fprintf free fwrite getchar getenv malloc memcpy putchar signal strlen strncmp vfprintf time"
+# P5-M4C publish/pairing apps (z98arch/z98sky/z98up/z98clip/qrtool) import only
+# symbols already listed here; the exact 9x gate passes with no additions.
 # P4-M1 std_gfx/gfx_demo (Phase 2). Seeded from the T0-pre DirectDraw/GDI
 # probe and then trimmed to exactly the symbols the real no-CRT exe imports.
 DDRAW_ALL="DirectDrawCreate"

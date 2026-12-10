@@ -27,6 +27,7 @@ const parse = @import("std_parse.zig");
 const time = @import("std_time.zig");
 const sync = @import("std_time_sync.zig");
 const resident = @import("std_resident.zig");
+const cred = @import("../common/cred.zig");
 const drop = @import("../z98drop/drop.zig");
 const shot = @import("../z98shot/main.zig");
 const cache = @import("../z98wall/cache.zig");
@@ -64,6 +65,10 @@ const ID_WALL: u32 = 108;
 const ID_DROP_QR: u32 = 109;
 const ID_LAN: u32 = 110;
 const ID_CLIP: u32 = 111;
+const ID_ARCH: u32 = 112;
+const ID_SKY: u32 = 113;
+const ID_UP: u32 = 114;
+const ID_COLLECTION: u32 = 115;
 const ID_LAN_BASE: u32 = 120;
 
 const WALL_TIMER_ID: u32 = 3;
@@ -150,6 +155,12 @@ var g_wall_item_ready: bool = false;
 var g_wall_running: bool = false;
 var g_clip_item: resident.MenuItem = undefined;
 var g_clip_item_ready: bool = false;
+var g_arch_item: resident.MenuItem = undefined;
+var g_arch_item_ready: bool = false;
+var g_sky_item: resident.MenuItem = undefined;
+var g_sky_item_ready: bool = false;
+var g_up_item: resident.MenuItem = undefined;
+var g_up_item_ready: bool = false;
 var g_lan_ip_buf: [LAN_IP_BUF]u8 = undefined;
 var g_lan_ip_len: usize = 0;
 var g_lan_write_buf: [4096]u8 = undefined;
@@ -344,7 +355,9 @@ fn crashHandler(ctx: *std.debug.TrapContext) void {
     var ar = arena_mod.init(g_crash_buf[0..]);
     var b = std.buf.init(&ar);
     std.debug.backtraceLimited(ctx, &b, MAX_FRAMES) catch {};
-    file_mod.writeAll(g_crash_log[0..g_crash_log_len], std.buf.slice(&b)) catch {};
+    var text = std.buf.slice(&b);
+    cred.redactCrashState(text);
+    file_mod.writeAll(g_crash_log[0..g_crash_log_len], text) catch {};
 }
 
 fn showError(text: []const u8) void {
@@ -917,6 +930,14 @@ fn cstrSlice(buf: []const u8) []const u8 {
     return buf[0..i];
 }
 
+fn findMenuItem(r: *resident.Resident, id: u32) ?resident.MenuItem {
+    var i: usize = 0;
+    while (i < r.menu_count) : (i += 1) {
+        if (r.menu[i].command_id == id) return r.menu[i];
+    }
+    return null;
+}
+
 fn loadMenus(r: *resident.Resident) void {
     var tmp: [PATH_BUF]u8 = undefined;
     if (joinPath(baseSlice(), INI_NAME, tmp[0..])) |ini| {
@@ -933,16 +954,27 @@ fn loadMenus(r: *resident.Resident) void {
     }
 
     g_wall_item_ready = false;
-    i = 0;
-    while (i < r.menu_count) : (i += 1) {
-        if (r.menu[i].command_id == ID_WALL) {
-            g_wall_item = r.menu[i];
-            g_wall_item_ready = true;
-        }
-    }
-    if (!g_wall_item_ready) {
+    g_arch_item_ready = false;
+    g_sky_item_ready = false;
+    g_up_item_ready = false;
+    if (findMenuItem(r, ID_WALL)) |item| {
+        g_wall_item = item;
+        g_wall_item_ready = true;
+    } else {
         g_wall_item = defaultWallItem();
         g_wall_item_ready = true;
+    }
+    if (findMenuItem(r, ID_ARCH)) |item| {
+        g_arch_item = item;
+        g_arch_item_ready = true;
+    }
+    if (findMenuItem(r, ID_SKY)) |item| {
+        g_sky_item = item;
+        g_sky_item_ready = true;
+    }
+    if (findMenuItem(r, ID_UP)) |item| {
+        g_up_item = item;
+        g_up_item_ready = true;
     }
 }
 
@@ -1139,6 +1171,73 @@ fn clipLaunch() void {
     if (pid != @intCast(u32, 0xFFFFFFFF)) logU32("clip pid ", pid);
 }
 
+fn archLaunch() void {
+    if (!g_arch_item_ready or !g_resident_ready) {
+        logLine("arch not configured");
+        return;
+    }
+    const pid = resident.residentLaunch(g_resident_ptr, &g_arch_item, &g_launch_io) catch |e| {
+        if (e == error.AlreadyRunning) {
+            logLine("arch already running");
+        } else if (e == error.SpawnFailed) {
+            logLine("arch spawn failed");
+        } else {
+            logLine("arch path failed");
+        }
+        return;
+    };
+    logU32("arch pid ", pid);
+}
+
+fn skyLaunch() void {
+    if (!g_sky_item_ready or !g_resident_ready) {
+        logLine("sky not configured");
+        return;
+    }
+    const pid = resident.residentLaunch(g_resident_ptr, &g_sky_item, &g_launch_io) catch |e| {
+        if (e == error.AlreadyRunning) {
+            logLine("sky already running");
+        } else if (e == error.SpawnFailed) {
+            logLine("sky spawn failed");
+        } else {
+            logLine("sky path failed");
+        }
+        return;
+    };
+    logU32("sky pid ", pid);
+}
+
+fn upLaunch() void {
+    if (!g_up_item_ready or !g_resident_ready) {
+        logLine("up not configured");
+        return;
+    }
+    const pid = resident.residentLaunch(g_resident_ptr, &g_up_item, &g_launch_io) catch |e| {
+        if (e == error.AlreadyRunning) {
+            logLine("up already running");
+        } else if (e == error.SpawnFailed) {
+            logLine("up spawn failed");
+        } else {
+            logLine("up path failed");
+        }
+        return;
+    };
+    logU32("up pid ", pid);
+}
+
+fn openCollection() void {
+    if (g_ingest_coll_len == 0) {
+        logLine("collection unavailable");
+        return;
+    }
+    shell.shellOpen(g_ingest_coll_buf[0..g_ingest_coll_len]) catch {
+        showError("Could not open the collection");
+        logLine("collection open failed");
+        return;
+    };
+    logLine("collection open");
+}
+
 // --- tasks ------------------------------------------------------------------
 
 fn clockInit(ctx: *resident.Ctx) resident.ResError!void {
@@ -1276,6 +1375,22 @@ fn wallCommand(ctx: *resident.Ctx, id: u32) void {
     }
     if (id == ID_CLIP) {
         clipLaunch();
+        return;
+    }
+    if (id == ID_ARCH) {
+        archLaunch();
+        return;
+    }
+    if (id == ID_SKY) {
+        skyLaunch();
+        return;
+    }
+    if (id == ID_UP) {
+        upLaunch();
+        return;
+    }
+    if (id == ID_COLLECTION) {
+        openCollection();
         return;
     }
     if (id >= ID_LAN_BASE and id < ID_LAN_BASE + 8) {
@@ -1779,6 +1894,7 @@ fn startApp(base: []const u8) void {
     setLogPath();
     setCrashPaths();
     std.debug.setTrapHandler(crashHandler);
+    cred.installCrashRedaction();
 
     if (os.argc() >= 2) {
         const arg = os.argv(1);

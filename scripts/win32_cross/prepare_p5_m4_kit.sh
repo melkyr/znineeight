@@ -1,11 +1,11 @@
 #!/bin/sh
 # prepare_p5_m4_kit.sh - generate the git-ignored P5-M4 Win98 source kit.
 #
-# Plan: docs/superpowers/plans/2026-12-07-z98-p5-m4a-refinements-resident-plan.md
-#       Task 13 (source-only folder kit, no zip).
+# Plan: docs/superpowers/plans/2026-12-07-z98-p5-m4c-publish-apps-plan.md
+#       Task 16 (source-only folder kit, no zip).
 # Spec: examples/P5-M4.txt (Part 1 R1-R6, Part 2 memory) with plan amendments.
 #
-# Emits each app with `-osw` from the committed v170 seed compiler into
+# Emits each app with `-osw` from the committed v174 seed compiler into
 # lin_bin/p5m4_kit/<app>/, keeps the emitted C/H and runtime support, and keeps
 # the compiler-generated build_target*/build_mingw*/build_owc* scripts in the
 # SAME app directory. It then writes one renamed manifest wrapper per app
@@ -23,7 +23,7 @@
 # prebuilt EXE is shipped. OpenWatcom 1.9 / MSVC 6 / real Win98 hardware remain
 # the operator gate; this script makes no compile or runtime success claim.
 #
-# Env: ZIG   v170 seed compiler (default /tmp/p5m4b_seed170/zig1_5_clean)
+# Env: ZIG   v174 seed compiler (default /tmp/p5m4c_work/zig1_5_clean)
 #      KIT   kit directory (default <repo>/lin_bin/p5m4_kit)
 #
 # Run from anywhere. Exits non-zero on generation or completeness failure.
@@ -32,7 +32,7 @@ set -u
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-ZIG="${ZIG:-/tmp/p5m4b_seed170/zig1_5_clean}"
+ZIG="${ZIG:-/tmp/p5m4c_work/zig1_5_clean}"
 KIT="${KIT:-$ROOT/lin_bin/p5m4_kit}"
 
 fail() {
@@ -71,6 +71,11 @@ z98view|examples/z98/z98view/main.zig|
 z98wall|examples/z98/z98wall/main.zig|wall.ini.sample
 z98res|examples/z98/z98res/main.zig|resident.ini.sample
 z98drop|examples/z98/z98drop/main.zig|
+z98arch|examples/z98/z98arch/main.zig|
+z98sky|examples/z98/z98sky/main.zig|
+z98up|examples/z98/z98up/main.zig|
+z98clip|examples/z98/z98clip/main.zig|
+qrtool|examples/z98/qrtool/main.zig|
 z98tls|examples/z98/z98tls/main.zig|
 tls_demo|examples/z98/demo/tls_demo/main.zig|
 EOF
@@ -106,6 +111,36 @@ z98drop|mingw|crt|console|z98drop.exe|console|-lkernel32 -luser32 -lgdi32 -lshel
 z98drop|mingw|nocrt|console|z98drop.exe|console|-lgcc -lkernel32 -luser32 -lgdi32 -lshell32 -ladvapi32 -lwsock32|z98drop_mingw_nocrt.sh
 z98drop|msvc|crt|console|z98drop.exe|console|kernel32.lib user32.lib gdi32.lib shell32.lib advapi32.lib wsock32.lib|z98drop_msvc_crt.bat
 z98drop|msvc|nocrt|console|z98drop.exe|console|kernel32.lib user32.lib gdi32.lib shell32.lib advapi32.lib wsock32.lib|z98drop_msvc_nocrt.bat
+z98arch|owc|crt|console|z98arch.exe|nt|kernel32,wsock32|z98arch_owc_crt.bat
+z98arch|owc|nocrt|console|z98arch.exe|nt|kernel32,wsock32|z98arch_owc_nocrt.bat
+z98arch|mingw|crt|console|z98arch.exe|console|-lkernel32 -lwsock32|z98arch_mingw_crt.sh
+z98arch|mingw|nocrt|console|z98arch.exe|console|-lgcc -lkernel32 -lwsock32|z98arch_mingw_nocrt.sh
+z98arch|msvc|crt|console|z98arch.exe|console|kernel32.lib wsock32.lib|z98arch_msvc_crt.bat
+z98arch|msvc|nocrt|console|z98arch.exe|console|kernel32.lib wsock32.lib|z98arch_msvc_nocrt.bat
+z98sky|owc|crt|console|z98sky.exe|nt|kernel32,wsock32|z98sky_owc_crt.bat
+z98sky|owc|nocrt|console|z98sky.exe|nt|kernel32,wsock32|z98sky_owc_nocrt.bat
+z98sky|mingw|crt|console|z98sky.exe|console|-lkernel32 -lwsock32|z98sky_mingw_crt.sh
+z98sky|mingw|nocrt|console|z98sky.exe|console|-lgcc -lkernel32 -lwsock32|z98sky_mingw_nocrt.sh
+z98sky|msvc|crt|console|z98sky.exe|console|kernel32.lib wsock32.lib|z98sky_msvc_crt.bat
+z98sky|msvc|nocrt|console|z98sky.exe|console|kernel32.lib wsock32.lib|z98sky_msvc_nocrt.bat
+z98up|owc|crt|console|z98up.exe|nt|kernel32,wsock32|z98up_owc_crt.bat
+z98up|owc|nocrt|console|z98up.exe|nt|kernel32,wsock32|z98up_owc_nocrt.bat
+z98up|mingw|crt|console|z98up.exe|console|-lkernel32 -lwsock32|z98up_mingw_crt.sh
+z98up|mingw|nocrt|console|z98up.exe|console|-lgcc -lkernel32 -lwsock32|z98up_mingw_nocrt.sh
+z98up|msvc|crt|console|z98up.exe|console|kernel32.lib wsock32.lib|z98up_msvc_crt.bat
+z98up|msvc|nocrt|console|z98up.exe|console|kernel32.lib wsock32.lib|z98up_msvc_nocrt.bat
+z98clip|owc|crt|console|z98clip.exe|nt|kernel32,user32,gdi32,shell32,advapi32,wsock32|z98clip_owc_crt.bat
+z98clip|owc|nocrt|console|z98clip.exe|nt|kernel32,user32,gdi32,shell32,advapi32,wsock32|z98clip_owc_nocrt.bat
+z98clip|mingw|crt|console|z98clip.exe|console|-lkernel32 -luser32 -lgdi32 -lshell32 -ladvapi32 -lwsock32|z98clip_mingw_crt.sh
+z98clip|mingw|nocrt|console|z98clip.exe|console|-lgcc -lkernel32 -luser32 -lgdi32 -lshell32 -ladvapi32 -lwsock32|z98clip_mingw_nocrt.sh
+z98clip|msvc|crt|console|z98clip.exe|console|kernel32.lib user32.lib gdi32.lib shell32.lib advapi32.lib wsock32.lib|z98clip_msvc_crt.bat
+z98clip|msvc|nocrt|console|z98clip.exe|console|kernel32.lib user32.lib gdi32.lib shell32.lib advapi32.lib wsock32.lib|z98clip_msvc_nocrt.bat
+qrtool|owc|crt|console|qrtool.exe|nt|kernel32,user32,gdi32|qrtool_owc_crt.bat
+qrtool|owc|nocrt|console|qrtool.exe|nt|kernel32,user32,gdi32|qrtool_owc_nocrt.bat
+qrtool|mingw|crt|console|qrtool.exe|console|-lkernel32 -luser32 -lgdi32|qrtool_mingw_crt.sh
+qrtool|mingw|nocrt|console|qrtool.exe|console|-lgcc -lkernel32 -luser32 -lgdi32|qrtool_mingw_nocrt.sh
+qrtool|msvc|crt|console|qrtool.exe|console|kernel32.lib user32.lib gdi32.lib|qrtool_msvc_crt.bat
+qrtool|msvc|nocrt|console|qrtool.exe|console|kernel32.lib user32.lib gdi32.lib|qrtool_msvc_nocrt.bat
 z98tls|owc|crt|console|z98tls.exe|nt|kernel32,wsock32|z98tls_owc_crt.bat
 z98tls|owc|nocrt|console|z98tls.exe|nt|kernel32,wsock32|z98tls_owc_nocrt.bat
 z98tls|mingw|crt|console|z98tls.exe|console|-lkernel32 -lwsock32|z98tls_mingw_crt.sh
@@ -138,6 +173,11 @@ find_app_entry() {
         z98wall) echo "examples/z98/z98wall/main.zig" ;;
         z98res) echo "examples/z98/z98res/main.zig" ;;
         z98drop) echo "examples/z98/z98drop/main.zig" ;;
+        z98arch) echo "examples/z98/z98arch/main.zig" ;;
+        z98sky) echo "examples/z98/z98sky/main.zig" ;;
+        z98up) echo "examples/z98/z98up/main.zig" ;;
+        z98clip) echo "examples/z98/z98clip/main.zig" ;;
+        qrtool) echo "examples/z98/qrtool/main.zig" ;;
         z98tls) echo "examples/z98/z98tls/main.zig" ;;
         tls_demo) echo "examples/z98/demo/tls_demo/main.zig" ;;
         z98zip) echo "examples/z98/z98zip/main.zig" ;;
@@ -149,7 +189,7 @@ find_app_config() {
     case "$1" in
         z98wall) echo "wall.ini.sample" ;;
         z98res) echo "resident.ini.sample" ;;
-        z98view|z98drop|z98zip|z98tls|tls_demo) echo "" ;;
+        z98view|z98drop|z98arch|z98sky|z98up|z98clip|qrtool|z98zip|z98tls|tls_demo) echo "" ;;
         *) fail "unknown app in manifest: $1" ;;
     esac
 }
@@ -604,7 +644,7 @@ EOF
 echo "ok   - sample config (z98wall)"
 
 write_bat "$KIT/z98res/resident.ini.sample" <<'EOF'
-; resident.ini.sample -- z98res tray hub (P5-M4A).
+; resident.ini.sample -- z98res tray hub (P5-M4C).
 ; Copy to resident.ini beside z98res.exe. Relative paths resolve against the
 ; writable directory (the exe directory when writable).
 [resident]
@@ -646,6 +686,40 @@ command_id=110
 mode=in_process
 timeout_ms=0
 singleton=false
+; Publish CLIs launch detached; the resident never stores their credentials.
+; Set args=<file> for a fixed target (the resident does not pick files).
+[menu.3]
+label=Publish to Internet Archive...
+exe=z98arch.exe
+args=
+command_id=112
+mode=spawn_detached
+timeout_ms=0
+singleton=false
+[menu.4]
+label=Post to Bluesky...
+exe=z98sky.exe
+args=
+command_id=113
+mode=spawn_detached
+timeout_ms=0
+singleton=false
+[menu.5]
+label=Upload to YouTube...
+exe=z98up.exe
+args=
+command_id=114
+mode=spawn_detached
+timeout_ms=0
+singleton=false
+[menu.6]
+label=Open collection
+exe=z98res.exe
+args=
+command_id=115
+mode=in_process
+timeout_ms=0
+singleton=false
 EOF
 echo "ok   - sample config (z98res)"
 
@@ -654,7 +728,7 @@ write_bat "$KIT/README.txt" <<'EOF'
 P5-M4 Win98 / OpenWatcom + MinGW + MSVC source kit
 ==================================================
 
-Generated by scripts/win32_cross/prepare_p5_m4_kit.sh from the committed v170
+Generated by scripts/win32_cross/prepare_p5_m4_kit.sh from the committed v174
 seed compiler. This directory is git-ignored. Edit the generator, not these
 generated files.
 
@@ -670,6 +744,11 @@ Apps
   z98wall   wallpaper composer/setter + collection/HTTPS fetch + resident task
   z98res    resident tray hub + wall worker launcher + in-process drop QR
   z98drop   foreground LAN upload/download + standalone `--qr` window
+  z98arch   Internet Archive image publish (KERNEL32 + WSOCK32)
+  z98sky    Bluesky image post (KERNEL32 + WSOCK32)
+  z98up     YouTube video upload with OAuth device flow (KERNEL32 + WSOCK32)
+  z98clip   clipboard handoff server + QR/BMP (USER32/GDI32/WSOCK32/SHELL32/ADVAPI32)
+  qrtool    QR -> BMP export + capacity report (USER32/GDI32)
   z98tls    PQ TLS capability probe (KERNEL32 + WSOCK32 only)
   tls_demo  HTTPS GET/POST with --pq/--aes256 offers (KERNEL32 + WSOCK32 only)
   z98zip    optional ZIP list/extract (included when Task 17 was built)
@@ -684,6 +763,11 @@ Examples:
   z98wall_mingw_nocrt.sh
   z98res_owc_nocrt.bat
   z98drop_mingw_crt.sh
+  z98arch_owc_nocrt.bat
+  z98sky_mingw_nocrt.sh
+  z98up_mingw_crt.sh
+  z98clip_owc_nocrt.bat
+  qrtool_owc_crt.bat
   z98tls_owc_nocrt.bat
   tls_demo_mingw_nocrt.sh
   z98zip_msvc_crt.bat
@@ -701,11 +785,21 @@ a lower bound; the wrappers relink from all objects with the manifest libraries.
 Variants
 --------
 Each app has OWC CRT/no-CRT, MinGW CRT/no-CRT, and MSVC CRT/no-CRT console
-variants. z98wall, z98res, and z98drop link WSOCK32 (fetch, drop, and LAN
-address selection) and GDI32 (window/DIB paths); z98view links GDI32 but not
-WSOCK32; z98tls and tls_demo link WSOCK32 only (KERNEL32 + WSOCK32 imports);
-z98zip links neither. See manifest.txt for the exact output/subsystem/libs per
-variant.
+variants. z98wall, z98res, z98drop, and z98clip link WSOCK32; z98arch, z98sky,
+z98up, and z98tls/tls_demo link WSOCK32 only (no GDI32/USER32); qrtool links
+USER32 + GDI32 but not WSOCK32; z98view links GDI32 but not WSOCK32; z98zip
+links neither. Window/DIB apps link GDI32; z98res/z98drop/z98clip also link
+SHELL32 + ADVAPI32 for shell/registry and clipboard paths. See manifest.txt
+for the exact output/subsystem/libs per variant.
+
+Credentials
+-----------
+The publish tools store credentials beside the executable through std_state
+CRC + rollback. Use `--set-key` (z98arch), `--set-app-password` (z98sky), or
+`--set-client` / `--paste-refresh-token` (z98up); `--forget` removes them.
+Never put credentials in wall.ini/resident.ini or a wrapper. Crash backtraces
+are redacted before crash.log is written. Bilibili is not supported: no
+Bilibili/upos/cookie/WBI code or sample is shipped.
 
 Prerequisites
 -------------
@@ -751,25 +845,33 @@ Logs
 
 Sample config
 -------------
-  z98wall\wall.ini.sample   copy to wall.ini
+  z98wall\wall.ini.sample      copy to wall.ini
+  z98res\resident.ini.sample   copy to resident.ini
 
-The sample contains no real tokens and no machine-specific paths. Set the
-directories, source, and network values for your machine.
+resident.ini sample includes [menu.0]-[menu.6]: wallpaper refresh, drop QR,
+LAN picker, Internet Archive/Bluesky/YouTube launch entries, and Open
+collection. Copy it beside z98res.exe. The collection/ingest directory comes
+from wall.ini; the photo-ingest stage budget is 24,000,000 bytes (10M+8M+6M),
+not 8 MB. The sample contains no real tokens and no machine-specific paths.
+Set the directories, source, and network values for your machine.
 
 Verification boundary
 ---------------------
 Generation proves only the -osw C/H dump, manifest, wrapper text, and layout.
 It does not prove that OWC, MinGW, or MSVC compiles or links, nor that any app
 runs on Win98. Record exact OWC/MSVC hardware results and first-run smoke on the
-P4 machine before claiming success.
+P4 machine before claiming success. Live archive.org/bsky.social/YouTube
+acceptance, OOB/OAuth consent, and Win98 tray/menu/QR/clipboard behavior are
+operator-only PENDING; Wine is evidence only.
 EOF
 
 # ---- cookbook.md ----------------------------------------------------------
 cat > "$KIT/cookbook.md" <<'EOF'
-# P5-M4 Win9x kit cookbook
+# P5-M4C Win9x kit cookbook
 
 This folder is a source kit for a Pentium 4 PC running Windows 98/ME/2000/XP.
-It contains Z98-emitted C89 source and build wrappers. No EXE is included.
+It contains Z98-emitted C89 source and build wrappers from seed v174. No EXE is
+included.
 
 ## 1. Copy the kit
 
@@ -805,10 +907,12 @@ Expected success:
 Built: z98view.exe
 ```
 
-`z98wall`, `z98res`, `z98drop`, `z98tls`, and `tls_demo` link WSOCK32;
-`z98view` and `z98zip` do not. Window/DIB apps link GDI32; the two TLS apps
-import KERNEL32 + WSOCK32 only. Logs are written under `logs\` in the same app
-folder. If the wrapper says `c_exit.c` is missing, you are in the wrong folder.
+`z98wall`, `z98res`, `z98drop`, and `z98clip` link WSOCK32; `z98arch`,
+`z98sky`, `z98up`, `z98tls`, and `tls_demo` link WSOCK32 only.
+`qrtool` links USER32 + GDI32; `z98view` links GDI32. Window/DIB apps link
+GDI32; z98res/z98drop/z98clip also link SHELL32 + ADVAPI32. Logs are written
+under `logs\` in the same app folder. If the wrapper says `c_exit.c` is
+missing, you are in the wrong folder.
 
 ## 4. Run the apps
 
@@ -864,6 +968,11 @@ tray hub: it runs the clock/drop/shot tasks and its own in-process drop
 listener. `[menu.0]` spawns no-arg `z98wall.exe --once` with cwd = exe dir and a
 120 s bounded wait; `[menu.1]` opens the in-process drop QR window (it never
 starts `z98drop`); `[menu.2]` chooses the LAN address and persists `lan_ip=`.
+`[menu.3]`-`[menu.5]` launch the Internet Archive, Bluesky, and YouTube CLIs
+detached; `[menu.6]` opens the configured ingest collection (from `wall.ini`).
+The resident never stores publish credentials; each CLI owns its own store.
+Set `args=<file>` in a publish menu section for a fixed target; the resident
+does not pick files.
 
 ```bat
 z98res.exe
@@ -886,6 +995,102 @@ z98drop.exe --qr
 (default). `--qr` opens a real resident window for the token URL; a URL longer
 than 53 bytes or a failed window open logs the reason and writes
 `z98drop-qr.bmp`. Real Win98 networking and throughput are PENDING.
+
+### z98arch — Internet Archive publish
+
+Folder: `C:\P5KIT\z98arch`.
+
+```bat
+z98arch.exe C:\PICS\IMAGE.JPG
+z98arch.exe --set-key <access>:<secret>
+z98arch.exe --forget
+```
+
+One image is streamed to `https://s3.us.archive.org/<identifier>/<filename>`
+with IA LOW auth and a deterministic network identifier. `--set-key` stores the
+pair in `z98arch.cred` beside the executable (CRC + rollback); `--forget`
+removes it. The key is never printed or logged, and crash backtraces are
+redacted. Files at/above 4 GiB and non-images are rejected before any PUT.
+Live archive.org acceptance is **PENDING**.
+
+### z98sky — Bluesky post
+
+Folder: `C:\P5KIT\z98sky`.
+
+```bat
+z98sky.exe C:\PICS\IMAGE.JPG
+z98sky.exe --set-app-password <handle>:<password>
+z98sky.exe --forget
+```
+
+The image is fitted to 1000 px and posted through the AT Protocol XRPC API as
+a fixed-Huffman PNG blob (text-only fallback if it cannot fit the 1 MB blob
+cap). The app password lives in `z98sky.cred` (CRC + rollback); JWTs and the
+password are never printed or logged, and crash backtraces are redacted. The
+post URL is printed and rendered as a BMP. Live bsky.social acceptance is
+**PENDING**.
+
+### z98up — YouTube upload
+
+Folder: `C:\P5KIT\z98up`.
+
+```bat
+z98up.exe --youtube C:\PICS\VIDEO.MP4
+z98up.exe --set-client <id>:<secret>
+z98up.exe --paste-refresh-token <token>
+z98up.exe --forget
+```
+
+Uses the BYO OAuth client device flow with a 256 KiB resumable upload chunk and
+persisted session state for restart. The client pair, refresh token, and
+session live beside the executable; tokens are never printed or logged, and
+crash backtraces are redacted. Live YouTube acceptance and OAuth consent are
+**PENDING**.
+
+### z98clip — clipboard handoff (P11)
+
+Folder: `C:\P5KIT\z98clip`. z98clip is default off; set `clip_enabled=1` in the
+`[clip]` section of `resident.ini` and start it from the z98res `Share
+clipboard` menu (or run it directly). It serves `GET /clip?t=TOKEN` (textarea)
+and `POST /clip?t=TOKEN` (set the clipboard), prints a QR/BMP for the URL, and
+expires after `clip_ttl` (default 300 s, max 3600 s). Only the shared ANSI
+filter is used; the 32 KiB cap holds. Real Win98 clipboard/QR behavior is
+**PENDING**.
+
+### P15 photo ingest
+
+Copy an image into `COLLECT\INBOX` beside the running z98res. z98res polls every
+5 s, claims one file through `INBOX\WORK`, and spawns
+`z98wall.exe --ingest` (detached, quoted path). z98wall accepts
+PNG/JPEG/GIF/BMP/TGA/PNM, moves the original into `COLLECT` as `IMGnnn.EXT`,
+appends `MANIFEST.INI`, and sets the wallpaper. Duplicates, WebP, and
+over-budget files go to `INBOX\REJECT`. The image stage budget is
+**24,000,000 bytes (10M+8M+6M), not 8 MB**. Real hardware and wall-clock 5 s
+timing on 9x are **PENDING**.
+
+### qrtool
+
+```bat
+qrtool.exe <payload> OUT.BMP
+qrtool.exe <payload> --show
+qrtool.exe --capacity
+```
+
+The headless BMP path never imports std_gfx; `--show` is the Windows 80x40 cell
+window and is bounded by `showFits` (larger matrices print
+`QR too large for preview; use --bmp`). Payloads above 134 bytes are rejected
+before any file is opened.
+
+### Credentials and removed platform
+
+All publish credentials are stored beside the executable through std_state CRC
++ rollback and never written to `wall.ini`/`resident.ini` or a wrapper. Crash
+backtraces are redacted before `crash.log` is written. Do not commit
+credentials, logs, or crash state.
+
+Bilibili is **not supported**. No Bilibili, upos, cookie jar (`std_cookies`),
+WBI, `bili_jct`, `SESSDATA`, `qrcode_key`, or `X-Upos-Auth` code or sample is
+shipped.
 
 ### z98zip
 
@@ -941,6 +1146,7 @@ No secrets are printed. Real Win98 networking/TLS results are **PENDING**.
 
 - Decode cap: 2,000,000 pixels; encoded source cap: 10,000,000 bytes.
 - Live image-pipeline budget: 24,000,000 bytes.
+- Photo-ingest stage budget: 24,000,000 bytes (10M+8M+6M), **not 8 MB**.
 - Larger inputs print `image too large`.
 - Extreme-aspect fit or near-cap 4:4:4 JPEG can return `out of memory`;
   the previous wallpaper remains because `setWallpaper` is not called.
@@ -962,6 +1168,11 @@ app_desc() {
         z98wall) echo "wallpaper composer/setter + fetch/resident (USER32/GDI32/SHELL32/ADVAPI32/WSOCK32)" ;;
         z98res) echo "resident tray hub + wall worker + drop QR (USER32/GDI32/SHELL32/ADVAPI32/WSOCK32)" ;;
         z98drop) echo "foreground LAN upload/download + --qr (USER32/GDI32/SHELL32/ADVAPI32/WSOCK32)" ;;
+        z98arch) echo "Internet Archive image publish (KERNEL32/WSOCK32)" ;;
+        z98sky) echo "Bluesky image post (KERNEL32/WSOCK32)" ;;
+        z98up) echo "YouTube OAuth upload (KERNEL32/WSOCK32)" ;;
+        z98clip) echo "clipboard handoff server + QR/BMP (USER32/GDI32/SHELL32/ADVAPI32/WSOCK32)" ;;
+        qrtool) echo "QR BMP export + capacity report (USER32/GDI32)" ;;
         z98tls) echo "PQ TLS capability probe (KERNEL32/WSOCK32)" ;;
         tls_demo) echo "HTTPS GET/POST with --pq/--aes256 offers (KERNEL32/WSOCK32)" ;;
         z98zip) echo "optional ZIP list/extract (KERNEL32)" ;;
@@ -974,7 +1185,7 @@ while IFS='|' read -r app entry config_sample; do
     {
         echo "$app - Win98/OWC/MinGW/MSVC source kit"
         echo "========================================="
-        echo "Generated from $entry with the committed v170 seed compiler (-osw)."
+        echo "Generated from $entry with the committed v174 seed compiler (-osw)."
         echo "Source only; no EXE and no zip are shipped."
         echo
         echo "Description: $(app_desc "$app")"
@@ -1056,7 +1267,7 @@ variant_check() {
         fail "$app $wrapper still uses %~dp0"
     fi
     case "$app" in
-        z98wall|z98res|z98drop)
+        z98wall|z98res|z98drop|z98clip)
             case "$libs" in
                 *wsock32*|*WSOCK32*) ;;
                 *) fail "$app $wrapper missing wsock32" ;;
@@ -1066,13 +1277,29 @@ variant_check() {
                 *) fail "$app $wrapper missing gdi32" ;;
             esac
             ;;
-        z98view)
+        z98arch|z98sky|z98up)
+            case "$libs" in
+                *wsock32*|*WSOCK32*) ;;
+                *) fail "$app $wrapper missing wsock32" ;;
+            esac
+            case "$libs" in
+                *gdi32*|*GDI32*) fail "$app $wrapper must not link gdi32" ;;
+            esac
+            case "$libs" in
+                *user32*|*USER32*) fail "$app $wrapper must not link user32" ;;
+            esac
+            ;;
+        z98view|qrtool)
             case "$libs" in
                 *wsock32*|*WSOCK32*) fail "$app $wrapper must not link wsock32" ;;
             esac
             case "$libs" in
                 *gdi32*|*GDI32*) ;;
                 *) fail "$app $wrapper missing gdi32" ;;
+            esac
+            case "$libs" in
+                *user32*|*USER32*) ;;
+                *) fail "$app $wrapper missing user32" ;;
             esac
             ;;
         z98tls|tls_demo)

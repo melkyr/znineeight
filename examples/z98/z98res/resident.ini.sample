@@ -53,3 +53,43 @@ command_id=110
 mode=in_process
 timeout_ms=0
 singleton=false
+
+; Publish CLIs. Each entry launches the matching tool detached; the resident
+; never handles credentials, so the tool owns its own store and redaction.
+; Set args=<file> to publish a fixed file; the resident does not pick files.
+[menu.3]
+label=Publish to Internet Archive...
+exe=z98arch.exe
+args=
+command_id=112
+mode=spawn_detached
+timeout_ms=0
+singleton=false
+
+[menu.4]
+label=Post to Bluesky...
+exe=z98sky.exe
+args=
+command_id=113
+mode=spawn_detached
+timeout_ms=0
+singleton=false
+
+[menu.5]
+label=Upload to YouTube...
+exe=z98up.exe
+args=
+command_id=114
+mode=spawn_detached
+timeout_ms=0
+singleton=false
+
+; In-process shell-open of the configured ingest collection (wall.ini).
+[menu.6]
+label=Open collection
+exe=z98res.exe
+args=
+command_id=115
+mode=in_process
+timeout_ms=0
+singleton=false

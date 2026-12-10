@@ -1,14 +1,15 @@
 # Win98 test cookbook
 
-This folder contains the P5-M4A/M4B app source kit only (seed v170).
+This folder contains the P5-M4C publish/pairing app source kit only (seed
+v174).
 
 UnderSanded is not here. It was already tested and has been removed to keep
 this folder clean.
 
 ## What is in this folder
 
-- `p5m4_kit/` — z98view, z98wall, z98res, z98drop, z98tls, tls_demo, and
-  z98zip (optional)
+- `p5m4_kit/` — z98view, z98wall, z98res, z98drop, z98arch, z98sky, z98up,
+  z98clip, qrtool, z98tls, tls_demo, and z98zip (optional)
 - `README.md` — short folder note
 
 There are no zip files and no prebuilt EXEs.
@@ -176,9 +177,10 @@ What to expect:
 - A >10,000,000 B or >2,000,000-pixel source is skipped; the previous wallpaper
   stays.
 - The z98wall wrappers link WSOCK32 (the HTTPS fetch path pulls `std_net`) and
-  GDI32 (window/DIB paths). z98res and z98drop link both too; z98view links
-  GDI32 but not WSOCK32; z98tls and tls_demo link WSOCK32 only (KERNEL32 +
-  WSOCK32 imports); z98zip links neither.
+  GDI32 (window/DIB paths). z98res, z98drop, and z98clip link both too;
+  z98arch, z98sky, z98up, z98tls, and tls_demo link WSOCK32 only (KERNEL32 +
+  WSOCK32 imports); qrtool links USER32 + GDI32 but not WSOCK32; z98view links
+  GDI32 but not WSOCK32; z98zip links neither.
 
 ### 1024x768 wallpaper check
 
@@ -249,7 +251,13 @@ What to expect:
   bounded wait; it runs at startup and every 6 hours.
 - `[menu.1]` opens the in-process drop QR window and never starts `z98drop`.
 - `[menu.2]` picks a LAN address and persists `lan_ip=` under `[resident]`.
-- `--self-test` runs 100 ticks and the 53/54 QR vectors, writes `qr.bmp`, and
+- `[menu.3]`-`[menu.5]` launch the Internet Archive (`z98arch.exe`), Bluesky
+  (`z98sky.exe`), and YouTube (`z98up.exe`) publish CLIs detached. The resident
+  never stores their credentials; each tool owns its store and redaction. Set
+  `args=<file>` in the menu section to publish a fixed file; the resident does
+  not pick files.
+- `[menu.6]` opens the configured ingest collection (`wall.ini`) in Explorer.
+- `--self-test` runs 100 ticks and the 134/135 QR vectors, writes `qr.bmp`, and
   starts no listener.
 - Real Win98 tray/menu, QR scan, Run-key reboot, 6-hour timer, LAN picker, and
   shutdown flush are **PENDING**; Wine/Xvfb is evidence only.
@@ -273,10 +281,172 @@ z98drop.exe --qr
 What to expect:
 - Default mode listens on port 8080 (or `[drop] port`) and logs to `drop.log`.
 - `--qr` opens a real resident window for `http://HOST:PORT/?t=TOKEN`; a URL
-  over 53 bytes, or a failed window open, logs the reason and writes
+  over 134 bytes, or a failed window open, logs the reason and writes
   `z98drop-qr.bmp`.
 - Real Win98 networking, integrity, and throughput are **PENDING**;
   Wine/Xvfb is evidence only.
+
+## z98arch — Internet Archive publish
+
+Folder: `C:\P5KIT\z98arch`
+
+Build:
+```bat
+cd C:\P5KIT\z98arch
+z98arch_owc_nocrt.bat
+```
+
+Store the IA S3-like LOW key, then publish one image:
+```bat
+z98arch.exe --set-key <access>:<secret>
+z98arch.exe C:\PICS\IMG.JPG
+z98arch.exe --forget
+```
+
+What to expect:
+- The image is streamed (never loaded whole) to
+  `https://s3.us.archive.org/<identifier>/<filename>`.
+- The identifier is deterministic ASCII:
+  `z98-image-<yyyymmdd>-<crc32hex>`.
+- `--set-key` stores the pair in `z98arch.cred` beside the executable (CRC +
+  rollback); `--forget` removes it and its `.tp`/`.bk` siblings.
+- The key is never printed, logged, or formatted into an error; crash
+  backtraces are redacted.
+- Non-images and files at/above 4 GiB are rejected before any PUT.
+- Live archive.org acceptance is **PENDING**; recorded transport only.
+
+## z98sky — Bluesky post
+
+Folder: `C:\P5KIT\z98sky`
+
+Build:
+```bat
+cd C:\P5KIT\z98sky
+z98sky_owc_nocrt.bat
+```
+
+Store the app password, then post one image:
+```bat
+z98sky.exe --set-app-password <handle>:<password>
+z98sky.exe C:\PICS\IMG.JPG
+z98sky.exe --forget
+```
+
+What to expect:
+- The image is fitted to a 1000 px long edge and encoded as a fixed-Huffman
+  PNG blob; if it cannot fit 1,000,000 bytes after four downscales, it posts
+  text only and prints `image: skipped (image too large)`.
+- The app password lives in `z98sky.cred` (CRC + rollback); passwords and JWTs
+  are never printed or logged; crash backtraces are redacted.
+- The post URL prints as `post: <url>` and renders as `z98sky-qr.bmp`.
+- A single `401` triggers one refreshSession and retry.
+- Live bsky.social acceptance is **PENDING**.
+
+## z98up — YouTube upload (P12)
+
+Folder: `C:\P5KIT\z98up`
+
+Build:
+```bat
+cd C:\P5KIT\z98up
+z98up_owc_nocrt.bat
+```
+
+Configure the BYO OAuth client and upload a video:
+```bat
+z98up.exe --set-client <id>:<secret>
+z98up.exe --paste-refresh-token <token>
+z98up.exe --youtube C:\PICS\VIDEO.MP4
+z98up.exe --forget
+```
+
+What to expect:
+- Device authorization with `authorization_pending`/`slow_down` handling and a
+  large user-code banner; the opened URL and a QR are printed.
+- The upload uses 256 KiB Content-Range chunks and persists session progress so
+  a restart resumes the same upload.
+- Client id/secret, refresh token, and session state live beside the
+  executable; tokens are never printed or logged; crash backtraces are
+  redacted.
+- An early bad file is rejected before any transport.
+- Live YouTube acceptance and OAuth consent are **PENDING**.
+
+## z98clip — clipboard handoff (P11)
+
+Folder: `C:\P5KIT\z98clip`
+
+Build:
+```bat
+cd C:\P5KIT\z98clip
+z98clip_owc_nocrt.bat
+```
+
+z98clip is default off. Set `clip_enabled=1` in the `[clip]` section of
+`resident.ini` beside the executable, then start it from the z98res `Share
+clipboard` menu (or run `z98clip.exe` directly):
+```bat
+z98clip.exe
+```
+
+What to expect:
+- `GET /clip?t=TOKEN` renders a textarea from the Windows clipboard;
+  `POST /clip?t=TOKEN` sets the clipboard.
+- The URL is `http://HOST:PORT/clip?t=TOKEN` (134-byte QR cap, BMP fallback).
+- Only the shared ANSI filter is used and the 32 KiB clipboard cap holds.
+- `clip_ttl` defaults to 300 s (max 3600 s); on expiry it logs
+  `z98clip: ttl expired` and closes the port.
+- Real Win98 clipboard/QR behavior is **PENDING**; Wine is evidence only.
+
+## qrtool — QR BMP export
+
+Folder: `C:\P5KIT\qrtool`
+
+Build:
+```bat
+cd C:\P5KIT\qrtool
+qrtool_owc_crt.bat
+```
+
+```bat
+qrtool.exe <payload> OUT.BMP
+qrtool.exe <payload> --show
+qrtool.exe --capacity
+```
+
+The headless BMP path never imports std_gfx. `--show` is the Windows 80x40
+cell window and is bounded by `showFits`: a matrix that does not fit prints
+`QR too large for preview; use --bmp` and exits before opening a window.
+Payloads above 134 bytes return TooLong before any output file is opened.
+
+## P15 photo ingest
+
+Copy an image into `COLLECT\INBOX` beside the running z98res. z98res polls
+every 5 seconds, claims one file through `INBOX\WORK`, and spawns
+`z98wall.exe --ingest` detached with a quoted absolute path.
+```bat
+copy IMG.JPG COLLECT\INBOX
+```
+
+What to expect:
+- z98wall accepts PNG, JPEG, GIF, BMP, TGA, or PNM, moves the original into
+  `COLLECT` as `IMGnnn.EXT`, appends `MANIFEST.INI`, and sets the wallpaper.
+- The same bytes twice keep one slot; the duplicate moves to `INBOX\REJECT`.
+- WebP and over-budget sources move to `INBOX\REJECT` with a generic reason.
+- The image stage budget is **24,000,000 bytes (10M+8M+6M), not 8 MB**.
+- Real Win98 tray/menu and wall-clock 5 s polling are **PENDING**.
+
+## Credentials and removed platform
+
+- Credentials are stored beside each executable through std_state CRC +
+  rollback. Never put them in `wall.ini`, `resident.ini`, a wrapper, or a log.
+- `--forget` removes the store and its `.tp`/`.bk` siblings.
+- Crash backtraces are redacted before `crash.log` is written.
+- Do not send `*.cred`, `*.state`, `crash.dmp`, or logs that may contain
+  account names.
+
+Bilibili is **not supported**. No Bilibili, upos, cookie jar (`std_cookies`),
+WBI, `bili_jct`, `SESSDATA`, `qrcode_key`, or `X-Upos-Auth` code or sample is
+shipped.
 
 ## z98tls — PQ TLS capability probe
 
@@ -363,7 +533,7 @@ What to expect:
 - Unsafe names (`..`, `.`, absolute, drive/ADS) are rejected before anything is
   written.
 - A CRC mismatch, ZIP64, encryption, or unknown method fails cleanly.
-- z98zip is optional and not required for the M4A exit demo.
+- z98zip is optional and not required for the M4C exit demo.
 
 ## If something fails
 

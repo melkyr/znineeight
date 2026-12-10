@@ -998,27 +998,86 @@ safe mode. The PngSuite host baseline remains **full-decode-only**
 Operator checklist: `lin_bin/cookbook.md`. Real Win98/hardware remains
 **PENDING**; Wine/Xvfb is evidence only.
 
+### Build P5-M4C publish/pairing tools (z98arch, z98sky, z98up, z98clip, qrtool)
+
+The P5-M4C kit (seed **v174**) adds the Internet Archive, Bluesky, YouTube,
+clipboard-handoff, and qrtool entries. `z98arch`, `z98sky`, and `z98up` compile
+natively (corpus OK); `z98clip` and the window-bearing `qrtool --show` are
+Windows-only. The native example matrix stays **30/30**.
+
+```bash
+ZIG=${ZIG:-/tmp/p5m4c_work/zig1_5_clean}
+ZIG=$ZIG OUT=/tmp/p5m4c_arch  sh examples/z98/z98arch/tests/tier_arch.sh
+ZIG=$ZIG OUT=/tmp/p5m4c_sky   sh examples/z98/z98sky/tests/tier_sky.sh
+ZIG=$ZIG OUT=/tmp/p5m4c_up    sh examples/z98/z98up/tests/tier_up.sh
+ZIG=$ZIG OUT=/tmp/p5m4c_clip  sh examples/z98/z98clip/tests/tier_clip.sh
+ZIG=$ZIG OUT=/tmp/p5m4c_ingest sh examples/z98/z98res/tests/tier_ingest.sh
+ZIG=$ZIG OUT=/tmp/p5m4c_res   sh examples/z98/z98res/tests/tier_res.sh
+ZIG=$ZIG OUT=/tmp/p5m4c_drop  sh examples/z98/z98drop/tests/tier_drop.sh
+ZIG=$ZIG OUT=/tmp/p5m4c_qr    sh examples/z98/qrtool/tests/tier_qr.sh
+
+bash scripts/win32_cross/check_win9x_imports.sh <out>/z98arch.exe 9x
+bash scripts/win32_cross/check_win9x_imports.sh <out>/z98sky.exe 9x
+bash scripts/win32_cross/check_win9x_imports.sh <out>/z98up.exe 9x
+bash scripts/win32_cross/check_win9x_imports.sh <out>/z98clip.exe 9x
+bash scripts/win32_cross/check_win9x_imports.sh <out>/qrtool.exe 9x
+# expected for each: IMPORT GATE PASS (9x)
+```
+
+Publish usage: `z98arch <file>` / `--set-key <access>:<secret>` /
+`--forget`; `z98sky <image>` / `--set-app-password <handle>:<password>` /
+`--forget`; `z98up --youtube <file>` / `--set-client <id>:<secret>` /
+`--paste-refresh-token <token>` / `--forget`. Credentials are stored beside
+the executable through `std_state` CRC + rollback, never in `wall.ini` or
+`resident.ini`; crash backtraces are redacted. The z98res menu loads
+`[menu.3]`-`[menu.5]` for the three publish CLIs and `[menu.6]` Open
+collection; `Share clipboard` remains the single z98clip owner.
+
+The credential/Bilibili hygiene gate scans only `examples/z98` app
+sources/logs/crash state (not plans/specs and not `wBitsPerSample`):
+
+```bash
+sh scripts/check_credential_hygiene.sh   # CREDENTIAL HYGIENE OK
+```
+
+P11 flow: `clip_enabled=1` in `resident.ini` `[clip]`, start z98clip from the
+z98res `Share clipboard` menu, open the printed QR/URL, and POST/GET `/clip`.
+P15 flow: drop an image into `COLLECT\INBOX`; z98res polls every 5 s and
+spawns `z98wall.exe --ingest`, which moves the original into `COLLECT`,
+updates `MANIFEST.INI`, and sets the wallpaper. The ingest image-stage budget
+is **24,000,000 bytes (10M+8M+6M), not 8 MB**.
+
+Bilibili is **not supported**: no Bilibili, upos, `std_cookies`, WBI,
+`bili_jct`, `SESSDATA`, `qrcode_key`, or `X-Upos-Auth` code or sample is
+shipped. Live archive.org/bsky.social/YouTube acceptance, OAuth consent, real
+Win98 tray/menu/QR/clipboard behavior, and hardware are operator-only
+**PENDING**; Wine/Xvfb is evidence only.
+
+Kit: `ZIG=/tmp/p5m4c_work/zig1_5_clean bash
+scripts/win32_cross/prepare_p5_m4_kit.sh` emits source-only z98view, z98wall,
+z98res, z98drop, z98arch, z98sky, z98up, z98clip, qrtool, z98tls, tls_demo, and
+optional z98zip (12 apps, 72 manifest variants); every MinGW wrapper builds and
+`sh lin_bin/p5m4_kit/check_logs.sh mingw` prints `LOG CHECK OK`.
+
 Native matrix (30 entries, `-ffast -o OUT` + `build_target.sh linux`; the
 Windows-only non-matrix entries are excluded: `demo gfx_demo qrtool undersanded
 z9dbg z9edit z98drop z98res z98shot z98view z98wall z98zip`) is **30/30 PASS**.
-Corpus with the v170 seed:
+Corpus with the v174 seed:
 
 ```bash
-ZIG=/tmp/p5m4a_work/zig1_5_clean
-bash scripts/corpus/classify "$ZIG" /tmp/p5m4a_corpus.txt
+ZIG=/tmp/p5m4c_work/zig1_5_clean
+bash scripts/corpus/classify "$ZIG" /tmp/p5m4c_corpus.txt
 ```
 
-Result: **1366 dirs = 1162 OK / 62 GREEN / 142 FAIL / 0 ICE / 0 CRASH**. The 21
-new M3 dirs are 16 OK plus 5 Windows-only native FAILs (`win_m3_px_variable`,
-`win_m3_screen_metrics`, `win_m3_wallpaper`, `z98view`, `z98wall`);
-`z98zip` is OK. The 8 new M4A dirs are 6 OK (`stdlib_jpeg_scale_xmod`,
-`stdlib_png_downscale_xmod`, `stdlib_qr_dib_xmod`,
-`stdlib_resident_launch_xmod`, `stdlib_shell_lan_xmod`, `win_m4a_lan_xmod`)
-plus 2 Windows-only native FAILs (`win_m4a_qr_window_xmod`,
-`win_m4a_resident_launch_xmod`). Operator checklist: `lin_bin/cookbook.md`
-(1024x768, resolution matrix, collection/offline cache, fetch, watermark,
-viewer, resident hub, standalone drop QR, optional ZIP). Real Win98/hardware
-remains **PENDING**; Wine/Xvfb is evidence only.
+Result: **1399 dirs = 1193 OK / 62 GREEN / 144 FAIL / 0 ICE / 0 CRASH**. The
+M4C-related new dirs classify as expected: `stdlib_http_put_xmod`,
+`stdlib_jsonw_xmod`, `stdlib_iso8601_xmod`, `stdlib_pngenc_fixed_xmod`,
+`stdlib_qr_large_xmod`, `stdlib_upload_xmod`,
+`stdlib_clipboard_filter_xmod`, `win_m4c_file64_xmod`, `z98arch`, `z98sky`, and
+`z98up` are OK; `win_m4c_clipboard_xmod` and `z98clip` are Windows-only native
+FAILs. Historical v170 M3/M4A counts stay historical. Operator checklist:
+`lin_bin/cookbook.md`. Real Win98/hardware remains **PENDING**; Wine/Xvfb is
+evidence only.
 
 ## Run tests
 
