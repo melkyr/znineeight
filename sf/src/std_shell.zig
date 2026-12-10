@@ -129,6 +129,10 @@ pub fn clipboardSetText(s: []const u8) ShellError!void {
     if (!pal.clipboardSetText(s)) return error.ClipboardFailed;
 }
 
+pub fn clipboardGetText(arena: *arena_mod.Arena) ?[]u8 {
+    return pal.clipboardGetText(arena);
+}
+
 pub fn shellOpen(path: []const u8) ShellError!void {
     if (!pal.shellOpen(path)) return error.OpenFailed;
 }

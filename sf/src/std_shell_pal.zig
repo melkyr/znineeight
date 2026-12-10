@@ -8,6 +8,7 @@
 @cInclude("<shellapi.h>");
 
 const win32_shell = @import("std_win32_shell.zig");
+const arena_mod = @import("std_arena.zig");
 
 // win32 (kernel32): full path of the running executable. hModule=0 names the
 // current process. Returns the copied length excluding the NUL, or the required
@@ -36,6 +37,8 @@ const REG_SZ: u32 = 1;
 const ERROR_FILE_NOT_FOUND: i32 = 2;
 const GMEM_MOVEABLE: u32 = 0x0002;
 const CF_TEXT: u32 = 1;
+const MAX_CLIP: usize = 32768;
+const CLIP_OPEN_ATTEMPTS: u32 = 8;
 const SW_SHOWNORMAL: i32 = 1;
 const SPI_SETDESKWALLPAPER: u32 = 0x0014;
 const SPIF_UPDATEINIFILE: u32 = 0x0001;
@@ -176,6 +179,50 @@ pub fn clipboardSetText(s: []const u8) bool {
     }
     _ = win32_shell.CloseClipboard();
     return true;
+}
+
+// Read CF_TEXT from the OS clipboard into the arena. OpenClipboard is retried a
+// bounded number of times because another task may briefly own the clipboard;
+// a still-busy clipboard returns null instead of hanging. The resident window
+// is not required: null ownership is enough for the reader.
+pub fn clipboardGetText(arena: *arena_mod.Arena) ?[]u8 {
+    var attempt: u32 = 0;
+    var opened = false;
+    while (attempt < CLIP_OPEN_ATTEMPTS) : (attempt += 1) {
+        if (win32_shell.OpenClipboard(nullVoid()) != 0) {
+            opened = true;
+            break;
+        }
+    }
+    if (!opened) return null;
+
+    const mem = win32_shell.GetClipboardData(CF_TEXT);
+    if (isNull(mem)) {
+        _ = win32_shell.CloseClipboard();
+        return null;
+    }
+
+    const cap: usize = @intCast(usize, win32_shell.GlobalSize(mem));
+    const locked = win32_shell.GlobalLock(mem);
+    if (isNull(locked)) {
+        _ = win32_shell.CloseClipboard();
+        return null;
+    }
+
+    const src: [*]const u8 = @ptrCast([*]const u8, locked);
+    var len: usize = 0;
+    while (len < cap and len < MAX_CLIP and src[len] != 0) : (len += 1) {}
+
+    const raw: [*]u8 = arena_mod.alloc(arena, len) catch {
+        _ = win32_shell.GlobalUnlock(mem);
+        _ = win32_shell.CloseClipboard();
+        return null;
+    };
+    var i: usize = 0;
+    while (i < len) : (i += 1) raw[i] = src[i];
+    _ = win32_shell.GlobalUnlock(mem);
+    _ = win32_shell.CloseClipboard();
+    return raw[0..len];
 }
 
 pub fn shellOpen(path: []const u8) bool {
