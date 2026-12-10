@@ -1863,3 +1863,62 @@ rebuild of the archive C reproduces the fixed point.
 
 Hardware performance and real Win98 acceptance remain **PENDING**; no hardware
 claim is made here.
+
+### 9.23 P5-M4C Task 15 — regression-edge hardening and seed v174 (2026-12-10)
+
+Operator-approved hardening pass after the publish apps landed. Only the
+existing `stdlib_http_put_xmod` and `stdlib_upload_xmod` were extended; no
+fixture directory or `expected_dirs.txt` entry was added (pinned count stays
+**434**).
+
+- **`std_http.HttpError.RedirectDenied`.** `httpRequestBodyRedirectOver`
+  returns it (instead of `BadResponse`) for a disallowed host, an HTTPS
+  downgrade, the hop/loop limit, a missing or ambiguous `Location`, and a
+  replay `reset_fn` failure. 307/308 payload/replay semantics and the
+  sensitive-header/auth policy are unchanged; `301/302/303` remain
+  `BadResponse`.
+- **`Location` normalization.** Absolute, protocol-relative, relative,
+  query-only, trailing-slash, duplicate-slash, and dot-segment forms all
+  resolve through one normalizer, so the scheme/host policy sees the same
+  canonical shape for every form.
+- **`std_upload` fail-fast.** `uploadPutRedirect` maps `RedirectDenied` to
+  `NonRetryable`; the chunked `doRequest` path maps `BadUrl`, `BadHeader`,
+  `TooLarge`, and `RedirectDenied` to `NonRetryable`, so policy/encoding
+  failures never enter the 1/2/4/8/16/32/60 s retry ladder.
+- **Fixed chunk header copy.** The chunked path uses a fixed `[16]Header`
+  local copy and rejects `headers.len + 1 > 16` as `NonRetryable` before any
+  I/O; the previous unaligned byte-arena `@ptrCast([*]Header, …)` is gone.
+  Chunked 308 `Range` resume and the 24 MB image/upload budgets are unchanged.
+
+App/test edges closed: qrtool `--show` prints
+`QR too large for preview; use --bmp` and exits before drawing when
+`cdim * 2 > 80` or `cdim > 40` (v4-v6 rejected); Task 1 adds CR/LF/NUL header
+rejection and short/over body-length rejection; Task 12 adds identity-mismatch
+discard, 404 session-lost restart, and >2 KB `Location` rejection; the new
+`examples/z98/common/tests/tier_common.sh` runs `tls_http_test` and
+`cred_test`; and the z98wall fetch test consumes the shared
+`examples/z98/common/mock_http.zig` with no inline duplicate.
+
+Gate evidence: full gate **434 PASS / 0 FAIL**, default `-fsafe` crypto
+**49/49** and ecc **49/49**, crosscheck **10/10**, emit **9/9**. The focused
+`http_put`/`upload` fixtures, HTTP/TLS set, qrtool, z98up, z98wall-fetch, and
+`tier_common` all PASS.
+
+Because the stdlib payload changed, the seed was rotated to **v174** from
+packaging base HEAD `fcc4d429`. The compiler fixed point stays
+`1a42993a219f5f402bd906503ba814d5` and the 106 `lib/*.zig` files are
+`cmp`-identical to `sf/src`.
+
+| field | value |
+|---|---|
+| seed | `release/seed/zig1-seed.tgz` (v174) |
+| packaging base HEAD | `fcc4d429` |
+| archive md5 | `243274194248e40bdca26e8166868a34` |
+| Win9x zip | `release/seed/zig1_seed_w9.zip` (md5 `a24aa9c963fab752a88e7083e7be604d`) |
+| archive binary md5 | `1a42993a219f5f402bd906503ba814d5` (= fixed point) |
+| fixed point | `1a42993a219f5f402bd906503ba814d5` (unchanged) |
+| `lib/manifest.md5` | `3dcfa3cf9cb513fd2f7b7d773dd227c2` (106 std files) |
+| std counts | 106 files / 105 `std_*.zig` / by-path 88 (76+11+1) |
+
+Hardware performance and real Win98/live publish acceptance remain
+**PENDING**; no hardware or live-network claim is made here.

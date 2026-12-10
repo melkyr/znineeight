@@ -61,18 +61,25 @@ const std_crypto = @import("std_crypto.zig"); // equivalent, explicit
 
 ## Shipped seed
 
-The committed seed is **v173** (`release/seed/zig1-seed.tgz`, archive md5
-`1d6a4707d40b4a357caf213074a64084`), with **106** std files (`std.zig` +
+The committed seed is **v174** (`release/seed/zig1-seed.tgz`, archive md5
+`243274194248e40bdca26e8166868a34`), with **106** std files (`std.zig` +
 105 `std_*.zig`; by-path **88** = 76 public/core + 11 private `*_pal`
 companions + 1 internal `std_rootca_data` data module) and `lib/manifest.md5`
-md5 `6e89df97e868322bed111f22cf0dc98b`. v173 is the P5-M4C Task 9C
-redirect-hardening fix (v172 was the redirect/replay hardening; v171 was the
-P5-M4C publish-apps stdlib freeze carrying the P5-M4B PQ/TLS surface, v170):
-the compiler is unchanged, so the fixed point is
-still `1a42993a219f5f402bd906503ba814d5`; the fix validates the initial
-redirect host against `allow_host_suffix`, rejects CR/NUL in absolute
-`Location`, trims sensitive-header names before matching, and normalizes
-relative `Location` dot-segments. v172 added `std_http` `RedirectPolicy`,
+md5 `3dcfa3cf9cb513fd2f7b7d773dd227c2`. v174 is the P5-M4C Task 15
+regression-edge hardening (v173 was the Task 9C redirect-hardening fix;
+v172 was the redirect/replay hardening; v171 was the P5-M4C publish-apps
+stdlib freeze carrying the P5-M4B PQ/TLS surface, v170): the compiler is
+unchanged, so the fixed point is
+still `1a42993a219f5f402bd906503ba814d5`; `std_http.HttpError` adds
+`RedirectDenied` for disallowed host, HTTPS downgrade, hop/loop, missing or
+ambiguous `Location`, and reset failure, and every `Location` form is
+normalized (absolute, protocol-relative, relative, query-only,
+trailing/duplicate slash, dot segments). `std_upload` maps
+`RedirectDenied`/`BadUrl`/`BadHeader`/`TooLarge` to `NonRetryable` and uses a
+fixed `[16]Header` chunk copy (17+ headers rejected before I/O). v173 adds
+initial-host suffix validation, CR/NUL rejection in absolute `Location`,
+trimmed sensitive-header matching, and relative `Location` dot-segment
+normalization. v172 added `std_http` `RedirectPolicy`,
 `TransportFactory`, `ReplaySource`, and `httpRequestBodyRedirectOver` for
 bounded 307/308 body-request redirects (HTTPS/host policy, sensitive-header
 forwarding, reset-before-replay), and `std_upload` added
@@ -101,7 +108,7 @@ was the P5-M4B PQ/TLS constant-collision fix rotation (unique
 `MLKEM_MAX_K`/`MLDSA_MAX_K`/`SLH_MAX_K`/`MLKEM_Q`, compiler defect **D38**);
 v168/v167/v166/v165/v164 were the P5-M4A refinements and PNG/JPEG rotations.
 The Win9x companion zip is `release/seed/zig1_seed_w9.zip` (md5
-`98a7b998284b7109f1ec0cbf18bd8062`).
+`a24aa9c963fab752a88e7083e7be604d`).
 
 **Phase 3.3 HTTP/2 surface.** `std_tls` gains ALPN (`alpn_h2`,
 `tlsAlpnSelected`) and the opt-in `prefer_chacha20` suite/group ordering;
