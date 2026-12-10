@@ -198,6 +198,7 @@ repro/mi_matrix/stdlib_jpeg_reject_xmod
 repro/mi_matrix/stdlib_jpeg_scale_xmod
 repro/mi_matrix/stdlib_json_events_xmod
 repro/mi_matrix/stdlib_json_limits_xmod
+repro/mi_matrix/stdlib_jsonw_xmod
 repro/mi_matrix/stdlib_layout_align8_xmod
 repro/mi_matrix/stdlib_local_type_emission_xmod
 repro/mi_matrix/stdlib_local_type_fieldcap_xmod
