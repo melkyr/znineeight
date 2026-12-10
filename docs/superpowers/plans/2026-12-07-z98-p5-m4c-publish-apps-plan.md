@@ -4,7 +4,7 @@
 
 **Goal:** Deliver the M4 publish and local-pairing apps: Internet Archive (`z98arch`), Bluesky (`z98sky`), YouTube (`z98up --youtube`), clipboard handoff (`z98clip`), and photo-ingest automation. Bilibili is removed; phone-as-input is excluded.
 
-**Architecture:** Extend the v170 stdlib with a shared upload substrate (`std_http` streaming PUT + `Expect: 100-continue`, `std_upload`, `std_jsonw`, `std_time` ISO8601, fixed-Huffman `std_pngenc`, `std_qr` v4-v6, `std_shell` clipboard get/set), freeze v171, then reopen stdlib once for robust streaming redirects/replayable upload bodies and freeze seed **v172**, then build the shared app TLS/credential helpers and `z98arch`, `z98sky`, `z98up`, `z98clip`, `z98wall --ingest`, and the z98res routes/menu entries.
+**Architecture:** Extend the v170 stdlib with a shared upload substrate (`std_http` streaming PUT + `Expect: 100-continue`, `std_upload`, `std_jsonw`, `std_time` ISO8601, fixed-Huffman `std_pngenc`, `std_qr` v4-v6, `std_shell` clipboard get/set), freeze v171, then reopen stdlib once for robust streaming redirects/replayable upload bodies and freeze seed **v173**, then build the shared app TLS/credential helpers and `z98arch`, `z98sky`, `z98up`, `z98clip`, `z98wall --ingest`, and the z98res routes/menu entries.
 
 **Tech Stack:** Z98 -> C89, seed-built `zig1_5_clean`, M4B TLS/root-CA/time gate reused through a shared app helper, existing HTTP/JSON/QR/file modules, recorded HTTP fixtures, Win9x PE32 no-CRT, Wine/Xvfb evidence only.
 
@@ -372,7 +372,7 @@
 - [ ] **Step 4: Implement `std_upload.uploadPutRedirect`.** Add `UploadSource.reset_fn` and update the existing upload fixture/callers. Do not change `uploadStream` chunked 308 resume.
 - [ ] **Step 5: Run GREEN.** Run both focused fixtures, existing HTTP/TLS fixtures, `stdlib_wg_transport_xmod` safe, and the default `-fsafe` harness.
 - [ ] **Step 6: Run the full stdlib gate once.** Refresh `/tmp/p5m4c_work/lib/`; `verify_stdlib.sh` must be 434/0, safe crypto/ecc 49/49 each, crosscheck 10/10, emit 9/9; record exact counts.
-- [ ] **Step 7: Rotate seed v172.** Base v171; fixed point unchanged; lib 106/106 byte-identical; record archive/zip/manifest md5s. Update docs/seed comments from v171 to v172 and note the redirect/replay behavior.
+- [ ] **Step 7: Rotate seed v173.** Base v171; fixed point unchanged; lib 106/106 byte-identical; record archive/zip/manifest md5s. Update docs/seed comments from v171 to v173 and note the redirect/replay behavior.
 - [ ] **Step 8: Commit.** `git add sf/src/std_http.zig sf/src/std_upload.zig repro/mi_matrix/stdlib_http_put_xmod repro/mi_matrix/stdlib_upload_xmod README.md STD_README.MD docs/sf/QUICK_REF.md release/seed/CHANGELOG.md sf/docs/tech_docs/14_p5_tool_suite.md scripts/seed release/seed`; `git commit -m "fix(std): harden streaming redirects and upload replay"`.
 
 
@@ -503,12 +503,12 @@
 - Produces: M4C kit and evidence.
 
 - [ ] **Step 1: Verify the resident menu and wire crash redaction.** Confirm Task 13's `Share clipboard` entry and add `Publish to Internet Archive...`, `Post to Bluesky...`, `Upload to YouTube...`, and `Open collection` with ASCII labels; load via `[menu.N]`. Wire `installCrashRedaction()` into z98res and every publish app before credentials load; no duplicate `Share clipboard` owner.
-- [ ] **Step 2: Update the kit generator.** Pin `ZIG=/tmp/p5m4c_work/zig1_5_clean` (v172) explicitly; add z98arch/z98sky/z98up/z98clip source and wrappers; include z98res/z98drop/qrtool; keep source-only output; rebuild MinGW wrappers; `LOG CHECK OK`.
+- [ ] **Step 2: Update the kit generator.** Pin `ZIG=/tmp/p5m4c_work/zig1_5_clean` (v173) explicitly; add z98arch/z98sky/z98up/z98clip source and wrappers; include z98res/z98drop/qrtool; keep source-only output; rebuild MinGW wrappers; `LOG CHECK OK`.
 - [ ] **Step 3: Update import whitelist.** Add only symbols actually imported; keep Win9x gate exact.
 - [ ] **Step 4: Run import gates.** z98view/z98wall/z98res/z98drop/z98arch/z98sky/z98up/z98clip/qrtool; expect PASS.
 - [ ] **Step 5: Run app and helper tiers.** TIER_ARCH, TIER_SKY, TIER_UP, TIER_CLIP, TIER_INGEST, TIER_RES, TIER_DROP, TIER_WALL*, plus `examples/z98/common/tests/tls_http_test.zig`, `cred_test.zig`, `examples/z98/z9git/tests/emit_httpgit.sh`, and `ingest` helper tests with exact commands recorded.
 - [ ] **Step 6: Run the credential and Bilibili gates.** `scripts/check_credential_hygiene.sh` greps only `examples/z98` app sources/logs/crash state (exclude `examples/P5-*.txt`, plans, specs, and case-insensitive false positives like `wBitsPerSample`) for committed-secret patterns, `X-Upos-Auth`, `std_cookies`, `WBI`, `bili_jct`, `SESSDATA`, `qrcode_key`, Bilibili, and upos; expect clean.
 - [ ] **Step 7: Run matrix/corpus.** 30/30 matrix; corpus counts recorded; new dirs classified.
-- [ ] **Step 8: Update docs.** IA/Bluesky/YouTube usage, credential warning, no-Bilibili statement, P11/P15 flow, seed v172, live-operator gate, ingest 24 MB image budget (not 8 MB).
+- [ ] **Step 8: Update docs.** IA/Bluesky/YouTube usage, credential warning, no-Bilibili statement, P11/P15 flow, seed v173, live-operator gate, ingest 24 MB image budget (not 8 MB).
 - [ ] **Step 9: Commit.** `git add scripts/win32_cross scripts/check_credential_hygiene.sh lin_bin docs examples/z98`; `git commit -m "docs(p5m4c): add publish and pairing kit"`.
 - [ ] **Step 10: Review.** No merge until independent review and operator approval; hardware remains PENDING.
