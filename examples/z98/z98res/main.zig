@@ -62,6 +62,7 @@ const ID_EXIT: u32 = 107;
 const ID_WALL: u32 = 108;
 const ID_DROP_QR: u32 = 109;
 const ID_LAN: u32 = 110;
+const ID_CLIP: u32 = 111;
 const ID_LAN_BASE: u32 = 120;
 
 const WALL_TIMER_ID: u32 = 3;
@@ -140,6 +141,8 @@ var g_resident_ready: bool = false;
 var g_wall_item: resident.MenuItem = undefined;
 var g_wall_item_ready: bool = false;
 var g_wall_running: bool = false;
+var g_clip_item: resident.MenuItem = undefined;
+var g_clip_item_ready: bool = false;
 var g_lan_ip_buf: [LAN_IP_BUF]u8 = undefined;
 var g_lan_ip_len: usize = 0;
 var g_lan_write_buf: [4096]u8 = undefined;
@@ -861,6 +864,19 @@ fn defaultWallItem() resident.MenuItem {
     return m;
 }
 
+fn defaultClipItem() resident.MenuItem {
+    var m: resident.MenuItem = undefined;
+    zeroItem(&m);
+    _ = copyTo(m.label[0..], "Share clipboard");
+    _ = copyTo(m.exe[0..], "z98clip.exe");
+    _ = copyTo(m.args[0..], "");
+    m.command_id = ID_CLIP;
+    m.mode = resident.LaunchMode.spawn_detached;
+    m.timeout_ms = 0;
+    m.singleton = true;
+    return m;
+}
+
 fn cstrSlice(buf: []const u8) []const u8 {
     var i: usize = 0;
     while (i < buf.len and buf[i] != 0) : (i += 1) {}
@@ -1074,6 +1090,21 @@ fn wallLaunch() void {
     g_wall_running = false;
 }
 
+fn clipLaunch() void {
+    if (!g_clip_item_ready or !g_resident_ready) return;
+    const pid = resident.residentLaunch(g_resident_ptr, &g_clip_item, &g_launch_io) catch |e| {
+        if (e == error.AlreadyRunning) {
+            logLine("clip already running");
+        } else if (e == error.SpawnFailed) {
+            logLine("clip spawn failed");
+        } else {
+            logLine("clip path failed");
+        }
+        @intCast(u32, 0xFFFFFFFF)
+    };
+    if (pid != @intCast(u32, 0xFFFFFFFF)) logU32("clip pid ", pid);
+}
+
 // --- tasks ------------------------------------------------------------------
 
 fn clockInit(ctx: *resident.Ctx) resident.ResError!void {
@@ -1209,6 +1240,10 @@ fn wallCommand(ctx: *resident.Ctx, id: u32) void {
         lanPickerAction();
         return;
     }
+    if (id == ID_CLIP) {
+        clipLaunch();
+        return;
+    }
     if (id >= ID_LAN_BASE and id < ID_LAN_BASE + 8) {
         if (!lanPick(id)) logLine("lan pick failed");
     }
@@ -1299,7 +1334,11 @@ fn runOpened(r: *resident.Resident) void {
     _ = resident.menuAdd(r, ID_CAPTURE, "Capture screenshot");
     _ = resident.menuAdd(r, ID_SYNC, "Sync time now");
     _ = resident.menuAdd(r, ID_AUTOSTART, "Start with Windows");
+    _ = resident.menuAdd(r, ID_CLIP, "Share clipboard");
     _ = resident.menuAdd(r, ID_EXIT, "Exit");
+
+    g_clip_item = defaultClipItem();
+    g_clip_item_ready = true;
 
     loadMenus(r);
     initLanPicker(r);
