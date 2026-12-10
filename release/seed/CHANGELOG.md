@@ -15,6 +15,50 @@ a provenance entry here. Prior seeds remain recoverable in git history.
 
 
 
+## 2026-12-10 — seed v173 (HEAD 17904708)
+
+Seed rotation via scripts/seed/archive_seed.sh. Archive layout: top-level dir
+`zig1-seed/` with `zig1`, `gen/` (48 `.c` + 49 `.h` incl.
+emitted `zig_special_types.h`, 13146829 bytes), `c_exit.c` (top level),
+`runtime/`, `lib/`, `SEED_README.txt`.
+
+| field | value |
+|---|---|
+| date | 2026-12-10 |
+| HEAD | `17904708` |
+| seed binary md5 | `1a42993a219f5f402bd906503ba814d5` |
+| self-emission C | 48 `.c` + 49 `.h` (13146829 bytes) |
+| fixed point | `1a42993a219f5f402bd906503ba814d5` |
+| lib manifest | `lib/manifest.md5` (106 std files; md5 `6e89df97e868322bed111f22cf0dc98b`) |
+| archive md5 | `1d6a4707d40b4a357caf213074a64084` |
+
+### Win9x companion seed
+
+| field | value |
+|---|---|
+| zip | `release/seed/zig1_seed_w9.zip` |
+| zip md5 | `98a7b998284b7109f1ec0cbf18bd8062` |
+| win/ C | 52 `.c` + 51 `.h` (full `zig1 -osw` compiler dump; MSVC/OWC no-CRT scripts, aliases, and `build_target.sh` removed; MinGW fallback pair shipped) |
+| compiler build scripts | `build_target_crt.bat`, `build_owc_crt.bat` (static CRT; no msvcrt.dll; single EXE) |
+| compiler source | `-fsafe`-clean (12 intentional wraps + 3 real safe-mode defects fixed) |
+| no-CRT zig1 | deferred to asm_x86; emitted programs still default to no-CRT |
+| status | Windows-hosted `std_async.zig:259` field-resolution failure root-caused to a C89 update-stream fseek elision in `spill_store.zig` and fixed; CRT build app-ready |
+| lib | 106 std `.zig` + `manifest.md5` |
+| HEAD/date | `17904708` / 2026-12-10 |
+
+Provenance note: the archived binary (md5 1a42993a219f5f402bd906503ba814d5) was captured by
+scripts/seed/archive_seed.sh from the sf/src tree at packaging base HEAD
+17904708; gcc of the archive's self-emission C reproduces the fixed point
+`1a42993a219f5f402bd906503ba814d5` — the binary and the C are the same compiler state. If sf/src
+carried uncommitted changes at capture time, the packaging base HEAD alone
+does not identify that source; the exact source commit is named in that
+rotation's seed commit. The compiler self-build uses `-ffast` (user programs
+default to `-fsafe`), so the recorded fixed point is the `-ffast` binary.
+Rebuild recipes + full canonical flag-set requirement (`gcc -m32
+-std=c89 -O0 -Wall -Wno-long-long -Wno-pointer-sign
+-Wno-implicit-function-declaration`; the fixed point reproduces ONLY with
+`-Wall` present) are recorded in `zig1-seed/SEED_README.txt`.
+
 ## 2026-12-10 — seed v172 (HEAD e7c14037)
 
 Seed rotation via scripts/seed/archive_seed.sh. Archive layout: top-level dir

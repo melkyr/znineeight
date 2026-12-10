@@ -1813,3 +1813,53 @@ Gates (all on `/tmp/p5m4c_work/zig1_5_clean`, lib refreshed from `sf/src`):
 
 Hardware performance and real Win98 acceptance remain **PENDING**; no hardware
 claim is made here.
+
+### 9.22 P5-M4C Task 9C fix round 1 — redirect hardening and seed v173 (2026-12-10)
+
+Independent review approved Task 9C and flagged four hardening gaps; the fix
+round closes only those gaps in `sf/src/std_http.zig` plus covering cases in
+the existing redirect fixture. No new fixture directory was added (pinned
+count stays **434**).
+
+- **Initial host policy:** when `allow_host_suffix` is non-empty, the initial
+  URL host is validated against it before any transport opens. This closes the
+  case where `forward_sensitive_headers=true` could send `Authorization` /
+  `Proxy-Authorization` to an initial host outside the IA suffix.
+- **Absolute `Location` injection:** `hasHeaderInjection` now runs before the
+  absolute-URL early return, so CR/NUL in an absolute `Location` is
+  `BadResponse` (previously only the relative path checked).
+- **Sensitive header names:** `Authorization` / `Proxy-Authorization` matching
+  now trims surrounding spaces/tabs, so a caller-supplied
+  `Authorization\t` is stripped on a non-forwarding redirect.
+- **Relative dot-segments:** relative `Location` paths are normalized
+  (`..`/`.` removed) before the next request line is built.
+
+Covering fixture cases added to `stdlib_http_put_xmod`: initial host outside
+`archive.org` rejected before open; absolute `Location` with NUL rejected
+without reset; whitespace-suffixed sensitive headers stripped on cross-host
+redirect with forwarding disabled; `../next?x=1` normalized to `/a/next?x=1`.
+The focused `http_put` and `upload` fixtures PASS, the HTTP/TLS set PASSes
+27/27, and the full gate re-run is **434 PASS / 0 FAIL**, crosscheck **10/10**,
+binding gate OK, **`STDLIB GATE OK`**.
+
+Because the stdlib payload changed, the seed was rotated to **v173** from
+packaging base HEAD `17904708` (the previous Task 9C commit). The compiler
+fixed point stays `1a42993a219f5f402bd906503ba814d5`.
+
+| field | value |
+|---|---|
+| seed | `release/seed/zig1-seed.tgz` (v173) |
+| packaging base HEAD | `17904708` |
+| archive md5 | `1d6a4707d40b4a357caf213074a64084` |
+| Win9x zip | `release/seed/zig1_seed_w9.zip` (md5 `98a7b998284b7109f1ec0cbf18bd8062`) |
+| archive binary md5 | `1a42993a219f5f402bd906503ba814d5` (= fixed point) |
+| fixed point | `1a42993a219f5f402bd906503ba814d5` (unchanged) |
+| `lib/manifest.md5` | `6e89df97e868322bed111f22cf0dc98b` (106 std files) |
+| std counts | 106 files / 105 `std_*.zig` / by-path 88 (76+11+1) |
+
+The extracted archive's 106 `lib/*.zig` files are `cmp`-identical to the
+current `sf/src/std*.zig` set and `md5sum -c manifest.md5` passes. The gcc-only
+rebuild of the archive C reproduces the fixed point.
+
+Hardware performance and real Win98 acceptance remain **PENDING**; no hardware
+claim is made here.

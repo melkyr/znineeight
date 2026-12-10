@@ -1148,14 +1148,47 @@ fn headerValueIn(headers: []const Header, name: []const u8) []const u8 {
 }
 
 fn isSensitiveHeaderName(name: []const u8) bool {
-    if (eqIgnoreCase(name, "authorization")) return true;
-    if (eqIgnoreCase(name, "proxy-authorization")) return true;
+    const trimmed = trimSpaces(name);
+    if (eqIgnoreCase(trimmed, "authorization")) return true;
+    if (eqIgnoreCase(trimmed, "proxy-authorization")) return true;
     return false;
 }
 
+fn normalizeDotSegments(arena: *std.arena.Arena, raw_path: []const u8) HttpError![]u8 {
+    var out = std.buf.init(arena);
+    try std.buf.appendByte(&out, '/');
+    var i: usize = 0;
+    while (i <= raw_path.len) {
+        var seg_end: usize = i;
+        while (seg_end < raw_path.len and raw_path[seg_end] != '/') : (seg_end += 1) {}
+        const seg = raw_path[i..seg_end];
+        if (seg.len == 0) {
+            // skip empty segment (leading/repeated/trailing slash)
+        } else if (eqBytes(seg, ".")) {
+            // skip current directory
+        } else if (eqBytes(seg, "..")) {
+            if (out.len > 1) {
+                var k: usize = out.len;
+                while (k > 1 and out.data[k - 1] != '/') : (k -= 1) {}
+                if (k > 1) {
+                    out.len = k - 1;
+                } else {
+                    out.len = 1;
+                }
+            }
+        } else {
+            if (out.len > 1) try std.buf.appendByte(&out, '/');
+            try std.buf.append(&out, seg);
+        }
+        if (seg_end >= raw_path.len) break;
+        i = seg_end + 1;
+    }
+    return std.buf.slice(&out);
+}
+
 fn resolveLocation(arena: *std.arena.Arena, base_url: []const u8, location: []const u8) HttpError![]u8 {
-    if (findFrom(location, "://", 0) < location.len) return copySlice(arena, location);
     if (hasHeaderInjection(location)) return error.BadResponse;
+    if (findFrom(location, "://", 0) < location.len) return copySlice(arena, location);
 
     const base = try parseTransportUrl(base_url);
     const sep = findFrom(base_url, "://", 0);
@@ -1180,23 +1213,36 @@ fn resolveLocation(arena: *std.arena.Arena, base_url: []const u8, location: []co
         try appendU16(&b, base.port);
     }
 
+    var joined = std.buf.init(arena);
     if (location.len > 0 and location[0] == '/') {
-        try std.buf.append(&b, location);
+        try std.buf.append(&joined, location);
     } else if (location.len > 0 and location[0] == '?') {
-        try std.buf.append(&b, base.path);
-        try std.buf.append(&b, location);
+        try std.buf.append(&joined, base.path);
+        try std.buf.append(&joined, location);
     } else {
         var d: usize = base.path.len;
         while (d > 0) : (d -= 1) {
             if (base.path[d - 1] == '/') break;
         }
         if (d == 0) {
-            try std.buf.appendByte(&b, '/');
+            try std.buf.appendByte(&joined, '/');
         } else {
-            try std.buf.append(&b, base.path[0..d]);
+            try std.buf.append(&joined, base.path[0..d]);
         }
-        try std.buf.append(&b, location);
+        try std.buf.append(&joined, location);
     }
+
+    const js = std.buf.slice(&joined);
+    const qpos = findFrom(js, "?", 0);
+    var raw_path = js;
+    var raw_query: []const u8 = "";
+    if (qpos < js.len) {
+        raw_path = js[0..qpos];
+        raw_query = js[qpos..];
+    }
+    const norm = try normalizeDotSegments(arena, raw_path);
+    try std.buf.append(&b, norm);
+    if (raw_query.len > 0) try std.buf.append(&b, raw_query);
     return std.buf.slice(&b);
 }
 
@@ -1278,8 +1324,9 @@ pub fn httpRequestBodyRedirectOver(arena: *std.arena.Arena, factory: *TransportF
     try validatePostHeaders(content_type, accept);
 
     var current_url: []const u8 = try copySlice(arena, url);
-    _ = parseTransportUrl(current_url) catch return error.BadUrl;
+    const initial_u = parseTransportUrl(current_url) catch return error.BadUrl;
     if (policy.https_only and !isHttpsScheme(urlScheme(current_url))) return error.BadResponse;
+    if (policy.allow_host_suffix.len > 0 and !hostMatchesSuffix(initial_u.host, policy.allow_host_suffix)) return error.BadResponse;
 
     var current_headers: []const Header = headers;
     var hops: u8 = 0;

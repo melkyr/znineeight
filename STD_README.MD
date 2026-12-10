@@ -61,17 +61,21 @@ const std_crypto = @import("std_crypto.zig"); // equivalent, explicit
 
 ## Shipped seed
 
-The committed seed is **v172** (`release/seed/zig1-seed.tgz`, archive md5
-`9630f4a6d033a2ac78d49589232fe896`), with **106** std files (`std.zig` +
+The committed seed is **v173** (`release/seed/zig1-seed.tgz`, archive md5
+`1d6a4707d40b4a357caf213074a64084`), with **106** std files (`std.zig` +
 105 `std_*.zig`; by-path **88** = 76 public/core + 11 private `*_pal`
 companions + 1 internal `std_rootca_data` data module) and `lib/manifest.md5`
-md5 `1dbf3bbde50acf709a841adf14d4bd7c`. v172 is the P5-M4C redirect/replay
-hardening rotation (v171 was the P5-M4C publish-apps stdlib freeze carrying the
-P5-M4B PQ/TLS surface, v170): the compiler is unchanged, so the fixed point is
-still `1a42993a219f5f402bd906503ba814d5`; `std_http` adds `RedirectPolicy`,
+md5 `6e89df97e868322bed111f22cf0dc98b`. v173 is the P5-M4C Task 9C
+redirect-hardening fix (v172 was the redirect/replay hardening; v171 was the
+P5-M4C publish-apps stdlib freeze carrying the P5-M4B PQ/TLS surface, v170):
+the compiler is unchanged, so the fixed point is
+still `1a42993a219f5f402bd906503ba814d5`; the fix validates the initial
+redirect host against `allow_host_suffix`, rejects CR/NUL in absolute
+`Location`, trims sensitive-header names before matching, and normalizes
+relative `Location` dot-segments. v172 added `std_http` `RedirectPolicy`,
 `TransportFactory`, `ReplaySource`, and `httpRequestBodyRedirectOver` for
 bounded 307/308 body-request redirects (HTTPS/host policy, sensitive-header
-forwarding, reset-before-replay), and `std_upload` adds
+forwarding, reset-before-replay), and `std_upload` added
 `UploadSource.reset_fn`, `UploadRedirect`, and `uploadPutRedirect` for the
 single-PUT IA path. v171 added the three
 by-path modules `std_jsonw` (streaming JSON writer), `std_upload`
@@ -97,7 +101,7 @@ was the P5-M4B PQ/TLS constant-collision fix rotation (unique
 `MLKEM_MAX_K`/`MLDSA_MAX_K`/`SLH_MAX_K`/`MLKEM_Q`, compiler defect **D38**);
 v168/v167/v166/v165/v164 were the P5-M4A refinements and PNG/JPEG rotations.
 The Win9x companion zip is `release/seed/zig1_seed_w9.zip` (md5
-`79b2bee7783f4ec2fbee931e67f195f2`).
+`98a7b998284b7109f1ec0cbf18bd8062`).
 
 **Phase 3.3 HTTP/2 surface.** `std_tls` gains ALPN (`alpn_h2`,
 `tlsAlpnSelected`) and the opt-in `prefer_chacha20` suite/group ordering;

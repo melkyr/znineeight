@@ -659,6 +659,76 @@ fn runReject302() void {
     ck(g_redirect_replay.resets == 0, "302 no reset");
 }
 
+fn runRedirectInitialHostRejected() void {
+    hopReset();
+    hopAdd("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+    const body_bytes = "abc";
+    var headers = [1]http.Header{.{ .name = "Authorization", .value = "LOW a:b" }};
+    var policy = policyArchive(5, true);
+    var saw = false;
+    callRedirect("PUT", "https://evil.example.com/item/file", headers[0..], body_bytes, policy, false, &g_redirect_head) catch |e| {
+        ck(e == error.BadResponse, "initial host rejected");
+        saw = true;
+    };
+    ck(saw, "initial host rejection seen");
+    ck(g_open_i == 0, "initial host rejected before open");
+    ck(g_redirect_replay.resets == 0, "initial host rejection no reset");
+}
+
+fn runRedirectAbsoluteInjection() void {
+    hopReset();
+    hopAdd("HTTP/1.1 307 Temporary Redirect\r\nLocation: https://example.com/final\x00evil\r\nContent-Length: 0\r\n\r\n");
+    const body_bytes = "abc";
+    var headers = [1]http.Header{.{ .name = "X-Test", .value = "y" }};
+    var policy = policyExact(5, true);
+    var saw = false;
+    callRedirect("PUT", "https://example.com/start", headers[0..], body_bytes, policy, false, &g_redirect_head) catch |e| {
+        ck(e == error.BadResponse, "absolute location injection rejected");
+        saw = true;
+    };
+    ck(saw, "absolute location injection seen");
+    ck(g_open_i == 1, "absolute location injection no replay");
+    ck(g_redirect_replay.resets == 0, "absolute location injection no reset");
+}
+
+fn runRedirectSensitiveWhitespace() void {
+    hopReset();
+    hopAdd("HTTP/1.1 307 Temporary Redirect\r\nLocation: https://ia800.us.archive.org/item/file\r\nContent-Length: 0\r\n\r\n");
+    hopAdd("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+    const body_bytes = "abc";
+    var headers = [2]http.Header{
+        .{ .name = "Authorization\t", .value = "LOW a:b" },
+        .{ .name = "Proxy-Authorization ", .value = "BASIC c" },
+    };
+    var policy = policyArchive(5, false);
+    callRedirect("PUT", "https://s3.us.archive.org/item/file", headers[0..], body_bytes, policy, false, &g_redirect_head) catch @panic("sensitive whitespace");
+
+    ck(g_redirect_head.status == 200, "sensitive whitespace final status");
+    ck(g_open_i == 2, "sensitive whitespace two opens");
+    ck(g_redirect_replay.resets == 1, "sensitive whitespace reset once");
+    const h0 = g_hops[0].req[0..g_hops[0].req_len];
+    const h1 = g_hops[1].req[0..g_hops[1].req_len];
+    ck(contains(h0, "Authorization\t"), "sensitive whitespace first request carries name");
+    ck(!contains(h1, "Authorization"), "sensitive whitespace auth stripped");
+    ck(!contains(h1, "Proxy-Authorization"), "sensitive whitespace proxy auth stripped");
+}
+
+fn runRedirectDotSegments() void {
+    hopReset();
+    hopAdd("HTTP/1.1 307 Temporary Redirect\r\nLocation: ../next?x=1\r\nContent-Length: 0\r\n\r\n");
+    hopAdd("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+    const body_bytes = "abc";
+    var headers = [1]http.Header{.{ .name = "X-Test", .value = "y" }};
+    var policy = policyExact(5, true);
+    callRedirect("PUT", "https://example.com/a/b/start", headers[0..], body_bytes, policy, false, &g_redirect_head) catch @panic("dot segments");
+
+    ck(g_redirect_head.status == 200, "dot segments final status");
+    ck(g_open_i == 2, "dot segments two opens");
+    ck(g_redirect_replay.resets == 1, "dot segments reset once");
+    const h1 = g_hops[1].req[0..g_hops[1].req_len];
+    ck(contains(h1, "PUT /a/next?x=1 HTTP/1.1\r\n"), "dot segments normalized");
+}
+
 pub fn main() void {
     runPut308();
     runGenericPutChunked();
@@ -675,6 +745,10 @@ pub fn main() void {
     runRedirect308Location();
     runRedirect308Both();
     runReject302();
+    runRedirectInitialHostRejected();
+    runRedirectAbsoluteInjection();
+    runRedirectSensitiveWhitespace();
+    runRedirectDotSegments();
 
     if (g_fail == 0) {
         std.io.write("http put ok\n");
