@@ -1605,7 +1605,11 @@ sets pass (GREEN). No new fixture dirs were added; the pin stays 427.
 **`sampleInBall`.** `sf/src/std_mldsa.zig` now copies the first 8 sign bytes
 into a local before any SHAKE256 re-squeeze, so sign bits are never read from a
 re-filled block (they were previously read from the working buffer and could
-drift after the first 136-byte block).
+drift after the first 136-byte block). No committed vector forces the
+`>136`-byte re-squeeze path (the KAT fixtures are verify-only and never call
+`sampleInBall`, and production has no ML-DSA signer), so this fix is verified
+**by inspection only**; a test-only public API was deliberately not added and
+the regression is recorded as deferred in the ledger.
 
 **`-fsafe` app tier.** `examples/z98/z98tls/tests/tier_tls_probe.sh` now builds
 a second `z98tls` with `-fsafe` and reruns the four recorded replay cases
@@ -1636,10 +1640,18 @@ modified.
   crosscheck **10/10**, `BINDING GATE OK (103 std files; 85 by-path)`,
   **`STDLIB GATE OK`**.
 - Safe gates: `run_crypto_safe.sh` **41/41 PASS**, `run_ecc_safe.sh` **41/41
-  PASS** over the crypto/KEM/signature/TLS/X.509 set (the unrelated pre-existing
-  `stdlib_wg_transport_xmod` safe-mode trap was kept out of this list; it also
-  traps on the pre-rename baseline).
+  PASS** over the crypto/KEM/signature/TLS/X.509 set (the known safe-mode
+  failure below is excluded from this list).
 - Emit gate: `check_emit_support.sh` **9/9** support files byte-identical.
+
+**Known safe-mode failure (out of scope).** `stdlib_wg_transport_xmod` traps
+(`SIGTRAP`, runner rc 133) under the compiler default `-fsafe`; it passes under
+`-ffast`. The trap also reproduces on the pre-rename baseline, so it is a
+pre-existing fixture/`std_wireguard` safe-mode defect, unrelated to the PQ
+constant-collision fix, and no code is changed for it (operator ruling). It is
+excluded from the 41-dir crypto/TLS safe gate and documented in
+`repro/mi_matrix/stdlib_wg_transport_xmod/NOTES.md`. Do not use that fixture as
+a `-fsafe` gate until it is diagnosed under a separate task.
 
 **Seed v170.** Rotated with `scripts/seed/archive_seed.sh` from current
 `sf/src`; only the std payload changed, so the compiler fixed point is unchanged.

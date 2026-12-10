@@ -504,7 +504,7 @@
 - Modify: `examples/compiler_defects.md`
 - Modify: `README.md`, `STD_README.MD`, `docs/sf/QUICK_REF.md`, `release/seed/CHANGELOG.md`, `sf/docs/tech_docs/14_p5_tool_suite.md`
 - Modify: `scripts/seed/archive_seed.sh`, `scripts/seed/build_from_seed.sh` seed comments
-- Modify: `docs/superpowers/plans/2026-12-07-z98-p5-m4c-publish-apps-plan.md` start seed only (v169 -> v170)
+- Modify: `docs/superpowers/plans/2026-12-07-z98-p5-m4c-publish-apps-plan.md` M4C start seed v169 -> v170 and target freeze v170 -> v171 (base v170)
 - No new fixture dirs; expected_dirs remains 427.
 
 **Interfaces:**
@@ -515,12 +515,12 @@
 - Add a `-fsafe` build/replay run to `tier_tls_probe.sh`; keep the `-ffast` run as the supplemental regression.
 - Record `-fstack-usage` maxima and run the local replay path under a 1 MB stack (`ulimit -s 1024` or equivalent). If the stack is not safe on the measured path, STOP before Task 16 and present exact frames.
 
-- [ ] **Step 1: Rename the constants and update all uses; remove the import-order workaround.** Add the D38 defect entry.
-- [ ] **Step 2: Fix `sampleInBall` sign-bit capture; add the two import-order regressions.**
-- [ ] **Step 3: Run focused ML-KEM/ML-DSA/SLH/TLS fixtures, the `-fsafe` app tier, and full 427 gate; no traps/panics.**
-- [ ] **Step 4: Measure emitted stack frames; run the local replay under a 1 MB stack; record exact results.**
-- [ ] **Step 5: Run safe/crosscheck/emit; rotate seed v170; update docs and the M4C start seed to v170.**
-- [ ] **Step 6: Commit.** `git add sf/src examples/z98/z98tls examples/compiler_defects.md repro/mi_matrix/stdlib_mldsa_kat_xmod repro/mi_matrix/stdlib_slhdsa_kat_xmod README.md STD_README.MD docs/sf/QUICK_REF.md release/seed/CHANGELOG.md sf/docs/tech_docs/14_p5_tool_suite.md scripts/seed docs/superpowers/plans/2026-12-07-z98-p5-m4c-publish-apps-plan.md release/seed`; `git commit -m "fix(p5m4b): resolve PQ constant collision and reseed v170"`.
+- [x] **Step 1: Rename the constants and update all uses; remove the import-order workaround.** Add the D38 defect entry.
+- [x] **Step 2: Fix `sampleInBall` sign-bit capture; add the two import-order regressions.**
+- [x] **Step 3: Run focused ML-KEM/ML-DSA/SLH/TLS fixtures, the `-fsafe` app tier, and full 427 gate; no traps/panics.**
+- [x] **Step 4: Measure emitted stack frames; run the local replay under a 1 MB stack; record exact results.**
+- [x] **Step 5: Run safe/crosscheck/emit; rotate seed v170; update docs and the M4C start seed to v170.**
+- [x] **Step 6: Commit.** `git add sf/src examples/z98/z98tls examples/compiler_defects.md repro/mi_matrix/stdlib_mldsa_kat_xmod repro/mi_matrix/stdlib_slhdsa_kat_xmod README.md STD_README.MD docs/sf/QUICK_REF.md release/seed/CHANGELOG.md sf/docs/tech_docs/14_p5_tool_suite.md scripts/seed docs/superpowers/plans/2026-12-07-z98-p5-m4c-publish-apps-plan.md release/seed`; `git commit -m "fix(p5m4b): resolve PQ constant collision and reseed v170"`.
 
 ---
 

@@ -65,6 +65,20 @@ runs `check_win9x_imports.sh … 9x`, smoke-tests `clone` + `log` under Wine, an
 repeats the build/import/Wine run for the scripted mocked-transport HTTP case.
 A no-CRT build or run failure is a hard failure; there is no CRT/`nt` fallback.
 
+## Known emit failure (`httpgit.zig`)
+
+Emitting `examples/z98/z9git/httpgit.zig` with the frozen compiler fails before
+C generation on a pre-existing private top-level `MAX_LEN` collision with
+`std_slhdsa` (the emitter resolves the unqualified constant by first match
+across the import graph; same class as **D32/D33/D38** in
+`examples/compiler_defects.md`). This is a pre-existing base defect, not
+introduced by this example or by the P5-M4B seed. It is outside the gated
+tiers: the z9git tier emits/builds/runs `main.zig` (clone/log/checkout), and
+`scripts/check_emit_support.sh` emits the hello/os/time/page fixtures, so the
+failure does not appear in the normal gate. Do not treat `httpgit.zig` as a
+buildable entry until the collision is fixed under a separate compiler or
+source-workaround task.
+
 ## Usage
 
 ```sh

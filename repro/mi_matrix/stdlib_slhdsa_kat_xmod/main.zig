@@ -14,8 +14,9 @@
 // GREEN (contract): deterministic byte-exact stdout `slhdsa kat ok\n` (RUNRC=0).
 // A mismatch increments g_fail and calls @panic.
 const std = @import("std");
-// Hostile import-order regression: ML-DSA is emitted before SLH-DSA so the
-// module-local max constants cannot rely on the first-emitted module.
+// Hostile import-order regression: importing ML-DSA first must not influence
+// SLH-DSA's top-level constant resolution (D38), even though only ML-DSA's
+// constants enter the symbol table here.
 const mldsa = @import("std_mldsa.zig");
 const slh = @import("std_slhdsa.zig");
 const pq = @import("std_pq_test.zig");

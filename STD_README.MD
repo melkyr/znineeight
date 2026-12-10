@@ -90,7 +90,7 @@ performance is **PENDING** (no hardware claim). v168 (now superseded) was the
 P5-M4A PNG-scratch rotation; v167/v166/v165/v164 were the P5-M4A refinements
 and JPEG/PNG lifetime rotations. The Win9x companion zip is
 `release/seed/zig1_seed_w9.zip` (md5
-`06235b86850f5c978f59f1c57fc99503`).
+`f2d14aa751b16ae28ddeb08841d9e7bf`).
 
 **Phase 3.3 HTTP/2 surface.** `std_tls` gains ALPN (`alpn_h2`,
 `tlsAlpnSelected`) and the opt-in `prefer_chacha20` suite/group ordering;
