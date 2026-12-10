@@ -1643,18 +1643,21 @@ modified.
   crosscheck **10/10**, `BINDING GATE OK (103 std files; 85 by-path)`,
   **`STDLIB GATE OK`**.
 - Safe gates: `run_crypto_safe.sh` **41/41 PASS**, `run_ecc_safe.sh` **41/41
-  PASS** over the crypto/KEM/signature/TLS/X.509 set (the known safe-mode
-  failure below is excluded from this list).
+  PASS** over the crypto/KEM/signature/TLS/X.509 set (the WireGuard fixture
+  below was excluded from this Task 15 list).
 - Emit gate: `check_emit_support.sh` **9/9** support files byte-identical.
 
-**Known safe-mode failure (out of scope).** `stdlib_wg_transport_xmod` traps
-(`SIGTRAP`, runner rc 133) under the compiler default `-fsafe`; it passes under
-`-ffast`. The trap also reproduces on the pre-rename baseline, so it is a
-pre-existing fixture/`std_wireguard` safe-mode defect, unrelated to the PQ
-constant-collision fix, and no code is changed for it (operator ruling). It is
-excluded from the 41-dir crypto/TLS safe gate and documented in
-`repro/mi_matrix/stdlib_wg_transport_xmod/NOTES.md`. Do not use that fixture as
-a `-fsafe` gate until it is diagnosed under a separate task.
+**WireGuard safe-mode trap (fixed in P5-M4C Task 0A).** `stdlib_wg_transport_xmod`
+previously trapped (`SIGTRAP`, runner rc 133) under the compiler default
+`-fsafe` while passing under `-ffast`; the trap also reproduced on the
+pre-rename baseline, so it was recorded as a pre-existing `std_wireguard`
+safe-mode defect, unrelated to the PQ constant-collision fix. Task 0A fixed the
+two safe-mode left shifts in `sf/src/std_wireguard.zig`: the `replayAccept`
+replay-window rotate masks the high bit before each per-word `<< 1`, and
+`rotl32` masks the low `32 - s` bits before `keep << s`. The trap is fixed, the
+fixture now passes under `-fsafe` (`rc=0`, 0 traps), and it is included in the
+M4C crypto safe gate. Fast-mode output and `stdlib_wireguard_cross_xmod` are
+unchanged.
 
 **Seed v170.** Rotated with `scripts/seed/archive_seed.sh` from current
 `sf/src`; only the std payload changed, so the compiler fixed point is unchanged.

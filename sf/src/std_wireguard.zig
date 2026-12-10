@@ -633,7 +633,7 @@ fn replayAccept(peer: *WgPeer, counter: u64) bool {
                 var w: usize = 0;
                 while (w < WG_REPLAY_WORDS) : (w += 1) {
                     const next: u64 = peer.replay_bitmap[w] >> 63;
-                    peer.replay_bitmap[w] = (peer.replay_bitmap[w] << 1) | carry;
+                    peer.replay_bitmap[w] = ((peer.replay_bitmap[w] & 0x7FFFFFFFFFFFFFFF) << 1) | carry;
                     carry = next;
                 }
             }
@@ -739,10 +739,18 @@ fn setSessionUp(peer: *WgPeer, now_ms: u64) void {
     replayReset(peer);
 }
 
+fn mask32(bits: u32) u32 {
+    if (bits == 0) return 0;
+    if (bits >= 32) return ~@intCast(u32, 0);
+    var one: u32 = 1;
+    return (one << bits) - 1;
+}
+
 fn rotl32(x: u32, n: u32) u32 {
     const s: u32 = n % 32;
     if (s == 0) return x;
-    return (x << s) | (x >> (32 - s));
+    const keep: u32 = x & mask32(32 - s);
+    return (keep << s) | (x >> (32 - s));
 }
 
 fn chachaQr(x: *[16]u32, a: usize, b: usize, c: usize, d: usize) void {
