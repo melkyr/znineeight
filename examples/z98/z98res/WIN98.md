@@ -33,9 +33,10 @@ succeeds, else `%TEMP%`, else `C:\WINDOWS\TEMP`. Expected files:
   inbox/outbox/max_file_mb/max_conn`, `[shot] outdir/delay/cursor`, and
   `[menu.N]` wall/drop-QR/LAN entries (copy `resident.ini.sample`).
 - `wall.ini` — `collection=` (default `COLLECT`) selects the photo-ingest
-  collection; the poll creates `COLLECT\INBOX` and `COLLECT\INBOX\REJECT` and
-  spawns `z98wall.exe --ingest` every 5 s. Optional `ntfy_topic=` enables the
-  worker's TLS ntfy hook.
+  collection; the poll creates `COLLECT\INBOX`, `COLLECT\INBOX\WORK`, and
+  `COLLECT\INBOX\REJECT` and spawns one detached `z98wall.exe --ingest` worker
+  per 5 s tick, skipping while the previous worker still runs. Optional
+  `ntfy_topic=` enables the worker's TLS ntfy hook.
 - `z98time.ini` — M1 `[time]` keys: `floor=1767225600`, `slack=86400`,
   `timeout_ms=1500`, `servers`, `state=z98time.st`, `allow_approximate=false`.
 - `drop.state`, `drop.log`, `resident.log`, `crash.dmp`, `crash.log`, `qr.bmp`.
@@ -93,8 +94,9 @@ Record exact output/screenshots for each entry.
    records its exit code. Leave the hub running: the worker runs at startup and
    again after the 6-hour timer; the 120 s wait terminates a hung worker.
 5b. **Photo ingest.** With `wall.ini collection=COLLECT`, copy a PNG/JPEG into
-   `COLLECT\INBOX`. Within ~5 s the hub should spawn one
-   `z98wall.exe --ingest COLLECT\INBOX\NAME` worker, the original should move
+   `COLLECT\INBOX`. Within ~5 s the hub should claim it into
+   `COLLECT\INBOX\WORK` and spawn one detached
+   `z98wall.exe --ingest <absolute WORK path>` worker; the original should move
    to `COLLECT\IMGnnn.EXT`, `COLLECT\MANIFEST.INI` should gain the slot, and the
    wallpaper should update. A second copy of the same bytes, WebP, or a
    >10,000,000 B file must land in `COLLECT\INBOX\REJECT`; `resident.log`

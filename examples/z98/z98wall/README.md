@@ -44,11 +44,15 @@ z98wall.exe --ingest COLLECT\INBOX\PHOTO.JPG
 
 ## Photo ingest
 
-The z98res poll creates `COLLECT\INBOX` and `COLLECT\INBOX\REJECT` and spawns
-`z98wall.exe --ingest COLLECT\INBOX\NAME` once per file every 5 s. Accepted
+The z98res poll creates `COLLECT\INBOX`, `COLLECT\INBOX\WORK`, and
+`COLLECT\INBOX\REJECT`. Each 5 s tick claims at most one inbox file into `WORK`
+and spawns one detached `z98wall.exe --ingest <absolute WORK path>` worker; a
+second tick while that worker runs only logs `ingest busy`. The worker derives
+its collection from the absolute INBOX/WORK path, not from cwd. Accepted
 originals move into `COLLECT`; rejected ones move into `COLLECT\INBOX\REJECT`
 with a generic reason. Dedupe is by CRC-32 of the encoded original, so the same
-bytes never occupy two manifest slots. The ingest worker keeps the same
+bytes never occupy two manifest slots. The desktop changes only after the
+collection move and manifest save succeed. The ingest worker keeps the same
 10,000,000 B source stage, 8,000,000 B decoded image, and 6,000,000 B JPEG
 scratch as `--once` (24,000,000 B image-pipeline budget); it does not impose an
 8 MB cap.

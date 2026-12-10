@@ -111,8 +111,8 @@ if [ ! -x "$ZIG" ]; then
     echo "FAIL: compiler not found: $ZIG"
     exit 1
 fi
-for tool in i686-w64-mingw32-gcc file timeout wine wineserver Xvfb od wc \
-    grep cmp dd head printf awk sed; do
+for tool in i686-w64-mingw32-gcc file timeout wine wineserver winepath Xvfb od wc \
+    grep cmp dd head printf awk sed tr; do
     if ! command -v "$tool" >/dev/null 2>&1; then
         echo "FAIL: required host tool not found: $tool"
         exit 1
@@ -267,6 +267,23 @@ if grep -Fq 'INGEST_TIMER_MS: u32 = 5000' "$RES_SRC" \
 else
     fail_case "z98res ingest poll surface missing"
 fi
+if grep -Fq 'g_ingest_polling' "$RES_SRC" \
+    && grep -Fq 'g_ingest_running' "$RES_SRC" \
+    && grep -Fq 'spawnIngestWorker' "$RES_SRC" \
+    && grep -Fq 'claimAndSpawn' "$RES_SRC" \
+    && grep -Fq 'ingestReap' "$RES_SRC" \
+    && grep -Fq 'os.CREATE_NO_WINDOW' "$RES_SRC" \
+    && grep -Fq '"WORK"' "$RES_SRC"; then
+    pass_case "z98res: re-entry guard, one detached claimed worker per tick"
+else
+    fail_case "z98res detached claimed-worker design missing"
+fi
+if grep -Fq 'collectionFromPath' "$WALL_SRC" \
+    && grep -Fq 'applyWall(g);' "$WALL_SRC"; then
+    pass_case "z98wall: collection derived from path and wallpaper applied after save"
+else
+    fail_case "z98wall path/apply ordering missing"
+fi
 
 # --- No-CRT Win9x builds ---------------------------------------------------
 echo "== no-CRT cross-build =="
@@ -327,6 +344,7 @@ int main(int argc, char **argv) {
     snprintf(line, sizeof line, "start cwd=%s argc=%d arg1=%s arg2=%s",
              cwd, argc, a1, a2);
     logline(line);
+    if (strstr(a2, "slow")) Sleep(12000);
     if (strstr(a1, "--ingest") && strstr(a2, "crash")) return 7;
     return 0;
 }
@@ -474,7 +492,77 @@ else
     sed 's/^/       /' "$D/run.log" | head -12
 fi
 
-# --- Resident 5 s poll, spawn per file, crash isolation --------------------
+# --- Collection derived from the file path, not cwd/wall.ini ---------------
+echo "== path-derived collection =="
+D="$CASE/pathderive"
+new_case "$D"
+mkdir -p "$D/RIGHT/INBOX/REJECT" "$D/WRONG"
+printf 'mode=collection\ncollection=WRONG\nkeep=5\n' >"$D/wall.ini"
+cp "$VIEWFIX/img.png" "$D/RIGHT/INBOX/photo.png"
+run_wall "$D" --ingest 'RIGHT\INBOX\photo.png'
+if [ -f "$D/RIGHT/IMG000.PNG" ] && [ ! -f "$D/WRONG/IMG000.PNG" ]; then
+    pass_case "worker derives COLLECT from the INBOX path, not cwd wall.ini"
+else
+    fail_case "path-derived collection"
+    sed 's/^/       /' "$D/run.log" | head -12
+fi
+
+# --- Spaces in file names --------------------------------------------------
+echo "== spaces in names =="
+D="$CASE/spaces"
+new_case "$D"
+printf 'mode=collection\ncollection=COLLECT\nkeep=5\n' >"$D/wall.ini"
+cp "$VIEWFIX/img.png" "$D/COLLECT/INBOX/space photo.png"
+run_wall "$D" --ingest 'COLLECT\INBOX\space photo.png'
+if [ -f "$D/COLLECT/IMG000.PNG" ] && grep -q 'ingest accept' "$D/run.log"; then
+    pass_case "quoted name with a space is accepted"
+else
+    fail_case "space name ingest"
+    sed 's/^/       /' "$D/run.log" | head -12
+fi
+
+# --- Move failure must not change the desktop ------------------------------
+echo "== move failure =="
+D="$CASE/movefail"
+new_case "$D"
+printf 'mode=collection\ncollection=COLLECT\nkeep=5\n' >"$D/wall.ini"
+mkdir -p "$D/COLLECT/IMG000.PNG"
+cp "$VIEWFIX/img.png" "$D/COLLECT/INBOX/move.png"
+run_wall "$D" --ingest 'COLLECT\INBOX\move.png'
+RC=$?
+if [ "$RC" -ne 0 ] && grep -q 'ingest move failed' "$D/run.log" \
+    && ! grep -q 'wallpaper set' "$D/run.log" \
+    && [ -f "$D/COLLECT/INBOX/move.png" ]; then
+    pass_case "move failure: old wallpaper kept (no setWallpaper), original retained"
+else
+    fail_case "move failure order (rc=$RC)"
+    sed 's/^/       /' "$D/run.log" | head -20
+fi
+
+# --- Manifest save failure must not change the desktop ---------------------
+echo "== manifest failure =="
+D="$CASE/manifestfail"
+new_case "$D"
+printf 'mode=collection\ncollection=COLLECT\nkeep=5\n' >"$D/wall.ini"
+cp "$VIEWFIX/img.png" "$D/COLLECT/INBOX/first.png"
+run_wall "$D" --ingest 'COLLECT\INBOX\first.png'
+rm -f "$D/COLLECT/MANIFEST.bk"
+mkdir -p "$D/COLLECT/MANIFEST.bk"
+cp "$VIEWFIX/img.jpg" "$D/COLLECT/INBOX/second.jpg"
+run_wall "$D" --ingest 'COLLECT\INBOX\second.jpg'
+RC=$?
+SLOTS="$(slot_count "$D/COLLECT/MANIFEST.INI")"
+if [ "$RC" -ne 0 ] && grep -q 'manifest unreadable' "$D/run.log" \
+    && ! grep -q 'wallpaper set' "$D/run.log" \
+    && [ -f "$D/COLLECT/INBOX/second.jpg" ] && [ "$SLOTS" = "1" ] \
+    && [ ! -f "$D/COLLECT/IMG001.JPG" ]; then
+    pass_case "manifest save failure: old wallpaper kept, move rolled back"
+else
+    fail_case "manifest failure order (rc=$RC slots=$SLOTS)"
+    sed 's/^/       /' "$D/run.log" | head -20
+fi
+
+# --- Resident 5 s poll: detached, crash isolation, names -------------------
 echo "== resident poll =="
 D="$CASE/poll"
 rm -rf "$D"
@@ -485,19 +573,35 @@ printf 'mode=collection\ncollection=COLLECT\nkeep=5\n' >"$D/wall.ini"
 printf '[resident]\nautostart=0\nstate_dir=STATE\nlan_ip=\n\n[drop]\nhost=127.0.0.1\nport=%s\ninbox=INBOX\noutbox=OUTBOX\nmax_file_mb=32\nmax_conn=4\n\n[shot]\noutdir=OUTBOX\ndelay=0\ncursor=0\n' \
     "$((21000 + ($$ % 1000)))" >"$D/resident.ini"
 printf 'x' >"$D/COLLECT/INBOX/crash.jpg"
-printf 'y' >"$D/COLLECT/INBOX/ok.jpg"
+printf 'y' >"$D/COLLECT/INBOX/space name.jpg"
+LONGNAME="$(printf '%0100d' 0 | tr '0' 'L')"
+printf 'z' >"$D/COLLECT/INBOX/$LONGNAME"
 CALLS="$D/z98wall.exe.calls.log"
 RESLOG="$D/resident.log"
 ( cd "$D" && exec wine z98res.exe ) >"$D/app.log" 2>&1 &
 APP_PID=$!
-if wait_grep "$CALLS" 'arg1=--ingest .*crash\.jpg' 80 \
-    && wait_grep "$CALLS" 'arg1=--ingest .*ok\.jpg' 80; then
-    pass_case "5 s poll spawned z98wall.exe --ingest once per inbox file"
+if wait_grep "$CALLS" 'arg1=--ingest .*crash\.jpg' 140 \
+    && wait_grep "$CALLS" 'arg1=--ingest .*space name\.jpg' 140; then
+    pass_case "detached 5 s poll spawned one worker per file across ticks"
 else
     fail_case "resident did not spawn ingest workers (see $CALLS, $RESLOG)"
     sed 's/^/       /' "$D/app.log" | head -20
 fi
-sleep 1
+if [ -f "$D/COLLECT/INBOX/REJECT/INGEST.BAD" ] \
+    && grep -q 'ingest reject name' "$RESLOG"; then
+    pass_case "over-long name rejected to REJECT, no silent retry"
+else
+    fail_case "over-long name was not rejected"
+fi
+if grep -Fq 'WORK\space name.jpg' "$CALLS"; then
+    pass_case "absolute quoted WORK path preserves the space in argv"
+else
+    fail_case "space name argv missing (see $CALLS)"
+    sed 's/^/       /' "$CALLS" 2>/dev/null | head -12
+fi
+if wait_grep "$RESLOG" '^ingest exit 0$' 100; then
+    :
+fi
 if kill -0 "$APP_PID" >/dev/null 2>&1; then
     pass_case "resident kept running after the crashed worker"
 else
@@ -509,19 +613,100 @@ if wait_grep "$RESLOG" '^ingest exit 7$' 40 \
     pass_case "worker crash isolated: exit 7 logged, next worker ran, resident alive"
 else
     fail_case "worker crash isolation (see $RESLOG)"
-    sed 's/^/       /' "$RESLOG" 2>/dev/null | head -20
+    sed 's/^/       /' "$RESLOG" 2>/dev/null | head -24
 fi
 INGESTS="$(grep -c 'arg1=--ingest' "$CALLS" 2>/dev/null || true)"
 TICKS="$(grep -c '^ingest timer 5000$' "$RESLOG" 2>/dev/null || true)"
-if [ "$INGESTS" = "2" ] && [ "$TICKS" = "1" ]; then
-    pass_case "exactly one poll per 5 s timer tick (2 workers, 1 tick)"
+if [ "$INGESTS" = "2" ] && [ "$TICKS" -ge "$INGESTS" ]; then
+    pass_case "one detached worker per 5 s tick, no duplicate (2 workers, $TICKS ticks)"
 else
     fail_case "poll/timer count (ingests=$INGESTS ticks=$TICKS)"
 fi
 if grep -Fq 'ingest ready' "$RESLOG"; then
-    pass_case "resident created COLLECT/INBOX and COLLECT/INBOX/REJECT"
+    pass_case "resident created COLLECT/INBOX, WORK, and REJECT"
 else
     fail_case "ingest init did not log ready"
+fi
+
+# --- Slow/hung worker: nonblocking, no duplicate dispatch ------------------
+echo "== slow worker =="
+D="$CASE/slow"
+rm -rf "$D"
+mkdir -p "$D/COLLECT/INBOX/REJECT" "$D/STATE" "$D/OUTBOX"
+cp "$RES_EXE" "$D/z98res.exe"
+cp "$OUT/fake_z98wall.exe" "$D/z98wall.exe"
+printf 'mode=collection\ncollection=COLLECT\nkeep=5\n' >"$D/wall.ini"
+printf '[resident]\nautostart=0\nstate_dir=STATE\nlan_ip=\n\n[drop]\nhost=127.0.0.1\nport=%s\ninbox=INBOX\noutbox=OUTBOX\nmax_file_mb=32\nmax_conn=4\n\n[shot]\noutdir=OUTBOX\ndelay=0\ncursor=0\n' \
+    "$((22000 + ($$ % 1000)))" >"$D/resident.ini"
+printf 's' >"$D/COLLECT/INBOX/slow.png"
+CALLS="$D/z98wall.exe.calls.log"
+RESLOG="$D/resident.log"
+( cd "$D" && exec wine z98res.exe ) >"$D/app.log" 2>&1 &
+APP_PID=$!
+if wait_grep "$CALLS" 'arg1=--ingest .*slow\.png' 100; then
+    pass_case "slow worker started"
+else
+    fail_case "slow worker did not start"
+fi
+if wait_grep "$RESLOG" '^ingest busy$' 120; then
+    pass_case "next 5 s tick logged busy while the slow worker ran"
+else
+    fail_case "resident did not log ingest busy"
+    sed 's/^/       /' "$RESLOG" 2>/dev/null | head -20
+fi
+SLOW_CALLS="$(grep -c 'arg1=--ingest' "$CALLS" 2>/dev/null || true)"
+if [ "$SLOW_CALLS" = "1" ] && kill -0 "$APP_PID" >/dev/null 2>&1; then
+    pass_case "no duplicate dispatch and resident stayed responsive"
+else
+    fail_case "slow worker duplicate/responsiveness (calls=$SLOW_CALLS)"
+fi
+stop_app
+
+# --- Writable base != exe dir: absolute base path, correct cwd -------------
+echo "== base fallback =="
+D="$CASE/fallback"
+ro="$D/ro"
+rm -rf "$D"
+mkdir -p "$ro"
+cp "$RES_EXE" "$ro/z98res.exe"
+cp "$OUT/fake_z98wall.exe" "$ro/z98wall.exe"
+mkdir -p "$ro/Z98WTEST.TMP"
+WINBASE="$(WINEPREFIX="$WINEPREFIX" WINEARCH=win32 WINEDEBUG=-all \
+    wine cmd /c echo %TEMP% 2>/dev/null | tr -d '\r\n')"
+base="$(winepath -u "$WINBASE" 2>/dev/null)"
+CALLS="$ro/z98wall.exe.calls.log"
+if [ -n "$WINBASE" ] && [ -n "$base" ] && [ -d "$base" ]; then
+    rm -rf "$base/COLLECT" "$base/STATE" "$base/OUTBOX" \
+        "$base/resident.ini" "$base/wall.ini" "$base/resident.log"
+    mkdir -p "$base/COLLECT/INBOX/REJECT" "$base/STATE" "$base/OUTBOX"
+    printf 'mode=collection\ncollection=COLLECT\nkeep=5\n' >"$base/wall.ini"
+    printf '[resident]\nautostart=0\nstate_dir=STATE\nlan_ip=\n\n[drop]\nhost=127.0.0.1\nport=%s\ninbox=INBOX\noutbox=OUTBOX\nmax_file_mb=32\nmax_conn=4\n\n[shot]\noutdir=OUTBOX\ndelay=0\ncursor=0\n' \
+        "$((23000 + ($$ % 1000)))" >"$base/resident.ini"
+    printf 'f' >"$base/COLLECT/INBOX/fallback.png"
+    RESLOG="$base/resident.log"
+    ( cd "$ro" && exec wine z98res.exe ) >"$ro/app.log" 2>&1 &
+    APP_PID=$!
+    if wait_grep "$CALLS" 'arg1=--ingest .*fallback\.png' 120; then
+        pass_case "fallback base poll found the collection in the writable TEMP base"
+    else
+        fail_case "fallback base did not poll (see $ro/app.log, $RESLOG)"
+        sed 's/^/       /' "$ro/app.log" | head -20
+    fi
+    if grep -Fq "cwd=$WINBASE" "$CALLS" \
+        && grep -Fq "arg2=$WINBASE\\COLLECT\\INBOX\\WORK\\fallback.png" "$CALLS"; then
+        pass_case "worker cwd and absolute WORK path both use the writable base"
+    else
+        fail_case "worker used the wrong base/cwd (WINBASE=$WINBASE)"
+        sed 's/^/       /' "$CALLS" 2>/dev/null | head -12
+    fi
+    if [ -d "$base/COLLECT/INBOX/WORK" ] && grep -Fq 'ingest ready' "$RESLOG"; then
+        pass_case "poller created COLLECT/INBOX/WORK under the writable base"
+    else
+        fail_case "writable-base ingest dirs missing"
+    fi
+    stop_app
+else
+    fail_case "could not resolve the Wine TEMP fallback base"
 fi
 
 pending_case "real Win98 tray/menu and wall-clock 5 s polling"

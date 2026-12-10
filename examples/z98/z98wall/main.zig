@@ -443,13 +443,26 @@ const IMG_SKIP: i32 = 1;
 const IMG_BADCRC: i32 = 2;
 const IMG_MISSING: i32 = 3;
 
-// Decode one chosen encoded original, compose, stream wall.bmp, and set it.
-// Returns IMG_OK (set), IMG_SKIP (source skipped, keep last wallpaper),
-// IMG_BADCRC (CRC mismatch) or IMG_MISSING (open/stat/read failure): the
-// collection caller rotates past BADCRC/MISSING in the same run.
+// Apply the already-written wall.bmp and log the success line. Kept separate
+// from compose/write so ingest can delay the desktop change until the
+// collection move and manifest save have succeeded.
+fn applyWall(g: *std.gpa.Gpa) void {
+    const abs_ptr = allocStage(g, PATH_OUT_BYTES);
+    const abs_path = buildWallPath(abs_ptr[0..PATH_OUT_BYTES]);
+    shell.setWallpaper(abs_path) catch failSet();
+    _ = std.gpa.gpaFree(g, abs_ptr);
+    writeStr(MSG_OK);
+}
+
+// Decode one chosen encoded original, compose, stream wall.bmp, and (when
+// `apply` is true) set it. Ingest calls with apply=false, then sets only after
+// the collection move and manifest save succeed.
+// Returns IMG_OK (decoded/composed), IMG_SKIP (source skipped, keep last
+// wallpaper), IMG_BADCRC (CRC mismatch) or IMG_MISSING (open/stat/read
+// failure): the collection caller rotates past BADCRC/MISSING in the same run.
 // Allocation/BMP-write/SPI failures exit non-zero through the helpers above.
 fn runImage(g: *std.gpa.Gpa, path: []const u8, check_crc: bool,
-    want_crc: u32, credit: []const u8) i32 {
+    want_crc: u32, credit: []const u8, apply: bool) i32 {
     const sm = screenSize();
 
     // Open and stat the source before allocating the source arena: a file over
@@ -539,11 +552,7 @@ fn runImage(g: *std.gpa.Gpa, path: []const u8, check_crc: bool,
     _ = std.gpa.gpaFree(g, compose_ptr);
     _ = std.gpa.gpaFree(g, img_ptr);
 
-    const abs_ptr = allocStage(g, PATH_OUT_BYTES);
-    const abs_path = buildWallPath(abs_ptr[0..PATH_OUT_BYTES]);
-    shell.setWallpaper(abs_path) catch failSet();
-    _ = std.gpa.gpaFree(g, abs_ptr);
-    writeStr(MSG_OK);
+    if (apply) applyWall(g);
     return IMG_OK;
 }
 
@@ -566,7 +575,7 @@ fn runFolder(g: *std.gpa.Gpa, dir: []const u8, credit: []const u8) i32 {
                 var pbuf: [cache.MAX_PATH]u8 = undefined;
                 if (cache.join(dir, ent.name, pbuf[0..])) |p| {
                     saw_candidate = true;
-                    const st = runImage(g, p, false, 0, credit);
+                    const st = runImage(g, p, false, 0, credit, true);
                     if (st == IMG_OK) {
                         file_mod.closeDir(&d);
                         _ = std.gpa.gpaFree(g, store_ptr);
@@ -612,7 +621,7 @@ fn runCollection(g: *std.gpa.Gpa, dir: []const u8, keep: u32,
         }
         var pbuf: [cache.MAX_PATH]u8 = undefined;
         if (cache.slotPath(dir, cache.slotFile(m, idx), pbuf[0..])) |p| {
-            const st = runImage(g, p, true, cache.slotCrc(m, idx), credit);
+            const st = runImage(g, p, true, cache.slotCrc(m, idx), credit, true);
             if (st == IMG_OK) {
                 _ = std.gpa.gpaFree(g, m_ptr);
                 return EXIT_OK;
@@ -644,6 +653,38 @@ fn baseName(path: []const u8) []const u8 {
         at = i - 1;
     }
     return path[at..];
+}
+
+fn isPathSep(c: u8) bool {
+    return c == '\\' or c == '/';
+}
+
+fn upperByte(c: u8) u8 {
+    if (c >= 'a' and c <= 'z') return @intCast(u8, c - 32);
+    return c;
+}
+
+// Ingest is spawned with an absolute path under COLLECT\INBOX (or
+// COLLECT\INBOX\WORK); derive the collection from that path so the worker does
+// not depend on its cwd or a separately-resolved wall.ini. Falls back to the
+// configured collection for direct CLI use outside an INBOX tree.
+fn collectionFromPath(path: []const u8, fallback: []const u8) []const u8 {
+    var i: usize = 0;
+    while (i + 5 <= path.len) : (i += 1) {
+        if (upperByte(path[i]) != 'I' or upperByte(path[i + 1]) != 'N'
+            or upperByte(path[i + 2]) != 'B' or upperByte(path[i + 3]) != 'O'
+            or upperByte(path[i + 4]) != 'X') {
+            continue;
+        }
+        if (i != 0 and !isPathSep(path[i - 1])) continue;
+        if (i + 5 != path.len and !isPathSep(path[i + 5])) continue;
+        if (i == 0) return fallback;
+        var end: usize = i;
+        if (isPathSep(path[end - 1])) end -= 1;
+        if (end == 0) return fallback;
+        return path[0..end];
+    }
+    return fallback;
 }
 
 fn statSize(path: []const u8) ?usize {
@@ -761,7 +802,7 @@ fn sendIngestNtfy(g: *std.gpa.Gpa, cfg: *cache.Config, fname: []const u8) void {
 // COLLECT as IMGnnn.EXT and the manifest is updated. Unsupported, oversized,
 // duplicate, and unreadable originals move to COLLECT\INBOX\REJECT.
 fn runIngest(g: *std.gpa.Gpa, path: []const u8, cfg: *cache.Config) i32 {
-    const collection = cache.collectionSlice(cfg);
+    const collection = collectionFromPath(path, cache.collectionSlice(cfg));
     if (path.len == 0 or isOptionArg(path) or baseName(path).len == 0) {
         writeStr(MSG_READ);
         return EXIT_ARGS;
@@ -831,7 +872,7 @@ fn runIngest(g: *std.gpa.Gpa, path: []const u8, cfg: *cache.Config) i32 {
     // (unsupported feature, truncation, too large after scaling) is rejected;
     // a fatal allocation/write/SPI failure exits non-zero for the poller to
     // isolate.
-    const st = runImage(g, path, false, 0, cache.creditSlice(cfg));
+    const st = runImage(g, path, false, 0, cache.creditSlice(cfg), false);
     if (st != IMG_OK) {
         _ = std.gpa.gpaFree(g, m_ptr);
         if (st == IMG_MISSING) {
@@ -901,6 +942,9 @@ fn runIngest(g: *std.gpa.Gpa, path: []const u8, cfg: *cache.Config) i32 {
         }
     }
     _ = std.gpa.gpaFree(g, m_ptr);
+    // Move + manifest are durable before the desktop changes; a failure above
+    // leaves the previous wallpaper in place.
+    applyWall(g);
     writeStr(MSG_INGEST_ACCEPT);
     sendIngestNtfy(g, cfg, fname);
     return EXIT_OK;
@@ -956,7 +1000,7 @@ fn runFetch(g: *std.gpa.Gpa, cfg: *cache.Config) i32 {
     var pbuf: [cache.MAX_PATH]u8 = undefined;
     if (cache.slotPath(cache.collectionSlice(cfg), cache.slotFile(m, @intCast(u32, out.slot)), pbuf[0..])) |p| {
         _ = runImage(g, p, true, cache.slotCrc(m, @intCast(u32, out.slot)),
-            cache.creditSlice(cfg));
+            cache.creditSlice(cfg), true);
     } else {
         writeStr(MSG_MANIFEST);
     }
@@ -1062,7 +1106,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
 
     if (opt.once_path.len != 0) {
         _ = runImage(&g_wall_gpa, opt.once_path, false, 0,
-            cache.creditSlice(&cfg));
+            cache.creditSlice(&cfg), true);
         cleanupExit(EXIT_OK);
     }
 

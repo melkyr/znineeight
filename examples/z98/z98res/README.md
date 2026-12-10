@@ -45,16 +45,21 @@ consumed by a nested `GetMessage` pump.
 
 ## Photo ingest poll
 
-The ingest task reads `wall.ini` (`collection=`, default `COLLECT`), creates
-`COLLECT\INBOX` and `COLLECT\INBOX\REJECT` with `ensureDir`, and arms a 5 s
-`WM_TIMER`. Each tick uses `std_file.openDir`/`readDir` once (never
-`ReadDirectoryChangesW`), skips `.`/`..` and drop `PART*.TMP` files, and spawns
-one no-arg `z98wall.exe --ingest COLLECT\INBOX\NAME` worker per remaining file
-through `residentLaunch` (`spawn_wait`, 120 s bounded wait, singleton) before
-re-arming the timer. Worker exit codes are logged; a nonzero/crashed worker is
-isolated and the resident keeps running. The last wallpaper stays on any
-worker failure. At most 16 files are dispatched per tick; leftovers wait for
-the next 5 s poll.
+The ingest task reads `wall.ini` (`collection=`, default `COLLECT`), resolves
+it against the writable base, creates `COLLECT\INBOX`, `COLLECT\INBOX\WORK`,
+and `COLLECT\INBOX\REJECT` with `ensureDir`, and arms a 5 s `WM_TIMER`. Each
+tick uses `std_file.openDir`/`readDir` once (never `ReadDirectoryChangesW`),
+skips `.`/`..` and drop `PART*.TMP` files, claims the first remaining file by
+moving it into `WORK`, and spawns one detached
+`z98wall.exe --ingest <absolute WORK path>` worker with cwd = writable base.
+The timer never blocks on the worker: if a worker is still running the tick
+logs `ingest busy` and retries next tick, so no second worker and no timer
+re-entry. Worker exit codes are logged; a nonzero/crashed worker is isolated
+and the resident keeps running. A transient `CreateProcess` failure retries
+the same claim up to three ticks before moving it to `REJECT`. Over-long or
+invalid names are rejected to `REJECT\INGEST.BAD`, never retried forever.
+The last wallpaper stays on any worker move/manifest failure because the
+worker applies `wall.bmp` only after the collection add succeeds.
 
 ## Config: `resident.ini`
 
