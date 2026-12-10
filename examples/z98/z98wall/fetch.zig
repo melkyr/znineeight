@@ -39,11 +39,6 @@ pub const WIKIMEDIA_API: []const u8 = "https://commons.wikimedia.org/w/api.php";
 pub const WIKI_TARGET_WIDTH: i32 = 1024;
 pub const WIKI_BUCKETS = [_]i32{320,640,800,1024,1280,2560};
 
-const CONNECT_TIMEOUT_MS: u32 = 15000;
-const IO_TIMEOUT_MS: u32 = 15000;
-const TIME_FLOOR: i64 = 1767225600;
-const TIME_SLACK: i64 = 86400;
-const TIME_TIMEOUT_MS: u32 = 1500;
 
 pub const KEEP_SLOT: usize = 0xFFFFFFFF;
 
