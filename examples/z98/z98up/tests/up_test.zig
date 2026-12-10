@@ -58,6 +58,8 @@ var g_big_data: [600000]u8 = undefined;
 var g_resume_data: [300000]u8 = undefined;
 var g_chunk_buf: [2 * 1024 * 1024]u8 = undefined;
 var g_chunk_arena = arena_mod.init(g_chunk_buf[0..]);
+var g_long_loc_resp: [4096]u8 = undefined;
+var g_not_found: []const u8 = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n";
 
 var g_device_code: []const u8 = "";
 var g_pending: []const u8 = "";
@@ -527,6 +529,124 @@ fn runResume(workdir: []const u8) void {
     ck(eq(loaded.session[0..loaded.session_len], SESSION), "resume session persisted");
 }
 
+fn buildLongLocationResp() []const u8 {
+    const prefix: []const u8 = "HTTP/1.1 200 OK\r\nLocation: ";
+    const suffix: []const u8 = "\r\nContent-Length: 0\r\n\r\n";
+    const over: usize = state.SESSION_CAP + 1;
+    var p: usize = 0;
+    var i: usize = 0;
+    while (i < prefix.len) : (i += 1) {
+        g_long_loc_resp[p] = prefix[i];
+        p += 1;
+    }
+    i = 0;
+    while (i < over) : (i += 1) {
+        g_long_loc_resp[p] = 'a';
+        p += 1;
+    }
+    i = 0;
+    while (i < suffix.len) : (i += 1) {
+        g_long_loc_resp[p] = suffix[i];
+        p += 1;
+    }
+    return g_long_loc_resp[0..p];
+}
+
+fn runIdentityMismatch(workdir: []const u8) void {
+    var ex: [4]mock_http.Exchange = undefined;
+    ex[0] = .{ .request = "", .response = g_start };
+    ex[1] = .{ .request = "", .response = g_chunk_done };
+    ex[2] = .{ .request = "", .response = g_chunk_done };
+    ex[3] = .{ .request = "", .response = g_status_done };
+    var mock: mock_http.MockHttp = undefined;
+    ck(initMock(&mock, ex[0..]), "identity mismatch mock init");
+    var mtf: mock_http.TransportFactory = undefined;
+    var fac: http.TransportFactory = undefined;
+    makeFactory(&mock, &mtf, &fac);
+
+    var i: usize = 0;
+    while (i < g_resume_data.len) : (i += 1) g_resume_data[i] = @intCast(u8, (i + 11) % 251);
+    var mem = Mem{ .data = g_resume_data[0..], .pos = 0, .reads = 0, .resets = 0 };
+    var src = memSource(&mem);
+    const fresh_identity = sampleIdentity(300000, 0x22222222);
+    const old_identity = sampleIdentity(300000, 0x11111111);
+    var p = state.empty();
+    setSession(&p, SESSION);
+    state.setIdentity(&p, &old_identity);
+    state.setConfirmed(&p, 12345);
+
+    var sp: [512]u8 = undefined;
+    const state_path = joinPath(workdir, "mismatch.state", sp[0..]) orelse @panic("mismatch state path");
+    state.save(&p, state_path) catch @panic("mismatch state save");
+    var outcome: upload.Outcome = undefined;
+    upload.uploadSource(&fac, ACCESS1, "clip.mp4", &fresh_identity, &src, &p, state_path,
+        &g_scratch_arena, &g_work_arena, &outcome) catch @panic("identity mismatch upload");
+
+    ck(mock_http.openCount(&mock) == 4, "identity mismatch start+chunks+status");
+    ck(contains(mock_http.requestAt(&mock, 0), "POST /upload/youtube/v3/videos?"), "identity mismatch starts new");
+    ck(!contains(mock_http.requestAt(&mock, 0), "Content-Range: bytes */"), "identity mismatch no stale status query");
+    ck(outcome.complete and outcome.started_new, "identity mismatch complete new");
+    ck(eq(p.session[0..p.session_len], SESSION), "identity mismatch session set");
+    ck(state.confirmedSize(&p) == 300000, "identity mismatch confirmed total");
+}
+
+fn runSessionLost(workdir: []const u8) void {
+    var ex: [5]mock_http.Exchange = undefined;
+    ex[0] = .{ .request = "", .response = g_not_found };
+    ex[1] = .{ .request = "", .response = g_start };
+    ex[2] = .{ .request = "", .response = g_chunk_done };
+    ex[3] = .{ .request = "", .response = g_chunk_done };
+    ex[4] = .{ .request = "", .response = g_status_done };
+    var mock: mock_http.MockHttp = undefined;
+    ck(initMock(&mock, ex[0..]), "session lost mock init");
+    var mtf: mock_http.TransportFactory = undefined;
+    var fac: http.TransportFactory = undefined;
+    makeFactory(&mock, &mtf, &fac);
+
+    var i: usize = 0;
+    while (i < g_resume_data.len) : (i += 1) g_resume_data[i] = @intCast(u8, (i + 13) % 251);
+    var mem = Mem{ .data = g_resume_data[0..], .pos = 0, .reads = 0, .resets = 0 };
+    var src = memSource(&mem);
+    const identity = sampleIdentity(300000, 0x33333333);
+    var p = state.empty();
+    setSession(&p, SESSION);
+    state.setIdentity(&p, &identity);
+    state.setConfirmed(&p, 262144);
+
+    var sp: [512]u8 = undefined;
+    const state_path = joinPath(workdir, "sessionlost.state", sp[0..]) orelse @panic("sessionlost state path");
+    state.save(&p, state_path) catch @panic("sessionlost state save");
+    var outcome: upload.Outcome = undefined;
+    upload.uploadSource(&fac, ACCESS1, "clip.mp4", &identity, &src, &p, state_path,
+        &g_scratch_arena, &g_work_arena, &outcome) catch @panic("session lost upload");
+
+    ck(mock_http.openCount(&mock) == 5, "session lost status+start+chunks+status");
+    ck(contains(mock_http.requestAt(&mock, 0), "Content-Range: bytes */300000"), "session lost first status query");
+    ck(!contains(mock_http.requestAt(&mock, 0), "POST "), "session lost first request is not start");
+    ck(contains(mock_http.requestAt(&mock, 1), "POST /upload/youtube/v3/videos?"), "session lost restarts after 404");
+    ck(outcome.complete and outcome.started_new, "session lost complete new");
+    ck(eq(p.session[0..p.session_len], SESSION), "session lost session set");
+    ck(state.confirmedSize(&p) == 300000, "session lost confirmed total");
+}
+
+fn runLongLocation() void {
+    var ex: [1]mock_http.Exchange = undefined;
+    ex[0] = .{ .request = "", .response = buildLongLocationResp() };
+    var mock: mock_http.MockHttp = undefined;
+    ck(initMock(&mock, ex[0..]), "long location mock init");
+    var mtf: mock_http.TransportFactory = undefined;
+    var fac: http.TransportFactory = undefined;
+    makeFactory(&mock, &mtf, &fac);
+    var sess: upload.SessionOut = undefined;
+    var saw = false;
+    upload.startSession(&fac, ACCESS1, "clip.mp4", 600000, "video/mp4",
+        &g_scratch_arena, &g_work_arena, &sess) catch |e| {
+        if (e == error.BadResponse) saw = true;
+    };
+    ck(saw, "session location over 2 KB rejected");
+    ck(mock_http.openCount(&mock) == 1, "long location one connection");
+}
+
 fn runFreshUpload(workdir: []const u8) void {
     var ex: [5]mock_http.Exchange = undefined;
     ex[0] = .{ .request = "", .response = g_start };
@@ -721,6 +841,9 @@ fn run(fixture_dir: []const u8, workdir: []const u8) void {
     runStatus5xx();
     runChunkAlignment(workdir);
     runResume(workdir);
+    runIdentityMismatch(workdir);
+    runSessionLost(workdir);
+    runLongLocation();
     runFreshUpload(workdir);
     runEligibility(workdir);
     runState(workdir);

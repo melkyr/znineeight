@@ -18,6 +18,7 @@ const time_mod = @import("std_time.zig");
 const http = @import("std_http.zig");
 const cache = @import("../cache.zig");
 const fetch = @import("../fetch.zig");
+const mock_http = @import("../../common/mock_http.zig");
 
 extern "c" fn mkdir(path: [*]const u8, mode: u32) i32;
 extern "c" fn rmdir(path: [*]const u8) i32;
@@ -33,23 +34,12 @@ var g_resp_buf: [RESP_BYTES]u8 = undefined;
 var g_dl_buf: [DL_BYTES]u8 = undefined;
 var g_read_buf: [65536]u8 = undefined;
 var g_big_body: [BIG_BYTES]u8 = undefined;
-var g_dummy: u8 = 0;
 var g_fail: u32 = 0;
 
-const Mock = struct {
-    resp: []const u8,
-    pos: usize,
-    req: [8192]u8,
-    req_len: usize,
-    url: [1024]u8,
-    url_len: usize,
-    closed: bool,
-};
-
-var g_responses: [MAX_RESP][]const u8 = undefined;
-var g_resp_count: usize = 0;
-var g_resp_next: usize = 0;
-var g_mocks: [MAX_RESP]Mock = undefined;
+var g_exchanges: [MAX_RESP]mock_http.Exchange = undefined;
+var g_ex_count: usize = 0;
+var g_mock: mock_http.MockHttp = undefined;
+var g_mock_factory: mock_http.TransportFactory = undefined;
 var g_resp_arena: arena_mod.Arena = undefined;
 var g_factory: fetch.TransportFactory = undefined;
 
@@ -88,68 +78,31 @@ fn argAt(argv: [*][*]u8, i: usize) []const u8 {
 }
 
 fn resetMock() void {
-    g_resp_count = 0;
-    g_resp_next = 0;
+    g_ex_count = 0;
+    arena_mod.reset(&g_resp_arena);
+    initFactory();
 }
 
 fn addResponse(r: []const u8) void {
-    if (g_resp_count < MAX_RESP) {
-        g_responses[g_resp_count] = r;
-        g_resp_count += 1;
+    if (g_ex_count < MAX_RESP) {
+        g_exchanges[g_ex_count] = mock_http.Exchange{ .request = "", .response = r };
+        g_ex_count += 1;
+        mock_http.init(&g_mock, &g_resp_arena, g_exchanges[0..g_ex_count]) catch @panic("mock init");
     }
-}
-
-fn mockRead(state: *void, buf: []u8) !usize {
-    const m: *Mock = @ptrCast(*Mock, state);
-    if (m.pos >= m.resp.len) return 0;
-    if (buf.len == 0) return 0;
-    var take: usize = m.resp.len - m.pos;
-    if (take > 64) take = 64;
-    if (take > buf.len) take = buf.len;
-    var i: usize = 0;
-    while (i < take) : (i += 1) buf[i] = m.resp[m.pos + i];
-    m.pos += take;
-    return take;
-}
-
-fn mockWrite(state: *void, data: []const u8) !usize {
-    const m: *Mock = @ptrCast(*Mock, state);
-    var i: usize = 0;
-    while (i < data.len and m.req_len < m.req.len) : (i += 1) {
-        m.req[m.req_len] = data[i];
-        m.req_len += 1;
-    }
-    return data.len;
-}
-
-fn mockClose(state: *void) void {
-    const m: *Mock = @ptrCast(*Mock, state);
-    m.closed = true;
 }
 
 fn mockOpen(state: *void, url: []const u8) fetch.OpenError!http.HttpTransport {
-    _ = state;
-    if (g_resp_next >= g_resp_count) return error.Transport;
-    const m: *Mock = &g_mocks[g_resp_next];
-    m.resp = g_responses[g_resp_next];
-    m.pos = 0;
-    m.req_len = 0;
-    m.url_len = copyInto(m.url[0..], url);
-    m.closed = false;
-    g_resp_next += 1;
-    return http.HttpTransport{
-        .state = @ptrCast(*void, m),
-        .read_fn = mockRead,
-        .write_fn = mockWrite,
-        .close_fn = mockClose,
-    };
+    const f: *mock_http.TransportFactory = @ptrCast(*mock_http.TransportFactory, state);
+    return f.open_fn(f.state, url);
 }
 
 fn initFactory() void {
+    g_mock_factory = mock_http.factory(&g_mock);
     g_factory = fetch.TransportFactory{
-        .state = @ptrCast(*void, &g_dummy),
+        .state = @ptrCast(*void, &g_mock_factory),
         .open_fn = mockOpen,
     };
+    mock_http.init(&g_mock, &g_resp_arena, g_exchanges[0..g_ex_count]) catch @panic("mock init");
 }
 
 fn mkClient(ar: *arena_mod.Arena, contact: []const u8) fetch.Client {
@@ -157,11 +110,11 @@ fn mkClient(ar: *arena_mod.Arena, contact: []const u8) fetch.Client {
 }
 
 fn reqAt(i: usize) []const u8 {
-    return g_mocks[i].req[0..g_mocks[i].req_len];
+    return mock_http.requestAt(&g_mock, i);
 }
 
 fn urlAt(i: usize) []const u8 {
-    return g_mocks[i].url[0..g_mocks[i].url_len];
+    return mock_http.urlAt(&g_mock, i);
 }
 
 fn appendDec(b: *std.buf.Buf, v0: usize) void {
@@ -607,7 +560,7 @@ fn testHttp(ar: *arena_mod.Arena, dir: []const u8) void {
     ck("fetch_five_status", out.status == fetch.FetchStatus.updated);
     ck("fetch_five_filled", out.filled == 5);
     ck("fetch_five_slot_newest", out.slot == 4);
-    ck("fetch_five_dedup_gets", g_resp_next == 6);
+    ck("fetch_five_dedup_gets", mock_http.openCount(&g_mock) == 6);
     var m: cache.Manifest = undefined;
     const loaded = cache.loadManifest(dir, 5, &m);
     ck("fetch_five_manifest", loaded);
@@ -654,7 +607,7 @@ fn testHttp(ar: *arena_mod.Arena, dir: []const u8) void {
     list = newList(ar);
     const outg = fetch.fetchOnce(ar, &g_factory, &cfg, dir, &st3, now, g_dl_buf[0..], &list);
     ck("gate_filled_one", outg.status == fetch.FetchStatus.updated and outg.filled == 1);
-    ck("gate_no_extra_get", g_resp_next == 2);
+    ck("gate_no_extra_get", mock_http.openCount(&g_mock) == 2);
     var mg: cache.Manifest = undefined;
     const lg = cache.loadManifest(dir, 5, &mg);
     ck("gate_good_present", lg and cache.findId(&mg, "g0") != null);
@@ -677,7 +630,7 @@ fn testHttp(ar: *arena_mod.Arena, dir: []const u8) void {
     list = newList(ar);
     const outd = fetch.fetchOnce(ar, &g_factory, &cfg, dir, &st4, now, g_dl_buf[0..], &list);
     ck("fetch_existing_dup_keep", outd.status == fetch.FetchStatus.keep and outd.filled == 0);
-    ck("fetch_existing_dup_no_get", g_resp_next == 1);
+    ck("fetch_existing_dup_no_get", mock_http.openCount(&g_mock) == 1);
 
     cleanManifest(dir);
     arena_mod.reset(ar);
@@ -739,7 +692,7 @@ fn testFetchEviction(ar: *arena_mod.Arena, dir: []const u8) void {
     const out = fetch.fetchOnce(ar, &g_factory, &cfg, dir, &st, now, g_dl_buf[0..], &list);
     ck("evict_updated", out.status == fetch.FetchStatus.updated and out.filled == 1);
     ck("evict_slot_oldest", out.slot == 0);
-    ck("evict_two_gets", g_resp_next == 2);
+    ck("evict_two_gets", mock_http.openCount(&g_mock) == 2);
     var lm: cache.Manifest = undefined;
     const loaded = cache.loadManifest(dir, 2, &lm);
     ck("evict_manifest", loaded);
@@ -786,7 +739,7 @@ fn testFetchEviction(ar: *arena_mod.Arena, dir: []const u8) void {
     list = newList(ar);
     const outd = fetch.fetchOnce(ar, &g_factory, &cfg, dir, &st2, now, g_dl_buf[0..], &list);
     ck("evict_dup_keep", outd.status == fetch.FetchStatus.keep and outd.filled == 0);
-    ck("evict_dup_no_get", g_resp_next == 1);
+    ck("evict_dup_no_get", mock_http.openCount(&g_mock) == 1);
     var md: cache.Manifest = undefined;
     const ld = cache.loadManifest(dir, 2, &md);
     ck("evict_dup_old_intact", ld and cache.findId(&md, "old-b") != null and
@@ -856,7 +809,7 @@ fn testFetchEviction(ar: *arena_mod.Arena, dir: []const u8) void {
     const so = fetch.fetchOnce(ar, &g_factory, &cfg, dir, &sst, now, g_dl_buf[0..], &list);
     ck("same_ext_updated", so.status == fetch.FetchStatus.updated and so.filled == 1);
     ck("same_ext_slot_oldest", so.slot == 0);
-    ck("same_ext_two_gets", g_resp_next == 2);
+    ck("same_ext_two_gets", mock_http.openCount(&g_mock) == 2);
     var sml: cache.Manifest = undefined;
     const sl = cache.loadManifest(dir, 2, &sml);
     ck("same_ext_manifest", sl);
@@ -900,7 +853,7 @@ fn testWikimediaFetch(ar: *arena_mod.Arena, dir: []const u8) void {
     var list = newList(ar);
     const out = fetch.fetchOnce(ar, &g_factory, &cfg, dir, &st, now, g_dl_buf[0..], &list);
     ck("wm_fetch_updated", out.status == fetch.FetchStatus.updated and out.filled == 1);
-    ck("wm_fetch_three_requests", g_resp_next == 3);
+    ck("wm_fetch_three_requests", mock_http.openCount(&g_mock) == 3);
     ck("wm_fetch_featured_first", hasBytes(urlAt(0), "/featured/2026/12/06"));
     ck("wm_fetch_imageinfo_second", hasBytes(urlAt(1), "iiprop=url|size|mime") and
         hasBytes(urlAt(1), "iiurlwidth=1024"));
@@ -940,7 +893,7 @@ fn testWikimediaFetch(ar: *arena_mod.Arena, dir: []const u8) void {
     var biglist = newList(ar);
     const bigout = fetch.fetchOnce(ar, &g_factory, &cfg, dir, &bigst, now, g_dl_buf[0..], &biglist);
     ck("wm_big_original_thumb_updated", bigout.status == fetch.FetchStatus.updated and bigout.filled == 1);
-    ck("wm_big_original_thumb_get", g_resp_next == 3 and eq(urlAt(2), "https://x/bigthumb.jpg"));
+    ck("wm_big_original_thumb_get", mock_http.openCount(&g_mock) == 3 and eq(urlAt(2), "https://x/bigthumb.jpg"));
     var bigm: cache.Manifest = undefined;
     const bigloaded = cache.loadManifest(dir, 5, &bigm);
     ck("wm_big_original_thumb_manifest", bigloaded);

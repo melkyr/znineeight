@@ -18,6 +18,7 @@ const std = @import("std");
 const f = @import("std_file.zig");
 const qr = @import("std_qr.zig");
 const arena_mod = @import("std_arena.zig");
+const qrtool = @import("../main.zig");
 
 const hello_rows = [_][]const u8{
     "111111100101101111111",
@@ -106,6 +107,16 @@ fn coreChecks() void {
         too = e == error.TooLong;
     };
     ck(too, "135 -> TooLong");
+
+    // Preview bounds: the 80x40 cell grid fits v3 (37 cells) but not v4-v6.
+    ck(qrtool.showFits(37), "v3 preview fits 80x40");
+    qr.encodeBytes(data[0..54], &q) catch @panic("encode v4 preview");
+    ck(!qrtool.showFits(@intCast(usize, q.size) + 8), "v4 preview too large");
+    qr.encodeBytes(data[0..79], &q) catch @panic("encode v5 preview");
+    ck(!qrtool.showFits(@intCast(usize, q.size) + 8), "v5 preview too large");
+    qr.encodeBytes(data[0..107], &q) catch @panic("encode v6 preview");
+    ck(!qrtool.showFits(@intCast(usize, q.size) + 8), "v6 preview too large");
+    ck(std.str.eql(qrtool.PREVIEW_TOO_LARGE_MSG, "QR too large for preview; use --bmp\n"), "preview fallback message");
 
     qr.encodeBytes("HELLO", &q) catch @panic("encode HELLO");
     ck(q.version == 1 and q.size == 21 and q.mask == 0, "HELLO golden version/mask");

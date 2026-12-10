@@ -41,6 +41,15 @@ const QR_ARENA_BUF: usize = 8192;
 const SHOW_COLS: u32 = 80;
 const SHOW_ROWS: u32 = 40;
 
+// A two-character-per-module grid plus the left/right quiet zone must fit the
+// cell window in both axes. Public so the headless core test can assert the
+// v4-v6 preview bound without opening a window.
+pub const PREVIEW_TOO_LARGE_MSG: []const u8 = "QR too large for preview; use --bmp\n";
+
+pub fn showFits(cdim: usize) bool {
+    return cdim * 2 <= @intCast(usize, SHOW_COLS) and cdim <= @intCast(usize, SHOW_ROWS);
+}
+
 const BMP_BIT = [8]u8{ 0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01 };
 
 var g_arena_buf: [QR_ARENA_BUF]u8 = undefined;
@@ -175,6 +184,11 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
             const cdim: usize = n + 8;
             var cells: [QR_MAX_CELLS * QR_MAX_CELLS]u8 = undefined;
             qr.renderCells(&q, cells[0..], cdim);
+
+            if (!showFits(cdim)) {
+                writeStr(PREVIEW_TOO_LARGE_MSG);
+                os.exit(EXIT_FAIL);
+            }
 
             const g = gfx.gfxOpen("qrtool QR", SHOW_COLS, SHOW_ROWS) catch {
                 writeStr("qrtool: could not open window\n");
