@@ -1605,11 +1605,14 @@ sets pass (GREEN). No new fixture dirs were added; the pin stays 427.
 **`sampleInBall`.** `sf/src/std_mldsa.zig` now copies the first 8 sign bytes
 into a local before any SHAKE256 re-squeeze, so sign bits are never read from a
 re-filled block (they were previously read from the working buffer and could
-drift after the first 136-byte block). No committed vector forces the
-`>136`-byte re-squeeze path (the KAT fixtures are verify-only and never call
-`sampleInBall`, and production has no ML-DSA signer), so this fix is verified
-**by inspection only**; a test-only public API was deliberately not added and
-the regression is recorded as deferred in the ledger.
+drift after the first 136-byte block). The KAT fixtures do exercise
+`sampleInBall` through verification (`mldsaVerifyContext` -> `verifyWithContext`
+-> `sampleInBall`), but no committed vector forces the **`>136`-byte XOF
+re-squeeze branch**. That branch therefore remains verified **by inspection
+only**; the production verifier uses `sampleInBall` and there is no ML-DSA
+signer in production, so only the verifier path is present. No test-only public
+API was added and no stdlib behavior changed; the regression is recorded as a
+deferred minor entry in the ledger.
 
 **`-fsafe` app tier.** `examples/z98/z98tls/tests/tier_tls_probe.sh` now builds
 a second `z98tls` with `-fsafe` and reruns the four recorded replay cases

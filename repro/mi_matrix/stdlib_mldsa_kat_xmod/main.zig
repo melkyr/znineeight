@@ -12,8 +12,7 @@
 // A mismatch increments g_fail and calls @panic.
 const std = @import("std");
 // Hostile import-order regression: importing ML-KEM first must not influence
-// ML-DSA's top-level constant resolution (D38), even though only ML-KEM's
-// constants enter the symbol table here.
+// ML-DSA's top-level constant resolution (D38).
 const mlkem = @import("std_mlkem.zig");
 const ml = @import("std_mldsa.zig");
 const pq = @import("std_pq_test.zig");
