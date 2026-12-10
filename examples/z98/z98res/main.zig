@@ -351,7 +351,9 @@ fn logLine(msg: []const u8) void {
 }
 
 fn crashHandler(ctx: *std.debug.TrapContext) void {
-    std.debug.writeCoreDump(ctx, g_crash_dmp[0..g_crash_dmp_len]) catch {};
+    if (!cred.hasSecrets()) {
+        std.debug.writeCoreDump(ctx, g_crash_dmp[0..g_crash_dmp_len]) catch {};
+    }
     var ar = arena_mod.init(g_crash_buf[0..]);
     var b = std.buf.init(&ar);
     std.debug.backtraceLimited(ctx, &b, MAX_FRAMES) catch {};

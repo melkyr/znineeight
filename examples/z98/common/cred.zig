@@ -161,6 +161,10 @@ pub fn installCrashRedaction() void {
     wipeRegistry();
 }
 
+pub fn hasSecrets() bool {
+    return g_reg_count != 0;
+}
+
 pub fn save(slot: *const CredentialSlot, path: []const u8) CredError!void {
     if (slot.len > SLOT_BYTES) return error.TooLarge;
     state_mod.writeTextState(path, slot.bytes[0..slot.len]) catch |e| return mapState(e);

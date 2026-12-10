@@ -144,6 +144,25 @@ fn cleanupDir() void {
 pub fn main() void {
     resetDir();
     cred.installCrashRedaction();
+    ck("hasSecrets_none", !cred.hasSecrets());
+
+    var life: cred.CredentialSlot = undefined;
+    life.len = copyInto(life.bytes[0..], SECRET);
+    var life_save_ok = true;
+    cred.save(&life, PATH) catch {
+        life_save_ok = false;
+    };
+    ck("hasSecrets_lifecycle_save", life_save_ok and cred.hasSecrets());
+
+    var life_loaded: cred.CredentialSlot = undefined;
+    life_loaded.len = 0;
+    var life_load_ok = true;
+    cred.load(&life_loaded, PATH) catch {
+        life_load_ok = false;
+    };
+    ck("hasSecrets_lifecycle_load", life_load_ok and cred.hasSecrets());
+    cred.forget(&life, PATH);
+    ck("hasSecrets_after_forget", !cred.hasSecrets());
 
     var a: cred.CredentialSlot = undefined;
     a.len = copyInto(a.bytes[0..], SECRET);

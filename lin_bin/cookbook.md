@@ -342,7 +342,7 @@ What to expect:
 - A single `401` triggers one refreshSession and retry.
 - Live bsky.social acceptance is **PENDING**.
 
-## z98up — YouTube upload (P12)
+## z98up — YouTube upload (P8)
 
 Folder: `C:\P5KIT\z98up`
 

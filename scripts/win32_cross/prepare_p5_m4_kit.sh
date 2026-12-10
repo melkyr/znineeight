@@ -662,6 +662,13 @@ max_conn=4
 outdir=C:\OUTBOX
 delay=0
 cursor=0
+; Shared clipboard handoff (z98clip). Disabled by default; set clip_enabled=1
+; before starting it from the z98res Share clipboard menu (or directly).
+[clip]
+clip_enabled=0
+clip_ttl=300
+host=
+port=8081
 [menu.0]
 label=Refresh wallpaper now
 exe=z98wall.exe
@@ -993,7 +1000,7 @@ z98drop.exe --qr
 
 `z98drop.exe` is the foreground LAN upload/download harness on port 8080
 (default). `--qr` opens a real resident window for the token URL; a URL longer
-than 53 bytes or a failed window open logs the reason and writes
+than 134 bytes or a failed window open logs the reason and writes
 `z98drop-qr.bmp`. Real Win98 networking and throughput are PENDING.
 
 ### z98arch — Internet Archive publish

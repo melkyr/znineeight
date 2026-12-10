@@ -21,6 +21,14 @@ outdir=C:\OUTBOX
 delay=0
 cursor=0
 
+; Shared clipboard handoff (z98clip). Disabled by default; set clip_enabled=1
+; before starting it from the z98res Share clipboard menu (or directly).
+[clip]
+clip_enabled=0
+clip_ttl=300
+host=
+port=8081
+
 ; Wall refresh worker. No-arg `--once` is the worker tick; z98res runs it at
 ; startup and then every WALL_TIMER_MS (6 hours). 120 s bounded wait.
 [menu.0]
