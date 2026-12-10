@@ -1678,3 +1678,72 @@ A fresh build from the committed v169 archive closed two-hop at
 byte-identical to all 103 `sf/src/std*.zig` files and the manifest verifies.
 The M4C plan start seed is updated to v170. Hardware performance and real
 Win98 acceptance remain **PENDING**.
+
+### 9.20 P5-M4C Task 9 — full stdlib gate, publish-apps freeze, and seed v171 (2026-12-10)
+
+The P5-M4C publish-apps stdlib freeze closes at seed **v171**, rotated with
+`scripts/seed/archive_seed.sh` from packaging base HEAD `e8b6cf95`. Only the
+stdlib payload changed; the compiler source is unchanged, so the self-emission
+fixed point stays `1a42993a219f5f402bd906503ba814d5` and the `gen/` set is
+unchanged (48 `.c` + 49 `.h`, 13,146,829 bytes). The binding contract in
+`scripts/stdlib/check_win32_bindings.sh` was updated **before** the gate to
+106 files / 105 `std_*.zig` / 17 re-exports / by-path 88 = 76 public/core + 11
+PAL + 1 data.
+
+| field | value |
+|---|---|
+| seed | `release/seed/zig1-seed.tgz` (v171) |
+| packaging base HEAD | `e8b6cf95` |
+| archive md5 | `ad65cb5c3c0c2d1940d7783a2962346e` |
+| Win9x zip | `release/seed/zig1_seed_w9.zip` (md5 `f7859fb1bbf568ccb3a2871c2f462c0e`) |
+| archive binary md5 | `1a42993a219f5f402bd906503ba814d5` (= fixed point) |
+| fixed point | `1a42993a219f5f402bd906503ba814d5` (unchanged) |
+| `lib/manifest.md5` | `bf627e73307f05562403fa1bb09b7fb7` (106 std files) |
+| std counts | 106 files / 105 `std_*.zig` / by-path 88 (76+11+1) |
+
+The archive's gcc-only rebuild of its self-emission C reproduces
+`1a42993a219f5f402bd906503ba814d5`, and the extracted `lib/` is byte-identical
+to all 106 `sf/src/std*.zig` files (`cmp`-equal) with `lib/manifest.md5`
+verifying. The archive/zip/manifest md5s above are recorded in
+`release/seed/CHANGELOG.md`.
+
+**Three new modules.** `std_jsonw` (streaming JSON writer with
+`boolValue`/`nullValue` and invalid-UTF-8 rejection), `std_upload`
+(resumable/chunked upload substrate; 64-bit lengths/offsets kept as `lo`/`hi`
+pairs, `TooLarge` at/above 4 GiB for single-PUT uploads, CRC/rollback resume
+state, redacted headers/URLs), and `std_shell_clip` (target-neutral clipboard
+filter: printable ASCII + CR/LF/TAB, `MAX_CLIP = 32768`, dropped-control
+count).
+
+**Task-1..8 capabilities frozen here.** `std_http` streaming PUT with
+`Expect: 100-continue`; `std_pngenc.encodeCompressed` fixed-Huffman DEFLATE
+(32 KiB greedy LZ77, caller `workspace`; the stored-block `encode` remains);
+`std_qr` v4-v6 with exact capacities 78/106/134 (`MAX_URL`; 134 accept / 135
+`TooLong`) and every consumer buffer updated (qrtool, z98res, z98drop,
+`std_resident`); `std_shell.clipboardGetText` (bounded `OpenClipboard` retry,
+32 KiB cap) beside the existing setter. The 64-bit file-offset behavior is
+audited and pinned by the Windows fixture only (no new Linux fixture), and the
+IA/Bluesky/YouTube credential-hygiene and `--forget` expectations are defined
+for the app tasks.
+
+Gates (all on `/tmp/p5m4c_work/zig1_5_clean`, lib refreshed from `sf/src`):
+
+- **Full stdlib gate (one run):** `verify_stdlib.sh` = **434 PASS / 0 FAIL over
+  434 dirs** (427 M4B + the seven M4C Linux fixtures
+  `stdlib_http_put_xmod`, `stdlib_jsonw_xmod`, `stdlib_iso8601_xmod`,
+  `stdlib_pngenc_fixed_xmod`, `stdlib_qr_large_xmod`, `stdlib_upload_xmod`,
+  `stdlib_clipboard_filter_xmod`), crosscheck **10/10**, then
+  `BINDING GATE OK (106 std files; 88 by-path = 76 public/core + 11 PAL + 1
+  data)`, ending in **`STDLIB GATE OK`**. Windows-only fixtures are not in
+  `expected_dirs.txt`.
+- **Default `-fsafe`:** `run_crypto_safe.sh` **49/49 PASS** and
+  `run_ecc_safe.sh` **49/49 PASS** over the 41-dir M4B
+  crypto/KEM/signature/TLS/X.509 set, now including
+  `stdlib_wg_transport_xmod` (Task 0A), plus the seven M4C fixtures; all
+  `rc=0`, **0 traps/panics**.
+- **Crosscheck:** **10 PASS / 0 FAIL over 10 modules**.
+- **Emit gate:** `check_emit_support.sh` **9/9** support files byte-identical
+  (6 core + 3 conditional preludes).
+
+Hardware performance and real Win98 acceptance remain **PENDING**; no hardware
+claim is made here.

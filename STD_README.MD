@@ -61,36 +61,38 @@ const std_crypto = @import("std_crypto.zig"); // equivalent, explicit
 
 ## Shipped seed
 
-The committed seed is **v170** (`release/seed/zig1-seed.tgz`, archive md5
-`c672101b6e25c9a4c238ae4afa483221`), with **103** std files (`std.zig` +
-102 `std_*.zig`; by-path **85** = 73 public/core + 11 private `*_pal`
+The committed seed is **v171** (`release/seed/zig1-seed.tgz`, archive md5
+`ad65cb5c3c0c2d1940d7783a2962346e`), with **106** std files (`std.zig` +
+105 `std_*.zig`; by-path **88** = 76 public/core + 11 private `*_pal`
 companions + 1 internal `std_rootca_data` data module) and `lib/manifest.md5`
-md5 `146ba757cd85b2aacca2190196f40aa9`. v170 is the P5-M4B PQ/TLS seed plus
-the post-review constant-collision fix: the compiler is unchanged, so the
-fixed point is still
-`1a42993a219f5f402bd906503ba814d5`, and the std set grows by the six modules
-`std_shake` (SHAKE/SHA3/Keccak-f[1600]), `std_mlkem` (ML-KEM FIPS 203),
-`std_mldsa` (ML-DSA FIPS 204 verify), `std_slhdsa` (SLH-DSA FIPS 205 verify),
-`std_pq_hybrid` (RFC 10024 hybrid combiners), and `std_pq_test` (test-only
-KAT/root registry). The module-top-level `MAX_K` constants are unique-prefixed
-(`MLKEM_MAX_K = 4`, `MLDSA_MAX_K = 8`, `SLH_MAX_K = 35`) and the shared
-modulus is `MLKEM_Q = 3329`, so each module uses its true bound in any import
-order (compiler defect **D38**); ML-DSA `sampleInBall` captures its sign bits
-before the first XOF re-squeeze. PQ TLS offers hybrid groups `0x11EC`/`0x11EB`, ML-DSA
-`0x0904..0x0906`, and SLH-DSA-SHA2/SHAKE `0x0911..0x091C`; PQ X.509
-classifies the 15 CSOR OIDs `2.16.840.1.101.3.4.3.17..31` with no
-AlgorithmIdentifier parameters. The classical X25519/P-256/P-384/RSA-PSS and
-TLS 1.2/1.3 paths are unchanged and fail-closed; a handshake chain over
-64 KiB (`TLS_HANDSHAKE_MAX = 65536`) is an explicit `RecordTooLarge`. KAT
-provenance: NIST ACVP FIPS 203/204/205 subsets, Python `hashlib` plus an
-independent Keccak for SHAKE, and locally derived RFC 10024 transcripts for
-the hybrid combiner. The 18 new pinned P5-M4B fixtures take the full gate to
-**427 dirs / 0 failures**, crosscheck **10/10**, and emit **9/9**. Hardware
-performance is **PENDING** (no hardware claim). v168 (now superseded) was the
-P5-M4A PNG-scratch rotation; v167/v166/v165/v164 were the P5-M4A refinements
-and JPEG/PNG lifetime rotations. The Win9x companion zip is
-`release/seed/zig1_seed_w9.zip` (md5
-`f2d14aa751b16ae28ddeb08841d9e7bf`).
+md5 `bf627e73307f05562403fa1bb09b7fb7`. v171 is the P5-M4C publish-apps
+stdlib freeze carrying the P5-M4B PQ/TLS surface (v170): the compiler is
+unchanged, so the fixed point is still
+`1a42993a219f5f402bd906503ba814d5`, and the std set grows by the three
+by-path modules `std_jsonw` (streaming JSON writer), `std_upload`
+(resumable/chunked upload substrate; 64-bit lengths kept as `lo`/`hi` pairs,
+`TooLarge` at/above 4 GiB for single-PUT uploads, CRC/rollback resume state,
+redacted headers/URLs), and `std_shell_clip` (target-neutral clipboard filter
+with `MAX_CLIP = 32768`). `std_http` adds streaming PUT with
+`Expect: 100-continue`, `std_pngenc` adds fixed-Huffman `encodeCompressed`,
+`std_qr` grows to v4-v6 (exact capacities 78/106/134, `MAX_URL`; 134 accept /
+135 `TooLong`) with every consumer buffer updated, `std_shell` adds
+`clipboardGetText` (bounded `OpenClipboard` retry, 32 KiB cap), the 64-bit
+file-offset behavior is audited/pinned (Windows fixture only), and the
+IA/Bluesky/YouTube credential-hygiene and `--forget` expectations are defined.
+PQ TLS offers hybrid groups `0x11EC`/`0x11EB`, ML-DSA `0x0904..0x0906`, and
+SLH-DSA-SHA2/SHAKE `0x0911..0x091C`; PQ X.509 classifies the 15 CSOR OIDs
+`2.16.840.1.101.3.4.3.17..31` with no AlgorithmIdentifier parameters. The
+classical X25519/P-256/P-384/RSA-PSS and TLS 1.2/1.3 paths are unchanged and
+fail-closed; a handshake chain over 64 KiB (`TLS_HANDSHAKE_MAX = 65536`) is an
+explicit `RecordTooLarge`. The seven new pinned P5-M4C fixtures take the full
+gate to **434 dirs / 0 failures**, crosscheck **10/10**, and emit **9/9**.
+Hardware performance is **PENDING** (no hardware claim). v170 (now superseded)
+was the P5-M4B PQ/TLS constant-collision fix rotation (unique
+`MLKEM_MAX_K`/`MLDSA_MAX_K`/`SLH_MAX_K`/`MLKEM_Q`, compiler defect **D38**);
+v168/v167/v166/v165/v164 were the P5-M4A refinements and PNG/JPEG rotations.
+The Win9x companion zip is `release/seed/zig1_seed_w9.zip` (md5
+`f7859fb1bbf568ccb3a2871c2f462c0e`).
 
 **Phase 3.3 HTTP/2 surface.** `std_tls` gains ALPN (`alpn_h2`,
 `tlsAlpnSelected`) and the opt-in `prefer_chacha20` suite/group ordering;
@@ -252,6 +254,9 @@ apply to its modules.
 | Userspace IPv4/TCP client, UDP, DNS A, ICMP echo | `std_tcpip` | [tcpip.md](sf/docs/std_lib/tcpip.md) |
 | Window/input/cell-grid text drawing | `std_gfx` + `std_gfx_pal` | [gfx.md](sf/docs/std_lib/gfx.md) |
 | Parse/format integers and fixed-point `f64` | `std_parse` | [codecs.md](sf/docs/std_lib/codecs.md) |
+| Streaming JSON writer (bool/null names, UTF-8 validation) | `std_jsonw` | [src](sf/src/std_jsonw.zig) |
+| Resumable/chunked upload substrate (64-bit `lo`/`hi` lengths) | `std_upload` | [http.md](sf/docs/std_lib/http.md) |
+| Clipboard text filter and 32 KiB cap | `std_shell_clip` | [src](sf/src/std_shell_clip.zig) |
 
 ## Worked example
 
@@ -340,6 +345,13 @@ entry for each public function. Read the one for the job at hand:
   `std_slhdsa` (FIPS 205 verify), `std_pq_hybrid` (RFC 10024), and the
   test-only `std_pq_test` KAT/root registry. No dedicated PQ domain doc yet;
   the API source of truth is each `sf/src/std_*.zig`.
+- **P5-M4C publish-app pairs (no dedicated domain doc yet; source of truth
+  `sf/src/std_*.zig`):** `std_jsonw` streaming JSON writer, `std_upload`
+  resumable/chunked upload substrate over `std_http` streaming PUT
+  (`Expect: 100-continue`), and `std_shell_clip` target-neutral clipboard
+  filter. `std_pngenc.encodeCompressed` is the fixed-Huffman DEFLATE path,
+  `std_qr` covers v4-v6 (78/106/134-byte `MAX_URL`), and
+  `std_shell.clipboardGetText` is the 32 KiB-capped getter.
 - [cipher.md](sf/docs/std_lib/cipher.md) — `std_cipher`: ChaCha20, Poly1305,
   ChaCha20-Poly1305 AEAD, AES-128, and AES-128-GCM (const T-tables, GHASH).
 - [ecc.md](sf/docs/std_lib/ecc.md) — `std_ecc`: X25519, P-256

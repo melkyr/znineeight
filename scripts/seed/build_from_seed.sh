@@ -21,7 +21,7 @@ set -euo pipefail
 #   gcc -m32 -O0 *.o <repo>/sf/src/include/zig_runtime.c
 #     <repo>/sf/src/include/zig_pal.c <repo>/sf/src/c_exit.c
 #     -o <out>/zig1_5_clean
-#   std lib: current std set (std.zig + every std_*.zig; 69 at v152; 76 at v157; 85 at v159; 88 at v160/v161; 97 at v162/v163/v164/v165/v166/v167/v168; 103 at v169/v170) copied
+#   std lib: current std set (std.zig + every std_*.zig; 69 at v152; 76 at v157; 85 at v159; 88 at v160/v161; 97 at v162/v163/v164/v165/v166/v167/v168; 103 at v169/v170; 106 at v171) copied
 #     into <out>/lib/ in deterministic LC_ALL=C sorted order
 # Two-hop fixed-point closure is verified: <out>/zig1_5_clean (hop1) dumps
 # sf/src/main.zig again -> gcc -> hop2 binary; md5(hop1) must equal
@@ -146,7 +146,7 @@ fi
 # std lib for the produced compiler (binary-relative lib/)
 # Package the current std set dynamically: std.zig + every std_*.zig, in
 # deterministic LC_ALL=C sorted order (the std set evolves with sf/src; 69 at
-# v152; 76 at v157; 85 at v159; 88 at v160/v161; 97 at v162/v163/v164/v165/v166/v167/v168; 103 at v169/v170). Mirrors archive_seed.sh so a rebuild and the archived seed agree.
+# v152; 76 at v157; 85 at v159; 88 at v160/v161; 97 at v162/v163/v164/v165/v166/v167/v168; 103 at v169/v170; 106 at v171). Mirrors archive_seed.sh so a rebuild and the archived seed agree.
 while IFS= read -r f; do
     cp "$ROOT/sf/src/$f" "$OUT/lib/"
 done < <(cd "$ROOT/sf/src" && LC_ALL=C ls -1 std*.zig | LC_ALL=C sort)
