@@ -4,7 +4,7 @@
 
 **Goal:** Deliver the M4 publish and local-pairing apps: Internet Archive (`z98arch`), Bluesky (`z98sky`), YouTube (`z98up --youtube`), clipboard handoff (`z98clip`), and photo-ingest automation. Bilibili is removed; phone-as-input is excluded.
 
-**Architecture:** Extend the v170 stdlib with a shared upload substrate (`std_http` streaming PUT + `Expect: 100-continue`, `std_upload`, `std_jsonw`, `std_time` ISO8601, fixed-Huffman `std_pngenc`, `std_qr` v4-v6, `std_shell` clipboard get/set), freeze once for seed v171, then build the shared app TLS/credential helpers and `z98arch`, `z98sky`, `z98up`, `z98clip`, `z98wall --ingest`, and the z98res routes/menu entries.
+**Architecture:** Extend the v170 stdlib with a shared upload substrate (`std_http` streaming PUT + `Expect: 100-continue`, `std_upload`, `std_jsonw`, `std_time` ISO8601, fixed-Huffman `std_pngenc`, `std_qr` v4-v6, `std_shell` clipboard get/set), freeze v171, then reopen stdlib once for robust streaming redirects/replayable upload bodies and freeze seed **v172**, then build the shared app TLS/credential helpers and `z98arch`, `z98sky`, `z98up`, `z98clip`, `z98wall --ingest`, and the z98res routes/menu entries.
 
 **Tech Stack:** Z98 -> C89, seed-built `zig1_5_clean`, M4B TLS/root-CA/time gate reused through a shared app helper, existing HTTP/JSON/QR/file modules, recorded HTTP fixtures, Win9x PE32 no-CRT, Wine/Xvfb evidence only.
 
@@ -344,6 +344,40 @@
 
 ---
 
+### Task 9C: Robust streaming redirects and replayable upload bodies
+
+**Files:**
+- Modify: `sf/src/std_http.zig`
+- Modify: `sf/src/std_upload.zig`
+- Modify: `repro/mi_matrix/stdlib_http_put_xmod/main.zig`, `expected.txt`
+- Modify: `repro/mi_matrix/stdlib_upload_xmod/main.zig`, `expected.txt`
+- Modify: `README.md`, `STD_README.MD`, `docs/sf/QUICK_REF.md`, `release/seed/CHANGELOG.md`
+- Modify: `sf/docs/tech_docs/14_p5_tool_suite.md`
+- Modify: `scripts/seed/archive_seed.sh`, `scripts/seed/build_from_seed.sh` seed comments
+- Do not add fixture directories or `expected_dirs.txt` entries; counts stay 434.
+
+**Interfaces:**
+- `std_http` adds:
+  - `RedirectPolicy = struct { max_hops: u8, https_only: bool, allow_host_suffix: []const u8, forward_sensitive_headers: bool }`.
+  - `TransportFactory = struct { state: *void, open_fn: fn (*void, []const u8) HttpError!HttpTransport }`.
+  - `ReplaySource = struct { state: *void, read_fn: fn (*void, []u8) HttpError!usize, reset_fn: fn (*void) HttpError!void }`.
+  - `httpRequestBodyRedirectOver(arena, factory: *TransportFactory, method, url, headers, body_len, content_type, accept, body: *ReplaySource, policy: RedirectPolicy, sink, out_head) HttpError!void`.
+- Redirect semantics: only `307` and `308` with `Location` are followed for a body request; `301/302/303`, missing `Location`, HTTPS downgrade, a disallowed host, or `max_hops` exceeded is `BadResponse`. Relative `Location` resolves against the current URL and preserves the scheme. `308` with `Range` and no `Location` is returned to the caller as resume; `308` with both `Location` and `Range` is `BadResponse`. Before every replay, call `reset_fn`; reset failure is `BadResponse`. `Authorization` and `Proxy-Authorization` are sensitive: keep them only on an allowed host when `forward_sensitive_headers` is true; otherwise strip them. `allow_host_suffix` empty means exact same host; a non-empty suffix matches that host or `*.` suffix (case-insensitive, dot boundary). Every transport opened through the factory is closed on all paths.
+- `std_upload` adds `UploadSource.reset_fn: fn (*void) UploadError!void`, `UploadRedirect = struct { factory: *http.TransportFactory, policy: http.RedirectPolicy }`, and `uploadPutRedirect(factory: *http.TransportFactory, method, url, headers, content_type, source: *UploadSource, state: *UploadState, arena: *Arena, out: *UploadResult, redirect: *UploadRedirect) UploadError!void`. It is the single-PUT IA path: `state offset != 0` -> `ResumeMismatch`; `total_hi != 0` -> `TooLarge`; it wraps the source in `ReplaySource` and delegates to `httpRequestBodyRedirectOver`. Existing `uploadStream`/chunked 308 behavior remains unchanged for YouTube.
+- `z98arch` policy: `max_hops=5`, `https_only=true`, `allow_host_suffix="archive.org"`, `forward_sensitive_headers=true`; any other host fails closed.
+
+- [ ] **Step 1: Extend the existing fixtures with redirect cases before RED.** Add to `stdlib_http_put_xmod`: 307 absolute same-host, relative Location, allowed cross-host with auth forwarded, disallowed cross-host rejected, HTTPS downgrade rejected, missing Location, loop/max-hop failure, reset failure, and 308+Range vs 308+Location vs both. Add to `stdlib_upload_xmod`: single-PUT 307 then success, reset called once, 4 GiB `TooLarge`, and chunked 308+Range unchanged.
+- [ ] **Step 2: Run RED.** Run both focused fixtures; expect missing redirect APIs/semantics.
+- [ ] **Step 3: Implement `std_http` redirect/replay.** Add the resolver, policy, factory, source reset, bounded hops, scheme/host checks, sensitive-header handling, and 308 disambiguation. Keep existing `httpRequestBodyOver` and non-redirect behavior unchanged.
+- [ ] **Step 4: Implement `std_upload.uploadPutRedirect`.** Add `UploadSource.reset_fn` and update the existing upload fixture/callers. Do not change `uploadStream` chunked 308 resume.
+- [ ] **Step 5: Run GREEN.** Run both focused fixtures, existing HTTP/TLS fixtures, `stdlib_wg_transport_xmod` safe, and the default `-fsafe` harness.
+- [ ] **Step 6: Run the full stdlib gate once.** Refresh `/tmp/p5m4c_work/lib/`; `verify_stdlib.sh` must be 434/0, safe crypto/ecc 49/49 each, crosscheck 10/10, emit 9/9; record exact counts.
+- [ ] **Step 7: Rotate seed v172.** Base v171; fixed point unchanged; lib 106/106 byte-identical; record archive/zip/manifest md5s. Update docs/seed comments from v171 to v172 and note the redirect/replay behavior.
+- [ ] **Step 8: Commit.** `git add sf/src/std_http.zig sf/src/std_upload.zig repro/mi_matrix/stdlib_http_put_xmod repro/mi_matrix/stdlib_upload_xmod README.md STD_README.MD docs/sf/QUICK_REF.md release/seed/CHANGELOG.md sf/docs/tech_docs/14_p5_tool_suite.md scripts/seed release/seed`; `git commit -m "fix(std): harden streaming redirects and upload replay"`.
+
+
+---
+
 ### Task 10: P13 `z98arch` Internet Archive publish
 
 **Files:**
@@ -354,12 +388,12 @@
 - Create: `examples/z98/z98arch/tests/fixtures/` (recorded responses only)
 
 **Interfaces:**
-- Consumes: `std_upload`, `std_http`, `std_file`, `std_crypto.crc32`, `std_time` civil/ISO, `std_qr`, `examples/z98/common/tls_http.zig`, `examples/z98/common/mock_http.zig`, `examples/z98/common/cred.zig`.
+- Consumes: `std_upload.uploadPutRedirect`, `std_http.TransportFactory`, `std_file`, `std_crypto.crc32`, `std_time` civil/ISO, `std_qr`, `examples/z98/common/tls_http.zig`, `examples/z98/common/mock_http.zig`, `examples/z98/common/cred.zig`.
 - Produces: `z98arch <file>`, `z98arch --set-key <access>:<secret>`, and `z98arch --forget`; streaming PUT to `s3.us.archive.org/<identifier>/<filename>`, `Authorization: LOW <access>:<secret>`, `x-archive-auto-make-bucket: 1`, ASCII `x-archive-meta-*`, `x-archive-queue-derive: 0`, optional `x-archive-size-hint`, `Expect: 100-continue`; deterministic `z98-image-<yyyymmdd>-<crc32hex>` (ASCII, max 100 chars; filename percent-encoded); item/file/metadata URLs; QR of the item URL, with a BMP fallback if >134 bytes; files at/above 4 GiB are rejected as `TooLarge` before any PUT.
 
 - [ ] **Step 1: Write the failing IA tier.** Recorded fixture asserts PUT line, `LOW` header shape, metadata headers, exact `Content-Length`, deterministic identifier, output URLs/QR, 401/403 auth failure, same-content -> same id / different-content -> different id, `--set-key`/`--forget`, and >=4 GiB -> `z98arch: file too large` with no PUT.
 - [ ] **Step 2: Run RED.** Run `tier_arch.sh`; expect missing app.
-- [ ] **Step 3: Implement.** Stream the file; never load it; use the shared TLS/mock transport; store keys through `cred.zig`; add `--set-key`/`--forget`; redact credentials from logs and crash state; retry transient failures; reject non-image files cleanly; files at/above 4 GiB (`total_hi != 0`) are rejected as `TooLarge` before any PUT and print `z98arch: file too large`.
+- [ ] **Step 3: Implement.** Stream the file; never load it; use the shared TLS/mock transport and `std_upload.uploadPutRedirect` with the Task 9C policy (`max_hops=5`, HTTPS-only, `allow_host_suffix="archive.org"`, forward sensitive headers); store keys through `cred.zig`; add `--set-key`/`--forget`; redact credentials from logs and crash state; retry transient failures; reject non-image files cleanly; files at/above 4 GiB (`total_hi != 0`) are rejected as `TooLarge` before any PUT and print `z98arch: file too large`.
 - [ ] **Step 4: Run GREEN.** Run `tier_arch.sh`; no live network.
 - [ ] **Step 5: Commit.** `git add examples/z98/z98arch`; `git commit -m "example(p5m4c): add Internet Archive publish"`.
 
@@ -469,12 +503,12 @@
 - Produces: M4C kit and evidence.
 
 - [ ] **Step 1: Verify the resident menu and wire crash redaction.** Confirm Task 13's `Share clipboard` entry and add `Publish to Internet Archive...`, `Post to Bluesky...`, `Upload to YouTube...`, and `Open collection` with ASCII labels; load via `[menu.N]`. Wire `installCrashRedaction()` into z98res and every publish app before credentials load; no duplicate `Share clipboard` owner.
-- [ ] **Step 2: Update the kit generator.** Pin `ZIG=/tmp/p5m4c_work/zig1_5_clean` (v171) explicitly; add z98arch/z98sky/z98up/z98clip source and wrappers; include z98res/z98drop/qrtool; keep source-only output; rebuild MinGW wrappers; `LOG CHECK OK`.
+- [ ] **Step 2: Update the kit generator.** Pin `ZIG=/tmp/p5m4c_work/zig1_5_clean` (v172) explicitly; add z98arch/z98sky/z98up/z98clip source and wrappers; include z98res/z98drop/qrtool; keep source-only output; rebuild MinGW wrappers; `LOG CHECK OK`.
 - [ ] **Step 3: Update import whitelist.** Add only symbols actually imported; keep Win9x gate exact.
 - [ ] **Step 4: Run import gates.** z98view/z98wall/z98res/z98drop/z98arch/z98sky/z98up/z98clip/qrtool; expect PASS.
 - [ ] **Step 5: Run app and helper tiers.** TIER_ARCH, TIER_SKY, TIER_UP, TIER_CLIP, TIER_INGEST, TIER_RES, TIER_DROP, TIER_WALL*, plus `examples/z98/common/tests/tls_http_test.zig`, `cred_test.zig`, `examples/z98/z9git/tests/emit_httpgit.sh`, and `ingest` helper tests with exact commands recorded.
 - [ ] **Step 6: Run the credential and Bilibili gates.** `scripts/check_credential_hygiene.sh` greps only `examples/z98` app sources/logs/crash state (exclude `examples/P5-*.txt`, plans, specs, and case-insensitive false positives like `wBitsPerSample`) for committed-secret patterns, `X-Upos-Auth`, `std_cookies`, `WBI`, `bili_jct`, `SESSDATA`, `qrcode_key`, Bilibili, and upos; expect clean.
 - [ ] **Step 7: Run matrix/corpus.** 30/30 matrix; corpus counts recorded; new dirs classified.
-- [ ] **Step 8: Update docs.** IA/Bluesky/YouTube usage, credential warning, no-Bilibili statement, P11/P15 flow, seed v171, live-operator gate, ingest 24 MB image budget (not 8 MB).
+- [ ] **Step 8: Update docs.** IA/Bluesky/YouTube usage, credential warning, no-Bilibili statement, P11/P15 flow, seed v172, live-operator gate, ingest 24 MB image budget (not 8 MB).
 - [ ] **Step 9: Commit.** `git add scripts/win32_cross scripts/check_credential_hygiene.sh lin_bin docs examples/z98`; `git commit -m "docs(p5m4c): add publish and pairing kit"`.
 - [ ] **Step 10: Review.** No merge until independent review and operator approval; hardware remains PENDING.
