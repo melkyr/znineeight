@@ -1,0 +1,5 @@
+HTTP/1.1 200 OK
+Content-Type: application/json
+Content-Length: 88
+
+{"uri":"at://did:plc:abc123/app.bsky.feed.post/3kabcde7xyz12","cid":"bafyreiexamplecid"}
