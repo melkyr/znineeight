@@ -377,6 +377,7 @@ repro/mi_matrix/stdlib_time_sync_gate_xmod
 repro/mi_matrix/stdlib_truststore_xmod
 repro/mi_matrix/stdlib_try_return_type_ok_xmod
 repro/mi_matrix/stdlib_union_layout_payload_xmod
+repro/mi_matrix/stdlib_upload_xmod
 repro/mi_matrix/stdlib_utf8_codepointlen_xmod
 repro/mi_matrix/stdlib_utf8_countcodepoints_xmod
 repro/mi_matrix/stdlib_utf8_decode_xmod
