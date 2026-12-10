@@ -21,7 +21,11 @@ const DIR: []const u8 = "t_cred";
 const PATH: []const u8 = "t_cred/cred.st";
 const BK: []const u8 = "t_cred/cred.bk";
 const TP: []const u8 = "t_cred/cred.tp";
+const PATH2: []const u8 = "t_cred/cred2.st";
+const BK2: []const u8 = "t_cred/cred2.bk";
+const TP2: []const u8 = "t_cred/cred2.tp";
 const SECRET: []const u8 = "IA-ACCESS-SECRET-0123456789";
+const SECRET2: []const u8 = "BLUESKY-APP-PASSWORD-9876543210";
 
 var g_fail: u32 = 0;
 
@@ -71,6 +75,14 @@ fn allZero(bytes: []const u8) bool {
     return true;
 }
 
+fn allByte(bytes: []const u8, byte: u8) bool {
+    var i: usize = 0;
+    while (i < bytes.len) : (i += 1) {
+        if (bytes[i] != byte) return false;
+    }
+    return true;
+}
+
 fn fill(slot: *cred.CredentialSlot, byte: u8, n: usize) void {
     var i: usize = 0;
     while (i < n) : (i += 1) slot.bytes[i] = byte;
@@ -112,6 +124,9 @@ fn resetDir() void {
     file_mod.remove(PATH) catch {};
     file_mod.remove(BK) catch {};
     file_mod.remove(TP) catch {};
+    file_mod.remove(PATH2) catch {};
+    file_mod.remove(BK2) catch {};
+    file_mod.remove(TP2) catch {};
     rmdirBest(DIR);
     mkdirP(DIR);
 }
@@ -120,6 +135,9 @@ fn cleanupDir() void {
     file_mod.remove(PATH) catch {};
     file_mod.remove(BK) catch {};
     file_mod.remove(TP) catch {};
+    file_mod.remove(PATH2) catch {};
+    file_mod.remove(BK2) catch {};
+    file_mod.remove(TP2) catch {};
     rmdirBest(DIR);
 }
 
@@ -160,6 +178,33 @@ pub fn main() void {
     ck("crash_prefix_kept", startsWith(text[0..p], "prefix Authorization: LOW "));
     ck("crash_suffix_kept", endsWith(text[0..p], " suffix"));
 
+    var first: cred.CredentialSlot = undefined;
+    first.len = copyInto(first.bytes[0..], SECRET);
+    var second: cred.CredentialSlot = undefined;
+    second.len = copyInto(second.bytes[0..], SECRET2);
+    var two_save_ok = true;
+    cred.save(&first, PATH) catch {
+        two_save_ok = false;
+    };
+    cred.save(&second, PATH2) catch {
+        two_save_ok = false;
+    };
+    ck("two_secret_save", two_save_ok);
+
+    cred.forget(&first, PATH);
+    var t2: [256]u8 = undefined;
+    var q: usize = 0;
+    q += copyInto(t2[q..], "one=");
+    q += copyInto(t2[q..], SECRET);
+    q += copyInto(t2[q..], " two=");
+    q += copyInto(t2[q..], SECRET2);
+    q += copyInto(t2[q..], " end");
+    cred.redactCrashState(t2[0..q]);
+    ck("two_secret_forget_first", contains(t2[0..q], SECRET));
+    ck("two_secret_second_still_masked", !contains(t2[0..q], SECRET2));
+    ck("two_secret_prefix_kept", startsWith(t2[0..q], "one="));
+    ck("two_secret_suffix_kept", endsWith(t2[0..q], " end"));
+
     file_mod.writeAll(PATH, "secret[crc32]\nhash=0x00000000\n") catch {};
     var c: cred.CredentialSlot = undefined;
     c.len = 0;
@@ -188,13 +233,14 @@ pub fn main() void {
         wrote_big = false;
     };
     ck("write_oversize_state", wrote_big);
-    b.len = 0;
+    fill(&b, 'P', cred.SLOT_BYTES);
     var load_too_large = false;
     cred.load(&b, PATH) catch |e| {
         load_too_large = e == error.TooLarge;
     };
     ck("load_too_large", load_too_large);
-    ck("load_too_large_slot_untouched", b.len == 0);
+    ck("load_too_large_slot_untouched",
+        b.len == cred.SLOT_BYTES and allByte(b.bytes[0..cred.SLOT_BYTES], 'P'));
 
     file_mod.remove(PATH) catch {};
     var long_slot: cred.CredentialSlot = undefined;

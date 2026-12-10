@@ -119,6 +119,8 @@ fn unregisterSecret(bytes: []const u8) void {
             var j: usize = r;
             while (j + 1 < g_reg_count) : (j += 1) {
                 g_reg_lens[j] = g_reg_lens[j + 1];
+                var k: usize = 0;
+                while (k < SLOT_BYTES) : (k += 1) g_reg[j][k] = g_reg[j + 1][k];
             }
             g_reg_count -= 1;
         } else {
