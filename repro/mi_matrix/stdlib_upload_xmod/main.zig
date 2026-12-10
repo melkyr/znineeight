@@ -140,6 +140,14 @@ fn mockClose(state: *void) void {
         g_head_bad += 1;
         return;
     }
+    if (g_raw_len == 0) {
+        // A validation failure closes the transport before writing anything.
+        g_head_bad += 1;
+        g_req_count += 1;
+        g_script_i += 1;
+        g_read_pos = 0;
+        return;
+    }
     const sep = findHeadEnd(g_raw[0..g_raw_len]);
     if (sep >= g_raw_len) {
         g_head_bad += 1;
@@ -640,6 +648,152 @@ fn runPutRedirectGuards() void {
     ck(s2.reads == 0, "put redirect mismatch no source read");
 }
 
+fn runChunkNonRetryableErrors() void {
+    mockReset();
+    g_sleep_n = 0;
+    mockAdd(OK_RESP, g_data[0..1000]);
+
+    var ar = std.arena.init(g_arena_storage[0..]);
+    var t = makeTransport();
+    var s = Src{ .bytes = g_data[0..1000], .pos = 0, .step = 64, .fail_at = NEVER, .fail_kind = 0, .reads = 0 };
+    var src = makeSource(&s, 1000, 0);
+    var st = up.UploadState{ .version = 1, .offset_lo = 0, .offset_hi = 0, .attempts = 0, .next_delay_ms = 0 };
+    var hs: [1]http.Header = undefined;
+    var out = up.UploadResult{ .location = undefined, .location_len = 0 };
+
+    var saw_bad_url = false;
+    up.uploadStream(&t, "PUT", "not-a-url", hs[0..0], "application/octet-stream", &src, &st, 262144, &ar, &out) catch |e| {
+        ck(e == error.NonRetryable, "chunk bad url non-retryable");
+        saw_bad_url = true;
+    };
+    ck(saw_bad_url, "chunk bad url seen");
+    ck(g_req_count == 1 and g_head_bad == 1, "chunk bad url no request bytes");
+    ck(g_sleep_n == 0, "chunk bad url no sleep");
+
+    mockReset();
+    g_sleep_n = 0;
+    mockAdd(OK_RESP, g_data[0..1000]);
+    var s2 = Src{ .bytes = g_data[0..1000], .pos = 0, .step = 64, .fail_at = NEVER, .fail_kind = 0, .reads = 0 };
+    var src2 = makeSource(&s2, 1000, 0);
+    var st2 = up.UploadState{ .version = 1, .offset_lo = 0, .offset_hi = 0, .attempts = 0, .next_delay_ms = 0 };
+    var hs2 = [1]http.Header{.{ .name = "X-Bad\r", .value = "v" }};
+    var saw_bad_header = false;
+    up.uploadStream(&t, "PUT", "http://example.com/resume", hs2[0..], "application/octet-stream", &src2, &st2, 262144, &ar, &out) catch |e| {
+        ck(e == error.NonRetryable, "chunk bad header non-retryable");
+        saw_bad_header = true;
+    };
+    ck(saw_bad_header, "chunk bad header seen");
+    ck(g_req_count == 1 and g_head_bad == 1, "chunk bad header no request bytes");
+    ck(g_sleep_n == 0, "chunk bad header no sleep");
+}
+
+fn runChunkFixedHeaders() void {
+    mockReset();
+    g_sleep_n = 0;
+    mockAdd(OK_RESP, g_data[0..1000]);
+
+    var ar = std.arena.init(g_arena_storage[0..]);
+    var t = makeTransport();
+    var s = Src{ .bytes = g_data[0..1000], .pos = 0, .step = 64, .fail_at = NEVER, .fail_kind = 0, .reads = 0 };
+    var src = makeSource(&s, 1000, 0);
+    var st = up.UploadState{ .version = 1, .offset_lo = 0, .offset_hi = 0, .attempts = 0, .next_delay_ms = 0 };
+    var hs = [15]http.Header{
+        .{ .name = "H00", .value = "v00" },
+        .{ .name = "H01", .value = "v01" },
+        .{ .name = "H02", .value = "v02" },
+        .{ .name = "H03", .value = "v03" },
+        .{ .name = "H04", .value = "v04" },
+        .{ .name = "H05", .value = "v05" },
+        .{ .name = "H06", .value = "v06" },
+        .{ .name = "H07", .value = "v07" },
+        .{ .name = "H08", .value = "v08" },
+        .{ .name = "H09", .value = "v09" },
+        .{ .name = "H10", .value = "v10" },
+        .{ .name = "H11", .value = "v11" },
+        .{ .name = "H12", .value = "v12" },
+        .{ .name = "H13", .value = "v13" },
+        .{ .name = "H14", .value = "v14" },
+    };
+    var out = up.UploadResult{ .location = undefined, .location_len = 0 };
+    up.uploadStream(&t, "PUT", "http://example.com/resume", hs[0..], "application/octet-stream", &src, &st, 262144, &ar, &out) catch @panic("fixed headers");
+
+    ck(g_req_count == 1, "fixed headers one request");
+    ck(g_body_bad == 0 and g_head_bad == 0, "fixed headers request bytes");
+    const h0 = headAt(0);
+    ck(contains(h0, "H00: v00\r\n"), "fixed headers first caller header");
+    ck(contains(h0, "H14: v14\r\n"), "fixed headers last caller header");
+    ck(contains(h0, "Content-Range: bytes 0-999/1000\r\n"), "fixed headers content-range appended");
+    ck(st.offset_lo == 1000 and st.offset_hi == 0, "fixed headers state offset");
+    ck(g_sleep_n == 0, "fixed headers no sleep");
+}
+
+fn runChunkTooManyHeaders() void {
+    mockReset();
+    g_sleep_n = 0;
+
+    var ar = std.arena.init(g_arena_storage[0..]);
+    var t = makeTransport();
+    var s = Src{ .bytes = g_data[0..1000], .pos = 0, .step = 64, .fail_at = NEVER, .fail_kind = 0, .reads = 0 };
+    var src = makeSource(&s, 1000, 0);
+    var st = up.UploadState{ .version = 1, .offset_lo = 0, .offset_hi = 0, .attempts = 0, .next_delay_ms = 0 };
+    var hs = [16]http.Header{
+        .{ .name = "H00", .value = "v00" },
+        .{ .name = "H01", .value = "v01" },
+        .{ .name = "H02", .value = "v02" },
+        .{ .name = "H03", .value = "v03" },
+        .{ .name = "H04", .value = "v04" },
+        .{ .name = "H05", .value = "v05" },
+        .{ .name = "H06", .value = "v06" },
+        .{ .name = "H07", .value = "v07" },
+        .{ .name = "H08", .value = "v08" },
+        .{ .name = "H09", .value = "v09" },
+        .{ .name = "H10", .value = "v10" },
+        .{ .name = "H11", .value = "v11" },
+        .{ .name = "H12", .value = "v12" },
+        .{ .name = "H13", .value = "v13" },
+        .{ .name = "H14", .value = "v14" },
+        .{ .name = "H15", .value = "v15" },
+    };
+    var out = up.UploadResult{ .location = undefined, .location_len = 0 };
+    var saw = false;
+    up.uploadStream(&t, "PUT", "http://example.com/resume", hs[0..], "application/octet-stream", &src, &st, 262144, &ar, &out) catch |e| {
+        ck(e == error.NonRetryable, "too many headers non-retryable");
+        saw = true;
+    };
+    ck(saw, "too many headers seen");
+    ck(g_req_count == 0, "too many headers no request");
+    ck(s.reads == 0, "too many headers no source read");
+    ck(g_sleep_n == 0, "too many headers no sleep");
+}
+
+fn runPutRedirectDenied() void {
+    mockReset();
+    g_sleep_n = 0;
+    const redirect_resp: []const u8 = "HTTP/1.1 307 Temporary Redirect\r\nLocation: https://evil.example.com/file\r\nContent-Length: 0\r\n\r\n";
+    mockAdd(redirect_resp, g_data[0..1000]);
+
+    var ar = std.arena.init(g_arena_storage[0..]);
+    var factory = http.TransportFactory{ .state = @ptrCast(*void, &g_transport_state), .open_fn = mockOpen };
+    var policy = http.RedirectPolicy{ .max_hops = 5, .https_only = true, .allow_host_suffix = "archive.org", .forward_sensitive_headers = true };
+    var redirect = up.UploadRedirect{ .factory = &factory, .policy = policy };
+    var s = Src{ .bytes = g_data[0..1000], .pos = 0, .step = 64, .fail_at = NEVER, .fail_kind = 0, .reads = 0 };
+    var src = makeSource(&s, 1000, 0);
+    var st = up.UploadState{ .version = 1, .offset_lo = 0, .offset_hi = 0, .attempts = 0, .next_delay_ms = 0 };
+    var hs = [1]http.Header{.{ .name = "Authorization", .value = "LOW a:b" }};
+    var out = up.UploadResult{ .location = undefined, .location_len = 0 };
+
+    var saw = false;
+    up.uploadPutRedirect(&factory, "PUT", "https://s3.us.archive.org/z98/file.bin", hs[0..], "application/octet-stream", &src, &st, &ar, &out, &redirect) catch |e| {
+        ck(e == error.NonRetryable, "put redirect denied non-retryable");
+        saw = true;
+    };
+    ck(saw, "put redirect denied seen");
+    ck(g_req_count == 1, "put redirect denied one request");
+    ck(g_resets == 0, "put redirect denied no reset");
+    ck(st.attempts == 0, "put redirect denied no backoff");
+    ck(g_sleep_n == 0, "put redirect denied no sleep");
+}
+
 pub fn main() void {
     fillData();
     up.sleep_fn = recordSleep;
@@ -654,6 +808,10 @@ pub fn main() void {
     runTooLarge();
     runSinglePutRedirect();
     runPutRedirectGuards();
+    runPutRedirectDenied();
+    runChunkNonRetryableErrors();
+    runChunkFixedHeaders();
+    runChunkTooManyHeaders();
     runStateCrc();
     runRedaction();
     runLoHi();

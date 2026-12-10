@@ -592,7 +592,8 @@ pub fn uploadPutRedirect(factory: *http.TransportFactory, method: []const u8, ur
     var head = http.Response{ .status = 0, .headers = no_headers[0..0], .body = no_body[0..0] };
 
     var call_ok = true;
-    http.httpRequestBodyRedirectOver(arena, factory, method, url, headers, body_len, content_type, "", &replay, redirect.policy, &sink, &head) catch {
+    http.httpRequestBodyRedirectOver(arena, factory, method, url, headers, body_len, content_type, "", &replay, redirect.policy, &sink, &head) catch |e| {
+        if (e == error.RedirectDenied) return error.NonRetryable;
         call_ok = false;
     };
     if (!call_ok) {
@@ -672,12 +673,12 @@ pub fn uploadStream(t: *http.HttpTransport, method: []const u8, url: []const u8,
 
     // Chunked resumable upload. Buffer one chunk from the caller arena; retries
     // and Range resumes replay the buffer without re-reading the source.
+    if (headers.len + 1 > 16) return error.NonRetryable;
     const chunk_raw = arena_mod.alloc(arena, chunk_size) catch return error.NonRetryable;
     var chunkbuf = chunk_raw[0..chunk_size];
 
     const nh = headers.len + 1;
-    const hraw = arena_mod.alloc(arena, nh * @sizeOf(http.Header)) catch return error.NonRetryable;
-    var all: []http.Header = @ptrCast([*]http.Header, hraw)[0..nh];
+    var all: [16]http.Header = undefined;
     var hi: usize = 0;
     while (hi < headers.len) : (hi += 1) all[hi] = headers[hi];
     all[headers.len] = http.Header{ .name = "Content-Range", .value = "" };
@@ -704,7 +705,10 @@ pub fn uploadStream(t: *http.HttpTransport, method: []const u8, url: []const u8,
             var body = http.RequestSource{ .state = @ptrCast(*void, &bsrc), .read_fn = bufRead };
             var head = http.Response{ .status = 0, .headers = no_headers[0..0], .body = no_body[0..0] };
             var call_ok = true;
-            doRequest(t, method, url, all[0..], content_type, body_len, &body, &sink, arena, &head) catch {
+            doRequest(t, method, url, all[0..nh], content_type, body_len, &body, &sink, arena, &head) catch |e| {
+                if (e == error.BadUrl or e == error.BadHeader or e == error.TooLarge or e == error.RedirectDenied) {
+                    return error.NonRetryable;
+                }
                 call_ok = false;
             };
             if (!call_ok) {

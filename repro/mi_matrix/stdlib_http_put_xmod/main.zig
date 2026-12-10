@@ -92,6 +92,14 @@ const SinkState = struct {
     calls: u32,
 };
 
+// Malicious source that claims more bytes than the caller requested. The
+// transport must reject n > want with BadResponse before writing the excess.
+fn overRead(state: *void, dst: []u8) http.HttpError!usize {
+    var s: *Source = @ptrCast(*Source, state);
+    s.reads += 1;
+    return dst.len + 1;
+}
+
 fn sinkWrite(state: *void, data: []const u8) http.HttpError!void {
     var s: *SinkState = @ptrCast(*SinkState, state);
     s.calls += 1;
@@ -518,7 +526,7 @@ fn runRedirectDisallowedHost() void {
     var policy = policyArchive(5, true);
     var saw = false;
     callRedirect("PUT", "https://s3.us.archive.org/item/file", headers[0..], body_bytes, policy, false, &g_redirect_head) catch |e| {
-        ck(e == error.BadResponse, "disallowed host error");
+        ck(e == error.RedirectDenied, "disallowed host error");
         saw = true;
     };
     ck(saw, "disallowed host seen");
@@ -535,7 +543,7 @@ fn runRedirectHttpsDowngrade() void {
     var policy = policyExact(5, false);
     var saw = false;
     callRedirect("PUT", "https://example.com/start", headers[0..], body_bytes, policy, false, &g_redirect_head) catch |e| {
-        ck(e == error.BadResponse, "https downgrade error");
+        ck(e == error.RedirectDenied, "https downgrade error");
         saw = true;
     };
     ck(saw, "https downgrade seen");
@@ -551,7 +559,7 @@ fn runRedirectMissingLocation() void {
     var policy = policyExact(5, true);
     var saw = false;
     callRedirect("PUT", "https://example.com/start", headers[0..], body_bytes, policy, false, &g_redirect_head) catch |e| {
-        ck(e == error.BadResponse, "missing location error");
+        ck(e == error.RedirectDenied, "missing location error");
         saw = true;
     };
     ck(saw, "missing location seen");
@@ -569,7 +577,7 @@ fn runRedirectMaxHops() void {
     var policy = policyExact(2, true);
     var saw = false;
     callRedirect("PUT", "https://example.com/start", headers[0..], body_bytes, policy, false, &g_redirect_head) catch |e| {
-        ck(e == error.BadResponse, "max hops error");
+        ck(e == error.RedirectDenied, "max hops error");
         saw = true;
     };
     ck(saw, "max hops seen");
@@ -587,7 +595,7 @@ fn runRedirectResetFailure() void {
     var policy = policyExact(5, true);
     var saw = false;
     callRedirect("PUT", "https://example.com/start", headers[0..], body_bytes, policy, true, &g_redirect_head) catch |e| {
-        ck(e == error.BadResponse, "reset failure error");
+        ck(e == error.RedirectDenied, "reset failure error");
         saw = true;
     };
     ck(saw, "reset failure seen");
@@ -635,7 +643,7 @@ fn runRedirect308Both() void {
     var policy = policyExact(5, true);
     var saw = false;
     callRedirect("PUT", "https://example.com/start", headers[0..], body_bytes, policy, false, &g_redirect_head) catch |e| {
-        ck(e == error.BadResponse, "308 both error");
+        ck(e == error.RedirectDenied, "308 both error");
         saw = true;
     };
     ck(saw, "308 both seen");
@@ -667,7 +675,7 @@ fn runRedirectInitialHostRejected() void {
     var policy = policyArchive(5, true);
     var saw = false;
     callRedirect("PUT", "https://evil.example.com/item/file", headers[0..], body_bytes, policy, false, &g_redirect_head) catch |e| {
-        ck(e == error.BadResponse, "initial host rejected");
+        ck(e == error.RedirectDenied, "initial host rejected");
         saw = true;
     };
     ck(saw, "initial host rejection seen");
@@ -683,7 +691,7 @@ fn runRedirectAbsoluteInjection() void {
     var policy = policyExact(5, true);
     var saw = false;
     callRedirect("PUT", "https://example.com/start", headers[0..], body_bytes, policy, false, &g_redirect_head) catch |e| {
-        ck(e == error.BadResponse, "absolute location injection rejected");
+        ck(e == error.RedirectDenied, "absolute location injection rejected");
         saw = true;
     };
     ck(saw, "absolute location injection seen");
@@ -729,6 +737,168 @@ fn runRedirectDotSegments() void {
     ck(contains(h1, "PUT /a/next?x=1 HTTP/1.1\r\n"), "dot segments normalized");
 }
 
+fn runRedirectAbsoluteNormalized() void {
+    hopReset();
+    hopAdd("HTTP/1.1 307 Temporary Redirect\r\nLocation: https://example.com/a/../c//d/./e.html?q=1\r\nContent-Length: 0\r\n\r\n");
+    hopAdd("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+    const body_bytes = "abc";
+    var headers = [1]http.Header{.{ .name = "X-Test", .value = "y" }};
+    var policy = policyExact(5, true);
+    callRedirect("PUT", "https://example.com/a/b/start", headers[0..], body_bytes, policy, false, &g_redirect_head) catch @panic("absolute normalized");
+
+    ck(g_redirect_head.status == 200, "absolute normalized final status");
+    ck(g_open_i == 2, "absolute normalized two opens");
+    const h1 = g_hops[1].req[0..g_hops[1].req_len];
+    ck(contains(h1, "PUT /c/d/e.html?q=1 HTTP/1.1\r\n"), "absolute dot/duplicate normalized");
+    ck(contains(h1, "Host: example.com\r\n"), "absolute host preserved");
+}
+
+fn runRedirectProtocolRelative() void {
+    hopReset();
+    hopAdd("HTTP/1.1 307 Temporary Redirect\r\nLocation: //ia800.us.archive.org/x//y/./z?k=v\r\nContent-Length: 0\r\n\r\n");
+    hopAdd("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+    const body_bytes = "abc";
+    var headers = [1]http.Header{.{ .name = "X-Test", .value = "y" }};
+    var policy = policyArchive(5, true);
+    callRedirect("PUT", "https://s3.us.archive.org/a/b/start", headers[0..], body_bytes, policy, false, &g_redirect_head) catch @panic("protocol relative");
+
+    ck(g_redirect_head.status == 200, "protocol relative final status");
+    ck(g_open_i == 2, "protocol relative two opens");
+    const h1 = g_hops[1].req[0..g_hops[1].req_len];
+    ck(contains(h1, "PUT /x/y/z?k=v HTTP/1.1\r\n"), "protocol relative path normalized");
+    ck(contains(h1, "Host: ia800.us.archive.org\r\n"), "protocol relative inherits scheme/host");
+}
+
+fn runRedirectProtocolRelativeDenied() void {
+    hopReset();
+    hopAdd("HTTP/1.1 307 Temporary Redirect\r\nLocation: //evil.example.com/x\r\nContent-Length: 0\r\n\r\n");
+    const body_bytes = "abc";
+    var headers = [1]http.Header{.{ .name = "X-Test", .value = "y" }};
+    var policy = policyArchive(5, true);
+    var saw = false;
+    callRedirect("PUT", "https://s3.us.archive.org/a/b/start", headers[0..], body_bytes, policy, false, &g_redirect_head) catch |e| {
+        ck(e == error.RedirectDenied, "protocol relative denied error");
+        saw = true;
+    };
+    ck(saw, "protocol relative denied seen");
+    ck(g_open_i == 1, "protocol relative denied no replay");
+    ck(g_redirect_replay.resets == 0, "protocol relative denied no reset");
+}
+
+fn runRedirectQueryOnly() void {
+    hopReset();
+    hopAdd("HTTP/1.1 307 Temporary Redirect\r\nLocation: ?new=2\r\nContent-Length: 0\r\n\r\n");
+    hopAdd("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+    const body_bytes = "abc";
+    var headers = [1]http.Header{.{ .name = "X-Test", .value = "y" }};
+    var policy = policyExact(5, true);
+    callRedirect("PUT", "https://example.com/dir/start?old=1", headers[0..], body_bytes, policy, false, &g_redirect_head) catch @panic("query only");
+
+    ck(g_redirect_head.status == 200, "query only final status");
+    ck(g_open_i == 2, "query only two opens");
+    const h1 = g_hops[1].req[0..g_hops[1].req_len];
+    ck(contains(h1, "PUT /dir/start?new=2 HTTP/1.1\r\n"), "query only keeps path and replaces query");
+}
+
+fn runRedirectTrailingSlash() void {
+    hopReset();
+    hopAdd("HTTP/1.1 307 Temporary Redirect\r\nLocation: /dir/\r\nContent-Length: 0\r\n\r\n");
+    hopAdd("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+    const body_bytes = "abc";
+    var headers = [1]http.Header{.{ .name = "X-Test", .value = "y" }};
+    var policy = policyExact(5, true);
+    callRedirect("PUT", "https://example.com/start", headers[0..], body_bytes, policy, false, &g_redirect_head) catch @panic("trailing slash");
+
+    ck(g_redirect_head.status == 200, "trailing slash final status");
+    ck(g_open_i == 2, "trailing slash two opens");
+    const h1 = g_hops[1].req[0..g_hops[1].req_len];
+    ck(contains(h1, "PUT /dir/ HTTP/1.1\r\n"), "trailing slash preserved");
+}
+
+fn runRedirectDuplicateSlash() void {
+    hopReset();
+    hopAdd("HTTP/1.1 307 Temporary Redirect\r\nLocation: sub//dir\r\nContent-Length: 0\r\n\r\n");
+    hopAdd("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+    const body_bytes = "abc";
+    var headers = [1]http.Header{.{ .name = "X-Test", .value = "y" }};
+    var policy = policyExact(5, true);
+    callRedirect("PUT", "https://example.com/base/start", headers[0..], body_bytes, policy, false, &g_redirect_head) catch @panic("duplicate slash");
+
+    ck(g_redirect_head.status == 200, "duplicate slash final status");
+    ck(g_open_i == 2, "duplicate slash two opens");
+    const h1 = g_hops[1].req[0..g_hops[1].req_len];
+    ck(contains(h1, "PUT /base/sub/dir HTTP/1.1\r\n"), "duplicate slash collapsed");
+}
+
+fn headerReject(name: []const u8, value: []const u8, what: []const u8) void {
+    var storage: [65536]u8 = undefined;
+    var ar = std.arena.init(storage[0..]);
+    var m = Mock{ .resp = "", .pos = 0, .req = undefined, .req_len = 0, .reads = 0, .closes = 0 };
+    var t = http.HttpTransport{
+        .state = @ptrCast(*void, &m),
+        .read_fn = mockReadOne,
+        .write_fn = mockWrite,
+        .close_fn = mockClose,
+    };
+    var hs = [1]http.Header{.{ .name = name, .value = value }};
+    var src = Source{ .bytes = "x", .pos = 0, .step = 1, .reads = 0 };
+    var body = http.RequestSource{ .state = @ptrCast(*void, &src), .read_fn = sourceRead };
+    var no_headers: [1]http.Header = undefined;
+    var no_body: [1]u8 = undefined;
+    var head = http.Response{ .status = 0, .headers = no_headers[0..0], .body = no_body[0..0] };
+    var s = SinkState{ .buf = undefined, .len = 0, .calls = 0 };
+    var sink = http.ResponseSink{ .state = @ptrCast(*void, &s), .write_fn = sinkWrite };
+
+    var saw = false;
+    http.httpRequestBodyOver(&ar, &t, "PUT", "http://example.com/x", hs[0..], 1, "", "", &body, &sink, &head) catch |e| {
+        ck(e == error.BadHeader, what);
+        saw = true;
+    };
+    ck(saw, what);
+    ck(m.req_len == 0, what);
+    ck(m.closes == 1, what);
+}
+
+fn runHeaderRejection() void {
+    headerReject("X-Bad\r", "ok", "CR in header name rejected");
+    headerReject("X-Bad", "a\nb", "LF in header value rejected");
+    headerReject("X-Bad", "a\x00b", "NUL in header value rejected");
+}
+
+fn bodyLengthReject(bytes: []const u8, body_len: usize, over: bool, what: []const u8) void {
+    var storage: [65536]u8 = undefined;
+    var ar = std.arena.init(storage[0..]);
+    var m = Mock{ .resp = "", .pos = 0, .req = undefined, .req_len = 0, .reads = 0, .closes = 0 };
+    var t = http.HttpTransport{
+        .state = @ptrCast(*void, &m),
+        .read_fn = mockReadOne,
+        .write_fn = mockWrite,
+        .close_fn = mockClose,
+    };
+    var hs: [1]http.Header = undefined;
+    var src = Source{ .bytes = bytes, .pos = 0, .step = 2, .reads = 0 };
+    var body = http.RequestSource{ .state = @ptrCast(*void, &src), .read_fn = sourceRead };
+    if (over) body.read_fn = overRead;
+    var no_headers: [1]http.Header = undefined;
+    var no_body: [1]u8 = undefined;
+    var head = http.Response{ .status = 0, .headers = no_headers[0..0], .body = no_body[0..0] };
+    var s = SinkState{ .buf = undefined, .len = 0, .calls = 0 };
+    var sink = http.ResponseSink{ .state = @ptrCast(*void, &s), .write_fn = sinkWrite };
+
+    var saw = false;
+    http.httpRequestBodyOver(&ar, &t, "PUT", "http://example.com/x", hs[0..0], body_len, "", "", &body, &sink, &head) catch |e| {
+        ck(e == error.BadResponse, what);
+        saw = true;
+    };
+    ck(saw, what);
+    ck(m.closes == 1, what);
+}
+
+fn runBodyLengthRejection() void {
+    bodyLengthReject("ab", 5, false, "short body length rejected");
+    bodyLengthReject("ab", 2, true, "over body length rejected");
+}
+
 pub fn main() void {
     runPut308();
     runGenericPutChunked();
@@ -749,6 +919,14 @@ pub fn main() void {
     runRedirectAbsoluteInjection();
     runRedirectSensitiveWhitespace();
     runRedirectDotSegments();
+    runRedirectAbsoluteNormalized();
+    runRedirectProtocolRelative();
+    runRedirectProtocolRelativeDenied();
+    runRedirectQueryOnly();
+    runRedirectTrailingSlash();
+    runRedirectDuplicateSlash();
+    runHeaderRejection();
+    runBodyLengthRejection();
 
     if (g_fail == 0) {
         std.io.write("http put ok\n");

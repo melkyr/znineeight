@@ -25,6 +25,10 @@ pub const HttpError = error{
     BadHeader,
     TooLarge,
     OutOfMemory,
+    // Additive (Task 15): a redirect policy/encoding failure that must not be
+    // retried (disallowed host, HTTPS downgrade, hop/loop limit, missing or
+    // ambiguous Location, or a replay reset failure).
+    RedirectDenied,
 };
 
 const MAX_HEADER_BLOCK: usize = 8192;
@@ -1154,18 +1158,20 @@ fn isSensitiveHeaderName(name: []const u8) bool {
     return false;
 }
 
-fn normalizeDotSegments(arena: *std.arena.Arena, raw_path: []const u8) HttpError![]u8 {
+fn normalizePath(arena: *std.arena.Arena, raw_path: []const u8) HttpError![]u8 {
     var out = std.buf.init(arena);
     try std.buf.appendByte(&out, '/');
+    var trailing = false;
     var i: usize = 0;
     while (i <= raw_path.len) {
         var seg_end: usize = i;
         while (seg_end < raw_path.len and raw_path[seg_end] != '/') : (seg_end += 1) {}
         const seg = raw_path[i..seg_end];
+        const at_end = seg_end >= raw_path.len;
         if (seg.len == 0) {
-            // skip empty segment (leading/repeated/trailing slash)
+            // skip empty segment (leading/repeated slash)
         } else if (eqBytes(seg, ".")) {
-            // skip current directory
+            if (at_end) trailing = true;
         } else if (eqBytes(seg, "..")) {
             if (out.len > 1) {
                 var k: usize = out.len;
@@ -1176,75 +1182,112 @@ fn normalizeDotSegments(arena: *std.arena.Arena, raw_path: []const u8) HttpError
                     out.len = 1;
                 }
             }
+            if (at_end) trailing = true;
         } else {
             if (out.len > 1) try std.buf.appendByte(&out, '/');
             try std.buf.append(&out, seg);
         }
-        if (seg_end >= raw_path.len) break;
+        if (at_end) break;
         i = seg_end + 1;
+    }
+    if (raw_path.len > 0 and raw_path[raw_path.len - 1] == '/') trailing = true;
+    if (trailing and out.len > 1 and out.data[out.len - 1] != '/') {
+        try std.buf.appendByte(&out, '/');
     }
     return std.buf.slice(&out);
 }
 
+// Normalize a fully-qualified http(s) URL: collapse duplicate slashes, resolve
+// dot segments, and preserve a directory trailing slash while keeping the
+// scheme/authority and query verbatim. Used for every Location form so policy
+// checks always see the same canonical shape.
+fn normalizeAbsolute(arena: *std.arena.Arena, raw: []const u8) HttpError![]u8 {
+    const sep = findFrom(raw, "://", 0);
+    if (sep >= raw.len) return error.BadUrl;
+    const scheme = raw[0..sep];
+    if (!eqIgnoreCase(scheme, "https") and !eqIgnoreCase(scheme, "http")) return error.BadUrl;
+    const auth_start = sep + 3;
+    var auth_end: usize = auth_start;
+    while (auth_end < raw.len and raw[auth_end] != '/' and raw[auth_end] != '?' and raw[auth_end] != '#') : (auth_end += 1) {}
+    if (auth_end == auth_start) return error.BadUrl;
+    const authority = raw[auth_start..auth_end];
+
+    var raw_path: []const u8 = "/";
+    var raw_query: []const u8 = "";
+    if (auth_end < raw.len and raw[auth_end] == '/') {
+        const qs = findFrom(raw, "?", auth_end);
+        const end = if (qs < raw.len) qs else raw.len;
+        raw_path = raw[auth_end..end];
+        if (qs < raw.len) raw_query = raw[qs + 1 ..];
+    } else if (auth_end < raw.len and raw[auth_end] == '?') {
+        raw_query = raw[auth_end + 1 ..];
+    }
+
+    const norm = try normalizePath(arena, raw_path);
+    var b = std.buf.init(arena);
+    try std.buf.append(&b, scheme);
+    try std.buf.append(&b, "://");
+    try std.buf.append(&b, authority);
+    try std.buf.append(&b, norm);
+    if (raw_query.len > 0) {
+        try std.buf.appendByte(&b, '?');
+        try std.buf.append(&b, raw_query);
+    }
+    return std.buf.slice(&b);
+}
+
 fn resolveLocation(arena: *std.arena.Arena, base_url: []const u8, location: []const u8) HttpError![]u8 {
     if (hasHeaderInjection(location)) return error.BadResponse;
-    if (findFrom(location, "://", 0) < location.len) return copySlice(arena, location);
 
     const base = try parseTransportUrl(base_url);
     const sep = findFrom(base_url, "://", 0);
     if (sep >= base_url.len) return error.BadUrl;
     const scheme = base_url[0..sep];
 
-    if (location.len >= 2 and location[0] == '/' and location[1] == '/') {
-        var pb = std.buf.init(arena);
-        try std.buf.append(&pb, scheme);
-        try std.buf.appendByte(&pb, ':');
-        try std.buf.append(&pb, location);
-        return std.buf.slice(&pb);
-    }
+    var candidate = std.buf.init(arena);
 
-    const default_port = defaultPortForScheme(scheme);
-    var b = std.buf.init(arena);
-    try std.buf.append(&b, scheme);
-    try std.buf.append(&b, "://");
-    try std.buf.append(&b, base.host);
-    if (base.port != default_port) {
-        try std.buf.appendByte(&b, ':');
-        try appendU16(&b, base.port);
-    }
-
-    var joined = std.buf.init(arena);
-    if (location.len > 0 and location[0] == '/') {
-        try std.buf.append(&joined, location);
-    } else if (location.len > 0 and location[0] == '?') {
-        try std.buf.append(&joined, base.path);
-        try std.buf.append(&joined, location);
+    if (findFrom(location, "://", 0) < location.len) {
+        // Absolute form: normalize in place, then let the policy inspect it.
+        try std.buf.append(&candidate, location);
+    } else if (location.len >= 2 and location[0] == '/' and location[1] == '/') {
+        // Protocol-relative: inherit the base scheme.
+        try std.buf.append(&candidate, scheme);
+        try std.buf.appendByte(&candidate, ':');
+        try std.buf.append(&candidate, location);
     } else {
-        var d: usize = base.path.len;
-        while (d > 0) : (d -= 1) {
-            if (base.path[d - 1] == '/') break;
+        const default_port = defaultPortForScheme(scheme);
+        try std.buf.append(&candidate, scheme);
+        try std.buf.append(&candidate, "://");
+        try std.buf.append(&candidate, base.host);
+        if (base.port != default_port) {
+            try std.buf.appendByte(&candidate, ':');
+            try appendU16(&candidate, base.port);
         }
-        if (d == 0) {
-            try std.buf.appendByte(&joined, '/');
+
+        var joined = std.buf.init(arena);
+        if (location.len > 0 and location[0] == '/') {
+            try std.buf.append(&joined, location);
+        } else if (location.len > 0 and location[0] == '?') {
+            try std.buf.append(&joined, base.path);
+            try std.buf.append(&joined, location);
         } else {
-            try std.buf.append(&joined, base.path[0..d]);
+            var d: usize = base.path.len;
+            while (d > 0) : (d -= 1) {
+                if (base.path[d - 1] == '/') break;
+            }
+            if (d == 0) {
+                try std.buf.appendByte(&joined, '/');
+            } else {
+                try std.buf.append(&joined, base.path[0..d]);
+            }
+            try std.buf.append(&joined, location);
         }
-        try std.buf.append(&joined, location);
+        try std.buf.append(&candidate, std.buf.slice(&joined));
     }
 
-    const js = std.buf.slice(&joined);
-    const qpos = findFrom(js, "?", 0);
-    var raw_path = js;
-    var raw_query: []const u8 = "";
-    if (qpos < js.len) {
-        raw_path = js[0..qpos];
-        raw_query = js[qpos..];
-    }
-    const norm = try normalizeDotSegments(arena, raw_path);
-    try std.buf.append(&b, norm);
-    if (raw_query.len > 0) try std.buf.append(&b, raw_query);
-    return std.buf.slice(&b);
+    return normalizeAbsolute(arena, std.buf.slice(&candidate));
 }
+
 
 fn hostMatchesSuffix(host: []const u8, suffix: []const u8) bool {
     if (suffix.len == 0) return false;
@@ -1325,8 +1368,8 @@ pub fn httpRequestBodyRedirectOver(arena: *std.arena.Arena, factory: *TransportF
 
     var current_url: []const u8 = try copySlice(arena, url);
     const initial_u = parseTransportUrl(current_url) catch return error.BadUrl;
-    if (policy.https_only and !isHttpsScheme(urlScheme(current_url))) return error.BadResponse;
-    if (policy.allow_host_suffix.len > 0 and !hostMatchesSuffix(initial_u.host, policy.allow_host_suffix)) return error.BadResponse;
+    if (policy.https_only and !isHttpsScheme(urlScheme(current_url))) return error.RedirectDenied;
+    if (policy.allow_host_suffix.len > 0 and !hostMatchesSuffix(initial_u.host, policy.allow_host_suffix)) return error.RedirectDenied;
 
     var current_headers: []const Header = headers;
     var hops: u8 = 0;
@@ -1336,21 +1379,21 @@ pub fn httpRequestBodyRedirectOver(arena: *std.arena.Arena, factory: *TransportF
         if (!attempt.redirect) return;
         if (attempt.status == 301 or attempt.status == 302 or attempt.status == 303) return error.BadResponse;
         if (attempt.status != 307 and attempt.status != 308) return error.BadResponse;
-        if (attempt.location.len == 0) return error.BadResponse;
-        if (attempt.status == 308 and attempt.has_range) return error.BadResponse;
-        if (hops >= policy.max_hops) return error.BadResponse;
+        if (attempt.location.len == 0) return error.RedirectDenied;
+        if (attempt.status == 308 and attempt.has_range) return error.RedirectDenied;
+        if (hops >= policy.max_hops) return error.RedirectDenied;
 
-        const next_url = try resolveLocation(arena, current_url, attempt.location);
+        const next_url = resolveLocation(arena, current_url, attempt.location) catch return error.RedirectDenied;
         const cur_u = parseTransportUrl(current_url) catch return error.BadResponse;
-        const next_u = parseTransportUrl(next_url) catch return error.BadResponse;
+        const next_u = parseTransportUrl(next_url) catch return error.RedirectDenied;
         const cur_scheme = urlScheme(current_url);
         const next_scheme = urlScheme(next_url);
-        if (isHttpsScheme(cur_scheme) and !isHttpsScheme(next_scheme)) return error.BadResponse;
-        if (policy.https_only and !isHttpsScheme(next_scheme)) return error.BadResponse;
-        if (!hostAllowed(policy, cur_u.host, next_u.host)) return error.BadResponse;
+        if (isHttpsScheme(cur_scheme) and !isHttpsScheme(next_scheme)) return error.RedirectDenied;
+        if (policy.https_only and !isHttpsScheme(next_scheme)) return error.RedirectDenied;
+        if (!hostAllowed(policy, cur_u.host, next_u.host)) return error.RedirectDenied;
 
         current_headers = try redirectHeaders(arena, current_headers, policy.forward_sensitive_headers);
-        try body.reset_fn(body.state);
+        body.reset_fn(body.state) catch return error.RedirectDenied;
         current_url = next_url;
         hops += 1;
     }
