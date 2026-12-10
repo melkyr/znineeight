@@ -1,9 +1,10 @@
 // main.zig — tls_demo: HTTPS fetch over std_net + std_tls through
 // std_http.httpGetOver (GET) or std_http.httpPostOver (POST).
 //
-// usage: tls_demo [url] [store] [clock_override_unix]
+// usage: tls_demo [--pq] [--aes256] [url] [store] [clock_override_unix]
 //        tls_demo --post <url> --body <file> [--content-type <ct>]
 //                 [--accept <a>] [--store <path>] [--clock <unix>]
+//                 [--pq] [--aes256]
 //
 // Defaults: url https://www.google.com/, store ca_store.bin (falling back to
 // the tree path examples/z98/demo/tls_demo/ca_store.bin), clock from
@@ -13,8 +14,15 @@
 // 1 MiB; empty content-type/accept omit those headers.  Neither mode follows
 // redirects; custom headers and gzip are not supported.
 //
+// `--pq` enables the RFC 10024 hybrid key-exchange/signature offers;
+// `--aes256` also offers TLS_AES_256_GCM_SHA384. Both default off and may be
+// combined. They do not change the wire image unless passed.
+//
 // Output: `status=N`, the first 4 KiB of the response body, then
 //   tls_demo ok status=N bytes=N arena_peak=N rss_peak=N cpu_ms=N
+//   tls_group=<x25519mlkem768|secp256r1mlkem768|classical>
+//   tls_fallback=<true|false>
+// The two tls_* lines are stable and contain no secrets.
 // Failures exit nonzero with `cert: <Reason>` or `tls: <Reason>`.
 
 const std = @import("std");
@@ -25,6 +33,8 @@ const rand = @import("std_rand.zig");
 const filemod = @import("std_file.zig");
 
 const DEFAULT_URL = "https://www.google.com/";
+const GROUP_X25519_MLKEM768: u16 = 0x11EC;
+const GROUP_SECP256R1_MLKEM768: u16 = 0x11EB;
 const BODY_PRINT_CAP: usize = 4096;
 const POST_BODY_CAP: usize = 1024 * 1024;
 const CONNECT_TIMEOUT_MS: u32 = 15000;
@@ -390,7 +400,7 @@ fn handshake(c: *Conn) DemoError!void {
     }
 }
 
-fn openTls(url: []const u8, now_unix: i64) DemoError!Conn {
+fn openTls(url: []const u8, now_unix: i64, offer_pq: bool, offer_aes256: bool) DemoError!Conn {
     const parts = try parseHttpsUrl(url);
 
     const ip = std.net.resolve(parts.host) catch return DemoError.DnsFailed;
@@ -412,8 +422,8 @@ fn openTls(url: []const u8, now_unix: i64) DemoError!Conn {
         .max_version = tls.TLS_VERSION_13,
         .alpn_h2 = false,
         .prefer_chacha20 = false,
-        .offer_aes256 = false,
-        .offer_pq = false,
+        .offer_aes256 = offer_aes256,
+        .offer_pq = offer_pq,
     };
     tls.tlsInit(&g_session, &cfg);
 
@@ -604,6 +614,21 @@ fn printResource(status: u16, bytes: usize, arena_peak: usize, rss_peak: u64, cp
     out("\n");
 }
 
+fn groupToken(g: u16) []const u8 {
+    if (g == GROUP_X25519_MLKEM768) return "x25519mlkem768";
+    if (g == GROUP_SECP256R1_MLKEM768) return "secp256r1mlkem768";
+    return "classical";
+}
+
+fn printNegotiated() void {
+    out("tls_group=");
+    out(groupToken(g_session.peer_group));
+    out("\n");
+    out("tls_fallback=");
+    if (tls.fallbackUsed(&g_session)) out("true") else out("false");
+    out("\n");
+}
+
 fn loadStore(path: []const u8) DemoError!void {
     const raw = filemod.readAll(&g_store_arena, path) catch return DemoError.StoreRead;
     x509.trustStoreLoad(&g_store_arena, raw, &g_store) catch |e| {
@@ -613,14 +638,17 @@ fn loadStore(path: []const u8) DemoError!void {
 }
 
 fn printUsage() void {
-    out("usage: tls_demo [url] [store] [clock_override_unix]\n");
+    out("usage: tls_demo [--pq] [--aes256] [url] [store] [clock_override_unix]\n");
     out("       tls_demo --post <url> --body <file> [--content-type <ct>]\n");
     out("                [--accept <a>] [--store <path>] [--clock <unix>]\n");
+    out("                [--pq] [--aes256]\n");
     out("\n");
     out("The positional form is a GET (the default). POST sends a file body to\n");
     out("an HTTPS URL. POST body cap: 1048576 bytes; response body cap: 1048576\n");
     out("bytes. Redirects are not followed; custom headers and gzip are not\n");
-    out("supported (same as GET). -h, --help: print this usage and exit 0.\n");
+    out("supported (same as GET). --pq offers RFC 10024 hybrid groups/signatures;\n");
+    out("--aes256 also offers TLS_AES_256_GCM_SHA384. Both default off and may be\n");
+    out("combined. -h, --help: print this usage and exit 0.\n");
 }
 
 fn readBodyFile(path: []const u8) DemoError![]u8 {
@@ -662,6 +690,8 @@ fn runPost(argc: usize, argv: [*][*]u8) DemoError!void {
     var have_store: bool = false;
     var now_unix: i64 = 0;
     var have_clock: bool = false;
+    var offer_pq: bool = false;
+    var offer_aes256: bool = false;
 
     var i: usize = 3;
     while (i < argc) : (i += 1) {
@@ -688,6 +718,10 @@ fn runPost(argc: usize, argv: [*][*]u8) DemoError!void {
             if (i >= argc) return DemoError.BadArgs;
             now_unix = parseI64Clock(argAt(argv, i)) orelse return DemoError.BadArgs;
             have_clock = true;
+        } else if (eqBytes(a, "--pq")) {
+            offer_pq = true;
+        } else if (eqBytes(a, "--aes256")) {
+            offer_aes256 = true;
         } else {
             return DemoError.BadArgs;
         }
@@ -707,7 +741,7 @@ fn runPost(argc: usize, argv: [*][*]u8) DemoError!void {
     const body = try readBodyFile(body_path);
     try loadStore(store_path);
 
-    var c = try openTls(url, now_unix);
+    var c = try openTls(url, now_unix, offer_pq, offer_aes256);
     var transport = http.HttpTransport{
         .state = @ptrCast(*void, &c),
         .read_fn = trRead,
@@ -730,6 +764,7 @@ fn runPost(argc: usize, argv: [*][*]u8) DemoError!void {
     printStatus(resp.status);
     printBody(resp.body);
     printResource(resp.status, resp.body.len, g_arena.used, rssPeakKb(), cpuMs());
+    printNegotiated();
 }
 
 fn run(argc: i32, argv: [*][*]u8) DemoError!void {
@@ -747,30 +782,51 @@ fn run(argc: i32, argv: [*][*]u8) DemoError!void {
         try runPost(n, argv);
         return;
     }
-    if (n > 4) return DemoError.BadArgs;
 
     var url: []const u8 = DEFAULT_URL;
-    if (n >= 2) url = argAt(argv, 1);
-
     var store_path: []const u8 = "ca_store.bin";
-    if (n >= 3) {
-        store_path = argAt(argv, 2);
-    } else if (!filemod.exists(store_path)) {
-        store_path = "examples/z98/demo/tls_demo/ca_store.bin";
+    var have_store: bool = false;
+    var now_unix: i64 = 0;
+    var have_clock: bool = false;
+    var offer_pq: bool = false;
+    var offer_aes256: bool = false;
+
+    var pos_count: usize = 0;
+    k = 1;
+    while (k < n) : (k += 1) {
+        const a = argAt(argv, k);
+        if (eqBytes(a, "--pq")) {
+            offer_pq = true;
+        } else if (eqBytes(a, "--aes256")) {
+            offer_aes256 = true;
+        } else if (pos_count == 0) {
+            url = a;
+            pos_count = 1;
+        } else if (pos_count == 1) {
+            store_path = a;
+            have_store = true;
+            pos_count = 2;
+        } else if (pos_count == 2) {
+            now_unix = parseI64Clock(a) orelse return DemoError.BadArgs;
+            if (now_unix <= 0) return DemoError.Time;
+            have_clock = true;
+            pos_count = 3;
+        } else {
+            return DemoError.BadArgs;
+        }
     }
 
-    var now_unix: i64 = 0;
-    if (n >= 4) {
-        now_unix = parseI64Clock(argAt(argv, 3)) orelse return DemoError.BadArgs;
-        if (now_unix <= 0) return DemoError.Time;
-    } else {
+    if (!have_store and !filemod.exists(store_path)) {
+        store_path = "examples/z98/demo/tls_demo/ca_store.bin";
+    }
+    if (!have_clock) {
         now_unix = std.time.wallClockUnix();
         if (now_unix < 946684800 or now_unix > 4102444800) return DemoError.Time;
     }
 
     try loadStore(store_path);
 
-    var c = try openTls(url, now_unix);
+    var c = try openTls(url, now_unix, offer_pq, offer_aes256);
     var transport = http.HttpTransport{
         .state = @ptrCast(*void, &c),
         .read_fn = trRead,
@@ -792,6 +848,7 @@ fn run(argc: i32, argv: [*][*]u8) DemoError!void {
     printStatus(resp.status);
     printBody(resp.body);
     printResource(resp.status, resp.body.len, g_arena.used, rssPeakKb(), cpuMs());
+    printNegotiated();
 }
 
 pub fn main(argc: i32, argv: [*][*]u8) void {

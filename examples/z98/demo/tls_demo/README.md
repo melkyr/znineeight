@@ -10,13 +10,15 @@ driver-supplied wall clock. It runs on Linux and builds as a `-osw` Win9x
 (no-CRT) executable.
 
 ```
-tls_demo [url] [store] [clock_override_unix]
+tls_demo [--pq] [--aes256] [url] [store] [clock_override_unix]
 tls_demo --post <url> --body <file> [--content-type <ct>] [--accept <a>]
-         [--store <path>] [--clock <unix>]
+         [--store <path>] [--clock <unix>] [--pq] [--aes256]
 ```
 
 The positional form remains the GET path, unchanged. The `--post` form sends a
-file body and keeps the same certificate validation and resource line.
+file body and keeps the same certificate validation and resource line. The two
+new flags default off, are combinable, and leave the default ClientHello wire
+image unchanged when absent.
 
 - `url` — default `https://www.google.com/`.
 - `store` — default `ca_store.bin`; if that file is not in the current
@@ -33,6 +35,11 @@ file body and keeps the same certificate validation and resource line.
   omits that header.
 - `--store`, `--clock` — POST-mode equivalents of the positional `store` and
   `clock_override_unix`.
+- `--pq` — set `TlsConfig.offer_pq=true`: offer the RFC 10024 hybrid groups
+  (`X25519MLKEM768`, `SecP256R1MLKEM768`) and PQ signature schemes. Works in
+  both GET and POST modes.
+- `--aes256` — set `TlsConfig.offer_aes256=true`: also offer
+  `TLS_AES_256_GCM_SHA384`. Works in both GET and POST modes.
 
 Only HTTPS URLs are accepted. Neither GET nor POST follows HTTP redirects
 (`301`/`302` are returned as-is), supports custom headers beyond the POST
@@ -43,10 +50,12 @@ response directly. Buffered response bodies are capped at 1 MiB. The demo uses
 
 ## TLS 1.3 notes
 
-- Suites: `TLS_AES_128_GCM_SHA256` (`0x1301`) and
+- Default suites: `TLS_AES_128_GCM_SHA256` (`0x1301`) and
   `TLS_CHACHA20_POLY1305_SHA256` (`0x1303`), with an x25519 key_share.
-  No PSK/resumption, 0-RTT, or HelloRetryRequest; a non-x25519 key_share fails
-  as `tls: UnsupportedGroup`.
+  `--aes256` adds `TLS_AES_256_GCM_SHA384` (`0x1302`); `--pq` adds the RFC
+  10024 hybrid groups and PQ signature offers. No PSK/resumption, 0-RTT, or
+  HelloRetryRequest by default; a key_share the server cannot satisfy without
+  HRR fails as `tls: UnsupportedGroup`.
 - Server auth: chain/hostname validation is unchanged (`std_x509`).
   CertificateVerify accepts ECDSA P-256/SHA-256, P-384/SHA-384, or RSA-PSS
   SHA-256/SHA-384. PKCS#1 v1.5 CertificateVerify is rejected (RFC 8446
@@ -111,6 +120,8 @@ On success:
 status=200
 <first 4096 bytes of the response body>
 tls_demo ok status=200 bytes=90582 arena_peak=231301 rss_peak=3112 cpu_ms=1750
+tls_group=classical
+tls_fallback=false
 ```
 
 - `status` — HTTP status parsed by `std_http`.
@@ -123,6 +134,15 @@ tls_demo ok status=200 bytes=90582 arena_peak=231301 rss_peak=3112 cpu_ms=1750
 - `cpu_ms` — user+system CPU ms from `/proc/self/stat` fields 14/15 (Linux
   `CLK_TCK` is 100 on the supported hosts), measured after the fetch. `0` on
   Windows.
+- `tls_group` — stable name from the frozen TLS API
+  (`std_tls.TlsSession.peer_group`): `x25519mlkem768`,
+  `secp256r1mlkem768`, or `classical`.
+- `tls_fallback` — `true` when `--pq` was passed but the server selected a
+  classical group (`std_tls.fallbackUsed()`), else `false`. It is never true
+  without `--pq`.
+
+The two `tls_*` lines contain no secrets or key material and are printed after
+every successful handshake (including the default path).
 
 On failure the process exits nonzero and prints exactly one reason line:
 
@@ -209,14 +229,19 @@ bash examples/z98/demo/tls_demo/tests/tier_tls.sh
 Z98_NET=1 bash examples/z98/demo/tls_demo/tests/tier_tls.sh
 ```
 
-The tier builds the demo, checks `-h` usage (rc 0) and bad POST arguments
-(rc 1), then runs a hermetic HTTPS POST against `tests/https_echo.py` (python3
-TLS server with the committed localhost certificate) with a small body and a
-1 MiB multi-record body, and asserts the status, echoed body bytes, and
-`bytes`. It also runs a local `openssl s_server -tls1_2`
-fallback happy path and TLS 1.3 happy paths for both suites (`-tls1_3
--ciphersuites TLS_AES_128_GCM_SHA256` and `TLS_CHACHA20_POLY1305_SHA256`) with
-an exact body, asserts the expired/wrong-host/untrusted negatives, checks the
+The tier builds the demo, checks `-h` usage (rc 0, including `--pq`/`--aes256`)
+and bad POST arguments (rc 1), then runs a hermetic HTTPS POST against
+`tests/https_echo.py` (python3 TLS server with the committed localhost
+certificate) with a small body and a 1 MiB multi-record body, and asserts the
+status, echoed body bytes, and `bytes`. It also runs a local
+`openssl s_server -tls1_2` fallback happy path and TLS 1.3 happy paths for both
+default suites (`-tls1_3 -ciphersuites TLS_AES_128_GCM_SHA256` and
+`TLS_CHACHA20_POLY1305_SHA256`) with an exact body, asserts the
+expired/wrong-host/untrusted negatives, and checks the new
+`tls_group=`/`tls_fallback=` lines: default GET (`classical`/`false`), `--pq`
+GET (`classical`/`true` against a classical server), `--aes256` against a
+TLS 1.3 `TLS_AES_256_GCM_SHA384` server, and `--pq --aes256` combined. It
+checks the
 `Z98_NET` internet smoke (google.com + example.com; RSA-PSS TLS 1.3 via
 `aws.amazon.com` with `www.mozilla.org` fallback; ECDSA TLS 1.3 via
 `letsencrypt.org` with `example.com` fallback) or prints a loud SKIP when

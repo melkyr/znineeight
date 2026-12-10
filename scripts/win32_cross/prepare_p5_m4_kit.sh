@@ -5,7 +5,7 @@
 #       Task 13 (source-only folder kit, no zip).
 # Spec: examples/P5-M4.txt (Part 1 R1-R6, Part 2 memory) with plan amendments.
 #
-# Emits each app with `-osw` from the committed v168 seed compiler into
+# Emits each app with `-osw` from the committed v170 seed compiler into
 # lin_bin/p5m4_kit/<app>/, keeps the emitted C/H and runtime support, and keeps
 # the compiler-generated build_target*/build_mingw*/build_owc* scripts in the
 # SAME app directory. It then writes one renamed manifest wrapper per app
@@ -23,7 +23,7 @@
 # prebuilt EXE is shipped. OpenWatcom 1.9 / MSVC 6 / real Win98 hardware remain
 # the operator gate; this script makes no compile or runtime success claim.
 #
-# Env: ZIG   v168 seed compiler (default /tmp/p5m4a_work/zig1_5_clean)
+# Env: ZIG   v170 seed compiler (default /tmp/p5m4b_seed170/zig1_5_clean)
 #      KIT   kit directory (default <repo>/lin_bin/p5m4_kit)
 #
 # Run from anywhere. Exits non-zero on generation or completeness failure.
@@ -32,7 +32,7 @@ set -u
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-ZIG="${ZIG:-/tmp/p5m4a_work/zig1_5_clean}"
+ZIG="${ZIG:-/tmp/p5m4b_seed170/zig1_5_clean}"
 KIT="${KIT:-$ROOT/lin_bin/p5m4_kit}"
 
 fail() {
@@ -71,6 +71,8 @@ z98view|examples/z98/z98view/main.zig|
 z98wall|examples/z98/z98wall/main.zig|wall.ini.sample
 z98res|examples/z98/z98res/main.zig|resident.ini.sample
 z98drop|examples/z98/z98drop/main.zig|
+z98tls|examples/z98/z98tls/main.zig|
+tls_demo|examples/z98/demo/tls_demo/main.zig|
 EOF
     if [ "$HAVE_ZIP" = 1 ]; then
         echo 'z98zip|examples/z98/z98zip/main.zig|'
@@ -104,6 +106,18 @@ z98drop|mingw|crt|console|z98drop.exe|console|-lkernel32 -luser32 -lgdi32 -lshel
 z98drop|mingw|nocrt|console|z98drop.exe|console|-lgcc -lkernel32 -luser32 -lgdi32 -lshell32 -ladvapi32 -lwsock32|z98drop_mingw_nocrt.sh
 z98drop|msvc|crt|console|z98drop.exe|console|kernel32.lib user32.lib gdi32.lib shell32.lib advapi32.lib wsock32.lib|z98drop_msvc_crt.bat
 z98drop|msvc|nocrt|console|z98drop.exe|console|kernel32.lib user32.lib gdi32.lib shell32.lib advapi32.lib wsock32.lib|z98drop_msvc_nocrt.bat
+z98tls|owc|crt|console|z98tls.exe|nt|kernel32,wsock32|z98tls_owc_crt.bat
+z98tls|owc|nocrt|console|z98tls.exe|nt|kernel32,wsock32|z98tls_owc_nocrt.bat
+z98tls|mingw|crt|console|z98tls.exe|console|-lkernel32 -lwsock32|z98tls_mingw_crt.sh
+z98tls|mingw|nocrt|console|z98tls.exe|console|-lgcc -lkernel32 -lwsock32|z98tls_mingw_nocrt.sh
+z98tls|msvc|crt|console|z98tls.exe|console|kernel32.lib wsock32.lib|z98tls_msvc_crt.bat
+z98tls|msvc|nocrt|console|z98tls.exe|console|kernel32.lib wsock32.lib|z98tls_msvc_nocrt.bat
+tls_demo|owc|crt|console|tls_demo.exe|nt|kernel32,wsock32|tls_demo_owc_crt.bat
+tls_demo|owc|nocrt|console|tls_demo.exe|nt|kernel32,wsock32|tls_demo_owc_nocrt.bat
+tls_demo|mingw|crt|console|tls_demo.exe|console|-lkernel32 -lwsock32|tls_demo_mingw_crt.sh
+tls_demo|mingw|nocrt|console|tls_demo.exe|console|-lgcc -lkernel32 -lwsock32|tls_demo_mingw_nocrt.sh
+tls_demo|msvc|crt|console|tls_demo.exe|console|kernel32.lib wsock32.lib|tls_demo_msvc_crt.bat
+tls_demo|msvc|nocrt|console|tls_demo.exe|console|kernel32.lib wsock32.lib|tls_demo_msvc_nocrt.bat
 EOF
     if [ "$HAVE_ZIP" = 1 ]; then
         cat <<'EOF'
@@ -124,6 +138,8 @@ find_app_entry() {
         z98wall) echo "examples/z98/z98wall/main.zig" ;;
         z98res) echo "examples/z98/z98res/main.zig" ;;
         z98drop) echo "examples/z98/z98drop/main.zig" ;;
+        z98tls) echo "examples/z98/z98tls/main.zig" ;;
+        tls_demo) echo "examples/z98/demo/tls_demo/main.zig" ;;
         z98zip) echo "examples/z98/z98zip/main.zig" ;;
         *) fail "unknown app in manifest: $1" ;;
     esac
@@ -133,7 +149,7 @@ find_app_config() {
     case "$1" in
         z98wall) echo "wall.ini.sample" ;;
         z98res) echo "resident.ini.sample" ;;
-        z98view|z98drop|z98zip) echo "" ;;
+        z98view|z98drop|z98zip|z98tls|tls_demo) echo "" ;;
         *) fail "unknown app in manifest: $1" ;;
     esac
 }
@@ -171,6 +187,21 @@ while IFS='|' read -r app entry config_sample; do
     done
     echo "ok   - $app C/H + compiler scripts in the app directory"
 done < "$APP_LIST"
+
+# ---- app fixtures (source only) -------------------------------------------
+echo "== copy app fixtures =="
+mkdir -p "$KIT/z98tls/tests/fixtures" || fail "mkdir z98tls fixtures"
+for f in ca_store.bin server_classical.bin server_pq.bin NOTES.md; do
+    [ -f "$ROOT/examples/z98/z98tls/tests/fixtures/$f" ] \
+        || fail "missing z98tls fixture: $f"
+    cp "$ROOT/examples/z98/z98tls/tests/fixtures/$f" \
+        "$KIT/z98tls/tests/fixtures/$f" || fail "copy z98tls fixture: $f"
+done
+[ -f "$ROOT/examples/z98/demo/tls_demo/ca_store.bin" ] \
+    || fail "missing tls_demo ca_store.bin"
+cp "$ROOT/examples/z98/demo/tls_demo/ca_store.bin" "$KIT/tls_demo/ca_store.bin" \
+    || fail "copy tls_demo ca_store.bin"
+echo "ok   - app fixtures (z98tls tests/fixtures, tls_demo ca_store.bin)"
 
 # ---- manifest file (authoritative for wrappers and verification) ----------
 {
@@ -623,7 +654,7 @@ write_bat "$KIT/README.txt" <<'EOF'
 P5-M4 Win98 / OpenWatcom + MinGW + MSVC source kit
 ==================================================
 
-Generated by scripts/win32_cross/prepare_p5_m4_kit.sh from the committed v168
+Generated by scripts/win32_cross/prepare_p5_m4_kit.sh from the committed v170
 seed compiler. This directory is git-ignored. Edit the generator, not these
 generated files.
 
@@ -639,6 +670,8 @@ Apps
   z98wall   wallpaper composer/setter + collection/HTTPS fetch + resident task
   z98res    resident tray hub + wall worker launcher + in-process drop QR
   z98drop   foreground LAN upload/download + standalone `--qr` window
+  z98tls    PQ TLS capability probe (KERNEL32 + WSOCK32 only)
+  tls_demo  HTTPS GET/POST with --pq/--aes256 offers (KERNEL32 + WSOCK32 only)
   z98zip    optional ZIP list/extract (included when Task 17 was built)
 
 Entry points
@@ -651,6 +684,8 @@ Examples:
   z98wall_mingw_nocrt.sh
   z98res_owc_nocrt.bat
   z98drop_mingw_crt.sh
+  z98tls_owc_nocrt.bat
+  tls_demo_mingw_nocrt.sh
   z98zip_msvc_crt.bat
 The wrappers never use cd /d or %~dp0. They check for c_exit.c in the current
 directory; if it is missing, change to the app directory and try again.
@@ -668,8 +703,9 @@ Variants
 Each app has OWC CRT/no-CRT, MinGW CRT/no-CRT, and MSVC CRT/no-CRT console
 variants. z98wall, z98res, and z98drop link WSOCK32 (fetch, drop, and LAN
 address selection) and GDI32 (window/DIB paths); z98view links GDI32 but not
-WSOCK32; z98zip links neither. See manifest.txt for the exact
-output/subsystem/libs per variant.
+WSOCK32; z98tls and tls_demo link WSOCK32 only (KERNEL32 + WSOCK32 imports);
+z98zip links neither. See manifest.txt for the exact output/subsystem/libs per
+variant.
 
 Prerequisites
 -------------
@@ -754,7 +790,7 @@ Change into the app folder first, then run one wrapper:
 C:\P5M4\z98view> z98view_owc_nocrt.bat
 ```
 
-Variants (same pattern for `z98wall` and `z98zip`):
+Variants (same pattern for every app, including `z98tls` and `tls_demo`):
 
 - OWC: `z98view_owc_nocrt.bat` or `z98view_owc_crt.bat`
 - MSVC: `z98view_msvc_nocrt.bat` or `z98view_msvc_crt.bat`
@@ -769,10 +805,10 @@ Expected success:
 Built: z98view.exe
 ```
 
-`z98wall`, `z98res`, and `z98drop` link WSOCK32; `z98view` and `z98zip` do
-not. All window/DIB apps link GDI32. Logs are written under `logs\` in the same
-app folder. If the wrapper says `c_exit.c` is missing, you are in the wrong
-folder.
+`z98wall`, `z98res`, `z98drop`, `z98tls`, and `tls_demo` link WSOCK32;
+`z98view` and `z98zip` do not. Window/DIB apps link GDI32; the two TLS apps
+import KERNEL32 + WSOCK32 only. Logs are written under `logs\` in the same app
+folder. If the wrapper says `c_exit.c` is missing, you are in the wrong folder.
 
 ## 4. Run the apps
 
@@ -860,6 +896,47 @@ z98zip.exe extract ARCHIVE.ZIP OUTDIR
 
 `extract` rejects path traversal, absolute/drive paths, and CRC mismatch.
 
+### z98tls — PQ TLS capability probe
+
+Folder: `C:\P5KIT\z98tls`. Copy `tests\fixtures\ca_store.bin` next to
+`z98tls.exe` (8.3-safe name recommended, e.g. `CA_STORE.BIN`).
+
+```bat
+cd C:\P5KIT\z98tls
+z98tls_owc_nocrt.bat
+z98tls.exe --probe example.com --store CA_STORE.BIN --clock <unix>
+z98tls.exe --probe example.com --store CA_STORE.BIN --json
+```
+
+`--probe` runs one handshake with `offer_pq=true`. Expected key=value lines:
+`version=`, `group=`, `cert_sig=`, `fallback=`. `group=classical` with
+`fallback=true` means the PQ offer fell back to a classical group;
+`group=x25519mlkem768`/`secp256r1mlkem768` means a hybrid was selected. `--json`
+prints the same facts as one fixed JSON line. The recorded fixtures under
+`tests\fixtures\` are test-only replay inputs (`--replay --seed 305419896`),
+never live captures. Real Win98 PQ results are **PENDING**; Wine is evidence
+only.
+
+### tls_demo — HTTPS GET/POST with PQ/AES-256 offers
+
+Folder: `C:\P5KIT\tls_demo`. Copy `ca_store.bin` next to `tls_demo.exe`.
+
+```bat
+cd C:\P5KIT\tls_demo
+tls_demo_owc_nocrt.bat
+tls_demo.exe https://example.com/ ca_store.bin
+tls_demo.exe --pq https://example.com/ ca_store.bin
+tls_demo.exe --aes256 https://example.com/ ca_store.bin
+tls_demo.exe --pq --aes256 https://example.com/ ca_store.bin
+```
+
+Default behavior is unchanged (no extra offers). `--pq` enables the RFC 10024
+hybrid groups/signatures; `--aes256` also offers `TLS_AES_256_GCM_SHA384`; both
+default off and may be combined. After the `tls_demo ok ...` resource line the
+app prints `tls_group=` (`x25519mlkem768`, `secp256r1mlkem768`, or `classical`)
+and `tls_fallback=` (`true` only when `--pq` fell back to a classical group).
+No secrets are printed. Real Win98 networking/TLS results are **PENDING**.
+
 ## 5. Limits
 
 - Decode cap: 2,000,000 pixels; encoded source cap: 10,000,000 bytes.
@@ -885,6 +962,8 @@ app_desc() {
         z98wall) echo "wallpaper composer/setter + fetch/resident (USER32/GDI32/SHELL32/ADVAPI32/WSOCK32)" ;;
         z98res) echo "resident tray hub + wall worker + drop QR (USER32/GDI32/SHELL32/ADVAPI32/WSOCK32)" ;;
         z98drop) echo "foreground LAN upload/download + --qr (USER32/GDI32/SHELL32/ADVAPI32/WSOCK32)" ;;
+        z98tls) echo "PQ TLS capability probe (KERNEL32/WSOCK32)" ;;
+        tls_demo) echo "HTTPS GET/POST with --pq/--aes256 offers (KERNEL32/WSOCK32)" ;;
         z98zip) echo "optional ZIP list/extract (KERNEL32)" ;;
         *) echo "$1" ;;
     esac
@@ -895,7 +974,7 @@ while IFS='|' read -r app entry config_sample; do
     {
         echo "$app - Win98/OWC/MinGW/MSVC source kit"
         echo "========================================="
-        echo "Generated from $entry with the committed v168 seed compiler (-osw)."
+        echo "Generated from $entry with the committed v170 seed compiler (-osw)."
         echo "Source only; no EXE and no zip are shipped."
         echo
         echo "Description: $(app_desc "$app")"
@@ -994,6 +1073,18 @@ variant_check() {
             case "$libs" in
                 *gdi32*|*GDI32*) ;;
                 *) fail "$app $wrapper missing gdi32" ;;
+            esac
+            ;;
+        z98tls|tls_demo)
+            case "$libs" in
+                *wsock32*|*WSOCK32*) ;;
+                *) fail "$app $wrapper missing wsock32" ;;
+            esac
+            case "$libs" in
+                *gdi32*|*GDI32*) fail "$app $wrapper must not link gdi32" ;;
+            esac
+            case "$libs" in
+                *user32*|*USER32*) fail "$app $wrapper must not link user32" ;;
             esac
             ;;
         z98zip)
@@ -1103,6 +1194,11 @@ done < "$VARIANT_LIST"
 [ -f "$KIT/check_logs.sh" ] || fail "check_logs.sh missing"
 [ -f "$KIT/z98wall/wall.ini.sample" ] || fail "missing wall.ini.sample"
 [ -f "$KIT/z98res/resident.ini.sample" ] || fail "missing resident.ini.sample"
+[ -f "$KIT/tls_demo/ca_store.bin" ] || fail "missing tls_demo/ca_store.bin"
+for f in ca_store.bin server_classical.bin server_pq.bin; do
+    [ -f "$KIT/z98tls/tests/fixtures/$f" ] \
+        || fail "missing z98tls tests/fixtures/$f"
+done
 [ -z "$(find "$KIT" -type d -name generated -print 2>/dev/null)" ] \
     || fail "kit still contains a generated/ directory"
 [ -z "$(find "$KIT" -type f \( -name '*.obj' -o -name '*.o' \

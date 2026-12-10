@@ -22,11 +22,13 @@
 # (c) RAM: run the local happy path under `ulimit -v 32768` and record the
 #     `/usr/bin/time -v` peak RSS.
 # (d) `-osw -fsafe` emit + mingw build + `check_win9x_imports.sh 9x`.
+# (e) negotiated `tls_group=`/`tls_fallback=` lines for default, `--pq`,
+#     `--aes256` (TLS 1.3 AES-256-GCM), and `--pq --aes256` combined.
 # Plus two-run byte checks of the 1.2 fallback and both 1.3 happy
 # status/body/bytes lines.
 #
 # usage: tier_tls.sh
-# Env: ZIG (default /tmp/m2_t4_v114_build/zig1_5_clean), OUT (/tmp/tier_tls)
+# Env: ZIG (default /tmp/p5m4b_seed170/zig1_5_clean), OUT (/tmp/tier_tls)
 #
 # POSIX tooling: bash, openssl, /usr/bin/time, file, i686-w64-mingw32-*.
 set -u
@@ -34,7 +36,7 @@ set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 DEMO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 ROOT="$(cd "$DEMO_DIR/../../../.." && pwd)"
-ZIG="${ZIG:-/tmp/m2_t4_v114_build/zig1_5_clean}"
+ZIG="${ZIG:-/tmp/p5m4b_seed170/zig1_5_clean}"
 OUT="${OUT:-/tmp/tier_tls}"
 ENTRY="$DEMO_DIR/main.zig"
 CERTS="$SCRIPT_DIR/certs"
@@ -85,8 +87,9 @@ fi
 echo "== (a) CLI: help and bad POST args =="
 timeout 10 "$BIN" -h >"$OUT/help.out" 2>"$OUT/help.err"
 HELP_RC=$?
-if [ "$HELP_RC" -eq 0 ] && grep -q -- '--post' "$OUT/help.out"; then
-    pass_case "-h prints usage (--post) and exits 0"
+if [ "$HELP_RC" -eq 0 ] && grep -q -- '--post' "$OUT/help.out" \
+   && grep -q -- '--pq' "$OUT/help.out" && grep -q -- '--aes256' "$OUT/help.out"; then
+    pass_case "-h prints usage (--post/--pq/--aes256) and exits 0"
 else
     fail_case "-h usage (rc=$HELP_RC; see $OUT/help.out / $OUT/help.err)"
     sed 's/^/       /' "$OUT/help.out" "$OUT/help.err" 2>/dev/null | head -10
@@ -234,6 +237,47 @@ run_local13() {
     return "$rc"
 }
 
+run_local_flags() {
+    local cert="$1" key="$2" chain="$3" url_path="$4" log="$5" port
+    shift 5
+    port="$(free_port)"
+    if [ -n "$chain" ]; then
+        ( cd "$WORK" && exec openssl s_server -accept "$port" -tls1_2 \
+            -cert "$CERTS/$cert" -key "$CERTS/$key" \
+            -cert_chain "$CERTS/$chain" -WWW -quiet ) >"$log" 2>&1 &
+    else
+        ( cd "$WORK" && exec openssl s_server -accept "$port" -tls1_2 \
+            -cert "$CERTS/$cert" -key "$CERTS/$key" -WWW -quiet ) >"$log" 2>&1 &
+    fi
+    SERVER_PID=$!
+    if ! wait_port "$port" "$SERVER_PID"; then
+        echo "__NO_SERVER__"
+        return 1
+    fi
+    timeout 40 "$BIN" "$@" "https://localhost:$port/$url_path" "$STORE" "$LOCAL_CLOCK"
+    local rc=$?
+    stop_server
+    return "$rc"
+}
+
+run_local13_flags() {
+    local suite="$1" log="$2" port
+    shift 2
+    port="$(free_port)"
+    ( cd "$WORK" && exec openssl s_server -accept "$port" -tls1_3 \
+        -ciphersuites "$suite" -cert "$CERTS/localhost.pem" \
+        -key "$CERTS/localhost.key" -WWW -quiet ) >"$log" 2>&1 &
+    SERVER_PID=$!
+    if ! wait_port "$port" "$SERVER_PID"; then
+        echo "__NO_SERVER__"
+        return 1
+    fi
+    timeout 40 "$BIN" "$@" "https://localhost:$port/body.txt" "$STORE" "$LOCAL_CLOCK"
+    local rc=$?
+    stop_server
+    return "$rc"
+}
+
 echo "== (a) local openssl s_server: TLS 1.2 fallback happy path (exact body) =="
 run_local localhost.pem localhost.key "" "body.txt" "$OUT/srv_happy.log" \
     >"$OUT/happy.out" 2>"$OUT/happy.err"
@@ -291,6 +335,60 @@ if [ "$HAPPY2_RC" -eq 0 ] && cmp -s "$OUT/happy.norm" "$OUT/happy2.norm"; then
     pass_case "happy status/body/bytes identical 2x"
 else
     fail_case "happy status/body/bytes differ (rc=$HAPPY2_RC)"
+fi
+
+echo "== (a) negotiated tls_group/tls_fallback + --pq/--aes256 =="
+neg_line_ok() {
+    local out="$1" group="$2" fallback="$3"
+    grep -qx "tls_group=$group" "$out" && grep -qx "tls_fallback=$fallback" "$out"
+}
+run_local_flags localhost.pem localhost.key "" "body.txt" "$OUT/srv_negdefault.log" \
+    >"$OUT/neg_default.out" 2>"$OUT/neg_default.err"
+NEG_DEFAULT_RC=$?
+if [ "$NEG_DEFAULT_RC" -eq 0 ] \
+   && [ "$(sed -n '1p' "$OUT/neg_default.out")" = "status=200" ] \
+   && neg_line_ok "$OUT/neg_default.out" classical false; then
+    pass_case "default GET: status=200 tls_group=classical tls_fallback=false"
+else
+    fail_case "default GET negotiation lines (rc=$NEG_DEFAULT_RC; see $OUT/neg_default.out / $OUT/neg_default.err)"
+    sed 's/^/       /' "$OUT/neg_default.out" "$OUT/neg_default.err" 2>/dev/null | tail -20
+fi
+
+run_local_flags localhost.pem localhost.key "" "body.txt" "$OUT/srv_negpq.log" --pq \
+    >"$OUT/neg_pq.out" 2>"$OUT/neg_pq.err"
+NEG_PQ_RC=$?
+if [ "$NEG_PQ_RC" -eq 0 ] \
+   && [ "$(sed -n '1p' "$OUT/neg_pq.out")" = "status=200" ] \
+   && neg_line_ok "$OUT/neg_pq.out" classical true; then
+    pass_case "--pq GET: TLS 1.2 fallback tls_group=classical tls_fallback=true"
+else
+    fail_case "--pq GET negotiation lines (rc=$NEG_PQ_RC; see $OUT/neg_pq.out / $OUT/neg_pq.err)"
+    sed 's/^/       /' "$OUT/neg_pq.out" "$OUT/neg_pq.err" 2>/dev/null | tail -20
+fi
+
+run_local13_flags TLS_AES_256_GCM_SHA384 "$OUT/srv_aes256.log" --aes256 \
+    >"$OUT/aes256.out" 2>"$OUT/aes256.err"
+AES256_RC=$?
+if [ "$AES256_RC" -eq 0 ] \
+   && [ "$(sed -n '1p' "$OUT/aes256.out")" = "status=200" ] \
+   && [ "$(sed -n '2p' "$OUT/aes256.out")" = "$BODY_TEXT" ] \
+   && neg_line_ok "$OUT/aes256.out" classical false; then
+    pass_case "--aes256 GET: TLS 1.3 AES-256-GCM status=200 exact body"
+else
+    fail_case "--aes256 GET (rc=$AES256_RC; see $OUT/aes256.out / $OUT/aes256.err)"
+    sed 's/^/       /' "$OUT/aes256.out" "$OUT/aes256.err" 2>/dev/null | tail -20
+fi
+
+run_local13_flags TLS_AES_256_GCM_SHA384 "$OUT/srv_pqaes.log" --pq --aes256 \
+    >"$OUT/pqaes.out" 2>"$OUT/pqaes.err"
+PQAES_RC=$?
+if [ "$PQAES_RC" -eq 0 ] \
+   && [ "$(sed -n '1p' "$OUT/pqaes.out")" = "status=200" ] \
+   && neg_line_ok "$OUT/pqaes.out" classical true; then
+    pass_case "--pq --aes256 GET combinable: status=200 fallback=true"
+else
+    fail_case "--pq --aes256 GET (rc=$PQAES_RC; see $OUT/pqaes.out / $OUT/pqaes.err)"
+    sed 's/^/       /' "$OUT/pqaes.out" "$OUT/pqaes.err" 2>/dev/null | tail -20
 fi
 
 echo "== (a) local openssl s_server: TLS 1.3 happy paths (both suites) =="

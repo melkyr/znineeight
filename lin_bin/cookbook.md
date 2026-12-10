@@ -1,13 +1,14 @@
 # Win98 test cookbook
 
-This folder contains the P5-M4A app source kit only (seed v167).
+This folder contains the P5-M4A/M4B app source kit only (seed v170).
 
 UnderSanded is not here. It was already tested and has been removed to keep
 this folder clean.
 
 ## What is in this folder
 
-- `p5m4_kit/` — z98view, z98wall, z98res, z98drop, and z98zip (optional)
+- `p5m4_kit/` — z98view, z98wall, z98res, z98drop, z98tls, tls_demo, and
+  z98zip (optional)
 - `README.md` — short folder note
 
 There are no zip files and no prebuilt EXEs.
@@ -176,7 +177,8 @@ What to expect:
   stays.
 - The z98wall wrappers link WSOCK32 (the HTTPS fetch path pulls `std_net`) and
   GDI32 (window/DIB paths). z98res and z98drop link both too; z98view links
-  GDI32 but not WSOCK32; z98zip links neither.
+  GDI32 but not WSOCK32; z98tls and tls_demo link WSOCK32 only (KERNEL32 +
+  WSOCK32 imports); z98zip links neither.
 
 ### 1024x768 wallpaper check
 
@@ -275,6 +277,63 @@ What to expect:
   `z98drop-qr.bmp`.
 - Real Win98 networking, integrity, and throughput are **PENDING**;
   Wine/Xvfb is evidence only.
+
+## z98tls — PQ TLS capability probe
+
+Folder: `C:\P5KIT\z98tls`
+
+Build:
+```bat
+cd C:\P5KIT\z98tls
+z98tls_owc_nocrt.bat
+```
+
+Copy `tests\fixtures\ca_store.bin` beside `z98tls.exe` (8.3-safe name, e.g.
+`CA_STORE.BIN`), then probe one host:
+```bat
+z98tls.exe --probe example.com --store CA_STORE.BIN --clock <unix>
+z98tls.exe --probe example.com --store CA_STORE.BIN --json
+```
+
+What to expect:
+- One handshake with `offer_pq=true`; output is four lines:
+  `version=TLS1.3|TLS1.2`, `group=x25519mlkem768|secp256r1mlkem768|classical`,
+  `cert_sig=<scheme>`, `fallback=true|false`.
+- `group=classical` with `fallback=true` means the PQ offer fell back to a
+  classical group; a hybrid group means `fallback=false`.
+- `--json` prints one fixed line
+  `{"version":"...","group":"...","cert_sig":"...","fallback":...}`.
+- `tests\fixtures\` holds test-only recorded server flights for
+  `--replay --seed 305419896`; they are not live captures.
+- Real Win98 PQ results are **PENDING**; Wine is evidence only.
+
+## tls_demo — HTTPS GET/POST with PQ/AES-256 offers
+
+Folder: `C:\P5KIT\tls_demo`
+
+Build:
+```bat
+cd C:\P5KIT\tls_demo
+tls_demo_owc_nocrt.bat
+```
+
+Copy `ca_store.bin` beside `tls_demo.exe`, then:
+```bat
+tls_demo.exe https://example.com/ ca_store.bin
+tls_demo.exe --pq https://example.com/ ca_store.bin
+tls_demo.exe --aes256 https://example.com/ ca_store.bin
+tls_demo.exe --pq --aes256 https://example.com/ ca_store.bin
+```
+
+What to expect:
+- Default behavior is unchanged: no extra TLS offers unless a flag is passed.
+- `--pq` offers RFC 10024 hybrid groups/signatures; `--aes256` also offers
+  `TLS_AES_256_GCM_SHA384`. Both default off and may be combined.
+- After the `tls_demo ok ...` resource line, output includes
+  `tls_group=classical|x25519mlkem768|secp256r1mlkem768` and
+  `tls_fallback=true|false` (true only when `--pq` fell back to classical).
+- No secrets or key material are printed.
+- Real Win98 networking/TLS results are **PENDING**; Wine is evidence only.
 
 ## z98zip — optional ZIP list/extract
 
