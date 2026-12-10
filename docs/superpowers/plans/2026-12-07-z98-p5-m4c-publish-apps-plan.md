@@ -35,7 +35,7 @@
 - Reuse existing modules; do not add `std_md5`, `std_file64`, `std_font8x16`, or a second HTTP client.
 - No hidden heap; upload/encode buffers come from `std_gpa` and are freed; no multi-MB BSS, no local array >4 KB.
 - 64-bit offsets stay in `i64` locals, not struct fields that force align-8 across the app surface unless already established.
-- Chunk sizes: YouTube 256 KiB; IA uses one streamed PUT with known `Content-Length`; never load the whole file.
+- Chunk sizes: YouTube 256 KiB; IA uses one streamed PUT with known `Content-Length`; never load the whole file. IA files at/above 4 GiB are rejected as `TooLarge` before any PUT.
 - TLS: every publish/ntfy request uses the shared M4B TLS transport helper, M1 root CA, and M1 time gate. No plaintext HTTP for IA/Bluesky/YouTube/ntfy.
 - OAuth/token/session/credential state uses CRC + rollback; never log secrets; redact credentials from crash state; every credential-bearing app provides a `--forget` path.
 - No push; local merge only after independent review and operator approval; hardware remains PENDING.
@@ -250,10 +250,10 @@
 **Interfaces:**
 - Consumes: `std_http.httpPutStreamBodyOver`, `std_file`, `std_time`, `std_state`.
 - Produces: `UploadError = error{ ReadFailed, BadState, HttpFailed, NonRetryable, ResumeMismatch, TooLarge }`; `UploadSource = struct { ctx: *void, read_fn: fn (*void, []u8) UploadError!usize, total_lo: u32, total_hi: u32 }`; `UploadState = struct { version: u8, offset_lo: u32, offset_hi: u32, attempts: u8, next_delay_ms: u32 }`; `UploadResult = struct { location: [2048]u8, location_len: usize }`; `uploadStream(t, method, url, headers, content_type, source, state, chunk_size: usize, arena: *Arena, out: *UploadResult) UploadError!void`; it wraps `UploadSource.read_fn` (UploadError) in the `std_http.RequestSource` (HttpError) shim, mapping non-retryable read failures to `NonRetryable`.
-- `chunk_size=262144` for YouTube; `chunk_size=0` means one streamed PUT for IA. 64-bit lengths/offsets are stored as `lo/hi` `u32` pairs and combined into `i64` only in locals, never as `u64` struct fields. Resume state is `version=1`, 4-byte CRC via `std_state`, and survives restart. Backoff is 1s/2s/4s/8s/16s/32s/60s with deterministic jitter. `redactHeader`/`redactUrl` remove credentials from all error/log text.
+- `chunk_size=262144` for YouTube; `chunk_size=0` means one streamed PUT for IA. 64-bit lengths/offsets are stored as `lo/hi` `u32` pairs and combined into `i64` only in locals, never as `u64` struct fields. For `chunk_size=0`, `total_hi != 0` (at/above 4 GiB) returns `TooLarge` before any request; never truncate into `usize`. Resume state is `version=1`, 4-byte CRC via `std_state`, and survives restart. Backoff is 1s/2s/4s/8s/16s/32s/60s with deterministic jitter. `redactHeader`/`redactUrl` remove credentials from all error/log text.
 
 - [ ] **Step 1: Add the fixture dir to `expected_dirs.txt` before RED.**
-- [ ] **Step 2: Write the failing fixture.** Mock transport: one-shot PUT and 256 KiB chunks, 308/Range resume, exact content length, retry/backoff, resume-state CRC/rollback, non-retryable abort, redacted URL/header, `TooLarge`, lo/hi length reassembly, and a 2 KB `location` session URI.
+- [ ] **Step 2: Write the failing fixture.** Mock transport: one-shot PUT and 256 KiB chunks, 308/Range resume, exact content length, retry/backoff, resume-state CRC/rollback, non-retryable abort, redacted URL/header, `TooLarge` (including `chunk_size=0` with `total_hi != 0`), lo/hi length reassembly, and a 2 KB `location` session URI.
 - [ ] **Step 3: Run RED.** Run the focused upload fixture; expect missing module.
 - [ ] **Step 4: Implement.** Fixed buffers from caller/GPA, no full-file read, no secrets in error text, deterministic jitter, 4 KB max stack frame.
 - [ ] **Step 5: Run GREEN.** Run the fixture and existing HTTP/TLS fixtures; run the default `-fsafe` harness.
@@ -355,11 +355,11 @@
 
 **Interfaces:**
 - Consumes: `std_upload`, `std_http`, `std_file`, `std_crypto.crc32`, `std_time` civil/ISO, `std_qr`, `examples/z98/common/tls_http.zig`, `examples/z98/common/mock_http.zig`, `examples/z98/common/cred.zig`.
-- Produces: `z98arch <file>`, `z98arch --set-key <access>:<secret>`, and `z98arch --forget`; streaming PUT to `s3.us.archive.org/<identifier>/<filename>`, `Authorization: LOW <access>:<secret>`, `x-archive-auto-make-bucket: 1`, ASCII `x-archive-meta-*`, `x-archive-queue-derive: 0`, optional `x-archive-size-hint`, `Expect: 100-continue`; deterministic `z98-image-<yyyymmdd>-<crc32hex>` (ASCII, max 100 chars; filename percent-encoded); item/file/metadata URLs; QR of the item URL, with a BMP fallback if >134 bytes.
+- Produces: `z98arch <file>`, `z98arch --set-key <access>:<secret>`, and `z98arch --forget`; streaming PUT to `s3.us.archive.org/<identifier>/<filename>`, `Authorization: LOW <access>:<secret>`, `x-archive-auto-make-bucket: 1`, ASCII `x-archive-meta-*`, `x-archive-queue-derive: 0`, optional `x-archive-size-hint`, `Expect: 100-continue`; deterministic `z98-image-<yyyymmdd>-<crc32hex>` (ASCII, max 100 chars; filename percent-encoded); item/file/metadata URLs; QR of the item URL, with a BMP fallback if >134 bytes; files at/above 4 GiB are rejected as `TooLarge` before any PUT.
 
-- [ ] **Step 1: Write the failing IA tier.** Recorded fixture asserts PUT line, `LOW` header shape, metadata headers, exact `Content-Length`, deterministic identifier, output URLs/QR, 401/403 auth failure, same-content -> same id / different-content -> different id, and `--set-key`/`--forget`.
+- [ ] **Step 1: Write the failing IA tier.** Recorded fixture asserts PUT line, `LOW` header shape, metadata headers, exact `Content-Length`, deterministic identifier, output URLs/QR, 401/403 auth failure, same-content -> same id / different-content -> different id, `--set-key`/`--forget`, and >=4 GiB -> `z98arch: file too large` with no PUT.
 - [ ] **Step 2: Run RED.** Run `tier_arch.sh`; expect missing app.
-- [ ] **Step 3: Implement.** Stream the file; never load it; use the shared TLS/mock transport; store keys through `cred.zig`; add `--set-key`/`--forget`; redact credentials from logs and crash state; retry transient failures; reject non-image/large files cleanly.
+- [ ] **Step 3: Implement.** Stream the file; never load it; use the shared TLS/mock transport; store keys through `cred.zig`; add `--set-key`/`--forget`; redact credentials from logs and crash state; retry transient failures; reject non-image files cleanly; files at/above 4 GiB (`total_hi != 0`) are rejected as `TooLarge` before any PUT and print `z98arch: file too large`.
 - [ ] **Step 4: Run GREEN.** Run `tier_arch.sh`; no live network.
 - [ ] **Step 5: Commit.** `git add examples/z98/z98arch`; `git commit -m "example(p5m4c): add Internet Archive publish"`.
 
