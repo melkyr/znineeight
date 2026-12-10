@@ -5,7 +5,7 @@
 #   - no-CRT cross-build of $OUT/z98res.exe with the Win9x libraries;
 #   - import check: fail on MSVCRT, an unexpected DLL, or a non-Task-13 symbol;
 #     only the exact §13 expected additions/ DLLs may be PENDING;
-#   - Wine --self-test: 100 task ticks, the 53/54 qrUrlFits vectors, and a
+#   - Wine --self-test: 100 task ticks, the 134/135 qrUrlFits vectors, and a
 #     deterministic qr.bmp write;
 #   - Wine --install / --uninstall around the HKCU Run value;
 #   - source assertions: the resident loop uses PeekMessage/MsgWait and polls
@@ -210,7 +210,7 @@ check_qr_bmp() {
         echo "       bad header offsets in $BF (off=$OFF_BITS info=$BI_SIZE)"
         return 1
     fi
-    if [ "$WIDTH" != "148" ] || [ "$HEIGHT" != "148" ]; then
+    if [ "$WIDTH" != "196" ] || [ "$HEIGHT" != "196" ]; then
         echo "       bad QR geometry in $BF (${WIDTH}x${HEIGHT})"
         return 1
     fi
@@ -218,11 +218,11 @@ check_qr_bmp() {
         echo "       bad QR pixel format in $BF (planes=$PLANES bpp=$BPP compression=$COMPRESSION)"
         return 1
     fi
-    if [ "$STRIDE" != "20" ] || [ "$IMAGE_SIZE" != "2960" ]; then
+    if [ "$STRIDE" != "28" ] || [ "$IMAGE_SIZE" != "5488" ]; then
         echo "       bad QR stride/image size in $BF (stride=$STRIDE image=$IMAGE_SIZE)"
         return 1
     fi
-    if [ "$BF_SIZE" != "3022" ] || [ "$FILE_SIZE" != "$BF_SIZE" ]; then
+    if [ "$BF_SIZE" != "5550" ] || [ "$FILE_SIZE" != "$BF_SIZE" ]; then
         echo "       bad QR file size in $BF (bfSize=$BF_SIZE bytes=$FILE_SIZE)"
         return 1
     fi
@@ -268,14 +268,14 @@ echo "== --self-test and qr.bmp =="
 ) >"$CASE/selftest.log" 2>&1
 SELFTEST_RC=$?
 if [ "$SELFTEST_RC" -eq 0 ]; then
-    pass_case "--self-test exit 0 (100 ticks, 53/54 qrUrlFits vectors)"
+    pass_case "--self-test exit 0 (100 ticks, 134/135 qrUrlFits vectors)"
 else
     fail_case "--self-test (rc=$SELFTEST_RC; see $CASE/selftest.log)"
     sed 's/^/       /' "$CASE/selftest.log" | head -20
 fi
 
 if check_qr_bmp "$CASE/qr.bmp"; then
-    pass_case "qr.bmp is a 148x148 1-bit BMP (3022 bytes)"
+    pass_case "qr.bmp is a 196x196 1-bit BMP (5550 bytes)"
 else
     fail_case "qr.bmp validation failed"
 fi

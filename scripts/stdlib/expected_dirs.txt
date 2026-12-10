@@ -292,6 +292,7 @@ repro/mi_matrix/stdlib_ptrarray_for_ok_xmod
 repro/mi_matrix/stdlib_ptrslice_ok_xmod
 repro/mi_matrix/stdlib_qr_dib_xmod
 repro/mi_matrix/stdlib_qr_encode_xmod
+repro/mi_matrix/stdlib_qr_large_xmod
 repro/mi_matrix/stdlib_rand_advance_xmod
 repro/mi_matrix/stdlib_rand_cross_xmod
 repro/mi_matrix/stdlib_rand_kat_xmod

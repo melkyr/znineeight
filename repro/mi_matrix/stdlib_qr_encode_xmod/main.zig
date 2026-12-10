@@ -1,10 +1,11 @@
 // stdlib_qr_encode_xmod — STDLIB std_qr (M1 spec §8.6) GREEN fixture.
 //
-// Contract: Model 2 byte mode, versions 1-3, ECC L; GF(256) 0x11D; masks and
-// penalty rules 1-4; format BCH(15,5) with XOR 0x5412; 53-byte accept and
-// 54-byte TooLong.  Golden matrices are independent qrencode 4.1.1 output
+// Contract: Model 2 byte mode, versions 1-6, ECC L; GF(256) 0x11D; masks and
+// penalty rules 1-4; format BCH(15,5) with XOR 0x5412; 134-byte accept and
+// 135-byte TooLong.  Golden matrices are independent qrencode 4.1.1 output
 // (byte-mode, level L), verified with zbarimg 0.23.92; see
-// sf/docs/tech_docs/14_p5_tool_suite.md for the exact oracle commands.
+// sf/docs/tech_docs/14_p5_tool_suite.md for the exact oracle commands.  The
+// v1-v3 goldens are unchanged; v4-v6 are pinned in stdlib_qr_large_xmod.
 //
 // GREEN (contract): deterministic byte-exact stdout (RUNRC=0):
 // golden hello version 1 size 21 mask 0 fmt 77c4
@@ -12,8 +13,8 @@
 // golden probe version 2 size 25 mask 2 fmt 7daa
 // golden fox version 3 size 29 mask 5 fmt 6318
 // golden len53 version 3 size 29 mask 0 fmt 77c4
-// accept53 ok
-// reject54 TooLong
+// accept134 ok
+// reject135 TooLong
 // render hello cells 29 mono 58
 // penalty rule1 3
 // penalty rule2 3
@@ -292,11 +293,11 @@ fn writeHex16(v: u16) void {
     }
 }
 
-fn loadRows(rows: []const []const u8, out: *[29][29]u8) void {
+fn loadRows(rows: []const []const u8, out: *[qr.MAX_MODULES][qr.MAX_MODULES]u8) void {
     var y: usize = 0;
-    while (y < 29) : (y += 1) {
+    while (y < qr.MAX_MODULES) : (y += 1) {
         var x: usize = 0;
-        while (x < 29) : (x += 1) out[y][x] = 0;
+        while (x < qr.MAX_MODULES) : (x += 1) out[y][x] = 0;
     }
     y = 0;
     while (y < rows.len) : (y += 1) {
@@ -311,7 +312,7 @@ fn loadRows(rows: []const []const u8, out: *[29][29]u8) void {
 
 fn readFormat(q: *const qr.QrCode) u16 {
     const n: usize = @intCast(usize, q.size);
-    var mods: [29][29]u8 = q.modules;
+    var mods: [qr.MAX_MODULES][qr.MAX_MODULES]u8 = q.modules;
     var bits: u32 = 0;
     var i: usize = 0;
     while (i < 15) : (i += 1) {
@@ -344,7 +345,7 @@ fn checkGolden(label: []const u8, data: []const u8, rows: []const []const u8,
     ck(q.mask == want_mask, "mask");
 
     const n: usize = @intCast(usize, q.size);
-    var mods: [29][29]u8 = q.modules;
+    var mods: [qr.MAX_MODULES][qr.MAX_MODULES]u8 = q.modules;
     var y: usize = 0;
     while (y < n) : (y += 1) {
         var x: usize = 0;
@@ -381,7 +382,7 @@ fn checkGolden(label: []const u8, data: []const u8, rows: []const []const u8,
 }
 
 fn checkPenalty(label: []const u8, rows: []const []const u8, want: u32) void {
-    var m: [29][29]u8 = undefined;
+    var m: [qr.MAX_MODULES][qr.MAX_MODULES]u8 = undefined;
     loadRows(rows, &m);
     const got = qr.penaltyScore(&m, 21);
     ck(got == want, "penalty score");
@@ -405,11 +406,11 @@ pub fn main() void {
     var q: qr.QrCode = undefined;
     qr.encodeBytes("HELLO", &q) catch @panic("encodeBytes");
 
-    var cells: [841]u8 = undefined;
-    qr.renderCells(&q, cells[0..], 29);
+    var cells: [qr.MAX_CELLS]u8 = undefined;
+    qr.renderCells(&q, cells[0..], qr.MAX_MODULES);
     ck(cells[0] == 0, "cell quiet top-left");
-    ck(cells[4 * 29 + 4] == 1, "cell first module");
-    ck(cells[28 * 29 + 28] == 0, "cell quiet bottom-right");
+    ck(cells[4 * qr.MAX_MODULES + 4] == 1, "cell first module");
+    ck(cells[28 * qr.MAX_MODULES + 28] == 0, "cell quiet bottom-right");
 
     var mono: [3364]u8 = undefined;
     qr.renderMono(&q, 2, mono[0..], 58);
@@ -418,16 +419,22 @@ pub fn main() void {
     ck(mono[57 * 58 + 57] == 0, "mono quiet bottom-right");
     std.io.write("render hello cells 29 mono 58\n");
 
-    var too_big: [54]u8 = undefined;
+    var max_ok: [134]u8 = undefined;
     var i: usize = 0;
-    while (i < 54) : (i += 1) too_big[i] = 'X';
+    while (i < 134) : (i += 1) max_ok[i] = 'X';
+    qr.encodeBytes(max_ok[0..], &q) catch @panic("134 accept");
+    ck(q.version == 6 and q.size == 41, "134 -> version 6");
+    std.io.write("accept134 ok\n");
+
+    var too_big: [135]u8 = undefined;
+    i = 0;
+    while (i < 135) : (i += 1) too_big[i] = 'X';
     var saw_too_long = false;
     qr.encodeBytes(too_big[0..], &q) catch |err| {
         saw_too_long = err == error.TooLong;
     };
-    ck(saw_too_long, "54-byte TooLong");
-    std.io.write("accept53 ok\n");
-    std.io.write("reject54 TooLong\n");
+    ck(saw_too_long, "135-byte TooLong");
+    std.io.write("reject135 TooLong\n");
 
     checkPenalty("rule1", rule1_rows[0..], 3);
     checkPenalty("rule2", rule2_rows[0..], 3);

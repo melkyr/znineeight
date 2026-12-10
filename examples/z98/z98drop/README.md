@@ -23,7 +23,7 @@ the address is selected with `std_net.lanAddress`, honoring the persisted
 `[resident] lan_ip` override (or the first private address). When several
 private candidates exist the list is written to `drop.log`.
 
-A URL longer than 53 bytes, or a QR window that cannot open, logs the reason
+A URL longer than 134 bytes, or a QR window that cannot open, logs the reason
 and writes a z98drop-local `z98drop-qr.bmp` fallback (1-bit BMP, scale 4,
 4-module quiet zone) instead of showing the window.
 
@@ -122,8 +122,8 @@ runs the Win9x import gate, and drives the app under Wine/Xvfb with `curl`:
 - path-traversal filename sanitization inside the inbox;
 - four concurrent uploads with no `PART*.TMP` leftovers;
 - outbox list, `image/bmp` download, HEAD length, and traversal rejection;
-- `--qr` opens a 53-byte-token window; a 54-byte URL logs the reason and
-  writes `z98drop-qr.bmp`; normal mode stays on `openTest`;
+- `--qr` opens 53-byte and 54-byte token-URL windows (version 3 and version 4);
+  normal mode stays on `openTest`;
 - the upload-form/list 16 KiB bodies come from GPA, not stack locals.
 
 Expected: `TIER_DROP PASS`. The Task 14 exact §13 import whitelist is applied,

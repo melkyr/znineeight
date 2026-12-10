@@ -30,15 +30,18 @@ and USER32 only (DirectDraw is loaded dynamically); **no MSVCRT.DLL**. Copy
 `qrtool.exe --capacity` must print exactly:
 
 ```text
-max_payload=53
+max_payload=134
 mode=byte ecc=L
 version=1 size=21 data_codewords=19 ecc_codewords=7 capacity=17
 version=2 size=25 data_codewords=34 ecc_codewords=10 capacity=32
 version=3 size=29 data_codewords=55 ecc_codewords=15 capacity=53
+version=4 size=33 data_codewords=80 ecc_codewords=20 capacity=78
+version=5 size=37 data_codewords=108 ecc_codewords=26 capacity=106
+version=6 size=41 data_codewords=136 ecc_codewords=36 capacity=134
 ```
 
-Mode is byte/ECC L, versions 1-3, max payload **53 bytes**. A payload above 53
-bytes is rejected as `qrtool: payload too long (max 53 bytes)` before the
+Mode is byte/ECC L, versions 1-6, max payload **134 bytes**. A payload above
+134 bytes is rejected as `qrtool: payload too long (max 134 bytes)` before the
 output file is opened, so no partial BMP is created. A later header/row/flush
 failure removes the partial file.
 
@@ -53,6 +56,9 @@ and quiet-zone pixels are white; dark QR modules are black.
 | 1 | 21 | 116 | 16 | 1918 |
 | 2 | 25 | 132 | 20 | 2702 |
 | 3 | 29 | 148 | 20 | 3022 |
+| 4 | 33 | 164 | 24 | 3998 |
+| 5 | 37 | 180 | 24 | 4382 |
+| 6 | 41 | 196 | 28 | 5550 |
 
 ## Operator checklist (real Win98)
 
@@ -80,17 +86,17 @@ Run each command from the Win98 command prompt and record the exact output.
 4. **Scan with a phone.** Display or transfer `hello.bmp` and scan it with a
    phone QR reader. Expected decoded text: `HELLO`. (Rephotographing a CRT may
    smear; scan the file or a clean print if the first shot does not decode.)
-5. **Version-3 boundary.** Export a 53-byte payload and its over-limit
+5. **Version-6 boundary.** Export a 134-byte payload and its over-limit
    neighbour:
 
    ```text
-   qrtool.exe <53-byte payload> out53.bmp
-   qrtool.exe <54-byte payload> out54.bmp
+   qrtool.exe <134-byte payload> out134.bmp
+   qrtool.exe <135-byte payload> out135.bmp
    ```
 
-   Expected: `out53.bmp` is written (148x148, stride 20, 3022 bytes) and decodes
-   as the payload; the 54-byte run prints `qrtool: payload too long (max 53
-   bytes)` with a nonzero exit code and **no** `out54.bmp`.
+   Expected: `out134.bmp` is written (196x196, stride 28, 5550 bytes) and
+   decodes as the payload; the 135-byte run prints `qrtool: payload too long
+   (max 134 bytes)` with a nonzero exit code and **no** `out135.bmp`.
 6. **Optional window preview.** Run:
 
    ```text

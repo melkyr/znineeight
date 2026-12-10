@@ -59,7 +59,7 @@ untrusted network.
 z98res.exe                 resident tray loop
 z98res.exe --install       write HKCU\...\Run\z98res with the quoted absolute exe
 z98res.exe --uninstall     remove that Run value
-z98res.exe --self-test     openTest; 100 ticks; 53/54 QR vectors; writes qr.bmp
+z98res.exe --self-test     openTest; 100 ticks; 134/135 QR vectors; writes qr.bmp
 ```
 
 `--self-test` never calls `Shell_NotifyIconA`, starts no listener, launches no

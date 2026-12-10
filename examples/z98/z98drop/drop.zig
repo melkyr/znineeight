@@ -34,6 +34,7 @@ const time = @import("std_time.zig");
 const parse = @import("std_parse.zig");
 const shell_mod = @import("std_shell.zig");
 const win32_shell = @import("std_win32_shell.zig");
+const qr_mod = @import("std_qr.zig");
 
 pub const MAX_CONN: usize = 4;
 pub const HARD_MAX_CONN: u32 = 4;
@@ -47,7 +48,7 @@ pub const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 pub const HEADER_TIMEOUT_MS: u32 = 10000;
 pub const BODY_TIMEOUT_MS: u32 = 30000;
 pub const TOTAL_TIMEOUT_MS: u32 = 600000;
-pub const QR_MAX_URL: usize = 53;
+pub const QR_MAX_URL: usize = qr_mod.MAX_URL;
 
 pub const DEFAULT_INBOX: []const u8 = "C:\\INBOX";
 pub const DEFAULT_OUTBOX: []const u8 = "C:\\OUTBOX";

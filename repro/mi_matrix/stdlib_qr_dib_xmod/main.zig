@@ -20,6 +20,7 @@ const resident = @import("std_resident.zig");
 
 const SHORT_URL: []const u8 = "https://z98.example/abc";
 const LONG_URL: []const u8 = "https://z98.example/abcdefghijklmnopqrstuvwxyz";
+const LARGE_URL: []const u8 = "http://z98clip-long-host-name-that-fits-version-six.example.invalid:8080/clip?t=ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 const WHITE: u8 = 0xFF;
 const SENTINEL: u8 = 0xAB;
@@ -57,7 +58,7 @@ fn isColor(out: []const u8, stride: usize, dim: usize, x: usize, y: usize, v: u8
 
 fn findModule(q: *const qr.QrCode, want: u8, ox: *usize, oy: *usize) bool {
     const n: usize = @intCast(usize, q.size);
-    var mods: [29][29]u8 = q.modules;
+    var mods: [qr.MAX_MODULES][qr.MAX_MODULES]u8 = q.modules;
     var y: usize = 0;
     while (y < n) : (y += 1) {
         var x: usize = 0;
@@ -148,6 +149,13 @@ pub fn main() void {
     line("bound dim ", @intCast(i32, bound_dim));
     line("bound bytes ", @intCast(i32, bound_need));
     ck(bound_need <= cap, "bound within cap");
+
+    // Version 6 (41 modules, 49 cells) is the largest QrCode the renderer
+    // must accept: scale 10 is 490 pixels and fits the 512-pixel cap.
+    var large: qr.QrCode = undefined;
+    qr.encodeBytes(LARGE_URL, &large) catch @panic("large encode");
+    line("qr-dib large size ", @intCast(i32, large.size));
+    _ = checkScale(&large, 10, buf);
 
     // A scale that pushes the DIB past 512 pixels is rejected (0) and the
     // caller buffer is untouched.

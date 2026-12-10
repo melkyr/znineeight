@@ -49,7 +49,7 @@ const CLOCK_RETRY_MS: u32 = 30000;
 const CLOCK_READY_MS: u32 = 86400000;
 const DROP_HOUSEKEEP_MS: u32 = 1000;
 const SELF_TEST_TICKS: usize = 100;
-const QR_MAX_URL: usize = 53;
+const QR_MAX_URL: usize = qr.MAX_URL;
 const QR_SCALE: usize = 4;
 
 const ID_SHOW: u32 = 101;
@@ -82,7 +82,7 @@ const CRASH_BUF: usize = 4096;
 const MAX_FRAMES: usize = 32;
 const MAX_SERVERS: usize = 4;
 const SERVER_BUF: usize = 128;
-const CELL_BUF: usize = 1369;
+const CELL_BUF: usize = 2401;
 const ROW_BUF: usize = 128;
 
 const EXIT_OK: i32 = 0;
@@ -453,7 +453,7 @@ fn showUrlQr() void {
         return;
     };
     if (!drop.qrUrlFits(url)) {
-        showError("Upload URL is longer than 53 bytes; QR skipped");
+        showError("Upload URL is longer than 134 bytes; QR skipped");
         logLine("url too long for qr");
         return;
     }
@@ -1252,19 +1252,19 @@ fn runSelfTest() i32 {
     }
     resident.dispatchMessage(r, resident.WM_COMMAND, 0xFFFF, 0);
 
-    var a53: [QR_MAX_URL]u8 = undefined;
+    var a134: [QR_MAX_URL]u8 = undefined;
     i = 0;
-    while (i < a53.len) : (i += 1) a53[i] = 'A';
-    if (!drop.qrUrlFits(a53[0..])) return EXIT_FAIL;
+    while (i < a134.len) : (i += 1) a134[i] = 'A';
+    if (!drop.qrUrlFits(a134[0..])) return EXIT_FAIL;
 
-    var a54: [QR_MAX_URL + 1]u8 = undefined;
+    var a135: [QR_MAX_URL + 1]u8 = undefined;
     i = 0;
-    while (i < a54.len) : (i += 1) a54[i] = 'A';
-    if (drop.qrUrlFits(a54[0..])) return EXIT_FAIL;
+    while (i < a135.len) : (i += 1) a135[i] = 'A';
+    if (drop.qrUrlFits(a135[0..])) return EXIT_FAIL;
 
     var path_buf: [PATH_BUF]u8 = undefined;
     const path = qrPath(path_buf[0..]) orelse return EXIT_FAIL;
-    if (!writeQrBmp(&g_work_arena, a53[0..], path)) return EXIT_FAIL;
+    if (!writeQrBmp(&g_work_arena, a134[0..], path)) return EXIT_FAIL;
     return EXIT_OK;
 }
 

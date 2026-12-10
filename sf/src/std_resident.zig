@@ -287,7 +287,7 @@ pub fn renderQrDib(qr: *const qr_mod.QrCode, scale: u32, out: []u8) usize {
     const need: usize = stride * dim;
     if (need == 0 or need > out.len or need > QR_DIB_MAX_BYTES) return 0;
 
-    var mods: [29][29]u8 = qr.modules;
+    const mods: [*]const u8 = @ptrCast([*]const u8, &qr.modules);
     const n: usize = @intCast(usize, n32);
     const s: usize = @intCast(usize, scale);
     const edge: usize = 4 + n;
@@ -305,7 +305,7 @@ pub fn renderQrDib(qr: *const qr_mod.QrCode, scale: u32, out: []u8) usize {
         while (x < dim) : (x += 1) {
             const cx: usize = x / s;
             if (cx < 4 or cx >= edge) continue;
-            if (mods[cy - 4][cx - 4] != 0) {
+            if (mods[(cy - 4) * qr_mod.MAX_MODULES + (cx - 4)] != 0) {
                 const off: usize = roff + x * 3;
                 out[off] = 0;
                 out[off + 1] = 0;

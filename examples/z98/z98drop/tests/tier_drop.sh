@@ -8,8 +8,8 @@
 #   - source/objdump checks: --qr uses resident.open/run + pollQrWindow, the
 #     headless path keeps openTest, LAN selection uses std_net.lanAddress, and
 #     the 16 KiB body locals are GPA-backed;
-#   - Wine --qr: a 53-byte token URL opens the window; a 54-byte long-host /
-#     5-digit-port URL logs the reason and writes z98drop-qr.bmp.
+#   - Wine --qr: a 53-byte token URL opens the window; a 54-byte long-host
+#     URL now fits version 4 and also opens the window;
 #
 # Real Win98 networking, throughput, QR scan, and hardware file integrity
 # remain PENDING; Wine is evidence only, never a hardware PASS.
@@ -601,7 +601,7 @@ else
     fail_case "drop.zig still declares a 16 KiB body stack local"
 fi
 
-# --- QR host runtime: 53-byte window, 54-byte BMP fallback -----------------
+# --- QR host runtime: 53-byte and 54-byte windows ---------------------------
 echo "== QR host runtime =="
 stop_app
 read_u8() {
@@ -715,24 +715,22 @@ else
 fi
 stop_app
 
-# 54 bytes = 34 + 15-char host + 5-digit port; falls back to the local BMP.
+# 54 bytes = 34 + 15-char host + 5-digit port; version 4 (78-byte capacity).
 Q54DIR="$OUT/qr54"
 start_qr "$Q54DIR" 192.168.100.100 54322
-if wait_for_line "$Q54DIR/drop.log" "z98drop: qr url too long"; then
+if wait_for_line "$Q54DIR/drop.log" "z98drop: qr window"; then
     Q54TOKEN="$(sed -n 's/^token=//p' "$Q54DIR/drop.state" | head -1)"
     Q54LINE="$(grep -F 'z98drop: qr url http://' "$Q54DIR/drop.log" | tail -1)"
     Q54URL="${Q54LINE#z98drop: qr url }"
-    Q54BMP="$Q54DIR/z98drop-qr.bmp"
-    if [ "${#Q54URL}" -eq 54 ] && wait_for_file "$Q54BMP" \
-        && [ "$(read_u8 "$Q54BMP" 0)" = "66" ] \
-        && [ "$(read_u8 "$Q54BMP" 1)" = "77" ] \
-        && ! grep -Fq 'z98drop: qr window' "$Q54DIR/drop.log"; then
-        pass_case "54-byte QR URL logs reason and writes z98drop-qr.bmp"
+    if [ "$Q54URL" = "http://192.168.100.100:54322/?t=$Q54TOKEN" ] \
+        && [ "${#Q54URL}" -eq 54 ] \
+        && ! grep -Fq 'z98drop: qr url too long' "$Q54DIR/drop.log"; then
+        pass_case "54-byte QR URL contains the token and opens the window"
     else
-        fail_case "54-byte QR BMP fallback failed (len=${#Q54URL})"
+        fail_case "54-byte QR URL mismatch (len=${#Q54URL}, url='$Q54URL')"
     fi
 else
-    fail_case "54-byte QR URL did not log the BMP fallback reason"
+    fail_case "54-byte QR URL did not open a window (see $Q54DIR/drop.log)"
 fi
 stop_app
 

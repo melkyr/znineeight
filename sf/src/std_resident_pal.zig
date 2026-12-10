@@ -365,14 +365,14 @@ fn qrDraw(handle: *void, code: *const qr_mod.QrCode, caption: []const u8,
         const si: i32 = @intCast(i32, scale);
         px.gfxPxFill(g, 0, 0, dimi, hi, QR_WHITE);
 
-        var mods: [29][29]u8 = code.modules;
+        const mods: [*]const u8 = @ptrCast([*]const u8, &code.modules);
         const n: usize = @intCast(usize, code.size);
         const s: usize = @intCast(usize, scale);
         var my: usize = 0;
         while (my < n) : (my += 1) {
             var mx: usize = 0;
             while (mx < n) : (mx += 1) {
-                if (mods[my][mx] != 0) {
+                if (mods[my * qr_mod.MAX_MODULES + mx] != 0) {
                     const x: i32 = @intCast(i32, (mx + 4) * s);
                     const y: i32 = @intCast(i32, (my + 4) * s);
                     px.gfxPxFill(g, x, y, si, si, QR_BLACK);

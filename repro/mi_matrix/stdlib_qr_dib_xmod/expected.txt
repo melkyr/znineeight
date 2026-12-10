@@ -5,6 +5,8 @@ dib 6 dim 198 stride 596 bytes 118008
 dib 13 dim 481 stride 1444 bytes 694564
 bound dim 481
 bound bytes 694564
+qr-dib large size 41
+dib 10 dim 490 stride 1472 bytes 721280
 reject overflow 0
 reject small 0
 dib max 1048576

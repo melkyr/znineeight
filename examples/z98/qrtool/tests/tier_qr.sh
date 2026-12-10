@@ -4,11 +4,12 @@
 # Headless only (no std_gfx): builds qrtool and tests/qr_core_test with a
 # seed-built zig1, then checks:
 #   - --capacity exact max payload + version table, and bad-arg rc2;
-#   - qr_core_test no-arg core: 17/18, 32/33, 53/54 version/TooLong boundaries,
-#     HELLO against the independent qrencode matrix golden, renderMono(4);
+#   - qr_core_test no-arg core: 17/18, 32/33, 53/54, 78/79, 106/107,
+#     134/135 version/TooLong boundaries, HELLO against the independent
+#     qrencode matrix golden, renderMono(4);
 #   - qrtool HELLO -> BMP: exact header/palette, bottom-up row order, 4x4 px
 #     module blocks, quiet zone, and the full HELLO matrix parsed from the file;
-#   - qrtool 53-byte payload -> version-3 BMP; 54 bytes -> nonzero rc and no
+#   - qrtool 134-byte payload -> version-6 BMP; 135 bytes -> nonzero rc and no
 #     output file (TooLong is detected before the file is opened);
 #   - a native --show invocation reports Windows-only without opening a window.
 #
@@ -128,11 +129,14 @@ fi
 # --- 1. --capacity exact table ---------------------------------------------
 echo "== capacity table =="
 cat > "$OUT/cases/capacity.want" <<'EOF'
-max_payload=53
+max_payload=134
 mode=byte ecc=L
 version=1 size=21 data_codewords=19 ecc_codewords=7 capacity=17
 version=2 size=25 data_codewords=34 ecc_codewords=10 capacity=32
 version=3 size=29 data_codewords=55 ecc_codewords=15 capacity=53
+version=4 size=33 data_codewords=80 ecc_codewords=20 capacity=78
+version=5 size=37 data_codewords=108 ecc_codewords=26 capacity=106
+version=6 size=41 data_codewords=136 ecc_codewords=36 capacity=134
 EOF
 ( cd "$OUT/cases" && "$PROG" --capacity ) >"$OUT/cases/capacity.out" 2>&1
 RC=$?
@@ -155,7 +159,7 @@ echo "== core boundaries + golden matrix =="
 "$TEST" >"$OUT/cases/core.out" 2>&1
 RC=$?
 if [ "$RC" -eq 0 ] && \
-   grep -q '^qr core ok versions 1/2/3 boundaries 17/18 32/33 53/54$' "$OUT/cases/core.out" && \
+   grep -q '^qr core ok versions 1/2/3/4/5/6 boundaries 17/18 32/33 53/54 78/79 106/107 134/135$' "$OUT/cases/core.out" && \
    grep -q '^hello matrix 21x21 mask 0 ok cells 29 mono 116$' "$OUT/cases/core.out"; then
     pass_case "qr_core_test: version boundaries, HELLO golden, renderMono(4)"
 else
@@ -186,39 +190,39 @@ else
     sed 's/^/       /' "$D/parse.out" | head -20
 fi
 
-# --- 4. 53-byte accept / 54-byte reject with no file ----------------------
-echo "== 53/54 boundary =="
-LEN53=$(printf '%53s' '' | tr ' ' 'X')
-LEN54=$(printf '%54s' '' | tr ' ' 'X')
-D="$OUT/cases/len53"
+# --- 4. 134-byte accept / 135-byte reject with no file --------------------
+echo "== 134/135 boundary =="
+LEN134=$(printf '%134s' '' | tr ' ' 'X')
+LEN135=$(printf '%135s' '' | tr ' ' 'X')
+D="$OUT/cases/len134"
 mkdir -p "$D"
-( cd "$D" && "$PROG" "$LEN53" out53.bmp ) >"$D/run.out" 2>&1
+( cd "$D" && "$PROG" "$LEN134" out134.bmp ) >"$D/run.out" 2>&1
 RC=$?
-if [ "$RC" -eq 0 ] && [ -s "$D/out53.bmp" ] \
-    && expect_qr_msg "$D/run.out" out53.bmp "$D/out53.bmp"; then
-    pass_case "53-byte payload encodes and writes a BMP"
+if [ "$RC" -eq 0 ] && [ -s "$D/out134.bmp" ] \
+    && expect_qr_msg "$D/run.out" out134.bmp "$D/out134.bmp"; then
+    pass_case "134-byte payload encodes and writes a BMP"
 else
-    fail_case "53-byte payload (rc=$RC)"
+    fail_case "134-byte payload (rc=$RC)"
     sed 's/^/       /' "$D/run.out" | head -20
 fi
-"$TEST" "$D/out53.bmp" >"$D/parse.out" 2>&1
+"$TEST" "$D/out134.bmp" >"$D/parse.out" 2>&1
 RC=$?
 if [ "$RC" -eq 0 ] && \
-   grep -q '^bmp ok width=148 height=148 bpp=1 stride=20 matrix generic ok$' "$D/parse.out"; then
-    pass_case "53-byte BMP is version 3: 148x148, 4 px/module, quiet zone"
+   grep -q '^bmp ok width=196 height=196 bpp=1 stride=28 matrix generic ok$' "$D/parse.out"; then
+    pass_case "134-byte BMP is version 6: 196x196, 4 px/module, quiet zone"
 else
-    fail_case "53-byte BMP parse (rc=$RC)"
+    fail_case "134-byte BMP parse (rc=$RC)"
     sed 's/^/       /' "$D/parse.out" | head -20
 fi
 
-D="$OUT/cases/len54"
+D="$OUT/cases/len135"
 mkdir -p "$D"
-( cd "$D" && "$PROG" "$LEN54" out54.bmp ) >"$D/run.out" 2>&1
+( cd "$D" && "$PROG" "$LEN135" out135.bmp ) >"$D/run.out" 2>&1
 RC=$?
-if [ "$RC" -ne 0 ] && grep -q 'payload too long' "$D/run.out" && [ ! -e "$D/out54.bmp" ]; then
-    pass_case "54-byte payload -> nonzero rc, TooLong message, no output file"
+if [ "$RC" -ne 0 ] && grep -q 'payload too long' "$D/run.out" && [ ! -e "$D/out135.bmp" ]; then
+    pass_case "135-byte payload -> nonzero rc, TooLong message, no output file"
 else
-    fail_case "54-byte payload (rc=$RC, file=$([ -e "$D/out54.bmp" ] && echo present || echo absent))"
+    fail_case "135-byte payload (rc=$RC, file=$([ -e "$D/out135.bmp" ] && echo present || echo absent))"
     sed 's/^/       /' "$D/run.out" | head -20
 fi
 

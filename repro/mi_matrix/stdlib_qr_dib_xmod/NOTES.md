@@ -12,9 +12,12 @@ DIB path.
 ## Coverage
 
 - Short URL `https://z98.example/abc` is version 2 (`size 25`); long URL is
-  version 3 (`size 29`).
+  version 3 (`size 29`); the clip URL is version 6 (`size 41`).
 - Scales 4, 5, and 6 assert the 24-bit bottom-up DIB dimension, the 4-byte
   aligned row stride, and the exact byte count (`dim`, `stride`, `bytes`).
+- The version-6 clip URL at scale 10 is the largest `QrCode` case: 490
+  pixels, stride 1472, 721,280 bytes (within the 512-pixel cap and 1 MiB
+  budget).
 - Quiet zone: the 4-module border is white on all four sides.
 - Module colors: a sampled dark module is `0x00`, a light module is `0xFF`.
 - Integer-only scaling: every pixel in a dark module is the same black block.

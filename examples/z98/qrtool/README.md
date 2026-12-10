@@ -1,6 +1,6 @@
 # qrtool — QR to BMP export
 
-`qrtool.exe` encodes a byte-mode QR (versions 1-3, ECC L, max 53 bytes) and
+`qrtool.exe` encodes a byte-mode QR (versions 1-6, ECC L, max 134 bytes) and
 exports a 1-bit BMP, reports the capacity table, or opens a Windows-only cell
 grid preview. It is a no-CRT Win9x console tool built from the M1 trusted-base
 stdlib (`std_qr`, `std_bmp`, `std_file`, `std_os`; `std_gfx` only for `--show`).
@@ -20,7 +20,7 @@ qrtool.exe --capacity
   characters per module (`##` dark, spaces light), including the quiet zone.
   Press `q`/`Q`/Esc or close the window to exit.
 - `--capacity`: print the maximum payload and the version table.
-- Payloads above 53 bytes return `TooLong` before the output file is opened, so
+- Payloads above 134 bytes return `TooLong` before the output file is opened, so
   no partial BMP is created. A later header/row/flush failure removes the
   partial file.
 - The output filename is caller-provided and must be 8.3-safe for Win9x.
@@ -31,11 +31,14 @@ Exit codes: 0 success, 1 encode/write/window failure (including `TooLong`),
 ## Capacity table
 
 ```text
-max_payload=53
+max_payload=134
 mode=byte ecc=L
 version=1 size=21 data_codewords=19 ecc_codewords=7 capacity=17
 version=2 size=25 data_codewords=34 ecc_codewords=10 capacity=32
 version=3 size=29 data_codewords=55 ecc_codewords=15 capacity=53
+version=4 size=33 data_codewords=80 ecc_codewords=20 capacity=78
+version=5 size=37 data_codewords=108 ecc_codewords=26 capacity=106
+version=6 size=41 data_codewords=136 ecc_codewords=36 capacity=134
 ```
 
 ## BMP shape
@@ -48,6 +51,9 @@ For a QR version with `size` modules, the renderer grid is `size + 8` cells
 | 1 | 21 | 116 | 16 | 1918 |
 | 2 | 25 | 132 | 20 | 2702 |
 | 3 | 29 | 148 | 20 | 3022 |
+| 4 | 33 | 164 | 24 | 3998 |
+| 5 | 37 | 180 | 24 | 4382 |
+| 6 | 41 | 196 | 28 | 5550 |
 
 The BMP header is the 14-byte `BITMAPFILEHEADER` plus 40-byte
 `BITMAPINFOHEADER`, `biBitCount=1`, `biCompression=0`, `bfOffBits=62`, and the
@@ -64,9 +70,10 @@ ZIG=/tmp/p5m1_std_fix/zig1_5_clean OUT=/tmp/p5m1_qr \
 ```
 
 The tier builds `qrtool` and `tests/qr_core_test.zig`, checks `--capacity`, the
-17/18, 32/33, and 53/54 boundaries, the HELLO renderCells golden, and parses the
-BMP back to the full HELLO matrix (header, palette, bottom-up order, 4x4 module
-blocks, quiet zone). A 54-byte payload must produce no output file.
+17/18, 32/33, 53/54, 78/79, 106/107, and 134/135 boundaries, the HELLO
+renderCells golden, and parses the BMP back to the full HELLO matrix (header,
+palette, bottom-up order, 4x4 module blocks, quiet zone). A 135-byte payload
+must produce no output file.
 
 No-CRT Win9x cross-build and import gate:
 

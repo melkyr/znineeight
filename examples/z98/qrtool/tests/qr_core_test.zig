@@ -3,7 +3,8 @@
 // No std_gfx import: this test stays headless on Linux.
 //
 // No args:
-//   - 17/18, 32/33, 53/54 version and TooLong boundaries;
+//   - 17/18, 32/33, 53/54, 78/79, 106/107, 134/135 version and TooLong
+//     boundaries;
 //   - HELLO renderCells against the independent qrencode 4.1.1 matrix golden
 //     (same literal as repro/mi_matrix/stdlib_qr_encode_xmod);
 //   - renderMono(scale 4) shape and a dark-module pixel.
@@ -72,9 +73,9 @@ fn pixelBit(b: []const u8, off: u32, stride: u32, h: u32, px: u32, py: u32) u8 {
 }
 
 fn coreChecks() void {
-    var data: [54]u8 = undefined;
+    var data: [135]u8 = undefined;
     var i: usize = 0;
-    while (i < 54) : (i += 1) data[i] = 'A';
+    while (i < 135) : (i += 1) data[i] = 'A';
 
     var q: qr.QrCode = undefined;
     qr.encodeBytes(data[0..17], &q) catch @panic("encode 17");
@@ -87,23 +88,35 @@ fn coreChecks() void {
     ck(q.version == 3 and q.size == 29, "33 -> version 3");
     qr.encodeBytes(data[0..53], &q) catch @panic("encode 53");
     ck(q.version == 3 and q.size == 29, "53 -> version 3");
+    qr.encodeBytes(data[0..54], &q) catch @panic("encode 54");
+    ck(q.version == 4 and q.size == 33, "54 -> version 4");
+    qr.encodeBytes(data[0..78], &q) catch @panic("encode 78");
+    ck(q.version == 4 and q.size == 33, "78 -> version 4");
+    qr.encodeBytes(data[0..79], &q) catch @panic("encode 79");
+    ck(q.version == 5 and q.size == 37, "79 -> version 5");
+    qr.encodeBytes(data[0..106], &q) catch @panic("encode 106");
+    ck(q.version == 5 and q.size == 37, "106 -> version 5");
+    qr.encodeBytes(data[0..107], &q) catch @panic("encode 107");
+    ck(q.version == 6 and q.size == 41, "107 -> version 6");
+    qr.encodeBytes(data[0..134], &q) catch @panic("encode 134");
+    ck(q.version == 6 and q.size == 41, "134 -> version 6");
 
     var too = false;
-    qr.encodeBytes(data[0..54], &q) catch |e| {
+    qr.encodeBytes(data[0..135], &q) catch |e| {
         too = e == error.TooLong;
     };
-    ck(too, "54 -> TooLong");
+    ck(too, "135 -> TooLong");
 
     qr.encodeBytes("HELLO", &q) catch @panic("encode HELLO");
     ck(q.version == 1 and q.size == 21 and q.mask == 0, "HELLO golden version/mask");
 
-    var cells: [841]u8 = undefined;
-    qr.renderCells(&q, cells[0..], 29);
+    var cells: [qr.MAX_CELLS]u8 = undefined;
+    qr.renderCells(&q, cells[0..], qr.MAX_MODULES);
     var y: usize = 0;
     while (y < 29) : (y += 1) {
         var x: usize = 0;
         while (x < 29) : (x += 1) {
-            const dark = cells[y * 29 + x] != 0;
+            const dark = cells[y * qr.MAX_MODULES + x] != 0;
             var want = false;
             if (y >= 4 and y < 25 and x >= 4 and x < 25) {
                 want = hello_rows[y - 4][x - 4] == '1';
@@ -119,7 +132,7 @@ fn coreChecks() void {
     const want_first: u8 = if (hello_rows[0][0] == '1') 255 else 0;
     ck(mono[first] == want_first, "renderMono first module");
 
-    std.io.write("qr core ok versions 1/2/3 boundaries 17/18 32/33 53/54\n");
+    std.io.write("qr core ok versions 1/2/3/4/5/6 boundaries 17/18 32/33 53/54 78/79 106/107 134/135\n");
     std.io.write("hello matrix 21x21 mask 0 ok cells 29 mono 116\n");
 }
 
@@ -133,7 +146,7 @@ fn checkBmp(path: []const u8) void {
     const w = le32(bytes[0..], 18);
     const h = le32(bytes[0..], 22);
     ck(w == h, "bmp square");
-    ck(w >= 116 and w <= 148, "bmp width range");
+    ck(w >= 116 and w <= 196, "bmp width range");
     ck(le16(bytes[0..], 26) == 1, "bmp biPlanes");
     ck(le16(bytes[0..], 28) == 1, "bmp biBitCount");
     ck(le32(bytes[0..], 30) == 0, "bmp biCompression");
@@ -146,7 +159,8 @@ fn checkBmp(path: []const u8) void {
     while (pi < 8) : (pi += 1) ck(bytes[54 + pi] == pal[pi], "bmp palette");
 
     const cdim: u32 = w / 4;
-    ck((cdim == 29 or cdim == 33 or cdim == 37) and w % 4 == 0, "bmp cell dimension");
+    ck((cdim == 29 or cdim == 33 or cdim == 37 or cdim == 41 or
+        cdim == 45 or cdim == 49) and w % 4 == 0, "bmp cell dimension");
     var cy: u32 = 0;
     while (cy < cdim) : (cy += 1) {
         var cx: u32 = 0;

@@ -1,0 +1,15 @@
+max 134 41 1681
+golden ia55 version 4 size 33 mask 2 fmt 7daa
+golden bsky86 version 5 size 37 mask 2 fmt 7daa
+golden clip112 version 6 size 41 mask 2 fmt 7daa
+capacity 78 v4
+capacity 79 v5
+capacity 106 v5
+capacity 107 v6
+capacity 134 v6
+reject 135 TooLong
+alignment v4 26
+alignment v5 30
+alignment v6 34
+v6 interleave ok 172
+qr large ok

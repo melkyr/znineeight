@@ -7,11 +7,11 @@
 //
 // The headless BMP path is native and never imports std_gfx: the conditional
 // import below resolves std_gfx only on Windows, so the Linux/native core build
-// (capacity, BMP, 53/54 boundary) stays headless. The Windows --show path is a
-// two-character-per-module cell grid with the 4-module quiet zone.
+// (capacity, BMP, 134/135 boundary) stays headless. The Windows --show path is
+// a two-character-per-module cell grid with the 4-module quiet zone.
 //
-// A payload above 53 bytes returns TooLong before the output file is opened, so
-// no partial BMP is created. If a later header/row/flush write fails, the
+// A payload above 134 bytes returns TooLong before the output file is opened,
+// so no partial BMP is created. If a later header/row/flush write fails, the
 // partial file is removed.
 //
 // Z98 subset only; direct imports (no std barrel except std).
@@ -32,7 +32,7 @@ const EXIT_FAIL: i32 = 1;
 const EXIT_ARGS: i32 = 2;
 
 const QR_SCALE: u8 = 4;
-const QR_MAX_CELLS: usize = 37; // version 3: 29 modules + 8 quiet-zone modules
+const QR_MAX_CELLS: usize = 49; // version 6: 41 modules + 8 quiet-zone modules
 const QR_MAX_DIM: usize = QR_MAX_CELLS * @intCast(usize, QR_SCALE);
 const QR_MAX_MONO: usize = QR_MAX_DIM * QR_MAX_DIM;
 const QR_MAX_STRIDE: usize = 64;
@@ -59,15 +59,18 @@ fn usage() void {
 }
 
 fn tooLong() void {
-    writeStr("qrtool: payload too long (max 53 bytes)\n");
+    writeStr("qrtool: payload too long (max 134 bytes)\n");
 }
 
 fn printCapacity() void {
-    writeStr("max_payload=53\n");
+    writeStr("max_payload=134\n");
     writeStr("mode=byte ecc=L\n");
     writeStr("version=1 size=21 data_codewords=19 ecc_codewords=7 capacity=17\n");
     writeStr("version=2 size=25 data_codewords=34 ecc_codewords=10 capacity=32\n");
     writeStr("version=3 size=29 data_codewords=55 ecc_codewords=15 capacity=53\n");
+    writeStr("version=4 size=33 data_codewords=80 ecc_codewords=20 capacity=78\n");
+    writeStr("version=5 size=37 data_codewords=108 ecc_codewords=26 capacity=106\n");
+    writeStr("version=6 size=41 data_codewords=136 ecc_codewords=36 capacity=134\n");
 }
 
 // Pack the top-down 0/255 mono pixels into bottom-up 1-bit BMP rows. The BMP

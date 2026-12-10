@@ -21,7 +21,7 @@ status text to stdout.
 
 ## Tray menu
 
-- **Show upload URL / QR** — choose the URL host, verify the 53-byte QR limit,
+- **Show upload URL / QR** — choose the URL host, verify the 134-byte QR limit,
   write `qr.bmp`, copy the URL to the clipboard, and shell-open the BMP.
 - **Show drop QR** — open the non-blocking in-process QR window directly with
   the hub's drop token; no second listener and no `z98drop --qr`.
@@ -131,10 +131,10 @@ A relative `state` resolves against the writable directory.
 The host is `[drop] host` only when it is a dotted IPv4 no longer than 15
 characters; otherwise the app uses `std_net.lanAddress` with the persisted
 `lan_ip` override, falling back to `std_net.localIp`. The URL is
-`http://HOST:PORT/?t=TOKEN`. If the result is longer than 53 bytes (the M1 QR
-version-3 payload limit), the app shows an error and does not write a QR.
-`drop.qrUrlFits` is the shared predicate; the tier verifies synthetic 53-byte
-accept and 54-byte reject vectors.
+`http://HOST:PORT/?t=TOKEN`. If the result is longer than 134 bytes (the QR
+version-6 payload limit), the app shows an error and does not write a QR.
+`drop.qrUrlFits` is the shared predicate; the tier verifies synthetic 134-byte
+accept and 135-byte reject vectors.
 
 A valid URL writes `qr.bmp` as a 1-bit BMP through `std_qr`/`std_bmp`, copies
 the URL to the clipboard, and shell-opens the BMP. The **Show drop QR** menu
@@ -166,7 +166,7 @@ remove the tray and quit; `WM_DESTROY` posts quit.
 
 `--self-test` uses `openTest`, so it never calls `Shell_NotifyIconA`. It ticks
 the clock/drop/shot slots 100 times with task work disabled, checks the
-synthetic 53/54 `qrUrlFits` vectors, writes a deterministic `qr.bmp`, and
+synthetic 134/135 `qrUrlFits` vectors, writes a deterministic `qr.bmp`, and
 exits. It does not launch the wall worker, open the tray, start the listener,
 set the clock, touch the clipboard, or shell-open the BMP. Plan Task 13 Step 6
 requires the tier to run self-test and prove the QR write, so the QR step is
