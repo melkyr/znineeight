@@ -65,19 +65,22 @@ runs `check_win9x_imports.sh … 9x`, smoke-tests `clone` + `log` under Wine, an
 repeats the build/import/Wine run for the scripted mocked-transport HTTP case.
 A no-CRT build or run failure is a hard failure; there is no CRT/`nt` fallback.
 
-## Known emit failure (`httpgit.zig`)
+## Emit check (`httpgit.zig`)
 
-Emitting `examples/z98/z9git/httpgit.zig` with the frozen compiler fails before
-C generation on a pre-existing private top-level `MAX_LEN` collision with
-`std_slhdsa` (the emitter resolves the unqualified constant by first match
-across the import graph; same class as **D32/D33/D38** in
-`examples/compiler_defects.md`). This is a pre-existing base defect, not
-introduced by this example or by the P5-M4B seed. It is outside the gated
-tiers: the z9git tier emits/builds/runs `main.zig` (clone/log/checkout), and
-`scripts/check_emit_support.sh` emits the hello/os/time/page fixtures, so the
-failure does not appear in the normal gate. Do not treat `httpgit.zig` as a
-buildable entry until the collision is fixed under a separate compiler or
-source-workaround task.
+Emitting `examples/z98/z9git/httpgit.zig` used to fail before C generation on a
+private top-level `MAX_LEN` collision with `std_slhdsa` (the emitter resolved
+the unqualified constant by first match across the import graph; same class as
+**D32/D33/D38** in `examples/compiler_defects.md`). The z9git constants are now
+named `Z9GIT_MAX_LEN`, so the entry emits cleanly with the frozen compiler. Run
+the focused regression:
+
+```sh
+ZIG=/path/to/zig1_5_clean bash examples/z98/z9git/tests/emit_httpgit.sh
+```
+
+It removes and recreates `$OUT` (default `/tmp/p5m4c_httpgit_emit`), emits with
+`-osw`, asserts at least one `httpgit_*.c` exists, and prints
+`httpgit emit PASS`.
 
 ## Usage
 

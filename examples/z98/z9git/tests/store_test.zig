@@ -17,7 +17,7 @@ const objects = @import("../objects.zig");
 const delta = @import("../delta.zig");
 
 const ARENA_BYTES: usize = 16 * 1024 * 1024;
-const MAX_LEN: usize = 0xFFFFFFFF;
+const Z9GIT_MAX_LEN: usize = 0xFFFFFFFF;
 
 var arena_buf: [ARENA_BYTES]u8 = undefined;
 var arena: arena_mod.Arena = undefined;
@@ -54,7 +54,7 @@ fn bytesEq(a: []const u8, b: []const u8) bool {
 }
 
 fn lenAdd(a: usize, b: usize) !usize {
-    if (a > MAX_LEN or b > MAX_LEN or a > MAX_LEN - b) return error.OutOfMemory;
+    if (a > Z9GIT_MAX_LEN or b > Z9GIT_MAX_LEN or a > Z9GIT_MAX_LEN - b) return error.OutOfMemory;
     return a + b;
 }
 

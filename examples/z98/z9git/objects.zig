@@ -32,7 +32,7 @@ pub const TypedObject = struct {
 
 const CACHE_SLOTS: usize = 16;
 const MAX_DELTA_DEPTH: usize = 64;
-const MAX_LEN: usize = 0xFFFFFFFF;
+const Z9GIT_MAX_LEN: usize = 0xFFFFFFFF;
 const MAX_U64: u64 = 0xFFFFFFFFFFFFFFFF;
 
 const CacheEntry = struct {
@@ -210,7 +210,7 @@ fn cacheAdd(s: *Store, id: ObjectId, pack_i: usize, offset: u64, ty: ObjType, da
 }
 
 fn lenAdd(a: usize, b: usize) !usize {
-    if (a > MAX_LEN or b > MAX_LEN or a > MAX_LEN - b) return error.OutOfMemory;
+    if (a > Z9GIT_MAX_LEN or b > Z9GIT_MAX_LEN or a > Z9GIT_MAX_LEN - b) return error.OutOfMemory;
     return a + b;
 }
 
