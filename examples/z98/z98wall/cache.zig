@@ -12,6 +12,7 @@
 //   api_key=DEMO_KEY
 //   http_contact=                   (required for wikimedia; default empty)
 //   credit=                         (optional calendar line; default empty)
+//   ntfy_topic=                     (optional ingest notification topic)
 //
 // COLLECT\MANIFEST.INI (body; std_state appends a [crc32] guard when it fits):
 //   version=1
@@ -81,6 +82,8 @@ pub const Config = struct {
     http_contact_len: usize,
     credit: [MAX_CREDIT]u8,
     credit_len: usize,
+    ntfy_topic: [MAX_CREDIT]u8,
+    ntfy_topic_len: usize,
 };
 
 pub const Slot = struct {
@@ -138,6 +141,7 @@ pub fn defaultConfig(cfg: *Config) void {
     cfg.api_key_len = copyStr(cfg.api_key[0..], "DEMO_KEY");
     cfg.http_contact_len = 0;
     cfg.credit_len = 0;
+    cfg.ntfy_topic_len = 0;
 }
 
 pub fn folderSlice(cfg: *const Config) []const u8 {
@@ -166,6 +170,10 @@ pub fn httpContactSlice(cfg: *const Config) []const u8 {
 
 pub fn creditSlice(cfg: *const Config) []const u8 {
     return cfg.credit[0..cfg.credit_len];
+}
+
+pub fn ntfyTopicSlice(cfg: *const Config) []const u8 {
+    return cfg.ntfy_topic[0..cfg.ntfy_topic_len];
 }
 
 pub fn setFolder(cfg: *Config, path: []const u8) void {
@@ -225,6 +233,10 @@ fn parseConfigKey(key: []const u8, val: []const u8, cfg: *Config) void {
     }
     if (eq(key, "credit")) {
         cfg.credit_len = copyStr(cfg.credit[0..], val);
+        return;
+    }
+    if (eq(key, "ntfy_topic")) {
+        cfg.ntfy_topic_len = copyStr(cfg.ntfy_topic[0..], val);
         return;
     }
 }

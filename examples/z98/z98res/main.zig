@@ -29,6 +29,7 @@ const sync = @import("std_time_sync.zig");
 const resident = @import("std_resident.zig");
 const drop = @import("../z98drop/drop.zig");
 const shot = @import("../z98shot/main.zig");
+const cache = @import("../z98wall/cache.zig");
 
 const TITLE: []const u8 = "z98res";
 const RUN_VALUE: []const u8 = "z98res";
@@ -68,6 +69,11 @@ const ID_LAN_BASE: u32 = 120;
 const WALL_TIMER_ID: u32 = 3;
 const WALL_TIMER_MS: u32 = 6 * 60 * 60 * 1000;
 const WALL_TIMEOUT_MS: u32 = 120000;
+
+const INGEST_TIMER_ID: u32 = 4;
+const INGEST_TIMER_MS: u32 = 5000;
+const INGEST_WORKER_TIMEOUT_MS: u32 = 120000;
+const INGEST_MAX_BATCH: usize = 16;
 
 const QS_ALLINPUT: u32 = 0x04FF;
 const PM_REMOVE: u32 = 0x0001;
@@ -147,7 +153,17 @@ var g_lan_ip_buf: [LAN_IP_BUF]u8 = undefined;
 var g_lan_ip_len: usize = 0;
 var g_lan_write_buf: [4096]u8 = undefined;
 
-const TASKS = [4]resident.Task{
+var g_ingest_cfg: cache.Config = undefined;
+var g_ingest_coll_buf: [PATH_BUF]u8 = undefined;
+var g_ingest_coll_len: usize = 0;
+var g_ingest_inbox_buf: [PATH_BUF]u8 = undefined;
+var g_ingest_inbox_len: usize = 0;
+var g_ingest_reject_buf: [PATH_BUF]u8 = undefined;
+var g_ingest_reject_len: usize = 0;
+var g_ingest_arena_buf: [ARENA_BUF]u8 = undefined;
+var g_ingest_ready: bool = false;
+
+const TASKS = [5]resident.Task{
     resident.Task{
         .name = "clock",
         .init = clockInit,
@@ -179,6 +195,14 @@ const TASKS = [4]resident.Task{
         .command = wallCommand,
         .message = wallMessage,
         .shutdown = wallShutdown,
+    },
+    resident.Task{
+        .name = "ingest",
+        .init = ingestInit,
+        .tick = ingestTick,
+        .command = ingestCommand,
+        .message = ingestMessage,
+        .shutdown = ingestShutdown,
     },
 };
 
@@ -1260,6 +1284,173 @@ fn wallShutdown(ctx: *resident.Ctx) void {
     _ = ctx;
 }
 
+// --- ingest poll (P5-M4C Task 14) ------------------------------------------
+
+fn loadIngestConfig() void {
+    cache.defaultConfig(&g_ingest_cfg);
+    var tmp: [PATH_BUF]u8 = undefined;
+    if (joinPath(baseSlice(), "wall.ini", tmp[0..])) |ini| {
+        cache.loadConfig(ini, &g_ingest_cfg);
+    }
+    g_ingest_coll_len = 0;
+    storePath(cache.collectionSlice(&g_ingest_cfg), g_ingest_coll_buf[0..],
+        &g_ingest_coll_len);
+    g_ingest_inbox_len = 0;
+    g_ingest_reject_len = 0;
+    if (g_ingest_coll_len == 0) return;
+    if (joinPath(g_ingest_coll_buf[0..g_ingest_coll_len], "INBOX", tmp[0..])) |p| {
+        g_ingest_inbox_len = copyTo(g_ingest_inbox_buf[0..], p);
+    }
+    if (g_ingest_inbox_len == 0) return;
+    if (joinPath(g_ingest_inbox_buf[0..g_ingest_inbox_len], "REJECT", tmp[0..])) |r| {
+        g_ingest_reject_len = copyTo(g_ingest_reject_buf[0..], r);
+    }
+}
+
+fn ensureIngestDirs() bool {
+    if (g_ingest_coll_len == 0 or g_ingest_inbox_len == 0 or g_ingest_reject_len == 0) {
+        return false;
+    }
+    shell.ensureDir(g_ingest_coll_buf[0..g_ingest_coll_len]) catch return false;
+    shell.ensureDir(g_ingest_inbox_buf[0..g_ingest_inbox_len]) catch return false;
+    shell.ensureDir(g_ingest_reject_buf[0..g_ingest_reject_len]) catch return false;
+    return true;
+}
+
+fn isIngestTemp(name: []const u8) bool {
+    if (name.len < 8) return false;
+    if (name[0] != 'P' or name[1] != 'A' or name[2] != 'R' or name[3] != 'T') return false;
+    if (name[name.len - 4] != '.' or name[name.len - 3] != 'T'
+        or name[name.len - 2] != 'M' or name[name.len - 1] != 'P') return false;
+    return true;
+}
+
+fn validIngestName(name: []const u8) bool {
+    if (name.len == 0 or name.len > 96) return false;
+    if (cache.isDotName(name)) return false;
+    var i: usize = 0;
+    while (i < name.len) : (i += 1) {
+        const c = name[i];
+        if (c < 32) return false;
+        if (c == '\\' or c == '/' or c == ':' or c == '*' or c == '?') return false;
+        if (c == '"' or c == '<' or c == '>' or c == '|') return false;
+    }
+    return true;
+}
+
+fn buildIngestArgs(name: []const u8, out: []u8) ?usize {
+    var at: usize = 0;
+    if (!appendStr(out, &at, "--ingest ")) return null;
+    const coll = cache.collectionSlice(&g_ingest_cfg);
+    if (!appendStr(out, &at, coll)) return null;
+    if (coll.len > 0) {
+        const last = coll[coll.len - 1];
+        if (last != '\\' and last != '/') {
+            if (!appendByte(out, &at, '\\')) return null;
+        }
+    }
+    if (!appendStr(out, &at, "INBOX")) return null;
+    if (!appendByte(out, &at, '\\')) return null;
+    if (!appendStr(out, &at, name)) return null;
+    if (at >= out.len) return null;
+    out[at] = 0;
+    return at;
+}
+
+fn ingestOne(name: []const u8) void {
+    if (!g_resident_ready) return;
+    var item: resident.MenuItem = undefined;
+    zeroItem(&item);
+    _ = copyTo(item.exe[0..], "z98wall.exe");
+    item.mode = resident.LaunchMode.spawn_wait;
+    item.timeout_ms = INGEST_WORKER_TIMEOUT_MS;
+    const n = buildIngestArgs(name, item.args[0..]) orelse {
+        logLine("ingest path failed");
+        return;
+    };
+    _ = n;
+    const code = resident.residentLaunch(g_resident_ptr, &item, &g_launch_io) catch |e| {
+        if (e == error.TimedOut) {
+            logLine("ingest timed out");
+        } else if (e == error.AlreadyRunning) {
+            logLine("ingest already running");
+        } else if (e == error.SpawnFailed) {
+            logLine("ingest spawn failed");
+        } else {
+            logLine("ingest path failed");
+        }
+        return;
+    };
+    logU32("ingest exit ", code);
+}
+
+fn ingestPoll() void {
+    if (!g_ingest_ready or !g_resident_ready) return;
+    if (!ensureIngestDirs()) {
+        logLine("ingest dirs failed");
+        return;
+    }
+    var ar = arena_mod.init(g_ingest_arena_buf[0..]);
+    var d = file_mod.openDir(&ar, g_ingest_inbox_buf[0..g_ingest_inbox_len]) catch {
+        arena_mod.reset(&ar);
+        return;
+    };
+    var names: [INGEST_MAX_BATCH][]const u8 = undefined;
+    var count: usize = 0;
+    while (true) {
+        const ent_opt = file_mod.readDir(&ar, &d) catch null;
+        if (ent_opt) |ent| {
+            if (!ent.is_dir and !cache.isDotName(ent.name)
+                and !isIngestTemp(ent.name) and validIngestName(ent.name)
+                and count < INGEST_MAX_BATCH) {
+                names[count] = ent.name;
+                count += 1;
+            }
+        } else {
+            break;
+        }
+    }
+    file_mod.closeDir(&d);
+    var i: usize = 0;
+    while (i < count) : (i += 1) ingestOne(names[i]);
+    arena_mod.reset(&ar);
+}
+
+fn ingestInit(ctx: *resident.Ctx) resident.ResError!void {
+    _ = ctx;
+    if (g_self_test) return;
+    loadIngestConfig();
+    if (!ensureIngestDirs()) {
+        logLine("ingest dirs failed");
+        return;
+    }
+    g_ingest_ready = true;
+    logLine("ingest ready");
+}
+
+fn ingestTick(ctx: *resident.Ctx) void {
+    if (g_self_test) return;
+    ingestPoll();
+    _ = resident.timerSet(ctx.r, INGEST_TIMER_ID, INGEST_TIMER_MS);
+    logU32("ingest timer ", INGEST_TIMER_MS);
+}
+
+fn ingestCommand(ctx: *resident.Ctx, id: u32) void {
+    _ = ctx;
+    _ = id;
+}
+
+fn ingestMessage(ctx: *resident.Ctx, msg: u32, wparam: u32, lparam: i32) void {
+    _ = ctx;
+    _ = msg;
+    _ = wparam;
+    _ = lparam;
+}
+
+fn ingestShutdown(ctx: *resident.Ctx) void {
+    _ = ctx;
+}
+
 fn captureNow() void {
     if (g_shot_delay > 0) time.sleepMs(g_shot_delay);
     var path_buf: [PATH_BUF]u8 = undefined;
@@ -1277,13 +1468,14 @@ fn captureNow() void {
 fn runSelfTest() i32 {
     g_self_test = true;
 
-    var ctxs: [4]resident.Ctx = undefined;
+    var ctxs: [5]resident.Ctx = undefined;
     const r = resident.openTest(TASKS[0..], ctxs[0..]);
     var i: usize = 0;
     while (i < SELF_TEST_TICKS) : (i += 1) {
         resident.dispatchMessage(r, resident.WM_TIMER, 0, 0);
         resident.dispatchMessage(r, resident.WM_TIMER, 1, 0);
         resident.dispatchMessage(r, resident.WM_TIMER, 2, 0);
+        resident.dispatchMessage(r, resident.WM_TIMER, INGEST_TIMER_ID, 0);
     }
     resident.dispatchMessage(r, resident.WM_COMMAND, 0xFFFF, 0);
 
@@ -1345,6 +1537,7 @@ fn runOpened(r: *resident.Resident) void {
 
     _ = resident.timerSet(r, 0, CLOCK_RETRY_MS);
     _ = resident.timerSet(r, 1, DROP_HOUSEKEEP_MS);
+    _ = resident.timerSet(r, INGEST_TIMER_ID, INGEST_TIMER_MS);
     _ = resident.trayTip(r, "z98res: LAN transfer ready");
 
     if (g_autostart) _ = installRunKey();

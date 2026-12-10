@@ -37,9 +37,13 @@ const std_jpeg = @import("std_jpeg.zig");
 const std_gif = @import("std_gif.zig");
 const std_tga = @import("std_tga.zig");
 const std_pnm = @import("std_pnm.zig");
+const crypto = @import("std_crypto.zig");
+const http = @import("std_http.zig");
+const tls_http = @import("../common/tls_http.zig");
 const wall = @import("wall.zig");
 const cache = @import("cache.zig");
 const fetch = @import("fetch.zig");
+const ingest = @import("ingest.zig");
 
 const EXIT_OK: i32 = 0;
 const EXIT_FAIL: i32 = 1;
@@ -51,6 +55,7 @@ const IMAGE_BYTES: usize = 8000000;
 const SCRATCH_JPEG_BYTES: usize = 6000000;
 const COMPOSE_BYTES: usize = 8000000;
 const SCRATCH_FIT_BYTES: usize = 8000000;
+const NTFY_NET_BYTES: usize = 8 * 1024 * 1024;
 
 const WALL_NAME: []const u8 = "wall.bmp";
 const WALL_INI: []const u8 = "wall.ini";
@@ -83,6 +88,19 @@ const MSG_SCALE_HALF: []const u8 = "z98wall: scale=1/2\n";
 const MSG_SCALE_QUARTER: []const u8 = "z98wall: scale=1/4\n";
 const MSG_SCALE_EIGHTH: []const u8 = "z98wall: scale=1/8\n";
 const MSG_PNG_DOWNSCALE: []const u8 = "z98wall: png-downscale=";
+const MSG_INGEST_ACCEPT: []const u8 = "z98wall: ingest accept\n";
+const MSG_INGEST_DUPLICATE: []const u8 =
+    "z98wall: ingest duplicate\n";
+const MSG_INGEST_UNSUPPORTED: []const u8 =
+    "z98wall: ingest reject unsupported\n";
+const MSG_INGEST_OVERSIZED: []const u8 =
+    "z98wall: ingest reject oversized\n";
+const MSG_INGEST_UNREADABLE: []const u8 =
+    "z98wall: ingest reject unreadable\n";
+const MSG_INGEST_MOVE: []const u8 =
+    "z98wall: ingest move failed\n";
+const MSG_INGEST_NTFY_OK: []const u8 = "z98wall: ingest ntfy ok\n";
+const MSG_INGEST_NTFY_FAIL: []const u8 = "z98wall: ingest ntfy failed\n";
 
 const DEC_OK: u8 = 0;
 const DEC_TOO_LARGE: u8 = 1;
@@ -121,6 +139,7 @@ const Options = struct {
     once_path: []const u8,
     folder_path: []const u8,
     resident: bool,
+    ingest_path: []const u8,
 };
 
 fn eq(a: []const u8, b: []const u8) bool {
@@ -132,9 +151,10 @@ fn writeStr(s: []const u8) void {
 }
 
 fn usage() void {
-    writeStr("usage: z98wall [--once [image]] [--folder <dir>] [--resident]\n");
+    writeStr("usage: z98wall [--once [image]] [--folder <dir>] [--ingest <file>] [--resident]\n");
     writeStr("  --once            one configured rotation/fetch tick (worker)\n");
     writeStr("  --once <image>    local image override\n");
+    writeStr("  --ingest <file>   add one inbox photo to COLLECT and set it\n");
     writeStr("  no option         use wall.ini mode (folder/collection/fetch)\n");
     writeStr("  formats: PNG/JPEG/GIF/BMP/TGA/PNM\n");
 }
@@ -149,6 +169,7 @@ fn parseArgs() Options {
         .once_path = "",
         .folder_path = "",
         .resident = false,
+        .ingest_path = "",
     };
     var i: usize = 1;
     while (i < os.argc()) : (i += 1) {
@@ -175,6 +196,13 @@ fn parseArgs() Options {
                 cleanupExit(EXIT_ARGS);
             }
             opt.folder_path = os.argv(i);
+        } else if (eq(a, "--ingest")) {
+            i += 1;
+            if (i >= os.argc() or opt.ingest_path.len != 0 or isOptionArg(os.argv(i))) {
+                usage();
+                cleanupExit(EXIT_ARGS);
+            }
+            opt.ingest_path = os.argv(i);
         } else if (eq(a, "--resident")) {
             opt.resident = true;
         } else {
@@ -602,6 +630,281 @@ fn runCollection(g: *std.gpa.Gpa, dir: []const u8, keep: u32,
     return EXIT_OK;
 }
 
+// --- ingest (P5-M4C Task 14) ------------------------------------------------
+
+fn baseName(path: []const u8) []const u8 {
+    var at: usize = path.len;
+    var i: usize = path.len;
+    while (i > 0) : (i -= 1) {
+        const c = path[i - 1];
+        if (c == '\\' or c == '/') {
+            at = i;
+            break;
+        }
+        at = i - 1;
+    }
+    return path[at..];
+}
+
+fn statSize(path: []const u8) ?usize {
+    var tiny: [1]u8 = undefined;
+    var ar = arena_mod.init(tiny[0..]);
+    var f = file_mod.open(&ar, path, file_mod.Mode.Read) catch return null;
+    const sz = file_mod.size(&f) catch {
+        file_mod.close(&f);
+        return null;
+    };
+    file_mod.close(&f);
+    if (sz < 0) return null;
+    return @intCast(usize, sz);
+}
+
+fn ensureIngestDirs(collection: []const u8) bool {
+    var ibuf: [cache.MAX_PATH]u8 = undefined;
+    var rbuf: [cache.MAX_PATH]u8 = undefined;
+    shell.ensureDir(collection) catch return false;
+    const inbox = cache.join(collection, "INBOX", ibuf[0..]) orelse return false;
+    shell.ensureDir(inbox) catch return false;
+    const reject = cache.join(inbox, "REJECT", rbuf[0..]) orelse return false;
+    shell.ensureDir(reject) catch return false;
+    return true;
+}
+
+// Move a rejected original into COLLECT\INBOX\REJECT so the poller never sees
+// it again, then log the reason. A move failure leaves it in INBOX (the next
+// poll retries); the last wallpaper is untouched either way.
+fn rejectOriginal(collection: []const u8, path: []const u8,
+    reason: []const u8) void {
+    if (!ensureIngestDirs(collection)) {
+        writeStr(reason);
+        return;
+    }
+    const name = baseName(path);
+    var ibuf: [cache.MAX_PATH]u8 = undefined;
+    var rbuf: [cache.MAX_PATH]u8 = undefined;
+    var tbuf: [cache.MAX_PATH]u8 = undefined;
+    const inbox = cache.join(collection, "INBOX", ibuf[0..]) orelse {
+        writeStr(reason);
+        return;
+    };
+    const reject = cache.join(inbox, "REJECT", rbuf[0..]) orelse {
+        writeStr(reason);
+        return;
+    };
+    if (name.len == 0 or cache.join(reject, name, tbuf[0..]) == null) {
+        writeStr(reason);
+        return;
+    }
+    const target = cache.join(reject, name, tbuf[0..]) orelse {
+        writeStr(reason);
+        return;
+    };
+    file_mod.remove(target) catch {};
+    file_mod.rename(path, target) catch {
+        writeStr(MSG_INGEST_MOVE);
+        return;
+    };
+    writeStr(reason);
+}
+
+fn openTlsAdapter(state: *void, url: []const u8) http.HttpError!http.HttpTransport {
+    const f: *tls_http.TransportFactory = @ptrCast(*tls_http.TransportFactory, state);
+    return f.open_fn(f.state, url) catch |e| {
+        if (e == error.OutOfMemory) return error.OutOfMemory;
+        return error.ConnectFailed;
+    };
+}
+
+fn sendIngestNtfy(g: *std.gpa.Gpa, cfg: *cache.Config, fname: []const u8) void {
+    const topic = cache.ntfyTopicSlice(cfg);
+    if (topic.len == 0) return;
+    const net_ptr = std.gpa.gpaAlloc(g, NTFY_NET_BYTES, 8) orelse {
+        writeStr(MSG_INGEST_NTFY_FAIL);
+        return;
+    };
+    var net_arena = arena_mod.init(net_ptr[0..NTFY_NET_BYTES]);
+    var rf: tls_http.RealFactory = undefined;
+    tls_http.realFactoryInit(&rf, &net_arena);
+    var factory = http.TransportFactory{
+        .state = @ptrCast(*void, &rf.factory),
+        .open_fn = openTlsAdapter,
+    };
+    var msg: [160]u8 = undefined;
+    var at: usize = 0;
+    var prefix: []const u8 = "new photo: ";
+    var i: usize = 0;
+    while (i < prefix.len and at < msg.len) : (i += 1) {
+        msg[at] = prefix[i];
+        at += 1;
+    }
+    i = 0;
+    while (i < fname.len and at < msg.len - 1) : (i += 1) {
+        msg[at] = fname[i];
+        at += 1;
+    }
+    msg[at] = '\n';
+    at += 1;
+    ingest.sendNtfy(&factory, topic, msg[0..at], &net_arena) catch {
+        _ = std.gpa.gpaFree(g, net_ptr);
+        writeStr(MSG_INGEST_NTFY_FAIL);
+        return;
+    };
+    _ = std.gpa.gpaFree(g, net_ptr);
+    writeStr(MSG_INGEST_NTFY_OK);
+}
+
+// One worker run for `z98wall --ingest <file>`. The file is validated, checked
+// against the 10,000,000 B source stage (part of the unchanged 24,000,000 B
+// image-pipeline budget), sniffed for the M3 formats, CRC-deduped against
+// COLLECT\MANIFEST.INI, decoded/composed/set through the same runImage path
+// (JPEG EXIF orientation is applied there), then the original is moved into
+// COLLECT as IMGnnn.EXT and the manifest is updated. Unsupported, oversized,
+// duplicate, and unreadable originals move to COLLECT\INBOX\REJECT.
+fn runIngest(g: *std.gpa.Gpa, path: []const u8, cfg: *cache.Config) i32 {
+    const collection = cache.collectionSlice(cfg);
+    if (path.len == 0 or isOptionArg(path) or baseName(path).len == 0) {
+        writeStr(MSG_READ);
+        return EXIT_ARGS;
+    }
+    if (!ensureIngestDirs(collection)) {
+        writeStr(MSG_READ);
+        return EXIT_FAIL;
+    }
+    const sz = statSize(path) orelse {
+        writeStr(MSG_READ);
+        return EXIT_FAIL;
+    };
+    if (sz == 0) {
+        rejectOriginal(collection, path, MSG_INGEST_UNREADABLE);
+        return EXIT_OK;
+    }
+    if (sz > SOURCE_CAP) {
+        rejectOriginal(collection, path, MSG_INGEST_OVERSIZED);
+        return EXIT_OK;
+    }
+
+    const src_ptr = allocStage(g, sz);
+    var src_arena = arena_mod.init(src_ptr[0..sz]);
+    const src = file_mod.readAll(&src_arena, path) catch {
+        _ = std.gpa.gpaFree(g, src_ptr);
+        writeStr(MSG_READ);
+        return EXIT_FAIL;
+    };
+    const fmt = std_image.sniff(src);
+    if (fmt == .unsupported) {
+        _ = std.gpa.gpaFree(g, src_ptr);
+        rejectOriginal(collection, path, MSG_INGEST_UNSUPPORTED);
+        return EXIT_OK;
+    }
+    if (fmt == .unknown) {
+        _ = std.gpa.gpaFree(g, src_ptr);
+        rejectOriginal(collection, path, MSG_INGEST_UNREADABLE);
+        return EXIT_OK;
+    }
+    const crc = crypto.crc32(src);
+    _ = std.gpa.gpaFree(g, src_ptr);
+
+    const m_ptr = allocStage(g, @sizeOf(cache.Manifest));
+    const m: *cache.Manifest = @ptrCast(*cache.Manifest, m_ptr);
+    var mpath_buf: [cache.MAX_PATH]u8 = undefined;
+    const mpath = cache.manifestPath(collection, mpath_buf[0..]) orelse {
+        _ = std.gpa.gpaFree(g, m_ptr);
+        writeStr(MSG_MANIFEST);
+        return EXIT_FAIL;
+    };
+    if (file_mod.exists(mpath)) {
+        if (!cache.loadManifest(collection, cfg.keep, m)) {
+            _ = std.gpa.gpaFree(g, m_ptr);
+            writeStr(MSG_MANIFEST);
+            return EXIT_FAIL;
+        }
+    } else {
+        cache.emptyManifest(cfg.keep, m);
+    }
+    if (ingest.findCrc(m, crc) != null) {
+        _ = std.gpa.gpaFree(g, m_ptr);
+        rejectOriginal(collection, path, MSG_INGEST_DUPLICATE);
+        return EXIT_OK;
+    }
+
+    // Decode/compose/set through the existing 24,000,000 B pipeline. A skip
+    // (unsupported feature, truncation, too large after scaling) is rejected;
+    // a fatal allocation/write/SPI failure exits non-zero for the poller to
+    // isolate.
+    const st = runImage(g, path, false, 0, cache.creditSlice(cfg));
+    if (st != IMG_OK) {
+        _ = std.gpa.gpaFree(g, m_ptr);
+        if (st == IMG_MISSING) {
+            writeStr(MSG_READ);
+            return EXIT_FAIL;
+        }
+        rejectOriginal(collection, path, MSG_INGEST_UNREADABLE);
+        return EXIT_OK;
+    }
+
+    const slot = cache.nextFetchSlot(m) orelse {
+        _ = std.gpa.gpaFree(g, m_ptr);
+        writeStr(MSG_WRITE);
+        return EXIT_FAIL;
+    };
+    var id_buf: [12]u8 = undefined;
+    const id = ingest.ingestId(crc, id_buf[0..]) orelse {
+        _ = std.gpa.gpaFree(g, m_ptr);
+        writeStr(MSG_WRITE);
+        return EXIT_FAIL;
+    };
+    const ext = ingest.extForFormat(fmt);
+    var fn_buf: [24]u8 = undefined;
+    const fn_len = cache.slotFileName(slot, ext, fn_buf[0..]) orelse {
+        _ = std.gpa.gpaFree(g, m_ptr);
+        writeStr(MSG_WRITE);
+        return EXIT_FAIL;
+    };
+    const fname = fn_buf[0..fn_len];
+
+    var old_fn_buf: [cache.MAX_FILE]u8 = undefined;
+    const old_file = cache.slotFile(m, slot);
+    var old_len: usize = old_file.len;
+    if (old_len > old_fn_buf.len) old_len = old_fn_buf.len;
+    var i: usize = 0;
+    while (i < old_len) : (i += 1) old_fn_buf[i] = old_file[i];
+
+    if (cache.addSlotMeta(m, id, fname, crc, "", cache.creditSlice(cfg),
+        0, 0, @intCast(u32, sz), 0) == null) {
+        _ = std.gpa.gpaFree(g, m_ptr);
+        writeStr(MSG_WRITE);
+        return EXIT_FAIL;
+    }
+
+    var target_buf: [cache.MAX_PATH]u8 = undefined;
+    const target = cache.slotPath(collection, fname, target_buf[0..]) orelse {
+        _ = std.gpa.gpaFree(g, m_ptr);
+        writeStr(MSG_WRITE);
+        return EXIT_FAIL;
+    };
+    file_mod.remove(target) catch {};
+    file_mod.rename(path, target) catch {
+        _ = std.gpa.gpaFree(g, m_ptr);
+        writeStr(MSG_INGEST_MOVE);
+        return EXIT_FAIL;
+    };
+    if (!cache.saveManifest(collection, m)) {
+        file_mod.rename(target, path) catch {};
+        _ = std.gpa.gpaFree(g, m_ptr);
+        writeStr(MSG_MANIFEST);
+        return EXIT_FAIL;
+    }
+    if (old_len > 0 and !eq(old_fn_buf[0..old_len], fname)) {
+        var old_buf: [cache.MAX_PATH]u8 = undefined;
+        if (cache.slotPath(collection, old_fn_buf[0..old_len], old_buf[0..])) |old_path| {
+            file_mod.remove(old_path) catch {};
+        }
+    }
+    _ = std.gpa.gpaFree(g, m_ptr);
+    writeStr(MSG_INGEST_ACCEPT);
+    sendIngestNtfy(g, cfg, fname);
+    return EXIT_OK;
+}
 
 fn failList() fetch.FetchList {
     writeStr(MSG_OOM);
@@ -747,6 +1050,10 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     }
 
     initGpa();
+
+    if (opt.ingest_path.len != 0) {
+        cleanupExit(runIngest(&g_wall_gpa, opt.ingest_path, &cfg));
+    }
 
     if (opt.resident) {
         runResident(&cfg);

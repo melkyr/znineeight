@@ -1,7 +1,7 @@
 # z98res — resident tray hub
 
 `z98res.exe` is the P5-M2 resident tray hub. It owns one hidden `std_resident`
-window/menu/tray and four tasks:
+window/menu/tray and five tasks:
 
 | Slot | Task | Timer | Responsibility |
 |:--|:--|:--|:--|
@@ -9,6 +9,7 @@ window/menu/tray and four tasks:
 | 1 | drop | 1 s housekeeping + `WM_SOCKET` | shared `drop.zig` listener/reaper |
 | 2 | shot | on demand | shared `z98shot` capture writer |
 | 3 | wall | 6 h after the first launch | no-arg `z98wall.exe --once` worker |
+| 4 | ingest | 5 s | `ReadDir` poll of `COLLECT\INBOX`, one `z98wall.exe --ingest` worker per file |
 
 The drop engine is `../z98drop/drop.zig`; the capture writer is the public
 `writeShot` entry in `../z98shot/main.zig`. There is no second drop or capture
@@ -41,6 +42,19 @@ The wall/menu/QR/LAN entries are loaded from `[menu.N]` in `resident.ini`
 (see `resident.ini.sample`). The resident loop is a `PeekMessage`/`MsgWait`
 pump that calls `pollQrWindow` before dispatch, so QR Esc/click is never
 consumed by a nested `GetMessage` pump.
+
+## Photo ingest poll
+
+The ingest task reads `wall.ini` (`collection=`, default `COLLECT`), creates
+`COLLECT\INBOX` and `COLLECT\INBOX\REJECT` with `ensureDir`, and arms a 5 s
+`WM_TIMER`. Each tick uses `std_file.openDir`/`readDir` once (never
+`ReadDirectoryChangesW`), skips `.`/`..` and drop `PART*.TMP` files, and spawns
+one no-arg `z98wall.exe --ingest COLLECT\INBOX\NAME` worker per remaining file
+through `residentLaunch` (`spawn_wait`, 120 s bounded wait, singleton) before
+re-arming the timer. Worker exit codes are logged; a nonzero/crashed worker is
+isolated and the resident keeps running. The last wallpaper stays on any
+worker failure. At most 16 files are dispatched per tick; leftovers wait for
+the next 5 s poll.
 
 ## Config: `resident.ini`
 
@@ -180,6 +194,8 @@ ZIG=/tmp/p5m4a_work/zig1_5_clean OUT=/tmp/p5m4a_res \
   sh examples/z98/z98res/tests/tier_res.sh
 ZIG=/tmp/p5m4a_work/zig1_5_clean OUT=/tmp/p5m4a_res_launch \
   sh examples/z98/z98res/tests/tier_res_launch.sh
+ZIG=/tmp/p5m4c_work/zig1_5_clean OUT=/tmp/p5m4c_ingest \
+  sh examples/z98/z98res/tests/tier_ingest.sh
 ```
 
 The tiers cross-build the no-CRT executable with
@@ -190,9 +206,15 @@ run the Win9x import check, run `--self-test` under Wine, validate the
 `z98wall.exe`/`z98drop.exe` helpers: it verifies `[menu.N]` loading, the
 no-arg `--once` spawn/cwd/exit-code log, the timeout termination, the
 singleton refusal, a simulated `WM_TIMER` re-launch, the 6-hour timer arm, and
-the in-process drop QR window (with no second listener).
+the in-process drop QR window (with no second listener). `tier_ingest.sh`
+additionally builds the native ingest helper and both no-CRT executables, runs
+`z98wall --ingest` against PNG/JPEG/GIF/BMP/TGA/PNM fixtures, checks CRC
+dedupe, WebP/oversized rejection, EXIF orientation, accept/move/manifest, the
+24,000,000 B stage constants, and a real z98res 5 s poll with a fake crashing
+worker (crash isolation).
 
-Expected: `TIER_RES PASS` and `TIER_RES_LAUNCH PASS`. Real Win98 tray/menu, QR
-scan, clipboard, shutdown flush, idle CPU, the 6-hour wall timer, the LAN
-picker, and capture remain **PENDING** until the operator records them. Wine is
-evidence only, never a hardware PASS.
+Expected: `TIER_RES PASS`, `TIER_RES_LAUNCH PASS`, and `TIER_INGEST PASS`.
+Real Win98 tray/menu, QR scan, clipboard, shutdown flush, idle CPU, the 6-hour
+wall timer, the wall-clock 5 s ingest poll, real-hardware ntfy delivery, the
+LAN picker, and capture remain **PENDING** until the operator records them.
+Wine is evidence only, never a hardware PASS.

@@ -12,14 +12,24 @@ or `cd /d`:
 ```text
 z98wall.exe --once
 z98wall.exe --once C:\PICS\IMG.JPG
+z98wall.exe --ingest COLLECT\INBOX\PHOTO.JPG
 ```
 
 No-arg `--once` is the worker entry point: it performs one configured
 folder/collection/fetch tick and exits. `--once IMAGE` is a local override.
-`--resident` runs one synchronous self-test tick only. Use 8.3-safe paths
-(`C:\PICS\IMG1.JPG`) on a stock Win98 shell. `wall.bmp` is written in the
-current directory and its absolute path is passed to
+`--ingest FILE` is the P5-M4C photo-ingest worker: it validates/stat's the file,
+rejects WebP and oversized (>10,000,000 B) originals into
+`COLLECT\INBOX\REJECT`, dedupes by CRC-32, decodes/composes/sets the wallpaper
+through the unchanged 24,000,000 B image pipeline (JPEG EXIF orientation
+applied), moves the accepted original into `COLLECT` as `IMGnnn.EXT`, and
+updates `MANIFEST.INI`. `--resident` runs one synchronous self-test tick only.
+Use 8.3-safe paths (`C:\PICS\IMG1.JPG`) on a stock Win98 shell. `wall.bmp` is
+written in the current directory and its absolute path is passed to
 `std_shell.setWallpaper`.
+
+Optional ingest notifications use `wall.ini` `ntfy_topic=` and POST over the
+shared TLS helper to `https://ntfy.sh/<topic>`; the hook is off when unset and
+is never plaintext.
 
 ## Wallpaper policy
 
@@ -90,3 +100,8 @@ Wine/Xvfb behavior is evidence only. The operator gate on real Win98 checks:
    after a successful run.
 5. A read-only output directory reports the BMP-write failure without changing
    the wallpaper.
+6. `z98wall.exe --ingest COLLECT\INBOX\PHOTO.JPG` adds the slot to
+   `COLLECT\MANIFEST.INI`, moves the original to `COLLECT\IMGnnn.JPG`, and sets
+   the wallpaper; a duplicate CRC, WebP, or >10,000,000 B file moves to
+   `COLLECT\INBOX\REJECT`; an EXIF orientation-6 JPEG is rotated correctly; an
+   optional `ntfy_topic=` notification arrives over TLS.

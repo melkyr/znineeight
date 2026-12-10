@@ -12,6 +12,7 @@ a local override; `--resident` is only a synchronous self-test tick.
 ```text
 z98wall.exe --once
 z98wall.exe --once C:\PICS\IMG.JPG
+z98wall.exe --ingest COLLECT\INBOX\PHOTO.JPG
 ```
 
 - `--once` (no image) — worker entry point. Load `wall.ini`, perform one
@@ -19,6 +20,15 @@ z98wall.exe --once C:\PICS\IMG.JPG
   directory if an image is chosen, set the wallpaper, and exit.
 - `--once IMAGE` — local override: open/stat `IMAGE`, decode it, compose, write
   `wall.bmp` in the current directory, set it as the wallpaper, and exit.
+- `--ingest FILE` — one photo-ingest worker run spawned by the z98res 5 s
+  inbox poll. `FILE` is validated, stat'ed against the 10,000,000 B source
+  stage, sniffed as PNG/JPEG/GIF/BMP/TGA/PNM, CRC-deduped against
+  `COLLECT\MANIFEST.INI`, decoded/composed/set through the same 24,000,000 B
+  image pipeline (JPEG EXIF orientation is applied), moved into `COLLECT` as
+  `IMGnnn.EXT`, and added to the manifest. WebP/unsupported, oversized,
+  duplicate, and unreadable originals are moved to `COLLECT\INBOX\REJECT`.
+  A move/manifest failure keeps the last wallpaper and exits non-zero so the
+  resident can isolate the worker.
 - A source larger than 10,000,000 B is skipped without being read; the current
   wallpaper is kept.
 - Decode cap is `max_pixels = 2_000_000`. `TooLarge`, unsupported formats, and
@@ -27,6 +37,21 @@ z98wall.exe --once C:\PICS\IMG.JPG
   non-zero.
 - `wall.ini` can set `credit=` for the optional calendar credit line (default
   empty); a missing file keeps the defaults.
+- `wall.ini` can set `ntfy_topic=` (topic characters `[-_A-Za-z0-9]`, <=64) to
+  send an optional `https://ntfy.sh/<topic>` notification over the shared TLS
+  helper after an accepted ingest. The hook is off when the key is empty and a
+  send failure never undoes the collection add.
+
+## Photo ingest
+
+The z98res poll creates `COLLECT\INBOX` and `COLLECT\INBOX\REJECT` and spawns
+`z98wall.exe --ingest COLLECT\INBOX\NAME` once per file every 5 s. Accepted
+originals move into `COLLECT`; rejected ones move into `COLLECT\INBOX\REJECT`
+with a generic reason. Dedupe is by CRC-32 of the encoded original, so the same
+bytes never occupy two manifest slots. The ingest worker keeps the same
+10,000,000 B source stage, 8,000,000 B decoded image, and 6,000,000 B JPEG
+scratch as `--once` (24,000,000 B image-pipeline budget); it does not impose an
+8 MB cap.
 
 ## Composition policy
 

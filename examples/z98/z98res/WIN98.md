@@ -32,6 +32,10 @@ succeeds, else `%TEMP%`, else `C:\WINDOWS\TEMP`. Expected files:
 - `resident.ini` — `[resident] autostart/state_dir/lan_ip`, `[drop] host/port/
   inbox/outbox/max_file_mb/max_conn`, `[shot] outdir/delay/cursor`, and
   `[menu.N]` wall/drop-QR/LAN entries (copy `resident.ini.sample`).
+- `wall.ini` — `collection=` (default `COLLECT`) selects the photo-ingest
+  collection; the poll creates `COLLECT\INBOX` and `COLLECT\INBOX\REJECT` and
+  spawns `z98wall.exe --ingest` every 5 s. Optional `ntfy_topic=` enables the
+  worker's TLS ntfy hook.
 - `z98time.ini` — M1 `[time]` keys: `floor=1767225600`, `slack=86400`,
   `timeout_ms=1500`, `servers`, `state=z98time.st`, `allow_approximate=false`.
 - `drop.state`, `drop.log`, `resident.log`, `crash.dmp`, `crash.log`, `qr.bmp`.
@@ -88,6 +92,14 @@ Record exact output/screenshots for each entry.
    confirm `z98wall.exe --once` runs with cwd = exe dir and `resident.log`
    records its exit code. Leave the hub running: the worker runs at startup and
    again after the 6-hour timer; the 120 s wait terminates a hung worker.
+5b. **Photo ingest.** With `wall.ini collection=COLLECT`, copy a PNG/JPEG into
+   `COLLECT\INBOX`. Within ~5 s the hub should spawn one
+   `z98wall.exe --ingest COLLECT\INBOX\NAME` worker, the original should move
+   to `COLLECT\IMGnnn.EXT`, `COLLECT\MANIFEST.INI` should gain the slot, and the
+   wallpaper should update. A second copy of the same bytes, WebP, or a
+   >10,000,000 B file must land in `COLLECT\INBOX\REJECT`; `resident.log`
+   records each worker exit code and a crashed/hung worker must not stop the
+   hub or the next poll.
 6. **Choose LAN address.** With several private adapters, select a candidate
    and confirm `lan_ip=` is written under `[resident]`; the next QR URL uses it.
 7. **Upload.** Upload a file from the phone browser. Expected: the file appears
@@ -126,3 +138,5 @@ Record exact output/screenshots for each entry.
 - Run-key persistence across reboot and the menu toggle.
 - 100-tick idle CPU, capture pixel content, and memory budget.
 - 6-hour wall timer, process-per-run worker, and LAN picker persistence.
+- Wall-clock 5 s ingest polling, real phone-drop-to-collection flow, and
+  real-hardware ntfy delivery over TLS.
