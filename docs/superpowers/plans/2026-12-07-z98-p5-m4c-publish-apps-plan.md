@@ -453,12 +453,12 @@
 - Modify: `examples/z98/z98res/main.zig` only for the detached menu entry
 
 **Interfaces:**
-- Consumes: `std_http1` server, `std_resident`, `std_shell.clipboardSetText`, new `clipboardGetText`, `std_qr`.
+- Consumes: `std_http1` server, `std_resident`, `std_shell.clipboardSetText`, new `clipboardGetText`, `std_shell_clip.filterText`, `std_qr`.
 - Produces: standalone `z98clip` server with `GET /clip?t=TOKEN` (textarea) and `POST /clip?t=TOKEN` (set clipboard); Win98→phone page renders current clipboard. Token, LAN bind, 32 KB ANSI cap, default `clip_ttl=300` seconds (max 3600), visible tray-tip indicator, default off unless `clip_enabled=1`; QR of `http://HOST:PORT/clip?t=TOKEN`, with BMP fallback if >134 bytes. z98res launches `z98clip.exe` detached; it does not share z98drop's listener.
 
 - [ ] **Step 1: Write the failing clip tier.** Token required; GET page; POST stores clipboard; GET reads clipboard; ANSI filter; 32 KB cap; no file access; default-off; TTL expires; visible indicator; OpenClipboard busy path; >134 URL BMP fallback.
 - [ ] **Step 2: Run RED.** Run `tier_clip.sh`; expect missing app.
-- [ ] **Step 3: Implement.** Reuse z98drop server patterns; no second message pump; default off unless enabled; enforce TTL; show a tray tip while active; QR of `http://HOST:PORT/clip?t=TOKEN`.
+- [ ] **Step 3: Implement.** Reuse z98drop server patterns; no second message pump; default off unless enabled; enforce TTL; show a tray tip while active; use `std_shell_clip.filterText` for the ANSI/32 KB filter with no local duplicate; QR of `http://HOST:PORT/clip?t=TOKEN`.
 - [ ] **Step 4: Run GREEN.** Run `tier_clip.sh` and `TIER_RES`; Wine evidence only.
 - [ ] **Step 5: Commit.** `git add examples/z98/z98clip examples/z98/z98res`; `git commit -m "example(p5m4c): add clipboard handoff"`.
 
