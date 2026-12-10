@@ -276,6 +276,7 @@ repro/mi_matrix/stdlib_png_decode_xmod
 repro/mi_matrix/stdlib_png_downscale_xmod
 repro/mi_matrix/stdlib_png_encode_xmod
 repro/mi_matrix/stdlib_png_reject_xmod
+repro/mi_matrix/stdlib_pngenc_fixed_xmod
 repro/mi_matrix/stdlib_pnm_decode_xmod
 repro/mi_matrix/stdlib_pool_xmod
 repro/mi_matrix/stdlib_pq_hybrid_xmod
