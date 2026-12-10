@@ -30,6 +30,7 @@
 - Start from committed seed **v170 (M4B)**. If v170 is absent or mismatched, STOP; do not use the latest M4 seed. Task 0 pins the exact fixed point/counts.
 - No compiler feature change. D36 blocks real `-ffast`; use `bash scripts/stdlib/run_crypto_safe.sh "$ZIG" <dirs>` (the default-mode `-fsafe` harness, usable for any fixture dirs) for tests and release unless D36 is separately fixed. `run_fixtures.sh` is not sufficient for safety gates.
 - One full stdlib gate at Task 9; focused fixtures during stdlib tasks.
+- Tasks 0A and 0B are mandatory closures before Task 1: WireGuard `-fsafe` passes and `httpgit.zig` emits; do not carry either as a waiver. Task 0A must refresh `/tmp/p5m4c_work/lib/` after the std change.
 - Standard focused command: `ZIG=/tmp/p5m4c_work/zig1_5_clean; cp sf/src/std*.zig /tmp/p5m4c_work/lib/; bash scripts/stdlib/run_fixtures.sh "$ZIG" <task fixture dirs>`.
 - Reuse existing modules; do not add `std_md5`, `std_file64`, `std_font8x16`, or a second HTTP client.
 - No hidden heap; upload/encode buffers come from `std_gpa` and are freed; no multi-MB BSS, no local array >4 KB.
@@ -48,6 +49,7 @@
 - **Clipboard:** true bidirectional text handoff, ANSI-only 32 KB cap, no second window/pump, OpenClipboard contention handled, TTL/visible indicator.
 - **Photo ingest:** polling, CRC dedupe, reject directory, worker crash isolation, EXIF orientation, all M3 formats/WebP reject, move-original, optional ntfy.
 - **QR capacity:** v4-v6 output encodes; v1-v3 output remains byte-identical; every consumer buffer is updated.
+- **Known-defect closure:** WireGuard `-fsafe` passes and `httpgit.zig` emits, both with committed evidence; neither is excluded or waived.
 
 ---
 
@@ -62,7 +64,7 @@
 - Produces: GO/NO-GO and pinned service/fixture facts.
 
 - [ ] **Step 1: Build the work compiler.** `rm -rf /tmp/p5m4c_work && bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/p5m4c_work`; require the exact M4B v170 fixed point `1a42993a219f5f402bd906503ba814d5` and counts (103 std files / 102 `std_*.zig` / by-path 85) and lib byte-identity to `sf/src`. If v170 is absent or mismatched, STOP.
-- [ ] **Step 2: Run existing app/stdlib baselines.** Run TIER_VIEW, TIER_WALL, TIER_RES, TIER_DROP, TIER_ZIP, HTTP/TLS/JSON/PNG fixtures.
+- [ ] **Step 2: Run existing app/stdlib baselines and record the two known pre-M4C defects.** Run TIER_VIEW, TIER_WALL, TIER_RES, TIER_DROP, TIER_ZIP, HTTP/TLS/JSON/PNG fixtures. Record the baseline failures to close in Task 0A (`stdlib_wg_transport_xmod` under `-fsafe`) and Task 0B (`httpgit.zig` emit).
 - [ ] **Step 3: Audit `std_file` 64-bit behavior.** Read `std_file.seek`, `std_file.size`, `std_file_pal.pal_file_seek64`, the existing `repro/mi_matrix/stdlib_file_seek64_xmod`, and the Win9x path; record the exact high-word behavior. Do not recreate the existing Linux fixture.
 - [ ] **Step 4: Audit HTTP and TLS request construction.** Record `buildPostHead`, `httpPostStreamBodyOver`, `httpGetHeadersOver`, redirect behavior, the missing PUT/header/`100-continue` surface, and z98wall's app-local `RealFactory` TLS/root-CA/time path. Design the shared app helper; do not duplicate it.
 - [ ] **Step 5: Audit clipboard, PNG, and QR limits.** Confirm `std_shell.clipboardSetText` and the absent getter; record `std_pngenc` stored-block output; record `std_qr` fixed `[29][29]`/`CELLS=841` buffers and all consumers; record IA/Bluesky/clip URL lengths and the v4-v6 capacities 78/106/134.
@@ -70,6 +72,46 @@
 - [ ] **Step 7: Pin credential-hygiene evidence.** Record where IA keys, Bluesky app passwords, YouTube tokens, and crash state live; define the `--forget` paths and the CI grep gate. Add a no-Bilibili/no-`X-Upos-Auth` source gate.
 - [ ] **Step 8: Write GO/NO-GO.** If a required API cannot be expressed in Z98, STOP and reopen a compiler plan.
 - [ ] **Step 9: Commit docs only.** `git add docs/superpowers/specs/2026-12-07-z98-p5-m4c-preflight.md`; `git commit -m "docs(p5m4c): preflight publish and pairing apps"`.
+
+---
+
+### Task 0A: Close the WireGuard `-fsafe` trap
+
+**Files:**
+- Modify: `sf/src/std_wireguard.zig`
+- Modify: `repro/mi_matrix/stdlib_wg_transport_xmod/NOTES.md`
+- Modify: `sf/docs/tech_docs/14_p5_tool_suite.md`
+
+**Interfaces:**
+- Consumes: existing `std_wireguard` API; no signature change.
+- Produces: `stdlib_wg_transport_xmod` passes under the default `-fsafe` harness; `stdlib_wireguard_cross_xmod` and fast-mode output stay unchanged.
+
+- [ ] **Step 1: Reproduce the RED.** `ZIG=/tmp/p5m4c_work/zig1_5_clean; bash scripts/stdlib/run_crypto_safe.sh "$ZIG" repro/mi_matrix/stdlib_wg_transport_xmod`; expect `RUN1-RC133`.
+- [ ] **Step 2: Fix the two safe-mode left shifts in `sf/src/std_wireguard.zig`.** In `replayAccept`, mask the high bit before the per-word left shift (`bitmap[w] & 0x7FFFFFFFFFFFFFFF`) so the shift cannot discard a set bit; keep the existing `next = bitmap[w] >> 63` carry. In `rotl32`, mask the low `32 - s` bits before `keep << s`, matching `sf/src/std_bits.zig`. No compiler change and no other behavior change.
+- [ ] **Step 3: Refresh the work compiler lib and run GREEN.** `cp sf/src/std*.zig /tmp/p5m4c_work/lib/`; `run_crypto_safe.sh "$ZIG" repro/mi_matrix/stdlib_wg_transport_xmod` must PASS; `run_fixtures.sh "$ZIG" repro/mi_matrix/stdlib_wg_transport_xmod` must still PASS with `wireguard transport ok`.
+- [ ] **Step 4: Update the record.** Remove the out-of-scope note from `repro/mi_matrix/stdlib_wg_transport_xmod/NOTES.md` and update the known-failure paragraph in `sf/docs/tech_docs/14_p5_tool_suite.md` to state that the trap is fixed and the fixture is included in the M4C safe gate.
+- [ ] **Step 5: Commit.** `git add sf/src/std_wireguard.zig repro/mi_matrix/stdlib_wg_transport_xmod/NOTES.md sf/docs/tech_docs/14_p5_tool_suite.md`; `git commit -m "fix(std): make WireGuard replay safe-mode clean"`.
+
+---
+
+### Task 0B: Fix z9git `httpgit.zig` emit collision
+
+**Files:**
+- Modify: `examples/z98/z9git/objects.zig`
+- Modify: `examples/z98/z9git/tests/store_test.zig`
+- Modify: `examples/z98/z9git/README.md`
+- Create: `examples/z98/z9git/tests/emit_httpgit.sh`
+
+**Interfaces:**
+- Consumes: seed v170 compiler; existing z9git sources.
+- Produces: `examples/z98/z9git/httpgit.zig` emits without the `std_slhdsa.MAX_LEN` collision; no behavior or wire change.
+
+- [ ] **Step 1: Reproduce the RED.** `ZIG=/tmp/p5m4c_work/zig1_5_clean; OUT=/tmp/p5m4c_httpgit_emit; rm -rf "$OUT"; mkdir -p "$OUT"; "$ZIG" -osw -o "$OUT" examples/z98/z9git/httpgit.zig`; expect `std_slhdsa` `MAX_LEN * MAX_N` errors.
+- [ ] **Step 2: Rename the private constant.** In `examples/z98/z9git/objects.zig` and `examples/z98/z9git/tests/store_test.zig`, rename `MAX_LEN` to `Z9GIT_MAX_LEN` and update every use. No behavior change.
+- [ ] **Step 3: Add the focused regression script.** Create `examples/z98/z9git/tests/emit_httpgit.sh` that requires `ZIG`, defaults `OUT=/tmp/p5m4c_httpgit_emit`, removes and recreates `OUT`, runs `timeout 300 "$ZIG" -osw -o "$OUT" examples/z98/z9git/httpgit.zig`, asserts at least one `httpgit_*.c` exists, and prints `httpgit emit PASS`.
+- [ ] **Step 4: Update docs and run GREEN.** In `examples/z98/z9git/README.md`, replace the known-failure section with the fixed status and the script command. Run `ZIG=/tmp/p5m4c_work/zig1_5_clean bash examples/z98/z9git/tests/emit_httpgit.sh`; expect `httpgit emit PASS`.
+- [ ] **Step 5: Commit.** `git add examples/z98/z9git/objects.zig examples/z98/z9git/tests/store_test.zig examples/z98/z9git/README.md examples/z98/z9git/tests/emit_httpgit.sh`; `git commit -m "fix(z9git): rename MAX_LEN emit collision"`.
+
 
 ---
 
@@ -256,7 +298,7 @@
 
 - [ ] **Step 1: Update the binding contract before any gate.** Change `scripts/stdlib/check_win32_bindings.sh` to expect **106 std files / 105 `std_*.zig` / 17 re-exports / by-path 88 = 76 + 11 + 1**. Commit this script change in the seed commit; do not run `verify_stdlib.sh` before it is applied.
 - [ ] **Step 2: Run the full stdlib gate once.** `ZIG=/tmp/p5m4c_work/zig1_5_clean; bash scripts/stdlib/verify_stdlib.sh "$ZIG"`; expect `STDLIB GATE OK`, 0 failures over 434 fixture dirs (M4B 427 + 7 M4C Linux fixtures), including `stdlib_http_put_xmod`, `stdlib_jsonw_xmod`, `stdlib_iso8601_xmod`, `stdlib_pngenc_fixed_xmod`, `stdlib_qr_large_xmod`, `stdlib_upload_xmod`, and `stdlib_clipboard_filter_xmod`. Windows-only fixtures are not in `expected_dirs.txt`.
-- [ ] **Step 3: Run the default `-fsafe` gate.** Run `bash scripts/stdlib/run_crypto_safe.sh "$ZIG" ...` and `bash scripts/stdlib/run_ecc_safe.sh "$ZIG" ...` over the new HTTP/JSON/ISO/PNG/QR/upload/clipboard fixtures and existing crypto/HTTP/TLS fixtures; record no traps/panics.
+- [ ] **Step 3: Run the default `-fsafe` gate.** Run `bash scripts/stdlib/run_crypto_safe.sh "$ZIG"` and `bash scripts/stdlib/run_ecc_safe.sh "$ZIG"` over the M4B crypto/KEM/signature/TLS/X.509 safe sets plus the seven M4C fixtures; the crypto set must now include `repro/mi_matrix/stdlib_wg_transport_xmod` (Task 0A). Record the exact directory list, pass count, and no traps/panics.
 - [ ] **Step 4: Run crosscheck and emit.** Run `bash scripts/stdlib/run_crosscheck.sh "$ZIG"` and `bash scripts/check_emit_support.sh "$ZIG"`; record exact counts. Any mismatch is a STOP.
 - [ ] **Step 5: Rotate seed v171.** Base must be v170; fixed point unchanged; lib byte-identical to `sf/src`; use `bash scripts/seed/archive_seed.sh`; record exact archive/zip/manifest md5s.
 - [ ] **Step 6: Update docs.** Seed facts, three new modules (`std_jsonw`, `std_upload`, `std_shell_clip`), PNG compression, QR v4-v6 capacities/consumers, clipboard, 64-bit audit, credential-hygiene expectations.
@@ -430,7 +472,7 @@
 - [ ] **Step 2: Update the kit generator.** Pin `ZIG=/tmp/p5m4c_work/zig1_5_clean` (v171) explicitly; add z98arch/z98sky/z98up/z98clip source and wrappers; include z98res/z98drop/qrtool; keep source-only output; rebuild MinGW wrappers; `LOG CHECK OK`.
 - [ ] **Step 3: Update import whitelist.** Add only symbols actually imported; keep Win9x gate exact.
 - [ ] **Step 4: Run import gates.** z98view/z98wall/z98res/z98drop/z98arch/z98sky/z98up/z98clip/qrtool; expect PASS.
-- [ ] **Step 5: Run app and helper tiers.** TIER_ARCH, TIER_SKY, TIER_UP, TIER_CLIP, TIER_INGEST, TIER_RES, TIER_DROP, TIER_WALL*, plus `examples/z98/common/tests/tls_http_test.zig`, `cred_test.zig`, and `ingest` helper tests with exact commands recorded.
+- [ ] **Step 5: Run app and helper tiers.** TIER_ARCH, TIER_SKY, TIER_UP, TIER_CLIP, TIER_INGEST, TIER_RES, TIER_DROP, TIER_WALL*, plus `examples/z98/common/tests/tls_http_test.zig`, `cred_test.zig`, `examples/z98/z9git/tests/emit_httpgit.sh`, and `ingest` helper tests with exact commands recorded.
 - [ ] **Step 6: Run the credential and Bilibili gates.** `scripts/check_credential_hygiene.sh` greps only `examples/z98` app sources/logs/crash state (exclude `examples/P5-*.txt`, plans, specs, and case-insensitive false positives like `wBitsPerSample`) for committed-secret patterns, `X-Upos-Auth`, `std_cookies`, `WBI`, `bili_jct`, `SESSDATA`, `qrcode_key`, Bilibili, and upos; expect clean.
 - [ ] **Step 7: Run matrix/corpus.** 30/30 matrix; corpus counts recorded; new dirs classified.
 - [ ] **Step 8: Update docs.** IA/Bluesky/YouTube usage, credential warning, no-Bilibili statement, P11/P15 flow, seed v171, live-operator gate, ingest 24 MB image budget (not 8 MB).
