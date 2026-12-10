@@ -163,7 +163,7 @@
 - Modify: `scripts/stdlib/expected_dirs.txt`
 
 **Interfaces:**
-- Produces: `JsonWriteError = error{ OutputFull, BadState, BadString }` and fixed-buffer `JsonWriter` with `init(out: []u8) JsonWriter`, `objBegin`, `objKey`, `str`, `int`, `bool`, `null`, `raw`, `objEnd`, `arrayBegin`, `arrayEnd`, `finish() JsonWriteError![]u8`; depth cap 32; escaping of `"`, `\`, and control bytes.
+- Produces: `JsonWriteError = error{ OutputFull, BadState, BadString }` and fixed-buffer `JsonWriter` with `init(out: []u8) JsonWriter`, `objBegin`, `objKey`, `str`, `int`, `boolValue` (the Z98-compatible name for `bool`), `nullValue` (the Z98-compatible name for `null`), `raw`, `objEnd`, `arrayBegin`, `arrayEnd`, `finish() JsonWriteError![]u8`; depth cap 32; escaping of `"`, `\`, and control bytes; `BadString` means invalid UTF-8 passed to `str`/`objKey`.
 
 - [ ] **Step 1: Add the fixture dir to `expected_dirs.txt` before RED.**
 - [ ] **Step 2: Write the failing fixture.** Escape quotes/backslashes/control bytes; test depth 32/33, buffer-full, nested object/array, integer/negative values, empty string, and `finish()` byte length.
