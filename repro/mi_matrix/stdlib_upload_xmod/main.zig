@@ -80,6 +80,7 @@ var g_req_count: usize = 0;
 var g_body_bad: u32 = 0;
 var g_head_bad: u32 = 0;
 var g_transport_state: u8 = 0;
+var g_resets: u32 = 0;
 
 fn mockReset() void {
     g_nscripts = 0;
@@ -89,6 +90,7 @@ fn mockReset() void {
     g_req_count = 0;
     g_body_bad = 0;
     g_head_bad = 0;
+    g_resets = 0;
     var i: usize = 0;
     while (i < MAX_SCRIPTS) : (i += 1) {
         g_head_lens[i] = 0;
@@ -206,10 +208,23 @@ fn srcRead(state: *void, dst: []u8) up.UploadError!usize {
     return n;
 }
 
+fn srcReset(state: *void) up.UploadError!void {
+    var s: *Src = @ptrCast(*Src, state);
+    s.pos = 0;
+    g_resets += 1;
+}
+
+fn mockOpen(state: *void, url: []const u8) http.HttpError!http.HttpTransport {
+    _ = state;
+    _ = url;
+    return makeTransport();
+}
+
 fn makeSource(s: *Src, total_lo: u32, total_hi: u32) up.UploadSource {
     return up.UploadSource{
         .ctx = @ptrCast(*void, s),
         .read_fn = srcRead,
+        .reset_fn = srcReset,
         .total_lo = total_lo,
         .total_hi = total_hi,
     };
@@ -552,6 +567,79 @@ fn runLoHi() void {
     ck(up.totalFromHiLo(0, 0) == 0, "zero total");
 }
 
+fn runSinglePutRedirect() void {
+    mockReset();
+    g_sleep_n = 0;
+    const redirect_resp: []const u8 = "HTTP/1.1 307 Temporary Redirect\r\nLocation: https://ia800.us.archive.org/redirected.bin\r\nContent-Length: 0\r\n\r\n";
+    const created_resp: []const u8 = "HTTP/1.1 201 Created\r\nLocation: https://archive.org/details/z98-test\r\nContent-Length: 0\r\n\r\n";
+    mockAdd(redirect_resp, g_data[0..1000]);
+    mockAdd(created_resp, g_data[0..1000]);
+
+    var ar = std.arena.init(g_arena_storage[0..]);
+    var factory = http.TransportFactory{ .state = @ptrCast(*void, &g_transport_state), .open_fn = mockOpen };
+    var policy = http.RedirectPolicy{ .max_hops = 5, .https_only = true, .allow_host_suffix = "archive.org", .forward_sensitive_headers = true };
+    var redirect = up.UploadRedirect{ .factory = &factory, .policy = policy };
+    var s = Src{ .bytes = g_data[0..1000], .pos = 0, .step = 64, .fail_at = NEVER, .fail_kind = 0, .reads = 0 };
+    var src = makeSource(&s, 1000, 0);
+    var st = up.UploadState{ .version = 1, .offset_lo = 0, .offset_hi = 0, .attempts = 0, .next_delay_ms = 0 };
+    var hs = [1]http.Header{.{ .name = "Authorization", .value = "LOW a:b" }};
+    var out = up.UploadResult{ .location = undefined, .location_len = 0 };
+
+    up.uploadPutRedirect(&factory, "PUT", "https://s3.us.archive.org/z98/file.bin", hs[0..], "application/octet-stream", &src, &st, &ar, &out, &redirect) catch @panic("put redirect");
+
+    ck(g_req_count == 2, "redirect two requests");
+    ck(g_body_bad == 0 and g_head_bad == 0, "redirect request bytes");
+    ck(g_resets == 1, "redirect resets source once");
+    ck(out.location_len > 0 and contains(out.location[0..out.location_len], "archive.org/details"), "redirect final location");
+    ck(st.offset_lo == 1000 and st.offset_hi == 0, "redirect state offset");
+    const h0 = headAt(0);
+    const h1 = headAt(1);
+    ck(contains(h0, "PUT /z98/file.bin HTTP/1.1\r\n"), "redirect first request");
+    ck(contains(h1, "PUT /redirected.bin HTTP/1.1\r\n"), "redirect second request");
+    ck(contains(h1, "Host: ia800.us.archive.org\r\n"), "redirect second host");
+    ck(contains(h0, "Authorization: LOW a:b\r\n"), "redirect first auth");
+    ck(contains(h1, "Authorization: LOW a:b\r\n"), "redirect forwards auth");
+    ck(g_sleep_n == 0, "redirect no sleep");
+}
+
+fn runPutRedirectGuards() void {
+    mockReset();
+    g_sleep_n = 0;
+
+    var ar = std.arena.init(g_arena_storage[0..]);
+    var factory = http.TransportFactory{ .state = @ptrCast(*void, &g_transport_state), .open_fn = mockOpen };
+    var policy = http.RedirectPolicy{ .max_hops = 5, .https_only = true, .allow_host_suffix = "archive.org", .forward_sensitive_headers = true };
+    var redirect = up.UploadRedirect{ .factory = &factory, .policy = policy };
+    var hs: [1]http.Header = undefined;
+
+    var s = Src{ .bytes = g_data[0..16], .pos = 0, .step = 16, .fail_at = NEVER, .fail_kind = 0, .reads = 0 };
+    var src = makeSource(&s, 5, 1);
+    var st = up.UploadState{ .version = 1, .offset_lo = 0, .offset_hi = 0, .attempts = 0, .next_delay_ms = 0 };
+    var out = up.UploadResult{ .location = undefined, .location_len = 0 };
+    var saw_too_large = false;
+    up.uploadPutRedirect(&factory, "PUT", "https://s3.us.archive.org/z98/file.bin", hs[0..0], "application/octet-stream", &src, &st, &ar, &out, &redirect) catch |e| {
+        ck(e == error.TooLarge, "put redirect too large");
+        saw_too_large = true;
+    };
+    ck(saw_too_large, "put redirect too large seen");
+    ck(g_req_count == 0, "put redirect too large no request");
+    ck(g_resets == 0, "put redirect too large no reset");
+    ck(s.reads == 0, "put redirect too large no source read");
+
+    var s2 = Src{ .bytes = g_data[0..16], .pos = 0, .step = 16, .fail_at = NEVER, .fail_kind = 0, .reads = 0 };
+    var src2 = makeSource(&s2, 5, 0);
+    var st2 = up.UploadState{ .version = 1, .offset_lo = 1, .offset_hi = 0, .attempts = 0, .next_delay_ms = 0 };
+    var saw_mismatch = false;
+    up.uploadPutRedirect(&factory, "PUT", "https://s3.us.archive.org/z98/file.bin", hs[0..0], "application/octet-stream", &src2, &st2, &ar, &out, &redirect) catch |e| {
+        ck(e == error.ResumeMismatch, "put redirect resume mismatch");
+        saw_mismatch = true;
+    };
+    ck(saw_mismatch, "put redirect resume mismatch seen");
+    ck(g_req_count == 0, "put redirect mismatch no request");
+    ck(g_resets == 0, "put redirect mismatch no reset");
+    ck(s2.reads == 0, "put redirect mismatch no source read");
+}
+
 pub fn main() void {
     fillData();
     up.sleep_fn = recordSleep;
@@ -564,6 +652,8 @@ pub fn main() void {
     runNonRetryableSource();
     runNonRetryableHttp();
     runTooLarge();
+    runSinglePutRedirect();
+    runPutRedirectGuards();
     runStateCrc();
     runRedaction();
     runLoHi();

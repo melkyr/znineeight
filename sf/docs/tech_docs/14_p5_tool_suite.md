@@ -1747,3 +1747,69 @@ Gates (all on `/tmp/p5m4c_work/zig1_5_clean`, lib refreshed from `sf/src`):
 
 Hardware performance and real Win98 acceptance remain **PENDING**; no hardware
 claim is made here.
+
+### 9.21 P5-M4C Task 9C — robust streaming redirects, replayable uploads, and seed v172 (2026-12-10)
+
+The P5-M4C stdlib reopens after v171 for the operator-approved robust redirect
+and replay task, then closes again at seed **v172**. Only the stdlib payload
+changed; the compiler source is unchanged, so the self-emission fixed point
+stays `1a42993a219f5f402bd906503ba814d5` and the `gen/` set is unchanged (48
+`.c` + 49 `.h`, 13,146,829 bytes). The pinned fixture count stays **434** (the
+new redirect/replay cases extend the existing `stdlib_http_put_xmod` and
+`stdlib_upload_xmod`; no fixture directory was added).
+
+| field | value |
+|---|---|
+| seed | `release/seed/zig1-seed.tgz` (v172) |
+| packaging base HEAD | `e7c14037` |
+| archive md5 | `9630f4a6d033a2ac78d49589232fe896` |
+| Win9x zip | `release/seed/zig1_seed_w9.zip` (md5 `79b2bee7783f4ec2fbee931e67f195f2`) |
+| archive binary md5 | `1a42993a219f5f402bd906503ba814d5` (= fixed point) |
+| fixed point | `1a42993a219f5f402bd906503ba814d5` (unchanged) |
+| `lib/manifest.md5` | `1dbf3bbde50acf709a841adf14d4bd7c` (106 std files) |
+| std counts | 106 files / 105 `std_*.zig` / by-path 88 (76+11+1) |
+
+The archive's gcc-only rebuild of its self-emission C reproduces
+`1a42993a219f5f402bd906503ba814d5`, and the extracted `lib/` is byte-identical
+to all 106 `sf/src/std*.zig` files (`cmp`-equal) with `lib/manifest.md5`
+verifying. The archive/zip/manifest md5s above are recorded in
+`release/seed/CHANGELOG.md`.
+
+**`std_http` redirect/replay surface.** `RedirectPolicy`
+(`max_hops`, `https_only`, `allow_host_suffix`, `forward_sensitive_headers`),
+`TransportFactory`, `ReplaySource`, and
+`httpRequestBodyRedirectOver` add body-request redirects: only 307/308 with
+`Location` are followed; 301/302/303, a missing `Location`, an HTTPS
+downgrade, a disallowed host, or exceeding `max_hops` is `BadResponse`.
+Relative `Location` resolves against the current URL and preserves the scheme.
+A 308 with `Range` and no `Location` is returned to the caller as a resume ack;
+a 308 with both `Location` and `Range` is `BadResponse`. `reset_fn` is called
+before every replay (reset failure is `BadResponse`), `Authorization` and
+`Proxy-Authorization` are forwarded only when `forward_sensitive_headers` is
+true, and every factory-opened transport is closed on all paths. An empty
+`allow_host_suffix` requires the exact current host; a non-empty suffix matches
+that host or a `*.` suffix at a dot boundary, case-insensitively.
+
+**`std_upload` single-PUT IA surface.** `UploadSource.reset_fn`,
+`UploadRedirect`, and `uploadPutRedirect` wrap the source in a `ReplaySource`
+and delegate to `httpRequestBodyRedirectOver`; `state offset != 0` is
+`ResumeMismatch`, `total_hi != 0` is `TooLarge` before any read/request, and
+the existing `uploadStream` chunked 308+Range resume is unchanged. The IA
+policy is `max_hops=5`, `https_only=true`, `allow_host_suffix="archive.org"`,
+`forward_sensitive_headers=true`; any other host fails closed.
+
+Gates (all on `/tmp/p5m4c_work/zig1_5_clean`, lib refreshed from `sf/src`):
+
+- **Full stdlib gate (one completed run):** `verify_stdlib.sh` = **434 PASS / 0
+  FAIL over 434 dirs**, crosscheck **10/10**, then `BINDING GATE OK (106 std
+  files; 88 by-path = 76 public/core + 11 PAL + 1 data)`, ending in
+  **`STDLIB GATE OK`**.
+- **Default `-fsafe`:** `run_crypto_safe.sh` **49/49 PASS** and
+  `run_ecc_safe.sh` **49/49 PASS**; all `rc=0`, **0 traps/panics**.
+- **Emit gate:** `check_emit_support.sh` **9/9** support files byte-identical
+  (6 core + 3 conditional preludes).
+- **Focused redirect/replay fixtures:** both extended fixtures PASS with the
+  redirect cases and the existing HTTP/TLS fixtures (27/27) PASS.
+
+Hardware performance and real Win98 acceptance remain **PENDING**; no hardware
+claim is made here.

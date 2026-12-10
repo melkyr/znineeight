@@ -326,10 +326,355 @@ fn runBadMethod() void {
     ck(m.closes == 1, "bad method closes once");
 }
 
+// --- redirect/replay fixture support ---------------------------------------
+
+const HOP_MAX: usize = 8;
+
+const Hop = struct {
+    resp: []const u8,
+    pos: usize,
+    req: [2048]u8,
+    req_len: usize,
+    reads: u32,
+    closes: u32,
+};
+
+var g_hops: [HOP_MAX]Hop = undefined;
+var g_nhops: usize = 0;
+var g_open_i: usize = 0;
+
+fn hopReset() void {
+    g_nhops = 0;
+    g_open_i = 0;
+}
+
+fn hopAdd(resp: []const u8) void {
+    if (g_nhops >= HOP_MAX) @panic("hops");
+    g_hops[g_nhops] = Hop{ .resp = resp, .pos = 0, .req = undefined, .req_len = 0, .reads = 0, .closes = 0 };
+    g_nhops += 1;
+}
+
+fn hopRead(state: *void, buf: []u8) !usize {
+    var h: *Hop = @ptrCast(*Hop, state);
+    h.reads += 1;
+    if (h.pos >= h.resp.len) return 0;
+    if (buf.len == 0) return 0;
+    buf[0] = h.resp[h.pos];
+    h.pos += 1;
+    return 1;
+}
+
+fn hopWrite(state: *void, data: []const u8) !usize {
+    var h: *Hop = @ptrCast(*Hop, state);
+    var i: usize = 0;
+    while (i < data.len and h.req_len < h.req.len) : (i += 1) {
+        h.req[h.req_len] = data[i];
+        h.req_len += 1;
+    }
+    return data.len;
+}
+
+fn hopClose(state: *void) void {
+    var h: *Hop = @ptrCast(*Hop, state);
+    h.closes += 1;
+}
+
+fn hopOpen(state: *void, url: []const u8) http.HttpError!http.HttpTransport {
+    _ = state;
+    _ = url;
+    if (g_open_i >= g_nhops) return error.BadResponse;
+    const h = &g_hops[g_open_i];
+    g_open_i += 1;
+    return http.HttpTransport{
+        .state = @ptrCast(*void, h),
+        .read_fn = hopRead,
+        .write_fn = hopWrite,
+        .close_fn = hopClose,
+    };
+}
+
+const Replay = struct {
+    bytes: []const u8,
+    pos: usize,
+    resets: u32,
+    fail_reset: bool,
+};
+
+fn replayRead(state: *void, dst: []u8) http.HttpError!usize {
+    var r: *Replay = @ptrCast(*Replay, state);
+    const remain = r.bytes.len - r.pos;
+    if (remain == 0) return 0;
+    var n: usize = remain;
+    if (n > dst.len) n = dst.len;
+    var i: usize = 0;
+    while (i < n) : (i += 1) dst[i] = r.bytes[r.pos + i];
+    r.pos += n;
+    return n;
+}
+
+fn replayReset(state: *void) http.HttpError!void {
+    var r: *Replay = @ptrCast(*Replay, state);
+    r.resets += 1;
+    if (r.fail_reset) return error.BadResponse;
+    r.pos = 0;
+}
+
+var g_redirect_replay: Replay = undefined;
+var g_redirect_sink: SinkState = undefined;
+var g_redirect_head: http.Response = undefined;
+
+fn callRedirect(method: []const u8, url: []const u8, headers: []const http.Header, body_bytes: []const u8, policy: http.RedirectPolicy, fail_reset: bool, out_head: *http.Response) http.HttpError!void {
+    var ar = std.arena.init(g_storage[0..]);
+    var factory = http.TransportFactory{ .state = @ptrCast(*void, &g_open_i), .open_fn = hopOpen };
+    g_redirect_replay = Replay{ .bytes = body_bytes, .pos = 0, .resets = 0, .fail_reset = fail_reset };
+    var body = http.ReplaySource{
+        .state = @ptrCast(*void, &g_redirect_replay),
+        .read_fn = replayRead,
+        .reset_fn = replayReset,
+    };
+    g_redirect_sink = SinkState{ .buf = undefined, .len = 0, .calls = 0 };
+    var sink = http.ResponseSink{ .state = @ptrCast(*void, &g_redirect_sink), .write_fn = sinkWrite };
+    try http.httpRequestBodyRedirectOver(&ar, &factory, method, url, headers, body_bytes.len, "application/octet-stream", "", &body, policy, &sink, out_head);
+}
+
+fn policyExact(max_hops: u8, https_only: bool) http.RedirectPolicy {
+    return http.RedirectPolicy{ .max_hops = max_hops, .https_only = https_only, .allow_host_suffix = "", .forward_sensitive_headers = true };
+}
+
+fn policyArchive(max_hops: u8, forward_sensitive: bool) http.RedirectPolicy {
+    return http.RedirectPolicy{ .max_hops = max_hops, .https_only = true, .allow_host_suffix = "archive.org", .forward_sensitive_headers = forward_sensitive };
+}
+
+fn runRedirect307SameHost() void {
+    hopReset();
+    hopAdd("HTTP/1.1 307 Temporary Redirect\r\nLocation: https://example.com/final\r\nContent-Length: 0\r\n\r\n");
+    hopAdd("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+    const body_bytes = "abc";
+    var headers = [1]http.Header{.{ .name = "X-Test", .value = "y" }};
+    var policy = policyExact(5, true);
+    callRedirect("PUT", "https://example.com/start", headers[0..], body_bytes, policy, false, &g_redirect_head) catch @panic("307 same host");
+
+    ck(g_redirect_head.status == 200, "307 final status");
+    ck(g_open_i == 2, "307 two opens");
+    ck(g_hops[0].closes == 1 and g_hops[1].closes == 1, "307 both closed");
+    ck(g_redirect_replay.resets == 1, "307 reset once");
+    const h0 = g_hops[0].req[0..g_hops[0].req_len];
+    const h1 = g_hops[1].req[0..g_hops[1].req_len];
+    ck(contains(h0, "PUT /start HTTP/1.1\r\n"), "307 first line");
+    ck(contains(h1, "PUT /final HTTP/1.1\r\n"), "307 second line");
+    ck(endsWith(h0, "\r\n\r\nabc"), "307 first body");
+    ck(endsWith(h1, "\r\n\r\nabc"), "307 replay body");
+    ck(g_redirect_sink.calls == 0 and g_redirect_sink.len == 0, "307 no redirect body to sink");
+}
+
+fn runRedirectRelative() void {
+    hopReset();
+    hopAdd("HTTP/1.1 307 Temporary Redirect\r\nLocation: next\r\nContent-Length: 0\r\n\r\n");
+    hopAdd("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+    const body_bytes = "xyz";
+    var headers = [1]http.Header{.{ .name = "X-Test", .value = "y" }};
+    var policy = policyExact(5, true);
+    callRedirect("PUT", "https://example.com/dir/start", headers[0..], body_bytes, policy, false, &g_redirect_head) catch @panic("relative redirect");
+
+    ck(g_redirect_head.status == 200, "relative final status");
+    ck(g_open_i == 2, "relative two opens");
+    ck(g_redirect_replay.resets == 1, "relative reset once");
+    const h1 = g_hops[1].req[0..g_hops[1].req_len];
+    ck(contains(h1, "PUT /dir/next HTTP/1.1\r\n"), "relative resolves against base path");
+    ck(contains(h1, "Host: example.com\r\n"), "relative preserves host");
+    ck(endsWith(h1, "\r\n\r\nxyz"), "relative replay body");
+}
+
+fn runRedirectCrossHostAuth() void {
+    hopReset();
+    hopAdd("HTTP/1.1 307 Temporary Redirect\r\nLocation: https://ia800.us.archive.org/item/file\r\nContent-Length: 0\r\n\r\n");
+    hopAdd("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+    const body_bytes = "zzz";
+    var headers = [3]http.Header{
+        .{ .name = "Authorization", .value = "LOW a:b" },
+        .{ .name = "Proxy-Authorization", .value = "BASIC c" },
+        .{ .name = "X-Test", .value = "y" },
+    };
+    var policy = policyArchive(5, true);
+    callRedirect("PUT", "https://s3.us.archive.org/item/file", headers[0..], body_bytes, policy, false, &g_redirect_head) catch @panic("cross-host auth");
+
+    ck(g_redirect_head.status == 200, "cross host final status");
+    ck(g_open_i == 2, "cross host two opens");
+    ck(g_redirect_replay.resets == 1, "cross host reset once");
+    const h0 = g_hops[0].req[0..g_hops[0].req_len];
+    const h1 = g_hops[1].req[0..g_hops[1].req_len];
+    ck(contains(h0, "Authorization: LOW a:b\r\n"), "first auth present");
+    ck(contains(h1, "Host: ia800.us.archive.org\r\n"), "cross host allowed");
+    ck(contains(h1, "Authorization: LOW a:b\r\n"), "auth forwarded");
+    ck(contains(h1, "Proxy-Authorization: BASIC c\r\n"), "proxy auth forwarded");
+    ck(endsWith(h1, "\r\n\r\nzzz"), "cross host replay body");
+}
+
+fn runRedirectDisallowedHost() void {
+    hopReset();
+    hopAdd("HTTP/1.1 307 Temporary Redirect\r\nLocation: https://evil.example.com/file\r\nContent-Length: 0\r\n\r\n");
+    const body_bytes = "abc";
+    var headers = [1]http.Header{.{ .name = "Authorization", .value = "LOW a:b" }};
+    var policy = policyArchive(5, true);
+    var saw = false;
+    callRedirect("PUT", "https://s3.us.archive.org/item/file", headers[0..], body_bytes, policy, false, &g_redirect_head) catch |e| {
+        ck(e == error.BadResponse, "disallowed host error");
+        saw = true;
+    };
+    ck(saw, "disallowed host seen");
+    ck(g_open_i == 1, "disallowed host no replay");
+    ck(g_hops[0].closes == 1, "disallowed host first closed");
+    ck(g_redirect_replay.resets == 0, "disallowed host no reset");
+}
+
+fn runRedirectHttpsDowngrade() void {
+    hopReset();
+    hopAdd("HTTP/1.1 307 Temporary Redirect\r\nLocation: http://example.com/final\r\nContent-Length: 0\r\n\r\n");
+    const body_bytes = "abc";
+    var headers = [1]http.Header{.{ .name = "X-Test", .value = "y" }};
+    var policy = policyExact(5, false);
+    var saw = false;
+    callRedirect("PUT", "https://example.com/start", headers[0..], body_bytes, policy, false, &g_redirect_head) catch |e| {
+        ck(e == error.BadResponse, "https downgrade error");
+        saw = true;
+    };
+    ck(saw, "https downgrade seen");
+    ck(g_open_i == 1, "https downgrade no replay");
+    ck(g_redirect_replay.resets == 0, "https downgrade no reset");
+}
+
+fn runRedirectMissingLocation() void {
+    hopReset();
+    hopAdd("HTTP/1.1 307 Temporary Redirect\r\nContent-Length: 0\r\n\r\n");
+    const body_bytes = "abc";
+    var headers = [1]http.Header{.{ .name = "X-Test", .value = "y" }};
+    var policy = policyExact(5, true);
+    var saw = false;
+    callRedirect("PUT", "https://example.com/start", headers[0..], body_bytes, policy, false, &g_redirect_head) catch |e| {
+        ck(e == error.BadResponse, "missing location error");
+        saw = true;
+    };
+    ck(saw, "missing location seen");
+    ck(g_open_i == 1, "missing location no replay");
+    ck(g_redirect_replay.resets == 0, "missing location no reset");
+}
+
+fn runRedirectMaxHops() void {
+    hopReset();
+    hopAdd("HTTP/1.1 307 Temporary Redirect\r\nLocation: https://example.com/a\r\nContent-Length: 0\r\n\r\n");
+    hopAdd("HTTP/1.1 307 Temporary Redirect\r\nLocation: https://example.com/a\r\nContent-Length: 0\r\n\r\n");
+    hopAdd("HTTP/1.1 307 Temporary Redirect\r\nLocation: https://example.com/a\r\nContent-Length: 0\r\n\r\n");
+    const body_bytes = "abc";
+    var headers = [1]http.Header{.{ .name = "X-Test", .value = "y" }};
+    var policy = policyExact(2, true);
+    var saw = false;
+    callRedirect("PUT", "https://example.com/start", headers[0..], body_bytes, policy, false, &g_redirect_head) catch |e| {
+        ck(e == error.BadResponse, "max hops error");
+        saw = true;
+    };
+    ck(saw, "max hops seen");
+    ck(g_open_i == 3, "max hops three opens");
+    ck(g_hops[0].closes == 1 and g_hops[1].closes == 1 and g_hops[2].closes == 1, "max hops all closed");
+    ck(g_redirect_replay.resets == 2, "max hops resets before each replay");
+}
+
+fn runRedirectResetFailure() void {
+    hopReset();
+    hopAdd("HTTP/1.1 307 Temporary Redirect\r\nLocation: https://example.com/final\r\nContent-Length: 0\r\n\r\n");
+    hopAdd("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+    const body_bytes = "abc";
+    var headers = [1]http.Header{.{ .name = "X-Test", .value = "y" }};
+    var policy = policyExact(5, true);
+    var saw = false;
+    callRedirect("PUT", "https://example.com/start", headers[0..], body_bytes, policy, true, &g_redirect_head) catch |e| {
+        ck(e == error.BadResponse, "reset failure error");
+        saw = true;
+    };
+    ck(saw, "reset failure seen");
+    ck(g_open_i == 1, "reset failure no replay");
+    ck(g_hops[0].closes == 1, "reset failure first closed");
+    ck(g_redirect_replay.resets == 1, "reset failure attempted once");
+}
+
+fn runRedirect308RangeResume() void {
+    hopReset();
+    hopAdd("HTTP/1.1 308 Resume Incomplete\r\nRange: bytes=0-2\r\nContent-Length: 0\r\n\r\n");
+    const body_bytes = "abc";
+    var headers = [1]http.Header{.{ .name = "X-Test", .value = "y" }};
+    var policy = policyExact(5, true);
+    callRedirect("PUT", "https://example.com/start", headers[0..], body_bytes, policy, false, &g_redirect_head) catch @panic("308 range resume");
+
+    ck(g_redirect_head.status == 308, "308 range returned as resume");
+    ck(eqBytes(headerValue(g_redirect_head, "Range"), "bytes=0-2"), "308 range preserved");
+    ck(g_open_i == 1, "308 range no replay");
+    ck(g_hops[0].closes == 1, "308 range closed");
+    ck(g_redirect_replay.resets == 0, "308 range no reset");
+}
+
+fn runRedirect308Location() void {
+    hopReset();
+    hopAdd("HTTP/1.1 308 Permanent Redirect\r\nLocation: https://example.com/final\r\nContent-Length: 0\r\n\r\n");
+    hopAdd("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+    const body_bytes = "abc";
+    var headers = [1]http.Header{.{ .name = "X-Test", .value = "y" }};
+    var policy = policyExact(5, true);
+    callRedirect("PUT", "https://example.com/start", headers[0..], body_bytes, policy, false, &g_redirect_head) catch @panic("308 location");
+
+    ck(g_redirect_head.status == 200, "308 location final status");
+    ck(g_open_i == 2, "308 location two opens");
+    ck(g_redirect_replay.resets == 1, "308 location reset once");
+    const h1 = g_hops[1].req[0..g_hops[1].req_len];
+    ck(contains(h1, "PUT /final HTTP/1.1\r\n"), "308 location replay");
+}
+
+fn runRedirect308Both() void {
+    hopReset();
+    hopAdd("HTTP/1.1 308 Resume Incomplete\r\nLocation: https://example.com/final\r\nRange: bytes=0-2\r\nContent-Length: 0\r\n\r\n");
+    const body_bytes = "abc";
+    var headers = [1]http.Header{.{ .name = "X-Test", .value = "y" }};
+    var policy = policyExact(5, true);
+    var saw = false;
+    callRedirect("PUT", "https://example.com/start", headers[0..], body_bytes, policy, false, &g_redirect_head) catch |e| {
+        ck(e == error.BadResponse, "308 both error");
+        saw = true;
+    };
+    ck(saw, "308 both seen");
+    ck(g_open_i == 1, "308 both no replay");
+    ck(g_redirect_replay.resets == 0, "308 both no reset");
+}
+
+fn runReject302() void {
+    hopReset();
+    hopAdd("HTTP/1.1 302 Found\r\nLocation: https://example.com/final\r\nContent-Length: 0\r\n\r\n");
+    const body_bytes = "abc";
+    var headers = [1]http.Header{.{ .name = "X-Test", .value = "y" }};
+    var policy = policyExact(5, true);
+    var saw = false;
+    callRedirect("PUT", "https://example.com/start", headers[0..], body_bytes, policy, false, &g_redirect_head) catch |e| {
+        ck(e == error.BadResponse, "302 rejected");
+        saw = true;
+    };
+    ck(saw, "302 seen");
+    ck(g_open_i == 1, "302 no replay");
+    ck(g_redirect_replay.resets == 0, "302 no reset");
+}
+
 pub fn main() void {
     runPut308();
     runGenericPutChunked();
     runBadMethod();
+    runRedirect307SameHost();
+    runRedirectRelative();
+    runRedirectCrossHostAuth();
+    runRedirectDisallowedHost();
+    runRedirectHttpsDowngrade();
+    runRedirectMissingLocation();
+    runRedirectMaxHops();
+    runRedirectResetFailure();
+    runRedirect308RangeResume();
+    runRedirect308Location();
+    runRedirect308Both();
+    runReject302();
 
     if (g_fail == 0) {
         std.io.write("http put ok\n");

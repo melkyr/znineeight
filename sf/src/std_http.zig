@@ -1087,6 +1087,228 @@ pub fn httpPutStreamBodyOver(arena: *std.arena.Arena, t: *HttpTransport, url: []
     return httpRequestBodyOver(arena, t, "PUT", url, headers, body_len, content_type, accept, body, sink, out_head);
 }
 
+// --- redirect policy + replayable request body -------------------------------
+//
+// A body request may be redirected by a server (307/308 + Location). The body is
+// replayed from a caller-owned ReplaySource: before each replay the module calls
+// reset_fn so the source returns to its start. Every transport opened through the
+// factory is closed before control returns. 301/302/303, a missing Location, an
+// HTTPS downgrade, a disallowed host, or more than max_hops redirects is
+// BadResponse. A 308 with Range and no Location is a resume ack and is returned
+// to the caller; a 308 with both Location and Range is BadResponse.
+
+pub const RedirectPolicy = struct {
+    max_hops: u8,
+    https_only: bool,
+    allow_host_suffix: []const u8,
+    forward_sensitive_headers: bool,
+};
+
+pub const TransportFactory = struct {
+    state: *void,
+    open_fn: fn (*void, []const u8) HttpError!HttpTransport,
+};
+
+pub const ReplaySource = struct {
+    state: *void,
+    read_fn: fn (*void, []u8) HttpError!usize,
+    reset_fn: fn (*void) HttpError!void,
+};
+
+const BodyAttempt = struct {
+    redirect: bool,
+    status: u16,
+    headers: []Header,
+    location: []const u8,
+    has_range: bool,
+};
+
+fn urlScheme(url: []const u8) []const u8 {
+    const sep = findFrom(url, "://", 0);
+    if (sep >= url.len) return "";
+    return url[0..sep];
+}
+
+fn isHttpsScheme(scheme: []const u8) bool {
+    return eqIgnoreCase(scheme, "https");
+}
+
+fn defaultPortForScheme(scheme: []const u8) u16 {
+    if (isHttpsScheme(scheme)) return 443;
+    return DEFAULT_PORT;
+}
+
+fn headerValueIn(headers: []const Header, name: []const u8) []const u8 {
+    var i: usize = 0;
+    while (i < headers.len) : (i += 1) {
+        if (eqIgnoreCase(headers[i].name, name)) return headers[i].value;
+    }
+    var empty: []const u8 = "";
+    return empty;
+}
+
+fn isSensitiveHeaderName(name: []const u8) bool {
+    if (eqIgnoreCase(name, "authorization")) return true;
+    if (eqIgnoreCase(name, "proxy-authorization")) return true;
+    return false;
+}
+
+fn resolveLocation(arena: *std.arena.Arena, base_url: []const u8, location: []const u8) HttpError![]u8 {
+    if (findFrom(location, "://", 0) < location.len) return copySlice(arena, location);
+    if (hasHeaderInjection(location)) return error.BadResponse;
+
+    const base = try parseTransportUrl(base_url);
+    const sep = findFrom(base_url, "://", 0);
+    if (sep >= base_url.len) return error.BadUrl;
+    const scheme = base_url[0..sep];
+
+    if (location.len >= 2 and location[0] == '/' and location[1] == '/') {
+        var pb = std.buf.init(arena);
+        try std.buf.append(&pb, scheme);
+        try std.buf.appendByte(&pb, ':');
+        try std.buf.append(&pb, location);
+        return std.buf.slice(&pb);
+    }
+
+    const default_port = defaultPortForScheme(scheme);
+    var b = std.buf.init(arena);
+    try std.buf.append(&b, scheme);
+    try std.buf.append(&b, "://");
+    try std.buf.append(&b, base.host);
+    if (base.port != default_port) {
+        try std.buf.appendByte(&b, ':');
+        try appendU16(&b, base.port);
+    }
+
+    if (location.len > 0 and location[0] == '/') {
+        try std.buf.append(&b, location);
+    } else if (location.len > 0 and location[0] == '?') {
+        try std.buf.append(&b, base.path);
+        try std.buf.append(&b, location);
+    } else {
+        var d: usize = base.path.len;
+        while (d > 0) : (d -= 1) {
+            if (base.path[d - 1] == '/') break;
+        }
+        if (d == 0) {
+            try std.buf.appendByte(&b, '/');
+        } else {
+            try std.buf.append(&b, base.path[0..d]);
+        }
+        try std.buf.append(&b, location);
+    }
+    return std.buf.slice(&b);
+}
+
+fn hostMatchesSuffix(host: []const u8, suffix: []const u8) bool {
+    if (suffix.len == 0) return false;
+    if (eqIgnoreCase(host, suffix)) return true;
+    if (host.len > suffix.len + 1) {
+        const off = host.len - suffix.len;
+        if (host[off - 1] == '.') return eqIgnoreCase(host[off..], suffix);
+    }
+    return false;
+}
+
+fn hostAllowed(policy: RedirectPolicy, current_host: []const u8, next_host: []const u8) bool {
+    if (policy.allow_host_suffix.len == 0) return eqIgnoreCase(current_host, next_host);
+    return hostMatchesSuffix(next_host, policy.allow_host_suffix);
+}
+
+fn redirectHeaders(arena: *std.arena.Arena, headers: []const Header, keep_sensitive: bool) HttpError![]const Header {
+    if (keep_sensitive) return headers;
+    var count: usize = 0;
+    var i: usize = 0;
+    while (i < headers.len) : (i += 1) {
+        if (!isSensitiveHeaderName(headers[i].name)) count += 1;
+    }
+    const out = try allocHeaders(arena, count);
+    var n: usize = 0;
+    i = 0;
+    while (i < headers.len) : (i += 1) {
+        if (!isSensitiveHeaderName(headers[i].name)) {
+            out[n] = headers[i];
+            n += 1;
+        }
+    }
+    return out;
+}
+
+fn bodyRedirectAttempt(arena: *std.arena.Arena, t: *HttpTransport, method: []const u8, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8, body: *ReplaySource, sink: *ResponseSink, out_head: *Response) !BodyAttempt {
+    const req = try buildRequestHead(arena, method, url, headers, body_len, content_type, accept);
+    try transportWriteAll(t, std.buf.slice(&req));
+
+    var sent: usize = 0;
+    var chunk: [65536]u8 = undefined;
+    while (sent < body_len) {
+        var want = body_len - sent;
+        if (want > chunk.len) want = chunk.len;
+        const n = try body.read_fn(body.state, chunk[0..want]);
+        if (n == 0) return error.BadResponse;
+        if (n > want) return error.BadResponse;
+        try transportWriteAll(t, chunk[0..n]);
+        sent += n;
+    }
+
+    var c = Conn{ .t = t, .buf = undefined, .pos = 0, .len = 0, .eof = false };
+    const ph = try readResponseHeadOver(arena, &c, true);
+    const loc = headerValueIn(ph.headers, "location");
+    const rng = headerValueIn(ph.headers, "range");
+    const is_resume = ph.status == 308 and rng.len > 0 and loc.len == 0;
+    const candidate = !is_resume and
+        (ph.status == 301 or ph.status == 302 or ph.status == 303 or ph.status == 307 or ph.status == 308);
+    if (candidate) {
+        return BodyAttempt{ .redirect = true, .status = ph.status, .headers = ph.headers, .location = loc, .has_range = rng.len > 0 };
+    }
+    try streamResponseBody(arena, &c, ph, sink, out_head);
+    return BodyAttempt{ .redirect = false, .status = ph.status, .headers = ph.headers, .location = loc, .has_range = rng.len > 0 };
+}
+
+fn bodyRedirectHop(arena: *std.arena.Arena, factory: *TransportFactory, method: []const u8, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8, body: *ReplaySource, sink: *ResponseSink, out_head: *Response) !BodyAttempt {
+    var t = try factory.open_fn(factory.state, url);
+    errdefer t.close_fn(t.state);
+    const attempt = try bodyRedirectAttempt(arena, &t, method, url, headers, body_len, content_type, accept, body, sink, out_head);
+    t.close_fn(t.state);
+    return attempt;
+}
+
+pub fn httpRequestBodyRedirectOver(arena: *std.arena.Arena, factory: *TransportFactory, method: []const u8, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8, body: *ReplaySource, policy: RedirectPolicy, sink: *ResponseSink, out_head: *Response) !void {
+    try validateMethod(method);
+    try validateHeaderList(headers);
+    try validatePostHeaders(content_type, accept);
+
+    var current_url: []const u8 = try copySlice(arena, url);
+    _ = parseTransportUrl(current_url) catch return error.BadUrl;
+    if (policy.https_only and !isHttpsScheme(urlScheme(current_url))) return error.BadResponse;
+
+    var current_headers: []const Header = headers;
+    var hops: u8 = 0;
+    while (true) {
+        const attempt = try bodyRedirectHop(arena, factory, method, current_url, current_headers, body_len, content_type, accept, body, sink, out_head);
+
+        if (!attempt.redirect) return;
+        if (attempt.status == 301 or attempt.status == 302 or attempt.status == 303) return error.BadResponse;
+        if (attempt.status != 307 and attempt.status != 308) return error.BadResponse;
+        if (attempt.location.len == 0) return error.BadResponse;
+        if (attempt.status == 308 and attempt.has_range) return error.BadResponse;
+        if (hops >= policy.max_hops) return error.BadResponse;
+
+        const next_url = try resolveLocation(arena, current_url, attempt.location);
+        const cur_u = parseTransportUrl(current_url) catch return error.BadResponse;
+        const next_u = parseTransportUrl(next_url) catch return error.BadResponse;
+        const cur_scheme = urlScheme(current_url);
+        const next_scheme = urlScheme(next_url);
+        if (isHttpsScheme(cur_scheme) and !isHttpsScheme(next_scheme)) return error.BadResponse;
+        if (policy.https_only and !isHttpsScheme(next_scheme)) return error.BadResponse;
+        if (!hostAllowed(policy, cur_u.host, next_u.host)) return error.BadResponse;
+
+        current_headers = try redirectHeaders(arena, current_headers, policy.forward_sensitive_headers);
+        try body.reset_fn(body.state);
+        current_url = next_url;
+        hops += 1;
+    }
+}
+
 // --- get (network) -----------------------------------------------------------
 
 fn findHeader(resp: Response, name: []const u8) []const u8 {

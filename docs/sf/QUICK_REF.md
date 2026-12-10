@@ -30,23 +30,23 @@ zig0 is retired and the old zig0 cycle (`sf/scripts/build_release.sh`,
 the build path or gate on it. Rebuild from the committed seed with the recipe
 in the next section; that is the only supported path.
 
-### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-10 — seed v171]
+### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-10 — seed v172]
 
 **Seed location + contents:** the committed rotating seeds are
 `release/seed/zig1-seed.tgz` (Linux/gcc canonical fixed point) and
 `release/seed/zig1_seed_w9.zip` (Win9x companion) — both git-tracked;
 provenance + rotation history in `release/seed/CHANGELOG.md`, full recipes +
-current md5s in the archive's `zig1-seed/SEED_README.txt` and the v171 CHANGELOG entry.
+current md5s in the archive's `zig1-seed/SEED_README.txt` and the v172 CHANGELOG entry.
 
-**Current seed: v171** (rotated 2026-12-10 for the P5-M4C publish-apps stdlib
-freeze; packaging base HEAD `e8b6cf95`). Archived binary md5
+**Current seed: v172** (rotated 2026-12-10 for the P5-M4C redirect/replay
+hardening; packaging base HEAD `e7c14037`). Archived binary md5
 (= fixed point) `1a42993a219f5f402bd906503ba814d5`; archive md5
-`ad65cb5c3c0c2d1940d7783a2962346e`; Win9x zip md5
-`f7859fb1bbf568ccb3a2871c2f462c0e`; `gen/` 48 `.c` + 49 `.h` (13,146,829
+`9630f4a6d033a2ac78d49589232fe896`; Win9x zip md5
+`79b2bee7783f4ec2fbee931e67f195f2`; `gen/` 48 `.c` + 49 `.h` (13,146,829
 bytes); `lib/` **106** std `.zig` (`std.zig` + 105 `std_*.zig`; by-path **88** =
 76 public/core + 11 `*_pal` companions + 1 internal `std_rootca_data` data
 module) plus `lib/manifest.md5` (per-file std attribution pin, manifest md5
-`bf627e73307f05562403fa1bb09b7fb7`; includes `std_http1.zig`,
+`1dbf3bbde50acf709a841adf14d4bd7c`; includes `std_http1.zig`,
 `std_multipart.zig`, `std_path83.zig`, `std_shell.zig`, `std_resident.zig`,
 `std_wsa_async.zig`, `std_gdi_capture.zig`, the `std_win32_shell.zig`,
 `std_win32_base.zig`, `std_win32_gdi.zig` internal owners, the nine M3
@@ -55,10 +55,16 @@ module) plus `lib/manifest.md5` (per-file std attribution pin, manifest md5
 `std_shake.zig`, `std_mlkem.zig`, `std_mldsa.zig`, `std_slhdsa.zig`,
 `std_pq_hybrid.zig`, `std_pq_test.zig` modules, and the three new M4C
 `std_jsonw.zig`, `std_upload.zig`, `std_shell_clip.zig` modules).
-A rebuild from the committed v171 archive is two-hop
+A rebuild from the committed v172 archive is two-hop
 **hop1 == hop2 == `1a42993a…`**. The compiler source is **`-fsafe`-clean**.
-v171 is the P5-M4C publish-apps stdlib freeze (the P5-M4B PQ/TLS surface is
-unchanged): `std_jsonw` streaming JSON writer, `std_upload` resumable/chunked
+v172 is the P5-M4C redirect/replay hardening (v171 was the P5-M4C publish-apps
+stdlib freeze; the P5-M4B PQ/TLS surface is unchanged): `std_http` adds
+`RedirectPolicy`, `TransportFactory`, `ReplaySource`, and
+`httpRequestBodyRedirectOver` for bounded 307/308 body-request redirects
+(HTTPS/host policy, sensitive-header forwarding, reset-before-replay), and
+`std_upload` adds `UploadSource.reset_fn`, `UploadRedirect`, and
+`uploadPutRedirect` for the single-PUT IA path. v171 added `std_jsonw`
+streaming JSON writer, `std_upload` resumable/chunked
 upload substrate (`lo`/`hi` 64-bit lengths, `TooLarge` at/above 4 GiB single
 PUT, CRC/rollback resume, redacted headers/URLs), and `std_shell_clip`
 target-neutral clipboard filter (`MAX_CLIP = 32768`). `std_http` adds
@@ -70,7 +76,7 @@ is audited/pinned (Windows fixture only) and the IA/Bluesky/YouTube
 credential-hygiene/`--forget` expectations are defined. The seven new pinned
 P5-M4C fixtures take the full gate to 434 dirs / 0 failures, crosscheck 10/10,
 emit 9/9. Hardware performance is **PENDING** (no hardware claim). The fixed
-point stays `1a42993a…` and the `lib/` payload grows to 106 std files,
+point stays `1a42993a…` and the `lib/` payload remains 106 std files,
 by-path 88.
 v170 (now superseded) was the P5-M4B PQ/TLS constant-collision fix rotation
 (unique `MLKEM_MAX_K`/`MLDSA_MAX_K`/`SLH_MAX_K`/`MLKEM_Q`, ML-DSA
@@ -204,7 +210,7 @@ module set — 48 `.c` + 49 `.h`, including `zig_special_types.h`; the emitted
 runtime/support sources are NOT in `gen/`), top-level `c_exit.c`, `runtime/`
 (the emitted 6: `zig_compat.h`, `zig_runtime.h`, `zig_special_types.h`,
 `zig_runtime.c`, `zig_pal.c`, `zig_nocrt.c` — NO `net_prelude.h`), `lib/` (the
-tracked seed archive **v171 carries the full 106 std `.zig`** = `std.zig` plus
+tracked seed archive **v172 carries the full 106 std `.zig`** = `std.zig` plus
 105 `std_*.zig`; `scripts/seed/build_from_seed.sh` and `archive_seed.sh` install
 the current `sf/src` set into the produced compiler's `lib/` and the archive;
 `archive_seed.sh` packages every current `sf/src/std*.zig` dynamically in
@@ -582,7 +588,7 @@ This is the command that reproduces the 8-pin table below (the retired
 - `mud_server` server stdout: `66c8f0abb926cca7baf9a0d1692ab318` / client bytes: `93147d0f0bbd983a9d844fea8b7a6fa7` (canonical session via `demo/session.sh`, rc 0)
 - `scripts/closeout/verify_upgraded.sh` runs the whole battery and prints `CLOSEOUT OK` (A1-A5, B1-B7) on success.
 
-**8-pin table (current; seed v171 retains the v161 rotation pins, P5-M2 F1).** The v161 rotation moves
+**8-pin table (current; seed v172 retains the v161 rotation pins, P5-M2 F1).** The v161 rotation moves
 all eight pins by the `Z98_CDECL` token added to default-cdecl definitions and
 forward declarations plus the two frozen postfix stdlib injection spellings in
 the seed `lib/`. They first moved at v154 when F6/D22 added the explicit

@@ -35,8 +35,14 @@ pub const UploadError = error{ ReadFailed, BadState, HttpFailed, NonRetryable, R
 pub const UploadSource = struct {
     ctx: *void,
     read_fn: fn (*void, []u8) UploadError!usize,
+    reset_fn: fn (*void) UploadError!void,
     total_lo: u32,
     total_hi: u32,
+};
+
+pub const UploadRedirect = struct {
+    factory: *http.TransportFactory,
+    policy: http.RedirectPolicy,
 };
 
 pub const UploadState = struct {
@@ -252,6 +258,56 @@ fn directRead(state: *void, dst: []u8) http.HttpError!usize {
     }
     d.remain -= n;
     return n;
+}
+
+// Replayable source shim for std_http.ReplaySource. The body is bounded by
+// body_len; reset_fn rewinds the caller source and refills the remain counter
+// before every redirect replay.
+const ReplayShim = struct {
+    source: *UploadSource,
+    body_len: usize,
+    remain: usize,
+    err_kind: u8,
+};
+
+fn replayRead(state: *void, dst: []u8) http.HttpError!usize {
+    var r: *ReplayShim = @ptrCast(*ReplayShim, state);
+    if (r.remain == 0) return 0;
+    var want: usize = dst.len;
+    if (want > r.remain) want = r.remain;
+    if (want == 0) return 0;
+    const n = r.source.read_fn(r.source.ctx, dst[0..want]) catch |e| {
+        if (e == error.NonRetryable) {
+            r.err_kind = 2;
+        } else {
+            r.err_kind = 1;
+        }
+        return error.BadResponse;
+    };
+    if (n == 0) {
+        r.err_kind = 1;
+        return error.BadResponse;
+    }
+    if (n > want) {
+        r.err_kind = 1;
+        return error.BadResponse;
+    }
+    r.remain -= n;
+    return n;
+}
+
+fn replayReset(state: *void) http.HttpError!void {
+    var r: *ReplayShim = @ptrCast(*ReplayShim, state);
+    r.err_kind = 0;
+    r.remain = r.body_len;
+    r.source.reset_fn(r.source.ctx) catch |e| {
+        if (e == error.NonRetryable) {
+            r.err_kind = 2;
+        } else {
+            r.err_kind = 1;
+        }
+        return error.BadResponse;
+    };
 }
 
 // Buffered chunk reader for the chunked path. The chunk bytes were already read
@@ -507,6 +563,60 @@ pub fn redactUrl(url: []const u8, out: []u8) ?[]const u8 {
 }
 
 // --- upload driver -----------------------------------------------------------
+
+// Single-PUT IA path with 307/308 redirect/replay. The caller source is wrapped
+// in a replayable std_http.ReplaySource; state offset must be 0 and the file must
+// fit std_http's 32-bit body length (total_hi == 0), otherwise the request is
+// rejected before any read. Existing uploadStream chunked 308 resume is unchanged.
+pub fn uploadPutRedirect(factory: *http.TransportFactory, method: []const u8, url: []const u8, headers: []const http.Header, content_type: []const u8, source: *UploadSource, state: *UploadState, arena: *arena_mod.Arena, out: *UploadResult, redirect: *UploadRedirect) UploadError!void {
+    out.location_len = 0;
+    if (state.version != STATE_VERSION) return error.BadState;
+    if (source.total_hi != 0) return error.TooLarge;
+    if (stateOffset(state) != 0) return error.ResumeMismatch;
+
+    const total: i64 = totalFromHiLo(source.total_lo, source.total_hi);
+    if (total < 0) return error.ResumeMismatch;
+    const body_len: usize = @intCast(usize, total);
+
+    var shim = ReplayShim{ .source = source, .body_len = body_len, .remain = body_len, .err_kind = 0 };
+    var replay = http.ReplaySource{
+        .state = @ptrCast(*void, &shim),
+        .read_fn = replayRead,
+        .reset_fn = replayReset,
+    };
+
+    var sink_state: u8 = 0;
+    var sink = http.ResponseSink{ .state = @ptrCast(*void, &sink_state), .write_fn = discardWrite };
+    var no_headers: [1]http.Header = undefined;
+    var no_body: [1]u8 = undefined;
+    var head = http.Response{ .status = 0, .headers = no_headers[0..0], .body = no_body[0..0] };
+
+    var call_ok = true;
+    http.httpRequestBodyRedirectOver(arena, factory, method, url, headers, body_len, content_type, "", &replay, redirect.policy, &sink, &head) catch {
+        call_ok = false;
+    };
+    if (!call_ok) {
+        if (shim.err_kind == 2) return error.NonRetryable;
+        if (shim.err_kind == 1) return error.ReadFailed;
+        bumpBackoff(state);
+        return error.HttpFailed;
+    }
+
+    if (isSuccess(head.status)) {
+        const loc = findHeader(head, "Location");
+        if (loc.len > 0) try copyLocation(out, loc);
+        setStateOffset(state, total);
+        state.attempts = 0;
+        state.next_delay_ms = 0;
+        return;
+    }
+    if (head.status == 308) return error.ResumeMismatch;
+    if (isTransient(head.status)) {
+        bumpBackoff(state);
+        return error.HttpFailed;
+    }
+    return error.NonRetryable;
+}
 
 pub fn uploadStream(t: *http.HttpTransport, method: []const u8, url: []const u8, headers: []const http.Header, content_type: []const u8, source: *UploadSource, state: *UploadState, chunk_size: usize, arena: *arena_mod.Arena, out: *UploadResult) UploadError!void {
     out.location_len = 0;
