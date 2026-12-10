@@ -4,7 +4,7 @@
 
 **Goal:** Deliver the M4 publish and local-pairing apps: Internet Archive (`z98arch`), Bluesky (`z98sky`), YouTube (`z98up --youtube`), clipboard handoff (`z98clip`), and photo-ingest automation. Bilibili is removed; phone-as-input is excluded.
 
-**Architecture:** Extend the v170 stdlib with a shared upload substrate (`std_http` streaming PUT + `Expect: 100-continue`, `std_upload`, `std_jsonw`, `std_time` ISO8601, fixed-Huffman `std_pngenc`, `std_qr` v4-v6, `std_shell` clipboard get/set), freeze v171, then reopen stdlib once for robust streaming redirects/replayable upload bodies and freeze seed **v173**, then build the shared app TLS/credential helpers and `z98arch`, `z98sky`, `z98up`, `z98clip`, `z98wall --ingest`, and the z98res routes/menu entries.
+**Architecture:** Extend the v170 stdlib with a shared upload substrate (`std_http` streaming PUT + `Expect: 100-continue`, `std_upload`, `std_jsonw`, `std_time` ISO8601, fixed-Huffman `std_pngenc`, `std_qr` v4-v6, `std_shell` clipboard get/set), freeze v171, reopen stdlib for robust streaming redirects/replayable upload bodies (seed **v173**), build the shared app TLS/credential helpers and publish apps, then close regression edges and freeze seed **v174** before Task 16 kit/docs/final review.
 
 **Tech Stack:** Z98 -> C89, seed-built `zig1_5_clean`, M4B TLS/root-CA/time gate reused through a shared app helper, existing HTTP/JSON/QR/file modules, recorded HTTP fixtures, Win9x PE32 no-CRT, Wine/Xvfb evidence only.
 
@@ -486,7 +486,42 @@
 
 ---
 
-### Task 15: Resident menu, kit, imports, matrix, docs, and final review
+### Task 15: Harden regression edges and rotate seed v174
+
+**Files:**
+- Modify: `sf/src/std_http.zig`
+- Modify: `sf/src/std_upload.zig`
+- Modify: `repro/mi_matrix/stdlib_http_put_xmod/main.zig`, `expected.txt`
+- Modify: `repro/mi_matrix/stdlib_upload_xmod/main.zig`, `expected.txt`
+- Create: `examples/z98/common/tests/tier_common.sh`
+- Modify: `examples/z98/z98wall/tests/fetch_test.zig` to use `examples/z98/common/mock_http.zig`
+- Modify: `examples/z98/qrtool/main.zig`, `examples/z98/qrtool/tests/qr_core_test.zig` or `tier_qr.sh`
+- Modify: `examples/z98/z98up/tests/up_test.zig`
+- Modify: `README.md`, `STD_README.MD`, `docs/sf/QUICK_REF.md`, `release/seed/CHANGELOG.md`
+- Modify: `sf/docs/tech_docs/14_p5_tool_suite.md`, `scripts/seed/archive_seed.sh`, `scripts/seed/build_from_seed.sh`
+- Do not add fixture directories or `expected_dirs.txt` entries; counts stay 434.
+
+**Interfaces:**
+- `std_http.HttpError` gains `RedirectDenied`; `httpRequestBodyRedirectOver` returns it for disallowed host, HTTPS downgrade, over-hop/loop, missing/ambiguous `Location`, or reset failure.
+- `std_upload.uploadPutRedirect` maps `RedirectDenied` to `NonRetryable`; chunked `doRequest` maps `BadUrl`, `BadHeader`, `TooLarge`, and `RedirectDenied` to `NonRetryable`, so policy/encoding failures do not enter the 1/2/4/8/16/32/60 s retry ladder.
+- `std_upload` chunk header array uses a fixed `[16]Header` local copy (reject `headers.len + 1 > 16` as `NonRetryable`); remove the unaligned byte-arena `@ptrCast([*]Header, ...)`.
+- URL resolution normalizes absolute, protocol-relative (`//host/path`), relative, query-only, trailing-slash, duplicate-slash, and dot-segment `Location` values; host/scheme policy applies to every form.
+- `qrtool --show` never underflows: if `cdim * 2 > SHOW_COLS` or `cdim > SHOW_ROWS`, print a clear `QR too large for preview; use --bmp` and do not index off-screen.
+- Task 1 fixture adds CR/LF/NUL header rejection and short/over body-length rejection. Task 12 fixture adds identity-mismatch discard, 404 session-lost, and >2 KB Location rejection.
+- `tier_common.sh` runs `tls_http_test` and `cred_test`; z98wall fetch test consumes `common/mock_http.zig` (no inline duplicate).
+
+- [ ] **Step 1: Write/extend the RED fixtures.** Add redirect-policy fail-fast and URL-form cases to `stdlib_http_put_xmod`; add non-retryable and fixed-header cases to `stdlib_upload_xmod`; add qrtool v4-v6 preview bounds; add Task 1 header/body and Task 12 resume-edge cases; create `tier_common.sh`.
+- [ ] **Step 2: Run RED.** Run the focused HTTP/upload/qrtool/up/common tests; expect missing `RedirectDenied`, normalization, bounds, resume-edge, or tier coverage.
+- [ ] **Step 3: Implement `std_http`.** Add `RedirectDenied`, full Location normalization, and fail-fast policy mapping; keep 307/308 payload/replay semantics and auth policy unchanged.
+- [ ] **Step 4: Implement `std_upload`.** Map non-retryable errors, replace the unaligned header cast with the fixed 16-header copy, and keep chunked 308 resume unchanged.
+- [ ] **Step 5: Close app/test edges.** Fix qrtool preview bounds; add Task 12 resume-edge tests; wire `tier_common.sh`; switch z98wall fetch test to shared `mock_http.zig`.
+- [ ] **Step 6: Run GREEN.** Focused fixtures, `tier_common.sh`, qrtool tier, z98up tier, z98wall fetch tier, existing HTTP/TLS fixtures, and default `-fsafe` for changed fixtures.
+- [ ] **Step 7: Run full gate and rotate seed v174.** Full gate 434/0, safe crypto/ecc 49/49 each, crosscheck 10/10, emit 9/9. Base v173; fixed point unchanged; lib 106/106 byte-identical; record archive/zip/manifest md5s and update docs/seed comments to v174.
+- [ ] **Step 8: Commit.** `fix(std): close redirect and upload regression edges`, followed by app/test commit `test(p5m4c): close app regression edges`, then `chore(p5m4c): rotate seed v174`; record exact hashes.
+
+---
+
+### Task 16: Resident menu, kit, imports, matrix, docs, and final review
 
 **Files:**
 - Modify: `examples/z98/z98res/main.zig`, `examples/z98/z98res/resident.ini.sample` (now exists from M4A)
@@ -499,16 +534,16 @@
 - Create: `/tmp/p5m4c_final/` logs (not committed)
 
 **Interfaces:**
-- Consumes: Tasks 10-14.
+- Consumes: Tasks 10-15.
 - Produces: M4C kit and evidence.
 
 - [ ] **Step 1: Verify the resident menu and wire crash redaction.** Confirm Task 13's `Share clipboard` entry and add `Publish to Internet Archive...`, `Post to Bluesky...`, `Upload to YouTube...`, and `Open collection` with ASCII labels; load via `[menu.N]`. Wire `installCrashRedaction()` into z98res and every publish app before credentials load; no duplicate `Share clipboard` owner.
-- [ ] **Step 2: Update the kit generator.** Pin `ZIG=/tmp/p5m4c_work/zig1_5_clean` (v173) explicitly; add z98arch/z98sky/z98up/z98clip source and wrappers; include z98res/z98drop/qrtool; keep source-only output; rebuild MinGW wrappers; `LOG CHECK OK`.
+- [ ] **Step 2: Update the kit generator.** Pin `ZIG=/tmp/p5m4c_work/zig1_5_clean` (v174) explicitly; add z98arch/z98sky/z98up/z98clip source and wrappers; include z98res/z98drop/qrtool; keep source-only output; rebuild MinGW wrappers; `LOG CHECK OK`.
 - [ ] **Step 3: Update import whitelist.** Add only symbols actually imported; keep Win9x gate exact.
 - [ ] **Step 4: Run import gates.** z98view/z98wall/z98res/z98drop/z98arch/z98sky/z98up/z98clip/qrtool; expect PASS.
 - [ ] **Step 5: Run app and helper tiers.** TIER_ARCH, TIER_SKY, TIER_UP, TIER_CLIP, TIER_INGEST, TIER_RES, TIER_DROP, TIER_WALL*, plus `examples/z98/common/tests/tls_http_test.zig`, `cred_test.zig`, `examples/z98/z9git/tests/emit_httpgit.sh`, and `ingest` helper tests with exact commands recorded.
 - [ ] **Step 6: Run the credential and Bilibili gates.** `scripts/check_credential_hygiene.sh` greps only `examples/z98` app sources/logs/crash state (exclude `examples/P5-*.txt`, plans, specs, and case-insensitive false positives like `wBitsPerSample`) for committed-secret patterns, `X-Upos-Auth`, `std_cookies`, `WBI`, `bili_jct`, `SESSDATA`, `qrcode_key`, Bilibili, and upos; expect clean.
 - [ ] **Step 7: Run matrix/corpus.** 30/30 matrix; corpus counts recorded; new dirs classified.
-- [ ] **Step 8: Update docs.** IA/Bluesky/YouTube usage, credential warning, no-Bilibili statement, P11/P15 flow, seed v173, live-operator gate, ingest 24 MB image budget (not 8 MB).
+- [ ] **Step 8: Update docs.** IA/Bluesky/YouTube usage, credential warning, no-Bilibili statement, P11/P15 flow, seed v174, live-operator gate, ingest 24 MB image budget (not 8 MB).
 - [ ] **Step 9: Commit.** `git add scripts/win32_cross scripts/check_credential_hygiene.sh lin_bin docs examples/z98`; `git commit -m "docs(p5m4c): add publish and pairing kit"`.
 - [ ] **Step 10: Review.** No merge until independent review and operator approval; hardware remains PENDING.
