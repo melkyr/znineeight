@@ -593,71 +593,78 @@ const RespHead = struct {
 };
 
 fn readResponseHeadOver(arena: *std.arena.Arena, c: *Conn, streaming: bool) !RespHead {
-    var head: [MAX_HEADER_BLOCK]u8 = undefined;
-    var head_len: usize = 0;
     var line: [MAX_HEADER_BLOCK]u8 = undefined;
-
-    const status_len = try connReadLine(c, line[0..]);
-    try appendHead(head[0..], &head_len, line[0..status_len]);
     while (true) {
-        const n = try connReadLine(c, line[0..]);
-        if (n == 0) break;
-        try appendHead(head[0..], &head_len, line[0..n]);
-    }
-    try appendHead(head[0..], &head_len, line[0..0]);
+        var head: [MAX_HEADER_BLOCK]u8 = undefined;
+        var head_len: usize = 0;
 
-    const durable = try allocBytes(arena, head_len);
-    copyBytes(durable, head[0..head_len]);
-
-    const first_end = findFrom(durable, "\r\n", 0);
-    if (first_end >= durable.len) return error.BadResponse;
-    const status = try parseStatus(durable[0..first_end]);
-
-    var count: usize = 0;
-    var pos: usize = first_end + 2;
-    while (true) {
-        const le = findFrom(durable, "\r\n", pos);
-        if (le >= durable.len) return error.BadResponse;
-        if (le == pos) break;
-        count += 1;
-        pos = le + 2;
-    }
-
-    const hdrs = try allocHeaders(arena, count);
-    var have_cl: bool = false;
-    var have_chunked: bool = false;
-    var clen: usize = 0;
-    var idx: usize = 0;
-    pos = first_end + 2;
-    while (true) {
-        const le = findFrom(durable, "\r\n", pos);
-        if (le >= durable.len) return error.BadResponse;
-        if (le == pos) break;
-        const hline = durable[pos..le];
-        const colon = findFrom(hline, ":", 0);
-        if (colon >= hline.len) return error.BadResponse;
-        const name = hline[0..colon];
-        const value = trimSpaces(hline[colon + 1 ..]);
-        hdrs[idx] = Header{ .name = name, .value = value };
-        idx += 1;
-        if (eqIgnoreCase(name, "content-length")) {
-            have_cl = true;
-            if (streaming) {
-                clen = try parseSizeStream(value);
-            } else {
-                clen = try parseSize(value);
-            }
-        } else if (eqIgnoreCase(name, "transfer-encoding")) {
-            if (containsIgnoreCase(value, "chunked")) {
-                have_chunked = true;
-            } else if (!containsIgnoreCase(value, "identity")) {
-                return error.BadResponse;
-            }
+        const status_len = try connReadLine(c, line[0..]);
+        try appendHead(head[0..], &head_len, line[0..status_len]);
+        while (true) {
+            const n = try connReadLine(c, line[0..]);
+            if (n == 0) break;
+            try appendHead(head[0..], &head_len, line[0..n]);
         }
-        pos = le + 2;
-    }
+        try appendHead(head[0..], &head_len, line[0..0]);
 
-    return RespHead{ .status = status, .headers = hdrs, .have_cl = have_cl, .have_chunked = have_chunked, .clen = clen };
+        const durable = try allocBytes(arena, head_len);
+        copyBytes(durable, head[0..head_len]);
+
+        const first_end = findFrom(durable, "\r\n", 0);
+        if (first_end >= durable.len) return error.BadResponse;
+        const status = try parseStatus(durable[0..first_end]);
+
+        // Interim 1xx responses (e.g. `100 Continue`) are not the final
+        // response: discard the head and read the next one.
+        if (status >= 100 and status < 200) continue;
+
+        var count: usize = 0;
+        var pos: usize = first_end + 2;
+        while (true) {
+            const le = findFrom(durable, "\r\n", pos);
+            if (le >= durable.len) return error.BadResponse;
+            if (le == pos) break;
+            count += 1;
+            pos = le + 2;
+        }
+
+        const hdrs = try allocHeaders(arena, count);
+        var have_cl: bool = false;
+        var have_chunked: bool = false;
+        var clen: usize = 0;
+        var idx: usize = 0;
+        pos = first_end + 2;
+        while (true) {
+            const le = findFrom(durable, "\r\n", pos);
+            if (le >= durable.len) return error.BadResponse;
+            if (le == pos) break;
+            const hline = durable[pos..le];
+            const colon = findFrom(hline, ":", 0);
+            if (colon >= hline.len) return error.BadResponse;
+            const name = hline[0..colon];
+            const value = trimSpaces(hline[colon + 1 ..]);
+            hdrs[idx] = Header{ .name = name, .value = value };
+            idx += 1;
+            if (eqIgnoreCase(name, "content-length")) {
+                have_cl = true;
+                if (streaming) {
+                    clen = try parseSizeStream(value);
+                } else {
+                    clen = try parseSize(value);
+                }
+            } else if (eqIgnoreCase(name, "transfer-encoding")) {
+                if (containsIgnoreCase(value, "chunked")) {
+                    have_chunked = true;
+                } else if (!containsIgnoreCase(value, "identity")) {
+                    return error.BadResponse;
+                }
+            }
+            pos = le + 2;
+        }
+
+        return RespHead{ .status = status, .headers = hdrs, .have_cl = have_cl, .have_chunked = have_chunked, .clen = clen };
+    }
+    return error.BadResponse;
 }
 
 const StreamBuf = struct {
@@ -976,6 +983,108 @@ pub fn httpPostStreamBodyOver(arena: *std.arena.Arena, t: *HttpTransport, url: [
     var c = Conn{ .t = t, .buf = undefined, .pos = 0, .len = 0, .eof = false };
     const ph = try readResponseHeadOver(arena, &c, true);
     try streamResponseBody(arena, &c, ph, sink, out_head);
+}
+
+// --- generic request body / streaming PUT ------------------------------------
+
+fn isTokenChar(c: u8) bool {
+    if (c >= 'A' and c <= 'Z') return true;
+    if (c >= 'a' and c <= 'z') return true;
+    if (c >= '0' and c <= '9') return true;
+    if (c == '!' or c == '#' or c == '$' or c == '%' or c == '&' or c == '\'') return true;
+    if (c == '*' or c == '+' or c == '-' or c == '.' or c == '^' or c == '_') return true;
+    if (c == '`' or c == '|' or c == '~') return true;
+    return false;
+}
+
+fn validateMethod(method: []const u8) HttpError!void {
+    if (method.len == 0) return error.BadHeader;
+    var i: usize = 0;
+    while (i < method.len) : (i += 1) {
+        if (!isTokenChar(method[i])) return error.BadHeader;
+    }
+    return;
+}
+
+fn buildRequestHead(arena: *std.arena.Arena, method: []const u8, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8) HttpError!std.buf.Buf {
+    const u = try parseTransportUrl(url);
+    const scheme_sep = findFrom(url, "://", 0);
+    var default_port: u16 = DEFAULT_PORT;
+    if (scheme_sep < url.len and eqBytes(url[0..scheme_sep], "https")) default_port = 443;
+
+    var req = std.buf.init(arena);
+    try std.buf.append(&req, method);
+    try std.buf.appendByte(&req, ' ');
+    try std.buf.append(&req, u.path);
+    if (u.query.len > 0) {
+        try std.buf.appendByte(&req, '?');
+        try std.buf.append(&req, u.query);
+    }
+    try std.buf.append(&req, " HTTP/1.1\r\nHost: ");
+    try std.buf.append(&req, u.host);
+    if (u.port != default_port) {
+        try std.buf.appendByte(&req, ':');
+        try appendU16(&req, u.port);
+    }
+    try std.buf.append(&req, "\r\nConnection: close\r\n");
+    var i: usize = 0;
+    while (i < headers.len) : (i += 1) {
+        try std.buf.append(&req, headers[i].name);
+        try std.buf.append(&req, ": ");
+        try std.buf.append(&req, headers[i].value);
+        try std.buf.append(&req, "\r\n");
+    }
+    if (content_type.len > 0) {
+        try std.buf.append(&req, "Content-Type: ");
+        try std.buf.append(&req, content_type);
+        try std.buf.append(&req, "\r\n");
+    }
+    if (accept.len > 0) {
+        try std.buf.append(&req, "Accept: ");
+        try std.buf.append(&req, accept);
+        try std.buf.append(&req, "\r\n");
+    }
+    try std.buf.append(&req, "Content-Length: ");
+    try appendUsize(&req, body_len);
+    try std.buf.append(&req, "\r\nExpect: 100-continue\r\n\r\n");
+    return req;
+}
+
+// Generic streaming request over any caller-supplied transport. `method` must
+// be an HTTP token; `headers` are caller-owned and emitted verbatim (validated
+// for CR/LF/NUL). Empty content_type/accept omit those headers. The request body
+// is streamed from `body` with exact `body_len` enforcement, `Expect:
+// 100-continue` is sent, interim 1xx responses are skipped, and the final
+// response/chunked handling matches the streaming POST path. Redirects are not
+// followed; a `308 Resume Incomplete` is returned as-is.
+pub fn httpRequestBodyOver(arena: *std.arena.Arena, t: *HttpTransport, method: []const u8, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8, body: *RequestSource, sink: *ResponseSink, out_head: *Response) !void {
+    defer t.close_fn(t.state);
+    try validateMethod(method);
+    try validateHeaderList(headers);
+    try validatePostHeaders(content_type, accept);
+    const req = try buildRequestHead(arena, method, url, headers, body_len, content_type, accept);
+    try transportWriteAll(t, std.buf.slice(&req));
+
+    var sent: usize = 0;
+    var chunk: [65536]u8 = undefined;
+    while (sent < body_len) {
+        var want = body_len - sent;
+        if (want > chunk.len) want = chunk.len;
+        const n = try body.read_fn(body.state, chunk[0..want]);
+        if (n == 0) return error.BadResponse;
+        if (n > want) return error.BadResponse;
+        try transportWriteAll(t, chunk[0..n]);
+        sent += n;
+    }
+
+    var c = Conn{ .t = t, .buf = undefined, .pos = 0, .len = 0, .eof = false };
+    const ph = try readResponseHeadOver(arena, &c, true);
+    try streamResponseBody(arena, &c, ph, sink, out_head);
+}
+
+// Streaming PUT. Same parameter list as `httpRequestBodyOver` minus `method`.
+pub fn httpPutStreamBodyOver(arena: *std.arena.Arena, t: *HttpTransport, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8, body: *RequestSource, sink: *ResponseSink, out_head: *Response) !void {
+    return httpRequestBodyOver(arena, t, "PUT", url, headers, body_len, content_type, accept, body, sink, out_head);
 }
 
 // --- get (network) -----------------------------------------------------------
