@@ -260,6 +260,88 @@ pub fn systemTimeToUnix(st: SystemTime) TimeError!i64 {
     return unix;
 }
 
+// --- ISO8601 UTC formatting (M4C Task 4) ----------------------------------
+
+fn putByte(out: []u8, pos: *usize, b: u8) void {
+    out[pos.*] = b;
+    pos.* += 1;
+}
+
+// Write the non-negative value as exactly `width` zero-padded decimal digits.
+// Callers guarantee the destination has room and value fits the width.
+fn putPadded(out: []u8, pos: *usize, value: i64, width: usize) void {
+    var digits: [20]u8 = undefined;
+    var n: usize = 0;
+    var x: u64 = @intCast(u64, value);
+    if (x == 0) {
+        digits[0] = '0';
+        n = 1;
+    } else {
+        while (x > 0) {
+            digits[n] = '0' + @intCast(u8, x % 10);
+            n += 1;
+            x = x / 10;
+        }
+    }
+    var pad: usize = 0;
+    while (n + pad < width) : (pad += 1) {
+        out[pos.*] = '0';
+        pos.* += 1;
+    }
+    while (n > 0) {
+        n -= 1;
+        out[pos.*] = digits[n];
+        pos.* += 1;
+    }
+}
+
+// Write YYYY-MM-DDTHH:MM:SS (19 bytes) and return the next write position.
+fn putCivilDateTime(unix: i64, out: []u8) usize {
+    const days = unix / 86400;
+    const sod = unix % 86400;
+    const st = civilFromDays(days);
+    var pos: usize = 0;
+    putPadded(out, &pos, @intCast(i64, st.year), 4);
+    putByte(out, &pos, '-');
+    putPadded(out, &pos, @intCast(i64, st.month), 2);
+    putByte(out, &pos, '-');
+    putPadded(out, &pos, @intCast(i64, st.day), 2);
+    putByte(out, &pos, 'T');
+    putPadded(out, &pos, sod / 3600, 2);
+    putByte(out, &pos, ':');
+    putPadded(out, &pos, (sod % 3600) / 60, 2);
+    putByte(out, &pos, ':');
+    putPadded(out, &pos, sod % 60, 2);
+    return pos;
+}
+
+// Fixed-width ISO8601 in UTC: YYYY-MM-DDTHH:MM:SSZ. Returns null for a value
+// outside the 0..2147483647 std_time window or a buffer shorter than 21 bytes
+// (20 payload + one reserved NUL slot); a refusal writes nothing.
+pub fn formatIso8601Utc(unix: i64, out: []u8) ?[]const u8 {
+    if (unix < 0 or unix > maxUnix) return null;
+    if (out.len < 21) return null;
+    var pos = putCivilDateTime(unix, out);
+    putByte(out, &pos, 'Z');
+    return out[0..pos];
+}
+
+// Fixed-width ISO8601 in UTC with a fixed millisecond suffix:
+// YYYY-MM-DDTHH:MM:SS.000Z (no sub-second source). Returns null for a value
+// outside the std_time window or a buffer shorter than 25 bytes (24 payload +
+// one reserved NUL slot); a refusal writes nothing.
+pub fn formatIso8601UtcMillis(unix: i64, out: []u8) ?[]const u8 {
+    if (unix < 0 or unix > maxUnix) return null;
+    if (out.len < 25) return null;
+    var pos = putCivilDateTime(unix, out);
+    putByte(out, &pos, '.');
+    putByte(out, &pos, '0');
+    putByte(out, &pos, '0');
+    putByte(out, &pos, '0');
+    putByte(out, &pos, 'Z');
+    return out[0..pos];
+}
+
 // Set the host UTC wall clock. The value is validated/bounded first; win32
 // marshals into the exact WinSystemTime layout (never a direct cast of the
 // portable struct), POSIX uses settimeofday with a zeroed obsolete tz.
