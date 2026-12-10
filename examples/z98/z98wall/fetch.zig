@@ -22,14 +22,8 @@ const http = @import("std_http.zig");
 const json = @import("std_json.zig");
 const parse_mod = @import("std_parse.zig");
 const crypto = @import("std_crypto.zig");
-const net = @import("std_net.zig");
-const tls = @import("std_tls.zig");
-const tls_io = @import("std_tls_io.zig");
-const x509 = @import("std_x509.zig");
-const rootca = @import("std_rootca.zig");
-const rand = @import("std_rand.zig");
 const time = @import("std_time.zig");
-const time_sync = @import("std_time_sync.zig");
+const tls_http = @import("../common/tls_http.zig");
 const cache = @import("cache.zig");
 
 pub const USER_AGENT_BASE: []const u8 = "Z98Wall/1.0";
@@ -111,12 +105,9 @@ pub const FetchState = struct {
 
 pub const ManifestFetch = enum(u8) { fetched, not_modified };
 
-pub const OpenError = error{ Transport, OutOfMemory };
+pub const OpenError = tls_http.OpenError;
 
-pub const TransportFactory = struct {
-    state: *void,
-    open_fn: fn (*void, []const u8) OpenError!http.HttpTransport,
-};
+pub const TransportFactory = tls_http.TransportFactory;
 
 pub const Client = struct {
     arena: *arena_mod.Arena,
@@ -1415,212 +1406,11 @@ pub fn parseManifest(arena: *arena_mod.Arena, source: cache.Source, body: []cons
     }
 }
 
-// --- real HTTPS transport ---------------------------------------------------
+// --- shared HTTPS transport -------------------------------------------------
+//
+// The M4B TLS/root-CA/time path now lives in examples/z98/common/tls_http.zig.
+// These aliases keep main.zig's entry points without carrying a second copy.
 
-pub const RealFactory = struct {
-    factory: TransportFactory,
-    arena: *arena_mod.Arena,
-    store_loaded: bool,
-    store: x509.TrustStore,
-    net_inited: bool,
-};
-
-const RealConn = struct {
-    io: tls_io.TlsIo,
-    closed: bool,
-};
-
-var g_tls_session: tls.TlsSession = undefined;
-var g_tls_rng: rand.Xoshiro256 = undefined;
-
-fn indexOfColon(s: []const u8) ?usize {
-    var i: usize = 0;
-    while (i < s.len) : (i += 1) {
-        if (s[i] == ':') return i;
-    }
-    return null;
-}
-
-const HostPort = struct {
-    host: []const u8,
-    port: u16,
-};
-
-fn parseHostPort(url: []const u8) FetchError!HostPort {
-    if (!startsWith(url, "https://")) return error.Unsupported;
-    const start: usize = 8;
-    var end: usize = start;
-    while (end < url.len and url[end] != '/' and url[end] != '?') : (end += 1) {}
-    if (end == start) return error.BadUrl;
-    const authority = url[start..end];
-    const colon = indexOfColon(authority);
-    if (colon) |c| {
-        const host = authority[0..c];
-        if (host.len == 0) return error.BadUrl;
-        const port_s = authority[c + 1 ..];
-        if (port_s.len == 0) return error.BadUrl;
-        var v: u32 = 0;
-        var i: usize = 0;
-        while (i < port_s.len) : (i += 1) {
-            const ch = port_s[i];
-            if (ch < '0' or ch > '9') return error.BadUrl;
-            v = v * 10 + @intCast(u32, ch - 48);
-            if (v > 65535) return error.BadUrl;
-        }
-        return HostPort{ .host = host, .port = @intCast(u16, v) };
-    }
-    return HostPort{ .host = authority, .port = 443 };
-}
-
-pub fn currentUnix() i64 {
-    const now = time.wallClockUnix();
-    if (now > 0 and rootca.timeGate(now)) return now;
-    var buf: [4096]u8 = undefined;
-    var ar = arena_mod.init(buf[0..]);
-    var servers: [2][]const u8 = undefined;
-    servers[0] = "pool.ntp.org";
-    servers[1] = "time.windows.com";
-    const cfg = time_sync.TimeSyncConfig{
-        .floor_unix = TIME_FLOOR,
-        .regress_slack_sec = TIME_SLACK,
-        .state_path = "",
-        .servers = servers[0..],
-        .timeout_ms = TIME_TIMEOUT_MS,
-        .allow_approximate = false,
-    };
-    const st = time_sync.timeEnsure(&ar, cfg) catch return time.wallClockUnix();
-    if (st == .invalid) return time.wallClockUnix();
-    return time.wallClockUnix();
-}
-
-fn waitIo(io: *tls_io.TlsIo) OpenError!void {
-    var r: net.fd_set = undefined;
-    var w: net.fd_set = undefined;
-    net.fdZero(@ptrCast(*u8, &r));
-    net.fdZero(@ptrCast(*u8, &w));
-    if (tls_io.tlsIoPending(io)) {
-        net.fdSet(io.sock, @ptrCast(*u8, &w));
-    } else {
-        net.fdSet(io.sock, @ptrCast(*u8, &r));
-    }
-    const sr = net.select(io.sock + 1, @ptrCast(*u8, &r), @ptrCast(*u8, &w), null, @intCast(i32, IO_TIMEOUT_MS));
-    if (sr <= 0) return error.Transport;
-}
-
-fn realRead(state: *void, buf: []u8) !usize {
-    const c: *RealConn = @ptrCast(*RealConn, state);
-    while (true) {
-        const n = tls_io.tlsIoReadPump(&c.io, buf) catch |e| {
-            if (e == error.WouldBlock) {
-                waitIo(&c.io) catch return error.ConnectFailed;
-                continue;
-            }
-            return error.ConnectFailed;
-        };
-        return n;
-    }
-}
-
-fn realWrite(state: *void, data: []const u8) !usize {
-    const c: *RealConn = @ptrCast(*RealConn, state);
-    var off: usize = 0;
-    while (off < data.len) {
-        const n = tls_io.tlsIoWritePump(&c.io, data[off..]) catch |e| {
-            if (e == error.WouldBlock) {
-                waitIo(&c.io) catch return error.ConnectFailed;
-                continue;
-            }
-            return error.ConnectFailed;
-        };
-        if (n == 0) return error.ConnectFailed;
-        off += n;
-    }
-    return data.len;
-}
-
-fn realClose(state: *void) void {
-    const c: *RealConn = @ptrCast(*RealConn, state);
-    if (!c.closed) {
-        tls_io.tlsIoCloseForce(&c.io);
-        c.closed = true;
-    }
-}
-
-fn openReal(state: *void, url: []const u8) OpenError!http.HttpTransport {
-    const rf: *RealFactory = @ptrCast(*RealFactory, state);
-    const hp = parseHostPort(url) catch return error.Transport;
-    if (!rf.net_inited) {
-        if (net.init() != 0) return error.Transport;
-        rf.net_inited = true;
-    }
-    const ip = net.resolve(hp.host) catch return error.Transport;
-    const sock = net.tcpSocket() catch return error.Transport;
-    net.connectToIp(sock, ip, hp.port, CONNECT_TIMEOUT_MS) catch {
-        net.close(sock);
-        return error.Transport;
-    };
-    net.setNonBlocking(&sock) catch {
-        net.close(sock);
-        return error.Transport;
-    };
-    if (!rf.store_loaded) {
-        rootca.loadStore(rf.arena, &rf.store) catch |e| {
-            net.close(sock);
-            if (e == error.OutOfMemory) return error.OutOfMemory;
-            return error.Transport;
-        };
-        rf.store_loaded = true;
-    }
-    var now = currentUnix();
-    if (now <= 0) now = 1;
-    const seed: u64 = @intCast(u64, now) ^ time.highRes() ^ @intCast(u64, sock);
-    g_tls_rng = rand.xoshiroInit(seed);
-    var cfg = tls.TlsConfig{
-        .hostname = hp.host,
-        .store = &rf.store,
-        .rng = &g_tls_rng,
-        .now_unix = now,
-        .min_version = tls.TLS_VERSION_12,
-        .max_version = tls.TLS_VERSION_13,
-        .alpn_h2 = false,
-        .prefer_chacha20 = false,
-        .offer_aes256 = false,
-        .offer_pq = false,
-    };
-    tls.tlsInit(&g_tls_session, &cfg);
-    const raw = arena_mod.alloc(rf.arena, @sizeOf(RealConn)) catch {
-        net.close(sock);
-        return error.OutOfMemory;
-    };
-    const c: *RealConn = @ptrCast(*RealConn, raw);
-    c.closed = false;
-    tls_io.tlsIoInit(&c.io, &g_tls_session, sock);
-    while (true) {
-        const ok = tls_io.tlsIoHandshakePump(&c.io) catch |e| {
-            if (e == error.WouldBlock) {
-                waitIo(&c.io) catch {
-                    net.close(sock);
-                    return error.Transport;
-                };
-                continue;
-            }
-            net.close(sock);
-            return error.Transport;
-        };
-        if (ok) break;
-    }
-    return http.HttpTransport{
-        .state = @ptrCast(*void, c),
-        .read_fn = realRead,
-        .write_fn = realWrite,
-        .close_fn = realClose,
-    };
-}
-
-pub fn realFactoryInit(rf: *RealFactory, arena: *arena_mod.Arena) void {
-    rf.arena = arena;
-    rf.store_loaded = false;
-    rf.net_inited = false;
-    rf.factory.state = @ptrCast(*void, rf);
-    rf.factory.open_fn = openReal;
-}
+pub const RealFactory = tls_http.RealFactory;
+pub const realFactoryInit = tls_http.realFactoryInit;
+pub const currentUnix = tls_http.currentUnix;
