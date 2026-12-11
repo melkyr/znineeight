@@ -638,3 +638,232 @@ pub fn readMsgAsync(mr: *MsgReader) !?[]u8 {
     mr.pending = mr.buf[0..0];
     return frame;
 }
+
+// ============================================================================
+// TlsLineReader (P5-M4D Task 7) — synchronous line reader over a byte source.
+//
+// A TLS pump (for example std_tls_io.tlsIoReadPump) is wrapped as a ByteSource:
+// read_fn returns >0 bytes, 0 for would-block, or <0 for closed/error. The
+// reader never suspends; the application pump drives it. The line contract
+// matches FileLineReader/SocketLineReader (strip LF/CRLF, return the final
+// unterminated line, carry a boundary CR, carry an exact-multiple overflow,
+// return an overlong full-buffer prefix plus continuation).
+//
+// `out` is a caller scratch buffer used to receive bytes from the source; the
+// returned line aliases the reader's fixed 8192-byte buffer and is valid until
+// the next call. On error.WouldBlock the pending CR, overflow, and continuation
+// state is preserved and a later retry resumes exactly where it stopped.
+
+pub const ByteSource = struct {
+    ctx: *void,
+    read_fn: fn (*void, []u8) i32,
+};
+
+pub const TlsLineReader = struct {
+    source: ByteSource,
+    buf: [8192]u8,
+    len: usize,
+    pending_cr: bool,
+    overflow_cont: bool,
+};
+
+pub fn tlsLineReaderInit(source: ByteSource) TlsLineReader {
+    return TlsLineReader{ .source = source, .buf = undefined, .len = 0, .pending_cr = false, .overflow_cont = false };
+}
+
+// Pending bytes rest right-aligned at buf[buf.len - len .. buf.len] between
+// calls so a returned line at the front survives until the next call. Move
+// them to the front before appending newly read bytes.
+fn tlsLeftAlign(lr: *TlsLineReader) void {
+    if (lr.len == 0) return;
+    const from: usize = lr.buf.len - lr.len;
+    if (from == 0) return;
+    var i: usize = 0;
+    while (i < lr.len) : (i += 1) lr.buf[i] = lr.buf[from + i];
+}
+
+// Right-align the whole pending region without touching the returned line.
+// Called before returning error.WouldBlock so the next call's left-align is
+// valid; also used by the single-line remainder path below.
+fn tlsRightAlignAll(lr: *TlsLineReader) void {
+    if (lr.len == 0) return;
+    const dst: usize = lr.buf.len - lr.len;
+    if (dst == 0) return;
+    var i: usize = lr.len;
+    while (i > 0) {
+        i -= 1;
+        lr.buf[dst + i] = lr.buf[i];
+    }
+}
+
+// Keep buf[start..len] and right-align it, leaving buf[0..start] (the line just
+// consumed) untouched.
+fn tlsSetRemainder(lr: *TlsLineReader, start: usize) void {
+    const rem: usize = lr.len - start;
+    const dst: usize = lr.buf.len - rem;
+    var i: usize = rem;
+    while (i > 0) {
+        i -= 1;
+        lr.buf[dst + i] = lr.buf[start + i];
+    }
+    lr.len = rem;
+}
+
+fn tlsDropFront(lr: *TlsLineReader, n: usize) void {
+    if (n >= lr.len) {
+        lr.len = 0;
+        return;
+    }
+    var i: usize = n;
+    while (i < lr.len) : (i += 1) lr.buf[i - n] = lr.buf[i];
+    lr.len -= n;
+}
+
+fn tlsTakeLine(lr: *TlsLineReader) ?[]const u8 {
+    var i: usize = 0;
+    while (i < lr.len) : (i += 1) {
+        if (lr.buf[i] == '\n') {
+            var line: []const u8 = lr.buf[0..i];
+            if (line.len > 0 and line[line.len - 1] == '\r') line = line[0 .. line.len - 1];
+            tlsSetRemainder(lr, i + 1);
+            return line;
+        }
+    }
+    return null;
+}
+
+fn tlsTakeRest(lr: *TlsLineReader) ?[]const u8 {
+    if (lr.len == 0) return null;
+    var line: []const u8 = lr.buf[0..lr.len];
+    lr.len = 0;
+    if (line.len > 0 and line[line.len - 1] == '\r') line = line[0 .. line.len - 1];
+    return line;
+}
+
+fn tlsTakeOverflow(lr: *TlsLineReader) ?[]const u8 {
+    if (lr.len < lr.buf.len) return null;
+    var line: []const u8 = lr.buf[0..lr.len];
+    if (lr.buf.len > 1 and line.len > 0 and line[line.len - 1] == '\r') {
+        lr.pending_cr = true;
+        line = line[0 .. line.len - 1];
+    } else if (lr.buf.len > 1) {
+        lr.overflow_cont = true;
+    }
+    lr.len = 0;
+    return line;
+}
+
+// Read up to `want` bytes from the source and append them to the left-aligned
+// pending region. Returns the source status: >0 bytes read, 0 would-block, <0
+// closed/error. On a non-positive status `len` is unchanged.
+fn tlsReadInto(lr: *TlsLineReader, out: []u8, want: usize) i32 {
+    if (want == 0) return 0;
+    var n: usize = want;
+    const free: usize = lr.buf.len - lr.len;
+    if (n > free) n = free;
+    if (n == 0) return 0;
+    if (out.len > 0) {
+        if (n > out.len) n = out.len;
+        const r = lr.source.read_fn(lr.source.ctx, out[0..n]);
+        if (r <= 0) return r;
+        var got: usize = @intCast(usize, r);
+        if (got > n) got = n;
+        var i: usize = 0;
+        while (i < got) : (i += 1) lr.buf[lr.len + i] = out[i];
+        lr.len += got;
+        return r;
+    }
+    const r = lr.source.read_fn(lr.source.ctx, lr.buf[lr.len .. lr.len + n]);
+    if (r <= 0) return r;
+    var got: usize = @intCast(usize, r);
+    if (got > n) got = n;
+    lr.len += got;
+    return r;
+}
+
+// Resolve a boundary CR carried from a full-buffer overflow. Retry-safe: the
+// carry is cleared only after the one-byte read succeeds.
+fn tlsResolvePending(lr: *TlsLineReader, out: []u8) !void {
+    if (!lr.pending_cr) return;
+    const r = tlsReadInto(lr, out, 1);
+    if (r == 0) {
+        tlsRightAlignAll(lr);
+        return error.WouldBlock;
+    }
+    if (r < 0) {
+        lr.pending_cr = false;
+        lr.buf[0] = '\r';
+        lr.len = 1;
+        return;
+    }
+    lr.pending_cr = false;
+    const b = lr.buf[0];
+    if (b == '\n') {
+        lr.len = 0;
+        return;
+    }
+    lr.buf[0] = '\r';
+    lr.buf[1] = b;
+    lr.len = 2;
+}
+
+// Consume the terminator of an exact-multiple overflow line. Retry-safe: the
+// overflow carry is cleared only once the terminator decision is final.
+fn tlsResolveOverflow(lr: *TlsLineReader, out: []u8) !void {
+    if (!lr.overflow_cont) return;
+    if (lr.len == 0) {
+        const r = tlsReadInto(lr, out, lr.buf.len);
+        if (r == 0) {
+            tlsRightAlignAll(lr);
+            return error.WouldBlock;
+        }
+        if (r < 0) {
+            lr.overflow_cont = false;
+            return error.Closed;
+        }
+    }
+    if (lr.buf[0] == '\n') {
+        tlsDropFront(lr, 1);
+        lr.overflow_cont = false;
+        return;
+    }
+    if (lr.buf[0] == '\r') {
+        if (lr.len < 2) {
+            const r = tlsReadInto(lr, out, 1);
+            if (r == 0) {
+                tlsRightAlignAll(lr);
+                return error.WouldBlock;
+            }
+            if (r < 0) {
+                lr.overflow_cont = false;
+                return;
+            }
+        }
+        if (lr.buf[1] == '\n') tlsDropFront(lr, 2);
+    }
+    lr.overflow_cont = false;
+}
+
+fn tlsLineReaderStep(lr: *TlsLineReader, out: []u8) ![]const u8 {
+    tlsLeftAlign(lr);
+    try tlsResolvePending(lr, out);
+    if (lr.overflow_cont) try tlsResolveOverflow(lr, out);
+    while (true) {
+        if (tlsTakeLine(lr)) |line| return line;
+        if (tlsTakeOverflow(lr)) |line| return line;
+        const r = tlsReadInto(lr, out, lr.buf.len - lr.len);
+        if (r == 0) {
+            tlsRightAlignAll(lr);
+            return error.WouldBlock;
+        }
+        if (r < 0) {
+            if (tlsTakeRest(lr)) |line| return line;
+            return error.Closed;
+        }
+    }
+    return error.Closed;
+}
+
+pub fn tlsLineReaderRead(lr: *TlsLineReader, out: []u8) ![]const u8 {
+    return tlsLineReaderStep(lr, out);
+}

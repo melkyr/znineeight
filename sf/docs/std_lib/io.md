@@ -1072,6 +1072,72 @@ step, so it does not allocate a second buffer. Earlier buffers are never freed
 (the arena reclaims only by `reset`), so total arena usage is the sum of all the
 doublings — about twice the final capacity.
 
+### `std_stream` TLS line reader
+
+`std_stream` exposes a synchronous line reader over a byte source, so a TLS
+pump (for example `std_tls_io.tlsIoReadPump`) can feed the same line contract
+as the file and socket readers. It does not suspend; the application pump
+drives it.
+
+#### `ByteSource`
+
+**Purpose** — the byte-source seam handed to `tlsLineReaderInit`.
+
+**Signature** — `pub const ByteSource = struct { ctx: *void, read_fn: fn (*void, []u8) i32 };`
+
+**Returns** — `read_fn` returns `>0` bytes, `0` for would-block, or `<0` for
+closed/error. It writes into the buffer it is given.
+
+**Gotchas** — `ctx` is opaque to the reader; the callback casts it back to its
+own state. A negative status is surfaced as `error.Closed`.
+
+#### `TlsLineReader`
+
+**Purpose** — the line reader state: the byte source, a fixed 8192-byte
+accumulation buffer, the pending length, and the boundary-CR and
+exact-multiple-overflow carries.
+
+**Signature** — `pub const TlsLineReader = struct { source: ByteSource, buf: [8192]u8, len: usize, pending_cr: bool, overflow_cont: bool };`
+
+**Gotchas** — the reader owns `buf`. A returned line aliases it and is valid
+only until the next call. The reader never allocates and never suspends.
+
+#### `tlsLineReaderInit`
+
+**Purpose** — creates a `TlsLineReader` over a byte source.
+
+**Signature** — `pub fn tlsLineReaderInit(source: ByteSource) TlsLineReader`
+
+**Returns** — a reader with `len == 0` and both carries false.
+
+#### `tlsLineReaderRead`
+
+**Purpose** — reads one line synchronously from the byte source.
+
+**Signature** — `pub fn tlsLineReaderRead(lr: *TlsLineReader, out: []u8) ![]const u8`
+
+**Parameters**
+- `lr` — an initialized reader.
+- `out` — caller scratch space used to receive bytes from `read_fn`; it is not
+  the returned line storage.
+
+**Returns** — the next line as a slice into `lr.buf`: LF and CRLF stripped, the
+final unterminated line returned before `error.Closed`, a full 8192-byte prefix
+for an overlong line, and a full-buffer prefix plus continuation for an
+exact-multiple overflow.
+
+**Errors**
+- `error.WouldBlock` — the source has no bytes ready. Pending CR, overflow, and
+  continuation state are preserved; a later retry resumes exactly where it
+  stopped.
+- `error.Closed` — the source returned a negative status and no buffered final
+  line remains.
+
+**Gotchas** — an overlong line returns a full-buffer prefix and then its
+continuation on later calls; the application layer (for example IRC) discards
+the continuation. A boundary `\r` is carried so a following `\n` closes the
+same line rather than producing a spurious empty line.
+
 ## See also
 
 - `std.io`, `std_file`, `std_stdin` — the modules in this doc.
