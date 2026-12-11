@@ -424,10 +424,22 @@ pub fn ippDecode(src: []const u8, resp: *IppResponse, attrs: []Attr) ?usize;
 
 Level 2 text PostScript:
 
-- header, font selection, `moveto`/`show` per line, `showpage`;
-- escape `(`, `)`, `\`;
-- monospace cell metrics;
-- caller buffer; byte golden.
+```zig
+pub const PsPage = struct {
+    width_pt: u32, height_pt: u32,
+    cell_w_pt: u32, cell_h_pt: u32, font_size_pt: u32,
+};
+pub fn psBegin(page: PsPage, out: []u8) ?usize;
+pub fn psText(page: PsPage, x_cells: u32, y_cells: u32, text: []const u8, out: []u8) ?usize;
+pub fn psEnd(out: []u8) ?usize;
+```
+
+- `psBegin` writes the Level 2 header and selects Courier at `font_size_pt`;
+- `psText` writes one `moveto`/`show` line; `x_cells`/`y_cells` are top-left cell coordinates, converted with `cell_w_pt`/`cell_h_pt`; `y` is measured from the top of the page;
+- `psEnd` writes `showpage` and the trailer;
+- escape `(`, `)`, `\` with a backslash;
+- caller buffer; functions append to `out` and return bytes written, or `null` if the buffer is too small;
+- byte golden.
 
 ### 6.10 `std_pwg`
 

@@ -304,11 +304,12 @@ Use only if the operator invokes the fallback; otherwise skip.
 - Modify: `scripts/stdlib/expected_dirs.txt`
 
 **Interfaces:**
-- Produces: Level 2 text page renderer; header, font, moveto/show, showpage; escaping.
+- Produces: `PsPage = struct { width_pt:u32, height_pt:u32, cell_w_pt:u32, cell_h_pt:u32, font_size_pt:u32 }`, `psBegin(page,out)?usize`, `psText(page,x_cells,y_cells,text,out)?usize`, `psEnd(out)?usize`.
+- `psBegin` writes the Level 2 header and selects Courier at `font_size_pt`; `psText` writes one `moveto`/`show` line with top-left cell coordinates converted by `cell_w_pt`/`cell_h_pt` (`y` from the top); `psEnd` writes `showpage` and trailer. Escape `(`, `)`, `\` with a backslash. Caller buffer; append and return bytes written or `null` if too small.
 
-- [ ] **Step 1: Write byte golden.** Known text page with `(`, `)`, `\`.
+- [ ] **Step 1: Write byte golden.** Known text page with `(`, `)`, `\` exercising `psBegin`, `psText`, `psEnd`.
 - [ ] **Step 2: Run.** Expected: missing module.
-- [ ] **Step 3: Implement renderer.** Caller buffer; no allocation.
+- [ ] **Step 3: Implement renderer.** Caller buffer; no allocation; exact API above.
 - [ ] **Step 4: Run.** Expected: PASS.
 - [ ] **Step 5: Commit.** `feat(std): add PostScript text`
 
