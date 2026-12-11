@@ -1,8 +1,10 @@
 // std_ui.zig — Z98 std lib P5-M4D: cell-native, renderer-agnostic UI contracts.
 //
-// Task 1 owns only the fixed types, the 16 semantic tokens, the UiBackend seam,
-// and the no-allocation initialization/registration/dump/reset entry points.
-// Layout, hit-testing, dirty diff, scroll, widgets, and input land in Tasks 2-4.
+// Task 1 owns the fixed types, the 16 semantic tokens, the UiBackend seam, and
+// the no-allocation initialization/registration/dump/reset entry points.
+// Task 2 adds the one-pass dock layout solver (top/bottom/left/right/fill),
+// hit-testing, the widget-tree and token-cell-grid dumps, and the resize clamp.
+// Dirty diff, scroll, widgets, and input land in Tasks 3-4.
 //
 // Contract (design §6.1): a Cell's fg/bg are semantic tokens, not palette
 // indices; Cell.attr stays 0; Widget.flags uses only bits 1/2/4/8/16; Widgets,
@@ -268,4 +270,260 @@ pub fn uiDumpCells(ui: *Ui, out: []u8) usize {
 
 pub fn uiResetDirty(ui: *Ui) void {
     ui.dirty_all = false;
+}
+
+// ---- Task 2: dock layout, hit-test, tree/token dumps, resize ---------------
+
+// Dock solver constants (design §6.1): pane minimum 20x3; below that the pane
+// is omitted (a one-row muted "pane too small" stub is a Task 3 draw concern).
+// Resize clamps to the 80x25 floor and 100x40 ceiling before the u16 store.
+const PANE_MIN_W: i32 = 20;
+const PANE_MIN_H: i32 = 3;
+const RESIZE_MIN_COLS: u32 = 80;
+const RESIZE_MIN_ROWS: u32 = 25;
+const RESIZE_MAX_COLS: u32 = 100;
+const RESIZE_MAX_ROWS: u32 = 40;
+
+fn clampDim(want: i32, avail: i32) i32 {
+    var v = want;
+    if (v < 0) v = 0;
+    if (v > avail) v = avail;
+    return v;
+}
+
+// One-pass dock solver in declaration order per edge: top, bottom, left,
+// right, fill. No flexbox. i32 math, clamped, no overflow. Hidden widgets
+// (flag bit 4) are excluded. `want_w`/`want_h` size the top/bottom (height)
+// and left/right (width); fill takes the remainder. A `panel` whose rect is
+// below 20x3 is omitted (rect stays zero) and consumes no space.
+pub fn uiLayout(ui: *Ui) void {
+    var i: usize = 0;
+    while (i < MAX_WIDGETS) : (i += 1) {
+        ui.widgets[i].x = 0;
+        ui.widgets[i].y = 0;
+        ui.widgets[i].w = 0;
+        ui.widgets[i].h = 0;
+    }
+
+    const cols: i32 = @intCast(i32, ui.cols);
+    const rows: i32 = @intCast(i32, ui.rows);
+
+    var rx: i32 = 0;
+    var ry: i32 = 0;
+    var rw: i32 = cols;
+    var rh: i32 = rows;
+
+    i = 0;
+    while (i < ui.widget_count) : (i += 1) {
+        if ((ui.widgets[i].flags & 4) != 0) continue;
+        if (ui.widgets[i].dock != .top) continue;
+        var h = clampDim(ui.widgets[i].want_h, rh);
+        if (ui.widgets[i].kind == .panel and (rw < PANE_MIN_W or h < PANE_MIN_H)) {
+            continue;
+        }
+        ui.widgets[i].x = rx;
+        ui.widgets[i].y = ry;
+        ui.widgets[i].w = rw;
+        ui.widgets[i].h = h;
+        ry += h;
+        rh -= h;
+    }
+
+    i = 0;
+    while (i < ui.widget_count) : (i += 1) {
+        if ((ui.widgets[i].flags & 4) != 0) continue;
+        if (ui.widgets[i].dock != .bottom) continue;
+        var h = clampDim(ui.widgets[i].want_h, rh);
+        if (ui.widgets[i].kind == .panel and (rw < PANE_MIN_W or h < PANE_MIN_H)) {
+            continue;
+        }
+        ui.widgets[i].x = rx;
+        ui.widgets[i].y = ry + rh - h;
+        ui.widgets[i].w = rw;
+        ui.widgets[i].h = h;
+        rh -= h;
+    }
+
+    i = 0;
+    while (i < ui.widget_count) : (i += 1) {
+        if ((ui.widgets[i].flags & 4) != 0) continue;
+        if (ui.widgets[i].dock != .left) continue;
+        var w = clampDim(ui.widgets[i].want_w, rw);
+        if (ui.widgets[i].kind == .panel and (w < PANE_MIN_W or rh < PANE_MIN_H)) {
+            continue;
+        }
+        ui.widgets[i].x = rx;
+        ui.widgets[i].y = ry;
+        ui.widgets[i].w = w;
+        ui.widgets[i].h = rh;
+        rx += w;
+        rw -= w;
+    }
+
+    i = 0;
+    while (i < ui.widget_count) : (i += 1) {
+        if ((ui.widgets[i].flags & 4) != 0) continue;
+        if (ui.widgets[i].dock != .right) continue;
+        var w = clampDim(ui.widgets[i].want_w, rw);
+        if (ui.widgets[i].kind == .panel and (w < PANE_MIN_W or rh < PANE_MIN_H)) {
+            continue;
+        }
+        ui.widgets[i].x = rx + rw - w;
+        ui.widgets[i].y = ry;
+        ui.widgets[i].w = w;
+        ui.widgets[i].h = rh;
+        rw -= w;
+    }
+
+    i = 0;
+    while (i < ui.widget_count) : (i += 1) {
+        if ((ui.widgets[i].flags & 4) != 0) continue;
+        if (ui.widgets[i].dock != .fill) continue;
+        if (ui.widgets[i].kind == .panel and (rw < PANE_MIN_W or rh < PANE_MIN_H)) {
+            continue;
+        }
+        ui.widgets[i].x = rx;
+        ui.widgets[i].y = ry;
+        ui.widgets[i].w = rw;
+        ui.widgets[i].h = rh;
+        rw = 0;
+        rh = 0;
+    }
+}
+
+// First widget (declaration order) whose rect contains the cell point; hidden
+// and zero-rect widgets are excluded. Returns null when no pane owns the cell.
+pub fn uiHitTest(ui: *Ui, x: i32, y: i32) ?u16 {
+    var i: usize = 0;
+    while (i < ui.widget_count) : (i += 1) {
+        if ((ui.widgets[i].flags & 4) != 0) continue;
+        const w = ui.widgets[i];
+        if (w.w <= 0 or w.h <= 0) continue;
+        if (x >= w.x and x < w.x + w.w and y >= w.y and y < w.y + w.h) {
+            return w.id;
+        }
+    }
+    return null;
+}
+
+fn i32u32(v: i32) u32 {
+    if (v < 0) return 0;
+    return @intCast(u32, v);
+}
+
+fn putU32(out: []u8, p: usize, v: u32) usize {
+    var tmp: [12]u8 = undefined;
+    var len: usize = 0;
+    if (v == 0) {
+        tmp[0] = '0';
+        len = 1;
+    } else {
+        var x = v;
+        while (x > 0) {
+            tmp[len] = '0' + @intCast(u8, x % 10);
+            len += 1;
+            x = x / 10;
+        }
+    }
+    var i: usize = 0;
+    while (i < len and p + i < out.len) : (i += 1) {
+        out[p + i] = tmp[len - 1 - i];
+    }
+    return p + i;
+}
+
+fn putStr(out: []u8, p: usize, s: []const u8) usize {
+    var i: usize = 0;
+    while (i < s.len and p + i < out.len) : (i += 1) {
+        out[p + i] = s[i];
+    }
+    return p + i;
+}
+
+fn kindStr(k: WidgetKind) []const u8 {
+    if (k == .panel) return "panel";
+    if (k == .label) return "label";
+    if (k == .button) return "button";
+    if (k == .edit) return "edit";
+    if (k == .list) return "list";
+    if (k == .textarea) return "textarea";
+    if (k == .scrollbar) return "scrollbar";
+    if (k == .tabs) return "tabs";
+    if (k == .splitter) return "splitter";
+    return "?";
+}
+
+// Widget tree dump: one declaration-order line per widget,
+// `id=<id> kind=<kind> x=<x> y=<y> w=<w> h=<h>` + newline.
+pub fn uiDumpTree(ui: *Ui, out: []u8) usize {
+    var p: usize = 0;
+    var i: usize = 0;
+    while (i < ui.widget_count) : (i += 1) {
+        const w = ui.widgets[i];
+        p = putStr(out, p, "id=");
+        p = putU32(out, p, @intCast(u32, w.id));
+        p = putStr(out, p, " kind=");
+        p = putStr(out, p, kindStr(w.kind));
+        p = putStr(out, p, " x=");
+        p = putU32(out, p, i32u32(w.x));
+        p = putStr(out, p, " y=");
+        p = putU32(out, p, i32u32(w.y));
+        p = putStr(out, p, " w=");
+        p = putU32(out, p, i32u32(w.w));
+        p = putStr(out, p, " h=");
+        p = putU32(out, p, i32u32(w.h));
+        if (p < out.len) {
+            out[p] = 10;
+            p += 1;
+        }
+    }
+    return p;
+}
+
+fn hexLower(v: u8) u8 {
+    var n = v & 15;
+    if (n < 10) return '0' + n;
+    return 'a' + (n - 10);
+}
+
+// Token cell grid dump (design §6.1 "token cell grid" hook): row-major, two
+// hex digits per cell (fg then bg semantic token), trailing "00" pairs trimmed,
+// newline per row.
+pub fn uiDumpTokens(ui: *Ui, out: []u8) usize {
+    var p: usize = 0;
+    var y: u16 = 0;
+    while (y < ui.rows) : (y += 1) {
+        if (p >= out.len) break;
+        const row_start = p;
+        const base: usize = @intCast(usize, y) * @intCast(usize, ui.cols);
+        var x: u16 = 0;
+        while (x < ui.cols) : (x += 1) {
+            if (p + 1 >= out.len) break;
+            const c = ui.front[base + @intCast(usize, x)];
+            out[p] = hexLower(c.fg);
+            out[p + 1] = hexLower(c.bg);
+            p += 2;
+        }
+        while (p > row_start and out[p - 2] == '0' and out[p - 1] == '0') {
+            p -= 2;
+        }
+        if (p < out.len) {
+            out[p] = 10;
+            p += 1;
+        }
+    }
+    return p;
+}
+
+// Resize clamp (design §6.1): clamp u32 dimensions to the 80x25 floor and
+// 100x40 ceiling, then store into the u16 cols/rows fields.
+pub fn uiResize(ui: *Ui, cols: u32, rows: u32) void {
+    var c = cols;
+    var r = rows;
+    if (c < RESIZE_MIN_COLS) c = RESIZE_MIN_COLS;
+    if (c > RESIZE_MAX_COLS) c = RESIZE_MAX_COLS;
+    if (r < RESIZE_MIN_ROWS) r = RESIZE_MIN_ROWS;
+    if (r > RESIZE_MAX_ROWS) r = RESIZE_MAX_ROWS;
+    ui.cols = @intCast(u16, c);
+    ui.rows = @intCast(u16, r);
 }

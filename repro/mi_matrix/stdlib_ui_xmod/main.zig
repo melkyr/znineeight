@@ -150,6 +150,28 @@ fn makeWidget(id: u16, flags: u32) std_ui.Widget {
     };
 }
 
+fn makePanel(id: u16, dock: std_ui.Dock, want_w: i32, want_h: i32, flags: u32) std_ui.Widget {
+    return std_ui.Widget{
+        .id = id,
+        .parent = 0,
+        .kind = .panel,
+        .dock = dock,
+        .want_w = want_w,
+        .want_h = want_h,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = flags,
+        .text = "x",
+        .edit_buf = g_edit[0..],
+        .edit_cap = 8,
+        .items = &g_items,
+        .on_event = widgetEvent,
+        .app = nullVoid(),
+    };
+}
+
 fn stateZero(s: std_ui.WidgetState) bool {
     return s.cursor == 0 and s.sel_anchor == 0 and s.gap_start == 0 and
         s.gap_end == 0 and s.text_len == 0 and s.top_index == 0 and
@@ -314,6 +336,108 @@ pub fn main() void {
     ck(dump_n == 7);
     ck(bytesEq(dump_buf[0..dump_n], "ab\ncde\n"));
 
+    // --- Task 2: layout, hit-test, tree dump, token dump, resize ---
+    var tree_n: usize = 0;
+    var tok_n: usize = 0;
+    var tree_buf: [256]u8 = undefined;
+    var tok_buf: [32]u8 = undefined;
+
+    var panels: [4]std_ui.Widget = undefined;
+    panels[0] = makePanel(0, .top, 0, 3, 0);
+    panels[1] = makePanel(1, .left, 20, 0, 0);
+    panels[2] = makePanel(2, .fill, 0, 0, 0);
+    panels[3] = makePanel(3, .left, 10, 0, 4);
+    std_ui.uiInit(&g_ui, bk, &g_arena, panels[0..4]);
+    std_ui.uiLayout(&g_ui);
+    ck(g_ui.widgets[0].x == 0 and g_ui.widgets[0].y == 0);
+    ck(g_ui.widgets[0].w == 100 and g_ui.widgets[0].h == 3);
+    ck(g_ui.widgets[1].x == 0 and g_ui.widgets[1].y == 3);
+    ck(g_ui.widgets[1].w == 20 and g_ui.widgets[1].h == 37);
+    ck(g_ui.widgets[2].x == 20 and g_ui.widgets[2].y == 3);
+    ck(g_ui.widgets[2].w == 80 and g_ui.widgets[2].h == 37);
+    ck(g_ui.widgets[3].x == 0 and g_ui.widgets[3].y == 0);
+    ck(g_ui.widgets[3].w == 0 and g_ui.widgets[3].h == 0);
+
+    const h0 = std_ui.uiHitTest(&g_ui, 50, 1);
+    if (h0) |v| ck(v == 0) else @panic("hit top");
+    const h1 = std_ui.uiHitTest(&g_ui, 10, 20);
+    if (h1) |v| ck(v == 1) else @panic("hit left");
+    const h2 = std_ui.uiHitTest(&g_ui, 50, 20);
+    if (h2) |v| ck(v == 2) else @panic("hit fill");
+    ck(std_ui.uiHitTest(&g_ui, 200, 200) == null);
+    const hhid = std_ui.uiHitTest(&g_ui, 5, 20);
+    if (hhid) |v| ck(v == 1) else @panic("hidden excluded");
+
+    tree_n = std_ui.uiDumpTree(&g_ui, tree_buf[0..]);
+    ck(tree_n == 135);
+    ck(bytesEq(tree_buf[0..34], "id=0 kind=panel x=0 y=0 w=100 h=3\n"));
+    ck(bytesEq(tree_buf[34..68], "id=1 kind=panel x=0 y=3 w=20 h=37\n"));
+    ck(bytesEq(tree_buf[68..103], "id=2 kind=panel x=20 y=3 w=80 h=37\n"));
+    ck(bytesEq(tree_buf[103..135], "id=3 kind=panel x=0 y=0 w=0 h=0\n"));
+
+    std_ui.uiResize(&g_ui, 200, 100);
+    ck(g_ui.cols == 100 and g_ui.rows == 40);
+    std_ui.uiResize(&g_ui, 40, 10);
+    ck(g_ui.cols == 80 and g_ui.rows == 25);
+    std_ui.uiResize(&g_ui, 90, 20);
+    ck(g_ui.cols == 90 and g_ui.rows == 25);
+    std_ui.uiResize(&g_ui, 70, 35);
+    ck(g_ui.cols == 80 and g_ui.rows == 35);
+
+    std_ui.uiResize(&g_ui, 80, 30);
+    std_ui.uiLayout(&g_ui);
+    ck(g_ui.widgets[0].w == 80 and g_ui.widgets[0].h == 3);
+    ck(g_ui.widgets[1].y == 3 and g_ui.widgets[1].w == 20 and g_ui.widgets[1].h == 27);
+    ck(g_ui.widgets[2].x == 20 and g_ui.widgets[2].w == 60 and g_ui.widgets[2].h == 27);
+
+    std_ui.uiResize(&g_ui, 80, 25);
+    std_ui.uiLayout(&g_ui);
+    ck(g_ui.widgets[1].h == 22 and g_ui.widgets[2].h == 22);
+
+    std_ui.uiResize(&g_ui, 80, 26);
+    std_ui.uiLayout(&g_ui);
+    ck(g_ui.widgets[1].h == 23 and g_ui.widgets[2].h == 23);
+
+    std_ui.uiResize(&g_ui, 80, 27);
+    std_ui.uiLayout(&g_ui);
+    ck(g_ui.widgets[1].h == 24 and g_ui.widgets[2].h == 24);
+
+    std_ui.uiResize(&g_ui, 80, 29);
+    std_ui.uiLayout(&g_ui);
+    ck(g_ui.widgets[1].h == 26 and g_ui.widgets[2].h == 26);
+
+    var stubs: [2]std_ui.Widget = undefined;
+    stubs[0] = makePanel(0, .top, 0, 1, 0);
+    stubs[1] = makePanel(1, .fill, 0, 0, 0);
+    std_ui.uiInit(&g_ui, bk, &g_arena, stubs[0..2]);
+    std_ui.uiLayout(&g_ui);
+    ck(g_ui.widgets[0].w == 0 and g_ui.widgets[0].h == 0);
+    ck(g_ui.widgets[1].x == 0 and g_ui.widgets[1].y == 0);
+    ck(g_ui.widgets[1].w == 100 and g_ui.widgets[1].h == 40);
+    const hs = std_ui.uiHitTest(&g_ui, 50, 20);
+    if (hs) |v| ck(v == 1) else @panic("stub fill hit");
+
+    var stubs2: [2]std_ui.Widget = undefined;
+    stubs2[0] = makePanel(0, .left, 10, 0, 0);
+    stubs2[1] = makePanel(1, .fill, 0, 0, 0);
+    std_ui.uiInit(&g_ui, bk, &g_arena, stubs2[0..2]);
+    std_ui.uiLayout(&g_ui);
+    ck(g_ui.widgets[0].w == 0 and g_ui.widgets[0].h == 0);
+    ck(g_ui.widgets[1].x == 0 and g_ui.widgets[1].w == 100 and g_ui.widgets[1].h == 40);
+
+    std_ui.uiInit(&g_ui, bk, &g_arena, panels[0..0]);
+    g_ui.cols = 3;
+    g_ui.rows = 2;
+    g_ui.front[0] = std_ui.Cell{ .ch = 0, .fg = 2, .bg = 1, .attr = 0 };
+    g_ui.front[1] = std_ui.Cell{ .ch = 0, .fg = 0, .bg = 0, .attr = 0 };
+    g_ui.front[2] = std_ui.Cell{ .ch = 0, .fg = 0, .bg = 0, .attr = 0 };
+    g_ui.front[3] = std_ui.Cell{ .ch = 0, .fg = 5, .bg = 0, .attr = 0 };
+    g_ui.front[4] = std_ui.Cell{ .ch = 0, .fg = 0, .bg = 0, .attr = 0 };
+    g_ui.front[5] = std_ui.Cell{ .ch = 0, .fg = 0, .bg = 0, .attr = 0 };
+    tok_n = std_ui.uiDumpTokens(&g_ui, tok_buf[0..]);
+    ck(tok_n == 6);
+    ck(bytesEq(tok_buf[0..tok_n], "21\n50\n"));
+
     std.io.print("ui cell=");
     std.io.printInt(@intCast(i32, @sizeOf(std_ui.Cell)));
     std.io.print(" ws=");
@@ -321,4 +445,9 @@ pub fn main() void {
     std.io.print(" tokens=16 flags=31 copy=64 full=0 dump=");
     std.io.printInt(@intCast(i32, dump_n));
     std.io.print("\n");
+    std.io.print("ui2 layout=3 hit=2 tree=");
+    std.io.printInt(@intCast(i32, tree_n));
+    std.io.print(" tok=");
+    std.io.printInt(@intCast(i32, tok_n));
+    std.io.print(" resize=80x25 stub=2\n");
 }
