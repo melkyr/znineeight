@@ -53,7 +53,7 @@ GlobalLock GlobalUnlock GlobalFree GlobalSize"
 BASE_SYMBOLS="GetTickCount GetStdHandle"
 
 GDI_SYMBOLS="GetDC ReleaseDC CreateCompatibleDC SelectObject BitBlt DeleteDC
-DeleteObject"
+DeleteObject ScrollDC"
 # Frozen §5 canonical signatures: the single pub owner must match exactly.
 declare -A EXPECTED_SIG=(
   [Shell_NotifyIconA]='stdcall|u32,*void|i32'
@@ -90,6 +90,7 @@ declare -A EXPECTED_SIG=(
   [BitBlt]='stdcall|*void,i32,i32,i32,i32,*void,i32,i32,u32|i32'
   [DeleteDC]='stdcall|*void|i32'
   [DeleteObject]='stdcall|*void|i32'
+  [ScrollDC]='stdcall|*void,i32,i32,*void,*void,*void,*void|i32'
 )
 
 

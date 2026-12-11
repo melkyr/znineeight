@@ -94,6 +94,11 @@ const BI_RGB: u32 = 0;
 const DIB_RGB_COLORS: u32 = 0;
 const PX_MAX_W: u32 = 1600;
 const PX_MAX_H: u32 = 1200;
+// Windowed cell geometry: the client/offscreen/back surfaces are always sized
+// from the grid as cols*8 by rows*16 (100x40 => 800x640).
+const CELL_W: u32 = 8;
+const CELL_H: u32 = 16;
+
 // The px-only GDI present expands one clipped rect in 32-row horizontal bands
 // into this static BGRX DIB. Full-width band stride is 1600*4, so the buffer is
 // ~200 KiB instead of the 7.68 MB a full 1600x1200 frame would require.
@@ -803,6 +808,17 @@ fn softwareForced() bool {
     return n == 1 and buf[0] == 49; // "1"
 }
 
+// Test-only backend override: Z98_GFX_FORCE_DDRAW=1 selects DirectDraw and
+// refuses the GDI fallback, so gfxScroll can assert the false path.
+fn ddrawForced() bool {
+    var name: [32]u8 = undefined;
+    copyCstr("Z98_GFX_FORCE_DDRAW", name[0..]);
+    var buf: [8]u8 = undefined;
+    const n = GetEnvironmentVariableA(@ptrCast([*]const u8, &name[0]),
+        @ptrCast([*]u8, &buf[0]), 8);
+    return n == 1 and buf[0] == 49; // "1"
+}
+
 // Test-only text override: Z98_GFX_FORCE_TEXT_FALLBACK=1 (exact) forces the
 // per-glyph atlas fallback. Read once at open; default off.
 fn textFallbackForced() bool {
@@ -1225,6 +1241,34 @@ fn gdiResize(st: *State, w: u32, h: u32) bool {
     return true;
 }
 
+// GDI windowed scroll: shift the client-sized back bitmap with USER32
+// ScrollDC. DirectDraw returns false so std_ui falls back to a full diff.
+pub fn scrollGdi(st: *State, x: u32, y: u32, w: u32, h: u32, dy: i32) bool {
+    if (st.backend != BACKEND_GDI) return false;
+    if (isNull(st.gdi_dc) or isNull(st.hwnd)) return false;
+    if (w == 0 or h == 0 or st.cw == 0 or st.ch == 0) return false;
+    var ddy: i32 = dy;
+    const hh: i32 = @intCast(i32, h);
+    if (ddy > hh) ddy = hh;
+    if (ddy < -hh) ddy = -hh;
+    const px: u32 = x * st.cw;
+    const py: u32 = y * st.ch;
+    const pw: u32 = w * st.cw;
+    const ph: u32 = h * st.ch;
+    if (px > 0x7FFF or py > 0x7FFF or pw > 0x7FFF or ph > 0x7FFF) return false;
+    if (px + pw > 0x7FFF or py + ph > 0x7FFF) return false;
+    var rc = Rect{
+        .left = @intCast(i32, px),
+        .top = @intCast(i32, py),
+        .right = @intCast(i32, px + pw),
+        .bottom = @intCast(i32, py + ph),
+    };
+    const pdy: i32 = ddy * @intCast(i32, st.ch);
+    const ok = win32_gdi.ScrollDC(st.gdi_dc, 0, pdy,
+        @ptrCast(*void, &rc), @ptrCast(*void, &rc), nullVoid(), nullVoid());
+    return ok != 0;
+}
+
 fn releaseDdraw(st: *State) void {
     releaseSurface(st.back);
     releaseSurface(st.primary);
@@ -1593,10 +1637,14 @@ fn openDdraw(st: *State) bool {
     logHr("SetCooperativeLevel(DDSCL_NORMAL)", hr);
     if (hr != S_OK) return false;
 
-    st.primary = makeSurface(st, OFFSCREEN_W, OFFSCREEN_H, true, "CreateSurface(primary)");
+    const bw: u32 = st.cols * CELL_W;
+    const bh: u32 = st.rows * CELL_H;
+    st.primary = makeSurface(st, bw, bh, true, "CreateSurface(primary)");
     if (isNull(st.primary)) return false;
-    st.back = makeSurface(st, OFFSCREEN_W, OFFSCREEN_H, false, "CreateSurface(offscreen)");
+    st.back = makeSurface(st, bw, bh, false, "CreateSurface(offscreen)");
     if (isNull(st.back)) return false;
+    st.bufw = bw;
+    st.bufh = bh;
 
     var clip_raw: *void = nullVoid();
     hr = dd7Vtbl(st.dd7).CreateClipper(st.dd7, 0, &clip_raw, nullVoid());
@@ -1706,10 +1754,13 @@ pub fn open(title: []const u8, cols: u32, rows: u32, st: *State) bool {
         close(st);
         return false;
     }
-    var init_crc: Rect = undefined;
-    if (GetClientRect(st.hwnd, @ptrCast(*void, &init_crc)) != 0) {
-        if (init_crc.right > init_crc.left) st.last_client_w = @intCast(u32, init_crc.right - init_crc.left);
-        if (init_crc.bottom > init_crc.top) st.last_client_h = @intCast(u32, init_crc.bottom - init_crc.top);
+    // Size the client to the cell grid (cols*8 x rows*16) and record the
+    // result, so the first pollEvent does not treat it as a resize and clip.
+    const want_w: u32 = st.cols * CELL_W;
+    const want_h: u32 = st.rows * CELL_H;
+    if (!setClientSize(st, want_w, want_h)) {
+        close(st);
+        return false;
     }
     _ = ShowWindow(st.hwnd, SW_SHOW);
     _ = UpdateWindow(st.hwnd);
@@ -1748,24 +1799,25 @@ pub fn open(title: []const u8, cols: u32, rows: u32, st: *State) bool {
 
     // Startup-only backend choice: forced software, a 16-color/no-DDraw
     // machine, or any failed step of the DirectDraw open sequence -> GDI.
-    var use_gdi = softwareForced();
-    if (!use_gdi and screenDepth() < 8) use_gdi = true;
+    // The test-only Z98_GFX_FORCE_DDRAW=1 switch skips that fallback.
+    const force_ddraw = ddrawForced();
+    var use_gdi = !force_ddraw and softwareForced();
+    if (!use_gdi and !force_ddraw and screenDepth() < 8) use_gdi = true;
     if (!use_gdi) {
         if (!openDdraw(st)) {
             releaseDdraw(st);
             releaseDdrawLib(st);
+            if (force_ddraw) {
+                close(st);
+                return false;
+            }
             use_gdi = true;
         }
     }
     if (use_gdi) {
         st.backend = BACKEND_GDI;
-        var crc: Rect = undefined;
-        var gw: u32 = OFFSCREEN_W;
-        var gh: u32 = OFFSCREEN_H;
-        if (GetClientRect(st.hwnd, @ptrCast(*void, &crc)) != 0) {
-            if (crc.right > crc.left) gw = @intCast(u32, crc.right - crc.left);
-            if (crc.bottom > crc.top) gh = @intCast(u32, crc.bottom - crc.top);
-        }
+        const gw: u32 = st.cols * CELL_W;
+        const gh: u32 = st.rows * CELL_H;
         if (!gdiResize(st, gw, gh)) {
             close(st);
             return false;

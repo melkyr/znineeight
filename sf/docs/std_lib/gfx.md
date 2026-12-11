@@ -15,9 +15,13 @@ grid, one window, keyboard/mouse/wheel events, a 16-color app palette, and a
 clipboard. Nothing about DirectDraw, Win32 handles, or COM vtables crosses the
 `std_gfx` seam.
 
-All coordinates are **cells** (`x`, `y`), not pixels. The window is resizable;
-`gfxPollEvent` turns a `WM_SIZE` into an event carrying the new `cols`/`rows`
-and the layer resizes its grid and offscreen surface. Drawing is immediate
+All coordinates are **cells** (`x`, `y`), not pixels. A windowed open, and any
+resize of the window itself, sizes the client, GDI back bitmap, and DirectDraw
+offscreen from `cols×8` by `rows×16` (the 100×40 default is 800×640); the
+tracked client size is updated after that own resize so the next
+`gfxPollEvent` does not clip the grid. The window is resizable; `gfxPollEvent`
+turns a `WM_SIZE` into an event carrying the new `cols`/`rows` and the layer
+resizes its grid and offscreen surface. Drawing is immediate
 against the offscreen surface between `gfxBeginFrame` and `gfxEndFrame`; the
 end of a frame blits the offscreen to the primary surface 1:1 over the client
 area. On a 16-color (`< 8bpp`) machine, or when DirectDraw cannot open, the same
@@ -37,8 +41,8 @@ Unknown indices wrap (`idx & 15`).
 `QueryInterface(IID_IDirectDraw7)` and uses `IDirectDraw7` /
 `IDirectDrawSurface7` from then on. Passing a 124-byte `DDSURFACEDESC2` to the
 v1 `CreateSurface` fails with `E_INVALIDARG 0x80070057` (confirmed under Wine).
-The windowed path is `DDSCL_NORMAL`, primary + 640x480 offscreen
-(`DDSCAPS_OFFSCREENPLAIN`), GDI text into the offscreen DC, then
+The windowed path is `DDSCL_NORMAL`, primary + a `cols×8` by `rows×16`
+offscreen (`DDSCAPS_OFFSCREENPLAIN`), GDI text into the offscreen DC, then
 `Blt(primary <- offscreen, DDBLT_WAIT)`. There is **no** `Flip`, no back-buffer
 caps, and no `CoInitialize`; the GUID is a local 16-byte value so `dxguid` is
 not linked.
@@ -141,7 +145,9 @@ pub const Event = struct {
 (ASCII 32..126, 95 glyphs, `SYSTEM_FIXED_FONT`, metrics from `GetTextMetricsA`) plus the
 startup-selected backend: DirectDraw primary/offscreen surfaces, or the GDI
 software back bitmap when DirectDraw cannot open, the display is `< 8bpp`, or
-`Z98_GFX_SOFTWARE=1`. Logs one `gfx: backend=ddraw|gdi` line.
+`Z98_GFX_SOFTWARE=1`. The client, GDI back bitmap, and DirectDraw offscreen are
+sized from `cols×8` by `rows×16` (100×40 => 800×640). Logs one
+`gfx: backend=ddraw|gdi` line.
 
 **`gfxOpenMemory(cols, rows) GfxError!*Gfx`** — backend-free cell grid. No
 window, no DDraw, no clipboard. It exists so headless `--dump-grid` / save-byte
@@ -186,8 +192,9 @@ theme's bright is black.
 **`gfxBeginFrame(g) bool`** — acquire the offscreen DC for the frame, select the
 fixed font, and set transparent background mode. The DDraw path calls the
 offscreen surface's `GetDC` on every frame (the DC is released in
-`gfxEndFrame`); the GDI path reuses its persistent back-bitmap DC. Call before
-drawing; `false` means no surface/DC.
+`gfxEndFrame`), which is the DirectDraw path's per-frame DC cost; the GDI path
+reuses its persistent back-bitmap DC. Call before drawing; `false` means no
+surface/DC.
 
 **`gfxEndFrame(g) bool`** — release the DDraw surface DC (GDI keeps its bitmap
 DC), then decide whether to present. A clean frame (no dirty cells, no forced
@@ -201,6 +208,15 @@ present, not the first frame) **skips** the driver present entirely and returns
 **`gfxFillRect(g, x, y, w, h, fg, bg)`** — fill a cell rectangle with `bg`, then
 draw a one-pixel `fg` frame when `fg != bg`; `fg == bg` is a background-only
 fill. Rectangles are clipped to the grid.
+
+**`gfxScroll(g, x, y, w, h, dy) bool`** — vertical scroll of a cell rectangle;
+positive `dy` moves content down. The rectangle is clipped to the grid; zero
+width/height or a fully out-of-bounds rectangle returns `false`. Memory mode
+shifts the cells; the GDI windowed backend shifts its back bitmap with USER32
+`ScrollDC`; the DirectDraw windowed backend returns `false` so `std_ui` falls
+back to a full diff instead of scrolling a surface DC. Every successful path
+also shifts the `std_gfx` cell buffer and marks the frame dirty. A zero delta
+is a successful no-op on the memory/GDI paths.
 
 **`gfxDrawText(g, x, y, s, fg, bg)`** — draw a byte string at a cell. Bytes
 outside 32..126 render as `?`. The windowed path uses the glyph atlas
@@ -276,6 +292,6 @@ DirectDraw is out of scope here.
 
 - ASCII 32..126 only (95 glyphs); other bytes render as `?`.
 - One window, one fixed-pitch font, 16 palette indices, three fixed themes.
-- No general offscreen-bitmap API, no line/curve primitive, no `gfxScroll`, no scrollbar widget.
+- No general offscreen-bitmap API, no line/curve primitive, no scrollbar widget.
 - The clipboard is `CF_TEXT` (ANSI) only.
 - Win9x is the only backend; Wine is the Linux story.

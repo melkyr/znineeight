@@ -122,6 +122,49 @@ fn resizeGrid(s: *GfxState, cols: u32, rows: u32) void {
     initGrid(s, cols, rows);
 }
 
+fn shiftCellRow(s: *GfxState, cols: usize, x0: usize, x1: usize, dest_y: usize, src_y: i32, y0: i32, y1: i32) void {
+    const dest_base: usize = dest_y * cols;
+    const exposed = src_y < y0 or src_y >= y1;
+    var src_base: usize = 0;
+    if (!exposed) src_base = @intCast(usize, src_y) * cols;
+    var xi: usize = x0;
+    while (xi < x1) : (xi += 1) {
+        if (exposed) {
+            s.cells[dest_base + xi] = 32;
+        } else {
+            s.cells[dest_base + xi] = s.cells[src_base + xi];
+        }
+    }
+}
+
+// Shift one cell rectangle in place. Iteration order avoids reading a row that
+// was already overwritten: down (dy > 0) walks dest bottom-up, up top-down.
+fn shiftCells(s: *GfxState, x: u32, y: u32, w: u32, h: u32, dy: i32) void {
+    var ddy: i32 = dy;
+    const hh: i32 = @intCast(i32, h);
+    if (ddy > hh) ddy = hh;
+    if (ddy < -hh) ddy = -hh;
+    if (ddy == 0) return;
+    const cols: usize = @intCast(usize, s.cols);
+    const x0: usize = @intCast(usize, x);
+    const x1: usize = @intCast(usize, x + w);
+    const y0: i32 = @intCast(i32, y);
+    const y1: i32 = @intCast(i32, y + h);
+    if (ddy > 0) {
+        var dest: i32 = y1 - 1;
+        while (dest >= y0) {
+            shiftCellRow(s, cols, x0, x1, @intCast(usize, dest), dest - ddy, y0, y1);
+            if (dest == y0) break;
+            dest -= 1;
+        }
+    } else {
+        var dest: i32 = y0;
+        while (dest < y1) : (dest += 1) {
+            shiftCellRow(s, cols, x0, x1, @intCast(usize, dest), dest - ddy, y0, y1);
+        }
+    }
+}
+
 fn sanitize(b: u8) u8 {
     if (b < 32 or b > 126) return 63; // '?'
     return b;
@@ -386,6 +429,30 @@ pub fn gfxFillRect(g: *Gfx, x: u32, y: u32, w: u32, h: u32, fg: Color, bg: Color
             fg, bg);
         pal.markDirty(&s.st);
     }
+}
+
+// Vertical scroll of a cell rectangle. Positive dy moves content down. Memory
+// mode and the GDI windowed backend shift cells; DirectDraw returns false so
+// std_ui falls back to a full diff. The rectangle is clipped to the grid; an
+// empty rectangle or zero dimension is not a successful scroll.
+pub fn gfxScroll(g: *Gfx, x: u32, y: u32, w: u32, h: u32, dy: i32) bool {
+    const s = g.opaque;
+    if (s.cols == 0 or s.rows == 0) return false;
+    if (w == 0 or h == 0) return false;
+    if (x >= s.cols or y >= s.rows) return false;
+    var x1: u32 = x + w;
+    if (x1 < x or x1 > s.cols) x1 = s.cols;
+    var y1: u32 = y + h;
+    if (y1 < y or y1 > s.rows) y1 = s.rows;
+    if (x1 <= x or y1 <= y) return false;
+    const cw: u32 = x1 - x;
+    const ch: u32 = y1 - y;
+    if (!s.mem_only) {
+        if (!pal.scrollGdi(&s.st, x, y, cw, ch, dy)) return false;
+        pal.markDirty(&s.st);
+    }
+    shiftCells(s, x, y, cw, ch, dy);
+    return true;
 }
 
 pub fn gfxDrawText(g: *Gfx, x: u32, y: u32, s_in: []const u8, fg: Color, bg: Color) void {
