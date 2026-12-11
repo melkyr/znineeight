@@ -363,6 +363,25 @@ already materialized in memory.
 **Gotchas** — the declared `body_len` is written as `Content-Length`, so the
 source must produce exactly that many bytes; there is no chunked request body.
 
+### `ContinueWait`
+
+**Purpose** — the caller-supplied readiness seam for the opt-in bounded
+`Expect: 100-continue` request path.
+
+**Signature** — `pub const ContinueWait = struct { ctx: *void, wait_fn: fn (*void, u32) bool };`
+
+**Parameters** (fields)
+- `ctx` — opaque pointer passed to `wait_fn`.
+- `wait_fn` — called before every transport read with `ctx` and the remaining
+  caller deadline in milliseconds, recomputed after each read. Return `true`
+  when the transport may be read; returning `false` (or an expired deadline)
+  fails closed with `error.Timeout` before the read and before any request body
+  is sent.
+
+**Gotchas** — the module recomputes the remaining time from `timeout_ms`; a
+`wait_fn` must not itself block past the supplied budget. This seam is only used
+by `httpRequestBodyContinueOver`; the existing body/upload paths never call it.
+
 ### `httpGetHeadersOver`
 
 **Purpose** — a buffered GET with caller-supplied request headers, including
@@ -431,6 +450,33 @@ returns `0` early is `error.BadResponse`.
 
 **Gotchas** — the source is read into a fixed 64 KiB stack buffer and written
 straight to the transport; the request body itself is never buffered whole.
+
+### `httpRequestBodyContinueOver`
+
+**Purpose** — an opt-in bounded `Expect: 100-continue` request: send the
+headers, wait for the server's interim `100 Continue`, then stream the exact
+request body and parse the final response.
+
+**When to use** — a plain HTTP/1.1 POST/PUT (for example IPP) where the server
+may reject the request before the body is sent. Existing
+`httpRequestBodyOver`/upload callers keep their immediate-body behavior.
+
+**Signature** — `pub fn httpRequestBodyContinueOver(arena: *std.arena.Arena, t: *HttpTransport, method: []const u8, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8, timeout_ms: u32, wait: *const ContinueWait, body: *RequestSource, sink: *ResponseSink, out_head: *Response) !void`
+
+**Parameters** — as for `httpRequestBodyOver`, plus:
+- `timeout_ms` — the caller's overall read deadline.
+- `wait` — the `ContinueWait` seam consulted before every transport read.
+
+**Returns** — nothing; headers/status in `out_head`, body via `sink`.
+
+**Errors** — `HttpError` members plus transport/sink/source errors. A `wait_fn`
+that returns `false` is `error.Timeout` (fail closed) and no body is sent. A
+source that returns `0` early, or more than requested, is `error.BadResponse`.
+
+**Gotchas** — only a `100` triggers the body; any final response before `100`
+returns without sending the body. `Expect: 100-continue` is emitted for this path
+and for `httpRequestBodyOver`. Other interim `1xx` responses are skipped. The
+path stays HTTP/1.1 and TLS-free; HTTPS callers supply a TLS `HttpTransport`.
 
 ### `get`
 
