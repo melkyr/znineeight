@@ -1,0 +1,150 @@
+# UI — `std_ui`
+
+| | |
+|---|---|
+| **Modules** | `std_ui` |
+| **Layers** | **GUI** (outside L0–L6) — cell-native widgets, layout, focus, input, and a front/back dirty diff |
+| **Import (by path)** | `const std_ui = @import("std_ui");` |
+| **Platform** | Any target; renderer-agnostic through the `UiBackend` seam |
+
+## Module overview
+
+`std_ui` is the renderer-agnostic widget layer for the Phase 5 native clients.
+It never touches GDI, DirectDraw, or Win32: widgets paint semantic-token cells
+into an internal back buffer and the app-common adapter (`UiBackend`) presents
+the changed runs. The app declares widgets and handles commands; it does not
+compute layout or hit-testing.
+
+All state is fixed and inline: at most 64 widgets, 64 widget states, and a
+100×40 (4000-cell) front/back grid. There is no allocation after `uiInit`.
+Resize clamps to the 80×25 floor and 100×40 ceiling. `fg`/`bg` are
+`ThemeToken` values (`surface`=0 … `attention`=14, reserved `bright`=15), not
+palette indices; `Cell.attr` stays 0.
+
+## Quick start
+
+```zig
+const std = @import("std");
+const std_ui = @import("std_ui");
+
+var ui: std_ui.Ui = undefined;
+
+pub fn main() void {
+    // Fill in a UiBackend adapter and a Widget table, then:
+    // std_ui.uiInit(&ui, backend, &arena, widgets);
+    // std_ui.uiLayout(&ui);
+    // var ev: std_ui.UiEvent = ...;
+    // _ = std_ui.uiHandle(&ui, &ev);
+    // _ = std_ui.uiDraw(&ui, ev.now_ms);
+}
+```
+
+## API
+
+- `uiInit(ui, backend, arena, widgets)` — copy up to 64 widgets, zero grid and
+  state, set `cols=100`, `rows=40`, save the backend/arena. No allocation.
+- `uiAdd(ui, widget) bool` — append one widget; `false` at the 64-widget cap or
+  when `flags` uses a bit outside `1|2|4|8|16`.
+- `uiLayout(ui)` — one-pass dock solver in declaration order: top, bottom, left,
+  right, fill. `want_w`/`want_h` clamp to the remaining area. Hidden widgets
+  take no space. A `panel` below the 20×3 pane minimum is omitted.
+- `uiHitTest(ui, x, y) ?u16` — first declaration-order widget whose rect
+  contains the cell; hidden and zero-rect widgets are excluded.
+- `uiHandle(ui, ev) bool` — route one event (see **Input**).
+- `uiSetScroll(ui, x, y, w, h, dy)` — queue a vertical scroll for the next
+  `uiDraw`; positive `dy` moves content down. `uiDraw` consumes and clears it.
+- `uiDraw(ui, now_ms) bool` — consume a pending scroll, shift both ghosts when
+  `UiBackend.scroll` succeeds, paint the new frame into `back`, emit changed
+  runs, skip `begin`/`end` on an empty diff, then copy `back` to `front`.
+  Returns whether anything was emitted. Steady state never clears.
+- `uiDumpCells(ui, out)` / `uiDumpTokens(ui, out)` — headless cell and token
+  dumps. `uiDumpTree(ui, out)` — one line per widget.
+- `uiReplay(ui, events)` — call `uiHandle` for each event in order; equivalent
+  to direct calls.
+- `uiResetDirty(ui)` — clear `dirty_all`.
+- `uiThemeChanged(ui)` — mark every cell dirty (`dirty_all`).
+- `uiResize(ui, cols, rows)` — clamp to 80×25/100×40, store, mark dirty.
+
+### Widgets
+
+`WidgetKind` is `panel, label, button, edit, list, textarea, scrollbar, tabs,
+splitter`. `Widget.flags` bits are `1` focusable, `2` read-only, `4` hidden,
+`8` default command target, `16` disabled. All other bits must be zero.
+
+The renderer paints absolute positions into `back` after any scroll ghost
+shift, so a frame that differs from a pure shift is never shifted twice.
+
+- **panel** fills its rect with the `panel` token.
+- **label** draws folded text.
+- **button** uses the state table below and centers its text.
+- **edit** reads `edit_buf`/`edit_cap`, with the UI owning the gap, cursor, and
+  selection. The gap is `[gap_start, gap_end)`; logical text is the prefix
+  before the gap followed by the suffix from `gap_end`.
+- **textarea** is the same buffer model rendered line by line, scrolling by
+  `scroll_y`.
+- **list** calls `ItemSource.render` per visible row; `sel_index` selects a row,
+  `top_index` is the first visible row.
+- **scrollbar** draws a `select` thumb positioned from `scroll_y`.
+- **tabs** splits `Widget.text` on `|`; `sel_index` is the active tab
+  (`accent2`).
+- **splitter** draws a one-cell `|` or `-` line.
+- Hidden widgets are excluded from layout, hit-testing, focus, and painting.
+  Disabled widgets draw `muted` on `panel` and are neither focusable nor
+  clickable.
+
+Widget state token pairs:
+
+| State | fg | bg |
+|---|---|---|
+| normal | text | panel |
+| hover | text | alt |
+| focus | surface | select |
+| selected | surface | select |
+| pressed | surface | accent2 |
+| disabled | muted | panel |
+| error | attention | surface |
+
+## Input
+
+`UiEvent.now_ms` is an app-supplied monotonic millisecond clock.
+
+- **Tab / Shift-Tab** move the focus ring in declaration order, skipping hidden
+  and disabled widgets. With a modal open the ring is trapped in the top modal.
+- **mouse-down** sets focus to the hit focusable widget and starts a drag
+  capture. A second down on the same cell and button within 400 ms is
+  synthesized as `clicks = 2`.
+- **wheel** goes to the widget under the cursor, 3 lines per notch.
+- **drag** is capture-tolerant: it ends on mouse-up, on mouse-down elsewhere,
+  or after 2 s without movement.
+- **caret** is a block shown only within 3 s of activity and hidden on focus
+  loss. `uiDraw(ui, now_ms)` drives the window; a `timer` event does not refresh
+  activity.
+- **modal stack** depth is 2. Enter invokes the default-target widget (flag 8)
+  in the top modal; Esc cancels and pops it. Rendering dims cells outside the
+  modal subtree to `muted`.
+- **mods** bits are `1` shift, `2` ctrl, `4` alt, `8` meta; all other bits are
+  ignored. Printable text arrives on `.char`; `.key` uses `KEY_*` codes
+  (`KEY_BACKSPACE`, `KEY_TAB`, `KEY_ENTER`, `KEY_ESC`, `KEY_DELETE`,
+  `KEY_LEFT`, `KEY_RIGHT`, `KEY_UP`, `KEY_DOWN`, `KEY_HOME`, `KEY_END`).
+
+## Text fidelity
+
+Display folding is per codepoint, one codepoint to one cell:
+
+- ASCII 32–126 map to themselves;
+- combining marks are dropped;
+- any other codepoint (or malformed UTF-8) becomes `?` and increments the
+  session `Ui.unmapped` counter.
+
+There is no CP437 mapping. Storage, clipboard, URL, and wire formats keep the
+original UTF-8 bytes; clipping is not storage.
+
+## Notes and limits
+
+- The backend is synchronous; `metrics`, `rect`, `draw`, `scroll`, `begin`,
+  `end`, `clip_set`, `clip_get`, and `title` are plain function fields.
+- Scroll-before-draw calls `UiBackend.scroll` once per delta. On success both
+  `front` and `back` ghosts are shifted before the renderer paints; on failure
+  nothing shifts and the requested rectangle is force-diffed.
+- `Ui` is large (two 4000-cell grids); place it in static storage when stack
+  headroom is tight.

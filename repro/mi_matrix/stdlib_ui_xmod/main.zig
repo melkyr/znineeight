@@ -1,11 +1,11 @@
-// stdlib_ui_xmod — P5-M4D Task 1 std_ui contract fixture.
+// stdlib_ui_xmod — P5-M4D std_ui contract fixture (Tasks 1-4).
 //
-// Pins the first std_ui surface: Cell/ThemeToken/WidgetKind/Dock/Widget/
-// WidgetState/UiEventKind/UiEvent/UiBackend/ItemSource/Ui, the 16-token table,
-// the flag-bit mask, the UiBackend nine-callback literal, the fixed 64-widget
-// table with no allocation, uiInit zeroing/copying, uiAdd fullness/flag
-// rejection, and uiResetDirty. Layout/draw/scroll/widgets/input are later
-// tasks and are not exercised here.
+// Pins the std_ui surface: Cell/ThemeToken/WidgetKind/Dock/Widget/WidgetState/
+// UiEventKind/UiEvent/UiBackend/ItemSource/Ui, the 16-token table, flag bits,
+// the UiBackend literal, the fixed 64-widget table, uiInit/uiAdd, dock layout,
+// hit-testing, tree/token dumps, resize clamp, the front/back dirty diff and
+// scroll, and Task 4 widgets/input/focus/modality/caret/replay. All state is
+// fixed; the fixture never allocates after uiInit.
 //
 // GREEN contract: deterministic byte-exact stdout below, RUNRC=0. Every
 // observation is @panic-guarded, so a contract drift aborts the fixture.
@@ -19,7 +19,17 @@ var g_arena = std.arena.init(g_arena_buf[0..]);
 var g_edit: [8]u8 = undefined;
 var g_items: std_ui.ItemSource = undefined;
 var g_ui: std_ui.Ui = undefined;
+var g_ui2: std_ui.Ui = undefined;
 var g_widgets: [65]std_ui.Widget = undefined;
+var g_edit_a: [16]u8 = undefined;
+var g_edit_b: [16]u8 = undefined;
+var g_list_items: std_ui.ItemSource = undefined;
+var g_ev_count: u32 = 0;
+var g_ev_kind: u8 = 0;
+var g_ev_code: u16 = 0;
+var g_ev_cmd: u16 = 0;
+var g_ev_clicks: u8 = 0;
+var g_ev_target: u16 = 0;
 
 var g_metrics: u32 = 0;
 var g_begin: u32 = 0;
@@ -141,6 +151,120 @@ fn widgetEvent(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
     _ = id;
     _ = ev;
     return false;
+}
+
+fn recordEvent(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
+    _ = ctx;
+    g_ev_count += 1;
+    g_ev_kind = @enumToInt(ev.kind);
+    g_ev_code = ev.code;
+    g_ev_cmd = ev.cmd;
+    g_ev_clicks = ev.clicks;
+    g_ev_target = id;
+    return true;
+}
+
+fn listCount(ctx: *void) u32 {
+    _ = ctx;
+    return 10;
+}
+
+fn listRender(ctx: *void, start: u32, out: []std_ui.Cell) u32 {
+    _ = ctx;
+    var i: usize = 0;
+    while (i < out.len) : (i += 1) {
+        out[i] = std_ui.Cell{ .ch = @intCast(u8, 'A' + (start % 26)), .fg = 2, .bg = 1, .attr = 0 };
+    }
+    return 1;
+}
+
+fn widgetOf(id: u16, kind: std_ui.WidgetKind, x: i32, y: i32, w: i32, h: i32, flags: u32) std_ui.Widget {
+    return std_ui.Widget{
+        .id = id,
+        .parent = 0,
+        .kind = kind,
+        .dock = .none,
+        .want_w = 0,
+        .want_h = 0,
+        .x = x,
+        .y = y,
+        .w = w,
+        .h = h,
+        .flags = flags,
+        .text = "",
+        .edit_buf = g_edit_a[0..],
+        .edit_cap = 16,
+        .items = &g_list_items,
+        .on_event = recordEvent,
+        .app = nullVoid(),
+    };
+}
+
+fn editText(w: *const std_ui.Widget, s: *const std_ui.WidgetState, out: []u8) usize {
+    var p: usize = 0;
+    var i: i32 = 0;
+    while (i < s.gap_start) : (i += 1) {
+        if (p < out.len) {
+            out[p] = w.edit_buf[@intCast(usize, i)];
+            p += 1;
+        }
+    }
+    i = s.gap_start;
+    while (i < s.text_len) : (i += 1) {
+        const off: i32 = s.gap_end + (i - s.gap_start);
+        if (p < out.len) {
+            out[p] = w.edit_buf[@intCast(usize, off)];
+            p += 1;
+        }
+    }
+    return p;
+}
+
+fn editIs(w: *const std_ui.Widget, s: *const std_ui.WidgetState, want: []const u8) bool {
+    var buf: [32]u8 = undefined;
+    const n = editText(w, s, buf[0..]);
+    return bytesEq(buf[0..n], want);
+}
+
+fn evMake(kind: std_ui.UiEventKind, now: u32) std_ui.UiEvent {
+    return std_ui.UiEvent{
+        .kind = kind,
+        .target = 0,
+        .ch = 0,
+        .code = 0,
+        .mods = 0,
+        .x = 0,
+        .y = 0,
+        .button = 0,
+        .clicks = 0,
+        .wheel = 0,
+        .cols = 0,
+        .rows = 0,
+        .cmd = 0,
+        .now_ms = now,
+    };
+}
+
+fn keyEv(code: u16, mods: u8, now: u32) std_ui.UiEvent {
+    var e = evMake(.key, now);
+    e.code = code;
+    e.mods = mods;
+    return e;
+}
+
+fn charEv(ch: u8, mods: u8, now: u32) std_ui.UiEvent {
+    var e = evMake(.char, now);
+    e.ch = ch;
+    e.mods = mods;
+    return e;
+}
+
+fn mouseEv(kind: std_ui.UiEventKind, x: i32, y: i32, button: u8, now: u32) std_ui.UiEvent {
+    var e = evMake(kind, now);
+    e.x = x;
+    e.y = y;
+    e.button = button;
+    return e;
 }
 
 fn makeWidget(id: u16, flags: u32) std_ui.Widget {
@@ -564,6 +688,412 @@ pub fn main() void {
     ck(g_ui.front[400].ch == 0);
     g_scroll_ok = true;
 
+    // --- Task 4: widgets, focus, modal, input, caret, replay, double-shift ---
+    g_list_items.ctx = nullVoid();
+    g_list_items.count = listCount;
+    g_list_items.render = listRender;
+
+    var t4_edit: u32 = 0;
+    var t4_modal: u32 = 0;
+    var t4_wheel: u32 = 0;
+    var t4_dbl: u32 = 0;
+    var t4_drag: u32 = 0;
+    var t4_caret: u32 = 0;
+    var t4_mods: u32 = 0;
+    var t4_replay: u32 = 0;
+    var t4_shift: u32 = 0;
+    var e: std_ui.UiEvent = undefined;
+
+    // A. widget token pairs, display folding, hidden/disabled, focus, caret.
+    var scene: [7]std_ui.Widget = undefined;
+    scene[0] = widgetOf(0, .panel, 0, 0, 10, 1, 0);
+    scene[1] = widgetOf(1, .label, 1, 1, 4, 1, 0);
+    scene[1].text = "A\xC3\xA9";
+    scene[2] = widgetOf(2, .button, 1, 2, 6, 1, 1);
+    scene[2].text = "Btn";
+    scene[3] = widgetOf(3, .edit, 12, 1, 8, 1, 1);
+    g_edit_a[0] = 'a';
+    g_edit_a[1] = 'b';
+    g_edit_a[2] = 0;
+    scene[3].edit_buf = g_edit_a[0..];
+    scene[3].edit_cap = 8;
+    scene[4] = widgetOf(4, .button, 12, 3, 6, 1, 1 | 16);
+    scene[4].text = "Off";
+    scene[5] = widgetOf(5, .label, 20, 1, 4, 1, 4);
+    scene[5].text = "Hid";
+    scene[6] = widgetOf(6, .label, 1, 0, 4, 1, 0);
+    scene[6].text = "B\xCC\x81C";
+    std_ui.uiInit(&g_ui, bk, &g_arena, scene[0..7]);
+    g_ui.unmapped = 0;
+    ck(std_ui.uiDraw(&g_ui, 1000));
+    ck(g_ui.front[0].ch == ' ' and g_ui.front[0].fg == 2 and g_ui.front[0].bg == 1);
+    ck(g_ui.front[1 * 100 + 1].ch == 'A' and g_ui.front[1 * 100 + 1].fg == 2);
+    ck(g_ui.front[1 * 100 + 2].ch == '?');
+    ck(g_ui.unmapped == 1);
+    ck(g_ui.front[1].ch == 'B' and g_ui.front[2].ch == 'C' and g_ui.front[3].ch == ' ');
+    ck(g_ui.front[2 * 100 + 2].ch == 'B');
+    ck(g_ui.front[3 * 100 + 13].ch == 'O' and g_ui.front[3 * 100 + 13].fg == 3);
+    ck(g_ui.front[3 * 100 + 13].bg == 1);
+    ck(g_ui.front[1 * 100 + 12].ch == 'a' and g_ui.front[1 * 100 + 12].bg == 4);
+    ck(g_ui.front[1 * 100 + 20].ch == ' ');
+    ck(std_ui.uiHitTest(&g_ui, 21, 1) == null);
+    e = mouseEv(.mouse_down, 2, 2, 1, 1100);
+    ck(std_ui.uiHandle(&g_ui, &e));
+    ck(g_ui.focus == 2);
+    e = mouseEv(.mouse_up, 2, 2, 1, 1105);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    _ = std_ui.uiDraw(&g_ui, 1110);
+    ck(g_ui.front[2 * 100 + 2].bg == 13);
+    const ev_before = g_ev_count;
+    e = mouseEv(.mouse_down, 13, 3, 1, 1150);
+    ck(!std_ui.uiHandle(&g_ui, &e));
+    ck(g_ui.focus == 2 and g_ev_count == ev_before);
+
+    // B. edit insert/delete and gap movement.
+    var es: [1]std_ui.Widget = undefined;
+    es[0] = widgetOf(0, .edit, 0, 0, 10, 1, 1);
+    g_edit_b[0] = 'a';
+    g_edit_b[1] = 'b';
+    g_edit_b[2] = 'c';
+    g_edit_b[3] = 0;
+    es[0].edit_buf = g_edit_b[0..];
+    es[0].edit_cap = 12;
+    std_ui.uiInit(&g_ui, bk, &g_arena, es[0..1]);
+    ck(editIs(&g_ui.widgets[0], &g_ui.states[0], "abc"));
+    ck(g_ui.states[0].cursor == 3 and g_ui.states[0].text_len == 3);
+    e = mouseEv(.mouse_down, 0, 0, 1, 1000);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    e = keyEv(std_ui.KEY_END, 0, 1050);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    e = charEv('d', 0, 1100);
+    ck(std_ui.uiHandle(&g_ui, &e));
+    ck(editIs(&g_ui.widgets[0], &g_ui.states[0], "abcd"));
+    ck(g_ui.states[0].cursor == 4);
+    e = keyEv(std_ui.KEY_LEFT, 0, 1200);
+    ck(std_ui.uiHandle(&g_ui, &e));
+    ck(g_ui.states[0].cursor == 3);
+    e = keyEv(std_ui.KEY_BACKSPACE, 0, 1300);
+    ck(std_ui.uiHandle(&g_ui, &e));
+    ck(editIs(&g_ui.widgets[0], &g_ui.states[0], "abd"));
+    ck(g_ui.states[0].cursor == 2);
+    e = keyEv(std_ui.KEY_DELETE, 0, 1400);
+    ck(std_ui.uiHandle(&g_ui, &e));
+    ck(editIs(&g_ui.widgets[0], &g_ui.states[0], "ab"));
+    ck(g_ui.states[0].cursor == 2);
+    e = keyEv(std_ui.KEY_HOME, 0, 1500);
+    ck(std_ui.uiHandle(&g_ui, &e));
+    ck(g_ui.states[0].cursor == 0 and g_ui.states[0].gap_start == 0);
+    e = charEv('Z', 0, 1600);
+    ck(std_ui.uiHandle(&g_ui, &e));
+    ck(editIs(&g_ui.widgets[0], &g_ui.states[0], "Zab"));
+    ck(g_ui.states[0].cursor == 1);
+    e = keyEv(std_ui.KEY_END, 0, 1700);
+    ck(std_ui.uiHandle(&g_ui, &e));
+    ck(g_ui.states[0].cursor == 3);
+    e = keyEv(std_ui.KEY_BACKSPACE, 0, 1800);
+    ck(std_ui.uiHandle(&g_ui, &e));
+    ck(editIs(&g_ui.widgets[0], &g_ui.states[0], "Za"));
+    ck(g_ui.states[0].cursor == 2);
+    t4_edit = @intCast(u32, g_ui.states[0].text_len);
+
+    // C. focus ring, disabled exclusion, mods mask.
+    var fs: [6]std_ui.Widget = undefined;
+    fs[0] = widgetOf(0, .label, 0, 0, 4, 1, 0);
+    fs[1] = widgetOf(1, .button, 0, 1, 4, 1, 1);
+    fs[2] = widgetOf(2, .button, 0, 2, 4, 1, 1 | 16);
+    fs[3] = widgetOf(3, .button, 50, 0, 4, 1, 1 | 4);
+    fs[4] = widgetOf(4, .button, 0, 3, 4, 1, 1);
+    fs[5] = widgetOf(5, .edit, 0, 4, 4, 1, 1);
+    fs[5].edit_buf = g_edit_b[0..];
+    fs[5].edit_cap = 12;
+    std_ui.uiInit(&g_ui, bk, &g_arena, fs[0..6]);
+    e = keyEv(std_ui.KEY_TAB, 0, 1000);
+    ck(std_ui.uiHandle(&g_ui, &e));
+    ck(g_ui.focus == 1);
+    e = keyEv(std_ui.KEY_TAB, 0, 1010);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    ck(g_ui.focus == 4);
+    e = keyEv(std_ui.KEY_TAB, 0, 1020);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    ck(g_ui.focus == 5);
+    e = keyEv(std_ui.KEY_TAB, 0, 1030);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    ck(g_ui.focus == 1);
+    e = keyEv(std_ui.KEY_TAB, std_ui.MOD_SHIFT, 1040);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    ck(g_ui.focus == 5);
+    e = keyEv(std_ui.KEY_TAB, std_ui.MOD_CTRL, 1050);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    ck(g_ui.focus == 1);
+    e = keyEv(std_ui.KEY_TAB, 128, 1060);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    ck(g_ui.focus == 4);
+    e = keyEv(std_ui.KEY_TAB, std_ui.MOD_ALT | std_ui.MOD_META, 1070);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    ck(g_ui.focus == 5);
+    t4_mods = 3;
+    e = mouseEv(.mouse_down, 0, 3, 1, 1100);
+    ck(std_ui.uiHandle(&g_ui, &e));
+    ck(g_ui.focus == 4);
+    e = mouseEv(.mouse_down, 0, 2, 1, 1110);
+    ck(!std_ui.uiHandle(&g_ui, &e));
+    ck(g_ui.focus == 4);
+    ck(std_ui.uiHitTest(&g_ui, 51, 0) == null);
+
+    // D. modal focus trap, Enter default, Esc cancel, background dim, depth 2.
+    var ms: [8]std_ui.Widget = undefined;
+    ms[0] = widgetOf(0, .label, 0, 0, 10, 1, 0);
+    ms[0].text = "Bg";
+    ms[1] = widgetOf(1, .panel, 10, 0, 1, 1, 0);
+    ms[2] = widgetOf(2, .label, 11, 1, 8, 1, 0);
+    ms[2].text = "Md";
+    ms[2].parent = 1;
+    ms[3] = widgetOf(3, .button, 11, 2, 6, 1, 1 | 8);
+    ms[3].text = "OK";
+    ms[3].parent = 1;
+    ms[4] = widgetOf(4, .button, 11, 3, 6, 1, 1);
+    ms[4].text = "No";
+    ms[4].parent = 1;
+    ms[5] = widgetOf(5, .button, 0, 2, 6, 1, 1);
+    ms[5].text = "BgB";
+    ms[6] = widgetOf(6, .panel, 20, 10, 1, 1, 0);
+    ms[7] = widgetOf(7, .button, 21, 11, 6, 1, 1 | 8);
+    ms[7].text = "OK2";
+    ms[7].parent = 6;
+    std_ui.uiInit(&g_ui, bk, &g_arena, ms[0..8]);
+    g_ui.modal_count = 1;
+    g_ui.modals[0] = 1;
+    g_ui.modals[1] = 0;
+    e = keyEv(std_ui.KEY_TAB, 0, 1000);
+    ck(std_ui.uiHandle(&g_ui, &e));
+    ck(g_ui.focus == 3);
+    ck(std_ui.uiDraw(&g_ui, 1000));
+    ck(g_ui.front[0].fg == 3);
+    ck(g_ui.front[1 * 100 + 11].fg == 2);
+    ck(g_ui.front[2 * 100 + 1].fg == 3);
+    g_ev_count = 0;
+    g_ev_target = 0;
+    g_ev_code = 0;
+    e = keyEv(std_ui.KEY_ENTER, 0, 1100);
+    ck(std_ui.uiHandle(&g_ui, &e));
+    ck(g_ev_target == 3 and g_ev_code == 13);
+    e = keyEv(std_ui.KEY_ESC, 0, 1200);
+    ck(std_ui.uiHandle(&g_ui, &e));
+    ck(g_ui.modal_count == 0);
+    g_ui.modal_count = 1;
+    g_ui.modals[0] = 1;
+    g_ui.modals[1] = 0;
+    e = mouseEv(.mouse_down, 11, 2, 1, 1300);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    ck(g_ui.focus == 3);
+    e = keyEv(std_ui.KEY_TAB, 0, 1310);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    ck(g_ui.focus == 4);
+    e = keyEv(std_ui.KEY_TAB, 0, 1320);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    ck(g_ui.focus == 3);
+    e = keyEv(std_ui.KEY_TAB, std_ui.MOD_SHIFT, 1330);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    ck(g_ui.focus == 4);
+    g_ui.modal_count = 2;
+    g_ui.modals[0] = 1;
+    g_ui.modals[1] = 6;
+    e = mouseEv(.mouse_down, 21, 11, 1, 1400);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    ck(g_ui.focus == 7);
+    g_ev_count = 0;
+    g_ev_target = 0;
+    g_ev_code = 0;
+    e = keyEv(std_ui.KEY_ENTER, 0, 1410);
+    ck(std_ui.uiHandle(&g_ui, &e));
+    ck(g_ev_target == 7 and g_ev_code == 13);
+    e = keyEv(std_ui.KEY_ESC, 0, 1420);
+    ck(std_ui.uiHandle(&g_ui, &e));
+    ck(g_ui.modal_count == 1 and g_ui.focus == 3);
+    e = keyEv(std_ui.KEY_ESC, 0, 1430);
+    ck(std_ui.uiHandle(&g_ui, &e));
+    ck(g_ui.modal_count == 0);
+    t4_modal = @intCast(u32, g_ui.modal_count);
+
+    // E. wheel routing: 3 lines per notch under the cursor.
+    var ws: [2]std_ui.Widget = undefined;
+    ws[0] = widgetOf(0, .list, 0, 0, 10, 4, 0);
+    ws[1] = widgetOf(1, .list, 20, 0, 10, 4, 0);
+    std_ui.uiInit(&g_ui, bk, &g_arena, ws[0..2]);
+    e = evMake(.wheel, 1000);
+    e.x = 2;
+    e.y = 2;
+    e.wheel = -1;
+    ck(std_ui.uiHandle(&g_ui, &e));
+    ck(g_ui.states[0].scroll_y == 3 and g_ui.states[0].top_index == 3);
+    ck(g_ui.states[1].scroll_y == 0);
+    e = evMake(.wheel, 1010);
+    e.x = 2;
+    e.y = 2;
+    e.wheel = 1;
+    ck(std_ui.uiHandle(&g_ui, &e));
+    ck(g_ui.states[0].scroll_y == 0);
+    g_ui.states[0].scroll_y = 5;
+    g_ui.states[0].top_index = 5;
+    e = evMake(.wheel, 1020);
+    e.x = 2;
+    e.y = 2;
+    e.wheel = 1;
+    ck(std_ui.uiHandle(&g_ui, &e));
+    ck(g_ui.states[0].scroll_y == 2);
+    t4_wheel = @intCast(u32, g_ui.states[0].scroll_y);
+
+    // F. double-click synthesis at fixed timestamps (same cell/button, 400 ms).
+    var ds: [1]std_ui.Widget = undefined;
+    ds[0] = widgetOf(0, .button, 0, 0, 6, 1, 1);
+    ds[0].text = "Hit";
+    std_ui.uiInit(&g_ui, bk, &g_arena, ds[0..1]);
+    g_ev_count = 0;
+    g_ev_clicks = 0;
+    e = mouseEv(.mouse_down, 2, 0, 1, 1000);
+    ck(std_ui.uiHandle(&g_ui, &e));
+    ck(g_ev_clicks == 1);
+    e = mouseEv(.mouse_down, 2, 0, 1, 1200);
+    ck(std_ui.uiHandle(&g_ui, &e));
+    ck(g_ev_clicks == 2);
+    e = mouseEv(.mouse_down, 2, 0, 1, 1700);
+    ck(std_ui.uiHandle(&g_ui, &e));
+    ck(g_ev_clicks == 1);
+    e = mouseEv(.mouse_down, 2, 0, 2, 1750);
+    ck(std_ui.uiHandle(&g_ui, &e));
+    ck(g_ev_clicks == 1);
+    t4_dbl = 2;
+
+    // G. drag: end on mouse-up, elsewhere mouse-down, or 2 s idle.
+    var gs: [2]std_ui.Widget = undefined;
+    gs[0] = widgetOf(0, .splitter, 0, 0, 4, 4, 1);
+    gs[1] = widgetOf(1, .splitter, 10, 0, 4, 4, 1);
+    std_ui.uiInit(&g_ui, bk, &g_arena, gs[0..2]);
+    e = mouseEv(.mouse_down, 1, 1, 1, 5000);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    ck(g_ui.states[0].drag_kind == 1);
+    e = mouseEv(.mouse_up, 1, 2, 1, 5100);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    ck(g_ui.states[0].drag_kind == 0);
+    e = mouseEv(.mouse_down, 1, 1, 1, 5200);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    ck(g_ui.states[0].drag_kind == 1);
+    e = mouseEv(.mouse_down, 11, 1, 1, 5300);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    ck(g_ui.states[0].drag_kind == 0 and g_ui.states[1].drag_kind == 1);
+    e = mouseEv(.mouse_up, 11, 1, 1, 5400);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    ck(g_ui.states[1].drag_kind == 0);
+    e = mouseEv(.mouse_down, 1, 1, 1, 6000);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    ck(g_ui.states[0].drag_kind == 1);
+    e = mouseEv(.mouse_move, 1, 1, 0, 8000);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    ck(g_ui.states[0].drag_kind == 0);
+    e = mouseEv(.mouse_down, 1, 1, 1, 9000);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    ck(g_ui.states[0].drag_kind == 1);
+    e = mouseEv(.mouse_move, 2, 2, 0, 10500);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    ck(g_ui.states[0].drag_kind == 1);
+    e = mouseEv(.mouse_up, 2, 2, 1, 10600);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    ck(g_ui.states[0].drag_kind == 0);
+    t4_drag = 3;
+
+    // H. caret 3 s window, timer does not refresh activity, focus loss hides.
+    var cs: [1]std_ui.Widget = undefined;
+    cs[0] = widgetOf(0, .edit, 0, 0, 6, 1, 1);
+    g_edit_b[0] = 'a';
+    g_edit_b[1] = 'b';
+    g_edit_b[2] = 0;
+    cs[0].edit_buf = g_edit_b[0..];
+    cs[0].edit_cap = 12;
+    std_ui.uiInit(&g_ui, bk, &g_arena, cs[0..1]);
+    e = mouseEv(.mouse_down, 0, 0, 1, 1000);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    e = keyEv(std_ui.KEY_END, 0, 1050);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    e = charEv('X', 0, 1100);
+    ck(std_ui.uiHandle(&g_ui, &e));
+    ck(editIs(&g_ui.widgets[0], &g_ui.states[0], "abX"));
+    t4_caret = 0;
+    _ = std_ui.uiDraw(&g_ui, 3999);
+    ck(g_ui.front[3].bg == 13);
+    t4_caret += 1;
+    _ = std_ui.uiDraw(&g_ui, 4099);
+    ck(g_ui.front[3].bg == 13);
+    t4_caret += 1;
+    _ = std_ui.uiDraw(&g_ui, 4100);
+    ck(g_ui.front[3].bg == 4);
+    e = evMake(.timer, 2000);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    ck(g_ui.now_ms == 2000);
+    _ = std_ui.uiDraw(&g_ui, 2000);
+    ck(g_ui.front[3].bg == 13);
+    t4_caret += 1;
+    e = evMake(.focus_out, 2001);
+    e.target = 0;
+    _ = std_ui.uiHandle(&g_ui, &e);
+    _ = std_ui.uiDraw(&g_ui, 2001);
+    ck(g_ui.front[3].bg == 4);
+
+    // I. uiReplay equivalence with direct uiHandle.
+    var rs: [2]std_ui.Widget = undefined;
+    rs[0] = widgetOf(0, .edit, 0, 0, 8, 1, 1);
+    g_edit_a[0] = 'a';
+    g_edit_a[1] = 'b';
+    g_edit_a[2] = 0;
+    rs[0].edit_buf = g_edit_a[0..];
+    rs[0].edit_cap = 12;
+    rs[1] = widgetOf(1, .button, 0, 2, 6, 1, 1);
+    rs[1].text = "Go";
+    std_ui.uiInit(&g_ui, bk, &g_arena, rs[0..2]);
+    std_ui.uiInit(&g_ui2, bk, &g_arena, rs[0..2]);
+    var rev: [5]std_ui.UiEvent = undefined;
+    rev[0] = mouseEv(.mouse_down, 0, 0, 1, 1000);
+    rev[1] = charEv('x', 0, 1010);
+    rev[2] = charEv('y', 0, 1020);
+    rev[3] = keyEv(std_ui.KEY_LEFT, 0, 1030);
+    rev[4] = keyEv(std_ui.KEY_BACKSPACE, 0, 1040);
+    var ri: usize = 0;
+    while (ri < rev.len) : (ri += 1) {
+        _ = std_ui.uiHandle(&g_ui, &rev[ri]);
+    }
+    std_ui.uiReplay(&g_ui2, rev[0..]);
+    t4_replay = 1;
+    if (g_ui.focus != g_ui2.focus) t4_replay = 0;
+    if (g_ui.modal_count != g_ui2.modal_count) t4_replay = 0;
+    ri = 0;
+    while (ri < 2) : (ri += 1) {
+        if (g_ui.states[ri].cursor != g_ui2.states[ri].cursor) t4_replay = 0;
+        if (g_ui.states[ri].sel_anchor != g_ui2.states[ri].sel_anchor) t4_replay = 0;
+        if (g_ui.states[ri].gap_start != g_ui2.states[ri].gap_start) t4_replay = 0;
+        if (g_ui.states[ri].gap_end != g_ui2.states[ri].gap_end) t4_replay = 0;
+        if (g_ui.states[ri].text_len != g_ui2.states[ri].text_len) t4_replay = 0;
+        if (g_ui.states[ri].top_index != g_ui2.states[ri].top_index) t4_replay = 0;
+        if (g_ui.states[ri].scroll_y != g_ui2.states[ri].scroll_y) t4_replay = 0;
+    }
+    ck(t4_replay == 1);
+
+    // J. non-pure-shift frame after a successful scroll must not double-shift.
+    var ls: [1]std_ui.Widget = undefined;
+    ls[0] = widgetOf(0, .list, 0, 0, 4, 4, 0);
+    std_ui.uiInit(&g_ui, bk, &g_arena, ls[0..1]);
+    g_scroll_ok = true;
+    _ = std_ui.uiDraw(&g_ui, 1000);
+    ck(g_ui.front[0].ch == 'A' and g_ui.front[100].ch == 'B');
+    g_ui.states[0].top_index = 1;
+    g_ui.states[0].scroll_y = 1;
+    resetCounters();
+    std_ui.uiSetScroll(&g_ui, 0, 0, 4, 4, 1);
+    ck(std_ui.uiDraw(&g_ui, 1001));
+    ck(g_ui.front[0].ch == 'B');
+    ck(g_ui.front[100].ch == 'C');
+    ck(g_ui.front[200].ch == 'D');
+    ck(g_ui.front[300].ch == 'E');
+    t4_shift = 1;
+
     std.io.print("ui cell=");
     std.io.printInt(@intCast(i32, @sizeOf(std_ui.Cell)));
     std.io.print(" ws=");
@@ -594,5 +1124,24 @@ pub fn main() void {
     std.io.printInt(@intCast(i32, t_reset));
     std.io.print(" shift=");
     std.io.printInt(@intCast(i32, t_shift));
+    std.io.print("\n");
+    std.io.print("ui4 edit=");
+    std.io.printInt(@intCast(i32, t4_edit));
+    std.io.print(" modal=");
+    std.io.printInt(@intCast(i32, t4_modal));
+    std.io.print(" wheel=");
+    std.io.printInt(@intCast(i32, t4_wheel));
+    std.io.print(" dbl=");
+    std.io.printInt(@intCast(i32, t4_dbl));
+    std.io.print(" drag=");
+    std.io.printInt(@intCast(i32, t4_drag));
+    std.io.print(" caret=");
+    std.io.printInt(@intCast(i32, t4_caret));
+    std.io.print(" mods=");
+    std.io.printInt(@intCast(i32, t4_mods));
+    std.io.print(" replay=");
+    std.io.printInt(@intCast(i32, t4_replay));
+    std.io.print(" shift=");
+    std.io.printInt(@intCast(i32, t4_shift));
     std.io.print("\n");
 }

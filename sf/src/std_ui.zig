@@ -143,6 +143,25 @@ pub const ItemSource = struct {
     render: fn (*void, u32, []Cell) u32,
 };
 
+// Input modifiers (design §6.1). Bits outside this mask are ignored.
+pub const MOD_SHIFT: u8 = 1;
+pub const MOD_CTRL: u8 = 2;
+pub const MOD_ALT: u8 = 4;
+pub const MOD_META: u8 = 8;
+
+// UiEvent.code values for UiEventKind.key. Printable input arrives on `.char`.
+pub const KEY_BACKSPACE: u16 = 8;
+pub const KEY_TAB: u16 = 9;
+pub const KEY_ENTER: u16 = 13;
+pub const KEY_ESC: u16 = 27;
+pub const KEY_DELETE: u16 = 127;
+pub const KEY_LEFT: u16 = 256;
+pub const KEY_RIGHT: u16 = 257;
+pub const KEY_UP: u16 = 258;
+pub const KEY_DOWN: u16 = 259;
+pub const KEY_HOME: u16 = 260;
+pub const KEY_END: u16 = 261;
+
 pub const MAX_WIDGETS: usize = 64;
 pub const MAX_CELLS: usize = 4000;
 
@@ -167,6 +186,7 @@ pub const Ui = struct {
     modals: [2]u16,
     now_ms: u32,
     last_activity_ms: u32,
+    unmapped: u32,
 };
 
 fn zeroCell() Cell {
@@ -198,6 +218,27 @@ fn zeroWidgetState() WidgetState {
     };
 }
 
+fn widgetEditCap(w: *const Widget) usize {
+    var cap = w.edit_cap;
+    if (cap > w.edit_buf.len) cap = w.edit_buf.len;
+    return cap;
+}
+
+// Edit/textarea state starts with an empty gap at the end of the app buffer.
+// The initial logical length is the prefix before the first NUL (or the cap).
+fn initEditState(w: *Widget, s: *WidgetState) void {
+    if (w.kind != .edit and w.kind != .textarea) return;
+    const cap = widgetEditCap(w);
+    var n: usize = 0;
+    while (n < cap and w.edit_buf[n] != 0) : (n += 1) {}
+    const l: i32 = @intCast(i32, n);
+    s.text_len = l;
+    s.cursor = l;
+    s.sel_anchor = l;
+    s.gap_start = l;
+    s.gap_end = l;
+}
+
 pub fn uiInit(out: *Ui, backend: UiBackend, arena: *std_arena.Arena, widgets: []const Widget) void {
     out.backend = backend;
     out.arena = arena;
@@ -217,6 +258,7 @@ pub fn uiInit(out: *Ui, backend: UiBackend, arena: *std_arena.Arena, widgets: []
     i = 0;
     while (i < n) : (i += 1) {
         out.widgets[i] = widgets[i];
+        initEditState(&out.widgets[i], &out.states[i]);
     }
 
     out.widget_count = @intCast(u16, n);
@@ -234,6 +276,7 @@ pub fn uiInit(out: *Ui, backend: UiBackend, arena: *std_arena.Arena, widgets: []
     out.modals[1] = 0;
     out.now_ms = 0;
     out.last_activity_ms = 0;
+    out.unmapped = 0;
 }
 
 pub fn uiAdd(ui: *Ui, widget: Widget) bool {
@@ -242,6 +285,7 @@ pub fn uiAdd(ui: *Ui, widget: Widget) bool {
     const idx: usize = @intCast(usize, ui.widget_count);
     ui.widgets[idx] = widget;
     ui.states[idx] = zeroWidgetState();
+    initEditState(&ui.widgets[idx], &ui.states[idx]);
     ui.widget_count += 1;
     return true;
 }
@@ -643,7 +687,10 @@ pub fn uiDraw(ui: *Ui, now_ms: u32) bool {
         }
     }
 
-    // Task 4 widget rendering paints the new frame into `back` at this point.
+    // Paint the new frame into `back` after any successful ghost shift. The
+    // renderer always writes absolute positions, so content that differs from
+    // a pure shift is never shifted a second time.
+    paintFrame(ui);
 
     var force = false;
     var f = Rect{ .x0 = 0, .y0 = 0, .x1 = 0, .y1 = 0 };
@@ -705,4 +752,993 @@ pub fn uiDraw(ui: *Ui, now_ms: u32) bool {
 
     ui.dirty_all = false;
     return any;
+}
+
+// ---- Task 4: widget renderer, input, focus, and modality -------------------
+
+fn idxOfId(ui: *Ui, id: u16) ?usize {
+    var i: usize = 0;
+    while (i < ui.widget_count) : (i += 1) {
+        if (ui.widgets[i].id == id) return i;
+    }
+    return null;
+}
+
+fn topModalId(ui: *Ui) u16 {
+    if (ui.modal_count == 0) return 0;
+    return ui.modals[ui.modal_count - 1];
+}
+
+fn inModal(ui: *Ui, idx: usize, root: u16) bool {
+    var cur: u16 = ui.widgets[idx].id;
+    var guard: u16 = 0;
+    while (guard < MAX_WIDGETS) : (guard += 1) {
+        if (cur == root) return true;
+        var found = false;
+        var par: u16 = 0;
+        var j: usize = 0;
+        while (j < ui.widget_count) : (j += 1) {
+            if (ui.widgets[j].id == cur) {
+                par = ui.widgets[j].parent;
+                found = true;
+                break;
+            }
+        }
+        if (!found or par == 0) return false;
+        cur = par;
+    }
+    return false;
+}
+
+fn isHidden(w: *const Widget) bool {
+    return (w.flags & 4) != 0;
+}
+
+fn isDisabled(w: *const Widget) bool {
+    return (w.flags & 16) != 0;
+}
+
+fn isFocusable(w: *const Widget) bool {
+    return (w.flags & 1) != 0 and !isHidden(w) and !isDisabled(w);
+}
+
+fn clearFocusFlags(ui: *Ui) void {
+    var i: usize = 0;
+    while (i < MAX_WIDGETS) : (i += 1) {
+        ui.states[i].focused = false;
+    }
+}
+
+fn setFocus(ui: *Ui, id: u16, now: u32) void {
+    clearFocusFlags(ui);
+    ui.focus = id;
+    var idx = idxOfId(ui, id);
+    if (idx) |i| {
+        if (isFocusable(&ui.widgets[i])) ui.states[i].focused = true;
+    }
+    ui.last_activity_ms = now;
+}
+
+fn nextFocusable(ui: *Ui, cur: u16, dir: i32, modal: bool, root: u16) u16 {
+    var list: [MAX_WIDGETS]u16 = undefined;
+    var n: usize = 0;
+    var found: usize = 0;
+    var have = false;
+    var i: usize = 0;
+    while (i < ui.widget_count) : (i += 1) {
+        if (!isFocusable(&ui.widgets[i])) continue;
+        if (modal and !inModal(ui, i, root)) continue;
+        list[n] = ui.widgets[i].id;
+        if (ui.widgets[i].id == cur) {
+            found = n;
+            have = true;
+        }
+        n += 1;
+    }
+    if (n == 0) return cur;
+    var pos: usize = 0;
+    if (!have) {
+        pos = if (dir < 0) n - 1 else 0;
+    } else if (dir < 0) {
+        pos = if (found == 0) n - 1 else found - 1;
+    } else {
+        pos = if (found + 1 >= n) 0 else found + 1;
+    }
+    return list[pos];
+}
+
+fn doTab(ui: *Ui, dir: i32, now: u32) bool {
+    const modal = ui.modal_count > 0;
+    const root = topModalId(ui);
+    const nid = nextFocusable(ui, ui.focus, dir, modal, root);
+    setFocus(ui, nid, now);
+    return true;
+}
+
+fn editMoveLeft(w: *Widget, s: *WidgetState) bool {
+    if (s.cursor <= 0) return false;
+    s.gap_start -= 1;
+    s.gap_end -= 1;
+    w.edit_buf[@intCast(usize, s.gap_end)] = w.edit_buf[@intCast(usize, s.gap_start)];
+    s.cursor -= 1;
+    return true;
+}
+
+fn editMoveRight(w: *Widget, s: *WidgetState) bool {
+    if (s.cursor >= s.text_len) return false;
+    w.edit_buf[@intCast(usize, s.gap_start)] = w.edit_buf[@intCast(usize, s.gap_end)];
+    s.gap_start += 1;
+    s.gap_end += 1;
+    s.cursor += 1;
+    return true;
+}
+
+fn editSetCursor(w: *Widget, s: *WidgetState, pos: i32) void {
+    var target = pos;
+    if (target < 0) target = 0;
+    if (target > s.text_len) target = s.text_len;
+    while (s.cursor < target) {
+        if (!editMoveRight(w, s)) break;
+    }
+    while (s.cursor > target) {
+        if (!editMoveLeft(w, s)) break;
+    }
+}
+
+fn editSelLo(s: *const WidgetState) i32 {
+    return if (s.sel_anchor < s.cursor) s.sel_anchor else s.cursor;
+}
+
+fn editSelHi(s: *const WidgetState) i32 {
+    return if (s.sel_anchor > s.cursor) s.sel_anchor else s.cursor;
+}
+
+fn editBackspace(w: *Widget, s: *WidgetState) bool {
+    if (s.sel_anchor != s.cursor) {
+        const lo = editSelLo(s);
+        const hi = editSelHi(s);
+        editSetCursor(w, s, hi);
+        var n = hi - lo;
+        while (n > 0) : (n -= 1) {
+            if (s.cursor <= 0) break;
+            s.gap_start -= 1;
+            s.text_len -= 1;
+            s.cursor -= 1;
+        }
+        s.sel_anchor = s.cursor;
+        return true;
+    }
+    if (s.cursor <= 0) return false;
+    s.gap_start -= 1;
+    s.text_len -= 1;
+    s.cursor -= 1;
+    s.sel_anchor = s.cursor;
+    return true;
+}
+
+fn editDelete(w: *Widget, s: *WidgetState) bool {
+    if (s.sel_anchor != s.cursor) {
+        const lo = editSelLo(s);
+        const hi = editSelHi(s);
+        editSetCursor(w, s, hi);
+        var n = hi - lo;
+        while (n > 0) : (n -= 1) {
+            if (s.cursor >= s.text_len) break;
+            s.gap_end += 1;
+            s.text_len -= 1;
+        }
+        s.sel_anchor = s.cursor;
+        return true;
+    }
+    if (s.cursor >= s.text_len) return false;
+    s.gap_end += 1;
+    s.text_len -= 1;
+    s.sel_anchor = s.cursor;
+    return true;
+}
+
+fn editInsert(w: *Widget, s: *WidgetState, ch: u8, keep_sel: bool) bool {
+    if (!keep_sel and s.sel_anchor != s.cursor) {
+        _ = editDelete(w, s);
+    }
+    const cap = widgetEditCap(w);
+    if (s.text_len >= @intCast(i32, cap)) return false;
+    if (s.gap_start == s.gap_end) {
+        const suffix: i32 = s.text_len - s.gap_start;
+        if (s.gap_end + suffix >= @intCast(i32, cap)) return false;
+        var k: i32 = suffix;
+        while (k > 0) : (k -= 1) {
+            w.edit_buf[@intCast(usize, s.gap_end + k)] = w.edit_buf[@intCast(usize, s.gap_end + k - 1)];
+        }
+        s.gap_end += 1;
+    }
+    w.edit_buf[@intCast(usize, s.gap_start)] = ch;
+    s.gap_start += 1;
+    s.text_len += 1;
+    s.cursor += 1;
+    s.sel_anchor = s.cursor;
+    return true;
+}
+
+fn extractEdit(w: *const Widget, s: *const WidgetState, out: []u8) usize {
+    var p: usize = 0;
+    var i: i32 = 0;
+    while (i < s.gap_start) : (i += 1) {
+        if (p < out.len) {
+            out[p] = w.edit_buf[@intCast(usize, i)];
+            p += 1;
+        }
+    }
+    i = s.gap_start;
+    while (i < s.text_len) : (i += 1) {
+        const off = s.gap_end + (i - s.gap_start);
+        if (p < out.len) {
+            out[p] = w.edit_buf[@intCast(usize, off)];
+            p += 1;
+        }
+    }
+    return p;
+}
+
+fn putCell(ui: *Ui, x: i32, y: i32, ch: u8, fg: u8, bg: u8) void {
+    if (x < 0 or y < 0) return;
+    const cols: i32 = @intCast(i32, ui.cols);
+    const rows: i32 = @intCast(i32, ui.rows);
+    if (x >= cols or y >= rows) return;
+    const idx: usize = @intCast(usize, y) * @intCast(usize, ui.cols) + @intCast(usize, x);
+    ui.back[idx] = Cell{ .ch = ch, .fg = fg, .bg = bg, .attr = 0 };
+}
+
+fn fillRect(ui: *Ui, x: i32, y: i32, w: i32, h: i32, fg: u8, bg: u8) void {
+    var yy: i32 = 0;
+    while (yy < h) : (yy += 1) {
+        var xx: i32 = 0;
+        while (xx < w) : (xx += 1) {
+            putCell(ui, x + xx, y + yy, ' ', fg, bg);
+        }
+    }
+}
+
+fn isCombining(cp: u32) bool {
+    return (cp >= 0x0300 and cp <= 0x036F) or
+        (cp >= 0x1AB0 and cp <= 0x1AFF) or
+        (cp >= 0x1DC0 and cp <= 0x1DFF) or
+        (cp >= 0x20D0 and cp <= 0x20FF) or
+        (cp >= 0xFE20 and cp <= 0xFE2F);
+}
+
+const CP_INVALID: u32 = 0xFFFFFFFF;
+
+fn decodeUtf8(text: []const u8, pos: *usize) u32 {
+    const b = text[pos.*];
+    pos.* += 1;
+    if (b < 0x80) return b;
+    var need: usize = 0;
+    var cp: u32 = 0;
+    if ((b & 0xE0) == 0xC0) {
+        need = 1;
+        cp = b & 0x1F;
+    } else if ((b & 0xF0) == 0xE0) {
+        need = 2;
+        cp = b & 0x0F;
+    } else if ((b & 0xF8) == 0xF0) {
+        need = 3;
+        cp = b & 0x07;
+    } else {
+        return CP_INVALID;
+    }
+    var k: usize = 0;
+    while (k < need) : (k += 1) {
+        if (pos.* >= text.len) return CP_INVALID;
+        const c = text[pos.*];
+        if ((c & 0xC0) != 0x80) return CP_INVALID;
+        cp = (cp << 6) | @intCast(u32, c & 0x3F);
+        pos.* += 1;
+    }
+    return cp;
+}
+
+fn foldCp(ui: *Ui, cp: u32) u8 {
+    if (cp >= 32 and cp <= 126) return @intCast(u8, cp);
+    if (isCombining(cp)) return 0;
+    ui.unmapped += 1;
+    return '?';
+}
+
+fn drawText(ui: *Ui, x: i32, y: i32, max_w: i32, text: []const u8, fg: u8, bg: u8) i32 {
+    var p: usize = 0;
+    var cx = x;
+    const limit = x + max_w;
+    while (p < text.len and cx < limit) {
+        const cp = decodeUtf8(text, &p);
+        const f = foldCp(ui, cp);
+        if (f != 0) {
+            putCell(ui, cx, y, f, fg, bg);
+            cx += 1;
+        }
+    }
+    return cx;
+}
+
+fn foldWidth(text: []const u8) i32 {
+    var p: usize = 0;
+    var n: i32 = 0;
+    while (p < text.len) {
+        const cp = decodeUtf8(text, &p);
+        if (isCombining(cp)) continue;
+        n += 1;
+    }
+    return n;
+}
+
+fn caretVisible(ui: *Ui, s: *const WidgetState) bool {
+    if (!s.focused) return false;
+    if (ui.now_ms < ui.last_activity_ms) return true;
+    return (ui.now_ms - ui.last_activity_ms) < 3000;
+}
+
+fn paintEdit(ui: *Ui, idx: usize) void {
+    const w = &ui.widgets[idx];
+    const s = &ui.states[idx];
+    var fg: u8 = @enumToInt(ThemeToken.text);
+    var bg: u8 = @enumToInt(ThemeToken.field);
+    if (isDisabled(w)) {
+        fg = @enumToInt(ThemeToken.muted);
+        bg = @enumToInt(ThemeToken.panel);
+    }
+    fillRect(ui, w.x, w.y, w.w, w.h, fg, bg);
+    var temp: [512]u8 = undefined;
+    const n = extractEdit(w, s, temp[0..]);
+    const lo = editSelLo(s);
+    const hi = editSelHi(s);
+    var pos: i32 = 0;
+    while (pos < @intCast(i32, n) and pos < w.w) : (pos += 1) {
+        var ch = temp[@intCast(usize, pos)];
+        if (ch < 32 or ch > 126) ch = '?';
+        var cf = fg;
+        var cb = bg;
+        if (pos >= lo and pos < hi) {
+            cf = @enumToInt(ThemeToken.surface);
+            cb = @enumToInt(ThemeToken.select);
+        }
+        if (caretVisible(ui, s) and pos == s.cursor) {
+            cf = @enumToInt(ThemeToken.surface);
+            cb = @enumToInt(ThemeToken.select);
+        }
+        putCell(ui, w.x + pos, w.y, ch, cf, cb);
+    }
+    if (caretVisible(ui, s) and s.cursor >= @intCast(i32, n) and s.cursor < w.w) {
+        putCell(ui, w.x + s.cursor, w.y, ' ', @enumToInt(ThemeToken.surface), @enumToInt(ThemeToken.select));
+    }
+}
+
+fn paintTextarea(ui: *Ui, idx: usize) void {
+    const w = &ui.widgets[idx];
+    const s = &ui.states[idx];
+    var fg: u8 = @enumToInt(ThemeToken.text);
+    var bg: u8 = @enumToInt(ThemeToken.field);
+    if (isDisabled(w)) {
+        fg = @enumToInt(ThemeToken.muted);
+        bg = @enumToInt(ThemeToken.panel);
+    }
+    fillRect(ui, w.x, w.y, w.w, w.h, fg, bg);
+    var temp: [512]u8 = undefined;
+    const n = extractEdit(w, s, temp[0..]);
+    var cursor_line: i32 = 0;
+    var cursor_col: i32 = 0;
+    var q: usize = 0;
+    while (q < n) : (q += 1) {
+        if (q >= @intCast(usize, s.cursor)) break;
+        if (temp[q] == 10) {
+            cursor_line += 1;
+            cursor_col = 0;
+        } else {
+            cursor_col += 1;
+        }
+    }
+    var pos: usize = 0;
+    var line: i32 = 0;
+    var col: i32 = 0;
+    while (pos < n) {
+        const b = temp[pos];
+        if (b == 10) {
+            line += 1;
+            col = 0;
+            pos += 1;
+            continue;
+        }
+        if (line >= s.scroll_y and line - s.scroll_y < w.h and col < w.w) {
+            var ch = b;
+            if (ch < 32 or ch > 126) ch = '?';
+            var cf = fg;
+            var cb = bg;
+            if (caretVisible(ui, s) and @intCast(i32, pos) == s.cursor) {
+                cf = @enumToInt(ThemeToken.surface);
+                cb = @enumToInt(ThemeToken.select);
+            }
+            putCell(ui, w.x + col, w.y + (line - s.scroll_y), ch, cf, cb);
+        }
+        col += 1;
+        pos += 1;
+    }
+    if (caretVisible(ui, s) and s.cursor >= @intCast(i32, n) and
+        cursor_line >= s.scroll_y and cursor_line - s.scroll_y < w.h and cursor_col < w.w)
+    {
+        putCell(ui, w.x + cursor_col, w.y + (cursor_line - s.scroll_y), ' ',
+            @enumToInt(ThemeToken.surface), @enumToInt(ThemeToken.select));
+    }
+}
+
+fn paintList(ui: *Ui, idx: usize) void {
+    const w = &ui.widgets[idx];
+    const s = &ui.states[idx];
+    const fg: u8 = if (isDisabled(w)) @enumToInt(ThemeToken.muted) else @enumToInt(ThemeToken.text);
+    const bg: u8 = @enumToInt(ThemeToken.panel);
+    fillRect(ui, w.x, w.y, w.w, w.h, fg, bg);
+    const count = w.items.count(w.items.ctx);
+    var top = s.top_index;
+    if (top < 0) top = 0;
+    var width: i32 = w.w;
+    if (width > 100) width = 100;
+    var rowbuf: [100]Cell = undefined;
+    var row: i32 = 0;
+    while (row < w.h) : (row += 1) {
+        const index = top + row;
+        if (index < 0 or index >= @intCast(i32, count)) break;
+        const got = w.items.render(w.items.ctx, @intCast(u32, index), rowbuf[0..@intCast(usize, width)]);
+        if (got == 0) break;
+        var col: i32 = 0;
+        while (col < width) : (col += 1) {
+            var c = rowbuf[@intCast(usize, col)];
+            if (isDisabled(w)) {
+                c.fg = @enumToInt(ThemeToken.muted);
+                c.bg = @enumToInt(ThemeToken.panel);
+            } else if (index == s.sel_index) {
+                c.fg = @enumToInt(ThemeToken.surface);
+                c.bg = @enumToInt(ThemeToken.select);
+            }
+            putCell(ui, w.x + col, w.y + row, c.ch, c.fg, c.bg);
+        }
+    }
+}
+
+fn paintScrollbar(ui: *Ui, idx: usize) void {
+    const w = &ui.widgets[idx];
+    const s = &ui.states[idx];
+    fillRect(ui, w.x, w.y, w.w, w.h, @enumToInt(ThemeToken.muted), @enumToInt(ThemeToken.panel));
+    if (w.h <= 0) return;
+    var p = s.scroll_y;
+    if (p < 0) p = 0;
+    p = p % w.h;
+    var col: i32 = 0;
+    while (col < w.w) : (col += 1) {
+        putCell(ui, w.x + col, w.y + p, '#', @enumToInt(ThemeToken.surface), @enumToInt(ThemeToken.select));
+    }
+}
+
+fn paintTabs(ui: *Ui, idx: usize) void {
+    const w = &ui.widgets[idx];
+    const s = &ui.states[idx];
+    fillRect(ui, w.x, w.y, w.w, w.h, @enumToInt(ThemeToken.text), @enumToInt(ThemeToken.panel));
+    var p: usize = 0;
+    var ti: i32 = 0;
+    var cx = w.x;
+    const limit = w.x + w.w;
+    while (p < w.text.len and cx < limit) {
+        var e = p;
+        while (e < w.text.len and w.text[e] != '|') : (e += 1) {}
+        const seg = w.text[p..e];
+        var fg: u8 = @enumToInt(ThemeToken.text);
+        var bg: u8 = @enumToInt(ThemeToken.panel);
+        if (ti == s.sel_index) {
+            fg = @enumToInt(ThemeToken.surface);
+            bg = @enumToInt(ThemeToken.accent2);
+        }
+        cx = drawText(ui, cx, w.y, limit - cx, seg, fg, bg);
+        if (cx < limit) {
+            putCell(ui, cx, w.y, ' ', fg, bg);
+            cx += 1;
+        }
+        ti += 1;
+        p = if (e < w.text.len) e + 1 else w.text.len;
+    }
+}
+
+fn paintSplitter(ui: *Ui, idx: usize) void {
+    const w = &ui.widgets[idx];
+    const fg: u8 = @enumToInt(ThemeToken.muted);
+    const bg: u8 = @enumToInt(ThemeToken.panel);
+    fillRect(ui, w.x, w.y, w.w, w.h, fg, bg);
+    if (w.h >= w.w) {
+        var yy: i32 = 0;
+        while (yy < w.h) : (yy += 1) {
+            putCell(ui, w.x, w.y + yy, '|', fg, bg);
+        }
+    } else {
+        var xx: i32 = 0;
+        while (xx < w.w) : (xx += 1) {
+            putCell(ui, w.x + xx, w.y, '-', fg, bg);
+        }
+    }
+}
+
+fn paintWidget(ui: *Ui, idx: usize) void {
+    const w = &ui.widgets[idx];
+    if (isHidden(w)) return;
+    if (w.w <= 0 or w.h <= 0) return;
+    if (w.kind == .panel) {
+        fillRect(ui, w.x, w.y, w.w, w.h, @enumToInt(ThemeToken.text), @enumToInt(ThemeToken.panel));
+    } else if (w.kind == .label) {
+        var fg: u8 = @enumToInt(ThemeToken.text);
+        var bg: u8 = @enumToInt(ThemeToken.panel);
+        if (isDisabled(w)) {
+            fg = @enumToInt(ThemeToken.muted);
+        } else if (ui.states[idx].hover) {
+            bg = @enumToInt(ThemeToken.alt);
+        }
+        fillRect(ui, w.x, w.y, w.w, w.h, fg, bg);
+        _ = drawText(ui, w.x, w.y, w.w, w.text, fg, bg);
+    } else if (w.kind == .button) {
+        var fg: u8 = @enumToInt(ThemeToken.text);
+        var bg: u8 = @enumToInt(ThemeToken.panel);
+        if (isDisabled(w)) {
+            fg = @enumToInt(ThemeToken.muted);
+        } else if (ui.states[idx].pressed) {
+            fg = @enumToInt(ThemeToken.surface);
+            bg = @enumToInt(ThemeToken.accent2);
+        } else if (ui.states[idx].focused) {
+            fg = @enumToInt(ThemeToken.surface);
+            bg = @enumToInt(ThemeToken.select);
+        } else if (ui.states[idx].hover) {
+            bg = @enumToInt(ThemeToken.alt);
+        }
+        fillRect(ui, w.x, w.y, w.w, w.h, fg, bg);
+        const tw = foldWidth(w.text);
+        var sx = w.x;
+        if (w.w > tw) sx = w.x + (w.w - tw) / 2;
+        _ = drawText(ui, sx, w.y, w.x + w.w - sx, w.text, fg, bg);
+    } else if (w.kind == .edit) {
+        paintEdit(ui, idx);
+    } else if (w.kind == .textarea) {
+        paintTextarea(ui, idx);
+    } else if (w.kind == .list) {
+        paintList(ui, idx);
+    } else if (w.kind == .scrollbar) {
+        paintScrollbar(ui, idx);
+    } else if (w.kind == .tabs) {
+        paintTabs(ui, idx);
+    } else if (w.kind == .splitter) {
+        paintSplitter(ui, idx);
+    }
+}
+
+fn dimOutsideModal(ui: *Ui) void {
+    const root = topModalId(ui);
+    var mask: [MAX_WIDGETS]bool = undefined;
+    var i: usize = 0;
+    while (i < MAX_WIDGETS) : (i += 1) {
+        if (i < ui.widget_count) {
+            mask[i] = inModal(ui, i, root);
+        } else {
+            mask[i] = false;
+        }
+    }
+    var y: i32 = 0;
+    while (y < @intCast(i32, ui.rows)) : (y += 1) {
+        var x: i32 = 0;
+        while (x < @intCast(i32, ui.cols)) : (x += 1) {
+            var covered = false;
+            i = 0;
+            while (i < ui.widget_count) : (i += 1) {
+                if (!mask[i]) continue;
+                const w = &ui.widgets[i];
+                if (w.w > 0 and w.h > 0 and x >= w.x and x < w.x + w.w and y >= w.y and y < w.y + w.h) {
+                    covered = true;
+                    break;
+                }
+            }
+            if (!covered) {
+                const idx: usize = @intCast(usize, y) * @intCast(usize, ui.cols) + @intCast(usize, x);
+                if (ui.back[idx].ch != 0) ui.back[idx].fg = @enumToInt(ThemeToken.muted);
+            }
+        }
+    }
+}
+
+fn paintFrame(ui: *Ui) void {
+    if (ui.widget_count == 0) return;
+    const total: usize = @intCast(usize, ui.cols) * @intCast(usize, ui.rows);
+    var i: usize = 0;
+    while (i < total) : (i += 1) {
+        ui.back[i] = Cell{
+            .ch = ' ',
+            .fg = @enumToInt(ThemeToken.text),
+            .bg = @enumToInt(ThemeToken.surface),
+            .attr = 0,
+        };
+    }
+    i = 0;
+    while (i < ui.widget_count) : (i += 1) {
+        paintWidget(ui, i);
+    }
+    if (ui.modal_count > 0) dimOutsideModal(ui);
+}
+
+fn deliver(ui: *Ui, idx: usize, ev: *const UiEvent) bool {
+    const w = &ui.widgets[idx];
+    return w.on_event(w.app, w.id, ev);
+}
+
+fn handleEditKey(ui: *Ui, idx: usize, ev: *const UiEvent, mods: u8) bool {
+    const w = &ui.widgets[idx];
+    const s = &ui.states[idx];
+    if (isDisabled(w) or (w.flags & 2) != 0) return false;
+    const shift = (mods & MOD_SHIFT) != 0;
+    if (ev.code == KEY_LEFT) {
+        if (s.cursor > 0) {
+            _ = editMoveLeft(w, s);
+            if (!shift) s.sel_anchor = s.cursor;
+        }
+        return true;
+    }
+    if (ev.code == KEY_RIGHT) {
+        if (s.cursor < s.text_len) {
+            _ = editMoveRight(w, s);
+            if (!shift) s.sel_anchor = s.cursor;
+        }
+        return true;
+    }
+    if (ev.code == KEY_HOME) {
+        editSetCursor(w, s, 0);
+        if (!shift) s.sel_anchor = s.cursor;
+        return true;
+    }
+    if (ev.code == KEY_END) {
+        editSetCursor(w, s, s.text_len);
+        if (!shift) s.sel_anchor = s.cursor;
+        return true;
+    }
+    if (ev.code == KEY_BACKSPACE) return editBackspace(w, s);
+    if (ev.code == KEY_DELETE) return editDelete(w, s);
+    return false;
+}
+
+fn handleListKey(ui: *Ui, idx: usize, ev: *const UiEvent) bool {
+    const w = &ui.widgets[idx];
+    const s = &ui.states[idx];
+    const count: i32 = @intCast(i32, w.items.count(w.items.ctx));
+    if (ev.code == KEY_UP) {
+        if (s.sel_index > 0) s.sel_index -= 1;
+        return true;
+    }
+    if (ev.code == KEY_DOWN) {
+        if (s.sel_index + 1 < count) s.sel_index += 1;
+        return true;
+    }
+    return false;
+}
+
+fn tabIndexAt(w: *const Widget, px: i32) i32 {
+    var p: usize = 0;
+    var ti: i32 = 0;
+    var cx: i32 = 0;
+    while (p < w.text.len and cx <= px) {
+        var e = p;
+        while (e < w.text.len and w.text[e] != '|') : (e += 1) {}
+        const width = foldWidth(w.text[p..e]) + 1;
+        if (px < cx + width) return ti;
+        cx += width;
+        ti += 1;
+        p = if (e < w.text.len) e + 1 else w.text.len;
+    }
+    return ti;
+}
+
+fn findDefault(ui: *Ui, root: u16) u16 {
+    var i: usize = 0;
+    while (i < ui.widget_count) : (i += 1) {
+        const w = &ui.widgets[i];
+        if (isHidden(w) or isDisabled(w)) continue;
+        if ((w.flags & 8) == 0) continue;
+        if (!inModal(ui, i, root)) continue;
+        return w.id;
+    }
+    return 0;
+}
+
+fn enterDefault(ui: *Ui, ev: *const UiEvent) bool {
+    const root = topModalId(ui);
+    const id = findDefault(ui, root);
+    if (id == 0) return false;
+    const idx = idxOfId(ui, id);
+    if (idx) |i| {
+        var e = ev.*;
+        e.target = id;
+        return deliver(ui, i, &e);
+    }
+    return false;
+}
+
+fn popModal(ui: *Ui, now: u32) void {
+    if (ui.modal_count > 0) ui.modal_count -= 1;
+    ui.modals[ui.modal_count] = 0;
+    const modal = ui.modal_count > 0;
+    const root = topModalId(ui);
+    const nid = nextFocusable(ui, ui.focus, 1, modal, root);
+    setFocus(ui, nid, now);
+}
+
+fn handleKey(ui: *Ui, ev: *const UiEvent, mods: u8) bool {
+    if (ev.code == KEY_TAB) {
+        const dir: i32 = if ((mods & MOD_SHIFT) != 0) -1 else 1;
+        return doTab(ui, dir, ev.now_ms);
+    }
+    if (ev.code == KEY_ESC) {
+        if (ui.modal_count > 0) {
+            popModal(ui, ev.now_ms);
+            return true;
+        }
+    }
+    if (ev.code == KEY_ENTER and ui.modal_count > 0) {
+        return enterDefault(ui, ev);
+    }
+    if (idxOfId(ui, ui.focus)) |i| {
+        const w = &ui.widgets[i];
+        if (isHidden(w) or isDisabled(w)) return false;
+        const s = &ui.states[i];
+        if (!s.focused) {
+            if (!deliver(ui, i, ev)) return false;
+            return true;
+        }
+        var changed = false;
+        if (w.kind == .edit) {
+            changed = handleEditKey(ui, i, ev, mods);
+        } else if (w.kind == .textarea) {
+            if (ev.code == KEY_ENTER) {
+                changed = editInsert(w, s, 10, false);
+            } else {
+                changed = handleEditKey(ui, i, ev, mods);
+            }
+        } else if (w.kind == .list) {
+            changed = handleListKey(ui, i, ev);
+        }
+        const got = deliver(ui, i, ev);
+        return changed or got;
+    }
+    return false;
+}
+
+fn handleChar(ui: *Ui, ev: *const UiEvent, mods: u8) bool {
+    _ = mods;
+    if (idxOfId(ui, ui.focus)) |i| {
+        const w = &ui.widgets[i];
+        if (isHidden(w) or isDisabled(w) or (w.flags & 2) != 0) return false;
+        const s = &ui.states[i];
+        if (!s.focused) {
+            return deliver(ui, i, ev);
+        }
+        var changed = false;
+        if (w.kind == .edit or w.kind == .textarea) {
+            var ch = ev.ch;
+            if (ch < 32 or ch > 126) ch = '?';
+            changed = editInsert(w, s, ch, false);
+        }
+        const got = deliver(ui, i, ev);
+        return changed or got;
+    }
+    return false;
+}
+
+fn handleMouseDown(ui: *Ui, ev: *const UiEvent, mods: u8) bool {
+    const hit = uiHitTest(ui, ev.x, ev.y);
+    var has = false;
+    var hit_id: u16 = 0;
+    if (hit) |id| {
+        hit_id = id;
+        has = true;
+    }
+    var i: usize = 0;
+    while (i < ui.widget_count) : (i += 1) {
+        if (ui.states[i].drag_kind != 0) {
+            if (!has or ui.widgets[i].id != hit_id) ui.states[i].drag_kind = 0;
+        }
+    }
+    if (!has) return false;
+    if (idxOfId(ui, hit_id)) |ix| {
+        const w = &ui.widgets[ix];
+        if (isHidden(w) or isDisabled(w)) return false;
+        if (isFocusable(w)) setFocus(ui, w.id, ev.now_ms);
+        const s = &ui.states[ix];
+        s.pressed = true;
+        s.hover = true;
+        var clicks: u8 = 1;
+        if (s.last_click_ms != 0 and ev.now_ms >= s.last_click_ms and
+            ev.now_ms - s.last_click_ms <= 400 and s.last_click_x == ev.x and
+            s.last_click_y == ev.y and s.last_click_button == ev.button)
+        {
+            clicks = 2;
+        }
+        s.last_click_ms = ev.now_ms;
+        s.last_click_x = ev.x;
+        s.last_click_y = ev.y;
+        s.last_click_button = ev.button;
+        s.drag_kind = 1;
+        s.drag_origin = ev.y;
+        s.drag_accum = 0;
+        s.drag_last_ms = ev.now_ms;
+        if (w.kind == .edit or w.kind == .textarea) {
+            var pos = ev.x - w.x;
+            if (pos < 0) pos = 0;
+            if (pos > s.text_len) pos = s.text_len;
+            editSetCursor(w, s, pos);
+            if ((mods & MOD_SHIFT) == 0) s.sel_anchor = s.cursor;
+        } else if (w.kind == .list) {
+            const row = ev.y - w.y + s.top_index;
+            const count: i32 = @intCast(i32, w.items.count(w.items.ctx));
+            if (row >= 0 and row < count) s.sel_index = row;
+        } else if (w.kind == .tabs) {
+            s.sel_index = tabIndexAt(w, ev.x - w.x);
+        }
+        var e = ev.*;
+        e.clicks = clicks;
+        e.target = w.id;
+        return deliver(ui, ix, &e);
+    }
+    return false;
+}
+
+fn handleMouseUp(ui: *Ui, ev: *const UiEvent) bool {
+    var any = false;
+    var i: usize = 0;
+    while (i < ui.widget_count) : (i += 1) {
+        if (ui.states[i].drag_kind != 0) {
+            ui.states[i].drag_kind = 0;
+            any = true;
+        }
+        if (ui.states[i].pressed) {
+            ui.states[i].pressed = false;
+            any = true;
+        }
+    }
+    const hit = uiHitTest(ui, ev.x, ev.y);
+    if (hit) |id| {
+        const idx = idxOfId(ui, id);
+        if (idx) |ix| {
+            if (!isHidden(&ui.widgets[ix]) and !isDisabled(&ui.widgets[ix])) {
+                if (deliver(ui, ix, ev)) any = true;
+            }
+        }
+    }
+    return any;
+}
+
+fn handleMouseMove(ui: *Ui, ev: *const UiEvent) bool {
+    const hit = uiHitTest(ui, ev.x, ev.y);
+    var has = false;
+    var hit_id: u16 = 0;
+    if (hit) |id| {
+        hit_id = id;
+        has = true;
+    }
+    var any = false;
+    var i: usize = 0;
+    while (i < ui.widget_count) : (i += 1) {
+        const w = &ui.widgets[i];
+        const s = &ui.states[i];
+        s.hover = has and w.id == hit_id and !isHidden(w) and !isDisabled(w);
+        if (s.drag_kind != 0) {
+            if (ev.now_ms >= s.drag_last_ms and ev.now_ms - s.drag_last_ms >= 2000) {
+                s.drag_kind = 0;
+                any = true;
+            } else {
+                s.drag_accum += 1;
+                s.drag_last_ms = ev.now_ms;
+                if (w.kind == .scrollbar) {
+                    var p = ev.y - w.y;
+                    if (p < 0) p = 0;
+                    if (p >= w.h) p = w.h - 1;
+                    s.scroll_y = p;
+                }
+                any = true;
+            }
+        }
+    }
+    if (has) {
+        const idx = idxOfId(ui, hit_id);
+        if (idx) |ix| {
+            if (!isHidden(&ui.widgets[ix]) and !isDisabled(&ui.widgets[ix])) {
+                if (deliver(ui, ix, ev)) any = true;
+            }
+        }
+    }
+    return any;
+}
+
+fn handleWheel(ui: *Ui, ev: *const UiEvent) bool {
+    const hit = uiHitTest(ui, ev.x, ev.y);
+    if (hit) |hid| {
+        if (idxOfId(ui, hid)) |ix| {
+            const w = &ui.widgets[ix];
+            if (isHidden(w) or isDisabled(w)) return false;
+            const s = &ui.states[ix];
+            s.scroll_y -= ev.wheel * 3;
+            if (s.scroll_y < 0) s.scroll_y = 0;
+            s.top_index = s.scroll_y;
+            var e = ev.*;
+            e.target = w.id;
+            _ = deliver(ui, ix, &e);
+            return true;
+        }
+    }
+    return false;
+}
+
+fn handleCommand(ui: *Ui, ev: *const UiEvent) bool {
+    if (idxOfId(ui, ev.target)) |ix| {
+        if (isHidden(&ui.widgets[ix])) return false;
+        return deliver(ui, ix, ev);
+    }
+    return false;
+}
+
+fn handleClose(ui: *Ui, ev: *const UiEvent) bool {
+    const idx = idxOfId(ui, ui.focus);
+    if (idx) |i| {
+        return deliver(ui, i, ev);
+    }
+    return false;
+}
+
+pub fn uiHandle(ui: *Ui, ev: *const UiEvent) bool {
+    ui.now_ms = ev.now_ms;
+    const mods = ev.mods & 15;
+    if (ev.kind == .timer) return false;
+    if (ev.kind == .resize) {
+        uiResize(ui, ev.cols, ev.rows);
+        uiLayout(ui);
+        ui.last_activity_ms = ev.now_ms;
+        return true;
+    }
+    if (ev.kind == .focus_out) {
+        clearFocusFlags(ui);
+        return true;
+    }
+    if (ev.kind == .focus_in) {
+        setFocus(ui, ev.target, ev.now_ms);
+        return true;
+    }
+    if (ev.kind == .key) {
+        ui.last_activity_ms = ev.now_ms;
+        return handleKey(ui, ev, mods);
+    }
+    if (ev.kind == .char) {
+        ui.last_activity_ms = ev.now_ms;
+        return handleChar(ui, ev, mods);
+    }
+    if (ev.kind == .mouse_down) {
+        ui.last_activity_ms = ev.now_ms;
+        return handleMouseDown(ui, ev, mods);
+    }
+    if (ev.kind == .mouse_up) {
+        ui.last_activity_ms = ev.now_ms;
+        return handleMouseUp(ui, ev);
+    }
+    if (ev.kind == .mouse_move) {
+        ui.last_activity_ms = ev.now_ms;
+        return handleMouseMove(ui, ev);
+    }
+    if (ev.kind == .wheel) {
+        ui.last_activity_ms = ev.now_ms;
+        return handleWheel(ui, ev);
+    }
+    if (ev.kind == .command) return handleCommand(ui, ev);
+    if (ev.kind == .close) return handleClose(ui, ev);
+    return false;
+}
+
+pub fn uiReplay(ui: *Ui, events: []const UiEvent) void {
+    var i: usize = 0;
+    while (i < events.len) : (i += 1) {
+        _ = uiHandle(ui, &events[i]);
+    }
 }
