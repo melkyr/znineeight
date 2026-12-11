@@ -26,12 +26,17 @@ to plain HTTP on port 631; `ipps://` maps to TOFU TLS on port 631.
 - Text files are rendered as Level 2 PostScript text through `std_ps`.
 - Images are decoded with the frozen `std_image` decoders and negotiated as
   PNG (`std_pngenc`), JPEG pass-through, or PWG Raster (`std_pwg` row
-  streaming). An image sent to a PostScript-only printer is unsupported.
+  streaming). An image sent to a PostScript-only printer is unsupported, and
+  a non-JPEG source is never labeled as JPEG. The app caps decoding at
+  1,000,000 pixels so the 4 MiB image arena always covers RGBA output.
+- Source files are read to EOF; a file larger than the 2 MiB input buffer is
+  rejected explicitly instead of being silently truncated.
 - IPPS uses `examples/z98/common/tls_http.zig` and `std_tls` in TOFU mode:
-  `timeEnsure` runs before connecting, the peer fingerprint is pinned per
-  `(host, port)`, a changed fingerprint is a hard block, and
-  CertificateVerify/key possession is still enforced. Pins are plaintext at
-  rest in `known_hosts.ini`.
+  `timeEnsure` runs before connecting and its Unix time is copied into the TLS
+  config. The peer fingerprint is pinned per `(host, port)` and verified on
+  every IPPS request connection; a changed fingerprint is a hard block before
+  the IPP request is sent. CertificateVerify/key possession is still enforced.
+  Pins are plaintext at rest in `known_hosts.ini`.
 - No screen capture and no resident spooler.
 
 ### Image decoder policy

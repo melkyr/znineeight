@@ -41,6 +41,10 @@ const FILE_MAX: usize = 1024;
 const STATUS_MAX: usize = 512;
 const JOB_MAX: usize = 512;
 const NAME_MAX: usize = 128;
+// 1,000,000 pixels * 4 RGBA bytes = 4,000,000 bytes, which fits the 4 MiB
+// image arena below. Keeping the decoder cap and arena in lockstep prevents a
+// max-size image from failing halfway through decode.
+const IMAGE_MAX_PIXELS: i32 = 1000000;
 const TIME_FLOOR: i64 = 1767225600;
 const TIME_SLACK: i64 = 86400;
 const TIME_TIMEOUT_MS: u32 = 1500;
@@ -98,6 +102,7 @@ var g_request_ids: [32]u32 = undefined;
 var g_request_id_count: usize = 0;
 var g_job_uri: []const u8 = "";
 var g_last_format: []const u8 = "none";
+var g_print_script: []const u8 = "print.bin";
 
 const Kind = format.Kind;
 
@@ -154,6 +159,23 @@ fn readWhole(path: []const u8, dst: []u8) usize {
     return n;
 }
 
+// 0 = exact whole file read, 1 = open/read failure, 2 = file exceeds dst.
+fn readSourceExact(path: []const u8, dst: []u8, len: *usize) u8 {
+    const fd = std.io.fileOpen(path, false) orelse return 1;
+    var n: usize = 0;
+    while (n < dst.len) {
+        const r = std.io.fileRead(fd, dst[n..]);
+        if (r == 0) break;
+        n += r;
+    }
+    var extra: [1]u8 = undefined;
+    const e = std.io.fileRead(fd, extra[0..]);
+    std.io.fileClose(fd);
+    len.* = n;
+    if (e != 0) return 2;
+    return 0;
+}
+
 fn basename(path: []const u8) []const u8 {
     var i = path.len;
     while (i > 0) : (i -= 1) {
@@ -168,7 +190,7 @@ fn basename(path: []const u8) []const u8 {
 
 fn ensureTime() void {
     if (g_test_mode) {
-        g_now = ipp_client.TEST_NOW;
+        g_now = ipp_client.TEST_NOW + 7;
         emit("time=ensure test=1");
         return;
     }
@@ -220,6 +242,12 @@ fn emitTofu(state: TofuState) void {
 fn prepareTofu() i32 {
     if (g_client.scheme != .ipps) return 0;
     ensureTime();
+    g_client.now = g_now;
+    if (g_test_mode) {
+        out("PRINT tls_now=");
+        outI64(g_client.now);
+        out("\n");
+    }
     var sha: [32]u8 = undefined;
     var na: i64 = 0;
     if (!ipp_client.probePeer(&g_client, &sha, &na)) {
@@ -241,6 +269,7 @@ fn prepareTofu() i32 {
             emitTofu(g_tofu);
             return 1;
         }
+        ipp_client.setExpectedPin(&g_client, k.sha256[0..]);
         var expired = false;
         if (k.not_after != 0 and g_now > k.not_after) expired = true;
         if (na != 0 and g_now > na) expired = true;
@@ -257,6 +286,7 @@ fn prepareTofu() i32 {
     }
     _ = known.add(&g_known, g_client.host, g_client.port, sha[0..], g_now, na);
     _ = known.save(&g_known, KNOWN_PATH);
+    ipp_client.setExpectedPin(&g_client, sha[0..]);
     g_tofu = .first;
     emitTofu(g_tofu);
     return 0;
@@ -314,6 +344,10 @@ fn doList() i32 {
     const tr = prepareTofu();
     if (tr != 0) return tr;
     if (!ipp_client.listPrinters(&g_client)) {
+        if (g_client.tls_mismatch) {
+            emit("tofu=request-mismatch");
+            return 1;
+        }
         out("PRINT op=list error=transport\n");
         out("PRINT last_http=");
         outU32(g_client.last_http);
@@ -346,6 +380,10 @@ fn doAttrs() i32 {
     const tr = prepareTofu();
     if (tr != 0) return tr;
     if (!ipp_client.getPrinterAttrs(&g_client, g_printer_uri)) {
+        if (g_client.tls_mismatch) {
+            emit("tofu=request-mismatch");
+            return 1;
+        }
         out("PRINT op=attrs error=transport\n");
         return 3;
     }
@@ -372,12 +410,19 @@ const Prepared = struct {
 };
 
 fn chooseImageFormat(p: *const ipp_client.Printer, kind: Kind) u8 {
+    // JPEG pass-through is only valid when the source bytes are JPEG. PNG/PNM
+    // have no JPEG encoder here, so a JPEG-only printer is unsupported.
     if (kind == .jpeg and ipp_client.hasFormat(p, "image/jpeg")) return 2;
-    if (kind == .png and ipp_client.hasFormat(p, "image/png")) return 1;
     if (ipp_client.hasFormat(p, "image/png")) return 1;
-    if (ipp_client.hasFormat(p, "image/jpeg")) return 2;
     if (ipp_client.hasFormat(p, "image/pwg-raster")) return 3;
     return 255;
+}
+
+fn onlyPostscript(p: *const ipp_client.Printer) bool {
+    return ipp_client.hasFormat(p, "application/postscript") and
+        !ipp_client.hasFormat(p, "image/png") and
+        !ipp_client.hasFormat(p, "image/jpeg") and
+        !ipp_client.hasFormat(p, "image/pwg-raster");
 }
 
 fn prepareDocument(src: []const u8, kind: Kind, p: *const ipp_client.Printer,
@@ -401,13 +446,13 @@ fn prepareDocument(src: []const u8, kind: Kind, p: *const ipp_client.Printer,
     }
     g_img_arena = arena_mod.init(g_img_arena_buf[0..]);
     g_img_scratch = arena_mod.init(g_img_scratch_buf[0..]);
-    const img = format.decodeImage(src, &g_img_arena, &g_img_scratch, std_image.max_pixels) orelse {
+    const img = format.decodeImage(src, &g_img_arena, &g_img_scratch, IMAGE_MAX_PIXELS) orelse {
         if (kind == .png) emit("reject=truncated") else emit("reject=image");
         return 4;
     };
     const choice = chooseImageFormat(p, kind);
     if (choice == 255) {
-        emit("unsupported=image-ps-only");
+        if (onlyPostscript(p)) emit("unsupported=image-ps-only") else emit("unsupported=image-format");
         return 4;
     }
     if (choice == 1) {
@@ -451,10 +496,15 @@ fn doPrint(cancel: bool) i32 {
         emit("op=print error=bad-args");
         return 2;
     }
-    const doc_len = readWhole(g_file_path, g_doc_buf[0..]);
-    if (doc_len == 0) {
+    var doc_len: usize = 0;
+    const rr = readSourceExact(g_file_path, g_doc_buf[0..], &doc_len);
+    if (rr == 1 or doc_len == 0) {
         emit("op=print error=file");
         return 2;
+    }
+    if (rr == 2) {
+        emit("reject=file-too-large");
+        return 4;
     }
     const kind = format.detect(g_doc_buf[0..doc_len]);
     if (!setupClient(g_printer_uri)) return 2;
@@ -462,6 +512,10 @@ fn doPrint(cancel: bool) i32 {
     const tr = prepareTofu();
     if (tr != 0) return tr;
     if (!ipp_client.getPrinterAttrs(&g_client, g_printer_uri)) {
+        if (g_client.tls_mismatch) {
+            emit("tofu=request-mismatch");
+            return 1;
+        }
         out("PRINT op=print error=attrs\n");
         return 3;
     }
@@ -482,6 +536,10 @@ fn doPrint(cancel: bool) i32 {
     const jn = jobName(g_file_path, g_name_buf[0..]);
 
     if (!ipp_client.validateJob(&g_client, g_printer_uri, prep.fmt, jn)) {
+        if (g_client.tls_mismatch) {
+            emit("tofu=request-mismatch");
+            return 1;
+        }
         out("PRINT op=validate error=transport\n");
         flushRequestIds();
         return 3;
@@ -490,17 +548,21 @@ fn doPrint(cancel: bool) i32 {
     out("PRINT op=validate status=");
     outU32(g_client.last_ipp);
     out("\n");
-    if (g_client.last_ipp != 0) {
+    if (g_client.last_ipp > 0x00ff) {
         flushRequestIds();
-        return 4;
+        return 1;
     }
 
-    if (!ipp_client.beginTestScript(&g_client, "print.bin") and g_test_mode) {
+    if (!ipp_client.beginTestScript(&g_client, g_print_script) and g_test_mode) {
         emit("op=print error=fixture");
         flushRequestIds();
         return 3;
     }
     if (!ipp_client.printJob(&g_client, g_printer_uri, prep.fmt, jn, prep.doc)) {
+        if (g_client.tls_mismatch) {
+            emit("tofu=request-mismatch");
+            return 1;
+        }
         out("PRINT op=print error=transport\n");
         if (g_client.last_http == 401) emit("http=401");
         flushRequestIds();
@@ -516,13 +578,17 @@ fn doPrint(cancel: bool) i32 {
     outU32(@intCast(u32, prep.doc.len));
     out("\n");
     if (g_test_mode and g_client.continue_mode == 1) emit("http_continue=ok");
-    if (g_client.last_ipp != 0) {
+    if (g_client.last_ipp > 0x00ff) {
         flushRequestIds();
-        return 4;
+        return 1;
     }
 
     if (cancel) {
         if (!ipp_client.cancelJob(&g_client, g_job_uri)) {
+            if (g_client.tls_mismatch) {
+                emit("tofu=request-mismatch");
+                return 1;
+            }
             emit("op=cancel error=transport");
             flushRequestIds();
             return 3;
@@ -532,12 +598,16 @@ fn doPrint(cancel: bool) i32 {
         outU32(g_client.last_ipp);
         out("\n");
         flushRequestIds();
-        return if (g_client.last_ipp == 0) 1 else 3;
+        return if (g_client.last_ipp <= 0x00ff) 1 else 3;
     }
 
     var polls: usize = 0;
     while (polls < 4) : (polls += 1) {
         if (!ipp_client.getJobAttrs(&g_client, g_job_uri)) {
+            if (g_client.tls_mismatch) {
+                emit("tofu=request-mismatch");
+                return 1;
+            }
             out("PRINT progress error=transport diag=");
             outU32(g_client.diag);
             out(" http=");
@@ -545,7 +615,8 @@ fn doPrint(cancel: bool) i32 {
             out(" ipp=");
             outU32(g_client.last_ipp);
             out("\n");
-            break;
+            flushRequestIds();
+            return 3;
         }
         recordRequestId(g_client.last_request_id);
         out("PRINT progress job_state=");
@@ -585,7 +656,7 @@ fn doTrailing() i32 {
     g_doc_buf[n + 3] = 'K';
     g_img_arena = arena_mod.init(g_img_arena_buf[0..]);
     g_img_scratch = arena_mod.init(g_img_scratch_buf[0..]);
-    const img = format.decodeImage(g_doc_buf[0 .. n + 4], &g_img_arena, &g_img_scratch, std_image.max_pixels);
+    const img = format.decodeImage(g_doc_buf[0 .. n + 4], &g_img_arena, &g_img_scratch, IMAGE_MAX_PIXELS);
     if (img != null) {
         emit("trailing=ignored");
         return 0;
@@ -607,6 +678,50 @@ fn doUnauthorized() i32 {
     return 3;
 }
 
+fn doRequestPinMismatch() i32 {
+    g_did_command = true;
+    const url: []const u8 = if (g_printer_uri.len > 0) g_printer_uri else "ipps://print.test:631/printers/office";
+    if (!setupClient(url)) return 2;
+    const tr = prepareTofu();
+    if (tr != 0) return tr;
+    var wrong: [32]u8 = undefined;
+    var i: usize = 0;
+    while (i < 32) : (i += 1) wrong[i] = 0xaa;
+    ipp_client.setExpectedPin(&g_client, wrong[0..]);
+    if (!ipp_client.getPrinterAttrs(&g_client, g_printer_uri)) {
+        if (g_client.tls_mismatch) {
+            emit("tofu=request-mismatch");
+            return 1;
+        }
+        emit("tofu=request-mismatch-missing");
+        return 3;
+    }
+    emit("tofu=request-mismatch-missing");
+    return 3;
+}
+
+fn doProgressFailure() i32 {
+    g_print_script = "printfail.bin";
+    const rc = doPrint(false);
+    g_print_script = "print.bin";
+    return rc;
+}
+
+fn doBufferCheck() i32 {
+    g_did_command = true;
+    const need: usize = @intCast(usize, IMAGE_MAX_PIXELS) * 4;
+    if (g_img_arena_buf.len < need or IMAGE_MAX_PIXELS > std_image.max_pixels) {
+        emit("buffers=fail");
+        return 3;
+    }
+    out("PRINT buffers=ok max_pixels=");
+    outU32(@intCast(u32, IMAGE_MAX_PIXELS));
+    out(" arena=");
+    outU32(@intCast(u32, g_img_arena_buf.len));
+    out("\n");
+    return 0;
+}
+
 fn runCommand(cmd: u16) i32 {
     if (cmd == 1) return doList();
     if (cmd == 2) return doAttrs();
@@ -617,6 +732,9 @@ fn runCommand(cmd: u16) i32 {
     if (cmd == 7) return doTrailing();
     if (cmd == 8) return doPrint(false);
     if (cmd == 9) return doUnauthorized();
+    if (cmd == 10) return doRequestPinMismatch();
+    if (cmd == 11) return doProgressFailure();
+    if (cmd == 12) return doBufferCheck();
     return 0;
 }
 

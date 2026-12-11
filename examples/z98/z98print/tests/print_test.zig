@@ -133,6 +133,9 @@ fn makePrinters(body: []u8) usize {
     var f_pwg: [1][]const u8 = undefined;
     f_pwg[0] = "image/pwg-raster";
     addPrinter(attrs[0..], &n, "pwgonly", "ipp://print.test/printers/pwgonly", f_pwg[0..]);
+    var f_jpg: [1][]const u8 = undefined;
+    f_jpg[0] = "image/jpeg";
+    addPrinter(attrs[0..], &n, "jpegonly", "ipp://print.test/printers/jpegonly", f_jpg[0..]);
     return buildBody(body, 0, 2, attrs[0..n]);
 }
 
@@ -141,7 +144,8 @@ fn makeOk(body: []u8) usize {
     var n: usize = 0;
     putAttr(attrs[0..], &n, ipp.group_operation, "attributes-charset", ipp.tag_charset, "utf-8");
     putAttr(attrs[0..], &n, ipp.group_operation, "attributes-natural-language", ipp.tag_natural_language, "en");
-    return buildBody(body, 0, 3, attrs[0..n]);
+    // 0x0001 is IPP successful-ok-ignored-or-substituted-attributes.
+    return buildBody(body, 1, 3, attrs[0..n]);
 }
 
 fn makeJob(body: []u8, request_id: u32, state: u32) usize {
@@ -155,7 +159,7 @@ fn makeJob(body: []u8, request_id: u32, state: u32) usize {
     stv[3] = @intCast(u8, state);
     putAttr(attrs[0..], &n, ipp.group_job, "job-id", ipp.tag_integer, idv[0..]);
     putAttr(attrs[0..], &n, ipp.group_job, "job-state", ipp.tag_enum, stv[0..]);
-    return buildBody(body, 0, request_id, attrs[0..n]);
+    return buildBody(body, 1, request_id, attrs[0..n]);
 }
 
 fn makeUnauthorized(out: []u8) usize {
@@ -258,6 +262,19 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     if (!appendHttpExchange(script[0..], &at, buf[0..blen], true)) os.exit(1);
     if (!append(script[0..], &at, RESP_SEP)) os.exit(1);
     blen = makeJob(buf[0..], 6, 9);
+    if (!appendHttpExchange(script[0..], &at, buf[0..blen], true)) os.exit(1);
+    if (!writeFile(namebuf[0..pn], script[0..at])) os.exit(1);
+
+    // printfail.bin (scratch): Print-Job + one progress response, then EOF so
+    // the second Get-Job-Attributes connection fails transport.
+    pn = 0;
+    pn += copyName(namebuf[0..], dir);
+    pn += copyName(namebuf[pn..], "/printfail.bin");
+    at = 0;
+    blen = makeJob(buf[0..], 4, 5);
+    if (!appendHttpExchange(script[0..], &at, buf[0..blen], true)) os.exit(1);
+    if (!append(script[0..], &at, RESP_SEP)) os.exit(1);
+    blen = makeJob(buf[0..], 5, 5);
     if (!appendHttpExchange(script[0..], &at, buf[0..blen], true)) os.exit(1);
     if (!writeFile(namebuf[0..pn], script[0..at])) os.exit(1);
 

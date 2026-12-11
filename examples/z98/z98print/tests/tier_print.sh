@@ -68,7 +68,7 @@ if [ ! -x "$ZIG" ]; then
     echo "      build it: bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/p5m4d_t14b_work"
     exit 1
 fi
-for tool in i686-w64-mingw32-gcc i686-w64-mingw32-objdump wine Xvfb xdpyinfo cmp grep printf; do
+for tool in i686-w64-mingw32-gcc i686-w64-mingw32-objdump wine Xvfb xdpyinfo cmp grep printf dd; do
     if ! command -v "$tool" >/dev/null 2>&1; then
         echo "FAIL: required host tool not found: $tool"
         exit 1
@@ -164,7 +164,7 @@ new_case() {
     rm -rf "$d"
     mkdir -p "$d"
     cp "$FIX"/* "$d"/
-    cp "$REGEN/image.jpg" "$REGEN/image.ppm" "$d"/
+    cp "$REGEN/image.jpg" "$REGEN/image.ppm" "$REGEN/printfail.bin" "$d"/
     echo "$d"
 }
 
@@ -196,10 +196,11 @@ fail_log() {
 d=$(new_case list)
 run_app "$d" list.log --test-events events.txt ipp://print.test/
 if [ "$RC" -eq 0 ] \
-    && has "$d/list.log" "PRINT op=list printers=3" \
+    && has "$d/list.log" "PRINT op=list printers=4" \
     && has "$d/list.log" "printer=office uri=ipp://print.test/printers/office formats=application/postscript,image/png,image/jpeg,image/pwg-raster" \
     && has "$d/list.log" "printer=psonly" \
     && has "$d/list.log" "printer=pwgonly" \
+    && has "$d/list.log" "printer=jpegonly" \
     && has "$d/list.log" "PRINT request_ids=1"; then
     pass_case "printer list, ipp:// default port 631, request id 1"
 else
@@ -226,12 +227,12 @@ d=$(new_case text)
 write_ev "$d" ev.txt 4
 run_app "$d" text.log --test-events ev.txt --printer ipp://print.test/printers/office --file page.ps
 if [ "$RC" -eq 0 ] \
-    && has "$d/text.log" "PRINT op=validate status=0" \
-    && has "$d/text.log" "PRINT op=print status=0 format=application/postscript" \
+    && has "$d/text.log" "PRINT op=validate status=1" \
+    && has "$d/text.log" "PRINT op=print status=1 format=application/postscript" \
     && hasre "$d/text.log" "PRINT progress job_state=9" \
     && hasre "$d/text.log" "PRINT request_ids=1,2,3,4,5" \
     && has "$d/text.log" "PRINT final exit=0"; then
-    pass_case "text -> PostScript, Validate-Job, Print-Job, progress, ids increase"
+    pass_case "successful nonzero IPP statuses, text PS, Validate/Print/progress, ids increase"
 else
     fail_case "text print case"
     fail_log text
@@ -241,7 +242,7 @@ d=$(new_case png)
 write_ev "$d" ev.txt 4
 run_app "$d" png.log --test-events ev.txt --printer ipp://print.test/printers/office --file image.png
 if [ "$RC" -eq 0 ] \
-    && has "$d/png.log" "PRINT op=print status=0 format=image/png" \
+    && has "$d/png.log" "PRINT op=print status=1 format=image/png" \
     && has "$d/png.log" "PRINT http_continue=ok"; then
     pass_case "PNG negotiation and 100-continue success"
 else
@@ -252,7 +253,7 @@ fi
 d=$(new_case jpeg)
 write_ev "$d" ev.txt 4
 run_app "$d" jpeg.log --test-events ev.txt --printer ipp://print.test/printers/office --file image.jpg
-if [ "$RC" -eq 0 ] && has "$d/jpeg.log" "PRINT op=print status=0 format=image/jpeg"; then
+if [ "$RC" -eq 0 ] && has "$d/jpeg.log" "PRINT op=print status=1 format=image/jpeg"; then
     pass_case "JPEG negotiation (pass-through)"
 else
     fail_case "JPEG print case"
@@ -262,7 +263,7 @@ fi
 d=$(new_case pnm)
 write_ev "$d" ev.txt 4
 run_app "$d" pnm.log --test-events ev.txt --printer ipp://print.test/printers/office --file image.ppm
-if [ "$RC" -eq 0 ] && has "$d/pnm.log" "PRINT op=print status=0 format=image/png"; then
+if [ "$RC" -eq 0 ] && has "$d/pnm.log" "PRINT op=print status=1 format=image/png"; then
     pass_case "PNM decode -> PNG negotiation"
 else
     fail_case "PNM print case"
@@ -273,7 +274,7 @@ d=$(new_case pwg)
 write_ev "$d" ev.txt 4
 run_app "$d" pwg.log --test-events ev.txt --printer ipp://print.test/printers/pwgonly --file image.png
 if [ "$RC" -eq 0 ] \
-    && has "$d/pwg.log" "PRINT op=print status=0 format=image/pwg-raster" \
+    && has "$d/pwg.log" "PRINT op=print status=1 format=image/pwg-raster" \
     && has "$d/pwg.log" "doc_bytes=1856"; then
     pass_case "PWG raster fallback (row streaming)"
 else
@@ -289,6 +290,16 @@ if [ "$RC" -eq 4 ] && has "$d/psonly.log" "PRINT unsupported=image-ps-only"; the
 else
     fail_case "PS-only image reject case"
     fail_log psonly
+fi
+
+d=$(new_case jpegonly)
+write_ev "$d" ev.txt 4
+run_app "$d" jpegonly.log --test-events ev.txt --printer ipp://print.test/printers/jpegonly --file image.png
+if [ "$RC" -eq 4 ] && has "$d/jpegonly.log" "PRINT unsupported=image-format"; then
+    pass_case "non-JPEG image to JPEG-only printer -> unsupported, not mislabeled"
+else
+    fail_case "JPEG-only image format case"
+    fail_log jpegonly
 fi
 
 d=$(new_case truncated)
@@ -309,6 +320,39 @@ if [ "$RC" -eq 4 ] && has "$d/trailing.log" "PRINT trailing=reject"; then
 else
     fail_case "trailing-bytes policy case"
     fail_log trailing
+fi
+
+d=$(new_case progress_fail)
+write_ev "$d" ev.txt 11
+run_app "$d" progress.log --test-events ev.txt --printer ipp://print.test/printers/office --file page.ps
+if [ "$RC" -eq 3 ] && has "$d/progress.log" "PRINT progress error=transport"; then
+    pass_case "progress transport failure -> exit 3"
+else
+    fail_case "progress transport failure case"
+    fail_log progress_fail
+fi
+
+d=$(new_case oversized)
+write_ev "$d" ev.txt 4
+dd if=/dev/zero of="$d/big.txt" bs=1024 count=2100 >/dev/null 2>&1
+run_app "$d" oversized.log --test-events ev.txt --printer ipp://print.test/printers/office --file big.txt
+if [ "$RC" -eq 4 ] && has "$d/oversized.log" "PRINT reject=file-too-large"; then
+    pass_case "oversized source rejected explicitly (exit 4)"
+else
+    fail_case "oversized source case"
+    fail_log oversized
+fi
+
+d=$(new_case buffers)
+write_ev "$d" ev.txt 12
+run_app "$d" buffers.log --test-events ev.txt
+if [ "$RC" -eq 0 ] \
+    && has "$d/buffers.log" "PRINT buffers=ok max_pixels=1000000" \
+    && has "$d/buffers.log" "arena=4194304"; then
+    pass_case "image arena sized for the decoder pixel cap"
+else
+    fail_case "image arena size case"
+    fail_log buffers
 fi
 
 # ---------------------------------------------------------------------------
@@ -338,8 +382,8 @@ d=$(new_case cancel)
 write_ev "$d" ev.txt 5
 run_app "$d" cancel.log --test-events ev.txt --printer ipp://print.test/printers/office --file page.ps
 if [ "$RC" -eq 1 ] \
-    && has "$d/cancel.log" "PRINT op=print status=0" \
-    && has "$d/cancel.log" "PRINT op=cancel status=0" \
+    && has "$d/cancel.log" "PRINT op=print status=1" \
+    && has "$d/cancel.log" "PRINT op=cancel status=1" \
     && has "$d/cancel.log" "PRINT final exit=1"; then
     pass_case "Cancel-Job -> aborted/cancelled (exit 1)"
 else
@@ -356,9 +400,10 @@ write_ev "$d" ev.txt 2
 run_app "$d" pinned.log --test-events ev.txt --printer ipps://print.test:631/printers/office
 if [ "$RC" -eq 0 ] \
     && has "$d/pinned.log" "PRINT time=ensure" \
+    && has "$d/pinned.log" "PRINT tls_now=1800000007" \
     && has "$d/pinned.log" "PRINT tofu=pinned known=2" \
     && has "$d/pinned.log" "PRINT op=attrs status=0"; then
-    pass_case "IPPS pinned TOFU, time-ensure, distinct host/port pins"
+    pass_case "IPPS pinned TOFU, ensured time reaches TLS, distinct host/port pins"
 else
     fail_case "IPPS pinned case"
     fail_log tofu_pinned
@@ -394,6 +439,18 @@ if [ "$RC" -eq 1 ] \
 else
     fail_case "IPPS mismatch case"
     fail_log tofu_mismatch
+fi
+
+d=$(new_case tofu_request_mismatch)
+write_ev "$d" ev.txt 10
+run_app "$d" reqmis.log --test-events ev.txt --printer ipps://print.test:631/printers/office
+if [ "$RC" -eq 1 ] \
+    && has "$d/reqmis.log" "PRINT tofu=request-mismatch" \
+    && ! has "$d/reqmis.log" "PRINT op=attrs"; then
+    pass_case "IPPS per-request pin mismatch hard-blocks before the IPP request"
+else
+    fail_case "IPPS per-request pin mismatch case"
+    fail_log tofu_request_mismatch
 fi
 
 d=$(new_case tofu_expired)

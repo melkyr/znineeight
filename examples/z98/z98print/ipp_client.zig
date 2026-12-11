@@ -83,6 +83,9 @@ pub const Client = struct {
     last_request_seen: u32,
     continue_mode: u8,
     diag: u8,
+    expected_sha: [32]u8,
+    expected_set: bool,
+    tls_mismatch: bool,
     job_state: u32,
     attr_count: usize,
     attrs: [MAX_ATTRS]ipp.Attr,
@@ -151,6 +154,10 @@ pub fn init(c: *Client, arena: *arena_mod.Arena, scheme: Scheme,
     c.last_request_seen = 0;
     c.continue_mode = 0;
     c.diag = 0;
+    c.expected_set = false;
+    c.tls_mismatch = false;
+    var si: usize = 0;
+    while (si < 32) : (si += 1) c.expected_sha[si] = 0;
     c.job_state = 0;
     c.attr_count = 0;
     c.resp = IppResponse{ .major = 0, .minor = 0, .status = 0, .request_id = 0, .attrs = c.attrs[0..0] };
@@ -447,6 +454,39 @@ pub fn emptyStore() void {
     g_empty_store = x509.TrustStore{ .anchors = g_empty_anchors[0..] };
 }
 
+// Every IPPS request connection is checked against this stored pin before the
+// IPP request bytes are sent. A mismatch is a hard block.
+pub fn setExpectedPin(c: *Client, sha: []const u8) void {
+    var i: usize = 0;
+    while (i < 32) : (i += 1) c.expected_sha[i] = sha[i];
+    c.expected_set = true;
+}
+
+fn pinMatches(c: *Client, actual: []const u8) bool {
+    if (!c.expected_set) return false;
+    var i: usize = 0;
+    while (i < 32) : (i += 1) {
+        if (c.expected_sha[i] != actual[i]) return false;
+    }
+    return true;
+}
+
+fn verifyOpenedTls(c: *Client, t: *const http.HttpTransport) bool {
+    if (c.scheme != .ipps) return true;
+    var actual: [32]u8 = undefined;
+    if (!tls_http.peerFingerprint(t, &actual)) {
+        c.tls_mismatch = true;
+        c.diag = 41;
+        return false;
+    }
+    if (!pinMatches(c, actual[0..])) {
+        c.tls_mismatch = true;
+        c.diag = 40;
+        return false;
+    }
+    return true;
+}
+
 // Probe the IPPS peer without sending an IPP request. Test mode returns the
 // fixed recorded fingerprint so the TOFU policy can be replayed offline.
 pub fn probePeer(c: *Client, sha: *[32]u8, not_after: *i64) bool {
@@ -497,13 +537,23 @@ fn sendBody(c: *Client, target_path: []const u8, body: []const u8, expect_script
     var urlbuf: [MAX_URI + 64]u8 = undefined;
     const url = httpUrl(c, target_path, urlbuf[0..]);
     c.diag = 10;
+    c.tls_mismatch = false;
     var t: http.HttpTransport = undefined;
     if (c.test_mode) {
+        if (c.scheme == .ipps and !pinMatches(c, TEST_FP[0..])) {
+            c.tls_mismatch = true;
+            c.diag = 40;
+            return false;
+        }
         if (!expect_script) return false;
         t = mock_http.open(&c.mock, url) catch return false;
         c.diag = 11;
     } else if (c.scheme == .ipps) {
         t = openTls(c) orelse return false;
+        if (!verifyOpenedTls(c, &t)) {
+            t.close_fn(t.state);
+            return false;
+        }
     } else {
         t = openPlain(c) orelse return false;
     }
@@ -588,7 +638,8 @@ fn sendBody(c: *Client, target_path: []const u8, body: []const u8, expect_script
     if (c.test_mode and c.continue_mode == 0) {
         if (contains(c.script_buf[0..c.script_len], "100 Continue")) c.continue_mode = 1;
     }
-    return resp.status < 0x0400;
+    // IPP successful status class is 0x0000..0x00FF (nonzero is still success).
+    return resp.status <= 0x00ff;
 }
 
 fn contains(hay: []const u8, needle: []const u8) bool {
