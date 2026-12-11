@@ -6,10 +6,6 @@
 // clipboard text to CP1252, and forwards title/theme changes. No Win32 symbol
 // is referenced here; std_gfx owns the platform layer.
 
-// Import std_gfx before std_ui: both stdlib modules declare a private
-// MAX_CELLS, and the frozen v175 compiler resolves that shared identifier from
-// the first imported module. std_gfx's grid is the larger 20000-cell value, so
-// this order keeps the emitted GfxState and Ui grids consistent.
 const gfx = @import("std_gfx.zig");
 const std_ui = @import("std_ui.zig");
 const arena_mod = @import("std_arena.zig");

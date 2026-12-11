@@ -14,16 +14,16 @@
 # No live network, no TLS handshake, no host-clock mutation, no Windows/Wine
 # requirement. ui_gfx is Windows-only and lives in tier_ui_gfx.sh.
 #
-# Env: ZIG  seed-built zig1_5_clean (default /tmp/p5m4c_work/zig1_5_clean)
-#      OUT  scratch dir (default /tmp/p5m4c_common)
+# Env: ZIG  v176 seed-built zig1_5_clean (default /tmp/p5m4d_t14b_work/zig1_5_clean)
+#      OUT  scratch dir (default /tmp/p5m4d_t15a_common)
 
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 APP_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 ROOT="$(cd "$APP_DIR/../../.." && pwd)"
-ZIG="${ZIG:-/tmp/p5m4c_work/zig1_5_clean}"
-OUT="${OUT:-/tmp/p5m4c_common}"
+ZIG="${ZIG:-/tmp/p5m4d_t14b_work/zig1_5_clean}"
+OUT="${OUT:-/tmp/p5m4d_t15a_common}"
 TLS_TEST="examples/z98/common/tests/tls_http_test.zig"
 TEXT_TEST="examples/z98/common/tests/text_fold_test.zig"
 PIXEL_TEST="examples/z98/common/tests/pixel_source_test.zig"
@@ -49,7 +49,7 @@ finish() {
 
 if [ ! -x "$ZIG" ]; then
     echo "FAIL: compiler not found: $ZIG"
-    echo "      build it from the seed: bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/p5m4c_work"
+    echo "      build it from the seed: bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/p5m4d_t14b_work"
     exit 1
 fi
 for tool in sh grep; do

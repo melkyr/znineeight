@@ -35,6 +35,9 @@ pub const PnmSource = struct {
 
 const HEADER_MAX: usize = 4096;
 const MAX_DIM: u64 = 2147483647;
+const PNM_MAX_WIDTH: u64 = 8192;
+const PNM_MAX_HEIGHT: u64 = 8192;
+const PNM_MAX_PIXELS: u64 = 4_000_000;
 
 const Parser = struct {
     src: []const u8,
@@ -154,9 +157,22 @@ pub fn openPnm(arena: *arena_mod.Arena, path: []const u8) PixelError!PnmSource {
         return error.BadHeader;
     }
 
-    const w: usize = @intCast(usize, w32);
-    const h: usize = @intCast(usize, h32);
-    const row_bytes = w * @intCast(usize, channels);
+    const w64: u64 = @intCast(u64, w32);
+    const h64: u64 = @intCast(u64, h32);
+    if (w64 > PNM_MAX_WIDTH or h64 > PNM_MAX_HEIGHT) {
+        file_mod.close(&f);
+        return error.TooLarge;
+    }
+    if (w64 * h64 > PNM_MAX_PIXELS) {
+        file_mod.close(&f);
+        return error.TooLarge;
+    }
+    const row_bytes64 = w64 * @intCast(u64, channels);
+    if (row_bytes64 > 0xFFFFFFFF) {
+        file_mod.close(&f);
+        return error.TooLarge;
+    }
+    const row_bytes: usize = @intCast(usize, row_bytes64);
     return PnmSource{
         .file = f,
         .width = @intCast(i32, w32),
@@ -197,9 +213,10 @@ fn pnmSize(ctx: *void, w: *i32, h: *i32) bool {
 fn pnmRow(ctx: *void, y: i32, out: []u8) bool {
     const src: *PnmSource = @ptrCast(*PnmSource, ctx);
     if (y < 0 or y >= src.height) return false;
+    const width64: u64 = @intCast(u64, src.width);
+    const rgb_bytes64 = width64 * 3;
+    if (rgb_bytes64 > @intCast(u64, out.len)) return false;
     const width: usize = @intCast(usize, src.width);
-    const rgb_bytes = width * 3;
-    if (out.len < rgb_bytes) return false;
     const off = src.data_off + @intCast(i64, y) * @intCast(i64, src.row_bytes);
     _ = file_mod.seek(&src.file, off, file_mod.SeekWhence.Set) catch return false;
 

@@ -5,9 +5,8 @@
 // windowed std_gfx backend (run under Xvfb; the tier also exercises clipboard).
 
 const std = @import("std");
-// std_gfx first: see ui_gfx.zig's MAX_CELLS import-order note.
-const gfx = @import("std_gfx.zig");
 const std_ui = @import("std_ui.zig");
+const gfx = @import("std_gfx.zig");
 const ui_gfx = @import("../ui_gfx.zig");
 
 var g_fail: u32 = 0;

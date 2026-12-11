@@ -4,10 +4,14 @@
 // fold one codepoint to one ASCII cell (32..126); combining marks are dropped.
 // Clipboard output folds to Windows-1252. Any codepoint that has no target
 // representation becomes '?' and is counted once per fold session.
+//
+// The seen table records up to 64 distinct unmapped codepoints. Repeats of a
+// recorded codepoint are counted once; codepoints beyond the table are counted
+// on every occurrence.
 
 pub const Session = struct {
     unmapped: u32,
-    seen: [32]u32,
+    seen: [64]u32,
     seen_n: u8,
 };
 

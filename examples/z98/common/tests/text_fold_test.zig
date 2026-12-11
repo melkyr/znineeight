@@ -117,6 +117,39 @@ fn run() void {
     };
     ck("clipboard_controls", eq(lp, line[0..]));
 
+    var cap = text_fold.initSession();
+    var ci: u32 = 0;
+    while (ci < 64) : (ci += 1) {
+        const unmapped = [_]u8{ 0xC4, @intCast(u8, 0x80 + ci) };
+        _ = text_fold.displayFold(unmapped[0..], out[0..], &cap) orelse {
+            ck("display_seen64", false);
+            return;
+        };
+        _ = text_fold.displayFold(unmapped[0..], out[0..], &cap) orelse {
+            ck("display_seen64_repeat", false);
+            return;
+        };
+    }
+    ck("display_seen64", cap.unmapped == 64);
+
+    const beyond = [_]u8{ 0xC5, 0x80 };
+    _ = text_fold.displayFold(beyond[0..], out[0..], &cap) orelse {
+        ck("display_seen_cap", false);
+        return;
+    };
+    _ = text_fold.displayFold(beyond[0..], out[0..], &cap) orelse {
+        ck("display_seen_cap_repeat", false);
+        return;
+    };
+    ck("display_seen_cap_documented", cap.unmapped == 66);
+
+    const first = [_]u8{ 0xC4, 0x80 };
+    _ = text_fold.displayFold(first[0..], out[0..], &cap) orelse {
+        ck("display_seen_in_table", false);
+        return;
+    };
+    ck("display_seen_in_table_once", cap.unmapped == 66);
+
     if (g_fail != 0) {
         std.io.write("text_fold_test FAIL\n");
         std.os.exit(1);

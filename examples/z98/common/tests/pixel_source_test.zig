@@ -13,6 +13,17 @@ const P6_PATH: []const u8 = "z98_pixel_source_test.ppm";
 const P5_PATH: []const u8 = "z98_pixel_source_test.pgm";
 const COMMENT_PATH: []const u8 = "z98_pixel_source_comment.ppm";
 const TRUNC_PATH: []const u8 = "z98_pixel_source_trunc.pgm";
+const OVER_WIDTH_PATH: []const u8 = "z98_pixel_source_over_width.ppm";
+const OVER_HEIGHT_PATH: []const u8 = "z98_pixel_source_over_height.pgm";
+const OVER_PIXELS_PATH: []const u8 = "z98_pixel_source_over_pixels.pgm";
+const OVER_ROW_PATH: []const u8 = "z98_pixel_source_over_row.ppm";
+const EXACT_PIXELS_PATH: []const u8 = "z98_pixel_source_exact_pixels.pgm";
+
+const over_width = "P6\n8193 1\n255\n";
+const over_height = "P5\n1 8193\n255\n";
+const over_pixels = "P5\n2000 2001\n255\n";
+const over_row = "P6\n2147483647 1\n255\n";
+const exact_pixels = "P5\n2000 2000\n255\n";
 
 fn ck(what: []const u8, cond: bool) void {
     std.io.write(what);
@@ -50,11 +61,30 @@ fn boolBytes(row: []const u8, want: []const u8) bool {
     return true;
 }
 
+fn openExpectTooLarge(path: []const u8) bool {
+    var ar = arena_mod.init(g_arena_buf[0..]);
+    var pnm = ps.openPnm(&ar, path) catch |e| return e == error.TooLarge;
+    ps.close(&pnm);
+    return false;
+}
+
+fn openExpectOk(path: []const u8) bool {
+    var ar = arena_mod.init(g_arena_buf[0..]);
+    var pnm = ps.openPnm(&ar, path) catch return false;
+    ps.close(&pnm);
+    return true;
+}
+
 fn removeAll() void {
     file_mod.remove(P6_PATH) catch {};
     file_mod.remove(P5_PATH) catch {};
     file_mod.remove(COMMENT_PATH) catch {};
     file_mod.remove(TRUNC_PATH) catch {};
+    file_mod.remove(OVER_WIDTH_PATH) catch {};
+    file_mod.remove(OVER_HEIGHT_PATH) catch {};
+    file_mod.remove(OVER_PIXELS_PATH) catch {};
+    file_mod.remove(OVER_ROW_PATH) catch {};
+    file_mod.remove(EXACT_PIXELS_PATH) catch {};
 }
 
 fn run() void {
@@ -73,6 +103,26 @@ fn run() void {
     };
     file_mod.writeAll(TRUNC_PATH, trunc[0..]) catch {
         ck("write_trunc", false);
+        return;
+    };
+    file_mod.writeAll(OVER_WIDTH_PATH, over_width[0..]) catch {
+        ck("write_over_width", false);
+        return;
+    };
+    file_mod.writeAll(OVER_HEIGHT_PATH, over_height[0..]) catch {
+        ck("write_over_height", false);
+        return;
+    };
+    file_mod.writeAll(OVER_PIXELS_PATH, over_pixels[0..]) catch {
+        ck("write_over_pixels", false);
+        return;
+    };
+    file_mod.writeAll(OVER_ROW_PATH, over_row[0..]) catch {
+        ck("write_over_row", false);
+        return;
+    };
+    file_mod.writeAll(EXACT_PIXELS_PATH, exact_pixels[0..]) catch {
+        ck("write_exact_pixels", false);
         return;
     };
 
@@ -136,6 +186,12 @@ fn run() void {
     var trunc_row: [12]u8 = undefined;
     ck("trunc_row_reject", !tsrc.row(tsrc.ctx, 0, trunc_row[0..]));
     ps.close(&tm);
+
+    ck("pnm_reject_over_width", openExpectTooLarge(OVER_WIDTH_PATH));
+    ck("pnm_reject_over_height", openExpectTooLarge(OVER_HEIGHT_PATH));
+    ck("pnm_reject_over_pixels", openExpectTooLarge(OVER_PIXELS_PATH));
+    ck("pnm_reject_row_overflow", openExpectTooLarge(OVER_ROW_PATH));
+    ck("pnm_exact_pixel_cap_ok", openExpectOk(EXACT_PIXELS_PATH));
 
     removeAll();
     if (g_fail != 0) {

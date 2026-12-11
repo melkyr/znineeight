@@ -7,8 +7,8 @@
 # then runs the same adapter over a real windowed std_gfx backend under Xvfb.
 # Wine/Xvfb is Linux evidence only; no real Win98 hardware claim.
 #
-# Env: ZIG  seed-built zig1 (default /tmp/p5m4c_work/zig1_5_clean)
-#      OUT  scratch dir (default /tmp/p5m4d_ui_gfx)
+# Env: ZIG  v176 seed-built zig1 (default /tmp/p5m4d_t14b_work/zig1_5_clean)
+#      OUT  scratch dir (default /tmp/p5m4d_t15a_ui_gfx)
 
 set -u
 
@@ -16,8 +16,8 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 APP_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 ROOT="$(cd "$APP_DIR/../../.." && pwd)"
 ENTRY="examples/z98/common/tests/ui_gfx_test.zig"
-ZIG="${ZIG:-/tmp/p5m4c_work/zig1_5_clean}"
-OUT="${OUT:-/tmp/p5m4d_ui_gfx}"
+ZIG="${ZIG:-/tmp/p5m4d_t14b_work/zig1_5_clean}"
+OUT="${OUT:-/tmp/p5m4d_t15a_ui_gfx}"
 CROSS="$ROOT/scripts/win32_cross/cross_nocrt.sh"
 CHECK="$ROOT/scripts/win32_cross/check_win9x_imports.sh"
 EXE="$OUT/ui_gfx_test.exe"
@@ -49,7 +49,7 @@ trap cleanup EXIT INT TERM
 
 if [ ! -x "$ZIG" ]; then
     echo "FAIL: compiler not found: $ZIG"
-    echo "      build it: bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/p5m4d_t15_work"
+    echo "      build it: bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/p5m4d_t14b_work"
     exit 1
 fi
 for tool in i686-w64-mingw32-gcc i686-w64-mingw32-objdump file wine Xvfb xdpyinfo; do
