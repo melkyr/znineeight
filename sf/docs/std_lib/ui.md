@@ -16,7 +16,8 @@ the changed runs. The app declares widgets and handles commands; it does not
 compute layout or hit-testing.
 
 All state is fixed and inline: at most 64 widgets, 64 widget states, and a
-100×40 (4000-cell) front/back grid. There is no allocation after `uiInit`.
+100×40 front/back grid bounded by `UI_MAX_CELLS` (4000 cells). There is no
+allocation after `uiInit`.
 Resize clamps to the 80×25 floor and 100×40 ceiling. `fg`/`bg` are
 `ThemeToken` values (`surface`=0 … `attention`=14, reserved `bright`=15), not
 palette indices; `Cell.attr` stays 0.
@@ -47,16 +48,22 @@ pub fn main() void {
   when `flags` uses a bit outside `1|2|4|8|16`.
 - `uiLayout(ui)` — one-pass dock solver in declaration order: top, bottom, left,
   right, fill. `want_w`/`want_h` clamp to the remaining area. Hidden widgets
-  take no space. A `panel` below the 20×3 pane minimum is omitted.
+  take no space. A `panel` below the 20×3 pane minimum consumes no layout space
+  but keeps a non-consuming one-row muted `pane too small` stub at its dock
+  edge.
 - `uiHitTest(ui, x, y) ?u16` — first declaration-order widget whose rect
-  contains the cell; hidden and zero-rect widgets are excluded.
+  contains the cell; hidden and zero-rect widgets are excluded, as are panel
+  rects with `h < 3` (the pane stub is not hit-testable).
 - `uiHandle(ui, ev) bool` — route one event (see **Input**).
 - `uiSetScroll(ui, x, y, w, h, dy)` — queue a vertical scroll for the next
   `uiDraw`; positive `dy` moves content down. `uiDraw` consumes and clears it.
 - `uiDraw(ui, now_ms) bool` — consume a pending scroll, shift both ghosts when
   `UiBackend.scroll` succeeds, paint the new frame into `back`, emit changed
   runs, skip `begin`/`end` on an empty diff, then copy `back` to `front`.
-  Returns whether anything was emitted. Steady state never clears.
+  When `dirty_all` is set (theme/resize), the pending scroll is consumed
+  without calling the backend: the frame is one full redraw, never a backend
+  scroll plus a full redraw. Returns whether anything was emitted. Steady state
+  never clears.
 - `uiDumpCells(ui, out)` / `uiDumpTokens(ui, out)` — headless cell and token
   dumps. `uiDumpTree(ui, out)` — one line per widget.
 - `uiReplay(ui, events)` — call `uiHandle` for each event in order; equivalent
@@ -115,7 +122,9 @@ Widget state token pairs:
   synthesized as `clicks = 2`.
 - **wheel** goes to the widget under the cursor, 3 lines per notch.
 - **drag** is capture-tolerant: it ends on mouse-up, on mouse-down elsewhere,
-  or after 2 s without movement.
+  or after 2 s without movement. Drag state and scrollbar-thumb updates for
+  widgets outside the top modal are gated by `pointerAllowed`, so a background
+  drag cannot move while a modal is open.
 - **caret** is a block shown only within 3 s of activity and hidden on focus
   loss. `uiDraw(ui, now_ms)` drives the window; a `timer` event does not refresh
   activity.

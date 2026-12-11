@@ -316,7 +316,7 @@ fn checkV6Interleave() void {
 pub fn main() void {
     ck(qr.MAX_URL == 134, "MAX_URL");
     ck(qr.MAX_MODULES == 41, "MAX_MODULES");
-    ck(qr.MAX_CELLS == 1681, "MAX_CELLS");
+    ck(qr.QR_MAX_CELLS == 1681, "QR_MAX_CELLS");
     std.io.write("max 134 41 1681\n");
 
     checkGolden("ia55", IA55, ia55_rows[0..], 4, 33, 2, 0x7daa);

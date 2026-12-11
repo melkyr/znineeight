@@ -376,7 +376,8 @@ source must produce exactly that many bytes; there is no chunked request body.
   caller deadline in milliseconds, recomputed after each read. Return `true`
   when the transport may be read; returning `false` (or an expired deadline)
   fails closed with `error.Timeout` before the read and before any request body
-  is sent.
+  is sent. A remaining deadline of `0` returns `error.Timeout` without calling
+  `wait_fn`.
 
 **Gotchas** — the module recomputes the remaining time from `timeout_ms`; a
 `wait_fn` must not itself block past the supplied budget. This seam is only used

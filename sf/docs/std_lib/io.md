@@ -1118,8 +1118,9 @@ only until the next call. The reader never allocates and never suspends.
 
 **Parameters**
 - `lr` — an initialized reader.
-- `out` — caller scratch space used to receive bytes from `read_fn`; it is not
-  the returned line storage.
+- `out` — caller source scratch space used to receive bytes from `read_fn`; it
+  is not the returned line storage. The returned line aliases the reader's
+  internal 8192-byte `lr.buf`, not `out`.
 
 **Returns** — the next line as a slice into `lr.buf`: LF and CRLF stripped, the
 final unterminated line returned before `error.Closed`, a full 8192-byte prefix

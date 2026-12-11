@@ -406,7 +406,7 @@ pub fn main() void {
     var q: qr.QrCode = undefined;
     qr.encodeBytes("HELLO", &q) catch @panic("encodeBytes");
 
-    var cells: [qr.MAX_CELLS]u8 = undefined;
+    var cells: [qr.QR_MAX_CELLS]u8 = undefined;
     qr.renderCells(&q, cells[0..], qr.MAX_MODULES);
     ck(cells[0] == 0, "cell quiet top-left");
     ck(cells[4 * qr.MAX_MODULES + 4] == 1, "cell first module");

@@ -59,15 +59,15 @@ pub const GfxError = error{ OpenFailed, OutOfMemory, SurfaceFailed, ClipboardFai
 
 const MAX_COLS: u32 = 200;
 const MAX_ROWS: u32 = 100;
-const MAX_CELLS: usize = 200 * 100;
-const MAX_DUMP: usize = MAX_CELLS + 100 + 2;
+const GFX_MAX_CELLS: usize = 200 * 100;
+const MAX_DUMP: usize = GFX_MAX_CELLS + 100 + 2;
 const MEM_CW: u32 = 8;
 const MEM_CH: u32 = 16;
 const TEXT_CHUNK: usize = 256;
 const EK_RESIZE: u8 = 6;
 
 const GfxState = struct {
-    cells: [MAX_CELLS]u8,
+    cells: [GFX_MAX_CELLS]u8,
     dump: [MAX_DUMP]u8,
     cols: u32,
     rows: u32,
@@ -112,7 +112,7 @@ fn initGrid(s: *GfxState, cols: u32, rows: u32) void {
     s.cols = cols;
     s.rows = rows;
     var i: usize = 0;
-    while (i < MAX_CELLS) : (i += 1) {
+    while (i < GFX_MAX_CELLS) : (i += 1) {
         s.cells[i] = 32;
     }
 }

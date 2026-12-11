@@ -437,7 +437,7 @@ pub fn main() void {
         ck(stateZero(g_ui.states[i]));
     }
     i = 0;
-    while (i < std_ui.MAX_CELLS) : (i += 1) {
+    while (i < std_ui.UI_MAX_CELLS) : (i += 1) {
         ck(cellZero(g_ui.front[i]));
         ck(cellZero(g_ui.back[i]));
     }
@@ -550,18 +550,22 @@ pub fn main() void {
     stubs[1] = makePanel(1, .fill, 0, 0, 0);
     std_ui.uiInit(&g_ui, bk, &g_arena, stubs[0..2]);
     std_ui.uiLayout(&g_ui);
-    ck(g_ui.widgets[0].w == 0 and g_ui.widgets[0].h == 0);
+    ck(g_ui.widgets[0].x == 0 and g_ui.widgets[0].y == 0);
+    ck(g_ui.widgets[0].w == 100 and g_ui.widgets[0].h == 1);
     ck(g_ui.widgets[1].x == 0 and g_ui.widgets[1].y == 0);
     ck(g_ui.widgets[1].w == 100 and g_ui.widgets[1].h == 40);
     const hs = std_ui.uiHitTest(&g_ui, 50, 20);
     if (hs) |v| ck(v == 1) else @panic("stub fill hit");
+    const hs0 = std_ui.uiHitTest(&g_ui, 50, 0);
+    if (hs0) |v| ck(v == 1) else @panic("stub row excluded");
 
     var stubs2: [2]std_ui.Widget = undefined;
     stubs2[0] = makePanel(0, .left, 10, 0, 0);
     stubs2[1] = makePanel(1, .fill, 0, 0, 0);
     std_ui.uiInit(&g_ui, bk, &g_arena, stubs2[0..2]);
     std_ui.uiLayout(&g_ui);
-    ck(g_ui.widgets[0].w == 0 and g_ui.widgets[0].h == 0);
+    ck(g_ui.widgets[0].x == 0 and g_ui.widgets[0].y == 0);
+    ck(g_ui.widgets[0].w == 100 and g_ui.widgets[0].h == 1);
     ck(g_ui.widgets[1].x == 0 and g_ui.widgets[1].w == 100 and g_ui.widgets[1].h == 40);
 
     std_ui.uiInit(&g_ui, bk, &g_arena, panels[0..0]);
@@ -1193,6 +1197,127 @@ pub fn main() void {
     ck(g_ui.front[0].ch == '?');
     t4f_unmap = @intCast(u32, g_ui.unmapped);
 
+    // --- Task 14A: pane stub, widget states, dirty scroll, modal drag ---
+    var t14_stub: u32 = 0;
+    var t14_ta: u32 = 0;
+    var t14_sb: u32 = 0;
+    var t14_tabs: u32 = 0;
+    var t14_list: u32 = 0;
+    var t14_states: u32 = 0;
+    var t14_dscroll: u32 = 0;
+    var t14_mdrag: u32 = 0;
+
+    var stub3: [2]std_ui.Widget = undefined;
+    stub3[0] = makePanel(0, .top, 0, 1, 0);
+    stub3[1] = makePanel(1, .fill, 0, 0, 0);
+    std_ui.uiInit(&g_ui, bk, &g_arena, stub3[0..2]);
+    std_ui.uiLayout(&g_ui);
+    ck(g_ui.widgets[0].w == 100 and g_ui.widgets[0].h == 1);
+    ck(g_ui.widgets[1].x == 0 and g_ui.widgets[1].y == 0);
+    ck(g_ui.widgets[1].w == 100 and g_ui.widgets[1].h == 40);
+    const stub_hit = std_ui.uiHitTest(&g_ui, 2, 0);
+    if (stub_hit) |v| ck(v == 1) else @panic("pane stub hit excluded");
+    _ = std_ui.uiDraw(&g_ui, 1000);
+    ck(g_ui.front[0].ch == 'p' and g_ui.front[0].fg == 3 and g_ui.front[0].bg == 1);
+    ck(g_ui.front[5].ch == 't' and g_ui.front[9].ch == 's' and g_ui.front[13].ch == 'l');
+    t14_stub = 1;
+
+    var ta: [1]std_ui.Widget = undefined;
+    ta[0] = widgetOf(0, .textarea, 0, 0, 8, 3, 1);
+    g_edit_b[0] = 'a';
+    g_edit_b[1] = 'b';
+    g_edit_b[2] = 10;
+    g_edit_b[3] = 'c';
+    g_edit_b[4] = 'd';
+    g_edit_b[5] = 0;
+    ta[0].edit_buf = g_edit_b[0..];
+    ta[0].edit_cap = 12;
+    std_ui.uiInit(&g_ui, bk, &g_arena, ta[0..1]);
+    g_ui.states[0].focused = true;
+    _ = std_ui.uiDraw(&g_ui, 1000);
+    ck(g_ui.front[0].ch == 'a' and g_ui.front[1].ch == 'b');
+    ck(g_ui.front[100].ch == 'c' and g_ui.front[101].ch == 'd');
+    ck(g_ui.front[102].bg == 13);
+    g_ui.states[0].scroll_y = 1;
+    g_ui.dirty_all = true;
+    _ = std_ui.uiDraw(&g_ui, 1001);
+    ck(g_ui.front[0].ch == 'c' and g_ui.front[1].ch == 'd');
+    t14_ta = 1;
+
+    var sb: [1]std_ui.Widget = undefined;
+    sb[0] = widgetOf(0, .scrollbar, 0, 0, 2, 5, 0);
+    std_ui.uiInit(&g_ui, bk, &g_arena, sb[0..1]);
+    g_ui.states[0].scroll_y = 7;
+    _ = std_ui.uiDraw(&g_ui, 1000);
+    ck(g_ui.front[0].ch == ' ' and g_ui.front[0].fg == 3 and g_ui.front[0].bg == 1);
+    ck(g_ui.front[200].ch == '#' and g_ui.front[200].fg == 0 and g_ui.front[200].bg == 13);
+    ck(g_ui.front[201].ch == '#');
+    t14_sb = 1;
+
+    var tb: [1]std_ui.Widget = undefined;
+    tb[0] = widgetOf(0, .tabs, 0, 0, 20, 1, 0);
+    tb[0].text = "One|Two|Three";
+    std_ui.uiInit(&g_ui, bk, &g_arena, tb[0..1]);
+    g_ui.states[0].sel_index = 1;
+    _ = std_ui.uiDraw(&g_ui, 1000);
+    ck(g_ui.front[0].ch == 'O' and g_ui.front[0].bg == 1);
+    ck(g_ui.front[4].ch == 'T' and g_ui.front[4].fg == 0 and g_ui.front[4].bg == 10);
+    t14_tabs = 1;
+
+    var lw: [1]std_ui.Widget = undefined;
+    lw[0] = widgetOf(0, .list, 0, 0, 4, 3, 0);
+    std_ui.uiInit(&g_ui, bk, &g_arena, lw[0..1]);
+    g_ui.states[0].top_index = 1;
+    g_ui.states[0].sel_index = 2;
+    _ = std_ui.uiDraw(&g_ui, 1000);
+    ck(g_ui.front[0].ch == 'B' and g_ui.front[0].bg == 1);
+    ck(g_ui.front[100].ch == 'C' and g_ui.front[100].fg == 0 and g_ui.front[100].bg == 13);
+    t14_list = 1;
+
+    var bs: [3]std_ui.Widget = undefined;
+    bs[0] = widgetOf(0, .button, 0, 0, 6, 1, 1);
+    bs[0].text = "P";
+    bs[1] = widgetOf(1, .button, 0, 1, 6, 1, 1);
+    bs[1].text = "H";
+    bs[2] = widgetOf(2, .button, 0, 2, 6, 1, 1);
+    bs[2].text = "F";
+    std_ui.uiInit(&g_ui, bk, &g_arena, bs[0..3]);
+    g_ui.states[0].pressed = true;
+    g_ui.states[1].hover = true;
+    g_ui.states[2].focused = true;
+    _ = std_ui.uiDraw(&g_ui, 1000);
+    ck(g_ui.front[0].bg == 10);
+    ck(g_ui.front[100].bg == 8);
+    ck(g_ui.front[200].bg == 13);
+    t14_states = 3;
+
+    std_ui.uiInit(&g_ui, bk, &g_arena, panels[0..0]);
+    g_scroll_ok = true;
+    resetCounters();
+    g_ui.dirty_all = true;
+    std_ui.uiSetScroll(&g_ui, 0, 0, 4, 4, 1);
+    ck(std_ui.uiDraw(&g_ui, 2000));
+    ck(g_scroll == 0 and g_draw_cells == 4000);
+    ck(g_ui.scroll_dy == 0);
+    t14_dscroll = @intCast(u32, g_draw_cells);
+
+    var mdrag: [3]std_ui.Widget = undefined;
+    mdrag[0] = widgetOf(0, .scrollbar, 0, 0, 2, 5, 0);
+    mdrag[1] = widgetOf(1, .panel, 10, 0, 1, 1, 0);
+    mdrag[2] = widgetOf(2, .button, 11, 1, 6, 1, 1);
+    mdrag[2].parent = 1;
+    std_ui.uiInit(&g_ui, bk, &g_arena, mdrag[0..3]);
+    g_ui.modal_count = 1;
+    g_ui.modals[0] = 1;
+    g_ui.modals[1] = 0;
+    g_ui.states[0].drag_kind = 1;
+    g_ui.states[0].drag_last_ms = 5000;
+    g_ui.states[0].scroll_y = 0;
+    e = mouseEv(.mouse_move, 1, 4, 0, 5100);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    ck(g_ui.states[0].scroll_y == 0 and g_ui.states[0].drag_kind == 1);
+    t14_mdrag = @intCast(u32, g_ui.states[0].scroll_y);
+
     std.io.print("ui cell=");
     std.io.printInt(@intCast(i32, @sizeOf(std_ui.Cell)));
     std.io.print(" ws=");
@@ -1253,5 +1378,22 @@ pub fn main() void {
     std.io.printInt(@intCast(i32, t4f_wheel));
     std.io.print(" unmap=");
     std.io.printInt(@intCast(i32, t4f_unmap));
+    std.io.print("\n");
+    std.io.print("ui5 stub=");
+    std.io.printInt(@intCast(i32, t14_stub));
+    std.io.print(" ta=");
+    std.io.printInt(@intCast(i32, t14_ta));
+    std.io.print(" sb=");
+    std.io.printInt(@intCast(i32, t14_sb));
+    std.io.print(" tabs=");
+    std.io.printInt(@intCast(i32, t14_tabs));
+    std.io.print(" list=");
+    std.io.printInt(@intCast(i32, t14_list));
+    std.io.print(" states=");
+    std.io.printInt(@intCast(i32, t14_states));
+    std.io.print(" dscroll=");
+    std.io.printInt(@intCast(i32, t14_dscroll));
+    std.io.print(" mdrag=");
+    std.io.printInt(@intCast(i32, t14_mdrag));
     std.io.print("\n");
 }

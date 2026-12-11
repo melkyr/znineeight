@@ -9,10 +9,11 @@
 //   - a second peer certificate produces a different fingerprint (mismatch)
 //   - an expired leaf still completes under .tofu; the caller can compare
 //     tlsPeerNotAfter with its clock and warn
-//   - a re-sealed PKCS#1 v1.5 CertificateVerify transcript still fails closed
-//     under .tofu (TOFU replaces chain trust, never key possession)
+//   - a re-sealed allowed-scheme (RSA-PSS) CertificateVerify with a tampered
+//     signature still fails closed under .tofu (TOFU replaces chain trust,
+//     never key possession)
 //
-// GREEN (contract): deterministic byte-exact stdout `tls tofu ok\n`.
+// GREEN (contract): deterministic byte-exact stdout below, RUNRC=0.
 const std = @import("std");
 const tls = @import("std_tls.zig");
 const rand = @import("std_rand.zig");
@@ -232,12 +233,78 @@ fn runRsaValidAndMismatch() !void {
     ck(!bytesEqual(fp[0..], g_leaf_fp[0..]), "fingerprint mismatch");
 }
 
+fn expandLabel(secret: []const u8, label: []const u8, out: []u8) void {
+    if (secret.len != 32) @panic("expand secret");
+    var info: [128]u8 = undefined;
+    var n: usize = 0;
+    info[n] = @intCast(u8, out.len >> 8);
+    n += 1;
+    info[n] = @intCast(u8, out.len & 0xFF);
+    n += 1;
+    info[n] = @intCast(u8, 6 + label.len);
+    n += 1;
+    copyInto(info[n .. n + 6], "tls13 ");
+    n += 6;
+    copyInto(info[n .. n + label.len], label);
+    n += label.len;
+    info[n] = 0;
+    n += 1;
+    const prk: *const [32]u8 = @ptrCast(*const [32]u8, secret.ptr);
+    crypto.hkdfExpand(prk, info[0..n], out) catch @panic("hkdf expand");
+}
+
+// Re-seal the captured RSA-PSS server flight with one CertificateVerify
+// signature byte flipped. The scheme stays allowed (PSS); only the signature
+// is invalid, so the handshake must still fail closed under .tofu.
+fn tamperCertVerify(src: []const u8, dst: []u8) []const u8 {
+    copyInto(dst[0..src.len], src);
+    const suite = tls.CipherSuite.tls13_aes_128_gcm_sha256;
+    var key: [16]u8 = undefined;
+    var iv: [12]u8 = undefined;
+    expandLabel(rsa_pss.server_hs_secret[0..], "key", key[0..]);
+    expandLabel(rsa_pss.server_hs_secret[0..], "iv", iv[0..]);
+
+    var pt: [tls.TLS_MAX_PLAINTEXT_RECORD + 1]u8 = undefined;
+    var pos: usize = 0;
+    var seq: u64 = 0;
+    var found = false;
+    while (pos + 5 <= src.len) {
+        const typ = dst[pos];
+        const len: usize = (@intCast(usize, dst[pos + 3]) << 8) | @intCast(usize, dst[pos + 4]);
+        const total = 5 + len;
+        if (pos + total > src.len) @panic("record bounds");
+        if (typ == 0x17) {
+            const rec = dst[pos + 5 .. pos + 5 + len];
+            const this_seq = seq;
+            seq += 1;
+            const pn = tls.unprotectRecord13(suite, key[0..], iv[0..], this_seq, rec, pt[0..]) catch @panic("unprotect record");
+            if (pn >= 5 and pt[pn - 1] == 0x16 and pt[0] == 0x0f) {
+                const scheme: u16 = (@intCast(u16, pt[4]) << 8) | @intCast(u16, pt[5]);
+                if (scheme != 0x0804 and scheme != 0x0805) @panic("not an allowed scheme");
+                const sig_len: usize = (@intCast(usize, pt[6]) << 8) | @intCast(usize, pt[7]);
+                if (8 + sig_len != pn - 1) @panic("certificate verify length");
+                pt[8 + sig_len - 1] ^= 0x01;
+                const sealed = tls.protectRecord13(suite, key[0..], iv[0..], this_seq, 0x16, pt[0 .. pn - 1], rec) catch @panic("protect record");
+                if (sealed != len) @panic("sealed record length");
+                found = true;
+            }
+            if (found) break;
+        }
+        pos += total;
+    }
+    if (!found) @panic("no certificate verify");
+    return dst[0..src.len];
+}
+
 fn runRsaInvalidCertVerify() !void {
-    driveRsa(rsa_pss.pkcs1_server_raw[0..]) catch |e| {
+    var tampered: [tls.TLS_HANDSHAKE_MAX]u8 = undefined;
+    const raw = tamperCertVerify(rsa_pss.server_raw[0..], tampered[0..]);
+    driveRsa(raw) catch |e| {
         ck(e == error.HandshakeFailed, "invalid certificate verify");
         ck(g_session.peer_cert_valid, "invalid cv leaf parsed");
         var fp: [32]u8 = undefined;
         ck(tls.tlsPeerFingerprintSha256(&g_session, &fp), "invalid cv fingerprint");
+        std.io.write("tls tofu invalid cv tampered pss\n");
         return;
     };
     @panic("invalid certificate verify");

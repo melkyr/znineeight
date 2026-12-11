@@ -32,8 +32,8 @@ const EXIT_FAIL: i32 = 1;
 const EXIT_ARGS: i32 = 2;
 
 const QR_SCALE: u8 = 4;
-const QR_MAX_CELLS: usize = 49; // version 6: 41 modules + 8 quiet-zone modules
-const QR_MAX_DIM: usize = QR_MAX_CELLS * @intCast(usize, QR_SCALE);
+const QRTOOL_MAX_CELLS: usize = 49; // version 6: 41 modules + 8 quiet-zone modules
+const QR_MAX_DIM: usize = QRTOOL_MAX_CELLS * @intCast(usize, QR_SCALE);
 const QR_MAX_MONO: usize = QR_MAX_DIM * QR_MAX_DIM;
 const QR_MAX_STRIDE: usize = 64;
 const QR_ARENA_BUF: usize = 8192;
@@ -182,7 +182,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         if (@isWindows()) {
             const n: usize = @intCast(usize, q.size);
             const cdim: usize = n + 8;
-            var cells: [QR_MAX_CELLS * QR_MAX_CELLS]u8 = undefined;
+            var cells: [QRTOOL_MAX_CELLS * QRTOOL_MAX_CELLS]u8 = undefined;
             qr.renderCells(&q, cells[0..], cdim);
 
             if (!showFits(cdim)) {
@@ -197,7 +197,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
             const xoff: u32 = @intCast(u32, (@intCast(usize, SHOW_COLS) - cdim * 2) / 2);
             const yoff: u32 = @intCast(u32, (@intCast(usize, SHOW_ROWS) - cdim) / 2);
             const rowlen = cdim * 2;
-            var rowbuf: [QR_MAX_CELLS * 2]u8 = undefined;
+            var rowbuf: [QRTOOL_MAX_CELLS * 2]u8 = undefined;
             var ready = false;
             var quit = false;
             while (!quit) {

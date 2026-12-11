@@ -149,7 +149,9 @@ owns the connection and the monotonically increasing request-id.
   `attributes-natural-language` first in the operation group. A group delimiter
   is emitted only when `Attr.group` changes.
 
-**Returns** — the number of bytes written, or `null` for a zero request-id, a
+**Returns** — the number of bytes written, or `null` for a zero request-id, an
+attribute list whose first two entries are not exactly
+`attributes-charset` then `attributes-natural-language` in the same group, a
 group other than operation/job/printer/unsupported, a name or value longer than
 65535 bytes, or an output buffer that is too small.
 

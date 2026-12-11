@@ -19,7 +19,7 @@ pub const QrError = error{ TooLong, UnsupportedVersion, OutOfMemory };
 
 pub const MAX_URL: usize = 134;
 pub const MAX_MODULES: usize = 41;
-pub const MAX_CELLS: usize = 1681;
+pub const QR_MAX_CELLS: usize = 1681;
 
 const MAX_CODEWORDS: usize = 172;
 const MAX_ECC: usize = 36;
@@ -41,11 +41,11 @@ pub const QrWorkspace = struct {
     data: [MAX_CODEWORDS]u8,
     ecc: [MAX_CODEWORDS]u8,
     bits: [MAX_CODEWORDS]u8,
-    base: [MAX_CELLS]u8,
-    reserved: [MAX_CELLS]u8,
-    best: [MAX_CELLS]u8,
-    cand: [MAX_CELLS]u8,
-    out_mods: [MAX_CELLS]u8,
+    base: [QR_MAX_CELLS]u8,
+    reserved: [QR_MAX_CELLS]u8,
+    best: [QR_MAX_CELLS]u8,
+    cand: [QR_MAX_CELLS]u8,
+    out_mods: [QR_MAX_CELLS]u8,
     exp: [512]u8,
     log: [256]u8,
     gen: [MAX_GEN]u8,
@@ -488,9 +488,9 @@ pub fn penaltyScore(modules: *const [MAX_MODULES][MAX_MODULES]u8, size: u8) u32 
     const n: usize = @intCast(usize, size);
     if (n == 0) return 0;
     const raw: [*]const u8 = @ptrCast([*]const u8, modules);
-    var data: [MAX_CELLS]u8 = undefined;
+    var data: [QR_MAX_CELLS]u8 = undefined;
     var i: usize = 0;
-    while (i < MAX_CELLS) : (i += 1) data[i] = raw[i];
+    while (i < QR_MAX_CELLS) : (i += 1) data[i] = raw[i];
     return penaltyData(data[0..], n);
 }
 

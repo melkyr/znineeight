@@ -1202,9 +1202,10 @@ constant’s owning module. The all-module first-match helper is
 `sf/src/type_resolver.zig:1428`. Emitted C in the repro contains
 `zT_BAAAF94F_Arr_unsigned_char_1 cells;` for the imported `S`.
 
-**Workaround.** Use unique app-local spellings (for example `QR_MAX_CELLS`
+**Workaround.** Use unique app-local spellings (for example `QRTOOL_MAX_CELLS`
 instead of bare `MAX_CELLS`) so the app-local constant cannot shadow an imported
-module’s constant. `qrtool` uses `QR_MAX_CELLS` for this reason.
+module’s constant. `qrtool` uses `QRTOOL_MAX_CELLS` for this reason; after the
+D38 rename `QR_MAX_CELLS` belongs to `std_qr`.
 
 **Possible fix (not authorized).** Resolve bare constants in the owning module
 first, and only then use the all-module fallback; alternatively require module
@@ -1578,7 +1579,9 @@ D32/D33; seed v166.
 ## D38 — Cross-module unqualified top-level constant resolves to the first emitted module
 
 **Status:** OPEN (2026-12-09, seed v169; source rename workaround applied in
-`std_mlkem`/`std_mldsa`/`std_slhdsa`; no compiler fix authorized).
+`std_mlkem`/`std_mldsa`/`std_slhdsa`; no compiler fix authorized. 2026-12-11
+recurrence in `std_ui`/`std_gfx`/`std_qr` fixed by the same unique-prefix
+workaround pending seed v176.)
 
 **Symptom.** `std_mlkem.MAX_K` (4), `std_mldsa.MAX_K` (8), and
 `std_slhdsa.MAX_K` (35) are same-spelled module-top-level constants. When one
@@ -1626,6 +1629,16 @@ and update every use. The hostile import-order fixtures above pin that each
 module uses its own true bound and modulus. Do not rely on import order. (The
 shared `N = 256` and the module-hashed `Zetas`/`Poly` type symbols did not
 cause observable corruption and were left unchanged.)
+
+**Recurrence: `std_ui`/`std_gfx`/`std_qr` (2026-12-11).** All three modules
+declared a private/public top-level `MAX_CELLS`: `std_ui` 4000, `std_gfx`
+20000, `std_qr` 1681. With `std_ui` emitted first, `std_qr`'s fixed arrays and
+public bound resolved to 4000 instead of 1681; the reverse order undersized
+the UI grid. The durable repro is
+`repro/mi_matrix/stdlib_ui_qr_order_xmod/main.zig`, which imports `std_ui`
+before `std_qr` and asserts both unique bounds and their array sizes. The
+workaround is `UI_MAX_CELLS`, `GFX_MAX_CELLS`, and `QR_MAX_CELLS` with every
+use, fixture, and `qrtool` test updated; import order must not matter.
 
 **Future compiler fix.** Resolve unqualified top-level identifiers against the
 declaring module's symbol table before any first-match global fallback (or

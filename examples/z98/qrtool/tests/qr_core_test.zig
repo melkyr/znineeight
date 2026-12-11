@@ -121,7 +121,7 @@ fn coreChecks() void {
     qr.encodeBytes("HELLO", &q) catch @panic("encode HELLO");
     ck(q.version == 1 and q.size == 21 and q.mask == 0, "HELLO golden version/mask");
 
-    var cells: [qr.MAX_CELLS]u8 = undefined;
+    var cells: [qr.QR_MAX_CELLS]u8 = undefined;
     qr.renderCells(&q, cells[0..], qr.MAX_MODULES);
     var y: usize = 0;
     while (y < 29) : (y += 1) {

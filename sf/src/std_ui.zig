@@ -163,15 +163,15 @@ pub const KEY_HOME: u16 = 260;
 pub const KEY_END: u16 = 261;
 
 pub const MAX_WIDGETS: usize = 64;
-pub const MAX_CELLS: usize = 4000;
+pub const UI_MAX_CELLS: usize = 4000;
 
 pub const Ui = struct {
     backend: UiBackend,
     arena: *std_arena.Arena,
     widgets: [MAX_WIDGETS]Widget,
     states: [MAX_WIDGETS]WidgetState,
-    front: [MAX_CELLS]Cell,
-    back: [MAX_CELLS]Cell,
+    front: [UI_MAX_CELLS]Cell,
+    back: [UI_MAX_CELLS]Cell,
     widget_count: u16,
     focus: u16,
     cols: u16,
@@ -250,7 +250,7 @@ pub fn uiInit(out: *Ui, backend: UiBackend, arena: *std_arena.Arena, widgets: []
         out.states[i] = zeroWidgetState();
     }
     i = 0;
-    while (i < MAX_CELLS) : (i += 1) {
+    while (i < UI_MAX_CELLS) : (i += 1) {
         out.front[i] = zeroCell();
         out.back[i] = zeroCell();
     }
@@ -340,11 +340,26 @@ fn clampDim(want: i32, avail: i32) i32 {
     return v;
 }
 
+// An omitted panel gets a one-row muted stub at its dock edge. The stub is
+// non-consuming: layout continues from the untouched remaining rect.
+fn setPaneStub(w: *Widget, dock: Dock, rx: i32, ry: i32, rw: i32, rh: i32) void {
+    if (rw <= 0 or rh <= 0) return;
+    w.x = rx;
+    w.w = rw;
+    w.h = 1;
+    if (dock == .bottom) {
+        w.y = ry + rh - 1;
+    } else {
+        w.y = ry;
+    }
+}
+
 // One-pass dock solver in declaration order per edge: top, bottom, left,
 // right, fill. No flexbox. i32 math, clamped, no overflow. Hidden widgets
 // (flag bit 4) are excluded. `want_w`/`want_h` size the top/bottom (height)
 // and left/right (width); fill takes the remainder. A `panel` whose rect is
-// below 20x3 is omitted (rect stays zero) and consumes no space.
+// below 20x3 consumes no layout space but keeps a one-row stub at its dock
+// edge; hit-testing ignores its short rect.
 pub fn uiLayout(ui: *Ui) void {
     var i: usize = 0;
     while (i < MAX_WIDGETS) : (i += 1) {
@@ -368,6 +383,7 @@ pub fn uiLayout(ui: *Ui) void {
         if (ui.widgets[i].dock != .top) continue;
         var h = clampDim(ui.widgets[i].want_h, rh);
         if (ui.widgets[i].kind == .panel and (rw < PANE_MIN_W or h < PANE_MIN_H)) {
+            setPaneStub(&ui.widgets[i], .top, rx, ry, rw, rh);
             continue;
         }
         ui.widgets[i].x = rx;
@@ -384,6 +400,7 @@ pub fn uiLayout(ui: *Ui) void {
         if (ui.widgets[i].dock != .bottom) continue;
         var h = clampDim(ui.widgets[i].want_h, rh);
         if (ui.widgets[i].kind == .panel and (rw < PANE_MIN_W or h < PANE_MIN_H)) {
+            setPaneStub(&ui.widgets[i], .bottom, rx, ry, rw, rh);
             continue;
         }
         ui.widgets[i].x = rx;
@@ -399,6 +416,7 @@ pub fn uiLayout(ui: *Ui) void {
         if (ui.widgets[i].dock != .left) continue;
         var w = clampDim(ui.widgets[i].want_w, rw);
         if (ui.widgets[i].kind == .panel and (w < PANE_MIN_W or rh < PANE_MIN_H)) {
+            setPaneStub(&ui.widgets[i], .left, rx, ry, rw, rh);
             continue;
         }
         ui.widgets[i].x = rx;
@@ -415,6 +433,7 @@ pub fn uiLayout(ui: *Ui) void {
         if (ui.widgets[i].dock != .right) continue;
         var w = clampDim(ui.widgets[i].want_w, rw);
         if (ui.widgets[i].kind == .panel and (w < PANE_MIN_W or rh < PANE_MIN_H)) {
+            setPaneStub(&ui.widgets[i], .right, rx, ry, rw, rh);
             continue;
         }
         ui.widgets[i].x = rx + rw - w;
@@ -429,6 +448,7 @@ pub fn uiLayout(ui: *Ui) void {
         if ((ui.widgets[i].flags & 4) != 0) continue;
         if (ui.widgets[i].dock != .fill) continue;
         if (ui.widgets[i].kind == .panel and (rw < PANE_MIN_W or rh < PANE_MIN_H)) {
+            setPaneStub(&ui.widgets[i], .fill, rx, ry, rw, rh);
             continue;
         }
         ui.widgets[i].x = rx;
@@ -440,14 +460,16 @@ pub fn uiLayout(ui: *Ui) void {
     }
 }
 
-// First widget (declaration order) whose rect contains the cell point; hidden
-// and zero-rect widgets are excluded. Returns null when no pane owns the cell.
+// First widget (declaration order) whose rect contains the cell point; hidden,
+// zero-rect, and short panel-stub widgets are excluded. Returns null when no
+// pane owns the cell.
 pub fn uiHitTest(ui: *Ui, x: i32, y: i32) ?u16 {
     var i: usize = 0;
     while (i < ui.widget_count) : (i += 1) {
         if ((ui.widgets[i].flags & 4) != 0) continue;
         const w = ui.widgets[i];
         if (w.w <= 0 or w.h <= 0) continue;
+        if (w.kind == .panel and w.h < PANE_MIN_H) continue;
         if (x >= w.x and x < w.x + w.w and y >= w.y and y < w.y + w.h) {
             return w.id;
         }
@@ -660,8 +682,10 @@ pub fn uiThemeChanged(ui: *Ui) void {
 // success both front and back ghosts shift first, then the caller/next-task
 // renderer paints the new frame into `back`, the diff emits the exposed band
 // (plus any changed cells), and `back` becomes the new `front`. A failed
-// scroll never shifts and force-emits the whole requested rectangle. Empty
-// diffs skip `begin`/`end`. No clear call, no allocation.
+// scroll never shifts and force-emits the whole requested rectangle. When
+// `dirty_all` is set the pending scroll is consumed without a backend scroll,
+// so a theme/resize full redraw is never combined with a shift. Empty diffs
+// skip `begin`/`end`. No clear call, no allocation.
 pub fn uiDraw(ui: *Ui, now_ms: u32) bool {
     ui.now_ms = now_ms;
 
@@ -680,7 +704,7 @@ pub fn uiDraw(ui: *Ui, now_ms: u32) bool {
     const cols: usize = @intCast(usize, ui.cols);
     var scrolled = false;
     var failed = false;
-    if (sdy != 0 and sw > 0 and sh > 0) {
+    if (!ui.dirty_all and sdy != 0 and sw > 0 and sh > 0) {
         if (ui.backend.scroll(ui.backend.ctx, sx, sy, sw, sh, sdy)) {
             scrolled = true;
             shiftGhost(ui.front[0..], cols, rect, sdy);
@@ -1288,7 +1312,14 @@ fn paintWidget(ui: *Ui, idx: usize) void {
     if (isHidden(w)) return;
     if (w.w <= 0 or w.h <= 0) return;
     if (w.kind == .panel) {
-        fillRect(ui, w.x, w.y, w.w, w.h, @enumToInt(ThemeToken.text), @enumToInt(ThemeToken.panel));
+        if (w.dock != .none and w.h < PANE_MIN_H) {
+            const muted: u8 = @enumToInt(ThemeToken.muted);
+            const bg: u8 = @enumToInt(ThemeToken.panel);
+            fillRect(ui, w.x, w.y, w.w, w.h, muted, bg);
+            _ = drawText(ui, w.x, w.y, w.w, "pane too small", muted, bg);
+        } else {
+            fillRect(ui, w.x, w.y, w.w, w.h, @enumToInt(ThemeToken.text), @enumToInt(ThemeToken.panel));
+        }
     } else if (w.kind == .label) {
         var fg: u8 = @enumToInt(ThemeToken.text);
         var bg: u8 = @enumToInt(ThemeToken.panel);
@@ -1381,6 +1412,16 @@ fn paintFrame(ui: *Ui) void {
     i = 0;
     while (i < ui.widget_count) : (i += 1) {
         paintWidget(ui, i);
+    }
+    // Omitted pane stubs are non-consuming, so a fill/sibling may cover their
+    // one-row rect. Paint them last to keep the muted notice visible.
+    i = 0;
+    while (i < ui.widget_count) : (i += 1) {
+        if (ui.widgets[i].kind == .panel and ui.widgets[i].dock != .none and
+            ui.widgets[i].h > 0 and ui.widgets[i].h < PANE_MIN_H)
+        {
+            paintWidget(ui, i);
+        }
     }
     if (ui.modal_count > 0) dimOutsideModal(ui);
 }
@@ -1560,7 +1601,7 @@ fn handleMouseDown(ui: *Ui, ev: *const UiEvent, mods: u8) bool {
     }
     var i: usize = 0;
     while (i < ui.widget_count) : (i += 1) {
-        if (ui.states[i].drag_kind != 0) {
+        if (ui.states[i].drag_kind != 0 and pointerAllowed(ui, i)) {
             if (!has or ui.widgets[i].id != hit_id) ui.states[i].drag_kind = 0;
         }
     }
@@ -1648,7 +1689,7 @@ fn handleMouseMove(ui: *Ui, ev: *const UiEvent) bool {
         const w = &ui.widgets[i];
         const s = &ui.states[i];
         s.hover = has and w.id == hit_id and !isHidden(w) and !isDisabled(w) and pointerAllowed(ui, i);
-        if (s.drag_kind != 0) {
+        if (s.drag_kind != 0 and pointerAllowed(ui, i)) {
             if (ev.now_ms >= s.drag_last_ms and ev.now_ms - s.drag_last_ms >= 2000) {
                 s.drag_kind = 0;
                 any = true;

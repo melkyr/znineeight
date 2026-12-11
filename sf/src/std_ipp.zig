@@ -108,9 +108,22 @@ fn roomFor(src: []const u8, pos: usize, need: usize) bool {
     return need <= src.len - pos;
 }
 
+fn nameEq(a: []const u8, b: []const u8) bool {
+    if (a.len != b.len) return false;
+    var i: usize = 0;
+    while (i < a.len) : (i += 1) {
+        if (a[i] != b[i]) return false;
+    }
+    return true;
+}
+
 pub fn ippEncode(out: []u8, operation: u16, request_id: u32, attrs: []const Attr) ?usize {
     if (request_id == 0) return null;
     if (out.len < 8) return null;
+    if (attrs.len < 2) return null;
+    if (attrs[0].group != attrs[1].group) return null;
+    if (!nameEq(attrs[0].name, "attributes-charset")) return null;
+    if (!nameEq(attrs[1].name, "attributes-natural-language")) return null;
 
     out[0] = version_major;
     out[1] = version_minor;

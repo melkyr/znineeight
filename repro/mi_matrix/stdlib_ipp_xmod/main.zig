@@ -135,6 +135,40 @@ fn testHeaderPassthrough() void {
     ck(ipp.ippEncode(out[0..], ipp.op_validate_job, 0, attrs[0..]) == null, "request-id zero reject");
 }
 
+fn testAttributeOrder() void {
+    var out: [256]u8 = undefined;
+
+    var swapped = minimalAttrs();
+    swapped[0] = mk(ipp.group_operation, "attributes-natural-language",
+        ipp.tag_natural_language, "en");
+    swapped[1] = mk(ipp.group_operation, "attributes-charset", ipp.tag_charset, "utf-8");
+    ck(ipp.ippEncode(out[0..], ipp.op_get_printer_attributes, 1, swapped[0..]) == null,
+        "swapped prefix reject");
+
+    var wrong_first = minimalAttrs();
+    wrong_first[0].name = "attributes-charset-extra";
+    ck(ipp.ippEncode(out[0..], ipp.op_get_printer_attributes, 1, wrong_first[0..]) == null,
+        "wrong first name reject");
+
+    var wrong_second = minimalAttrs();
+    wrong_second[1].name = "attributes-natural-language-extra";
+    ck(ipp.ippEncode(out[0..], ipp.op_get_printer_attributes, 1, wrong_second[0..]) == null,
+        "wrong second name reject");
+
+    var split_group = minimalAttrs();
+    split_group[1].group = ipp.group_job;
+    ck(ipp.ippEncode(out[0..], ipp.op_get_printer_attributes, 1, split_group[0..]) == null,
+        "prefix group mismatch reject");
+
+    var only_one = minimalAttrs();
+    ck(ipp.ippEncode(out[0..], ipp.op_get_printer_attributes, 1, only_one[0..1]) == null,
+        "missing prefix reject");
+
+    var good = minimalAttrs();
+    ck(ipp.ippEncode(out[0..], ipp.op_get_printer_attributes, 1, good[0..]) != null,
+        "valid prefix accept");
+}
+
 fn testTruncatedAndTrailing() void {
     var out: [256]u8 = undefined;
     var attrs = minimalAttrs();
@@ -315,6 +349,7 @@ fn testOperations() void {
 pub fn main() void {
     testMinimalEncode();
     testHeaderPassthrough();
+    testAttributeOrder();
     testTruncatedAndTrailing();
     testRoundTripAllTags();
     testOperations();

@@ -15,7 +15,8 @@ grid, one window, keyboard/mouse/wheel events, a 16-color app palette, and a
 clipboard. Nothing about DirectDraw, Win32 handles, or COM vtables crosses the
 `std_gfx` seam.
 
-All coordinates are **cells** (`x`, `y`), not pixels. A windowed open, and any
+All coordinates are **cells** (`x`, `y`), not pixels. The internal cell storage
+is bounded by `GFX_MAX_CELLS` (200×100). A windowed open, and any
 resize of the window itself, sizes the client, GDI back bitmap, and DirectDraw
 offscreen from `cols×8` by `rows×16` (the 100×40 default is 800×640); the
 tracked client size is updated after that own resize so the next

@@ -372,7 +372,9 @@ fn connFill(c: *Conn) !bool {
     c.pos = 0;
     c.len = 0;
     if (c.wait) |w| {
-        if (!w.wait_fn(w.ctx, waitRemainingMs(c))) return error.Timeout;
+        const remaining = waitRemainingMs(c);
+        if (remaining == 0) return error.Timeout;
+        if (!w.wait_fn(w.ctx, remaining)) return error.Timeout;
     }
     const n = try c.t.read_fn(c.t.state, c.buf[0..]);
     if (n == 0) {

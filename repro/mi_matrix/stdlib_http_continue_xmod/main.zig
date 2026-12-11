@@ -376,6 +376,50 @@ fn runTimeoutFailClosed() void {
     ck(m.closes == 1, "timeout closes once");
 }
 
+fn runZeroRemainingFailClosed() void {
+    const resp_bytes = "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n";
+    const want_body = "hello";
+    const timeout_ms: u32 = 0;
+
+    var ar = std.arena.init(g_storage[0..]);
+    var m = mockInit(resp_bytes);
+    var t = http.HttpTransport{
+        .state = @ptrCast(*void, &m),
+        .read_fn = mockReadOne,
+        .write_fn = mockWrite,
+        .close_fn = mockClose,
+    };
+    var src = Source{ .bytes = want_body, .pos = 0, .step = 5, .reads = 0 };
+    var body = http.RequestSource{
+        .state = @ptrCast(*void, &src),
+        .read_fn = sourceRead,
+    };
+    var no_headers: [1]http.Header = undefined;
+    var no_body: [1]u8 = undefined;
+    var head = http.Response{ .status = 0, .headers = no_headers[0..0], .body = no_body[0..0] };
+    var s = SinkState{ .buf = undefined, .len = 0, .calls = 0 };
+    var sink = http.ResponseSink{
+        .state = @ptrCast(*void, &s),
+        .write_fn = sinkWrite,
+    };
+    var wait = http.ContinueWait{
+        .ctx = @ptrCast(*void, &m),
+        .wait_fn = waitAlways,
+    };
+
+    var saw = false;
+    http.httpRequestBodyContinueOver(&ar, &t, "POST", "http://example.com/now", noHeaders(), want_body.len, "", "", timeout_ms, &wait, &body, &sink, &head) catch |e| {
+        ck(e == error.Timeout, "zero remaining timeout error");
+        saw = true;
+    };
+    ck(saw, "zero remaining timeout seen");
+    ck(m.waits == 0, "zero remaining skips wait seam");
+    ck(m.reads == 0, "zero remaining no transport read");
+    ck(src.reads == 0, "zero remaining body source untouched");
+    ck(requestBodyLen(m.req[0..m.req_len]) == 0, "zero remaining request body empty");
+    ck(m.closes == 1, "zero remaining closes once");
+}
+
 fn runBinary401() void {
     const resp_bytes = "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"ipp\"\r\nContent-Length: 0\r\n\r\n";
     const want_body = [_]u8{ 0x00, 0x01, 0xff, 0x80, 0x7f, 0x0a };
@@ -496,6 +540,7 @@ pub fn main() void {
     runFinalBeforeContinue();
     runEarly401();
     runTimeoutFailClosed();
+    runZeroRemainingFailClosed();
     runBinary401();
     runLegacyImmediate();
     runLegacyPut();
