@@ -26,6 +26,13 @@
 - Use `edit`/`fastedit` for source changes; no Python/sed/awk source rewrites; no push; no merge without operator approval.
 - New stdlib fixtures and all app builds/tiers run `-fsafe`; each Task 1-13 fixture run also executes under `-fsafe` via `run_crypto_safe.sh` or a direct `-fsafe` build, and `tier_common.sh` uses `-fsafe`. The existing canonical stdlib full gate (`run_fixtures.sh`/crosscheck) and the seed fixed-point recipe use `-ffast`; those are the only mandated exceptions until D36 is fixed. Do not claim a `-ffast` app build.
 
+## Operator Amendment 2026-12-11 — Part A reopen
+
+- Task 14 froze v175 for the initial Part A pass. Task 15 exposed a D38 recurrence: `std_ui.MAX_CELLS` (4000), `std_gfx.MAX_CELLS` (20000), and `std_qr.MAX_CELLS` (1681) collide. D38's documented workaround is unique-prefix top-level constants; import order is not the workaround.
+- The operator authorized a Part A reopen. Task 14A applies the D38 workaround plus the accepted Important stdlib fixes; Task 14B re-freezes **v176** with **444 fixture dirs**. Task 15A hardens app-common PixelSource/text folding before app work resumes.
+- Final Part A counts remain **112/111/17/94 = 82+11+1**; the added D38 import-order regression fixture raises the pin count to **444**. No new re-exports.
+- After Task 14B, the current seed is **v176**; later Tasks 16-21 reference v176, not v175/v176 contingency text. The Task 8A fallback and v177 text remain historical.
+
 ## Review Focus
 
 1. **TOFU with a valid certificate but no private key**: `.tofu` must accept chain trust bypass only, and CertificateVerify must still fail for an attacker replaying a pinned certificate.
@@ -349,6 +356,56 @@ Use only if the operator invokes the fallback; otherwise skip.
 - [ ] **Step 4: Update docs and counts.** Seed facts, new module list, no post-freeze stdlib edits.
 - [ ] **Step 5: Commit.** `chore(p5m4d): freeze stdlib and rotate seed v175`; use a v176 commit for the preferred-path compiler contingency or the Task 8A fallback; use v177 only if the fallback path needed a compiler contingency.
 
+### Task 14A: Part A reopen — D38 and std_ui/TOFU/IPP fixes
+
+**Files:**
+- Modify: `sf/src/std_ui.zig`
+- Modify: `sf/src/std_gfx.zig`
+- Modify: `sf/src/std_qr.zig`
+- Modify: `sf/src/std_ipp.zig`
+- Modify: `sf/src/std_http.zig`
+- Modify: `sf/docs/std_lib/ui.md`, `sf/docs/std_lib/gfx.md`, `sf/docs/std_lib/http.md`, `sf/docs/std_lib/ipp.md`, `sf/docs/std_lib/io.md`
+- Modify: `examples/compiler_defects.md`
+- Modify: `repro/mi_matrix/stdlib_ui_xmod/{main.zig,expected.txt}`
+- Modify: `repro/mi_matrix/stdlib_tls_tofu_xmod/{main.zig,expected.txt}`
+- Modify: `repro/mi_matrix/stdlib_qr_encode_xmod/main.zig`
+- Modify: `repro/mi_matrix/stdlib_qr_large_xmod/main.zig`
+- Modify: `examples/z98/qrtool/tests/qr_core_test.zig`
+- Create: `repro/mi_matrix/stdlib_ui_qr_order_xmod/{main.zig,expected.txt,expected.rc,NOTES.md}`
+- Modify: `scripts/stdlib/expected_dirs.txt`
+
+**Interfaces:**
+- D38 workaround: rename top-level `MAX_CELLS` to unique names in all three modules: `UI_MAX_CELLS`, `GFX_MAX_CELLS`, `QR_MAX_CELLS`; update every use and fixture. Do not rely on import order. Extend D38 with this recurrence and the new hostile-order fixture.
+- `std_ui`: omitted panels below 20x3 get a one-row muted `pane too small` stub at their dock edge, without consuming layout space; hit-test excludes panel rects with `h < 3`. Pending scroll is ignored when `dirty_all` is set (one full redraw, never backend scroll plus full redraw). Background drag state updates are gated by `pointerAllowed`.
+- `std_ui` fixture adds rendering/state coverage for textarea, scrollbar, tabs, list selection, pressed/hover/selected, and the pane stub.
+- `std_ipp`: encoder rejects an attribute list whose first two entries are not exactly `attributes-charset` then `attributes-natural-language`.
+- `std_http`: `connFill` returns `error.Timeout` when the remaining caller deadline is 0 before calling `wait_fn`.
+- `stdlib_tls_tofu_xmod`: invalid CertificateVerify uses an allowed scheme with a tampered signature (not forbidden PKCS#1 v1.5).
+- `io.md`: document that `tlsLineReaderRead(out)` uses `out` as source scratch and the returned line aliases the reader's internal 8192-byte buffer.
+
+- [ ] **Step 1: Add failing regression coverage.** D38 UI/QR order fixture; pane stub; scroll+dirty; modal drag; textarea/scrollbar/tabs/list states; TOFU allowed-scheme tamper; IPP attribute order; HTTP zero remaining.
+- [ ] **Step 2: Run.** Expected: failures matching the old behavior.
+- [ ] **Step 3: Implement the fixes.** Use unique-prefixed constants, checked/explicit conditions, no new allocation.
+- [ ] **Step 4: Run.** Expected: focused fixtures PASS under `-ffast` and `-fsafe`; existing UI/GFX/QR/IPP/HTTP/TLS fixtures pass; pin count 443 -> 444.
+- [ ] **Step 5: Commit.** `fix(std): reopen part A for D38 and UI invariants`
+
+### Task 14B: Re-freeze Part A seed v176
+
+**Files:**
+- Modify: `scripts/seed/archive_seed.sh`, `scripts/seed/build_from_seed.sh`
+- Modify: `README.md`, `STD_README.MD`, `docs/sf/QUICK_REF.md`, `release/seed/CHANGELOG.md`
+- Modify: `sf/docs/tech_docs/14_p5_tool_suite.md`
+- Modify: `release/seed/zig1-seed.tgz`, `release/seed/zig1_seed_w9.zip`
+
+**Interfaces:**
+- Counts: 112/111/17/94 = 82+11+1; 444 dirs.
+- Produces seed **v176**. Binding counts are unchanged.
+
+- [ ] **Step 1: Run full gate and safe gates.** Fixtures 444 PASS, crosscheck 10/10, binding OK, emit 9/9; safe gates PASS.
+- [ ] **Step 2: Freeze seed v176.** Archive/zip/manifest; verify lib byte-identical to `sf/src`, fixed point unchanged.
+- [ ] **Step 3: Update docs and counts.** v176 provenance, 444 dirs, D38 workaround, no post-freeze stdlib edits.
+- [ ] **Step 4: Commit.** `chore(p5m4d): re-freeze stdlib seed v176`
+
 ### Task 15: App-common UI, text fold, PixelSource
 
 **Files:**
@@ -375,6 +432,30 @@ Use only if the operator invokes the fallback; otherwise skip.
 - [ ] **Step 3: Implement.** No stdlib changes; no Win32 in neutral modules; GDI headers only in `pixel_source_win.zig`; `tier_common.sh` uses `-fsafe`; `ui_gfx` only in `tier_ui_gfx.sh`.
 - [ ] **Step 4: Run.** Expected: native `tier_common` PASS and `TIER_UI_GFX PASS` under Wine/Xvfb.
 - [ ] **Step 5: Commit.** `example(p5m4d): add UI and pixel adapters`
+
+### Task 15A: App-common safety fixes
+
+**Files:**
+- Modify: `examples/z98/common/pixel_source.zig`
+- Modify: `examples/z98/common/text_fold.zig`
+- Modify: `examples/z98/common/ui_gfx.zig`
+- Modify: `examples/z98/common/tests/pixel_source_test.zig`
+- Modify: `examples/z98/common/tests/text_fold_test.zig`
+- Modify: `examples/z98/common/tests/ui_gfx_test.zig`
+- Modify: `examples/z98/common/tests/tier_common.sh`
+- Modify: `examples/z98/common/tests/tier_ui_gfx.sh`
+
+**Interfaces:**
+- `pixel_source`: enforce `PNM_MAX_WIDTH=8192`, `PNM_MAX_HEIGHT=8192`, `PNM_MAX_PIXELS=4_000_000`; use u64 for `w*h` and `w*3` checks before any 32-bit usize cast/slice. Reject over-cap as `TooLarge`/`BadHeader`.
+- `text_fold`: increase the seen table to 64 and document the cap; counting remains once per distinct codepoint within the table.
+- `ui_gfx`: remove the `MAX_CELLS` import-order workaround comment; after Task 14A the constants are uniquely named. Tests no longer depend on import order.
+- Tier defaults pin the v176 compiler/output paths; no stale v174/v175 defaults.
+
+- [ ] **Step 1: Add failing tests.** Capped/overflow PNM header; text_fold repeated-unmapped behavior; ui_gfx no-order dependency.
+- [ ] **Step 2: Run.** Expected: failure on overflow/cap and stale-order assumptions.
+- [ ] **Step 3: Implement.** Checked u64 math, explicit caps, updated comments/tests, tier defaults.
+- [ ] **Step 4: Run.** `tier_common` and `TIER_UI_GFX` PASS; no real Win98 claim.
+- [ ] **Step 5: Commit.** `fix(p5m4d): harden app-common pixel and text adapters`
 
 ### Task 16: `z98gem`
 
@@ -463,12 +544,12 @@ Use only if the operator invokes the fallback; otherwise skip.
 
 **Interfaces:**
 - Adds `z98gem`, `z98irc`, `z98print`; z98shot if built.
-- Seed v175, v176 for the preferred contingency or Task 8A fallback, or v177 only for the fallback contingency; wrappers; import gates; matrix/corpus; docs.
+- Seed v176; 444 dirs; wrappers; import gates; matrix/corpus; docs.
 
 - [ ] **Step 1: Update kit app/variant lists and libs.** Source-only; pin the actual final seed; no build outputs (`.o/.obj/.exe/.log/.zip`) committed; seed archives are updated by Task 14.
 - [ ] **Step 2: Run import gates and Wine evidence.** All new PEs PASS Win9x whitelist; no unwhitelisted new symbols; new apps are recorded as Windows-only non-matrix entries; Wine smoke evidence recorded.
-- [ ] **Step 3: Run tiers, matrix, corpus, credential gates.** `tier_common`, `tier_ui_gfx`, and all app tiers PASS; matrix remains 30/30 because the new apps transitively include Windows headers through `std_gfx_pal`; document v176 preferred contingency / v177 fallback contingency; extend/run `scripts/check_credential_hygiene.sh` to reject committed secrets, missing `installCrashRedaction` in `examples/z98/z98irc`, and calls to `std.io.print`/`printInt`/`write` whose arguments are identifiers named `password`, `passwd`, `secret`, `token`, `api_key`, or `refresh_token` (including `_password`/`_token` suffixes; string literals such as help text exempt); the script accepts `TARGET=<dir>` and the `cred_hygiene_good_xmod`/`cred_hygiene_bad_xmod` fixtures are run explicitly (good passes, bad fails); exempt the IRC flood-token identifier from the credential scan; corpus counts recorded.
-- [ ] **Step 4: Docs.** TOFU, plaintext-at-rest for IRC credentials, Gemini pins, and z98print IPPS pins, IPP/PWG, v176/v177 contingency, live/hardware PENDING; no PASS claim.
+- [ ] **Step 3: Run tiers, matrix, corpus, credential gates.** `tier_common`, `tier_ui_gfx`, and all app tiers PASS; matrix remains 30/30 because the new apps transitively include Windows headers through `std_gfx_pal`; document seed v176 and 444 dirs; extend/run `scripts/check_credential_hygiene.sh` to reject committed secrets, missing `installCrashRedaction` in `examples/z98/z98irc`, and calls to `std.io.print`/`printInt`/`write` whose arguments are identifiers named `password`, `passwd`, `secret`, `token`, `api_key`, or `refresh_token` (including `_password`/`_token` suffixes; string literals such as help text exempt); the script accepts `TARGET=<dir>` and the `cred_hygiene_good_xmod`/`cred_hygiene_bad_xmod` fixtures are run explicitly (good passes, bad fails); exempt the IRC flood-token identifier from the credential scan; corpus counts recorded.
+- [ ] **Step 4: Docs.** TOFU, plaintext-at-rest for IRC credentials, Gemini pins, and z98print IPPS pins, IPP/PWG, seed v176 and 444 dirs, live/hardware PENDING; no PASS claim.
 - [ ] **Step 5: Commit.** `docs(p5m4d): add native clients kit`
 
 ### Task 21: Final review and operator gate
@@ -483,6 +564,6 @@ Use only if the operator invokes the fallback; otherwise skip.
 
 - [ ] **Step 1: Run whole-branch review.** Spec compliance + quality.
 - [ ] **Step 2: Fix wave.** One fixer for all Critical/Important findings; one scoped re-review.
-- [ ] **Step 3: Verify seed and gates.** Actual final seed counts (v175; v176 preferred contingency or Task 8A fallback; v177 fallback contingency), fixed point, lib byte-identity, no post-freeze stdlib changes, and the extended `scripts/check_credential_hygiene.sh` PASS.
+- [ ] **Step 3: Verify seed and gates.** Actual final seed v176 with 112/111/17/94 = 82+11+1 and 444 fixture dirs; fixed point, lib byte-identity, no post-freeze stdlib changes, and the extended `scripts/check_credential_hygiene.sh` PASS.
 - [ ] **Step 4: Hardware STOP.** Report operator PENDING items; do not merge or push without approval.
 - [ ] **Step 5: Commit.** `docs(p5m4d): final review evidence`
