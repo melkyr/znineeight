@@ -611,11 +611,11 @@ fn handlePrivmsg(c: *Client, msg: *const std_irc.IrcMessage, now_ms: u32) void {
     pushMessage(c, .chat, src, body, now_ms);
 }
 
+pub fn noteOverflow(c: *Client) void {
+    c.overlong += 1;
+}
+
 pub fn handleServerLine(c: *Client, line: []const u8, now_ms: u32) void {
-    if (line.len >= 8192) {
-        c.overlong += 1;
-        return;
-    }
     if (line.len == 512) c.classic512 += 1;
     if (line.len == 513) c.classic513 += 1;
     var msg: std_irc.IrcMessage = undefined;

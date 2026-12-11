@@ -15,12 +15,18 @@
 // No live network. No real Win98 hardware claim.
 
 const std = @import("std");
+const arena_mod = @import("std_arena.zig");
+const tls = @import("std_tls.zig");
+const x509 = @import("std_x509.zig");
+const rand = @import("std_rand.zig");
+const tls12 = @import("../../../../repro/mi_matrix/stdlib_tls12_handshake_xmod/ecdsa_aes_data.zig");
 
 const BUF_MAX: usize = 2 * 1024 * 1024;
 const MESSAGE_COUNT: usize = 10000;
 
 var g_buf: [BUF_MAX]u8 = undefined;
 var g_len: usize = 0;
+var g_store_buf: [32768]u8 = undefined;
 
 fn append(s: []const u8) void {
     if (g_len + s.len > g_buf.len) return;
@@ -63,12 +69,22 @@ fn appendClassic(total: usize, marker: []const u8) void {
     append("\n");
 }
 
-// An overlong line: the first 8192 bytes are filler, the injected command
-// lives in the continuation that the client must discard.
+// An overlong line with an exact 8192-byte prefix. The injected command starts
+// immediately in the continuation, so a client that parses the tail would run
+// it. The overflow path must discard the whole physical line.
 fn appendOverlong() void {
     var n: usize = 0;
-    while (n < 9000) : (n += 1) appendByte('A');
-    append(" PRIVMSG #z98 :INJECTED\n");
+    while (n < 8192) : (n += 1) appendByte('B');
+    append("PRIVMSG #z98 :INJECTED\n");
+}
+
+// A valid exactly-8192-byte tagged line. The reader sees a full buffer, but the
+// next byte is the terminator, so the line must be accepted (not discarded).
+fn appendFull8192() void {
+    append("@t=");
+    var fill: usize = 8192 - 3 - 23;
+    while (fill > 0) : (fill -= 1) appendByte('F');
+    append(" PRIVMSG #z98 :full8192\n");
 }
 
 fn appendPrelude() void {
@@ -120,6 +136,7 @@ fn appendOverlongSection() void {
     append(":server CAP * LS :multi-prefix sasl\n");
     append(":server 001 z98nick :Welcome to TestNet\n");
     appendOverlong();
+    appendFull8192();
     append(":alice!u@h PRIVMSG #z98 :after-overlong\n");
 }
 
@@ -146,6 +163,55 @@ fn argAt(argv: [*][*]u8, i: usize) []const u8 {
     return p[0..n];
 }
 
+// Behavioral TLS-version gate: drive the frozen std_tls stack with the same
+// TLS 1.3-only bounds the app uses and feed a canned TLS 1.2 server flight.
+// Acceptance returns false; a version/handshake rejection returns true.
+fn tls13RejectsTls12() bool {
+    var ar = arena_mod.init(g_store_buf[0..]);
+    var store: x509.TrustStore = undefined;
+    x509.trustStoreLoad(&ar, tls12.store_bin[0..], &store) catch return false;
+    var rng = rand.xoshiroInit(tls12.seed);
+    var cfg = tls.TlsConfig{
+        .hostname = tls12.hostname,
+        .store = &store,
+        .rng = &rng,
+        .now_unix = tls12.now_unix,
+        .min_version = tls.TLS_VERSION_13,
+        .max_version = tls.TLS_VERSION_13,
+        .trust_mode = .ca,
+        .alpn_h2 = false,
+        .prefer_chacha20 = false,
+        .offer_aes256 = false,
+        .offer_pq = false,
+    };
+    var sess: tls.TlsSession = undefined;
+    tls.tlsInit(&sess, &cfg);
+    var outbuf: [tls.TLS_MAX_WIRE_RECORD + 64]u8 = undefined;
+    const first = tls.tlsStep(&sess, "", outbuf[0..]) catch return false;
+    switch (first) {
+        .send => {},
+        else => return false,
+    }
+    var pos: usize = 0;
+    var guard: usize = 0;
+    while (pos < tls12.server_raw.len and guard < 1000) : (guard += 1) {
+        var take = tls12.server_raw.len - pos;
+        if (take > 4096) take = 4096;
+        const input: []const u8 = tls12.server_raw[pos .. pos + take];
+        const act = tls.tlsStep(&sess, input, outbuf[0..]) catch |e| {
+            return e == error.UnsupportedVersion or e == error.HandshakeFailed;
+        };
+        pos += take;
+        switch (act) {
+            .send => {},
+            .established => return false,
+            .closed => return true,
+            else => {},
+        }
+    }
+    return false;
+}
+
 pub fn main(argc: i32, argv: [*][*]u8) void {
     if (argc != 2) std.os.exit(2);
     const outdir = argAt(argv, 1);
@@ -159,5 +225,11 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     writeFile(outdir, "server.bin") catch {
         std.os.exit(1);
     };
+    if (tls13RejectsTls12()) {
+        std.io.write("TLS12_REJECT ok\n");
+    } else {
+        std.io.write("TLS12_REJECT fail\n");
+        std.os.exit(1);
+    }
     std.os.exit(0);
 }

@@ -109,6 +109,11 @@ if cmp -s "$FIX/server.bin" "$REGEN/server.bin"; then
 else
     fail_case "committed fixture stale: server.bin"
 fi
+if grep -Fq "TLS12_REJECT ok" "$OUT/gen.out"; then
+    pass_case "TLS 1.2 server flight rejected by TLS 1.3-only config"
+else
+    fail_case "TLS 1.2 rejection self-check"
+fi
 for f in profile.ini events.txt; do
     if [ -f "$FIX/$f" ]; then
         pass_case "fixture present: $f"
@@ -298,9 +303,11 @@ set_scenario "$d" overlong
 printf '# idle\n' >"$d/events.txt"
 if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
     && grep -Fq "IRC overlong=discarded" "$d.log" \
-    && grep -Fq "after-overlong" "$d.log" \
+    && grep -Fq "IRC ring=2" "$d.log" \
+    && grep -Fq "IRC ring_first=full8192" "$d.log" \
+    && grep -Fq "IRC ring_last=after-overlong" "$d.log" \
     && ! grep -Fq "INJECTED" "$d.log"; then
-    pass_case "overlong continuation discarded, next line parsed"
+    pass_case "exact-8192 prefix discarded; valid max-length line accepted"
 else
     fail_case "overlong discard case"
     fail_log overlong
