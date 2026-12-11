@@ -303,11 +303,12 @@ set_scenario "$d" overlong
 printf '# idle\n' >"$d/events.txt"
 if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
     && grep -Fq "IRC overlong=discarded" "$d.log" \
+    && grep -Fq "IRC wouldblock=1" "$d.log" \
     && grep -Fq "IRC ring=2" "$d.log" \
     && grep -Fq "IRC ring_first=full8192" "$d.log" \
     && grep -Fq "IRC ring_last=after-overlong" "$d.log" \
     && ! grep -Fq "INJECTED" "$d.log"; then
-    pass_case "exact-8192 prefix discarded; valid max-length line accepted"
+    pass_case "split-continuation overflow discarded across would-block; max-length line accepted"
 else
     fail_case "overlong discard case"
     fail_log overlong

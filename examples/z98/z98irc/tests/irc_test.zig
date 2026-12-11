@@ -24,6 +24,10 @@ const tls12 = @import("../../../../repro/mi_matrix/stdlib_tls12_handshake_xmod/e
 const BUF_MAX: usize = 2 * 1024 * 1024;
 const MESSAGE_COUNT: usize = 10000;
 
+// Test-only would-block marker understood by the app's memory source. It splits
+// the overlong continuation and makes the discard path retry across reads.
+const WB_MARKER = [_]u8{ 0, 'Z', '9', '8', 'W', 'B', 0 };
+
 var g_buf: [BUF_MAX]u8 = undefined;
 var g_len: usize = 0;
 var g_store_buf: [32768]u8 = undefined;
@@ -75,6 +79,10 @@ fn appendClassic(total: usize, marker: []const u8) void {
 fn appendOverlong() void {
     var n: usize = 0;
     while (n < 8192) : (n += 1) appendByte('B');
+    appendByte('X');
+    appendByte('X');
+    n = 0;
+    while (n < WB_MARKER.len) : (n += 1) appendByte(WB_MARKER[n]);
     append("PRIVMSG #z98 :INJECTED\n");
 }
 

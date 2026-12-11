@@ -52,8 +52,8 @@ replays fixed events under Wine/Xvfb. It covers the TLS 1.3-only config derived
 from the connection config plus a TLS 1.2 server-flight rejection, time-ensure,
 CAP/SASL success and failure, registration/join/PING, 10k messages, the RLE
 ring, completion/history/flood, reconnect/backoff, exact-8192-prefix overflow
-discard with a valid max-length line, classic caps, ISUPPORT, DCC ignore,
-credential set/load/forget/redaction, and the full UI contract. No live network
-is used.
+discard across a split would-block with a valid max-length line, classic caps,
+ISUPPORT, DCC ignore, credential set/load/forget/redaction, and the full UI
+contract. No live network is used.
 
 Hardware/Win98/OWC/MSVC and live IRC servers remain operator-only PENDING.

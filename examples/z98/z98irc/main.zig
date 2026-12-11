@@ -62,11 +62,16 @@ const W_MSG: u16 = 3;
 
 const SrcMode = enum(u8) { tls, memory };
 
+// Test-only would-block marker: the memory source consumes it and returns one
+// would-block, simulating a TLS record boundary in the middle of a line.
+const WB_MARKER = [_]u8{ 0, 'Z', '9', '8', 'W', 'B', 0 };
+
 const Src = struct {
     mode: SrcMode,
     io: *tls_io.TlsIo,
     data: []const u8,
     pos: usize,
+    marker_hit: bool,
 };
 
 var g_arena_buf: [ARENA_SIZE]u8 = undefined;
@@ -617,6 +622,21 @@ fn closeConnection() void {
 fn srcRead(ctx: *void, buf: []u8) i32 {
     const s: *Src = @ptrCast(*Src, ctx);
     if (s.mode == .memory) {
+        if (!s.marker_hit and s.pos + WB_MARKER.len <= s.data.len) {
+            var same = true;
+            var k: usize = 0;
+            while (k < WB_MARKER.len) : (k += 1) {
+                if (s.data[s.pos + k] != WB_MARKER[k]) {
+                    same = false;
+                    break;
+                }
+            }
+            if (same) {
+                s.pos += WB_MARKER.len;
+                s.marker_hit = true;
+                return 0;
+            }
+        }
         if (s.pos >= s.data.len) return -1;
         var n = s.data.len - s.pos;
         if (n > buf.len) n = buf.len;
@@ -682,61 +702,98 @@ fn pushPeek(p: *PushSource, dst: *u8) i32 {
 
 // Live sockets may not have the byte after a full-buffer line yet. Wait for it
 // so the terminator-vs-continuation decision is not made from would-block.
+// A wait failure is reported as would-block so the caller preserves state.
 fn pushPeekWait(p: *PushSource, dst: *u8) i32 {
     while (true) {
         const r = pushPeek(p, dst);
         if (r != 0) return r;
         const s: *Src = @ptrCast(*Src, p.inner.ctx);
         if (s.mode != .tls) return 0;
-        if (!waitIo(s.io, IO_TIMEOUT_MS)) return -1;
+        if (!waitIo(s.io, IO_TIMEOUT_MS)) return 0;
     }
     return 0;
 }
 
-fn pushDiscardRest(p: *PushSource) void {
-    // Byte-at-a-time so no bytes after the newline are consumed; the pushback
-    // source cannot rewind a larger read.
+// Discard bytes through the next LF. Returns 1 when the line ended, 0 when the
+// source would block, and -1 when the source closed. Byte-at-a-time so no
+// bytes after the newline are consumed and the call is retry-safe.
+fn pushDiscardRest(p: *PushSource) i32 {
     var one: [1]u8 = undefined;
     while (true) {
         const r = pushRead(@ptrCast(*void, p), one[0..]);
-        if (r <= 0) return;
-        if (one[0] == '\n') return;
+        if (r < 0) return -1;
+        if (r == 0) return 0;
+        if (one[0] == '\n') return 1;
     }
+    return -1;
 }
+
+// Persistent overflow state: the 8192-byte prefix survives a would-block while
+// peeking at the next byte, and discard continues across retries until the
+// physical line's LF is consumed.
+const LineState = struct {
+    have_prefix: bool,
+    prefix_len: usize,
+    prefix: [8192]u8,
+    discarding: bool,
+    overlongs: u32,
+};
 
 // Read one IRC line, swallowing the remainder of any overlong physical line.
 // The reader returns a full 8192-byte prefix first; the 8192nd byte can be the
 // end of a valid maximum-length line or the start of a discarded continuation.
-// `overlongs` counts discarded physical lines seen before the returned line.
-fn readIrcLine(lr: *stream.TlsLineReader, ps: *PushSource, outbuf: []u8, overlongs: *u32) ![]const u8 {
+// The prefix is never surfaced when a continuation exists.
+fn readIrcLine(lr: *stream.TlsLineReader, ps: *PushSource, outbuf: []u8, st: *LineState) ![]const u8 {
     while (true) {
-        const line = try stream.tlsLineReaderRead(lr, outbuf);
-        if (line.len < 8192 or !lr.overflow_cont) return line;
+        if (st.discarding) {
+            const d = pushDiscardRest(ps);
+            if (d == 0) return error.WouldBlock;
+            st.discarding = false;
+            lr.overflow_cont = false;
+            lr.pending_cr = false;
+            lr.len = 0;
+            continue;
+        }
+
+        if (!st.have_prefix) {
+            const line = try stream.tlsLineReaderRead(lr, outbuf);
+            if (line.len < 8192 or !lr.overflow_cont) return line;
+            st.prefix_len = copyInto(st.prefix[0..], line);
+            st.have_prefix = true;
+        }
 
         var b0: u8 = 0;
         const r0 = pushPeekWait(ps, &b0);
-        if (r0 <= 0) return line;
+        if (r0 == 0) return error.WouldBlock;
+        if (r0 < 0) {
+            st.have_prefix = false;
+            return st.prefix[0..st.prefix_len];
+        }
         if (b0 == '\n') {
             pushUnread(ps, "\n");
-            return line;
+            st.have_prefix = false;
+            return st.prefix[0..st.prefix_len];
         }
         if (b0 == '\r') {
             var b1: u8 = 0;
             const r1 = pushPeekWait(ps, &b1);
+            if (r1 == 0) {
+                pushUnread(ps, "\r");
+                return error.WouldBlock;
+            }
             if (r1 > 0 and b1 == '\n') {
                 var pair: [2]u8 = undefined;
                 pair[0] = '\r';
                 pair[1] = '\n';
                 pushUnread(ps, pair[0..]);
-                return line;
+                st.have_prefix = false;
+                return st.prefix[0..st.prefix_len];
             }
         }
 
-        overlongs.* += 1;
-        pushDiscardRest(ps);
-        lr.overflow_cont = false;
-        lr.pending_cr = false;
-        lr.len = 0;
+        st.have_prefix = false;
+        st.overlongs += 1;
+        st.discarding = true;
     }
     return error.Closed;
 }
@@ -827,23 +884,29 @@ fn testBootstrap() void {
     if (section.len == 0) {
         section = selectSection(g_server[0..g_server_len], "full");
     }
-    g_src = Src{ .mode = .memory, .io = &g_io, .data = section, .pos = 0 };
+    g_src = Src{ .mode = .memory, .io = &g_io, .data = section, .pos = 0, .marker_hit = false };
     const inner = stream.ByteSource{ .ctx = @ptrCast(*void, &g_src), .read_fn = srcRead };
     var ps = PushSource{ .inner = inner, .pending = [_]u8{ 0, 0 }, .pending_len = 0 };
     const bs = stream.ByteSource{ .ctx = @ptrCast(*void, &ps), .read_fn = pushRead };
     var lr = stream.tlsLineReaderInit(bs);
     var scratch: [8192]u8 = undefined;
-    var overlongs: u32 = 0;
+    var st: LineState = undefined;
+    st.have_prefix = false;
+    st.prefix_len = 0;
+    st.discarding = false;
+    st.overlongs = 0;
     irc.begin(&g_client);
     while (true) {
-        overlongs = 0;
-        const line = readIrcLine(&lr, &ps, scratch[0..], &overlongs) catch {
+        const line = readIrcLine(&lr, &ps, scratch[0..], &st) catch |e| {
             var k: u32 = 0;
-            while (k < overlongs) : (k += 1) irc.noteOverflow(&g_client);
+            while (k < st.overlongs) : (k += 1) irc.noteOverflow(&g_client);
+            st.overlongs = 0;
+            if (e == error.WouldBlock) continue;
             break;
         };
         var k: u32 = 0;
-        while (k < overlongs) : (k += 1) irc.noteOverflow(&g_client);
+        while (k < st.overlongs) : (k += 1) irc.noteOverflow(&g_client);
+        st.overlongs = 0;
         irc.handleServerLine(&g_client, line, g_now_ms);
     }
     updateTabs();
@@ -1195,6 +1258,11 @@ fn emitFinal() void {
     } else {
         out("IRC overlong=none\n");
     }
+    if (g_src.marker_hit) {
+        out("IRC wouldblock=1\n");
+    } else {
+        out("IRC wouldblock=0\n");
+    }
     if (g_client.classic512 > 0) {
         out("IRC classic512=accepted classic513=rejected\n");
     } else {
@@ -1479,13 +1547,17 @@ fn handleRawEvent(raw: *const gfx.Event, now_ms: u32) void {
 }
 
 fn runSession() bool {
-    g_src = Src{ .mode = .tls, .io = &g_io, .data = "", .pos = 0 };
+    g_src = Src{ .mode = .tls, .io = &g_io, .data = "", .pos = 0, .marker_hit = false };
     const inner = stream.ByteSource{ .ctx = @ptrCast(*void, &g_src), .read_fn = srcRead };
     var ps = PushSource{ .inner = inner, .pending = [_]u8{ 0, 0 }, .pending_len = 0 };
     const bs = stream.ByteSource{ .ctx = @ptrCast(*void, &ps), .read_fn = pushRead };
     var lr = stream.tlsLineReaderInit(bs);
     var scratch: [8192]u8 = undefined;
-    var overlongs: u32 = 0;
+    var st: LineState = undefined;
+    st.have_prefix = false;
+    st.prefix_len = 0;
+    st.discarding = false;
+    st.overlongs = 0;
     g_connected = true;
     irc.begin(&g_client);
     var last_draw: u32 = time.ticksMs();
@@ -1499,16 +1571,17 @@ fn runSession() bool {
             handleRawEvent(&raw, time.ticksMs());
         }
         while (true) {
-            overlongs = 0;
-            const line = readIrcLine(&lr, &ps, scratch[0..], &overlongs) catch |e| {
+            const line = readIrcLine(&lr, &ps, scratch[0..], &st) catch |e| {
                 var k: u32 = 0;
-                while (k < overlongs) : (k += 1) irc.noteOverflow(&g_client);
+                while (k < st.overlongs) : (k += 1) irc.noteOverflow(&g_client);
+                st.overlongs = 0;
                 if (e == error.WouldBlock) break;
                 closeConnection();
                 return true;
             };
             var k: u32 = 0;
-            while (k < overlongs) : (k += 1) irc.noteOverflow(&g_client);
+            while (k < st.overlongs) : (k += 1) irc.noteOverflow(&g_client);
+            st.overlongs = 0;
             irc.handleServerLine(&g_client, line, time.ticksMs());
             if (g_client.disconnected) {
                 closeConnection();
