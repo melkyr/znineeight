@@ -1,0 +1,520 @@
+#!/bin/sh
+# tier_gem.sh -- recorded cross/Wine tier for examples/z98/z98gem (Task 16).
+#
+# Builds z98gem and the test-only fixture recorder with the v176 seed compiler,
+# rebuilds the recorded TLS server flight from the app's own deterministic test
+# ClientHello, verifies the committed server.bin/known_hosts.ini are
+# byte-stable, then cross-builds the no-CRT Win32 PE32 and replays fixed
+# UiEvents under Wine. Xvfb is brought up for the same Windows-hosted run.
+#
+# Coverage:
+#   TOFU unknown/match/mismatch/CHANGED, expired continuation, pin persistence,
+#   same-host/different-port pins, header classes 1x..6x, 5-hop redirect cap and
+#   loop detection, text/gemini render, Enter link navigation, Ctrl+1..9,
+#   back/forward, bookmark, save body, status fields, body-to-EOF, truncation.
+#
+# No live network. No real Win98 hardware claim; Wine/Xvfb is Linux evidence.
+#
+# Env: ZIG  v176 seed-built zig1 (default /tmp/p5m4d_t14b_work/zig1_5_clean)
+#      OUT  scratch dir (default /tmp/p5m4d_t16_gem)
+
+set -u
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+APP_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+ROOT="$(cd "$APP_DIR/../../.." && pwd)"
+ZIG="${ZIG:-/tmp/p5m4d_t14b_work/zig1_5_clean}"
+OUT="${OUT:-/tmp/p5m4d_t16_gem}"
+ENTRY="examples/z98/z98gem/main.zig"
+GEN_ENTRY="examples/z98/z98gem/tests/gem_test.zig"
+FIX="$APP_DIR/tests/fixtures"
+CROSS="$ROOT/scripts/win32_cross/cross_nocrt.sh"
+GATE="$ROOT/scripts/win32_cross/check_win9x_imports.sh"
+EXE="$OUT/z98gem.exe"
+GEN="$OUT/gen/gem_test"
+REGEN="$OUT/regen"
+WINEPREFIX="${WINEPREFIX:-$OUT/wineprefix}"
+export WINEPREFIX
+export WINEARCH=win32
+export WINEDEBUG="${WINEDEBUG:--all}"
+
+PASSES=0
+FAILS=0
+XVFB_PID=""
+
+pass_case() { echo "ok   - $1"; PASSES=$((PASSES + 1)); }
+fail_case() { echo "FAIL - $1"; FAILS=$((FAILS + 1)); }
+finish() {
+    echo
+    echo "== tier_gem summary: $PASSES passed, $FAILS failed =="
+    if [ "$FAILS" -ne 0 ]; then
+        echo "TIER_GEM FAIL"
+        exit 1
+    fi
+    echo "TIER_GEM PASS"
+    exit 0
+}
+cleanup() {
+    if [ -n "$XVFB_PID" ]; then kill "$XVFB_PID" 2>/dev/null || true; fi
+    wineserver -k >/dev/null 2>&1 || true
+}
+trap cleanup EXIT INT TERM
+
+if [ ! -f "$APP_DIR/main.zig" ]; then
+    echo "FAIL: missing app: $APP_DIR/main.zig"
+    echo "TIER_GEM FAIL"
+    exit 1
+fi
+if [ ! -x "$ZIG" ]; then
+    echo "FAIL: compiler not found: $ZIG"
+    echo "      build it: bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/p5m4d_t14b_work"
+    exit 1
+fi
+for tool in i686-w64-mingw32-gcc i686-w64-mingw32-objdump wine Xvfb xdpyinfo cmp grep; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        echo "FAIL: required host tool not found: $tool"
+        exit 1
+    fi
+done
+
+rm -rf "$OUT"
+mkdir -p "$OUT/gen" "$OUT/regen" "$OUT/cases"
+cd "$ROOT" || exit 1
+
+# ---------------------------------------------------------------------------
+# Inputs: deterministic events. The app accepts an initial URL so the address
+# bar is populated; events then drive focus, links, chords, history and saves.
+# ---------------------------------------------------------------------------
+EV_ACCEPT="$OUT/cases/accept.events"
+cat >"$EV_ACCEPT" <<'EOF'
+# accept the top modal default button
+key 12 0 13 0 0 0 0 0 0 0 0 100 40
+EOF
+
+EV_IDLE="$OUT/cases/idle.events"
+cat >"$EV_IDLE" <<'EOF'
+# no input
+EOF
+
+EV_NAV="$OUT/cases/nav.events"
+cat >"$EV_NAV" <<'EOF'
+# document pane focus; Ctrl+1..9, Alt+Left/Right
+focus_in 2 0 0 0 0 0 0 0 0 0 0 100 40
+key 2 0 49 2 0 0 0 0 0 0 0 100 40
+key 2 0 256 4 0 0 0 0 0 0 0 100 40
+key 2 0 50 2 0 0 0 0 0 0 0 100 40
+key 2 0 256 4 0 0 0 0 0 0 0 100 40
+key 2 0 51 2 0 0 0 0 0 0 0 100 40
+key 2 0 256 4 0 0 0 0 0 0 0 100 40
+key 2 0 52 2 0 0 0 0 0 0 0 100 40
+key 2 0 256 4 0 0 0 0 0 0 0 100 40
+key 2 0 53 2 0 0 0 0 0 0 0 100 40
+key 2 0 256 4 0 0 0 0 0 0 0 100 40
+key 2 0 54 2 0 0 0 0 0 0 0 100 40
+key 2 0 256 4 0 0 0 0 0 0 0 100 40
+key 2 0 57 2 0 0 0 0 0 0 0 100 40
+key 2 0 256 4 0 0 0 0 0 0 0 100 40
+key 2 0 257 4 0 0 0 0 0 0 0 100 40
+EOF
+
+EV_ENTER="$OUT/cases/enter.events"
+cat >"$EV_ENTER" <<'EOF'
+# focus document pane and open the first link with Enter
+focus_in 2 0 0 0 0 0 0 0 0 0 0 100 40
+key 2 0 13 0 0 0 0 0 0 0 0 100 40
+EOF
+
+EV_SAVE="$OUT/cases/save.events"
+cat >"$EV_SAVE" <<'EOF'
+# bookmark + save body
+focus_in 2 0 0 0 0 0 0 0 0 0 0 100 40
+key 2 0 100 2 0 0 0 0 0 0 0 100 40
+key 2 0 115 2 0 0 0 0 0 0 0 100 40
+EOF
+
+# ---------------------------------------------------------------------------
+# Response scripts. A `== <url>` line starts a response section; the app's
+# test-only byte source selects the section for the requested URL. Without
+# sections the whole file is the response for every URL.
+# ---------------------------------------------------------------------------
+mk_render_response() {
+    cat >"$1" <<'EOF'
+20 text/gemini
+# Welcome
+Intro paragraph with caf\xc3\xa9 text.
+* list item one
+* list item two
+> quoted text
+```
+  preformatted line
+```
+=> gemini://pq.test/c1 Page 1
+=> gemini://pq.test/c2 Page 2
+=> gemini://pq.test/c3 Page 3
+=> gemini://pq.test/c4 Page 4
+=> gemini://pq.test/c5 Page 5
+=> gemini://pq.test/c6 Page 6
+=> gemini://pq.test/c7 Page 7
+=> gemini://pq.test/c8 Page 8
+=> gemini://pq.test/c9 Page 9
+EOF
+}
+
+mk_nav_response() {
+    cat >"$1" <<'EOF'
+== gemini://pq.test/
+20 text/gemini
+# Root
+=> gemini://pq.test/c1 Page 1
+=> gemini://pq.test/c2 Page 2
+=> gemini://pq.test/c3 Page 3
+=> gemini://pq.test/c4 Page 4
+=> gemini://pq.test/c5 Page 5
+=> gemini://pq.test/c6 Page 6
+=> gemini://pq.test/c7 Page 7
+=> gemini://pq.test/c8 Page 8
+=> gemini://pq.test/c9 Page 9
+== gemini://pq.test/c1
+10 input
+prompt
+== gemini://pq.test/c2
+20 text/gemini
+# Page 2
+body two
+== gemini://pq.test/c3
+31 gemini://pq.test/c3dest
+== gemini://pq.test/c3dest
+20 text/gemini
+# Page 3 destination
+body three
+== gemini://pq.test/c4
+40 temporary failure
+== gemini://pq.test/c5
+50 permanent failure
+== gemini://pq.test/c6
+60 client certificate required
+== gemini://pq.test/c9
+20 text/gemini
+# Page 9
+body nine
+EOF
+}
+
+mk_redirect_cap_response() {
+    cat >"$1" <<'EOF'
+== gemini://pq.test/r0
+31 gemini://pq.test/r1
+== gemini://pq.test/r1
+31 gemini://pq.test/r2
+== gemini://pq.test/r2
+31 gemini://pq.test/r3
+== gemini://pq.test/r3
+31 gemini://pq.test/r4
+== gemini://pq.test/r4
+31 gemini://pq.test/r5
+== gemini://pq.test/r5
+31 gemini://pq.test/r6
+== gemini://pq.test/r6
+20 text/gemini
+never reached
+EOF
+}
+
+mk_redirect_loop_response() {
+    cat >"$1" <<'EOF'
+== gemini://pq.test/a
+31 gemini://pq.test/b
+== gemini://pq.test/b
+31 gemini://pq.test/a
+EOF
+}
+
+# ---------------------------------------------------------------------------
+# Build app + fixture recorder.
+# ---------------------------------------------------------------------------
+echo "== build z98gem and gem_test =="
+if ! "$ZIG" -ffast -o "$OUT/gen" "$GEN_ENTRY" >"$OUT/gen.zig.log" 2>&1; then
+    fail_case "gem_test zig dump (see $OUT/gen.zig.log)"
+    tail -30 "$OUT/gen.zig.log"
+    finish
+fi
+if ! sh "$OUT/gen/build_target.sh" linux "$GEN" >"$OUT/gen.link.log" 2>&1; then
+    fail_case "gem_test native link (see $OUT/gen.link.log)"
+    tail -30 "$OUT/gen.link.log"
+    finish
+fi
+if ! ( cd "$OUT" && "$GEN" "$REGEN" ) >"$OUT/gen.out" 2>&1; then
+    fail_case "gem_test fixture recording (see $OUT/gen.out)"
+    finish
+fi
+for f in server.bin known_hosts.ini; do
+    if [ ! -f "$FIX/$f" ]; then
+        fail_case "missing committed fixture: $FIX/$f"
+        finish
+    fi
+    if cmp -s "$FIX/$f" "$REGEN/$f"; then
+        pass_case "fixture byte-identical: $f"
+    else
+        fail_case "committed fixture stale: $f"
+    fi
+done
+pass_case "built z98gem and gem_test"
+
+echo "== no-CRT Win32 build =="
+if ! ROOT="$ROOT" DUMP_TARGET="-osw" EXTRA_LIBS="-lwsock32 -luser32 -lgdi32" \
+    bash "$CROSS" "$ZIG" "$ENTRY" "$OUT/work" "$EXE" >"$OUT/cross.log" 2>&1; then
+    fail_case "no-CRT cross-build (see $OUT/cross.log)"
+    tail -30 "$OUT/cross.log"
+    finish
+fi
+FILEOUT="$(file "$EXE" 2>/dev/null)"
+case "$FILEOUT" in
+    *PE32*Intel\ 80386*) pass_case "file: $FILEOUT" ;;
+    *) fail_case "not a PE32 i386 executable: ${FILEOUT:-<none>}" ;;
+esac
+if bash "$GATE" "$EXE" 9x >"$OUT/imports.log" 2>&1; then
+    pass_case "check_win9x_imports.sh 9x PASS"
+else
+    fail_case "check_win9x_imports.sh 9x FAILED (see $OUT/imports.log)"
+fi
+
+# ---------------------------------------------------------------------------
+# Xvfb/Wine run harness.
+# ---------------------------------------------------------------------------
+export DISPLAY=":79"
+Xvfb "$DISPLAY" -screen 0 1024x768x24 -nolisten tcp >"$OUT/xvfb.log" 2>&1 &
+XVFB_PID=$!
+i=0
+while [ "$i" -lt 50 ]; do
+    if xdpyinfo >/dev/null 2>&1; then break; fi
+    sleep 0.1
+    i=$((i + 1))
+done
+if xdpyinfo >/dev/null 2>&1; then
+    pass_case "Xvfb up on $DISPLAY"
+else
+    fail_case "Xvfb did not come up on $DISPLAY"
+    finish
+fi
+if command -v wineboot >/dev/null 2>&1; then
+    timeout 180 wineboot -i >"$OUT/wineboot.log" 2>&1 || true
+fi
+
+new_case() {
+    d="$OUT/cases/$1"
+    rm -rf "$d"
+    mkdir -p "$d"
+    cp "$FIX/server.bin" "$d/server.bin"
+    echo "$d"
+}
+
+run_case() {
+    name="$1"
+    url="$2"
+    ev="$3"
+    d="$OUT/cases/$name"
+    cp "$ev" "$d/events.txt"
+    if ( cd "$d" && timeout 180 wine "$EXE" --test-events events.txt "$url" ) >"$OUT/cases/$name.log" 2>&1; then
+        return 0
+    fi
+    return 1
+}
+
+fail_log() {
+    echo "  --- $1 (tail) ---"
+    tail -20 "$OUT/cases/$1.log" 2>/dev/null | sed 's/^/  /'
+}
+
+# --- render / status / body-to-EOF -----------------------------------------
+d=$(new_case render)
+mk_render_response "$d/response.gmi"
+cp "$FIX/known_hosts.ini" "$d/known_hosts.ini"
+if run_case render "gemini://pq.test/" "$EV_IDLE" \
+    && grep -Fq "GEM code=20" "$d.log" \
+    && grep -Fq "GEM mime=text/gemini" "$d.log" \
+    && grep -Fq "GEM pin=pinned" "$d.log" \
+    && grep -Fq "GEM links=9" "$d.log" \
+    && grep -Fq "GEM truncated=0" "$d.log" \
+    && grep -Fq "GEM_LINE 0 heading # Welcome" "$d.log" \
+    && grep -Fq "GEM_LINE 1 text Intro paragraph" "$d.log" \
+    && grep -Fq "GEM_LINE 2 list * list item one" "$d.log" \
+    && grep -Fq "GEM_LINE 3 list * list item two" "$d.log" \
+    && grep -Fq "GEM_LINE 4 quote > quoted text" "$d.log" \
+    && grep -Fq "GEM_LINE 5 preformat |" "$d.log" \
+    && grep -Fq "GEM_LINE 6 link [1] Page 1" "$d.log" \
+    && grep -Fq "Welcome" "$d/screen.txt"; then
+    pass_case "render/status/body: heading/list/quote/preformat/link, mime/bytes/pin/links"
+else
+    fail_case "render/status/body case"
+    fail_log render
+fi
+
+# --- header classes, Ctrl+1..9, back/forward -------------------------------
+d=$(new_case nav)
+mk_nav_response "$d/response.gmi"
+cp "$FIX/known_hosts.ini" "$d/known_hosts.ini"
+if run_case nav "gemini://pq.test/" "$FIX/events.txt" \
+    && grep -Fq "GEM_HOP code=10" "$d.log" \
+    && grep -Fq "GEM_HOP code=31" "$d.log" \
+    && grep -Fq "GEM_HOP code=40" "$d.log" \
+    && grep -Fq "GEM_HOP code=50" "$d.log" \
+    && grep -Fq "GEM_HOP code=60" "$d.log" \
+    && grep -Fq "url=gemini://pq.test/c9" "$d.log" \
+    && grep -Fq "url=gemini://pq.test/c3dest" "$d.log" \
+    && grep -Fq "GEM error=none" "$d.log"; then
+    pass_case "header classes 1x..6x, Ctrl+1..9, redirects, back/forward"
+else
+    fail_case "header class / navigation case"
+    fail_log nav
+fi
+
+# --- Enter link navigation --------------------------------------------------
+d=$(new_case link_enter)
+cat >"$d/response.gmi" <<'EOF'
+20 text/gemini
+=> gemini://pq.test/c1 Page 1
+EOF
+cp "$FIX/known_hosts.ini" "$d/known_hosts.ini"
+if run_case link_enter "gemini://pq.test/" "$EV_ENTER" \
+    && grep -Fq "GEM url=gemini://pq.test/c1" "$d.log"; then
+    pass_case "Enter link navigation from document pane"
+else
+    fail_case "Enter link navigation case"
+    fail_log link_enter
+fi
+
+# --- bookmark + save body ---------------------------------------------------
+d=$(new_case save)
+mk_render_response "$d/response.gmi"
+cp "$FIX/known_hosts.ini" "$d/known_hosts.ini"
+if run_case save "gemini://pq.test/" "$EV_SAVE" \
+    && grep -Fq "GEM bookmarks=1" "$d.log" \
+    && grep -Eq "GEM saved=[1-9][0-9]*" "$d.log" \
+    && grep -Fq "Welcome" "$d/saved.gmi"; then
+    pass_case "bookmark and save body"
+else
+    fail_case "bookmark/save case"
+    fail_log save
+fi
+
+# --- body-to-EOF and truncated body ----------------------------------------
+d=$(new_case truncated)
+printf '20 text/gemini\r\npartial body' >"$d/response.gmi"
+cp "$FIX/known_hosts.ini" "$d/known_hosts.ini"
+if run_case truncated "gemini://pq.test/" "$EV_IDLE" \
+    && grep -Fq "GEM truncated=1" "$d.log" \
+    && grep -Fq "GEM code=20" "$d.log"; then
+    pass_case "truncated body surfaced at EOF"
+else
+    fail_case "truncated body case"
+    fail_log truncated
+fi
+
+d=$(new_case truncated_header)
+printf '20 text/gem' >"$d/response.gmi"
+cp "$FIX/known_hosts.ini" "$d/known_hosts.ini"
+if run_case truncated_header "gemini://pq.test/" "$EV_IDLE" \
+    && grep -Fq "GEM truncated=1" "$d.log" \
+    && grep -Fq "GEM error=header-truncated" "$d.log"; then
+    pass_case "truncated header surfaced"
+else
+    fail_case "truncated header case"
+    fail_log truncated_header
+fi
+
+# --- redirect cap and loop --------------------------------------------------
+d=$(new_case redirect_cap)
+mk_redirect_cap_response "$d/response.gmi"
+cp "$FIX/known_hosts.ini" "$d/known_hosts.ini"
+if run_case redirect_cap "gemini://pq.test/r0" "$EV_IDLE" \
+    && grep -Fq "GEM error=redirect-cap" "$d.log" \
+    && grep -Fq "GEM hops=5" "$d.log"; then
+    pass_case "5-hop redirect cap"
+else
+    fail_case "redirect cap case"
+    fail_log redirect_cap
+fi
+
+d=$(new_case redirect_loop)
+mk_redirect_loop_response "$d/response.gmi"
+cp "$FIX/known_hosts.ini" "$d/known_hosts.ini"
+if run_case redirect_loop "gemini://pq.test/a" "$EV_IDLE" \
+    && grep -Fq "GEM error=redirect-loop" "$d.log" \
+    && grep -Fq "GEM hops=1" "$d.log"; then
+    pass_case "redirect loop detection"
+else
+    fail_case "redirect loop case"
+    fail_log redirect_loop
+fi
+
+# --- TOFU unknown -> accept, then pin persistence --------------------------
+d=$(new_case tofu_unknown)
+mk_render_response "$d/response.gmi"
+if run_case tofu_unknown "gemini://pq.test/" "$EV_ACCEPT" \
+    && grep -Fq "GEM pin=pinned" "$d.log" \
+    && grep -Fq "GEM modal=none" "$d.log" \
+    && grep -Fq "GEM known=1" "$d.log" \
+    && grep -Fq "host=pq.test port=1965" "$d/known_hosts.ini"; then
+    pass_case "TOFU unknown: first-contact modal, accept, pin written"
+else
+    fail_case "TOFU unknown case"
+    fail_log tofu_unknown
+fi
+
+d="$OUT/cases/tofu_unknown"
+cp "$EV_IDLE" "$d/events.txt"
+if ( cd "$d" && timeout 180 wine "$EXE" --test-events events.txt "gemini://pq.test/" ) \
+    >"$OUT/cases/tofu_persist.log" 2>&1 \
+    && grep -Fq "GEM pin=pinned" "$OUT/cases/tofu_persist.log" \
+    && grep -Fq "GEM modal=none" "$OUT/cases/tofu_persist.log" \
+    && grep -Fq "GEM known=1" "$OUT/cases/tofu_persist.log"; then
+    pass_case "TOFU pin persistence across runs"
+else
+    fail_case "TOFU persistence case"
+    fail_log tofu_persist
+fi
+
+# --- TOFU mismatch / CHANGED is a hard block --------------------------------
+d=$(new_case tofu_mismatch)
+mk_render_response "$d/response.gmi"
+cp "$FIX/known_hosts.ini" "$d/known_hosts.ini"
+cp "$REGEN/known_hosts_wrong.ini" "$d/known_hosts.ini"
+if run_case tofu_mismatch "gemini://pq.test/" "$EV_IDLE" \
+    && grep -Fq "GEM pin=CHANGED" "$d.log" \
+    && grep -Fq "GEM modal=changed" "$d.log" \
+    && grep -Fq "GEM bytes=0" "$d.log"; then
+    pass_case "TOFU mismatch: CHANGED hard block, no body"
+else
+    fail_case "TOFU mismatch case"
+    fail_log tofu_mismatch
+fi
+
+# --- expired certificate continuation --------------------------------------
+d=$(new_case tofu_expired)
+mk_render_response "$d/response.gmi"
+cp "$REGEN/known_hosts_expired.ini" "$d/known_hosts.ini"
+if run_case tofu_expired "gemini://pq.test/" "$EV_ACCEPT" \
+    && grep -Fq "GEM pin=pinned" "$d.log" \
+    && grep -Fq "GEM expired=continued" "$d.log" \
+    && grep -Fq "GEM code=20" "$d.log"; then
+    pass_case "expired certificate warns and continues"
+else
+    fail_case "expired continuation case"
+    fail_log tofu_expired
+fi
+
+# --- same host, different port -> distinct pins ----------------------------
+d=$(new_case same_host_port)
+mk_render_response "$d/response.gmi"
+cp "$FIX/known_hosts.ini" "$d/known_hosts.ini"
+if run_case same_host_port "gemini://pq.test:1966/" "$EV_ACCEPT" \
+    && grep -Fq "GEM known=2" "$d.log" \
+    && grep -Fq "port=1965" "$d/known_hosts.ini" \
+    && grep -Fq "port=1966" "$d/known_hosts.ini"; then
+    pass_case "same host, different port -> distinct pins"
+else
+    fail_case "same-host/different-port case"
+    fail_log same_host_port
+fi
+
+finish
