@@ -237,6 +237,7 @@ pub fn main(argc: i32, argv: [*]*const u8) void {
         .now_unix = now_unix,
         .min_version = min_version,
         .max_version = max_version,
+        .trust_mode = .ca,
         .alpn_h2 = alpn_h2,
         .prefer_chacha20 = prefer_chacha20,
         .offer_aes256 = false,

@@ -47,6 +47,7 @@ fn startClient(seed: u64, minv: u16, maxv: u16, offer_pq: bool) !void {
         .now_unix = pq.now_unix,
         .min_version = minv,
         .max_version = maxv,
+        .trust_mode = .ca,
         .alpn_h2 = false,
         .prefer_chacha20 = false,
         .offer_aes256 = false,

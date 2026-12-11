@@ -602,6 +602,8 @@ pub const TlsAction = union(enum) {
     closed: void,
 };
 
+pub const TrustMode = enum(u8) { ca = 0, tofu = 1 };
+
 pub const TlsConfig = struct {
     hostname: []const u8,
     store: *x509.TrustStore,
@@ -609,6 +611,10 @@ pub const TlsConfig = struct {
     now_unix: i64,
     min_version: u16,
     max_version: u16,
+    // `.ca` verifies the chain/hostname/validity through `store`. `.tofu`
+    // skips chain trust (the store may be empty) but still parses the leaf and
+    // verifies CertificateVerify; the caller pins the reported fingerprint.
+    trust_mode: TrustMode,
     // Offer ALPN `h2` then `http/1.1`. `false` emits no extension, keeping the
     // pre-ALPN ClientHello wire image byte-identical.
     alpn_h2: bool,
@@ -677,6 +683,12 @@ pub const TlsSession = struct {
     peer_cert_verify_len: usize,
     // CertificateVerify scheme (TLS 1.3) or ServerKeyExchange scheme (1.2).
     peer_cert_sig_alg: u16,
+    // Sha-256 of the peer leaf DER plus its notAfter; exposed through
+    // `tlsPeerFingerprintSha256` and `tlsPeerNotAfter` without exposing DER.
+    peer_fingerprint: [32]u8,
+    peer_fingerprint_valid: bool,
+    peer_not_after: i64,
+    peer_cert_valid: bool,
     // True when `offer_pq` was set but the server selected a classical group.
     fallback_used: bool,
     // RFC 8446 HelloRetryRequest state. `ch1_sha*` snapshot the transcript
@@ -2146,13 +2158,23 @@ fn handleCertificate(sess: *TlsSession, body: []const u8, tls13: bool) TlsError!
     var i: usize = 0;
     while (i < count - 1) : (i += 1) inters[i] = certs[i + 1];
 
-    var arena_buf: [1]u8 = undefined;
-    var ar = arena_mod.init(arena_buf[0..]);
-    x509.x509VerifyChain(&ar, certs[0], inters[0 .. count - 1], sess.cfg.store,
-        sess.cfg.hostname, sess.cfg.now_unix) catch |e| return e;
+    if (sess.cfg.trust_mode == .ca) {
+        var arena_buf: [1]u8 = undefined;
+        var ar = arena_mod.init(arena_buf[0..]);
+        x509.x509VerifyChain(&ar, certs[0], inters[0 .. count - 1], sess.cfg.store,
+            sess.cfg.hostname, sess.cfg.now_unix) catch |e| return e;
+    }
 
     var leaf: x509.Cert = undefined;
     x509.x509Parse(certs[0], &leaf) catch return error.Corrupt;
+
+    var h = crypto.sha256Init();
+    crypto.sha256Update(&h, certs[0]);
+    crypto.sha256Final(&h, &sess.peer_fingerprint);
+    sess.peer_fingerprint_valid = true;
+    sess.peer_not_after = leaf.not_after;
+    sess.peer_cert_valid = true;
+
     try parsePeerKey(leaf.spki, &sess.peer_key);
 }
 
@@ -2645,6 +2667,10 @@ pub fn tlsInit(sess: *TlsSession, cfg: *TlsConfig) void {
     sess.peer_key.rsa_e = 0;
     sess.peer_cert_verify_len = 0;
     sess.peer_cert_sig_alg = 0;
+    zeroBytes(sess.peer_fingerprint[0..]);
+    sess.peer_fingerprint_valid = false;
+    sess.peer_not_after = 0;
+    sess.peer_cert_valid = false;
     sess.fallback_used = false;
     sess.hrr_done = false;
     sess.hrr_group = 0;
@@ -2682,6 +2708,19 @@ pub fn tlsAlpnSelected(sess: *const TlsSession) AlpnProtocol {
 // TLS 1.2 ServerKeyExchange): 0 until one is verified.
 pub fn peerCertSigAlg(sess: *const TlsSession) u16 {
     return sess.peer_cert_sig_alg;
+}
+
+// SHA-256 of the peer leaf DER. Returns false until a leaf certificate has
+// been parsed; TOFU uses this as its pin without exposing the DER.
+pub fn tlsPeerFingerprintSha256(sess: *const TlsSession, out: *[32]u8) bool {
+    if (!sess.peer_fingerprint_valid) return false;
+    copyBytes(out[0..], sess.peer_fingerprint[0..]);
+    return true;
+}
+
+// Leaf notAfter in Unix seconds, or 0 when no leaf was parsed.
+pub fn tlsPeerNotAfter(sess: *const TlsSession) i64 {
+    return sess.peer_not_after;
 }
 
 // True when `offer_pq` was enabled but the negotiated group was classical.

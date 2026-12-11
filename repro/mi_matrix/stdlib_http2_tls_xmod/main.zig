@@ -476,6 +476,7 @@ fn setupTls(host: []const u8, port: u16) bool {
         .now_unix = now_unix,
         .min_version = tls.TLS_VERSION_13,
         .max_version = tls.TLS_VERSION_13,
+        .trust_mode = .ca,
         .alpn_h2 = true,
         .prefer_chacha20 = true,
         .offer_aes256 = false,

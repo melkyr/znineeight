@@ -88,8 +88,11 @@ reset at each key epoch. The server `EncryptedExtensions`/`Certificate`/
 `CertificateVerify`/`Finished` flight and middlebox-compatibility CCS are
 handled; `Finished` uses the 32-byte TLS 1.3 `finished_key`.
 
-**Server authentication.** The certificate chain and hostname are validated
-unchanged by `std_x509` (SAN dNSName, caller `now_unix`). CertificateVerify
+**Server authentication.** With `TlsConfig.trust_mode == .ca` the certificate
+chain and hostname are validated unchanged by `std_x509` (SAN dNSName, caller
+`now_unix`). With `.tofu` chain trust is skipped (the store may be empty), but
+the leaf is still parsed, its SHA-256 fingerprint and `notAfter` are recorded,
+and CertificateVerify/key possession is still verified. CertificateVerify
 accepts ECDSA P-256/SHA-256 (`0x0403`), ECDSA P-384/SHA-384 (`0x0503`), and
 RSA-PSS `rsa_pss_rsae_sha256`/`rsa_pss_rsae_sha384` (`0x0804`/`0x0805`).
 PKCS#1 v1.5 schemes are rejected with `error.HandshakeFailed` per RFC 8446
@@ -120,6 +123,7 @@ var cfg = tls.TlsConfig{
     .now_unix = 1760000000,
     .min_version = tls.TLS_VERSION_12,
     .max_version = tls.TLS_VERSION_13,
+    .trust_mode = .ca,
 };
 tls.tlsInit(&session, &cfg);
 
@@ -607,6 +611,22 @@ this set because the module allocates nothing and never reads a clock.
   written/read.
 - `closed` — the peer sent `close_notify` or the stream closed cleanly.
 
+### `TrustMode`
+
+**Purpose** — selects how the peer leaf certificate is trusted.
+
+**Signature**
+```zig
+pub const TrustMode = enum(u8) { ca = 0, tofu = 1 };
+```
+
+**Values**
+- `ca` — verify chain, hostname, and validity through `TlsConfig.store`.
+- `tofu` — skip chain trust (an empty store is allowed) while still parsing
+  the leaf and verifying CertificateVerify/key possession. The caller pins
+  the `(host, port)` identity by comparing `tlsPeerFingerprintSha256` and may
+  warn when `tlsPeerNotAfter` is in the past.
+
 ### `TlsConfig`
 
 **Purpose** — per-session configuration supplied by the driver.
@@ -620,21 +640,27 @@ pub const TlsConfig = struct {
     now_unix: i64,
     min_version: u16,
     max_version: u16,
+    trust_mode: TrustMode,
 };
 ```
 
 **Fields**
-- `hostname` — SNI name and the name checked against the leaf SAN; must be
-  1–255 bytes.
+- `hostname` — SNI name and, under `.ca`, the name checked against the leaf
+  SAN; must be 1–255 bytes.
 - `store` — loaded `std_x509.TrustStore`; borrowed for the session lifetime.
+  Required by the type but ignored under `.tofu` (callers may pass an empty
+  store).
 - `rng` — caller-owned `std_rand.Xoshiro256` used for `client_random` and the
   ECDHE private key.
 - `now_unix` — wall clock in Unix seconds at session start; the only time
-  source, passed to certificate validation.
+  source, passed to certificate validation under `.ca`.
 - `min_version` / `max_version` — accepted protocol range, `TLS_VERSION_12`
   (`0x0303`) through `TLS_VERSION_13` (`0x0304`); `min_version <= max_version`
   and the range must include at least one of them. With both enabled the
   client offers 1.3 first and falls back to 1.2 if the server selects it.
+- `trust_mode` — `.ca` (default policy for existing callers) or `.tofu`; every
+  initializer must set it explicitly because this dialect has no field
+  defaults.
 
 ### `HandshakeState`
 
@@ -675,6 +701,10 @@ by the implementation (errors are returned directly).
 - `suite` / `peer_group` / `peer_pub` / `peer_key` — negotiated suite, group,
   peer ECDH public key, and parsed certificate public key (P-256, P-384, or
   RSA).
+- `peer_fingerprint` / `peer_fingerprint_valid` / `peer_not_after` /
+  `peer_cert_valid` — SHA-256 of the peer leaf DER, whether it was recorded,
+  the leaf `notAfter`, and whether a leaf was parsed. Use the accessors below
+  rather than reading these directly.
 - `early_secret` / `handshake_secret` / `master_secret` /
   `client_hs_secret` / `server_hs_secret` / `client_app_secret` /
   `server_app_secret` — TLS 1.3 HKDF schedule material.
@@ -704,6 +734,27 @@ value.
 
 **Errors** — none. Configuration validity is checked when the first
 `tlsStep` sends the ClientHello (`error.BadConfig`, `error.UnsupportedVersion`).
+
+### `tlsPeerFingerprintSha256`
+
+**Purpose** — copies the peer leaf certificate SHA-256 fingerprint for TOFU
+pinning.
+
+**Signature** — `pub fn tlsPeerFingerprintSha256(sess: *const TlsSession, out: *[32]u8) bool`
+
+**Returns** — `true` and fills `out` after a leaf certificate has been parsed;
+`false` (leaving `out` untouched) when no peer certificate is available. No
+peer DER is exposed.
+
+### `tlsPeerNotAfter`
+
+**Purpose** — reports the peer leaf certificate expiry.
+
+**Signature** — `pub fn tlsPeerNotAfter(sess: *const TlsSession) i64`
+
+**Returns** — leaf `notAfter` in Unix seconds, or `0` when no leaf was parsed.
+Under `.tofu` an expired certificate still completes the handshake; the caller
+compares this value with its clock and warns/asks for explicit continuation.
 
 ### `tlsStep`
 
