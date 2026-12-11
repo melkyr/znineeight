@@ -6,6 +6,7 @@
 #   - the closed-world 9x import gate;
 #   - Wine/Xvfb 1024x768 runs for the missing-config default, resident.ini,
 #     flags, and reserveUnique collision;
+#   - the PNM PixelSource path through a 2x2 sample.ppm fixture;
 #   - BMP header parse: 24-bit, bottom-up 1024x768, stride 3072, header 54,
 #     file size 54 + 768*3072.
 #
@@ -26,6 +27,7 @@ ENTRY="examples/z98/z98shot/main.zig"
 EXE="$OUT/z98shot.exe"
 CROSS="$ROOT/scripts/win32_cross/cross_nocrt.sh"
 CHECK="$ROOT/scripts/win32_cross/check_win9x_imports.sh"
+PNM_FIXTURE="$APP_DIR/tests/fixtures/sample.ppm"
 WINEPREFIX="${WINEPREFIX:-$OUT/wineprefix}"
 export WINEPREFIX
 export WINEARCH=win32
@@ -113,6 +115,14 @@ else
 fi
 sed 's/^/       /' "$OUT/imports.log"
 
+# --- GDI PixelSource compile/import ----------------------------------------
+if grep -q '^DLL GDI32.DLL$' "$OUT/imports.log" \
+    && grep -q '^DLL USER32.DLL$' "$OUT/imports.log"; then
+    pass_case "GDI screen PixelSource compiles and imports GDI32/USER32"
+else
+    fail_case "GDI screen PixelSource import missing (see $OUT/imports.log)"
+fi
+
 # --- BMP header helpers ----------------------------------------------------
 read_u8() {
     od -An -v -tu1 -j "$2" -N 1 "$1" | tr -d ' \n'
@@ -172,6 +182,51 @@ check_bmp() {
     fi
     if [ "$STRIDE" != "3072" ] || [ "$IMAGE_SIZE" != "$((768 * 3072))" ]; then
         echo "       bad stride/image size in $BF (stride=$STRIDE image=$IMAGE_SIZE)"
+        return 1
+    fi
+    return 0
+}
+
+check_pnm_bmp() {
+    BF=$1
+    if [ ! -f "$BF" ]; then
+        echo "       missing BMP: $BF"
+        return 1
+    fi
+    BF_SIZE=$(read_u32 "$BF" 2)
+    OFF_BITS=$(read_u32 "$BF" 10)
+    BI_SIZE=$(read_u32 "$BF" 14)
+    WIDTH=$(read_u32 "$BF" 18)
+    HEIGHT=$(read_u32 "$BF" 22)
+    PLANES=$(read_u16 "$BF" 26)
+    BPP=$(read_u16 "$BF" 28)
+    COMPRESSION=$(read_u32 "$BF" 30)
+    IMAGE_SIZE=$(read_u32 "$BF" 34)
+    FILE_SIZE=$(wc -c <"$BF" | tr -d ' ')
+    PIXELS=$(od -An -v -tx1 -j 54 -N 16 "$BF" | tr -d ' \n')
+
+    if [ "$BF_SIZE" != "70" ] || [ "$FILE_SIZE" != "70" ]; then
+        echo "       bad PNM file size in $BF (bfSize=$BF_SIZE bytes=$FILE_SIZE)"
+        return 1
+    fi
+    if [ "$OFF_BITS" != "54" ] || [ "$BI_SIZE" != "40" ]; then
+        echo "       bad PNM header offsets in $BF (off=$OFF_BITS info=$BI_SIZE)"
+        return 1
+    fi
+    if [ "$WIDTH" != "2" ] || [ "$HEIGHT" != "2" ]; then
+        echo "       bad PNM geometry in $BF (${WIDTH}x${HEIGHT})"
+        return 1
+    fi
+    if [ "$PLANES" != "1" ] || [ "$BPP" != "24" ] || [ "$COMPRESSION" != "0" ]; then
+        echo "       bad PNM pixel format in $BF (planes=$PLANES bpp=$BPP compression=$COMPRESSION)"
+        return 1
+    fi
+    if [ "$IMAGE_SIZE" != "16" ]; then
+        echo "       bad PNM image size in $BF (image=$IMAGE_SIZE)"
+        return 1
+    fi
+    if [ "$PIXELS" != "ff00001e140a00000000ff00ff000000" ]; then
+        echo "       bad PNM source rows in $BF (pixels=$PIXELS)"
         return 1
     fi
     return 0
@@ -262,7 +317,22 @@ else
     sed 's/^/       /' "$D/run.log" | head -20
 fi
 
-# --- 4. Delay bound rejection ---------------------------------------------
+# --- 4. PNM PixelSource rows and size --------------------------------------
+echo "== PNM PixelSource =="
+D="$OUT/cases/pnm"
+mkdir -p "$D"
+cp "$PNM_FIXTURE" "$D/sample.ppm"
+run_app "$D" --out 'pnm_out' --pnm sample.ppm
+RC=$?
+if [ "$RC" -eq 0 ] && check_pnm_bmp "$D/pnm_out/SHOT.BMP" \
+    && expect_shot_msg "$D/run.log" 'pnm_out\SHOT.BMP'; then
+    pass_case "PNM source wrote 2x2 bottom-up BMP rows"
+else
+    fail_case "PNM PixelSource (rc=$RC)"
+    sed 's/^/       /' "$D/run.log" | head -20
+fi
+
+# --- 5. Delay bound rejection ---------------------------------------------
 echo "== delay bound =="
 D="$OUT/cases/bad_delay"
 run_app "$D" --out 'bad_out' --delay 30001
