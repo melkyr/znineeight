@@ -1,10 +1,12 @@
 // gem_test.zig — deterministic fixture recorder for z98gem (Task 16 tests).
 //
-// usage: gem_test <outdir>
+// usage: gem_test <outdir> [response.gmi]
 //
 // Calls the app's own test-only ClientHello builder (same host, seed, and TLS
 // options the replay path uses), then records:
-//   server.bin                TLS 1.3 server flight for that ClientHello
+//   server.bin                TLS 1.3 server flight for that ClientHello,
+//                             plus the response file as encrypted TLS 1.3
+//                             application-data records
 //   known_hosts.ini           matching pin (future not_after)
 //   known_hosts_wrong.ini     same host/port with a wrong fingerprint
 //   known_hosts_expired.ini   matching fingerprint with a past not_after
@@ -27,6 +29,8 @@ const TEST_HOST: []const u8 = "pq.test";
 const TEST_SEED: u64 = 0x5A17C0DE;
 
 var g_ch: [65536]u8 = undefined;
+var g_flight: [262144]u8 = undefined;
+var g_response: [131072]u8 = undefined;
 var g_session: tls.TlsSession = undefined;
 var g_rng_client: rand.Xoshiro256 = undefined;
 var g_empty_anchors: [0]x509.TrustAnchor = undefined;
@@ -74,6 +78,72 @@ fn writeNamed(outdir: []const u8, name: []const u8, bytes: []const u8) !void {
     const fd = std.io.fileOpen(path[0..n], true) orelse return error.Open;
     std.io.fileWrite(fd, bytes);
     std.io.fileClose(fd);
+}
+
+fn readFile(path: []const u8, buf: []u8) !usize {
+    const fd = std.io.fileOpen(path, false) orelse return error.Open;
+    var n: usize = 0;
+    while (n < buf.len) {
+        const r = std.io.fileRead(fd, buf[n..]);
+        if (r == 0) break;
+        n += r;
+    }
+    std.io.fileClose(fd);
+    return n;
+}
+
+fn driveHandshake(flight: []const u8) !void {
+    var outbuf: [tls.TLS_MAX_WIRE_RECORD + 64]u8 = undefined;
+    var pos: usize = 0;
+    var established = false;
+    var guard: usize = 0;
+    while ((pos < flight.len or !established) and guard < 100000) {
+        guard += 1;
+        var input: []const u8 = "";
+        if (pos < flight.len) {
+            var take = flight.len - pos;
+            if (take > 4096) take = 4096;
+            input = flight[pos .. pos + take];
+            pos += take;
+        }
+        const act = try tls.tlsStep(&g_session, input, outbuf[0..]);
+        switch (act) {
+            .established => established = true,
+            .closed => {
+                if (!established) return error.Handshake;
+            },
+            else => {},
+        }
+        if (established and pos >= flight.len) break;
+    }
+    if (!established) return error.Handshake;
+}
+
+fn appendResponse(flight: []const u8, response: []const u8) ![]const u8 {
+    var i: usize = 0;
+    while (i < flight.len) : (i += 1) g_flight[i] = flight[i];
+    var off = flight.len;
+    var pos: usize = 0;
+    var seq: u64 = 0;
+    while (pos < response.len) {
+        var take = response.len - pos;
+        if (take > tls.TLS_MAX_PLAINTEXT_RECORD) take = tls.TLS_MAX_PLAINTEXT_RECORD;
+        var protected: [tls.TLS_MAX_WIRE_RECORD]u8 = undefined;
+        const key_len = tls.suiteKeyLen(g_session.suite);
+        const n = try tls.protectRecord13(g_session.suite, g_session.server_key[0..key_len],
+            g_session.server_iv[0..12], seq, tls.content_application_data,
+            response[pos .. pos + take], protected[0..]);
+        var enc: [tls.TLS_MAX_WIRE_RECORD]u8 = undefined;
+        const total = try tls.encodeRecord(tls.content_application_data, tls.TLS_VERSION_12,
+            protected[0..n], enc[0..]);
+        if (off + total > g_flight.len) return error.TooLarge;
+        var k: usize = 0;
+        while (k < total) : (k += 1) g_flight[off + k] = enc[k];
+        off += total;
+        pos += take;
+        seq += 1;
+    }
+    return g_flight[0..off];
 }
 
 fn hexByte(c: u8) u8 {
@@ -139,7 +209,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
 }
 
 fn run(argc: i32, argv: [*][*]u8) !void {
-    if (argc != 2) std.os.exit(2);
+    if (argc != 2 and argc != 3) std.os.exit(2);
     const outdir = argAt(argv, 1);
 
     var hello: []const u8 = g_ch[0..0];
@@ -151,7 +221,12 @@ fn run(argc: i32, argv: [*][*]u8) !void {
     var rng = rand.xoshiroInit(SERVER_SEED);
     pq.initIdentity();
     const flight = try pq.buildFlight(hello, &rng, CLASSICAL_GROUP, CV_SLH_SHA2_128F, true, false);
-    try writeNamed(outdir, "server.bin", flight);
+    try driveHandshake(flight);
+
+    var response_len: usize = 0;
+    if (argc == 3) response_len = try readFile(argAt(argv, 2), g_response[0..]);
+    const recorded = try appendResponse(flight, g_response[0..response_len]);
+    try writeNamed(outdir, "server.bin", recorded);
 
     var h = crypto.sha256Init();
     crypto.sha256Update(&h, pq.leaf_der[0..pq.leaf_der_len]);

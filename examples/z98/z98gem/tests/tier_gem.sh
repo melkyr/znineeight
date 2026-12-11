@@ -243,7 +243,7 @@ if ! sh "$OUT/gen/build_target.sh" linux "$GEN" >"$OUT/gen.link.log" 2>&1; then
     tail -30 "$OUT/gen.link.log"
     finish
 fi
-if ! ( cd "$OUT" && "$GEN" "$REGEN" ) >"$OUT/gen.out" 2>&1; then
+if ! ( cd "$OUT" && "$GEN" "$REGEN" "$FIX/response.gmi" ) >"$OUT/gen.out" 2>&1; then
     fail_case "gem_test fixture recording (see $OUT/gen.out)"
     finish
 fi
@@ -304,8 +304,16 @@ new_case() {
     d="$OUT/cases/$1"
     rm -rf "$d"
     mkdir -p "$d"
-    cp "$FIX/server.bin" "$d/server.bin"
     echo "$d"
+}
+
+record_server() {
+    d="$1"
+    if ! "$GEN" "$d" "$d/response.gmi" >"$OUT/cases/$(basename "$d").gen.log" 2>&1; then
+        echo "fixture recording failed for $d"
+        return 1
+    fi
+    return 0
 }
 
 run_case() {
@@ -328,7 +336,8 @@ fail_log() {
 # --- render / status / body-to-EOF -----------------------------------------
 d=$(new_case render)
 mk_render_response "$d/response.gmi"
-cp "$FIX/known_hosts.ini" "$d/known_hosts.ini"
+record_server "$d" || fail_case "render fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
 if run_case render "gemini://pq.test/" "$EV_IDLE" \
     && grep -Fq "GEM code=20" "$d.log" \
     && grep -Fq "GEM mime=text/gemini" "$d.log" \
@@ -352,7 +361,8 @@ fi
 # --- header classes, Ctrl+1..9, back/forward -------------------------------
 d=$(new_case nav)
 mk_nav_response "$d/response.gmi"
-cp "$FIX/known_hosts.ini" "$d/known_hosts.ini"
+record_server "$d" || fail_case "nav fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
 if run_case nav "gemini://pq.test/" "$FIX/events.txt" \
     && grep -Fq "GEM_HOP code=10" "$d.log" \
     && grep -Fq "GEM_HOP code=31" "$d.log" \
@@ -374,7 +384,8 @@ cat >"$d/response.gmi" <<'EOF'
 20 text/gemini
 => gemini://pq.test/c1 Page 1
 EOF
-cp "$FIX/known_hosts.ini" "$d/known_hosts.ini"
+record_server "$d" || fail_case "link_enter fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
 if run_case link_enter "gemini://pq.test/" "$EV_ENTER" \
     && grep -Fq "GEM url=gemini://pq.test/c1" "$d.log"; then
     pass_case "Enter link navigation from document pane"
@@ -386,7 +397,8 @@ fi
 # --- bookmark + save body ---------------------------------------------------
 d=$(new_case save)
 mk_render_response "$d/response.gmi"
-cp "$FIX/known_hosts.ini" "$d/known_hosts.ini"
+record_server "$d" || fail_case "save fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
 if run_case save "gemini://pq.test/" "$EV_SAVE" \
     && grep -Fq "GEM bookmarks=1" "$d.log" \
     && grep -Eq "GEM saved=[1-9][0-9]*" "$d.log" \
@@ -400,7 +412,8 @@ fi
 # --- body-to-EOF and truncated body ----------------------------------------
 d=$(new_case truncated)
 printf '20 text/gemini\r\npartial body' >"$d/response.gmi"
-cp "$FIX/known_hosts.ini" "$d/known_hosts.ini"
+record_server "$d" || fail_case "truncated fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
 if run_case truncated "gemini://pq.test/" "$EV_IDLE" \
     && grep -Fq "GEM truncated=1" "$d.log" \
     && grep -Fq "GEM code=20" "$d.log"; then
@@ -412,7 +425,8 @@ fi
 
 d=$(new_case truncated_header)
 printf '20 text/gem' >"$d/response.gmi"
-cp "$FIX/known_hosts.ini" "$d/known_hosts.ini"
+record_server "$d" || fail_case "truncated_header fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
 if run_case truncated_header "gemini://pq.test/" "$EV_IDLE" \
     && grep -Fq "GEM truncated=1" "$d.log" \
     && grep -Fq "GEM error=header-truncated" "$d.log"; then
@@ -425,7 +439,8 @@ fi
 # --- redirect cap and loop --------------------------------------------------
 d=$(new_case redirect_cap)
 mk_redirect_cap_response "$d/response.gmi"
-cp "$FIX/known_hosts.ini" "$d/known_hosts.ini"
+record_server "$d" || fail_case "redirect_cap fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
 if run_case redirect_cap "gemini://pq.test/r0" "$EV_IDLE" \
     && grep -Fq "GEM error=redirect-cap" "$d.log" \
     && grep -Fq "GEM hops=5" "$d.log"; then
@@ -437,7 +452,8 @@ fi
 
 d=$(new_case redirect_loop)
 mk_redirect_loop_response "$d/response.gmi"
-cp "$FIX/known_hosts.ini" "$d/known_hosts.ini"
+record_server "$d" || fail_case "redirect_loop fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
 if run_case redirect_loop "gemini://pq.test/a" "$EV_IDLE" \
     && grep -Fq "GEM error=redirect-loop" "$d.log" \
     && grep -Fq "GEM hops=1" "$d.log"; then
@@ -450,6 +466,8 @@ fi
 # --- TOFU unknown -> accept, then pin persistence --------------------------
 d=$(new_case tofu_unknown)
 mk_render_response "$d/response.gmi"
+record_server "$d" || fail_case "tofu_unknown fixture recording"
+rm -f "$d/known_hosts.ini"
 if run_case tofu_unknown "gemini://pq.test/" "$EV_ACCEPT" \
     && grep -Fq "GEM pin=pinned" "$d.log" \
     && grep -Fq "GEM modal=none" "$d.log" \
@@ -477,7 +495,7 @@ fi
 # --- TOFU mismatch / CHANGED is a hard block --------------------------------
 d=$(new_case tofu_mismatch)
 mk_render_response "$d/response.gmi"
-cp "$FIX/known_hosts.ini" "$d/known_hosts.ini"
+record_server "$d" || fail_case "tofu_mismatch fixture recording"
 cp "$REGEN/known_hosts_wrong.ini" "$d/known_hosts.ini"
 if run_case tofu_mismatch "gemini://pq.test/" "$EV_IDLE" \
     && grep -Fq "GEM pin=CHANGED" "$d.log" \
@@ -492,6 +510,7 @@ fi
 # --- expired certificate continuation --------------------------------------
 d=$(new_case tofu_expired)
 mk_render_response "$d/response.gmi"
+record_server "$d" || fail_case "tofu_expired fixture recording"
 cp "$REGEN/known_hosts_expired.ini" "$d/known_hosts.ini"
 if run_case tofu_expired "gemini://pq.test/" "$EV_ACCEPT" \
     && grep -Fq "GEM pin=pinned" "$d.log" \
@@ -506,7 +525,8 @@ fi
 # --- same host, different port -> distinct pins ----------------------------
 d=$(new_case same_host_port)
 mk_render_response "$d/response.gmi"
-cp "$FIX/known_hosts.ini" "$d/known_hosts.ini"
+record_server "$d" || fail_case "same_host_port fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
 if run_case same_host_port "gemini://pq.test:1966/" "$EV_ACCEPT" \
     && grep -Fq "GEM known=2" "$d.log" \
     && grep -Fq "port=1965" "$d/known_hosts.ini" \

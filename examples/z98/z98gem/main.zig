@@ -615,6 +615,13 @@ fn openConnection(host: []const u8, port: u16) bool {
         initTls(TEST_HOST, TEST_SEED);
         if (g_server_len == 0) return false;
         if (!replayHandshake(g_server[0..g_server_len])) return false;
+        var total: usize = 0;
+        while (total < g_response.len) {
+            const n = tls.tlsRead(&g_tls_session, g_response[total..]) catch 0;
+            if (n == 0) break;
+            total += n;
+        }
+        g_response_len = total;
         g_connected = true;
         return true;
     }
