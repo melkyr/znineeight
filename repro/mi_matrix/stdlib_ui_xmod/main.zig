@@ -30,6 +30,21 @@ var g_end: u32 = 0;
 var g_clip_set: u32 = 0;
 var g_clip_get: u32 = 0;
 var g_title: u32 = 0;
+var g_draw_cells: u32 = 0;
+var g_scroll_ok: bool = true;
+
+fn resetCounters() void {
+    g_metrics = 0;
+    g_begin = 0;
+    g_rect = 0;
+    g_draw = 0;
+    g_scroll = 0;
+    g_end = 0;
+    g_clip_set = 0;
+    g_clip_get = 0;
+    g_title = 0;
+    g_draw_cells = 0;
+}
 
 fn nullVoid() *void {
     return @ptrCast(*void, @intToPtr(*void, 0));
@@ -67,8 +82,8 @@ fn beDraw(ctx: *void, x: u32, y: u32, cells: []const std_ui.Cell) void {
     _ = ctx;
     _ = x;
     _ = y;
-    _ = cells;
     g_draw += 1;
+    g_draw_cells += @intCast(u32, cells.len);
 }
 
 fn beScroll(ctx: *void, x: i32, y: i32, w: i32, h: i32, dy: i32) bool {
@@ -79,7 +94,7 @@ fn beScroll(ctx: *void, x: i32, y: i32, w: i32, h: i32, dy: i32) bool {
     _ = h;
     _ = dy;
     g_scroll += 1;
-    return true;
+    return g_scroll_ok;
 }
 
 fn beEnd(ctx: *void) bool {
@@ -438,6 +453,117 @@ pub fn main() void {
     ck(tok_n == 6);
     ck(bytesEq(tok_buf[0..tok_n], "21\n50\n"));
 
+    // --- Task 3: dirty diff, frame skip, and scroll ---
+    var t_skip: u32 = 0;
+    var t_one: u32 = 0;
+    var t_theme: u32 = 0;
+    var t_resize: u32 = 0;
+    var t_scroll_calls: u32 = 0;
+    var t_exposed: u32 = 0;
+    var t_fail: u32 = 0;
+    var t_reset: u32 = 0;
+    var t_shift: u32 = 0;
+
+    std_ui.uiInit(&g_ui, bk, &g_arena, panels[0..0]);
+    g_scroll_ok = true;
+    resetCounters();
+    ck(!std_ui.uiDraw(&g_ui, 1));
+    t_skip = g_begin + g_end + g_draw;
+    ck(g_begin == 0 and g_end == 0 and g_draw == 0);
+    ck(g_scroll == 0);
+    ck(g_ui.now_ms == 1);
+
+    g_ui.back[5] = std_ui.Cell{ .ch = 'X', .fg = 2, .bg = 1, .attr = 0 };
+    resetCounters();
+    ck(std_ui.uiDraw(&g_ui, 2));
+    t_one = g_draw;
+    ck(g_draw == 1 and g_draw_cells == 1);
+    ck(g_begin == 1 and g_end == 1);
+    ck(g_ui.front[5].ch == 'X');
+    resetCounters();
+    ck(!std_ui.uiDraw(&g_ui, 3));
+    ck(g_begin == 0 and g_end == 0 and g_draw == 0);
+
+    std_ui.uiInit(&g_ui, bk, &g_arena, panels[0..0]);
+    std_ui.uiThemeChanged(&g_ui);
+    ck(g_ui.dirty_all);
+    resetCounters();
+    ck(std_ui.uiDraw(&g_ui, 4));
+    t_theme = g_draw_cells;
+    ck(g_draw_cells == 4000);
+    ck(!g_ui.dirty_all);
+    ck(g_begin == 1 and g_end == 1);
+
+    std_ui.uiResize(&g_ui, 80, 25);
+    ck(g_ui.cols == 80 and g_ui.rows == 25);
+    ck(g_ui.dirty_all);
+    resetCounters();
+    ck(std_ui.uiDraw(&g_ui, 5));
+    t_resize = g_draw_cells;
+    ck(g_draw_cells == 2000);
+    ck(!g_ui.dirty_all);
+
+    std_ui.uiThemeChanged(&g_ui);
+    ck(g_ui.dirty_all);
+    std_ui.uiResetDirty(&g_ui);
+    ck(!g_ui.dirty_all);
+    resetCounters();
+    ck(!std_ui.uiDraw(&g_ui, 6));
+    t_reset = g_begin + g_end + g_draw;
+    ck(g_begin == 0 and g_end == 0 and g_draw == 0);
+
+    std_ui.uiInit(&g_ui, bk, &g_arena, panels[0..0]);
+    var yy: usize = 0;
+    while (yy < 4) : (yy += 1) {
+        var xx: usize = 0;
+        while (xx < 4) : (xx += 1) {
+            const v: u8 = @intCast(u8, 1 + yy * 4 + xx);
+            const c = std_ui.Cell{ .ch = v, .fg = 2, .bg = 1, .attr = 0 };
+            g_ui.front[yy * 100 + xx] = c;
+            g_ui.back[yy * 100 + xx] = c;
+        }
+    }
+    g_scroll_ok = true;
+    resetCounters();
+    std_ui.uiSetScroll(&g_ui, 0, 0, 4, 4, 1);
+    ck(std_ui.uiDraw(&g_ui, 7));
+    t_scroll_calls = g_scroll;
+    t_exposed = g_draw_cells;
+    ck(g_scroll == 1);
+    ck(g_draw_cells == 4);
+    ck(g_ui.front[0].ch == 0);
+    ck(g_ui.front[100].ch == 1);
+    ck(g_ui.front[200].ch == 5);
+    ck(g_ui.front[300].ch == 9);
+    ck(g_ui.front[400].ch == 0);
+    if (g_ui.front[100].ch == 1 and g_ui.front[200].ch == 5 and
+        g_ui.front[300].ch == 9) t_shift = 1;
+    ck(g_ui.scroll_w == 0 and g_ui.scroll_h == 0 and g_ui.scroll_dy == 0);
+    resetCounters();
+    ck(!std_ui.uiDraw(&g_ui, 8));
+    ck(g_scroll == 0 and g_draw == 0);
+
+    std_ui.uiInit(&g_ui, bk, &g_arena, panels[0..0]);
+    yy = 0;
+    while (yy < 4) : (yy += 1) {
+        var xx: usize = 0;
+        while (xx < 4) : (xx += 1) {
+            const v: u8 = @intCast(u8, 1 + yy * 4 + xx);
+            const c = std_ui.Cell{ .ch = v, .fg = 2, .bg = 1, .attr = 0 };
+            g_ui.front[yy * 100 + xx] = c;
+            g_ui.back[yy * 100 + xx] = c;
+        }
+    }
+    g_scroll_ok = false;
+    resetCounters();
+    std_ui.uiSetScroll(&g_ui, 0, 0, 4, 4, 1);
+    ck(std_ui.uiDraw(&g_ui, 9));
+    t_fail = g_draw_cells;
+    ck(g_scroll == 1 and g_draw_cells == 16);
+    ck(g_ui.front[0].ch == 1 and g_ui.front[100].ch == 5);
+    ck(g_ui.front[400].ch == 0);
+    g_scroll_ok = true;
+
     std.io.print("ui cell=");
     std.io.printInt(@intCast(i32, @sizeOf(std_ui.Cell)));
     std.io.print(" ws=");
@@ -450,4 +576,23 @@ pub fn main() void {
     std.io.print(" tok=");
     std.io.printInt(@intCast(i32, tok_n));
     std.io.print(" resize=80x25 stub=2\n");
+    std.io.print("ui3 skip=");
+    std.io.printInt(@intCast(i32, t_skip));
+    std.io.print(" one=");
+    std.io.printInt(@intCast(i32, t_one));
+    std.io.print(" theme=");
+    std.io.printInt(@intCast(i32, t_theme));
+    std.io.print(" resize=");
+    std.io.printInt(@intCast(i32, t_resize));
+    std.io.print(" scroll=");
+    std.io.printInt(@intCast(i32, t_scroll_calls));
+    std.io.print(" exposed=");
+    std.io.printInt(@intCast(i32, t_exposed));
+    std.io.print(" fail=");
+    std.io.printInt(@intCast(i32, t_fail));
+    std.io.print(" reset=");
+    std.io.printInt(@intCast(i32, t_reset));
+    std.io.print(" shift=");
+    std.io.printInt(@intCast(i32, t_shift));
+    std.io.print("\n");
 }

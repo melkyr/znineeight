@@ -4,7 +4,9 @@
 // the no-allocation initialization/registration/dump/reset entry points.
 // Task 2 adds the one-pass dock layout solver (top/bottom/left/right/fill),
 // hit-testing, the widget-tree and token-cell-grid dumps, and the resize clamp.
-// Dirty diff, scroll, widgets, and input land in Tasks 3-4.
+// Task 3 adds the front/back dirty diff, empty-frame skip, theme/resize
+// invalidation, and scroll-before-draw with exposed-row emission. Widgets and
+// input land in Task 4.
 //
 // Contract (design §6.1): a Cell's fg/bg are semantic tokens, not palette
 // indices; Cell.attr stays 0; Widget.flags uses only bits 1/2/4/8/16; Widgets,
@@ -526,4 +528,181 @@ pub fn uiResize(ui: *Ui, cols: u32, rows: u32) void {
     if (r > RESIZE_MAX_ROWS) r = RESIZE_MAX_ROWS;
     ui.cols = @intCast(u16, c);
     ui.rows = @intCast(u16, r);
+    ui.dirty_all = true;
+}
+
+// ---- Task 3: dirty diff, frame skip, and vertical scroll ------------------
+
+fn cellEq(a: Cell, b: Cell) bool {
+    return a.ch == b.ch and a.fg == b.fg and a.bg == b.bg and a.attr == b.attr;
+}
+
+const Rect = struct { x0: i32, y0: i32, x1: i32, y1: i32 };
+
+fn clipRect(ui: *Ui, x: i32, y: i32, w: i32, h: i32) Rect {
+    const cols: i32 = @intCast(i32, ui.cols);
+    const rows: i32 = @intCast(i32, ui.rows);
+    var r = Rect{ .x0 = x, .y0 = y, .x1 = x + w, .y1 = y + h };
+    if (r.x0 < 0) r.x0 = 0;
+    if (r.y0 < 0) r.y0 = 0;
+    if (r.x1 < 0) r.x1 = 0;
+    if (r.y1 < 0) r.y1 = 0;
+    if (r.x0 > cols) r.x0 = cols;
+    if (r.y0 > rows) r.y0 = rows;
+    if (r.x1 > cols) r.x1 = cols;
+    if (r.y1 > rows) r.y1 = rows;
+    if (r.x1 < r.x0) r.x1 = r.x0;
+    if (r.y1 < r.y0) r.y1 = r.y0;
+    return r;
+}
+
+fn shiftRow(cells: []Cell, cols: usize, rect: Rect, dest_y: i32, dy: i32) void {
+    const src_y = dest_y - dy;
+    const dest_base: usize = @intCast(usize, dest_y) * cols;
+    const exposed = src_y < rect.y0 or src_y >= rect.y1;
+    var src_base: usize = 0;
+    if (!exposed) src_base = @intCast(usize, src_y) * cols;
+    var x: i32 = rect.x0;
+    while (x < rect.x1) : (x += 1) {
+        const xi: usize = @intCast(usize, x);
+        if (exposed) {
+            cells[dest_base + xi] = zeroCell();
+        } else {
+            cells[dest_base + xi] = cells[src_base + xi];
+        }
+    }
+}
+
+// Shift one ghost in place. Iteration order avoids reading a row already
+// overwritten: down (dy > 0) walks dest bottom-up, up (dy < 0) top-down.
+fn shiftGhost(cells: []Cell, cols: usize, rect: Rect, dy: i32) void {
+    if (dy > 0) {
+        var y: i32 = rect.y1 - 1;
+        while (y >= rect.y0) {
+            shiftRow(cells, cols, rect, y, dy);
+            if (y == rect.y0) break;
+            y -= 1;
+        }
+    } else if (dy < 0) {
+        var y: i32 = rect.y0;
+        while (y < rect.y1) : (y += 1) {
+            shiftRow(cells, cols, rect, y, dy);
+        }
+    }
+}
+
+fn cellChanged(ui: *Ui, idx: usize, x: i32, y: i32, all: bool, force: bool, f: Rect) bool {
+    if (all) return true;
+    if (force and x >= f.x0 and x < f.x1 and y >= f.y0 and y < f.y1) return true;
+    return !cellEq(ui.front[idx], ui.back[idx]);
+}
+
+pub fn uiSetScroll(ui: *Ui, x: i32, y: i32, w: i32, h: i32, dy: i32) void {
+    ui.scroll_x = x;
+    ui.scroll_y = y;
+    ui.scroll_w = w;
+    ui.scroll_h = h;
+    ui.scroll_dy = dy;
+}
+
+pub fn uiThemeChanged(ui: *Ui) void {
+    ui.dirty_all = true;
+}
+
+// Diff/present entry point. The pending scroll is consumed here: on backend
+// success both front and back ghosts shift first, then the caller/next-task
+// renderer paints the new frame into `back`, the diff emits the exposed band
+// (plus any changed cells), and `back` becomes the new `front`. A failed
+// scroll never shifts and force-emits the whole requested rectangle. Empty
+// diffs skip `begin`/`end`. No clear call, no allocation.
+pub fn uiDraw(ui: *Ui, now_ms: u32) bool {
+    ui.now_ms = now_ms;
+
+    const sx = ui.scroll_x;
+    const sy = ui.scroll_y;
+    const sw = ui.scroll_w;
+    const sh = ui.scroll_h;
+    const sdy = ui.scroll_dy;
+    ui.scroll_x = 0;
+    ui.scroll_y = 0;
+    ui.scroll_w = 0;
+    ui.scroll_h = 0;
+    ui.scroll_dy = 0;
+
+    const rect = clipRect(ui, sx, sy, sw, sh);
+    const cols: usize = @intCast(usize, ui.cols);
+    var scrolled = false;
+    var failed = false;
+    if (sdy != 0 and sw > 0 and sh > 0) {
+        if (ui.backend.scroll(ui.backend.ctx, sx, sy, sw, sh, sdy)) {
+            scrolled = true;
+            shiftGhost(ui.front[0..], cols, rect, sdy);
+            shiftGhost(ui.back[0..], cols, rect, sdy);
+        } else {
+            failed = true;
+        }
+    }
+
+    // Task 4 widget rendering paints the new frame into `back` at this point.
+
+    var force = false;
+    var f = Rect{ .x0 = 0, .y0 = 0, .x1 = 0, .y1 = 0 };
+    if (scrolled) {
+        f.x0 = rect.x0;
+        f.x1 = rect.x1;
+        if (sdy > 0) {
+            f.y0 = rect.y0;
+            const bottom = rect.y0 + sdy;
+            f.y1 = if (bottom > rect.y1) rect.y1 else bottom;
+        } else {
+            f.y1 = rect.y1;
+            const top = rect.y1 + sdy;
+            f.y0 = if (top < rect.y0) rect.y0 else top;
+        }
+        force = true;
+    } else if (failed) {
+        f = rect;
+        force = true;
+    }
+
+    const cols_i: i32 = @intCast(i32, ui.cols);
+    const rows_i: i32 = @intCast(i32, ui.rows);
+    var begun = false;
+    var any = false;
+    var y: i32 = 0;
+    while (y < rows_i) : (y += 1) {
+        const yb: usize = @intCast(usize, y) * cols;
+        var x: i32 = 0;
+        while (x < cols_i) {
+            while (x < cols_i) : (x += 1) {
+                const xi: usize = @intCast(usize, x);
+                if (cellChanged(ui, yb + xi, x, y, ui.dirty_all, force, f)) break;
+            }
+            if (x >= cols_i) break;
+            const run_start = x;
+            while (x < cols_i) : (x += 1) {
+                const xi: usize = @intCast(usize, x);
+                if (!cellChanged(ui, yb + xi, x, y, ui.dirty_all, force, f)) break;
+            }
+            const run_end = x;
+            if (!begun) {
+                _ = ui.backend.begin(ui.backend.ctx);
+                begun = true;
+            }
+            const start: usize = yb + @intCast(usize, run_start);
+            const end: usize = yb + @intCast(usize, run_end);
+            ui.backend.draw(ui.backend.ctx, @intCast(u32, run_start), @intCast(u32, y), ui.back[start..end]);
+            any = true;
+        }
+    }
+    if (begun) _ = ui.backend.end(ui.backend.ctx);
+
+    const total: usize = cols * @intCast(usize, ui.rows);
+    var i: usize = 0;
+    while (i < total) : (i += 1) {
+        ui.front[i] = ui.back[i];
+    }
+
+    ui.dirty_all = false;
+    return any;
 }
