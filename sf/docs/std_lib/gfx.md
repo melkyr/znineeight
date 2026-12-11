@@ -122,7 +122,7 @@ pub const Theme = enum(u8) { white, solarized, dark };
 pub const GfxError = error{ OpenFailed, OutOfMemory, SurfaceFailed, ClipboardFailed };
 pub const Gfx = struct { opaque: *GfxState };            // opaque
 pub const EventKind = enum { key_down, key_up, mouse_move, mouse_down,
-    mouse_up, wheel, resize, close };
+    mouse_up, wheel, resize, close, focus_lost, focus_gained };
 pub const Event = struct {
     kind: EventKind,
     ch: u8,        // key char (unmodified for Ctrl chords, e.g. 's')
@@ -138,7 +138,7 @@ pub const Event = struct {
 ### Gfx lifecycle
 
 **`gfxOpen(title, cols, rows) GfxError!*Gfx`** — create a window + glyph atlas
-(ASCII 32..126, `SYSTEM_FIXED_FONT`, metrics from `GetTextMetricsA`) plus the
+(ASCII 32..126, 95 glyphs, `SYSTEM_FIXED_FONT`, metrics from `GetTextMetricsA`) plus the
 startup-selected backend: DirectDraw primary/offscreen surfaces, or the GDI
 software back bitmap when DirectDraw cannot open, the display is `< 8bpp`, or
 `Z98_GFX_SOFTWARE=1`. Logs one `gfx: backend=ddraw|gdi` line.
@@ -146,6 +146,8 @@ software back bitmap when DirectDraw cannot open, the display is `< 8bpp`, or
 **`gfxOpenMemory(cols, rows) GfxError!*Gfx`** — backend-free cell grid. No
 window, no DDraw, no clipboard. It exists so headless `--dump-grid` / save-byte
 tests are deterministic; drawing updates the same cells the windowed path uses.
+The grid stores ASCII bytes only (no color payload), so `fg`/`bg` and
+`gfxSetTheme` never change memory-mode output.
 
 **`gfxSetTitle(g, title) bool`** — additive P4-M3 helper: update the real
 window title (`z9edit` uses it to keep the dirty `*` current). Returns `false`
@@ -181,19 +183,24 @@ theme's bright is black.
 
 ### Frame + primitives
 
-**`gfxBeginFrame(g) bool`** — select the fixed font on the offscreen DC (the
-DDraw surface DC or the GDI back-bitmap DC). Call before drawing; `false` means
-no surface/DC.
+**`gfxBeginFrame(g) bool`** — acquire the offscreen DC for the frame, select the
+fixed font, and set transparent background mode. The DDraw path calls the
+offscreen surface's `GetDC` on every frame (the DC is released in
+`gfxEndFrame`); the GDI path reuses its persistent back-bitmap DC. Call before
+drawing; `false` means no surface/DC.
 
 **`gfxEndFrame(g) bool`** — release the DDraw surface DC (GDI keeps its bitmap
-DC), compute the 1:1 client blit, then `Blt` to the primary (DDraw) or one
-`BitBlt` to the window DC (GDI). Logs
+DC), then decide whether to present. A clean frame (no dirty cells, no forced
+present, not the first frame) **skips** the driver present entirely and returns
+`true` (counted as a clean skip). Otherwise compute the 1:1 client blit and
+`Blt` to the primary (DDraw) or one `BitBlt` to the window DC (GDI). Logs
 `present 1:1 client=WxH back=WxH dest=(x,y)` when the present geometry changes.
 
 **`gfxClear(g, bg)`** — clear the whole grid and fill the offscreen.
 
-**`gfxFillRect(g, x, y, w, h, fg, bg)`** — fill a cell rectangle (`bg`) with a
-one-pixel `fg` frame. Rectangles are clipped to the grid.
+**`gfxFillRect(g, x, y, w, h, fg, bg)`** — fill a cell rectangle with `bg`, then
+draw a one-pixel `fg` frame when `fg != bg`; `fg == bg` is a background-only
+fill. Rectangles are clipped to the grid.
 
 **`gfxDrawText(g, x, y, s, fg, bg)`** — draw a byte string at a cell. Bytes
 outside 32..126 render as `?`. The windowed path uses the glyph atlas
@@ -214,6 +221,10 @@ character defers until `WM_CHAR` so `ch` is the typed byte; non-character keys
 `ch` as the unmodified lowercase character and `mods` bit1 set. `WM_SIZE` becomes
 a `resize` event with `cols`/`rows`; `WM_CLOSE`/`WM_QUIT` become `close`.
 `WM_MOUSEWHEEL` is mapped to lines (3 per notch) by `gfxWheelLines`.
+Focus is polled rather than queued: `WM_SETFOCUS`/`WM_KILLFOCUS` are sent (not
+posted), so the pump compares the foreground window each poll and emits
+`focus_gained`/`focus_lost`. `focus_gained` forces the next present;
+`focus_lost` does not.
 
 **`gfxWheelLines(raw_delta) i32`** — the exact raw-delta → lines mapping used by
 the pump (`+120 → +3`, `-240 → -6`).
@@ -263,8 +274,8 @@ DirectDraw is out of scope here.
 
 ## Limits
 
-- ASCII 32..126 only; other bytes render as `?`.
+- ASCII 32..126 only (95 glyphs); other bytes render as `?`.
 - One window, one fixed-pitch font, 16 palette indices, three fixed themes.
-- No general offscreen-bitmap API, no line/curve primitive, no scrollbar widget.
+- No general offscreen-bitmap API, no line/curve primitive, no `gfxScroll`, no scrollbar widget.
 - The clipboard is `CF_TEXT` (ANSI) only.
 - Win9x is the only backend; Wine is the Linux story.
