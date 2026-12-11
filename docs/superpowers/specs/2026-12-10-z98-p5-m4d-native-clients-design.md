@@ -375,7 +375,7 @@ pub const IrcMessage = struct {
 pub fn ircParseLine(line: []const u8, out: *IrcMessage) bool;
 pub fn ircCasefold(mode: u8, src: []const u8, out: []u8) ?[]const u8;
 pub const IrcIsupport = struct {
-    prefix: []const u8, chantypes: []const u8, casemapping: u8,
+    prefix: []const u8, chantypes: []const u8, chanmodes: []const u8, casemapping: u8,
     nicklen: u32, channellen: u32, topiclen: u32, network: []const u8,
     targmax: []const u8, statusmsg: []const u8, monitor: u32
 };
