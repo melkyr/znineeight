@@ -1,14 +1,18 @@
 #!/bin/sh
 # tier_common.sh -- focused native gate for examples/z98/common helpers.
 #
-# Builds and runs the shared helper tests with a seed-built zig1:
-#   - tls_http_test.zig: https-only transport policy, pre-2026 clock, missing
-#     root store, and a recorded MockHttp response (no live network);
+# Builds and runs the shared helper tests with a seed-built zig1, using
+# -fsafe runtime checks:
+#   - tls_http_test.zig: https/ipps transport policy, TOFU empty store, pre-2026
+#     clock, missing CA root, and a recorded MockHttp response (no live network);
+#   - text_fold_test.zig: ASCII display fold, combining-mark drop, CP1252
+#     clipboard fold, and once-per-session unmapped counting;
+#   - pixel_source_test.zig: streaming P5/P6 PNM PixelSource rows;
 #   - cred_test.zig: CredentialSlot save/load/forget, CRC rollback, redaction,
 #     oversized slots, and a full 2 KB token round-trip.
 #
 # No live network, no TLS handshake, no host-clock mutation, no Windows/Wine
-# requirement.
+# requirement. ui_gfx is Windows-only and lives in tier_ui_gfx.sh.
 #
 # Env: ZIG  seed-built zig1_5_clean (default /tmp/p5m4c_work/zig1_5_clean)
 #      OUT  scratch dir (default /tmp/p5m4c_common)
@@ -21,6 +25,8 @@ ROOT="$(cd "$APP_DIR/../../.." && pwd)"
 ZIG="${ZIG:-/tmp/p5m4c_work/zig1_5_clean}"
 OUT="${OUT:-/tmp/p5m4c_common}"
 TLS_TEST="examples/z98/common/tests/tls_http_test.zig"
+TEXT_TEST="examples/z98/common/tests/text_fold_test.zig"
+PIXEL_TEST="examples/z98/common/tests/pixel_source_test.zig"
 CRED_TEST="examples/z98/common/tests/cred_test.zig"
 TLS_FIXTURE="examples/z98/common/tests/fixtures/mock_get.http"
 
@@ -54,11 +60,11 @@ for tool in sh grep; do
 done
 
 rm -rf "$OUT"
-mkdir -p "$OUT/tls" "$OUT/cred" "$OUT/work"
+mkdir -p "$OUT/tls" "$OUT/text" "$OUT/pixel" "$OUT/cred" "$OUT/work"
 cd "$ROOT" || exit 1
 
 echo "== build tls_http_test =="
-if ! "$ZIG" -ffast -o "$OUT/tls" "$TLS_TEST" >"$OUT/tls.zig.log" 2>&1; then
+if ! "$ZIG" -fsafe -o "$OUT/tls" "$TLS_TEST" >"$OUT/tls.zig.log" 2>&1; then
     fail_case "tls_http_test zig compile (see $OUT/tls.zig.log)"
     tail -40 "$OUT/tls.zig.log" | sed 's/^/       /'
     finish
@@ -70,14 +76,52 @@ if ! sh "$OUT/tls/build_target.sh" linux "$OUT/tls/tls_http_test" >"$OUT/tls.lin
 fi
 if "$OUT/tls/tls_http_test" "$TLS_FIXTURE" >"$OUT/tls.out" 2>&1 \
     && grep -Fxq "tls_http_test ok" "$OUT/tls.out"; then
-    pass_case "tls_http_test: https policy, clock, root store, MockHttp"
+    pass_case "tls_http_test: https/ipps policy, TOFU empty store, clock, root store, MockHttp"
 else
     fail_case "tls_http_test assertions (see $OUT/tls.out)"
     sed 's/^/       /' "$OUT/tls.out" | head -60
 fi
 
+echo "== build text_fold_test =="
+if ! "$ZIG" -fsafe -o "$OUT/text" "$TEXT_TEST" >"$OUT/text.zig.log" 2>&1; then
+    fail_case "text_fold_test zig compile (see $OUT/text.zig.log)"
+    tail -40 "$OUT/text.zig.log" | sed 's/^/       /'
+    finish
+fi
+if ! sh "$OUT/text/build_target.sh" linux "$OUT/text/text_fold_test" >"$OUT/text.link.log" 2>&1; then
+    fail_case "text_fold_test native link (see $OUT/text.link.log)"
+    tail -40 "$OUT/text.link.log" | sed 's/^/       /'
+    finish
+fi
+if "$OUT/text/text_fold_test" >"$OUT/text.out" 2>&1 \
+    && grep -Fxq "text_fold_test ok" "$OUT/text.out"; then
+    pass_case "text_fold_test: ASCII/CP1252 fold, combining drop, unmapped once"
+else
+    fail_case "text_fold_test assertions (see $OUT/text.out)"
+    sed 's/^/       /' "$OUT/text.out" | head -60
+fi
+
+echo "== build pixel_source_test =="
+if ! "$ZIG" -fsafe -o "$OUT/pixel" "$PIXEL_TEST" >"$OUT/pixel.zig.log" 2>&1; then
+    fail_case "pixel_source_test zig compile (see $OUT/pixel.zig.log)"
+    tail -40 "$OUT/pixel.zig.log" | sed 's/^/       /'
+    finish
+fi
+if ! sh "$OUT/pixel/build_target.sh" linux "$OUT/pixel/pixel_source_test" >"$OUT/pixel.link.log" 2>&1; then
+    fail_case "pixel_source_test native link (see $OUT/pixel.link.log)"
+    tail -40 "$OUT/pixel.link.log" | sed 's/^/       /'
+    finish
+fi
+if ( cd "$OUT/work" && "$OUT/pixel/pixel_source_test" ) >"$OUT/pixel.out" 2>&1 \
+    && grep -Fxq "pixel_source_test ok" "$OUT/pixel.out"; then
+    pass_case "pixel_source_test: P5/P6 PNM size/rows/scale/comment/truncation"
+else
+    fail_case "pixel_source_test assertions (see $OUT/pixel.out)"
+    sed 's/^/       /' "$OUT/pixel.out" | head -60
+fi
+
 echo "== build cred_test =="
-if ! "$ZIG" -ffast -o "$OUT/cred" "$CRED_TEST" >"$OUT/cred.zig.log" 2>&1; then
+if ! "$ZIG" -fsafe -o "$OUT/cred" "$CRED_TEST" >"$OUT/cred.zig.log" 2>&1; then
     fail_case "cred_test zig compile (see $OUT/cred.zig.log)"
     tail -40 "$OUT/cred.zig.log" | sed 's/^/       /'
     finish

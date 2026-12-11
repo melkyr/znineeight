@@ -10,6 +10,8 @@ const file_mod = @import("std_file.zig");
 const http = @import("std_http.zig");
 const x509 = @import("std_x509.zig");
 const rootca = @import("std_rootca.zig");
+const tls = @import("std_tls.zig");
+const rand = @import("std_rand.zig");
 const tls_http = @import("../tls_http.zig");
 const mock_http = @import("../mock_http.zig");
 
@@ -19,6 +21,7 @@ const PRE_2026: i64 = 1767225599;
 
 var g_arena_buf: [ARENA_BYTES]u8 = undefined;
 var g_read_buf: [8192]u8 = undefined;
+var g_rng = rand.xoshiroInit(0x5A17);
 var g_fail: u32 = 0;
 
 fn ck(what: []const u8, cond: bool) void {
@@ -46,6 +49,32 @@ fn expectTlsError(result: tls_http.HttpTlsError!http.HttpTransport, want: tls_ht
     const trans = result catch |e| return e == want;
     _ = trans;
     return false;
+}
+
+fn expectTlsVoid(result: tls_http.HttpTlsError!void, want: tls_http.HttpTlsError) bool {
+    result catch |e| return e == want;
+    return false;
+}
+
+fn tlsVoidOk(result: tls_http.HttpTlsError!void) bool {
+    result catch return false;
+    return true;
+}
+
+fn tlsConfig(host: []const u8, store: *x509.TrustStore, now_unix: i64, mode: tls.TrustMode) tls.TlsConfig {
+    return tls.TlsConfig{
+        .hostname = host,
+        .store = store,
+        .rng = &g_rng,
+        .now_unix = now_unix,
+        .min_version = tls.TLS_VERSION_12,
+        .max_version = tls.TLS_VERSION_13,
+        .trust_mode = mode,
+        .alpn_h2 = false,
+        .prefer_chacha20 = false,
+        .offer_aes256 = false,
+        .offer_pq = false,
+    };
 }
 
 fn testMock(ar: *arena_mod.Arena, fixture: []const u8) void {
@@ -107,6 +136,24 @@ fn run(fixture_path: []const u8) void {
         tls_http.openTransportUrl("https://example.test/fixture", &ar, &empty_store, VALID_NOW),
         error.MissingRoot,
     ));
+
+    const ipps_hp = tls_http.parseHostPort("ipps://printer.local/ipp") catch tls_http.HostPort{ .host = "", .port = 0 };
+    ck("ipps_default_port", eq(ipps_hp.host, "printer.local") and ipps_hp.port == 631);
+    const ipps_explicit = tls_http.parseHostPort("ipps://printer.local:8631/ipp") catch tls_http.HostPort{ .host = "", .port = 0 };
+    ck("ipps_explicit_port", ipps_explicit.port == 8631);
+
+    var ca_empty = tlsConfig("printer.local", &empty_store, VALID_NOW, .ca);
+    ck("ca_empty_preflight", expectTlsVoid(tls_http.validateTransport("printer.local", &ca_empty), error.MissingRoot));
+    var tofu_empty = tlsConfig("printer.local", &empty_store, VALID_NOW, .tofu);
+    ck("tofu_empty_preflight", tlsVoidOk(tls_http.validateTransport("printer.local", &tofu_empty)));
+    var tofu_pre = tlsConfig("printer.local", &empty_store, PRE_2026, .tofu);
+    ck("tofu_time_gate", expectTlsVoid(tls_http.validateTransport("printer.local", &tofu_pre), error.TimeGate));
+    ck("ipps_tofu_empty_transport", expectTlsError(
+        tls_http.openTransportUrlTls("ipps://printer.local/ipp", &ar, &tofu_pre),
+        error.TimeGate,
+    ));
+    var ca_full = tlsConfig("printer.local", &store, VALID_NOW, .ca);
+    ck("ca_full_preflight", tlsVoidOk(tls_http.validateTransport("printer.local", &ca_full)));
 
     ck("http_scheme_reject", expectTlsError(
         tls_http.openTransportUrl("http://example.test/fixture", &ar, &store, VALID_NOW),

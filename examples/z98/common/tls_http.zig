@@ -1,11 +1,13 @@
 // tls_http.zig — shared TLS/root-CA/time transport for Z98 apps (P5-M4C 9A).
 //
 // Wraps the M4B std_tls/std_tls_io/std_net/std_rootca/std_time_sync stack into
-// the existing std_http.HttpTransport seam. openTransportUrl rejects any
-// non-https URL before connecting; openTransport takes an already-parsed host
-// and port. Both enforce the M1 time gate, require a caller-loaded M4B root
-// store, and close the socket on every error path. RealFactory/currentUnix keep
-// the z98wall entry points while this module holds the only TLS copy.
+// the existing std_http.HttpTransport seam. openTransportUrl accepts https and
+// ipps (default port 631); openTransport takes an already-parsed host and port.
+// Both enforce the M1 time gate and close the socket on every error path. CA
+// mode requires a caller-loaded root store; TOFU mode permits an empty store and
+// still verifies key possession. The *Tls entry points accept a caller
+// tls.TlsConfig directly. Peer fingerprint/not-after, a ContinueWait seam, and
+// the legacy RealFactory/currentUnix entry points live here too.
 //
 // Z98 subset only; direct imports (no std barrel except std).
 
@@ -75,8 +77,17 @@ pub const HostPort = struct {
 };
 
 pub fn parseHostPort(url: []const u8) HttpTlsError!HostPort {
-    if (!startsWith(url, "https://")) return error.NotHttps;
-    const start: usize = 8;
+    var start: usize = 0;
+    var default_port: u16 = 0;
+    if (startsWith(url, "https://")) {
+        start = 8;
+        default_port = 443;
+    } else if (startsWith(url, "ipps://")) {
+        start = 7;
+        default_port = 631;
+    } else {
+        return error.NotHttps;
+    }
     var end: usize = start;
     while (end < url.len and url[end] != '/' and url[end] != '?') : (end += 1) {}
     if (end == start) return error.BadUrl;
@@ -97,7 +108,7 @@ pub fn parseHostPort(url: []const u8) HttpTlsError!HostPort {
         }
         return HostPort{ .host = host, .port = @intCast(u16, v) };
     }
-    return HostPort{ .host = authority, .port = 443 };
+    return HostPort{ .host = authority, .port = default_port };
 }
 
 fn ensureNet() HttpTlsError!void {
@@ -106,15 +117,47 @@ fn ensureNet() HttpTlsError!void {
     g_net_inited = true;
 }
 
+fn baseConfig(host: []const u8, store: *x509.TrustStore, now_unix: i64, mode: tls.TrustMode) tls.TlsConfig {
+    return tls.TlsConfig{
+        .hostname = host,
+        .store = store,
+        .rng = &g_tls_rng,
+        .now_unix = now_unix,
+        .min_version = tls.TLS_VERSION_12,
+        .max_version = tls.TLS_VERSION_13,
+        .trust_mode = mode,
+        .alpn_h2 = false,
+        .prefer_chacha20 = false,
+        .offer_aes256 = false,
+        .offer_pq = false,
+    };
+}
+
+// Pure pre-connect policy: host, M1 time gate, and CA root requirement. TOFU
+// deliberately permits an empty store; std_tls still verifies CertificateVerify.
+pub fn validateTransport(host: []const u8, cfg: *const tls.TlsConfig) HttpTlsError!void {
+    if (host.len == 0) return error.BadUrl;
+    if (!rootca.timeGate(cfg.now_unix)) return error.TimeGate;
+    if (cfg.trust_mode == .ca and cfg.store.anchors.len == 0) return error.MissingRoot;
+}
+
 pub fn openTransportUrl(url: []const u8, arena: *arena_mod.Arena, store: *x509.TrustStore, now_unix: i64) HttpTlsError!http.HttpTransport {
     const hp = try parseHostPort(url);
     return openTransport(hp.host, hp.port, arena, store, now_unix);
 }
 
 pub fn openTransport(host: []const u8, port: u16, arena: *arena_mod.Arena, store: *x509.TrustStore, now_unix: i64) HttpTlsError!http.HttpTransport {
-    if (host.len == 0) return error.BadUrl;
-    if (!rootca.timeGate(now_unix)) return error.TimeGate;
-    if (store.anchors.len == 0) return error.MissingRoot;
+    const cfg = baseConfig(host, store, now_unix, .ca);
+    return openTransportTls(host, port, arena, &cfg);
+}
+
+pub fn openTransportUrlTls(url: []const u8, arena: *arena_mod.Arena, cfg: *const tls.TlsConfig) HttpTlsError!http.HttpTransport {
+    const hp = try parseHostPort(url);
+    return openTransportTls(hp.host, hp.port, arena, cfg);
+}
+
+pub fn openTransportTls(host: []const u8, port: u16, arena: *arena_mod.Arena, cfg_in: *const tls.TlsConfig) HttpTlsError!http.HttpTransport {
+    try validateTransport(host, cfg_in);
     try ensureNet();
     const ip = net.resolve(host) catch return error.Transport;
     const sock = net.tcpSocket() catch return error.Transport;
@@ -126,21 +169,11 @@ pub fn openTransport(host: []const u8, port: u16, arena: *arena_mod.Arena, store
         net.close(sock);
         return error.Transport;
     };
-    const seed: u64 = @intCast(u64, now_unix) ^ time.highRes() ^ @intCast(u64, sock);
+    const seed: u64 = @intCast(u64, cfg_in.now_unix) ^ time.highRes() ^ @intCast(u64, sock);
     g_tls_rng = rand.xoshiroInit(seed);
-    var cfg = tls.TlsConfig{
-        .hostname = host,
-        .store = store,
-        .rng = &g_tls_rng,
-        .now_unix = now_unix,
-        .min_version = tls.TLS_VERSION_12,
-        .max_version = tls.TLS_VERSION_13,
-        .trust_mode = .ca,
-        .alpn_h2 = false,
-        .prefer_chacha20 = false,
-        .offer_aes256 = false,
-        .offer_pq = false,
-    };
+    var cfg = cfg_in.*;
+    cfg.hostname = host;
+    cfg.rng = &g_tls_rng;
     tls.tlsInit(&g_tls_session, &cfg);
     const raw = arena_mod.alloc(arena, @sizeOf(Conn)) catch {
         net.close(sock);
@@ -171,7 +204,7 @@ pub fn openTransport(host: []const u8, port: u16, arena: *arena_mod.Arena, store
     };
 }
 
-fn waitIo(io: *tls_io.TlsIo) OpenError!void {
+fn waitIoMs(io: *tls_io.TlsIo, timeout_ms: u32) OpenError!void {
     var r: net.fd_set = undefined;
     var w: net.fd_set = undefined;
     net.fdZero(@ptrCast(*u8, &r));
@@ -181,8 +214,41 @@ fn waitIo(io: *tls_io.TlsIo) OpenError!void {
     } else {
         net.fdSet(io.sock, @ptrCast(*u8, &r));
     }
-    const sr = net.select(io.sock + 1, @ptrCast(*u8, &r), @ptrCast(*u8, &w), null, @intCast(i32, IO_TIMEOUT_MS));
+    const sr = net.select(io.sock + 1, @ptrCast(*u8, &r), @ptrCast(*u8, &w), null, @intCast(i32, timeout_ms));
     if (sr <= 0) return error.Transport;
+}
+
+fn waitIo(io: *tls_io.TlsIo) OpenError!void {
+    return waitIoMs(io, IO_TIMEOUT_MS);
+}
+
+fn connOf(state: *void) *Conn {
+    return @ptrCast(*Conn, state);
+}
+
+pub fn peerFingerprint(t: *const http.HttpTransport, out: *[32]u8) bool {
+    const c = connOf(t.state);
+    return tls.tlsPeerFingerprintSha256(c.io.sess, out);
+}
+
+pub fn peerNotAfter(t: *const http.HttpTransport) i64 {
+    const c = connOf(t.state);
+    return tls.tlsPeerNotAfter(c.io.sess);
+}
+
+fn waitReadable(state: *void, remaining_ms: u32) bool {
+    const c = connOf(state);
+    if (c.closed) return false;
+    waitIoMs(&c.io, remaining_ms) catch return false;
+    return true;
+}
+
+// Readiness seam for std_http.httpRequestBodyContinueOver (IPP 100-continue).
+pub fn continueWait(t: *const http.HttpTransport) http.ContinueWait {
+    return http.ContinueWait{
+        .ctx = t.state,
+        .wait_fn = waitReadable,
+    };
 }
 
 fn realRead(state: *void, buf: []u8) !usize {
@@ -245,12 +311,15 @@ pub fn currentUnix() i64 {
     return time.wallClockUnix();
 }
 
+var g_empty_anchors: [0]x509.TrustAnchor = undefined;
+
 pub const RealFactory = struct {
     factory: TransportFactory,
     arena: *arena_mod.Arena,
     store_loaded: bool,
     store: x509.TrustStore,
     net_inited: bool,
+    trust_mode: tls.TrustMode,
 };
 
 fn openReal(state: *void, url: []const u8) OpenError!http.HttpTransport {
@@ -264,24 +333,33 @@ fn openReal(state: *void, url: []const u8) OpenError!http.HttpTransport {
         rf.net_inited = true;
     }
     if (!rf.store_loaded) {
-        rootca.loadStore(rf.arena, &rf.store) catch |e| {
-            if (e == error.OutOfMemory) return error.OutOfMemory;
-            return error.Transport;
-        };
+        if (rf.trust_mode == .ca) {
+            rootca.loadStore(rf.arena, &rf.store) catch |e| {
+                if (e == error.OutOfMemory) return error.OutOfMemory;
+                return error.Transport;
+            };
+        }
         rf.store_loaded = true;
     }
     var now = currentUnix();
     if (now <= 0) now = 1;
-    return openTransport(hp.host, hp.port, rf.arena, &rf.store, now) catch |e| {
+    const cfg = baseConfig(hp.host, &rf.store, now, rf.trust_mode);
+    return openTransportTls(hp.host, hp.port, rf.arena, &cfg) catch |e| {
         if (e == error.OutOfMemory) return error.OutOfMemory;
         return error.Transport;
     };
 }
 
-pub fn realFactoryInit(rf: *RealFactory, arena: *arena_mod.Arena) void {
+pub fn realFactoryInitMode(rf: *RealFactory, arena: *arena_mod.Arena, mode: tls.TrustMode) void {
     rf.arena = arena;
     rf.store_loaded = false;
+    rf.store = x509.TrustStore{ .anchors = g_empty_anchors[0..] };
     rf.net_inited = false;
+    rf.trust_mode = mode;
     rf.factory.state = @ptrCast(*void, rf);
     rf.factory.open_fn = openReal;
+}
+
+pub fn realFactoryInit(rf: *RealFactory, arena: *arena_mod.Arena) void {
+    realFactoryInitMode(rf, arena, .ca);
 }
