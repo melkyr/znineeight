@@ -1,7 +1,7 @@
 # Win98 test cookbook
 
-This folder contains the P5-M4C publish/pairing app source kit only (seed
-v174).
+This folder contains the P5-M4C publish/pairing and P5-M4D native-client app
+source kit only (seed v176; 444 stdlib fixture dirs).
 
 UnderSanded is not here. It was already tested and has been removed to keep
 this folder clean.
@@ -9,7 +9,8 @@ this folder clean.
 ## What is in this folder
 
 - `p5m4_kit/` — z98view, z98wall, z98res, z98drop, z98arch, z98sky, z98up,
-  z98clip, qrtool, z98tls, tls_demo, and z98zip (optional)
+  z98clip, qrtool, z98tls, tls_demo, z98gem, z98irc, z98print, z98shot, and
+  z98zip (optional)
 - `README.md` — short folder note
 
 There are no zip files and no prebuilt EXEs.
@@ -418,6 +419,98 @@ cell window and is bounded by `showFits`: a matrix that does not fit prints
 `QR too large for preview; use --bmp` and exits before opening a window.
 Payloads above 134 bytes return TooLong before any output file is opened.
 
+## z98gem — Gemini browser
+
+Folder: `C:\P5KIT\z98gem`
+
+Build:
+```bat
+cd C:\P5KIT\z98gem
+z98gem_owc_nocrt.bat
+```
+
+```bat
+z98gem.exe gemini://HOST/
+```
+
+What to expect:
+- TLS with TOFU; per-`(host, port)` pins are plaintext at rest in
+  `known_hosts.ini`. First contact asks for confirmation; a changed pin is a
+  hard block.
+- TOFU replaces chain trust only; CertificateVerify/key possession is still
+  verified.
+- Renders text/gemini headings, lists, quotes, preformat, and links; Enter,
+  `Ctrl+1..9`, back/forward, bookmark, and save body work.
+- Live capsules and real Win98 window pixels are **PENDING**.
+
+## z98irc — IRC client
+
+Folder: `C:\P5KIT\z98irc`
+
+Build:
+```bat
+cd C:\P5KIT\z98irc
+z98irc_owc_nocrt.bat
+```
+
+```bat
+z98irc.exe --set-password <user:password>
+z98irc.exe --profile profile.ini
+z98irc.exe --forget
+```
+
+What to expect:
+- TLS 1.3-only transport with CAP/SASL PLAIN, NICK/USER, join, and PING/PONG.
+- IRC credentials are **plaintext at rest** through the shared credential
+  slot; crash text is redacted and the SASL payload is never logged.
+- 2000-line scrollback ring, nick completion, history, flood token bucket,
+  reconnect/backoff, and overlong-line discard; no DCC.
+- Live IRC servers and real Win98 behavior are **PENDING**.
+
+## z98print — IPP/CUPS printer client
+
+Folder: `C:\P5KIT\z98print`
+
+Build:
+```bat
+cd C:\P5KIT\z98print
+z98print_owc_nocrt.bat
+```
+
+```bat
+z98print.exe --list ipp://CUPS/
+z98print.exe --printer ipp://CUPS/printers/NAME --file PAGE.TXT
+z98print.exe --printer ipps://CUPS/printers/NAME --file PHOTO.PNG
+```
+
+What to expect:
+- Discovers CUPS printers, validates, prints, polls progress, and cancels.
+- `ipp://` maps to plain HTTP on port 631; `ipps://` uses TOFU TLS with
+  per-`(host, port)` pins (plaintext at rest) and still verifies
+  CertificateVerify/key possession. A changed pin is a hard block.
+- Text prints as Level 2 PostScript; images negotiate PNG, JPEG, or PWG
+  Raster, and an image sent to a PS-only printer is unsupported.
+- No screen capture and no resident spooler.
+- Live CUPS devices and real Win98 printing are **PENDING**.
+
+## z98shot — screenshot export
+
+Folder: `C:\P5KIT\z98shot`
+
+Build:
+```bat
+cd C:\P5KIT\z98shot
+z98shot_owc_nocrt.bat
+```
+
+```bat
+z98shot.exe --out C:\OUTBOX --delay 0 --cursor
+z98shot.exe --out C:\OUTBOX --pnm SAMPLE.PPM
+```
+
+Writes a 24-bit BMP through the shared PixelSource (GDI screen or headless
+PNM). `z98print` never captures. Pixel content on real hardware is **PENDING**.
+
 ## P15 photo ingest
 
 Copy an image into `COLLECT\INBOX` beside the running z98res. z98res polls
@@ -439,10 +532,12 @@ What to expect:
 
 - Credentials are stored beside each executable through std_state CRC +
   rollback. Never put them in `wall.ini`, `resident.ini`, a wrapper, or a log.
+- IRC credentials are plaintext at rest (`--set-password`/`--forget`). Gemini
+  TOFU pins and z98print IPPS pins are local plaintext files.
 - `--forget` removes the store and its `.tp`/`.bk` siblings.
 - Crash backtraces are redacted before `crash.log` is written.
-- Do not send `*.cred`, `*.state`, `crash.dmp`, or logs that may contain
-  account names.
+- Do not send `*.cred`, `*.state`, `known_hosts.ini`, `crash.dmp`, or logs that
+  may contain account names.
 
 Bilibili is **not supported**. No Bilibili, upos, cookie jar (`std_cookies`),
 WBI, `bili_jct`, `SESSDATA`, `qrcode_key`, or `X-Upos-Auth` code or sample is

@@ -5,7 +5,7 @@
 #       Task 16 (source-only folder kit, no zip).
 # Spec: examples/P5-M4.txt (Part 1 R1-R6, Part 2 memory) with plan amendments.
 #
-# Emits each app with `-osw` from the committed v174 seed compiler into
+# Emits each app with `-osw` from the committed v176 seed compiler into
 # lin_bin/p5m4_kit/<app>/, keeps the emitted C/H and runtime support, and keeps
 # the compiler-generated build_target*/build_mingw*/build_owc* scripts in the
 # SAME app directory. It then writes one renamed manifest wrapper per app
@@ -23,7 +23,7 @@
 # prebuilt EXE is shipped. OpenWatcom 1.9 / MSVC 6 / real Win98 hardware remain
 # the operator gate; this script makes no compile or runtime success claim.
 #
-# Env: ZIG   v174 seed compiler (default /tmp/p5m4c_work/zig1_5_clean)
+# Env: ZIG   v176 seed compiler (default /tmp/p5m4d_t14b_work/zig1_5_clean)
 #      KIT   kit directory (default <repo>/lin_bin/p5m4_kit)
 #
 # Run from anywhere. Exits non-zero on generation or completeness failure.
@@ -32,7 +32,7 @@ set -u
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-ZIG="${ZIG:-/tmp/p5m4c_work/zig1_5_clean}"
+ZIG="${ZIG:-/tmp/p5m4d_t14b_work/zig1_5_clean}"
 KIT="${KIT:-$ROOT/lin_bin/p5m4_kit}"
 
 fail() {
@@ -50,6 +50,10 @@ LIN_BIN="$(dirname "$KIT")"
 # Task 17 z98zip is included only when its source was built.
 HAVE_ZIP=0
 [ -f "$ROOT/examples/z98/z98zip/main.zig" ] && HAVE_ZIP=1
+
+# Task 19 z98shot is included only when its PixelSource path is built.
+HAVE_SHOT=0
+[ -f "$ROOT/examples/z98/z98shot/main.zig" ] && HAVE_SHOT=1
 
 # write_bat <path> : stdin -> CRLF file (Win98 Notepad/command.com safe).
 write_bat() {
@@ -78,9 +82,15 @@ z98clip|examples/z98/z98clip/main.zig|
 qrtool|examples/z98/qrtool/main.zig|
 z98tls|examples/z98/z98tls/main.zig|
 tls_demo|examples/z98/demo/tls_demo/main.zig|
+z98gem|examples/z98/z98gem/main.zig|
+z98irc|examples/z98/z98irc/main.zig|
+z98print|examples/z98/z98print/main.zig|
 EOF
     if [ "$HAVE_ZIP" = 1 ]; then
         echo 'z98zip|examples/z98/z98zip/main.zig|'
+    fi
+    if [ "$HAVE_SHOT" = 1 ]; then
+        echo 'z98shot|examples/z98/z98shot/main.zig|'
     fi
     return 0
 }
@@ -153,6 +163,24 @@ tls_demo|mingw|crt|console|tls_demo.exe|console|-lkernel32 -lwsock32|tls_demo_mi
 tls_demo|mingw|nocrt|console|tls_demo.exe|console|-lgcc -lkernel32 -lwsock32|tls_demo_mingw_nocrt.sh
 tls_demo|msvc|crt|console|tls_demo.exe|console|kernel32.lib wsock32.lib|tls_demo_msvc_crt.bat
 tls_demo|msvc|nocrt|console|tls_demo.exe|console|kernel32.lib wsock32.lib|tls_demo_msvc_nocrt.bat
+z98gem|owc|crt|console|z98gem.exe|nt|kernel32,user32,gdi32,wsock32|z98gem_owc_crt.bat
+z98gem|owc|nocrt|console|z98gem.exe|nt|kernel32,user32,gdi32,wsock32|z98gem_owc_nocrt.bat
+z98gem|mingw|crt|console|z98gem.exe|console|-lkernel32 -luser32 -lgdi32 -lwsock32|z98gem_mingw_crt.sh
+z98gem|mingw|nocrt|console|z98gem.exe|console|-lgcc -lkernel32 -luser32 -lgdi32 -lwsock32|z98gem_mingw_nocrt.sh
+z98gem|msvc|crt|console|z98gem.exe|console|kernel32.lib user32.lib gdi32.lib wsock32.lib|z98gem_msvc_crt.bat
+z98gem|msvc|nocrt|console|z98gem.exe|console|kernel32.lib user32.lib gdi32.lib wsock32.lib|z98gem_msvc_nocrt.bat
+z98irc|owc|crt|console|z98irc.exe|nt|kernel32,user32,gdi32,wsock32|z98irc_owc_crt.bat
+z98irc|owc|nocrt|console|z98irc.exe|nt|kernel32,user32,gdi32,wsock32|z98irc_owc_nocrt.bat
+z98irc|mingw|crt|console|z98irc.exe|console|-lkernel32 -luser32 -lgdi32 -lwsock32|z98irc_mingw_crt.sh
+z98irc|mingw|nocrt|console|z98irc.exe|console|-lgcc -lkernel32 -luser32 -lgdi32 -lwsock32|z98irc_mingw_nocrt.sh
+z98irc|msvc|crt|console|z98irc.exe|console|kernel32.lib user32.lib gdi32.lib wsock32.lib|z98irc_msvc_crt.bat
+z98irc|msvc|nocrt|console|z98irc.exe|console|kernel32.lib user32.lib gdi32.lib wsock32.lib|z98irc_msvc_nocrt.bat
+z98print|owc|crt|console|z98print.exe|nt|kernel32,user32,gdi32,wsock32|z98print_owc_crt.bat
+z98print|owc|nocrt|console|z98print.exe|nt|kernel32,user32,gdi32,wsock32|z98print_owc_nocrt.bat
+z98print|mingw|crt|console|z98print.exe|console|-lkernel32 -luser32 -lgdi32 -lwsock32|z98print_mingw_crt.sh
+z98print|mingw|nocrt|console|z98print.exe|console|-lgcc -lkernel32 -luser32 -lgdi32 -lwsock32|z98print_mingw_nocrt.sh
+z98print|msvc|crt|console|z98print.exe|console|kernel32.lib user32.lib gdi32.lib wsock32.lib|z98print_msvc_crt.bat
+z98print|msvc|nocrt|console|z98print.exe|console|kernel32.lib user32.lib gdi32.lib wsock32.lib|z98print_msvc_nocrt.bat
 EOF
     if [ "$HAVE_ZIP" = 1 ]; then
         cat <<'EOF'
@@ -162,6 +190,16 @@ z98zip|mingw|crt|console|z98zip.exe|console|-lkernel32 -lwinmm|z98zip_mingw_crt.
 z98zip|mingw|nocrt|console|z98zip.exe|console|-lgcc -lkernel32 -lwinmm|z98zip_mingw_nocrt.sh
 z98zip|msvc|crt|console|z98zip.exe|console|kernel32.lib winmm.lib|z98zip_msvc_crt.bat
 z98zip|msvc|nocrt|console|z98zip.exe|console|kernel32.lib winmm.lib|z98zip_msvc_nocrt.bat
+EOF
+    fi
+    if [ "$HAVE_SHOT" = 1 ]; then
+        cat <<'EOF'
+z98shot|owc|crt|console|z98shot.exe|nt|kernel32,user32,gdi32,shell32,advapi32|z98shot_owc_crt.bat
+z98shot|owc|nocrt|console|z98shot.exe|nt|kernel32,user32,gdi32,shell32,advapi32|z98shot_owc_nocrt.bat
+z98shot|mingw|crt|console|z98shot.exe|console|-lkernel32 -luser32 -lgdi32 -lshell32 -ladvapi32|z98shot_mingw_crt.sh
+z98shot|mingw|nocrt|console|z98shot.exe|console|-lgcc -lkernel32 -luser32 -lgdi32 -lshell32 -ladvapi32|z98shot_mingw_nocrt.sh
+z98shot|msvc|crt|console|z98shot.exe|console|kernel32.lib user32.lib gdi32.lib shell32.lib advapi32.lib|z98shot_msvc_crt.bat
+z98shot|msvc|nocrt|console|z98shot.exe|console|kernel32.lib user32.lib gdi32.lib shell32.lib advapi32.lib|z98shot_msvc_nocrt.bat
 EOF
     fi
     return 0
@@ -180,7 +218,11 @@ find_app_entry() {
         qrtool) echo "examples/z98/qrtool/main.zig" ;;
         z98tls) echo "examples/z98/z98tls/main.zig" ;;
         tls_demo) echo "examples/z98/demo/tls_demo/main.zig" ;;
+        z98gem) echo "examples/z98/z98gem/main.zig" ;;
+        z98irc) echo "examples/z98/z98irc/main.zig" ;;
+        z98print) echo "examples/z98/z98print/main.zig" ;;
         z98zip) echo "examples/z98/z98zip/main.zig" ;;
+        z98shot) echo "examples/z98/z98shot/main.zig" ;;
         *) fail "unknown app in manifest: $1" ;;
     esac
 }
@@ -190,6 +232,7 @@ find_app_config() {
         z98wall) echo "wall.ini.sample" ;;
         z98res) echo "resident.ini.sample" ;;
         z98view|z98drop|z98arch|z98sky|z98up|z98clip|qrtool|z98zip|z98tls|tls_demo) echo "" ;;
+        z98gem|z98irc|z98print|z98shot) echo "" ;;
         *) fail "unknown app in manifest: $1" ;;
     esac
 }
@@ -735,7 +778,7 @@ write_bat "$KIT/README.txt" <<'EOF'
 P5-M4 Win98 / OpenWatcom + MinGW + MSVC source kit
 ==================================================
 
-Generated by scripts/win32_cross/prepare_p5_m4_kit.sh from the committed v174
+Generated by scripts/win32_cross/prepare_p5_m4_kit.sh from the committed v176
 seed compiler. This directory is git-ignored. Edit the generator, not these
 generated files.
 
@@ -758,6 +801,10 @@ Apps
   qrtool    QR -> BMP export + capacity report (USER32/GDI32)
   z98tls    PQ TLS capability probe (KERNEL32 + WSOCK32 only)
   tls_demo  HTTPS GET/POST with --pq/--aes256 offers (KERNEL32 + WSOCK32 only)
+  z98gem    Gemini browser over TLS + TOFU (KERNEL32/USER32/GDI32/WSOCK32)
+  z98irc    IRC client over TLS + SASL (KERNEL32/USER32/GDI32/WSOCK32)
+  z98print  IPP/CUPS print client (KERNEL32/USER32/GDI32/WSOCK32)
+  z98shot   screenshot export + PixelSource (KERNEL32/USER32/GDI32/SHELL32/ADVAPI32)
   z98zip    optional ZIP list/extract (included when Task 17 was built)
 
 Entry points
@@ -777,6 +824,10 @@ Examples:
   qrtool_owc_crt.bat
   z98tls_owc_nocrt.bat
   tls_demo_mingw_nocrt.sh
+  z98gem_owc_nocrt.bat
+  z98irc_mingw_nocrt.sh
+  z98print_owc_crt.bat
+  z98shot_owc_nocrt.bat
   z98zip_msvc_crt.bat
 The wrappers never use cd /d or %~dp0. They check for c_exit.c in the current
 directory; if it is missing, change to the app directory and try again.
@@ -793,17 +844,24 @@ Variants
 --------
 Each app has OWC CRT/no-CRT, MinGW CRT/no-CRT, and MSVC CRT/no-CRT console
 variants. z98wall, z98res, z98drop, and z98clip link WSOCK32; z98arch, z98sky,
-z98up, and z98tls/tls_demo link WSOCK32 only (no GDI32/USER32); qrtool links
+z98up, z98tls, tls_demo, z98gem, z98irc, and z98print link WSOCK32.
+z98gem/z98irc/z98print also link USER32 + GDI32 for the std_ui/std_gfx display.
+z98shot links USER32 + GDI32 + SHELL32 + ADVAPI32 but not WSOCK32. qrtool links
 USER32 + GDI32 but not WSOCK32; z98view links GDI32 but not WSOCK32; z98zip
-links neither. Window/DIB apps link GDI32; z98res/z98drop/z98clip also link
-SHELL32 + ADVAPI32 for shell/registry and clipboard paths. See manifest.txt
-for the exact output/subsystem/libs per variant.
+links neither. Window/DIB apps link GDI32; z98res/z98drop/z98clip/z98shot
+also link SHELL32 + ADVAPI32 for shell/registry, clipboard, or capture paths.
+See manifest.txt for the exact output/subsystem/libs per variant.
 
 Credentials
 -----------
 The publish tools store credentials beside the executable through std_state
 CRC + rollback. Use `--set-key` (z98arch), `--set-app-password` (z98sky), or
 `--set-client` / `--paste-refresh-token` (z98up); `--forget` removes them.
+z98irc stores IRC SASL credentials in plaintext at rest through the shared
+credential slot; `--set-password`/`--forget` manage it. Gemini TOFU pins
+(z98gem) and IPPS pins (z98print) are local plaintext files; TOFU replaces
+chain trust only and still verifies CertificateVerify/key possession. A
+mismatch is a hard block; live services and hardware remain PENDING.
 Never put credentials in wall.ini/resident.ini or a wrapper. Crash backtraces
 are redacted before crash.log is written. Bilibili is not supported: no
 Bilibili/upos/cookie/WBI code or sample is shipped.
@@ -874,10 +932,10 @@ EOF
 
 # ---- cookbook.md ----------------------------------------------------------
 cat > "$KIT/cookbook.md" <<'EOF'
-# P5-M4C Win9x kit cookbook
+# P5-M4C/M4D Win9x kit cookbook
 
 This folder is a source kit for a Pentium 4 PC running Windows 98/ME/2000/XP.
-It contains Z98-emitted C89 source and build wrappers from seed v174. No EXE is
+It contains Z98-emitted C89 source and build wrappers from seed v176. No EXE is
 included.
 
 ## 1. Copy the kit
@@ -915,11 +973,13 @@ Built: z98view.exe
 ```
 
 `z98wall`, `z98res`, `z98drop`, and `z98clip` link WSOCK32; `z98arch`,
-`z98sky`, `z98up`, `z98tls`, and `tls_demo` link WSOCK32 only.
+`z98sky`, `z98up`, `z98tls`, `tls_demo`, `z98gem`, `z98irc`, and `z98print`
+link WSOCK32. The three native clients also link USER32 + GDI32.
+`z98shot` links USER32 + GDI32 + SHELL32 + ADVAPI32 but not WSOCK32.
 `qrtool` links USER32 + GDI32; `z98view` links GDI32. Window/DIB apps link
-GDI32; z98res/z98drop/z98clip also link SHELL32 + ADVAPI32. Logs are written
-under `logs\` in the same app folder. If the wrapper says `c_exit.c` is
-missing, you are in the wrong folder.
+GDI32; z98res/z98drop/z98clip/z98shot also link SHELL32 + ADVAPI32. Logs are
+written under `logs\` in the same app folder. If the wrapper says `c_exit.c`
+is missing, you are in the wrong folder.
 
 ## 4. Run the apps
 
@@ -1088,12 +1148,73 @@ window and is bounded by `showFits` (larger matrices print
 `QR too large for preview; use --bmp`). Payloads above 134 bytes are rejected
 before any file is opened.
 
+### z98gem — Gemini browser
+
+Folder: `C:\P5KIT\z98gem`.
+
+```bat
+z98gem.exe gemini://HOST/
+```
+
+TLS + TOFU, first-contact and mismatch modals, pin state `new`/`pinned`/
+`CHANGED`, text/gemini rendering, link navigation, back/forward, bookmarks,
+and save body. `known_hosts.ini` is plaintext local pin state; a mismatch is
+a hard block. Live capsules remain **PENDING**.
+
+### z98irc — IRC client
+
+Folder: `C:\P5KIT\z98irc`.
+
+```bat
+z98irc.exe --set-password <user:password>
+z98irc.exe --profile profile.ini
+z98irc.exe --forget
+```
+
+TLS 1.3-only transport with CAP/SASL PLAIN, 2000-line scrollback ring,
+completion/history/flood bucket, reconnect/backoff, and overlong-line discard.
+IRC credentials are stored in plaintext at rest through the shared credential
+slot; crash text is redacted. No DCC. Live Libera/hardware results are
+**PENDING**.
+
+### z98print — IPP/CUPS print client
+
+Folder: `C:\P5KIT\z98print`.
+
+```bat
+z98print.exe --list ipp://CUPS/
+z98print.exe --printer ipp://CUPS/printers/NAME --file PAGE.TXT
+z98print.exe --printer ipps://CUPS/printers/NAME --file PHOTO.PNG
+```
+
+Discovers printers, validates and prints text (Level 2 PostScript) and images
+(PNG/JPEG/PWG negotiation). `ipp://` is plain HTTP on 631; `ipps://` uses TOFU
+TLS with per-`(host, port)` fingerprint pins. Pins are plaintext at rest; a
+mismatch is a hard block. No screen capture or resident spooler. Live CUPS and
+hardware results are **PENDING**.
+
+### z98shot — screenshot export
+
+Folder: `C:\P5KIT\z98shot`.
+
+```bat
+z98shot.exe --out C:\OUTBOX --delay 0 --cursor
+z98shot.exe --out C:\OUTBOX --pnm SAMPLE.PPM
+```
+
+Writes a 24-bit BMP through the shared PixelSource (GDI screen or headless
+PNM). `z98print` never captures. Pixel content on real hardware is **PENDING**.
+
 ### Credentials and removed platform
 
 All publish credentials are stored beside the executable through std_state CRC
-+ rollback and never written to `wall.ini`/`resident.ini` or a wrapper. Crash
-backtraces are redacted before `crash.log` is written. Do not commit
-credentials, logs, or crash state.
++ rollback and never written to `wall.ini`/`resident.ini` or a wrapper. `z98irc`
+stores IRC SASL credentials in plaintext at rest (`--set-password`/`--forget`);
+Gemini TOFU pins (`z98gem`) and IPPS pins (`z98print`) are local plaintext files.
+TOFU replaces chain trust only and still verifies CertificateVerify/key
+possession; a mismatch is a hard block. Crash backtraces are redacted before
+`crash.log` is written. Do not commit credentials, pins, logs, or crash state.
+Live IRC/Gemini/CUPS services and hardware remain **PENDING**.
 
 Bilibili is **not supported**. No Bilibili, upos, cookie jar (`std_cookies`),
 WBI, `bili_jct`, `SESSDATA`, `qrcode_key`, or `X-Upos-Auth` code or sample is
@@ -1182,6 +1303,10 @@ app_desc() {
         qrtool) echo "QR BMP export + capacity report (USER32/GDI32)" ;;
         z98tls) echo "PQ TLS capability probe (KERNEL32/WSOCK32)" ;;
         tls_demo) echo "HTTPS GET/POST with --pq/--aes256 offers (KERNEL32/WSOCK32)" ;;
+        z98gem) echo "Gemini browser over TLS + TOFU (KERNEL32/USER32/GDI32/WSOCK32)" ;;
+        z98irc) echo "IRC client over TLS + SASL (KERNEL32/USER32/GDI32/WSOCK32)" ;;
+        z98print) echo "IPP/CUPS print client (KERNEL32/USER32/GDI32/WSOCK32)" ;;
+        z98shot) echo "screenshot export + PixelSource (KERNEL32/USER32/GDI32/SHELL32/ADVAPI32)" ;;
         z98zip) echo "optional ZIP list/extract (KERNEL32)" ;;
         *) echo "$1" ;;
     esac
@@ -1192,7 +1317,7 @@ while IFS='|' read -r app entry config_sample; do
     {
         echo "$app - Win98/OWC/MinGW/MSVC source kit"
         echo "========================================="
-        echo "Generated from $entry with the committed v174 seed compiler (-osw)."
+        echo "Generated from $entry with the committed v176 seed compiler (-osw)."
         echo "Source only; no EXE and no zip are shipped."
         echo
         echo "Description: $(app_desc "$app")"
@@ -1294,6 +1419,33 @@ variant_check() {
             esac
             case "$libs" in
                 *user32*|*USER32*) fail "$app $wrapper must not link user32" ;;
+            esac
+            ;;
+        z98gem|z98irc|z98print)
+            case "$libs" in
+                *wsock32*|*WSOCK32*) ;;
+                *) fail "$app $wrapper missing wsock32" ;;
+            esac
+            case "$libs" in
+                *gdi32*|*GDI32*) ;;
+                *) fail "$app $wrapper missing gdi32" ;;
+            esac
+            case "$libs" in
+                *user32*|*USER32*) ;;
+                *) fail "$app $wrapper missing user32" ;;
+            esac
+            ;;
+        z98shot)
+            case "$libs" in
+                *wsock32*|*WSOCK32*) fail "$app $wrapper must not link wsock32" ;;
+            esac
+            case "$libs" in
+                *gdi32*|*GDI32*) ;;
+                *) fail "$app $wrapper missing gdi32" ;;
+            esac
+            case "$libs" in
+                *user32*|*USER32*) ;;
+                *) fail "$app $wrapper missing user32" ;;
             esac
             ;;
         z98view|qrtool)

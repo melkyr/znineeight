@@ -378,6 +378,18 @@ entry for each public function. Read the one for the job at hand:
   filter. `std_pngenc.encodeCompressed` is the fixed-Huffman DEFLATE path,
   `std_qr` covers v4-v6 (78/106/134-byte `MAX_URL`), and
   `std_shell.clipboardGetText` is the 32 KiB-capped getter.
+- **P5-M4D native-client modules (no dedicated domain doc yet; source of truth
+  `sf/src/std_*.zig`):** `std_ui` cell-native layout/diff/widgets,
+  `std_gemini` response codec, `std_irc` line/message codec, `std_ipp`
+  request/response codec, `std_ps` Level 2 PostScript text encoder, and
+  `std_pwg` PWG Raster encoder. They are by-path modules with no new `std.zig`
+  re-exports. TLS apps use `timeEnsure`; Gemini/TOFU and z98print IPPS pins are
+  plaintext local state, TOFU replaces chain trust only while
+  CertificateVerify/key possession is still verified, and a mismatch is a hard
+  block. IRC SASL credentials are plaintext at rest through the shared
+  credential slot with redacted crash text. Seed **v176** carries these
+  modules at 444 stdlib fixture dirs; live services and hardware remain
+  operator-only **PENDING**.
 - [cipher.md](sf/docs/std_lib/cipher.md) — `std_cipher`: ChaCha20, Poly1305,
   ChaCha20-Poly1305 AEAD, AES-128, and AES-128-GCM (const T-tables, GHASH).
 - [ecc.md](sf/docs/std_lib/ecc.md) — `std_ecc`: X25519, P-256

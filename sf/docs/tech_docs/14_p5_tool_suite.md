@@ -2027,3 +2027,58 @@ Seed freeze:
 
 Hardware performance and real Win98/OWC/MSVC/live-service acceptance remain
 operator-only **PENDING**; no hardware or live-service claim is made here.
+
+### 9.26 P5-M4D Task 20 — native clients kit, imports, matrix, corpus, credential gate (2026-12-11)
+
+Task 20 closes the P5-M4D kit and verification surface. No stdlib or seed
+archive was changed; the seed stays **v176** (archive md5
+`590c9daade648707b07cc71e3da34d08`, binary/fixed point
+`1a42993a219f5f402bd906503ba814d5`, 112 std files, **444** stdlib fixture
+dirs).
+
+- **Kit.** `scripts/win32_cross/prepare_p5_m4_kit.sh` now pins the v176 seed
+  and emits `z98gem`, `z98irc`, `z98print`, and `z98shot` (conditional on its
+  source) beside the existing apps. A scratch generation produced **16 apps /
+  96 manifest variants** with no `.o/.obj/.exe/.log/.zip` output; every app
+  keeps emitted C/H, runtime support, compiler scripts, and a manifest wrapper.
+  Native clients link KERNEL32/USER32/GDI32/WSOCK32; `z98shot` links
+  KERNEL32/USER32/GDI32/SHELL32/ADVAPI32 and no WSOCK32.
+- **Import gates.** The no-CRT PEs pass the exact 9x whitelist:
+  `z98gem.exe`, `z98irc.exe`, and `z98print.exe` import
+  `DLL KERNEL32/USER32/GDI32/WSOCK32`; `z98shot.exe` imports
+  `DLL KERNEL32/USER32/GDI32/SHELL32/ADVAPI32`. No new symbol or DLL was
+  added to `check_win9x_imports.sh`.
+- **Recorded Wine/Xvfb evidence.** Seed-v176 tiers PASS:
+  `tier_common` 4/0, `tier_ui_gfx` 7/0, `tier_gem` 21/0, `tier_irc` 15/0,
+  `tier_print` 41/0, and `tier_shot` 11/0 with 2 hardware-pixel PENDING items.
+  These are Linux-hosted replay results, not a Win98 claim.
+- **Matrix.** The native example matrix remains **30/30** with the documented
+  `-ffast -o OUT` + `sh OUT/build_target.sh linux prog` recipe. The four new
+  apps are Windows-only non-matrix entries because they transitively include
+  Windows headers through `std_gfx_pal`.
+- **Corpus.** The v176 classifier reports **1415 dirs = 1205 OK / 62 GREEN /
+  148 FAIL / 0 ICE / 0 CRASH**. The new `z98gem`, `z98irc`, `z98print`, and
+  `z98shot` dirs are expected Windows-only native FAILs; both credential
+  fixtures classify OK.
+- **Credential gate.** `scripts/check_credential_hygiene.sh` accepts
+  `TARGET=<dir>`, still rejects committed secret patterns and Bilibili/upos
+  code, and now also rejects a missing
+  `cred.installCrashRedaction` in `examples/z98/z98irc` and
+  credential-to-log calls to `std.io.print`/`printInt`/`write` whose
+  identifier arguments are `password`, `passwd`, `secret`, `token`,
+  `api_key`, `refresh_token`, or carry `_password`/`_token` suffixes. String
+  literals/help text are exempt, as is the IRC flood-token counter.
+  `cred_hygiene_good_xmod` passes (`CREDENTIAL HYGIENE OK`); the explicit
+  `cred_hygiene_bad_xmod` run fails with `FAIL: credential-to-log calls` and
+  exit 1.
+- **State/security facts.** Gemini TOFU pins (`known_hosts.ini`) and z98print
+  IPPS pins are plaintext local state keyed by `(host, port)`; TOFU replaces
+  chain trust only, CertificateVerify/key possession is still verified, and a
+  mismatch is a hard block. IRC SASL credentials are plaintext at rest through
+  the shared credential slot with redacted crash text. Text prints as Level 2
+  PostScript; images negotiate PNG/JPEG/PWG. `z98shot` streams BMP rows through
+  the shared PixelSource and `z98print` never captures.
+
+Live Gemini capsules, live IRC servers, live CUPS devices, OWC/MSVC compile,
+and real Win98 hardware remain operator-only **PENDING**; no live-service or
+hardware PASS is claimed.

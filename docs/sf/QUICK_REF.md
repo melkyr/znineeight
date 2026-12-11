@@ -1089,6 +1089,61 @@ FAILs. Historical v170 M3/M4A counts stay historical. Operator checklist:
 `lin_bin/cookbook.md`. Real Win98/hardware remains **PENDING**; Wine/Xvfb is
 evidence only.
 
+### Build P5-M4D native clients (z98gem, z98irc, z98print, z98shot)
+
+The P5-M4D kit on seed **v176** (444 stdlib fixture dirs) adds the Gemini, IRC,
+IPP print, and PixelSource screenshot apps. All four are Windows-only
+non-matrix entries; the native example matrix stays **30/30** because the new
+apps transitively include Windows headers through `std_gfx_pal`.
+
+```bash
+ZIG=${ZIG:-/tmp/p5m4d_t14b_work/zig1_5_clean}
+ZIG=$ZIG OUT=/tmp/p5m4d_common sh examples/z98/common/tests/tier_common.sh
+ZIG=$ZIG OUT=/tmp/p5m4d_uigfx  sh examples/z98/common/tests/tier_ui_gfx.sh
+ZIG=$ZIG OUT=/tmp/p5m4d_gem    sh examples/z98/z98gem/tests/tier_gem.sh
+ZIG=$ZIG OUT=/tmp/p5m4d_irc    sh examples/z98/z98irc/tests/tier_irc.sh
+ZIG=$ZIG OUT=/tmp/p5m4d_print  sh examples/z98/z98print/tests/tier_print.sh
+ZIG=$ZIG OUT=/tmp/p5m4d_shot   sh examples/z98/z98shot/tests/tier_shot.sh
+
+bash scripts/win32_cross/check_win9x_imports.sh <out>/z98gem.exe 9x
+bash scripts/win32_cross/check_win9x_imports.sh <out>/z98irc.exe 9x
+bash scripts/win32_cross/check_win9x_imports.sh <out>/z98print.exe 9x
+bash scripts/win32_cross/check_win9x_imports.sh <out>/z98shot.exe 9x
+# expected for each: IMPORT GATE PASS (9x); no new whitelist symbols
+```
+
+Security/state notes: Gemini TOFU pins (`known_hosts.ini`) and z98print IPPS
+pins are plaintext local files keyed by `(host, port)`; TOFU replaces chain
+trust only, CertificateVerify/key possession is still verified, and a changed
+pin is a hard block. IRC SASL credentials are plaintext at rest through the
+shared credential slot; crash text is redacted. Text prints as Level 2
+PostScript and images negotiate PNG/JPEG/PWG. `z98shot` streams BMP rows
+through the shared PixelSource; `z98print` never captures.
+
+The credential gate now also rejects missing `cred.installCrashRedaction` in
+`examples/z98/z98irc` and credential-to-log calls (`std.io.print`/`printInt`/
+`write` with `password`/`passwd`/`secret`/`token`/`api_key`/`refresh_token`
+or `_password`/`_token` names; string literals/help text and the IRC
+flood-token counter are exempt). `TARGET=<dir>` runs it on a fixture:
+
+```bash
+sh scripts/check_credential_hygiene.sh   # CREDENTIAL HYGIENE OK
+TARGET=repro/mi_matrix/cred_hygiene_good_xmod sh scripts/check_credential_hygiene.sh
+TARGET=repro/mi_matrix/cred_hygiene_bad_xmod  sh scripts/check_credential_hygiene.sh  # exit 1
+```
+
+Kit: `ZIG=/tmp/p5m4d_t14b_work/zig1_5_clean bash
+scripts/win32_cross/prepare_p5_m4_kit.sh` emits source-only z98view, z98wall,
+z98res, z98drop, z98arch, z98sky, z98up, z98clip, qrtool, z98tls, tls_demo,
+z98gem, z98irc, z98print, z98shot, and optional z98zip.
+
+Corpus with the v176 seed: **1415 dirs = 1205 OK / 62 GREEN / 148 FAIL / 0 ICE
+/ 0 CRASH**. The new native app dirs are expected Windows-only native FAILs
+(`z98gem`, `z98irc`, `z98print`, `z98shot`); both credential fixtures classify
+OK. Historical v174 counts stay historical. Live Gemini/IRC/CUPS services and
+real Win98 hardware remain operator-only **PENDING**; Wine/Xvfb is evidence
+only.
+
 ## Run tests
 
 Current coverage is the stdlib fixture/crosscheck harness; `build_test.sh` is a

@@ -981,7 +981,9 @@ complete programs that exercise the language-wins features and the PAL/networkin
 - **`qrtool`** — a no-CRT QR-to-BMP exporter (`--capacity`, 1-bit BMP export, Windows-only
   `--show`; max 53 bytes; operator checklist in `examples/z98/qrtool/WIN98.md`).
 - **`z98shot`** — a no-CRT Win9x screen-capture tool (on-demand 24-bit BMP,
-  `--delay`/`--cursor`, 8.3 `SHOT.BMP`/`SHOT~N.BMP` reservation).
+  `--delay`/`--cursor`, 8.3 `SHOT.BMP`/`SHOT~N.BMP` reservation) that now
+  streams through the shared `PixelSource` (GDI screen or headless `--pnm`);
+  real-hardware pixel content remains **PENDING**.
 - **`z98drop`** — a no-CRT Win9x HTTP upload/download drop server (token URL,
   4 connections, multipart upload to `C:\INBOX`, `/shots` outbox download;
   `--qr` opens a real resident QR window and falls back to a local BMP).
@@ -1002,6 +1004,25 @@ complete programs that exercise the language-wins features and the PAL/networkin
 - **`z98zip`** — an optional no-CRT Win9x console ZIP list/extract tool
   (`std_zip` stored/deflate, CRC-32 verified, unsafe paths rejected); not
   required for the M4A exit demo.
+- **`z98gem`** — a cell-native Gemini browser (`std_ui`/`std_gfx`, TLS +
+  TOFU, address bar/document pane/status, links, back/forward, bookmarks).
+  Pins are plaintext local state; a mismatch is a hard block and
+  CertificateVerify/key possession is still enforced.
+- **`z98irc`** — a native IRC client over TLS 1.3 with CAP/SASL PLAIN, a
+  2000-line scrollback ring, completion/history/flood bucket, and
+  reconnect/backoff; no DCC. IRC credentials are plaintext at rest through the
+  shared credential slot and crash text is redacted.
+- **`z98print`** — a native IPP/CUPS print client (`ipp://` plain HTTP on 631,
+  `ipps://` TOFU with per-`(host, port)` pins). Text prints as Level 2
+  PostScript; images use IPP/PWG raster or PNG/JPEG. No capture or resident
+  spooler. Pins are plaintext local state.
+- **P5-M4D native-client kit** — the seed **v176** source kit (444 stdlib
+  fixture dirs) adds `z98gem`, `z98irc`, `z98print`, and `z98shot` beside the
+  existing apps, with Win9x import gates, manifest wrappers, and
+  `scripts/check_credential_hygiene.sh` extended to reject credential-to-log
+  calls (string literals/help text and the IRC flood-token counter are
+  exempt). Live capsules/servers/CUPS devices and real Win98 hardware remain
+  operator-only **PENDING**; no live or hardware PASS is claimed.
 - **`z9gb`** — a DMG (original Game Boy) and CGB (Game Boy Color) emulator, now at **P5
   (SM83 dynarec)**: CPU, MMU/timer/serial, scanline PPU, MBC1/MBC3(+RTC)/MBC5/MBC7,
   battery `.sav`/`.rtc` saves, DMG/CGB APU, CGB color palettes/attributes, VRAM/WRAM
