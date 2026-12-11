@@ -42,7 +42,7 @@ const HISTORY_MAX: usize = 64;
 const BOOKMARK_MAX: usize = 64;
 const VISIT_MAX: usize = 6;
 const EVENTS_MAX: usize = 65536;
-const SERVER_MAX: usize = 65536;
+const SERVER_MAX: usize = 262144;
 const RESPONSE_MAX: usize = 131072;
 const SCREEN_MAX: usize = 8192;
 const STATUS_MAX: usize = 512;
@@ -63,6 +63,7 @@ const SERVER_PATH: []const u8 = "server.bin";
 const SAVED_PATH: []const u8 = "saved.gmi";
 const SCREEN_PATH: []const u8 = "screen.txt";
 const TIME_STATE_PATH: []const u8 = "time_state.ini";
+const TEST_NOW_PATH: []const u8 = "test_now.ini";
 
 const W_ADDR: u16 = 1;
 const W_DOC: u16 = 2;
@@ -117,6 +118,9 @@ const Src = struct {
     data: []const u8,
     pos: usize,
     saw_close: bool,
+    // 0 = still open/unknown, 1 = clean EOF, 2 = error/abrupt close.
+    end_status: u8,
+    force_error: bool,
 };
 
 var g_arena_buf: [ARENA_SIZE]u8 = undefined;
@@ -171,6 +175,7 @@ var g_error: []const u8 = "none";
 var g_hops: u8 = 0;
 var g_truncated: bool = false;
 var g_expired: bool = false;
+var g_expiry_bypass: bool = false;
 var g_saved: usize = 0;
 var g_now: i64 = 0;
 var g_test_mode: bool = false;
@@ -536,6 +541,17 @@ fn ensureTime() void {
     _ = time_sync.timeEnsure(&ar, cfg) catch {};
     g_now = time.wallClockUnix();
     if (g_now <= 0) g_now = TIME_FLOOR;
+    if (g_test_mode) {
+        var nbuf: [64]u8 = undefined;
+        const n = loadFile(TEST_NOW_PATH, nbuf[0..]);
+        var lo: usize = 0;
+        var hi = n;
+        while (lo < hi and (nbuf[lo] == ' ' or nbuf[lo] == '\t' or nbuf[lo] == '\r' or nbuf[lo] == '\n')) : (lo += 1) {}
+        while (hi > lo and (nbuf[hi - 1] == ' ' or nbuf[hi - 1] == '\t' or nbuf[hi - 1] == '\r' or nbuf[hi - 1] == '\n')) : (hi -= 1) {}
+        if (hi > lo) {
+            if (parse.parseInt64(nbuf[lo..hi])) |v| g_now = v;
+        }
+    }
 }
 
 fn ensureNet() bool {
@@ -587,6 +603,7 @@ fn replayHandshake(raw: []const u8) bool {
     var pos: usize = 0;
     var established = false;
     var guard: usize = 0;
+    var total: usize = 0;
     while ((pos < raw.len or !established) and guard < 100000) {
         guard += 1;
         var input: []const u8 = "";
@@ -604,8 +621,14 @@ fn replayHandshake(raw: []const u8) bool {
             },
             else => {},
         }
+        while (total < g_response.len) {
+            const n = tls.tlsRead(&g_tls_session, g_response[total..]) catch 0;
+            if (n == 0) break;
+            total += n;
+        }
         if (established and pos >= raw.len) break;
     }
+    g_response_len = total;
     return established;
 }
 
@@ -615,13 +638,6 @@ fn openConnection(host: []const u8, port: u16) bool {
         initTls(TEST_HOST, TEST_SEED);
         if (g_server_len == 0) return false;
         if (!replayHandshake(g_server[0..g_server_len])) return false;
-        var total: usize = 0;
-        while (total < g_response.len) {
-            const n = tls.tlsRead(&g_tls_session, g_response[total..]) catch 0;
-            if (n == 0) break;
-            total += n;
-        }
-        g_response_len = total;
         g_connected = true;
         return true;
     }
@@ -676,6 +692,7 @@ fn srcRead(ctx: *void, buf: []u8) i32 {
     if (s.mode == .memory) {
         if (s.pos >= s.data.len) {
             s.saw_close = true;
+            s.end_status = if (s.force_error) 2 else 1;
             return -1;
         }
         var n = s.data.len - s.pos;
@@ -690,15 +707,18 @@ fn srcRead(ctx: *void, buf: []u8) i32 {
             if (e == error.WouldBlock) {
                 if (!waitIo(s.io, IO_TIMEOUT_MS)) {
                     s.saw_close = true;
+                    s.end_status = 2;
                     return -1;
                 }
                 continue;
             }
             s.saw_close = true;
+            s.end_status = 2;
             return -1;
         };
         if (n == 0) {
             s.saw_close = true;
+            s.end_status = 1;
             return -1;
         }
         return @intCast(i32, n);
@@ -755,9 +775,32 @@ fn readResponse(url: []const u8) bool {
     g_http.mime_len = 0;
 
     if (g_test_mode) {
-        g_src = Src{ .mode = .memory, .io = &g_io, .data = responseSection(url), .pos = 0, .saw_close = false };
+        var data = responseSection(url);
+        var force_error = false;
+        const marker = "!source-error\n";
+        if (data.len >= marker.len and eq(data[0..marker.len], marker)) {
+            data = data[marker.len..];
+            force_error = true;
+        }
+        g_src = Src{
+            .mode = .memory,
+            .io = &g_io,
+            .data = data,
+            .pos = 0,
+            .saw_close = false,
+            .end_status = 0,
+            .force_error = force_error,
+        };
     } else {
-        g_src = Src{ .mode = .tls, .io = &g_io, .data = "", .pos = 0, .saw_close = false };
+        g_src = Src{
+            .mode = .tls,
+            .io = &g_io,
+            .data = "",
+            .pos = 0,
+            .saw_close = false,
+            .end_status = 0,
+            .force_error = false,
+        };
     }
     const bs = stream.ByteSource{ .ctx = @ptrCast(*void, &g_src), .read_fn = srcRead };
     var lr = stream.tlsLineReaderInit(bs);
@@ -808,13 +851,23 @@ fn readResponse(url: []const u8) bool {
         const n = copyInto(g_body[0..], lr.buf[from..]);
         g_body_len = n;
     }
-    while (g_body_len < BODY_MAX) {
-        const r = bs.read_fn(bs.ctx, g_body[g_body_len..]);
-        if (r < 0) break;
-        if (r == 0) continue;
-        g_body_len += @intCast(usize, r);
+    var overflow = false;
+    while (true) {
+        if (g_body_len < BODY_MAX) {
+            const r = bs.read_fn(bs.ctx, g_body[g_body_len..]);
+            if (r < 0) break;
+            if (r == 0) continue;
+            g_body_len += @intCast(usize, r);
+        } else {
+            var discard: [4096]u8 = undefined;
+            const r = bs.read_fn(bs.ctx, discard[0..]);
+            if (r < 0) break;
+            if (r == 0) continue;
+            overflow = true;
+        }
     }
-    if (g_body_len > 0 and g_body[g_body_len - 1] != '\n') g_truncated = true;
+    g_truncated = overflow or g_src.end_status == 2;
+    if (overflow) g_error = "body-too-large";
     return true;
 }
 
@@ -932,7 +985,7 @@ fn itemRender(ctx: *void, index: u32, cells: []std_ui.Cell) u32 {
 
 fn finishResponse(url: []const u8) void {
     renderBody(url);
-    g_error = "none";
+    if (!g_truncated) g_error = "none";
     setStatus();
     historySetCurrent(url);
     slotSet(&g_url, url);
@@ -960,6 +1013,7 @@ fn acceptPending() void {
             _ = known.save(&g_known, KNOWN_PATH);
         }
         g_expired = true;
+        g_expiry_bypass = true;
     }
     closeModal();
     const url = slotSlice(&g_pending_url);
@@ -999,6 +1053,8 @@ fn handleRedirect(url: []const u8, status: u16, meta: []const u8) void {
 
 fn fetch(url: []const u8, hop: u8) void {
     resetResult();
+    const expiry_bypass = g_expiry_bypass;
+    g_expiry_bypass = false;
     g_hops = hop;
     if (g_modal != .none) return;
     if (hop == 0) {
@@ -1065,14 +1121,18 @@ fn fetch(url: []const u8, hop: u8) void {
     if (k.not_after != 0 and g_now > k.not_after) expired = true;
     if (cert_na != 0 and g_now > cert_na) expired = true;
     if (expired) {
-        slotSet(&g_pending_url, url);
-        g_pending_hop = hop;
-        g_pending_sha = fp;
-        g_pending_na = cert_na;
-        closeConnection();
-        openModal(.expired, "Certificate expired. Continue explicitly?", true);
-        setStatus();
-        return;
+        if (expiry_bypass) {
+            g_expired = true;
+        } else {
+            slotSet(&g_pending_url, url);
+            g_pending_hop = hop;
+            g_pending_sha = fp;
+            g_pending_na = cert_na;
+            closeConnection();
+            openModal(.expired, "Certificate expired. Continue explicitly?", true);
+            setStatus();
+            return;
+        }
     }
 
     const ok = readResponse(url);
@@ -1716,6 +1776,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     g_empty_store = x509.TrustStore{ .anchors = emptyAnchors() };
     g_fold = text_fold.initSession();
     g_expired = false;
+    g_expiry_bypass = false;
     g_saved = 0;
     known.init(&g_known);
     known.load(&g_known, KNOWN_PATH);

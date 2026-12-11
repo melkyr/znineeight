@@ -409,18 +409,47 @@ else
     fail_log save
 fi
 
-# --- body-to-EOF and truncated body ----------------------------------------
-d=$(new_case truncated)
+# --- body-to-EOF, clean non-newline, truncated body, overflow --------------
+d=$(new_case body_clean)
 printf '20 text/gemini\r\npartial body' >"$d/response.gmi"
+record_server "$d" || fail_case "body_clean fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
+if run_case body_clean "gemini://pq.test/" "$EV_IDLE" \
+    && grep -Fq "GEM truncated=0" "$d.log" \
+    && grep -Fq "GEM code=20" "$d.log"; then
+    pass_case "clean non-newline body is not marked truncated"
+else
+    fail_case "clean non-newline body case"
+    fail_log body_clean
+fi
+
+d=$(new_case truncated)
+printf '!source-error\n20 text/gemini\r\npartial body\n' >"$d/response.gmi"
 record_server "$d" || fail_case "truncated fixture recording"
 cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
 if run_case truncated "gemini://pq.test/" "$EV_IDLE" \
     && grep -Fq "GEM truncated=1" "$d.log" \
     && grep -Fq "GEM code=20" "$d.log"; then
-    pass_case "truncated body surfaced at EOF"
+    pass_case "truncated body surfaced at abrupt source close"
 else
     fail_case "truncated body case"
     fail_log truncated
+fi
+
+d=$(new_case body_overflow)
+printf '20 text/gemini\r\n' >"$d/response.gmi"
+dd if=/dev/zero bs=1000 count=70 2>/dev/null | tr '\000' 'A' >>"$d/response.gmi"
+printf '\n' >>"$d/response.gmi"
+record_server "$d" || fail_case "body_overflow fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
+if run_case body_overflow "gemini://pq.test/" "$EV_IDLE" \
+    && grep -Fq "GEM truncated=1" "$d.log" \
+    && grep -Fq "GEM error=body-too-large" "$d.log" \
+    && grep -Fq "GEM code=20" "$d.log"; then
+    pass_case "oversized body consumed to EOF and surfaced"
+else
+    fail_case "body overflow case"
+    fail_log body_overflow
 fi
 
 d=$(new_case truncated_header)
@@ -511,12 +540,14 @@ fi
 d=$(new_case tofu_expired)
 mk_render_response "$d/response.gmi"
 record_server "$d" || fail_case "tofu_expired fixture recording"
-cp "$REGEN/known_hosts_expired.ini" "$d/known_hosts.ini"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
+printf '1893456001\n' >"$d/test_now.ini"
 if run_case tofu_expired "gemini://pq.test/" "$EV_ACCEPT" \
     && grep -Fq "GEM pin=pinned" "$d.log" \
     && grep -Fq "GEM expired=continued" "$d.log" \
-    && grep -Fq "GEM code=20" "$d.log"; then
-    pass_case "expired certificate warns and continues"
+    && grep -Fq "GEM code=20" "$d.log" \
+    && grep -Eq "GEM bytes=[1-9][0-9]*" "$d.log"; then
+    pass_case "genuinely expired certificate warns and continues once"
 else
     fail_case "expired continuation case"
     fail_log tofu_expired
