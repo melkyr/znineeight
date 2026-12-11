@@ -61,16 +61,23 @@ const std_crypto = @import("std_crypto.zig"); // equivalent, explicit
 
 ## Shipped seed
 
-The committed seed is **v174** (`release/seed/zig1-seed.tgz`, archive md5
-`243274194248e40bdca26e8166868a34`), with **106** std files (`std.zig` +
-105 `std_*.zig`; by-path **88** = 76 public/core + 11 private `*_pal`
+The committed seed is **v175** (`release/seed/zig1-seed.tgz`, archive md5
+`811a04fa6a5b4aff5cf739fc5638a5b0`), with **112** std files (`std.zig` +
+111 `std_*.zig`; by-path **94** = 82 public/core + 11 private `*_pal`
 companions + 1 internal `std_rootca_data` data module) and `lib/manifest.md5`
-md5 `3dcfa3cf9cb513fd2f7b7d773dd227c2`. v174 is the P5-M4C Task 15
-regression-edge hardening (v173 was the Task 9C redirect-hardening fix;
+md5 `bc337b79b182667838c771ad929e7c1c`. The Win9x companion zip is
+`release/seed/zig1_seed_w9.zip` (md5 `1ff7a5f19d781655f9d0bc213287f3fc`).
+v175 is the P5-M4D Part A native-clients stdlib freeze: the six new by-path
+modules `std_ui`, `std_gemini`, `std_irc`, `std_ipp`, `std_ps`, and `std_pwg`
+with no new `std.zig` re-exports and no post-freeze stdlib edits; the gate is
+**443 dirs / 0 failures**, crosscheck **10/10**, and emit **9/9**. The
+compiler is unchanged, so the fixed point is still
+`1a42993a219f5f402bd906503ba814d5`. Hardware performance and
+Win98/OWC/MSVC/live services remain operator-only PENDING (no hardware
+claim). v174 (now superseded) was the P5-M4C Task 15 regression-edge hardening
+(v173 was the Task 9C redirect-hardening fix;
 v172 was the redirect/replay hardening; v171 was the P5-M4C publish-apps
-stdlib freeze carrying the P5-M4B PQ/TLS surface, v170): the compiler is
-unchanged, so the fixed point is
-still `1a42993a219f5f402bd906503ba814d5`; `std_http.HttpError` adds
+stdlib freeze carrying the P5-M4B PQ/TLS surface, v170): `std_http.HttpError` adds
 `RedirectDenied` for disallowed host, HTTPS downgrade, hop/loop, missing or
 ambiguous `Location`, and reset failure, and every `Location` form is
 normalized (absolute, protocol-relative, relative, query-only,
@@ -101,14 +108,14 @@ SLH-DSA-SHA2/SHAKE `0x0911..0x091C`; PQ X.509 classifies the 15 CSOR OIDs
 `2.16.840.1.101.3.4.3.17..31` with no AlgorithmIdentifier parameters. The
 classical X25519/P-256/P-384/RSA-PSS and TLS 1.2/1.3 paths are unchanged and
 fail-closed; a handshake chain over 64 KiB (`TLS_HANDSHAKE_MAX = 65536`) is an
-explicit `RecordTooLarge`. The seven new pinned P5-M4C fixtures take the full
+explicit `RecordTooLarge`. The seven new pinned P5-M4C fixtures took the full
 gate to **434 dirs / 0 failures**, crosscheck **10/10**, and emit **9/9**.
-Hardware performance is **PENDING** (no hardware claim). v170 (now superseded)
+Hardware performance was **PENDING** (no hardware claim). v170 (now superseded)
 was the P5-M4B PQ/TLS constant-collision fix rotation (unique
 `MLKEM_MAX_K`/`MLDSA_MAX_K`/`SLH_MAX_K`/`MLKEM_Q`, compiler defect **D38**);
 v168/v167/v166/v165/v164 were the P5-M4A refinements and PNG/JPEG rotations.
-The Win9x companion zip is `release/seed/zig1_seed_w9.zip` (md5
-`a24aa9c963fab752a88e7083e7be604d`).
+The historical v174 Win9x companion zip md5 was
+`a24aa9c963fab752a88e7083e7be604d`.
 
 **Phase 3.3 HTTP/2 surface.** `std_tls` gains ALPN (`alpn_h2`,
 `tlsAlpnSelected`) and the opt-in `prefer_chacha20` suite/group ordering;

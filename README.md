@@ -48,7 +48,7 @@ canonical, MSVC 6 `/MT`, MinGW CRT) with the Linux artifacts. It rolls up the v1
 the z9play/z9torr optimizations, example idiom modernization, and the portable switch /
 negative-case / enum emission fixes. The **self-hosted milestone is complete**: `zig1`
 compiles itself, the compilation is **deterministic to a fixed point** (current self-compile
-binary md5 `1a42993a219f5f402bd906503ba814d5`; committed seed **v174**,
+binary md5 `1a42993a219f5f402bd906503ba814d5`; committed seed **v175**,
 `release/seed/zig1-seed.tgz`; the fixed point moved from v141 `cf68f192…` by the Phase 3.1
 Task 1/7 compiler-source changes, v142-v145 retained `cd8d283b…`, the Phase 3.5 defect
 closure moved it to `de5e99b6…`, the final expected-type fix moved it to
@@ -86,9 +86,11 @@ constant-collision fix rotation kept it at `1a42993a…` with the same
 it at `1a42993a…` with a 106-file `lib/` payload, the v172 P5-M4C
 redirect/replay hardening kept it at `1a42993a…` with the same 106-file
 `lib/` payload, the v173 P5-M4C redirect-hardening fix kept it at
-`1a42993a…` with the same 106-file `lib/` payload, and the v174 P5-M4C
+`1a42993a…` with the same 106-file `lib/` payload, the v174 P5-M4C
 regression-edge hardening rotation kept it at `1a42993a…` with the same
-106-file `lib/` payload), the 4-program emission gate values
+106-file `lib/` payload, and the v175 P5-M4D Part A native-clients stdlib
+freeze kept it at `1a42993a…` with a 112-file `lib/` payload), the 4-program
+emission gate values
 moved by F6's explicit
 `Z98_CDECL` typedef token and F1's definition/forward-declaration `Z98_CDECL`
 token (see [Determinism](#determinism)), and the maintained
@@ -249,12 +251,19 @@ C89** and rebuild **byte-identical binaries** — the self-compile fixed point i
 
 - **Current self-compile fixed point:** self-compiled `zig1` binary md5
   `1a42993a219f5f402bd906503ba814d5` (48 module `.c` + 49 module `.h`,
-  13,146,829 bytes, 0 `error[`, 0 PANIC; a rebuild from the committed v174
+  13,146,829 bytes, 0 `error[`, 0 PANIC; a rebuild from the committed v175
   archive is hop1 == hop2 == `1a42993a219f5f402bd906503ba814d5`), committed
-  seed **v174** (`release/seed/zig1-seed.tgz`, archive md5
-  `243274194248e40bdca26e8166868a34`; Win9x zip md5
-  `a24aa9c963fab752a88e7083e7be604d`; `lib/manifest.md5` md5
-  `3dcfa3cf9cb513fd2f7b7d773dd227c2`, 106 std files). v174 is the P5-M4C
+  seed **v175** (`release/seed/zig1-seed.tgz`, archive md5
+  `811a04fa6a5b4aff5cf739fc5638a5b0`; Win9x zip md5
+  `1ff7a5f19d781655f9d0bc213287f3fc`; `lib/manifest.md5` md5
+  `bc337b79b182667838c771ad929e7c1c`, 112 std files). v175 is the P5-M4D
+  Part A native-clients stdlib freeze: it adds the six by-path modules
+  `std_ui`, `std_gemini`, `std_irc`, `std_ipp`, `std_ps`, and `std_pwg` with
+  no new `std.zig` re-exports, and no post-freeze stdlib edits. The std set is
+  112 files / 111 `std_*.zig` / 17 re-exports / by-path 94 = 82 public/core +
+  11 PAL + 1 data; the gate is 443 dirs / 0 failures, crosscheck 10/10, emit
+  9/9. Hardware/Win98/OWC/MSVC/live services remain operator-only PENDING.
+  v174 (now superseded) was the P5-M4C
   Task 15 regression-edge hardening: `std_http.HttpError.RedirectDenied`
   distinguishes redirect policy/encoding failures from ordinary response
   errors, `std_upload` maps `RedirectDenied`/`BadUrl`/`BadHeader`/`TooLarge`
@@ -273,9 +282,10 @@ C89** and rebuild **byte-identical binaries** — the self-compile fixed point i
   307/308 body-request redirects with bounded hops, HTTPS/host policy,
   sensitive-header forwarding, and reset-before-replay; `std_upload` adds
   `UploadSource.reset_fn`, `UploadRedirect`, and `uploadPutRedirect` for the
-  single-PUT IA path. The compiler is unchanged (fixed point stays
-  `1a42993a…`), the std set remains 106 files, and the gate remains 434 dirs /
-  0 failures, crosscheck 10/10, emit 9/9. v171 (now superseded) was the P5-M4C
+  single-PUT IA path. The compiler was unchanged (fixed point stayed
+  `1a42993a…`), the std set remained 106 files, and the gate remained 434
+  dirs / 0 failures, crosscheck 10/10, emit 9/9. v171 (now superseded) was the
+  P5-M4C
   publish-apps stdlib freeze: it adds the three by-path modules `std_jsonw`
   (streaming JSON writer), `std_upload` (resumable/chunked upload substrate
   with 64-bit lengths kept as `lo`/`hi` pairs), and `std_shell_clip`
@@ -696,7 +706,7 @@ over) and pool 18,871K (18.4 MB; +2.4 MB over).
 ## Minimum Requirements
 | Requirement | Linux | Windows 9x |
 |---|---|---|
-| **RUNNING `zig1`** (compiling a program with a released binary) | `zig1` binary + the 106-file `lib/` std set next to it (auto-discovered; current v174 seed); **~21 MB peak RSS at `-s0 -ffast` at v156** (Task 24b: 21,516 KiB / 21.0 MB; `pool` 20,358K / 19.9 MB; historical v135: D-safe 20,716 kB / 20.2 MB, D-fast 20,100 kB / 19.6 MB, spill `-s0` pool 18,677K / 18.2 MB); the <16 MB goal is not met | `zig1_w32.exe` + the std set on the search path (`-I <lib>`; win has no exe-relative auto-discovery); **runtime not measured** — Wine is evidence only |
+| **RUNNING `zig1`** (compiling a program with a released binary) | `zig1` binary + the 112-file `lib/` std set next to it (auto-discovered; current v175 seed); **~21 MB peak RSS at `-s0 -ffast` at v156** (Task 24b: 21,516 KiB / 21.0 MB; `pool` 20,358K / 19.9 MB; historical v135: D-safe 20,716 kB / 20.2 MB, D-fast 20,100 kB / 19.6 MB, spill `-s0` pool 18,677K / 18.2 MB); the <16 MB goal is not met | `zig1_w32.exe` + the std set on the search path (`-I <lib>`; win has no exe-relative auto-discovery); **runtime not measured** — Wine is evidence only |
 | **BUILDING the compiler from source** | gcc (C89) for the emitted C — gcc backend **~177 MB** peak (Row E, 181,564 kB); rebuild from the committed seed (no zig0) | the three Windows compilers: `zig1_w32.exe` (OpenWatcom static CLIB, canonical), `zig1_w32_msvc.exe` (MSVC 6 `/MT`), and `z98_mingw_crt_w32.exe` (MinGW CRT, requires `msvcrt.dll`); built from the release seed zip (v135 for 0.21.2); cross-compile not measured here |
 
 > **At v156, Linux `zig1` self-compiles at ~21 MB peak RSS / ~19.9 MB pool at `-s0` (Task
@@ -741,7 +751,7 @@ Two workflows: run a released binary, or build `zig1` from the source archive.
 **Build `zig1` from source** — download the release source archive **`zig1_src.tgz`** (linux) or
 **`zig1_src.zip`** (win9x-unpackable). It contains the full compiler source tree (`sf/src/*.zig` +
 `sf/src/include/`), a `RELEASE_README.txt` with the exact where/how build commands, and a
-`lib/` std payload. The current repo seed is **v174** with **106** std files; the historical
+`lib/` std payload. The current repo seed is **v175** with **112** std files; the historical
 0.21.2 release source archive carried 51. This source is a Zig-subset program, **not** directly compilable by a C toolchain: the
 seed model is the only rebuild path — rebuild it from the committed seed
 `release/seed/zig1-seed.tgz` with only `gcc` via
@@ -761,14 +771,14 @@ sh out/build_target.sh          # or: ./out/build_target.sh after the first run
 objects, so no repo include path and no hand-listed runtime trio are needed. `--dump-c89` is now a
 **debug alias**: on its own it writes a single C file to stdout; with `-o <dir>` it writes
 per-module `.c`/`.h` files.
-(For the current repo seed, install the **106-file `lib/`** — `std.zig` plus 105 `std_*.zig` —
+(For the current repo seed, install the **112-file `lib/`** — `std.zig` plus 111 `std_*.zig` —
 next to the `zig1` binary in a `lib/` dir for `@import("std")`; the historical 0.21.2 release
 shipped 51 files. Windows users pass `-I <lib>` explicitly.)
 The authoritative, always-verified command set lives in [docs/sf/QUICK_REF.md](docs/sf/QUICK_REF.md);
 the build script is `scripts/seed/build_from_seed.sh`. Release binaries (`zig1_linux32` /
 `zig1_w32.exe`) ship with a sibling `lib/` and `MANIFEST.txt` (md5/sha256/sizes).
 
-**Historical release artifacts (0.21.2, seed v135; separate from the current v174/106-file repo seed — see [Determinism](#determinism))** — `zig1_linux32` (md5 `cf68f192900e7f6618c11e1712b74b3a`, the v135
+**Historical release artifacts (0.21.2, seed v135; separate from the current v175/112-file repo seed — see [Determinism](#determinism))** — `zig1_linux32` (md5 `cf68f192900e7f6618c11e1712b74b3a`, the v135
 fixed point); `zig1_w32.exe` (OpenWatcom static CLIB, md5 `3e944a2c4d4842422ff9108d534a9f42`);
 `zig1_w32_msvc.exe` (MSVC 6 `/MT`, md5 `1141ecbf15e720da955b0434eeb8624d`); `z98_mingw_crt_w32.exe`
 (MinGW CRT, md5 `f08ddae7fc7924e7a372174c437ed380`; requires `msvcrt.dll`);
@@ -852,20 +862,29 @@ To build a Z98 program on a target machine you need:
 - [README_zig0_bootstrap.md](README_zig0_bootstrap.md) — the preserved bootstrap-era (`zig0`)
   README, kept byte-verbatim.
 
-## Standard Library  [updated: 2026-12-10 — v174]
-The Z98 standard library lives in `sf/src/`. The shipped seed payload is **106**
-files: `std.zig` plus **105** `std_*.zig`. `std.zig` re-exports **17** modules
+## Standard Library  [updated: 2026-12-11 — v175]
+The Z98 standard library lives in `sf/src/`. The shipped seed payload is **112**
+files: `std.zig` plus **111** `std_*.zig`. `std.zig` re-exports **17** modules
 (`io`, `fmt`, `arena`, `str`, `mem`, `math`, `debug`, `net`, `async`, `bits`,
-`os`, `time`, `page`, `gpa`, `pool`, `buf`, `fold`); the remaining **88**
-`std_*.zig` files are imported by path — **76** public/core modules (`std_asn1`, `std_audio`, `std_audio_core`, `std_base64`,
+`os`, `time`, `page`, `gpa`, `pool`, `buf`, `fold`); the remaining **94**
+`std_*.zig` files are imported by path — **82** public/core modules (`std_asn1`, `std_audio`, `std_audio_core`, `std_base64`,
 `std_bencode`, `std_bmp`, `std_cipher`, `std_crypto`, `std_ddraw`, `std_deflate`, `std_dinput`, `std_dsound`, `std_ecc`, `std_file`, `std_fft`, `std_gdi_capture`, `std_gfx`, `std_gfx_px`, `std_gfx_px_core`,
 `std_heap`, `std_hex`, `std_hpa`, `std_hpack`, `std_http`, `std_http1`, `std_http2`, `std_lz4`, `std_map`, `std_multipart`, `std_noise`,
 `std_num`, `std_parse`, `std_path83`, `std_pathfind`, `std_physics`, `std_qr`, `std_rand`, `std_resident`, `std_rle`, `std_rootca`,
 `std_shell`, `std_sntp`, `std_sort`, `std_state`, `std_stdin`, `std_stream`, `std_tcpip`, `std_time_sync`, `std_tls`, `std_tls_io`, `std_utf8`,
-`std_win32_base`, `std_win32_gdi`, `std_win32_shell`, `std_wireguard`, `std_wsa_async`, `std_x509`, `std_zstd`, `std_json`, `std_image`, `std_zip`, `std_png`, `std_pngenc`, `std_jpeg`, `std_gif`, `std_tga`, `std_pnm`, `std_mldsa`, `std_mlkem`, `std_pq_hybrid`, `std_pq_test`, `std_shake`, `std_slhdsa`, `std_jsonw`, `std_upload`, `std_shell_clip`) plus **11** platform companions
+`std_win32_base`, `std_win32_gdi`, `std_win32_shell`, `std_wireguard`, `std_wsa_async`, `std_x509`, `std_zstd`, `std_json`, `std_image`, `std_zip`, `std_png`, `std_pngenc`, `std_jpeg`, `std_gif`, `std_tga`, `std_pnm`, `std_mldsa`, `std_mlkem`, `std_pq_hybrid`, `std_pq_test`, `std_shake`, `std_slhdsa`, `std_jsonw`, `std_upload`, `std_shell_clip`, `std_ui`, `std_gemini`, `std_irc`, `std_ipp`, `std_ps`, `std_pwg`) plus **11** platform companions
 (`std_ddraw_pal`, `std_dinput_pal`, `std_dsound_pal`, `std_file_pal`, `std_gfx_pal`, `std_os_pal`, `std_page_pal`, `std_resident_pal`, `std_shell_pal`, `std_stdin_pal`,
-`std_time_pal`) and **1** internal `std_rootca_data` data module. v174 carries
-the P5-M4C Task 15 regression-edge hardening (v173 was the Task 9C
+`std_time_pal`) and **1** internal `std_rootca_data` data module. v175 carries
+the P5-M4D Part A native-clients stdlib freeze: the six new by-path modules
+`std_ui` (native UI layout/diff/widgets), `std_gemini` (Gemini response
+codec), `std_irc` (IRC line/message codec), `std_ipp` (IPP request/response
+codec), `std_ps` (PostScript page/text encoder), and `std_pwg` (PWG raster
+encoder), with no new `std.zig` re-exports and no post-freeze stdlib edits.
+The std set is 112 files / 111 `std_*.zig` / 17 re-exports / by-path 94 = 82
+public/core + 11 PAL + 1 data; the gate is 443 dirs / 0 failures, crosscheck
+10/10, emit 9/9. Hardware/Win98/OWC/MSVC/live services remain operator-only
+PENDING. v174 (now superseded) was the P5-M4C Task 15 regression-edge
+hardening (v173 was the Task 9C
 redirect-hardening fix; v172 was the redirect/replay hardening; v171 was the
 P5-M4C publish-apps stdlib freeze; v170 was the P5-M4B PQ/TLS
 constant-collision fix rotation): `std_http.HttpError.RedirectDenied`, full
@@ -896,7 +915,7 @@ bidirectional handoff. The 64-bit file-offset behavior is audited and pinned
 (Windows fixture only; no new Linux fixture), and the IA/Bluesky/YouTube
 credential-hygiene expectations (`--forget`, no secrets in logs/crash state)
 are defined. The P5-M4B post-quantum/TLS surface above is unchanged. The
-seven new P5-M4C fixtures take the full gate to 434 dirs / 0 failures,
+seven new P5-M4C fixtures took the full gate to 434 dirs / 0 failures,
 crosscheck 10/10, emit 9/9; hardware performance is **PENDING** (no hardware
 claim). The PngSuite host baseline remains **full-decode-only** (it calls
 `std_png.decode` and does not exercise `decodeScaled` or `encodeCompressed`);

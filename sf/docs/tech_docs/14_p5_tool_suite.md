@@ -1922,3 +1922,56 @@ packaging base HEAD `fcc4d429`. The compiler fixed point stays
 
 Hardware performance and real Win98/live publish acceptance remain
 **PENDING**; no hardware or live-network claim is made here.
+
+### 9.24 P5-M4D Task 14 — Part A stdlib gate and seed v175 (2026-12-11)
+
+Task 14 closes P5-M4D Part A with the preferred path only: the binding
+contract was updated to the final counts **before** the gate, then the
+full gate and the safe gates ran, then the stdlib was frozen at seed
+**v175**. Task 8A was not invoked, so there is no v176/v177 contingency.
+
+- **Six new by-path modules, no new re-exports.** `std_ui` (native UI
+  layout/diff/widgets), `std_gemini` (Gemini response codec), `std_irc`
+  (IRC line/message codec), `std_ipp` (IPP request/response codec), `std_ps`
+  (PostScript page/text encoder), and `std_pwg` (PWG raster encoder) join the
+  set. `sf/src/std.zig` still re-exports 17 modules.
+- **Final counts:** 112 std files / 111 `std_*.zig` / 17 re-exports /
+  by-path 94 = 82 public/core + 11 PAL + 1 data. The stdlib fixture pin is
+  **443** dirs.
+- **No post-freeze stdlib edits.** The compiler source is unchanged; the
+  fixed point and the six documented module surfaces are frozen here.
+
+Gate evidence (seed-built work compiler):
+
+- Binding gate: `BINDING GATE OK (112 std files; 94 by-path = 82
+  public/core + 11 PAL + 1 data)`.
+- Full stdlib gate: `run_fixtures.sh` = **443 PASS / 0 FAIL over 443 dirs**.
+- Crosscheck: **10/10** modules.
+- Emit gate: **9/9** support files byte-identical.
+- Default `-fsafe` gates: `run_crypto_safe.sh` **1/1**, `run_ecc_safe.sh`
+  **2/2**, and the nine new Part A fixtures **9/9 PASS**.
+
+Seed freeze:
+
+- Built from the current `sf/src` tree at packaging base HEAD `1d1a2af0`;
+  the archived `lib/` is `cmp`-identical to all 112 `sf/src/std*.zig` files.
+- `gen/` is 48 `.c` + 49 `.h` (13,146,829 bytes); the Win9x companion `win/`
+  carries 52 `.c` + 51 `.h`.
+- A rebuild from the committed archive is two-hop
+  **hop1 == hop2 == `1a42993a219f5f402bd906503ba814d5`** (fixed point
+  unchanged).
+
+| field | value |
+|---|---|
+| seed | `release/seed/zig1-seed.tgz` (v175) |
+| packaging base HEAD | `1d1a2af0` |
+| archive md5 | `811a04fa6a5b4aff5cf739fc5638a5b0` |
+| Win9x zip | `release/seed/zig1_seed_w9.zip` (md5 `1ff7a5f19d781655f9d0bc213287f3fc`) |
+| archive binary md5 | `1a42993a219f5f402bd906503ba814d5` (= fixed point) |
+| fixed point | `1a42993a219f5f402bd906503ba814d5` (unchanged) |
+| `lib/manifest.md5` | `bc337b79b182667838c771ad929e7c1c` (112 std files) |
+| std counts | 112 files / 111 `std_*.zig` / by-path 94 (82+11+1) |
+| stdlib fixture pin | 443 dirs |
+
+Hardware performance and real Win98/OWC/MSVC/live-service acceptance remain
+operator-only **PENDING**; no hardware or live-service claim is made here.

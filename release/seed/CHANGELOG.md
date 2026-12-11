@@ -15,6 +15,57 @@ a provenance entry here. Prior seeds remain recoverable in git history.
 
 
 
+## 2026-12-11 — seed v175 (HEAD 1d1a2af0)
+
+Seed rotation via scripts/seed/archive_seed.sh. Archive layout: top-level dir
+`zig1-seed/` with `zig1`, `gen/` (48 `.c` + 49 `.h` incl.
+emitted `zig_special_types.h`, 13146829 bytes), `c_exit.c` (top level),
+`runtime/`, `lib/`, `SEED_README.txt`.
+
+| field | value |
+|---|---|
+| date | 2026-12-11 |
+| HEAD | `1d1a2af0` |
+| seed binary md5 | `1a42993a219f5f402bd906503ba814d5` |
+| self-emission C | 48 `.c` + 49 `.h` (13146829 bytes) |
+| fixed point | `1a42993a219f5f402bd906503ba814d5` |
+| lib manifest | `lib/manifest.md5` (112 std files; md5 `bc337b79b182667838c771ad929e7c1c`) |
+| archive md5 | `811a04fa6a5b4aff5cf739fc5638a5b0` |
+
+Freeze facts: std set 112 files / 111 `std_*.zig` / 17 re-exports / by-path
+94 = 82 public/core + 11 PAL + 1 data; stdlib fixture pin 443 dirs. The six
+new P5-M4D Part A by-path modules (no new `std.zig` re-exports) are `std_ui`,
+`std_gemini`, `std_irc`, `std_ipp`, `std_ps`, `std_pwg`. No post-freeze stdlib
+edits; the compiler fixed point is unchanged and hardware/Win98/OWC/MSVC/live
+services remain operator-only PENDING (no hardware claim).
+
+### Win9x companion seed
+
+| field | value |
+|---|---|
+| zip | `release/seed/zig1_seed_w9.zip` |
+| zip md5 | `1ff7a5f19d781655f9d0bc213287f3fc` |
+| win/ C | 52 `.c` + 51 `.h` (full `zig1 -osw` compiler dump; MSVC/OWC no-CRT scripts, aliases, and `build_target.sh` removed; MinGW fallback pair shipped) |
+| compiler build scripts | `build_target_crt.bat`, `build_owc_crt.bat` (static CRT; no msvcrt.dll; single EXE) |
+| compiler source | `-fsafe`-clean (12 intentional wraps + 3 real safe-mode defects fixed) |
+| no-CRT zig1 | deferred to asm_x86; emitted programs still default to no-CRT |
+| status | Windows-hosted `std_async.zig:259` field-resolution failure root-caused to a C89 update-stream fseek elision in `spill_store.zig` and fixed; CRT build app-ready |
+| lib | 112 std `.zig` + `manifest.md5` |
+| HEAD/date | `1d1a2af0` / 2026-12-11 |
+
+Provenance note: the archived binary (md5 1a42993a219f5f402bd906503ba814d5) was captured by
+scripts/seed/archive_seed.sh from the sf/src tree at packaging base HEAD
+1d1a2af0; gcc of the archive's self-emission C reproduces the fixed point
+`1a42993a219f5f402bd906503ba814d5` — the binary and the C are the same compiler state. If sf/src
+carried uncommitted changes at capture time, the packaging base HEAD alone
+does not identify that source; the exact source commit is named in that
+rotation's seed commit. The compiler self-build uses `-ffast` (user programs
+default to `-fsafe`), so the recorded fixed point is the `-ffast` binary.
+Rebuild recipes + full canonical flag-set requirement (`gcc -m32
+-std=c89 -O0 -Wall -Wno-long-long -Wno-pointer-sign
+-Wno-implicit-function-declaration`; the fixed point reproduces ONLY with
+`-Wall` present) are recorded in `zig1-seed/SEED_README.txt`.
+
 ## 2026-12-10 — seed v174 (HEAD fcc4d429)
 
 Seed rotation via scripts/seed/archive_seed.sh. Archive layout: top-level dir
