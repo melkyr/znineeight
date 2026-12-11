@@ -187,6 +187,8 @@ pub const Ui = struct {
     now_ms: u32,
     last_activity_ms: u32,
     unmapped: u32,
+    unmapped_seen: [16]u32,
+    unmapped_seen_n: u8,
 };
 
 fn zeroCell() Cell {
@@ -277,6 +279,7 @@ pub fn uiInit(out: *Ui, backend: UiBackend, arena: *std_arena.Arena, widgets: []
     out.now_ms = 0;
     out.last_activity_ms = 0;
     out.unmapped = 0;
+    out.unmapped_seen_n = 0;
 }
 
 pub fn uiAdd(ui: *Ui, widget: Widget) bool {
@@ -802,6 +805,12 @@ fn isFocusable(w: *const Widget) bool {
     return (w.flags & 1) != 0 and !isHidden(w) and !isDisabled(w);
 }
 
+// With a modal open, pointer input may only reach the top modal subtree.
+fn pointerAllowed(ui: *Ui, idx: usize) bool {
+    if (ui.modal_count == 0) return true;
+    return inModal(ui, idx, topModalId(ui));
+}
+
 fn clearFocusFlags(ui: *Ui) void {
     var i: usize = 0;
     while (i < MAX_WIDGETS) : (i += 1) {
@@ -923,9 +932,10 @@ fn editDelete(w: *Widget, s: *WidgetState) bool {
         editSetCursor(w, s, hi);
         var n = hi - lo;
         while (n > 0) : (n -= 1) {
-            if (s.cursor >= s.text_len) break;
-            s.gap_end += 1;
+            if (s.cursor <= 0) break;
+            s.gap_start -= 1;
             s.text_len -= 1;
+            s.cursor -= 1;
         }
         s.sel_anchor = s.cursor;
         return true;
@@ -1041,7 +1051,18 @@ fn decodeUtf8(text: []const u8, pos: *usize) u32 {
 fn foldCp(ui: *Ui, cp: u32) u8 {
     if (cp >= 32 and cp <= 126) return @intCast(u8, cp);
     if (isCombining(cp)) return 0;
-    ui.unmapped += 1;
+    // Count each distinct unmapped codepoint once per session so repainting
+    // the same frame does not inflate the counter.
+    const n: usize = @intCast(usize, ui.unmapped_seen_n);
+    var j: usize = 0;
+    while (j < n) : (j += 1) {
+        if (ui.unmapped_seen[j] == cp) return '?';
+    }
+    if (n < 16) {
+        ui.unmapped_seen[n] = cp;
+        ui.unmapped_seen_n += 1;
+        ui.unmapped += 1;
+    }
     return '?';
 }
 
@@ -1545,6 +1566,7 @@ fn handleMouseDown(ui: *Ui, ev: *const UiEvent, mods: u8) bool {
     }
     if (!has) return false;
     if (idxOfId(ui, hit_id)) |ix| {
+        if (!pointerAllowed(ui, ix)) return false;
         const w = &ui.widgets[ix];
         if (isHidden(w) or isDisabled(w)) return false;
         if (isFocusable(w)) setFocus(ui, w.id, ev.now_ms);
@@ -1604,7 +1626,7 @@ fn handleMouseUp(ui: *Ui, ev: *const UiEvent) bool {
     if (hit) |id| {
         const idx = idxOfId(ui, id);
         if (idx) |ix| {
-            if (!isHidden(&ui.widgets[ix]) and !isDisabled(&ui.widgets[ix])) {
+            if (pointerAllowed(ui, ix) and !isHidden(&ui.widgets[ix]) and !isDisabled(&ui.widgets[ix])) {
                 if (deliver(ui, ix, ev)) any = true;
             }
         }
@@ -1625,7 +1647,7 @@ fn handleMouseMove(ui: *Ui, ev: *const UiEvent) bool {
     while (i < ui.widget_count) : (i += 1) {
         const w = &ui.widgets[i];
         const s = &ui.states[i];
-        s.hover = has and w.id == hit_id and !isHidden(w) and !isDisabled(w);
+        s.hover = has and w.id == hit_id and !isHidden(w) and !isDisabled(w) and pointerAllowed(ui, i);
         if (s.drag_kind != 0) {
             if (ev.now_ms >= s.drag_last_ms and ev.now_ms - s.drag_last_ms >= 2000) {
                 s.drag_kind = 0;
@@ -1646,7 +1668,7 @@ fn handleMouseMove(ui: *Ui, ev: *const UiEvent) bool {
     if (has) {
         const idx = idxOfId(ui, hit_id);
         if (idx) |ix| {
-            if (!isHidden(&ui.widgets[ix]) and !isDisabled(&ui.widgets[ix])) {
+            if (pointerAllowed(ui, ix) and !isHidden(&ui.widgets[ix]) and !isDisabled(&ui.widgets[ix])) {
                 if (deliver(ui, ix, ev)) any = true;
             }
         }
@@ -1658,6 +1680,7 @@ fn handleWheel(ui: *Ui, ev: *const UiEvent) bool {
     const hit = uiHitTest(ui, ev.x, ev.y);
     if (hit) |hid| {
         if (idxOfId(ui, hid)) |ix| {
+            if (!pointerAllowed(ui, ix)) return false;
             const w = &ui.widgets[ix];
             if (isHidden(w) or isDisabled(w)) return false;
             const s = &ui.states[ix];
