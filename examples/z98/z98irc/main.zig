@@ -735,6 +735,7 @@ const LineState = struct {
     have_prefix: bool,
     prefix_len: usize,
     prefix: [8192]u8,
+    cr_boundary: bool,
     discarding: bool,
     overlongs: u32,
 };
@@ -749,6 +750,7 @@ fn readIrcLine(lr: *stream.TlsLineReader, ps: *PushSource, outbuf: []u8, st: *Li
             const d = pushDiscardRest(ps);
             if (d == 0) return error.WouldBlock;
             st.discarding = false;
+            st.cr_boundary = false;
             lr.overflow_cont = false;
             lr.pending_cr = false;
             lr.len = 0;
@@ -757,9 +759,12 @@ fn readIrcLine(lr: *stream.TlsLineReader, ps: *PushSource, outbuf: []u8, st: *Li
 
         if (!st.have_prefix) {
             const line = try stream.tlsLineReaderRead(lr, outbuf);
-            if (line.len < 8192 or !lr.overflow_cont) return line;
+            const full = (line.len == 8192 and lr.overflow_cont);
+            const cr_full = (line.len == 8191 and lr.pending_cr);
+            if (!full and !cr_full) return line;
             st.prefix_len = copyInto(st.prefix[0..], line);
             st.have_prefix = true;
+            st.cr_boundary = cr_full;
         }
 
         var b0: u8 = 0;
@@ -767,14 +772,16 @@ fn readIrcLine(lr: *stream.TlsLineReader, ps: *PushSource, outbuf: []u8, st: *Li
         if (r0 == 0) return error.WouldBlock;
         if (r0 < 0) {
             st.have_prefix = false;
+            st.cr_boundary = false;
             return st.prefix[0..st.prefix_len];
         }
         if (b0 == '\n') {
             pushUnread(ps, "\n");
             st.have_prefix = false;
+            st.cr_boundary = false;
             return st.prefix[0..st.prefix_len];
         }
-        if (b0 == '\r') {
+        if (b0 == '\r' and !st.cr_boundary) {
             var b1: u8 = 0;
             const r1 = pushPeekWait(ps, &b1);
             if (r1 == 0) {
@@ -787,11 +794,13 @@ fn readIrcLine(lr: *stream.TlsLineReader, ps: *PushSource, outbuf: []u8, st: *Li
                 pair[1] = '\n';
                 pushUnread(ps, pair[0..]);
                 st.have_prefix = false;
+                st.cr_boundary = false;
                 return st.prefix[0..st.prefix_len];
             }
         }
 
         st.have_prefix = false;
+        st.cr_boundary = false;
         st.overlongs += 1;
         st.discarding = true;
     }
@@ -893,6 +902,7 @@ fn testBootstrap() void {
     var st: LineState = undefined;
     st.have_prefix = false;
     st.prefix_len = 0;
+    st.cr_boundary = false;
     st.discarding = false;
     st.overlongs = 0;
     irc.begin(&g_client);
@@ -1258,6 +1268,9 @@ fn emitFinal() void {
     } else {
         out("IRC overlong=none\n");
     }
+    out("IRC overlong_count=");
+    outU32(g_client.overlong);
+    out("\n");
     if (g_src.marker_hit) {
         out("IRC wouldblock=1\n");
     } else {
@@ -1556,6 +1569,7 @@ fn runSession() bool {
     var st: LineState = undefined;
     st.have_prefix = false;
     st.prefix_len = 0;
+    st.cr_boundary = false;
     st.discarding = false;
     st.overlongs = 0;
     g_connected = true;

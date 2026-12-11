@@ -86,6 +86,16 @@ fn appendOverlong() void {
     append("PRIVMSG #z98 :INJECTED\n");
 }
 
+// An overlong line whose 8192nd byte is CR: the reader strips it, returns 8191
+// bytes, and carries a pending CR. The next byte is not LF, so the prefix and
+// the whole continuation must be discarded.
+fn appendCrOverlong() void {
+    var n: usize = 0;
+    while (n < 8191) : (n += 1) appendByte('A');
+    appendByte('\r');
+    append("PRIVMSG #z98 :CRINJECTED\n");
+}
+
 // A valid exactly-8192-byte tagged line. The reader sees a full buffer, but the
 // next byte is the terminator, so the line must be accepted (not discarded).
 fn appendFull8192() void {
@@ -144,6 +154,7 @@ fn appendOverlongSection() void {
     append(":server CAP * LS :multi-prefix sasl\n");
     append(":server 001 z98nick :Welcome to TestNet\n");
     appendOverlong();
+    appendCrOverlong();
     appendFull8192();
     append(":alice!u@h PRIVMSG #z98 :after-overlong\n");
 }

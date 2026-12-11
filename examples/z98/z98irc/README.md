@@ -51,9 +51,9 @@ with `scripts/win32_cross/cross_nocrt.sh`, runs the Win9x import gate, and
 replays fixed events under Wine/Xvfb. It covers the TLS 1.3-only config derived
 from the connection config plus a TLS 1.2 server-flight rejection, time-ensure,
 CAP/SASL success and failure, registration/join/PING, 10k messages, the RLE
-ring, completion/history/flood, reconnect/backoff, exact-8192-prefix overflow
-discard across a split would-block with a valid max-length line, classic caps,
-ISUPPORT, DCC ignore, credential set/load/forget/redaction, and the full UI
-contract. No live network is used.
+ring, completion/history/flood, reconnect/backoff, exact-8192-prefix and
+CR-boundary overflow discard across a split would-block with a valid
+max-length line, classic caps, ISUPPORT, DCC ignore, credential
+set/load/forget/redaction, and the full UI contract. No live network is used.
 
 Hardware/Win98/OWC/MSVC and live IRC servers remain operator-only PENDING.
