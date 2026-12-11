@@ -112,7 +112,7 @@
 - Produces: `uiSetScroll(ui,x,y,w,h,dy)`, `uiDraw(ui, now_ms) bool`, `uiThemeChanged(ui)`, dirty run emission, `scroll` emission, `begin/end` skip.
 - Empty diff skips `begin` and `end`; dirty diff emits runs; `uiThemeChanged` marks all; resize marks all; vertical scroll uses `UiBackend.scroll`. Scroll is detected before drawing: on `true`, shift both ghosts first, then draw the new frame into back and emit exposed rows; on `false`, do not shift, draw normally, and full-diff the rectangle.
 
-- [ ] **Step 1: Write frame fixture.** Clean frame emits 0 runs and 0 begin/end; one cell change emits one run; `uiThemeChanged` forces all 4000 cells to emit even though tokens are unchanged; the same holds after a resize; `uiSetScroll` + successful scroll shifts both ghosts before drawing and emits exposed rows; failed scroll falls back to a full diff; `uiResetDirty` clears pending dirty state; a frame that differs from a pure shift does not double-shift content.
+- [ ] **Step 1: Write frame fixture.** Clean frame emits 0 runs and 0 begin/end; one cell change emits one run; `uiThemeChanged` forces all 4000 cells to emit even though tokens are unchanged; the same holds after a resize; `uiSetScroll` + successful scroll shifts both ghosts before drawing and emits exposed rows; failed scroll falls back to a full diff; `uiResetDirty` clears pending dirty state. The non-pure-shift/double-shift regression is Task 4 because Task 3 has no renderer seam.
 - [ ] **Step 2: Run.** Expected: missing draw/skip.
 - [ ] **Step 3: Implement scroll-before-draw front/back diff.** No `gfxClear`; no per-frame allocation.
 - [ ] **Step 4: Run.** Expected: PASS.
@@ -127,12 +127,12 @@
 - Modify: `repro/mi_matrix/stdlib_ui_xmod/expected.txt`
 
 **Interfaces:**
-- Produces: panel/label/button/edit/list/textarea/scrollbar/tabs/splitter behavior; `uiHandle(ui,ev)`; `uiReplay(ui, events: []const UiEvent) void`.
+- Produces: panel/label/button/edit/list/textarea/scrollbar/tabs/splitter behavior; `uiHandle(ui,ev)`; `uiReplay(ui, events: []const UiEvent) void`; the widget renderer that paints the new frame into `back` after any successful scroll ghost shift.
 - Edit widgets use `edit_buf`/`edit_cap` and UI-owned gap/cursor/selection.
 - Modal stack depth 2; focus trap; Enter default; Esc cancel; background dim.
 - Tab/Shift-Tab focus; wheel under cursor; 3 lines/notch; double-click 400 ms; drag capture-tolerant; caret hides after 3 s without `now_ms` activity and on focus loss.
 
-- [ ] **Step 1: Write widget/input fixture.** Exercise edit insert/delete, gap movement, focus cycle, disabled focus/click exclusion and disabled token rendering, modal Enter default/Esc cancel/background dim, wheel routing, double-click at fixed `now_ms` values, 2 s drag expiry, drag end on mouse-up and elsewhere mouse-down, hidden-widget hit exclusion, timer event, caret 3 s/focus-loss hiding, mods mask (shift/ctrl tested; alt/meta bits defined but not sourced by std_gfx; all-other-zero), and `uiReplay` equivalence with direct `uiHandle` calls.
+- [ ] **Step 1: Write widget/input fixture.** Exercise edit insert/delete, gap movement, focus cycle, disabled focus/click exclusion and disabled token rendering, modal Enter default/Esc cancel/background dim, wheel routing, double-click at fixed `now_ms` values, 2 s drag expiry, drag end on mouse-up and elsewhere mouse-down, hidden-widget hit exclusion, timer event, caret 3 s/focus-loss hiding, mods mask (shift/ctrl tested; alt/meta bits defined but not sourced by std_gfx; all-other-zero), `uiReplay` equivalence with direct `uiHandle` calls, and a frame that differs from a pure shift does not double-shift content after the renderer paints into `back`.
 - [ ] **Step 2: Run.** Expected: missing handlers.
 - [ ] **Step 3: Implement widgets and input routing.** Fixed state only; no hidden allocation.
 - [ ] **Step 4: Run.** Expected: PASS.
