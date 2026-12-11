@@ -384,11 +384,11 @@ reexports="$(grep -cE '^pub const [A-Za-z0-9_]+ = @import\("std_[A-Za-z0-9_]+\.z
 by_path=$((std_star - reexports))
 public_core=$((by_path - pal_files - data_files))
 
-[ "$std_files" -eq 106 ] || fail "§11 count overflow: std files = $std_files (expected 106)"
-[ "$std_star" -eq 105 ] || fail "§11 count overflow: std_*.zig = $std_star (expected 105)"
+[ "$std_files" -eq 107 ] || fail "§11 count overflow: std files = $std_files (expected 107)"
+[ "$std_star" -eq 106 ] || fail "§11 count overflow: std_*.zig = $std_star (expected 106)"
 [ "$reexports" -eq 17 ] || fail "§11 count drift: std.zig re-exports = $reexports (expected 17)"
-[ "$by_path" -eq 88 ] || fail "§11 count overflow: by-path modules = $by_path (expected 88)"
-[ "$public_core" -eq 76 ] || fail "§11 count overflow: by-path public/core = $public_core (expected 76)"
+[ "$by_path" -eq 89 ] || fail "§11 count overflow: by-path modules = $by_path (expected 89)"
+[ "$public_core" -eq 77 ] || fail "§11 count overflow: by-path public/core = $public_core (expected 77)"
 [ "$pal_files" -eq 11 ] || fail "§11 count drift: *_pal modules = $pal_files (expected 11)"
 [ "$data_files" -eq 1 ] || fail "§11 count drift: std_rootca_data modules = $data_files (expected 1)"
 
