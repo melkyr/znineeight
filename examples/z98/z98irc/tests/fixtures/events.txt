@@ -1,0 +1,24 @@
+# z98irc recorded UiEvent script (global 14-field format).
+# kind target ch code mods x y button clicks wheel cmd now_ms cols rows
+# focus the input, type "reg", Tab-complete to "regular", send it, recall it
+# from history, then send eight quick messages to drain the flood bucket.
+focus_in 5 0 0 0 0 0 0 0 0 0 0 100 40
+char 0 114 0 0 0 0 0 0 0 0 0 1000 100 40
+char 0 101 0 0 0 0 0 0 0 0 0 1000 100 40
+char 0 103 0 0 0 0 0 0 0 0 0 1000 100 40
+key 0 0 9 0 0 0 0 0 0 0 1000 100 40
+key 0 0 13 0 0 0 0 0 0 0 1000 100 40
+key 0 0 258 0 0 0 0 0 0 0 1100 100 40
+key 0 0 13 0 0 0 0 0 0 0 1200 100 40
+char 0 120 0 0 0 0 0 0 0 0 0 1300 100 40
+key 0 0 13 0 0 0 0 0 0 0 1300 100 40
+char 0 120 0 0 0 0 0 0 0 0 0 1400 100 40
+key 0 0 13 0 0 0 0 0 0 0 1400 100 40
+char 0 120 0 0 0 0 0 0 0 0 0 1500 100 40
+key 0 0 13 0 0 0 0 0 0 0 1500 100 40
+char 0 120 0 0 0 0 0 0 0 0 0 1600 100 40
+key 0 0 13 0 0 0 0 0 0 0 1600 100 40
+char 0 120 0 0 0 0 0 0 0 0 0 1700 100 40
+key 0 0 13 0 0 0 0 0 0 0 1700 100 40
+char 0 120 0 0 0 0 0 0 0 0 0 1800 100 40
+key 0 0 13 0 0 0 0 0 0 0 1800 100 40

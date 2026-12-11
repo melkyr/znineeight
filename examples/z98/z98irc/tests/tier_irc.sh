@@ -1,0 +1,309 @@
+#!/bin/sh
+# tier_irc.sh -- recorded cross/Wine tier for examples/z98/z98irc (Task 17).
+#
+# Builds z98irc and the deterministic transcript recorder with the v176 seed
+# compiler, proves the committed server.bin/profile.ini/events.txt are stable,
+# cross-builds the no-CRT win32 PE32 with cross_nocrt.sh, runs the Win9x import
+# gate, and replays fixed UiEvents under Wine/Xvfb against the recorded IRC
+# transcript. No live network is used.
+#
+# Coverage: TLS 1.3-only config, time-ensure call, CAP LS 302 multiline, SASL
+# OK/fail, NICK/USER, PING/PONG, 001/join, 10k-message survival, 2000-line RLE
+# ring, Tab completion, input history, flood token bucket, reconnect/backoff,
+# overlong discard, 512-byte classic cap, 11 ISUPPORT tokens, DCC ignore,
+# --set-password/--forget, credential persistence/redaction, crash-redaction
+# install, tabs/topic/virtual pane/nick list/splitter/input/status.
+#
+# Env: ZIG  v176 seed-built zig1 (default /tmp/p5m4d_t14b_work/zig1_5_clean)
+#      OUT  scratch dir (default /tmp/p5m4d_t17_irc)
+
+set -u
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+APP_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+ROOT="$(cd "$APP_DIR/../../.." && pwd)"
+ZIG="${ZIG:-/tmp/p5m4d_t14b_work/zig1_5_clean}"
+OUT="${OUT:-/tmp/p5m4d_t17_irc}"
+ENTRY="examples/z98/z98irc/main.zig"
+GEN_ENTRY="examples/z98/z98irc/tests/irc_test.zig"
+FIX="$APP_DIR/tests/fixtures"
+CROSS="$ROOT/scripts/win32_cross/cross_nocrt.sh"
+GATE="$ROOT/scripts/win32_cross/check_win9x_imports.sh"
+EXE="$OUT/z98irc.exe"
+GEN="$OUT/gen/irc_test"
+REGEN="$OUT/regen"
+WINEPREFIX="${WINEPREFIX:-$OUT/wineprefix}"
+CRED="z98irc.cred"
+export WINEPREFIX
+export WINEARCH=win32
+export WINEDEBUG="${WINEDEBUG:--all}"
+
+PASSES=0
+FAILS=0
+XVFB_PID=""
+
+pass_case() { echo "ok   - $1"; PASSES=$((PASSES + 1)); }
+fail_case() { echo "FAIL - $1"; FAILS=$((FAILS + 1)); }
+finish() {
+    echo
+    echo "== tier_irc summary: $PASSES passed, $FAILS failed =="
+    if [ "$FAILS" -ne 0 ]; then
+        echo "TIER_IRC FAIL"
+        exit 1
+    fi
+    echo "TIER_IRC PASS"
+    exit 0
+}
+cleanup() {
+    if [ -n "$XVFB_PID" ]; then kill "$XVFB_PID" 2>/dev/null || true; fi
+    wineserver -k >/dev/null 2>&1 || true
+}
+trap cleanup EXIT INT TERM
+
+if [ ! -f "$APP_DIR/main.zig" ]; then
+    echo "FAIL: missing app: $APP_DIR/main.zig"
+    echo "TIER_IRC FAIL"
+    exit 1
+fi
+if [ ! -x "$ZIG" ]; then
+    echo "FAIL: compiler not found: $ZIG"
+    echo "      build it: bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/p5m4d_t14b_work"
+    exit 1
+fi
+for tool in i686-w64-mingw32-gcc i686-w64-mingw32-objdump wine Xvfb xdpyinfo cmp grep; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        echo "FAIL: required host tool not found: $tool"
+        exit 1
+    fi
+done
+
+rm -rf "$OUT"
+mkdir -p "$OUT/gen" "$OUT/regen" "$OUT/cases"
+cd "$ROOT" || exit 1
+
+# ---------------------------------------------------------------------------
+# Fixture recorder: regenerate server.bin and prove the committed fixture is
+# byte-identical. profile.ini/events.txt are static fixtures.
+# ---------------------------------------------------------------------------
+echo "== build irc_test and verify fixtures =="
+if ! "$ZIG" -ffast -o "$OUT/gen" "$GEN_ENTRY" >"$OUT/gen.zig.log" 2>&1; then
+    fail_case "irc_test zig dump (see $OUT/gen.zig.log)"
+    tail -30 "$OUT/gen.zig.log"
+    finish
+fi
+if ! sh "$OUT/gen/build_target.sh" linux "$GEN" >"$OUT/gen.link.log" 2>&1; then
+    fail_case "irc_test native link (see $OUT/gen.link.log)"
+    tail -30 "$OUT/gen.link.log"
+    finish
+fi
+if ! ( cd "$OUT" && "$GEN" "$REGEN" ) >"$OUT/gen.out" 2>&1; then
+    fail_case "irc_test fixture recording (see $OUT/gen.out)"
+    finish
+fi
+if [ ! -f "$FIX/server.bin" ]; then
+    fail_case "missing committed fixture: $FIX/server.bin"
+    finish
+fi
+if cmp -s "$FIX/server.bin" "$REGEN/server.bin"; then
+    pass_case "fixture byte-identical: server.bin"
+else
+    fail_case "committed fixture stale: server.bin"
+fi
+for f in profile.ini events.txt; do
+    if [ -f "$FIX/$f" ]; then
+        pass_case "fixture present: $f"
+    else
+        fail_case "missing committed fixture: $f"
+    fi
+done
+pass_case "built z98irc and irc_test"
+
+# ---------------------------------------------------------------------------
+# Cross no-CRT Win32 build and import gate.
+# ---------------------------------------------------------------------------
+echo "== no-CRT Win32 build =="
+if ! ROOT="$ROOT" DUMP_TARGET="-osw" EXTRA_LIBS="-lwsock32 -luser32 -lgdi32" \
+    bash "$CROSS" "$ZIG" "$ENTRY" "$OUT/work" "$EXE" >"$OUT/cross.log" 2>&1; then
+    fail_case "no-CRT cross-build (see $OUT/cross.log)"
+    tail -30 "$OUT/cross.log"
+    finish
+fi
+FILEOUT="$(file "$EXE" 2>/dev/null)"
+case "$FILEOUT" in
+    *PE32*Intel\ 80386*) pass_case "file: $FILEOUT" ;;
+    *) fail_case "not a PE32 i386 executable: ${FILEOUT:-<none>}" ;;
+esac
+if bash "$GATE" "$EXE" 9x >"$OUT/imports.log" 2>&1; then
+    pass_case "check_win9x_imports.sh 9x PASS"
+else
+    fail_case "check_win9x_imports.sh 9x FAILED (see $OUT/imports.log)"
+fi
+
+# ---------------------------------------------------------------------------
+# Xvfb/Wine harness.
+# ---------------------------------------------------------------------------
+export DISPLAY=":79"
+Xvfb "$DISPLAY" -screen 0 1024x768x24 -nolisten tcp >"$OUT/xvfb.log" 2>&1 &
+XVFB_PID=$!
+i=0
+while [ "$i" -lt 50 ]; do
+    if xdpyinfo >/dev/null 2>&1; then break; fi
+    sleep 0.1
+    i=$((i + 1))
+done
+if xdpyinfo >/dev/null 2>&1; then
+    pass_case "Xvfb up on $DISPLAY"
+else
+    fail_case "Xvfb did not come up on $DISPLAY"
+    finish
+fi
+if command -v wineboot >/dev/null 2>&1; then
+    timeout 180 wineboot -i >"$OUT/wineboot.log" 2>&1 || true
+fi
+
+new_case() {
+    d="$OUT/cases/$1"
+    rm -rf "$d"
+    mkdir -p "$d"
+    cp "$FIX/profile.ini" "$d/profile.ini"
+    cp "$FIX/server.bin" "$d/server.bin"
+    echo "$d"
+}
+
+set_cred() {
+    d="$1"
+    ( cd "$d" && timeout 180 wine "$EXE" --set-password "$2" ) >"$d/setpass.log" 2>&1
+}
+
+set_scenario() {
+    d="$1"
+    scenario="$2"
+    printf 'scenario=%s\n' "$scenario" >>"$d/profile.ini"
+}
+
+run_case() {
+    d="$1"
+    ev="$2"
+    cp "$ev" "$d/events.txt"
+    ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1
+}
+
+fail_log() {
+    echo "  --- $1 (tail) ---"
+    tail -20 "$OUT/cases/$1.log" 2>/dev/null | sed 's/^/  /'
+}
+
+# ---------------------------------------------------------------------------
+# Full recorded transcript: handshake/registration, 10k messages, ring,
+# completion/history/flood from events, credential load+redaction.
+# ---------------------------------------------------------------------------
+d=$(new_case full)
+if ! set_cred "$d" "alice:secretpass"; then
+    fail_case "full: --set-password"
+elif [ ! -f "$d/$CRED" ]; then
+    fail_case "full: credential file missing"
+elif run_case "$d" "$FIX/events.txt" \
+    && grep -Fq "IRC tls_min=13 tls_max=13" "$d.log" \
+    && grep -Fq "IRC time=ensure" "$d.log" \
+    && grep -Fq "IRC crash_redaction=installed" "$d.log" \
+    && grep -Fq "IRC cred=loaded user=alice" "$d.log" \
+    && grep -Fq "IRC redaction=masked" "$d.log" \
+    && grep -Fq "IRC SEND CAP LS 302" "$d.log" \
+    && grep -Fq "IRC SEND NICK z98nick" "$d.log" \
+    && grep -Fq "IRC SEND USER z98user" "$d.log" \
+    && grep -Fq "IRC cap=multi-prefix sasl away-notify server-time" "$d.log" \
+    && grep -Fq "IRC SEND CAP REQ :multi-prefix sasl away-notify server-time" "$d.log" \
+    && grep -Fq "IRC SEND AUTHENTICATE PLAIN" "$d.log" \
+    && grep -Fq "IRC sasl=ok" "$d.log" \
+    && grep -Fq "IRC registered=1" "$d.log" \
+    && grep -Fq "IRC SEND JOIN #z98" "$d.log" \
+    && grep -Fq "IRC topic=Welcome topic" "$d.log" \
+    && grep -Fq "IRC nicks=5" "$d.log" \
+    && grep -Fq "IRC isupport prefix=(ov)@+ chantypes=#&" "$d.log" \
+    && grep -Fq "casemapping=rfc1459 nicklen=9 channellen=50 topiclen=307" "$d.log" \
+    && grep -Fq "network=TestNet targmax=PRIVMSG:4 statusmsg=@+ monitor=100" "$d.log" \
+    && grep -Fq "IRC ping=token-1 pong=1" "$d.log" \
+    && grep -Fq "IRC SEND PONG :token-1" "$d.log" \
+    && grep -Fq "IRC dcc=ignored" "$d.log" \
+    && grep -Fq "IRC overlong=discarded" "$d.log" \
+    && grep -Fq "IRC classic512=accepted classic513=rejected" "$d.log" \
+    && grep -Eq "IRC messages=1000[0-9]" "$d.log" \
+    && grep -Fq "IRC ring=2000" "$d.log" \
+    && grep -Fq "IRC ring_first=msg 8001" "$d.log" \
+    && grep -Fq "IRC ring_last=msg 10000" "$d.log" \
+    && grep -Eq "IRC rle_runs=[1-9][0-9]*" "$d.log" \
+    && grep -Fq "IRC rle=ok" "$d.log" \
+    && grep -Fq "IRC pane=virtual count=2000" "$d.log" \
+    && grep -Fq "IRC tabs=2 active=0" "$d.log" \
+    && grep -Fq "IRC splitter=1" "$d.log" \
+    && grep -Fq "IRC completion=regular" "$d.log" \
+    && grep -Fq "IRC history=regular" "$d.log" \
+    && grep -Fq "IRC flood allowed=5 denied=3" "$d.log" \
+    && grep -Fq "IRC backoff=1000,2000,4000,8000,16000,30000" "$d.log" \
+    && grep -Fq "IRC reconnect=0" "$d.log" \
+    && grep -Fq "Welcome topic" "$d/screen.txt" \
+    && grep -Fq "msg 10000" "$d/screen.txt" \
+    && ! grep -Fq "INJECTED" "$d.log" \
+    && ! grep -Fq "cap513" "$d.log" \
+    && ! grep -Fq "secretpass" "$d.log"; then
+    pass_case "full: CAP/SASL/register/join/PING, ISUPPORT, DCC, overlong, caps"
+    pass_case "full: 10k messages, 2000-line RLE ring, completion/history/flood"
+    pass_case "full: credential load, crash redaction, tabs/topic/nicks/status"
+else
+    fail_case "full recorded transcript case"
+    fail_log full
+fi
+if ( cd "$d" && timeout 180 wine "$EXE" --forget ) >"$d/forget.log" 2>&1 \
+    && [ ! -f "$d/$CRED" ]; then
+    pass_case "full: --forget removes credential file"
+else
+    fail_case "full: --forget"
+fi
+
+# ---------------------------------------------------------------------------
+# SASL failure path.
+# ---------------------------------------------------------------------------
+d=$(new_case sasl_fail)
+set_scenario "$d" sasl_fail
+printf '# idle\n' >"$d/events.txt"
+if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "IRC sasl=fail" "$d.log" \
+    && grep -Fq "IRC registered=0" "$d.log"; then
+    pass_case "SASL failure path (904)"
+else
+    fail_case "SASL failure case"
+    fail_log sasl_fail
+fi
+
+# ---------------------------------------------------------------------------
+# Reconnect / backoff on ERROR.
+# ---------------------------------------------------------------------------
+d=$(new_case reconnect)
+set_scenario "$d" reconnect
+printf '# idle\n' >"$d/events.txt"
+if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "IRC reconnect attempt=1 delay=1000" "$d.log" \
+    && grep -Fq "IRC backoff=1000,2000,4000,8000,16000,30000" "$d.log"; then
+    pass_case "reconnect/backoff"
+else
+    fail_case "reconnect/backoff case"
+    fail_log reconnect
+fi
+
+# ---------------------------------------------------------------------------
+# Overlong continuation discard.
+# ---------------------------------------------------------------------------
+d=$(new_case overlong)
+set_scenario "$d" overlong
+printf '# idle\n' >"$d/events.txt"
+if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "IRC overlong=discarded" "$d.log" \
+    && grep -Fq "after-overlong" "$d.log" \
+    && ! grep -Fq "INJECTED" "$d.log"; then
+    pass_case "overlong continuation discarded, next line parsed"
+else
+    fail_case "overlong discard case"
+    fail_log overlong
+fi
+
+finish

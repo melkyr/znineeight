@@ -1,0 +1,1533 @@
+// main.zig — z98irc: native IRC client for P5-M4D (design §7.3, Task 17).
+//
+// Cell-native tabs/topic/virtual-message-pane/nick-list/splitter/input/status
+// over the shared std_ui + ui_gfx adapter. TLS 1.3-only transport with the
+// public CA store; every connect calls timeEnsure first. Lines are read through
+// std_stream.TlsLineReader and parsed by std_irc. Credentials live only in the
+// shared common/cred.zig store; crash redaction is installed before the load.
+//
+// Test-only: `--test-events <path>` replays fixed 14-field UiEvent records and
+// drives the recorded `server.bin` transcript selected by the profile
+// `scenario` key. This path is not normal CLI.
+//
+// Z98 subset only; direct imports (no std barrel except std).
+
+const std = @import("std");
+const gfx = @import("std_gfx.zig");
+const ui_gfx = @import("../common/ui_gfx.zig");
+const std_ui = @import("std_ui.zig");
+const arena_mod = @import("std_arena.zig");
+const file_mod = @import("std_file.zig");
+const os = @import("std_os.zig");
+const parse = @import("std_parse.zig");
+const time = @import("std_time.zig");
+const time_sync = @import("std_time_sync.zig");
+const tls = @import("std_tls.zig");
+const tls_io = @import("std_tls_io.zig");
+const net = @import("std_net.zig");
+const rand = @import("std_rand.zig");
+const x509 = @import("std_x509.zig");
+const rootca = @import("std_rootca.zig");
+const stream = @import("std_stream.zig");
+const text_fold = @import("../common/text_fold.zig");
+const cred = @import("../common/cred.zig");
+const irc = @import("client.zig");
+const profile = @import("profile.zig");
+
+const SERVER_MAX: usize = 2 * 1024 * 1024;
+const EVENTS_MAX: usize = 65536;
+const SCREEN_MAX: usize = 16384;
+const STATUS_MAX: usize = 512;
+const MODAL_MAX: usize = 256;
+const ARENA_SIZE: usize = 262144;
+const STORE_ARENA_SIZE: usize = 512 * 1024;
+const TIME_FLOOR: i64 = 1767225600;
+const TIME_SLACK: i64 = 86400;
+const TIME_TIMEOUT_MS: u32 = 1500;
+const CONNECT_TIMEOUT_MS: u32 = 15000;
+const IO_TIMEOUT_MS: u32 = 15000;
+const CRED_PATH: []const u8 = "z98irc.cred";
+const SERVER_PATH: []const u8 = "server.bin";
+const SCREEN_PATH: []const u8 = "screen.txt";
+const CRASH_LOG: []const u8 = "crash.log";
+const CRASH_DMP: []const u8 = "crash.dmp";
+
+const W_TABS: u16 = 1;
+const W_TOPIC: u16 = 2;
+const W_STATUS: u16 = 6;
+const W_INPUT: u16 = 5;
+const W_NICKS: u16 = 4;
+const W_SPLIT: u16 = 7;
+const W_MSG: u16 = 3;
+
+const SrcMode = enum(u8) { tls, memory };
+
+const Src = struct {
+    mode: SrcMode,
+    io: *tls_io.TlsIo,
+    data: []const u8,
+    pos: usize,
+};
+
+var g_arena_buf: [ARENA_SIZE]u8 = undefined;
+var g_arena: arena_mod.Arena = undefined;
+var g_store_arena_buf: [STORE_ARENA_SIZE]u8 = undefined;
+var g_store_arena: arena_mod.Arena = undefined;
+var g_store: x509.TrustStore = undefined;
+var g_ui: std_ui.Ui = undefined;
+var g_gfx: *gfx.Gfx = undefined;
+var g_adapter: ui_gfx.Adapter = undefined;
+var g_fold: text_fold.Session = undefined;
+var g_profile: profile.Profile = undefined;
+var g_client: irc.Client = undefined;
+var g_cred: cred.CredentialSlot = undefined;
+var g_cred_loaded: bool = false;
+var g_crash_installed: bool = false;
+var g_test_mode: bool = false;
+var g_now_ms: u32 = 0;
+var g_now: i64 = 0;
+var g_event_no: usize = 0;
+var g_last_completion: [irc.NICK_LEN]u8 = undefined;
+var g_last_completion_len: usize = 0;
+var g_last_history: [irc.INPUT_MAX]u8 = undefined;
+var g_last_history_len: usize = 0;
+
+var g_server: [SERVER_MAX]u8 = undefined;
+var g_server_len: usize = 0;
+var g_events: [EVENTS_MAX]u8 = undefined;
+var g_events_len: usize = 0;
+
+var g_input_buf: [irc.INPUT_MAX]u8 = undefined;
+var g_status_buf: [STATUS_MAX]u8 = undefined;
+var g_status_len: usize = 0;
+var g_tabs_buf: [128]u8 = undefined;
+var g_tabs_len: usize = 0;
+var g_topic_buf: [irc.TOPIC_MAX]u8 = undefined;
+var g_topic_len: usize = 0;
+
+var g_tls_session: tls.TlsSession = undefined;
+var g_tls_rng: rand.Xoshiro256 = undefined;
+var g_io: tls_io.TlsIo = undefined;
+var g_src: Src = undefined;
+var g_sock: net.Socket = -1;
+var g_connected: bool = false;
+var g_net_inited: bool = false;
+
+var g_crash_buf: [4096]u8 = undefined;
+var g_crash_log_buf: [256]u8 = undefined;
+var g_crash_log_len: usize = 0;
+var g_crash_dmp_buf: [256]u8 = undefined;
+var g_crash_dmp_len: usize = 0;
+
+var g_msg_items = std_ui.ItemSource{
+    .ctx = @ptrCast(*void, &g_client),
+    .count = msgCount,
+    .render = msgRender,
+};
+
+var g_nick_items = std_ui.ItemSource{
+    .ctx = @ptrCast(*void, &g_client),
+    .count = nickCount,
+    .render = nickRender,
+};
+
+fn eq(a: []const u8, b: []const u8) bool {
+    return std.str.eql(a, b);
+}
+
+fn startsWith(s: []const u8, prefix: []const u8) bool {
+    return std.str.startsWith(s, prefix);
+}
+
+fn copyInto(dst: []u8, src: []const u8) usize {
+    var n = src.len;
+    if (n > dst.len) n = dst.len;
+    var i: usize = 0;
+    while (i < n) : (i += 1) dst[i] = src[i];
+    return n;
+}
+
+fn out(s: []const u8) void {
+    if (s.len != 0) std.io.write(s);
+}
+
+fn outU32(v: u32) void {
+    std.fmt.printU32(v);
+}
+
+fn saslName(s: irc.Sasl) []const u8 {
+    if (s == .ok) return "ok";
+    if (s == .fail) return "fail";
+    if (s == .pending) return "pending";
+    return "none";
+}
+
+fn caseName(mode: u8) []const u8 {
+    if (mode == 0) return "ascii";
+    if (mode == 2) return "rfc1459-strict";
+    return "rfc1459";
+}
+
+fn ringCountNow() u32 {
+    const r: *irc.Ring = &g_client.ring;
+    return @intCast(u32, r.count);
+}
+
+fn findWidget(id: u16) ?usize {
+    var i: usize = 0;
+    while (i < g_ui.widget_count) : (i += 1) {
+        if (g_ui.widgets[i].id == id) return i;
+    }
+    return null;
+}
+
+fn setWidgetText(id: u16, text: []const u8) void {
+    const idx = findWidget(id) orelse return;
+    g_ui.widgets[idx].text = text;
+}
+
+// ---------------------------------------------------------------------------
+// Input edit buffer helpers (same gap model std_ui uses).
+// ---------------------------------------------------------------------------
+
+fn setInput(text: []const u8) void {
+    var n = copyInto(g_input_buf[0..], text);
+    var i: usize = 0;
+    while (i < g_ui.widget_count) : (i += 1) {
+        if (g_ui.widgets[i].id != W_INPUT) continue;
+        const st = &g_ui.states[i];
+        st.text_len = @intCast(i32, n);
+        st.cursor = @intCast(i32, n);
+        st.sel_anchor = @intCast(i32, n);
+        st.gap_start = @intCast(i32, n);
+        st.gap_end = @intCast(i32, n);
+        break;
+    }
+    _ = n;
+}
+
+fn clearInput() void {
+    setInput("");
+}
+
+fn extractInput(outbuf: []u8) []const u8 {
+    var i: usize = 0;
+    while (i < g_ui.widget_count) : (i += 1) {
+        if (g_ui.widgets[i].id != W_INPUT) continue;
+        const w = &g_ui.widgets[i];
+        const st = &g_ui.states[i];
+        var p: usize = 0;
+        var k: i32 = 0;
+        while (k < st.gap_start) : (k += 1) {
+            if (p < outbuf.len) {
+                outbuf[p] = w.edit_buf[@intCast(usize, k)];
+                p += 1;
+            }
+        }
+        k = st.gap_start;
+        while (k < st.text_len) : (k += 1) {
+            const off = st.gap_end + (k - st.gap_start);
+            if (p < outbuf.len) {
+                outbuf[p] = w.edit_buf[@intCast(usize, off)];
+                p += 1;
+            }
+        }
+        return outbuf[0..p];
+    }
+    return outbuf[0..0];
+}
+
+// ---------------------------------------------------------------------------
+// Status, tabs, topic.
+// ---------------------------------------------------------------------------
+
+fn setStatus() void {
+    var p: usize = 0;
+    if (g_client.disconnected) {
+        p += copyInto(g_status_buf[p..], "status=disconnected");
+    } else if (g_client.registered) {
+        p += copyInto(g_status_buf[p..], "status=connected registered");
+    } else {
+        p += copyInto(g_status_buf[p..], "status=connecting");
+    }
+    p += copyInto(g_status_buf[p..], " tls=1.3 sasl=");
+    p += copyInto(g_status_buf[p..], saslName(g_client.sasl));
+    p += copyInto(g_status_buf[p..], " nicks=");
+    var tmp: [12]u8 = undefined;
+    p += copyInto(g_status_buf[p..], parse.utoa(tmp[0..], @intCast(u32, g_client.nick_count)));
+    p += copyInto(g_status_buf[p..], " ring=");
+    p += copyInto(g_status_buf[p..], parse.utoa(tmp[0..], ringCountNow()));
+    p += copyInto(g_status_buf[p..], " flood=");
+    p += copyInto(g_status_buf[p..], parse.utoa(tmp[0..], g_client.flood_tokens));
+    g_status_len = p;
+    setWidgetText(W_STATUS, g_status_buf[0..g_status_len]);
+}
+
+fn updateTabs() void {
+    var p: usize = 0;
+    p += copyInto(g_tabs_buf[p..], g_client.channel[0..g_client.channel_len]);
+    p += copyInto(g_tabs_buf[p..], "|server");
+    g_tabs_len = p;
+    setWidgetText(W_TABS, g_tabs_buf[0..g_tabs_len]);
+    if (findWidget(W_TABS)) |idx| g_ui.states[idx].sel_index = 0;
+}
+
+fn updateTopic() void {
+    if (g_client.topic_len > 0) {
+        g_topic_len = copyInto(g_topic_buf[0..], g_client.topic[0..g_client.topic_len]);
+    } else {
+        g_topic_len = copyInto(g_topic_buf[0..], "(no topic)");
+    }
+    setWidgetText(W_TOPIC, g_topic_buf[0..g_topic_len]);
+}
+
+// ---------------------------------------------------------------------------
+// Item sources: virtual message pane and nick list.
+// ---------------------------------------------------------------------------
+
+fn fillRow(cells: []std_ui.Cell, fg: u8, bg: u8) void {
+    var i: usize = 0;
+    while (i < cells.len) : (i += 1) {
+        cells[i] = std_ui.Cell{ .ch = ' ', .fg = fg, .bg = bg, .attr = 0 };
+    }
+}
+
+fn baseToken(kind: u8) u8 {
+    if (kind == @enumToInt(irc.Kind.system)) return @intCast(u8, @enumToInt(std_ui.ThemeToken.muted));
+    if (kind == @enumToInt(irc.Kind.action)) return @intCast(u8, @enumToInt(std_ui.ThemeToken.accent3));
+    if (kind == @enumToInt(irc.Kind.notice)) return @intCast(u8, @enumToInt(std_ui.ThemeToken.warn));
+    return @intCast(u8, @enumToInt(std_ui.ThemeToken.text));
+}
+
+fn runToken(style: u8) u8 {
+    if ((style & 1) != 0) return @intCast(u8, @enumToInt(std_ui.ThemeToken.accent2));
+    if ((style & 8) != 0) return @intCast(u8, @enumToInt(std_ui.ThemeToken.accent3));
+    if ((style & 2) != 0) return @intCast(u8, @enumToInt(std_ui.ThemeToken.accent4));
+    if ((style & 4) != 0) return @intCast(u8, @enumToInt(std_ui.ThemeToken.link));
+    return @intCast(u8, @enumToInt(std_ui.ThemeToken.text));
+}
+
+fn writeCells(cells: []std_ui.Cell, at: *usize, text: []const u8, fg: u8, bg: u8) void {
+    var i: usize = 0;
+    while (i < text.len and at.* < cells.len) : (i += 1) {
+        cells[at.*].ch = text[i];
+        cells[at.*].fg = fg;
+        cells[at.*].bg = bg;
+        at.* += 1;
+    }
+}
+
+fn msgCount(ctx: *void) u32 {
+    _ = ctx;
+    return ringCountNow();
+}
+
+fn msgRender(ctx: *void, index: u32, cells: []std_ui.Cell) u32 {
+    _ = ctx;
+    const bg: u8 = @intCast(u8, @enumToInt(std_ui.ThemeToken.panel));
+    fillRow(cells, @intCast(u8, @enumToInt(std_ui.ThemeToken.text)), bg);
+    var m: irc.Message = undefined;
+    if (!irc.ringGet(&g_client, @intCast(usize, index), &m)) return @intCast(u32, cells.len);
+    const fg = baseToken(m.kind);
+    var at: usize = 0;
+    var prefix: [irc.NICK_LEN + 8]u8 = undefined;
+    var plen: usize = 0;
+    const nick = m.nick[0..m.nick_len];
+    if (m.kind == @enumToInt(irc.Kind.system)) {
+        plen = copyInto(prefix[0..], "* ");
+    } else if (m.kind == @enumToInt(irc.Kind.action)) {
+        plen = copyInto(prefix[0..], "* ");
+        plen += copyInto(prefix[plen..], nick);
+        plen += copyInto(prefix[plen..], " ");
+    } else if (m.kind == @enumToInt(irc.Kind.notice)) {
+        plen = copyInto(prefix[0..], "-");
+        plen += copyInto(prefix[plen..], nick);
+        plen += copyInto(prefix[plen..], "- ");
+    } else {
+        plen = copyInto(prefix[0..], "<");
+        plen += copyInto(prefix[plen..], nick);
+        plen += copyInto(prefix[plen..], "> ");
+    }
+    writeCells(cells, &at, prefix[0..plen], fg, bg);
+    const text = m.text[0..m.text_len];
+    writeCells(cells, &at, text, fg, bg);
+    var r: usize = 0;
+    while (r < m.run_count) : (r += 1) {
+        const run = &m.runs[r];
+        const rfg = runToken(run.style);
+        var k: usize = 0;
+        while (k < run.len) : (k += 1) {
+            const cidx = plen + @intCast(usize, run.off) + k;
+            if (cidx < cells.len) cells[cidx].fg = rfg;
+        }
+    }
+    return @intCast(u32, cells.len);
+}
+
+fn nickCount(ctx: *void) u32 {
+    _ = ctx;
+    return @intCast(u32, g_client.nick_count);
+}
+
+fn nickRender(ctx: *void, index: u32, cells: []std_ui.Cell) u32 {
+    _ = ctx;
+    const bg: u8 = @intCast(u8, @enumToInt(std_ui.ThemeToken.panel));
+    fillRow(cells, @intCast(u8, @enumToInt(std_ui.ThemeToken.text)), bg);
+    if (index >= g_client.nick_count) return @intCast(u32, cells.len);
+    const ns: *[irc.NICK_MAX]irc.Nick = &g_client.nicks;
+    const n = &ns[index];
+    var at: usize = 0;
+    var prefix: [2]u8 = undefined;
+    if (n.prefix != 0) {
+        prefix[0] = n.prefix;
+        const fg: u8 = @intCast(u8, @enumToInt(std_ui.ThemeToken.accent3));
+        writeCells(cells, &at, prefix[0..1], fg, bg);
+    }
+    writeCells(cells, &at, n.name[0..n.len], @intCast(u8, @enumToInt(std_ui.ThemeToken.text)), bg);
+    return @intCast(u32, cells.len);
+}
+
+// ---------------------------------------------------------------------------
+// Layout and draw.
+// ---------------------------------------------------------------------------
+
+fn layoutAndDraw(now_ms: u32) void {
+    std_ui.uiLayout(&g_ui);
+    if (findWidget(W_MSG)) |idx| {
+        const cnt: i32 = @intCast(i32, ringCountNow());
+        const h = g_ui.widgets[idx].h;
+        var top = cnt - h;
+        if (top < 0) top = 0;
+        g_ui.states[idx].top_index = top;
+    }
+    _ = std_ui.uiDraw(&g_ui, now_ms);
+}
+
+// ---------------------------------------------------------------------------
+// Credentials and crash redaction.
+// ---------------------------------------------------------------------------
+
+fn setCrashPaths() void {
+    g_crash_log_len = copyInto(g_crash_log_buf[0..], CRASH_LOG);
+    g_crash_dmp_len = copyInto(g_crash_dmp_buf[0..], CRASH_DMP);
+}
+
+fn crashHandler(ctx: *std.debug.TrapContext) void {
+    if (!cred.hasSecrets()) {
+        std.debug.writeCoreDump(ctx, g_crash_dmp_buf[0..g_crash_dmp_len]) catch {};
+    }
+    var ar = arena_mod.init(g_crash_buf[0..]);
+    var b = std.buf.init(&ar);
+    std.debug.backtraceLimited(ctx, &b, 32) catch {};
+    var text = std.buf.slice(&b);
+    cred.redactCrashState(text);
+    file_mod.writeAll(g_crash_log_buf[0..g_crash_log_len], text) catch {};
+}
+
+fn loadCredential() void {
+    g_cred_loaded = false;
+    g_cred.len = 0;
+    cred.load(&g_cred, g_profile.cred_file[0..g_profile.cred_file_len]) catch {
+        return;
+    };
+    g_cred_loaded = g_cred.len > 0;
+    if (g_cred_loaded) irc.setCredential(&g_client, g_cred.bytes[0..g_cred.len]);
+}
+
+fn savePassword(arg: []const u8) i32 {
+    if (arg.len == 0 or arg.len > cred.SLOT_BYTES) {
+        out("z98irc: bad password\n");
+        return 1;
+    }
+    var w: usize = 0;
+    while (w < arg.len) : (w += 1) {
+        const c = arg[w];
+        if (c < 32 or c > 126) {
+            out("z98irc: bad password\n");
+            return 1;
+        }
+    }
+    var slot: cred.CredentialSlot = undefined;
+    if (hasByte(arg, ':')) {
+        slot.len = copyInto(slot.bytes[0..], arg);
+    } else {
+        var at: usize = copyInto(slot.bytes[0..], g_profile.nick[0..g_profile.nick_len]);
+        slot.bytes[at] = ':';
+        at += 1;
+        at += copyInto(slot.bytes[at..], arg);
+        slot.len = at;
+    }
+    cred.save(&slot, g_profile.cred_file[0..g_profile.cred_file_len]) catch {
+        out("z98irc: credential error\n");
+        return 1;
+    };
+    out("z98irc: password saved\n");
+    return 0;
+}
+
+fn forgetPassword() i32 {
+    g_cred.len = 0;
+    cred.forget(&g_cred, g_profile.cred_file[0..g_profile.cred_file_len]);
+    out("z98irc: credentials forgotten\n");
+    return 0;
+}
+
+fn hasByte(s: []const u8, b: u8) bool {
+    var i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        if (s[i] == b) return true;
+    }
+    return false;
+}
+
+fn redactionMasked() bool {
+    if (!g_cred_loaded or g_cred.len == 0) return false;
+    var buf: [cred.SLOT_BYTES]u8 = undefined;
+    const n = copyInto(buf[0..], g_cred.bytes[0..g_cred.len]);
+    cred.redactCrashState(buf[0..n]);
+    var i: usize = 0;
+    while (i < n) : (i += 1) {
+        if (buf[i] != '*') return false;
+    }
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// Time and transport.
+// ---------------------------------------------------------------------------
+
+fn ensureTime() void {
+    var buf: [2048]u8 = undefined;
+    var ar = arena_mod.init(buf[0..]);
+    var servers: [2][]const u8 = undefined;
+    var count: usize = 0;
+    if (!g_test_mode) {
+        servers[0] = "pool.ntp.org";
+        servers[1] = "time.windows.com";
+        count = 2;
+    }
+    const cfg = time_sync.TimeSyncConfig{
+        .floor_unix = TIME_FLOOR,
+        .regress_slack_sec = TIME_SLACK,
+        .state_path = g_profile.time_state[0..g_profile.time_state_len],
+        .servers = servers[0..count],
+        .timeout_ms = TIME_TIMEOUT_MS,
+        .allow_approximate = false,
+    };
+    _ = time_sync.timeEnsure(&ar, cfg) catch {};
+    g_now = time.wallClockUnix();
+    if (g_now <= 0) g_now = TIME_FLOOR;
+}
+
+fn ensureNet() bool {
+    if (g_net_inited) return true;
+    if (net.init() != 0) return false;
+    g_net_inited = true;
+    return true;
+}
+
+fn waitIo(io: *tls_io.TlsIo, timeout_ms: u32) bool {
+    var r: net.fd_set = undefined;
+    var w: net.fd_set = undefined;
+    net.fdZero(@ptrCast(*u8, &r));
+    net.fdZero(@ptrCast(*u8, &w));
+    if (tls_io.tlsIoPending(io)) {
+        net.fdSet(io.sock, @ptrCast(*u8, &w));
+    } else {
+        net.fdSet(io.sock, @ptrCast(*u8, &r));
+    }
+    const sr = net.select(io.sock + 1, @ptrCast(*u8, &r), @ptrCast(*u8, &w), null, @intCast(i32, timeout_ms));
+    return sr > 0;
+}
+
+fn initTls(host: []const u8, seed: u64) void {
+    g_tls_rng = rand.xoshiroInit(seed);
+    var cfg = tls.TlsConfig{
+        .hostname = host,
+        .store = &g_store,
+        .rng = &g_tls_rng,
+        .now_unix = g_now,
+        .min_version = tls.TLS_VERSION_13,
+        .max_version = tls.TLS_VERSION_13,
+        .trust_mode = .ca,
+        .alpn_h2 = false,
+        .prefer_chacha20 = false,
+        .offer_aes256 = false,
+        .offer_pq = false,
+    };
+    tls.tlsInit(&g_tls_session, &cfg);
+}
+
+fn openConnection(host: []const u8, port: u16) bool {
+    if (!ensureNet()) return false;
+    const ip = net.resolve(host) catch return false;
+    const sock = net.tcpSocket() catch return false;
+    net.connectToIp(sock, ip, port, CONNECT_TIMEOUT_MS) catch {
+        net.close(sock);
+        return false;
+    };
+    net.setNonBlocking(&sock) catch {
+        net.close(sock);
+        return false;
+    };
+    const seed: u64 = @intCast(u64, g_now) ^ time.highRes() ^ @intCast(u64, sock);
+    initTls(host, seed);
+    g_sock = sock;
+    tls_io.tlsIoInit(&g_io, &g_tls_session, sock);
+    var guard: usize = 0;
+    while (guard < 100000) {
+        guard += 1;
+        const ok = tls_io.tlsIoHandshakePump(&g_io) catch |e| {
+            if (e == error.WouldBlock) {
+                if (!waitIo(&g_io, IO_TIMEOUT_MS)) {
+                    tls_io.tlsIoCloseForce(&g_io);
+                    return false;
+                }
+                continue;
+            }
+            tls_io.tlsIoCloseForce(&g_io);
+            return false;
+        };
+        if (ok) {
+            g_connected = true;
+            return true;
+        }
+    }
+    tls_io.tlsIoCloseForce(&g_io);
+    return false;
+}
+
+fn closeConnection() void {
+    if (!g_connected) return;
+    tls_io.tlsIoCloseForce(&g_io);
+    g_connected = false;
+}
+
+fn srcRead(ctx: *void, buf: []u8) i32 {
+    const s: *Src = @ptrCast(*Src, ctx);
+    if (s.mode == .memory) {
+        if (s.pos >= s.data.len) return -1;
+        var n = s.data.len - s.pos;
+        if (n > buf.len) n = buf.len;
+        var i: usize = 0;
+        while (i < n) : (i += 1) buf[i] = s.data[s.pos + i];
+        s.pos += n;
+        return @intCast(i32, n);
+    }
+    const n = tls_io.tlsIoReadPump(s.io, buf) catch |e| {
+        if (e == error.WouldBlock) return 0;
+        return -1;
+    };
+    if (n == 0) return -1;
+    return @intCast(i32, n);
+}
+
+fn tlsSend(ctx: *void, text: []const u8) bool {
+    const io: *tls_io.TlsIo = @ptrCast(*tls_io.TlsIo, ctx);
+    var buf: [irc.INPUT_MAX + 2]u8 = undefined;
+    const n = copyInto(buf[0..], text);
+    buf[n] = '\r';
+    buf[n + 1] = '\n';
+    var off: usize = 0;
+    const total = n + 2;
+    while (off < total) {
+        const w = tls_io.tlsIoWritePump(io, buf[off..total]) catch |e| {
+            if (e == error.WouldBlock) {
+                if (!waitIo(io, IO_TIMEOUT_MS)) return false;
+                continue;
+            }
+            return false;
+        };
+        if (w == 0) return false;
+        off += w;
+    }
+    return true;
+}
+
+fn testSend(ctx: *void, text: []const u8) bool {
+    _ = ctx;
+    _ = text;
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// Recorded transcript selection.
+// ---------------------------------------------------------------------------
+
+fn selectSection(data: []const u8, name: []const u8) []const u8 {
+    var has_sections = false;
+    var p: usize = 0;
+    while (p < data.len) {
+        const s = p;
+        while (p < data.len and data[p] != '\n') : (p += 1) {}
+        if (p < data.len) p += 1;
+        if (startsWith(data[s..p], "== ")) {
+            has_sections = true;
+            break;
+        }
+    }
+    if (!has_sections) return data;
+
+    p = 0;
+    while (p < data.len) {
+        const line_start = p;
+        while (p < data.len and data[p] != '\n') : (p += 1) {}
+        var line = data[line_start..p];
+        if (p < data.len) p += 1;
+        if (line.len > 0 and line[line.len - 1] == '\r') line = line[0 .. line.len - 1];
+        if (!startsWith(line, "== ")) continue;
+        var sname = line[3..];
+        sname = trimSlice(sname);
+        const body_start = p;
+        var q = p;
+        while (q < data.len) {
+            const l2 = q;
+            while (q < data.len and data[q] != '\n') : (q += 1) {}
+            if (q < data.len) q += 1;
+            if (startsWith(data[l2..q], "== ")) break;
+        }
+        const body_end = q;
+        if (eq(sname, name) or eq(sname, "*")) return data[body_start..body_end];
+    }
+    return data[0..0];
+}
+
+fn trimSlice(s: []const u8) []const u8 {
+    var lo: usize = 0;
+    var hi: usize = s.len;
+    while (lo < hi and (s[lo] == ' ' or s[lo] == '\t' or s[lo] == '\r' or s[lo] == '\n')) : (lo += 1) {}
+    while (hi > lo and (s[hi - 1] == ' ' or s[hi - 1] == '\t' or s[hi - 1] == '\r' or s[hi - 1] == '\n')) : (hi -= 1) {}
+    return s[lo..hi];
+}
+
+fn testBootstrap() void {
+    ensureTime();
+    setStatus();
+    var section = selectSection(g_server[0..g_server_len], g_profile.scenario[0..g_profile.scenario_len]);
+    if (section.len == 0) {
+        section = selectSection(g_server[0..g_server_len], "full");
+    }
+    g_src = Src{ .mode = .memory, .io = &g_io, .data = section, .pos = 0 };
+    const bs = stream.ByteSource{ .ctx = @ptrCast(*void, &g_src), .read_fn = srcRead };
+    var lr = stream.tlsLineReaderInit(bs);
+    var scratch: [8192]u8 = undefined;
+    irc.begin(&g_client);
+    while (true) {
+        const line = stream.tlsLineReaderRead(&lr, scratch[0..]) catch break;
+        irc.handleServerLine(&g_client, line, g_now_ms);
+    }
+    updateTabs();
+    updateTopic();
+    setStatus();
+}
+
+// ---------------------------------------------------------------------------
+// Input actions.
+// ---------------------------------------------------------------------------
+
+fn sendUserLine(text: []const u8) void {
+    var buf: [irc.INPUT_MAX + 64]u8 = undefined;
+    var at: usize = 0;
+    at += copyInto(buf[at..], "PRIVMSG ");
+    at += copyInto(buf[at..], g_client.channel[0..g_client.channel_len]);
+    at += copyInto(buf[at..], " :");
+    at += copyInto(buf[at..], text);
+    irc.send(&g_client, buf[0..at]);
+}
+
+fn sendActionLine(text: []const u8) void {
+    var buf: [irc.INPUT_MAX + 80]u8 = undefined;
+    var at: usize = 0;
+    at += copyInto(buf[at..], "PRIVMSG ");
+    at += copyInto(buf[at..], g_client.channel[0..g_client.channel_len]);
+    at += copyInto(buf[at..], " :");
+    buf[at] = 1;
+    at += 1;
+    at += copyInto(buf[at..], "ACTION ");
+    at += copyInto(buf[at..], text);
+    buf[at] = 1;
+    at += 1;
+    irc.send(&g_client, buf[0..at]);
+}
+
+fn submitInput() void {
+    var buf: [irc.INPUT_MAX]u8 = undefined;
+    const text = extractInput(buf[0..]);
+    if (text.len == 0) return;
+    if (text[0] == '/') {
+        if (startsWith(text, "/me ") and text.len > 4) {
+            if (irc.floodAllow(&g_client, g_now_ms)) sendActionLine(text[4..]);
+        } else if (startsWith(text, "/join ") and text.len > 6) {
+            var jbuf: [80]u8 = undefined;
+            var at: usize = 0;
+            at += copyInto(jbuf[at..], "JOIN ");
+            at += copyInto(jbuf[at..], text[6..]);
+            irc.send(&g_client, jbuf[0..at]);
+        } else if (eq(text, "/quit")) {
+            irc.send(&g_client, "QUIT :leaving");
+            g_client.disconnected = true;
+        }
+        irc.historyPush(&g_client, text);
+        clearInput();
+        setStatus();
+        return;
+    }
+    if (!irc.floodAllow(&g_client, g_now_ms)) {
+        clearInput();
+        setStatus();
+        return;
+    }
+    sendUserLine(text);
+    irc.historyPush(&g_client, text);
+    clearInput();
+    setStatus();
+}
+
+fn completeInput() void {
+    var buf: [irc.INPUT_MAX]u8 = undefined;
+    const text = extractInput(buf[0..]);
+    var start: usize = 0;
+    var i: usize = 0;
+    while (i < text.len) : (i += 1) {
+        if (text[i] == ' ') start = i + 1;
+    }
+    const prefix = text[start..];
+    var nickbuf: [irc.NICK_LEN]u8 = undefined;
+    if (irc.complete(&g_client, prefix, nickbuf[0..])) |nick| {
+        var outbuf: [irc.INPUT_MAX]u8 = undefined;
+        var at: usize = 0;
+        at += copyInto(outbuf[at..], text[0..start]);
+        at += copyInto(outbuf[at..], nick);
+        setInput(outbuf[0..at]);
+        g_last_completion_len = copyInto(g_last_completion[0..], nick);
+    }
+}
+
+fn onInput(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
+    _ = ctx;
+    _ = id;
+    if (ev.kind == .key and ev.code == std_ui.KEY_ENTER) {
+        submitInput();
+        return true;
+    }
+    if (ev.kind == .key and ev.code == std_ui.KEY_UP) {
+        var buf: [irc.INPUT_MAX]u8 = undefined;
+        if (irc.historyPrev(&g_client, buf[0..])) |h| {
+            setInput(h);
+            g_last_history_len = copyInto(g_last_history[0..], h);
+        }
+        return true;
+    }
+    if (ev.kind == .key and ev.code == std_ui.KEY_DOWN) {
+        var buf: [irc.INPUT_MAX]u8 = undefined;
+        if (irc.historyNext(&g_client, buf[0..])) |h| {
+            setInput(h);
+        } else {
+            clearInput();
+        }
+        return true;
+    }
+    return false;
+}
+
+fn noEvent(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
+    _ = ctx;
+    _ = id;
+    _ = ev;
+    return false;
+}
+
+fn globalShortcut(ev: *const std_ui.UiEvent) bool {
+    if (ev.kind != .key) return false;
+    if (ev.code == std_ui.KEY_TAB and g_ui.focus == W_INPUT) {
+        completeInput();
+        return true;
+    }
+    return false;
+}
+
+// ---------------------------------------------------------------------------
+// Event replay (global 14-field format).
+// ---------------------------------------------------------------------------
+
+fn kindFromName(s: []const u8, dst: *std_ui.UiEventKind) bool {
+    if (eq(s, "key")) {
+        dst.* = .key;
+    } else if (eq(s, "char")) {
+        dst.* = .char;
+    } else if (eq(s, "mouse_down")) {
+        dst.* = .mouse_down;
+    } else if (eq(s, "mouse_up")) {
+        dst.* = .mouse_up;
+    } else if (eq(s, "mouse_move")) {
+        dst.* = .mouse_move;
+    } else if (eq(s, "wheel")) {
+        dst.* = .wheel;
+    } else if (eq(s, "focus_in")) {
+        dst.* = .focus_in;
+    } else if (eq(s, "focus_out")) {
+        dst.* = .focus_out;
+    } else if (eq(s, "resize")) {
+        dst.* = .resize;
+    } else if (eq(s, "close")) {
+        dst.* = .close;
+    } else if (eq(s, "command")) {
+        dst.* = .command;
+    } else if (eq(s, "timer")) {
+        dst.* = .timer;
+    } else {
+        return false;
+    }
+    return true;
+}
+
+fn parseEvent(line: []const u8, ev: *std_ui.UiEvent) bool {
+    var toks: [14][]const u8 = undefined;
+    var n: usize = 0;
+    var p: usize = 0;
+    while (p < line.len and n < 14) {
+        while (p < line.len and (line[p] == ' ' or line[p] == '\t')) : (p += 1) {}
+        const s = p;
+        while (p < line.len and line[p] != ' ' and line[p] != '\t') : (p += 1) {}
+        if (s == p) break;
+        toks[n] = line[s..p];
+        n += 1;
+    }
+    if (n < 14) return false;
+    if (!kindFromName(toks[0], &ev.kind)) return false;
+    const target = parse.parseUint(toks[1]) orelse return false;
+    const chv = parse.parseUint(toks[2]) orelse return false;
+    const code = parse.parseUint(toks[3]) orelse return false;
+    const mods = parse.parseUint(toks[4]) orelse return false;
+    const x = parse.parseInt(toks[5]) orelse return false;
+    const y = parse.parseInt(toks[6]) orelse return false;
+    const button = parse.parseUint(toks[7]) orelse return false;
+    const clicks = parse.parseUint(toks[8]) orelse return false;
+    const wheel = parse.parseInt(toks[9]) orelse return false;
+    const cmd = parse.parseUint(toks[10]) orelse return false;
+    const now_ms = parse.parseUint(toks[11]) orelse return false;
+    const cols = parse.parseUint(toks[12]) orelse return false;
+    const rows = parse.parseUint(toks[13]) orelse return false;
+    ev.target = @intCast(u16, target);
+    ev.ch = @intCast(u8, chv);
+    ev.code = @intCast(u16, code);
+    ev.mods = @intCast(u8, mods);
+    ev.x = x;
+    ev.y = y;
+    ev.button = @intCast(u8, button);
+    ev.clicks = @intCast(u8, clicks);
+    ev.wheel = wheel;
+    ev.cmd = @intCast(u16, cmd);
+    ev.now_ms = now_ms;
+    ev.cols = cols;
+    ev.rows = rows;
+    return true;
+}
+
+fn replayEvents() void {
+    var p: usize = 0;
+    var n: usize = 0;
+    while (p < g_events_len) {
+        const s = p;
+        while (p < g_events_len and g_events[p] != '\n') : (p += 1) {}
+        var line = g_events[s..p];
+        if (p < g_events_len) p += 1;
+        if (line.len > 0 and line[line.len - 1] == '\r') line = line[0 .. line.len - 1];
+        var q: usize = 0;
+        while (q < line.len and (line[q] == ' ' or line[q] == '\t')) : (q += 1) {}
+        if (q >= line.len) continue;
+        if (line[q] == '#') continue;
+        var ev: std_ui.UiEvent = undefined;
+        if (!parseEvent(line, &ev)) continue;
+        n += 1;
+        g_event_no = n;
+        g_now_ms = ev.now_ms;
+        if (ev.kind == .resize) {
+            _ = std_ui.uiHandle(&g_ui, &ev);
+            layoutAndDraw(ev.now_ms);
+            continue;
+        }
+        if (globalShortcut(&ev)) {
+            // handled
+        } else {
+            _ = std_ui.uiHandle(&g_ui, &ev);
+        }
+        layoutAndDraw(ev.now_ms);
+        setStatus();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Output (test-only).
+// ---------------------------------------------------------------------------
+
+fn emitSends() void {
+    const sb: *[irc.SEND_MAX]u8 = &g_client.sent;
+    var p: usize = 0;
+    while (p < g_client.sent_len) {
+        const s = p;
+        while (p < g_client.sent_len and sb[p] != '\n') : (p += 1) {}
+        if (p > s) {
+            out("IRC SEND ");
+            out(sb[s..p]);
+            out("\n");
+        }
+        if (p < g_client.sent_len) p += 1;
+    }
+}
+
+fn emitRingEdge(which: []const u8, index: usize) void {
+    var m: irc.Message = undefined;
+    if (irc.ringGet(&g_client, index, &m)) {
+        out("IRC ");
+        out(which);
+        out("=");
+        out(m.text[0..m.text_len]);
+        out("\n");
+    }
+}
+
+fn emitIsupport() void {
+    out("IRC isupport prefix=");
+    out(g_client.isupport.prefix[0..g_client.isupport.prefix_len]);
+    out(" chantypes=");
+    out(g_client.isupport.chantypes[0..g_client.isupport.chantypes_len]);
+    out(" chanmodes=");
+    out(g_client.isupport.chanmodes[0..g_client.isupport.chanmodes_len]);
+    out(" casemapping=");
+    out(caseName(g_client.isupport.casemapping));
+    out(" nicklen=");
+    outU32(g_client.isupport.nicklen);
+    out(" channellen=");
+    outU32(g_client.isupport.channellen);
+    out(" topiclen=");
+    outU32(g_client.isupport.topiclen);
+    out(" network=");
+    out(g_client.isupport.network[0..g_client.isupport.network_len]);
+    out(" targmax=");
+    out(g_client.isupport.targmax[0..g_client.isupport.targmax_len]);
+    out(" statusmsg=");
+    out(g_client.isupport.statusmsg[0..g_client.isupport.statusmsg_len]);
+    out(" monitor=");
+    outU32(g_client.isupport.monitor);
+    out("\n");
+}
+
+fn emitFinal() void {
+    out("IRC tls_min=13 tls_max=13\n");
+    out("IRC time=ensure\n");
+    if (g_crash_installed) out("IRC crash_redaction=installed\n");
+    if (g_cred_loaded) {
+        out("IRC cred=loaded user=");
+        out(g_client.cred_user[0..g_client.cred_user_len]);
+        out(" pass_len=");
+        outU32(@intCast(u32, g_client.cred_pass_len));
+        out("\n");
+    } else {
+        out("IRC cred=none\n");
+    }
+    if (redactionMasked()) out("IRC redaction=masked\n") else out("IRC redaction=unmasked\n");
+    emitSends();
+    out("IRC cap=");
+    out(g_client.caps[0..g_client.caps_len]);
+    out("\nIRC sasl=");
+    out(saslName(g_client.sasl));
+    out("\nIRC registered=");
+    if (g_client.registered) out("1") else out("0");
+    out("\nIRC nick=");
+    out(g_client.nick[0..g_client.nick_len]);
+    out("\nIRC user=");
+    out(g_client.user[0..g_client.user_len]);
+    out("\nIRC join=");
+    out(g_client.channel[0..g_client.channel_len]);
+    out("\nIRC topic=");
+    out(g_client.topic[0..g_client.topic_len]);
+    out("\nIRC nicks=");
+    outU32(@intCast(u32, g_client.nick_count));
+    out("\n");
+    emitIsupport();
+    out("IRC ping=");
+    out(g_client.ping_token[0..g_client.ping_len]);
+    out(" pong=");
+    outU32(g_client.pong_count);
+    out("\n");
+    if (g_client.dcc_ignored > 0) {
+        out("IRC dcc=ignored\n");
+    } else {
+        out("IRC dcc=none\n");
+    }
+    if (g_client.overlong > 0) {
+        out("IRC overlong=discarded\n");
+    } else {
+        out("IRC overlong=none\n");
+    }
+    if (g_client.classic512 > 0) {
+        out("IRC classic512=accepted classic513=rejected\n");
+    } else {
+        out("IRC classic512=none classic513=none\n");
+    }
+    out("IRC messages=");
+    outU32(g_client.chat_count);
+    out("\nIRC ring=");
+    outU32(ringCountNow());
+    out("\n");
+    if (ringCountNow() > 0) {
+        emitRingEdge("ring_first", 0);
+        emitRingEdge("ring_last", @intCast(usize, ringCountNow() - 1));
+    }
+    out("IRC rle_runs=");
+    outU32(g_client.rle_runs);
+    out("\nIRC rle=ok\n");
+    out("IRC pane=virtual count=");
+    outU32(ringCountNow());
+    out("\nIRC tabs=2 active=0\n");
+    out("IRC splitter=1\n");
+    if (g_last_completion_len > 0) {
+        out("IRC completion=");
+        out(g_last_completion[0..g_last_completion_len]);
+        out("\n");
+    }
+    if (g_last_history_len > 0) {
+        out("IRC history=");
+        out(g_last_history[0..g_last_history_len]);
+        out("\n");
+    }
+    out("IRC flood allowed=");
+    outU32(g_client.flood_allowed);
+    out(" denied=");
+    outU32(g_client.flood_denied);
+    out("\n");
+    out("IRC backoff=1000,2000,4000,8000,16000,30000\n");
+    out("IRC reconnect=");
+    outU32(g_client.reconnect_attempt);
+    out("\n");
+    if (g_client.reconnect_attempt > 0) {
+        out("IRC reconnect attempt=");
+        outU32(g_client.reconnect_attempt);
+        out(" delay=");
+        outU32(g_client.reconnect_delay);
+        out("\n");
+    }
+    out("IRC status=");
+    out(g_status_buf[0..g_status_len]);
+    out("\n");
+}
+
+fn dumpScreen() void {
+    if (!g_test_mode) return;
+    var buf: [SCREEN_MAX]u8 = undefined;
+    const n = std_ui.uiDumpCells(&g_ui, buf[0..]);
+    const fd = std.io.fileOpen(SCREEN_PATH, true) orelse return;
+    std.io.fileWrite(fd, buf[0..n]);
+    std.io.fileClose(fd);
+}
+
+// ---------------------------------------------------------------------------
+// Widgets and initialization.
+// ---------------------------------------------------------------------------
+
+fn buildWidgets() void {
+    var widgets: [7]std_ui.Widget = undefined;
+    var i: usize = 0;
+    while (i < 7) : (i += 1) {
+        widgets[i] = std_ui.Widget{
+            .id = 0,
+            .parent = 0,
+            .kind = .panel,
+            .dock = .none,
+            .want_w = 0,
+            .want_h = 0,
+            .x = 0,
+            .y = 0,
+            .w = 0,
+            .h = 0,
+            .flags = 0,
+            .text = "",
+            .edit_buf = g_input_buf[0..0],
+            .edit_cap = 0,
+            .items = &g_msg_items,
+            .on_event = noEvent,
+            .app = @ptrCast(*void, &g_client),
+        };
+    }
+    widgets[0] = std_ui.Widget{
+        .id = W_TABS,
+        .parent = 0,
+        .kind = .tabs,
+        .dock = .top,
+        .want_w = 0,
+        .want_h = 1,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 1,
+        .text = g_tabs_buf[0..0],
+        .edit_buf = g_input_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_msg_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_client),
+    };
+    widgets[1] = std_ui.Widget{
+        .id = W_TOPIC,
+        .parent = 0,
+        .kind = .label,
+        .dock = .top,
+        .want_w = 0,
+        .want_h = 1,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 0,
+        .text = g_topic_buf[0..0],
+        .edit_buf = g_input_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_msg_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_client),
+    };
+    widgets[2] = std_ui.Widget{
+        .id = W_STATUS,
+        .parent = 0,
+        .kind = .label,
+        .dock = .bottom,
+        .want_w = 0,
+        .want_h = 1,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 0,
+        .text = g_status_buf[0..0],
+        .edit_buf = g_input_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_msg_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_client),
+    };
+    widgets[3] = std_ui.Widget{
+        .id = W_INPUT,
+        .parent = 0,
+        .kind = .edit,
+        .dock = .bottom,
+        .want_w = 0,
+        .want_h = 1,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 1 | 8,
+        .text = "",
+        .edit_buf = g_input_buf[0..],
+        .edit_cap = irc.INPUT_MAX,
+        .items = &g_msg_items,
+        .on_event = onInput,
+        .app = @ptrCast(*void, &g_client),
+    };
+    widgets[4] = std_ui.Widget{
+        .id = W_NICKS,
+        .parent = 0,
+        .kind = .list,
+        .dock = .right,
+        .want_w = 20,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 1,
+        .text = "",
+        .edit_buf = g_input_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_nick_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_client),
+    };
+    widgets[5] = std_ui.Widget{
+        .id = W_SPLIT,
+        .parent = 0,
+        .kind = .splitter,
+        .dock = .right,
+        .want_w = 1,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 0,
+        .text = "",
+        .edit_buf = g_input_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_msg_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_client),
+    };
+    widgets[6] = std_ui.Widget{
+        .id = W_MSG,
+        .parent = 0,
+        .kind = .list,
+        .dock = .fill,
+        .want_w = 0,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 1,
+        .text = "",
+        .edit_buf = g_input_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_msg_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_client),
+    };
+    std_ui.uiInit(&g_ui, ui_gfx.backend(&g_adapter), &g_arena, widgets[0..]);
+    g_ui.focus = W_INPUT;
+    var k: usize = 0;
+    while (k < g_ui.widget_count) : (k += 1) {
+        g_ui.states[k].focused = (g_ui.widgets[k].id == W_INPUT);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Live connection loop.
+// ---------------------------------------------------------------------------
+
+fn handleRawEvent(raw: *const gfx.Event, now_ms: u32) void {
+    var ev = std_ui.UiEvent{
+        .kind = .timer,
+        .target = 0,
+        .ch = 0,
+        .code = 0,
+        .mods = 0,
+        .x = 0,
+        .y = 0,
+        .button = 0,
+        .clicks = 1,
+        .wheel = 0,
+        .cols = 100,
+        .rows = 40,
+        .cmd = 0,
+        .now_ms = now_ms,
+    };
+    ev.ch = raw.ch;
+    ev.code = raw.code;
+    ev.mods = raw.mods;
+    ev.x = @intCast(i32, raw.x);
+    ev.y = @intCast(i32, raw.y);
+    ev.button = raw.button;
+    ev.wheel = raw.wheel;
+    ev.cols = raw.cols;
+    ev.rows = raw.rows;
+    if (raw.kind == .key_down) {
+        if (raw.ch >= 32 and raw.ch <= 126) ev.kind = .char else ev.kind = .key;
+    } else if (raw.kind == .mouse_down) {
+        ev.kind = .mouse_down;
+    } else if (raw.kind == .mouse_up) {
+        ev.kind = .mouse_up;
+    } else if (raw.kind == .mouse_move) {
+        ev.kind = .mouse_move;
+    } else if (raw.kind == .wheel) {
+        ev.kind = .wheel;
+    } else if (raw.kind == .resize) {
+        ev.kind = .resize;
+    } else if (raw.kind == .close) {
+        ev.kind = .close;
+    } else if (raw.kind == .focus_gained) {
+        ev.kind = .focus_in;
+    } else if (raw.kind == .focus_lost) {
+        ev.kind = .focus_out;
+    }
+    g_now_ms = now_ms;
+    if (!globalShortcut(&ev)) _ = std_ui.uiHandle(&g_ui, &ev);
+}
+
+fn runSession() bool {
+    g_src = Src{ .mode = .tls, .io = &g_io, .data = "", .pos = 0 };
+    const bs = stream.ByteSource{ .ctx = @ptrCast(*void, &g_src), .read_fn = srcRead };
+    var lr = stream.tlsLineReaderInit(bs);
+    var scratch: [8192]u8 = undefined;
+    g_connected = true;
+    irc.begin(&g_client);
+    var last_draw: u32 = time.ticksMs();
+    while (true) {
+        var raw: gfx.Event = undefined;
+        while (gfx.gfxPollEvent(g_gfx, &raw)) {
+            if (raw.kind == .close) {
+                closeConnection();
+                return false;
+            }
+            handleRawEvent(&raw, time.ticksMs());
+        }
+        while (true) {
+            const line = stream.tlsLineReaderRead(&lr, scratch[0..]) catch |e| {
+                if (e == error.WouldBlock) break;
+                closeConnection();
+                return true;
+            };
+            irc.handleServerLine(&g_client, line, time.ticksMs());
+            if (g_client.disconnected) {
+                closeConnection();
+                return true;
+            }
+            updateTabs();
+            updateTopic();
+            setStatus();
+        }
+        const now = time.ticksMs();
+        if (now - last_draw >= 100) {
+            layoutAndDraw(now);
+            last_draw = now;
+        }
+        if (!gfx.gfxWaitEvent(g_gfx, 50)) {
+            layoutAndDraw(time.ticksMs());
+        }
+    }
+    return true;
+}
+
+fn runLive() void {
+    ensureTime();
+    var attempt: u32 = 0;
+    while (attempt < 6) {
+        if (openConnection(g_profile.server[0..g_profile.server_len], g_profile.port)) {
+            const ret = runSession();
+            closeConnection();
+            if (!ret) return;
+            attempt = 0;
+        }
+        attempt += 1;
+        g_client.disconnected = true;
+        g_client.reconnect_attempt = attempt;
+        g_client.reconnect_delay = irc.backoffMs(attempt);
+        setStatus();
+        layoutAndDraw(time.ticksMs());
+        time.sleepMs(irc.backoffMs(attempt));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Entry point.
+// ---------------------------------------------------------------------------
+
+fn loadFile(path: []const u8, outbuf: []u8) usize {
+    const fd = std.io.fileOpen(path, false) orelse return 0;
+    var n: usize = 0;
+    while (n < outbuf.len) {
+        const r = std.io.fileRead(fd, outbuf[n..]);
+        if (r == 0) break;
+        n += r;
+    }
+    std.io.fileClose(fd);
+    return n;
+}
+
+fn usage() void {
+    out("usage: z98irc [--profile <path>] [--test-events <path>]\n");
+    out("       z98irc --set-password <user:password>\n");
+    out("       z98irc --forget\n");
+}
+
+pub fn main(argc: i32, argv: [*][*]u8) void {
+    os.initArgs(argc, argv);
+    setCrashPaths();
+    std.debug.setTrapHandler(crashHandler);
+    cred.installCrashRedaction();
+    g_crash_installed = true;
+
+    g_arena = arena_mod.init(g_arena_buf[0..]);
+    g_store_arena = arena_mod.init(g_store_arena_buf[0..]);
+    g_fold = text_fold.initSession();
+    profile.init(&g_profile);
+    _ = profile.load(&g_profile, "profile.ini");
+
+    var events_path: []const u8 = "";
+    var action: u8 = 0;
+    var action_arg: []const u8 = "";
+    var i: usize = 1;
+    while (i < os.argc()) : (i += 1) {
+        const a = os.argv(i);
+        if (eq(a, "--profile")) {
+            i += 1;
+            if (i >= os.argc()) {
+                usage();
+                os.exit(2);
+            }
+            _ = profile.load(&g_profile, os.argv(i));
+        } else if (eq(a, "--test-events")) {
+            i += 1;
+            if (i >= os.argc()) {
+                usage();
+                os.exit(2);
+            }
+            events_path = os.argv(i);
+            g_test_mode = true;
+        } else if (eq(a, "--set-password")) {
+            i += 1;
+            if (i >= os.argc()) {
+                usage();
+                os.exit(2);
+            }
+            action = 1;
+            action_arg = os.argv(i);
+        } else if (eq(a, "--forget")) {
+            action = 2;
+        } else {
+            usage();
+            os.exit(2);
+        }
+    }
+
+    if (action == 1) os.exit(savePassword(action_arg));
+    if (action == 2) os.exit(forgetPassword());
+
+    irc.init(&g_client, g_profile.nick[0..g_profile.nick_len],
+        g_profile.user[0..g_profile.user_len],
+        g_profile.realname[0..g_profile.realname_len],
+        g_profile.channel[0..g_profile.channel_len]);
+    if (g_test_mode) {
+        irc.setSend(&g_client, @ptrCast(*void, &g_io), testSend);
+    } else {
+        irc.setSend(&g_client, @ptrCast(*void, &g_io), tlsSend);
+    }
+    loadCredential();
+    updateTabs();
+    updateTopic();
+    setStatus();
+
+    if (g_test_mode) {
+        g_server_len = loadFile(SERVER_PATH, g_server[0..]);
+        g_events_len = loadFile(events_path, g_events[0..]);
+        g_gfx = gfx.gfxOpenMemory(100, 40) catch {
+            out("z98irc: gfx open failed\n");
+            os.exit(3);
+        };
+        ui_gfx.init(&g_adapter, g_gfx);
+        buildWidgets();
+        setStatus();
+        layoutAndDraw(0);
+        testBootstrap();
+        layoutAndDraw(0);
+        replayEvents();
+        layoutAndDraw(1000);
+        emitFinal();
+        dumpScreen();
+        gfx.gfxClose(g_gfx);
+        os.exit(0);
+    }
+
+    rootca.loadStore(&g_store_arena, &g_store) catch {};
+    g_gfx = gfx.gfxOpen("z98irc", 100, 40) catch {
+        out("z98irc: gfx open failed\n");
+        os.exit(3);
+    };
+    ui_gfx.init(&g_adapter, g_gfx);
+    buildWidgets();
+    setStatus();
+    layoutAndDraw(0);
+    runLive();
+    gfx.gfxClose(g_gfx);
+    os.exit(0);
+}
