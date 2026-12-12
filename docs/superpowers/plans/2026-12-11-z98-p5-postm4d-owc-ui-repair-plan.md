@@ -68,7 +68,7 @@ Record `git diff` for the three dirty files. No later task may stage those pre-e
 Run:
 ```bash
 mkdir -p /tmp/p5post_owc_ui
-bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/p5post_owc_ui/zig1_5_clean
+bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/p5post_owc_ui
 ```
 
 Expected: fixed point `1a42993a219f5f402bd906503ba814d5`.
@@ -361,7 +361,7 @@ Commit only the files actually changed.
 
 Rebuild from the current `sf/src`; do not reuse the Task 0 binary:
 ```bash
-bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/p5post_owc_ui/zig1_5_clean
+bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/p5post_owc_ui
 ```
 Emit these 17 app entries with `/tmp/p5post_owc_ui/zig1_5_clean`: `z98time`, `qrtool`, `z98res`, `z98drop`, `z98shot`, `z98view`, `z98wall`, `z98zip`, `z98tls`, `tls_demo`, `z98arch`, `z98sky`, `z98up`, `z98clip`, `z98gem`, `z98irc`, `z98print`.
 
