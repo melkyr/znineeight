@@ -25,6 +25,7 @@ var g_ui2: std_ui.Ui = undefined;
 var g_widgets: [65]std_ui.Widget = undefined;
 var g_edit_a: [16]u8 = undefined;
 var g_edit_b: [16]u8 = undefined;
+var g_edit_big: [1032]u8 = undefined;
 var g_list_items: std_ui.ItemSource = undefined;
 var g_ev_count: u32 = 0;
 var g_ev_kind: u8 = 0;
@@ -46,7 +47,7 @@ var g_draw_cells: u32 = 0;
 var g_scroll_ok: bool = true;
 var g_rect_n: u32 = 0;
 var g_rect_rec: [16]RectRec = undefined;
-var g_clip: [64]u8 = undefined;
+var g_clip: [1024]u8 = undefined;
 var g_clip_len: u32 = 0;
 
 fn resetCounters() void {
@@ -1615,6 +1616,49 @@ pub fn main() void {
     _ = std_ui.uiDraw(&g_ui, 4221);
     ck(g_ui.front[0].fg == 2);
     t8_modal = 1;
+    // H. Copy covers the full 1024-byte edit cap; oversize selections fail closed.
+    var cb: [1]std_ui.Widget = undefined;
+    cb[0] = widgetOf(0, .edit, 0, 0, 8, 1, 1);
+    var ci: usize = 0;
+    while (ci < 1024) : (ci += 1) {
+        g_edit_big[ci] = @intCast(u8, 65 + ci % 26);
+    }
+    g_edit_big[1024] = 0;
+    cb[0].edit_buf = g_edit_big[0..];
+    cb[0].edit_cap = 1024;
+    std_ui.uiInit(&g_ui, bk, &g_arena, cb[0..1]);
+    g_ui.states[0].focused = true;
+    e = keyEv(65, std_ui.MOD_CTRL, 5000);
+    ck(std_ui.uiHandle(&g_ui, &e));
+    g_clip_len = 0;
+    e = keyEv(67, std_ui.MOD_CTRL, 5010);
+    ck(std_ui.uiHandle(&g_ui, &e));
+    ck(g_clip_len == 1024);
+    ci = 0;
+    while (ci < 1024) : (ci += 1) {
+        ck(g_clip[ci] == @intCast(u8, 65 + ci % 26));
+    }
+    g_edit_big[1030] = 0;
+    ci = 1024;
+    while (ci < 1030) : (ci += 1) {
+        g_edit_big[ci] = @intCast(u8, 97 + ci % 26);
+    }
+    cb[0].edit_cap = 1030;
+    std_ui.uiInit(&g_ui, bk, &g_arena, cb[0..1]);
+    g_ui.states[0].focused = true;
+    e = keyEv(65, std_ui.MOD_CTRL, 5020);
+    ck(std_ui.uiHandle(&g_ui, &e));
+    g_clip_len = 0;
+    g_clip[0] = 0xee;
+    e = keyEv(67, std_ui.MOD_CTRL, 5030);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    ck(g_clip_len == 0 and g_clip[0] == 0xee);
+    ck(!std_ui.uiCopySelection(&g_ui));
+    e = keyEv(88, std_ui.MOD_CTRL, 5040);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    ck(g_ui.states[0].text_len == 1030);
+    ck(!std_ui.uiCutSelection(&g_ui));
+    ck(g_ui.states[0].text_len == 1030);
 
     std.io.print("ui cell=");
     std.io.printInt(@intCast(i32, @sizeOf(std_ui.Cell)));

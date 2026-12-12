@@ -77,6 +77,8 @@ pub fn main() void {
   `uiPasteClipboard(ui)` — selection clipboard for the focused edit/textarea.
   They exchange UTF-8 bytes through `UiBackend.clip_set`/`clip_get`; the
   app-common adapter folds to CP1252. Ctrl+A/C/X/V route here from `uiHandle`.
+  Copy covers a full 1024-byte edit (the largest current cap); a larger
+  selection fails closed, so copy returns false and cut leaves the text intact.
 
 ### Theme and colour
 

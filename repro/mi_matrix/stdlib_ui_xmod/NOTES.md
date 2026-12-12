@@ -49,7 +49,9 @@ Task 8 additions (line `ui6`):
   background cells dim to `muted`; modal cells are not dimmed.
 - **Clipboard:** Ctrl+A/C/X/V (and `uiSelectAll`/`uiCopySelection`/
   `uiCutSelection`/`uiPasteClipboard`) exchange the selected UTF-8 bytes through
-  `clip_set`/`clip_get`; cut deletes the selection and paste replaces it.
+  `clip_set`/`clip_get`; cut deletes the selection and paste replaces it. Copy
+  covers a full 1024-byte edit (the largest current cap); an oversize selection
+  fails closed, so copy returns false and cut leaves the text intact.
 
 ## Contract
 

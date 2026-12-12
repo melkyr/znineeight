@@ -1068,21 +1068,24 @@ fn extractEdit(w: *const Widget, s: *const WidgetState, out: []u8) usize {
 
 // Copy the logical selection [sel_lo, sel_hi) out of the gap buffer. The
 // clipboard exchange is UTF-8 bytes; the app-common adapter folds to CP1252.
-fn editCopyRange(w: *const Widget, s: *const WidgetState, out: []u8) usize {
+// Returns null when the selection does not fit so callers fail closed instead of
+// copying a truncated prefix.
+fn editCopyRange(w: *const Widget, s: *const WidgetState, out: []u8) ?usize {
     const lo = editSelLo(s);
     const hi = editSelHi(s);
+    const need: usize = @intCast(usize, hi - lo);
+    if (need > out.len) return null;
     var p: usize = 0;
     var i = lo;
     while (i < hi) : (i += 1) {
         var off = i;
         if (i >= s.gap_start) off = s.gap_end + (i - s.gap_start);
-        if (p < out.len) {
-            out[p] = w.edit_buf[@intCast(usize, off)];
-            p += 1;
-        }
+        out[p] = w.edit_buf[@intCast(usize, off)];
+        p += 1;
     }
     return p;
 }
+
 
 fn putCell(ui: *Ui, x: i32, y: i32, ch: u8, fg: u8, bg: u8) void {
     if (x < 0 or y < 0) return;
@@ -2162,8 +2165,10 @@ pub fn uiCopySelection(ui: *Ui) bool {
     const w = &ui.widgets[idx];
     const s = &ui.states[idx];
     if (s.sel_anchor == s.cursor) return false;
-    var buf: [512]u8 = undefined;
-    const n = editCopyRange(w, s, buf[0..]);
+    // Covers the largest current edit cap (1024); a larger selection fails
+    // closed so cut never deletes text that was not fully copied.
+    var buf: [1024]u8 = undefined;
+    const n = editCopyRange(w, s, buf[0..]) orelse return false;
     if (n == 0) return false;
     return ui.backend.clip_set(ui.backend.ctx, buf[0..n]);
 }
