@@ -15,9 +15,12 @@
 #   2. duplicate externs (pub and private) keep identical canonical signatures,
 #      except the §6/§7 frozen local duplicates; any unlisted duplicate fails;
 #   3. CreateWindowExA is exactly the two §15.4 deferred shapes;
-#   4. the §5.1 Shell_NotifyIconA injection is byte-for-byte the frozen string;
+#   4. the §5.1 Shell_NotifyIconA injection is byte-for-byte the frozen string
+#      (on _WIN32 it includes <shellapi.h> first and keeps the fallback
+#      prototype only in the #else branch);
 #   5. no new hand-written C prototype except §5.1 and std_net gethostname;
-#   6. <shellapi.h> appears only in std_shell_pal.zig;
+#   6. <shellapi.h> appears only in std_shell_pal.zig or the frozen §5.1
+#      shell injection;
 #   7. target-neutral owners (shell/base) require no Windows-only header;
 #   8. no std_win32_ddraw/audio/input modules and no §11 count overflow.
 set -uo pipefail
@@ -303,7 +306,9 @@ for name in $names; do
 done
 
 # --- Check 4: §5.1 injection drift -----------------------------------------
-INJECTION_LITERAL='<std_os_prelude.h>\nstruct _NOTIFYICONDATAA;\nint Z98_STDCALL Shell_NotifyIconA(unsigned long, struct _NOTIFYICONDATAA*);'
+# Task 1F: on _WIN32 the injection must order <shellapi.h> before any
+# declaration and keep the hand prototype only in the non-Windows fallback.
+INJECTION_LITERAL='<std_os_prelude.h>\n#ifdef _WIN32\n#include <shellapi.h>\n#else\nstruct _NOTIFYICONDATAA;\nint Z98_STDCALL Shell_NotifyIconA(unsigned long, struct _NOTIFYICONDATAA*);\n#endif'
 GETHOSTNAME_LITERAL='<std_os_prelude.h>\n#ifdef _WIN32\nint Z98_STDCALL gethostname(char*, int);\n#else\nint gethostname(char*, int);\n#endif'
 INJECTION="@cInclude(\"$INJECTION_LITERAL\");"
 grep -Fxq "$INJECTION" "$SRC/$WIN32_SHELL_FILE" \
@@ -335,7 +340,10 @@ for f in "$SRC"/std*.zig; do
   done < <(include_matches "$f")
 done
 
-# --- Check 6: <shellapi.h> only in std_shell_pal.zig -----------------------
+# --- Check 6: <shellapi.h> only in std_shell_pal.zig or the frozen injection -
+# Task 1F moves the authoritative include into the §5.1 shell injection on
+# _WIN32, so the frozen injection is the one additional allowed site. Any other
+# <shellapi.h> in a non-shell-pal file still fails.
 for f in "$SRC"/std*.zig; do
   base="$(basename "$f")"
   while IFS= read -r incl; do
@@ -343,7 +351,8 @@ for f in "$SRC"/std*.zig; do
     [[ "$incl" =~ $CINCLUDE_RE ]] || continue
     lit="${BASH_REMATCH[1]}"
     if [[ "$lit" == *"<shellapi.h>"* ]] && [ "$base" != "std_shell_pal.zig" ]; then
-      fail "<shellapi.h> appears outside std_shell_pal.zig: $base: $incl"
+      if [ "$base" = "$WIN32_SHELL_FILE" ] && [ "$lit" = "$INJECTION_LITERAL" ]; then continue; fi
+      fail "<shellapi.h> appears outside std_shell_pal.zig or the frozen §5.1 injection: $base: $incl"
     fi
   done < <(include_matches "$f")
 done

@@ -3,15 +3,18 @@
 // consumers import this module and call the shared externs. No wrapper bodies,
 // no re-export, no seed-visible module.
 //
-// The injection is the frozen type-compatible shellapi shape. It keeps the
-// i386 stdcall convention without requiring <shellapi.h> natively; the leading
-// target-neutral prelude provides the Win32 base prototypes on Windows and
-// expands to nothing extra on POSIX.
+// The injection owns the declaration order. On _WIN32 it includes the
+// authoritative <shellapi.h> before any declaration and omits the hand
+// prototype; otherwise (POSIX) it keeps the fallback type-compatible prototype
+// so the i386 stdcall convention survives without the Windows header. The
+// leading target-neutral prelude provides the Win32 base prototypes on Windows
+// and expands to nothing extra on POSIX.
 
-@cInclude("<std_os_prelude.h>\nstruct _NOTIFYICONDATAA;\nint Z98_STDCALL Shell_NotifyIconA(unsigned long, struct _NOTIFYICONDATAA*);");
+@cInclude("<std_os_prelude.h>\n#ifdef _WIN32\n#include <shellapi.h>\n#else\nstruct _NOTIFYICONDATAA;\nint Z98_STDCALL Shell_NotifyIconA(unsigned long, struct _NOTIFYICONDATAA*);\n#endif");
 
-// win32 (shell32): tray icon add/modify/delete. The C prototype is the injected
-// type-compatible shellapi shape above.
+// win32 (shell32): tray icon add/modify/delete. On Windows the C prototype is
+// <shellapi.h> (included by the injection above); the fallback hand prototype
+// is non-Windows only.
 pub extern "stdcall" fn Shell_NotifyIconA(dwMessage: u32, lpData: *void) i32;
 
 // win32 (shell32): HINSTANCE-shaped pointer; <= 32 is the failure sentinel.

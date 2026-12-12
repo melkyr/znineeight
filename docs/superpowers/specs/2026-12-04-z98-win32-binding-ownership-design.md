@@ -106,28 +106,36 @@ choice reintroduces a header conflict.
 ### 5.1 `std_win32_shell` (target-neutral)
 
 The module carries one injected prelude string. It is the only **new**
-hand-written C prototype site allowed in the stdlib after Task 11, and it
-replaces the resident injection with a type-compatible shellapi prototype.
+hand-written C prototype site allowed in the stdlib after Task 11.
 (The existing `std_net.zig` `gethostname` injection is grandfathered because the
-net/WinSock split is deferred; see §7.) The injection keeps `stdcall` correct
-on Windows while expanding to nothing on POSIX (`Z98_STDCALL` is empty
+net/WinSock split is deferred; see §7.) On `_WIN32` the injection includes the
+authoritative `<shellapi.h>` before any declaration and omits the hand
+prototype; on POSIX it keeps a type-compatible fallback so the `stdcall`
+spelling survives without the Windows header (`Z98_STDCALL` is empty
 off-Windows):
 
 ```c
 <std_os_prelude.h>
+#ifdef _WIN32
+#include <shellapi.h>
+#else
 struct _NOTIFYICONDATAA;
-Z98_STDCALL int Shell_NotifyIconA(unsigned long, struct _NOTIFYICONDATAA*);
+int Z98_STDCALL Shell_NotifyIconA(unsigned long, struct _NOTIFYICONDATAA*);
+#endif
 ```
 
-The first line is the existing target-neutral prelude. The next two lines are
-the frozen type-compatible shape of shellapi.h's
+The first line is the existing target-neutral prelude. On `_WIN32` the next
+line pulls shellapi.h's declaration first; the `#else` branch keeps the frozen
+fallback shape of shellapi.h's
 `SHSTDAPI_(WINBOOL) Shell_NotifyIconA(DWORD, PNOTIFYICONDATAA)`
 (`DWORD` = `unsigned long`; `PNOTIFYICONDATAA` = `struct _NOTIFYICONDATAA*`).
-The injected spelling is `int` without `DECLSPEC_IMPORT`, while shellapi uses
+The fallback spelling is `int` without `DECLSPEC_IMPORT`, while shellapi uses
 `WINBOOL` with `DECLSPEC_IMPORT`; those are type-compatible for a C89 prototype
-on i386 and neither adds a dllimport decoration. `std_shell_pal.zig` may keep
-`@cInclude("<shellapi.h>")` for `ShellExecuteA` because the two
-`Shell_NotifyIconA` prototypes are type-compatible.
+on i386, but they are **not declaration-order safe**. OWC rejects the fallback
+when it precedes shellapi.h with E1057 "modifiers disagree". The invariant is
+therefore order, not just type compatibility: shellapi.h must be reached
+first. `std_shell_pal.zig` may keep `@cInclude("<shellapi.h>")` for
+`ShellExecuteA`.
 
 | Symbol | Canonical Z98 signature | Header | Provider | Tier |
 |---|---|---|---|---|
@@ -159,12 +167,13 @@ on i386 and neither adds a dllimport decoration. `std_shell_pal.zig` may keep
 
 Frozen shell decisions:
 
-- `Shell_NotifyIconA` is `(u32, *void) -> i32` in Zig. The C injection is
-  `int (unsigned long, struct _NOTIFYICONDATAA*)`, type-compatible with
-  shellapi.h. The resident injection line is deleted; the shared owner's
-  injection replaces it. `std_shell_pal.zig` may keep `<shellapi.h>` because the
-  prototypes are type-compatible, so shell + resident + gfx combined TUs are
-  safe.
+- `Shell_NotifyIconA` is `(u32, *void) -> i32` in Zig. On Windows the C
+  declaration is `<shellapi.h>`, included first by the shared injection; the
+  `int (unsigned long, struct _NOTIFYICONDATAA*)` hand prototype is the
+  non-Windows fallback only. The resident injection line is deleted; the shared
+  owner's injection replaces it. `std_shell_pal.zig` may keep `<shellapi.h>`,
+  and shell + resident + gfx combined TUs are safe because no consumer reaches
+  a `Shell_NotifyIconA` declaration before shellapi.h.
 - `ShellExecuteA` returns `*void` (HINSTANCE shape). Its C prototype is
   shellapi.h's real `HINSTANCE` in `std_shell_pal.zig`;
   `std_shell_pal.shellOpen` compares `@ptrToInt(rc) > 32`.
@@ -306,21 +315,27 @@ This is the hard blocker from Task 10 and the pilot for Task 11c:
 3. `std_resident_pal.zig` deletes the old injected `@cInclude` line and its
    `Shell_NotifyIconA` extern declaration; it imports `std_win32_shell` and
    calls the shared declaration.
-4. The shared injection and shellapi.h are type-compatible: both declare
-   `int __stdcall Shell_NotifyIconA(unsigned long, struct _NOTIFYICONDATAA*)`
-   (`WINBOOL`/`DECLSPEC_IMPORT` vs `int`/no dllimport are compatible here).
-   This remains true when `std_gfx_pal` pulls in a non-lean `<windows.h>` and
-   therefore shellapi.h. The binding gate must fail if the injection drifts
-   from the frozen form.
+4. Declaration order is part of the contract. On `_WIN32` the shared injection
+   includes `<shellapi.h>` first and keeps the hand prototype only in the
+   non-Windows `#else` branch. Type compatibility alone was insufficient: OWC
+   rejects a hand prototype that precedes shellapi.h with E1057 "modifiers
+   disagree", and the post-M4D repair (Task 1F) moved the ordering into the
+   shared source. The binding gate must fail if the injection drifts from the
+   frozen form, and `scripts/compiler/check_shellapi_order.sh` must fail if a
+   hand `Shell_NotifyIconA` prototype precedes `<shellapi.h>` in the emitted
+   `std_win32_shell` header.
 5. `repro/mi_matrix/win_m2_shell_resident_xmod/` must change from
    `XRUNRC=GCCFAIL` to a successful build/run after 11c.
 
 Rationale: the resident's old injection used `unsigned int` and `void*`; the
 header uses `DWORD` (`unsigned long`) and `PNOTIFYICONDATAA*`
-(`struct _NOTIFYICONDATAA*`). C89 treats those as conflicting prototypes.
-Using the type-compatible spelling lets the injection and the header coexist in
-every combined TU, and the `stdcall` prototype keeps the correct i386 `ret $N`
-convention instead of falling back to an implicit cdecl declaration.
+(`struct _NOTIFYICONDATAA*`). C89 treats those as conflicting prototypes. The
+type-compatible fallback spelling fixes the type mismatch, and the `stdcall`
+prototype keeps the correct i386 `ret $N` convention instead of falling back to
+an implicit cdecl declaration. Post-M4D OWC evidence showed that type
+compatibility is not enough on its own: a fallback prototype emitted before
+shellapi.h is still an E1057 modifier conflict, so on `_WIN32` the shared
+injection must include shellapi.h first and omit the hand prototype.
 
 ## 9. PALs that keep local declarations
 
@@ -426,9 +441,16 @@ registry and §6/§7 as the frozen local/deferred tables:
 - fail if a target-neutral owner module requires a Windows-only header. Do NOT
   fail merely because a target-neutral symbol is imported by a Windows-only
   PAL (for example `std_shell_pal` importing `std_win32_shell`);
-- fail if `<shellapi.h>` appears outside `std_shell_pal.zig`;
-- fail if the §5.1 injection drifts from
-  `Z98_STDCALL int Shell_NotifyIconA(unsigned long, struct _NOTIFYICONDATAA*);`;
+- fail if `<shellapi.h>` appears outside `std_shell_pal.zig` or the frozen §5.1
+  shell injection (which includes it under `_WIN32`);
+- fail if the §5.1 injection drifts from the frozen ordered form
+  (`<std_os_prelude.h>`, then on `_WIN32` `#include <shellapi.h>` and no hand
+  prototype, else the fallback
+  `int Z98_STDCALL Shell_NotifyIconA(unsigned long, struct _NOTIFYICONDATAA*);`);
+- run `scripts/compiler/check_shellapi_order.sh`: fail if the emitted
+  `std_win32_shell` header has no `<shellapi.h>` or if a hand
+  `Shell_NotifyIconA` prototype line precedes it (the post-M4D OWC E1057
+  regression);
 - fail if a new hand-written C prototype other than the §5.1 injection appears
   in `sf/src/std_*.zig` (the `std_net.zig` `gethostname` injection is the one
   grandfathered exception);
@@ -456,9 +478,11 @@ module name, symbols, signatures, and updated counts.
 - Win9x/MinGW local struct layouts and COM vtables stay local; they are not
   safe to centralize blindly. This is why DDraw/audio/input are NO-GO in I1.
 - Target-neutral owners must not require a Windows-only header. The shell
-  injection uses the existing `std_os_prelude.h` + `Z98_STDCALL` pattern,
-  which expands to nothing on POSIX. `std_shell_pal` is Windows-only and may
-  import the target-neutral shell owner; that direction is allowed.
+  injection keeps `std_os_prelude.h` + `Z98_STDCALL` target-neutral, and its
+  `<shellapi.h>` include plus the hand prototype are both inside `#ifdef
+  _WIN32` / `#else`, so POSIX sees only the existing empty-`Z98_STDCALL`
+  fallback. `std_shell_pal` is Windows-only and may import the target-neutral
+  shell owner; that direction is allowed.
 - 11d/11e are deliberately narrow. Unique and deferred shared base symbols in
   resident/gfx/ddraw/dinput/dsound stay local; moving them would extend plan
   scope. The gate exempts only the §7 frozen local duplicates.

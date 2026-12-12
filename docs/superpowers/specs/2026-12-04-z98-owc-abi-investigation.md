@@ -369,43 +369,63 @@ the token text appears in the dump.
 
 ## 7. Frozen canonical injected spellings
 
-F1 must change exactly these two literals. The `#else` POSIX branch of
-`gethostname` is unchanged (cdecl is the platform default there and
-`Z98_CDECL` is empty off Windows, so a token would add no value).
+F1 changed exactly these two literals from prefix to postfix. The `#else`
+POSIX branch of `gethostname` is unchanged (cdecl is the platform default there
+and `Z98_CDECL` is empty off Windows, so a token would add no value).
+
+**Post-M4D Task 1F update (declaration order).** OWC still failed with E1057
+"modifiers disagree" when the postfix hand prototype was emitted before
+`<shellapi.h>` in a resident TU. The frozen Shell literal now orders the
+authoritative header first on `_WIN32` and keeps the fallback prototype only
+off-Windows:
 
 `sf/src/std_win32_shell.zig`:
 
 ```zig
-@cInclude("<std_os_prelude.h>\nstruct _NOTIFYICONDATAA;\nint Z98_STDCALL Shell_NotifyIconA(unsigned long, struct _NOTIFYICONDATAA*);");
+@cInclude("<std_os_prelude.h>\n#ifdef _WIN32\n#include <shellapi.h>\n#else\nstruct _NOTIFYICONDATAA;\nint Z98_STDCALL Shell_NotifyIconA(unsigned long, struct _NOTIFYICONDATAA*);\n#endif");
 ```
 
-`sf/src/std_net.zig`:
+`sf/src/std_net.zig` (unchanged by Task 1F):
 
 ```zig
 @cInclude("<std_os_prelude.h>\n#ifdef _WIN32\nint Z98_STDCALL gethostname(char*, int);\n#else\nint gethostname(char*, int);\n#endif");
 ```
 
-Emitted headers after F1:
+Emitted `std_win32_shell_*.h` after Task 1F (Windows target):
 
 ```c
-/* std_win32_shell_*.h */
+#include <std_os_prelude.h>
+#ifdef _WIN32
+#include <shellapi.h>
+#else
+struct _NOTIFYICONDATAA;
 int Z98_STDCALL Shell_NotifyIconA(unsigned long, struct _NOTIFYICONDATAA*);
-/* std_net_*.h, inside #ifdef _WIN32 */
-int Z98_STDCALL gethostname(char*, int);
+#endif
 ```
 
-`scripts/stdlib/check_win32_bindings.sh:305` must update
-`INJECTION_LITERAL` to the new Shell spelling; check 5 must additionally pin
-the gethostname literal exactly (today `:328` accepts any literal containing
-`gethostname`). Both remain the only authorized hand-written prototypes.
+So on `_WIN32` shellapi.h is reached before any `Shell_NotifyIconA`
+declaration, and the hand prototype is absent from the active branch. The
+`gethostname` injection is unchanged: its hand prototype is emitted after
+`<net_prelude.h>`/`<winsock.h>` inside `std_net`'s own header, which is the same
+ordering invariant and remains grandfathered.
+
+`scripts/stdlib/check_win32_bindings.sh` pins the new ordered Shell literal in
+`INJECTION_LITERAL` (and continues to pin the exact `gethostname` literal).
+`scripts/compiler/check_shellapi_order.sh` additionally fails if the emitted
+`std_win32_shell` header lacks `<shellapi.h>` or places a hand
+`Shell_NotifyIconA` prototype before it. Both remain the only authorized
+hand-written prototypes.
 
 ## 8. Other hand-written `Z98_STDCALL` prototypes
 
 Full-repo audit (`sf/src`, `sf/src/include`, `examples`, `scripts`, `repro`,
 `test`, `stdlib_test`; excluding generated kit/docs/macro definitions):
 
-- `sf/src/std_win32_shell.zig:11` — `Shell_NotifyIconA` injection (prefix; F1).
-- `sf/src/std_net.zig:13` — `gethostname` injection (prefix; F1).
+- `sf/src/std_win32_shell.zig:11` — `Shell_NotifyIconA` injection. Postfix
+  fallback after F1; after Task 1F it includes `<shellapi.h>` first on `_WIN32`
+  and emits no hand prototype in the active Windows branch.
+- `sf/src/std_net.zig:13` — `gethostname` injection (postfix; F1, unchanged by
+  Task 1F).
 - **No others.** All other `Z98_STDCALL` occurrences are:
   - macro definitions in `sf/src/include/zig_compat.h:73-79` and the
     `sf/src/emit_support.zig` mirror (not prototypes);
@@ -500,11 +520,24 @@ bare old-style declaration.
 
 ### 9.5 Rule R4 — injections pinned
 
-- `scripts/stdlib/check_win32_bindings.sh` check 4 pins the exact F1 Shell
-  literal (§7).
+- `scripts/stdlib/check_win32_bindings.sh` check 4 pins the exact Shell literal
+  (§7), including the Task 1F `_WIN32` include / non-Windows fallback ordering.
+- The `shellapi.h` site rule allows only `std_shell_pal.zig` and the frozen
+  shell injection; the target-neutral-owner rule exempts the same frozen
+  injection.
 - Extend check 5 to pin the exact F1 `gethostname` literal instead of matching
   any `*gethostname*` string.
 - The gate fails if any other `@cInclude` hand-written prototype appears.
+
+### 9.5b Rule R4b — declaration order (Task 1F)
+
+`scripts/compiler/check_shellapi_order.sh <zig1>` emits
+`repro/mi_matrix/win_postm4d_shell_binding_xmod` with `-osw --dump-c89 -I
+sf/src` and inspects the generated `std_win32_shell_*.h`. It fails if the
+header has no `#include <shellapi.h>` or if a hand `Shell_NotifyIconA`
+prototype line precedes it. This is the regenerated-header check for the
+post-M4D OWC E1057 regression; the shared-source fix must pass it before any
+kit is regenerated.
 
 ### 9.6 Rule R5 — durable fixtures
 
