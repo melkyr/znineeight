@@ -16,17 +16,19 @@ clipboard. Nothing about DirectDraw, Win32 handles, or COM vtables crosses the
 `std_gfx` seam.
 
 All coordinates are **cells** (`x`, `y`), not pixels. The internal cell storage
-is bounded by `GFX_MAX_CELLS` (200×100). A windowed open, and any
-resize of the window itself, sizes the client, GDI back bitmap, and DirectDraw
-offscreen from `cols×8` by `rows×16` (the 100×40 default is 800×640); the
-tracked client size is updated after that own resize so the next
-`gfxPollEvent` does not clip the grid. The window is resizable; `gfxPollEvent`
-turns a `WM_SIZE` into an event carrying the new `cols`/`rows` and the layer
-resizes its grid and offscreen surface. Drawing is immediate
-against the offscreen surface between `gfxBeginFrame` and `gfxEndFrame`; the
-end of a frame blits the offscreen to the primary surface 1:1 over the client
-area. On a 16-color (`< 8bpp`) machine, or when DirectDraw cannot open, the same
-cell API presents through a client-sized GDI back bitmap instead.
+is bounded by `GFX_MAX_CELLS` (200×100). The per-cell pixel size comes from the
+real fixed font (`GetTextMetricsA`, exposed through `gfxCharSize`; 8×16 on
+`SYSTEM_FIXED_FONT`). A windowed open sizes the client, GDI back bitmap, and
+DirectDraw offscreen from `cols×cw` by `rows×ch`, snapping the client to the
+actual metrics once they are known; the tracked client size is updated after
+that own resize so the next `gfxPollEvent` does not clip the grid. The window is
+resizable; `gfxPollEvent` turns a client-size change into an event carrying the
+new `cols`/`rows` (`client_pixels / cw/ch`) and the layer resizes its grid and
+offscreen surface. Drawing is immediate against the offscreen surface between
+`gfxBeginFrame` and `gfxEndFrame`; the end of a frame blits the offscreen to the
+primary surface 1:1 over the client area. On a 16-color (`< 8bpp`) machine, or
+when DirectDraw cannot open, the same cell API presents through a client-sized
+GDI back bitmap instead.
 
 `Color` is a `u8` palette index `0..15`. Three 16-color themes ship in
 `std_gfx_pal` — **white (default)**, **solarized (light)**, and **dark**:
@@ -42,7 +44,7 @@ Unknown indices wrap (`idx & 15`).
 `QueryInterface(IID_IDirectDraw7)` and uses `IDirectDraw7` /
 `IDirectDrawSurface7` from then on. Passing a 124-byte `DDSURFACEDESC2` to the
 v1 `CreateSurface` fails with `E_INVALIDARG 0x80070057` (confirmed under Wine).
-The windowed path is `DDSCL_NORMAL`, primary + a `cols×8` by `rows×16`
+The windowed path is `DDSCL_NORMAL`, primary + a `cols×cw` by `rows×ch`
 offscreen (`DDSCAPS_OFFSCREENPLAIN`), GDI text into the offscreen DC, then
 `Blt(primary <- offscreen, DDBLT_WAIT)`. There is **no** `Flip`, no back-buffer
 caps, and no `CoInitialize`; the GUID is a local 16-byte value so `dxguid` is
@@ -133,6 +135,7 @@ pub const Event = struct {
     ch: u8,        // key char (unmodified for Ctrl chords, e.g. 's')
     code: u16,     // VK_* code
     x: u32, y: u32, // cell coordinates for mouse events
+    px: u32, py: u32, // client pixel coordinates for mouse events
     button: u8,    // 0 = left
     wheel: i32,    // lines (3 per notch)
     cols: u32, rows: u32,
@@ -147,8 +150,9 @@ pub const Event = struct {
 startup-selected backend: DirectDraw primary/offscreen surfaces, or the GDI
 software back bitmap when DirectDraw cannot open, the display is `< 8bpp`, or
 `Z98_GFX_SOFTWARE=1`. The client, GDI back bitmap, and DirectDraw offscreen are
-sized from `cols×8` by `rows×16` (100×40 => 800×640). Logs one
-`gfx: backend=ddraw|gdi` line.
+sized from `cols×cw` by `rows×ch` using the measured cell metrics (8×16 on the
+stock fixed font; 100×40 => 800×640), and the client is snapped to those
+metrics before the backend opens. Logs one `gfx: backend=ddraw|gdi` line.
 
 **`gfxOpenMemory(cols, rows) GfxError!*Gfx`** — backend-free cell grid. No
 window, no DDraw, no clipboard. It exists so headless `--dump-grid` / save-byte
@@ -200,11 +204,16 @@ surface/DC.
 **`gfxEndFrame(g) bool`** — release the DDraw surface DC (GDI keeps its bitmap
 DC), then decide whether to present. A clean frame (no dirty cells, no forced
 present, not the first frame) **skips** the driver present entirely and returns
-`true` (counted as a clean skip). Otherwise compute the 1:1 client blit and
-`Blt` to the primary (DDraw) or one `BitBlt` to the window DC (GDI). Logs
-`present 1:1 client=WxH back=WxH dest=(x,y)` when the present geometry changes.
+`true` (counted as a clean skip). A minimized/0x0 client is a no-op that keeps
+the dirty/force/first flags, not a clean skip. Otherwise compute the 1:1 client
+blit and `Blt` to the primary (DDraw) or one `BitBlt` to the window DC (GDI).
+Logs `present 1:1 client=WxH back=WxH dest=(x,y)` when the present geometry
+changes.
 
-**`gfxClear(g, bg)`** — clear the whole grid and fill the offscreen.
+**`gfxClear(g, bg)`** — reset every grid cell to space and fill the **whole**
+offscreen/back bitmap (`bufw×bufh`, the client-sized surface) with `bg`, not
+only the `cols×rows` cell rectangle. Any sub-cell or letterbox remainder left by
+a resize is painted too, so stale pixels cannot survive a clear.
 
 **`gfxFillRect(g, x, y, w, h, fg, bg)`** — fill a cell rectangle with `bg`, then
 draw a one-pixel `fg` frame when `fg != bg`; `fg == bg` is a background-only
@@ -215,13 +224,16 @@ positive `dy` moves content down. The rectangle is clipped to the grid; zero
 width/height or a fully out-of-bounds rectangle returns `false`. Memory mode
 shifts the cells; the GDI windowed backend shifts its back bitmap with USER32
 `ScrollDC`; the DirectDraw windowed backend returns `false` so `std_ui` falls
-back to a full diff instead of scrolling a surface DC. Every successful path
-also shifts the `std_gfx` cell buffer and marks the frame dirty. A zero delta
-is a successful no-op on the memory/GDI paths.
+back to a full diff instead of scrolling a surface DC. Every successful
+windowed path also marks the frame dirty; the memory path only shifts cells
+(there is no surface to present). A zero delta is a successful no-op on the
+memory/GDI paths.
 
-**`gfxDrawText(g, x, y, s, fg, bg)`** — draw a byte string at a cell. Bytes
-outside 32..126 render as `?`. The windowed path uses the glyph atlas
-(mask `SRCAND` + color `SRCPAINT`); the memory path only updates cells.
+**`gfxDrawText(g, x, y, s, fg, bg)`** — draw a byte string at a cell. The glyph
+range is exactly ASCII 32..126 (95 glyphs); every byte below 32 or above 126 is
+sanitised to `?` before it reaches the cells or the atlas. The windowed path
+uses the glyph atlas (mask `SRCAND` + color `SRCPAINT`); the memory path only
+updates cells.
 
 **`gfxCharSize(g, *w, *h)`** — per-cell pixel metrics.
 
@@ -240,8 +252,10 @@ a `resize` event with `cols`/`rows`; `WM_CLOSE`/`WM_QUIT` become `close`.
 `WM_MOUSEWHEEL` is mapped to lines (3 per notch) by `gfxWheelLines`.
 Focus is polled rather than queued: `WM_SETFOCUS`/`WM_KILLFOCUS` are sent (not
 posted), so the pump compares the foreground window each poll and emits
-`focus_gained`/`focus_lost`. `focus_gained` forces the next present;
-`focus_lost` does not.
+`focus_gained`/`focus_lost`; the tracked state is seeded from the foreground
+window at open so the first poll cannot emit a spurious transition. A
+`focus_gained`, and any paint/uncover with a non-empty update rect, forces the
+next present; `focus_lost` does not.
 
 **`gfxWheelLines(raw_delta) i32`** — the exact raw-delta → lines mapping used by
 the pump (`+120 → +3`, `-240 → -6`).

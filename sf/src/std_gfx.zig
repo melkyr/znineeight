@@ -402,8 +402,14 @@ pub fn gfxClear(g: *Gfx, bg: Color) void {
         s.cells[i] = 32;
     }
     if (s.mem_only) return;
-    pal.fillRect(&s.st, 0, 0,
-        @intCast(i32, s.cols * s.cw), @intCast(i32, s.rows * s.ch), bg, bg);
+    // Clear the whole offscreen/back bitmap, not only the cols x rows cell
+    // area: after a resize the client/back buffer can include a sub-cell or
+    // letterbox remainder, and stale pixels there must not survive a clear.
+    var fw: u32 = s.st.bufw;
+    var fh: u32 = s.st.bufh;
+    if (fw == 0) fw = s.cols * s.cw;
+    if (fh == 0) fh = s.rows * s.ch;
+    pal.fillRect(&s.st, 0, 0, @intCast(i32, fw), @intCast(i32, fh), bg, bg);
     pal.markDirty(&s.st);
 }
 

@@ -326,12 +326,14 @@ pub fn uiResetDirty(ui: *Ui) void {
 // Dock solver constants (design §6.1): pane minimum 20x3; below that the pane
 // is omitted (a one-row muted "pane too small" stub is a Task 3 draw concern).
 // Resize clamps to the 80x25 floor and 100x40 ceiling before the u16 store.
+// The bounds are public so the app-common ui_geom fit helper mirrors the exact
+// same grid: geometry and resize can never disagree about the supported range.
 const PANE_MIN_W: i32 = 20;
 const PANE_MIN_H: i32 = 3;
-const RESIZE_MIN_COLS: u32 = 80;
-const RESIZE_MIN_ROWS: u32 = 25;
-const RESIZE_MAX_COLS: u32 = 100;
-const RESIZE_MAX_ROWS: u32 = 40;
+pub const RESIZE_MIN_COLS: u32 = 80;
+pub const RESIZE_MIN_ROWS: u32 = 25;
+pub const RESIZE_MAX_COLS: u32 = 100;
+pub const RESIZE_MAX_ROWS: u32 = 40;
 
 fn clampDim(want: i32, avail: i32) i32 {
     var v = want;

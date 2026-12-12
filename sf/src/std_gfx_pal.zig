@@ -1637,8 +1637,8 @@ fn openDdraw(st: *State) bool {
     logHr("SetCooperativeLevel(DDSCL_NORMAL)", hr);
     if (hr != S_OK) return false;
 
-    const bw: u32 = st.cols * CELL_W;
-    const bh: u32 = st.rows * CELL_H;
+    const bw: u32 = st.cols * st.cw;
+    const bh: u32 = st.rows * st.ch;
     st.primary = makeSurface(st, bw, bh, true, "CreateSurface(primary)");
     if (isNull(st.primary)) return false;
     st.back = makeSurface(st, bw, bh, false, "CreateSurface(offscreen)");
@@ -1754,8 +1754,9 @@ pub fn open(title: []const u8, cols: u32, rows: u32, st: *State) bool {
         close(st);
         return false;
     }
-    // Size the client to the cell grid (cols*8 x rows*16) and record the
-    // result, so the first pollEvent does not treat it as a resize and clip.
+    // Initial client guess from the documented 8x16 cell metrics. The real
+    // fixed-font metrics are read below; the client is snapped to those before
+    // the backend opens so client, back buffer, and grid all use one metric.
     const want_w: u32 = st.cols * CELL_W;
     const want_h: u32 = st.rows * CELL_H;
     if (!setClientSize(st, want_w, want_h)) {
@@ -1787,6 +1788,17 @@ pub fn open(title: []const u8, cols: u32, rows: u32, st: *State) bool {
         logLine("GetDC(window) failed; using 8x16 fallback");
     }
 
+    // Snap the client to the actual metrics now that they are known. Recording
+    // the size here keeps the first pollEvent from treating the open as a
+    // resize, and every later grid derivation (pollEvent, gfxCharSize,
+    // ui_geom) then agrees with the client.
+    const real_w: u32 = st.cols * st.cw;
+    const real_h: u32 = st.rows * st.ch;
+    if ((real_w != want_w or real_h != want_h) and !setClientSize(st, real_w, real_h)) {
+        close(st);
+        return false;
+    }
+
     var i: usize = 0;
     while (i < 16) : (i += 1) {
         st.brushes[i] = CreateSolidBrush(paletteRgb(st.theme, @intCast(u8, i)));
@@ -1816,8 +1828,8 @@ pub fn open(title: []const u8, cols: u32, rows: u32, st: *State) bool {
     }
     if (use_gdi) {
         st.backend = BACKEND_GDI;
-        const gw: u32 = st.cols * CELL_W;
-        const gh: u32 = st.rows * CELL_H;
+        const gw: u32 = st.cols * st.cw;
+        const gh: u32 = st.rows * st.ch;
         if (!gdiResize(st, gw, gh)) {
             close(st);
             return false;

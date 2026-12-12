@@ -16,6 +16,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 APP_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 ROOT="$(cd "$APP_DIR/../../.." && pwd)"
 ENTRY="examples/z98/common/tests/ui_gfx_test.zig"
+GEOM_TEST="examples/z98/common/tests/ui_geom_test.zig"
 ZIG="${ZIG:-/tmp/p5m4d_t14b_work/zig1_5_clean}"
 OUT="${OUT:-/tmp/p5m4d_t15a_ui_gfx}"
 CROSS="$ROOT/scripts/win32_cross/cross_nocrt.sh"
@@ -60,8 +61,27 @@ for tool in i686-w64-mingw32-gcc i686-w64-mingw32-objdump file wine Xvfb xdpyinf
 done
 
 rm -rf "$OUT"
-mkdir -p "$OUT/run" "$OUT/window"
+mkdir -p "$OUT/run" "$OUT/window" "$OUT/geom"
 cd "$ROOT" || exit 1
+
+echo "== (0) native ui_geom_test =="
+if ! "$ZIG" -fsafe -o "$OUT/geom" "$GEOM_TEST" >"$OUT/geom.zig.log" 2>&1; then
+    fail_case "ui_geom_test zig compile (see $OUT/geom.zig.log)"
+    tail -40 "$OUT/geom.zig.log" | sed 's/^/       /'
+    finish
+fi
+if ! sh "$OUT/geom/build_target.sh" linux "$OUT/geom/ui_geom_test" >"$OUT/geom.link.log" 2>&1; then
+    fail_case "ui_geom_test native link (see $OUT/geom.link.log)"
+    tail -40 "$OUT/geom.link.log" | sed 's/^/       /'
+    finish
+fi
+if "$OUT/geom/ui_geom_test" >"$OUT/geom.out" 2>&1 \
+    && grep -Fxq "ui_geom_test ok" "$OUT/geom.out"; then
+    pass_case "ui_geom_test: remainder/floor/ceiling/work-area fit + std_ui grid identity"
+else
+    fail_case "ui_geom_test assertions (see $OUT/geom.out)"
+    sed 's/^/       /' "$OUT/geom.out" | head -60
+fi
 
 echo "== (a) no-CRT Windows build =="
 ROOT="$ROOT" DUMP_TARGET="-osw" EXTRA_LIBS="-luser32 -lgdi32" \
@@ -130,5 +150,15 @@ else
     fail_case "windowed adapter failed (see $OUT/window.log)"
 fi
 sed 's/^/       /' "$OUT/window.log" | tail -20
+
+echo "== (d) forced-GDI windowed parity (Z98_GFX_SOFTWARE=1) =="
+if ( cd "$OUT/window" && Z98_GFX_SOFTWARE=1 timeout 120 wine "$EXE" --window ) >"$OUT/window_gdi.log" 2>&1 \
+    && grep -Fq "UI_GFX_WINDOW OK" "$OUT/window_gdi.log" \
+    && grep -Fq "gfx: backend=gdi" "$OUT/window_gdi.log"; then
+    pass_case "forced-GDI windowed adapter + clipboard (Z98_GFX_SOFTWARE=1)"
+else
+    fail_case "forced-GDI windowed parity failed (see $OUT/window_gdi.log)"
+fi
+sed 's/^/       /' "$OUT/window_gdi.log" | tail -20
 
 finish
