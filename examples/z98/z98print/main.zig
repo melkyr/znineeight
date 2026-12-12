@@ -1623,7 +1623,7 @@ fn layoutAndDraw(now_ms: u32) void {
     std_ui.uiLayout(&g_ui);
     placeActions();
     placeModal();
-    _ = std_ui.uiDraw(&g_ui, now_ms);
+    _ = ui_gfx.drawFrame(&g_adapter, &g_ui, now_ms);
 }
 
 fn placeActions() void {
@@ -1942,20 +1942,7 @@ fn buildWidgets() void {
 // ---------------------------------------------------------------------------
 
 fn normalizeEventCode(ev: *std_ui.UiEvent) void {
-    if (ev.kind != .key) return;
-    if (ev.code == 0x25) {
-        ev.code = std_ui.KEY_LEFT;
-    } else if (ev.code == 0x27) {
-        ev.code = std_ui.KEY_RIGHT;
-    } else if (ev.code == 0x26) {
-        ev.code = std_ui.KEY_UP;
-    } else if (ev.code == 0x28) {
-        ev.code = std_ui.KEY_DOWN;
-    } else if (ev.code == 0x24) {
-        ev.code = std_ui.KEY_HOME;
-    } else if (ev.code == 0x23) {
-        ev.code = std_ui.KEY_END;
-    }
+    ui_replay.normalizeEventCode(ev);
 }
 
 fn replayEvents() void {
@@ -2166,7 +2153,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         os.exit(final);
     } else {
         _ = ui_gfx.loadSettings(ui_gfx.SETTINGS_PATH, &g_settings);
-        const geom = ui_gfx.clampGrid(g_settings.cols, g_settings.rows);
+        const geom = ui_gfx.startupGrid(g_settings.cols, g_settings.rows);
         g_settings.cols = @intCast(u16, geom.cols);
         g_settings.rows = @intCast(u16, geom.rows);
         g_gfx = gfx.gfxOpen("z98print", geom.cols, geom.rows) catch {
@@ -2176,6 +2163,12 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     }
 
     ui_gfx.init(&g_adapter, g_gfx);
+    if (!g_test_mode) {
+        const fit = ui_gfx.startupGeom(g_gfx, g_settings.cols, g_settings.rows);
+        g_settings.cols = @intCast(u16, fit.cols);
+        g_settings.rows = @intCast(u16, fit.rows);
+        _ = gfx.gfxSetClientSize(g_gfx, fit.cols * fit.cw, fit.rows * fit.ch);
+    }
     buildWidgets();
     _ = ui_gfx.applySettings(&g_adapter, &g_ui, &g_settings);
     setStatusText("ready");

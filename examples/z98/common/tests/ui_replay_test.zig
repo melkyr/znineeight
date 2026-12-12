@@ -112,6 +112,14 @@ fn run() void {
         mapped.code == 83 and mapped.mods == std_ui.MOD_CTRL);
 
     raw = rawBase();
+    raw.kind = .key_down;
+    raw.ch = 127;
+    raw.code = 0x2E;
+    mapped = ui_replay.mapGfxEvent(&raw, 100);
+    ck("map_delete_key", mapped.kind == .key and mapped.ch == 127 and
+        mapped.code == std_ui.KEY_DELETE);
+
+    raw = rawBase();
     raw.kind = .mouse_down;
     raw.x = 3;
     raw.y = 4;
@@ -185,6 +193,16 @@ fn run() void {
     ck("geom_ceiling", ceil.cols == ui_geom.MAX_COLS and ceil.rows == ui_geom.MAX_ROWS);
     const clamped = ui_geom.uiGeomFit(120, 50, 1, 1);
     ck("geom_clamped_grid", clamped.cols == 100 and clamped.rows == 40);
+    // Startup saved-grid fit: default 100x40 shrinks to the work area, while a
+    // smaller persisted grid is honored unchanged.
+    const saved640 = ui_geom.uiGeomFitSaved(640, 480, 8, 16, 100, 40);
+    ck("saved_640", saved640.cols == 80 and saved640.rows == 30);
+    const saved800 = ui_geom.uiGeomFitSaved(800, 600, 8, 16, 100, 40);
+    ck("saved_800", saved800.cols == 100 and saved800.rows == 37);
+    const saved1024 = ui_geom.uiGeomFitSaved(1024, 768, 8, 16, 100, 40);
+    ck("saved_1024", saved1024.cols == 100 and saved1024.rows == 40);
+    const kept = ui_geom.uiGeomFitSaved(1024, 768, 8, 16, 90, 30);
+    ck("saved_kept", kept.cols == 90 and kept.rows == 30);
 }
 
 pub fn main() void {

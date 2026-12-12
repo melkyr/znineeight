@@ -24,6 +24,17 @@ const CLIP_MAX: usize = 16384;
 // solarized/grid choice.
 pub const SETTINGS_PATH: []const u8 = "ui_settings.ini";
 
+// SPI_GETWORKAREA (winuser.h), declared locally like z98view so the adapter
+// stays independent of the shell PAL; user32 is already in every UI link line.
+const SPI_GETWORKAREA: u32 = 0x0030;
+
+const WinRect = struct { left: i32, top: i32, right: i32, bottom: i32 };
+
+pub extern "stdcall" fn SystemParametersInfoA(uiAction: u32, uiParam: u32,
+    pvParam: *void, fWinIni: u32) i32;
+
+pub const WorkArea = struct { w: u32, h: u32 };
+
 pub const Settings = ui_settings.Settings;
 pub const defaultSettings = ui_settings.defaultSettings;
 
@@ -50,6 +61,41 @@ pub fn fitGrid(g: *gfx.Gfx, cols: u32, rows: u32) ui_geom.Geom {
     return ui_geom.uiGeomFit(cols * cw, rows * ch, cw, ch);
 }
 
+// Desktop work area in pixels, or {0,0} when the OS query is unavailable. The
+// caller falls back to the persisted grid rather than guessing.
+pub fn workArea() WorkArea {
+    if (!@isWindows()) return WorkArea{ .w = 0, .h = 0 };
+    var rc = WinRect{ .left = 0, .top = 0, .right = 0, .bottom = 0 };
+    if (SystemParametersInfoA(SPI_GETWORKAREA, 0, @ptrCast(*void, &rc), 0) == 0) {
+        return WorkArea{ .w = 0, .h = 0 };
+    }
+    const w = rc.right - rc.left;
+    const h = rc.bottom - rc.top;
+    if (w <= 0 or h <= 0) return WorkArea{ .w = 0, .h = 0 };
+    return WorkArea{ .w = @intCast(u32, w), .h = @intCast(u32, h) };
+}
+
+// Pre-open startup grid: the work area is known before the window, and the
+// stock fixed font is 8x16, so this avoids opening larger than the work area.
+// A post-open startupGeom with the measured metrics corrects any mismatch.
+pub fn startupGrid(saved_cols: u32, saved_rows: u32) ui_geom.Geom {
+    const wa = workArea();
+    if (wa.w == 0 or wa.h == 0) return clampGrid(saved_cols, saved_rows);
+    return ui_geom.uiGeomFitSaved(wa.w, wa.h, 8, 16, saved_cols, saved_rows);
+}
+
+// Post-open startup grid using the real measured cell metrics. The result is
+// the saved grid capped to the work-area fit; callers snap the client to
+// cols*cw by rows*ch so the startup frame has no unpainted remainder.
+pub fn startupGeom(g: *gfx.Gfx, saved_cols: u32, saved_rows: u32) ui_geom.Geom {
+    var cw: u32 = 0;
+    var ch: u32 = 0;
+    gfx.gfxCharSize(g, &cw, &ch);
+    const wa = workArea();
+    if (wa.w == 0 or wa.h == 0) return clampGrid(saved_cols, saved_rows);
+    return ui_geom.uiGeomFitSaved(wa.w, wa.h, cw, ch, saved_cols, saved_rows);
+}
+
 // Apply persisted settings to a freshly initialized Ui: solarized (or the saved
 // theme) through setTheme so the grid repaints, then the clamped grid. Returns
 // the effective geometry; callers persist only after a later real change.
@@ -65,11 +111,15 @@ pub const Adapter = struct {
     theme: gfx.Theme,
     fold: text_fold.Session,
     clip_buf: [CLIP_MAX]u8,
+    clear_pending: bool,
+    clear_count: u32,
 };
 
 pub fn init(adapter: *Adapter, g: *gfx.Gfx) void {
     adapter.g = g;
     adapter.fold = text_fold.initSession();
+    adapter.clear_pending = false;
+    adapter.clear_count = 0;
     // Solarized is the default theme and must be selected before the first
     // draw. White remains optional: callers can switch after init.
     adapter.theme = gfx.gfxGetTheme(g);
@@ -103,7 +153,16 @@ fn metrics(ctx: *void, w: *u32, h: *u32) void {
 
 fn begin(ctx: *void) bool {
     const a = adapterOf(ctx);
-    return gfx.gfxBeginFrame(a.g);
+    if (!gfx.gfxBeginFrame(a.g)) return false;
+    if (a.clear_pending) {
+        a.clear_pending = false;
+        const surface = tokenToPalette(a.theme, @intCast(u8, @enumToInt(std_ui.ThemeToken.surface))) orelse 0;
+        // gfxClear fills the whole client-sized back surface (including any
+        // sub-cell/capped-grid remainder), not just the logical grid.
+        gfx.gfxClear(a.g, surface);
+        a.clear_count += 1;
+    }
+    return true;
 }
 
 fn end(ctx: *void) bool {
@@ -167,6 +226,19 @@ pub fn backend(adapter: *Adapter) std_ui.UiBackend {
         .clip_get = clipGet,
         .title = title,
     };
+}
+
+// std_ui.uiDraw with full-surface clearing on the frames that repaint every
+// cell: the first frame and any dirty_all frame (resize/theme/layout reset).
+// That paints a capped-grid or non-exact-client remainder instead of leaving
+// stale pixels; incremental frames keep their normal diff-only emission.
+pub fn drawFrame(adapter: *Adapter, ui: *std_ui.Ui, now_ms: u32) bool {
+    if (!ui.drawn or ui.dirty_all) adapter.clear_pending = true;
+    return std_ui.uiDraw(ui, now_ms);
+}
+
+pub fn requestClear(adapter: *Adapter) void {
+    adapter.clear_pending = true;
 }
 
 // Apply a theme, keep the adapter's token map in sync, and force the full

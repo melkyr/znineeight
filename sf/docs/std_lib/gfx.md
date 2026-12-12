@@ -132,14 +132,14 @@ pub const EventKind = enum { key_down, key_up, mouse_move, mouse_down,
     mouse_up, wheel, resize, close, focus_lost, focus_gained };
 pub const Event = struct {
     kind: EventKind,
-    ch: u8,        // key char (unmodified for Ctrl chords, e.g. 's')
-    code: u16,     // VK_* code
+    ch: u8,        // typed byte for unmodified keys; 0 for modified Ctrl/Alt chords
+    code: u16,     // VK_* code (apps normalize VK_DELETE 0x2E to KEY_DELETE/127)
     x: u32, y: u32, // cell coordinates for mouse events
     px: u32, py: u32, // client pixel coordinates for mouse events
     button: u8,    // 0 = left
     wheel: i32,    // lines (3 per notch)
     cols: u32, rows: u32,
-    mods: u8,      // bit0 Shift, bit1 Ctrl
+    mods: u8,      // bit0 Shift, bit1 Ctrl, bit2 Alt
 };
 ```
 
@@ -246,9 +246,12 @@ trimmed and one `\n` per row. Works in memory mode; used by the golden test.
 
 **`gfxPollEvent(g, ev) bool`** — pump + dequeue one event. `WM_KEYDOWN` with a
 character defers until `WM_CHAR` so `ch` is the typed byte; non-character keys
-(arrows, PgUp/PgDn, Home/End) deliver `code` with `ch = 0`. Ctrl chords deliver
-`ch` as the unmodified lowercase character and `mods` bit1 set. `WM_SIZE` becomes
-a `resize` event with `cols`/`rows`; `WM_CLOSE`/`WM_QUIT` become `close`.
+(arrows, PgUp/PgDn, Home/End) deliver the VK in `code` with `ch = 0`. Modified
+Ctrl/Alt chords also deliver `ch = 0` and the VK in `code`, with `mods` bit1
+Ctrl and bit2 Alt set (no typed text leaks into an edit). Delete arrives as
+`VK_DELETE` (`0x2E`) and the shared app mapping normalizes it to
+`KEY_DELETE`/`127` so caret/edit delete works. `WM_SIZE` becomes a `resize`
+event with `cols`/`rows`; `WM_CLOSE`/`WM_QUIT` become `close`.
 `WM_MOUSEWHEEL` is mapped to lines (3 per notch) by `gfxWheelLines`.
 Focus is polled rather than queued: `WM_SETFOCUS`/`WM_KILLFOCUS` are sent (not
 posted), so the pump compares the foreground window each poll and emits

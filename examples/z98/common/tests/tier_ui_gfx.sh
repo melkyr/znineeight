@@ -201,17 +201,22 @@ if ( cd "$OUT/window" && timeout 120 wine "$EVENT_EXE" ) >"$OUT/event.log" 2>&1 
     && grep -Fq "focus_in_caret_token 1" "$OUT/event.log" \
     && grep -Fq "resize_actual_grid 1" "$OUT/event.log" \
     && grep -Fq "no_clipped_panes 1" "$OUT/event.log" \
+    && grep -Fq "delete_key_code 1" "$OUT/event.log" \
+    && grep -Fq "delete_edits 1" "$OUT/event.log" \
     && grep -Fq "matrix_640x480_fit 1" "$OUT/event.log" \
     && grep -Fq "matrix_640x480_clamp 1" "$OUT/event.log" \
     && grep -Fq "matrix_640x480_no_clip 1" "$OUT/event.log" \
+    && grep -Fq "matrix_640x480_clear 1" "$OUT/event.log" \
     && grep -Fq "matrix_800x600_fit 1" "$OUT/event.log" \
     && grep -Fq "matrix_800x600_clamp 1" "$OUT/event.log" \
     && grep -Fq "matrix_800x600_no_clip 1" "$OUT/event.log" \
+    && grep -Fq "matrix_800x600_remainder 1" "$OUT/event.log" \
     && grep -Fq "matrix_1024x768_fit 1" "$OUT/event.log" \
     && grep -Fq "matrix_1024x768_clamp 1" "$OUT/event.log" \
-    && grep -Fq "matrix_1024x768_no_clip 1" "$OUT/event.log"; then
+    && grep -Fq "matrix_1024x768_no_clip 1" "$OUT/event.log" \
+    && grep -Fq "matrix_1024x768_remainder 1" "$OUT/event.log"; then
     pass_case "raw key/wheel/focus/resize + splitter/scrollbar drag replay (Xvfb/Wine)"
-    pass_case "resolution matrix 640x480/800x600/1024x768 fit/clamp/no-clip"
+    pass_case "resolution matrix 640x480/800x600/1024x768 fit/clamp/no-clip/paint"
 else
     fail_case "raw input replay failed (see $OUT/event.log)"
     sed 's/^/       /' "$OUT/event.log" | tail -40

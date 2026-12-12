@@ -127,6 +127,29 @@ pub fn baseEvent(now_ms: u32) std_ui.UiEvent {
     };
 }
 
+// Raw PAL virtual-key codes -> std_ui key codes. Special keys arrive with the
+// VK in `code` (modified Ctrl/Alt chords have ch = 0); Delete is VK_DELETE
+// (0x2E) on the wire but std_ui edits match KEY_DELETE (127). Keep the mapping
+// in one place so live input and replayed 14-field records cannot drift.
+pub fn normalizeEventCode(ev: *std_ui.UiEvent) void {
+    if (ev.kind != .key) return;
+    if (ev.code == 0x25) {
+        ev.code = std_ui.KEY_LEFT;
+    } else if (ev.code == 0x27) {
+        ev.code = std_ui.KEY_RIGHT;
+    } else if (ev.code == 0x26) {
+        ev.code = std_ui.KEY_UP;
+    } else if (ev.code == 0x28) {
+        ev.code = std_ui.KEY_DOWN;
+    } else if (ev.code == 0x24) {
+        ev.code = std_ui.KEY_HOME;
+    } else if (ev.code == 0x23) {
+        ev.code = std_ui.KEY_END;
+    } else if (ev.code == 0x2E) {
+        ev.code = std_ui.KEY_DELETE;
+    }
+}
+
 pub fn mapGfxEvent(raw: *const gfx.Event, now_ms: u32) std_ui.UiEvent {
     var ev = baseEvent(now_ms);
     ev.ch = raw.ch;
@@ -157,5 +180,6 @@ pub fn mapGfxEvent(raw: *const gfx.Event, now_ms: u32) std_ui.UiEvent {
     } else if (raw.kind == .focus_lost) {
         ev.kind = .focus_out;
     }
+    normalizeEventCode(&ev);
     return ev;
 }

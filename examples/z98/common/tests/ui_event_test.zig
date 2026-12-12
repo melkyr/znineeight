@@ -15,6 +15,7 @@ const std_ui = @import("std_ui.zig");
 const gfx = @import("std_gfx.zig");
 const pal = @import("std_gfx_pal.zig");
 const ui_gfx = @import("../ui_gfx.zig");
+const ui_replay = @import("../ui_replay.zig");
 
 const ID_FILL: u16 = 1;
 const ID_RIGHT: u16 = 2;
@@ -99,39 +100,11 @@ fn baseEvent(now_ms: u32) std_ui.UiEvent {
     };
 }
 
-// App-equivalent raw -> UiEvent map (same rule as z98gem/irc/print): only an
-// unmodified printable key_down with a printable ch becomes `.char`.
+// App raw -> UiEvent map: use the shared app-common mapping, so the live pump
+// exercises exactly the normalization z98gem/irc/print use (including
+// VK_DELETE -> std_ui.KEY_DELETE).
 fn mapRaw(raw: *const gfx.Event, now_ms: u32) std_ui.UiEvent {
-    var ev = baseEvent(now_ms);
-    ev.ch = raw.ch;
-    ev.code = raw.code;
-    ev.mods = raw.mods;
-    ev.x = @intCast(i32, raw.x);
-    ev.y = @intCast(i32, raw.y);
-    ev.button = raw.button;
-    ev.wheel = raw.wheel;
-    ev.cols = raw.cols;
-    ev.rows = raw.rows;
-    if (raw.kind == .key_down) {
-        if (raw.ch >= 32 and raw.ch <= 126) ev.kind = .char else ev.kind = .key;
-    } else if (raw.kind == .mouse_down) {
-        ev.kind = .mouse_down;
-    } else if (raw.kind == .mouse_up) {
-        ev.kind = .mouse_up;
-    } else if (raw.kind == .mouse_move) {
-        ev.kind = .mouse_move;
-    } else if (raw.kind == .wheel) {
-        ev.kind = .wheel;
-    } else if (raw.kind == .resize) {
-        ev.kind = .resize;
-    } else if (raw.kind == .close) {
-        ev.kind = .close;
-    } else if (raw.kind == .focus_gained) {
-        ev.kind = .focus_in;
-    } else if (raw.kind == .focus_lost) {
-        ev.kind = .focus_out;
-    }
-    return ev;
+    return ui_replay.mapGfxEvent(raw, now_ms);
 }
 
 fn isShortcut(ev: *const std_ui.UiEvent) bool {
@@ -330,13 +303,15 @@ fn dragLive(g: *gfx.Gfx, adapter: *ui_gfx.Adapter, st: *pal.State, cw: u32, ch: 
 }
 
 // One resolution-matrix entry: resize the real client to w x h pixels, then
-// assert the fitted grid (fit), the floor/cap range (clamp), and that every
-// laid-out widget stays inside that grid (no clipped controls).
-fn matrixCase(g: *gfx.Gfx, ui: *std_ui.Ui, st: *pal.State, w: u32, h: u32, name_fit: []const u8, name_clamp: []const u8, name_clip: []const u8, now_start: u32) void {
+// assert the fitted grid (fit), the floor/cap range (clamp), that every
+// laid-out widget stays inside that grid (no clipped controls), and that the
+// full-client clear painted any capped-grid/sub-cell remainder.
+fn matrixCase(g: *gfx.Gfx, adapter: *ui_gfx.Adapter, ui: *std_ui.Ui, st: *pal.State, w: u32, h: u32, name_fit: []const u8, name_clamp: []const u8, name_clip: []const u8, name_paint: []const u8, expect_remainder: bool, now_start: u32) void {
     var now = now_start;
     var fit_ok = false;
     var clamp_ok = false;
     var clip_ok = false;
+    var paint_ok = false;
     if (pal.testResizePixels(st, w, h)) {
         if (nextEvent(g, .resize)) |raw| {
             var cw: u32 = 0;
@@ -357,11 +332,20 @@ fn matrixCase(g: *gfx.Gfx, ui: *std_ui.Ui, st: *pal.State, w: u32, h: u32, name_
             _ = std_ui.uiHandle(ui, &ev);
             std_ui.uiLayout(ui);
             clip_ok = withinGrid(ui);
+            const before_clears = adapter.clear_count;
+            _ = ui_gfx.drawFrame(adapter, ui, now);
+            const grid_w = geom.cols * cw;
+            const grid_h = geom.rows * ch;
+            const has_remainder = st.bufw > grid_w or st.bufh > grid_h;
+            paint_ok = adapter.clear_count == before_clears + 1 and
+                st.bufw >= grid_w and st.bufh >= grid_h and
+                has_remainder == expect_remainder;
         }
     }
     ck(name_fit, fit_ok);
     ck(name_clamp, clamp_ok);
     ck(name_clip, clip_ok);
+    ck(name_paint, paint_ok);
 }
 
 fn run(g: *gfx.Gfx) void {
@@ -400,6 +384,40 @@ fn run(g: *gfx.Gfx) void {
     ck("char_b", feedPrintable(&ui, g, st, 'B', 'b', now));
     now += 1;
     ck("char_text", ui.states[EDIT_IDX].text_len == 2 and ui.states[EDIT_IDX].cursor == 2);
+
+    // Real VK_DELETE (0x2E) arrives with ch 127. The shared map must normalize
+    // it to KEY_DELETE so the edit deletes the character after the caret.
+    pal.testSetMods(st, 0);
+    _ = pal.testKeyDown(st, 0x25, false); // VK_LEFT -> caret between 'a' and 'b'
+    var lraw = nextEvent(g, .key_down);
+    pal.testClearMods(st);
+    if (lraw) |raw| {
+        var ev = mapRaw(&raw, now);
+        now += 1;
+        ck("left_key_code", ev.kind == .key and ev.code == std_ui.KEY_LEFT);
+        _ = std_ui.uiHandle(&ui, &ev);
+    } else {
+        ck("left_key_code", false);
+    }
+    pal.testSetMods(st, 0);
+    _ = pal.testKeyDown(st, 0x2E, false);
+    var draw = nextEvent(g, .key_down);
+    pal.testClearMods(st);
+    if (draw) |raw| {
+        var ev = mapRaw(&raw, now);
+        now += 1;
+        ck("delete_key_code", ev.kind == .key and ev.ch == 127 and ev.code == std_ui.KEY_DELETE);
+        _ = std_ui.uiHandle(&ui, &ev);
+        ck("delete_edits", ui.states[EDIT_IDX].text_len == 1 and ui.states[EDIT_IDX].cursor == 1);
+    } else {
+        ck("delete_key_code", false);
+        ck("delete_edits", false);
+    }
+    // Restore the second character so the following shortcut no-leak checks
+    // keep their original 2-byte baseline.
+    ck("char_b_again", feedPrintable(&ui, g, st, 'B', 'b', now));
+    now += 1;
+    ck("char_restored", ui.states[EDIT_IDX].text_len == 2 and ui.states[EDIT_IDX].cursor == 2);
 
     // Ctrl+S is a shortcut: `.key`, ch 0, Ctrl reported, no 's' inserted.
     pal.testSetMods(st, std_ui.MOD_CTRL);
@@ -557,9 +575,9 @@ fn run(g: *gfx.Gfx) void {
     // Resolution matrix: the same live window, resized to each display size,
     // must fit the logical grid, clamp it into the shared 80x25..100x40 range,
     // and keep every widget inside the resulting grid (no clipped controls).
-    matrixCase(g, &ui, st, 640, 480, "matrix_640x480_fit", "matrix_640x480_clamp", "matrix_640x480_no_clip", now + 10);
-    matrixCase(g, &ui, st, 800, 600, "matrix_800x600_fit", "matrix_800x600_clamp", "matrix_800x600_no_clip", now + 20);
-    matrixCase(g, &ui, st, 1024, 768, "matrix_1024x768_fit", "matrix_1024x768_clamp", "matrix_1024x768_no_clip", now + 30);
+    matrixCase(g, &adapter, &ui, st, 640, 480, "matrix_640x480_fit", "matrix_640x480_clamp", "matrix_640x480_no_clip", "matrix_640x480_clear", false, now + 10);
+    matrixCase(g, &adapter, &ui, st, 800, 600, "matrix_800x600_fit", "matrix_800x600_clamp", "matrix_800x600_no_clip", "matrix_800x600_remainder", true, now + 20);
+    matrixCase(g, &adapter, &ui, st, 1024, 768, "matrix_1024x768_fit", "matrix_1024x768_clamp", "matrix_1024x768_no_clip", "matrix_1024x768_remainder", true, now + 30);
     now += 100;
 
     if (g_fail != 0) {

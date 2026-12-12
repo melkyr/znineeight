@@ -498,6 +498,23 @@ else
     fail_log caret_clipboard
 fi
 
+d=$(new_case caret_delete)
+cat >"$d/events.txt" <<'EOF'
+focus_in 5 0 0 0 0 0 0 0 0 0 0 2000 100 40
+char 0 97 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 98 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 99 0 0 0 0 0 0 0 0 0 2100 100 40
+key 0 0 37 0 0 0 0 0 0 0 2200 100 40
+key 0 0 46 0 0 0 0 0 0 0 2200 100 40
+EOF
+if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "IRC input=ab" "$d.log"; then
+    pass_case "real VK_DELETE (0x2E) deletes the character after the caret"
+else
+    fail_case "caret/Delete case"
+    fail_log caret_delete
+fi
+
 # ---------------------------------------------------------------------------
 # Reconnect status, send failure, UTF-8 folding, long-line wrapping.
 # ---------------------------------------------------------------------------

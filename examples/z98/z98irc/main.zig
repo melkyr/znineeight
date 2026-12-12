@@ -646,7 +646,7 @@ fn layoutAndDraw(now_ms: u32) void {
         }
     }
     syncMessageScroll();
-    _ = std_ui.uiDraw(&g_ui, now_ms);
+    _ = ui_gfx.drawFrame(&g_adapter, &g_ui, now_ms);
 }
 
 // ---------------------------------------------------------------------------
@@ -1332,20 +1332,7 @@ fn onScroll(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
 }
 
 fn normalizeEventCode(ev: *std_ui.UiEvent) void {
-    if (ev.kind != .key) return;
-    if (ev.code == 0x25) {
-        ev.code = std_ui.KEY_LEFT;
-    } else if (ev.code == 0x27) {
-        ev.code = std_ui.KEY_RIGHT;
-    } else if (ev.code == 0x26) {
-        ev.code = std_ui.KEY_UP;
-    } else if (ev.code == 0x28) {
-        ev.code = std_ui.KEY_DOWN;
-    } else if (ev.code == 0x24) {
-        ev.code = std_ui.KEY_HOME;
-    } else if (ev.code == 0x23) {
-        ev.code = std_ui.KEY_END;
-    }
+    ui_replay.normalizeEventCode(ev);
 }
 
 fn globalShortcut(ev: *const std_ui.UiEvent) bool {
@@ -2114,7 +2101,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
 
     rootca.loadStore(&g_store_arena, &g_store) catch {};
     _ = ui_gfx.loadSettings(ui_gfx.SETTINGS_PATH, &g_settings);
-    const geom = ui_gfx.clampGrid(g_settings.cols, g_settings.rows);
+    const geom = ui_gfx.startupGrid(g_settings.cols, g_settings.rows);
     g_settings.cols = @intCast(u16, geom.cols);
     g_settings.rows = @intCast(u16, geom.rows);
     g_gfx = gfx.gfxOpen("z98irc", geom.cols, geom.rows) catch {
@@ -2122,6 +2109,10 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         os.exit(3);
     };
     ui_gfx.init(&g_adapter, g_gfx);
+    const fit = ui_gfx.startupGeom(g_gfx, g_settings.cols, g_settings.rows);
+    g_settings.cols = @intCast(u16, fit.cols);
+    g_settings.rows = @intCast(u16, fit.rows);
+    _ = gfx.gfxSetClientSize(g_gfx, fit.cols * fit.cw, fit.rows * fit.ch);
     buildWidgets();
     _ = ui_gfx.applySettings(&g_adapter, &g_ui, &g_settings);
     setStatus();

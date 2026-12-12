@@ -51,3 +51,17 @@ pub fn uiGeomFit(area_w: u32, area_h: u32, cw: u32, ch: u32) Geom {
         .rem_h = area_h % ech,
     };
 }
+
+// Fit a saved grid into a work area: never exceed what the work area can show,
+// but honor a smaller persisted grid. The selected grid is re-fitted through
+// uiGeomFit so the floor/ceiling and zero-metric handling stay identical.
+pub fn uiGeomFitSaved(area_w: u32, area_h: u32, cw: u32, ch: u32, saved_cols: u32, saved_rows: u32) Geom {
+    const ecw: u32 = if (cw == 0) 1 else cw;
+    const ech: u32 = if (ch == 0) 1 else ch;
+    const fit = uiGeomFit(area_w, area_h, ecw, ech);
+    var cols = saved_cols;
+    var rows = saved_rows;
+    if (cols > fit.cols) cols = fit.cols;
+    if (rows > fit.rows) rows = fit.rows;
+    return uiGeomFit(cols * ecw, rows * ech, ecw, ech);
+}
