@@ -629,6 +629,28 @@ else
     fail_log tofu_ui_first
 fi
 
+d=$(new_case tofu_ui_stray)
+: >"$d/known_hosts.ini"
+: >"$d/ev.txt"
+emit_chars "$d" ev.txt "ipps://print.test:631/printers/office" 100
+cat >>"$d/ev.txt" <<'EOF'
+key 1 0 13 0 0 0 0 0 0 0 500 100 40
+char 0 120 0 0 0 0 0 0 0 0 600 100 40
+char 0 121 0 0 0 0 0 0 0 0 610 100 40
+EOF
+run_app "$d" stray.log --test-events ev.txt
+if [ "$RC" -eq 0 ] \
+    && has "$d/stray.log" "PRINT ui=tofu modal=first known=0" \
+    && ! has "$d/stray.log" "PRINT ui=tofu accepted=1" \
+    && ! has "$d/stray.log" "PRINT ui=list" \
+    && has "$d/stray.log" "PRINT ui_final phase=idle modal=first known=0" \
+    && [ ! -s "$d/known_hosts.ini" ]; then
+    pass_case "stray character on the modal button does not persist or proceed"
+else
+    fail_case "TOFU stray-key picker case"
+    fail_log tofu_ui_stray
+fi
+
 d=$(new_case tofu_ui_reject)
 : >"$d/known_hosts.ini"
 : >"$d/ev.txt"

@@ -1737,7 +1737,11 @@ fn onOptions(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
 fn onModalOk(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
     _ = ctx;
     _ = id;
-    _ = ev;
+    // Consent is explicit: Enter or a test-only command. A stray character or
+    // pointer event delivered to the focused button must never persist a pin.
+    const explicit = ev.kind == .command or
+        (ev.kind == .key and ev.code == std_ui.KEY_ENTER);
+    if (!explicit) return true;
     if (g_modal == .changed) {
         setStatusText("TLS pin mismatch: hard block");
         out("PRINT ui=tofu accept-blocked\n");
@@ -1750,7 +1754,9 @@ fn onModalOk(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
 fn onModalNo(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
     _ = ctx;
     _ = id;
-    _ = ev;
+    const explicit = ev.kind == .command or
+        (ev.kind == .key and ev.code == std_ui.KEY_ESC);
+    if (!explicit) return true;
     rejectPending();
     return true;
 }
