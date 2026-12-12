@@ -20,7 +20,9 @@ All state is fixed and inline: at most 64 widgets, 64 widget states, and a
 allocation after `uiInit`.
 Resize clamps to the 80×25 floor and 100×40 ceiling. `fg`/`bg` are
 `ThemeToken` values (`surface`=0 … `attention`=14, reserved `bright`=15), not
-palette indices; `Cell.attr` stays 0.
+palette indices; `Cell.attr` stays 0. `themeTokenValid(token)` (range
+`0..THEME_TOKEN_COUNT-1` = `0..15`) must pass before a backend touches the
+palette; `bright` is range-valid but reserved and never emitted by app chrome.
 
 ## Quick start
 
@@ -71,6 +73,39 @@ pub fn main() void {
 - `uiResetDirty(ui)` — clear `dirty_all`.
 - `uiThemeChanged(ui)` — mark every cell dirty (`dirty_all`).
 - `uiResize(ui, cols, rows)` — clamp to 80×25/100×40, store, mark dirty.
+
+### Theme and colour
+
+`std_ui` stores semantic tokens only; the app-common `examples/z98/common/ui_gfx.zig`
+adapter maps them to the active `std_gfx` 16-entry palette.
+
+- **Default theme is solarized**, selected before the first draw. White remains
+  optional. `dark` is a live palette but not a persistence value.
+- **Solarized/dark keep the semantic order** (token *n* → palette *n*).
+- **White remaps only `panel`** (palette 1 is navy there) onto the light `field`
+  fill entry, so normal `text` stays legible on `panel`, `surface`, `field`, and
+  `alt`. All other tokens stay identity.
+- **Unknown tokens are rejected** (no silent `idx & 15`). `bright` (15) stays
+  range-valid but is reserved and never emitted by app chrome.
+- **Theme switch:** call `ui_gfx.setTheme` (or `applyTheme`) and check success;
+  then `std_ui.uiThemeChanged` forces a full token-grid repaint. A palette-only
+  change must not rely on the cell dirty diff.
+
+Theme and grid persistence is the app-common `examples/z98/common/ui_settings.zig`
+helper:
+
+```zig
+pub const Settings = struct { theme: gfx.Theme, cols: u16, rows: u16 };
+pub fn load(path: []const u8, out: *Settings) bool;
+pub fn save(path: []const u8, s: *const Settings) bool;
+```
+
+It stores the fixed body `theme=solarized|white\ncols=<u16>\nrows=<u16>\n`
+through `std_state` (CRC + `.tp`/`.bk` rollback) and caps the body at 512 bytes.
+`load` starts from the defaults (**solarized, 100×40**) and only commits a fully
+valid body; missing, corrupt, or out-of-format files return `false` with the
+defaults intact. Persist only after a successful theme/resize change, not on
+every keypress.
 
 ### Widgets
 

@@ -1,10 +1,14 @@
 // ui_gfx.zig — app-common std_ui UiBackend over std_gfx.
 //
 // This adapter is not a stdlib module. It maps the 16 `std_ui.ThemeToken`
-// values to the fixed 16-entry std_gfx palette (the semantic order matches the
-// palette order), paints changed cell runs, forwards vertical scroll, folds
-// clipboard text to CP1252, and forwards title/theme changes. No Win32 symbol
-// is referenced here; std_gfx owns the platform layer.
+// values to the fixed 16-entry std_gfx palette, paints changed cell runs,
+// forwards vertical scroll, folds clipboard text to CP1252, and forwards
+// title/theme changes. The map is theme-aware: solarized/dark keep the
+// semantic order; white remaps the navy `panel` entry onto a light fill so
+// normal text stays legible. Token 15 (`bright`) stays range-valid but is
+// reserved and never emitted by app chrome. Unknown tokens are rejected before
+// the palette. No Win32 symbol is referenced here; std_gfx owns the platform
+// layer.
 
 const gfx = @import("std_gfx.zig");
 const std_ui = @import("std_ui.zig");
@@ -22,13 +26,24 @@ pub const Adapter = struct {
 
 pub fn init(adapter: *Adapter, g: *gfx.Gfx) void {
     adapter.g = g;
-    adapter.theme = gfx.gfxGetTheme(g);
     adapter.fold = text_fold.initSession();
+    // Solarized is the default theme and must be selected before the first
+    // draw. White remains optional: callers can switch after init.
+    adapter.theme = gfx.gfxGetTheme(g);
+    _ = gfx.gfxSetTheme(g, .solarized);
+    adapter.theme = gfx.gfxGetTheme(g);
 }
 
-// Semantic token 0..15 -> std_gfx palette 0..15. Unknown tokens are rejected.
-pub fn tokenToPalette(token: u8) ?u8 {
-    if (token > 15) return null;
+// Semantic token 0..15 -> std_gfx palette 0..15 for `theme`. Solarized and dark
+// keep the identity mapping (their palettes use the same semantic role order).
+// White palette entry 1 is navy, so the `panel` token remaps to the light
+// `field` fill entry to keep normal text legible on panel/field/alt/surface.
+// Unknown tokens are rejected; `bright` (15) stays range-valid but reserved.
+pub fn tokenToPalette(theme: gfx.Theme, token: u8) ?u8 {
+    if (!std_ui.themeTokenValid(token)) return null;
+    const panel: u8 = @intCast(u8, @enumToInt(std_ui.ThemeToken.panel));
+    const field: u8 = @intCast(u8, @enumToInt(std_ui.ThemeToken.field));
+    if (theme == .white and token == panel) return field;
     return token;
 }
 
@@ -56,8 +71,8 @@ fn end(ctx: *void) bool {
 fn rect(ctx: *void, x: i32, y: i32, w: i32, h: i32, fg_token: u8, bg_token: u8) void {
     const a = adapterOf(ctx);
     if (x < 0 or y < 0 or w <= 0 or h <= 0) return;
-    const fg = tokenToPalette(fg_token) orelse return;
-    const bg = tokenToPalette(bg_token) orelse return;
+    const fg = tokenToPalette(a.theme, fg_token) orelse return;
+    const bg = tokenToPalette(a.theme, bg_token) orelse return;
     gfx.gfxFillRect(a.g, @intCast(u32, x), @intCast(u32, y), @intCast(u32, w), @intCast(u32, h), fg, bg);
 }
 
@@ -66,8 +81,8 @@ fn draw(ctx: *void, x: u32, y: u32, cells: []const std_ui.Cell) void {
     var i: usize = 0;
     while (i < cells.len) : (i += 1) {
         const cell = cells[i];
-        const fg = tokenToPalette(cell.fg) orelse continue;
-        const bg = tokenToPalette(cell.bg) orelse continue;
+        const fg = tokenToPalette(a.theme, cell.fg) orelse continue;
+        const bg = tokenToPalette(a.theme, cell.bg) orelse continue;
         var one: [1]u8 = undefined;
         one[0] = if (cell.ch == 0) ' ' else cell.ch;
         gfx.gfxDrawText(a.g, x + @intCast(u32, i), y, one[0..], fg, bg);
@@ -111,9 +126,20 @@ pub fn backend(adapter: *Adapter) std_ui.UiBackend {
     };
 }
 
+// Apply a theme and keep the adapter's token map in sync. The caller must
+// call `std_ui.uiThemeChanged` before the next draw so the semantic cell grid
+// is fully repainted (a palette-only switch cannot rely on the dirty diff).
 pub fn setTheme(adapter: *Adapter, theme: gfx.Theme) bool {
     if (!gfx.gfxSetTheme(adapter.g, theme)) return false;
     adapter.theme = gfx.gfxGetTheme(adapter.g);
+    return true;
+}
+
+// Theme switch that also forces the full token-grid repaint. Returns false
+// when the palette rebuild fails (the old theme stays active).
+pub fn applyTheme(adapter: *Adapter, ui: *std_ui.Ui, theme: gfx.Theme) bool {
+    if (!setTheme(adapter, theme)) return false;
+    std_ui.uiThemeChanged(ui);
     return true;
 }
 

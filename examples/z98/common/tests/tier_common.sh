@@ -9,7 +9,10 @@
 #     clipboard fold, and once-per-session unmapped counting;
 #   - pixel_source_test.zig: streaming P5/P6 PNM PixelSource rows;
 #   - cred_test.zig: CredentialSlot save/load/forget, CRC rollback, redaction,
-#     oversized slots, and a full 2 KB token round-trip.
+#     oversized slots, and a full 2 KB token round-trip;
+#   - ui_settings_test.zig: theme/grid save/load defaults, exact body format,
+#     512-byte cap, CRC rejection, and solarized/white round-trips. It builds
+#     against a target-neutral gfx.Theme stub so it stays native.
 #
 # No live network, no TLS handshake, no host-clock mutation, no Windows/Wine
 # requirement. ui_gfx is Windows-only and lives in tier_ui_gfx.sh.
@@ -28,6 +31,8 @@ TLS_TEST="examples/z98/common/tests/tls_http_test.zig"
 TEXT_TEST="examples/z98/common/tests/text_fold_test.zig"
 PIXEL_TEST="examples/z98/common/tests/pixel_source_test.zig"
 CRED_TEST="examples/z98/common/tests/cred_test.zig"
+SETTINGS_TEST="examples/z98/common/tests/ui_settings_test.zig"
+SETTINGS_STUB="examples/z98/common/tests/stubs"
 TLS_FIXTURE="examples/z98/common/tests/fixtures/mock_get.http"
 
 PASSES=0
@@ -60,7 +65,7 @@ for tool in sh grep; do
 done
 
 rm -rf "$OUT"
-mkdir -p "$OUT/tls" "$OUT/text" "$OUT/pixel" "$OUT/cred" "$OUT/work"
+mkdir -p "$OUT/tls" "$OUT/text" "$OUT/pixel" "$OUT/cred" "$OUT/settings" "$OUT/work"
 cd "$ROOT" || exit 1
 
 echo "== build tls_http_test =="
@@ -136,6 +141,25 @@ if ( cd "$OUT/work" && "$OUT/cred/cred_test" ) >"$OUT/cred.out" 2>&1; then
 else
     fail_case "cred_test assertions (see $OUT/cred.out)"
     sed 's/^/       /' "$OUT/cred.out" | head -60
+fi
+
+echo "== build ui_settings_test =="
+if ! "$ZIG" -fsafe -I "$SETTINGS_STUB" -o "$OUT/settings" "$SETTINGS_TEST" >"$OUT/settings.zig.log" 2>&1; then
+    fail_case "ui_settings_test zig compile (see $OUT/settings.zig.log)"
+    tail -40 "$OUT/settings.zig.log" | sed 's/^/       /'
+    finish
+fi
+if ! sh "$OUT/settings/build_target.sh" linux "$OUT/settings/ui_settings_test" >"$OUT/settings.link.log" 2>&1; then
+    fail_case "ui_settings_test native link (see $OUT/settings.link.log)"
+    tail -40 "$OUT/settings.link.log" | sed 's/^/       /'
+    finish
+fi
+if ( cd "$OUT/work" && "$OUT/settings/ui_settings_test" ) >"$OUT/settings.out" 2>&1 \
+    && grep -Fxq "ui_settings_test ok" "$OUT/settings.out"; then
+    pass_case "ui_settings_test: theme/grid defaults, body format, cap, CRC, round-trip"
+else
+    fail_case "ui_settings_test assertions (see $OUT/settings.out)"
+    sed 's/^/       /' "$OUT/settings.out" | head -60
 fi
 
 finish

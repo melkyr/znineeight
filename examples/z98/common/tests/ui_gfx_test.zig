@@ -36,22 +36,148 @@ fn tokenOf(t: std_ui.ThemeToken) u8 {
     return @intCast(u8, @enumToInt(t));
 }
 
+// Palette RGB for the entries the contrast gate reads (source of truth:
+// std_gfx_pal.zig). Packed as 0xRRGGBB so luma weights are explicit.
+fn rgbOf(theme: gfx.Theme, idx: u8) u32 {
+    if (theme == .solarized) {
+        if (idx == 0) return 0xfdf6e3;
+        if (idx == 1) return 0xeee8d5;
+        if (idx == 2) return 0x586e75;
+        if (idx == 3) return 0x93a1a1;
+        if (idx == 4) return 0xeee8d5;
+        if (idx == 8) return 0xeee8d5;
+        return 0x000000;
+    }
+    if (idx == 0) return 0xffffff;
+    if (idx == 1) return 0x000080;
+    if (idx == 2) return 0x000000;
+    if (idx == 3) return 0x808080;
+    if (idx == 4) return 0xc0c0c0;
+    if (idx == 8) return 0xf0f0f0;
+    return 0x000000;
+}
+
+fn luma(rgb: u32) u32 {
+    const r = (rgb >> 16) & 255;
+    const g = (rgb >> 8) & 255;
+    const b = rgb & 255;
+    return 299 * r + 587 * g + 114 * b;
+}
+
+fn legible(fg_rgb: u32, bg_rgb: u32) bool {
+    const a = luma(fg_rgb);
+    const b = luma(bg_rgb);
+    const d = if (a > b) a - b else b - a;
+    return d >= 100000;
+}
+
+fn contrastGate(theme: gfx.Theme) void {
+    const text_pal = ui_gfx.tokenToPalette(theme, tokenOf(.text)) orelse 255;
+    const bgs = [_]std_ui.ThemeToken{ .surface, .panel, .field, .alt };
+    var i: usize = 0;
+    while (i < bgs.len) : (i += 1) {
+        const bg_pal = ui_gfx.tokenToPalette(theme, tokenOf(bgs[i])) orelse 255;
+        ck("contrast_text", legible(rgbOf(theme, text_pal), rgbOf(theme, bg_pal)));
+    }
+}
+
+var g_empty_buf: [1]u8 = [_]u8{0};
+var g_tok_a: [9000]u8 = undefined;
+var g_tok_b: [9000]u8 = undefined;
+
+fn dummyEvent(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
+    _ = ctx;
+    _ = id;
+    _ = ev;
+    return false;
+}
+
+fn sameBytes(a: []const u8, b: []const u8) bool {
+    if (a.len != b.len) return false;
+    var i: usize = 0;
+    while (i < a.len) : (i += 1) {
+        if (a[i] != b[i]) return false;
+    }
+    return true;
+}
+
+fn themeSwitch(adapter: *ui_gfx.Adapter) void {
+    var ar_buf: [1024]u8 = undefined;
+    var ar = @import("std_arena.zig").init(ar_buf[0..]);
+    var ui: std_ui.Ui = undefined;
+    var widgets: [1]std_ui.Widget = undefined;
+    widgets[0] = std_ui.Widget{
+        .id = 1,
+        .parent = 0,
+        .kind = .panel,
+        .dock = .fill,
+        .want_w = 0,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 0,
+        .text = "",
+        .edit_buf = g_empty_buf[0..0],
+        .edit_cap = 0,
+        .items = undefined,
+        .on_event = dummyEvent,
+        .app = undefined,
+    };
+    std_ui.uiInit(&ui, ui_gfx.backend(adapter), &ar, widgets[0..]);
+    std_ui.uiLayout(&ui);
+
+    ck("apply_theme", ui_gfx.applyTheme(adapter, &ui, .solarized));
+    ck("apply_theme_repaint", ui.dirty_all);
+    _ = std_ui.uiDraw(&ui, 0);
+    const na = std_ui.uiDumpTokens(&ui, g_tok_a[0..]);
+
+    ck("apply_theme_white", ui_gfx.applyTheme(adapter, &ui, .white));
+    ck("apply_theme_white_repaint", ui.dirty_all);
+    _ = std_ui.uiDraw(&ui, 0);
+    const nb = std_ui.uiDumpTokens(&ui, g_tok_b[0..]);
+
+    ck("theme_independent_tokens", na == nb and sameBytes(g_tok_a[0..na], g_tok_b[0..nb]));
+}
+
 fn run(g: *gfx.Gfx, windowed: bool) void {
     var adapter: ui_gfx.Adapter = undefined;
     ui_gfx.init(&adapter, g);
+    ck("default_solarized", ui_gfx.getTheme(&adapter) == gfx.Theme.solarized);
 
-    var i: u8 = 0;
-    while (i < 16) : (i += 1) {
-        var ok = false;
-        if (ui_gfx.tokenToPalette(i)) |p| ok = p == i;
-        if (!ok) {
-            ck("token_map", false);
-            return;
+    const themes = [_]gfx.Theme{ .solarized, .white };
+    var ti: usize = 0;
+    while (ti < themes.len) : (ti += 1) {
+        var i: u8 = 0;
+        while (i < 16) : (i += 1) {
+            if (ui_gfx.tokenToPalette(themes[ti], i) == null) {
+                ck("token_map", false);
+                return;
+            }
         }
     }
-    ck("token_map_16", ui_gfx.tokenToPalette(0) != null and ui_gfx.tokenToPalette(15) != null);
-    ck("token_unknown_16", ui_gfx.tokenToPalette(16) == null);
-    ck("token_unknown_255", ui_gfx.tokenToPalette(255) == null);
+    var i: u8 = 0;
+    while (i < 16) : (i += 1) {
+        if (ui_gfx.tokenToPalette(.solarized, i)) |p| {
+            if (p != i) {
+                ck("solarized_identity", false);
+                return;
+            }
+        }
+    }
+    ck("solarized_identity", true);
+    if (ui_gfx.tokenToPalette(.white, tokenOf(.panel))) |p| {
+        ck("white_panel_light", p == tokenOf(.field));
+    } else {
+        ck("white_panel_light", false);
+    }
+    ck("token_map_16", ui_gfx.tokenToPalette(.solarized, 0) != null and ui_gfx.tokenToPalette(.solarized, 15) != null);
+    ck("bright_reserved_valid", ui_gfx.tokenToPalette(.solarized, 15) != null and ui_gfx.tokenToPalette(.white, 15) != null);
+    ck("token_unknown_16", ui_gfx.tokenToPalette(.solarized, 16) == null and ui_gfx.tokenToPalette(.white, 16) == null);
+    ck("token_unknown_255", ui_gfx.tokenToPalette(.solarized, 255) == null and ui_gfx.tokenToPalette(.white, 255) == null);
+    contrastGate(.solarized);
+    contrastGate(.white);
 
     const backend = ui_gfx.backend(&adapter);
     ck("begin", backend.begin(backend.ctx));
@@ -92,6 +218,7 @@ fn run(g: *gfx.Gfx, windowed: bool) void {
     ck("theme_set", ui_gfx.setTheme(&adapter, gfx.Theme.dark));
     ck("theme_get", ui_gfx.getTheme(&adapter) == gfx.Theme.dark);
     _ = ui_gfx.setTheme(&adapter, gfx.Theme.white);
+    themeSwitch(&adapter);
 
     if (windowed) {
         ck("clipboard_set", ui_gfx.clipboardSet(&adapter, "caf\xC3\xA9"));

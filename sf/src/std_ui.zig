@@ -35,6 +35,15 @@ pub const ThemeToken = enum(u8) {
     bright,
 };
 
+// Semantic token range (0..15). `bright` (15) stays valid but reserved: app
+// chrome never emits it. Backends reject anything outside this range before
+// touching the palette instead of silently masking with `& 15`.
+pub const THEME_TOKEN_COUNT: u8 = 16;
+
+pub fn themeTokenValid(token: u8) bool {
+    return token < THEME_TOKEN_COUNT;
+}
+
 pub const WidgetKind = enum(u8) {
     panel,
     label,
