@@ -5,6 +5,8 @@
 # scripts/win32_cross/cross_nocrt.sh (user32 + gdi32), checks the Win9x import
 # set, runs the deterministic memory-mode token/draw/scroll tests under Wine,
 # then runs the same adapter over a real windowed std_gfx backend under Xvfb.
+# Finally builds ui_event_test.zig and replays raw keys/wheel/focus/resize
+# through the live pump to prove the app-event contracts.
 # Wine/Xvfb is Linux evidence only; no real Win98 hardware claim.
 #
 # Env: ZIG  v176 seed-built zig1 (default /tmp/p5m4d_t14b_work/zig1_5_clean)
@@ -17,11 +19,13 @@ APP_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 ROOT="$(cd "$APP_DIR/../../.." && pwd)"
 ENTRY="examples/z98/common/tests/ui_gfx_test.zig"
 GEOM_TEST="examples/z98/common/tests/ui_geom_test.zig"
+EVENT_TEST="examples/z98/common/tests/ui_event_test.zig"
 ZIG="${ZIG:-/tmp/p5m4d_t14b_work/zig1_5_clean}"
 OUT="${OUT:-/tmp/p5m4d_t15a_ui_gfx}"
 CROSS="$ROOT/scripts/win32_cross/cross_nocrt.sh"
 CHECK="$ROOT/scripts/win32_cross/check_win9x_imports.sh"
 EXE="$OUT/ui_gfx_test.exe"
+EVENT_EXE="$OUT/ui_event_test.exe"
 WINEPREFIX="${WINEPREFIX:-$OUT/wineprefix}"
 export WINEPREFIX
 export WINEARCH=win32
@@ -160,5 +164,30 @@ else
     fail_case "forced-GDI windowed parity failed (see $OUT/window_gdi.log)"
 fi
 sed 's/^/       /' "$OUT/window_gdi.log" | tail -20
+
+echo "== (e) raw input / wheel / focus / resize replay =="
+ROOT="$ROOT" DUMP_TARGET="-osw" EXTRA_LIBS="-luser32 -lgdi32" \
+    bash "$CROSS" "$ZIG" "$EVENT_TEST" "$OUT/event_work" "$EVENT_EXE" >"$OUT/event_build.log" 2>&1
+EVENT_RC=$?
+if [ "$EVENT_RC" -eq 0 ] && [ -f "$EVENT_EXE" ] \
+    && bash "$CHECK" "$EVENT_EXE" 9x >"$OUT/event_imports.log" 2>&1; then
+    pass_case "ui_event_test.exe build + Win9x imports"
+else
+    fail_case "ui_event_test.exe build/imports failed (rc=$EVENT_RC; see $OUT/event_build.log)"
+    tail -20 "$OUT/event_build.log" | sed 's/^/       /'
+fi
+if ( cd "$OUT/window" && timeout 120 wine "$EVENT_EXE" ) >"$OUT/event.log" 2>&1 \
+    && grep -Fq "UI_EVENT_OK" "$OUT/event.log" \
+    && grep -Fq "ctrl_s_shortcut 1" "$OUT/event.log" \
+    && grep -Fq "ctrl_s_no_leak 1" "$OUT/event.log" \
+    && grep -Fq "wheel_target 1" "$OUT/event.log" \
+    && grep -Fq "focus_in_caret_token 1" "$OUT/event.log" \
+    && grep -Fq "resize_actual_grid 1" "$OUT/event.log" \
+    && grep -Fq "no_clipped_panes 1" "$OUT/event.log"; then
+    pass_case "raw key/wheel/focus/resize replay (Xvfb/Wine)"
+else
+    fail_case "raw input replay failed (see $OUT/event.log)"
+    sed 's/^/       /' "$OUT/event.log" | tail -40
+fi
 
 finish

@@ -53,6 +53,7 @@ const WM_ERASEBKGND: u32 = 0x0014;
 const WM_KEYDOWN: u32 = 0x0100;
 const WM_KEYUP: u32 = 0x0101;
 const WM_CHAR: u32 = 0x0102;
+const WM_SYSKEYDOWN: u32 = 0x0104;
 const WM_MOUSEMOVE: u32 = 0x0200;
 const WM_LBUTTONDOWN: u32 = 0x0201;
 const WM_LBUTTONUP: u32 = 0x0202;
@@ -63,6 +64,7 @@ const WAIT_OBJECT_0: u32 = 0;
 const WAIT_TIMEOUT: u32 = 0x00000102;
 const VK_SHIFT: i32 = 0x10;
 const VK_CONTROL: i32 = 0x11;
+const VK_MENU: i32 = 0x12;
 const IDC_ARROW: u32 = 32512;
 const SYSTEM_FIXED_FONT: i32 = 16;
 const WHITE_BRUSH: i32 = 0;
@@ -714,6 +716,8 @@ pub const State = struct {
     focus_state: bool,
     focus_override: bool,
     focus_override_value: bool,
+    test_mods: u8,
+    test_mods_active: bool,
     frame_dirty: bool,
     present_forced: bool,
     first_present: bool,
@@ -1144,6 +1148,11 @@ pub fn clearState(st: *State) void {
     st.font = nullVoid();
     st.backend = BACKEND_NONE;
     st.window_gone = false;
+    st.focus_state = false;
+    st.focus_override = false;
+    st.focus_override_value = false;
+    st.test_mods = 0;
+    st.test_mods_active = false;
     st.frame_dirty = false;
     st.present_forced = false;
     st.first_present = false;
@@ -1710,6 +1719,8 @@ pub fn open(title: []const u8, cols: u32, rows: u32, st: *State) bool {
     st.focus_state = false;
     st.focus_override = false;
     st.focus_override_value = false;
+    st.test_mods = 0;
+    st.test_mods_active = false;
     st.frame_dirty = false;
     st.present_forced = false;
     st.first_present = true;
@@ -2318,14 +2329,11 @@ fn deferKeyUp(st: *State, code: u16, ch: u8, mods: u8) void {
     st.def_mods = mods;
 }
 
-// Test-only: resize the real top-level window. AdjustWindowRect converts the
-// requested client size into the outer window size; pollEvent then observes the
-// new client size through GetClientRect and resizes the back buffer/grid.
-pub fn testResizeClient(st: *State, cols: u32, rows: u32) bool {
+// Test-only: resize the real top-level window to an arbitrary client pixel
+// size. last_client is deliberately not recorded so the next pollEvent runs the
+// production GetClientRect -> EK_RESIZE path and derives the actual grid.
+pub fn testResizePixels(st: *State, w: u32, h: u32) bool {
     if (isNull(st.hwnd)) return false;
-    if (cols == 0 or rows == 0) return false;
-    const w: u32 = cols * st.cw;
-    const h: u32 = rows * st.ch;
     if (w == 0 or h == 0 or w > 0x7FFF or h > 0x7FFF) return false;
     var rc = Rect{ .left = 0, .top = 0, .right = @intCast(i32, w), .bottom = @intCast(i32, h) };
     if (AdjustWindowRect(@ptrCast(*void, &rc), WS_OVERLAPPEDWINDOW, 0) == 0) return false;
@@ -2333,6 +2341,18 @@ pub fn testResizeClient(st: *State, cols: u32, rows: u32) bool {
     const oh: i32 = rc.bottom - rc.top;
     const flags: u32 = SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE;
     return SetWindowPos(st.hwnd, nullVoid(), 0, 0, ow, oh, flags) != 0;
+}
+
+// Test-only: resize the real top-level window. AdjustWindowRect converts the
+// requested grid size into the outer window size; pollEvent then observes the
+// new client size through GetClientRect and resizes the back buffer/grid.
+pub fn testResizeClient(st: *State, cols: u32, rows: u32) bool {
+    if (isNull(st.hwnd)) return false;
+    if (cols == 0 or rows == 0) return false;
+    const w: u32 = cols * st.cw;
+    const h: u32 = rows * st.ch;
+    if (w == 0 or h == 0 or w > 0x7FFF or h > 0x7FFF) return false;
+    return testResizePixels(st, w, h);
 }
 
 // Test-only window-state drivers for the live-pump regressions.
@@ -2360,6 +2380,48 @@ pub fn testClose(st: *State) bool {
 pub fn testKey(st: *State, vk: u16) bool {
     if (isNull(st.hwnd)) return false;
     return PostMessageA(st.hwnd, WM_KEYDOWN, @intCast(u32, vk), 0) != 0;
+}
+
+// Test-only modifier override. The real Ctrl/Alt state comes from GetKeyState;
+// a posted synthetic key cannot change that reliably under Wine, so the test
+// pins the modifiers for the next queued message and clears them afterwards.
+pub fn testSetMods(st: *State, mods: u8) void {
+    st.test_mods = mods;
+    st.test_mods_active = true;
+}
+
+pub fn testClearMods(st: *State) void {
+    st.test_mods = 0;
+    st.test_mods_active = false;
+}
+
+// Test-only key injection: `sys` posts WM_SYSKEYDOWN (the Alt chord path).
+pub fn testKeyDown(st: *State, vk: u16, sys: bool) bool {
+    if (isNull(st.hwnd)) return false;
+    const m: u32 = if (sys) WM_SYSKEYDOWN else WM_KEYDOWN;
+    return PostMessageA(st.hwnd, m, @intCast(u32, vk), 0) != 0;
+}
+
+// Test-only typed-character injection; pairs with testKeyDown so the pump's
+// WM_CHAR deferral path runs exactly as Windows delivers a typed byte.
+pub fn testChar(st: *State, ch: u8) bool {
+    if (isNull(st.hwnd)) return false;
+    return PostMessageA(st.hwnd, WM_CHAR, @intCast(u32, ch), 0) != 0;
+}
+
+// Test-only WM_MOUSEWHEEL injection at a client pixel. WM_MOUSEWHEEL carries
+// screen coordinates, so this converts client -> screen before posting; the
+// pump must convert back and report the cursor cell.
+pub fn testWheelClient(st: *State, px: u32, py: u32, delta: i32) bool {
+    if (isNull(st.hwnd)) return false;
+    var pt = Point{ .x = @intCast(i32, px), .y = @intCast(i32, py) };
+    if (ClientToScreen(st.hwnd, @ptrCast(*void, &pt)) == 0) return false;
+    const lpx: u32 = @intCast(u32, pt.x) & 0xFFFF;
+    const lpy: u32 = @intCast(u32, pt.y) & 0xFFFF;
+    const lp_u: u32 = lpx | (lpy << 16);
+    const wd: u32 = @bitCast(u32, delta);
+    const wp: u32 = (wd & 0xFFFF) << 16;
+    return PostMessageA(st.hwnd, WM_MOUSEWHEEL, wp, @bitCast(i32, lp_u)) != 0;
 }
 
 pub fn testMouse(st: *State, px: u32, py: u32) bool {
@@ -2431,10 +2493,12 @@ pub fn waitEvent(st: *State, timeout_ms: u32, raw: *RawEvent) bool {
     return false;
 }
 
-fn modsNow() u8 {
+fn modsNow(st: *State) u8 {
+    if (st.test_mods_active) return st.test_mods;
     var m: u8 = 0;
     if (GetKeyState(VK_SHIFT) < 0) m = m | 1;
     if (GetKeyState(VK_CONTROL) < 0) m = m | 2;
+    if (GetKeyState(VK_MENU) < 0) m = m | 4;
     return m;
 }
 
@@ -2460,26 +2524,23 @@ pub fn pollEvent(st: *State, raw: *RawEvent) bool {
             const nw: u32 = @intCast(u32, cw_i);
             const nh: u32 = @intCast(u32, ch_i);
             if (nw != st.last_client_w or nh != st.last_client_h) {
-                var resized = false;
                 if (st.backend == BACKEND_GDI) {
-                    resized = gdiResize(st, nw, nh);
+                    _ = gdiResize(st, nw, nh);
                 } else {
-                    resized = resizeBack(st, nw, nh);
+                    _ = resizeBack(st, nw, nh);
                 }
                 st.last_client_w = nw;
                 st.last_client_h = nh;
                 st.present_forced = true;
                 zeroRaw(raw);
                 raw.kind = EK_RESIZE;
-                if (resized) {
-                    st.cols = if (st.cw == 0) 1 else nw / st.cw;
-                    st.rows = if (st.ch == 0) 1 else nh / st.ch;
-                    raw.x = nw;
-                    raw.y = nh;
-                } else {
-                    raw.x = st.bufw;
-                    raw.y = st.bufh;
-                }
+                // Use the actual client grid even if a surface resize failed:
+                // PAL, std_ui, hit-testing and the apps must agree on one grid
+                // derived from the live client pixels.
+                st.cols = if (st.cw == 0) 1 else nw / st.cw;
+                st.rows = if (st.ch == 0) 1 else nh / st.ch;
+                raw.x = nw;
+                raw.y = nh;
                 raw.cols = st.cols;
                 raw.rows = st.rows;
                 return true;
@@ -2525,16 +2586,19 @@ pub fn pollEvent(st: *State, raw: *RawEvent) bool {
             _ = PostQuitMessage(0);
             return true;
         }
-        if (m == WM_KEYDOWN) {
+        if (m == WM_KEYDOWN or m == WM_SYSKEYDOWN) {
             const vk = @intCast(u16, msg.wParam & 0xFFFF);
-            const mods = modsNow();
+            const mods = modsNow(st);
             const ctrl = (mods & 2) != 0;
-            if (ctrl) {
+            const alt = (mods & 4) != 0;
+            if (m == WM_SYSKEYDOWN or ctrl or alt) {
+                // Modified/shortcut keys carry only the virtual key. ch stays 0
+                // so the app map delivers `.key` and no typed text leaks into an
+                // edit; do not Translate (that would emit a WM_CHAR).
                 raw.kind = EK_KEY_DOWN;
                 raw.code = vk;
-                raw.ch = virtualToChar(vk);
+                raw.ch = 0;
                 raw.mods = mods;
-                _ = TranslateMessage(@ptrCast(*const void, &msg));
                 _ = DispatchMessageA(@ptrCast(*const void, &msg));
                 return true;
             }
@@ -2556,7 +2620,7 @@ pub fn pollEvent(st: *State, raw: *RawEvent) bool {
         }
         if (m == WM_KEYUP) {
             const vk = @intCast(u16, msg.wParam & 0xFFFF);
-            const mods = modsNow();
+            const mods = modsNow(st);
             if (st.pending and st.pend_code == vk) {
                 deferKeyUp(st, vk, virtualToChar(vk), mods);
                 raw.kind = EK_KEY_DOWN;
@@ -2585,7 +2649,7 @@ pub fn pollEvent(st: *State, raw: *RawEvent) bool {
             raw.py = my;
             raw.x = if (st.cw == 0) 0 else mx / st.cw;
             raw.y = if (st.ch == 0) 0 else my / st.ch;
-            raw.mods = modsNow();
+            raw.mods = modsNow(st);
             _ = DispatchMessageA(@ptrCast(*const void, &msg));
             return true;
         }
@@ -2594,7 +2658,26 @@ pub fn pollEvent(st: *State, raw: *RawEvent) bool {
             if (delta > 32767) delta = delta - 65536;
             raw.kind = EK_WHEEL;
             raw.wheel = wheelLines(delta);
-            raw.mods = modsNow();
+            // WM_MOUSEWHEEL carries screen coordinates; convert them to client
+            // pixels and derive the pane/cell under the cursor (not (0,0)).
+            const sxw: u16 = @intCast(u16, msg.lParam & 0xFFFF);
+            const syw: u16 = @intCast(u16, (msg.lParam >> 16) & 0xFFFF);
+            const screen_pt = Point{
+                .x = @intCast(i32, @bitCast(i16, sxw)),
+                .y = @intCast(i32, @bitCast(i16, syw)),
+            };
+            var origin = Point{ .x = 0, .y = 0 };
+            if (ClientToScreen(st.hwnd, @ptrCast(*void, &origin)) != 0) {
+                var cpx: i32 = screen_pt.x - origin.x;
+                var cpy: i32 = screen_pt.y - origin.y;
+                if (cpx < 0) cpx = 0;
+                if (cpy < 0) cpy = 0;
+                raw.px = @intCast(u32, cpx);
+                raw.py = @intCast(u32, cpy);
+                raw.x = if (st.cw == 0) 0 else raw.px / st.cw;
+                raw.y = if (st.ch == 0) 0 else raw.py / st.ch;
+            }
+            raw.mods = modsNow(st);
             _ = DispatchMessageA(@ptrCast(*const void, &msg));
             return true;
         }

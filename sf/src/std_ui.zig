@@ -1779,7 +1779,11 @@ pub fn uiHandle(ui: *Ui, ev: *const UiEvent) bool {
         return true;
     }
     if (ev.kind == .focus_in) {
-        setFocus(ui, ev.target, ev.now_ms);
+        // target 0 is the "regained after focus loss" form emitted by the raw
+        // pump; keep the previously selected widget and its caret instead of
+        // clearing focus.
+        const target = if (ev.target == 0) ui.focus else ev.target;
+        setFocus(ui, target, ev.now_ms);
         return true;
     }
     if (ev.kind == .key) {
