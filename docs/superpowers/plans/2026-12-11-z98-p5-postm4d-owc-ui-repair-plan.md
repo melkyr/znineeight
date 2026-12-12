@@ -14,7 +14,7 @@
 
 - Operator is sole authority; plan text is the only authorization.
 - Task 1I and Task 2I must complete before any fix. A mandatory operator stop follows Task 2I.
-- Task 2BI is investigation-only. A mandatory operator stop follows Task 2BI; do not start Task 2BF or Task 3 until the operator decides whether to dispatch a second fix task.
+- Task 2BI is investigation-only. The mandatory stop after Task 2BI is complete; the operator authorized Task 2BF for this execution. Do not start Task 3 until Task 2BF is complete and reviewed.
 - Existing handled OWC `.exe` files must be used under Wine to reproduce runtime failures.
 - No OWC compiler installation is assumed. Generated-C, local C89/MinGW, static PE/C checks, and Wine are local evidence; OWC/hardware remains operator evidence.
 - One seed freeze only: **v177**, after all compiler/stdlib changes.
@@ -351,6 +351,46 @@ Present the Task 2BI report. Do not start Task 2BF or Task 3 until the operator 
 
 ---
 
+### Task 2BF: Universal emitted-literal chunking
+
+**Files:**
+- Modify: `sf/src/c89_emit.zig`
+- Modify: `scripts/compiler/check_c_string_literal_len.sh`
+- Create: `repro/mi_matrix/stdlib_owc_nameblob_xmod/main.zig`, `expected.txt`, `expected.rc`, `NOTES.md`
+- Modify: `scripts/stdlib/expected_dirs.txt` (445 -> 446)
+- Test: compiler emit gates, print fixtures, discovery pin
+
+**Interfaces:**
+- Consumes: Task 2BI report §4.2
+- Produces: every emitted C string literal token is <=4096 emitted bytes, including name blobs and aggregate printer names
+
+- [ ] **Step 1: Write the failing fixture**
+
+Create `stdlib_owc_nameblob_xmod` with an enum/error set whose member names sum above 4096 bytes and a struct field name above 4096 bytes. Assert exact `{}` output and deterministic bytes. Pin the fixture.
+
+- [ ] **Step 2: Verify RED**
+
+Update `check_c_string_literal_len.sh` to enforce every emitted C string literal token <=4096 bytes. Run it on the pre-2BF compiler output; expected: oversized name-blob/field-name token reported.
+
+- [ ] **Step 3: Implement universal chunking**
+
+Add one escape-aware streaming literal writer in `sf/src/c89_emit.zig` with shared `chunk_len`. Route `emitCStringLiteralEx`, `emitNameBlob`, and the three `emitAggPrinterDef` name sites through it. Insert `" "` only when crossing the 4096 emitted-byte boundary. Preserve exact bytes, offsets, escaping, const context, and ABI; do not touch `emitNameOffLen`.
+
+- [ ] **Step 4: Verify GREEN and byte identity**
+
+Run the new fixture, `stdlib_print_enum_errset_xmod`, `stdlib_print_aggregate_xmod`, `stdlib_owc_literal_xmod`, the literal-length gate over affected apps/self-emit, strict-C89, win-compat, OWC-conventions, and the 4-MD5 byte-identical check. Expected: all pass; max token <=4096; current-corpus emission byte-identical.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add sf/src/c89_emit.zig scripts/compiler/check_c_string_literal_len.sh repro/mi_matrix/stdlib_owc_nameblob_xmod scripts/stdlib/expected_dirs.txt
+git commit -m "fix(std): chunk all emitted C literals"
+```
+
+Do not create D39/repro, do not edit `std_pq_test` or UI files, and do not start Task 3.
+
+---
+
 ### Task 3: `std_pq_test` startup hardening
 
 **Files:**
@@ -679,7 +719,7 @@ git commit -m "feat(ui): share replay and theme adapters"
 
 **Interfaces:**
 - Consumes: Tasks 1F-9
-- Produces: seed v177; 445 fixture dirs (Task 2F adds `stdlib_owc_literal_xmod`)
+- Produces: seed v177; 446 fixture dirs (Task 2F adds `stdlib_owc_literal_xmod`; Task 2BF adds `stdlib_owc_nameblob_xmod`)
 
 - [ ] **Step 1: Verify planned counts**
 
@@ -691,7 +731,7 @@ grep -c '@import("std_' sf/src/std.zig
 grep -v '^#' scripts/stdlib/expected_dirs.txt | wc -l
 ```
 
-Expected outputs in order: 112 std files, 111 `std_*.zig`, 17 re-exports, 445 pinned dirs. By-path is `111 - 17 = 94`; verify it separately. Task 2F owns the one new pin; this task only re-verifies it.
+Expected outputs in order: 112 std files, 111 `std_*.zig`, 17 re-exports, 446 pinned dirs. By-path is `111 - 17 = 94`; verify it separately. Task 2F owns the `stdlib_owc_literal_xmod` pin; Task 2BF owns the `stdlib_owc_nameblob_xmod` pin.
 
 - [ ] **Step 2: Rebuild and run the full gate**
 

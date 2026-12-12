@@ -64,7 +64,7 @@ The operator requires:
 5. **Task 2F** OWC runtime/compiler fix, or the approved workaround path plus a documented compiler defect and repro.
 6. **Task 2BI** universal literal-emission blast radius and feasibility investigation.
 7. **Mandatory operator stop.** Decide whether to dispatch a second fix task (2BF) or proceed.
-8. **Task 2BF** only if the operator authorizes it.
+8. **Task 2BF** only if the operator authorizes it. The operator has authorized the universal-collection fix for this execution.
 9. **Task 3** and later tasks proceed only after the Task 2BI stop is settled.
 
 Only after those stops may the shared UI work and later tasks proceed.
@@ -198,7 +198,7 @@ The known affected set is `z98gem`, `z98irc`, `z98print`, and `Undersanded`. The
 ## 10. Seed and kit
 
 - All compiler/stdlib changes are complete before the single v177 freeze.
-- Planned v177 inventory: 112 std files / 111 `std_*.zig` / 17 re-exports / by-path 94 = 82+11+1; **445 fixture dirs** if the planned `stdlib_owc_literal_xmod` is added. Task 0 re-verifies actual counts before freezing.
+- Planned v177 inventory: 112 std files / 111 `std_*.zig` / 17 re-exports / by-path 94 = 82+11+1; **446 fixture dirs** after `stdlib_owc_literal_xmod` (Task 2F) and `stdlib_owc_nameblob_xmod` (Task 2BF). Task 0 re-verifies actual counts before freezing.
 - Regenerate the all-milestones kit after v177.
 - Update `STD_README.MD`, `README.md`, `docs/sf/QUICK_REF.md`, `release/seed/CHANGELOG.md`, tech docs, and kit cookbook.
 - No kit artifacts committed; source-only kit.
@@ -207,7 +207,7 @@ The known affected set is `z98gem`, `z98irc`, `z98print`, and `Undersanded`. The
 
 1. **Investigation evidence:** existing OWC `.exe` under Wine, generated C, PE data, disassembly.
 2. **Generated-C evidence:** rebuilt compiler from current `sf/src`; no literals >65535; correct shell header order; local C89/MinGW compile; static import/length gates.
-3. **Native stdlib evidence:** focused fixtures, full 445-dir gate, safe gates, crosscheck, emit.
+3. **Native stdlib evidence:** focused fixtures, full 446-dir gate, safe gates, crosscheck, emit.
 4. **UI evidence:** token/contrast goldens, real PAL event replay under Wine/Xvfb, geometry at 640×480/800×600/1024×768, app picker/TOFU/progress/cancel.
 5. **Operator evidence:** OWC compile/run, Win98 hardware, live services.
 
