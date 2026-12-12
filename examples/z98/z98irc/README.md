@@ -27,11 +27,20 @@ select a `scenario` section from the recorded `server.bin` transcript.
 
 ## Features
 
-- tabs, topic, virtual message pane, nick list, splitter, input, status bar;
+- tabs, topic, virtual message pane, nick list, splitter, hint row, input,
+  status bar;
+- scrollback ring with a proportional scrollbar; wheel, PageUp/PageDown and
+  End; auto-follow only while pinned to the bottom (user scroll is preserved);
+- selectable tabs and a draggable nick-pane splitter;
+- Tab/Shift+Tab focus travel; unmodified Tab in the input completes a nick;
+- 2000-line scrollback ring with RLE styled runs; 10k-message survival;
+- long messages wrap into virtual rows (and UTF-8 folds to display cells)
+  instead of being silently clipped;
+- caret movement, selection, and Ctrl+A/C/X/V clipboard editing in the input;
 - CAP LS 302 multiline negotiation, SASL PLAIN (`std_irc` + `std_base64`),
   NICK/USER, 001 join, PING/PONG;
-- 2000-line scrollback ring with RLE styled runs; 10k-message survival;
-- Tab nick completion, input history, flood token bucket, reconnect/backoff;
+- input history, flood token bucket, async reconnect/backoff status shown in
+  the status bar, and send-failure feedback that keeps the input for retry;
 - overlong lines discarded; 512-byte classic and 8192-byte IRCv3 caps;
 - all 11 ISUPPORT tokens; CTCP ACTION/VERSION/PING; DCC ignored;
 - `Ui` lives in static storage; all buffers are fixed and caller-supplied.
@@ -51,9 +60,13 @@ with `scripts/win32_cross/cross_nocrt.sh`, runs the Win9x import gate, and
 replays fixed events under Wine/Xvfb. It covers the TLS 1.3-only config derived
 from the connection config plus a TLS 1.2 server-flight rejection, time-ensure,
 CAP/SASL success and failure, registration/join/PING, 10k messages, the RLE
-ring, completion/history/flood, reconnect/backoff, exact-8192-prefix and
-CR-boundary overflow discard across a split would-block with a valid
-max-length line, classic caps, ISUPPORT, DCC ignore, credential
-set/load/forget/redaction, and the full UI contract. No live network is used.
+ring, completion/history/flood, reconnect/backoff and reconnect status,
+exact-8192-prefix and CR-boundary overflow discard across a split would-block
+with a valid max-length line, classic caps, ISUPPORT, DCC ignore, credential
+set/load/forget/redaction, and the full UI contract: wheel/PageUp/End scrollback,
+auto-follow hold/follow, proportional scrollbar drag, tabs, splitter, Tab and
+Shift+Tab focus, caret/clipboard editing, send-failure feedback, long-line
+wrapping, and UTF-8 display folding. The replay uses live Win32 virtual-key and
+wheel codes as well as recorded UiEvents. No live network is used.
 
 Hardware/Win98/OWC/MSVC and live IRC servers remain operator-only PENDING.

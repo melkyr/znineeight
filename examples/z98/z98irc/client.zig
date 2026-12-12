@@ -135,6 +135,9 @@ pub const Client = struct {
     flood_denied: u32,
     sent: [SEND_MAX]u8,
     sent_len: usize,
+    send_ok: bool,
+    send_fail: u32,
+    send_total: u32,
     send_ctx: *void,
     send_fn: fn (*void, []const u8) bool,
 };
@@ -179,7 +182,7 @@ fn appendBytes(self: *Client, s: []const u8) void {
     self.sent_len += 1;
 }
 
-fn sendCmd(self: *Client, text: []const u8) void {
+fn sendCmd(self: *Client, text: []const u8) bool {
     // Never persist a SASL payload in the test send log. The wire callback still
     // receives the real bytes; only the diagnostic copy is redacted.
     if (startsWith(text, "AUTHENTICATE ") and
@@ -191,7 +194,15 @@ fn sendCmd(self: *Client, text: []const u8) void {
     } else {
         appendBytes(self, text);
     }
-    _ = self.send_fn(self.send_ctx, text);
+    const ok = self.send_fn(self.send_ctx, text);
+    self.send_total += 1;
+    if (ok) {
+        self.send_ok = true;
+    } else {
+        self.send_ok = false;
+        self.send_fail += 1;
+    }
+    return ok;
 }
 
 fn addSpace(out: []u8, at: *usize) void {
@@ -265,6 +276,9 @@ pub fn init(c: *Client, nick: []const u8, user: []const u8, realname: []const u8
     c.flood_allowed = 0;
     c.flood_denied = 0;
     c.sent_len = 0;
+    c.send_ok = true;
+    c.send_fail = 0;
+    c.send_total = 0;
     var i: usize = 0;
     while (i < NICK_MAX) : (i += 1) resetNick(&ns[i]);
 }
@@ -806,6 +820,6 @@ pub fn pongCount(c: *Client) u32 {
     return c.pong_count;
 }
 
-pub fn send(c: *Client, text: []const u8) void {
-    sendCmd(c, text);
+pub fn send(c: *Client, text: []const u8) bool {
+    return sendCmd(c, text);
 }

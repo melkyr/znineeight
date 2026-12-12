@@ -59,7 +59,14 @@ const W_STATUS: u16 = 6;
 const W_INPUT: u16 = 5;
 const W_NICKS: u16 = 4;
 const W_SPLIT: u16 = 7;
+const W_HINT: u16 = 8;
+const W_SCROLL: u16 = 9;
 const W_MSG: u16 = 3;
+
+const HINT_TEXT: []const u8 = "Tab complete  PgUp/PgDn scroll  End latest  Ctrl+C/V copy/paste";
+const KEY_PGUP: u16 = 0x21;
+const KEY_PGDN: u16 = 0x22;
+const TEST_CMD_INJECT: u16 = 1;
 
 const SrcMode = enum(u8) { tls, memory };
 
@@ -98,6 +105,23 @@ var g_last_completion: [irc.NICK_LEN]u8 = undefined;
 var g_last_completion_len: usize = 0;
 var g_last_history: [irc.INPUT_MAX]u8 = undefined;
 var g_last_history_len: usize = 0;
+var g_rows: [irc.RING_MAX]i32 = undefined;
+var g_rows_valid: bool = false;
+var g_rows_seq: u32 = 0;
+var g_rows_count: usize = 0;
+var g_rows_start: usize = 0;
+var g_rows_wrap: i32 = 0;
+var g_visual_count: i32 = 0;
+var g_wrap_cols: i32 = 80;
+var g_scroll_follow: bool = true;
+var g_split_base: i32 = 0;
+var g_split_dragging: bool = false;
+var g_reconnect_remaining: u32 = 0;
+var g_notice_buf: [64]u8 = undefined;
+var g_notice_len: usize = 0;
+var g_test_backend: std_ui.UiBackend = undefined;
+var g_test_clip: [512]u8 = undefined;
+var g_test_clip_len: usize = 0;
 
 var g_server: [SERVER_MAX]u8 = undefined;
 var g_server_len: usize = 0;
@@ -161,6 +185,144 @@ fn out(s: []const u8) void {
 
 fn outU32(v: u32) void {
     std.fmt.printU32(v);
+}
+
+fn setNotice(text: []const u8) void {
+    g_notice_len = copyInto(g_notice_buf[0..], text);
+}
+
+fn buildPrefix(m: *const irc.Message, dst: []u8) usize {
+    var plen: usize = 0;
+    const nick = m.nick[0..m.nick_len];
+    if (m.kind == @enumToInt(irc.Kind.system)) {
+        plen = copyInto(dst, "* ");
+    } else if (m.kind == @enumToInt(irc.Kind.action)) {
+        plen = copyInto(dst, "* ");
+        plen += copyInto(dst[plen..], nick);
+        plen += copyInto(dst[plen..], " ");
+    } else if (m.kind == @enumToInt(irc.Kind.notice)) {
+        plen = copyInto(dst, "-");
+        plen += copyInto(dst[plen..], nick);
+        plen += copyInto(dst[plen..], "- ");
+    } else {
+        plen = copyInto(dst, "<");
+        plen += copyInto(dst[plen..], nick);
+        plen += copyInto(dst[plen..], "> ");
+    }
+    return plen;
+}
+
+fn foldedLen(m: *const irc.Message, dst: []u8) usize {
+    const text = m.text[0..m.text_len];
+    const folded = text_fold.displayFold(text, dst, &g_fold) orelse {
+        return copyInto(dst, text);
+    };
+    return folded.len;
+}
+
+fn msgRowCount(m: *const irc.Message, wrap: i32) i32 {
+    var prefix: [irc.NICK_LEN + 8]u8 = undefined;
+    const plen = buildPrefix(m, prefix[0..]);
+    var tmp: [irc.LINE_MAX]u8 = undefined;
+    const total = plen + foldedLen(m, tmp[0..]);
+    const w: usize = @intCast(usize, if (wrap < 1) 1 else wrap);
+    const rows = (total + w - 1) / w;
+    if (rows < 1) return 1;
+    return @intCast(i32, rows);
+}
+
+// Visual rows are recomputed only when the ring, wrap width, or view changes.
+fn ensureRows() void {
+    const r: *irc.Ring = &g_client.ring;
+    var wrap = g_wrap_cols;
+    if (wrap < 8) wrap = 8;
+    if (g_rows_valid and g_rows_wrap == wrap and g_rows_seq == r.next_seq and
+        g_rows_count == r.count and g_rows_start == r.start)
+    {
+        return;
+    }
+    var total: i32 = 0;
+    var i: usize = 0;
+    while (i < r.count) : (i += 1) {
+        var m: irc.Message = undefined;
+        if (irc.ringGet(&g_client, i, &m)) {
+            g_rows[i] = msgRowCount(&m, wrap);
+        } else {
+            g_rows[i] = 1;
+        }
+        total += g_rows[i];
+    }
+    g_visual_count = total;
+    g_rows_valid = true;
+    g_rows_seq = r.next_seq;
+    g_rows_count = r.count;
+    g_rows_start = r.start;
+    g_rows_wrap = wrap;
+}
+
+fn scrollMaxApp(count: i32, view: i32) i32 {
+    if (view <= 0) return 0;
+    const m = count - view;
+    return if (m > 0) m else 0;
+}
+
+fn msgView() i32 {
+    const mi = findWidget(W_MSG) orelse return 1;
+    const h = g_ui.widgets[mi].h;
+    return if (h > 0) h else 1;
+}
+
+fn syncMessageScroll() void {
+    const mi = findWidget(W_MSG) orelse return;
+    ensureRows();
+    const max = scrollMaxApp(g_visual_count, g_ui.widgets[mi].h);
+    const ms = &g_ui.states[mi];
+    var top = ms.top_index;
+    if (g_scroll_follow) {
+        top = max;
+    } else {
+        if (top < 0) top = 0;
+        if (top > max) top = max;
+    }
+    ms.top_index = top;
+    ms.scroll_y = top;
+    if (findWidget(W_SCROLL)) |si| {
+        g_ui.states[si].top_index = top;
+        g_ui.states[si].scroll_y = top;
+    }
+}
+
+fn scrollMessageTo(top_want: i32) void {
+    const mi = findWidget(W_MSG) orelse return;
+    ensureRows();
+    const max = scrollMaxApp(g_visual_count, g_ui.widgets[mi].h);
+    var top = top_want;
+    if (top < 0) top = 0;
+    if (top > max) top = max;
+    g_ui.states[mi].top_index = top;
+    g_ui.states[mi].scroll_y = top;
+    g_scroll_follow = top >= max;
+    if (findWidget(W_SCROLL)) |si| {
+        g_ui.states[si].top_index = top;
+        g_ui.states[si].scroll_y = top;
+    }
+}
+
+fn scrollMessageBy(delta: i32) void {
+    const mi = findWidget(W_MSG) orelse return;
+    scrollMessageTo(g_ui.states[mi].top_index + delta);
+}
+
+fn followFromMessage() void {
+    const mi = findWidget(W_MSG) orelse return;
+    ensureRows();
+    const max = scrollMaxApp(g_visual_count, g_ui.widgets[mi].h);
+    const top = g_ui.states[mi].top_index;
+    g_scroll_follow = top >= max;
+    if (findWidget(W_SCROLL)) |si| {
+        g_ui.states[si].top_index = top;
+        g_ui.states[si].scroll_y = top;
+    }
 }
 
 fn tlsMajor(v: u16) u32 {
@@ -258,7 +420,19 @@ fn extractInput(outbuf: []u8) []const u8 {
 fn setStatus() void {
     var p: usize = 0;
     if (g_client.disconnected) {
-        p += copyInto(g_status_buf[p..], "status=disconnected");
+        if (g_client.reconnect_attempt > 0) {
+            p += copyInto(g_status_buf[p..], "status=reconnecting attempt=");
+            var tmp: [12]u8 = undefined;
+            p += copyInto(g_status_buf[p..], parse.utoa(tmp[0..], g_client.reconnect_attempt));
+            p += copyInto(g_status_buf[p..], " delay=");
+            p += copyInto(g_status_buf[p..], parse.utoa(tmp[0..], g_client.reconnect_delay));
+            if (g_reconnect_remaining > 0) {
+                p += copyInto(g_status_buf[p..], " retry_in=");
+                p += copyInto(g_status_buf[p..], parse.utoa(tmp[0..], g_reconnect_remaining));
+            }
+        } else {
+            p += copyInto(g_status_buf[p..], "status=disconnected");
+        }
     } else if (g_client.registered) {
         p += copyInto(g_status_buf[p..], "status=connected registered");
     } else {
@@ -273,8 +447,31 @@ fn setStatus() void {
     p += copyInto(g_status_buf[p..], parse.utoa(tmp[0..], ringCountNow()));
     p += copyInto(g_status_buf[p..], " flood=");
     p += copyInto(g_status_buf[p..], parse.utoa(tmp[0..], g_client.flood_tokens));
+    if (g_client.send_fail > 0) {
+        p += copyInto(g_status_buf[p..], " send=failed fail=");
+        p += copyInto(g_status_buf[p..], parse.utoa(tmp[0..], g_client.send_fail));
+    } else {
+        p += copyInto(g_status_buf[p..], " send=ok");
+    }
+    if (g_scroll_follow) {
+        p += copyInto(g_status_buf[p..], " scroll=follow");
+    } else {
+        p += copyInto(g_status_buf[p..], " scroll=hold");
+    }
+    if (g_notice_len > 0) {
+        p += copyInto(g_status_buf[p..], " notice=");
+        p += copyInto(g_status_buf[p..], g_notice_buf[0..g_notice_len]);
+    }
     g_status_len = p;
     setWidgetText(W_STATUS, g_status_buf[0..g_status_len]);
+}
+
+fn activeTab() u32 {
+    if (findWidget(W_TABS)) |idx| {
+        const v = g_ui.states[idx].sel_index;
+        if (v > 0) return @intCast(u32, v);
+    }
+    return 0;
 }
 
 fn updateTabs() void {
@@ -283,7 +480,11 @@ fn updateTabs() void {
     p += copyInto(g_tabs_buf[p..], "|server");
     g_tabs_len = p;
     setWidgetText(W_TABS, g_tabs_buf[0..g_tabs_len]);
-    if (findWidget(W_TABS)) |idx| g_ui.states[idx].sel_index = 0;
+    if (findWidget(W_TABS)) |idx| {
+        const st = &g_ui.states[idx];
+        if (st.sel_index < 0) st.sel_index = 0;
+        if (st.sel_index > 1) st.sel_index = 1;
+    }
 }
 
 fn updateTopic() void {
@@ -333,45 +534,52 @@ fn writeCells(cells: []std_ui.Cell, at: *usize, text: []const u8, fg: u8, bg: u8
 
 fn msgCount(ctx: *void) u32 {
     _ = ctx;
-    return ringCountNow();
+    ensureRows();
+    if (g_visual_count < 0) return 0;
+    return @intCast(u32, g_visual_count);
 }
 
 fn msgRender(ctx: *void, index: u32, cells: []std_ui.Cell) u32 {
     _ = ctx;
     const bg: u8 = @intCast(u8, @enumToInt(std_ui.ThemeToken.panel));
     fillRow(cells, @intCast(u8, @enumToInt(std_ui.ThemeToken.text)), bg);
-    var m: irc.Message = undefined;
-    if (!irc.ringGet(&g_client, @intCast(usize, index), &m)) return @intCast(u32, cells.len);
-    const fg = baseToken(m.kind);
-    var at: usize = 0;
-    var prefix: [irc.NICK_LEN + 8]u8 = undefined;
-    var plen: usize = 0;
-    const nick = m.nick[0..m.nick_len];
-    if (m.kind == @enumToInt(irc.Kind.system)) {
-        plen = copyInto(prefix[0..], "* ");
-    } else if (m.kind == @enumToInt(irc.Kind.action)) {
-        plen = copyInto(prefix[0..], "* ");
-        plen += copyInto(prefix[plen..], nick);
-        plen += copyInto(prefix[plen..], " ");
-    } else if (m.kind == @enumToInt(irc.Kind.notice)) {
-        plen = copyInto(prefix[0..], "-");
-        plen += copyInto(prefix[plen..], nick);
-        plen += copyInto(prefix[plen..], "- ");
-    } else {
-        plen = copyInto(prefix[0..], "<");
-        plen += copyInto(prefix[plen..], nick);
-        plen += copyInto(prefix[plen..], "> ");
+    ensureRows();
+    var want: i32 = @intCast(i32, index);
+    var mi: usize = 0;
+    while (mi < g_rows_count) : (mi += 1) {
+        if (want < g_rows[mi]) break;
+        want -= g_rows[mi];
     }
-    writeCells(cells, &at, prefix[0..plen], fg, bg);
+    var m: irc.Message = undefined;
+    if (mi >= g_rows_count or !irc.ringGet(&g_client, mi, &m)) {
+        return @intCast(u32, cells.len);
+    }
+    const fg = baseToken(m.kind);
+    var prefix: [irc.NICK_LEN + 8]u8 = undefined;
+    const plen = buildPrefix(&m, prefix[0..]);
+    var folded_buf: [irc.LINE_MAX]u8 = undefined;
     const text = m.text[0..m.text_len];
-    writeCells(cells, &at, text, fg, bg);
+    const folded = text_fold.displayFold(text, folded_buf[0..], &g_fold) orelse folded_buf[0..0];
+    var line: [irc.LINE_MAX + irc.NICK_LEN + 8]u8 = undefined;
+    var line_len: usize = 0;
+    line_len += copyInto(line[line_len..], prefix[0..plen]);
+    line_len += copyInto(line[line_len..], folded);
+    const wrap: usize = @intCast(usize, if (g_wrap_cols < 1) 1 else g_wrap_cols);
+    const start = @intCast(usize, want) * wrap;
+    if (start >= line_len) return @intCast(u32, cells.len);
+    var end = start + wrap;
+    if (end > line_len) end = line_len;
+    var at: usize = 0;
+    writeCells(cells, &at, line[start..end], fg, bg);
     var r: usize = 0;
     while (r < m.run_count) : (r += 1) {
         const run = &m.runs[r];
         const rfg = runToken(run.style);
         var k: usize = 0;
         while (k < run.len) : (k += 1) {
-            const cidx = plen + @intCast(usize, run.off) + k;
+            const line_idx = plen + @intCast(usize, run.off) + k;
+            if (line_idx < start) continue;
+            const cidx = line_idx - start;
             if (cidx < cells.len) cells[cidx].fg = rfg;
         }
     }
@@ -405,15 +613,39 @@ fn nickRender(ctx: *void, index: u32, cells: []std_ui.Cell) u32 {
 // Layout and draw.
 // ---------------------------------------------------------------------------
 
+fn applySplitterDrag() void {
+    const idx = findWidget(W_SPLIT) orelse return;
+    const nidx = findWidget(W_NICKS) orelse return;
+    const s = &g_ui.states[idx];
+    if (s.drag_kind != 0) {
+        if (!g_split_dragging) {
+            g_split_base = g_ui.widgets[nidx].want_w;
+            g_split_dragging = true;
+        }
+        const cols: i32 = @intCast(i32, g_ui.cols);
+        var max = cols / 2;
+        if (max < 10) max = 10;
+        var w = g_split_base - s.drag_accum;
+        if (w < 6) w = 6;
+        if (w > max) w = max;
+        g_ui.widgets[nidx].want_w = w;
+    } else {
+        g_split_dragging = false;
+    }
+}
+
 fn layoutAndDraw(now_ms: u32) void {
+    applySplitterDrag();
     std_ui.uiLayout(&g_ui);
     if (findWidget(W_MSG)) |idx| {
-        const cnt: i32 = @intCast(i32, ringCountNow());
-        const h = g_ui.widgets[idx].h;
-        var top = cnt - h;
-        if (top < 0) top = 0;
-        g_ui.states[idx].top_index = top;
+        var wrap = g_ui.widgets[idx].w;
+        if (wrap < 8) wrap = 8;
+        if (wrap != g_wrap_cols) {
+            g_wrap_cols = wrap;
+            g_rows_valid = false;
+        }
     }
+    syncMessageScroll();
     _ = std_ui.uiDraw(&g_ui, now_ms);
 }
 
@@ -834,7 +1066,27 @@ fn tlsSend(ctx: *void, text: []const u8) bool {
 fn testSend(ctx: *void, text: []const u8) bool {
     _ = ctx;
     _ = text;
+    // Test-only failure injection: the send_fail scenario makes every wire
+    // write fail so the UI's retry/feedback path can be replayed deterministically.
+    if (eq(g_profile.scenario[0..g_profile.scenario_len], "send_fail")) return false;
     return true;
+}
+
+// The headless gfx target has no OS clipboard. The recorded replay path uses a
+// small in-process clipboard so the shared std_ui copy/paste path is exercised.
+fn testClipSet(ctx: *void, s: []const u8) bool {
+    _ = ctx;
+    g_test_clip_len = copyInto(g_test_clip[0..], s);
+    return true;
+}
+
+fn testClipGet(ctx: *void, arena: *arena_mod.Arena) ?[]u8 {
+    _ = ctx;
+    if (g_test_clip_len == 0) return null;
+    const dst = arena_mod.alloc(arena, g_test_clip_len) catch return null;
+    var i: usize = 0;
+    while (i < g_test_clip_len) : (i += 1) dst[i] = g_test_clip[i];
+    return dst[0..g_test_clip_len];
 }
 
 // ---------------------------------------------------------------------------
@@ -930,17 +1182,17 @@ fn testBootstrap() void {
 // Input actions.
 // ---------------------------------------------------------------------------
 
-fn sendUserLine(text: []const u8) void {
+fn sendUserLine(text: []const u8) bool {
     var buf: [irc.INPUT_MAX + 64]u8 = undefined;
     var at: usize = 0;
     at += copyInto(buf[at..], "PRIVMSG ");
     at += copyInto(buf[at..], g_client.channel[0..g_client.channel_len]);
     at += copyInto(buf[at..], " :");
     at += copyInto(buf[at..], text);
-    irc.send(&g_client, buf[0..at]);
+    return irc.send(&g_client, buf[0..at]);
 }
 
-fn sendActionLine(text: []const u8) void {
+fn sendActionLine(text: []const u8) bool {
     var buf: [irc.INPUT_MAX + 80]u8 = undefined;
     var at: usize = 0;
     at += copyInto(buf[at..], "PRIVMSG ");
@@ -952,7 +1204,7 @@ fn sendActionLine(text: []const u8) void {
     at += copyInto(buf[at..], text);
     buf[at] = 1;
     at += 1;
-    irc.send(&g_client, buf[0..at]);
+    return irc.send(&g_client, buf[0..at]);
 }
 
 fn submitInput() void {
@@ -960,31 +1212,43 @@ fn submitInput() void {
     const text = extractInput(buf[0..]);
     if (text.len == 0) return;
     if (text[0] == '/') {
+        var ok = true;
         if (startsWith(text, "/me ") and text.len > 4) {
-            if (irc.floodAllow(&g_client, g_now_ms)) sendActionLine(text[4..]);
+            if (irc.floodAllow(&g_client, g_now_ms)) {
+                ok = sendActionLine(text[4..]);
+            } else {
+                setNotice("flood denied");
+            }
         } else if (startsWith(text, "/join ") and text.len > 6) {
             var jbuf: [80]u8 = undefined;
             var at: usize = 0;
             at += copyInto(jbuf[at..], "JOIN ");
             at += copyInto(jbuf[at..], text[6..]);
-            irc.send(&g_client, jbuf[0..at]);
+            ok = irc.send(&g_client, jbuf[0..at]);
         } else if (eq(text, "/quit")) {
-            irc.send(&g_client, "QUIT :leaving");
-            g_client.disconnected = true;
+            ok = irc.send(&g_client, "QUIT :leaving");
+            if (ok) g_client.disconnected = true;
         }
-        irc.historyPush(&g_client, text);
-        clearInput();
+        if (!ok) {
+            setNotice("send failed");
+        } else {
+            irc.historyPush(&g_client, text);
+            clearInput();
+        }
         setStatus();
         return;
     }
     if (!irc.floodAllow(&g_client, g_now_ms)) {
-        clearInput();
+        setNotice("flood denied");
         setStatus();
         return;
     }
-    sendUserLine(text);
-    irc.historyPush(&g_client, text);
-    clearInput();
+    if (sendUserLine(text)) {
+        irc.historyPush(&g_client, text);
+        clearInput();
+    } else {
+        setNotice("send failed");
+    }
     setStatus();
 }
 
@@ -1042,10 +1306,70 @@ fn noEvent(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
     return false;
 }
 
+fn onMsg(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
+    _ = ctx;
+    _ = id;
+    if (ev.kind == .wheel or ev.kind == .mouse_down or ev.kind == .mouse_up or ev.kind == .mouse_move) {
+        followFromMessage();
+        return true;
+    }
+    return false;
+}
+
+fn onScroll(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
+    _ = ctx;
+    _ = id;
+    _ = ev;
+    const si = findWidget(W_SCROLL) orelse return false;
+    const mi = findWidget(W_MSG) orelse return false;
+    ensureRows();
+    const top = g_ui.states[si].top_index;
+    g_ui.states[mi].top_index = top;
+    g_ui.states[mi].scroll_y = top;
+    const max = scrollMaxApp(g_visual_count, g_ui.widgets[mi].h);
+    g_scroll_follow = top >= max;
+    return true;
+}
+
+fn normalizeEventCode(ev: *std_ui.UiEvent) void {
+    if (ev.kind != .key) return;
+    if (ev.code == 0x25) {
+        ev.code = std_ui.KEY_LEFT;
+    } else if (ev.code == 0x27) {
+        ev.code = std_ui.KEY_RIGHT;
+    } else if (ev.code == 0x26) {
+        ev.code = std_ui.KEY_UP;
+    } else if (ev.code == 0x28) {
+        ev.code = std_ui.KEY_DOWN;
+    } else if (ev.code == 0x24) {
+        ev.code = std_ui.KEY_HOME;
+    } else if (ev.code == 0x23) {
+        ev.code = std_ui.KEY_END;
+    }
+}
+
 fn globalShortcut(ev: *const std_ui.UiEvent) bool {
     if (ev.kind != .key) return false;
-    if (ev.code == std_ui.KEY_TAB and g_ui.focus == W_INPUT) {
+    if (ev.code == std_ui.KEY_TAB and g_ui.focus == W_INPUT and
+        (ev.mods & (std_ui.MOD_SHIFT | std_ui.MOD_CTRL | std_ui.MOD_ALT | std_ui.MOD_META)) == 0)
+    {
         completeInput();
+        return true;
+    }
+    if (ev.code == KEY_PGUP) {
+        scrollMessageBy(-msgView());
+        return true;
+    }
+    if (ev.code == KEY_PGDN) {
+        scrollMessageBy(msgView());
+        return true;
+    }
+    if (ev.code == std_ui.KEY_HOME and g_ui.focus != W_INPUT) {
+        scrollMessageTo(0);
+        return true;
+    }
+    if (ev.code == std_ui.KEY_END and g_ui.focus != W_INPUT) {
+        scrollMessageTo(2147483647);
         return true;
     }
     return false;
@@ -1070,9 +1394,18 @@ fn replayEvents() void {
         if (line[q] == '#') continue;
         var ev: std_ui.UiEvent = undefined;
         if (!ui_replay.parseEvent(line, &ev)) continue;
+        normalizeEventCode(&ev);
         n += 1;
         g_event_no = n;
         g_now_ms = ev.now_ms;
+        if (ev.kind == .command and ev.cmd == TEST_CMD_INJECT) {
+            irc.handleServerLine(&g_client, ":alice!u@h PRIVMSG #z98 :late-autofollow", ev.now_ms);
+            updateTabs();
+            updateTopic();
+            setStatus();
+            layoutAndDraw(ev.now_ms);
+            continue;
+        }
         if (ev.kind == .resize) {
             const geom = ui_gfx.fitGrid(g_gfx, ev.cols, ev.rows);
             ev.cols = geom.cols;
@@ -1224,10 +1557,66 @@ fn emitFinal() void {
     out("IRC rle_runs=");
     outU32(g_client.rle_runs);
     out("\nIRC rle=ok\n");
+    ensureRows();
     out("IRC pane=virtual count=");
-    outU32(ringCountNow());
-    out("\nIRC tabs=2 active=0\n");
-    out("IRC splitter=1\n");
+    outU32(@intCast(u32, if (g_visual_count < 0) 0 else g_visual_count));
+    out("\nIRC tabs=2 active=");
+    outU32(activeTab());
+    out("\n");
+    out("IRC splitter=1 nick_w=");
+    if (findWidget(W_NICKS)) |ni| {
+        outU32(@intCast(u32, if (g_ui.widgets[ni].w < 0) 0 else g_ui.widgets[ni].w));
+    } else {
+        out("0");
+    }
+    out("\n");
+    out("IRC scroll top=");
+    if (findWidget(W_MSG)) |mi| {
+        const st = &g_ui.states[mi];
+        const top = if (st.top_index < 0) 0 else st.top_index;
+        const max = scrollMaxApp(g_visual_count, g_ui.widgets[mi].h);
+        outU32(@intCast(u32, top));
+        out(" max=");
+        outU32(@intCast(u32, max));
+        out(" follow=");
+        if (g_scroll_follow) out("1") else out("0");
+        out(" at_bottom=");
+        if (top >= max) out("1") else out("0");
+    } else {
+        out("0 max=0 follow=1 at_bottom=1");
+    }
+    out(" wrap=");
+    outU32(@intCast(u32, if (g_wrap_cols < 0) 0 else g_wrap_cols));
+    out(" focus=");
+    outU32(@intCast(u32, g_ui.focus));
+    out(" unmapped=");
+    outU32(g_fold.unmapped);
+    out("\n");
+    out("IRC send_fail=");
+    outU32(g_client.send_fail);
+    out(" send_ok=");
+    if (g_client.send_fail == 0) out("1") else out("0");
+    out(" notice=");
+    out(g_notice_buf[0..g_notice_len]);
+    out("\n");
+    {
+        var ibuf: [irc.INPUT_MAX]u8 = undefined;
+        out("IRC input=");
+        out(extractInput(ibuf[0..]));
+        out("\n");
+    }
+    if (g_test_mode) {
+        if (g_test_clip_len > 0) {
+            out("IRC clipboard=");
+            out(g_test_clip[0..g_test_clip_len]);
+            out("\n");
+        }
+    } else if (ui_gfx.clipboardGet(&g_adapter, &g_arena)) |clip| {
+        out("IRC clipboard=");
+        out(clip);
+        out("\n");
+    }
+
     if (g_last_completion_len > 0) {
         out("IRC completion=");
         out(g_last_completion[0..g_last_completion_len]);
@@ -1273,9 +1662,9 @@ fn dumpScreen() void {
 // ---------------------------------------------------------------------------
 
 fn buildWidgets() void {
-    var widgets: [7]std_ui.Widget = undefined;
+    var widgets: [9]std_ui.Widget = undefined;
     var i: usize = 0;
-    while (i < 7) : (i += 1) {
+    while (i < 9) : (i += 1) {
         widgets[i] = std_ui.Widget{
             .id = 0,
             .parent = 0,
@@ -1411,6 +1800,44 @@ fn buildWidgets() void {
         .app = @ptrCast(*void, &g_client),
     };
     widgets[6] = std_ui.Widget{
+        .id = W_SCROLL,
+        .parent = 0,
+        .kind = .scrollbar,
+        .dock = .right,
+        .want_w = 1,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 0,
+        .text = "",
+        .edit_buf = g_input_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_msg_items,
+        .on_event = onScroll,
+        .app = @ptrCast(*void, &g_client),
+    };
+    widgets[7] = std_ui.Widget{
+        .id = W_HINT,
+        .parent = 0,
+        .kind = .label,
+        .dock = .bottom,
+        .want_w = 0,
+        .want_h = 1,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 0,
+        .text = HINT_TEXT,
+        .edit_buf = g_input_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_msg_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_client),
+    };
+    widgets[8] = std_ui.Widget{
         .id = W_MSG,
         .parent = 0,
         .kind = .list,
@@ -1426,10 +1853,17 @@ fn buildWidgets() void {
         .edit_buf = g_input_buf[0..0],
         .edit_cap = 0,
         .items = &g_msg_items,
-        .on_event = noEvent,
+        .on_event = onMsg,
         .app = @ptrCast(*void, &g_client),
     };
-    std_ui.uiInit(&g_ui, ui_gfx.backend(&g_adapter), &g_arena, widgets[0..]);
+    var backend = ui_gfx.backend(&g_adapter);
+    if (g_test_mode) {
+        g_test_backend = backend;
+        g_test_backend.clip_set = testClipSet;
+        g_test_backend.clip_get = testClipGet;
+        backend = g_test_backend;
+    }
+    std_ui.uiInit(&g_ui, backend, &g_arena, widgets[0..]);
     g_ui.focus = W_INPUT;
     var k: usize = 0;
     while (k < g_ui.widget_count) : (k += 1) {
@@ -1459,6 +1893,7 @@ fn handleRawEvent(raw: *const gfx.Event, now_ms: u32) void {
         ev.rows = geom.rows;
     }
     g_now_ms = now_ms;
+    normalizeEventCode(&ev);
     if (!globalShortcut(&ev)) _ = std_ui.uiHandle(&g_ui, &ev);
     if (raw.kind == .resize) gridChanged(before_cols, before_rows);
 }
@@ -1521,6 +1956,32 @@ fn runSession() bool {
     return true;
 }
 
+fn waitBackoff(total_ms: u32) bool {
+    var remaining = total_ms;
+    g_reconnect_remaining = remaining;
+    setStatus();
+    layoutAndDraw(time.ticksMs());
+    while (remaining > 0) {
+        var raw: gfx.Event = undefined;
+        while (gfx.gfxPollEvent(g_gfx, &raw)) {
+            if (raw.kind == .close) {
+                g_reconnect_remaining = 0;
+                closeConnection();
+                return false;
+            }
+            handleRawEvent(&raw, time.ticksMs());
+        }
+        const step: u32 = if (remaining > 100) 100 else remaining;
+        time.sleepMs(step);
+        remaining -= step;
+        g_reconnect_remaining = remaining;
+        setStatus();
+        layoutAndDraw(time.ticksMs());
+    }
+    g_reconnect_remaining = 0;
+    return true;
+}
+
 fn runLive() void {
     ensureTime();
     var attempt: u32 = 0;
@@ -1535,9 +1996,7 @@ fn runLive() void {
         g_client.disconnected = true;
         g_client.reconnect_attempt = attempt;
         g_client.reconnect_delay = irc.backoffMs(attempt);
-        setStatus();
-        layoutAndDraw(time.ticksMs());
-        time.sleepMs(irc.backoffMs(attempt));
+        if (!waitBackoff(irc.backoffMs(attempt))) return;
     }
 }
 

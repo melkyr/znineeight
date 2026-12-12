@@ -32,6 +32,15 @@ its rollback siblings. The app installs crash redaction before loading the
 credential and never prints the SASL payload. The credential file itself is
 plaintext at rest; there is no OS keystore.
 
+## Input and display
+
+The input field keeps the block caret in view and supports Win9x `CF_TEXT`
+clipboard copy/cut/paste (`Ctrl+A/C/X/V`). The shared UI folds UTF-8 display
+cells to the 8-bit cell grid and wraps long messages into virtual rows; the
+scrollback pane keeps the user's position until they return to the bottom.
+`Tab` completes a nick only without modifiers; `Shift+Tab` moves focus, and
+`PageUp`/`PageDown`/`End` scroll the message pane.
+
 ## Status
 
 No real Win98 hardware, OWC/MSVC, or live IRC-server run is claimed here. Those

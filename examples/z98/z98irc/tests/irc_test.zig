@@ -159,6 +159,35 @@ fn appendOverlongSection() void {
     append(":alice!u@h PRIVMSG #z98 :after-overlong\n");
 }
 
+fn appendLongline() void {
+    append("== longline\n");
+    append(":server CAP * LS :multi-prefix sasl\n");
+    append(":server 001 z98nick :Welcome to TestNet\n");
+    append(":alice!u@h PRIVMSG #z98 :");
+    var n: usize = 0;
+    while (n < 200) : (n += 1) appendByte('A');
+    append("TAILMARK\n");
+    append(":alice!u@h PRIVMSG #z98 :caf");
+    appendByte(0xC3);
+    appendByte(0xA9);
+    append(" ");
+    appendByte(0xE2);
+    appendByte(0x98);
+    appendByte(0x83);
+    append(" e");
+    appendByte(0xCC);
+    appendByte(0x81);
+    append("\n");
+    append(":alice!u@h PRIVMSG #z98 :after-long\n");
+}
+
+fn appendSendFail() void {
+    append("== send_fail\n");
+    append(":server CAP * LS :multi-prefix sasl\n");
+    append(":server 001 z98nick :Welcome to TestNet\n");
+    append(":alice!u@h PRIVMSG #z98 :sendfail-seed\n");
+}
+
 fn writeFile(outdir: []const u8, name: []const u8) !void {
     var path: [512]u8 = undefined;
     var n: usize = 0;
@@ -240,6 +269,8 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     appendSaslFail();
     appendReconnect();
     appendOverlongSection();
+    appendLongline();
+    appendSendFail();
 
     writeFile(outdir, "server.bin") catch {
         std.os.exit(1);
