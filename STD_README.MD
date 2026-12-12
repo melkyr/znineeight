@@ -61,21 +61,24 @@ const std_crypto = @import("std_crypto.zig"); // equivalent, explicit
 
 ## Shipped seed
 
-The committed seed is **v176** (`release/seed/zig1-seed.tgz`, archive md5
-`590c9daade648707b07cc71e3da34d08`), with **112** std files (`std.zig` +
+The committed seed is **v177** (`release/seed/zig1-seed.tgz`, archive md5
+`e27b9e09b25b351d4692dbf3040edfa5`), with **112** std files (`std.zig` +
 111 `std_*.zig`; by-path **94** = 82 public/core + 11 private `*_pal`
 companions + 1 internal `std_rootca_data` data module) and `lib/manifest.md5`
-md5 `9d47406c51ba35b894811997eb72af37`. The Win9x companion zip is
-`release/seed/zig1_seed_w9.zip` (md5 `6fc54cbb05a808fdbbb8298a5b91d998`).
-v176 is the P5-M4D Part A re-freeze after Task 14A: the six Part A by-path
+md5 `fde259c930ee46e8431bd7f9558afa9e`. The Win9x companion zip is
+`release/seed/zig1_seed_w9.zip` (md5 `5f058ef8ddaa27d90faa95e027e20a30`).
+v177 is the P5 post-M4D OWC/UI repair freeze: the six P5-M4D Part A by-path
 modules `std_ui`, `std_gemini`, `std_irc`, `std_ipp`, `std_ps`, and `std_pwg`
-ship with no new `std.zig` re-exports and no post-freeze stdlib edits, and the
-D38 fixed-point workaround uses the unique top-level constant prefixes
-`UI_MAX_CELLS`, `GFX_MAX_CELLS`, and `QR_MAX_CELLS` (import order is not the
-workaround); the gate is
-**444 dirs / 0 failures**, crosscheck **10/10**, and emit **9/9**. The
-compiler is unchanged, so the fixed point is still
-`1a42993a219f5f402bd906503ba814d5`. Hardware performance and
+remain with no new `std.zig` re-exports. The compiler fixed point moves to
+`0e78817e…` via universal emitted-C89 literal chunking (Tasks 2F/2BF);
+`std_pq_test` startup decoding is hardened (Task 3), `<shellapi.h>` precedes
+every hand `Shell_NotifyIconA` declaration (Task 1F), and the shared UI
+substrate lands (Tasks 5-9). The D38 unique top-level constant prefixes
+`UI_MAX_CELLS`, `GFX_MAX_CELLS`, and `QR_MAX_CELLS` are retained (import order
+is not the workaround); the fixture pin is **446 dirs**, the gate is
+**446 dirs / 0 failures**, crosscheck **10/10**, and emit **9/9**. The
+fixed point is
+`0e78817e97d520355ea13406a38c5637`. Hardware performance and
 Win98/OWC/MSVC/live services remain operator-only PENDING (no hardware
 claim). v174 (now superseded) was the P5-M4C Task 15 regression-edge hardening
 (v173 was the Task 9C redirect-hardening fix;
@@ -387,8 +390,8 @@ entry for each public function. Read the one for the job at hand:
   plaintext local state, TOFU replaces chain trust only while
   CertificateVerify/key possession is still verified, and a mismatch is a hard
   block. IRC SASL credentials are plaintext at rest through the shared
-  credential slot with redacted crash text. Seed **v176** carries these
-  modules at 444 stdlib fixture dirs; live services and hardware remain
+  credential slot with redacted crash text. Seed **v177** carries these
+  modules at 446 stdlib fixture dirs; live services and hardware remain
   operator-only **PENDING**.
 - [cipher.md](sf/docs/std_lib/cipher.md) — `std_cipher`: ChaCha20, Poly1305,
   ChaCha20-Poly1305 AEAD, AES-128, and AES-128-GCM (const T-tables, GHASH).

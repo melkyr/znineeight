@@ -2082,3 +2082,70 @@ dirs).
 Live Gemini capsules, live IRC servers, live CUPS devices, OWC/MSVC compile,
 and real Win98 hardware remain operator-only **PENDING**; no live-service or
 hardware PASS is claimed.
+
+### 9.27 P5 post-M4D OWC/UI repair — Part A gate and seed v177 (2026-12-12)
+
+Task 10 closes Part A of the post-M4D OWC/UI repair plan: it rebuilds the
+compiler from the current `sf/src`, runs the full stdlib/crosscheck/emit/
+binding/safe and generated-C OWC gates, and freezes seed **v177**. No Task 11
+app work was performed.
+
+- **Compiler fixed point moved** `1a42993a219f5f402bd906503ba814d5` →
+  `0e78817e97d520355ea13406a38c5637`. The move comes from Task 2F/2BF
+  universal emitted-C89 literal chunking (`c89_emit.zig`): every source-derived
+  string literal token, including `emitNameBlob` and the aggregate-printer name
+  sites, is written as adjacent C89 literal tokens of at most 4096 emitted
+  bytes. Task 3 (`std_pq_test` startup hardening), Task 1F (`<shellapi.h>`
+  order), Task 4 (generated-C OWC gate), and the Tasks 5-9 shared UI substrate
+  change stdlib/app sources, not the compiler.
+- **Counts unchanged:** 112 std files / 111 `std_*.zig` / 17 re-exports /
+  by-path 94 = 82 public/core + 11 PAL + 1 data. The stdlib fixture pin is now
+  **446** dirs (Task 2F adds `stdlib_owc_literal_xmod`; Task 2BF adds
+  `stdlib_owc_nameblob_xmod`).
+- **No `std.zig` re-export change.** The six P5-M4D Part A by-path modules
+  `std_ui`, `std_gemini`, `std_irc`, `std_ipp`, `std_ps`, `std_pwg` and the D38
+  unique top-level constant prefixes `UI_MAX_CELLS`, `GFX_MAX_CELLS`,
+  `QR_MAX_CELLS` are retained.
+
+Gate evidence (seed-built work compiler, independently reproduced
+`hop1 == hop2 == 0e78817e97d520355ea13406a38c5637`):
+
+- Binding gate: `BINDING GATE OK (112 std files; 94 by-path = 82 public/core +
+  11 PAL + 1 data)`.
+- Full stdlib gate: `run_fixtures.sh` = **446 PASS / 0 FAIL over 446 dirs**;
+  crosscheck **10/10** modules; `STDLIB GATE OK`.
+- Emit gate: `check_emit_support.sh` = **9/9** support files byte-identical.
+- Default `-fsafe` gates: `run_crypto_safe.sh` **1/1**, `run_ecc_safe.sh`
+  **2/2**, `run_gpa_safe.sh` **9/9**, `run_phase33_safe.sh` **1/1**.
+- Generated-C OWC gate: `check_owc_generated_c.sh` = **17 apps**, 1452 files
+  at the 65535 OWC truncation limit, 10 shell headers with `<shellapi.h>`
+  before the hand `Shell_NotifyIconA` declaration; the same 1452 files also
+  pass the stricter 4096 emitter bound. All 17 app dumps compile with the
+  local MinGW C89 flags (708 translation units, 17/17 apps); OWC `wcc386`
+  itself remains operator-only.
+
+Seed freeze:
+
+- Built from the current `sf/src` tree at packaging base HEAD `da2fdf65`; the
+  archived `lib/` is `cmp`-identical to all 112 `sf/src/std*.zig` files
+  (`lib_checked=112 lib_diff=0`).
+- `gen/` is 48 `.c` + 49 `.h` (13,157,639 bytes); the Win9x companion `win/`
+  carries 52 `.c` + 51 `.h`.
+- A rebuild from the committed archive is two-hop
+  **hop1 == hop2 == `0e78817e97d520355ea13406a38c5637`**; a gcc-only rebuild
+  of the archived C also reproduces that fixed point.
+
+| field | value |
+|---|---|
+| seed | `release/seed/zig1-seed.tgz` (v177) |
+| packaging base HEAD | `da2fdf65` |
+| archive md5 | `e27b9e09b25b351d4692dbf3040edfa5` |
+| Win9x zip | `release/seed/zig1_seed_w9.zip` (md5 `5f058ef8ddaa27d90faa95e027e20a30`) |
+| archive binary md5 | `0e78817e97d520355ea13406a38c5637` (= fixed point) |
+| fixed point | `0e78817e97d520355ea13406a38c5637` (moved from `1a42993a…`) |
+| `lib/manifest.md5` | `fde259c930ee46e8431bd7f9558afa9e` (112 std files) |
+| std counts | 112 files / 111 `std_*.zig` / by-path 94 (82+11+1) |
+| stdlib fixture pin | 446 dirs |
+
+Hardware performance and real Win98/OWC/MSVC/live-service acceptance remain
+operator-only **PENDING**; no hardware or live-service claim is made here.

@@ -30,23 +30,23 @@ zig0 is retired and the old zig0 cycle (`sf/scripts/build_release.sh`,
 the build path or gate on it. Rebuild from the committed seed with the recipe
 in the next section; that is the only supported path.
 
-### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-11 — seed v176]
+### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-12 — seed v177]
 
 **Seed location + contents:** the committed rotating seeds are
 `release/seed/zig1-seed.tgz` (Linux/gcc canonical fixed point) and
 `release/seed/zig1_seed_w9.zip` (Win9x companion) — both git-tracked;
 provenance + rotation history in `release/seed/CHANGELOG.md`, full recipes +
-current md5s in the archive's `zig1-seed/SEED_README.txt` and the v176 CHANGELOG entry.
+current md5s in the archive's `zig1-seed/SEED_README.txt` and the v177 CHANGELOG entry.
 
-**Current seed: v176** (rotated 2026-12-11 for the P5-M4D Part A
-re-freeze after Task 14A; packaging base HEAD `02f58a3c`). Archived binary md5
-(= fixed point) `1a42993a219f5f402bd906503ba814d5`; archive md5
-`590c9daade648707b07cc71e3da34d08`; Win9x zip md5
-`6fc54cbb05a808fdbbb8298a5b91d998`; `gen/` 48 `.c` + 49 `.h` (13,146,829
+**Current seed: v177** (rotated 2026-12-12 for the P5 post-M4D OWC/UI repair
+freeze; packaging base HEAD `da2fdf65`). Archived binary md5
+(= fixed point) `0e78817e97d520355ea13406a38c5637`; archive md5
+`e27b9e09b25b351d4692dbf3040edfa5`; Win9x zip md5
+`5f058ef8ddaa27d90faa95e027e20a30`; `gen/` 48 `.c` + 49 `.h` (13,157,639
 bytes); `lib/` **112** std `.zig` (`std.zig` + 111 `std_*.zig`; by-path **94** =
 82 public/core + 11 `*_pal` companions + 1 internal `std_rootca_data` data
 module) plus `lib/manifest.md5` (per-file std attribution pin, manifest md5
-`9d47406c51ba35b894811997eb72af37`; includes `std_http1.zig`,
+`fde259c930ee46e8431bd7f9558afa9e`; includes `std_http1.zig`,
 `std_multipart.zig`, `std_path83.zig`, `std_shell.zig`, `std_resident.zig`,
 `std_wsa_async.zig`, `std_gdi_capture.zig`, the `std_win32_shell.zig`,
 `std_win32_base.zig`, `std_win32_gdi.zig` internal owners, the nine M3
@@ -57,16 +57,19 @@ module) plus `lib/manifest.md5` (per-file std attribution pin, manifest md5
 `std_jsonw.zig`, `std_upload.zig`, `std_shell_clip.zig` modules, and the six
 new M4D `std_ui.zig`, `std_gemini.zig`, `std_irc.zig`, `std_ipp.zig`,
 `std_ps.zig`, `std_pwg.zig` modules).
-A rebuild from the committed v176 archive is two-hop
-**hop1 == hop2 == `1a42993a…`**. The compiler source is **`-fsafe`-clean**.
-v176 is the P5-M4D Part A re-freeze after Task 14A: the six Part A by-path
-modules `std_ui`, `std_gemini`, `std_irc`, `std_ipp`, `std_ps`, `std_pwg`, no
-new `std.zig` re-exports, and no post-freeze stdlib edits; the D38
-fixed-point workaround uses the unique top-level prefixes `UI_MAX_CELLS`,
-`GFX_MAX_CELLS`, `QR_MAX_CELLS` (import order is not the workaround); the gate is 444
-dirs / 0 failures, crosscheck 10/10, emit 9/9. The compiler fixed point stays
-`1a42993a…`; hardware/Win98/OWC/MSVC/live services remain operator-only
-PENDING (no hardware claim). v174 (now superseded) was the P5-M4C Task 15
+A rebuild from the committed v177 archive is two-hop
+**hop1 == hop2 == `0e78817e…`**. The compiler source is **`-fsafe`-clean**.
+v177 is the P5 post-M4D OWC/UI repair freeze: universal emitted-C89 literal
+chunking moved the fixed point to `0e78817e…` (Tasks 2F/2BF), `std_pq_test`
+startup decoding is hardened (Task 3), `<shellapi.h>` precedes every hand
+`Shell_NotifyIconA` declaration (Task 1F), and the shared UI substrate lands
+(Tasks 5-9). The six Part A by-path modules `std_ui`, `std_gemini`, `std_irc`,
+`std_ipp`, `std_ps`, `std_pwg` remain, with no new `std.zig` re-exports; the D38
+unique top-level prefixes `UI_MAX_CELLS`, `GFX_MAX_CELLS`, `QR_MAX_CELLS` are
+retained; the fixture pin is 446 dirs, the gate is 446
+dirs / 0 failures, crosscheck 10/10, emit 9/9. Hardware/Win98/OWC/MSVC/live
+services remain operator-only PENDING (no hardware claim). v174 (now
+superseded) was the P5-M4C Task 15
 regression-edge hardening (v173 was the Task 9C
 redirect-hardening fix; v172 was the redirect/replay hardening; v171 was the
 P5-M4C publish-apps stdlib freeze; the P5-M4B PQ/TLS surface is unchanged):
@@ -230,7 +233,7 @@ module set — 48 `.c` + 49 `.h`, including `zig_special_types.h`; the emitted
 runtime/support sources are NOT in `gen/`), top-level `c_exit.c`, `runtime/`
 (the emitted 6: `zig_compat.h`, `zig_runtime.h`, `zig_special_types.h`,
 `zig_runtime.c`, `zig_pal.c`, `zig_nocrt.c` — NO `net_prelude.h`), `lib/` (the
-tracked seed archive **v176 carries the full 112 std `.zig`** = `std.zig` plus
+tracked seed archive **v177 carries the full 112 std `.zig`** = `std.zig` plus
 111 `std_*.zig`; `scripts/seed/build_from_seed.sh` and `archive_seed.sh` install
 the current `sf/src` set into the produced compiler's `lib/` and the archive;
 `archive_seed.sh` packages every current `sf/src/std*.zig` dynamically in
@@ -608,7 +611,7 @@ This is the command that reproduces the 8-pin table below (the retired
 - `mud_server` server stdout: `66c8f0abb926cca7baf9a0d1692ab318` / client bytes: `93147d0f0bbd983a9d844fea8b7a6fa7` (canonical session via `demo/session.sh`, rc 0)
 - `scripts/closeout/verify_upgraded.sh` runs the whole battery and prints `CLOSEOUT OK` (A1-A5, B1-B7) on success.
 
-**8-pin table (current; seed v176 retains the v161 rotation pins, P5-M2 F1).** The v161 rotation moves
+**8-pin table (current; seed v177 retains the v161 rotation pins, P5-M2 F1).** The v161 rotation moves
 all eight pins by the `Z98_CDECL` token added to default-cdecl definitions and
 forward declarations plus the two frozen postfix stdlib injection spellings in
 the seed `lib/`. They first moved at v154 when F6/D22 added the explicit
