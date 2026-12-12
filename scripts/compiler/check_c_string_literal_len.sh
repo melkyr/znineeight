@@ -3,9 +3,11 @@ set -uo pipefail
 # scripts/compiler/check_c_string_literal_len.sh [--limit N] <path>...
 #
 # OWC generated-C literal gate: fail if any emitted C string literal exceeds
-# LIMIT decoded bytes (default 65535). OpenWatcom silently truncates a single
-# literal longer than 65535 bytes to `len - 65535` stored bytes, so the emitter
-# must chunk large literals into adjacent C89 pieces (sf/src/c89_emit.zig).
+# LIMIT decoded bytes (default 4096, the emitter's chunk size). OpenWatcom
+# silently truncates a single literal longer than 65535 bytes to `len - 65535`
+# stored bytes, and other backends count tokens; the emitter must chunk every
+# emitted literal into adjacent C89 pieces of at most kCStringChunkBytes
+# (sf/src/c89_emit.zig). `--limit N` overrides the token bound.
 #
 # <path> may be a file or a directory; directories are scanned recursively for
 # *.c and *.h. This is a text gate: it needs no compiler and assumes nothing
@@ -15,7 +17,7 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 
-LIMIT=65535
+LIMIT=4096
 if [ "${1:-}" = "--limit" ]; then
     [ "$#" -ge 2 ] || { echo "error: --limit requires a number" >&2; exit 2; }
     LIMIT="$2"

@@ -6691,7 +6691,8 @@ fn emitNameBlob(emitter: *C89Emitter, name: []const u8, kind: TypeKind, count: u
     var reg = emitter.registry;
     var t0: []const u8 = "static const unsigned char "; bufferedWriterWrite(&emitter.writer, t0);
     bufferedWriterWrite(&emitter.writer, name);
-    var t1: []const u8 = "[] = \""; bufferedWriterWrite(&emitter.writer, t1);
+    var t1: []const u8 = "[] = "; bufferedWriterWrite(&emitter.writer, t1);
+    var lit = cStrLiteralOpen(&emitter.writer, kStrEscBlob);
     var mi: usize = @intCast(usize, 0);
     while (mi < count) : (mi += 1) {
         var nid: u32 = @intCast(u32, 0);
@@ -6701,9 +6702,10 @@ fn emitNameBlob(emitter: *C89Emitter, name: []const u8, kind: TypeKind, count: u
             nid = reg.xn_items[start + mi];
         }
         var mname = interner_mod.stringInternerGet(emitter.interner, nid);
-        emitCStringBytes(&emitter.writer, mname, kStrEscBlob);
+        cStrLiteralWriteString(&lit, mname);
     }
-    var t2: []const u8 = "\";\n"; bufferedWriterWrite(&emitter.writer, t2);
+    cStrLiteralClose(&lit);
+    var t2: []const u8 = ";\n"; bufferedWriterWrite(&emitter.writer, t2);
 }
 
 // Static byte offset / length arrays for the name blob (same iteration order).
@@ -7267,13 +7269,17 @@ fn emitAggPrinterDef(emitter: *C89Emitter, tid: u32) void {
                 if (fe.type_id == type_mod.TYPE_VOID) continue;
                 var fname = interner_mod.stringInternerGet(emitter.interner, fe.name_id);
                 bufferedWriterWriteIndent(&emitter.writer, @intCast(u32, 1));
+                var s_pre: []const u8 = "std_print("; bufferedWriterWrite(&emitter.writer, s_pre);
+                var s_lit = cStrLiteralOpen(&emitter.writer, kStrEscBlob);
                 if (first != @intCast(u8, 0)) {
-                    var fs: []const u8 = "std_print(\" ."; bufferedWriterWrite(&emitter.writer, fs);
+                    var fs: []const u8 = " ."; cStrLiteralWriteFixed(&s_lit, fs);
                 } else {
-                    var fs2: []const u8 = "std_print(\", ."; bufferedWriterWrite(&emitter.writer, fs2);
+                    var fs2: []const u8 = ", ."; cStrLiteralWriteFixed(&s_lit, fs2);
                 }
-                bufferedWriterWrite(&emitter.writer, fname);
-                var feq: []const u8 = " = \");\n"; bufferedWriterWrite(&emitter.writer, feq);
+                cStrLiteralWriteString(&s_lit, fname);
+                var feq: []const u8 = " = "; cStrLiteralWriteFixed(&s_lit, feq);
+                cStrLiteralClose(&s_lit);
+                var s_post: []const u8 = ");\n"; bufferedWriterWrite(&emitter.writer, s_post);
                 if (have_pk != @intCast(u8, 0)) {
                     var fscratch = nm_mod.nameManglerMintIndexName(emitter.mangler, "zT_pkf", @intCast(u32, fidx));
                     if (fidx < pk_fields.len) {
@@ -7332,9 +7338,13 @@ fn emitAggPrinterDef(emitter: *C89Emitter, tid: u32) void {
                         aggIndentStmt(emitter, "std_print(\", \");\n");
                     }
                     bufferedWriterWriteIndent(&emitter.writer, @intCast(u32, 1));
-                    var fs: []const u8 = "std_print(\"."; bufferedWriterWrite(&emitter.writer, fs);
-                    bufferedWriterWrite(&emitter.writer, fname);
-                    var feq: []const u8 = " = \");\n"; bufferedWriterWrite(&emitter.writer, feq);
+                    var pu_pre: []const u8 = "std_print("; bufferedWriterWrite(&emitter.writer, pu_pre);
+                    var pu_lit = cStrLiteralOpen(&emitter.writer, kStrEscBlob);
+                    var fs: []const u8 = "."; cStrLiteralWriteFixed(&pu_lit, fs);
+                    cStrLiteralWriteString(&pu_lit, fname);
+                    var feq: []const u8 = " = "; cStrLiteralWriteFixed(&pu_lit, feq);
+                    cStrLiteralClose(&pu_lit);
+                    var pu_post: []const u8 = ");\n"; bufferedWriterWrite(&emitter.writer, pu_post);
                     var fscratch = nm_mod.nameManglerMintIndexName(emitter.mangler, "zT_pkf", @intCast(u32, fidx));
                     if (have_pk != @intCast(u8, 0) and fidx < pk_fields.len) {
                         var pkf = pk_fields[fidx];
@@ -7369,9 +7379,12 @@ fn emitAggPrinterDef(emitter: *C89Emitter, tid: u32) void {
                 bufferedWriterWrite(&emitter.writer, cb[cbs..@intCast(usize, 15)]);
                 var cc: []const u8 = ":\n"; bufferedWriterWrite(&emitter.writer, cc);
                 bufferedWriterWriteIndent(&emitter.writer, @intCast(u32, 1));
-                var ns: []const u8 = "std_print(\""; bufferedWriterWrite(&emitter.writer, ns);
-                bufferedWriterWrite(&emitter.writer, fname);
-                var neq: []const u8 = " = \");\n"; bufferedWriterWrite(&emitter.writer, neq);
+                var tu_pre: []const u8 = "std_print("; bufferedWriterWrite(&emitter.writer, tu_pre);
+                var tu_lit = cStrLiteralOpen(&emitter.writer, kStrEscBlob);
+                cStrLiteralWriteString(&tu_lit, fname);
+                var neq: []const u8 = " = "; cStrLiteralWriteFixed(&tu_lit, neq);
+                cStrLiteralClose(&tu_lit);
+                var tu_post: []const u8 = ");\n"; bufferedWriterWrite(&emitter.writer, tu_post);
                 var abuf: [kAggAccessCap]u8 = undefined;
                 var ap = aggAccessAppend(&abuf, @intCast(usize, 0), "v.payload.");
                 ap = aggAccessAppend(&abuf, ap, nm_mod.nameManglerMintMember(emitter.mangler, fe.name_id, tid));
@@ -7587,9 +7600,10 @@ fn emitNeededTupleAt(emitter: *C89Emitter, tid: u32, seen: *U32ToU32Map) void {
 // mode. `kStrEscFull`: full C literal (`\n \t \r \\ \"`, raw >=32, `.` below);
 // `kStrEscConst`: `.string_const` (`\n \t \r`, `\\`/`\"`, every other byte raw,
 // including controls); `kStrEscBlob`: `emitNameBlob` (`\\`/`\"`, printable
-// 32..126 raw, `.` otherwise). `emitCStringBytes` writes only the escaped
-// bytes; `emitCStringLiteralEx` wraps them in adjacent C89 literals, each at
-// most kCStringChunkBytes emitted bytes.
+// 32..126 raw, `.` otherwise). `CStrLiteralWriter` streams fixed fragments and
+// escaped source strings through one shared chunk boundary; `emitCStringLiteralEx`,
+// `emitNameBlob`, and the aggregate-printer name sites wrap them in adjacent
+// C89 literals, each at most kCStringChunkBytes emitted bytes.
 const kStrEscFull: u8 = @intCast(u8, 0);
 const kStrEscConst: u8 = @intCast(u8, 1);
 const kStrEscBlob: u8 = @intCast(u8, 2);
@@ -7624,31 +7638,55 @@ fn emitCStringByteLen(c: u8, mode: u8) usize {
     return @intCast(usize, 1);
 }
 
-fn emitCStringBytes(writer: *BufferedWriter, str: []const u8, mode: u8) void {
-    var i: usize = @intCast(usize, 0);
-    while (i < str.len) : (i += @intCast(usize, 1)) {
-        emitCStringByte(writer, str[i], mode);
+const CStrLiteralWriter = struct {
+    writer: *BufferedWriter,
+    mode: u8,
+    chunk_len: usize,
+};
+
+fn cStrLiteralOpen(writer: *BufferedWriter, mode: u8) CStrLiteralWriter {
+    var q: []const u8 = "\"";
+    bufferedWriterWrite(writer, q);
+    return CStrLiteralWriter{ .writer = writer, .mode = mode, .chunk_len = @intCast(usize, 0) };
+}
+
+fn cStrLiteralSplit(lit: *CStrLiteralWriter, next_len: usize) void {
+    if (lit.chunk_len > @intCast(usize, 0) and lit.chunk_len + next_len > kCStringChunkBytes) {
+        var sep: []const u8 = "\" \"";
+        bufferedWriterWrite(lit.writer, sep);
+        lit.chunk_len = @intCast(usize, 0);
     }
 }
 
-fn emitCStringLiteralEx(writer: *BufferedWriter, str: []const u8, mode: u8) void {
-    var s: []const u8 = "\"";
-    bufferedWriterWrite(writer, s);
-    var chunk_len: usize = @intCast(usize, 0);
+fn cStrLiteralWriteFixed(lit: *CStrLiteralWriter, frag: []const u8) void {
+    var i: usize = @intCast(usize, 0);
+    while (i < frag.len) : (i += @intCast(usize, 1)) {
+        cStrLiteralSplit(lit, @intCast(usize, 1));
+        bufferedWriterWriteByte(lit.writer, frag[i]);
+        lit.chunk_len += @intCast(usize, 1);
+    }
+}
+
+fn cStrLiteralWriteString(lit: *CStrLiteralWriter, str: []const u8) void {
     var i: usize = @intCast(usize, 0);
     while (i < str.len) : (i += @intCast(usize, 1)) {
         var c = str[i];
-        var clen = emitCStringByteLen(c, mode);
-        if (chunk_len > @intCast(usize, 0) and chunk_len + clen > kCStringChunkBytes) {
-            var sep: []const u8 = "\" \"";
-            bufferedWriterWrite(writer, sep);
-            chunk_len = @intCast(usize, 0);
-        }
-        emitCStringByte(writer, c, mode);
-        chunk_len += clen;
+        var clen = emitCStringByteLen(c, lit.mode);
+        cStrLiteralSplit(lit, clen);
+        emitCStringByte(lit.writer, c, lit.mode);
+        lit.chunk_len += clen;
     }
-    var se: []const u8 = "\"";
-    bufferedWriterWrite(writer, se);
+}
+
+fn cStrLiteralClose(lit: *CStrLiteralWriter) void {
+    var q: []const u8 = "\"";
+    bufferedWriterWrite(lit.writer, q);
+}
+
+fn emitCStringLiteralEx(writer: *BufferedWriter, str: []const u8, mode: u8) void {
+    var lit = cStrLiteralOpen(writer, mode);
+    cStrLiteralWriteString(&lit, str);
+    cStrLiteralClose(&lit);
 }
 
 fn emitCStringLiteral(writer: *BufferedWriter, str: []const u8) void {
