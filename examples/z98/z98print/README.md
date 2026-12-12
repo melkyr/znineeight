@@ -15,6 +15,27 @@ z98print
 The no-argument form opens the full-screen printer/file picker. `ipp://` maps
 to plain HTTP on port 631; `ipps://` maps to TOFU TLS on port 631.
 
+## Picker
+
+- The address field accepts `ipp://` or `ipps://`; Enter (or the List button)
+  queries the server and fills the printer list.
+- Selecting a printer shows its advertised document formats in the options
+  list. `Auto (best)` keeps the negotiation order; choosing a format overrides
+  it for the next job.
+- The file field names the source document. Print runs as a timer-driven state
+  machine: attributes, Validate-Job, Print-Job, then Get-Job-Attributes. The
+  progress row shows a bar and the current phase.
+- Cancel sends a real Cancel-Job once Print-Job has produced a job URI; before
+  submission it aborts the pending stage instead. Cancel no longer closes the
+  picker.
+- IPPS shows a modal for first-contact, expired, and changed pins with the
+  host/port, SHA-256 fingerprint, first-seen, and not-after values. First and
+  expired pins are persisted only when Accept is chosen; rejecting leaves
+  `known_hosts.ini` untouched. A changed pin is a hard block: the request is
+  never sent and a delivered Accept is ignored.
+- The picker uses the shared Tasks 5-9 UI substrate, including the solarized
+  default theme and grid persistence.
+
 ## Behaviour
 
 - CUPS printer discovery (`CUPS-Get-Printers`) and printer attributes
@@ -62,4 +83,7 @@ after IEND are rejected. PNM and JPEG inputs are decoded and renegotiated
 `tests/tier_print.sh` builds the app as a no-CRT Windows PE32, runs the Win9x
 import gate, and replays recorded HTTP/IPP fixtures under Wine/Xvfb. No live
 network, capture, or Win98 hardware is claimed. `--test-events` is test-only
-and uses the global 14-field UiEvent format.
+and uses the global 14-field UiEvent format. The tier covers the CLI command
+replay plus picker cases that type the URL/file through the edit widgets, click
+the printer list and buttons, drive the timer state machine, and exercise the
+first/expired/mismatch TOFU modals.

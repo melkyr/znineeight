@@ -98,7 +98,7 @@ if ! ( cd "$OUT" && "$GEN" "$REGEN" ) >"$OUT/gen.out" 2>&1; then
     cat "$OUT/gen.out"
     finish
 fi
-for f in printers.bin validate.bin print.bin known_hosts.ini events.txt 401.bin image.png truncated.png page.ps; do
+for f in printers.bin validate.bin print.bin known_hosts.ini events.txt 401.bin image.png page.ps; do
     if [ ! -f "$FIX/$f" ]; then
         fail_case "missing committed fixture: $f"
     elif cmp -s "$FIX/$f" "$REGEN/$f"; then
@@ -107,6 +107,15 @@ for f in printers.bin validate.bin print.bin known_hosts.ini events.txt 401.bin 
         fail_case "committed fixture stale: $f"
     fi
 done
+# truncated.png is a scratch derivation of the committed image.png (12 bytes
+# shorter), so the recorder owns it instead of a separate committed fixture.
+if [ ! -s "$REGEN/truncated.png" ]; then
+    fail_case "recorder did not produce truncated.png"
+elif cmp -s "$REGEN/image.png" "$REGEN/truncated.png"; then
+    fail_case "recorder truncated.png is not a truncation"
+else
+    pass_case "recorder produced truncated.png"
+fi
 for want in "FIXTURE ippdecode=ok" "FIXTURE image=ok" "FIXTURE truncated=rejected" "FIXTURE trailing=rejected"; do
     if grep -Fq "$want" "$OUT/gen.out"; then
         pass_case "recorder self-check: $want"
@@ -164,7 +173,7 @@ new_case() {
     rm -rf "$d"
     mkdir -p "$d"
     cp "$FIX"/* "$d"/
-    cp "$REGEN/image.jpg" "$REGEN/image.ppm" "$REGEN/printfail.bin" "$d"/
+    cp "$REGEN/image.jpg" "$REGEN/image.ppm" "$REGEN/printfail.bin" "$REGEN/truncated.png" "$d"/
     echo "$d"
 }
 
@@ -173,6 +182,22 @@ write_ev() {
     file="$2"
     cmd="$3"
     printf 'command 0 0 0 0 0 0 0 0 0 %s 0 100 40\n' "$cmd" >"$d/$file"
+}
+
+# Append one real printable event per byte so the picker is driven through the
+# address/file edit widgets instead of a synthetic command.
+emit_chars() {
+    d="$1"
+    file="$2"
+    text="$3"
+    now="$4"
+    i=0
+    while [ "$i" -lt "${#text}" ]; do
+        c=$(printf '%s' "$text" | cut -c $((i + 1)))
+        code=$(printf '%d' "'$c")
+        printf 'char 0 %s 0 0 0 0 0 0 0 0 %s 100 40\n' "$code" $((now + i * 10)) >>"$d/$file"
+        i=$((i + 1))
+    done
 }
 
 run_app() {
@@ -478,6 +503,196 @@ if [ "$RC" -eq 0 ] \
 else
     fail_case "IPPS distinct-port pins case"
     fail_log tofu_ports
+fi
+
+# ---------------------------------------------------------------------------
+# No-argument picker: URL entry, printer selection, format options, async
+# print/progress, Cancel-Job, and TOFU first/expired/mismatch modals.
+# These cases drive real key/char/mouse/timer events through the picker, not
+# only the command replay used by the CLI cases above.
+# ---------------------------------------------------------------------------
+d=$(new_case picker)
+: >"$d/ev.txt"
+emit_chars "$d" ev.txt "ipp://print.test/" 100
+cat >>"$d/ev.txt" <<'EOF'
+key 1 0 13 0 0 0 0 0 0 0 300 100 40
+focus_in 3 0 0 0 0 0 0 0 0 0 310 100 40
+key 3 0 40 0 0 0 0 0 0 0 320 100 40
+key 3 0 13 0 0 0 0 0 0 0 330 100 40
+key 3 0 38 0 0 0 0 0 0 0 340 100 40
+key 3 0 13 0 0 0 0 0 0 0 350 100 40
+focus_in 4 0 0 0 0 0 0 0 0 0 400 100 40
+key 4 0 40 0 0 0 0 0 0 0 410 100 40
+key 4 0 40 0 0 0 0 0 0 0 420 100 40
+key 4 0 40 0 0 0 0 0 0 0 430 100 40
+key 4 0 40 0 0 0 0 0 0 0 440 100 40
+key 4 0 13 0 0 0 0 0 0 0 450 100 40
+focus_in 5 0 0 0 0 0 0 0 0 0 500 100 40
+EOF
+emit_chars "$d" ev.txt "image.png" 600
+cat >>"$d/ev.txt" <<'EOF'
+mouse_down 0 0 0 0 14 39 1 1 0 0 800 100 40
+mouse_up 0 0 0 0 14 39 1 1 0 0 810 100 40
+timer 0 0 0 0 0 0 0 0 0 0 900 100 40
+timer 0 0 0 0 0 0 0 0 0 0 910 100 40
+timer 0 0 0 0 0 0 0 0 0 0 920 100 40
+timer 0 0 0 0 0 0 0 0 0 0 930 100 40
+timer 0 0 0 0 0 0 0 0 0 0 940 100 40
+EOF
+run_app "$d" picker.log --test-events ev.txt
+if [ "$RC" -eq 0 ] \
+    && has "$d/picker.log" "PRINT ui=list printers=4" \
+    && has "$d/picker.log" "PRINT ui=select printer=psonly" \
+    && has "$d/picker.log" "PRINT ui=select printer=office" \
+    && has "$d/picker.log" "PRINT ui=options count=5" \
+    && has "$d/picker.log" "PRINT ui=option format=image/pwg-raster" \
+    && has "$d/picker.log" "PRINT ui=print status=1 format=image/pwg-raster" \
+    && has "$d/picker.log" "PRINT ui=progress job_state=9 pct=100" \
+    && has "$d/picker.log" "PRINT ui_final phase=done" \
+    && has "$d/picker.log" "progress=100" \
+    && has "$d/picker.log" "theme=solarized" \
+    && has "$d/screen.txt" "progress [####################] 100%" \
+    && has "$d/screen.txt" "office  ipp://print.test/printers/office" \
+    && has "$d/screen.txt" "image/pwg-raster"; then
+    pass_case "picker URL entry, printer selection, format option, async print/progress"
+else
+    fail_case "picker flow case"
+    fail_log picker
+fi
+
+d=$(new_case picker_error)
+: >"$d/ev.txt"
+emit_chars "$d" ev.txt "http://print.test/" 100
+cat >>"$d/ev.txt" <<'EOF'
+key 1 0 13 0 0 0 0 0 0 0 300 100 40
+EOF
+run_app "$d" err.log --test-events ev.txt
+if [ "$RC" -eq 0 ] \
+    && has "$d/err.log" "PRINT ui=error reason=bad-url" \
+    && has "$d/err.log" "PRINT ui_final phase=idle" \
+    && has "$d/screen.txt" "bad URL"; then
+    pass_case "picker rejects non-IPP URL with a visible error"
+else
+    fail_case "picker URL error case"
+    fail_log picker_error
+fi
+
+d=$(new_case picker_cancel)
+: >"$d/ev.txt"
+emit_chars "$d" ev.txt "ipp://print.test/" 100
+cat >>"$d/ev.txt" <<'EOF'
+key 1 0 13 0 0 0 0 0 0 0 300 100 40
+focus_in 5 0 0 0 0 0 0 0 0 0 400 100 40
+EOF
+emit_chars "$d" ev.txt "page.ps" 500
+cat >>"$d/ev.txt" <<'EOF'
+mouse_down 0 0 0 0 14 39 1 1 0 0 700 100 40
+mouse_up 0 0 0 0 14 39 1 1 0 0 710 100 40
+timer 0 0 0 0 0 0 0 0 0 0 800 100 40
+timer 0 0 0 0 0 0 0 0 0 0 810 100 40
+timer 0 0 0 0 0 0 0 0 0 0 820 100 40
+mouse_down 0 0 0 0 25 39 1 1 0 0 900 100 40
+mouse_up 0 0 0 0 25 39 1 1 0 0 910 100 40
+timer 0 0 0 0 0 0 0 0 0 0 1000 100 40
+EOF
+run_app "$d" cancel.log --test-events ev.txt
+if [ "$RC" -eq 0 ] \
+    && has "$d/cancel.log" "PRINT ui=print status=1 format=application/postscript" \
+    && has "$d/cancel.log" "PRINT ui=cancel status=1 job=ipp://print.test/jobs/1" \
+    && has "$d/cancel.log" "PRINT ui_final phase=done" \
+    && has "$d/cancel.log" "progress=100" \
+    && has "$d/screen.txt" "cancelled"; then
+    pass_case "picker Cancel-Job during async progress"
+else
+    fail_case "picker Cancel-Job case"
+    fail_log picker_cancel
+fi
+
+d=$(new_case tofu_ui_first)
+: >"$d/known_hosts.ini"
+: >"$d/ev.txt"
+emit_chars "$d" ev.txt "ipps://print.test:631/printers/office" 100
+cat >>"$d/ev.txt" <<'EOF'
+key 1 0 13 0 0 0 0 0 0 0 500 100 40
+key 1 0 13 0 0 0 0 0 0 0 600 100 40
+EOF
+run_app "$d" first.log --test-events ev.txt
+if [ "$RC" -eq 0 ] \
+    && has "$d/first.log" "PRINT ui=tofu modal=first known=0" \
+    && has "$d/first.log" "PRINT ui=tofu accepted=1 mode=first known=1" \
+    && has "$d/first.log" "PRINT ui=list printers=4" \
+    && has "$d/first.log" "PRINT ui_final phase=idle modal=none known=1" \
+    && has "$d/known_hosts.ini" "host=print.test port=631 sha256=000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"; then
+    pass_case "TOFU first contact modal persists only on Accept"
+else
+    fail_case "TOFU first contact picker case"
+    fail_log tofu_ui_first
+fi
+
+d=$(new_case tofu_ui_reject)
+: >"$d/known_hosts.ini"
+: >"$d/ev.txt"
+emit_chars "$d" ev.txt "ipps://print.test:631/printers/office" 100
+cat >>"$d/ev.txt" <<'EOF'
+key 1 0 13 0 0 0 0 0 0 0 500 100 40
+key 1 0 27 0 0 0 0 0 0 0 600 100 40
+EOF
+run_app "$d" reject.log --test-events ev.txt
+if [ "$RC" -eq 0 ] \
+    && has "$d/reject.log" "PRINT ui=tofu modal=first known=0" \
+    && has "$d/reject.log" "PRINT ui=tofu accepted=0 known=0" \
+    && ! has "$d/reject.log" "PRINT ui=list" \
+    && [ ! -s "$d/known_hosts.ini" ] \
+    && ! has "$d/screen.txt" "sha256="; then
+    pass_case "TOFU reject closes the modal without persisting"
+else
+    fail_case "TOFU reject picker case"
+    fail_log tofu_ui_reject
+fi
+
+d=$(new_case tofu_ui_expired)
+printf 'host=print.test port=631 sha256=000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f first_seen=1700000000 not_after=100\n' >"$d/known_hosts.ini"
+: >"$d/ev.txt"
+emit_chars "$d" ev.txt "ipps://print.test:631/printers/office" 100
+cat >>"$d/ev.txt" <<'EOF'
+key 1 0 13 0 0 0 0 0 0 0 500 100 40
+key 1 0 13 0 0 0 0 0 0 0 600 100 40
+EOF
+run_app "$d" expired.log --test-events ev.txt
+if [ "$RC" -eq 0 ] \
+    && has "$d/expired.log" "PRINT ui=tofu modal=expired known=1" \
+    && has "$d/expired.log" "PRINT ui=tofu accepted=1 mode=expired known=1" \
+    && has "$d/expired.log" "PRINT ui=list printers=4" \
+    && has "$d/known_hosts.ini" "not_after=1900000000"; then
+    pass_case "TOFU expired modal renews the pin only on Accept"
+else
+    fail_case "TOFU expired picker case"
+    fail_log tofu_ui_expired
+fi
+
+d=$(new_case tofu_ui_mismatch)
+printf 'host=print.test port=631 sha256=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa first_seen=1700000000 not_after=1900000000\n' >"$d/known_hosts.ini"
+: >"$d/ev.txt"
+emit_chars "$d" ev.txt "ipps://print.test:631/printers/office" 100
+cat >>"$d/ev.txt" <<'EOF'
+key 1 0 13 0 0 0 0 0 0 0 500 100 40
+command 25 0 0 0 0 0 0 0 0 0 600 100 40
+EOF
+run_app "$d" mismatch.log --test-events ev.txt
+if [ "$RC" -eq 0 ] \
+    && has "$d/mismatch.log" "PRINT tofu=CHANGED known=1" \
+    && has "$d/mismatch.log" "PRINT ui=tofu modal=changed known=1" \
+    && has "$d/mismatch.log" "PRINT ui=tofu accept-blocked" \
+    && has "$d/mismatch.log" "PRINT ui_final phase=idle modal=changed known=1" \
+    && ! has "$d/mismatch.log" "PRINT ui=list" \
+    && has "$d/known_hosts.ini" "sha256=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" \
+    && has "$d/screen.txt" "CHANGED certificate" \
+    && has "$d/screen.txt" "sha256=000102030405060708090a0b0c0d0e0f" \
+    && has "$d/screen.txt" "first_seen=1700000000 not_after=1900000000"; then
+    pass_case "TOFU CHANGED modal hard-blocks even when Accept is delivered"
+else
+    fail_case "TOFU mismatch picker case"
+    fail_log tofu_ui_mismatch
 fi
 
 finish

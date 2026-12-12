@@ -10,4 +10,8 @@ hardware and a live CUPS device remain operator-only PENDING.
 - The app uses `std_net`/`std_tls`; there is no Win32 import in neutral code
   and no resident service.
 - TOFU pins live beside the executable in plaintext `known_hosts.ini`.
+- The picker is a cell-native UI with an address field, printer list, format
+  options, progress row, and action buttons. Print/progress runs on timer ticks;
+  Cancel issues a real Cancel-Job after submission. First/expired pins are
+  modal-gated and a changed pin hard-blocks the request.
 - The recorded tier opens no live socket and makes no Win98 claim.

@@ -42,6 +42,7 @@ const FILE_MAX: usize = 1024;
 const STATUS_MAX: usize = 512;
 const JOB_MAX: usize = 512;
 const NAME_MAX: usize = 128;
+const FMT_MAX: usize = 48;
 // 1,000,000 pixels * 4 RGBA bytes = 4,000,000 bytes, which fits the 4 MiB
 // image arena below. Keeping the decoder cap and arena in lockstep prevents a
 // max-size image from failing halfway through decode.
@@ -53,13 +54,29 @@ const KNOWN_PATH: []const u8 = "known_hosts.ini";
 const SCREEN_PATH: []const u8 = "screen.txt";
 const TIME_STATE_PATH: []const u8 = "time_state.ini";
 
-const W_LIST: u16 = 1;
-const W_FILE: u16 = 2;
-const W_PRINT: u16 = 3;
-const W_CANCEL: u16 = 4;
-const W_STATUS: u16 = 5;
+const W_URL: u16 = 1;
+const W_HINT: u16 = 2;
+const W_LIST: u16 = 3;
+const W_OPTS: u16 = 4;
+const W_FILE: u16 = 5;
+const W_PROGRESS: u16 = 6;
+const W_STATUS: u16 = 7;
+const W_REFRESH: u16 = 8;
+const W_PRINT: u16 = 9;
+const W_CANCEL: u16 = 10;
+const W_ACTIONBAR: u16 = 11;
+const W_MODAL: u16 = 20;
+const W_MODAL_TITLE: u16 = 21;
+const W_MODAL_HOST: u16 = 22;
+const W_MODAL_FP: u16 = 23;
+const W_MODAL_DATES: u16 = 24;
+const W_MODAL_OK: u16 = 25;
+const W_MODAL_NO: u16 = 26;
 
 const TofuState = enum(u8) { none, first, pinned, changed, expired };
+const ModalState = enum(u8) { none, first, expired, changed };
+const PendingAction = enum(u8) { none, list, print };
+const PrintPhase = enum(u8) { idle, attrs, validate, submit, poll, done, failed, cancelled };
 
 var g_arena_buf: [ARENA_SIZE]u8 = undefined;
 var g_img_arena_buf: [IMG_ARENA_SIZE]u8 = undefined;
@@ -75,7 +92,6 @@ var g_status_buf: [STATUS_MAX]u8 = undefined;
 var g_host_buf: [HOST_MAX]u8 = undefined;
 var g_path_buf: [PATH_MAX]u8 = undefined;
 var g_printer_buf: [URL_MAX]u8 = undefined;
-var g_file_buf: [FILE_MAX]u8 = undefined;
 var g_job_buf: [JOB_MAX]u8 = undefined;
 var g_name_buf: [NAME_MAX]u8 = undefined;
 
@@ -89,6 +105,9 @@ var g_settings: ui_gfx.Settings = undefined;
 var g_known: known.Store = undefined;
 var g_client: ipp_client.Client = undefined;
 var g_printers: [ipp_client.MAX_PRINTERS]ipp_client.Printer = undefined;
+var g_printer_name_store: [ipp_client.MAX_PRINTERS][NAME_MAX]u8 = undefined;
+var g_printer_uri_store: [ipp_client.MAX_PRINTERS][URL_MAX]u8 = undefined;
+var g_printer_fmt_store: [ipp_client.MAX_PRINTERS][ipp_client.MAX_FORMATS][FMT_MAX]u8 = undefined;
 var g_printer_count: usize = 0;
 var g_events_len: usize = 0;
 var g_status_len: usize = 0;
@@ -105,6 +124,35 @@ var g_request_id_count: usize = 0;
 var g_job_uri: []const u8 = "";
 var g_last_format: []const u8 = "none";
 var g_print_script: []const u8 = "print.bin";
+var g_did_ui: bool = false;
+var g_url_edit_buf: [URL_MAX]u8 = undefined;
+var g_file_edit_buf: [FILE_MAX]u8 = undefined;
+var g_url_resolved: [URL_MAX]u8 = undefined;
+var g_file_resolved: [FILE_MAX]u8 = undefined;
+var g_selected: usize = 0;
+var g_opt_vals: [ipp_client.MAX_FORMATS + 1][]const u8 = undefined;
+var g_opt_count: usize = 0;
+var g_pref_format: []const u8 = "";
+var g_modal: ModalState = .none;
+var g_pending_action: PendingAction = .none;
+var g_pending_sha: [32]u8 = undefined;
+var g_pending_na: i64 = 0;
+var g_modal_title_buf: [128]u8 = undefined;
+var g_modal_title_len: usize = 0;
+var g_modal_host_buf: [160]u8 = undefined;
+var g_modal_host_len: usize = 0;
+var g_modal_fp_buf: [96]u8 = undefined;
+var g_modal_fp_len: usize = 0;
+var g_modal_dates_buf: [128]u8 = undefined;
+var g_modal_dates_len: usize = 0;
+var g_phase: PrintPhase = .idle;
+var g_poll_count: usize = 0;
+var g_progress_pct: u32 = 0;
+var g_progress_buf: [96]u8 = undefined;
+var g_progress_len: usize = 0;
+var g_doc_kind: Kind = .text;
+var g_doc_len: usize = 0;
+var g_prep: Prepared = undefined;
 
 const Kind = format.Kind;
 
@@ -112,6 +160,12 @@ var g_items = std_ui.ItemSource{
     .ctx = @ptrCast(*void, &g_printers),
     .count = itemCount,
     .render = itemRender,
+};
+
+var g_opt_items = std_ui.ItemSource{
+    .ctx = @ptrCast(*void, &g_opt_vals),
+    .count = optCount,
+    .render = optRender,
 };
 
 fn eq(a: []const u8, b: []const u8) bool {
@@ -412,6 +466,23 @@ const Prepared = struct {
 };
 
 fn chooseImageFormat(p: *const ipp_client.Printer, kind: Kind) u8 {
+    // A picker format override wins over the automatic negotiation order.
+    if (g_pref_format.len != 0) {
+        if (eq(g_pref_format, "application/postscript")) return 254;
+        if (eq(g_pref_format, "image/jpeg")) {
+            if (kind == .jpeg and ipp_client.hasFormat(p, "image/jpeg")) return 2;
+            return 255;
+        }
+        if (eq(g_pref_format, "image/png")) {
+            if (ipp_client.hasFormat(p, "image/png")) return 1;
+            return 255;
+        }
+        if (eq(g_pref_format, "image/pwg-raster")) {
+            if (ipp_client.hasFormat(p, "image/pwg-raster")) return 3;
+            return 255;
+        }
+        return 255;
+    }
     // JPEG pass-through is only valid when the source bytes are JPEG. PNG/PNM
     // have no JPEG encoder here, so a JPEG-only printer is unsupported.
     if (kind == .jpeg and ipp_client.hasFormat(p, "image/jpeg")) return 2;
@@ -431,6 +502,10 @@ fn prepareDocument(src: []const u8, kind: Kind, p: *const ipp_client.Printer,
     prepared: *Prepared) i32
 {
     if (kind == .text) {
+        if (g_pref_format.len != 0 and !eq(g_pref_format, "application/postscript")) {
+            emit("unsupported=text-no-postscript");
+            return 4;
+        }
         if (!ipp_client.hasFormat(p, "application/postscript")) {
             emit("unsupported=text-no-postscript");
             return 4;
@@ -453,6 +528,10 @@ fn prepareDocument(src: []const u8, kind: Kind, p: *const ipp_client.Printer,
         return 4;
     };
     const choice = chooseImageFormat(p, kind);
+    if (choice == 254) {
+        emit("unsupported=image-ps-only");
+        return 4;
+    }
     if (choice == 255) {
         if (onlyPostscript(p)) emit("unsupported=image-ps-only") else emit("unsupported=image-format");
         return 4;
@@ -744,6 +823,25 @@ fn runCommand(cmd: u16) i32 {
 // UI
 // ---------------------------------------------------------------------------
 
+// Printer slices returned by collectPrinters point into the reusable IPP
+// response buffer. The picker keeps the list alive across later requests, so
+// copy each string into app-owned storage before issuing anything else.
+fn stabilizePrinters(count: usize) void {
+    var i: usize = 0;
+    while (i < count and i < g_printers.len) : (i += 1) {
+        const p = &g_printers[i];
+        var n = copyInto(g_printer_name_store[i][0..], p.name);
+        p.name = g_printer_name_store[i][0..n];
+        n = copyInto(g_printer_uri_store[i][0..], p.uri);
+        p.uri = g_printer_uri_store[i][0..n];
+        var j: usize = 0;
+        while (j < p.format_count and j < ipp_client.MAX_FORMATS) : (j += 1) {
+            n = copyInto(g_printer_fmt_store[i][j][0..], p.formats[j]);
+            p.formats[j] = g_printer_fmt_store[i][j][0..n];
+        }
+    }
+}
+
 fn itemCount(ctx: *void) u32 {
     _ = ctx;
     return @intCast(u32, g_printer_count);
@@ -778,12 +876,88 @@ fn itemRender(ctx: *void, index: u32, cells: []std_ui.Cell) u32 {
     return @intCast(u32, cells.len);
 }
 
-fn setStatusText(text: []const u8) void {
-    g_status_len = copyInto(g_status_buf[0..], text);
+fn optCount(ctx: *void) u32 {
+    _ = ctx;
+    return @intCast(u32, g_opt_count);
+}
+
+fn optRender(ctx: *void, index: u32, cells: []std_ui.Cell) u32 {
+    _ = ctx;
+    var j: usize = 0;
+    while (j < cells.len) : (j += 1) {
+        cells[j] = std_ui.Cell{
+            .ch = ' ',
+            .fg = @intCast(u8, @enumToInt(std_ui.ThemeToken.text)),
+            .bg = @intCast(u8, @enumToInt(std_ui.ThemeToken.panel)),
+            .attr = 0,
+        };
+    }
+    if (index >= g_opt_count) return @intCast(u32, cells.len);
+    const s = g_opt_vals[index];
+    var i: usize = 0;
+    while (i < s.len and i < cells.len) : (i += 1) cells[i].ch = s[i];
+    return @intCast(u32, cells.len);
+}
+
+fn findWidget(id: u16) ?*std_ui.Widget {
     var i: usize = 0;
     while (i < g_ui.widget_count) : (i += 1) {
-        if (g_ui.widgets[i].id == W_STATUS) g_ui.widgets[i].text = g_status_buf[0..g_status_len];
+        if (g_ui.widgets[i].id == id) return &g_ui.widgets[i];
     }
+    return null;
+}
+
+fn setWidgetText(id: u16, text: []const u8) void {
+    const w = findWidget(id) orelse return;
+    w.text = text;
+}
+
+fn setWidgetRect(id: u16, x: i32, y: i32, w: i32, h: i32) void {
+    const v = findWidget(id) orelse return;
+    v.x = x;
+    v.y = y;
+    v.w = w;
+    v.h = h;
+}
+
+fn setWidgetFlags(id: u16, flags: u32) void {
+    const w = findWidget(id) orelse return;
+    w.flags = flags;
+}
+
+fn setSelIndex(id: u16, index: i32) void {
+    var i: usize = 0;
+    while (i < g_ui.widget_count) : (i += 1) {
+        if (g_ui.widgets[i].id == id) {
+            g_ui.states[i].sel_index = index;
+            return;
+        }
+    }
+}
+
+fn setStatusText(text: []const u8) void {
+    g_status_len = copyInto(g_status_buf[0..], text);
+    setWidgetText(W_STATUS, g_status_buf[0..g_status_len]);
+}
+
+fn setProgress(pct: u32, label: []const u8) void {
+    g_progress_pct = pct;
+    var p: usize = 0;
+    p += copyInto(g_progress_buf[p..], "progress [");
+    var filled: u32 = pct * 20 / 100;
+    if (filled > 20) filled = 20;
+    var i: u32 = 0;
+    while (i < 20) : (i += 1) {
+        g_progress_buf[p] = if (i < filled) '#' else '-';
+        p += 1;
+    }
+    p += copyInto(g_progress_buf[p..], "] ");
+    var tmp: [8]u8 = undefined;
+    p += copyInto(g_progress_buf[p..], parse.utoa(tmp[0..], pct));
+    p += copyInto(g_progress_buf[p..], "% ");
+    p += copyInto(g_progress_buf[p..], label);
+    g_progress_len = p;
+    setWidgetText(W_PROGRESS, g_progress_buf[0..g_progress_len]);
 }
 
 fn extractEdit(id: u16, outbuf: []u8) []const u8 {
@@ -825,46 +999,760 @@ fn setFocus(id: u16) void {
     }
 }
 
+fn modalName() []const u8 {
+    if (g_modal == .first) return "first";
+    if (g_modal == .expired) return "expired";
+    if (g_modal == .changed) return "changed";
+    return "none";
+}
+
+fn phaseName() []const u8 {
+    if (g_phase == .attrs) return "attrs";
+    if (g_phase == .validate) return "validate";
+    if (g_phase == .submit) return "submit";
+    if (g_phase == .poll) return "poll";
+    if (g_phase == .done) return "done";
+    if (g_phase == .failed) return "failed";
+    if (g_phase == .cancelled) return "cancelled";
+    return "idle";
+}
+
+fn themeName(t: gfx.Theme) []const u8 {
+    if (t == .white) return "white";
+    if (t == .dark) return "dark";
+    return "solarized";
+}
+
+fn setModalField(id: u16, buf: []u8, out_len: *usize, text: []const u8) void {
+    out_len.* = copyInto(buf, text);
+    setWidgetText(id, buf[0..out_len.*]);
+}
+
+fn setModalTitle(text: []const u8) void {
+    g_modal_title_len = copyInto(g_modal_title_buf[0..], text);
+    setWidgetText(W_MODAL_TITLE, g_modal_title_buf[0..g_modal_title_len]);
+}
+
+fn openModal(kind: ModalState, title: []const u8, allow_continue: bool) void {
+    g_modal = kind;
+    setModalTitle(title);
+    g_ui.modal_count = 1;
+    g_ui.modals[0] = W_MODAL;
+    setWidgetFlags(W_MODAL_OK, if (allow_continue) 1 | 8 else 0);
+    setWidgetFlags(W_MODAL_NO, 1);
+    setFocus(if (allow_continue) W_MODAL_OK else W_MODAL_NO);
+}
+
+fn hexByte(c: u8) u8 {
+    if (c < 10) return c + '0';
+    return c - 10 + 'a';
+}
+
+fn openTofuModal(kind: ModalState, host: []const u8, port: u16, sha: []const u8,
+    first_seen: i64, not_after: i64, allow_continue: bool, title: []const u8) void
+{
+    openModal(kind, title, allow_continue);
+    var b: [160]u8 = undefined;
+    var tmp: [24]u8 = undefined;
+    var p: usize = 0;
+    p += copyInto(b[p..], "host=");
+    p += copyInto(b[p..], host);
+    p += copyInto(b[p..], " port=");
+    p += copyInto(b[p..], parse.utoa(tmp[0..], port));
+    setModalField(W_MODAL_HOST, g_modal_host_buf[0..], &g_modal_host_len, b[0..p]);
+
+    p = 0;
+    p += copyInto(b[p..], "sha256=");
+    var i: usize = 0;
+    while (i < 32) : (i += 1) {
+        b[p] = hexByte(sha[i] >> 4);
+        b[p + 1] = hexByte(sha[i] & 15);
+        p += 2;
+    }
+    setModalField(W_MODAL_FP, g_modal_fp_buf[0..], &g_modal_fp_len, b[0..p]);
+
+    p = 0;
+    p += copyInto(b[p..], "first_seen=");
+    p += copyInto(b[p..], parse.itoa64(tmp[0..], first_seen));
+    p += copyInto(b[p..], " not_after=");
+    p += copyInto(b[p..], parse.itoa64(tmp[0..], not_after));
+    setModalField(W_MODAL_DATES, g_modal_dates_buf[0..], &g_modal_dates_len, b[0..p]);
+}
+
+fn closeModal() void {
+    g_ui.modal_count = 0;
+    g_ui.modals[0] = 0;
+    g_modal = .none;
+    setWidgetRect(W_MODAL, 0, 0, 0, 0);
+    setWidgetRect(W_MODAL_TITLE, 0, 0, 0, 0);
+    setWidgetRect(W_MODAL_HOST, 0, 0, 0, 0);
+    setWidgetRect(W_MODAL_FP, 0, 0, 0, 0);
+    setWidgetRect(W_MODAL_DATES, 0, 0, 0, 0);
+    setWidgetRect(W_MODAL_OK, 0, 0, 0, 0);
+    setWidgetRect(W_MODAL_NO, 0, 0, 0, 0);
+    setFocus(W_LIST);
+}
+
+fn emitUiModal() void {
+    if (!g_test_mode) return;
+    out("PRINT ui=tofu modal=");
+    out(modalName());
+    out(" known=");
+    outU32(@intCast(u32, g_known.count));
+    out("\n");
+}
+
+fn classifyTofuUi() u8 {
+    if (g_client.scheme != .ipps) {
+        g_tofu = .none;
+        return 0;
+    }
+    ensureTime();
+    g_client.now = g_now;
+    if (g_test_mode) {
+        out("PRINT tls_now=");
+        outI64(g_client.now);
+        out("\n");
+    }
+    var sha: [32]u8 = undefined;
+    var na: i64 = 0;
+    if (!ipp_client.probePeer(&g_client, &sha, &na)) {
+        emit("tofu=probe-failed");
+        return 3;
+    }
+    var i: usize = 0;
+    if (known.find(&g_known, g_client.host, g_client.port)) |idx| {
+        const k = &g_known.entries[idx];
+        var same = true;
+        i = 0;
+        while (i < 32) : (i += 1) {
+            if (k.sha256[i] != sha[i]) {
+                same = false;
+                break;
+            }
+        }
+        if (!same) {
+            g_tofu = .changed;
+            g_pending_action = .none;
+            g_pending_sha = sha;
+            g_pending_na = na;
+            openTofuModal(.changed, g_client.host, g_client.port, sha[0..],
+                k.first_seen, k.not_after, false,
+                "CHANGED certificate: hard block. Pin not updated.");
+            emitTofu(g_tofu);
+            emitUiModal();
+            return 1;
+        }
+        var expired = false;
+        if (k.not_after != 0 and g_now > k.not_after) expired = true;
+        if (na != 0 and g_now > na) expired = true;
+        if (expired) {
+            g_tofu = .expired;
+            g_pending_sha = sha;
+            g_pending_na = na;
+            openTofuModal(.expired, g_client.host, g_client.port, sha[0..],
+                k.first_seen, if (k.not_after != 0) k.not_after else na, true,
+                "Certificate expired. Continue explicitly?");
+            emitTofu(g_tofu);
+            emitUiModal();
+            return 2;
+        }
+        ipp_client.setExpectedPin(&g_client, k.sha256[0..]);
+        g_tofu = .pinned;
+        emitTofu(g_tofu);
+        return 0;
+    }
+    g_tofu = .first;
+    g_pending_sha = sha;
+    g_pending_na = na;
+    openTofuModal(.first, g_client.host, g_client.port, sha[0..], g_now, na, true,
+        "New TLS certificate. Accept and pin this host?");
+    emitTofu(g_tofu);
+    emitUiModal();
+    return 2;
+}
+
+fn rejectPending() void {
+    if (g_modal == .none) return;
+    g_pending_action = .none;
+    closeModal();
+    setStatusText("certificate not accepted");
+    setProgress(0, "cancelled");
+    out("PRINT ui=tofu accepted=0 known=");
+    outU32(@intCast(u32, g_known.count));
+    out("\n");
+}
+
+fn acceptPending() void {
+    if (g_modal != .first and g_modal != .expired) return;
+    const was = g_modal;
+    if (was == .first) {
+        _ = known.add(&g_known, g_client.host, g_client.port, g_pending_sha[0..], g_now, g_pending_na);
+        _ = known.save(&g_known, KNOWN_PATH);
+    } else {
+        if (known.find(&g_known, g_client.host, g_client.port)) |idx| {
+            g_known.entries[idx].not_after = g_pending_na;
+            _ = known.save(&g_known, KNOWN_PATH);
+        }
+    }
+    ipp_client.setExpectedPin(&g_client, g_pending_sha[0..]);
+    const action = g_pending_action;
+    g_pending_action = .none;
+    closeModal();
+    out("PRINT ui=tofu accepted=1 mode=");
+    out(if (was == .first) "first" else "expired");
+    out(" known=");
+    outU32(@intCast(u32, g_known.count));
+    out("\n");
+    if (action == .list) {
+        uiListNow();
+    } else if (action == .print) {
+        beginPrintStages();
+    }
+}
+
+fn modalDismissed() void {
+    if (g_modal == .none) return;
+    if (g_ui.modal_count != 0) return;
+    g_pending_action = .none;
+    closeModal();
+    setStatusText("certificate not accepted");
+    setProgress(0, "cancelled");
+    out("PRINT ui=tofu accepted=0 known=");
+    outU32(@intCast(u32, g_known.count));
+    out("\n");
+}
+
+fn emitOptions() void {
+    if (!g_test_mode) return;
+    out("PRINT ui=options count=");
+    outU32(@intCast(u32, g_opt_count));
+    out(" selected=");
+    out(if (g_pref_format.len == 0) "auto" else g_pref_format);
+    out(" formats=");
+    var i: usize = 1;
+    while (i < g_opt_count) : (i += 1) {
+        if (i != 1) out(",");
+        out(g_opt_vals[i]);
+    }
+    out("\n");
+}
+
+fn rebuildOptions() void {
+    g_opt_count = 0;
+    g_opt_vals[0] = "Auto (best)";
+    g_opt_count = 1;
+    if (g_selected < g_printer_count) {
+        const p = &g_printers[g_selected];
+        var i: usize = 0;
+        while (i < p.format_count and g_opt_count < g_opt_vals.len) : (i += 1) {
+            g_opt_vals[g_opt_count] = p.formats[i];
+            g_opt_count += 1;
+        }
+    }
+    g_pref_format = "";
+    setSelIndex(W_OPTS, 0);
+    emitOptions();
+}
+
+fn selectPrinterIndex(index: usize) void {
+    if (index >= g_printer_count) return;
+    g_selected = index;
+    const p = &g_printers[index];
+    const n = copyInto(g_printer_buf[0..], p.uri);
+    g_printer_uri = g_printer_buf[0..n];
+    rebuildOptions();
+    setSelIndex(W_LIST, @intCast(i32, index));
+    setStatusText("printer selected");
+    out("PRINT ui=select printer=");
+    out(p.name);
+    out(" uri=");
+    out(p.uri);
+    out(" formats=");
+    var i: usize = 0;
+    while (i < p.format_count) : (i += 1) {
+        if (i != 0) out(",");
+        out(p.formats[i]);
+    }
+    out("\n");
+}
+
+fn selectOptionIndex(index: usize) void {
+    if (index >= g_opt_count) return;
+    setSelIndex(W_OPTS, @intCast(i32, index));
+    g_pref_format = if (index == 0) "" else g_opt_vals[index];
+    setStatusText(if (g_pref_format.len == 0) "format auto" else "format selected");
+    out("PRINT ui=option format=");
+    out(if (g_pref_format.len == 0) "auto" else g_pref_format);
+    out("\n");
+}
+
+fn uiListNow() void {
+    if (!ipp_client.listPrinters(&g_client)) {
+        if (g_client.tls_mismatch) {
+            out("PRINT tofu=request-mismatch\n");
+            setStatusText("TLS pin mismatch: hard block");
+        } else {
+            out("PRINT ui=list error=transport\n");
+            setStatusText("list failed: transport");
+        }
+        setProgress(0, "error");
+        return;
+    }
+    g_printer_count = ipp_client.collectPrinters(&g_client, g_printers[0..]);
+    stabilizePrinters(g_printer_count);
+    var sel: usize = 0;
+    const want = basename(g_client.path);
+    if (want.len > 0) {
+        var i: usize = 0;
+        while (i < g_printer_count) : (i += 1) {
+            if (eq(g_printers[i].name, want) or eq(basename(g_printers[i].uri), want)) {
+                sel = i;
+                break;
+            }
+        }
+    }
+    selectPrinterIndex(sel);
+    setProgress(0, "ready");
+    setStatusText("printers listed");
+    out("PRINT ui=list printers=");
+    outU32(@intCast(u32, g_printer_count));
+    out("\n");
+}
+
+fn startList() void {
+    g_did_ui = true;
+    var ubuf: [URL_MAX]u8 = undefined;
+    const u = extractEdit(W_URL, ubuf[0..]);
+    if (u.len == 0) {
+        setStatusText("URL required");
+        out("PRINT ui=error reason=url-required\n");
+        return;
+    }
+    const un = copyInto(g_url_resolved[0..], u);
+    g_url = g_url_resolved[0..un];
+    if (!setupClient(g_url)) {
+        setStatusText("bad URL (use ipp:// or ipps://)");
+        out("PRINT ui=error reason=bad-url\n");
+        return;
+    }
+    const tr = classifyTofuUi();
+    if (tr == 0) {
+        uiListNow();
+    } else if (tr == 1) {
+        setStatusText("TLS pin mismatch: hard block");
+        setProgress(0, "blocked");
+    } else if (tr == 3) {
+        setStatusText("TLS probe failed");
+        setProgress(0, "error");
+    } else {
+        g_pending_action = .list;
+        setStatusText("confirm TLS certificate");
+        setProgress(0, "TLS");
+    }
+}
+
+fn beginPrintStages() void {
+    g_phase = .attrs;
+    g_poll_count = 0;
+    setProgress(5, "preparing");
+    setStatusText("preparing");
+    out("PRINT ui=print start file=");
+    out(g_file_path);
+    out("\n");
+}
+
+fn startPrint() void {
+    g_did_ui = true;
+    var ubuf: [FILE_MAX]u8 = undefined;
+    const u = extractEdit(W_FILE, ubuf[0..]);
+    if (u.len == 0) {
+        setStatusText("file required");
+        out("PRINT ui=error reason=file-required\n");
+        return;
+    }
+    const fn_ = copyInto(g_file_resolved[0..], u);
+    g_file_path = g_file_resolved[0..fn_];
+    if (g_printer_uri.len == 0) {
+        setStatusText("printer required");
+        out("PRINT ui=error reason=printer-required\n");
+        return;
+    }
+    var doc_len: usize = 0;
+    const rr = readSourceExact(g_file_path, g_doc_buf[0..], &doc_len);
+    if (rr == 1 or doc_len == 0) {
+        setStatusText("file read failed");
+        out("PRINT ui=error reason=file\n");
+        return;
+    }
+    if (rr == 2) {
+        setStatusText("file too large");
+        setProgress(0, "unsupported");
+        out("PRINT reject=file-too-large\n");
+        return;
+    }
+    g_doc_len = doc_len;
+    g_doc_kind = format.detect(g_doc_buf[0..doc_len]);
+    if (!setupClient(g_printer_uri)) {
+        setStatusText("bad printer URL");
+        out("PRINT ui=error reason=printer-url\n");
+        return;
+    }
+    const tr = classifyTofuUi();
+    if (tr == 0) {
+        beginPrintStages();
+    } else if (tr == 1) {
+        setStatusText("TLS pin mismatch: hard block");
+        setProgress(0, "blocked");
+    } else if (tr == 3) {
+        setStatusText("TLS probe failed");
+        setProgress(0, "error");
+    } else {
+        g_pending_action = .print;
+        setStatusText("confirm TLS certificate");
+        setProgress(0, "TLS");
+    }
+}
+
+fn failStage(what: []const u8) void {
+    _ = what;
+    if (g_client.tls_mismatch) {
+        out("PRINT tofu=request-mismatch\n");
+        setStatusText("TLS pin mismatch: hard block");
+    } else {
+        out("PRINT ui=print error=transport\n");
+        out("PRINT last_http=");
+        outU32(g_client.last_http);
+        out(" last_ipp=");
+        outU32(g_client.last_ipp);
+        out(" diag=");
+        outU32(g_client.diag);
+        out("\n");
+        setStatusText("transport error");
+    }
+    g_phase = .failed;
+    setProgress(0, "error");
+}
+
+fn tickAttrs() void {
+    if (!ipp_client.getPrinterAttrs(&g_client, g_printer_uri)) {
+        failStage("attrs");
+        return;
+    }
+    recordRequestId(g_client.last_request_id);
+    // Keep the picker's printer list intact; Get-Printer-Attributes may return
+    // only the requested printer. The list already carries the advertised
+    // formats used for negotiation.
+    const p: *const ipp_client.Printer = if (g_selected < g_printer_count)
+        &g_printers[g_selected]
+    else
+        (selectedPrinter() orelse {
+            setStatusText("no printer");
+            g_phase = .failed;
+            setProgress(0, "error");
+            return;
+        });
+    var prep: Prepared = undefined;
+    const prc = prepareDocument(g_doc_buf[0..g_doc_len], g_doc_kind, p, &prep);
+    if (prc != 0) {
+        g_phase = .failed;
+        setStatusText("unsupported format");
+        setProgress(0, "unsupported");
+        out("PRINT ui=print error=unsupported\n");
+        return;
+    }
+    g_prep = prep;
+    g_last_format = prep.fmt;
+    g_phase = .validate;
+    setProgress(15, "validating");
+    setStatusText("validating");
+}
+
+fn tickValidate() void {
+    const jn = jobName(g_file_path, g_name_buf[0..]);
+    if (!ipp_client.validateJob(&g_client, g_printer_uri, g_prep.fmt, jn)) {
+        failStage("validate");
+        return;
+    }
+    recordRequestId(g_client.last_request_id);
+    out("PRINT ui=validate status=");
+    outU32(g_client.last_ipp);
+    out("\n");
+    if (g_client.last_ipp > 0x00ff) {
+        g_phase = .failed;
+        setStatusText("validate rejected");
+        setProgress(0, "error");
+        return;
+    }
+    g_phase = .submit;
+    setProgress(30, "submitting");
+    setStatusText("submitting");
+}
+
+fn tickSubmit() void {
+    const jn = jobName(g_file_path, g_name_buf[0..]);
+    if (!ipp_client.beginTestScript(&g_client, g_print_script) and g_test_mode) {
+        setStatusText("fixture missing");
+        g_phase = .failed;
+        setProgress(0, "error");
+        return;
+    }
+    if (!ipp_client.printJob(&g_client, g_printer_uri, g_prep.fmt, jn, g_prep.doc)) {
+        failStage("print");
+        return;
+    }
+    recordRequestId(g_client.last_request_id);
+    copyJobUri();
+    out("PRINT ui=print status=");
+    outU32(g_client.last_ipp);
+    out(" format=");
+    out(g_prep.fmt);
+    out(" doc_bytes=");
+    outU32(@intCast(u32, g_prep.doc.len));
+    out("\n");
+    if (g_client.last_ipp > 0x00ff) {
+        g_phase = .failed;
+        setStatusText("print rejected");
+        setProgress(0, "error");
+        return;
+    }
+    g_phase = .poll;
+    g_poll_count = 0;
+    setProgress(40, "printing");
+    setStatusText("printing");
+}
+
+fn tickPoll() void {
+    if (g_job_uri.len == 0) {
+        setStatusText("no job");
+        g_phase = .failed;
+        setProgress(0, "error");
+        return;
+    }
+    if (!ipp_client.getJobAttrs(&g_client, g_job_uri)) {
+        failStage("progress");
+        return;
+    }
+    recordRequestId(g_client.last_request_id);
+    g_poll_count += 1;
+    const st = g_client.job_state;
+    if (st == 9) {
+        g_phase = .done;
+        setProgress(100, "completed");
+        setStatusText("completed");
+        out("PRINT ui=progress job_state=9 pct=100\n");
+        return;
+    }
+    if (st == 7 or st == 8) {
+        g_phase = .done;
+        setProgress(100, "cancelled");
+        setStatusText("job cancelled");
+        out("PRINT ui=progress job_state=");
+        outU32(st);
+        out(" pct=100\n");
+        return;
+    }
+    var pct: u32 = 40 + @intCast(u32, g_poll_count) * 20;
+    if (pct > 90) pct = 90;
+    setProgress(pct, "printing");
+    out("PRINT ui=progress job_state=");
+    outU32(st);
+    out(" pct=");
+    outU32(pct);
+    out("\n");
+    if (g_poll_count >= 4) {
+        g_phase = .done;
+        setStatusText("pending");
+        setProgress(pct, "pending");
+    }
+}
+
+fn uiTick(now_ms: u32) void {
+    _ = now_ms;
+    if (g_phase == .attrs) {
+        tickAttrs();
+    } else if (g_phase == .validate) {
+        tickValidate();
+    } else if (g_phase == .submit) {
+        tickSubmit();
+    } else if (g_phase == .poll) {
+        tickPoll();
+    }
+}
+
+fn cancelPrint() void {
+    g_did_ui = true;
+    if (g_modal != .none) {
+        rejectPending();
+        return;
+    }
+    if ((g_phase == .poll or g_phase == .submit) and g_job_uri.len > 0) {
+        if (!ipp_client.cancelJob(&g_client, g_job_uri)) {
+            failStage("cancel");
+            return;
+        }
+        recordRequestId(g_client.last_request_id);
+        out("PRINT ui=cancel status=");
+        outU32(g_client.last_ipp);
+        out(" job=");
+        out(g_job_uri);
+        out("\n");
+        if (g_client.last_ipp <= 0x00ff) {
+            g_phase = .done;
+            setProgress(100, "cancelled");
+            setStatusText("cancelled");
+        } else {
+            g_phase = .failed;
+            setProgress(0, "cancel failed");
+            setStatusText("cancel failed");
+        }
+        return;
+    }
+    if (g_phase == .attrs or g_phase == .validate or g_phase == .submit) {
+        g_phase = .cancelled;
+        setProgress(0, "cancelled");
+        setStatusText("cancelled");
+        out("PRINT ui=cancel pending=1\n");
+        return;
+    }
+    setStatusText("nothing to cancel");
+    out("PRINT ui=cancel pending=0\n");
+}
+
 fn layoutAndDraw(now_ms: u32) void {
     std_ui.uiLayout(&g_ui);
+    placeActions();
+    placeModal();
     _ = std_ui.uiDraw(&g_ui, now_ms);
+}
+
+fn placeActions() void {
+    const bar = findWidget(W_ACTIONBAR) orelse return;
+    setWidgetRect(W_REFRESH, bar.x + 1, bar.y, 10, 1);
+    setWidgetRect(W_PRINT, bar.x + 12, bar.y, 10, 1);
+    setWidgetRect(W_CANCEL, bar.x + 23, bar.y, 10, 1);
+}
+
+fn placeModal() void {
+    if (g_ui.modal_count == 0) return;
+    const cols: i32 = @intCast(i32, g_ui.cols);
+    const rows: i32 = @intCast(i32, g_ui.rows);
+    var w: i32 = 78;
+    if (w > cols - 4) w = cols - 4;
+    if (w < 20) w = 20;
+    const h: i32 = 9;
+    const x = (cols - w) / 2;
+    const y = (rows - h) / 2;
+    setWidgetRect(W_MODAL, x, y, w, h);
+    setWidgetRect(W_MODAL_TITLE, x + 2, y + 1, w - 4, 1);
+    setWidgetRect(W_MODAL_HOST, x + 2, y + 2, w - 4, 1);
+    setWidgetRect(W_MODAL_FP, x + 2, y + 3, w - 4, 1);
+    setWidgetRect(W_MODAL_DATES, x + 2, y + 4, w - 4, 1);
+    setWidgetRect(W_MODAL_OK, x + 2, y + 6, 12, 1);
+    setWidgetRect(W_MODAL_NO, x + 16, y + 6, 10, 1);
+}
+
+fn onUrl(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
+    _ = ctx;
+    _ = id;
+    if (ev.kind == .key and ev.code == std_ui.KEY_ENTER) {
+        startList();
+        return true;
+    }
+    return false;
+}
+
+fn onRefresh(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
+    _ = ctx;
+    _ = id;
+    if (ev.kind == .mouse_up or (ev.kind == .key and ev.code == std_ui.KEY_ENTER)) {
+        startList();
+        return true;
+    }
+    return false;
 }
 
 fn onPrint(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
     _ = ctx;
     _ = id;
-    _ = ev;
-    var ubuf: [FILE_MAX]u8 = undefined;
-    const u = extractEdit(W_FILE, ubuf[0..]);
-    if (u.len == 0) {
-        setStatusText("file required");
+    if (ev.kind == .mouse_up or (ev.kind == .key and ev.code == std_ui.KEY_ENTER)) {
+        startPrint();
         return true;
     }
-    const n = copyInto(g_file_buf[0..], u);
-    g_file_path = g_file_buf[0..n];
-    if (g_printer_uri.len == 0) {
-        setStatusText("printer required");
-        return true;
-    }
-    const rc = doPrint(false);
-    if (rc == 0) setStatusText("completed") else if (rc == 1) setStatusText("cancelled") else if (rc == 4) setStatusText("unsupported") else setStatusText("error");
-    return true;
+    return false;
 }
 
 fn onCancel(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
     _ = ctx;
     _ = id;
-    _ = ev;
-    g_exit = 1;
-    setStatusText("cancelled");
-    return true;
+    if (ev.kind == .mouse_up or (ev.kind == .key and ev.code == std_ui.KEY_ENTER)) {
+        cancelPrint();
+        return true;
+    }
+    return false;
 }
 
 fn onFile(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
     _ = ctx;
     _ = id;
-    _ = ev;
+    if (ev.kind == .key and ev.code == std_ui.KEY_ENTER) {
+        startPrint();
+        return true;
+    }
     return false;
+}
+
+fn onList(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
+    _ = ctx;
+    _ = id;
+    const select = ev.kind == .mouse_down or (ev.kind == .key and ev.code == std_ui.KEY_ENTER);
+    if (!select) return false;
+    var i: usize = 0;
+    while (i < g_ui.widget_count) : (i += 1) {
+        if (g_ui.widgets[i].id != W_LIST) continue;
+        const s = g_ui.states[i].sel_index;
+        if (s < 0) return true;
+        selectPrinterIndex(@intCast(usize, s));
+        return true;
+    }
+    return false;
+}
+
+fn onOptions(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
+    _ = ctx;
+    _ = id;
+    const select = ev.kind == .mouse_down or (ev.kind == .key and ev.code == std_ui.KEY_ENTER);
+    if (!select) return false;
+    var i: usize = 0;
+    while (i < g_ui.widget_count) : (i += 1) {
+        if (g_ui.widgets[i].id != W_OPTS) continue;
+        const s = g_ui.states[i].sel_index;
+        if (s < 0) return true;
+        selectOptionIndex(@intCast(usize, s));
+        return true;
+    }
+    return false;
+}
+
+fn onModalOk(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
+    _ = ctx;
+    _ = id;
+    _ = ev;
+    if (g_modal == .changed) {
+        setStatusText("TLS pin mismatch: hard block");
+        out("PRINT ui=tofu accept-blocked\n");
+        return true;
+    }
+    acceptPending();
+    return true;
+}
+
+fn onModalNo(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
+    _ = ctx;
+    _ = id;
+    _ = ev;
+    rejectPending();
+    return true;
 }
 
 fn noEvent(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
@@ -874,132 +1762,195 @@ fn noEvent(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
     return false;
 }
 
-fn buildWidgets() void {
-    var widgets: [5]std_ui.Widget = undefined;
-    var i: usize = 0;
-    while (i < 5) : (i += 1) {
-        widgets[i] = std_ui.Widget{
-            .id = 0,
-            .parent = 0,
-            .kind = .panel,
-            .dock = .none,
-            .want_w = 0,
-            .want_h = 0,
-            .x = 0,
-            .y = 0,
-            .w = 0,
-            .h = 0,
-            .flags = 0,
-            .text = "",
-            .edit_buf = g_file_buf[0..0],
-            .edit_cap = 0,
-            .items = &g_items,
-            .on_event = noEvent,
-            .app = @ptrCast(*void, &g_items),
-        };
-    }
-    widgets[0] = std_ui.Widget{
-        .id = W_LIST,
+fn seedEditBuffer(dst: []u8, src: []const u8) void {
+    const n = copyInto(dst, src);
+    if (n < dst.len) dst[n] = 0;
+}
+
+fn blankWidget() std_ui.Widget {
+    return std_ui.Widget{
+        .id = 0,
         .parent = 0,
-        .kind = .list,
-        .dock = .fill,
+        .kind = .panel,
+        .dock = .none,
         .want_w = 0,
         .want_h = 0,
         .x = 0,
         .y = 0,
         .w = 0,
         .h = 0,
-        .flags = 1,
-        .text = "",
-        .edit_buf = g_file_buf[0..0],
-        .edit_cap = 0,
-        .items = &g_items,
-        .on_event = noEvent,
-        .app = @ptrCast(*void, &g_items),
-    };
-    widgets[1] = std_ui.Widget{
-        .id = W_FILE,
-        .parent = 0,
-        .kind = .edit,
-        .dock = .bottom,
-        .want_w = 0,
-        .want_h = 1,
-        .x = 0,
-        .y = 0,
-        .w = 0,
-        .h = 0,
-        .flags = 1,
-        .text = "",
-        .edit_buf = g_file_buf[0..],
-        .edit_cap = FILE_MAX,
-        .items = &g_items,
-        .on_event = onFile,
-        .app = @ptrCast(*void, &g_items),
-    };
-    widgets[2] = std_ui.Widget{
-        .id = W_STATUS,
-        .parent = 0,
-        .kind = .label,
-        .dock = .bottom,
-        .want_w = 0,
-        .want_h = 1,
-        .x = 0,
-        .y = 0,
-        .w = 0,
-        .h = 0,
         .flags = 0,
-        .text = g_status_buf[0..0],
-        .edit_buf = g_file_buf[0..0],
+        .text = "",
+        .edit_buf = g_file_edit_buf[0..0],
         .edit_cap = 0,
         .items = &g_items,
         .on_event = noEvent,
         .app = @ptrCast(*void, &g_items),
     };
-    widgets[3] = std_ui.Widget{
-        .id = W_PRINT,
-        .parent = 0,
-        .kind = .button,
-        .dock = .bottom,
-        .want_w = 0,
-        .want_h = 1,
-        .x = 0,
-        .y = 0,
-        .w = 0,
-        .h = 0,
-        .flags = 1,
-        .text = "Print",
-        .edit_buf = g_file_buf[0..0],
-        .edit_cap = 0,
-        .items = &g_items,
-        .on_event = onPrint,
-        .app = @ptrCast(*void, &g_items),
-    };
-    widgets[4] = std_ui.Widget{
-        .id = W_CANCEL,
-        .parent = 0,
-        .kind = .button,
-        .dock = .bottom,
-        .want_w = 0,
-        .want_h = 1,
-        .x = 0,
-        .y = 0,
-        .w = 0,
-        .h = 0,
-        .flags = 1,
-        .text = "Cancel",
-        .edit_buf = g_file_buf[0..0],
-        .edit_cap = 0,
-        .items = &g_items,
-        .on_event = onCancel,
-        .app = @ptrCast(*void, &g_items),
-    };
-    std_ui.uiInit(&g_ui, ui_gfx.backend(&g_adapter), &g_arena, widgets[0..]);
-    setFocus(W_LIST);
 }
+
+fn buildWidgets() void {
+    seedEditBuffer(g_url_edit_buf[0..], if (g_printer_uri.len != 0) g_printer_uri else g_url);
+    seedEditBuffer(g_file_edit_buf[0..], g_file_path);
+
+    var widgets: [18]std_ui.Widget = undefined;
+    var i: usize = 0;
+    while (i < 18) : (i += 1) widgets[i] = blankWidget();
+
+    widgets[0] = blankWidget();
+    widgets[0].id = W_URL;
+    widgets[0].kind = .edit;
+    widgets[0].dock = .top;
+    widgets[0].want_h = 1;
+    widgets[0].flags = 1;
+    widgets[0].edit_buf = g_url_edit_buf[0..];
+    widgets[0].edit_cap = URL_MAX;
+    widgets[0].on_event = onUrl;
+
+    widgets[1] = blankWidget();
+    widgets[1].id = W_HINT;
+    widgets[1].kind = .label;
+    widgets[1].dock = .top;
+    widgets[1].want_h = 1;
+    widgets[1].text = "Enter=connect  Tab=focus  select printer and format";
+
+    widgets[2] = blankWidget();
+    widgets[2].id = W_LIST;
+    widgets[2].kind = .list;
+    widgets[2].dock = .fill;
+    widgets[2].flags = 1;
+    widgets[2].items = &g_items;
+    widgets[2].on_event = onList;
+
+    widgets[3] = blankWidget();
+    widgets[3].id = W_OPTS;
+    widgets[3].kind = .list;
+    widgets[3].dock = .right;
+    widgets[3].want_w = 28;
+    widgets[3].flags = 1;
+    widgets[3].items = &g_opt_items;
+    widgets[3].on_event = onOptions;
+
+    widgets[4] = blankWidget();
+    widgets[4].id = W_REFRESH;
+    widgets[4].kind = .button;
+    widgets[4].flags = 1;
+    widgets[4].text = "List";
+    widgets[4].on_event = onRefresh;
+
+    widgets[5] = blankWidget();
+    widgets[5].id = W_PRINT;
+    widgets[5].kind = .button;
+    widgets[5].flags = 1;
+    widgets[5].text = "Print";
+    widgets[5].on_event = onPrint;
+
+    widgets[6] = blankWidget();
+    widgets[6].id = W_CANCEL;
+    widgets[6].kind = .button;
+    widgets[6].flags = 1;
+    widgets[6].text = "Cancel";
+    widgets[6].on_event = onCancel;
+
+    widgets[7] = blankWidget();
+    widgets[7].id = W_ACTIONBAR;
+    widgets[7].kind = .label;
+    widgets[7].dock = .bottom;
+    widgets[7].want_h = 1;
+
+    widgets[8] = blankWidget();
+    widgets[8].id = W_STATUS;
+    widgets[8].kind = .label;
+    widgets[8].dock = .bottom;
+    widgets[8].want_h = 1;
+    widgets[8].text = g_status_buf[0..0];
+
+    widgets[9] = blankWidget();
+    widgets[9].id = W_PROGRESS;
+    widgets[9].kind = .label;
+    widgets[9].dock = .bottom;
+    widgets[9].want_h = 1;
+    widgets[9].text = g_progress_buf[0..0];
+
+    widgets[10] = blankWidget();
+    widgets[10].id = W_FILE;
+    widgets[10].kind = .edit;
+    widgets[10].dock = .bottom;
+    widgets[10].want_h = 1;
+    widgets[10].flags = 1;
+    widgets[10].edit_buf = g_file_edit_buf[0..];
+    widgets[10].edit_cap = FILE_MAX;
+    widgets[10].on_event = onFile;
+
+    widgets[11] = blankWidget();
+    widgets[11].id = W_MODAL;
+    widgets[11].kind = .panel;
+
+    widgets[12] = blankWidget();
+    widgets[12].id = W_MODAL_TITLE;
+    widgets[12].parent = W_MODAL;
+    widgets[12].kind = .label;
+    widgets[12].text = g_modal_title_buf[0..0];
+
+    widgets[13] = blankWidget();
+    widgets[13].id = W_MODAL_HOST;
+    widgets[13].parent = W_MODAL;
+    widgets[13].kind = .label;
+    widgets[13].text = g_modal_host_buf[0..0];
+
+    widgets[14] = blankWidget();
+    widgets[14].id = W_MODAL_FP;
+    widgets[14].parent = W_MODAL;
+    widgets[14].kind = .label;
+    widgets[14].text = g_modal_fp_buf[0..0];
+
+    widgets[15] = blankWidget();
+    widgets[15].id = W_MODAL_DATES;
+    widgets[15].parent = W_MODAL;
+    widgets[15].kind = .label;
+    widgets[15].text = g_modal_dates_buf[0..0];
+
+    widgets[16] = blankWidget();
+    widgets[16].id = W_MODAL_OK;
+    widgets[16].parent = W_MODAL;
+    widgets[16].kind = .button;
+    widgets[16].flags = 1;
+    widgets[16].text = "Accept";
+    widgets[16].on_event = onModalOk;
+
+    widgets[17] = blankWidget();
+    widgets[17].id = W_MODAL_NO;
+    widgets[17].parent = W_MODAL;
+    widgets[17].kind = .button;
+    widgets[17].flags = 1;
+    widgets[17].text = "Cancel";
+    widgets[17].on_event = onModalNo;
+
+    std_ui.uiInit(&g_ui, ui_gfx.backend(&g_adapter), &g_arena, widgets[0..]);
+    setFocus(W_URL);
+}
+
 
 // ---------------------------------------------------------------------------
 // Event replay
 // ---------------------------------------------------------------------------
+
+fn normalizeEventCode(ev: *std_ui.UiEvent) void {
+    if (ev.kind != .key) return;
+    if (ev.code == 0x25) {
+        ev.code = std_ui.KEY_LEFT;
+    } else if (ev.code == 0x27) {
+        ev.code = std_ui.KEY_RIGHT;
+    } else if (ev.code == 0x26) {
+        ev.code = std_ui.KEY_UP;
+    } else if (ev.code == 0x28) {
+        ev.code = std_ui.KEY_DOWN;
+    } else if (ev.code == 0x24) {
+        ev.code = std_ui.KEY_HOME;
+    } else if (ev.code == 0x23) {
+        ev.code = std_ui.KEY_END;
+    }
+}
 
 fn replayEvents() void {
     var p: usize = 0;
@@ -1015,7 +1966,13 @@ fn replayEvents() void {
         if (line[q] == '#') continue;
         var ev: std_ui.UiEvent = undefined;
         if (!ui_replay.parseEvent(line, &ev)) continue;
-        if (ev.kind == .command) {
+        normalizeEventCode(&ev);
+        if (ev.kind == .timer) {
+            uiTick(ev.now_ms);
+            layoutAndDraw(ev.now_ms);
+            continue;
+        }
+        if (ev.kind == .command and ev.target == 0) {
             const rc = runCommand(ev.cmd);
             if (rc != 0) g_exit = rc;
             layoutAndDraw(ev.now_ms);
@@ -1030,6 +1987,7 @@ fn replayEvents() void {
             continue;
         }
         _ = std_ui.uiHandle(&g_ui, &ev);
+        modalDismissed();
         layoutAndDraw(ev.now_ms);
     }
 }
@@ -1041,6 +1999,34 @@ fn dumpScreen() void {
     const fd = std.io.fileOpen(SCREEN_PATH, true) orelse return;
     std.io.fileWrite(fd, buf[0..n]);
     std.io.fileClose(fd);
+}
+
+fn emitUiFinal() void {
+    if (!g_test_mode) return;
+    out("PRINT ui_final phase=");
+    out(phaseName());
+    out(" modal=");
+    out(modalName());
+    out(" known=");
+    outU32(@intCast(u32, g_known.count));
+    out(" selected=");
+    outU32(@intCast(u32, g_selected));
+    out(" printer=");
+    out(g_printer_uri);
+    out(" progress=");
+    outU32(g_progress_pct);
+    out(" format=");
+    out(g_last_format);
+    out(" theme=");
+    out(themeName(ui_gfx.getTheme(&g_adapter)));
+    out("\n");
+    out("PRINT ui_modal_host=");
+    out(g_modal_host_buf[0..g_modal_host_len]);
+    out("\nPRINT ui_modal_fp=");
+    out(g_modal_fp_buf[0..g_modal_fp_len]);
+    out("\nPRINT ui_modal_dates=");
+    out(g_modal_dates_buf[0..g_modal_dates_len]);
+    out("\n");
 }
 
 fn gridChanged(before_cols: u16, before_rows: u16) void {
@@ -1057,19 +2043,16 @@ fn runInteractive() void {
         g_url = g_printer_uri;
     }
     if (g_url.len > 0) {
-        if (setupClient(g_url)) {
-            _ = prepareTofu();
-            if (ipp_client.listPrinters(&g_client)) {
-                g_printer_count = ipp_client.collectPrinters(&g_client, g_printers[0..]);
-            }
-        }
+        startList();
+    } else {
+        setStatusText("enter URL, select printer and file");
     }
-    setStatusText("select printer and file");
     layoutAndDraw(0);
     while (true) {
         var raw: gfx.Event = undefined;
         if (!gfx.gfxPollEvent(g_gfx, &raw)) {
             if (!gfx.gfxWaitEvent(g_gfx, 100)) {
+                uiTick(time.ticksMs());
                 layoutAndDraw(time.ticksMs());
                 continue;
             }
@@ -1086,6 +2069,7 @@ fn runInteractive() void {
             ev.rows = geom.rows;
         }
         _ = std_ui.uiHandle(&g_ui, &ev);
+        modalDismissed();
         if (raw.kind == .resize) gridChanged(before_cols, before_rows);
         layoutAndDraw(now_ms);
         if (g_exit != 0) break;
@@ -1193,12 +2177,13 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
 
     if (g_test_mode) {
         replayEvents();
-        if (!g_did_command) {
+        if (!g_did_command and !g_did_ui) {
             const rc = autoCli();
             if (rc != 0) g_exit = rc;
         }
         layoutAndDraw(1000);
         dumpScreen();
+        emitUiFinal();
         out("PRINT final exit=");
         outI64(g_exit);
         out("\n");
