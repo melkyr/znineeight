@@ -12,6 +12,7 @@
 const std = @import("std");
 const gfx = @import("std_gfx.zig");
 const ui_gfx = @import("../common/ui_gfx.zig");
+const ui_replay = @import("../common/ui_replay.zig");
 const std_ui = @import("std_ui.zig");
 const arena_mod = @import("std_arena.zig");
 const time = @import("std_time.zig");
@@ -84,6 +85,7 @@ var g_img_scratch: arena_mod.Arena = undefined;
 var g_ui: std_ui.Ui = undefined;
 var g_gfx: *gfx.Gfx = undefined;
 var g_adapter: ui_gfx.Adapter = undefined;
+var g_settings: ui_gfx.Settings = undefined;
 var g_known: known.Store = undefined;
 var g_client: ipp_client.Client = undefined;
 var g_printers: [ipp_client.MAX_PRINTERS]ipp_client.Printer = undefined;
@@ -999,54 +1001,6 @@ fn buildWidgets() void {
 // Event replay
 // ---------------------------------------------------------------------------
 
-fn kindFromName(s: []const u8, dst: *std_ui.UiEventKind) bool {
-    if (eq(s, "key")) dst.* = .key else if (eq(s, "char")) dst.* = .char else if (eq(s, "mouse_down")) dst.* = .mouse_down else if (eq(s, "mouse_up")) dst.* = .mouse_up else if (eq(s, "mouse_move")) dst.* = .mouse_move else if (eq(s, "wheel")) dst.* = .wheel else if (eq(s, "focus_in")) dst.* = .focus_in else if (eq(s, "focus_out")) dst.* = .focus_out else if (eq(s, "resize")) dst.* = .resize else if (eq(s, "close")) dst.* = .close else if (eq(s, "command")) dst.* = .command else if (eq(s, "timer")) dst.* = .timer else return false;
-    return true;
-}
-
-fn parseEvent(line: []const u8, ev: *std_ui.UiEvent) bool {
-    var toks: [14][]const u8 = undefined;
-    var n: usize = 0;
-    var p: usize = 0;
-    while (p < line.len and n < 14) {
-        while (p < line.len and (line[p] == ' ' or line[p] == '\t')) : (p += 1) {}
-        const s = p;
-        while (p < line.len and line[p] != ' ' and line[p] != '\t') : (p += 1) {}
-        if (s == p) break;
-        toks[n] = line[s..p];
-        n += 1;
-    }
-    if (n < 14) return false;
-    if (!kindFromName(toks[0], &ev.kind)) return false;
-    const target = parse.parseUint(toks[1]) orelse return false;
-    const chv = parse.parseUint(toks[2]) orelse return false;
-    const code = parse.parseUint(toks[3]) orelse return false;
-    const mods = parse.parseUint(toks[4]) orelse return false;
-    const x = parse.parseInt(toks[5]) orelse return false;
-    const y = parse.parseInt(toks[6]) orelse return false;
-    const button = parse.parseUint(toks[7]) orelse return false;
-    const clicks = parse.parseUint(toks[8]) orelse return false;
-    const wheel = parse.parseInt(toks[9]) orelse return false;
-    const cmd = parse.parseUint(toks[10]) orelse return false;
-    const now_ms = parse.parseUint(toks[11]) orelse return false;
-    const cols = parse.parseUint(toks[12]) orelse return false;
-    const rows = parse.parseUint(toks[13]) orelse return false;
-    ev.target = @intCast(u16, target);
-    ev.ch = @intCast(u8, chv);
-    ev.code = @intCast(u16, code);
-    ev.mods = @intCast(u8, mods);
-    ev.x = x;
-    ev.y = y;
-    ev.button = @intCast(u8, button);
-    ev.clicks = @intCast(u8, clicks);
-    ev.wheel = wheel;
-    ev.cmd = @intCast(u16, cmd);
-    ev.now_ms = now_ms;
-    ev.cols = cols;
-    ev.rows = rows;
-    return true;
-}
-
 fn replayEvents() void {
     var p: usize = 0;
     while (p < g_events_len) {
@@ -1060,7 +1014,7 @@ fn replayEvents() void {
         if (q >= line.len) continue;
         if (line[q] == '#') continue;
         var ev: std_ui.UiEvent = undefined;
-        if (!parseEvent(line, &ev)) continue;
+        if (!ui_replay.parseEvent(line, &ev)) continue;
         if (ev.kind == .command) {
             const rc = runCommand(ev.cmd);
             if (rc != 0) g_exit = rc;
@@ -1068,6 +1022,9 @@ fn replayEvents() void {
             continue;
         }
         if (ev.kind == .resize) {
+            const geom = ui_gfx.fitGrid(g_gfx, ev.cols, ev.rows);
+            ev.cols = geom.cols;
+            ev.rows = geom.rows;
             _ = std_ui.uiHandle(&g_ui, &ev);
             layoutAndDraw(ev.now_ms);
             continue;
@@ -1086,36 +1043,12 @@ fn dumpScreen() void {
     std.io.fileClose(fd);
 }
 
-fn mapGfxEvent(raw: *const gfx.Event, now_ms: u32) std_ui.UiEvent {
-    var ev = std_ui.UiEvent{
-        .kind = .timer,
-        .target = 0,
-        .ch = 0,
-        .code = 0,
-        .mods = 0,
-        .x = 0,
-        .y = 0,
-        .button = 0,
-        .clicks = 1,
-        .wheel = 0,
-        .cols = 100,
-        .rows = 40,
-        .cmd = 0,
-        .now_ms = now_ms,
-    };
-    ev.ch = raw.ch;
-    ev.code = raw.code;
-    ev.mods = raw.mods;
-    ev.x = @intCast(i32, raw.x);
-    ev.y = @intCast(i32, raw.y);
-    ev.button = raw.button;
-    ev.wheel = raw.wheel;
-    ev.cols = raw.cols;
-    ev.rows = raw.rows;
-    if (raw.kind == .key_down) {
-        if (raw.ch >= 32 and raw.ch <= 126) ev.kind = .char else ev.kind = .key;
-    } else if (raw.kind == .mouse_down) ev.kind = .mouse_down else if (raw.kind == .mouse_up) ev.kind = .mouse_up else if (raw.kind == .mouse_move) ev.kind = .mouse_move else if (raw.kind == .wheel) ev.kind = .wheel else if (raw.kind == .resize) ev.kind = .resize else if (raw.kind == .close) ev.kind = .close else if (raw.kind == .focus_gained) ev.kind = .focus_in else if (raw.kind == .focus_lost) ev.kind = .focus_out;
-    return ev;
+fn gridChanged(before_cols: u16, before_rows: u16) void {
+    if (g_test_mode) return;
+    if (g_ui.cols == before_cols and g_ui.rows == before_rows) return;
+    g_settings.cols = g_ui.cols;
+    g_settings.rows = g_ui.rows;
+    _ = ui_gfx.saveSettings(ui_gfx.SETTINGS_PATH, &g_settings);
 }
 
 fn runInteractive() void {
@@ -1144,8 +1077,16 @@ fn runInteractive() void {
         }
         if (raw.kind == .close) break;
         const now_ms = time.ticksMs();
-        var ev = mapGfxEvent(&raw, now_ms);
+        const before_cols = g_ui.cols;
+        const before_rows = g_ui.rows;
+        var ev = ui_replay.mapGfxEvent(&raw, now_ms);
+        if (raw.kind == .resize) {
+            const geom = ui_gfx.fitGrid(g_gfx, raw.cols, raw.rows);
+            ev.cols = geom.cols;
+            ev.rows = geom.rows;
+        }
         _ = std_ui.uiHandle(&g_ui, &ev);
+        if (raw.kind == .resize) gridChanged(before_cols, before_rows);
         layoutAndDraw(now_ms);
         if (g_exit != 0) break;
     }
@@ -1224,6 +1165,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     }
 
     if (g_test_mode) {
+        g_settings = ui_gfx.defaultSettings();
         g_events_len = readWhole(events_path, g_events_buf[0..]);
         g_gfx = gfx.gfxOpenMemory(100, 40) catch {
             out("z98print: gfx open failed\n");
@@ -1233,7 +1175,11 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         const final = if (want_list) doList() else if (want_attrs) doAttrs() else autoCli();
         os.exit(final);
     } else {
-        g_gfx = gfx.gfxOpen("z98print", 100, 40) catch {
+        _ = ui_gfx.loadSettings(ui_gfx.SETTINGS_PATH, &g_settings);
+        const geom = ui_gfx.clampGrid(g_settings.cols, g_settings.rows);
+        g_settings.cols = @intCast(u16, geom.cols);
+        g_settings.rows = @intCast(u16, geom.rows);
+        g_gfx = gfx.gfxOpen("z98print", geom.cols, geom.rows) catch {
             out("z98print: gfx open failed\n");
             os.exit(3);
         };
@@ -1241,6 +1187,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
 
     ui_gfx.init(&g_adapter, g_gfx);
     buildWidgets();
+    _ = ui_gfx.applySettings(&g_adapter, &g_ui, &g_settings);
     setStatusText("ready");
     layoutAndDraw(0);
 

@@ -13,6 +13,8 @@
 #   - ui_settings_test.zig: theme/grid save/load defaults, exact body format,
 #     512-byte cap, CRC rejection, and solarized/white round-trips. It builds
 #     against a target-neutral gfx.Theme stub so it stays native.
+#   - ui_replay_test.zig: shared 14-field event parser and raw -> UiEvent map,
+#     plus ui_settings/ui_geom theme/grid wiring. Same gfx stub as settings.
 #
 # No live network, no TLS handshake, no host-clock mutation, no Windows/Wine
 # requirement. ui_gfx is Windows-only and lives in tier_ui_gfx.sh.
@@ -32,6 +34,7 @@ TEXT_TEST="examples/z98/common/tests/text_fold_test.zig"
 PIXEL_TEST="examples/z98/common/tests/pixel_source_test.zig"
 CRED_TEST="examples/z98/common/tests/cred_test.zig"
 SETTINGS_TEST="examples/z98/common/tests/ui_settings_test.zig"
+REPLAY_TEST="examples/z98/common/tests/ui_replay_test.zig"
 SETTINGS_STUB="examples/z98/common/tests/stubs"
 TLS_FIXTURE="examples/z98/common/tests/fixtures/mock_get.http"
 
@@ -65,7 +68,7 @@ for tool in sh grep; do
 done
 
 rm -rf "$OUT"
-mkdir -p "$OUT/tls" "$OUT/text" "$OUT/pixel" "$OUT/cred" "$OUT/settings" "$OUT/work"
+mkdir -p "$OUT/tls" "$OUT/text" "$OUT/pixel" "$OUT/cred" "$OUT/settings" "$OUT/replay" "$OUT/work"
 cd "$ROOT" || exit 1
 
 echo "== build tls_http_test =="
@@ -160,6 +163,25 @@ if ( cd "$OUT/work" && "$OUT/settings/ui_settings_test" ) >"$OUT/settings.out" 2
 else
     fail_case "ui_settings_test assertions (see $OUT/settings.out)"
     sed 's/^/       /' "$OUT/settings.out" | head -60
+fi
+
+echo "== build ui_replay_test =="
+if ! "$ZIG" -fsafe -I "$SETTINGS_STUB" -o "$OUT/replay" "$REPLAY_TEST" >"$OUT/replay.zig.log" 2>&1; then
+    fail_case "ui_replay_test zig compile (see $OUT/replay.zig.log)"
+    tail -40 "$OUT/replay.zig.log" | sed 's/^/       /'
+    finish
+fi
+if ! sh "$OUT/replay/build_target.sh" linux "$OUT/replay/ui_replay_test" >"$OUT/replay.link.log" 2>&1; then
+    fail_case "ui_replay_test native link (see $OUT/replay.link.log)"
+    tail -40 "$OUT/replay.link.log" | sed 's/^/       /'
+    finish
+fi
+if ( cd "$OUT/work" && "$OUT/replay/ui_replay_test" ) >"$OUT/replay.out" 2>&1 \
+    && grep -Fxq "ui_replay_test ok" "$OUT/replay.out"; then
+    pass_case "ui_replay_test: 14-field parse, raw map, settings/geometry wiring"
+else
+    fail_case "ui_replay_test assertions (see $OUT/replay.out)"
+    sed 's/^/       /' "$OUT/replay.out" | head -60
 fi
 
 finish

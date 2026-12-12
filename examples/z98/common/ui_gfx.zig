@@ -14,8 +14,51 @@ const gfx = @import("std_gfx.zig");
 const std_ui = @import("std_ui.zig");
 const arena_mod = @import("std_arena.zig");
 const text_fold = @import("text_fold.zig");
+const ui_geom = @import("ui_geom.zig");
+const ui_settings = @import("ui_settings.zig");
 
 const CLIP_MAX: usize = 16384;
+
+// Theme/grid persistence file. Every app stores it in its writable working
+// directory so a run from the install (or a test case directory) keeps its own
+// solarized/grid choice.
+pub const SETTINGS_PATH: []const u8 = "ui_settings.ini";
+
+pub const Settings = ui_settings.Settings;
+pub const defaultSettings = ui_settings.defaultSettings;
+
+pub fn loadSettings(path: []const u8, out: *Settings) bool {
+    return ui_settings.load(path, out);
+}
+
+pub fn saveSettings(path: []const u8, s: *const Settings) bool {
+    return ui_settings.save(path, s);
+}
+
+// Clamp a stored/open grid to the shared 80x25..100x40 range without any pixel
+// metrics. uiGeomFit with 1x1 cells treats the grid itself as the area.
+pub fn clampGrid(cols: u32, rows: u32) ui_geom.Geom {
+    return ui_geom.uiGeomFit(cols, rows, 1, 1);
+}
+
+// Fit a resize's client-pixel grid through the same helper the PAL grid uses,
+// so the app, std_ui, and hit-testing agree on the effective cols/rows.
+pub fn fitGrid(g: *gfx.Gfx, cols: u32, rows: u32) ui_geom.Geom {
+    var cw: u32 = 0;
+    var ch: u32 = 0;
+    gfx.gfxCharSize(g, &cw, &ch);
+    return ui_geom.uiGeomFit(cols * cw, rows * ch, cw, ch);
+}
+
+// Apply persisted settings to a freshly initialized Ui: solarized (or the saved
+// theme) through setTheme so the grid repaints, then the clamped grid. Returns
+// the effective geometry; callers persist only after a later real change.
+pub fn applySettings(adapter: *Adapter, ui: *std_ui.Ui, s: *const Settings) ui_geom.Geom {
+    const geom = clampGrid(s.cols, s.rows);
+    _ = setTheme(adapter, ui, s.theme);
+    std_ui.uiResize(ui, geom.cols, geom.rows);
+    return geom;
+}
 
 pub const Adapter = struct {
     g: *gfx.Gfx,
