@@ -19,6 +19,14 @@ This fixture asserts, for each accessor:
   length and byte-identical `name` / `input` / `expected` for every entry);
 - no `name` is duplicated within a set.
 
+Task 3 adds the malformed-vector contract to the same fixture: `hexDecode`
+rejects an invalid hex nibble, a truncated source, and a wrong decoded length
+with a clean `HexDecodeStatus` (never a trap), while `hexNibble` returns `0xFF`
+for any non-hex byte. Valid decodes still return `ok` plus the decoded length.
+The fixture also exercises the lazy-decode path: the KAT bytes are decoded on
+first accessor use rather than in module init, so the accessor results must
+remain deterministic across repeated calls.
+
 It intentionally does NOT require non-empty sets, so it stays GREEN while the
 registry is still being populated. Any inconsistency increments `g_fail` and
 calls `@panic`.
