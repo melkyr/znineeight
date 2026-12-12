@@ -551,6 +551,104 @@ fn runKeyTest() void {
     }
 }
 
+fn bufEquals(b: *buffer.GapBuffer, s: []const u8) bool {
+    if (buffer.bufLen(b) != s.len) return false;
+    var i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        if (buffer.bufByteAt(b, i) != s[i]) return false;
+    }
+    return true;
+}
+
+fn stepCtrlCode(st: *ui.UiState, vk: u16) bool {
+    var ev = evBase(.key_down);
+    ev.code = vk;
+    ev.mods = 2;
+    return ui.uiStep(st, &ev);
+}
+
+fn stepCtrlCh(st: *ui.UiState, c: u8) bool {
+    var ev = evBase(.key_down);
+    ev.ch = c;
+    ev.mods = 2;
+    return ui.uiStep(st, &ev);
+}
+
+fn stepPlainKey(st: *ui.UiState, code: u16, ch: u8) bool {
+    var ev = evBase(.key_down);
+    ev.code = code;
+    ev.ch = ch;
+    return ui.uiStep(st, &ev);
+}
+
+fn ctrlFail(msg: []const u8) void {
+    io.write("CTRLTEST FAIL ");
+    io.write(msg);
+    io.write("\n");
+    os.exit(1);
+}
+
+// Windows/Wine evidence for the raw-chord -> Ctrl-command path. The shared PAL
+// now delivers Ctrl/Alt with ch=0 and the virtual key in code, so drive each
+// shortcut through the same uiStep the live pump uses and assert its effect.
+fn runCtrlTest() void {
+    var arena = arena_mod.init(g_arena_buf[0..]);
+    const b = buffer.bufInit(&arena, 64) catch {
+        fail("z9edit: ctrl-test buffer init failed");
+        return;
+    };
+    buffer.bufInsert(b, 0, "abc") catch {
+        fail("z9edit: ctrl-test insert failed");
+        return;
+    };
+    const g = gfx.gfxOpenMemory(80, 25) catch {
+        fail("z9edit: ctrl-test gfxOpenMemory failed");
+        return;
+    };
+    const st = ui.uiInit(&arena, g, b, "ctrl-test") catch {
+        gfx.gfxClose(g);
+        fail("z9edit: ctrl-test uiInit failed");
+        return;
+    };
+    ui.uiSetSavePath(st, "ctrltest.out");
+    _ = file_mod.remove("ctrltest.out") catch {};
+
+    // Code-path frames (ch=0, mods=Ctrl): A C V Z A X Z S.
+    if (!stepCtrlCode(st, 0x41)) ctrlFail("Ctrl+A step");
+    if (!stepCtrlCode(st, 0x43)) ctrlFail("Ctrl+C step");
+    if (!stepPlainKey(st, 0x24, 0)) ctrlFail("Home step");
+    if (!stepPlainKey(st, 0x2E, 127)) ctrlFail("Delete step");
+    if (!bufEquals(b, "bc")) ctrlFail("Ctrl+C/Home/Delete changed the wrong range");
+    if (!stepCtrlCode(st, 0x56)) ctrlFail("Ctrl+V step");
+    if (!bufEquals(b, "abcbc")) ctrlFail("Ctrl+C then Ctrl+V did not paste the copy");
+    if (!stepCtrlCode(st, 0x5A)) ctrlFail("Ctrl+Z step");
+    if (!bufEquals(b, "bc")) ctrlFail("Ctrl+Z did not undo the paste");
+    if (!stepCtrlCode(st, 0x41)) ctrlFail("Ctrl+A reselect step");
+    if (!stepCtrlCode(st, 0x58)) ctrlFail("Ctrl+X step");
+    if (!bufEquals(b, "")) ctrlFail("Ctrl+A then Ctrl+X did not cut");
+    if (!stepCtrlCode(st, 0x5A)) ctrlFail("Ctrl+Z undo cut step");
+    if (!bufEquals(b, "bc")) ctrlFail("Ctrl+Z did not undo the cut");
+    if (!stepCtrlCode(st, 0x53)) ctrlFail("Ctrl+S step");
+    if (!file_mod.exists("ctrltest.out")) ctrlFail("Ctrl+S did not write ctrltest.out");
+    const saved = file_mod.readAll(&arena, "ctrltest.out") catch {
+        ctrlFail("Ctrl+S output unreadable");
+        return;
+    };
+    if (!strEq(saved, "bc")) ctrlFail("Ctrl+S saved unexpected bytes");
+
+    // Injected-ch frames (the existing --smoke path) must still work.
+    if (!stepCtrlCh(st, 'a')) ctrlFail("injected Ctrl+A step");
+    if (!stepCtrlCh(st, 'x')) ctrlFail("injected Ctrl+X step");
+    if (!bufEquals(b, "")) ctrlFail("injected Ctrl+A/X did not cut");
+    if (!stepCtrlCh(st, 'z')) ctrlFail("injected Ctrl+Z step");
+    if (!bufEquals(b, "bc")) ctrlFail("injected Ctrl+Z did not undo");
+
+    // Ctrl+Q is the quit command: uiStep must report false.
+    if (stepCtrlCode(st, 0x51)) ctrlFail("Ctrl+Q did not request quit");
+    gfx.gfxClose(g);
+    io.write("CTRLTEST OK\n");
+}
+
 fn runClipTest() void {
     var arena = arena_mod.init(g_arena_buf[0..]);
     const g = gfx.gfxOpen("z9edit cliptest", COLS, ROWS) catch {
@@ -742,6 +840,10 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         runClipTest();
         return;
     }
+    if (argc >= 2 and strEq(argAt(argv, 1), "--ctrl-test")) {
+        runCtrlTest();
+        return;
+    }
     if (argc >= 2 and strEq(argAt(argv, 1), "--theme-test")) {
         runThemeTest();
         return;
@@ -755,7 +857,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         return;
     }
     if (argc < 2) {
-        io.write("usage: z9edit <path> | z9edit --smoke <in> <out> | z9edit --live-smoke <in> | z9edit --wheel-test | --keytest | --clip-test | --theme-test | --theme-paint <in> | --idle-test <in>\n");
+        io.write("usage: z9edit <path> | z9edit --smoke <in> <out> | z9edit --live-smoke <in> | z9edit --wheel-test | --keytest | --clip-test | --ctrl-test | --theme-test | --theme-paint <in> | --idle-test <in>\n");
         os.exit(2);
         return;
     }

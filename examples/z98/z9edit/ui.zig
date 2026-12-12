@@ -507,7 +507,13 @@ fn handleKey(st: *UiImpl, ev: *const gfx.Event) bool {
     const ctrl = (ev.mods & 2) != 0;
     const shift = (ev.mods & 1) != 0;
     if (ctrl) {
+        // Shared PAL delivers Ctrl/Alt chords with ch=0 and the virtual key in
+        // code. Keep the injected-ch path for the scripted smoke tests, but
+        // also resolve A..Z shortcuts from the key code.
         if (ev.ch != 0) return handleCommand(st, ev.ch);
+        if (ev.code >= 0x41 and ev.code <= 0x5A) {
+            return handleCommand(st, @intCast(u8, ev.code));
+        }
         return true;
     }
     if (ev.code == 0x71) {

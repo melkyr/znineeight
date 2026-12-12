@@ -112,11 +112,13 @@ BUILD_LOG="$OUT/build.log"
 CONSOLE_BUILD_LOG="$OUT/build_console.log"
 EXTRA_LIBS="-luser32 -lgdi32" \
 DUMP_TARGET="-osw" \
+ROOT="$ROOT" \
     bash "$CROSS" "$ZIG" "$ENTRY" "$OUT/work_console" "$CONSOLE_EXE" >"$CONSOLE_BUILD_LOG" 2>&1
 CONSOLE_RC=$?
 EXTRA_LIBS="-luser32 -lgdi32" \
 DUMP_TARGET="-osw" \
 EXTRA_LDFLAGS="-Wl,--subsystem,windows" \
+ROOT="$ROOT" \
     bash "$CROSS" "$ZIG" "$ENTRY" "$OUT/work_gui" "$EXE" >"$BUILD_LOG" 2>&1
 BUILD_RC=$?
 tail -3 "$BUILD_LOG" | sed 's/^/       /'
@@ -477,6 +479,20 @@ else
             pass_case "VK_DELETE pumps code=0x2E ch=127 (KEYTEST OK)"
         else
             fail_case "pump-level Delete test failed (see $KEY_LOG)"
+        fi
+
+        # Ctrl commands from the shared PAL contract: ch=0 + VK code. Drives
+        # Ctrl+S/Q/Z/C/X/V/A (and the legacy injected-ch path) through uiStep.
+        CTRL_DIR="$OUT/ctrl_shortcuts"
+        mkdir -p "$CTRL_DIR"
+        CTRL_LOG="$OUT/ctrltest.log"
+        if ( cd "$CTRL_DIR" && timeout 60 wine "$CONSOLE_EXE" --ctrl-test ) \
+            >"$CTRL_LOG" 2>&1 \
+            && grep -q 'CTRLTEST OK' "$CTRL_LOG" \
+            && [ -f "$CTRL_DIR/ctrltest.out" ]; then
+            pass_case "Ctrl+A/S/Q/Z/C/X/V map from VK code (CTRLTEST OK)"
+        else
+            fail_case "Ctrl-command test failed (see $CTRL_LOG)"
         fi
 
         # Real runInteractive path: load/open/loop, minimize, restore, close.
