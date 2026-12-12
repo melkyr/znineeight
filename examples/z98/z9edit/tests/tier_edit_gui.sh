@@ -489,8 +489,9 @@ else
         if ( cd "$CTRL_DIR" && timeout 60 wine "$CONSOLE_EXE" --ctrl-test ) \
             >"$CTRL_LOG" 2>&1 \
             && grep -q 'CTRLTEST OK' "$CTRL_LOG" \
-            && [ -f "$CTRL_DIR/ctrltest.out" ]; then
-            pass_case "Ctrl+A/S/Q/Z/C/X/V map from VK code (CTRLTEST OK)"
+            && [ -f "$CTRL_DIR/ctrltest.out" ] \
+            && [ "$(cat "$CTRL_DIR/ctrltest.out")" = "bc" ]; then
+            pass_case "Ctrl+A/S/Q/Z/C/X/V map from VK code (CTRLTEST OK, Ctrl+S saved bc)"
         else
             fail_case "Ctrl-command test failed (see $CTRL_LOG)"
         fi

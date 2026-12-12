@@ -547,6 +547,7 @@ if [ "$RC" -eq 0 ] \
     && has "$d/picker.log" "PRINT ui=options count=5" \
     && has "$d/picker.log" "PRINT ui=option format=image/pwg-raster" \
     && has "$d/picker.log" "PRINT ui=print status=1 format=image/pwg-raster" \
+    && has "$d/picker.log" "PRINT ui=progress job_state=5 pct=60" \
     && has "$d/picker.log" "PRINT ui=progress job_state=9 pct=100" \
     && has "$d/picker.log" "PRINT ui_final phase=done" \
     && has "$d/picker.log" "progress=100" \
@@ -570,6 +571,8 @@ run_app "$d" err.log --test-events ev.txt
 if [ "$RC" -eq 0 ] \
     && has "$d/err.log" "PRINT ui=error reason=bad-url" \
     && has "$d/err.log" "PRINT ui_final phase=idle" \
+    && ! has "$d/err.log" "PRINT ui=print" \
+    && ! has "$d/err.log" "PRINT ui=progress" \
     && has "$d/screen.txt" "bad URL"; then
     pass_case "picker rejects non-IPP URL with a visible error"
 else
@@ -599,6 +602,7 @@ run_app "$d" cancel.log --test-events ev.txt
 if [ "$RC" -eq 0 ] \
     && has "$d/cancel.log" "PRINT ui=print status=1 format=application/postscript" \
     && has "$d/cancel.log" "PRINT ui=cancel status=1 job=ipp://print.test/jobs/1" \
+    && ! has "$d/cancel.log" "PRINT ui=progress" \
     && has "$d/cancel.log" "PRINT ui_final phase=done" \
     && has "$d/cancel.log" "progress=100" \
     && has "$d/screen.txt" "cancelled"; then

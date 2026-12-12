@@ -523,6 +523,27 @@ else
     fail_log send_fail
 fi
 
+d=$(new_case send_ok)
+cat >"$d/events.txt" <<'EOF'
+focus_in 5 0 0 0 0 0 0 0 0 0 0 2000 100 40
+char 0 104 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 101 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 108 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 108 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 111 0 0 0 0 0 0 0 0 0 2100 100 40
+key 0 0 13 0 0 0 0 0 0 0 2200 100 40
+EOF
+if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "IRC send_fail=0 send_ok=1" "$d.log" \
+    && grep -Fq "IRC flood allowed=1 denied=0" "$d.log" \
+    && grep -Fxq "IRC input=" "$d.log" \
+    && ! grep -Fq "send failed" "$d.log"; then
+    pass_case "successful send consumes one flood token and clears the input"
+else
+    fail_case "send success case"
+    fail_log send_ok
+fi
+
 d=$(new_case longline_utf8)
 set_scenario "$d" longline
 printf '# idle\n' >"$d/events.txt"
