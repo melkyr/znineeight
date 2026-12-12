@@ -14,6 +14,7 @@
 
 - Operator is sole authority; plan text is the only authorization.
 - Task 1I and Task 2I must complete before any fix. A mandatory operator stop follows Task 2I.
+- Task 2BI is investigation-only. A mandatory operator stop follows Task 2BI; do not start Task 2BF or Task 3 until the operator decides whether to dispatch a second fix task.
 - Existing handled OWC `.exe` files must be used under Wine to reproduce runtime failures.
 - No OWC compiler installation is assumed. Generated-C, local C89/MinGW, static PE/C checks, and Wine are local evidence; OWC/hardware remains operator evidence.
 - One seed freeze only: **v177**, after all compiler/stdlib changes.
@@ -30,7 +31,7 @@
 
 - **OWC runtime crash:** existing `.exe` crashes under Wine must be reproduced and explained, not inferred only from generated C.
 - **Compiler defect boundary:** if the fix is avoidable, the compiler defect and repro must still be recorded; do not hide it in app code.
-- **Literal emission:** no generated C string literal may exceed 65535 bytes.
+- **Literal emission:** no generated C string literal may exceed 65535 bytes. Task 2F fixes the main quoted-literal path; Task 2BI must determine whether every emitted-literal path, including `emitNameBlob`, needs a universal fix.
 - **Win32 declaration order:** `Shell_NotifyIconA` must not be hand-declared before `<shellapi.h>` on Windows.
 - **Live UI input:** tests must exercise real PAL mapping, not only injected `UiEvent`s.
 - **Readability:** normal text must be legible on the default solarized theme.
@@ -305,6 +306,48 @@ git add sf/src/std_pq_test.zig repro/mi_matrix/stdlib_owc_literal_xmod scripts/s
 git commit -m "fix(std): avoid oversized OWC literals"
 ```
 The compiler branch must not create or commit `examples/compiler_defects.md`/`repro/compiler_defects/D39_owc_long_literal`.
+
+---
+
+### Task 2BI: Universal literal-emission blast radius
+
+**Files:**
+- Read: `sf/src/c89_emit.zig`, all emitted C/H under `/tmp/p5post_owc_ui/`
+- Read: `scripts/compiler/check_c_string_literal_len.sh`, `repro/mi_matrix/stdlib_owc_literal_xmod/`
+- Read: Task 2I report and Task 2F report
+- Report: `.superpowers/sdd/2026-12-11-z98-p5-postm4d-owc-ui-repair-plan/task-2BI-report.md`
+- No product/stdlib/doc edits, no fix, no commit.
+
+**Interfaces:**
+- Consumes: Task 2F compiler branch; Task 2I root cause
+- Produces: universal-literal blast radius, feasibility verdict, exact 2BF file/function scope, and stop evidence
+
+- [ ] **Step 1: Inventory every emitted-literal path**
+
+Search `sf/src/c89_emit.zig` for `emitCStringLiteralEx`, `emitCStringLiteral`, `emitCStringBytes`, `emitNameBlob`, and any direct quoted-literal writes. Record each path, its escaping mode, and whether it is currently chunked.
+
+- [ ] **Step 2: Measure the current corpus**
+
+Scan emitted C from all 17 kit apps and the compiler fixtures. Record maximum literal-token length and every path that can still exceed 65535. Specifically analyze `emitNameBlob` with large enum/struct member-name sets and count how close current apps come to the limit.
+
+- [ ] **Step 3: Assess universal chunking feasibility**
+
+For each unchunked path, determine whether adjacent C89 literal concatenation preserves exact bytes, name-blob offset/length arrays, escaping, const context, ABI, and OWC behavior. Record test/gate impact.
+
+- [ ] **Step 4: State blast radius and recommendation**
+
+List exact compiler functions, fixtures, gates, app emission, kit regeneration, and v177 interactions. Give one verdict: universal fix feasible now, feasible with named risks, or not feasible. Recommend whether Task 2BF should be dispatched. Do not implement.
+
+---
+
+### Task STOP2: Mandatory operator review of Task 2BI
+
+**Files:** none
+**Interfaces:** Consumes Task 2BI report.
+
+- [ ] **Step 1: Stop here**
+
+Present the Task 2BI report. Do not start Task 2BF or Task 3 until the operator decides whether to dispatch a second fix task.
 
 ---
 
@@ -949,4 +992,4 @@ Present generated-C evidence, app tier evidence, kit location, and exact OWC/har
 
 ## Execution handoff
 
-Recommended: subagent-driven execution. Commit this plan and spec before Task 0. Tasks 1I/2I are investigation-only and must be reviewed before the mandatory operator stop. Tasks 1F-16 are independent enough for per-task implementer/reviewer pairs, with the whole-branch final review in Task 16.
+Recommended: subagent-driven execution. Commit this plan and spec before Task 0. Tasks 1I/2I are investigation-only and must be reviewed before the first mandatory operator stop. Tasks 1F/2F are fixes. Task 2BI is investigation-only and must be reviewed before the second mandatory stop. Tasks 2BF and 3-16 proceed only after the operator settles the 2BI stop. Tasks 1F-16 are independent enough for per-task implementer/reviewer pairs, with the whole-branch final review in Task 16.

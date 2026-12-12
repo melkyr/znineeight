@@ -62,8 +62,12 @@ The operator requires:
 3. **Mandatory operator stop.** No fix is landed yet. The operator reads both investigation reports and decides the compiler/workaround branch.
 4. **Task 1F** OWC compile fix.
 5. **Task 2F** OWC runtime/compiler fix, or the approved workaround path plus a documented compiler defect and repro.
+6. **Task 2BI** universal literal-emission blast radius and feasibility investigation.
+7. **Mandatory operator stop.** Decide whether to dispatch a second fix task (2BF) or proceed.
+8. **Task 2BF** only if the operator authorizes it.
+9. **Task 3** and later tasks proceed only after the Task 2BI stop is settled.
 
-Only after that stop may the shared UI work and later tasks proceed.
+Only after those stops may the shared UI work and later tasks proceed.
 
 ## 7. OWC compile repair
 
