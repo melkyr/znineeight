@@ -21,6 +21,7 @@ The app reads and writes these files in the current directory:
 - `known_hosts.ini` — plaintext TOFU pins;
 - `saved.gmi` — body saved with `Ctrl+S`;
 - `time_state.ini` — time-ensure state;
+- `ui_settings.ini` — persisted theme (`solarized`/`white`) and grid;
 - `server.bin` / `response.gmi` — test-only replay inputs.
 
 ## Status

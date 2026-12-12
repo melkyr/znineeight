@@ -1,3 +1,4 @@
+
 // main.zig — z98gem: native Gemini browser for P5-M4D (design §7.2, Task 16).
 //
 // Implements the address bar, document pane, and status bar over the shared
@@ -37,7 +38,9 @@ const parse = @import("std_parse.zig");
 const URL_MAX: usize = 1024;
 const BODY_MAX: usize = 65536;
 const RENDER_MAX: usize = 65536;
-const LINES_MAX: usize = 512;
+const LINES_MAX: usize = 2048;
+const RAW_LINES_MAX: usize = 512;
+const WRAP_COLS: usize = 80;
 const LINKS_MAX: usize = 256;
 const HISTORY_MAX: usize = 64;
 const BOOKMARK_MAX: usize = 64;
@@ -73,6 +76,9 @@ const W_MODAL: u16 = 10;
 const W_MODAL_LABEL: u16 = 11;
 const W_MODAL_OK: u16 = 12;
 const W_MODAL_NO: u16 = 13;
+const W_MODAL_HOST: u16 = 14;
+const W_MODAL_FP: u16 = 15;
+const W_MODAL_DATES: u16 = 16;
 
 const PinState = enum(u8) { none, new, pinned, changed };
 const ModalKind = enum(u8) { none, new, expired, changed };
@@ -95,8 +101,8 @@ fn slotSet(s: *UrlSlot, text: []const u8) void {
 }
 
 const Line = struct {
-    off: u16,
-    len: u16,
+    off: u32,
+    len: u32,
     kind: gemini.GeminiLineKind,
     link_idx: u16,
 };
@@ -152,6 +158,19 @@ var g_status_buf: [STATUS_MAX]u8 = undefined;
 var g_status_len: usize = 0;
 var g_modal_buf: [MODAL_MAX]u8 = undefined;
 var g_modal_len: usize = 0;
+var g_modal_host_buf: [160]u8 = undefined;
+var g_modal_host_len: usize = 0;
+var g_modal_fp_buf: [96]u8 = undefined;
+var g_modal_fp_len: usize = 0;
+var g_modal_dates_buf: [128]u8 = undefined;
+var g_modal_dates_len: usize = 0;
+var g_title_buf: [128]u8 = undefined;
+var g_title_len: usize = 0;
+var g_page_title_buf: [128]u8 = undefined;
+var g_page_title_len: usize = 0;
+var g_notice_buf: [64]u8 = undefined;
+var g_notice_len: usize = 0;
+var g_fetch_count: usize = 0;
 var g_url: UrlSlot = undefined;
 var g_body: [BODY_MAX]u8 = undefined;
 var g_body_len: usize = 0;
@@ -233,6 +252,53 @@ fn modalName() []const u8 {
     if (g_modal == .expired) return "expired";
     if (g_modal == .changed) return "changed";
     return "none";
+}
+
+fn themeName(t: gfx.Theme) []const u8 {
+    if (t == .white) return "white";
+    if (t == .dark) return "dark";
+    return "solarized";
+}
+
+fn setNotice(text: []const u8) void {
+    g_notice_len = copyInto(g_notice_buf[0..], text);
+}
+
+fn noticeText() []const u8 {
+    if (g_notice_len == 0) return "-";
+    return g_notice_buf[0..g_notice_len];
+}
+
+fn titleText() []const u8 {
+    if (g_title_len == 0) return "-";
+    return g_title_buf[0..g_title_len];
+}
+
+fn hexByte(c: u8) u8 {
+    if (c < 10) return c + '0';
+    return c - 10 + 'a';
+}
+
+fn setModalField(id: u16, buf: []u8, out_len: *usize, text: []const u8) void {
+    out_len.* = copyInto(buf, text);
+    var i: usize = 0;
+    while (i < g_ui.widget_count) : (i += 1) {
+        if (g_ui.widgets[i].id == id) g_ui.widgets[i].text = buf[0..out_len.*];
+    }
+}
+
+fn buildWindowTitle(url: []const u8) void {
+    var p: usize = 0;
+    p += copyInto(g_title_buf[p..], "z98gem - ");
+    if (g_page_title_len > 0) {
+        p += copyInto(g_title_buf[p..], g_page_title_buf[0..g_page_title_len]);
+    } else if (parseGeminiUrl(url)) |hp| {
+        p += copyInto(g_title_buf[p..], hp.host);
+    } else {
+        p += copyInto(g_title_buf[p..], url);
+    }
+    g_title_len = p;
+    _ = g_ui.backend.title(g_ui.backend.ctx, g_title_buf[0..g_title_len]);
 }
 
 fn kindName(k: gemini.GeminiLineKind) []const u8 {
@@ -354,6 +420,13 @@ fn setStatus() void {
     p += copyInto(g_status_buf[p..], " links=");
     const ls = parse.utoa(tmp[0..], @intCast(u32, g_link_count));
     p += copyInto(g_status_buf[p..], ls);
+    p += copyInto(g_status_buf[p..], " bookmarks=");
+    const bks = parse.utoa(tmp[0..], @intCast(u32, g_bookmark_count));
+    p += copyInto(g_status_buf[p..], bks);
+    if (g_notice_len > 0) {
+        p += copyInto(g_status_buf[p..], " | ");
+        p += copyInto(g_status_buf[p..], g_notice_buf[0..g_notice_len]);
+    }
     if (g_truncated) p += copyInto(g_status_buf[p..], " truncated");
     g_status_len = p;
     var i: usize = 0;
@@ -407,6 +480,37 @@ fn openModal(kind: ModalKind, text: []const u8, allow_continue: bool) void {
     if (allow_continue) setFocus(W_MODAL_OK) else setFocus(W_MODAL_NO);
 }
 
+fn openTofuModal(kind: ModalKind, host: []const u8, port: u16, sha: []const u8,
+    first_seen: i64, not_after: i64, allow_continue: bool, title: []const u8) void
+{
+    openModal(kind, title, allow_continue);
+    var b: [160]u8 = undefined;
+    var tmp: [24]u8 = undefined;
+    var p: usize = 0;
+    p += copyInto(b[p..], "host=");
+    p += copyInto(b[p..], host);
+    p += copyInto(b[p..], " port=");
+    p += copyInto(b[p..], parse.utoa(tmp[0..], port));
+    setModalField(W_MODAL_HOST, g_modal_host_buf[0..], &g_modal_host_len, b[0..p]);
+
+    p = 0;
+    p += copyInto(b[p..], "sha256=");
+    var i: usize = 0;
+    while (i < 32) : (i += 1) {
+        b[p] = hexByte(sha[i] >> 4);
+        b[p + 1] = hexByte(sha[i] & 15);
+        p += 2;
+    }
+    setModalField(W_MODAL_FP, g_modal_fp_buf[0..], &g_modal_fp_len, b[0..p]);
+
+    p = 0;
+    p += copyInto(b[p..], "first_seen=");
+    p += copyInto(b[p..], parse.itoa64(tmp[0..], first_seen));
+    p += copyInto(b[p..], " not_after=");
+    p += copyInto(b[p..], parse.itoa64(tmp[0..], not_after));
+    setModalField(W_MODAL_DATES, g_modal_dates_buf[0..], &g_modal_dates_len, b[0..p]);
+}
+
 fn closeModal() void {
     g_ui.modal_count = 0;
     g_ui.modals[0] = 0;
@@ -414,7 +518,9 @@ fn closeModal() void {
     var i: usize = 0;
     while (i < g_ui.widget_count) : (i += 1) {
         if (g_ui.widgets[i].id == W_MODAL or g_ui.widgets[i].id == W_MODAL_LABEL or
-            g_ui.widgets[i].id == W_MODAL_OK or g_ui.widgets[i].id == W_MODAL_NO)
+            g_ui.widgets[i].id == W_MODAL_OK or g_ui.widgets[i].id == W_MODAL_NO or
+            g_ui.widgets[i].id == W_MODAL_HOST or g_ui.widgets[i].id == W_MODAL_FP or
+            g_ui.widgets[i].id == W_MODAL_DATES)
         {
             g_ui.widgets[i].w = 0;
             g_ui.widgets[i].h = 0;
@@ -427,10 +533,10 @@ fn placeModal() void {
     if (g_ui.modal_count == 0) return;
     const cols: i32 = @intCast(i32, g_ui.cols);
     const rows: i32 = @intCast(i32, g_ui.rows);
-    var w: i32 = 60;
+    var w: i32 = 78;
     if (w > cols - 4) w = cols - 4;
     if (w < 20) w = 20;
-    const h: i32 = 7;
+    const h: i32 = 9;
     const x = (cols - w) / 2;
     const y = (rows - h) / 2;
     var i: usize = 0;
@@ -446,14 +552,29 @@ fn placeModal() void {
             g_ui.widgets[i].y = y + 1;
             g_ui.widgets[i].w = w - 4;
             g_ui.widgets[i].h = 1;
-        } else if (id == W_MODAL_OK) {
+        } else if (id == W_MODAL_HOST) {
+            g_ui.widgets[i].x = x + 2;
+            g_ui.widgets[i].y = y + 2;
+            g_ui.widgets[i].w = w - 4;
+            g_ui.widgets[i].h = 1;
+        } else if (id == W_MODAL_FP) {
+            g_ui.widgets[i].x = x + 2;
+            g_ui.widgets[i].y = y + 3;
+            g_ui.widgets[i].w = w - 4;
+            g_ui.widgets[i].h = 1;
+        } else if (id == W_MODAL_DATES) {
             g_ui.widgets[i].x = x + 2;
             g_ui.widgets[i].y = y + 4;
+            g_ui.widgets[i].w = w - 4;
+            g_ui.widgets[i].h = 1;
+        } else if (id == W_MODAL_OK) {
+            g_ui.widgets[i].x = x + 2;
+            g_ui.widgets[i].y = y + 6;
             g_ui.widgets[i].w = 12;
             g_ui.widgets[i].h = 1;
         } else if (id == W_MODAL_NO) {
             g_ui.widgets[i].x = x + 16;
-            g_ui.widgets[i].y = y + 4;
+            g_ui.widgets[i].y = y + 6;
             g_ui.widgets[i].w = 10;
             g_ui.widgets[i].h = 1;
         }
@@ -492,15 +613,17 @@ fn historySetCurrent(url: []const u8) void {
     slotSet(&g_history[g_hist_index], url);
 }
 
-fn addBookmark(url: []const u8) void {
+fn addBookmark(url: []const u8) u8 {
     var i: usize = 0;
     while (i < g_bookmark_count) : (i += 1) {
-        if (eq(slotSlice(&g_bookmarks[i]), url)) return;
+        if (eq(slotSlice(&g_bookmarks[i]), url)) return 1;
     }
     if (g_bookmark_count < BOOKMARK_MAX) {
         slotSet(&g_bookmarks[g_bookmark_count], url);
         g_bookmark_count += 1;
+        return 0;
     }
+    return 2;
 }
 
 fn visitReset() void {
@@ -877,42 +1000,44 @@ fn readResponse(url: []const u8) bool {
 // Rendering
 // ---------------------------------------------------------------------------
 
-fn renderAppend(prefix: []const u8, text: []const u8) void {
-    var p: usize = 0;
-    p += copyInto(g_render[g_render_len..], prefix);
-    g_render_len += p;
-    var folded: [4096]u8 = undefined;
-    var f: []const u8 = text[0..0];
-    if (text_fold.displayFold(text, folded[0..], &g_fold)) |r| f = r;
-    const n = copyInto(g_render[g_render_len..], f);
-    g_render_len += n;
+fn renderAppendRaw(text: []const u8) bool {
+    if (g_render_len + text.len > g_render.len) return false;
+    var i: usize = 0;
+    while (i < text.len) : (i += 1) g_render[g_render_len + i] = text[i];
+    g_render_len += text.len;
+    return true;
 }
 
-fn addLine(kind: gemini.GeminiLineKind, off: usize, len: usize, link_idx: u16) void {
-    if (g_line_count >= LINES_MAX) return;
+fn addLine(kind: gemini.GeminiLineKind, off: usize, len: usize, link_idx: u16) bool {
+    if (g_line_count >= LINES_MAX) return false;
     g_lines[g_line_count] = Line{
-        .off = @intCast(u16, off),
-        .len = @intCast(u16, len),
+        .off = @intCast(u32, off),
+        .len = @intCast(u32, len),
         .kind = kind,
         .link_idx = link_idx,
     };
     g_line_count += 1;
+    return true;
 }
 
 fn renderBody(url: []const u8) void {
     g_render_len = 0;
     g_line_count = 0;
     g_link_count = 0;
-    var raw_lines: [LINES_MAX]gemini.GeminiLine = undefined;
+    g_page_title_len = 0;
+    var raw_lines: [RAW_LINES_MAX]gemini.GeminiLine = undefined;
     var n: usize = 0;
     if (g_http.mime_len >= 11 and eq(g_http.mime[0..11], "text/gemini")) {
         n = gemini.geminiLines(g_body[0..g_body_len], raw_lines[0..]) orelse 0;
     }
+    var overflow = false;
     var i: usize = 0;
     while (i < n) : (i += 1) {
         const gl = raw_lines[i];
         const off = g_render_len;
         var link_idx: u16 = 0xFFFF;
+        var prefix: [16]u8 = undefined;
+        var plen: usize = 0;
         if (gl.kind == .link) {
             link_idx = @intCast(u16, g_link_count);
             if (g_link_count < LINKS_MAX) {
@@ -926,25 +1051,57 @@ fn renderBody(url: []const u8) void {
             }
             var numbuf: [8]u8 = undefined;
             const ns = parse.utoa(numbuf[0..], @intCast(u32, g_link_count));
-            renderAppend("[", "");
-            renderAppend(ns, "");
-            renderAppend("] ", "");
-            renderAppend("", gl.text);
+            plen += copyInto(prefix[plen..], "[");
+            plen += copyInto(prefix[plen..], ns);
+            plen += copyInto(prefix[plen..], "] ");
         } else if (gl.kind == .heading) {
-            renderAppend("# ", gl.text);
+            plen += copyInto(prefix[plen..], "# ");
         } else if (gl.kind == .list) {
-            renderAppend("* ", gl.text);
+            plen += copyInto(prefix[plen..], "* ");
         } else if (gl.kind == .quote) {
-            renderAppend("> ", gl.text);
+            plen += copyInto(prefix[plen..], "> ");
         } else if (gl.kind == .preformat) {
-            renderAppend("| ", gl.text);
-        } else {
-            renderAppend("", gl.text);
+            plen += copyInto(prefix[plen..], "| ");
         }
-        addLine(gl.kind, off, g_render_len - off, link_idx);
+        if (!renderAppendRaw(prefix[0..plen])) {
+            overflow = true;
+            break;
+        }
+        const folded = text_fold.displayFold(gl.text, g_render[g_render_len..], &g_fold);
+        if (folded) |f| {
+            g_render_len += f.len;
+            if (gl.kind == .heading and g_page_title_len == 0 and f.len > 0) {
+                g_page_title_len = copyInto(g_page_title_buf[0..], f);
+            }
+        } else {
+            overflow = true;
+            break;
+        }
+        var seg = off;
+        var remaining = g_render_len - off;
+        if (remaining == 0) {
+            if (!addLine(gl.kind, off, 0, link_idx)) {
+                overflow = true;
+                break;
+            }
+        } else {
+            while (remaining > 0) {
+                const take = if (remaining > WRAP_COLS) WRAP_COLS else remaining;
+                if (!addLine(gl.kind, seg, take, link_idx)) {
+                    overflow = true;
+                    break;
+                }
+                seg += take;
+                remaining -= take;
+            }
+            if (overflow) break;
+        }
+    }
+    if (overflow) {
+        g_truncated = true;
+        g_error = "render-overflow";
     }
 }
-
 fn itemCount(ctx: *void) u32 {
     _ = ctx;
     return @intCast(u32, g_line_count);
@@ -987,6 +1144,7 @@ fn itemRender(ctx: *void, index: u32, cells: []std_ui.Cell) u32 {
 
 fn finishResponse(url: []const u8) void {
     renderBody(url);
+    buildWindowTitle(url);
     if (!g_truncated) g_error = "none";
     setStatus();
     historySetCurrent(url);
@@ -1004,6 +1162,7 @@ fn finishResponse(url: []const u8) void {
 // ---------------------------------------------------------------------------
 
 fn acceptPending() void {
+    if (g_modal != .new and g_modal != .expired) return;
     const hp = parseGeminiUrl(slotSlice(&g_pending_url)) orelse
         HostPort{ .host = TEST_HOST, .port = DEFAULT_PORT };
     if (g_modal == .new) {
@@ -1055,11 +1214,13 @@ fn handleRedirect(url: []const u8, status: u16, meta: []const u8) void {
 
 fn fetch(url: []const u8, hop: u8) void {
     resetResult();
+    g_fetch_count += 1;
     const expiry_bypass = g_expiry_bypass;
     g_expiry_bypass = false;
     g_hops = hop;
     if (g_modal != .none) return;
     if (hop == 0) {
+        g_notice_len = 0;
         visitReset();
         visitAdd(url);
         slotSet(&g_url, url);
@@ -1097,24 +1258,18 @@ fn fetch(url: []const u8, hop: u8) void {
         g_pending_sha = fp;
         g_pending_na = cert_na;
         closeConnection();
-        openModal(.new, "New TLS certificate. Accept and pin this host?", true);
+        openTofuModal(.new, hp.host, hp.port, fp[0..], g_now, cert_na, true, "New TLS certificate. Accept and pin this host?");
         setStatus();
         return;
     }
     const k = &g_known.entries[ki];
-    var same_sha = true;
-    var si: usize = 0;
-    while (si < 32) : (si += 1) {
-        if (k.sha256[si] != fp[si]) {
-            same_sha = false;
-            break;
-        }
-    }
+    const same_sha = known.shaEquals(k, fp[0..]);
+
     if (!same_sha) {
         g_pin = .changed;
         g_error = "pin-changed";
         closeConnection();
-        openModal(.changed, "CHANGED certificate: hard block. Pin not updated.", false);
+        openTofuModal(.changed, hp.host, hp.port, fp[0..], k.first_seen, k.not_after, false, "CHANGED certificate: hard block. Pin not updated.");
         setStatus();
         return;
     }
@@ -1131,7 +1286,7 @@ fn fetch(url: []const u8, hop: u8) void {
             g_pending_sha = fp;
             g_pending_na = cert_na;
             closeConnection();
-            openModal(.expired, "Certificate expired. Continue explicitly?", true);
+            openTofuModal(.expired, hp.host, hp.port, fp[0..], k.first_seen, if (k.not_after != 0) k.not_after else cert_na, true, "Certificate expired. Continue explicitly?");
             setStatus();
             return;
         }
@@ -1207,17 +1362,24 @@ fn onAddress(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
     return false;
 }
 
+fn openSelectedLink(row: i32) bool {
+    if (row < 0 or row >= @intCast(i32, g_line_count)) return false;
+    const li = g_lines[@intCast(usize, row)].link_idx;
+    if (li == 0xFFFF) return false;
+    openLink(@intCast(usize, li));
+    return true;
+}
+
 fn onDocument(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
     _ = ctx;
     var i: usize = 0;
     while (i < g_ui.widget_count) : (i += 1) {
         if (g_ui.widgets[i].id != id) continue;
         if (ev.kind == .key and ev.code == std_ui.KEY_ENTER) {
-            const sel = g_ui.states[i].sel_index;
-            if (sel >= 0 and sel < @intCast(i32, g_line_count)) {
-                const li = g_lines[@intCast(usize, sel)].link_idx;
-                if (li != 0xFFFF) openLink(@intCast(usize, li));
-            }
+            return openSelectedLink(g_ui.states[i].sel_index);
+        }
+        if (ev.kind == .mouse_down) {
+            _ = openSelectedLink(g_ui.states[i].sel_index);
             return true;
         }
         break;
@@ -1273,6 +1435,19 @@ fn emitLines() void {
     }
 }
 
+fn emitDocState() void {
+    var i: usize = 0;
+    while (i < g_ui.widget_count) : (i += 1) {
+        if (g_ui.widgets[i].id != W_DOC) continue;
+        out(" sel=");
+        outU32(@intCast(u32, g_ui.states[i].sel_index));
+        out(" top=");
+        outU32(@intCast(u32, g_ui.states[i].top_index));
+        return;
+    }
+    out(" sel=0 top=0");
+}
+
 fn emitStep(n: usize) void {
     if (!g_test_mode) return;
     out("GEM_STEP n=");
@@ -1301,6 +1476,13 @@ fn emitStep(n: usize) void {
     outU32(@intCast(u32, g_hops));
     out(" truncated=");
     if (g_truncated) out("1") else out("0");
+    out(" theme=");
+    out(themeName(ui_gfx.getTheme(&g_adapter)));
+    emitDocState();
+    out(" notice=");
+    out(noticeText());
+    out(" title=");
+    out(titleText());
     out("\n");
 }
 
@@ -1340,6 +1522,20 @@ fn emitFinal() void {
     if (g_truncated) out("1") else out("0");
     out("\nGEM expired=");
     if (g_expired) out("continued") else out("none");
+    out("\nGEM title=");
+    out(titleText());
+    out("\nGEM notice=");
+    out(noticeText());
+    out("\nGEM theme=");
+    out(themeName(ui_gfx.getTheme(&g_adapter)));
+    out("\nGEM fetch=");
+    outU32(@intCast(u32, g_fetch_count));
+    out("\nGEM modal_host=");
+    out(g_modal_host_buf[0..g_modal_host_len]);
+    out("\nGEM modal_fp=");
+    out(g_modal_fp_buf[0..g_modal_fp_len]);
+    out("\nGEM modal_dates=");
+    out(g_modal_dates_buf[0..g_modal_dates_len]);
     out("\n");
 }
 
@@ -1356,6 +1552,40 @@ fn dumpScreen() void {
 // Input replay
 // ---------------------------------------------------------------------------
 
+fn isLetterCode(code: u16, lower: u16) bool {
+    return code == lower or code == lower - 32;
+}
+
+fn toggleTheme() void {
+    const cur = ui_gfx.getTheme(&g_adapter);
+    const next: gfx.Theme = if (cur == .white) .solarized else .white;
+    if (ui_gfx.setTheme(&g_adapter, &g_ui, next)) {
+        g_settings.theme = ui_gfx.getTheme(&g_adapter);
+        _ = ui_gfx.saveSettings(ui_gfx.SETTINGS_PATH, &g_settings);
+        if (g_settings.theme == .white) setNotice("theme=white") else setNotice("theme=solarized");
+    } else {
+        setNotice("theme=failed");
+    }
+    setStatus();
+}
+
+fn normalizeEventCode(ev: *std_ui.UiEvent) void {
+    if (ev.kind != .key) return;
+    if (ev.code == 0x25) {
+        ev.code = std_ui.KEY_LEFT;
+    } else if (ev.code == 0x27) {
+        ev.code = std_ui.KEY_RIGHT;
+    } else if (ev.code == 0x26) {
+        ev.code = std_ui.KEY_UP;
+    } else if (ev.code == 0x28) {
+        ev.code = std_ui.KEY_DOWN;
+    } else if (ev.code == 0x24) {
+        ev.code = std_ui.KEY_HOME;
+    } else if (ev.code == 0x23) {
+        ev.code = std_ui.KEY_END;
+    }
+}
+
 fn globalShortcut(ev: *const std_ui.UiEvent) bool {
     if (ev.kind != .key) return false;
     const ctrl = (ev.mods & std_ui.MOD_CTRL) != 0;
@@ -1364,14 +1594,29 @@ fn globalShortcut(ev: *const std_ui.UiEvent) bool {
         openLink(@intCast(usize, ev.code - 49));
         return true;
     }
-    if (ctrl and ev.code == 100) {
-        addBookmark(slotSlice(&g_url));
+    if (ctrl and isLetterCode(ev.code, 100)) {
+        const r = addBookmark(slotSlice(&g_url));
+        if (r == 0) setNotice("bookmarked") else if (r == 1) setNotice("bookmark exists") else setNotice("bookmark full");
         setStatus();
         return true;
     }
-    if (ctrl and ev.code == 115) {
-        _ = saveBody();
+    if (ctrl and isLetterCode(ev.code, 115)) {
+        if (saveBody()) {
+            var nb: [32]u8 = undefined;
+            var np: usize = 0;
+            np += copyInto(nb[np..], "saved ");
+            var tmp: [8]u8 = undefined;
+            np += copyInto(nb[np..], parse.utoa(tmp[0..], @intCast(u32, g_saved)));
+            np += copyInto(nb[np..], " bytes");
+            setNotice(nb[0..np]);
+        } else {
+            setNotice("save failed");
+        }
         setStatus();
+        return true;
+    }
+    if (ctrl and isLetterCode(ev.code, 116)) {
+        toggleTheme();
         return true;
     }
     if (alt and ev.code == std_ui.KEY_LEFT) {
@@ -1400,6 +1645,7 @@ fn replayEvents() void {
         if (line[q] == '#') continue;
         var ev: std_ui.UiEvent = undefined;
         if (!ui_replay.parseEvent(line, &ev)) continue;
+        normalizeEventCode(&ev);
         n += 1;
         g_event_no = n;
         var handled = false;
@@ -1444,9 +1690,9 @@ fn loadFile(path: []const u8, outbuf: []u8) usize {
 }
 
 fn buildWidgets() void {
-    var widgets: [7]std_ui.Widget = undefined;
+    var widgets: [10]std_ui.Widget = undefined;
     var i: usize = 0;
-    while (i < 7) : (i += 1) {
+    while (i < 10) : (i += 1) {
         widgets[i] = std_ui.Widget{
             .id = 0,
             .parent = 0,
@@ -1600,6 +1846,63 @@ fn buildWidgets() void {
         .on_event = onModalNo,
         .app = @ptrCast(*void, &g_items),
     };
+    widgets[7] = std_ui.Widget{
+        .id = W_MODAL_HOST,
+        .parent = W_MODAL,
+        .kind = .label,
+        .dock = .none,
+        .want_w = 0,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 0,
+        .text = g_modal_host_buf[0..0],
+        .edit_buf = g_addr_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_items),
+    };
+    widgets[8] = std_ui.Widget{
+        .id = W_MODAL_FP,
+        .parent = W_MODAL,
+        .kind = .label,
+        .dock = .none,
+        .want_w = 0,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 0,
+        .text = g_modal_fp_buf[0..0],
+        .edit_buf = g_addr_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_items),
+    };
+    widgets[9] = std_ui.Widget{
+        .id = W_MODAL_DATES,
+        .parent = W_MODAL,
+        .kind = .label,
+        .dock = .none,
+        .want_w = 0,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 0,
+        .text = g_modal_dates_buf[0..0],
+        .edit_buf = g_addr_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_items),
+    };
     std_ui.uiInit(&g_ui, ui_gfx.backend(&g_adapter), &g_arena, widgets[0..]);
     setFocus(W_ADDR);
 }
@@ -1634,6 +1937,7 @@ fn runInteractive() void {
         const before_cols = g_ui.cols;
         const before_rows = g_ui.rows;
         var ev = ui_replay.mapGfxEvent(&raw, now_ms);
+        normalizeEventCode(&ev);
         if (raw.kind == .resize) {
             const geom = ui_gfx.fitGrid(g_gfx, raw.cols, raw.rows);
             ev.cols = geom.cols;

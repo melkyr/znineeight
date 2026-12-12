@@ -22,9 +22,16 @@ now_ms cols rows`) from a file and is not part of normal CLI.
 - pin state `new` / `pinned` / `CHANGED`; mismatch is a hard block;
 - expired certificate warns and requires explicit continuation;
 - text/gemini headings, lists, quotes, preformatted blocks, and links;
-- link navigation (`Enter`), `Ctrl+1..9`, back/forward (`Alt+Left/Right`);
-- bookmark current page (`Ctrl+D`), save body to `saved.gmi` (`Ctrl+S`);
-- status fields: MIME, body bytes, pin state, link count;
+- long lines wrap to the pane width instead of being silently clipped;
+- links open on click or double-click; `Enter` opens the selected row;
+- keyboard selection follows the visible window (`Up`/`Down`, live VK codes);
+- `Ctrl+1..9` opens a numbered link; back/forward is `Alt+Left/Right`;
+- bookmark current page (`Ctrl+D`) and save the body to `saved.gmi` (`Ctrl+S`),
+  with status-bar feedback and a live bookmark count;
+- dynamic window title from the page heading (host fallback);
+- `Ctrl+T` toggles solarized/white and persists `ui_settings.ini`;
+- TOFU modal shows host, SHA-256 fingerprint, first-seen, and not-after;
+- status fields: MIME, body bytes, pin state, link count, bookmarks;
 - body is read after the header CRLF until TLS close/EOF; truncation is shown.
 
 ## TOFU and local state
@@ -44,8 +51,11 @@ body are local; no credentials are stored.
 test ClientHello, cross-builds a no-CRT PE32 with
 `scripts/win32_cross/cross_nocrt.sh`, and replays fixed events under Wine/Xvfb
 with a sibling `response.gmi` script. It covers TOFU unknown/match/mismatch/
-CHANGED, persistence, expired continuation, same-host/different-port pins,
-header classes, redirect cap/loop, rendering, navigation, history, bookmark,
-save, status, body-to-EOF, and truncation. No live network is used.
+CHANGED with host/fingerprint/first-seen/not-after fields, persistence, expired
+continuation, same-host/different-port pins, header classes, redirect cap/loop,
+rendering, long-line wrapping, click/double-click links, keyboard
+selection-follow, dynamic title, theme persistence, navigation, history,
+bookmark/save feedback, status, body-to-EOF, and truncation. No live network is
+used.
 
 Hardware/Win98/OWC/MSVC and live capsules remain operator-only PENDING.

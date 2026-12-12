@@ -126,10 +126,58 @@ EOF
 
 EV_SAVE="$OUT/cases/save.events"
 cat >"$EV_SAVE" <<'EOF'
-# bookmark + save body
+# bookmark + save body (VK_D/VK_S as delivered by the live PAL)
 focus_in 2 0 0 0 0 0 0 0 0 0 0 100 40
-key 2 0 100 2 0 0 0 0 0 0 0 100 40
-key 2 0 115 2 0 0 0 0 0 0 0 100 40
+key 2 0 68 2 0 0 0 0 0 0 0 100 40
+key 2 0 83 2 0 0 0 0 0 0 0 100 40
+EOF
+
+EV_CLICK="$OUT/cases/link_click.events"
+cat >"$EV_CLICK" <<'EOF'
+# single click on the first link row (document y=1 after the address bar)
+mouse_down 0 0 0 0 1 1 1 1 0 0 500 100 40
+mouse_up 0 0 0 0 1 1 1 1 0 0 510 100 40
+EOF
+
+EV_DBLCLICK="$OUT/cases/link_double.events"
+cat >"$EV_DBLCLICK" <<'EOF'
+# real double-click on the second link row (two downs within 400 ms)
+mouse_down 0 0 0 0 1 2 1 1 0 0 500 100 40
+mouse_up 0 0 0 0 1 2 1 1 0 0 510 100 40
+mouse_down 0 0 0 0 1 2 1 1 0 0 560 100 40
+mouse_up 0 0 0 0 1 2 1 1 0 0 570 100 40
+EOF
+
+EV_FOLLOW="$OUT/cases/follow.events"
+cat >"$EV_FOLLOW" <<'EOF'
+# keyboard selection-follow with live VK_DOWN (0x28) records
+focus_in 2 0 0 0 0 0 0 0 0 0 0 100 40
+EOF
+i=0
+while [ "$i" -lt 45 ]; do
+    echo "key 2 0 40 0 0 0 0 0 0 0 0 100 40" >>"$EV_FOLLOW"
+    i=$((i + 1))
+done
+
+EV_TITLE="$OUT/cases/title.events"
+cat >"$EV_TITLE" <<'EOF'
+# open link 2, then go back: the window title follows each page heading
+focus_in 2 0 0 0 0 0 0 0 0 0 0 100 40
+key 2 0 50 2 0 0 0 0 0 0 0 100 40
+key 2 0 37 4 0 0 0 0 0 0 0 100 40
+EOF
+
+EV_THEME="$OUT/cases/theme.events"
+cat >"$EV_THEME" <<'EOF'
+# Ctrl+T with the live VK_T code toggles solarized -> white and persists
+focus_in 2 0 0 0 0 0 0 0 0 0 0 100 40
+key 2 0 84 2 0 0 0 0 0 0 0 100 40
+EOF
+
+EV_MISMATCH="$OUT/cases/mismatch_accept.events"
+cat >"$EV_MISMATCH" <<'EOF'
+# try to accept a CHANGED pin by delivering a command to the OK button
+command 12 0 0 0 0 0 0 0 0 0 500 100 40
 EOF
 
 # ---------------------------------------------------------------------------
@@ -402,8 +450,10 @@ cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
 if run_case save "gemini://pq.test/" "$EV_SAVE" \
     && grep -Fq "GEM bookmarks=1" "$d.log" \
     && grep -Eq "GEM saved=[1-9][0-9]*" "$d.log" \
+    && grep -Fq "notice=bookmarked" "$d.log" \
+    && grep -Fq "notice=saved " "$d.log" \
     && grep -Fq "Welcome" "$d/saved.gmi"; then
-    pass_case "bookmark and save body"
+    pass_case "bookmark and save body with feedback"
 else
     fail_case "bookmark/save case"
     fail_log save
@@ -497,12 +547,16 @@ d=$(new_case tofu_unknown)
 mk_render_response "$d/response.gmi"
 record_server "$d" || fail_case "tofu_unknown fixture recording"
 rm -f "$d/known_hosts.ini"
+printf '1800000000\n' >"$d/test_now.ini"
 if run_case tofu_unknown "gemini://pq.test/" "$EV_ACCEPT" \
     && grep -Fq "GEM pin=pinned" "$d.log" \
     && grep -Fq "GEM modal=none" "$d.log" \
     && grep -Fq "GEM known=1" "$d.log" \
+    && grep -Fq "GEM modal_host=host=pq.test port=1965" "$d.log" \
+    && grep -Fq "GEM modal_fp=sha256=" "$d.log" \
+    && grep -Fq "GEM modal_dates=first_seen=1800000000 not_after=1893456000" "$d.log" \
     && grep -Fq "host=pq.test port=1965" "$d/known_hosts.ini"; then
-    pass_case "TOFU unknown: first-contact modal, accept, pin written"
+    pass_case "TOFU unknown: modal fields, accept, pin written"
 else
     fail_case "TOFU unknown case"
     fail_log tofu_unknown
@@ -526,11 +580,19 @@ d=$(new_case tofu_mismatch)
 mk_render_response "$d/response.gmi"
 record_server "$d" || fail_case "tofu_mismatch fixture recording"
 cp "$REGEN/known_hosts_wrong.ini" "$d/known_hosts.ini"
-if run_case tofu_mismatch "gemini://pq.test/" "$EV_IDLE" \
+if run_case tofu_mismatch "gemini://pq.test/" "$EV_MISMATCH" \
     && grep -Fq "GEM pin=CHANGED" "$d.log" \
     && grep -Fq "GEM modal=changed" "$d.log" \
-    && grep -Fq "GEM bytes=0" "$d.log"; then
-    pass_case "TOFU mismatch: CHANGED hard block, no body"
+    && grep -Fq "GEM bytes=0" "$d.log" \
+    && grep -Fq "GEM modal_host=host=pq.test port=1965" "$d.log" \
+    && grep -Fq "GEM modal_fp=sha256=" "$d.log" \
+    && grep -Fq "GEM modal_dates=first_seen=1800000000 not_after=1893456000" "$d.log" \
+    && grep -Fq "GEM fetch=1" "$d.log" \
+    && grep -Fq "host=pq.test" "$d/screen.txt" \
+    && grep -Fq "sha256=" "$d/screen.txt" \
+    && grep -Fq "first_seen=1800000000" "$d/screen.txt" \
+    && grep -Fq "not_after=1893456000" "$d/screen.txt"; then
+    pass_case "TOFU mismatch: CHANGED modal fields, delivered accept blocked"
 else
     fail_case "TOFU mismatch case"
     fail_log tofu_mismatch
@@ -566,6 +628,143 @@ if run_case same_host_port "gemini://pq.test:1966/" "$EV_ACCEPT" \
 else
     fail_case "same-host/different-port case"
     fail_log same_host_port
+fi
+
+# --- link click / double-click ---------------------------------------------
+d=$(new_case link_click)
+cat >"$d/response.gmi" <<'EOF'
+== gemini://pq.test/
+20 text/gemini
+=> gemini://pq.test/c1 Page 1
+=> gemini://pq.test/c2 Page 2
+== gemini://pq.test/c1
+20 text/gemini
+# First target
+body one
+== gemini://pq.test/c2
+20 text/gemini
+# Second target
+body two
+EOF
+record_server "$d" || fail_case "link_click fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
+if run_case link_click "gemini://pq.test/" "$EV_CLICK" \
+    && grep -Fq "GEM url=gemini://pq.test/c1" "$d.log" \
+    && grep -Fq "First target" "$d/screen.txt"; then
+    pass_case "single click opens the selected link"
+else
+    fail_case "single click link case"
+    fail_log link_click
+fi
+
+d=$(new_case link_double)
+cat >"$d/response.gmi" <<'EOF'
+== gemini://pq.test/
+20 text/gemini
+=> gemini://pq.test/c1 Page 1
+=> gemini://pq.test/c2 Page 2
+== gemini://pq.test/c1
+20 text/gemini
+# First target
+body one
+== gemini://pq.test/c2
+20 text/gemini
+# Second target
+body two
+EOF
+record_server "$d" || fail_case "link_double fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
+if run_case link_double "gemini://pq.test/" "$EV_DBLCLICK" \
+    && grep -Fq "GEM url=gemini://pq.test/c2" "$d.log" \
+    && grep -Fq "Second target" "$d/screen.txt"; then
+    pass_case "double-click opens the link"
+else
+    fail_case "double-click link case"
+    fail_log link_double
+fi
+
+# --- keyboard selection follow ---------------------------------------------
+d=$(new_case follow)
+{
+    printf '20 text/gemini\n'
+    i=1
+    while [ "$i" -le 60 ]; do
+        echo "line $i"
+        i=$((i + 1))
+    done
+} >"$d/response.gmi"
+record_server "$d" || fail_case "follow fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
+if run_case follow "gemini://pq.test/" "$EV_FOLLOW" \
+    && grep -Eq "sel=45 top=[1-9][0-9]*" "$d.log"; then
+    pass_case "keyboard selection follows the visible window (VK_DOWN)"
+else
+    fail_case "keyboard selection follow case"
+    fail_log follow
+fi
+
+# --- long line wrapping -----------------------------------------------------
+d=$(new_case long_line)
+{
+    printf '20 text/gemini\n'
+    i=0
+    while [ "$i" -lt 200 ]; do
+        printf 'A'
+        i=$((i + 1))
+    done
+    printf 'TAILMARK\n'
+} >"$d/response.gmi"
+record_server "$d" || fail_case "long_line fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
+if run_case long_line "gemini://pq.test/" "$EV_IDLE" \
+    && grep -Fq "GEM_LINE 1 text" "$d.log" \
+    && grep -Fq "GEM_LINE 2 text" "$d.log" \
+    && grep -Fq "TAILMARK" "$d.log" \
+    && grep -Fq "TAILMARK" "$d/screen.txt" \
+    && grep -Fq "GEM truncated=0" "$d.log"; then
+    pass_case "long line wraps instead of clipping"
+else
+    fail_case "long line case"
+    fail_log long_line
+fi
+
+# --- dynamic title ----------------------------------------------------------
+d=$(new_case title)
+cat >"$d/response.gmi" <<'EOF'
+== gemini://pq.test/
+20 text/gemini
+# Welcome
+=> gemini://pq.test/c1 Page 1
+=> gemini://pq.test/c2 Page 2
+== gemini://pq.test/c2
+20 text/gemini
+# Page 2
+body two
+EOF
+record_server "$d" || fail_case "title fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
+if run_case title "gemini://pq.test/" "$EV_TITLE" \
+    && grep -Fq "title=z98gem - Page 2" "$d.log" \
+    && grep -Fq "GEM title=z98gem - Welcome" "$d.log"; then
+    pass_case "window title follows the page heading"
+else
+    fail_case "dynamic title case"
+    fail_log title
+fi
+
+# --- theme wiring -----------------------------------------------------------
+d=$(new_case theme)
+mk_render_response "$d/response.gmi"
+record_server "$d" || fail_case "theme fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
+if run_case theme "gemini://pq.test/" "$EV_THEME" \
+    && grep -Fq "GEM theme=white" "$d.log" \
+    && grep -Fq "notice=theme=white" "$d.log" \
+    && grep -Fq "theme=white" "$d/ui_settings.ini"; then
+    pass_case "Ctrl+T switches theme and persists the setting"
+else
+    fail_case "theme wiring case"
+    fail_log theme
 fi
 
 finish

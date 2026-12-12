@@ -63,6 +63,15 @@ pub fn find(store: *const Store, host: []const u8, port: u16) ?usize {
     return null;
 }
 
+pub fn shaEquals(entry: *const KnownHost, sha256: []const u8) bool {
+    if (sha256.len < 32) return false;
+    var i: usize = 0;
+    while (i < 32) : (i += 1) {
+        if (entry.sha256[i] != sha256[i]) return false;
+    }
+    return true;
+}
+
 pub fn add(store: *Store, host: []const u8, port: u16, sha256: []const u8,
     first_seen: i64, not_after: i64) bool
 {
