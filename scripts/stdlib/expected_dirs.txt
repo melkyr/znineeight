@@ -255,6 +255,7 @@ repro/mi_matrix/stdlib_os_argc_xmod
 repro/mi_matrix/stdlib_os_cwd_xmod
 repro/mi_matrix/stdlib_os_env_xmod
 repro/mi_matrix/stdlib_os_exit_xmod
+repro/mi_matrix/stdlib_owc_literal_xmod
 repro/mi_matrix/stdlib_page_modern_xmod
 repro/mi_matrix/stdlib_page_xmod
 repro/mi_matrix/stdlib_parse_ftoa_xmod

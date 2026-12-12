@@ -7588,34 +7588,65 @@ fn emitNeededTupleAt(emitter: *C89Emitter, tid: u32, seen: *U32ToU32Map) void {
 // `kStrEscConst`: `.string_const` (`\n \t \r`, `\\`/`\"`, every other byte raw,
 // including controls); `kStrEscBlob`: `emitNameBlob` (`\\`/`\"`, printable
 // 32..126 raw, `.` otherwise). `emitCStringBytes` writes only the escaped
-// bytes; `emitCStringLiteralEx` wraps them in one quote pair.
+// bytes; `emitCStringLiteralEx` wraps them in adjacent C89 literals, each at
+// most kCStringChunkBytes emitted bytes.
 const kStrEscFull: u8 = @intCast(u8, 0);
 const kStrEscConst: u8 = @intCast(u8, 1);
 const kStrEscBlob: u8 = @intCast(u8, 2);
 
+// OWC silently truncates a single C string literal longer than 65535 bytes to
+// `len - 65535` stored bytes. Chunk at emitted-byte boundaries so every token
+// stays far below that limit; C89 adjacent-literal concatenation preserves the
+// exact byte sequence and the existing `.len` values.
+const kCStringChunkBytes: usize = @intCast(usize, 4096);
+
+fn emitCStringByte(writer: *BufferedWriter, c: u8, mode: u8) void {
+    if (c == @intCast(u8, 92)) { var esc: []const u8 = "\\\\"; bufferedWriterWrite(writer, esc); }
+    else if (c == @intCast(u8, 34)) { var esc: []const u8 = "\\\""; bufferedWriterWrite(writer, esc); }
+    else if (mode == kStrEscBlob) {
+        if (c >= @intCast(u8, 32) and c < @intCast(u8, 127)) { bufferedWriterWriteByte(writer, c); }
+        else { var esc: []const u8 = "."; bufferedWriterWrite(writer, esc); }
+    }
+    else if (c == @intCast(u8, 10)) { var esc: []const u8 = "\\n"; bufferedWriterWrite(writer, esc); }
+    else if (c == @intCast(u8, 9)) { var esc: []const u8 = "\\t"; bufferedWriterWrite(writer, esc); }
+    else if (c == @intCast(u8, 13)) { var esc: []const u8 = "\\r"; bufferedWriterWrite(writer, esc); }
+    else if (c >= @intCast(u8, 32)) { bufferedWriterWriteByte(writer, c); }
+    else if (mode == kStrEscConst) { bufferedWriterWriteByte(writer, c); }
+    else { var esc: []const u8 = "."; bufferedWriterWrite(writer, esc); }
+}
+
+// Emitted length of one escaped byte: 2 for `\\` / `\"` / `\n` / `\t` / `\r`,
+// 1 for every other representation.
+fn emitCStringByteLen(c: u8, mode: u8) usize {
+    if (c == @intCast(u8, 92) or c == @intCast(u8, 34)) return @intCast(usize, 2);
+    if (mode == kStrEscBlob) return @intCast(usize, 1);
+    if (c == @intCast(u8, 10) or c == @intCast(u8, 9) or c == @intCast(u8, 13)) return @intCast(usize, 2);
+    return @intCast(usize, 1);
+}
+
 fn emitCStringBytes(writer: *BufferedWriter, str: []const u8, mode: u8) void {
     var i: usize = @intCast(usize, 0);
     while (i < str.len) : (i += @intCast(usize, 1)) {
-        var c = str[i];
-        if (c == @intCast(u8, 92)) { var esc: []const u8 = "\\\\"; bufferedWriterWrite(writer, esc); }
-        else if (c == @intCast(u8, 34)) { var esc: []const u8 = "\\\""; bufferedWriterWrite(writer, esc); }
-        else if (mode == kStrEscBlob) {
-            if (c >= @intCast(u8, 32) and c < @intCast(u8, 127)) { bufferedWriterWriteByte(writer, c); }
-            else { var esc: []const u8 = "."; bufferedWriterWrite(writer, esc); }
-        }
-        else if (c == @intCast(u8, 10)) { var esc: []const u8 = "\\n"; bufferedWriterWrite(writer, esc); }
-        else if (c == @intCast(u8, 9)) { var esc: []const u8 = "\\t"; bufferedWriterWrite(writer, esc); }
-        else if (c == @intCast(u8, 13)) { var esc: []const u8 = "\\r"; bufferedWriterWrite(writer, esc); }
-        else if (c >= @intCast(u8, 32)) { bufferedWriterWriteByte(writer, c); }
-        else if (mode == kStrEscConst) { bufferedWriterWriteByte(writer, c); }
-        else { var esc: []const u8 = "."; bufferedWriterWrite(writer, esc); }
+        emitCStringByte(writer, str[i], mode);
     }
 }
 
 fn emitCStringLiteralEx(writer: *BufferedWriter, str: []const u8, mode: u8) void {
     var s: []const u8 = "\"";
     bufferedWriterWrite(writer, s);
-    emitCStringBytes(writer, str, mode);
+    var chunk_len: usize = @intCast(usize, 0);
+    var i: usize = @intCast(usize, 0);
+    while (i < str.len) : (i += @intCast(usize, 1)) {
+        var c = str[i];
+        var clen = emitCStringByteLen(c, mode);
+        if (chunk_len > @intCast(usize, 0) and chunk_len + clen > kCStringChunkBytes) {
+            var sep: []const u8 = "\" \"";
+            bufferedWriterWrite(writer, sep);
+            chunk_len = @intCast(usize, 0);
+        }
+        emitCStringByte(writer, c, mode);
+        chunk_len += clen;
+    }
     var se: []const u8 = "\"";
     bufferedWriterWrite(writer, se);
 }
