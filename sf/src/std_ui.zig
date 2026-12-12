@@ -186,6 +186,7 @@ pub const Ui = struct {
     cols: u16,
     rows: u16,
     dirty_all: bool,
+    drawn: bool,
     scroll_x: i32,
     scroll_y: i32,
     scroll_w: i32,
@@ -277,6 +278,7 @@ pub fn uiInit(out: *Ui, backend: UiBackend, arena: *std_arena.Arena, widgets: []
     out.cols = 100;
     out.rows = 40;
     out.dirty_all = false;
+    out.drawn = false;
     out.scroll_x = 0;
     out.scroll_y = 0;
     out.scroll_w = 0;
@@ -695,9 +697,12 @@ pub fn uiThemeChanged(ui: *Ui) void {
 // (plus any changed cells), and `back` becomes the new `front`. A failed
 // scroll never shifts and force-emits the whole requested rectangle. When
 // `dirty_all` is set the pending scroll is consumed without a backend scroll,
-// so a theme/resize full redraw is never combined with a shift. Empty diffs
-// skip `begin`/`end`. No clear call, no allocation.
+// so a theme/resize full redraw is never combined with a shift. The first frame
+// and dirty_all frames also emit panel chrome (one-pixel frames and one-cell
+// gutters) through `UiBackend.rect` before the full cell emission repaints the
+// fill. Empty diffs skip `begin`/`end`. No clear call, no allocation.
 pub fn uiDraw(ui: *Ui, now_ms: u32) bool {
+    const first_frame = !ui.drawn;
     ui.now_ms = now_ms;
 
     const sx = ui.scroll_x;
@@ -730,6 +735,21 @@ pub fn uiDraw(ui: *Ui, now_ms: u32) bool {
     // a pure shift is never shifted a second time.
     paintFrame(ui);
 
+    const cols_i: i32 = @intCast(i32, ui.cols);
+    const rows_i: i32 = @intCast(i32, ui.rows);
+    var begun = false;
+    var any = false;
+
+    // Panel chrome: one-pixel frames and one-cell gutters use UiBackend.rect.
+    // Chrome only accompanies a full redraw (first frame or dirty_all) so the
+    // following full cell emission repaints over the frame fill; incremental
+    // frames never wipe the adapter surface. A steady-state frame emits nothing.
+    if (ui.widget_count > 0 and (ui.dirty_all or first_frame)) {
+        _ = ui.backend.begin(ui.backend.ctx);
+        begun = true;
+        paintChrome(ui);
+    }
+
     var force = false;
     var f = Rect{ .x0 = 0, .y0 = 0, .x1 = 0, .y1 = 0 };
     if (scrolled) {
@@ -750,10 +770,6 @@ pub fn uiDraw(ui: *Ui, now_ms: u32) bool {
         force = true;
     }
 
-    const cols_i: i32 = @intCast(i32, ui.cols);
-    const rows_i: i32 = @intCast(i32, ui.rows);
-    var begun = false;
-    var any = false;
     var y: i32 = 0;
     while (y < rows_i) : (y += 1) {
         const yb: usize = @intCast(usize, y) * cols;
@@ -789,6 +805,7 @@ pub fn uiDraw(ui: *Ui, now_ms: u32) bool {
     }
 
     ui.dirty_all = false;
+    ui.drawn = true;
     return any;
 }
 
@@ -800,6 +817,17 @@ fn idxOfId(ui: *Ui, id: u16) ?usize {
         if (ui.widgets[i].id == id) return i;
     }
     return null;
+}
+
+// The active edit/textarea target for clipboard commands. Hidden, disabled, and
+// unfocused widgets never consume the selection clipboard.
+fn focusedEdit(ui: *Ui) ?usize {
+    const i = idxOfId(ui, ui.focus) orelse return null;
+    const w = &ui.widgets[i];
+    if (isHidden(w) or isDisabled(w)) return null;
+    if (w.kind != .edit and w.kind != .textarea) return null;
+    if (!ui.states[i].focused) return null;
+    return i;
 }
 
 fn topModalId(ui: *Ui) u16 {
@@ -929,6 +957,18 @@ fn editSetCursor(w: *Widget, s: *WidgetState, pos: i32) void {
     }
 }
 
+// Keep the block caret inside the edit viewport by scrolling horizontally.
+// The edit logical text is byte-indexed; one byte maps to one column (display
+// folding handles >126 separately).
+fn editEnsureCaret(w: *const Widget, s: *WidgetState) void {
+    var view = w.w;
+    if (view <= 0) view = 1;
+    if (s.scroll_x < 0) s.scroll_x = 0;
+    if (s.cursor < s.scroll_x) s.scroll_x = s.cursor;
+    if (s.cursor >= s.scroll_x + view) s.scroll_x = s.cursor - view + 1;
+    if (s.scroll_x < 0) s.scroll_x = 0;
+}
+
 fn editSelLo(s: *const WidgetState) i32 {
     return if (s.sel_anchor < s.cursor) s.sel_anchor else s.cursor;
 }
@@ -1017,6 +1057,24 @@ fn extractEdit(w: *const Widget, s: *const WidgetState, out: []u8) usize {
     i = s.gap_start;
     while (i < s.text_len) : (i += 1) {
         const off = s.gap_end + (i - s.gap_start);
+        if (p < out.len) {
+            out[p] = w.edit_buf[@intCast(usize, off)];
+            p += 1;
+        }
+    }
+    return p;
+}
+
+// Copy the logical selection [sel_lo, sel_hi) out of the gap buffer. The
+// clipboard exchange is UTF-8 bytes; the app-common adapter folds to CP1252.
+fn editCopyRange(w: *const Widget, s: *const WidgetState, out: []u8) usize {
+    const lo = editSelLo(s);
+    const hi = editSelHi(s);
+    var p: usize = 0;
+    var i = lo;
+    while (i < hi) : (i += 1) {
+        var off = i;
+        if (i >= s.gap_start) off = s.gap_end + (i - s.gap_start);
         if (p < out.len) {
             out[p] = w.edit_buf[@intCast(usize, off)];
             p += 1;
@@ -1147,8 +1205,12 @@ fn paintEdit(ui: *Ui, idx: usize) void {
     const n = extractEdit(w, s, temp[0..]);
     const lo = editSelLo(s);
     const hi = editSelHi(s);
-    var pos: i32 = 0;
-    while (pos < @intCast(i32, n) and pos < w.w) : (pos += 1) {
+    var vx = s.scroll_x;
+    if (vx < 0) vx = 0;
+    var col: i32 = 0;
+    while (col < w.w) : (col += 1) {
+        const pos = vx + col;
+        if (pos >= @intCast(i32, n)) break;
         var ch = temp[@intCast(usize, pos)];
         if (ch < 32 or ch > 126) ch = '?';
         var cf = fg;
@@ -1161,10 +1223,11 @@ fn paintEdit(ui: *Ui, idx: usize) void {
             cf = @enumToInt(ThemeToken.surface);
             cb = @enumToInt(ThemeToken.select);
         }
-        putCell(ui, w.x + pos, w.y, ch, cf, cb);
+        putCell(ui, w.x + col, w.y, ch, cf, cb);
     }
-    if (caretVisible(ui, s) and s.cursor >= @intCast(i32, n) and s.cursor < w.w) {
-        putCell(ui, w.x + s.cursor, w.y, ' ', @enumToInt(ThemeToken.surface), @enumToInt(ThemeToken.select));
+    const caret_col = s.cursor - vx;
+    if (caretVisible(ui, s) and caret_col >= 0 and caret_col < w.w and s.cursor >= @intCast(i32, n)) {
+        putCell(ui, w.x + caret_col, w.y, ' ', @enumToInt(ThemeToken.surface), @enumToInt(ThemeToken.select));
     }
 }
 
@@ -1225,22 +1288,126 @@ fn paintTextarea(ui: *Ui, idx: usize) void {
     }
 }
 
+fn itemCount(w: *const Widget) i32 {
+    return @intCast(i32, w.items.count(w.items.ctx));
+}
+
+fn scrollMax(count: i32, view: i32) i32 {
+    if (view <= 0) return 0;
+    const m = count - view;
+    return if (m > 0) m else 0;
+}
+
+fn clampScroll(v: i32, count: i32, view: i32) i32 {
+    var x = v;
+    if (x < 0) x = 0;
+    const m = scrollMax(count, view);
+    if (x > m) x = m;
+    return x;
+}
+
+// Lists and scrollbars share one scroll position: top_index is authoritative,
+// scroll_y mirrors it. Both are clamped to [0, count - view].
+fn setScrollPos(s: *WidgetState, v: i32, count: i32, view: i32) void {
+    const c = clampScroll(v, count, view);
+    s.top_index = c;
+    s.scroll_y = c;
+}
+
+// Keep the selected row inside the visible window; user scroll is preserved
+// until the selection crosses an edge.
+fn listFollow(w: *const Widget, s: *WidgetState) void {
+    const count = itemCount(w);
+    var view = w.h;
+    if (view <= 0) view = 1;
+    const max = scrollMax(count, view);
+    var top = s.top_index;
+    if (top < 0) top = 0;
+    if (top > max) top = max;
+    if (s.sel_index < top) top = s.sel_index;
+    if (s.sel_index >= top + view) top = s.sel_index - view + 1;
+    if (top < 0) top = 0;
+    if (top > max) top = max;
+    s.top_index = top;
+    s.scroll_y = top;
+}
+
+fn scrollbarVertical(w: *const Widget) bool {
+    return w.h >= w.w;
+}
+
+fn scrollbarView(w: *const Widget) i32 {
+    if (scrollbarVertical(w)) {
+        return if (w.h > 0) w.h else 1;
+    }
+    return if (w.w > 0) w.w else 1;
+}
+
+// Proportional thumb: length = view*view/count (at least one cell), position
+// from top_index over the free track. Content that fits fills the whole track.
+fn scrollbarThumb(w: *const Widget, s: *const WidgetState, pos: *i32, len: *i32) void {
+    const count = itemCount(w);
+    const view = scrollbarView(w);
+    var t = s.top_index;
+    if (t < 0) t = 0;
+    const max = scrollMax(count, view);
+    if (t > max) t = max;
+    if (count <= view or max == 0) {
+        pos.* = 0;
+        len.* = view;
+        return;
+    }
+    var tl = (view * view) / count;
+    if (tl < 1) tl = 1;
+    if (tl > view) tl = view;
+    const span = view - tl;
+    var p: i32 = 0;
+    if (max > 0) p = (t * span) / max;
+    if (p < 0) p = 0;
+    if (p > span) p = span;
+    pos.* = p;
+    len.* = tl;
+}
+
+// Inverse of the thumb mapping: the pointer cell on the track selects a
+// content top row.
+fn scrollbarTopForPoint(w: *const Widget, px: i32, py: i32) i32 {
+    const count = itemCount(w);
+    const view = scrollbarView(w);
+    const max = scrollMax(count, view);
+    if (max == 0) return 0;
+    var p = if (scrollbarVertical(w)) py - w.y else px - w.x;
+    if (p < 0) p = 0;
+    if (p >= view) p = view - 1;
+    var tl = (view * view) / count;
+    if (tl < 1) tl = 1;
+    if (tl > view) tl = view;
+    const span = view - tl;
+    if (span <= 0) return 0;
+    var top = (p * max) / span;
+    if (top < 0) top = 0;
+    if (top > max) top = max;
+    return top;
+}
+
 fn paintList(ui: *Ui, idx: usize) void {
     const w = &ui.widgets[idx];
     const s = &ui.states[idx];
     const fg: u8 = if (isDisabled(w)) @enumToInt(ThemeToken.muted) else @enumToInt(ThemeToken.text);
     const bg: u8 = @enumToInt(ThemeToken.panel);
     fillRect(ui, w.x, w.y, w.w, w.h, fg, bg);
-    const count = w.items.count(w.items.ctx);
+    const count = itemCount(w);
     var top = s.top_index;
     if (top < 0) top = 0;
+    const max = scrollMax(count, w.h);
+    if (top > max) top = max;
     var width: i32 = w.w;
     if (width > 100) width = 100;
     var rowbuf: [100]Cell = undefined;
     var row: i32 = 0;
     while (row < w.h) : (row += 1) {
         const index = top + row;
-        if (index < 0 or index >= @intCast(i32, count)) break;
+        if (index < 0 or index >= count) break;
         const got = w.items.render(w.items.ctx, @intCast(u32, index), rowbuf[0..@intCast(usize, width)]);
         if (got == 0) break;
         var col: i32 = 0;
@@ -1262,13 +1429,30 @@ fn paintScrollbar(ui: *Ui, idx: usize) void {
     const w = &ui.widgets[idx];
     const s = &ui.states[idx];
     fillRect(ui, w.x, w.y, w.w, w.h, @enumToInt(ThemeToken.muted), @enumToInt(ThemeToken.panel));
-    if (w.h <= 0) return;
-    var p = s.scroll_y;
-    if (p < 0) p = 0;
-    p = p % w.h;
-    var col: i32 = 0;
-    while (col < w.w) : (col += 1) {
-        putCell(ui, w.x + col, w.y + p, '#', @enumToInt(ThemeToken.surface), @enumToInt(ThemeToken.select));
+    if (w.w <= 0 or w.h <= 0) return;
+    var pos: i32 = 0;
+    var len: i32 = 1;
+    scrollbarThumb(w, s, &pos, &len);
+    const fg: u8 = @enumToInt(ThemeToken.surface);
+    const bg: u8 = @enumToInt(ThemeToken.select);
+    if (scrollbarVertical(w)) {
+        var row = pos;
+        const end = pos + len;
+        while (row < end and row < w.h) : (row += 1) {
+            var col: i32 = 0;
+            while (col < w.w) : (col += 1) {
+                putCell(ui, w.x + col, w.y + row, '#', fg, bg);
+            }
+        }
+    } else {
+        var col = pos;
+        const end = pos + len;
+        while (col < end and col < w.w) : (col += 1) {
+            var row: i32 = 0;
+            while (row < w.h) : (row += 1) {
+                putCell(ui, w.x + col, w.y + row, '#', fg, bg);
+            }
+        }
     }
 }
 
@@ -1437,6 +1621,38 @@ fn paintFrame(ui: *Ui) void {
     if (ui.modal_count > 0) dimOutsideModal(ui);
 }
 
+fn chromePanel(w: *const Widget) bool {
+    if (isHidden(w)) return false;
+    if (w.kind != .panel) return false;
+    if (w.w <= 0 or w.h <= 0) return false;
+    // Omitted pane stubs paint their own muted notice; no chrome.
+    if (w.dock != .none and w.h < PANE_MIN_H) return false;
+    return true;
+}
+
+// One-pixel frame via the backend rect (fg != bg) plus a one-cell gutter on the
+// edge facing the remaining layout area. Drawn before the cell diff so content
+// repaints over the frame fill.
+fn paintChrome(ui: *Ui) void {
+    const panel: u8 = @enumToInt(ThemeToken.panel);
+    const surface: u8 = @enumToInt(ThemeToken.surface);
+    var i: usize = 0;
+    while (i < ui.widget_count) : (i += 1) {
+        const w = &ui.widgets[i];
+        if (!chromePanel(w)) continue;
+        ui.backend.rect(ui.backend.ctx, w.x, w.y, w.w, w.h, panel, surface);
+        if (w.dock == .left) {
+            ui.backend.rect(ui.backend.ctx, w.x + w.w - 1, w.y, 1, w.h, panel, panel);
+        } else if (w.dock == .right) {
+            ui.backend.rect(ui.backend.ctx, w.x, w.y, 1, w.h, panel, panel);
+        } else if (w.dock == .top) {
+            ui.backend.rect(ui.backend.ctx, w.x, w.y + w.h - 1, w.w, 1, panel, panel);
+        } else if (w.dock == .bottom) {
+            ui.backend.rect(ui.backend.ctx, w.x, w.y, w.w, 1, panel, panel);
+        }
+    }
+}
+
 fn deliver(ui: *Ui, idx: usize, ev: *const UiEvent) bool {
     const w = &ui.widgets[idx];
     return w.on_event(w.app, w.id, ev);
@@ -1479,13 +1695,15 @@ fn handleEditKey(ui: *Ui, idx: usize, ev: *const UiEvent, mods: u8) bool {
 fn handleListKey(ui: *Ui, idx: usize, ev: *const UiEvent) bool {
     const w = &ui.widgets[idx];
     const s = &ui.states[idx];
-    const count: i32 = @intCast(i32, w.items.count(w.items.ctx));
+    const count = itemCount(w);
     if (ev.code == KEY_UP) {
         if (s.sel_index > 0) s.sel_index -= 1;
+        listFollow(w, s);
         return true;
     }
     if (ev.code == KEY_DOWN) {
         if (s.sel_index + 1 < count) s.sel_index += 1;
+        listFollow(w, s);
         return true;
     }
     return false;
@@ -1542,6 +1760,24 @@ fn popModal(ui: *Ui, now: u32) void {
 }
 
 fn handleKey(ui: *Ui, ev: *const UiEvent, mods: u8) bool {
+    if ((mods & MOD_CTRL) != 0) {
+        if (focusedEdit(ui)) |ci| {
+            var handled = false;
+            if (ev.code == 65) {
+                handled = uiSelectAll(ui);
+            } else if (ev.code == 67) {
+                handled = uiCopySelection(ui);
+            } else if (ev.code == 88) {
+                handled = uiCutSelection(ui);
+            } else if (ev.code == 86) {
+                handled = uiPasteClipboard(ui);
+            }
+            if (handled) {
+                _ = deliver(ui, ci, ev);
+                return true;
+            }
+        }
+    }
     if (ev.code == KEY_TAB) {
         const dir: i32 = if ((mods & MOD_SHIFT) != 0) -1 else 1;
         return doTab(ui, dir, ev.now_ms);
@@ -1566,6 +1802,7 @@ fn handleKey(ui: *Ui, ev: *const UiEvent, mods: u8) bool {
         var changed = false;
         if (w.kind == .edit) {
             changed = handleEditKey(ui, i, ev, mods);
+            editEnsureCaret(w, s);
         } else if (w.kind == .textarea) {
             if (ev.code == KEY_ENTER) {
                 changed = editInsert(w, s, 10, false);
@@ -1595,6 +1832,7 @@ fn handleChar(ui: *Ui, ev: *const UiEvent, mods: u8) bool {
             var ch = ev.ch;
             if (ch < 32 or ch > 126) ch = '?';
             changed = editInsert(w, s, ch, false);
+            if (w.kind == .edit) editEnsureCaret(w, s);
         }
         const got = deliver(ui, i, ev);
         return changed or got;
@@ -1637,18 +1875,25 @@ fn handleMouseDown(ui: *Ui, ev: *const UiEvent, mods: u8) bool {
         s.last_click_y = ev.y;
         s.last_click_button = ev.button;
         s.drag_kind = 1;
-        s.drag_origin = ev.y;
+        if (w.kind == .splitter and w.h < w.w) {
+            s.drag_origin = ev.y;
+        } else if (w.kind == .splitter) {
+            s.drag_origin = ev.x;
+        } else {
+            s.drag_origin = ev.y;
+        }
         s.drag_accum = 0;
         s.drag_last_ms = ev.now_ms;
         if (w.kind == .edit or w.kind == .textarea) {
-            var pos = ev.x - w.x;
+            var pos = ev.x - w.x + s.scroll_x;
             if (pos < 0) pos = 0;
             if (pos > s.text_len) pos = s.text_len;
             editSetCursor(w, s, pos);
             if ((mods & MOD_SHIFT) == 0) s.sel_anchor = s.cursor;
+            if (w.kind == .edit) editEnsureCaret(w, s);
         } else if (w.kind == .list) {
             const row = ev.y - w.y + s.top_index;
-            const count: i32 = @intCast(i32, w.items.count(w.items.ctx));
+            const count = itemCount(w);
             if (row >= 0 and row < count) s.sel_index = row;
         } else if (w.kind == .tabs) {
             s.sel_index = tabIndexAt(w, ev.x - w.x);
@@ -1705,13 +1950,19 @@ fn handleMouseMove(ui: *Ui, ev: *const UiEvent) bool {
                 s.drag_kind = 0;
                 any = true;
             } else {
-                s.drag_accum += 1;
+                if (w.kind == .splitter) {
+                    if (scrollbarVertical(w)) {
+                        s.drag_accum = ev.x - s.drag_origin;
+                    } else {
+                        s.drag_accum = ev.y - s.drag_origin;
+                    }
+                } else {
+                    s.drag_accum += 1;
+                }
                 s.drag_last_ms = ev.now_ms;
                 if (w.kind == .scrollbar) {
-                    var p = ev.y - w.y;
-                    if (p < 0) p = 0;
-                    if (p >= w.h) p = w.h - 1;
-                    s.scroll_y = p;
+                    const top = scrollbarTopForPoint(w, ev.x, ev.y);
+                    setScrollPos(s, top, itemCount(w), scrollbarView(w));
                 }
                 any = true;
             }
@@ -1736,9 +1987,15 @@ fn handleWheel(ui: *Ui, ev: *const UiEvent) bool {
             const w = &ui.widgets[ix];
             if (isHidden(w) or isDisabled(w)) return false;
             const s = &ui.states[ix];
-            s.scroll_y -= ev.wheel * 3;
-            if (s.scroll_y < 0) s.scroll_y = 0;
-            s.top_index = s.scroll_y;
+            const next = s.scroll_y - ev.wheel * 3;
+            if (w.kind == .list) {
+                setScrollPos(s, next, itemCount(w), w.h);
+            } else if (w.kind == .scrollbar) {
+                setScrollPos(s, next, itemCount(w), scrollbarView(w));
+            } else {
+                s.scroll_y = if (next < 0) 0 else next;
+                s.top_index = s.scroll_y;
+            }
             var e = ev.*;
             e.target = w.id;
             _ = deliver(ui, ix, &e);
@@ -1820,4 +2077,58 @@ pub fn uiReplay(ui: *Ui, events: []const UiEvent) void {
     while (i < events.len) : (i += 1) {
         _ = uiHandle(ui, &events[i]);
     }
+}
+
+// ---- Task 8: selection clipboard -------------------------------------------
+//
+// The clipboard exchanges UTF-8 bytes; the app-common adapter folds to CP1252.
+// Copy/cut need a non-empty selection; paste inserts every non-NUL byte at the
+// caret (replacing the selection) until the edit cap is reached. Ctrl+A/C/X/V
+// route here from uiHandle when the focused widget is an edit or textarea.
+
+pub fn uiSelectAll(ui: *Ui) bool {
+    const idx = focusedEdit(ui) orelse return false;
+    const w = &ui.widgets[idx];
+    const s = &ui.states[idx];
+    editSetCursor(w, s, s.text_len);
+    s.sel_anchor = 0;
+    editEnsureCaret(w, s);
+    return true;
+}
+
+pub fn uiCopySelection(ui: *Ui) bool {
+    const idx = focusedEdit(ui) orelse return false;
+    const w = &ui.widgets[idx];
+    const s = &ui.states[idx];
+    if (s.sel_anchor == s.cursor) return false;
+    var buf: [512]u8 = undefined;
+    const n = editCopyRange(w, s, buf[0..]);
+    if (n == 0) return false;
+    return ui.backend.clip_set(ui.backend.ctx, buf[0..n]);
+}
+
+pub fn uiCutSelection(ui: *Ui) bool {
+    if (!uiCopySelection(ui)) return false;
+    const idx = focusedEdit(ui) orelse return false;
+    const w = &ui.widgets[idx];
+    const s = &ui.states[idx];
+    const changed = editDelete(w, s);
+    editEnsureCaret(w, s);
+    return changed;
+}
+
+pub fn uiPasteClipboard(ui: *Ui) bool {
+    const idx = focusedEdit(ui) orelse return false;
+    const w = &ui.widgets[idx];
+    const s = &ui.states[idx];
+    const got = ui.backend.clip_get(ui.backend.ctx, ui.arena) orelse return false;
+    var changed = false;
+    var i: usize = 0;
+    while (i < got.len) : (i += 1) {
+        if (got[i] == 0) continue;
+        if (!editInsert(w, s, got[i], false)) break;
+        changed = true;
+    }
+    editEnsureCaret(w, s);
+    return changed;
 }

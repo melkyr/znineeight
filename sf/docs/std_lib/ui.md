@@ -73,6 +73,10 @@ pub fn main() void {
 - `uiResetDirty(ui)` — clear `dirty_all`.
 - `uiThemeChanged(ui)` — mark every cell dirty (`dirty_all`).
 - `uiResize(ui, cols, rows)` — clamp to 80×25/100×40, store, mark dirty.
+- `uiSelectAll(ui)` / `uiCopySelection(ui)` / `uiCutSelection(ui)` /
+  `uiPasteClipboard(ui)` — selection clipboard for the focused edit/textarea.
+  They exchange UTF-8 bytes through `UiBackend.clip_set`/`clip_get`; the
+  app-common adapter folds to CP1252. Ctrl+A/C/X/V route here from `uiHandle`.
 
 ### Theme and colour
 
@@ -116,20 +120,31 @@ splitter`. `Widget.flags` bits are `1` focusable, `2` read-only, `4` hidden,
 The renderer paints absolute positions into `back` after any scroll ghost
 shift, so a frame that differs from a pure shift is never shifted twice.
 
-- **panel** fills its rect with the `panel` token.
+- **panel** fills its rect with the `panel` token and emits a one-pixel frame
+  through `UiBackend.rect` (`panel` fg on `surface` bg) plus a one-cell gutter
+  strip on the edge facing the remaining layout area. Chrome is emitted only
+  when the panel's cells change, so a steady-state frame never overdraws.
 - **label** draws folded text.
 - **button** uses the state table below and centers its text.
 - **edit** reads `edit_buf`/`edit_cap`, with the UI owning the gap, cursor, and
   selection. The gap is `[gap_start, gap_end)`; logical text is the prefix
-  before the gap followed by the suffix from `gap_end`.
+  before the gap followed by the suffix from `gap_end`. The viewport scrolls
+  horizontally (`scroll_x`) to keep the block caret visible; Home returns to
+  column 0.
 - **textarea** is the same buffer model rendered line by line, scrolling by
   `scroll_y`.
 - **list** calls `ItemSource.render` per visible row; `sel_index` selects a row,
-  `top_index` is the first visible row.
-- **scrollbar** draws a `select` thumb positioned from `scroll_y`.
+  `top_index` is the first visible row (`scroll_y` mirrors it). Keyboard
+  selection follows the selected row, moving `top_index` only at the window
+  edges; wheel scroll clamps to `count - view`.
+- **scrollbar** draws a proportional `select` thumb: length is
+  `view*view/count` (at least one cell, full track when content fits) and
+  position derives from `top_index`. Dragging maps the pointer cell back to a
+  content top and keeps `scroll_y == top_index`.
 - **tabs** splits `Widget.text` on `|`; `sel_index` is the active tab
   (`accent2`).
-- **splitter** draws a one-cell `|` or `-` line.
+- **splitter** draws a one-cell `|` or `-` line and accumulates the drag delta
+  along its axis in `WidgetState.drag_accum`.
 - Hidden widgets are excluded from layout, hit-testing, focus, and painting.
   Disabled widgets draw `muted` on `panel` and are neither focusable nor
   clickable.
@@ -155,17 +170,25 @@ Widget state token pairs:
 - **mouse-down** sets focus to the hit focusable widget and starts a drag
   capture. A second down on the same cell and button within 400 ms is
   synthesized as `clicks = 2`.
-- **wheel** goes to the widget under the cursor, 3 lines per notch.
+- **wheel** goes to the widget under the cursor, 3 lines per notch; lists and
+  scrollbars clamp to `count - view`.
 - **drag** is capture-tolerant: it ends on mouse-up, on mouse-down elsewhere,
-  or after 2 s without movement. Drag state and scrollbar-thumb updates for
-  widgets outside the top modal are gated by `pointerAllowed`, so a background
-  drag cannot move while a modal is open.
+  or after 2 s without movement. Scrollbar drags map the pointer cell to a
+  content top; splitter drags accumulate the axis delta. Drag state and
+  scrollbar-thumb updates for widgets outside the top modal are gated by
+  `pointerAllowed`, so a background drag cannot move while a modal is open.
 - **caret** is a block shown only within 3 s of activity and hidden on focus
   loss. `uiDraw(ui, now_ms)` drives the window; a `timer` event does not refresh
   activity.
 - **modal stack** depth is 2. Enter invokes the default-target widget (flag 8)
   in the top modal; Esc cancels and pops it. Rendering dims cells outside the
-  modal subtree to `muted`.
+  modal subtree to `muted`. Trust-decision payload (host, fingerprint,
+  first-seen, not-after) stays app state; `std_ui` owns only the trap, default
+  target, cancel, and dim contract.
+- **clipboard** Ctrl+A selects all, Ctrl+C copies, Ctrl+X cuts, and Ctrl+V
+  pastes for the focused edit/textarea. Ctrl+letters arrive as `.key` with the
+  VK code in `code` and `ch == 0`; the same operations are exposed as
+  `uiSelectAll`/`uiCopySelection`/`uiCutSelection`/`uiPasteClipboard`.
 - **mods** bits are `1` shift, `2` ctrl, `4` alt, `8` meta; all other bits are
   ignored. Printable text arrives on `.char`; `.key` uses `KEY_*` codes
   (`KEY_BACKSPACE`, `KEY_TAB`, `KEY_ENTER`, `KEY_ESC`, `KEY_DELETE`,
