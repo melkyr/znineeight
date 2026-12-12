@@ -4,6 +4,7 @@
 // playable loop, then close cleanly.
 
 const gfx = @import("std_gfx.zig");
+const geometry = @import("geometry.zig");
 const app = @import("app.zig");
 
 pub fn main(argc: i32, argv: [*][*]u8) void {
@@ -15,10 +16,16 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         return;
     };
 
-    // 80x30 cells at 8x16 need a 640x480 client. The window is created with
-    // outer dimensions, so correct the client before any frame is drawn; this
-    // also keeps cell row 29 visible when px attach fails.
-    _ = gfx.gfxSetClientSize(g, 640, 480);
+    // The logical grid is fixed at 80x30; size the client from the real fixed-
+    // font metrics so the grid agrees with the client on every machine (not a
+    // hard-coded 640x480). Any client larger than the logical grid is letterbox
+    // margin, painted by the full-surface gfxClear.
+    var cw: u32 = 0;
+    var ch: u32 = 0;
+    gfx.gfxCharSize(g, &cw, &ch);
+    _ = gfx.gfxSetClientSize(g,
+        geometry.LOGICAL_COLS * geometry.cellMetric(cw),
+        geometry.LOGICAL_ROWS * geometry.cellMetric(ch));
 
     app.run(g, argc, argv, false);
     gfx.gfxClose(g);

@@ -7,6 +7,9 @@
 #   * native game-side driver: tests/paths_test.zig via `zig1 -osl`, native
 #     Linux build_target.sh, run (PASS + exit 0; crc32/8.3/paths/writability/
 #     fallback + std_parse.parseInt/itoa reuse)
+#   * native geometry driver: tests/geometry_test.zig via `zig1 -osl`, native
+#     Linux build_target.sh, run (fixed 80x30 grid, letterbox centring, exact
+#     margin coverage, no unpainted remainder)
 #   * std fixtures: stdlib_str_splitonce_xmod + stdlib_crypto_crc32_xmod
 #   * z9edit tier_edit.sh green, lexer goldens byte-identical (md5 pinned)
 #   * no committed .py tooling under examples/z98/undersanded/
@@ -161,6 +164,53 @@ if [ "$PT_OK" -eq 1 ]; then
     done
 else
     fail_case "paths_test run skipped (driver build failed)"
+fi
+
+# ---------------------------------------------------------------------------
+# FAST 3b: native geometry gate (fixed-grid letterbox)
+# ---------------------------------------------------------------------------
+echo "== FAST: native geometry gate (geometry_test.zig) =="
+GEO="$OUT/geometry"
+mkdir -p "$GEO"
+GEO_OK=0
+if "$ZIG" -osl --output-dir "$GEO" examples/z98/undersanded/tests/geometry_test.zig \
+    >"$GEO/zig.log" 2>&1; then
+    pass_case "geometry_test.zig emitted with zig1 -osl"
+    if sh "$GEO/build_target.sh" linux "$GEO/geometry_test" >"$GEO/build.log" 2>&1; then
+        pass_case "geometry_test built natively (build_target.sh linux)"
+        GEO_OK=1
+    else
+        fail_case "geometry_test native link failed (see $GEO/build.log)"
+        tail -20 "$GEO/build.log" | sed 's/^/       /'
+    fi
+else
+    fail_case "geometry_test.zig compile failed (see $GEO/zig.log)"
+    tail -20 "$GEO/zig.log" | sed 's/^/       /'
+fi
+if [ "$GEO_OK" -eq 1 ]; then
+    timeout 120 "$GEO/geometry_test" >"$GEO/run.log" 2>&1
+    GEO_RC=$?
+    sed 's/^/       /' "$GEO/run.log"
+    if [ "$GEO_RC" -eq 0 ] && grep -qx 'geometry_test PASS' "$GEO/run.log" \
+        && ! grep -q ' 0$' "$GEO/run.log"; then
+        pass_case "geometry_test exits 0 and prints 'geometry_test PASS'"
+    else
+        fail_case "geometry_test did not pass (rc=$GEO_RC; see $GEO/run.log)"
+    fi
+    for c in exact640x480 g800x600 g1024x768 crop320x200; do
+        if grep -qx "case $c" "$GEO/run.log"; then
+            pass_case "geometry_test: case $c"
+        else
+            fail_case "geometry_test: case $c missing"
+        fi
+    done
+    if grep -qx 'identity 1' "$GEO/run.log"; then
+        pass_case "geometry_test: identity placement"
+    else
+        fail_case "geometry_test: identity placement missing/failed"
+    fi
+else
+    fail_case "geometry_test run skipped (driver build failed)"
 fi
 
 # ---------------------------------------------------------------------------

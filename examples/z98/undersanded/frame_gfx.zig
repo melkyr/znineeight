@@ -21,6 +21,27 @@ const creatures = @import("creatures_t1.zig");
 const journal = @import("journal.zig");
 const expedition = @import("expedition.zig");
 const perf = @import("perf.zig");
+const geometry = @import("geometry.zig");
+
+// Letterbox placement of the fixed 80x30 logical grid in the live client. The
+// client is normally exactly the logical grid (identity); a larger client keeps
+// the fixed grid centred in whole cells with painted margins.
+fn placementOf(g: *gfx.Gfx) geometry.Placement {
+    var cw: u32 = 0;
+    var ch: u32 = 0;
+    gfx.gfxCharSize(g, &cw, &ch);
+    var bw: u32 = 0;
+    var bh: u32 = 0;
+    gfx.gfxBufferSize(g, &bw, &bh);
+    return geometry.letterbox(bw, bh, cw, ch);
+}
+
+// The fixed 640x480 px art/page surfaces assume the documented 8x16 cell and
+// the exact logical client. Anything else stays on the letterboxed cell path.
+fn pxFrameOk(g: *gfx.Gfx) bool {
+    const p = placementOf(g);
+    return geometry.isIdentity(&p) and p.cw == 8 and p.ch == 16;
+}
 
 // One pending event parked by a frame job that polled input between chunks; the
 // next loop nextWindowInput call consumes it before blocking.
@@ -72,8 +93,11 @@ fn pollPendingEvent(g: *gfx.Gfx) bool {
     return false;
 }
 
-// Draw one 80x30 cell Screen into the cell window (bg 0, fg 15).
+// Draw one 80x30 cell Screen into the cell window (bg 0, fg 15). The fixed
+// logical grid is centred via the letterbox placement; gfxClear paints the
+// whole client, so a larger client has painted margins and no stale remainder.
 pub fn blitScreen(g: *gfx.Gfx, sc: *render.Screen) void {
+    const p = placementOf(g);
     _ = gfx.gfxBeginFrame(g);
     gfx.gfxClear(g, 0);
     var row: [render.COLS]u8 = undefined;
@@ -83,7 +107,8 @@ pub fn blitScreen(g: *gfx.Gfx, sc: *render.Screen) void {
         while (x < render.COLS) : (x += 1) {
             row[x] = sc.cells[y * render.COLS + x];
         }
-        gfx.gfxDrawText(g, 0, @intCast(u32, y), row[0..], 15, 0);
+        gfx.gfxDrawText(g, p.off_col,
+            p.off_row + @intCast(u32, y), row[0..], 15, 0);
     }
     _ = gfx.gfxEndFrame(g);
 }
@@ -382,12 +407,15 @@ pub fn bootDraw(pp: *perf.Perf, win: *gfx.Gfx, p_in: ?*px.Gfx,
     var t0: u64 = 0;
     if (perf_on) t0 = time.highRes();
     var p_opt = p_in;
+    const px_ok = pxFrameOk(win);
     if (p_opt) |p| {
-        if (drawPageRaw(p, sc, null)) {
-            sampleFrame(pp, perf_on, t0, freq);
-            return p_opt;
+        if (px_ok) {
+            if (drawPageRaw(p, sc, null)) {
+                sampleFrame(pp, perf_on, t0, freq);
+                return p_opt;
+            }
+            if (!px.gfxPxRestore(p)) p_opt = null;
         }
-        if (!px.gfxPxRestore(p)) p_opt = null;
     }
     blitScreen(win, sc);
     sampleFrame(pp, perf_on, t0, freq);
@@ -404,9 +432,10 @@ pub fn sceneDraw(pp: *perf.Perf, win: *gfx.Gfx, g: *def.GameState,
     const freq = time.highResFreq();
     var t0: u64 = 0;
     if (perf_on) t0 = time.highRes();
+    const px_ok = pxFrameOk(win);
 
     if (p_opt) |p| {
-        if (artMode(g, p_opt)) {
+        if (px_ok and artMode(g, p_opt)) {
             g_page_have = false;
             if (drawArtFrame(pp, g, p, st, notice, perf_on)) {
                 sampleFrame(pp, perf_on, t0, freq);
@@ -422,11 +451,13 @@ pub fn sceneDraw(pp: *perf.Perf, win: *gfx.Gfx, g: *def.GameState,
     if (notice.len > 0) setStatusRow(&sc, notice);
 
     if (p_opt) |p| {
-        if (drawPageManaged(pp, win, g, p, st, &sc, perf_on)) {
-            sampleFrame(pp, perf_on, t0, freq);
-            return p_opt;
+        if (px_ok) {
+            if (drawPageManaged(pp, win, g, p, st, &sc, perf_on)) {
+                sampleFrame(pp, perf_on, t0, freq);
+                return p_opt;
+            }
+            if (!px.gfxPxRestore(p)) p_opt = null;
         }
-        if (!px.gfxPxRestore(p)) p_opt = null;
         g_page_have = false;
     }
 
