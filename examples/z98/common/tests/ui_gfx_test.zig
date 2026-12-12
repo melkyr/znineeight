@@ -128,6 +128,12 @@ fn themeSwitch(adapter: *ui_gfx.Adapter) void {
     std_ui.uiInit(&ui, ui_gfx.backend(adapter), &ar, widgets[0..]);
     std_ui.uiLayout(&ui);
 
+    // setTheme itself must force the full repaint on success.
+    ui.dirty_all = false;
+    ck("theme_set", ui_gfx.setTheme(adapter, &ui, .dark));
+    ck("set_theme_repaint", ui.dirty_all);
+    ck("theme_get", ui_gfx.getTheme(adapter) == gfx.Theme.dark);
+
     ck("apply_theme", ui_gfx.applyTheme(adapter, &ui, .solarized));
     ck("apply_theme_repaint", ui.dirty_all);
     _ = std_ui.uiDraw(&ui, 0);
@@ -215,9 +221,6 @@ fn run(g: *gfx.Gfx, windowed: bool) void {
         ck("scroll_shifted", contains(shifted, "A"));
     }
 
-    ck("theme_set", ui_gfx.setTheme(&adapter, gfx.Theme.dark));
-    ck("theme_get", ui_gfx.getTheme(&adapter) == gfx.Theme.dark);
-    _ = ui_gfx.setTheme(&adapter, gfx.Theme.white);
     themeSwitch(&adapter);
 
     if (windowed) {

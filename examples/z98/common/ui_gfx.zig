@@ -126,21 +126,20 @@ pub fn backend(adapter: *Adapter) std_ui.UiBackend {
     };
 }
 
-// Apply a theme and keep the adapter's token map in sync. The caller must
-// call `std_ui.uiThemeChanged` before the next draw so the semantic cell grid
-// is fully repainted (a palette-only switch cannot rely on the dirty diff).
-pub fn setTheme(adapter: *Adapter, theme: gfx.Theme) bool {
+// Apply a theme, keep the adapter's token map in sync, and force the full
+// token-grid repaint. A palette-only switch cannot rely on the dirty diff, so
+// every successful change marks the Ui dirty. Returns false when the palette
+// rebuild fails (the old theme stays active).
+pub fn setTheme(adapter: *Adapter, ui: *std_ui.Ui, theme: gfx.Theme) bool {
     if (!gfx.gfxSetTheme(adapter.g, theme)) return false;
     adapter.theme = gfx.gfxGetTheme(adapter.g);
+    std_ui.uiThemeChanged(ui);
     return true;
 }
 
-// Theme switch that also forces the full token-grid repaint. Returns false
-// when the palette rebuild fails (the old theme stays active).
+// Repaint-safe alias kept for callers that prefer the explicit name.
 pub fn applyTheme(adapter: *Adapter, ui: *std_ui.Ui, theme: gfx.Theme) bool {
-    if (!setTheme(adapter, theme)) return false;
-    std_ui.uiThemeChanged(ui);
-    return true;
+    return setTheme(adapter, ui, theme);
 }
 
 pub fn getTheme(adapter: *Adapter) gfx.Theme {

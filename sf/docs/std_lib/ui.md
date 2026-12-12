@@ -88,8 +88,8 @@ adapter maps them to the active `std_gfx` 16-entry palette.
 - **Unknown tokens are rejected** (no silent `idx & 15`). `bright` (15) stays
   range-valid but is reserved and never emitted by app chrome.
 - **Theme switch:** call `ui_gfx.setTheme` (or `applyTheme`) and check success;
-  then `std_ui.uiThemeChanged` forces a full token-grid repaint. A palette-only
-  change must not rely on the cell dirty diff.
+  a successful change forces a full token-grid repaint (`uiThemeChanged`) so a
+  palette-only switch never relies on the cell dirty diff.
 
 Theme and grid persistence is the app-common `examples/z98/common/ui_settings.zig`
 helper:
