@@ -18,7 +18,7 @@
 - Existing handled OWC `.exe` files must be used under Wine to reproduce runtime failures.
 - No OWC compiler installation is assumed. Generated-C, local C89/MinGW, static PE/C checks, and Wine are local evidence; OWC/hardware remains operator evidence.
 - One seed freeze only: **v177**, after all compiler/stdlib changes.
-- UI scope covers all affected apps. Known affected set: `z98gem`, `z98irc`, `z98print`, `Undersanded`. Task 9 must inventory every one of the 17 kit apps; if any additional app imports `std_ui`, `common/ui_gfx`, or `common/ui_geom` and needs repair, STOP for a plan amendment. No affected app may be excluded.
+- UI scope covers all affected apps. Known affected set: `z98gem`, `z98irc`, `z98print`, `Undersanded`, and `z9edit` (shared-PAL input regression). Task 9 must inventory every one of the 17 kit apps and record z9edit separately; if any additional app imports `std_ui`, `common/ui_gfx`, or `common/ui_geom` and needs repair, STOP for a plan amendment. No affected app may be excluded.
 - Default theme is **solarized**; white remains available. Theme and grid persistence are required.
 - Any post-fix gate must rebuild `/tmp/p5post_owc_ui/zig1_5_clean` from `release/seed/zig1-seed.tgz` with the current `sf/src`; the Task 0 binary is baseline only and must not be reused after source changes.
 - If Task 2I concludes a workaround exists, document a new defect in `examples/compiler_defects.md` and add a repro under `repro/compiler_defects/` for a separate compiler-only fix.
@@ -582,10 +582,11 @@ git commit -m "feat(ui): map semantic tokens to solarized"
 - Modify: `sf/src/std_ui.zig`
 - Create/Test: `examples/z98/common/tests/ui_event_test.zig`
 - Modify/Test: `examples/z98/common/tests/tier_ui_gfx.sh`
+- Modify: `examples/z98/z9edit/ui.zig`, `examples/z98/z9edit/main.zig`, `examples/z98/z9edit/tests/tier_edit_gui.sh`
 
 **Interfaces:**
 - Consumes: Task 6
-- Produces: `.key` for modified keys, `.char` for unmodified printable, cursor wheel coords, focus preservation
+- Produces: `.key` for modified keys, `.char` for unmodified printable, cursor wheel coords, focus preservation, z9edit Ctrl commands via key code
 
 - [ ] **Step 1: Write failing raw-event tests**
 
@@ -593,7 +594,7 @@ Map `WM_KEYDOWN` with Ctrl/Alt, `WM_MOUSEWHEEL` at a pane, focus loss/regain, an
 
 - [ ] **Step 2: Fix modifier mapping**
 
-In PAL, set `ch = 0` for Ctrl/Alt modified printable keys; add Alt from `GetKeyState(VK_MENU)` and handle `WM_SYSKEYDOWN`; unmodified printable keys remain `.char`. The existing app maps then deliver `.key` for shortcuts and no text leakage.
+In PAL, set `ch = 0` for Ctrl/Alt modified printable keys; add Alt from `GetKeyState(VK_MENU)` and handle `WM_SYSKEYDOWN`; unmodified printable keys remain `.char`. Update `z9edit/ui.zig` so Ctrl commands derive from `ev.code` when `ev.ch == 0`, preserving injected `ch` compatibility. Add a Windows/Wine `--ctrl-test` that drives Ctrl+S/Q/Z/C/X/V/A through `uiStep`.
 
 - [ ] **Step 3: Fix wheel coordinates**
 
@@ -609,12 +610,16 @@ Add `ui_event_test` to `examples/z98/common/tests/tier_ui_gfx.sh`; run:
 ```bash
 ZIG=/tmp/p5post_owc_ui/zig1_5_clean OUT=/tmp/p5post_owc_ui/t7 bash examples/z98/common/tests/tier_ui_gfx.sh
 ```
-Assert shortcuts, no text leakage, correct scroll target, focus token/caret, and no clipped panes.
+Assert shortcuts, no text leakage, correct scroll target, focus token/caret, and no clipped panes. Run the z9edit Ctrl regression under Wine/Xvfb:
+```bash
+ZIG=/tmp/p5post_owc_ui/zig1_5_clean OUT=/tmp/p5post_owc_ui/t7_z9edit bash examples/z98/z9edit/tests/tier_edit_gui.sh
+```
+Expected: `--ctrl-test` passes and all existing z9edit GUI checks remain green.
 
 - [ ] **Step 6: Commit**
 
 ```bash
-git add sf/src/std_gfx_pal.zig sf/src/std_ui.zig examples/z98/common/tests/ui_event_test.zig examples/z98/common/tests/tier_ui_gfx.sh
+git add sf/src/std_gfx_pal.zig sf/src/std_ui.zig examples/z98/common/tests/ui_event_test.zig examples/z98/common/tests/tier_ui_gfx.sh examples/z98/z9edit/ui.zig examples/z98/z9edit/main.zig examples/z98/z9edit/tests/tier_edit_gui.sh
 git commit -m "fix(ui): map raw input and focus events"
 ```
 
@@ -674,7 +679,7 @@ git commit -m "feat(ui): add frames, scrollbars and modal contracts"
 
 - [ ] **Step 0: Inventory all 17 kit apps**
 
-Inventory the 17 kit apps and record each as repaired or unaffected with evidence. Record `Undersanded` separately because it is not one of the 17 kit apps; Task 14 covers it. `z98gem`, `z98irc`, `z98print`, and `Undersanded` are the known affected set. If any kit app imports `std_ui`, `common/ui_gfx`, or `common/ui_geom` and needs repair, STOP and present a plan amendment; do not add an unplanned app repair.
+Inventory the 17 kit apps and record each as repaired or unaffected with evidence. Record `Undersanded` separately (Task 14) and `z9edit` separately (Task 7 shared-PAL regression); neither is one of the 17 kit apps. `z98gem`, `z98irc`, `z98print`, `Undersanded`, and `z9edit` are the known affected set. If any kit app imports `std_ui`, `common/ui_gfx`, or `common/ui_geom` and needs repair, STOP and present a plan amendment; do not add an unplanned app repair.
 
 - [ ] **Step 1: Write failing common integration tests**
 
@@ -939,6 +944,7 @@ git commit -m "example(p5post): fit Undersanded geometry"
 - Modify: `examples/z98/z98irc/tests/tier_irc.sh`
 - Modify: `examples/z98/z98print/tests/tier_print.sh`
 - Modify: `examples/z98/undersanded/tests/`
+- Modify: `examples/z98/z9edit/tests/tier_edit_gui.sh`
 - Create: fixtures for real event replay and TOFU/picker flows
 
 **Interfaces:**
@@ -972,13 +978,14 @@ ZIG=/tmp/p5post_owc_ui/zig1_5_clean OUT=/tmp/p5post_owc_ui/t15_irc bash examples
 ZIG=/tmp/p5post_owc_ui/zig1_5_clean OUT=/tmp/p5post_owc_ui/t15_print bash examples/z98/z98print/tests/tier_print.sh
 ZIG=/tmp/p5post_owc_ui/zig1_5_clean OUT=/tmp/p5post_owc_ui/t15_und_m1 bash examples/z98/undersanded/tests/tier_m1_std.sh
 ZIG=/tmp/p5post_owc_ui/zig1_5_clean OUT=/tmp/p5post_owc_ui/t15_und_m4 bash examples/z98/undersanded/tests/tier_m4_loop.sh
+ZIG=/tmp/p5post_owc_ui/zig1_5_clean OUT=/tmp/p5post_owc_ui/t15_z9edit bash examples/z98/z9edit/tests/tier_edit_gui.sh
 ```
 No synthetic-only pass.
 
 - [ ] **Step 6: Commit**
 
 ```bash
-git add examples/z98/common/tests examples/z98/z98gem/tests examples/z98/z98irc/tests examples/z98/z98print/tests examples/z98/undersanded/tests
+git add examples/z98/common/tests examples/z98/z98gem/tests examples/z98/z98irc/tests examples/z98/z98print/tests examples/z98/undersanded/tests examples/z98/z9edit/tests
 git commit -m "test(p5post): replay real UI events"
 ```
 

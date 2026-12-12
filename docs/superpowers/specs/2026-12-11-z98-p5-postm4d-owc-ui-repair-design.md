@@ -20,7 +20,7 @@ The operator will not test app functionality until both blockers are repaired. T
 - Determine whether the crash requires a compiler fix. If a workaround is possible without a compiler change, document a new compiler defect and repro in the compiler-defect ledger for a separate compiler-only fix.
 - If the investigation confirms a compiler defect that must be fixed now, add a compiler fix, mi_matrix corpus repro, and compiler gates.
 - Repair the shared UI substrate: geometry, palette/theme, raw input, focus, resize, scroll, frames, modal and list behaviour.
-- Bring every affected app to usable full-screen UX. Known affected: `z98gem`, `z98irc`, `z98print`, and `Undersanded`; inventory all kit apps and stop for an amendment if another affected app is found.
+- Bring every affected app to usable full-screen UX. Known affected: `z98gem`, `z98irc`, `z98print`, `Undersanded`, and `z9edit`; inventory all kit apps and stop for an amendment if another affected app is found.
 - Default theme: **solarized**. White remains available.
 - Freeze one seed, **v177**, only after all compiler/stdlib changes are complete.
 - Regenerate the all-milestones kit and stop for operator OWC/hardware/functional testing.
@@ -188,7 +188,7 @@ If the investigation finds a workaround, Task 2F applies the minimal stdlib work
 
 ### 9.6 App UX
 
-The known affected set is `z98gem`, `z98irc`, `z98print`, and `Undersanded`. The implementation inventory must inspect every kit app; if another app imports the shared UI substrate and needs repair, stop for a plan amendment.
+The known affected set is `z98gem`, `z98irc`, `z98print`, `Undersanded`, and `z9edit` (shared-PAL input regression). The implementation inventory must inspect every kit app and record Undersanded/z9edit separately; if another app imports the shared UI substrate and needs repair, stop for a plan amendment.
 
 - `z98gem`: link click/double-click, keyboard selection-follow, long-line display, bookmark/save UI and feedback, dynamic title, theme wiring, TOFU modal showing host, fingerprint, first-seen and not-after, mismatch hard block.
 - `z98irc`: scrollback, scrollbar, PageUp/End, auto-follow, working tabs and splitter, async reconnect/backoff status, send-failure feedback, UTF-8 folding, long-line handling, caret/clipboard, hint row.
@@ -214,7 +214,7 @@ The known affected set is `z98gem`, `z98irc`, `z98print`, and `Undersanded`. The
 ## 12. Decisions recorded
 
 - Single plan, **one v177 freeze** after all compiler/stdlib work.
-- Full UI/X for every affected app; the known affected set is `z98gem`, `z98irc`, `z98print`, and `Undersanded`; every kit app is inventoried and any additional affected app stops for an amendment.
+- Full UI/X for every affected app; the known affected set is `z98gem`, `z98irc`, `z98print`, `Undersanded`, and `z9edit`; every kit app is inventoried and any additional affected app stops for an amendment.
 - Solarized default; theme and grid persistence required.
 - Investigation tasks come first; mandatory operator stop before fixes.
 - Every post-fix gate rebuilds the work compiler from the current `sf/src`; baseline binaries are not reused after source changes.
