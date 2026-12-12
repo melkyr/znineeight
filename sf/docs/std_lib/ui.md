@@ -120,10 +120,15 @@ splitter`. `Widget.flags` bits are `1` focusable, `2` read-only, `4` hidden,
 The renderer paints absolute positions into `back` after any scroll ghost
 shift, so a frame that differs from a pure shift is never shifted twice.
 
-- **panel** fills its rect with the `panel` token and emits a one-pixel frame
-  through `UiBackend.rect` (`panel` fg on `surface` bg) plus a one-cell gutter
-  strip on the edge facing the remaining layout area. Chrome is emitted only
-  when the panel's cells change, so a steady-state frame never overdraws.
+- **panel** fills its rect with the `panel` token. When it has at least 3×3
+  cells, it paints a **one-cell frame** (`panel` fg on `surface` bg) around the
+  rect and a **one-cell gutter** (`surface` fg on `panel` bg) on the edge facing
+  the remaining layout area; both are distinct from the body (`text` on
+  `panel`) so the chrome is visible in the token grid. On the first frame and
+  `dirty_all` frames only, matching thin `UiBackend.rect` strips are emitted
+  **after** the cell pass so they repeat rather than erase the chrome cells.
+  Incremental frames repaint the cell chrome through the normal diff; a steady
+  frame emits nothing.
 - **label** draws folded text.
 - **button** uses the state table below and centers its text.
 - **edit** reads `edit_buf`/`edit_cap`, with the UI owning the gap, cursor, and
@@ -213,5 +218,9 @@ original UTF-8 bytes; clipping is not storage.
 - Scroll-before-draw calls `UiBackend.scroll` once per delta. On success both
   `front` and `back` ghosts are shifted before the renderer paints; on failure
   nothing shifts and the requested rectangle is force-diffed.
+- Panel chrome is cell-first: the frame/gutter tokens live in the front grid.
+  The thin `UiBackend.rect` strips are a full-redraw adapter hint emitted after
+  the cell pass, never a substitute for the cells (a full-rect fill before the
+  cells would be erased by the opaque cell paint).
 - `Ui` is large (two 4000-cell grids); place it in static storage when stack
   headroom is tight.

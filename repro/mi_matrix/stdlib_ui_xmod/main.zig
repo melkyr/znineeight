@@ -1369,9 +1369,10 @@ pub fn main() void {
 
     const panel_tok: u8 = @intCast(u8, @enumToInt(std_ui.ThemeToken.panel));
     const surface_tok: u8 = @intCast(u8, @enumToInt(std_ui.ThemeToken.surface));
+    const text_tok: u8 = @intCast(u8, @enumToInt(std_ui.ThemeToken.text));
 
-    // A. panel bodies draw a one-pixel frame via UiBackend.rect and a one-cell
-    //    gutter on the edge facing the remaining area.
+    // A. panel frames/gutters render as distinct front cells and matching
+    //    UiBackend.rect strips (3 panels: 5+5+4 strips).
     var fpanels: [4]std_ui.Widget = undefined;
     fpanels[0] = makePanel(0, .top, 0, 3, 0);
     fpanels[1] = makePanel(1, .left, 20, 0, 0);
@@ -1386,12 +1387,22 @@ pub fn main() void {
     g_ui.widgets[3].h = 1;
     resetCounters();
     _ = std_ui.uiDraw(&g_ui, 3000);
-    ck(rectSeen(0, 0, 100, 3, panel_tok, surface_tok));
-    ck(rectSeen(0, 2, 100, 1, panel_tok, panel_tok));
-    ck(rectSeen(0, 3, 20, 37, panel_tok, surface_tok));
-    ck(rectSeen(19, 3, 1, 37, panel_tok, panel_tok));
-    ck(rectSeen(20, 3, 80, 37, panel_tok, surface_tok));
-    ck(g_rect >= 5);
+    // Rendered front cells: frame = panel fg on surface bg; gutter = surface
+    // fg on panel bg; body interior stays text on panel.
+    ck(g_ui.front[0].ch == ' ' and g_ui.front[0].fg == panel_tok and g_ui.front[0].bg == surface_tok);
+    ck(g_ui.front[101].fg == text_tok and g_ui.front[101].bg == panel_tok);
+    ck(g_ui.front[201].fg == surface_tok and g_ui.front[201].bg == panel_tok);
+    ck(g_ui.front[300].fg == panel_tok and g_ui.front[300].bg == surface_tok);
+    ck(g_ui.front[519].fg == surface_tok and g_ui.front[519].bg == panel_tok);
+    ck(g_ui.front[421].fg == text_tok and g_ui.front[421].bg == panel_tok);
+    ck(g_ui.front[599].fg == panel_tok and g_ui.front[599].bg == surface_tok);
+    // Matching thin backend strips: top panel (5) + left panel (5) + fill (4).
+    ck(rectSeen(0, 0, 100, 1, panel_tok, surface_tok));
+    ck(rectSeen(0, 2, 100, 1, surface_tok, panel_tok));
+    ck(rectSeen(0, 3, 1, 37, panel_tok, surface_tok));
+    ck(rectSeen(19, 3, 1, 37, surface_tok, panel_tok));
+    ck(rectSeen(20, 3, 80, 1, panel_tok, surface_tok));
+    ck(g_rect >= 14);
     t8_frames = g_rect;
     resetCounters();
     ck(!std_ui.uiDraw(&g_ui, 3001));
@@ -1422,12 +1433,18 @@ pub fn main() void {
     ck(g_ui.front[300].ch == '#' and g_ui.front[400].ch == '#');
     ck(g_ui.front[500].ch == '#');
     t8_sb_top = @intCast(u32, g_ui.states[0].top_index);
+    // Drag from the top (0) to a mid track row (2) => top 2, not the preset max.
+    g_ui.states[0].top_index = 0;
+    g_ui.states[0].scroll_y = 0;
     e = mouseEv(.mouse_down, 1, 0, 1, 3200);
     _ = std_ui.uiHandle(&g_ui, &e);
-    e = mouseEv(.mouse_move, 1, 5, 0, 3210);
+    e = mouseEv(.mouse_move, 1, 2, 0, 3210);
+    _ = std_ui.uiHandle(&g_ui, &e);
+    ck(g_ui.states[0].top_index == 2 and g_ui.states[0].scroll_y == 2);
+    t8_sb_tail = @intCast(u32, g_ui.states[0].top_index);
+    e = mouseEv(.mouse_move, 1, 5, 0, 3215);
     _ = std_ui.uiHandle(&g_ui, &e);
     ck(g_ui.states[0].top_index == 4 and g_ui.states[0].scroll_y == 4);
-    t8_sb_tail = @intCast(u32, g_ui.states[0].top_index);
     e = mouseEv(.mouse_move, 1, 0, 0, 3220);
     _ = std_ui.uiHandle(&g_ui, &e);
     ck(g_ui.states[0].top_index == 0 and g_ui.states[0].scroll_y == 0);

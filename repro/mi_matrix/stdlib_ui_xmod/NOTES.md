@@ -28,14 +28,17 @@ repair (Task 8), before app-specific wiring:
 
 Task 8 additions (line `ui6`):
 
-- **Frames/gutters:** panel bodies call `UiBackend.rect` for a one-pixel frame
-  (`panel` fg on `surface` bg) plus a one-cell gutter strip on the edge facing
-  the remaining layout area; a steady-state frame emits no chrome, `begin`, or
-  draw runs.
+- **Frames/gutters:** panels >=3×3 paint a one-cell frame (`panel` fg on
+  `surface` bg) into `front` around the rect and a one-cell gutter (`surface`
+  fg on `panel` bg) on the edge facing the remaining layout area; the assertions
+  read those front cells directly. On the first/`dirty_all` frame, matching thin
+  `UiBackend.rect` strips are recorded after the cell pass. A steady-state frame
+  emits no chrome, `begin`, or draw runs, and an incremental content frame emits
+  draws but no `rect`.
 - **Proportional scrollbar:** thumb length/position derive from
   `items.count` vs the viewport and the authoritative `top_index`; content that
-  fits fills the whole track. Dragging the track maps the pointer cell back to
-  a content top and keeps `scroll_y == top_index`.
+  fits fills the whole track. Dragging the track from the top to a mid row maps
+  the pointer cell back to a content top and keeps `scroll_y == top_index`.
 - **Selected-row follow:** Up/Down keep the selected row visible by moving
   `top_index` only at the window edges; wheel scroll clamps to `count - view`.
 - **Horizontal caret:** an edit whose caret leaves the viewport scrolls
@@ -62,12 +65,13 @@ ui3 skip=0 one=1 theme=4000 resize=2000 scroll=1 exposed=4 fail=16 reset=0 shift
 ui4 edit=2 modal=0 wheel=2 dbl=2 drag=3 caret=3 mods=3 replay=1 shift=1
 ui4fix sel=3 type=4 modal=3 wheel=5 unmap=1
 ui5 stub=1 ta=1 sb=1 tabs=1 list=1 states=3 dscroll=4000 mdrag=0
-ui6 frames=5 steady=0 sb=4 tail=4 small=1 list=7 caret=6 clip=4 split=3 modal=1
+ui6 frames=14 steady=0 sb=4 tail=2 small=1 list=7 caret=6 clip=4 split=3 modal=1
 ```
 
 `ws` is the observed `@sizeOf(WidgetState)`; the design caps it at 72. The
 fixture uses the exact field order from design §6.1. `ui6 frames` counts the
-panel body + gutter `rect` calls (3 panel bodies + 2 gutters).
+thin frame/gutter `rect` strips on the first frame (top panel 5 + left panel 5 +
+fill panel 4 = 14); the frame/gutter tokens themselves are asserted on `front`.
 
 ## Harness
 

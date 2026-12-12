@@ -697,10 +697,11 @@ pub fn uiThemeChanged(ui: *Ui) void {
 // (plus any changed cells), and `back` becomes the new `front`. A failed
 // scroll never shifts and force-emits the whole requested rectangle. When
 // `dirty_all` is set the pending scroll is consumed without a backend scroll,
-// so a theme/resize full redraw is never combined with a shift. The first frame
-// and dirty_all frames also emit panel chrome (one-pixel frames and one-cell
-// gutters) through `UiBackend.rect` before the full cell emission repaints the
-// fill. Empty diffs skip `begin`/`end`. No clear call, no allocation.
+// so a theme/resize full redraw is never combined with a shift. Panel chrome is
+// painted at cell granularity into `back` (distinct frame/gutter tokens); the
+// first frame and dirty_all frames additionally emit matching `UiBackend.rect`
+// strips after the cell pass. Empty diffs skip `begin`/`end`. No clear call, no
+// allocation.
 pub fn uiDraw(ui: *Ui, now_ms: u32) bool {
     const first_frame = !ui.drawn;
     ui.now_ms = now_ms;
@@ -739,16 +740,6 @@ pub fn uiDraw(ui: *Ui, now_ms: u32) bool {
     const rows_i: i32 = @intCast(i32, ui.rows);
     var begun = false;
     var any = false;
-
-    // Panel chrome: one-pixel frames and one-cell gutters use UiBackend.rect.
-    // Chrome only accompanies a full redraw (first frame or dirty_all) so the
-    // following full cell emission repaints over the frame fill; incremental
-    // frames never wipe the adapter surface. A steady-state frame emits nothing.
-    if (ui.widget_count > 0 and (ui.dirty_all or first_frame)) {
-        _ = ui.backend.begin(ui.backend.ctx);
-        begun = true;
-        paintChrome(ui);
-    }
 
     var force = false;
     var f = Rect{ .x0 = 0, .y0 = 0, .x1 = 0, .y1 = 0 };
@@ -795,6 +786,16 @@ pub fn uiDraw(ui: *Ui, now_ms: u32) bool {
             ui.backend.draw(ui.backend.ctx, @intCast(u32, run_start), @intCast(u32, y), ui.back[start..end]);
             any = true;
         }
+    }
+    // Backend frame/gutter strips come after the cell emission so they repeat
+    // (not erase) the chrome cells. Only full-redraw frames carry them; the
+    // cell-level chrome already keeps incremental frames correct.
+    if (ui.widget_count > 0 and (ui.dirty_all or first_frame)) {
+        if (!begun) {
+            _ = ui.backend.begin(ui.backend.ctx);
+            begun = true;
+        }
+        paintChromeRects(ui);
     }
     if (begun) _ = ui.backend.end(ui.backend.ctx);
 
@@ -1514,6 +1515,7 @@ fn paintWidget(ui: *Ui, idx: usize) void {
             _ = drawText(ui, w.x, w.y, w.w, "pane too small", muted, bg);
         } else {
             fillRect(ui, w.x, w.y, w.w, w.h, @enumToInt(ThemeToken.text), @enumToInt(ThemeToken.panel));
+            paintPanelChrome(ui, idx);
         }
     } else if (w.kind == .label) {
         var fg: u8 = @enumToInt(ThemeToken.text);
@@ -1624,31 +1626,90 @@ fn paintFrame(ui: *Ui) void {
 fn chromePanel(w: *const Widget) bool {
     if (isHidden(w)) return false;
     if (w.kind != .panel) return false;
-    if (w.w <= 0 or w.h <= 0) return false;
-    // Omitted pane stubs paint their own muted notice; no chrome.
+    // A frame and gutter need a one-cell inset on every side. Smaller panels
+    // (and the omitted-pane stubs) keep their plain body / muted notice.
+    if (w.w < 3 or w.h < 3) return false;
     if (w.dock != .none and w.h < PANE_MIN_H) return false;
     return true;
 }
 
-// One-pixel frame via the backend rect (fg != bg) plus a one-cell gutter on the
-// edge facing the remaining layout area. Drawn before the cell diff so content
-// repaints over the frame fill.
-fn paintChrome(ui: *Ui) void {
-    const panel: u8 = @enumToInt(ThemeToken.panel);
-    const surface: u8 = @enumToInt(ThemeToken.surface);
+// Chrome tokens are distinct from the panel body (`text` on `panel`): the frame
+// is `panel` on `surface`, the gutter is `surface` on `panel`.
+fn chromeFrameFg() u8 {
+    return @enumToInt(ThemeToken.panel);
+}
+
+fn chromeFrameBg() u8 {
+    return @enumToInt(ThemeToken.surface);
+}
+
+fn chromeGutterFg() u8 {
+    return @enumToInt(ThemeToken.surface);
+}
+
+fn chromeGutterBg() u8 {
+    return @enumToInt(ThemeToken.panel);
+}
+
+// Cell-level chrome painted into `back` after the body fill. A one-cell frame
+// rings the whole rect; a one-cell gutter replaces the edge facing the
+// remaining layout area so the frame and gutter stay visibly distinct.
+fn paintPanelChrome(ui: *Ui, idx: usize) void {
+    const w = &ui.widgets[idx];
+    if (!chromePanel(w)) return;
+    const ff = chromeFrameFg();
+    const fb = chromeFrameBg();
+    const gf = chromeGutterFg();
+    const gb = chromeGutterBg();
+    var x: i32 = 0;
+    while (x < w.w) : (x += 1) {
+        putCell(ui, w.x + x, w.y, ' ', ff, fb);
+        putCell(ui, w.x + x, w.y + w.h - 1, ' ', ff, fb);
+    }
+    var y: i32 = 1;
+    while (y < w.h - 1) : (y += 1) {
+        putCell(ui, w.x, w.y + y, ' ', ff, fb);
+        putCell(ui, w.x + w.w - 1, w.y + y, ' ', ff, fb);
+    }
+    if (w.dock == .top) {
+        x = 0;
+        while (x < w.w) : (x += 1) putCell(ui, w.x + x, w.y + w.h - 1, ' ', gf, gb);
+    } else if (w.dock == .bottom) {
+        x = 0;
+        while (x < w.w) : (x += 1) putCell(ui, w.x + x, w.y, ' ', gf, gb);
+    } else if (w.dock == .left) {
+        y = 0;
+        while (y < w.h) : (y += 1) putCell(ui, w.x + w.w - 1, w.y + y, ' ', gf, gb);
+    } else if (w.dock == .right) {
+        y = 0;
+        while (y < w.h) : (y += 1) putCell(ui, w.x, w.y + y, ' ', gf, gb);
+    }
+}
+
+// Matching thin backend rects for the frame edges and gutter. Emitted after the
+// cell pass (first frame or dirty_all only) so the adapter's frame/fill cannot
+// erase content: each strip repeats the same cell tokens just emitted.
+fn paintChromeRects(ui: *Ui) void {
+    const ff = chromeFrameFg();
+    const fb = chromeFrameBg();
+    const gf = chromeGutterFg();
+    const gb = chromeGutterBg();
     var i: usize = 0;
     while (i < ui.widget_count) : (i += 1) {
         const w = &ui.widgets[i];
         if (!chromePanel(w)) continue;
-        ui.backend.rect(ui.backend.ctx, w.x, w.y, w.w, w.h, panel, surface);
-        if (w.dock == .left) {
-            ui.backend.rect(ui.backend.ctx, w.x + w.w - 1, w.y, 1, w.h, panel, panel);
-        } else if (w.dock == .right) {
-            ui.backend.rect(ui.backend.ctx, w.x, w.y, 1, w.h, panel, panel);
-        } else if (w.dock == .top) {
-            ui.backend.rect(ui.backend.ctx, w.x, w.y + w.h - 1, w.w, 1, panel, panel);
+        ui.backend.rect(ui.backend.ctx, w.x, w.y, w.w, 1, ff, fb);
+        ui.backend.rect(ui.backend.ctx, w.x, w.y + w.h - 1, w.w, 1, ff, fb);
+        ui.backend.rect(ui.backend.ctx, w.x, w.y, 1, w.h, ff, fb);
+        ui.backend.rect(ui.backend.ctx, w.x + w.w - 1, w.y, 1, w.h, ff, fb);
+        if (w.dock == .top) {
+            ui.backend.rect(ui.backend.ctx, w.x, w.y + w.h - 1, w.w, 1, gf, gb);
         } else if (w.dock == .bottom) {
-            ui.backend.rect(ui.backend.ctx, w.x, w.y, w.w, 1, panel, panel);
+            ui.backend.rect(ui.backend.ctx, w.x, w.y, w.w, 1, gf, gb);
+        } else if (w.dock == .left) {
+            ui.backend.rect(ui.backend.ctx, w.x + w.w - 1, w.y, 1, w.h, gf, gb);
+        } else if (w.dock == .right) {
+            ui.backend.rect(ui.backend.ctx, w.x, w.y, 1, w.h, gf, gb);
         }
     }
 }
