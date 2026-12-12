@@ -1,0 +1,14 @@
+classify 1998 invalid
+classify plausible ready
+classify regressed invalid
+classify boundary ready
+state manual 1760000000 1500
+status manual approximate
+status last_good approximate
+status sntp ready
+ensure ready ready
+ensure noapproximate invalid
+ensure manual approximate
+ensure last_good approximate
+manual low TimeOutOfRange
+manual high TimeOutOfRange

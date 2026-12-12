@@ -1,0 +1,16 @@
+fixed 640x480 raw 1229280 stored 1229438
+comp 13133
+under1m yes
+det same
+sig 89504e470d0a1a0a
+ihdr 640x480 depth 8 color 6 crc ok
+idat 13076 crc ok
+zlib header 7801 adler ok
+zlib raw ok
+iend crc ok
+rt 640x480 ok
+ws exact 13133
+ws short WorkspaceTooSmall
+bound exact 13133
+bound short OutputFull
+png fixed encode ok

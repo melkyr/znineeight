@@ -1,0 +1,187 @@
+#!/bin/sh
+# tier_common.sh -- focused native gate for examples/z98/common helpers.
+#
+# Builds and runs the shared helper tests with a seed-built zig1, using
+# -fsafe runtime checks:
+#   - tls_http_test.zig: https/ipps transport policy, TOFU empty store, pre-2026
+#     clock, missing CA root, and a recorded MockHttp response (no live network);
+#   - text_fold_test.zig: ASCII display fold, combining-mark drop, CP1252
+#     clipboard fold, and once-per-session unmapped counting;
+#   - pixel_source_test.zig: streaming P5/P6 PNM PixelSource rows;
+#   - cred_test.zig: CredentialSlot save/load/forget, CRC rollback, redaction,
+#     oversized slots, and a full 2 KB token round-trip;
+#   - ui_settings_test.zig: theme/grid save/load defaults, exact body format,
+#     512-byte cap, CRC rejection, and solarized/white round-trips. It builds
+#     against a target-neutral gfx.Theme stub so it stays native.
+#   - ui_replay_test.zig: shared 14-field event parser and raw -> UiEvent map,
+#     plus ui_settings/ui_geom theme/grid wiring. Same gfx stub as settings.
+#
+# No live network, no TLS handshake, no host-clock mutation, no Windows/Wine
+# requirement. ui_gfx is Windows-only and lives in tier_ui_gfx.sh.
+#
+# Env: ZIG  v176 seed-built zig1_5_clean (default /tmp/p5m4d_t14b_work/zig1_5_clean)
+#      OUT  scratch dir (default /tmp/p5m4d_t15a_common)
+
+set -u
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+APP_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+ROOT="$(cd "$APP_DIR/../../.." && pwd)"
+ZIG="${ZIG:-/tmp/p5m4d_t14b_work/zig1_5_clean}"
+OUT="${OUT:-/tmp/p5m4d_t15a_common}"
+TLS_TEST="examples/z98/common/tests/tls_http_test.zig"
+TEXT_TEST="examples/z98/common/tests/text_fold_test.zig"
+PIXEL_TEST="examples/z98/common/tests/pixel_source_test.zig"
+CRED_TEST="examples/z98/common/tests/cred_test.zig"
+SETTINGS_TEST="examples/z98/common/tests/ui_settings_test.zig"
+REPLAY_TEST="examples/z98/common/tests/ui_replay_test.zig"
+SETTINGS_STUB="examples/z98/common/tests/stubs"
+TLS_FIXTURE="examples/z98/common/tests/fixtures/mock_get.http"
+
+PASSES=0
+FAILS=0
+
+pass_case() { echo "ok   - $1"; PASSES=$((PASSES + 1)); }
+fail_case() { echo "FAIL - $1"; FAILS=$((FAILS + 1)); }
+
+finish() {
+    echo
+    echo "== tier_common summary: $PASSES passed, $FAILS failed =="
+    if [ "$FAILS" -ne 0 ]; then
+        echo "TIER_COMMON FAIL"
+        exit 1
+    fi
+    echo "TIER_COMMON PASS"
+    exit 0
+}
+
+if [ ! -x "$ZIG" ]; then
+    echo "FAIL: compiler not found: $ZIG"
+    echo "      build it from the seed: bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/p5m4d_t14b_work"
+    exit 1
+fi
+for tool in sh grep; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        echo "FAIL: required host tool not found: $tool"
+        exit 1
+    fi
+done
+
+rm -rf "$OUT"
+mkdir -p "$OUT/tls" "$OUT/text" "$OUT/pixel" "$OUT/cred" "$OUT/settings" "$OUT/replay" "$OUT/work"
+cd "$ROOT" || exit 1
+
+echo "== build tls_http_test =="
+if ! "$ZIG" -fsafe -o "$OUT/tls" "$TLS_TEST" >"$OUT/tls.zig.log" 2>&1; then
+    fail_case "tls_http_test zig compile (see $OUT/tls.zig.log)"
+    tail -40 "$OUT/tls.zig.log" | sed 's/^/       /'
+    finish
+fi
+if ! sh "$OUT/tls/build_target.sh" linux "$OUT/tls/tls_http_test" >"$OUT/tls.link.log" 2>&1; then
+    fail_case "tls_http_test native link (see $OUT/tls.link.log)"
+    tail -40 "$OUT/tls.link.log" | sed 's/^/       /'
+    finish
+fi
+if "$OUT/tls/tls_http_test" "$TLS_FIXTURE" >"$OUT/tls.out" 2>&1 \
+    && grep -Fxq "tls_http_test ok" "$OUT/tls.out"; then
+    pass_case "tls_http_test: https/ipps policy, TOFU empty store, clock, root store, MockHttp"
+else
+    fail_case "tls_http_test assertions (see $OUT/tls.out)"
+    sed 's/^/       /' "$OUT/tls.out" | head -60
+fi
+
+echo "== build text_fold_test =="
+if ! "$ZIG" -fsafe -o "$OUT/text" "$TEXT_TEST" >"$OUT/text.zig.log" 2>&1; then
+    fail_case "text_fold_test zig compile (see $OUT/text.zig.log)"
+    tail -40 "$OUT/text.zig.log" | sed 's/^/       /'
+    finish
+fi
+if ! sh "$OUT/text/build_target.sh" linux "$OUT/text/text_fold_test" >"$OUT/text.link.log" 2>&1; then
+    fail_case "text_fold_test native link (see $OUT/text.link.log)"
+    tail -40 "$OUT/text.link.log" | sed 's/^/       /'
+    finish
+fi
+if "$OUT/text/text_fold_test" >"$OUT/text.out" 2>&1 \
+    && grep -Fxq "text_fold_test ok" "$OUT/text.out"; then
+    pass_case "text_fold_test: ASCII/CP1252 fold, combining drop, unmapped once"
+else
+    fail_case "text_fold_test assertions (see $OUT/text.out)"
+    sed 's/^/       /' "$OUT/text.out" | head -60
+fi
+
+echo "== build pixel_source_test =="
+if ! "$ZIG" -fsafe -o "$OUT/pixel" "$PIXEL_TEST" >"$OUT/pixel.zig.log" 2>&1; then
+    fail_case "pixel_source_test zig compile (see $OUT/pixel.zig.log)"
+    tail -40 "$OUT/pixel.zig.log" | sed 's/^/       /'
+    finish
+fi
+if ! sh "$OUT/pixel/build_target.sh" linux "$OUT/pixel/pixel_source_test" >"$OUT/pixel.link.log" 2>&1; then
+    fail_case "pixel_source_test native link (see $OUT/pixel.link.log)"
+    tail -40 "$OUT/pixel.link.log" | sed 's/^/       /'
+    finish
+fi
+if ( cd "$OUT/work" && "$OUT/pixel/pixel_source_test" ) >"$OUT/pixel.out" 2>&1 \
+    && grep -Fxq "pixel_source_test ok" "$OUT/pixel.out"; then
+    pass_case "pixel_source_test: P5/P6 PNM size/rows/scale/comment/truncation"
+else
+    fail_case "pixel_source_test assertions (see $OUT/pixel.out)"
+    sed 's/^/       /' "$OUT/pixel.out" | head -60
+fi
+
+echo "== build cred_test =="
+if ! "$ZIG" -fsafe -o "$OUT/cred" "$CRED_TEST" >"$OUT/cred.zig.log" 2>&1; then
+    fail_case "cred_test zig compile (see $OUT/cred.zig.log)"
+    tail -40 "$OUT/cred.zig.log" | sed 's/^/       /'
+    finish
+fi
+if ! sh "$OUT/cred/build_target.sh" linux "$OUT/cred/cred_test" >"$OUT/cred.link.log" 2>&1; then
+    fail_case "cred_test native link (see $OUT/cred.link.log)"
+    tail -40 "$OUT/cred.link.log" | sed 's/^/       /'
+    finish
+fi
+if ( cd "$OUT/work" && "$OUT/cred/cred_test" ) >"$OUT/cred.out" 2>&1; then
+    pass_case "cred_test: save/load/forget, CRC, redaction, 2 KB"
+else
+    fail_case "cred_test assertions (see $OUT/cred.out)"
+    sed 's/^/       /' "$OUT/cred.out" | head -60
+fi
+
+echo "== build ui_settings_test =="
+if ! "$ZIG" -fsafe -I "$SETTINGS_STUB" -o "$OUT/settings" "$SETTINGS_TEST" >"$OUT/settings.zig.log" 2>&1; then
+    fail_case "ui_settings_test zig compile (see $OUT/settings.zig.log)"
+    tail -40 "$OUT/settings.zig.log" | sed 's/^/       /'
+    finish
+fi
+if ! sh "$OUT/settings/build_target.sh" linux "$OUT/settings/ui_settings_test" >"$OUT/settings.link.log" 2>&1; then
+    fail_case "ui_settings_test native link (see $OUT/settings.link.log)"
+    tail -40 "$OUT/settings.link.log" | sed 's/^/       /'
+    finish
+fi
+if ( cd "$OUT/work" && "$OUT/settings/ui_settings_test" ) >"$OUT/settings.out" 2>&1 \
+    && grep -Fxq "ui_settings_test ok" "$OUT/settings.out"; then
+    pass_case "ui_settings_test: theme/grid defaults, body format, cap, CRC, round-trip"
+else
+    fail_case "ui_settings_test assertions (see $OUT/settings.out)"
+    sed 's/^/       /' "$OUT/settings.out" | head -60
+fi
+
+echo "== build ui_replay_test =="
+if ! "$ZIG" -fsafe -I "$SETTINGS_STUB" -o "$OUT/replay" "$REPLAY_TEST" >"$OUT/replay.zig.log" 2>&1; then
+    fail_case "ui_replay_test zig compile (see $OUT/replay.zig.log)"
+    tail -40 "$OUT/replay.zig.log" | sed 's/^/       /'
+    finish
+fi
+if ! sh "$OUT/replay/build_target.sh" linux "$OUT/replay/ui_replay_test" >"$OUT/replay.link.log" 2>&1; then
+    fail_case "ui_replay_test native link (see $OUT/replay.link.log)"
+    tail -40 "$OUT/replay.link.log" | sed 's/^/       /'
+    finish
+fi
+if ( cd "$OUT/work" && "$OUT/replay/ui_replay_test" ) >"$OUT/replay.out" 2>&1 \
+    && grep -Fxq "ui_replay_test ok" "$OUT/replay.out"; then
+    pass_case "ui_replay_test: 14-field parse, raw map, settings/geometry wiring"
+else
+    fail_case "ui_replay_test assertions (see $OUT/replay.out)"
+    sed 's/^/       /' "$OUT/replay.out" | head -60
+fi
+
+finish

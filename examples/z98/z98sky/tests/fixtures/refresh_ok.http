@@ -1,0 +1,5 @@
+HTTP/1.1 200 OK
+Content-Type: application/json
+Content-Length: 112
+
+{"accessJwt":"access-token-2","refreshJwt":"refresh-token-2","handle":"user.bsky.social","did":"did:plc:abc123"}

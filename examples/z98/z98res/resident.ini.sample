@@ -1,0 +1,103 @@
+; resident.ini.sample -- z98res tray hub (P5-M4A Task 8).
+;
+; Copy to resident.ini beside z98res.exe. Relative paths resolve against the
+; writable directory (the exe directory when writable).
+
+[resident]
+autostart=0
+state_dir=C:\Z98
+lan_ip=
+
+[drop]
+host=
+port=8080
+inbox=C:\INBOX
+outbox=C:\OUTBOX
+max_file_mb=32
+max_conn=4
+
+[shot]
+outdir=C:\OUTBOX
+delay=0
+cursor=0
+
+; Shared clipboard handoff (z98clip). Disabled by default; set clip_enabled=1
+; before starting it from the z98res Share clipboard menu (or directly).
+[clip]
+clip_enabled=0
+clip_ttl=300
+host=
+port=8081
+
+; Wall refresh worker. No-arg `--once` is the worker tick; z98res runs it at
+; startup and then every WALL_TIMER_MS (6 hours). 120 s bounded wait.
+[menu.0]
+label=Refresh wallpaper now
+exe=z98wall.exe
+args=--once
+command_id=108
+mode=spawn_wait
+timeout_ms=120000
+singleton=true
+
+; In-process drop QR window. Uses the hub's own drop token/listener; never
+; starts z98drop.
+[menu.1]
+label=Show drop QR
+exe=z98res.exe
+args=
+command_id=109
+mode=in_process
+timeout_ms=0
+singleton=false
+
+; In-process LAN picker. When several private addresses exist, one menu entry
+; per candidate is added; the choice is persisted as lan_ip= in [resident].
+[menu.2]
+label=Choose LAN address
+exe=z98res.exe
+args=
+command_id=110
+mode=in_process
+timeout_ms=0
+singleton=false
+
+; Publish CLIs. Each entry launches the matching tool detached; the resident
+; never handles credentials, so the tool owns its own store and redaction.
+; Set args=<file> to publish a fixed file; the resident does not pick files.
+[menu.3]
+label=Publish to Internet Archive...
+exe=z98arch.exe
+args=
+command_id=112
+mode=spawn_detached
+timeout_ms=0
+singleton=false
+
+[menu.4]
+label=Post to Bluesky...
+exe=z98sky.exe
+args=
+command_id=113
+mode=spawn_detached
+timeout_ms=0
+singleton=false
+
+[menu.5]
+label=Upload to YouTube...
+exe=z98up.exe
+args=
+command_id=114
+mode=spawn_detached
+timeout_ms=0
+singleton=false
+
+; In-process shell-open of the configured ingest collection (wall.ini).
+[menu.6]
+label=Open collection
+exe=z98res.exe
+args=
+command_id=115
+mode=in_process
+timeout_ms=0
+singleton=false

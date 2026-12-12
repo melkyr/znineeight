@@ -1,0 +1,1668 @@
+// std_http.zig — Z98 std lib: minimal HTTP/1.1 client (design spec §4.3).
+//
+// HTTP/1.1, no TLS. DEFERRED: chunked transfer-encoding and keep-alive are not
+// implemented; requires Content-Length or a close-delimited body.
+//
+// Surface: parseUrl / percentEncode / parseResponse (pure) / get (network).
+// parseResponse is the pure seam the fixtures drive; get is proven end-to-end
+// in M2 against mock_tracker. Caps: header block 8 KB, body 1 MB.
+// Z98: free functions only, no generics, strict @intCast, switch needs else.
+
+const std = @import("std");
+@cInclude("<net_prelude.h>");
+
+pub const Url = struct { host: []const u8, port: u16, path: []const u8, query: []const u8 };
+pub const Header = struct { name: []const u8, value: []const u8 };
+pub const Response = struct { status: u16, headers: []Header, body: []u8 };
+
+pub const HttpError = error{
+    BadUrl,
+    DnsFailed,
+    ConnectFailed,
+    Timeout,
+    BadResponse,
+    // Additive (Task 3 fix round 1): CR/LF/NUL in a caller-supplied POST
+    // Content-Type/Accept value. GET paths never produce it.
+    BadHeader,
+    TooLarge,
+    OutOfMemory,
+    // Additive (Task 15): a redirect policy/encoding failure that must not be
+    // retried (disallowed host, HTTPS downgrade, hop/loop limit, missing or
+    // ambiguous Location, or a replay reset failure).
+    RedirectDenied,
+};
+
+const MAX_HEADER_BLOCK: usize = 8192;
+const MAX_BODY_BYTES: usize = 1048576;
+const MAX_RECV: usize = MAX_HEADER_BLOCK + MAX_BODY_BYTES + 4;
+const DEFAULT_PORT: u16 = 80;
+
+// --- small byte helpers ------------------------------------------------------
+
+fn eqBytes(a: []const u8, b: []const u8) bool {
+    if (a.len != b.len) return false;
+    var i: usize = 0;
+    while (i < a.len) : (i += 1) {
+        if (a[i] != b[i]) return false;
+    }
+    return true;
+}
+
+fn lowerByte(c: u8) u8 {
+    if (c >= 'A' and c <= 'Z') return c + @intCast(u8, 32);
+    return c;
+}
+
+fn eqIgnoreCase(a: []const u8, b: []const u8) bool {
+    if (a.len != b.len) return false;
+    var i: usize = 0;
+    while (i < a.len) : (i += 1) {
+        if (lowerByte(a[i]) != lowerByte(b[i])) return false;
+    }
+    return true;
+}
+
+// Index of `needle` in `hay` at/after `from`, or hay.len when absent.
+fn findFrom(hay: []const u8, needle: []const u8, from: usize) usize {
+    if (needle.len == 0) return from;
+    if (from > hay.len) return hay.len;
+    var i: usize = from;
+    while (i + needle.len <= hay.len) : (i += 1) {
+        var j: usize = 0;
+        while (j < needle.len) : (j += 1) {
+            if (hay[i + j] != needle[j]) break;
+        }
+        if (j == needle.len) return i;
+    }
+    return hay.len;
+}
+
+fn containsIgnoreCase(hay: []const u8, needle: []const u8) bool {
+    if (needle.len == 0) return true;
+    if (needle.len > hay.len) return false;
+    var i: usize = 0;
+    while (i + needle.len <= hay.len) : (i += 1) {
+        var j: usize = 0;
+        while (j < needle.len) : (j += 1) {
+            if (lowerByte(hay[i + j]) != lowerByte(needle[j])) break;
+        }
+        if (j == needle.len) return true;
+    }
+    return false;
+}
+
+fn isDigit(c: u8) bool {
+    return c >= '0' and c <= '9';
+}
+
+fn trimSpaces(s: []const u8) []const u8 {
+    var a: usize = 0;
+    while (a < s.len and (s[a] == ' ' or s[a] == '\t')) : (a += 1) {}
+    var b: usize = s.len;
+    while (b > a and (s[b - 1] == ' ' or s[b - 1] == '\t')) : (b -= 1) {}
+    return s[a..b];
+}
+
+fn hexUpper(nib: u8) u8 {
+    if (nib < 10) return nib + @intCast(u8, 48);
+    return nib - @intCast(u8, 10) + @intCast(u8, 65);
+}
+
+fn isUnreserved(c: u8) bool {
+    if (c >= 'A' and c <= 'Z') return true;
+    if (c >= 'a' and c <= 'z') return true;
+    if (c >= '0' and c <= '9') return true;
+    if (c == '.' or c == '_' or c == '~' or c == '-') return true;
+    return false;
+}
+
+// --- arena helpers -----------------------------------------------------------
+
+fn allocHeaders(ar: *std.arena.Arena, n: usize) HttpError![]Header {
+    const p = std.arena.alloc(ar, n * @sizeOf(Header)) catch return error.OutOfMemory;
+    return @ptrCast([*]Header, p)[0..n];
+}
+
+fn allocBytes(ar: *std.arena.Arena, n: usize) HttpError![]u8 {
+    const p = std.arena.alloc(ar, n) catch return error.OutOfMemory;
+    return p[0..n];
+}
+
+fn copyBytes(dst: []u8, src: []const u8) void {
+    var i: usize = 0;
+    while (i < src.len) : (i += 1) {
+        dst[i] = src[i];
+    }
+}
+
+fn copySlice(ar: *std.arena.Arena, s: []const u8) HttpError![]u8 {
+    const p = try allocBytes(ar, s.len);
+    copyBytes(p, s);
+    return p;
+}
+
+// --- parseUrl ----------------------------------------------------------------
+
+fn parsePort(s: []const u8) HttpError!u16 {
+    if (s.len == 0) return error.BadUrl;
+    var v: u32 = 0;
+    var i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        if (!isDigit(s[i])) return error.BadUrl;
+        v = v * @intCast(u32, 10) + @intCast(u32, s[i] - 48);
+        if (v > @intCast(u32, 65535)) return error.BadUrl;
+    }
+    return @intCast(u16, v);
+}
+
+fn parseAuthorityUrl(url: []const u8, sep: usize, default_port: u16) HttpError!Url {
+    const auth_start = sep + 3;
+    var auth_end: usize = auth_start;
+    while (auth_end < url.len and url[auth_end] != '/' and url[auth_end] != '?') : (auth_end += 1) {}
+    if (auth_end == auth_start) return error.BadUrl;
+
+    const authority = url[auth_start..auth_end];
+    var host: []const u8 = authority;
+    var port: u16 = default_port;
+    const colon = findFrom(authority, ":", 0);
+    if (colon < authority.len) {
+        host = authority[0..colon];
+        port = try parsePort(authority[colon + 1 ..]);
+    }
+    if (host.len == 0) return error.BadUrl;
+
+    var path: []const u8 = "/";
+    var query: []const u8 = "";
+    if (auth_end < url.len) {
+        if (url[auth_end] == '/') {
+            const qs = findFrom(url, "?", auth_end);
+            if (qs < url.len) {
+                path = url[auth_end..qs];
+                query = url[qs + 1 ..];
+            } else {
+                path = url[auth_end..];
+            }
+        } else {
+            query = url[auth_end + 1 ..];
+        }
+    }
+    return Url{ .host = host, .port = port, .path = path, .query = query };
+}
+
+pub fn parseUrl(url: []const u8) HttpError!Url {
+    const sep = findFrom(url, "://", 0);
+    if (sep >= url.len) return error.BadUrl;
+    if (!eqBytes(url[0..sep], "http")) return error.BadUrl;
+    return parseAuthorityUrl(url, sep, DEFAULT_PORT);
+}
+
+fn parseTransportUrl(url: []const u8) HttpError!Url {
+    const sep = findFrom(url, "://", 0);
+    if (sep >= url.len) return error.BadUrl;
+    const scheme = url[0..sep];
+    if (eqBytes(scheme, "https")) return parseAuthorityUrl(url, sep, 443);
+    if (eqBytes(scheme, "http")) return parseAuthorityUrl(url, sep, DEFAULT_PORT);
+    return error.BadUrl;
+}
+
+// --- percentEncode -----------------------------------------------------------
+
+pub fn percentEncode(arena: *std.arena.Arena, bytes: []const u8) HttpError![]u8 {
+    const cap = bytes.len * 3;
+    const out = std.arena.alloc(arena, cap) catch return error.OutOfMemory;
+    var n: usize = 0;
+    var i: usize = 0;
+    while (i < bytes.len) : (i += 1) {
+        const c = bytes[i];
+        if (isUnreserved(c)) {
+            out[n] = c;
+            n += 1;
+        } else {
+            out[n] = '%';
+            out[n + 1] = hexUpper(@intCast(u8, c >> 4));
+            out[n + 2] = hexUpper(c & @intCast(u8, 15));
+            n += 3;
+        }
+    }
+    return out[0..n];
+}
+
+// --- parseResponse (pure) ----------------------------------------------------
+
+fn parseStatus(line: []const u8) HttpError!u16 {
+    if (line.len < 5) return error.BadResponse;
+    if (line[0] != 'H' or line[1] != 'T' or line[2] != 'T' or line[3] != 'P' or line[4] != '/') {
+        return error.BadResponse;
+    }
+    const sp = findFrom(line, " ", 0);
+    if (sp >= line.len) return error.BadResponse;
+    if (sp + 3 >= line.len) return error.BadResponse;
+    const d0 = line[sp + 1];
+    const d1 = line[sp + 2];
+    const d2 = line[sp + 3];
+    if (!isDigit(d0) or !isDigit(d1) or !isDigit(d2)) return error.BadResponse;
+    const v: u32 = @intCast(u32, d0 - 48) * @intCast(u32, 100) + @intCast(u32, d1 - 48) * @intCast(u32, 10) + @intCast(u32, d2 - 48);
+    return @intCast(u16, v);
+}
+
+fn parseSize(s: []const u8) HttpError!usize {
+    if (s.len == 0) return error.BadResponse;
+    var v: usize = 0;
+    var i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        if (!isDigit(s[i])) return error.BadResponse;
+        v = v * @intCast(usize, 10) + @intCast(usize, s[i] - 48);
+        if (v > MAX_BODY_BYTES) return error.TooLarge;
+    }
+    return v;
+}
+
+pub fn parseResponse(arena: *std.arena.Arena, raw: []const u8) HttpError!Response {
+    const sep = findFrom(raw, "\r\n\r\n", 0);
+    if (sep >= raw.len) return error.BadResponse;
+    const head_end = sep + 2;
+    if (head_end > MAX_HEADER_BLOCK) return error.TooLarge;
+    const head = raw[0..head_end];
+    const body_off = sep + 4;
+
+    const line_end = findFrom(head, "\r\n", 0);
+    if (line_end >= head.len) return error.BadResponse;
+    const status = try parseStatus(head[0..line_end]);
+
+    var count: usize = 0;
+    var pos: usize = line_end + 2;
+    while (pos < head.len) {
+        const le = findFrom(head, "\r\n", pos);
+        if (le >= head.len) return error.BadResponse;
+        count += 1;
+        pos = le + 2;
+    }
+
+    const hdrs = try allocHeaders(arena, count);
+    var have_cl: bool = false;
+    var clen: usize = 0;
+    var idx: usize = 0;
+    pos = line_end + 2;
+    while (pos < head.len) {
+        const le = findFrom(head, "\r\n", pos);
+        const line = head[pos..le];
+        const colon = findFrom(line, ":", 0);
+        if (colon >= line.len) return error.BadResponse;
+        const name = line[0..colon];
+        const value = trimSpaces(line[colon + 1 ..]);
+        hdrs[idx] = Header{ .name = name, .value = value };
+        idx += 1;
+        if (eqIgnoreCase(name, "content-length")) {
+            have_cl = true;
+            clen = try parseSize(value);
+        } else if (eqIgnoreCase(name, "transfer-encoding")) {
+            if (containsIgnoreCase(value, "chunked")) return error.BadResponse;
+        }
+        pos = le + 2;
+    }
+
+    var body: []u8 = undefined;
+    if (have_cl) {
+        if (body_off + clen > raw.len) return error.BadResponse;
+        body = try allocBytes(arena, clen);
+        copyBytes(body, raw[body_off .. body_off + clen]);
+    } else {
+        const blen = raw.len - body_off;
+        if (blen > MAX_BODY_BYTES) return error.TooLarge;
+        body = try allocBytes(arena, blen);
+        copyBytes(body, raw[body_off..]);
+    }
+    return Response{ .status = status, .headers = hdrs, .body = body };
+}
+
+// --- transport vtable + httpGetOver -----------------------------------------
+
+pub const HttpTransport = struct {
+    state: *void,
+    read_fn: fn (*void, []u8) !usize,
+    write_fn: fn (*void, []const u8) !usize,
+    close_fn: fn (*void) void,
+};
+
+// Opt-in readiness seam for `httpRequestBodyContinueOver`. The module calls
+// `wait_fn(ctx, remaining_ms)` before every transport read, where
+// `remaining_ms` is recomputed from the caller's `timeout_ms`. A false return
+// (or an expired deadline) fails closed with `error.Timeout` before the read.
+pub const ContinueWait = struct {
+    ctx: *void,
+    wait_fn: fn (*void, u32) bool,
+};
+
+// Streaming response body destination. The caller owns `state`; the module
+// calls `write_fn` with bounded body slices (never more than the fixed stream
+// buffer) until the response body is exhausted.
+pub const ResponseSink = struct {
+    state: *void,
+    write_fn: fn (*void, []const u8) HttpError!void,
+};
+
+// Streaming request body source. `read_fn` fills `dst` with up to dst.len body
+// bytes and returns 0 at the declared end (a short read before `body_len` is
+// BadResponse). Used by callers that do not want to materialize a large POST
+// body in the arena (the git want list).
+pub const RequestSource = struct {
+    state: *void,
+    read_fn: fn (*void, []u8) HttpError!usize,
+};
+
+const Conn = struct {
+    t: *HttpTransport,
+    buf: [4096]u8,
+    pos: usize,
+    len: usize,
+    eof: bool,
+    wait: ?*const ContinueWait,
+    wait_start_ms: u32,
+    wait_timeout_ms: u32,
+};
+
+fn waitRemainingMs(c: *Conn) u32 {
+    const elapsed = std.time.ticksMs() -% c.wait_start_ms;
+    if (elapsed >= c.wait_timeout_ms) return 0;
+    return c.wait_timeout_ms - elapsed;
+}
+
+fn connFill(c: *Conn) !bool {
+    if (c.pos < c.len) return true;
+    c.pos = 0;
+    c.len = 0;
+    if (c.wait) |w| {
+        const remaining = waitRemainingMs(c);
+        if (remaining == 0) return error.Timeout;
+        if (!w.wait_fn(w.ctx, remaining)) return error.Timeout;
+    }
+    const n = try c.t.read_fn(c.t.state, c.buf[0..]);
+    if (n == 0) {
+        c.eof = true;
+        return false;
+    }
+    c.len = n;
+    return true;
+}
+
+fn connReadSome(c: *Conn, dst: []u8) !usize {
+    if (dst.len == 0) return 0;
+    if (!try connFill(c)) return 0;
+    var n = c.len - c.pos;
+    if (n > dst.len) n = dst.len;
+    var i: usize = 0;
+    while (i < n) : (i += 1) dst[i] = c.buf[c.pos + i];
+    c.pos += n;
+    return n;
+}
+
+fn connReadExact(c: *Conn, dst: []u8) !void {
+    var got: usize = 0;
+    while (got < dst.len) {
+        const n = try connReadSome(c, dst[got..]);
+        if (n == 0) return error.BadResponse;
+        got += n;
+    }
+}
+
+fn connReadByte(c: *Conn, out: *u8) !bool {
+    if (!try connFill(c)) return false;
+    out.* = c.buf[c.pos];
+    c.pos += 1;
+    return true;
+}
+
+fn connReadLine(c: *Conn, line: []u8) !usize {
+    var n: usize = 0;
+    while (true) {
+        var b: u8 = 0;
+        if (!try connReadByte(c, &b)) {
+            if (n == 0) return error.BadResponse;
+            return error.BadResponse;
+        }
+        if (b == '\n') {
+            if (n > 0 and line[n - 1] == '\r') n -= 1;
+            return n;
+        }
+        if (n >= line.len) return error.TooLarge;
+        line[n] = b;
+        n += 1;
+    }
+    return error.BadResponse;
+}
+
+fn isHex(c: u8) bool {
+    if (c >= '0' and c <= '9') return true;
+    if (c >= 'a' and c <= 'f') return true;
+    if (c >= 'A' and c <= 'F') return true;
+    return false;
+}
+
+fn hexVal(c: u8) usize {
+    if (c >= '0' and c <= '9') return @intCast(usize, c - 48);
+    if (c >= 'a' and c <= 'f') return @intCast(usize, c - 87);
+    return @intCast(usize, c - 55);
+}
+
+fn parseChunkSize(s: []const u8) HttpError!usize {
+    var v: usize = 0;
+    var any: bool = false;
+    var i: usize = 0;
+    while (i < s.len and s[i] != ';') : (i += 1) {
+        if (!isHex(s[i])) return error.BadResponse;
+        any = true;
+        v = v * @intCast(usize, 16) + hexVal(s[i]);
+        if (v > MAX_BODY_BYTES) return error.TooLarge;
+    }
+    if (!any) return error.BadResponse;
+    return v;
+}
+
+fn readTrailers(c: *Conn) !void {
+    var line: [1024]u8 = undefined;
+    var count: usize = 0;
+    while (count < 64) : (count += 1) {
+        const n = try connReadLine(c, line[0..]);
+        if (n == 0) return;
+    }
+    return error.TooLarge;
+}
+
+fn readChunked(c: *Conn, body: *std.buf.Buf) !void {
+    while (true) {
+        var line: [64]u8 = undefined;
+        const n = try connReadLine(c, line[0..]);
+        const sz = try parseChunkSize(line[0..n]);
+        if (sz == 0) {
+            try readTrailers(c);
+            return;
+        }
+        if (body.len + sz > MAX_BODY_BYTES) return error.TooLarge;
+        try std.buf.reserve(body, sz);
+        var got: usize = 0;
+        while (got < sz) {
+            const part = try connReadSome(c, body.data[body.len + got .. body.len + sz]);
+            if (part == 0) return error.BadResponse;
+            got += part;
+        }
+        body.len += sz;
+        var crlf: [2]u8 = undefined;
+        try connReadExact(c, crlf[0..]);
+        if (crlf[0] != '\r' or crlf[1] != '\n') return error.BadResponse;
+    }
+}
+
+fn transportWriteAll(t: *HttpTransport, data: []const u8) !void {
+    var sent: usize = 0;
+    while (sent < data.len) {
+        const n = try t.write_fn(t.state, data[sent..]);
+        if (n == 0) return error.ConnectFailed;
+        sent += n;
+    }
+}
+
+fn appendHead(head: []u8, head_len: *usize, line: []const u8) HttpError!void {
+    if (head_len.* + line.len + 2 > head.len) return error.TooLarge;
+    copyBytes(head[head_len.* .. head_len.* + line.len], line);
+    head_len.* += line.len;
+    head[head_len.*] = '\r';
+    head[head_len.* + 1] = '\n';
+    head_len.* += 2;
+}
+
+// --- POST request/response helpers ------------------------------------------
+
+const STREAM_BUF_BYTES: usize = 1048576;
+const STREAM_MAX_BYTES: u64 = 0xFFFFFFFF;
+
+fn hasHeaderInjection(s: []const u8) bool {
+    var i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        const c = s[i];
+        if (c == '\r' or c == '\n' or c == 0) return true;
+    }
+    return false;
+}
+
+fn validatePostHeaders(content_type: []const u8, accept: []const u8) HttpError!void {
+    if (hasHeaderInjection(content_type)) return error.BadHeader;
+    if (hasHeaderInjection(accept)) return error.BadHeader;
+    return;
+}
+
+fn appendUsize(b: *std.buf.Buf, v0: usize) HttpError!void {
+    var tmp: [20]u8 = undefined;
+    var n: usize = 0;
+    var v: usize = v0;
+    if (v == 0) {
+        tmp[0] = '0';
+        n = 1;
+    }
+    while (v > 0) : (v = v / 10) {
+        tmp[n] = @intCast(u8, v % 10 + 48);
+        n += 1;
+    }
+    var i: usize = 0;
+    while (i < n) : (i += 1) {
+        try std.buf.appendByte(b, tmp[n - 1 - i]);
+    }
+}
+
+fn parseSizeStream(s: []const u8) HttpError!usize {
+    if (s.len == 0) return error.BadResponse;
+    var v: u64 = 0;
+    var i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        if (!isDigit(s[i])) return error.BadResponse;
+        const d: u64 = @intCast(u64, s[i] - 48);
+        if (v > (STREAM_MAX_BYTES - d) / 10) return error.TooLarge;
+        v = v * 10 + d;
+    }
+    return @intCast(usize, v);
+}
+
+fn parseChunkSizeStream(s: []const u8) HttpError!usize {
+    var v: u64 = 0;
+    var any: bool = false;
+    var i: usize = 0;
+    while (i < s.len and s[i] != ';') : (i += 1) {
+        if (!isHex(s[i])) return error.BadResponse;
+        any = true;
+        const d: u64 = @intCast(u64, hexVal(s[i]));
+        if (v > (STREAM_MAX_BYTES - d) / 16) return error.TooLarge;
+        v = v * 16 + d;
+    }
+    if (!any) return error.BadResponse;
+    return @intCast(usize, v);
+}
+
+fn buildPostHead(arena: *std.arena.Arena, url: []const u8, body_len: usize, content_type: []const u8, accept: []const u8) HttpError!std.buf.Buf {
+    const u = try parseTransportUrl(url);
+    const scheme_sep = findFrom(url, "://", 0);
+    var default_port: u16 = DEFAULT_PORT;
+    if (scheme_sep < url.len and eqBytes(url[0..scheme_sep], "https")) default_port = 443;
+
+    var req = std.buf.init(arena);
+    try std.buf.append(&req, "POST ");
+    try std.buf.append(&req, u.path);
+    if (u.query.len > 0) {
+        try std.buf.appendByte(&req, '?');
+        try std.buf.append(&req, u.query);
+    }
+    try std.buf.append(&req, " HTTP/1.1\r\nHost: ");
+    try std.buf.append(&req, u.host);
+    if (u.port != default_port) {
+        try std.buf.appendByte(&req, ':');
+        try appendU16(&req, u.port);
+    }
+    try std.buf.append(&req, "\r\nConnection: close\r\n");
+    if (content_type.len > 0) {
+        try std.buf.append(&req, "Content-Type: ");
+        try std.buf.append(&req, content_type);
+        try std.buf.append(&req, "\r\n");
+    }
+    if (accept.len > 0) {
+        try std.buf.append(&req, "Accept: ");
+        try std.buf.append(&req, accept);
+        try std.buf.append(&req, "\r\n");
+    }
+    try std.buf.append(&req, "Content-Length: ");
+    try appendUsize(&req, body_len);
+    try std.buf.append(&req, "\r\n\r\n");
+    return req;
+}
+
+const RespHead = struct {
+    status: u16,
+    headers: []Header,
+    have_cl: bool,
+    have_chunked: bool,
+    clen: usize,
+};
+
+fn readResponseHeadOne(arena: *std.arena.Arena, c: *Conn, streaming: bool) !RespHead {
+    var line: [MAX_HEADER_BLOCK]u8 = undefined;
+    var head: [MAX_HEADER_BLOCK]u8 = undefined;
+    var head_len: usize = 0;
+
+    const status_len = try connReadLine(c, line[0..]);
+    try appendHead(head[0..], &head_len, line[0..status_len]);
+    while (true) {
+        const n = try connReadLine(c, line[0..]);
+        if (n == 0) break;
+        try appendHead(head[0..], &head_len, line[0..n]);
+    }
+    try appendHead(head[0..], &head_len, line[0..0]);
+
+    const durable = try allocBytes(arena, head_len);
+    copyBytes(durable, head[0..head_len]);
+
+    const first_end = findFrom(durable, "\r\n", 0);
+    if (first_end >= durable.len) return error.BadResponse;
+    const status = try parseStatus(durable[0..first_end]);
+
+    var count: usize = 0;
+    var pos: usize = first_end + 2;
+    while (true) {
+        const le = findFrom(durable, "\r\n", pos);
+        if (le >= durable.len) return error.BadResponse;
+        if (le == pos) break;
+        count += 1;
+        pos = le + 2;
+    }
+
+    const hdrs = try allocHeaders(arena, count);
+    var have_cl: bool = false;
+    var have_chunked: bool = false;
+    var clen: usize = 0;
+    var idx: usize = 0;
+    pos = first_end + 2;
+    while (true) {
+        const le = findFrom(durable, "\r\n", pos);
+        if (le >= durable.len) return error.BadResponse;
+        if (le == pos) break;
+        const hline = durable[pos..le];
+        const colon = findFrom(hline, ":", 0);
+        if (colon >= hline.len) return error.BadResponse;
+        const name = hline[0..colon];
+        const value = trimSpaces(hline[colon + 1 ..]);
+        hdrs[idx] = Header{ .name = name, .value = value };
+        idx += 1;
+        if (eqIgnoreCase(name, "content-length")) {
+            have_cl = true;
+            if (streaming) {
+                clen = try parseSizeStream(value);
+            } else {
+                clen = try parseSize(value);
+            }
+        } else if (eqIgnoreCase(name, "transfer-encoding")) {
+            if (containsIgnoreCase(value, "chunked")) {
+                have_chunked = true;
+            } else if (!containsIgnoreCase(value, "identity")) {
+                return error.BadResponse;
+            }
+        }
+        pos = le + 2;
+    }
+
+    return RespHead{ .status = status, .headers = hdrs, .have_cl = have_cl, .have_chunked = have_chunked, .clen = clen };
+}
+
+fn readResponseHeadOver(arena: *std.arena.Arena, c: *Conn, streaming: bool) !RespHead {
+    while (true) {
+        const ph = try readResponseHeadOne(arena, c, streaming);
+        // Interim 1xx responses (e.g. `100 Continue`) are not the final
+        // response: discard the head and read the next one.
+        if (ph.status >= 100 and ph.status < 200) continue;
+        return ph;
+    }
+    return error.BadResponse;
+}
+
+const StreamBuf = struct {
+    buf: []u8,
+    len: usize,
+    sink: *ResponseSink,
+};
+
+fn streamFlush(s: *StreamBuf) HttpError!void {
+    if (s.len == 0) return;
+    try s.sink.write_fn(s.sink.state, s.buf[0..s.len]);
+    s.len = 0;
+}
+
+fn streamReadN(c: *Conn, s: *StreamBuf, total: usize) HttpError!void {
+    var got: usize = 0;
+    while (got < total) {
+        if (s.len == s.buf.len) try streamFlush(s);
+        var room: usize = s.buf.len - s.len;
+        var want: usize = total - got;
+        if (want > room) want = room;
+        const n = try connReadSome(c, s.buf[s.len .. s.len + want]);
+        if (n == 0) {
+            try streamFlush(s);
+            return error.BadResponse;
+        }
+
+        s.len += n;
+        got += n;
+    }
+}
+
+fn readChunkedStream(c: *Conn, s: *StreamBuf) HttpError!void {
+    while (true) {
+        var line: [64]u8 = undefined;
+        const n = try connReadLine(c, line[0..]);
+        const sz = try parseChunkSizeStream(line[0..n]);
+        if (sz == 0) {
+            try readTrailers(c);
+            try streamFlush(s);
+            return;
+        }
+        try streamReadN(c, s, sz);
+        var crlf: [2]u8 = undefined;
+        try connReadExact(c, crlf[0..]);
+        if (crlf[0] != '\r' or crlf[1] != '\n') return error.BadResponse;
+    }
+}
+
+fn readCloseDelimitedStream(c: *Conn, s: *StreamBuf) HttpError!void {
+    while (true) {
+        if (s.len == s.buf.len) try streamFlush(s);
+        const n = try connReadSome(c, s.buf[s.len..]);
+        if (n == 0) break;
+        s.len += n;
+    }
+    try streamFlush(s);
+}
+
+// POST over any caller-supplied transport. Mirrors `httpGetOver`: same URL
+// parsing, `Connection: close`, identity + chunked response bodies, and the
+// 1 MiB whole-body cap. Empty content_type/accept omit those headers.
+pub fn httpPostOver(arena: *std.arena.Arena, t: *HttpTransport, url: []const u8, body: []const u8, content_type: []const u8, accept: []const u8, out: *Response) !void {
+    defer t.close_fn(t.state);
+    try validatePostHeaders(content_type, accept);
+    const req = try buildPostHead(arena, url, body.len, content_type, accept);
+    try transportWriteAll(t, std.buf.slice(&req));
+    if (body.len > 0) try transportWriteAll(t, body);
+
+    var c = Conn{ .t = t, .buf = undefined, .pos = 0, .len = 0, .eof = false, .wait = null, .wait_start_ms = 0, .wait_timeout_ms = 0 };
+    const ph = try readResponseHeadOver(arena, &c, false);
+
+    var resp_body = std.buf.init(arena);
+    if (ph.have_chunked) {
+        try readChunked(&c, &resp_body);
+    } else if (ph.have_cl) {
+        if (ph.clen > MAX_BODY_BYTES) return error.TooLarge;
+        try std.buf.reserve(&resp_body, ph.clen);
+        var got: usize = 0;
+        while (got < ph.clen) {
+            const n = try connReadSome(&c, resp_body.data[resp_body.len + got .. resp_body.len + ph.clen]);
+            if (n == 0) return error.BadResponse;
+            got += n;
+        }
+        resp_body.len += ph.clen;
+    } else {
+        var tmp: [4096]u8 = undefined;
+        while (true) {
+            const n = try connReadSome(&c, tmp[0..]);
+            if (n == 0) break;
+            if (resp_body.len + n > MAX_BODY_BYTES) return error.TooLarge;
+            try std.buf.append(&resp_body, tmp[0..n]);
+        }
+    }
+
+    out.* = Response{ .status = ph.status, .headers = ph.headers, .body = std.buf.slice(&resp_body) };
+}
+
+// POST with a streaming response body. Headers/status land in `out_head` with
+// an empty body; de-chunked body bytes flow to `sink` through a fixed ~1 MiB
+// arena buffer. The body length is unbounded (hardware-capped).
+pub fn httpPostStreamOver(arena: *std.arena.Arena, t: *HttpTransport, url: []const u8, body: []const u8, content_type: []const u8, accept: []const u8, sink: *ResponseSink, out_head: *Response) !void {
+    defer t.close_fn(t.state);
+    try validatePostHeaders(content_type, accept);
+    const req = try buildPostHead(arena, url, body.len, content_type, accept);
+    try transportWriteAll(t, std.buf.slice(&req));
+    if (body.len > 0) try transportWriteAll(t, body);
+
+    var c = Conn{ .t = t, .buf = undefined, .pos = 0, .len = 0, .eof = false, .wait = null, .wait_start_ms = 0, .wait_timeout_ms = 0 };
+    const ph = try readResponseHeadOver(arena, &c, true);
+
+    const empty_body = try allocBytes(arena, 0);
+    out_head.* = Response{ .status = ph.status, .headers = ph.headers, .body = empty_body };
+
+    const sbuf = try allocBytes(arena, STREAM_BUF_BYTES);
+    var sb = StreamBuf{ .buf = sbuf, .len = 0, .sink = sink };
+
+    if (ph.have_chunked) {
+        try readChunkedStream(&c, &sb);
+    } else if (ph.have_cl) {
+        try streamReadN(&c, &sb, ph.clen);
+        try streamFlush(&sb);
+    } else {
+        try readCloseDelimitedStream(&c, &sb);
+    }
+}
+
+// GET over any caller-supplied transport (plain TCP, TLS, mock). HTTP/1.1,
+// `Connection: close`, identity + chunked bodies. The transport owns the bytes;
+// the arena owns the returned headers/body.
+pub fn httpGetOver(arena: *std.arena.Arena, t: *HttpTransport, url: []const u8, out: *Response) !void {
+    const u = try parseTransportUrl(url);
+    const scheme_sep = findFrom(url, "://", 0);
+    var default_port: u16 = DEFAULT_PORT;
+    if (scheme_sep < url.len and eqBytes(url[0..scheme_sep], "https")) default_port = 443;
+    defer t.close_fn(t.state);
+
+    var req = std.buf.init(arena);
+    try std.buf.append(&req, "GET ");
+    try std.buf.append(&req, u.path);
+    if (u.query.len > 0) {
+        try std.buf.appendByte(&req, '?');
+        try std.buf.append(&req, u.query);
+    }
+    try std.buf.append(&req, " HTTP/1.1\r\nHost: ");
+    try std.buf.append(&req, u.host);
+    if (u.port != default_port) {
+        try std.buf.appendByte(&req, ':');
+        try appendU16(&req, u.port);
+    }
+    try std.buf.append(&req, "\r\nConnection: close\r\n\r\n");
+    try transportWriteAll(t, std.buf.slice(&req));
+
+    var c = Conn{ .t = t, .buf = undefined, .pos = 0, .len = 0, .eof = false, .wait = null, .wait_start_ms = 0, .wait_timeout_ms = 0 };
+    const ph = try readResponseHeadOver(arena, &c, false);
+
+    var body = std.buf.init(arena);
+    if (ph.have_chunked) {
+        try readChunked(&c, &body);
+    } else if (ph.have_cl) {
+        if (ph.clen > MAX_BODY_BYTES) return error.TooLarge;
+        try std.buf.reserve(&body, ph.clen);
+        var got: usize = 0;
+        while (got < ph.clen) {
+            const n = try connReadSome(&c, body.data[body.len + got .. body.len + ph.clen]);
+            if (n == 0) return error.BadResponse;
+            got += n;
+        }
+        body.len += ph.clen;
+    } else {
+        var tmp: [4096]u8 = undefined;
+        while (true) {
+            const n = try connReadSome(&c, tmp[0..]);
+            if (n == 0) break;
+            if (body.len + n > MAX_BODY_BYTES) return error.TooLarge;
+            try std.buf.append(&body, tmp[0..n]);
+        }
+    }
+
+    out.* = Response{ .status = ph.status, .headers = ph.headers, .body = std.buf.slice(&body) };
+}
+
+// --- extra-header / streaming GET and streaming request body ----------------
+
+fn validateHeaderList(headers: []const Header) HttpError!void {
+    var i: usize = 0;
+    while (i < headers.len) : (i += 1) {
+        if (headers[i].name.len == 0) return error.BadHeader;
+        if (hasHeaderInjection(headers[i].name)) return error.BadHeader;
+        if (hasHeaderInjection(headers[i].value)) return error.BadHeader;
+    }
+}
+
+fn buildGetHead(arena: *std.arena.Arena, url: []const u8, extra_headers: []const Header) HttpError!std.buf.Buf {
+    const u = try parseTransportUrl(url);
+    const scheme_sep = findFrom(url, "://", 0);
+    var default_port: u16 = DEFAULT_PORT;
+    if (scheme_sep < url.len and eqBytes(url[0..scheme_sep], "https")) default_port = 443;
+
+    var req = std.buf.init(arena);
+    try std.buf.append(&req, "GET ");
+    try std.buf.append(&req, u.path);
+    if (u.query.len > 0) {
+        try std.buf.appendByte(&req, '?');
+        try std.buf.append(&req, u.query);
+    }
+    try std.buf.append(&req, " HTTP/1.1\r\nHost: ");
+    try std.buf.append(&req, u.host);
+    if (u.port != default_port) {
+        try std.buf.appendByte(&req, ':');
+        try appendU16(&req, u.port);
+    }
+    try std.buf.append(&req, "\r\nConnection: close\r\n");
+    var i: usize = 0;
+    while (i < extra_headers.len) : (i += 1) {
+        try std.buf.append(&req, extra_headers[i].name);
+        try std.buf.append(&req, ": ");
+        try std.buf.append(&req, extra_headers[i].value);
+        try std.buf.append(&req, "\r\n");
+    }
+    try std.buf.append(&req, "\r\n");
+    return req;
+}
+
+fn readResponseBodyBuffered(arena: *std.arena.Arena, c: *Conn, ph: RespHead) HttpError!Response {
+    var body = std.buf.init(arena);
+    if (ph.have_chunked) {
+        try readChunked(c, &body);
+    } else if (ph.have_cl) {
+        if (ph.clen > MAX_BODY_BYTES) return error.TooLarge;
+        try std.buf.reserve(&body, ph.clen);
+        var got: usize = 0;
+        while (got < ph.clen) {
+            const n = try connReadSome(c, body.data[body.len + got .. body.len + ph.clen]);
+            if (n == 0) return error.BadResponse;
+            got += n;
+        }
+        body.len += ph.clen;
+    } else {
+        var tmp: [4096]u8 = undefined;
+        while (true) {
+            const n = try connReadSome(c, tmp[0..]);
+            if (n == 0) break;
+            if (body.len + n > MAX_BODY_BYTES) return error.TooLarge;
+            try std.buf.append(&body, tmp[0..n]);
+        }
+    }
+    return Response{ .status = ph.status, .headers = ph.headers, .body = std.buf.slice(&body) };
+}
+
+fn streamResponseBody(arena: *std.arena.Arena, c: *Conn, ph: RespHead, sink: *ResponseSink, out_head: *Response) HttpError!void {
+    const empty_body = try allocBytes(arena, 0);
+    out_head.* = Response{ .status = ph.status, .headers = ph.headers, .body = empty_body };
+
+    const sbuf = try allocBytes(arena, STREAM_BUF_BYTES);
+    var sb = StreamBuf{ .buf = sbuf, .len = 0, .sink = sink };
+
+    if (ph.have_chunked) {
+        try readChunkedStream(c, &sb);
+    } else if (ph.have_cl) {
+        try streamReadN(c, &sb, ph.clen);
+        try streamFlush(&sb);
+    } else {
+        try readCloseDelimitedStream(c, &sb);
+    }
+}
+
+// Buffered GET with caller-supplied headers (for a dumb/static server this is
+// where `Range: bytes=...` goes). The 1 MiB whole-body cap is unchanged.
+pub fn httpGetHeadersOver(arena: *std.arena.Arena, t: *HttpTransport, url: []const u8, extra_headers: []const Header, out: *Response) !void {
+    defer t.close_fn(t.state);
+    try validateHeaderList(extra_headers);
+    const req = try buildGetHead(arena, url, extra_headers);
+    try transportWriteAll(t, std.buf.slice(&req));
+
+    var c = Conn{ .t = t, .buf = undefined, .pos = 0, .len = 0, .eof = false, .wait = null, .wait_start_ms = 0, .wait_timeout_ms = 0 };
+    const ph = try readResponseHeadOver(arena, &c, false);
+    out.* = try readResponseBodyBuffered(arena, &c, ph);
+}
+
+// Streaming GET with caller-supplied headers. The de-chunked body flows to
+// `sink` in bounded ~1 MiB slices; headers/status land in `out_head` with an
+// empty body. The body length is unbounded (hardware-capped).
+pub fn httpGetStreamOver(arena: *std.arena.Arena, t: *HttpTransport, url: []const u8, extra_headers: []const Header, sink: *ResponseSink, out_head: *Response) !void {
+    defer t.close_fn(t.state);
+    try validateHeaderList(extra_headers);
+    const req = try buildGetHead(arena, url, extra_headers);
+    try transportWriteAll(t, std.buf.slice(&req));
+
+    var c = Conn{ .t = t, .buf = undefined, .pos = 0, .len = 0, .eof = false, .wait = null, .wait_start_ms = 0, .wait_timeout_ms = 0 };
+    const ph = try readResponseHeadOver(arena, &c, true);
+    try streamResponseBody(arena, &c, ph, sink, out_head);
+}
+
+// POST with a streaming request body and a streaming response body. The caller
+// declares `body_len` and fills it from `body` in bounded chunks; the response
+// path is identical to httpPostStreamOver.
+pub fn httpPostStreamBodyOver(arena: *std.arena.Arena, t: *HttpTransport, url: []const u8, body_len: usize, content_type: []const u8, accept: []const u8, body: *RequestSource, sink: *ResponseSink, out_head: *Response) !void {
+    defer t.close_fn(t.state);
+    try validatePostHeaders(content_type, accept);
+    const req = try buildPostHead(arena, url, body_len, content_type, accept);
+    try transportWriteAll(t, std.buf.slice(&req));
+
+    var sent: usize = 0;
+    var chunk: [65536]u8 = undefined;
+    while (sent < body_len) {
+        var want = body_len - sent;
+        if (want > chunk.len) want = chunk.len;
+        const n = try body.read_fn(body.state, chunk[0..want]);
+        if (n == 0) return error.BadResponse;
+        if (n > want) return error.BadResponse;
+        try transportWriteAll(t, chunk[0..n]);
+        sent += n;
+    }
+
+    var c = Conn{ .t = t, .buf = undefined, .pos = 0, .len = 0, .eof = false, .wait = null, .wait_start_ms = 0, .wait_timeout_ms = 0 };
+    const ph = try readResponseHeadOver(arena, &c, true);
+    try streamResponseBody(arena, &c, ph, sink, out_head);
+}
+
+// --- generic request body / streaming PUT ------------------------------------
+
+fn isTokenChar(c: u8) bool {
+    if (c >= 'A' and c <= 'Z') return true;
+    if (c >= 'a' and c <= 'z') return true;
+    if (c >= '0' and c <= '9') return true;
+    if (c == '!' or c == '#' or c == '$' or c == '%' or c == '&' or c == '\'') return true;
+    if (c == '*' or c == '+' or c == '-' or c == '.' or c == '^' or c == '_') return true;
+    if (c == '`' or c == '|' or c == '~') return true;
+    return false;
+}
+
+fn validateMethod(method: []const u8) HttpError!void {
+    if (method.len == 0) return error.BadHeader;
+    var i: usize = 0;
+    while (i < method.len) : (i += 1) {
+        if (!isTokenChar(method[i])) return error.BadHeader;
+    }
+    return;
+}
+
+fn buildRequestHead(arena: *std.arena.Arena, method: []const u8, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8) HttpError!std.buf.Buf {
+    const u = try parseTransportUrl(url);
+    const scheme_sep = findFrom(url, "://", 0);
+    var default_port: u16 = DEFAULT_PORT;
+    if (scheme_sep < url.len and eqBytes(url[0..scheme_sep], "https")) default_port = 443;
+
+    var req = std.buf.init(arena);
+    try std.buf.append(&req, method);
+    try std.buf.appendByte(&req, ' ');
+    try std.buf.append(&req, u.path);
+    if (u.query.len > 0) {
+        try std.buf.appendByte(&req, '?');
+        try std.buf.append(&req, u.query);
+    }
+    try std.buf.append(&req, " HTTP/1.1\r\nHost: ");
+    try std.buf.append(&req, u.host);
+    if (u.port != default_port) {
+        try std.buf.appendByte(&req, ':');
+        try appendU16(&req, u.port);
+    }
+    try std.buf.append(&req, "\r\nConnection: close\r\n");
+    var i: usize = 0;
+    while (i < headers.len) : (i += 1) {
+        try std.buf.append(&req, headers[i].name);
+        try std.buf.append(&req, ": ");
+        try std.buf.append(&req, headers[i].value);
+        try std.buf.append(&req, "\r\n");
+    }
+    if (content_type.len > 0) {
+        try std.buf.append(&req, "Content-Type: ");
+        try std.buf.append(&req, content_type);
+        try std.buf.append(&req, "\r\n");
+    }
+    if (accept.len > 0) {
+        try std.buf.append(&req, "Accept: ");
+        try std.buf.append(&req, accept);
+        try std.buf.append(&req, "\r\n");
+    }
+    try std.buf.append(&req, "Content-Length: ");
+    try appendUsize(&req, body_len);
+    try std.buf.append(&req, "\r\nExpect: 100-continue\r\n\r\n");
+    return req;
+}
+
+fn streamRequestBody(t: *HttpTransport, body: *RequestSource, body_len: usize) !void {
+    var sent: usize = 0;
+    var chunk: [65536]u8 = undefined;
+    while (sent < body_len) {
+        var want = body_len - sent;
+        if (want > chunk.len) want = chunk.len;
+        const n = try body.read_fn(body.state, chunk[0..want]);
+        if (n == 0) return error.BadResponse;
+        if (n > want) return error.BadResponse;
+        try transportWriteAll(t, chunk[0..n]);
+        sent += n;
+    }
+}
+
+// Generic streaming request over any caller-supplied transport. `method` must
+// be an HTTP token; `headers` are caller-owned and emitted verbatim (validated
+// for CR/LF/NUL). Empty content_type/accept omit those headers. The request body
+// is streamed from `body` with exact `body_len` enforcement, `Expect:
+// 100-continue` is sent, interim 1xx responses are skipped, and the final
+// response/chunked handling matches the streaming POST path. Redirects are not
+// followed; a `308 Resume Incomplete` is returned as-is.
+pub fn httpRequestBodyOver(arena: *std.arena.Arena, t: *HttpTransport, method: []const u8, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8, body: *RequestSource, sink: *ResponseSink, out_head: *Response) !void {
+    defer t.close_fn(t.state);
+    try validateMethod(method);
+    try validateHeaderList(headers);
+    try validatePostHeaders(content_type, accept);
+    const req = try buildRequestHead(arena, method, url, headers, body_len, content_type, accept);
+    try transportWriteAll(t, std.buf.slice(&req));
+
+    try streamRequestBody(t, body, body_len);
+
+    var c = Conn{ .t = t, .buf = undefined, .pos = 0, .len = 0, .eof = false, .wait = null, .wait_start_ms = 0, .wait_timeout_ms = 0 };
+    const ph = try readResponseHeadOver(arena, &c, true);
+    try streamResponseBody(arena, &c, ph, sink, out_head);
+}
+
+// Streaming PUT. Same parameter list as `httpRequestBodyOver` minus `method`.
+pub fn httpPutStreamBodyOver(arena: *std.arena.Arena, t: *HttpTransport, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8, body: *RequestSource, sink: *ResponseSink, out_head: *Response) !void {
+    return httpRequestBodyOver(arena, t, "PUT", url, headers, body_len, content_type, accept, body, sink, out_head);
+}
+
+// Opt-in bounded `Expect: 100-continue` request. Headers are sent first, then
+// `wait` is consulted (with the remaining caller deadline) before every
+// transport read. On `100 Continue` the exact body is streamed and the final
+// response is parsed; a final response before `100` returns without sending the
+// body; a false wait or an expired deadline fails closed with `error.Timeout`.
+// Existing `httpRequestBodyOver` keeps its immediate-body behavior.
+pub fn httpRequestBodyContinueOver(arena: *std.arena.Arena, t: *HttpTransport, method: []const u8, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8, timeout_ms: u32, wait: *const ContinueWait, body: *RequestSource, sink: *ResponseSink, out_head: *Response) !void {
+    defer t.close_fn(t.state);
+    try validateMethod(method);
+    try validateHeaderList(headers);
+    try validatePostHeaders(content_type, accept);
+    const req = try buildRequestHead(arena, method, url, headers, body_len, content_type, accept);
+    const start_ms = std.time.ticksMs();
+    try transportWriteAll(t, std.buf.slice(&req));
+
+    var c = Conn{ .t = t, .buf = undefined, .pos = 0, .len = 0, .eof = false, .wait = wait, .wait_start_ms = start_ms, .wait_timeout_ms = timeout_ms };
+    var body_sent = false;
+    while (true) {
+        const ph = try readResponseHeadOne(arena, &c, true);
+        if (ph.status == 100) {
+            if (!body_sent) {
+                try streamRequestBody(t, body, body_len);
+                body_sent = true;
+            }
+            continue;
+        }
+        if (ph.status >= 100 and ph.status < 200) continue;
+        try streamResponseBody(arena, &c, ph, sink, out_head);
+        return;
+    }
+}
+
+// --- redirect policy + replayable request body -------------------------------
+//
+// A body request may be redirected by a server (307/308 + Location). The body is
+// replayed from a caller-owned ReplaySource: before each replay the module calls
+// reset_fn so the source returns to its start. Every transport opened through the
+// factory is closed before control returns. 301/302/303, a missing Location, an
+// HTTPS downgrade, a disallowed host, or more than max_hops redirects is
+// BadResponse. A 308 with Range and no Location is a resume ack and is returned
+// to the caller; a 308 with both Location and Range is BadResponse.
+
+pub const RedirectPolicy = struct {
+    max_hops: u8,
+    https_only: bool,
+    allow_host_suffix: []const u8,
+    forward_sensitive_headers: bool,
+};
+
+pub const TransportFactory = struct {
+    state: *void,
+    open_fn: fn (*void, []const u8) HttpError!HttpTransport,
+};
+
+pub const ReplaySource = struct {
+    state: *void,
+    read_fn: fn (*void, []u8) HttpError!usize,
+    reset_fn: fn (*void) HttpError!void,
+};
+
+const BodyAttempt = struct {
+    redirect: bool,
+    status: u16,
+    headers: []Header,
+    location: []const u8,
+    has_range: bool,
+};
+
+fn urlScheme(url: []const u8) []const u8 {
+    const sep = findFrom(url, "://", 0);
+    if (sep >= url.len) return "";
+    return url[0..sep];
+}
+
+fn isHttpsScheme(scheme: []const u8) bool {
+    return eqIgnoreCase(scheme, "https");
+}
+
+fn defaultPortForScheme(scheme: []const u8) u16 {
+    if (isHttpsScheme(scheme)) return 443;
+    return DEFAULT_PORT;
+}
+
+fn headerValueIn(headers: []const Header, name: []const u8) []const u8 {
+    var i: usize = 0;
+    while (i < headers.len) : (i += 1) {
+        if (eqIgnoreCase(headers[i].name, name)) return headers[i].value;
+    }
+    var empty: []const u8 = "";
+    return empty;
+}
+
+fn isSensitiveHeaderName(name: []const u8) bool {
+    const trimmed = trimSpaces(name);
+    if (eqIgnoreCase(trimmed, "authorization")) return true;
+    if (eqIgnoreCase(trimmed, "proxy-authorization")) return true;
+    return false;
+}
+
+fn normalizePath(arena: *std.arena.Arena, raw_path: []const u8) HttpError![]u8 {
+    var out = std.buf.init(arena);
+    try std.buf.appendByte(&out, '/');
+    var trailing = false;
+    var i: usize = 0;
+    while (i <= raw_path.len) {
+        var seg_end: usize = i;
+        while (seg_end < raw_path.len and raw_path[seg_end] != '/') : (seg_end += 1) {}
+        const seg = raw_path[i..seg_end];
+        const at_end = seg_end >= raw_path.len;
+        if (seg.len == 0) {
+            // skip empty segment (leading/repeated slash)
+        } else if (eqBytes(seg, ".")) {
+            if (at_end) trailing = true;
+        } else if (eqBytes(seg, "..")) {
+            if (out.len > 1) {
+                var k: usize = out.len;
+                while (k > 1 and out.data[k - 1] != '/') : (k -= 1) {}
+                if (k > 1) {
+                    out.len = k - 1;
+                } else {
+                    out.len = 1;
+                }
+            }
+            if (at_end) trailing = true;
+        } else {
+            if (out.len > 1) try std.buf.appendByte(&out, '/');
+            try std.buf.append(&out, seg);
+        }
+        if (at_end) break;
+        i = seg_end + 1;
+    }
+    if (raw_path.len > 0 and raw_path[raw_path.len - 1] == '/') trailing = true;
+    if (trailing and out.len > 1 and out.data[out.len - 1] != '/') {
+        try std.buf.appendByte(&out, '/');
+    }
+    return std.buf.slice(&out);
+}
+
+// Normalize a fully-qualified http(s) URL: collapse duplicate slashes, resolve
+// dot segments, and preserve a directory trailing slash while keeping the
+// scheme/authority and query verbatim. Used for every Location form so policy
+// checks always see the same canonical shape.
+fn normalizeAbsolute(arena: *std.arena.Arena, raw: []const u8) HttpError![]u8 {
+    const sep = findFrom(raw, "://", 0);
+    if (sep >= raw.len) return error.BadUrl;
+    const scheme = raw[0..sep];
+    if (!eqIgnoreCase(scheme, "https") and !eqIgnoreCase(scheme, "http")) return error.BadUrl;
+    const auth_start = sep + 3;
+    var auth_end: usize = auth_start;
+    while (auth_end < raw.len and raw[auth_end] != '/' and raw[auth_end] != '?' and raw[auth_end] != '#') : (auth_end += 1) {}
+    if (auth_end == auth_start) return error.BadUrl;
+    const authority = raw[auth_start..auth_end];
+
+    var raw_path: []const u8 = "/";
+    var raw_query: []const u8 = "";
+    if (auth_end < raw.len and raw[auth_end] == '/') {
+        const qs = findFrom(raw, "?", auth_end);
+        const end = if (qs < raw.len) qs else raw.len;
+        raw_path = raw[auth_end..end];
+        if (qs < raw.len) raw_query = raw[qs + 1 ..];
+    } else if (auth_end < raw.len and raw[auth_end] == '?') {
+        raw_query = raw[auth_end + 1 ..];
+    }
+
+    const norm = try normalizePath(arena, raw_path);
+    var b = std.buf.init(arena);
+    try std.buf.append(&b, scheme);
+    try std.buf.append(&b, "://");
+    try std.buf.append(&b, authority);
+    try std.buf.append(&b, norm);
+    if (raw_query.len > 0) {
+        try std.buf.appendByte(&b, '?');
+        try std.buf.append(&b, raw_query);
+    }
+    return std.buf.slice(&b);
+}
+
+fn resolveLocation(arena: *std.arena.Arena, base_url: []const u8, location: []const u8) HttpError![]u8 {
+    if (hasHeaderInjection(location)) return error.BadResponse;
+
+    const base = try parseTransportUrl(base_url);
+    const sep = findFrom(base_url, "://", 0);
+    if (sep >= base_url.len) return error.BadUrl;
+    const scheme = base_url[0..sep];
+
+    var candidate = std.buf.init(arena);
+
+    if (findFrom(location, "://", 0) < location.len) {
+        // Absolute form: normalize in place, then let the policy inspect it.
+        try std.buf.append(&candidate, location);
+    } else if (location.len >= 2 and location[0] == '/' and location[1] == '/') {
+        // Protocol-relative: inherit the base scheme.
+        try std.buf.append(&candidate, scheme);
+        try std.buf.appendByte(&candidate, ':');
+        try std.buf.append(&candidate, location);
+    } else {
+        const default_port = defaultPortForScheme(scheme);
+        try std.buf.append(&candidate, scheme);
+        try std.buf.append(&candidate, "://");
+        try std.buf.append(&candidate, base.host);
+        if (base.port != default_port) {
+            try std.buf.appendByte(&candidate, ':');
+            try appendU16(&candidate, base.port);
+        }
+
+        var joined = std.buf.init(arena);
+        if (location.len > 0 and location[0] == '/') {
+            try std.buf.append(&joined, location);
+        } else if (location.len > 0 and location[0] == '?') {
+            try std.buf.append(&joined, base.path);
+            try std.buf.append(&joined, location);
+        } else {
+            var d: usize = base.path.len;
+            while (d > 0) : (d -= 1) {
+                if (base.path[d - 1] == '/') break;
+            }
+            if (d == 0) {
+                try std.buf.appendByte(&joined, '/');
+            } else {
+                try std.buf.append(&joined, base.path[0..d]);
+            }
+            try std.buf.append(&joined, location);
+        }
+        try std.buf.append(&candidate, std.buf.slice(&joined));
+    }
+
+    return normalizeAbsolute(arena, std.buf.slice(&candidate));
+}
+
+
+fn hostMatchesSuffix(host: []const u8, suffix: []const u8) bool {
+    if (suffix.len == 0) return false;
+    if (eqIgnoreCase(host, suffix)) return true;
+    if (host.len > suffix.len + 1) {
+        const off = host.len - suffix.len;
+        if (host[off - 1] == '.') return eqIgnoreCase(host[off..], suffix);
+    }
+    return false;
+}
+
+fn hostAllowed(policy: RedirectPolicy, current_host: []const u8, next_host: []const u8) bool {
+    if (policy.allow_host_suffix.len == 0) return eqIgnoreCase(current_host, next_host);
+    return hostMatchesSuffix(next_host, policy.allow_host_suffix);
+}
+
+fn redirectHeaders(arena: *std.arena.Arena, headers: []const Header, keep_sensitive: bool) HttpError![]const Header {
+    if (keep_sensitive) return headers;
+    var count: usize = 0;
+    var i: usize = 0;
+    while (i < headers.len) : (i += 1) {
+        if (!isSensitiveHeaderName(headers[i].name)) count += 1;
+    }
+    const out = try allocHeaders(arena, count);
+    var n: usize = 0;
+    i = 0;
+    while (i < headers.len) : (i += 1) {
+        if (!isSensitiveHeaderName(headers[i].name)) {
+            out[n] = headers[i];
+            n += 1;
+        }
+    }
+    return out;
+}
+
+fn bodyRedirectAttempt(arena: *std.arena.Arena, t: *HttpTransport, method: []const u8, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8, body: *ReplaySource, sink: *ResponseSink, out_head: *Response) !BodyAttempt {
+    const req = try buildRequestHead(arena, method, url, headers, body_len, content_type, accept);
+    try transportWriteAll(t, std.buf.slice(&req));
+
+    var sent: usize = 0;
+    var chunk: [65536]u8 = undefined;
+    while (sent < body_len) {
+        var want = body_len - sent;
+        if (want > chunk.len) want = chunk.len;
+        const n = try body.read_fn(body.state, chunk[0..want]);
+        if (n == 0) return error.BadResponse;
+        if (n > want) return error.BadResponse;
+        try transportWriteAll(t, chunk[0..n]);
+        sent += n;
+    }
+
+    var c = Conn{ .t = t, .buf = undefined, .pos = 0, .len = 0, .eof = false, .wait = null, .wait_start_ms = 0, .wait_timeout_ms = 0 };
+    const ph = try readResponseHeadOver(arena, &c, true);
+    const loc = headerValueIn(ph.headers, "location");
+    const rng = headerValueIn(ph.headers, "range");
+    const is_resume = ph.status == 308 and rng.len > 0 and loc.len == 0;
+    const candidate = !is_resume and
+        (ph.status == 301 or ph.status == 302 or ph.status == 303 or ph.status == 307 or ph.status == 308);
+    if (candidate) {
+        return BodyAttempt{ .redirect = true, .status = ph.status, .headers = ph.headers, .location = loc, .has_range = rng.len > 0 };
+    }
+    try streamResponseBody(arena, &c, ph, sink, out_head);
+    return BodyAttempt{ .redirect = false, .status = ph.status, .headers = ph.headers, .location = loc, .has_range = rng.len > 0 };
+}
+
+fn bodyRedirectHop(arena: *std.arena.Arena, factory: *TransportFactory, method: []const u8, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8, body: *ReplaySource, sink: *ResponseSink, out_head: *Response) !BodyAttempt {
+    var t = try factory.open_fn(factory.state, url);
+    errdefer t.close_fn(t.state);
+    const attempt = try bodyRedirectAttempt(arena, &t, method, url, headers, body_len, content_type, accept, body, sink, out_head);
+    t.close_fn(t.state);
+    return attempt;
+}
+
+pub fn httpRequestBodyRedirectOver(arena: *std.arena.Arena, factory: *TransportFactory, method: []const u8, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8, body: *ReplaySource, policy: RedirectPolicy, sink: *ResponseSink, out_head: *Response) !void {
+    try validateMethod(method);
+    try validateHeaderList(headers);
+    try validatePostHeaders(content_type, accept);
+
+    var current_url: []const u8 = try copySlice(arena, url);
+    const initial_u = parseTransportUrl(current_url) catch return error.BadUrl;
+    if (policy.https_only and !isHttpsScheme(urlScheme(current_url))) return error.RedirectDenied;
+    if (policy.allow_host_suffix.len > 0 and !hostMatchesSuffix(initial_u.host, policy.allow_host_suffix)) return error.RedirectDenied;
+
+    var current_headers: []const Header = headers;
+    var hops: u8 = 0;
+    while (true) {
+        const attempt = try bodyRedirectHop(arena, factory, method, current_url, current_headers, body_len, content_type, accept, body, sink, out_head);
+
+        if (!attempt.redirect) return;
+        if (attempt.status == 301 or attempt.status == 302 or attempt.status == 303) return error.BadResponse;
+        if (attempt.status != 307 and attempt.status != 308) return error.BadResponse;
+        if (attempt.location.len == 0) return error.RedirectDenied;
+        if (attempt.status == 308 and attempt.has_range) return error.RedirectDenied;
+        if (hops >= policy.max_hops) return error.RedirectDenied;
+
+        const next_url = resolveLocation(arena, current_url, attempt.location) catch return error.RedirectDenied;
+        const cur_u = parseTransportUrl(current_url) catch return error.BadResponse;
+        const next_u = parseTransportUrl(next_url) catch return error.RedirectDenied;
+        const cur_scheme = urlScheme(current_url);
+        const next_scheme = urlScheme(next_url);
+        if (isHttpsScheme(cur_scheme) and !isHttpsScheme(next_scheme)) return error.RedirectDenied;
+        if (policy.https_only and !isHttpsScheme(next_scheme)) return error.RedirectDenied;
+        if (!hostAllowed(policy, cur_u.host, next_u.host)) return error.RedirectDenied;
+
+        current_headers = try redirectHeaders(arena, current_headers, policy.forward_sensitive_headers);
+        body.reset_fn(body.state) catch return error.RedirectDenied;
+        current_url = next_url;
+        hops += 1;
+    }
+}
+
+// --- get (network) -----------------------------------------------------------
+
+fn findHeader(resp: Response, name: []const u8) []const u8 {
+    var i: usize = 0;
+    while (i < resp.headers.len) : (i += 1) {
+        if (eqIgnoreCase(resp.headers[i].name, name)) return resp.headers[i].value;
+    }
+    var empty: []const u8 = "";
+    return empty;
+}
+
+fn appendU16(b: *std.buf.Buf, v: u16) HttpError!void {
+    var tmp: [5]u8 = undefined;
+    var n: usize = 0;
+    var x: u16 = v;
+    if (x == 0) {
+        tmp[0] = '0';
+        n = 1;
+    }
+    while (x > 0) : (x = @intCast(u16, x / 10)) {
+        tmp[n] = @intCast(u8, x % 10 + @intCast(u16, 48));
+        n += 1;
+    }
+    var i: usize = 0;
+    while (i < n) : (i += 1) {
+        try std.buf.appendByte(b, tmp[n - 1 - i]);
+    }
+}
+
+fn absoluteLocation(arena: *std.arena.Arena, base_url: []const u8, location: []const u8) HttpError![]u8 {
+    if (findFrom(location, "://", 0) < location.len) return copySlice(arena, location);
+    const base = try parseUrl(base_url);
+    var b = std.buf.init(arena);
+    try std.buf.append(&b, "http://");
+    try std.buf.append(&b, base.host);
+    if (base.port != DEFAULT_PORT) {
+        try std.buf.appendByte(&b, ':');
+        try appendU16(&b, base.port);
+    }
+    if (location.len > 0 and location[0] == '/') {
+        try std.buf.append(&b, location);
+    } else {
+        try std.buf.appendByte(&b, '/');
+        try std.buf.append(&b, location);
+    }
+    return std.buf.slice(&b);
+}
+
+fn sendAll(fd: i32, data: []const u8) HttpError!void {
+    var sent: usize = 0;
+    while (sent < data.len) {
+        const n = std.net.send(fd, data.ptr + sent, @intCast(i32, data.len - sent));
+        if (n <= 0) return error.ConnectFailed;
+        sent += @intCast(usize, n);
+    }
+}
+
+fn getOnce(arena: *std.arena.Arena, url: []const u8, timeout_ms: u32) HttpError!Response {
+    const u = try parseUrl(url);
+    const ip = std.net.resolve(u.host) catch return error.DnsFailed;
+    const fd = std.net.tcpSocket() catch return error.ConnectFailed;
+    std.net.connectToIp(fd, ip, u.port, timeout_ms) catch |e| {
+        std.net.close(fd);
+        if (e == error.Timeout) return error.Timeout;
+        return error.ConnectFailed;
+    };
+
+    var req = std.buf.init(arena);
+    try std.buf.append(&req, "GET ");
+    try std.buf.append(&req, u.path);
+    if (u.query.len > 0) {
+        try std.buf.appendByte(&req, '?');
+        try std.buf.append(&req, u.query);
+    }
+    try std.buf.append(&req, " HTTP/1.1\r\nHost: ");
+    try std.buf.append(&req, u.host);
+    try std.buf.append(&req, "\r\nConnection: close\r\n\r\n");
+    var req_slice: []const u8 = std.buf.slice(&req);
+    try sendAll(fd, req_slice);
+
+    const rbuf = std.arena.alloc(arena, MAX_RECV) catch {
+        std.net.close(fd);
+        return error.OutOfMemory;
+    };
+    var total: usize = 0;
+    var done: bool = false;
+    while (!done) {
+        var fds: std.net.fd_set = undefined;
+        std.net.fdZero(@ptrCast(*u8, &fds));
+        std.net.fdSet(fd, @ptrCast(*u8, &fds));
+        const sr = std.net.select(fd + 1, @ptrCast(*u8, &fds), null, null, @intCast(i32, timeout_ms));
+        if (sr == 0) {
+            std.net.close(fd);
+            return error.Timeout;
+        }
+        if (sr < 0) {
+            std.net.close(fd);
+            return error.ConnectFailed;
+        }
+        const n = std.net.recv(fd, rbuf + total, @intCast(i32, MAX_RECV - total));
+        if (n == 0) {
+            done = true;
+        } else if (n > 0) {
+            total += @intCast(usize, n);
+            if (total >= MAX_RECV) {
+                std.net.close(fd);
+                return error.TooLarge;
+            }
+        }
+    }
+    std.net.close(fd);
+    var raw: []const u8 = rbuf[0..total];
+    return parseResponse(arena, raw);
+}
+
+pub fn get(arena: *std.arena.Arena, url: []const u8, timeout_ms: u32) HttpError!Response {
+    var resp = try getOnce(arena, url, timeout_ms);
+    if (resp.status == 301 or resp.status == 302 or resp.status == 303 or resp.status == 307) {
+        const loc = findHeader(resp, "location");
+        if (loc.len > 0) {
+            const loc_url = try absoluteLocation(arena, url, loc);
+            resp = try getOnce(arena, loc_url, timeout_ms);
+        }
+    }
+    return resp;
+}
+
+// --- post (network) ----------------------------------------------------------
+
+fn postOnce(arena: *std.arena.Arena, url: []const u8, body: []const u8, content_type: []const u8, accept: []const u8, timeout_ms: u32) HttpError!Response {
+    const u = try parseUrl(url);
+    const ip = std.net.resolve(u.host) catch return error.DnsFailed;
+    const fd = std.net.tcpSocket() catch return error.ConnectFailed;
+    std.net.connectToIp(fd, ip, u.port, timeout_ms) catch |e| {
+        std.net.close(fd);
+        if (e == error.Timeout) return error.Timeout;
+        return error.ConnectFailed;
+    };
+
+    const req = buildPostHead(arena, url, body.len, content_type, accept) catch |e| {
+        std.net.close(fd);
+        return e;
+    };
+    sendAll(fd, std.buf.slice(&req)) catch |e| {
+        std.net.close(fd);
+        return e;
+    };
+    if (body.len > 0) {
+        sendAll(fd, body) catch |e| {
+            std.net.close(fd);
+            return e;
+        };
+    }
+
+    const rbuf = std.arena.alloc(arena, MAX_RECV) catch {
+        std.net.close(fd);
+        return error.OutOfMemory;
+    };
+    var total: usize = 0;
+    var done: bool = false;
+    while (!done) {
+        var fds: std.net.fd_set = undefined;
+        std.net.fdZero(@ptrCast(*u8, &fds));
+        std.net.fdSet(fd, @ptrCast(*u8, &fds));
+        const sr = std.net.select(fd + 1, @ptrCast(*u8, &fds), null, null, @intCast(i32, timeout_ms));
+        if (sr == 0) {
+            std.net.close(fd);
+            return error.Timeout;
+        }
+        if (sr < 0) {
+            std.net.close(fd);
+            return error.ConnectFailed;
+        }
+        const n = std.net.recv(fd, rbuf + total, @intCast(i32, MAX_RECV - total));
+        if (n == 0) {
+            done = true;
+        } else if (n > 0) {
+            total += @intCast(usize, n);
+            if (total >= MAX_RECV) {
+                std.net.close(fd);
+                return error.TooLarge;
+            }
+        }
+    }
+    std.net.close(fd);
+    var raw: []const u8 = rbuf[0..total];
+    return parseResponse(arena, raw);
+}
+
+pub fn post(arena: *std.arena.Arena, url: []const u8, body: []const u8, content_type: []const u8, accept: []const u8, timeout_ms: u32) HttpError!Response {
+    // Validate before opening a socket: a BadHeader return owns no fd, and
+    // postOnce closes every fd it opens exactly once.
+    try validatePostHeaders(content_type, accept);
+    var resp = try postOnce(arena, url, body, content_type, accept, timeout_ms);
+    if (resp.status == 301 or resp.status == 302 or resp.status == 303 or resp.status == 307) {
+        const loc = findHeader(resp, "location");
+        if (loc.len > 0) {
+            const loc_url = try absoluteLocation(arena, url, loc);
+            resp = try postOnce(arena, loc_url, body, content_type, accept, timeout_ms);
+        }
+    }
+    return resp;
+}

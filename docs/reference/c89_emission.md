@@ -251,7 +251,7 @@ For local variables, the `const` qualifier is always **dropped** in the generate
 
 ### 8.3 `undefined` Initialization
 
-If a local variable is initialized with `undefined` in Zig, it is emitted as an uninitialized variable in C (e.g., `int x;`). No assignment is generated in Pass 2.
+If a local variable is initialized with `undefined` in Zig, its declaration is emitted, and the initializer depends on the safety mode. Under `-fsafe` (**default**) a `zig_poison_fill((void*)&x, N)` call (byte-exact `0xAA`) is emitted so an uninitialized read is visible; under `-ffast` no assignment is generated (an uninitialized C variable, e.g. `int x;`) — and this is **not** a guaranteed zero value.
 
 ### 8.4 Scoping and Uniquification
 
@@ -293,9 +293,11 @@ Function bodies are emitted as a compound statement (`{ ... }`). The emitter use
 
 ### 9.5 Restrictions and Rejections
 
-- **Array Return Types**: Functions returning arrays (e.g., `fn f() [3]i32`) are strictly rejected by the `TypeChecker` as C89 does not support returning arrays by value.
+- **Array Return Types**: Sema/lifetime accept fixed arrays as values, so they are not rejected. C89 has no array value return: for an internal, non-extern, non-export plain `[N]T` return the emitter writes `void` plus a first hidden `Arr_<elem>_<len> *zT_array_result` parameter and uses one shared array-copy dispatcher for return stores, array-result `.load`/`.load_field`/`.store`, direct/indirect calls, and same-type tail calls; definitions, forward declarations, and fn-pointer typedefs agree.
+- **Optional array returns**: stay optional-struct-by-value; payload wrap/unwrap copy via the shared dispatcher and never use the hidden result. `.unwrap_optional_abi` remains pointer-only.
+- **Array transport exclusions**: actual `extern` declarations, exported array returns (separate public C ABI ruling required), and error-union array payloads keep their existing ABI. Array-result field/dereference loads and stores, including async local/field/nested transport, copy structurally through the shared dispatcher without changing async frame layout, parameter sets, or result pointers. Covered paths emit no array-returning C prototype and no plain array assignment; existing non-array and `.assign` C stays byte-identical.
 - **Extern with Body**: `extern fn` declarations must end with a semicolon and cannot have a body.
-- **Calling Conventions**: Custom calling conventions (e.g., `callconv(.Stdcall)`) are currently ignored and fallback to the default `__cdecl` for MSVC 6.0.
+- **Calling Conventions**: `cdecl` is the language default (`extern "c"`/`"cdecl"` is byte-identical to no string); `stdcall` is supported on `extern` declarations and function-pointer types. The emitter spells the convention explicitly in `zig_compat.h` macros: `Z98_STDCALL` on stdcall externs and `FS_...` fn-pointer typedefs, and `Z98_CDECL` on every bare/cdecl `FP_...` fn-pointer typedef on every target (empty off Windows; `__cdecl` for MSVC/Watcom; `__attribute__((cdecl))` otherwise). This keeps OWC, whose default is `__watcall`, on cdecl for indirect calls. A Windows-target `stdcall` **extern call** whose original name is in the exhaustive Win32 provider map emits the direct header call (`CreateFileA(args)`) only when its exact declaring header (`windows.h`, `mmsystem.h`, or `winsock.h`, or a platform prelude that provides it under `_WIN32`) is visible in the call-site module's import closure; header-less or unmapped externs keep the `((FS_...)name)` cast. The OS header remains the sole declaration source; no second convention-bearing prototype is emitted, and `func_ref` values stay on the cast path. Unknown conventions are `error[3045]`; variadic `stdcall` is `error[3012]`.
 
 ## 10. Binary Operators
 
@@ -524,7 +526,9 @@ Numeric casts are handled differently depending on whether they can be resolved 
 | Narrowing | `@intCast(i32, my_i64)` | `__bootstrap_i32_from_i64(my_i64)` |
 | Signed Mismatch | `@intCast(u32, my_i32)` | `__bootstrap_u32_from_i32(my_i32)` |
 | Float Widening | `@floatCast(f64, my_f32)` | `(double)my_f32` |
-| Float Narrowing | `@floatCast(f32, my_f64)` | `__bootstrap_f32_from_f64(my_f64)` |
+| Float Narrowing | `@floatCast(f32, my_f64)` | `(float)my_f64` |
+
+*(Note: `@floatCast` is not runtime-checked (spec §4); both directions are a direct C-style cast, and narrowing may lose precision. The bootstrap-era `__bootstrap_f32_from_f64` helper is a no-op and is not emitted.)*
 
 *(Note: Runtime helpers are defined in `zig_runtime.h` as `static` functions and use Zig primitive names in their identifiers.)*
 
@@ -567,4 +571,4 @@ The `C89Emitter` ensures that references to symbols from imported modules use th
 To support recursive types and avoid "incomplete type" errors in C89, headers emit named aggregates (structs, unions, enums) in topological dependency order. Special types (slices, error unions, optionals) that depend on these aggregates are emitted lazily after the underlying types are fully defined. This ensures that any struct used by value (e.g., as a payload in an error union) is a complete type at the point of the error union's definition.
 
 ### 16.5 Extern Linkage
-Symbols marked as `extern` (e.g., `extern fn __bootstrap_print(...)`) skip the module-based name mangling. This allows Zig code to interface directly with existing C symbols or runtime helpers defined in `zig_runtime.h`.
+Symbols marked as `extern` (e.g., `extern fn __bootstrap_print(...)`) skip the module-based name mangling. This allows Zig code to interface directly with existing C symbols or runtime helpers defined in `zig_runtime.h`. A mapped Windows-target stdcall extern call becomes a direct call only when its exact declaring header is visible in the call-site module's import closure; otherwise the emitter keeps the `((FS_...)name)` cast, preserving the header as the sole prototype source.

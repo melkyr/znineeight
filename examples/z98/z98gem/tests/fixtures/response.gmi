@@ -1,0 +1,18 @@
+20 text/gemini
+# Welcome
+Intro paragraph with café text.
+* list item one
+* list item two
+> quoted text
+```
+  preformatted line
+```
+=> gemini://pq.test/c1 Page 1
+=> gemini://pq.test/c2 Page 2
+=> gemini://pq.test/c3 Page 3
+=> gemini://pq.test/c4 Page 4
+=> gemini://pq.test/c5 Page 5
+=> gemini://pq.test/c6 Page 6
+=> gemini://pq.test/c7 Page 7
+=> gemini://pq.test/c8 Page 8
+=> gemini://pq.test/c9 Page 9

@@ -1,0 +1,11 @@
+bundle 55710
+magic Z98CA100
+anchors 118
+store 118
+valid2026 118
+crc 8e6f85fc
+gate 1767225600 1
+gate 1767225599 0
+gate 2147483647 1
+gate 2147483648 0
+rootca ok

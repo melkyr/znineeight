@@ -1,0 +1,5 @@
+HTTP/1.1 428 Precondition Required
+Content-Type: application/json
+Content-Length: 33
+
+{"error":"authorization_pending"}

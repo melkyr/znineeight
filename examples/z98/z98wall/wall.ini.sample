@@ -1,0 +1,9 @@
+mode=folder
+folder=C:\PICS
+collection=COLLECT
+keep=5
+manifest_url=
+source=static
+api_key=DEMO_KEY
+http_contact=
+credit=

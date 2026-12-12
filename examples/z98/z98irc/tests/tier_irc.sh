@@ -1,0 +1,581 @@
+#!/bin/sh
+# tier_irc.sh -- recorded cross/Wine tier for examples/z98/z98irc (Task 17).
+#
+# Builds z98irc and the deterministic transcript recorder with the v177 seed
+# compiler, proves the committed server.bin/profile.ini/events.txt are stable,
+# cross-builds the no-CRT win32 PE32 with cross_nocrt.sh, runs the Win9x import
+# gate, and replays fixed UiEvents under Wine/Xvfb against the recorded IRC
+# transcript. No live network is used.
+#
+# Coverage: TLS 1.3-only config, time-ensure call, CAP LS 302 multiline, SASL
+# OK/fail, NICK/USER, PING/PONG, 001/join, 10k-message survival, 2000-line RLE
+# ring, Tab completion, input history, flood token bucket, reconnect/backoff
+# and reconnect status, overlong discard, 512-byte classic cap, 11 ISUPPORT
+# tokens, DCC ignore, --set-password/--forget, credential
+# persistence/redaction, crash-redaction install, tabs/topic/virtual
+# pane/nick list/splitter/hint/input/status, wheel/PageUp/End scrollback,
+# auto-follow, proportional scrollbar, tab selection, splitter drag,
+# Tab/Shift+Tab focus, caret/clipboard, send-failure feedback, long-line
+# wrapping, and UTF-8 display folding.
+#
+# Env: ZIG  v177 seed-built zig1 (default /tmp/p5post_owc_ui/zig1_5_clean)
+#      OUT  scratch dir (default /tmp/p5m4d_t17_irc)
+
+set -u
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+APP_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+ROOT="$(cd "$APP_DIR/../../.." && pwd)"
+ZIG="${ZIG:-/tmp/p5m4d_t14b_work/zig1_5_clean}"
+OUT="${OUT:-/tmp/p5m4d_t17_irc}"
+ENTRY="examples/z98/z98irc/main.zig"
+GEN_ENTRY="examples/z98/z98irc/tests/irc_test.zig"
+FIX="$APP_DIR/tests/fixtures"
+CROSS="$ROOT/scripts/win32_cross/cross_nocrt.sh"
+GATE="$ROOT/scripts/win32_cross/check_win9x_imports.sh"
+EXE="$OUT/z98irc.exe"
+GEN="$OUT/gen/irc_test"
+REGEN="$OUT/regen"
+WINEPREFIX="${WINEPREFIX:-$OUT/wineprefix}"
+CRED="z98irc.cred"
+export WINEPREFIX
+export WINEARCH=win32
+export WINEDEBUG="${WINEDEBUG:--all}"
+
+PASSES=0
+FAILS=0
+XVFB_PID=""
+
+pass_case() { echo "ok   - $1"; PASSES=$((PASSES + 1)); }
+fail_case() { echo "FAIL - $1"; FAILS=$((FAILS + 1)); }
+finish() {
+    echo
+    echo "== tier_irc summary: $PASSES passed, $FAILS failed =="
+    if [ "$FAILS" -ne 0 ]; then
+        echo "TIER_IRC FAIL"
+        exit 1
+    fi
+    echo "TIER_IRC PASS"
+    exit 0
+}
+cleanup() {
+    if [ -n "$XVFB_PID" ]; then kill "$XVFB_PID" 2>/dev/null || true; fi
+    wineserver -k >/dev/null 2>&1 || true
+}
+trap cleanup EXIT INT TERM
+
+if [ ! -f "$APP_DIR/main.zig" ]; then
+    echo "FAIL: missing app: $APP_DIR/main.zig"
+    echo "TIER_IRC FAIL"
+    exit 1
+fi
+if [ ! -x "$ZIG" ]; then
+    echo "FAIL: compiler not found: $ZIG"
+    echo "      build it: bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/p5m4d_t14b_work"
+    exit 1
+fi
+for tool in i686-w64-mingw32-gcc i686-w64-mingw32-objdump wine Xvfb xdpyinfo cmp grep; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        echo "FAIL: required host tool not found: $tool"
+        exit 1
+    fi
+done
+
+rm -rf "$OUT"
+mkdir -p "$OUT/gen" "$OUT/regen" "$OUT/cases"
+cd "$ROOT" || exit 1
+
+# ---------------------------------------------------------------------------
+# Fixture recorder: regenerate server.bin and prove the committed fixture is
+# byte-identical. profile.ini/events.txt are static fixtures.
+# ---------------------------------------------------------------------------
+echo "== build irc_test and verify fixtures =="
+if ! "$ZIG" -ffast -o "$OUT/gen" "$GEN_ENTRY" >"$OUT/gen.zig.log" 2>&1; then
+    fail_case "irc_test zig dump (see $OUT/gen.zig.log)"
+    tail -30 "$OUT/gen.zig.log"
+    finish
+fi
+if ! sh "$OUT/gen/build_target.sh" linux "$GEN" >"$OUT/gen.link.log" 2>&1; then
+    fail_case "irc_test native link (see $OUT/gen.link.log)"
+    tail -30 "$OUT/gen.link.log"
+    finish
+fi
+if ! ( cd "$OUT" && "$GEN" "$REGEN" ) >"$OUT/gen.out" 2>&1; then
+    fail_case "irc_test fixture recording (see $OUT/gen.out)"
+    finish
+fi
+if [ ! -f "$FIX/server.bin" ]; then
+    fail_case "missing committed fixture: $FIX/server.bin"
+    finish
+fi
+if cmp -s "$FIX/server.bin" "$REGEN/server.bin"; then
+    pass_case "fixture byte-identical: server.bin"
+else
+    fail_case "committed fixture stale: server.bin"
+fi
+if grep -Fq "TLS12_REJECT ok" "$OUT/gen.out"; then
+    pass_case "TLS 1.2 server flight rejected by TLS 1.3-only config"
+else
+    fail_case "TLS 1.2 rejection self-check"
+fi
+for f in profile.ini events.txt; do
+    if [ -f "$FIX/$f" ]; then
+        pass_case "fixture present: $f"
+    else
+        fail_case "missing committed fixture: $f"
+    fi
+done
+pass_case "built z98irc and irc_test"
+
+# ---------------------------------------------------------------------------
+# Cross no-CRT Win32 build and import gate.
+# ---------------------------------------------------------------------------
+echo "== no-CRT Win32 build =="
+if ! ROOT="$ROOT" DUMP_TARGET="-osw" EXTRA_LIBS="-lwsock32 -luser32 -lgdi32" \
+    bash "$CROSS" "$ZIG" "$ENTRY" "$OUT/work" "$EXE" >"$OUT/cross.log" 2>&1; then
+    fail_case "no-CRT cross-build (see $OUT/cross.log)"
+    tail -30 "$OUT/cross.log"
+    finish
+fi
+FILEOUT="$(file "$EXE" 2>/dev/null)"
+case "$FILEOUT" in
+    *PE32*Intel\ 80386*) pass_case "file: $FILEOUT" ;;
+    *) fail_case "not a PE32 i386 executable: ${FILEOUT:-<none>}" ;;
+esac
+if bash "$GATE" "$EXE" 9x >"$OUT/imports.log" 2>&1; then
+    pass_case "check_win9x_imports.sh 9x PASS"
+else
+    fail_case "check_win9x_imports.sh 9x FAILED (see $OUT/imports.log)"
+fi
+
+# ---------------------------------------------------------------------------
+# Xvfb/Wine harness.
+# ---------------------------------------------------------------------------
+export DISPLAY=":79"
+Xvfb "$DISPLAY" -screen 0 1024x768x24 -nolisten tcp >"$OUT/xvfb.log" 2>&1 &
+XVFB_PID=$!
+i=0
+while [ "$i" -lt 50 ]; do
+    if xdpyinfo >/dev/null 2>&1; then break; fi
+    sleep 0.1
+    i=$((i + 1))
+done
+if xdpyinfo >/dev/null 2>&1; then
+    pass_case "Xvfb up on $DISPLAY"
+else
+    fail_case "Xvfb did not come up on $DISPLAY"
+    finish
+fi
+if command -v wineboot >/dev/null 2>&1; then
+    timeout 180 wineboot -i >"$OUT/wineboot.log" 2>&1 || true
+fi
+
+new_case() {
+    d="$OUT/cases/$1"
+    rm -rf "$d"
+    mkdir -p "$d"
+    cp "$FIX/profile.ini" "$d/profile.ini"
+    cp "$FIX/server.bin" "$d/server.bin"
+    echo "$d"
+}
+
+set_cred() {
+    d="$1"
+    ( cd "$d" && timeout 180 wine "$EXE" --set-password "$2" ) >"$d/setpass.log" 2>&1
+}
+
+set_scenario() {
+    d="$1"
+    scenario="$2"
+    printf 'scenario=%s\n' "$scenario" >>"$d/profile.ini"
+}
+
+run_case() {
+    d="$1"
+    ev="$2"
+    cp "$ev" "$d/events.txt"
+    ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1
+}
+
+fail_log() {
+    echo "  --- $1 (tail) ---"
+    tail -20 "$OUT/cases/$1.log" 2>/dev/null | sed 's/^/  /'
+}
+
+# ---------------------------------------------------------------------------
+# Full recorded transcript: handshake/registration, 10k messages, ring,
+# completion/history/flood from events, credential load+redaction.
+# ---------------------------------------------------------------------------
+d=$(new_case full)
+if ! set_cred "$d" "alice:secretpass"; then
+    fail_case "full: --set-password"
+elif [ ! -f "$d/$CRED" ]; then
+    fail_case "full: credential file missing"
+elif run_case "$d" "$FIX/events.txt" \
+    && grep -Fq "IRC tls_min=13 tls_max=13" "$d.log" \
+    && grep -Fq "IRC time=ensure" "$d.log" \
+    && grep -Fq "IRC crash_redaction=installed" "$d.log" \
+    && grep -Fq "IRC cred=loaded user=alice" "$d.log" \
+    && grep -Fq "IRC redaction=masked" "$d.log" \
+    && grep -Fq "IRC SEND CAP LS 302" "$d.log" \
+    && grep -Fq "IRC SEND NICK z98nick" "$d.log" \
+    && grep -Fq "IRC SEND USER z98user" "$d.log" \
+    && grep -Fq "IRC cap=multi-prefix sasl away-notify server-time" "$d.log" \
+    && grep -Fq "IRC SEND CAP REQ :multi-prefix sasl away-notify server-time" "$d.log" \
+    && grep -Fq "IRC SEND AUTHENTICATE PLAIN" "$d.log" \
+    && grep -Fq "IRC sasl=ok" "$d.log" \
+    && grep -Fq "IRC registered=1" "$d.log" \
+    && grep -Fq "IRC SEND JOIN #z98" "$d.log" \
+    && grep -Fq "IRC topic=Welcome topic" "$d.log" \
+    && grep -Fq "IRC nicks=5" "$d.log" \
+    && grep -Fq "IRC isupport prefix=(ov)@+ chantypes=#&" "$d.log" \
+    && grep -Fq "casemapping=rfc1459 nicklen=9 channellen=50 topiclen=307" "$d.log" \
+    && grep -Fq "network=TestNet targmax=PRIVMSG:4 statusmsg=@+ monitor=100" "$d.log" \
+    && grep -Fq "IRC ping=token-1 pong=1" "$d.log" \
+    && grep -Fq "IRC SEND PONG :token-1" "$d.log" \
+    && grep -Fq "IRC dcc=ignored" "$d.log" \
+    && grep -Fq "IRC overlong=discarded" "$d.log" \
+    && grep -Fq "IRC classic512=accepted classic513=rejected" "$d.log" \
+    && grep -Eq "IRC messages=1000[0-9]" "$d.log" \
+    && grep -Fq "IRC ring=2000" "$d.log" \
+    && grep -Fq "IRC ring_first=msg 8001" "$d.log" \
+    && grep -Fq "IRC ring_last=msg 10000" "$d.log" \
+    && grep -Eq "IRC rle_runs=[1-9][0-9]*" "$d.log" \
+    && grep -Fq "IRC rle=ok" "$d.log" \
+    && grep -Eq "IRC pane=virtual count=200[0-9]" "$d.log" \
+    && grep -Fq "IRC tabs=2 active=0" "$d.log" \
+    && grep -Fq "IRC splitter=1 nick_w=20" "$d.log" \
+    && grep -Eq "IRC scroll top=[0-9]+ max=[0-9]+ follow=1 at_bottom=1" "$d.log" \
+    && grep -Fq "IRC send_fail=0 send_ok=1" "$d.log" \
+    && grep -Fq "PgUp/PgDn scroll" "$d/screen.txt" \
+    && grep -Fq "IRC completion=regular" "$d.log" \
+    && grep -Fq "IRC history=regular" "$d.log" \
+    && grep -Fq "IRC flood allowed=5 denied=3" "$d.log" \
+    && grep -Fq "IRC backoff=1000,2000,4000,8000,16000,30000" "$d.log" \
+    && grep -Fq "IRC reconnect=0" "$d.log" \
+    && grep -Fq "Welcome topic" "$d/screen.txt" \
+    && grep -Fq "msg 10000" "$d/screen.txt" \
+    && ! grep -Fq "INJECTED" "$d.log" \
+    && ! grep -Fq "cap513" "$d.log" \
+    && ! grep -Fq "secretpass" "$d.log"; then
+    pass_case "full: CAP/SASL/register/join/PING, ISUPPORT, DCC, overlong, caps"
+    pass_case "full: 10k messages, 2000-line RLE ring, completion/history/flood"
+    pass_case "full: credential load, crash redaction, tabs/topic/nicks/status"
+else
+    fail_case "full recorded transcript case"
+    fail_log full
+fi
+if ( cd "$d" && timeout 180 wine "$EXE" --forget ) >"$d/forget.log" 2>&1 \
+    && [ ! -f "$d/$CRED" ]; then
+    pass_case "full: --forget removes credential file"
+else
+    fail_case "full: --forget"
+fi
+
+# ---------------------------------------------------------------------------
+# SASL failure path.
+# ---------------------------------------------------------------------------
+d=$(new_case sasl_fail)
+set_scenario "$d" sasl_fail
+printf '# idle\n' >"$d/events.txt"
+if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "IRC sasl=fail" "$d.log" \
+    && grep -Fq "IRC registered=0" "$d.log"; then
+    pass_case "SASL failure path (904)"
+else
+    fail_case "SASL failure case"
+    fail_log sasl_fail
+fi
+
+# ---------------------------------------------------------------------------
+# Reconnect / backoff on ERROR.
+# ---------------------------------------------------------------------------
+d=$(new_case reconnect)
+set_scenario "$d" reconnect
+printf '# idle\n' >"$d/events.txt"
+if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "IRC reconnect attempt=1 delay=1000" "$d.log" \
+    && grep -Fq "status=reconnecting attempt=1 delay=1000" "$d.log" \
+    && grep -Fq "IRC backoff=1000,2000,4000,8000,16000,30000" "$d.log"; then
+    pass_case "reconnect/backoff"
+else
+    fail_case "reconnect/backoff case"
+    fail_log reconnect
+fi
+
+# ---------------------------------------------------------------------------
+# Overlong continuation discard.
+# ---------------------------------------------------------------------------
+d=$(new_case overlong)
+set_scenario "$d" overlong
+printf '# idle\n' >"$d/events.txt"
+if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "IRC overlong=discarded" "$d.log" \
+    && grep -Fq "IRC overlong_count=2" "$d.log" \
+    && grep -Fq "IRC wouldblock=1" "$d.log" \
+    && grep -Fq "IRC ring=2" "$d.log" \
+    && grep -Fq "IRC ring_first=full8192" "$d.log" \
+    && grep -Fq "IRC ring_last=after-overlong" "$d.log" \
+    && ! grep -Fq "INJECTED" "$d.log"; then
+    pass_case "CR-boundary and split overflow discarded; max-length line accepted"
+else
+    fail_case "overlong discard case"
+    fail_log overlong
+fi
+
+# ---------------------------------------------------------------------------
+# Scrollback: wheel, PageUp, End, auto-follow, scrollbar.
+# ---------------------------------------------------------------------------
+d=$(new_case scroll_wheel)
+cat >"$d/events.txt" <<'EOF'
+wheel 0 0 0 0 10 10 0 0 1 0 2000 100 40
+wheel 0 0 0 0 10 10 0 0 1 0 2100 100 40
+wheel 0 0 0 0 10 10 0 0 1 0 2200 100 40
+EOF
+if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Eq "IRC scroll top=[1-9][0-9]* max=[1-9][0-9]* follow=0 at_bottom=0" "$d.log" \
+    && ! grep -Fq "msg 10000" "$d/screen.txt"; then
+    pass_case "wheel scrolls the virtual message pane (live WM_MOUSEWHEEL)"
+else
+    fail_case "wheel scroll case"
+    fail_log scroll_wheel
+fi
+
+d=$(new_case scroll_pageup)
+cat >"$d/events.txt" <<'EOF'
+focus_in 3 0 0 0 0 0 0 0 0 0 0 2000 100 40
+key 3 0 33 0 0 0 0 0 0 0 2100 100 40
+key 3 0 33 0 0 0 0 0 0 0 2200 100 40
+EOF
+if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Eq "IRC scroll top=[1-9][0-9]* max=[1-9][0-9]* follow=0 at_bottom=0" "$d.log" \
+    && ! grep -Fq "msg 10000" "$d/screen.txt"; then
+    pass_case "PageUp scrolls the message pane (VK_PRIOR)"
+else
+    fail_case "PageUp scroll case"
+    fail_log scroll_pageup
+fi
+
+d=$(new_case scroll_end)
+cat >"$d/events.txt" <<'EOF'
+focus_in 3 0 0 0 0 0 0 0 0 0 0 2000 100 40
+key 3 0 33 0 0 0 0 0 0 0 2100 100 40
+key 3 0 35 0 0 0 0 0 0 0 2200 100 40
+EOF
+if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "IRC scroll top=" "$d.log" \
+    && grep -Fq "follow=1 at_bottom=1" "$d.log" \
+    && grep -Fq "msg 10000" "$d/screen.txt"; then
+    pass_case "End returns to the newest message (VK_END)"
+else
+    fail_case "End scroll case"
+    fail_log scroll_end
+fi
+
+d=$(new_case scroll_hold)
+cat >"$d/events.txt" <<'EOF'
+wheel 0 0 0 0 10 10 0 0 1 0 2000 100 40
+command 0 0 0 0 0 0 0 0 0 1 2500 100 40
+EOF
+if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "IRC ring_last=late-autofollow" "$d.log" \
+    && grep -Fq "follow=0 at_bottom=0" "$d.log" \
+    && ! grep -Fq "late-autofollow" "$d/screen.txt"; then
+    pass_case "auto-follow holds when the user has scrolled up"
+else
+    fail_case "auto-follow hold case"
+    fail_log scroll_hold
+fi
+
+d=$(new_case scroll_follow)
+cat >"$d/events.txt" <<'EOF'
+command 0 0 0 0 0 0 0 0 0 1 2000 100 40
+EOF
+if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "IRC ring_last=late-autofollow" "$d.log" \
+    && grep -Fq "follow=1 at_bottom=1" "$d.log" \
+    && grep -Fq "late-autofollow" "$d/screen.txt"; then
+    pass_case "auto-follow sticks at the bottom for new messages"
+else
+    fail_case "auto-follow bottom case"
+    fail_log scroll_follow
+fi
+
+d=$(new_case scrollbar_drag)
+cat >"$d/events.txt" <<'EOF'
+mouse_down 0 0 0 0 78 2 0 1 0 0 2000 100 40
+mouse_move 0 0 0 0 78 12 0 0 0 0 2100 100 40
+mouse_up 0 0 0 0 78 12 0 1 0 0 2200 100 40
+EOF
+if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Eq "IRC scroll top=[1-9][0-9]* max=[1-9][0-9]* follow=0 at_bottom=0" "$d.log" \
+    && ! grep -Fq "msg 10000" "$d/screen.txt"; then
+    pass_case "proportional scrollbar drag drives the message top_index"
+else
+    fail_case "scrollbar drag case"
+    fail_log scrollbar_drag
+fi
+
+# ---------------------------------------------------------------------------
+# Tabs, splitter, focus, caret/clipboard, hint row.
+# ---------------------------------------------------------------------------
+d=$(new_case tab_select)
+cat >"$d/events.txt" <<'EOF'
+mouse_down 0 0 0 0 7 0 0 1 0 0 2000 100 40
+mouse_up 0 0 0 0 7 0 0 1 0 0 2100 100 40
+EOF
+if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "IRC tabs=2 active=1" "$d.log"; then
+    pass_case "tabs are selectable by click"
+else
+    fail_case "tab select case"
+    fail_log tab_select
+fi
+
+d=$(new_case splitter_drag)
+cat >"$d/events.txt" <<'EOF'
+mouse_down 0 0 0 0 79 10 0 1 0 0 2000 100 40
+mouse_move 0 0 0 0 61 10 0 0 0 0 2100 100 40
+mouse_up 0 0 0 0 61 10 0 0 0 0 2200 100 40
+EOF
+if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "IRC splitter=1 nick_w=38" "$d.log"; then
+    pass_case "splitter drag resizes the nick pane"
+else
+    fail_case "splitter drag case"
+    fail_log splitter_drag
+fi
+
+d=$(new_case focus_shift)
+cat >"$d/events.txt" <<'EOF'
+focus_in 5 0 0 0 0 0 0 0 0 0 0 2000 100 40
+char 0 114 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 101 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 103 0 0 0 0 0 0 0 0 0 2100 100 40
+key 0 0 9 1 0 0 0 0 0 0 2200 100 40
+EOF
+if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "focus=1" "$d.log" \
+    && ! grep -Fq "IRC completion=" "$d.log"; then
+    pass_case "Shift+Tab moves focus and does not complete (live VK_TAB)"
+else
+    fail_case "Shift+Tab focus case"
+    fail_log focus_shift
+fi
+
+d=$(new_case focus_tab)
+cat >"$d/events.txt" <<'EOF'
+focus_in 1 0 0 0 0 0 0 0 0 0 0 2000 100 40
+key 0 0 9 0 0 0 0 0 0 0 2100 100 40
+EOF
+if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "focus=5" "$d.log"; then
+    pass_case "unmodified Tab moves focus from tabs to the input"
+else
+    fail_case "Tab focus case"
+    fail_log focus_tab
+fi
+
+d=$(new_case caret_clipboard)
+cat >"$d/events.txt" <<'EOF'
+focus_in 5 0 0 0 0 0 0 0 0 0 0 2000 100 40
+char 0 97 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 98 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 99 0 0 0 0 0 0 0 0 0 2100 100 40
+key 0 0 65 2 0 0 0 0 0 0 2200 100 40
+key 0 0 67 2 0 0 0 0 0 0 2200 100 40
+key 0 0 86 2 0 0 0 0 0 0 2200 100 40
+char 0 88 0 0 0 0 0 0 0 0 0 2300 100 40
+key 0 0 37 0 0 0 0 0 0 0 2300 100 40
+char 0 90 0 0 0 0 0 0 0 0 0 2300 100 40
+EOF
+if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "IRC input=abcZX" "$d.log" \
+    && grep -Fq "IRC clipboard=abc" "$d.log"; then
+    pass_case "caret movement and clipboard copy/paste in the input"
+else
+    fail_case "caret/clipboard case"
+    fail_log caret_clipboard
+fi
+
+d=$(new_case caret_delete)
+cat >"$d/events.txt" <<'EOF'
+focus_in 5 0 0 0 0 0 0 0 0 0 0 2000 100 40
+char 0 97 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 98 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 99 0 0 0 0 0 0 0 0 0 2100 100 40
+key 0 0 37 0 0 0 0 0 0 0 2200 100 40
+key 0 0 46 0 0 0 0 0 0 0 2200 100 40
+EOF
+if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "IRC input=ab" "$d.log"; then
+    pass_case "real VK_DELETE (0x2E) deletes the character after the caret"
+else
+    fail_case "caret/Delete case"
+    fail_log caret_delete
+fi
+
+# ---------------------------------------------------------------------------
+# Reconnect status, send failure, UTF-8 folding, long-line wrapping.
+# ---------------------------------------------------------------------------
+d=$(new_case send_fail)
+set_scenario "$d" send_fail
+cat >"$d/events.txt" <<'EOF'
+focus_in 5 0 0 0 0 0 0 0 0 0 0 2000 100 40
+char 0 104 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 101 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 108 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 108 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 111 0 0 0 0 0 0 0 0 0 2100 100 40
+key 0 0 13 0 0 0 0 0 0 0 2200 100 40
+EOF
+if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Eq "IRC send_fail=[1-9][0-9]* send_ok=0" "$d.log" \
+    && grep -Fq "notice=send failed" "$d.log" \
+    && grep -Fq "IRC input=hello" "$d.log" \
+    && grep -Fq "send=failed" "$d.log"; then
+    pass_case "send failure is reported and the input is retained"
+else
+    fail_case "send failure case"
+    fail_log send_fail
+fi
+
+d=$(new_case send_ok)
+cat >"$d/events.txt" <<'EOF'
+focus_in 5 0 0 0 0 0 0 0 0 0 0 2000 100 40
+char 0 104 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 101 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 108 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 108 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 111 0 0 0 0 0 0 0 0 0 2100 100 40
+key 0 0 13 0 0 0 0 0 0 0 2200 100 40
+EOF
+if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "IRC send_fail=0 send_ok=1" "$d.log" \
+    && grep -Fq "IRC flood allowed=1 denied=0" "$d.log" \
+    && grep -Fxq "IRC input=" "$d.log" \
+    && ! grep -Fq "send failed" "$d.log"; then
+    pass_case "successful send consumes one flood token and clears the input"
+else
+    fail_case "send success case"
+    fail_log send_ok
+fi
+
+d=$(new_case longline_utf8)
+set_scenario "$d" longline
+printf '# idle\n' >"$d/events.txt"
+if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "IRC ring=3" "$d.log" \
+    && grep -Fq "IRC pane=virtual count=5" "$d.log" \
+    && grep -Fq "wrap=78" "$d.log" \
+    && grep -Fq "unmapped=2" "$d.log" \
+    && grep -Fq "TAILMARK" "$d/screen.txt" \
+    && grep -Fq "caf? ? e" "$d/screen.txt" \
+    && ! grep -Fq "café" "$d/screen.txt"; then
+    pass_case "long lines wrap and UTF-8 folds to display cells"
+else
+    fail_case "long-line/UTF-8 case"
+    fail_log longline_utf8
+fi
+
+finish
