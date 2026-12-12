@@ -9,12 +9,12 @@
 #     prebuilt/<app>/<app>.exe + minimal config/sample + tests/
 #     src/<app>/ emitted C/H, runtime, OWC/MinGW/MSVC wrappers + tests/
 #
-# The prebuilt tree is no-CRT MinGW PE32 built with the v176 seed compiler.
+# The prebuilt tree is no-CRT MinGW PE32 built with the v177 seed compiler.
 # The source tree is the existing M4 source kit plus z98time, so OWC/MinGW/MSVC
 # wrappers are available. No EXE/OBJ/log is placed in the source tree.
 #
 # Env:
-#   ZIG  seed compiler (default /tmp/p5m4d_t14b_work/zig1_5_clean)
+#   ZIG  seed compiler (default /tmp/p5post_owc_ui/zig1_5_clean)
 #   KIT  output directory (default <repo>/lin_bin/p5_all_kit)
 #
 # Run from anywhere. Exit non-zero on generation or build failure.
@@ -23,7 +23,7 @@ set -u
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-ZIG="${ZIG:-/tmp/p5m4d_t14b_work/zig1_5_clean}"
+ZIG="${ZIG:-/tmp/p5post_owc_ui/zig1_5_clean}"
 KIT="${KIT:-$ROOT/lin_bin/p5_all_kit}"
 BUILD="$KIT/.build"
 SRC="$KIT/src"
@@ -240,7 +240,7 @@ Start with cookbook.md. It tells you what to open and what to type.
 Every program is a test build. Nothing here proves real Windows 98 hardware,
 OpenWatcom, MSVC, or live Internet services.
 
-Seed: v176. This kit is for testing only.
+Seed: v177. This kit is for testing only.
 EOF
 write_crlf < "$KIT/README.txt" > "$KIT/README.txt.crlf" && mv "$KIT/README.txt.crlf" "$KIT/README.txt"
 

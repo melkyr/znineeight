@@ -1,34 +1,49 @@
 # Win98 test cookbook
 
-This folder contains the P5-M4C publish/pairing and P5-M4D native-client app
-source kit only (seed v176; 444 stdlib fixture dirs).
+This folder contains the P5 all-milestones test kit built with seed **v177**
+(446 stdlib fixture dirs). It covers M1 through M4D in one folder.
 
-UnderSanded is not here. It was already tested and has been removed to keep
-this folder clean.
+UnderSanded is not in this kit. It is tested separately.
 
 ## What is in this folder
 
-- `p5m4_kit/` — z98view, z98wall, z98res, z98drop, z98arch, z98sky, z98up,
-  z98clip, qrtool, z98tls, tls_demo, z98gem, z98irc, z98print, z98shot, and
-  z98zip (optional)
-- `README.md` — short folder note
+- `p5_all_kit/prebuilt/` — 17 ready-to-run no-CRT MinGW PE32 EXEs.
+- `p5_all_kit/src/` — emitted C89 source plus every OWC/MinGW/MSVC wrapper.
+- `p5_all_kit/manifest.txt` — app, milestone, source entry, EXE, and both dirs.
+- `README.md` — short folder note.
 
-There are no zip files and no prebuilt EXEs.
+The kit has no zip. `prebuilt/` holds the 17 MinGW no-CRT EXEs; `src/` is
+source-only. OWC `logs\*_00.txt` and `logs\*_<tu>.err` files are build evidence,
+not shippable artifacts.
+
+The 17 apps are: z98time, qrtool, z98res, z98drop, z98shot, z98view, z98wall,
+z98zip, z98tls, tls_demo, z98arch, z98sky, z98up, z98clip, z98gem, z98irc, and
+z98print. The source tree has **102 app-specific wrappers**: 96 M4-style
+`<app>_<toolchain>_<crt>.bat|sh` plus 6 z98time M2-style
+`<app>_<toolchain>_console_<crt>.bat|sh`.
+
+## Test a prebuilt program (fastest)
+
+1. Copy the whole `p5_all_kit` folder to the Win98 machine, for example
+   `C:\P5KIT`.
+2. Open `prebuilt\<app>`, read its `README.txt`, then double-click the EXE.
+3. Keep the EXE in its own folder; the sample `.ini`/`.bmp`/`.png` files live
+   beside it.
+
+Do not move an EXE to the desktop by itself. Run it from its app folder.
 
 ## Build once per DOS window
 
-1. Copy the whole `p5m4_kit` folder to the Win98 machine, for example:
-   ```bat
-   C:\P5KIT
-   ```
+1. Copy the whole `p5_all_kit` folder to the Win98 machine, for example
+   `C:\P5KIT`.
 2. Open a DOS window.
 3. Load OpenWatcom:
    ```bat
    C:\WATCOM\OWSETENV.BAT
    ```
-4. Change into the app folder BEFORE running a wrapper:
+4. Change into the source app folder BEFORE running a wrapper:
    ```bat
-   cd C:\P5KIT\z98view
+   cd C:\P5KIT\src\z98view
    ```
 5. Run the wrapper for the shape you want:
    ```bat
@@ -55,18 +70,78 @@ output. Run the named wrappers, not those.
 - MSVC (fresh `cmd.exe` + `VCVARS32.BAT`): `cd` into the app folder, then
   `z98view_msvc_crt.bat` (or `_nocrt`).
 
+### Regenerate the kit (Linux host)
+
+```sh
+ZIG=/tmp/p5post_owc_ui/zig1_5_clean sh scripts/win32_cross/prepare_p5_all_kit.sh
+```
+
+The output is the git-ignored `lin_bin/p5_all_kit/`. The generator fails unless
+it sees 17 apps, 17 prebuilt EXEs, and source-only trees.
+
+### OWC limitations and exact operator test
+
+Local evidence is the generated-C literal gate (no literal over 65535 or 4096
+bytes across 1452 files), the shell-header order gate (10 headers), MinGW C89
+compiles, and Wine/Xvfb tiers. `wcc386`/`wlink`, MSVC, real Win98, and live
+services are not available here and remain **operator-only PENDING**.
+
+Minimum OWC test after copying the kit:
+
+```bat
+cd C:\P5KIT\src\z98sky
+z98sky_owc_nocrt.bat
+z98sky.exe gemini://geminiprotocol.net/
+cd C:\P5KIT\src\z98drop
+z98drop_owc_nocrt.bat
+z98drop.exe --qr
+```
+
+z98sky covers the chunked-literal path; z98drop covers the shell-header path.
+A clean compile and a run with no startup `int3`/`03H` trap and no
+`shellapi.h ... E1057` is the minimum pass. Then build the other 15 apps with
+their `_owc_nocrt.bat` wrappers.
+
 If a build fails, send:
 - the wrapper log under `logs\`
 - any `logs\*_00.txt` and `logs\*_<tu>.err` files
 - the exact last 20 lines from the DOS window
 
-## z98view — view an image
+## z98time — Win9x clock rescue
 
-Folder: `C:\P5KIT\z98view`
+Folder: `C:\P5KIT\src\z98time` (source) or `C:\P5KIT\prebuilt\z98time`
 
 Build:
 ```bat
-cd C:\P5KIT\z98view
+cd C:\P5KIT\src\z98time
+z98time_owc_console_nocrt.bat
+```
+
+```bat
+z98time.exe --status
+z98time.exe --ensure
+z98time.exe --query
+z98time.exe --set-manual 2026-12-12T00:00:00Z
+```
+
+What to expect:
+- `--ensure` tries SNTP only when the clock is implausible, then writes a
+  CRC-guarded `z98time.st`; it exits 0 only for `ready`.
+- `--status` prints RTC time, last-good state, source, and validity without
+  changing anything.
+- `--query` prints the SNTP sample; `--set-manual` validates and writes a
+  `source=manual` state.
+- z98time uses the M2-style wrappers named
+  `z98time_<toolchain>_console_<crt>`.
+- Live SNTP and the real `SetSystemTime` host-clock set are **PENDING**.
+
+## z98view — view an image
+
+Folder: `C:\P5KIT\src\z98view`
+
+Build:
+```bat
+cd C:\P5KIT\src\z98view
 z98view_owc_crt.bat
 ```
 
@@ -114,11 +189,11 @@ What to expect:
 
 ## z98wall — set a wallpaper
 
-Folder: `C:\P5KIT\z98wall`
+Folder: `C:\P5KIT\src\z98wall`
 
 Build:
 ```bat
-cd C:\P5KIT\z98wall
+cd C:\P5KIT\src\z98wall
 z98wall_owc_crt.bat
 ```
 
@@ -230,11 +305,11 @@ documented limit, not a crash; the previous wallpaper stays.
 
 ## z98res — resident tray hub
 
-Folder: `C:\P5KIT\z98res`
+Folder: `C:\P5KIT\src\z98res`
 
 Build:
 ```bat
-cd C:\P5KIT\z98res
+cd C:\P5KIT\src\z98res
 z98res_owc_nocrt.bat
 ```
 
@@ -265,11 +340,11 @@ What to expect:
 
 ## z98drop — foreground LAN upload/download
 
-Folder: `C:\P5KIT\z98drop`
+Folder: `C:\P5KIT\src\z98drop`
 
 Build:
 ```bat
-cd C:\P5KIT\z98drop
+cd C:\P5KIT\src\z98drop
 z98drop_owc_nocrt.bat
 ```
 
@@ -289,11 +364,11 @@ What to expect:
 
 ## z98arch — Internet Archive publish
 
-Folder: `C:\P5KIT\z98arch`
+Folder: `C:\P5KIT\src\z98arch`
 
 Build:
 ```bat
-cd C:\P5KIT\z98arch
+cd C:\P5KIT\src\z98arch
 z98arch_owc_nocrt.bat
 ```
 
@@ -318,11 +393,11 @@ What to expect:
 
 ## z98sky — Bluesky post
 
-Folder: `C:\P5KIT\z98sky`
+Folder: `C:\P5KIT\src\z98sky`
 
 Build:
 ```bat
-cd C:\P5KIT\z98sky
+cd C:\P5KIT\src\z98sky
 z98sky_owc_nocrt.bat
 ```
 
@@ -345,11 +420,11 @@ What to expect:
 
 ## z98up — YouTube upload (P8)
 
-Folder: `C:\P5KIT\z98up`
+Folder: `C:\P5KIT\src\z98up`
 
 Build:
 ```bat
-cd C:\P5KIT\z98up
+cd C:\P5KIT\src\z98up
 z98up_owc_nocrt.bat
 ```
 
@@ -374,11 +449,11 @@ What to expect:
 
 ## z98clip — clipboard handoff (P11)
 
-Folder: `C:\P5KIT\z98clip`
+Folder: `C:\P5KIT\src\z98clip`
 
 Build:
 ```bat
-cd C:\P5KIT\z98clip
+cd C:\P5KIT\src\z98clip
 z98clip_owc_nocrt.bat
 ```
 
@@ -400,11 +475,11 @@ What to expect:
 
 ## qrtool — QR BMP export
 
-Folder: `C:\P5KIT\qrtool`
+Folder: `C:\P5KIT\src\qrtool`
 
 Build:
 ```bat
-cd C:\P5KIT\qrtool
+cd C:\P5KIT\src\qrtool
 qrtool_owc_crt.bat
 ```
 
@@ -421,11 +496,11 @@ Payloads above 134 bytes return TooLong before any output file is opened.
 
 ## z98gem — Gemini browser
 
-Folder: `C:\P5KIT\z98gem`
+Folder: `C:\P5KIT\src\z98gem`
 
 Build:
 ```bat
-cd C:\P5KIT\z98gem
+cd C:\P5KIT\src\z98gem
 z98gem_owc_nocrt.bat
 ```
 
@@ -445,11 +520,11 @@ What to expect:
 
 ## z98irc — IRC client
 
-Folder: `C:\P5KIT\z98irc`
+Folder: `C:\P5KIT\src\z98irc`
 
 Build:
 ```bat
-cd C:\P5KIT\z98irc
+cd C:\P5KIT\src\z98irc
 z98irc_owc_nocrt.bat
 ```
 
@@ -469,11 +544,11 @@ What to expect:
 
 ## z98print — IPP/CUPS printer client
 
-Folder: `C:\P5KIT\z98print`
+Folder: `C:\P5KIT\src\z98print`
 
 Build:
 ```bat
-cd C:\P5KIT\z98print
+cd C:\P5KIT\src\z98print
 z98print_owc_nocrt.bat
 ```
 
@@ -495,11 +570,11 @@ What to expect:
 
 ## z98shot — screenshot export
 
-Folder: `C:\P5KIT\z98shot`
+Folder: `C:\P5KIT\src\z98shot`
 
 Build:
 ```bat
-cd C:\P5KIT\z98shot
+cd C:\P5KIT\src\z98shot
 z98shot_owc_nocrt.bat
 ```
 
@@ -545,11 +620,11 @@ shipped.
 
 ## z98tls — PQ TLS capability probe
 
-Folder: `C:\P5KIT\z98tls`
+Folder: `C:\P5KIT\src\z98tls`
 
 Build:
 ```bat
-cd C:\P5KIT\z98tls
+cd C:\P5KIT\src\z98tls
 z98tls_owc_nocrt.bat
 ```
 
@@ -574,11 +649,11 @@ What to expect:
 
 ## tls_demo — HTTPS GET/POST with PQ/AES-256 offers
 
-Folder: `C:\P5KIT\tls_demo`
+Folder: `C:\P5KIT\src\tls_demo`
 
 Build:
 ```bat
-cd C:\P5KIT\tls_demo
+cd C:\P5KIT\src\tls_demo
 tls_demo_owc_nocrt.bat
 ```
 
@@ -600,13 +675,13 @@ What to expect:
 - No secrets or key material are printed.
 - Real Win98 networking/TLS results are **PENDING**; Wine is evidence only.
 
-## z98zip — optional ZIP list/extract
+## z98zip — ZIP list/extract
 
-Folder: `C:\P5KIT\z98zip`
+Folder: `C:\P5KIT\src\z98zip`
 
 Build:
 ```bat
-cd C:\P5KIT\z98zip
+cd C:\P5KIT\src\z98zip
 z98zip_owc_crt.bat
 ```
 
@@ -628,7 +703,8 @@ What to expect:
 - Unsafe names (`..`, `.`, absolute, drive/ADS) are rejected before anything is
   written.
 - A CRC mismatch, ZIP64, encryption, or unknown method fails cleanly.
-- z98zip is optional and not required for the M4C exit demo.
+- z98zip is included in every all-milestones kit; it is not required for the
+  M4C exit demo.
 
 ## If something fails
 

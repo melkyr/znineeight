@@ -4,13 +4,30 @@ This folder is for operator testing. It is git-ignored.
 
 Current contents:
 
-- `p5m4_kit/` — source kit (seed v176 / 444 stdlib fixture dirs) for
-  z98view, z98wall, z98res, z98drop, z98arch, z98sky, z98up, z98clip,
-  qrtool, z98tls, tls_demo, z98gem, z98irc, z98print, z98shot, and z98zip
-  (z98zip optional)
+- `p5_all_kit/` — all-milestones kit (seed v177 / 446 stdlib fixture dirs) for
+  z98time, qrtool, z98res, z98drop, z98shot, z98view, z98wall, z98zip, z98tls,
+  tls_demo, z98arch, z98sky, z98up, z98clip, z98gem, z98irc, and z98print.
+  - `prebuilt/` — 17 ready-to-run no-CRT MinGW PE32 EXEs.
+  - `src/` — source-only C89 tree with 102 app-specific wrappers: 96 M4-style
+    `<app>_<toolchain>_<crt>.bat|sh` plus 6 z98time M2-style
+    `<app>_<toolchain>_console_<crt>.bat|sh`.
+  - `manifest.txt` — app, milestone, source entry, EXE, and both directories.
 - `cookbook.md` — step-by-step test instructions
 
-No zip files. No prebuilt EXEs. No UnderSanded kit; that was already tested.
+No zip files. The kit is git-ignored. No UnderSanded kit; that was tested
+separately.
+
+Regenerate the kit on the Linux host with the v177 compiler:
+
+```sh
+ZIG=/tmp/p5post_owc_ui/zig1_5_clean sh scripts/win32_cross/prepare_p5_all_kit.sh
+```
+
+The generated-C OWC gate passes over the kit source (1452 files at both the
+65535-byte and 4096-byte literal limits) and finds all 10 shell headers ordered
+(`<shellapi.h>` before the hand `Shell_NotifyIconA` line). MinGW C89 compile and
+Wine/Xvfb tiers are the other local evidence. OWC `logs\*_00.txt` and
+`logs\*_<tu>.err` files are build evidence, not shippable artifacts.
 
 The P5-M4A apps decode JPEG/PNG at the screen target (scaled JPEG IDCT or PNG
 row downscale), keep the 2,000,000-pixel output cap and the 24,000,000 B live
@@ -42,7 +59,7 @@ rollback, never in `wall.ini`/`resident.ini`, and crash backtraces are redacted.
 `resident.ini.sample` includes `[menu.3]`-`[menu.5]` for the three publish CLIs
 and `[menu.6]` Open collection, plus the existing wallpaper/QR/LAN entries.
 
-The P5-M4D kit adds the native clients on seed **v176** (444 stdlib fixture
+The P5-M4D kit adds the native clients on seed **v177** (446 stdlib fixture
 dirs):
 
 - `z98gem` — Gemini browser over TLS + TOFU; per-`(host, port)` pins in
