@@ -26,6 +26,7 @@ fn checkArea(name: []const u8, area_w: u32, area_h: u32, cw: u32, ch: u32, fits:
     std.io.write("case ");
     std.io.write(name);
     std.io.write("\n");
+    const before = g_fail;
     const p = geometry.letterbox(area_w, area_h, cw, ch);
 
     // The logical grid is fixed regardless of the client area or metrics.
@@ -68,6 +69,14 @@ fn checkArea(name: []const u8, area_w: u32, area_h: u32, cw: u32, ch: u32, fits:
         // Below the logical grid the fixed grid is cropped, not scaled.
         ck("cover_w", true);
         ck("cover_h", true);
+    }
+
+    std.io.write("case ");
+    std.io.write(name);
+    if (g_fail == before) {
+        std.io.write(" PASS\n");
+    } else {
+        std.io.write(" FAIL\n");
     }
 }
 

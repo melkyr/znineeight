@@ -45,15 +45,33 @@ fn rgbOf(theme: gfx.Theme, idx: u8) u32 {
         if (idx == 2) return 0x586e75;
         if (idx == 3) return 0x93a1a1;
         if (idx == 4) return 0xeee8d5;
+        if (idx == 5) return 0x859900;
+        if (idx == 6) return 0xb58900;
+        if (idx == 7) return 0x073642;
         if (idx == 8) return 0xeee8d5;
-        return 0x000000;
+        if (idx == 9) return 0x268bd2;
+        if (idx == 10) return 0x2aa198;
+        if (idx == 11) return 0x859900;
+        if (idx == 12) return 0xdc322f;
+        if (idx == 13) return 0x6c71c4;
+        if (idx == 14) return 0xcb4b16;
+        return 0x002b36;
     }
     if (idx == 0) return 0xffffff;
     if (idx == 1) return 0x000080;
     if (idx == 2) return 0x000000;
     if (idx == 3) return 0x808080;
     if (idx == 4) return 0xc0c0c0;
+    if (idx == 5) return 0x008000;
+    if (idx == 6) return 0x808000;
+    if (idx == 7) return 0x000080;
     if (idx == 8) return 0xf0f0f0;
+    if (idx == 9) return 0x000080;
+    if (idx == 10) return 0x008080;
+    if (idx == 11) return 0x008000;
+    if (idx == 12) return 0x800000;
+    if (idx == 13) return 0x000080;
+    if (idx == 14) return 0x808000;
     return 0x000000;
 }
 
@@ -79,6 +97,13 @@ fn contrastGate(theme: gfx.Theme) void {
         const bg_pal = ui_gfx.tokenToPalette(theme, tokenOf(bgs[i])) orelse 255;
         ck("contrast_text", legible(rgbOf(theme, text_pal), rgbOf(theme, bg_pal)));
     }
+    // Link text must stay readable on the default surface, and the surface-on-
+    // select caret must stay visible against the selection fill.
+    const surface_pal = ui_gfx.tokenToPalette(theme, tokenOf(.surface)) orelse 255;
+    const link_pal = ui_gfx.tokenToPalette(theme, tokenOf(.link)) orelse 255;
+    const select_pal = ui_gfx.tokenToPalette(theme, tokenOf(.select)) orelse 255;
+    ck("contrast_link", legible(rgbOf(theme, link_pal), rgbOf(theme, surface_pal)));
+    ck("contrast_caret", legible(rgbOf(theme, surface_pal), rgbOf(theme, select_pal)));
 }
 
 var g_empty_buf: [1]u8 = [_]u8{0};

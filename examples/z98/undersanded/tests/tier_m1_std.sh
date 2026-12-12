@@ -198,12 +198,21 @@ if [ "$GEO_OK" -eq 1 ]; then
         fail_case "geometry_test did not pass (rc=$GEO_RC; see $GEO/run.log)"
     fi
     for c in exact640x480 g800x600 g1024x768 crop320x200; do
-        if grep -qx "case $c" "$GEO/run.log"; then
-            pass_case "geometry_test: case $c"
+        if grep -qx "case $c" "$GEO/run.log" \
+            && grep -qx "case $c PASS" "$GEO/run.log"; then
+            pass_case "geometry_test: case $c (fit/clamp/cover)"
         else
-            fail_case "geometry_test: case $c missing"
+            fail_case "geometry_test: case $c missing/failed"
         fi
     done
+    if grep -qx "cover_w 1" "$GEO/run.log" \
+        && grep -qx "cover_h 1" "$GEO/run.log" \
+        && grep -qx "centre_col 1" "$GEO/run.log" \
+        && grep -qx "centre_row 1" "$GEO/run.log"; then
+        pass_case "geometry_test: 640x480/800x600/1024x768 matrix no unpainted remainder"
+    else
+        fail_case "geometry_test: resolution matrix cover/centre tokens missing"
+    fi
     if grep -qx 'identity 1' "$GEO/run.log"; then
         pass_case "geometry_test: identity placement"
     else

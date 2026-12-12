@@ -120,6 +120,21 @@ fn run() void {
     ck("map_mouse", mapped.kind == .mouse_down and mapped.x == 3 and mapped.y == 4 and mapped.button == 1);
 
     raw = rawBase();
+    raw.kind = .mouse_move;
+    raw.x = 5;
+    raw.y = 6;
+    mapped = ui_replay.mapGfxEvent(&raw, 100);
+    ck("map_mouse_move", mapped.kind == .mouse_move and mapped.x == 5 and mapped.y == 6);
+
+    raw = rawBase();
+    raw.kind = .mouse_up;
+    raw.x = 5;
+    raw.y = 6;
+    raw.button = 1;
+    mapped = ui_replay.mapGfxEvent(&raw, 100);
+    ck("map_mouse_up", mapped.kind == .mouse_up and mapped.x == 5 and mapped.y == 6 and mapped.button == 1);
+
+    raw = rawBase();
     raw.kind = .wheel;
     raw.wheel = -3;
     mapped = ui_replay.mapGfxEvent(&raw, 100);
@@ -156,6 +171,14 @@ fn run() void {
     const fit = ui_geom.uiGeomFit(800, 600, 8, 16);
     ck("geom_fit", fit.cols == 100 and fit.rows == 37 and fit.cw == 8 and
         fit.ch == 16 and fit.rem_w == 0 and fit.rem_h == 8);
+    // Resolution matrix: 640x480 fits the 80x30 client, 800x600 fits the full
+    // 100-column width at 37 rows, and 1024x768 clamps to the 100x40 ceiling.
+    const m640 = ui_geom.uiGeomFit(640, 480, 8, 16);
+    ck("geom_640x480", m640.cols == 80 and m640.rows == 30 and
+        m640.cols * m640.cw <= 640 and m640.rows * m640.ch <= 480);
+    const m1024 = ui_geom.uiGeomFit(1024, 768, 8, 16);
+    ck("geom_1024x768_clamp", m1024.cols == ui_geom.MAX_COLS and
+        m1024.rows == ui_geom.MAX_ROWS);
     const floor = ui_geom.uiGeomFit(200, 100, 8, 16);
     ck("geom_floor", floor.cols == ui_geom.MIN_COLS and floor.rows == ui_geom.MIN_ROWS);
     const ceil = ui_geom.uiGeomFit(4000, 4000, 8, 16);

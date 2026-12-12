@@ -399,6 +399,7 @@ if run_case render "gemini://pq.test/" "$EV_IDLE" \
     && grep -Fq "GEM_LINE 4 quote > quoted text" "$d.log" \
     && grep -Fq "GEM_LINE 5 preformat |" "$d.log" \
     && grep -Fq "GEM_LINE 6 link [1] Page 1" "$d.log" \
+    && grep -Fq "GEM theme=solarized" "$d.log" \
     && grep -Fq "Welcome" "$d/screen.txt"; then
     pass_case "render/status/body: heading/list/quote/preformat/link, mime/bytes/pin/links"
 else

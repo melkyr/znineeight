@@ -5,8 +5,9 @@
 # scripts/win32_cross/cross_nocrt.sh (user32 + gdi32), checks the Win9x import
 # set, runs the deterministic memory-mode token/draw/scroll tests under Wine,
 # then runs the same adapter over a real windowed std_gfx backend under Xvfb.
-# Finally builds ui_event_test.zig and replays raw keys/wheel/focus/resize
-# through the live pump to prove the app-event contracts.
+# Finally builds ui_event_test.zig and replays raw keys/wheel/focus/resize plus
+# real button-driven splitter/scrollbar drags and the 640x480/800x600/1024x768
+# resolution matrix through the live pump to prove the app-event contracts.
 # Wine/Xvfb is Linux evidence only; no real Win98 hardware claim.
 #
 # Env: ZIG  v176 seed-built zig1 (default /tmp/p5m4d_t14b_work/zig1_5_clean)
@@ -123,6 +124,16 @@ if ( cd "$OUT/run" && timeout 120 wine "$EXE" ) >"$OUT/run.log" 2>&1 \
 else
     fail_case "memory-mode assertions failed (see $OUT/run.log)"
 fi
+CONTRAST_OK=$(grep -c "contrast_text 1" "$OUT/run.log" 2>/dev/null || true)
+CONTRAST_BAD=$(grep -c "contrast_text 0" "$OUT/run.log" 2>/dev/null || true)
+if [ "$CONTRAST_OK" -ge 8 ] && [ "$CONTRAST_BAD" -eq 0 ] \
+    && grep -Fq "contrast_link 1" "$OUT/run.log" \
+    && grep -Fq "contrast_caret 1" "$OUT/run.log" \
+    && grep -Fq "theme_independent_tokens 1" "$OUT/run.log"; then
+    pass_case "solarized/white contrast + theme-independent token dump"
+else
+    fail_case "token/contrast assertions failed (ok=$CONTRAST_OK bad=$CONTRAST_BAD; see $OUT/run.log)"
+fi
 sed 's/^/       /' "$OUT/run.log" | tail -20
 
 echo "== (c) Xvfb + Wine windowed adapter =="
@@ -131,7 +142,7 @@ export WINEPREFIX="$OUT/wineprefix_x"
 export WINEARCH=win32
 DISPLAY_NUM=":78"
 export DISPLAY="$DISPLAY_NUM"
-Xvfb "$DISPLAY_NUM" -screen 0 1024x768x24 -nolisten tcp >"$OUT/window/xvfb.log" 2>&1 &
+Xvfb "$DISPLAY_NUM" -screen 0 1280x1024x24 -nolisten tcp >"$OUT/window/xvfb.log" 2>&1 &
 XVFB_PID=$!
 i=0
 while [ "$i" -lt 50 ]; do
@@ -148,7 +159,9 @@ if command -v wineboot >/dev/null 2>&1; then
     timeout 180 wineboot -i >"$OUT/window/wineboot.log" 2>&1 || true
 fi
 if ( cd "$OUT/window" && timeout 120 wine "$EXE" --window ) >"$OUT/window.log" 2>&1 \
-    && grep -Fq "UI_GFX_WINDOW OK" "$OUT/window.log"; then
+    && grep -Fq "UI_GFX_WINDOW OK" "$OUT/window.log" \
+    && grep -Fq "clipboard_set 1" "$OUT/window.log" \
+    && grep -Fq "clipboard_get 1" "$OUT/window.log"; then
     pass_case "windowed std_gfx backend + clipboard (Xvfb/Wine)"
 else
     fail_case "windowed adapter failed (see $OUT/window.log)"
@@ -158,6 +171,8 @@ sed 's/^/       /' "$OUT/window.log" | tail -20
 echo "== (d) forced-GDI windowed parity (Z98_GFX_SOFTWARE=1) =="
 if ( cd "$OUT/window" && Z98_GFX_SOFTWARE=1 timeout 120 wine "$EXE" --window ) >"$OUT/window_gdi.log" 2>&1 \
     && grep -Fq "UI_GFX_WINDOW OK" "$OUT/window_gdi.log" \
+    && grep -Fq "clipboard_set 1" "$OUT/window_gdi.log" \
+    && grep -Fq "clipboard_get 1" "$OUT/window_gdi.log" \
     && grep -Fq "gfx: backend=gdi" "$OUT/window_gdi.log"; then
     pass_case "forced-GDI windowed adapter + clipboard (Z98_GFX_SOFTWARE=1)"
 else
@@ -181,10 +196,22 @@ if ( cd "$OUT/window" && timeout 120 wine "$EVENT_EXE" ) >"$OUT/event.log" 2>&1 
     && grep -Fq "ctrl_s_shortcut 1" "$OUT/event.log" \
     && grep -Fq "ctrl_s_no_leak 1" "$OUT/event.log" \
     && grep -Fq "wheel_target 1" "$OUT/event.log" \
+    && grep -Fq "splitter_drag 1" "$OUT/event.log" \
+    && grep -Fq "scrollbar_drag 1" "$OUT/event.log" \
     && grep -Fq "focus_in_caret_token 1" "$OUT/event.log" \
     && grep -Fq "resize_actual_grid 1" "$OUT/event.log" \
-    && grep -Fq "no_clipped_panes 1" "$OUT/event.log"; then
-    pass_case "raw key/wheel/focus/resize replay (Xvfb/Wine)"
+    && grep -Fq "no_clipped_panes 1" "$OUT/event.log" \
+    && grep -Fq "matrix_640x480_fit 1" "$OUT/event.log" \
+    && grep -Fq "matrix_640x480_clamp 1" "$OUT/event.log" \
+    && grep -Fq "matrix_640x480_no_clip 1" "$OUT/event.log" \
+    && grep -Fq "matrix_800x600_fit 1" "$OUT/event.log" \
+    && grep -Fq "matrix_800x600_clamp 1" "$OUT/event.log" \
+    && grep -Fq "matrix_800x600_no_clip 1" "$OUT/event.log" \
+    && grep -Fq "matrix_1024x768_fit 1" "$OUT/event.log" \
+    && grep -Fq "matrix_1024x768_clamp 1" "$OUT/event.log" \
+    && grep -Fq "matrix_1024x768_no_clip 1" "$OUT/event.log"; then
+    pass_case "raw key/wheel/focus/resize + splitter/scrollbar drag replay (Xvfb/Wine)"
+    pass_case "resolution matrix 640x480/800x600/1024x768 fit/clamp/no-clip"
 else
     fail_case "raw input replay failed (see $OUT/event.log)"
     sed 's/^/       /' "$OUT/event.log" | tail -40
