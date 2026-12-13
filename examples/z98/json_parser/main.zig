@@ -2,12 +2,14 @@ const file = @import("file.zig");
 const json = @import("json.zig");
 
 const std = @import("std");
+const std_arena = @import("std_arena.zig");
 
 @cInclude("zig_runtime.h");
 @cInclude("<stdio.h>");
 @cInclude("<stdlib.h>");
 
-extern var zig_default_arena: *void;
+var g_buf: [1048576]u8 = undefined;
+var g_arena = std_arena.init(g_buf[0..]);
 
 fn printSlice(s: []const u8) void {
     std.io.write(s);
@@ -85,7 +87,7 @@ fn printValue(val: json.JsonValue, level: usize) void {
 pub fn main() void {
     const v: json.JsonValue = undefined;
     _ = v;
-    const arena = &zig_default_arena;
+    const arena = &g_arena;
     std.io.print("Loading file...\n");
 
     // Use catch for error handling

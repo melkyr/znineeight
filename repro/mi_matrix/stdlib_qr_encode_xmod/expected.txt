@@ -10,4 +10,5 @@ penalty rule1 3
 penalty rule2 3
 penalty rule3 40
 penalty rule4 10
+render zero ok
 qr ok

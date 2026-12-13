@@ -50,19 +50,28 @@ fn winQpcPair(counter: *i64, freq: *i64) u32 {
     }
 }
 
+// Pure timeval -> wrapping u32 milliseconds conversion. The caller passes
+// gettimeofday's status: a failed read is not a valid timestamp, so return 0
+// rather than converting an uninitialized timeval. The success path is the
+// ticksMs arithmetic (sec*1000 + usec/1000, truncated to u32).
+pub fn msFromTimeval(sec: i64, usec: i32, ok: bool) u32 {
+    if (!ok) return 0;
+    const secs: u64 = @intCast(u64, sec);
+    const usecs: u64 = @intCast(u64, usec);
+    const ms: u64 = secs * @intCast(u64, 1000) + usecs / @intCast(u64, 1000);
+    return @intCast(u32, ms & @intCast(u64, 0xFFFFFFFF));
+}
+
 // Milliseconds since boot on win32; on POSIX, wall-clock milliseconds since the
 // epoch truncated to 32 bits (wraps every ~49.7 days, matching GetTickCount's
-// wrapping contract).
+// wrapping contract). A failed gettimeofday returns 0 via msFromTimeval.
 pub fn ticksMs() u32 {
     if (@isWindows()) {
         return pal.GetTickCount();
     } else {
         var tv: pal.TimeVal = undefined;
-        _ = pal.gettimeofday(@ptrCast(*void, &tv), nullVoid());
-        var secs: u64 = @intCast(u64, tv.tv_sec);
-        var usecs: u64 = @intCast(u64, tv.tv_usec);
-        var ms: u64 = secs * @intCast(u64, 1000) + usecs / @intCast(u64, 1000);
-        return @intCast(u32, ms & @intCast(u64, 0xFFFFFFFF));
+        const status = pal.gettimeofday(@ptrCast(*void, &tv), nullVoid());
+        return msFromTimeval(@intCast(i64, tv.tv_sec), tv.tv_usec, status == 0);
     }
 }
 

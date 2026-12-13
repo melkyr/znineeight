@@ -4,14 +4,14 @@
 
 **Entry file:** `main.zig`
 
-**Working commit:** (F3) `std.arena` migration
+**Working commit:** (T24) explicit caller arena
 
-**MD5 (`--dump-c89`):** `f50ce1e6800d9e1365c019e46ac61292` [updated: 2026-08-08]
-(Re-baselined 2026-08-08 F3: `arena_alloc_default` extern replaced by the `std_arena.zig`
-module — emitted C changes, runtime output byte-identical to pre-fix, verified by run diff.
-Previous `c403f079…` stale. Re-baselined again 2026-08-08 F4: `__bootstrap_print*`/`__bootstrap_write`
-externs → `std.io.print/printInt/write` + arena import re-pointed `std_arena.zig` → `std.zig`/
-`std.arena`; runtime output byte-identical to pre-F4 (md5 `d90e7828…`), per F-5 AMENDMENT B.)
+**MD5 (`--dump-c89`):** `c68e8f763586469f46bc898dde3925fc` [updated: 2026-12-13]
+(Re-baselined 2026-12-13 T24: the explicit caller arena plus the deleted module-local
+`arena.zig` changed the emitted C; runtime stdout is byte-identical
+(`8bda3d5a1ec07d14a301bc343df32bf8`). The 2026-08-08 F3/F4 values `f50ce1e6…` /
+`d90e7828…` are stale. Earlier: F3 replaced the `arena_alloc_default` extern with the
+`std_arena.zig` module; F4 re-pointed it to the canonical `std.arena` root-package API.)
 
 ## Build Recipes
 
@@ -46,6 +46,15 @@ Multi-file: `main.zig` imports `file.zig` and `json.zig`. Links + runs with the 
 recipe (sf runtime). Needs `test.json` in CWD to run. Quirk: missing commas between object
 fields in output.
 
+## T24 [2026-12-13] — explicit caller arena
+
+`arena.zig` is deleted. `file.readFile(arena: *std_arena.Arena, path)` and
+`json.parseJson(arena: *std_arena.Arena, src)` allocate only from the passed
+arena; `main.zig` owns one module-scope `std_arena.Arena` and passes `&g_arena`.
+The unused `zig_default_arena: *void` extern and the module-local `g_arena`s are
+gone. `tests/arena_test.zig` + `tests/run_arena_test.sh` prove two caller arenas
+stay independent. Runtime output is byte-identical to pre-T24.
+
 ## F3 fixed [updated 2026-08-08 — std.arena migration]
 The D2/F2 std-lib-deferred `arena_alloc_default` link gap is CLOSED. `arena.zig`/`file.zig`/
 `json.zig` no longer call the extern `arena_alloc_default` (declared
@@ -66,3 +75,5 @@ AMENDMENT B precedent. `repro/mi_matrix/extern_runtime_symbol_xmod` was migrated
 replaced by the canonical root-package API). `main.zig` uses `std.io.print/printInt/write`.
 Verified: multi-module dump rc=0 (6 `.c`), gcc rc=0, standard-recipe link rc=0, run rc=0,
 output byte-identical to pre-F4 (`d90e7828…`).
+**[T24 2026-12-13]** Superseded: `arena.zig` is deleted; `file.zig`/`json.zig` take an
+explicit `*std_arena.Arena` from `main.zig` (no module-local arena, no `*void` default).

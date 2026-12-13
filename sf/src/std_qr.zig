@@ -635,6 +635,9 @@ pub fn renderCells(q: *const QrCode, buf: []u8, stride: usize) void {
 }
 
 pub fn renderMono(q: *const QrCode, scale: u8, buf: []u8, stride: usize) void {
+    // A zero module scale has no pixels to write and must not reach the
+    // `py / s` divide below. Return cleanly (no writes, no trap).
+    if (scale == 0) return;
     const n: usize = @intCast(usize, q.size);
     const mods: [*]const u8 = @ptrCast([*]const u8, &q.modules);
     const cells = n + 8;

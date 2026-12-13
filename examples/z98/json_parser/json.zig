@@ -1,8 +1,5 @@
 const file = @import("file.zig");
-const std = @import("std");
-
-var g_buf: [1048576]u8 = undefined;
-var g_arena = std.arena.init(g_buf[0..]);
+const std_arena = @import("std_arena.zig");
 
 pub const JsonItem = struct { key: []const u8, value: ?*JsonValue };
 
@@ -28,7 +25,7 @@ pub const ParseError = error{
 const Parser = struct {
     input: []const u8,
     pos: usize,
-    arena: *void,
+    arena: *std_arena.Arena,
 };
 
 fn parserPeek(self: *Parser) u8 {
@@ -56,14 +53,14 @@ fn parserExpect(self: *Parser, c: u8) ParseError!void {
     parserAdvance(self);
 }
 
-pub fn parseJson(arena: *void, input: []const u8) ParseError!*JsonValue {
+pub fn parseJson(arena: *std_arena.Arena, input: []const u8) ParseError!*JsonValue {
     const zero: usize = 0;
     var p = Parser{ .input = input, .pos = zero, .arena = arena };
     const result = try parseValue(&p);
     parserSkipWhitespace(&p);
     if (p.pos < p.input.len) return error.InvalidSyntax;
 
-    const res_ptr = @ptrCast(*JsonValue, try std.arena.alloc(&g_arena, @sizeOf(JsonValue)));
+    const res_ptr = @ptrCast(*JsonValue, try std_arena.alloc(arena, @sizeOf(JsonValue)));
     res_ptr.* = result;
     return res_ptr;
 }
@@ -179,7 +176,7 @@ fn parseArray(p: *Parser) ParseError!JsonValue {
         if (parserPeek(p) != ']') return error.ExpectedCommaOrEnd;
     }
     p.pos = saved;
-    const arr = @ptrCast([*]JsonValue, try std.arena.alloc(&g_arena, count * @sizeOf(JsonValue)))[0..count];
+    const arr = @ptrCast([*]JsonValue, try std_arena.alloc(p.arena, count * @sizeOf(JsonValue)))[0..count];
     var idx: usize = 0;
     if (parserPeek(p) != ']') {
         while (idx < count) {
@@ -221,7 +218,7 @@ fn parseObject(p: *Parser) ParseError!JsonValue {
         if (parserPeek(p) != '}') return error.ExpectedCommaOrEnd;
     }
     p.pos = saved;
-    const fields = @ptrCast([*]JsonItem, try std.arena.alloc(&g_arena, count * @sizeOf(JsonItem)))[0..count];
+    const fields = @ptrCast([*]JsonItem, try std_arena.alloc(p.arena, count * @sizeOf(JsonItem)))[0..count];
     var idx: usize = 0;
     if (parserPeek(p) != '}') {
         while (idx < count) {
@@ -234,7 +231,7 @@ fn parseObject(p: *Parser) ParseError!JsonValue {
             parserSkipWhitespace(p);
             try parserExpect(p, ':');
             const val = try parseValue(p);
-            const val_ptr = @ptrCast(*JsonValue, try std.arena.alloc(&g_arena, @sizeOf(JsonValue)));
+            const val_ptr = @ptrCast(*JsonValue, try std_arena.alloc(p.arena, @sizeOf(JsonValue)));
 
             val_ptr.* = val;
 

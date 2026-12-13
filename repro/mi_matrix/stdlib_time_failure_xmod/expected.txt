@@ -1,0 +1,6 @@
+ms ok 123456
+ms usec 1999
+ms fail 0
+ms fail2 0
+ms wrap 4294967295
+time failure ok

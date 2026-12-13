@@ -43,5 +43,6 @@ prog.exe
 `build_mingw_crt.bat` is the MinGW fallback (needs `msvcrt.dll`). The output is
 `out\prog.exe`.
 
-Sources: `main.zig` (entry) imports `json.zig`, `file.zig`, and `arena.zig`;
-pass only `main.zig` — the compiler resolves the rest.
+Sources: `main.zig` (entry) imports `json.zig` and `file.zig`; both take an
+explicit `std_arena.Arena` from `main.zig` (no module-local arena). Pass only
+`main.zig` — the compiler resolves the rest.

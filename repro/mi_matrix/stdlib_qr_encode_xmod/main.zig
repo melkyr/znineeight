@@ -441,5 +441,17 @@ pub fn main() void {
     checkPenalty("rule3", rule3_rows[0..], 40);
     checkPenalty("rule4", rule4_rows[0..], 10);
 
+    // scale == 0 must return cleanly before the py/scale divide: no output
+    // writes and no trap. Sentinel-fill the buffer so any write is caught.
+    var zero_mono: [3364]u8 = undefined;
+    i = 0;
+    while (i < zero_mono.len) : (i += 1) zero_mono[i] = 0xAA;
+    qr.renderMono(&q, 0, zero_mono[0..], 58);
+    i = 0;
+    while (i < zero_mono.len) : (i += 1) {
+        ck(zero_mono[i] == 0xAA, "zero-scale wrote output");
+    }
+    std.io.write("render zero ok\n");
+
     std.io.write("qr ok\n");
 }
