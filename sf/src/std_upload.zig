@@ -17,7 +17,10 @@
 // ladder plus deterministic jitter; the chunk body is buffered from the caller
 // arena so a retry or a 308 Range resume never re-reads the source. 4xx (and a
 // read error.NonRetryable) aborts as NonRetryable. There is no redirect
-// behavior: a 308 is a resume ack, any other 3xx is non-retryable.
+// behavior: a 308 is a resume ack, any other 3xx is non-retryable. A 308 whose
+// `Range` does not advance the confirmed offset counts as a failed attempt on
+// the same MAX_ATTEMPTS ladder, so a server stuck on one Range fails closed
+// (HttpFailed) instead of looping forever.
 //
 // redactHeader/redactUrl produce credential-free text for logs and crash state.
 // The module has no logging of its own; it never formats a URL or header value
@@ -692,6 +695,10 @@ pub fn uploadStream(t: *http.HttpTransport, method: []const u8, url: []const u8,
         try fillBuffered(source, chunkbuf[0..len]);
 
         var sent_rel: usize = 0;
+        // Highest Range ack seen for this chunk. A 308 that does not move this
+        // mark made no progress; it counts against the MAX_ATTEMPTS ladder so a
+        // server stuck on the same Range can never loop forever.
+        var ack_mark: i64 = off;
         var chunk_done = false;
         while (!chunk_done) {
             const body_len = len - sent_rel;
@@ -729,6 +736,14 @@ pub fn uploadStream(t: *http.HttpTransport, method: []const u8, url: []const u8,
                 const ack = parseRange(findHeader(head, "Range"));
                 if (ack < 0) return error.ResumeMismatch;
                 if (ack < off or ack > off + len64) return error.ResumeMismatch;
+                if (ack <= ack_mark) {
+                    // Repeated 308 with no advance: count it as a failed attempt
+                    // on the shared backoff classifier and fail closed when the
+                    // MAX_ATTEMPTS ladder is exhausted.
+                    if (!sleepBackoff(state)) return error.HttpFailed;
+                    continue;
+                }
+                ack_mark = ack;
                 const rel64 = ack - off;
                 if (rel64 < @intCast(i64, sent_rel)) return error.ResumeMismatch;
                 sent_rel = @intCast(usize, rel64);

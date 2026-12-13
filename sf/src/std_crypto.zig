@@ -1960,7 +1960,9 @@ pub fn blake2sFinal(s: *Blake2s, out: []u8) void {
     }
 }
 
-pub fn hmacBlake2s(key: []const u8, msg: []const u8, out: []u8) void {
+// Keyed BLAKE2s one-shot MAC (RFC 7693 keyed mode). This is NOT HMAC-over-
+// BLAKE2s; the key is mixed through the BLAKE2s parameter block, not ipad/opad.
+pub fn blake2sKeyed(key: []const u8, msg: []const u8, out: []u8) void {
     if (out.len == 0 or out.len > 32) return;
     var s = blake2sInit(key, @intCast(u32, out.len));
     blake2sUpdate(&s, msg);

@@ -5,7 +5,7 @@
 | **Modules** | `std_wireguard` |
 | **Layers** | `L5` — sans-I/O WireGuard initiator: NoiseIK handshake, transport data path, timers, replay window, cookie consumption |
 | **Import (by path)** | `const std_wireguard = @import("std_wireguard.zig");` |
-| **Consumes** | `std_cipher` (ChaCha20-Poly1305), `std_crypto` (BLAKE2s, HMAC-BLAKE2s), `std_ecc` (X25519), `std_rand` (xoshiro256\*\* ephemeral keys and sender indices) |
+| **Consumes** | `std_cipher` (ChaCha20-Poly1305), `std_crypto` (BLAKE2s; HMAC-BLAKE2s is implemented locally for Noise), `std_ecc` (X25519), `std_rand` (xoshiro256\*\* ephemeral keys and sender indices) |
 
 `std_wireguard` is not re-exported through `std`; import it by path.
 
@@ -101,7 +101,6 @@ is `error.Corrupt`.
 ```zig
 const std = @import("std");
 const std_wireguard = @import("std_wireguard.zig");
-const std_rand = @import("std_rand.zig");
 
 var peers: [4]std_wireguard.WgPeer = undefined;
 var dev: std_wireguard.WgDevice = undefined;
@@ -110,9 +109,8 @@ var peer: std_wireguard.WgPeer = undefined;
 
 // Fill iface_priv from configuration. The remote static key is the far side's
 // public key; preshared_key is all-zero when no PSK is configured.
-std_wireguard.wgInit(&dev, &iface_priv);
+std_wireguard.wgInit(&dev, &iface_priv, 0x0123456789ABCDEF); // explicit seed
 dev.peers = peers[0..];
-dev.rng = std_rand.xoshiroInit(0x0123456789ABCDEF); // deterministic fixtures
 
 peer.remote_static_pub = remote_static_pub;
 peer.preshared_key = [_]u8{0} ** 32;
@@ -397,22 +395,25 @@ pub const WgDevice = struct {
 };
 ```
 
-**Gotchas** — `wgInit` sets `peer_count = 0` and resets `rng` to
-`xoshiroInit(0)`; assign `dev.peers` to caller storage and re-seed `dev.rng`
-after `wgInit` for deterministic ephemeral keys and sender indices. The
-device does not allocate.
+**Gotchas** — `wgInit` sets `peer_count = 0` and seeds `rng` from its explicit
+`seed` argument (`xoshiroInit(seed)`); there is no silent zero seed. Assign
+`dev.peers` to caller storage after `wgInit`. The same `seed` reproduces the
+same ephemeral keys and sender indices. The device does not allocate.
 
 ### `wgInit`
 
-**Purpose** — initialise a device from its interface private key.
+**Purpose** — initialise a device from its interface private key and RNG seed.
 
 **When to use** — once before adding peers.
 
-**Signature** — `pub fn wgInit(dev: *WgDevice, iface_priv: *const [WG_KEY_LEN]u8) void`
+**Signature** — `pub fn wgInit(dev: *WgDevice, iface_priv: *const [WG_KEY_LEN]u8, seed: u64) void`
 
 **Parameters**
 - `dev` — caller-owned device; `peers` may be unset until after this call.
 - `iface_priv` — 32-byte X25519 private key (clamped by the curve code).
+- `seed` — explicit xoshiro256\*\* seed for ephemeral keys and sender indices.
+  There is no implicit zero seed: the caller chooses it (a fresh random seed in
+  production, a fixed seed in deterministic tests).
 
 **Returns** — nothing.
 
@@ -420,8 +421,9 @@ device does not allocate.
 private key) leaves `iface_pub` all zero and later initiation fails with
 `error.InvalidPeer`.
 
-**Gotchas** — resets `peer_count` and the RNG. It derives the device
-`mac1----`/`cookie--` label keys from `iface_pub` but does not add peers.
+**Gotchas** — resets `peer_count` and seeds the RNG with exactly `seed`. It
+derives the device `mac1----`/`cookie--` label keys from `iface_pub` but does
+not add peers.
 
 ### `wgAddPeer`
 
@@ -633,12 +635,11 @@ bounds checks and assume no alignment.
 
 ## Determinism
 
-All inputs are explicit: `now_ms`, `wall_unix_ns`, the device RNG state, and
-the caller's buffers. `wgInit` seeds the RNG with zero, so assign
-`dev.rng = std_rand.xoshiroInit(seed)` after `wgInit` for repeatable ephemeral
-keys, sender indices, and captures. There are no global mutable values and no
-hidden allocations, and generation is independent of addresses or environment
-(R6).
+All inputs are explicit: `now_ms`, `wall_unix_ns`, the `wgInit` seed, and the
+caller's buffers. `wgInit(dev, iface_priv, seed)` seeds the RNG from the caller
+seed (no silent zero seed), so the same seed gives repeatable ephemeral keys,
+sender indices, and captures. There are no global mutable values and no hidden
+allocations, and generation is independent of addresses or environment (R6).
 
 ## Pins
 
@@ -649,3 +650,6 @@ hidden allocations, and generation is independent of addresses or environment
 - `repro/mi_matrix/stdlib_wireguard_cross_xmod` +
   `scripts/stdlib/vectors/std_wireguard/{handshake,transport,cookie}.{in,expected}`
   — Z98 == vendored C89 reference == committed expected.
+- `repro/mi_matrix/stdlib_wireguard_rng_xmod` — `wgInit` seed dependence:
+  the same seed reproduces byte-identical output, different seeds differ, and a
+  nonzero seed is never silently reset to zero.

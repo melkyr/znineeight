@@ -24,9 +24,10 @@ The module has two generations of API in one file:
 - **Streaming hashes and legacy primitives** — SHA-1, SHA-256, MD5, CRC-32,
   RC4, and the MSE/PE-sized `modpow` (96-byte / 768-bit modulus cap).
 - **M2 additions** — SHA-384, SHA-512, HMAC-SHA256 (one-shot and streaming),
-  HKDF (RFC 5869), BLAKE2s (unkeyed and keyed), HMAC-BLAKE2s (WireGuard MAC
-  form), and RSA **verify-only** PKCS#1 v1.5 / PSS (RFC 8017). RSA signing is
-  deliberately absent.
+  HKDF (RFC 5869), BLAKE2s (unkeyed and keyed), keyed BLAKE2s one-shot
+  (`blake2sKeyed`, the WireGuard MAC form — not HMAC), and RSA
+  **verify-only** PKCS#1 v1.5 / PSS (RFC 8017). RSA signing is deliberately
+  absent.
 
 The RSA path uses a new generic modexp over big-endian byte slices with a
 fixed 512-byte (4096-bit) operand cap. It is separate from the existing
@@ -295,7 +296,7 @@ prefix.
 **Purpose** — streaming BLAKE2s state (RFC 7693), unkeyed or keyed.
 
 **When to use** — BLAKE2s digests (up to 32 bytes) and the WireGuard
-`MAC(key, data)` form. For a one-shot MAC use `hmacBlake2s`.
+`MAC(key, data)` form. For a one-shot keyed MAC use `blake2sKeyed`.
 
 **Signature** — `pub const Blake2s = struct { h: [8]u32, t: u64, buf: [64]u8, buf_len: usize, out_len: u32, key_len: u32 };`
 
@@ -326,7 +327,7 @@ prefix.
 - `key` — the key; `""` selects unkeyed BLAKE2s.
 - `out_len` — digest length parameter in bytes, 1–32. It is mixed into the
   initial state (BLAKE2s parameter block), so it selects the digest variant.
-  There is no init-time range check; the `hmacBlake2s` wrapper rejects `0` and
+  There is no init-time range check; the `blake2sKeyed` wrapper rejects `0` and
   `>32`.
 
 **Returns** — a `Blake2s` ready for `blake2sUpdate`.
@@ -338,7 +339,7 @@ prefix.
 var s = std_crypto.blake2sInit("", 32);
 ```
 
-**Gotchas** — a keyed BLAKE2s is **not** HMAC; use `hmacBlake2s` for the
+**Gotchas** — a keyed BLAKE2s is **not** HMAC; use `blake2sKeyed` for the
 WireGuard MAC construction.
 
 #### `blake2sUpdate`
@@ -377,13 +378,13 @@ WireGuard MAC construction.
 `out.len` (normally equal to `out_len`) so the emitted bytes match the
 requested BLAKE2s variant.
 
-#### `hmacBlake2s`
+#### `blake2sKeyed`
 
 **Purpose** — keyed BLAKE2s MAC used by WireGuard (`MAC(key, data)`).
 
 **When to use** — WireGuard handshake/transport MACs.
 
-**Signature** — `pub fn hmacBlake2s(key: []const u8, msg: []const u8, out: []u8) void`
+**Signature** — `pub fn blake2sKeyed(key: []const u8, msg: []const u8, out: []u8) void`
 
 **Parameters**
 - `key` — the MAC key.
@@ -397,10 +398,13 @@ requested BLAKE2s variant.
 **Example**
 ```zig
 var mac: [16]u8 = undefined;
-std_crypto.hmacBlake2s(key[0..], msg[0..], mac[0..]);
+std_crypto.blake2sKeyed(key[0..], msg[0..], mac[0..]);
 ```
 
-**Gotchas** — despite the name it is keyed BLAKE2s, not HMAC-over-BLAKE2s.
+**Gotchas** — the name is accurate: this is keyed BLAKE2s (the key enters the
+BLAKE2s parameter block), not HMAC-over-BLAKE2s. `std_wireguard` keeps its own
+private HMAC-BLAKE2s helper for the Noise construction; the two are different
+MACs and must not be interchanged.
 
 ### `HashAlg`
 
@@ -490,6 +494,22 @@ std_crypto.rsaVerifyPss(n[0..], 65537, .sha256, digest[0..], 32, sig[0..]) catch
 **Gotchas** — `salt_len` is part of the contract; a verifier configured for
 the wrong salt length rejects a valid signature. PSS uses `emBits = modBits-1`.
 
+## AES-GCM timing policy (`std_cipher`)
+
+`std_cipher` implements AES-128/AES-256 with the classic table-based S-box /
+T-table design: block encryption indexes 4 KiB of fixed T-tables and GHASH uses
+16-entry 4-bit tables. Those lookups are data-dependent, so AES block encryption
+is **not** constant-time against a local cache-timing or co-resident attacker.
+
+Threat model: table AES is acceptable for the current Z98 target, where keys and
+plaintext are not co-resident with an untrusted cache/timing observer. WireGuard
+does not use AES (it uses ChaCha20-Poly1305); AES is exposed for at-rest and
+interoperability use where the table-AES timing channel is out of scope.
+
+Bitslicing (a constant-time/bitsliced AES core) is **deferred**: it is not part
+of this hardening band and would be a separate, benchmarked change. Do not claim
+side-channel resistance for table AES.
+
 ## KAT provenance
 
 All vectors are committed under `repro/mi_matrix/`; the gate runs the fixture
@@ -501,7 +521,7 @@ three times and byte-compares stdout and rc.
 | HMAC-SHA256 | RFC 4231 cases 1–7, one-shot and streaming | `stdlib_crypto_prf_xmod` |
 | HKDF | RFC 5869 A.1–A.3 (SHA-256) plus a SHA-256 vector using A.7's inputs (A.7 itself is the SHA-1 case) | `stdlib_crypto_prf_xmod` |
 | BLAKE2s | RFC 7693 appendix KATs plus keyed vectors (independent `hashlib.blake2s` oracle) | `stdlib_crypto_prf_xmod` |
-| HMAC-BLAKE2s | keyed BLAKE2s WireGuard MAC form | `stdlib_crypto_prf_xmod` |
+| Keyed BLAKE2s | keyed BLAKE2s WireGuard MAC form (`blake2sKeyed`, not HMAC) | `stdlib_crypto_prf_xmod` |
 | RSA PKCS#1 v1.5 | 2048-bit key generated with OpenSSL; SHA-256 and SHA-384 good signatures; corrupted-signature negatives assert `error.BadSignature` | `stdlib_rsa_verify_xmod` |
 | RSA PSS | OpenSSL signatures, SHA-256 with salt 32 and 0; corrupted-signature negatives assert `error.BadSignature` | `stdlib_rsa_verify_xmod` |
 | RSA PSS / PKCS#1 under `-fsafe` | the same fixture emitted with the compiler default (no `-ffast`), 3 runs; the PSS top-mask path runs in all modes, and `-fsafe` is what traps on its masked-shift overflow | `scripts/stdlib/run_crypto_safe.sh` |

@@ -8,7 +8,7 @@
 //     vector using A.7's inputs; RFC A.7 itself is the SHA-1 case)
 //   - blake2sInit/Update/Final unkeyed + keyed (RFC 7693 KATs and keyed
 //     vectors)
-//   - hmacBlake2s keyed BLAKE2s (WireGuard MAC form)
+//   - blake2sKeyed keyed BLAKE2s (WireGuard MAC form; not HMAC)
 //
 // Vectors: RFC 4231, RFC 5869 (SHA-256 A.1-A.3 + A.7-inputs SHA-256),
 // RFC 7693 appendix; keyed BLAKE2s expectations
@@ -339,11 +339,11 @@ pub fn main() void {
     ckBytes(bd16[0..], blake_key16_200[0..], "blake2s keyed 200 16");
 
     var hm: [32]u8 = undefined;
-    crypto.hmacBlake2s(blake_key[0..], "abc", hm[0..]);
-    ckBytes(hm[0..], blake_key_abc[0..], "hmacBlake2s keyed abc 32");
+    crypto.blake2sKeyed(blake_key[0..], "abc", hm[0..]);
+    ckBytes(hm[0..], blake_key_abc[0..], "blake2sKeyed keyed abc 32");
     var hm16: [16]u8 = undefined;
-    crypto.hmacBlake2s(blake_key[0..], "abc", hm16[0..]);
-    ckBytes(hm16[0..], blake_key16_abc[0..], "hmacBlake2s keyed abc 16");
+    crypto.blake2sKeyed(blake_key[0..], "abc", hm16[0..]);
+    ckBytes(hm16[0..], blake_key16_abc[0..], "blake2sKeyed keyed abc 16");
 
     if (g_fail == 0) {
         std.io.write("crypto prf ok\n");

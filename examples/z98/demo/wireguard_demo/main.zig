@@ -31,7 +31,6 @@
 const std = @import("std");
 const wg = @import("std_wireguard.zig");
 const tcp = @import("std_tcpip.zig");
-const rand = @import("std_rand.zig");
 
 const ARENA_SIZE: usize = 512 * 1024;
 const CFG_SIZE: usize = 8192;
@@ -1004,14 +1003,13 @@ fn setupDriver(d: *Driver, wall_sec: i64) DemoError!void {
 
     d.wall_ns = @intCast(u64, wall_sec) * 1000000000;
     d.dev.peers = g_peers[0..];
-    wg.wgInit(&d.dev, &g_cfg.private_key);
     var seed: u64 = 0;
     if (g_cfg.has_seed) {
         seed = g_cfg.seed;
     } else {
         seed = std.time.highRes() ^ d.wall_ns ^ @intCast(u64, g_cfg.local_ip) ^ @intCast(u64, g_cfg.endpoint_port);
     }
-    d.dev.rng = rand.xoshiroInit(seed);
+    wg.wgInit(&d.dev, &g_cfg.private_key, seed);
 
     var pp: *wg.WgPeer = &g_peers[0];
     zeroPeer(pp);

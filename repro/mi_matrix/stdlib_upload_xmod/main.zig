@@ -7,6 +7,8 @@
 //     `Content-Range: bytes <start>-<end>/<total>`
 //   - a `308 Resume Incomplete` + `Range: bytes=0-<k>` partial ack that
 //     resumes the buffered chunk at k (no re-read of the source)
+//   - a repeated `308` with the same `Range` counts as a failed attempt and
+//     fails closed (HttpFailed) once the MAX_ATTEMPTS ladder is exhausted
 //   - a restart resume from a persisted lo/hi state offset (source skipped)
 //   - a retryable 5xx retried under the deterministic 1s/2s/.../60s backoff
 //   - a non-retryable source read and a non-retryable HTTP 401 abort
@@ -59,7 +61,7 @@ fn contains(hay: []const u8, needle: []const u8) bool {
 
 // --- mock transport ---------------------------------------------------------
 
-const MAX_SCRIPTS: usize = 8;
+const MAX_SCRIPTS: usize = 16;
 const MAX_REQ_BYTES: usize = 300000;
 const MAX_HEAD_BYTES: usize = 512;
 
@@ -254,6 +256,10 @@ var g_data: [600000]u8 = undefined;
 var g_loc: [2048]u8 = undefined;
 var g_resp: [4096]u8 = undefined;
 var g_arena_storage: [8388608]u8 = undefined;
+// A no-progress 308 retry re-runs the full request build, which allocates from
+// the caller arena each time. This larger arena lets the pre-fix unbounded loop
+// reach the trailing success response instead of failing on arena exhaustion.
+var g_arena_big: [16777216]u8 = undefined;
 
 fn fillData() void {
     var i: usize = 0;
@@ -383,6 +389,42 @@ fn runResume308() void {
     ck(contains(h2, "Content-Length: 37856\r\n"), "tail length");
     ck(st.offset_lo == 300000 and st.offset_hi == 0, "308 state offset");
     ck(g_sleep_n == 0, "308 no sleep");
+}
+
+// A server that keeps returning 308 with the same Range makes no progress. The
+// pre-fix code re-sent the identical request forever because a repeated ack was
+// never counted as a failed attempt. The bounded contract: each no-progress 308
+// consumes one rung of the existing MAX_ATTEMPTS/backoff ladder, then the chunk
+// fails closed with HttpFailed.
+fn runNoProgress308() void {
+    mockReset();
+    g_sleep_n = 0;
+    // Request 0 confirms one byte (progress 0 -> 1). Requests 1..8 repeat that
+    // same ack (no progress). A trailing 200 lets an unbounded retry finish,
+    // proving the pre-fix code succeeds instead of failing closed.
+    const STUCK308: []const u8 = "HTTP/1.1 308 Resume Incomplete\r\nRange: bytes=0-0\r\nContent-Length: 0\r\n\r\n";
+    mockAdd(STUCK308, g_data[0..262144]);
+    var k: usize = 0;
+    while (k < 8) : (k += 1) mockAdd(STUCK308, g_data[1..262144]);
+    mockAdd(OK_RESP, g_data[1..262144]);
+
+    var ar = std.arena.init(g_arena_big[0..]);
+    var t = makeTransport();
+    var s = Src{ .bytes = g_data[0..262144], .pos = 0, .step = 65536, .fail_at = NEVER, .fail_kind = 0, .reads = 0 };
+    var src = makeSource(&s, 262144, 0);
+    var st = up.UploadState{ .version = 1, .offset_lo = 0, .offset_hi = 0, .attempts = 0, .next_delay_ms = 0 };
+    var hs: [1]http.Header = undefined;
+    var out = up.UploadResult{ .location = undefined, .location_len = 0 };
+
+    var saw = false;
+    up.uploadStream(&t, "PUT", "http://example.com/resume", hs[0..0], "application/octet-stream", &src, &st, 262144, &ar, &out) catch |e| {
+        ck(e == error.HttpFailed, "no-progress 308 fails closed");
+        saw = true;
+    };
+    ck(saw, "no-progress 308 seen");
+    ck(g_req_count == 9, "no-progress 308 bounded requests");
+    ck(g_sleep_n == 7, "no-progress 308 uses the MAX_ATTEMPTS ladder");
+    ck(st.attempts == 7, "no-progress 308 attempts exhausted");
 }
 
 fn runRestartResume() void {
@@ -801,6 +843,7 @@ pub fn main() void {
     runSinglePut();
     runChunks();
     runResume308();
+    runNoProgress308();
     runRestartResume();
     runRetryBackoff();
     runNonRetryableSource();

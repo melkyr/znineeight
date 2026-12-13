@@ -137,8 +137,7 @@ fn basePeer() void {
 
 fn setupDev(dev: *wg.WgDevice, priv_i: *const [32]u8, seed: u64) void {
     dev.peers = g_peers[0..];
-    wg.wgInit(dev, priv_i);
-    dev.rng = rand.xoshiroInit(seed);
+    wg.wgInit(dev, priv_i, seed);
     wg.wgAddPeer(dev, &g_peer) catch @panic("crosscheck add peer");
 }
 

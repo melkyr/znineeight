@@ -426,6 +426,7 @@ repro/mi_matrix/stdlib_ui_xmod
 repro/mi_matrix/stdlib_wg_handshake_xmod
 repro/mi_matrix/stdlib_wg_transport_xmod
 repro/mi_matrix/stdlib_wireguard_cross_xmod
+repro/mi_matrix/stdlib_wireguard_rng_xmod
 repro/mi_matrix/stdlib_x25519_xmod
 repro/mi_matrix/stdlib_x509_parse_xmod
 repro/mi_matrix/stdlib_x509_pq_xmod

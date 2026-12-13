@@ -361,7 +361,7 @@ pub fn wgTai64n(wall_unix_ns: u64, out: *[WG_TAI64N_LEN]u8) void {
     }
 }
 
-pub fn wgInit(dev: *WgDevice, iface_priv: *const [WG_KEY_LEN]u8) void {
+pub fn wgInit(dev: *WgDevice, iface_priv: *const [WG_KEY_LEN]u8, seed: u64) void {
     copyBytes(dev.iface_priv[0..], iface_priv[0..]);
     zeroBytes(dev.iface_pub[0..]);
     ecc.x25519Base(iface_priv, &dev.iface_pub) catch {
@@ -369,7 +369,7 @@ pub fn wgInit(dev: *WgDevice, iface_priv: *const [WG_KEY_LEN]u8) void {
     };
     deriveLabelKeys(dev, &dev.iface_pub, &dev.label_mac1_key, &dev.label_cookie_key);
     dev.peer_count = 0;
-    dev.rng = rand.xoshiroInit(0);
+    dev.rng = rand.xoshiroInit(seed);
 }
 
 pub fn wgAddPeer(dev: *WgDevice, peer: *const WgPeer) WgError!void {
@@ -414,8 +414,8 @@ pub fn wgAddPeer(dev: *WgDevice, peer: *const WgPeer) WgError!void {
 }
 
 // Build a WireGuard handshake initiation (type 1, 148 bytes) into `out`.
-// The ephemeral private key and sender index are drawn from `dev.rng`; seed it
-// explicitly (`dev.rng = rand.xoshiroInit(seed)`) for deterministic output.
+// The ephemeral private key and sender index are drawn from `dev.rng`; the
+// caller passes an explicit seed to `wgInit` for deterministic output.
 pub fn wgCreateInitiation(dev: *WgDevice, peer: *WgPeer, wall_unix_ns: u64, out: []u8) WgError!usize {
     if (out.len < WG_INITIATION_LEN) return error.OutputTooSmall;
     if (isZero32(dev.iface_pub[0..])) return error.InvalidPeer;

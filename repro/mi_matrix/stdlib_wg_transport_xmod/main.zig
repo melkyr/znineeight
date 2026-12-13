@@ -139,8 +139,7 @@ fn resetPeer() void {
 
 fn setup(dev: *wg.WgDevice, priv_i: *const [32]u8) void {
     dev.peers = g_peers[0..];
-    wg.wgInit(dev, priv_i);
-    dev.rng = rand.xoshiroInit(SEED_I);
+    wg.wgInit(dev, priv_i, SEED_I);
     wg.wgAddPeer(dev, &g_peer) catch @panic("add peer");
 }
 

@@ -19,7 +19,6 @@
 // (RUNRC=0). Any mismatch or wrong error calls @panic.
 const std = @import("std");
 const wg = @import("std_wireguard.zig");
-const rand = @import("std_rand.zig");
 
 const INIT_HEX = "01000000cf5492ac5ac39f7a9b74c617f2c191c2a9504e5dc0a0bb51edc1ab756de2a6883fdfa65f7c5c9820bad0f86cba59b3911b5251e0e5522aca30e7633ee3b54990f58d8082555f1fffa1c98a828bb2da07059593e3274039d419c4fdd4364ee749bb2bc2e3f21c67eb0e1420f9de88c10f3466ac286f3266335dacfe24859fd4c100000000000000000000000000000000";
 const RESP_HEX = "02000000d4c3b2a1cf5492aca2627451101c3cf13a244ee3403409481612fc8d37b2e6b222e8c1769e7cb478bb058395ece9b7d32e6193f14352ecc584de82e50375993a68284568f45c25a000000000000000000000000000000000";
@@ -109,8 +108,7 @@ fn resetPeer() void {
 
 fn setup(dev: *wg.WgDevice, priv_i: *const [32]u8) void {
     dev.peers = g_peers[0..];
-    wg.wgInit(dev, priv_i);
-    dev.rng = rand.xoshiroInit(SEED_I);
+    wg.wgInit(dev, priv_i, SEED_I);
     wg.wgAddPeer(dev, &g_peer) catch @panic("add peer");
 }
 
