@@ -1694,3 +1694,193 @@ Expected: tier_common `9 passed, 0 failed`; every listed tier 0 failures with it
 git add examples/z98/common/app_boot.zig examples/z98/common/tests/app_boot_test.zig examples/z98/common/tests/tier_common.sh examples/z98/z98arch/main.zig examples/z98/z98sky/main.zig examples/z98/z98up/main.zig examples/z98/z98res/main.zig examples/z98/z98irc/main.zig examples/z98/z98shot/main.zig examples/z98/z98clip/main.zig examples/z98/z98clip/clip.zig examples/z98/z98drop/main.zig examples/z98/z98drop/drop.zig examples/z98/z98wall/cache.zig examples/z98/z98time/main.zig
 git commit -m "refactor(common): share app boot and crash helpers"
 ```
+
+### Task 29A: image load + selection common core (view/wall)
+
+Operator-approved split (2026-12-13): Task 29 is three slices. 29A shares only the identical view/wall decode matrix and pure selection arithmetic; `chooseJpeg`/`choosePng` policy, caps, logs, failure text, sky/print, and all constants stay local.
+
+**Files:**
+- Create: `examples/z98/common/image_load.zig`
+- Create: `examples/z98/common/image_select.zig`
+- Create: `examples/z98/common/tests/image_common_test.zig`
+- Modify: `examples/z98/common/tests/tier_common.sh` (wire image_common_test)
+- Modify: `examples/z98/z98view/main.zig` (decode dispatch, dims, scaledDims/compose/jpegMaxPixelsOk)
+- Modify: `examples/z98/z98wall/main.zig`, `z98wall/wall.zig` (same)
+
+**Interfaces:**
+- Consumes: `std_image.sniff/SniffFormat/Image/Dim`, `std_png{pngDimensions,decode,decodeScaled}`, `std_jpeg{jpegDimensions,decode,decodeScaled,JpegScale}`, `std_gif.decode`, `std_bmp.read`, `std_tga.decode`, `std_pnm.decode`.
+- Produces:
+  - `image_load.zig`: `pub const DecodeStatus = enum { ok, too_large, oom, unsupported, corrupt };` `pub fn decodeAll(src: []const u8, arena: *arena.Arena, scratch: *arena.Arena, max_px: i32, out: *std_image.Image) DecodeStatus` (six-format switch; maps `TooLarge/OutOfMemory/Unsupported/else`); `pub fn dims(src: []const u8, out: *std_image.Dim) DecodeStatus` (PNG/JPEG dimensions; others unsupported/corrupt).
+  - `image_select.zig`: `pub fn scaledDims(src_w: i32, src_h: i32, denom: i32) std_image.Dim` (ceil division); `pub fn composeScratchBytes(src_w: i32, src_h: i32, dw: i32, dh: i32, fit_mode: bool) i64` (the exact view FIT/wall FILL branches); `pub fn jpegMaxPixelsOk(src_w: i32, src_h: i32, denom: i32, max_px: i32) bool`.
+- Pinned math: `scaledDims = ((src+denom-1)/denom)` per axis. `composeScratchBytes`: `lhs=src_w*dh`, `rhs=src_h*dw`; FIT: if lhs>rhs `{nw=dw, nh=src_h*dw/src_w}` else `{nh=dh, nw=src_w*dh/src_h}`, clamp min 1; FILL: if lhs>rhs `{nh=dh, nw=src_w*dh/src_h}` else `{nw=dw, nh=src_h*dw/src_w}`, clamp to at least dw/dh; if `nw==src_w and nh==src_h` return 0 else `nw*src_h*4`. `jpegMaxPixelsOk` compares `scaledDims` product to `max_px`.
+
+- [ ] **Step 1: Write the failing image test**
+
+`examples/z98/common/tests/image_common_test.zig`:
+
+```zig
+// image_common_test.zig — native gate for shared image load/select helpers.
+const std = @import("std");
+const load = @import("../image_load.zig");
+const sel = @import("../image_select.zig");
+var g_fail: u32 = 0;
+fn ck(what: []const u8, cond: bool) void {
+    std.io.write(what);
+    if (cond) { std.io.write(" 1\n"); } else { std.io.write(" 0\n"); g_fail += 1; }
+}
+fn run() void {
+    ck("scale_even", sel.scaledDims(100, 50, 2).w == 50 and sel.scaledDims(100, 50, 2).h == 25);
+    ck("scale_ceil", sel.scaledDims(101, 51, 2).w == 51 and sel.scaledDims(101, 51, 2).h == 26);
+    ck("jpeg_ok", sel.jpegMaxPixelsOk(4000, 3000, 2, 2000000));
+    ck("jpeg_over", !sel.jpegMaxPixelsOk(4000, 3000, 1, 2000000));
+    ck("compose_fill", sel.composeScratchBytes(4000, 3000, 800, 600, false) == 9600000);
+    ck("compose_fit", sel.composeScratchBytes(4000, 3000, 800, 600, true) == 9600000);
+    ck("compose_fill2", sel.composeScratchBytes(4000, 2000, 800, 800, false) == 12800000);
+    ck("compose_fit2", sel.composeScratchBytes(4000, 2000, 800, 800, true) == 6400000);
+    ck("compose_copy", sel.composeScratchBytes(10, 10, 10, 10, false) == 0);
+
+    const p5 = [_]u8{ 'P','5','\n','1',' ','1','\n','2','5','5','\n', 0 };
+    var a_buf: [65536]u8 = undefined;
+    var s_buf: [65536]u8 = undefined;
+    var a = std.arena.init(a_buf[0..]);
+    var s = std.arena.init(s_buf[0..]);
+    var img: std.image.Image = undefined;
+    ck("decode_pnm", load.decodeAll(p5[0..], &a, &s, 1000000, &img) == load.DecodeStatus.ok and img.w == 1 and img.h == 1);
+    const bad = [_]u8{ 'N','O','P','E' };
+    ck("decode_unknown", load.decodeAll(bad[0..], &a, &s, 1000000, &img) == load.DecodeStatus.corrupt);
+    if (g_fail != 0) { std.io.write("image_common_test FAIL\n"); std.os.exit(1); }
+    std.io.write("image_common_test ok\n");
+}
+pub fn main() void { run(); }
+```
+
+- [ ] **Step 2: Run it to verify it fails**
+
+```bash
+ZIG=/tmp/p5post_v178/zig1_5_clean
+OUT=/tmp/t29a_test && rm -rf "$OUT" && mkdir -p "$OUT"
+"$ZIG" -fsafe -o "$OUT" examples/z98/common/tests/image_common_test.zig
+```
+Expected: compile failure (modules missing).
+
+- [ ] **Step 3: Implement both modules**
+
+Implement the exact Interfaces block. `decodeAll` reproduces the view/wall six-format call matrix and status mapping; `dims` wraps PNG/JPEG dimension calls. `image_select` reproduces the pinned arithmetic exactly and allocates nothing.
+
+- [ ] **Step 4: Run the test to verify it passes**
+
+```bash
+ZIG=/tmp/p5post_v178/zig1_5_clean
+OUT=/tmp/t29a_test && rm -rf "$OUT" && mkdir -p "$OUT"
+"$ZIG" -fsafe -o "$OUT" examples/z98/common/tests/image_common_test.zig
+sh "$OUT/build_target.sh" linux "$OUT/image_common_test"
+"$OUT/image_common_test"
+```
+Expected: `image_common_test ok`.
+
+- [ ] **Step 5: Migrate z98view**
+
+Replace the local `decode` six-format body with `load.decodeAll` + the existing `failImage` mapping; remove its unused `fmt` parameter at call sites. Replace `std_jpeg.jpegDimensions`/`std_png.pngDimensions` calls with `load.dims` + the existing `failDim` mapping. Delete local `scaledDims`/`composeScratchBytes`/`jpegMaxPixelsOk` and call `sel.*`. Keep `targetDims`, `chooseJpeg`, `choosePng`, `jpegCandidateValid`, all caps/constants, messages, logs, and `fitCrop` calls unchanged.
+
+- [ ] **Step 6: Migrate z98wall**
+
+`main.decode` calls `load.decodeAll` and maps `DecodeStatus` to the existing `DEC_*`/`classify` results. `decodeForScreen` dims use `load.dims`. In `wall.zig`, delete `scaledDims`/`composeScratchBytes`/`jpegMaxPixelsOk` bodies and call `sel.*`; keep `chooseJpegScale`/`choosePngScale`/`jpegCandidateValid` and the FILL-only compose-gate policy in `wall.zig` so `compose_test.zig` keeps calling them by name. Keep all wall constants in `main.zig` (tier_ingest greps the exact literals) and keep the `tls_http` token.
+
+- [ ] **Step 7: Wire and verify**
+
+Add `image_common_test` to `tier_common.sh`; expected summary 10/0.
+
+```bash
+ZIG=/tmp/p5post_v178/zig1_5_clean
+ZIG="$ZIG" sh examples/z98/common/tests/tier_common.sh     # 10/0
+ZIG="$ZIG" sh examples/z98/z98view/tests/tier_view.sh
+ZIG="$ZIG" sh examples/z98/z98wall/tests/tier_wall.sh
+ZIG="$ZIG" sh examples/z98/z98res/tests/tier_ingest.sh
+```
+Expected: 0 failures; view/wall log/geometry/budget/compose checks unchanged; tier_ingest source greps unchanged. Run sequentially.
+
+- [ ] **Step 8: Commit**
+
+```bash
+git add examples/z98/common/image_load.zig examples/z98/common/image_select.zig examples/z98/common/tests/image_common_test.zig examples/z98/common/tests/tier_common.sh examples/z98/z98view/main.zig examples/z98/z98wall/main.zig examples/z98/z98wall/wall.zig
+git commit -m "refactor(common): share image load and selection"
+```
+
+### Task 29B: fixed-buffer file read helper
+
+**Files:**
+- Create: `examples/z98/common/file_read.zig`
+- Create: `examples/z98/common/tests/file_read_test.zig`
+- Modify: `examples/z98/common/tests/tier_common.sh` (wire file_read_test)
+- Modify: `examples/z98/z98print/main.zig` (`readWhole`, `readSourceExact`)
+- Modify: `examples/z98/z98print/ipp_client.zig` (`readWhole`)
+
+**Interfaces:**
+- Produces: `pub fn readWhole(path: []const u8, dst: []u8) usize` — open/read loop, truncate at `dst.len`, close, 0 on open failure. `pub fn readExact(path: []const u8, dst: []u8, len: *usize) u8` — 0 exact, 1 open/read failure, 2 file exceeds `dst` by one extra byte; writes the bytes read into `len` (exact body from print main).
+
+- [ ] **Step 1: Write the failing test**
+
+`common/tests/file_read_test.zig`: use `std_file.writeAll` to create `/tmp/file_read_a.txt` = "abcde", then assert `readWhole` with a 4-byte dst returns 4/"abcd"; `readExact` exact (3-byte file, 8-byte dst) returns 0 with len 3; oversized (5-byte file, 4-byte dst) returns 2 with len 4; missing returns 1. Print `file_read_test ok`/FAIL.
+
+- [ ] **Step 2: Run it to verify it fails** (module missing).
+
+- [ ] **Step 3: Implement `file_read.zig`** with the exact interfaces/bodies.
+
+- [ ] **Step 4: Run it to verify it passes.**
+
+- [ ] **Step 5: Migrate z98print**
+
+`main.readWhole`/`readSourceExact` become calls to `file_read.*` (keep all call-site status handling); delete the local bodies. In `ipp_client.zig`, `readWhole` becomes a call; delete the duplicate. Keep `DOC_MAX`, reject text, and all print policy unchanged.
+
+- [ ] **Step 6: Wire and verify**
+
+Add `file_read_test` to `tier_common.sh`; expected summary 11/0. Run:
+```bash
+ZIG=/tmp/p5post_v178/zig1_5_clean
+ZIG="$ZIG" sh examples/z98/common/tests/tier_common.sh     # 11/0
+ZIG="$ZIG" sh examples/z98/z98print/tests/tier_print.sh
+```
+Expected 0 failures; print dispatch/`doc_bytes`/truncated-PNG/trailing-bytes checks unchanged.
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add examples/z98/common/file_read.zig examples/z98/common/tests/file_read_test.zig examples/z98/common/tests/tier_common.sh examples/z98/z98print/main.zig examples/z98/z98print/ipp_client.zig
+git commit -m "refactor(common): share fixed-buffer file reader"
+```
+
+### Task 29C: TransportFactory canonical aliases
+
+Operator-approved split (2026-12-13). Share the canonical `std_http.TransportFactory`; map non-OOM open errors to `ConnectFailed` exactly as the app adapters do. z98print's private plain/TLS transport, gem/irc raw TLS, and z9git's own factory stay local.
+
+**Files:**
+- Modify: `examples/z98/common/tls_http.zig` (alias canonical; `openReal` returns `http.HttpError`)
+- Modify: `examples/z98/common/mock_http.zig` (canonical factory; adapter error map)
+- Modify: `examples/z98/z98arch/main.zig`, `z98sky/main.zig`, `z98up/main.zig`, `z98wall/main.zig` (delete `openRealAdapter`/`openTlsAdapter`; use `rf.factory`)
+- Modify: `examples/z98/z98wall/fetch.zig` (`OpenError = http.HttpError`; update catches)
+- Test: `examples/z98/common/tests/tls_http_test.zig`, arch/sky/up/fetch/ingest tests/tiers
+
+**Interfaces:**
+- `pub const TransportFactory = http.TransportFactory;` in both common modules; `openReal(state,url) http.HttpError!http.HttpTransport` and `mock_http.openAdapter(...) http.HttpError!http.HttpTransport`, each mapping `OutOfMemory -> OutOfMemory`, every other error -> `ConnectFailed`.
+- No change to `TransportFactory` field layout, `HttpTransport` callbacks, or transmission bytes.
+
+- [ ] **Step 1: Add/extend the type check** in `tls_http_test.zig`: assert `@sizeOf(mock_http.TransportFactory) == @sizeOf(http.TransportFactory)` and that `mock_http.factory(...).open_fn` returns the canonical type (compile-time assignment).
+- [ ] **Step 2: Verify RED** (the canonical assignment fails before the alias).
+- [ ] **Step 3: Implement the aliases/error maps; delete the four app adapters** and construct `rf.factory` directly. In `fetch.zig`, set `OpenError = http.HttpError` and replace `error.Transport` catches with `error.ConnectFailed`; keep `tls_http` text in `z98wall/main.zig` (tier_ingest greps it).
+- [ ] **Step 4: Verify GREEN**
+```bash
+ZIG=/tmp/p5post_v178/zig1_5_clean
+ZIG="$ZIG" sh examples/z98/common/tests/tier_common.sh          # 11/0
+ZIG="$ZIG" sh examples/z98/z98arch/tests/tier_arch.sh
+ZIG="$ZIG" sh examples/z98/z98sky/tests/tier_sky.sh
+ZIG="$ZIG" sh examples/z98/z98up/tests/tier_up.sh
+ZIG="$ZIG" sh examples/z98/z98wall/tests/tier_wall.sh
+ZIG="$ZIG" sh examples/z98/z98wall/tests/tier_wall_fetch.sh
+ZIG="$ZIG" sh examples/z98/z98res/tests/tier_ingest.sh
+```
+Expected: 0 failures; no adapter remains; behavior/bytes unchanged.
+- [ ] **Step 5: Commit**
+```bash
+git add examples/z98/common/tls_http.zig examples/z98/common/mock_http.zig examples/z98/common/tests/tls_http_test.zig examples/z98/z98arch/main.zig examples/z98/z98sky/main.zig examples/z98/z98up/main.zig examples/z98/z98wall/main.zig examples/z98/z98wall/fetch.zig
+git commit -m "refactor(common): alias canonical transport factory"
+```
