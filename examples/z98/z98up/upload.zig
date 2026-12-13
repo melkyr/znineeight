@@ -23,7 +23,6 @@ const file_mod = @import("std_file.zig");
 const crypto = @import("std_crypto.zig");
 const time = @import("std_time.zig");
 const json = @import("std_json.zig");
-const qr = @import("std_qr.zig");
 const qr_bmp = @import("../common/qr_bmp.zig");
 const up = @import("std_upload.zig");
 const http = @import("std_http.zig");
@@ -814,18 +813,6 @@ fn joinPath(dir: []const u8, name: []const u8, out: []u8) ?[]const u8 {
         at += 1;
     }
     return out[0..need];
-}
-
-fn writeQrBmp(path: []const u8, q: *const qr.QrCode) bool {
-    var ar = arena_mod.init(g_qr_arena_buf[0..]);
-    arena_mod.reset(&ar);
-    return qr_bmp.writeQr(&ar, path, q);
-}
-
-fn writeUrlBmp(url: []const u8, path: []const u8) bool {
-    var ar = arena_mod.init(g_qr_arena_buf[0..]);
-    arena_mod.reset(&ar);
-    return qr_bmp.writeUrl(&ar, path, url, 2048);
 }
 
 pub fn writeQr(url: []const u8, dir: []const u8, out: *QrOut) bool {

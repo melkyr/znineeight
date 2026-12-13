@@ -36,7 +36,7 @@ fn run() void {
     ck("qr_image", u32le(kb, 34) == stride * h and kb.len == 62 + stride * h);
     ck("qr_palette", kb[54] == 0 and kb[55] == 0 and kb[56] == 0 and kb[57] == 0 and kb[58] == 255 and kb[59] == 255 and kb[60] == 255 and kb[61] == 0);
     ck("qr_quiet", bit(kb, 62, 0, 0, stride) and bit(kb, 62, w - 1, h - 1, stride));
-    ck("qr_first_dark", !bit(kb, 62, 16, 16, stride)); // quiet zone 4 modules x scale 4
+    ck("qr_first_dark", !bit(kb, 62, 16, h - 1 - 16, stride)); // first QR module at top-down (16,16); bit() rows are bottom-up
     if (qr_bmp.writeQrSized(&a, "/tmp/qr_bmp_sized.bmp", &q)) |n| {
         ck("qr_sized", n == @intCast(i64, kb.len));
     } else {

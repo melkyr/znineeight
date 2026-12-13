@@ -179,23 +179,6 @@ fn qrPath(out: []u8) ?[]const u8 {
     return joinPath(g_base_buf[0..g_base_len], QR_NAME, out);
 }
 
-// 1-bit BMP: QR cells expanded at 4 px/module with the standard 4-module
-// quiet zone. The shared writer inverts renderCells (1 = dark) to the
-// std_bmp palette (index 0 black, index 1 white).
-fn writeQrBmp(url: []const u8, path: []const u8) bool {
-    var arena = arena_mod.init(g_qr_arena_buf[0..]);
-    arena_mod.reset(&arena);
-    return qr_bmp.writeQrEncoded(&arena, path, url);
-}
-
-// A URL beyond the v6 QR capacity cannot become a QR image, so the over-length
-// fallback is a 1-bit BMP of the URL text (8x16 ROM glyphs).
-fn writeUrlBmp(url: []const u8, path: []const u8) bool {
-    var arena = arena_mod.init(g_qr_arena_buf[0..]);
-    arena_mod.reset(&arena);
-    return qr_bmp.writeUrl(&arena, path, url, 512);
-}
-
 fn writeQrFallback(url: []const u8) void {
     var pb: [PATH_BUF]u8 = undefined;
     const path = qrPath(pb[0..]) orelse {

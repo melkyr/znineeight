@@ -28,7 +28,6 @@ const time = @import("std_time.zig");
 const json = @import("std_json.zig");
 const jsonw = @import("std_jsonw.zig");
 const parse_mod = @import("std_parse.zig");
-const qr = @import("std_qr.zig");
 const bmp = @import("std_bmp.zig");
 const img = @import("std_image.zig");
 const png_mod = @import("std_png.zig");
@@ -845,18 +844,6 @@ fn joinPath(dir: []const u8, name: []const u8, out: []u8) ?[]const u8 {
         at += 1;
     }
     return out[0..need];
-}
-
-fn writeQrBmp(path: []const u8, q: *const qr.QrCode) bool {
-    var ar = arena_mod.init(g_qr_arena_buf[0..]);
-    arena_mod.reset(&ar);
-    return qr_bmp.writeQr(&ar, path, q);
-}
-
-fn writeUrlBmp(url: []const u8, path: []const u8) bool {
-    var ar = arena_mod.init(g_qr_arena_buf[0..]);
-    arena_mod.reset(&ar);
-    return qr_bmp.writeUrl(&ar, path, url, 2048);
 }
 
 pub fn writeQr(url: []const u8, dir: []const u8, out: *PublishResult) bool {

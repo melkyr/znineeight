@@ -95,7 +95,6 @@ const MAX_FRAMES: usize = 32;
 const MAX_SERVERS: usize = 4;
 const SERVER_BUF: usize = 128;
 
-
 const EXIT_OK: i32 = 0;
 const EXIT_FAIL: i32 = 1;
 const EXIT_ARGS: i32 = 2;

@@ -109,7 +109,7 @@ pub fn writeUrl(arena: *arena_mod.Arena, path: []const u8, url: []const u8, row_
     const width: usize = 8 * url.len + 8;
     const height: usize = 16;
     const stride: usize = ((width + 31) / 32) * 4;
-    if (stride > row_cap) return false;
+    if (stride > row_cap or stride > MAX_URL_ROW) return false;
 
     var file = file_mod.open(arena, path, file_mod.Mode.Write) catch return false;
     var w: bmp.BmpWriter = undefined;
