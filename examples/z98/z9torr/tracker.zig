@@ -241,7 +241,8 @@ pub fn announce(arena: *std.arena.Arena, t: torrentlib.Torrent, peer_id: PeerId,
     }
     var url: []u8 = std.buf.slice(&b);
 
-    var resp: std_http.Response = std_http.get(arena, url, ANNOUNCE_TIMEOUT_MS) catch {
+    var factory: std_http.TransportFactory = std_http.plainFactory();
+    var resp: std_http.Response = std_http.get(arena, url, ANNOUNCE_TIMEOUT_MS, &factory) catch {
         return error.HttpFailed;
     };
     if (resp.status != 200) return error.BadResponse;

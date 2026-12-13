@@ -9,10 +9,10 @@
 ## Module overview
 
 `std_http` is a minimal HTTP/1.1 client. The pure helpers (`parseUrl`,
-`percentEncode`, `parseResponse`) do no I/O; the network entry points
-(`get`, `post`) open a plain-TCP socket through `std.net`, while the `*Over`
-entry points drive a caller-supplied `HttpTransport` so the same code runs over
-TLS (`std_tls`) or a mock in tests.
+`percentEncode`, `parseResponse`) do no I/O; the convenience entry points
+(`get`, `post`) and the `*Over` entry points drive a caller-supplied
+`HttpTransport` through a `TransportFactory`, so the same code runs over plain
+TCP (`plainFactory()`), TLS (`std_tls`), or a mock in tests.
 
 The transfer contract is deliberately simple. Every request uses HTTP/1.1 and
 sends `Connection: close`; there is no keep-alive, no `Host` virtual hosting
@@ -39,7 +39,9 @@ var backing: [16384]u8 = undefined;
 
 pub fn main() !void {
     var arena = std.arena.init(backing[0..]);
-    const resp = std_http.get(&arena, "http://example.com/", 5000) catch |e| {
+    var factory = std_http.plainFactory();
+    const resp = std_http.get(&arena, "http://example.com/", 5000, &factory) catch |e| {
+
         if (e == error.Timeout) std.io.write("timeout\n");
         return;
     };
@@ -479,68 +481,93 @@ returns without sending the body. `Expect: 100-continue` is emitted for this pat
 and for `httpRequestBodyOver`. Other interim `1xx` responses are skipped. The
 path stays HTTP/1.1 and TLS-free; HTTPS callers supply a TLS `HttpTransport`.
 
+### `plainFactory`
+
+**Purpose** — returns the built-in plain-TCP `TransportFactory` used by `get`
+and `post` for `http://` URLs.
+
+**When to use** — pass it to `get`/`post` when no TLS is involved. HTTPS callers
+build a `TransportFactory` over a `std_tls` transport instead.
+
+**Signature** — `pub fn plainFactory() TransportFactory`
+
+**Returns** — a `TransportFactory` with one `open_fn`.
+
+**Errors** — none at construction.
+
+**Gotchas** — the plain factory is deliberately `http`-only: asking it to open
+an `https` URL returns `error.BadUrl` instead of sending cleartext to a TLS
+port. `get`/`post` copy their `timeout_ms` into this factory before opening.
+
 ### `get`
 
+**Purpose** — performs an HTTP GET over a caller-supplied `TransportFactory`,
+following the shared redirect policy.
 
-**Purpose** — performs a plain-TCP HTTP GET with a timeout, following one
-redirect.
+**When to use** — a simple GET where you control the transport: `plainFactory()`
+for `http://`, a `std_tls` factory for `https://`, or a mock in tests.
 
-**When to use** — a simple `http://` GET without TLS. For HTTPS use
-`httpGetOver` with a `std_tls` transport.
-
-**Signature** — `pub fn get(arena: *std.arena.Arena, url: []const u8, timeout_ms: u32) HttpError!Response`
+**Signature** — `pub fn get(arena: *std.arena.Arena, url: []const u8, timeout_ms: u32, factory: *const TransportFactory) HttpError!Response`
 
 **Parameters**
 - `arena` — source for the request/response buffers and body.
-- `url` — `http://` URL.
-- `timeout_ms` — per-`select` timeout while connecting/reading.
+- `url` — `http://` or `https://` URL; the factory decides the channel.
+- `timeout_ms` — read/connect timeout for the built-in plain factory.
+- `factory` — caller-owned transport factory; every transport it opens is
+  closed before the call returns.
 
 **Returns** — the decoded response.
 
 **Errors** — `BadUrl`, `DnsFailed`, `ConnectFailed`, `Timeout`, `BadResponse`,
-`TooLarge`, `OutOfMemory`.
+`TooLarge`, `OutOfMemory`, `RedirectDenied`.
 
 **Example**
 ```zig
-const resp = try std_http.get(&arena, "http://example.com/", 5000);
+var factory = std_http.plainFactory();
+const resp = try std_http.get(&arena, "http://example.com/", 5000, &factory);
 ```
 
-**Gotchas** — only `http` is accepted by `parseUrl`; a 301/302/303/307 with a
-`Location` is followed **once** (same method). The receive buffer is capped at
-8 KiB headers + 1 MiB body + 4 bytes.
+**Gotchas** — 301/302/303/307/308 responses are followed by the same policy that
+guards body redirects: a missing `Location`, an HTTPS downgrade, a cross-host
+`Location`, or exceeding the hop budget is `error.RedirectDenied` (never a
+silent follow). A 303 becomes a GET. The buffered response keeps the 8 KiB
+header + 1 MiB body caps.
 
 ### `post`
 
-**Purpose** — performs a plain-TCP HTTP POST with a timeout, following one
-redirect.
+**Purpose** — performs an HTTP POST over a caller-supplied `TransportFactory`,
+following the shared redirect policy.
 
-**When to use** — a simple `http://` POST without TLS, with a response that fits
-the 1 MiB buffered cap. For HTTPS use `httpPostOver`; for large responses use
-`httpPostStreamOver`.
+**When to use** — a form/API POST over plain TCP or TLS, with a response that
+fits the 1 MiB buffered cap. For large responses use `httpPostStreamOver`.
 
-**Signature** — `pub fn post(arena: *std.arena.Arena, url: []const u8, body: []const u8, content_type: []const u8, accept: []const u8, timeout_ms: u32) HttpError!Response`
+**Signature** — `pub fn post(arena: *std.arena.Arena, url: []const u8, timeout_ms: u32, headers: []const Header, body: []const u8, factory: *const TransportFactory) HttpError!Response`
 
 **Parameters**
 - `arena` — source for the request/response buffers and body.
-- `url` — `http://` URL.
-- `body` — the complete request body.
-- `content_type` / `accept` — as for `httpPostOver` (empty omits the header).
-- `timeout_ms` — per-`select` timeout while connecting/reading.
+- `url` — `http://` or `https://` URL; the factory decides the channel.
+- `timeout_ms` — read/connect timeout for the built-in plain factory.
+- `headers` — caller headers emitted verbatim (names/values reject CR, LF, NUL).
+- `body` — the complete request body; sent with `Content-Length`.
+- `factory` — caller-owned transport factory; every transport it opens is
+  closed before the call returns.
 
 **Returns** — the decoded response.
 
-**Errors** — `HttpError` members; `error.BadHeader` is returned before a socket
-is opened when a caller header value contains CR, LF, or NUL.
+**Errors** — `HttpError` members; `error.BadHeader` is returned before a
+transport is opened when a header name/value contains CR, LF, or NUL.
 
 **Example**
 ```zig
-const resp = try std_http.post(&arena, "http://example.com/api", form[0..],
-    "application/x-www-form-urlencoded", "", 5000);
+var headers = [1]std_http.Header{
+    .{ .name = "Content-Type", .value = "application/x-www-form-urlencoded" },
+};
+var factory = std_http.plainFactory();
+const resp = try std_http.post(&arena, "http://example.com/api", 5000, headers[0..], form[0..], &factory);
 ```
 
-**Gotchas** — like `get`, this path is plain `http` only and follows one
-redirect. The transport is always closed exactly once, including on validation
-errors.
+**Gotchas** — 301/302/307/308 replay the POST body; 303 switches to a body-less
+GET. The same `RedirectDenied` policy as `get` applies.
 
 ## See also
 

@@ -34,7 +34,7 @@ pub const HttpError = error{
 
 const MAX_HEADER_BLOCK: usize = 8192;
 const MAX_BODY_BYTES: usize = 1048576;
-const MAX_RECV: usize = MAX_HEADER_BLOCK + MAX_BODY_BYTES + 4;
+
 const DEFAULT_PORT: u16 = 80;
 
 // --- small byte helpers ------------------------------------------------------
@@ -1367,6 +1367,22 @@ fn hostAllowed(policy: RedirectPolicy, current_host: []const u8, next_host: []co
     if (policy.allow_host_suffix.len == 0) return eqIgnoreCase(current_host, next_host);
     return hostMatchesSuffix(next_host, policy.allow_host_suffix);
 }
+// Shared redirect-policy gate for every follower: a missing Location, an
+// over-budget hop, an HTTPS downgrade, an https_only violation, or a host that
+// the policy does not allow is `RedirectDenied`, never a silent follow.
+fn planRedirect(arena: *std.arena.Arena, policy: RedirectPolicy, current_url: []const u8, location: []const u8, hops: u8) HttpError![]u8 {
+    if (location.len == 0) return error.RedirectDenied;
+    if (hops >= policy.max_hops) return error.RedirectDenied;
+    const next_url = resolveLocation(arena, current_url, location) catch return error.RedirectDenied;
+    const cur_u = parseTransportUrl(current_url) catch return error.BadResponse;
+    const next_u = parseTransportUrl(next_url) catch return error.RedirectDenied;
+    const cur_scheme = urlScheme(current_url);
+    const next_scheme = urlScheme(next_url);
+    if (isHttpsScheme(cur_scheme) and !isHttpsScheme(next_scheme)) return error.RedirectDenied;
+    if (policy.https_only and !isHttpsScheme(next_scheme)) return error.RedirectDenied;
+    if (!hostAllowed(policy, cur_u.host, next_u.host)) return error.RedirectDenied;
+    return next_url;
+}
 
 fn redirectHeaders(arena: *std.arena.Arena, headers: []const Header, keep_sensitive: bool) HttpError![]const Header {
     if (keep_sensitive) return headers;
@@ -1443,18 +1459,9 @@ pub fn httpRequestBodyRedirectOver(arena: *std.arena.Arena, factory: *TransportF
         if (!attempt.redirect) return;
         if (attempt.status == 301 or attempt.status == 302 or attempt.status == 303) return error.BadResponse;
         if (attempt.status != 307 and attempt.status != 308) return error.BadResponse;
-        if (attempt.location.len == 0) return error.RedirectDenied;
         if (attempt.status == 308 and attempt.has_range) return error.RedirectDenied;
-        if (hops >= policy.max_hops) return error.RedirectDenied;
+        const next_url = try planRedirect(arena, policy, current_url, attempt.location, hops);
 
-        const next_url = resolveLocation(arena, current_url, attempt.location) catch return error.RedirectDenied;
-        const cur_u = parseTransportUrl(current_url) catch return error.BadResponse;
-        const next_u = parseTransportUrl(next_url) catch return error.RedirectDenied;
-        const cur_scheme = urlScheme(current_url);
-        const next_scheme = urlScheme(next_url);
-        if (isHttpsScheme(cur_scheme) and !isHttpsScheme(next_scheme)) return error.RedirectDenied;
-        if (policy.https_only and !isHttpsScheme(next_scheme)) return error.RedirectDenied;
-        if (!hostAllowed(policy, cur_u.host, next_u.host)) return error.RedirectDenied;
 
         current_headers = try redirectHeaders(arena, current_headers, policy.forward_sensitive_headers);
         body.reset_fn(body.state) catch return error.RedirectDenied;
@@ -1463,16 +1470,7 @@ pub fn httpRequestBodyRedirectOver(arena: *std.arena.Arena, factory: *TransportF
     }
 }
 
-// --- get (network) -----------------------------------------------------------
-
-fn findHeader(resp: Response, name: []const u8) []const u8 {
-    var i: usize = 0;
-    while (i < resp.headers.len) : (i += 1) {
-        if (eqIgnoreCase(resp.headers[i].name, name)) return resp.headers[i].value;
-    }
-    var empty: []const u8 = "";
-    return empty;
-}
+// --- appendU16 ---------------------------------------------------------------
 
 fn appendU16(b: *std.buf.Buf, v: u16) HttpError!void {
     var tmp: [5]u8 = undefined;
@@ -1492,46 +1490,123 @@ fn appendU16(b: *std.buf.Buf, v: u16) HttpError!void {
     }
 }
 
-fn absoluteLocation(arena: *std.arena.Arena, base_url: []const u8, location: []const u8) HttpError![]u8 {
-    if (findFrom(location, "://", 0) < location.len) return copySlice(arena, location);
-    const base = try parseUrl(base_url);
-    var b = std.buf.init(arena);
-    try std.buf.append(&b, "http://");
-    try std.buf.append(&b, base.host);
-    if (base.port != DEFAULT_PORT) {
-        try std.buf.appendByte(&b, ':');
-        try appendU16(&b, base.port);
+// --- plain TCP transport factory ---------------------------------------------
+
+const PLAIN_SLOTS: usize = 4;
+
+const PlainConn = struct {
+    fd: i32,
+    timeout_ms: u32,
+    in_use: bool,
+};
+
+const PlainState = struct {
+    timeout_ms: u32,
+};
+
+var g_plain_state = PlainState{ .timeout_ms = 0 };
+var g_plain_conns: [PLAIN_SLOTS]PlainConn = undefined;
+var g_plain_ready: bool = false;
+
+fn plainPoolInit() void {
+    if (g_plain_ready) return;
+    var i: usize = 0;
+    while (i < PLAIN_SLOTS) : (i += 1) {
+        g_plain_conns[i] = PlainConn{ .fd = -1, .timeout_ms = 0, .in_use = false };
     }
-    if (location.len > 0 and location[0] == '/') {
-        try std.buf.append(&b, location);
-    } else {
-        try std.buf.appendByte(&b, '/');
-        try std.buf.append(&b, location);
-    }
-    return std.buf.slice(&b);
+    g_plain_ready = true;
 }
 
-fn sendAll(fd: i32, data: []const u8) HttpError!void {
-    var sent: usize = 0;
-    while (sent < data.len) {
-        const n = std.net.send(fd, data.ptr + sent, @intCast(i32, data.len - sent));
-        if (n <= 0) return error.ConnectFailed;
-        sent += @intCast(usize, n);
-    }
+fn plainRead(state: *void, buf: []u8) !usize {
+    const c: *PlainConn = @ptrCast(*PlainConn, state);
+    if (c.fd < 0) return 0;
+    if (buf.len == 0) return 0;
+    var fds: std.net.fd_set = undefined;
+    std.net.fdZero(@ptrCast(*u8, &fds));
+    std.net.fdSet(c.fd, @ptrCast(*u8, &fds));
+    const sr = std.net.select(c.fd + 1, @ptrCast(*u8, &fds), null, null, @intCast(i32, c.timeout_ms));
+    if (sr == 0) return error.Timeout;
+    if (sr < 0) return error.ConnectFailed;
+    const n = std.net.recv(c.fd, buf.ptr, @intCast(i32, buf.len));
+    if (n < 0) return error.ConnectFailed;
+    if (n == 0) return 0;
+    return @intCast(usize, n);
 }
 
-fn getOnce(arena: *std.arena.Arena, url: []const u8, timeout_ms: u32) HttpError!Response {
-    const u = try parseUrl(url);
+fn plainWrite(state: *void, data: []const u8) !usize {
+    const c: *PlainConn = @ptrCast(*PlainConn, state);
+    if (c.fd < 0) return error.ConnectFailed;
+    if (data.len == 0) return 0;
+    var fds: std.net.fd_set = undefined;
+    std.net.fdZero(@ptrCast(*u8, &fds));
+    std.net.fdSet(c.fd, @ptrCast(*u8, &fds));
+    const sr = std.net.select(c.fd + 1, null, @ptrCast(*u8, &fds), null, @intCast(i32, c.timeout_ms));
+    if (sr == 0) return error.Timeout;
+    if (sr < 0) return error.ConnectFailed;
+    const n = std.net.send(c.fd, data.ptr, @intCast(i32, data.len));
+    if (n <= 0) return error.ConnectFailed;
+    return @intCast(usize, n);
+}
+
+fn plainClose(state: *void) void {
+    const c: *PlainConn = @ptrCast(*PlainConn, state);
+    if (!c.in_use) return;
+    if (c.fd >= 0) std.net.close(c.fd);
+    c.fd = -1;
+    c.in_use = false;
+}
+
+fn plainOpen(state: *void, url: []const u8) HttpError!HttpTransport {
+    const st: *PlainState = @ptrCast(*PlainState, state);
+    // http-only: an https URL fails closed rather than sending cleartext to a
+    // TLS port. HTTPS callers pass a TLS-backed TransportFactory instead.
+    const u = parseUrl(url) catch return error.BadUrl;
+    if (std.net.init() != 0) return error.ConnectFailed;
     const ip = std.net.resolve(u.host) catch return error.DnsFailed;
     const fd = std.net.tcpSocket() catch return error.ConnectFailed;
-    std.net.connectToIp(fd, ip, u.port, timeout_ms) catch |e| {
+    std.net.connectToIp(fd, ip, u.port, st.timeout_ms) catch |e| {
         std.net.close(fd);
         if (e == error.Timeout) return error.Timeout;
         return error.ConnectFailed;
     };
+    plainPoolInit();
+    var i: usize = 0;
+    while (i < PLAIN_SLOTS) : (i += 1) {
+        if (!g_plain_conns[i].in_use) {
+            g_plain_conns[i].fd = fd;
+            g_plain_conns[i].timeout_ms = st.timeout_ms;
+            g_plain_conns[i].in_use = true;
+            return HttpTransport{
+                .state = @ptrCast(*void, &g_plain_conns[i]),
+                .read_fn = plainRead,
+                .write_fn = plainWrite,
+                .close_fn = plainClose,
+            };
+        }
+    }
+    std.net.close(fd);
+    return error.ConnectFailed;
+}
+
+pub fn plainFactory() TransportFactory {
+    return TransportFactory{ .state = @ptrCast(*void, &g_plain_state), .open_fn = plainOpen };
+}
+
+// --- get/post redirect follower ---------------------------------------------
+
+fn isRedirectStatus(status: u16) bool {
+    if (status == 301 or status == 302 or status == 303 or status == 307 or status == 308) return true;
+    return false;
+}
+
+fn buildPostFollowHead(arena: *std.arena.Arena, url: []const u8, headers: []const Header, body_len: usize) HttpError!std.buf.Buf {
+    const u = try parseTransportUrl(url);
+    const scheme_sep = findFrom(url, "://", 0);
+    var default_port: u16 = DEFAULT_PORT;
+    if (scheme_sep < url.len and eqBytes(url[0..scheme_sep], "https")) default_port = 443;
 
     var req = std.buf.init(arena);
-    try std.buf.append(&req, "GET ");
+    try std.buf.append(&req, "POST ");
     try std.buf.append(&req, u.path);
     if (u.query.len > 0) {
         try std.buf.appendByte(&req, '?');
@@ -1539,130 +1614,107 @@ fn getOnce(arena: *std.arena.Arena, url: []const u8, timeout_ms: u32) HttpError!
     }
     try std.buf.append(&req, " HTTP/1.1\r\nHost: ");
     try std.buf.append(&req, u.host);
-    try std.buf.append(&req, "\r\nConnection: close\r\n\r\n");
-    var req_slice: []const u8 = std.buf.slice(&req);
-    try sendAll(fd, req_slice);
-
-    const rbuf = std.arena.alloc(arena, MAX_RECV) catch {
-        std.net.close(fd);
-        return error.OutOfMemory;
-    };
-    var total: usize = 0;
-    var done: bool = false;
-    while (!done) {
-        var fds: std.net.fd_set = undefined;
-        std.net.fdZero(@ptrCast(*u8, &fds));
-        std.net.fdSet(fd, @ptrCast(*u8, &fds));
-        const sr = std.net.select(fd + 1, @ptrCast(*u8, &fds), null, null, @intCast(i32, timeout_ms));
-        if (sr == 0) {
-            std.net.close(fd);
-            return error.Timeout;
-        }
-        if (sr < 0) {
-            std.net.close(fd);
-            return error.ConnectFailed;
-        }
-        const n = std.net.recv(fd, rbuf + total, @intCast(i32, MAX_RECV - total));
-        if (n == 0) {
-            done = true;
-        } else if (n > 0) {
-            total += @intCast(usize, n);
-            if (total >= MAX_RECV) {
-                std.net.close(fd);
-                return error.TooLarge;
-            }
-        }
+    if (u.port != default_port) {
+        try std.buf.appendByte(&req, ':');
+        try appendU16(&req, u.port);
     }
-    std.net.close(fd);
-    var raw: []const u8 = rbuf[0..total];
-    return parseResponse(arena, raw);
+    try std.buf.append(&req, "\r\nConnection: close\r\n");
+    var i: usize = 0;
+    while (i < headers.len) : (i += 1) {
+        try std.buf.append(&req, headers[i].name);
+        try std.buf.append(&req, ": ");
+        try std.buf.append(&req, headers[i].value);
+        try std.buf.append(&req, "\r\n");
+    }
+    try std.buf.append(&req, "Content-Length: ");
+    try appendUsize(&req, body_len);
+    try std.buf.append(&req, "\r\n\r\n");
+    return req;
 }
 
-pub fn get(arena: *std.arena.Arena, url: []const u8, timeout_ms: u32) HttpError!Response {
-    var resp = try getOnce(arena, url, timeout_ms);
-    if (resp.status == 301 or resp.status == 302 or resp.status == 303 or resp.status == 307) {
-        const loc = findHeader(resp, "location");
-        if (loc.len > 0) {
-            const loc_url = try absoluteLocation(arena, url, loc);
-            resp = try getOnce(arena, loc_url, timeout_ms);
-        }
+const FollowAttempt = struct {
+    redirect: bool,
+    status: u16,
+    location: []const u8,
+};
+
+fn followAttempt(arena: *std.arena.Arena, factory: *const TransportFactory, method: []const u8, url: []const u8, headers: []const Header, body: []const u8, out: *Response) HttpError!FollowAttempt {
+    var t = try factory.open_fn(factory.state, url);
+    errdefer t.close_fn(t.state);
+
+    if (eqBytes(method, "GET")) {
+        const req = try buildGetHead(arena, url, headers);
+        try transportWriteAll(&t, std.buf.slice(&req));
+    } else {
+        const req = try buildPostFollowHead(arena, url, headers, body.len);
+        try transportWriteAll(&t, std.buf.slice(&req));
+        if (body.len > 0) try transportWriteAll(&t, body);
     }
+
+    var c = Conn{ .t = &t, .buf = undefined, .pos = 0, .len = 0, .eof = false, .wait = null, .wait_start_ms = 0, .wait_timeout_ms = 0 };
+    const ph = try readResponseHeadOver(arena, &c, false);
+    const loc = headerValueIn(ph.headers, "location");
+    if (isRedirectStatus(ph.status)) {
+        t.close_fn(t.state);
+        return FollowAttempt{ .redirect = true, .status = ph.status, .location = loc };
+    }
+    out.* = try readResponseBodyBuffered(arena, &c, ph);
+    t.close_fn(t.state);
+    return FollowAttempt{ .redirect = false, .status = ph.status, .location = loc };
+}
+
+fn defaultGetPostPolicy() RedirectPolicy {
+    return RedirectPolicy{ .max_hops = 5, .https_only = false, .allow_host_suffix = "", .forward_sensitive_headers = true };
+}
+
+fn followRedirects(arena: *std.arena.Arena, factory: *const TransportFactory, is_post: bool, url: []const u8, headers: []const Header, body: []const u8, policy: RedirectPolicy, out: *Response) HttpError!void {
+    try validateHeaderList(headers);
+
+    var method: []const u8 = "GET";
+    if (is_post) method = "POST";
+
+    var current_url: []const u8 = try copySlice(arena, url);
+    const initial_u = parseTransportUrl(current_url) catch return error.BadUrl;
+    if (policy.https_only and !isHttpsScheme(urlScheme(current_url))) return error.RedirectDenied;
+    if (policy.allow_host_suffix.len > 0 and !hostMatchesSuffix(initial_u.host, policy.allow_host_suffix)) return error.RedirectDenied;
+
+    var current_headers: []const Header = headers;
+    var current_body: []const u8 = body;
+    var hops: u8 = 0;
+    while (true) {
+        const attempt = try followAttempt(arena, factory, method, current_url, current_headers, current_body, out);
+        if (!attempt.redirect) return;
+
+        const next_url = try planRedirect(arena, policy, current_url, attempt.location, hops);
+        current_headers = try redirectHeaders(arena, current_headers, policy.forward_sensitive_headers);
+        // A 303 tells the client to fetch the result with GET and no body.
+        if (attempt.status == 303) {
+            method = "GET";
+            current_body = current_body[0..0];
+        }
+        current_url = next_url;
+        hops += 1;
+    }
+}
+
+var g_empty_headers: [1]Header;
+
+fn emptyHeaders() []const Header {
+    return g_empty_headers[0..0];
+}
+
+// --- get / post (network) ----------------------------------------------------
+
+pub fn get(arena: *std.arena.Arena, url: []const u8, timeout_ms: u32, factory: *const TransportFactory) HttpError!Response {
+    g_plain_state.timeout_ms = timeout_ms;
+    var resp: Response = undefined;
+    try followRedirects(arena, factory, false, url, emptyHeaders(), url[0..0], defaultGetPostPolicy(), &resp);
     return resp;
 }
 
-// --- post (network) ----------------------------------------------------------
-
-fn postOnce(arena: *std.arena.Arena, url: []const u8, body: []const u8, content_type: []const u8, accept: []const u8, timeout_ms: u32) HttpError!Response {
-    const u = try parseUrl(url);
-    const ip = std.net.resolve(u.host) catch return error.DnsFailed;
-    const fd = std.net.tcpSocket() catch return error.ConnectFailed;
-    std.net.connectToIp(fd, ip, u.port, timeout_ms) catch |e| {
-        std.net.close(fd);
-        if (e == error.Timeout) return error.Timeout;
-        return error.ConnectFailed;
-    };
-
-    const req = buildPostHead(arena, url, body.len, content_type, accept) catch |e| {
-        std.net.close(fd);
-        return e;
-    };
-    sendAll(fd, std.buf.slice(&req)) catch |e| {
-        std.net.close(fd);
-        return e;
-    };
-    if (body.len > 0) {
-        sendAll(fd, body) catch |e| {
-            std.net.close(fd);
-            return e;
-        };
-    }
-
-    const rbuf = std.arena.alloc(arena, MAX_RECV) catch {
-        std.net.close(fd);
-        return error.OutOfMemory;
-    };
-    var total: usize = 0;
-    var done: bool = false;
-    while (!done) {
-        var fds: std.net.fd_set = undefined;
-        std.net.fdZero(@ptrCast(*u8, &fds));
-        std.net.fdSet(fd, @ptrCast(*u8, &fds));
-        const sr = std.net.select(fd + 1, @ptrCast(*u8, &fds), null, null, @intCast(i32, timeout_ms));
-        if (sr == 0) {
-            std.net.close(fd);
-            return error.Timeout;
-        }
-        if (sr < 0) {
-            std.net.close(fd);
-            return error.ConnectFailed;
-        }
-        const n = std.net.recv(fd, rbuf + total, @intCast(i32, MAX_RECV - total));
-        if (n == 0) {
-            done = true;
-        } else if (n > 0) {
-            total += @intCast(usize, n);
-            if (total >= MAX_RECV) {
-                std.net.close(fd);
-                return error.TooLarge;
-            }
-        }
-    }
-    std.net.close(fd);
-    var raw: []const u8 = rbuf[0..total];
-    return parseResponse(arena, raw);
-}
-
-pub fn post(arena: *std.arena.Arena, url: []const u8, body: []const u8, content_type: []const u8, accept: []const u8, timeout_ms: u32) HttpError!Response {
-    // Validate before opening a socket: a BadHeader return owns no fd, and
-    // postOnce closes every fd it opens exactly once.
-    try validatePostHeaders(content_type, accept);
-    var resp = try postOnce(arena, url, body, content_type, accept, timeout_ms);
-    if (resp.status == 301 or resp.status == 302 or resp.status == 303 or resp.status == 307) {
-        const loc = findHeader(resp, "location");
-        if (loc.len > 0) {
-            const loc_url = try absoluteLocation(arena, url, loc);
-            resp = try postOnce(arena, loc_url, body, content_type, accept, timeout_ms);
-        }
-    }
+pub fn post(arena: *std.arena.Arena, url: []const u8, timeout_ms: u32, headers: []const Header, body: []const u8, factory: *const TransportFactory) HttpError!Response {
+    g_plain_state.timeout_ms = timeout_ms;
+    var resp: Response = undefined;
+    try followRedirects(arena, factory, true, url, headers, body, defaultGetPostPolicy(), &resp);
     return resp;
 }
