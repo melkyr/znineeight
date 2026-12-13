@@ -1364,3 +1364,184 @@ Expected: both native tests ok; both tiers report the same pass/fail/PENDING cou
 git add examples/z98/common/lan_http.zig examples/z98/common/tests/lan_http_pump_test.zig examples/z98/z98drop/drop.zig examples/z98/z98clip/clip.zig
 git commit -m "refactor(common): share LAN HTTP buffered pump"
 ```
+
+### Task 28: CLI and INI common helpers
+
+Operator-approved split (2026-12-13): Task 28 covers `common/cli.zig` + `common/ini.zig` and their migrations; Task 28B (expanded after this review) covers `common/app_boot.zig`. Only byte/behavior-identical helpers move; section dispatch, coercion, caps, path policy, usage text, exit codes, and CLI loops stay app-local.
+
+**Files:**
+- Create: `examples/z98/common/cli.zig`
+- Create: `examples/z98/common/ini.zig`
+- Create: `examples/z98/common/tests/cli_test.zig`
+- Create: `examples/z98/common/tests/ini_test.zig`
+- Modify: `examples/z98/common/tests/tier_common.sh` (wire both tests)
+- Modify: `examples/z98/z9gb/main.zig` (`eq`, `argAt`; keep the 1e9 `parseU32`)
+- Modify: `examples/z98/z9play/cli.zig` (`eq`, `argAt`; keep `parseU64`/usage)
+- Modify: `examples/z98/z9torr/cli.zig` (`eq`, `argAt`, full-u32 `parseU32`)
+- Modify: `examples/z98/z9git/cli.zig` (`eq`, full-u32 `parseU32`)
+- Modify: `examples/z98/z9zstddecomp/main.zig` (`eq`)
+- Modify: `examples/z98/z9edit/main.zig` (`strEq` -> `common_cli.eq`; keep its `i32 argAt`)
+- Modify: `examples/z98/qrtool/main.zig` (`eq`)
+- Modify: `examples/z98/z98res/main.zig`, `z98clip/clip.zig`, `z98drop/drop.zig`, `z98shot/main.zig`, `z98wall/cache.zig`, `z98time/main.zig` (INI line iterator + key/value splitter only)
+
+**Interfaces:**
+- Consumes: `std.str.trim/findChar/eql`, `std.os.argv` (test), `std_parse` (callers keep their own numeric coercion).
+- Produces (exact):
+  - `pub fn eq(a: []const u8, b: []const u8) bool` — length check then byte loop.
+  - `pub fn argAt(argv: [*][*]u8, i: usize) []const u8` — NUL scan from `argv[i]`.
+  - `pub fn parseU32(s: []const u8) ?u32` — empty/non-digit reject; accumulate u64; reject `> 4294967295`; cast.
+  - `pub const KeyValue = struct { key: []const u8, value: []const u8 };`
+  - `pub fn nextLine(body: []const u8, pos: *usize) ?[]const u8` — replicate the current scanners: process from `pos` to `\n` (final line included), advance `pos` past the newline (or past the end on the final line), trim, skip empty and whole-line `#`/`;`, return the trimmed line.
+  - `pub fn splitKeyValue(line: []const u8) ?KeyValue` — first `=`, trim both sides; null if no `=`.
+  - `pub fn sectionName(line: []const u8) ?[]const u8` — requires `line[0] == '['` and a `]`; returns the trimmed text between; null otherwise.
+
+- [ ] **Step 1: Write the failing CLI test**
+
+`examples/z98/common/tests/cli_test.zig`:
+
+```zig
+// cli_test.zig — native gate for the shared CLI primitives.
+const std = @import("std");
+const cli = @import("../cli.zig");
+var g_fail: u32 = 0;
+fn ck(what: []const u8, cond: bool) void {
+    std.io.write(what);
+    if (cond) { std.io.write(" 1\n"); } else { std.io.write(" 0\n"); g_fail += 1; }
+}
+fn run() void {
+    ck("eq_same", cli.eq("abc", "abc"));
+    ck("eq_diff", !cli.eq("abc", "abd"));
+    ck("eq_len", !cli.eq("abc", "ab"));
+    ck("arg1", cli.eq(cli.argAt(std.os.argv, 1), "alpha"));
+    ck("arg2", cli.eq(cli.argAt(std.os.argv, 2), "beta"));
+    ck("u32_zero", cli.parseU32("0") == 0);
+    ck("u32_max", cli.parseU32("4294967295") == 4294967295);
+    ck("u32_over", cli.parseU32("4294967296") == null);
+    ck("u32_plus", cli.parseU32("+1") == null);
+    ck("u32_space", cli.parseU32(" 1") == null);
+    ck("u32_empty", cli.parseU32("") == null);
+    if (g_fail != 0) { std.io.write("cli_test FAIL\n"); std.os.exit(1); }
+    std.io.write("cli_test ok\n");
+}
+pub fn main() void { run(); }
+```
+
+- [ ] **Step 2: Write the failing INI test**
+
+`examples/z98/common/tests/ini_test.zig`:
+
+```zig
+// ini_test.zig — native gate for the shared INI line/key helpers.
+const std = @import("std");
+const ini = @import("../ini.zig");
+var g_fail: u32 = 0;
+fn ck(what: []const u8, cond: bool) void {
+    std.io.write(what);
+    if (cond) { std.io.write(" 1\n"); } else { std.io.write(" 0\n"); g_fail += 1; }
+}
+fn eq(a: []const u8, b: []const u8) bool { return a.len == b.len and std.str.eql(a, b); }
+fn nextIs(body: []const u8, pos: *usize, want: []const u8) bool {
+    if (ini.nextLine(body, pos)) |l| return eq(l, want);
+    return false;
+}
+fn run() void {
+    const body = " \r\n# c\n[time]\r\n k = v \n;x\nlast=1";
+    var pos: usize = 0;
+    ck("line_section", nextIs(body, &pos, "[time]"));
+    ck("line_kv", nextIs(body, &pos, "k = v"));
+    ck("line_last", nextIs(body, &pos, "last=1"));
+    ck("line_end", ini.nextLine(body, &pos) == null);
+
+    if (ini.splitKeyValue(" k = v ")) |kv| {
+        ck("kv_key", eq(kv.key, "k"));
+        ck("kv_val", eq(kv.value, "v"));
+    } else { ck("kv_key", false); ck("kv_val", false); }
+    if (ini.splitKeyValue("=v")) |kv| { ck("kv_empty_key", eq(kv.key, "")); ck("kv_empty_val", eq(kv.value, "v")); }
+    else { ck("kv_empty_key", false); ck("kv_empty_val", false); }
+    if (ini.splitKeyValue("k=")) |kv| { ck("kv_blank_val", eq(kv.value, "")); }
+    else { ck("kv_blank_val", false); }
+    ck("kv_none", ini.splitKeyValue("noeq") == null);
+
+    if (ini.sectionName("[time]")) |s| { ck("section_name", eq(s, "time")); } else { ck("section_name", false); }
+    ck("section_missing", ini.sectionName("[time") == null);
+    ck("section_plain", ini.sectionName("time]") == null);
+
+    if (g_fail != 0) { std.io.write("ini_test FAIL\n"); std.os.exit(1); }
+    std.io.write("ini_test ok\n");
+}
+pub fn main() void { run(); }
+```
+
+- [ ] **Step 3: Run both tests to verify they fail**
+
+```bash
+ZIG=/tmp/p5post_v178/zig1_5_clean
+OUT=/tmp/t28_test && rm -rf "$OUT" && mkdir -p "$OUT"
+"$ZIG" -fsafe -o "$OUT" examples/z98/common/tests/cli_test.zig
+"$ZIG" -fsafe -o "$OUT" examples/z98/common/tests/ini_test.zig
+```
+Expected: compile failures (both modules missing).
+
+- [ ] **Step 4: Implement `common/cli.zig` and `common/ini.zig`**
+
+Implement the exact Produces block. `nextLine` must keep the scanners' `while pos <= body.len` behavior: the final line is processed, then null; CRLF is handled by `trim`; comment/blank lines are skipped inside `nextLine`.
+
+- [ ] **Step 5: Run both tests to verify they pass**
+
+```bash
+ZIG=/tmp/p5post_v178/zig1_5_clean
+OUT=/tmp/t28_test && rm -rf "$OUT" && mkdir -p "$OUT"
+"$ZIG" -fsafe -o "$OUT" examples/z98/common/tests/cli_test.zig
+sh "$OUT/build_target.sh" linux "$OUT/cli_test"
+"$OUT/cli_test" alpha beta
+"$ZIG" -fsafe -o "$OUT" examples/z98/common/tests/ini_test.zig
+sh "$OUT/build_target.sh" linux "$OUT/ini_test"
+"$OUT/ini_test"
+```
+Expected: `cli_test ok` and `ini_test ok`.
+
+- [ ] **Step 6: Migrate the CLI helpers**
+
+In each listed app add `const common_cli = @import("../common/cli.zig");` (use an alias that cannot collide with an existing local `cli` import). Delete only the local helpers being replaced and update their call sites:
+- `z9gb`: `eq`, `argAt`; keep local `parseU32` (1e9 cap).
+- `z9play/cli.zig`: `eq`, `argAt`; keep `parseU64`/usage.
+- `z9torr/cli.zig`: `eq`, `argAt`, `parseU32`.
+- `z9git/cli.zig`: `eq`, `parseU32`.
+- `z9zstddecomp`: `eq`.
+- `z9edit`: rename `strEq` call sites to `common_cli.eq`; keep `argAt`.
+- `qrtool`: `eq`; keep usage/exit codes.
+
+- [ ] **Step 7: Migrate the INI scanners**
+
+For `z98res` (`parseTimeBody`, `parseResidentBody`), `z98clip` (`loadConfig`), `z98drop` (`loadConfig`), `z98shot` (`parseConfig`), `z98wall` (`parseConfig`), `z98time` (`parseConfig`): replace the manual line loop with `nextLine`, and the first-`=` split with `splitKeyValue`; use `sectionName` only where the current code already has section logic. Keep every section name check, bool coercion, numeric clamp, duplicate/empty-value policy, relative-path policy, and `lan_ip` validation exactly as-is. `z98wall` remains sectionless (its section-looking lines yield no `=` and are ignored); remove only its redundant trailing-`\r` strip.
+
+- [ ] **Step 8: Wire the tests into `tier_common.sh`**
+
+Add `cli_test` and `ini_test` build/run blocks following the existing test pattern; run `cli_test` with the two args `alpha beta`. Update its header comment list. Do not change any other check.
+
+- [ ] **Step 9: Verify helpers and affected gates**
+
+```bash
+ZIG=/tmp/p5post_v178/zig1_5_clean
+ZIG="$ZIG" sh examples/z98/common/tests/tier_common.sh     # expect 8/0
+ZIG="$ZIG" sh examples/z98/z9play/tests/tier_cli.sh
+ZIG="$ZIG" sh examples/z98/z9torr/tests/tier1_cli.sh
+ZIG="$ZIG" sh examples/z98/z9git/tests/tier_git.sh
+ZIG="$ZIG" sh examples/z98/z9zstddecomp/tests/tier_zstddecomp.sh
+ZIG="$ZIG" sh examples/z98/qrtool/tests/tier_qr.sh
+ZIG="$ZIG" sh examples/z98/z9edit/tests/tier_edit.sh
+ZIG="$ZIG" sh examples/z98/z98res/tests/tier_res.sh
+ZIG="$ZIG" sh examples/z98/z98res/tests/tier_res_launch.sh
+ZIG="$ZIG" sh examples/z98/z98clip/tests/tier_clip.sh
+ZIG="$ZIG" sh examples/z98/z98drop/tests/tier_drop.sh
+ZIG="$ZIG" sh examples/z98/z98shot/tests/tier_shot.sh
+ZIG="$ZIG" sh examples/z98/z98time/tests/tier_time.sh
+```
+Expected: tier_common `8 passed, 0 failed`; every other listed tier reports 0 failures and its pre-existing PENDING count unchanged. Run sequentially; record counts.
+
+- [ ] **Step 10: Commit**
+
+```bash
+git add examples/z98/common/cli.zig examples/z98/common/ini.zig examples/z98/common/tests/cli_test.zig examples/z98/common/tests/ini_test.zig examples/z98/common/tests/tier_common.sh examples/z98/z9gb/main.zig examples/z98/z9play/cli.zig examples/z98/z9torr/cli.zig examples/z98/z9git/cli.zig examples/z98/z9zstddecomp/main.zig examples/z98/z9edit/main.zig examples/z98/qrtool/main.zig examples/z98/z98res/main.zig examples/z98/z98clip/clip.zig examples/z98/z98drop/drop.zig examples/z98/z98shot/main.zig examples/z98/z98wall/cache.zig examples/z98/z98time/main.zig
+git commit -m "refactor(common): share CLI and INI helpers"
+```
