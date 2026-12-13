@@ -214,6 +214,30 @@ apply to its modules.
   bands also ship composed usage programs under `stdlib_test/`.
 
 
+## Architecture debt and refactor backlog
+
+The library API at seed v176 is stable; architecture cleanup is tracked
+separately in [examples/Refactor std-examples.md](examples/Refactor%20std-examples.md).
+That document is read-only audit evidence and a prioritized backlog. It is not
+part of the API contract and does not authorize fixes by itself.
+
+The current priorities are:
+
+- correctness/security first: arena/GPA bounds, upload resume loops, WireGuard
+  RNG initialization, `std_http.get`/`post` transport bypass, and test-only
+  seams reachable from production modules;
+- finish the example app-common substrate: boot/crash, INI, CLI, QR/BMP, LAN
+  HTTP, image load/select, and ready-made transport factory adapters;
+- split the remaining God modules: `std_http`, `std_x509`/`std_tls`,
+  `std_gfx_pal`, `std_crypto`, and `examples/z98/z98res/main.zig`;
+- preserve Z98 constraints: fixed buffers, caller-owned arenas, explicit error
+  sets, function-pointer seams, no generics, no hidden heap.
+
+The P5-M4D app-common layer under `examples/z98/common/` (`cred`, `tls_http`,
+`mock_http`, `text_fold`, `ui_gfx`, `pixel_source`) is example code, not
+stdlib. `mock_http` is a test transport and must not be linked by production
+clients.
+
 ## Which module for which job  [updated: 2026-10-23 — M7]
 
 | Job | Module | Domain doc |

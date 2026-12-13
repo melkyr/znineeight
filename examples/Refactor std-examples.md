@@ -1,9 +1,10 @@
 # Refactor std-examples
 
 Status: read-only quality audit evidence. No source changes were made for this document.
-Baseline: branch `zig1_start`, HEAD `dfc57bf8` (M4C fast-forward merged locally).
-Scope: `examples/z98/*` excluding `undersanded`, plus `sf/src/std*.zig`.
-Method: controller metrics + seven independent read-only audit agents. Findings are agent-reported unless marked **spot-checked**. This document is evidence for a later refactor plan; it does not authorize fixes.
+Baseline: branch `zig1_start`, HEAD `b6280e71`, seed v176 (after the P5-M4D merge and kit generator).
+Original baseline: HEAD `dfc57bf8` (P5-M4C merge). The P5-M4D additions are covered in §5.12.
+Scope: `examples/z98/*` excluding `undersanded`, plus `sf/src/std*.zig` and the P5-M4D app-common layer under `examples/z98/common/`.
+Method: controller metrics + independent read-only audit agents. Findings are agent-reported unless marked **spot-checked**. This document is evidence for a later refactor plan; it does not authorize fixes.
 
 ---
 
@@ -77,6 +78,10 @@ This is architecturally credible. It will look more serious by fixing security b
 | fibonacci | 11 |
 | hello | 8 |
 
+The original table predates P5-M4D. The new app/common additions (Zig sources only)
+are approximately: `z98irc` 2,745, `z98print` 2,471, `z98gem` 2,071,
+`z98shot` 418, and `examples/z98/common/` 1,357.
+
 ### 1.2 Stdlib LOC (largest modules)
 
 | Module | LOC |
@@ -142,6 +147,12 @@ Candidates:
 - `examples/z98/common/image_select.zig` — scaled dims, JPEG/PNG selection, compose scratch estimate.
 - `examples/z98/common/image_load.zig` — sniff dispatch, normalized decode outcome, dimensions/scaled decode.
 - Reuse `std_http.TransportFactory` in `common/tls_http.zig` and `common/mock_http.zig`; remove per-app adapters.
+
+As of P5-M4D, `common/tls_http.zig`, `common/mock_http.zig`, `common/cred.zig`,
+`common/text_fold.zig`, `common/ui_gfx.zig`, and `common/pixel_source*.zig`
+exist. The remaining gap is QR/BMP, LAN HTTP, boot/crash, INI, CLI, image
+load/select, a raw TLS connector, TOFU pin storage, UI replay, and factory
+adapters. See §5.12.
 
 ### 2.2 God modules / responsibilities
 
@@ -401,11 +412,13 @@ Suggested split: `res_config.zig` (555-751), `res_menu.zig` (798-1243), `res_ing
 
 ### 5.4 Important — publish app boot boilerplate and duplicate TransportFactory
 
-Canonical type: `sf/src/std_http.zig:1111-1114`.
-Duplicate types: `common/tls_http.zig:33-38`, `common/mock_http.zig:12-17`.
-Adapters/boot copies: `z98arch/main.zig:66-128,147-175`; `z98sky/main.zig:66-137,156-184`; `z98up/main.zig:83-146,171-199`; `z98wall/main.zig:751-757`; `z98res/main.zig:232-307,323-363`.
+Canonical type: `sf/src/std_http.zig:1175-1178`.
+Duplicate types: `common/tls_http.zig:37-40`, `common/mock_http.zig:14-17`.
+Adapters/boot copies: `z98arch/main.zig:66-128,147-184`; `z98sky/main.zig:66-137,156-193`; `z98up/main.zig:83-146,171-208`; `z98wall/main.zig:751-757`; `z98res/main.zig:232-307,323-363`.
 
-Suggested: alias `std_http.TransportFactory`; return `http.HttpError!HttpTransport`; delete adapters; add `common/app_boot.zig` for base/join/crash with redaction callback. Effort S-M; risk low.
+Status: `z98wall/fetch.zig:103-105` now aliases `tls_http.TransportFactory`, but the shared modules still define their own factory types and the publish-app adapters remain. `common/cred.zig`, `common/tls_http.zig`, `common/mock_http.zig`, `common/text_fold.zig`, `common/ui_gfx.zig`, and `common/pixel_source*.zig` are delivered; see §5.12 for new duplication.
+
+Suggested: export ready-made `http.TransportFactory` constructors from `tls_http`/`mock_http` (one error mapping), delete per-app adapters, and add `common/app_boot.zig` for base/join/crash with a redaction callback. Effort S-M; risk low.
 
 ### 5.5 Minor — z98up/z98sky repeat arena cleanup
 
@@ -437,7 +450,7 @@ Suggested: `installOne` + `commitManifest`; centralize temp cleanup. Effort M; r
 
 ### 5.9 Minor — shared TLS transport is globally single-flight
 
-`common/tls_http.zig:51-53,129-150,165-170,247-285`: one module-level `g_tls_session`/`g_tls_rng` reused by every `openTransport`. Two concurrent transports would alias TLS state. Current apps are serial; invariant undocumented.
+`common/tls_http.zig:53-55,159-205,247-285`: one module-level `g_tls_session`/`g_tls_rng` reused by every `openTransport`. Two concurrent transports would alias TLS state. Current apps are serial; invariant undocumented.
 
 Suggested: embed TLS state in `Conn`, or document/assert single active transport. Effort M; risk medium.
 
@@ -460,6 +473,125 @@ Suggested: `drop_core_test.zig`, `clip_core_test.zig`, `res_core_test.zig`; opti
 - `drop.zig:631-641` / `clip.zig:461-471` — constant-time token compare; preserve fixed-length mismatch accumulator.
 - `common/mock_http.zig:63-74` — 64-byte read chunking intentionally crosses streaming boundaries.
 - `z98clip` use of `std_shell_clip` — already correct shared boundary.
+
+### 5.12 P5-M4D native clients and app-common layer
+
+Scope: `z98gem`, `z98irc`, `z98print`, the `common/` modules added for them, and
+the `z98shot` PixelSource integration. No Critical reachable defect was found;
+the items below are Important or Minor and are evidence for a later plan.
+
+#### 5.12.1 Important — credential helper residue
+
+`common/cred.zig:114-130` shifts registry rows without zeroing the vacated row;
+`hasSecrets()` (`:164-166`) can then reopen core dumps while the old secret
+bytes remain. `siblingPath` (`:138-153`) has a fixed 512-byte buffer and
+`forget` ignores failure (`:185-194`), so a long path can leave `.bk`/`.tp`
+plaintext copies. Effort S; risk low (CLI forget is usually a fresh process),
+but the contract should wipe the registry and fail closed on backup cleanup.
+Add a save → forget → registry-empty test.
+
+#### 5.12.2 Important — transport is forked three ways
+
+`z98gem/main.zig:527-682` and `z98irc/main.zig:511-620` duplicate time/net/TLS
+connect and pump code. `z98print/ipp_client.zig:350-431` uses `common/tls_http`
+for TLS but a private plain-HTTP transport. `common/tls_http` and
+`common/mock_http` still own duplicate factory types; adapters remain in
+arch/sky/up/wall.
+
+Suggested: extract `common/tls_conn.zig` for fixed-buffer time/net/TLS
+connect/read/write/close plus timeout constants; keep protocol framing
+app-local. Export ready-made `std_http.TransportFactory` constructors from the
+shared modules rather than forcing Gemini/IRC through HTTP abstractions.
+Effort M; risk M.
+
+#### 5.12.3 Important — `z98gem` silent render loss
+
+`z98gem/main.zig:878-887` blanks a folded line that does not fit `[4096]u8`.
+`:900-908` renders zero lines for a >512-line document while reporting
+`truncated=0`. `Line.off/len` are `u16` (`:889-898`), so 65,536 bytes of render
+output traps under `-fsafe` or wraps under `-ffast`.
+
+Suggested: use `u32` offsets/lengths (or reject before the cast), mark
+`truncated`/error when folding or line extraction overflows, and chunk long
+logical lines instead of dropping them. Effort S-M; risk low.
+
+#### 5.12.4 Important — CHANGED pin is only guarded by widget flags
+
+`z98gem/main.zig:1004-1023`: `acceptPending` does not re-check `g_modal`, so a
+direct/replayed OK event can fetch despite a `.changed` fingerprint modal
+(`:383-406,1111-1117`). Add an early `g_modal == .changed` / `.none` guard and
+test the delivered event, not only the disabled widget. Effort S; risk low.
+
+#### 5.12.5 Important — test-only code and fabricated output in production
+
+`z98irc/client.zig:96-139` embeds send logs/counters; `z98irc/main.zig:1293-1316`
+prints literal values such as `tabs=2 active=0`, `rle=ok`, and
+`backoff=1000,...`, so regressions can pass. `z98print/ipp_client.zig:19,70-100,271-323,777-805`
+links `common/mock_http` and replay state into the production `Client`.
+`z98gem` ships an unused `testClientHello` (`:1750-1765`) while its test keeps a
+copy (`tests/gem_test.zig:39-67`) and claims it calls the app builder.
+
+Suggested: move replay/mock wiring and send telemetry behind `tests/`, or
+explicitly sanction in-binary replay as the operator-approved architecture.
+Derive emitted test values from real state; delete dead exports. Effort M;
+risk M (test/artifact policy decision).
+
+#### 5.12.6 Important — print behavior and memory
+
+`z98print/format.zig:30,81` silently stops text PostScript at 60 lines and
+still succeeds. `main.zig:604-635` returns 0 after four job polls without a
+completed state. `main.zig:63-79` reserves roughly 35 MiB of BSS (16 MiB arena,
+4 MiB image, 2 MiB request/doc/PS, 4 MiB output, etc.), far above gem/irc and
+undocumented in README/WIN98.
+
+Suggested: return a distinct text-too-long/pagination policy; return nonzero
+and emit a timeout status for an incomplete job; reduce or document the memory
+budget. Effort S-M; risk low-medium. The memory target is an operator decision.
+
+#### 5.12.7 Important — duplicated TOFU pins, UI replay, boot, and file helpers
+
+- `z98gem/known.zig` and `z98print/known.zig` are identical 229-line copies
+  except for comments. Extract `common/tofu_pins.zig`; keep pin policy
+  app-local (gem modal, print CLI).
+- The 14-field UI event parser/replayer is copied in gem/irc/print
+  (`gem/main.zig:1357-1497,1683-1729`; `irc/main.zig:1056-1161,1513-1560`;
+  `print/main.zig:1002-1119`). Extract `common/ui_replay.zig` with a callback;
+  keep dispatch local.
+- `joinPath`/`dirOf`/`setBase`/crash/CLI loops still repeat across
+  arch/sky/up/res/clip/shot plus new gem/irc/print. Extend the existing
+  `common/app_boot.zig`, `common/cli.zig`, `common/ini.zig`, and fixed-buffer
+  file-read plan rather than inventing generic abstractions.
+- `z98res/main.zig:30-33` imports `../z98drop/drop.zig`,
+  `../z98shot/main.zig`, and `../z98wall/cache.zig`. Promote the screenshot core
+  out of `z98shot/main.zig` before splitting z98res.
+
+#### 5.12.8 Minor — common-module polish
+
+- `common/ui_gfx.zig:64-75` paints one cell per `gfxDrawText` call (up to 4000
+  calls/frame) and ignores `Cell.attr`; coalesce same-style runs or document
+  the limitation.
+- `common/mock_http.zig:19-22,76-81,145-148` has a dead `Exchange.request`,
+  unused `expectedRequest`, and returns `data.len` when capture truncated.
+  Either assert requests or delete the dead surface.
+- `z98shot/main.zig:48,264-290` checks `width*3` but BMP stride rounds to 4;
+  width 8193 would overflow `g_row_buf`. Guard the effective row stride.
+- `z98print` TOFU expiry silently refreshes and continues while gem requires an
+  explicit modal; this is a policy decision, not just a code smell.
+- `z98shot` PixelSource layering is the good model: neutral PNM source, Win32
+  GDI in a separate file, no copied BMP writer.
+
+#### 5.12.9 Z98 / do-not-refactor for this layer
+
+- Do not push Gemini or IRC through the HTTP `TransportFactory`; they are not
+  HTTP. Extract a raw TLS connector instead.
+- Do not replace fixed IRC rings, gem source buffers, or fixed UI buffers with
+  heap/dynamic abstractions. Preserve caller arenas, fixed arrays, out-params,
+  function-pointer seams, and manual cleanup.
+- Do not introduce generics, methods, traits, `anytype`, or comptime
+  abstractions. Use concrete functions and fixed structs.
+- Do not replace manual cleanup with `defer`/`errdefer`; the compiler lowering
+  workaround is deliberate.
+- No unmarked compiler-defect workaround was found in the new apps.
 
 ---
 
@@ -912,17 +1044,30 @@ This is triage evidence, not authorization.
 8. JSON parser arena ownership (examples).
 9. `renderMono` zero-scale guard; `std_time` gettimeofday failure; `std_buf` growth guards.
 10. Remove/fix mutable test seams and test-only production APIs.
+11. P5-M4D: `cred` registry/backup residue; gem render bounds and `.changed`
+    re-check; print incomplete-job success and 60-line text cap; shot effective
+    row-stride guard. These are small and precede cosmetic extraction.
 
 ### P1: app-common substrate
 
+Delivered in M4C/M4D: `common/tls_http.zig`, `common/mock_http.zig`,
+`common/cred.zig`, `common/text_fold.zig`, `common/ui_gfx.zig`,
+`common/pixel_source.zig`, and `common/pixel_source_win.zig`. Do not re-plan
+these as missing.
+
 1. `common/qr_bmp.zig`.
 2. `common/lan_http.zig` (incremental: token/query/state/log then pump).
-3. `common/app_boot.zig` (base/join/crash/redaction).
+3. `common/app_boot.zig` (base/join/crash/redaction; add new app call sites).
 4. `common/ini.zig`.
 5. `common/cli.zig`.
 6. `common/image_select.zig` + `common/image_load.zig`.
-7. Alias `std_http.TransportFactory`; delete adapters.
-8. Shared test harness where duplication is high.
+7. Export ready-made `std_http.TransportFactory` constructors; delete adapters.
+8. `common/tofu_pins.zig` (gem/print identical pin store).
+9. `common/ui_replay.zig` (gem/irc/print event parsing/replay).
+10. `common/tls_conn.zig` (raw Gemini/IRC TLS connect/pump; share the TLS core,
+    not HTTP protocol).
+11. Fixed-buffer whole-file read helper; extend the shared tier harness pattern.
+12. Shared test harness where duplication is high.
 
 ### P2: stdlib boundaries
 
@@ -944,6 +1089,16 @@ This is triage evidence, not authorization.
 5. z9torr: bencode helper; z9edit/z9torr move self-tests out of production.
 6. Stale demo harness/docs; JSON parser arena; rogue/lisp notes; Game of Life; mud pipelining; LZW defer.
 7. Add independent codec corpus hashes.
+8. z98gem: separate transport/render/UI; remove dead test export; correct the
+   replay claim.
+9. z98irc: move send telemetry/replay out of the production `Client`; derive
+   test output from state; add a native client transcript test.
+10. z98print: split the production client from the mock/replay harness; decide
+    text pagination and job-timeout exit policy; reduce/document BSS.
+11. z98res: promote `z98shot`’s screenshot core to a library module before
+    splitting the 1933-line root.
+12. P5-M4D: add at least one external/reference-generated TLS, IPP, or codec
+    transcript per protocol family; remaining fixtures are self-generated.
 
 ---
 
@@ -972,6 +1127,7 @@ This is triage evidence, not authorization.
 
 - Audit was read-only; most findings are static inspection, not runtime reproduction.
 - Spot-checked directly: `std_arena` guard, GPA safe-free footer use, upload 308 loop, `wgInit` RNG, `hmacBlake2s`, QR `renderMono`, `std_time` gettimeofday, JSON parser arena, `std_http.get/post`.
+- P5-M4D refresh at `b6280e71` was a separate read-only static audit of the new apps/common layer; no compiler, Wine, or tier runs were performed for §5.12.
 - Before fixing, each claim should get a focused RED test/repro:
   - arena near-`maxInt` size;
   - GPA corrupted previous footer under `safe_checks`;
@@ -987,7 +1143,7 @@ This is triage evidence, not authorization.
 
 ## 14. Merge hygiene note
 
-Local merge `p5/m4c-publish-apps` → `zig1_start` at `dfc57bf8` also brought `.superpowers/sdd/2026-12-07-z98-p5-m4c-publish-apps-plan/task-16-fix-report.md` into git. The plan expected `/tmp` logs, not a committed SDD report. This document does not remove it; decide separately whether a cleanup commit is wanted.
+Historical note from the original baseline: local merge `p5/m4c-publish-apps` → `zig1_start` at `dfc57bf8` also brought `.superpowers/sdd/2026-12-07-z98-p5-m4c-publish-apps-plan/task-16-fix-report.md` into git. The plan expected `/tmp` logs, not a committed SDD report. This document does not remove it; decide separately whether a cleanup commit is wanted. The current baseline is `b6280e71`; this note does not affect the P5-M4D findings.
 
 ---
 
