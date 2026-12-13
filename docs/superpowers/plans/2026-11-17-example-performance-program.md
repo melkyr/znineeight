@@ -1065,3 +1065,149 @@ Expected: qrtool HELLO BMP md5 identical to Step 1; every tier reports 0 failure
 git add examples/z98/common/qr_bmp.zig examples/z98/common/tests/qr_bmp_test.zig examples/z98/z98drop/main.zig examples/z98/z98clip/main.zig examples/z98/z98res/main.zig examples/z98/z98arch/ia.zig examples/z98/z98sky/atproto.zig examples/z98/z98up/upload.zig examples/z98/qrtool/main.zig
 git commit -m "refactor(common): share QR/BMP writer"
 ```
+
+### Task 27: LAN HTTP common core (token/query/state/error)
+
+Operator boundary ruling (2026-12-13): incremental core only. This task shares the identical pure helpers; Task 27B will share the buffered framing/pump. App `Conn`, accept loop, body handling, file streaming, logging, token persistence, and routes stay app-local.
+
+**Files:**
+- Create: `examples/z98/common/lan_http.zig`
+- Create: `examples/z98/common/tests/lan_http_test.zig`
+- Modify: `examples/z98/z98drop/drop.zig` (token/RNG/state-write/query/compare/error-reason helpers)
+- Modify: `examples/z98/z98clip/clip.zig` (same helpers)
+- Test: `examples/z98/z98drop/tests/tier_drop.sh`, `examples/z98/z98clip/tests/tier_clip.sh`
+
+**Interfaces:**
+- Consumes: `std_http1.HttpError`, `std_state.writeTextState/readTextState`, `std_time.highRes/ticksMs`, `std_win32_shell.GetCursorPos`, `std_parse.parseUint`, `std_arena.Arena`.
+- Produces (exact):
+  - `pub const HEADER_CAP: usize = 8192;` `pub const TOKEN_LEN: usize = 22;` `pub const HEADER_TIMEOUT_MS: u32 = 10000;` `pub const BODY_TIMEOUT_MS: u32 = 30000;` `pub const TOTAL_TIMEOUT_MS: u32 = 600000;`
+  - `pub fn validToken(s: []const u8) bool`
+  - `pub fn queryToken(query: []const u8) []const u8`
+  - `pub fn tokenEqual(expected: []const u8, got: []const u8) bool`
+  - `pub fn authorize(query: []const u8, token: []const u8) bool`
+  - `pub fn b64url16(in: []const u8, out: []u8) usize`
+  - `pub fn makeToken(out: *[TOKEN_LEN]u8) void`
+  - `pub fn writeTokenState(path: []const u8, token: []const u8) bool`
+  - `pub fn writeTokenCountersState(path: []const u8, token: []const u8, up: u32, down: u32) bool`
+  - `pub fn statusForHttpError(err: http1.HttpError) u16`
+  - `pub fn reasonForStatus(code: u16) []const u8`
+- Pinned behavior (verbatim from the two current implementations): token alphabet `A-Za-z0-9-_`, 16 random bytes -> 22 chars no padding; `validToken` requires length 22 and every char in the alphabet; `queryToken` returns the first `&`-separated pair starting with `t=` to the next `&`, else empty; `tokenEqual` sets a diff on length mismatch, loops over `expected.len` XOR-accumulating `expected[i] ^ (got[i] or 0)`, no early exit; `authorize(query, token)` is `tokenEqual(token, queryToken(query))`. RNG: Win32 `CryptAcquireContextA`/`CryptGenRandom`/`CryptReleaseContext` then xorshift fallback seeded by `highRes`, `ticksMs`, PID, cursor (`std_win32_shell.GetCursorPos`), and `GlobalMemoryStatus`; `s == 0` becomes `0x9E3779B97F4A7C15`. State bodies: `token=<tok>\n` (clip) and `token=<tok>\nup=<u32>\ndown=<u32>\n` (drop), written via `std_state.writeTextState`; return false on write failure. Error mapping: 431/405/505/411/501/417 else 400; reasons exactly "Request Header Fields Too Large", "Method Not Allowed", "HTTP Version Not Supported", "Length Required", "Not Implemented", "Expectation Failed", else "Bad Request".
+
+- [ ] **Step 1: Write the failing helper test**
+
+`examples/z98/common/tests/lan_http_test.zig` (ck/exit pattern from `text_fold_test.zig`):
+
+```zig
+// lan_http_test.zig — native gate for the shared LAN HTTP helpers.
+const std = @import("std");
+const lan = @import("../lan_http.zig");
+const state = @import("std_state.zig");
+const http1 = @import("std_http1.zig");
+const arena_mod = @import("std_arena.zig");
+
+var g_buf: [65536]u8 = undefined;
+var g_fail: u32 = 0;
+fn ck(what: []const u8, cond: bool) void {
+    std.io.write(what);
+    if (cond) { std.io.write(" 1\n"); } else { std.io.write(" 0\n"); g_fail += 1; }
+}
+fn eq(a: []const u8, b: []const u8) bool { return a.len == b.len and std.str.eql(a, b); }
+
+fn run() void {
+    var raw: [16]u8 = undefined;
+    var ri: usize = 0;
+    while (ri < raw.len) : (ri += 1) { raw[ri] = @intCast(u8, ri); }
+    var tok: [lan.TOKEN_LEN]u8 = undefined;
+    const n = lan.b64url16(raw[0..], tok[0..]);
+    ck("b64_len", n == 22);
+    ck("b64_value", eq(tok[0..], "AAECAwQFBgcICQoLDA0ODw"));
+    ck("valid_token", lan.validToken(tok[0..]));
+    ck("valid_len21", !lan.validToken(tok[0..21]));
+    ck("valid_pad", !lan.validToken("AAAAAAAAAAAAAAAAAAAAA="));
+
+    ck("query_first", eq(lan.queryToken("t=abc&x=1"), "abc"));
+    ck("query_later", eq(lan.queryToken("x=1&t=abc&z=2"), "abc"));
+    ck("query_absent", eq(lan.queryToken("x=1"), ""));
+    ck("token_equal", lan.tokenEqual("abc", "abc"));
+    ck("token_diff", !lan.tokenEqual("abc", "abd"));
+    ck("token_len", !lan.tokenEqual("abc", "ab"));
+    ck("authorize_ok", lan.authorize("t=abc", "abc"));
+    ck("authorize_bad", !lan.authorize("t=abd", "abc"));
+
+    var t2: [lan.TOKEN_LEN]u8 = undefined;
+    lan.makeToken(&t2);
+    ck("make_token", lan.validToken(t2[0..]));
+
+    var a = arena_mod.init(g_buf[0..]);
+    ck("state_token", lan.writeTokenState("/tmp/lan_http_token.state", tok[0..]));
+    const b1 = state.readTextState(&a, "/tmp/lan_http_token.state") catch "";
+    ck("state_token_body", eq(b1, "token=AAECAwQFBgcICQoLDA0ODw\n"));
+
+    ck("state_counters", lan.writeTokenCountersState("/tmp/lan_http_counters.state", "abc", 3, 4));
+    const b2 = state.readTextState(&a, "/tmp/lan_http_counters.state") catch "";
+    ck("state_counters_body", eq(b2, "token=abc\nup=3\ndown=4\n"));
+
+    ck("status_431", lan.statusForHttpError(error.HeaderTooLarge) == 431);
+    ck("status_405", lan.statusForHttpError(error.UnsupportedMethod) == 405);
+    ck("status_400", lan.statusForHttpError(error.BadRequest) == 400);
+    ck("reason_405", eq(lan.reasonForStatus(405), "Method Not Allowed"));
+    ck("reason_431", eq(lan.reasonForStatus(431), "Request Header Fields Too Large"));
+    ck("reason_default", eq(lan.reasonForStatus(404), "Bad Request"));
+
+    if (g_fail != 0) { std.io.write("lan_http_test FAIL\n"); std.os.exit(1); }
+    std.io.write("lan_http_test ok\n");
+}
+pub fn main() void { run(); }
+```
+
+- [ ] **Step 2: Run the test to verify it fails**
+
+```bash
+ZIG=/tmp/p5post_v178/zig1_5_clean
+OUT=/tmp/t27_test && rm -rf "$OUT" && mkdir -p "$OUT"
+"$ZIG" -fsafe -o "$OUT" examples/z98/common/tests/lan_http_test.zig
+```
+Expected: compile failure (`lan_http.zig` missing).
+
+- [ ] **Step 3: Implement `examples/z98/common/lan_http.zig`**
+
+Implement the exact Produces API and pinned behavior. Move the crypto externs (`CryptAcquireContextA`, `CryptGenRandom`, `CryptReleaseContext`, `GetCurrentProcessId`, `GlobalMemoryStatus`), `Point`, `MemoryStatus`, and the local null-C-string helper into this module; use `std_win32_shell.GetCursorPos` for the cursor entropy. Keep `fillRandom` internal. Header/comment style follows `common/cred.zig`.
+
+- [ ] **Step 4: Run the test to verify it passes**
+
+```bash
+ZIG=/tmp/p5post_v178/zig1_5_clean
+OUT=/tmp/t27_test && rm -rf "$OUT" && mkdir -p "$OUT"
+"$ZIG" -fsafe -o "$OUT" examples/z98/common/tests/lan_http_test.zig
+sh "$OUT/build_target.sh" linux "$OUT/lan_http_test"
+"$OUT/lan_http_test"
+```
+Expected: `lan_http_test ok`.
+
+- [ ] **Step 5: Migrate z98drop**
+
+Delete the local `B64`, crypto externs/constants, `Point`, `MemoryStatus`, `nullCstr`, `validToken`, `b64url16`, `xsNext`, `fallbackSeed`, `xorshiftFill`, `fillRandom`, `makeToken`, `queryToken`, `tokenEqual`, `statusForHttpError`, `reasonForStatus`. Call `lan_http.makeToken(&e.token)`, set `e.token_len = lan_http.TOKEN_LEN`, use `lan_http.validToken` in `loadState`, `lan_http.authorize(c.req.query, e.token[0..e.token_len])` in `handleHeaders`, and replace `writeState`'s body with `lan_http.writeTokenCountersState(e.state_path[0..e.state_len], e.token[0..e.token_len], e.up, e.down)`. Keep `up`/`down` parsing in `loadState` unchanged.
+
+- [ ] **Step 6: Migrate z98clip**
+
+Delete the same local helpers plus the local `GetCursorPos` extern if it becomes unused. Use `lan_http.makeToken(&e.token)` + `lan_http.TOKEN_LEN`, `lan_http.authorize`, and `lan_http.writeTokenState` for `writeState`. Keep TTL/config/body/routes unchanged.
+
+- [ ] **Step 7: Verify helpers, no duplicates, and both tiers**
+
+```bash
+ZIG=/tmp/p5post_v178/zig1_5_clean
+OUT=/tmp/t27_post && rm -rf "$OUT" && mkdir -p "$OUT"
+"$ZIG" -fsafe -o "$OUT" examples/z98/common/tests/lan_http_test.zig
+sh "$OUT/build_target.sh" linux "$OUT/lan_http_test" && "$OUT/lan_http_test"
+grep -n "fn validToken\|fn b64url16\|fn tokenEqual\|fn statusForHttpError\|fn reasonForStatus" examples/z98/z98drop/drop.zig examples/z98/z98clip/clip.zig   # expect no hits
+ZIG="$ZIG" sh examples/z98/z98drop/tests/tier_drop.sh
+ZIG="$ZIG" sh examples/z98/z98clip/tests/tier_clip.sh
+```
+Expected: `lan_http_test ok`; grep finds no duplicate local helpers; both tiers report 0 failures (record counts). Run sequentially.
+
+- [ ] **Step 8: Commit**
+
+```bash
+git add examples/z98/common/lan_http.zig examples/z98/common/tests/lan_http_test.zig examples/z98/z98drop/drop.zig examples/z98/z98clip/clip.zig
+git commit -m "refactor(common): share LAN HTTP helpers"
+```
