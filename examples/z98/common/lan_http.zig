@@ -17,13 +17,13 @@
 // rollback). The writers return false on any write failure.
 //
 // Z98 subset only; free functions, no generics, strict @intCast, switch else.
-@cInclude("<std_os_prelude.h>\n#ifdef _WIN32\n#include <wincrypt.h>\n#endif");
 
 const http1 = @import("std_http1.zig");
 const state_mod = @import("std_state.zig");
 const time = @import("std_time.zig");
 const parse = @import("std_parse.zig");
 const win32_shell = @import("std_win32_shell.zig");
+const lan_http_pal = @import("lan_http_pal.zig");
 
 pub const HEADER_CAP: usize = 8192;
 pub const TOKEN_LEN: usize = 22;
@@ -32,9 +32,6 @@ pub const BODY_TIMEOUT_MS: u32 = 30000;
 pub const TOTAL_TIMEOUT_MS: u32 = 600000;
 
 const B64: []const u8 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-
-const PROV_RSA_FULL: u32 = 1;
-const CRYPT_VERIFYCONTEXT: u32 = @intCast(u32, 0xF0000000);
 
 // win32 structures used only for entropy seeding. MEMORYSTATUS is eight DWORD
 // values on 32-bit Windows; Point is the two-LONG POINT layout.
@@ -50,15 +47,8 @@ const MemoryStatus = struct {
     dwAvailVirtual: u32,
 };
 
-pub extern "stdcall" fn CryptAcquireContextA(phProv: *void, szContainer: [*]const u8, szProvider: [*]const u8, dwProvType: u32, dwFlags: u32) i32;
-pub extern "stdcall" fn CryptGenRandom(hProv: u32, dwLen: u32, pbBuffer: [*]u8) i32;
-pub extern "stdcall" fn CryptReleaseContext(hProv: u32, dwFlags: u32) i32;
 pub extern "stdcall" fn GetCurrentProcessId() u32;
 pub extern "stdcall" fn GlobalMemoryStatus(lpBuffer: *void) void;
-
-fn nullCstr() [*]const u8 {
-    return @intToPtr([*]const u8, @intCast(usize, 0));
-}
 
 fn appendStr(dst: []u8, at: *usize, s: []const u8) bool {
     if (at.* + s.len > dst.len) return false;
@@ -183,14 +173,7 @@ fn xorshiftFill(buf: []u8) void {
 }
 
 fn fillRandom(buf: []u8) void {
-    if (@isWindows()) {
-        var prov: u32 = 0;
-        if (CryptAcquireContextA(@ptrCast(*void, &prov), nullCstr(), nullCstr(), PROV_RSA_FULL, CRYPT_VERIFYCONTEXT) != 0) {
-            const ok = CryptGenRandom(prov, @intCast(u32, buf.len), buf.ptr) != 0;
-            _ = CryptReleaseContext(prov, 0);
-            if (ok) return;
-        }
-    }
+    if (lan_http_pal.cryptRandom(buf)) return;
     xorshiftFill(buf);
 }
 

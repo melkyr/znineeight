@@ -18,7 +18,6 @@
 // Z98 subset only; free functions, no generics, strict @intCast, switch else.
 
 @cInclude("<std_os_prelude.h>");
-@cInclude("<wincrypt.h>");
 
 const std = @import("std");
 const net = @import("std_net.zig");
