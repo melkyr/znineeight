@@ -19,6 +19,7 @@
 // Z98 subset only; free functions, no generics, strict @intCast, switch else.
 
 const http1 = @import("std_http1.zig");
+const net = @import("std_net.zig");
 const state_mod = @import("std_state.zig");
 const time = @import("std_time.zig");
 const parse = @import("std_parse.zig");
@@ -228,4 +229,73 @@ pub fn reasonForStatus(code: u16) []const u8 {
     if (code == 501) return "Not Implemented";
     if (code == 417) return "Expectation Failed";
     return "Bad Request";
+}
+
+pub const Drain = enum { done, would_block, failed };
+
+pub fn resetW(c: *http1.Conn, fd: net.Socket, resp_buf: []u8) void {
+    c.* = http1.connSocket(fd, resp_buf);
+}
+
+pub fn drain(c: *http1.Conn) Drain {
+    while (c.sent < c.used) {
+        http1.flush(c) catch |err| {
+            if (err == error.WouldBlock) return Drain.would_block;
+            return Drain.failed;
+        };
+    }
+    return Drain.done;
+}
+
+pub fn writeHead(c: *http1.Conn, code: u16, reason: []const u8, ctype: []const u8, length: u64) bool {
+    http1.writeStatus(c, code, reason) catch return false;
+    http1.writeHeader(c, "Content-Type", ctype) catch return false;
+    var nb: [24]u8 = undefined;
+    http1.writeHeader(c, "Content-Length", parse.utoa64(nb[0..], length)) catch return false;
+    http1.writeHeader(c, "Connection", "close") catch return false;
+    http1.endHeaders(c) catch return false;
+    return true;
+}
+
+pub const Pump = enum { more, done, failed };
+
+pub fn pumpBuffered(c: *http1.Conn, body: []const u8, sent: *usize, headers_done: *bool) Pump {
+    if (!headers_done.*) {
+        switch (drain(c)) {
+            .done => headers_done.* = true,
+            .would_block => return Pump.more,
+            else => return Pump.failed,
+        }
+    }
+    while (sent.* < body.len) {
+        switch (drain(c)) {
+            .done => {},
+            .would_block => return Pump.more,
+            else => return Pump.failed,
+        }
+        var n = body.len - sent.*;
+        if (n > c.out.len) n = c.out.len;
+        http1.writeBody(c, body[sent.* .. sent.* + n]) catch |err| {
+            if (err == error.WouldBlock) return Pump.more;
+            return Pump.failed;
+        };
+        sent.* += n;
+    }
+    switch (drain(c)) {
+        .done => return Pump.done,
+        .would_block => return Pump.more,
+        else => return Pump.failed,
+    }
+}
+
+pub fn errorBody(reason: []const u8, out: []u8) []const u8 {
+    var n: usize = reason.len;
+    if (n > out.len) n = out.len;
+    var i: usize = 0;
+    while (i < n) : (i += 1) out[i] = reason[i];
+    if (n < out.len) {
+        out[n] = '\n';
+        n += 1;
+    }
+    return out[0..n];
 }

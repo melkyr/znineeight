@@ -521,7 +521,7 @@ pub fn announceListen(e: *Drop) void {
 // --- connection lifecycle ---------------------------------------------------
 
 fn resetW(c: *Conn) void {
-    c.w = http1.connSocket(c.fd, c.resp_buf[0..]);
+    lan_http.resetW(&c.w, c.fd, c.resp_buf[0..]);
 }
 
 fn resetResponse(c: *Conn) void {
@@ -644,14 +644,14 @@ fn nullVoidPtr() *void {
 // --- response writer --------------------------------------------------------
 
 fn drain(c: *Conn) bool {
-    while (c.w.sent < c.w.used) {
-        http1.flush(&c.w) catch |err| {
-            if (err == error.WouldBlock) return false;
+    switch (lan_http.drain(&c.w)) {
+        .done => return true,
+        .would_block => return false,
+        else => {
             closeConn(c);
             return false;
-        };
+        },
     }
-    return true;
 }
 
 fn pumpResponse(c: *Conn) void {
@@ -659,22 +659,6 @@ fn pumpResponse(c: *Conn) void {
     if (!c.resp_headers_done) {
         if (!drain(c)) return;
         c.resp_headers_done = true;
-    }
-    if (c.resp_kind == RespKind.buffered) {
-        while (c.resp_body_sent < c.resp_body_len) {
-            if (!drain(c)) return;
-            var n = c.resp_body_len - c.resp_body_sent;
-            if (n > c.w.out.len) n = c.w.out.len;
-            http1.writeBody(&c.w, c.body_buf[c.resp_body_sent .. c.resp_body_sent + n]) catch |err| {
-                if (err == error.WouldBlock) return;
-                closeConn(c);
-                return;
-            };
-            c.resp_body_sent += n;
-        }
-        if (!drain(c)) return;
-        closeConn(c);
-        return;
     }
     if (c.resp_kind == RespKind.file) {
         while (c.resp_remaining > 0) {
@@ -697,8 +681,12 @@ fn pumpResponse(c: *Conn) void {
         closeConn(c);
         return;
     }
-    if (!drain(c)) return;
-    closeConn(c);
+    switch (lan_http.pumpBuffered(&c.w, c.body_buf[0..c.resp_body_len], &c.resp_body_sent, &c.resp_headers_done)) {
+        .more => return,
+        .done => closeConn(c),
+        .failed => closeConn(c),
+        else => closeConn(c),
+    }
 }
 
 fn beginResponse(c: *Conn, code: u16, reason: []const u8, ctype: []const u8, length: u64, kind: RespKind) void {
@@ -717,27 +705,10 @@ fn beginResponse(c: *Conn, code: u16, reason: []const u8, ctype: []const u8, len
         c.resp_remaining = saved_remaining;
     }
     c.phase = Phase.write_response;
-    http1.writeStatus(&c.w, code, reason) catch {
+    if (!lan_http.writeHead(&c.w, code, reason, ctype, length)) {
         closeConn(c);
         return;
-    };
-    http1.writeHeader(&c.w, "Content-Type", ctype) catch {
-        closeConn(c);
-        return;
-    };
-    var nb: [24]u8 = undefined;
-    http1.writeHeader(&c.w, "Content-Length", utoaStr(nb[0..], length)) catch {
-        closeConn(c);
-        return;
-    };
-    http1.writeHeader(&c.w, "Connection", "close") catch {
-        closeConn(c);
-        return;
-    };
-    http1.endHeaders(&c.w) catch {
-        closeConn(c);
-        return;
-    };
+    }
     pumpResponse(c);
 }
 
@@ -759,10 +730,8 @@ fn sendText(c: *Conn, code: u16, reason: []const u8, text: []const u8, head: boo
 
 fn sendError(c: *Conn, code: u16, reason: []const u8, head: bool) void {
     var body: [96]u8 = undefined;
-    var p: usize = 0;
-    _ = appendStr(body[0..], &p, reason);
-    _ = appendByte(body[0..], &p, '\n');
-    sendText(c, code, reason, body[0..p], head);
+    const b = lan_http.errorBody(reason, body[0..]);
+    sendText(c, code, reason, b, head);
 }
 
 // --- multipart/upload -------------------------------------------------------
