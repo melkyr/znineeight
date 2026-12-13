@@ -1212,3 +1212,155 @@ Expected: `lan_http_test ok`; grep finds no duplicate local helpers; both tiers 
 git add examples/z98/common/lan_http.zig examples/z98/common/lan_http_pal.zig examples/z98/common/tests/lan_http_test.zig examples/z98/z98drop/drop.zig examples/z98/z98clip/clip.zig
 git commit -m "refactor(common): share LAN HTTP helpers"
 ```
+
+### Task 27B: LAN HTTP buffered framing/pump core
+
+Operator-approved split (2026-12-13): share the identical reset/drain/framing/buffered-pump primitives. App `Conn`, accept loop, body handling, file streaming, `sendBodyResponse` wrappers, routes, logging, and close/cleanup order stay app-local.
+
+**Files:**
+- Modify: `examples/z98/common/lan_http.zig` (add pump API)
+- Create: `examples/z98/common/tests/lan_http_pump_test.zig`
+- Modify: `examples/z98/z98drop/drop.zig` (`resetW`, `drain`, `pumpResponse`, `beginResponse` head writes, `sendError`)
+- Modify: `examples/z98/z98clip/clip.zig` (same)
+- Test: `examples/z98/z98drop/tests/tier_drop.sh`, `examples/z98/z98clip/tests/tier_clip.sh`
+
+**Interfaces:**
+- Consumes: `std_http1.Conn/writeStatus/writeHeader/endHeaders/writeBody/flush/connWithSend/connMemory`, `std_net.Socket`.
+- Produces (exact):
+  - `pub const Drain = enum { done, would_block, failed };`
+  - `pub fn resetW(c: *http1.Conn, fd: net.Socket, resp_buf: []u8) void` — `c.* = http1.connSocket(fd, resp_buf)`.
+  - `pub fn drain(c: *http1.Conn) Drain` — `while (c.sent < c.used) flush`; `WouldBlock -> .would_block`, other error -> `.failed`, else `.done`. It never closes.
+  - `pub fn writeHead(c: *http1.Conn, code: u16, reason: []const u8, ctype: []const u8, length: u64) bool` — `writeStatus` then `Content-Type`, `Content-Length` (`utoa64`), `Connection: close`, `endHeaders`; false on any error.
+  - `pub const Pump = enum { more, done, failed };`
+  - `pub fn pumpBuffered(c: *http1.Conn, body: []const u8, sent: *usize, headers_done: *bool) Pump` — drain headers if not done; then loop `writeBody` in `c.out.len` chunks with a drain before each; `WouldBlock -> .more`, other write error -> `.failed`; final drain; `.done`/`.more`/`.failed`. It never closes.
+  - `pub fn errorBody(reason: []const u8, out: []u8) []const u8` — append bounded `reason` then `\n`; returns the written slice.
+
+- [ ] **Step 1: Write the failing pump test**
+
+`examples/z98/common/tests/lan_http_pump_test.zig`:
+
+```zig
+// lan_http_pump_test.zig — byte/drain gate for the shared LAN HTTP pump.
+const std = @import("std");
+const lan = @import("../lan_http.zig");
+const http1 = @import("std_http1.zig");
+
+var g_cap: [8192]u8 = undefined;
+var g_cap_len: usize = 0;
+var g_block = false;
+var g_fail: u32 = 0;
+fn ck(what: []const u8, cond: bool) void {
+    std.io.write(what);
+    if (cond) { std.io.write(" 1\n"); } else { std.io.write(" 0\n"); g_fail += 1; }
+}
+fn eq(a: []const u8, b: []const u8) bool { return a.len == b.len and std.str.eql(a, b); }
+fn capSend(w: *http1.Conn, data: []const u8) http1.HttpError!usize {
+    _ = w;
+    var i: usize = 0;
+    while (i < data.len and g_cap_len < g_cap.len) : (i += 1) {
+        g_cap[g_cap_len] = data[i];
+        g_cap_len += 1;
+    }
+    return data.len;
+}
+fn blockOnceSend(w: *http1.Conn, data: []const u8) http1.HttpError!usize {
+    if (!g_block) {
+        g_block = true;
+        return error.WouldBlock;
+    }
+    return capSend(w, data);
+}
+
+fn run() void {
+    var work: [4096]u8 = undefined;
+    g_cap_len = 0;
+
+    var w = http1.connWithSend(work[0..], capSend);
+    ck("write_head", lan.writeHead(&w, 200, "OK", "text/plain", 5));
+    var sent: usize = 0;
+    var hdone: bool = false;
+    ck("pump_done", lan.pumpBuffered(&w, "HELLO", &sent, &hdone) == lan.Pump.done);
+    ck("pump_hdone", hdone and sent == 5);
+    ck("wire_bytes", eq(g_cap[0..g_cap_len],
+        "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\nConnection: close\r\n\r\nHELLO"));
+
+    g_cap_len = 0;
+    g_block = false;
+    var w2 = http1.connWithSend(work[0..], blockOnceSend);
+    ck("write_head2", lan.writeHead(&w2, 200, "OK", "text/plain", 5));
+    var sent2: usize = 0;
+    var hdone2: bool = false;
+    ck("pump_more", lan.pumpBuffered(&w2, "HELLO", &sent2, &hdone2) == lan.Pump.more);
+    ck("pump_done2", lan.pumpBuffered(&w2, "HELLO", &sent2, &hdone2) == lan.Pump.done);
+    ck("wire_bytes2", eq(g_cap[0..g_cap_len],
+        "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\nConnection: close\r\n\r\nHELLO"));
+
+    var eb: [32]u8 = undefined;
+    ck("error_body", eq(lan.errorBody("Not Found", eb[0..]), "Not Found\n"));
+    var tiny: [4]u8 = undefined;
+    const tb = lan.errorBody("Not Found", tiny[0..]);
+    ck("error_body_bounded", tb.len <= tiny.len);
+
+    var mem: [64]u8 = undefined;
+    var w3 = http1.connMemory(mem[0..]);
+    lan.resetW(&w3, -1, mem[0..]);
+    ck("reset_w", w3.used == 0 and w3.sent == 0);
+
+    if (g_fail != 0) { std.io.write("lan_http_pump_test FAIL\n"); std.os.exit(1); }
+    std.io.write("lan_http_pump_test ok\n");
+}
+pub fn main() void { run(); }
+```
+
+- [ ] **Step 2: Run it to verify it fails**
+
+```bash
+ZIG=/tmp/p5post_v178/zig1_5_clean
+OUT=/tmp/t27b_test && rm -rf "$OUT" && mkdir -p "$OUT"
+"$ZIG" -fsafe -o "$OUT" examples/z98/common/tests/lan_http_pump_test.zig
+```
+Expected: compile failure (missing pump API).
+
+- [ ] **Step 3: Implement the pump API in `lan_http.zig`**
+
+Implement the exact Produces block. `writeHead` uses the same header order and `utoa64` spelling as the apps; `pumpBuffered` mirrors the buffered branches: drain before headers, chunk `body` by `c.out.len`, drain before each `writeBody`, final drain. Never close.
+
+- [ ] **Step 4: Run the pump test to verify it passes**
+
+```bash
+ZIG=/tmp/p5post_v178/zig1_5_clean
+OUT=/tmp/t27b_test && rm -rf "$OUT" && mkdir -p "$OUT"
+"$ZIG" -fsafe -o "$OUT" examples/z98/common/tests/lan_http_pump_test.zig
+sh "$OUT/build_target.sh" linux "$OUT/lan_http_pump_test"
+"$OUT/lan_http_pump_test"
+```
+Expected: `lan_http_pump_test ok`.
+
+- [ ] **Step 5: Migrate z98drop**
+
+`resetW(c)` -> `lan_http.resetW(&c.w, c.fd, c.resp_buf[0..])`. `drain(c)` becomes a thin wrapper: `.done -> true`, `.would_block -> false`, `.failed -> closeConn(c); false` (switch needs `else`). In `pumpResponse`, keep the `RespKind.file` branch unchanged; replace the buffered/none tail with `switch (lan_http.pumpBuffered(&c.w, c.body_buf[0..c.resp_body_len], &c.resp_body_sent, &c.resp_headers_done))`: `.more -> return`, `.done`/`.failed`/`else -> closeConn(c)`. In `beginResponse`, replace the status/header/endHeaders block with `if (!lan_http.writeHead(...)) { closeConn(c); return; }` (keep `resetW`/`resetResponse`/kind/file-field handling and the final `pumpResponse`). `sendError` builds its body via `lan_http.errorBody(reason, body[0..])`.
+
+- [ ] **Step 6: Migrate z98clip**
+
+Same `resetW`/`drain` wrappers; `pumpResponse` becomes the shared switch; `beginResponse` replaces the head-write block with `writeHead`; `sendError` uses `errorBody`. Keep `send_len`/phase/resetResponse behavior.
+
+- [ ] **Step 7: Verify pump bytes, helpers, and both tiers**
+
+```bash
+ZIG=/tmp/p5post_v178/zig1_5_clean
+OUT=/tmp/t27b_post && rm -rf "$OUT" && mkdir -p "$OUT"
+"$ZIG" -fsafe -o "$OUT" examples/z98/common/tests/lan_http_pump_test.zig
+sh "$OUT/build_target.sh" linux "$OUT/lan_http_pump_test" && "$OUT/lan_http_pump_test"
+"$ZIG" -fsafe -o "$OUT" examples/z98/common/tests/lan_http_test.zig
+sh "$OUT/build_target.sh" linux "$OUT/lan_http_test" && "$OUT/lan_http_test"
+ZIG="$ZIG" sh examples/z98/z98drop/tests/tier_drop.sh
+ZIG="$ZIG" sh examples/z98/z98clip/tests/tier_clip.sh
+```
+Expected: both native tests ok; both tiers report the same pass/fail/PENDING counts as Task 27 (41/0/3 and 39/0/4). Run sequentially.
+
+- [ ] **Step 8: Commit**
+
+```bash
+git add examples/z98/common/lan_http.zig examples/z98/common/tests/lan_http_pump_test.zig examples/z98/z98drop/drop.zig examples/z98/z98clip/clip.zig
+git commit -m "refactor(common): share LAN HTTP buffered pump"
+```
