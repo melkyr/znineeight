@@ -20,16 +20,17 @@ set -euo pipefail
 #      safety net (EXPR_GUARD_MAX) that must not fire on legal input; when it
 #      does not trip this case passes with a note;
 #   5. the four 8-pin entries still emit and their `-fsafe`/`-ffast`
-#      `--dump-c89` md5s match the authoritative 8-pin table. D22/F6 added
-#      the explicit Z98_CDECL token on bare fn-pointer typedefs (seed v151
-#      re-baseline); P5-M2 F1 adds Z98_CDECL to default-cdecl definitions and
-#      forward declarations and freezes the two postfix stdlib injections, so
-#      all eight pins were re-baselined again for F1 (no other emitted bytes
-#      moved):
-#        mud  49ec25972e7a90970458f51c09399ec1 / 14220195790eb1d9b54eb696c86f023e
-#        gol  2986d99385165e9a7a7f8a2aaff47509 / a6796b21a5d65aa9c13c04df28f84f00
-#        lisp e126e109d821d76edda060571d55e607 / fa603923b4e01a6c4721eb6755cd3d1c
-#        json 421e3e366ccdf7de94a2b1031e58044b / 8b03b9ed6aa4be6c50e730fc4407bc34
+#      `--dump-c89` md5s match the authoritative 8-pin table. Historical:
+#      D22/F6 added the explicit Z98_CDECL token on bare fn-pointer typedefs
+#      (seed v151 re-baseline); P5-M2 F1 added Z98_CDECL to default-cdecl
+#      definitions/forward declarations and froze the two postfix stdlib
+#      injections. The v178 rotation is std-only (fixed point 0e78817e
+#      unchanged), so all eight pins were re-baselined for the Part B P0
+#      stdlib edits:
+#        mud  37d31db335aef5760043071a320cdf74 / 22b58206a9c753fc56350d5ae679b4ee
+#        gol  6a3780bd9f4136610f6f42770580d539 / 3a7bd17a325cb6c65a690442bd362639
+#        lisp a1b575941d459b575d9a6d265fc5a562 / e1fd3f27c734c0cb90b3aaba196fc398
+#        json c68e8f763586469f46bc898dde3925fc / 0dbf5c8b81024d6f83fbd28a287c25dc
 #      (left = `-fsafe`, right = `-ffast`);
 #   6. a generated 120-term RUNTIME-VALUED (not literal-folded) left-deep `+`
 #      chain compiles rc=0 under `ulimit -s 1024` (Task 2 trampoline) and its
@@ -332,13 +333,13 @@ pin_check() {
 
 if [ "$seed_ok" -eq 1 ]; then
     pin_check "examples/z98/mud_server/main.zig" \
-        "49ec25972e7a90970458f51c09399ec1" "14220195790eb1d9b54eb696c86f023e" mud_server
+        "37d31db335aef5760043071a320cdf74" "22b58206a9c753fc56350d5ae679b4ee" mud_server
     pin_check "examples/z98/game_of_life/main.zig" \
-        "2986d99385165e9a7a7f8a2aaff47509" "a6796b21a5d65aa9c13c04df28f84f00" game_of_life
+        "6a3780bd9f4136610f6f42770580d539" "3a7bd17a325cb6c65a690442bd362639" game_of_life
     pin_check "examples/z98/lisp_interpreter_curr/main.zig" \
-        "e126e109d821d76edda060571d55e607" "fa603923b4e01a6c4721eb6755cd3d1c" lisp_interpreter_curr
+        "a1b575941d459b575d9a6d265fc5a562" "e1fd3f27c734c0cb90b3aaba196fc398" lisp_interpreter_curr
     pin_check "examples/z98/json_parser/main.zig" \
-        "421e3e366ccdf7de94a2b1031e58044b" "8b03b9ed6aa4be6c50e730fc4407bc34" json_parser
+        "c68e8f763586469f46bc898dde3925fc" "0dbf5c8b81024d6f83fbd28a287c25dc" json_parser
 fi
 
 # ---- 6. 120-term runtime-valued left-deep `+` chain (Task 2 RED->GREEN) ----
