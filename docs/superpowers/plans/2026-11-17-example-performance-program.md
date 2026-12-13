@@ -6,7 +6,7 @@
 
 **Architecture:** Part A is the historical performance program. Part B is a correctness-first cleanup: allocator/upload/HTTP/crypto safety, then a post-P0 decision on app-common extraction, stdlib boundary cleanup, and example decomposition. Refactor work is gated behind the P0 stop; stdlib changes do not start until the operator decides whether they justify a new seed.
 
-**Tech Stack:** Z98 (strict Zig subset) emitting C89; current seed baseline **v177**, fixed point `0e78817e97d520355ea13406a38c5637`; `-fsafe` is the current gate/release profile (`-ffast` remains blocked by D36); Linux host gates build `-m32 -std=c89`; per-example `tests/tier_*.sh`. OWC `/ox` and Win98 execution remain operator-only.
+**Tech Stack:** Z98 (strict Zig subset) emitting C89; current seed baseline **v178**, fixed point `0e78817e97d520355ea13406a38c5637`; `-fsafe` is the current gate/release profile (`-ffast` remains blocked by D36); Linux host gates build `-m32 -std=c89`; per-example `tests/tier_*.sh`. OWC `/ox` and Win98 execution remain operator-only.
 
 **Spec:** This plan implements the findings recorded in `examples/z98/z9gb/KNOWN_GAPS.md` (§3, §3.1), `examples/z98/z9play/NOTES.md`, `examples/z98/z9play/demo/win9x_README.txt`, and the audit in this plan's task list. Where a spec doc exists it is the authority: `docs/superpowers/specs/2026-10-11-z9play-ogg-player-design.md`, `docs/superpowers/specs/2026-10-19-z9play-streaming-playback-design.md`.
 
@@ -16,7 +16,7 @@
 - Edits: use only the `edit` tool or `fastedit` (line-based). **Python/sed bulk transforms are prohibited** (`docs/sf/AGENTS.md` X.3). Re-read before every `fastedit`.
 - Do not change compiler emission pins: the 8-pin `--dump-c89` table in `docs/sf/QUICK_REF.md` must not move. Example sources are user code; each example's own recorded dump md5 (in its `NOTES.md`/`README.md`) must be re-baselined in the task that changes it.
 - Current build profile: `-osw` + default `-fsafe`. `-ffast` is blocked by D36 and must not be used for release or P0 safety gates. The existing `run_fixtures.sh` `-ffast` sweep is a deterministic regression harness only; P0 safety cases use `run_crypto_safe.sh`/`run_gpa_safe.sh`. App-tier fixture recorders may use `-ffast` only as test data generators, never as the shipped app build. OWC `/ox` remains operator-only.
-- Tasks 0-20 are historical performance work. Do not re-run them. Part B starts at Task 21 on seed v177; its P1-P3 phases are blocked until STOP-P0.
+- Tasks 0-20 are historical performance work. Do not re-run them. Part B starts at Task 21 on seed v178; P1 is operator-authorized (Tasks 26-30) and P2/P3 remain blocked until the next operator STOP.
 - P0 is correctness/security only. Do not start P1/P2/P3, do not change stdlib after P0 without the seed decision, and do not mix the two.
 - Do not re-plan or duplicate modules already delivered: `common/cred.zig`, `common/tls_http.zig`, `common/mock_http.zig`, `common/text_fold.zig`, `common/ui_gfx.zig`, `common/pixel_source.zig`, `common/pixel_source_win.zig`, `common/ui_replay.zig`, `common/ui_settings.zig`, `common/ui_geom.zig`.
 - No compiler/emitter changes, no new generic/method/trait abstractions, no hidden heap, no local array over 4 KiB, and no changes to the do-not-refactor areas listed in this plan's Z98 constraints.
@@ -38,7 +38,7 @@
 
 ## Amendment 4 — Part B safety first, then refactor
 
-Baseline: seed v177; 112 std files / 111 `std_*.zig` / 17 re-exports / by-path 94 = 82+11+1; 446 fixture dirs.
+Baseline: seed v178 (rotated 2026-12-13 from P0 HEAD `d909f682`; fixed point unchanged `0e78817e…`); 112 std files / 111 `std_*.zig` / 17 re-exports / by-path 94 = 82+11+1; 449 fixture dirs.
 
 Build the P0 work compiler once:
 ```bash
@@ -847,7 +847,7 @@ git commit -m "test(z9play): fix tier_flac/tier_tui pty framing races"
 
 ---
 
-## Phase 9-11 — post-P0 roadmap (blocked until STOP-P0)
+## Phase 9-11 — post-P0 roadmap (P1 authorized 2026-12-13; P2/P3 blocked)
 
 These are scoped follow-on tasks, not executable until the operator approves P1-P3 and the seed decision. Each will be expanded into full TDD steps at that point.
 
@@ -869,7 +869,7 @@ These are scoped follow-on tasks, not executable until the operator approves P1-
 | P3 | 39 | z9gb emitter state | move module globals into `Emit` |
 | P3 | 40 | Test seams and z98 app split | z9torr/z9edit move self-tests; z98gem transport/render/UI split; z98irc native transcript + telemetry/replay out of production; z98print production/mock split, pagination/job-exit decision, BSS budget |
 | P3 | 41 | Stale demos/docs/corpus | z9torr bencode helper; Game of Life/mud_server/LZW/demo harness/docs cleanup; add independent codec corpus hashes |
-| Final | 42 | Part B final gate | run full **449-dir** `run_fixtures.sh` regression sweep (446 + wireguard_rng/http_redirect/time_failure) plus `-fsafe` safety gates, crosscheck, emit, generated-C/import gates. Seed branches: v177 if P0/P2 stdlib changes are declined; v178 if STOP-P0 approves P0 stdlib changes; v179 only if later P2 stdlib changes are approved; otherwise defer P2. Regenerate kit after the chosen seed |
+| Final | 42 | Part B final gate | run full **449-dir** `run_fixtures.sh` regression sweep (446 + wireguard_rng/http_redirect/time_failure) plus `-fsafe` safety gates, crosscheck, emit, generated-C/import gates. Seed branches: **v178 is the current P0 seed**; v179 only if later P2 stdlib changes are approved; otherwise defer P2. Regenerate kit after the chosen seed |
 
 **Do-not-refactor:** preserve the existing performance plan’s do-not-refactor areas, all Z98 fixed-buffer/arena/function-pointer constraints, compiler PAL boundaries, generated root data, QR/ECC/font tables, DDraw COM vtables, and Win9x struct layouts. P1-P3 must not add compiler/emitter changes.
 
@@ -886,3 +886,182 @@ These are scoped follow-on tasks, not executable until the operator approves P1-
 - **z9gb perf depth:** top-3 structural wins only (timer batching, dirty PPU sync, single-pass line render). KNOWN_GAPS §3.2 future work (dynarec block lengthening, negative cache, PPU-read block enders) stays out.
 - **z9gb dynarec fallback:** if Task 4 cannot establish a safe fix within this program, the acceptable closeout is fail-closed dynarec on Win9x with a clear diagnostic and the interpreter as the default — documented in KNOWN_GAPS, with a follow-up defect for the ABI fix.
 - **Future/separate (operator ruling C) — one DDraw-facing API.** A later, **separate** plan must converge usage on ONE DDraw-facing API so users are not confused between `std_gfx`'s internal DirectDraw and the public `std_ddraw`. Scope note for that future plan: either a shared/deduped DDraw binding or full `std_gfx`/`std_ddraw` convergence. Do **not** implement it here; no `std_ddraw` code changes in this plan. Current examples keep the existing stdlib split until that separate plan lands.
+
+---
+
+## Phase 9 — P1 app-common substrate (operator-authorized 2026-12-13)
+
+Operator scope ruling: **P1 only (Tasks 26-30)**, then a new operator STOP before P2. Seed baseline v178. The controller writes each task's full TDD expansion before its dispatch; Tasks 27-30 are expanded just-in-time in this section.
+
+### Task 26: QR/BMP common writer
+
+**Files:**
+- Create: `examples/z98/common/qr_bmp.zig`
+- Create: `examples/z98/common/tests/qr_bmp_test.zig`
+- Modify: `examples/z98/z98drop/main.zig` (`writeQrBmp`, `writeUrlBmp`, `writeQrFallback`)
+- Modify: `examples/z98/z98clip/main.zig` (`writeQrBmp`, `writeUrlBmp`, `writeQrFallback`)
+- Modify: `examples/z98/z98res/main.zig` (`writeQrBmp`)
+- Modify: `examples/z98/z98arch/ia.zig` (`writeQrBmp`, `writeUrlBmp`, `writeQr`)
+- Modify: `examples/z98/z98sky/atproto.zig` (`writeQrBmp`, `writeUrlBmp`, `writeQr`)
+- Modify: `examples/z98/z98up/upload.zig` (`writeQrBmp`, `writeUrlBmp`, `writeQr`)
+- Modify: `examples/z98/qrtool/main.zig` (`writeBmp`)
+- Test: `examples/z98/qrtool/tests/tier_qr.sh`, `z98drop/tests/tier_drop.sh`, `z98clip/tests/tier_clip.sh`, `z98res/tests/tier_res.sh`, `z98arch/tests/tier_arch.sh`, `z98sky/tests/tier_sky.sh`, `z98up/tests/tier_up.sh`
+
+**Interfaces:**
+- Consumes: `std_qr.encodeBytes/renderCells/MAX_URL` (plus `QrCode`), `std_bmp.write1BitHeader/writeRow/finish`, `std_file.open/close/size/remove/readAll`, `std_image.GLYPHS`, `std_arena.Arena`.
+- Produces (exact):
+  - `pub const MAX_CELLS: usize = 2401;` `pub const MAX_DIM: usize = 196;` `pub const MAX_STRIDE: usize = 64;` `pub const MAX_URL_ROW: usize = 2048;`
+  - `pub fn writeQr(arena: *arena_mod.Arena, path: []const u8, q: *const qr.QrCode) bool`
+  - `pub fn writeQrSized(arena: *arena_mod.Arena, path: []const u8, q: *const qr.QrCode) ?i64`
+  - `pub fn writeQrEncoded(arena: *arena_mod.Arena, path: []const u8, url: []const u8) bool`
+  - `pub fn writeUrl(arena: *arena_mod.Arena, path: []const u8, url: []const u8, row_cap: usize) bool`
+  - `pub fn writeQrOrUrl(arena: *arena_mod.Arena, path: []const u8, url: []const u8, row_cap: usize) bool`
+- Pinned behavior: shared functions **never reset the arena** (callers keep their existing reset semantics). `writeQr`: `cells = q.size + 8`, `dim = cells*4`; reject `dim > MAX_DIM` or `stride > MAX_STRIDE`; `stride = ((dim+31)/32)*4`; rows bottom-up; bit set to 1 (white) when `renderCells` cell is 0; header/rows/finish via `std_bmp`; on any failure close, `remove(path) catch {}`, return false. `writeQrSized` is the same writer returning `?i64` file size (null on failure). `writeQrEncoded` encodes `url` then `writeQr`. `writeUrl`: `url.len == 0` false; `width = 8*url.len + 8`, `height = 16`, `stride = ((width+31)/32)*4`; reject `stride > row_cap`; rows prefill `0xFF`; 4-px right margin; `GLYPHS[code-32]` after mapping `<32`/`>126` to space; clear bits for glyph pixels; same cleanup. `writeQrOrUrl`: `url.len <= qr.MAX_URL` -> `writeQrEncoded`, else `writeUrl`.
+
+- [ ] **Step 1: Capture pre-migration evidence**
+
+```bash
+ZIG=/tmp/p5post_v178/zig1_5_clean
+OUT=/tmp/t26_base && rm -rf "$OUT" && mkdir -p "$OUT"
+"$ZIG" -fsafe -o "$OUT" examples/z98/qrtool/main.zig
+sh "$OUT/build_target.sh" linux "$OUT/qrtool"
+"$OUT/qrtool" HELLO /tmp/t26_base/hello.bmp
+md5sum /tmp/t26_base/hello.bmp
+```
+Record the md5 and byte size in the task report. Run the seven listed tiers once at baseline and record their PASS counts.
+
+- [ ] **Step 2: Write the failing shared-writer test**
+
+`examples/z98/common/tests/qr_bmp_test.zig` (local `ck`/exit pattern like `text_fold_test.zig`):
+
+```zig
+// qr_bmp_test.zig — native gate for the shared QR/BMP writer.
+const std = @import("std");
+const qr_bmp = @import("../qr_bmp.zig");
+const qr = @import("std_qr.zig");
+const file_mod = @import("std_file.zig");
+const arena_mod = @import("std_arena.zig");
+
+var g_buf: [262144]u8 = undefined;
+var g_fail: u32 = 0;
+fn ck(what: []const u8, cond: bool) void {
+    std.io.write(what);
+    if (cond) { std.io.write(" 1\n"); } else { std.io.write(" 0\n"); g_fail += 1; }
+}
+fn rd(a: *arena_mod.Arena, path: []const u8) []const u8 { return file_mod.readAll(a, path) catch return ""; }
+fn u16le(b: []const u8, o: usize) usize { return @intCast(usize, b[o]) | (@intCast(usize, b[o + 1]) << @intCast(u6, 8)); }
+fn u32le(b: []const u8, o: usize) usize { return u16le(b, o) | (u16le(b, o + 2) << @intCast(u6, 16)); }
+fn bit(b: []const u8, off: usize, x: usize, y: usize, stride: usize) bool {
+    const mask: u32 = @intCast(u32, 1) << @intCast(u32, 7 - (x & 7));
+    return (b[off + (y * stride) + (x >> 3)] & @intCast(u8, mask)) != 0;
+}
+
+fn run() void {
+    var a = arena_mod.init(g_buf[0..]);
+    var q: qr.QrCode = undefined;
+    qr.encodeBytes("HELLO", &q) catch { ck("hello_encode", false); return; };
+    ck("write_qr", qr_bmp.writeQr(&a, "/tmp/qr_bmp_hello.bmp", &q));
+    const kb = rd(&a, "/tmp/qr_bmp_hello.bmp");
+    ck("qr_len", kb.len >= 62);
+    ck("qr_magic", kb[0] == 'B' and kb[1] == 'M');
+    ck("qr_size", u32le(kb, 2) == kb.len);
+    ck("qr_off", u32le(kb, 10) == 62);
+    const w = u32le(kb, 18); const h = u32le(kb, 22);
+    ck("qr_square", w == h and w == (@intCast(usize, q.size) + 8) * 4);
+    ck("qr_hdr", u32le(kb, 14) == 40 and u16le(kb, 26) == 1 and u16le(kb, 28) == 1 and u32le(kb, 30) == 0);
+    const stride = ((w + 31) / 32) * 4;
+    ck("qr_image", u32le(kb, 34) == stride * h and kb.len == 62 + stride * h);
+    ck("qr_palette", kb[54] == 0 and kb[55] == 0 and kb[56] == 0 and kb[57] == 0 and kb[58] == 255 and kb[59] == 255 and kb[60] == 255 and kb[61] == 0);
+    ck("qr_quiet", bit(kb, 62, 0, 0, stride) and bit(kb, 62, w - 1, h - 1, stride));
+    ck("qr_first_dark", !bit(kb, 62, 16, 16, stride)); // quiet zone 4 modules x scale 4
+    if (qr_bmp.writeQrSized(&a, "/tmp/qr_bmp_sized.bmp", &q)) |n| {
+        ck("qr_sized", n == @intCast(i64, kb.len));
+    } else {
+        ck("qr_sized", false);
+    }
+
+    const url = "https://example.com/z98";
+    ck("write_url", qr_bmp.writeUrl(&a, "/tmp/qr_bmp_url.bmp", url, 256));
+    const ub = rd(&a, "/tmp/qr_bmp_url.bmp");
+    const uw = 8 * url.len + 8; const uh = 16; const ustride = ((uw + 31) / 32) * 4;
+    ck("url_size", ub.len == 62 + ustride * uh and u32le(ub, 18) == uw and u32le(ub, 22) == uh);
+    ck("url_margins", bit(ub, 62, 0, 0, ustride) and bit(ub, 62, uw - 1, uh - 1, ustride));
+    ck("url_empty", !qr_bmp.writeUrl(&a, "/tmp/qr_bmp_empty.bmp", "", 256));
+
+    var long: [300]u8 = undefined;
+    var i: usize = 0;
+    while (i < long.len) : (i += 1) { long[i] = 'a'; }
+    ck("url_cap_reject", !qr_bmp.writeUrl(&a, "/tmp/qr_bmp_cap.bmp", long[0..], 256));
+    ck("url_cap_512", qr_bmp.writeUrl(&a, "/tmp/qr_bmp_cap.bmp", long[0..], 512));
+    ck("qr_or_url_short", qr_bmp.writeQrOrUrl(&a, "/tmp/qr_bmp_oru.bmp", "HELLO", 256));
+    const ob = rd(&a, "/tmp/qr_bmp_oru.bmp");
+    ck("oru_qr_shape", u32le(ob, 18) == u32le(ob, 22));
+    ck("qr_or_url_long", qr_bmp.writeQrOrUrl(&a, "/tmp/qr_bmp_orl.bmp", long[0..], 512));
+    const lb = rd(&a, "/tmp/qr_bmp_orl.bmp");
+    ck("orl_text_shape", u32le(lb, 22) == 16);
+
+    if (g_fail != 0) { std.io.write("qr_bmp_test FAIL\n"); std.os.exit(1); }
+    std.io.write("qr_bmp_test ok\n");
+}
+pub fn main() void { run(); }
+```
+
+- [ ] **Step 3: Run the test to verify it fails**
+
+```bash
+ZIG=/tmp/p5post_v178/zig1_5_clean
+OUT=/tmp/t26_test && rm -rf "$OUT" && mkdir -p "$OUT"
+"$ZIG" -fsafe -o "$OUT" examples/z98/common/tests/qr_bmp_test.zig
+```
+Expected: compile failure (`qr_bmp.zig` missing / unresolved `@import`).
+
+- [ ] **Step 4: Implement `examples/z98/common/qr_bmp.zig`**
+
+Implement the exact Produces API and pinned behavior above. Use `BmpWriter`, `write1BitHeader`, `writeRow`, `finish`; the QR path renders cells and emits pixel rows bottom-up; the URL path emits 16 text rows. All writes are caught; on failure close + remove + false/null. Header/comment style follows `common/cred.zig`.
+
+- [ ] **Step 5: Run the test to verify it passes**
+
+```bash
+ZIG=/tmp/p5post_v178/zig1_5_clean
+OUT=/tmp/t26_test && rm -rf "$OUT" && mkdir -p "$OUT"
+"$ZIG" -fsafe -o "$OUT" examples/z98/common/tests/qr_bmp_test.zig
+sh "$OUT/build_target.sh" linux "$OUT/qr_bmp_test"
+"$OUT/qr_bmp_test"
+```
+Expected: `qr_bmp_test ok`.
+
+- [ ] **Step 6: Migrate z98drop and z98clip**
+
+Delete the duplicated bodies; keep the local `arena_mod.init(g_qr_arena_buf[0..])` + `reset` in each wrapper, then call `qr_bmp.writeQrEncoded` / `qr_bmp.writeUrl(..., 256)` (drop) or `..., 512` (clip). `writeQrFallback` calls `qr_bmp.writeQrOrUrl` with the same cap. Keep the existing log lines and path construction unchanged.
+
+- [ ] **Step 7: Migrate z98res, z98arch, z98sky, z98up**
+
+- `z98res.writeQrBmp(arena, url, path)`: keep `arena_mod.reset(arena)` then `return qr_bmp.writeQrEncoded(arena, path, url);`.
+- `z98arch.ia.writeQrBmp(path, q)`: init/reset its internal arena then `writeQr`; `writeUrlBmp`: internal arena + `writeUrl(..., 512)`; `writeQr`: internal arena + `writeQrOrUrl(..., 512)`, preserving all `out.*` field handling.
+- `z98sky.atproto`: same with cap 2048.
+- `z98up.upload`: same with cap 2048.
+- Remove only imports/constants that become dead; keep constants still referenced elsewhere.
+
+- [ ] **Step 8: Migrate qrtool**
+
+`writeBmp(arena, path, q)` becomes `return qr_bmp.writeQrSized(arena, path, q);`. The shared writer reproduces the renderMono bytes via renderCells (verified in Step 5). Remove `g_mono`/`QR_MAX_MONO`/`BMP_BIT` only if they have no other references.
+
+- [ ] **Step 9: Verify byte parity and all app gates**
+
+```bash
+ZIG=/tmp/p5post_v178/zig1_5_clean
+OUT=/tmp/t26_post && rm -rf "$OUT" && mkdir -p "$OUT"
+"$ZIG" -fsafe -o "$OUT" examples/z98/qrtool/main.zig
+sh "$OUT/build_target.sh" linux "$OUT/qrtool"
+"$OUT/qrtool" HELLO /tmp/t26_post/hello.bmp
+md5sum /tmp/t26_post/hello.bmp   # MUST equal Step 1
+for t in examples/z98/qrtool/tests/tier_qr.sh examples/z98/z98drop/tests/tier_drop.sh examples/z98/z98clip/tests/tier_clip.sh examples/z98/z98res/tests/tier_res.sh examples/z98/z98arch/tests/tier_arch.sh examples/z98/z98sky/tests/tier_sky.sh examples/z98/z98up/tests/tier_up.sh; do ZIG="$ZIG" sh "$t"; done
+```
+Expected: qrtool HELLO BMP md5 identical to Step 1; every tier reports 0 failures (record the counts). Run the tier scripts sequentially.
+
+- [ ] **Step 10: Commit**
+
+```bash
+git add examples/z98/common/qr_bmp.zig examples/z98/common/tests/qr_bmp_test.zig examples/z98/z98drop/main.zig examples/z98/z98clip/main.zig examples/z98/z98res/main.zig examples/z98/z98arch/ia.zig examples/z98/z98sky/atproto.zig examples/z98/z98up/upload.zig examples/z98/qrtool/main.zig
+git commit -m "refactor(common): share QR/BMP writer"
+```
