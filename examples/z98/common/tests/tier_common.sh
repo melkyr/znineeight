@@ -19,6 +19,8 @@
 #   - ini_test.zig: shared nextLine/splitKeyValue/sectionName INI helpers.
 #   - app_boot_test.zig: shared copy clamp, platform joinPath, dirOf,
 #     moduleBase, and crash-path naming/overflow retention.
+#   - image_common_test.zig: shared sniff/decode dispatch, PNG/JPEG dims,
+#     ceil scaled dims, FIT/FILL compose scratch, and scaled max-pixel test.
 #
 # No live network, no TLS handshake, no host-clock mutation, no Windows/Wine
 # requirement. ui_gfx is Windows-only and lives in tier_ui_gfx.sh.
@@ -42,6 +44,7 @@ REPLAY_TEST="examples/z98/common/tests/ui_replay_test.zig"
 CLI_TEST="examples/z98/common/tests/cli_test.zig"
 INI_TEST="examples/z98/common/tests/ini_test.zig"
 APP_BOOT_TEST="examples/z98/common/tests/app_boot_test.zig"
+IMAGE_TEST="examples/z98/common/tests/image_common_test.zig"
 SETTINGS_STUB="examples/z98/common/tests/stubs"
 TLS_FIXTURE="examples/z98/common/tests/fixtures/mock_get.http"
 
@@ -75,7 +78,7 @@ for tool in sh grep; do
 done
 
 rm -rf "$OUT"
-mkdir -p "$OUT/tls" "$OUT/text" "$OUT/pixel" "$OUT/cred" "$OUT/settings" "$OUT/replay" "$OUT/cli" "$OUT/ini" "$OUT/app_boot" "$OUT/work"
+mkdir -p "$OUT/tls" "$OUT/text" "$OUT/pixel" "$OUT/cred" "$OUT/settings" "$OUT/replay" "$OUT/cli" "$OUT/ini" "$OUT/app_boot" "$OUT/image" "$OUT/work"
 cd "$ROOT" || exit 1
 
 echo "== build tls_http_test =="
@@ -246,6 +249,25 @@ if "$OUT/app_boot/app_boot_test" >"$OUT/app_boot.out" 2>&1 \
 else
     fail_case "app_boot_test assertions (see $OUT/app_boot.out)"
     sed 's/^/       /' "$OUT/app_boot.out" | head -60
+fi
+
+echo "== build image_common_test =="
+if ! "$ZIG" -fsafe -o "$OUT/image" "$IMAGE_TEST" >"$OUT/image.zig.log" 2>&1; then
+    fail_case "image_common_test zig compile (see $OUT/image.zig.log)"
+    tail -40 "$OUT/image.zig.log" | sed 's/^/       /'
+    finish
+fi
+if ! sh "$OUT/image/build_target.sh" linux "$OUT/image/image_common_test" >"$OUT/image.link.log" 2>&1; then
+    fail_case "image_common_test native link (see $OUT/image.link.log)"
+    tail -40 "$OUT/image.link.log" | sed 's/^/       /'
+    finish
+fi
+if "$OUT/image/image_common_test" >"$OUT/image.out" 2>&1 \
+    && grep -Fxq "image_common_test ok" "$OUT/image.out"; then
+    pass_case "image_common_test: decode dispatch, dims, scale, compose, max-px"
+else
+    fail_case "image_common_test assertions (see $OUT/image.out)"
+    sed 's/^/       /' "$OUT/image.out" | head -60
 fi
 
 finish

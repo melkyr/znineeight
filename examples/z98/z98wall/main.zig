@@ -27,19 +27,16 @@ const std = @import("std");
 const arena_mod = @import("std_arena.zig");
 const os = @import("std_os.zig");
 const file_mod = @import("std_file.zig");
-const bmp = @import("std_bmp.zig");
 const cap = @import("std_gdi_capture.zig");
 const shell = @import("std_shell.zig");
 const resident = @import("std_resident.zig");
 const std_image = @import("std_image.zig");
 const std_png = @import("std_png.zig");
 const std_jpeg = @import("std_jpeg.zig");
-const std_gif = @import("std_gif.zig");
-const std_tga = @import("std_tga.zig");
-const std_pnm = @import("std_pnm.zig");
 const crypto = @import("std_crypto.zig");
 const http = @import("std_http.zig");
 const tls_http = @import("../common/tls_http.zig");
+const load = @import("../common/image_load.zig");
 const wall = @import("wall.zig");
 const cache = @import("cache.zig");
 const fetch = @import("fetch.zig");
@@ -225,35 +222,18 @@ fn classify(too_large: bool, oom: bool) u8 {
 fn decode(src: []const u8, image_arena: *arena_mod.Arena,
     scratch: *arena_mod.Arena, out: *std_image.Image) u8 {
     const fmt = std_image.sniff(src);
-    switch (fmt) {
-        .png => {
-            out.* = std_png.decode(src, image_arena, scratch, DECODE_MAX_PIXELS) catch |e| return classify(e == error.TooLarge, e == error.OutOfMemory);
-            return DEC_OK;
-        },
-        .jpeg => {
-            out.* = std_jpeg.decode(src, image_arena, scratch, DECODE_MAX_PIXELS) catch |e| return classify(e == error.TooLarge, e == error.OutOfMemory);
-            return DEC_OK;
-        },
-        .gif => {
-            out.* = std_gif.decode(src, image_arena, DECODE_MAX_PIXELS) catch |e| return classify(e == error.TooLarge, e == error.OutOfMemory);
-            return DEC_OK;
-        },
-        .bmp => {
-            out.* = bmp.read(src, image_arena, DECODE_MAX_PIXELS) catch |e| return classify(e == error.TooLarge, e == error.OutOfMemory);
-            return DEC_OK;
-        },
-        .tga => {
-            out.* = std_tga.decode(src, image_arena, DECODE_MAX_PIXELS) catch |e| return classify(e == error.TooLarge, e == error.OutOfMemory);
-            return DEC_OK;
-        },
-        .pnm => {
-            out.* = std_pnm.decode(src, image_arena, DECODE_MAX_PIXELS) catch |e| return classify(e == error.TooLarge, e == error.OutOfMemory);
-            return DEC_OK;
-        },
-        .unsupported => return DEC_UNSUPPORTED,
-        .unknown => return DEC_UNREADABLE,
-        else => return DEC_UNREADABLE,
+    // Keep the sniff-level "unsupported format" guidance distinct from a codec
+    // unsupported-feature error, which stays unreadable below.
+    if (fmt == .unsupported) return DEC_UNSUPPORTED;
+    var img: std_image.Image = undefined;
+    const st = load.decodeAll(src, image_arena, scratch, DECODE_MAX_PIXELS, &img);
+    if (st == .ok) {
+        out.* = img;
+        return DEC_OK;
     }
+    if (st == .too_large) return DEC_TOO_LARGE;
+    if (st == .oom) return DEC_OOM;
+    return classify(false, false);
 }
 
 fn screenSize() cap.ScreenMetrics {
@@ -313,7 +293,9 @@ fn decodeForScreen(src: []const u8, sm: cap.ScreenMetrics,
     const fmt = std_image.sniff(src);
     switch (fmt) {
         .jpeg => {
-            const sd = std_jpeg.jpegDimensions(src) catch |e| return classify(e == error.TooLarge, e == error.OutOfMemory);
+            var sd: std_image.Dim = undefined;
+            const dst = load.dims(src, &sd);
+            if (dst != .ok) return classify(dst == .too_large, dst == .oom);
             const choice = wall.chooseJpegScale(sd.w, sd.h, sm.width, sm.height,
                 DECODE_MAX_PIXELS, SCRATCH_FIT_BYTES);
             const st = scaleStatus(choice.status);
@@ -324,7 +306,9 @@ fn decodeForScreen(src: []const u8, sm: cap.ScreenMetrics,
             return DEC_OK;
         },
         .png => {
-            const sd = std_png.pngDimensions(src) catch |e| return classify(e == error.TooLarge, e == error.OutOfMemory);
+            var sd: std_image.Dim = undefined;
+            const dst = load.dims(src, &sd);
+            if (dst != .ok) return classify(dst == .too_large, dst == .oom);
             const choice = wall.choosePngScale(sd.w, sd.h, sm.width, sm.height,
                 DECODE_MAX_PIXELS);
             const st = scaleStatus(choice.status);

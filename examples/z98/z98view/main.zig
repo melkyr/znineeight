@@ -48,10 +48,9 @@ const gfx = @import("std_gfx.zig");
 const std_image = @import("std_image.zig");
 const std_png = @import("std_png.zig");
 const std_jpeg = @import("std_jpeg.zig");
-const std_gif = @import("std_gif.zig");
-const std_tga = @import("std_tga.zig");
-const std_pnm = @import("std_pnm.zig");
 const parse = @import("std_parse.zig");
+const load = @import("../common/image_load.zig");
+const sel = @import("../common/image_select.zig");
 
 const EXIT_OK: i32 = 0;
 const EXIT_FAIL: i32 = 1;
@@ -193,6 +192,13 @@ fn failDim(too_large: bool, oom: bool, unsupported_feature: bool) std_image.Dim 
     return undefined;
 }
 
+fn dimsOrFail(src: []const u8) std_image.Dim {
+    var d: std_image.Dim = undefined;
+    const st = load.dims(src, &d);
+    if (st == .ok) return d;
+    return failDim(st == .too_large, st == .oom, st == .unsupported);
+}
+
 fn failRead() []const u8 {
     writeStr("cannot read image\n");
     os.exit(EXIT_FAIL);
@@ -300,21 +306,13 @@ fn workArea(ow: i32, oh: i32) cap.ScreenMetrics {
     return normalizeWorkArea(w, h);
 }
 
-fn decode(fmt: std_image.SniffFormat, src: []const u8,
+fn decode(src: []const u8,
     image_arena: *arena_mod.Arena,
     scratch: *arena_mod.Arena) std_image.Image {
-    switch (fmt) {
-        .png => return std_png.decode(src, image_arena, scratch, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported),
-        .jpeg => return std_jpeg.decode(src, image_arena, scratch, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported),
-        .gif => return std_gif.decode(src, image_arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported),
-        .bmp => return bmp.read(src, image_arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported),
-        .tga => return std_tga.decode(src, image_arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported),
-        .pnm => return std_pnm.decode(src, image_arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported),
-        .unsupported => unsupported(),
-        .unknown => unreadable(),
-        else => unreadable(),
-    }
-    return undefined;
+    var img: std_image.Image = undefined;
+    const st = load.decodeAll(src, image_arena, scratch, DECODE_MAX_PIXELS, &img);
+    if (st == .ok) return img;
+    return failImage(st == .too_large, st == .oom, st == .unsupported);
 }
 
 fn targetDims(src_w: i32, src_h: i32, wa: cap.ScreenMetrics) Dims {
@@ -331,49 +329,8 @@ fn targetDims(src_w: i32, src_h: i32, wa: cap.ScreenMetrics) Dims {
 
 const JpegChoice = struct { scale: std_jpeg.JpegScale, w: i32, h: i32 };
 
-fn scaledDims(src_w: i32, src_h: i32, denom: i32) Dims {
-    return .{
-        .w = (src_w + denom - 1) / denom,
-        .h = (src_h + denom - 1) / denom,
-    };
-}
-
-// Mirror fitCrop's first (horizontal) pass allocation: boxH and bilinearH both
-// allocate nw * src.h * 4 in the fit scratch arena. A copy (nw/nh equal to the
-// source) allocates nothing. This is the compose intermediate that must fit
-// SCRATCH_FIT_BYTES for the chosen scale.
-fn composeScratchBytes(src: Dims, dw: i32, dh: i32, fit_mode: bool) i64 {
-    const lhs: i64 = @intCast(i64, src.w) * @intCast(i64, dh);
-    const rhs: i64 = @intCast(i64, src.h) * @intCast(i64, dw);
-    var nw: i32 = 0;
-    var nh: i32 = 0;
-    if (fit_mode) {
-        if (lhs > rhs) {
-            nw = dw;
-            nh = @intCast(i32, (@intCast(i64, src.h) * @intCast(i64, dw)) / @intCast(i64, src.w));
-        } else {
-            nh = dh;
-            nw = @intCast(i32, (@intCast(i64, src.w) * @intCast(i64, dh)) / @intCast(i64, src.h));
-        }
-        if (nw < 1) nw = 1;
-        if (nh < 1) nh = 1;
-    } else {
-        if (lhs > rhs) {
-            nh = dh;
-            nw = @intCast(i32, (@intCast(i64, src.w) * @intCast(i64, dh)) / @intCast(i64, src.h));
-        } else {
-            nw = dw;
-            nh = @intCast(i32, (@intCast(i64, src.h) * @intCast(i64, dw)) / @intCast(i64, src.w));
-        }
-        if (nw < dw) nw = dw;
-        if (nh < dh) nh = dh;
-    }
-    if (nw == src.w and nh == src.h) return 0;
-    return @intCast(i64, nw) * @intCast(i64, src.h) * 4;
-}
-
 fn jpegCandidateValid(src: std_image.Dim, tgt: Dims, denom: i32, fit: bool, need_cover: bool) bool {
-    const d = scaledDims(src.w, src.h, denom);
+    const d = sel.scaledDims(src.w, src.h, denom);
     const out_px = @intCast(i64, d.w) * @intCast(i64, d.h);
     if (out_px > DECODE_MAX_PIXELS) return false;
     if (need_cover and !(d.w >= tgt.w and d.h >= tgt.h)) return false;
@@ -382,16 +339,10 @@ fn jpegCandidateValid(src: std_image.Dim, tgt: Dims, denom: i32, fit: bool, need
     // 8 MB fit-scratch arena so the next reduction gets a chance.
     const compose = fit or (d.w < tgt.w or d.h < tgt.h);
     if (compose) {
-        const scratch = composeScratchBytes(d, tgt.w, tgt.h, fit);
+        const scratch = sel.composeScratchBytes(d.w, d.h, tgt.w, tgt.h, fit);
         if (scratch > @intCast(i64, SCRATCH_FIT_BYTES)) return false;
     }
     return true;
-}
-
-fn jpegMaxPixelsOk(src: std_image.Dim, denom: i32) bool {
-    const d = scaledDims(src.w, src.h, denom);
-    const out_px = @intCast(i64, d.w) * @intCast(i64, d.h);
-    return out_px <= DECODE_MAX_PIXELS;
 }
 
 // Ordered full, 1/2, 1/4, 1/8: the first scale whose output covers the target,
@@ -406,7 +357,7 @@ fn chooseJpeg(src: std_image.Dim, tgt: Dims, fit: bool) JpegChoice {
     while (i < 4) : (i += 1) {
         const denom = @intCast(i32, @enumToInt(scales[i]));
         if (jpegCandidateValid(src, tgt, denom, fit, true)) {
-            const d = scaledDims(src.w, src.h, denom);
+            const d = sel.scaledDims(src.w, src.h, denom);
             return .{ .scale = scales[i], .w = d.w, .h = d.h };
         }
     }
@@ -414,9 +365,9 @@ fn chooseJpeg(src: std_image.Dim, tgt: Dims, fit: bool) JpegChoice {
     i = 0;
     while (i < 4) : (i += 1) {
         const denom = @intCast(i32, @enumToInt(scales[i]));
-        if (jpegMaxPixelsOk(src, denom)) max_px_fit_any = true;
+        if (sel.jpegMaxPixelsOk(src.w, src.h, denom, DECODE_MAX_PIXELS)) max_px_fit_any = true;
         if (jpegCandidateValid(src, tgt, denom, fit, false)) {
-            const d = scaledDims(src.w, src.h, denom);
+            const d = sel.scaledDims(src.w, src.h, denom);
             return .{ .scale = scales[i], .w = d.w, .h = d.h };
         }
     }
@@ -665,7 +616,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     var tgt: Dims = undefined;
     switch (fmt) {
         .jpeg => {
-            const sd = std_jpeg.jpegDimensions(src) catch |e| failDim(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported);
+            const sd = dimsOrFail(src);
             tgt = targetDims(sd.w, sd.h, wa);
             const choice = chooseJpeg(sd, tgt, opt.fit);
             logJpegChoice(choice.scale);
@@ -673,7 +624,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
                 DECODE_MAX_PIXELS, choice.scale) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported);
         },
         .png => {
-            const sd = std_png.pngDimensions(src) catch |e| failDim(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported);
+            const sd = dimsOrFail(src);
             tgt = targetDims(sd.w, sd.h, wa);
             const choice = choosePng(sd, tgt);
             logPngChoice(choice);
@@ -684,8 +635,9 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
                 img = std_png.decode(src, &image_arena, &scratch_arena, DECODE_MAX_PIXELS) catch |e| failImage(e == error.TooLarge, e == error.OutOfMemory, e == error.Unsupported);
             }
         },
+        .unsupported => unsupported(),
         else => {
-            img = decode(fmt, src, &image_arena, &scratch_arena);
+            img = decode(src, &image_arena, &scratch_arena);
             tgt = targetDims(img.w, img.h, wa);
             writeStr(FULL_PATH_MSG);
         },

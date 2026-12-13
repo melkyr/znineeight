@@ -27,6 +27,7 @@ const arena_mod = @import("std_arena.zig");
 const image = @import("std_image.zig");
 const bmp = @import("std_bmp.zig");
 const file_mod = @import("std_file.zig");
+const sel = @import("../common/image_select.zig");
 
 // FILL = cover/crop. FIT (letterbox) is the documented alternative; the app
 // selects FILL for wallpaper.
@@ -107,50 +108,15 @@ pub const PngChoice = struct {
     h: i32,
     downscale: bool,
 };
-
-pub fn scaledDims(src_w: i32, src_h: i32, denom: i32) image.Dim {
-    return image.Dim{
-        .w = (src_w + denom - 1) / denom,
-        .h = (src_h + denom - 1) / denom,
-    };
-}
-
-// Mirror fitCrop's FILL first pass: boxH and bilinearH both allocate
-// nw * src.h * 4 in the fit scratch arena. A copy (nw/nh equal to the source)
-// allocates nothing.
-pub fn composeScratchBytes(src_w: i32, src_h: i32, dw: i32, dh: i32) i64 {
-    const lhs: i64 = @intCast(i64, src_w) * @intCast(i64, dh);
-    const rhs: i64 = @intCast(i64, src_h) * @intCast(i64, dw);
-    var nw: i32 = 0;
-    var nh: i32 = 0;
-    if (lhs > rhs) {
-        nh = dh;
-        nw = @intCast(i32, (@intCast(i64, src_w) * @intCast(i64, dh)) / @intCast(i64, src_h));
-    } else {
-        nw = dw;
-        nh = @intCast(i32, (@intCast(i64, src_h) * @intCast(i64, dw)) / @intCast(i64, src_w));
-    }
-    if (nw < dw) nw = dw;
-    if (nh < dh) nh = dh;
-    if (nw == src_w and nh == src_h) return 0;
-    return @intCast(i64, nw) * @intCast(i64, src_h) * 4;
-}
-
 fn jpegCandidateValid(src_w: i32, src_h: i32, tgt_w: i32, tgt_h: i32,
     denom: i32, max_px: i32, scratch_bytes: usize, need_cover: bool) bool {
-    const d = scaledDims(src_w, src_h, denom);
+    const d = sel.scaledDims(src_w, src_h, denom);
     const out_px: i64 = @intCast(i64, d.w) * @intCast(i64, d.h);
     if (out_px > @intCast(i64, max_px)) return false;
     if (need_cover and !(d.w >= tgt_w and d.h >= tgt_h)) return false;
-    const scratch = composeScratchBytes(d.w, d.h, tgt_w, tgt_h);
+    const scratch = sel.composeScratchBytes(d.w, d.h, tgt_w, tgt_h, false);
     if (scratch > @intCast(i64, scratch_bytes)) return false;
     return true;
-}
-
-fn jpegMaxPixelsOk(src_w: i32, src_h: i32, denom: i32, max_px: i32) bool {
-    const d = scaledDims(src_w, src_h, denom);
-    const out_px: i64 = @intCast(i64, d.w) * @intCast(i64, d.h);
-    return out_px <= @intCast(i64, max_px);
 }
 
 pub fn chooseJpegScale(src_w: i32, src_h: i32, tgt_w: i32, tgt_h: i32,
@@ -160,17 +126,17 @@ pub fn chooseJpegScale(src_w: i32, src_h: i32, tgt_w: i32, tgt_h: i32,
     while (i < 4) : (i += 1) {
         if (jpegCandidateValid(src_w, src_h, tgt_w, tgt_h, denoms[i],
             max_px, scratch_bytes, true)) {
-            const d = scaledDims(src_w, src_h, denoms[i]);
+            const d = sel.scaledDims(src_w, src_h, denoms[i]);
             return ScaleChoice{ .status = .ok, .denom = denoms[i], .w = d.w, .h = d.h };
         }
     }
     var max_px_fit_any = false;
     i = 0;
     while (i < 4) : (i += 1) {
-        if (jpegMaxPixelsOk(src_w, src_h, denoms[i], max_px)) max_px_fit_any = true;
+        if (sel.jpegMaxPixelsOk(src_w, src_h, denoms[i], max_px)) max_px_fit_any = true;
         if (jpegCandidateValid(src_w, src_h, tgt_w, tgt_h, denoms[i],
             max_px, scratch_bytes, false)) {
-            const d = scaledDims(src_w, src_h, denoms[i]);
+            const d = sel.scaledDims(src_w, src_h, denoms[i]);
             return ScaleChoice{ .status = .ok, .denom = denoms[i], .w = d.w, .h = d.h };
         }
     }
