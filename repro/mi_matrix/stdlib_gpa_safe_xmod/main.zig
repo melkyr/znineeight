@@ -342,6 +342,39 @@ pub fn main() void {
     gpa.gpaDeinit(&gd);
     ck("decommit_deinit", true);
 
+    // ===== corrupt previous footer: reject with no arbitrary write =====
+    // Two adjacent live small blocks; freeing the second reads the first's
+    // footer boundary tag. Forge a FREE footer with an out-of-range size so the
+    // old code would call removeFreeAt on a wild pointer. Safe mode must reject
+    // before any metadata surgery or payload fill.
+    var pcfg = gpa.gpaConfigTarget64();
+    pcfg.safe_checks = true;
+    var gp = gpa.gpaInit(pcfg) catch {
+        std.io.write("gpa safe FAIL\n");
+        return;
+    };
+    const p1 = must(gpa.gpaAlloc(&gp, 64, 8), "prev footer a");
+    const p2 = must(gpa.gpaAlloc(&gp, 64, 8), "prev footer b");
+    p1[0] = 0x99;
+    p2[0] = 0x88;
+    const p1sz = smallBlockSize(p1);
+    const pf: *u32 = @intToPtr(*u32, @ptrToInt(p1) - 4 + p1sz - 4);
+    const pf_saved = pf.*;
+    pf.* = @intCast(u32, (65528 << 1) | 1);
+    const pst0 = gpa.gpaStats(&gp);
+    const prev_reject = !gpa.gpaFree(&gp, p2);
+    const pst1 = gpa.gpaStats(&gp);
+    ck("prev_corrupt_reject", prev_reject);
+    ck("prev_corrupt_nochange", pst1.live_allocs == pst0.live_allocs and
+        pst1.small_bytes == pst0.small_bytes and
+        p1[0] == 0x99 and p2[0] == 0x88);
+    pf.* = pf_saved;
+    ck("prev_corrupt_restore_free", gpa.gpaFree(&gp, p2) and gpa.gpaFree(&gp, p1));
+    st = gpa.gpaStats(&gp);
+    ck("prev_corrupt_empty", st.live_allocs == 0 and st.small_bytes == 0);
+    gpa.gpaDeinit(&gp);
+    ck("prev_corrupt_deinit", true);
+
     // ===== -fsafe alone does not enable checks (runs last: corrupts) =====
     var fcfg = gpa.gpaConfigTarget64();
     var gf = gpa.gpaInit(fcfg) catch {

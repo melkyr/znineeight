@@ -12,7 +12,7 @@ pub fn init(data: []u8) Arena {
 pub const ArenaError = error{OutOfMemory};
 
 pub fn alloc(self: *Arena, size: usize) ArenaError![*]u8 {
-    if (self.used + size > self.capacity) return error.OutOfMemory;
+    if (self.used > self.capacity or size > self.capacity - self.used) return error.OutOfMemory;
     var result: [*]u8 = self.data + self.used;
     self.used += size;
     return result;

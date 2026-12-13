@@ -77,6 +77,25 @@ pub fn main() void {
         ck(g_storage[8 + i] == @intCast(u8, i), "arena bytes intact");
     }
 
+    // Bounds: a near-maxInt extra that overflows only while doubling capacity
+    // must fail via checked arithmetic (OutOfMemory), not wrap or trap.
+    var big_extra: usize = 2147483649;
+    var mul_oom = false;
+    std.buf.reserve(&b, big_extra) catch |e| {
+        if (e == error.OutOfMemory) mul_oom = true;
+    };
+    ck(mul_oom, "reserve multiply overflow -> OutOfMemory");
+    ck(std.buf.slice(&b).len == 16, "len unchanged after multiply overflow");
+    ck(std.buf.capacity(&b) == 16, "capacity unchanged after multiply overflow");
+    i = 0;
+    while (i < 8) : (i += 1) {
+        ck(g_storage[i] == 0xAB, "low guard untouched after overflow");
+    }
+    i = 24;
+    while (i < 32) : (i += 1) {
+        ck(g_storage[i] == 0xAB, "high guard untouched after overflow");
+    }
+
     if (g_fail == 0) {
         std.io.write("buf oom ok\n");
     } else {

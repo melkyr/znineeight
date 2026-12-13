@@ -98,6 +98,20 @@ pub fn main() void {
     var cap: usize = std.buf.capacity(&b);
     ck(cap == 256, "std.buf re-export");
 
+    // Bounds: growth near maxInt must fail cleanly (OutOfMemory, no wrap/trap)
+    // and leave the buffer untouched.
+    var cap_before = std.buf.capacity(&b);
+    var len_before = std.buf.slice(&b).len;
+    var big: usize = ~@as(usize, 0);
+    var add_oom = false;
+    std.buf.reserve(&b, big) catch |e| {
+        if (e == error.OutOfMemory) add_oom = true;
+    };
+    ck(add_oom, "reserve add overflow -> OutOfMemory");
+    ck(std.buf.capacity(&b) == cap_before, "capacity unchanged after add overflow");
+    ck(std.buf.slice(&b).len == len_before, "len unchanged after add overflow");
+    ck(eq(std.buf.slice(&b), "ABCDEfghij"), "content preserved after add overflow");
+
     if (g_fail == 0) {
         std.io.write("buf growth ok\n");
     } else {

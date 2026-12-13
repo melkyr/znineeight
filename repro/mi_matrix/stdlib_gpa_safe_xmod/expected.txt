@@ -46,6 +46,11 @@ decommit_poison 1
 decommit_later 1
 decommit_later_free 1
 decommit_deinit 1
+prev_corrupt_reject 1
+prev_corrupt_nochange 1
+prev_corrupt_restore_free 1
+prev_corrupt_empty 1
+prev_corrupt_deinit 1
 fast_tolerated 1
 fast_deinit 1
 gpa safe ok

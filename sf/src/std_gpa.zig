@@ -566,11 +566,39 @@ fn allocInRegion(g: *Gpa, r: *Region, need: usize, requested: usize) ?[*]u8 {
     return null;
 }
 
-fn freeBlock(g: *Gpa, r: *Region, b0: *Block) void {
+// Validate the boundary tag immediately before `b` before using it for
+// coalescing. A corrupt previous footer could otherwise steer the free-list
+// surgery at an arbitrary address. Safe mode checks the size alignment, the
+// minimum block size, the range, and that the computed predecessor really is
+// the free block its footer claims.
+fn prevFooterOk(g: *Gpa, r: *Region, b: *Block) bool {
+    const base: usize = @ptrToInt(r);
+    const baddr: usize = @ptrToInt(b);
+    if (baddr < base + BLOCK_START) return false;
+    if (baddr >= base + REGION_BYTES) return false;
+    if (baddr == base + BLOCK_START) return true;
+    const pb: [*]u8 = @ptrCast([*]u8, b);
+    const fp: *u32 = @ptrCast(*u32, pb - 4);
+    const pv = fp.*;
+    if ((pv & FREE_BIT) == 0) return true;
+    const psz: usize = @intCast(usize, (pv & SIZE_MASK) >> 1);
+    if (psz % 8 != 0) return false;
+    if (psz < minBlock(g)) return false;
+    if (psz > baddr - base - BLOCK_START) return false;
+    const prev: *Block = @intToPtr(*Block, baddr - psz);
+    if (!isFree(prev)) return false;
+    if (blockSize(prev) != psz) return false;
+    return true;
+}
+
+fn freeBlock(g: *Gpa, r: *Region, b0: *Block) bool {
     var b: *Block = b0;
     var size: usize = blockSize(b);
     const base: usize = @ptrToInt(r);
     var off: usize = @ptrToInt(b) - base;
+    if (g.cfg.safe_checks) {
+        if (!prevFooterOk(g, r, b)) return false;
+    }
     // Mark the caller's block freed before coalescing so a second free of the
     // same pointer is rejected even when this block gets merged into a larger
     // free block away from its original start.
@@ -607,6 +635,7 @@ fn freeBlock(g: *Gpa, r: *Region, b0: *Block) void {
         writeMagic(g, b, size, SMALL_MAGIC_FREED);
     }
     insertFree(g, r, b);
+    return true;
 }
 
 fn asMedium(v: usize) ?*MediumChunk {
@@ -1241,6 +1270,7 @@ pub fn gpaFree(g: *Gpa, ptr: [*]u8) bool {
         if (baddr < base or baddr >= region_end) return false;
         if (sz > region_end - baddr) return false;
         if (magicAt(g, b).* != SMALL_MAGIC) return false;
+        if (!prevFooterOk(g, r, b)) return false;
     }
     const requested = blockRequested(b);
     if (g.cfg.safe_checks) {
@@ -1252,7 +1282,7 @@ pub fn gpaFree(g: *Gpa, ptr: [*]u8) bool {
             ptr[fi] = 0xDD;
         }
     }
-    freeBlock(g, r, b);
+    if (!freeBlock(g, r, b)) return false;
     if (g.cfg.safe_checks) {
         _ = releaseEmptyRegion(g, r);
     }

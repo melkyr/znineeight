@@ -12,6 +12,9 @@
 
 const arena_mod = @import("std_arena.zig");
 
+// Largest usize, used to keep capacity arithmetic from wrapping.
+const MAX_USIZE: usize = ~@intCast(usize, 0);
+
 pub const Buf = struct {
     arena: *arena_mod.Arena,
     data: []u8,
@@ -41,13 +44,16 @@ pub fn clear(b: *Buf) void {
 }
 
 // Ensure `len + extra` bytes fit, doubling capacity until it does. On arena
-// exhaustion the error propagates and `b` is left untouched (no partial write).
+// exhaustion or capacity-arithmetic overflow the error propagates and `b` is
+// left untouched (no partial write).
 pub fn reserve(b: *Buf, extra: usize) !void {
+    if (extra > MAX_USIZE - b.len) return error.OutOfMemory;
     var need: usize = b.len + extra;
     if (need <= b.data.len) return;
     var new_cap: usize = b.data.len;
     if (new_cap == 0) new_cap = 1;
     while (new_cap < need) {
+        if (new_cap > MAX_USIZE / 2) return error.OutOfMemory;
         new_cap = new_cap * 2;
     }
     var raw = try arena_mod.alloc(b.arena, new_cap);

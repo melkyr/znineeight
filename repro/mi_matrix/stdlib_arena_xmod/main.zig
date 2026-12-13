@@ -124,4 +124,12 @@ pub fn main() void {
     p(@intCast(i32, idx));
     var miss = findIndex(a3[0..4], 0x7F) orelse 99;
     p(@intCast(i32, miss));
+
+    // Bounds: a request larger than the remaining capacity must fail cleanly.
+    // used + size would wrap the 32-bit usize, so a naive add check would
+    // hand back an out-of-bounds pointer instead of OutOfMemory.
+    var huge: usize = ~@as(usize, 0);
+    var a4 = std.arena.alloc(&arenaA, huge) catch ZERO;
+    pb(a4 == ZERO);
+    pb(arenaA.used == 16);
 }
