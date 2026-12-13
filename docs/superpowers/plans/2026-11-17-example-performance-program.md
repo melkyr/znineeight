@@ -1072,6 +1072,7 @@ Operator boundary ruling (2026-12-13): incremental core only. This task shares t
 
 **Files:**
 - Create: `examples/z98/common/lan_http.zig`
+- Create: `examples/z98/common/lan_http_pal.zig` (Windows `_pal` owner for the Crypt externs + guarded `<wincrypt.h>`; operator-sanctioned 2026-12-13)
 - Create: `examples/z98/common/tests/lan_http_test.zig`
 - Modify: `examples/z98/z98drop/drop.zig` (token/RNG/state-write/query/compare/error-reason helpers)
 - Modify: `examples/z98/z98clip/clip.zig` (same helpers)
@@ -1208,6 +1209,6 @@ Expected: `lan_http_test ok`; grep finds no duplicate local helpers; both tiers 
 - [ ] **Step 8: Commit**
 
 ```bash
-git add examples/z98/common/lan_http.zig examples/z98/common/tests/lan_http_test.zig examples/z98/z98drop/drop.zig examples/z98/z98clip/clip.zig
+git add examples/z98/common/lan_http.zig examples/z98/common/lan_http_pal.zig examples/z98/common/tests/lan_http_test.zig examples/z98/z98drop/drop.zig examples/z98/z98clip/clip.zig
 git commit -m "refactor(common): share LAN HTTP helpers"
 ```
