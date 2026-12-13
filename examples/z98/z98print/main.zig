@@ -510,10 +510,15 @@ fn prepareDocument(src: []const u8, kind: Kind, p: *const ipp_client.Printer,
             emit("unsupported=text-no-postscript");
             return 4;
         }
-        const n = format.renderTextPs(src, g_ps_buf[0..]) orelse {
+        var limited = false;
+        const n = format.renderTextPs(src, g_ps_buf[0..], &limited) orelse {
             emit("unsupported=postscript-too-large");
             return 4;
         };
+        if (limited) {
+            emit("reject=text-too-many-lines");
+            return 4;
+        }
         prepared.* = Prepared{ .kind = 0, .fmt = "application/postscript", .doc = g_ps_buf[0..n] };
         return 0;
     }
@@ -712,8 +717,9 @@ fn doPrint(cancel: bool) i32 {
             return 1;
         }
     }
+    out("PRINT progress error=timeout\n");
     flushRequestIds();
-    return 0;
+    return 1;
 }
 
 fn doContinueTimeout() i32 {
@@ -1561,9 +1567,10 @@ fn tickPoll() void {
     outU32(pct);
     out("\n");
     if (g_poll_count >= 4) {
-        g_phase = .done;
-        setStatusText("pending");
-        setProgress(pct, "pending");
+        g_phase = .failed;
+        setStatusText("incomplete");
+        setProgress(pct, "incomplete");
+        out("PRINT ui=progress error=timeout\n");
     }
 }
 

@@ -332,6 +332,37 @@ else
     sed 's/^/       /' "$D/run.log" | head -20
 fi
 
+# --- 4b. Effective row stride: 8193 rejects, 8192 fits --------------------
+echo "== effective row stride =="
+D="$OUT/cases/wide_reject"
+mkdir -p "$D"
+printf 'P6\n8193 1\n255\n' >"$D/wide.ppm"
+run_app "$D" --out 'wide_out' --pnm wide.ppm
+RC=$?
+if [ "$RC" -eq 1 ] && [ ! -e "$D/wide_out/SHOT.BMP" ] \
+    && grep -Fq "capture failed" "$D/run.log"; then
+    pass_case "width 8193 rejects through the capture-failure path (rc1, no BMP)"
+else
+    fail_case "width 8193 rejection (rc=$RC)"
+    sed 's/^/       /' "$D/run.log" | head -20
+fi
+
+D="$OUT/cases/max_width"
+mkdir -p "$D"
+printf 'P6\n8192 1\n255\n' >"$D/max.ppm"
+dd if=/dev/zero bs=24576 count=1 >>"$D/max.ppm" 2>/dev/null
+run_app "$D" --out 'max_out' --pnm max.ppm
+RC=$?
+MAX_BMP="$D/max_out/SHOT.BMP"
+if [ "$RC" -eq 0 ] && [ -f "$MAX_BMP" ] \
+    && [ "$(wc -c <"$MAX_BMP" | tr -d ' ')" -eq 24630 ] \
+    && expect_shot_msg "$D/run.log" 'max_out\SHOT.BMP'; then
+    pass_case "width 8192 writes a padded-stride BMP within ROW_BUF"
+else
+    fail_case "width 8192 boundary (rc=$RC)"
+    sed 's/^/       /' "$D/run.log" | head -20
+fi
+
 # --- 5. Delay bound rejection ---------------------------------------------
 echo "== delay bound =="
 D="$OUT/cases/bad_delay"

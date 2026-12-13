@@ -1020,6 +1020,18 @@ fn addLine(kind: gemini.GeminiLineKind, off: usize, len: usize, link_idx: u16) b
     return true;
 }
 
+fn linesPrefixEnd(src: []const u8, max_lines: usize) usize {
+    var seen: usize = 0;
+    var i: usize = 0;
+    while (i < src.len) : (i += 1) {
+        if (src[i] == '\n') {
+            seen += 1;
+            if (seen >= max_lines) return i + 1;
+        }
+    }
+    return src.len;
+}
+
 fn renderBody(url: []const u8) void {
     g_render_len = 0;
     g_line_count = 0;
@@ -1027,8 +1039,15 @@ fn renderBody(url: []const u8) void {
     g_page_title_len = 0;
     var raw_lines: [RAW_LINES_MAX]gemini.GeminiLine = undefined;
     var n: usize = 0;
+    var line_limit = false;
     if (g_http.mime_len >= 11 and eq(g_http.mime[0..11], "text/gemini")) {
-        n = gemini.geminiLines(g_body[0..g_body_len], raw_lines[0..]) orelse 0;
+        if (gemini.geminiLines(g_body[0..g_body_len], raw_lines[0..])) |count| {
+            n = count;
+        } else {
+            const end = linesPrefixEnd(g_body[0..g_body_len], RAW_LINES_MAX);
+            n = gemini.geminiLines(g_body[0..end], raw_lines[0..]) orelse 0;
+            line_limit = true;
+        }
     }
     var overflow = false;
     var i: usize = 0;
@@ -1097,7 +1116,7 @@ fn renderBody(url: []const u8) void {
             if (overflow) break;
         }
     }
-    if (overflow) {
+    if (overflow or line_limit) {
         g_truncated = true;
         g_error = "render-overflow";
     }

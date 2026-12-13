@@ -263,6 +263,23 @@ else
     fail_log text
 fi
 
+d=$(new_case text_61lines)
+i=1
+while [ "$i" -le 61 ]; do
+    echo "line $i"
+    i=$((i + 1))
+done >"$d/lines61.txt"
+write_ev "$d" ev.txt 4
+run_app "$d" text61.log --test-events ev.txt --printer ipp://print.test/printers/office --file lines61.txt
+if [ "$RC" -eq 4 ] \
+    && has "$d/text61.log" "PRINT reject=text-too-many-lines" \
+    && ! has "$d/text61.log" "PRINT op=print"; then
+    pass_case "61-line text surfaces the page limit (exit 4)"
+else
+    fail_case "61-line text limit case"
+    fail_log text_61lines
+fi
+
 d=$(new_case png)
 write_ev "$d" ev.txt 4
 run_app "$d" png.log --test-events ev.txt --printer ipp://print.test/printers/office --file image.png
@@ -355,6 +372,33 @@ if [ "$RC" -eq 3 ] && has "$d/progress.log" "PRINT progress error=transport"; th
 else
     fail_case "progress transport failure case"
     fail_log progress_fail
+fi
+
+d=$(new_case pending_job)
+SEP_TEXT="--IPP-RESPONSE--"
+set -- $(grep -abo -- "$SEP_TEXT" "$FIX/print.bin" | cut -d: -f1)
+SEP1=$1
+SEP2=$2
+EX0_LEN=$((SEP1 - 1))
+EX1_START=$((SEP1 + ${#SEP_TEXT} + 1))
+EX1_LEN=$((SEP2 - 1 - EX1_START))
+head -c "$EX0_LEN" "$FIX/print.bin" >"$d/printfail.bin"
+i=0
+while [ "$i" -lt 4 ]; do
+    printf '\n--IPP-RESPONSE--\n' >>"$d/printfail.bin"
+    dd if="$FIX/print.bin" bs=1 skip="$EX1_START" count="$EX1_LEN" \
+        >>"$d/printfail.bin" 2>/dev/null
+    i=$((i + 1))
+done
+write_ev "$d" ev.txt 11
+run_app "$d" pending.log --test-events ev.txt --printer ipp://print.test/printers/office --file page.ps
+if [ "$RC" -eq 1 ] \
+    && has "$d/pending.log" "PRINT progress error=timeout" \
+    && has "$d/pending.log" "PRINT final exit=1"; then
+    pass_case "incomplete job times out instead of exiting 0"
+else
+    fail_case "incomplete job case"
+    fail_log pending_job
 fi
 
 d=$(new_case oversized)

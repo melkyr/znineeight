@@ -729,6 +729,58 @@ else
     fail_log long_line
 fi
 
+# --- 513-line body is bounded and reported --------------------------------
+d=$(new_case lines_513)
+{
+    printf '20 text/gemini\n'
+    i=1
+    while [ "$i" -le 513 ]; do
+        echo "line $i"
+        i=$((i + 1))
+    done
+} >"$d/response.gmi"
+record_server "$d" || fail_case "lines_513 fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
+if run_case lines_513 "gemini://pq.test/" "$EV_IDLE" \
+    && grep -Fq "GEM truncated=1" "$d.log" \
+    && grep -Fq "GEM error=render-overflow" "$d.log" \
+    && grep -Fq "GEM_LINE 0 text line 1" "$d.log" \
+    && grep -Fq "GEM_LINE 511 text line 512" "$d.log" \
+    && ! grep -Fq "GEM_LINE 512" "$d.log"; then
+    pass_case "513-line body renders the bounded prefix and reports truncation"
+else
+    fail_case "513-line body case"
+    fail_log lines_513
+fi
+
+# --- render-output overflow is bounded, not a trap -------------------------
+d=$(new_case render_overflow)
+{
+    printf '20 text/gemini\n'
+    printf '```\n'
+    i=0
+    while [ "$i" -lt 511 ]; do
+        j=0
+        while [ "$j" -lt 127 ]; do
+            printf 'A'
+            j=$((j + 1))
+        done
+        printf '\n'
+        i=$((i + 1))
+    done
+    printf '```\n'
+} >"$d/response.gmi"
+record_server "$d" || fail_case "render_overflow fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
+if run_case render_overflow "gemini://pq.test/" "$EV_IDLE" \
+    && grep -Fq "GEM truncated=1" "$d.log" \
+    && grep -Fq "GEM error=render-overflow" "$d.log"; then
+    pass_case "render-output overflow stays bounded and surfaced"
+else
+    fail_case "render-output overflow case"
+    fail_log render_overflow
+fi
+
 # --- dynamic title ----------------------------------------------------------
 d=$(new_case title)
 cat >"$d/response.gmi" <<'EOF'

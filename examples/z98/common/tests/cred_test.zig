@@ -28,6 +28,7 @@ const SECRET: []const u8 = "IA-ACCESS-SECRET-0123456789";
 const SECRET2: []const u8 = "BLUESKY-APP-PASSWORD-9876543210";
 
 var g_fail: u32 = 0;
+var g_long_path: [4200]u8 = undefined;
 
 fn ck(what: []const u8, cond: bool) void {
     std.io.write(what);
@@ -127,6 +128,8 @@ fn resetDir() void {
     file_mod.remove(PATH2) catch {};
     file_mod.remove(BK2) catch {};
     file_mod.remove(TP2) catch {};
+    rmdirBest(BK);
+    rmdirBest(TP);
     rmdirBest(DIR);
     mkdirP(DIR);
 }
@@ -138,6 +141,8 @@ fn cleanupDir() void {
     file_mod.remove(PATH2) catch {};
     file_mod.remove(BK2) catch {};
     file_mod.remove(TP2) catch {};
+    rmdirBest(BK);
+    rmdirBest(TP);
     rmdirBest(DIR);
 }
 
@@ -163,6 +168,10 @@ pub fn main() void {
     ck("hasSecrets_lifecycle_load", life_load_ok and cred.hasSecrets());
     cred.forget(&life, PATH);
     ck("hasSecrets_after_forget", !cred.hasSecrets());
+    var reg: [64]u8 = undefined;
+    const rn = copyInto(reg[0..], SECRET);
+    cred.redactCrashState(reg[0..rn]);
+    ck("forget_registry_empty", !cred.hasSecrets() and contains(reg[0..rn], SECRET));
 
     var a: cred.CredentialSlot = undefined;
     a.len = copyInto(a.bytes[0..], SECRET);
@@ -285,6 +294,32 @@ pub fn main() void {
 
     cred.forget(&b, PATH);
     ck("forget_idempotent", !file_mod.exists(PATH));
+
+    var fail_slot: cred.CredentialSlot = undefined;
+    fail_slot.len = copyInto(fail_slot.bytes[0..], SECRET);
+    cred.save(&fail_slot, PATH) catch {};
+    mkdirP(BK);
+    cred.forget(&fail_slot, PATH);
+    var keep: [64]u8 = undefined;
+    const keep_len = copyInto(keep[0..], SECRET);
+    cred.redactCrashState(keep[0..keep_len]);
+    ck("forget_cleanup_failure_not_silent",
+        !contains(keep[0..keep_len], SECRET) and !file_mod.exists(PATH)
+        and file_mod.exists(BK));
+    ck("forget_cleanup_failure_wipes_slot",
+        fail_slot.len == 0 and allZero(fail_slot.bytes[0..cred.SLOT_BYTES]));
+    rmdirBest(BK);
+    cred.installCrashRedaction();
+    ck("forget_cleanup_failure_reset", !cred.hasSecrets());
+
+    fail_slot.len = copyInto(fail_slot.bytes[0..], SECRET);
+    cred.save(&fail_slot, PATH) catch {};
+    var lp: usize = 0;
+    while (lp < g_long_path.len) : (lp += 1) g_long_path[lp] = 'L';
+    cred.forget(&fail_slot, g_long_path[0..]);
+    ck("forget_long_path_not_silent", cred.hasSecrets());
+    cred.installCrashRedaction();
+    ck("forget_long_path_reset", !cred.hasSecrets());
 
     cleanupDir();
 

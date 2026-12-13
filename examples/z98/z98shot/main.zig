@@ -262,13 +262,15 @@ fn writePixelSource(src: pixel_source.PixelSource, arena: *arena_mod.Arena, path
     if (ok and (width <= 0 or height <= 0)) ok = false;
     if (ok) {
         const row_rgb64: u64 = @intCast(u64, width) * 3;
-        if (row_rgb64 > @intCast(u64, ROW_BUF)) ok = false;
+        const stride64: u64 = ((row_rgb64 + 3) / 4) * 4;
+        if (stride64 > @intCast(u64, ROW_BUF)) ok = false;
     }
     if (ok) {
         bmp.write24Header(&w, width, height) catch {
             ok = false;
         };
     }
+    if (ok and @intCast(u64, w.row_stride) > @intCast(u64, ROW_BUF)) ok = false;
 
     if (ok) {
         const rgb_len: usize = @intCast(usize, width) * 3;

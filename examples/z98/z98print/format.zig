@@ -64,7 +64,9 @@ fn append(dst: []u8, at: *usize, src: []const u8) bool {
 }
 
 // Level 2 text PostScript. One psText line per source line, top-left cell (0,y).
-pub fn renderTextPs(src: []const u8, out: []u8) ?usize {
+// `limited` reports that at least one source line did not fit the 60-line page.
+pub fn renderTextPs(src: []const u8, out: []u8, limited: *bool) ?usize {
+    limited.* = false;
     const page = std_ps.PsPage{
         .width_pt = PS_WIDTH_PT,
         .height_pt = PS_HEIGHT_PT,
@@ -88,6 +90,7 @@ pub fn renderTextPs(src: []const u8, out: []u8) ?usize {
         used += n;
         line_no += 1;
     }
+    if (pos < src.len) limited.* = true;
     const end = std_ps.psEnd(out[used..]) orelse return null;
     used += end;
     return used;

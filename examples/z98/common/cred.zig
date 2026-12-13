@@ -38,6 +38,8 @@ pub const CredError = error{
 };
 
 const STATE_BUF: usize = 4096;
+const SIBLING_BUF: usize = 4096;
+const PATH_LIMIT: usize = 4096;
 const MAX_REG: usize = 8;
 const MASK: u8 = '*';
 const LOG_MARKER: []const u8 = "[redacted]";
@@ -103,11 +105,14 @@ fn registerSecret(bytes: []const u8) void {
         }
         idx = MAX_REG - 1;
         g_reg_count = MAX_REG;
+        var z: usize = 0;
+        while (z < SLOT_BYTES) : (z += 1) g_reg[idx][z] = 0;
     } else {
         g_reg_count += 1;
     }
     var k: usize = 0;
     while (k < bytes.len) : (k += 1) g_reg[idx][k] = bytes[k];
+    while (k < SLOT_BYTES) : (k += 1) g_reg[idx][k] = 0;
     g_reg_lens[idx] = bytes.len;
 }
 
@@ -126,6 +131,12 @@ fn unregisterSecret(bytes: []const u8) void {
         } else {
             r += 1;
         }
+    }
+    var z: usize = g_reg_count;
+    while (z < MAX_REG) : (z += 1) {
+        var k: usize = 0;
+        while (k < SLOT_BYTES) : (k += 1) g_reg[z][k] = 0;
+        g_reg_lens[z] = 0;
     }
 }
 
@@ -152,8 +163,11 @@ fn siblingPath(path: []const u8, ext: []const u8, out: []u8) ?[]const u8 {
     return out[0 .. dot + ext.len];
 }
 
-fn removeBestEffort(path: []const u8) void {
-    file_mod.remove(path) catch {};
+fn removeIfPresent(path: []const u8) bool {
+    if (path.len >= PATH_LIMIT) return false;
+    if (!file_mod.exists(path)) return true;
+    file_mod.remove(path) catch return false;
+    return true;
 }
 
 pub fn installCrashRedaction() void {
@@ -185,11 +199,29 @@ pub fn load(slot: *CredentialSlot, path: []const u8) CredError!void {
 pub fn forget(slot: *CredentialSlot, path: []const u8) void {
     var n: usize = slot.len;
     if (n > SLOT_BYTES) n = 0;
+    var failed = false;
+    if (path.len >= PATH_LIMIT) {
+        failed = true;
+    } else if (!removeIfPresent(path)) {
+        failed = true;
+    }
+    var buf: [SIBLING_BUF]u8 = undefined;
+    if (siblingPath(path, ".bk", buf[0..])) |p| {
+        if (!removeIfPresent(p)) failed = true;
+    } else {
+        failed = true;
+    }
+    if (siblingPath(path, ".tp", buf[0..])) |p| {
+        if (!removeIfPresent(p)) failed = true;
+    } else {
+        failed = true;
+    }
+    if (failed) {
+        registerSecret(slot.bytes[0..n]);
+        wipeSlot(slot);
+        return;
+    }
     unregisterSecret(slot.bytes[0..n]);
-    removeBestEffort(path);
-    var buf: [512]u8 = undefined;
-    if (siblingPath(path, ".bk", buf[0..])) |p| removeBestEffort(p);
-    if (siblingPath(path, ".tp", buf[0..])) |p| removeBestEffort(p);
     wipeSlot(slot);
 }
 
