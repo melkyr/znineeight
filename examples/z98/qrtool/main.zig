@@ -18,9 +18,8 @@
 
 const std = @import("std");
 const os = @import("std_os.zig");
-const file_mod = @import("std_file.zig");
-const bmp = @import("std_bmp.zig");
 const qr = @import("std_qr.zig");
+const qr_bmp = @import("../common/qr_bmp.zig");
 const parse = @import("std_parse.zig");
 
 // Only the live arm is resolved. On POSIX this fallback module is never
@@ -31,11 +30,7 @@ const EXIT_OK: i32 = 0;
 const EXIT_FAIL: i32 = 1;
 const EXIT_ARGS: i32 = 2;
 
-const QR_SCALE: u8 = 4;
 const QRTOOL_MAX_CELLS: usize = 49; // version 6: 41 modules + 8 quiet-zone modules
-const QR_MAX_DIM: usize = QRTOOL_MAX_CELLS * @intCast(usize, QR_SCALE);
-const QR_MAX_MONO: usize = QR_MAX_DIM * QR_MAX_DIM;
-const QR_MAX_STRIDE: usize = 64;
 const QR_ARENA_BUF: usize = 8192;
 
 const SHOW_COLS: u32 = 80;
@@ -50,10 +45,7 @@ pub fn showFits(cdim: usize) bool {
     return cdim * 2 <= @intCast(usize, SHOW_COLS) and cdim <= @intCast(usize, SHOW_ROWS);
 }
 
-const BMP_BIT = [8]u8{ 0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01 };
-
 var g_arena_buf: [QR_ARENA_BUF]u8 = undefined;
-var g_mono: [QR_MAX_MONO]u8 = undefined;
 
 fn eq(a: []const u8, b: []const u8) bool {
     return std.str.eql(a, b);
@@ -82,65 +74,10 @@ fn printCapacity() void {
     writeStr("version=6 size=41 data_codewords=136 ecc_codewords=36 capacity=134\n");
 }
 
-// Pack the top-down 0/255 mono pixels into bottom-up 1-bit BMP rows. The BMP
-// palette is black(index 0)/white(index 1), so a QR dark module (255) becomes
-// bit 0 and every light/quiet pixel becomes bit 1.
+// Delegate to the shared QR/BMP writer; it reproduces the previous
+// renderMono bytes via renderCells and returns the finished file size.
 fn writeBmp(arena: *std.arena.Arena, path: []const u8, q: *const qr.QrCode) ?i64 {
-    const n: usize = @intCast(usize, q.size);
-    const dim: usize = (n + 8) * @intCast(usize, QR_SCALE);
-    if (dim > QR_MAX_DIM) return null;
-    qr.renderMono(q, QR_SCALE, g_mono[0..], dim);
-
-    var file = file_mod.open(arena, path, file_mod.Mode.Write) catch return null;
-    var w: bmp.BmpWriter = undefined;
-    w.file = &file;
-
-    var ok = true;
-    var out_size: i64 = 0;
-    bmp.write1BitHeader(&w, @intCast(i32, dim), @intCast(i32, dim)) catch {
-        ok = false;
-    };
-
-    var rowbuf: [QR_MAX_STRIDE]u8 = undefined;
-    if (ok) {
-        const stride: usize = @intCast(usize, w.row_stride);
-        if (stride > QR_MAX_STRIDE) {
-            ok = false;
-        } else {
-            var by: usize = 0;
-            while (ok and by < dim) : (by += 1) {
-                var i: usize = 0;
-                while (i < stride) : (i += 1) rowbuf[i] = 0;
-                const src = (dim - 1 - by) * dim;
-                var x: usize = 0;
-                while (x < dim) : (x += 1) {
-                    if (g_mono[src + x] == 0) {
-                        const bi = x >> 3;
-                        rowbuf[bi] = rowbuf[bi] | BMP_BIT[x & 7];
-                    }
-                }
-                bmp.writeRow(&w, rowbuf[0..stride]) catch {
-                    ok = false;
-                };
-            }
-        }
-    }
-
-    if (ok) {
-        bmp.finish(&w) catch {
-            ok = false;
-        };
-    }
-    if (ok) {
-        out_size = file_mod.size(&file) catch 0;
-        if (out_size <= 0) ok = false;
-    }
-    file_mod.close(&file);
-    if (!ok) {
-        file_mod.remove(path) catch {};
-        return null;
-    }
-    return out_size;
+    return qr_bmp.writeQrSized(arena, path, q);
 }
 
 

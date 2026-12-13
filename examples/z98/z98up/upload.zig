@@ -24,8 +24,7 @@ const crypto = @import("std_crypto.zig");
 const time = @import("std_time.zig");
 const json = @import("std_json.zig");
 const qr = @import("std_qr.zig");
-const bmp = @import("std_bmp.zig");
-const img = @import("std_image.zig");
+const qr_bmp = @import("../common/qr_bmp.zig");
 const up = @import("std_upload.zig");
 const http = @import("std_http.zig");
 const state_mod = @import("state.zig");
@@ -40,10 +39,6 @@ pub const RESP_CAP: usize = 65536;
 pub const IO_BUF: usize = 16384;
 pub const MAX_ATTEMPTS: u8 = 7;
 
-pub const QR_SCALE: usize = 4;
-const QR_CELL_BUF: usize = 2401;
-const QR_ROW_BUF: usize = 64;
-const URL_BMP_ROW_BUF: usize = 2048;
 const QR_ARENA_BUF: usize = 16384;
 
 pub var sleep_fn: fn (u32) void = time.sleepMs;
@@ -824,112 +819,13 @@ fn joinPath(dir: []const u8, name: []const u8, out: []u8) ?[]const u8 {
 fn writeQrBmp(path: []const u8, q: *const qr.QrCode) bool {
     var ar = arena_mod.init(g_qr_arena_buf[0..]);
     arena_mod.reset(&ar);
-    var f = file_mod.open(&ar, path, file_mod.Mode.Write) catch return false;
-    var w: bmp.BmpWriter = undefined;
-    w.file = &f;
-
-    const n: usize = @intCast(usize, q.size);
-    const cells: usize = n + 8;
-    const dim: usize = cells * QR_SCALE;
-    const stride_i: i32 = @intCast(i32, ((dim + 31) / 32) * 4);
-    const stride: usize = @intCast(usize, stride_i);
-
-    var ok = true;
-    bmp.write1BitHeader(&w, @intCast(i32, dim), @intCast(i32, dim)) catch {
-        ok = false;
-    };
-
-    var cellbuf: [QR_CELL_BUF]u8 = undefined;
-    qr.renderCells(q, cellbuf[0..], cells);
-
-    var row: [QR_ROW_BUF]u8 = undefined;
-    var y: i32 = @intCast(i32, dim) - 1;
-    while (ok and y >= 0) : (y -= 1) {
-        var z: usize = 0;
-        while (z < stride) : (z += 1) row[z] = 0;
-        const cy: usize = @intCast(usize, y) / QR_SCALE;
-        var px: usize = 0;
-        while (px < dim) : (px += 1) {
-            const cx = px / QR_SCALE;
-            if (cellbuf[cy * cells + cx] == 0) {
-                const mask: u32 = @intCast(u32, 1) << @intCast(u32, 7 - (px & 7));
-                row[px >> 3] = row[px >> 3] | @intCast(u8, mask);
-            }
-        }
-        bmp.writeRow(&w, row[0..stride]) catch {
-            ok = false;
-        };
-    }
-    if (ok) {
-        bmp.finish(&w) catch {
-            ok = false;
-        };
-    }
-    file_mod.close(&f);
-    if (!ok) {
-        file_mod.remove(path) catch {};
-        return false;
-    }
-    return true;
+    return qr_bmp.writeQr(&ar, path, q);
 }
 
 fn writeUrlBmp(url: []const u8, path: []const u8) bool {
-    if (url.len == 0) return false;
-    const width: usize = 8 * url.len + 8;
-    const height: usize = 16;
-    const stride: usize = ((width + 31) / 32) * 4;
-    if (stride > URL_BMP_ROW_BUF) return false;
-
     var ar = arena_mod.init(g_qr_arena_buf[0..]);
     arena_mod.reset(&ar);
-    var f = file_mod.open(&ar, path, file_mod.Mode.Write) catch return false;
-    var w: bmp.BmpWriter = undefined;
-    w.file = &f;
-
-    var ok = true;
-    bmp.write1BitHeader(&w, @intCast(i32, width), @intCast(i32, height)) catch {
-        ok = false;
-    };
-
-    var row: [URL_BMP_ROW_BUF]u8 = undefined;
-    var my: usize = 0;
-    while (ok and my < height) : (my += 1) {
-        var z: usize = 0;
-        while (z < stride) : (z += 1) row[z] = 0xFF;
-        const gy: usize = height - 1 - my;
-        var ci: usize = 0;
-        while (ci < url.len) : (ci += 1) {
-            var code: u8 = url[ci];
-            if (code < 32 or code > 126) code = 32;
-            const gi: usize = @intCast(usize, code - 32);
-            const bits: u8 = img.GLYPHS[gi][gy];
-            if (bits == 0) continue;
-            var mask: u8 = 0x80;
-            var gx: usize = 0;
-            while (gx < 8) : (gx += 1) {
-                if ((bits & mask) != 0) {
-                    const px: usize = 4 + ci * 8 + gx;
-                    const bit: u32 = @intCast(u32, 1) << @intCast(u32, 7 - (px & 7));
-                    row[px >> 3] = row[px >> 3] & ~@intCast(u8, bit);
-                }
-                mask = mask >> 1;
-            }
-        }
-        bmp.writeRow(&w, row[0..stride]) catch {
-            ok = false;
-        };
-    }
-    if (ok) {
-        bmp.finish(&w) catch {
-            ok = false;
-        };
-    }
-    file_mod.close(&f);
-    if (!ok) {
-        file_mod.remove(path) catch {};
-        return false;
-    }
-    return true;
+    return qr_bmp.writeUrl(&ar, path, url, 2048);
 }
 
 pub fn writeQr(url: []const u8, dir: []const u8, out: *QrOut) bool {
@@ -938,17 +834,9 @@ pub fn writeQr(url: []const u8, dir: []const u8, out: *QrOut) bool {
     const path = joinPath(dir, QR_FILE, out.path[0..]) orelse return false;
     out.len = path.len;
 
-    var ok = false;
-    if (url.len <= qr.MAX_URL) {
-        var q: qr.QrCode = undefined;
-        qr.encodeBytes(url, &q) catch {
-            out.len = 0;
-            return false;
-        };
-        ok = writeQrBmp(path, &q);
-    } else {
-        ok = writeUrlBmp(url, path);
-    }
+    var ar = arena_mod.init(g_qr_arena_buf[0..]);
+    arena_mod.reset(&ar);
+    const ok = qr_bmp.writeQrOrUrl(&ar, path, url, 2048);
     if (!ok) {
         out.len = 0;
         return false;

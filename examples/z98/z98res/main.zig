@@ -22,7 +22,7 @@ const file_mod = @import("std_file.zig");
 const shell = @import("std_shell.zig");
 const net = @import("std_net.zig");
 const qr = @import("std_qr.zig");
-const bmp = @import("std_bmp.zig");
+const qr_bmp = @import("../common/qr_bmp.zig");
 const parse = @import("std_parse.zig");
 const time = @import("std_time.zig");
 const sync = @import("std_time_sync.zig");
@@ -52,7 +52,6 @@ const CLOCK_READY_MS: u32 = 86400000;
 const DROP_HOUSEKEEP_MS: u32 = 1000;
 const SELF_TEST_TICKS: usize = 100;
 const QR_MAX_URL: usize = qr.MAX_URL;
-const QR_SCALE: usize = 4;
 
 const ID_SHOW: u32 = 101;
 const ID_INBOX: u32 = 102;
@@ -95,8 +94,7 @@ const CRASH_BUF: usize = 4096;
 const MAX_FRAMES: usize = 32;
 const MAX_SERVERS: usize = 4;
 const SERVER_BUF: usize = 128;
-const CELL_BUF: usize = 2401;
-const ROW_BUF: usize = 128;
+
 
 const EXIT_OK: i32 = 0;
 const EXIT_FAIL: i32 = 1;
@@ -440,61 +438,12 @@ fn qrPath(out: []u8) ?[]const u8 {
     return joinPath(baseSlice(), QR_NAME, out);
 }
 
-// 1-bit BMP: QR cells are expanded at QR_SCALE with the standard 4-module quiet
-// zone. `renderCells` returns 1 for a dark module, so the packed bit is inverted
-// to match std_bmp's palette (index 0 black, index 1 white).
+// 1-bit BMP: QR cells expanded at 4 px/module with the standard 4-module
+// quiet zone. The shared writer inverts renderCells (1 = dark) to the
+// std_bmp palette (index 0 black, index 1 white).
 fn writeQrBmp(arena: *arena_mod.Arena, url: []const u8, path: []const u8) bool {
-    var q: qr.QrCode = undefined;
-    qr.encodeBytes(url, &q) catch return false;
-
     arena_mod.reset(arena);
-    var f = file_mod.open(arena, path, file_mod.Mode.Write) catch return false;
-    var w: bmp.BmpWriter = undefined;
-    w.file = &f;
-
-    const n: usize = @intCast(usize, q.size);
-    const cells: usize = n + 8;
-    const dim: usize = cells * QR_SCALE;
-    const stride_i: i32 = @intCast(i32, ((dim * 1 + 31) / 32) * 4);
-    const stride: usize = @intCast(usize, stride_i);
-
-    var ok = true;
-    bmp.write1BitHeader(&w, @intCast(i32, dim), @intCast(i32, dim)) catch {
-        ok = false;
-    };
-
-    var cellbuf: [CELL_BUF]u8 = undefined;
-    qr.renderCells(&q, cellbuf[0..], cells);
-
-    var row: [ROW_BUF]u8 = undefined;
-    var y: i32 = @intCast(i32, dim) - 1;
-    while (ok and y >= 0) : (y -= 1) {
-        var z: usize = 0;
-        while (z < stride) : (z += 1) row[z] = 0;
-        const cy: usize = @intCast(usize, y) / QR_SCALE;
-        var px: usize = 0;
-        while (px < dim) : (px += 1) {
-            const cx = px / QR_SCALE;
-            if (cellbuf[cy * cells + cx] == 0) {
-                const mask: u32 = @intCast(u32, 1) << @intCast(u32, 7 - (px & 7));
-                row[px >> 3] = row[px >> 3] | @intCast(u8, mask);
-            }
-        }
-        bmp.writeRow(&w, row[0..stride]) catch {
-            ok = false;
-        };
-    }
-    if (ok) {
-        bmp.finish(&w) catch {
-            ok = false;
-        };
-    }
-    file_mod.close(&f);
-    if (!ok) {
-        file_mod.remove(path) catch {};
-        return false;
-    }
-    return true;
+    return qr_bmp.writeQrEncoded(arena, path, url);
 }
 
 fn showUrlQr() void {
