@@ -22,6 +22,7 @@ const resident = @import("std_resident.zig");
 const net = @import("std_net.zig");
 const qr = @import("std_qr.zig");
 const qr_bmp = @import("../common/qr_bmp.zig");
+const common_boot = @import("../common/app_boot.zig");
 const parse = @import("std_parse.zig");
 const time = @import("std_time.zig");
 const clip = @import("clip.zig");
@@ -52,18 +53,6 @@ var g_ttl_ms: u32 = 0;
 
 fn nullVoid() *void {
     return @ptrCast(*void, @intToPtr(*void, 0));
-}
-
-fn eq(a: []const u8, b: []const u8) bool {
-    return std.str.eql(a, b);
-}
-
-fn copyTo(dst: []u8, src: []const u8) usize {
-    var n: usize = src.len;
-    if (n > dst.len) n = dst.len;
-    var i: usize = 0;
-    while (i < n) : (i += 1) dst[i] = src[i];
-    return n;
 }
 
 fn joinPath(dir: []const u8, name: []const u8, out: []u8) ?[]const u8 {
@@ -254,7 +243,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     var arena = arena_mod.init(g_arena_buf[0..]);
     const base = writableBase(&arena);
     if (base.len == 0) os.exit(EXIT_FAIL);
-    g_base_len = copyTo(g_base_buf[0..], base);
+    g_base_len = common_boot.copyTo(g_base_buf[0..], base);
 
     clip.loadConfig(&g_clip, g_base_buf[0..g_base_len]);
     if (!clip.enabledOf(&g_clip)) os.exit(EXIT_OK);

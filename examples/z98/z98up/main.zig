@@ -31,6 +31,8 @@ const os = @import("std_os.zig");
 const http = @import("std_http.zig");
 const cred = @import("../common/cred.zig");
 const tls_http = @import("../common/tls_http.zig");
+const common_boot = @import("../common/app_boot.zig");
+const common_cli = @import("../common/cli.zig");
 const oauth = @import("oauth.zig");
 const upload = @import("upload.zig");
 const state_mod = @import("state.zig");
@@ -80,15 +82,6 @@ var g_crash_dmp_len: usize = 0;
 var g_crash_log: [PATH_BUF]u8 = undefined;
 var g_crash_log_len: usize = 0;
 
-fn eq(a: []const u8, b: []const u8) bool {
-    if (a.len != b.len) return false;
-    var i: usize = 0;
-    while (i < a.len) : (i += 1) {
-        if (a[i] != b[i]) return false;
-    }
-    return true;
-}
-
 fn writeStr(s: []const u8) void {
     if (s.len != 0) std.io.write(s);
 }
@@ -100,94 +93,26 @@ fn usage() void {
     writeStr("       z98up --forget\n");
 }
 
-fn copyTo(dst: []u8, src: []const u8) usize {
-    var n = src.len;
-    if (n > dst.len) n = dst.len;
-    var i: usize = 0;
-    while (i < n) : (i += 1) dst[i] = src[i];
-    return n;
-}
-
-fn joinPath(dir: []const u8, name: []const u8, out: []u8) ?[]const u8 {
-    var sep = false;
-    if (dir.len > 0) {
-        const last = dir[dir.len - 1];
-        if (last != '\\' and last != '/') sep = true;
-    }
-    var need = dir.len + name.len;
-    if (sep) need += 1;
-    if (need > out.len) return null;
-    var at: usize = 0;
-    var i: usize = 0;
-    while (i < dir.len) : (i += 1) {
-        out[at] = dir[i];
-        at += 1;
-    }
-    if (sep) {
-        out[at] = '\\';
-        if (!@isWindows()) out[at] = '/';
-        at += 1;
-    }
-    i = 0;
-    while (i < name.len) : (i += 1) {
-        out[at] = name[i];
-        at += 1;
-    }
-    return out[0..need];
-}
-
-fn dirOf(path: []const u8) []const u8 {
-    var end: usize = path.len;
-    while (end > 0) {
-        end -= 1;
-        if (path[end] == '/' or path[end] == '\\') return path[0..end];
-    }
-    return path[0..0];
-}
-
 fn setBase() void {
     var tmp: [PATH_BUF]u8 = undefined;
-    if (os.modulePath(tmp[0..])) |mp| {
-        g_base_len = copyTo(g_base_buf[0..], dirOf(mp));
-    } else {
-        g_base_buf[0] = '.';
-        g_base_len = 1;
-    }
+    g_base_len = common_boot.moduleBase(g_base_buf[0..], tmp[0..]).len;
     var p: [PATH_BUF]u8 = undefined;
-    if (joinPath(g_base_buf[0..g_base_len], state_mod.CRED_FILE, p[0..])) |v| {
-        g_cred_len = copyTo(g_cred_path[0..], v);
+    if (common_boot.joinPath(g_base_buf[0..g_base_len], state_mod.CRED_FILE, p[0..])) |v| {
+        g_cred_len = common_boot.copyTo(g_cred_path[0..], v);
     }
-    if (joinPath(g_base_buf[0..g_base_len], state_mod.CLIENT_FILE, p[0..])) |v| {
-        g_client_len = copyTo(g_client_path[0..], v);
+    if (common_boot.joinPath(g_base_buf[0..g_base_len], state_mod.CLIENT_FILE, p[0..])) |v| {
+        g_client_len = common_boot.copyTo(g_client_path[0..], v);
     }
-    if (joinPath(g_base_buf[0..g_base_len], state_mod.STATE_FILE, p[0..])) |v| {
-        g_state_len = copyTo(g_state_path[0..], v);
+    if (common_boot.joinPath(g_base_buf[0..g_base_len], state_mod.STATE_FILE, p[0..])) |v| {
+        g_state_len = common_boot.copyTo(g_state_path[0..], v);
     }
     g_qr_base[0] = '.';
     g_qr_base_len = 1;
-    if (g_base_len > 0) g_qr_base_len = copyTo(g_qr_base[0..], g_base_buf[0..g_base_len]);
-}
-
-fn setCrashPaths() void {
-    var tmp: [PATH_BUF]u8 = undefined;
-    if (joinPath(g_base_buf[0..g_base_len], "crash.dmp", tmp[0..])) |p| {
-        g_crash_dmp_len = copyTo(g_crash_dmp[0..], p);
-    }
-    if (joinPath(g_base_buf[0..g_base_len], "crash.log", tmp[0..])) |p| {
-        g_crash_log_len = copyTo(g_crash_log[0..], p);
-    }
+    if (g_base_len > 0) g_qr_base_len = common_boot.copyTo(g_qr_base[0..], g_base_buf[0..g_base_len]);
 }
 
 fn crashHandler(ctx: *std.debug.TrapContext) void {
-    if (!cred.hasSecrets()) {
-        std.debug.writeCoreDump(ctx, g_crash_dmp[0..g_crash_dmp_len]) catch {};
-    }
-    var ar = arena_mod.init(g_crash_buf[0..]);
-    var b = std.buf.init(&ar);
-    std.debug.backtraceLimited(ctx, &b, MAX_FRAMES) catch {};
-    var text = std.buf.slice(&b);
-    cred.redactCrashState(text);
-    file_mod.writeAll(g_crash_log[0..g_crash_log_len], text) catch {};
+    common_boot.crashHandler(ctx, g_crash_buf[0..], g_crash_dmp[0..g_crash_dmp_len], g_crash_log[0..g_crash_log_len]);
 }
 
 fn openRealAdapter(state_ptr: *void, url: []const u8) http.HttpError!http.HttpTransport {
@@ -468,7 +393,7 @@ fn publish(path: []const u8) i32 {
 pub fn main(argc: i32, argv: [*][*]u8) void {
     std.os.initArgs(argc, argv);
     setBase();
-    setCrashPaths();
+    common_boot.setCrashPaths(g_base_buf[0..g_base_len], g_crash_dmp[0..], &g_crash_dmp_len, g_crash_log[0..], &g_crash_log_len);
     std.debug.setTrapHandler(crashHandler);
     cred.installCrashRedaction();
 
@@ -477,7 +402,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         std.os.exit(EXIT_ARGS);
     }
     if (std.os.argc() == 2) {
-        if (eq(std.os.argv(1), "--forget")) {
+        if (common_cli.eq(std.os.argv(1), "--forget")) {
             std.os.exit(forgetAll());
         }
         usage();
@@ -485,13 +410,13 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     }
     if (std.os.argc() == 3) {
         const a1 = std.os.argv(1);
-        if (eq(a1, "--youtube")) {
+        if (common_cli.eq(a1, "--youtube")) {
             std.os.exit(publish(std.os.argv(2)));
         }
-        if (eq(a1, "--set-client")) {
+        if (common_cli.eq(a1, "--set-client")) {
             std.os.exit(setClient(std.os.argv(2)));
         }
-        if (eq(a1, "--paste-refresh-token")) {
+        if (common_cli.eq(a1, "--paste-refresh-token")) {
             std.os.exit(pasteRefreshToken(std.os.argv(2)));
         }
     }

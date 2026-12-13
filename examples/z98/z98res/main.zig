@@ -24,6 +24,8 @@ const net = @import("std_net.zig");
 const qr = @import("std_qr.zig");
 const qr_bmp = @import("../common/qr_bmp.zig");
 const common_ini = @import("../common/ini.zig");
+const common_boot = @import("../common/app_boot.zig");
+const common_cli = @import("../common/cli.zig");
 const parse = @import("std_parse.zig");
 const time = @import("std_time.zig");
 const sync = @import("std_time_sync.zig");
@@ -231,18 +233,6 @@ fn nullVoid() *void {
     return @ptrCast(*void, @intToPtr(*void, 0));
 }
 
-fn eq(a: []const u8, b: []const u8) bool {
-    return std.str.eql(a, b);
-}
-
-fn copyTo(dst: []u8, src: []const u8) usize {
-    var n: usize = src.len;
-    if (n > dst.len) n = dst.len;
-    var i: usize = 0;
-    while (i < n) : (i += 1) dst[i] = src[i];
-    return n;
-}
-
 fn joinPath(dir: []const u8, name: []const u8, out: []u8) ?[]const u8 {
     var sep = false;
     if (dir.len > 0) {
@@ -295,12 +285,12 @@ fn isAbsPath(p: []const u8) bool {
 fn storePath(value: []const u8, buf: []u8, len: *usize) void {
     if (value.len == 0) return;
     if (isAbsPath(value)) {
-        len.* = copyTo(buf, value);
+        len.* = common_boot.copyTo(buf, value);
         return;
     }
     var tmp: [PATH_BUF]u8 = undefined;
     if (joinPath(g_base_buf[0..g_base_len], value, tmp[0..])) |p| {
-        len.* = copyTo(buf, p);
+        len.* = common_boot.copyTo(buf, p);
     }
 }
 
@@ -321,17 +311,7 @@ fn shotOutSlice() []const u8 {
 fn setLogPath() void {
     var tmp: [PATH_BUF]u8 = undefined;
     if (joinPath(baseSlice(), LOG_NAME, tmp[0..])) |p| {
-        g_log_len = copyTo(g_log_path[0..], p);
-    }
-}
-
-fn setCrashPaths() void {
-    var tmp: [PATH_BUF]u8 = undefined;
-    if (joinPath(baseSlice(), CRASH_DMP, tmp[0..])) |p| {
-        g_crash_dmp_len = copyTo(g_crash_dmp[0..], p);
-    }
-    if (joinPath(baseSlice(), CRASH_LOG, tmp[0..])) |p| {
-        g_crash_log_len = copyTo(g_crash_log[0..], p);
+        g_log_len = common_boot.copyTo(g_log_path[0..], p);
     }
 }
 
@@ -349,15 +329,7 @@ fn logLine(msg: []const u8) void {
 }
 
 fn crashHandler(ctx: *std.debug.TrapContext) void {
-    if (!cred.hasSecrets()) {
-        std.debug.writeCoreDump(ctx, g_crash_dmp[0..g_crash_dmp_len]) catch {};
-    }
-    var ar = arena_mod.init(g_crash_buf[0..]);
-    var b = std.buf.init(&ar);
-    std.debug.backtraceLimited(ctx, &b, MAX_FRAMES) catch {};
-    var text = std.buf.slice(&b);
-    cred.redactCrashState(text);
-    file_mod.writeAll(g_crash_log[0..g_crash_log_len], text) catch {};
+    common_boot.crashHandler(ctx, g_crash_buf[0..], g_crash_dmp[0..g_crash_dmp_len], g_crash_log[0..g_crash_log_len]);
 }
 
 fn showError(text: []const u8) void {
@@ -493,7 +465,7 @@ fn setServers(value: []const u8) void {
         if (piece.len > 0) {
             const slot = g_server_count;
             g_server_count += 1;
-            const n = copyTo(g_servers_buf[slot][0..], piece);
+            const n = common_boot.copyTo(g_servers_buf[slot][0..], piece);
             g_servers[slot] = g_servers_buf[slot][0..n];
         }
         if (end == value.len) break;
@@ -505,28 +477,28 @@ fn parseTimeKey(line: []const u8) void {
     const kv = common_ini.splitKeyValue(line) orelse return;
     const key = kv.key;
     const value = kv.value;
-    if (eq(key, "floor")) {
+    if (common_cli.eq(key, "floor")) {
         if (parse.parseInt64(value)) |v| g_time_floor = v;
         return;
     }
-    if (eq(key, "slack")) {
+    if (common_cli.eq(key, "slack")) {
         if (parse.parseInt64(value)) |v| g_time_slack = v;
         return;
     }
-    if (eq(key, "timeout_ms")) {
+    if (common_cli.eq(key, "timeout_ms")) {
         if (parse.parseUint(value)) |v| g_time_timeout = v;
         return;
     }
-    if (eq(key, "servers")) {
+    if (common_cli.eq(key, "servers")) {
         setServers(value);
         return;
     }
-    if (eq(key, "state")) {
+    if (common_cli.eq(key, "state")) {
         storePath(value, g_time_state_buf[0..], &g_time_state_len);
         return;
     }
-    if (eq(key, "allow_approximate")) {
-        if (std.str.eqIgnoreCase(value, "true") or eq(value, "1")) {
+    if (common_cli.eq(key, "allow_approximate")) {
+        if (std.str.eqIgnoreCase(value, "true") or common_cli.eq(value, "1")) {
             g_time_allow = true;
         } else {
             g_time_allow = false;
@@ -541,7 +513,7 @@ fn parseTimeBody(body: []const u8) void {
     while (common_ini.nextLine(body, &pos)) |line| {
         if (line[0] == '[') {
             if (common_ini.sectionName(line)) |name| {
-                in_time = eq(name, "time");
+                in_time = common_cli.eq(name, "time");
             } else {
                 in_time = false;
             }
@@ -554,7 +526,7 @@ fn parseTimeBody(body: []const u8) void {
 fn loadTimeConfig() void {
     var tmp: [PATH_BUF]u8 = undefined;
     if (joinPath(baseSlice(), DEFAULT_TIME_STATE, tmp[0..])) |p| {
-        g_time_state_len = copyTo(g_time_state_buf[0..], p);
+        g_time_state_len = common_boot.copyTo(g_time_state_buf[0..], p);
     }
 
     setDefaultServers();
@@ -600,21 +572,21 @@ fn parseResidentKey(line: []const u8) void {
     const kv = common_ini.splitKeyValue(line) orelse return;
     const key = kv.key;
     const value = kv.value;
-    if (eq(key, "autostart")) {
-        if (std.str.eqIgnoreCase(value, "true") or eq(value, "1")) {
+    if (common_cli.eq(key, "autostart")) {
+        if (std.str.eqIgnoreCase(value, "true") or common_cli.eq(value, "1")) {
             g_autostart = true;
         } else {
             g_autostart = false;
         }
         return;
     }
-    if (eq(key, "state_dir")) {
+    if (common_cli.eq(key, "state_dir")) {
         storePath(value, g_state_dir_buf[0..], &g_state_dir_len);
         return;
     }
-    if (eq(key, "lan_ip")) {
+    if (common_cli.eq(key, "lan_ip")) {
         if (validDottedIp(value)) {
-            g_lan_ip_len = copyTo(g_lan_ip_buf[0..], value);
+            g_lan_ip_len = common_boot.copyTo(g_lan_ip_buf[0..], value);
         }
         return;
     }
@@ -624,18 +596,18 @@ fn parseShotKey(line: []const u8) void {
     const kv = common_ini.splitKeyValue(line) orelse return;
     const key = kv.key;
     const value = kv.value;
-    if (eq(key, "outdir")) {
+    if (common_cli.eq(key, "outdir")) {
         storePath(value, g_shot_out_buf[0..], &g_shot_out_len);
         return;
     }
-    if (eq(key, "delay")) {
+    if (common_cli.eq(key, "delay")) {
         if (parse.parseUint(value)) |v| {
             if (v <= shot.MAX_DELAY_MS) g_shot_delay = v;
         }
         return;
     }
-    if (eq(key, "cursor")) {
-        if (std.str.eqIgnoreCase(value, "true") or eq(value, "1")) {
+    if (common_cli.eq(key, "cursor")) {
+        if (std.str.eqIgnoreCase(value, "true") or common_cli.eq(value, "1")) {
             g_shot_cursor = true;
         } else {
             g_shot_cursor = false;
@@ -651,8 +623,8 @@ fn parseResidentBody(body: []const u8) void {
         if (line[0] == '[') {
             if (common_ini.sectionName(line)) |name| {
                 section = 0;
-                if (eq(name, "resident")) section = 1;
-                if (eq(name, "shot")) section = 3;
+                if (common_cli.eq(name, "resident")) section = 1;
+                if (common_cli.eq(name, "shot")) section = 3;
             } else {
                 section = 0;
             }
@@ -666,8 +638,8 @@ fn parseResidentBody(body: []const u8) void {
 
 fn loadResidentConfig() void {
     g_autostart = false;
-    g_state_dir_len = copyTo(g_state_dir_buf[0..], DEFAULT_STATE_DIR);
-    g_shot_out_len = copyTo(g_shot_out_buf[0..], shot.DEFAULT_OUTDIR);
+    g_state_dir_len = common_boot.copyTo(g_state_dir_buf[0..], DEFAULT_STATE_DIR);
+    g_shot_out_len = common_boot.copyTo(g_shot_out_buf[0..], shot.DEFAULT_OUTDIR);
     g_shot_delay = 0;
     g_shot_cursor = false;
     g_lan_ip_len = 0;
@@ -834,9 +806,9 @@ fn zeroItem(m: *resident.MenuItem) void {
 fn defaultWallItem() resident.MenuItem {
     var m: resident.MenuItem = undefined;
     zeroItem(&m);
-    _ = copyTo(m.label[0..], "Refresh wallpaper now");
-    _ = copyTo(m.exe[0..], "z98wall.exe");
-    _ = copyTo(m.args[0..], "--once");
+    _ = common_boot.copyTo(m.label[0..], "Refresh wallpaper now");
+    _ = common_boot.copyTo(m.exe[0..], "z98wall.exe");
+    _ = common_boot.copyTo(m.args[0..], "--once");
     m.command_id = ID_WALL;
     m.mode = resident.LaunchMode.spawn_wait;
     m.timeout_ms = WALL_TIMEOUT_MS;
@@ -847,9 +819,9 @@ fn defaultWallItem() resident.MenuItem {
 fn defaultClipItem() resident.MenuItem {
     var m: resident.MenuItem = undefined;
     zeroItem(&m);
-    _ = copyTo(m.label[0..], "Share clipboard");
-    _ = copyTo(m.exe[0..], "z98clip.exe");
-    _ = copyTo(m.args[0..], "");
+    _ = common_boot.copyTo(m.label[0..], "Share clipboard");
+    _ = common_boot.copyTo(m.exe[0..], "z98clip.exe");
+    _ = common_boot.copyTo(m.args[0..], "");
     m.command_id = ID_CLIP;
     m.mode = resident.LaunchMode.spawn_detached;
     m.timeout_ms = 0;
@@ -939,7 +911,7 @@ fn persistLanIp(ip: []const u8) bool {
             }
             const close = std.str.findChar(t, ']');
             if (close) |c| {
-                in_res = eq(std.str.trim(t[1..c]), "resident");
+                in_res = common_cli.eq(std.str.trim(t[1..c]), "resident");
             } else {
                 in_res = false;
             }
@@ -950,7 +922,7 @@ fn persistLanIp(ip: []const u8) bool {
             var keep = true;
             if (in_res) {
                 if (std.str.findChar(t, '=')) |ea| {
-                    if (eq(std.str.trim(t[0..ea]), "lan_ip")) {
+                    if (common_cli.eq(std.str.trim(t[0..ea]), "lan_ip")) {
                         if (!appendStr(out, &at, "lan_ip=")) return false;
                         if (!appendStr(out, &at, ip)) return false;
                         if (!appendByte(out, &at, '\n')) return false;
@@ -991,7 +963,7 @@ fn persistLanIp(ip: []const u8) bool {
 
 fn setLanIp(ip: []const u8) void {
     if (ip.len == 0 or ip.len > LAN_IP_BUF) return;
-    g_lan_ip_len = copyTo(g_lan_ip_buf[0..], ip);
+    g_lan_ip_len = common_boot.copyTo(g_lan_ip_buf[0..], ip);
     if (persistLanIp(ip)) {
         logLine("lan set");
     } else {
@@ -1017,7 +989,7 @@ fn initLanPicker(r: *resident.Resident) void {
     } else if (n == 1 and g_lan_ip_len == 0) {
         var ipb: [LAN_IP_BUF]u8 = undefined;
         const ip = net.formatIp(ipb[0..], cands[0]);
-        g_lan_ip_len = copyTo(g_lan_ip_buf[0..], ip);
+        g_lan_ip_len = common_boot.copyTo(g_lan_ip_buf[0..], ip);
     }
 }
 
@@ -1358,14 +1330,14 @@ fn loadIngestConfig() void {
     g_ingest_work_len = 0;
     if (g_ingest_coll_len == 0) return;
     if (joinPath(g_ingest_coll_buf[0..g_ingest_coll_len], "INBOX", tmp[0..])) |p| {
-        g_ingest_inbox_len = copyTo(g_ingest_inbox_buf[0..], p);
+        g_ingest_inbox_len = common_boot.copyTo(g_ingest_inbox_buf[0..], p);
     }
     if (g_ingest_inbox_len == 0) return;
     if (joinPath(g_ingest_inbox_buf[0..g_ingest_inbox_len], "REJECT", tmp[0..])) |r| {
-        g_ingest_reject_len = copyTo(g_ingest_reject_buf[0..], r);
+        g_ingest_reject_len = common_boot.copyTo(g_ingest_reject_buf[0..], r);
     }
     if (joinPath(g_ingest_inbox_buf[0..g_ingest_inbox_len], "WORK", tmp[0..])) |w| {
-        g_ingest_work_len = copyTo(g_ingest_work_buf[0..], w);
+        g_ingest_work_len = common_boot.copyTo(g_ingest_work_buf[0..], w);
     }
 }
 
@@ -1462,11 +1434,11 @@ fn spawnIngestWorker(abs_file: []const u8) bool {
     var exe_buf: [PATH_BUF]u8 = undefined;
     const exe = ingestExePath(exe_buf[0..]) orelse return false;
     var exe_nul: [PATH_BUF]u8 = undefined;
-    const exe_len = copyTo(exe_nul[0..], exe);
+    const exe_len = common_boot.copyTo(exe_nul[0..], exe);
     if (exe_len + 1 > exe_nul.len) return false;
     exe_nul[exe_len] = 0;
     var cwd: [PATH_BUF]u8 = undefined;
-    const n = copyTo(cwd[0..], baseSlice());
+    const n = common_boot.copyTo(cwd[0..], baseSlice());
     if (n + 1 > cwd.len) return false;
     cwd[n] = 0;
     var startup: [68]u8 = undefined;
@@ -1573,7 +1545,7 @@ fn claimAndSpawn(name: []const u8) void {
         logLine("ingest claim failed");
         return;
     };
-    g_ingest_claim_len = copyTo(g_ingest_claim_buf[0..], claim);
+    g_ingest_claim_len = common_boot.copyTo(g_ingest_claim_buf[0..], claim);
     g_ingest_spawn_failures = 0;
     if (!spawnIngestWorker(claim)) {
         g_ingest_spawn_failures = 1;
@@ -1643,7 +1615,7 @@ fn ingestPoll() void {
                 continue;
             }
             if (chosen_len == 0) {
-                chosen_len = copyTo(chosen[0..], ent.name);
+                chosen_len = common_boot.copyTo(chosen[0..], ent.name);
             }
         } else {
             break;
@@ -1822,24 +1794,24 @@ fn run() void {
 }
 
 fn startApp(base: []const u8) void {
-    g_base_len = copyTo(g_base_buf[0..], base);
+    g_base_len = common_boot.copyTo(g_base_buf[0..], base);
     g_work_arena = arena_mod.init(g_work_arena_buf[0..]);
     setLogPath();
-    setCrashPaths();
+    common_boot.setCrashPaths(baseSlice(), g_crash_dmp[0..], &g_crash_dmp_len, g_crash_log[0..], &g_crash_log_len);
     std.debug.setTrapHandler(crashHandler);
     cred.installCrashRedaction();
 
     if (os.argc() >= 2) {
         const arg = os.argv(1);
-        if (eq(arg, "--install")) {
+        if (common_cli.eq(arg, "--install")) {
             if (installRunKey()) os.exit(EXIT_OK);
             os.exit(EXIT_FAIL);
         }
-        if (eq(arg, "--uninstall")) {
+        if (common_cli.eq(arg, "--uninstall")) {
             if (removeRunKey()) os.exit(EXIT_OK);
             os.exit(EXIT_FAIL);
         }
-        if (eq(arg, "--self-test")) {
+        if (common_cli.eq(arg, "--self-test")) {
             os.exit(runSelfTest());
         }
         usage();

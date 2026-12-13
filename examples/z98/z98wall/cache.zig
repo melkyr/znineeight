@@ -46,6 +46,8 @@ const parse_mod = @import("std_parse.zig");
 const path83 = @import("std_path83.zig");
 const state_mod = @import("std_state.zig");
 const common_ini = @import("../common/ini.zig");
+const common_boot = @import("../common/app_boot.zig");
+const common_cli = @import("../common/cli.zig");
 
 pub const MAX_KEEP: u32 = 50;
 const SLOT_COUNT: usize = 50;
@@ -111,10 +113,6 @@ pub const Manifest = struct {
     keep: u32,
     slots: [SLOT_COUNT]Slot,
 };
-
-fn eq(a: []const u8, b: []const u8) bool {
-    return std.str.eql(a, b);
-}
 
 fn copyStr(dst: []u8, src: []const u8) usize {
     var n: usize = src.len;
@@ -186,57 +184,57 @@ pub fn setCollection(cfg: *Config, name: []const u8) void {
 }
 
 fn parseConfigKey(key: []const u8, val: []const u8, cfg: *Config) void {
-    if (eq(key, "mode")) {
-        if (eq(val, "folder")) {
+    if (common_cli.eq(key, "mode")) {
+        if (common_cli.eq(val, "folder")) {
             cfg.mode = Mode.folder;
-        } else if (eq(val, "collection")) {
+        } else if (common_cli.eq(val, "collection")) {
             cfg.mode = Mode.collection;
-        } else if (eq(val, "fetch")) {
+        } else if (common_cli.eq(val, "fetch")) {
             cfg.mode = Mode.fetch;
         }
         return;
     }
-    if (eq(key, "folder")) {
+    if (common_cli.eq(key, "folder")) {
         cfg.folder_len = copyStr(cfg.folder[0..], val);
         return;
     }
-    if (eq(key, "collection")) {
+    if (common_cli.eq(key, "collection")) {
         cfg.collection_len = copyStr(cfg.collection[0..], val);
         return;
     }
-    if (eq(key, "keep")) {
+    if (common_cli.eq(key, "keep")) {
         if (parse_mod.parseUint(val)) |v| cfg.keep = clampKeep(v);
         return;
     }
-    if (eq(key, "manifest_url")) {
+    if (common_cli.eq(key, "manifest_url")) {
         cfg.manifest_url_len = copyStr(cfg.manifest_url[0..], val);
         return;
     }
-    if (eq(key, "source")) {
-        if (eq(val, "static")) {
+    if (common_cli.eq(key, "source")) {
+        if (common_cli.eq(val, "static")) {
             cfg.source = Source.static;
-        } else if (eq(val, "custom")) {
+        } else if (common_cli.eq(val, "custom")) {
             cfg.source = Source.custom;
-        } else if (eq(val, "nasa")) {
+        } else if (common_cli.eq(val, "nasa")) {
             cfg.source = Source.nasa;
-        } else if (eq(val, "wikimedia")) {
+        } else if (common_cli.eq(val, "wikimedia")) {
             cfg.source = Source.wikimedia;
         }
         return;
     }
-    if (eq(key, "api_key")) {
+    if (common_cli.eq(key, "api_key")) {
         cfg.api_key_len = copyStr(cfg.api_key[0..], val);
         return;
     }
-    if (eq(key, "http_contact")) {
+    if (common_cli.eq(key, "http_contact")) {
         cfg.http_contact_len = copyStr(cfg.http_contact[0..], val);
         return;
     }
-    if (eq(key, "credit")) {
+    if (common_cli.eq(key, "credit")) {
         cfg.credit_len = copyStr(cfg.credit[0..], val);
         return;
     }
-    if (eq(key, "ntfy_topic")) {
+    if (common_cli.eq(key, "ntfy_topic")) {
         cfg.ntfy_topic_len = copyStr(cfg.ntfy_topic[0..], val);
         return;
     }
@@ -325,37 +323,37 @@ fn parseSection(line: []const u8, in_slot: *bool, cur: *usize) bool {
 }
 
 fn parseSlotKey(s: *Slot, key: []const u8, val: []const u8) bool {
-    if (eq(key, "id")) {
+    if (common_cli.eq(key, "id")) {
         s.id_len = copyStr(s.id[0..], val);
         return true;
     }
-    if (eq(key, "file")) {
+    if (common_cli.eq(key, "file")) {
         s.file_len = copyStr(s.file[0..], val);
         return true;
     }
-    if (eq(key, "crc")) {
+    if (common_cli.eq(key, "crc")) {
         if (parseHex32(val)) |v| {
             s.crc = v;
             return true;
         }
         return false;
     }
-    if (eq(key, "fetched")) {
+    if (common_cli.eq(key, "fetched")) {
         if (parse_mod.parseUint64(val)) |v| {
             s.fetched = v;
             return true;
         }
         return false;
     }
-    if (eq(key, "title")) {
+    if (common_cli.eq(key, "title")) {
         s.title_len = copyStr(s.title[0..], val);
         return true;
     }
-    if (eq(key, "credit")) {
+    if (common_cli.eq(key, "credit")) {
         s.credit_len = copyStr(s.credit[0..], val);
         return true;
     }
-    if (eq(key, "width")) {
+    if (common_cli.eq(key, "width")) {
         if (parse_mod.parseInt(val)) |v| {
             if (v < 0) return false;
             s.width = v;
@@ -363,7 +361,7 @@ fn parseSlotKey(s: *Slot, key: []const u8, val: []const u8) bool {
         }
         return false;
     }
-    if (eq(key, "height")) {
+    if (common_cli.eq(key, "height")) {
         if (parse_mod.parseInt(val)) |v| {
             if (v < 0) return false;
             s.height = v;
@@ -371,14 +369,14 @@ fn parseSlotKey(s: *Slot, key: []const u8, val: []const u8) bool {
         }
         return false;
     }
-    if (eq(key, "bytes")) {
+    if (common_cli.eq(key, "bytes")) {
         if (parse_mod.parseUint(val)) |v| {
             s.bytes = v;
             return true;
         }
         return false;
     }
-    if (eq(key, "mime")) {
+    if (common_cli.eq(key, "mime")) {
         if (parse_mod.parseUint(val)) |v| {
             if (v > 7) return false;
             s.mime = @intCast(u8, v);
@@ -429,21 +427,21 @@ pub fn parseManifest(body: []const u8, keep_hint: u32, m: *Manifest) bool {
                 if (in_slot) {
                     if (!parseSlotKey(&m.slots[cur], key, val)) return false;
                 } else {
-                    if (eq(key, "version")) {
+                    if (common_cli.eq(key, "version")) {
                         if (parse_mod.parseUint(val)) |v| {
                             version = v;
                             have_v = true;
                         } else {
                             return false;
                         }
-                    } else if (eq(key, "next")) {
+                    } else if (common_cli.eq(key, "next")) {
                         if (parse_mod.parseUint(val)) |v| {
                             next = v;
                             have_n = true;
                         } else {
                             return false;
                         }
-                    } else if (eq(key, "keep")) {
+                    } else if (common_cli.eq(key, "keep")) {
                         if (parse_mod.parseUint(val)) |v| {
                             body_keep = v;
                             have_k = true;
@@ -554,32 +552,7 @@ pub fn formatManifest(m: *const Manifest, out: []u8) ?usize {
 // --- path helpers -----------------------------------------------------------
 
 pub fn join(dir: []const u8, name: []const u8, out: []u8) ?[]const u8 {
-    var sep: u8 = '\\';
-    if (!@isWindows()) sep = '/';
-    var add_sep = false;
-    if (dir.len > 0) {
-        const last = dir[dir.len - 1];
-        if (last != '\\' and last != '/') add_sep = true;
-    }
-    var need: usize = dir.len + name.len;
-    if (add_sep) need += 1;
-    if (need > out.len) return null;
-    var at: usize = 0;
-    var i: usize = 0;
-    while (i < dir.len) : (i += 1) {
-        out[at] = dir[i];
-        at += 1;
-    }
-    if (add_sep) {
-        out[at] = sep;
-        at += 1;
-    }
-    i = 0;
-    while (i < name.len) : (i += 1) {
-        out[at] = name[i];
-        at += 1;
-    }
-    return out[0..need];
+    return common_boot.joinPath(dir, name, out);
 }
 
 pub fn manifestPath(dir: []const u8, out: []u8) ?[]const u8 {
@@ -720,7 +693,7 @@ pub fn findId(m: *const Manifest, id: []const u8) ?u32 {
     var i: usize = 0;
     while (i < limit) : (i += 1) {
         const s = &m.slots[i];
-        if (s.used and eq(s.id[0..s.id_len], id)) return @intCast(u32, i);
+        if (s.used and common_cli.eq(s.id[0..s.id_len], id)) return @intCast(u32, i);
     }
     return null;
 }

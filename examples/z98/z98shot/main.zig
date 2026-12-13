@@ -29,6 +29,8 @@ const shell = @import("std_shell.zig");
 const time = @import("std_time.zig");
 const parse = @import("std_parse.zig");
 const common_ini = @import("../common/ini.zig");
+const common_boot = @import("../common/app_boot.zig");
+const common_cli = @import("../common/cli.zig");
 
 pub const SHOT_NAME: []const u8 = "SHOT.BMP";
 pub const DEFAULT_OUTDIR: []const u8 = "C:\\OUTBOX";
@@ -70,10 +72,6 @@ var g_crash_dmp_len: usize = undefined;
 var g_crash_log_len: usize = undefined;
 var g_row_buf: [ROW_BUF]u8 = undefined;
 
-fn eq(a: []const u8, b: []const u8) bool {
-    return std.str.eql(a, b);
-}
-
 fn writeStr(s: []const u8) void {
     if (s.len != 0) std.io.write(s);
 }
@@ -91,35 +89,6 @@ fn defaultConfig() ShotConfig {
     };
 }
 
-fn join(dir: []const u8, name: []const u8, out: []u8) ?[]const u8 {
-    var sep: u8 = '\\';
-    if (!@isWindows()) sep = '/';
-    var add_sep = false;
-    if (dir.len > 0) {
-        const last = dir[dir.len - 1];
-        if (last != '\\' and last != '/') add_sep = true;
-    }
-    var need: usize = dir.len + name.len;
-    if (add_sep) need += 1;
-    if (need > out.len) return null;
-    var at: usize = 0;
-    var i: usize = 0;
-    while (i < dir.len) : (i += 1) {
-        out[at] = dir[i];
-        at += 1;
-    }
-    if (add_sep) {
-        out[at] = sep;
-        at += 1;
-    }
-    i = 0;
-    while (i < name.len) : (i += 1) {
-        out[at] = name[i];
-        at += 1;
-    }
-    return out[0..need];
-}
-
 fn copyLit(s: []const u8, out: []u8) usize {
     var n: usize = s.len;
     if (n > out.len) n = out.len;
@@ -129,12 +98,12 @@ fn copyLit(s: []const u8, out: []u8) usize {
 }
 
 fn setCrashPaths(base: []const u8) void {
-    if (join(base, CRASH_DMP, g_crash_dmp[0..])) |p| {
+    if (common_boot.joinPath(base, CRASH_DMP, g_crash_dmp[0..])) |p| {
         g_crash_dmp_len = p.len;
     } else {
         g_crash_dmp_len = copyLit(CRASH_DMP, g_crash_dmp[0..]);
     }
-    if (join(base, CRASH_LOG, g_crash_log[0..])) |p| {
+    if (common_boot.joinPath(base, CRASH_LOG, g_crash_log[0..])) |p| {
         g_crash_log_len = p.len;
     } else {
         g_crash_log_len = copyLit(CRASH_LOG, g_crash_log[0..]);
@@ -153,18 +122,18 @@ fn parseShotKey(line: []const u8, cfg: *ShotConfig) void {
     const kv = common_ini.splitKeyValue(line) orelse return;
     const key = kv.key;
     const value = kv.value;
-    if (eq(key, "outdir")) {
+    if (common_cli.eq(key, "outdir")) {
         if (value.len != 0) cfg.outdir = value;
         return;
     }
-    if (eq(key, "delay")) {
+    if (common_cli.eq(key, "delay")) {
         if (parse.parseUint(value)) |v| {
             if (v <= MAX_DELAY_MS) cfg.delay_ms = v;
         }
         return;
     }
-    if (eq(key, "cursor")) {
-        if (std.str.eqIgnoreCase(value, "true") or eq(value, "1")) {
+    if (common_cli.eq(key, "cursor")) {
+        if (std.str.eqIgnoreCase(value, "true") or common_cli.eq(value, "1")) {
             cfg.cursor = true;
         } else {
             cfg.cursor = false;
@@ -179,7 +148,7 @@ fn parseConfig(body: []const u8, cfg: *ShotConfig) void {
     while (common_ini.nextLine(body, &pos)) |line| {
         if (line[0] == '[') {
             if (common_ini.sectionName(line)) |name| {
-                in_shot = eq(name, "shot");
+                in_shot = common_cli.eq(name, "shot");
             } else {
                 in_shot = false;
             }
@@ -204,24 +173,24 @@ fn parseArgs(cfg: *ShotConfig) void {
     var i: usize = 1;
     while (i < os.argc()) {
         const arg = os.argv(i);
-        if (eq(arg, "--cursor")) {
+        if (common_cli.eq(arg, "--cursor")) {
             cfg.cursor = true;
             i += 1;
-        } else if (eq(arg, "--out")) {
+        } else if (common_cli.eq(arg, "--out")) {
             if (i + 1 >= os.argc()) {
                 usage();
                 os.exit(EXIT_ARGS);
             }
             cfg.outdir = os.argv(i + 1);
             i += 2;
-        } else if (eq(arg, "--pnm")) {
+        } else if (common_cli.eq(arg, "--pnm")) {
             if (i + 1 >= os.argc()) {
                 usage();
                 os.exit(EXIT_ARGS);
             }
             cfg.pnm = os.argv(i + 1);
             i += 2;
-        } else if (eq(arg, "--delay")) {
+        } else if (common_cli.eq(arg, "--delay")) {
             if (i + 1 >= os.argc()) {
                 usage();
                 os.exit(EXIT_ARGS);
@@ -370,7 +339,7 @@ fn runShot(arena: *arena_mod.Arena, base: []const u8) void {
 
     var cfg = defaultConfig();
     var ini_buf: [PATH_BUF]u8 = undefined;
-    if (join(base, INI_NAME, ini_buf[0..])) |ini_path| {
+    if (common_boot.joinPath(base, INI_NAME, ini_buf[0..])) |ini_path| {
         loadConfig(arena, ini_path, &cfg);
     }
 

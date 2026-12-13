@@ -16,6 +16,8 @@ const shell = @import("std_shell.zig");
 const resident = @import("std_resident.zig");
 const net = @import("std_net.zig");
 const qr_bmp = @import("../common/qr_bmp.zig");
+const common_boot = @import("../common/app_boot.zig");
+const common_cli = @import("../common/cli.zig");
 const parse = @import("std_parse.zig");
 const drop = @import("drop.zig");
 
@@ -45,18 +47,6 @@ var g_base_len: usize = 0;
 
 fn nullVoid() *void {
     return @ptrCast(*void, @intToPtr(*void, 0));
-}
-
-fn eq(a: []const u8, b: []const u8) bool {
-    return std.str.eql(a, b);
-}
-
-fn copyTo(dst: []u8, src: []const u8) usize {
-    var n: usize = src.len;
-    if (n > dst.len) n = dst.len;
-    var i: usize = 0;
-    while (i < n) : (i += 1) dst[i] = src[i];
-    return n;
 }
 
 fn joinPath(dir: []const u8, name: []const u8, out: []u8) ?[]const u8 {
@@ -297,7 +287,7 @@ fn runQrLoop(r: *resident.Resident) void {
 
 fn runQr(base: []const u8) i32 {
     g_qr_mode = true;
-    g_base_len = copyTo(g_base_buf[0..], base);
+    g_base_len = common_boot.copyTo(g_base_buf[0..], base);
     const r = resident.open("z98drop", TASKS[0..]) catch return EXIT_FAIL;
     showQr(r);
     runQrLoop(r);
@@ -314,7 +304,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     var want_qr = false;
     var i: usize = 1;
     while (i < os.argc()) : (i += 1) {
-        if (eq(os.argv(i), "--qr")) want_qr = true;
+        if (common_cli.eq(os.argv(i), "--qr")) want_qr = true;
     }
     if (want_qr) {
         const code = runQr(base);

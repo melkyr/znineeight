@@ -28,6 +28,8 @@ const parse = @import("std_parse.zig");
 const sync = @import("std_time_sync.zig");
 const sntp = @import("std_sntp.zig");
 const common_ini = @import("../common/ini.zig");
+const common_boot = @import("../common/app_boot.zig");
+const common_cli = @import("../common/cli.zig");
 const time = @import("std_time.zig");
 
 const DEFAULT_FLOOR: i64 = 1767225600;
@@ -57,10 +59,6 @@ var g_arena_buf: [ARENA_BUF]u8 = undefined;
 var g_crash_buf: [CRASH_BUF]u8 = undefined;
 var g_servers: [MAX_SERVERS][]const u8 = undefined;
 var g_server_count: usize = 0;
-
-fn eq(a: []const u8, b: []const u8) bool {
-    return std.str.eql(a, b);
-}
 
 fn writeStr(s: []const u8) void {
     if (s.len != 0) std.io.write(s);
@@ -96,35 +94,6 @@ fn resolveExeDir(out: []u8) []const u8 {
     return dotDir(out);
 }
 
-fn join(dir: []const u8, name: []const u8, out: []u8) ?[]const u8 {
-    var sep: u8 = '/';
-    if (@isWindows()) sep = '\\';
-    var add_sep = false;
-    if (dir.len > 0) {
-        const last = dir[dir.len - 1];
-        if (last != '\\' and last != '/') add_sep = true;
-    }
-    var need: usize = dir.len + name.len;
-    if (add_sep) need += 1;
-    if (need > out.len) return null;
-    var at: usize = 0;
-    var i: usize = 0;
-    while (i < dir.len) : (i += 1) {
-        out[at] = dir[i];
-        at += 1;
-    }
-    if (add_sep) {
-        out[at] = sep;
-        at += 1;
-    }
-    i = 0;
-    while (i < name.len) : (i += 1) {
-        out[at] = name[i];
-        at += 1;
-    }
-    return out[0..need];
-}
-
 fn isAbsPath(p: []const u8) bool {
     if (p.len == 0) return false;
     if (p[0] == '/' or p[0] == '\\') return true;
@@ -136,7 +105,7 @@ fn isAbsPath(p: []const u8) bool {
 // residue so the probe leaves nothing behind on a reachable path.
 fn probeWritable(dir: []const u8) bool {
     var pbuf: [PATH_BUF]u8 = undefined;
-    const path = join(dir, PROBE_NAME, pbuf[0..]) orelse return false;
+    const path = common_boot.joinPath(dir, PROBE_NAME, pbuf[0..]) orelse return false;
     var one: [1]u8 = undefined;
     one[0] = 1;
     var created = true;
@@ -194,28 +163,28 @@ fn parseKeyValue(line: []const u8, cfg: *Config) void {
     const kv = common_ini.splitKeyValue(line) orelse return;
     const key = kv.key;
     const value = kv.value;
-    if (eq(key, "floor")) {
+    if (common_cli.eq(key, "floor")) {
         if (parse.parseInt64(value)) |v| cfg.floor_unix = v;
         return;
     }
-    if (eq(key, "slack")) {
+    if (common_cli.eq(key, "slack")) {
         if (parse.parseInt64(value)) |v| cfg.regress_slack_sec = v;
         return;
     }
-    if (eq(key, "timeout_ms")) {
+    if (common_cli.eq(key, "timeout_ms")) {
         if (parse.parseUint(value)) |v| cfg.timeout_ms = v;
         return;
     }
-    if (eq(key, "servers")) {
+    if (common_cli.eq(key, "servers")) {
         setServers(value);
         return;
     }
-    if (eq(key, "state")) {
+    if (common_cli.eq(key, "state")) {
         cfg.state_path = value;
         return;
     }
-    if (eq(key, "allow_approximate")) {
-        if (std.str.eqIgnoreCase(value, "true") or eq(value, "1")) {
+    if (common_cli.eq(key, "allow_approximate")) {
+        if (std.str.eqIgnoreCase(value, "true") or common_cli.eq(value, "1")) {
             cfg.allow_approximate = true;
         } else {
             cfg.allow_approximate = false;
@@ -230,7 +199,7 @@ fn parseConfig(body: []const u8, cfg: *Config) void {
     while (common_ini.nextLine(body, &pos)) |line| {
         if (line[0] == '[') {
             if (common_ini.sectionName(line)) |name| {
-                in_time = eq(name, "time");
+                in_time = common_cli.eq(name, "time");
             } else {
                 in_time = false;
             }
@@ -358,13 +327,13 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     }
     const mode = os.argv(1);
     var manual_arg: []const u8 = "";
-    if (eq(mode, "--set-manual")) {
+    if (common_cli.eq(mode, "--set-manual")) {
         if (os.argc() != 3) {
             usage();
             os.exit(EXIT_ARGS);
         }
         manual_arg = os.argv(2);
-    } else if (eq(mode, "--ensure") or eq(mode, "--status") or eq(mode, "--query")) {
+    } else if (common_cli.eq(mode, "--ensure") or common_cli.eq(mode, "--status") or common_cli.eq(mode, "--query")) {
         if (os.argc() != 2) {
             usage();
             os.exit(EXIT_ARGS);
@@ -380,7 +349,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
 
     const base = resolveWritableBase(exe_buf[0..]);
     var ini_path: []const u8 = "";
-    if (join(base, INI_NAME, ini_buf[0..])) |v| {
+    if (common_boot.joinPath(base, INI_NAME, ini_buf[0..])) |v| {
         ini_path = v;
     } else {
         writeStr("z98time: config path too long\n");
@@ -394,7 +363,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
 
     if (cfg.state_path.len > 0) {
         if (!isAbsPath(cfg.state_path)) {
-            if (join(base, cfg.state_path, state_buf[0..])) |sp| {
+            if (common_boot.joinPath(base, cfg.state_path, state_buf[0..])) |sp| {
                 cfg.state_path = sp;
             } else {
                 writeStr("z98time: state path too long\n");
@@ -402,7 +371,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
             }
         }
     } else {
-        if (join(base, STATE_NAME, state_buf[0..])) |sp| {
+        if (common_boot.joinPath(base, STATE_NAME, state_buf[0..])) |sp| {
             cfg.state_path = sp;
         } else {
             writeStr("z98time: state path too long\n");
@@ -410,7 +379,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         }
     }
 
-    if (eq(mode, "--status")) {
+    if (common_cli.eq(mode, "--status")) {
         var st = sync.TimeState{ .last_good_unix = 0, .source = .rtc, .uncertainty_ms = 0 };
         var has_state = true;
         var oom = false;
@@ -450,7 +419,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         os.exit(statusExit(status));
     }
 
-    if (eq(mode, "--ensure")) {
+    if (common_cli.eq(mode, "--ensure")) {
         const status = sync.timeEnsure(&arena, cfg) catch |e| {
             writeStr("z98time: ensure failure\n");
             os.exit(syncErrExit(e));
@@ -461,7 +430,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         os.exit(statusExit(status));
     }
 
-    if (eq(mode, "--query")) {
+    if (common_cli.eq(mode, "--query")) {
         var sample: sntp.SntpSample = undefined;
         sntp.queryBest(cfg.servers, cfg.timeout_ms, &sample) catch {
             writeStr("z98time: query failed\n");

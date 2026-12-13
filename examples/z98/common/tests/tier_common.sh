@@ -17,6 +17,8 @@
 #     plus ui_settings/ui_geom theme/grid wiring. Same gfx stub as settings.
 #   - cli_test.zig: shared eq/argAt/parseU32 primitives (argv alpha/beta);
 #   - ini_test.zig: shared nextLine/splitKeyValue/sectionName INI helpers.
+#   - app_boot_test.zig: shared copy clamp, platform joinPath, dirOf,
+#     moduleBase, and crash-path naming/overflow retention.
 #
 # No live network, no TLS handshake, no host-clock mutation, no Windows/Wine
 # requirement. ui_gfx is Windows-only and lives in tier_ui_gfx.sh.
@@ -39,6 +41,7 @@ SETTINGS_TEST="examples/z98/common/tests/ui_settings_test.zig"
 REPLAY_TEST="examples/z98/common/tests/ui_replay_test.zig"
 CLI_TEST="examples/z98/common/tests/cli_test.zig"
 INI_TEST="examples/z98/common/tests/ini_test.zig"
+APP_BOOT_TEST="examples/z98/common/tests/app_boot_test.zig"
 SETTINGS_STUB="examples/z98/common/tests/stubs"
 TLS_FIXTURE="examples/z98/common/tests/fixtures/mock_get.http"
 
@@ -72,7 +75,7 @@ for tool in sh grep; do
 done
 
 rm -rf "$OUT"
-mkdir -p "$OUT/tls" "$OUT/text" "$OUT/pixel" "$OUT/cred" "$OUT/settings" "$OUT/replay" "$OUT/cli" "$OUT/ini" "$OUT/work"
+mkdir -p "$OUT/tls" "$OUT/text" "$OUT/pixel" "$OUT/cred" "$OUT/settings" "$OUT/replay" "$OUT/cli" "$OUT/ini" "$OUT/app_boot" "$OUT/work"
 cd "$ROOT" || exit 1
 
 echo "== build tls_http_test =="
@@ -224,6 +227,25 @@ if "$OUT/ini/ini_test" >"$OUT/ini.out" 2>&1 \
 else
     fail_case "ini_test assertions (see $OUT/ini.out)"
     sed 's/^/       /' "$OUT/ini.out" | head -60
+fi
+
+echo "== build app_boot_test =="
+if ! "$ZIG" -fsafe -o "$OUT/app_boot" "$APP_BOOT_TEST" >"$OUT/app_boot.zig.log" 2>&1; then
+    fail_case "app_boot_test zig compile (see $OUT/app_boot.zig.log)"
+    tail -40 "$OUT/app_boot.zig.log" | sed 's/^/       /'
+    finish
+fi
+if ! sh "$OUT/app_boot/build_target.sh" linux "$OUT/app_boot/app_boot_test" >"$OUT/app_boot.link.log" 2>&1; then
+    fail_case "app_boot_test native link (see $OUT/app_boot.link.log)"
+    tail -40 "$OUT/app_boot.link.log" | sed 's/^/       /'
+    finish
+fi
+if "$OUT/app_boot/app_boot_test" >"$OUT/app_boot.out" 2>&1 \
+    && grep -Fxq "app_boot_test ok" "$OUT/app_boot.out"; then
+    pass_case "app_boot_test: copy clamp, joinPath, dirOf, moduleBase, crash paths"
+else
+    fail_case "app_boot_test assertions (see $OUT/app_boot.out)"
+    sed 's/^/       /' "$OUT/app_boot.out" | head -60
 fi
 
 finish

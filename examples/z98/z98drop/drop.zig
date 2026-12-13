@@ -34,6 +34,8 @@ const parse = @import("std_parse.zig");
 const shell_mod = @import("std_shell.zig");
 const lan_http = @import("../common/lan_http.zig");
 const common_ini = @import("../common/ini.zig");
+const common_boot = @import("../common/app_boot.zig");
+const common_cli = @import("../common/cli.zig");
 const qr_mod = @import("std_qr.zig");
 
 pub const MAX_CONN: usize = 4;
@@ -165,18 +167,6 @@ pub const Drop = struct {
 
 // --- bytes/paths ------------------------------------------------------------
 
-
-fn eq(a: []const u8, b: []const u8) bool {
-    return std.str.eql(a, b);
-}
-
-fn copyTo(dst: []u8, src: []const u8) usize {
-    var n: usize = src.len;
-    if (n > dst.len) n = dst.len;
-    var i: usize = 0;
-    while (i < n) : (i += 1) dst[i] = src[i];
-    return n;
-}
 
 fn joinPath(dir: []const u8, name: []const u8, out: []u8) ?[]const u8 {
     var sep = false;
@@ -372,13 +362,13 @@ fn loadState(e: *Drop) void {
             if (eq_at) |at| {
                 const key = std.str.trim(line[0..at]);
                 const val = std.str.trim(line[at + 1 ..]);
-                if (eq(key, "token") and lan_http.validToken(val)) {
-                    _ = copyTo(e.token[0..], val);
+                if (common_cli.eq(key, "token") and lan_http.validToken(val)) {
+                    _ = common_boot.copyTo(e.token[0..], val);
                     e.token_len = lan_http.TOKEN_LEN;
                     have = true;
-                } else if (eq(key, "up")) {
+                } else if (common_cli.eq(key, "up")) {
                     if (parse.parseUint(val)) |v| e.up = v;
-                } else if (eq(key, "down")) {
+                } else if (common_cli.eq(key, "down")) {
                     if (parse.parseUint(val)) |v| e.down = v;
                 }
             }
@@ -397,25 +387,25 @@ fn parseDropKey(e: *Drop, line: []const u8) void {
     const kv = common_ini.splitKeyValue(line) orelse return;
     const key = kv.key;
     const value = kv.value;
-    if (eq(key, "host")) {
-        e.host_len = copyTo(e.host_buf[0..], value);
+    if (common_cli.eq(key, "host")) {
+        e.host_len = common_boot.copyTo(e.host_buf[0..], value);
         return;
     }
-    if (eq(key, "port")) {
+    if (common_cli.eq(key, "port")) {
         if (parse.parseUint(value)) |v| {
             if (v >= 1 and v <= 65535) e.port = @intCast(u16, v);
         }
         return;
     }
-    if (eq(key, "inbox")) {
-        if (value.len > 0) e.inbox_len = copyTo(e.inbox_buf[0..], value);
+    if (common_cli.eq(key, "inbox")) {
+        if (value.len > 0) e.inbox_len = common_boot.copyTo(e.inbox_buf[0..], value);
         return;
     }
-    if (eq(key, "outbox")) {
-        if (value.len > 0) e.outbox_len = copyTo(e.outbox_buf[0..], value);
+    if (common_cli.eq(key, "outbox")) {
+        if (value.len > 0) e.outbox_len = common_boot.copyTo(e.outbox_buf[0..], value);
         return;
     }
-    if (eq(key, "max_file_mb")) {
+    if (common_cli.eq(key, "max_file_mb")) {
         if (parse.parseUint(value)) |v| {
             var m = v;
             if (m == 0) m = DEFAULT_MAX_FILE_MB;
@@ -424,7 +414,7 @@ fn parseDropKey(e: *Drop, line: []const u8) void {
         }
         return;
     }
-    if (eq(key, "max_conn")) {
+    if (common_cli.eq(key, "max_conn")) {
         if (parse.parseUint(value)) |v| {
             var n = v;
             if (n == 0) n = HARD_MAX_CONN;
@@ -439,8 +429,8 @@ fn parseResidentKey(e: *Drop, line: []const u8) void {
     const kv = common_ini.splitKeyValue(line) orelse return;
     const key = kv.key;
     const value = kv.value;
-    if (eq(key, "lan_ip")) {
-        e.lan_ip_len = copyTo(e.lan_ip_buf[0..], value);
+    if (common_cli.eq(key, "lan_ip")) {
+        e.lan_ip_len = common_boot.copyTo(e.lan_ip_buf[0..], value);
         return;
     }
 }
@@ -457,8 +447,8 @@ fn loadConfig(e: *Drop, ini_path: []const u8) void {
     while (common_ini.nextLine(body, &pos)) |line| {
         if (line[0] == '[') {
             if (common_ini.sectionName(line)) |name| {
-                in_drop = eq(name, "drop");
-                in_resident = eq(name, "resident");
+                in_drop = common_cli.eq(name, "drop");
+                in_resident = common_cli.eq(name, "resident");
             } else {
                 in_drop = false;
                 in_resident = false;
@@ -737,7 +727,7 @@ fn onPartBegin(e: *Drop, c: *Conn) bool {
     if (part.filename_len == 0) return true;
     var nb: [NAME_CAP]u8 = undefined;
     const n = path83.sanitizeFilename(part.filename[0..part.filename_len], nb[0..]) catch return false;
-    c.final_len = copyTo(c.final_base[0..], nb[0..n]);
+    c.final_len = common_boot.copyTo(c.final_base[0..], nb[0..n]);
     if (c.temp_open) {
         file_mod.close(&c.temp_file);
         c.temp_open = false;
@@ -1144,14 +1134,14 @@ fn sendBuiltPage(e: *Drop, c: *Conn, is_list: bool, head: bool) void {
 }
 
 fn handleHeaders(e: *Drop, c: *Conn, used: usize) void {
-    const head = eq(c.req.method, "HEAD");
+    const head = common_cli.eq(c.req.method, "HEAD");
     if (!lan_http.authorize(c.req.query, e.token[0..e.token_len])) {
         sendError(c, 403, "Forbidden", head);
         return;
     }
 
-    if (eq(c.req.method, "POST")) {
-        if (!eq(c.req.path, "/upload")) {
+    if (common_cli.eq(c.req.method, "POST")) {
+        if (!common_cli.eq(c.req.path, "/upload")) {
             sendError(c, 404, "Not Found", false);
             return;
         }
@@ -1195,12 +1185,12 @@ fn handleHeaders(e: *Drop, c: *Conn, used: usize) void {
         return;
     }
 
-    if (eq(c.req.method, "GET") or head) {
-        if (eq(c.req.path, "/")) {
+    if (common_cli.eq(c.req.method, "GET") or head) {
+        if (common_cli.eq(c.req.path, "/")) {
             sendBuiltPage(e, c, false, head);
             return;
         }
-        if (eq(c.req.path, "/shots")) {
+        if (common_cli.eq(c.req.path, "/shots")) {
             sendBuiltPage(e, c, true, head);
             return;
         }
@@ -1286,8 +1276,8 @@ pub fn init(e: *Drop, base: []const u8, hwnd: *void) DropError!void {
     e.max_conn = HARD_MAX_CONN;
     e.host_len = 0;
     e.lan_ip_len = 0;
-    e.inbox_len = copyTo(e.inbox_buf[0..], DEFAULT_INBOX);
-    e.outbox_len = copyTo(e.outbox_buf[0..], DEFAULT_OUTBOX);
+    e.inbox_len = common_boot.copyTo(e.inbox_buf[0..], DEFAULT_INBOX);
+    e.outbox_len = common_boot.copyTo(e.outbox_buf[0..], DEFAULT_OUTBOX);
     e.token_len = 0;
     e.up = 0;
     e.down = 0;

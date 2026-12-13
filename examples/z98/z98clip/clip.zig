@@ -25,6 +25,8 @@ const wsa = @import("std_wsa_async.zig");
 const http1 = @import("std_http1.zig");
 const lan_http = @import("../common/lan_http.zig");
 const common_ini = @import("../common/ini.zig");
+const common_boot = @import("../common/app_boot.zig");
+const common_cli = @import("../common/cli.zig");
 const file_mod = @import("std_file.zig");
 const arena_mod = @import("std_arena.zig");
 const time = @import("std_time.zig");
@@ -123,18 +125,6 @@ fn nullVoidPtr() *void {
     return @ptrCast(*void, @intToPtr(*void, 0));
 }
 
-fn eq(a: []const u8, b: []const u8) bool {
-    return std.str.eql(a, b);
-}
-
-fn copyTo(dst: []u8, src: []const u8) usize {
-    var n: usize = src.len;
-    if (n > dst.len) n = dst.len;
-    var i: usize = 0;
-    while (i < n) : (i += 1) dst[i] = src[i];
-    return n;
-}
-
 fn joinPath(dir: []const u8, name: []const u8, out: []u8) ?[]const u8 {
     var sep = false;
     if (dir.len > 0) {
@@ -217,7 +207,7 @@ fn truthy(value: []const u8) bool {
     if (std.str.eqIgnoreCase(value, "true")) return true;
     if (std.str.eqIgnoreCase(value, "yes")) return true;
     if (std.str.eqIgnoreCase(value, "on")) return true;
-    return eq(value, "1");
+    return common_cli.eq(value, "1");
 }
 
 fn setDefaults(e: *Clip) void {
@@ -232,11 +222,11 @@ fn parseClipKey(e: *Clip, line: []const u8) void {
     const kv = common_ini.splitKeyValue(line) orelse return;
     const key = kv.key;
     const value = kv.value;
-    if (eq(key, "clip_enabled")) {
+    if (common_cli.eq(key, "clip_enabled")) {
         e.enabled = truthy(value);
         return;
     }
-    if (eq(key, "clip_ttl")) {
+    if (common_cli.eq(key, "clip_ttl")) {
         if (parse.parseUint(value)) |v| {
             var t = v;
             if (t == 0) t = DEFAULT_TTL_SEC;
@@ -245,11 +235,11 @@ fn parseClipKey(e: *Clip, line: []const u8) void {
         }
         return;
     }
-    if (eq(key, "host")) {
-        e.host_len = copyTo(e.host_buf[0..], value);
+    if (common_cli.eq(key, "host")) {
+        e.host_len = common_boot.copyTo(e.host_buf[0..], value);
         return;
     }
-    if (eq(key, "port")) {
+    if (common_cli.eq(key, "port")) {
         if (parse.parseUint(value)) |v| {
             if (v >= 1 and v <= 65535) e.port = @intCast(u16, v);
         }
@@ -261,8 +251,8 @@ fn parseResidentKey(e: *Clip, line: []const u8) void {
     const kv = common_ini.splitKeyValue(line) orelse return;
     const key = kv.key;
     const value = kv.value;
-    if (eq(key, "lan_ip")) {
-        e.lan_ip_len = copyTo(e.lan_ip_buf[0..], value);
+    if (common_cli.eq(key, "lan_ip")) {
+        e.lan_ip_len = common_boot.copyTo(e.lan_ip_buf[0..], value);
         return;
     }
 }
@@ -285,8 +275,8 @@ pub fn loadConfig(e: *Clip, base: []const u8) void {
     while (common_ini.nextLine(body, &pos)) |line| {
         if (line[0] == '[') {
             if (common_ini.sectionName(line)) |name| {
-                in_clip = eq(name, "clip");
-                in_resident = eq(name, "resident");
+                in_clip = common_cli.eq(name, "clip");
+                in_resident = common_cli.eq(name, "resident");
             } else {
                 in_clip = false;
                 in_resident = false;
@@ -525,7 +515,7 @@ fn sendPage(e: *Clip, c: *Conn, text: []const u8, busy: bool, head: bool) void {
 // --- routes -----------------------------------------------------------------
 
 fn handleGet(e: *Clip, c: *Conn, head: bool) void {
-    if (!eq(c.req.path, "/clip")) {
+    if (!common_cli.eq(c.req.path, "/clip")) {
         sendError(c, 404, "Not Found", head);
         return;
     }
@@ -589,14 +579,14 @@ fn startBody(e: *Clip, c: *Conn) void {
 }
 
 fn handleHeaders(e: *Clip, c: *Conn, used: usize) void {
-    const head = eq(c.req.method, "HEAD");
+    const head = common_cli.eq(c.req.method, "HEAD");
     if (!lan_http.authorize(c.req.query, e.token[0..e.token_len])) {
         sendError(c, 403, "Forbidden", head);
         return;
     }
 
-    if (eq(c.req.method, "POST")) {
-        if (!eq(c.req.path, "/clip")) {
+    if (common_cli.eq(c.req.method, "POST")) {
+        if (!common_cli.eq(c.req.path, "/clip")) {
             sendError(c, 404, "Not Found", false);
             return;
         }
@@ -641,7 +631,7 @@ fn handleHeaders(e: *Clip, c: *Conn, used: usize) void {
         return;
     }
 
-    if (eq(c.req.method, "GET") or head) {
+    if (common_cli.eq(c.req.method, "GET") or head) {
         handleGet(e, c, head);
         return;
     }
@@ -708,10 +698,10 @@ pub fn start(e: *Clip, base: []const u8, hwnd: *void) ClipError!void {
 
     var sp: [PATH_CAP]u8 = undefined;
     const state_path = joinPath(base, STATE_NAME, sp[0..]) orelse return error.PathFailed;
-    e.state_len = copyTo(e.state_path[0..], state_path);
+    e.state_len = common_boot.copyTo(e.state_path[0..], state_path);
     var lp: [PATH_CAP]u8 = undefined;
     const log_path = joinPath(base, LOG_NAME, lp[0..]) orelse return error.PathFailed;
-    e.log_len = copyTo(e.log_path[0..], log_path);
+    e.log_len = common_boot.copyTo(e.log_path[0..], log_path);
 
     lan_http.makeToken(&e.token);
     e.token_len = lan_http.TOKEN_LEN;

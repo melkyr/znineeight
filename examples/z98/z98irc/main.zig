@@ -32,6 +32,8 @@ const rootca = @import("std_rootca.zig");
 const stream = @import("std_stream.zig");
 const text_fold = @import("../common/text_fold.zig");
 const cred = @import("../common/cred.zig");
+const common_boot = @import("../common/app_boot.zig");
+const common_cli = @import("../common/cli.zig");
 const irc = @import("client.zig");
 const profile = @import("profile.zig");
 
@@ -163,20 +165,8 @@ var g_nick_items = std_ui.ItemSource{
     .render = nickRender,
 };
 
-fn eq(a: []const u8, b: []const u8) bool {
-    return std.str.eql(a, b);
-}
-
 fn startsWith(s: []const u8, prefix: []const u8) bool {
     return std.str.startsWith(s, prefix);
-}
-
-fn copyInto(dst: []u8, src: []const u8) usize {
-    var n = src.len;
-    if (n > dst.len) n = dst.len;
-    var i: usize = 0;
-    while (i < n) : (i += 1) dst[i] = src[i];
-    return n;
 }
 
 fn out(s: []const u8) void {
@@ -188,26 +178,26 @@ fn outU32(v: u32) void {
 }
 
 fn setNotice(text: []const u8) void {
-    g_notice_len = copyInto(g_notice_buf[0..], text);
+    g_notice_len = common_boot.copyTo(g_notice_buf[0..], text);
 }
 
 fn buildPrefix(m: *const irc.Message, dst: []u8) usize {
     var plen: usize = 0;
     const nick = m.nick[0..m.nick_len];
     if (m.kind == @enumToInt(irc.Kind.system)) {
-        plen = copyInto(dst, "* ");
+        plen = common_boot.copyTo(dst, "* ");
     } else if (m.kind == @enumToInt(irc.Kind.action)) {
-        plen = copyInto(dst, "* ");
-        plen += copyInto(dst[plen..], nick);
-        plen += copyInto(dst[plen..], " ");
+        plen = common_boot.copyTo(dst, "* ");
+        plen += common_boot.copyTo(dst[plen..], nick);
+        plen += common_boot.copyTo(dst[plen..], " ");
     } else if (m.kind == @enumToInt(irc.Kind.notice)) {
-        plen = copyInto(dst, "-");
-        plen += copyInto(dst[plen..], nick);
-        plen += copyInto(dst[plen..], "- ");
+        plen = common_boot.copyTo(dst, "-");
+        plen += common_boot.copyTo(dst[plen..], nick);
+        plen += common_boot.copyTo(dst[plen..], "- ");
     } else {
-        plen = copyInto(dst, "<");
-        plen += copyInto(dst[plen..], nick);
-        plen += copyInto(dst[plen..], "> ");
+        plen = common_boot.copyTo(dst, "<");
+        plen += common_boot.copyTo(dst[plen..], nick);
+        plen += common_boot.copyTo(dst[plen..], "> ");
     }
     return plen;
 }
@@ -215,7 +205,7 @@ fn buildPrefix(m: *const irc.Message, dst: []u8) usize {
 fn foldedLen(m: *const irc.Message, dst: []u8) usize {
     const text = m.text[0..m.text_len];
     const folded = text_fold.displayFold(text, dst, &g_fold) orelse {
-        return copyInto(dst, text);
+        return common_boot.copyTo(dst, text);
     };
     return folded.len;
 }
@@ -367,7 +357,7 @@ fn setWidgetText(id: u16, text: []const u8) void {
 // ---------------------------------------------------------------------------
 
 fn setInput(text: []const u8) void {
-    var n = copyInto(g_input_buf[0..], text);
+    var n = common_boot.copyTo(g_input_buf[0..], text);
     var i: usize = 0;
     while (i < g_ui.widget_count) : (i += 1) {
         if (g_ui.widgets[i].id != W_INPUT) continue;
@@ -421,46 +411,46 @@ fn setStatus() void {
     var p: usize = 0;
     if (g_client.disconnected) {
         if (g_client.reconnect_attempt > 0) {
-            p += copyInto(g_status_buf[p..], "status=reconnecting attempt=");
+            p += common_boot.copyTo(g_status_buf[p..], "status=reconnecting attempt=");
             var tmp: [12]u8 = undefined;
-            p += copyInto(g_status_buf[p..], parse.utoa(tmp[0..], g_client.reconnect_attempt));
-            p += copyInto(g_status_buf[p..], " delay=");
-            p += copyInto(g_status_buf[p..], parse.utoa(tmp[0..], g_client.reconnect_delay));
+            p += common_boot.copyTo(g_status_buf[p..], parse.utoa(tmp[0..], g_client.reconnect_attempt));
+            p += common_boot.copyTo(g_status_buf[p..], " delay=");
+            p += common_boot.copyTo(g_status_buf[p..], parse.utoa(tmp[0..], g_client.reconnect_delay));
             if (g_reconnect_remaining > 0) {
-                p += copyInto(g_status_buf[p..], " retry_in=");
-                p += copyInto(g_status_buf[p..], parse.utoa(tmp[0..], g_reconnect_remaining));
+                p += common_boot.copyTo(g_status_buf[p..], " retry_in=");
+                p += common_boot.copyTo(g_status_buf[p..], parse.utoa(tmp[0..], g_reconnect_remaining));
             }
         } else {
-            p += copyInto(g_status_buf[p..], "status=disconnected");
+            p += common_boot.copyTo(g_status_buf[p..], "status=disconnected");
         }
     } else if (g_client.registered) {
-        p += copyInto(g_status_buf[p..], "status=connected registered");
+        p += common_boot.copyTo(g_status_buf[p..], "status=connected registered");
     } else {
-        p += copyInto(g_status_buf[p..], "status=connecting");
+        p += common_boot.copyTo(g_status_buf[p..], "status=connecting");
     }
-    p += copyInto(g_status_buf[p..], " tls=1.3 sasl=");
-    p += copyInto(g_status_buf[p..], saslName(g_client.sasl));
-    p += copyInto(g_status_buf[p..], " nicks=");
+    p += common_boot.copyTo(g_status_buf[p..], " tls=1.3 sasl=");
+    p += common_boot.copyTo(g_status_buf[p..], saslName(g_client.sasl));
+    p += common_boot.copyTo(g_status_buf[p..], " nicks=");
     var tmp: [12]u8 = undefined;
-    p += copyInto(g_status_buf[p..], parse.utoa(tmp[0..], @intCast(u32, g_client.nick_count)));
-    p += copyInto(g_status_buf[p..], " ring=");
-    p += copyInto(g_status_buf[p..], parse.utoa(tmp[0..], ringCountNow()));
-    p += copyInto(g_status_buf[p..], " flood=");
-    p += copyInto(g_status_buf[p..], parse.utoa(tmp[0..], g_client.flood_tokens));
+    p += common_boot.copyTo(g_status_buf[p..], parse.utoa(tmp[0..], @intCast(u32, g_client.nick_count)));
+    p += common_boot.copyTo(g_status_buf[p..], " ring=");
+    p += common_boot.copyTo(g_status_buf[p..], parse.utoa(tmp[0..], ringCountNow()));
+    p += common_boot.copyTo(g_status_buf[p..], " flood=");
+    p += common_boot.copyTo(g_status_buf[p..], parse.utoa(tmp[0..], g_client.flood_tokens));
     if (g_client.send_fail > 0) {
-        p += copyInto(g_status_buf[p..], " send=failed fail=");
-        p += copyInto(g_status_buf[p..], parse.utoa(tmp[0..], g_client.send_fail));
+        p += common_boot.copyTo(g_status_buf[p..], " send=failed fail=");
+        p += common_boot.copyTo(g_status_buf[p..], parse.utoa(tmp[0..], g_client.send_fail));
     } else {
-        p += copyInto(g_status_buf[p..], " send=ok");
+        p += common_boot.copyTo(g_status_buf[p..], " send=ok");
     }
     if (g_scroll_follow) {
-        p += copyInto(g_status_buf[p..], " scroll=follow");
+        p += common_boot.copyTo(g_status_buf[p..], " scroll=follow");
     } else {
-        p += copyInto(g_status_buf[p..], " scroll=hold");
+        p += common_boot.copyTo(g_status_buf[p..], " scroll=hold");
     }
     if (g_notice_len > 0) {
-        p += copyInto(g_status_buf[p..], " notice=");
-        p += copyInto(g_status_buf[p..], g_notice_buf[0..g_notice_len]);
+        p += common_boot.copyTo(g_status_buf[p..], " notice=");
+        p += common_boot.copyTo(g_status_buf[p..], g_notice_buf[0..g_notice_len]);
     }
     g_status_len = p;
     setWidgetText(W_STATUS, g_status_buf[0..g_status_len]);
@@ -476,8 +466,8 @@ fn activeTab() u32 {
 
 fn updateTabs() void {
     var p: usize = 0;
-    p += copyInto(g_tabs_buf[p..], g_client.channel[0..g_client.channel_len]);
-    p += copyInto(g_tabs_buf[p..], "|server");
+    p += common_boot.copyTo(g_tabs_buf[p..], g_client.channel[0..g_client.channel_len]);
+    p += common_boot.copyTo(g_tabs_buf[p..], "|server");
     g_tabs_len = p;
     setWidgetText(W_TABS, g_tabs_buf[0..g_tabs_len]);
     if (findWidget(W_TABS)) |idx| {
@@ -489,9 +479,9 @@ fn updateTabs() void {
 
 fn updateTopic() void {
     if (g_client.topic_len > 0) {
-        g_topic_len = copyInto(g_topic_buf[0..], g_client.topic[0..g_client.topic_len]);
+        g_topic_len = common_boot.copyTo(g_topic_buf[0..], g_client.topic[0..g_client.topic_len]);
     } else {
-        g_topic_len = copyInto(g_topic_buf[0..], "(no topic)");
+        g_topic_len = common_boot.copyTo(g_topic_buf[0..], "(no topic)");
     }
     setWidgetText(W_TOPIC, g_topic_buf[0..g_topic_len]);
 }
@@ -562,8 +552,8 @@ fn msgRender(ctx: *void, index: u32, cells: []std_ui.Cell) u32 {
     const folded = text_fold.displayFold(text, folded_buf[0..], &g_fold) orelse folded_buf[0..0];
     var line: [irc.LINE_MAX + irc.NICK_LEN + 8]u8 = undefined;
     var line_len: usize = 0;
-    line_len += copyInto(line[line_len..], prefix[0..plen]);
-    line_len += copyInto(line[line_len..], folded);
+    line_len += common_boot.copyTo(line[line_len..], prefix[0..plen]);
+    line_len += common_boot.copyTo(line[line_len..], folded);
     const wrap: usize = @intCast(usize, if (g_wrap_cols < 1) 1 else g_wrap_cols);
     const start = @intCast(usize, want) * wrap;
     if (start >= line_len) return @intCast(u32, cells.len);
@@ -654,20 +644,12 @@ fn layoutAndDraw(now_ms: u32) void {
 // ---------------------------------------------------------------------------
 
 fn setCrashPaths() void {
-    g_crash_log_len = copyInto(g_crash_log_buf[0..], CRASH_LOG);
-    g_crash_dmp_len = copyInto(g_crash_dmp_buf[0..], CRASH_DMP);
+    g_crash_log_len = common_boot.copyTo(g_crash_log_buf[0..], CRASH_LOG);
+    g_crash_dmp_len = common_boot.copyTo(g_crash_dmp_buf[0..], CRASH_DMP);
 }
 
 fn crashHandler(ctx: *std.debug.TrapContext) void {
-    if (!cred.hasSecrets()) {
-        std.debug.writeCoreDump(ctx, g_crash_dmp_buf[0..g_crash_dmp_len]) catch {};
-    }
-    var ar = arena_mod.init(g_crash_buf[0..]);
-    var b = std.buf.init(&ar);
-    std.debug.backtraceLimited(ctx, &b, 32) catch {};
-    var text = std.buf.slice(&b);
-    cred.redactCrashState(text);
-    file_mod.writeAll(g_crash_log_buf[0..g_crash_log_len], text) catch {};
+    common_boot.crashHandler(ctx, g_crash_buf[0..], g_crash_dmp_buf[0..g_crash_dmp_len], g_crash_log_buf[0..g_crash_log_len]);
 }
 
 fn loadCredential() void {
@@ -695,12 +677,12 @@ fn savePassword(arg: []const u8) i32 {
     }
     var slot: cred.CredentialSlot = undefined;
     if (hasByte(arg, ':')) {
-        slot.len = copyInto(slot.bytes[0..], arg);
+        slot.len = common_boot.copyTo(slot.bytes[0..], arg);
     } else {
-        var at: usize = copyInto(slot.bytes[0..], g_profile.nick[0..g_profile.nick_len]);
+        var at: usize = common_boot.copyTo(slot.bytes[0..], g_profile.nick[0..g_profile.nick_len]);
         slot.bytes[at] = ':';
         at += 1;
-        at += copyInto(slot.bytes[at..], arg);
+        at += common_boot.copyTo(slot.bytes[at..], arg);
         slot.len = at;
     }
     cred.save(&slot, g_profile.cred_file[0..g_profile.cred_file_len]) catch {
@@ -729,7 +711,7 @@ fn hasByte(s: []const u8, b: u8) bool {
 fn redactionMasked() bool {
     if (!g_cred_loaded or g_cred.len == 0) return false;
     var buf: [cred.SLOT_BYTES]u8 = undefined;
-    const n = copyInto(buf[0..], g_cred.bytes[0..g_cred.len]);
+    const n = common_boot.copyTo(buf[0..], g_cred.bytes[0..g_cred.len]);
     cred.redactCrashState(buf[0..n]);
     var i: usize = 0;
     while (i < n) : (i += 1) {
@@ -996,7 +978,7 @@ fn readIrcLine(lr: *stream.TlsLineReader, ps: *PushSource, outbuf: []u8, st: *Li
             const full = (line.len == 8192 and lr.overflow_cont);
             const cr_full = (line.len == 8191 and lr.pending_cr);
             if (!full and !cr_full) return line;
-            st.prefix_len = copyInto(st.prefix[0..], line);
+            st.prefix_len = common_boot.copyTo(st.prefix[0..], line);
             st.have_prefix = true;
             st.cr_boundary = cr_full;
         }
@@ -1044,7 +1026,7 @@ fn readIrcLine(lr: *stream.TlsLineReader, ps: *PushSource, outbuf: []u8, st: *Li
 fn tlsSend(ctx: *void, text: []const u8) bool {
     const io: *tls_io.TlsIo = @ptrCast(*tls_io.TlsIo, ctx);
     var buf: [irc.INPUT_MAX + 2]u8 = undefined;
-    const n = copyInto(buf[0..], text);
+    const n = common_boot.copyTo(buf[0..], text);
     buf[n] = '\r';
     buf[n + 1] = '\n';
     var off: usize = 0;
@@ -1068,7 +1050,7 @@ fn testSend(ctx: *void, text: []const u8) bool {
     _ = text;
     // Test-only failure injection: the send_fail scenario makes every wire
     // write fail so the UI's retry/feedback path can be replayed deterministically.
-    if (eq(g_profile.scenario[0..g_profile.scenario_len], "send_fail")) return false;
+    if (common_cli.eq(g_profile.scenario[0..g_profile.scenario_len], "send_fail")) return false;
     return true;
 }
 
@@ -1076,7 +1058,7 @@ fn testSend(ctx: *void, text: []const u8) bool {
 // small in-process clipboard so the shared std_ui copy/paste path is exercised.
 fn testClipSet(ctx: *void, s: []const u8) bool {
     _ = ctx;
-    g_test_clip_len = copyInto(g_test_clip[0..], s);
+    g_test_clip_len = common_boot.copyTo(g_test_clip[0..], s);
     return true;
 }
 
@@ -1126,7 +1108,7 @@ fn selectSection(data: []const u8, name: []const u8) []const u8 {
             if (startsWith(data[l2..q], "== ")) break;
         }
         const body_end = q;
-        if (eq(sname, name) or eq(sname, "*")) return data[body_start..body_end];
+        if (common_cli.eq(sname, name) or common_cli.eq(sname, "*")) return data[body_start..body_end];
     }
     return data[0..0];
 }
@@ -1185,23 +1167,23 @@ fn testBootstrap() void {
 fn sendUserLine(text: []const u8) bool {
     var buf: [irc.INPUT_MAX + 64]u8 = undefined;
     var at: usize = 0;
-    at += copyInto(buf[at..], "PRIVMSG ");
-    at += copyInto(buf[at..], g_client.channel[0..g_client.channel_len]);
-    at += copyInto(buf[at..], " :");
-    at += copyInto(buf[at..], text);
+    at += common_boot.copyTo(buf[at..], "PRIVMSG ");
+    at += common_boot.copyTo(buf[at..], g_client.channel[0..g_client.channel_len]);
+    at += common_boot.copyTo(buf[at..], " :");
+    at += common_boot.copyTo(buf[at..], text);
     return irc.send(&g_client, buf[0..at]);
 }
 
 fn sendActionLine(text: []const u8) bool {
     var buf: [irc.INPUT_MAX + 80]u8 = undefined;
     var at: usize = 0;
-    at += copyInto(buf[at..], "PRIVMSG ");
-    at += copyInto(buf[at..], g_client.channel[0..g_client.channel_len]);
-    at += copyInto(buf[at..], " :");
+    at += common_boot.copyTo(buf[at..], "PRIVMSG ");
+    at += common_boot.copyTo(buf[at..], g_client.channel[0..g_client.channel_len]);
+    at += common_boot.copyTo(buf[at..], " :");
     buf[at] = 1;
     at += 1;
-    at += copyInto(buf[at..], "ACTION ");
-    at += copyInto(buf[at..], text);
+    at += common_boot.copyTo(buf[at..], "ACTION ");
+    at += common_boot.copyTo(buf[at..], text);
     buf[at] = 1;
     at += 1;
     return irc.send(&g_client, buf[0..at]);
@@ -1222,10 +1204,10 @@ fn submitInput() void {
         } else if (startsWith(text, "/join ") and text.len > 6) {
             var jbuf: [80]u8 = undefined;
             var at: usize = 0;
-            at += copyInto(jbuf[at..], "JOIN ");
-            at += copyInto(jbuf[at..], text[6..]);
+            at += common_boot.copyTo(jbuf[at..], "JOIN ");
+            at += common_boot.copyTo(jbuf[at..], text[6..]);
             ok = irc.send(&g_client, jbuf[0..at]);
-        } else if (eq(text, "/quit")) {
+        } else if (common_cli.eq(text, "/quit")) {
             ok = irc.send(&g_client, "QUIT :leaving");
             if (ok) g_client.disconnected = true;
         }
@@ -1265,10 +1247,10 @@ fn completeInput() void {
     if (irc.complete(&g_client, prefix, nickbuf[0..])) |nick| {
         var outbuf: [irc.INPUT_MAX]u8 = undefined;
         var at: usize = 0;
-        at += copyInto(outbuf[at..], text[0..start]);
-        at += copyInto(outbuf[at..], nick);
+        at += common_boot.copyTo(outbuf[at..], text[0..start]);
+        at += common_boot.copyTo(outbuf[at..], nick);
         setInput(outbuf[0..at]);
-        g_last_completion_len = copyInto(g_last_completion[0..], nick);
+        g_last_completion_len = common_boot.copyTo(g_last_completion[0..], nick);
     }
 }
 
@@ -1283,7 +1265,7 @@ fn onInput(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
         var buf: [irc.INPUT_MAX]u8 = undefined;
         if (irc.historyPrev(&g_client, buf[0..])) |h| {
             setInput(h);
-            g_last_history_len = copyInto(g_last_history[0..], h);
+            g_last_history_len = common_boot.copyTo(g_last_history[0..], h);
         }
         return true;
     }
@@ -2028,14 +2010,14 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     var i: usize = 1;
     while (i < os.argc()) : (i += 1) {
         const a = os.argv(i);
-        if (eq(a, "--profile")) {
+        if (common_cli.eq(a, "--profile")) {
             i += 1;
             if (i >= os.argc()) {
                 usage();
                 os.exit(2);
             }
             _ = profile.load(&g_profile, os.argv(i));
-        } else if (eq(a, "--test-events")) {
+        } else if (common_cli.eq(a, "--test-events")) {
             i += 1;
             if (i >= os.argc()) {
                 usage();
@@ -2043,7 +2025,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
             }
             events_path = os.argv(i);
             g_test_mode = true;
-        } else if (eq(a, "--set-password")) {
+        } else if (common_cli.eq(a, "--set-password")) {
             i += 1;
             if (i >= os.argc()) {
                 usage();
@@ -2051,7 +2033,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
             }
             action = 1;
             action_arg = os.argv(i);
-        } else if (eq(a, "--forget")) {
+        } else if (common_cli.eq(a, "--forget")) {
             action = 2;
         } else {
             usage();
