@@ -45,6 +45,7 @@ const file_mod = @import("std_file.zig");
 const parse_mod = @import("std_parse.zig");
 const path83 = @import("std_path83.zig");
 const state_mod = @import("std_state.zig");
+const common_ini = @import("../common/ini.zig");
 
 pub const MAX_KEEP: u32 = 50;
 const SLOT_COUNT: usize = 50;
@@ -242,22 +243,11 @@ fn parseConfigKey(key: []const u8, val: []const u8, cfg: *Config) void {
 }
 
 pub fn parseConfig(body: []const u8, cfg: *Config) void {
-    var start: usize = 0;
-    while (start <= body.len) {
-        var end: usize = start;
-        while (end < body.len and body[end] != '\n') : (end += 1) {}
-        var line = body[start..end];
-        if (line.len > 0 and line[line.len - 1] == '\r') line = line[0 .. line.len - 1];
-        line = std.str.trim(line);
-        if (line.len > 0 and line[0] != '#' and line[0] != ';') {
-            if (std.str.findChar(line, '=')) |eq_at| {
-                const key = std.str.trim(line[0..eq_at]);
-                const val = std.str.trim(line[eq_at + 1 ..]);
-                parseConfigKey(key, val, cfg);
-            }
+    var pos: usize = 0;
+    while (common_ini.nextLine(body, &pos)) |line| {
+        if (common_ini.splitKeyValue(line)) |kv| {
+            parseConfigKey(kv.key, kv.value, cfg);
         }
-        if (end == body.len) break;
-        start = end + 1;
     }
 }
 

@@ -27,6 +27,7 @@ const file_mod = @import("std_file.zig");
 const parse = @import("std_parse.zig");
 const sync = @import("std_time_sync.zig");
 const sntp = @import("std_sntp.zig");
+const common_ini = @import("../common/ini.zig");
 const time = @import("std_time.zig");
 
 const DEFAULT_FLOOR: i64 = 1767225600;
@@ -190,9 +191,9 @@ fn setServers(value: []const u8) void {
 }
 
 fn parseKeyValue(line: []const u8, cfg: *Config) void {
-    const eq_at = std.str.findChar(line, '=') orelse return;
-    const key = std.str.trim(line[0..eq_at]);
-    const value = std.str.trim(line[eq_at + 1 ..]);
+    const kv = common_ini.splitKeyValue(line) orelse return;
+    const key = kv.key;
+    const value = kv.value;
     if (eq(key, "floor")) {
         if (parse.parseInt64(value)) |v| cfg.floor_unix = v;
         return;
@@ -225,27 +226,17 @@ fn parseKeyValue(line: []const u8, cfg: *Config) void {
 
 fn parseConfig(body: []const u8, cfg: *Config) void {
     var in_time = false;
-    var start: usize = 0;
-    while (start <= body.len) {
-        var end: usize = start;
-        while (end < body.len and body[end] != '\n') : (end += 1) {}
-        const line = std.str.trim(body[start..end]);
-        if (line.len > 0 and line[0] != '#' and line[0] != ';') {
-            if (line[0] == '[') {
-                const close = std.str.findChar(line, ']');
-                if (close) |c| {
-                    var name: []const u8 = line[1..c];
-                    name = std.str.trim(name);
-                    in_time = eq(name, "time");
-                } else {
-                    in_time = false;
-                }
-            } else if (in_time) {
-                parseKeyValue(line, cfg);
+    var pos: usize = 0;
+    while (common_ini.nextLine(body, &pos)) |line| {
+        if (line[0] == '[') {
+            if (common_ini.sectionName(line)) |name| {
+                in_time = eq(name, "time");
+            } else {
+                in_time = false;
             }
+        } else if (in_time) {
+            parseKeyValue(line, cfg);
         }
-        if (end == body.len) break;
-        start = end + 1;
     }
 }
 

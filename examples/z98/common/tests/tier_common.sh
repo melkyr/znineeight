@@ -15,6 +15,8 @@
 #     against a target-neutral gfx.Theme stub so it stays native.
 #   - ui_replay_test.zig: shared 14-field event parser and raw -> UiEvent map,
 #     plus ui_settings/ui_geom theme/grid wiring. Same gfx stub as settings.
+#   - cli_test.zig: shared eq/argAt/parseU32 primitives (argv alpha/beta);
+#   - ini_test.zig: shared nextLine/splitKeyValue/sectionName INI helpers.
 #
 # No live network, no TLS handshake, no host-clock mutation, no Windows/Wine
 # requirement. ui_gfx is Windows-only and lives in tier_ui_gfx.sh.
@@ -35,6 +37,8 @@ PIXEL_TEST="examples/z98/common/tests/pixel_source_test.zig"
 CRED_TEST="examples/z98/common/tests/cred_test.zig"
 SETTINGS_TEST="examples/z98/common/tests/ui_settings_test.zig"
 REPLAY_TEST="examples/z98/common/tests/ui_replay_test.zig"
+CLI_TEST="examples/z98/common/tests/cli_test.zig"
+INI_TEST="examples/z98/common/tests/ini_test.zig"
 SETTINGS_STUB="examples/z98/common/tests/stubs"
 TLS_FIXTURE="examples/z98/common/tests/fixtures/mock_get.http"
 
@@ -68,7 +72,7 @@ for tool in sh grep; do
 done
 
 rm -rf "$OUT"
-mkdir -p "$OUT/tls" "$OUT/text" "$OUT/pixel" "$OUT/cred" "$OUT/settings" "$OUT/replay" "$OUT/work"
+mkdir -p "$OUT/tls" "$OUT/text" "$OUT/pixel" "$OUT/cred" "$OUT/settings" "$OUT/replay" "$OUT/cli" "$OUT/ini" "$OUT/work"
 cd "$ROOT" || exit 1
 
 echo "== build tls_http_test =="
@@ -182,6 +186,44 @@ if ( cd "$OUT/work" && "$OUT/replay/ui_replay_test" ) >"$OUT/replay.out" 2>&1 \
 else
     fail_case "ui_replay_test assertions (see $OUT/replay.out)"
     sed 's/^/       /' "$OUT/replay.out" | head -60
+fi
+
+echo "== build cli_test =="
+if ! "$ZIG" -fsafe -o "$OUT/cli" "$CLI_TEST" >"$OUT/cli.zig.log" 2>&1; then
+    fail_case "cli_test zig compile (see $OUT/cli.zig.log)"
+    tail -40 "$OUT/cli.zig.log" | sed 's/^/       /'
+    finish
+fi
+if ! sh "$OUT/cli/build_target.sh" linux "$OUT/cli/cli_test" >"$OUT/cli.link.log" 2>&1; then
+    fail_case "cli_test native link (see $OUT/cli.link.log)"
+    tail -40 "$OUT/cli.link.log" | sed 's/^/       /'
+    finish
+fi
+if "$OUT/cli/cli_test" alpha beta >"$OUT/cli.out" 2>&1 \
+    && grep -Fxq "cli_test ok" "$OUT/cli.out"; then
+    pass_case "cli_test: eq/argAt/parseU32 primitives"
+else
+    fail_case "cli_test assertions (see $OUT/cli.out)"
+    sed 's/^/       /' "$OUT/cli.out" | head -60
+fi
+
+echo "== build ini_test =="
+if ! "$ZIG" -fsafe -o "$OUT/ini" "$INI_TEST" >"$OUT/ini.zig.log" 2>&1; then
+    fail_case "ini_test zig compile (see $OUT/ini.zig.log)"
+    tail -40 "$OUT/ini.zig.log" | sed 's/^/       /'
+    finish
+fi
+if ! sh "$OUT/ini/build_target.sh" linux "$OUT/ini/ini_test" >"$OUT/ini.link.log" 2>&1; then
+    fail_case "ini_test native link (see $OUT/ini.link.log)"
+    tail -40 "$OUT/ini.link.log" | sed 's/^/       /'
+    finish
+fi
+if "$OUT/ini/ini_test" >"$OUT/ini.out" 2>&1 \
+    && grep -Fxq "ini_test ok" "$OUT/ini.out"; then
+    pass_case "ini_test: nextLine/splitKeyValue/sectionName"
+else
+    fail_case "ini_test assertions (see $OUT/ini.out)"
+    sed 's/^/       /' "$OUT/ini.out" | head -60
 fi
 
 finish

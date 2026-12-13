@@ -23,6 +23,7 @@ const emu = @import("emu.zig");
 const headless = @import("platform/headless.zig");
 const backend = @import("platform/backend.zig");
 const input_config = @import("input_config.zig");
+const common_cli = @import("../common/cli.zig");
 
 // Conditional module identity: only the live arm is resolved, so the Linux
 // dump never sees win32.zig (or its Win32 headers/DirectX imports).
@@ -51,21 +52,6 @@ var g_line_len: usize = 0;
 var g_verdict: u8 = VERDICT_NONE;
 var g_audio_buf: [AUDIO_BUF_SAMPLES]i16;
 var g_capture: input_config.CaptureState = undefined;
-
-fn argAt(argv: [*][*]u8, i: usize) []const u8 {
-    const p: [*]const u8 = @ptrCast([*]const u8, argv[i]);
-    var n: usize = 0;
-    while (p[n] != 0) : (n += 1) {}
-    return p[0..n];
-}
-
-fn eq(a: []const u8, b: []const u8) bool {
-    if (a.len != b.len) return false;
-    for (a) |item, i| {
-        if (item != b[i]) return false;
-    }
-    return true;
-}
 
 fn parseU32(s: []const u8) ?u32 {
     if (s.len == 0) return null;
@@ -421,65 +407,65 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     var have_rtc_fixed: bool = false;
     var i: usize = 1;
     while (i < n) : (i += 1) {
-        var tok: []const u8 = argAt(argv, i);
-        if (eq(tok, "--headless")) {
+        var tok: []const u8 = common_cli.argAt(argv, i);
+        if (common_cli.eq(tok, "--headless")) {
             windowed = false;
-        } else if (eq(tok, "--windowed")) {
+        } else if (common_cli.eq(tok, "--windowed")) {
             windowed = true;
-        } else if (eq(tok, "--scale")) {
+        } else if (common_cli.eq(tok, "--scale")) {
             i += 1;
             if (i >= n) std.os.exit(1);
-            if (parseU32(argAt(argv, i))) |v| {
+            if (parseU32(common_cli.argAt(argv, i))) |v| {
                 scale = v;
             } else {
                 std.os.exit(1);
             }
-        } else if (eq(tok, "--audio")) {
+        } else if (common_cli.eq(tok, "--audio")) {
             audio = true;
-        } else if (eq(tok, "--no-audio")) {
+        } else if (common_cli.eq(tok, "--no-audio")) {
             audio = false;
-        } else if (eq(tok, "--frames")) {
+        } else if (common_cli.eq(tok, "--frames")) {
             i += 1;
             if (i >= n) std.os.exit(1);
-            if (parseU32(argAt(argv, i))) |v| {
+            if (parseU32(common_cli.argAt(argv, i))) |v| {
                 frames = v;
             } else {
                 std.os.exit(1);
             }
-        } else if (eq(tok, "--fb-out")) {
+        } else if (common_cli.eq(tok, "--fb-out")) {
             i += 1;
             if (i >= n) std.os.exit(1);
-            fb_out = argAt(argv, i);
-        } else if (eq(tok, "--rom")) {
+            fb_out = common_cli.argAt(argv, i);
+        } else if (common_cli.eq(tok, "--rom")) {
             i += 1;
             if (i >= n) std.os.exit(1);
-            rom_path = argAt(argv, i);
-        } else if (eq(tok, "--cgb")) {
+            rom_path = common_cli.argAt(argv, i);
+        } else if (common_cli.eq(tok, "--cgb")) {
             cgb = true;
-        } else if (eq(tok, "--serial")) {
+        } else if (common_cli.eq(tok, "--serial")) {
             serial = true;
-        } else if (eq(tok, "--turbo")) {
+        } else if (common_cli.eq(tok, "--turbo")) {
             turbo = true;
-        } else if (eq(tok, "--mooneye")) {
+        } else if (common_cli.eq(tok, "--mooneye")) {
             mooneye = true;
-        } else if (eq(tok, "--dynarec")) {
+        } else if (common_cli.eq(tok, "--dynarec")) {
             dynarec = true;
-        } else if (eq(tok, "--no-dynarec")) {
+        } else if (common_cli.eq(tok, "--no-dynarec")) {
             dynarec = false;
-        } else if (eq(tok, "--dynarec-stats")) {
+        } else if (common_cli.eq(tok, "--dynarec-stats")) {
             dynarec_stats = true;
-        } else if (eq(tok, "--save")) {
+        } else if (common_cli.eq(tok, "--save")) {
             save = true;
-        } else if (eq(tok, "--mapkeys")) {
+        } else if (common_cli.eq(tok, "--mapkeys")) {
             mapkeys = true;
-        } else if (eq(tok, "--printkeys")) {
+        } else if (common_cli.eq(tok, "--printkeys")) {
             printkeys = true;
-        } else if (eq(tok, "--input-debug")) {
+        } else if (common_cli.eq(tok, "--input-debug")) {
             input_debug = true;
-        } else if (eq(tok, "--rtc-fixed")) {
+        } else if (common_cli.eq(tok, "--rtc-fixed")) {
             i += 1;
             if (i >= n) std.os.exit(1);
-            if (parseI64(argAt(argv, i))) |v| {
+            if (parseI64(common_cli.argAt(argv, i))) |v| {
                 rtc_fixed = v;
                 have_rtc_fixed = true;
             } else {

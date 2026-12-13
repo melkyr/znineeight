@@ -17,6 +17,7 @@ const buffer = @import("buffer.zig");
 const ui = @import("ui.zig");
 const io = @import("std_io.zig");
 const os = @import("std_os.zig");
+const common_cli = @import("../common/cli.zig");
 
 @cInclude("<windows.h>");
 
@@ -32,15 +33,6 @@ const TITLE_MAX: usize = 200;
 const PATH_MAX: usize = 512;
 
 var g_arena_buf: [ARENA_SIZE]u8 = undefined;
-
-fn strEq(a: []const u8, b: []const u8) bool {
-    if (a.len != b.len) return false;
-    var i: usize = 0;
-    while (i < a.len) : (i += 1) {
-        if (a[i] != b[i]) return false;
-    }
-    return true;
-}
 
 fn argAt(argv: [*][*]u8, i: i32) []const u8 {
     const p: [*]const u8 = @ptrCast([*]const u8, argv[@intCast(usize, i)]);
@@ -634,7 +626,7 @@ fn runCtrlTest() void {
         ctrlFail("Ctrl+S output unreadable");
         return;
     };
-    if (!strEq(saved, "bc")) ctrlFail("Ctrl+S saved unexpected bytes");
+    if (!common_cli.eq(saved, "bc")) ctrlFail("Ctrl+S saved unexpected bytes");
 
     // Injected-ch frames (the existing --smoke path) must still work.
     if (!stepCtrlCh(st, 'a')) ctrlFail("injected Ctrl+A step");
@@ -820,39 +812,39 @@ fn runIdleTest(in_path: []const u8) void {
 }
 
 pub fn main(argc: i32, argv: [*][*]u8) void {
-    if (argc >= 4 and strEq(argAt(argv, 1), "--smoke")) {
+    if (argc >= 4 and common_cli.eq(argAt(argv, 1), "--smoke")) {
         runSmoke(argAt(argv, 2), argAt(argv, 3));
         return;
     }
-    if (argc >= 3 and strEq(argAt(argv, 1), "--live-smoke")) {
+    if (argc >= 3 and common_cli.eq(argAt(argv, 1), "--live-smoke")) {
         runLiveSmoke(argAt(argv, 2));
         return;
     }
-    if (argc >= 2 and strEq(argAt(argv, 1), "--wheel-test")) {
+    if (argc >= 2 and common_cli.eq(argAt(argv, 1), "--wheel-test")) {
         runWheelTest();
         return;
     }
-    if (argc >= 2 and strEq(argAt(argv, 1), "--keytest")) {
+    if (argc >= 2 and common_cli.eq(argAt(argv, 1), "--keytest")) {
         runKeyTest();
         return;
     }
-    if (argc >= 2 and strEq(argAt(argv, 1), "--clip-test")) {
+    if (argc >= 2 and common_cli.eq(argAt(argv, 1), "--clip-test")) {
         runClipTest();
         return;
     }
-    if (argc >= 2 and strEq(argAt(argv, 1), "--ctrl-test")) {
+    if (argc >= 2 and common_cli.eq(argAt(argv, 1), "--ctrl-test")) {
         runCtrlTest();
         return;
     }
-    if (argc >= 2 and strEq(argAt(argv, 1), "--theme-test")) {
+    if (argc >= 2 and common_cli.eq(argAt(argv, 1), "--theme-test")) {
         runThemeTest();
         return;
     }
-    if (argc >= 3 and strEq(argAt(argv, 1), "--theme-paint")) {
+    if (argc >= 3 and common_cli.eq(argAt(argv, 1), "--theme-paint")) {
         runThemePaint(argAt(argv, 2));
         return;
     }
-    if (argc >= 3 and strEq(argAt(argv, 1), "--idle-test")) {
+    if (argc >= 3 and common_cli.eq(argAt(argv, 1), "--idle-test")) {
         runIdleTest(argAt(argv, 2));
         return;
     }

@@ -1,4 +1,5 @@
 const std = @import("std");
+const common_cli = @import("../common/cli.zig");
 
 pub const Args = struct {
     torrent_path: []const u8,
@@ -19,34 +20,6 @@ pub const FailureClass = enum(u8) {
 // (`piece.BLOCK_SIZE`), 13 = one request frame (`wire.zig` request message).
 const MIN_MAX_DOWN_BYTES: u32 = 16384;
 const MIN_MAX_UP_BYTES: u32 = 13;
-
-fn eq(a: []const u8, b: []const u8) bool {
-    if (a.len != b.len) return false;
-    for (a) |item, i| {
-        if (item != b[i]) return false;
-    }
-    return true;
-}
-
-fn argAt(argv: [*][*]u8, i: usize) []const u8 {
-    const p: [*]const u8 = @ptrCast([*]const u8, argv[i]);
-    var n: usize = 0;
-    while (p[n] != 0) : (n += 1) {}
-    return p[0..n];
-}
-
-fn parseU32(s: []const u8) ?u32 {
-    if (s.len == 0) return null;
-    var v: u64 = 0;
-    var i: usize = 0;
-    while (i < s.len) : (i += 1) {
-        const c: u8 = s[i];
-        if (c < '0' or c > '9') return null;
-        v = v * 10 + @intCast(u64, c - '0');
-        if (v > @intCast(u64, 4294967295)) return null;
-    }
-    return @intCast(u32, v);
-}
 
 pub fn usage() void {
     var l1: []const u8 = "usage: z9torr [--help] [--max-peers N] [--max-up N] [--max-down N] <file.torrent>\n";
@@ -85,31 +58,31 @@ pub fn parseArgs(argc: i32, argv: [*][*]u8) Args {
     const n: usize = @intCast(usize, argc);
     var i: usize = 1;
     while (i < n) : (i += 1) {
-        var tok: []const u8 = argAt(argv, i);
-        if (eq(tok, "--help") or eq(tok, "-h")) {
+        var tok: []const u8 = common_cli.argAt(argv, i);
+        if (common_cli.eq(tok, "--help") or common_cli.eq(tok, "-h")) {
             usage();
             std.os.exit(0);
-        } else if (eq(tok, "--max-peers")) {
+        } else if (common_cli.eq(tok, "--max-peers")) {
             i += 1;
             if (i >= n) usageError();
-            if (parseU32(argAt(argv, i))) |pv| {
+            if (common_cli.parseU32(common_cli.argAt(argv, i))) |pv| {
                 if (pv > 100) usageError();
                 a.max_peers = pv;
             } else {
                 usageError();
             }
-        } else if (eq(tok, "--max-up")) {
+        } else if (common_cli.eq(tok, "--max-up")) {
             i += 1;
             if (i >= n) usageError();
-            if (parseU32(argAt(argv, i))) |pv2| {
+            if (common_cli.parseU32(common_cli.argAt(argv, i))) |pv2| {
                 a.max_up = pv2;
             } else {
                 usageError();
             }
-        } else if (eq(tok, "--max-down")) {
+        } else if (common_cli.eq(tok, "--max-down")) {
             i += 1;
             if (i >= n) usageError();
-            if (parseU32(argAt(argv, i))) |pv3| {
+            if (common_cli.parseU32(common_cli.argAt(argv, i))) |pv3| {
                 if (pv3 > 65535) usageError();
                 a.max_down = pv3;
             } else {

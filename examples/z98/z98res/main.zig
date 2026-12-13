@@ -23,6 +23,7 @@ const shell = @import("std_shell.zig");
 const net = @import("std_net.zig");
 const qr = @import("std_qr.zig");
 const qr_bmp = @import("../common/qr_bmp.zig");
+const common_ini = @import("../common/ini.zig");
 const parse = @import("std_parse.zig");
 const time = @import("std_time.zig");
 const sync = @import("std_time_sync.zig");
@@ -501,9 +502,9 @@ fn setServers(value: []const u8) void {
 }
 
 fn parseTimeKey(line: []const u8) void {
-    const eq_at = std.str.findChar(line, '=') orelse return;
-    const key = std.str.trim(line[0..eq_at]);
-    const value = std.str.trim(line[eq_at + 1 ..]);
+    const kv = common_ini.splitKeyValue(line) orelse return;
+    const key = kv.key;
+    const value = kv.value;
     if (eq(key, "floor")) {
         if (parse.parseInt64(value)) |v| g_time_floor = v;
         return;
@@ -536,26 +537,17 @@ fn parseTimeKey(line: []const u8) void {
 
 fn parseTimeBody(body: []const u8) void {
     var in_time = false;
-    var start: usize = 0;
-    while (start <= body.len) {
-        var end: usize = start;
-        while (end < body.len and body[end] != '\n') : (end += 1) {}
-        const line = std.str.trim(body[start..end]);
-        if (line.len > 0 and line[0] != '#' and line[0] != ';') {
-            if (line[0] == '[') {
-                const close = std.str.findChar(line, ']');
-                if (close) |c| {
-                    const name = std.str.trim(line[1..c]);
-                    in_time = eq(name, "time");
-                } else {
-                    in_time = false;
-                }
-            } else if (in_time) {
-                parseTimeKey(line);
+    var pos: usize = 0;
+    while (common_ini.nextLine(body, &pos)) |line| {
+        if (line[0] == '[') {
+            if (common_ini.sectionName(line)) |name| {
+                in_time = eq(name, "time");
+            } else {
+                in_time = false;
             }
+        } else if (in_time) {
+            parseTimeKey(line);
         }
-        if (end == body.len) break;
-        start = end + 1;
     }
 }
 
@@ -605,9 +597,9 @@ fn syncNow() bool {
 // --- resident.ini -----------------------------------------------------------
 
 fn parseResidentKey(line: []const u8) void {
-    const eq_at = std.str.findChar(line, '=') orelse return;
-    const key = std.str.trim(line[0..eq_at]);
-    const value = std.str.trim(line[eq_at + 1 ..]);
+    const kv = common_ini.splitKeyValue(line) orelse return;
+    const key = kv.key;
+    const value = kv.value;
     if (eq(key, "autostart")) {
         if (std.str.eqIgnoreCase(value, "true") or eq(value, "1")) {
             g_autostart = true;
@@ -629,9 +621,9 @@ fn parseResidentKey(line: []const u8) void {
 }
 
 fn parseShotKey(line: []const u8) void {
-    const eq_at = std.str.findChar(line, '=') orelse return;
-    const key = std.str.trim(line[0..eq_at]);
-    const value = std.str.trim(line[eq_at + 1 ..]);
+    const kv = common_ini.splitKeyValue(line) orelse return;
+    const key = kv.key;
+    const value = kv.value;
     if (eq(key, "outdir")) {
         storePath(value, g_shot_out_buf[0..], &g_shot_out_len);
         return;
@@ -654,30 +646,21 @@ fn parseShotKey(line: []const u8) void {
 
 fn parseResidentBody(body: []const u8) void {
     var section: u8 = 0;
-    var start: usize = 0;
-    while (start <= body.len) {
-        var end: usize = start;
-        while (end < body.len and body[end] != '\n') : (end += 1) {}
-        const line = std.str.trim(body[start..end]);
-        if (line.len > 0 and line[0] != '#' and line[0] != ';') {
-            if (line[0] == '[') {
-                const close = std.str.findChar(line, ']');
-                if (close) |c| {
-                    const name = std.str.trim(line[1..c]);
-                    section = 0;
-                    if (eq(name, "resident")) section = 1;
-                    if (eq(name, "shot")) section = 3;
-                } else {
-                    section = 0;
-                }
-            } else if (section == 1) {
-                parseResidentKey(line);
-            } else if (section == 3) {
-                parseShotKey(line);
+    var pos: usize = 0;
+    while (common_ini.nextLine(body, &pos)) |line| {
+        if (line[0] == '[') {
+            if (common_ini.sectionName(line)) |name| {
+                section = 0;
+                if (eq(name, "resident")) section = 1;
+                if (eq(name, "shot")) section = 3;
+            } else {
+                section = 0;
             }
+        } else if (section == 1) {
+            parseResidentKey(line);
+        } else if (section == 3) {
+            parseShotKey(line);
         }
-        if (end == body.len) break;
-        start = end + 1;
     }
 }
 

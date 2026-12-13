@@ -13,6 +13,7 @@
 // (the open/decoder/audio codes 2/3/4 are raised in main once the file is read).
 
 const std = @import("std");
+const common_cli = @import("../common/cli.zig");
 
 // Request mode selectors. `mode` is never 0 in a value returned by parseArgs.
 pub const MODE_INFO: u8 = 1;
@@ -34,22 +35,6 @@ pub const Args = struct {
     loop: bool,
     quiet: bool,
 };
-
-fn eq(a: []const u8, b: []const u8) bool {
-    if (a.len != b.len) return false;
-    for (a) |item, i| {
-        if (item != b[i]) return false;
-    }
-    return true;
-}
-
-// The i-th argv entry as a slice, up to its NUL terminator.
-fn argAt(argv: [*][*]u8, i: usize) []const u8 {
-    const p: [*]const u8 = @ptrCast([*]const u8, argv[i]);
-    var n: usize = 0;
-    while (p[n] != 0) : (n += 1) {}
-    return p[0..n];
-}
 
 pub fn usage() void {
     var l1: []const u8 = "usage: z9play <file.ogg> [playback options] | --info <file.ogg> | --dump-setup <file.ogg>\n";
@@ -139,75 +124,75 @@ pub fn parseArgs(argc: i32, argv: [*][*]u8) Args {
     var quiet: bool = false;
     var i: usize = 1;
     while (i < n) : (i += 1) {
-        var tok: []const u8 = argAt(argv, i);
-        if (eq(tok, "--help") or eq(tok, "-h")) {
+        var tok: []const u8 = common_cli.argAt(argv, i);
+        if (common_cli.eq(tok, "--help") or common_cli.eq(tok, "-h")) {
             usage();
             std.os.exit(0);
-        } else if (eq(tok, "--version")) {
+        } else if (common_cli.eq(tok, "--version")) {
             version();
             std.os.exit(0);
-        } else if (eq(tok, "--info")) {
+        } else if (common_cli.eq(tok, "--info")) {
             if (mode != 0) usageError();
             i += 1;
             if (i >= n) usageError();
-            path = argAt(argv, i);
+            path = common_cli.argAt(argv, i);
             if (path.len == 0) usageError();
             mode = MODE_INFO;
-        } else if (eq(tok, "--dump-setup")) {
+        } else if (common_cli.eq(tok, "--dump-setup")) {
             if (mode != 0) usageError();
             i += 1;
             if (i >= n) usageError();
-            path = argAt(argv, i);
+            path = common_cli.argAt(argv, i);
             if (path.len == 0) usageError();
             mode = MODE_DUMP_SETUP;
-        } else if (eq(tok, "--pcm")) {
+        } else if (common_cli.eq(tok, "--pcm")) {
             if (mode != 0) usageError();
             i += 1;
             if (i >= n) usageError();
-            path = argAt(argv, i);
+            path = common_cli.argAt(argv, i);
             if (path.len == 0) usageError();
             i += 1;
             if (i >= n) usageError();
-            out_path = argAt(argv, i);
+            out_path = common_cli.argAt(argv, i);
             if (out_path.len == 0) usageError();
             mode = MODE_PCM;
-        } else if (eq(tok, "--wav")) {
+        } else if (common_cli.eq(tok, "--wav")) {
             if (mode != 0) usageError();
             i += 1;
             if (i >= n) usageError();
-            path = argAt(argv, i);
+            path = common_cli.argAt(argv, i);
             if (path.len == 0) usageError();
             i += 1;
             if (i >= n) usageError();
-            out_path = argAt(argv, i);
+            out_path = common_cli.argAt(argv, i);
             if (out_path.len == 0) usageError();
             mode = MODE_WAV;
-        } else if (eq(tok, "--volume")) {
+        } else if (common_cli.eq(tok, "--volume")) {
             if (mode != 0 and mode != MODE_PLAY) usageError();
             mode = MODE_PLAY;
             i += 1;
             if (i >= n) usageError();
-            if (parseU64(argAt(argv, i))) |v| {
+            if (parseU64(common_cli.argAt(argv, i))) |v| {
                 if (v > 100) usageError();
                 volume = @intCast(u8, v);
             } else {
                 usageError();
             }
-        } else if (eq(tok, "--start")) {
+        } else if (common_cli.eq(tok, "--start")) {
             if (mode != 0 and mode != MODE_PLAY) usageError();
             mode = MODE_PLAY;
             i += 1;
             if (i >= n) startError();
-            if (parseU64(argAt(argv, i))) |v| {
+            if (parseU64(common_cli.argAt(argv, i))) |v| {
                 start_ms = v * 1000;
             } else {
                 startError();
             }
-        } else if (eq(tok, "--loop")) {
+        } else if (common_cli.eq(tok, "--loop")) {
             if (mode != 0 and mode != MODE_PLAY) usageError();
             mode = MODE_PLAY;
             loop = true;
-        } else if (eq(tok, "--quiet")) {
+        } else if (common_cli.eq(tok, "--quiet")) {
             if (mode != 0 and mode != MODE_PLAY) usageError();
             mode = MODE_PLAY;
             quiet = true;

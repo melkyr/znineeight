@@ -24,6 +24,7 @@ const net = @import("std_net.zig");
 const wsa = @import("std_wsa_async.zig");
 const http1 = @import("std_http1.zig");
 const lan_http = @import("../common/lan_http.zig");
+const common_ini = @import("../common/ini.zig");
 const file_mod = @import("std_file.zig");
 const arena_mod = @import("std_arena.zig");
 const time = @import("std_time.zig");
@@ -228,9 +229,9 @@ fn setDefaults(e: *Clip) void {
 }
 
 fn parseClipKey(e: *Clip, line: []const u8) void {
-    const eq_at = std.str.findChar(line, '=') orelse return;
-    const key = std.str.trim(line[0..eq_at]);
-    const value = std.str.trim(line[eq_at + 1 ..]);
+    const kv = common_ini.splitKeyValue(line) orelse return;
+    const key = kv.key;
+    const value = kv.value;
     if (eq(key, "clip_enabled")) {
         e.enabled = truthy(value);
         return;
@@ -257,9 +258,9 @@ fn parseClipKey(e: *Clip, line: []const u8) void {
 }
 
 fn parseResidentKey(e: *Clip, line: []const u8) void {
-    const eq_at = std.str.findChar(line, '=') orelse return;
-    const key = std.str.trim(line[0..eq_at]);
-    const value = std.str.trim(line[eq_at + 1 ..]);
+    const kv = common_ini.splitKeyValue(line) orelse return;
+    const key = kv.key;
+    const value = kv.value;
     if (eq(key, "lan_ip")) {
         e.lan_ip_len = copyTo(e.lan_ip_buf[0..], value);
         return;
@@ -281,29 +282,20 @@ pub fn loadConfig(e: *Clip, base: []const u8) void {
     var in_clip = false;
     var in_resident = false;
     var pos: usize = 0;
-    while (pos <= body.len) {
-        var end = pos;
-        while (end < body.len and body[end] != '\n') : (end += 1) {}
-        const line = std.str.trim(body[pos..end]);
-        if (line.len > 0 and line[0] != '#' and line[0] != ';') {
-            if (line[0] == '[') {
-                const close = std.str.findChar(line, ']');
-                if (close) |at| {
-                    const name = std.str.trim(line[1..at]);
-                    in_clip = eq(name, "clip");
-                    in_resident = eq(name, "resident");
-                } else {
-                    in_clip = false;
-                    in_resident = false;
-                }
-            } else if (in_clip) {
-                parseClipKey(e, line);
-            } else if (in_resident) {
-                parseResidentKey(e, line);
+    while (common_ini.nextLine(body, &pos)) |line| {
+        if (line[0] == '[') {
+            if (common_ini.sectionName(line)) |name| {
+                in_clip = eq(name, "clip");
+                in_resident = eq(name, "resident");
+            } else {
+                in_clip = false;
+                in_resident = false;
             }
+        } else if (in_clip) {
+            parseClipKey(e, line);
+        } else if (in_resident) {
+            parseResidentKey(e, line);
         }
-        if (end == body.len) break;
-        pos = end + 1;
     }
     arena_mod.reset(&e.arena);
 }

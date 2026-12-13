@@ -19,6 +19,7 @@
 
 const arena_mod = @import("std_arena.zig");
 const os = @import("std_os.zig");
+const common_cli = @import("../common/cli.zig");
 
 pub const EXIT_OK: i32 = 0;
 pub const EXIT_USAGE: i32 = 1;
@@ -49,15 +50,6 @@ pub const Args = struct {
 pub const DEFAULT_ARENA_MB: u32 = 32;
 pub const MIN_ARENA_MB: u32 = 16;
 
-fn eq(a: []const u8, b: []const u8) bool {
-    if (a.len != b.len) return false;
-    var i: usize = 0;
-    while (i < a.len) : (i += 1) {
-        if (a[i] != b[i]) return false;
-    }
-    return true;
-}
-
 pub fn startsWith(s: []const u8, prefix: []const u8) bool {
     if (s.len < prefix.len) return false;
     var i: usize = 0;
@@ -76,21 +68,8 @@ fn endsWith(s: []const u8, suffix: []const u8) bool {
     return true;
 }
 
-fn parseU32(s: []const u8) ?u32 {
-    if (s.len == 0) return null;
-    var v: u64 = 0;
-    var i: usize = 0;
-    while (i < s.len) : (i += 1) {
-        const c: u8 = s[i];
-        if (c < '0' or c > '9') return null;
-        v = v * 10 + @intCast(u64, c - '0');
-        if (v > 4294967295) return null;
-    }
-    return @intCast(u32, v);
-}
-
 fn parseArenaMb(s: []const u8) ?u32 {
-    const v = parseU32(s) orelse return null;
+    const v = common_cli.parseU32(s) orelse return null;
     if (v < MIN_ARENA_MB) return null;
     return v;
 }
@@ -141,35 +120,35 @@ pub fn parse() Args {
     }
 
     const cmd = os.argv(1);
-    if (eq(cmd, "-h") or eq(cmd, "--help")) {
+    if (common_cli.eq(cmd, "-h") or common_cli.eq(cmd, "--help")) {
         a.cmd = Command.help;
         a.help = true;
         return a;
     }
-    if (eq(cmd, "clone")) {
+    if (common_cli.eq(cmd, "clone")) {
         a.cmd = Command.clone;
         var positional: usize = 0;
         var i: usize = 2;
         while (i < n) : (i += 1) {
             const tok = os.argv(i);
-            if (eq(tok, "-h") or eq(tok, "--help")) {
+            if (common_cli.eq(tok, "-h") or common_cli.eq(tok, "--help")) {
                 a.cmd = Command.help;
                 a.help = true;
                 return a;
             }
-            if (eq(tok, "--max-down")) {
+            if (common_cli.eq(tok, "--max-down")) {
                 i += 1;
                 if (i >= n) {
                     a.bad = true;
                     return a;
                 }
-                if (parseU32(os.argv(i))) |v| {
+                if (common_cli.parseU32(os.argv(i))) |v| {
                     a.max_down_kbps = v;
                 } else {
                     a.bad = true;
                     return a;
                 }
-            } else if (eq(tok, "--arena-mb")) {
+            } else if (common_cli.eq(tok, "--arena-mb")) {
                 i += 1;
                 if (i >= n) {
                     a.bad = true;
@@ -182,13 +161,13 @@ pub fn parse() Args {
                     a.bad = true;
                     return a;
                 }
-            } else if (eq(tok, "--depth")) {
+            } else if (common_cli.eq(tok, "--depth")) {
                 i += 1;
                 if (i >= n) {
                     a.bad = true;
                     return a;
                 }
-                if (parseU32(os.argv(i))) |v| {
+                if (common_cli.parseU32(os.argv(i))) |v| {
                     if (v == 0) {
                         a.bad = true;
                         return a;
@@ -198,7 +177,7 @@ pub fn parse() Args {
                     a.bad = true;
                     return a;
                 }
-            } else if (eq(tok, "--partial")) {
+            } else if (common_cli.eq(tok, "--partial")) {
                 a.partial = true;
             } else if (tok.len > 0 and tok[0] == '-') {
 
@@ -220,23 +199,23 @@ pub fn parse() Args {
         if (positional < 1) a.bad = true;
         return a;
     }
-    if (eq(cmd, "fetch")) {
+    if (common_cli.eq(cmd, "fetch")) {
         a.cmd = Command.fetch;
         var i: usize = 2;
         while (i < n) : (i += 1) {
             const tok = os.argv(i);
-            if (eq(tok, "-h") or eq(tok, "--help")) {
+            if (common_cli.eq(tok, "-h") or common_cli.eq(tok, "--help")) {
                 a.cmd = Command.help;
                 a.help = true;
                 return a;
             }
-            if (eq(tok, "--deepen")) {
+            if (common_cli.eq(tok, "--deepen")) {
                 i += 1;
                 if (i >= n) {
                     a.bad = true;
                     return a;
                 }
-                if (parseU32(os.argv(i))) |v| {
+                if (common_cli.parseU32(os.argv(i))) |v| {
                     if (v == 0) {
                         a.bad = true;
                         return a;
@@ -246,7 +225,7 @@ pub fn parse() Args {
                     a.bad = true;
                     return a;
                 }
-            } else if (eq(tok, "--arena-mb")) {
+            } else if (common_cli.eq(tok, "--arena-mb")) {
                 i += 1;
                 if (i >= n) {
                     a.bad = true;
@@ -266,19 +245,19 @@ pub fn parse() Args {
         if (a.deepen == 0) a.bad = true;
         return a;
     }
-    if (eq(cmd, "log")) {
+    if (common_cli.eq(cmd, "log")) {
 
         a.cmd = Command.log;
         var positional: usize = 0;
         var i: usize = 2;
         while (i < n) : (i += 1) {
             const tok = os.argv(i);
-            if (eq(tok, "-h") or eq(tok, "--help")) {
+            if (common_cli.eq(tok, "-h") or common_cli.eq(tok, "--help")) {
                 a.cmd = Command.help;
                 a.help = true;
                 return a;
             }
-            if (eq(tok, "--arena-mb")) {
+            if (common_cli.eq(tok, "--arena-mb")) {
                 i += 1;
                 if (i >= n) {
                     a.bad = true;
@@ -306,18 +285,18 @@ pub fn parse() Args {
         }
         return a;
     }
-    if (eq(cmd, "checkout")) {
+    if (common_cli.eq(cmd, "checkout")) {
         a.cmd = Command.checkout;
         var positional: usize = 0;
         var i: usize = 2;
         while (i < n) : (i += 1) {
             const tok = os.argv(i);
-            if (eq(tok, "-h") or eq(tok, "--help")) {
+            if (common_cli.eq(tok, "-h") or common_cli.eq(tok, "--help")) {
                 a.cmd = Command.help;
                 a.help = true;
                 return a;
             }
-            if (eq(tok, "--arena-mb")) {
+            if (common_cli.eq(tok, "--arena-mb")) {
                 i += 1;
                 if (i >= n) {
                     a.bad = true;

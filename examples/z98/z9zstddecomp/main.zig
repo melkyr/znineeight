@@ -28,6 +28,7 @@ const zstd = @import("std_zstd.zig");
 const file_mod = @import("std_file.zig");
 const arena_mod = @import("std_arena.zig");
 const os = @import("std_os.zig");
+const common_cli = @import("../common/cli.zig");
 
 const DEFAULT_MAX_WINDOW_LOG: u8 = 27;
 const DEFAULT_MAX_OUTPUT: usize = 16 * 1024 * 1024;
@@ -78,15 +79,6 @@ fn usage() void {
     writeMsg("exit codes: 0 ok, 1 usage, 2 input open/read, 3 decode, 4 output write, 5 output too big\n");
 }
 
-fn eq(a: []const u8, b: []const u8) bool {
-    if (a.len != b.len) return false;
-    var i: usize = 0;
-    while (i < a.len) : (i += 1) {
-        if (a[i] != b[i]) return false;
-    }
-    return true;
-}
-
 fn parseU64(s: []const u8) ?u64 {
     if (s.len == 0) return null;
     var v: u64 = 0;
@@ -116,10 +108,10 @@ fn parseArgs() Args {
     var i: usize = 1;
     while (i < n) : (i += 1) {
         const tok: []const u8 = os.argv(i);
-        if (eq(tok, "-h") or eq(tok, "--help")) {
+        if (common_cli.eq(tok, "-h") or common_cli.eq(tok, "--help")) {
             a.help = true;
             return a;
-        } else if (eq(tok, "--dict")) {
+        } else if (common_cli.eq(tok, "--dict")) {
             i += 1;
             if (i >= n) {
                 a.bad = true;
@@ -127,7 +119,7 @@ fn parseArgs() Args {
             }
             a.dict_path = os.argv(i);
             a.has_dict = true;
-        } else if (eq(tok, "--max-window-log")) {
+        } else if (common_cli.eq(tok, "--max-window-log")) {
             i += 1;
             if (i >= n) {
                 a.bad = true;
@@ -143,7 +135,7 @@ fn parseArgs() Args {
                 a.bad = true;
                 return a;
             }
-        } else if (eq(tok, "--max-output")) {
+        } else if (common_cli.eq(tok, "--max-output")) {
             i += 1;
             if (i >= n) {
                 a.bad = true;

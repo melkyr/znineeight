@@ -28,6 +28,7 @@ const path83 = @import("std_path83.zig");
 const shell = @import("std_shell.zig");
 const time = @import("std_time.zig");
 const parse = @import("std_parse.zig");
+const common_ini = @import("../common/ini.zig");
 
 pub const SHOT_NAME: []const u8 = "SHOT.BMP";
 pub const DEFAULT_OUTDIR: []const u8 = "C:\\OUTBOX";
@@ -149,9 +150,9 @@ fn crashHandler(ctx: *std.debug.TrapContext) void {
 }
 
 fn parseShotKey(line: []const u8, cfg: *ShotConfig) void {
-    const eq_at = std.str.findChar(line, '=') orelse return;
-    const key = std.str.trim(line[0..eq_at]);
-    const value = std.str.trim(line[eq_at + 1 ..]);
+    const kv = common_ini.splitKeyValue(line) orelse return;
+    const key = kv.key;
+    const value = kv.value;
     if (eq(key, "outdir")) {
         if (value.len != 0) cfg.outdir = value;
         return;
@@ -174,27 +175,17 @@ fn parseShotKey(line: []const u8, cfg: *ShotConfig) void {
 
 fn parseConfig(body: []const u8, cfg: *ShotConfig) void {
     var in_shot = false;
-    var start: usize = 0;
-    while (start <= body.len) {
-        var end: usize = start;
-        while (end < body.len and body[end] != '\n') : (end += 1) {}
-        const line = std.str.trim(body[start..end]);
-        if (line.len > 0 and line[0] != '#' and line[0] != ';') {
-            if (line[0] == '[') {
-                const close = std.str.findChar(line, ']');
-                if (close) |c| {
-                    var name: []const u8 = line[1..c];
-                    name = std.str.trim(name);
-                    in_shot = eq(name, "shot");
-                } else {
-                    in_shot = false;
-                }
-            } else if (in_shot) {
-                parseShotKey(line, cfg);
+    var pos: usize = 0;
+    while (common_ini.nextLine(body, &pos)) |line| {
+        if (line[0] == '[') {
+            if (common_ini.sectionName(line)) |name| {
+                in_shot = eq(name, "shot");
+            } else {
+                in_shot = false;
             }
+        } else if (in_shot) {
+            parseShotKey(line, cfg);
         }
-        if (end == body.len) break;
-        start = end + 1;
     }
 }
 

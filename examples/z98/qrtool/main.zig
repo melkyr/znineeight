@@ -21,6 +21,7 @@ const os = @import("std_os.zig");
 const qr = @import("std_qr.zig");
 const qr_bmp = @import("../common/qr_bmp.zig");
 const parse = @import("std_parse.zig");
+const common_cli = @import("../common/cli.zig");
 
 // Only the live arm is resolved. On POSIX this fallback module is never
 // referenced: every std_gfx use below is inside the folded @isWindows() arm.
@@ -46,10 +47,6 @@ pub fn showFits(cdim: usize) bool {
 }
 
 var g_arena_buf: [QR_ARENA_BUF]u8 = undefined;
-
-fn eq(a: []const u8, b: []const u8) bool {
-    return std.str.eql(a, b);
-}
 
 fn writeStr(s: []const u8) void {
     if (s.len != 0) std.io.write(s);
@@ -90,7 +87,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     }
 
     const first = os.argv(1);
-    if (eq(first, "--capacity")) {
+    if (common_cli.eq(first, "--capacity")) {
         if (os.argc() != 2) {
             usage();
             os.exit(EXIT_ARGS);
@@ -99,7 +96,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         os.exit(EXIT_OK);
     }
 
-    const show = os.argc() == 3 and eq(os.argv(2), "--show");
+    const show = os.argc() == 3 and common_cli.eq(os.argv(2), "--show");
     if (!show and os.argc() != 3) {
         usage();
         os.exit(EXIT_ARGS);

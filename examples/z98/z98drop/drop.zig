@@ -33,6 +33,7 @@ const time = @import("std_time.zig");
 const parse = @import("std_parse.zig");
 const shell_mod = @import("std_shell.zig");
 const lan_http = @import("../common/lan_http.zig");
+const common_ini = @import("../common/ini.zig");
 const qr_mod = @import("std_qr.zig");
 
 pub const MAX_CONN: usize = 4;
@@ -393,9 +394,9 @@ fn loadState(e: *Drop) void {
 }
 
 fn parseDropKey(e: *Drop, line: []const u8) void {
-    const eq_at = std.str.findChar(line, '=') orelse return;
-    const key = std.str.trim(line[0..eq_at]);
-    const value = std.str.trim(line[eq_at + 1 ..]);
+    const kv = common_ini.splitKeyValue(line) orelse return;
+    const key = kv.key;
+    const value = kv.value;
     if (eq(key, "host")) {
         e.host_len = copyTo(e.host_buf[0..], value);
         return;
@@ -435,9 +436,9 @@ fn parseDropKey(e: *Drop, line: []const u8) void {
 }
 
 fn parseResidentKey(e: *Drop, line: []const u8) void {
-    const eq_at = std.str.findChar(line, '=') orelse return;
-    const key = std.str.trim(line[0..eq_at]);
-    const value = std.str.trim(line[eq_at + 1 ..]);
+    const kv = common_ini.splitKeyValue(line) orelse return;
+    const key = kv.key;
+    const value = kv.value;
     if (eq(key, "lan_ip")) {
         e.lan_ip_len = copyTo(e.lan_ip_buf[0..], value);
         return;
@@ -452,30 +453,21 @@ fn loadConfig(e: *Drop, ini_path: []const u8) void {
     };
     var in_drop = false;
     var in_resident = false;
-    var start: usize = 0;
-    while (start <= body.len) {
-        var end = start;
-        while (end < body.len and body[end] != '\n') : (end += 1) {}
-        const line = std.str.trim(body[start..end]);
-        if (line.len > 0 and line[0] != '#' and line[0] != ';') {
-            if (line[0] == '[') {
-                const close = std.str.findChar(line, ']');
-                if (close) |at| {
-                    const name = std.str.trim(line[1..at]);
-                    in_drop = eq(name, "drop");
-                    in_resident = eq(name, "resident");
-                } else {
-                    in_drop = false;
-                    in_resident = false;
-                }
-            } else if (in_drop) {
-                parseDropKey(e, line);
-            } else if (in_resident) {
-                parseResidentKey(e, line);
+    var pos: usize = 0;
+    while (common_ini.nextLine(body, &pos)) |line| {
+        if (line[0] == '[') {
+            if (common_ini.sectionName(line)) |name| {
+                in_drop = eq(name, "drop");
+                in_resident = eq(name, "resident");
+            } else {
+                in_drop = false;
+                in_resident = false;
             }
+        } else if (in_drop) {
+            parseDropKey(e, line);
+        } else if (in_resident) {
+            parseResidentKey(e, line);
         }
-        if (end == body.len) break;
-        start = end + 1;
     }
     arena_mod.reset(&e.arena);
 }
