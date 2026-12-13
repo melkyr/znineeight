@@ -1,12 +1,12 @@
-# Example Performance Program (z9play CPU, z9gb dynarec, showcase perf) Implementation Plan
+# Example Performance and Std/Examples Safety Program Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Make the Z98 showcase examples perform credibly on real Win9x-era hardware — starting with z9play's 49% CPU, the z9gb dynarec fatal fault on real Win98, and the worst per-unit-of-work anti-patterns in z9gb/z9edit/z9torr/z9git.
+**Goal:** Make the Z98 showcase examples perform credibly on Win9x-era hardware and remove the highest-risk stdlib/example correctness debt before broader refactoring. The existing performance tasks are historical; the executable work starts with P0 safety tasks 21-25.
 
-**Architecture:** Every fix follows the same shape: measure a baseline on the Linux host with the same emitted C89 code shape, remove a per-bit/per-cycle/per-glyph/per-byte loop or a poll loop, then re-measure and re-run that example's tier gates. Two shared root causes dominate: (a) bit-at-a-time readers with one function call + error-union return per bit (z9play Vorbis and FLAC), and (b) per-unit-of-work function calls where one bulk operation exists (per-cycle timer ticks, per-step PPU register pushes, per-pixel PPU passes, per-glyph draws, per-byte copies). The z9gb dynarec fault is a calling-convention/entry-ABI defect between the emitted C dispatcher and the hand-emitted x86 glue/body, not a translation-quality problem.
+**Architecture:** Part A is the historical performance program. Part B is a correctness-first cleanup: allocator/upload/HTTP/crypto safety, then a post-P0 decision on app-common extraction, stdlib boundary cleanup, and example decomposition. Refactor work is gated behind the P0 stop; stdlib changes do not start until the operator decides whether they justify a new seed.
 
-**Tech Stack:** Z98 (strict Zig subset) emitting C89; OWC `/ox` + `-ffast` is the shipping Win9x build; Linux host gates build `-m32 -std=c89`; per-example `tests/tier_*.sh`.
+**Tech Stack:** Z98 (strict Zig subset) emitting C89; current seed baseline **v177**, fixed point `0e78817e97d520355ea13406a38c5637`; `-fsafe` is the current gate/release profile (`-ffast` remains blocked by D36); Linux host gates build `-m32 -std=c89`; per-example `tests/tier_*.sh`. OWC `/ox` and Win98 execution remain operator-only.
 
 **Spec:** This plan implements the findings recorded in `examples/z98/z9gb/KNOWN_GAPS.md` (§3, §3.1), `examples/z98/z9play/NOTES.md`, `examples/z98/z9play/demo/win9x_README.txt`, and the audit in this plan's task list. Where a spec doc exists it is the authority: `docs/superpowers/specs/2026-10-11-z9play-ogg-player-design.md`, `docs/superpowers/specs/2026-10-19-z9play-streaming-playback-design.md`.
 
@@ -15,7 +15,12 @@
 - Z98 subset only (see `docs/sf/AGENTS.md` §1.3): no generics/`anytype`/`@Type`, no `@cImport`, no pointer captures, `switch` requires `else`, no method syntax, strict `i32`/`usize` `@intCast`.
 - Edits: use only the `edit` tool or `fastedit` (line-based). **Python/sed bulk transforms are prohibited** (`docs/sf/AGENTS.md` X.3). Re-read before every `fastedit`.
 - Do not change compiler emission pins: the 8-pin `--dump-c89` table in `docs/sf/QUICK_REF.md` must not move. Example sources are user code; each example's own recorded dump md5 (in its `NOTES.md`/`README.md`) must be re-baselined in the task that changes it.
-- Keep the shipping build profile: `-osw` default (Win9x no-CRT), OWC `/ox`, `-ffast`. No `-fsafe`/`-O0` regressions in the shipping recipe.
+- Current build profile: `-osw` + default `-fsafe`. `-ffast` is blocked by D36 and must not be used for release or P0 safety gates. The existing `run_fixtures.sh` `-ffast` sweep is a deterministic regression harness only; P0 safety cases use `run_crypto_safe.sh`/`run_gpa_safe.sh`. App-tier fixture recorders may use `-ffast` only as test data generators, never as the shipped app build. OWC `/ox` remains operator-only.
+- Tasks 0-20 are historical performance work. Do not re-run them. Part B starts at Task 21 on seed v177; its P1-P3 phases are blocked until STOP-P0.
+- P0 is correctness/security only. Do not start P1/P2/P3, do not change stdlib after P0 without the seed decision, and do not mix the two.
+- Do not re-plan or duplicate modules already delivered: `common/cred.zig`, `common/tls_http.zig`, `common/mock_http.zig`, `common/text_fold.zig`, `common/ui_gfx.zig`, `common/pixel_source.zig`, `common/pixel_source_win.zig`, `common/ui_replay.zig`, `common/ui_settings.zig`, `common/ui_geom.zig`.
+- No compiler/emitter changes, no new generic/method/trait abstractions, no hidden heap, no local array over 4 KiB, and no changes to the do-not-refactor areas listed in this plan's Z98 constraints.
+- Every Part B task is RED-first and must name the covering test. A compile-only pass is not acceptance.
 - Every example fix keeps runtime behavior byte/bit-identical where a golden exists: z9play PCM (tolerance + RMS LSB + 3× SHA-1 determinism), z9play WAV output, z9gb frame output (headless), z9edit save bytes and screenshots, z9torr/z9git data correctness.
 - All build/dump invocations run sequentially from the repo root (`.zig1_*.tmp` CWD collision hazard, QUICK_REF).
 - Gates are runtime gates; a compile-only pass is not acceptance (`docs/sf/AGENTS.md` §2.5.3).
@@ -28,6 +33,45 @@
 3. **Win9x vs host toolchain ABI.** The dynarec call is emitted C calling hand-emitted machine code; Watcom default `__watcall` (register args) vs `Z98_STDCALL` (callee-clean stack args) changes where the `*DynCtx` argument lands and who pops it. Any fix must be verified in the OWC no-CRT build (Wine + operator hardware), not only the mingw build. Pinned by Task 4's Wine OWC reproduction, the `ret $N` evidence, and `tier_dynarec`/`tier_win32`.
 4. **z9edit cache invalidation.** The cached line map must stay correct across insert/delete, newline edits, CRLF folding, gap moves, undo, and large pastes; a stale map shows wrong gutter numbers/line text. Pinned by Task 7's differential test vs the naive scan.
 5. **Idle-behavior regressions.** z9torr's added sleep must not delay stall detection/timeouts or the `<500 ms` fallback gate; z9edit skipping repaints must not break the smoke-byte or theme-screenshot goldens. Pinned in Tasks 8 and 9.
+
+---
+
+## Amendment 4 — Part B safety first, then refactor
+
+Baseline: seed v177; 112 std files / 111 `std_*.zig` / 17 re-exports / by-path 94 = 82+11+1; 446 fixture dirs.
+
+Build the P0 work compiler once:
+```bash
+bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/p5post_p0
+ZIG=/tmp/p5post_p0/zig1_5_clean
+```
+All P0 commands below use `$ZIG`.
+
+Execution order from this amendment:
+
+1. Task 21 allocator and buffer bounds.
+2. Task 22 upload and crypto contracts.
+3. Task 23 HTTP transport and redirect unification.
+4. Task 24 small core correctness.
+5. Task 25 P5-M4D and test-seam safety.
+6. **STOP-P0.** Operator reviews P0 and decides whether P1-P3 proceed and whether P0 stdlib changes justify seed v178.
+7. If approved: Phase 9 app-common (Tasks 26-30), Phase 10 stdlib boundaries (Tasks 31-35), Phase 11 example decomposition (Tasks 36-41). If P2 changes stdlib after v178, the operator either freezes v179 or explicitly defers that change.
+
+Part B does not authorize compiler changes. It preserves the Part B Z98 constraints below and the existing performance plan's do-not-refactor lists. P0 tasks may change stdlib source, but no seed freeze occurs until STOP-P0.
+
+### Part B Z98 constraints and do-not-refactor
+
+- No methods, generics, traits, closures, `comptime`, or new aggregate `std` barrel imports. Existing modules that already do this are grandfathered; do not refactor them in P0.
+- Use free functions, fixed arrays, tagged unions, explicit error sets, function-pointer seams, and caller-owned arenas/buffers.
+- No hidden heap; no local array over 4 KiB; no `[]synthetic`.
+- Preserve `@cInclude` isolation in `_pal` modules; neutral modules must not import Windows headers.
+- Preserve COM vtable slot order, Win98 struct sizes/layouts, `extern "stdcall"` types, and closed-world symbol behavior.
+- Manual cleanup is intentional; `defer`/`errdefer` are not reliable in this compiler. Use app-local fail helpers.
+- Inner `undefined` in returned structs lowers incorrectly; use out-params.
+- `switch` requires `else`; use masked shifts and `+%`/`-%`/`*%` where intentional; keep constant-time selects.
+- Keep module globals where 1 MiB stack/32-bit/coroutine frame stability requires them.
+- Do not refactor: unrolled SHA/MD5/Keccak/Poly1305/ChaCha/GHASH, X25519/ECC engines, ML-KEM/ML-DSA/SLH-DSA ordering and tables, FIPS parameter tables, QR ECC/mask/font tables, DDraw COM vtables, Win98 layouts, `std_stream` async frame workaround, `std_sort` concrete wrappers, generated `std_rootca_data`, GPA fixture introspection.
+- P1-P3 must not add compiler/emitter changes. Any stdlib change after P0 requires the STOP-P0 seed decision; later P2 changes require a new decision (v179 or defer).
 
 ---
 
@@ -204,9 +248,9 @@ git commit -m "perf(z9play): word-accumulator FLAC bit reader"
 ```
 
 ---
-### Task 12: Diagnostic — z9play `tier_flac`/`tier_tui` failures (investigation only)
+### Task 12: Diagnostic — z9play `tier_flac`/`tier_tui` failures (historical, do not execute)
 
-> **Execution note (operator ruling 2026-11-17):** run this task immediately after Task 2 and before Task 3. Verdicts only — no fixes, no gate changes, no commits. Implementation tasks wait for the operator's ruling on the report.
+> **Historical (Part A):** this task was completed before v177. Do not re-run it. Current work starts at Task 21.
 
 **Files:**
 - Read: `examples/z98/z9play/tests/tier_flac.sh`, `tier_tui.sh`, `tier_decode.sh`, `tests/flac_test.zig`, `main.zig`, `ui.zig`, and the emitted C for the failing paths
@@ -479,9 +523,9 @@ git commit -m "test(z9play): fix tier_flac/tier_tui pty framing races"
 ---
 
 ---
-### Task 16: z9play shipping-config comparison (`-ffast` emit + `-O2` link) — measurement only
+### Task 16: z9play shipping-config comparison (`-ffast` emit + `-O2` link) — historical measurement only
 
-> **Why:** the baseline table used `-fsafe` + `-O0`, where Task 15 measured 63–66% of the runtime as checker/poison overhead. The shipping `-osw` build is OWC `/ox` + `-ffast`; the fair host proxy is Z98 emit with `-ffast` and the emitted C linked at `-O2`. This task measures pre-program vs HEAD in that configuration. No source fixes.
+> **Historical.** D36 blocks real `-ffast` builds; current shipping/gates use `-osw` + `-fsafe`. Do not re-run this task or use its output as a current shipping claim.
 
 **Files:**
 - Create (scratch, **not committed**): `.superpowers/sdd/2026-11-17-example-performance-program/z9play-fast-o2-report.md`
@@ -621,14 +665,223 @@ git commit -m "test(z9play): fix tier_flac/tier_tui pty framing races"
 
 ---
 
+## Phase 8 — P0 correctness and security
+
+### Task 21: Allocator and buffer bounds
+
+**Files:**
+- Modify: `sf/src/std_arena.zig`, `sf/src/std_gpa.zig`, `sf/src/std_buf.zig`
+- Test: `repro/mi_matrix/stdlib_arena_xmod/`, `stdlib_gpa_safe_xmod/`, `stdlib_buf_growth_xmod/`, `stdlib_buf_oom_xmod/`
+
+**Interfaces:**
+- Consumes: v177 stdlib.
+- Produces: subtraction-safe arena capacity checks; validated GPA safe-mode free footers; overflow-safe buffer growth.
+
+- [ ] **Step 1: Add failing bounds cases**
+  - Arena: request where `size > capacity - used`; expect clean `OutOfMemory`, no OOB.
+  - GPA: corrupt the previous block footer under safe checks; expect clean failure, no arbitrary write.
+  - Buf: growth near `maxInt`; expect clean failure, not wrap/trap.
+- [ ] **Step 2: Verify RED**
+  - Run the `-fsafe` harness for the three non-GPA fixtures:
+    `bash scripts/stdlib/run_crypto_safe.sh "$ZIG" repro/mi_matrix/stdlib_arena_xmod repro/mi_matrix/stdlib_buf_growth_xmod repro/mi_matrix/stdlib_buf_oom_xmod`
+  - Run `bash scripts/stdlib/run_gpa_safe.sh "$ZIG"`.
+  - Expected: the new cases fail on the old code. `run_fixtures.sh` is `-ffast` and is not a P0 safety gate.
+- [ ] **Step 3: Fix the arithmetic/validation**
+  - Arena: `used > capacity or size > capacity - used`.
+  - GPA: validate `psz`, `prev`, alignment, and range before free-list surgery.
+  - Buf: checked add/multiply and a documented failure path.
+- [ ] **Step 4: Verify GREEN and safe gates**
+  - `bash scripts/stdlib/run_crypto_safe.sh "$ZIG" repro/mi_matrix/stdlib_arena_xmod repro/mi_matrix/stdlib_buf_growth_xmod repro/mi_matrix/stdlib_buf_oom_xmod`
+  - `bash scripts/stdlib/run_gpa_safe.sh "$ZIG"`
+  - Expected: all PASS; no traps under `-fsafe`.
+- [ ] **Step 5: Commit**
+  ```bash
+  git add sf/src/std_arena.zig sf/src/std_gpa.zig sf/src/std_buf.zig repro/mi_matrix/stdlib_arena_xmod repro/mi_matrix/stdlib_gpa_safe_xmod repro/mi_matrix/stdlib_buf_growth_xmod repro/mi_matrix/stdlib_buf_oom_xmod
+  git commit -m "fix(std): harden allocator bounds"
+  ```
+
+### Task 22: Upload and crypto contracts
+
+**Files:**
+- Modify: `sf/src/std_upload.zig`, `sf/src/std_wireguard.zig`, `sf/src/std_crypto.zig`, `sf/src/std_cipher.zig`
+- Modify: `examples/z98/demo/wireguard_demo/main.zig`, `repro/mi_matrix/stdlib_wg_transport_xmod/`, `stdlib_wg_handshake_xmod/`, `stdlib_wireguard_cross_xmod/`, `stdlib_crypto_prf_xmod/`
+- Modify: `sf/docs/std_lib/wireguard.md`, `sf/docs/std_lib/crypto.md`
+- Test: `repro/mi_matrix/stdlib_upload_xmod/`, new `repro/mi_matrix/stdlib_wireguard_rng_xmod/`, `stdlib_wg_transport_xmod`, `stdlib_wg_handshake_xmod`, `stdlib_wireguard_cross_xmod`, `stdlib_crypto_prf_xmod`
+- Pin: modify `scripts/stdlib/expected_dirs.txt` (446 -> 447)
+
+**Interfaces:**
+- Consumes: Task 21.
+- Produces: `wgInit(dev: *WgDevice, iface_priv: *const [WG_KEY_LEN]u8, seed: u64)`; fail-closed upload retries; accurate MAC naming; documented AES timing policy.
+
+- [ ] **Step 1: Add failing cases**
+  - Upload server repeats `308` with the same `Range`; expect a bounded retry/fail, not an infinite loop.
+  - WireGuard init without a caller seed; expect an error or explicit nonzero seed contract, not silent `xoshiroInit(0)`.
+  - Keyed BLAKE2s name test: the API must not claim HMAC if it is keyed BLAKE2s.
+  - AES timing note: record the threat model and either document table-AES or plan bitslicing outside this task.
+- [ ] **Step 2: Verify RED**
+  - `bash scripts/stdlib/run_crypto_safe.sh "$ZIG" repro/mi_matrix/stdlib_upload_xmod repro/mi_matrix/stdlib_wireguard_rng_xmod`
+  - Run the existing WireGuard/crypto safe fixture set.
+  - Expected: new upload/RNG/name cases fail on the old code.
+- [ ] **Step 3: Implement the contracts**
+  - Upload: no-progress 308 cap; shared retry classifier; no `usize` truncation.
+  - WireGuard: `wgInit(dev: *WgDevice, iface_priv: *const [WG_KEY_LEN]u8, seed: u64)` seeds `xoshiro` from the caller; update demo, handshake, transport, and cross callers; no silent zero seed.
+  - Crypto: rename the keyed helper; update callers/tests/docs; keep KATs byte-identical.
+  - AES: record the table-AES threat-model decision in `sf/docs/std_lib/crypto.md`; do not rewrite AES in this task.
+- [ ] **Step 4: Verify GREEN**
+  - Re-run upload, WireGuard, and crypto fixtures with `run_crypto_safe.sh` and the standard regression harness.
+- [ ] **Step 5: Commit**
+  ```bash
+  git add sf/src/std_upload.zig sf/src/std_wireguard.zig sf/src/std_crypto.zig sf/src/std_cipher.zig examples/z98/demo/wireguard_demo/main.zig repro/mi_matrix/stdlib_wg_transport_xmod repro/mi_matrix/stdlib_wg_handshake_xmod repro/mi_matrix/stdlib_wireguard_cross_xmod repro/mi_matrix/stdlib_crypto_prf_xmod sf/docs/std_lib/wireguard.md sf/docs/std_lib/crypto.md repro/mi_matrix/stdlib_upload_xmod repro/mi_matrix/stdlib_wireguard_rng_xmod scripts/stdlib/expected_dirs.txt
+  git commit -m "fix(std): harden upload and crypto contracts"
+  ```
+
+### Task 23: HTTP transport and redirect unification
+
+**Files:**
+- Modify: `sf/src/std_http.zig`, `sf/docs/std_lib/http.md`, `examples/z98/z9torr/tracker.zig`, `examples/z98/z9torr/tests/tier1.sh`, `examples/z98/z9torr/tests/tier_udp_tracker.sh`
+- Test: `repro/mi_matrix/stdlib_http_transport_xmod/`, `stdlib_http_post_xmod/`, `stdlib_http_put_xmod/`, `stdlib_http_continue_xmod/`, new `stdlib_http_redirect_xmod/`
+- Pin: modify `scripts/stdlib/expected_dirs.txt` (447 -> 448)
+
+**Interfaces:**
+- Consumes: Task 22.
+- Produces: `pub fn plainFactory() TransportFactory`; `get(arena, url, timeout_ms, factory: *const TransportFactory)` and `post(arena, url, timeout_ms, headers, body, factory: *const TransportFactory)`; one redirect policy.
+- z9torr/tracker uses `plainFactory()`; no TLS bypass remains in get/post.
+
+- [ ] **Step 1: Add failing cases**
+  - `get`/`post` over an HTTPS transport; expect TLS, not plain TCP.
+  - Relative redirect, cross-host redirect, HTTPS downgrade, missing `Location`, and 301/302/303/307/308 mapping.
+  - One-hop legacy behavior must not remain as a second policy.
+- [ ] **Step 2: Verify RED**
+  - `bash scripts/stdlib/run_crypto_safe.sh "$ZIG" repro/mi_matrix/stdlib_http_transport_xmod repro/mi_matrix/stdlib_http_post_xmod repro/mi_matrix/stdlib_http_put_xmod repro/mi_matrix/stdlib_http_continue_xmod repro/mi_matrix/stdlib_http_redirect_xmod`
+  - Expected: new transport/redirect cases fail.
+- [ ] **Step 3: Implement the unification**
+  - Add `plainFactory()` and change `get`/`post` to take a `*const TransportFactory`.
+  - Update `z9torr/tracker.zig` to `plainFactory()`.
+  - One `resolveLocation` + policy follower; 303 becomes GET where required.
+  - Preserve existing HTTP/1 headers and body semantics.
+- [ ] **Step 4: Verify GREEN**
+  - Re-run transport, POST, PUT, 100-continue, and redirect fixtures with `run_crypto_safe.sh`.
+- [ ] **Step 5: Commit**
+  ```bash
+  git add sf/src/std_http.zig sf/docs/std_lib/http.md examples/z98/z9torr/tracker.zig examples/z98/z9torr/tests/tier1.sh examples/z98/z9torr/tests/tier_udp_tracker.sh repro/mi_matrix/stdlib_http_transport_xmod repro/mi_matrix/stdlib_http_post_xmod repro/mi_matrix/stdlib_http_put_xmod repro/mi_matrix/stdlib_http_redirect_xmod repro/mi_matrix/stdlib_http_continue_xmod scripts/stdlib/expected_dirs.txt
+  git commit -m "fix(std): unify HTTP transport redirects"
+  ```
+
+### Task 24: Small core correctness
+
+**Files:**
+- Modify: `sf/src/std_qr.zig`, `sf/src/std_time.zig`, `examples/z98/json_parser/json.zig`, `examples/z98/json_parser/file.zig`, `examples/z98/json_parser/main.zig`, `examples/z98/json_parser/README.md`, `examples/z98/json_parser/NOTES.md`
+- Delete: `examples/z98/json_parser/arena.zig`
+- Create: `examples/z98/json_parser/tests/arena_test.zig`, `examples/z98/json_parser/tests/run_arena_test.sh`
+- Test: `repro/mi_matrix/stdlib_qr_encode_xmod/`, new `stdlib_time_failure_xmod/`
+- Pin: modify `scripts/stdlib/expected_dirs.txt` (448 -> 449)
+
+**Interfaces:**
+- Consumes: Task 23.
+- Produces: safe zero-scale QR; `std_time.msFromTimeval(sec: i64, usec: i32, ok: bool) u32`; `readFile(arena: *std_arena.Arena, path: []const u8)` and `parseJson(arena: *std_arena.Arena, src: []const u8)`.
+
+- [ ] **Step 1: Add failing cases**
+  - `renderMono(scale=0)` must return cleanly, not divide by zero.
+  - Extract a pure `std_time.msFromTimeval(sec, usec, ok)` and test `ok=false` returns 0; `ticksMs` passes the `gettimeofday` status into it.
+  - JSON parser with two arenas must allocate only from the supplied arena; dead module-local arena removed.
+- [ ] **Step 2: Verify RED**
+  - `bash scripts/stdlib/run_crypto_safe.sh "$ZIG" repro/mi_matrix/stdlib_qr_encode_xmod repro/mi_matrix/stdlib_time_failure_xmod`
+  - `bash examples/z98/json_parser/tests/run_arena_test.sh "$ZIG"`
+  - Expected: new cases fail on the old code.
+- [ ] **Step 3: Implement the fixes**
+  - QR guard; time status/helper; pass an explicit arena through file/json and delete the dead arena module.
+  - In `json_parser/main.zig`, import `std_arena.zig` and pass its `Arena` pointer to `readFile`/`parseJson`; remove the `*void` arena default and the stale `arena.zig` reference.
+- [ ] **Step 4: Verify GREEN**
+  - Re-run the QR/time safe fixtures and the JSON arena runner.
+- [ ] **Step 5: Commit**
+  ```bash
+  git add sf/src/std_qr.zig sf/src/std_time.zig examples/z98/json_parser repro/mi_matrix/stdlib_qr_encode_xmod repro/mi_matrix/stdlib_time_failure_xmod scripts/stdlib/expected_dirs.txt
+  git commit -m "fix(examples): correct small core defects"
+  ```
+
+### Task 25: P5-M4D safety residues
+
+**Files:**
+- Modify: `examples/z98/common/cred.zig`, `examples/z98/z98gem/main.zig`, `examples/z98/z98print/main.zig`, `examples/z98/z98print/format.zig`, `examples/z98/z98shot/main.zig`
+- Test: `examples/z98/common/tests/tier_common.sh`, `tier_gem.sh`, `tier_print.sh`, `tier_shot.sh`
+- Gate: `bash scripts/check_credential_hygiene.sh`
+
+**Interfaces:**
+- Consumes: Task 24.
+- Produces: no credential residue/backup leak; bounded Gemini render; print no false success/60-line cap; shot stride guard.
+- Mutable `std_state`/`std_upload` seams and `std_http1`/`std_rootca`/`std_os` test-only APIs move to P1 Task 30; they are not silently dropped.
+
+- [ ] **Step 1: Revalidate and add failing cases**
+  - Re-check each item on v177; keep only still-red cases and convert already-fixed cases to regression assertions.
+  - Credential forget wipes registry/backup copies; long-path failure is not silent.
+  - Gemini 513-line body and CHANGED-modal re-check if still red; keep the existing `u32`/render-overflow behavior as regression.
+  - Print incomplete job must not exit 0; 61-line text must surface a limit.
+  - Shot width 8193 with padded stride must reject, not OOB.
+  - Do not change `cred.forget`'s public signature unless all callers are updated in this task.
+- [ ] **Step 2: Verify RED**
+  - `ZIG="$ZIG" bash examples/z98/common/tests/tier_common.sh` (includes `cred_test`)
+  - `ZIG="$ZIG" bash examples/z98/z98gem/tests/tier_gem.sh`
+  - `ZIG="$ZIG" bash examples/z98/z98print/tests/tier_print.sh`
+  - `ZIG="$ZIG" bash examples/z98/z98shot/tests/tier_shot.sh`
+- [ ] **Step 3: Implement the fixes**
+  - Wipe/reset secrets; hard render bounds/truncation; exact job status; text-limit status; effective row-stride guard.
+- [ ] **Step 4: Verify GREEN**
+  - Re-run the four tiers/fixtures and `bash scripts/check_credential_hygiene.sh`.
+- [ ] **Step 5: Commit**
+  ```bash
+  git add examples/z98/common/cred.zig examples/z98/z98gem/main.zig examples/z98/z98print/main.zig examples/z98/z98print/format.zig examples/z98/z98shot/main.zig examples/z98/common/tests examples/z98/z98gem/tests examples/z98/z98print/tests examples/z98/z98shot/tests
+  git commit -m "fix(p5): close safety residues"
+  ```
+
+---
+
+### Task STOP-P0: Mandatory operator review
+
+**Files:** none.
+
+- [ ] **Step 1: Stop**
+  Present Task 21-25 reports, gate evidence, and any deferred minors. Do not start P1-P3 or rotate a seed until the operator decides:
+  - whether P1-P3 proceed;
+  - whether stdlib changes justify seed v178;
+  - whether any P0 finding changes the refactor scope.
+
+---
+
+## Phase 9-11 — post-P0 roadmap (blocked until STOP-P0)
+
+These are scoped follow-on tasks, not executable until the operator approves P1-P3 and the seed decision. Each will be expanded into full TDD steps at that point.
+
+| Phase | Task | Scope | Primary files/tests |
+|---|---|---|---|
+| P1 | 26 | QR/BMP common writer | `examples/z98/common/qr_bmp.zig`; migrate drop/clip/res/arch/sky/up/qrtool; compare BMP bytes |
+| P1 | 27 | LAN HTTP common server | `examples/z98/common/lan_http.zig`; drop/clip; token/query/state/pump tests |
+| P1 | 28 | Boot/INI/CLI common | `common/app_boot.zig`, `common/ini.zig`, `common/cli.zig`; migrate apps with identical behavior |
+| P1 | 29 | Image load/select + file helper + transport aliases | `common/image_load.zig`, `image_select.zig`, fixed-buffer file read; `std_http.TransportFactory` aliases |
+| P1 | 30 | TOFU/TLS/test substrate | `common/tofu_pins.zig`, `common/tls_conn.zig`, shared tier harness; add `StateIo`/`UploadIo` seams and update z98arch; remove/relocate `std_http1` test constructors, `std_rootca.pqTestBundle/pqTestAnchorCount`, and `std_os.Z9DBG_CHILD_OUT` seam with consumer updates |
+| P2 | 31 | HTTP/HTTP2 boundaries | head/body/redirect follower, transport close/pending seam, no TLS/net state in HTTP2 |
+| P2 | 32 | X.509/TLS shared parser | one SPKI/key/sig/OID parser and offer table; preserve KATs/chains |
+| P2 | 33 | Endian/line/state-upload frame | shared `std_endian`, `LineWindow`, CRC-framed state/upload |
+| P2 | 34 | Crypto boundary cleanup | RSA split, SHA-384/512 dedupe, ML-KEM constants/SampleNTT |
+| P2 | 35 | Font/QR/clipboard/GFX PAL/GDI split | `std_font8x16`, QR render helper, one clipboard helper, PAL function groups, GDI neutral/PAL split |
+| P3 | 36 | z9git decomposition | transport/state/checkout/log/pack-index; adopt common transport |
+| P3 | 37 | z9play decomposition | playback/WAV modules; one FLAC bit-source/residual path |
+| P3 | 38 | z98res decomposition | config/menu/QR/ingest/supervision; promote z98shot core to a library |
+| P3 | 39 | z9gb emitter state | move module globals into `Emit` |
+| P3 | 40 | Test seams and z98 app split | z9torr/z9edit move self-tests; z98gem transport/render/UI split; z98irc native transcript + telemetry/replay out of production; z98print production/mock split, pagination/job-exit decision, BSS budget |
+| P3 | 41 | Stale demos/docs/corpus | z9torr bencode helper; Game of Life/mud_server/LZW/demo harness/docs cleanup; add independent codec corpus hashes |
+| Final | 42 | Part B final gate | run full **449-dir** `run_fixtures.sh` regression sweep (446 + wireguard_rng/http_redirect/time_failure) plus `-fsafe` safety gates, crosscheck, emit, generated-C/import gates. Seed branches: v177 if P0/P2 stdlib changes are declined; v178 if STOP-P0 approves P0 stdlib changes; v179 only if later P2 stdlib changes are approved; otherwise defer P2. Regenerate kit after the chosen seed |
+
+**Do-not-refactor:** preserve the existing performance plan’s do-not-refactor areas, all Z98 fixed-buffer/arena/function-pointer constraints, compiler PAL boundaries, generated root data, QR/ECC/font tables, DDraw COM vtables, and Win9x struct layouts. P1-P3 must not add compiler/emitter changes.
+
+**Standalone completion rule:** P0 ends at STOP-P0. P1-P3 are not authorized by this text alone; they require the operator’s post-P0 decision and a full task expansion before dispatch.
+
+---
+
 ## Notes / Open Decisions
 
-- **Ordering:** z9play (Task 1-3) → z9gb dynarec (Task 4) → z9gb perf (5-6) → z9edit (7-8) → z9torr/z9git (9-10). Adjust only if the operator rules differently.
-- Task 12 (diagnostic) runs after Task 2; Task 3+ are blocked until the operator rules on its report. It is investigation-only and commits nothing.
-- Task 13 (tier-harness fix) runs after Task 12 and before Task 3; it unblocks Task 2's `tier_flac` green gate evidence (58/0 current inventory). Tier scripts only.
-- Task 14 (tier_stream count) and Task 15 (z9play profiling, investigation-only) run before Task 11. Task 11 is blocked until both complete and the operator reviews the profiling report; Task 15 commits nothing.
-- Task 16 (z9play `-ffast`/`-O2` measurement) and Task 17 (z9torr idle attribution, investigation-only) run before Task 11. Run them in parallel from separate `/tmp` trees to avoid `.zig1_*.tmp` CWD collisions. Task 11 is blocked until the operator reviews both reports; Task 17 commits nothing.
-- Tasks 18/19 (Wine-only investigations) run before Task 11. No era-hardware test runs; the operator's earlier P4 observations are the only target data. Target for follow-ups is **30 fps**. Task 11 is a brief truthful close with no re-sweep; Tasks 16-19 are not separately reviewed.
+- **Part B ordering:** Task 21 → 22 → 23 → 24 → 25 → STOP-P0. P1-P3 only after operator approval and task expansion.
+- **Historical Part A ordering:** z9play (Task 1-3) → z9gb dynarec (Task 4) → z9gb perf (5-6) → z9edit (7-8) → z9torr/z9git (9-10). Do not re-run completed tasks.
+- **Historical (do not execute):** Task 12 diagnostic, Task 13 tier fix, Task 14/15 profiling, Task 16/17 measurements, Task 18/19 Wine investigations, and Task 11 closeout. These are Part A history only. Current work starts at Task 21.
 - **Not in scope:** compiler/emitter codegen changes (e.g. automatic slice→`memcpy` lowering) — that would move `--dump-c89` pins. `std_mem.copyU8` already exists; the example tasks adopt it.
 - **z9gb perf depth:** top-3 structural wins only (timer batching, dirty PPU sync, single-pass line render). KNOWN_GAPS §3.2 future work (dynarec block lengthening, negative cache, PPU-read block enders) stays out.
 - **z9gb dynarec fallback:** if Task 4 cannot establish a safe fix within this program, the acceptable closeout is fail-closed dynarec on Win9x with a clear diagnostic and the interpreter as the default — documented in KNOWN_GAPS, with a follow-up defect for the ABI fix.
