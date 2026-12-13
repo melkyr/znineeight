@@ -1545,3 +1545,152 @@ Expected: tier_common `8 passed, 0 failed`; every other listed tier reports 0 fa
 git add examples/z98/common/cli.zig examples/z98/common/ini.zig examples/z98/common/tests/cli_test.zig examples/z98/common/tests/ini_test.zig examples/z98/common/tests/tier_common.sh examples/z98/z9gb/main.zig examples/z98/z9play/cli.zig examples/z98/z9torr/cli.zig examples/z98/z9git/cli.zig examples/z98/z9zstddecomp/main.zig examples/z98/z9edit/main.zig examples/z98/qrtool/main.zig examples/z98/z98res/main.zig examples/z98/z98clip/clip.zig examples/z98/z98drop/drop.zig examples/z98/z98shot/main.zig examples/z98/z98wall/cache.zig examples/z98/z98time/main.zig
 git commit -m "refactor(common): share CLI and INI helpers"
 ```
+
+### Task 28B: app boot/path/crash common helpers
+
+Operator-approved split (2026-12-13). Only behavior-identical helpers move. Windows-only backslash joins, writable-dir/base policy, shot/time/irc crash-path policy, and all app-specific joins stay local. `eq`/`copyTo` are shared (eq lives in `common/cli.zig`).
+
+**Files:**
+- Create: `examples/z98/common/app_boot.zig`
+- Create: `examples/z98/common/tests/app_boot_test.zig`
+- Modify: `examples/z98/common/tests/tier_common.sh` (wire app_boot_test)
+- Modify: `examples/z98/z98arch/main.zig`, `z98sky/main.zig`, `z98up/main.zig`, `z98res/main.zig`, `z98irc/main.zig`, `z98shot/main.zig`, `z98clip/main.zig`, `z98clip/clip.zig`, `z98drop/main.zig`, `z98drop/drop.zig`, `z98wall/cache.zig`, `z98time/main.zig`
+
+**Interfaces:**
+- Consumes: `std.debug.TrapContext/backtraceLimited/writeCoreDump/setTrapHandler`, `std.buf.Buf/init/slice`, `std.arena.Arena/init`, `std_file.writeAll`, `std_os.modulePath`, `common/cred.zig` (`hasSecrets`, `redactCrashState`), `common/cli.zig` (`eq`).
+- Produces (exact):
+  - `pub const CRASH_BUF: usize = 4096;` `pub const MAX_FRAMES: usize = 32;`
+  - `pub fn copyTo(dst: []u8, src: []const u8) usize`
+  - `pub fn joinPath(dir: []const u8, name: []const u8, out: []u8) ?[]const u8` — platform separator (`'\\'` on Windows, `'/'` otherwise), add only when `dir` is non-empty and does not already end in a separator; null when the needed length exceeds `out.len`.
+  - `pub fn dirOf(path: []const u8) []const u8` — text before the last `/` or `\`; empty slice when none; no root special case.
+  - `pub fn moduleBase(out: []u8, scratch: []u8) []const u8` — `os.modulePath(scratch)` then `copyTo(out, dirOf(mp))`; on null write `'.'` and return `out[0..1]`. Do not turn an empty `dirOf` into `"."`.
+  - `pub fn setCrashPaths(base: []const u8, dmp_buf: []u8, dmp_len: *usize, log_buf: []u8, log_len: *usize) void` — join `"crash.dmp"`/`"crash.log"` into the destination buffers; assign a length only when the join succeeds (failure leaves the prior length).
+  - `pub fn crashHandler(ctx: *std.debug.TrapContext, crash_buf: []u8, dmp_path: []const u8, log_path: []const u8) void` — if `!cred.hasSecrets()` write the core dump (errors swallowed); `arena.init(crash_buf)`, `buf.init`, `backtraceLimited(..., MAX_FRAMES)`, `redactCrashState`, `file_mod.writeAll(log_path, text)` (all errors swallowed).
+
+- [ ] **Step 1: Write the failing app_boot test**
+
+`examples/z98/common/tests/app_boot_test.zig`:
+
+```zig
+// app_boot_test.zig — native gate for the shared boot/path helpers.
+const std = @import("std");
+const boot = @import("../app_boot.zig");
+var g_fail: u32 = 0;
+fn ck(what: []const u8, cond: bool) void {
+    std.io.write(what);
+    if (cond) { std.io.write(" 1\n"); } else { std.io.write(" 0\n"); g_fail += 1; }
+}
+fn eq(a: []const u8, b: []const u8) bool { return a.len == b.len and std.str.eql(a, b); }
+fn endsWith(a: []const u8, suffix: []const u8) bool {
+    if (suffix.len > a.len) return false;
+    return eq(a[a.len - suffix.len ..], suffix);
+}
+fn run() void {
+    var dst: [4]u8 = undefined;
+    ck("copy_clamp", boot.copyTo(dst[0..], "abcdef") == 4 and eq(dst[0..], "abcd"));
+    ck("copy_short", boot.copyTo(dst[0..], "ab") == 2 and eq(dst[0..2], "ab"));
+
+    var p: [32]u8 = undefined;
+    const joined = boot.joinPath("dir", "name", p[0..]) orelse "";
+    if (@isWindows()) { ck("join_win", eq(joined, "dir\\name")); } else { ck("join_posix", eq(joined, "dir/name")); }
+    const trailing = boot.joinPath("dir/", "name", p[0..]) orelse "";
+    if (@isWindows()) { ck("join_trail_win", eq(trailing, "dir/name")); } else { ck("join_trail_posix", eq(trailing, "dir/name")); }
+    ck("join_empty_dir", boot.joinPath("", "name", p[0..]) != null and eq(boot.joinPath("", "name", p[0..]).?, "name"));
+    ck("join_overflow", boot.joinPath("longer-dir", "name", p[0..4]) == null);
+
+    ck("dir_none", eq(boot.dirOf("abc"), ""));
+    ck("dir_slash", eq(boot.dirOf("/a/b"), "/a"));
+    ck("dir_trail", eq(boot.dirOf("a/"), "a"));
+
+    var base: [32]u8 = undefined;
+    var scratch: [512]u8 = undefined;
+    const mb = boot.moduleBase(base[0..], scratch[0..]);
+    if (!@isWindows()) { ck("module_base_posix", eq(mb, ".")); } else { ck("module_base_win", mb.len > 0); }
+
+    var dmp: [32]u8 = undefined; var logb: [32]u8 = undefined;
+    var dmp_len: usize = 0; var log_len: usize = 0;
+    boot.setCrashPaths(".", dmp[0..], &dmp_len, logb[0..], &log_len);
+    ck("crash_dmp", dmp_len > 0);
+    ck("crash_log", log_len > 0);
+    if (@isWindows()) { ck("crash_dmp_suffix", endsWith(dmp[0..dmp_len], "crash.dmp")); ck("crash_log_suffix", endsWith(logb[0..log_len], "crash.log")); }
+    else { ck("crash_dmp_suffix", endsWith(dmp[0..dmp_len], "crash.dmp")); ck("crash_log_suffix", endsWith(logb[0..log_len], "crash.log")); }
+    var dmp2: [4]u8 = undefined; var log2: [4]u8 = undefined;
+    var dl2: usize = 7; var ll2: usize = 9;
+    boot.setCrashPaths("./a-long-directory", dmp2[0..], &dl2, log2[0..], &ll2);
+    ck("crash_overflow_keep", dl2 == 7 and ll2 == 9);
+
+    if (g_fail != 0) { std.io.write("app_boot_test FAIL\n"); std.os.exit(1); }
+    std.io.write("app_boot_test ok\n");
+}
+pub fn main() void { run(); }
+```
+
+- [ ] **Step 2: Run it to verify it fails**
+
+```bash
+ZIG=/tmp/p5post_v178/zig1_5_clean
+OUT=/tmp/t28b_test && rm -rf "$OUT" && mkdir -p "$OUT"
+"$ZIG" -fsafe -o "$OUT" examples/z98/common/tests/app_boot_test.zig
+```
+Expected: compile failure (`app_boot.zig` missing).
+
+- [ ] **Step 3: Implement `examples/z98/common/app_boot.zig`**
+
+Implement the exact Produces block. `crashHandler` uses `@import("cred.zig")` and the std_debug/std_buf/std_arena/std_file APIs; no header includes.
+
+- [ ] **Step 4: Run the test to verify it passes**
+
+```bash
+ZIG=/tmp/p5post_v178/zig1_5_clean
+OUT=/tmp/t28b_test && rm -rf "$OUT" && mkdir -p "$OUT"
+"$ZIG" -fsafe -o "$OUT" examples/z98/common/tests/app_boot_test.zig
+sh "$OUT/build_target.sh" linux "$OUT/app_boot_test"
+"$OUT/app_boot_test"
+```
+Expected: `app_boot_test ok`.
+
+- [ ] **Step 5: Migrate arch/sky/up**
+
+Add `common_boot`/`common_cli` imports. Delete local `eq`, `copyTo`, platform `joinPath`, `dirOf`, `setCrashPaths`, `crashHandler`. `setBase` discovery becomes `g_base_len = common_boot.moduleBase(g_base_buf[0..], tmp[0..]).len;` then keep each app's own joins and QR-base logic. `setCrashPaths` becomes `common_boot.setCrashPaths(g_base_buf[0..g_base_len], g_crash_dmp[0..], &g_crash_dmp_len, g_crash_log[0..], &g_crash_log_len)`. Keep a one-line local `crashHandler(ctx)` trampoline that calls `common_boot.crashHandler(ctx, g_crash_buf[0..], g_crash_dmp[0..g_crash_dmp_len], g_crash_log[0..g_crash_log_len])` so `setTrapHandler` still takes `fn(*TrapContext) void`. Replace `eq` calls with `common_cli.eq`.
+
+- [ ] **Step 6: Migrate res and irc**
+
+- `z98res`: delete `eq`, `copyTo`, `setCrashPaths`, `crashHandler`; keep the Windows-only `joinPath` and its base/writable policy. Use `common_cli.eq`, `common_boot.copyTo`, `common_boot.setCrashPaths(baseSlice(), ...)`, and a `crashHandler` trampoline. Preserve `startApp` install order.
+- `z98irc`: delete `eq`, `copyInto`; keep its relative-literal `setCrashPaths`. Use `common_cli.eq`, `common_boot.copyTo`; replace its handler body with a trampoline to `common_boot.crashHandler` (its 256-byte path buffers and 4096 scratch are passed through; shared MAX_FRAMES is 32, matching the current literal).
+- Keep `cred.installCrashRedaction()` install calls unchanged.
+
+- [ ] **Step 7: Migrate shot/wall/time/clip/drop**
+
+- `z98shot`: delete local `eq` and platform `join`; use `common_cli.eq`/`common_boot.joinPath`. Keep its own `setCrashPaths` (literal fallback) and its no-redaction crash handler.
+- `z98wall/cache.zig`: keep `pub fn join` as a wrapper that calls `common_boot.joinPath`; do not change its public API or callers.
+- `z98time`: delete local `join` and use `common_boot.joinPath`; keep `resolveExeDir`, its writable policy, and its literal-path crash handler.
+- `z98clip/main.zig`, `z98clip/clip.zig`, `z98drop/main.zig`, `z98drop/drop.zig`: delete all four local `copyTo`s and use `common_boot.copyTo`; keep the Windows-only backslash `joinPath` and writable-base policy local. Replace local `eq` with `common_cli.eq` where present.
+
+- [ ] **Step 8: Wire app_boot_test into `tier_common.sh`**
+
+Add an `app_boot_test` build/run block following the existing pattern and update the header list; summary becomes 9/0.
+
+- [ ] **Step 9: Verify helpers and affected gates**
+
+```bash
+ZIG=/tmp/p5post_v178/zig1_5_clean
+ZIG="$ZIG" sh examples/z98/common/tests/tier_common.sh     # expect 9/0
+ZIG="$ZIG" sh examples/z98/z98arch/tests/tier_arch.sh
+ZIG="$ZIG" sh examples/z98/z98sky/tests/tier_sky.sh
+ZIG="$ZIG" sh examples/z98/z98up/tests/tier_up.sh
+ZIG="$ZIG" sh examples/z98/z98res/tests/tier_res.sh
+ZIG="$ZIG" sh examples/z98/z98res/tests/tier_res_launch.sh
+ZIG="$ZIG" sh examples/z98/z98irc/tests/tier_irc.sh
+ZIG="$ZIG" sh examples/z98/z98shot/tests/tier_shot.sh
+ZIG="$ZIG" sh examples/z98/z98clip/tests/tier_clip.sh
+ZIG="$ZIG" sh examples/z98/z98drop/tests/tier_drop.sh
+ZIG="$ZIG" sh examples/z98/z98time/tests/tier_time.sh
+```
+Expected: tier_common `9 passed, 0 failed`; every listed tier 0 failures with its pre-existing PENDING count unchanged (retry a Wine close flake once and record it). Run sequentially.
+
+- [ ] **Step 10: Commit**
+
+```bash
+git add examples/z98/common/app_boot.zig examples/z98/common/tests/app_boot_test.zig examples/z98/common/tests/tier_common.sh examples/z98/z98arch/main.zig examples/z98/z98sky/main.zig examples/z98/z98up/main.zig examples/z98/z98res/main.zig examples/z98/z98irc/main.zig examples/z98/z98shot/main.zig examples/z98/z98clip/main.zig examples/z98/z98clip/clip.zig examples/z98/z98drop/main.zig examples/z98/z98drop/drop.zig examples/z98/z98wall/cache.zig examples/z98/z98time/main.zig
+git commit -m "refactor(common): share app boot and crash helpers"
+```
