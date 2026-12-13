@@ -1731,7 +1731,8 @@ fn ck(what: []const u8, cond: bool) void {
 fn run() void {
     ck("scale_even", sel.scaledDims(100, 50, 2).w == 50 and sel.scaledDims(100, 50, 2).h == 25);
     ck("scale_ceil", sel.scaledDims(101, 51, 2).w == 51 and sel.scaledDims(101, 51, 2).h == 26);
-    ck("jpeg_ok", sel.jpegMaxPixelsOk(4000, 3000, 2, 2000000));
+    ck("jpeg_ok", sel.jpegMaxPixelsOk(3000, 2000, 2, 2000000));
+    ck("jpeg_no", !sel.jpegMaxPixelsOk(4000, 3000, 2, 2000000));
     ck("jpeg_over", !sel.jpegMaxPixelsOk(4000, 3000, 1, 2000000));
     ck("compose_fill", sel.composeScratchBytes(4000, 3000, 800, 600, false) == 9600000);
     ck("compose_fit", sel.composeScratchBytes(4000, 3000, 800, 600, true) == 9600000);
