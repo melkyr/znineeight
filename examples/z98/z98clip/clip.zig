@@ -24,7 +24,7 @@ const std = @import("std");
 const net = @import("std_net.zig");
 const wsa = @import("std_wsa_async.zig");
 const http1 = @import("std_http1.zig");
-const state_mod = @import("std_state.zig");
+const lan_http = @import("../common/lan_http.zig");
 const file_mod = @import("std_file.zig");
 const arena_mod = @import("std_arena.zig");
 const time = @import("std_time.zig");
@@ -55,10 +55,6 @@ const LAN_IP_CAP: usize = 16;
 const HOST_CAP: usize = 160;
 const LOG_ARENA_CAP: usize = 1024;
 
-const B64: []const u8 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-
-const PROV_RSA_FULL: u32 = 1;
-const CRYPT_VERIFYCONTEXT: u32 = @intCast(u32, 0xF0000000);
 
 pub const ClipError = error{
     PathFailed,
@@ -68,24 +64,6 @@ pub const ClipError = error{
     Disabled,
 };
 
-const Point = struct { x: i32, y: i32 };
-const MemoryStatus = struct {
-    dwLength: u32,
-    dwMemoryLoad: u32,
-    dwTotalPhys: u32,
-    dwAvailPhys: u32,
-    dwTotalPageFile: u32,
-    dwAvailPageFile: u32,
-    dwTotalVirtual: u32,
-    dwAvailVirtual: u32,
-};
-
-pub extern "stdcall" fn CryptAcquireContextA(phProv: *void, szContainer: [*]const u8, szProvider: [*]const u8, dwProvType: u32, dwFlags: u32) i32;
-pub extern "stdcall" fn CryptGenRandom(hProv: u32, dwLen: u32, pbBuffer: [*]u8) i32;
-pub extern "stdcall" fn CryptReleaseContext(hProv: u32, dwFlags: u32) i32;
-pub extern "stdcall" fn GetCurrentProcessId() u32;
-pub extern "stdcall" fn GetCursorPos(lpPoint: *void) i32;
-pub extern "stdcall" fn GlobalMemoryStatus(lpBuffer: *void) void;
 
 const Phase = enum(u8) {
     idle = 0,
@@ -140,9 +118,6 @@ pub const Clip = struct {
 
 // --- bytes/paths ------------------------------------------------------------
 
-fn nullCstr() [*]const u8 {
-    return @intToPtr([*]const u8, @intCast(usize, 0));
-}
 
 fn nullVoidPtr() *void {
     return @ptrCast(*void, @intToPtr(*void, 0));
@@ -232,109 +207,9 @@ fn statusListen(e: *Clip) void {
 }
 
 fn writeState(e: *Clip) bool {
-    var body: [64]u8 = undefined;
-    var p: usize = 0;
-    if (!appendStr(body[0..], &p, "token=")) return false;
-    if (!appendStr(body[0..], &p, e.token[0..e.token_len])) return false;
-    if (!appendByte(body[0..], &p, '\n')) return false;
-    state_mod.writeTextState(e.state_path[0..e.state_len], body[0..p]) catch return false;
-    return true;
+    return lan_http.writeTokenState(e.state_path[0..e.state_len], e.token[0..e.token_len]);
 }
 
-fn validToken(s: []const u8) bool {
-    if (s.len != TOKEN_LEN) return false;
-    var i: usize = 0;
-    while (i < s.len) : (i += 1) {
-        const c = s[i];
-        var ok = false;
-        if (c >= 'A' and c <= 'Z') ok = true;
-        if (c >= 'a' and c <= 'z') ok = true;
-        if (c >= '0' and c <= '9') ok = true;
-        if (c == '-' or c == '_') ok = true;
-        if (!ok) return false;
-    }
-    return true;
-}
-
-fn b64url16(in: []const u8, out: []u8) usize {
-    var i: usize = 0;
-    var o: usize = 0;
-    while (i + 3 <= in.len) : (i += 3) {
-        const b0 = in[i];
-        const b1 = in[i + 1];
-        const b2 = in[i + 2];
-        out[o] = B64[b0 >> 2];
-        out[o + 1] = B64[((b0 & 3) << 4) | (b1 >> 4)];
-        out[o + 2] = B64[((b1 & 15) << 2) | (b2 >> 6)];
-        out[o + 3] = B64[b2 & 63];
-        o += 4;
-    }
-    if (i < in.len) {
-        const b0 = in[i];
-        var b1: u8 = 0;
-        if (i + 1 < in.len) b1 = in[i + 1];
-        out[o] = B64[b0 >> 2];
-        out[o + 1] = B64[((b0 & 3) << 4) | (b1 >> 4)];
-        o += 2;
-    }
-    return o;
-}
-
-fn xsNext(x: *u64) u64 {
-    var v = x.*;
-    v ^= v >> 12;
-    v ^= v << 25;
-    v ^= v >> 27;
-    x.* = v;
-    return v *% @intCast(u64, 2685821657736338717);
-}
-
-fn fallbackSeed() u64 {
-    var s: u64 = time.highRes();
-    s ^= @intCast(u64, time.ticksMs()) << 32;
-    if (@isWindows()) {
-        s ^= @intCast(u64, GetCurrentProcessId()) *% @intCast(u64, 0x9E3779B97F4A7C15);
-        var pt = Point{ .x = 0, .y = 0 };
-        if (GetCursorPos(@ptrCast(*void, &pt)) != 0) {
-            s ^= @intCast(u64, @bitCast(u32, pt.x)) << 17;
-            s ^= @intCast(u64, @bitCast(u32, pt.y)) << 41;
-        }
-        var ms: MemoryStatus = undefined;
-        GlobalMemoryStatus(@ptrCast(*void, &ms));
-        s ^= @intCast(u64, ms.dwTotalPhys) << 7;
-        s ^= @intCast(u64, ms.dwAvailPhys) << 31;
-    }
-    if (s == 0) s = @intCast(u64, 0x9E3779B97F4A7C15);
-    return s;
-}
-
-fn xorshiftFill(buf: []u8) void {
-    var x = fallbackSeed();
-    var i: usize = 0;
-    while (i < buf.len) : (i += 1) {
-        const v = xsNext(&x);
-        buf[i] = @intCast(u8, v & @intCast(u64, 0xFF));
-    }
-}
-
-fn fillRandom(buf: []u8) void {
-    if (@isWindows()) {
-        var prov: u32 = 0;
-        if (CryptAcquireContextA(@ptrCast(*void, &prov), nullCstr(), nullCstr(), PROV_RSA_FULL, CRYPT_VERIFYCONTEXT) != 0) {
-            const ok = CryptGenRandom(prov, @intCast(u32, buf.len), buf.ptr) != 0;
-            _ = CryptReleaseContext(prov, 0);
-            if (ok) return;
-        }
-    }
-    xorshiftFill(buf);
-}
-
-fn makeToken(e: *Clip) void {
-    var raw: [16]u8 = undefined;
-    fillRandom(raw[0..]);
-    e.token_len = b64url16(raw[0..], e.token[0..]);
-    if (e.token_len != TOKEN_LEN) e.token_len = TOKEN_LEN;
-}
 
 // --- config -----------------------------------------------------------------
 
@@ -458,34 +333,7 @@ pub fn tokenSlice(e: *const Clip) []const u8 {
     return e.token[0..e.token_len];
 }
 
-pub fn tokenEqual(expected: []const u8, got: []const u8) bool {
-    var diff: u32 = 0;
-    if (expected.len != got.len) diff = 1;
-    var i: usize = 0;
-    while (i < expected.len) : (i += 1) {
-        var g: u8 = 0;
-        if (i < got.len) g = got[i];
-        diff |= @intCast(u32, expected[i] ^ g);
-    }
-    return diff == 0;
-}
 
-// --- query helpers ----------------------------------------------------------
-
-fn queryToken(query: []const u8) []const u8 {
-    var pos: usize = 0;
-    while (pos <= query.len) {
-        var end = pos;
-        while (end < query.len and query[end] != '&') : (end += 1) {}
-        const pair = query[pos..end];
-        if (pair.len >= 2 and pair[0] == 't' and pair[1] == '=') {
-            return pair[2..];
-        }
-        if (end == query.len) break;
-        pos = end + 1;
-    }
-    return query[0..0];
-}
 
 // --- connection lifecycle ---------------------------------------------------
 
@@ -777,8 +625,7 @@ fn startBody(e: *Clip, c: *Conn) void {
 
 fn handleHeaders(e: *Clip, c: *Conn, used: usize) void {
     const head = eq(c.req.method, "HEAD");
-    const got = queryToken(c.req.query);
-    if (!tokenEqual(e.token[0..e.token_len], got)) {
+    if (!lan_http.authorize(c.req.query, e.token[0..e.token_len])) {
         sendError(c, 403, "Forbidden", head);
         return;
     }
@@ -837,25 +684,6 @@ fn handleHeaders(e: *Clip, c: *Conn, used: usize) void {
     sendError(c, 405, "Method Not Allowed", false);
 }
 
-fn statusForHttpError(err: http1.HttpError) u16 {
-    if (err == error.HeaderTooLarge) return 431;
-    if (err == error.UnsupportedMethod) return 405;
-    if (err == error.UnsupportedVersion) return 505;
-    if (err == error.LengthRequired) return 411;
-    if (err == error.UnsupportedTransferEncoding) return 501;
-    if (err == error.ExpectationFailed) return 417;
-    return 400;
-}
-
-fn reasonForStatus(code: u16) []const u8 {
-    if (code == 431) return "Request Header Fields Too Large";
-    if (code == 405) return "Method Not Allowed";
-    if (code == 505) return "HTTP Version Not Supported";
-    if (code == 411) return "Length Required";
-    if (code == 501) return "Not Implemented";
-    if (code == 417) return "Expectation Failed";
-    return "Bad Request";
-}
 
 fn readAvailable(e: *Clip, c: *Conn) void {
     while (c.active) {
@@ -877,8 +705,8 @@ fn readAvailable(e: *Clip, c: *Conn) void {
             c.last_ms = time.ticksMs();
             c.header_len += r;
             const parsed = http1.parseRequest(c.header_buf[0..c.header_len], &c.req) catch |err| {
-                const code = statusForHttpError(err);
-                sendError(c, code, reasonForStatus(code), false);
+                const code = lan_http.statusForHttpError(err);
+                sendError(c, code, lan_http.reasonForStatus(code), false);
                 return;
             };
             if (parsed) |used| {
@@ -920,7 +748,8 @@ pub fn start(e: *Clip, base: []const u8, hwnd: *void) ClipError!void {
     const log_path = joinPath(base, LOG_NAME, lp[0..]) orelse return error.PathFailed;
     e.log_len = copyTo(e.log_path[0..], log_path);
 
-    makeToken(e);
+    lan_http.makeToken(&e.token);
+    e.token_len = lan_http.TOKEN_LEN;
     if (!writeState(e)) return error.StateFailed;
 
     var i: usize = 0;
