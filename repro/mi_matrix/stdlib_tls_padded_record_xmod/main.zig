@@ -28,6 +28,7 @@ var g_payload: [17000]u8 = undefined;
 var g_framed: [17000]u8 = undefined;
 var g_pt: [17000]u8 = undefined;
 var g_app: [17000]u8 = undefined;
+var g_over: [16623]u8 = undefined;
 
 fn ck(cond: bool, what: []const u8) void {
     if (!cond) {
@@ -221,6 +222,32 @@ fn checkDirectPadded() void {
     const rn = tls.tlsRead(&g_session, g_app[0..]) catch @panic("tlsRead padded");
     ck(rn == content.len, "handleRecord padded read length");
     ck(eqBytes(g_app[0..rn], content[0..]), "handleRecord padded bytes");
+
+    // Authenticated TLS 1.3 records whose post-strip inner plaintext exceeds
+    // 16384 content + 1 inner type byte must be rejected even though the wire
+    // length is within the 16640 cap.
+    i = 0;
+    while (i < g_over.len) : (i += 1) g_over[i] = @intCast(u8, (i * 11 + 7) & 0xFF);
+    var over_seq = g_session.read_seq;
+    const over1 = buildRecord(g_over[0..16385], 0, tls.content_application_data, over_seq);
+    var over_rejected = false;
+    _ = tls.unprotectRecord13(g_session.suite, g_session.server_key[0..klen],
+        g_session.server_iv[0..12], over_seq, over1[5..], g_pt[0..]) catch |e| {
+        ck(e == error.RecordTooLarge, "overlong inner rejected");
+        over_rejected = true;
+    };
+    ck(over_rejected, "16385 content bytes + type rejected");
+
+    over_seq += 1;
+    const over2 = buildRecord(g_over[0..16623], 0, tls.content_application_data, over_seq);
+    ck(over2.len == 5 + 16640, "max wire overlong inner length");
+    over_rejected = false;
+    _ = tls.unprotectRecord13(g_session.suite, g_session.server_key[0..klen],
+        g_session.server_iv[0..12], over_seq, over2[5..], g_pt[0..]) catch |e| {
+        ck(e == error.RecordTooLarge, "max wire overlong inner rejected");
+        over_rejected = true;
+    };
+    ck(over_rejected, "16623 content bytes + type rejected");
 
     // All-zero inner plaintext has no content type and must be Corrupt.
     var zero_content: [8]u8 = undefined;

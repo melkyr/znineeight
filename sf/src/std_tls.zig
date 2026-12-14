@@ -462,6 +462,7 @@ pub fn unprotectRecord13(suite: CipherSuite, key: []const u8, fixed_iv: []const 
     var end = pt_len;
     while (end > 0 and out[end - 1] == 0) end -= 1;
     if (end == 0) return error.Corrupt;
+    if (end > TLS_MAX_PLAINTEXT_RECORD + 1) return error.RecordTooLarge;
     return end;
 }
 
