@@ -55,9 +55,11 @@ fn mockWrite(state: *void, data: []const u8) !usize {
     return data.len;
 }
 
-fn mockClose(state: *void) void {
+fn mockClose(state: *void, force: bool) http.CloseStatus {
+    _ = force;
     var m: *Mock = @ptrCast(*Mock, state);
     m.closes += 1;
+    return http.CloseStatus.closed;
 }
 
 fn eqBytes(a: []const u8, b: []const u8) bool {

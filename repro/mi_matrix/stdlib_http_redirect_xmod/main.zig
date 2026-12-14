@@ -108,9 +108,11 @@ fn hopWrite(state: *void, data: []const u8) !usize {
     return data.len;
 }
 
-fn hopClose(state: *void) void {
+fn hopClose(state: *void, force: bool) http.CloseStatus {
+    _ = force;
     var h: *Hop = @ptrCast(*Hop, state);
     h.closes += 1;
+    return http.CloseStatus.closed;
 }
 
 fn hopOpen(state: *void, url: []const u8) http.HttpError!http.HttpTransport {

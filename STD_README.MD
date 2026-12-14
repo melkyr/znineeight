@@ -126,9 +126,12 @@ The historical v174 Win9x companion zip md5 was
 **Phase 3.3 HTTP/2 surface.** `std_tls` gains ALPN (`alpn_h2`,
 `tlsAlpnSelected`) and the opt-in `prefer_chacha20` suite/group ordering;
 `std_tls_io` adds the nonblocking `TlsIo` socket driver over `std_net`;
-`std_hpack` provides full HPACK decode with a literal-only encoder; and
-`std_http2` provides a coroutine-driven HTTP/2 client over TLS+ALPN `h2` and
-cleartext h2c prior knowledge (no Upgrade). The caller drives a non-suspending
+`std_hpack` provides full HPACK decode with a literal-only encoder;
+`std_http2` provides a transport-agnostic coroutine-driven HTTP/2 client
+(frames, streams, flow control, and body API; no Upgrade) and uses the shared
+`std_http` `CloseStatus`/transport close seam; and `std_http2_io` provides the
+TLS+ALPN `h2` and h2c prior-knowledge transport adapters
+(`http2OpenTls`/`http2OpenTcp`/`http2MapTlsError`/`http2TlsClose`). The caller drives a non-suspending
 `http2Pump` from an event loop that selects **read and write** readiness with a
 bounded timeout and a stall watchdog; request coroutines suspend in
 `http2Wait`. Streams are leased until `http2Release`; buffered bodies are
@@ -166,7 +169,7 @@ strict: lower layers only, never siblings, never higher (R3).
 | **L2** | Data layer built on L0 — string slices and growable buffers | `std.str`, `std.buf` |
 | **L3** | Resources — owned-handle files, stdin, and sockets | `std_file`, `std_stdin`, `std.net` |
 | **L4** | Collections and byte codecs — concrete maps, sort/search, a stable min-heap, RLE, LZ4 block decode, zstd frame/dictionary decode, and raw DEFLATE/zlib inflate | `std_map`, `std_sort`, `std_heap`, `std_rle`, `std_lz4`, `std_zstd`, `std_deflate` |
-| **L5** | Codecs, cryptography, numerics, and search — base64/hex, UTF-8, streaming hashes/PRFs/HKDF/BLAKE2s, RSA verify, symmetric ciphers, elliptic curves, DER/X.509 parsing and chain verification, TLS 1.2/1.3 client + ALPN/nonblocking driver, HPACK, HTTP/2 client, WireGuard initiator protocol, userspace IPv4/TCP/UDP/DNS/ICMP stack, number parse/format, explicit adaptive ODE integration, grid pathfinding, hierarchical HPA\* pathfinding, position-based physics | `std_base64`, `std_hex`, `std_utf8`, `std_crypto`, `std_cipher`, `std_ecc`, `std_asn1`, `std_x509`, `std_tls`, `std_tls_io`, `std_hpack`, `std_http2`, `std_wireguard`, `std_tcpip`, `std_parse`, `std_num`, `std_pathfind`, `std_hpa`, `std_physics` |
+| **L5** | Codecs, cryptography, numerics, and search — base64/hex, UTF-8, streaming hashes/PRFs/HKDF/BLAKE2s, RSA verify, symmetric ciphers, elliptic curves, DER/X.509 parsing and chain verification, TLS 1.2/1.3 client + ALPN/nonblocking driver, HPACK, HTTP/2 client and transport adapters, WireGuard initiator protocol, userspace IPv4/TCP/UDP/DNS/ICMP stack, number parse/format, explicit adaptive ODE integration, grid pathfinding, hierarchical HPA\* pathfinding, position-based physics | `std_base64`, `std_hex`, `std_utf8`, `std_crypto`, `std_cipher`, `std_ecc`, `std_asn1`, `std_x509`, `std_tls`, `std_tls_io`, `std_hpack`, `std_http2`, `std_http2_io`, `std_wireguard`, `std_tcpip`, `std_parse`, `std_num`, `std_pathfind`, `std_hpa`, `std_physics` |
 | **L6** | Composition — coroutine-aware line and frame readers | `std_stream` |
 | async runtime | Outside L0–L6 — the cooperative scheduler and child-frame pool | `std.async` |
 | **GUI** | Windowed cell-grid drawing, input events, and clipboard; app-facing contract over a per-OS backend | `std_gfx`, `std_gfx_pal` |
@@ -277,7 +280,7 @@ clients.
 | TGA decode (RLE, origins) | `std_tga` | [codecs.md](sf/docs/std_lib/codecs.md) |
 | PNM decode (P5/P6, comments, maxval) | `std_pnm` | [codecs.md](sf/docs/std_lib/codecs.md) |
 | HTTP/1.1 GET/POST over a caller transport; streaming response sink | `std_http` | [http.md](sf/docs/std_lib/http.md) |
-| HTTP/2 client over TLS+ALPN `h2` or h2c prior knowledge; multiplexed streams | `std_http2` | [QUICK_REF](docs/sf/QUICK_REF.md) |
+| HTTP/2 client over TLS+ALPN `h2` or h2c prior knowledge; multiplexed streams | `std_http2`, `std_http2_io` | [QUICK_REF](docs/sf/QUICK_REF.md) |
 | HPACK decode (Huffman + dynamic table); literal-only encode | `std_hpack` | [QUICK_REF](docs/sf/QUICK_REF.md) |
 | Nonblocking TLS socket driver (handshake/read/write pumps) | `std_tls_io` | [tls.md](sf/docs/std_lib/tls.md) |
 | Adaptive ODE integration (explicit Dormand–Prince RK45) | `std_num` | [num.md](sf/docs/std_lib/num.md) |
@@ -450,10 +453,11 @@ entry for each public function. Read the one for the job at hand:
   consumed-input `used` out-param and no heap.
 - [http.md](sf/docs/std_lib/http.md) — `std_http`: HTTP/1.1 GET and POST over
   a caller-supplied transport, plus a streaming response sink for large bodies.
-- [QUICK_REF](docs/sf/QUICK_REF.md) — `std_tls_io`, `std_hpack`, `std_http2`:
-  Phase 3.3 HTTP/2 surface notes (there is no dedicated domain doc yet; the API
-  source of truth is `sf/src/std_tls_io.zig`, `sf/src/std_hpack.zig`, and
-  `sf/src/std_http2.zig`).
+- [QUICK_REF](docs/sf/QUICK_REF.md) — `std_tls_io`, `std_hpack`, `std_http2`,
+  `std_http2_io`: Phase 3.3 HTTP/2 surface notes (there is no dedicated domain
+  doc yet; the API source of truth is `sf/src/std_tls_io.zig`,
+  `sf/src/std_hpack.zig`, `sf/src/std_http2.zig`, and
+  `sf/src/std_http2_io.zig`).
 - [num.md](sf/docs/std_lib/num.md) — `std_num`: explicit adaptive
   Dormand–Prince RK45 with a caller-supplied state vector and derivative
   callback.

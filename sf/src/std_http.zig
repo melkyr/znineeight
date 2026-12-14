@@ -317,11 +317,13 @@ pub fn parseResponse(arena: *std.arena.Arena, raw: []const u8) HttpError!Respons
 
 // --- transport vtable + httpGetOver -----------------------------------------
 
+pub const CloseStatus = enum(u8) { closed, pending };
+
 pub const HttpTransport = struct {
     state: *void,
     read_fn: fn (*void, []u8) !usize,
     write_fn: fn (*void, []const u8) !usize,
-    close_fn: fn (*void) void,
+    close_fn: fn (*void, bool) CloseStatus,
 };
 
 // Opt-in readiness seam for `httpRequestBodyContinueOver`. The module calls
@@ -760,7 +762,7 @@ fn readCloseDelimitedStream(c: *Conn, s: *StreamBuf) HttpError!void {
 // parsing, `Connection: close`, identity + chunked response bodies, and the
 // 1 MiB whole-body cap. Empty content_type/accept omit those headers.
 pub fn httpPostOver(arena: *std.arena.Arena, t: *HttpTransport, url: []const u8, body: []const u8, content_type: []const u8, accept: []const u8, out: *Response) !void {
-    defer t.close_fn(t.state);
+    defer _ = t.close_fn(t.state, false);
     try validatePostHeaders(content_type, accept);
     const req = try buildPostHead(arena, url, body.len, content_type, accept);
     try transportWriteAll(t, std.buf.slice(&req));
@@ -799,7 +801,7 @@ pub fn httpPostOver(arena: *std.arena.Arena, t: *HttpTransport, url: []const u8,
 // an empty body; de-chunked body bytes flow to `sink` through a fixed ~1 MiB
 // arena buffer. The body length is unbounded (hardware-capped).
 pub fn httpPostStreamOver(arena: *std.arena.Arena, t: *HttpTransport, url: []const u8, body: []const u8, content_type: []const u8, accept: []const u8, sink: *ResponseSink, out_head: *Response) !void {
-    defer t.close_fn(t.state);
+    defer _ = t.close_fn(t.state, false);
     try validatePostHeaders(content_type, accept);
     const req = try buildPostHead(arena, url, body.len, content_type, accept);
     try transportWriteAll(t, std.buf.slice(&req));
@@ -832,7 +834,7 @@ pub fn httpGetOver(arena: *std.arena.Arena, t: *HttpTransport, url: []const u8, 
     const scheme_sep = findFrom(url, "://", 0);
     var default_port: u16 = DEFAULT_PORT;
     if (scheme_sep < url.len and eqBytes(url[0..scheme_sep], "https")) default_port = 443;
-    defer t.close_fn(t.state);
+    defer _ = t.close_fn(t.state, false);
 
     var req = std.buf.init(arena);
     try std.buf.append(&req, "GET ");
@@ -967,7 +969,7 @@ fn streamResponseBody(arena: *std.arena.Arena, c: *Conn, ph: RespHead, sink: *Re
 // Buffered GET with caller-supplied headers (for a dumb/static server this is
 // where `Range: bytes=...` goes). The 1 MiB whole-body cap is unchanged.
 pub fn httpGetHeadersOver(arena: *std.arena.Arena, t: *HttpTransport, url: []const u8, extra_headers: []const Header, out: *Response) !void {
-    defer t.close_fn(t.state);
+    defer _ = t.close_fn(t.state, false);
     try validateHeaderList(extra_headers);
     const req = try buildGetHead(arena, url, extra_headers);
     try transportWriteAll(t, std.buf.slice(&req));
@@ -981,7 +983,7 @@ pub fn httpGetHeadersOver(arena: *std.arena.Arena, t: *HttpTransport, url: []con
 // `sink` in bounded ~1 MiB slices; headers/status land in `out_head` with an
 // empty body. The body length is unbounded (hardware-capped).
 pub fn httpGetStreamOver(arena: *std.arena.Arena, t: *HttpTransport, url: []const u8, extra_headers: []const Header, sink: *ResponseSink, out_head: *Response) !void {
-    defer t.close_fn(t.state);
+    defer _ = t.close_fn(t.state, false);
     try validateHeaderList(extra_headers);
     const req = try buildGetHead(arena, url, extra_headers);
     try transportWriteAll(t, std.buf.slice(&req));
@@ -995,7 +997,7 @@ pub fn httpGetStreamOver(arena: *std.arena.Arena, t: *HttpTransport, url: []cons
 // declares `body_len` and fills it from `body` in bounded chunks; the response
 // path is identical to httpPostStreamOver.
 pub fn httpPostStreamBodyOver(arena: *std.arena.Arena, t: *HttpTransport, url: []const u8, body_len: usize, content_type: []const u8, accept: []const u8, body: *RequestSource, sink: *ResponseSink, out_head: *Response) !void {
-    defer t.close_fn(t.state);
+    defer _ = t.close_fn(t.state, false);
     try validatePostHeaders(content_type, accept);
     const req = try buildPostHead(arena, url, body_len, content_type, accept);
     try transportWriteAll(t, std.buf.slice(&req));
@@ -1104,7 +1106,7 @@ fn streamRequestBody(t: *HttpTransport, body: *RequestSource, body_len: usize) !
 // response/chunked handling matches the streaming POST path. Redirects are not
 // followed; a `308 Resume Incomplete` is returned as-is.
 pub fn httpRequestBodyOver(arena: *std.arena.Arena, t: *HttpTransport, method: []const u8, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8, body: *RequestSource, sink: *ResponseSink, out_head: *Response) !void {
-    defer t.close_fn(t.state);
+    defer _ = t.close_fn(t.state, false);
     try validateMethod(method);
     try validateHeaderList(headers);
     try validatePostHeaders(content_type, accept);
@@ -1130,7 +1132,7 @@ pub fn httpPutStreamBodyOver(arena: *std.arena.Arena, t: *HttpTransport, url: []
 // body; a false wait or an expired deadline fails closed with `error.Timeout`.
 // Existing `httpRequestBodyOver` keeps its immediate-body behavior.
 pub fn httpRequestBodyContinueOver(arena: *std.arena.Arena, t: *HttpTransport, method: []const u8, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8, timeout_ms: u32, wait: *const ContinueWait, body: *RequestSource, sink: *ResponseSink, out_head: *Response) !void {
-    defer t.close_fn(t.state);
+    defer _ = t.close_fn(t.state, false);
     try validateMethod(method);
     try validateHeaderList(headers);
     try validatePostHeaders(content_type, accept);
@@ -1435,9 +1437,9 @@ fn bodyRedirectAttempt(arena: *std.arena.Arena, t: *HttpTransport, method: []con
 
 fn bodyRedirectHop(arena: *std.arena.Arena, factory: *TransportFactory, method: []const u8, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8, body: *ReplaySource, sink: *ResponseSink, out_head: *Response) !BodyAttempt {
     var t = try factory.open_fn(factory.state, url);
-    errdefer t.close_fn(t.state);
+    errdefer _ = t.close_fn(t.state, false);
     const attempt = try bodyRedirectAttempt(arena, &t, method, url, headers, body_len, content_type, accept, body, sink, out_head);
-    t.close_fn(t.state);
+    _ = t.close_fn(t.state, false);
     return attempt;
 }
 
@@ -1548,12 +1550,14 @@ fn plainWrite(state: *void, data: []const u8) !usize {
     return @intCast(usize, n);
 }
 
-fn plainClose(state: *void) void {
+fn plainClose(state: *void, force: bool) CloseStatus {
+    _ = force;
     const c: *PlainConn = @ptrCast(*PlainConn, state);
-    if (!c.in_use) return;
+    if (!c.in_use) return CloseStatus.closed;
     if (c.fd >= 0) std.net.close(c.fd);
     c.fd = -1;
     c.in_use = false;
+    return CloseStatus.closed;
 }
 
 fn plainOpen(state: *void, url: []const u8) HttpError!HttpTransport {
@@ -1640,7 +1644,7 @@ const FollowAttempt = struct {
 
 fn followAttempt(arena: *std.arena.Arena, factory: *const TransportFactory, method: []const u8, url: []const u8, headers: []const Header, body: []const u8, out: *Response) HttpError!FollowAttempt {
     var t = try factory.open_fn(factory.state, url);
-    errdefer t.close_fn(t.state);
+    errdefer _ = t.close_fn(t.state, false);
 
     if (eqBytes(method, "GET")) {
         const req = try buildGetHead(arena, url, headers);
@@ -1655,11 +1659,11 @@ fn followAttempt(arena: *std.arena.Arena, factory: *const TransportFactory, meth
     const ph = try readResponseHeadOver(arena, &c, false);
     const loc = headerValueIn(ph.headers, "location");
     if (isRedirectStatus(ph.status)) {
-        t.close_fn(t.state);
+        _ = t.close_fn(t.state, false);
         return FollowAttempt{ .redirect = true, .status = ph.status, .location = loc };
     }
     out.* = try readResponseBodyBuffered(arena, &c, ph);
-    t.close_fn(t.state);
+    _ = t.close_fn(t.state, false);
     return FollowAttempt{ .redirect = false, .status = ph.status, .location = loc };
 }
 

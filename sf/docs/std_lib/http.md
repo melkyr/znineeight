@@ -215,13 +215,16 @@ only this pure parser rejects them.
 **Purpose** — the caller-supplied byte transport used by the `*Over` entry
 points.
 
-**Signature** — `pub const HttpTransport = struct { state: *void, read_fn: fn (*void, []u8) !usize, write_fn: fn (*void, []const u8) !usize, close_fn: fn (*void) void };`
+**Signature** — `pub const CloseStatus = enum(u8) { closed, pending };` and `pub const HttpTransport = struct { state: *void, read_fn: fn (*void, []u8) !usize, write_fn: fn (*void, []const u8) !usize, close_fn: fn (*void, bool) CloseStatus };`
 
 **Parameters** (fields)
 - `state` — opaque pointer handed back to every callback.
 - `read_fn` — reads up to the slice length; returns `0` at EOF.
 - `write_fn` — writes the slice; returns the bytes written (0 is an error).
-- `close_fn` — releases the connection; the module calls it exactly once.
+- `close_fn` — releases the connection; `bool` is `force`. The module calls it
+  exactly once with `force=false` and ignores the returned status; `.closed`
+  means released, `.pending` means the transport deferred the close. The
+  two-field `TransportFactory` shape `{ state, open_fn }` is unchanged.
 
 **Returns** — a plain value.
 

@@ -345,12 +345,14 @@ fn stRead(ctx: *void, dst: []u8) !usize {
     return s.current.read_fn(s.current.state, dst);
 }
 
-fn stClose(ctx: *void) void {
+fn stClose(ctx: *void, force: bool) http.CloseStatus {
     const s: *SessionTransport = @ptrCast(*SessionTransport, ctx);
     if (s.have_current) {
-        s.current.close_fn(s.current.state);
-        s.have_current = false;
+        const st = s.current.close_fn(s.current.state, force);
+        if (st == http.CloseStatus.closed or force) s.have_current = false;
+        return st;
     }
+    return http.CloseStatus.closed;
 }
 
 pub fn initSessionTransport(st: *SessionTransport, factory: *http.TransportFactory,

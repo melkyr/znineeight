@@ -77,9 +77,11 @@ fn writeFn(state: *void, data: []const u8) !usize {
     return data.len;
 }
 
-fn closeFn(state: *void) void {
+fn closeFn(state: *void, force: bool) http.CloseStatus {
+    _ = force;
     const c: *Conn = @ptrCast(*Conn, state);
     c.closed = true;
+    return http.CloseStatus.closed;
 }
 
 pub fn open(m: *MockHttp, url: []const u8) OpenError!http.HttpTransport {

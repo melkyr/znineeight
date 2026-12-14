@@ -881,13 +881,13 @@ To build a Z98 program on a target machine you need:
   README, kept byte-verbatim.
 
 ## Standard Library  [updated: 2026-12-12 — v177]
-The Z98 standard library lives in `sf/src/`. The shipped seed payload is **112**
-files: `std.zig` plus **111** `std_*.zig`. `std.zig` re-exports **17** modules
+The Z98 standard library lives in `sf/src/`. The `sf/src` std set is **113**
+files: `std.zig` plus **112** `std_*.zig`. `std.zig` re-exports **17** modules
 (`io`, `fmt`, `arena`, `str`, `mem`, `math`, `debug`, `net`, `async`, `bits`,
-`os`, `time`, `page`, `gpa`, `pool`, `buf`, `fold`); the remaining **94**
-`std_*.zig` files are imported by path — **82** public/core modules (`std_asn1`, `std_audio`, `std_audio_core`, `std_base64`,
+`os`, `time`, `page`, `gpa`, `pool`, `buf`, `fold`); the remaining **95**
+`std_*.zig` files are imported by path — **83** public/core modules (`std_asn1`, `std_audio`, `std_audio_core`, `std_base64`,
 `std_bencode`, `std_bmp`, `std_cipher`, `std_crypto`, `std_ddraw`, `std_deflate`, `std_dinput`, `std_dsound`, `std_ecc`, `std_file`, `std_fft`, `std_gdi_capture`, `std_gfx`, `std_gfx_px`, `std_gfx_px_core`,
-`std_heap`, `std_hex`, `std_hpa`, `std_hpack`, `std_http`, `std_http1`, `std_http2`, `std_lz4`, `std_map`, `std_multipart`, `std_noise`,
+`std_heap`, `std_hex`, `std_hpa`, `std_hpack`, `std_http`, `std_http1`, `std_http2`, `std_http2_io`, `std_lz4`, `std_map`, `std_multipart`, `std_noise`,
 `std_num`, `std_parse`, `std_path83`, `std_pathfind`, `std_physics`, `std_qr`, `std_rand`, `std_resident`, `std_rle`, `std_rootca`,
 `std_shell`, `std_sntp`, `std_sort`, `std_state`, `std_stdin`, `std_stream`, `std_tcpip`, `std_time_sync`, `std_tls`, `std_tls_io`, `std_utf8`,
 `std_win32_base`, `std_win32_gdi`, `std_win32_shell`, `std_wireguard`, `std_wsa_async`, `std_x509`, `std_zstd`, `std_json`, `std_image`, `std_zip`, `std_png`, `std_pngenc`, `std_jpeg`, `std_gif`, `std_tga`, `std_pnm`, `std_mldsa`, `std_mlkem`, `std_pq_hybrid`, `std_pq_test`, `std_shake`, `std_slhdsa`, `std_jsonw`, `std_upload`, `std_shell_clip`, `std_ui`, `std_gemini`, `std_irc`, `std_ipp`, `std_ps`, `std_pwg`) plus **11** platform companions
@@ -903,7 +903,7 @@ moves to `0e78817e…` via universal emitted-C89 literal chunking (Tasks 2F/2BF)
 every hand `Shell_NotifyIconA` declaration (Task 1F), and the shared UI
 substrate lands (Tasks 5-9). The D38 unique top-level prefixes `UI_MAX_CELLS`,
 `GFX_MAX_CELLS`, and `QR_MAX_CELLS` are retained.
-The std set is 112 files / 111 `std_*.zig` / 17 re-exports / by-path 94 = 82
+The std set is 113 files / 112 `std_*.zig` / 17 re-exports / by-path 95 = 83
 public/core + 11 PAL + 1 data; the fixture pin is 446 dirs, the gate is
 446 dirs / 0 failures, crosscheck 10/10, emit 9/9. Hardware/Win98/OWC/MSVC/live
 services remain operator-only PENDING. v174 (now superseded) was the P5-M4C Task 15 regression-edge
@@ -960,9 +960,10 @@ negotiation (`alpn_h2`, `tlsAlpnSelected`), and the opt-in `prefer_chacha20` sui
 ordering; `std_tls_io` provides the nonblocking `TlsIo` socket driver over `std_net`
 (handshake/read/write pumps returning `WouldBlock`); `std_hpack` provides full HPACK
 decode with a literal-only encoder; `std_http2` provides the coroutine-driven HTTP/2
-client (frames, connection reuse, multiplexing, flow control, TLS+ALPN and h2c prior
-knowledge; a non-suspending `http2Pump`, suspending `http2Wait`, leased streams released
-with `http2Release`, and caller-owned `out.body` capacity capped at 1 MiB);
+client (frames, connection reuse, multiplexing, flow control, transport close seam;
+a non-suspending `http2Pump`, suspending `http2Wait`, leased streams released
+with `http2Release`, and caller-owned `out.body` capacity capped at 1 MiB), and
+`std_http2_io` provides the TLS+ALPN and h2c prior-knowledge transport adapters;
 `std_wireguard` provides the sans-I/O WireGuard initiator (NoiseIK handshake, transport
 data path, timers, replay window, and cookie consumption); and `std_tcpip` provides the
 client-only userspace IPv4/TCP/UDP/DNS/ICMP stack driven by a sans-I/O poll pump. See the

@@ -23,6 +23,7 @@
 // GREEN (contract): deterministic stdout for each mode, exit 0.
 const std = @import("std");
 const h2 = @import("std_http2.zig");
+const h2io = @import("std_http2_io.zig");
 const http = @import("std_http.zig");
 const net = @import("std_net.zig");
 const os = @import("std_os.zig");
@@ -470,7 +471,7 @@ pub fn main(argc: i32, argv: [*]*const u8) void {
 
     var ar = std.arena.init(g_h2_arena_buf[0..]);
     var cfg = h2.http2DefaultConfig();
-    g_conn = h2.http2OpenTcp(&ar, g_sock, cfg) catch {
+    g_conn = h2io.http2OpenTcp(&ar, g_sock, cfg) catch {
         failExit("open=failed");
         return;
     };

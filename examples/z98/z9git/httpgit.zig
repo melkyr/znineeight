@@ -303,12 +303,14 @@ fn tcpWrite(state: *void, data: []const u8) !usize {
     return data.len;
 }
 
-fn tcpClose(state: *void) void {
+fn tcpClose(state: *void, force: bool) http.CloseStatus {
+    _ = force;
     var c: *TcpConn = @ptrCast(*TcpConn, state);
     if (!c.closed) {
         net.close(c.fd);
         c.closed = true;
     }
+    return http.CloseStatus.closed;
 }
 
 fn tlsHandshake(c: *TlsConn) OpenError!void {
@@ -397,12 +399,14 @@ fn tlsWrite(state: *void, data: []const u8) !usize {
     return data.len;
 }
 
-fn tlsClose(state: *void) void {
+fn tlsClose(state: *void, force: bool) http.CloseStatus {
+    _ = force;
     var c: *TlsConn = @ptrCast(*TlsConn, state);
     if (!c.closed) {
         net.close(c.fd);
         c.closed = true;
     }
+    return http.CloseStatus.closed;
 }
 
 fn dirname(path: []const u8) []const u8 {

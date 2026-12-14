@@ -15,9 +15,6 @@ const arena_mod = @import("std_arena.zig");
 const buf_mod = @import("std_buf.zig");
 const hpack_mod = @import("std_hpack.zig");
 const http = @import("std_http.zig");
-const tls_mod = @import("std_tls.zig");
-const tls_io = @import("std_tls_io.zig");
-const net = @import("std_net.zig");
 
 pub const FrameType = enum(u8) {
     data = 0,
@@ -458,7 +455,7 @@ pub const Transport = struct {
     state: *void,
     read_fn: fn (*void, []u8) TransportError!usize,
     write_fn: fn (*void, []const u8) TransportError!usize,
-    close_fn: fn (*void) void,
+    close_fn: fn (*void, bool) http.CloseStatus,
 };
 
 pub const Http2Config = struct {
@@ -471,7 +468,7 @@ pub const Http2Config = struct {
 
 pub const PumpStatus = enum(u8) { progress = 0, would_block = 1, closed = 2 };
 
-pub const CloseStatus = enum(u8) { closed = 0, pending = 1 };
+pub const CloseStatus = http.CloseStatus;
 
 pub const StreamState = enum(u8) {
     idle = 0,
@@ -578,10 +575,6 @@ pub const Http2Conn = struct {
     close_called: bool,
     close_pending: bool,
     peer_closed: bool,
-    fd: net.Socket,
-    // Set only by http2OpenTls. The TLS adapter's close-pending state is
-    // tracked here, not in the public four-field Transport.
-    tls_io: ?*tls_io.TlsIo,
     settings_ack_count: u32,
     ping_ack_count: u32,
     goaway_count: u32,
@@ -737,8 +730,6 @@ pub fn http2OpenTransport(arena: *arena_mod.Arena, t: *const Transport, cfg: Htt
     c.close_called = false;
     c.close_pending = false;
     c.peer_closed = false;
-    c.fd = INVALID_FD;
-    c.tls_io = null;
     c.settings_ack_count = 0;
     c.ping_ack_count = 0;
     c.goaway_count = 0;
@@ -1722,40 +1713,21 @@ fn reclaimStreams(c: *Http2Conn) void {
     }
 }
 
-// Graceful, retryable close: flush HTTP output and honor the internal TLS
-// close-pending state. If either is pending, leave the connection open
-// (close_called false), set close_pending, and return `.pending`; the caller
-// retries on writability. This prevents a half-closed connection from being
-// marked finalized or leaking its socket through a WouldBlock close flush.
+// Graceful, retryable close: flush HTTP output, then invoke the transport
+// close seam. If HTTP output or the transport close is pending, leave the
+// connection open (close_called false), set close_pending, and return
+// `.pending`; the caller retries on writability.
 pub fn http2Close(c: *Http2Conn) CloseStatus {
     if (c.close_called) return CloseStatus.closed;
-    var blocked: bool = false;
     const flush_blocked: bool = flushOutput(c) catch false;
-    if (flush_blocked) blocked = true;
-    if (c.tls_io) |io| {
-        // A write pump can return success with ciphertext still queued
-        // (out_off < out_len) while close_pending is false. Make one
-        // nonblocking flush attempt per http2Close call (empty slice) so a
-        // writable socket completes the graceful close without caller help.
-        if (tls_io.tlsIoPending(io) or tls_io.tlsIoClosePending(io)) {
-            _ = tls_io.tlsIoWritePump(io, c.empty_bytes[0..0]) catch false;
-        }
-        // A deferred close is retried by close_fn below only after the queued
-        // ciphertext has actually drained.
-        if (tls_io.tlsIoPending(io) or tls_io.tlsIoClosePending(io)) blocked = true;
-    }
-    if (blocked) {
+    if (flush_blocked) {
         c.close_pending = true;
         return CloseStatus.pending;
     }
-    c.transport.close_fn(c.transport.state);
-    // The transport close can still defer (tlsIoClose on a WouldBlock flush):
-    // only mark closed/close_called once the TLS driver has no pending bytes.
-    if (c.tls_io) |io| {
-        if (tls_io.tlsIoPending(io) or tls_io.tlsIoClosePending(io)) {
-            c.close_pending = true;
-            return CloseStatus.pending;
-        }
+    const st = c.transport.close_fn(c.transport.state, false);
+    if (st == CloseStatus.pending) {
+        c.close_pending = true;
+        return CloseStatus.pending;
     }
     reclaimStreams(c);
     c.closed = true;
@@ -1773,146 +1745,13 @@ pub fn http2CloseForce(c: *Http2Conn) void {
     c.closed = true;
     c.close_called = true;
     c.close_pending = false;
-    if (c.tls_io) |io| {
-        // Force the TLS driver to close its own fd even when ciphertext is
-        // still queued and the socket would block, so force close cannot leak.
-        tls_io.tlsIoCloseForce(io);
-    } else {
-        c.transport.close_fn(c.transport.state);
-    }
+    _ = c.transport.close_fn(c.transport.state, true);
 }
 
 pub fn http2ClosePending(c: *const Http2Conn) bool {
     return c.close_pending;
 }
 
-// ===== Transport adapters and body API (Task 7) =====
-
-const INVALID_FD: net.Socket = -1;
-
-pub fn http2Fd(c: *const Http2Conn) net.Socket {
-    return c.fd;
-}
-
-fn allocTransportPtr(a: *arena_mod.Arena, t: Transport) Http2Error!*Transport {
-    const raw = arena_mod.alloc(a, @sizeOf(Transport)) catch return error.OutOfMemory;
-    const p: *Transport = @ptrCast(*Transport, raw);
-    p.* = t;
-    return p;
-}
-
-// TlsIoError -> Http2Error, collapsing only at this boundary. Certificate
-// validation failures all name the same local condition; every other transport
-// failure either has a direct Http2Error spelling or is a generic Io.
-pub fn http2MapTlsError(e: tls_io.TlsIoError) Http2Error {
-    if (e == error.CertificateExpired) return error.BadCertificate;
-    if (e == error.CertificateNotYetValid) return error.BadCertificate;
-    if (e == error.UnknownIssuer) return error.BadCertificate;
-    if (e == error.HostnameMismatch) return error.BadCertificate;
-    if (e == error.BadSignature) return error.BadCertificate;
-    if (e == error.ChainTooLong) return error.BadCertificate;
-    if (e == error.UnsupportedAlgorithm) return error.BadCertificate;
-    if (e == error.WeakPublicKey) return error.BadCertificate;
-    if (e == error.AuthenticationFailed) return error.AuthenticationFailed;
-    if (e == error.HandshakeFailed) return error.AuthenticationFailed;
-    if (e == error.Closed) return error.Closed;
-    if (e == error.Corrupt) return error.Corrupt;
-    if (e == error.BadConfig) return error.BadConfig;
-    if (e == error.AppTooLarge) return error.TooLarge;
-    if (e == error.OutputTooSmall) return error.TooLarge;
-    if (e == error.RecordTooLarge) return error.TooLarge;
-    if (e == error.WouldBlock) return error.Busy;
-    return error.Io;
-}
-
-fn tlsErrorToTransport(e: tls_io.TlsIoError) TransportError {
-    const mapped = http2MapTlsError(e);
-    if (mapped == error.Busy) return error.WouldBlock;
-    if (mapped == error.Closed) return error.Closed;
-    return error.Io;
-}
-
-fn tlsTransportRead(state: *void, dst: []u8) TransportError!usize {
-    const io: *tls_io.TlsIo = @ptrCast(*tls_io.TlsIo, state);
-    const n = tls_io.tlsIoReadPump(io, dst) catch |e| {
-        return tlsErrorToTransport(e);
-    };
-    return n;
-}
-
-fn tlsTransportWrite(state: *void, data: []const u8) TransportError!usize {
-    const io: *tls_io.TlsIo = @ptrCast(*tls_io.TlsIo, state);
-    const n = tls_io.tlsIoWritePump(io, data) catch |e| {
-        return tlsErrorToTransport(e);
-    };
-    return n;
-}
-
-fn tlsTransportClose(state: *void) void {
-    const io: *tls_io.TlsIo = @ptrCast(*tls_io.TlsIo, state);
-    tls_io.tlsIoClose(io);
-}
-
-pub fn http2OpenTls(arena: *arena_mod.Arena, io: *tls_io.TlsIo, cfg: Http2Config) Http2Error!*Http2Conn {
-    if (tls_mod.tlsAlpnSelected(io.sess) != tls_mod.AlpnProtocol.h2) return error.NotHttp2;
-    const t = Transport{
-        .state = @ptrCast(*void, io),
-        .read_fn = tlsTransportRead,
-        .write_fn = tlsTransportWrite,
-        .close_fn = tlsTransportClose,
-    };
-    const tp = try allocTransportPtr(arena, t);
-    const c = try http2OpenTransport(arena, tp, cfg);
-    c.fd = io.sock;
-    c.tls_io = io;
-    return c;
-}
-
-const TcpState = struct {
-    sock: net.Socket,
-};
-
-fn netErrorToTransport(e: net.NetError) TransportError {
-    if (e == error.WouldBlock) return error.WouldBlock;
-    return error.Io;
-}
-
-fn tcpTransportRead(state: *void, dst: []u8) TransportError!usize {
-    const ts: *TcpState = @ptrCast(*TcpState, state);
-    const n = net.recvNonBlocking(&ts.sock, dst) catch |e| {
-        return netErrorToTransport(e);
-    };
-    return n;
-}
-
-fn tcpTransportWrite(state: *void, data: []const u8) TransportError!usize {
-    const ts: *TcpState = @ptrCast(*TcpState, state);
-    const n = net.sendNonBlocking(&ts.sock, data) catch |e| {
-        return netErrorToTransport(e);
-    };
-    return n;
-}
-
-fn tcpTransportClose(state: *void) void {
-    const ts: *TcpState = @ptrCast(*TcpState, state);
-    net.close(ts.sock);
-}
-
-pub fn http2OpenTcp(arena: *arena_mod.Arena, sock: net.Socket, cfg: Http2Config) Http2Error!*Http2Conn {
-    const raw = arena_mod.alloc(arena, @sizeOf(TcpState)) catch return error.OutOfMemory;
-    const ts: *TcpState = @ptrCast(*TcpState, raw);
-    ts.sock = sock;
-    const t = Transport{
-        .state = @ptrCast(*void, ts),
-        .read_fn = tcpTransportRead,
-        .write_fn = tcpTransportWrite,
-        .close_fn = tcpTransportClose,
-    };
-    const tp = try allocTransportPtr(arena, t);
-    const c = try http2OpenTransport(arena, tp, cfg);
-    c.fd = sock;
-    return c;
-}
 
 const UrlParts = struct {
     scheme: []const u8,

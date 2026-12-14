@@ -279,12 +279,14 @@ fn realWrite(state: *void, data: []const u8) !usize {
     return data.len;
 }
 
-fn realClose(state: *void) void {
+fn realClose(state: *void, force: bool) http.CloseStatus {
+    _ = force;
     const c: *Conn = @ptrCast(*Conn, state);
     if (!c.closed) {
         tls_io.tlsIoCloseForce(&c.io);
         c.closed = true;
     }
+    return http.CloseStatus.closed;
 }
 
 pub fn currentUnix() i64 {

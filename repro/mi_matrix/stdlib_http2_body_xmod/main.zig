@@ -240,9 +240,11 @@ fn scriptWrite(state: *void, data: []const u8) h2.TransportError!usize {
     return data.len;
 }
 
-fn scriptClose(state: *void) void {
+fn scriptClose(state: *void, force: bool) h2.CloseStatus {
+    _ = force;
     const s: *Script = @ptrCast(*Script, state);
     s.close_called = true;
+    return h2.CloseStatus.closed;
 }
 
 fn makeTransport(s: *Script) h2.Transport {

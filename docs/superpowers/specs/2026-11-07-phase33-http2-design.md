@@ -200,10 +200,13 @@ into `Http2Error` at the HTTP/2 boundary.
 
 - `sf/src/std_hpack.zig` — HPACK tables, HPACK Huffman, integer/string codec.
 - `sf/src/std_http2.zig` — frames, settings, connection, streams, flow control,
-  public API.
+  public API; no `std_tls`/`std_tls_io`/`std_net` imports and no fd/TLS state.
+- `sf/src/std_http2_io.zig` — TLS+ALPN and h2c prior-knowledge transport
+  adapters and close seam (`http2OpenTls`, `http2OpenTcp`,
+  `http2MapTlsError`, `http2TlsClose`).
 - `sf/src/std_tls_io.zig` — TLS socket driver.
-- `std_http2` reuses `http.Header`, `http.Response`, `http.ResponseSink`, and
-  `http.RequestSource`.
+- `std_http2` reuses `http.Header`, `http.Response`, `http.ResponseSink`,
+  `http.RequestSource`, and `http.CloseStatus`.
 
 **Concrete transport seam**
 
@@ -214,22 +217,26 @@ pub const Transport = struct {
     state: *void,
     read_fn: fn (*void, []u8) TransportError!usize,
     write_fn: fn (*void, []const u8) TransportError!usize,
-    close_fn: fn (*void) void,
+    close_fn: fn (*void, bool) http.CloseStatus,
 };
 pub const TransportError = error{ WouldBlock, Closed, Io };
+pub const CloseStatus = http.CloseStatus;
 ```
 
-The TLS adapter's close-pending state is tracked internally on `Http2Conn`
-(`tls_io`), not in the public `Transport` table, so external `Transport`
-literals keep the four-field shape.
+The `close_fn` `bool` argument is `force`; the transport returns
+`http.CloseStatus` (`closed` or `pending`). `std_http2` carries no fd or TLS
+state on `Http2Conn`; the TLS adapter's close-pending ordering lives in
+`std_http2_io.http2TlsClose`, invoked by the transport close seam, so external
+`Transport` literals keep the four-field shape.
 
 The table is non-suspending, so function-pointer dispatch is safe (no async
 propagation through a pointer). A suspending function address is rejected
 (`error[3017]`), so this is the only possible fn-pointer shape; `fn` fields
 with `E!T` returns are proven (`std_http.HttpTransport` precedent) while
 `?fn … E!T` call-through-unwrap is unproven and must not be used.
-`http2OpenTransport` is the test seam;
-`http2OpenTls` adapts `TlsIo`; `http2OpenTcp` adapts a nonblocking socket.
+`http2OpenTransport` is the test seam; `std_http2_io` provides `http2OpenTls`
+(adapts `TlsIo`; ALPN must be `h2`), `http2OpenTcp` (adapts a nonblocking
+socket), `http2MapTlsError`, and `http2TlsClose`.
 
 **Public API**
 
@@ -249,8 +256,6 @@ pub const Http2Error = error{
     OutOfMemory, StreamClosed, StreamReset, GoAway, NoStream, Busy,
 };
 
-pub fn http2OpenTls(arena: *std.arena.Arena, io: *tls_io.TlsIo, cfg: Http2Config) Http2Error!*Http2Conn;
-pub fn http2OpenTcp(arena: *std.arena.Arena, sock: net.Socket, cfg: Http2Config) Http2Error!*Http2Conn;
 pub fn http2OpenTransport(arena: *std.arena.Arena, t: *const Transport, cfg: Http2Config) Http2Error!*Http2Conn;
 pub fn http2Submit(c: *Http2Conn, req: *Http2Request) Http2Error!u32;
 pub fn http2Pump(c: *Http2Conn) Http2Error!PumpStatus;
@@ -260,11 +265,19 @@ pub fn http2Get(c: *Http2Conn, url: []const u8, out: *http.Response, id_out: *u3
 pub fn http2Post(c: *Http2Conn, url: []const u8, body: []const u8, content_type: []const u8, accept: []const u8, out: *http.Response, id_out: *u32) Http2Error!void;
 pub fn http2GetStream(c: *Http2Conn, url: []const u8, headers: []const http.Header, sink: *http.ResponseSink, out_head: *http.Response, id_out: *u32) Http2Error!void;
 pub fn http2PostStream(c: *Http2Conn, url: []const u8, body_len: usize, content_type: []const u8, accept: []const u8, body: *http.RequestSource, sink: *http.ResponseSink, out_head: *http.Response, id_out: *u32) Http2Error!void;
-pub const CloseStatus = enum(u8) { closed = 0, pending = 1 };
+pub const CloseStatus = http.CloseStatus;
 pub fn http2Close(c: *Http2Conn) CloseStatus;     // graceful; retry on pending
 pub fn http2CloseForce(c: *Http2Conn) void;       // unconditional teardown; drops unsent output
 pub fn http2ClosePending(c: *const Http2Conn) bool; // true = call http2Close again
-pub fn http2Fd(c: *const Http2Conn) net.Socket;
+```
+
+`std_http2_io` exports:
+
+```zig
+pub fn http2OpenTls(arena: *std.arena.Arena, io: *tls_io.TlsIo, cfg: h2.Http2Config) h2.Http2Error!*h2.Http2Conn;
+pub fn http2OpenTcp(arena: *std.arena.Arena, sock: net.Socket, cfg: h2.Http2Config) h2.Http2Error!*h2.Http2Conn;
+pub fn http2MapTlsError(e: tls_io.TlsIoError) h2.Http2Error;
+pub fn http2TlsClose(io: *tls_io.TlsIo, force: bool) h2.CloseStatus;
 ```
 
 `http2Request`:
@@ -305,26 +318,32 @@ streams are reclaimed by `http2Close`/`http2CloseForce`. Callers must read
 `out.headers` before release.
 
 `http2Close` is **graceful and retryable**. It flushes HTTP output first; if
-queued TLS ciphertext remains (`tlsIoPending`), it drives one nonblocking
-`tlsIoWritePump(io, empty)` to flush it. If that flush still has pending output,
-or the TLS driver has a deferred close (`tlsIoClosePending`) tracked internally
-on `Http2Conn`, it leaves `close_called` false, does not invoke `close_fn`,
-returns `.pending`, and sets `http2ClosePending` true. The caller waits for
-writability and calls `http2Close` again until it returns `.closed` (usually one
-retry); repeated graceful close itself makes progress on queued TLS ciphertext.
-After invoking `close_fn` it re-checks the TLS pending state; if the close
-deferred, it again returns `.pending` without marking the connection finalized.
-A blocked close never leaks the socket or marks the connection finalized.
+that output is still pending, it leaves `close_called` false, sets
+`http2ClosePending`, and returns `.pending` without invoking `close_fn`.
+Otherwise it invokes `close_fn(state, false)` and honors the returned status:
+`.pending` leaves `close_called` false and sets `http2ClosePending`; `.closed`
+reclaims streams and marks the connection finalized. The caller waits for
+writability and calls `http2Close` again until it returns `.closed`. A blocked
+close never leaks the socket or marks the connection finalized.
+
+The TLS adapter (`std_http2_io.http2TlsClose`) preserves the graceful order:
+while queued ciphertext (`tlsIoPending`) or a deferred TLS close
+(`tlsIoClosePending`) remains, it drives one nonblocking
+`tlsIoWritePump(io, empty)` flush per call and returns `.pending` if the ciphertext
+still has not drained; otherwise it invokes `tlsIoClose` and re-checks pending
+state, returning `.pending` on a deferred close and `.closed` once finalized.
 
 `http2CloseForce` is the unconditional teardown path: it makes one best-effort
-flush, then closes exactly once and marks the connection closed. On the TLS
-path it invokes `tlsIoCloseForce`, which performs one best-effort nonblocking
-flush and then closes the socket even if that flush would block, so the fd is
-guaranteed closed (graceful close remains the retryable path for callers that
-want to send the final bytes). On the TCP/Transport path it invokes `close_fn`.
-Either way it explicitly drops unsent frames and is idempotent; callers use it
-when they will not retry a graceful close. `http2ClosePending` remains
-available for event loops that prefer polling to the status return.
+flush, reclaims streams, marks the connection closed, and invokes
+`close_fn(state, true)` exactly once. For the TLS adapter `http2TlsClose` with
+`force=true` invokes `tlsIoCloseForce`, which performs one best-effort
+nonblocking flush and then closes the socket even if that flush would block, so
+the fd is guaranteed closed (graceful close remains the retryable path for
+callers that want to send the final bytes). On the TCP/Transport path it invokes
+`close_fn(state, true)`. Either way it explicitly drops unsent frames and is
+idempotent; callers use it when they will not retry a graceful close.
+`http2ClosePending` remains available for event loops that prefer polling to
+the status return.
 
 Buffered mode (`sink == null`) uses **caller-owned response storage**:
 `out.body` is the capacity buffer at submit time. The response body is copied
@@ -340,7 +359,8 @@ suspending function whose result is an error-union payload in this wrapper shape
 (see `examples/torrent_example_defects.md` D14); `Http2Error!void` + `*u32` is
 the expressible form.
 
-**Event-loop contract.** The caller selects `http2Fd` for **read and write**
+**Event-loop contract.** The caller selects its transport's descriptor
+(`TlsIo.sock` for TLS, or its socket for h2c) for **read and write**
 readiness with a bounded timeout (never an infinite block), calls `http2Pump`
 whenever either fires, and runs the `std.async` scheduler between iterations. A
 stall watchdog (per-stream / per-connection deadline) is the caller's job.
@@ -438,10 +458,12 @@ contract.
 
 ### 7.3 HTTP/1.1 relationship
 
-`std_http` is unchanged. `std_http2` is a separate path import. A caller opens a
-TLS connection, requests ALPN (`alpn_h2 = true`), checks
-`tlsAlpnSelected`; if it is `h2`, it uses `http2OpenTls`; otherwise it can use
-the existing `std_http` HTTP/1.1 path. z9git never enables `alpn_h2`.
+`std_http2` is a separate path import; its transport close seam now uses
+`std_http.CloseStatus`/`close_fn(state, bool)` and its TLS/net adapters live in
+`std_http2_io`. A caller opens a TLS connection, requests ALPN
+(`alpn_h2 = true`), checks `tlsAlpnSelected`; if it is `h2`, it uses
+`std_http2_io.http2OpenTls`; otherwise it can use the existing `std_http`
+HTTP/1.1 path. z9git never enables `alpn_h2`.
 
 ### 7.4 Memory and bounds
 
@@ -497,8 +519,8 @@ the existing `std_http` HTTP/1.1 path. z9git never enables `alpn_h2`.
 - New fixtures under `-ffast` and `-fsafe`.
 - `verify_stdlib.sh` and `run_crosscheck.sh`.
 - Win9x cross-build + no-CRT + `check_win9x_imports.sh` `9x`/`nt` gates, run in
-  the task that adds each module (`std_tls_io`, `std_hpack`, `std_http2`); no
-  new OS imports.
+  the task that adds each module (`std_tls_io`, `std_hpack`, `std_http2`,
+  `std_http2_io`); no new OS imports.
 - z9git is compile/link-checked at Task 1 and gets one mock-clone smoke at
   closeout (plus tls_demo and z9torr tier smokes); no full z9git tier.
 - Testing is focused per task. **One** full std run happens at closeout

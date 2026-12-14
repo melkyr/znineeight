@@ -138,11 +138,12 @@ fn findHeadEnd(bytes: []const u8) usize {
     return bytes.len;
 }
 
-fn mockClose(state: *void) void {
+fn mockClose(state: *void, force: bool) http.CloseStatus {
     _ = state;
+    _ = force;
     if (g_script_i >= g_nscripts) {
         g_head_bad += 1;
-        return;
+        return http.CloseStatus.closed;
     }
     if (g_raw_len == 0) {
         // A validation failure closes the transport before writing anything.
@@ -150,7 +151,7 @@ fn mockClose(state: *void) void {
         g_req_count += 1;
         g_script_i += 1;
         g_read_pos = 0;
-        return;
+        return http.CloseStatus.closed;
     }
     const sep = findHeadEnd(g_raw[0..g_raw_len]);
     if (sep >= g_raw_len) {
@@ -173,6 +174,7 @@ fn mockClose(state: *void) void {
     g_script_i += 1;
     g_read_pos = 0;
     g_raw_len = 0;
+    return http.CloseStatus.closed;
 }
 
 fn makeTransport() http.HttpTransport {

@@ -381,12 +381,14 @@ fn plainWrite(state: *void, data: []const u8) !usize {
     return data.len;
 }
 
-fn plainClose(state: *void) void {
+fn plainClose(state: *void, force: bool) http.CloseStatus {
+    _ = force;
     const pc: *PlainConn = @ptrCast(*PlainConn, state);
     if (!pc.closed) {
         net.close(pc.sock);
         pc.closed = true;
     }
+    return http.CloseStatus.closed;
 }
 
 fn initNet() bool {
@@ -488,7 +490,7 @@ pub fn probePeer(c: *Client, sha: *[32]u8, not_after: *i64) bool {
     if (c.scheme != .ipps) return false;
     emptyStore();
     const t = openTls(c) orelse return false;
-    defer t.close_fn(t.state);
+    defer _ = t.close_fn(t.state, false);
     if (!tls_http.peerFingerprint(&t, sha)) return false;
     not_after.* = tls_http.peerNotAfter(&t);
     return true;
@@ -540,7 +542,7 @@ fn sendBody(c: *Client, target_path: []const u8, body: []const u8, expect_script
     } else if (c.scheme == .ipps) {
         t = openTls(c) orelse return false;
         if (!verifyOpenedTls(c, &t)) {
-            t.close_fn(t.state);
+            _ = t.close_fn(t.state, false);
             return false;
         }
     } else {

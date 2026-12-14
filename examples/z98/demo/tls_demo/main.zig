@@ -500,12 +500,14 @@ fn trWrite(state: *void, data: []const u8) !usize {
     return take;
 }
 
-fn trClose(state: *void) void {
+fn trClose(state: *void, force: bool) http.CloseStatus {
+    _ = force;
     var c: *Conn = @ptrCast(*Conn, state);
     if (!c.closed) {
         std.net.close(c.fd);
         c.closed = true;
     }
+    return http.CloseStatus.closed;
 }
 
 fn readSmallFile(path: []const u8, buf: []u8) usize {

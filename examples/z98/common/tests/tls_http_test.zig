@@ -105,7 +105,7 @@ fn testMock(ar: *arena_mod.Arena, fixture: []const u8) void {
         if (r == 0) break;
         n += r;
     }
-    trans.close_fn(trans.state);
+    _ = trans.close_fn(trans.state, false);
     ck("mock_response_bytes", n == fixture.len and eq(g_read_buf[0..n], fixture));
     ck("mock_request_capture", eq(mock_http.requestAt(&mock, 0), request));
     ck("mock_url_capture", eq(mock_http.urlAt(&mock, 0), "https://example.test/fixture"));

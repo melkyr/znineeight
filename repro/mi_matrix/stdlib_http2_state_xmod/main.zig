@@ -25,6 +25,7 @@
 
 const std = @import("std");
 const h2 = @import("std_http2.zig");
+const h2io = @import("std_http2_io.zig");
 const http = @import("std_http.zig");
 const tls_io = @import("std_tls_io.zig");
 const file_mod = @import("std_file.zig");
@@ -194,10 +195,12 @@ fn scriptWrite(state: *void, data: []const u8) h2.TransportError!usize {
     return data.len;
 }
 
-fn scriptClose(state: *void) void {
+fn scriptClose(state: *void, force: bool) h2.CloseStatus {
+    _ = force;
     const s: *Script = @ptrCast(*Script, state);
     s.close_called = true;
     s.close_count += 1;
+    return h2.CloseStatus.closed;
 }
 
 fn makeTransport(s: *Script) h2.Transport {
@@ -209,11 +212,16 @@ fn makeTransport(s: *Script) h2.Transport {
     };
 }
 
-// Transport whose close hook closes the synthetic TLS driver (used to model
-// the real TLS adapter's close_fn while keeping scripted HTTP I/O).
-fn tlsProbeClose(state: *void) void {
-    _ = state;
-    tls_io.tlsIoClose(&g_tio);
+// Transport whose close hook closes the synthetic TLS driver through the
+// std_http2_io close seam while keeping scripted HTTP I/O.
+fn tlsProbeClose(state: *void, force: bool) h2.CloseStatus {
+    const s: *Script = @ptrCast(*Script, state);
+    const st = h2io.http2TlsClose(&g_tio, force);
+    if (st == h2.CloseStatus.closed) {
+        s.close_called = true;
+        s.close_count += 1;
+    }
+    return st;
 }
 
 fn makeTlsTransport(s: *Script) h2.Transport {
@@ -1347,8 +1355,8 @@ fn scenarioClose() void {
     const st3 = h2.http2Close(c1);
     const graceful_idem = st3 == h2.CloseStatus.closed and s.close_count == 1;
 
-    // B. TLS close-pending is tracked internally on Http2Conn (no public
-    // Transport field): it defers, then the retry closes exactly once.
+    // B. The TLS close callback owns pending state through std_http2_io:
+    // it defers, then the retry closes exactly once.
     scriptReset(s);
     scriptBegin(s);
     emitSettingsEmpty(s);
@@ -1369,7 +1377,7 @@ fn scenarioClose() void {
     g_tio.closed = false;
     g_tio.sock_closed = false;
     g_tio.close_pending = false;
-    c2.tls_io = &g_tio;
+    t2.close_fn = tlsProbeClose;
     const tt1 = h2.http2Close(c2);
     const tls_pending = tt1 == h2.CloseStatus.pending and h2.http2ClosePending(c2) and
         s.close_count == 0 and !c2.close_called;
@@ -1446,7 +1454,7 @@ fn scenarioClose() void {
     // Queued ciphertext with close_pending false: graceful close must not
     // finalize (the old code only checked close_pending and leaked the fd).
     g_tio.close_pending = false;
-    c4.tls_io = &g_tio;
+    t4.close_fn = tlsProbeClose;
     const td1 = h2.http2Close(c4);
     var fd_open_after_grace = false;
     if (have_probe) {
@@ -1469,7 +1477,7 @@ fn scenarioClose() void {
         g_tio.out_len == 0 and g_tio.out_off == 0 and
         c4.close_called and c4.closed and !h2.http2ClosePending(c4);
     h2.http2CloseForce(c4);
-    tls_io.tlsIoCloseForce(&g_tio);
+    _ = h2io.http2TlsClose(&g_tio, true);
     const tls_force_idem = g_tio.sock_closed and !tls_io.tlsIoClosePending(&g_tio) and
         !tls_io.tlsIoPending(&g_tio) and c4.close_called;
 
@@ -1500,7 +1508,6 @@ fn scenarioClose() void {
         g_tio.closed = false;
         g_tio.sock_closed = false;
         g_tio.close_pending = false;
-        c5.tls_io = &g_tio;
         const st5 = h2.http2Close(c5);
         var rb: [4]u8 = undefined;
         const rn = net.recvNonBlocking(&svp[1], rb[0..]) catch 0;
