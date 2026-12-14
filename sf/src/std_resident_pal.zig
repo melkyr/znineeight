@@ -18,7 +18,7 @@
 
 const win32_shell = @import("std_win32_shell.zig");
 const qr_mod = @import("std_qr.zig");
-const img_mod = @import("std_image.zig");
+const font_mod = @import("std_font8x16.zig");
 
 // window messages and constants (winuser.h / shellapi.h numeric values).
 const WM_NULL: u32 = 0x0000;
@@ -365,14 +365,13 @@ fn qrDraw(handle: *void, code: *const qr_mod.QrCode, caption: []const u8,
         const si: i32 = @intCast(i32, scale);
         px.gfxPxFill(g, 0, 0, dimi, hi, QR_WHITE);
 
-        const mods: [*]const u8 = @ptrCast([*]const u8, &code.modules);
         const n: usize = @intCast(usize, code.size);
         const s: usize = @intCast(usize, scale);
         var my: usize = 0;
         while (my < n) : (my += 1) {
             var mx: usize = 0;
             while (mx < n) : (mx += 1) {
-                if (mods[my * qr_mod.MAX_MODULES + mx] != 0) {
+                if (qr_mod.moduleAt(code, mx + 4, my + 4) != 0) {
                     const x: i32 = @intCast(i32, (mx + 4) * s);
                     const y: i32 = @intCast(i32, (my + 4) * s);
                     px.gfxPxFill(g, x, y, si, si, QR_BLACK);
@@ -381,7 +380,7 @@ fn qrDraw(handle: *void, code: *const qr_mod.QrCode, caption: []const u8,
         }
 
         var font: px.GlyphFont = px.GlyphFont{
-            .bits = @ptrCast([*]const u8, &img_mod.GLYPHS[0]),
+            .bits = @ptrCast([*]const u8, &font_mod.GLYPHS[0]),
             .glyph_bytes = 16,
             .first_char = 32,
             .count = 95,
@@ -406,8 +405,7 @@ pub fn qrShow(url: []const u8, caption: []const u8) bool {
         if (g_qr_open) qrClose();
         var code: qr_mod.QrCode = undefined;
         qr_mod.encodeBytes(url, &code) catch return false;
-        const n32: u32 = @intCast(u32, code.size);
-        const cells: u32 = n32 + 8;
+        const cells: u32 = @intCast(u32, qr_mod.cellDim(&code));
         var scale: u32 = 1;
         while (scale + 1 <= QR_MAX_DIM / cells) : (scale += 1) {}
         const dim: u32 = cells * scale;

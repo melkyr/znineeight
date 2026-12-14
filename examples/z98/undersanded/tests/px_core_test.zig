@@ -15,7 +15,7 @@
 const io = @import("std_io");
 const os = @import("std_os");
 const core = @import("../../../../sf/src/std_gfx_px_core.zig");
-const fontmod = @import("../font8x16.zig");
+const fontmod = @import("std_font8x16.zig");
 
 var fails: usize = 0;
 
@@ -195,11 +195,17 @@ fn glyphCellVisible(code: u8, gx: i32, dy: i32) bool {
     return true;
 }
 
+fn fontGlyphPtr(c: u8) [*]const u8 {
+    var idx: usize = 0;
+    if (c >= 32 and c <= 126) idx = @intCast(usize, c - 32);
+    return @ptrCast([*]const u8, &fontmod.GLYPHS[idx][0]);
+}
+
 fn refGlyphRun(solid: bool, sf: *core.Surface, dx: i32, dy: i32,
     text: []const u8, font: *const core.GlyphFont, fg: u16, bg: u16) void {
     var i: usize = 0;
     while (i < text.len) : (i += 1) {
-        const bits = fontmod.glyph(text[i]);
+        const bits = fontGlyphPtr(text[i]);
         const x = dx + @intCast(i32, i) * font.w;
         if (solid) {
             core.pxCoreBlit1bpp(sf, x, dy, bits, font.w, font.h, fg, bg);

@@ -20,7 +20,7 @@ const render_text = @import("render_text.zig");
 const options = @import("options.zig");
 const score = @import("score.zig");
 const boat = @import("boat.zig");
-const font = @import("font8x16.zig");
+const font = @import("std_font8x16.zig");
 const tween = @import("tween.zig");
 const px = @import("std_gfx_px_core.zig");
 
@@ -351,7 +351,7 @@ fn fillRect(sf: *px.Surface, x: i32, y: i32, w: i32, h: i32,
 }
 
 // Frozen GlyphFont view over the shared 8x16 table: glyph 0 row 0, MSB leftmost,
-// 16 bytes/glyph, ASCII 32..126 (see font8x16.zig).
+// 16 bytes/glyph, ASCII 32..126 (see std_font8x16.zig).
 fn pageFont() px.GlyphFont {
     return px.GlyphFont{
         .bits = @ptrCast([*]const u8, &font.GLYPHS[0]),

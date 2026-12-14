@@ -110,11 +110,69 @@ pub const GLYPHS = [95][16]u8{
     [16]u8{ 0x00, 0x00, 0x76, 0xDC, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
 };
 
-// Row pointer for one ASCII character; out-of-range characters return space.
-pub fn glyph(c: u8) [*]const u8 {
-    var idx: usize = 0;
-    if (c >= 32 and c <= 126) {
-        idx = @intCast(usize, c - 32);
+pub fn drawText8x16(dst: []u8, w: i32, h: i32, stride: usize, x: i32, y: i32,
+    text: []const u8, scale: i32, rgb: u32, alpha: u8) void {
+    if (scale <= 0 or w <= 0 or h <= 0) return;
+    if (@intCast(i64, stride) < @intCast(i64, w) * 4) return;
+    const need: i64 = @intCast(i64, stride) * @intCast(i64, h);
+    if (need < 0) return;
+    if (@intCast(i64, dst.len) < need) return;
+
+    const cr: u8 = @intCast(u8, rgb & 255);
+    const cg: u8 = @intCast(u8, (rgb >> 8) & 255);
+    const cb: u8 = @intCast(u8, (rgb >> 16) & 255);
+    const al: i64 = @intCast(i64, alpha);
+    const inv: i64 = 255 - al;
+
+    var ci: usize = 0;
+    while (ci < text.len) : (ci += 1) {
+        var code: u8 = text[ci];
+        if (code < 32 or code > 126) code = 32;
+        const gi: usize = @intCast(usize, code - 32);
+        var gy: i32 = 0;
+        while (gy < 16) : (gy += 1) {
+            const bits: u8 = GLYPHS[gi][@intCast(usize, gy)];
+            if (bits == 0) continue;
+            var mask: u8 = 0x80;
+            var gx: i32 = 0;
+            while (gx < 8) : (gx += 1) {
+                if ((bits & mask) != 0) {
+                    var sy: i32 = 0;
+                    while (sy < scale) : (sy += 1) {
+                        var sx: i32 = 0;
+                        while (sx < scale) : (sx += 1) {
+                            const px: i64 = @intCast(i64, x)
+                                + @intCast(i64, ci) * 8 * @intCast(i64, scale)
+                                + @intCast(i64, gx) * @intCast(i64, scale)
+                                + @intCast(i64, sx);
+                            const py: i64 = @intCast(i64, y)
+                                + @intCast(i64, gy) * @intCast(i64, scale)
+                                + @intCast(i64, sy);
+                            if (px < 0 or px >= @intCast(i64, w)) continue;
+                            if (py < 0 or py >= @intCast(i64, h)) continue;
+                            const off: usize = @intCast(usize, py * @intCast(i64, stride) + px * 4);
+                            const dr: i64 = @intCast(i64, dst[off]);
+                            const dg: i64 = @intCast(i64, dst[off + 1]);
+                            const db: i64 = @intCast(i64, dst[off + 2]);
+                            const da: i64 = @intCast(i64, dst[off + 3]);
+                            const tmp_da: i64 = (da * inv) / 255;
+                            const out_a: i64 = al + tmp_da;
+                            if (out_a == 0) {
+                                dst[off] = 0;
+                                dst[off + 1] = 0;
+                                dst[off + 2] = 0;
+                                dst[off + 3] = 0;
+                            } else {
+                                dst[off] = @intCast(u8, (@intCast(i64, cr) * al + (dr * tmp_da) / 255) / out_a);
+                                dst[off + 1] = @intCast(u8, (@intCast(i64, cg) * al + (dg * tmp_da) / 255) / out_a);
+                                dst[off + 2] = @intCast(u8, (@intCast(i64, cb) * al + (db * tmp_da) / 255) / out_a);
+                                dst[off + 3] = @intCast(u8, out_a);
+                            }
+                        }
+                    }
+                }
+                mask = mask >> 1;
+            }
+        }
     }
-    return @ptrCast([*]const u8, &GLYPHS[idx][0]);
 }

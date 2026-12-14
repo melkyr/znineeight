@@ -615,21 +615,30 @@ pub fn encodeBytesWithWorkspace(data: []const u8, out: *QrCode,
     }
 }
 
-pub fn renderCells(q: *const QrCode, buf: []u8, stride: usize) void {
+pub fn cellDim(q: *const QrCode) usize {
+    return @intCast(usize, q.size) + 8;
+}
+
+// Quiet-zone-aware cell coordinate lookup: (0,0) is the top-left cell of the
+// 4-module quiet zone; cells outside [0, cellDim) and quiet-zone cells are 0.
+pub fn moduleAt(q: *const QrCode, cx: usize, cy: usize) u8 {
     const n: usize = @intCast(usize, q.size);
-    const mods: [*]const u8 = @ptrCast([*]const u8, &q.modules);
     const dim = n + 8;
+    if (cx >= dim or cy >= dim) return 0;
+    if (cx < 4 or cy < 4 or cx >= 4 + n or cy >= 4 + n) return 0;
+    const mods: [*]const u8 = @ptrCast([*]const u8, &q.modules);
+    return mods[(cy - 4) * MAX_MODULES + (cx - 4)];
+}
+
+pub fn renderCells(q: *const QrCode, buf: []u8, stride: usize) void {
+    const dim = cellDim(q);
     var y: usize = 0;
     while (y < dim) : (y += 1) {
         var x: usize = 0;
         while (x < dim) : (x += 1) {
             const idx = y * stride + x;
             if (idx >= buf.len) continue;
-            var v: u8 = 0;
-            if (y >= 4 and y < 4 + n and x >= 4 and x < 4 + n) {
-                v = mods[(y - 4) * MAX_MODULES + (x - 4)];
-            }
-            buf[idx] = v;
+            buf[idx] = moduleAt(q, x, y);
         }
     }
 }
@@ -638,9 +647,7 @@ pub fn renderMono(q: *const QrCode, scale: u8, buf: []u8, stride: usize) void {
     // A zero module scale has no pixels to write and must not reach the
     // `py / s` divide below. Return cleanly (no writes, no trap).
     if (scale == 0) return;
-    const n: usize = @intCast(usize, q.size);
-    const mods: [*]const u8 = @ptrCast([*]const u8, &q.modules);
-    const cells = n + 8;
+    const cells = cellDim(q);
     const s: usize = @intCast(usize, scale);
     const dim = cells * s;
     var py: usize = 0;
@@ -652,9 +659,7 @@ pub fn renderMono(q: *const QrCode, scale: u8, buf: []u8, stride: usize) void {
             const cy = py / s;
             const cx = px / s;
             var v: u8 = 0;
-            if (cy >= 4 and cy < 4 + n and cx >= 4 and cx < 4 + n) {
-                if (mods[(cy - 4) * MAX_MODULES + (cx - 4)] != 0) v = 255;
-            }
+            if (moduleAt(q, cx, cy) != 0) v = 255;
             buf[idx] = v;
         }
     }

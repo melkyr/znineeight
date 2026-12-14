@@ -26,7 +26,7 @@ const art = @import("../render_art.zig");
 const assets = @import("../assets.zig");
 const nav = @import("../nav.zig");
 const tween = @import("../tween.zig");
-const font = @import("../font8x16.zig");
+const font = @import("std_font8x16.zig");
 const paths = @import("../paths.zig");
 const core = @import("std_gfx_px_core.zig");
 
@@ -182,19 +182,25 @@ fn findWidget(g: *def.GameState, kind: i32, slot: i32) art.Widget {
     };
 }
 
+fn fontGlyphPtr(c: u8) [*]const u8 {
+    var idx: usize = 0;
+    if (c >= 32 and c <= 126) idx = @intCast(usize, c - 32);
+    return @ptrCast([*]const u8, &font.GLYPHS[idx][0]);
+}
+
 fn tFontGlyphBlit() bool {
     if (font.GLYPH_COUNT != 95) return false;
-    const space = font.glyph(' ');
+    const space = fontGlyphPtr(' ');
     var i: usize = 0;
     while (i < 16) : (i += 1) {
         if (space[i] != 0) return false;
     }
-    const a = font.glyph('A');
+    const a = fontGlyphPtr('A');
     var sum: u32 = 0;
     i = 0;
     while (i < 16) : (i += 1) sum += @intCast(u32, a[i]);
     if (sum == 0) return false;
-    const high = font.glyph(200);
+    const high = fontGlyphPtr(200);
     i = 0;
     while (i < 16) : (i += 1) {
         if (high[i] != 0) return false;
@@ -965,7 +971,7 @@ fn tPageTextPreserved() bool {
 }
 
 fn fontBlank(c: u8) bool {
-    const bits = font.glyph(c);
+    const bits = fontGlyphPtr(c);
     var i: usize = 0;
     while (i < 16) : (i += 1) {
         if (bits[i] != 0) return false;

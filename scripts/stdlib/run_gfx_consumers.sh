@@ -42,7 +42,12 @@ fi
 
 # Standard pre-cell-test lib refresh: cell tiers resolve std_gfx from
 # <exe_dir>/lib, so the worktree stdlib must land there first.
-for f in sf/src/std_gfx*.zig; do
+for f in sf/src/std_gfx*.zig sf/src/std_font8x16.zig sf/src/std_image.zig \
+         sf/src/std_qr.zig sf/src/std_shell_clip.zig sf/src/std_clipboard_pal.zig \
+         sf/src/std_shell_pal.zig sf/src/std_gdi_capture.zig \
+         sf/src/std_gdi_capture_pal.zig sf/src/std_resident.zig \
+         sf/src/std_resident_pal.zig sf/src/std_win32_base.zig \
+         sf/src/std_win32_gdi.zig sf/src/std_win32_shell.zig; do
     [ -f "$f" ] || continue
     cp "$f" "$LIB_DIR/" || {
         echo "FAIL: could not refresh $LIB_DIR/$(basename "$f")" >&2

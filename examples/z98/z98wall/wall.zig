@@ -25,6 +25,7 @@
 const std = @import("std");
 const arena_mod = @import("std_arena.zig");
 const image = @import("std_image.zig");
+const font = @import("std_font8x16.zig");
 const bmp = @import("std_bmp.zig");
 const file_mod = @import("std_file.zig");
 const sel = @import("../common/image_select.zig");
@@ -333,7 +334,7 @@ fn restoreGlyph(out: image.Image, snap: []const u8, x0: i32, y0: i32,
         const gi: usize = @intCast(usize, code - 32);
         var gy: i32 = 0;
         while (gy < 16) : (gy += 1) {
-            const bits: u8 = image.GLYPHS[gi][@intCast(usize, gy)];
+            const bits: u8 = font.GLYPHS[gi][@intCast(usize, gy)];
             if (bits == 0) continue;
             var mask: u8 = 0x80;
             var gx: i32 = 0;
@@ -372,7 +373,7 @@ fn drawCalendar(out: image.Image, date: Date, credit: []const u8,
     const l = calendarLayout(out.w, date);
     var title_buf: [24]u8 = undefined;
     const title = monthTitle(date, title_buf[0..]);
-    image.drawText8x16(out.pixels, out.w, out.h, out.stride,
+    font.drawText8x16(out.pixels, out.w, out.h, out.stride,
         l.title_x, l.title_y, title, l.scale, WATERMARK_RGB, WATERMARK_ALPHA);
 
     var col: i32 = 0;
@@ -380,7 +381,7 @@ fn drawCalendar(out: image.Image, date: Date, credit: []const u8,
         var letter: [1]u8 = undefined;
         letter[0] = WEEKDAY_LETTERS[@intCast(usize, col)];
         const hx: i32 = l.grid_x + col * l.cell_w + (l.cell_w - 8 * l.scale) / 2;
-        image.drawText8x16(out.pixels, out.w, out.h, out.stride,
+        font.drawText8x16(out.pixels, out.w, out.h, out.stride,
             hx, l.header_y, letter[0..], l.scale,
             WATERMARK_RGB, WATERMARK_ALPHA);
     }
@@ -407,7 +408,7 @@ fn drawCalendar(out: image.Image, date: Date, credit: []const u8,
             restoreGlyph(out, snap_buf, cell_x, cell_y, l.cell_w, l.cell_h,
                 dx, dy, text, l.scale);
         } else {
-            image.drawText8x16(out.pixels, out.w, out.h, out.stride,
+            font.drawText8x16(out.pixels, out.w, out.h, out.stride,
                 dx, dy, text, l.scale, WATERMARK_RGB, WATERMARK_ALPHA);
         }
     }
@@ -415,7 +416,7 @@ fn drawCalendar(out: image.Image, date: Date, credit: []const u8,
     if (credit.len != 0) {
         const credit_w: i32 = @intCast(i32, credit.len) * 8 * l.scale;
         const credit_x: i32 = l.right - credit_w;
-        image.drawText8x16(out.pixels, out.w, out.h, out.stride,
+        font.drawText8x16(out.pixels, out.w, out.h, out.stride,
             credit_x, l.credit_y, credit, l.scale,
             WATERMARK_RGB, WATERMARK_ALPHA);
     }

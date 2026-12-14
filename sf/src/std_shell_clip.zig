@@ -33,3 +33,27 @@ pub fn filterText(src: []const u8, out: []u8, dropped: *usize) usize {
     dropped.* = drop;
     return n;
 }
+
+// Expand bare LF bytes to CRLF for CF_TEXT clipboard writes. Existing CRLF
+// pairs and lone CR bytes are preserved. Returns the exact output length, or
+// null when out cannot hold the expanded text.
+pub fn expandLfToCrlf(src: []const u8, out: []u8) ?usize {
+    var extra: usize = 0;
+    var i: usize = 0;
+    while (i < src.len) : (i += 1) {
+        if (src[i] == '\n' and (i == 0 or src[i - 1] != '\r')) extra += 1;
+    }
+    if (extra > out.len) return null;
+    if (src.len > out.len - extra) return null;
+    var di: usize = 0;
+    i = 0;
+    while (i < src.len) : (i += 1) {
+        if (src[i] == '\n' and (i == 0 or src[i - 1] != '\r')) {
+            out[di] = '\r';
+            di += 1;
+        }
+        out[di] = src[i];
+        di += 1;
+    }
+    return di;
+}

@@ -278,8 +278,7 @@ const QR_MAX_DIM: u32 = 512;
 // is too small, or the requested size overflows the DIB budget.
 pub fn renderQrDib(qr: *const qr_mod.QrCode, scale: u32, out: []u8) usize {
     if (scale == 0) return 0;
-    const n32: u32 = @intCast(u32, qr.size);
-    const cells: u32 = n32 + 8;
+    const cells: u32 = @intCast(u32, qr_mod.cellDim(qr));
     if (scale > QR_MAX_DIM / cells) return 0;
 
     const dim: usize = @intCast(usize, cells * scale);
@@ -287,10 +286,7 @@ pub fn renderQrDib(qr: *const qr_mod.QrCode, scale: u32, out: []u8) usize {
     const need: usize = stride * dim;
     if (need == 0 or need > out.len or need > QR_DIB_MAX_BYTES) return 0;
 
-    const mods: [*]const u8 = @ptrCast([*]const u8, &qr.modules);
-    const n: usize = @intCast(usize, n32);
     const s: usize = @intCast(usize, scale);
-    const edge: usize = 4 + n;
 
     var i: usize = 0;
     while (i < need) : (i += 1) out[i] = 0xFF;
@@ -298,14 +294,12 @@ pub fn renderQrDib(qr: *const qr_mod.QrCode, scale: u32, out: []u8) usize {
     var y: usize = 0;
     while (y < dim) : (y += 1) {
         const cy: usize = y / s;
-        if (cy < 4 or cy >= edge) continue;
         const row: usize = dim - 1 - y;
         const roff: usize = row * stride;
         var x: usize = 0;
         while (x < dim) : (x += 1) {
             const cx: usize = x / s;
-            if (cx < 4 or cx >= edge) continue;
-            if (mods[(cy - 4) * qr_mod.MAX_MODULES + (cx - 4)] != 0) {
+            if (qr_mod.moduleAt(qr, cx, cy) != 0) {
                 const off: usize = roff + x * 3;
                 out[off] = 0;
                 out[off + 1] = 0;

@@ -8,6 +8,7 @@
 @cInclude("<shellapi.h>");
 
 const win32_shell = @import("std_win32_shell.zig");
+const clipboard_pal = @import("std_clipboard_pal.zig");
 const arena_mod = @import("std_arena.zig");
 
 // win32 (kernel32): full path of the running executable. hModule=0 names the
@@ -35,10 +36,6 @@ const HKEY_CURRENT_USER_ADDR: usize = 0x80000001;
 const KEY_SET_VALUE: u32 = 0x0002;
 const REG_SZ: u32 = 1;
 const ERROR_FILE_NOT_FOUND: i32 = 2;
-const GMEM_MOVEABLE: u32 = 0x0002;
-const CF_TEXT: u32 = 1;
-const MAX_CLIP: usize = 32768;
-const CLIP_OPEN_ATTEMPTS: u32 = 8;
 const SW_SHOWNORMAL: i32 = 1;
 const SPI_SETDESKWALLPAPER: u32 = 0x0014;
 const SPIF_UPDATEINIFILE: u32 = 0x0001;
@@ -150,35 +147,7 @@ pub fn setWallpaper(path: []const u8) bool {
 }
 
 pub fn clipboardSetText(s: []const u8) bool {
-    if (win32_shell.OpenClipboard(nullVoid()) == 0) return false;
-    _ = win32_shell.EmptyClipboard();
-
-    const n: u32 = @intCast(u32, s.len + 1);
-    const mem = win32_shell.GlobalAlloc(GMEM_MOVEABLE, n);
-    if (isNull(mem)) {
-        _ = win32_shell.CloseClipboard();
-        return false;
-    }
-    const dst = win32_shell.GlobalLock(mem);
-    if (isNull(dst)) {
-        _ = win32_shell.GlobalFree(mem);
-        _ = win32_shell.CloseClipboard();
-        return false;
-    }
-    const dp: [*]u8 = @ptrCast([*]u8, dst);
-    var i: usize = 0;
-    while (i < s.len) : (i += 1) dp[i] = s[i];
-    dp[s.len] = 0;
-    _ = win32_shell.GlobalUnlock(mem);
-
-    const owned = win32_shell.SetClipboardData(CF_TEXT, mem);
-    if (isNull(owned)) {
-        _ = win32_shell.GlobalFree(mem);
-        _ = win32_shell.CloseClipboard();
-        return false;
-    }
-    _ = win32_shell.CloseClipboard();
-    return true;
+    return clipboard_pal.setText(s, clipboard_pal.noHwndConfig(1, 0));
 }
 
 // Read CF_TEXT from the OS clipboard into the arena. OpenClipboard is retried a
@@ -186,43 +155,7 @@ pub fn clipboardSetText(s: []const u8) bool {
 // a still-busy clipboard returns null instead of hanging. The resident window
 // is not required: null ownership is enough for the reader.
 pub fn clipboardGetText(arena: *arena_mod.Arena) ?[]u8 {
-    var attempt: u32 = 0;
-    var opened = false;
-    while (attempt < CLIP_OPEN_ATTEMPTS) : (attempt += 1) {
-        if (win32_shell.OpenClipboard(nullVoid()) != 0) {
-            opened = true;
-            break;
-        }
-    }
-    if (!opened) return null;
-
-    const mem = win32_shell.GetClipboardData(CF_TEXT);
-    if (isNull(mem)) {
-        _ = win32_shell.CloseClipboard();
-        return null;
-    }
-
-    const cap: usize = @intCast(usize, win32_shell.GlobalSize(mem));
-    const locked = win32_shell.GlobalLock(mem);
-    if (isNull(locked)) {
-        _ = win32_shell.CloseClipboard();
-        return null;
-    }
-
-    const src: [*]const u8 = @ptrCast([*]const u8, locked);
-    var len: usize = 0;
-    while (len < cap and len < MAX_CLIP and src[len] != 0) : (len += 1) {}
-
-    const raw: [*]u8 = arena_mod.alloc(arena, len) catch {
-        _ = win32_shell.GlobalUnlock(mem);
-        _ = win32_shell.CloseClipboard();
-        return null;
-    };
-    var i: usize = 0;
-    while (i < len) : (i += 1) raw[i] = src[i];
-    _ = win32_shell.GlobalUnlock(mem);
-    _ = win32_shell.CloseClipboard();
-    return raw[0..len];
+    return clipboard_pal.getText(arena, clipboard_pal.noHwndConfig(8, 32768));
 }
 
 pub fn shellOpen(path: []const u8) bool {

@@ -21,7 +21,7 @@ const arena_mod = @import("std_arena.zig");
 const file_mod = @import("std_file.zig");
 const bmp = @import("std_bmp.zig");
 const qr = @import("std_qr.zig");
-const img = @import("std_image.zig");
+const font = @import("std_font8x16.zig");
 
 pub const MAX_CELLS: usize = 2401;
 pub const MAX_DIM: usize = 196;
@@ -131,7 +131,7 @@ pub fn writeUrl(arena: *arena_mod.Arena, path: []const u8, url: []const u8, row_
             var code: u8 = url[ci];
             if (code < 32 or code > 126) code = 32;
             const gi: usize = @intCast(usize, code - 32);
-            const bits: u8 = img.GLYPHS[gi][gy];
+            const bits: u8 = font.GLYPHS[gi][gy];
             if (bits == 0) continue;
             var mask: u8 = 0x80;
             var gx: usize = 0;
