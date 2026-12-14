@@ -881,14 +881,14 @@ To build a Z98 program on a target machine you need:
   README, kept byte-verbatim.
 
 ## Standard Library  [updated: 2026-12-12 — v177]
-The Z98 standard library lives in `sf/src/`. The `sf/src` std set is **114**
-files: `std.zig` plus **113** `std_*.zig`. `std.zig` re-exports **17** modules
+The Z98 standard library lives in `sf/src/`. The `sf/src` std set is **115**
+files: `std.zig` plus **114** `std_*.zig`. `std.zig` re-exports **17** modules
 (`io`, `fmt`, `arena`, `str`, `mem`, `math`, `debug`, `net`, `async`, `bits`,
-`os`, `time`, `page`, `gpa`, `pool`, `buf`, `fold`); the remaining **96**
-`std_*.zig` files are imported by path — **84** public/core modules (`std_asn1`, `std_audio`, `std_audio_core`, `std_base64`,
+`os`, `time`, `page`, `gpa`, `pool`, `buf`, `fold`); the remaining **97**
+`std_*.zig` files are imported by path — **85** public/core modules (`std_asn1`, `std_audio`, `std_audio_core`, `std_base64`,
 `std_bencode`, `std_bmp`, `std_cipher`, `std_crypto`, `std_ddraw`, `std_deflate`, `std_dinput`, `std_dsound`, `std_ecc`, `std_endian`, `std_file`, `std_fft`, `std_gdi_capture`, `std_gfx`, `std_gfx_px`, `std_gfx_px_core`,
 `std_heap`, `std_hex`, `std_hpa`, `std_hpack`, `std_http`, `std_http1`, `std_http2`, `std_http2_io`, `std_lz4`, `std_map`, `std_multipart`, `std_noise`,
-`std_num`, `std_parse`, `std_path83`, `std_pathfind`, `std_physics`, `std_qr`, `std_rand`, `std_resident`, `std_rle`, `std_rootca`,
+`std_num`, `std_parse`, `std_path83`, `std_pathfind`, `std_physics`, `std_qr`, `std_rand`, `std_resident`, `std_rle`, `std_rootca`, `std_rsa`,
 `std_shell`, `std_sntp`, `std_sort`, `std_state`, `std_stdin`, `std_stream`, `std_tcpip`, `std_time_sync`, `std_tls`, `std_tls_io`, `std_utf8`,
 `std_win32_base`, `std_win32_gdi`, `std_win32_shell`, `std_wireguard`, `std_wsa_async`, `std_x509`, `std_zstd`, `std_json`, `std_image`, `std_zip`, `std_png`, `std_pngenc`, `std_jpeg`, `std_gif`, `std_tga`, `std_pnm`, `std_mldsa`, `std_mlkem`, `std_pq_hybrid`, `std_pq_test`, `std_shake`, `std_slhdsa`, `std_jsonw`, `std_upload`, `std_shell_clip`, `std_ui`, `std_gemini`, `std_irc`, `std_ipp`, `std_ps`, `std_pwg`) plus **11** platform companions
 (`std_ddraw_pal`, `std_dinput_pal`, `std_dsound_pal`, `std_file_pal`, `std_gfx_pal`, `std_os_pal`, `std_page_pal`, `std_resident_pal`, `std_shell_pal`, `std_stdin_pal`,
@@ -903,7 +903,7 @@ moves to `0e78817e…` via universal emitted-C89 literal chunking (Tasks 2F/2BF)
 every hand `Shell_NotifyIconA` declaration (Task 1F), and the shared UI
 substrate lands (Tasks 5-9). The D38 unique top-level prefixes `UI_MAX_CELLS`,
 `GFX_MAX_CELLS`, and `QR_MAX_CELLS` are retained.
-The std set is 114 files / 113 `std_*.zig` / 17 re-exports / by-path 96 = 84
+The std set is 115 files / 114 `std_*.zig` / 17 re-exports / by-path 97 = 85
 public/core + 11 PAL + 1 data; the fixture pin is 446 dirs, the gate is
 446 dirs / 0 failures, crosscheck 10/10, emit 9/9. Hardware/Win98/OWC/MSVC/live
 services remain operator-only PENDING. v174 (now superseded) was the P5-M4C Task 15 regression-edge
@@ -949,7 +949,7 @@ the TLSF/medium/large general-purpose allocator (default `target64`: 64 KiB
 medium cap, 2 MiB chunks, 64 MB target; `align` a power of two in `[8, 4096]`;
 `safe_checks` explicit, not implied by `-fsafe`), and `std_pool` a fixed-block
 pool; thread-local storage (TLS) remains design-only and `.encrypted` is deferred. `std_crypto` provides streaming SHA-1/256/384/512, MD5,
-CRC-32, HMAC-SHA256, HKDF, BLAKE2s, RC4, modexp, and RSA PKCS#1 v1.5 / PSS verify; `std_cipher`
+CRC-32, HMAC-SHA256, HKDF, BLAKE2s, RC4, and modexp; `std_rsa` provides RSA PKCS#1 v1.5 / PSS verify over `std_crypto` hashes; `std_cipher`
 provides ChaCha20, Poly1305, ChaCha20-Poly1305, AES-128, and AES-128-GCM (const T-tables);
 `std_ecc` provides X25519, P-256 keygen/ECDH/ECDSA verify, and P-384 ECDSA verify; `std_asn1`
 provides the streaming DER reader and `std_x509` certificate parsing, leaf-to-anchor chain

@@ -1,13 +1,13 @@
-# Cryptography — `std_crypto`
+# Cryptography — `std_crypto` + `std_rsa`
 
 | | |
 |---|---|
-| **Modules** | `std_crypto` |
-| **Layers** | `L5` — pure algorithm layer: streaming hashes, PRFs, key derivation, BLAKE2s, CRC-32, RC4, modular exponentiation, RSA verify |
-| **Import (by path)** | `const std_crypto = @import("std_crypto.zig");` |
-| **Consumes** | none |
+| **Modules** | `std_crypto`, `std_rsa` |
+| **Layers** | `L5` — pure algorithm layer: streaming hashes, PRFs, key derivation, BLAKE2s, CRC-32, RC4, modular exponentiation; `std_rsa` — verify-only RSA PKCS#1 v1.5 / PSS |
+| **Import (by path)** | `const std_crypto = @import("std_crypto.zig");`, `const std_rsa = @import("std_rsa.zig");` |
+| **Consumes** | `std_crypto`: none; `std_rsa`: `std_crypto` (SHA-256/384/512) |
 
-`std_crypto` is not re-exported through `std`; import it by path.
+Neither module is re-exported through `std`; import them by path.
 
 ## Module overview
 
@@ -17,17 +17,21 @@ a value-type state, `*Update` takes `*State` and may be called any number of
 times with any chunk sizes, and `*Final` writes into a caller array (or returns
 the finished `u32` for CRC-32). There is no heap, no global state, no clock/env
 read, and no hidden runtime (R1/R6). The same bytes always produce the same
-digest, tag, or verification result.
+digest, tag, or verification result. `std_crypto` has no imports and does not
+import or re-export `std_rsa`.
 
 The module has two generations of API in one file:
 
 - **Streaming hashes and legacy primitives** — SHA-1, SHA-256, MD5, CRC-32,
   RC4, and the MSE/PE-sized `modpow` (96-byte / 768-bit modulus cap).
 - **M2 additions** — SHA-384, SHA-512, HMAC-SHA256 (one-shot and streaming),
-  HKDF (RFC 5869), BLAKE2s (unkeyed and keyed), keyed BLAKE2s one-shot
-  (`blake2sKeyed`, the WireGuard MAC form — not HMAC), and RSA
-  **verify-only** PKCS#1 v1.5 / PSS (RFC 8017). RSA signing is deliberately
-  absent.
+  HKDF (RFC 5869), BLAKE2s (unkeyed and keyed), and keyed BLAKE2s one-shot
+  (`blake2sKeyed`, the WireGuard MAC form — not HMAC).
+
+`std_rsa` is the **allocation-free**, RSA **verify-only** PKCS#1 v1.5 / PSS
+module (RFC 8017). It imports `std_crypto` for SHA-256/384/512 (one-way
+dependency: `std_rsa -> std_crypto` only) and exports `HashAlg`,
+`rsaVerifyPkcs1v15`, and `rsaVerifyPss`. RSA signing is deliberately absent.
 
 The RSA path uses a new generic modexp over big-endian byte slices with a
 fixed 512-byte (4096-bit) operand cap. It is separate from the existing
@@ -38,8 +42,9 @@ caller-visible early acceptance, and every malformed signature path returns an
 error.
 
 All modular arithmetic uses explicit wrap operators (`+%`, `*%`), so the
-default `-fsafe` build does not trap on expected mod-2³² additions. The module
-is C89-safe: no libm, C99 features, compiler builtins, or f64 intermediates.
+default `-fsafe` build does not trap on expected mod-2³² additions. Both
+modules are C89-safe: no libm, C99 features, compiler builtins, or f64
+intermediates.
 
 ## Quick start
 
@@ -49,6 +54,7 @@ the caller).
 ```zig
 const std = @import("std");
 const std_crypto = @import("std_crypto.zig");
+const std_rsa = @import("std_rsa.zig");
 
 pub fn main() void {
     var mac: [32]u8 = undefined;
@@ -66,8 +72,8 @@ pub fn main() void {
     var sha = std_crypto.sha256Init();
     std_crypto.sha256Update(&sha, "message");
     std_crypto.sha256Final(&sha, &digest);
-    std_crypto.rsaVerifyPkcs1v15(
-        rsa_n[0..], 65537, std_crypto.HashAlg.sha256, digest[0..], rsa_sig[0..],
+    std_rsa.rsaVerifyPkcs1v15(
+        rsa_n[0..], 65537, std_rsa.HashAlg.sha256, digest[0..], rsa_sig[0..],
     ) catch |err| {
         if (err == error.BadSignature) return;
         return;
@@ -406,7 +412,12 @@ BLAKE2s parameter block), not HMAC-over-BLAKE2s. `std_wireguard` keeps its own
 private HMAC-BLAKE2s helper for the Noise construction; the two are different
 MACs and must not be interchanged.
 
+The following RSA types and functions live in `std_rsa` (import it by path);
+`HashAlg` and both verify functions are not exported by `std_crypto`.
+
 ### `HashAlg`
+
+**Module** — `std_rsa`.
 
 **Purpose** — selects the hash used by RSA PKCS#1 v1.5 / PSS and MGF1.
 
@@ -423,6 +434,8 @@ MACs and must not be interchanged.
 the verifier which DigestInfo/MGF1 hash to expect.
 
 ### `rsaVerifyPkcs1v15`
+
+**Module** — `std_rsa`.
 
 **Purpose** — RSASSA-PKCS1-v1_5 verification per RFC 8017 §8.2.2.
 
@@ -449,7 +462,7 @@ PKCS#1 v1.5 padding. Verify-only; there is no signing function.
 
 **Example**
 ```zig
-std_crypto.rsaVerifyPkcs1v15(n[0..], 65537, .sha256, digest[0..], sig[0..]) catch |err| {
+std_rsa.rsaVerifyPkcs1v15(n[0..], 65537, .sha256, digest[0..], sig[0..]) catch |err| {
     if (err == error.BadSignature) return; // reject
 };
 ```
@@ -459,6 +472,8 @@ std_crypto.rsaVerifyPkcs1v15(n[0..], 65537, .sha256, digest[0..], sig[0..]) catc
 the call uses a few kilobytes of stack.
 
 ### `rsaVerifyPss`
+
+**Module** — `std_rsa`.
 
 **Purpose** — RSASSA-PSS verification per RFC 8017 §8.1.2, with MGF1 over the
 selected hash.
@@ -486,7 +501,7 @@ selected hash.
 
 **Example**
 ```zig
-std_crypto.rsaVerifyPss(n[0..], 65537, .sha256, digest[0..], 32, sig[0..]) catch |err| {
+std_rsa.rsaVerifyPss(n[0..], 65537, .sha256, digest[0..], 32, sig[0..]) catch |err| {
     if (err == error.BadSignature) return; // reject
 };
 ```

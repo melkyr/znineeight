@@ -300,12 +300,16 @@ pub const ParseResult = struct {
     full: bool,
 };
 
-// SampleNTT rejection sampling (FIPS 203 Algorithm 7) over `buf`. Coefficients
-// are canonical [0,q). Returns the number of whole 3-byte groups consumed and
-// whether all 256 coefficients were accepted; if the buffer is too short the
-// caller must squeeze more and continue.
-pub fn parse(a: *Poly, buf: []const u8) ParseResult {
-    var j: usize = 0;
+const SampleStep = struct {
+    consumed: usize,
+    next_j: usize,
+};
+
+// Shared SampleNTT rejection loop over `buf`: consumes whole 3-byte groups in
+// order, emits canonical [0,q) coefficients into `a` starting at `start`, and
+// reports the bytes consumed plus the next coefficient index.
+fn sampleReject(a: *Poly, buf: []const u8, start: usize) SampleStep {
+    var j: usize = start;
     var i: usize = 0;
     while (i + 3 <= buf.len and j < N) {
         var b0: u32 = @intCast(u32, buf[i]);
@@ -323,7 +327,16 @@ pub fn parse(a: *Poly, buf: []const u8) ParseResult {
             j += 1;
         }
     }
-    return ParseResult{ .consumed = i, .full = (j == N) };
+    return SampleStep{ .consumed = i, .next_j = j };
+}
+
+// SampleNTT rejection sampling (FIPS 203 Algorithm 7) over `buf`. Coefficients
+// are canonical [0,q). Returns the number of whole 3-byte groups consumed and
+// whether all 256 coefficients were accepted; if the buffer is too short the
+// caller must squeeze more and continue.
+pub fn parse(a: *Poly, buf: []const u8) ParseResult {
+    var r = sampleReject(a, buf, 0);
+    return ParseResult{ .consumed = r.consumed, .full = (r.next_j == N) };
 }
 
 // Compress_d(x) = round(2^d * x / q) mod 2^d (FIPS 203 Section 4.2).
@@ -511,23 +524,9 @@ fn sampleNtt(p: *Poly, seed: *const [34]u8) void {
     while (j < N) {
         shake.shake128Final(&xof, buf[len .. len + 168]);
         len += 168;
-        var i: usize = 0;
-        while (i + 3 <= len and j < N) {
-            var b0: u32 = @intCast(u32, buf[i]);
-            var b1: u32 = @intCast(u32, buf[i + 1]);
-            var b2: u32 = @intCast(u32, buf[i + 2]);
-            i += 3;
-            var d1: u32 = b0 + 256 * (b1 & 0x0F);
-            var d2: u32 = (b1 >> 4) + 16 * b2;
-            if (d1 < MLKEM_Q) {
-                p[j] = @intCast(u16, d1);
-                j += 1;
-            }
-            if (j < N and d2 < MLKEM_Q) {
-                p[j] = @intCast(u16, d2);
-                j += 1;
-            }
-        }
+        var r = sampleReject(p, buf[0..len], j);
+        var i: usize = r.consumed;
+        j = r.next_j;
         var rem: usize = len - i;
         var t: usize = 0;
         while (t < rem) : (t += 1) buf[t] = buf[i + t];

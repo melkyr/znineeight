@@ -25,30 +25,30 @@ const rand = @import("std_rand.zig");
 pub const group_x25519_mlkem768: u16 = 0x11EC;
 pub const group_secp256r1_mlkem768: u16 = 0x11EB;
 
-pub const x25519_mlkem768_client_share_len: usize = 1216;
-pub const x25519_mlkem768_server_share_len: usize = 1120;
-pub const x25519_mlkem768_shared_secret_len: usize = 64;
-
-pub const secp256r1_mlkem768_client_share_len: usize = 1249;
-pub const secp256r1_mlkem768_server_share_len: usize = 1153;
-pub const secp256r1_mlkem768_shared_secret_len: usize = 64;
-
-const mlkem768_ek_len: usize = 1184;
-const mlkem768_ct_len: usize = 1088;
-const mlkem768_dk_len: usize = 2400;
+const mlkem768_ek_len: usize = @intCast(usize, mlkem.mlkem768.ek_bytes);
+const mlkem768_ct_len: usize = @intCast(usize, mlkem.mlkem768.ct_bytes);
+const mlkem768_dk_len: usize = @intCast(usize, mlkem.mlkem768.dk_bytes);
 const mlkem768_ss_len: usize = 32;
 const x25519_len: usize = 32;
 const p256_pub_len: usize = 65;
 const p256_priv_len: usize = 32;
 
+pub const x25519_mlkem768_client_share_len: usize = mlkem768_ek_len + x25519_len;
+pub const x25519_mlkem768_server_share_len: usize = mlkem768_ct_len + x25519_len;
+pub const x25519_mlkem768_shared_secret_len: usize = mlkem768_ss_len + x25519_len;
+
+pub const secp256r1_mlkem768_client_share_len: usize = p256_pub_len + mlkem768_ek_len;
+pub const secp256r1_mlkem768_server_share_len: usize = p256_pub_len + mlkem768_ct_len;
+pub const secp256r1_mlkem768_shared_secret_len: usize = mlkem768_ss_len + p256_priv_len;
+
 pub const X25519MlKem768State = struct {
-    mlkem_dk: [mlkem768_dk_len]u8,
-    x25519_private: [x25519_len]u8,
+    mlkem_dk: [2400]u8,
+    x25519_private: [32]u8,
 };
 
 pub const SecP256r1MlKem768State = struct {
-    mlkem_dk: [mlkem768_dk_len]u8,
-    p256_private: [p256_priv_len]u8,
+    mlkem_dk: [2400]u8,
+    p256_private: [32]u8,
 };
 
 fn copyBytes(dst: []u8, src: []const u8) void {

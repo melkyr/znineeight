@@ -39,6 +39,7 @@
 
 const cipher = @import("std_cipher.zig");
 const crypto = @import("std_crypto.zig");
+const rsa = @import("std_rsa.zig");
 const ecc = @import("std_ecc.zig");
 const rand = @import("std_rand.zig");
 const x509 = @import("std_x509.zig");
@@ -1435,8 +1436,8 @@ fn verifyServerKeyExchange(sess: *TlsSession, params: []const u8, sig_alg: u16, 
         crypto.sha256Update(&h, sess.server_random[0..]);
         crypto.sha256Update(&h, params);
         crypto.sha256Final(&h, &hash);
-        crypto.rsaVerifyPkcs1v15(sess.peer_key.rsa_n[0..sess.peer_key.rsa_n_len],
-            sess.peer_key.rsa_e, crypto.HashAlg.sha256, hash[0..], sig) catch return error.BadSignature;
+        rsa.rsaVerifyPkcs1v15(sess.peer_key.rsa_n[0..sess.peer_key.rsa_n_len],
+            sess.peer_key.rsa_e, rsa.HashAlg.sha256, hash[0..], sig) catch return error.BadSignature;
         return;
     }
     if (sig_alg == sig_rsa_pkcs1_sha384) {
@@ -1447,8 +1448,8 @@ fn verifyServerKeyExchange(sess: *TlsSession, params: []const u8, sig_alg: u16, 
         crypto.sha384Update(&h, sess.server_random[0..]);
         crypto.sha384Update(&h, params);
         crypto.sha384Final(&h, &hash);
-        crypto.rsaVerifyPkcs1v15(sess.peer_key.rsa_n[0..sess.peer_key.rsa_n_len],
-            sess.peer_key.rsa_e, crypto.HashAlg.sha384, hash[0..], sig) catch return error.BadSignature;
+        rsa.rsaVerifyPkcs1v15(sess.peer_key.rsa_n[0..sess.peer_key.rsa_n_len],
+            sess.peer_key.rsa_e, rsa.HashAlg.sha384, hash[0..], sig) catch return error.BadSignature;
         return;
     }
     if (sig_alg == sig_rsa_pkcs1_sha512) {
@@ -1459,8 +1460,8 @@ fn verifyServerKeyExchange(sess: *TlsSession, params: []const u8, sig_alg: u16, 
         crypto.sha512Update(&h, sess.server_random[0..]);
         crypto.sha512Update(&h, params);
         crypto.sha512Final(&h, &hash);
-        crypto.rsaVerifyPkcs1v15(sess.peer_key.rsa_n[0..sess.peer_key.rsa_n_len],
-            sess.peer_key.rsa_e, crypto.HashAlg.sha512, hash[0..], sig) catch return error.BadSignature;
+        rsa.rsaVerifyPkcs1v15(sess.peer_key.rsa_n[0..sess.peer_key.rsa_n_len],
+            sess.peer_key.rsa_e, rsa.HashAlg.sha512, hash[0..], sig) catch return error.BadSignature;
         return;
     }
     if (sig_alg == sig_rsa_pss_rsae_sha256) {
@@ -1471,8 +1472,8 @@ fn verifyServerKeyExchange(sess: *TlsSession, params: []const u8, sig_alg: u16, 
         crypto.sha256Update(&h, sess.server_random[0..]);
         crypto.sha256Update(&h, params);
         crypto.sha256Final(&h, &hash);
-        crypto.rsaVerifyPss(sess.peer_key.rsa_n[0..sess.peer_key.rsa_n_len],
-            sess.peer_key.rsa_e, crypto.HashAlg.sha256, hash[0..], 32, sig) catch return error.BadSignature;
+        rsa.rsaVerifyPss(sess.peer_key.rsa_n[0..sess.peer_key.rsa_n_len],
+            sess.peer_key.rsa_e, rsa.HashAlg.sha256, hash[0..], 32, sig) catch return error.BadSignature;
         return;
     }
     if (sig_alg == sig_rsa_pss_rsae_sha384) {
@@ -1483,8 +1484,8 @@ fn verifyServerKeyExchange(sess: *TlsSession, params: []const u8, sig_alg: u16, 
         crypto.sha384Update(&h, sess.server_random[0..]);
         crypto.sha384Update(&h, params);
         crypto.sha384Final(&h, &hash);
-        crypto.rsaVerifyPss(sess.peer_key.rsa_n[0..sess.peer_key.rsa_n_len],
-            sess.peer_key.rsa_e, crypto.HashAlg.sha384, hash[0..], 48, sig) catch return error.BadSignature;
+        rsa.rsaVerifyPss(sess.peer_key.rsa_n[0..sess.peer_key.rsa_n_len],
+            sess.peer_key.rsa_e, rsa.HashAlg.sha384, hash[0..], 48, sig) catch return error.BadSignature;
         return;
     }
     if (sig_alg == sig_rsa_pss_rsae_sha512) {
@@ -1495,8 +1496,8 @@ fn verifyServerKeyExchange(sess: *TlsSession, params: []const u8, sig_alg: u16, 
         crypto.sha512Update(&h, sess.server_random[0..]);
         crypto.sha512Update(&h, params);
         crypto.sha512Final(&h, &hash);
-        crypto.rsaVerifyPss(sess.peer_key.rsa_n[0..sess.peer_key.rsa_n_len],
-            sess.peer_key.rsa_e, crypto.HashAlg.sha512, hash[0..], 64, sig) catch return error.BadSignature;
+        rsa.rsaVerifyPss(sess.peer_key.rsa_n[0..sess.peer_key.rsa_n_len],
+            sess.peer_key.rsa_e, rsa.HashAlg.sha512, hash[0..], 64, sig) catch return error.BadSignature;
         return;
     }
     return error.UnsupportedAlgorithm;
@@ -2574,8 +2575,8 @@ fn handleCertificateVerify(sess: *TlsSession, body: []const u8) TlsError!void {
         var h = crypto.sha256Init();
         crypto.sha256Update(&h, content[0..content_len]);
         crypto.sha256Final(&h, &hash);
-        crypto.rsaVerifyPss(sess.peer_key.rsa_n[0..sess.peer_key.rsa_n_len],
-            sess.peer_key.rsa_e, crypto.HashAlg.sha256, hash[0..], 32, sig) catch return error.HandshakeFailed;
+        rsa.rsaVerifyPss(sess.peer_key.rsa_n[0..sess.peer_key.rsa_n_len],
+            sess.peer_key.rsa_e, rsa.HashAlg.sha256, hash[0..], 32, sig) catch return error.HandshakeFailed;
         return;
     }
     if (scheme == sig_rsa_pss_rsae_sha384) {
@@ -2584,8 +2585,8 @@ fn handleCertificateVerify(sess: *TlsSession, body: []const u8) TlsError!void {
         var h = crypto.sha384Init();
         crypto.sha384Update(&h, content[0..content_len]);
         crypto.sha384Final(&h, &hash);
-        crypto.rsaVerifyPss(sess.peer_key.rsa_n[0..sess.peer_key.rsa_n_len],
-            sess.peer_key.rsa_e, crypto.HashAlg.sha384, hash[0..], 48, sig) catch return error.HandshakeFailed;
+        rsa.rsaVerifyPss(sess.peer_key.rsa_n[0..sess.peer_key.rsa_n_len],
+            sess.peer_key.rsa_e, rsa.HashAlg.sha384, hash[0..], 48, sig) catch return error.HandshakeFailed;
         return;
     }
     if (scheme == sig_rsa_pss_rsae_sha512) {
@@ -2594,8 +2595,8 @@ fn handleCertificateVerify(sess: *TlsSession, body: []const u8) TlsError!void {
         var h = crypto.sha512Init();
         crypto.sha512Update(&h, content[0..content_len]);
         crypto.sha512Final(&h, &hash);
-        crypto.rsaVerifyPss(sess.peer_key.rsa_n[0..sess.peer_key.rsa_n_len],
-            sess.peer_key.rsa_e, crypto.HashAlg.sha512, hash[0..], 64, sig) catch return error.HandshakeFailed;
+        rsa.rsaVerifyPss(sess.peer_key.rsa_n[0..sess.peer_key.rsa_n_len],
+            sess.peer_key.rsa_e, rsa.HashAlg.sha512, hash[0..], 64, sig) catch return error.HandshakeFailed;
         return;
     }
     if (scheme == sig_mldsa44) {

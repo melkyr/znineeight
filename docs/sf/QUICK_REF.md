@@ -245,21 +245,21 @@ the current `sf/src` set into the produced compiler's `lib/` and the archive;
 `LC_ALL=C` sorted order),
 and `SEED_README.txt`.
 
-**Std-module inventory:** the `sf/src` std set is **113** `std_*.zig` + `std.zig`
+**Std-module inventory:** the `sf/src` std set is **114** `std_*.zig` + `std.zig`
 (`std_io`, `std_fmt`, `std_arena`, `std_str`, `std_mem`, `std_math`, `std_debug`,
 `std_net`, `std_async`, `std_audio`, `std_audio_core`, `std_bits`, `std_os`, `std_os_pal`, `std_time`,
 `std_time_pal`, `std_page`, `std_page_pal`, `std_gpa`, `std_pool`, `std_buf`,
 `std_file`, `std_file_pal`, `std_stdin`,
 `std_stdin_pal`, `std_stream`, `std_crypto`, `std_cipher`, `std_ecc`, `std_endian`,
 `std_parse`, `std_bencode`, `std_bmp`,
-`std_map`, `std_sort`, `std_heap`, `std_rle`, `std_rootca`, `std_rootca_data`, `std_base64`, `std_hex`,
+`std_map`, `std_sort`, `std_heap`, `std_rle`, `std_rootca`, `std_rootca_data`, `std_rsa`, `std_base64`, `std_hex`,
 `std_utf8`, `std_http`, `std_http1`, `std_multipart`, `std_rand`, `std_noise`, `std_lz4`, `std_zstd`,
 `std_deflate`, `std_ddraw`, `std_ddraw_pal`, `std_dinput`, `std_dinput_pal`, `std_dsound`, `std_dsound_pal`, `std_num`, `std_path83`, `std_pathfind`, `std_hpa`, `std_physics`, `std_qr`, `std_asn1`, `std_x509`,
 `std_tls`, `std_tls_io`, `std_hpack`, `std_http2`, `std_http2_io`, `std_win32_base`, `std_win32_gdi`, `std_win32_shell`, `std_wireguard`, `std_wsa_async`, `std_tcpip`, `std_gfx`, `std_gfx_pal`, `std_gfx_px`, `std_gfx_px_core`,
 `std_sntp`, `std_state`, `std_time_sync`, `std_shell`, `std_shell_pal`, `std_resident`, `std_resident_pal`, `std_gdi_capture`, `std_fold`, `std_fft`, `std_json`, `std_image`, `std_zip`, `std_png`, `std_pngenc`, `std_jpeg`, `std_gif`, `std_tga`, `std_pnm`, `std_mldsa`, `std_mlkem`, `std_pq_hybrid`, `std_pq_test`, `std_shake`, `std_slhdsa`, `std_jsonw`, `std_upload`, `std_shell_clip`, `std_ui`, `std_gemini`, `std_irc`, `std_ipp`, `std_ps`, `std_pwg`). `std.zig` re-exports
 the core **17** names (`io/fmt/arena/str/mem/math/debug/net/async/bits/os/time/page/gpa/pool/buf/fold`);
 the higher-layer modules (L3-L6) are imported by path, not re-exported.
-`scripts/seed/build_from_seed.sh` installs all 114 into the rebuilt compiler's `lib/`.
+`scripts/seed/build_from_seed.sh` installs all 115 into the rebuilt compiler's `lib/`.
 
 **Phase 3.1 allocators (`std.page`/`std.gpa`/`std.pool`) — scope and limits.**
 `std.page` exposes `posix_mode` = `auto`/`remap`/`protect`/`modern` (POSIX
@@ -274,7 +274,7 @@ GPA magic/ownership validation. TLS is design-only; `.encrypted` is deferred;
 there is no compiler allocator migration and no security or cycle-target claim.
 Win9x evidence is cross-build/Wine only.
 **`std_crypto` (M4):** carries streaming SHA-1/SHA-256/MD5 + CRC-32 plus RC4 (`rc4Init`/`rc4Apply`, RFC 6229 vectors) and modular exponentiation (`modpow`, fixed 32-bit limbs sized for the MSE/PE 768-bit Diffie-Hellman prime) for the encrypted handshake.
-**`std_crypto` M2 additions:** SHA-384/512, HMAC-SHA256 (one-shot + streaming), HKDF extract/expand (RFC 5869), BLAKE2s + HMAC-BLAKE2s (RFC 7693 / WireGuard MAC), and verify-only RSA PKCS#1 v1.5 / PSS (RFC 8017, generic modexp cap 4096-bit). Errors: `BadSignature` / `Corrupt` (`UnsupportedAlgorithm` is unrepresentable via `HashAlg`).
+**`std_crypto` M2 additions:** SHA-384/512, HMAC-SHA256 (one-shot + streaming), HKDF extract/expand (RFC 5869), BLAKE2s + HMAC-BLAKE2s (RFC 7693 / WireGuard MAC). **`std_rsa`:** verify-only RSA PKCS#1 v1.5 / PSS (RFC 8017, generic modexp cap 4096-bit) over `std_crypto` hashes; errors `BadSignature` / `Corrupt` (`UnsupportedAlgorithm` is unrepresentable via `HashAlg`).
 **`std_cipher` (M2):** ChaCha20 (RFC 8439, 20 rounds unrolled), Poly1305 (donna 5×26-bit limbs, constant-time), ChaCha20-Poly1305 AEAD (`error.AuthenticationFailed`), AES-128 (FIPS-197, 4 KiB `const` T-tables `R/r` rodata), AES-128-GCM (SP800-38D, GHASH 4-bit tables). Pure, no heap/arena; fixtures `stdlib_chacha_poly_xmod` + `stdlib_aes_gcm_xmod`; T-table gate `scripts/compiler/gate_cipher_rodata.sh`. Doc: `sf/docs/std_lib/cipher.md`.
 **`std_ecc` (M2):** X25519 (ref10 26/25-bit ladder, RFC 7748 clamp + all-zero `error.WeakPublicKey`), P-256 keygen/ECDH/ECDSA verify, P-384 ECDSA verify (shared BearSSL i31 engine, MIT). No heap/libm/f64; constant-time scalar paths; uncompressed pubkeys 65/97 bytes. Fixtures `stdlib_x25519_xmod` + `stdlib_ecc_verify_xmod` (plus `scripts/stdlib/run_ecc_safe.sh`). Doc: `sf/docs/std_lib/ecc.md`.
 **`std_asn1` (M3):** streaming DER TLV reader (`Asn1Reader`/`Tlv`/`TagClass`, `asn1Init`/`asn1Remaining`/`asn1ReadTlv`); no allocation, slices alias the input, definite/minimal-length only, `error.Corrupt` only. Fixture `stdlib_asn1_xmod`. Doc: `sf/docs/std_lib/asn1.md`.

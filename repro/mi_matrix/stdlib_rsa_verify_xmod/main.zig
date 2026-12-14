@@ -1,8 +1,8 @@
-// stdlib_rsa_verify_xmod — STDLIB std_crypto (L5) RSA verify GREEN fixture.
+// stdlib_rsa_verify_xmod — STDLIB std_rsa (L5) RSA verify GREEN fixture.
 //
-// std_crypto.zig is a PURE (no imports, no allocation) Z98 module; this
-// fixture imports it by module basename and exercises the verify-only RSA
-// API:
+// std_rsa.zig is an allocation-free Z98 module that imports std_crypto for
+// SHA; this fixture imports it by module basename and exercises the
+// verify-only RSA API:
 //   - rsaVerifyPkcs1v15(n, e, HashAlg, hash, sig)  (RFC 8017 §8.2.2)
 //   - rsaVerifyPss(n, e, HashAlg, hash, salt_len, sig) (RFC 8017 §8.1.2)
 //
@@ -16,7 +16,7 @@
 // GREEN (contract): deterministic byte-exact stdout `crypto rsa verify ok\n`
 // (RUNRC=0). A mismatch increments g_fail and calls @panic.
 const std = @import("std");
-const crypto = @import("std_crypto.zig");
+const rsa = @import("std_rsa.zig");
 
 var g_fail: u32 = 0;
 
@@ -27,36 +27,36 @@ fn ck(cond: bool, what: []const u8) void {
     }
 }
 
-fn checkGoodPkcs1(n: []const u8, e: u32, alg: crypto.HashAlg, hash: []const u8, sig: []const u8, what: []const u8) void {
+fn checkGoodPkcs1(n: []const u8, e: u32, alg: rsa.HashAlg, hash: []const u8, sig: []const u8, what: []const u8) void {
     var ok: bool = true;
-    crypto.rsaVerifyPkcs1v15(n, e, alg, hash, sig) catch |err| {
+    rsa.rsaVerifyPkcs1v15(n, e, alg, hash, sig) catch |err| {
         ck(err == error.BadSignature, what);
         ok = false;
     };
     ck(ok, what);
 }
 
-fn checkBadPkcs1(n: []const u8, e: u32, alg: crypto.HashAlg, hash: []const u8, sig: []const u8, what: []const u8) void {
+fn checkBadPkcs1(n: []const u8, e: u32, alg: rsa.HashAlg, hash: []const u8, sig: []const u8, what: []const u8) void {
     var saw: bool = false;
-    crypto.rsaVerifyPkcs1v15(n, e, alg, hash, sig) catch |err| {
+    rsa.rsaVerifyPkcs1v15(n, e, alg, hash, sig) catch |err| {
         ck(err == error.BadSignature, what);
         saw = true;
     };
     ck(saw, what);
 }
 
-fn checkGoodPss(n: []const u8, e: u32, alg: crypto.HashAlg, hash: []const u8, salt_len: u32, sig: []const u8, what: []const u8) void {
+fn checkGoodPss(n: []const u8, e: u32, alg: rsa.HashAlg, hash: []const u8, salt_len: u32, sig: []const u8, what: []const u8) void {
     var ok: bool = true;
-    crypto.rsaVerifyPss(n, e, alg, hash, salt_len, sig) catch |err| {
+    rsa.rsaVerifyPss(n, e, alg, hash, salt_len, sig) catch |err| {
         ck(err == error.BadSignature, what);
         ok = false;
     };
     ck(ok, what);
 }
 
-fn checkBadPss(n: []const u8, e: u32, alg: crypto.HashAlg, hash: []const u8, salt_len: u32, sig: []const u8, what: []const u8) void {
+fn checkBadPss(n: []const u8, e: u32, alg: rsa.HashAlg, hash: []const u8, salt_len: u32, sig: []const u8, what: []const u8) void {
     var saw: bool = false;
-    crypto.rsaVerifyPss(n, e, alg, hash, salt_len, sig) catch |err| {
+    rsa.rsaVerifyPss(n, e, alg, hash, salt_len, sig) catch |err| {
         ck(err == error.BadSignature, what);
         saw = true;
     };
@@ -201,35 +201,35 @@ pub fn main() void {
         0x8d, 0xad, 0x4b, 0x7c,
     };
 
-    checkGoodPkcs1(n[0..], 65537, crypto.HashAlg.sha256, h256[0..], sig_pkcs1_256[0..], "pkcs1 sha256 good");
-    checkGoodPkcs1(n[0..], 65537, crypto.HashAlg.sha384, h384[0..], sig_pkcs1_384[0..], "pkcs1 sha384 good");
+    checkGoodPkcs1(n[0..], 65537, rsa.HashAlg.sha256, h256[0..], sig_pkcs1_256[0..], "pkcs1 sha256 good");
+    checkGoodPkcs1(n[0..], 65537, rsa.HashAlg.sha384, h384[0..], sig_pkcs1_384[0..], "pkcs1 sha384 good");
 
     var bad1: [256]u8 = undefined;
     var i: usize = 0;
     while (i < 256) : (i += 1) bad1[i] = sig_pkcs1_256[i];
     bad1[0] = bad1[0] ^ 0x01;
-    checkBadPkcs1(n[0..], 65537, crypto.HashAlg.sha256, h256[0..], bad1[0..], "pkcs1 corrupted first byte");
+    checkBadPkcs1(n[0..], 65537, rsa.HashAlg.sha256, h256[0..], bad1[0..], "pkcs1 corrupted first byte");
 
     var bad2: [256]u8 = undefined;
     i = 0;
     while (i < 256) : (i += 1) bad2[i] = sig_pkcs1_384[i];
     bad2[255] = bad2[255] ^ 0x80;
-    checkBadPkcs1(n[0..], 65537, crypto.HashAlg.sha384, h384[0..], bad2[0..], "pkcs1 corrupted last byte");
+    checkBadPkcs1(n[0..], 65537, rsa.HashAlg.sha384, h384[0..], bad2[0..], "pkcs1 corrupted last byte");
 
-    checkGoodPss(n[0..], 65537, crypto.HashAlg.sha256, h256[0..], 32, sig_pss_32[0..], "pss salt32 good");
-    checkGoodPss(n[0..], 65537, crypto.HashAlg.sha256, h256[0..], 0, sig_pss_0[0..], "pss salt0 good");
+    checkGoodPss(n[0..], 65537, rsa.HashAlg.sha256, h256[0..], 32, sig_pss_32[0..], "pss salt32 good");
+    checkGoodPss(n[0..], 65537, rsa.HashAlg.sha256, h256[0..], 0, sig_pss_0[0..], "pss salt0 good");
 
     var bad3: [256]u8 = undefined;
     i = 0;
     while (i < 256) : (i += 1) bad3[i] = sig_pss_32[i];
     bad3[0] = bad3[0] ^ 0x01;
-    checkBadPss(n[0..], 65537, crypto.HashAlg.sha256, h256[0..], 32, bad3[0..], "pss salt32 corrupted");
+    checkBadPss(n[0..], 65537, rsa.HashAlg.sha256, h256[0..], 32, bad3[0..], "pss salt32 corrupted");
 
     var bad4: [256]u8 = undefined;
     i = 0;
     while (i < 256) : (i += 1) bad4[i] = sig_pss_0[i];
     bad4[255] = bad4[255] ^ 0x80;
-    checkBadPss(n[0..], 65537, crypto.HashAlg.sha256, h256[0..], 0, bad4[0..], "pss salt0 corrupted");
+    checkBadPss(n[0..], 65537, rsa.HashAlg.sha256, h256[0..], 0, bad4[0..], "pss salt0 corrupted");
 
     // Spec-required oversized salt_len cases (u32 max and 2^31). Both MUST
     // return BadSignature. They are non-discriminating against the pre-fix
@@ -239,8 +239,8 @@ pub fn main() void {
     // impossible: every overflowing salt_len yields ps_len >= db_len, so the
     // pre-fix code reads uninitialized db beyond the decoded DB. Making that
     // deterministic would require exposing pssCheck or changing the API/plan.
-    checkBadPss(n[0..], 65537, crypto.HashAlg.sha256, h256[0..], 0xFFFFFFFF, sig_pss_32[0..], "pss salt_len u32 max rejected");
-    checkBadPss(n[0..], 65537, crypto.HashAlg.sha256, h256[0..], 0x80000000, sig_pss_32[0..], "pss salt_len 2^31 rejected");
+    checkBadPss(n[0..], 65537, rsa.HashAlg.sha256, h256[0..], 0xFFFFFFFF, sig_pss_32[0..], "pss salt_len u32 max rejected");
+    checkBadPss(n[0..], 65537, rsa.HashAlg.sha256, h256[0..], 0x80000000, sig_pss_32[0..], "pss salt_len 2^31 rejected");
 
     if (g_fail == 0) {
         std.io.write("crypto rsa verify ok\n");

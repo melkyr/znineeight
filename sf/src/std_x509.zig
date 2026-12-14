@@ -29,6 +29,7 @@
 
 const asn1 = @import("std_asn1.zig");
 const crypto = @import("std_crypto.zig");
+const rsa = @import("std_rsa.zig");
 const ecc = @import("std_ecc.zig");
 const mldsa = @import("std_mldsa.zig");
 const slhdsa = @import("std_slhdsa.zig");
@@ -1346,19 +1347,19 @@ fn verifySignature(cert: *const PathNode, issuer_spki: []const u8) X509VerifyErr
             var h = crypto.sha256Init();
             crypto.sha256Update(&h, cert.tbs);
             crypto.sha256Final(&h, &hash);
-            crypto.rsaVerifyPkcs1v15(n, e, crypto.HashAlg.sha256, hash[0..], cert.sig) catch return error.BadSignature;
+            rsa.rsaVerifyPkcs1v15(n, e, rsa.HashAlg.sha256, hash[0..], cert.sig) catch return error.BadSignature;
         } else if (cert.sig_alg == SigAlg.rsa_pkcs1_sha384) {
             var hash: [48]u8 = undefined;
             var h = crypto.sha384Init();
             crypto.sha384Update(&h, cert.tbs);
             crypto.sha384Final(&h, &hash);
-            crypto.rsaVerifyPkcs1v15(n, e, crypto.HashAlg.sha384, hash[0..], cert.sig) catch return error.BadSignature;
+            rsa.rsaVerifyPkcs1v15(n, e, rsa.HashAlg.sha384, hash[0..], cert.sig) catch return error.BadSignature;
         } else {
             var hash: [64]u8 = undefined;
             var h = crypto.sha512Init();
             crypto.sha512Update(&h, cert.tbs);
             crypto.sha512Final(&h, &hash);
-            crypto.rsaVerifyPkcs1v15(n, e, crypto.HashAlg.sha512, hash[0..], cert.sig) catch return error.BadSignature;
+            rsa.rsaVerifyPkcs1v15(n, e, rsa.HashAlg.sha512, hash[0..], cert.sig) catch return error.BadSignature;
         }
         return;
     }
@@ -1388,19 +1389,19 @@ fn verifySignature(cert: *const PathNode, issuer_spki: []const u8) X509VerifyErr
             var h = crypto.sha256Init();
             crypto.sha256Update(&h, cert.tbs);
             crypto.sha256Final(&h, &hash);
-            crypto.rsaVerifyPss(n, e, crypto.HashAlg.sha256, hash[0..], p.salt_len, cert.sig) catch return error.BadSignature;
+            rsa.rsaVerifyPss(n, e, rsa.HashAlg.sha256, hash[0..], p.salt_len, cert.sig) catch return error.BadSignature;
         } else if (p.hash == PssHash.sha384) {
             var hash: [48]u8 = undefined;
             var h = crypto.sha384Init();
             crypto.sha384Update(&h, cert.tbs);
             crypto.sha384Final(&h, &hash);
-            crypto.rsaVerifyPss(n, e, crypto.HashAlg.sha384, hash[0..], p.salt_len, cert.sig) catch return error.BadSignature;
+            rsa.rsaVerifyPss(n, e, rsa.HashAlg.sha384, hash[0..], p.salt_len, cert.sig) catch return error.BadSignature;
         } else {
             var hash: [64]u8 = undefined;
             var h = crypto.sha512Init();
             crypto.sha512Update(&h, cert.tbs);
             crypto.sha512Final(&h, &hash);
-            crypto.rsaVerifyPss(n, e, crypto.HashAlg.sha512, hash[0..], p.salt_len, cert.sig) catch return error.BadSignature;
+            rsa.rsaVerifyPss(n, e, rsa.HashAlg.sha512, hash[0..], p.salt_len, cert.sig) catch return error.BadSignature;
         }
         return;
     }
