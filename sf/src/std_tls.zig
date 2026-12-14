@@ -49,12 +49,13 @@ const pqhybrid = @import("std_pq_hybrid.zig");
 const mldsa = @import("std_mldsa.zig");
 const slhdsa = @import("std_slhdsa.zig");
 
-// TLS 1.2 caps a plaintext record fragment at 2^14 bytes. AEAD wire payloads
-// add the ChaCha20-Poly1305 tag (16) or the AES-GCM explicit nonce + tag
-// (8 + 16); the larger of those defines the wire framing ceiling.
+// TLS 1.2 caps a plaintext record fragment at 2^14 bytes. TLS 1.3 permits a
+// TLSCiphertext up to 2^14 + 256 bytes (RFC 8446 §5.2); that is the framing
+// ceiling for every record. AEAD protection still enforces the 2^14 plaintext
+// content cap.
 pub const TLS_MAX_PLAINTEXT_RECORD: usize = 16384;
 pub const TLS_MAX_RECORD: usize = TLS_MAX_PLAINTEXT_RECORD;
-pub const TLS_MAX_WIRE_RECORD: usize = TLS_MAX_PLAINTEXT_RECORD + 8 + 16;
+pub const TLS_MAX_WIRE_RECORD: usize = TLS_MAX_PLAINTEXT_RECORD + 256;
 pub const RECORD_HEADER_LEN: usize = 5;
 pub const TLS_VERSION_12: u16 = 0x0303;
 pub const TLS_VERSION_13: u16 = 0x0304;
@@ -441,14 +442,15 @@ pub fn protectRecord13(suite: CipherSuite, key: []const u8, fixed_iv: []const u8
     return total;
 }
 
-// Returns the plaintext length INCLUDING the trailing inner content type byte.
+// Returns the plaintext length INCLUDING the trailing inner content type byte,
+// with any RFC 8446 padding zeros stripped.
 pub fn unprotectRecord13(suite: CipherSuite, key: []const u8, fixed_iv: []const u8, seq: u64, record: []const u8, out: []u8) RecordError!usize {
     if (key.len != suiteKeyLen(suite)) return error.Corrupt;
     if (fixed_iv.len != 12) return error.Corrupt;
     if (record.len > TLS_MAX_WIRE_RECORD) return error.RecordTooLarge;
     if (record.len < 1 + 16) return error.Corrupt;
     const pt_len = record.len - 16;
-    if (pt_len > TLS_MAX_PLAINTEXT_RECORD + 1) return error.RecordTooLarge;
+    if (pt_len > TLS_MAX_WIRE_RECORD - 16) return error.RecordTooLarge;
     if (out.len < pt_len) return error.Corrupt;
 
     var aad: [5]u8 = undefined;
@@ -457,7 +459,10 @@ pub fn unprotectRecord13(suite: CipherSuite, key: []const u8, fixed_iv: []const 
     try recordNonce13(fixed_iv, seq, &nonce);
     var tag: *const [16]u8 = @ptrCast(*const [16]u8, &record[pt_len]);
     try openFragment(suite, key, &nonce, aad[0..], record[0..pt_len], tag, out[0..pt_len]);
-    return pt_len;
+    var end = pt_len;
+    while (end > 0 and out[end - 1] == 0) end -= 1;
+    if (end == 0) return error.Corrupt;
+    return end;
 }
 
 // ---------------------------------------------------------------------------
@@ -473,6 +478,7 @@ const TLS_PENDING_MAX: usize = 8192;
 const TLS_APP_MAX: usize = TLS_MAX_RECORD * 2;
 const TLS_MAX_PLAINTEXT_PER_RECORD: usize = TLS_MAX_PLAINTEXT_RECORD;
 
+const hs_hello_request: u8 = 0;
 const hs_client_hello: u8 = 1;
 const hs_server_hello: u8 = 2;
 const hs_new_session_ticket: u8 = 4;
@@ -487,6 +493,7 @@ const hs_finished: u8 = 20;
 const hs_key_update: u8 = 24;
 
 const group_secp256r1: u16 = 0x0017;
+const group_secp384r1: u16 = 0x0018;
 const group_x25519: u16 = 0x001D;
 // RFC 10024 registered hybrid groups (handshake wiring lands in Task 11).
 const group_x25519_mlkem768: u16 = 0x11EC;
@@ -495,8 +502,11 @@ const group_secp256r1_mlkem768: u16 = 0x11EB;
 const sig_ecdsa_sha256: u16 = 0x0403;
 const sig_ecdsa_sha384: u16 = 0x0503;
 const sig_rsa_pkcs1_sha256: u16 = 0x0401;
+const sig_rsa_pkcs1_sha384: u16 = 0x0501;
+const sig_rsa_pkcs1_sha512: u16 = 0x0601;
 const sig_rsa_pss_rsae_sha256: u16 = 0x0804;
 const sig_rsa_pss_rsae_sha384: u16 = 0x0805;
+const sig_rsa_pss_rsae_sha512: u16 = 0x0806;
 const sig_rsa_pkcs1_sha1: u16 = 0x0201;
 
 // IANA TLS SignatureScheme values for the NIST CSOR PQ algorithms (preflight
@@ -533,10 +543,12 @@ const ext_server_name: u16 = 0x0000;
 const ext_supported_groups: u16 = 0x000A;
 const ext_ec_point_formats: u16 = 0x000B;
 const ext_signature_algorithms: u16 = 0x000D;
+const ext_extended_master_secret: u16 = 0x0017;
 const ext_supported_versions: u16 = 0x002B;
 const ext_key_share: u16 = 0x0033;
 const ext_alpn: u16 = 0x0010;
 const ext_cookie: u16 = 0x002C;
+const suite_empty_renegotiation_info_scsv: u16 = 0x00FF;
 
 const hs_message_hash: u8 = 254;
 
@@ -715,7 +727,7 @@ pub const TlsSession = struct {
     suite: CipherSuite,
     alpn: AlpnProtocol,
     peer_group: u16,
-    peer_pub: [65]u8,
+    peer_pub: [133]u8,
     peer_pub_len: usize,
     peer_key: PeerKey,
     peer_cert_verify_len: usize,
@@ -736,6 +748,12 @@ pub const TlsSession = struct {
     cr_seen_in_state: bool,
     last_reason: TlsReason,
     last_alert: TlsAlert,
+    // RFC 7627 extended master secret (TLS 1.2). `ems_session_hash` holds the
+    // SHA-256 transcript hash at master-secret derivation when negotiated.
+    ems_offered: bool,
+    ems_negotiated: bool,
+    ems_session_hash: [32]u8,
+    ems_session_hash_valid: bool,
     // RFC 8446 HelloRetryRequest state. `ch1_sha*` snapshot the transcript
     // after the first ClientHello so message_hash(ClientHello1) can be
     // recomputed under the HRR-selected hash. `hrr_cookie` holds the raw
@@ -746,6 +764,10 @@ pub const TlsSession = struct {
     hrr_cookie: [1024]u8,
     hrr_p256_priv: [32]u8,
     hrr_p256_pub: [65]u8,
+    hrr_p384_priv: [48]u8,
+    hrr_p384_pub: [97]u8,
+    client_p384_priv: [48]u8,
+    client_p384_pub: [97]u8,
     ch1_sha256: crypto.Sha256,
     ch1_sha384: crypto.Sha384,
     // Client hybrid key-exchange state: one ML-KEM-768 decapsulation key and
@@ -767,7 +789,8 @@ pub const TlsSession = struct {
     server_hs_secret: [48]u8,
     client_app_secret: [48]u8,
     server_app_secret: [48]u8,
-    pre_master: [32]u8,
+    pre_master: [66]u8,
+    pre_master_len: usize,
     master: [48]u8,
     client_key: [32]u8,
     server_key: [32]u8,
@@ -1211,31 +1234,51 @@ fn parsePeerKey(spki: []const u8, out: *PeerKey) TlsError!void {
 fn verifyServerKeyExchange(sess: *TlsSession, params: []const u8, sig_alg: u16, sig: []const u8) TlsError!void {
     sess.peer_cert_sig_alg = sig_alg;
     if (sig_alg == sig_ecdsa_sha256) {
-        if (sess.peer_key.kind != 1) return error.UnsupportedAlgorithm;
+        if (sess.peer_key.kind != 1 and sess.peer_key.kind != 3) return error.UnsupportedAlgorithm;
         var hash: [32]u8 = undefined;
         var h = crypto.sha256Init();
         crypto.sha256Update(&h, sess.client_random[0..]);
         crypto.sha256Update(&h, sess.server_random[0..]);
         crypto.sha256Update(&h, params);
         crypto.sha256Final(&h, &hash);
-        var r: [32]u8 = undefined;
-        var s: [32]u8 = undefined;
-        try parseEcdsaSig(sig, &r, &s);
-        if (!ecc.p256EcdsaVerify(&sess.peer_key.ec_pub, &hash, &r, &s)) return error.BadSignature;
+        if (sess.peer_key.kind == 1) {
+            var r: [32]u8 = undefined;
+            var s: [32]u8 = undefined;
+            try parseEcdsaSig(sig, &r, &s);
+            if (!ecc.p256EcdsaVerify(&sess.peer_key.ec_pub, &hash, &r, &s)) return error.BadSignature;
+            return;
+        }
+        var h48: [48]u8 = undefined;
+        var i: usize = 0;
+        while (i < 16) : (i += 1) h48[i] = 0;
+        copyBytes(h48[16..48], hash[0..32]);
+        var r: [48]u8 = undefined;
+        var s: [48]u8 = undefined;
+        try parseEcdsaSigInto(sig, r[0..], s[0..]);
+        if (!ecc.p384EcdsaVerify(&sess.peer_key.p384_pub, &h48, &r, &s)) return error.BadSignature;
         return;
     }
     if (sig_alg == sig_ecdsa_sha384) {
-        if (sess.peer_key.kind != 3) return error.UnsupportedAlgorithm;
+        if (sess.peer_key.kind != 1 and sess.peer_key.kind != 3) return error.UnsupportedAlgorithm;
         var hash: [48]u8 = undefined;
         var h = crypto.sha384Init();
         crypto.sha384Update(&h, sess.client_random[0..]);
         crypto.sha384Update(&h, sess.server_random[0..]);
         crypto.sha384Update(&h, params);
         crypto.sha384Final(&h, &hash);
-        var r: [48]u8 = undefined;
-        var s: [48]u8 = undefined;
-        try parseEcdsaSigInto(sig, r[0..], s[0..]);
-        if (!ecc.p384EcdsaVerify(&sess.peer_key.p384_pub, &hash, &r, &s)) return error.BadSignature;
+        if (sess.peer_key.kind == 3) {
+            var r: [48]u8 = undefined;
+            var s: [48]u8 = undefined;
+            try parseEcdsaSigInto(sig, r[0..], s[0..]);
+            if (!ecc.p384EcdsaVerify(&sess.peer_key.p384_pub, &hash, &r, &s)) return error.BadSignature;
+            return;
+        }
+        var h32: [32]u8 = undefined;
+        copyBytes(h32[0..32], hash[0..32]);
+        var r: [32]u8 = undefined;
+        var s: [32]u8 = undefined;
+        try parseEcdsaSig(sig, &r, &s);
+        if (!ecc.p256EcdsaVerify(&sess.peer_key.ec_pub, &h32, &r, &s)) return error.BadSignature;
         return;
     }
     if (sig_alg == sig_rsa_pkcs1_sha256) {
@@ -1248,6 +1291,30 @@ fn verifyServerKeyExchange(sess: *TlsSession, params: []const u8, sig_alg: u16, 
         crypto.sha256Final(&h, &hash);
         crypto.rsaVerifyPkcs1v15(sess.peer_key.rsa_n[0..sess.peer_key.rsa_n_len],
             sess.peer_key.rsa_e, crypto.HashAlg.sha256, hash[0..], sig) catch return error.BadSignature;
+        return;
+    }
+    if (sig_alg == sig_rsa_pkcs1_sha384) {
+        if (sess.peer_key.kind != 2) return error.UnsupportedAlgorithm;
+        var hash: [48]u8 = undefined;
+        var h = crypto.sha384Init();
+        crypto.sha384Update(&h, sess.client_random[0..]);
+        crypto.sha384Update(&h, sess.server_random[0..]);
+        crypto.sha384Update(&h, params);
+        crypto.sha384Final(&h, &hash);
+        crypto.rsaVerifyPkcs1v15(sess.peer_key.rsa_n[0..sess.peer_key.rsa_n_len],
+            sess.peer_key.rsa_e, crypto.HashAlg.sha384, hash[0..], sig) catch return error.BadSignature;
+        return;
+    }
+    if (sig_alg == sig_rsa_pkcs1_sha512) {
+        if (sess.peer_key.kind != 2) return error.UnsupportedAlgorithm;
+        var hash: [64]u8 = undefined;
+        var h = crypto.sha512Init();
+        crypto.sha512Update(&h, sess.client_random[0..]);
+        crypto.sha512Update(&h, sess.server_random[0..]);
+        crypto.sha512Update(&h, params);
+        crypto.sha512Final(&h, &hash);
+        crypto.rsaVerifyPkcs1v15(sess.peer_key.rsa_n[0..sess.peer_key.rsa_n_len],
+            sess.peer_key.rsa_e, crypto.HashAlg.sha512, hash[0..], sig) catch return error.BadSignature;
         return;
     }
     if (sig_alg == sig_rsa_pss_rsae_sha256) {
@@ -1272,6 +1339,18 @@ fn verifyServerKeyExchange(sess: *TlsSession, params: []const u8, sig_alg: u16, 
         crypto.sha384Final(&h, &hash);
         crypto.rsaVerifyPss(sess.peer_key.rsa_n[0..sess.peer_key.rsa_n_len],
             sess.peer_key.rsa_e, crypto.HashAlg.sha384, hash[0..], 48, sig) catch return error.BadSignature;
+        return;
+    }
+    if (sig_alg == sig_rsa_pss_rsae_sha512) {
+        if (sess.peer_key.kind != 2) return error.UnsupportedAlgorithm;
+        var hash: [64]u8 = undefined;
+        var h = crypto.sha512Init();
+        crypto.sha512Update(&h, sess.client_random[0..]);
+        crypto.sha512Update(&h, sess.server_random[0..]);
+        crypto.sha512Update(&h, params);
+        crypto.sha512Final(&h, &hash);
+        crypto.rsaVerifyPss(sess.peer_key.rsa_n[0..sess.peer_key.rsa_n_len],
+            sess.peer_key.rsa_e, crypto.HashAlg.sha512, hash[0..], 64, sig) catch return error.BadSignature;
         return;
     }
     return error.UnsupportedAlgorithm;
@@ -1304,9 +1383,20 @@ fn queueRecord(sess: *TlsSession, content_type: u8, payload: []const u8) TlsErro
 
 fn deriveKeys(sess: *TlsSession) void {
     var seed: [64]u8 = undefined;
-    copyBytes(seed[0..32], sess.client_random[0..]);
-    copyBytes(seed[32..64], sess.server_random[0..]);
-    prfSha256(sess.pre_master[0..], "master secret", seed[0..], sess.master[0..]);
+    if (sess.ems_negotiated) {
+        var h = sess.transcript_sha256;
+        var sh: [32]u8 = undefined;
+        crypto.sha256Final(&h, &sh);
+        copyBytes(sess.ems_session_hash[0..], sh[0..]);
+        sess.ems_session_hash_valid = true;
+        prfSha256(sess.pre_master[0..sess.pre_master_len], "extended master secret", sh[0..], sess.master[0..]);
+    } else {
+        zeroBytes(sess.ems_session_hash[0..]);
+        sess.ems_session_hash_valid = false;
+        copyBytes(seed[0..32], sess.client_random[0..]);
+        copyBytes(seed[32..64], sess.server_random[0..]);
+        prfSha256(sess.pre_master[0..sess.pre_master_len], "master secret", seed[0..], sess.master[0..]);
+    }
 
     copyBytes(seed[0..32], sess.server_random[0..]);
     copyBytes(seed[32..64], sess.client_random[0..]);
@@ -1442,10 +1532,11 @@ fn sendClientHello(sess: *TlsSession) TlsError!void {
         return error.UnsupportedVersion;
     }
     if (sess.cfg.hostname.len == 0 or sess.cfg.hostname.len > 255) return error.BadConfig;
+    sess.ems_offered = sess.cfg.min_version <= TLS_VERSION_12;
 
     // TLS 1.2-only keeps the exact M4 wire image (pinned by the M4 fixture).
     if (sess.cfg.max_version == TLS_VERSION_12) {
-        var msg2: [512]u8 = undefined;
+        var msg2: [1024]u8 = undefined;
         var off2: usize = 4;
         putU16(msg2[0..], off2, TLS_VERSION_12);
         off2 += 2;
@@ -1456,7 +1547,7 @@ fn sendClientHello(sess: *TlsSession) TlsError!void {
         msg2[off2] = 0;
         off2 += 1;
 
-        putU16(msg2[0..], off2, 8);
+        putU16(msg2[0..], off2, 10);
         off2 += 2;
         if (sess.cfg.prefer_chacha20) {
             putU16(msg2[0..], off2, suite_ecdsa_chacha20_poly1305_sha256);
@@ -1477,6 +1568,8 @@ fn sendClientHello(sess: *TlsSession) TlsError!void {
             putU16(msg2[0..], off2, suite_rsa_chacha20_poly1305_sha256);
             off2 += 2;
         }
+        putU16(msg2[0..], off2, suite_empty_renegotiation_info_scsv);
+        off2 += 2;
 
         msg2[off2] = 1;
         off2 += 1;
@@ -1487,24 +1580,26 @@ fn sendClientHello(sess: *TlsSession) TlsError!void {
         off2 += 2;
         const ext_start2 = off2;
 
-        putU16(msg2[0..], off2, ext_server_name);
-        off2 += 2;
-        putU16(msg2[0..], off2, @intCast(u16, 5 + sess.cfg.hostname.len));
-        off2 += 2;
-        putU16(msg2[0..], off2, @intCast(u16, 3 + sess.cfg.hostname.len));
-        off2 += 2;
-        msg2[off2] = 0;
-        off2 += 1;
-        putU16(msg2[0..], off2, @intCast(u16, sess.cfg.hostname.len));
-        off2 += 2;
-        copyBytes(msg2[off2 .. off2 + sess.cfg.hostname.len], sess.cfg.hostname);
-        off2 += sess.cfg.hostname.len;
+        if (!x509.isIpLiteral(sess.cfg.hostname)) {
+            putU16(msg2[0..], off2, ext_server_name);
+            off2 += 2;
+            putU16(msg2[0..], off2, @intCast(u16, 5 + sess.cfg.hostname.len));
+            off2 += 2;
+            putU16(msg2[0..], off2, @intCast(u16, 3 + sess.cfg.hostname.len));
+            off2 += 2;
+            msg2[off2] = 0;
+            off2 += 1;
+            putU16(msg2[0..], off2, @intCast(u16, sess.cfg.hostname.len));
+            off2 += 2;
+            copyBytes(msg2[off2 .. off2 + sess.cfg.hostname.len], sess.cfg.hostname);
+            off2 += sess.cfg.hostname.len;
+        }
 
         putU16(msg2[0..], off2, ext_supported_groups);
         off2 += 2;
-        putU16(msg2[0..], off2, 6);
+        putU16(msg2[0..], off2, 8);
         off2 += 2;
-        putU16(msg2[0..], off2, 4);
+        putU16(msg2[0..], off2, 6);
         off2 += 2;
         if (sess.cfg.prefer_chacha20) {
             putU16(msg2[0..], off2, group_x25519);
@@ -1517,6 +1612,8 @@ fn sendClientHello(sess: *TlsSession) TlsError!void {
             putU16(msg2[0..], off2, group_x25519);
             off2 += 2;
         }
+        putU16(msg2[0..], off2, group_secp384r1);
+        off2 += 2;
 
         putU16(msg2[0..], off2, ext_ec_point_formats);
         off2 += 2;
@@ -1529,13 +1626,30 @@ fn sendClientHello(sess: *TlsSession) TlsError!void {
 
         putU16(msg2[0..], off2, ext_signature_algorithms);
         off2 += 2;
-        putU16(msg2[0..], off2, 6);
+        putU16(msg2[0..], off2, 18);
         off2 += 2;
-        putU16(msg2[0..], off2, 4);
+        putU16(msg2[0..], off2, 16);
         off2 += 2;
         putU16(msg2[0..], off2, sig_ecdsa_sha256);
         off2 += 2;
+        putU16(msg2[0..], off2, sig_ecdsa_sha384);
+        off2 += 2;
+        putU16(msg2[0..], off2, sig_rsa_pss_rsae_sha256);
+        off2 += 2;
+        putU16(msg2[0..], off2, sig_rsa_pss_rsae_sha384);
+        off2 += 2;
+        putU16(msg2[0..], off2, sig_rsa_pss_rsae_sha512);
+        off2 += 2;
         putU16(msg2[0..], off2, sig_rsa_pkcs1_sha256);
+        off2 += 2;
+        putU16(msg2[0..], off2, sig_rsa_pkcs1_sha384);
+        off2 += 2;
+        putU16(msg2[0..], off2, sig_rsa_pkcs1_sha512);
+        off2 += 2;
+
+        putU16(msg2[0..], off2, ext_extended_master_secret);
+        off2 += 2;
+        putU16(msg2[0..], off2, 0);
         off2 += 2;
 
         if (sess.cfg.alpn_h2) off2 = writeAlpnExtension(msg2[0..], off2);
@@ -1575,7 +1689,7 @@ fn buildClientHello13(sess: *TlsSession, hrr: bool, msg: []u8) TlsError!usize {
 
     var suite_count: usize = 2;
     if (sess.cfg.offer_aes256) suite_count += 1;
-    if (offer_12) suite_count += 4;
+    if (offer_12) suite_count += 5;
     putU16(msg[0..], off, @intCast(u16, 2 * suite_count));
     off += 2;
     if (sess.cfg.prefer_chacha20) {
@@ -1613,6 +1727,8 @@ fn buildClientHello13(sess: *TlsSession, hrr: bool, msg: []u8) TlsError!usize {
             putU16(msg[0..], off, suite_rsa_chacha20_poly1305_sha256);
             off += 2;
         }
+        putU16(msg[0..], off, suite_empty_renegotiation_info_scsv);
+        off += 2;
     }
 
     msg[off] = 1; // compression methods
@@ -1624,22 +1740,24 @@ fn buildClientHello13(sess: *TlsSession, hrr: bool, msg: []u8) TlsError!usize {
     off += 2;
     const ext_start = off;
 
-    putU16(msg[0..], off, ext_server_name);
-    off += 2;
-    putU16(msg[0..], off, @intCast(u16, 5 + sess.cfg.hostname.len));
-    off += 2;
-    putU16(msg[0..], off, @intCast(u16, 3 + sess.cfg.hostname.len));
-    off += 2;
-    msg[off] = 0; // host_name
-    off += 1;
-    putU16(msg[0..], off, @intCast(u16, sess.cfg.hostname.len));
-    off += 2;
-    copyBytes(msg[off .. off + sess.cfg.hostname.len], sess.cfg.hostname);
-    off += sess.cfg.hostname.len;
+    if (!x509.isIpLiteral(sess.cfg.hostname)) {
+        putU16(msg[0..], off, ext_server_name);
+        off += 2;
+        putU16(msg[0..], off, @intCast(u16, 5 + sess.cfg.hostname.len));
+        off += 2;
+        putU16(msg[0..], off, @intCast(u16, 3 + sess.cfg.hostname.len));
+        off += 2;
+        msg[off] = 0; // host_name
+        off += 1;
+        putU16(msg[0..], off, @intCast(u16, sess.cfg.hostname.len));
+        off += 2;
+        copyBytes(msg[off .. off + sess.cfg.hostname.len], sess.cfg.hostname);
+        off += sess.cfg.hostname.len;
+    }
 
     putU16(msg[0..], off, ext_supported_groups);
     off += 2;
-    var groups_len: usize = if (offer_12) 4 else 2;
+    var groups_len: usize = if (offer_12) 6 else 4;
     if (sess.cfg.offer_pq) groups_len += 4;
     putU16(msg[0..], off, @intCast(u16, 2 + groups_len));
     off += 2;
@@ -1666,6 +1784,8 @@ fn buildClientHello13(sess: *TlsSession, hrr: bool, msg: []u8) TlsError!usize {
         putU16(msg[0..], off, group_x25519);
         off += 2;
     }
+    putU16(msg[0..], off, group_secp384r1);
+    off += 2;
 
     if (offer_12) {
         putU16(msg[0..], off, ext_ec_point_formats);
@@ -1678,8 +1798,8 @@ fn buildClientHello13(sess: *TlsSession, hrr: bool, msg: []u8) TlsError!usize {
         off += 1;
     }
 
-    var sig_count: usize = 4;
-    if (offer_12) sig_count += 1;
+    var sig_count: usize = 5;
+    if (offer_12) sig_count += 3;
     if (sess.cfg.offer_pq) sig_count += 15;
     putU16(msg[0..], off, ext_signature_algorithms);
     off += 2;
@@ -1695,8 +1815,14 @@ fn buildClientHello13(sess: *TlsSession, hrr: bool, msg: []u8) TlsError!usize {
     off += 2;
     putU16(msg[0..], off, sig_rsa_pss_rsae_sha384);
     off += 2;
+    putU16(msg[0..], off, sig_rsa_pss_rsae_sha512);
+    off += 2;
     if (offer_12) {
         putU16(msg[0..], off, sig_rsa_pkcs1_sha256);
+        off += 2;
+        putU16(msg[0..], off, sig_rsa_pkcs1_sha384);
+        off += 2;
+        putU16(msg[0..], off, sig_rsa_pkcs1_sha512);
         off += 2;
     }
     if (sess.cfg.offer_pq) {
@@ -1729,6 +1855,13 @@ fn buildClientHello13(sess: *TlsSession, hrr: bool, msg: []u8) TlsError!usize {
         putU16(msg[0..], off, sig_slh_shake_256s);
         off += 2;
         putU16(msg[0..], off, sig_slh_shake_256f);
+        off += 2;
+    }
+
+    if (offer_12) {
+        putU16(msg[0..], off, ext_extended_master_secret);
+        off += 2;
+        putU16(msg[0..], off, 0);
         off += 2;
     }
 
@@ -1776,9 +1909,12 @@ fn buildClientHello13(sess: *TlsSession, hrr: bool, msg: []u8) TlsError!usize {
             pqhybrid.secp256r1MlKem768ClientShare(&share_p, &ppub, &ek);
             sess.pq_p_ready = true;
         }
+        ecc.p384Generate(sess.cfg.rng, &sess.client_p384_priv, &sess.client_p384_pub);
     } else {
         if (sess.hrr_group == group_secp256r1) {
             ecc.p256Generate(sess.cfg.rng, &sess.hrr_p256_priv, &sess.hrr_p256_pub);
+        } else if (sess.hrr_group == group_secp384r1) {
+            ecc.p384Generate(sess.cfg.rng, &sess.hrr_p384_priv, &sess.hrr_p384_pub);
         } else {
             return error.UnsupportedGroup;
         }
@@ -1787,18 +1923,31 @@ fn buildClientHello13(sess: *TlsSession, hrr: bool, msg: []u8) TlsError!usize {
     putU16(msg[0..], off, ext_key_share);
     off += 2;
     if (hrr) {
-        putU16(msg[0..], off, 2 + 4 + 65);
-        off += 2;
-        putU16(msg[0..], off, 4 + 65);
-        off += 2;
-        putU16(msg[0..], off, group_secp256r1);
-        off += 2;
-        putU16(msg[0..], off, 65);
-        off += 2;
-        copyBytes(msg[off .. off + 65], sess.hrr_p256_pub[0..]);
-        off += 65;
+        if (sess.hrr_group == group_secp256r1) {
+            putU16(msg[0..], off, 2 + 4 + 65);
+            off += 2;
+            putU16(msg[0..], off, 4 + 65);
+            off += 2;
+            putU16(msg[0..], off, group_secp256r1);
+            off += 2;
+            putU16(msg[0..], off, 65);
+            off += 2;
+            copyBytes(msg[off .. off + 65], sess.hrr_p256_pub[0..]);
+            off += 65;
+        } else {
+            putU16(msg[0..], off, 2 + 4 + 97);
+            off += 2;
+            putU16(msg[0..], off, 4 + 97);
+            off += 2;
+            putU16(msg[0..], off, group_secp384r1);
+            off += 2;
+            putU16(msg[0..], off, 97);
+            off += 2;
+            copyBytes(msg[off .. off + 97], sess.hrr_p384_pub[0..]);
+            off += 97;
+        }
     } else if (sess.cfg.offer_pq) {
-        const shares_len: usize = 2 + (4 + 1216) + (4 + 1249) + (4 + 32);
+        const shares_len: usize = 2 + (4 + 1216) + (4 + 1249) + (4 + 32) + (4 + 97);
         putU16(msg[0..], off, @intCast(u16, shares_len));
         off += 2;
         putU16(msg[0..], off, @intCast(u16, shares_len - 2));
@@ -1821,10 +1970,17 @@ fn buildClientHello13(sess: *TlsSession, hrr: bool, msg: []u8) TlsError!usize {
         off += 2;
         copyBytes(msg[off .. off + 32], sess.client_pub[0..]);
         off += 32;
-    } else {
-        putU16(msg[0..], off, 38);
+        putU16(msg[0..], off, group_secp384r1);
         off += 2;
-        putU16(msg[0..], off, 36);
+        putU16(msg[0..], off, 97);
+        off += 2;
+        copyBytes(msg[off .. off + 97], sess.client_p384_pub[0..]);
+        off += 97;
+    } else {
+        const shares_len: usize = 2 + (4 + 32) + (4 + 97);
+        putU16(msg[0..], off, @intCast(u16, shares_len));
+        off += 2;
+        putU16(msg[0..], off, @intCast(u16, shares_len - 2));
         off += 2;
         putU16(msg[0..], off, group_x25519);
         off += 2;
@@ -1832,6 +1988,12 @@ fn buildClientHello13(sess: *TlsSession, hrr: bool, msg: []u8) TlsError!usize {
         off += 2;
         copyBytes(msg[off .. off + 32], sess.client_pub[0..]);
         off += 32;
+        putU16(msg[0..], off, group_secp384r1);
+        off += 2;
+        putU16(msg[0..], off, 97);
+        off += 2;
+        copyBytes(msg[off .. off + 97], sess.client_p384_pub[0..]);
+        off += 97;
     }
 
     if (hrr and sess.hrr_cookie_len > 0) {
@@ -1887,6 +2049,7 @@ fn clientOffersGroup(sess: *const TlsSession, group: u16) bool {
     const offer_12 = sess.cfg.min_version <= TLS_VERSION_12;
     if (group == group_x25519) return true;
     if (group == group_secp256r1) return offer_12;
+    if (group == group_secp384r1) return true;
     if (group == group_x25519_mlkem768 or group == group_secp256r1_mlkem768) {
         return sess.cfg.offer_pq;
     }
@@ -1895,6 +2058,7 @@ fn clientOffersGroup(sess: *const TlsSession, group: u16) bool {
 
 fn clientOfferedKeyShare(sess: *const TlsSession, group: u16) bool {
     if (group == group_x25519) return true;
+    if (group == group_secp384r1) return true;
     if (group == group_x25519_mlkem768 or group == group_secp256r1_mlkem768) {
         return sess.cfg.offer_pq;
     }
@@ -1980,7 +2144,7 @@ fn handleHelloRetryRequest(sess: *TlsSession, msg: []const u8, body: []const u8)
     if (!have_versions or !have_group) return error.HandshakeFailed;
     if (!clientOffersGroup(sess, selected_group)) return error.UnsupportedGroup;
     if (clientOfferedKeyShare(sess, selected_group)) return error.HandshakeFailed;
-    if (selected_group != group_secp256r1) return error.UnsupportedGroup;
+    if (selected_group != group_secp256r1 and selected_group != group_secp384r1) return error.UnsupportedGroup;
 
     if (have_cookie) {
         if (cookie_len < 2) return error.Corrupt;
@@ -2041,6 +2205,7 @@ fn handleServerHello(sess: *TlsSession, body: []const u8) TlsError!void {
     var have_supported_versions = false;
     var have_key_share = false;
     var have_alpn = false;
+    var have_ems = false;
     var alpn_start: usize = 0;
     var alpn_len: usize = 0;
     var peer_group: u16 = 0;
@@ -2074,6 +2239,9 @@ fn handleServerHello(sess: *TlsSession, body: []const u8) TlsError!void {
                 alpn_start = pos;
                 alpn_len = ext_len;
                 have_alpn = true;
+            } else if (ext_type == ext_extended_master_secret) {
+                if (ext_len != 0) return error.Corrupt;
+                have_ems = true;
             }
             pos += ext_len;
         }
@@ -2148,6 +2316,21 @@ fn handleServerHello(sess: *TlsSession, body: []const u8) TlsError!void {
             if (allZeroBytes(pss[0..])) return error.HandshakeFailed;
             try deriveTls13Handshake(sess, pss[0..]);
             sess.fallback_used = sess.cfg.offer_pq;
+        } else if (peer_group == group_secp384r1) {
+            if (peer_len != 97 or peer_share[0] != 0x04) return error.HandshakeFailed;
+            copyBytes(sess.peer_pub[0..97], peer_share[0..97]);
+            var peer_pub: [97]u8 = undefined;
+            copyBytes(peer_pub[0..], peer_share[0..97]);
+            var pss: [48]u8 = undefined;
+            if (sess.hrr_done) {
+                if (sess.hrr_group != group_secp384r1) return error.HandshakeFailed;
+                ecc.p384Ecdh(&sess.hrr_p384_priv, &peer_pub, &pss) catch return error.HandshakeFailed;
+            } else {
+                ecc.p384Ecdh(&sess.client_p384_priv, &peer_pub, &pss) catch return error.HandshakeFailed;
+            }
+            if (allZeroBytes(pss[0..])) return error.HandshakeFailed;
+            try deriveTls13Handshake(sess, pss[0..]);
+            sess.fallback_used = sess.cfg.offer_pq;
         } else {
             return error.UnsupportedGroup;
         }
@@ -2170,6 +2353,7 @@ fn handleServerHello(sess: *TlsSession, body: []const u8) TlsError!void {
     if (!clientOffersSuite(sess, suite_id)) return error.UnsupportedSuite;
     sess.fallback_used = sess.cfg.offer_pq;
     if (suiteIsTls13(sess.suite)) return error.UnsupportedSuite;
+    sess.ems_negotiated = have_ems and sess.ems_offered;
     if (have_alpn) try parseAlpnExtension(sess, body[alpn_start .. alpn_start + alpn_len]);
 }
 
@@ -2290,7 +2474,7 @@ fn handleCertificateVerify(sess: *TlsSession, body: []const u8) TlsError!void {
     const sig = body[4..];
 
     if (scheme == sig_rsa_pkcs1_sha1 or scheme == sig_rsa_pkcs1_sha256 or
-        scheme == 0x0501 or scheme == 0x0601) {
+        scheme == sig_rsa_pkcs1_sha384 or scheme == sig_rsa_pkcs1_sha512) {
         return error.HandshakeFailed; // RFC 8446 §4.4.3 forbids PKCS#1 v1.5
     }
 
@@ -2349,6 +2533,16 @@ fn handleCertificateVerify(sess: *TlsSession, body: []const u8) TlsError!void {
         crypto.sha384Final(&h, &hash);
         crypto.rsaVerifyPss(sess.peer_key.rsa_n[0..sess.peer_key.rsa_n_len],
             sess.peer_key.rsa_e, crypto.HashAlg.sha384, hash[0..], 48, sig) catch return error.HandshakeFailed;
+        return;
+    }
+    if (scheme == sig_rsa_pss_rsae_sha512) {
+        if (sess.peer_key.kind != 2) return error.UnsupportedAlgorithm;
+        var hash: [64]u8 = undefined;
+        var h = crypto.sha512Init();
+        crypto.sha512Update(&h, content[0..content_len]);
+        crypto.sha512Final(&h, &hash);
+        crypto.rsaVerifyPss(sess.peer_key.rsa_n[0..sess.peer_key.rsa_n_len],
+            sess.peer_key.rsa_e, crypto.HashAlg.sha512, hash[0..], 64, sig) catch return error.HandshakeFailed;
         return;
     }
     if (scheme == sig_mldsa44) {
@@ -2443,6 +2637,8 @@ fn handleServerKeyExchange(sess: *TlsSession, body: []const u8) TlsError!void {
 
     if (group == group_secp256r1) {
         if (pub_len != 65 or body[4] != 0x04) return error.HandshakeFailed;
+    } else if (group == group_secp384r1) {
+        if (pub_len != 97 or body[4] != 0x04) return error.HandshakeFailed;
     } else if (group == group_x25519) {
         if (pub_len != 32) return error.HandshakeFailed;
     } else {
@@ -2465,19 +2661,39 @@ fn sendClientFlight(sess: *TlsSession) TlsError!void {
         try queueRecord(sess, content_handshake, cert_msg[0..]);
     }
 
-    var shared: [32]u8 = undefined;
-    var cke: [66]u8 = undefined;
+    var shared: [66]u8 = undefined;
+    var shared_len: usize = 0;
+    var cke: [134]u8 = undefined;
     var pub_len: usize = 0;
 
     if (sess.peer_group == group_secp256r1) {
         var priv: [32]u8 = undefined;
         var pub_bytes: [65]u8 = undefined;
+        var peer: [65]u8 = undefined;
+        copyBytes(peer[0..], sess.peer_pub[0..65]);
         ecc.p256Generate(sess.cfg.rng, &priv, &pub_bytes);
-        ecc.p256Ecdh(&priv, &sess.peer_pub, &shared) catch return error.HandshakeFailed;
-        if (allZeroBytes(shared[0..])) return error.HandshakeFailed;
+        var pss: [32]u8 = undefined;
+        ecc.p256Ecdh(&priv, &peer, &pss) catch return error.HandshakeFailed;
+        if (allZeroBytes(pss[0..])) return error.HandshakeFailed;
+        copyBytes(shared[0..32], pss[0..]);
+        shared_len = 32;
         pub_len = 65;
         cke[0] = 65;
         copyBytes(cke[1..66], pub_bytes[0..]);
+    } else if (sess.peer_group == group_secp384r1) {
+        var priv: [48]u8 = undefined;
+        var pub_bytes: [97]u8 = undefined;
+        var peer: [97]u8 = undefined;
+        copyBytes(peer[0..], sess.peer_pub[0..97]);
+        ecc.p384Generate(sess.cfg.rng, &priv, &pub_bytes);
+        var sss: [48]u8 = undefined;
+        ecc.p384Ecdh(&priv, &peer, &sss) catch return error.HandshakeFailed;
+        if (allZeroBytes(sss[0..])) return error.HandshakeFailed;
+        copyBytes(shared[0..48], sss[0..]);
+        shared_len = 48;
+        pub_len = 97;
+        cke[0] = 97;
+        copyBytes(cke[1..98], pub_bytes[0..]);
     } else if (sess.peer_group == group_x25519) {
         var priv: [32]u8 = undefined;
         fillRandom(sess.cfg.rng, priv[0..]);
@@ -2487,16 +2703,20 @@ fn sendClientFlight(sess: *TlsSession) TlsError!void {
         try ecc.x25519Base(&priv, &pub_bytes);
         var peer: [32]u8 = undefined;
         copyBytes(peer[0..], sess.peer_pub[0..32]);
-        try ecc.x25519(&priv, &peer, &shared);
+        var xss: [32]u8 = undefined;
+        try ecc.x25519(&priv, &peer, &xss);
+        copyBytes(shared[0..32], xss[0..]);
+        shared_len = 32;
         pub_len = 32;
         cke[0] = 32;
         copyBytes(cke[1..33], pub_bytes[0..]);
     } else {
         return error.UnsupportedGroup;
     }
-    copyBytes(sess.pre_master[0..], shared[0..]);
+    copyBytes(sess.pre_master[0..shared_len], shared[0..shared_len]);
+    sess.pre_master_len = shared_len;
 
-    var msg: [70]u8 = undefined;
+    var msg: [138]u8 = undefined;
     msg[0] = hs_client_key_exchange;
     putU24(msg[0..], 1, 1 + pub_len);
     copyBytes(msg[4 .. 4 + 1 + pub_len], cke[0 .. 1 + pub_len]);
@@ -2539,6 +2759,7 @@ fn handleFinished(sess: *TlsSession, body: []const u8) TlsError!void {
 }
 
 fn handleHandshakeMessage(sess: *TlsSession, msg_type: u8, body: []const u8) TlsError!void {
+    if (msg_type == hs_hello_request) return error.HandshakeFailed;
     if (msg_type == hs_server_hello) {
         if (sess.state != .RecvServerHello) return error.HandshakeFailed;
         try handleServerHello(sess, body);
@@ -2635,6 +2856,7 @@ fn drainHandshake(sess: *TlsSession) TlsError!void {
         const total = 4 + mlen;
         if (sess.hs_len < total) return;
         const msg_type = sess.hs_buf[0];
+        if (msg_type == hs_hello_request) return error.HandshakeFailed;
         if (msg_type == hs_server_hello and sess.cfg.max_version >= TLS_VERSION_13 and
             sess.state == .RecvServerHello and
             isHelloRetryRequest(sess.hs_buf[4..total]))
@@ -2713,6 +2935,12 @@ fn recordAlert(sess: *TlsSession, level: u8, code: u8, flight: u8) void {
 fn handleRecord(sess: *TlsSession, hdr: *const RecordHeader, frag: []const u8) TlsError!void {
     var pt: [TLS_MAX_RECORD]u8 = undefined;
 
+    if (hdr.content_type == content_change_cipher_spec and sess.version != TLS_VERSION_13 and sess.hrr_done) {
+        // Middlebox-compat CCS after an HRR carries no 1.3 security meaning.
+        if (frag.len != 1 or frag[0] != 1) return error.HandshakeFailed;
+        return;
+    }
+
     if (sess.version == TLS_VERSION_13) {
         if (hdr.content_type == content_change_cipher_spec) {
             // Middlebox-compat CCS carries no 1.3 security meaning.
@@ -2721,7 +2949,7 @@ fn handleRecord(sess: *TlsSession, hdr: *const RecordHeader, frag: []const u8) T
         }
         if (hdr.content_type != content_application_data) return error.HandshakeFailed;
 
-        var pt13: [TLS_MAX_PLAINTEXT_RECORD + 1]u8 = undefined;
+        var pt13: [TLS_MAX_WIRE_RECORD]u8 = undefined;
         const n = unprotectRecord13(sess.suite, sess.server_key[0..suiteKeyLen(sess.suite)],
             sess.server_iv[0..12], sess.read_seq, frag, pt13[0..]) catch |e| {
             if (sess.state != .Established) return error.HandshakeFailed;
@@ -2831,6 +3059,10 @@ pub fn tlsInit(sess: *TlsSession, cfg: *TlsConfig) void {
     sess.cr_seen_in_state = false;
     sess.last_reason = TlsReason.none;
     sess.last_alert = TlsAlert{ .seen = false, .level = 0, .code = 0, .flight = ALERT_FLIGHT_NONE };
+    sess.ems_offered = false;
+    sess.ems_negotiated = false;
+    zeroBytes(sess.ems_session_hash[0..]);
+    sess.ems_session_hash_valid = false;
     sess.hrr_done = false;
     sess.hrr_group = 0;
     sess.hrr_cookie_len = 0;
@@ -2842,6 +3074,8 @@ pub fn tlsInit(sess: *TlsSession, cfg: *TlsConfig) void {
     sess.pq_p_ready = false;
     sess.client_priv[0] = 0;
     sess.client_pub[0] = 0;
+    zeroBytes(sess.pre_master[0..]);
+    sess.pre_master_len = 0;
     zeroBytes(sess.early_secret[0..]);
     zeroBytes(sess.handshake_secret[0..]);
     zeroBytes(sess.master_secret[0..]);

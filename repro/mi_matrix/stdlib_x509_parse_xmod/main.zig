@@ -11,7 +11,8 @@
 //   - UTCTime and GeneralizedTime -> i64 unix seconds
 //   - basicConstraints CA:TRUE and CA:FALSE
 //   - SAN dNSName extraction (only tag [2]; email/URI names ignored)
-//   - fixed SAN capacity overflow => Corrupt
+//   - SAN capacity 128: the 33-SAN certificate now parses with all 33 kept
+//     (distinct TooManySans at 129 is pinned by stdlib_x509_san_cap_xmod)
 //   - malformed certificates (truncated, indefinite length, nested overflow,
 //     bad OID) => Corrupt
 //
@@ -131,7 +132,10 @@ pub fn main() void {
     ck(c.san_dns.len == 1, "generalized san count");
     hasSan(&c, "generalized.example.test", "generalized san");
 
-    expectCorrupt(certs.overcap_der[0..], "san capacity overflow");
+    parseOk(certs.overcap_der[0..], &c, "33-san under raised cap");
+    ck(c.san_dns.len == 33, "33-san all retained");
+    hasSan(&c, "san0.overcap.example.test", "33-san first");
+    hasSan(&c, "san32.overcap.example.test", "33-san last");
     expectCorrupt(certs.malformed_truncated_der[0..], "truncated cert");
     expectCorrupt(certs.malformed_indefinite_der[0..], "indefinite cert");
     expectCorrupt(certs.malformed_nested_der[0..], "nested overflow cert");

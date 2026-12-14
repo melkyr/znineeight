@@ -5,19 +5,24 @@
 // slice (subject, issuer, spki, sig, san_dns entries) points into the caller's
 // DER buffer; nothing is copied and the DER must outlive the `Cert`.
 //
-// `Cert` owns a fixed array of SAN entries: `SAN_MAX` (32). A certificate with
-// more dNSName entries returns `error.Corrupt` (the parse API has no arena).
-// `san_dns` points into `san_storage`; entries are in DER order.
+// `Cert` owns fixed arrays of SAN entries: `SAN_MAX` (128) total across
+// dNSName and iPAddress GeneralNames. A certificate with more entries returns
+// the distinct `error.TooManySans` (never truncates).
+// `san_dns`/`san_ip` point into `san_storage`/`san_ip_storage`; entries are in
+// DER order.
 //
 // Fields:
 //   subject/issuer  full DER Name TLV (header included)
+//   subject_cn      subject CN value bytes (empty when absent)
 //   spki            full DER SubjectPublicKeyInfo TLV
 //   sig             signature BIT STRING octets (unused-bits byte stripped)
 //   sig_alg/pk_alg  OID classification; unknown but well-formed OIDs are kept
 //                   as `.unknown` (chain verification decides support)
 //   not_before/after  UTC/GeneralizedTime -> i64 seconds since the Unix epoch
 //   is_ca           basicConstraints cA (default false)
-//   san_dns         dNSName GeneralNames only (email/URI/IP ignored)
+//   has_san         a subjectAltName extension was present
+//   san_dns         dNSName GeneralNames (email/URI ignored)
+//   san_ip          iPAddress GeneralNames (4 or 16 octets each)
 //
 // Time parsing accepts only the RFC 5280 DER forms: UTCTime
 // "YYMMDDHHMMSSZ" (1950..2049) and GeneralizedTime "YYYYMMDDHHMMSSZ".
@@ -29,13 +34,14 @@ const mldsa = @import("std_mldsa.zig");
 const slhdsa = @import("std_slhdsa.zig");
 const arena_mod = @import("std_arena.zig");
 
-pub const X509Error = error{Corrupt};
+pub const X509Error = error{ Corrupt, TooManySans };
 
-pub const SAN_MAX: usize = 32;
+pub const SAN_MAX: usize = 128;
 
 pub const SigAlg = enum {
     ecdsa_sha256,
     ecdsa_sha384,
+    ecdsa_sha512,
     rsa_pkcs1_sha256,
     rsa_pkcs1_sha384,
     rsa_pkcs1_sha512,
@@ -100,6 +106,7 @@ pub const PssParams = struct {
 pub const Cert = struct {
     subject: []const u8,
     issuer: []const u8,
+    subject_cn: []const u8,
     spki: []const u8,
     tbs: []const u8,
     sig: []const u8,
@@ -109,13 +116,18 @@ pub const Cert = struct {
     not_before: i64,
     not_after: i64,
     is_ca: bool,
+    has_san: bool,
     san_dns: []const []const u8,
     san_storage: [SAN_MAX][]const u8,
     san_count: usize,
+    san_ip: []const []const u8,
+    san_ip_storage: [SAN_MAX][]const u8,
+    san_ip_count: usize,
 };
 
 const OID_ECDSA_SHA256 = [_]u8{ 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02 };
 const OID_ECDSA_SHA384 = [_]u8{ 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x03 };
+const OID_ECDSA_SHA512 = [_]u8{ 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x04 };
 const OID_RSA_SHA256 = [_]u8{ 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b };
 const OID_RSA_SHA384 = [_]u8{ 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0c };
 const OID_RSA_SHA512 = [_]u8{ 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0d };
@@ -181,6 +193,7 @@ fn expectContext(r: *asn1.Asn1Reader, tag: u32) X509Error!asn1.Tlv {
 fn sigAlgFromOid(oid: []const u8) SigAlg {
     if (eqBytes(oid, OID_ECDSA_SHA256[0..])) return SigAlg.ecdsa_sha256;
     if (eqBytes(oid, OID_ECDSA_SHA384[0..])) return SigAlg.ecdsa_sha384;
+    if (eqBytes(oid, OID_ECDSA_SHA512[0..])) return SigAlg.ecdsa_sha512;
     if (eqBytes(oid, OID_RSA_SHA256[0..])) return SigAlg.rsa_pkcs1_sha256;
     if (eqBytes(oid, OID_RSA_SHA384[0..])) return SigAlg.rsa_pkcs1_sha384;
     if (eqBytes(oid, OID_RSA_SHA512[0..])) return SigAlg.rsa_pkcs1_sha512;
@@ -499,6 +512,57 @@ fn parseValidity(t: *const asn1.Tlv, out: *Cert) X509Error!void {
     out.not_after = try parseTime(&na);
 }
 
+const OID_CN_ATV = [_]u8{ 0x55, 0x04, 0x03 };
+
+fn isCnStringTag(tag: u32) bool {
+    if (tag == 12 or tag == 19 or tag == 20 or tag == 22 or tag == 30) return true;
+    return false;
+}
+
+fn recordCn(oid: []const u8, value: *const asn1.Tlv, out: *Cert) void {
+    if (eqBytes(oid, OID_CN_ATV[0..]) and
+        value.cls == asn1.TagClass.universal and
+        isCnStringTag(value.tag) and !value.constructed)
+    {
+        if (out.subject_cn.len == 0) out.subject_cn = value.data;
+    }
+}
+
+// Extract the first commonName value from a subject Name DER TLV. The slice
+// points into the caller's DER buffer (same lifetime contract as subject).
+// Best-effort: unknown/malformed Name shapes leave subject_cn empty (existing
+// synthetic certificates use a flattened SET { OID, value } encoding).
+fn parseSubjectCn(subject: *const asn1.Tlv, out: *Cert) X509Error!void {
+    out.subject_cn = subject.data[0..0];
+    var r = asn1.asn1Init(subject.data);
+    while (!atEnd(&r)) {
+        const rdn = asn1.asn1ReadTlv(&r) catch return;
+        if (rdn.cls != asn1.TagClass.universal or rdn.tag != 17 or !rdn.constructed) {
+            return;
+        }
+        var rr = asn1.asn1Init(rdn.data);
+        while (!atEnd(&rr)) {
+            const first = asn1.asn1ReadTlv(&rr) catch return;
+            if (first.cls != asn1.TagClass.universal) return;
+            if (first.tag == 16 and first.constructed) {
+                var ar = asn1.asn1Init(first.data);
+                const oid = asn1.asn1ReadTlv(&ar) catch return;
+                if (oid.cls != asn1.TagClass.universal or oid.tag != 6 or oid.constructed) return;
+                if (atEnd(&ar)) return;
+                const value = asn1.asn1ReadTlv(&ar) catch return;
+                if (!atEnd(&ar)) return;
+                recordCn(oid.data, &value, out);
+            } else if (first.tag == 6 and !first.constructed) {
+                if (atEnd(&rr)) return;
+                const value = asn1.asn1ReadTlv(&rr) catch return;
+                recordCn(first.data, &value, out);
+            } else {
+                return;
+            }
+        }
+    }
+}
+
 fn parseSpki(t: *const asn1.Tlv, out: *Cert) X509Error!void {
     var r = asn1.asn1Init(t.data);
     const alg = try expectUniversal(&r, 16, true);
@@ -564,14 +628,21 @@ fn parseSan(data: []const u8, out: *Cert) X509Error!void {
     var r = asn1.asn1Init(data);
     const seq = try expectUniversal(&r, 16, true);
     if (!atEnd(&r)) return error.Corrupt;
+    out.has_san = true;
     var sr = asn1.asn1Init(seq.data);
     while (!atEnd(&sr)) {
         const gn = asn1.asn1ReadTlv(&sr) catch return error.Corrupt;
-        if (gn.cls == asn1.TagClass.context and gn.tag == 2) {
+        if (gn.cls == asn1.TagClass.context and (gn.tag == 2 or gn.tag == 7)) {
             if (gn.constructed) return error.Corrupt;
-            if (out.san_count >= SAN_MAX) return error.Corrupt;
-            out.san_storage[out.san_count] = gn.data;
-            out.san_count += 1;
+            if (out.san_count + out.san_ip_count >= SAN_MAX) return error.TooManySans;
+            if (gn.tag == 2) {
+                out.san_storage[out.san_count] = gn.data;
+                out.san_count += 1;
+            } else {
+                if (gn.data.len != 4 and gn.data.len != 16) return error.Corrupt;
+                out.san_ip_storage[out.san_ip_count] = gn.data;
+                out.san_ip_count += 1;
+            }
         }
     }
 }
@@ -632,7 +703,10 @@ fn parseTbs(data: []const u8, out: *Cert, inner_alg: *AlgId) X509Error!void {
     try parseSpki(&spki, out);
 
     out.is_ca = false;
+    out.has_san = false;
     out.san_count = 0;
+    out.san_ip_count = 0;
+    try parseSubjectCn(&subject, out);
     while (!atEnd(&r)) {
         const extra = asn1.asn1ReadTlv(&r) catch return error.Corrupt;
         if (extra.cls != asn1.TagClass.context) return error.Corrupt;
@@ -644,6 +718,7 @@ fn parseTbs(data: []const u8, out: *Cert, inner_alg: *AlgId) X509Error!void {
         }
     }
     out.san_dns = out.san_storage[0..out.san_count];
+    out.san_ip = out.san_ip_storage[0..out.san_ip_count];
 }
 
 pub fn x509Parse(der: []const u8, out: *Cert) X509Error!void {
@@ -1033,6 +1108,39 @@ fn verifySignature(cert: *const PathNode, issuer_spki: []const u8) X509VerifyErr
         if (!ecc.p384EcdsaVerify(&pub_key, &hash, &r, &s)) return error.BadSignature;
         return;
     }
+    if (cert.sig_alg == SigAlg.ecdsa_sha512) {
+        if (!eqBytes(alg, OID_EC_PUBLIC_KEY[0..])) return error.UnsupportedAlgorithm;
+        var hash: [64]u8 = undefined;
+        var h = crypto.sha512Init();
+        crypto.sha512Update(&h, cert.tbs);
+        crypto.sha512Final(&h, &hash);
+        if (eqBytes(curve, OID_PRIME256V1[0..])) {
+            if (key.len != 65 or key[0] != 0x04) return error.UnsupportedAlgorithm;
+            var pub_key: [65]u8 = undefined;
+            copyTo(pub_key[0..], key);
+            var h32: [32]u8 = undefined;
+            copyTo(h32[0..], hash[0..32]);
+            var r: [32]u8 = undefined;
+            var s: [32]u8 = undefined;
+            try ecdsaSigParts(cert.sig, r[0..], s[0..]);
+            if (!ecc.p256EcdsaVerify(&pub_key, &h32, &r, &s)) return error.BadSignature;
+            return;
+        }
+        if (eqBytes(curve, OID_SECP384R1[0..])) {
+            if (key.len != 97 or key[0] != 0x04) return error.UnsupportedAlgorithm;
+            var pub_key: [97]u8 = undefined;
+            copyTo(pub_key[0..], key);
+            var h48: [48]u8 = undefined;
+            copyTo(h48[0..], hash[0..48]);
+            var r: [48]u8 = undefined;
+            var s: [48]u8 = undefined;
+            try ecdsaSigParts(cert.sig, r[0..], s[0..]);
+            if (!ecc.p384EcdsaVerify(&pub_key, &h48, &r, &s)) return error.BadSignature;
+            return;
+        }
+        // P-521 ECDSA-SHA512 is owned by Task 32Bb.
+        return error.UnsupportedAlgorithm;
+    }
     if (cert.sig_alg == SigAlg.rsa_pkcs1_sha256 or
         cert.sig_alg == SigAlg.rsa_pkcs1_sha384 or
         cert.sig_alg == SigAlg.rsa_pkcs1_sha512)
@@ -1159,11 +1267,149 @@ fn hostnameMatches(pattern: []const u8, host: []const u8) bool {
     return eqCharsCi(pattern, host);
 }
 
+fn parseIpv4(host: []const u8, out: *[4]u8) bool {
+    if (host.len == 0) return false;
+    var part: usize = 0;
+    var val: u32 = 0;
+    var digits: usize = 0;
+    var i: usize = 0;
+    while (i <= host.len) : (i += 1) {
+        if (i == host.len or host[i] == '.') {
+            if (digits == 0 or part >= 4) return false;
+            out[part] = @intCast(u8, val);
+            part += 1;
+            val = 0;
+            digits = 0;
+            if (i == host.len) break;
+            continue;
+        }
+        const c = host[i];
+        if (c < '0' or c > '9') return false;
+        digits += 1;
+        if (digits > 3) return false;
+        val = val * 10 + @intCast(u32, c - '0');
+        if (val > 255) return false;
+    }
+    if (part != 4) return false;
+    return true;
+}
+
+fn hexVal(c: u8) i32 {
+    if (c >= '0' and c <= '9') return @intCast(i32, c - '0');
+    if (c >= 'a' and c <= 'f') return @intCast(i32, c - 'a' + 10);
+    if (c >= 'A' and c <= 'F') return @intCast(i32, c - 'A' + 10);
+    return -1;
+}
+
+fn parseIpv6(host: []const u8, out: *[16]u8) bool {
+    if (host.len < 2) return false;
+    var saw_colon = false;
+    var i: usize = 0;
+    while (i < host.len) : (i += 1) {
+        if (host[i] == ':') saw_colon = true;
+    }
+    if (!saw_colon) return false;
+
+    var words: [8]u16 = undefined;
+    var count: usize = 0;
+    var compress_at: usize = 8;
+    var pos: usize = 0;
+    if (host[0] == ':') {
+        if (host.len < 2 or host[1] != ':') return false;
+        compress_at = 0;
+        pos = 2;
+        if (pos == host.len) {
+            // "::"
+            var z: usize = 0;
+            while (z < 16) : (z += 1) out[z] = 0;
+            return true;
+        }
+    }
+    while (pos < host.len) {
+        if (count >= 8) return false;
+        if (host[pos] == ':') return false;
+        var val: u32 = 0;
+        var digits: usize = 0;
+        while (pos < host.len and host[pos] != ':') {
+            const hv = hexVal(host[pos]);
+            if (hv < 0) return false;
+            val = (val << 4) | @intCast(u32, hv);
+            digits += 1;
+            if (digits > 4) return false;
+            pos += 1;
+        }
+        if (digits == 0) return false;
+        words[count] = @intCast(u16, val);
+        count += 1;
+        if (pos == host.len) break;
+        // consume ':'
+        pos += 1;
+        if (pos < host.len and host[pos] == ':') {
+            if (compress_at != 8) return false;
+            compress_at = count;
+            pos += 1;
+            if (pos == host.len) break;
+        } else if (pos == host.len) {
+            return false;
+        }
+    }
+    if (compress_at == 8) {
+        if (count != 8) return false;
+    } else {
+        if (count > 7) return false;
+    }
+
+    var full: [8]u16 = undefined;
+    var j: usize = 0;
+    while (j < 8) : (j += 1) full[j] = 0;
+    j = 0;
+    while (j < compress_at) : (j += 1) full[j] = words[j];
+    const tail_count = count - compress_at;
+    const tail_start = 8 - tail_count;
+    j = 0;
+    while (j < tail_count) : (j += 1) full[tail_start + j] = words[compress_at + j];
+    j = 0;
+    while (j < 8) : (j += 1) {
+        out[j * 2] = @intCast(u8, full[j] >> 8);
+        out[j * 2 + 1] = @intCast(u8, full[j] & 0xFF);
+    }
+    return true;
+}
+
+pub fn isIpLiteral(host: []const u8) bool {
+    var v4: [4]u8 = undefined;
+    if (parseIpv4(host, &v4)) return true;
+    var v6: [16]u8 = undefined;
+    return parseIpv6(host, &v6);
+}
+
 fn matchHostname(cert: *const Cert, hostname: []const u8) X509VerifyError!void {
+    var v4: [4]u8 = undefined;
+    if (parseIpv4(hostname, &v4)) {
+        var i: usize = 0;
+        while (i < cert.san_ip.len) : (i += 1) {
+            if (eqBytes(cert.san_ip[i], v4[0..])) return;
+        }
+        if (cert.has_san) return error.HostnameMismatch;
+        if (cert.subject_cn.len > 0 and eqCharsCi(cert.subject_cn, hostname)) return;
+        return error.HostnameMismatch;
+    }
+    var v6: [16]u8 = undefined;
+    if (parseIpv6(hostname, &v6)) {
+        var i: usize = 0;
+        while (i < cert.san_ip.len) : (i += 1) {
+            if (eqBytes(cert.san_ip[i], v6[0..])) return;
+        }
+        if (cert.has_san) return error.HostnameMismatch;
+        if (cert.subject_cn.len > 0 and eqCharsCi(cert.subject_cn, hostname)) return;
+        return error.HostnameMismatch;
+    }
     var i: usize = 0;
     while (i < cert.san_dns.len) : (i += 1) {
         if (hostnameMatches(cert.san_dns[i], hostname)) return;
     }
+    if (cert.has_san) return error.HostnameMismatch;
+    if (cert.subject_cn.len > 0 and hostnameMatches(cert.subject_cn, hostname)) return;
     return error.HostnameMismatch;
 }
 

@@ -2,8 +2,9 @@
 //
 // std_tls.zig is the new pure record layer. This fixture pins:
 //   - 5-byte record encode/decode (type, version, 16-bit length)
-//   - plaintext cap 16384, wire-payload cap 16408; exact AES-GCM (16408) and
-//     ChaCha20-Poly1305 (16400) boundaries, one-over rejects on both limits
+//   - plaintext cap 16384, wire-payload cap 16640 (2^14 + 256); exact AES-GCM
+//     (16408) and ChaCha20-Poly1305 (16400) boundaries, one-over rejects on
+//     both limits; header/framing accept 16640 and reject 16641
 //   - RecordReader incremental input buffering: fragmented header/payload and
 //     a clean-close error.Closed / truncated-close error.Corrupt
 //   - AES-128-GCM (RFC 5288): fixed_iv || explicit seq, explicit nonce on the
@@ -90,10 +91,16 @@ fn checkHeaderAndFragments() void {
     };
     ck(saw, "encode too large");
 
-    var huge: [5]u8 = undefined;
-    _ = unhex("1703034019", huge[0..]); // 16409 = wire cap + 1
+    var hdr_buf: [5]u8 = undefined;
+    _ = unhex("1703034019", hdr_buf[0..]); // 16409: under the raised 16640 cap
+    const old_hdr = tls.parseRecordHeader(hdr_buf[0..]) catch @panic("16409 header accepted");
+    ck(old_hdr.length == 16409, "16409 header length");
+    _ = unhex("1703034100", hdr_buf[0..]); // 16640 = new wire cap
+    const max_hdr = tls.parseRecordHeader(hdr_buf[0..]) catch @panic("16640 header accepted");
+    ck(max_hdr.length == 16640, "16640 header length");
+    _ = unhex("1703034101", hdr_buf[0..]); // 16641 = wire cap + 1
     saw = false;
-    tls.parseRecordHeader(huge[0..]) catch |e| {
+    tls.parseRecordHeader(hdr_buf[0..]) catch |e| {
         ck(e == error.RecordTooLarge, "header too large");
         saw = true;
     };
@@ -122,14 +129,15 @@ fn checkRecordLimits() void {
     fillPattern(aes_iv[0..], 4);
     var n = tls.protectRecord(aesSuite(), aes_key[0..], aes_iv[0..], 0,
         tls.content_application_data, tls.TLS_VERSION_12, plain[0..], wire[0..]) catch @panic("aes max protect");
-    ck(n == tls.TLS_MAX_WIRE_RECORD, "aes wire boundary");
+    ck(n == tls.TLS_MAX_PLAINTEXT_RECORD + 8 + 16, "aes wire boundary");
+    ck(n <= tls.TLS_MAX_WIRE_RECORD, "aes wire within raised cap");
     const framed_len = tls.encodeRecord(tls.content_application_data, tls.TLS_VERSION_12, wire[0..n], framed[0..]) catch @panic("aes max encode");
-    ck(framed_len == tls.RECORD_HEADER_LEN + tls.TLS_MAX_WIRE_RECORD, "aes framed boundary");
+    ck(framed_len == tls.RECORD_HEADER_LEN + n, "aes framed boundary");
     var hdr: tls.RecordHeader = undefined;
     var frag: []const u8 = undefined;
     tls.decodeRecord(framed[0..framed_len], &hdr, &frag) catch @panic("aes max decode");
-    ck(hdr.length == @intCast(u16, tls.TLS_MAX_WIRE_RECORD), "aes header boundary");
-    ck(frag.len == tls.TLS_MAX_WIRE_RECORD, "aes wire decode length");
+    ck(hdr.length == @intCast(u16, n), "aes header boundary");
+    ck(frag.len == n, "aes wire decode length");
     const m = tls.unprotectRecord(aesSuite(), aes_key[0..], aes_iv[0..], 0,
         tls.content_application_data, tls.TLS_VERSION_12, wire[0..n], recovered[0..]) catch @panic("aes max unprotect");
     ck(m == tls.TLS_MAX_PLAINTEXT_RECORD, "aes recovered boundary");

@@ -1216,6 +1216,44 @@ pub fn p256Ecdh(priv: *const [32]u8, peer_pub: *const [65]u8, out: *[32]u8) !voi
     while (i < 32) : (i += 1) oo[i] = g[1 + i];
 }
 
+pub fn p384Generate(rng: *rand.Xoshiro256, priv: *[48]u8, pub_out: *[97]u8) void {
+    var pv: []u8 = priv[0..];
+    var cand: [48]u8 = undefined;
+    while (true) {
+        var i: usize = 0;
+        while (i < 48) : (i += 8) {
+            var v: u64 = rand.xoshiroNext(rng);
+            cand[i] = @intCast(u8, (v >> 56) & 0xFF);
+            cand[i + 1] = @intCast(u8, (v >> 48) & 0xFF);
+            cand[i + 2] = @intCast(u8, (v >> 40) & 0xFF);
+            cand[i + 3] = @intCast(u8, (v >> 32) & 0xFF);
+            cand[i + 4] = @intCast(u8, (v >> 24) & 0xFF);
+            cand[i + 5] = @intCast(u8, (v >> 16) & 0xFF);
+            cand[i + 6] = @intCast(u8, (v >> 8) & 0xFF);
+            cand[i + 7] = @intCast(u8, v & 0xFF);
+        }
+        if (scalarValid(cand[0..], CURVE_P384)) {
+            var i2: usize = 0;
+            while (i2 < 48) : (i2 += 1) pv[i2] = cand[i2];
+            apiMulGen(pub_out[0..], cand[0..], CURVE_P384);
+            return;
+        }
+    }
+}
+
+pub fn p384Ecdh(priv: *const [48]u8, peer_pub: *const [97]u8, out: *[48]u8) !void {
+    if (!scalarValid(priv[0..], CURVE_P384)) return error.InvalidPrivateKey;
+    var pp: []const u8 = peer_pub[0..];
+    var oo: []u8 = out[0..];
+    var g: [97]u8 = undefined;
+    var i: usize = 0;
+    while (i < 97) : (i += 1) g[i] = pp[i];
+    var r: u32 = apiMul(g[0..], priv[0..], CURVE_P384);
+    if (r == 0) return error.InvalidPublicKey;
+    i = 0;
+    while (i < 48) : (i += 1) oo[i] = g[1 + i];
+}
+
 
 fn ecdsaVerify(c: u32, pub_uncompressed: []const u8, hash: []const u8, r_sig: []const u8, s_sig: []const u8) bool {
     var order: []const u8 = curveOrder(c);

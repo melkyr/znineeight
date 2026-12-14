@@ -268,7 +268,7 @@ fn runIllegalGroup() !void {
     feedExpectError(g_hrr_rec[0..g_hrr_rec_len], 97, error.HandshakeFailed, "already-offered group retry");
 
     try startClient(fx.SuiteKind.sha256, false);
-    buildHrr(fx.SuiteKind.sha256, 0x0018, "");
+    buildHrr(fx.SuiteKind.sha256, 0x0019, "");
     feedExpectError(g_hrr_rec[0..g_hrr_rec_len], 97, error.UnsupportedGroup, "unknown retry group");
 }
 
