@@ -32,6 +32,7 @@ const arena_mod = @import("std_arena.zig");
 const http = @import("std_http.zig");
 const time_mod = @import("std_time.zig");
 const state_mod = @import("std_state.zig");
+const endian = @import("std_endian.zig");
 
 pub const UploadError = error{ ReadFailed, BadState, HttpFailed, NonRetryable, ResumeMismatch, TooLarge };
 
@@ -78,15 +79,6 @@ const MAX_ATTEMPTS: u8 = 7;
 const MAX_LOCATION: usize = 2048;
 
 // --- small byte helpers ------------------------------------------------------
-
-fn eqBytes(a: []const u8, b: []const u8) bool {
-    if (a.len != b.len) return false;
-    var i: usize = 0;
-    while (i < a.len) : (i += 1) {
-        if (a[i] != b[i]) return false;
-    }
-    return true;
-}
 
 fn lowerByte(c: u8) u8 {
     if (c >= 'A' and c <= 'Z') return c + @intCast(u8, 32);
@@ -186,49 +178,34 @@ fn sleepBackoff(io: *const UploadIo, state: *UploadState) bool {
     return true;
 }
 
-// --- resume-state CRC (std_state) -------------------------------------------
-
-fn putU32LE(out: []u8, at: usize, v: u32) void {
-    out[at] = @intCast(u8, v & 255);
-    out[at + 1] = @intCast(u8, (v >> 8) & 255);
-    out[at + 2] = @intCast(u8, (v >> 16) & 255);
-    out[at + 3] = @intCast(u8, v >> 24);
-}
-
-fn getU32LE(bytes: []const u8, at: usize) u32 {
-    return @intCast(u32, bytes[at]) |
-        (@intCast(u32, bytes[at + 1]) << 8) |
-        (@intCast(u32, bytes[at + 2]) << 16) |
-        (@intCast(u32, bytes[at + 3]) << 24);
-}
+// --- resume-state CRC (std_state/std_endian) --------------------------------
 
 // Serialize the fixed 14-byte body plus its 4-byte std_state CRC-32. Returns the
 // byte count written, or null when `out` is too small.
 pub fn encodeState(state: *const UploadState, out: []u8) ?usize {
     if (out.len < STATE_TOTAL) return null;
     out[0] = state.version;
-    putU32LE(out, 1, state.offset_lo);
-    putU32LE(out, 5, state.offset_hi);
+    endian.putU32LE(out, 1, state.offset_lo);
+    endian.putU32LE(out, 5, state.offset_hi);
     out[9] = state.attempts;
-    putU32LE(out, 10, state.next_delay_ms);
-    putU32LE(out, 14, state_mod.crc32(out[0..STATE_BODY]));
-    return STATE_TOTAL;
+    endian.putU32LE(out, 10, state.next_delay_ms);
+    const n = state_mod.sealBinaryFrame(out[0..STATE_BODY], out) orelse return null;
+    return n;
 }
 
 // Verify the CRC and version, then replace *state. A bad CRC/version returns
 // BadState and leaves *state untouched (rollback).
 pub fn decodeState(bytes: []const u8, state: *UploadState) UploadError!void {
     if (bytes.len < STATE_TOTAL) return error.BadState;
-    const body = bytes[0..STATE_BODY];
-    if (state_mod.crc32(body) != getU32LE(bytes, 14)) return error.BadState;
+    if (!state_mod.checkBinaryFrame(bytes, STATE_BODY)) return error.BadState;
     const ver = bytes[0];
     if (ver != STATE_VERSION) return error.BadState;
     const tmp = UploadState{
         .version = ver,
-        .offset_lo = getU32LE(bytes, 1),
-        .offset_hi = getU32LE(bytes, 5),
+        .offset_lo = endian.getU32LE(bytes, 1),
+        .offset_hi = endian.getU32LE(bytes, 5),
         .attempts = bytes[9],
-        .next_delay_ms = getU32LE(bytes, 10),
+        .next_delay_ms = endian.getU32LE(bytes, 10),
     };
     state.* = tmp;
 }
@@ -463,7 +440,7 @@ fn copyLocation(out: *UploadResult, value: []const u8) UploadError!void {
 // PUT uses the dedicated streaming helper; any other token uses the generic
 // request-body helper (Task 1 surface). Accept is left empty intentionally.
 fn doRequest(t: *http.HttpTransport, method: []const u8, url: []const u8, headers: []const http.Header, content_type: []const u8, body_len: usize, body: *http.RequestSource, sink: *http.ResponseSink, arena: *arena_mod.Arena, head: *http.Response) !void {
-    if (eqBytes(method, "PUT")) {
+    if (endian.eqBytes(method, "PUT")) {
         return http.httpPutStreamBodyOver(arena, t, url, headers, body_len, content_type, "", body, sink, head);
     }
     return http.httpRequestBodyOver(arena, t, method, url, headers, body_len, content_type, "", body, sink, head);

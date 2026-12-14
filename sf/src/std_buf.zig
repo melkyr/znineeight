@@ -4,13 +4,15 @@
 // no. Bytes only — not a general-purpose container. Growth is doubling; the
 // arena owns all storage, so `slice()` stays valid until the next append that
 // grows and `clear` retains capacity. There is no `deinit`; arena reset
-// reclaims. The module imports only std_arena (L0), so the L2 layer stays
-// cycle-free — it is the one sanctioned L1->L2 target of std_debug.backtrace.
+// reclaims. The module imports only L0 modules (std_arena, std_endian), so the
+// L2 layer stays cycle-free — it is the one sanctioned L1->L2 target of
+// std_debug.backtrace.
 //
 // The append*BE/append*LE families exist because BitTorrent, debugger, and BMP
 // consumers all need endian-aware writes and would otherwise hand-roll them.
 
 const arena_mod = @import("std_arena.zig");
+const endian = @import("std_endian.zig");
 
 // Largest usize, used to keep capacity arithmetic from wrapping.
 const MAX_USIZE: usize = ~@intCast(usize, 0);
@@ -81,58 +83,36 @@ pub fn appendByte(b: *Buf, byte: u8) !void {
 
 pub fn appendU16BE(b: *Buf, v: u16) !void {
     try reserve(b, 2);
-    b.data[b.len] = @intCast(u8, v >> 8);
-    b.data[b.len + 1] = @intCast(u8, v & 0xFF);
+    endian.putU16BE(b.data, b.len, v);
     b.len += 2;
 }
 
 pub fn appendU16LE(b: *Buf, v: u16) !void {
     try reserve(b, 2);
-    b.data[b.len] = @intCast(u8, v & 0xFF);
-    b.data[b.len + 1] = @intCast(u8, v >> 8);
+    endian.putU16LE(b.data, b.len, v);
     b.len += 2;
 }
 
 pub fn appendU32BE(b: *Buf, v: u32) !void {
     try reserve(b, 4);
-    b.data[b.len] = @intCast(u8, v >> 24);
-    b.data[b.len + 1] = @intCast(u8, (v >> 16) & 0xFF);
-    b.data[b.len + 2] = @intCast(u8, (v >> 8) & 0xFF);
-    b.data[b.len + 3] = @intCast(u8, v & 0xFF);
+    endian.putU32BE(b.data, b.len, v);
     b.len += 4;
 }
 
 pub fn appendU32LE(b: *Buf, v: u32) !void {
     try reserve(b, 4);
-    b.data[b.len] = @intCast(u8, v & 0xFF);
-    b.data[b.len + 1] = @intCast(u8, (v >> 8) & 0xFF);
-    b.data[b.len + 2] = @intCast(u8, (v >> 16) & 0xFF);
-    b.data[b.len + 3] = @intCast(u8, v >> 24);
+    endian.putU32LE(b.data, b.len, v);
     b.len += 4;
 }
 
 pub fn appendU64BE(b: *Buf, v: u64) !void {
     try reserve(b, 8);
-    b.data[b.len] = @intCast(u8, v >> 56);
-    b.data[b.len + 1] = @intCast(u8, (v >> 48) & 0xFF);
-    b.data[b.len + 2] = @intCast(u8, (v >> 40) & 0xFF);
-    b.data[b.len + 3] = @intCast(u8, (v >> 32) & 0xFF);
-    b.data[b.len + 4] = @intCast(u8, (v >> 24) & 0xFF);
-    b.data[b.len + 5] = @intCast(u8, (v >> 16) & 0xFF);
-    b.data[b.len + 6] = @intCast(u8, (v >> 8) & 0xFF);
-    b.data[b.len + 7] = @intCast(u8, v & 0xFF);
+    endian.putU64BE(b.data, b.len, v);
     b.len += 8;
 }
 
 pub fn appendU64LE(b: *Buf, v: u64) !void {
     try reserve(b, 8);
-    b.data[b.len] = @intCast(u8, v & 0xFF);
-    b.data[b.len + 1] = @intCast(u8, (v >> 8) & 0xFF);
-    b.data[b.len + 2] = @intCast(u8, (v >> 16) & 0xFF);
-    b.data[b.len + 3] = @intCast(u8, (v >> 24) & 0xFF);
-    b.data[b.len + 4] = @intCast(u8, (v >> 32) & 0xFF);
-    b.data[b.len + 5] = @intCast(u8, (v >> 40) & 0xFF);
-    b.data[b.len + 6] = @intCast(u8, (v >> 48) & 0xFF);
-    b.data[b.len + 7] = @intCast(u8, v >> 56);
+    endian.putU64LE(b.data, b.len, v);
     b.len += 8;
 }

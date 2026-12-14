@@ -245,12 +245,12 @@ the current `sf/src` set into the produced compiler's `lib/` and the archive;
 `LC_ALL=C` sorted order),
 and `SEED_README.txt`.
 
-**Std-module inventory:** the `sf/src` std set is **112** `std_*.zig` + `std.zig`
+**Std-module inventory:** the `sf/src` std set is **113** `std_*.zig` + `std.zig`
 (`std_io`, `std_fmt`, `std_arena`, `std_str`, `std_mem`, `std_math`, `std_debug`,
 `std_net`, `std_async`, `std_audio`, `std_audio_core`, `std_bits`, `std_os`, `std_os_pal`, `std_time`,
 `std_time_pal`, `std_page`, `std_page_pal`, `std_gpa`, `std_pool`, `std_buf`,
 `std_file`, `std_file_pal`, `std_stdin`,
-`std_stdin_pal`, `std_stream`, `std_crypto`, `std_cipher`, `std_ecc`,
+`std_stdin_pal`, `std_stream`, `std_crypto`, `std_cipher`, `std_ecc`, `std_endian`,
 `std_parse`, `std_bencode`, `std_bmp`,
 `std_map`, `std_sort`, `std_heap`, `std_rle`, `std_rootca`, `std_rootca_data`, `std_base64`, `std_hex`,
 `std_utf8`, `std_http`, `std_http1`, `std_multipart`, `std_rand`, `std_noise`, `std_lz4`, `std_zstd`,
@@ -259,7 +259,7 @@ and `SEED_README.txt`.
 `std_sntp`, `std_state`, `std_time_sync`, `std_shell`, `std_shell_pal`, `std_resident`, `std_resident_pal`, `std_gdi_capture`, `std_fold`, `std_fft`, `std_json`, `std_image`, `std_zip`, `std_png`, `std_pngenc`, `std_jpeg`, `std_gif`, `std_tga`, `std_pnm`, `std_mldsa`, `std_mlkem`, `std_pq_hybrid`, `std_pq_test`, `std_shake`, `std_slhdsa`, `std_jsonw`, `std_upload`, `std_shell_clip`, `std_ui`, `std_gemini`, `std_irc`, `std_ipp`, `std_ps`, `std_pwg`). `std.zig` re-exports
 the core **17** names (`io/fmt/arena/str/mem/math/debug/net/async/bits/os/time/page/gpa/pool/buf/fold`);
 the higher-layer modules (L3-L6) are imported by path, not re-exported.
-`scripts/seed/build_from_seed.sh` installs all 113 into the rebuilt compiler's `lib/`.
+`scripts/seed/build_from_seed.sh` installs all 114 into the rebuilt compiler's `lib/`.
 
 **Phase 3.1 allocators (`std.page`/`std.gpa`/`std.pool`) — scope and limits.**
 `std.page` exposes `posix_mode` = `auto`/`remap`/`protect`/`modern` (POSIX

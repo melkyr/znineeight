@@ -881,12 +881,12 @@ To build a Z98 program on a target machine you need:
   README, kept byte-verbatim.
 
 ## Standard Library  [updated: 2026-12-12 — v177]
-The Z98 standard library lives in `sf/src/`. The `sf/src` std set is **113**
-files: `std.zig` plus **112** `std_*.zig`. `std.zig` re-exports **17** modules
+The Z98 standard library lives in `sf/src/`. The `sf/src` std set is **114**
+files: `std.zig` plus **113** `std_*.zig`. `std.zig` re-exports **17** modules
 (`io`, `fmt`, `arena`, `str`, `mem`, `math`, `debug`, `net`, `async`, `bits`,
-`os`, `time`, `page`, `gpa`, `pool`, `buf`, `fold`); the remaining **95**
-`std_*.zig` files are imported by path — **83** public/core modules (`std_asn1`, `std_audio`, `std_audio_core`, `std_base64`,
-`std_bencode`, `std_bmp`, `std_cipher`, `std_crypto`, `std_ddraw`, `std_deflate`, `std_dinput`, `std_dsound`, `std_ecc`, `std_file`, `std_fft`, `std_gdi_capture`, `std_gfx`, `std_gfx_px`, `std_gfx_px_core`,
+`os`, `time`, `page`, `gpa`, `pool`, `buf`, `fold`); the remaining **96**
+`std_*.zig` files are imported by path — **84** public/core modules (`std_asn1`, `std_audio`, `std_audio_core`, `std_base64`,
+`std_bencode`, `std_bmp`, `std_cipher`, `std_crypto`, `std_ddraw`, `std_deflate`, `std_dinput`, `std_dsound`, `std_ecc`, `std_endian`, `std_file`, `std_fft`, `std_gdi_capture`, `std_gfx`, `std_gfx_px`, `std_gfx_px_core`,
 `std_heap`, `std_hex`, `std_hpa`, `std_hpack`, `std_http`, `std_http1`, `std_http2`, `std_http2_io`, `std_lz4`, `std_map`, `std_multipart`, `std_noise`,
 `std_num`, `std_parse`, `std_path83`, `std_pathfind`, `std_physics`, `std_qr`, `std_rand`, `std_resident`, `std_rle`, `std_rootca`,
 `std_shell`, `std_sntp`, `std_sort`, `std_state`, `std_stdin`, `std_stream`, `std_tcpip`, `std_time_sync`, `std_tls`, `std_tls_io`, `std_utf8`,
@@ -903,7 +903,7 @@ moves to `0e78817e…` via universal emitted-C89 literal chunking (Tasks 2F/2BF)
 every hand `Shell_NotifyIconA` declaration (Task 1F), and the shared UI
 substrate lands (Tasks 5-9). The D38 unique top-level prefixes `UI_MAX_CELLS`,
 `GFX_MAX_CELLS`, and `QR_MAX_CELLS` are retained.
-The std set is 113 files / 112 `std_*.zig` / 17 re-exports / by-path 95 = 83
+The std set is 114 files / 113 `std_*.zig` / 17 re-exports / by-path 96 = 84
 public/core + 11 PAL + 1 data; the fixture pin is 446 dirs, the gate is
 446 dirs / 0 failures, crosscheck 10/10, emit 9/9. Hardware/Win98/OWC/MSVC/live
 services remain operator-only PENDING. v174 (now superseded) was the P5-M4C Task 15 regression-edge

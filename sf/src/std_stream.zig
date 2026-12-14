@@ -40,6 +40,66 @@ const net_mod = @import("std_net.zig");
 // by its own inferred `!?[]u8` signatures (C1: the sync/async pair share it).
 pub const StreamError = file_mod.FileError;
 
+// Pure line-window decisions shared by the File/Socket/TLS readers. Readers
+// keep their existing fields and sync/async wrappers; these helpers only decide
+// spans, boundary-CR carries, and overflow terminators without mutating state.
+pub const LineWindow = struct {
+    pending: []const u8,
+    buf_len: usize,
+};
+
+pub fn lineWindowLineEnd(w: LineWindow) usize {
+    var i: usize = 0;
+    while (i < w.pending.len) : (i += 1) {
+        if (w.pending[i] == '\n') return i;
+    }
+    return w.pending.len;
+}
+
+pub fn lineWindowHasLine(w: LineWindow) bool {
+    return lineWindowLineEnd(w) < w.pending.len;
+}
+
+pub fn lineWindowLineLen(w: LineWindow, end: usize) usize {
+    var len: usize = end;
+    if (len > 0 and w.pending[len - 1] == '\r') len -= 1;
+    return len;
+}
+
+pub fn lineWindowRestLen(w: LineWindow) usize {
+    if (w.pending.len == 0) return 0;
+    var len: usize = w.pending.len;
+    if (w.pending[len - 1] == '\r') len -= 1;
+    return len;
+}
+
+pub fn lineWindowIsOverflow(w: LineWindow) bool {
+    return w.pending.len >= w.buf_len;
+}
+
+pub fn lineWindowOverflowStripCr(w: LineWindow) bool {
+    return w.buf_len > 1 and w.pending.len > 0 and w.pending[w.pending.len - 1] == '\r';
+}
+
+pub fn lineWindowOverflowCont(w: LineWindow) bool {
+    return !lineWindowOverflowStripCr(w) and w.buf_len > 1;
+}
+
+pub fn lineWindowPendingCrIsCrlf(next: u8) bool {
+    return next == '\n';
+}
+
+pub fn lineWindowOverflowNeedsSecond(w: LineWindow) bool {
+    return w.pending.len > 0 and w.pending[0] == '\r' and w.pending.len < 2;
+}
+
+pub fn lineWindowOverflowConsume(w: LineWindow) usize {
+    if (w.pending.len == 0) return 0;
+    if (w.pending[0] == '\n') return 1;
+    if (w.pending[0] == '\r' and w.pending.len >= 2 and w.pending[1] == '\n') return 2;
+    return 0;
+}
+
 pub const FileLineReader = struct {
     src: *file_mod.File,
     buf: []u8,
@@ -73,24 +133,21 @@ fn compact(lr: *FileLineReader) void {
 // Consume one complete line from `pending`, or null if none is buffered.
 // Strips the terminating \n and the \r of \r\n. The returned slice aliases buf.
 fn takeLine(lr: *FileLineReader) ?[]u8 {
-    var i: usize = 0;
-    while (i < lr.pending.len) : (i += 1) {
-        if (lr.pending[i] == '\n') {
-            var line: []u8 = lr.pending[0..i];
-            if (line.len > 0 and line[line.len - 1] == '\r') line = line[0 .. line.len - 1];
-            lr.pending = lr.pending[i + 1 ..];
-            return line;
-        }
-    }
-    return null;
+    const w = LineWindow{ .pending = lr.pending, .buf_len = lr.buf.len };
+    const end = lineWindowLineEnd(w);
+    if (end >= lr.pending.len) return null;
+    const len = lineWindowLineLen(w, end);
+    const line: []u8 = lr.pending[0..len];
+    lr.pending = lr.pending[end + 1 ..];
+    return line;
 }
 
 // The final unterminated line at EOF, or null when nothing remains.
 fn takeRest(lr: *FileLineReader) ?[]u8 {
     if (lr.pending.len == 0) return null;
-    var line: []u8 = lr.pending;
+    const len = lineWindowRestLen(LineWindow{ .pending = lr.pending, .buf_len = lr.buf.len });
+    const line: []u8 = lr.pending[0..len];
     lr.pending = lr.buf[0..0];
-    if (line.len > 0 and line[line.len - 1] == '\r') line = line[0 .. line.len - 1];
     return line;
 }
 
@@ -101,13 +158,14 @@ fn takeRest(lr: *FileLineReader) ?[]u8 {
 // for the `\r` plus the next byte (buf.len > 1); a 1-byte buffer keeps the CR
 // in the returned line rather than dropping a byte.
 fn takeOverflow(lr: *FileLineReader) ?[]u8 {
-    if (lr.pending.len < lr.buf.len) return null;
+    if (!lineWindowIsOverflow(LineWindow{ .pending = lr.pending, .buf_len = lr.buf.len })) return null;
     var line: []u8 = lr.pending;
     lr.pending = lr.buf[0..0];
-    if (lr.buf.len > 1 and line.len > 0 and line[line.len - 1] == '\r') {
+    const lw_line = LineWindow{ .pending = line, .buf_len = lr.buf.len };
+    if (lineWindowOverflowStripCr(lw_line)) {
         lr.pending_cr = true;
         line = line[0 .. line.len - 1];
-    } else if (lr.buf.len > 1) {
+    } else if (lineWindowOverflowCont(lw_line)) {
         // The full buffer is a line prefix and the line continues; the next
         // read must consume this line's terminator before the next line.
         lr.overflow_cont = true;
@@ -130,7 +188,7 @@ fn resolvePending(lr: *FileLineReader) StreamError!void {
         lr.pending = lr.buf[0..1];
         return;
     }
-    if (lr.buf[0] == '\n') return;
+    if (lineWindowPendingCrIsCrlf(lr.buf[0])) return;
     const b = lr.buf[0];
     lr.buf[0] = '\r';
     if (lr.buf.len >= 2) {
@@ -157,17 +215,9 @@ fn resolveOverflow(lr: *FileLineReader) StreamError!void {
             return;
         }
     }
-    if (lr.pending[0] == '\n') {
-        lr.pending = lr.pending[1..];
-        lr.overflow_cont = false;
-        return;
-    }
-    if (lr.pending[0] == '\r') {
-        if (lr.pending.len < 2) _ = try readChunk(lr, 1);
-        if (lr.pending.len >= 2 and lr.pending[1] == '\n') {
-            lr.pending = lr.pending[2..];
-        }
-    }
+    if (lineWindowOverflowNeedsSecond(LineWindow{ .pending = lr.pending, .buf_len = lr.buf.len })) _ = try readChunk(lr, 1);
+    const consume = lineWindowOverflowConsume(LineWindow{ .pending = lr.pending, .buf_len = lr.buf.len });
+    if (consume > 0) lr.pending = lr.pending[consume..];
     lr.overflow_cont = false;
 }
 
@@ -205,11 +255,7 @@ pub fn readFileLineSync(lr: *FileLineReader) StreamError!?[]u8 {
 
 // True when a complete line is already buffered (does not consume it).
 fn hasLine(lr: *FileLineReader) bool {
-    var i: usize = 0;
-    while (i < lr.pending.len) : (i += 1) {
-        if (lr.pending[i] == '\n') return true;
-    }
-    return false;
+    return lineWindowHasLine(LineWindow{ .pending = lr.pending, .buf_len = lr.buf.len });
 }
 
 // Cooperative-yield core: read one chunk; if it did not complete a line, yield
@@ -281,37 +327,35 @@ fn compactSocket(lr: *SocketLineReader) void {
 
 // Consume one complete line from `pending`, or null if none is buffered.
 fn takeSocketLine(lr: *SocketLineReader) ?[]u8 {
-    var i: usize = 0;
-    while (i < lr.pending.len) : (i += 1) {
-        if (lr.pending[i] == '\n') {
-            var line: []u8 = lr.pending[0..i];
-            if (line.len > 0 and line[line.len - 1] == '\r') line = line[0 .. line.len - 1];
-            lr.pending = lr.pending[i + 1 ..];
-            return line;
-        }
-    }
-    return null;
+    const w = LineWindow{ .pending = lr.pending, .buf_len = lr.buf.len };
+    const end = lineWindowLineEnd(w);
+    if (end >= lr.pending.len) return null;
+    const len = lineWindowLineLen(w, end);
+    const line: []u8 = lr.pending[0..len];
+    lr.pending = lr.pending[end + 1 ..];
+    return line;
 }
 
 // The final unterminated line at EOF, or null when nothing remains.
 fn takeSocketRest(lr: *SocketLineReader) ?[]u8 {
     if (lr.pending.len == 0) return null;
-    var line: []u8 = lr.pending;
+    const len = lineWindowRestLen(LineWindow{ .pending = lr.pending, .buf_len = lr.buf.len });
+    const line: []u8 = lr.pending[0..len];
     lr.pending = lr.buf[0..0];
-    if (line.len > 0 and line[line.len - 1] == '\r') line = line[0 .. line.len - 1];
     return line;
 }
 
 // A line longer than `buf`: hand back the full buffer as a line prefix so the
 // caller makes progress; the boundary CR carry mirrors takeOverflow.
 fn takeSocketOverflow(lr: *SocketLineReader) ?[]u8 {
-    if (lr.pending.len < lr.buf.len) return null;
+    if (!lineWindowIsOverflow(LineWindow{ .pending = lr.pending, .buf_len = lr.buf.len })) return null;
     var line: []u8 = lr.pending;
     lr.pending = lr.buf[0..0];
-    if (lr.buf.len > 1 and line.len > 0 and line[line.len - 1] == '\r') {
+    const lw_line = LineWindow{ .pending = line, .buf_len = lr.buf.len };
+    if (lineWindowOverflowStripCr(lw_line)) {
         lr.pending_cr = true;
         line = line[0 .. line.len - 1];
-    } else if (lr.buf.len > 1) {
+    } else if (lineWindowOverflowCont(lw_line)) {
         lr.overflow_cont = true;
     }
     return line;
@@ -319,11 +363,7 @@ fn takeSocketOverflow(lr: *SocketLineReader) ?[]u8 {
 
 // True when a complete line is already buffered (does not consume it).
 fn hasSocketLine(lr: *SocketLineReader) bool {
-    var i: usize = 0;
-    while (i < lr.pending.len) : (i += 1) {
-        if (lr.pending[i] == '\n') return true;
-    }
-    return false;
+    return lineWindowHasLine(LineWindow{ .pending = lr.pending, .buf_len = lr.buf.len });
 }
 
 // Async read granularity: a quarter of the caller buffer per chunk.
@@ -372,7 +412,7 @@ fn resolveSocketPending(lr: *SocketLineReader) net_mod.NetError!bool {
         lr.pending = lr.buf[0..1];
         return true;
     }
-    if (lr.buf[0] == '\n') {
+    if (lineWindowPendingCrIsCrlf(lr.buf[0])) {
         // The carry's '\n' closes the CRLF: consume it (socketTryRead left it
         // in `pending`) so it is not surfaced as a spurious empty line.
         lr.pending = lr.buf[0..0];
@@ -401,21 +441,13 @@ fn resolveSocketOverflow(lr: *SocketLineReader) net_mod.NetError!bool {
             return true;
         }
     }
-    if (lr.pending[0] == '\n') {
-        lr.pending = lr.pending[1..];
-        lr.overflow_cont = false;
-        return true;
+    if (lineWindowOverflowNeedsSecond(LineWindow{ .pending = lr.pending, .buf_len = lr.buf.len })) {
+        var n2: usize = 0;
+        const st2 = try socketTryRead(lr, 1, &n2);
+        if (st2 == 0) return false;
     }
-    if (lr.pending[0] == '\r') {
-        if (lr.pending.len < 2) {
-            var n2: usize = 0;
-            const st2 = try socketTryRead(lr, 1, &n2);
-            if (st2 == 0) return false;
-        }
-        if (lr.pending.len >= 2 and lr.pending[1] == '\n') {
-            lr.pending = lr.pending[2..];
-        }
-    }
+    const consume = lineWindowOverflowConsume(LineWindow{ .pending = lr.pending, .buf_len = lr.buf.len });
+    if (consume > 0) lr.pending = lr.pending[consume..];
     lr.overflow_cont = false;
     return true;
 }
@@ -720,33 +752,31 @@ fn tlsDropFront(lr: *TlsLineReader, n: usize) void {
 }
 
 fn tlsTakeLine(lr: *TlsLineReader) ?[]const u8 {
-    var i: usize = 0;
-    while (i < lr.len) : (i += 1) {
-        if (lr.buf[i] == '\n') {
-            var line: []const u8 = lr.buf[0..i];
-            if (line.len > 0 and line[line.len - 1] == '\r') line = line[0 .. line.len - 1];
-            tlsSetRemainder(lr, i + 1);
-            return line;
-        }
-    }
-    return null;
+    const w = LineWindow{ .pending = lr.buf[0..lr.len], .buf_len = lr.buf.len };
+    const end = lineWindowLineEnd(w);
+    if (end >= lr.len) return null;
+    const len = lineWindowLineLen(w, end);
+    const line: []const u8 = lr.buf[0..len];
+    tlsSetRemainder(lr, end + 1);
+    return line;
 }
 
 fn tlsTakeRest(lr: *TlsLineReader) ?[]const u8 {
     if (lr.len == 0) return null;
-    var line: []const u8 = lr.buf[0..lr.len];
+    const len = lineWindowRestLen(LineWindow{ .pending = lr.buf[0..lr.len], .buf_len = lr.buf.len });
+    const line: []const u8 = lr.buf[0..len];
     lr.len = 0;
-    if (line.len > 0 and line[line.len - 1] == '\r') line = line[0 .. line.len - 1];
     return line;
 }
 
 fn tlsTakeOverflow(lr: *TlsLineReader) ?[]const u8 {
-    if (lr.len < lr.buf.len) return null;
+    if (!lineWindowIsOverflow(LineWindow{ .pending = lr.buf[0..lr.len], .buf_len = lr.buf.len })) return null;
     var line: []const u8 = lr.buf[0..lr.len];
-    if (lr.buf.len > 1 and line.len > 0 and line[line.len - 1] == '\r') {
+    const lw_line = LineWindow{ .pending = line, .buf_len = lr.buf.len };
+    if (lineWindowOverflowStripCr(lw_line)) {
         lr.pending_cr = true;
         line = line[0 .. line.len - 1];
-    } else if (lr.buf.len > 1) {
+    } else if (lineWindowOverflowCont(lw_line)) {
         lr.overflow_cont = true;
     }
     lr.len = 0;
@@ -798,7 +828,7 @@ fn tlsResolvePending(lr: *TlsLineReader, out: []u8) !void {
     }
     lr.pending_cr = false;
     const b = lr.buf[0];
-    if (b == '\n') {
+    if (lineWindowPendingCrIsCrlf(b)) {
         lr.len = 0;
         return;
     }
@@ -822,25 +852,19 @@ fn tlsResolveOverflow(lr: *TlsLineReader, out: []u8) !void {
             return error.Closed;
         }
     }
-    if (lr.buf[0] == '\n') {
-        tlsDropFront(lr, 1);
-        lr.overflow_cont = false;
-        return;
-    }
-    if (lr.buf[0] == '\r') {
-        if (lr.len < 2) {
-            const r = tlsReadInto(lr, out, 1);
-            if (r == 0) {
-                tlsRightAlignAll(lr);
-                return error.WouldBlock;
-            }
-            if (r < 0) {
-                lr.overflow_cont = false;
-                return;
-            }
+    if (lineWindowOverflowNeedsSecond(LineWindow{ .pending = lr.buf[0..lr.len], .buf_len = lr.buf.len })) {
+        const r = tlsReadInto(lr, out, 1);
+        if (r == 0) {
+            tlsRightAlignAll(lr);
+            return error.WouldBlock;
         }
-        if (lr.buf[1] == '\n') tlsDropFront(lr, 2);
+        if (r < 0) {
+            lr.overflow_cont = false;
+            return;
+        }
     }
+    const consume = lineWindowOverflowConsume(LineWindow{ .pending = lr.buf[0..lr.len], .buf_len = lr.buf.len });
+    if (consume > 0) tlsDropFront(lr, consume);
     lr.overflow_cont = false;
 }
 

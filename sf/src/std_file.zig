@@ -18,6 +18,7 @@
 
 const arena_mod = @import("std_arena.zig");
 const pal = @import("std_file_pal.zig");
+const endian = @import("std_endian.zig");
 
 @cInclude("<std_os_prelude.h>");
 @cInclude("<fcntl.h>");
@@ -136,11 +137,7 @@ fn cstr(path: []const u8, out: []u8) bool {
 // assumption). Used for struct stat.st_mtime (i32 time_t) and for each half of a
 // win32 FILETIME (two DWORDs).
 fn leU32At(b: []const u8, off: usize) i64 {
-    var v: i64 = @intCast(i64, b[off]);
-    v = v | (@intCast(i64, b[off + 1]) << 8);
-    v = v | (@intCast(i64, b[off + 2]) << 16);
-    v = v | (@intCast(i64, b[off + 3]) << 24);
-    return v;
+    return @intCast(i64, endian.getU32LE(b, off));
 }
 
 // --- handle-level core (no File wrapper; writeAll has no arena) -------------

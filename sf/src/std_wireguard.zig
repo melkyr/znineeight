@@ -25,6 +25,7 @@ const cipher = @import("std_cipher.zig");
 const crypto = @import("std_crypto.zig");
 const ecc = @import("std_ecc.zig");
 const rand = @import("std_rand.zig");
+const endian = @import("std_endian.zig");
 
 pub const WG_KEY_LEN: usize = 32;
 pub const WG_HASH_LEN: usize = 32;
@@ -181,17 +182,11 @@ fn isZero32(p: []const u8) bool {
 }
 
 pub fn load32le(p: []const u8, off: usize) u32 {
-    return @intCast(u32, p[off]) |
-        (@intCast(u32, p[off + 1]) << 8) |
-        (@intCast(u32, p[off + 2]) << 16) |
-        (@intCast(u32, p[off + 3]) << 24);
+    return endian.getU32LE(p, off);
 }
 
 pub fn store32le(p: []u8, off: usize, v: u32) void {
-    p[off] = @intCast(u8, v & 0xFF);
-    p[off + 1] = @intCast(u8, (v >> 8) & 0xFF);
-    p[off + 2] = @intCast(u8, (v >> 16) & 0xFF);
-    p[off + 3] = @intCast(u8, (v >> 24) & 0xFF);
+    endian.putU32LE(p, off, v);
 }
 
 fn blake2s(data: []const u8, out: []u8) void {
@@ -567,21 +562,11 @@ pub fn wgProcessResponse(dev: *WgDevice, peer: *WgPeer, msg: []const u8) WgError
 // ---------------------------------------------------------------------------
 
 fn store64le(p: []u8, off: usize, v: u64) void {
-    var i: usize = 0;
-    while (i < 8) : (i += 1) {
-        p[off + i] = @intCast(u8, (v >> @intCast(u64, i * 8)) & 0xFF);
-    }
+    endian.putU64LE(p, off, v);
 }
 
 fn load64le(p: []const u8, off: usize) u64 {
-    var v: u64 = 0;
-    var shift: u64 = 0;
-    var i: usize = 0;
-    while (i < 8) : (i += 1) {
-        v |= @intCast(u64, p[off + i]) << shift;
-        shift += 8;
-    }
-    return v;
+    return endian.getU64LE(p, off);
 }
 
 fn transportNonce(counter: u64, nonce: *[12]u8) void {
