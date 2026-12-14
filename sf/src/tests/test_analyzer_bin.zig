@@ -2014,6 +2014,8 @@ pub fn main() void {
     testFixture("tests/analyzers/nonnull_type_field_element_ok.zig", "fixture nonnull_type_field_element_ok", fx_no_expect[0..]);
     testFixture("tests/analyzers/nonnull_call_result_ok.zig", "fixture nonnull_call_result_ok", fx_no_expect[0..]);
     testFixture("tests/analyzers/nonnull_inttoptr_guard_ok.zig", "fixture nonnull_inttoptr_guard_ok", fx_no_expect[0..]);
+    var e_np_inttoptr_zero = [_]DiagExpectation{ expectCode(c_defnull, 1) };
+    testFixture("tests/analyzers/null_inttoptr_zero_reject.zig", "fixture null_inttoptr_zero_reject", e_np_inttoptr_zero[0..]);
     var e_np_optional = [_]DiagExpectation{ expectCode(c_null, 3) };
     testFixture("tests/analyzers/optional_unknown_warn.zig", "fixture optional_unknown_warn", e_np_optional[0..]);
     var e_np_optional_call = [_]DiagExpectation{ expectCode(c_null, 1) };
