@@ -23,6 +23,13 @@ Two items in the audit need correction or re-prioritisation before work starts:
 
 **Out of scope:** `irc.quakenet.org:6697` Timeout is egress filtering on non-443 ports, not TLS. Do not chase it.
 
+**Operator corrections (2026-12-14, supersede conflicting details below):**
+- EMS means full RFC 7627 session-hash master-secret derivation, not merely advertising the extension.
+- P-521 is not deferred: P2 Task 32Bb implements full P-521 (P-521 keygen/ECDH group, X.509 SPKI/signature, TLS ECDSA-SHA512); Task 32Ba carries the rest of the interop batch including P-384 keygen/ECDH and EMS.
+- Existing TLS replay fixtures/captured flights/goldens may be re-recorded for protocol-correct wire changes; preserve KAT/secret invariants where algorithms are unchanged.
+- Root-store refresh is verification-first: update anchors/fixtures only if the post-fix live chain proves the terminating root is missing; otherwise record evidence and leave pinned bundle/fixtures unchanged.
+- X.509 strict policy semantics: trusted roots exempt from CA check; intermediates require `CA=true`; enforce `pathLenConstraint`; if KU is present intermediate needs `keyCertSign` and leaf needs `digitalSignature`; if EKU is present leaf needs `serverAuth` or anyExtendedKeyUsage; absent KU/EKU means unconstrained; `nameConstraints` is explicitly documented unenforced (`false` in policy). Update synthetic fixtures to valid extensions rather than disabling checks.
+
 ---
 
 ## 1. Ownership boundary
@@ -195,17 +202,18 @@ These are cheap and belong in the same `std_tls`/`std_x509` change set.
 | :--- | :--- | :--- |
 | **Record max** | `std_tls.zig:55-57` | `TLS_MAX_WIRE_RECORD` 16408 → **16640** (`2^14 + 256`, RFC 8446 §5.4) |
 | **Padding strip** | record decrypt path | After AEAD open, scan trailing zeros backward to the real content-type byte. Without this, padded records decrypt to garbage even at the correct size. |
-| **P-384 group** | `std_tls.zig:1578-1600` | Offer P-384. `std_x509` already parses P-384 keys; the group is simply not advertised. |
+| **P-384 group** | `std_tls.zig:1578-1600`, `std_ecc.zig` | Offer P-384 with real P-384 client keygen/ECDH and key-share/HRR support; `std_x509` already parses/verifies P-384 keys/signatures. (Task 32Ba) |
+| **P-521 / ECDSA-SHA512** | `std_ecc.zig`, `std_x509.zig`, `std_tls.zig` | Full P-521: keygen/ECDH group secp521r1, SPKI/X.509 verification, TLS `0x0603` ECDSA-SHA512 signature scheme and key-share/HRR; generalize fixed buffers. (Task 32Bb) |
 | **AES-256-GCM** | `std_tls.zig` cipher list | Already gated on `offer_aes256`; **apps must set it true** (§6.1) |
-| **SHA-512 sigs** | `std_tls.zig:1166-1230, 1624-1638, 2206-2246` | Add RSA-PSS SHA-512, ECDSA SHA-512, RSA-PKCS1 SHA-384/512. `std_x509` already parses SHA-512 signatures. |
+| **SHA-512 sigs** | `std_tls.zig:1166-1230, 1624-1638, 2206-2246` | Add RSA-PSS SHA-512, RSA-PKCS1 SHA-384/512, and ECDSA-SHA512 (with full P-521 support). `std_x509` already parses SHA-512 signatures; extend it for P-521/ECDSA-SHA512. |
 | **SNI for IP literals** | `std_tls.zig:1564-1574` | Omit SNI when hostname is an IP literal. Consider trailing-dot normalisation. |
 | **SAN cap** | `std_x509.zig:34, 572` | `SAN_MAX` 32 → 128, and fail with a distinct `TooManySans`, not `Corrupt`. **Do not silently truncate** — the matching SAN could be past the cap. |
 | **CN fallback** | `std_x509.zig:1132-1167` | When no SAN present, fall back to CN. Legacy CA certs need it. |
 | **IP SAN** | `std_x509.zig` | Match `iPAddress` SAN when connecting by IP. |
-| **EMS (RFC 7627)** | TLS 1.2 ClientHello | Offer `extended_master_secret`. Older strict servers require it. |
+| **EMS (RFC 7627)** | TLS 1.2 ClientHello/derivation | Full RFC 7627 support: offer `extended_master_secret` and implement session-hash master-secret derivation when the server echoes it; tests for negotiated EMS and fallback. Older strict servers require it. |
 | **SCSV / renegotiation_info** | TLS 1.2 ClientHello | Offer secure-renegotiation signalling. |
 | **HelloRequest** | TLS 1.2 Established | Reject cleanly. Currently unsupported → must not hang. |
-| **Root store** | `std_rootca` | 118 anchors vs system 142. After the CR fix, dump Libera's chain, identify the terminating root, add missing anchors. ISRG Root X1 is present; verify whether the chain now terminates elsewhere. |
+| **Root store** | `std_rootca` | 118 anchors vs system 142. After the CR fix, dump Libera's chain and identify the terminating root. Verification-first: if the terminating root is already present, record evidence and leave pinned bundle/fixtures unchanged; only if missing, update `ca_store.bin`, regenerate `std_rootca_data.zig`, update `anchorCount`, and re-baseline rootca/truststore/pq fixture outputs. |
 
 ---
 
@@ -244,7 +252,7 @@ On receiving `update_requested`, rekey read side, send own `KeyUpdate(update_not
 
 ### 5.4 Deferred, documented
 
-Resumption/PSK/0-RTT, ALPN for non-h2, OCSP/SCT, Ed25519/Ed448/P-521/RSA-PSS SPKI, DHE, CBC. All acceptable to omit. **Skip server `CertificateEntry` extensions safely** — that one is not optional, it must not fail on unknown extensions.
+Resumption/PSK/0-RTT, ALPN for non-h2, OCSP/SCT, Ed25519/Ed448/RSA-PSS SPKI, DHE, CBC. All acceptable to omit. P-521 is **not** deferred (operator ruling 2026-12-14; Task 32Bb). **Skip server `CertificateEntry` extensions safely** — that one is not optional, it must not fail on unknown extensions.
 
 ---
 

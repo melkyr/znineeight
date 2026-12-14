@@ -3,6 +3,8 @@
 **Scope:** the screen and print stylesheets, the page skeleton, and the content apparatus for all six volumes.
 **Stance:** the current strategy is correct — table frame, CSS1 typography, HTML 4.01 Transitional. This document does not replace it. It pins the widths, corrects the palette, and adds the structures a manual needs so that any page in any volume can be authored without inventing markup.
 
+**Operator corrections (2026-12-14, supersede conflicting details below):** Keep the old binding HTML 4.0 Transitional / ISO-8859-1 / no-`<div>` / CSS1 restrictions plus the generator/includes exception. Target IE 4.01/NN4 compatibility with only safe IE5/Win98SE progressive enhancement; do not follow CSS standard labels blindly at the cost of era-browser compatibility. Forbid `page-break*`, `@page`, `overflow`, `max-width`, and `display` other than `none` (including `display:block`; use table cells/`<br>`); use `<center>`/table alignment instead of `<div align="center">`; keep fixed 760/170/590 layout and let 640x480 scroll the window. Report to the operator if any exception is truly needed.
+
 ---
 
 ## 0. What is already right
