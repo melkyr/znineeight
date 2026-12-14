@@ -18,30 +18,40 @@ hidden heap. The caller owns the socket and the clock, allocates the fixed-size
 `TlsSession`, supplies a seeded `std_rand.Xoshiro256`, and drives the state
 machine with `tlsStep`.
 
-The module has two layers:
+The module has three layers:
 
 - **Record layer.** A 5-byte TLS record header is encoded/parsed with a
-  **`TLS_MAX_PLAINTEXT_RECORD = 16384`** cap. The six supported suites protect
-  records with an AEAD (`AES-128-GCM` or `ChaCha20-Poly1305`). For TLS 1.2 the
-  wire layout follows RFC 5288 for AES-GCM (8-byte explicit nonce transmitted in
-  the record) and RFC 7905 for ChaCha20-Poly1305 (no explicit nonce; the record
-  sequence number is XORed into the fixed IV); the AAD is
+  **`TLS_MAX_PLAINTEXT_RECORD = 16384`** plaintext cap and
+  **`TLS_MAX_WIRE_RECORD = 16640`** (`2^14 + 256`) wire cap. The seven supported
+  suites protect records with an AEAD (`AES-128-GCM`, `AES-256-GCM`, or
+  `ChaCha20-Poly1305`). For TLS 1.2 the wire layout follows RFC 5288 for
+  AES-GCM (8-byte explicit nonce transmitted in the record) and RFC 7905 for
+  ChaCha20-Poly1305 (no explicit nonce; the record sequence number is XORed
+  into the fixed IV); the AAD is
   `seq_num || type || version || plaintext_length` (13 bytes). For TLS 1.3 the
   outer content type is always `application_data`, the nonce is
-  `static_iv XOR seq_be64`, the AAD is the 5-byte TLSCiphertext header, and the
-  AEAD plaintext is the content followed by the real inner content type.
+  `static_iv XOR seq_be64`, the AAD is the 5-byte TLSCiphertext header, the
+  AEAD plaintext is the content followed by the real inner content type, and
+  zero padding after the inner type is stripped.
 - **Handshake.** The explicit state machine is
-  `SendClientHello … Established`. It sends SNI and offers the two TLS 1.3
-  suites (+ the four TLS 1.2 suites when the configured range permits 1.2),
-  verifies the server certificate chain through
-  `std_x509.x509VerifyChain` against the caller's trust store, checks the
-  server authentication signature, and verifies `Finished`. TLS 1.2 uses ECDHE
-  with `secp256r1`/`x25519`, a ServerKeyExchange signature (ECDSA, RSA PKCS#1
-  v1.5, or RSA-PSS), `PRF_SHA256`, and a 12-byte Finished. TLS 1.3 uses an
-  x25519 key_share, the HKDF-Expand-Label SHA-256 schedule, CertificateVerify
-  (ECDSA P-256/P-384 or RSA-PSS), and a 32-byte Finished. The transcript is
-  SHA-256 over every handshake message exactly once; record headers are
-  excluded.
+  `SendClientHello … Established`. It sends SNI (omitted for IP literals),
+  offers TLS 1.3 `TLS_AES_128_GCM_SHA256` and
+  `TLS_CHACHA20_POLY1305_SHA256` plus `TLS_AES_256_GCM_SHA384` when
+  `TlsConfig.offer_aes256` is true (+ the four TLS 1.2 suites when the
+  configured range permits 1.2), supports HelloRetryRequest, verifies the
+  server certificate chain through `std_x509.x509VerifyChainPolicy` against the
+  caller's trust store and `TlsConfig.x509_policy`, checks the server
+  authentication signature, and verifies `Finished`. TLS 1.2 uses ECDHE with
+  P-256/P-384/P-521/x25519, RFC 7627 Extended Master Secret, a
+  ServerKeyExchange signature (ECDSA, RSA PKCS#1 v1.5, or RSA-PSS),
+  `PRF_SHA256`, and a 12-byte Finished. TLS 1.3 uses x25519/P-256/P-384/P-521
+  key shares (plus hybrid PQ groups when `offer_pq`), the HKDF-Expand-Label
+  schedule (SHA-256 or SHA-384), CertificateVerify (ECDSA/RSA-PSS/PQ), and a
+  32-byte Finished. A server `CertificateRequest` is accepted and answered
+  with an empty client `Certificate` (no client private key is configured).
+- **Diagnostics.** The last TLS alert (level/code/decode flight) and the last
+  handshake reason are exposed by `tlsLastAlert`, `tlsAlertText`, and
+  `tlsLastReason` without adding new `TlsError` variants.
 
 **Time policy.** `std_tls` never reads a clock. The caller supplies
 `TlsConfig.now_unix` (seconds since the Unix epoch) at session start; it is
@@ -53,20 +63,23 @@ optional `clock_override_unix` for Win9x machines with a dead RTC; when the
 system clock is outside 2000-01-01 … 2100-01-01 and no override is supplied it
 fails cleanly as `cert: time`.
 
-**Determinism and ownership.** All state lives in the caller's `TlsSession`
-(124400 bytes, about 121.5 KiB, including the 64 KiB handshake reassembly
-buffer, 32 KiB application buffer, 8 KiB pending output buffer, and 16 KiB
-record reader). There is no allocation and no arena parameter. Client
-randomness comes only from the caller's RNG, so the same initial RNG state and
-the same server flight produce the same client flight.
+**Determinism and ownership.** All state lives in the caller's fixed-size
+`TlsSession` (including the 64 KiB handshake reassembly buffer, 32 KiB
+application buffer, 8 KiB pending output buffer, and the record reader). There
+is no allocation and no arena parameter. Client randomness comes only from the
+caller's RNG, so the same initial RNG state and the same server flight produce
+the same client flight.
 
-**Scope.** Exactly six suites (four TLS 1.2, two TLS 1.3), x25519 for TLS 1.3
-(plus `secp256r1` for TLS 1.2 ECDHE), SNI required, no renegotiation, no
-session resumption/PSK, no 0-RTT, no HelloRetryRequest, no client certificates,
-and no TLS 1.3 key update. A clean `close_notify` alert yields
-`error.Closed`/`.closed`; a post-handshake TLS 1.3 `KeyUpdate` also yields
-`error.Closed` because rekeying is not implemented; all other alerts fail the
-handshake. Every pre-`Established` failure path fails closed.
+**Scope.** Seven suites (four TLS 1.2, three TLS 1.3), SNI (omitted for IP
+literals), HelloRetryRequest, RFC 7627 Extended Master Secret, P-256/P-384/
+P-521/X25519 groups, optional PQ hybrid groups/signatures and AES-256-GCM,
+empty client `Certificate` on `CertificateRequest`, and TLS 1.3 `KeyUpdate`
+read/write rekeying. No renegotiation, no session resumption/PSK, no 0-RTT,
+and no client-certificate signing. A clean `close_notify` alert yields
+`error.Closed`/`.closed`; other alerts are recorded through `tlsLastAlert` and
+fail the handshake (except where a server rejects the empty client certificate
+with `certificate_required`, which also sets `TlsReason.certificate_required`).
+Every pre-`Established` failure path fails closed.
 
 ## TLS 1.3
 
@@ -75,33 +88,40 @@ TLS 1.3 is enabled when `TlsConfig.max_version >= TLS_VERSION_13`; setting
 the default demo range (`min=1.2`, `max=1.3`) offers both versions and falls
 back to TLS 1.2 when the server selects it. The ClientHello offers
 `TLS_AES_128_GCM_SHA256` (`0x1301`) and `TLS_CHACHA20_POLY1305_SHA256`
-(`0x1303`) in that order, plus a single x25519 `key_share` and the
-`supported_versions` extension. There is no PSK/resumption, 0-RTT, or
-HelloRetryRequest; a server selecting a non-x25519 key_share fails with
+(`0x1303`) in that order, plus `TLS_AES_256_GCM_SHA384` (`0x1302`) when
+`TlsConfig.offer_aes256` is true, with x25519/P-256/P-384/P-521 key shares
+(and hybrid PQ groups when `offer_pq`) plus the `supported_versions`
+extension. A `HelloRetryRequest` (including cookie echo and second-CH support)
+is handled; a server selecting an unoffered key_share fails with
 `error.UnsupportedGroup`, and a TLS 1.2 ServerHello carrying the RFC 8446
 `DOWNGRD\x01` sentinel fails with `error.HandshakeFailed`.
 
-**Key schedule.** The no-PSK schedule uses the M2 HKDF primitives with SHA-256:
+**Key schedule.** The no-PSK schedule uses the M2 HKDF primitives with the
+suite hash (SHA-256, or SHA-384 for `TLS_AES_256_GCM_SHA384`):
 `HKDF-Extract(0,0)` → early secret, `"derived"` → handshake secret, then the
 handshake/application traffic secrets via HKDF-Expand-Label. Sequence numbers
 reset at each key epoch. The server `EncryptedExtensions`/`Certificate`/
-`CertificateVerify`/`Finished` flight and middlebox-compatibility CCS are
-handled; `Finished` uses the 32-byte TLS 1.3 `finished_key`.
+`CertificateRequest`/`CertificateVerify`/`Finished` flight and
+middlebox-compatibility CCS are handled; `Finished` uses the TLS 1.3
+`finished_key`. Type 13 `CertificateRequest` stores and echoes the request
+context; the client replies with an empty `Certificate` instead of a
+`CertificateVerify`.
 
 **Server authentication.** With `TlsConfig.trust_mode == .ca` the certificate
-chain and hostname are validated unchanged by `std_x509` (SAN dNSName, caller
-`now_unix`). With `.tofu` chain trust is skipped (the store may be empty), but
-the leaf is still parsed, its SHA-256 fingerprint and `notAfter` are recorded,
-and CertificateVerify/key possession is still verified. CertificateVerify
-accepts ECDSA P-256/SHA-256 (`0x0403`), ECDSA P-384/SHA-384 (`0x0503`), and
-RSA-PSS `rsa_pss_rsae_sha256`/`rsa_pss_rsae_sha384` (`0x0804`/`0x0805`).
-PKCS#1 v1.5 schemes are rejected with `error.HandshakeFailed` per RFC 8446
-§4.4.3; other schemes fail with `error.UnsupportedAlgorithm`.
+chain and hostname are validated by `std_x509.x509VerifyChainPolicy` using
+`TlsConfig.x509_policy` and the caller `now_unix`. With `.tofu` chain trust is
+skipped (the store may be empty), but the leaf is still parsed, its SHA-256
+fingerprint and `notAfter` are recorded, and CertificateVerify/key possession
+is still verified. CertificateVerify accepts ECDSA P-256/P-384/P-521,
+RSA-PSS SHA-256/384/512, and PQ signature schemes (SLH-DSA/ML-DSA) when
+offered. PKCS#1 v1.5 schemes are rejected with `error.HandshakeFailed` per RFC
+8446 §4.4.3; other schemes fail with `error.UnsupportedAlgorithm`.
 
-**KeyUpdate stance.** Sending is not implemented. Receiving a post-handshake
-`KeyUpdate` closes the session (`error.Closed`); `NewSessionTicket` messages are
-ignored (no resumption). Application writes still use the inner content type
-rule, so each protected record carries one extra plaintext byte.
+**KeyUpdate stance.** Receiving a post-handshake `KeyUpdate` rekeys the read
+side; an `update_requested` value also queues a `KeyUpdate(update_not_requested)`
+reply and rekeys the write side. `NewSessionTicket` messages are ignored (no
+resumption). Application writes still use the inner content type rule, so each
+protected record carries one extra plaintext byte.
 
 ## Quick start
 
@@ -124,16 +144,31 @@ var cfg = tls.TlsConfig{
     .min_version = tls.TLS_VERSION_12,
     .max_version = tls.TLS_VERSION_13,
     .trust_mode = .ca,
+    .x509_policy = x509.strict_policy,
+    .alpn_h2 = false,
+    .prefer_chacha20 = false,
+    .offer_aes256 = true,
+    .offer_pq = false,
 };
 tls.tlsInit(&session, &cfg);
 
 var out: [16384]u8 = undefined;
 while (true) {
     const action = tls.tlsStep(&session, &.{}, out[0..]) catch |err| {
+        var alert_buf: [64]u8 = undefined;
+        const a = tls.tlsLastAlert(&session);
+        const an = tls.tlsAlertText(a, alert_buf[0..]);
         switch (err) {
             error.CertificateExpired => std.io.write("cert: expired\n"),
             error.HostnameMismatch => std.io.write("cert: hostname\n"),
-            else => std.io.write("tls: failed\n"),
+            else => {
+                std.io.write("tls: failed");
+                if (a.seen) {
+                    std.io.write(" alert=");
+                    std.io.write(alert_buf[0..an]);
+                }
+                std.io.write("\n");
+            },
         }
         return;
     };
@@ -179,11 +214,13 @@ limit.
 
 **Purpose** — largest protected fragment on the wire.
 
-**Signature** — `pub const TLS_MAX_WIRE_RECORD: usize = TLS_MAX_PLAINTEXT_RECORD + 8 + 16;`
+**Signature** — `pub const TLS_MAX_WIRE_RECORD: usize = TLS_MAX_PLAINTEXT_RECORD + 256;`
 
-**Gotchas** — `16384 + 8 + 16 = 16408` covers AES-GCM's explicit nonce plus tag
-and ChaCha20-Poly1305's tag. `parseRecordHeader` rejects a larger declared
-length with `error.RecordTooLarge`.
+**Gotchas** — `16384 + 256 = 16640` is the RFC 8446 §5.2 TLSCiphertext ceiling;
+TLS 1.3 padded records carry zero padding that is stripped after AEAD open
+(`TLS_MAX_PLAINTEXT_RECORD` still caps the plaintext content).
+`parseRecordHeader` rejects a larger declared length with
+`error.RecordTooLarge`.
 
 ### `RECORD_HEADER_LEN`
 
@@ -217,27 +254,28 @@ pub const content_application_data: u8 = 23;
 
 ### `CipherSuite`
 
-**Purpose** — the four TLS 1.2 suites and two TLS 1.3 suites supported by the
+**Purpose** — the four TLS 1.2 suites and three TLS 1.3 suites supported by the
 client.
 
-**Signature** — `pub const CipherSuite = enum { ecdsa_aes_128_gcm_sha256, rsa_aes_128_gcm_sha256, ecdsa_chacha20_poly1305_sha256, rsa_chacha20_poly1305_sha256, tls13_aes_128_gcm_sha256, tls13_chacha20_poly1305_sha256 };`
+**Signature** — `pub const CipherSuite = enum { ecdsa_aes_128_gcm_sha256, rsa_aes_128_gcm_sha256, ecdsa_chacha20_poly1305_sha256, rsa_chacha20_poly1305_sha256, tls13_aes_128_gcm_sha256, tls13_chacha20_poly1305_sha256, tls13_aes_256_gcm_sha384 };`
 
 | Enum value | IANA name | Wire ID | Server-auth signature | AEAD | Key | Fixed IV | Nonce on the wire |
 |---|---|---|---|---|---|---|---|
-| `ecdsa_aes_128_gcm_sha256` | `TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256` | `0xC02B` | ECDSA P-256 / SHA-256 | AES-128-GCM | 16 | 4 | `fixed_iv[4] \|\| seq_be64` (8 explicit bytes) |
-| `rsa_aes_128_gcm_sha256` | `TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256` | `0xC02F` | RSA PKCS#1 v1.5 / SHA-256 | AES-128-GCM | 16 | 4 | `fixed_iv[4] \|\| seq_be64` (8 explicit bytes) |
-| `ecdsa_chacha20_poly1305_sha256` | `TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256` | `0xCCA9` | ECDSA P-256 / SHA-256 | ChaCha20-Poly1305 | 32 | 12 | none; nonce = `(0^4 \|\| seq_be64) XOR fixed_iv` |
-| `rsa_chacha20_poly1305_sha256` | `TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256` | `0xCCA8` | RSA PKCS#1 v1.5 / SHA-256 | ChaCha20-Poly1305 | 32 | 12 | none; nonce = `(0^4 \|\| seq_be64) XOR fixed_iv` |
-| `tls13_aes_128_gcm_sha256` | `TLS_AES_128_GCM_SHA256` | `0x1301` | CertificateVerify: ECDSA P-256/P-384 or RSA-PSS | AES-128-GCM | 16 | 12 | none; nonce = `static_iv XOR seq_be64` |
-| `tls13_chacha20_poly1305_sha256` | `TLS_CHACHA20_POLY1305_SHA256` | `0x1303` | CertificateVerify: ECDSA P-256/P-384 or RSA-PSS | ChaCha20-Poly1305 | 32 | 12 | none; nonce = `static_iv XOR seq_be64` |
+| `ecdsa_aes_128_gcm_sha256` | `TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256` | `0xC02B` | ECDSA P-256/384/521 | AES-128-GCM | 16 | 4 | `fixed_iv[4] \|\| seq_be64` (8 explicit bytes) |
+| `rsa_aes_128_gcm_sha256` | `TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256` | `0xC02F` | RSA PKCS#1 v1.5 / RSA-PSS | AES-128-GCM | 16 | 4 | `fixed_iv[4] \|\| seq_be64` (8 explicit bytes) |
+| `ecdsa_chacha20_poly1305_sha256` | `TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256` | `0xCCA9` | ECDSA P-256/384/521 | ChaCha20-Poly1305 | 32 | 12 | none; nonce = `(0^4 \|\| seq_be64) XOR fixed_iv` |
+| `rsa_chacha20_poly1305_sha256` | `TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256` | `0xCCA8` | RSA PKCS#1 v1.5 / RSA-PSS | ChaCha20-Poly1305 | 32 | 12 | none; nonce = `(0^4 \|\| seq_be64) XOR fixed_iv` |
+| `tls13_aes_128_gcm_sha256` | `TLS_AES_128_GCM_SHA256` | `0x1301` | CertificateVerify: ECDSA/RSA-PSS/PQ | AES-128-GCM | 16 | 12 | none; nonce = `static_iv XOR seq_be64` |
+| `tls13_chacha20_poly1305_sha256` | `TLS_CHACHA20_POLY1305_SHA256` | `0x1303` | CertificateVerify: ECDSA/RSA-PSS/PQ | ChaCha20-Poly1305 | 32 | 12 | none; nonce = `static_iv XOR seq_be64` |
+| `tls13_aes_256_gcm_sha384` | `TLS_AES_256_GCM_SHA384` | `0x1302` | CertificateVerify: ECDSA/RSA-PSS/PQ | AES-256-GCM | 32 | 12 | none; nonce = `static_iv XOR seq_be64` |
 
-**Gotchas** — the TLS 1.3 ClientHello offers `0x1301` then `0x1303` (followed
-by the four TLS 1.2 suites when 1.2 is enabled). A ServerHello selecting
-anything else fails with `error.UnsupportedSuite`. For TLS 1.2 the
-server-certificate key type must match the suite's authentication family; a
-mismatch fails with `error.UnsupportedAlgorithm`. TLS 1.3 suite selection is
-independent of the certificate key type; CertificateVerify picks the auth
-scheme.
+**Gotchas** — the TLS 1.3 ClientHello offers `0x1301` then `0x1303`, then
+`0x1302` only when `TlsConfig.offer_aes256` is true (followed by the four TLS
+1.2 suites when 1.2 is enabled). A ServerHello selecting anything else fails
+with `error.UnsupportedSuite`. For TLS 1.2 the server-certificate key type must
+match the suite's authentication family; a mismatch fails with
+`error.UnsupportedAlgorithm`. TLS 1.3 suite selection is independent of the
+certificate key type; CertificateVerify picks the auth scheme.
 
 ### `suiteIsAesGcm`
 
@@ -245,8 +283,8 @@ scheme.
 
 **Signature** — `pub fn suiteIsAesGcm(suite: CipherSuite) bool`
 
-**Returns** — `true` for the three AES-128-GCM suites, `false` for the three
-ChaCha20-Poly1305 suites.
+**Returns** — `true` for the four AES-GCM suites (three AES-128 plus
+AES-256), `false` for the three ChaCha20-Poly1305 suites.
 
 ### `suiteIsTls13`
 
@@ -254,8 +292,16 @@ ChaCha20-Poly1305 suites.
 
 **Signature** — `pub fn suiteIsTls13(suite: CipherSuite) bool`
 
-**Returns** — `true` for `tls13_aes_128_gcm_sha256` and
-`tls13_chacha20_poly1305_sha256`, `false` for the four TLS 1.2 suites.
+**Returns** — `true` for the three TLS 1.3 suites, `false` for the four TLS 1.2
+suites.
+
+### `suiteIsAes256Gcm`
+
+**Purpose** — identifies the SHA-384 AES-256-GCM TLS 1.3 suite.
+
+**Signature** — `pub fn suiteIsAes256Gcm(suite: CipherSuite) bool`
+
+**Returns** — `true` only for `tls13_aes_256_gcm_sha384`.
 
 ### `suiteKeyLen`
 
@@ -263,7 +309,16 @@ ChaCha20-Poly1305 suites.
 
 **Signature** — `pub fn suiteKeyLen(suite: CipherSuite) usize`
 
-**Returns** — `16` for AES-128-GCM, `32` for ChaCha20-Poly1305.
+**Returns** — `16` for AES-128-GCM, `32` for AES-256-GCM and
+ChaCha20-Poly1305.
+
+### `suiteHashLen`
+
+**Purpose** — handshake transcript hash length for a suite.
+
+**Signature** — `pub fn suiteHashLen(suite: CipherSuite) usize`
+
+**Returns** — `48` for `tls13_aes_256_gcm_sha384`, `32` for all other suites.
 
 ### `suiteFixedIvLen`
 
@@ -272,7 +327,7 @@ ChaCha20-Poly1305 suites.
 **Signature** — `pub fn suiteFixedIvLen(suite: CipherSuite) usize`
 
 **Returns** — `4` for the TLS 1.2 AES-128-GCM suites (RFC 5288 explicit-nonce
-construction), `12` for ChaCha20-Poly1305 and both TLS 1.3 suites.
+construction), `12` for ChaCha20-Poly1305 and all TLS 1.3 suites.
 
 ### `RecordError`
 
@@ -284,7 +339,7 @@ construction), `12` for ChaCha20-Poly1305 and both TLS 1.3 suites.
 |---|---|
 | `Corrupt` | malformed/truncated header, bad key/nonce/output length, or an unrepresentable argument. |
 | `AuthenticationFailed` | AEAD tag mismatch (tampered ciphertext, wrong sequence number, or wrong key/IV). |
-| `RecordTooLarge` | plaintext beyond 16384, wire fragment beyond 16408, a declared length beyond the cap, or reader-buffer overflow. |
+| `RecordTooLarge` | plaintext beyond 16384, wire fragment beyond 16640, a declared length beyond the cap, or reader-buffer overflow. |
 | `Closed` | `readerNext` read exactly at a record boundary after `readerMarkClosed`. |
 
 ### `RecordHeader`
@@ -349,9 +404,11 @@ It does not decrypt.
 
 **Signature** — `pub const RecordReader = struct { buf: [TLS_MAX_WIRE_RECORD + RECORD_HEADER_LEN]u8, start: usize, len: usize, closed: bool };`
 
+**Gotchas** — `TLS_MAX_WIRE_RECORD` is 16640, so the buffer is 16645 bytes.
+
 **Gotchas** — treat `buf`/`start`/`len`/`closed` as opaque; use the reader
-functions. The buffer is 16413 bytes. Returned fragments alias `buf` and remain
-valid only until the next `readerAppend`.
+functions. The buffer is `TLS_MAX_WIRE_RECORD + 5` (16645) bytes. Returned
+fragments alias `buf` and remain valid only until the next `readerAppend`.
 
 ### `readerInit`
 
@@ -373,7 +430,7 @@ new input.
 **Signature** — `pub fn readerAppend(r: *RecordReader, data: []const u8) RecordError!void`
 
 **Errors** — `error.RecordTooLarge` when the remaining bytes plus `data.len`
-exceed the 16413-byte buffer.
+exceed the 16645-byte buffer.
 
 **Gotchas** — a single append can be at most the buffer capacity minus the
 currently buffered bytes. `tlsStep` feeds large input in chunks so this is not
@@ -572,7 +629,7 @@ pub const TlsError = error{
 | `HandshakeFailed` | wrong message kind/order, bad Finished, a PKCS#1 v1.5 CertificateVerify, non-`close_notify` alert, or use before `Established`. |
 | `UnsupportedVersion` | the configured range does not intersect TLS 1.2/1.3, or the peer selected an unsupported version. |
 | `UnsupportedSuite` | server selected a suite ID that was not offered. |
-| `UnsupportedGroup` | TLS 1.2 ServerKeyExchange used a group other than P-256/X25519, or TLS 1.3 key_share was not x25519. |
+| `UnsupportedGroup` | server selected a key-exchange group that was not offered (supported: P-256/P-384/P-521/X25519, plus hybrid PQ groups when `offer_pq`). |
 | `CertificateExpired` | `x509VerifyChain` found a certificate expired at `now_unix`. |
 | `CertificateNotYetValid` | `x509VerifyChain` found a certificate not yet valid at `now_unix`. |
 | `UnknownIssuer` | the server chain does not reach the supplied trust store. |
@@ -583,7 +640,7 @@ pub const TlsError = error{
 | `Corrupt` | malformed records/messages or invalid length fields. |
 | `AuthenticationFailed` | AEAD tag mismatch after `Established`. |
 | `RecordTooLarge` | record/handshake/reader limit exceeded. |
-| `Closed` | clean end of stream (`close_notify` or record-boundary close), or a post-handshake TLS 1.3 `KeyUpdate` (no rekey support). |
+| `Closed` | clean end of stream (`close_notify` or record-boundary close). |
 | `WeakPublicKey` | the ECDH peer public key is invalid/all-zero. |
 | `InvalidPrivateKey` | the locally generated ECDH private key is invalid. |
 | `InvalidPublicKey` | the peer ECDH public key is invalid. |
@@ -621,7 +678,8 @@ pub const TrustMode = enum(u8) { ca = 0, tofu = 1 };
 ```
 
 **Values**
-- `ca` — verify chain, hostname, and validity through `TlsConfig.store`.
+- `ca` — verify chain, hostname, and validity through `TlsConfig.store` and
+  `TlsConfig.x509_policy`.
 - `tofu` — skip chain trust (an empty store is allowed) while still parsing
   the leaf and verifying CertificateVerify/key possession. The caller pins
   the `(host, port)` identity by comparing `tlsPeerFingerprintSha256` and may
@@ -641,17 +699,23 @@ pub const TlsConfig = struct {
     min_version: u16,
     max_version: u16,
     trust_mode: TrustMode,
+    x509_policy: x509.X509Policy,
+    alpn_h2: bool,
+    prefer_chacha20: bool,
+    offer_aes256: bool,
+    offer_pq: bool,
 };
 ```
 
 **Fields**
 - `hostname` — SNI name and, under `.ca`, the name checked against the leaf
-  SAN; must be 1–255 bytes.
+  SAN/IP SAN/CN; must be 1–255 bytes. SNI is omitted when `hostname` is an IP
+  literal.
 - `store` — loaded `std_x509.TrustStore`; borrowed for the session lifetime.
   Required by the type but ignored under `.tofu` (callers may pass an empty
   store).
 - `rng` — caller-owned `std_rand.Xoshiro256` used for `client_random` and the
-  ECDHE private key.
+  ECDHE/PQ private keys.
 - `now_unix` — wall clock in Unix seconds at session start; the only time
   source, passed to certificate validation under `.ca`.
 - `min_version` / `max_version` — accepted protocol range, `TLS_VERSION_12`
@@ -661,6 +725,19 @@ pub const TlsConfig = struct {
 - `trust_mode` — `.ca` (default policy for existing callers) or `.tofu`; every
   initializer must set it explicitly because this dialect has no field
   defaults.
+- `x509_policy` — `std_x509.X509Policy` used by `.ca` validation (CA flag,
+  pathLen, key usage, EKU; nameConstraints explicitly unenforced).
+- `alpn_h2` — offer ALPN `h2` then `http/1.1`; `false` emits no ALPN
+  extension.
+- `prefer_chacha20` — prefer ChaCha20-Poly1305 and x25519 ordering; `false`
+  keeps the original wire order.
+- `offer_aes256` — offer TLS 1.3 `TLS_AES_256_GCM_SHA384` (`0x1302`);
+  `false` keeps the pre-AES-256 ClientHello byte-identical. **App policy:**
+  `z98gem` and `z98irc` set `true`; `z98print`, `z9git`, and
+  `common/tls_http` keep `false` (and `z98tls` keeps `false` to preserve its
+  recorded fixtures).
+- `offer_pq` — offer RFC 10024 hybrid PQ key-exchange groups and PQ signature
+  schemes; `false` keeps pre-PQ handshakes byte-identical.
 
 ### `HandshakeState`
 
@@ -693,18 +770,27 @@ by the implementation (errors are returned directly).
 **Fields** (principal storage)
 - `cfg` — copy of the `TlsConfig` values (borrowed slices/pointers).
 - `state` — current `HandshakeState`.
-- `reader` — `RecordReader` (16413 bytes).
+- `reader` — `RecordReader` (16645 bytes).
 - `hs_buf` / `hs_len` — 65536-byte handshake reassembly buffer and its length.
-- `transcript` — streaming SHA-256 of handshake messages.
+- `transcript_sha256` / `transcript_sha384` — streaming handshake transcript
+  hashes (suite-selected SHA-256/SHA-384).
 - `client_random` / `server_random` — 32 bytes each.
 - `version` — negotiated `TLS_VERSION_12` or `TLS_VERSION_13`.
 - `suite` / `peer_group` / `peer_pub` / `peer_key` — negotiated suite, group,
-  peer ECDH public key, and parsed certificate public key (P-256, P-384, or
-  RSA).
+  peer ECDH public key, and parsed certificate public key (P-256/P-384/P-521/
+  RSA/PQ). Use `peerCertSigAlg` for the peer authentication scheme.
 - `peer_fingerprint` / `peer_fingerprint_valid` / `peer_not_after` /
   `peer_cert_valid` — SHA-256 of the peer leaf DER, whether it was recorded,
   the leaf `notAfter`, and whether a leaf was parsed. Use the accessors below
   rather than reading these directly.
+- `fallback_used` — `offer_pq` was true but a classical group was selected.
+- `client_auth_requested` / `cert_req_ctx` / `cert_req_ctx_len` /
+  `cr_seen_in_state` — server `CertificateRequest` state and request context.
+- `last_reason` / `last_alert` — diagnostic state exposed via accessors below.
+- `ems_offered` / `ems_negotiated` / `ems_session_hash` — TLS 1.2 Extended
+  Master Secret state.
+- `hrr_done` / `hrr_group` / `hrr_cookie` / HRR handshake keys —
+  HelloRetryRequest state.
 - `early_secret` / `handshake_secret` / `master_secret` /
   `client_hs_secret` / `server_hs_secret` / `client_app_secret` /
   `server_app_secret` — TLS 1.3 HKDF schedule material.
@@ -715,8 +801,8 @@ by the implementation (errors are returned directly).
 - `pending` / `pending_len` — 8192-byte queued output flight.
 - `app` / `app_start` / `app_end` — 32768-byte decrypted application buffer.
 
-**Gotchas** — treat every field as private. The struct is 124400 bytes (about
-121.5 KiB); keep it out of small stacks and allocate it once (the demo uses a
+**Gotchas** — treat every field as private. The struct is large and
+fixed-size; keep it out of small stacks and allocate it once (the demo uses a
 global). Do not copy a live session: internal slices in `cfg` and the
 RNG/store pointers are borrowed, and the record reader's fragments alias its
 own buffer.
@@ -756,6 +842,69 @@ peer DER is exposed.
 Under `.tofu` an expired certificate still completes the handshake; the caller
 compares this value with its clock and warns/asks for explicit continuation.
 
+### `tlsLastAlert`
+
+**Purpose** — returns the last peer TLS alert observed on the session.
+
+**Signature** — `pub fn tlsLastAlert(sess: *const TlsSession) TlsAlert`
+
+**Returns** — `TlsAlert { seen, level, code, flight }`; `seen == false` until a
+peer alert record is parsed. `flight` is one of `ALERT_FLIGHT_NONE`,
+`ALERT_FLIGHT_PRE_KEY_PLAINTEXT`, `ALERT_FLIGHT_TLS12_ENCRYPTED`, or
+`ALERT_FLIGHT_TLS13_INNER`.
+
+**Gotchas** — alerts do not add new `TlsError` variants; a fatal peer alert
+normally surfaces as `error.HandshakeFailed`. Code `116`
+(`certificate_required`) also sets `tlsLastReason` to
+`TlsReason.certificate_required`.
+
+### `tlsAlertText`
+
+**Purpose** — names a `TlsAlert` code from the module-level table.
+
+**Signature** — `pub fn tlsAlertText(a: TlsAlert, out: []u8) usize`
+
+**Returns** — bytes copied to `out` (truncated to `out.len`); `none` when
+`!a.seen`; `unknown` for unnamed codes. Named codes: `handshake_failure` (40),
+`bad_certificate` (42), `unsupported_certificate` (43),
+`certificate_expired` (45), `unknown_ca` (48), `access_denied` (49),
+`decrypt_error` (51), `protocol_version` (70), `certificate_required` (116).
+
+### `tlsLastReason`
+
+**Purpose** — returns the last handshake diagnostic reason.
+
+**Signature** — `pub fn tlsLastReason(sess: *const TlsSession) TlsReason`
+
+**Returns** — one of `none`, `cr_after_certificate`, `duplicate_cr`,
+`post_handshake_cr`, `certificate_required`.
+
+### `tlsAlpnSelected`
+
+**Purpose** — reports the negotiated ALPN protocol.
+
+**Signature** — `pub fn tlsAlpnSelected(sess: *const TlsSession) AlpnProtocol`
+
+**Returns** — `none`, `h2`, `http11`, or `other`.
+
+### `peerCertSigAlg`
+
+**Purpose** — reports the negotiated peer authentication signature scheme.
+
+**Signature** — `pub fn peerCertSigAlg(sess: *const TlsSession) u16`
+
+**Returns** — TLS 1.3 CertificateVerify or TLS 1.2 ServerKeyExchange scheme ID,
+or `0` until verified.
+
+### `fallbackUsed`
+
+**Purpose** — reports classical-group fallback when PQ was offered.
+
+**Signature** — `pub fn fallbackUsed(sess: *const TlsSession) bool`
+
+**Returns** — `true` when `offer_pq` was set but the server selected a
+classical group.
+
 ### `tlsStep`
 
 **Purpose** — advances the handshake by consuming input and producing one
@@ -778,7 +927,7 @@ driver action.
 - If a complete flight is queued (TLS 1.2: ClientKeyExchange + CCS + Finished;
   TLS 1.3: client Finished), the whole queued flight is returned in one
   `.send`; the queue is then drained.
-- `input` larger than the 16413-byte record buffer is fed in chunks; each
+- `input` larger than the 16645-byte record buffer is fed in chunks; each
   complete record is drained before more is appended.
 - A `recv` hint of `1` is advisory; the caller may read any size.
 - Calling after `.closed` returns `.closed`. Errors are returned directly; the
@@ -826,9 +975,9 @@ Sequence numbers advance per record.
 |---|---|---|
 | Plaintext record fragment | 16384 | `protectRecord`, `recordAad`, `unprotectRecord` |
 | TLS 1.3 inner plaintext (content + type) | 16385 | `protectRecord13`/`unprotectRecord13` |
-| Protected wire fragment | 16408 | `parseRecordHeader`, `unprotectRecord`, `RecordReader` |
+| Protected wire fragment | 16640 | `parseRecordHeader`, `unprotectRecord`, `RecordReader` |
 | Record header | 5 | `encodeRecord`/`decodeRecord` |
-| `RecordReader` buffer | 16413 | `readerAppend` |
+| `RecordReader` buffer | 16645 | `readerAppend` |
 | Handshake reassembly | 65536 | `handleRecord`/`drainHandshake` |
 | Pending output flight | 8192 | `queueRecord` |
 | Application buffer | 32768 | `bufferApplication` |
@@ -839,9 +988,13 @@ Sequence numbers advance per record.
 - [`cipher.md`](cipher.md) — AES-128-GCM and ChaCha20-Poly1305 primitives.
 - [`crypto.md`](crypto.md) — SHA-256/384, HMAC/PRF_SHA256, HKDF, and RSA
   PKCS#1 v1.5/PSS verification.
-- [`ecc.md`](ecc.md) — P-256 ECDH/ECDSA, P-384 ECDSA, and X25519.
-- [`x509.md`](x509.md) — certificate parsing, chain verification, and the
-  trust-store format.
+- [`ecc.md`](ecc.md) — P-256/P-384/P-521 ECDH/ECDSA and X25519.
+- [`x509.md`](x509.md) — certificate parsing, chain/policy verification, and
+  the trust-store format.
 - [`examples/z98/demo/tls_demo/README.md`](../../../examples/z98/demo/tls_demo/README.md)
   — the HTTPS demo and `tier_tls.sh` gate.
+- [`examples/z98/z98tls/README.md`](../../../examples/z98/z98tls/README.md)
+  — `--probe --trust=ca|tofu` and `tlsLastAlert` failure diagnostics;
+  `z98gem`/`z98irc` set `offer_aes256=true` while `z98print`, `z9git`, and
+  `common/tls_http` keep it `false`.
 - [`STD_README.MD`](../../../STD_README.MD) — the curated std-lib index.

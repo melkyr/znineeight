@@ -685,7 +685,7 @@ fn makeTlsConfig(host: []const u8) tls.TlsConfig {
         .trust_mode = .tofu,
         .alpn_h2 = false,
         .prefer_chacha20 = false,
-        .offer_aes256 = false,
+        .offer_aes256 = true,
         .offer_pq = false,
         .x509_policy = .{
             .require_ca = true,
@@ -1110,9 +1110,18 @@ fn itemRender(ctx: *void, index: u32, cells: []std_ui.Cell) u32 {
 }
 
 fn finishResponse(url: []const u8) void {
-    renderBody(url);
+    if (g_code == 60) {
+        g_render_len = 0;
+        g_line_count = 0;
+        g_link_count = 0;
+        g_page_title_len = 0;
+        g_body_len = 0;
+        g_error = "certificate-required";
+    } else {
+        renderBody(url);
+        if (!g_truncated) g_error = "none";
+    }
     buildWindowTitle(url);
-    if (!g_truncated) g_error = "none";
     setStatus();
     historySetCurrent(url);
     slotSet(&g_url, url);

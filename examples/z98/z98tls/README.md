@@ -1,24 +1,32 @@
 # z98tls — TLS capability probe
 
-`z98tls.exe` connects to one HTTPS host with PQ offers enabled
-(`offer_pq=true`) and reports the negotiated TLS facts. It is a no-CRT Win9x
-console tool built from the M4B trusted-base stdlib (`std_tls`, `std_x509`,
-`std_rootca`, `std_net`, `std_time_sync`). It never prints key material.
+`z98tls.exe` connects to one TLS host with PQ offers enabled
+(`offer_pq=true`, `offer_aes256=false`) and reports the negotiated TLS facts.
+It is a no-CRT Win9x console tool built from the M4B trusted-base stdlib
+(`std_tls`, `std_x509`, `std_rootca`, `std_net`, `std_time_sync`). It never
+prints key material.
 
 ## Usage
 
 ```text
 z98tls.exe --probe <host[:port]> [--port N] [--store <path>]
-           [--clock <unix>] [--json]
+           [--clock <unix>] [--trust=ca|tofu] [--json]
 
 z98tls.exe --probe <host> --replay <server.bin> --seed <u64>
-           [--store <path>] [--clock <unix>] [--json]
+           [--store <path>] [--clock <unix>] [--trust=ca|tofu] [--json]
 
 z98tls.exe --probe <host> --seed <u64> --dump-hello <clienthello.bin>
 ```
 
+`--trust=ca|tofu` may also precede the host (`--probe --trust=tofu <host>`).
+
 - `--probe <host[:port]>` resolves and connects (default port 443) and runs
   one TLS 1.2/1.3 handshake. `--port` overrides the inline port.
+- `--trust=ca|tofu` selects trust validation: `ca` (default) verifies the
+  chain, hostname, and validity through the trust store; `tofu` skips chain
+  trust (an empty/unrelated store is allowed) while still parsing the leaf and
+  verifying CertificateVerify/key possession. There is no pin store in this
+  probe.
 - `--store <path>` loads a Z98CA100 trust bundle. Without it the shipped
   `std_rootca` classical bundle is used.
 - `--clock <unix>` supplies the trusted UTC time for certificate validity.
@@ -65,7 +73,15 @@ the server selected a classical group. `--json` emits the same values as:
 
 Exit codes: `0` success; `1` failure, with `cert: <Reason>` for certificate
 problems or `tls: <Name>` for arguments/TLS/network (`tls: BadArgs` for bad
-arguments).
+arguments). When the peer sent a TLS alert, failure diagnostics append the
+`std_tls.tlsLastAlert`/`tlsAlertText` fields on the same line:
+
+```text
+tls: HandshakeFailed alert=certificate_required level=2 code=116 flight=3
+```
+
+A server that requires a client certificate and rejects the empty client
+`Certificate` reports the named `certificate_required` alert.
 
 ## Fixtures and the focused gate
 

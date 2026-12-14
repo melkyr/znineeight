@@ -7,8 +7,10 @@
 # gate, and replays fixed UiEvents under Wine/Xvfb against the recorded IRC
 # transcript. No live network is used.
 #
-# Coverage: TLS 1.3-only config, time-ensure call, CAP LS 302 multiline, SASL
-# OK/fail, NICK/USER, PING/PONG, 001/join, 10k-message survival, 2000-line RLE
+# Coverage: TLS 1.3-only config, time-ensure call, CAP LS 302 multiline
+# accumulation before CAP END, SASL PLAIN, free-nick registration, taken nick
+# without password, --join/profile-channel validation, SASL OK/fail,
+# NICK/USER, PING/PONG, 001/join, 10k-message survival, 2000-line RLE
 # ring, Tab completion, input history, flood token bucket, reconnect/backoff
 # and reconnect status, overlong discard, 512-byte classic cap, 11 ISUPPORT
 # tokens, DCC ignore, --set-password/--forget, credential
@@ -223,6 +225,7 @@ elif run_case "$d" "$FIX/events.txt" \
     && grep -Fq "IRC cap=multi-prefix sasl away-notify server-time" "$d.log" \
     && grep -Fq "IRC SEND CAP REQ :multi-prefix sasl away-notify server-time" "$d.log" \
     && grep -Fq "IRC SEND AUTHENTICATE PLAIN" "$d.log" \
+    && grep -Fq "IRC SEND CAP END" "$d.log" \
     && grep -Fq "IRC sasl=ok" "$d.log" \
     && grep -Fq "IRC registered=1" "$d.log" \
     && grep -Fq "IRC SEND JOIN #z98" "$d.log" \
@@ -270,6 +273,143 @@ if ( cd "$d" && timeout 180 wine "$EXE" --forget ) >"$d/forget.log" 2>&1 \
     pass_case "full: --forget removes credential file"
 else
     fail_case "full: --forget"
+fi
+
+# ---------------------------------------------------------------------------
+# Free nick: CAP LS 302 accumulation before CAP END, no SASL when no credential.
+# ---------------------------------------------------------------------------
+d=$(new_case free_nick)
+cat >"$d/server.bin" <<'EOF'
+:server CAP * LS * :multi-prefix sasl
+:server CAP * LS :away-notify server-time
+:server CAP * ACK :multi-prefix sasl away-notify server-time
+:server 005 z98nick PREFIX=(ov)@+ CHANTYPES=#& CASEMAPPING=rfc1459 NICKLEN=9 CHANNELLEN=50 TOPICLEN=307 :are supported
+:server 001 z98nick :Welcome to TestNet
+:server 353 z98nick = #z98 :@op z98nick
+:server 366 z98nick #z98 :End of NAMES
+PING :free-token
+EOF
+printf '# idle\n' >"$d/events.txt"
+( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1
+free_rc=$?
+cap_req_line="$(grep -n '^IRC SEND CAP REQ :multi-prefix sasl away-notify server-time$' "$d.log" | head -1)"
+cap_end_line="$(grep -n '^IRC SEND CAP END$' "$d.log" | head -1)"
+join_line="$(grep -n '^IRC SEND JOIN #z98$' "$d.log" | head -1)"
+cap_req_n="${cap_req_line%%:*}"
+cap_end_n="${cap_end_line%%:*}"
+join_n="${join_line%%:*}"
+if [ "$free_rc" -eq 0 ] \
+    && grep -Fq "IRC cred=none" "$d.log" \
+    && grep -Fq "IRC SEND CAP LS 302" "$d.log" \
+    && grep -Fq "IRC cap=multi-prefix sasl away-notify server-time" "$d.log" \
+    && [ -n "$cap_req_n" ] && [ -n "$cap_end_n" ] && [ -n "$join_n" ] \
+    && [ "$cap_req_n" -lt "$cap_end_n" ] && [ "$cap_end_n" -lt "$join_n" ] \
+    && grep -Fq "IRC sasl=none" "$d.log" \
+    && grep -Fq "IRC registered=1" "$d.log" \
+    && grep -Fq "IRC ping=free-token pong=1" "$d.log" \
+    && ! grep -Fq "IRC SEND AUTHENTICATE" "$d.log"; then
+    pass_case "free nick: CAP LS 302 accumulates before CAP END, no SASL"
+else
+    fail_case "free nick case"
+    fail_log free_nick
+fi
+
+# ---------------------------------------------------------------------------
+# Taken nick without password: report failure instead of hanging/succeeding.
+# ---------------------------------------------------------------------------
+d=$(new_case taken_nick)
+cat >"$d/server.bin" <<'EOF'
+:server CAP * LS * :multi-prefix sasl
+:server CAP * LS :away-notify server-time
+:server CAP * ACK :multi-prefix sasl away-notify server-time
+:server 433 * z98nick :Nickname is already in use
+EOF
+printf '# idle\n' >"$d/events.txt"
+if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "IRC cred=none" "$d.log" \
+    && grep -Fq "IRC nick_in_use=1" "$d.log" \
+    && grep -Fq "IRC registered=0" "$d.log" \
+    && grep -Fq "IRC sasl=none" "$d.log" \
+    && grep -Fq "IRC SEND CAP END" "$d.log" \
+    && ! grep -Fq "IRC SEND AUTHENTICATE" "$d.log" \
+    && ! grep -Fq "IRC SEND JOIN" "$d.log"; then
+    pass_case "taken nick without password is reported and not registered"
+else
+    fail_case "taken nick case"
+    fail_log taken_nick
+fi
+
+# ---------------------------------------------------------------------------
+# --join override and missing/invalid channel rejection.
+# ---------------------------------------------------------------------------
+d=$(new_case join_override)
+cat >"$d/profile.ini" <<'EOF'
+server=pq.test
+port=6697
+nick=z98nick
+user=z98user
+realname=Z98 IRC Client
+cred_file=z98irc.cred
+time_state=time_state.ini
+scenario=full
+EOF
+cat >"$d/server.bin" <<'EOF'
+:server CAP * LS :multi-prefix sasl
+:server CAP * ACK :multi-prefix sasl
+:server 001 z98nick :Welcome to TestNet
+EOF
+printf '# idle\n' >"$d/events.txt"
+if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt --join '#other' ) >"$d.log" 2>&1 \
+    && grep -Fq "IRC join=#other" "$d.log" \
+    && grep -Fq "IRC SEND JOIN #other" "$d.log" \
+    && grep -Fq "IRC registered=1" "$d.log"; then
+    pass_case "--join overrides a profile without a channel"
+else
+    fail_case "--join override case"
+    fail_log join_override
+fi
+
+d=$(new_case missing_join)
+cat >"$d/profile.ini" <<'EOF'
+server=pq.test
+port=6697
+nick=z98nick
+user=z98user
+realname=Z98 IRC Client
+cred_file=z98irc.cred
+time_state=time_state.ini
+scenario=full
+EOF
+printf '# idle\n' >"$d/events.txt"
+( cd "$d" && timeout 180 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1
+missing_rc=$?
+if [ "$missing_rc" -ne 0 ] && grep -Fq "missing channel" "$d.log"; then
+    pass_case "missing channel without --join is rejected"
+else
+    fail_case "missing channel rejection (rc=$missing_rc)"
+    fail_log missing_join
+fi
+
+d=$(new_case invalid_channel)
+cat >"$d/profile.ini" <<'EOF'
+server=pq.test
+port=6697
+nick=z98nick
+user=z98user
+realname=Z98 IRC Client
+channel=z98bad
+cred_file=z98irc.cred
+time_state=time_state.ini
+scenario=full
+EOF
+printf '# idle\n' >"$d/events.txt"
+( cd "$d" && timeout 180 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1
+invalid_rc=$?
+if [ "$invalid_rc" -ne 0 ] && grep -Fq "invalid channel" "$d.log"; then
+    pass_case "invalid profile channel is rejected"
+else
+    fail_case "invalid channel rejection (rc=$invalid_rc)"
+    fail_log invalid_channel
 fi
 
 # ---------------------------------------------------------------------------

@@ -83,6 +83,22 @@ pub fn channel(p: *const Profile) []const u8 {
     return p.channel[0..p.channel_len];
 }
 
+pub fn setChannel(p: *Profile, name: []const u8) void {
+    setSlot(p.channel[0..], &p.channel_len, name);
+}
+
+pub fn validChannel(s: []const u8) bool {
+    if (s.len < 2 or s.len > CHAN_MAX) return false;
+    if (s[0] != '#' and s[0] != '&') return false;
+    var i: usize = 1;
+    while (i < s.len) : (i += 1) {
+        const c = s[i];
+        if (c <= 0x20 or c >= 0x7f) return false;
+        if (c == ',' or c == ':') return false;
+    }
+    return true;
+}
+
 pub fn credFile(p: *const Profile) []const u8 {
     return p.cred_file[0..p.cred_file_len];
 }
@@ -101,7 +117,7 @@ pub fn init(p: *Profile) void {
     setSlot(p.nick[0..], &p.nick_len, "z98user");
     setSlot(p.user[0..], &p.user_len, "z98");
     setSlot(p.realname[0..], &p.realname_len, "Z98 IRC Client");
-    setSlot(p.channel[0..], &p.channel_len, "#z98");
+    p.channel_len = 0;
     setSlot(p.cred_file[0..], &p.cred_file_len, "z98irc.cred");
     setSlot(p.time_state[0..], &p.time_state_len, "time_state.ini");
     setSlot(p.scenario[0..], &p.scenario_len, "full");

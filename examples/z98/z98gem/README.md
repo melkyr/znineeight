@@ -18,9 +18,13 @@ now_ms cols rows`) from a file and is not part of normal CLI.
 ## Features
 
 - address bar, document pane, status bar;
-- Gemini over TLS with TOFU first-contact and mismatch modals;
+- Gemini over TLS 1.2/1.3 with TOFU first-contact and mismatch modals;
+  `offer_aes256=true` offers TLS 1.3 AES-256-GCM alongside the default
+  AES-128-GCM/ChaCha20 suites;
 - pin state `new` / `pinned` / `CHANGED`; mismatch is a hard block;
 - expired certificate warns and requires explicit continuation;
+- Gemini status 60 (client certificate required) is surfaced distinctly as
+  `certificate-required` with no rendered body or links;
 - text/gemini headings, lists, quotes, preformatted blocks, and links;
 - long lines wrap to the pane width instead of being silently clipped;
 - links open on click or double-click; `Enter` opens the selected row;
@@ -48,11 +52,13 @@ body are local; no credentials are stored.
 ## Testing
 
 `tests/tier_gem.sh` records the TLS server flight from the app's deterministic
-test ClientHello, cross-builds a no-CRT PE32 with
+test ClientHello (matching the app's `offer_aes256=true` config),
+cross-builds a no-CRT PE32 with
 `scripts/win32_cross/cross_nocrt.sh`, and replays fixed events under Wine/Xvfb
 with a sibling `response.gmi` script. It covers TOFU unknown/match/mismatch/
 CHANGED with host/fingerprint/first-seen/not-after fields, persistence, expired
-continuation, same-host/different-port pins, header classes, redirect cap/loop,
+continuation, same-host/different-port pins, header classes, distinct Gemini
+status 60 via `tests/fixtures/status60.gmi`, redirect cap/loop,
 rendering, long-line wrapping, click/double-click links, keyboard
 selection-follow, dynamic title, theme persistence, navigation, history,
 bookmark/save feedback, status, body-to-EOF, and truncation. No live network is

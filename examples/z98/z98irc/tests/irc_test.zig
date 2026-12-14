@@ -229,7 +229,7 @@ fn tls13RejectsTls12() bool {
         .trust_mode = .ca,
         .alpn_h2 = false,
         .prefer_chacha20 = false,
-        .offer_aes256 = false,
+        .offer_aes256 = true,
         .offer_pq = false,
         .x509_policy = .{
             .require_ca = true,

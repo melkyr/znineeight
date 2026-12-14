@@ -49,7 +49,7 @@ fn testClientHello(dst: []u8) ?[]const u8 {
         .trust_mode = .tofu,
         .alpn_h2 = false,
         .prefer_chacha20 = false,
-        .offer_aes256 = false,
+        .offer_aes256 = true,
         .offer_pq = false,
         .x509_policy = .{
             .require_ca = true,

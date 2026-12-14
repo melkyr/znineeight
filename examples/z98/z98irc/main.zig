@@ -753,7 +753,7 @@ fn makeTlsConfig(host: []const u8) tls.TlsConfig {
         .trust_mode = .ca,
         .alpn_h2 = false,
         .prefer_chacha20 = false,
-        .offer_aes256 = false,
+        .offer_aes256 = true,
         .offer_pq = false,
         .x509_policy = .{
             .require_ca = true,
@@ -1414,6 +1414,8 @@ fn emitFinal() void {
     out(saslName(g_client.sasl));
     out("\nIRC registered=");
     if (g_client.registered) out("1") else out("0");
+    out("\nIRC nick_in_use=");
+    if (g_client.nick_in_use) out("1") else out("0");
     out("\nIRC nick=");
     out(g_client.nick[0..g_client.nick_len]);
     out("\nIRC user=");
@@ -1926,7 +1928,7 @@ fn loadFile(path: []const u8, outbuf: []u8) usize {
 }
 
 fn usage() void {
-    out("usage: z98irc [--profile <path>] [--test-events <path>]\n");
+    out("usage: z98irc [--profile <path>] [--join <#channel>] [--test-events <path>]\n");
     out("       z98irc --set-password <user:password>\n");
     out("       z98irc --forget\n");
 }
@@ -1948,6 +1950,8 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     var events_path: []const u8 = "";
     var action: u8 = 0;
     var action_arg: []const u8 = "";
+    var join_arg: []const u8 = "";
+    var have_join: bool = false;
     var i: usize = 1;
     while (i < os.argc()) : (i += 1) {
         const a = os.argv(i);
@@ -1958,6 +1962,14 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
                 os.exit(2);
             }
             _ = profile.load(&g_profile, os.argv(i));
+        } else if (common_cli.eq(a, "--join")) {
+            i += 1;
+            if (i >= os.argc()) {
+                usage();
+                os.exit(2);
+            }
+            join_arg = os.argv(i);
+            have_join = true;
         } else if (common_cli.eq(a, "--test-events")) {
             i += 1;
             if (i >= os.argc()) {
@@ -1984,6 +1996,22 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
 
     if (action == 1) os.exit(savePassword(action_arg));
     if (action == 2) os.exit(forgetPassword());
+
+    if (have_join) {
+        if (!profile.validChannel(join_arg)) {
+            out("z98irc: invalid channel (use --join <#channel>)\n");
+            os.exit(2);
+        }
+        profile.setChannel(&g_profile, join_arg);
+    }
+    if (!profile.validChannel(g_profile.channel[0..g_profile.channel_len])) {
+        if (g_profile.channel_len == 0) {
+            out("z98irc: missing channel (use --join <#channel>)\n");
+        } else {
+            out("z98irc: invalid channel (use --join <#channel>)\n");
+        }
+        os.exit(2);
+    }
 
     irc.init(&g_client, g_profile.nick[0..g_profile.nick_len],
         g_profile.user[0..g_profile.user_len],

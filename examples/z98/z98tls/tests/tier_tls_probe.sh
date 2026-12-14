@@ -181,6 +181,46 @@ write_json_expected "$OUT/cases/pq.json.exp" "x25519mlkem768" "false"
 run_case "pq hybrid --json" "$OUT/cases/pq.json.exp" \
     "$PROBE" $COMMON --replay "$FIX/server_pq.bin" --json
 
+# --- trust mode and failure diagnostics -------------------------------------
+echo "== trust mode and alert diagnostics =="
+run_case "explicit --trust=ca" "$OUT/cases/classical.kv.exp" \
+    "$PROBE" $COMMON --trust=ca --replay "$FIX/server_classical.bin"
+run_case "--trust=tofu skips chain trust" "$OUT/cases/classical.kv.exp" \
+    "$PROBE" --probe "$HOST" --seed "$SEED" --clock "$CLOCK" --trust=tofu \
+    --replay "$FIX/server_classical.bin"
+run_case "flag-order --probe --trust=tofu" "$OUT/cases/pq.kv.exp" \
+    "$PROBE" --probe --trust=tofu "$HOST" --seed "$SEED" --clock "$CLOCK" \
+    --replay "$FIX/server_pq.bin"
+
+run_fail_case() {
+    name=$1
+    expect=$2
+    shift 2
+    got="$OUT/cases/$name.out"
+    "$@" >"$got" 2>"$OUT/cases/$name.err"
+    rc=$?
+    if [ "$rc" -eq 0 ]; then
+        fail_case "$name (unexpected success)"
+        return
+    fi
+    got_text="$(cat "$got" "$OUT/cases/$name.err" 2>/dev/null)"
+    if [ "$rc" -eq 1 ] && [ "$got_text" = "$expect" ]; then
+        pass_case "$name"
+    else
+        fail_case "$name (rc=$rc got '$got_text' want '$expect')"
+    fi
+}
+
+run_fail_case "default ca rejects unknown issuer" "cert: UnknownIssuer" \
+    "$PROBE" --probe "$HOST" --seed "$SEED" --clock "$CLOCK" \
+    --replay "$FIX/server_classical.bin"
+run_fail_case "invalid --trust is BadArgs" "tls: BadArgs" \
+    "$PROBE" $COMMON --trust=bogus --replay "$FIX/server_classical.bin"
+printf '\025\003\003\000\002\002\164' >"$OUT/cases/alert116.bin"
+run_fail_case "alert diagnostics name certificate_required" \
+    "tls: HandshakeFailed alert=certificate_required level=2 code=116 flight=1" \
+    "$PROBE" $COMMON --replay "$OUT/cases/alert116.bin"
+
 # --- -fsafe build + replay (shipping safe mode) ----------------------------
 echo "== -fsafe build and replay =="
 if ! "$ZIG" -fsafe -o "$OUT/bin_safe" "$ENTRY" >"$OUT/app.safe.dump.log" 2>&1; then

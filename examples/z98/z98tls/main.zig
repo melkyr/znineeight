@@ -2,14 +2,16 @@
 //
 // usage:
 //   z98tls --probe <host[:port]> [--port N] [--store <path>]
-//          [--clock <unix>] [--json]
+//          [--clock <unix>] [--trust=ca|tofu] [--json]
 //   z98tls --probe <host> --replay <server.bin> --seed <u64>
-//          [--store <path>] [--clock <unix>] [--json]
+//          [--store <path>] [--clock <unix>] [--trust=ca|tofu] [--json]
 //   z98tls --probe <host> --seed <u64> --dump-hello <clienthello.bin>
 //
 // The probe connects with `offer_pq=true`, completes one TLS handshake, and
 // reports the negotiated version, selected group, peer authentication
-// signature scheme, and whether classical fallback occurred. It never prints
+// signature scheme, and whether classical fallback occurred. `--trust`
+// selects CA validation (default) or TOFU leaf pinning. Failures include
+// `tlsLastAlert` diagnostics when the peer sent a TLS alert. It never prints
 // key material. `--json` emits one fixed pre-escaped JSON object built with
 // direct writes (no std_json).
 //
@@ -51,6 +53,7 @@ var g_hello_buf: [tls.TLS_MAX_WIRE_RECORD + 64]u8 = undefined;
 var g_store_arena = std.arena.init(g_store_buf[0..]);
 var g_store: x509.TrustStore = undefined;
 var g_session: tls.TlsSession = undefined;
+var g_session_live: bool = false;
 var g_rng: rand.Xoshiro256 = undefined;
 
 const Err = error{
@@ -102,6 +105,24 @@ const HostPort = struct {
 
 fn out(s: []const u8) void {
     std.io.write(s);
+}
+
+fn outU32(v: u32) void {
+    if (v == 0) {
+        out("0");
+        return;
+    }
+    var tmp: [16]u8 = undefined;
+    var n: usize = 0;
+    var x = v;
+    while (x > 0) : (x = x / 10) {
+        tmp[n] = @intCast(u8, '0' + (x % 10));
+        n += 1;
+    }
+    while (n > 0) {
+        n -= 1;
+        out(tmp[n .. n + 1]);
+    }
 }
 
 fn argAt(argv: [*][*]u8, i: usize) []const u8 {
@@ -284,6 +305,21 @@ fn fail(e: Err) noreturn {
     }
     if (cert) out("cert: ") else out("tls: ");
     out(name);
+    if (g_session_live) {
+        const a = tls.tlsLastAlert(&g_session);
+        if (a.seen) {
+            var abuf: [64]u8 = undefined;
+            const an = tls.tlsAlertText(a, abuf[0..]);
+            out(" alert=");
+            out(abuf[0..an]);
+            out(" level=");
+            outU32(@intCast(u32, a.level));
+            out(" code=");
+            outU32(@intCast(u32, a.code));
+            out(" flight=");
+            outU32(@intCast(u32, a.flight));
+        }
+    }
     out("\n");
     std.os.exit(1);
 }
@@ -346,7 +382,7 @@ fn transSendAll(tr: *Trans, data: []const u8) Err!void {
     }
 }
 
-fn initTls(host: []const u8, now_unix: i64, seed: u64) void {
+fn initTls(host: []const u8, now_unix: i64, seed: u64, trust_mode: tls.TrustMode) void {
     g_rng = rand.xoshiroInit(seed);
     var cfg = tls.TlsConfig{
         .hostname = host,
@@ -355,7 +391,7 @@ fn initTls(host: []const u8, now_unix: i64, seed: u64) void {
         .now_unix = now_unix,
         .min_version = tls.TLS_VERSION_12,
         .max_version = tls.TLS_VERSION_13,
-        .trust_mode = .ca,
+        .trust_mode = trust_mode,
         .alpn_h2 = false,
         .prefer_chacha20 = false,
         .offer_aes256 = false,
@@ -369,6 +405,7 @@ fn initTls(host: []const u8, now_unix: i64, seed: u64) void {
         },
     };
     tls.tlsInit(&g_session, &cfg);
+    g_session_live = true;
 }
 
 fn handshake(tr: *Trans) Err!void {
@@ -489,7 +526,7 @@ fn writeHello(path: []const u8) Err!void {
 var g_hello_len: usize = 0;
 
 fn dumpHello(host: []const u8, seed: u64) Err!void {
-    initTls(host, 0, seed);
+    initTls(host, 0, seed, .ca);
     const act = tls.tlsStep(&g_session, "", g_hello_buf[0..]) catch |e| return mapTls(e);
     switch (act) {
         .send => |bytes| {
@@ -580,9 +617,9 @@ fn report(json: bool) Err!void {
 
 fn printUsage() void {
     out("usage: z98tls --probe <host[:port]> [--port N] [--store <path>]\n");
-    out("              [--clock <unix>] [--json]\n");
+    out("              [--clock <unix>] [--trust=ca|tofu] [--json]\n");
     out("       z98tls --probe <host> --replay <server.bin> --seed <u64>\n");
-    out("              [--store <path>] [--clock <unix>] [--json]\n");
+    out("              [--store <path>] [--clock <unix>] [--trust=ca|tofu] [--json]\n");
     out("       z98tls --probe <host> --seed <u64> --dump-hello <file>\n");
 }
 
@@ -611,15 +648,35 @@ fn run(argc: usize, argv: [*][*]u8) Err!void {
     var have_replay: bool = false;
     var dump_path: []const u8 = "";
     var have_dump: bool = false;
+    var trust_mode: tls.TrustMode = .ca;
 
     i = 1;
     while (i < argc) : (i += 1) {
         const a = argAt(argv, i);
         if (eqBytes(a, "--probe")) {
+            have_probe = true;
+            if (i + 1 < argc) {
+                const nxt = argAt(argv, i + 1);
+                if (nxt.len > 0 and nxt[0] != '-') {
+                    i += 1;
+                    probe = argAt(argv, i);
+                }
+            }
+        } else if (eqBytes(a, "--trust=ca")) {
+            trust_mode = .ca;
+        } else if (eqBytes(a, "--trust=tofu")) {
+            trust_mode = .tofu;
+        } else if (eqBytes(a, "--trust")) {
             i += 1;
             if (i >= argc) return Err.BadArgs;
-            probe = argAt(argv, i);
-            have_probe = true;
+            const mode = argAt(argv, i);
+            if (eqBytes(mode, "ca")) {
+                trust_mode = .ca;
+            } else if (eqBytes(mode, "tofu")) {
+                trust_mode = .tofu;
+            } else {
+                return Err.BadArgs;
+            }
         } else if (eqBytes(a, "--json")) {
             json = true;
         } else if (eqBytes(a, "--store")) {
@@ -654,12 +711,14 @@ fn run(argc: usize, argv: [*][*]u8) Err!void {
             if (i >= argc) return Err.BadArgs;
             dump_path = argAt(argv, i);
             have_dump = true;
+        } else if (have_probe and probe.len == 0 and a.len > 0 and a[0] != '-') {
+            probe = a;
         } else {
             return Err.BadArgs;
         }
     }
 
-    if (!have_probe) return Err.BadArgs;
+    if (!have_probe or probe.len == 0) return Err.BadArgs;
     if (have_replay and have_dump) return Err.BadArgs;
     var hp = parseHostPort(probe) orelse return Err.BadArgs;
     if (have_port) hp.port = port;
@@ -681,7 +740,7 @@ fn run(argc: usize, argv: [*][*]u8) Err!void {
 
     if (have_replay) {
         const raw = try readReplay(replay_path);
-        initTls(hp.host, now_unix, seed);
+        initTls(hp.host, now_unix, seed, trust_mode);
         try replayHandshake(raw);
         try report(json);
         return;
@@ -691,7 +750,7 @@ fn run(argc: usize, argv: [*][*]u8) Err!void {
     if (!have_seed) {
         seed = @intCast(u64, now_unix) ^ time.highRes() ^ @intCast(u64, tr.fd);
     }
-    initTls(hp.host, now_unix, seed);
+    initTls(hp.host, now_unix, seed, trust_mode);
     handshake(&tr) catch |e| {
         net.close(tr.fd);
         return e;

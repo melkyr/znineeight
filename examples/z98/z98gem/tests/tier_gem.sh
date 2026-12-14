@@ -9,7 +9,8 @@
 #
 # Coverage:
 #   TOFU unknown/match/mismatch/CHANGED, expired continuation, pin persistence,
-#   same-host/different-port pins, header classes 1x..6x, 5-hop redirect cap and
+#   same-host/different-port pins, header classes 1x..6x, distinct Gemini
+#   status 60 (client certificate required), 5-hop redirect cap and
 #   loop detection, text/gemini render, Enter link navigation, Ctrl+1..9,
 #   back/forward, bookmark, save body, status fields, body-to-EOF, truncation.
 #
@@ -425,6 +426,26 @@ if run_case nav "gemini://pq.test/" "$FIX/events.txt" \
 else
     fail_case "header class / navigation case"
     fail_log nav
+fi
+
+# --- Gemini status 60 distinct handling -------------------------------------
+d=$(new_case status60)
+cp "$FIX/status60.gmi" "$d/response.gmi"
+record_server "$d" || fail_case "status60 fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
+if run_case status60 "gemini://pq.test/" "$EV_IDLE" \
+    && grep -Fq "GEM code=60" "$d.log" \
+    && grep -Fq "GEM mime=client certificate required" "$d.log" \
+    && grep -Fq "GEM error=certificate-required" "$d.log" \
+    && grep -Fq "GEM pin=pinned" "$d.log" \
+    && grep -Fq "GEM bytes=0" "$d.log" \
+    && grep -Fq "GEM links=0" "$d.log" \
+    && grep -Fq "GEM lines=0" "$d.log" \
+    && ! grep -Fq "GEM_LINE" "$d.log"; then
+    pass_case "Gemini status 60 surfaces certificate-required distinctly"
+else
+    fail_case "status 60 case"
+    fail_log status60
 fi
 
 # --- Enter link navigation --------------------------------------------------

@@ -95,6 +95,10 @@ pub const Client = struct {
     caps: [CAP_MAX]u8,
     caps_len: usize,
     cap_done: bool,
+    cap_req_sent: bool,
+    cap_ack_done: bool,
+    cap_end_sent: bool,
+    nick_in_use: bool,
     topic: [TOPIC_MAX]u8,
     topic_len: usize,
     channel: [CHAN_MAX]u8,
@@ -237,6 +241,10 @@ pub fn init(c: *Client, nick: []const u8, user: []const u8, realname: []const u8
     c.nick_count = 0;
     c.caps_len = 0;
     c.cap_done = false;
+    c.cap_req_sent = false;
+    c.cap_ack_done = false;
+    c.cap_end_sent = false;
+    c.nick_in_use = false;
     c.topic_len = 0;
     c.channel_len = copyInto(c.channel[0..], channel);
     c.nick_len = copyInto(c.nick[0..], nick);
@@ -519,6 +527,18 @@ fn capsHave(c: *Client, token: []const u8) bool {
     return false;
 }
 
+fn sendCapEnd(c: *Client) void {
+    if (c.cap_end_sent) return;
+    c.cap_end_sent = true;
+    sendCmd(c, "CAP END");
+}
+
+fn startSaslPlain(c: *Client) void {
+    if (c.sasl != .none) return;
+    sendCmd(c, "AUTHENTICATE PLAIN");
+    c.sasl = .pending;
+}
+
 fn onCapDone(c: *Client) void {
     if (c.caps_len > 0) {
         var buf: [CAP_MAX + 16]u8 = undefined;
@@ -526,27 +546,36 @@ fn onCapDone(c: *Client) void {
         appendOut(buf[0..], &at, "CAP REQ :");
         appendOut(buf[0..], &at, c.caps[0..c.caps_len]);
         sendCmd(c, buf[0..at]);
+        c.cap_req_sent = true;
     }
     if (c.cred_has and capsHave(c, "sasl")) {
-        sendCmd(c, "AUTHENTICATE PLAIN");
-        c.sasl = .pending;
-    } else {
-        sendCmd(c, "CAP END");
+        return;
     }
+    sendCapEnd(c);
 }
 
 fn handleCap(c: *Client, line: []const u8, msg: *const std_irc.IrcMessage) void {
-    var tmp: [CAP_MAX]u8 = undefined;
-    if (std_irc.ircCapAccumulate(c.caps[0..c.caps_len], line, tmp[0..])) |acc| {
-        c.caps_len = copyInto(c.caps[0..], acc);
-    }
     if (msg.param_count < 2) return;
-    if (!eq(msg.params[1], "LS")) return;
-    var more = false;
-    if (msg.param_count >= 3 and eq(msg.params[2], "*")) more = true;
-    if (!more and !c.cap_done) {
-        c.cap_done = true;
-        onCapDone(c);
+    if (eq(msg.params[1], "LS")) {
+        var tmp: [CAP_MAX]u8 = undefined;
+        if (std_irc.ircCapAccumulate(c.caps[0..c.caps_len], line, tmp[0..])) |acc| {
+            c.caps_len = copyInto(c.caps[0..], acc);
+        }
+        var more = false;
+        if (msg.param_count >= 3 and eq(msg.params[2], "*")) more = true;
+        if (!more and !c.cap_done) {
+            c.cap_done = true;
+            onCapDone(c);
+        }
+    } else if (eq(msg.params[1], "ACK")) {
+        if (c.cap_done and !c.cap_ack_done) {
+            c.cap_ack_done = true;
+            if (c.cred_has and capsHave(c, "sasl")) {
+                startSaslPlain(c);
+            } else {
+                sendCapEnd(c);
+            }
+        }
     }
 }
 
@@ -640,6 +669,7 @@ pub fn handleServerLine(c: *Client, line: []const u8, now_ms: u32) void {
     } else if (eq(msg.command, "AUTHENTICATE")) {
         if (msg.param_count >= 1 and eq(msg.params[0], "+")) {
             if (c.cred_has) {
+                if (c.sasl == .none) startSaslPlain(c);
                 handleSaslPayload(c);
             } else {
                 sendCmd(c, "AUTHENTICATE *");
@@ -647,20 +677,25 @@ pub fn handleServerLine(c: *Client, line: []const u8, now_ms: u32) void {
         }
     } else if (eq(msg.command, "903")) {
         c.sasl = .ok;
-        sendCmd(c, "CAP END");
+        sendCapEnd(c);
     } else if (eq(msg.command, "904") or eq(msg.command, "905") or eq(msg.command, "906")) {
         c.sasl = .fail;
         c.disconnected = true;
         sendCmd(c, "QUIT :SASL failed");
+    } else if (eq(msg.command, "433")) {
+        c.nick_in_use = true;
+        pushMessage(c, .system, "", "nickname in use", now_ms);
     } else if (eq(msg.command, "005")) {
         handleIsupport(c, &msg);
     } else if (eq(msg.command, "001")) {
         c.registered = true;
-        var buf: [CHAN_MAX + 8]u8 = undefined;
-        var at: usize = 0;
-        appendOut(buf[0..], &at, "JOIN ");
-        appendOut(buf[0..], &at, c.channel[0..c.channel_len]);
-        sendCmd(c, buf[0..at]);
+        if (c.channel_len > 0) {
+            var buf: [CHAN_MAX + 8]u8 = undefined;
+            var at: usize = 0;
+            appendOut(buf[0..], &at, "JOIN ");
+            appendOut(buf[0..], &at, c.channel[0..c.channel_len]);
+            sendCmd(c, buf[0..at]);
+        }
     } else if (eq(msg.command, "332")) {
         if (msg.trailing.len > 0) c.topic_len = copyInto(c.topic[0..], msg.trailing);
     } else if (eq(msg.command, "331")) {
