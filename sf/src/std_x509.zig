@@ -67,6 +67,7 @@ pub const SigAlg = enum {
 pub const PkAlg = enum {
     ec_p256,
     ec_p384,
+    ec_p521,
     rsa,
     mldsa44,
     mldsa65,
@@ -135,6 +136,7 @@ const OID_RSA_PSS = [_]u8{ 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0a 
 const OID_EC_PUBLIC_KEY = [_]u8{ 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01 };
 const OID_PRIME256V1 = [_]u8{ 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07 };
 const OID_SECP384R1 = [_]u8{ 0x2b, 0x81, 0x04, 0x00, 0x22 };
+const OID_SECP521R1 = [_]u8{ 0x2b, 0x81, 0x04, 0x00, 0x23 };
 const OID_RSA_ENCRYPTION = [_]u8{ 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01 };
 const OID_BASIC_CONSTRAINTS = [_]u8{ 0x55, 0x1d, 0x13 };
 const OID_SUBJECT_ALT_NAME = [_]u8{ 0x55, 0x1d, 0x11 };
@@ -581,6 +583,8 @@ fn parseSpki(t: *const asn1.Tlv, out: *Cert) X509Error!void {
             out.pk_alg = PkAlg.ec_p256;
         } else if (eqBytes(curve.data, OID_SECP384R1[0..])) {
             out.pk_alg = PkAlg.ec_p384;
+        } else if (eqBytes(curve.data, OID_SECP521R1[0..])) {
+            out.pk_alg = PkAlg.ec_p521;
         } else {
             out.pk_alg = PkAlg.unknown;
         }
@@ -1138,7 +1142,16 @@ fn verifySignature(cert: *const PathNode, issuer_spki: []const u8) X509VerifyErr
             if (!ecc.p384EcdsaVerify(&pub_key, &h48, &r, &s)) return error.BadSignature;
             return;
         }
-        // P-521 ECDSA-SHA512 is owned by Task 32Bb.
+        if (eqBytes(curve, OID_SECP521R1[0..])) {
+            if (key.len != 133 or key[0] != 0x04) return error.UnsupportedAlgorithm;
+            var pub_key: [133]u8 = undefined;
+            copyTo(pub_key[0..], key);
+            var r: [66]u8 = undefined;
+            var s: [66]u8 = undefined;
+            try ecdsaSigParts(cert.sig, r[0..], s[0..]);
+            if (!ecc.p521EcdsaVerify(&pub_key, &hash, &r, &s)) return error.BadSignature;
+            return;
+        }
         return error.UnsupportedAlgorithm;
     }
     if (cert.sig_alg == SigAlg.rsa_pkcs1_sha256 or

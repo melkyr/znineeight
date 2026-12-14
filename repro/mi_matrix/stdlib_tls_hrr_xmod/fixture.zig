@@ -841,9 +841,9 @@ pub fn buildFlight(out: []u8, rng: *rand.Xoshiro256, kind: SuiteKind, group: u16
     ch1_msg: []const u8, hrr_msg: []const u8, ch2_msg: []const u8,
     include_auth: bool) ![]const u8
 {
-    var server_share: [97]u8 = undefined;
+    var server_share: [133]u8 = undefined;
     var server_share_len: usize = 0;
-    var secret: [48]u8 = undefined;
+    var secret: [66]u8 = undefined;
     var secret_len: usize = 0;
 
     if (group == 0x0017) {
@@ -887,6 +887,20 @@ pub fn buildFlight(out: []u8, rng: *rand.Xoshiro256, kind: SuiteKind, group: u16
         server_share_len = 97;
         copy(secret[0..48], shared[0..]);
         secret_len = 48;
+    } else if (group == 0x0019) {
+        var cs: [133]u8 = undefined;
+        var share_msg = ch1_msg;
+        if (hrr_msg.len > 0) share_msg = ch2_msg;
+        if (!clientKeyShare(share_msg, group, cs[0..])) return error.BadClientShare;
+        var priv: [66]u8 = undefined;
+        var pubkey: [133]u8 = undefined;
+        ecc.p521Generate(rng, &priv, &pubkey);
+        var shared: [66]u8 = undefined;
+        ecc.p521Ecdh(&priv, &cs, &shared) catch return error.Exchange;
+        copy(server_share[0..133], pubkey[0..]);
+        server_share_len = 133;
+        copy(secret[0..66], shared[0..]);
+        secret_len = 66;
     } else {
         return error.BadGroup;
     }

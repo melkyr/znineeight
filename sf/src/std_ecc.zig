@@ -1,5 +1,5 @@
-// std_ecc.zig — Z98 std lib L5: X25519, P-256 ECDH/ECDSA verify,
-// P-384 ECDSA verify.
+// std_ecc.zig — Z98 std lib L5: X25519, P-256/P-384/P-521 ECDH and ECDSA
+// verify.
 //
 // Contract: alloc no | errors only for invalid inputs/weak X25519 output |
 // coroutine no. Pure except for the caller-supplied xoshiro256** state in
@@ -502,7 +502,7 @@ pub fn x25519Base(scalar: *const [32]u8, out: *[32]u8) !void {
 }
 
 // ---------------------------------------------------------------------------
-// Shared prime-curve engine (BearSSL i31 port), P-256 and P-384
+// Shared prime-curve engine (BearSSL i31 port), P-256, P-384 and P-521
 // ---------------------------------------------------------------------------
 
 const I31_LEN: usize = 19;
@@ -552,6 +552,33 @@ const P384_B = [19]u32{
     0x000008A5, 0, 0, 0, 0, 0,
 };
 
+const P521_P = [19]u32{
+    0x00000219,
+    0x7FFFFFFF, 0x7FFFFFFF, 0x7FFFFFFF, 0x7FFFFFFF,
+    0x7FFFFFFF, 0x7FFFFFFF, 0x7FFFFFFF, 0x7FFFFFFF,
+    0x7FFFFFFF, 0x7FFFFFFF, 0x7FFFFFFF, 0x7FFFFFFF,
+    0x7FFFFFFF, 0x7FFFFFFF, 0x7FFFFFFF, 0x7FFFFFFF,
+    0x01FFFFFF, 0x00000000,
+};
+
+const P521_R2 = [19]u32{
+    0x00000219,
+    0x00001000, 0x00000000, 0x00000000, 0x00000000,
+    0x00000000, 0x00000000, 0x00000000, 0x00000000,
+    0x00000000, 0x00000000, 0x00000000, 0x00000000,
+    0x00000000, 0x00000000, 0x00000000, 0x00000000,
+    0x00000000, 0x00000000,
+};
+
+const P521_B = [19]u32{
+    0x00000219,
+    0x540FC00A, 0x228FEA35, 0x2C34F1EF, 0x67BF107A,
+    0x46FC1CD5, 0x1605E9DD, 0x6937B165, 0x272A3D8F,
+    0x42785586, 0x44C8C778, 0x15F3B8B4, 0x64B73366,
+    0x03BA8B69, 0x0D05B42A, 0x21F929A2, 0x2C31C393,
+    0x00654FAE, 0x00000000,
+};
+
 const P256_N = [32]u8{
     0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00,
     0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
@@ -598,37 +625,76 @@ const P384_G = [97]u8{
     0x5F,
 };
 
+const P521_N = [66]u8{
+    0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+    0xFF, 0xFA, 0x51, 0x86, 0x87, 0x83, 0xBF, 0x2F,
+    0x96, 0x6B, 0x7F, 0xCC, 0x01, 0x48, 0xF7, 0x09,
+    0xA5, 0xD0, 0x3B, 0xB5, 0xC9, 0xB8, 0x89, 0x9C,
+    0x47, 0xAE, 0xBB, 0x6F, 0xB7, 0x1E, 0x91, 0x38,
+    0x64, 0x09,
+};
+
+const P521_G = [133]u8{
+    0x04, 0x00, 0xC6, 0x85, 0x8E, 0x06, 0xB7, 0x04,
+    0x04, 0xE9, 0xCD, 0x9E, 0x3E, 0xCB, 0x66, 0x23,
+    0x95, 0xB4, 0x42, 0x9C, 0x64, 0x81, 0x39, 0x05,
+    0x3F, 0xB5, 0x21, 0xF8, 0x28, 0xAF, 0x60, 0x6B,
+    0x4D, 0x3D, 0xBA, 0xA1, 0x4B, 0x5E, 0x77, 0xEF,
+    0xE7, 0x59, 0x28, 0xFE, 0x1D, 0xC1, 0x27, 0xA2,
+    0xFF, 0xA8, 0xDE, 0x33, 0x48, 0xB3, 0xC1, 0x85,
+    0x6A, 0x42, 0x9B, 0xF9, 0x7E, 0x7E, 0x31, 0xC2,
+    0xE5, 0xBD, 0x66, 0x01, 0x18, 0x39, 0x29, 0x6A,
+    0x78, 0x9A, 0x3B, 0xC0, 0x04, 0x5C, 0x8A, 0x5F,
+    0xB4, 0x2C, 0x7D, 0x1B, 0xD9, 0x98, 0xF5, 0x44,
+    0x49, 0x57, 0x9B, 0x44, 0x68, 0x17, 0xAF, 0xBD,
+    0x17, 0x27, 0x3E, 0x66, 0x2C, 0x97, 0xEE, 0x72,
+    0x99, 0x5E, 0xF4, 0x26, 0x40, 0xC5, 0x50, 0xB9,
+    0x01, 0x3F, 0xAD, 0x07, 0x61, 0x35, 0x3C, 0x70,
+    0x86, 0xA2, 0x72, 0xC2, 0x40, 0x88, 0xBE, 0x94,
+    0x76, 0x9F, 0xD1, 0x66, 0x50,
+};
+
 const CURVE_P256: u32 = 23;
 const CURVE_P384: u32 = 24;
+const CURVE_P521: u32 = 25;
 
 fn curveP(c: u32) []const u32 {
     if (c == CURVE_P256) return P256_P[0..];
-    return P384_P[0..];
+    if (c == CURVE_P384) return P384_P[0..];
+    return P521_P[0..];
 }
 
 fn curveR2(c: u32) []const u32 {
     if (c == CURVE_P256) return P256_R2[0..];
-    return P384_R2[0..];
+    if (c == CURVE_P384) return P384_R2[0..];
+    return P521_R2[0..];
 }
 
 fn curveB(c: u32) []const u32 {
     if (c == CURVE_P256) return P256_B[0..];
-    return P384_B[0..];
+    if (c == CURVE_P384) return P384_B[0..];
+    return P521_B[0..];
 }
 
 fn curveOrder(c: u32) []const u8 {
     if (c == CURVE_P256) return P256_N[0..];
-    return P384_N[0..];
+    if (c == CURVE_P384) return P384_N[0..];
+    return P521_N[0..];
 }
 
 fn curveGenerator(c: u32) []const u8 {
     if (c == CURVE_P256) return P256_G[0..];
-    return P384_G[0..];
+    if (c == CURVE_P384) return P384_G[0..];
+    return P521_G[0..];
 }
 
 fn curvePointLen(c: u32) usize {
     if (c == CURVE_P256) return 65;
-    return 97;
+    if (c == CURVE_P384) return 97;
+    return 133;
 }
 
 fn mux32(ctl: u32, x: u32, y: u32) u32 {
@@ -1254,6 +1320,41 @@ pub fn p384Ecdh(priv: *const [48]u8, peer_pub: *const [97]u8, out: *[48]u8) !voi
     while (i < 48) : (i += 1) oo[i] = g[1 + i];
 }
 
+pub fn p521Generate(rng: *rand.Xoshiro256, priv: *[66]u8, pub_out: *[133]u8) void {
+    var pv: []u8 = priv[0..];
+    var cand: [66]u8 = undefined;
+    while (true) {
+        var i: usize = 0;
+        while (i < 66) {
+            const v: u64 = rand.xoshiroNext(rng);
+            var j: usize = 0;
+            while (j < 8 and i < 66) : (j += 1) {
+                cand[i] = @intCast(u8, (v >> @intCast(u6, (7 - j) * 8)) & 0xFF);
+                i += 1;
+            }
+        }
+        if (scalarValid(cand[0..], CURVE_P521)) {
+            var i2: usize = 0;
+            while (i2 < 66) : (i2 += 1) pv[i2] = cand[i2];
+            apiMulGen(pub_out[0..], cand[0..], CURVE_P521);
+            return;
+        }
+    }
+}
+
+pub fn p521Ecdh(priv: *const [66]u8, peer_pub: *const [133]u8, out: *[66]u8) !void {
+    if (!scalarValid(priv[0..], CURVE_P521)) return error.InvalidPrivateKey;
+    var pp: []const u8 = peer_pub[0..];
+    var oo: []u8 = out[0..];
+    var g: [133]u8 = undefined;
+    var i: usize = 0;
+    while (i < 133) : (i += 1) g[i] = pp[i];
+    var r: u32 = apiMul(g[0..], priv[0..], CURVE_P521);
+    if (r == 0) return error.InvalidPublicKey;
+    i = 0;
+    while (i < 66) : (i += 1) oo[i] = g[1 + i];
+}
+
 
 fn ecdsaVerify(c: u32, pub_uncompressed: []const u8, hash: []const u8, r_sig: []const u8, s_sig: []const u8) bool {
     var order: []const u8 = curveOrder(c);
@@ -1280,7 +1381,7 @@ fn ecdsaVerify(c: u32, pub_uncompressed: []const u8, hash: []const u8, r_sig: []
     var sMont: [I31_LEN]u32 = undefined;
     i31Montymul(sMont[0..], s[0..], oneN[0..], n[0..], n0i);
 
-    var nExp: [48]u8 = undefined;
+    var nExp: [66]u8 = undefined;
     i31Encode(nExp[0..nlen], n[0..]);
     nExp[nlen - 1] -= 2;
     var sInv: [I31_LEN]u32 = undefined;
@@ -1293,13 +1394,13 @@ fn ecdsaVerify(c: u32, pub_uncompressed: []const u8, hash: []const u8, r_sig: []
     i31Sub(t1[0..], n[0..], i31Sub(t1[0..], n[0..], 0) ^ 1);
 
     i31Montymul(t2[0..], t1[0..], sInv[0..], n[0..], n0i);
-    var ty: [48]u8 = undefined;
+    var ty: [66]u8 = undefined;
     i31Encode(ty[0..nlen], t2[0..]);
     i31Montymul(t1[0..], r[0..], sInv[0..], n[0..], n0i);
-    var tx: [48]u8 = undefined;
+    var tx: [66]u8 = undefined;
     i31Encode(tx[0..nlen], t1[0..]);
 
-    var eU: [97]u8 = undefined;
+    var eU: [133]u8 = undefined;
     var i: usize = 0;
     while (i < pub_uncompressed.len) : (i += 1) eU[i] = pub_uncompressed[i];
     var res: u32 = apiMulAdd(eU[0..pub_uncompressed.len], tx[0..nlen], ty[0..nlen], c);
@@ -1335,4 +1436,8 @@ pub fn p256EcdsaVerify(pub_uncompressed: *const [65]u8, hash32: *const [32]u8, r
 
 pub fn p384EcdsaVerify(pub_uncompressed: *const [97]u8, hash48: *const [48]u8, r: *const [48]u8, s: *const [48]u8) bool {
     return ecdsaVerify(CURVE_P384, pub_uncompressed[0..], hash48[0..], r[0..], s[0..]);
+}
+
+pub fn p521EcdsaVerify(pub_uncompressed: *const [133]u8, hash64: *const [64]u8, r: *const [66]u8, s: *const [66]u8) bool {
+    return ecdsaVerify(CURVE_P521, pub_uncompressed[0..], hash64[0..], r[0..], s[0..]);
 }
