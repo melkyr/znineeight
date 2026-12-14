@@ -732,14 +732,6 @@ fn rejectOriginal(collection: []const u8, path: []const u8,
     writeStr(reason);
 }
 
-fn openTlsAdapter(state: *void, url: []const u8) http.HttpError!http.HttpTransport {
-    const f: *tls_http.TransportFactory = @ptrCast(*tls_http.TransportFactory, state);
-    return f.open_fn(f.state, url) catch |e| {
-        if (e == error.OutOfMemory) return error.OutOfMemory;
-        return error.ConnectFailed;
-    };
-}
-
 fn sendIngestNtfy(g: *std.gpa.Gpa, cfg: *cache.Config, fname: []const u8) void {
     const topic = cache.ntfyTopicSlice(cfg);
     if (topic.len == 0) return;
@@ -750,10 +742,7 @@ fn sendIngestNtfy(g: *std.gpa.Gpa, cfg: *cache.Config, fname: []const u8) void {
     var net_arena = arena_mod.init(net_ptr[0..NTFY_NET_BYTES]);
     var rf: tls_http.RealFactory = undefined;
     tls_http.realFactoryInit(&rf, &net_arena);
-    var factory = http.TransportFactory{
-        .state = @ptrCast(*void, &rf.factory),
-        .open_fn = openTlsAdapter,
-    };
+    var factory = rf.factory;
     var msg: [160]u8 = undefined;
     var at: usize = 0;
     var prefix: []const u8 = "new photo: ";

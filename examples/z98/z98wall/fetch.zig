@@ -100,7 +100,7 @@ pub const FetchState = struct {
 
 pub const ManifestFetch = enum(u8) { fetched, not_modified };
 
-pub const OpenError = tls_http.OpenError;
+pub const OpenError = http.HttpError;
 
 pub const TransportFactory = tls_http.TransportFactory;
 
@@ -123,7 +123,7 @@ pub const ParseError = error{
 };
 
 pub const FetchError = error{
-    Transport,
+    ConnectFailed,
     OutOfMemory,
     BadUrl,
     Unsupported,
@@ -897,12 +897,12 @@ pub fn wikimediaFeatured(t: *const Client, cfg: *const cache.Config, st: *FetchS
         n = 2;
     }
     const trans = t.factory.open_fn(t.factory.state, url) catch {
-        return error.Transport;
+        return error.ConnectFailed;
     };
     var resp: http.Response = undefined;
     http.httpGetHeadersOver(t.arena, &trans, url, hs[0..n], &resp) catch |e| {
         if (e == error.OutOfMemory) return error.OutOfMemory;
-        return error.Transport;
+        return error.ConnectFailed;
     };
     if (resp.status == 304) {
         const empty = arena_mod.alloc(t.arena, 0) catch return error.OutOfMemory;
@@ -934,12 +934,12 @@ pub fn fetchManifest(t: *const Client, cfg: *const cache.Config, st: *FetchState
         n = 2;
     }
     const trans = t.factory.open_fn(t.factory.state, url) catch {
-        return error.Transport;
+        return error.ConnectFailed;
     };
     var resp: http.Response = undefined;
     http.httpGetHeadersOver(t.arena, &trans, url, hs[0..n], &resp) catch |e| {
         if (e == error.OutOfMemory) return error.OutOfMemory;
-        return error.Transport;
+        return error.ConnectFailed;
     };
     if (resp.status == 304) return ManifestFetch.not_modified;
     if (resp.status < 200 or resp.status > 299) return error.HttpStatus;
@@ -970,12 +970,12 @@ pub fn wikimediaImageInfo(t: *const Client, cfg: *const cache.Config, title: []c
     var hs: [2]http.Header = undefined;
     const hdrs = try requestHeaders(t, false, &hs);
     const trans = t.factory.open_fn(t.factory.state, url) catch {
-        return error.Transport;
+        return error.ConnectFailed;
     };
     var resp: http.Response = undefined;
     http.httpGetHeadersOver(t.arena, &trans, url, hdrs, &resp) catch |e| {
         if (e == error.OutOfMemory) return error.OutOfMemory;
-        return error.Transport;
+        return error.ConnectFailed;
     };
     if (resp.status < 200 or resp.status > 299) return error.HttpStatus;
 
@@ -1089,7 +1089,7 @@ pub fn downloadToFile(t: *const Client, url: []const u8, path: []const u8,
     const trans = t.factory.open_fn(t.factory.state, url) catch {
         file_mod.close(&f);
         file_mod.remove(path) catch {};
-        return error.Transport;
+        return error.ConnectFailed;
     };
     var head: http.Response = undefined;
     var sink = DlSink{
@@ -1108,7 +1108,7 @@ pub fn downloadToFile(t: *const Client, url: []const u8, path: []const u8,
         if (e == error.OutOfMemory) return error.OutOfMemory;
         if (sink.over or e == error.TooLarge) return error.DownloadTooLarge;
         if (sink.io_fail) return error.Io;
-        return error.Transport;
+        return error.ConnectFailed;
     };
     file_mod.close(&f);
     if (sink.io_fail) {

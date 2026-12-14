@@ -34,10 +34,7 @@ pub const HttpTlsError = error{
 
 pub const OpenError = error{ Transport, OutOfMemory };
 
-pub const TransportFactory = struct {
-    state: *void,
-    open_fn: fn (*void, []const u8) OpenError!http.HttpTransport,
-};
+pub const TransportFactory = http.TransportFactory;
 
 const CONNECT_TIMEOUT_MS: u32 = 15000;
 const IO_TIMEOUT_MS: u32 = 15000;
@@ -322,13 +319,13 @@ pub const RealFactory = struct {
     trust_mode: tls.TrustMode,
 };
 
-fn openReal(state: *void, url: []const u8) OpenError!http.HttpTransport {
+fn openReal(state: *void, url: []const u8) http.HttpError!http.HttpTransport {
     const rf: *RealFactory = @ptrCast(*RealFactory, state);
-    const hp = parseHostPort(url) catch return error.Transport;
+    const hp = parseHostPort(url) catch return error.ConnectFailed;
     if (!rf.net_inited) {
         ensureNet() catch |e| {
             if (e == error.OutOfMemory) return error.OutOfMemory;
-            return error.Transport;
+            return error.ConnectFailed;
         };
         rf.net_inited = true;
     }
@@ -336,7 +333,7 @@ fn openReal(state: *void, url: []const u8) OpenError!http.HttpTransport {
         if (rf.trust_mode == .ca) {
             rootca.loadStore(rf.arena, &rf.store) catch |e| {
                 if (e == error.OutOfMemory) return error.OutOfMemory;
-                return error.Transport;
+                return error.ConnectFailed;
             };
         }
         rf.store_loaded = true;
@@ -346,7 +343,7 @@ fn openReal(state: *void, url: []const u8) OpenError!http.HttpTransport {
     const cfg = baseConfig(hp.host, &rf.store, now, rf.trust_mode);
     return openTransportTls(hp.host, hp.port, rf.arena, &cfg) catch |e| {
         if (e == error.OutOfMemory) return error.OutOfMemory;
-        return error.Transport;
+        return error.ConnectFailed;
     };
 }
 

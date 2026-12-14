@@ -41,7 +41,7 @@ var g_ex_count: usize = 0;
 var g_mock: mock_http.MockHttp = undefined;
 var g_mock_factory: mock_http.TransportFactory = undefined;
 var g_resp_arena: arena_mod.Arena = undefined;
-var g_factory: fetch.TransportFactory = undefined;
+var g_factory: http.TransportFactory = undefined;
 
 fn ck(what: []const u8, cond: bool) void {
     std.io.write(what);
@@ -98,7 +98,7 @@ fn mockOpen(state: *void, url: []const u8) fetch.OpenError!http.HttpTransport {
 
 fn initFactory() void {
     g_mock_factory = mock_http.factory(&g_mock);
-    g_factory = fetch.TransportFactory{
+    g_factory = http.TransportFactory{
         .state = @ptrCast(*void, &g_mock_factory),
         .open_fn = mockOpen,
     };

@@ -91,14 +91,6 @@ fn crashHandler(ctx: *std.debug.TrapContext) void {
     common_boot.crashHandler(ctx, g_crash_buf[0..], g_crash_dmp[0..g_crash_dmp_len], g_crash_log[0..g_crash_log_len]);
 }
 
-fn openRealAdapter(state: *void, url: []const u8) http.HttpError!http.HttpTransport {
-    const f: *tls_http.TransportFactory = @ptrCast(*tls_http.TransportFactory, state);
-    return f.open_fn(f.state, url) catch |e| {
-        if (e == error.OutOfMemory) return error.OutOfMemory;
-        return error.ConnectFailed;
-    };
-}
-
 fn setKey(arg: []const u8) i32 {
     var colon: usize = arg.len;
     var i: usize = 0;
@@ -166,10 +158,7 @@ fn publish(path: []const u8) i32 {
 
     var rf: tls_http.RealFactory = undefined;
     tls_http.realFactoryInit(&rf, &net_arena);
-    var factory = http.TransportFactory{
-        .state = @ptrCast(*void, &rf.factory),
-        .open_fn = openRealAdapter,
-    };
+    var factory = rf.factory;
 
     var out: ia.PublishResult = undefined;
     var now = tls_http.currentUnix();

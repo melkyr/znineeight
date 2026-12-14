@@ -88,6 +88,9 @@ fn testMock(ar: *arena_mod.Arena, fixture: []const u8) void {
         return;
     };
     var factory = mock_http.factory(&mock);
+    var canon_factory: http.TransportFactory = factory;
+    _ = canon_factory;
+    ck("mock_factory_size", @sizeOf(mock_http.TransportFactory) == @sizeOf(http.TransportFactory));
     const trans = factory.open_fn(factory.state, "https://example.test/fixture") catch {
         ck("mock_open", false);
         return;
@@ -107,6 +110,11 @@ fn testMock(ar: *arena_mod.Arena, fixture: []const u8) void {
     ck("mock_request_capture", eq(mock_http.requestAt(&mock, 0), request));
     ck("mock_url_capture", eq(mock_http.urlAt(&mock, 0), "https://example.test/fixture"));
     ck("mock_closed", mock_http.closedAt(&mock, 0));
+    factory.open_fn(factory.state, "https://example.test/exhausted") catch |e| {
+        ck("mock_open_error_canonical", e == error.ConnectFailed);
+        return;
+    };
+    ck("mock_open_error_canonical", false);
 }
 
 fn run(fixture_path: []const u8) void {

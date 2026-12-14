@@ -115,14 +115,6 @@ fn crashHandler(ctx: *std.debug.TrapContext) void {
     common_boot.crashHandler(ctx, g_crash_buf[0..], g_crash_dmp[0..g_crash_dmp_len], g_crash_log[0..g_crash_log_len]);
 }
 
-fn openRealAdapter(state_ptr: *void, url: []const u8) http.HttpError!http.HttpTransport {
-    const f: *tls_http.TransportFactory = @ptrCast(*tls_http.TransportFactory, state_ptr);
-    return f.open_fn(f.state, url) catch |e| {
-        if (e == error.OutOfMemory) return error.OutOfMemory;
-        return error.ConnectFailed;
-    };
-}
-
 fn printable(value: []const u8, allow_space: bool) bool {
     var i: usize = 0;
     while (i < value.len) : (i += 1) {
@@ -305,10 +297,7 @@ fn publish(path: []const u8) i32 {
 
     var rf: tls_http.RealFactory = undefined;
     tls_http.realFactoryInit(&rf, &net_arena);
-    var factory = http.TransportFactory{
-        .state = @ptrCast(*void, &rf.factory),
-        .open_fn = openRealAdapter,
-    };
+    var factory = rf.factory;
 
     var refresh_slot: cred.CredentialSlot = undefined;
     refresh_slot.len = 0;

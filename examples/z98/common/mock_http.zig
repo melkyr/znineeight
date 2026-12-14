@@ -11,10 +11,7 @@ const http = @import("std_http.zig");
 
 pub const OpenError = error{ Transport, OutOfMemory };
 
-pub const TransportFactory = struct {
-    state: *void,
-    open_fn: fn (*void, []const u8) OpenError!http.HttpTransport,
-};
+pub const TransportFactory = http.TransportFactory;
 
 pub const Exchange = struct {
     request: []const u8,
@@ -106,9 +103,12 @@ pub fn open(m: *MockHttp, url: []const u8) OpenError!http.HttpTransport {
     };
 }
 
-fn openAdapter(state: *void, url: []const u8) OpenError!http.HttpTransport {
+fn openAdapter(state: *void, url: []const u8) http.HttpError!http.HttpTransport {
     const m: *MockHttp = @ptrCast(*MockHttp, state);
-    return open(m, url);
+    return open(m, url) catch |e| {
+        if (e == error.OutOfMemory) return error.OutOfMemory;
+        return error.ConnectFailed;
+    };
 }
 
 pub fn factory(m: *MockHttp) TransportFactory {
