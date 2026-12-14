@@ -408,12 +408,17 @@ repro/mi_matrix/stdlib_print_tuple_var_ok_xmod
 repro/mi_matrix/stdlib_print_untyped_lit_xmod
 repro/mi_matrix/stdlib_print_unrelated_ident_xmod
 repro/mi_matrix/stdlib_print_init_order_dep_xmod
+repro/mi_matrix/stdlib_tls12_cr_xmod
 repro/mi_matrix/stdlib_tls12_handshake_xmod
 repro/mi_matrix/stdlib_tls13_aes256_xmod
 repro/mi_matrix/stdlib_tls13_auth_xmod
 repro/mi_matrix/stdlib_tls13_fallback_xmod
 repro/mi_matrix/stdlib_tls13_handshake_xmod
+repro/mi_matrix/stdlib_tls_alert_xmod
 repro/mi_matrix/stdlib_tls_alpn_xmod
+repro/mi_matrix/stdlib_tls_cr_context_xmod
+repro/mi_matrix/stdlib_tls_cr_empty_xmod
+repro/mi_matrix/stdlib_tls_cr_reject_xmod
 repro/mi_matrix/stdlib_tls_hrr_xmod
 repro/mi_matrix/stdlib_tls_io_xmod
 repro/mi_matrix/stdlib_tls_large_chain_xmod

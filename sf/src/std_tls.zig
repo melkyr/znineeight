@@ -478,6 +478,7 @@ const hs_server_hello: u8 = 2;
 const hs_new_session_ticket: u8 = 4;
 const hs_encrypted_extensions: u8 = 8;
 const hs_certificate: u8 = 11;
+const hs_certificate_request: u8 = 13;
 const hs_server_key_exchange: u8 = 12;
 const hs_server_hello_done: u8 = 14;
 const hs_certificate_verify: u8 = 15;
@@ -594,6 +595,43 @@ pub const TlsError = error{
     InvalidPublicKey,
 };
 
+pub const TlsReason = enum(u8) {
+    none,
+    cr_after_certificate,
+    duplicate_cr,
+    post_handshake_cr,
+    certificate_required,
+};
+
+pub const TlsAlert = struct {
+    seen: bool,
+    level: u8,
+    code: u8,
+    flight: u8,
+};
+
+pub const ALERT_FLIGHT_NONE: u8 = 0;
+pub const ALERT_FLIGHT_PRE_KEY_PLAINTEXT: u8 = 1;
+pub const ALERT_FLIGHT_TLS12_ENCRYPTED: u8 = 2;
+pub const ALERT_FLIGHT_TLS13_INNER: u8 = 3;
+
+const AlertNameEntry = struct {
+    code: u8,
+    name: []const u8,
+};
+
+const alert_name_table = [_]AlertNameEntry{
+    .{ .code = 40, .name = "handshake_failure" },
+    .{ .code = 42, .name = "bad_certificate" },
+    .{ .code = 43, .name = "unsupported_certificate" },
+    .{ .code = 45, .name = "certificate_expired" },
+    .{ .code = 48, .name = "unknown_ca" },
+    .{ .code = 49, .name = "access_denied" },
+    .{ .code = 51, .name = "decrypt_error" },
+    .{ .code = 70, .name = "protocol_version" },
+    .{ .code = 116, .name = "certificate_required" },
+};
+
 pub const TlsAction = union(enum) {
     send: []const u8,
     recv: usize,
@@ -691,6 +729,13 @@ pub const TlsSession = struct {
     peer_cert_valid: bool,
     // True when `offer_pq` was set but the server selected a classical group.
     fallback_used: bool,
+    // Client authentication request state (CertificateRequest, type 13).
+    client_auth_requested: bool,
+    cert_req_ctx: [256]u8,
+    cert_req_ctx_len: u8,
+    cr_seen_in_state: bool,
+    last_reason: TlsReason,
+    last_alert: TlsAlert,
     // RFC 8446 HelloRetryRequest state. `ch1_sha*` snapshot the transcript
     // after the first ClientHello so message_hash(ClientHello1) can be
     // recomputed under the HRR-selected hash. `hrr_cookie` holds the raw
@@ -1358,6 +1403,21 @@ fn deriveTls13Application(sess: *TlsSession) TlsError!void {
 
 fn finishServerFlight13(sess: *TlsSession) TlsError!void {
     try deriveTls13Application(sess);
+
+    if (sess.client_auth_requested) {
+        var cert_msg: [4 + 1 + 256 + 3]u8 = undefined;
+        const ctx_len = @intCast(usize, sess.cert_req_ctx_len);
+        cert_msg[0] = hs_certificate;
+        putU24(cert_msg[0..], 1, 1 + ctx_len + 3);
+        cert_msg[4] = @intCast(u8, ctx_len);
+        copyBytes(cert_msg[5 .. 5 + ctx_len], sess.cert_req_ctx[0..ctx_len]);
+        cert_msg[5 + ctx_len] = 0;
+        cert_msg[6 + ctx_len] = 0;
+        cert_msg[7 + ctx_len] = 0;
+        const cert_len = 4 + 1 + ctx_len + 3;
+        transcriptUpdate(sess, cert_msg[0..cert_len]);
+        try queueRecord(sess, content_handshake, cert_msg[0..cert_len]);
+    }
 
     const hlen = suiteHashLen(sess.suite);
     var verify: [48]u8 = undefined;
@@ -2113,12 +2173,56 @@ fn handleServerHello(sess: *TlsSession, body: []const u8) TlsError!void {
     if (have_alpn) try parseAlpnExtension(sess, body[alpn_start .. alpn_start + alpn_len]);
 }
 
+fn parseCertificateRequest13(sess: *TlsSession, body: []const u8) TlsError!void {
+    if (body.len < 1) return error.Corrupt;
+    const ctx_len = @intCast(usize, body[0]);
+    var pos: usize = 1;
+    if (ctx_len > body.len - pos) return error.Corrupt;
+    copyBytes(sess.cert_req_ctx[0..ctx_len], body[pos .. pos + ctx_len]);
+    sess.cert_req_ctx_len = @intCast(u8, ctx_len);
+    pos += ctx_len;
+    if (pos + 2 > body.len) return error.Corrupt;
+    const ext_len = @intCast(usize, loadU16be(body, pos));
+    pos += 2;
+    if (pos + ext_len != body.len) return error.Corrupt;
+    const end = pos + ext_len;
+    while (pos < end) {
+        if (end - pos < 4) return error.Corrupt;
+        const elen = @intCast(usize, loadU16be(body, pos + 2));
+        pos += 4;
+        if (elen > end - pos) return error.Corrupt;
+        pos += elen;
+    }
+    if (pos != end) return error.Corrupt;
+    sess.client_auth_requested = true;
+}
+
+fn parseCertificateRequest12(sess: *TlsSession, body: []const u8) TlsError!void {
+    if (body.len < 1) return error.Corrupt;
+    const ct_len = @intCast(usize, body[0]);
+    if (ct_len == 0) return error.Corrupt;
+    var pos: usize = 1;
+    if (ct_len > body.len - pos) return error.Corrupt;
+    pos += ct_len;
+    if (pos + 2 > body.len) return error.Corrupt;
+    const sig_len = @intCast(usize, loadU16be(body, pos));
+    if (sig_len < 2 or (sig_len & 1) != 0) return error.Corrupt;
+    pos += 2;
+    if (sig_len > body.len - pos) return error.Corrupt;
+    pos += sig_len;
+    if (pos + 2 > body.len) return error.Corrupt;
+    const ca_len = @intCast(usize, loadU16be(body, pos));
+    pos += 2;
+    if (ca_len != body.len - pos) return error.Corrupt;
+    sess.client_auth_requested = true;
+}
+
 fn handleCertificate(sess: *TlsSession, body: []const u8, tls13: bool) TlsError!void {
     var pos: usize = 0;
     if (tls13) {
         if (body.len < 1) return error.Corrupt;
         const ctx_len = @intCast(usize, body[0]);
-        if (ctx_len != 0) return error.HandshakeFailed; // no client auth in this profile
+        if (ctx_len != 0) return error.HandshakeFailed; // client auth requested; empty certificate sent; no client key available
         pos = 1;
         if (pos + ctx_len + 3 > body.len) return error.Corrupt;
         pos += ctx_len;
@@ -2355,6 +2459,12 @@ fn handleServerKeyExchange(sess: *TlsSession, body: []const u8) TlsError!void {
 }
 
 fn sendClientFlight(sess: *TlsSession) TlsError!void {
+    if (sess.client_auth_requested) {
+        const cert_msg = [_]u8{ hs_certificate, 0, 0, 3, 0, 0, 0 };
+        transcriptUpdate(sess, cert_msg[0..]);
+        try queueRecord(sess, content_handshake, cert_msg[0..]);
+    }
+
     var shared: [32]u8 = undefined;
     var cke: [66]u8 = undefined;
     var pub_len: usize = 0;
@@ -2456,10 +2566,37 @@ fn handleHandshakeMessage(sess: *TlsSession, msg_type: u8, body: []const u8) Tls
         sess.state = .RecvCertificate;
         return;
     }
+    if (msg_type == hs_certificate_request) {
+        if (sess.version == TLS_VERSION_13) {
+            if (sess.state != .RecvCertificate) {
+                if (sess.peer_cert_valid) sess.last_reason = .cr_after_certificate;
+                return error.HandshakeFailed;
+            }
+            if (sess.cr_seen_in_state) {
+                sess.last_reason = .duplicate_cr;
+                return error.HandshakeFailed;
+            }
+            try parseCertificateRequest13(sess, body);
+            sess.cr_seen_in_state = true;
+            return;
+        }
+        if (sess.state != .RecvServerHelloDone) {
+            if (sess.peer_cert_valid) sess.last_reason = .cr_after_certificate;
+            return error.HandshakeFailed;
+        }
+        if (sess.cr_seen_in_state) {
+            sess.last_reason = .duplicate_cr;
+            return error.HandshakeFailed;
+        }
+        try parseCertificateRequest12(sess, body);
+        sess.cr_seen_in_state = true;
+        return;
+    }
     if (msg_type == hs_certificate) {
         if (sess.state != .RecvCertificate) return error.HandshakeFailed;
         const tls13 = sess.version == TLS_VERSION_13;
         try handleCertificate(sess, body, tls13);
+        sess.cr_seen_in_state = false;
         if (tls13) {
             sess.state = .RecvCertificateVerify;
         } else {
@@ -2510,6 +2647,9 @@ fn drainHandshake(sess: *TlsSession) TlsError!void {
                 } else if (msg_type == hs_key_update) {
                     sess.closed = true;
                     return error.Closed;
+                } else if (msg_type == hs_certificate_request) {
+                    sess.last_reason = .post_handshake_cr;
+                    return error.HandshakeFailed;
                 } else {
                     return error.HandshakeFailed;
                 }
@@ -2560,6 +2700,16 @@ fn bufferApplication(sess: *TlsSession, data: []const u8) TlsError!void {
     sess.app_end += data.len;
 }
 
+fn recordAlert(sess: *TlsSession, level: u8, code: u8, flight: u8) void {
+    sess.last_alert = TlsAlert{
+        .seen = true,
+        .level = level,
+        .code = code,
+        .flight = flight,
+    };
+    if (code == 116) sess.last_reason = .certificate_required;
+}
+
 fn handleRecord(sess: *TlsSession, hdr: *const RecordHeader, frag: []const u8) TlsError!void {
     var pt: [TLS_MAX_RECORD]u8 = undefined;
 
@@ -2595,6 +2745,7 @@ fn handleRecord(sess: *TlsSession, hdr: *const RecordHeader, frag: []const u8) T
         }
         if (inner == content_alert) {
             if (plain_len < 2) return error.Corrupt;
+            recordAlert(sess, pt13[0], pt13[1], ALERT_FLIGHT_TLS13_INNER);
             if (pt13[1] == 0) {
                 sess.closed = true;
                 return;
@@ -2631,6 +2782,8 @@ fn handleRecord(sess: *TlsSession, hdr: *const RecordHeader, frag: []const u8) T
     if (hdr.content_type == content_alert) {
         const plain = try decryptRecord(sess, content_alert, frag, pt[0..]);
         if (plain.len < 2) return error.Corrupt;
+        const flight: u8 = if (sess.read_cipher) ALERT_FLIGHT_TLS12_ENCRYPTED else ALERT_FLIGHT_PRE_KEY_PLAINTEXT;
+        recordAlert(sess, plain[0], plain[1], flight);
         if (plain[1] == 0) {
             sess.closed = true;
             return;
@@ -2672,6 +2825,12 @@ pub fn tlsInit(sess: *TlsSession, cfg: *TlsConfig) void {
     sess.peer_not_after = 0;
     sess.peer_cert_valid = false;
     sess.fallback_used = false;
+    sess.client_auth_requested = false;
+    zeroBytes(sess.cert_req_ctx[0..]);
+    sess.cert_req_ctx_len = 0;
+    sess.cr_seen_in_state = false;
+    sess.last_reason = TlsReason.none;
+    sess.last_alert = TlsAlert{ .seen = false, .level = 0, .code = 0, .flight = ALERT_FLIGHT_NONE };
     sess.hrr_done = false;
     sess.hrr_group = 0;
     sess.hrr_cookie_len = 0;
@@ -2702,6 +2861,33 @@ pub fn tlsInit(sess: *TlsSession, cfg: *TlsConfig) void {
 
 pub fn tlsAlpnSelected(sess: *const TlsSession) AlpnProtocol {
     return sess.alpn;
+}
+
+pub fn tlsLastReason(sess: *const TlsSession) TlsReason {
+    return sess.last_reason;
+}
+
+pub fn tlsLastAlert(sess: *const TlsSession) TlsAlert {
+    return sess.last_alert;
+}
+
+pub fn tlsAlertText(a: TlsAlert, out: []u8) usize {
+    var name: []const u8 = "unknown";
+    if (!a.seen) {
+        name = "none";
+    } else {
+        var i: usize = 0;
+        while (i < alert_name_table.len) : (i += 1) {
+            if (alert_name_table[i].code == a.code) {
+                name = alert_name_table[i].name;
+                break;
+            }
+        }
+    }
+    var n = name.len;
+    if (n > out.len) n = out.len;
+    copyBytes(out[0..n], name[0..n]);
+    return n;
 }
 
 // The peer authentication signature scheme (TLS 1.3 CertificateVerify or
