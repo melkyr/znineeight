@@ -6,7 +6,7 @@
 
 **Architecture:** Part A is the historical performance program. Part B is a correctness-first cleanup: allocator/upload/HTTP/crypto safety, then a post-P0 decision on app-common extraction, stdlib boundary cleanup, and example decomposition. Refactor work is gated behind the P0 stop; stdlib changes do not start until the operator decides whether they justify a new seed.
 
-**Tech Stack:** Z98 (strict Zig subset) emitting C89; current seed baseline **v178**, fixed point `0e78817e97d520355ea13406a38c5637`; `-fsafe` is the current gate/release profile (`-ffast` remains blocked by D36); Linux host gates build `-m32 -std=c89`; per-example `tests/tier_*.sh`. OWC `/ox` and Win98 execution remain operator-only. Amendment 5 merges TLS remediation into P2 (Tasks 31-35) and freezes **v179** at Task 35A; the manual refinement is Part C after P3.
+**Tech Stack:** Z98 (strict Zig subset) emitting C89; current seed baseline **v179**, fixed point `0e78817e97d520355ea13406a38c5637`; `-fsafe` is the current gate/release profile (`-ffast` remains blocked by D36); Linux host gates build `-m32 -std=c89`; per-example `tests/tier_*.sh`. OWC `/ox` and Win98 execution remain operator-only. Amendment 5 merges TLS remediation into P2 (Tasks 31-35) and freezes **v179** at Task 35A; the manual refinement is Part C after P3.
 
 **Spec:** This plan implements the findings recorded in `examples/z98/z9gb/KNOWN_GAPS.md` (§3, §3.1), `examples/z98/z9play/NOTES.md`, `examples/z98/z9play/demo/win9x_README.txt`, and the audit in this plan's task list. Where a spec doc exists it is the authority: `docs/superpowers/specs/2026-10-11-z9play-ogg-player-design.md`, `docs/superpowers/specs/2026-10-19-z9play-streaming-playback-design.md`. Amendment 5 adds the operator-authored specs `docs/superpowers/specs/2026-12-14-tls-handshake-remediation-design.md` and `docs/superpowers/specs/2026-12-14-manual-presentation-refinement-design.md` (raw copies: `examples/tls_issue_plan.txt`, `examples/manuals_style_refinement.txt`); the audit source is `examples/tls_issue.md`.
 
@@ -38,7 +38,7 @@
 
 ## Amendment 4 — Part B safety first, then refactor
 
-Baseline: seed v178 (rotated 2026-12-13 from P0 HEAD `d909f682`; fixed point unchanged `0e78817e…`); 112 std files / 111 `std_*.zig` / 17 re-exports / by-path 94 = 82+11+1; 449 fixture dirs.
+Baseline: seed v179 (rotated 2026-12-14 from P2/TLS HEAD `a533cea6`; fixed point unchanged `0e78817e…`); 122 std files / 121 `std_*.zig` / 17 re-exports / by-path 104 = 86+17+1; 478 fixture dirs.
 
 Build the P0 work compiler once:
 ```bash
