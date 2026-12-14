@@ -25,6 +25,7 @@
 #     exact/oversized/missing status, and len semantics.
 #   - tofu_pins_test.zig: shared TOFU pin store add/find/save/load, shaEquals,
 #     host/entry caps, exact banner output, and malformed-line rejection.
+#   - tls_conn_test.zig: shared raw TLS connector timeouts and seed derivation.
 #
 # No live network, no TLS handshake, no host-clock mutation, no Windows/Wine
 # requirement. ui_gfx is Windows-only and lives in tier_ui_gfx.sh.
@@ -51,6 +52,7 @@ APP_BOOT_TEST="examples/z98/common/tests/app_boot_test.zig"
 IMAGE_TEST="examples/z98/common/tests/image_common_test.zig"
 FILE_READ_TEST="examples/z98/common/tests/file_read_test.zig"
 TOFU_TEST="examples/z98/common/tests/tofu_pins_test.zig"
+TLS_CONN_TEST="examples/z98/common/tests/tls_conn_test.zig"
 SETTINGS_STUB="examples/z98/common/tests/stubs"
 TLS_FIXTURE="examples/z98/common/tests/fixtures/mock_get.http"
 
@@ -84,7 +86,7 @@ for tool in sh grep; do
 done
 
 rm -rf "$OUT"
-mkdir -p "$OUT/tls" "$OUT/text" "$OUT/pixel" "$OUT/cred" "$OUT/settings" "$OUT/replay" "$OUT/cli" "$OUT/ini" "$OUT/app_boot" "$OUT/image" "$OUT/file_read" "$OUT/tofu" "$OUT/work"
+mkdir -p "$OUT/tls" "$OUT/text" "$OUT/pixel" "$OUT/cred" "$OUT/settings" "$OUT/replay" "$OUT/cli" "$OUT/ini" "$OUT/app_boot" "$OUT/image" "$OUT/file_read" "$OUT/tofu" "$OUT/tls_conn" "$OUT/work"
 cd "$ROOT" || exit 1
 
 echo "== build tls_http_test =="
@@ -312,6 +314,25 @@ if "$OUT/tofu/tofu_pins_test" >"$OUT/tofu.out" 2>&1 \
 else
     fail_case "tofu_pins_test assertions (see $OUT/tofu.out)"
     sed 's/^/       /' "$OUT/tofu.out" | head -60
+fi
+
+echo "== build tls_conn_test =="
+if ! "$ZIG" -fsafe -o "$OUT/tls_conn" "$TLS_CONN_TEST" >"$OUT/tls_conn.zig.log" 2>&1; then
+    fail_case "tls_conn_test zig compile (see $OUT/tls_conn.zig.log)"
+    tail -40 "$OUT/tls_conn.zig.log" | sed 's/^/       /'
+    finish
+fi
+if ! sh "$OUT/tls_conn/build_target.sh" linux "$OUT/tls_conn/tls_conn_test" >"$OUT/tls_conn.link.log" 2>&1; then
+    fail_case "tls_conn_test native link (see $OUT/tls_conn.link.log)"
+    tail -40 "$OUT/tls_conn.link.log" | sed 's/^/       /'
+    finish
+fi
+if "$OUT/tls_conn/tls_conn_test" >"$OUT/tls_conn.out" 2>&1 \
+    && grep -Fxq "tls_conn_test ok" "$OUT/tls_conn.out"; then
+    pass_case "tls_conn_test: shared TLS connector timeouts and seed derivation"
+else
+    fail_case "tls_conn_test assertions (see $OUT/tls_conn.out)"
+    sed 's/^/       /' "$OUT/tls_conn.out" | head -60
 fi
 
 finish

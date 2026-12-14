@@ -25,7 +25,6 @@ const time = @import("std_time.zig");
 const time_sync = @import("std_time_sync.zig");
 const tls = @import("std_tls.zig");
 const tls_io = @import("std_tls_io.zig");
-const net = @import("std_net.zig");
 const rand = @import("std_rand.zig");
 const x509 = @import("std_x509.zig");
 const rootca = @import("std_rootca.zig");
@@ -34,6 +33,7 @@ const text_fold = @import("../common/text_fold.zig");
 const cred = @import("../common/cred.zig");
 const common_boot = @import("../common/app_boot.zig");
 const common_cli = @import("../common/cli.zig");
+const tls_conn = @import("../common/tls_conn.zig");
 const irc = @import("client.zig");
 const profile = @import("profile.zig");
 
@@ -47,8 +47,6 @@ const STORE_ARENA_SIZE: usize = 512 * 1024;
 const TIME_FLOOR: i64 = 1767225600;
 const TIME_SLACK: i64 = 86400;
 const TIME_TIMEOUT_MS: u32 = 1500;
-const CONNECT_TIMEOUT_MS: u32 = 15000;
-const IO_TIMEOUT_MS: u32 = 15000;
 const CRED_PATH: []const u8 = "z98irc.cred";
 const SERVER_PATH: []const u8 = "server.bin";
 const SCREEN_PATH: []const u8 = "screen.txt";
@@ -141,11 +139,8 @@ var g_topic_len: usize = 0;
 var g_tls_session: tls.TlsSession = undefined;
 var g_tls_cfg: tls.TlsConfig = undefined;
 var g_tls_rng: rand.Xoshiro256 = undefined;
-var g_io: tls_io.TlsIo = undefined;
+var g_conn: tls_conn.Conn = undefined;
 var g_src: Src = undefined;
-var g_sock: net.Socket = -1;
-var g_connected: bool = false;
-var g_net_inited: bool = false;
 
 var g_crash_buf: [4096]u8 = undefined;
 var g_crash_log_buf: [256]u8 = undefined;
@@ -747,29 +742,7 @@ fn ensureTime() void {
     if (g_now <= 0) g_now = TIME_FLOOR;
 }
 
-fn ensureNet() bool {
-    if (g_net_inited) return true;
-    if (net.init() != 0) return false;
-    g_net_inited = true;
-    return true;
-}
-
-fn waitIo(io: *tls_io.TlsIo, timeout_ms: u32) bool {
-    var r: net.fd_set = undefined;
-    var w: net.fd_set = undefined;
-    net.fdZero(@ptrCast(*u8, &r));
-    net.fdZero(@ptrCast(*u8, &w));
-    if (tls_io.tlsIoPending(io)) {
-        net.fdSet(io.sock, @ptrCast(*u8, &w));
-    } else {
-        net.fdSet(io.sock, @ptrCast(*u8, &r));
-    }
-    const sr = net.select(io.sock + 1, @ptrCast(*u8, &r), @ptrCast(*u8, &w), null, @intCast(i32, timeout_ms));
-    return sr > 0;
-}
-
-fn makeTlsConfig(host: []const u8, seed: u64) tls.TlsConfig {
-    g_tls_rng = rand.xoshiroInit(seed);
+fn makeTlsConfig(host: []const u8) tls.TlsConfig {
     return tls.TlsConfig{
         .hostname = host,
         .store = &g_store,
@@ -785,54 +758,13 @@ fn makeTlsConfig(host: []const u8, seed: u64) tls.TlsConfig {
     };
 }
 
-fn initTls(host: []const u8, seed: u64) void {
-    g_tls_cfg = makeTlsConfig(host, seed);
-    tls.tlsInit(&g_tls_session, &g_tls_cfg);
-}
-
 fn openConnection(host: []const u8, port: u16) bool {
-    if (!ensureNet()) return false;
-    const ip = net.resolve(host) catch return false;
-    const sock = net.tcpSocket() catch return false;
-    net.connectToIp(sock, ip, port, CONNECT_TIMEOUT_MS) catch {
-        net.close(sock);
-        return false;
-    };
-    net.setNonBlocking(&sock) catch {
-        net.close(sock);
-        return false;
-    };
-    const seed: u64 = @intCast(u64, g_now) ^ time.highRes() ^ @intCast(u64, sock);
-    initTls(host, seed);
-    g_sock = sock;
-    tls_io.tlsIoInit(&g_io, &g_tls_session, sock);
-    var guard: usize = 0;
-    while (guard < 100000) {
-        guard += 1;
-        const ok = tls_io.tlsIoHandshakePump(&g_io) catch |e| {
-            if (e == error.WouldBlock) {
-                if (!waitIo(&g_io, IO_TIMEOUT_MS)) {
-                    tls_io.tlsIoCloseForce(&g_io);
-                    return false;
-                }
-                continue;
-            }
-            tls_io.tlsIoCloseForce(&g_io);
-            return false;
-        };
-        if (ok) {
-            g_connected = true;
-            return true;
-        }
-    }
-    tls_io.tlsIoCloseForce(&g_io);
-    return false;
+    g_tls_cfg = makeTlsConfig(host);
+    return tls_conn.open(&g_conn, host, port, &g_tls_session, &g_tls_rng, &g_tls_cfg);
 }
 
 fn closeConnection() void {
-    if (!g_connected) return;
-    tls_io.tlsIoCloseForce(&g_io);
-    g_connected = false;
+    tls_conn.close(&g_conn);
 }
 
 fn srcRead(ctx: *void, buf: []u8) i32 {
@@ -925,7 +857,7 @@ fn pushPeekWait(p: *PushSource, dst: *u8) i32 {
         if (r != 0) return r;
         const s: *Src = @ptrCast(*Src, p.inner.ctx);
         if (s.mode != .tls) return 0;
-        if (!waitIo(s.io, IO_TIMEOUT_MS)) return 0;
+        if (!tls_conn.waitIo(s.io, tls_conn.IO_TIMEOUT_MS)) return 0;
     }
     return 0;
 }
@@ -1034,7 +966,7 @@ fn tlsSend(ctx: *void, text: []const u8) bool {
     while (off < total) {
         const w = tls_io.tlsIoWritePump(io, buf[off..total]) catch |e| {
             if (e == error.WouldBlock) {
-                if (!waitIo(io, IO_TIMEOUT_MS)) return false;
+                if (!tls_conn.waitIo(io, tls_conn.IO_TIMEOUT_MS)) return false;
                 continue;
             }
             return false;
@@ -1123,13 +1055,14 @@ fn trimSlice(s: []const u8) []const u8 {
 
 fn testBootstrap() void {
     ensureTime();
-    g_tls_cfg = makeTlsConfig("pq.test", 0x5A17C0DE);
+    g_tls_rng = rand.xoshiroInit(0x5A17C0DE);
+    g_tls_cfg = makeTlsConfig("pq.test");
     setStatus();
     var section = selectSection(g_server[0..g_server_len], g_profile.scenario[0..g_profile.scenario_len]);
     if (section.len == 0) {
         section = selectSection(g_server[0..g_server_len], "full");
     }
-    g_src = Src{ .mode = .memory, .io = &g_io, .data = section, .pos = 0, .marker_hit = false };
+    g_src = Src{ .mode = .memory, .io = &g_conn.io, .data = section, .pos = 0, .marker_hit = false };
     const inner = stream.ByteSource{ .ctx = @ptrCast(*void, &g_src), .read_fn = srcRead };
     var ps = PushSource{ .inner = inner, .pending = [_]u8{ 0, 0 }, .pending_len = 0 };
     const bs = stream.ByteSource{ .ctx = @ptrCast(*void, &ps), .read_fn = pushRead };
@@ -1868,7 +1801,7 @@ fn handleRawEvent(raw: *const gfx.Event, now_ms: u32) void {
 }
 
 fn runSession() bool {
-    g_src = Src{ .mode = .tls, .io = &g_io, .data = "", .pos = 0, .marker_hit = false };
+    g_src = Src{ .mode = .tls, .io = &g_conn.io, .data = "", .pos = 0, .marker_hit = false };
     const inner = stream.ByteSource{ .ctx = @ptrCast(*void, &g_src), .read_fn = srcRead };
     var ps = PushSource{ .inner = inner, .pending = [_]u8{ 0, 0 }, .pending_len = 0 };
     const bs = stream.ByteSource{ .ctx = @ptrCast(*void, &ps), .read_fn = pushRead };
@@ -1880,7 +1813,7 @@ fn runSession() bool {
     st.cr_boundary = false;
     st.discarding = false;
     st.overlongs = 0;
-    g_connected = true;
+    g_conn.connected = true;
     irc.begin(&g_client);
     var last_draw: u32 = time.ticksMs();
     while (true) {
@@ -1992,6 +1925,7 @@ fn usage() void {
 }
 
 pub fn main(argc: i32, argv: [*][*]u8) void {
+    g_conn.connected = false;
     os.initArgs(argc, argv);
     setCrashPaths();
     std.debug.setTrapHandler(crashHandler);
@@ -2049,9 +1983,9 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         g_profile.realname[0..g_profile.realname_len],
         g_profile.channel[0..g_profile.channel_len]);
     if (g_test_mode) {
-        irc.setSend(&g_client, @ptrCast(*void, &g_io), testSend);
+        irc.setSend(&g_client, @ptrCast(*void, &g_conn.io), testSend);
     } else {
-        irc.setSend(&g_client, @ptrCast(*void, &g_io), tlsSend);
+        irc.setSend(&g_client, @ptrCast(*void, &g_conn.io), tlsSend);
     }
     loadCredential();
     updateTabs();

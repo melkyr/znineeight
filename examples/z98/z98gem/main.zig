@@ -23,7 +23,6 @@ const arena_mod = @import("std_arena.zig");
 const file_mod = @import("std_file.zig");
 const tls = @import("std_tls.zig");
 const tls_io = @import("std_tls_io.zig");
-const net = @import("std_net.zig");
 const rand = @import("std_rand.zig");
 const time = @import("std_time.zig");
 const time_sync = @import("std_time_sync.zig");
@@ -32,6 +31,7 @@ const stream = @import("std_stream.zig");
 const gemini = @import("std_gemini.zig");
 const text_fold = @import("../common/text_fold.zig");
 const known = @import("../common/tofu_pins.zig");
+const tls_conn = @import("../common/tls_conn.zig");
 const os = @import("std_os.zig");
 const parse = @import("std_parse.zig");
 
@@ -55,8 +55,6 @@ const ARENA_SIZE: usize = 262144;
 const TIME_FLOOR: i64 = 1767225600;
 const TIME_SLACK: i64 = 86400;
 const TIME_TIMEOUT_MS: u32 = 1500;
-const CONNECT_TIMEOUT_MS: u32 = 15000;
-const IO_TIMEOUT_MS: u32 = 15000;
 const DEFAULT_PORT: u16 = 1965;
 const TEST_HOST: []const u8 = "pq.test";
 const TEST_SEED: u64 = 0x5A17C0DE;
@@ -141,11 +139,8 @@ var g_known: known.Store = undefined;
 var g_empty_store: x509.TrustStore = undefined;
 var g_tls_session: tls.TlsSession = undefined;
 var g_tls_rng: rand.Xoshiro256 = undefined;
-var g_io: tls_io.TlsIo = undefined;
+var g_conn: tls_conn.Conn = undefined;
 var g_src: Src = undefined;
-var g_sock: net.Socket = -1;
-var g_connected: bool = false;
-var g_net_inited: bool = false;
 var g_server: [SERVER_MAX]u8 = undefined;
 var g_server_len: usize = 0;
 var g_response: [RESPONSE_MAX]u8 = undefined;
@@ -679,30 +674,8 @@ fn ensureTime() void {
     }
 }
 
-fn ensureNet() bool {
-    if (g_net_inited) return true;
-    if (net.init() != 0) return false;
-    g_net_inited = true;
-    return true;
-}
-
-fn waitIo(io: *tls_io.TlsIo, timeout_ms: u32) bool {
-    var r: net.fd_set = undefined;
-    var w: net.fd_set = undefined;
-    net.fdZero(@ptrCast(*u8, &r));
-    net.fdZero(@ptrCast(*u8, &w));
-    if (tls_io.tlsIoPending(io)) {
-        net.fdSet(io.sock, @ptrCast(*u8, &w));
-    } else {
-        net.fdSet(io.sock, @ptrCast(*u8, &r));
-    }
-    const sr = net.select(io.sock + 1, @ptrCast(*u8, &r), @ptrCast(*u8, &w), null, @intCast(i32, timeout_ms));
-    return sr > 0;
-}
-
-fn initTls(host: []const u8, seed: u64) void {
-    g_tls_rng = rand.xoshiroInit(seed);
-    var cfg = tls.TlsConfig{
+fn makeTlsConfig(host: []const u8) tls.TlsConfig {
+    return tls.TlsConfig{
         .hostname = host,
         .store = &g_empty_store,
         .rng = &g_tls_rng,
@@ -715,6 +688,11 @@ fn initTls(host: []const u8, seed: u64) void {
         .offer_aes256 = false,
         .offer_pq = false,
     };
+}
+
+fn initTls(host: []const u8, seed: u64) void {
+    g_tls_rng = rand.xoshiroInit(seed);
+    var cfg = makeTlsConfig(host);
     tls.tlsInit(&g_tls_session, &cfg);
 }
 
@@ -758,58 +736,21 @@ fn replayHandshake(raw: []const u8) bool {
 }
 
 fn openConnection(host: []const u8, port: u16) bool {
-    if (!ensureNet()) return false;
     if (g_test_mode) {
         initTls(TEST_HOST, TEST_SEED);
         if (g_server_len == 0) return false;
         if (!replayHandshake(g_server[0..g_server_len])) return false;
-        g_connected = true;
+        g_conn.connected = true;
         return true;
     }
-
-    var store_buf: [1]u8 = undefined;
-    _ = store_buf;
-    const ip = net.resolve(host) catch return false;
-    const sock = net.tcpSocket() catch return false;
-    net.connectToIp(sock, ip, port, CONNECT_TIMEOUT_MS) catch {
-        net.close(sock);
-        return false;
-    };
-    net.setNonBlocking(&sock) catch {
-        net.close(sock);
-        return false;
-    };
-    const seed: u64 = @intCast(u64, g_now) ^ time.highRes() ^ @intCast(u64, sock);
-    initTls(host, seed);
-    g_sock = sock;
-    tls_io.tlsIoInit(&g_io, &g_tls_session, sock);
-    var guard: usize = 0;
-    while (guard < 100000) {
-        guard += 1;
-        const ok = tls_io.tlsIoHandshakePump(&g_io) catch |e| {
-            if (e == error.WouldBlock) {
-                if (!waitIo(&g_io, IO_TIMEOUT_MS)) {
-                    tls_io.tlsIoCloseForce(&g_io);
-                    return false;
-                }
-                continue;
-            }
-            tls_io.tlsIoCloseForce(&g_io);
-            return false;
-        };
-        if (ok) {
-            g_connected = true;
-            return true;
-        }
-    }
-    tls_io.tlsIoCloseForce(&g_io);
-    return false;
+    var cfg = makeTlsConfig(host);
+    return tls_conn.open(&g_conn, host, port, &g_tls_session, &g_tls_rng, &cfg);
 }
 
 fn closeConnection() void {
-    if (!g_connected) return;
-    if (!g_test_mode) tls_io.tlsIoCloseForce(&g_io);
-    g_connected = false;
+    if (!g_conn.connected) return;
+    if (!g_test_mode) tls_conn.close(&g_conn);
+    g_conn.connected = false;
 }
 
 fn srcRead(ctx: *void, buf: []u8) i32 {
@@ -830,7 +771,7 @@ fn srcRead(ctx: *void, buf: []u8) i32 {
     while (true) {
         const n = tls_io.tlsIoReadPump(s.io, buf) catch |e| {
             if (e == error.WouldBlock) {
-                if (!waitIo(s.io, IO_TIMEOUT_MS)) {
+                if (!tls_conn.waitIo(s.io, tls_conn.IO_TIMEOUT_MS)) {
                     s.saw_close = true;
                     s.end_status = 2;
                     return -1;
@@ -909,7 +850,7 @@ fn readResponse(url: []const u8) bool {
         }
         g_src = Src{
             .mode = .memory,
-            .io = &g_io,
+            .io = &g_conn.io,
             .data = data,
             .pos = 0,
             .saw_close = false,
@@ -919,7 +860,7 @@ fn readResponse(url: []const u8) bool {
     } else {
         g_src = Src{
             .mode = .tls,
-            .io = &g_io,
+            .io = &g_conn.io,
             .data = "",
             .pos = 0,
             .saw_close = false,
@@ -1980,6 +1921,7 @@ fn emptyAnchors() []x509.TrustAnchor {
 }
 
 pub fn main(argc: i32, argv: [*][*]u8) void {
+    g_conn.connected = false;
     os.initArgs(argc, argv);
     g_arena = arena_mod.init(g_arena_buf[0..]);
     g_empty_store = x509.TrustStore{ .anchors = emptyAnchors() };
