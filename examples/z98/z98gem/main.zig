@@ -31,7 +31,7 @@ const x509 = @import("std_x509.zig");
 const stream = @import("std_stream.zig");
 const gemini = @import("std_gemini.zig");
 const text_fold = @import("../common/text_fold.zig");
-const known = @import("known.zig");
+const known = @import("../common/tofu_pins.zig");
 const os = @import("std_os.zig");
 const parse = @import("std_parse.zig");
 
@@ -1186,11 +1186,11 @@ fn acceptPending() void {
         HostPort{ .host = TEST_HOST, .port = DEFAULT_PORT };
     if (g_modal == .new) {
         _ = known.add(&g_known, hp.host, hp.port, g_pending_sha[0..], g_now, g_pending_na);
-        _ = known.save(&g_known, KNOWN_PATH);
+        _ = known.save(&g_known, KNOWN_PATH, "# z98gem known_hosts v1\n");
     } else if (g_modal == .expired) {
         if (known.find(&g_known, hp.host, hp.port)) |idx| {
             g_known.entries[idx].not_after = g_pending_na;
-            _ = known.save(&g_known, KNOWN_PATH);
+            _ = known.save(&g_known, KNOWN_PATH, "# z98gem known_hosts v1\n");
         }
         g_expired = true;
         g_expiry_bypass = true;

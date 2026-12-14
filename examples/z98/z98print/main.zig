@@ -19,7 +19,7 @@ const time = @import("std_time.zig");
 const time_sync = @import("std_time_sync.zig");
 const os = @import("std_os.zig");
 const parse = @import("std_parse.zig");
-const known = @import("known.zig");
+const known = @import("../common/tofu_pins.zig");
 const ipp_client = @import("ipp_client.zig");
 const format = @import("format.zig");
 const std_image = @import("std_image.zig");
@@ -284,14 +284,7 @@ fn prepareTofu() i32 {
     }
     if (known.find(&g_known, g_client.host, g_client.port)) |idx| {
         const k = &g_known.entries[idx];
-        var same = true;
-        var i: usize = 0;
-        while (i < 32) : (i += 1) {
-            if (k.sha256[i] != sha[i]) {
-                same = false;
-                break;
-            }
-        }
+        const same = known.shaEquals(k, sha[0..]);
         if (!same) {
             g_tofu = .changed;
             emitTofu(g_tofu);
@@ -303,7 +296,7 @@ fn prepareTofu() i32 {
         if (na != 0 and g_now > na) expired = true;
         if (expired) {
             k.not_after = na;
-            _ = known.save(&g_known, KNOWN_PATH);
+            _ = known.save(&g_known, KNOWN_PATH, "# z98print known_hosts v1\n");
             g_tofu = .expired;
             emitTofu(g_tofu);
             return 0;
@@ -313,7 +306,7 @@ fn prepareTofu() i32 {
         return 0;
     }
     _ = known.add(&g_known, g_client.host, g_client.port, sha[0..], g_now, na);
-    _ = known.save(&g_known, KNOWN_PATH);
+    _ = known.save(&g_known, KNOWN_PATH, "# z98print known_hosts v1\n");
     ipp_client.setExpectedPin(&g_client, sha[0..]);
     g_tofu = .first;
     emitTofu(g_tofu);
@@ -1098,17 +1091,9 @@ fn classifyTofuUi() u8 {
         emit("tofu=probe-failed");
         return 3;
     }
-    var i: usize = 0;
     if (known.find(&g_known, g_client.host, g_client.port)) |idx| {
         const k = &g_known.entries[idx];
-        var same = true;
-        i = 0;
-        while (i < 32) : (i += 1) {
-            if (k.sha256[i] != sha[i]) {
-                same = false;
-                break;
-            }
-        }
+        const same = known.shaEquals(k, sha[0..]);
         if (!same) {
             g_tofu = .changed;
             g_pending_action = .none;
@@ -1166,11 +1151,11 @@ fn acceptPending() void {
     const was = g_modal;
     if (was == .first) {
         _ = known.add(&g_known, g_client.host, g_client.port, g_pending_sha[0..], g_now, g_pending_na);
-        _ = known.save(&g_known, KNOWN_PATH);
+        _ = known.save(&g_known, KNOWN_PATH, "# z98print known_hosts v1\n");
     } else {
         if (known.find(&g_known, g_client.host, g_client.port)) |idx| {
             g_known.entries[idx].not_after = g_pending_na;
-            _ = known.save(&g_known, KNOWN_PATH);
+            _ = known.save(&g_known, KNOWN_PATH, "# z98print known_hosts v1\n");
         }
     }
     ipp_client.setExpectedPin(&g_client, g_pending_sha[0..]);

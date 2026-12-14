@@ -1,9 +1,9 @@
-// known.zig — z98print local IPPS TOFU pin store (design §7.4 / Task 18).
+// tofu_pins.zig — shared TOFU pin store for the Z98 examples.
 //
 // KnownHost is exactly the design shape: host[256] NUL-terminated, port u16,
 // SHA-256 fingerprint [32], first_seen i64, not_after i64. The on-disk form is
-// plaintext text (one line per pin), matching the design's plaintext-at-rest
-// statement for local z98print IPPS pins. No allocation and no hidden heap.
+// plaintext text (one line per pin). No allocation and no hidden heap. The
+// file banner is caller-supplied verbatim; policy stays app-local.
 
 const std = @import("std");
 const parse = @import("std_parse.zig");
@@ -61,6 +61,15 @@ pub fn find(store: *const Store, host: []const u8, port: u16) ?usize {
         if (std.str.eql(h, host)) return i;
     }
     return null;
+}
+
+pub fn shaEquals(entry: *const KnownHost, sha256: []const u8) bool {
+    if (sha256.len < 32) return false;
+    var i: usize = 0;
+    while (i < 32) : (i += 1) {
+        if (entry.sha256[i] != sha256[i]) return false;
+    }
+    return true;
 }
 
 pub fn add(store: *Store, host: []const u8, port: u16, sha256: []const u8,
@@ -201,10 +210,10 @@ fn appendHex(out: []u8, at: *usize, sha: []const u8) void {
     }
 }
 
-pub fn save(store: *const Store, path: []const u8) bool {
+pub fn save(store: *const Store, path: []const u8, banner: []const u8) bool {
     var buf: [16384]u8 = undefined;
     var at: usize = 0;
-    appendStr(buf[0..], &at, "# z98print known_hosts v1\n");
+    appendStr(buf[0..], &at, banner);
     var i: usize = 0;
     while (i < store.count) : (i += 1) {
         const e = &store.entries[i];

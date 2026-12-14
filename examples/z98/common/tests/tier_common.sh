@@ -23,6 +23,8 @@
 #     ceil scaled dims, FIT/FILL compose scratch, and scaled max-pixel test.
 #   - file_read_test.zig: shared fixed-buffer readWhole/readExact truncation,
 #     exact/oversized/missing status, and len semantics.
+#   - tofu_pins_test.zig: shared TOFU pin store add/find/save/load, shaEquals,
+#     host/entry caps, exact banner output, and malformed-line rejection.
 #
 # No live network, no TLS handshake, no host-clock mutation, no Windows/Wine
 # requirement. ui_gfx is Windows-only and lives in tier_ui_gfx.sh.
@@ -48,6 +50,7 @@ INI_TEST="examples/z98/common/tests/ini_test.zig"
 APP_BOOT_TEST="examples/z98/common/tests/app_boot_test.zig"
 IMAGE_TEST="examples/z98/common/tests/image_common_test.zig"
 FILE_READ_TEST="examples/z98/common/tests/file_read_test.zig"
+TOFU_TEST="examples/z98/common/tests/tofu_pins_test.zig"
 SETTINGS_STUB="examples/z98/common/tests/stubs"
 TLS_FIXTURE="examples/z98/common/tests/fixtures/mock_get.http"
 
@@ -81,7 +84,7 @@ for tool in sh grep; do
 done
 
 rm -rf "$OUT"
-mkdir -p "$OUT/tls" "$OUT/text" "$OUT/pixel" "$OUT/cred" "$OUT/settings" "$OUT/replay" "$OUT/cli" "$OUT/ini" "$OUT/app_boot" "$OUT/image" "$OUT/file_read" "$OUT/work"
+mkdir -p "$OUT/tls" "$OUT/text" "$OUT/pixel" "$OUT/cred" "$OUT/settings" "$OUT/replay" "$OUT/cli" "$OUT/ini" "$OUT/app_boot" "$OUT/image" "$OUT/file_read" "$OUT/tofu" "$OUT/work"
 cd "$ROOT" || exit 1
 
 echo "== build tls_http_test =="
@@ -290,6 +293,25 @@ if "$OUT/file_read/file_read_test" >"$OUT/file_read.out" 2>&1 \
 else
     fail_case "file_read_test assertions (see $OUT/file_read.out)"
     sed 's/^/       /' "$OUT/file_read.out" | head -60
+fi
+
+echo "== build tofu_pins_test =="
+if ! "$ZIG" -fsafe -o "$OUT/tofu" "$TOFU_TEST" >"$OUT/tofu.zig.log" 2>&1; then
+    fail_case "tofu_pins_test zig compile (see $OUT/tofu.zig.log)"
+    tail -40 "$OUT/tofu.zig.log" | sed 's/^/       /'
+    finish
+fi
+if ! sh "$OUT/tofu/build_target.sh" linux "$OUT/tofu/tofu_pins_test" >"$OUT/tofu.link.log" 2>&1; then
+    fail_case "tofu_pins_test native link (see $OUT/tofu.link.log)"
+    tail -40 "$OUT/tofu.link.log" | sed 's/^/       /'
+    finish
+fi
+if "$OUT/tofu/tofu_pins_test" >"$OUT/tofu.out" 2>&1 \
+    && grep -Fxq "tofu_pins_test ok" "$OUT/tofu.out"; then
+    pass_case "tofu_pins_test: pin store add/find/save/load, shaEquals, caps"
+else
+    fail_case "tofu_pins_test assertions (see $OUT/tofu.out)"
+    sed 's/^/       /' "$OUT/tofu.out" | head -60
 fi
 
 finish
