@@ -186,7 +186,7 @@ pub fn main() void {
     expectErr(certs.leaf_badeku_der[0..], int_good[0..], &g_root_store, strict,
         error.BadSignature, "leaf eku clientAuth only");
     expectOk(certs.leaf_badeku_der[0..], int_good[0..], &g_root_store, no_eku, "policy disable enforce_eku");
-    expectOk(certs.leaf_noku_der[0..], int_good[0..], &g_root_store, strict, "absent leaf eku unconstrained");
+    expectOk(certs.leaf_noeku_der[0..], int_good[0..], &g_root_store, strict, "absent leaf eku unconstrained");
     expectOk(certs.leaf_anyeku_der[0..], int_good[0..], &g_root_store, strict, "leaf anyExtendedKeyUsage");
 
     // nameConstraints is explicitly unenforced (policy field false).
