@@ -428,6 +428,7 @@ repro/mi_matrix/stdlib_tls_io_xmod
 repro/mi_matrix/stdlib_tls_key_update_xmod
 repro/mi_matrix/stdlib_tls_large_chain_xmod
 repro/mi_matrix/stdlib_tls_line_xmod
+repro/mi_matrix/stdlib_tls_offer_table_xmod
 repro/mi_matrix/stdlib_tls_p384_xmod
 repro/mi_matrix/stdlib_tls_p521_xmod
 repro/mi_matrix/stdlib_tls_padded_record_xmod

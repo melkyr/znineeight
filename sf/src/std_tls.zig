@@ -41,7 +41,6 @@ const cipher = @import("std_cipher.zig");
 const crypto = @import("std_crypto.zig");
 const ecc = @import("std_ecc.zig");
 const rand = @import("std_rand.zig");
-const asn1 = @import("std_asn1.zig");
 const x509 = @import("std_x509.zig");
 const arena_mod = @import("std_arena.zig");
 const mlkem = @import("std_mlkem.zig");
@@ -553,6 +552,156 @@ const ext_alpn: u16 = 0x0010;
 const ext_cookie: u16 = 0x002C;
 const suite_empty_renegotiation_info_scsv: u16 = 0x00FF;
 
+const SuiteIdEntry = struct {
+    id: u16,
+    suite: CipherSuite,
+};
+
+const suite_id_table = [_]SuiteIdEntry{
+    .{ .id = suite_ecdsa_aes_128_gcm_sha256, .suite = CipherSuite.ecdsa_aes_128_gcm_sha256 },
+    .{ .id = suite_rsa_aes_128_gcm_sha256, .suite = CipherSuite.rsa_aes_128_gcm_sha256 },
+    .{ .id = suite_ecdsa_chacha20_poly1305_sha256, .suite = CipherSuite.ecdsa_chacha20_poly1305_sha256 },
+    .{ .id = suite_rsa_chacha20_poly1305_sha256, .suite = CipherSuite.rsa_chacha20_poly1305_sha256 },
+    .{ .id = suite_tls13_aes_128_gcm_sha256, .suite = CipherSuite.tls13_aes_128_gcm_sha256 },
+    .{ .id = suite_tls13_chacha20_poly1305_sha256, .suite = CipherSuite.tls13_chacha20_poly1305_sha256 },
+    .{ .id = suite_tls13_aes_256_gcm_sha384, .suite = CipherSuite.tls13_aes_256_gcm_sha384 },
+};
+
+const suites_tls13_default = [_]u16{
+    suite_tls13_aes_128_gcm_sha256,
+    suite_tls13_chacha20_poly1305_sha256,
+};
+const suites_tls13_chacha = [_]u16{
+    suite_tls13_chacha20_poly1305_sha256,
+    suite_tls13_aes_128_gcm_sha256,
+};
+const suites_tls12_default = [_]u16{
+    suite_ecdsa_aes_128_gcm_sha256,
+    suite_rsa_aes_128_gcm_sha256,
+    suite_ecdsa_chacha20_poly1305_sha256,
+    suite_rsa_chacha20_poly1305_sha256,
+};
+const suites_tls12_chacha = [_]u16{
+    suite_ecdsa_chacha20_poly1305_sha256,
+    suite_rsa_chacha20_poly1305_sha256,
+    suite_ecdsa_aes_128_gcm_sha256,
+    suite_rsa_aes_128_gcm_sha256,
+};
+
+const groups_tls13 = [_]u16{
+    group_x25519,
+    group_secp384r1,
+    group_secp521r1,
+};
+const groups_tls12_default = [_]u16{
+    group_secp256r1,
+    group_x25519,
+    group_secp384r1,
+    group_secp521r1,
+};
+const groups_tls12_chacha = [_]u16{
+    group_x25519,
+    group_secp256r1,
+    group_secp384r1,
+    group_secp521r1,
+};
+const groups_pq_hybrid = [_]u16{
+    group_x25519_mlkem768,
+    group_secp256r1_mlkem768,
+};
+
+const sig_schemes_base = [_]u16{
+    sig_ecdsa_sha256,
+    sig_ecdsa_sha384,
+    sig_ecdsa_sha512,
+    sig_rsa_pss_rsae_sha256,
+    sig_rsa_pss_rsae_sha384,
+    sig_rsa_pss_rsae_sha512,
+};
+const sig_schemes_pkcs1 = [_]u16{
+    sig_rsa_pkcs1_sha256,
+    sig_rsa_pkcs1_sha384,
+    sig_rsa_pkcs1_sha512,
+};
+const sig_schemes_pq = [_]u16{
+    sig_mldsa44,
+    sig_mldsa65,
+    sig_mldsa87,
+    sig_slh_sha2_128s,
+    sig_slh_sha2_128f,
+    sig_slh_sha2_192s,
+    sig_slh_sha2_192f,
+    sig_slh_sha2_256s,
+    sig_slh_sha2_256f,
+    sig_slh_shake_128s,
+    sig_slh_shake_128f,
+    sig_slh_shake_192s,
+    sig_slh_shake_192f,
+    sig_slh_shake_256s,
+    sig_slh_shake_256f,
+};
+
+fn suiteListTls12(prefer_chacha20: bool) []const u16 {
+    if (prefer_chacha20) return suites_tls12_chacha[0..];
+    return suites_tls12_default[0..];
+}
+
+fn groupListTls12(prefer_chacha20: bool) []const u16 {
+    if (prefer_chacha20) return groups_tls12_chacha[0..];
+    return groups_tls12_default[0..];
+}
+
+fn containsU16(list: []const u16, v: u16) bool {
+    var i: usize = 0;
+    while (i < list.len) : (i += 1) {
+        if (list[i] == v) return true;
+    }
+    return false;
+}
+
+fn appendU16List(out: []u8, off_in: usize, list: []const u16) usize {
+    var off = off_in;
+    var i: usize = 0;
+    while (i < list.len) : (i += 1) {
+        putU16(out, off, list[i]);
+        off += 2;
+    }
+    return off;
+}
+
+fn keyShareGroupCount(offer_pq: bool) usize {
+    if (offer_pq) return groups_pq_hybrid.len + groups_tls13.len;
+    return groups_tls13.len;
+}
+
+fn keyShareGroupAt(offer_pq: bool, idx: usize) u16 {
+    if (offer_pq) {
+        if (idx < groups_pq_hybrid.len) return groups_pq_hybrid[idx];
+        return groups_tls13[idx - groups_pq_hybrid.len];
+    }
+    return groups_tls13[idx];
+}
+
+fn keyShareLen(group: u16) usize {
+    if (group == group_x25519_mlkem768) return 1216;
+    if (group == group_secp256r1_mlkem768) return 1249;
+    if (group == group_x25519) return 32;
+    if (group == group_secp384r1) return 97;
+    if (group == group_secp521r1) return 133;
+    return 0;
+}
+
+fn putKeyShare(out: []u8, off_in: usize, group: u16, data: []const u8) usize {
+    var off = off_in;
+    putU16(out, off, group);
+    off += 2;
+    putU16(out, off, @intCast(u16, data.len));
+    off += 2;
+    copyBytes(out[off .. off + data.len], data);
+    off += data.len;
+    return off;
+}
+
 const hs_message_hash: u8 = 254;
 
 // RFC 8446 §4.1.3 HelloRetryRequest magic ServerHello.random.
@@ -563,28 +712,6 @@ const hrr_random = [_]u8{
     0x07, 0x9E, 0x09, 0xE2, 0xC8, 0xA8, 0x33, 0x9C,
 };
 
-const OID_EC_PUBLIC_KEY = [_]u8{ 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01 };
-const OID_PRIME256V1 = [_]u8{ 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07 };
-const OID_SECP384R1 = [_]u8{ 0x2b, 0x81, 0x04, 0x00, 0x22 };
-const OID_SECP521R1 = [_]u8{ 0x2b, 0x81, 0x04, 0x00, 0x23 };
-const OID_RSA_ENCRYPTION = [_]u8{ 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01 };
-
-// NIST CSOR PQ signature/SPKI OIDs (no parameters), matching std_x509.
-const OID_MLDSA44 = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x11 };
-const OID_MLDSA65 = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x12 };
-const OID_MLDSA87 = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x13 };
-const OID_SLH_SHA2_128S = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x14 };
-const OID_SLH_SHA2_128F = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x15 };
-const OID_SLH_SHA2_192S = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x16 };
-const OID_SLH_SHA2_192F = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x17 };
-const OID_SLH_SHA2_256S = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x18 };
-const OID_SLH_SHA2_256F = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x19 };
-const OID_SLH_SHAKE_128S = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x1a };
-const OID_SLH_SHAKE_128F = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x1b };
-const OID_SLH_SHAKE_192S = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x1c };
-const OID_SLH_SHAKE_192F = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x1d };
-const OID_SLH_SHAKE_256S = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x1e };
-const OID_SLH_SHAKE_256F = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x1f };
 
 pub const TlsError = error{
     BadAction,
@@ -999,13 +1126,10 @@ fn finishedVerify13(secret: []const u8, sess: *const TlsSession, suite: CipherSu
 }
 
 fn suiteFromId(id: u16) TlsError!CipherSuite {
-    if (id == suite_ecdsa_aes_128_gcm_sha256) return CipherSuite.ecdsa_aes_128_gcm_sha256;
-    if (id == suite_rsa_aes_128_gcm_sha256) return CipherSuite.rsa_aes_128_gcm_sha256;
-    if (id == suite_ecdsa_chacha20_poly1305_sha256) return CipherSuite.ecdsa_chacha20_poly1305_sha256;
-    if (id == suite_rsa_chacha20_poly1305_sha256) return CipherSuite.rsa_chacha20_poly1305_sha256;
-    if (id == suite_tls13_aes_128_gcm_sha256) return CipherSuite.tls13_aes_128_gcm_sha256;
-    if (id == suite_tls13_chacha20_poly1305_sha256) return CipherSuite.tls13_chacha20_poly1305_sha256;
-    if (id == suite_tls13_aes_256_gcm_sha384) return CipherSuite.tls13_aes_256_gcm_sha384;
+    var i: usize = 0;
+    while (i < suite_id_table.len) : (i += 1) {
+        if (suite_id_table[i].id == id) return suite_id_table[i].suite;
+    }
     return error.UnsupportedSuite;
 }
 
@@ -1060,33 +1184,8 @@ fn parseAlpnExtension(sess: *TlsSession, data: []const u8) TlsError!void {
     if (count != 1) return error.HandshakeFailed;
 }
 
-fn derIntFixed(data: []const u8, out: []u8) TlsError!void {
-    if (data.len == 0) return error.BadSignature;
-    if ((data[0] & 0x80) != 0) return error.BadSignature;
-    var start: usize = 0;
-    while (start < data.len and data[start] == 0) : (start += 1) {}
-    if (start >= data.len) return error.BadSignature;
-    const n = data.len - start;
-    if (n > out.len) return error.BadSignature;
-    var i: usize = 0;
-    while (i < out.len) : (i += 1) out[i] = 0;
-    i = 0;
-    while (i < n) : (i += 1) out[out.len - n + i] = data[start + i];
-}
-
 fn parseEcdsaSigInto(sig: []const u8, r_out: []u8, s_out: []u8) TlsError!void {
-    var r = asn1.asn1Init(sig);
-    const seq = asn1.asn1ReadTlv(&r) catch return error.BadSignature;
-    if (seq.cls != asn1.TagClass.universal or seq.tag != 16 or !seq.constructed) return error.BadSignature;
-    if (asn1.asn1Remaining(&r) != 0) return error.BadSignature;
-    var sr = asn1.asn1Init(seq.data);
-    const ri = asn1.asn1ReadTlv(&sr) catch return error.BadSignature;
-    const si = asn1.asn1ReadTlv(&sr) catch return error.BadSignature;
-    if (asn1.asn1Remaining(&sr) != 0) return error.BadSignature;
-    if (ri.cls != asn1.TagClass.universal or ri.tag != 2 or ri.constructed) return error.BadSignature;
-    if (si.cls != asn1.TagClass.universal or si.tag != 2 or si.constructed) return error.BadSignature;
-    try derIntFixed(ri.data, r_out);
-    try derIntFixed(si.data, s_out);
+    x509.ecdsaSigParts(sig, r_out, s_out) catch return error.BadSignature;
 }
 
 fn parseEcdsaSig(sig: []const u8, r_out: *[32]u8, s_out: *[32]u8) TlsError!void {
@@ -1094,40 +1193,27 @@ fn parseEcdsaSig(sig: []const u8, r_out: *[32]u8, s_out: *[32]u8) TlsError!void 
 }
 
 fn parsePeerKey(spki: []const u8, out: *PeerKey) TlsError!void {
-    var r = asn1.asn1Init(spki);
-    const seq = asn1.asn1ReadTlv(&r) catch return error.Corrupt;
-    if (seq.cls != asn1.TagClass.universal or seq.tag != 16 or !seq.constructed) return error.Corrupt;
-    if (asn1.asn1Remaining(&r) != 0) return error.Corrupt;
-    var sr = asn1.asn1Init(seq.data);
-    const alg = asn1.asn1ReadTlv(&sr) catch return error.Corrupt;
-    const bits = asn1.asn1ReadTlv(&sr) catch return error.Corrupt;
-    if (asn1.asn1Remaining(&sr) != 0) return error.Corrupt;
-    if (alg.cls != asn1.TagClass.universal or alg.tag != 16 or !alg.constructed) return error.Corrupt;
-    if (bits.cls != asn1.TagClass.universal or bits.tag != 3 or bits.constructed) return error.Corrupt;
-    if (bits.data.len < 2 or bits.data[0] != 0) return error.Corrupt;
-
-    var ar = asn1.asn1Init(alg.data);
-    const oid = asn1.asn1ReadTlv(&ar) catch return error.Corrupt;
-    if (oid.cls != asn1.TagClass.universal or oid.tag != 6 or oid.constructed) return error.Corrupt;
-
-    const key = bits.data[1..];
-    if (eqSlice(oid.data, OID_EC_PUBLIC_KEY[0..])) {
-        if (asn1.asn1Remaining(&ar) == 0) return error.UnsupportedAlgorithm;
-        const curve = asn1.asn1ReadTlv(&ar) catch return error.Corrupt;
-        if (curve.cls != asn1.TagClass.universal or curve.tag != 6 or curve.constructed) return error.Corrupt;
-        if (eqSlice(curve.data, OID_PRIME256V1[0..])) {
+    var v: x509.SpkiView = undefined;
+    if (x509.parseSpkiView(spki, &v) != .ok) return error.Corrupt;
+    if (v.bits.len < 2 or v.bits[0] != 0) return error.Corrupt;
+    const key = v.bits[1..];
+    if (eqSlice(v.alg, x509.OID_EC_PUBLIC_KEY[0..])) {
+        if (!v.has_param) return error.UnsupportedAlgorithm;
+        if (!v.first_param_ok or !v.first_param_is_oid) return error.Corrupt;
+        const curve = x509.curveAlgFromOid(v.first_param);
+        if (curve == x509.PkAlg.ec_p256) {
             if (key.len != 65 or key[0] != 0x04) return error.UnsupportedAlgorithm;
             out.kind = 1;
             copyBytes(out.ec_pub[0..65], key);
             return;
         }
-        if (eqSlice(curve.data, OID_SECP384R1[0..])) {
+        if (curve == x509.PkAlg.ec_p384) {
             if (key.len != 97 or key[0] != 0x04) return error.UnsupportedAlgorithm;
             out.kind = 3;
             copyBytes(out.p384_pub[0..97], key);
             return;
         }
-        if (eqSlice(curve.data, OID_SECP521R1[0..])) {
+        if (curve == x509.PkAlg.ec_p521) {
             if (key.len != 133 or key[0] != 0x04) return error.UnsupportedAlgorithm;
             out.kind = 4;
             copyBytes(out.p521_pub[0..133], key);
@@ -1135,136 +1221,119 @@ fn parsePeerKey(spki: []const u8, out: *PeerKey) TlsError!void {
         }
         return error.UnsupportedAlgorithm;
     }
-    if (eqSlice(oid.data, OID_RSA_ENCRYPTION[0..])) {
-        var kr = asn1.asn1Init(key);
-        const kseq = asn1.asn1ReadTlv(&kr) catch return error.Corrupt;
-        if (kseq.cls != asn1.TagClass.universal or kseq.tag != 16 or !kseq.constructed) return error.Corrupt;
-        if (asn1.asn1Remaining(&kr) != 0) return error.Corrupt;
-        var ksr = asn1.asn1Init(kseq.data);
-        const mod = asn1.asn1ReadTlv(&ksr) catch return error.Corrupt;
-        const exp = asn1.asn1ReadTlv(&ksr) catch return error.Corrupt;
-        if (asn1.asn1Remaining(&ksr) != 0) return error.Corrupt;
-        if (mod.cls != asn1.TagClass.universal or mod.tag != 2 or mod.constructed) return error.Corrupt;
-        if (exp.cls != asn1.TagClass.universal or exp.tag != 2 or exp.constructed) return error.Corrupt;
-        if (mod.data.len == 0 or (mod.data[0] & 0x80) != 0) return error.BadSignature;
-        var ms: usize = 0;
-        while (ms < mod.data.len and mod.data[ms] == 0) : (ms += 1) {}
-        if (ms >= mod.data.len) return error.BadSignature;
-        const n = mod.data[ms..];
+    if (eqSlice(v.alg, x509.OID_RSA_ENCRYPTION[0..])) {
+        var n: []const u8 = undefined;
+        var e: u32 = 0;
+        const st = x509.parseRsaPublicKey(key, &n, &e);
+        if (st == .malformed) return error.Corrupt;
+        if (st == .exp_zero or st == .unsupported) return error.UnsupportedAlgorithm;
+        if (st == .bad) return error.BadSignature;
         if (n.len > out.rsa_n.len) return error.BadSignature;
         copyBytes(out.rsa_n[0..n.len], n);
         out.rsa_n_len = n.len;
-        if (exp.data.len == 0 or (exp.data[0] & 0x80) != 0) return error.BadSignature;
-        var es: usize = 0;
-        while (es < exp.data.len and exp.data[es] == 0) : (es += 1) {}
-        if (es >= exp.data.len or exp.data.len - es > 4) return error.UnsupportedAlgorithm;
-        var e: u32 = 0;
-        var i: usize = es;
-        while (i < exp.data.len) : (i += 1) e = (e << 8) | @intCast(u32, exp.data[i]);
-        if (e == 0) return error.BadSignature;
         out.rsa_e = e;
         out.kind = 2;
         return;
     }
-    if (eqSlice(oid.data, OID_MLDSA44[0..])) {
+    if (eqSlice(v.alg, x509.OID_MLDSA44[0..])) {
         if (key.len != mldsa.mldsa44.pk_bytes) return error.UnsupportedAlgorithm;
         out.kind = 0x10;
         copyBytes(out.mldsa_pub[0..key.len], key);
         out.mldsa_pub_len = key.len;
         return;
     }
-    if (eqSlice(oid.data, OID_MLDSA65[0..])) {
+    if (eqSlice(v.alg, x509.OID_MLDSA65[0..])) {
         if (key.len != mldsa.mldsa65.pk_bytes) return error.UnsupportedAlgorithm;
         out.kind = 0x11;
         copyBytes(out.mldsa_pub[0..key.len], key);
         out.mldsa_pub_len = key.len;
         return;
     }
-    if (eqSlice(oid.data, OID_MLDSA87[0..])) {
+    if (eqSlice(v.alg, x509.OID_MLDSA87[0..])) {
         if (key.len != mldsa.mldsa87.pk_bytes) return error.UnsupportedAlgorithm;
         out.kind = 0x12;
         copyBytes(out.mldsa_pub[0..key.len], key);
         out.mldsa_pub_len = key.len;
         return;
     }
-    if (eqSlice(oid.data, OID_SLH_SHA2_128S[0..])) {
+    if (eqSlice(v.alg, x509.OID_SLH_SHA2_128S[0..])) {
         if (key.len != slhdsa.slh_sha2_128s.pk_bytes) return error.UnsupportedAlgorithm;
         out.kind = 0x20;
         copyBytes(out.slhdsa_pub[0..key.len], key);
         out.slhdsa_pub_len = key.len;
         return;
     }
-    if (eqSlice(oid.data, OID_SLH_SHA2_128F[0..])) {
+    if (eqSlice(v.alg, x509.OID_SLH_SHA2_128F[0..])) {
         if (key.len != slhdsa.slh_sha2_128f.pk_bytes) return error.UnsupportedAlgorithm;
         out.kind = 0x21;
         copyBytes(out.slhdsa_pub[0..key.len], key);
         out.slhdsa_pub_len = key.len;
         return;
     }
-    if (eqSlice(oid.data, OID_SLH_SHA2_192S[0..])) {
+    if (eqSlice(v.alg, x509.OID_SLH_SHA2_192S[0..])) {
         if (key.len != slhdsa.slh_sha2_192s.pk_bytes) return error.UnsupportedAlgorithm;
         out.kind = 0x22;
         copyBytes(out.slhdsa_pub[0..key.len], key);
         out.slhdsa_pub_len = key.len;
         return;
     }
-    if (eqSlice(oid.data, OID_SLH_SHA2_192F[0..])) {
+    if (eqSlice(v.alg, x509.OID_SLH_SHA2_192F[0..])) {
         if (key.len != slhdsa.slh_sha2_192f.pk_bytes) return error.UnsupportedAlgorithm;
         out.kind = 0x23;
         copyBytes(out.slhdsa_pub[0..key.len], key);
         out.slhdsa_pub_len = key.len;
         return;
     }
-    if (eqSlice(oid.data, OID_SLH_SHA2_256S[0..])) {
+    if (eqSlice(v.alg, x509.OID_SLH_SHA2_256S[0..])) {
         if (key.len != slhdsa.slh_sha2_256s.pk_bytes) return error.UnsupportedAlgorithm;
         out.kind = 0x24;
         copyBytes(out.slhdsa_pub[0..key.len], key);
         out.slhdsa_pub_len = key.len;
         return;
     }
-    if (eqSlice(oid.data, OID_SLH_SHA2_256F[0..])) {
+    if (eqSlice(v.alg, x509.OID_SLH_SHA2_256F[0..])) {
         if (key.len != slhdsa.slh_sha2_256f.pk_bytes) return error.UnsupportedAlgorithm;
         out.kind = 0x25;
         copyBytes(out.slhdsa_pub[0..key.len], key);
         out.slhdsa_pub_len = key.len;
         return;
     }
-    if (eqSlice(oid.data, OID_SLH_SHAKE_128S[0..])) {
+    if (eqSlice(v.alg, x509.OID_SLH_SHAKE_128S[0..])) {
         if (key.len != slhdsa.slh_shake_128s.pk_bytes) return error.UnsupportedAlgorithm;
         out.kind = 0x26;
         copyBytes(out.slhdsa_pub[0..key.len], key);
         out.slhdsa_pub_len = key.len;
         return;
     }
-    if (eqSlice(oid.data, OID_SLH_SHAKE_128F[0..])) {
+    if (eqSlice(v.alg, x509.OID_SLH_SHAKE_128F[0..])) {
         if (key.len != slhdsa.slh_shake_128f.pk_bytes) return error.UnsupportedAlgorithm;
         out.kind = 0x27;
         copyBytes(out.slhdsa_pub[0..key.len], key);
         out.slhdsa_pub_len = key.len;
         return;
     }
-    if (eqSlice(oid.data, OID_SLH_SHAKE_192S[0..])) {
+    if (eqSlice(v.alg, x509.OID_SLH_SHAKE_192S[0..])) {
         if (key.len != slhdsa.slh_shake_192s.pk_bytes) return error.UnsupportedAlgorithm;
         out.kind = 0x28;
         copyBytes(out.slhdsa_pub[0..key.len], key);
         out.slhdsa_pub_len = key.len;
         return;
     }
-    if (eqSlice(oid.data, OID_SLH_SHAKE_192F[0..])) {
+    if (eqSlice(v.alg, x509.OID_SLH_SHAKE_192F[0..])) {
         if (key.len != slhdsa.slh_shake_192f.pk_bytes) return error.UnsupportedAlgorithm;
         out.kind = 0x29;
         copyBytes(out.slhdsa_pub[0..key.len], key);
         out.slhdsa_pub_len = key.len;
         return;
     }
-    if (eqSlice(oid.data, OID_SLH_SHAKE_256S[0..])) {
+    if (eqSlice(v.alg, x509.OID_SLH_SHAKE_256S[0..])) {
         if (key.len != slhdsa.slh_shake_256s.pk_bytes) return error.UnsupportedAlgorithm;
         out.kind = 0x2A;
         copyBytes(out.slhdsa_pub[0..key.len], key);
         out.slhdsa_pub_len = key.len;
         return;
     }
-    if (eqSlice(oid.data, OID_SLH_SHAKE_256F[0..])) {
+    if (eqSlice(v.alg, x509.OID_SLH_SHAKE_256F[0..])) {
         if (key.len != slhdsa.slh_shake_256f.pk_bytes) return error.UnsupportedAlgorithm;
         out.kind = 0x2B;
         copyBytes(out.slhdsa_pub[0..key.len], key);
@@ -1624,27 +1693,10 @@ fn sendClientHello(sess: *TlsSession) TlsError!void {
         msg2[off2] = 0;
         off2 += 1;
 
-        putU16(msg2[0..], off2, 10);
+        const tls12_suites = suiteListTls12(sess.cfg.prefer_chacha20);
+        putU16(msg2[0..], off2, @intCast(u16, 2 * (tls12_suites.len + 1)));
         off2 += 2;
-        if (sess.cfg.prefer_chacha20) {
-            putU16(msg2[0..], off2, suite_ecdsa_chacha20_poly1305_sha256);
-            off2 += 2;
-            putU16(msg2[0..], off2, suite_rsa_chacha20_poly1305_sha256);
-            off2 += 2;
-            putU16(msg2[0..], off2, suite_ecdsa_aes_128_gcm_sha256);
-            off2 += 2;
-            putU16(msg2[0..], off2, suite_rsa_aes_128_gcm_sha256);
-            off2 += 2;
-        } else {
-            putU16(msg2[0..], off2, suite_ecdsa_aes_128_gcm_sha256);
-            off2 += 2;
-            putU16(msg2[0..], off2, suite_rsa_aes_128_gcm_sha256);
-            off2 += 2;
-            putU16(msg2[0..], off2, suite_ecdsa_chacha20_poly1305_sha256);
-            off2 += 2;
-            putU16(msg2[0..], off2, suite_rsa_chacha20_poly1305_sha256);
-            off2 += 2;
-        }
+        off2 = appendU16List(msg2[0..], off2, tls12_suites);
         putU16(msg2[0..], off2, suite_empty_renegotiation_info_scsv);
         off2 += 2;
 
@@ -1672,27 +1724,14 @@ fn sendClientHello(sess: *TlsSession) TlsError!void {
             off2 += sess.cfg.hostname.len;
         }
 
+        const tls12_groups = groupListTls12(sess.cfg.prefer_chacha20);
         putU16(msg2[0..], off2, ext_supported_groups);
         off2 += 2;
-        putU16(msg2[0..], off2, 10);
+        putU16(msg2[0..], off2, @intCast(u16, 2 + 2 * tls12_groups.len));
         off2 += 2;
-        putU16(msg2[0..], off2, 8);
+        putU16(msg2[0..], off2, @intCast(u16, 2 * tls12_groups.len));
         off2 += 2;
-        if (sess.cfg.prefer_chacha20) {
-            putU16(msg2[0..], off2, group_x25519);
-            off2 += 2;
-            putU16(msg2[0..], off2, group_secp256r1);
-            off2 += 2;
-        } else {
-            putU16(msg2[0..], off2, group_secp256r1);
-            off2 += 2;
-            putU16(msg2[0..], off2, group_x25519);
-            off2 += 2;
-        }
-        putU16(msg2[0..], off2, group_secp384r1);
-        off2 += 2;
-        putU16(msg2[0..], off2, group_secp521r1);
-        off2 += 2;
+        off2 = appendU16List(msg2[0..], off2, tls12_groups);
 
         putU16(msg2[0..], off2, ext_ec_point_formats);
         off2 += 2;
@@ -1703,30 +1742,15 @@ fn sendClientHello(sess: *TlsSession) TlsError!void {
         msg2[off2] = 0;
         off2 += 1;
 
+        const tls12_sigs = sig_schemes_base.len + sig_schemes_pkcs1.len;
         putU16(msg2[0..], off2, ext_signature_algorithms);
         off2 += 2;
-        putU16(msg2[0..], off2, 20);
+        putU16(msg2[0..], off2, @intCast(u16, 2 + 2 * tls12_sigs));
         off2 += 2;
-        putU16(msg2[0..], off2, 18);
+        putU16(msg2[0..], off2, @intCast(u16, 2 * tls12_sigs));
         off2 += 2;
-        putU16(msg2[0..], off2, sig_ecdsa_sha256);
-        off2 += 2;
-        putU16(msg2[0..], off2, sig_ecdsa_sha384);
-        off2 += 2;
-        putU16(msg2[0..], off2, sig_ecdsa_sha512);
-        off2 += 2;
-        putU16(msg2[0..], off2, sig_rsa_pss_rsae_sha256);
-        off2 += 2;
-        putU16(msg2[0..], off2, sig_rsa_pss_rsae_sha384);
-        off2 += 2;
-        putU16(msg2[0..], off2, sig_rsa_pss_rsae_sha512);
-        off2 += 2;
-        putU16(msg2[0..], off2, sig_rsa_pkcs1_sha256);
-        off2 += 2;
-        putU16(msg2[0..], off2, sig_rsa_pkcs1_sha384);
-        off2 += 2;
-        putU16(msg2[0..], off2, sig_rsa_pkcs1_sha512);
-        off2 += 2;
+        off2 = appendU16List(msg2[0..], off2, sig_schemes_base[0..]);
+        off2 = appendU16List(msg2[0..], off2, sig_schemes_pkcs1[0..]);
 
         putU16(msg2[0..], off2, ext_extended_master_secret);
         off2 += 2;
@@ -1768,46 +1792,23 @@ fn buildClientHello13(sess: *TlsSession, hrr: bool, msg: []u8) TlsError!usize {
     msg[off] = 0; // legacy_session_id (no resumption)
     off += 1;
 
-    var suite_count: usize = 2;
+    const tls12_suites = suiteListTls12(sess.cfg.prefer_chacha20);
+    var suite_count: usize = if (sess.cfg.prefer_chacha20) suites_tls13_chacha.len else suites_tls13_default.len;
     if (sess.cfg.offer_aes256) suite_count += 1;
-    if (offer_12) suite_count += 5;
+    if (offer_12) suite_count += tls12_suites.len + 1;
     putU16(msg[0..], off, @intCast(u16, 2 * suite_count));
     off += 2;
     if (sess.cfg.prefer_chacha20) {
-        putU16(msg[0..], off, suite_tls13_chacha20_poly1305_sha256);
-        off += 2;
-        putU16(msg[0..], off, suite_tls13_aes_128_gcm_sha256);
-        off += 2;
+        off = appendU16List(msg[0..], off, suites_tls13_chacha[0..]);
     } else {
-        putU16(msg[0..], off, suite_tls13_aes_128_gcm_sha256);
-        off += 2;
-        putU16(msg[0..], off, suite_tls13_chacha20_poly1305_sha256);
-        off += 2;
+        off = appendU16List(msg[0..], off, suites_tls13_default[0..]);
     }
     if (sess.cfg.offer_aes256) {
         putU16(msg[0..], off, suite_tls13_aes_256_gcm_sha384);
         off += 2;
     }
     if (offer_12) {
-        if (sess.cfg.prefer_chacha20) {
-            putU16(msg[0..], off, suite_ecdsa_chacha20_poly1305_sha256);
-            off += 2;
-            putU16(msg[0..], off, suite_rsa_chacha20_poly1305_sha256);
-            off += 2;
-            putU16(msg[0..], off, suite_ecdsa_aes_128_gcm_sha256);
-            off += 2;
-            putU16(msg[0..], off, suite_rsa_aes_128_gcm_sha256);
-            off += 2;
-        } else {
-            putU16(msg[0..], off, suite_ecdsa_aes_128_gcm_sha256);
-            off += 2;
-            putU16(msg[0..], off, suite_rsa_aes_128_gcm_sha256);
-            off += 2;
-            putU16(msg[0..], off, suite_ecdsa_chacha20_poly1305_sha256);
-            off += 2;
-            putU16(msg[0..], off, suite_rsa_chacha20_poly1305_sha256);
-            off += 2;
-        }
+        off = appendU16List(msg[0..], off, tls12_suites);
         putU16(msg[0..], off, suite_empty_renegotiation_info_scsv);
         off += 2;
     }
@@ -1836,39 +1837,22 @@ fn buildClientHello13(sess: *TlsSession, hrr: bool, msg: []u8) TlsError!usize {
         off += sess.cfg.hostname.len;
     }
 
+    const tls12_groups = groupListTls12(sess.cfg.prefer_chacha20);
     putU16(msg[0..], off, ext_supported_groups);
     off += 2;
-    var groups_len: usize = if (offer_12) 8 else 6;
-    if (sess.cfg.offer_pq) groups_len += 4;
+    const base_group_entries: usize = if (offer_12) tls12_groups.len else groups_tls13.len;
+    var groups_len: usize = 2 * base_group_entries;
+    if (sess.cfg.offer_pq) groups_len += 2 * groups_pq_hybrid.len;
     putU16(msg[0..], off, @intCast(u16, 2 + groups_len));
     off += 2;
     putU16(msg[0..], off, @intCast(u16, groups_len));
     off += 2;
-    if (sess.cfg.offer_pq) {
-        putU16(msg[0..], off, group_x25519_mlkem768);
-        off += 2;
-        putU16(msg[0..], off, group_secp256r1_mlkem768);
-        off += 2;
-    }
-    if (sess.cfg.prefer_chacha20) {
-        putU16(msg[0..], off, group_x25519);
-        off += 2;
-        if (offer_12) {
-            putU16(msg[0..], off, group_secp256r1);
-            off += 2;
-        }
+    if (sess.cfg.offer_pq) off = appendU16List(msg[0..], off, groups_pq_hybrid[0..]);
+    if (offer_12) {
+        off = appendU16List(msg[0..], off, tls12_groups);
     } else {
-        if (offer_12) {
-            putU16(msg[0..], off, group_secp256r1);
-            off += 2;
-        }
-        putU16(msg[0..], off, group_x25519);
-        off += 2;
+        off = appendU16List(msg[0..], off, groups_tls13[0..]);
     }
-    putU16(msg[0..], off, group_secp384r1);
-    off += 2;
-    putU16(msg[0..], off, group_secp521r1);
-    off += 2;
 
     if (offer_12) {
         putU16(msg[0..], off, ext_ec_point_formats);
@@ -1881,67 +1865,18 @@ fn buildClientHello13(sess: *TlsSession, hrr: bool, msg: []u8) TlsError!usize {
         off += 1;
     }
 
-    var sig_count: usize = 6;
-    if (offer_12) sig_count += 3;
-    if (sess.cfg.offer_pq) sig_count += 15;
+    var sig_count: usize = sig_schemes_base.len;
+    if (offer_12) sig_count += sig_schemes_pkcs1.len;
+    if (sess.cfg.offer_pq) sig_count += sig_schemes_pq.len;
     putU16(msg[0..], off, ext_signature_algorithms);
     off += 2;
     putU16(msg[0..], off, @intCast(u16, 2 + 2 * sig_count));
     off += 2;
     putU16(msg[0..], off, @intCast(u16, 2 * sig_count));
     off += 2;
-    putU16(msg[0..], off, sig_ecdsa_sha256);
-    off += 2;
-    putU16(msg[0..], off, sig_ecdsa_sha384);
-    off += 2;
-    putU16(msg[0..], off, sig_ecdsa_sha512);
-    off += 2;
-    putU16(msg[0..], off, sig_rsa_pss_rsae_sha256);
-    off += 2;
-    putU16(msg[0..], off, sig_rsa_pss_rsae_sha384);
-    off += 2;
-    putU16(msg[0..], off, sig_rsa_pss_rsae_sha512);
-    off += 2;
-    if (offer_12) {
-        putU16(msg[0..], off, sig_rsa_pkcs1_sha256);
-        off += 2;
-        putU16(msg[0..], off, sig_rsa_pkcs1_sha384);
-        off += 2;
-        putU16(msg[0..], off, sig_rsa_pkcs1_sha512);
-        off += 2;
-    }
-    if (sess.cfg.offer_pq) {
-        putU16(msg[0..], off, sig_mldsa44);
-        off += 2;
-        putU16(msg[0..], off, sig_mldsa65);
-        off += 2;
-        putU16(msg[0..], off, sig_mldsa87);
-        off += 2;
-        putU16(msg[0..], off, sig_slh_sha2_128s);
-        off += 2;
-        putU16(msg[0..], off, sig_slh_sha2_128f);
-        off += 2;
-        putU16(msg[0..], off, sig_slh_sha2_192s);
-        off += 2;
-        putU16(msg[0..], off, sig_slh_sha2_192f);
-        off += 2;
-        putU16(msg[0..], off, sig_slh_sha2_256s);
-        off += 2;
-        putU16(msg[0..], off, sig_slh_sha2_256f);
-        off += 2;
-        putU16(msg[0..], off, sig_slh_shake_128s);
-        off += 2;
-        putU16(msg[0..], off, sig_slh_shake_128f);
-        off += 2;
-        putU16(msg[0..], off, sig_slh_shake_192s);
-        off += 2;
-        putU16(msg[0..], off, sig_slh_shake_192f);
-        off += 2;
-        putU16(msg[0..], off, sig_slh_shake_256s);
-        off += 2;
-        putU16(msg[0..], off, sig_slh_shake_256f);
-        off += 2;
-    }
+    off = appendU16List(msg[0..], off, sig_schemes_base[0..]);
+    if (offer_12) off = appendU16List(msg[0..], off, sig_schemes_pkcs1[0..]);
+    if (sess.cfg.offer_pq) off = appendU16List(msg[0..], off, sig_schemes_pq[0..]);
 
     if (offer_12) {
         putU16(msg[0..], off, ext_extended_master_secret);
@@ -2045,66 +1980,33 @@ fn buildClientHello13(sess: *TlsSession, hrr: bool, msg: []u8) TlsError!usize {
             copyBytes(msg[off .. off + 133], sess.hrr_p521_pub[0..]);
             off += 133;
         }
-    } else if (sess.cfg.offer_pq) {
-        const shares_len: usize = 2 + (4 + 1216) + (4 + 1249) + (4 + 32) + (4 + 97) + (4 + 133);
-        putU16(msg[0..], off, @intCast(u16, shares_len));
-        off += 2;
-        putU16(msg[0..], off, @intCast(u16, shares_len - 2));
-        off += 2;
-        putU16(msg[0..], off, group_x25519_mlkem768);
-        off += 2;
-        putU16(msg[0..], off, 1216);
-        off += 2;
-        copyBytes(msg[off .. off + 1216], share_x[0..]);
-        off += 1216;
-        putU16(msg[0..], off, group_secp256r1_mlkem768);
-        off += 2;
-        putU16(msg[0..], off, 1249);
-        off += 2;
-        copyBytes(msg[off .. off + 1249], share_p[0..]);
-        off += 1249;
-        putU16(msg[0..], off, group_x25519);
-        off += 2;
-        putU16(msg[0..], off, 32);
-        off += 2;
-        copyBytes(msg[off .. off + 32], sess.client_pub[0..]);
-        off += 32;
-        putU16(msg[0..], off, group_secp384r1);
-        off += 2;
-        putU16(msg[0..], off, 97);
-        off += 2;
-        copyBytes(msg[off .. off + 97], sess.client_p384_pub[0..]);
-        off += 97;
-        putU16(msg[0..], off, group_secp521r1);
-        off += 2;
-        putU16(msg[0..], off, 133);
-        off += 2;
-        copyBytes(msg[off .. off + 133], sess.client_p521_pub[0..]);
-        off += 133;
     } else {
-        const shares_len: usize = 2 + (4 + 32) + (4 + 97) + (4 + 133);
+        const group_count = keyShareGroupCount(sess.cfg.offer_pq);
+        var shares_len: usize = 2;
+        var gi: usize = 0;
+        while (gi < group_count) : (gi += 1) {
+            const g = keyShareGroupAt(sess.cfg.offer_pq, gi);
+            shares_len += 4 + keyShareLen(g);
+        }
         putU16(msg[0..], off, @intCast(u16, shares_len));
         off += 2;
         putU16(msg[0..], off, @intCast(u16, shares_len - 2));
         off += 2;
-        putU16(msg[0..], off, group_x25519);
-        off += 2;
-        putU16(msg[0..], off, 32);
-        off += 2;
-        copyBytes(msg[off .. off + 32], sess.client_pub[0..]);
-        off += 32;
-        putU16(msg[0..], off, group_secp384r1);
-        off += 2;
-        putU16(msg[0..], off, 97);
-        off += 2;
-        copyBytes(msg[off .. off + 97], sess.client_p384_pub[0..]);
-        off += 97;
-        putU16(msg[0..], off, group_secp521r1);
-        off += 2;
-        putU16(msg[0..], off, 133);
-        off += 2;
-        copyBytes(msg[off .. off + 133], sess.client_p521_pub[0..]);
-        off += 133;
+        gi = 0;
+        while (gi < group_count) : (gi += 1) {
+            const g = keyShareGroupAt(sess.cfg.offer_pq, gi);
+            if (g == group_x25519_mlkem768) {
+                off = putKeyShare(msg[0..], off, g, share_x[0..1216]);
+            } else if (g == group_secp256r1_mlkem768) {
+                off = putKeyShare(msg[0..], off, g, share_p[0..1249]);
+            } else if (g == group_x25519) {
+                off = putKeyShare(msg[0..], off, g, sess.client_pub[0..32]);
+            } else if (g == group_secp384r1) {
+                off = putKeyShare(msg[0..], off, g, sess.client_p384_pub[0..97]);
+            } else if (g == group_secp521r1) {
+                off = putKeyShare(msg[0..], off, g, sess.client_p521_pub[0..133]);
+            }
+        }
     }
 
     if (hrr and sess.hrr_cookie_len > 0) {
@@ -2144,37 +2046,27 @@ fn isHelloRetryRequest(body: []const u8) bool {
 // Mirror of the cipher-suite vector written by buildClientHello13.
 fn clientOffersSuite(sess: *const TlsSession, suite_id: u16) bool {
     const offer_12 = sess.cfg.min_version <= TLS_VERSION_12;
-    if (suite_id == suite_tls13_aes_128_gcm_sha256) return true;
-    if (suite_id == suite_tls13_chacha20_poly1305_sha256) return true;
+    if (containsU16(suites_tls13_default[0..], suite_id)) return true;
     if (suite_id == suite_tls13_aes_256_gcm_sha384) return sess.cfg.offer_aes256;
     if (offer_12) {
-        if (suite_id == suite_ecdsa_aes_128_gcm_sha256) return true;
-        if (suite_id == suite_rsa_aes_128_gcm_sha256) return true;
-        if (suite_id == suite_ecdsa_chacha20_poly1305_sha256) return true;
-        if (suite_id == suite_rsa_chacha20_poly1305_sha256) return true;
+        if (containsU16(suiteListTls12(sess.cfg.prefer_chacha20), suite_id)) return true;
     }
     return false;
 }
 
 fn clientOffersGroup(sess: *const TlsSession, group: u16) bool {
     const offer_12 = sess.cfg.min_version <= TLS_VERSION_12;
-    if (group == group_x25519) return true;
-    if (group == group_secp256r1) return offer_12;
-    if (group == group_secp384r1) return true;
-    if (group == group_secp521r1) return true;
-    if (group == group_x25519_mlkem768 or group == group_secp256r1_mlkem768) {
-        return sess.cfg.offer_pq;
+    if (containsU16(groups_tls13[0..], group)) return true;
+    if (offer_12) {
+        if (containsU16(groupListTls12(sess.cfg.prefer_chacha20), group)) return true;
     }
+    if (sess.cfg.offer_pq and containsU16(groups_pq_hybrid[0..], group)) return true;
     return false;
 }
 
 fn clientOfferedKeyShare(sess: *const TlsSession, group: u16) bool {
-    if (group == group_x25519) return true;
-    if (group == group_secp384r1) return true;
-    if (group == group_secp521r1) return true;
-    if (group == group_x25519_mlkem768 or group == group_secp256r1_mlkem768) {
-        return sess.cfg.offer_pq;
-    }
+    if (containsU16(groups_tls13[0..], group)) return true;
+    if (sess.cfg.offer_pq and containsU16(groups_pq_hybrid[0..], group)) return true;
     return false;
 }
 

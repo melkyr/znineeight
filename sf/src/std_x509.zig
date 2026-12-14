@@ -141,11 +141,11 @@ const OID_RSA_SHA256 = [_]u8{ 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x
 const OID_RSA_SHA384 = [_]u8{ 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0c };
 const OID_RSA_SHA512 = [_]u8{ 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0d };
 const OID_RSA_PSS = [_]u8{ 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0a };
-const OID_EC_PUBLIC_KEY = [_]u8{ 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01 };
-const OID_PRIME256V1 = [_]u8{ 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07 };
-const OID_SECP384R1 = [_]u8{ 0x2b, 0x81, 0x04, 0x00, 0x22 };
-const OID_SECP521R1 = [_]u8{ 0x2b, 0x81, 0x04, 0x00, 0x23 };
-const OID_RSA_ENCRYPTION = [_]u8{ 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01 };
+pub const OID_EC_PUBLIC_KEY = [_]u8{ 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01 };
+pub const OID_PRIME256V1 = [_]u8{ 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07 };
+pub const OID_SECP384R1 = [_]u8{ 0x2b, 0x81, 0x04, 0x00, 0x22 };
+pub const OID_SECP521R1 = [_]u8{ 0x2b, 0x81, 0x04, 0x00, 0x23 };
+pub const OID_RSA_ENCRYPTION = [_]u8{ 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01 };
 const OID_BASIC_CONSTRAINTS = [_]u8{ 0x55, 0x1d, 0x13 };
 const OID_SUBJECT_ALT_NAME = [_]u8{ 0x55, 0x1d, 0x11 };
 const OID_KEY_USAGE = [_]u8{ 0x55, 0x1d, 0x0f };
@@ -160,21 +160,63 @@ const OID_SHA384 = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x02 }
 const OID_SHA512 = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03 };
 
 // NIST CSOR sigAlgs arc 2.16.840.1.101.3.4.3 (see the M4B preflight §4.5).
-const OID_MLDSA44 = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x11 };
-const OID_MLDSA65 = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x12 };
-const OID_MLDSA87 = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x13 };
-const OID_SLH_SHA2_128S = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x14 };
-const OID_SLH_SHA2_128F = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x15 };
-const OID_SLH_SHA2_192S = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x16 };
-const OID_SLH_SHA2_192F = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x17 };
-const OID_SLH_SHA2_256S = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x18 };
-const OID_SLH_SHA2_256F = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x19 };
-const OID_SLH_SHAKE_128S = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x1a };
-const OID_SLH_SHAKE_128F = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x1b };
-const OID_SLH_SHAKE_192S = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x1c };
-const OID_SLH_SHAKE_192F = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x1d };
-const OID_SLH_SHAKE_256S = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x1e };
-const OID_SLH_SHAKE_256F = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x1f };
+pub const OID_MLDSA44 = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x11 };
+pub const OID_MLDSA65 = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x12 };
+pub const OID_MLDSA87 = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x13 };
+pub const OID_SLH_SHA2_128S = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x14 };
+pub const OID_SLH_SHA2_128F = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x15 };
+pub const OID_SLH_SHA2_192S = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x16 };
+pub const OID_SLH_SHA2_192F = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x17 };
+pub const OID_SLH_SHA2_256S = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x18 };
+pub const OID_SLH_SHA2_256F = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x19 };
+pub const OID_SLH_SHAKE_128S = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x1a };
+pub const OID_SLH_SHAKE_128F = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x1b };
+pub const OID_SLH_SHAKE_192S = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x1c };
+pub const OID_SLH_SHAKE_192F = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x1d };
+pub const OID_SLH_SHAKE_256S = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x1e };
+pub const OID_SLH_SHAKE_256F = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x1f };
+
+pub const SigOidEntry = struct {
+    oid: []const u8,
+    sig: SigAlg,
+    pk: PkAlg,
+};
+
+pub const sig_oid_table = [_]SigOidEntry{
+    .{ .oid = OID_ECDSA_SHA256[0..], .sig = SigAlg.ecdsa_sha256, .pk = PkAlg.unknown },
+    .{ .oid = OID_ECDSA_SHA384[0..], .sig = SigAlg.ecdsa_sha384, .pk = PkAlg.unknown },
+    .{ .oid = OID_ECDSA_SHA512[0..], .sig = SigAlg.ecdsa_sha512, .pk = PkAlg.unknown },
+    .{ .oid = OID_RSA_SHA256[0..], .sig = SigAlg.rsa_pkcs1_sha256, .pk = PkAlg.unknown },
+    .{ .oid = OID_RSA_SHA384[0..], .sig = SigAlg.rsa_pkcs1_sha384, .pk = PkAlg.unknown },
+    .{ .oid = OID_RSA_SHA512[0..], .sig = SigAlg.rsa_pkcs1_sha512, .pk = PkAlg.unknown },
+    .{ .oid = OID_RSA_PSS[0..], .sig = SigAlg.rsa_pss, .pk = PkAlg.unknown },
+    .{ .oid = OID_MLDSA44[0..], .sig = SigAlg.mldsa44, .pk = PkAlg.mldsa44 },
+    .{ .oid = OID_MLDSA65[0..], .sig = SigAlg.mldsa65, .pk = PkAlg.mldsa65 },
+    .{ .oid = OID_MLDSA87[0..], .sig = SigAlg.mldsa87, .pk = PkAlg.mldsa87 },
+    .{ .oid = OID_SLH_SHA2_128S[0..], .sig = SigAlg.slhdsa_sha2_128s, .pk = PkAlg.slhdsa_sha2_128s },
+    .{ .oid = OID_SLH_SHA2_128F[0..], .sig = SigAlg.slhdsa_sha2_128f, .pk = PkAlg.slhdsa_sha2_128f },
+    .{ .oid = OID_SLH_SHA2_192S[0..], .sig = SigAlg.slhdsa_sha2_192s, .pk = PkAlg.slhdsa_sha2_192s },
+    .{ .oid = OID_SLH_SHA2_192F[0..], .sig = SigAlg.slhdsa_sha2_192f, .pk = PkAlg.slhdsa_sha2_192f },
+    .{ .oid = OID_SLH_SHA2_256S[0..], .sig = SigAlg.slhdsa_sha2_256s, .pk = PkAlg.slhdsa_sha2_256s },
+    .{ .oid = OID_SLH_SHA2_256F[0..], .sig = SigAlg.slhdsa_sha2_256f, .pk = PkAlg.slhdsa_sha2_256f },
+    .{ .oid = OID_SLH_SHAKE_128S[0..], .sig = SigAlg.slhdsa_shake_128s, .pk = PkAlg.slhdsa_shake_128s },
+    .{ .oid = OID_SLH_SHAKE_128F[0..], .sig = SigAlg.slhdsa_shake_128f, .pk = PkAlg.slhdsa_shake_128f },
+    .{ .oid = OID_SLH_SHAKE_192S[0..], .sig = SigAlg.slhdsa_shake_192s, .pk = PkAlg.slhdsa_shake_192s },
+    .{ .oid = OID_SLH_SHAKE_192F[0..], .sig = SigAlg.slhdsa_shake_192f, .pk = PkAlg.slhdsa_shake_192f },
+    .{ .oid = OID_SLH_SHAKE_256S[0..], .sig = SigAlg.slhdsa_shake_256s, .pk = PkAlg.slhdsa_shake_256s },
+    .{ .oid = OID_SLH_SHAKE_256F[0..], .sig = SigAlg.slhdsa_shake_256f, .pk = PkAlg.slhdsa_shake_256f },
+};
+
+pub const CurveOidEntry = struct {
+    oid: []const u8,
+    pk: PkAlg,
+};
+
+pub const curve_oid_table = [_]CurveOidEntry{
+    .{ .oid = OID_PRIME256V1[0..], .pk = PkAlg.ec_p256 },
+    .{ .oid = OID_SECP384R1[0..], .pk = PkAlg.ec_p384 },
+    .{ .oid = OID_SECP521R1[0..], .pk = PkAlg.ec_p521 },
+};
 
 fn eqBytes(a: []const u8, b: []const u8) bool {
     if (a.len != b.len) return false;
@@ -183,6 +225,75 @@ fn eqBytes(a: []const u8, b: []const u8) bool {
         if (a[i] != b[i]) return false;
     }
     return true;
+}
+
+pub const SpkiStatus = enum { ok, malformed };
+
+pub const SpkiView = struct {
+    alg: []const u8,
+    has_param: bool,
+    first_param_ok: bool,
+    first_param_is_oid: bool,
+    first_param: []const u8,
+    params_all_ok: bool,
+    has_last_curve: bool,
+    last_curve: []const u8,
+    bits: []const u8,
+};
+
+fn readTlvOk(r: *asn1.Asn1Reader, t: *asn1.Tlv) bool {
+    const x = asn1.asn1ReadTlv(r) catch return false;
+    t.* = x;
+    return true;
+}
+
+pub fn parseSpkiView(spki_der: []const u8, out: *SpkiView) SpkiStatus {
+    var r = asn1.asn1Init(spki_der);
+    var seq: asn1.Tlv = undefined;
+    if (!readTlvOk(&r, &seq)) return .malformed;
+    if (seq.cls != asn1.TagClass.universal or seq.tag != 16 or !seq.constructed) return .malformed;
+    if (asn1.asn1Remaining(&r) != 0) return .malformed;
+    var sr = asn1.asn1Init(seq.data);
+    var alg: asn1.Tlv = undefined;
+    var bits: asn1.Tlv = undefined;
+    if (!readTlvOk(&sr, &alg)) return .malformed;
+    if (alg.cls != asn1.TagClass.universal or alg.tag != 16 or !alg.constructed) return .malformed;
+    if (!readTlvOk(&sr, &bits)) return .malformed;
+    if (bits.cls != asn1.TagClass.universal or bits.tag != 3 or bits.constructed) return .malformed;
+    if (asn1.asn1Remaining(&sr) != 0) return .malformed;
+    var ar = asn1.asn1Init(alg.data);
+    var oid: asn1.Tlv = undefined;
+    if (!readTlvOk(&ar, &oid)) return .malformed;
+    if (oid.cls != asn1.TagClass.universal or oid.tag != 6 or oid.constructed) return .malformed;
+
+    out.alg = oid.data;
+    out.bits = bits.data;
+    out.has_param = asn1.asn1Remaining(&ar) != 0;
+    out.first_param_ok = true;
+    out.first_param_is_oid = false;
+    out.first_param = oid.data[0..0];
+    out.params_all_ok = true;
+    out.has_last_curve = false;
+    out.last_curve = oid.data[0..0];
+    var first = true;
+    while (asn1.asn1Remaining(&ar) != 0) {
+        var p: asn1.Tlv = undefined;
+        if (!readTlvOk(&ar, &p)) {
+            out.params_all_ok = false;
+            if (first) out.first_param_ok = false;
+            break;
+        }
+        if (first) {
+            first = false;
+            out.first_param = p.data;
+            out.first_param_is_oid = p.cls == asn1.TagClass.universal and p.tag == 6 and !p.constructed;
+        }
+        if (p.cls == asn1.TagClass.universal and p.tag == 6 and !p.constructed) {
+            out.has_last_curve = true;
+            out.last_curve = p.data;
+        }
+    }
+    return .ok;
 }
 
 fn atEnd(r: *const asn1.Asn1Reader) bool {
@@ -205,47 +316,26 @@ fn expectContext(r: *asn1.Asn1Reader, tag: u32) X509Error!asn1.Tlv {
 }
 
 fn sigAlgFromOid(oid: []const u8) SigAlg {
-    if (eqBytes(oid, OID_ECDSA_SHA256[0..])) return SigAlg.ecdsa_sha256;
-    if (eqBytes(oid, OID_ECDSA_SHA384[0..])) return SigAlg.ecdsa_sha384;
-    if (eqBytes(oid, OID_ECDSA_SHA512[0..])) return SigAlg.ecdsa_sha512;
-    if (eqBytes(oid, OID_RSA_SHA256[0..])) return SigAlg.rsa_pkcs1_sha256;
-    if (eqBytes(oid, OID_RSA_SHA384[0..])) return SigAlg.rsa_pkcs1_sha384;
-    if (eqBytes(oid, OID_RSA_SHA512[0..])) return SigAlg.rsa_pkcs1_sha512;
-    if (eqBytes(oid, OID_RSA_PSS[0..])) return SigAlg.rsa_pss;
-    if (eqBytes(oid, OID_MLDSA44[0..])) return SigAlg.mldsa44;
-    if (eqBytes(oid, OID_MLDSA65[0..])) return SigAlg.mldsa65;
-    if (eqBytes(oid, OID_MLDSA87[0..])) return SigAlg.mldsa87;
-    if (eqBytes(oid, OID_SLH_SHA2_128S[0..])) return SigAlg.slhdsa_sha2_128s;
-    if (eqBytes(oid, OID_SLH_SHA2_128F[0..])) return SigAlg.slhdsa_sha2_128f;
-    if (eqBytes(oid, OID_SLH_SHA2_192S[0..])) return SigAlg.slhdsa_sha2_192s;
-    if (eqBytes(oid, OID_SLH_SHA2_192F[0..])) return SigAlg.slhdsa_sha2_192f;
-    if (eqBytes(oid, OID_SLH_SHA2_256S[0..])) return SigAlg.slhdsa_sha2_256s;
-    if (eqBytes(oid, OID_SLH_SHA2_256F[0..])) return SigAlg.slhdsa_sha2_256f;
-    if (eqBytes(oid, OID_SLH_SHAKE_128S[0..])) return SigAlg.slhdsa_shake_128s;
-    if (eqBytes(oid, OID_SLH_SHAKE_128F[0..])) return SigAlg.slhdsa_shake_128f;
-    if (eqBytes(oid, OID_SLH_SHAKE_192S[0..])) return SigAlg.slhdsa_shake_192s;
-    if (eqBytes(oid, OID_SLH_SHAKE_192F[0..])) return SigAlg.slhdsa_shake_192f;
-    if (eqBytes(oid, OID_SLH_SHAKE_256S[0..])) return SigAlg.slhdsa_shake_256s;
-    if (eqBytes(oid, OID_SLH_SHAKE_256F[0..])) return SigAlg.slhdsa_shake_256f;
+    var i: usize = 0;
+    while (i < sig_oid_table.len) : (i += 1) {
+        if (eqBytes(oid, sig_oid_table[i].oid)) return sig_oid_table[i].sig;
+    }
     return SigAlg.unknown;
 }
 
 fn pkAlgFromOid(oid: []const u8) PkAlg {
-    if (eqBytes(oid, OID_MLDSA44[0..])) return PkAlg.mldsa44;
-    if (eqBytes(oid, OID_MLDSA65[0..])) return PkAlg.mldsa65;
-    if (eqBytes(oid, OID_MLDSA87[0..])) return PkAlg.mldsa87;
-    if (eqBytes(oid, OID_SLH_SHA2_128S[0..])) return PkAlg.slhdsa_sha2_128s;
-    if (eqBytes(oid, OID_SLH_SHA2_128F[0..])) return PkAlg.slhdsa_sha2_128f;
-    if (eqBytes(oid, OID_SLH_SHA2_192S[0..])) return PkAlg.slhdsa_sha2_192s;
-    if (eqBytes(oid, OID_SLH_SHA2_192F[0..])) return PkAlg.slhdsa_sha2_192f;
-    if (eqBytes(oid, OID_SLH_SHA2_256S[0..])) return PkAlg.slhdsa_sha2_256s;
-    if (eqBytes(oid, OID_SLH_SHA2_256F[0..])) return PkAlg.slhdsa_sha2_256f;
-    if (eqBytes(oid, OID_SLH_SHAKE_128S[0..])) return PkAlg.slhdsa_shake_128s;
-    if (eqBytes(oid, OID_SLH_SHAKE_128F[0..])) return PkAlg.slhdsa_shake_128f;
-    if (eqBytes(oid, OID_SLH_SHAKE_192S[0..])) return PkAlg.slhdsa_shake_192s;
-    if (eqBytes(oid, OID_SLH_SHAKE_192F[0..])) return PkAlg.slhdsa_shake_192f;
-    if (eqBytes(oid, OID_SLH_SHAKE_256S[0..])) return PkAlg.slhdsa_shake_256s;
-    if (eqBytes(oid, OID_SLH_SHAKE_256F[0..])) return PkAlg.slhdsa_shake_256f;
+    var i: usize = 0;
+    while (i < sig_oid_table.len) : (i += 1) {
+        if (eqBytes(oid, sig_oid_table[i].oid)) return sig_oid_table[i].pk;
+    }
+    return PkAlg.unknown;
+}
+
+pub fn curveAlgFromOid(oid: []const u8) PkAlg {
+    var i: usize = 0;
+    while (i < curve_oid_table.len) : (i += 1) {
+        if (eqBytes(oid, curve_oid_table[i].oid)) return curve_oid_table[i].pk;
+    }
     return PkAlg.unknown;
 }
 
@@ -578,41 +668,26 @@ fn parseSubjectCn(subject: *const asn1.Tlv, out: *Cert) X509Error!void {
 }
 
 fn parseSpki(t: *const asn1.Tlv, out: *Cert) X509Error!void {
-    var r = asn1.asn1Init(t.data);
-    const alg = try expectUniversal(&r, 16, true);
-    var ar = asn1.asn1Init(alg.data);
-    const oid = try expectUniversal(&ar, 6, false);
-    if (eqBytes(oid.data, OID_RSA_ENCRYPTION[0..]) or
-        eqBytes(oid.data, OID_RSA_PSS[0..]))
+    var v: SpkiView = undefined;
+    if (parseSpkiView(t.full, &v) != .ok) return error.Corrupt;
+    if (eqBytes(v.alg, OID_RSA_ENCRYPTION[0..]) or
+        eqBytes(v.alg, OID_RSA_PSS[0..]))
     {
-        // RFC 4055 id-RSASSA-PSS keys are accepted; the key restriction
-        // parameters do not change signature verification here.
         out.pk_alg = PkAlg.rsa;
-    } else if (eqBytes(oid.data, OID_EC_PUBLIC_KEY[0..])) {
-        if (atEnd(&ar)) return error.Corrupt;
-        const curve = try expectUniversal(&ar, 6, false);
-        if (eqBytes(curve.data, OID_PRIME256V1[0..])) {
-            out.pk_alg = PkAlg.ec_p256;
-        } else if (eqBytes(curve.data, OID_SECP384R1[0..])) {
-            out.pk_alg = PkAlg.ec_p384;
-        } else if (eqBytes(curve.data, OID_SECP521R1[0..])) {
-            out.pk_alg = PkAlg.ec_p521;
-        } else {
-            out.pk_alg = PkAlg.unknown;
-        }
+    } else if (eqBytes(v.alg, OID_EC_PUBLIC_KEY[0..])) {
+        if (!v.has_param or !v.first_param_ok or !v.first_param_is_oid) return error.Corrupt;
+        out.pk_alg = curveAlgFromOid(v.first_param);
     } else {
-        const pq = pkAlgFromOid(oid.data);
+        const pq = pkAlgFromOid(v.alg);
         if (pq != PkAlg.unknown) {
-            // CSOR PQ SPKI algorithm identifiers carry no parameters.
-            if (!atEnd(&ar)) return error.Corrupt;
+            if (v.has_param) return error.Corrupt;
             out.pk_alg = pq;
         } else {
             out.pk_alg = PkAlg.unknown;
         }
     }
-    const bits = try expectUniversal(&r, 3, false);
-    _ = try bitStringOctets(&bits);
-    if (!atEnd(&r)) return error.Corrupt;
+    if (v.bits.len < 1) return error.Corrupt;
+    if (v.bits[0] != 0) return error.Corrupt;
 }
 
 fn parseBasicConstraints(data: []const u8, out: *Cert) X509Error!void {
@@ -935,27 +1010,13 @@ fn checkValidity(not_before: i64, not_after: i64, now_unix: i64) X509VerifyError
 
 // Split an SPKI into (algorithm OID, curve OID or empty, key octets).
 fn spkiParts(spki_der: []const u8, alg: *[]const u8, curve: *[]const u8, key: *[]const u8) X509VerifyError!void {
-    var r = asn1.asn1Init(spki_der);
-    const seq = asn1.asn1ReadTlv(&r) catch return error.BadSignature;
-    if (seq.cls != asn1.TagClass.universal or seq.tag != 16 or !seq.constructed) return error.BadSignature;
-    if (!atEnd(&r)) return error.BadSignature;
-    var sr = asn1.asn1Init(seq.data);
-    const alg_seq = asn1.asn1ReadTlv(&sr) catch return error.BadSignature;
-    if (alg_seq.cls != asn1.TagClass.universal or alg_seq.tag != 16 or !alg_seq.constructed) return error.BadSignature;
-    var ar = asn1.asn1Init(alg_seq.data);
-    const oid = asn1.asn1ReadTlv(&ar) catch return error.BadSignature;
-    if (oid.cls != asn1.TagClass.universal or oid.tag != 6 or oid.constructed) return error.BadSignature;
-    alg.* = oid.data;
-    curve.* = oid.data[0..0];
-    while (!atEnd(&ar)) {
-        const p = asn1.asn1ReadTlv(&ar) catch return error.BadSignature;
-        if (p.cls == asn1.TagClass.universal and p.tag == 6 and !p.constructed) curve.* = p.data;
-    }
-    const bits = asn1.asn1ReadTlv(&sr) catch return error.BadSignature;
-    if (bits.cls != asn1.TagClass.universal or bits.tag != 3 or bits.constructed) return error.BadSignature;
-    if (!atEnd(&sr)) return error.BadSignature;
-    if (bits.data.len < 2 or bits.data[0] != 0) return error.BadSignature;
-    key.* = bits.data[1..];
+    var v: SpkiView = undefined;
+    if (parseSpkiView(spki_der, &v) != .ok) return error.BadSignature;
+    if (!v.params_all_ok) return error.BadSignature;
+    alg.* = v.alg;
+    curve.* = v.last_curve;
+    if (v.bits.len < 2 or v.bits[0] != 0) return error.BadSignature;
+    key.* = v.bits[1..];
 }
 
 // DER INTEGER -> fixed-width big-endian (left padded with zeros).
@@ -973,7 +1034,7 @@ fn derIntToFixed(data: []const u8, out: []u8) X509VerifyError!void {
     while (i < n) : (i += 1) out[out.len - n + i] = data[start + i];
 }
 
-fn ecdsaSigParts(sig: []const u8, r_out: []u8, s_out: []u8) X509VerifyError!void {
+pub fn ecdsaSigParts(sig: []const u8, r_out: []u8, s_out: []u8) X509VerifyError!void {
     var r = asn1.asn1Init(sig);
     const seq = asn1.asn1ReadTlv(&r) catch return error.BadSignature;
     if (seq.cls != asn1.TagClass.universal or seq.tag != 16 or !seq.constructed) return error.BadSignature;
@@ -1001,37 +1062,50 @@ fn effectiveBitLen(bytes: []const u8) usize {
     return bits;
 }
 
-fn rsaKeyParams(key_der: []const u8, n_out: *[]const u8, e_out: *u32) X509VerifyError!void {
-    var r = asn1.asn1Init(key_der);
-    const seq = asn1.asn1ReadTlv(&r) catch return error.BadSignature;
-    if (seq.cls != asn1.TagClass.universal or seq.tag != 16 or !seq.constructed) return error.BadSignature;
-    if (!atEnd(&r)) return error.BadSignature;
-    var sr = asn1.asn1Init(seq.data);
-    const mod = asn1.asn1ReadTlv(&sr) catch return error.BadSignature;
-    const exp = asn1.asn1ReadTlv(&sr) catch return error.BadSignature;
-    if (!atEnd(&sr)) return error.BadSignature;
-    if (mod.cls != asn1.TagClass.universal or mod.tag != 2 or mod.constructed) return error.BadSignature;
-    if (exp.cls != asn1.TagClass.universal or exp.tag != 2 or exp.constructed) return error.BadSignature;
+pub const RsaKeyStatus = enum { ok, malformed, bad, exp_zero, unsupported };
 
-    if (mod.data.len == 0) return error.BadSignature;
-    if ((mod.data[0] & 0x80) != 0) return error.BadSignature;
+pub fn parseRsaPublicKey(key_der: []const u8, n_out: *[]const u8, e_out: *u32) RsaKeyStatus {
+    var r = asn1.asn1Init(key_der);
+    var seq: asn1.Tlv = undefined;
+    if (!readTlvOk(&r, &seq)) return .malformed;
+    if (seq.cls != asn1.TagClass.universal or seq.tag != 16 or !seq.constructed) return .malformed;
+    if (asn1.asn1Remaining(&r) != 0) return .malformed;
+    var sr = asn1.asn1Init(seq.data);
+    var mod: asn1.Tlv = undefined;
+    var exp: asn1.Tlv = undefined;
+    if (!readTlvOk(&sr, &mod)) return .malformed;
+    if (!readTlvOk(&sr, &exp)) return .malformed;
+    if (asn1.asn1Remaining(&sr) != 0) return .malformed;
+    if (mod.cls != asn1.TagClass.universal or mod.tag != 2 or mod.constructed) return .malformed;
+    if (exp.cls != asn1.TagClass.universal or exp.tag != 2 or exp.constructed) return .malformed;
+
+    if (mod.data.len == 0) return .bad;
+    if ((mod.data[0] & 0x80) != 0) return .bad;
     var ms: usize = 0;
     while (ms < mod.data.len and mod.data[ms] == 0) : (ms += 1) {}
-    if (ms >= mod.data.len) return error.BadSignature;
+    if (ms >= mod.data.len) return .bad;
     n_out.* = mod.data[ms..];
 
-    if (exp.data.len == 0) return error.BadSignature;
-    if ((exp.data[0] & 0x80) != 0) return error.BadSignature;
+    if (exp.data.len == 0) return .bad;
+    if ((exp.data[0] & 0x80) != 0) return .bad;
     var es: usize = 0;
     while (es < exp.data.len and exp.data[es] == 0) : (es += 1) {}
-    if (es >= exp.data.len) return error.BadSignature;
-    if (exp.data.len - es > 4) return error.UnsupportedAlgorithm;
+    if (es >= exp.data.len) return .exp_zero;
+    if (exp.data.len - es > 4) return .unsupported;
 
     var e: u32 = 0;
     var i: usize = es;
     while (i < exp.data.len) : (i += 1) e = (e << 8) | @intCast(u32, exp.data[i]);
-    if (e == 0) return error.BadSignature;
+    if (e == 0) return .bad;
     e_out.* = e;
+    return .ok;
+}
+
+fn rsaKeyParams(key_der: []const u8, n_out: *[]const u8, e_out: *u32) X509VerifyError!void {
+    const st = parseRsaPublicKey(key_der, n_out, e_out);
+    if (st == .ok) return;
+    if (st == .unsupported) return error.UnsupportedAlgorithm;
+    return error.BadSignature;
 }
 
 const PathNode = struct {
