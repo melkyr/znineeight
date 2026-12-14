@@ -34,6 +34,9 @@ fn hashLen(kind: SuiteKind) usize {
 const P = slh.slh_sha2_128f;
 const CN_OID = [_]u8{ 0x55, 0x04, 0x03 };
 const SAN_OID = [_]u8{ 0x55, 0x1d, 0x11 };
+const BC_OID = [_]u8{ 0x55, 0x1d, 0x13 };
+const KU_OID = [_]u8{ 0x55, 0x1d, 0x0f };
+const EKU_OID = [_]u8{ 0x55, 0x1d, 0x25 };
 const PAD_OID = [_]u8{ 0x2a, 0x03, 0x04 };
 const OID_SLH = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x15 };
 
@@ -285,11 +288,33 @@ fn makePaddingExtension(out: []u8, pad: usize) usize {
     return w.n;
 }
 
+fn makeSimpleExtension(out: []u8, oid: []const u8, value: []const u8) usize {
+    var inner_buf: [64]u8 = undefined;
+    var inner = W{ .b = inner_buf[0..], .n = 0 };
+    wTlv(&inner, 0x06, oid);
+    wTlv(&inner, 0x04, value);
+    var w = W{ .b = out, .n = 0 };
+    wTlv(&w, 0x30, inner.b[0..inner.n]);
+    return w.n;
+}
+
 fn makeExtensions(pad: usize) void {
+    const bc_val = [_]u8{ 0x30, 0x00 };
+    const ku_val = [_]u8{ 0x03, 0x02, 0x07, 0x80 };
+    const eku_val = [_]u8{ 0x30, 0x0a, 0x06, 0x08, 0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x01 };
     const san_len = makeSanExtension(san_buf[0..], hostname);
+    var bc_buf: [64]u8 = undefined;
+    const bc_len = makeSimpleExtension(bc_buf[0..], BC_OID[0..], bc_val[0..]);
+    var ku_buf: [64]u8 = undefined;
+    const ku_len = makeSimpleExtension(ku_buf[0..], KU_OID[0..], ku_val[0..]);
+    var eku_buf: [96]u8 = undefined;
+    const eku_len = makeSimpleExtension(eku_buf[0..], EKU_OID[0..], eku_val[0..]);
     const pad_len = makePaddingExtension(pad_buf[0..], pad);
     var content = W{ .b = ext_content_buf[0..], .n = 0 };
     wBytes(&content, san_buf[0..san_len]);
+    wBytes(&content, bc_buf[0..bc_len]);
+    wBytes(&content, ku_buf[0..ku_len]);
+    wBytes(&content, eku_buf[0..eku_len]);
     wBytes(&content, pad_buf[0..pad_len]);
     var w = W{ .b = ext_der_buf[0..], .n = 0 };
     wHeader(&w, 0xa3, 1 + derHdrLen(content.n) + content.n);

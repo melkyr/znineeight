@@ -669,6 +669,9 @@ pub const TlsConfig = struct {
     // skips chain trust (the store may be empty) but still parses the leaf and
     // verifies CertificateVerify; the caller pins the reported fingerprint.
     trust_mode: TrustMode,
+    // X.509 chain policy used in `.ca` mode. Initialized explicitly to the
+    // strict policy; nameConstraints is explicitly unenforced.
+    x509_policy: x509.X509Policy,
     // Offer ALPN `h2` then `http/1.1`. `false` emits no extension, keeping the
     // pre-ALPN ClientHello wire image byte-identical.
     alpn_h2: bool,
@@ -952,6 +955,30 @@ fn deriveKeyIv(secret: []const u8, suite: CipherSuite, key_out: []u8, iv_out: []
         while (i < key_out.len) : (i += 1) key_out[i] = 0;
     }
     try hkdfExpandLabel(secret, "iv", "", iv_out[0..12]);
+}
+
+// RFC 8446 §5.3: application_traffic_secret_N+1 =
+// HKDF-Expand-Label(application_traffic_secret_N, "traffic upd", "", Hash.length).
+fn rekeyRead13(sess: *TlsSession) TlsError!void {
+    const hlen = suiteHashLen(sess.suite);
+    var next: [48]u8 = undefined;
+    zeroBytes(next[0..]);
+    try hkdfExpandLabel(sess.server_app_secret[0..hlen], "traffic upd", "", next[0..hlen]);
+    copyBytes(sess.server_app_secret[0..hlen], next[0..hlen]);
+    try deriveKeyIv(sess.server_app_secret[0..hlen], sess.suite,
+        sess.server_key[0..], sess.server_iv[0..]);
+    sess.read_seq = 0;
+}
+
+fn rekeyWrite13(sess: *TlsSession) TlsError!void {
+    const hlen = suiteHashLen(sess.suite);
+    var next: [48]u8 = undefined;
+    zeroBytes(next[0..]);
+    try hkdfExpandLabel(sess.client_app_secret[0..hlen], "traffic upd", "", next[0..hlen]);
+    copyBytes(sess.client_app_secret[0..hlen], next[0..hlen]);
+    try deriveKeyIv(sess.client_app_secret[0..hlen], sess.suite,
+        sess.client_key[0..], sess.client_iv[0..]);
+    sess.write_seq = 0;
 }
 
 fn finishedVerify13(secret: []const u8, sess: *const TlsSession, suite: CipherSuite, out: []u8) TlsError!void {
@@ -2551,8 +2578,8 @@ fn handleCertificate(sess: *TlsSession, body: []const u8, tls13: bool) TlsError!
     if (sess.cfg.trust_mode == .ca) {
         var arena_buf: [1]u8 = undefined;
         var ar = arena_mod.init(arena_buf[0..]);
-        x509.x509VerifyChain(&ar, certs[0], inters[0 .. count - 1], sess.cfg.store,
-            sess.cfg.hostname, sess.cfg.now_unix) catch |e| return e;
+        x509.x509VerifyChainPolicy(&ar, certs[0], inters[0 .. count - 1], sess.cfg.store,
+            sess.cfg.hostname, sess.cfg.now_unix, sess.cfg.x509_policy) catch |e| return e;
     }
 
     var leaf: x509.Cert = undefined;
@@ -2992,11 +3019,25 @@ fn handleHandshakeMessage(sess: *TlsSession, msg_type: u8, body: []const u8) Tls
         return;
     }
     if (msg_type == hs_key_update) {
-        if (sess.version != TLS_VERSION_13 or sess.state != .Established) return error.HandshakeFailed;
-        sess.closed = true;
-        return error.Closed;
+        try handleKeyUpdate(sess, body);
+        return;
     }
     return error.HandshakeFailed;
+}
+
+fn handleKeyUpdate(sess: *TlsSession, body: []const u8) TlsError!void {
+    if (sess.version != TLS_VERSION_13 or sess.state != .Established) {
+        return error.HandshakeFailed;
+    }
+    if (body.len != 1) return error.HandshakeFailed;
+    const req = body[0];
+    if (req != 0 and req != 1) return error.HandshakeFailed;
+    try rekeyRead13(sess);
+    if (req == 1) {
+        const ku = [_]u8{ hs_key_update, 0, 0, 1, 0 };
+        try queueRecord(sess, content_handshake, ku[0..]);
+        try rekeyWrite13(sess);
+    }
 }
 
 fn drainHandshake(sess: *TlsSession) TlsError!void {
@@ -3017,8 +3058,7 @@ fn drainHandshake(sess: *TlsSession) TlsError!void {
                 if (msg_type == hs_new_session_ticket) {
                     // ignored: no resumption support
                 } else if (msg_type == hs_key_update) {
-                    sess.closed = true;
-                    return error.Closed;
+                    try handleKeyUpdate(sess, sess.hs_buf[4..total]);
                 } else if (msg_type == hs_certificate_request) {
                     sess.last_reason = .post_handshake_cr;
                     return error.HandshakeFailed;

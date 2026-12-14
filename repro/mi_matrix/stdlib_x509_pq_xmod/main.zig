@@ -279,7 +279,7 @@ fn expectUnsupported(der: []const u8, what: []const u8) void {
     x509.trustStoreLoad(&g_store_arena, g_store_bin[0..n], &st) catch @panic(what);
     var none_buf: [1][]const u8 = undefined;
     var matched: bool = false;
-    x509.x509VerifyChain(&g_store_arena, der, none_buf[0..0], &st, "pq.example.test", 1735689600) catch |e| {
+    x509.x509VerifyChainPolicy(&g_store_arena, der, none_buf[0..0], &st, "pq.example.test", 1735689600, x509.strict_policy) catch |e| {
         matched = e == error.UnsupportedAlgorithm;
     };
     ck(matched, what);
@@ -292,7 +292,7 @@ fn expectDispatch(der: []const u8, c: *const x509.Cert, what: []const u8) void {
     x509.trustStoreLoad(&g_store_arena, g_store_bin[0..n], &st) catch @panic(what);
     var none_buf: [1][]const u8 = undefined;
     var matched: bool = false;
-    x509.x509VerifyChain(&g_store_arena, der, none_buf[0..0], &st, "pq.example.test", 1735689600) catch |e| {
+    x509.x509VerifyChainPolicy(&g_store_arena, der, none_buf[0..0], &st, "pq.example.test", 1735689600, x509.strict_policy) catch |e| {
         matched = e == error.BadSignature;
     };
     ck(matched, what);

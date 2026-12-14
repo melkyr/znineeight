@@ -99,7 +99,7 @@ fn expectChainOk(root_der: []const u8, leaf_der: []const u8, what: []const u8) v
     var store: x509.TrustStore = undefined;
     x509.trustStoreLoad(&ar, g_tmp_buf[0..sn], &store) catch @panic("store load");
     var none: [1][]const u8 = undefined;
-    x509.x509VerifyChain(&ar, leaf_der, none[0..0], &store, "localhost", NOW) catch @panic(what);
+    x509.x509VerifyChainPolicy(&ar, leaf_der, none[0..0], &store, "localhost", NOW, x509.strict_policy) catch @panic(what);
 }
 
 fn checkX509Sha512() void {
@@ -174,6 +174,13 @@ fn driveTls12(s: Tls12Scenario) void {
         .prefer_chacha20 = false,
         .offer_aes256 = false,
         .offer_pq = false,
+        .x509_policy = .{
+            .require_ca = true,
+            .enforce_path_len = true,
+            .enforce_key_usage = true,
+            .enforce_eku = true,
+            .enforce_name_constraints = false,
+        },
     };
     tls.tlsInit(&g_session, &cfg);
     var out: [8192]u8 = undefined;
@@ -252,6 +259,13 @@ fn initTls13() void {
         .prefer_chacha20 = false,
         .offer_aes256 = false,
         .offer_pq = false,
+        .x509_policy = .{
+            .require_ca = true,
+            .enforce_path_len = true,
+            .enforce_key_usage = true,
+            .enforce_eku = true,
+            .enforce_name_constraints = false,
+        },
     };
     tls.tlsInit(&g_session, &cfg);
 }

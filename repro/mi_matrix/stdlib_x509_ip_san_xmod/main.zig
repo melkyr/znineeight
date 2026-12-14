@@ -37,13 +37,13 @@ fn eqBytes(a: []const u8, b: []const u8) bool {
 
 fn expectOk(leaf: []const u8, host: []const u8, what: []const u8) void {
     var none: [1][]const u8 = undefined;
-    x509.x509VerifyChain(&g_call_arena, leaf, none[0..0], &g_store, host, NOW) catch @panic(what);
+    x509.x509VerifyChainPolicy(&g_call_arena, leaf, none[0..0], &g_store, host, NOW, x509.strict_policy) catch @panic(what);
 }
 
 fn expectHostnameMismatch(leaf: []const u8, host: []const u8, what: []const u8) void {
     var none: [1][]const u8 = undefined;
     var matched: bool = false;
-    x509.x509VerifyChain(&g_call_arena, leaf, none[0..0], &g_store, host, NOW) catch |e| {
+    x509.x509VerifyChainPolicy(&g_call_arena, leaf, none[0..0], &g_store, host, NOW, x509.strict_policy) catch |e| {
         matched = e == error.HostnameMismatch;
     };
     ck(matched, what);

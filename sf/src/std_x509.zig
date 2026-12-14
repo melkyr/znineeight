@@ -117,6 +117,14 @@ pub const Cert = struct {
     not_before: i64,
     not_after: i64,
     is_ca: bool,
+    has_path_len: bool,
+    path_len: u32,
+    has_key_usage: bool,
+    ku_digital_signature: bool,
+    ku_key_cert_sign: bool,
+    has_eku: bool,
+    eku_server_auth: bool,
+    eku_any: bool,
     has_san: bool,
     san_dns: []const []const u8,
     san_storage: [SAN_MAX][]const u8,
@@ -140,6 +148,10 @@ const OID_SECP521R1 = [_]u8{ 0x2b, 0x81, 0x04, 0x00, 0x23 };
 const OID_RSA_ENCRYPTION = [_]u8{ 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01 };
 const OID_BASIC_CONSTRAINTS = [_]u8{ 0x55, 0x1d, 0x13 };
 const OID_SUBJECT_ALT_NAME = [_]u8{ 0x55, 0x1d, 0x11 };
+const OID_KEY_USAGE = [_]u8{ 0x55, 0x1d, 0x0f };
+const OID_EXT_KEY_USAGE = [_]u8{ 0x55, 0x1d, 0x25 };
+const OID_EXT_SERVER_AUTH = [_]u8{ 0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x01 };
+const OID_EXT_ANY = [_]u8{ 0x55, 0x1d, 0x25, 0x00 };
 
 // RFC 4055 RSA-PSS parameter OIDs and the SHA-2 hash OIDs.
 const OID_MGF1 = [_]u8{ 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x08 };
@@ -609,6 +621,8 @@ fn parseBasicConstraints(data: []const u8, out: *Cert) X509Error!void {
     if (!atEnd(&r)) return error.Corrupt;
     var sr = asn1.asn1Init(seq.data);
     var is_ca: bool = false;
+    out.has_path_len = false;
+    out.path_len = 0;
     if (!atEnd(&sr)) {
         const first = asn1.asn1ReadTlv(&sr) catch return error.Corrupt;
         if (first.cls == asn1.TagClass.universal and first.tag == 1) {
@@ -616,16 +630,57 @@ fn parseBasicConstraints(data: []const u8, out: *Cert) X509Error!void {
             is_ca = first.data[0] != 0;
             if (!atEnd(&sr)) {
                 const pl = asn1.asn1ReadTlv(&sr) catch return error.Corrupt;
-                if (pl.cls != asn1.TagClass.universal or pl.tag != 2) return error.Corrupt;
+                out.path_len = try parseU32Int(&pl);
+                out.has_path_len = true;
             }
         } else if (first.cls == asn1.TagClass.universal and first.tag == 2) {
             // pathLen without an explicit cA BOOLEAN; cA stays default false.
+            out.path_len = try parseU32Int(&first);
+            out.has_path_len = true;
         } else {
             return error.Corrupt;
         }
     }
     if (!atEnd(&sr)) return error.Corrupt;
     out.is_ca = is_ca;
+}
+
+fn parseKeyUsage(data: []const u8, out: *Cert) X509Error!void {
+    var r = asn1.asn1Init(data);
+    const bits = try expectUniversal(&r, 3, false);
+    if (!atEnd(&r)) return error.Corrupt;
+    if (bits.data.len < 1) return error.Corrupt;
+    const unused: u8 = bits.data[0];
+    if (unused > 7) return error.Corrupt;
+    const octets = bits.data[1..];
+    if (octets.len == 0 and unused != 0) return error.Corrupt;
+    if (octets.len > 0 and unused > 0) {
+        const mask: u8 = @intCast(u8, (@as(u16, 1) << @intCast(u16, unused)) - 1);
+        if ((octets[octets.len - 1] & mask) != 0) return error.Corrupt;
+    }
+    out.has_key_usage = true;
+    out.ku_digital_signature = false;
+    out.ku_key_cert_sign = false;
+    if (octets.len > 0) {
+        // KeyUsage bit 0 = digitalSignature (0x80), bit 5 = keyCertSign (0x04).
+        out.ku_digital_signature = (octets[0] & 0x80) != 0;
+        out.ku_key_cert_sign = (octets[0] & 0x04) != 0;
+    }
+}
+
+fn parseExtKeyUsage(data: []const u8, out: *Cert) X509Error!void {
+    var r = asn1.asn1Init(data);
+    const seq = try expectUniversal(&r, 16, true);
+    if (!atEnd(&r)) return error.Corrupt;
+    var sr = asn1.asn1Init(seq.data);
+    out.has_eku = true;
+    out.eku_server_auth = false;
+    out.eku_any = false;
+    while (!atEnd(&sr)) {
+        const oid = try expectUniversal(&sr, 6, false);
+        if (eqBytes(oid.data, OID_EXT_SERVER_AUTH[0..])) out.eku_server_auth = true;
+        if (eqBytes(oid.data, OID_EXT_ANY[0..])) out.eku_any = true;
+    }
 }
 
 fn parseSan(data: []const u8, out: *Cert) X509Error!void {
@@ -673,6 +728,10 @@ fn parseExtensions(data: []const u8, out: *Cert) X509Error!void {
             try parseBasicConstraints(value.data, out);
         } else if (eqBytes(oid.data, OID_SUBJECT_ALT_NAME[0..])) {
             try parseSan(value.data, out);
+        } else if (eqBytes(oid.data, OID_KEY_USAGE[0..])) {
+            try parseKeyUsage(value.data, out);
+        } else if (eqBytes(oid.data, OID_EXT_KEY_USAGE[0..])) {
+            try parseExtKeyUsage(value.data, out);
         }
     }
 }
@@ -707,6 +766,14 @@ fn parseTbs(data: []const u8, out: *Cert, inner_alg: *AlgId) X509Error!void {
     try parseSpki(&spki, out);
 
     out.is_ca = false;
+    out.has_path_len = false;
+    out.path_len = 0;
+    out.has_key_usage = false;
+    out.ku_digital_signature = false;
+    out.ku_key_cert_sign = false;
+    out.has_eku = false;
+    out.eku_server_auth = false;
+    out.eku_any = false;
     out.has_san = false;
     out.san_count = 0;
     out.san_ip_count = 0;
@@ -759,6 +826,27 @@ pub const X509VerifyError = error{
     ChainTooLong,
     Corrupt,
     UnsupportedAlgorithm,
+};
+
+// Explicit X.509 chain-verification policy. Trusted roots are exempt from the
+// CA check. When KU/EKU extensions are absent they are unconstrained; when
+// present they are enforced according to these flags. nameConstraints is
+// explicitly unenforced: `enforce_name_constraints` must stay false and the
+// extension is parsed only as an unknown extension (never applied).
+pub const X509Policy = struct {
+    require_ca: bool,
+    enforce_path_len: bool,
+    enforce_key_usage: bool,
+    enforce_eku: bool,
+    enforce_name_constraints: bool,
+};
+
+pub const strict_policy = X509Policy{
+    .require_ca = true,
+    .enforce_path_len = true,
+    .enforce_key_usage = true,
+    .enforce_eku = true,
+    .enforce_name_constraints = false,
 };
 
 pub const TrustStoreError = error{ Corrupt, OutOfMemory };
@@ -962,6 +1050,14 @@ const PathNode = struct {
     not_before: i64,
     not_after: i64,
     is_ca: bool,
+    has_path_len: bool,
+    path_len: u32,
+    has_key_usage: bool,
+    ku_digital_signature: bool,
+    ku_key_cert_sign: bool,
+    has_eku: bool,
+    eku_server_auth: bool,
+    eku_any: bool,
 };
 
 fn pathCopy(dst: *PathNode, cert: *const Cert) void {
@@ -979,6 +1075,14 @@ fn pathCopy(dst: *PathNode, cert: *const Cert) void {
         .not_before = cert.not_before,
         .not_after = cert.not_after,
         .is_ca = cert.is_ca,
+        .has_path_len = cert.has_path_len,
+        .path_len = cert.path_len,
+        .has_key_usage = cert.has_key_usage,
+        .ku_digital_signature = cert.ku_digital_signature,
+        .ku_key_cert_sign = cert.ku_key_cert_sign,
+        .has_eku = cert.has_eku,
+        .eku_server_auth = cert.eku_server_auth,
+        .eku_any = cert.eku_any,
     };
 }
 
@@ -1473,9 +1577,35 @@ fn verifyPathSignatures(path: *const [MAX_CHAIN]PathNode, depth: usize,
     return true;
 }
 
+fn checkPathPolicy(path: *const [MAX_CHAIN]PathNode, depth: usize,
+    policy: X509Policy) X509VerifyError!void
+{
+    const leaf = &path[0];
+    if (policy.enforce_key_usage and leaf.has_key_usage and !leaf.ku_digital_signature) {
+        return error.BadSignature;
+    }
+    if (policy.enforce_eku and leaf.has_eku and
+        !leaf.eku_server_auth and !leaf.eku_any)
+    {
+        return error.BadSignature;
+    }
+    var i: usize = 1;
+    while (i < depth) : (i += 1) {
+        const node = &path[i];
+        if (policy.require_ca and !node.is_ca) return error.BadSignature;
+        if (policy.enforce_path_len and node.has_path_len) {
+            const below: u32 = @intCast(u32, i - 1);
+            if (node.path_len < below) return error.BadSignature;
+        }
+        if (policy.enforce_key_usage and node.has_key_usage and !node.ku_key_cert_sign) {
+            return error.BadSignature;
+        }
+    }
+}
+
 fn findPath(path: *[MAX_CHAIN]PathNode, used: *[MAX_CHAIN]usize, used_len: usize,
     depth: usize, intermediates: []const []const u8, store: *TrustStore,
-    failure: *PathFailure, anchor_index: *usize,
+    policy: X509Policy, failure: *PathFailure, anchor_index: *usize,
     found_depth: *usize) X509VerifyError!bool
 {
     const cur_issuer = path[depth - 1].issuer;
@@ -1491,11 +1621,21 @@ fn findPath(path: *[MAX_CHAIN]PathNode, used: *[MAX_CHAIN]usize, used_len: usize
         var vf: PathFailure = .none;
         const ok = try verifyPathSignatures(path, depth, store.anchors[ai].spki, &vf);
         if (ok) {
-            anchor_index.* = ai;
-            found_depth.* = depth;
-            return true;
-        }
-        if (vf == .unsupported_algorithm) {
+            var policy_ok = true;
+            checkPathPolicy(path, depth, policy) catch |pe| {
+                policy_ok = false;
+                if (pe == error.BadSignature) {
+                    saw_bad_sig = true;
+                } else {
+                    return pe;
+                }
+            };
+            if (policy_ok) {
+                anchor_index.* = ai;
+                found_depth.* = depth;
+                return true;
+            }
+        } else if (vf == .unsupported_algorithm) {
             saw_unsupported = true;
         } else if (vf == .bad_signature) {
             saw_bad_sig = true;
@@ -1507,7 +1647,6 @@ fn findPath(path: *[MAX_CHAIN]PathNode, used: *[MAX_CHAIN]usize, used_len: usize
         var ic: Cert = undefined;
         x509Parse(intermediates[j], &ic) catch return error.Corrupt;
         if (!eqBytes(ic.subject, cur_issuer)) continue;
-        if (!ic.is_ca) continue;
         if (usedContains(used, used_len, j)) continue;
         if (pathContains(path, depth, ic.tbs)) continue;
         saw_candidate = true;
@@ -1519,7 +1658,7 @@ fn findPath(path: *[MAX_CHAIN]PathNode, used: *[MAX_CHAIN]usize, used_len: usize
         used[used_len] = j;
         var child_failure: PathFailure = .none;
         const child_ok = try findPath(path, used, used_len + 1, depth + 1,
-            intermediates, store, &child_failure, anchor_index, found_depth);
+            intermediates, store, policy, &child_failure, anchor_index, found_depth);
         if (child_ok) return true;
         if (child_failure == .unsupported_algorithm) {
             saw_unsupported = true;
@@ -1548,6 +1687,15 @@ pub fn x509VerifyChain(arena: *arena_mod.Arena, leaf_der: []const u8,
     intermediates: []const []const u8, store: *TrustStore,
     hostname: []const u8, now_unix: i64) X509VerifyError!void
 {
+    return x509VerifyChainPolicy(arena, leaf_der, intermediates, store,
+        hostname, now_unix, strict_policy);
+}
+
+pub fn x509VerifyChainPolicy(arena: *arena_mod.Arena, leaf_der: []const u8,
+    intermediates: []const []const u8, store: *TrustStore,
+    hostname: []const u8, now_unix: i64,
+    policy: X509Policy) X509VerifyError!void
+{
     _ = arena;
     var leaf: Cert = undefined;
     x509Parse(leaf_der, &leaf) catch return error.Corrupt;
@@ -1572,7 +1720,7 @@ pub fn x509VerifyChain(arena: *arena_mod.Arena, leaf_der: []const u8,
     var anchor_idx: usize = 0;
     var depth: usize = 1;
     const found = try findPath(&path, &used, 0, 1, intermediates, store,
-        &failure, &anchor_idx, &depth);
+        policy, &failure, &anchor_idx, &depth);
     if (!found) {
         if (failure == .bad_signature) return error.BadSignature;
         if (failure == .unsupported_algorithm) return error.UnsupportedAlgorithm;

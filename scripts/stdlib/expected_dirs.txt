@@ -425,11 +425,13 @@ repro/mi_matrix/stdlib_tls_cr_reject_xmod
 repro/mi_matrix/stdlib_tls_hrr_p256_ccs_xmod
 repro/mi_matrix/stdlib_tls_hrr_xmod
 repro/mi_matrix/stdlib_tls_io_xmod
+repro/mi_matrix/stdlib_tls_key_update_xmod
 repro/mi_matrix/stdlib_tls_large_chain_xmod
 repro/mi_matrix/stdlib_tls_line_xmod
 repro/mi_matrix/stdlib_tls_p384_xmod
 repro/mi_matrix/stdlib_tls_p521_xmod
 repro/mi_matrix/stdlib_tls_padded_record_xmod
+repro/mi_matrix/stdlib_tls_post_cr_xmod
 repro/mi_matrix/stdlib_tls_pq_fallback_xmod
 repro/mi_matrix/stdlib_tls_pq_handshake_xmod
 repro/mi_matrix/stdlib_tls_record_split_xmod
@@ -445,6 +447,7 @@ repro/mi_matrix/stdlib_wg_transport_xmod
 repro/mi_matrix/stdlib_wireguard_cross_xmod
 repro/mi_matrix/stdlib_wireguard_rng_xmod
 repro/mi_matrix/stdlib_x25519_xmod
+repro/mi_matrix/stdlib_x509_chain_constraints_xmod
 repro/mi_matrix/stdlib_x509_ip_san_xmod
 repro/mi_matrix/stdlib_x509_p521_xmod
 repro/mi_matrix/stdlib_x509_parse_xmod

@@ -73,6 +73,13 @@ fn startHello(minv: u16, maxv: u16) !void {
         .prefer_chacha20 = false,
         .offer_aes256 = false,
         .offer_pq = false,
+        .x509_policy = .{
+            .require_ca = true,
+            .enforce_path_len = true,
+            .enforce_key_usage = true,
+            .enforce_eku = true,
+            .enforce_name_constraints = false,
+        },
     };
     // tlsInit copies the config; the store pointer is not dereferenced during
     // ClientHello generation, so use a stack store object via a local config.
@@ -173,6 +180,13 @@ fn drive(server_raw: []const u8, client_hello: []const u8, client_flight: []cons
         .prefer_chacha20 = false,
         .offer_aes256 = false,
         .offer_pq = false,
+        .x509_policy = .{
+            .require_ca = true,
+            .enforce_path_len = true,
+            .enforce_key_usage = true,
+            .enforce_eku = true,
+            .enforce_name_constraints = false,
+        },
     };
     tls.tlsInit(&g_session, &cfg);
     var out: [8192]u8 = undefined;

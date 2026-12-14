@@ -51,6 +51,13 @@ fn testClientHello(dst: []u8) ?[]const u8 {
         .prefer_chacha20 = false,
         .offer_aes256 = false,
         .offer_pq = false,
+        .x509_policy = .{
+            .require_ca = true,
+            .enforce_path_len = true,
+            .enforce_key_usage = true,
+            .enforce_eku = true,
+            .enforce_name_constraints = false,
+        },
     };
     tls.tlsInit(&g_session, &cfg);
     var outbuf: [tls.TLS_MAX_WIRE_RECORD + 64]u8 = undefined;

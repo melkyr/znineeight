@@ -492,6 +492,13 @@ fn openReal(factory_state: *void, url: []const u8) OpenError!http.HttpTransport 
         .prefer_chacha20 = false,
         .offer_aes256 = false,
         .offer_pq = false,
+        .x509_policy = .{
+            .require_ca = true,
+            .enforce_path_len = true,
+            .enforce_key_usage = true,
+            .enforce_eku = true,
+            .enforce_name_constraints = false,
+        },
     };
     tls.tlsInit(&g_tls_session, &cfg);
     const raw = arena_mod.alloc(rf.arena, @sizeOf(TlsConn)) catch return error.OutOfMemory;

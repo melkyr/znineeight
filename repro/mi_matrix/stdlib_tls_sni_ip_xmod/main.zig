@@ -54,6 +54,13 @@ fn start(host: []const u8, minv: u16, maxv: u16) void {
         .prefer_chacha20 = false,
         .offer_aes256 = false,
         .offer_pq = false,
+        .x509_policy = .{
+            .require_ca = true,
+            .enforce_path_len = true,
+            .enforce_key_usage = true,
+            .enforce_eku = true,
+            .enforce_name_constraints = false,
+        },
     };
     var sess: tls.TlsSession = undefined;
     tls.tlsInit(&sess, &cfg);

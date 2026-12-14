@@ -48,16 +48,16 @@ fn ck(cond: bool, what: []const u8) void {
 }
 
 fn expectOk(leaf: []const u8, inters: []const []const u8, host: []const u8, now: i64, what: []const u8) void {
-    x509.x509VerifyChain(&g_store_arena, leaf, inters, &g_store, host, now) catch @panic(what);
+    x509.x509VerifyChainPolicy(&g_store_arena, leaf, inters, &g_store, host, now, x509.strict_policy) catch @panic(what);
 }
 
 fn expectOkStore(leaf: []const u8, inters: []const []const u8, store: *x509.TrustStore, host: []const u8, now: i64, what: []const u8) void {
-    x509.x509VerifyChain(&g_store_arena, leaf, inters, store, host, now) catch @panic(what);
+    x509.x509VerifyChainPolicy(&g_store_arena, leaf, inters, store, host, now, x509.strict_policy) catch @panic(what);
 }
 
 fn expectErr(leaf: []const u8, inters: []const []const u8, store: *x509.TrustStore, host: []const u8, now: i64, want: u8, what: []const u8) void {
     var matched: bool = false;
-    x509.x509VerifyChain(&g_store_arena, leaf, inters, store, host, now) catch |e| {
+    x509.x509VerifyChainPolicy(&g_store_arena, leaf, inters, store, host, now, x509.strict_policy) catch |e| {
         if (want == E_EXPIRED) matched = e == error.CertificateExpired;
         if (want == E_NOT_YET) matched = e == error.CertificateNotYetValid;
         if (want == E_UNKNOWN) matched = e == error.UnknownIssuer;

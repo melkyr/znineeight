@@ -88,6 +88,13 @@ fn startClientEx(kind: fx.SuiteKind, offer_aes256: bool, min_version: u16, offer
         .prefer_chacha20 = false,
         .offer_aes256 = offer_aes256,
         .offer_pq = offer_pq,
+        .x509_policy = .{
+            .require_ca = true,
+            .enforce_path_len = true,
+            .enforce_key_usage = true,
+            .enforce_eku = true,
+            .enforce_name_constraints = false,
+        },
     };
     tls.tlsInit(&g_session, &cfg);
     var out: [8192]u8 = undefined;

@@ -90,7 +90,7 @@ fn buildStore(c: *const x509.Cert, out: []u8) usize {
 fn expectBadSig(der: []const u8, what: []const u8) void {
     var none: [1][]const u8 = undefined;
     var saw = false;
-    x509.x509VerifyChain(&g_store_arena, der, none[0..0], &g_store, "localhost", NOW) catch |e| {
+    x509.x509VerifyChainPolicy(&g_store_arena, der, none[0..0], &g_store, "localhost", NOW, x509.strict_policy) catch |e| {
         ck(e == error.BadSignature, what);
         saw = true;
         return;
@@ -123,10 +123,10 @@ pub fn main() void {
     ck(g_store.anchors.len == 1, "store anchor count");
 
     var none: [1][]const u8 = undefined;
-    x509.x509VerifyChain(&g_store_arena, g_leaf[0..g_leaf_len], none[0..0],
-        &g_store, "localhost", NOW) catch @panic("p521 chain verify");
-    x509.x509VerifyChain(&g_store_arena, g_leaf[0..g_leaf_len], none[0..0],
-        &g_store, "LOCALHOST", NOW) catch @panic("p521 chain verify case");
+    x509.x509VerifyChainPolicy(&g_store_arena, g_leaf[0..g_leaf_len], none[0..0],
+        &g_store, "localhost", NOW, x509.strict_policy) catch @panic("p521 chain verify");
+    x509.x509VerifyChainPolicy(&g_store_arena, g_leaf[0..g_leaf_len], none[0..0],
+        &g_store, "LOCALHOST", NOW, x509.strict_policy) catch @panic("p521 chain verify case");
 
     var tampered: [700]u8 = undefined;
     var i: usize = 0;

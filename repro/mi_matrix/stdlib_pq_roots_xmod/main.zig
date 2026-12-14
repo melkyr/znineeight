@@ -514,19 +514,19 @@ fn checkPqChain() void {
     var one: [1][]const u8 = undefined;
     const no_inters = one[0..0];
 
-    x509.x509VerifyChain(&g_pq_arena, leaf_buf[0..leaf_len], no_inters, &g_pq_store, HOST, NOW) catch @panic("pq chain verify");
+    x509.x509VerifyChainPolicy(&g_pq_arena, leaf_buf[0..leaf_len], no_inters, &g_pq_store, HOST, NOW, x509.strict_policy) catch @panic("pq chain verify");
 
     var bad_buf: [32768]u8 = undefined;
     copy(bad_buf[0..leaf_len], leaf_buf[0..leaf_len]);
     bad_buf[leaf_len - 1] = bad_buf[leaf_len - 1] ^ 0x01;
     var got_bad: bool = false;
-    x509.x509VerifyChain(&g_pq_arena, bad_buf[0..leaf_len], no_inters, &g_pq_store, HOST, NOW) catch |e| {
+    x509.x509VerifyChainPolicy(&g_pq_arena, bad_buf[0..leaf_len], no_inters, &g_pq_store, HOST, NOW, x509.strict_policy) catch |e| {
         got_bad = e == error.BadSignature;
     };
     ck(got_bad, "bad pq signature rejected");
 
     var got_wrong: bool = false;
-    x509.x509VerifyChain(&g_pq_arena, leaf_buf[0..leaf_len], no_inters, &g_cls_rootca, HOST, NOW) catch |e| {
+    x509.x509VerifyChainPolicy(&g_pq_arena, leaf_buf[0..leaf_len], no_inters, &g_cls_rootca, HOST, NOW, x509.strict_policy) catch |e| {
         got_wrong = e == error.UnknownIssuer;
     };
     ck(got_wrong, "wrong root rejected");
@@ -549,7 +549,7 @@ fn checkClassicalChain() void {
     g_chain_store = x509.TrustStore{ .anchors = g_chain_anchor[0..] };
 
     var inters = [_][]const u8{ecdsa_int_der[0..]};
-    x509.x509VerifyChain(&g_cls_arena, ecdsa_leaf_der[0..], inters[0..], &g_chain_store, "leaf-verify.example.test", 1735689600) catch @panic("classical chain verify");
+    x509.x509VerifyChainPolicy(&g_cls_arena, ecdsa_leaf_der[0..], inters[0..], &g_chain_store, "leaf-verify.example.test", 1735689600, x509.strict_policy) catch @panic("classical chain verify");
 
     std.io.write("classical_chain 1\n");
 }

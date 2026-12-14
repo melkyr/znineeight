@@ -52,6 +52,13 @@ fn startClient(seed: u64, minv: u16, maxv: u16, offer_pq: bool) !void {
         .prefer_chacha20 = false,
         .offer_aes256 = false,
         .offer_pq = offer_pq,
+        .x509_policy = .{
+            .require_ca = true,
+            .enforce_path_len = true,
+            .enforce_key_usage = true,
+            .enforce_eku = true,
+            .enforce_name_constraints = false,
+        },
     };
     tls.tlsInit(&g_session, &cfg);
     var out: [8192]u8 = undefined;

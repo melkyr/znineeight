@@ -100,13 +100,13 @@ fn loadPssRootStore(c: *const x509.Cert) void {
 
 fn expectOk(der: []const u8, store: *x509.TrustStore, host: []const u8, what: []const u8) void {
     var none_buf: [1][]const u8 = undefined;
-    x509.x509VerifyChain(&g_root_arena, der, none_buf[0..0], store, host, NOW) catch @panic(what);
+    x509.x509VerifyChainPolicy(&g_root_arena, der, none_buf[0..0], store, host, NOW, x509.strict_policy) catch @panic(what);
 }
 
 fn expectErr(der: []const u8, store: *x509.TrustStore, host: []const u8, want: u8, what: []const u8) void {
     var none_buf: [1][]const u8 = undefined;
     var matched: bool = false;
-    x509.x509VerifyChain(&g_root_arena, der, none_buf[0..0], store, host, NOW) catch |e| {
+    x509.x509VerifyChainPolicy(&g_root_arena, der, none_buf[0..0], store, host, NOW, x509.strict_policy) catch |e| {
         if (want == E_BADSIG) matched = e == error.BadSignature;
         if (want == E_UNSUPPORTED) matched = e == error.UnsupportedAlgorithm;
         ck(matched, what);
@@ -131,7 +131,7 @@ fn expectUnsupported(der: []const u8, c: *const x509.Cert, what: []const u8) voi
     x509.trustStoreLoad(&g_synth_arena, g_synth_bin[0..n], &st) catch @panic(what);
     var none_buf: [1][]const u8 = undefined;
     var matched: bool = false;
-    x509.x509VerifyChain(&g_synth_arena, der, none_buf[0..0], &st, "pss-trailer.example.test", NOW) catch |e| {
+    x509.x509VerifyChainPolicy(&g_synth_arena, der, none_buf[0..0], &st, "pss-trailer.example.test", NOW, x509.strict_policy) catch |e| {
         matched = e == error.UnsupportedAlgorithm;
     };
     ck(matched, what);
@@ -180,6 +180,10 @@ const OID_RSA_PSS = [_]u8{ 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0a 
 const OID_MGF1 = [_]u8{ 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x08 };
 const OID_SHA256 = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01 };
 const OID_SHA384 = [_]u8{ 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x02 };
+const OID_SAN = [_]u8{ 0x55, 0x1d, 0x11 };
+const OID_BC = [_]u8{ 0x55, 0x1d, 0x13 };
+const OID_KU = [_]u8{ 0x55, 0x1d, 0x0f };
+const OID_EKU = [_]u8{ 0x55, 0x1d, 0x25 };
 
 fn makeHashAlg(out: []u8, oid: []const u8) usize {
     var inner_buf: [32]u8 = undefined;
@@ -263,6 +267,50 @@ fn makeValidity(out: []u8) usize {
     return w.n;
 }
 
+fn makeSimpleExtension(out: []u8, oid: []const u8, value: []const u8) usize {
+    var inner_buf: [64]u8 = undefined;
+    var inner = W{ .b = inner_buf[0..], .n = 0 };
+    wTlv(&inner, 0x06, oid);
+    wTlv(&inner, 0x04, value);
+    var w = W{ .b = out, .n = 0 };
+    wTlv(&w, 0x30, inner.b[0..inner.n]);
+    return w.n;
+}
+
+fn makeSyntheticExtensions(out: []u8) usize {
+    const dns = "pss-trailer.example.test";
+    const bc_val = [_]u8{ 0x30, 0x00 };
+    const ku_val = [_]u8{ 0x03, 0x02, 0x07, 0x80 };
+    const eku_val = [_]u8{ 0x30, 0x0a, 0x06, 0x08, 0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x01 };
+    var gn_buf: [64]u8 = undefined;
+    var gn = W{ .b = gn_buf[0..], .n = 0 };
+    wHeader(&gn, 0x82, dns.len);
+    wBytes(&gn, dns);
+    var san_seq_buf: [96]u8 = undefined;
+    var san_seq = W{ .b = san_seq_buf[0..], .n = 0 };
+    wTlv(&san_seq, 0x30, gn.b[0..gn.n]);
+    var san_ext_buf: [128]u8 = undefined;
+    const san_ext = makeSimpleExtension(san_ext_buf[0..], OID_SAN[0..], san_seq.b[0..san_seq.n]);
+    var bc_buf: [64]u8 = undefined;
+    const bc_len = makeSimpleExtension(bc_buf[0..], OID_BC[0..], bc_val[0..]);
+    var ku_buf: [64]u8 = undefined;
+    const ku_len = makeSimpleExtension(ku_buf[0..], OID_KU[0..], ku_val[0..]);
+    var eku_buf: [96]u8 = undefined;
+    const eku_len = makeSimpleExtension(eku_buf[0..], OID_EKU[0..], eku_val[0..]);
+    var exts_buf: [512]u8 = undefined;
+    var exts = W{ .b = exts_buf[0..], .n = 0 };
+    wBytes(&exts, san_ext_buf[0..san_ext]);
+    wBytes(&exts, bc_buf[0..bc_len]);
+    wBytes(&exts, ku_buf[0..ku_len]);
+    wBytes(&exts, eku_buf[0..eku_len]);
+    var exts_seq_buf: [528]u8 = undefined;
+    var exts_seq = W{ .b = exts_seq_buf[0..], .n = 0 };
+    wTlv(&exts_seq, 0x30, exts.b[0..exts.n]);
+    var w = W{ .b = out, .n = 0 };
+    wTlv(&w, 0xa3, exts_seq.b[0..exts_seq.n]);
+    return w.n;
+}
+
 fn makeTbs(out: []u8, inner_alg: []const u8, issuer: []const u8,
     subject: []const u8, spki: []const u8) usize
 {
@@ -281,6 +329,8 @@ fn makeTbs(out: []u8, inner_alg: []const u8, issuer: []const u8,
 
     var validity_buf: [64]u8 = undefined;
     const validity = makeValidity(validity_buf[0..]);
+    var ext_buf: [1024]u8 = undefined;
+    const ext_len = makeSyntheticExtensions(ext_buf[0..]);
 
     var body_buf: [2048]u8 = undefined;
     var body = W{ .b = body_buf[0..], .n = 0 };
@@ -291,6 +341,7 @@ fn makeTbs(out: []u8, inner_alg: []const u8, issuer: []const u8,
     wBytes(&body, validity_buf[0..validity]);
     wBytes(&body, subject);
     wBytes(&body, spki);
+    wBytes(&body, ext_buf[0..ext_len]);
 
     var w = W{ .b = out, .n = 0 };
     wTlv(&w, 0x30, body.b[0..body.n]);
