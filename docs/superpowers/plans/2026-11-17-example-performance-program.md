@@ -1885,3 +1885,241 @@ Expected: 0 failures; no adapter remains; behavior/bytes unchanged.
 git add examples/z98/common/tls_http.zig examples/z98/common/mock_http.zig examples/z98/common/tests/tls_http_test.zig examples/z98/z98arch/main.zig examples/z98/z98sky/main.zig examples/z98/z98up/main.zig examples/z98/z98wall/main.zig examples/z98/z98wall/fetch.zig
 git commit -m "refactor(common): alias canonical transport factory"
 ```
+
+### Task 30A: TOFU pin store helper
+
+Operator rulings 2026-12-14: Task 30 proceeds with seam removal if low risk; do not rotate the seed yet; wire new tests only (no tier-harness refactor). Split Task 30 into 30A-30D. Gates run against `/tmp/p5post_v178/zig1_5_clean`; after any `sf/src/std*.zig` edit, sync the edited std files into `/tmp/p5post_v178/lib/` before gating (compiler binary unchanged). All build/Wine/Xvfb runs are sequential.
+
+**Files:**
+- Create: `examples/z98/common/tofu_pins.zig`
+- Create: `examples/z98/common/tests/tofu_pins_test.zig`
+- Modify: `examples/z98/common/tests/tier_common.sh` (wire tofu_pins_test)
+- Modify: `examples/z98/z98gem/main.zig`, `examples/z98/z98print/main.zig`
+- Delete: `examples/z98/z98gem/known.zig`, `examples/z98/z98print/known.zig`
+
+**Interfaces:**
+- Consumes: `std.str.eql`, `std.io.fileOpen/fileRead/fileWrite/fileClose`, `std_parse.parseUint/parseInt64/itoa64/utoa`.
+- Produces (exact public API; existing bodies move verbatim except caller-supplied banner and added `shaEquals`):
+  - `pub const HOST_MAX: usize = 256;`, `pub const MAX_HOSTS: usize = 64;`
+  - `pub const KnownHost = struct { host: [HOST_MAX]u8, port: u16, sha256: [32]u8, first_seen: i64, not_after: i64 };`
+  - `pub const Store = struct { entries: [MAX_HOSTS]KnownHost, count: usize };`
+  - `pub fn init(store: *Store) void`
+  - `pub fn hostSlice(entry: *const KnownHost) []const u8`
+  - `pub fn find(store: *const Store, host: []const u8, port: u16) ?usize`
+  - `pub fn shaEquals(entry: *const KnownHost, sha256: []const u8) bool` (false when `sha256.len < 32`, else byte-compare 32)
+  - `pub fn add(store: *Store, host: []const u8, port: u16, sha256: []const u8, first_seen: i64, not_after: i64) bool`
+  - `pub fn load(store: *Store, path: []const u8) void`
+  - `pub fn save(store: *const Store, path: []const u8, banner: []const u8) bool`
+- Banner is caller-supplied verbatim and must preserve exact existing bytes: gem `"# z98gem known_hosts v1\n"`, print `"# z98print known_hosts v1\n"`. Parser/store/saver bodies are otherwise byte-identical to gem `known.zig` (including 16 KiB buffers, five-field line requirement, 64-entry cap, uppercase hex acceptance, silent malformed-line ignore).
+- Policy stays app-local: gem always modal first/expired/CHANGED; print CLI auto-pins/auto-renews while UI is modal; print sets/re-verifies expected pins.
+
+- [ ] **Step 1: Write the failing test**
+
+`examples/z98/common/tests/tofu_pins_test.zig`: import `../tofu_pins.zig`, `std_file.zig`, `std_arena.zig`. Use `/tmp/tofu_pins_test_a.ini` and `/tmp/tofu_pins_test_b.ini`, removing them before/after. Assert:
+- `init` count 0; `add("pq.test",1965,sha[0..],1800000000,1900000000)` true where `sha[i]=i`; `find` returns index 0; `hostSlice` = `"pq.test"`; `shaEquals(...,sha[0..])` true, `shaEquals(...,sha[0..31])` false, wrong byte false.
+- `add` rejects empty host and 256-byte host; adding 64 entries succeeds and the 65th fails.
+- `save` with banner `"# test known_hosts v1\n"` returns true; read raw file equals exactly:
+  `"# test known_hosts v1\nhost=pq.test port=1965 sha256=000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f first_seen=1800000000 not_after=1900000000\n"`.
+- load into a fresh store from that file yields count 1, find 0, port 1965, `shaEquals`, and both timestamps; loading a malformed-line file (`host=x port=0 ...`) yields count 0.
+- output `tofu_pins_test ok\n` (or FAIL + exit 1); `ck` prints `<name> 1/0` lines.
+
+- [ ] **Step 2: Verify RED**
+
+```bash
+ZIG=/tmp/p5post_v178/zig1_5_clean
+OUT=/tmp/t30a_test && rm -rf "$OUT" && mkdir -p "$OUT"
+"$ZIG" -fsafe -o "$OUT" examples/z98/common/tests/tofu_pins_test.zig
+```
+Expected: compile failure (module missing).
+
+- [ ] **Step 3: Implement `common/tofu_pins.zig`**
+
+Copy the shared store/parser/saver bodies verbatim from gem `known.zig`, add `shaEquals` for print, and thread `banner` into `save`. Do not change storage semantics or add short-SHA guards to `add`.
+
+- [ ] **Step 4: Verify the new test passes**
+
+Build/link with the emitted `build_target.sh linux`, run, expect `tofu_pins_test ok`.
+
+- [ ] **Step 5: Migrate z98gem and z98print; delete app-local known.zig**
+
+Change imports to `const known = @import("../common/tofu_pins.zig");`; pass the exact banner at each `known.save` call. In print `prepareTofu` and `classifyTofuUi`, replace the inline 32-byte SHA comparisons with `known.shaEquals(k, sha[0..])`. Delete both app-local `known.zig` files. Keep all TOFU decision code and messages unchanged.
+
+- [ ] **Step 6: Wire and verify**
+
+Add `tofu_pins_test` to `tier_common.sh` (header comment + build/run block); summary becomes `12 passed, 0 failed`.
+
+```bash
+ZIG=/tmp/p5post_v178/zig1_5_clean
+ZIG="$ZIG" sh examples/z98/common/tests/tier_common.sh     # 12/0
+ZIG="$ZIG" sh examples/z98/z98gem/tests/tier_gem.sh
+ZIG="$ZIG" sh examples/z98/z98print/tests/tier_print.sh
+```
+Expected: 0 failures; gem/print `known_hosts.ini` fixtures byte-identical and every TOFU check unchanged. Run sequentially (Wine/Xvfb one at a time). Retry a documented Wine close flake once.
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add examples/z98/common/tofu_pins.zig examples/z98/common/tests/tofu_pins_test.zig examples/z98/common/tests/tier_common.sh examples/z98/z98gem/main.zig examples/z98/z98print/main.zig examples/z98/z98gem/known.zig examples/z98/z98print/known.zig
+git commit -m "refactor(common): share TOFU pin store"
+```
+
+### Task 30B: shared raw TLS connector
+
+**Files:**
+- Create: `examples/z98/common/tls_conn.zig`
+- Create: `examples/z98/common/tests/tls_conn_test.zig`
+- Modify: `examples/z98/common/tests/tier_common.sh` (wire tls_conn_test)
+- Modify: `examples/z98/z98gem/main.zig`, `examples/z98/z98irc/main.zig`
+
+**Interfaces:**
+- Consumes: `std_net`, `std_tls`, `std_tls_io`, `std_rand`, `std_time`.
+- Produces:
+  - `pub const CONNECT_TIMEOUT_MS: u32 = 15000;`
+  - `pub const IO_TIMEOUT_MS: u32 = 15000;`
+  - `pub const Conn = struct { io: tls_io.TlsIo, connected: bool };`
+  - `pub fn deriveSeed(now_unix: i64, high_res: u64, sock: net.Socket) u64` = `@intCast(u64, now_unix) ^ high_res ^ @intCast(u64, sock)`.
+  - `pub fn waitIo(io: *tls_io.TlsIo, timeout_ms: u32) bool` (exact existing select loop: pending ? writefds : readfds; `net.select(fd+1,...,timeout_ms) > 0`).
+  - `pub fn open(conn: *Conn, host: []const u8, port: u16, session: *tls.TlsSession, rng: *rand.Xoshiro256, cfg: *tls.TlsConfig) bool`
+  - `pub fn close(conn: *Conn) void` (no-op unless `conn.connected`; then `tls_io.tlsIoCloseForce(&conn.io)` and `connected=false`).
+- `open` behavior exactly reproduces both live app connectors: `conn.connected=false`; module-once `net.init`; `resolve`; `tcpSocket`; `connectToIp(...,CONNECT_TIMEOUT_MS)`; close socket on connect/nonblocking failure; `seed=deriveSeed(cfg.now_unix,time.highRes(),sock)`; `rng.*=rand.xoshiroInit(seed)`; `cfg.hostname=host`; `cfg.rng=rng`; `tls.tlsInit(session,cfg)`; `tlsIoInit(&conn.io,session,sock)`; handshake pump with `IO_TIMEOUT_MS` wait on WouldBlock and guard 100000; force-close on any failure; set `connected=true` only on success. No heap/arena; caller owns Conn/session/rng/config.
+- App protocol/replay stays local: gem test replay/TOFU/TLS1.2-1.3; irc TLS1.3 CA/nonblocking `srcRead`/`PushSource`/line framing/CRLF send.
+
+- [ ] **Step 1: Write the failing test**
+
+`examples/z98/common/tests/tls_conn_test.zig`: import `../tls_conn.zig`; assert `CONNECT_TIMEOUT_MS == 15000`, `IO_TIMEOUT_MS == 15000`, `deriveSeed(0x1122334455667788,0x0102030405060708,9) == 0x1020304050607089`, `deriveSeed(0,0,0) == 0`; output `tls_conn_test ok\n` / FAIL+exit 1.
+
+- [ ] **Step 2: Verify RED** (module missing; compile with `-fsafe`).
+
+- [ ] **Step 3: Implement `common/tls_conn.zig`** with the exact Interfaces block and bodies above.
+
+- [ ] **Step 4: Verify the new test passes** (`tls_conn_test ok`).
+
+- [ ] **Step 5: Migrate z98gem**
+
+- Import `tls_conn`; replace globals `g_io`, `g_sock`, `g_connected`, `g_net_inited` with `var g_conn: tls_conn.Conn = undefined;`; initialize `g_conn.connected = false;` at start of `main`.
+- Delete local `CONNECT_TIMEOUT_MS`, `IO_TIMEOUT_MS`, `ensureNet`, `waitIo`.
+- Split existing `initTls`: add `fn makeTlsConfig(host: []const u8) tls.TlsConfig` returning the exact existing `.store=&g_empty_store`, `.rng=&g_tls_rng`, `.now_unix=g_now`, TLS1.2-1.3, `.tofu`, and false ALPN/chacha/aes256/pq fields; keep `initTls(host,seed)` for replay/test (`g_tls_rng = rand.xoshiroInit(seed); var cfg = makeTlsConfig(host); tls.tlsInit(&g_tls_session,&cfg);`).
+- `openConnection`: test branch preserves replay and sets `g_conn.connected=true`; live branch builds `var cfg=makeTlsConfig(host)` and returns `tls_conn.open(&g_conn,host,port,&g_tls_session,&g_tls_rng,&cfg)`.
+- `closeConnection`: return if `!g_conn.connected`; if `!g_test_mode` call `tls_conn.close(&g_conn)`; set `g_conn.connected=false`.
+- Replace `.io = &g_io` with `.io = &g_conn.io`; use `tls_conn.waitIo(...,tls_conn.IO_TIMEOUT_MS)` in `srcRead`. Remove the now-unused `net` import; keep `tls_io` type use.
+
+- [ ] **Step 6: Migrate z98irc**
+
+- Import `tls_conn`; same `g_conn` replacement and `g_conn.connected=false` initialization in `main`; delete local timeouts/`ensureNet`/`waitIo`.
+- Change `makeTlsConfig(host: []const u8)` to stop resetting `g_tls_rng`; delete `initTls`; `openConnection` builds `g_tls_cfg=makeTlsConfig(host)` and returns `tls_conn.open(&g_conn,host,port,&g_tls_session,&g_tls_rng,&g_tls_cfg)`. In `testBootstrap`, preserve the previous RNG/config setup explicitly: `g_tls_rng = rand.xoshiroInit(0x5A17C0DE); g_tls_cfg = makeTlsConfig("pq.test");`.
+- `closeConnection` calls `tls_conn.close(&g_conn)`.
+- Replace all `g_io` uses with `g_conn.io` (`Src`, `runSession`, `testBootstrap`, `irc.setSend` context); replace `g_connected = true` with `g_conn.connected = true`; use `tls_conn.waitIo(...,tls_conn.IO_TIMEOUT_MS)` in `srcRead`, `pushPeekWait`, `tlsSend`. Remove unused `net` import.
+
+- [ ] **Step 7: Wire and verify**
+
+Wire `tls_conn_test` into `tier_common.sh`; summary becomes `13 passed, 0 failed`.
+
+```bash
+ZIG=/tmp/p5post_v178/zig1_5_clean
+ZIG="$ZIG" sh examples/z98/common/tests/tier_common.sh     # 13/0
+ZIG="$ZIG" sh examples/z98/z98gem/tests/tier_gem.sh
+ZIG="$ZIG" sh examples/z98/z98irc/tests/tier_irc.sh
+```
+Expected: 0 failures; gem/irc fixtures byte-identical; no live network. Run sequentially; retry a documented Wine close flake once.
+
+- [ ] **Step 8: Commit**
+
+```bash
+git add examples/z98/common/tls_conn.zig examples/z98/common/tests/tls_conn_test.zig examples/z98/common/tests/tier_common.sh examples/z98/z98gem/main.zig examples/z98/z98irc/main.zig
+git commit -m "refactor(common): share raw TLS connector"
+```
+
+### Task 30C: explicit StateIo/UploadIo seams and z98arch migration
+
+**Files:**
+- Modify: `sf/src/std_state.zig`, `sf/src/std_upload.zig`
+- Modify: `repro/mi_matrix/stdlib_state_rollback_xmod/main.zig`, `repro/mi_matrix/stdlib_upload_xmod/main.zig` (+ `NOTES.md` wording)
+- Modify: `examples/z98/z98arch/ia.zig`, `examples/z98/z98arch/tests/arch_test.zig`
+- Modify: `examples/z98/z98up/tests/up_test.zig` (remove removed-seam assignment only)
+
+**Interfaces:**
+- `std_state` removes `pub var fs_write/fs_remove/fs_rename` and adds:
+  - `pub const StateIo = struct { write_fn: fn([]const u8, []const u8) file.FileError!void, remove_fn: fn([]const u8) file.FileError!void, rename_fn: fn([]const u8, []const u8) file.FileError!void };`
+  - `pub fn stateIoDefault() StateIo` returning `file.writeAll/file.remove/file.rename`.
+  - `pub fn writeTextState(path: []const u8, body: []const u8) StateError!void` remains a wrapper (`var io=stateIoDefault(); return writeTextStateWith(&io,path,body);`).
+  - `pub fn writeTextStateWith(io: *const StateIo, path: []const u8, body: []const u8) StateError!void` = existing body using `io.write_fn/remove_fn/rename_fn`.
+- `std_upload` removes `pub var sleep_fn` and adds:
+  - `pub const UploadIo = struct { sleep_fn: fn (u32) void };`
+  - `pub fn uploadIoDefault() UploadIo` returning `time_mod.sleepMs`.
+  - `pub fn uploadStream(t,method,url,headers,content_type,source,state,chunk_size,arena,out) UploadError!void` remains wrapper (`var io=uploadIoDefault(); return uploadStreamWith(&io, ...);`).
+  - `pub fn uploadStreamWith(io: *const UploadIo, t,method,url,headers,content_type,source,state,chunk_size,arena,out) UploadError!void` = existing body; private `sleepBackoff(io,state)` calls `io.sleep_fn`.
+- `z98arch` adds `pub fn publishSourceWithIo(io: *const up.UploadIo, factory: *http.TransportFactory, key: []const u8, filename: []const u8, now_unix: i64, source: *up.UploadSource, work_arena: *arena_mod.Arena, out: *PublishResult) IaError!void` (existing body with `io.sleep_fn(ustate.next_delay_ms)`); `publishSource(...)` remains a wrapper using `var io=up.uploadIoDefault(); return publishSourceWithIo(&io,...)`; `publishFile` unchanged.
+
+- [ ] **Step 1: Update consumers to the explicit seams first (RED)**
+
+- `stdlib_state_rollback_xmod`: `commitRenameFailed` builds `var io=state.stateIoDefault(); io.rename_fn=failCommitRename;` and calls `state.writeTextStateWith(&io,PATH,body)`; remove the `state.fs_rename = ...` / restore lines and update comments.
+- `stdlib_upload_xmod`: add `var g_upload_io: up.UploadIo = undefined;`; in `main` set `g_upload_io = up.uploadIoDefault(); g_upload_io.sleep_fn = recordSleep;`; change all 13 `up.uploadStream(` calls to `up.uploadStreamWith(&g_upload_io,`.
+- `arch_test.zig`: add `var g_up_io: up.UploadIo = undefined;`; in `run` set `g_up_io = up.uploadIoDefault(); g_up_io.sleep_fn = recordSleep;`; replace all six `ia.publishSource(&fac,...` calls with `ia.publishSourceWithIo(&g_up_io, &fac,...`; remove `up.sleep_fn = recordSleep;`.
+- Run the updated fixtures/arch_test compile to verify RED (missing `StateIo`/`UploadIo`/`*With` APIs): `run_fixtures.sh` reports emit failure; `tier_arch` compile fails.
+
+- [ ] **Step 2: Implement the std seams and z98arch API**
+
+Edit `std_state.zig`, `std_upload.zig`, `ia.zig` per Interfaces. In `z98up/up_test.zig` delete `up.sleep_fn = upSleep;` (std seam removed; no assertion depends on it). Update fixture comments/NOTES to name the explicit seams.
+
+- [ ] **Step 3: Sync edited std files and verify GREEN**
+
+```bash
+cp sf/src/std_state.zig sf/src/std_upload.zig /tmp/p5post_v178/lib/
+ZIG=/tmp/p5post_v178/zig1_5_clean
+bash scripts/stdlib/run_fixtures.sh "$ZIG" repro/mi_matrix/stdlib_state_rollback_xmod repro/mi_matrix/stdlib_upload_xmod repro/mi_matrix/stdlib_time_sync_gate_xmod
+ZIG="$ZIG" sh examples/z98/common/tests/tier_common.sh     # 13/0
+ZIG="$ZIG" sh examples/z98/z98arch/tests/tier_arch.sh
+ZIG="$ZIG" sh examples/z98/z98up/tests/tier_up.sh
+```
+Expected: all fixtures/gates 0 failures; default wrappers unchanged; injected rename/sleep still observed; no mutable std seam remains.
+
+- [ ] **Step 4: Commit**
+
+```bash
+git add sf/src/std_state.zig sf/src/std_upload.zig repro/mi_matrix/stdlib_state_rollback_xmod/main.zig repro/mi_matrix/stdlib_upload_xmod/main.zig repro/mi_matrix/stdlib_upload_xmod/NOTES.md examples/z98/z98arch/ia.zig examples/z98/z98arch/tests/arch_test.zig examples/z98/z98up/tests/up_test.zig
+git commit -m "refactor(std): add explicit state and upload seams"
+```
+
+### Task 30D: remove/relocate stdlib test-only seams
+
+**Files:**
+- Modify: `sf/src/std_http1.zig` (delete `sendMemory`, `connMemory`, `connWithSend`; keep `connSocket`)
+- Modify: `examples/z98/common/tests/lan_http_pump_test.zig`
+- Modify: `repro/mi_matrix/stdlib_http1_parse_xmod/main.zig`
+- Modify: `sf/src/std_rootca.zig` (remove `pq_test` import and `pqTestBundle`/`pqTestAnchorCount`)
+- Modify: `repro/mi_matrix/stdlib_pq_roots_xmod/main.zig`, `NOTES.md`
+- Modify: `sf/src/std_os.zig` (`debuggeeStdio(out_path: ?[]const u8) void`; remove env lookup and `Z9DBG_CHILD_OUT` comment)
+- Modify: `examples/z98/z9dbg/backend_linux.zig`
+
+**Interfaces:**
+- `std_http1.Conn` fields remain public; tests/fixtures construct `Conn{ .fd=-1, .out=out, .used=0, .sent=0, .want_write=false, .closed=false, .send=sendFn }` locally. `SendFn` remains public.
+- `std_rootca` public surface is only `RootCaError`, `bundle()`, `anchorCount()`, `loadStore()`, `timeGate()`; PQ test accessors live only in `std_pq_test` (fixture imports `pq = @import("std_pq_test.zig")` directly).
+- `std_os.debuggeeStdio(out_path: ?[]const u8)` still always redirects fd 0 to `/dev/null`; when `out_path` is non-null and `<4096` bytes it opens/truncates that path and dup2s stdout/stderr; z9dbg supplies `os.env("Z9DBG_CHILD_OUT")` at the fork/exec child site. Env name is absent from `std_os`.
+
+- [ ] **Step 1: Relocate consumers locally**
+
+- In `lan_http_pump_test.zig` and `stdlib_http1_parse_xmod/main.zig`, add local `memSend(w:*Conn,data) HttpError!usize` (returns data.len) and a local `makeConn(out,send)` returning the `http1.Conn` literal above; replace `http1.connMemory`/`http1.connWithSend` calls (pump test: two connWithSend + one connMemory; HTTP1 fixture: two connMemory + four connWithSend).
+- In `stdlib_pq_roots_xmod/main.zig`, replace `rootca.pqTestBundle()`/`rootca.pqTestAnchorCount()` with `pq.pqTestBundle()`/`pq.pqTestAnchorCount()` at all three uses (keep classical `rootca.bundle()/anchorCount()` checks and output bytes); update header/NOTES wording to direct `std_pq_test` ownership.
+- In `z9dbg/backend_linux.zig`, call `os.debuggeeStdio(os.env("Z9DBG_CHILD_OUT"));`. Verify RED for the new signature when compiled against old `std_os` (too many arguments).
+
+- [ ] **Step 2: Remove the std seams**
+
+Edit `std_http1.zig` to delete the three test constructors/helper; edit `std_rootca.zig` to delete the `std_pq_test` import and two forwarders; edit `std_os.zig` to take `out_path: ?[]const u8` and remove `env("Z9DBG_CHILD_OUT")` while preserving stdin `/dev/null`, length guard, open flags, and dup2 behavior. Keep classical rootca/TLS/HTTP production paths unchanged.
+
+- [ ] **Step 3: Sync edited std files and verify GREEN**
+
+```bash
+cp sf/src/std_http1.zig sf/src/std_rootca.zig sf/src/std_os.zig /tmp/p5post_v178/lib/
+ZIG=/tmp/p5post_v178/zig1_5_clean
+bash scripts/stdlib/run_fixtures.sh "$ZIG" repro/mi_matrix/stdlib_http1_parse_xmod repro/mi_matrix/stdlib_pq_roots_xmod repro/mi_matrix/stdlib_rootca_store_xmod
+ZIG="$ZIG" sh examples/z98/common/tests/tier_common.sh     # 13/0
+ZIG="$ZIG" sh examples/z98/z9dbg/tests/tier_dbg.sh
+```
+Also verify `sf/src/std_http1.zig` has no `connMemory`/`connWithSend`/`sendMemory`, `sf/src/std_rootca.zig` has no `pq_test`/`pqTest*`, and `sf/src/std_os.zig` has no `Z9DBG_CHILD_OUT`; fixture outputs and debugger goldens remain byte-identical.
+
+- [ ] **Step 4: Commit**
+
+```bash
+git add sf/src/std_http1.zig sf/src/std_rootca.zig sf/src/std_os.zig examples/z98/common/tests/lan_http_pump_test.zig repro/mi_matrix/stdlib_http1_parse_xmod/main.zig repro/mi_matrix/stdlib_pq_roots_xmod/main.zig repro/mi_matrix/stdlib_pq_roots_xmod/NOTES.md examples/z98/z9dbg/backend_linux.zig
+git commit -m "refactor(std): remove test-only production seams"
+```
