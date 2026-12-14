@@ -1,7 +1,7 @@
 // stdlib_pq_roots_xmod — STDLIB PQ test roots (M4B Task 12).
 //
-// Consumes the test-only PQ trust root bundle owned by `std_pq_test` through
-// `std_rootca.pqTestBundle()` / `pqTestAnchorCount()`. The bundle is a pinned
+// Consumes the test-only PQ trust root bundle owned directly by `std_pq_test`
+// through `pq.pqTestBundle()` / `pq.pqTestAnchorCount()`. The bundle is a pinned
 // `Z98CA100` trust-store vector whose single anchor is an SLH-DSA-SHA2-128f
 // SPKI. The fixture reconstructs that same test key from fixed seeds, checks
 // the bundle's SPKI matches the derived key (provenance), then builds a leaf
@@ -470,9 +470,9 @@ fn initRootIdentity() void {
 }
 
 fn checkRootBundle() void {
-    const rb = rootca.pqTestBundle();
+    const rb = pq.pqTestBundle();
     ck(rb.len == 106, "pq test bundle length");
-    ck(rootca.pqTestAnchorCount() == 1, "pq test anchor count");
+    ck(pq.pqTestAnchorCount() == 1, "pq test anchor count");
     ck(rootca.anchorCount() == 118, "classical anchor count unchanged");
     ck(rootca.bundle().len == 55710, "classical bundle unchanged");
 
@@ -490,7 +490,7 @@ fn checkRootBundle() void {
     std.io.write("pqroots bundle ");
     writeUnsigned(@intCast(u64, rb.len));
     std.io.write(" anchors ");
-    writeUnsigned(@intCast(u64, rootca.pqTestAnchorCount()));
+    writeUnsigned(@intCast(u64, pq.pqTestAnchorCount()));
     std.io.writeByte('\n');
 }
 

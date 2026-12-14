@@ -1,9 +1,9 @@
 # stdlib_pq_roots_xmod — PQ test roots (Task 12)
 
-Deterministic stdout (see `expected.txt`), exit code 0. `std_rootca` forwards
-`pqTestBundle()` / `pqTestAnchorCount()` to the test-only PQ root bundle owned
-by `std_pq_test`; the shipped classical `bundle()` (55,710 B, 118 anchors) and
-`anchorCount()` are unchanged.
+Deterministic stdout (see `expected.txt`), exit code 0. The fixture reads
+`pqTestBundle()` / `pqTestAnchorCount()` directly from `std_pq_test`; the
+shipped classical `bundle()` (55,710 B, 118 anchors) and `anchorCount()` are
+unchanged.
 
 ## Provenance / external signer
 

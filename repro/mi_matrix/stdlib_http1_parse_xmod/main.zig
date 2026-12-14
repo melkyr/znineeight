@@ -278,6 +278,23 @@ fn blockThenSend(w: *h.Conn, data: []const u8) h.HttpError!usize {
     return want;
 }
 
+fn memSend(w: *h.Conn, data: []const u8) h.HttpError!usize {
+    _ = w;
+    return data.len;
+}
+
+fn makeConn(out: []u8, send: h.SendFn) h.Conn {
+    return h.Conn{
+        .fd = -1,
+        .out = out,
+        .used = 0,
+        .sent = 0,
+        .want_write = false,
+        .closed = false,
+        .send = send,
+    };
+}
+
 fn buildCapped(buf: []u8, fill: usize) []const u8 {
     var n: usize = 0;
     const prefix: []const u8 = "GET / HTTP/1.1\r\n";
@@ -380,7 +397,7 @@ pub fn main() void {
     expectParseErr(emptyname, error.BadRequest, "empty-name");
 
     var out: [128]u8 = undefined;
-    var w = h.connMemory(out[0..]);
+    var w = makeConn(out[0..], memSend);
     h.writeStatus(&w, 200, "OK") catch @panic("status");
     h.writeHeader(&w, "Content-Type", "text/plain") catch @panic("header");
     h.writeHeader(&w, "Content-Length", "5") catch @panic("header");
@@ -391,7 +408,7 @@ pub fn main() void {
     io.write("\n");
 
     var hout: [128]u8 = undefined;
-    var hw = h.connMemory(hout[0..]);
+    var hw = makeConn(hout[0..], memSend);
     h.writeStatus(&hw, 200, "OK") catch @panic("head status");
     h.writeHeader(&hw, "Content-Length", "5") catch @panic("head header");
     h.endHeaders(&hw) catch @panic("head end");
@@ -400,7 +417,7 @@ pub fn main() void {
     io.write("\n");
 
     var sout: [128]u8 = undefined;
-    var sw = h.connWithSend(sout[0..], shortSend);
+    var sw = makeConn(sout[0..], shortSend);
     h.writeStatus(&sw, 200, "OK") catch @panic("short status");
     h.writeHeader(&sw, "Content-Type", "text/plain") catch @panic("short header");
     h.writeHeader(&sw, "Content-Length", "5") catch @panic("short header");
@@ -427,7 +444,7 @@ pub fn main() void {
     io.write("\n");
 
     var cout: [8]u8 = undefined;
-    var cw = h.connWithSend(cout[0..], capSend);
+    var cw = makeConn(cout[0..], capSend);
     h.writeBody(&cw, "ABCDEF") catch @panic("compact body1");
     h.flush(&cw) catch @panic("compact flush1");
     h.writeBody(&cw, "XYZ") catch @panic("compact body2");
@@ -445,7 +462,7 @@ pub fn main() void {
     io.write("\n");
 
     var mout: [8]u8 = undefined;
-    var mw = h.connWithSend(mout[0..], blockThenSend);
+    var mw = makeConn(mout[0..], blockThenSend);
     h.writeBody(&mw, "ABCD") catch @panic("midbody body1");
     h.writeBody(&mw, "EF") catch @panic("midbody body2");
     ck(eq(mout[0..mw.used], "ABCDEF"), "midbody pre out");
@@ -486,7 +503,7 @@ pub fn main() void {
     io.write("\n");
 
     var tout: [4]u8 = undefined;
-    var tw = h.connWithSend(tout[0..], streamSend);
+    var tw = makeConn(tout[0..], streamSend);
     var sbody: []const u8 = "0123456789ABCDEFGHIJ";
     var soff: usize = 0;
     while (soff < sbody.len) {

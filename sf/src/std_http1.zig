@@ -300,29 +300,12 @@ pub fn parseRequest(buf: []const u8, out: *Request) HttpError!?usize {
 
 // --- nonblocking response writer --------------------------------------------
 
-fn sendMemory(w: *Conn, data: []const u8) HttpError!usize {
-    _ = w;
-    return data.len;
-}
-
 fn sendSocket(w: *Conn, data: []const u8) HttpError!usize {
     const n = net.sendNonBlocking(&w.fd, data) catch |e| {
         if (e == error.WouldBlock) return error.WouldBlock;
         return error.SendFailed;
     };
     return n;
-}
-
-pub fn connMemory(out: []u8) Conn {
-    return Conn{
-        .fd = -1,
-        .out = out,
-        .used = 0,
-        .sent = 0,
-        .want_write = false,
-        .closed = false,
-        .send = sendMemory,
-    };
 }
 
 pub fn connSocket(fd: net.Socket, out: []u8) Conn {
@@ -334,18 +317,6 @@ pub fn connSocket(fd: net.Socket, out: []u8) Conn {
         .want_write = false,
         .closed = false,
         .send = sendSocket,
-    };
-}
-
-pub fn connWithSend(out: []u8, send: SendFn) Conn {
-    return Conn{
-        .fd = -1,
-        .out = out,
-        .used = 0,
-        .sent = 0,
-        .want_write = false,
-        .closed = false,
-        .send = send,
     };
 }
 

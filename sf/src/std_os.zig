@@ -138,19 +138,18 @@ pub fn clearErrno() void {
 }
 
 // Debuggee standard streams: stdin always becomes /dev/null (the debugger
-// owns fd 0 for commands). Z9DBG_CHILD_OUT optionally redirects the debuggee's
-// stdout+stderr to a path (e.g. /dev/null or a log file); the scripted tier
-// uses this to keep debugger output free of program output while still
+// owns fd 0 for commands). A non-null out_path optionally redirects the
+// debuggee's stdout+stderr to a path (e.g. /dev/null or a log file); the caller
+// supplies this to keep debugger output free of program output while still
 // exercising continue/dump on programs that print.
-pub fn debuggeeStdio() void {
+pub fn debuggeeStdio(out_path: ?[]const u8) void {
     if (@isWindows()) return;
     const fd = pal.open("/dev/null", @intCast(i32, 0), @intCast(i32, 0));
     if (fd >= 0) {
         _ = pal.dup2(fd, @intCast(i32, 0));
         if (fd != 0) _ = pal.close(fd);
     }
-    var out_opt = env("Z9DBG_CHILD_OUT");
-    if (out_opt) |path| {
+    if (out_path) |path| {
         if (path.len >= 4096) return;
         var nbuf: [4096]u8 = undefined;
         var i: usize = 0;

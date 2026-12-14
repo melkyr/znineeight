@@ -28,12 +28,27 @@ fn blockOnceSend(w: *http1.Conn, data: []const u8) http1.HttpError!usize {
     }
     return capSend(w, data);
 }
+fn memSend(w: *http1.Conn, data: []const u8) http1.HttpError!usize {
+    _ = w;
+    return data.len;
+}
+fn makeConn(out: []u8, send: http1.SendFn) http1.Conn {
+    return http1.Conn{
+        .fd = -1,
+        .out = out,
+        .used = 0,
+        .sent = 0,
+        .want_write = false,
+        .closed = false,
+        .send = send,
+    };
+}
 
 fn run() void {
     var work: [4096]u8 = undefined;
     g_cap_len = 0;
 
-    var w = http1.connWithSend(work[0..], capSend);
+    var w = makeConn(work[0..], capSend);
     ck("write_head", lan.writeHead(&w, 200, "OK", "text/plain", 5));
     var sent: usize = 0;
     var hdone: bool = false;
@@ -44,7 +59,7 @@ fn run() void {
 
     g_cap_len = 0;
     g_block = false;
-    var w2 = http1.connWithSend(work[0..], blockOnceSend);
+    var w2 = makeConn(work[0..], blockOnceSend);
     ck("write_head2", lan.writeHead(&w2, 200, "OK", "text/plain", 5));
     var sent2: usize = 0;
     var hdone2: bool = false;
@@ -60,7 +75,7 @@ fn run() void {
     ck("error_body_bounded", tb.len <= tiny.len);
 
     var mem: [64]u8 = undefined;
-    var w3 = http1.connMemory(mem[0..]);
+    var w3 = makeConn(mem[0..], memSend);
     lan.resetW(&w3, -1, mem[0..]);
     ck("reset_w", w3.used == 0 and w3.sent == 0);
 

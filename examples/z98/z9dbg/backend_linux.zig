@@ -348,7 +348,7 @@ fn launch(state: *void, exe: []const u8, args: [][]const u8) backend.BackendErro
     if (pid < 0) return error.LaunchFailed;
     if (pid == 0) {
         _ = os.ptrace(TRACEME, 0, nullPtr(), nullPtr());
-        os.debuggeeStdio();
+        os.debuggeeStdio(os.env("Z9DBG_CHILD_OUT"));
         _ = os.execv(@ptrCast([*]const u8, &path_buf[0]), @ptrCast([*]const [*]const u8, &arg_ptrs[0]));
         os.exit(127);
     }
