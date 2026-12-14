@@ -828,7 +828,6 @@ fn runRedaction(workdir: []const u8) void {
 fn run(fixture_dir: []const u8, workdir: []const u8) void {
     loadFixtures(fixture_dir);
     ck(crypto.crc32("hello") != 0, "crypto available");
-    up.sleep_fn = upSleep;
 
     runDeviceCode();
     runPollFlow();

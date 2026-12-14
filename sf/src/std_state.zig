@@ -8,8 +8,8 @@
 // commit failure rename `.bk` back to `path`. This is rollback-safe, not
 // atomic; the rollback step is mandatory on Win9x.
 //
-// The fs_write/fs_remove/fs_rename seam exists for the focused fault-injection
-// fixture. No second file layer is added here.
+// StateIo is the explicit seam for the focused fault-injection fixture; the
+// default wrapper uses std_file directly. No second file layer is added here.
 const arena_mod = @import("std_arena.zig");
 const file = @import("std_file.zig");
 const crypto = @import("std_crypto.zig");
@@ -22,9 +22,19 @@ pub const StateError = error{
     OutOfMemory,
 };
 
-pub var fs_write: fn([]const u8, []const u8) file.FileError!void = file.writeAll;
-pub var fs_remove: fn([]const u8) file.FileError!void = file.remove;
-pub var fs_rename: fn([]const u8, []const u8) file.FileError!void = file.rename;
+pub const StateIo = struct {
+    write_fn: fn([]const u8, []const u8) file.FileError!void,
+    remove_fn: fn([]const u8) file.FileError!void,
+    rename_fn: fn([]const u8, []const u8) file.FileError!void,
+};
+
+pub fn stateIoDefault() StateIo {
+    return StateIo{
+        .write_fn = file.writeAll,
+        .remove_fn = file.remove,
+        .rename_fn = file.rename,
+    };
+}
 
 const MARKER: []const u8 = "[crc32]";
 const HASH_PREFIX: []const u8 = "hash=0x";
@@ -134,6 +144,11 @@ fn parse(bytes: []u8) StateError![]u8 {
 }
 
 pub fn writeTextState(path: []const u8, body: []const u8) StateError!void {
+    var io = stateIoDefault();
+    return writeTextStateWith(&io, path, body);
+}
+
+pub fn writeTextStateWith(io: *const StateIo, path: []const u8, body: []const u8) StateError!void {
     var tp_buf: [SIBLING_BUF]u8 = undefined;
     var bk_buf: [SIBLING_BUF]u8 = undefined;
     const tp = sibling(path, ".tp", tp_buf[0..]) orelse return error.WriteFailed;
@@ -170,7 +185,7 @@ pub fn writeTextState(path: []const u8, body: []const u8) StateError!void {
     data[p] = '\n';
     p += 1;
 
-    fs_write(tp, data) catch return error.WriteFailed;
+    io.write_fn(tp, data) catch return error.WriteFailed;
 
     var read_store: [MAX_STATE_BYTES]u8 = undefined;
     var rar = arena_mod.init(read_store[0..]);
@@ -178,18 +193,18 @@ pub fn writeTextState(path: []const u8, body: []const u8) StateError!void {
     _ = parse(back) catch return error.WriteFailed;
 
     if (file.exists(bk)) {
-        fs_remove(bk) catch return error.WriteFailed;
+        io.remove_fn(bk) catch return error.WriteFailed;
     }
 
     var had_backup = false;
     if (file.exists(path)) {
-        fs_rename(path, bk) catch return error.RenameFailed;
+        io.rename_fn(path, bk) catch return error.RenameFailed;
         had_backup = true;
     }
 
-    fs_rename(tp, path) catch {
+    io.rename_fn(tp, path) catch {
         if (had_backup) {
-            fs_rename(bk, path) catch {};
+            io.rename_fn(bk, path) catch {};
         }
         return error.RenameFailed;
     };

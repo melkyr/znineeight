@@ -61,9 +61,15 @@ pub const UploadResult = struct {
     location_len: usize,
 };
 
-// Backoff sleep seam: the fixture replaces this with a recorder. Production
-// callers get the real std_time.sleepMs.
-pub var sleep_fn: fn (u32) void = time_mod.sleepMs;
+// Explicit backoff sleep seam: the fixture supplies an UploadIo with a
+// recorder. Production callers get the real std_time.sleepMs via the default.
+pub const UploadIo = struct {
+    sleep_fn: fn (u32) void,
+};
+
+pub fn uploadIoDefault() UploadIo {
+    return UploadIo{ .sleep_fn = time_mod.sleepMs };
+}
 
 const STATE_VERSION: u8 = 1;
 const STATE_BODY: usize = 14;
@@ -172,11 +178,11 @@ fn bumpBackoff(state: *UploadState) void {
 }
 
 // Sleep for the next rung; false when the ladder is exhausted.
-fn sleepBackoff(state: *UploadState) bool {
+fn sleepBackoff(io: *const UploadIo, state: *UploadState) bool {
     if (state.attempts >= MAX_ATTEMPTS) return false;
     state.attempts += 1;
     state.next_delay_ms = backoffDelayMs(state.attempts);
-    sleep_fn(state.next_delay_ms);
+    io.sleep_fn(state.next_delay_ms);
     return true;
 }
 
@@ -623,6 +629,11 @@ pub fn uploadPutRedirect(factory: *http.TransportFactory, method: []const u8, ur
 }
 
 pub fn uploadStream(t: *http.HttpTransport, method: []const u8, url: []const u8, headers: []const http.Header, content_type: []const u8, source: *UploadSource, state: *UploadState, chunk_size: usize, arena: *arena_mod.Arena, out: *UploadResult) UploadError!void {
+    var io = uploadIoDefault();
+    return uploadStreamWith(&io, t, method, url, headers, content_type, source, state, chunk_size, arena, out);
+}
+
+pub fn uploadStreamWith(io: *const UploadIo, t: *http.HttpTransport, method: []const u8, url: []const u8, headers: []const http.Header, content_type: []const u8, source: *UploadSource, state: *UploadState, chunk_size: usize, arena: *arena_mod.Arena, out: *UploadResult) UploadError!void {
     out.location_len = 0;
     if (state.version != STATE_VERSION) return error.BadState;
 
@@ -719,7 +730,7 @@ pub fn uploadStream(t: *http.HttpTransport, method: []const u8, url: []const u8,
                 call_ok = false;
             };
             if (!call_ok) {
-                if (!sleepBackoff(state)) return error.HttpFailed;
+                if (!sleepBackoff(io, state)) return error.HttpFailed;
                 continue;
             }
 
@@ -740,7 +751,7 @@ pub fn uploadStream(t: *http.HttpTransport, method: []const u8, url: []const u8,
                     // Repeated 308 with no advance: count it as a failed attempt
                     // on the shared backoff classifier and fail closed when the
                     // MAX_ATTEMPTS ladder is exhausted.
-                    if (!sleepBackoff(state)) return error.HttpFailed;
+                    if (!sleepBackoff(io, state)) return error.HttpFailed;
                     continue;
                 }
                 ack_mark = ack;
@@ -753,7 +764,7 @@ pub fn uploadStream(t: *http.HttpTransport, method: []const u8, url: []const u8,
                     chunk_done = true;
                 }
             } else if (isTransient(head.status)) {
-                if (!sleepBackoff(state)) return error.HttpFailed;
+                if (!sleepBackoff(io, state)) return error.HttpFailed;
             } else {
                 return error.NonRetryable;
             }

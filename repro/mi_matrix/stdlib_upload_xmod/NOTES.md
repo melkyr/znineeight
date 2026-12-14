@@ -25,7 +25,8 @@ GREEN contract: deterministic byte-exact stdout `upload ok\n` with exit code 0.
 - **Retry/backoff**: a retryable 500 is retried under the deterministic ladder
   (`1000/2000/4000/8000/16000/32000/60000` ms plus deterministic jitter), the
   retried chunk body is replayed from the buffer, and the state is cleared on
-  success. The `std_upload.sleep_fn` seam records delays instead of sleeping.
+  success. The explicit `std_upload.UploadIo.sleep_fn` seam records delays
+  instead of sleeping.
 - **Non-retryable abort**: a source `error.NonRetryable` sends no request; an
   HTTP 401 is returned as `NonRetryable` without a retry or backoff.
 - **`TooLarge`**: `chunk_size=0` with `total_hi != 0` returns `TooLarge` before
@@ -39,6 +40,6 @@ GREEN contract: deterministic byte-exact stdout `upload ok\n` with exit code 0.
 - **lo/hi reassembly**: `totalFromHiLo` reconstructs a 64-bit length into an
   `i64` local (`hi=1, lo=5` -> 4294967301).
 
-The fixture overrides the module backoff sleep seam so the ladder is asserted
-without wall-clock sleeps; it uses a fresh arena per scenario over a global
-storage block.
+The fixture supplies an explicit UploadIo with recording sleep_fn so the ladder
+is asserted without wall-clock sleeps; it uses a fresh arena per scenario over
+a global storage block.

@@ -21,13 +21,15 @@
 // GREEN (contract): deterministic byte-exact stdout `upload ok\n` (RUNRC=0).
 // A mismatch increments g_fail and calls @panic.
 //
-// The backoff sleep seam (`std_upload.sleep_fn`) is replaced with a recorder so
-// the retry ladder is asserted without wall-clock sleeps.
+// The backoff sleep seam is the explicit UploadIo passed to uploadStreamWith;
+// its sleep_fn is replaced with a recorder so the retry ladder is asserted
+// without wall-clock sleeps.
 const std = @import("std");
 const http = @import("std_http.zig");
 const up = @import("std_upload.zig");
 
 var g_fail: u32 = 0;
+var g_upload_io: up.UploadIo = undefined;
 
 fn ck(cond: bool, what: []const u8) void {
     if (!cond) {
@@ -315,7 +317,7 @@ fn runSinglePut() void {
     var hs: [1]http.Header = undefined;
     var out = up.UploadResult{ .location = undefined, .location_len = 0 };
 
-    up.uploadStream(&t, "PUT", "http://example.com/z98/file.bin", hs[0..0], "application/octet-stream", &src, &st, 0, &ar, &out) catch @panic("single put");
+    up.uploadStreamWith(&g_upload_io, &t, "PUT", "http://example.com/z98/file.bin", hs[0..0], "application/octet-stream", &src, &st, 0, &ar, &out) catch @panic("single put");
 
     ck(out.location_len == 2048, "location len");
     ck(eq(out.location[0..out.location_len], g_loc[0..]), "location bytes");
@@ -345,7 +347,7 @@ fn runChunks() void {
     var hs = [1]http.Header{.{ .name = "X-Test", .value = "y" }};
     var out = up.UploadResult{ .location = undefined, .location_len = 0 };
 
-    up.uploadStream(&t, "PUT", "http://example.com/resume", hs[0..], "application/octet-stream", &src, &st, 262144, &ar, &out) catch @panic("chunks");
+    up.uploadStreamWith(&g_upload_io, &t, "PUT", "http://example.com/resume", hs[0..], "application/octet-stream", &src, &st, 262144, &ar, &out) catch @panic("chunks");
 
     ck(g_req_count == 3, "three chunks");
     ck(g_body_bad == 0 and g_head_bad == 0, "chunk request bytes");
@@ -377,7 +379,7 @@ fn runResume308() void {
     var hs: [1]http.Header = undefined;
     var out = up.UploadResult{ .location = undefined, .location_len = 0 };
 
-    up.uploadStream(&t, "PUT", "http://example.com/resume", hs[0..0], "application/octet-stream", &src, &st, 262144, &ar, &out) catch @panic("resume 308");
+    up.uploadStreamWith(&g_upload_io, &t, "PUT", "http://example.com/resume", hs[0..0], "application/octet-stream", &src, &st, 262144, &ar, &out) catch @panic("resume 308");
 
     ck(g_req_count == 3, "308 request count");
     ck(g_body_bad == 0 and g_head_bad == 0, "308 request bytes");
@@ -417,7 +419,7 @@ fn runNoProgress308() void {
     var out = up.UploadResult{ .location = undefined, .location_len = 0 };
 
     var saw = false;
-    up.uploadStream(&t, "PUT", "http://example.com/resume", hs[0..0], "application/octet-stream", &src, &st, 262144, &ar, &out) catch |e| {
+    up.uploadStreamWith(&g_upload_io, &t, "PUT", "http://example.com/resume", hs[0..0], "application/octet-stream", &src, &st, 262144, &ar, &out) catch |e| {
         ck(e == error.HttpFailed, "no-progress 308 fails closed");
         saw = true;
     };
@@ -440,7 +442,7 @@ fn runRestartResume() void {
     var hs: [1]http.Header = undefined;
     var out = up.UploadResult{ .location = undefined, .location_len = 0 };
 
-    up.uploadStream(&t, "PUT", "http://example.com/resume", hs[0..0], "application/octet-stream", &src, &st, 262144, &ar, &out) catch @panic("restart resume");
+    up.uploadStreamWith(&g_upload_io, &t, "PUT", "http://example.com/resume", hs[0..0], "application/octet-stream", &src, &st, 262144, &ar, &out) catch @panic("restart resume");
 
     ck(g_req_count == 1, "restart request count");
     ck(g_body_bad == 0 and g_head_bad == 0, "restart request bytes");
@@ -466,7 +468,7 @@ fn runRetryBackoff() void {
     var hs: [1]http.Header = undefined;
     var out = up.UploadResult{ .location = undefined, .location_len = 0 };
 
-    up.uploadStream(&t, "PUT", "http://example.com/resume", hs[0..0], "application/octet-stream", &src, &st, 262144, &ar, &out) catch @panic("retry");
+    up.uploadStreamWith(&g_upload_io, &t, "PUT", "http://example.com/resume", hs[0..0], "application/octet-stream", &src, &st, 262144, &ar, &out) catch @panic("retry");
 
     ck(g_req_count == 3, "retry request count");
     ck(g_body_bad == 0 and g_head_bad == 0, "retry request bytes");
@@ -498,7 +500,7 @@ fn runNonRetryableSource() void {
     var out = up.UploadResult{ .location = undefined, .location_len = 0 };
 
     var saw = false;
-    up.uploadStream(&t, "PUT", "http://example.com/resume", hs[0..0], "application/octet-stream", &src, &st, 262144, &ar, &out) catch |e| {
+    up.uploadStreamWith(&g_upload_io, &t, "PUT", "http://example.com/resume", hs[0..0], "application/octet-stream", &src, &st, 262144, &ar, &out) catch |e| {
         ck(e == error.NonRetryable, "non-retryable source error");
         saw = true;
     };
@@ -522,7 +524,7 @@ fn runNonRetryableHttp() void {
     var out = up.UploadResult{ .location = undefined, .location_len = 0 };
 
     var saw = false;
-    up.uploadStream(&t, "PUT", "http://example.com/z98/file.bin", hs[0..0], "application/octet-stream", &src, &st, 0, &ar, &out) catch |e| {
+    up.uploadStreamWith(&g_upload_io, &t, "PUT", "http://example.com/z98/file.bin", hs[0..0], "application/octet-stream", &src, &st, 0, &ar, &out) catch |e| {
         ck(e == error.NonRetryable, "non-retryable http error");
         saw = true;
     };
@@ -545,7 +547,7 @@ fn runTooLarge() void {
     var out = up.UploadResult{ .location = undefined, .location_len = 0 };
 
     var saw = false;
-    up.uploadStream(&t, "PUT", "http://example.com/z98/file.bin", hs[0..0], "application/octet-stream", &src, &st, 0, &ar, &out) catch |e| {
+    up.uploadStreamWith(&g_upload_io, &t, "PUT", "http://example.com/z98/file.bin", hs[0..0], "application/octet-stream", &src, &st, 0, &ar, &out) catch |e| {
         ck(e == error.TooLarge, "too large error");
         saw = true;
     };
@@ -704,7 +706,7 @@ fn runChunkNonRetryableErrors() void {
     var out = up.UploadResult{ .location = undefined, .location_len = 0 };
 
     var saw_bad_url = false;
-    up.uploadStream(&t, "PUT", "not-a-url", hs[0..0], "application/octet-stream", &src, &st, 262144, &ar, &out) catch |e| {
+    up.uploadStreamWith(&g_upload_io, &t, "PUT", "not-a-url", hs[0..0], "application/octet-stream", &src, &st, 262144, &ar, &out) catch |e| {
         ck(e == error.NonRetryable, "chunk bad url non-retryable");
         saw_bad_url = true;
     };
@@ -720,7 +722,7 @@ fn runChunkNonRetryableErrors() void {
     var st2 = up.UploadState{ .version = 1, .offset_lo = 0, .offset_hi = 0, .attempts = 0, .next_delay_ms = 0 };
     var hs2 = [1]http.Header{.{ .name = "X-Bad\r", .value = "v" }};
     var saw_bad_header = false;
-    up.uploadStream(&t, "PUT", "http://example.com/resume", hs2[0..], "application/octet-stream", &src2, &st2, 262144, &ar, &out) catch |e| {
+    up.uploadStreamWith(&g_upload_io, &t, "PUT", "http://example.com/resume", hs2[0..], "application/octet-stream", &src2, &st2, 262144, &ar, &out) catch |e| {
         ck(e == error.NonRetryable, "chunk bad header non-retryable");
         saw_bad_header = true;
     };
@@ -757,7 +759,7 @@ fn runChunkFixedHeaders() void {
         .{ .name = "H14", .value = "v14" },
     };
     var out = up.UploadResult{ .location = undefined, .location_len = 0 };
-    up.uploadStream(&t, "PUT", "http://example.com/resume", hs[0..], "application/octet-stream", &src, &st, 262144, &ar, &out) catch @panic("fixed headers");
+    up.uploadStreamWith(&g_upload_io, &t, "PUT", "http://example.com/resume", hs[0..], "application/octet-stream", &src, &st, 262144, &ar, &out) catch @panic("fixed headers");
 
     ck(g_req_count == 1, "fixed headers one request");
     ck(g_body_bad == 0 and g_head_bad == 0, "fixed headers request bytes");
@@ -798,7 +800,7 @@ fn runChunkTooManyHeaders() void {
     };
     var out = up.UploadResult{ .location = undefined, .location_len = 0 };
     var saw = false;
-    up.uploadStream(&t, "PUT", "http://example.com/resume", hs[0..], "application/octet-stream", &src, &st, 262144, &ar, &out) catch |e| {
+    up.uploadStreamWith(&g_upload_io, &t, "PUT", "http://example.com/resume", hs[0..], "application/octet-stream", &src, &st, 262144, &ar, &out) catch |e| {
         ck(e == error.NonRetryable, "too many headers non-retryable");
         saw = true;
     };
@@ -838,7 +840,8 @@ fn runPutRedirectDenied() void {
 
 pub fn main() void {
     fillData();
-    up.sleep_fn = recordSleep;
+    g_upload_io = up.uploadIoDefault();
+    g_upload_io.sleep_fn = recordSleep;
 
     runSinglePut();
     runChunks();

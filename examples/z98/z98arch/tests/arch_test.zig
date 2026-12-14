@@ -48,6 +48,7 @@ var g_mock_arena = arena_mod.init(g_mock_buf[0..]);
 var g_work_buf: [WORK_BUF]u8 = undefined;
 var g_work_arena = arena_mod.init(g_work_buf[0..]);
 var g_sleeps: u32 = 0;
+var g_up_io: up.UploadIo = undefined;
 
 var g_created: []const u8 = "";
 var g_continue_created: []const u8 = "";
@@ -242,7 +243,7 @@ fn runSuccess(fixture: []const u8, workdir: []const u8) void {
     var mem = Mem{ .data = CONTENT[0..], .pos = 0, .reads = 0, .resets = 0 };
     var src = memSource(&mem);
     var out: ia.PublishResult = undefined;
-    ia.publishSource(&fac, "ACCESS:SECRET", "my photo.png", NOW, &src, &g_work_arena, &out) catch @panic("success upload");
+    ia.publishSourceWithIo(&g_up_io, &fac, "ACCESS:SECRET", "my photo.png", NOW, &src, &g_work_arena, &out) catch @panic("success upload");
     ck(mock_http.openCount(&mock) == 1, "one PUT connection");
     checkHeaders(mock_http.requestAt(&mock, 0));
     checkBodyAndResult(&mock, &out);
@@ -271,7 +272,7 @@ fn runRedirect() void {
     var mem = Mem{ .data = CONTENT[0..], .pos = 0, .reads = 0, .resets = 0 };
     var src = memSource(&mem);
     var out: ia.PublishResult = undefined;
-    ia.publishSource(&fac, "ACCESS:SECRET", "my photo.png", NOW, &src, &g_work_arena, &out) catch @panic("redirect upload");
+    ia.publishSourceWithIo(&g_up_io, &fac, "ACCESS:SECRET", "my photo.png", NOW, &src, &g_work_arena, &out) catch @panic("redirect upload");
     ck(mock_http.openCount(&mock) == 2, "redirect two connections");
     ck(eq(mock_http.urlAt(&mock, 1), "https://ia800.us.archive.org/redirected"), "redirect target url");
     ck(contains(mock_http.requestAt(&mock, 1), "Authorization: LOW ACCESS:SECRET\r\n"), "redirect forwards auth");
@@ -292,7 +293,7 @@ fn runAuthFailure(fixture: []const u8) void {
     var src = memSource(&mem);
     var out: ia.PublishResult = undefined;
     var rejected = false;
-    ia.publishSource(&fac, "ACCESS:SECRET", "my photo.png", NOW, &src, &g_work_arena, &out) catch |e| {
+    ia.publishSourceWithIo(&g_up_io, &fac, "ACCESS:SECRET", "my photo.png", NOW, &src, &g_work_arena, &out) catch |e| {
         if (e == error.UploadFailed) rejected = true;
     };
     ck(rejected, "auth failure rejected");
@@ -327,7 +328,7 @@ fn runTooLarge() void {
     src.total_hi = 1;
     var out: ia.PublishResult = undefined;
     var too_large = false;
-    ia.publishSource(&fac, "ACCESS:SECRET", "my photo.png", NOW, &src, &g_work_arena, &out) catch |e| {
+    ia.publishSourceWithIo(&g_up_io, &fac, "ACCESS:SECRET", "my photo.png", NOW, &src, &g_work_arena, &out) catch |e| {
         if (e == error.TooLarge) too_large = true;
     };
     ck(too_large, "4 GiB rejected TooLarge");
@@ -348,7 +349,7 @@ fn runNotImage() void {
     var src = memSource(&mem);
     var out: ia.PublishResult = undefined;
     var not_image = false;
-    ia.publishSource(&fac, "ACCESS:SECRET", "my photo.png", NOW, &src, &g_work_arena, &out) catch |e| {
+    ia.publishSourceWithIo(&g_up_io, &fac, "ACCESS:SECRET", "my photo.png", NOW, &src, &g_work_arena, &out) catch |e| {
         if (e == error.NotImage) not_image = true;
     };
     ck(not_image, "non-image rejected");
@@ -368,7 +369,7 @@ fn runRetry() void {
     var src = memSource(&mem);
     var out: ia.PublishResult = undefined;
     g_sleeps = 0;
-    ia.publishSource(&fac, "ACCESS:SECRET", "my photo.png", NOW, &src, &g_work_arena, &out) catch @panic("retry upload");
+    ia.publishSourceWithIo(&g_up_io, &fac, "ACCESS:SECRET", "my photo.png", NOW, &src, &g_work_arena, &out) catch @panic("retry upload");
     ck(mock_http.openCount(&mock) == 2, "transient retry two puts");
     ck(g_sleeps == 1, "one backoff sleep");
     ck(mem.resets == 3, "source reset before retry");
@@ -378,7 +379,8 @@ fn runRetry() void {
 
 fn run(fixture_dir: []const u8, workdir: []const u8) void {
     ck(loadFixtures(fixture_dir), "fixtures loaded");
-    up.sleep_fn = recordSleep;
+    g_up_io = up.uploadIoDefault();
+    g_up_io.sleep_fn = recordSleep;
 
     ck(crypto.crc32(CONTENT[0..]) == 0xfafa9da4, "fixture crc");
     runSuccess(g_continue_created, workdir);

@@ -9,9 +9,9 @@
 // failure. readTextState(arena, path) StateError![]u8 returns the body and
 // reports CrcMismatch on a bad hash or ReadFailed for a missing file.
 //
-// The fault-injection seam lives in std_state.zig (fs_write/fs_remove/
-// fs_rename); the fixture fails only the commit rename (`.tp` -> path) so the
-// `.bk` rollback rename can still succeed.
+// The fault-injection seam is the explicit StateIo passed to
+// writeTextStateWith; the fixture fails only the commit rename (`.tp` -> path)
+// so the `.bk` rollback rename can still succeed.
 //
 // GREEN (contract): deterministic byte-exact stdout (rc 0):
 //   state roundtrip ok
@@ -134,7 +134,9 @@ fn readFailed(path: []const u8) bool {
 }
 
 fn commitRenameFailed(body: []const u8) bool {
-    state.writeTextState(PATH, body) catch |e| {
+    var sio = state.stateIoDefault();
+    sio.rename_fn = failCommitRename;
+    state.writeTextStateWith(&sio, PATH, body) catch |e| {
         return e == error.RenameFailed;
     };
     return false;
@@ -179,9 +181,7 @@ pub fn main() void {
     var committed_body: []const u8 = "version=1\nlast_good=1700000000\nsource=manual\nuncertainty_ms=0\n";
     state.writeTextState(PATH, committed_body) catch @panic("write committed");
     var new_body: []const u8 = "version=1\nlast_good=1767225600\nsource=sntp\nuncertainty_ms=1500\n";
-    state.fs_rename = failCommitRename;
     ck(commitRenameFailed(new_body), "injected commit rename");
-    state.fs_rename = f.rename;
     var after = state.readTextState(&g_arena, PATH) catch @panic("read after rollback");
     ck(eq(after, committed_body), "rollback preserved old body");
     ck(f.exists(PATH), "path restored");

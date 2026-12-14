@@ -319,6 +319,13 @@ pub fn publishFile(factory: *http.TransportFactory, key: []const u8,
 pub fn publishSource(factory: *http.TransportFactory, key: []const u8,
     filename: []const u8, now_unix: i64, source: *up.UploadSource,
     work_arena: *arena_mod.Arena, out: *PublishResult) IaError!void {
+    var io = up.uploadIoDefault();
+    return publishSourceWithIo(&io, factory, key, filename, now_unix, source, work_arena, out);
+}
+
+pub fn publishSourceWithIo(io: *const up.UploadIo, factory: *http.TransportFactory, key: []const u8,
+    filename: []const u8, now_unix: i64, source: *up.UploadSource,
+    work_arena: *arena_mod.Arena, out: *PublishResult) IaError!void {
     out.identifier_len = 0;
     out.item_len = 0;
     out.file_len = 0;
@@ -384,7 +391,7 @@ pub fn publishSource(factory: *http.TransportFactory, key: []const u8,
             if (e == error.BadState) return error.BadState;
             if (e == error.HttpFailed) {
                 if (ustate.attempts >= MAX_ATTEMPTS) return error.HttpFailed;
-                up.sleep_fn(ustate.next_delay_ms);
+                io.sleep_fn(ustate.next_delay_ms);
                 try sourceReset(source);
                 continue;
             }
