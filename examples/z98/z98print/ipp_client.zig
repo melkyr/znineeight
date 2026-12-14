@@ -17,6 +17,7 @@ const rand = @import("std_rand.zig");
 const arena_mod = @import("std_arena.zig");
 const tls_http = @import("../common/tls_http.zig");
 const mock_http = @import("../common/mock_http.zig");
+const file_read = @import("../common/file_read.zig");
 
 pub const Scheme = enum(u8) { ipp, ipps };
 
@@ -120,18 +121,6 @@ fn copyInto(dst: []u8, src: []const u8) usize {
     if (n > dst.len) n = dst.len;
     var i: usize = 0;
     while (i < n) : (i += 1) dst[i] = src[i];
-    return n;
-}
-
-fn readWhole(path: []const u8, out: []u8) usize {
-    const fd = std.io.fileOpen(path, false) orelse return 0;
-    var n: usize = 0;
-    while (n < out.len) {
-        const r = std.io.fileRead(fd, out[n..]);
-        if (r == 0) break;
-        n += r;
-    }
-    std.io.fileClose(fd);
     return n;
 }
 
@@ -271,7 +260,7 @@ fn buildRequest(c: *Client, out: []u8, operation: u16, printer_uri: []const u8,
 pub fn beginTestScript(c: *Client, name: []const u8) bool {
     if (!c.test_mode) return true;
     c.diag = 1;
-    c.script_len = readWhole(name, c.script_buf);
+    c.script_len = file_read.readWhole(name, c.script_buf);
     if (c.script_len == 0) return false;
     c.diag = 2;
 
@@ -777,7 +766,7 @@ pub fn cancelJob(c: *Client, job_uri: []const u8) bool {
 pub fn selftestContinueTimeout(c: *Client) bool {
     c.continue_mode = 2;
     if (!c.test_mode) return false;
-    c.script_len = readWhole("printers.bin", c.script_buf);
+    c.script_len = file_read.readWhole("printers.bin", c.script_buf);
     c.exchanges[0] = mock_http.Exchange{
         .request = "",
         .response = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n",

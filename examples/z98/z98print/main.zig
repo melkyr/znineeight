@@ -23,6 +23,7 @@ const known = @import("known.zig");
 const ipp_client = @import("ipp_client.zig");
 const format = @import("format.zig");
 const std_image = @import("std_image.zig");
+const file_read = @import("../common/file_read.zig");
 
 const ARENA_SIZE: usize = 16777216;
 const IMG_ARENA_SIZE: usize = 4194304;
@@ -201,35 +202,6 @@ fn emit(s: []const u8) void {
     out("PRINT ");
     out(s);
     out("\n");
-}
-
-fn readWhole(path: []const u8, dst: []u8) usize {
-    const fd = std.io.fileOpen(path, false) orelse return 0;
-    var n: usize = 0;
-    while (n < dst.len) {
-        const r = std.io.fileRead(fd, dst[n..]);
-        if (r == 0) break;
-        n += r;
-    }
-    std.io.fileClose(fd);
-    return n;
-}
-
-// 0 = exact whole file read, 1 = open/read failure, 2 = file exceeds dst.
-fn readSourceExact(path: []const u8, dst: []u8, len: *usize) u8 {
-    const fd = std.io.fileOpen(path, false) orelse return 1;
-    var n: usize = 0;
-    while (n < dst.len) {
-        const r = std.io.fileRead(fd, dst[n..]);
-        if (r == 0) break;
-        n += r;
-    }
-    var extra: [1]u8 = undefined;
-    const e = std.io.fileRead(fd, extra[0..]);
-    std.io.fileClose(fd);
-    len.* = n;
-    if (e != 0) return 2;
-    return 0;
 }
 
 fn basename(path: []const u8) []const u8 {
@@ -583,7 +555,7 @@ fn doPrint(cancel: bool) i32 {
         return 2;
     }
     var doc_len: usize = 0;
-    const rr = readSourceExact(g_file_path, g_doc_buf[0..], &doc_len);
+    const rr = file_read.readExact(g_file_path, g_doc_buf[0..], &doc_len);
     if (rr == 1 or doc_len == 0) {
         emit("op=print error=file");
         return 2;
@@ -735,7 +707,7 @@ fn doContinueTimeout() i32 {
 
 fn doTrailing() i32 {
     g_did_command = true;
-    const n = readWhole("image.png", g_doc_buf[0..]);
+    const n = file_read.readWhole("image.png", g_doc_buf[0..]);
     if (n == 0 or n + 4 > g_doc_buf.len) return 4;
     g_doc_buf[n] = 'J';
     g_doc_buf[n + 1] = 'U';
@@ -1385,7 +1357,7 @@ fn startPrint() void {
         return;
     }
     var doc_len: usize = 0;
-    const rr = readSourceExact(g_file_path, g_doc_buf[0..], &doc_len);
+    const rr = file_read.readExact(g_file_path, g_doc_buf[0..], &doc_len);
     if (rr == 1 or doc_len == 0) {
         setStatusText("file read failed");
         out("PRINT ui=error reason=file\n");
@@ -2150,7 +2122,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
 
     if (g_test_mode) {
         g_settings = ui_gfx.defaultSettings();
-        g_events_len = readWhole(events_path, g_events_buf[0..]);
+        g_events_len = file_read.readWhole(events_path, g_events_buf[0..]);
         g_gfx = gfx.gfxOpenMemory(100, 40) catch {
             out("z98print: gfx open failed\n");
             os.exit(3);

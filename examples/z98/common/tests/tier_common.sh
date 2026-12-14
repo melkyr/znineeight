@@ -21,6 +21,8 @@
 #     moduleBase, and crash-path naming/overflow retention.
 #   - image_common_test.zig: shared sniff/decode dispatch, PNG/JPEG dims,
 #     ceil scaled dims, FIT/FILL compose scratch, and scaled max-pixel test.
+#   - file_read_test.zig: shared fixed-buffer readWhole/readExact truncation,
+#     exact/oversized/missing status, and len semantics.
 #
 # No live network, no TLS handshake, no host-clock mutation, no Windows/Wine
 # requirement. ui_gfx is Windows-only and lives in tier_ui_gfx.sh.
@@ -45,6 +47,7 @@ CLI_TEST="examples/z98/common/tests/cli_test.zig"
 INI_TEST="examples/z98/common/tests/ini_test.zig"
 APP_BOOT_TEST="examples/z98/common/tests/app_boot_test.zig"
 IMAGE_TEST="examples/z98/common/tests/image_common_test.zig"
+FILE_READ_TEST="examples/z98/common/tests/file_read_test.zig"
 SETTINGS_STUB="examples/z98/common/tests/stubs"
 TLS_FIXTURE="examples/z98/common/tests/fixtures/mock_get.http"
 
@@ -78,7 +81,7 @@ for tool in sh grep; do
 done
 
 rm -rf "$OUT"
-mkdir -p "$OUT/tls" "$OUT/text" "$OUT/pixel" "$OUT/cred" "$OUT/settings" "$OUT/replay" "$OUT/cli" "$OUT/ini" "$OUT/app_boot" "$OUT/image" "$OUT/work"
+mkdir -p "$OUT/tls" "$OUT/text" "$OUT/pixel" "$OUT/cred" "$OUT/settings" "$OUT/replay" "$OUT/cli" "$OUT/ini" "$OUT/app_boot" "$OUT/image" "$OUT/file_read" "$OUT/work"
 cd "$ROOT" || exit 1
 
 echo "== build tls_http_test =="
@@ -268,6 +271,25 @@ if "$OUT/image/image_common_test" >"$OUT/image.out" 2>&1 \
 else
     fail_case "image_common_test assertions (see $OUT/image.out)"
     sed 's/^/       /' "$OUT/image.out" | head -60
+fi
+
+echo "== build file_read_test =="
+if ! "$ZIG" -fsafe -o "$OUT/file_read" "$FILE_READ_TEST" >"$OUT/file_read.zig.log" 2>&1; then
+    fail_case "file_read_test zig compile (see $OUT/file_read.zig.log)"
+    tail -40 "$OUT/file_read.zig.log" | sed 's/^/       /'
+    finish
+fi
+if ! sh "$OUT/file_read/build_target.sh" linux "$OUT/file_read/file_read_test" >"$OUT/file_read.link.log" 2>&1; then
+    fail_case "file_read_test native link (see $OUT/file_read.link.log)"
+    tail -40 "$OUT/file_read.link.log" | sed 's/^/       /'
+    finish
+fi
+if "$OUT/file_read/file_read_test" >"$OUT/file_read.out" 2>&1 \
+    && grep -Fxq "file_read_test ok" "$OUT/file_read.out"; then
+    pass_case "file_read_test: readWhole truncation, exact/oversized/missing"
+else
+    fail_case "file_read_test assertions (see $OUT/file_read.out)"
+    sed 's/^/       /' "$OUT/file_read.out" | head -60
 fi
 
 finish
