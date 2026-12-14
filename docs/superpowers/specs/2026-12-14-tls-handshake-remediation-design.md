@@ -233,7 +233,7 @@ Minimum enforcement:
 | `EKU` | Leaf must permit `serverAuth` (or be unconstrained) |
 | `nameConstraints` | **Document as unenforced** if deferred — do not leave it silently absent |
 
-Make the policy explicit in a config field so the boundary is declared, not discovered.
+Make the policy explicit in a config field so the boundary is declared, not discovered. Note: current `findPath` already skips non-CA intermediates in practice; keep that rejection and add explicit failure mapping/tests for `pathLenConstraint`, KeyUsage, EKU, and absent-extension semantics (trusted roots exempt; absent KU/EKU unconstrained; policy errors map to existing `X509VerifyError.BadSignature` unless operator approves a new error; `nameConstraints` stays explicit `false`).
 
 ### 5.2 Post-handshake `CertificateRequest`
 
