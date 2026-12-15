@@ -315,13 +315,13 @@ fn mockClose(state: *void, force: bool) http.CloseStatus {
     return http.CloseStatus.closed;
 }
 
-fn mockOpen(state: *void, url: []const u8) httpgit.OpenError!http.HttpTransport {
+fn mockOpen(state: *void, url: []const u8) http.HttpError!http.HttpTransport {
     _ = state;
     _ = url;
     const idx = g_open_count;
     g_open_count += 1;
     if (idx >= g_upload_count + 1) {
-        if (!g_reuse_last or g_upload_count == 0) return error.Transport;
+        if (!g_reuse_last or g_upload_count == 0) return error.ConnectFailed;
     }
     var m: *Mock = &g_mocks[idx];
     if (idx == 0) {
@@ -479,7 +479,7 @@ pub fn main(arg_count: i32, arg_values: [*][*]u8) void {
     g_reuse_last = clone_mode == 1;
 
 
-    var factory = httpgit.TransportFactory{
+    var factory = http.TransportFactory{
         .state = @ptrCast(*void, &g_open_count),
         .open_fn = mockOpen,
     };

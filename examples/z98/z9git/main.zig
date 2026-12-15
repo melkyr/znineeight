@@ -20,6 +20,7 @@ const arena_mod = @import("std_arena.zig");
 const os = @import("std_os.zig");
 const cli = @import("cli.zig");
 const repo = @import("repo.zig");
+const log = @import("log.zig");
 const httpgit = @import("httpgit.zig");
 
 // Dynamic arena backing. The default is 32 MiB; --arena-mb may raise it with no
@@ -127,7 +128,7 @@ fn runLog(arena: *arena_mod.Arena, ref_name: []const u8) i32 {
         writeMsg(dr.msg);
         return dr.code;
     }
-    repo.logRef(arena, dr.git_dir, ref_name) catch |e| {
+    log.logRef(arena, dr.git_dir, ref_name) catch |e| {
         writeMsg(repo.errorMessage(e));
         return repo.exitCode(e);
     };
