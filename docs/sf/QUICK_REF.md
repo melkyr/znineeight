@@ -1020,7 +1020,7 @@ The 9x whitelist adds exactly `WaitForSingleObject` and `GetExitCodeProcess`
 `TerminateProcess`); no `WS2_32`/`WSAIoctl`/`IPHLPAPI` symbol is added.
 z98wall/z98res/z98drop link `-lwsock32` (fetch/drop/LAN); z98view and z98zip do
 not. All window/DIB apps link `-lgdi32`. The kit generator
-`scripts/win32_cross/prepare_p5_m4_kit.sh` emits z98view/z98wall/z98res/
+`scripts/win32_cross/prepare_p5_all_kit.sh` emits z98view/z98wall/z98res/
 z98drop plus optional z98zip with source-only output and manifest wrappers.
 P5-M4 says `safe_checks` off in release, but `-ffast` is unbuildable (D36), so
 release also uses `-fsafe` until D36 is fixed; do not claim an off-in-release
@@ -1085,7 +1085,7 @@ Win98 tray/menu/QR/clipboard behavior, and hardware are operator-only
 **PENDING**; Wine/Xvfb is evidence only.
 
 Kit: `ZIG=/tmp/p5m4c_work/zig1_5_clean bash
-scripts/win32_cross/prepare_p5_m4_kit.sh` emits source-only z98view, z98wall,
+scripts/win32_cross/prepare_p5_all_kit.sh` emits source-only z98view, z98wall,
 z98res, z98drop, z98arch, z98sky, z98up, z98clip, qrtool, z98tls, tls_demo, and
 optional z98zip (12 apps, 72 manifest variants); every MinGW wrapper builds and
 `sh lin_bin/p5m4_kit/check_logs.sh mingw` prints `LOG CHECK OK`.
@@ -1154,7 +1154,7 @@ TARGET=repro/mi_matrix/cred_hygiene_bad_xmod  sh scripts/check_credential_hygien
 ```
 
 Kit: `ZIG=/tmp/p5m4d_t14b_work/zig1_5_clean bash
-scripts/win32_cross/prepare_p5_m4_kit.sh` emits source-only z98view, z98wall,
+scripts/win32_cross/prepare_p5_all_kit.sh` emits source-only z98view, z98wall,
 z98res, z98drop, z98arch, z98sky, z98up, z98clip, qrtool, z98tls, tls_demo,
 z98gem, z98irc, z98print, z98shot, and optional z98zip.
 

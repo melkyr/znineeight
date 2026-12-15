@@ -4,7 +4,7 @@ This folder is for operator testing. It is git-ignored.
 
 Current contents:
 
-- `p5_all_kit/` — all-milestones kit (seed v177 / 446 stdlib fixture dirs) for
+- `p5_all_kit/` — all-milestones kit (seed v179 / 478 stdlib fixture dirs) for
   z98time, qrtool, z98res, z98drop, z98shot, z98view, z98wall, z98zip, z98tls,
   tls_demo, z98arch, z98sky, z98up, z98clip, z98gem, z98irc, and z98print.
   - `prebuilt/` — 17 ready-to-run no-CRT MinGW PE32 EXEs.
@@ -17,13 +17,13 @@ Current contents:
 No zip files. The kit is git-ignored. No UnderSanded kit; that was tested
 separately.
 
-Regenerate the kit on the Linux host with the v177 compiler:
+Regenerate the kit on the Linux host with the v179 compiler:
 
 ```sh
-ZIG=/tmp/p5post_owc_ui/zig1_5_clean sh scripts/win32_cross/prepare_p5_all_kit.sh
+ZIG=/tmp/p5post_v179/zig1_5_clean sh scripts/win32_cross/prepare_p5_all_kit.sh
 ```
 
-The generated-C OWC gate passes over the kit source (1452 files at both the
+The generated-C OWC gate passes over the kit source (1762 files at both the
 65535-byte and 4096-byte literal limits) and finds all 10 shell headers ordered
 (`<shellapi.h>` before the hand `Shell_NotifyIconA` line). MinGW C89 compile and
 Wine/Xvfb tiers are the other local evidence. OWC `logs\*_00.txt` and
@@ -59,7 +59,7 @@ rollback, never in `wall.ini`/`resident.ini`, and crash backtraces are redacted.
 `resident.ini.sample` includes `[menu.3]`-`[menu.5]` for the three publish CLIs
 and `[menu.6]` Open collection, plus the existing wallpaper/QR/LAN entries.
 
-The P5-M4D kit adds the native clients on seed **v177** (446 stdlib fixture
+The P5-M4D kit adds the native clients on seed **v179** (478 stdlib fixture
 dirs):
 
 - `z98gem` — Gemini browser over TLS + TOFU; per-`(host, port)` pins in

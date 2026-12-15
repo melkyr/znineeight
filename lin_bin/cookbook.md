@@ -1,7 +1,7 @@
 # Win98 test cookbook
 
-This folder contains the P5 all-milestones test kit built with seed **v177**
-(446 stdlib fixture dirs). It covers M1 through M4D in one folder.
+This folder contains the P5 all-milestones test kit built with seed **v179**
+(478 stdlib fixture dirs). It covers M1 through M4D in one folder.
 
 UnderSanded is not in this kit. It is tested separately.
 
@@ -73,7 +73,7 @@ output. Run the named wrappers, not those.
 ### Regenerate the kit (Linux host)
 
 ```sh
-ZIG=/tmp/p5post_owc_ui/zig1_5_clean sh scripts/win32_cross/prepare_p5_all_kit.sh
+ZIG=/tmp/p5post_v179/zig1_5_clean sh scripts/win32_cross/prepare_p5_all_kit.sh
 ```
 
 The output is the git-ignored `lin_bin/p5_all_kit/`. The generator fails unless
@@ -82,7 +82,7 @@ it sees 17 apps, 17 prebuilt EXEs, and source-only trees.
 ### OWC limitations and exact operator test
 
 Local evidence is the generated-C literal gate (no literal over 65535 or 4096
-bytes across 1452 files), the shell-header order gate (10 headers), MinGW C89
+bytes across 1762 files), the shell-header order gate (10 headers), MinGW C89
 compiles, and Wine/Xvfb tiers. `wcc386`/`wlink`, MSVC, real Win98, and live
 services are not available here and remain **operator-only PENDING**.
 

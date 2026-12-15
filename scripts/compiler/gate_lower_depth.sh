@@ -27,8 +27,8 @@ set -euo pipefail
 #      injections. The v179 rotation is std-only (fixed point 0e78817e
 #      unchanged), so all eight pins were re-baselined for the merged P2/TLS
 #      stdlib edits:
-#        mud  fdffc5942248e851af5acea5c8eb6899 / f5ae9c4d64143308661da70fc2db82ea
-#        gol  03e247bc98898f8140d4e8ee2ff8e1bb / 54fd49adbec1783f7cd5263db00210ae
+#        mud  28e3cd5059d9fe5a54358a021ab8dafe / 38696202fbda482bbc6b080f0b41eace
+#        gol  3727815208f0f5e51aebe1de922a2cca / efc40f8452e624c43d0039a7d1e86ef4
 #        lisp c05ba883547650d7e002f98a37913000 / 00e4e6b895b7064400d660ed3e1b9249
 #        json 720161e69343fac68fc261d6bd8bef30 / ed4db70be7e3adf7a1263d9806ecf315
 #      (left = `-fsafe`, right = `-ffast`);
@@ -333,9 +333,9 @@ pin_check() {
 
 if [ "$seed_ok" -eq 1 ]; then
     pin_check "examples/z98/mud_server/main.zig" \
-        "fdffc5942248e851af5acea5c8eb6899" "f5ae9c4d64143308661da70fc2db82ea" mud_server
+        "28e3cd5059d9fe5a54358a021ab8dafe" "38696202fbda482bbc6b080f0b41eace" mud_server
     pin_check "examples/z98/game_of_life/main.zig" \
-        "03e247bc98898f8140d4e8ee2ff8e1bb" "54fd49adbec1783f7cd5263db00210ae" game_of_life
+        "3727815208f0f5e51aebe1de922a2cca" "efc40f8452e624c43d0039a7d1e86ef4" game_of_life
     pin_check "examples/z98/lisp_interpreter_curr/main.zig" \
         "c05ba883547650d7e002f98a37913000" "00e4e6b895b7064400d660ed3e1b9249" lisp_interpreter_curr
     pin_check "examples/z98/json_parser/main.zig" \

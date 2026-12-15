@@ -60,7 +60,7 @@ This is a **build-origin / ownership** defect, not a Z98 source or ABI defect.
 The C is valid; the emitted generic script cannot know the app's DLL policy.
 The CRT-linked variant masks it because the MinGW CRT specs implicitly link
 user32/advapi32/shell32. The kit's OWC wrapper already relinks with explicit app
-libs (`prepare_p5_m2_kit.sh`); the MinGW wrappers do not.
+libs (`scripts/win32_cross/prepare_p5_all_kit.sh`); the MinGW wrappers do not.
 
 ## F2 requirement (frozen in the I2 investigation doc)
 

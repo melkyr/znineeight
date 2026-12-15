@@ -1,33 +1,33 @@
 Z98 debugger has started...
-Stopped at examples/z98/z9play/main.zig:448
+Stopped at examples/z98/z9play/main.zig:316
 at main
-  446:
-  447: pub fn main(argc: i32, argv: [*][*]u8) void {
-> 448:     var args: cli.Args = cli.parseArgs(argc, argv);
-  449:
-  450:     var arena = std.arena.init(arena_buf[0..]);
-(z9dbg) break: set at line 486
-(z9dbg) Stopped at examples/z98/z9play/main.zig:486
+  314:
+  315: pub fn main(argc: i32, argv: [*][*]u8) void {
+> 316:     var args: cli.Args = cli.parseArgs(argc, argv);
+  317:
+  318:     var arena = std.arena.init(arena_buf[0..]);
+(z9dbg) break: set at line 354
+(z9dbg) Stopped at examples/z98/z9play/main.zig:354
 at main
-  484:     switch (args.mode) {
-  485:         cli.MODE_INFO => {
-> 486:         var os: ogg_stream.OggStream = ogg_stream.oggStreamOpen(&arena, args.path) catch |e| {
-  487:             if (e == error.OutOfMemory) {
-  488:                 var msg: []const u8 = "z9play: out of memory\n";
-(z9dbg) Stopped at examples/z98/z9play/main.zig:497
+  352:     switch (args.mode) {
+  353:         cli.MODE_INFO => {
+> 354:         var os: ogg_stream.OggStream = ogg_stream.oggStreamOpen(&arena, args.path) catch |e| {
+  355:             if (e == error.OutOfMemory) {
+  356:                 var msg: []const u8 = "z9play: out of memory\n";
+(z9dbg) Stopped at examples/z98/z9play/main.zig:365
 at main
-  495:             return;
-  496:         };
-> 497:         var id: vi.IdHeader = vi.zeroIdHeader();
-  498:         var comment: vi.Comment = vi.zeroComment();
-  499:         var setup: vs.Setup = vs.zeroSetup();
-(z9dbg) #0 main at examples/z98/z9play/main.zig:497
+  363:             return;
+  364:         };
+> 365:         var id: vi.IdHeader = vi.zeroIdHeader();
+  366:         var comment: vi.Comment = vi.zeroComment();
+  367:         var setup: vs.Setup = vs.zeroSetup();
+(z9dbg) #0 main at examples/z98/z9play/main.zig:365
 (z9dbg) dump: wrote @SNAP@
-Stopped at examples/z98/z9play/main.zig:486
+Stopped at examples/z98/z9play/main.zig:354
 at main
-  484:     switch (args.mode) {
-  485:         cli.MODE_INFO => {
-> 486:         var os: ogg_stream.OggStream = ogg_stream.oggStreamOpen(&arena, args.path) catch |e| {
-  487:             if (e == error.OutOfMemory) {
-  488:                 var msg: []const u8 = "z9play: out of memory\n";
+  352:     switch (args.mode) {
+  353:         cli.MODE_INFO => {
+> 354:         var os: ogg_stream.OggStream = ogg_stream.oggStreamOpen(&arena, args.path) catch |e| {
+  355:             if (e == error.OutOfMemory) {
+  356:                 var msg: []const u8 = "z9play: out of memory\n";
 (z9dbg) z9dbg: exiting
