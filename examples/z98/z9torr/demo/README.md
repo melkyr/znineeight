@@ -176,7 +176,7 @@ The M4 hard gates all PASS from the repo root:
 | `tests/tier3_encrypted.sh` | MSE/PE download from `mock_mse_peer` (trace shows `handshake ok enc`) | `5/0` |
 | `tests/tier_udp_tracker.sh` | BEP 15 `connect`/`announce`, BEP 15 event codes `2` then `1` | `7/0` |
 | `tests/tier_dht.sh` | two in-process DHT nodes, real `get_peers` discovery | `4/0` |
-| `tests/tier_pex.sh` | BEP 10/11 peer injection is dynamically spawned/dialed | `11/0` |
+| `tests/tier_pex.sh` | BEP 10/11 wire `ut_pex` peer is dynamically spawned/dialed | `11/0` |
 
 ### M4.1 gates (real MSE/PE handshake)
 

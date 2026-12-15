@@ -3,18 +3,20 @@
 #
 # POSIX sh. Run from anywhere (paths resolved from this script). Two parts:
 #
-#   A. In-process self-test (fast): a synthetic BEP 10 extended handshake
-#      negotiates `ut_pex`, a `ut_pex` message's `added` list names two peers
-#      that must reach the scheduler (addPeer); a re-send is deduped, a
-#      drop-only message is a no-op, an un-negotiated id is ignored, and every
-#      emitted dict is canonically keyed (F1).
+#   A. In-process self-test (fast, separate tests/pex_selftest harness): a
+#      synthetic BEP 10 extended handshake negotiates `ut_pex`, a `ut_pex`
+#      message's `added` list names two peers that must reach the scheduler
+#      (addPeer); a re-send is deduped, a drop-only message is a no-op, an
+#      un-negotiated id is ignored, and every emitted dict is canonically keyed
+#      (F1).
 #
 #   B. End-to-end spawn/connect (non-vacuous, F2): the tracker advertises a live
-#      peer (A) that serves the file. The client injects a synthetic `ut_pex`
-#      naming a second, live peer (B). A control run without the injection is
-#      byte-identical except that B is never spawned; with the injection B must
-#      appear in the peer trace (`dyn spawn` + `start ... port=<B>`), proving the
-#      PEX-learned peer is actually dialed, not merely added.
+#      peer (A) that serves the file. In B2 mock_peer A advertises BEP 10 and
+#      sends a real `ut_pex` message naming a second, live peer (B) over the
+#      wire. A control run without `--pex-peer` is byte-identical except that B
+#      is never spawned; with the wire `ut_pex`, B must appear in the peer trace
+#      (`dyn spawn` + `start ... port=<B>`), proving the PEX-learned peer is
+#      actually dialed, not merely added.
 #
 # Exits non-zero and prints a PASS/FAIL summary on any failure.
 
@@ -90,19 +92,21 @@ build_bin() {
     return 0
 }
 
-echo "== building z9torr, mock_tracker, mock_peer (binding recipe) =="
+echo "== building z9torr, mock_tracker, mock_peer, pex_selftest (binding recipe) =="
 cd "$ROOT" || exit 1
 build_bin "$OUT/z9" "examples/z98/z9torr/main.zig" "z9torr" || exit 1
 build_bin "$OUT/tr" "examples/z98/z9torr/tools/mock_tracker.zig" "mock_tracker" || exit 1
 build_bin "$OUT/pe" "examples/z98/z9torr/tools/mock_peer.zig" "mock_peer" || exit 1
+build_bin "$OUT/pex_self" "examples/z98/z9torr/tests/pex_selftest.zig" "pex_selftest" || exit 1
 PROG="$OUT/z9/prog"
 TRACKER="$OUT/tr/prog"
 PEER="$OUT/pe/prog"
-pass_case "z9torr + mocks built"
+PEX_SELFTEST="$OUT/pex_self/prog"
+pass_case "z9torr + mocks + pex_selftest built"
 
 # --- part A: in-process self-test ------------------------------------------
-echo "== A: in-process PEX self-test =="
-env Z9TORR_PEX_SELFTEST=1 "$PROG" >"$OUT/selftest.txt" 2>&1
+echo "== A: in-process PEX self-test (pex_selftest harness) =="
+"$PEX_SELFTEST" >"$OUT/selftest.txt" 2>&1
 RC=$?
 if [ "$RC" -eq 0 ]; then pass_case "pex self-test exit 0"; else fail_case "pex self-test exit 0 (got $RC)"; fi
 if grep -aq 'pex selftest: PASS' "$OUT/selftest.txt"; then
@@ -143,16 +147,18 @@ start_tracker() {
 }
 
 start_peer_port() {
+    _port="$1"; _file="$2"; _mode="$3"
+    shift 3
     (
         _child=""
         trap 'if [ -n "$_child" ]; then kill "$_child" 2>/dev/null; fi; exit 0' TERM INT HUP
         while :; do
-            timeout 300 "$PEER" --port "$1" --file "$2" --piece-length 262144 --mode "$3" &
+            timeout 300 "$PEER" --port "$_port" --file "$_file" --piece-length 262144 --mode "$_mode" "$@" &
             _child=$!
             wait "$_child"
             _child=""
         done
-    ) >"$OUT/pe_$1.log" 2>&1 &
+    ) >"$OUT/pe_$_port.log" 2>&1 &
     _pid=$!
     PEER_PIDS="$PEER_PIDS $_pid"
     sleep 0.5
@@ -173,8 +179,8 @@ if ! start_tracker; then
     exit 1
 fi
 
-# --- part B1: control (no injection) -> peer B never appears ---------------
-echo "== B1: control run without injection never dials peer B =="
+# --- part B1: control (no --pex-peer) -> peer B never appears --------------
+echo "== B1: control run without --pex-peer never dials peer B =="
 D0="$WORK/run_noinj"
 rm -rf "$D0"; mkdir -p "$D0"
 if start_peer_port "$P_PEER_A" "$WORK/t1.payload" "normal"; then
@@ -191,21 +197,20 @@ else
 fi
 stop_peers
 
-# --- part B2: WITH injection the PEX peer is dynamically spawned + dialed ---
-echo "== B2: PEX-injected peer must be spawned + connected =="
-D1="$WORK/run_inj"
+# --- part B2: wire ut_pex -> PEX peer dynamically spawned + dialed ----------
+echo "== B2: wire ut_pex peer must be spawned + connected =="
+D1="$WORK/run_pex"
 rm -rf "$D1"; mkdir -p "$D1"
 _ok=1
-start_peer_port "$P_PEER_A" "$WORK/t1.payload" "normal" || _ok=0
+start_peer_port "$P_PEER_A" "$WORK/t1.payload" "normal" --pex-peer "127.0.0.1:$P_PEER_B" || _ok=0
 start_peer_port "$P_PEER_B" "$WORK/t1.payload" "normal" || _ok=0
 if [ "$_ok" -eq 1 ]; then
     ( cd "$D1" && env Z9TORR_SEED="$SEED" Z9TORR_LOG=1 \
-        Z9TORR_PEX_INJECT="127.0.0.1:$P_PEER_B" \
         "$PROG" "$FIXDIR/t1_single_1m.torrent" >"$D1/out.txt" 2>&1 )
     RC=$?
-    if [ "$RC" -eq 0 ]; then pass_case "pex injection download exit 0"; else fail_case "pex injection download exit 0 (got $RC)"; fi
+    if [ "$RC" -eq 0 ]; then pass_case "pex E2E download exit 0"; else fail_case "pex E2E download exit 0 (got $RC)"; fi
     GOT="$(sha1sum "$D1/t1.bin" 2>/dev/null | awk '{print $1}')"
-    if [ "$GOT" = "$WANT" ]; then pass_case "pex injection output sha1 == expected"; else fail_case "pex injection output sha1 got '$GOT' want '$WANT'"; fi
+    if [ "$GOT" = "$WANT" ]; then pass_case "pex E2E output sha1 == expected"; else fail_case "pex E2E output sha1 got '$GOT' want '$WANT'"; fi
     if grep -aq 'dyn spawn' "$D1/z9torr.log" 2>/dev/null; then
         pass_case "PEX peer dynamically spawned"
     else
@@ -217,7 +222,7 @@ if [ "$_ok" -eq 1 ]; then
         fail_case "PEX peer actually dialed (no 'start ... port=$P_PEER_B' in log)"
     fi
 else
-    fail_case "injection: mock_peers started"
+    fail_case "pex E2E: mock_peers started"
 fi
 stop_peers
 

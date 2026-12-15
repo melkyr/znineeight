@@ -131,9 +131,10 @@ M4 makes z9torr able to join real public swarms. New modules:
 `req3` verification, `crypto_provide`/`crypto_select`, 1024-byte RC4 discard),
 `udp_tracker.zig` (BEP 15 connect/announce with the explicit BEP 15↔HTTP event
 map), `dht.zig` (BEP 5 KRPC `ping`/`find_node`/`get_peers`/`announce_peer` +
-bounded routing table; env-gated in-process self-test), and `pex.zig` (BEP 10
-extension handshake + BEP 11 `ut_pex` add/drop feeding the scheduler; env-gated
-self-test), plus `tools/mock_mse_peer.zig` and `tools/mock_udp_tracker.zig`.
+bounded routing table; standalone `tests/dht_selftest` harness), and `pex.zig`
+(BEP 10 extension handshake + BEP 11 `ut_pex` add/drop feeding the scheduler;
+standalone `tests/pex_selftest` harness), plus `tools/mock_mse_peer.zig` and
+`tools/mock_udp_tracker.zig`.
 `std_crypto` gained RC4 + `modpow` (Task 1).
 
 Key changes:
@@ -154,7 +155,7 @@ Key changes:
 Gates (all PASS): tier1 `16/0`, tier1_cli `8/8`, tier1_unit `3/3`, tier2 `17/0`,
 `tier3_encrypted` `5/0` (MSE download), `tier_udp_tracker` `7/0`,
 `tier_dht` `4/0` (real two-node `get_peers`), `tier_pex` `11/0` (control vs
-injection proves a PEX peer is dialed). `scripts/stdlib/verify_stdlib.sh` is
+wire `ut_pex` proves a PEX peer is dialed). `scripts/stdlib/verify_stdlib.sh` is
 green (`283 PASS / 0 FAIL`; Task 1 registered the RC4 + modpow fixtures) and the
 compiler fixed point is untouched (`hop1 == hop2 ==
 296c48f676deec290387b57132e4e2bd`). The `--dump-c89` md5 below was refreshed for

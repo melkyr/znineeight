@@ -12,7 +12,6 @@ const peermod = @import("peer.zig");
 const trackerlib = @import("tracker.zig");
 const udptracker = @import("udp_tracker.zig");
 const dhtmod = @import("dht.zig");
-const pexmod = @import("pex.zig");
 const schedmod = @import("scheduler.zig");
 const ratelimit = @import("ratelimit.zig");
 const statsmod = @import("stats.zig");
@@ -228,14 +227,6 @@ fn makePeerId(out: *[20]u8) void {
 }
 
 pub fn main(argc: i32, argv: [*][*]u8) void {
-    // M4 Task 4: in-process DHT/PEX self-tests, gated by env so they never run
-    // in normal operation. They exit before any torrent/arg processing.
-    if (std.os.env("Z9TORR_DHT_SELFTEST")) |_| {
-        std.os.exit(dhtmod.selfTest());
-    }
-    if (std.os.env("Z9TORR_PEX_SELFTEST")) |_| {
-        std.os.exit(pexmod.selfTest());
-    }
     var args: cli.Args = cli.parseArgs(argc, argv);
     logmod.begin();
     // M5 T3b: probe once whether stdout is an interactive console, so the 1 Hz

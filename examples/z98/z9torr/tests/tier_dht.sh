@@ -2,7 +2,7 @@
 # tier_dht.sh — z9torr M4 gate: DHT (BEP 5 / KRPC) get_peers discovery.
 #
 # POSIX sh. Run from anywhere (paths resolved from this script). Steps:
-#   1. build z9torr with the binding seed recipe (main.zig is the entry);
+#   1. build the separate tests/dht_selftest harness with the binding seed recipe;
 #   2. run its in-process DHT self-test, which binds two UDP nodes on loopback:
 #      node B knows a peer for an info_hash, node A sends a real KRPC
 #      `get_peers`, and must learn that peer from B's `values` response.
@@ -37,26 +37,26 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 
 # --- build (binding recipe) -------------------------------------------------
-echo "== building z9torr (binding recipe) =="
+echo "== building dht_selftest harness (binding recipe) =="
 cd "$ROOT" || exit 1
-if ! timeout 120 "$ZIG" -fsafe -o "$OUT" "examples/z98/z9torr/main.zig" >"$OUT/zig.log" 2>&1; then
-    echo "FAIL: zig compile z9torr (see $OUT/zig.log)"
+if ! timeout 120 "$ZIG" -fsafe -o "$OUT" "examples/z98/z9torr/tests/dht_selftest.zig" >"$OUT/zig.log" 2>&1; then
+    echo "FAIL: zig compile dht_selftest (see $OUT/zig.log)"
     exit 1
 fi
 if ! sh "$OUT/build_target.sh" linux "$OUT/prog" >"$OUT/build.log" 2>&1; then
-    echo "FAIL: target link z9torr (see $OUT/build.log)"
+    echo "FAIL: target link dht_selftest (see $OUT/build.log)"
     exit 1
 fi
 PROG="$OUT/prog"
 if [ ! -x "$PROG" ]; then
-    echo "FAIL: z9torr not built"
+    echo "FAIL: dht_selftest not built"
     exit 1
 fi
-pass_case "z9torr built"
+pass_case "dht_selftest built"
 
 # --- in-process DHT self-test ----------------------------------------------
 echo "== running DHT get_peers two-node self-test =="
-env Z9TORR_DHT_SELFTEST=1 Z9TORR_DHT_PORT_A="$P_DHT_A" Z9TORR_DHT_PORT_B="$P_DHT_B" \
+env Z9TORR_DHT_PORT_A="$P_DHT_A" Z9TORR_DHT_PORT_B="$P_DHT_B" \
     "$PROG" >"$OUT/out.txt" 2>&1
 RC=$?
 if [ "$RC" -eq 0 ]; then

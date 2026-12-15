@@ -36,8 +36,9 @@ fails=0
 pass_case() { echo "ok   - $1"; }
 fail_case() { echo "FAIL - $1"; fails=$((fails + 1)); }
 
-# 1. --help -> exit 0 + usage on stdout
-"$PROG" --help >"$OUT/help.out" 2>&1
+# 1. --help -> exit 0 + usage on stdout (removed selftest env hooks ignored)
+env Z9TORR_DHT_SELFTEST=1 Z9TORR_PEX_SELFTEST=1 \
+    "$PROG" --help >"$OUT/help.out" 2>&1
 if test $? -eq 0 && grep -qi "usage" "$OUT/help.out"; then
     pass_case "--help exit 0 + usage on stdout"
 else

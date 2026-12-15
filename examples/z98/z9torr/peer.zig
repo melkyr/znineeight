@@ -891,16 +891,6 @@ pub fn peerRun(ctx: *RunCtx, peer: *Peer) void {
         }
     }
 
-    // M4 test hook (tests/tier_pex.sh): synthesize a received `ut_pex` naming one
-    // peer so PEX -> scheduler -> dynamic-spawn can be exercised end-to-end
-    // without a purpose-built PEX mock. Gated by Z9TORR_PEX_INJECT=ip[:port].
-    if (std.os.env("Z9TORR_PEX_INJECT")) |spec| {
-        if (peer.sched) |sc| {
-            std.arena.reset(ctx.pex_arena);
-            _ = pex.pexInjectPeer(ctx.pex_arena, &peer.pex, sc, spec);
-        }
-    }
-
     if (peer.encrypted) {
         wire.writeInterestedEnc(peer.sock, &peer.enc.out) catch {
             logmod.s("peer slot=");

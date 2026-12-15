@@ -99,7 +99,8 @@ for name in $FIXTURES; do
     EXP="$(cat "$EXPDIR/$name.infohash")"
     echo "== fixture $name =="
 
-    "$PROG" "$FIX" >"$OUT/$name.out" 2>"$OUT/$name.err"
+    env Z9TORR_DHT_SELFTEST=1 Z9TORR_PEX_SELFTEST=1 \
+        "$PROG" "$FIX" >"$OUT/$name.out" 2>"$OUT/$name.err"
     rc=$?
     if [ "$rc" -eq 3 ]; then
         pass_case "$name: z9torr exit 3 (tracker unreachable)"
