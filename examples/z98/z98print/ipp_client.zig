@@ -3,9 +3,8 @@
 // `ipp://` maps to plain HTTP on port 631; `ipps://` maps to TOFU TLS on port
 // 631 through examples/z98/common/tls_http.zig. Every request uses a nonzero,
 // strictly increasing request id. Plain IPP uses the opt-in bounded
-// Expect: 100-continue std_http API. Test mode replays recorded HTTP/IPP
-// responses from the tests/fixtures files through common/mock_http.zig; no
-// socket, DNS, or live network is touched.
+// Expect: 100-continue std_http API. Transport open, peer identity, and
+// continue-wait policy are supplied by a caller-owned TransportProvider.
 
 const std = @import("std");
 const http = @import("std_http.zig");
@@ -16,28 +15,23 @@ const x509 = @import("std_x509.zig");
 const rand = @import("std_rand.zig");
 const arena_mod = @import("std_arena.zig");
 const tls_http = @import("../common/tls_http.zig");
-const mock_http = @import("../common/mock_http.zig");
-const file_read = @import("../common/file_read.zig");
 
 pub const Scheme = enum(u8) { ipp, ipps };
 
 pub const MAX_RESP: usize = 1048576;
 pub const MAX_ATTRS: usize = 128;
-pub const MAX_EXCHANGES: usize = 16;
 pub const MAX_PRINTERS: usize = 16;
 pub const MAX_FORMATS: usize = 16;
 pub const MAX_URI: usize = 512;
 pub const MAX_NAME: usize = 128;
 
-pub const TEST_FP = [32]u8{
-    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
-    16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
-};
-pub const TEST_NOW: i64 = 1800000000;
-pub const TEST_NOT_AFTER: i64 = 1900000000;
-
-const RESP_SEP = [_]u8{
-    '\n', '-', '-', 'I', 'P', 'P', '-', 'R', 'E', 'S', 'P', 'O', 'N', 'S', 'E', '-', '-', '\n',
+pub const TransportProvider = struct {
+    state: *void,
+    open_plain: fn (state: *void, c: *Client, url: []const u8) ?http.HttpTransport,
+    open_tls: fn (state: *void, c: *Client, url: []const u8) ?http.HttpTransport,
+    peer_fingerprint: fn (state: *void, t: *const http.HttpTransport, out: *[32]u8) bool,
+    peer_not_after: fn (state: *void, t: *const http.HttpTransport) i64,
+    continue_wait: fn (state: *void, scheme: Scheme, t: *const http.HttpTransport) http.ContinueWait,
 };
 const IO_TIMEOUT_MS: u32 = 15000;
 const CONTINUE_TIMEOUT_MS: u32 = 1500;
@@ -74,7 +68,7 @@ pub const Client = struct {
     host: []const u8,
     port: u16,
     path: []const u8,
-    test_mode: bool,
+    provider: *TransportProvider,
     now: i64,
     request_id: u32,
     first_request_id: u32,
@@ -82,7 +76,6 @@ pub const Client = struct {
     last_http: u16,
     last_ipp: u16,
     last_request_seen: u32,
-    continue_mode: u8,
     diag: u8,
     expected_sha: [32]u8,
     expected_set: bool,
@@ -93,11 +86,6 @@ pub const Client = struct {
     resp: IppResponse,
     req_buf: []u8,
     resp_buf: []u8,
-    script_buf: []u8,
-    script_len: usize,
-    exchanges: [MAX_EXCHANGES]mock_http.Exchange,
-    exchange_count: usize,
-    mock: mock_http.MockHttp,
 };
 
 pub const IppResponse = struct {
@@ -125,23 +113,22 @@ fn copyInto(dst: []u8, src: []const u8) usize {
 }
 
 pub fn init(c: *Client, arena: *arena_mod.Arena, scheme: Scheme,
-    host: []const u8, port: u16, path: []const u8, test_mode: bool,
-    req_buf: []u8, resp_buf: []u8, script_buf: []u8) void
+    host: []const u8, port: u16, path: []const u8,
+    provider: *TransportProvider, req_buf: []u8, resp_buf: []u8) void
 {
     c.arena = arena;
     c.scheme = scheme;
     c.host = host;
     c.port = port;
     c.path = path;
-    c.test_mode = test_mode;
-    c.now = TEST_NOW;
+    c.provider = provider;
+    c.now = 0;
     c.request_id = 0;
     c.first_request_id = 0;
     c.last_request_id = 0;
     c.last_http = 0;
     c.last_ipp = 0;
     c.last_request_seen = 0;
-    c.continue_mode = 0;
     c.diag = 0;
     c.expected_set = false;
     c.tls_mismatch = false;
@@ -152,9 +139,6 @@ pub fn init(c: *Client, arena: *arena_mod.Arena, scheme: Scheme,
     c.resp = IppResponse{ .major = 0, .minor = 0, .status = 0, .request_id = 0, .attrs = c.attrs[0..0] };
     c.req_buf = req_buf;
     c.resp_buf = resp_buf;
-    c.script_buf = script_buf;
-    c.script_len = 0;
-    c.exchange_count = 0;
 }
 
 // Parse ipp:// or ipps:// with a default port of 631. The returned slices point
@@ -257,59 +241,6 @@ fn buildRequest(c: *Client, out: []u8, operation: u16, printer_uri: []const u8,
     return used + doc.len;
 }
 
-pub fn beginTestScript(c: *Client, name: []const u8) bool {
-    if (!c.test_mode) return true;
-    c.diag = 1;
-    c.script_len = file_read.readWhole(name, c.script_buf);
-    if (c.script_len == 0) return false;
-    c.diag = 2;
-
-    var starts: [MAX_EXCHANGES]usize = undefined;
-    var lens: [MAX_EXCHANGES]usize = undefined;
-    var count: usize = 0;
-    var start: usize = 0;
-    var pos: usize = 0;
-    while (pos + RESP_SEP.len <= c.script_len) {
-        var match = true;
-        var k: usize = 0;
-        while (k < RESP_SEP.len) : (k += 1) {
-            if (c.script_buf[pos + k] != RESP_SEP[k]) {
-                match = false;
-                break;
-            }
-        }
-        if (match) {
-            if (count < MAX_EXCHANGES) {
-                starts[count] = start;
-                lens[count] = pos - start;
-                count += 1;
-            }
-            pos += RESP_SEP.len;
-            start = pos;
-        } else {
-            pos += 1;
-        }
-    }
-    if (count < MAX_EXCHANGES) {
-        starts[count] = start;
-        lens[count] = c.script_len - start;
-        count += 1;
-    }
-    if (count == 0) return false;
-
-    var i: usize = 0;
-    while (i < count) : (i += 1) {
-        c.exchanges[i] = mock_http.Exchange{
-            .request = "",
-            .response = c.script_buf[starts[i] .. starts[i] + lens[i]],
-        };
-    }
-    c.exchange_count = count;
-    c.diag = 3;
-    mock_http.init(&c.mock, c.arena, c.exchanges[0..count]) catch return false;
-    c.diag = 4;
-    return true;
-}
 
 fn sinkWrite(state: *void, bytes: []const u8) http.HttpError!void {
     const s: *Sink = @ptrCast(*Sink, state);
@@ -328,12 +259,6 @@ fn reqRead(state: *void, dst: []u8) http.HttpError!usize {
     while (i < n) : (i += 1) dst[i] = r.buf[r.pos + i];
     r.pos += n;
     return n;
-}
-
-fn testWait(state: *void, remaining_ms: u32) bool {
-    _ = state;
-    _ = remaining_ms;
-    return true;
 }
 
 fn plainWait(state: *void, remaining_ms: u32) bool {
@@ -472,7 +397,7 @@ fn pinMatches(c: *Client, actual: []const u8) bool {
 fn verifyOpenedTls(c: *Client, t: *const http.HttpTransport) bool {
     if (c.scheme != .ipps) return true;
     var actual: [32]u8 = undefined;
-    if (!tls_http.peerFingerprint(t, &actual)) {
+    if (!c.provider.peer_fingerprint(c.provider.state, t, &actual)) {
         c.tls_mismatch = true;
         c.diag = 41;
         return false;
@@ -485,21 +410,14 @@ fn verifyOpenedTls(c: *Client, t: *const http.HttpTransport) bool {
     return true;
 }
 
-// Probe the IPPS peer without sending an IPP request. Test mode returns the
-// fixed recorded fingerprint so the TOFU policy can be replayed offline.
+// Probe the IPPS peer without sending an IPP request.
 pub fn probePeer(c: *Client, sha: *[32]u8, not_after: *i64) bool {
-    if (c.test_mode) {
-        var i: usize = 0;
-        while (i < 32) : (i += 1) sha[i] = TEST_FP[i];
-        not_after.* = TEST_NOT_AFTER;
-        return true;
-    }
     if (c.scheme != .ipps) return false;
     emptyStore();
-    const t = openTls(c) orelse return false;
+    const t = c.provider.open_tls(c.provider.state, c, "") orelse return false;
     defer _ = t.close_fn(t.state, false);
-    if (!tls_http.peerFingerprint(&t, sha)) return false;
-    not_after.* = tls_http.peerNotAfter(&t);
+    if (!c.provider.peer_fingerprint(c.provider.state, &t, sha)) return false;
+    not_after.* = c.provider.peer_not_after(c.provider.state, &t);
     return true;
 }
 
@@ -530,30 +448,21 @@ fn httpUrl(c: *Client, target_path: []const u8, out: []u8) []const u8 {
 
 // Send one already-built IPP request body. The transport is opened fresh for
 // each request (HTTP/1.1 Connection: close). Plain IPP uses the bounded
-// 100-continue path; IPPS uses tls_http's readiness seam.
-fn sendBody(c: *Client, target_path: []const u8, body: []const u8, expect_script: bool) bool {
+// 100-continue path; IPPS verifies the peer pin before the IPP body is sent.
+fn sendBody(c: *Client, target_path: []const u8, body: []const u8) bool {
     var urlbuf: [MAX_URI + 64]u8 = undefined;
     const url = httpUrl(c, target_path, urlbuf[0..]);
     c.diag = 10;
     c.tls_mismatch = false;
     var t: http.HttpTransport = undefined;
-    if (c.test_mode) {
-        if (c.scheme == .ipps and !pinMatches(c, TEST_FP[0..])) {
-            c.tls_mismatch = true;
-            c.diag = 40;
-            return false;
-        }
-        if (!expect_script) return false;
-        t = mock_http.open(&c.mock, url) catch return false;
-        c.diag = 11;
-    } else if (c.scheme == .ipps) {
-        t = openTls(c) orelse return false;
+    if (c.scheme == .ipps) {
+        t = c.provider.open_tls(c.provider.state, c, url) orelse return false;
         if (!verifyOpenedTls(c, &t)) {
             _ = t.close_fn(t.state, false);
             return false;
         }
     } else {
-        t = openPlain(c) orelse return false;
+        t = c.provider.open_plain(c.provider.state, c, url) orelse return false;
     }
 
     var cursor = RequestCursor{ .buf = body, .pos = 0 };
@@ -562,14 +471,7 @@ fn sendBody(c: *Client, target_path: []const u8, body: []const u8, expect_script
     const out_sink = http.ResponseSink{ .state = @ptrCast(*void, &sink), .write_fn = sinkWrite };
     var head: http.Response = undefined;
 
-    var wait: http.ContinueWait = undefined;
-    if (c.test_mode) {
-        wait = http.ContinueWait{ .ctx = @ptrCast(*void, &sink), .wait_fn = testWait };
-    } else if (c.scheme == .ipps) {
-        wait = tls_http.continueWait(&t);
-    } else {
-        wait = http.ContinueWait{ .ctx = t.state, .wait_fn = plainWait };
-    }
+    const wait = c.provider.continue_wait(c.provider.state, c.scheme, &t);
 
     c.diag = 12;
     var empty_headers: [0]http.Header = undefined;
@@ -633,25 +535,8 @@ fn sendBody(c: *Client, target_path: []const u8, body: []const u8, expect_script
     c.attr_count = resp.attrs.len;
     c.job_state = 0;
     if (findAttr(c, "job-state")) |v| c.job_state = attrU32(v);
-    if (c.test_mode and c.continue_mode == 0) {
-        if (contains(c.script_buf[0..c.script_len], "100 Continue")) c.continue_mode = 1;
-    }
     // IPP successful status class is 0x0000..0x00FF (nonzero is still success).
     return resp.status <= 0x00ff;
-}
-
-fn contains(hay: []const u8, needle: []const u8) bool {
-    if (needle.len == 0) return true;
-    if (needle.len > hay.len) return false;
-    var i: usize = 0;
-    while (i + needle.len <= hay.len) : (i += 1) {
-        var j: usize = 0;
-        while (j < needle.len) : (j += 1) {
-            if (hay[i + j] != needle[j]) break;
-        }
-        if (j == needle.len) return true;
-    }
-    return false;
 }
 
 pub fn findAttr(c: *Client, name: []const u8) ?[]const u8 {
@@ -734,76 +619,74 @@ pub fn selectPrinter(printers: []const Printer, count: usize, path: []const u8) 
 }
 
 pub fn listPrinters(c: *Client) bool {
-    if (c.test_mode and !beginTestScript(c, "printers.bin")) return false;
     const body = buildRequest(c, c.req_buf, ipp.op_cups_get_printers, "", "", "", "",
         "printer-name printer-uri-supported document-format-supported", "") orelse return false;
-    return sendBody(c, "/", c.req_buf[0..body], c.test_mode);
+    return sendBody(c, "/", c.req_buf[0..body]);
 }
 
 pub fn getPrinterAttrs(c: *Client, printer_uri: []const u8) bool {
-    if (c.test_mode and !beginTestScript(c, "printers.bin")) return false;
     const body = buildRequest(c, c.req_buf, ipp.op_get_printer_attributes, printer_uri, "", "", "",
         "printer-name printer-uri-supported document-format-supported printer-state", "") orelse return false;
-    return sendBody(c, c.path, c.req_buf[0..body], c.test_mode);
+    return sendBody(c, c.path, c.req_buf[0..body]);
 }
 
 pub fn validateJob(c: *Client, printer_uri: []const u8, fmt: []const u8, job_name: []const u8) bool {
-    if (c.test_mode and !beginTestScript(c, "validate.bin")) return false;
     const body = buildRequest(c, c.req_buf, ipp.op_validate_job, printer_uri, "", job_name, fmt, "", "") orelse return false;
-    return sendBody(c, c.path, c.req_buf[0..body], c.test_mode);
+    return sendBody(c, c.path, c.req_buf[0..body]);
 }
 
 pub fn printJob(c: *Client, printer_uri: []const u8, fmt: []const u8,
     job_name: []const u8, doc: []const u8) bool
 {
     const body = buildRequest(c, c.req_buf, ipp.op_print_job, printer_uri, "", job_name, fmt, "", doc) orelse return false;
-    return sendBody(c, c.path, c.req_buf[0..body], c.test_mode);
+    return sendBody(c, c.path, c.req_buf[0..body]);
 }
 
 pub fn getJobAttrs(c: *Client, job_uri: []const u8) bool {
     const body = buildRequest(c, c.req_buf, ipp.op_get_job_attributes, "", job_uri, "", "", "job-state job-state-reasons", "") orelse return false;
-    return sendBody(c, c.path, c.req_buf[0..body], c.test_mode);
+    return sendBody(c, c.path, c.req_buf[0..body]);
 }
 
 pub fn cancelJob(c: *Client, job_uri: []const u8) bool {
     const body = buildRequest(c, c.req_buf, ipp.op_cancel_job, "", job_uri, "", "", "", "") orelse return false;
-    return sendBody(c, c.path, c.req_buf[0..body], c.test_mode);
+    return sendBody(c, c.path, c.req_buf[0..body]);
 }
 
-// Test-only: a final response with no 100 Continue plus a failing wait seam
-// must fail closed before the read with error.Timeout.
-pub fn selftestContinueTimeout(c: *Client) bool {
-    c.continue_mode = 2;
-    if (!c.test_mode) return false;
-    c.script_len = file_read.readWhole("printers.bin", c.script_buf);
-    c.exchanges[0] = mock_http.Exchange{
-        .request = "",
-        .response = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n",
-    };
-    c.exchange_count = 1;
-    mock_http.init(&c.mock, c.arena, c.exchanges[0..1]) catch return false;
-    var urlbuf: [MAX_URI + 64]u8 = undefined;
-    const url = httpUrl(c, "/", urlbuf[0..]);
-    var t = mock_http.open(&c.mock, url) catch return false;
-    var body: [8]u8 = undefined;
-    var i: usize = 0;
-    while (i < body.len) : (i += 1) body[i] = 0;
-    var cursor = RequestCursor{ .buf = body[0..], .pos = 0 };
-    const source = http.RequestSource{ .state = @ptrCast(*void, &cursor), .read_fn = reqRead };
-    var sinkbuf: [64]u8 = undefined;
-    var sink = Sink{ .buf = sinkbuf[0..], .len = 0 };
-    const out_sink = http.ResponseSink{ .state = @ptrCast(*void, &sink), .write_fn = sinkWrite };
-    var head: http.Response = undefined;
-    var wait = http.ContinueWait{ .ctx = @ptrCast(*void, &sink), .wait_fn = timeoutWait };
-    var empty_headers: [0]http.Header = undefined;
-    http.httpRequestBodyContinueOver(c.arena, &t, "POST", url, &empty_headers, body.len,
-        "application/ipp", "application/ipp", CONTINUE_TIMEOUT_MS, &wait, &source,
-        &out_sink, &head) catch return true;
-    return false;
-}
-
-fn timeoutWait(state: *void, remaining_ms: u32) bool {
+fn prodOpenPlain(state: *void, c: *Client, url: []const u8) ?http.HttpTransport {
     _ = state;
-    _ = remaining_ms;
-    return false;
+    _ = url;
+    return openPlain(c);
+}
+
+fn prodOpenTls(state: *void, c: *Client, url: []const u8) ?http.HttpTransport {
+    _ = state;
+    _ = url;
+    return openTls(c);
+}
+
+fn prodPeerFingerprint(state: *void, t: *const http.HttpTransport, out: *[32]u8) bool {
+    _ = state;
+    return tls_http.peerFingerprint(t, out);
+}
+
+fn prodPeerNotAfter(state: *void, t: *const http.HttpTransport) i64 {
+    _ = state;
+    return tls_http.peerNotAfter(t);
+}
+
+fn prodContinueWait(state: *void, scheme: Scheme, t: *const http.HttpTransport) http.ContinueWait {
+    _ = state;
+    if (scheme == .ipps) return tls_http.continueWait(t);
+    return http.ContinueWait{ .ctx = t.state, .wait_fn = plainWait };
+}
+
+pub fn productionProvider(state: *void) TransportProvider {
+    return TransportProvider{
+        .state = state,
+        .open_plain = prodOpenPlain,
+        .open_tls = prodOpenTls,
+        .peer_fingerprint = prodPeerFingerprint,
+        .peer_not_after = prodPeerNotAfter,
+        .continue_wait = prodContinueWait,
+    };
 }

@@ -73,17 +73,21 @@ after IEND are rejected. PNM and JPEG inputs are decoded and renegotiated
 | code | meaning |
 | --- | --- |
 | 0 | completed |
-| 1 | aborted or cancelled |
-| 2 | bad arguments |
-| 3 | transport failure |
-| 4 | unsupported format |
+| 1 | aborted, cancelled, or timed out (Cancel-Job, rejected validate, incomplete job timeout, hard-blocked pin mismatch) |
+| 2 | bad arguments or unreadable source file |
+| 3 | transport failure (including HTTP 401 and failed job progress) |
+| 4 | unsupported or rejected format/document (text over 60 lines, PostScript-only image, truncated or trailing-byte image, unsupported image/format, oversized file) |
 
 ## Test tier
 
-`tests/tier_print.sh` builds the app as a no-CRT Windows PE32, runs the Win9x
-import gate, and replays recorded HTTP/IPP fixtures under Wine/Xvfb. No live
-network, capture, or Win98 hardware is claimed. `--test-events` is test-only
-and uses the global 14-field UiEvent format. The tier covers the CLI command
-replay plus picker cases that type the URL/file through the edit widgets, click
-the printer list and buttons, drive the timer state machine, and exercise the
-first/expired/mismatch TOFU modals.
+`tests/tier_print.sh` builds the app as a no-CRT Windows PE32, builds the
+separate replay harness `tests/z98print_harness.zig` (which imports the
+production `ipp_client.zig`/`format.zig`/`app.zig` modules and owns the mock
+transport provider, recorded-script replay, test events, and self-tests), runs
+the Win9x import gate and production BSS check, and replays recorded HTTP/IPP
+fixtures under Wine/Xvfb. No live network, capture, or Win98 hardware is
+claimed. `--test-events` uses the global 14-field UiEvent format and belongs to
+the test harness only; production `z98print` rejects it. The tier covers CLI
+command replay plus picker cases that type the URL/file through the edit
+widgets, click the printer list and buttons, drive the timer state machine, and
+exercise the first/expired/mismatch TOFU modals.

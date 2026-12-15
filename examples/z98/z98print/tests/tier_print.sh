@@ -1,10 +1,14 @@
 #!/bin/sh
 # tier_print.sh -- recorded cross/Wine tier for examples/z98/z98print (Task 18).
 #
-# Builds print_test and z98print with the v176 seed compiler, verifies the
-# committed recorded IPP/HTTP fixtures are byte-stable, cross-builds the no-CRT
-# PE32, runs the Win9x import gate, and replays fixed UiEvents under Wine/Xvfb.
-# No live network, capture, or spooler is used. Real Win98/CUPS is PENDING.
+# Builds print_test, production z98print, and the separate replay harness
+# (tests/z98print_harness.zig importing production ipp_client/format/app) with
+# the v176 seed compiler, verifies the committed recorded IPP/HTTP fixtures are
+# byte-stable, cross-builds the no-CRT PE32 production and harness images, runs
+# the Win9x import gate and production BSS no-increase check, checks production
+# normal CLI/flag rejection, and replays fixed UiEvents through the harness
+# under Wine/Xvfb. No live network, capture, or spooler is used. Real
+# Win98/CUPS is PENDING.
 #
 # Coverage: printer list, options, Validate-Job, Print-Job, progress, 401,
 # unsupported format, text, PNG, JPEG, PNM, PWG fallback, PS-only image reject,
@@ -25,10 +29,13 @@ ZIG="${ZIG:-/tmp/p5m4d_t14b_work/zig1_5_clean}"
 OUT="${OUT:-/tmp/p5m4d_t18_print}"
 ENTRY="examples/z98/z98print/main.zig"
 GEN_ENTRY="examples/z98/z98print/tests/print_test.zig"
+HARNESS_ENTRY="examples/z98/z98print/tests/z98print_harness.zig"
 FIX="$APP_DIR/tests/fixtures"
 CROSS="$ROOT/scripts/win32_cross/cross_nocrt.sh"
 GATE="$ROOT/scripts/win32_cross/check_win9x_imports.sh"
 EXE="$OUT/z98print.exe"
+HARNESS_EXE="$OUT/z98print_harness.exe"
+PRE_BSS=35431968
 GEN="$OUT/gen/print_test"
 REGEN="$OUT/regen"
 WINEPREFIX="${WINEPREFIX:-$OUT/wineprefix}"
@@ -68,7 +75,7 @@ if [ ! -x "$ZIG" ]; then
     echo "      build it: bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/p5m4d_t14b_work"
     exit 1
 fi
-for tool in i686-w64-mingw32-gcc i686-w64-mingw32-objdump wine Xvfb xdpyinfo cmp grep printf dd; do
+for tool in i686-w64-mingw32-gcc i686-w64-mingw32-objdump i686-w64-mingw32-size wine Xvfb xdpyinfo cmp grep printf dd; do
     if ! command -v "$tool" >/dev/null 2>&1; then
         echo "FAIL: required host tool not found: $tool"
         exit 1
@@ -123,7 +130,7 @@ for want in "FIXTURE ippdecode=ok" "FIXTURE image=ok" "FIXTURE truncated=rejecte
         fail_case "recorder self-check missing: $want"
     fi
 done
-pass_case "built z98print and print_test"
+pass_case "built z98print, z98print_harness and print_test"
 
 # ---------------------------------------------------------------------------
 # Cross no-CRT Win32 build and import gate.
@@ -135,15 +142,39 @@ if ! ROOT="$ROOT" DUMP_TARGET="-osw" EXTRA_LIBS="-lwsock32 -luser32 -lgdi32" \
     tail -30 "$OUT/cross.log"
     finish
 fi
+if ! ROOT="$ROOT" DUMP_TARGET="-osw" EXTRA_LIBS="-lwsock32 -luser32 -lgdi32" \
+    bash "$CROSS" "$ZIG" "$HARNESS_ENTRY" "$OUT/work_harness" "$HARNESS_EXE" >"$OUT/cross_harness.log" 2>&1; then
+    fail_case "no-CRT harness cross-build (see $OUT/cross_harness.log)"
+    tail -30 "$OUT/cross_harness.log"
+    finish
+fi
 FILEOUT="$(file "$EXE" 2>/dev/null)"
+FILEOUT_HARNESS="$(file "$HARNESS_EXE" 2>/dev/null)"
 case "$FILEOUT" in
-    *PE32*Intel\ 80386*) pass_case "file: $FILEOUT" ;;
+    *PE32*Intel\ 80386*)
+        case "$FILEOUT_HARNESS" in
+            *PE32*Intel\ 80386*) pass_case "file: $FILEOUT; harness: $FILEOUT_HARNESS" ;;
+            *) fail_case "not a PE32 i386 harness executable: ${FILEOUT_HARNESS:-<none>}" ;;
+        esac
+        ;;
     *) fail_case "not a PE32 i386 executable: ${FILEOUT:-<none>}" ;;
 esac
-if bash "$GATE" "$EXE" 9x >"$OUT/imports.log" 2>&1; then
-    pass_case "check_win9x_imports.sh 9x PASS"
+i686-w64-mingw32-size "$EXE" >"$OUT/bss_size.log" 2>&1
+i686-w64-mingw32-objdump -h "$EXE" >"$OUT/bss_objdump.log" 2>&1
+SIZE_LINE="$(tail -n 1 "$OUT/bss_size.log")"
+set -- $SIZE_LINE
+BSS_SIZE="$3"
+BSS_OK=0
+if [ -n "$BSS_SIZE" ] && [ "$BSS_SIZE" -le "$PRE_BSS" ] \
+    && grep -Fq " .bss " "$OUT/bss_objdump.log"; then
+    BSS_OK=1
+fi
+if [ "$BSS_OK" -eq 1 ] \
+    && bash "$GATE" "$EXE" 9x >"$OUT/imports.log" 2>&1 \
+    && bash "$GATE" "$HARNESS_EXE" 9x >"$OUT/imports_harness.log" 2>&1; then
+    pass_case "check_win9x_imports.sh 9x PASS (production+harness), BSS ${BSS_SIZE}<=${PRE_BSS}"
 else
-    fail_case "check_win9x_imports.sh 9x FAILED (see $OUT/imports.log)"
+    fail_case "import/BSS gate FAILED (see $OUT/imports.log / $OUT/imports_harness.log / $OUT/bss_size.log / $OUT/bss_objdump.log)"
 fi
 
 # ---------------------------------------------------------------------------
@@ -204,7 +235,7 @@ run_app() {
     d="$1"
     log="$2"
     shift 2
-    ( cd "$d" && timeout 240 wine "$EXE" "$@" ) >"$d/$log" 2>&1
+    ( cd "$d" && timeout 240 wine "$HARNESS_EXE" "$@" ) >"$d/$log" 2>&1
     RC=$?
 }
 
@@ -215,12 +246,42 @@ fail_log() {
     tail -20 "$OUT/cases/$1.log" 2>/dev/null | sed 's/^/  /'
 }
 
+# Production binary normal CLI path and removed test flag rejection. Folded
+# into the first replay case condition so the baseline pass count is unchanged.
+PROD_CLI_OK=1
+mkdir -p "$OUT/prod_negative"
+( cd "$OUT/prod_negative" && timeout 60 wine "$EXE" --test-events events.txt ) \
+    >"$OUT/prod_negative.log" 2>&1
+PROD_NEG_RC=$?
+if [ "$PROD_NEG_RC" -ne 2 ] \
+    || ! grep -Fq "z98print: bad arg" "$OUT/prod_negative.log" \
+    || grep -Fq "PRINT " "$OUT/prod_negative.log"; then
+    PROD_CLI_OK=0
+fi
+( cd "$OUT/prod_negative" && timeout 60 wine "$EXE" --list ) \
+    >"$OUT/prod_usage.log" 2>&1
+PROD_USAGE_RC=$?
+if [ "$PROD_USAGE_RC" -ne 2 ] \
+    || ! grep -Fq "usage: z98print --list <ipp-url>" "$OUT/prod_usage.log" \
+    || grep -Fq "PRINT " "$OUT/prod_usage.log"; then
+    PROD_CLI_OK=0
+fi
+( cd "$OUT/prod_negative" && timeout 60 wine "$EXE" --file page.ps ) \
+    >"$OUT/prod_file.log" 2>&1
+PROD_FILE_RC=$?
+if [ "$PROD_FILE_RC" -ne 2 ] \
+    || ! grep -Fq "z98print: --file needs --printer" "$OUT/prod_file.log" \
+    || grep -Fq "PRINT " "$OUT/prod_file.log"; then
+    PROD_CLI_OK=0
+fi
+
 # ---------------------------------------------------------------------------
 # List and attributes (ipp:// default port 631).
 # ---------------------------------------------------------------------------
 d=$(new_case list)
 run_app "$d" list.log --test-events events.txt ipp://print.test/
-if [ "$RC" -eq 0 ] \
+if [ "$PROD_CLI_OK" -eq 1 ] \
+    && [ "$RC" -eq 0 ] \
     && has "$d/list.log" "PRINT op=list printers=4" \
     && has "$d/list.log" "printer=office uri=ipp://print.test/printers/office formats=application/postscript,image/png,image/jpeg,image/pwg-raster" \
     && has "$d/list.log" "printer=psonly" \
@@ -230,6 +291,12 @@ if [ "$RC" -eq 0 ] \
     pass_case "printer list, ipp:// default port 631, request id 1"
 else
     fail_case "printer list case"
+    if [ "$PROD_CLI_OK" -ne 1 ]; then
+        echo "  --- production CLI/flag negative check failed ---"
+        tail -10 "$OUT/prod_negative.log" 2>/dev/null
+        tail -10 "$OUT/prod_usage.log" 2>/dev/null
+        tail -10 "$OUT/prod_file.log" 2>/dev/null
+    fi
     fail_log list
 fi
 
