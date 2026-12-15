@@ -32,13 +32,13 @@
 //
 //   --wav <in> <out>  drive the M4 Player core (decode -> double-buffer ring ->
 //                 the platform `AudioOut` vtable) into the hermetic WAV sink
-//                 (platform/audio_wavfile.zig). No audio device is used. On
+//                 (wav.zig). No audio device is used. On
 //                 success it prints `wav: ended frames=<n> pos_ms=<n>
 //                 monotonic=<0|1>`; this is the path tests/tier_audio.sh gates.
 //
 //   <file.ogg> [--volume N] [--start SEC] [--loop] [--quiet]
 //                 interactive M5 playback: drive the Player into the WAV sink
-//                 when `Z9PLAY_WAV_OUT` is set, else the platform backend
+//                 when the environment override is set, else the platform backend
 //                 (Win9x waveOut via @isWindows(), Linux OSS `/dev/dsp`),
 //                 with a startup metadata line, a per-second `\r` status line
 //                 (fmt.statusLine) unless `--quiet`, keys space / `+` / `-` / `q`
@@ -60,7 +60,6 @@
 @cInclude("<stdio.h>");
 
 const std = @import("std");
-const std_mem = @import("std_mem");
 const cli = @import("cli.zig");
 const filemod = @import("std_file");
 const ogg = @import("ogg.zig");
@@ -70,9 +69,8 @@ const vi = @import("vorbis_info.zig");
 const vs = @import("vorbis_setup.zig");
 const dec = @import("decode.zig");
 const audio = @import("platform/audio.zig");
-const wav = @import("platform/audio_wavfile.zig");
-const oss = @import("platform/audio_oss.zig");
-const awin = @import("platform/audio_win9x.zig");
+const wav = @import("wav.zig");
+const playback = @import("playback.zig");
 const con = @import("platform/console_linux.zig");
 const cwin = @import("platform/console_win9x.zig");
 const contract = @import("platform/console.zig");
@@ -129,82 +127,6 @@ var wav_player_buf: [2 * 1024 * 1024]u8;
 // repeated playback does not accumulate page/packet buffers in `arena`.
 var stream_arena_buf: [2 * 1024 * 1024]u8;
 
-// --- M5 interactive playback: audio wrappers ------------------------------
-//
-// Playback needs two things the M4 Player does not do itself: apply the CLI
-// volume (the Player only stores `volume`) and, for `--start`, run a throwaway
-// sink while it seeks. Both are frontend concerns, so M5 supplies `AudioOut`
-// wrappers around whichever real backend was opened (WAV sink or OSS), exactly
-// as M4 assembles the backend literal (no function here *returns* `AudioOut`;
-// compiler defect D8).
-//
-// `g_real` is the selected backend vtable; `mix*` scales interleaved s16 by
-// `g_mix_vol`/100 into `g_mix_buf`, then forwards to `g_real`. `discard*` drops
-// samples and just counts them (the Player's position/ring bookkeeping still
-// advances, so `--start` seeks by decoding). The Player never calls `open_fn`
-// (the CLI opens the backend and sets `state`), but the field is filled for
-// completeness.
-const MIX_MAX: usize = 88200; // ring capacity (interleaved i16)
-var g_mix_buf: [MIX_MAX]i16;
-var g_mix_vol: u8 = 80;
-var g_real: audio.AudioOut;
-var g_discard_ctx: u8 = 0;
-
-fn mixOpen(rate: u32, channels: u8) audio.AudioError!*void {
-    return g_real.open_fn(rate, channels);
-}
-
-fn mixWrite(state: *void, samples: []const i16) audio.AudioError!usize {
-    var off: usize = 0;
-    while (off < samples.len) {
-        var n: usize = samples.len - off;
-        if (n > MIX_MAX) n = MIX_MAX;
-        if (g_mix_vol == 100) {
-            // Unity volume is an exact scale; copy in bulk instead of per sample.
-            var dst: [*]u8 = @ptrCast([*]u8, &g_mix_buf[0]);
-            var src: [*]const u8 = @ptrCast([*]const u8, samples.ptr) + off * @sizeOf(i16);
-            std_mem.copyU8(dst, src, n * @sizeOf(i16));
-        } else {
-            var i: usize = 0;
-            while (i < n) : (i += 1) {
-                var s: i32 = @intCast(i32, samples[off + i]);
-                s = s * @intCast(i32, g_mix_vol) / 100;
-                g_mix_buf[i] = @intCast(i16, s);
-            }
-        }
-        var w: usize = g_real.write_fn(state, g_mix_buf[0..n]) catch return error.WriteFailed;
-        if (w != n) return error.WriteFailed;
-        off += n;
-    }
-    return samples.len;
-}
-
-fn mixClose(state: *void) void {
-    g_real.close_fn(state);
-}
-
-fn mixDrain(state: *void) audio.AudioError!void {
-    g_real.drain_fn(state) catch return error.DeviceError;
-}
-
-fn discardOpen(rate: u32, channels: u8) audio.AudioError!*void {
-    _ = rate;
-    _ = channels;
-    return @ptrCast(*void, &g_discard_ctx);
-}
-
-fn discardWrite(state: *void, samples: []const i16) audio.AudioError!usize {
-    _ = state;
-    return samples.len;
-}
-
-fn discardClose(state: *void) void {
-    _ = state;
-}
-
-fn discardDrain(state: *void) audio.AudioError!void {
-    _ = state;
-}
 
 // Print `msg` (if non-empty), restore the terminal, and exit `code`. Used on
 // every playback failure path after the `Console` entered raw mode. Restores
@@ -310,60 +232,6 @@ fn writeTagLine(tags: []vi.Tag, key: []const u8) void {
     writeNl();
 }
 
-// Little-endian writers for the canonical WAV header (the fixtures' golden PCM
-// is raw s16 LE, so the header byte order is fixed regardless of host).
-fn putLe16(buf: []u8, off: usize, v: u16) void {
-    buf[off] = @intCast(u8, v & 0xff);
-    buf[off + 1] = @intCast(u8, (v >> 8) & 0xff);
-}
-
-fn putLe32(buf: []u8, off: usize, v: u32) void {
-    buf[off] = @intCast(u8, v & 0xff);
-    buf[off + 1] = @intCast(u8, (v >> 8) & 0xff);
-    buf[off + 2] = @intCast(u8, (v >> 16) & 0xff);
-    buf[off + 3] = @intCast(u8, (v >> 24) & 0xff);
-}
-
-// Write the canonical 44-byte PCM WAV header for `data_bytes` bytes of
-// interleaved s16 data at `channels`/`sample_rate` into buf[0..44].
-fn writeWavHeader(buf: []u8, data_bytes: u32, channels: u16, sample_rate: u32) void {
-    buf[0] = 'R';
-    buf[1] = 'I';
-    buf[2] = 'F';
-    buf[3] = 'F';
-    putLe32(buf, 4, 36 + data_bytes);
-    buf[8] = 'W';
-    buf[9] = 'A';
-    buf[10] = 'V';
-    buf[11] = 'E';
-    buf[12] = 'f';
-    buf[13] = 'm';
-    buf[14] = 't';
-    buf[15] = ' ';
-    putLe32(buf, 16, 16);
-    putLe16(buf, 20, 1);
-    putLe16(buf, 22, channels);
-    putLe32(buf, 24, sample_rate);
-    putLe32(buf, 28, sample_rate * @intCast(u32, channels) * 2);
-    putLe16(buf, 32, channels * 2);
-    putLe16(buf, 34, 16);
-    buf[36] = 'd';
-    buf[37] = 'a';
-    buf[38] = 't';
-    buf[39] = 'a';
-    putLe32(buf, 40, data_bytes);
-}
-
-// Write all of `data` to `f`; false on a short/zero write or OS error.
-fn writeExact(f: *filemod.File, data: []const u8) bool {
-    var off: usize = 0;
-    while (off < data.len) {
-        var n: usize = filemod.write(f, data[off..]) catch return false;
-        if (n == 0) return false;
-        off += n;
-    }
-    return true;
-}
 
 // Consume the three Vorbis header packets from `os` and parse the requested
 // ones. The OGG stream is closed before every failure exit. `setup_arena` and
@@ -613,42 +481,22 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
             return;
         };
         var tmp: []i16 = @ptrCast([*]i16, tr)[0 .. @intCast(usize, n1) * ch];
-        var br: [*]u8 = std.arena.alloc(&darena, @intCast(usize, n1) * ch * 2) catch {
-            ogg_stream.oggStreamClose(&os);
-            var msg: []const u8 = "z9play: out of memory\n";
-            std.io.write(msg);
-            exitFlush(3);
-            return;
-        };
-        var obuf: []u8 = br[0 .. @intCast(usize, n1) * ch * 2];
 
-        var outf: filemod.File = filemod.open(&arena, args.out_path, .Write) catch {
+        // --pcm uses the shared WAV sink output path for header/write/patch.
+        wav.setOutputPath(args.out_path);
+        var out_ctx: *void = wav.open(id.sample_rate, id.channels) catch {
             ogg_stream.oggStreamClose(&os);
             var msg: []const u8 = "z9play: cannot write output file\n";
             std.io.write(msg);
             exitFlush(2);
             return;
         };
-
-        var hdr: [44]u8 = [44]u8{0};
-        for (hdr) |*item| {
-            item.* = 0;
-        }
-        writeWavHeader(hdr[0..], 0, @intCast(u16, ch), id.sample_rate);
-        if (!writeExact(&outf, hdr[0..44])) {
-            ogg_stream.oggStreamClose(&os);
-            filemod.close(&outf);
-            var msg: []const u8 = "z9play: cannot write output file\n";
-            std.io.write(msg);
-            exitFlush(2);
-            return;
-        }
 
         var written: u64 = 0;
         var max_payload: u64 = 4294967295 - 36;
         while (ogg_stream.oggStreamNextPacket(&os) catch {
             ogg_stream.oggStreamClose(&os);
-            filemod.close(&outf);
+            wav.close(out_ctx);
             var msg: []const u8 = "z9play: corrupt or unsupported audio packet\n";
             std.io.write(msg);
             exitFlush(3);
@@ -657,7 +505,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
                 std.arena.reset(&scratch);
                 var f: usize = dec.decodePacket(&scratch, setup, &state, packet, tmp) catch {
                     ogg_stream.oggStreamClose(&os);
-                    filemod.close(&outf);
+                    wav.close(out_ctx);
                     var msg: []const u8 = "z9play: corrupt or unsupported audio packet\n";
                     std.io.write(msg);
                     exitFlush(3);
@@ -675,69 +523,35 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
                 var data_bytes64: u64 = nw * @intCast(u64, ch) * 2;
                 if (data_bytes64 > max_payload) {
                     ogg_stream.oggStreamClose(&os);
-                    filemod.close(&outf);
+                    wav.close(out_ctx);
                     var msg: []const u8 = "z9play: output too large for WAV\n";
                     std.io.write(msg);
                     exitFlush(3);
                     return;
                 }
-                var q: usize = 0;
-                while (q < wf * ch) : (q += 1) {
-                    var u: u16 = @bitCast(u16, tmp[q]);
-                    obuf[q * 2] = @intCast(u8, u & 0xff);
-                    obuf[q * 2 + 1] = @intCast(u8, (u >> 8) & 0xff);
-                }
-                if (!writeExact(&outf, obuf[0 .. wf * ch * 2])) {
+                _ = wav.write(out_ctx, tmp[0 .. wf * ch]) catch {
                     ogg_stream.oggStreamClose(&os);
-                    filemod.close(&outf);
+                    wav.close(out_ctx);
                     var msg: []const u8 = "z9play: cannot write output file\n";
                     std.io.write(msg);
                     exitFlush(2);
                     return;
-                }
+                };
                 written = nw;
         }
         ogg_stream.oggStreamClose(&os);
-
-        var data_bytes: u32 = @intCast(u32, written * @intCast(u64, ch) * 2);
-        var patch: [4]u8 = [4]u8{0};
-        for (patch) |*item| {
-            item.* = 0;
-        }
-        putLe32(patch[0..], 0, 36 + data_bytes);
-        _ = filemod.seek(&outf, 4, .Set) catch {
-            filemod.close(&outf);
+        wav.drain(out_ctx) catch {
+            wav.close(out_ctx);
             var msg: []const u8 = "z9play: cannot write output file\n";
             std.io.write(msg);
             exitFlush(2);
             return;
         };
-        if (!writeExact(&outf, patch[0..4])) {
-            filemod.close(&outf);
-            var msg: []const u8 = "z9play: cannot write output file\n";
-            std.io.write(msg);
-            exitFlush(2);
-            return;
-        }
-        putLe32(patch[0..], 0, data_bytes);
-        _ = filemod.seek(&outf, 40, .Set) catch {
-            filemod.close(&outf);
-            var msg: []const u8 = "z9play: cannot write output file\n";
-            std.io.write(msg);
-            exitFlush(2);
-            return;
-        };
-        if (!writeExact(&outf, patch[0..4])) {
-            filemod.close(&outf);
-            var msg: []const u8 = "z9play: cannot write output file\n";
-            std.io.write(msg);
-            exitFlush(2);
-            return;
-        }
-        filemod.close(&outf);
+        wav.close(out_ctx);
         exitFlush(0);
         return;
         },
+
 
     // --wav <in.ogg> <out.wav>: drive the M4 Player core (decode -> double
     // buffer ring -> audio vtable) into the hermetic WAV sink. This is the M4
@@ -922,7 +736,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
 
     // Playback (<file.ogg> [--volume/--start/--loop/--quiet], M5): drive the M4
     // Player through the M5 console + formatter. The audio backend is selected
-    // by the environment: when `Z9PLAY_WAV_OUT` is set the hermetic WAV sink is
+    // by playback.zig: when the environment override is set the hermetic WAV sink is
     // used (tests); otherwise `@isWindows()` selects waveOut, else the Linux OSS
     // `/dev/dsp` backend, which exits 4 when the device is absent. The Player
     // core's `write` does not block for
@@ -999,53 +813,31 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         if (album_val.len > 0) album_opt = album_val;
         var meta: player.Meta = player.Meta{ .title = title_opt, .artist = artist_opt, .album = album_opt };
 
-        // Backend selection: Z9PLAY_WAV_OUT present -> hermetic WAV sink on
-        // every platform; otherwise @isWindows() -> waveOut, else OSS /dev/dsp.
-        var wav_env: []const u8 = "Z9PLAY_WAV_OUT";
-        var use_wav: bool = false;
-        var env_path: []const u8 = "";
-        if (std.os.env(wav_env)) |e| {
-            use_wav = true;
-            env_path = e;
-        }
-
-        var real_ctx: *void = nullVoid();
-        var real_ao: audio.AudioOut = audio.zeroAudioOut();
-        if (use_wav) {
-            wav.setOutputPath(env_path);
-            real_ctx = wav.open(sr, chn) catch {
+        // Backend selection lives in playback.zig (hermetic WAV sink via the
+        // environment override on every platform; otherwise waveOut on
+        // Windows, else OSS).
+        playback.openBackend(sr, chn) catch |e| {
+            if (e == error.WavOpen) {
                 var msg: []const u8 = "z9play: cannot open the WAV sink\n";
                 std.io.write(msg);
-                exitFlush(4);
-                return;
-            };
-            real_ao = audio.AudioOut{ .open_fn = wav.open, .write_fn = wav.write, .close_fn = wav.close, .drain_fn = wav.drain, .state = real_ctx };
-        } else if (@isWindows()) {
-            real_ctx = awin.open(sr, chn) catch {
+            } else {
                 var msg: []const u8 = "z9play: cannot open the audio device\n";
                 std.io.write(msg);
-                exitFlush(4);
-                return;
-            };
-            real_ao = audio.AudioOut{ .open_fn = awin.open, .write_fn = awin.write, .close_fn = awin.close, .drain_fn = awin.drain, .state = real_ctx };
-        } else {
-            real_ctx = oss.open(sr, chn) catch {
-                var msg: []const u8 = "z9play: cannot open the audio device\n";
-                std.io.write(msg);
-                exitFlush(4);
-                return;
-            };
-            real_ao = audio.AudioOut{ .open_fn = oss.open, .write_fn = oss.write, .close_fn = oss.close, .drain_fn = oss.drain, .state = real_ctx };
-        }
-        g_real = real_ao;
+            }
+            exitFlush(4);
+            return;
+        };
 
         // Volume-scaling wrapper over the real backend, plus the discard sink
         // `--start` seeks with.
-        var mix_ao: audio.AudioOut = audio.AudioOut{ .open_fn = mixOpen, .write_fn = mixWrite, .close_fn = mixClose, .drain_fn = mixDrain, .state = real_ctx };
-        var discard_ao: audio.AudioOut = audio.AudioOut{ .open_fn = discardOpen, .write_fn = discardWrite, .close_fn = discardClose, .drain_fn = discardDrain, .state = @ptrCast(*void, &g_discard_ctx) };
+        var mix_ao: audio.AudioOut = audio.zeroAudioOut();
+        playback.initMix(&mix_ao);
+        var discard_ao: audio.AudioOut = audio.zeroAudioOut();
+        playback.initDiscard(&discard_ao);
 
         var vol: u8 = args.volume;
-        g_mix_vol = vol;
+        playback.setVolume(vol);
+
 
         // Startup metadata line: `z9play: <title-or-path>  <mm:ss>  <ch>ch
         // <rate>Hz`.
@@ -1155,16 +947,15 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
                 decoder.decoderOpenVorbis(&decv, vc);
             }
 
-            g_mix_vol = vol;
-            var first_ao: *const audio.AudioOut = &mix_ao;
-            if (args.start_ms > 0) first_ao = &discard_ao;
+            playback.setVolume(vol);
+            var first_ao: *const audio.AudioOut = playback.initialAudio(&mix_ao, &discard_ao, args.start_ms);
             player.playerInit(&pl, &par, &decv, first_ao, meta) catch {
                 if (is_flac) flac.closeStream(&fdec);
                 if (ogg_open) ogg_stream.oggStreamClose(&os);
                 playFail(&cs, "z9play: cannot initialize the player\n", 5);
                 return;
             };
-            pl.volume = vol;
+            playback.configureVolume(&pl, vol);
 
             // `--start`: decode into the discard sink until the reported
             // position reaches the offset, then switch to the real sink. The
@@ -1213,16 +1004,14 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
                                         } else {
                                             vol = 100;
                                         }
-                                        g_mix_vol = vol;
-                                        pl.volume = vol;
+                                        playback.configureVolume(&pl, vol);
                                     } else if (c == '-') {
                                         if (vol >= 5) {
                                             vol -= 5;
                                         } else {
                                             vol = 0;
                                         }
-                                        g_mix_vol = vol;
-                                        pl.volume = vol;
+                                        playback.configureVolume(&pl, vol);
                                     }
                                 },
                                 .sigint => {

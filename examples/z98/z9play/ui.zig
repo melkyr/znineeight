@@ -1,13 +1,10 @@
 const std = @import("std");
-const std_mem = @import("std_mem");
 const filemod = @import("std_file");
 const vi = @import("vorbis_info.zig");
 const vs = @import("vorbis_setup.zig");
 const dec = @import("decode.zig");
 const audio = @import("platform/audio.zig");
-const wav = @import("platform/audio_wavfile.zig");
-const oss = @import("platform/audio_oss.zig");
-const awin = @import("platform/audio_win9x.zig");
+const playback = @import("playback.zig");
 const con = @import("platform/console_linux.zig");
 const cwin = @import("platform/console_win9x.zig");
 const contract = @import("platform/console.zig");
@@ -33,7 +30,6 @@ const BOTTOM_ROW: usize = HEIGHT - 1;
 const PATH_BUF: usize = 4096;
 const MAX_ENTRIES: usize = 512;
 const PLAYLIST_MAX: usize = 256;
-const MIX_MAX: usize = 88200;
 
 const UI_ARENA_SIZE: usize = 1024 * 1024;
 const DIR_ARENA_SIZE: usize = 1024 * 1024;
@@ -81,9 +77,6 @@ var g_base_ticks: u32 = 0;
 var g_paused_accum: u64 = 0;
 var g_pause_began: u32 = 0;
 
-var g_mix_buf: [MIX_MAX]i16;
-var g_mix_vol: u8 = 80;
-var g_real: audio.AudioOut;
 var g_mix_ao: audio.AudioOut;
 var g_decoder: player.Decoder;
 var g_flac: flac.StreamFlacDecoder;
@@ -385,84 +378,6 @@ fn cursorUp() void {
     if (g_cursor > 0) g_cursor -= 1;
 }
 
-fn mixOpen(rate: u32, channels: u8) audio.AudioError!*void {
-    return g_real.open_fn(rate, channels);
-}
-
-fn mixWrite(state: *void, samples: []const i16) audio.AudioError!usize {
-    var off: usize = 0;
-    while (off < samples.len) {
-        var n: usize = samples.len - off;
-        if (n > MIX_MAX) n = MIX_MAX;
-        if (g_mix_vol == 100) {
-            // Unity volume is an exact scale; copy in bulk instead of per sample.
-            var dst: [*]u8 = @ptrCast([*]u8, &g_mix_buf[0]);
-            var src: [*]const u8 = @ptrCast([*]const u8, samples.ptr) + off * @sizeOf(i16);
-            std_mem.copyU8(dst, src, n * @sizeOf(i16));
-        } else {
-            var i: usize = 0;
-            while (i < n) : (i += 1) {
-                var s: i32 = @intCast(i32, samples[off + i]);
-                s = s * @intCast(i32, g_mix_vol) / 100;
-                g_mix_buf[i] = @intCast(i16, s);
-            }
-        }
-        var w: usize = g_real.write_fn(state, g_mix_buf[0..n]) catch return error.WriteFailed;
-        if (w != n) return error.WriteFailed;
-        off += n;
-    }
-    return samples.len;
-}
-
-fn mixClose(state: *void) void {
-    g_real.close_fn(state);
-}
-
-fn mixDrain(state: *void) audio.AudioError!void {
-    g_real.drain_fn(state) catch return error.DeviceError;
-}
-
-fn openBackend(rate: u32, channels: u8) bool {
-    var wav_env: []const u8 = "Z9PLAY_WAV_OUT";
-    var use_wav: bool = false;
-    var env_path: []const u8 = "";
-    if (std.os.env(wav_env)) |e| {
-        use_wav = true;
-        env_path = e;
-    }
-    if (use_wav) {
-        wav.setOutputPath(env_path);
-        var ctx: *void = wav.open(rate, channels) catch return false;
-        g_real = audio.AudioOut{
-            .open_fn = wav.open,
-            .write_fn = wav.write,
-            .close_fn = wav.close,
-            .drain_fn = wav.drain,
-            .state = ctx,
-        };
-        return true;
-    } else if (@isWindows()) {
-        var wctx: *void = awin.open(rate, channels) catch return false;
-        g_real = audio.AudioOut{
-            .open_fn = awin.open,
-            .write_fn = awin.write,
-            .close_fn = awin.close,
-            .drain_fn = awin.drain,
-            .state = wctx,
-        };
-        return true;
-    } else {
-        var octx: *void = oss.open(rate, channels) catch return false;
-        g_real = audio.AudioOut{
-            .open_fn = oss.open,
-            .write_fn = oss.write,
-            .close_fn = oss.close,
-            .drain_fn = oss.drain,
-            .state = octx,
-        };
-        return true;
-    }
-}
 
 fn closeStream() void {
     if (!g_stream_open) return;
@@ -630,18 +545,12 @@ fn playTrack(path: []const u8) bool {
         album_val = tagValue(comment.tags, k_album);
     }
 
-    if (!openBackend(sr, chn)) {
+    playback.openBackend(sr, chn) catch {
         stopPlayback();
         setStatus("cannot open audio output");
         return false;
-    }
-    g_mix_ao = audio.AudioOut{
-        .open_fn = mixOpen,
-        .write_fn = mixWrite,
-        .close_fn = mixClose,
-        .drain_fn = mixDrain,
-        .state = g_real.state,
     };
+    playback.initMix(&g_mix_ao);
     var title_opt: ?[]const u8 = null;
     if (title_val.len > 0) title_opt = title_val;
     var artist_opt: ?[]const u8 = null;
@@ -651,14 +560,13 @@ fn playTrack(path: []const u8) bool {
     var meta: player.Meta = player.Meta{ .title = title_opt, .artist = artist_opt, .album = album_opt };
 
     player.playerInit(&g_player, &g_player_arena, &g_decoder, &g_mix_ao, meta) catch {
-        g_real.close_fn(g_real.state);
+        playback.closeBackend();
         stopPlayback();
         setStatus("cannot initialize the player");
         return false;
     };
 
-    g_mix_vol = g_volume;
-    g_player.volume = g_volume;
+    playback.configureVolume(&g_player, g_volume);
     g_has_track = true;
     g_current_len = path.len;
     if (g_current_len > PATH_BUF) g_current_len = PATH_BUF;
@@ -789,8 +697,11 @@ fn togglePause() void {
 }
 
 fn applyVolume() void {
-    g_mix_vol = g_volume;
-    if (g_has_track) g_player.volume = g_volume;
+    if (g_has_track) {
+        playback.configureVolume(&g_player, g_volume);
+    } else {
+        playback.setVolume(g_volume);
+    }
 }
 
 fn volumeUp() void {
