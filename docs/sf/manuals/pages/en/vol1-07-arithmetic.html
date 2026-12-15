@@ -77,13 +77,13 @@ side, and produces a third.
 <th align="left">Example</th>
 <th align="left">Result</th>
 </tr>
-<tr class="alt">
+<tr >
 <td><tt>+</tt></td>
 <td>addition</td>
 <td><tt>17 + 5</tt></td>
 <td>22</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>-</tt></td>
 <td>subtraction</td>
 <td><tt>17 - 5</tt></td>
@@ -95,7 +95,7 @@ side, and produces a third.
 <td><tt>17 * 5</tt></td>
 <td>85</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>/</tt></td>
 <td>division</td>
 <td><tt>17 / 5</tt></td>
@@ -145,8 +145,8 @@ case is where it bites. <tt>-7 / 2</tt> is not <tt>-3.5</tt> and it is not
 <tt>-4</tt>; it is <tt>-3</tt>. The program prints exactly that:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/math.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 -7 / 2 = -3
 -7 % 2 = -1
 </pre></td></tr></table>
@@ -164,8 +164,8 @@ applied in, and that rule is <b>precedence</b>. The program makes it visible
 with the same three numbers grouped two ways:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/math.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 2 + 3 * 4 = 14
 (2 + 3) * 4 = 20
 </pre></td></tr></table>
@@ -186,12 +186,12 @@ lower one. The table below lists the levels a beginner meets, from tightest
 <th align="left">Operators</th>
 <th align="left">How they group</th>
 </tr>
-<tr class="alt">
+<tr >
 <td>highest</td>
 <td><tt>-x</tt>, <tt>!x</tt> (one value)</td>
 <td>bind to the value on their right</td>
 </tr>
-<tr>
+<tr class="alt">
 <td></td>
 <td><tt>*</tt>&nbsp;&nbsp;<tt>/</tt>&nbsp;&nbsp;<tt>%</tt></td>
 <td>left to right</td>
@@ -201,7 +201,7 @@ lower one. The table below lists the levels a beginner meets, from tightest
 <td><tt>+</tt>&nbsp;&nbsp;<tt>-</tt></td>
 <td>left to right</td>
 </tr>
-<tr>
+<tr class="alt">
 <td></td>
 <td><tt>==</tt>&nbsp;<tt>!=</tt>&nbsp;<tt>&lt;</tt>&nbsp;<tt>&gt;</tt>&nbsp;<tt>&lt;=</tt>&nbsp;<tt>&gt;=</tt></td>
 <td>left to right</td>
@@ -211,7 +211,7 @@ lower one. The table below lists the levels a beginner meets, from tightest
 <td><tt>and</tt></td>
 <td>left to right</td>
 </tr>
-<tr>
+<tr class="alt">
 <td>lowest</td>
 <td><tt>or</tt></td>
 <td>left to right</td>
@@ -435,8 +435,8 @@ is silent. The compiler accepts <tt>17 / 5</tt> and gives you 3. If you meant
 3.4, you wanted a floating-point type, not <tt>i32</tt>:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/math.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 a / b = 3
 </pre></td></tr></table>
 <p>
@@ -452,8 +452,8 @@ it wraps and prints a wrong number. Neither one is a compile error, because the
 compiler cannot always know the values that will arrive at run time:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/math.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 max + 1 = -2147483648
 </pre></td></tr></table>
 <p>

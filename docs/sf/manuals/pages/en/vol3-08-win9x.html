@@ -70,13 +70,13 @@ script per toolchain and CRT profile:
 <th align="left"><b>Toolchain</b></th>
 <th align="left"><b>What it does</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>build_target.sh</tt></td>
 <td valign="top">gcc (Linux) or mingw (Windows)</td>
 <td valign="top">one script, two targets; the default is the Linux host, and
 <tt>sh build_target.sh mingw</tt> cross-compiles the no-CRT Windows binary</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>build_target_nocrt.bat</tt></td>
 <td valign="top">MSVC <tt>cl</tt></td>
 <td valign="top">the Win9x default: no-CRT, KERNEL32/WSOCK32-only, single EXE</td>
@@ -87,7 +87,7 @@ script per toolchain and CRT profile:
 <td valign="top">static <tt>/MT</tt> CRT alternative: no <tt>msvcrt.dll</tt>,
 single EXE, KERNEL32 imports may exceed the strict 9x whitelist</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>build_owc_nocrt.bat</tt></td>
 <td valign="top">OpenWatcom <tt>wcc386</tt>/<tt>wlink</tt></td>
 <td valign="top">the Win9x default for the classic era toolchain: no-CRT,

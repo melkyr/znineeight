@@ -122,7 +122,7 @@ and the borrowed call appears under the C name too. In
 <tt>/tmp/c89link/c89link_2D0F3921.c</tt>:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/c89link/c89link.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">c89link_2D0F3921.c</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 /* z98_tax */
 int z98_tax(int amount) {
@@ -131,7 +131,7 @@ int z98_tax(int amount) {
 and, in the body of the mangled entry point:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/c89link/c89link.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">c89link_2D0F3921.c</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
     zT_7 = c89_apply((int)((int)zT_3), (int)((int)zT_5));
 </pre></td></tr></table>
@@ -140,7 +140,7 @@ The module header carries the prototype a C caller needs. It is the contract
 you include or copy into the hand unit:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/c89link/c89link.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">c89link_2D0F3921.c</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 /* Forward declarations */
 int z98_tax(int);
@@ -179,7 +179,7 @@ include: one <tt>extern</tt> prototype for the symbol Z98 lends, and one
 function Z98 borrows.
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/c89link/c89link.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/c89link/c89lib.c</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 /* c89lib.c - a hand-written C89 translation unit that calls back into Z98.
  * The Z98 module c89link.z98 exports z98_tax; this plain C file takes its
@@ -239,7 +239,7 @@ Make it repeatable with the emitted build script. The compiler writes
 and a deterministic link order. Its compile and link lines are flat lists:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/c89link/c89link.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">build_target.sh</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 $CC $CFLAGS -c c89link_2D0F3921.c
 $CC $CFLAGS -c std_io_59DB29D9.c
@@ -308,7 +308,7 @@ both directions.
 so a C caller looking for <tt>z98_tax</tt> does not find it. Change the sample to
 <tt>pub fn z98_tax</tt> and the emitted header and definition become:
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/c89link/c89link.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">c89link_2D0F3921.c</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 int zF_275E47BE_z98_tax(int);
 ...
@@ -316,8 +316,8 @@ int zF_275E47BE_z98_tax(int amount) {
 </pre></td></tr></table>
 and the link stops with:
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/c89link/c89link.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 c89lib.c:(.text+0x35): undefined reference to `z98_tax'
 </pre></td></tr></table>
 Use <tt>export fn</tt> for every function C must call by its source name.</li>
@@ -325,8 +325,8 @@ Use <tt>export fn</tt> for every function C must call by its source name.</li>
 defines the Z98 side but not <tt>c89_apply</tt>, so a build without
 <tt>c89lib.o</tt> reports:
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/c89link/c89link.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 c89link_2D0F3921.c:(.text+0x11b7): undefined reference to `c89_apply'
 </pre></td></tr></table>
 Compile and add the object, or use the two-line build-script edit from

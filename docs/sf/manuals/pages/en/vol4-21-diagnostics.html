@@ -51,13 +51,13 @@ are listed because they are members, but they are not raised.
 <th align="left"><b>Default message</b></th>
 <th align="left"><b>Emission site</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>error[0]</tt></td>
 <td valign="top"><tt>ERR_1000_UNTERMINATED_STRING</tt></td>
 <td valign="top">unterminated string literal</td>
 <td valign="top"><tt>lexer.zig:324</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[1]</tt></td>
 <td valign="top"><tt>ERR_1001_UNTERMINATED_BLOCK_COMMENT</tt></td>
 <td valign="top">unterminated block comment</td>
@@ -69,7 +69,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">empty character literal / expected closing ' in character literal</td>
 <td valign="top"><tt>lexer.zig:348,363</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3]</tt></td>
 <td valign="top"><tt>ERR_1003_INVALID_ESCAPE</tt></td>
 <td valign="top">\x requires at least one hex digit</td>
@@ -81,7 +81,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">bare '@' is not valid; expected builtin name (e.g., @sizeOf)</td>
 <td valign="top"><tt>lexer.zig:164-165</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[5]</tt></td>
 <td valign="top"><tt>ERR_1005_UNRECOGNIZED_CHAR</tt></td>
 <td valign="top">unrecognized character: '&lt;c&gt;' (assembled from fragments)</td>
@@ -93,7 +93,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">site-dependent parser error (emitted as numeric code 2000); e.g. "unexpected token" / "cannot slice base type: expected array, slice, or many-pointer"</td>
 <td valign="top"><tt>parser.zig:254,1548</tt>; <tt>semantic_analyzer.zig:6293</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[9]</tt></td>
 <td valign="top"><tt>ERR_2001_MISSING_SEMICOLON</tt></td>
 <td valign="top">reserved &mdash; no emission at seed v90</td>
@@ -105,7 +105,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">reserved &mdash; no emission at seed v90</td>
 <td valign="top">&mdash;</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[11]</tt></td>
 <td valign="top"><tt>ERR_2003_EXPECTED_EXPRESSION</tt></td>
 <td valign="top">reserved &mdash; no emission at seed v90</td>
@@ -117,7 +117,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">definite null pointer dereference</td>
 <td valign="top"><tt>analyzer.zig:528</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[12]</tt></td>
 <td valign="top"><tt>ERR_2004_EXPECTED_TYPE</tt></td>
 <td valign="top">reserved &mdash; no emission at seed v90</td>
@@ -129,7 +129,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">double free of pointer '&lt;x&gt;' (assembled from fragments)</td>
 <td valign="top"><tt>analyzer.zig:261</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3079]</tt></td>
 <td valign="top"><tt>ERR_2006_USE_AFTER_FREE</tt></td>
 <td valign="top">use after free of pointer '&lt;x&gt;' (assembled from fragments)</td>
@@ -141,7 +141,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">void not allowed as parameter type</td>
 <td valign="top"><tt>analyzer.zig:499</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[15]</tt></td>
 <td valign="top"><tt>ERR_2011_INCOMPLETE_TYPE</tt></td>
 <td valign="top">incomplete type '&lt;x&gt;' in function signature (assembled from fragments)</td>
@@ -153,7 +153,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">anytype not supported in Z98</td>
 <td valign="top"><tt>analyzer.zig:449,513</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[17]</tt></td>
 <td valign="top"><tt>ERR_2013_OPAQUE_NOT_SUPPORTED</tt></td>
 <td valign="top">reserved &mdash; no emission at seed v90</td>
@@ -165,7 +165,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">returning address of local variable '&lt;x&gt;' (assembled from fragments)</td>
 <td valign="top"><tt>analyzer.zig:123,127</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3031]</tt></td>
 <td valign="top"><tt>ERR_2021_RETURNING_ADDRESS_OF_PARAM</tt></td>
 <td valign="top">returning address of parameter '&lt;x&gt;' (assembled from fragments; fallback without a name: returning address of function parameter)</td>
@@ -177,7 +177,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">site-dependent; e.g. "cannot infer pointer type for @ptrFromInt; annotate the target variable type" / "@bitCast requires same-size integer source and destination types" (the two named sites); further context-specific messages at the many numeric-3000 sites (e.g. lower.zig:2422 "cannot take the address of a tagged-union payload member; assign the whole union instead (e.g. x = .{ .i = 5 })")</td>
 <td valign="top"><tt>semantic_analyzer.zig:4746,4778</tt>; numeric-3000 sites incl. <tt>lower.zig:2422</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[20]</tt></td>
 <td valign="top"><tt>ERR_3001_UNDEFINED_SYMBOL</tt></td>
 <td valign="top">identifier '&lt;x&gt;' is not declared or imported in this module</td>
@@ -189,7 +189,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">cannot assign to immutable variable (emitted as numeric code 3002)</td>
 <td valign="top"><tt>semantic_analyzer.zig</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[22]</tt></td>
 <td valign="top"><tt>ERR_3003_MISSING_RETURN</tt></td>
 <td valign="top">return with no value in function returning non-void / missing return: not all control paths return a value</td>
@@ -201,7 +201,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">reserved &mdash; superseded by <tt>error[3068]</tt></td>
 <td valign="top">&mdash;</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[24]</tt></td>
 <td valign="top"><tt>ERR_3005_CIRCULAR_TYPE_DEPENDENCY</tt></td>
 <td valign="top">circular type dependency detected (type refers to itself)</td>
@@ -213,7 +213,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">reserved &mdash; no emission at seed v90</td>
 <td valign="top">&mdash;</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3007]</tt></td>
 <td valign="top"><tt>ERR_3007_VISIBILITY_VIOLATION</tt></td>
 <td valign="top">'&lt;x&gt;' is not marked 'pub' (assembled from fragments)</td>
@@ -225,7 +225,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">enum literal member requires payload</td>
 <td valign="top"><tt>semantic_analyzer.zig:3781</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3009]</tt></td>
 <td valign="top"><tt>ERR_3009_UNKNOWN_ENUM_LITERAL_MEMBER</tt></td>
 <td valign="top">unknown enum literal member</td>
@@ -237,7 +237,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">unable to infer type of enum literal without context</td>
 <td valign="top"><tt>semantic_analyzer.zig:5896</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3011]</tt></td>
 <td valign="top"><tt>ERR_3011_ERROR_LITERAL_NOT_IN_SET</tt></td>
 <td valign="top">error literal not found in error set</td>
@@ -249,7 +249,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">@cVaStart used in a non-variadic function / variadic function must have at least one fixed parameter / variadic functions cannot use the stdcall calling convention</td>
 <td valign="top"><tt>lower.zig:5848,9278</tt>; <tt>semantic_analyzer.zig:5195</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3013]</tt></td>
 <td valign="top"><tt>ERR_3013_INVALID_PRINT_SPECIFIER</tt></td>
 <td valign="top">invalid print format specifier / invalid print format specifier for the argument type</td>
@@ -261,7 +261,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">variable must be initialized; use '= undefined' to opt out</td>
 <td valign="top"><tt>semantic_analyzer.zig:5866</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3015]</tt></td>
 <td valign="top"><tt>ERR_3015_ERROR_IGNORED</tt></td>
 <td valign="top">error union result is ignored; use 'try', 'catch', or assign the result</td>
@@ -273,7 +273,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">orelse requires an optional operand; use 'catch' for error unions</td>
 <td valign="top"><tt>semantic_analyzer.zig:3555</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3017]</tt></td>
 <td valign="top"><tt>ERR_3017_SUSPENDING_FUNCTION_POINTER</tt></td>
 <td valign="top">taking the address of a suspending function is not allowed</td>
@@ -285,7 +285,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">@asyncSuspend used outside a suspending function</td>
 <td valign="top"><tt>semantic_analyzer.zig:397</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3019]</tt></td>
 <td valign="top"><tt>ERR_3019_ASYNC_BUILTIN_IN_DEFER</tt></td>
 <td valign="top">@async builtin used inside a defer/errdefer body</td>
@@ -297,7 +297,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">internal error: unhandled node kind in type resolution (emitted as numeric code 3020)</td>
 <td valign="top"><tt>semantic_analyzer.zig:5081-5082</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3045]</tt></td>
 <td valign="top"><tt>ERR_3045_UNKNOWN_CALLING_CONVENTION</tt></td>
 <td valign="top">unknown calling convention in `extern` (emitted as numeric code 3045)</td>
@@ -309,7 +309,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">@asyncFrameSize argument must be a known suspending function</td>
 <td valign="top"><tt>semantic_analyzer.zig:4825</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3048]</tt></td>
 <td valign="top"><tt>ERR_3048_CANNOT_READ_FILE</tt></td>
 <td valign="top">could not read imported file '&lt;path&gt;' / could not resolve imported file '&lt;name&gt;' (assembled from fragments)</td>
@@ -321,7 +321,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">@ptrCast requires exactly two arguments: @ptrCast(T, expr)</td>
 <td valign="top"><tt>semantic_analyzer.zig:4854</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3050]</tt></td>
 <td valign="top"><tt>ERR_3050_ARRAY_SIZE_NOT_CONSTANT</tt></td>
 <td valign="top">array size is not a constant expression</td>
@@ -333,7 +333,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">cannot return from defer expression</td>
 <td valign="top"><tt>semantic_analyzer.zig:474</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3052]</tt></td>
 <td valign="top"><tt>ERR_3052_BREAK_OUT_OF_DEFER</tt></td>
 <td valign="top">cannot break out of defer expression</td>
@@ -345,7 +345,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">cannot continue out of defer expression</td>
 <td valign="top"><tt>semantic_analyzer.zig:488</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3054]</tt></td>
 <td valign="top"><tt>ERR_3054_TRY_INSIDE_DEFER</tt></td>
 <td valign="top">'try' not allowed inside defer expression</td>
@@ -357,7 +357,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">enum member value is not a comptime-known integer expression</td>
 <td valign="top"><tt>type_resolver.zig:1446,1544</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3056]</tt></td>
 <td valign="top"><tt>ERR_3056_CALL_TARGET_NOT_CALLABLE</tt></td>
 <td valign="top">expression is not callable (emitted as numeric code 3056)</td>
@@ -369,7 +369,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">local declaration shadows an earlier declaration in an enclosing scope / local declaration shadows an outer-scope declaration</td>
 <td valign="top"><tt>semantic_analyzer.zig:582,594</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3058]</tt></td>
 <td valign="top"><tt>ERR_3058_CONDITION_NOT_BOOL</tt></td>
 <td valign="top">invalid condition / condition must be of type 'bool' / capture condition must be an optional or error union type</td>
@@ -381,7 +381,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">if expression without 'else' cannot be used as a value (its type is 'void')</td>
 <td valign="top"><tt>semantic_analyzer.zig:3640</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3060]</tt></td>
 <td valign="top"><tt>ERR_3060_METHOD_SYNTAX_NOT_SUPPORTED</tt></td>
 <td valign="top">no field or member function named '&lt;x&gt;' in &lt;kind&gt; type (assembled from fragments)</td>
@@ -393,7 +393,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">expected N argument(s), found M / expected at least N argument(s), found M</td>
 <td valign="top"><tt>semantic_analyzer.zig:3118</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3062]</tt></td>
 <td valign="top"><tt>ERR_3062_INDEX_OUT_OF_BOUNDS</tt></td>
 <td valign="top">index &lt;N&gt; outside array of length &lt;L&gt; / end index &lt;N&gt; out of bounds for array of length &lt;L&gt; / start index &lt;S&gt; is larger than end index &lt;E&gt; / type 'usize' cannot represent integer value '&lt;N&gt;' (all assembled from fragments)</td>
@@ -405,7 +405,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">print argument type is not supported (no std.fmt printer)</td>
 <td valign="top"><tt>lower.zig:1531-1622</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3064]</tt></td>
 <td valign="top"><tt>ERR_3064_CYCLIC_GLOBAL_INIT</tt></td>
 <td valign="top">cyclic global initializer dependency</td>
@@ -417,7 +417,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">print arguments must be a tuple literal</td>
 <td valign="top"><tt>lower.zig:1703</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3066]</tt></td>
 <td valign="top"><tt>ERR_3066_SINGLE_PTR_INDEX</tt></td>
 <td valign="top">type '&lt;T&gt;' does not support indexing + note operand must be an array, slice, tuple, or vector; type-base variant: unable to resolve comptime value + note types must be comptime-known</td>
@@ -429,7 +429,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">slice of single-item pointer must be bounded / must have comptime-known bounds / bounds [0..0], [0..1], or [1..1]</td>
 <td valign="top"><tt>semantic_analyzer.zig:1081,1090,1100</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3068]</tt></td>
 <td valign="top"><tt>ERR_3068_SWITCH_WITHOUT_ELSE</tt></td>
 <td valign="top">switch must have an 'else' prong</td>
@@ -441,7 +441,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">tuple field index must be comptime-known</td>
 <td valign="top"><tt>semantic_analyzer.zig:952</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3070]</tt></td>
 <td valign="top"><tt>ERR_3070_TUPLE_INDEX_OUT_OF_RANGE</tt></td>
 <td valign="top">index N outside tuple of length L (assembled from fragments)</td>
@@ -453,7 +453,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">type mismatch in switch case item -- case item type may not be compatible with the switch condition type / no field or member function named '&lt;x&gt;' in union/enum type</td>
 <td valign="top"><tt>semantic_analyzer.zig:4175-4193</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3072]</tt></td>
 <td valign="top"><tt>ERR_3072_OFFSET_TARGET_NOT_STRUCT</tt></td>
 <td valign="top">expected struct type, found '&lt;X&gt;'</td>
@@ -465,7 +465,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">no field named '&lt;x&gt;' in struct '&lt;S&gt;'</td>
 <td valign="top"><tt>semantic_analyzer.zig:1441,1461</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3074]</tt></td>
 <td valign="top"><tt>ERR_3074_COMPTIME_BUILTIN_UNRESOLVED</tt></td>
 <td valign="top">unable to resolve comptime value for introspection builtin</td>
@@ -477,7 +477,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">expected error union type, found '&lt;kind&gt;' / expected type '&lt;ret&gt;', found error set / try error set may not be compatible with the enclosing function's return type / 'try' outside function scope</td>
 <td valign="top"><tt>semantic_analyzer.zig:3461</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3076]</tt></td>
 <td valign="top"><tt>ERR_3076_ENUM_LITERAL_NUMERIC_COMPARE</tt></td>
 <td valign="top">unable to infer type of enum literal in comparison with a numeric operand</td>
@@ -489,7 +489,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">expression nesting too deep for semantic analysis (limit 130)</td>
 <td valign="top"><tt>semantic_analyzer.zig:5311</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3078]</tt></td>
 <td valign="top"><tt>ERR_3078_MUTABLE_CAPTURE_UNSUPPORTED</tt></td>
 <td valign="top">mutable for-item capture requires an addressable element (a range or a copied array value has none) / mutable for-item capture requires an iterable with a resolvable element type</td>
@@ -501,7 +501,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">topological sort violation: import not resolved</td>
 <td valign="top"><tt>module_registry.zig:715-717</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3025]</tt></td>
 <td valign="top"><tt>ERR_4001_UNRESOLVED_TYPE_IN_LOWER</tt></td>
 <td valign="top">reserved &mdash; no emission at seed v90</td>
@@ -513,7 +513,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">reserved &mdash; no emission at seed v90</td>
 <td valign="top">&mdash;</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3027]</tt></td>
 <td valign="top"><tt>ERR_5000_C89_UNSUPPORTED_FEATURE</tt></td>
 <td valign="top">reserved &mdash; no emission at seed v90</td>
@@ -525,7 +525,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">reserved &mdash; no emission at seed v90</td>
 <td valign="top">&mdash;</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3029]</tt></td>
 <td valign="top"><tt>ERR_5002_EMPTY_AGGREGATE</tt></td>
 <td valign="top">reserved &mdash; no emission at seed v90</td>
@@ -537,7 +537,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">non-value base expression in field access (code 3042 is emitted here as a numeric literal; the <tt>ERR_9000_OOM</tt> member name has no emission site)</td>
 <td valign="top"><tt>lower.zig:4858</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3043]</tt></td>
 <td valign="top"><tt>ERR_9001_ICE</tt></td>
 <td valign="top">internal compiler error at several sites; the historical non-tail async parent-result-slot occurrence is suspicious/unreproduced (D14)</td>
@@ -549,7 +549,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">too many errors, stopping (the overflow path hard-codes the printed code 9999)</td>
 <td valign="top"><tt>diagnostics.zig:479-495</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>info[3040]</tt></td>
 <td valign="top"><tt>INFO_7001_OWNERSHIP_TRANSFERRED</tt></td>
 <td valign="top">ownership of '&lt;x&gt;' transferred to function (assembled from fragments; level is a runtime variable)</td>
@@ -561,7 +561,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">unrecognized escape sequence (assembled from fragments)</td>
 <td valign="top"><tt>lexer.zig:549</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>warning[7]</tt></td>
 <td valign="top"><tt>WARN_1011_INTEGER_OVERFLOW</tt></td>
 <td valign="top">integer literal overflow; value truncated</td>
@@ -573,7 +573,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">reserved &mdash; no emission at seed v90</td>
 <td valign="top">&mdash;</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>warning[3021]</tt></td>
 <td valign="top"><tt>WARN_3010_UNUSED_VARIABLE</tt></td>
 <td valign="top">reserved &mdash; no emission at seed v90</td>
@@ -585,7 +585,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">reserved &mdash; no emission at seed v90</td>
 <td valign="top">&mdash;</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>warning[3023]</tt></td>
 <td valign="top"><tt>WARN_3023_MODULE_AS_VALUE</tt></td>
 <td valign="top">module used as value expression</td>
@@ -597,7 +597,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">reserved &mdash; no emission at seed v90</td>
 <td valign="top">&mdash;</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>warning[3036]</tt></td>
 <td valign="top"><tt>WARN_6001_UNINIT_DEREF</tt></td>
 <td valign="top">dereference of uninitialized pointer</td>
@@ -609,7 +609,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">potential null pointer dereference</td>
 <td valign="top"><tt>analyzer.zig:534</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>warning[3038]</tt></td>
 <td valign="top"><tt>WARN_6005_MEMORY_LEAK</tt></td>
 <td valign="top">memory leak: pointer '&lt;x&gt;' not freed / ... overwritten before free (assembled from fragments)</td>
@@ -621,7 +621,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">freeing untracked pointer '&lt;x&gt;' (assembled from fragments)</td>
 <td valign="top"><tt>analyzer.zig:271</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>warning[3032]</tt></td>
 <td valign="top"><tt>WARN_6010_RETURNING_POINTER_VIA_VARIABLE</tt></td>
 <td valign="top">returning pointer to local via variable '&lt;x&gt;' (assembled from fragments)</td>
@@ -633,7 +633,7 @@ are listed because they are members, but they are not raised.
 <td valign="top">returning slice of local array '&lt;x&gt;' (assembled from fragments)</td>
 <td valign="top"><tt>analyzer.zig:138,142</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>warning[3041]</tt></td>
 <td valign="top"><tt>WARN_7002_ANALYZER_BUDGET_EXCEEDED</tt></td>
 <td valign="top">per-function analyzer budget exceeded</td>

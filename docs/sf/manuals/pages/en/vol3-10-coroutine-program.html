@@ -164,17 +164,17 @@ suspend-and-retry lives in the reader, and the handler just calls it.
 <th align="left"><b>Owned by</b></th>
 <th align="left"><b>Role</b></th>
 </tr>
-<tr class="alt"><td valign="top">listening socket</td><td valign="top"><tt>main</tt></td>
+<tr ><td valign="top">listening socket</td><td valign="top"><tt>main</tt></td>
 <td valign="top">accepts the connection before the scheduler starts</td></tr>
-<tr><td valign="top">client socket</td><td valign="top"><tt>main</tt></td>
+<tr class="alt"><td valign="top">client socket</td><td valign="top"><tt>main</tt></td>
 <td valign="top">connects over loopback; the client task reads and writes it</td></tr>
 <tr><td valign="top"><tt>SocketLineReader</tt></td><td valign="top"><tt>main</tt></td>
 <td valign="top">one per socket; strips line endings, suspends on would-block</td></tr>
-<tr><td valign="top"><tt>Context</tt> + root frame</td><td valign="top"><tt>main</tt>, one pair per task</td>
+<tr class="alt"><td valign="top"><tt>Context</tt> + root frame</td><td valign="top"><tt>main</tt>, one pair per task</td>
 <td valign="top">the task's permanent memory, 8-aligned, backs the coroutine</td></tr>
 <tr><td valign="top"><tt>Scheduler</tt></td><td valign="top"><tt>main</tt></td>
 <td valign="top">wraps an array of <tt>*Task</tt>; <tt>waitAll</tt> drives it</td></tr>
-<tr><td valign="top"><tt>echoConnection</tt></td><td valign="top">the server</td>
+<tr class="alt"><td valign="top"><tt>echoConnection</tt></td><td valign="top">the server</td>
 <td valign="top">one coroutine per connection: read a line, echo it, yield</td></tr>
 <tr><td valign="top"><tt>echoClient</tt></td><td valign="top">the test driver</td>
 <td valign="top">sends three lines, prints each echoed line, closes</td></tr>
@@ -576,8 +576,8 @@ Compiled with the seed-built compiler, linked with the standard Linux build
 script, and run:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/tasks.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 client got: hello, echo
 client got: coroutines are cooperative
 client got: goodbye

@@ -77,12 +77,12 @@ covered here so the list is complete.
 <th align="left">Source file</th>
 <th align="left">What it holds</th>
 </tr>
-<tr class="alt">
+<tr >
 <td><tt>std.io</tt></td>
 <td><tt>std_io.zig</tt></td>
 <td>Byte and string output, single characters, a signed-integer printer, the <tt>print</tt> entry point, file I/O, sleep.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>std.fmt</tt></td>
 <td><tt>std_fmt.zig</tt></td>
 <td>The formatting bodies behind <tt>print</tt>; auto-imported when a <tt>print</tt> is lowered.</td>
@@ -92,7 +92,7 @@ covered here so the list is complete.
 <td><tt>std_arena.zig</tt></td>
 <td>The bump allocator of chapter&nbsp;14.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>std.str</tt></td>
 <td><tt>std_str.zig</tt></td>
 <td>Byte-slice string operations: compare, search, trim, split, join, replace.</td>
@@ -102,7 +102,7 @@ covered here so the list is complete.
 <td><tt>std_mem.zig</tt></td>
 <td>Raw copy, zero, and compare over many-item pointers with a count.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>std.math</tt></td>
 <td><tt>std_math.zig</tt></td>
 <td>Integer min/max, clamp, absolute value, power-of-two and alignment helpers.</td>
@@ -112,7 +112,7 @@ covered here so the list is complete.
 <td><tt>std_debug.zig</tt></td>
 <td>Logging, <tt>assert</tt>, <tt>panic</tt>, the trap handler, and core-dump writing.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>std.net</tt></td>
 <td><tt>std_net.zig</tt></td>
 <td>Target-selected TCP and UDP bindings, byte-order helpers, <tt>select</tt>, non-blocking modes.</td>
@@ -122,7 +122,7 @@ covered here so the list is complete.
 <td><tt>std_async.zig</tt></td>
 <td>The cooperative scheduler and per-task child-frame pool for coroutines.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>std.bits</tt></td>
 <td><tt>std_bits.zig</tt></td>
 <td>Integer bit operations: popcount, leading/trailing zeros, rotate, extract, insert.</td>
@@ -132,7 +132,7 @@ covered here so the list is complete.
 <td><tt>std_os.zig</tt></td>
 <td>Process-level information: arguments, environment, current directory, exit.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>std.time</tt></td>
 <td><tt>std_time.zig</tt></td>
 <td>Monotonic and wall-clock time, and sleep.</td>
@@ -142,7 +142,7 @@ covered here so the list is complete.
 <td><tt>std_page.zig</tt></td>
 <td>Portable page reserve/commit/decommit/release over OS mappings.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>std.gpa</tt></td>
 <td><tt>std_gpa.zig</tt></td>
 <td>Single-threaded general-purpose allocator: TLSF small blocks, page-run medium chunks, and direct large mappings.</td>
@@ -152,7 +152,7 @@ covered here so the list is complete.
 <td><tt>std_pool.zig</tt></td>
 <td>A fixed-block pool carved from a caller-owned byte buffer; O(1) alloc/free and a bulk reset.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>std.buf</tt></td>
 <td><tt>std_buf.zig</tt></td>
 <td>A growable byte buffer backed by an arena.</td>
@@ -180,11 +180,11 @@ documented).
 <th align="left">Companion page</th>
 <th align="left">Modules</th>
 </tr>
-<tr class="alt">
+<tr >
 <td><a href="vol4-18-stdlib-data.html">Data and containers</a></td>
 <td><tt>std_map</tt>, <tt>std_sort</tt>, <tt>std_heap</tt>, <tt>std_rle</tt>, <tt>std_parse</tt>, <tt>std_bencode</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><a href="vol4-18-stdlib-codecs.html">Codecs and crypto</a></td>
 <td><tt>std_base64</tt>, <tt>std_hex</tt>, <tt>std_utf8</tt>, <tt>std_crypto</tt>, <tt>std_lz4</tt>, <tt>std_zstd</tt>, <tt>std_hpack</tt></td>
 </tr>
@@ -192,7 +192,7 @@ documented).
 <td><a href="vol4-18-stdlib.html#deflate">Deflate / zlib</a></td>
 <td><tt>std_deflate</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><a href="vol4-18-stdlib-io.html">I/O and HTTP</a></td>
 <td><tt>std_file</tt>, <tt>std_stdin</tt>, <tt>std_stream</tt>, <tt>std_http</tt>, <tt>std_tls_io</tt>, <tt>std_http2</tt></td>
 </tr>
@@ -200,7 +200,7 @@ documented).
 <td><a href="vol4-18-stdlib-algorithms.html">Algorithms</a></td>
 <td><tt>std_rand</tt>, <tt>std_noise</tt>, <tt>std_num</tt>, <tt>std_pathfind</tt>, <tt>std_physics</tt>, <tt>std_hpa</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><a href="vol3-14-directx.html">Graphics / GUI</a></td>
 <td><tt>std_gfx</tt>, <tt>std_gfx_pal</tt></td>
 </tr>

@@ -98,7 +98,7 @@ cannot be reproduced on this host are marked as observed.
 <th align="left"><b>The way over</b></th>
 <th align="left"><b>Where it lands</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">OpenWatcom's C89 dialect is not gcc's</td>
 <td valign="top">the emitted OpenWatcom pair (<tt>build_owc_nocrt.bat</tt> /
 <tt>build_owc_crt.bat</tt>) names the flags (<tt>/dZIG_WIN32</tt>,
@@ -108,7 +108,7 @@ the gcc/mingw path</td>
 <td valign="top"><a href="vol3-08-win9x.html">chapter&nbsp;8, Building for Win9x</a>,
 and <a href="vol3-17-packaging.html">chapter&nbsp;17, Packaging</a></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">Rebuilding the compiler is a two-hop process</td>
 <td valign="top"><tt>scripts/seed/build_from_seed.sh</tt> runs the hops and
 gates the fixed-point closure; ordinary program builds are a single compiler
@@ -122,7 +122,7 @@ with <tt>zig1 -d</tt> + <tt>z9dbg</tt>; the compiler's own <tt>--markers</tt>
 trace is for bugs in the compiler</td>
 <td valign="top"><a href="vol3-15-debugger-workflow.html">chapter&nbsp;15, The debugger workflow</a></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">The errors are numbered but sparse</td>
 <td valign="top">read the four parts of a diagnostic &mdash; location, code,
 message, caret &mdash; then the Language Spec and
@@ -164,9 +164,9 @@ gcc/mingw, <tt>build_target.bat</tt> for MSVC's <tt>cl</tt>, and
 with a command of exactly this shape:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
-wcc386 /dZIG_WIN32 /dZIG_NO_CRT /bt=nt /zl /sg /i=. hello_F63FD80A.c
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
+$ wcc386 /dZIG_WIN32 /dZIG_NO_CRT /bt=nt /zl /sg /i=. hello_F63FD80A.c
 </pre></td></tr></table>
 <p>
 and links with <tt>wlink system console op q opt stack=65536 &hellip; library
@@ -251,9 +251,9 @@ The recipe that produces that gate is one command, run from the repository
 root:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
-FIXED_POINT_MD5=8216fedc8dd69db084d453be80f3c010 \
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
+$ FIXED_POINT_MD5=8216fedc8dd69db084d453be80f3c010 \
   bash scripts/seed/build_from_seed.sh \
     release/seed/zig1-seed.tgz /tmp/manual_seed
 </pre></td></tr></table>
@@ -298,8 +298,8 @@ program by hand with debug information, and a batch gdb session stops exactly
 where you asked:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 Breakpoint 1 at 0x24df: file hello_F63FD80A.c, line 16.
 Breakpoint 1, main () at hello_F63FD80A.c:16
 16	    zF_780653D2___module_init();

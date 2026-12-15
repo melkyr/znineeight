@@ -106,13 +106,13 @@ under it.
 <th align="left"><b>The way over</b></th>
 <th align="left"><b>The Z98 angle</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">No hardware 3D at modern resolutions</td>
 <td valign="top">render small in software; target the era 3D API as an optional
 path; cut geometry and use sprites</td>
 <td valign="top">3D is an <tt>extern</tt> surface (<a href="vol3-14-directx.html">chapter&nbsp;14</a>); the memory budget decides what vertex and texture data fits</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">No large textures</td>
 <td valign="top">small palettized and tiled textures, a bounded cache that
 streams, procedural art</td>
@@ -126,7 +126,7 @@ chapter&nbsp;14</a>; chapter&nbsp;16, <i>planned</i>)</td>
 <td valign="top">audio is another <tt>extern</tt> surface; the cooperative
 scheduler is not a real-time engine</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">No multithreading worth the cost</td>
 <td valign="top">cooperative coroutines for concurrency; OS threads only for
 genuine blocking I/O</td>

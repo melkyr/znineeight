@@ -77,14 +77,14 @@ at its own byte offset:
 <th align="left"><b>Plain <tt>struct</tt></b></th>
 <th align="left"><b>Packed <tt>struct</tt></b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td><tt>version</tt></td>
 <td><tt>u4</tt></td>
 <td>4</td>
 <td>byte 0</td>
 <td>bits 0&ndash;3</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>flags</tt></td>
 <td><tt>u4</tt></td>
 <td>4</td>
@@ -98,7 +98,7 @@ at its own byte offset:
 <td>byte 2</td>
 <td>bits 8&ndash;15</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><b>total</b></td>
 <td></td>
 <td></td>
@@ -164,12 +164,12 @@ each, and <tt>@bitOffsetOf</tt> joins them:
 <th align="left"><b>On a plain struct</b></th>
 <th align="left"><b>On a packed struct</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td><tt>@sizeOf(T)</tt></td>
 <td>padded byte size</td>
 <td>the total bits rounded up to whole bytes</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>@alignOf(T)</tt></td>
 <td>strictest field alignment</td>
 <td>always 1</td>
@@ -179,7 +179,7 @@ each, and <tt>@bitOffsetOf</tt> joins them:
 <td>byte size &times; 8</td>
 <td>the sum of the field widths</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>@bitOffsetOf(T, "f")</tt></td>
 <td>byte offset &times; 8</td>
 <td>the field's bit offset</td>
@@ -288,14 +288,14 @@ programmer would otherwise set with constants and shifts:
 <th align="left"><b>Bit offset</b></th>
 <th align="left"><b>Value</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td><tt>enable</tt></td>
 <td><tt>u1</tt></td>
 <td>1</td>
 <td>0</td>
 <td>1</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>mode</tt></td>
 <td><tt>u3</tt></td>
 <td>3</td>
@@ -309,7 +309,7 @@ programmer would otherwise set with constants and shifts:
 <td>4</td>
 <td>2748 (0xABC)</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><b>total</b></td>
 <td></td>
 <td><b>16</b></td>

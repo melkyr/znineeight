@@ -53,12 +53,12 @@ supports: a 32-bit machine where <tt>int</tt> is four bytes.
 <th align="left"><b>C89 equivalent</b></th>
 <th align="left"><b>Size</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td><tt>i8</tt>, <tt>i16</tt>, <tt>i32</tt>, <tt>i64</tt></td>
 <td>signed char, short, int, __int64</td>
 <td>1, 2, 4, 8 bytes</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>u8</tt>, <tt>u16</tt>, <tt>u32</tt>, <tt>u64</tt></td>
 <td>unsigned char, short, int, unsigned __int64</td>
 <td>1, 2, 4, 8 bytes</td>
@@ -68,7 +68,7 @@ supports: a 32-bit machine where <tt>int</tt> is four bytes.
 <td>int, unsigned int</td>
 <td>4 bytes (platform-sized)</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>f32</tt>, <tt>f64</tt></td>
 <td>float, double</td>
 <td>4, 8 bytes</td>
@@ -78,7 +78,7 @@ supports: a 32-bit machine where <tt>int</tt> is four bytes.
 <td>char (signedness is implementation-defined)</td>
 <td>1 byte</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>bool</tt></td>
 <td>unsigned char, holding 1 or 0</td>
 <td>1 byte</td>
@@ -88,7 +88,7 @@ supports: a 32-bit machine where <tt>int</tt> is four bytes.
 <td>void</td>
 <td>0 bytes</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>noreturn</tt></td>
 <td>void (see the note below)</td>
 <td>no storage of its own</td>
@@ -154,12 +154,12 @@ source declare?". For <tt>u3</tt> the answers are one byte and three bits; for
 <th align="left"><b><tt>@sizeOf</tt> (carrier)</b></th>
 <th align="left"><b><tt>@bitSizeOf</tt> (width)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td><tt>u1</tt></td>
 <td>1</td>
 <td>1</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>u3</tt></td>
 <td>1</td>
 <td>3</td>
@@ -169,7 +169,7 @@ source declare?". For <tt>u3</tt> the answers are one byte and three bits; for
 <td>1</td>
 <td>7</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>u9</tt></td>
 <td>2</td>
 <td>9</td>
@@ -179,7 +179,7 @@ source declare?". For <tt>u3</tt> the answers are one byte and three bits; for
 <td>8</td>
 <td>33</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>i63</tt></td>
 <td>8</td>
 <td>63</td>
@@ -283,8 +283,8 @@ fn stop() noreturn {
 }
 </pre></td></tr></table>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/types2.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 before
 panic: stop
 </pre></td></tr></table>
@@ -305,11 +305,11 @@ compiler has, measured:
 <th align="left"><b>Where the conversion happens</b></th>
 <th align="left"><b>What the compiler does today</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td><tt>var a: usize = v;</tt> (declaration)</td>
 <td><tt>warning[3000]</tt>, then converts; the program builds and runs</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>a = v;</tt> (assignment)</td>
 <td><tt>warning[3000]</tt>, then converts; the program builds and runs</td>
 </tr>
@@ -317,7 +317,7 @@ compiler has, measured:
 <td><tt>takesUsize(v);</tt> (call argument)</td>
 <td>converts silently; no diagnostic</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>const c = @intCast(usize, v);</tt></td>
 <td>converts silently; explicit, checked</td>
 </tr>
@@ -358,8 +358,8 @@ target traps instead of wrapping. A <tt>u8</tt> cast of the value 300 stops
 the program with:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/types2.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 panic: integer cast overflow in @intCast
 </pre></td></tr></table>
 <p>

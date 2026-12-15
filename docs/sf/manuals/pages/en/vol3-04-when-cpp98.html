@@ -99,12 +99,12 @@ the project in Z98 if only part of it is in question.
 <th align="left"><b>The case</b></th>
 <th align="left"><b>Why C++98 is the better choice</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">A library that ships as C++98</td>
 <td valign="top">its interface is classes and templates, and a C ABI call needs
 a wrapper unless the library already exposes one</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">Templates, and the era's incomplete implementations are
 tolerable</td>
 <td valign="top">one generic container serves many element types without a
@@ -116,7 +116,7 @@ accepted</td>
 <td valign="top">constructors and destructors run cleanup on every exit path,
 and a virtual call dispatches without a hand-written table</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">Targeting MSVC&nbsp;6 or Borland&nbsp;5.02 specifically</td>
 <td valign="top">the project builds with those compilers already, and matching
 their idioms is the smaller decision</td>

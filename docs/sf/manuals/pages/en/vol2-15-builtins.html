@@ -126,12 +126,12 @@ column is a line from that program or a direct variant of one.
 <th align="left">What it does</th>
 <th align="left">Verified example</th>
 </tr>
-<tr class="alt">
+<tr >
 <td><tt>@ptrCast(T, expr)</tt></td>
 <td>Explicit pointer cast. Both the target and the operand must be pointers.</td>
 <td><tt>const raw: [*]u8 = @ptrCast([*]u8, &amp;v);</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>@ptrToInt(expr)</tt></td>
 <td>Pointer to <tt>usize</tt>.</td>
 <td><tt>const a: usize = @ptrToInt(p);</tt></td>
@@ -141,7 +141,7 @@ column is a line from that program or a direct variant of one.
 <td>Modern alias of <tt>@ptrToInt</tt>; same result.</td>
 <td><tt>@ptrToInt(p) == @intFromPtr(p)</tt> is <tt>true</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>@intToPtr(T, expr)</tt></td>
 <td>Integer to pointer, result type named explicitly.</td>
 <td><tt>const p: *i32 = @intToPtr(*i32, addr);</tt></td>
@@ -151,7 +151,7 @@ column is a line from that program or a direct variant of one.
 <td>Integer to pointer, result type taken from context.</td>
 <td><tt>const q: *i32 = @ptrFromInt(addr);</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>@fieldParentPtr(T, "field", expr)</tt></td>
 <td>Pointer to the containing <tt>T</tt> from a pointer to one of its fields.</td>
 <td><tt>@fieldParentPtr(Vec, "y", py)</tt> recovers <tt>Vec</tt></td>
@@ -161,7 +161,7 @@ column is a line from that program or a direct variant of one.
 <td>Same-size bit reinterpretation.</td>
 <td><tt>const u: u32 = @bitCast(u32, x);</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>@volatileCast(T, expr)</tt></td>
 <td>Remove the <tt>volatile</tt> qualifier; the base type must match.</td>
 <td><tt>const plain: *i32 = @volatileCast(*i32, vp);</tt></td>
@@ -171,7 +171,7 @@ column is a line from that program or a direct variant of one.
 <td>Checked integer conversion / width change.</td>
 <td><tt>const b: u8 = @intCast(u8, 200);</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>@floatCast(T, expr)</tt></td>
 <td>Float conversion; not runtime-checked, narrowing may lose precision.</td>
 <td><tt>const h: f32 = @floatCast(f32, d);</tt></td>
@@ -181,7 +181,7 @@ column is a line from that program or a direct variant of one.
 <td>Integer to float.</td>
 <td><tt>const f: f64 = @intToFloat(f64, 3);</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>@intToEnum(T, expr)</tt></td>
 <td>Integer to enum.</td>
 <td><tt>const c: Color = @intToEnum(Color, 1);</tt></td>
@@ -191,7 +191,7 @@ column is a line from that program or a direct variant of one.
 <td>Enum to integer.</td>
 <td><tt>const n: i32 = @enumToInt(c);</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>@as(T, expr)</tt></td>
 <td>Explicit coercion to a named type.</td>
 <td><tt>const f: i64 = @as(i64, 5);</tt></td>
@@ -201,7 +201,7 @@ column is a line from that program or a direct variant of one.
 <td>Byte size of a type (the carrier size).</td>
 <td><tt>@sizeOf(Vec)</tt> is <tt>8</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>@alignOf(T)</tt></td>
 <td>Alignment of a type.</td>
 <td><tt>@alignOf(Vec)</tt> is <tt>4</tt></td>
@@ -211,7 +211,7 @@ column is a line from that program or a direct variant of one.
 <td>Byte offset of a field; <tt>T</tt> must be a struct (packed included).</td>
 <td><tt>@offsetOf(Vec, "y")</tt> is <tt>4</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>@bitSizeOf(T)</tt></td>
 <td>Declared bit size (not the carrier size).</td>
 <td><tt>@bitSizeOf(Flags)</tt> is <tt>8</tt></td>
@@ -413,12 +413,12 @@ time. Each lowers to a call into the platform layer, with no hidden allocation.
 <th align="left">What it does</th>
 <th align="left">Verified example</th>
 </tr>
-<tr class="alt">
+<tr >
 <td><tt>@putChar(c)</tt></td>
 <td>Writes a single character.</td>
 <td><tt>@putChar('P');</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>@stdoutWrite(ptr, len)</tt></td>
 <td>Writes <tt>len</tt> bytes to standard output.</td>
 <td><tt>@stdoutWrite(out.ptr, out.len);</tt></td>
@@ -428,7 +428,7 @@ time. Each lowers to a call into the platform layer, with no hidden allocation.
 <td>Writes <tt>len</tt> bytes to standard error.</td>
 <td><tt>@stderrWrite(err.ptr, err.len);</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>@getChar()</tt></td>
 <td>Reads a single character; blocks until one arrives.</td>
 <td><tt>return @getChar();</tt> &mdash; compiled, not called</td>
@@ -438,7 +438,7 @@ time. Each lowers to a call into the platform layer, with no hidden allocation.
 <td>Terminates the process with <tt>code</tt>.</td>
 <td><tt>@exit(3);</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>@sleepMs(ms)</tt></td>
 <td>Sleeps for <tt>ms</tt> milliseconds.</td>
 <td><tt>@sleepMs(5);</tt></td>
@@ -448,7 +448,7 @@ time. Each lowers to a call into the platform layer, with no hidden allocation.
 <td>Compile-time-folded target predicate: true only for the Windows target.</td>
 <td><tt>if (@isWindows())</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>@consoleClear()</tt></td>
 <td>Clears the console.</td>
 <td><tt>@consoleClear();</tt></td>
@@ -458,7 +458,7 @@ time. Each lowers to a call into the platform layer, with no hidden allocation.
 <td>Moves the console cursor. Coordinates are zero-based.</td>
 <td><tt>@consoleGotoxy(0, 0);</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>@consoleSetColor(fg, bg)</tt></td>
 <td>Sets the console colors.</td>
 <td><tt>@consoleSetColor(7, 0);</tt></td>
@@ -626,12 +626,12 @@ list must be ended with <tt>@cVaEnd</tt>.
 <th align="left">What it does</th>
 <th align="left">Verified example</th>
 </tr>
-<tr class="alt">
+<tr >
 <td><tt>@cVaStart(ap)</tt></td>
 <td>Starts traversing the variadic arguments of the enclosing function.</td>
 <td><tt>@cVaStart(ap);</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>@cVaArg(ap, T)</tt></td>
 <td>Reads the next argument as type <tt>T</tt>.</td>
 <td><tt>total += @cVaArg(ap, i32);</tt></td>
@@ -702,12 +702,12 @@ the compiler's business.
 <th align="left">What it does</th>
 <th align="left">Verified example</th>
 </tr>
-<tr class="alt">
+<tr >
 <td><tt>@asyncInit(ctx, buf, fn, args)</tt></td>
 <td>Initializes a root frame for suspending function <tt>fn</tt> in <tt>buf</tt>; returns it as <tt>*void</tt>. Arguments are copied positionally from the <tt>args</tt> record.</td>
 <td><tt>@asyncInit(ctxp, &amp;fbuf, worker, args);</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>@asyncSuspend(data)</tt></td>
 <td>An explicit suspension point; valid only inside a suspending function.</td>
 <td><tt>@asyncSuspend(null);</tt></td>
@@ -717,7 +717,7 @@ the compiler's business.
 <td>Runs one step; returns <tt>null</tt> when the coroutine has finished, non-null while it is suspended.</td>
 <td><tt>more = @asyncResume(frame, null);</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>@asyncFrameSize(fn)</tt></td>
 <td>Compile-time byte size of <tt>fn</tt>'s root frame.</td>
 <td><tt>@asyncFrameSize(worker)</tt> is <tt>88</tt></td>
@@ -798,12 +798,12 @@ placement rule.
 <th align="left">What it does</th>
 <th align="left">Verified example</th>
 </tr>
-<tr class="alt">
+<tr >
 <td><tt>@import("file.zig")</tt></td>
 <td>Includes another module. The standard library is <tt>@import("std")</tt>; only a module's <tt>pub</tt> declarations are visible to an importer.</td>
 <td><tt>const std = @import("std");</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>@cInclude("header.h")</tt></td>
 <td>Emits a C header include into the generated C for the module. <b>Module level only.</b></td>
 <td><tt>@cInclude("stdio.h");</tt></td>

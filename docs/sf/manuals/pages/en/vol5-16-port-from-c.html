@@ -273,7 +273,7 @@ end. The port keeps that idea and drops the two libc calls, because Z98 ships
 the arena:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lisp_eval.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/portc/lisp_eval.c</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pool.nodes = (Expr *)malloc(sizeof(Expr) * 64);   /* C89: allocate ... */
 ...
@@ -441,8 +441,8 @@ linker sees. The mangling rules are in
 Both programs print the same two lines and exit <tt>0</tt>:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lisp_eval.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 eval((2+3)*(10-4)/2) = 15
 eval(10/(10-10)) caught DivideByZero
 </pre></td></tr></table>

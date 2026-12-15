@@ -157,13 +157,13 @@ same family and the Language Spec lists it beside the others.
 <th align="left"><b>Result</b></th>
 <th align="left"><b>What it does</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>@asyncFrameSize(fn)</tt></td>
 <td valign="top">integer constant</td>
 <td valign="top">the byte size of <tt>fn</tt>'s root frame; <tt>fn</tt> must
 be a known suspending function, else <tt>error[3046]</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>@asyncInit(ctx, buf, fn, args)</tt></td>
 <td valign="top"><tt>*void</tt></td>
 <td valign="top">initialize a fresh root frame for <tt>fn</tt> in <tt>buf</tt>,
@@ -175,7 +175,7 @@ using the per-task pool <tt>ctx</tt>; returns the frame</td>
 <td valign="top">an explicit suspension point; valid only inside a suspending
 function, and not inside <tt>defer</tt>/<tt>errdefer</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>@asyncResume(frame, arg)</tt></td>
 <td valign="top"><tt>?*void</tt></td>
 <td valign="top">resume a step; returns <tt>null</tt> when the coroutine has
@@ -250,21 +250,21 @@ slots.
 <th align="left"><b>Field</b></th>
 <th align="left"><b>Meaning</b></th>
 </tr>
-<tr class="alt"><td valign="top">0</td><td valign="top"><tt>step</tt></td>
+<tr ><td valign="top">0</td><td valign="top"><tt>step</tt></td>
 <td valign="top">pointer-sized address of <tt>__Z98Step_&lt;f&gt;</tt></td></tr>
-<tr><td valign="top">1</td><td valign="top"><tt>ctx</tt></td>
+<tr class="alt"><td valign="top">1</td><td valign="top"><tt>ctx</tt></td>
 <td valign="top">the per-task child-frame pool pointer</td></tr>
 <tr><td valign="top">2</td><td valign="top"><tt>state</tt></td>
 <td valign="top"><tt>u8</tt>, <tt>u16</tt>, or <tt>u32</tt> (see below)</td></tr>
-<tr><td valign="top">3</td><td valign="top"><tt>param</tt></td>
+<tr class="alt"><td valign="top">3</td><td valign="top"><tt>param</tt></td>
 <td valign="top">each coroutine parameter, in order</td></tr>
 <tr><td valign="top">4</td><td valign="top"><tt>live</tt></td>
 <td valign="top">each local live across at least one suspension</td></tr>
-<tr><td valign="top">5</td><td valign="top"><tt>child</tt></td>
+<tr class="alt"><td valign="top">5</td><td valign="top"><tt>child</tt></td>
 <td valign="top">one child-frame slot when the function awaits</td></tr>
 <tr><td valign="top">6</td><td valign="top"><tt>result</tt></td>
 <td valign="top">one slot for a value returned through an await</td></tr>
-<tr><td valign="top">7</td><td valign="top"><tt>parent_result</tt></td>
+<tr class="alt"><td valign="top">7</td><td valign="top"><tt>parent_result</tt></td>
 <td valign="top">one slot per value-returning await, in program order</td></tr>
 </table>
 <p>
@@ -286,8 +286,8 @@ consecutive frames in a pool stay 8-aligned given an 8-aligned pool base. On a
 aligned. The sample prints its own frame size at the top of the transcript:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/tasks.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 frame size = 168
 </pre></td></tr></table>
 <p>
@@ -386,29 +386,29 @@ era's <a href="vol3-06-era-limits.html">no threads worth the cost</a>.
 <th align="left"><b>Piece</b></th>
 <th align="left"><b>What it is</b></th>
 </tr>
-<tr class="alt"><td valign="top"><tt>Context</tt></td>
+<tr ><td valign="top"><tt>Context</tt></td>
 <td valign="top">the per-task child-frame pool described above</td></tr>
-<tr><td valign="top"><tt>Task</tt></td>
+<tr class="alt"><td valign="top"><tt>Task</tt></td>
 <td valign="top"><tt>{ frame, ctx, state, cancel_requested, result, arg,
 waiting_on, has_waiting_on }</tt>; it stores <b>no</b> step pointer</td></tr>
 <tr><td valign="top"><tt>Scheduler</tt></td>
 <td valign="top"><tt>{ tasks: [*]*Task, capacity, count, current, in_task }</tt>;
 wraps a caller-owned array of task pointers</td></tr>
-<tr><td valign="top"><tt>schedulerInit(tasks)</tt></td>
+<tr class="alt"><td valign="top"><tt>schedulerInit(tasks)</tt></td>
 <td valign="top">wrap a caller-owned <tt>[]*Task</tt></td></tr>
 <tr><td valign="top"><tt>addTask(s, t)</tt></td>
 <td valign="top">register a task; idempotent, and resets a settled task in
 place so slots can be reused</td></tr>
-<tr><td valign="top"><tt>tick(s)</tt></td>
+<tr class="alt"><td valign="top"><tt>tick(s)</tt></td>
 <td valign="top">resume every ready or suspended task once, in order</td></tr>
 <tr><td valign="top"><tt>waitAll(s)</tt></td>
 <td valign="top">tick until every task is done or cancelled</td></tr>
-<tr><td valign="top"><tt>waitFor(s, t)</tt></td>
+<tr class="alt"><td valign="top"><tt>waitFor(s, t)</tt></td>
 <td valign="top">tick until <tt>t</tt> settles; safe from <tt>main</tt></td></tr>
 <tr><td valign="top"><tt>awaitTask(s, t)</tt></td>
 <td valign="top">a coroutine waits on another task; <b>coroutine-internal
 only</b></td></tr>
-<tr><td valign="top"><tt>cancel(s, t)</tt> / <tt>cancelAll(s)</tt></td>
+<tr class="alt"><td valign="top"><tt>cancel(s, t)</tt> / <tt>cancelAll(s)</tt></td>
 <td valign="top">request cooperative cancellation, observed at a tick boundary</td></tr>
 </table>
 <p>
@@ -537,8 +537,8 @@ Each of the three tasks prints its step, and the ticks interleave them
 deterministically:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/tasks.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 frame size = 168
 task 0 step 0
 task 1 step 0

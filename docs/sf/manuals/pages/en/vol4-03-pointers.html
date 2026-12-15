@@ -51,13 +51,13 @@ type in the generated C.
 <th align="left"><b>C89 emission</b></th>
 <th align="left"><b>Notes</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>*T</tt></td>
 <td valign="top">single-item pointer</td>
 <td valign="top"><tt>T*</tt></td>
 <td valign="top">One item; read and write through <tt>p.*</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>*const T</tt></td>
 <td valign="top">single-item, read-only</td>
 <td valign="top"><tt>T*</tt> (<tt>const</tt> dropped)</td>
@@ -69,7 +69,7 @@ type in the generated C.
 <td valign="top"><tt>volatile T*</tt></td>
 <td valign="top">Reads and writes may not be elided; the qualifier is emitted.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>*const volatile T</tt></td>
 <td valign="top">single-item, both qualifiers</td>
 <td valign="top"><tt>volatile T*</tt> (<tt>const</tt> dropped)</td>
@@ -81,7 +81,7 @@ type in the generated C.
 <td valign="top"><tt>T*</tt></td>
 <td valign="top">Points at a run of items; carries no length; C-style <tt>p[i]</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>[*]const T</tt></td>
 <td valign="top">many-item, read-only</td>
 <td valign="top"><tt>T*</tt> (<tt>const</tt> dropped)</td>
@@ -93,7 +93,7 @@ type in the generated C.
 <td valign="top"><tt>volatile T*</tt></td>
 <td valign="top">For memory-mapped runs of registers.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>**T</tt>, <tt>***T</tt>, &hellip;</td>
 <td valign="top">multi-level pointer</td>
 <td valign="top"><tt>T**</tt>, <tt>T***</tt>, &hellip;</td>
@@ -105,7 +105,7 @@ type in the generated C.
 <td valign="top"><tt>Arr_T_N*</tt></td>
 <td valign="top">Auto-deref indexing: <tt>pa[i]</tt> indexes the pointee array.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>fn(P) T</tt>, <tt>?fn(P) T</tt></td>
 <td valign="top">function pointer (optional-wrapped)</td>
 <td valign="top">function-pointer typedef</td>
@@ -141,12 +141,12 @@ An implicit pointer coercion may <b>add</b> a qualifier but must never
 <th align="left"><b>Result</b></th>
 <th align="left"><b>Diagnostic</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>*T</tt> &rarr; <tt>*const T</tt> / <tt>*volatile T</tt></td>
 <td valign="top">accepted</td>
 <td valign="top">&mdash;</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>*const T</tt> &rarr; <tt>*T</tt></td>
 <td valign="top">rejected</td>
 <td valign="top"><tt>error[3000]</tt> <tt>cannot implicitly discard 'const' qualifier</tt></td>
@@ -156,7 +156,7 @@ An implicit pointer coercion may <b>add</b> a qualifier but must never
 <td valign="top">rejected</td>
 <td valign="top"><tt>error[3000]</tt> <tt>cannot implicitly discard 'volatile' qualifier; use @volatileCast to remove it</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>[*]const T</tt> &rarr; <tt>[*]T</tt></td>
 <td valign="top">rejected</td>
 <td valign="top"><tt>error[3000]</tt> <tt>cannot implicitly discard 'const' qualifier</tt></td>
@@ -206,12 +206,12 @@ unchecked as C's <tt>p[i]</tt>; the length-checked form is a slice.
 <th align="left"><b><tt>base[i]</tt></b></th>
 <th align="left"><b>Diagnostic (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>[*]T</tt>, <tt>[*]const T</tt>, <tt>[*]volatile T</tt></td>
 <td valign="top">accepted</td>
 <td valign="top">&mdash;</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>*[N]T</tt></td>
 <td valign="top">accepted (auto-deref)</td>
 <td valign="top">&mdash;</td>
@@ -221,7 +221,7 @@ unchecked as C's <tt>p[i]</tt>; the length-checked form is a slice.
 <td valign="top">accepted (element decay)</td>
 <td valign="top">&mdash;</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>*T</tt> / <tt>*const T</tt> / <tt>*volatile T</tt></td>
 <td valign="top">rejected</td>
 <td valign="top"><tt>error[3066]</tt> <tt>type '*T' does not support indexing</tt> + note <tt>operand must be an array, slice, tuple, or vector</tt></td>
@@ -231,7 +231,7 @@ unchecked as C's <tt>p[i]</tt>; the length-checked form is a slice.
 <td valign="top">rejected</td>
 <td valign="top"><tt>error[3066]</tt> <tt>type '**T' does not support indexing</tt> + the same note</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>type</tt> base <tt>(*p)[i]</tt></td>
 <td valign="top">rejected</td>
 <td valign="top"><tt>error[3066]</tt> <tt>unable to resolve comptime value</tt> + note <tt>types must be comptime-known</tt></td>
@@ -260,12 +260,12 @@ their qualifier carry.
 <th align="left"><b>Result type</b></th>
 <th align="left"><b>Diagnostic (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>p[0..0]</tt></td>
 <td valign="top"><tt>*[0]T</tt></td>
 <td valign="top">&mdash;</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>p[0..1]</tt></td>
 <td valign="top"><tt>*[1]T</tt></td>
 <td valign="top">&mdash;</td>
@@ -275,7 +275,7 @@ their qualifier carry.
 <td valign="top"><tt>*[0]T</tt></td>
 <td valign="top">&mdash;</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>p[0..]</tt> (open)</td>
 <td valign="top">rejected</td>
 <td valign="top"><tt>error[3067]</tt> <tt>slice of single-item pointer must be bounded</tt></td>
@@ -285,7 +285,7 @@ their qualifier carry.
 <td valign="top">rejected</td>
 <td valign="top"><tt>error[3067]</tt> <tt>unable to resolve comptime value</tt> + note <tt>slice of single-item pointer must have comptime-known bounds</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>p[0..2]</tt>, <tt>p[1..0]</tt>, <tt>p[-1..1]</tt></td>
 <td valign="top">rejected</td>
 <td valign="top"><tt>error[3067]</tt> <tt>slice of single-item pointer must have bounds [0..0], [0..1], or [1..1]</tt></td>
@@ -312,12 +312,12 @@ pointers yields the signed difference of the two addresses.
 <th align="left"><b>Result</b></th>
 <th align="left"><b>Emission / measured value</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>ptr + i</tt>, <tt>ptr - i</tt></td>
 <td valign="top">same pointer type as <tt>ptr</tt></td>
 <td valign="top">C pointer arithmetic, scaled by the pointee size. Measured: <tt>mp + 2</tt> on <tt>[*]i32</tt> reads element 2; on a single-item <tt>*i32</tt>, <tt>p + 1</tt> emits <tt>p + 1</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>i + ptr</tt></td>
 <td valign="top">same pointer type as <tt>ptr</tt></td>
 <td valign="top">Commutative form, accepted.</td>
@@ -364,12 +364,12 @@ measured rejects:
 <th align="left"><b>Result</b></th>
 <th align="left"><b>Reject (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>@ptrCast(T, expr)</tt></td>
 <td valign="top">Reinterpret a pointer as pointer type <tt>T</tt>, without looking at the pointee.</td>
 <td valign="top"><tt>error[3049]</tt> <tt>@ptrCast requires exactly two arguments: @ptrCast(T, expr)</tt>; <tt>error[3000]</tt> <tt>@ptrCast cannot discard the 'volatile' qualifier; use @volatileCast to remove it</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>@ptrToInt(expr)</tt> / <tt>@intFromPtr(expr)</tt></td>
 <td valign="top">Pointer to <tt>usize</tt>; the two names are the same operation.</td>
 <td valign="top">&mdash;</td>
@@ -379,7 +379,7 @@ measured rejects:
 <td valign="top">Integer to pointer, result type named explicitly.</td>
 <td valign="top">&mdash;</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>@ptrFromInt(expr)</tt></td>
 <td valign="top">Integer to pointer, result type taken from context.</td>
 <td valign="top"><tt>error[19]</tt> <tt>cannot infer pointer type for @ptrFromInt; annotate the target variable type</tt>.</td>
@@ -389,7 +389,7 @@ measured rejects:
 <td valign="top">Same-size integer-to-integer bit reinterpretation.</td>
 <td valign="top"><tt>error[19]</tt> <tt>@bitCast requires same-size integer source and destination types</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>@volatileCast(T, expr)</tt></td>
 <td valign="top">Remove <tt>volatile</tt>; source must be a volatile pointer and <tt>T</tt> the same base type.</td>
 <td valign="top"><tt>error[3000]</tt> <tt>@volatileCast requires a volatile pointer source and a destination with the same base type</tt>.</td>
@@ -423,12 +423,12 @@ for the full set.
 <th align="left"><b>Code</b></th>
 <th align="left"><b>Message (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>[*:0]T</tt> (sentinel many-pointer)</td>
 <td valign="top"><tt>error[2000]</tt></td>
 <td valign="top"><tt>expected ']' but found ':'</tt> (the parser accepts only <tt>[*]</tt>).</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>[*c]T</tt> (C many-pointer)</td>
 <td valign="top"><tt>error[2000]</tt></td>
 <td valign="top"><tt>expected ']' but found identifier</tt>.</td>
@@ -438,7 +438,7 @@ for the full set.
 <td valign="top"><tt>error[2000]</tt></td>
 <td valign="top"><tt>expected ':' but found ')'</tt>; a slice carries <tt>const</tt> only. Use <tt>[*]volatile T</tt> for memory-mapped runs.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>*volatile fn(...)</tt></td>
 <td valign="top"><tt>warning[3000]</tt></td>
 <td valign="top">Not a supported function-pointer form: a function value coerces to <tt>*volatile fn</tt> with <tt>type mismatch&hellip;</tt> (<tt>source: function</tt> / <tt>target: pointer</tt>).</td>
@@ -448,7 +448,7 @@ for the full set.
 <td valign="top"><tt>error[3000]</tt></td>
 <td valign="top">A scalar <tt>*T</tt> does not implicitly broaden to <tt>[*]T</tt> (<tt>source: pointer</tt> / <tt>target: many-pointer</tt>). An array or slice does; a <tt>*[N]T</tt> does.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>&amp;literal</tt>, <tt>&amp;temporary</tt></td>
 <td valign="top"><tt>error[3043]</tt></td>
 <td valign="top"><tt>internal: unsupported address-of l-value</tt>.</td>

@@ -96,7 +96,7 @@ two different questions:
 <th align="left"><b>Where it lives</b></th>
 <th align="left"><b>What it is for</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">16&nbsp;MB</td>
 <td valign="top"><tt>DEV_MAX_MEM</tt> / <tt>RELEASE_MAX_MEM</tt>,
 <tt>sf/src/allocator.zig</tt></td>
@@ -104,7 +104,7 @@ two different questions:
 hold on the 1998 machine. A design statement about the era, not the default of
 a host run.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">64&nbsp;MB</td>
 <td valign="top"><tt>DEFAULT_MAX_MEM_KB</tt>, applied to
 <tt>cli.max_mem</tt></td>
@@ -186,14 +186,14 @@ own and they recur everywhere the memory model is discussed:
 <th align="left"><b>Tracks</b></th>
 <th align="left"><b>Arena example</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>perm</tt></td>
 <td valign="top">The <b>permanent</b> tier: data that lives for the whole
 compile &mdash; interned strings, the module registry, types that survive every
 phase.</td>
 <td valign="top">61K</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>mod</tt></td>
 <td valign="top">The <b>module</b> tier: per-module and per-phase data that is
 reset between phases, the AST and the lowering structures included.</td>
@@ -206,7 +206,7 @@ aggressively during analysis so the peak is dominated by the largest single
 function, not by their sum.</td>
 <td valign="top">254K</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>type_db</tt></td>
 <td valign="top">The type registry's own table &mdash; the store that gives
 every type its stable id.</td>
@@ -219,7 +219,7 @@ from. It includes growth slack and the tiers not named above, so it is larger
 than <tt>total</tt>.</td>
 <td valign="top">2475K</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>total</tt></td>
 <td valign="top">The sum of the three headline tiers,
 <tt>perm&nbsp;+&nbsp;mod&nbsp;+&nbsp;scr</tt> &mdash; the live in-use figure the
@@ -392,14 +392,14 @@ self-compile:
 <th align="left"><b><tt>total</tt></b></th>
 <th align="left"><b>At the 64&nbsp;MB default</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>-s0</tt></td>
 <td valign="top">none &mdash; all on disk</td>
 <td valign="top">20644K</td>
 <td valign="top">3027K</td>
 <td valign="top">rc&nbsp;0</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>-s1</tt></td>
 <td valign="top">AST</td>
 <td valign="top">57433K</td>
@@ -413,7 +413,7 @@ self-compile:
 <td valign="top">18389K</td>
 <td valign="top">rc&nbsp;3 &mdash; needs <tt>-mm128</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>-s6</tt></td>
 <td valign="top">all six</td>
 <td valign="top">133785K</td>

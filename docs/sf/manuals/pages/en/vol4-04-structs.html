@@ -63,12 +63,12 @@ const Vec2 = struct {
 <th align="left"><b>Spelling</b></th>
 <th align="left"><b>Notes</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">named struct</td>
 <td valign="top"><tt>const S = struct { name: T, ... };</tt></td>
 <td valign="top">The form this page documents. A trailing comma is optional.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">tuple type</td>
 <td valign="top"><tt>struct { T1, T2, ... }</tt></td>
 <td valign="top">Positional elements; documented on the <a href="vol4-07-tuples.html">tuples page</a>. The emitted C fields are <tt>_0</tt>, <tt>_1</tt>, &hellip;</td>
@@ -117,11 +117,11 @@ var s: Sprite = .{
 <th align="left"><b>Rule</b></th>
 <th align="left"><b>Behavior (measured on seed v90)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">Field names</td>
 <td valign="top">Each field is written <tt>.name = value</tt>; the leading dot is required.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">Typing</td>
 <td valign="top">The literal is typed by its context. A nested struct field takes its own brace literal.</td>
 </tr>
@@ -129,7 +129,7 @@ var s: Sprite = .{
 <td valign="top">Omitted fields</td>
 <td valign="top"><b>Not zero-filled.</b> A literal that omits a field compiles, and the omitted field holds whatever the memory already contained. Write every field you intend to read, or write <tt>= undefined</tt> and fill the value before use.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">No initializer</td>
 <td valign="top"><tt>var s: S;</tt> with no initializer rejects <tt>error[3014]</tt> <tt>variable must be initialized; use '= undefined' to opt out</tt>. Writing <tt>var s: S = undefined;</tt> is accepted.</td>
 </tr>
@@ -137,7 +137,7 @@ var s: Sprite = .{
 <td valign="top">Read / write</td>
 <td valign="top"><tt>s.f</tt> reads or (in assignment position) writes the field. Nested access chains the dots: <tt>s.origin.x = 5;</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">Pointer base</td>
 <td valign="top"><tt>p.f</tt> on a single-level pointer to struct auto-dereferences (emitted as <tt>p-&gt;f</tt>); a <tt>**S</tt> needs <tt>pp.*.f</tt>.</td>
 </tr>
@@ -145,7 +145,7 @@ var s: Sprite = .{
 <td valign="top">Address of a field</td>
 <td valign="top"><tt>&amp;s.f</tt> is a pointer to the field type (<tt>&amp;s.origin</tt> is a <tt>*Vec2</tt>).</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">Assignment</td>
 <td valign="top">Struct assignment copies the value: <tt>var copy: Sprite = s;</tt> is independent of <tt>s</tt> afterward.</td>
 </tr>
@@ -191,13 +191,13 @@ This is exactly <tt>layoutCompute</tt>
 <th align="left"><b>Align</b></th>
 <th align="left"><b>Notes</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>void</tt></td>
 <td valign="top">0</td>
 <td valign="top">0</td>
 <td valign="top">A field of this type adds nothing to the cursor.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>bool</tt></td>
 <td valign="top">1</td>
 <td valign="top">1</td>
@@ -209,7 +209,7 @@ This is exactly <tt>layoutCompute</tt>
 <td valign="top">2</td>
 <td valign="top">&nbsp;</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>u32</tt> / <tt>i32</tt> / <tt>usize</tt> / <tt>isize</tt> / pointer</td>
 <td valign="top">4</td>
 <td valign="top">4</td>
@@ -245,12 +245,12 @@ Worked for the two three-field examples and for the Volume II <tt>Sprite</tt>:
 <th align="left"><b>Size / Align</b></th>
 <th align="left"><b>Offsets (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>struct { a: u8, b: i64, c: u8 }</tt></td>
 <td valign="top">24 / 8</td>
 <td valign="top"><tt>a</tt> 0, <tt>b</tt> 8, <tt>c</tt> 16</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>struct { b: i64, a: u8, c: u8 }</tt></td>
 <td valign="top">16 / 8</td>
 <td valign="top"><tt>b</tt> 0, <tt>a</tt> 8, <tt>c</tt> 9</td>
@@ -260,7 +260,7 @@ Worked for the two three-field examples and for the Volume II <tt>Sprite</tt>:
 <td valign="top">8 / 4</td>
 <td valign="top"><tt>x</tt> 0, <tt>y</tt> 4</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>Sprite { id: u8, tint: u32, width: u16, height: u16, origin: Vec2, scale: i64 }</tt></td>
 <td valign="top">32 / 8</td>
 <td valign="top"><tt>id</tt> 0, <tt>tint</tt> 4, <tt>width</tt> 8, <tt>height</tt> 10, <tt>origin</tt> 12, <tt>scale</tt> 24</td>
@@ -272,8 +272,8 @@ Field order is therefore a real decision. The same three fields
 first drops the total to 16. Measured output for the layout probe on seed v90:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 S 24/8/0 8 16
 Sbit 0 64 128
 R 16/8 0 8 9
@@ -333,12 +333,12 @@ name, folded before any C is emitted, and take the type rather than a value.
 <th align="left"><b>Plain struct</b></th>
 <th align="left"><b>Packed struct</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>@sizeOf(T)</tt></td>
 <td valign="top">padded byte size</td>
 <td valign="top"><tt>(total_bits + 7) / 8</tt>, minimum 1</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>@alignOf(T)</tt></td>
 <td valign="top">strictest field alignment</td>
 <td valign="top">1</td>
@@ -348,7 +348,7 @@ name, folded before any C is emitted, and take the type rather than a value.
 <td valign="top">byte size &times; 8</td>
 <td valign="top">sum of the field widths</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>@offsetOf(T, "f")</tt></td>
 <td valign="top">the byte offset</td>
 <td valign="top">the field's bit offset divided by 8 (rounded down)</td>
@@ -372,12 +372,12 @@ name must be a string literal naming an existing field:
 <th align="left"><b>Code</b></th>
 <th align="left"><b>Message (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>@offsetOf(U, "x")</tt> on a union</td>
 <td valign="top"><tt>error[3072]</tt></td>
 <td valign="top"><tt>expected struct type, found 'U'</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>@bitOffsetOf(U, "x")</tt> on a union</td>
 <td valign="top"><tt>error[3072]</tt></td>
 <td valign="top"><tt>expected struct type, found 'U'</tt></td>
@@ -387,7 +387,7 @@ name must be a string literal naming an existing field:
 <td valign="top"><tt>error[3073]</tt></td>
 <td valign="top"><tt>field name must be a string literal</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>@offsetOf(S, "zz")</tt> unknown field</td>
 <td valign="top"><tt>error[3073]</tt></td>
 <td valign="top"><tt>no field named 'zz' in struct 'S'</tt></td>
@@ -429,11 +429,11 @@ const Header = packed struct {
 <th align="left"><b>Rule</b></th>
 <th align="left"><b>Detail</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">Admitted fields</td>
 <td valign="top"><tt>bool</tt> (one bit) or an integer type whose declared width is at most 31 bits (<tt>u1</tt>&hellip;<tt>u31</tt>, <tt>i1</tt>&hellip;<tt>i31</tt>, and the named widths). A nested <tt>packed struct</tt> is admitted by its <b>inner total width</b>, even when that exceeds 31 bits; its own fields obey the same rule.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">Bit order</td>
 <td valign="top">Declaration order, LSB-first; multi-byte fields land little-endian in the byte image.</td>
 </tr>
@@ -441,7 +441,7 @@ const Header = packed struct {
 <td valign="top">Size / align</td>
 <td valign="top"><tt>@sizeOf</tt> is <tt>(total_bits + 7) / 8</tt>, minimum 1; <tt>@alignOf</tt> is 1. The emitted C is a byte array plus shift-and-mask code, not the host's bitfields.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>@bitSizeOf</tt></td>
 <td valign="top">The sum of the field widths. Bits above the last field belong to no field and are not written by the field stores.</td>
 </tr>
@@ -458,11 +458,11 @@ Two clean rejects remain, both level-0 <tt>error[3000]</tt>:
 <th align="left"><b>Shape</b></th>
 <th align="left"><b>Message (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">A whole-sub-container <b>store</b> whose access chain crosses a byte-aligned (natural) container field below the packed edge &mdash; no addressable-lvalue model for the bit slice. The symmetric whole-value <b>read</b> of the same chain works.</td>
 <td valign="top"><tt>cannot write a packed-struct leaf through a byte-aligned container field in a nested packed struct (unsupported store path)</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">A whole-value move of a type nested deeper than 32 packed levels (the per-leaf copy recursion is bounded), on either the store or the read site.</td>
 <td valign="top"><tt>cannot assign a whole packed-struct value to a nested packed-struct field (bit-slice store not supported)</tt> / <tt>cannot read a whole packed-struct value out of a nested packed-struct field (bit-slice load not supported)</tt></td>
 </tr>
@@ -477,12 +477,12 @@ layout runs:
 <th align="left"><b>Code</b></th>
 <th align="left"><b>Message (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>packed struct { a: u32 }</tt></td>
 <td valign="top"><tt>error[3000]</tt></td>
 <td valign="top"><tt>packed struct field width must be &lt;= 31 bits (u32/i64 etc. packed fields are not supported yet)</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>packed struct { a: f32 }</tt></td>
 <td valign="top"><tt>error[3000]</tt></td>
 <td valign="top"><tt>packed struct fields must be bool or an integer type (uN/iN); this field type is not allowed in a packed struct</tt></td>
@@ -497,8 +497,8 @@ layout runs:
 Measured layout and behavior on seed v90:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 Outer { head: u2, inner: Inner, tail: u2 }, Inner { a: u3, b: u3 }
 Outer 2/1 bits=10 offbits_inner=2 offbyte_inner=0 3 5 6 3
 Mix { x: u1, y: u3, z: u4 } 1/1 bits=8 byte=155 1 5 9
@@ -543,12 +543,12 @@ does not decide the layout:
 <th align="left"><b>Model = real (gcc -m32)</b></th>
 <th align="left"><b>Offsets</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>struct { a: u8, b: i64, c: u8 }</tt></td>
 <td valign="top">size 24, align 8</td>
 <td valign="top"><tt>a</tt> 0, <tt>b</tt> 8, <tt>c</tt> 16</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>struct { b: i64, a: u8, c: u8 }</tt></td>
 <td valign="top">size 16, align 8</td>
 <td valign="top"><tt>b</tt> 0, <tt>a</tt> 8, <tt>c</tt> 9</td>

@@ -342,12 +342,12 @@ two meanings in nested scopes.
 <th align="left">What the compiler saw</th>
 <th align="left">What to write instead</th>
 </tr>
-<tr class="alt">
+<tr >
 <td><tt>error[20]</tt></td>
 <td>a name that was never declared</td>
 <td>declare it, or use the name that exists</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>error[3014]</tt></td>
 <td>a variable with no starting value</td>
 <td><tt>var count: i32 = 0;</tt></td>
@@ -357,7 +357,7 @@ two meanings in nested scopes.
 <td>an assignment to something read-only</td>
 <td>a new local, or a <tt>var</tt> declaration</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>error[3003]</tt></td>
 <td>a path that leaves a function without a value</td>
 <td>a <tt>return</tt> for the missing case</td>

@@ -169,12 +169,12 @@ The API table, then, is four lines long:
 <th align="left">Call</th>
 <th align="left">Meaning</th>
 </tr>
-<tr class="alt">
+<tr >
 <td><tt>std.arena.init(buf[0..])</tt></td>
 <td>Build an <tt>Arena</tt> over a byte slice. Success is an <tt>Arena</tt>,
 never an error: the buffer already exists, so there is nothing to fail.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>std.arena.alloc(&amp;arena, n)</tt></td>
 <td>Bump for <tt>n</tt> bytes. Success is <tt>[*]u8</tt>; failure is
 <tt>error.OutOfMemory</tt>. The return type is
@@ -185,7 +185,7 @@ never an error: the buffer already exists, so there is nothing to fail.</td>
 <td>Set <tt>used</tt> back to zero. Every allocation made through the arena is
 reclaimed at once. There is no per-object free.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>arena.used</tt>, <tt>arena.capacity</tt></td>
 <td>The fields are public, so you can observe the cursor. The example below
 prints them.</td>
@@ -371,13 +371,13 @@ Z98 is the <b>dual-arena pattern</b>: two arenas, two lifetimes.
 <th align="left">Holds</th>
 <th align="left">Reset</th>
 </tr>
-<tr class="alt">
+<tr >
 <td><b>Permanent</b></td>
 <td>Data that lives for the whole run: global symbols, persistent nodes, the
 structures the program is "about".</td>
 <td>Never, or once at the very end.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><b>Scratch</b></td>
 <td>Temporary data: per-file, per-request, per-phase working memory.</td>
 <td>At every phase boundary, after the phase's results are copied or

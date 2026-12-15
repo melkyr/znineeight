@@ -153,12 +153,12 @@ public API is the following, and it is the same source for both targets.
 <th align="left">Returns</th>
 <th align="left">What it does</th>
 </tr>
-<tr class="alt">
+<tr >
 <td><tt>init()</tt></td>
 <td><tt>i32</tt></td>
 <td><tt>WSAStartup(1,1)</tt> on Windows; <tt>0</tt> elsewhere</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>cleanup()</tt></td>
 <td>void</td>
 <td><tt>WSACleanup()</tt> on Windows; nothing elsewhere</td>
@@ -168,7 +168,7 @@ public API is the following, and it is the same source for both targets.
 <td><tt>i32</tt></td>
 <td>socket + bind; returns the listening handle or <tt>-1</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>createTcpClient(port)</tt></td>
 <td><tt>i32</tt></td>
 <td>socket + connect to <tt>127.0.0.1</tt>; handle or <tt>-1</tt></td>
@@ -178,7 +178,7 @@ public API is the following, and it is the same source for both targets.
 <td><tt>i32</tt></td>
 <td>listen; returns <tt>0</tt> or <tt>-1</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>accept(fd)</tt></td>
 <td><tt>i32</tt></td>
 <td>accept a pending connection; handle or <tt>-1</tt></td>
@@ -188,7 +188,7 @@ public API is the following, and it is the same source for both targets.
 <td><tt>i32</tt></td>
 <td>connect an existing handle; <tt>0</tt> or <tt>-1</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>send(fd, buf, len)</tt></td>
 <td><tt>i32</tt></td>
 <td>send up to <tt>len</tt> bytes; count or <tt>-1</tt></td>
@@ -198,7 +198,7 @@ public API is the following, and it is the same source for both targets.
 <td><tt>i32</tt></td>
 <td>receive up to <tt>len</tt> bytes; count or <tt>-1</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>close(fd)</tt></td>
 <td>void</td>
 <td><tt>closesocket</tt> on Windows; <tt>close</tt> elsewhere</td>
@@ -208,7 +208,7 @@ public API is the following, and it is the same source for both targets.
 <td><tt>i32</tt></td>
 <td>wait for readiness; ready count, <tt>0</tt> on timeout, <tt>-1</tt> on error</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>fdZero(s)</tt>, <tt>fdSet(fd, s)</tt>, <tt>fdIsset(fd, s)</tt></td>
 <td>void / void / <tt>bool</tt></td>
 <td>clear, set, and test a socket in an <tt>fd_set</tt></td>

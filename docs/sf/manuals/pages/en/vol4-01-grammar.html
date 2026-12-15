@@ -60,12 +60,12 @@ line) and block comments (<tt>/* ... */</tt>); an unterminated block comment is
 <th align="left"><b>Spelling</b></th>
 <th align="left"><b>Source</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">identifier</td>
 <td valign="top"><tt>[A-Za-z_][A-Za-z0-9_]*</tt> (not a keyword)</td>
 <td valign="top"><tt>lexer.zig:436</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">underscore</td>
 <td valign="top">a lone <tt>_</tt></td>
 <td valign="top"><tt>lexer.zig:445</tt></td>
@@ -75,7 +75,7 @@ line) and block comments (<tt>/* ... */</tt>); an unterminated block comment is
 <td valign="top"><tt>@</tt> immediately followed by a name; <tt>@cInclude</tt> is its own class</td>
 <td valign="top"><tt>lexer.zig:471</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">integer literal</td>
 <td valign="top">decimal, or <tt>0x</tt>/<tt>0X</tt> hex, <tt>0o</tt>/<tt>0O</tt> octal, <tt>0b</tt>/<tt>0B</tt> binary; <tt>_</tt> separators are ignored</td>
 <td valign="top"><tt>lexer.zig:377</tt></td>
@@ -85,7 +85,7 @@ line) and block comments (<tt>/* ... */</tt>); an unterminated block comment is
 <td valign="top">decimal digits with a <tt>.</tt> (not followed by another <tt>.</tt>) or an <tt>e</tt>/<tt>E</tt> exponent; no hex floats</td>
 <td valign="top"><tt>lexer.zig:399</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">string literal</td>
 <td valign="top">double-quoted, escape sequences processed, interned</td>
 <td valign="top"><tt>lexer.zig:289</tt></td>
@@ -95,7 +95,7 @@ line) and block comments (<tt>/* ... */</tt>); an unterminated block comment is
 <td valign="top">single-quoted one character or one escape</td>
 <td valign="top"><tt>lexer.zig:344</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">keywords</td>
 <td valign="top">the 38 words listed below</td>
 <td valign="top"><tt>token.zig:149</tt></td>
@@ -328,20 +328,20 @@ Expressions are parsed by precedence climbing. The precedence levels are the
 <th align="left"><b>Operators</b></th>
 <th align="left"><b>Assoc.</b></th>
 </tr>
-<tr class="alt"><td valign="top">1</td><td valign="top">assignment</td><td valign="top"><tt>= += -= *= /= %= &amp;= |= ^= &lt;&lt;= &gt;&gt;= +%= -%= *%= +|= -|= *|= &lt;&lt;|=</tt></td><td valign="top">non-associative (statement)</td></tr>
-<tr><td valign="top">2</td><td valign="top">orelse</td><td valign="top"><tt>orelse</tt></td><td valign="top">right</td></tr>
+<tr ><td valign="top">1</td><td valign="top">assignment</td><td valign="top"><tt>= += -= *= /= %= &amp;= |= ^= &lt;&lt;= &gt;&gt;= +%= -%= *%= +|= -|= *|= &lt;&lt;|=</tt></td><td valign="top">non-associative (statement)</td></tr>
+<tr class="alt"><td valign="top">2</td><td valign="top">orelse</td><td valign="top"><tt>orelse</tt></td><td valign="top">right</td></tr>
 <tr><td valign="top">3</td><td valign="top">catch</td><td valign="top"><tt>catch</tt></td><td valign="top">right</td></tr>
-<tr><td valign="top">4</td><td valign="top">bool or</td><td valign="top"><tt>or</tt></td><td valign="top">left</td></tr>
+<tr class="alt"><td valign="top">4</td><td valign="top">bool or</td><td valign="top"><tt>or</tt></td><td valign="top">left</td></tr>
 <tr><td valign="top">5</td><td valign="top">bool and</td><td valign="top"><tt>and</tt></td><td valign="top">left</td></tr>
-<tr><td valign="top">6</td><td valign="top">comparison</td><td valign="top"><tt>== != &lt; &lt;= &gt; &gt;=</tt></td><td valign="top">left</td></tr>
+<tr class="alt"><td valign="top">6</td><td valign="top">comparison</td><td valign="top"><tt>== != &lt; &lt;= &gt; &gt;=</tt></td><td valign="top">left</td></tr>
 <tr><td valign="top">7</td><td valign="top">bit or</td><td valign="top"><tt>|</tt></td><td valign="top">left</td></tr>
-<tr><td valign="top">8</td><td valign="top">bit xor</td><td valign="top"><tt>^</tt></td><td valign="top">left</td></tr>
+<tr class="alt"><td valign="top">8</td><td valign="top">bit xor</td><td valign="top"><tt>^</tt></td><td valign="top">left</td></tr>
 <tr><td valign="top">9</td><td valign="top">bit and</td><td valign="top"><tt>&amp;</tt></td><td valign="top">left</td></tr>
-<tr><td valign="top">10</td><td valign="top">shift</td><td valign="top"><tt>&lt;&lt; &gt;&gt; &lt;&lt;|</tt></td><td valign="top">left</td></tr>
+<tr class="alt"><td valign="top">10</td><td valign="top">shift</td><td valign="top"><tt>&lt;&lt; &gt;&gt; &lt;&lt;|</tt></td><td valign="top">left</td></tr>
 <tr><td valign="top">11</td><td valign="top">additive</td><td valign="top"><tt>+ - +% -% +| -|</tt></td><td valign="top">left</td></tr>
-<tr><td valign="top">12</td><td valign="top">multiply</td><td valign="top"><tt>* / % *% *|</tt></td><td valign="top">left</td></tr>
+<tr class="alt"><td valign="top">12</td><td valign="top">multiply</td><td valign="top"><tt>* / % *% *|</tt></td><td valign="top">left</td></tr>
 <tr><td valign="top">13</td><td valign="top">prefix</td><td valign="top"><tt>- -% ! ~ &amp;</tt></td><td valign="top">&mdash;</td></tr>
-<tr><td valign="top">14</td><td valign="top">postfix</td><td valign="top">call, index, slice, field, deref, struct init</td><td valign="top">&mdash;</td></tr>
+<tr class="alt"><td valign="top">14</td><td valign="top">postfix</td><td valign="top">call, index, slice, field, deref, struct init</td><td valign="top">&mdash;</td></tr>
 </table>
 <p>
 The <tt>orelse</tt> and <tt>catch</tt> levels are right-associative; the binary
@@ -558,12 +558,12 @@ said explicitly.
 <th align="left"><b>Result</b></th>
 <th align="left"><b>Enforced at</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>[*c]T</tt> (C-pointer many-item form)</td>
 <td valign="top"><tt>error[2000]</tt>: expected ']' but found identifier; only <tt>const</tt>/<tt>volatile</tt> qualify a many-pointer</td>
 <td valign="top"><tt>parser.zig:1177-1179</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>if (a = 3)</tt>, <tt>while (a = 3)</tt>, <tt>switch (a = 3)</tt>, <tt>(a = 3)</tt></td>
 <td valign="top"><tt>error[2000]</tt>: expected ')' but found token (the parser reports the missing close delimiter; &ldquo;assignment is not an expression&rdquo; is the underlying rule, not the diagnostic text)</td>
 <td valign="top"><tt>parser.zig:726,946,983,1793,1871</tt></td>
@@ -573,7 +573,7 @@ said explicitly.
 <td valign="top"><tt>error[2000]</tt>: ';' not allowed before 'else'</td>
 <td valign="top"><tt>parser.zig:1849-1856</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">Mixed struct fields, <tt>struct { a: i32, i32 }</tt></td>
 <td valign="top"><tt>error[2000]</tt>: struct fields must be all named or all positional (tuple)</td>
 <td valign="top"><tt>parser.zig:1338-1356</tt></td>
@@ -583,7 +583,7 @@ said explicitly.
 <td valign="top"><tt>error[2000]</tt>: packed structs cannot have positional tuple fields</td>
 <td valign="top"><tt>parser.zig:1358-1361</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>packed union(enum)</tt></td>
 <td valign="top"><tt>error[2000]</tt>: packed unions cannot be tagged (union(enum)); packed union is an untagged container</td>
 <td valign="top"><tt>parser.zig:1437-1441</tt></td>
@@ -593,7 +593,7 @@ said explicitly.
 <td valign="top"><tt>error[2000]</tt>: expected 'struct' or 'union' after 'packed'</td>
 <td valign="top"><tt>parser.zig:447-449,1126-1128</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>fn(...) T</tt> function-pointer type</td>
 <td valign="top"><tt>error[2000]</tt>: varargs not allowed in function pointer types</td>
 <td valign="top"><tt>parser.zig:1251-1255</tt></td>
@@ -603,7 +603,7 @@ said explicitly.
 <td valign="top"><tt>error[2000]</tt>: expected ';' but found identifier in type position (as in <tt>const T = []volatile u8;</tt>), or expected ':' but found ')' in a parameter (as in <tt>fn f(x: []volatile u8)</tt>)</td>
 <td valign="top"><tt>parser.zig:1186-1196</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>pub</tt> followed by anything but <tt>fn</tt>/<tt>const</tt>/<tt>var</tt>/<tt>test</tt>/<tt>extern</tt>/<tt>export</tt> (e.g. <tt>pub static var</tt>)</td>
 <td valign="top"><tt>error[2000]</tt>: expected fn/const/var after pub</td>
 <td valign="top"><tt>parser.zig:1647-1658</tt></td>
@@ -613,7 +613,7 @@ said explicitly.
 <td valign="top"><tt>error[2000]</tt>: expected fn/const/var after extern/export</td>
 <td valign="top"><tt>parser.zig:1695,1705</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>static var</tt>, <tt>anyerror</tt>, <tt>comptime</tt>, <tt>do</tt>, <tt>opaque</tt>, <tt>vector</tt></td>
 <td valign="top">not keywords; lexed as identifiers and refused in context (e.g. <tt>static var</tt> is <tt>error[2000]</tt> after <tt>pub</tt>)</td>
 <td valign="top"><tt>token.zig:149-192</tt></td>
@@ -623,7 +623,7 @@ said explicitly.
 <td valign="top">parses, then <tt>error[16]</tt>: anytype not supported in Z98</td>
 <td valign="top"><tt>analyzer.zig:449,513</tt> (semantic)</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>switch</tt> without an <tt>else</tt> prong</td>
 <td valign="top">parses, then <tt>error[3068]</tt>: switch must have an 'else' prong</td>
 <td valign="top"><tt>semantic_analyzer.zig:4361</tt> (semantic)</td>

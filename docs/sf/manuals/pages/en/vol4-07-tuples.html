@@ -64,12 +64,12 @@ fn divmod(a: i32, b: i32) Pair {     // grouped return
 <th align="left"><b>Spelling</b></th>
 <th align="left"><b>Meaning</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">type</td>
 <td valign="top"><tt>const T = struct { T1, T2 }; </tt></td>
 <td valign="top">Every member is a type in position order; no names.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">literal</td>
 <td valign="top"><tt>.{ v1, v2 }</tt></td>
 <td valign="top">Anonymous positional value; the surrounding type supplies the shape.</td>
@@ -108,11 +108,11 @@ std.io.print("{} {} {}\n", .{ p.0, p._0, p[1] });   // 7 7 3
 <th align="left"><b>Spelling</b></th>
 <th align="left"><b>Lowering</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>t.N</tt>, <tt>t._N</tt></td>
 <td valign="top">The parser canonicalizes the numeric member to its decimal text; sema decodes the ordinal textually and reads the positional field. The name-id space is never consulted.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>t[N]</tt></td>
 <td valign="top">The index is folded to a comptime value, bounds-checked, and recorded for lowering (local <tt>const</tt> indices count as comptime-known); the element type is then used as the field type.</td>
 </tr>
@@ -142,12 +142,12 @@ all three spellings on the same element (writes through <tt>.0</tt>,
 <th align="left"><b>Code</b></th>
 <th align="left"><b>Message (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">runtime index, <tt>var i: usize = 1; p[i]</tt></td>
 <td valign="top"><tt>error[3069]</tt></td>
 <td valign="top"><tt>tuple field index must be comptime-known</tt> (at the index expression)</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">ordinal past the end, <tt>p.9</tt>, <tt>p._9</tt>, <tt>p[9]</tt></td>
 <td valign="top"><tt>error[3070]</tt></td>
 <td valign="top"><tt>index 9 outside tuple of length 2</tt> (at the index expression)</td>
@@ -157,7 +157,7 @@ all three spellings on the same element (writes through <tt>.0</tt>,
 <td valign="top"><tt>error[3062]</tt></td>
 <td valign="top"><tt>type 'usize' cannot represent integer value '-1'</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">numeric member on a non-tuple, <tt>x.73</tt> (<tt>x: i32</tt>)</td>
 <td valign="top"><tt>error[3060]</tt></td>
 <td valign="top"><tt>no field or member function named '73' in type</tt> (a numeric member is never an interned name)</td>
@@ -202,11 +202,11 @@ module global, and the address-and-deref write.
 <th align="left"><b>From <tt>&rarr;</tt> to</b></th>
 <th align="left"><b>Result</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">anonymous literal <tt>.{ 1, 2 }</tt> &rarr; named <tt>Pair</tt></td>
 <td valign="top">Assignable; lowered field-wise.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">inferred tuple &rarr; shape-identical named tuple</td>
 <td valign="top">Assignable (same arity and element types).</td>
 </tr>
@@ -214,7 +214,7 @@ module global, and the address-and-deref write.
 <td valign="top">named tuple &rarr; shape-identical named tuple</td>
 <td valign="top">Assignable; a field-wise copy (declaration, assignment, argument, return).</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">literal <tt>.{ 1, 2, 3 }</tt> &rarr; fixed array <tt>[3]u32</tt></td>
 <td valign="top">Assignable when the count matches and every element coerces to the element type (the array path; see the arrays page).</td>
 </tr>
@@ -251,12 +251,12 @@ truncated.
 <th align="left"><b>Tuple type</b></th>
 <th align="left"><b>Printed</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>.{ 3000000000, -3000000000 }</tt></td>
 <td valign="top"><tt>{u32, i64}</tt></td>
 <td valign="top"><tt>3000000000 -3000000000</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>.{ 1 << 100, 1 }</tt></td>
 <td valign="top">level-0 <tt>error[3000]</tt> <tt>comptime integer value does not fit the target type</tt></td>
 <td valign="top">&mdash;</td>
@@ -266,7 +266,7 @@ truncated.
 <td valign="top"><tt>void</tt> element; <tt>print</tt> rejects <tt>error[3063]</tt></td>
 <td valign="top">&mdash;</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>.{ i32, 5 }</tt> (a TYPE as an element)</td>
 <td valign="top"><tt>print</tt> rejects <tt>error[3063]</tt></td>
 <td valign="top">&mdash;</td>
@@ -295,12 +295,12 @@ type.
 <th align="left"><b>Elements</b></th>
 <th align="left"><b><tt>@sizeOf</tt> / <tt>@alignOf</tt> / <tt>@bitSizeOf</tt></b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>Pair</tt></td>
 <td valign="top"><tt>{i32, i32}</tt></td>
 <td valign="top">8 / 4 / 64</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>Wide</tt></td>
 <td valign="top"><tt>{u8, i64, u8}</tt></td>
 <td valign="top">24 / 8 / 192</td>
@@ -345,11 +345,11 @@ std.io.print("pair {}\n", p);              // pair 7 (one placeholder consumes p
 <th align="left"><b>Print shape</b></th>
 <th align="left"><b>Result (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>{}</tt> on a tuple</td>
 <td valign="top"><tt>.{ 1, 2 }</tt> (all elements, declaration order).</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">nested tuple deeper than three levels</td>
 <td valign="top">the deepest level prints the depth placeholder <tt>.{ ... }</tt>, e.g. <tt>.{ .{ .{ .{ ... }, 3 }, 4 }, 5 }</tt>.</td>
 </tr>
@@ -357,7 +357,7 @@ std.io.print("pair {}\n", p);              // pair 7 (one placeholder consumes p
 <td valign="top">element with no printer (a <tt>void</tt> element, a TYPE element)</td>
 <td valign="top"><tt>error[3063]</tt> <tt>print argument type is not supported (no std.fmt printer)</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">container that is neither a tuple literal nor a tuple variable</td>
 <td valign="top"><tt>error[3065]</tt> <tt>print arguments must be a tuple literal</tt>.</td>
 </tr>
@@ -403,11 +403,11 @@ cycle).
 <th align="left"><b>Shape</b></th>
 <th align="left"><b>Rule (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">spelled tuple type with an array element, <tt>struct { [2]i32, i32 }</tt></td>
 <td valign="top">Level-0 <tt>error[3000]</tt> <tt>tuple types with array elements are not supported</tt> at the array element (no field-wise C assignment for an array element).</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">inferred tuple literal holding an array</td>
 <td valign="top">Accepted for layout and element reads by position; an element read <tt>t[0]</tt> decays to <tt>*i32</tt>, and printing the whole tuple (literal aggregate or variable) rejects <tt>error[3063]</tt>.</td>
 </tr>
@@ -415,7 +415,7 @@ cycle).
 <td valign="top">chained access after an ordinal, <tt>e.0.w</tt></td>
 <td valign="top">Level-0 <tt>error[2000]</tt> <tt>expected field name or index after '.'</tt>; parenthesize or index the element (<tt>(e.0).w</tt>, <tt>e[0].w</tt>) and the struct access works.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>@offsetOf</tt> / <tt>@bitOffsetOf</tt> on a tuple type</td>
 <td valign="top">Level-0 <tt>error[3072]</tt> <tt>expected struct type, found '&lt;T&gt;'</tt> (the tuple type name varies).</td>
 </tr>
@@ -423,7 +423,7 @@ cycle).
 <td valign="top">runtime index or loop-variable iteration</td>
 <td valign="top">Not supported: the index must be comptime-known (<tt>error[3069]</tt>); a tuple is a bundle, not a collection.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">field names and type identity</td>
 <td valign="top">There are no field names (<tt>p.x</tt> is the unknown-member reject <tt>error[3060]</tt>), and two tuples of the same shape are the same type for assignment purposes.</td>
 </tr>

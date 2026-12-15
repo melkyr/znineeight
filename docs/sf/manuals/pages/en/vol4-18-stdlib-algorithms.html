@@ -41,12 +41,12 @@ pathfinder.
 <th align="left"><b>Source file</b></th>
 <th align="left"><b>Layer / role</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>std_rand</tt></td>
 <td valign="top"><tt>std_rand.zig</tt></td>
 <td valign="top">L5 / PCG32 and xoshiro256** generators.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>std_noise</tt></td>
 <td valign="top"><tt>std_noise.zig</tt></td>
 <td valign="top">L5 / OpenSimplex noise and fBm.</td>
@@ -56,7 +56,7 @@ pathfinder.
 <td valign="top"><tt>std_num.zig</tt></td>
 <td valign="top">L5 / Dormand-Prince adaptive RK45 step.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>std_pathfind</tt></td>
 <td valign="top"><tt>std_pathfind.zig</tt></td>
 <td valign="top">L5 / JPS and JPS+ on an 8-connected grid.</td>
@@ -66,7 +66,7 @@ pathfinder.
 <td valign="top"><tt>std_physics.zig</tt></td>
 <td valign="top">L5 / position-based dynamics.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>std_hpa</tt></td>
 <td valign="top"><tt>std_hpa.zig</tt></td>
 <td valign="top">L5 / HPA* over the pathfinder grid.</td>
@@ -90,13 +90,13 @@ sampling, not a modulo reduction. A zero bound is a panic.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>Pcg32</tt></td>
 <td valign="top"><tt>pub const Pcg32 = struct { state: u64, inc: u64 };</tt></td>
 <td valign="top">&mdash;</td>
 <td valign="top">PCG32 generator state.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>Xoshiro256</tt></td>
 <td valign="top"><tt>pub const Xoshiro256 = struct { s: [4]u64 };</tt></td>
 <td valign="top">&mdash;</td>
@@ -108,7 +108,7 @@ sampling, not a modulo reduction. A zero bound is a panic.
 <td valign="top"><tt>Pcg32</tt></td>
 <td valign="top">Seed a PCG32 generator.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>pcg32Next</tt></td>
 <td valign="top"><tt>pub fn pcg32Next(r: *Pcg32) u32</tt></td>
 <td valign="top"><tt>u32</tt></td>
@@ -120,7 +120,7 @@ sampling, not a modulo reduction. A zero bound is a panic.
 <td valign="top"><tt>u32</tt> in <tt>[0, bound)</tt>; panics when <tt>bound == 0</tt></td>
 <td valign="top">Uniform bounded value by rejection sampling.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>pcg32Advance</tt></td>
 <td valign="top"><tt>pub fn pcg32Advance(r: *Pcg32, delta: u64) void</tt></td>
 <td valign="top"><tt>void</tt></td>
@@ -132,7 +132,7 @@ sampling, not a modulo reduction. A zero bound is a panic.
 <td valign="top"><tt>Xoshiro256</tt></td>
 <td valign="top">Expand a <tt>u64</tt> seed with SplitMix64.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>xoshiroNext</tt></td>
 <td valign="top"><tt>pub fn xoshiroNext(r: *Xoshiro256) u64</tt></td>
 <td valign="top"><tt>u64</tt></td>
@@ -170,13 +170,13 @@ but the neighbouring lattice points are not all zero.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>OpenSimplex</tt></td>
 <td valign="top"><tt>pub const OpenSimplex = struct { perm: [256]u8, perm_grad: [256]u8 };</tt></td>
 <td valign="top">&mdash;</td>
 <td valign="top">The complete noise state.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>opensimplexInit</tt></td>
 <td valign="top"><tt>pub fn opensimplexInit(seed: u64) OpenSimplex</tt></td>
 <td valign="top"><tt>OpenSimplex</tt></td>
@@ -188,7 +188,7 @@ but the neighbouring lattice points are not all zero.
 <td valign="top"><tt>f64</tt> in <tt>[-1, 1]</tt></td>
 <td valign="top">Two-dimensional OpenSimplex sample.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>noise3d</tt></td>
 <td valign="top"><tt>pub fn noise3d(n: *const OpenSimplex, x: f64, y: f64, z: f64) f64</tt></td>
 <td valign="top"><tt>f64</tt> in <tt>[-1, 1]</tt></td>
@@ -225,13 +225,13 @@ function and the maximum state dimension is 64.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>Rk45Config</tt></td>
 <td valign="top"><tt>pub const Rk45Config = struct { abs_tol: f64, rel_tol: f64, min_step: f64, max_step: f64, max_steps: u32 };</tt></td>
 <td valign="top">&mdash;</td>
 <td valign="top">Tolerances, step bounds, and retry limit.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>Rk45State</tt></td>
 <td valign="top"><tt>pub const Rk45State = struct { t: f64, y: []f64, dy: []f64, cfg: Rk45Config };</tt></td>
 <td valign="top">&mdash;</td>
@@ -278,13 +278,13 @@ writes the single pair when <tt>out.len &gt;= 2</tt>.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>Point</tt></td>
 <td valign="top"><tt>pub const Point = struct { x: u32, y: u32 };</tt></td>
 <td valign="top">&mdash;</td>
 <td valign="top">A grid coordinate.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>Grid</tt></td>
 <td valign="top"><tt>pub const Grid = struct { tiles: []u8, width: u32, height: u32 };</tt></td>
 <td valign="top">&mdash;</td>
@@ -296,7 +296,7 @@ writes the single pair when <tt>out.len &gt;= 2</tt>.
 <td valign="top"><tt>!u32</tt>; <tt>error.NoPath</tt> or <tt>error.OutOfMemory</tt></td>
 <td valign="top">Plain JPS search with a heap open set and arena scratch.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>JpsPlus</tt></td>
 <td valign="top"><tt>pub const JpsPlus = struct { dist: []i32, width: u32, height: u32 };</tt></td>
 <td valign="top">&mdash;</td>
@@ -308,7 +308,7 @@ writes the single pair when <tt>out.len &gt;= 2</tt>.
 <td valign="top"><tt>!JpsPlus</tt>; <tt>error.OutOfMemory</tt></td>
 <td valign="top">Precompute the eight directional distances for every tile.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>jpsPlusFind</tt></td>
 <td valign="top"><tt>pub fn jpsPlusFind(arena: *arena_mod.Arena, map: *const JpsPlus, grid: *const Grid, start: Point, goal: Point, out: []u32) !u32</tt></td>
 <td valign="top"><tt>!u32</tt>; <tt>error.NoPath</tt> or <tt>error.OutOfMemory</tt></td>
@@ -349,13 +349,13 @@ explicitly at init.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>Particle</tt></td>
 <td valign="top"><tt>pub const Particle = struct { pos: [3]f32, prev: [3]f32, inv_mass: f32 };</tt></td>
 <td valign="top">&mdash;</td>
 <td valign="top">Current position, previous position, and inverse mass.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>DistanceConstraint</tt></td>
 <td valign="top"><tt>pub const DistanceConstraint = struct { a: u32, b: u32, rest: f32, stiffness: f32 };</tt></td>
 <td valign="top">&mdash;</td>
@@ -367,7 +367,7 @@ explicitly at init.
 <td valign="top">&mdash;</td>
 <td valign="top">Capacities, live counts, solver settings, and random state.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>pbdInit</tt></td>
 <td valign="top"><tt>pub fn pbdInit(arena: *arena_mod.Arena, particle_count: u32, constraint_count: u32, seed: u64) !PbdWorld</tt></td>
 <td valign="top"><tt>!PbdWorld</tt>; <tt>error.OutOfMemory</tt> (inferred)</td>
@@ -379,7 +379,7 @@ explicitly at init.
 <td valign="top"><tt>u32</tt> index; panics on over-capacity or a negative inverse mass</td>
 <td valign="top">Append a particle with its position and inverse mass.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>pbdAddDistance</tt></td>
 <td valign="top"><tt>pub fn pbdAddDistance(w: *PbdWorld, a: u32, b: u32, stiffness: f32) u32</tt></td>
 <td valign="top"><tt>u32</tt> index; panics on over-capacity, equal indices, or an out-of-range index</td>
@@ -391,7 +391,7 @@ explicitly at init.
 <td valign="top"><tt>void</tt>; panics on a bad index</td>
 <td valign="top">Pin a particle by setting its inverse mass to zero.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>pbdStep</tt></td>
 <td valign="top"><tt>pub fn pbdStep(w: *PbdWorld, dt: f32) void</tt></td>
 <td valign="top"><tt>void</tt>; no error</td>
@@ -429,13 +429,13 @@ every reachable same-cluster node pair gets exact cluster-restricted
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>Cluster</tt></td>
 <td valign="top"><tt>pub const Cluster = struct { x0: u32, y0: u32, w: u32, h: u32 };</tt></td>
 <td valign="top">&mdash;</td>
 <td valign="top">A clipped cluster rectangle.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>AbstractNode</tt></td>
 <td valign="top"><tt>pub const AbstractNode = struct { x: u32, y: u32, cluster: u32 };</tt></td>
 <td valign="top">&mdash;</td>
@@ -447,7 +447,7 @@ every reachable same-cluster node pair gets exact cluster-restricted
 <td valign="top">&mdash;</td>
 <td valign="top">A directed abstract edge.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>AbstractMap</tt></td>
 <td valign="top"><tt>pub const AbstractMap = struct { width: u32, height: u32, cluster_w: u32, cluster_h: u32, cluster_cols: u32, cluster_rows: u32, clusters: []Cluster, node_start: []u32, nodes: []AbstractNode, edge_start: []u32, edges: []AbstractEdge };</tt></td>
 <td valign="top">&mdash;</td>
@@ -459,7 +459,7 @@ every reachable same-cluster node pair gets exact cluster-restricted
 <td valign="top"><tt>!AbstractMap</tt>; <tt>error.OutOfMemory</tt>; panics on a zero cluster size</td>
 <td valign="top">Build the map, restoring build scratch before returning.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>hpaFind</tt></td>
 <td valign="top"><tt>pub fn hpaFind(arena: *arena_mod.Arena, m: *const AbstractMap, grid: *const pf.Grid, start: pf.Point, goal: pf.Point, out: []u32) !u32</tt></td>
 <td valign="top"><tt>!u32</tt>; <tt>error.NoPath</tt> or <tt>error.OutOfMemory</tt></td>

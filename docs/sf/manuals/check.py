@@ -463,13 +463,16 @@ def code_problem(raw):
         if label == "COMMAND":
             if cls != "cmd" or bg != "#f0f0f0":
                 return "COMMAND block must use class cmd and bgcolor #f0f0f0"
-            if not lines or not lines[0].startswith("$ "):
-                return "COMMAND block missing $ prompt"
+            win_prompt = re.compile(r"^[A-Za-z]:\\.*(?:>|&gt;)")
+            if not lines or not (
+                lines[0].startswith("$ ") or win_prompt.match(lines[0])
+            ):
+                return "COMMAND block missing $ or Windows prompt"
             content_lines = content.splitlines()
             for idx, line in enumerate(content_lines):
                 if not line.strip():
                     continue
-                if line.startswith("$ "):
+                if line.startswith("$ ") or win_prompt.match(line):
                     continue
                 prev = content_lines[idx - 1] if idx else ""
                 if prev.rstrip().endswith("\\"):
@@ -478,12 +481,18 @@ def code_problem(raw):
         elif label == "OUTPUT":
             if cls != "out" or bg != "#ffffff":
                 return "OUTPUT block must use class out and bgcolor #ffffff"
-            if any(line.startswith("$ ") for line in content.splitlines()):
+            if any(
+                line.startswith("$ ") or line.strip() == "$"
+                for line in content.splitlines()
+            ):
                 return "OUTPUT block carries a $ prompt"
         elif label == "RESULT":
             if cls != "res" or bg != "#f0f0f0":
                 return "RESULT block must use class res and bgcolor #f0f0f0"
-            if any(line.startswith("$ ") for line in content.splitlines()):
+            if any(
+                line.startswith("$ ") or line.strip() == "$"
+                for line in content.splitlines()
+            ):
                 return "RESULT block carries a $ prompt"
         elif label == "SIGNATURE":
             if cls is not None or bg != "#f0f0f0":
@@ -497,14 +506,32 @@ def code_problem(raw):
                 return "source listing label %r must be a file path" % label
             first = lines[0]
             if re.match(
-                r"^(?:error\[|warning\[|error:|memory limit|zig1 - |"
+                r"^(?:error\[|warning\[|error:|warning:|memory limit|zig1 - |"
                 r"[^\s]+:\d+:\d+:\s*(?:error|warning)\[|bash |sh |timeout |"
                 r"mkdir |cd |ls |cat |md5sum |file |gcc |objdump |nm |wc |"
                 r"diff |echo |find |grep |sed |awk |\./|zig1 |&gt;|"
-                r"Building for |Hello from |\[seed\])",
+                r"Building for |Hello from |\[seed\]|C:\\|wcc386\b|wlink\b|"
+                r"\$CC\b|FIXED_POINT_MD5=|Breakpoint\b|undefined reference|"
+                r"collect2:|#0\s|FWD:n=|INT:new|DC:k)",
                 first,
             ) and not re.search(r"\.(?:sh|bat|c|h)$", label, re.IGNORECASE):
                 return "source-labeled block holds command or output text"
+            if re.match(r"^[0-9-]", first) and not re.match(
+                r"^\d+\.\s", first
+            ) and not re.search(r"\.(?:sh|bat|c|h)$", label, re.IGNORECASE):
+                return "source-labeled block holds command or output text"
+            if not re.search(r"\.(?:sh|bat|c|h)$", label, re.IGNORECASE):
+                for line in lines:
+                    if re.match(
+                        r"^(?:C:\\|\$CC\b|wcc386\b|wlink\b|Breakpoint\b|"
+                        r"undefined reference|collect2:|FIXED_POINT_MD5=|"
+                        r"\S+:\d+:\d+:\s*(?:error|warning)|error:|warning:|"
+                        r"#0\s|FWD:n=|INT:new|DC:k)",
+                        line,
+                    ) or "undefined reference to" in line:
+                        return (
+                            "source-labeled block holds command or output text"
+                        )
     return None
 
 
@@ -519,12 +546,24 @@ def reference_problem(raw):
             return "data table header row has no <th>"
         if re.search(r"<th[^>]*\bbgcolor\s*=", chunk, re.IGNORECASE):
             return "data table <th> still carries bgcolor"
-        if '<tr class="alt">' not in chunk:
-            return "data table missing alternating <tr class=\"alt\"> row"
         if len(re.findall(r'class="alt"', chunk)) != chunk.count(
             '<tr class="alt">'
         ):
             return "class=\"alt\" must appear only on <tr>"
+        body_rows = []
+        for attrs in re.findall(r"<tr\b([^>]*)>", chunk, re.IGNORECASE):
+            classes = re.findall(r'class="([^"]*)"', attrs)
+            class_text = " ".join(classes).split()
+            if "hd" in class_text:
+                continue
+            body_rows.append("alt" in class_text)
+        if not body_rows:
+            return "data table has no data rows"
+        for idx, is_alt in enumerate(body_rows):
+            if is_alt != (idx % 2 == 1):
+                return (
+                    "data table rows must alternate plain/alt starting plain"
+                )
     if len(re.findall(r'class="alt"', raw)) != raw.count('<tr class="alt">'):
         return "class=\"alt\" must appear only on <tr>"
     for chunk in re.findall(
@@ -719,6 +758,27 @@ def run_negative_self_tests():
         good_src.replace("const x = 1;", "error[20]: bad diagnostic")
     ) is None:
         fail("check.py self-test", "source-labeled output not detected")
+    for bad_text, label in (
+        ("C:\\Z98&gt; cd win", "Windows prompt"),
+        ("wcc386 /dZIG_WIN32 hello.c", "wcc386 command"),
+        ("warning: implicit declaration", "compiler warning"),
+        ("c89lib.c:(.text+0x35): undefined reference to `z98_tax'",
+         "linker diagnostic"),
+        ("FIXED_POINT_MD5=abc \\", "shell assignment command"),
+        ("2 + 3 * 4 = 14", "program output"),
+    ):
+        if code_problem(
+            good_src.replace("const x = 1;", bad_text)
+        ) is None:
+            fail(
+                "check.py self-test",
+                "source-labeled %s not detected" % label,
+            )
+    win_cmd = good_cmd.replace("$ echo hi", "C:\\Z98&gt; cd win")
+    if code_problem(win_cmd) is not None:
+        fail("check.py self-test", "valid Windows-prompt COMMAND rejected")
+    if code_problem(good_out.replace("hi", "$")) is None:
+        fail("check.py self-test", "bare $ prompt in OUTPUT not detected")
     if code_problem(good_out.replace("hi", "$ echo hi")) is None:
         fail("check.py self-test", "OUTPUT prompt not detected")
     if code_problem(good_out.replace("code-bd out", "code-bd cmd")) is None:
@@ -726,7 +786,8 @@ def run_negative_self_tests():
     good_data = (
         '<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">\n'
         '<tr class="hd">\n<th align="left">A</th>\n</tr>\n'
-        '<tr class="alt">\n<td>1</td>\n</tr>\n</table>'
+        '<tr>\n<td>1</td>\n</tr>\n'
+        '<tr class="alt">\n<td>2</td>\n</tr>\n</table>'
     )
     if reference_problem(good_data) is not None:
         fail("check.py self-test", "valid data table rejected")
@@ -742,6 +803,18 @@ def run_negative_self_tests():
         good_data.replace('<tr class="alt">', "<tr>")
     ) is None:
         fail("check.py self-test", "data table missing alt row not detected")
+    if reference_problem(
+        good_data.replace("<tr>\n<td>1</td>", '<tr class="alt">\n<td>1</td>')
+    ) is None:
+        fail("check.py self-test", "data table bad first-row parity not detected")
+    if reference_problem(
+        good_data.replace("</table>", '<tr>\n<td>3</td>\n</tr></table>')
+    ) is not None:
+        fail("check.py self-test", "valid odd-row data table rejected")
+    if reference_problem(
+        good_data.replace("</table>", '<tr class="alt">\n<td>3</td>\n</tr></table>')
+    ) is None:
+        fail("check.py self-test", "data table bad third-row parity not detected")
     if reference_problem(
         '<dl class="ref"><dt>x</dt></dl>'
     ) is None:

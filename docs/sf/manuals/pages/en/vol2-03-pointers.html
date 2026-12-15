@@ -48,12 +48,12 @@ the compiler.
 <th align="left"><b>Means</b></th>
 <th align="left"><b>Emits as</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td><tt>*T</tt></td>
 <td>One item; read and write through it</td>
 <td><tt>T*</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>*const T</tt></td>
 <td>One item; read through it, not write (frontend-enforced)</td>
 <td><tt>T*</tt> (<tt>const</tt> dropped)</td>
@@ -63,7 +63,7 @@ the compiler.
 <td>One item whose reads and writes the compiler must not elide</td>
 <td><tt>volatile T*</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>[*]T</tt></td>
 <td>A many-item pointer with no length; C-style <tt>p[i]</tt></td>
 <td><tt>T*</tt></td>
@@ -263,11 +263,11 @@ to import.
 <th align="left"><b>Builtin</b></th>
 <th align="left"><b>Does</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td><tt>@ptrCast(T, expr)</tt></td>
 <td>Reinterpret a pointer as another pointer type; the target is explicit</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>@intFromPtr(expr)</tt> / <tt>@ptrToInt(expr)</tt></td>
 <td>Pointer to integer; the two names are the same operation</td>
 </tr>
@@ -275,7 +275,7 @@ to import.
 <td><tt>@intToPtr(T, expr)</tt></td>
 <td>Integer to pointer, result type named explicitly</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>@ptrFromInt(expr)</tt></td>
 <td>Integer to pointer, result type taken from context</td>
 </tr>
@@ -283,7 +283,7 @@ to import.
 <td><tt>@bitCast(T, expr)</tt></td>
 <td>Same-size integer-to-integer bit reinterpretation</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>@volatileCast(T, expr)</tt></td>
 <td>Remove <tt>volatile</tt>; source must be volatile and the base type must match</td>
 </tr>

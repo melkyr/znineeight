@@ -63,13 +63,13 @@ stream functions below, <b>platform detection</b> is the language builtin
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>readFile</tt></td>
 <td valign="top"><tt>pub fn readFile(path: []const u8, alloc: *Sand) ?[]u8</tt></td>
 <td valign="top"><tt>?[]u8</tt>; <tt>null</tt> on any failure (path of 511 bytes or more, open failure, empty file, allocation failure, or a short read)</td>
 <td valign="top">Read a whole file into arena <tt>alloc</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>fileExists</tt></td>
 <td valign="top"><tt>pub fn fileExists(path: []const u8) bool</tt></td>
 <td valign="top"><tt>bool</tt></td>
@@ -81,7 +81,7 @@ stream functions below, <b>platform detection</b> is the language builtin
 <td valign="top"><tt>bool</tt> (backed by <tt>pal_dir_exists</tt>)</td>
 <td valign="top">Report whether <tt>path</tt> is an existing directory.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>fileOpen</tt></td>
 <td valign="top"><tt>pub fn fileOpen(path: []const u8, flags: i32) usize</tt></td>
 <td valign="top"><tt>usize</tt>; <tt>INVALID_FD</tt> on a too-long path or an open failure</td>
@@ -93,7 +93,7 @@ stream functions below, <b>platform detection</b> is the language builtin
 <td valign="top"><tt>void</tt>; the byte count is discarded</td>
 <td valign="top">Write all of <tt>msg</tt> at descriptor <tt>fd</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>fileRead</tt></td>
 <td valign="top"><tt>pub fn fileRead(fd: usize, buf: []u8) usize</tt></td>
 <td valign="top">bytes read (<tt>0</tt> at end of file), or <tt>INVALID_FD</tt> when the C call returns a negative count</td>
@@ -120,13 +120,13 @@ write, or a failed seek is fatal and reports through <tt>panic.zig</tt>.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>streamOpen</tt></td>
 <td valign="top"><tt>pub fn streamOpen(path: []const u8, mode: [*]const u8) ?*void</tt></td>
 <td valign="top"><tt>?*void</tt>; <tt>null</tt> on a too-long path or a failed <tt>fopen</tt></td>
 <td valign="top">Open a C stdio stream by mode string.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>streamClose</tt></td>
 <td valign="top"><tt>pub fn streamClose(file: *void) void</tt></td>
 <td valign="top"><tt>void</tt></td>
@@ -138,7 +138,7 @@ write, or a failed seek is fatal and reports through <tt>panic.zig</tt>.
 <td valign="top"><tt>void</tt>; a short write panics (<tt>pal.zig:147</tt>)</td>
 <td valign="top">Write all of <tt>buf</tt> to the stream.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>streamRead</tt></td>
 <td valign="top"><tt>pub fn streamRead(file: *void, buf: []u8) void</tt></td>
 <td valign="top"><tt>void</tt>; a short read panics (<tt>pal.zig:157</tt>)</td>
@@ -160,13 +160,13 @@ write, or a failed seek is fatal and reports through <tt>panic.zig</tt>.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>stdout_write</tt></td>
 <td valign="top"><tt>pub fn stdout_write(msg: []const u8) void</tt></td>
 <td valign="top"><tt>void</tt>; the write count is discarded</td>
 <td valign="top">Write bytes to file descriptor 1 (<tt>ext_c.write(1, ...)</tt>).</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>stderr_write</tt></td>
 <td valign="top"><tt>pub fn stderr_write(msg: []const u8) void</tt></td>
 <td valign="top"><tt>void</tt></td>
@@ -182,13 +182,13 @@ write, or a failed seek is fatal and reports through <tt>panic.zig</tt>.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>exit</tt></td>
 <td valign="top"><tt>pub fn exit(code: u8) void</tt></td>
 <td valign="top">does not return (calls <tt>c_exit</tt>, then loops)</td>
 <td valign="top">Terminate with <tt>code</tt>; the trailing loop is unreachable.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>initArgs</tt></td>
 <td valign="top"><tt>pub fn initArgs(argc: i32, argv: [*]*const u8) void</tt></td>
 <td valign="top"><tt>void</tt></td>
@@ -200,7 +200,7 @@ write, or a failed seek is fatal and reports through <tt>panic.zig</tt>.
 <td valign="top">saved argument count</td>
 <td valign="top">Number of arguments passed to <tt>initArgs</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>argGet</tt></td>
 <td valign="top"><tt>pub fn argGet(i: i32) [*]const u8</tt></td>
 <td valign="top">pointer to argument <tt>i</tt> (no bounds check)</td>
@@ -216,13 +216,13 @@ write, or a failed seek is fatal and reports through <tt>panic.zig</tt>.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>getDefaultLibPath</tt></td>
 <td valign="top"><tt>pub fn getDefaultLibPath(buf: [*]u8, bufsize: i32) i32</tt></td>
 <td valign="top">length written excluding the NUL, or <tt>0</tt> on failure (backed by <tt>pal_get_default_lib_path</tt>)</td>
 <td valign="top">Compute the compiler-relative <tt>&lt;exe_dir&gt;/lib</tt> path.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>markersEnabled</tt></td>
 <td valign="top"><tt>pub fn markersEnabled(on: u32) void</tt></td>
 <td valign="top"><tt>void</tt></td>
@@ -234,7 +234,7 @@ write, or a failed seek is fatal and reports through <tt>panic.zig</tt>.
 <td valign="top"><tt>bool</tt></td>
 <td valign="top">Whether the channel is currently enabled.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>measureMarkerWrite</tt></td>
 <td valign="top"><tt>pub fn measureMarkerWrite(msg: []const u8) void</tt></td>
 <td valign="top"><tt>void</tt></td>
@@ -246,7 +246,7 @@ write, or a failed seek is fatal and reports through <tt>panic.zig</tt>.
 <td valign="top"><tt>void</tt></td>
 <td valign="top">Write <tt>prefix</tt> and a decimal <tt>u32</tt> marker line.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>measureMarkerWriteInt64</tt></td>
 <td valign="top"><tt>pub fn measureMarkerWriteInt64(prefix: []const u8, value: u64) void</tt></td>
 <td valign="top"><tt>void</tt></td>
@@ -261,12 +261,12 @@ write, or a failed seek is fatal and reports through <tt>panic.zig</tt>.
 <th align="left"><b>Declaration</b></th>
 <th align="left"><b>Meaning</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>INVALID_FD</tt></td>
 <td valign="top"><tt>pub const INVALID_FD: usize = @intCast(usize, 0xFFFFFFFF);</tt></td>
 <td valign="top">Sentinel returned by <tt>fileOpen</tt> and <tt>fileRead</tt> on failure.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>FILE_OPEN_WRITE</tt></td>
 <td valign="top"><tt>pub const FILE_OPEN_WRITE: i32 = 0;</tt></td>
 <td valign="top">Truncate/create write mode for <tt>fileOpen</tt>.</td>
@@ -276,7 +276,7 @@ write, or a failed seek is fatal and reports through <tt>panic.zig</tt>.
 <td valign="top"><tt>pub const FILE_OPEN_READ: i32 = 1;</tt></td>
 <td valign="top">Read-only open mode for <tt>fileOpen</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>g_markers_debug</tt></td>
 <td valign="top"><tt>pub const g_markers_debug: u32 = 0;</tt></td>
 <td valign="top">Gate for the debug marker channel; <tt>0</tt> compiles it off.</td>
@@ -298,12 +298,12 @@ edx, esi, edi</tt>) and mirrors <tt>std.debug.TrapContext</tt>.
 <th align="left"><b>Signature</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>pal_print_stdout</tt></td>
 <td valign="top"><tt>void pal_print_stdout(const char* msg, usize len)</tt></td>
 <td valign="top">Write to stdout (<tt>WriteConsoleA</tt>/<tt>WriteFile</tt> on Windows, <tt>write(1, ...)</tt> on POSIX).</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>pal_print_stderr</tt></td>
 <td valign="top"><tt>void pal_print_stderr(const char* msg, usize len)</tt></td>
 <td valign="top">Write to stderr (same split on descriptor 2).</td>
@@ -313,7 +313,7 @@ edx, esi, edi</tt>) and mirrors <tt>std.debug.TrapContext</tt>.
 <td valign="top"><tt>PlatFile pal_file_open(const char* path, int flags)</tt></td>
 <td valign="top">Open by <tt>PAL_FILE_OPEN_WRITE</tt>/<tt>READ</tt>; <tt>PLAT_INVALID_FILE</tt> on failure.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>pal_file_read</tt></td>
 <td valign="top"><tt>int pal_file_read(PlatFile fd, char* buf, unsigned int len)</tt></td>
 <td valign="top">Read up to <tt>len</tt> bytes; <tt>-1</tt> on error.</td>
@@ -323,7 +323,7 @@ edx, esi, edi</tt>) and mirrors <tt>std.debug.TrapContext</tt>.
 <td valign="top"><tt>int pal_file_write(PlatFile fd, const char* buf, unsigned int len)</tt></td>
 <td valign="top">Write all <tt>len</tt> bytes; <tt>-1</tt> on error.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>pal_file_close</tt></td>
 <td valign="top"><tt>int pal_file_close(PlatFile fd)</tt></td>
 <td valign="top">Close; <tt>0</tt> on success, <tt>-1</tt> on error.</td>
@@ -333,7 +333,7 @@ edx, esi, edi</tt>) and mirrors <tt>std.debug.TrapContext</tt>.
 <td valign="top"><tt>int pal_dir_exists(const char* path)</tt></td>
 <td valign="top">Nonzero when <tt>path</tt> is a directory.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>pal_get_default_lib_path</tt></td>
 <td valign="top"><tt>int pal_get_default_lib_path(char* buf, int bufsize)</tt></td>
 <td valign="top">Compute <tt>&lt;exe_dir&gt;/lib</tt>; length or <tt>0</tt>.</td>
@@ -343,7 +343,7 @@ edx, esi, edi</tt>) and mirrors <tt>std.debug.TrapContext</tt>.
 <td valign="top"><tt>void pal_set_trap_handler(void (*h)(TrapContext*))</tt></td>
 <td valign="top">Install the trap hook; the Z98 entry point is <tt>std.debug.setTrapHandler</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>pal_trap</tt></td>
 <td valign="top"><tt>void pal_trap(void)</tt></td>
 <td valign="top">Invoke the handler, then <tt>int3</tt> (or <tt>pal_abort</tt> elsewhere).</td>
@@ -353,7 +353,7 @@ edx, esi, edi</tt>) and mirrors <tt>std.debug.TrapContext</tt>.
 <td valign="top"><tt>void pal_abort(void)</tt></td>
 <td valign="top"><tt>TerminateProcess(GetCurrentProcess(), 3)</tt> on Windows, <tt>abort()</tt> on POSIX.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>pal_i64_to_str</tt></td>
 <td valign="top"><tt>int pal_i64_to_str(i64 value, char* buf, int bufsize)</tt></td>
 <td valign="top">Decimal signed 64-bit conversion; returns the length.</td>
@@ -363,7 +363,7 @@ edx, esi, edi</tt>) and mirrors <tt>std.debug.TrapContext</tt>.
 <td valign="top"><tt>int pal_u64_to_str(u64 value, char* buf, int bufsize)</tt></td>
 <td valign="top">Decimal unsigned 64-bit conversion; returns the length.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>pal_f64_to_str</tt></td>
 <td valign="top"><tt>int pal_f64_to_str(f64 value, char* buf, int bufsize)</tt></td>
 <td valign="top">Decimal float conversion; an integral value has no fraction.</td>

@@ -336,8 +336,8 @@ module and the trailing piece is your function's own name. The arena example
 compiles to these, among others:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 zF_3439BCE0_Point_init(arena, x, y)
 zF_7F2346E9_single()
 zF_BE36B55F_dual()
@@ -417,8 +417,8 @@ The reason this workflow is workable is that the generated C is legible. Ask
 not an opaque dump:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
   31	zT_D17889A1_EU_47 zF_3439BCE0_Point_init(zT_F22A6288_Arena* arena, int x, int y) {
   32	    zT_F22A6288_Arena* zT_4;
   33	    zT_4270ECBF_EU_16 zT_8;
@@ -512,8 +512,8 @@ and near the end, as the emitter writes out forward declarations and function
 bodies:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 FWD:n=395 m=9
 P0:lc=2
 FE:p0
@@ -601,13 +601,13 @@ answer in the program or in the compiler? The table is the map.
 <th align="left"><b>The tool</b></th>
 <th align="left"><b>How you reach it</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">Your program computes the wrong value, crashes, or loops</td>
 <td valign="top"><tt>gdb</tt> on the generated C</td>
 <td valign="top">emit, build the C with <tt>-m32 -g -O0</tt>, break on the
 mangled <tt>zF_&hellip;</tt> name or the generated <tt>file:line</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">The compiler emits wrong C, rejects a valid program, or
 crashes</td>
 <td valign="top">the <tt>--markers</tt> trace, then <tt>gdb</tt> on the

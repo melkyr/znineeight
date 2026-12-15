@@ -64,12 +64,12 @@ const Shape = union(enum) {                        // tagged union
 <th align="left"><b>Spelling</b></th>
 <th align="left"><b>Meaning</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">bare</td>
 <td valign="top"><tt>const U = union { field: T, ... };</tt></td>
 <td valign="top">The C union: one storage, the program tracks the live member.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">packed</td>
 <td valign="top"><tt>const U = packed union { field: uN, ... };</tt></td>
 <td valign="top">Members overlap at <b>bit</b> offset 0, no padding.</td>
@@ -103,13 +103,13 @@ field (not a tag); in a struct it is a parse reject.
 <th align="left"><b>Bare union</b></th>
 <th align="left"><b>Struct</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>name: T</tt></td>
 <td valign="top">A variant with payload type <tt>T</tt>.</td>
 <td valign="top">A field of type <tt>T</tt>.</td>
 <td valign="top">A field of type <tt>T</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>name: void</tt></td>
 <td valign="top">A variant with an explicit <tt>void</tt> payload.</td>
 <td valign="top">A <tt>void</tt> field.</td>
@@ -143,12 +143,12 @@ variant, laid out as a struct pair. A packed union is measured in bits.
 <th align="left"><b>Form</b></th>
 <th align="left"><b><tt>@sizeOf</tt> / <tt>@alignOf</tt> / <tt>@bitSizeOf</tt></b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>Bits { f: f32, u: u32 }</tt></td>
 <td valign="top">bare</td>
 <td valign="top">4 / 4 / 32</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>union { i: i32, u: u32 }</tt></td>
 <td valign="top">bare</td>
 <td valign="top">4 / 4 / 32</td>
@@ -158,7 +158,7 @@ variant, laid out as a struct pair. A packed union is measured in bits.
 <td valign="top">tagged</td>
 <td valign="top">8 / 4 / 64 (tag 4 + payload 4)</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>union(enum) { a, b, c }</tt> (all naked)</td>
 <td valign="top">tagged</td>
 <td valign="top">4 / 4 / 32 (the tag only)</td>
@@ -168,7 +168,7 @@ variant, laid out as a struct pair. A packed union is measured in bits.
 <td valign="top">tagged</td>
 <td valign="top">8 / 4 / 64</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>Shape { circle: i32, empty, box: struct { w: i32, h: i32 } }</tt></td>
 <td valign="top">tagged</td>
 <td valign="top">12 / 4 / 96 (tag 4 + 8-byte payload + pad)</td>
@@ -178,7 +178,7 @@ variant, laid out as a struct pair. A packed union is measured in bits.
 <td valign="top">packed</td>
 <td valign="top">2 / 1 / 12 (widest member)</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>packed union { x: bool, y: u1 }</tt></td>
 <td valign="top">packed</td>
 <td valign="top">1 / 1 / 1</td>
@@ -223,12 +223,12 @@ var u: U = .{ .b = 3000 };
 <th align="left"><b>Code</b></th>
 <th align="left"><b>Message (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">an integer wider than 31 bits (<tt>u32</tt>, <tt>i64</tt>)</td>
 <td valign="top"><tt>error[3000]</tt></td>
 <td valign="top"><tt>packed union field width must be &lt;= 31 bits (u32/i64 etc. packed fields are not supported yet)</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>f32</tt>/<tt>f64</tt>, a pointer, or any non-integer</td>
 <td valign="top"><tt>error[3000]</tt></td>
 <td valign="top"><tt>packed union fields must be bool or an integer type (uN/iN); this field type is not allowed in a packed union</tt></td>
@@ -282,12 +282,12 @@ rejects (two level-0 <tt>error[3000]</tt>, one per offending statement):
 <th align="left"><b>Code</b></th>
 <th align="left"><b>Message (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>x.i = 5</tt>, <tt>b.box = .{ ... }</tt></td>
 <td valign="top"><tt>error[3000]</tt></td>
 <td valign="top"><tt>cannot store to a tagged-union payload member; assign the whole union instead (e.g. x = .{ .i = 5 })</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>&amp;x.i</tt>, <tt>b.box.w = 7</tt></td>
 <td valign="top"><tt>error[3000]</tt></td>
 <td valign="top"><tt>cannot take the address of a tagged-union payload member; assign the whole union instead (e.g. x = .{ .i = 5 })</tt></td>
@@ -325,11 +325,11 @@ container-qualified, or a same-type alias.
 <th align="left"><b>Use (measured on the fixed compiler)</b></th>
 <th align="left"><b>Result</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>s.tag</tt></td>
 <td valign="top">The ordinal as <tt>u32</tt> (variant 0 prints <tt>0</tt>).</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>s.tag == .circle</tt>, <tt>s.tag != Shape.circle</tt>, <tt>s.tag &lt; Shape.empty</tt>, <tt>&lt;=</tt>, <tt>&gt;</tt>, <tt>&gt;=</tt></td>
 <td valign="top"><tt>bool</tt>; the member resolves to its ordinal and both sides are compared as ordinals.</td>
 </tr>
@@ -337,7 +337,7 @@ container-qualified, or a same-type alias.
 <td valign="top"><tt>Shape.circle == s.tag</tt> (member on the left)</td>
 <td valign="top"><tt>bool</tt>; accepted.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>s.tag == ShapeAlias.circle</tt> (<tt>const ShapeAlias = Shape;</tt>)</td>
 <td valign="top"><tt>bool</tt>; a same-type alias qualifier is accepted.</td>
 </tr>
@@ -345,7 +345,7 @@ container-qualified, or a same-type alias.
 <td valign="top"><tt>switch (s.tag) { .circle =&gt; ..., Shape.empty =&gt; ..., else =&gt; ... }</tt></td>
 <td valign="top">Member prongs resolve to ordinal <tt>case</tt> labels; the mandatory <tt>else</tt> applies.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>switch (s.tag) { 0 =&gt; ..., else =&gt; ... }</tt></td>
 <td valign="top">Numeric prongs are unchanged.</td>
 </tr>
@@ -353,7 +353,7 @@ container-qualified, or a same-type alias.
 <td valign="top"><tt>switch (s.tag) { .box =&gt; |v| ... }</tt></td>
 <td valign="top">The capture binds a <tt>u32</tt> copy of the ordinal (there is no payload).</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>s.tag == 0</tt>, <tt>@enumToInt(s.tag)</tt>, <tt>const t = s.tag;</tt></td>
 <td valign="top">Plain numeric uses; <tt>t</tt> is a <tt>u32</tt> copy. <tt>switch (s)</tt> on the whole union is unchanged.</td>
 </tr>
@@ -398,11 +398,11 @@ unprintable payload.
 <th align="left"><b>Value, printed with <tt>{}</tt></b></th>
 <th align="left"><b>Result (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>union { f: f32, u: u32 }</tt></td>
 <td valign="top"><tt>.{ ... }</tt> (placeholder, always).</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>union(enum) { circle: i32, box: struct { w: i32, h: i32 } }</tt></td>
 <td valign="top"><tt>.{ .circle = 3 }</tt>, <tt>.{ .box = .{ .w = 1, .h = 2 } }</tt>.</td>
 </tr>
@@ -410,7 +410,7 @@ unprintable payload.
 <td valign="top"><tt>union(enum) { circle: i32, empty }</tt> (naked tag)</td>
 <td valign="top"><tt>error[3063]</tt> <tt>print argument type is not supported (no std.fmt printer)</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>union(enum) { circle: i32, empty: void }</tt></td>
 <td valign="top"><tt>error[3063]</tt> (same message).</td>
 </tr>
@@ -418,7 +418,7 @@ unprintable payload.
 <td valign="top"><tt>packed union { whole: u8, lo: u4 }</tt></td>
 <td valign="top"><tt>.{ .whole = 5, .lo = 5 }</tt> (all fields, in declaration order).</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>packed union { whole: u8, halves: Halves }</tt></td>
 <td valign="top"><tt>error[3063]</tt> (packed-struct member is unprintable).</td>
 </tr>

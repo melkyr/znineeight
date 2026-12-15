@@ -107,12 +107,12 @@ negative number is the error channel.
 <th align="left">Returns</th>
 <th align="left">What it does</th>
 </tr>
-<tr class="alt">
+<tr >
 <td><tt>init()</tt></td>
 <td><tt>i32</tt></td>
 <td><tt>WSAStartup(0x0101, &amp;wsa)</tt> on Windows; <tt>0</tt> elsewhere</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>cleanup()</tt></td>
 <td>void</td>
 <td><tt>WSACleanup()</tt> on Windows; nothing elsewhere</td>
@@ -122,7 +122,7 @@ negative number is the error channel.
 <td><tt>i32</tt></td>
 <td><tt>socket</tt> + <tt>bind</tt>; listening handle or <tt>-1</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>createTcpClient(port)</tt></td>
 <td><tt>i32</tt></td>
 <td><tt>socket</tt> + <tt>connect</tt> to <tt>127.0.0.1</tt>; handle or <tt>-1</tt></td>
@@ -132,7 +132,7 @@ negative number is the error channel.
 <td><tt>i32</tt></td>
 <td><tt>listen</tt>; <tt>0</tt> or <tt>-1</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>accept(fd)</tt></td>
 <td><tt>i32</tt></td>
 <td>accept a pending connection; handle or <tt>-1</tt></td>
@@ -142,7 +142,7 @@ negative number is the error channel.
 <td><tt>i32</tt></td>
 <td>connect an existing handle; <tt>0</tt> or <tt>-1</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>send(fd, buf, len)</tt> / <tt>recv(fd, buf, len)</tt></td>
 <td><tt>i32</tt></td>
 <td>transfer up to <tt>len</tt> bytes; count or <tt>-1</tt></td>
@@ -152,7 +152,7 @@ negative number is the error channel.
 <td>void</td>
 <td><tt>closesocket</tt> on Windows; <tt>close</tt> elsewhere</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>select(nfds, r, w, e, ms)</tt></td>
 <td><tt>i32</tt></td>
 <td>wait for readiness; ready count, <tt>0</tt> on timeout, <tt>-1</tt> on error</td>

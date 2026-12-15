@@ -71,13 +71,13 @@ observable.
 <th align="left"><b>Signature</b></th>
 <th align="left"><b>Semantics</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>std.arena.init(data: []u8) Arena</tt></td>
 <td valign="top">Record <tt>data.ptr</tt> as <tt>data</tt>, <tt>data.len</tt> as
 <tt>capacity</tt>, and set <tt>used = 0</tt>. Infallible: the buffer already
 exists, so there is nothing to fail.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>std.arena.alloc(self: *Arena, size: usize) ArenaError![*]u8</tt></td>
 <td valign="top">If <tt>used + size &gt; capacity</tt>, return
 <tt>error.OutOfMemory</tt>; otherwise return <tt>data + used</tt> and advance
@@ -89,7 +89,7 @@ raw byte position.</td>
 <td valign="top">Set <tt>used = 0</tt>. Every allocation made through the arena
 is reclaimed at once. It does not zero the bytes and runs no code.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>Arena.data</tt>, <tt>Arena.capacity</tt>, <tt>Arena.used</tt></td>
 <td valign="top">Public fields: the backing byte pointer, the buffer length, and
 the live cursor. There is no <tt>deinit</tt>.</td>
@@ -139,8 +139,8 @@ An allocation result also cannot be silently discarded (<tt>error[3015]</tt>).
 The full example program runs to this exact output on the fixed compiler:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 cap=32 used=0
 p=3 4 used=8
 used after reset=0
@@ -180,13 +180,13 @@ standard answer is two arenas with two lifetimes:
 <th align="left"><b>Holds</b></th>
 <th align="left"><b>Reset</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><b>Permanent</b></td>
 <td valign="top">Data that lives for the whole run: global symbols, persistent
 nodes, the structures the program is "about".</td>
 <td valign="top">Never, or once at the very end.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><b>Scratch</b> (transient)</td>
 <td valign="top">Temporary data: per-file, per-request, or per-phase working
 memory.</td>
@@ -233,10 +233,10 @@ pub const CompilerAlloc = struct {
 <th align="left"><b>Tier</b></th>
 <th align="left"><b>Lifetime / contents</b></th>
 </tr>
-<tr class="alt"><td valign="top"><tt>permanent</tt></td>
+<tr ><td valign="top"><tt>permanent</tt></td>
 <td valign="top">The whole compile: interned strings, the module registry, types
 that survive every phase.</td></tr>
-<tr><td valign="top"><tt>module</tt></td>
+<tr class="alt"><td valign="top"><tt>module</tt></td>
 <td valign="top">Per module; <i>not</i> reset at phase boundaries. It holds the
 AST, tokens, and per-module symbol tables and persists until the module's
 <tt>.c</tt>/<tt>.h</tt> are emitted and its diagnostics flushed, because
@@ -244,7 +244,7 @@ diagnostic spans reference AST source positions.</td></tr>
 <tr><td valign="top"><tt>scratch</tt></td>
 <td valign="top">Short-lived working memory, reset aggressively during
 analysis so the peak is the largest single function, not their sum.</td></tr>
-<tr><td valign="top"><tt>lir_read</tt></td>
+<tr class="alt"><td valign="top"><tt>lir_read</tt></td>
 <td valign="top">LIR structures read back after lowering.</td></tr>
 <tr><td valign="top"><tt>emission</tt></td>
 <td valign="top">C89 emission working memory.</td></tr>
@@ -298,14 +298,14 @@ tripwire &mdash; and the measured accounting is on
 <th align="left"><b>Meaning</b></th>
 <th align="left"><b>Default</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>-mm&lt;N&gt;</tt></td>
 <td valign="top">Stop the compile when the pool high-water exceeds N&nbsp;MB.
 The gate checks the pool, not the live tier sum. As a host tripwire it defaults
 high so ordinary host work does not trip it.</td>
 <td valign="top">64&nbsp;MB (<tt>DEFAULT_MAX_MEM_KB</tt>)</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>-mm0</tt></td>
 <td valign="top">Relax path: <tt>checkCombinedPeak</tt> falls back to the static
 pool size as the limit. This is "no gate", not "zero megabytes".</td>

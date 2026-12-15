@@ -34,12 +34,12 @@ readings" means three different things:
 <th align="left"><b>Declaration</b></th>
 <th align="left"><b>What it is for</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td><b>Bare union</b></td>
 <td><tt>union { &hellip; }</tt></td>
 <td>The C union: overlapping storage, interpreted by the program.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><b>Packed union</b></td>
 <td><tt>packed union { &hellip; }</tt></td>
 <td>Overlapping <em>bit</em> storage with no padding: registers, wire bytes, file fields.</td>
@@ -77,8 +77,8 @@ alignment). <tt>Bits</tt> holds an
 aligns to 4, and is 32 bits wide. The chapter's program asks the compiler:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/variant.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 bits size=4 align=4 bits=32
 </pre></td></tr></table>
 <p>
@@ -262,14 +262,14 @@ and 32 (just the tag). The layout table for this chapter's types is:
 <th align="left"><b><tt>@alignOf</tt></b></th>
 <th align="left"><b><tt>@bitSizeOf</tt></b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td><tt>Bits</tt></td>
 <td>bare union (<tt>f32</tt>/<tt>u32</tt>)</td>
 <td>4</td>
 <td>4</td>
 <td>32</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>Flags</tt></td>
 <td>packed union (<tt>u8</tt>/two <tt>u4</tt>)</td>
 <td>1</td>

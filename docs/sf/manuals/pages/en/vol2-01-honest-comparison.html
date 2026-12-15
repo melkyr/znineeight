@@ -110,14 +110,14 @@ what the compiler checks for you.
 <th align="left"><b>Failure</b></th>
 <th align="left"><b>What the compiler checks</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><b>C89</b></td>
 <td valign="top">the era's C compilers</td>
 <td valign="top"><tt>malloc</tt>/<tt>free</tt> by hand</td>
 <td valign="top">return codes, <tt>errno</tt>, conventions</td>
 <td valign="top">syntax and types only</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><b>C++98</b></td>
 <td valign="top">the era's C++ compilers</td>
 <td valign="top"><tt>new</tt>/<tt>delete</tt>, constructors, destructors</td>
@@ -908,13 +908,13 @@ this compiler.
 <th align="left"><b>Limit</b></th>
 <th align="left"><b>The way over it</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">No generics or templates</td>
 <td valign="top">Concrete functions per type and explicit tables; a
 <tt>*void</tt> plus a function pointer where the type genuinely varies; the
 standard library's containers are written out concretely.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">No classes, no RAII</td>
 <td valign="top">A struct of function pointers is the manual vtable; init
 functions are the constructor; <tt>defer</tt>/<tt>errdefer</tt> and the arena
@@ -926,7 +926,7 @@ are the destructor discipline.</td>
 <tt>try</tt> propagates, <tt>catch</tt> handles, <tt>errdefer</tt> rolls
 back. The checked path replaces the unwinding one.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">No threads, no preemption</td>
 <td valign="top">Coroutines and the <tt>std.async</tt> round-robin scheduler;
 suspension points are explicit, so no locks are needed. Real parallelism stays

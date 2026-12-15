@@ -97,7 +97,7 @@ rows, a <tt>dict</tt> that accumulates by key, a division that fails on an
 empty input, and an automatic-free lifetime.
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/portpy/tally.py</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 # tally.py - a Python original: dynamic types, a dict and a list, an exception,
 # and automatic memory. Its Z98 twin is tally.z98.
@@ -169,7 +169,7 @@ whatever the caller put there. Z98 states both. The row and the running total
 become structs with bounded integer fields:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/portpy/tally.py</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 rows = [("apples", 3), ("pears", 2), ...]   # Python: no element types
 totals[name] = totals.get(name, 0) + qty    # name: any hashable, qty: any number
@@ -288,7 +288,7 @@ the whole region in one reset. The twin takes a stack buffer, initializes the
 arena over it, and allocates the total table from it:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/portpy/tally.py</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 totals = {}                                 # Python: reclaimed when unreachable
 </pre></td></tr></table>
@@ -467,12 +467,12 @@ form; each is a place a direct transliteration stalls:
 <th align="left"><b>Python reaches for</b></th>
 <th align="left"><b>Z98 shape instead</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>dict</tt> literals and <tt>d[key]</tt></td>
 <td valign="top">a struct over a slice and a scan; the compiler writes its own
 maps the same way</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>list</tt> methods (<tt>append</tt>, <tt>sort</tt>,
 <tt>extend</tt>)</td>
 <td valign="top">a fixed array plus a length, or the <tt>std</tt> sort/containers
@@ -483,7 +483,7 @@ you call by free function</td>
 <td valign="top">a slice is a pointer plus a length; bounds are checked and
 there is no step</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">duck typing and <tt>hasattr</tt></td>
 <td valign="top">a declared type at the call site; the manual vtable if a
 run-time choice is truly needed</td>
@@ -493,7 +493,7 @@ run-time choice is truly needed</td>
 <td valign="top">a named error set with <tt>try</tt>/<tt>catch</tt>/
 <tt>errdefer</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">garbage collection and object graphs</td>
 <td valign="top">one arena over a buffer and its reset; no per-object
 release</td>
@@ -503,7 +503,7 @@ release</td>
 <td valign="top"><tt>[]const u8</tt> bytes and the <tt>std</tt> string
 functions</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">generators, decorators, and comprehensions</td>
 <td valign="top">an explicit coroutine (<a href="vol5-08-coroutines.html">Write
 and drive a coroutine</a>) or an ordinary loop</td>
@@ -517,8 +517,8 @@ and drive a coroutine</a>) or an ordinary loop</td>
 Both programs print the same four lines and exit <tt>0</tt>:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 apples 8
 pears 6
 average 7

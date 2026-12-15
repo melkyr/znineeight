@@ -99,12 +99,12 @@ needed at all.
 <th align="left"><b>The case</b></th>
 <th align="left"><b>Why assembly is the better choice</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">A hot inner loop the compiler will not tighten</td>
 <td valign="top">a measured leaf routine beats the emitted C when the
 instruction sequence, not the algorithm, is the cost</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">An interrupt handler (ISR)</td>
 <td valign="top">the hardware and the OS fix the entry convention, and the entry
 sequence is assembly by definition</td>
@@ -114,7 +114,7 @@ sequence is assembly by definition</td>
 <td valign="top">port I/O, <tt>rdtsc</tt>, <tt>lock</tt> prefixes, and
 MMX/SSE are reachable only through an assembler</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">Memory-mapped I/O</td>
 <td valign="top">this one is <i>not</i> a reason to use assembly: Z98 has
 <tt>*volatile T</tt> and <tt>@volatileCast</tt> for it, below</td>
@@ -142,7 +142,7 @@ checked integer cast, division or modulo by zero, the shift count, the null
 unwrap, an out-of-bounds index, and integer overflow:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">hello_F63FD80A.c</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 /* twice */
 int zF_B4A7D5F3_twice(int x) {
@@ -162,7 +162,7 @@ hand-written leaf looks like. The same function emitted with <tt>-ffast</tt>,
 which disables the six run-time checks, is the expression you wrote:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">hello_F63FD80A.c</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 /* twice */
 int zF_B4A7D5F3_twice(int x) {
@@ -359,7 +359,7 @@ emitted prototype, so without a header the generated C call is an implicit
 declaration to the C compiler.
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">asm_forty_two.h</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 /* asm_forty_two.h */
 int asm_forty_two(void);

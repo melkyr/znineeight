@@ -62,12 +62,12 @@ const Signed = enum(i32) { Neg = -1, Pos = 2 };   // explicit signed backing
 <th align="left"><b>Spelling</b></th>
 <th align="left"><b>Backing</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">inferred</td>
 <td valign="top"><tt>const E = enum { Member, ... };</tt></td>
 <td valign="top"><tt>u32</tt> (4 bytes / 32 bits), whatever the member count.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">explicit</td>
 <td valign="top"><tt>const E = enum(uN) { Member, ... };</tt><br><tt>const E = enum(iN) { Member, ... };</tt></td>
 <td valign="top">An unsigned or signed integer of width <tt>N</tt>; the enum measures as that backing.</td>
@@ -84,12 +84,12 @@ the range each member value must fit. Measured on seed v90:
 <th align="left"><b><tt>@sizeOf</tt> / <tt>@bitSizeOf</tt></b></th>
 <th align="left"><b>Notes</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>enum { ... }</tt></td>
 <td valign="top">4 / 32</td>
 <td valign="top">Fixed <tt>u32</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>enum(u8) { ... }</tt></td>
 <td valign="top">1 / 8</td>
 <td valign="top">One byte; the wire/table width.</td>
@@ -99,7 +99,7 @@ the range each member value must fit. Measured on seed v90:
 <td valign="top">2 / 16</td>
 <td valign="top">&nbsp;</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>enum(u32) { ... }</tt></td>
 <td valign="top">4 / 32</td>
 <td valign="top">Same as the inferred backing.</td>
@@ -126,12 +126,12 @@ inferred <tt>Color</tt> and the <tt>u8</tt>-backed <tt>Code</tt> and prints
 <th align="left"><b>Result</b></th>
 <th align="left"><b>Notes (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>enum(i32)</tt>, <tt>enum(i8)</tt>, any <tt>iN</tt></td>
 <td valign="top">accepted</td>
 <td valign="top">Signed backing; members fit <tt>-2^(N-1)</tt>..<tt>2^(N-1)-1</tt>. Negative literals, named constants, and switch prongs resolve by the signed value (<tt>repro/mi_matrix/switch_neg_enum_ok_xmod</tt>, <tt>switch_neg_enum_range_ok_xmod</tt>).</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>enum(bool)</tt></td>
 <td valign="top"><tt>error[3000]</tt></td>
 <td valign="top"><tt>bool is not a valid enum backing; use an unsigned integer type (uN)</tt></td>
@@ -186,11 +186,11 @@ const Level = enum { Low, Mid = 4, High, Neg = 100, After };
 <th align="left"><b>Rule</b></th>
 <th align="left"><b>Behavior (measured on seed v90)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">Implicit value</td>
 <td valign="top">The current auto counter; it starts at 0 and is set to <tt>value + 1</tt> after every member.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">Explicit value</td>
 <td valign="top"><tt>Member = expr</tt>; <tt>expr</tt> must fold to a comptime-known integer (constant arithmetic is allowed).</td>
 </tr>
@@ -198,7 +198,7 @@ const Level = enum { Low, Mid = 4, High, Neg = 100, After };
 <td valign="top">Gaps</td>
 <td valign="top">Values need not be contiguous; a range prong over a gap matches only the members, using their exact numbers.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">Uniqueness</td>
 <td valign="top">Two members may not share a number; a duplicate is a level-0 reject.</td>
 </tr>
@@ -213,12 +213,12 @@ const Level = enum { Low, Mid = 4, High, Neg = 100, After };
 <th align="left"><b>Code</b></th>
 <th align="left"><b>Message (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">a non-constant initializer</td>
 <td valign="top"><tt>error[3055]</tt></td>
 <td valign="top"><tt>enum member value is not a comptime-known integer expression</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">an out-of-range <tt>@as</tt>/<tt>@intCast</tt> initializer</td>
 <td valign="top"><tt>error[3055]</tt></td>
 <td valign="top"><tt>enum member value is not a comptime-known integer expression</tt> (the constant is not materializable at the target width; the reused fixture is <tt>repro/mi_matrix/enum_init_cast_range_reject_xmod</tt>)</td>
@@ -228,7 +228,7 @@ const Level = enum { Low, Mid = 4, High, Neg = 100, After };
 <td valign="top"><tt>error[3055]</tt></td>
 <td valign="top"><tt>duplicate enum tag value (tag values must be unique)</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">a member value above <tt>2^N - 1</tt></td>
 <td valign="top"><tt>error[3000]</tt></td>
 <td valign="top"><tt>enum tag value does not fit the enum backing width (must fit 2^N - 1); no silent truncation</tt></td>
@@ -249,12 +249,12 @@ builtin.
 <th align="left"><b>Result</b></th>
 <th align="left"><b>Notes</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>.Member</tt></td>
 <td valign="top">the enum value</td>
 <td valign="top">Shorthand; needs a known enum type from context.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>E.Member</tt></td>
 <td valign="top">the enum value</td>
 <td valign="top">Qualified by the type; works everywhere the type name is in scope, including <tt>mod.E.Member</tt>.</td>
@@ -264,7 +264,7 @@ builtin.
 <td valign="top">the backing integer</td>
 <td valign="top"><tt>u32</tt> for an inferred enum; the declared <tt>uN</tt> or <tt>iN</tt> backing for an explicit one.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>@intToEnum(E, n)</tt></td>
 <td valign="top">the enum value</td>
 <td valign="top">Lowers to a plain integer cast; no runtime membership check.</td>
@@ -308,11 +308,11 @@ fn band(c: Color) i32 {
 <th align="left"><b>Rule</b></th>
 <th align="left"><b>Behavior (measured on seed v90)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>else</tt> mandatory</td>
 <td valign="top">A switch without an <tt>else</tt> rejects level-0 <tt>error[3068]</tt> <tt>switch must have an 'else' prong</tt>, in value or statement position.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">Exact items</td>
 <td valign="top">A literal member (shorthand or qualified), a compile-time integer literal, or an identifier naming a comptime constant. Several items may share a prong: <tt>.Red, .Blue => ...</tt>.</td>
 </tr>
@@ -320,7 +320,7 @@ fn band(c: Color) i32 {
 <td valign="top">Inclusive range</td>
 <td valign="top"><tt>start...end</tt> matches both bounds by their underlying values; expanded to one C <tt>case</tt> per value.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">Exclusive range</td>
 <td valign="top"><tt>start..end</tt> matches <tt>start</tt> and stops before <tt>end</tt>.</td>
 </tr>
@@ -328,7 +328,7 @@ fn band(c: Color) i32 {
 <td valign="top">Gaps</td>
 <td valign="top">Because endpoints resolve to member values, an <tt>enum(uN)</tt> with gaps is exact; <tt>Code.Ok..Code.Error</tt> covers 0&hellip;8 and admits <tt>Warning</tt> (4) but not <tt>Error</tt> (9).</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">Mixed endpoints</td>
 <td valign="top">The bounds may be qualified, shorthand, or one of each: <tt>.Red...Color.Blue</tt>.</td>
 </tr>
@@ -355,12 +355,12 @@ different enum, is a level-0 reject rather than a silent fall-through to
 <th align="left"><b>Code</b></th>
 <th align="left"><b>Message (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>E.Purple</tt> / <tt>.Purple</tt> (unknown member)</td>
 <td valign="top"><tt>error[3071]</tt></td>
 <td valign="top"><tt>no field or member function named 'Purple' in enum type</tt>, with a related <tt>enum declared here</tt> span</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>B.p</tt> on an <tt>A</tt> condition (foreign qualifier)</td>
 <td valign="top"><tt>error[3071]</tt></td>
 <td valign="top"><tt>type mismatch in switch case item -- case item type may not be compatible with the switch condition type</tt></td>
@@ -385,13 +385,13 @@ member name with a leading dot; <tt>{d}</tt> prints the number in decimal and
 <th align="left"><b><tt>{d}</tt></b></th>
 <th align="left"><b><tt>{x}</tt></b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">enum value <tt>e</tt> (<tt>e = .Green</tt>, ordinal 1)</td>
 <td valign="top"><tt>.Green</tt></td>
 <td valign="top"><tt>1</tt></td>
 <td valign="top"><tt>1</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">enum value with a value of 16 (<tt>enum(u8)</tt>)</td>
 <td valign="top"><tt>.Member</tt></td>
 <td valign="top"><tt>16</tt></td>
@@ -403,7 +403,7 @@ member name with a leading dot; <tt>{d}</tt> prints the number in decimal and
 <td valign="top"><tt>1</tt></td>
 <td valign="top"><tt>1</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">an integer variable holding the ordinal</td>
 <td valign="top"><tt>1</tt></td>
 <td valign="top"><tt>1</tt></td>
@@ -421,7 +421,7 @@ member name with a leading dot; <tt>{d}</tt> prints the number in decimal and
 <th align="left"><b>Specifier</b></th>
 <th align="left"><b>Result</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>{c}</tt> or <tt>{s}</tt> on an enum</td>
 <td valign="top"><tt>error[3013]</tt> <tt>invalid print format specifier for the argument type</tt></td>
 </tr>
@@ -445,11 +445,11 @@ rules are on the <a href="vol4-06-unions.html">Unions</a> page.
 <th align="left"><b>Use</b></th>
 <th align="left"><b>Status (measured on seed v90)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>s.tag</tt></td>
 <td valign="top">Reads the ordinal as <tt>u32</tt>; a pointer base (<tt>p.tag</tt>) auto-dereferences. <tt>p.tag = v</tt> stores through it.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>s.tag == .m</tt> / <tt>s.tag != E.m</tt> / ordering</td>
 <td valign="top">Member sugar: the member resolves against the union and the comparison is on ordinals, yielding <tt>bool</tt>.</td>
 </tr>
@@ -457,7 +457,7 @@ rules are on the <a href="vol4-06-unions.html">Unions</a> page.
 <td valign="top"><tt>switch (s.tag) { .m => ..., E.m => ..., else => ... }</tt></td>
 <td valign="top">Member prongs accepted; the switch is on ordinals and never inspects a payload. Numeric prongs (<tt>0</tt>, <tt>1</tt>) are unchanged.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>@enumToInt(s.tag)</tt></td>
 <td valign="top">The numeric ordinal, as an ordinary <tt>u32</tt>.</td>
 </tr>

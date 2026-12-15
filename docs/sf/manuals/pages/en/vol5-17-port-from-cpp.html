@@ -428,12 +428,12 @@ checklist.
 <th align="left"><b>Z98 shape</b></th>
 <th align="left"><b>keep C++98 when</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">a container for a few known element types</td>
 <td valign="top">one concrete container per type</td>
 <td valign="top">the type must genuinely stay open</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">cleanup on every exit</td>
 <td valign="top"><tt>defer</tt>/<tt>errdefer</tt>, or the arena reset</td>
 <td valign="top">a destructor is the only correct cleanup and the unwinder is
@@ -444,7 +444,7 @@ affordable</td>
 <td valign="top">an error union with <tt>try</tt>/<tt>catch</tt></td>
 <td valign="top">the failure is truly exceptional and the module already throws</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">an object with behavior, type known at the call site</td>
 <td valign="top">the manual vtable</td>
 <td valign="top">the dispatch must choose on a run-time type</td>

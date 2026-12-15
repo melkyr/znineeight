@@ -90,14 +90,14 @@ the spec clause named in the last column.
 <th align="left"><b>What it replaces</b></th>
 <th align="left"><b>Where it is measured</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">Error unions</td>
 <td valign="top">unchecked return codes, <tt>errno</tt>, status
 out-parameters</td>
 <td valign="top"><a href="vol2-12-error-unions.html">Volume II
 chapter&nbsp;12</a></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">Optionals</td>
 <td valign="top">the nullable pointer and the maybe-valid value</td>
 <td valign="top"><a href="vol2-13-optionals.html">Volume II
@@ -109,7 +109,7 @@ chapter&nbsp;13</a></td>
 <td valign="top"><a href="vol2-15-builtins.html">Volume II
 chapter&nbsp;15</a>; Language Spec &sect;4.1</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">The arena</td>
 <td valign="top">the <tt>malloc</tt>/<tt>free</tt> discipline</td>
 <td valign="top"><a href="vol2-14-arena.html">Volume II
@@ -121,7 +121,7 @@ chapter&nbsp;14</a></td>
 <td valign="top"><a href="vol2-15-builtins.html">Volume II
 chapter&nbsp;15</a>; Language Spec &sect;4</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">Deterministic C89 emission</td>
 <td valign="top">hand-written C you have to re-verify by eye</td>
 <td valign="top">the seed two-hop closure; the emitted-C gates</td>
@@ -298,7 +298,7 @@ There are no bare absences on this page.
 <th align="left"><b>The era alternative</b></th>
 <th align="left"><b>Where it is measured</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">Generics, templates</td>
 <td valign="top">a concrete type per element type; a <tt>*void</tt> plus a
 function pointer where the type genuinely varies; C++98 when a type must stay
@@ -306,7 +306,7 @@ open</td>
 <td valign="top"><a href="vol2-16-no-methods.html">Volume II
 chapter&nbsp;16</a> (<tt>error[2000]</tt>)</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">Classes, methods</td>
 <td valign="top">the manual vtable and init functions; free functions with the
 receiver as an ordinary first parameter</td>
@@ -319,7 +319,7 @@ chapter&nbsp;16</a> (<tt>error[3060]</tt>)</td>
 C++98 if the RAM carries the unwinder</td>
 <td valign="top">Language Spec &sect;1.5, &sect;3.3</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">RTTI</td>
 <td valign="top">the tag you write and the <tt>switch</tt> you write; an enum
 or union tag is the only type oracle the runtime has</td>
@@ -331,7 +331,7 @@ or union tag is the only type oracle the runtime has</td>
 scheduler; real parallelism is the operating system's job</td>
 <td valign="top">Language Spec &sect;7.2</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">Dynamic dispatch beyond manual vtables</td>
 <td valign="top">the manual vtable: a struct of function pointers plus one
 erased data pointer, built by hand</td>
@@ -344,7 +344,7 @@ chapter&nbsp;16</a></td>
 anonymous <tt>!T</tt></td>
 <td valign="top">Language Spec &sect;1.5 (<tt>error[20]</tt>)</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>comptime</tt> beyond the builtins</td>
 <td valign="top">the fixed builtin catalog of
 <a href="vol2-15-builtins.html">Volume II chapter&nbsp;15</a>; everything
@@ -358,7 +358,7 @@ chapter&nbsp;16</a></td>
 the era did anyway</td>
 <td valign="top">absence (no such feature)</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">IDE integration</td>
 <td valign="top">the compiler's numbered diagnostics and a text editor; the
 build is a plain script you can read</td>

@@ -527,11 +527,11 @@ account of what this page is and is not.
 <th align="left">Claim</th>
 <th align="left">Status on this page</th>
 </tr>
-<tr class="alt">
+<tr >
 <td>COM interfaces are a vtable pointer behind a one-member struct; a call walks <tt>lpVtbl</tt> and passes <tt>This</tt></td>
 <td><b>Measured (Z98 side)</b> on seed v89: the structs lay out 4/12 bytes and a call through <tt>lpVtbl</tt> compiles and runs</td>
 </tr>
-<tr>
+<tr class="alt">
 <td>A function-pointer type can name the <tt>stdcall</tt> convention, and ABI-correct vtable entries need it</td>
 <td><b>Measured (Z98 side)</b>: the convention is part of the type; the emitted Windows typedef carries <tt>Z98_STDCALL</tt>; a cross-convention assignment is <tt>error[3000]</tt></td>
 </tr>
@@ -539,7 +539,7 @@ account of what this page is and is not.
 <td><tt>*void</tt> / <tt>**void</tt> carry the interface pointer and an out-parameter</td>
 <td><b>Measured (Z98 side)</b> in the scratch fragment (self pointer, <tt>void **</tt> out-parameter)</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>DirectDrawCreate</tt>, <tt>DirectSoundCreate</tt>, <tt>DirectInput8Create</tt> signatures and DLL/import-library names</td>
 <td><b>Era context</b> from the DirectX SDK headers; cannot be compiled here (no SDK)</td>
 </tr>
@@ -547,7 +547,7 @@ account of what this page is and is not.
 <td>The <tt>IDirectDraw</tt> vtable method order and versioning</td>
 <td><b>Era context</b>; the ordering is the SDK's ABI and is described, not exercised</td>
 </tr>
-<tr>
+<tr class="alt">
 <td>Header pain under OpenWatcom and the declare-the-slice workaround</td>
 <td><b>Era context and opinion</b>, marked as such; <tt>wcc386</tt> is not installed on this host and no SDK header is present</td>
 </tr>

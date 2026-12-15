@@ -385,13 +385,13 @@ codes.
 <th align="left"><b>What it means</b></th>
 <th align="left"><b>Fix</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>error[16]</tt></td>
 <td valign="top"><tt>ERR_2012_ANYTYPE_NOT_SUPPORTED</tt></td>
 <td valign="top"><tt>anytype</tt> in a signature or type position</td>
 <td valign="top">write the concrete type the function needs</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[20]</tt></td>
 <td valign="top"><tt>ERR_3001_UNDEFINED_SYMBOL</tt></td>
 <td valign="top">a name that is not declared or imported</td>
@@ -403,7 +403,7 @@ codes.
 <td valign="top">a variable with no starting value</td>
 <td valign="top">give it a value, or <tt>= undefined</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3002]</tt></td>
 <td valign="top"><tt>ERR_3002_INVALID_ASSIGNMENT</tt></td>
 <td valign="top">assignment to a <tt>const</tt> or a parameter</td>
@@ -415,7 +415,7 @@ codes.
 <td valign="top">a path leaves a function without a value</td>
 <td valign="top">a <tt>return</tt> for the missing case</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3057]</tt></td>
 <td valign="top"><tt>ERR_3057_LOCAL_SHADOW</tt></td>
 <td valign="top">a local name hides an enclosing one</td>
@@ -427,7 +427,7 @@ codes.
 <td valign="top"><tt>try</tt> whose set the function cannot return</td>
 <td valign="top">match the error sets, or drop the <tt>try</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3000]</tt></td>
 <td valign="top"><tt>ERR_3000_TYPE_MISMATCH</tt></td>
 <td valign="top">two types do not agree (message is site-dependent)</td>
@@ -439,7 +439,7 @@ codes.
 <td valign="top">the parser stopped at a token it did not expect</td>
 <td valign="top">fix the token or the grammar at the caret</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3058]</tt></td>
 <td valign="top"><tt>ERR_3058_CONDITION_NOT_BOOL</tt></td>
 <td valign="top">condition is not a <tt>bool</tt> (e.g. an error-union capture)</td>
@@ -451,7 +451,7 @@ codes.
 <td valign="top">the expression nests deeper than the semantic-analysis limit (130)</td>
 <td valign="top">split the expression into named intermediate values</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[3078]</tt></td>
 <td valign="top"><tt>ERR_3078_MUTABLE_CAPTURE_UNSUPPORTED</tt></td>
 <td valign="top"><tt>|*item|</tt> over a range, a copied array value, or an unresolvable element type</td>
@@ -463,7 +463,7 @@ codes.
 <td valign="top">a tracked pointer is not freed</td>
 <td valign="top">free it, or let an arena own it</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>warning[3000]</tt></td>
 <td valign="top">numeric <tt>3000</tt> (type mismatch)</td>
 <td valign="top">a mismatch the compiler tolerates</td>

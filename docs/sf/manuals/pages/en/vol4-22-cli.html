@@ -66,13 +66,13 @@ value attached, with no space.
 <th align="left"><b>Default</b></th>
 <th align="left"><b>Effect</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>-o</tt>, <tt>--output-dir</tt></td>
 <td valign="top">directory</td>
 <td valign="top">unset (<tt>.</tt> is used for spill paths)</td>
 <td valign="top">Marks <tt>output_dir_set</tt> and names the output directory. The directory must already exist; otherwise <tt>error: output directory does not exist: &lt;dir&gt;</tt> and exit 1. Setting it enables full per-module C89 emission and the build scripts. <tt>main.zig:1642-1647</tt>, <tt>main.zig:170-178</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>--dump-c89</tt></td>
 <td valign="top">none</td>
 <td valign="top">off</td>
@@ -84,7 +84,7 @@ value attached, with no space.
 <td valign="top">off</td>
 <td valign="top">Sema-only pipeline: import resolution &rarr; semantic analysis &rarr; static analyzers &rarr; const-init, then stop. All diagnostics are printed (the banner is retained) and the exit code is <tt>0</tt> when clean / <tt>2</tt> on errors. With <tt>-W</tt>/<tt>--warn-error</tt>, a warning-only run also exits <tt>2</tt>. It truly ignores <tt>-o</tt>/<tt>--output-dir</tt>/<tt>-d</tt> &mdash; no output-path validation and no spill redirect &mdash; and writes no <tt>.c</tt>/<tt>.h</tt>, build scripts, or <tt>.zig1_lir.tmp</tt>; the usual earlier <tt>.zig1_*.tmp</tt> scratch spills are left in the CWD. <tt>main.zig:178-186</tt>, <tt>main.zig:477-509</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>-m</tt>, <tt>--max-mem</tt></td>
 <td valign="top">size: digits with optional <tt>k</tt>/<tt>m</tt>/<tt>g</tt></td>
 <td valign="top">65536 (KB), i.e. 64 MB</td>
@@ -96,7 +96,7 @@ value attached, with no space.
 <td valign="top">64 (MB)</td>
 <td valign="top">The compact MB form of the pool budget; any argument beginning <tt>-mm</tt> is taken as this option. The value is clamped to the 256 MB static pool. <tt>-mm0</tt> relaxes the gate (zero means no limit). A non-numeric or trailing-garbage value prints <tt>error: -mm&lt;N&gt; requires a decimal MB size (e.g. -mm64)</tt> and exits 1. <tt>main.zig:1630-1632</tt>, <tt>main.zig:1776-1801</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>-s&lt;N&gt;</tt></td>
 <td valign="top">decimal 0..6, one token</td>
 <td valign="top">0</td>
@@ -108,7 +108,7 @@ value attached, with no space.
 <td valign="top">256</td>
 <td valign="top">Maximum number of diagnostics collected before the compiler stops with <tt>too many errors, stopping</tt>. Non-digit characters are ignored by the parser. <tt>main.zig:1637-1641</tt>, <tt>main.zig:1762-1774</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>-q</tt>, <tt>--quiet</tt></td>
 <td valign="top">none</td>
 <td valign="top">off</td>
@@ -120,7 +120,7 @@ value attached, with no space.
 <td valign="top">off</td>
 <td valign="top">Test mode. It exits 1; the intended message (<tt>use test_main.zig for test mode</tt>) is written through the compiled-off debug marker channel, so nothing is printed. Use the separate test binaries for the test suite. <tt>main.zig:160-165</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>--sanity-test</tt></td>
 <td valign="top">none</td>
 <td valign="top">off</td>
@@ -132,7 +132,7 @@ value attached, with no space.
 <td valign="top">off</td>
 <td valign="top">Turns warnings into a failure: if any warning was collected, all diagnostics are printed and the compiler exits 1. <tt>main.zig:1654-1655</tt>, <tt>main.zig:404-407</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>--warn-error</tt></td>
 <td valign="top">none</td>
 <td valign="top">off</td>
@@ -144,7 +144,7 @@ value attached, with no space.
 <td valign="top">off</td>
 <td valign="top">Sets <tt>warn_all</tt>, which is passed to the analyzer; it can raise a level-1 warning where it otherwise would not (for example the ownership-transfer report). <tt>main.zig:1674-1675</tt>, <tt>main.zig:768</tt>, <tt>analyzer.zig:355</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>--color</tt></td>
 <td valign="top"><tt>auto</tt> | <tt>always</tt> | <tt>never</tt></td>
 <td valign="top"><tt>auto</tt></td>
@@ -156,7 +156,7 @@ value attached, with no space.
 <td valign="top"><tt>human</tt></td>
 <td valign="top">Parsed and stored; anything other than <tt>json</tt>/<tt>sarif</tt> yields <tt>human</tt>. At seed v90 no code reads the field, so diagnostics always print in the human format. <tt>main.zig:1661-1664</tt>, <tt>main.zig:1862-1869</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>--track-memory</tt></td>
 <td valign="top">none</td>
 <td valign="top">off</td>
@@ -168,7 +168,7 @@ value attached, with no space.
 <td valign="top">off</td>
 <td valign="top">Disables the null-pointer analyzer. <tt>main.zig:1668-1669</tt>, <tt>main.zig:743</tt>, <tt>main.zig:765</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>--no-lifetime-check</tt></td>
 <td valign="top">none</td>
 <td valign="top">off</td>
@@ -180,7 +180,7 @@ value attached, with no space.
 <td valign="top">off</td>
 <td valign="top">Disables the leak/double-free analyzer. <tt>main.zig:1672-1673</tt>, <tt>main.zig:743</tt>, <tt>main.zig:767</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>-I</tt>, <tt>--lib-dir</tt></td>
 <td valign="top">directory</td>
 <td valign="top">none</td>
@@ -192,7 +192,7 @@ value attached, with no space.
 <td valign="top">off</td>
 <td valign="top">Enables the marker channel (<tt>pal.markersEnabled(1)</tt>). The measurement markers are then written to stderr. <tt>main.zig:1679-1680</tt>, <tt>main.zig:149</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>-osl</tt></td>
 <td valign="top">none</td>
 <td valign="top">(default)</td>
@@ -204,7 +204,7 @@ value attached, with no space.
 <td valign="top">off</td>
 <td valign="top">Compile target Windows (<tt>target_is_windows = true</tt>); also emits the Windows build scripts. <tt>main.zig:1689-1690</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>--target</tt></td>
 <td valign="top"><tt>linux</tt> | <tt>windows</tt></td>
 <td valign="top"><tt>linux</tt></td>
@@ -216,7 +216,7 @@ value attached, with no space.
 <td valign="top">(default)</td>
 <td valign="top">Enables the runtime checks and the <tt>undefined</tt> poison (<tt>safe_checks = true</tt>). This is the default mode. <tt>main.zig:1699-1701</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>-ffast</tt></td>
 <td valign="top">none</td>
 <td valign="top">off</td>
@@ -243,11 +243,11 @@ With <tt>-o DIR</tt> the compiler writes a self-contained C89 tree into
 <th align="left"><b>File</b></th>
 <th align="left"><b>Content</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>&lt;module&gt;_&lt;hash&gt;.c</tt>, <tt>.h</tt></td>
 <td valign="top">One pair per emitted module, carrying that module's functions, types, and declarations.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>zig_special_types.h</tt>, <tt>zig_compat.h</tt>, <tt>zig_runtime.h</tt></td>
 <td valign="top">Shared type and runtime headers.</td>
 </tr>
@@ -255,7 +255,7 @@ With <tt>-o DIR</tt> the compiler writes a self-contained C89 tree into
 <td valign="top"><tt>zig_runtime.c</tt>, <tt>zig_pal.c</tt>, <tt>c_exit.c</tt></td>
 <td valign="top">The runtime and platform sources needed to link the output.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>net_prelude.h</tt></td>
 <td valign="top">Emitted when <tt>std_net</tt> is in the module set.</td>
 </tr>
@@ -263,7 +263,7 @@ With <tt>-o DIR</tt> the compiler writes a self-contained C89 tree into
 <td valign="top"><tt>build_target.sh</tt></td>
 <td valign="top">A build script, <tt>sh build_target.sh [TARGET] [OUT]</tt>, with <tt>TARGET</tt> <tt>linux</tt> (default) or <tt>mingw</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>build_target.bat</tt>, <tt>build_owc.bat</tt></td>
 <td valign="top">The MSVC and OpenWatcom scripts, emitted only for the Windows target (<tt>-osw</tt>).</td>
 </tr>
@@ -317,11 +317,11 @@ through to the input-file case and is used as the file name:
 <th align="left"><b>Spelling</b></th>
 <th align="left"><b>Status</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>--dump-types</tt></td>
 <td valign="top">Declared (<tt>main.zig:73</tt>, <tt>main.zig:1584</tt>); never matched. <tt>zig1 --dump-types</tt> alone tries to read a file named <tt>--dump-types</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>--dump-lir</tt></td>
 <td valign="top">Declared (<tt>main.zig:74</tt>, <tt>main.zig:1585</tt>); never matched, same fall-through.</td>
 </tr>
@@ -329,7 +329,7 @@ through to the input-file case and is used as the file name:
 <td valign="top"><tt>-t</tt>, <tt>-a</tt>, <tt>-y</tt>, <tt>-l</tt></td>
 <td valign="top">Declared (<tt>main.zig:1605-1608</tt>); never matched in <tt>zig1</tt>, same fall-through. <tt>-t</tt> is matched only by the separate <tt>sf/src/main_dump.zig</tt> entry.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>--dump-tokens</tt>, <tt>--dump-ast</tt></td>
 <td valign="top">Not options of <tt>zig1</tt> at all; they belong to the separate <tt>sf/src/main_dump.zig</tt> entry (<tt>main_dump.zig:221-222</tt>).</td>
 </tr>
@@ -354,11 +354,11 @@ which produces <tt>&lt;out_dir&gt;/zig1_5_clean</tt> and <tt>&lt;out_dir&gt;/lib
 <th align="left"><b>Code</b></th>
 <th align="left"><b>Meaning</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>0</tt></td>
 <td valign="top">Success; also the no-input-file case, where the usage text is printed.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>1</tt></td>
 <td valign="top">A malformed <tt>-mm</tt>/<tt>-s</tt> value; a missing output directory; an unreadable input file; <tt>--test</tt>; an invalid <tt>--target</tt>; or warnings present under <tt>-W</tt>/<tt>--warn-error</tt>.</td>
 </tr>

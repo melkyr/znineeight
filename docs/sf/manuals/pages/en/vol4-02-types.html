@@ -47,7 +47,7 @@ width (measured on seed v90). The special scalars <tt>bool</tt>, <tt>c_char</tt>
 <th align="left"><b><tt>@bitSizeOf</tt></b></th>
 <th align="left"><b>Signed</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>i8</tt></td>
 <td valign="top"><tt>signed char</tt></td>
 <td valign="top">1</td>
@@ -210,12 +210,12 @@ The arbitrary-width kinds are <tt>arb_uint_type</tt> and <tt>arb_int_type</tt>
 <th align="left"><b>Carrier <tt>@sizeOf</tt> / <tt>@alignOf</tt></b></th>
 <th align="left"><b>Example: <tt>@bitSizeOf</tt></b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">1&ndash;8</td>
 <td valign="top">1 / 1</td>
 <td valign="top"><tt>u1</tt> = 1, <tt>u7</tt> = 7, <tt>i1</tt> = 1</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">9&ndash;16</td>
 <td valign="top">2 / 2</td>
 <td valign="top"><tt>u9</tt> = 9, <tt>i9</tt> = 9</td>
@@ -225,7 +225,7 @@ The arbitrary-width kinds are <tt>arb_uint_type</tt> and <tt>arb_int_type</tt>
 <td valign="top">4 / 4</td>
 <td valign="top"><tt>u17</tt> = 17, <tt>i17</tt> = 17</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">33&ndash;64</td>
 <td valign="top">8 / 8</td>
 <td valign="top"><tt>u33</tt> = 33, <tt>i63</tt> = 63</td>
@@ -313,13 +313,13 @@ spelling the parser accepts for each form.
 <th align="left"><b>Volume IV page</b></th>
 <th align="left"><b>Volume II now</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">pointer / many-item pointer</td>
 <td valign="top"><tt>*T</tt>, <tt>*const T</tt>, <tt>*volatile T</tt>, <tt>[*]T</tt></td>
 <td valign="top"><a href="vol4-03-pointers.html">Pointers</a></td>
 <td valign="top"><a href="vol2-03-pointers.html">Pointers</a></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">array</td>
 <td valign="top"><tt>[N]T</tt></td>
 <td valign="top"><a href="vol4-08-arrays-slices.html">Arrays and slices</a></td>
@@ -331,7 +331,7 @@ spelling the parser accepts for each form.
 <td valign="top"><a href="vol4-08-arrays-slices.html">Arrays and slices</a></td>
 <td valign="top"><a href="vol2-09-arrays-slices.html">Arrays and slices</a></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">struct / packed struct</td>
 <td valign="top"><tt>struct { &hellip; }</tt>, <tt>packed struct { &hellip; }</tt></td>
 <td valign="top"><a href="vol4-04-structs.html">Structs</a></td>
@@ -343,7 +343,7 @@ spelling the parser accepts for each form.
 <td valign="top"><a href="vol4-05-enums.html">Enums</a></td>
 <td valign="top"><a href="vol2-06-enums.html">Enums</a></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">union / packed union / tagged union</td>
 <td valign="top"><tt>union { &hellip; }</tt>, <tt>packed union { &hellip; }</tt>, <tt>union(enum) { &hellip; }</tt></td>
 <td valign="top"><a href="vol4-06-unions.html">Unions</a></td>
@@ -355,7 +355,7 @@ spelling the parser accepts for each form.
 <td valign="top"><a href="vol4-07-tuples.html">Tuples</a></td>
 <td valign="top"><a href="vol2-08-tuples.html">Tuples</a></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">optional</td>
 <td valign="top"><tt>?T</tt></td>
 <td valign="top"><a href="vol4-10-optionals.html">Optionals</a></td>
@@ -367,7 +367,7 @@ spelling the parser accepts for each form.
 <td valign="top"><a href="vol4-09-errors.html">Errors</a></td>
 <td valign="top"><a href="vol2-12-error-unions.html">Error unions</a></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">function</td>
 <td valign="top"><tt>fn(P1, P2) T</tt></td>
 <td valign="top"><a href="vol4-03-pointers.html">Pointers</a> (function pointers)</td>
@@ -407,13 +407,13 @@ for these targets have shipped, and each row links the closest coverage.
 <th align="left"><b>On failure</b></th>
 <th align="left"><b>Page</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">integer &rarr; integer, any width/signedness</td>
 <td valign="top">Implicit, including narrowing and <tt>i32</tt>&nbsp;&harr;&nbsp;<tt>usize</tt>. A <tt>warning[3000]</tt> at a declaration or assignment; silent at a call argument.</td>
 <td valign="top">never rejected for family alone</td>
 <td valign="top"><a href="vol2-02-types.html">The type system</a></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>@intCast(T, e)</tt></td>
 <td valign="top">The explicit, range-checked form; not required for an implicit integer conversion.</td>
 <td valign="top"><tt>error[3000]</tt> when the value does not fit</td>
@@ -425,7 +425,7 @@ for these targets have shipped, and each row links the closest coverage.
 <td valign="top"><tt>error[3000]</tt> discarding <tt>const</tt></td>
 <td valign="top"><a href="vol2-09-arrays-slices.html">Arrays and slices</a></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>[]T</tt> &rarr; <tt>[*]T</tt></td>
 <td valign="top">Implicit, via the slice's <tt>.ptr</tt>.</td>
 <td valign="top"><tt>error[3000]</tt> discarding <tt>const</tt></td>
@@ -437,7 +437,7 @@ for these targets have shipped, and each row links the closest coverage.
 <td valign="top"><tt>error[3000]</tt> discarding <tt>const</tt></td>
 <td valign="top"><a href="vol2-09-arrays-slices.html">Arrays and slices</a></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">string literal <tt>*const [N]u8</tt></td>
 <td valign="top">To <tt>[]const u8</tt>, <tt>[*]const u8</tt>, or <tt>*const u8</tt>.</td>
 <td valign="top"><tt>error[3000]</tt> to a mutable target</td>
@@ -449,7 +449,7 @@ for these targets have shipped, and each row links the closest coverage.
 <td valign="top"><tt>error[3000]</tt> <tt>cannot implicitly discard 'const' qualifier</tt></td>
 <td valign="top"><a href="vol2-09-arrays-slices.html">Arrays and slices</a></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>T</tt> &rarr; <tt>?T</tt></td>
 <td valign="top">Implicit wrap (present value).</td>
 <td valign="top">&mdash;</td>
@@ -461,7 +461,7 @@ for these targets have shipped, and each row links the closest coverage.
 <td valign="top">&mdash;</td>
 <td valign="top"><a href="vol2-13-optionals.html">Optionals</a></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>T</tt> &rarr; <tt>!T</tt> / <tt>E!T</tt></td>
 <td valign="top">Implicit success value.</td>
 <td valign="top">&mdash;</td>
@@ -473,7 +473,7 @@ for these targets have shipped, and each row links the closest coverage.
 <td valign="top">&mdash;</td>
 <td valign="top"><a href="vol2-12-error-unions.html">Error unions</a></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">function &rarr; function pointer</td>
 <td valign="top">Only an <b>exact</b> signature match: return type, parameter count/types, variadic flag, and calling convention. One level of <tt>?fn</tt> wrapping is unwrapped.</td>
 <td valign="top"><tt>error[3000]</tt> mismatch (explicit <tt>@ptrCast</tt> stays legal)</td>
@@ -485,7 +485,7 @@ for these targets have shipped, and each row links the closest coverage.
 <td valign="top"><tt>error[3000]</tt></td>
 <td valign="top"><a href="vol2-02-types.html">The type system</a></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>undefined</tt> &rarr; any <tt>T</tt></td>
 <td valign="top">Neutral; the opt-out for the <tt>error[3014]</tt> "must be initialized" rule.</td>
 <td valign="top">&mdash;</td>
@@ -540,13 +540,13 @@ supported.</li>
 <th align="left"><b><tt>@alignOf</tt></b></th>
 <th align="left"><b>Notes</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>*i32</tt></td>
 <td valign="top">4</td>
 <td valign="top">4</td>
 <td valign="top">All pointers are 32-bit in the model.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>[]u8</tt></td>
 <td valign="top">8</td>
 <td valign="top">4</td>
@@ -558,7 +558,7 @@ supported.</li>
 <td valign="top">4</td>
 <td valign="top">Payload plus a presence flag.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error{ Foo, Bar }!i32</tt></td>
 <td valign="top">8</td>
 <td valign="top">4</td>
@@ -570,7 +570,7 @@ supported.</li>
 <td valign="top">4</td>
 <td valign="top"><tt>element size &times; length</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>struct { a: u8, b: i64, c: u8 }</tt></td>
 <td valign="top">24</td>
 <td valign="top">8</td>

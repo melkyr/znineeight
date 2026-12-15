@@ -41,12 +41,12 @@ PAL support files, not in the compiler PAL.
 <th align="left"><b>Source file</b></th>
 <th align="left"><b>Layer / role</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>std_file</tt></td>
 <td valign="top"><tt>std_file.zig</tt></td>
 <td valign="top">L3 / binary-safe files and directories.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>std_stdin</tt></td>
 <td valign="top"><tt>std_stdin.zig</tt></td>
 <td valign="top">L3 / process standard input.</td>
@@ -56,7 +56,7 @@ PAL support files, not in the compiler PAL.
 <td valign="top"><tt>std_stream.zig</tt></td>
 <td valign="top">L6 / coroutine-aware line and frame readers.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>std_http</tt></td>
 <td valign="top"><tt>std_http.zig</tt></td>
 <td valign="top">HTTP / minimal HTTP/1.1 client.</td>
@@ -66,7 +66,7 @@ PAL support files, not in the compiler PAL.
 <td valign="top"><tt>std_tls_io.zig</tt></td>
 <td valign="top">L6 / nonblocking TLS record pump over a socket (no suspension).</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>std_http2</tt></td>
 <td valign="top"><tt>std_http2.zig</tt></td>
 <td valign="top">HTTP / HTTP/2 client: frames, HPACK, streams, and the pump/wait contract.</td>
@@ -91,13 +91,13 @@ not an error; <tt>write</tt> may write fewer bytes than requested, so
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>FileError</tt></td>
 <td valign="top"><tt>pub const FileError = error{ OpenFailed, ReadFailed, WriteFailed, SeekFailed, SizeFailed, FlushFailed, RemoveFailed, RenameFailed, OpenDirFailed, ReadDirFailed, OutOfMemory };</tt></td>
 <td valign="top">error set</td>
 <td valign="top">The module's one error set; <tt>OutOfMemory</tt> is the arena error for <tt>readAll</tt> and directory names.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>Mode</tt></td>
 <td valign="top"><tt>pub const Mode = enum { Read, Write, Append, ReadWrite };</tt></td>
 <td valign="top">&mdash;</td>
@@ -109,7 +109,7 @@ not an error; <tt>write</tt> may write fewer bytes than requested, so
 <td valign="top">&mdash;</td>
 <td valign="top">Seek origin.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>File</tt></td>
 <td valign="top"><tt>pub const File = struct { handle: *void, size_cache: i64, arena: *arena_mod.Arena };</tt></td>
 <td valign="top">&mdash;</td>
@@ -121,7 +121,7 @@ not an error; <tt>write</tt> may write fewer bytes than requested, so
 <td valign="top">&mdash;</td>
 <td valign="top">One directory entry; the name is arena-copied and is not NUL-terminated.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>Dir</tt></td>
 <td valign="top"><tt>pub const Dir = struct { handle: *void, first_pending: bool, data: pal.Win32FindDataA, path: []const u8 };</tt></td>
 <td valign="top">&mdash;</td>
@@ -133,7 +133,7 @@ not an error; <tt>write</tt> may write fewer bytes than requested, so
 <td valign="top"><tt>FileError!File</tt></td>
 <td valign="top">Open <tt>path</tt> in the requested mode.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>close</tt></td>
 <td valign="top"><tt>pub fn close(f: *File) void</tt></td>
 <td valign="top"><tt>void</tt>; the close result is discarded</td>
@@ -145,7 +145,7 @@ not an error; <tt>write</tt> may write fewer bytes than requested, so
 <td valign="top">bytes read; <tt>0</tt> at end of file</td>
 <td valign="top">Read up to <tt>buf.len</tt> bytes from the current position.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>write</tt></td>
 <td valign="top"><tt>pub fn write(f: *File, buf: []const u8) FileError!usize</tt></td>
 <td valign="top">bytes written, which may be fewer than <tt>buf.len</tt></td>
@@ -157,7 +157,7 @@ not an error; <tt>write</tt> may write fewer bytes than requested, so
 <td valign="top"><tt>FileError!i64</tt>; the new position</td>
 <td valign="top">Seek from the requested origin.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>size</tt></td>
 <td valign="top"><tt>pub fn size(f: *File) FileError!i64</tt></td>
 <td valign="top"><tt>FileError!i64</tt></td>
@@ -169,7 +169,7 @@ not an error; <tt>write</tt> may write fewer bytes than requested, so
 <td valign="top"><tt>FileError!void</tt></td>
 <td valign="top">Flush pending writes to the OS.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>exists</tt></td>
 <td valign="top"><tt>pub fn exists(path: []const u8) bool</tt></td>
 <td valign="top"><tt>bool</tt>; no error and no allocation</td>
@@ -181,7 +181,7 @@ not an error; <tt>write</tt> may write fewer bytes than requested, so
 <td valign="top"><tt>FileError!i64</tt>; seconds since the Unix epoch, or <tt>error.OpenFailed</tt> when missing or unstatable</td>
 <td valign="top">Read modification time, used for resume validation.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>remove</tt></td>
 <td valign="top"><tt>pub fn remove(path: []const u8) FileError!void</tt></td>
 <td valign="top"><tt>FileError!void</tt>; <tt>error.RemoveFailed</tt></td>
@@ -193,7 +193,7 @@ not an error; <tt>write</tt> may write fewer bytes than requested, so
 <td valign="top"><tt>FileError!void</tt>; <tt>error.RenameFailed</tt></td>
 <td valign="top">Rename or move a file.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>readAll</tt></td>
 <td valign="top"><tt>pub fn readAll(arena: *arena_mod.Arena, path: []const u8) FileError![]u8</tt></td>
 <td valign="top"><tt>FileError![]u8</tt>; <tt>error.OutOfMemory</tt> from the arena</td>
@@ -205,7 +205,7 @@ not an error; <tt>write</tt> may write fewer bytes than requested, so
 <td valign="top"><tt>FileError!void</tt></td>
 <td valign="top">Open for writing, loop over short writes, flush, and close.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>openDir</tt></td>
 <td valign="top"><tt>pub fn openDir(arena: *arena_mod.Arena, path: []const u8) FileError!Dir</tt></td>
 <td valign="top"><tt>FileError!Dir</tt>; <tt>error.OpenDirFailed</tt> or <tt>error.OutOfMemory</tt></td>
@@ -217,7 +217,7 @@ not an error; <tt>write</tt> may write fewer bytes than requested, so
 <td valign="top"><tt>FileError!?DirEntry</tt>; <tt>null</tt> at the end, <tt>error.OutOfMemory</tt> for the name copy</td>
 <td valign="top">Return the next directory entry in OS order.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>closeDir</tt></td>
 <td valign="top"><tt>pub fn closeDir(d: *Dir) void</tt></td>
 <td valign="top"><tt>void</tt></td>
@@ -259,13 +259,13 @@ panic.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>StdinError</tt></td>
 <td valign="top"><tt>pub const StdinError = error{OutOfMemory, Io};</tt></td>
 <td valign="top">error set</td>
 <td valign="top">The module's one error set; <tt>Io</tt> is a read failure.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>readLine</tt></td>
 <td valign="top"><tt>pub fn readLine(buf: []u8) StdinError!?[]u8</tt></td>
 <td valign="top"><tt>StdinError!?[]u8</tt>; <tt>null</tt> at EOF with no partial line</td>
@@ -301,13 +301,13 @@ run a scheduler.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>StreamError</tt></td>
 <td valign="top"><tt>pub const StreamError = file_mod.FileError;</tt></td>
 <td valign="top">error set alias</td>
 <td valign="top">The file reader's errors, kept in lockstep with <tt>std_file</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>FileLineReader</tt></td>
 <td valign="top"><tt>pub const FileLineReader = struct { src: *file_mod.File, buf: []u8, pending: []u8, pending_cr: bool, overflow_cont: bool };</tt></td>
 <td valign="top">&mdash;</td>
@@ -319,7 +319,7 @@ run a scheduler.
 <td valign="top"><tt>FileLineReader</tt></td>
 <td valign="top">Wrap a file and an empty caller buffer.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>readFileLineSync</tt></td>
 <td valign="top"><tt>pub fn readFileLineSync(lr: *FileLineReader) StreamError!?[]u8</tt></td>
 <td valign="top"><tt>StreamError!?[]u8</tt>; <tt>null</tt> at EOF</td>
@@ -331,7 +331,7 @@ run a scheduler.
 <td valign="top"><tt>StreamError!?[]u8</tt>; <tt>null</tt> at EOF</td>
 <td valign="top">Chunked line read that yields once per incomplete read.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>SocketLineReader</tt></td>
 <td valign="top"><tt>pub const SocketLineReader = struct { src: *net_mod.Socket, buf: []u8, pending: []u8, pending_cr: bool, overflow_cont: bool };</tt></td>
 <td valign="top">&mdash;</td>
@@ -343,7 +343,7 @@ run a scheduler.
 <td valign="top"><tt>SocketLineReader</tt></td>
 <td valign="top">Wrap a socket and an empty caller buffer.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>readSocketLineSync</tt></td>
 <td valign="top"><tt>pub fn readSocketLineSync(lr: *SocketLineReader) !?[]u8</tt></td>
 <td valign="top"><tt>!?[]u8</tt>; the socket error set, including <tt>error.WouldBlock</tt></td>
@@ -355,7 +355,7 @@ run a scheduler.
 <td valign="top"><tt>!?[]u8</tt>; the socket error set</td>
 <td valign="top">Cooperative line read that suspends on <tt>WouldBlock</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>MsgReader</tt></td>
 <td valign="top"><tt>pub const MsgReader = struct { src: *net_mod.Socket, buf: []u8, pending: []u8 };</tt></td>
 <td valign="top">&mdash;</td>
@@ -367,7 +367,7 @@ run a scheduler.
 <td valign="top"><tt>MsgReader</tt></td>
 <td valign="top">Wrap a socket and an empty caller buffer.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>readMsgSync</tt></td>
 <td valign="top"><tt>pub fn readMsgSync(mr: *MsgReader) !?[]u8</tt></td>
 <td valign="top"><tt>!?[]u8</tt>; <tt>error.FrameTooLarge</tt>, <tt>error.WouldBlock</tt>, or another socket error; <tt>null</tt> at EOF</td>
@@ -414,13 +414,13 @@ the tracker client behind z9torr.
 <th align="left"><b>Returns / error</b></th>
 <th valign="top"><b>Purpose</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>Url</tt></td>
 <td valign="top"><tt>pub const Url = struct { host: []const u8, port: u16, path: []const u8, query: []const u8 };</tt></td>
 <td valign="top">&mdash;</td>
 <td valign="top">A parsed HTTP URL; slices point into the input.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>Header</tt></td>
 <td valign="top"><tt>pub const Header = struct { name: []const u8, value: []const u8 };</tt></td>
 <td valign="top">&mdash;</td>
@@ -432,7 +432,7 @@ the tracker client behind z9torr.
 <td valign="top">&mdash;</td>
 <td valign="top">A parsed response.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>HttpError</tt></td>
 <td valign="top"><tt>pub const HttpError = error{ BadUrl, DnsFailed, ConnectFailed, Timeout, BadResponse, TooLarge, OutOfMemory };</tt></td>
 <td valign="top">error set</td>
@@ -444,7 +444,7 @@ the tracker client behind z9torr.
 <td valign="top"><tt>HttpError!Url</tt>; <tt>error.BadUrl</tt></td>
 <td valign="top">Parse an <tt>http://</tt> URL with an optional port, path, and query.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>percentEncode</tt></td>
 <td valign="top"><tt>pub fn percentEncode(arena: *std.arena.Arena, bytes: []const u8) HttpError![]u8</tt></td>
 <td valign="top"><tt>HttpError![]u8</tt>; <tt>error.OutOfMemory</tt></td>
@@ -456,7 +456,7 @@ the tracker client behind z9torr.
 <td valign="top"><tt>HttpError!Response</tt>; <tt>BadResponse</tt>, <tt>TooLarge</tt>, or <tt>OutOfMemory</tt></td>
 <td valign="top">Parse a complete response into arena-owned headers and body.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>get</tt></td>
 <td valign="top"><tt>pub fn get(arena: *std.arena.Arena, url: []const u8, timeout_ms: u32) HttpError!Response</tt></td>
 <td valign="top"><tt>HttpError!Response</tt>; network, timeout, sizing, or arena error</td>
@@ -468,7 +468,7 @@ the tracker client behind z9torr.
 <td valign="top">&mdash;</td>
 <td valign="top">Caller-supplied transport: the <tt>*Over</tt> functions read, write, and close through it.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>ResponseSink</tt></td>
 <td valign="top"><tt>pub const ResponseSink = struct { state: *void, write_fn: fn (*void, []const u8) HttpError!void };</tt></td>
 <td valign="top">&mdash;</td>
@@ -480,7 +480,7 @@ the tracker client behind z9torr.
 <td valign="top">&mdash;</td>
 <td valign="top">Streaming request-body source for a large POST that should not be materialized in the arena.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>httpGetOver</tt></td>
 <td valign="top"><tt>pub fn httpGetOver(arena: *std.arena.Arena, t: *HttpTransport, url: []const u8, out: *Response) !void</tt></td>
 <td valign="top"><tt>!void</tt></td>
@@ -492,7 +492,7 @@ the tracker client behind z9torr.
 <td valign="top"><tt>!void</tt></td>
 <td valign="top">POST a materialized body over a caller transport.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>httpPostStreamOver</tt></td>
 <td valign="top"><tt>pub fn httpPostStreamOver(arena: *std.arena.Arena, t: *HttpTransport, url: []const u8, body: []const u8, content_type: []const u8, accept: []const u8, sink: *ResponseSink, out_head: *Response) !void</tt></td>
 <td valign="top"><tt>!void</tt></td>
@@ -504,7 +504,7 @@ the tracker client behind z9torr.
 <td valign="top"><tt>!void</tt></td>
 <td valign="top">GET with extra headers and a streaming response sink.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>httpPostStreamBodyOver</tt></td>
 <td valign="top"><tt>pub fn httpPostStreamBodyOver(arena: *std.arena.Arena, t: *HttpTransport, url: []const u8, body_len: usize, content_type: []const u8, accept: []const u8, body: *RequestSource, sink: *ResponseSink, out_head: *Response) !void</tt></td>
 <td valign="top"><tt>!void</tt></td>

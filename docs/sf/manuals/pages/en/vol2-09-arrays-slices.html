@@ -39,8 +39,8 @@ cuts closed and open-ended slices from it, reads a string literal as a byte
 slice, and hands a const view to a function that only reads:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/strings.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 array len 5 last 50
 slice len 5 first 15
 ptr 15 30 50
@@ -450,11 +450,11 @@ discard it. The spec's table, measured on the compiler, is:
 <th align="left"><b>Conversion</b></th>
 <th align="left"><b>Result</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td><tt>[N]T</tt> (mutable binding) &rarr; <tt>[]T</tt> / <tt>[*]T</tt></td>
 <td>allowed</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>[]T</tt> &rarr; <tt>[]const T</tt> / <tt>[*]const T</tt></td>
 <td>allowed</td>
 </tr>
@@ -462,7 +462,7 @@ discard it. The spec's table, measured on the compiler, is:
 <td><tt>[]T</tt> &rarr; <tt>[*]T</tt></td>
 <td>allowed</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>[]const T</tt> &rarr; <tt>[*]const T</tt></td>
 <td>allowed</td>
 </tr>
@@ -470,7 +470,7 @@ discard it. The spec's table, measured on the compiler, is:
 <td><tt>[]const T</tt> &rarr; <tt>[]T</tt> / <tt>[*]T</tt></td>
 <td><tt>error[3000]</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>const</tt>-bound <tt>[N]T</tt> &rarr; <tt>[]T</tt> / <tt>[*]T</tt></td>
 <td><tt>error[3000]</tt></td>
 </tr>
@@ -478,7 +478,7 @@ discard it. The spec's table, measured on the compiler, is:
 <td><tt>"abc"</tt> &rarr; <tt>[]u8</tt> / <tt>[*]u8</tt></td>
 <td><tt>error[3000]</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>&amp;arr</tt> on a const array &rarr; <tt>[]T</tt> / <tt>[*]T</tt></td>
 <td><tt>error[3000]</tt></td>
 </tr>

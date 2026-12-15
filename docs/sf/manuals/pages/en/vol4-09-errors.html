@@ -92,11 +92,11 @@ is the failure coercion.
 <th align="left"><b>Shape</b></th>
 <th align="left"><b>Result (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>return error.DivideByZero;</tt> in a function returning <tt>error{DivideByZero}!T</tt></td>
 <td valign="top">Accepted; a failed error union.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>return error.Nope;</tt> where the expected set has no <tt>Nope</tt></td>
 <td valign="top">Level-0 <tt>error[3011]</tt> <tt>error literal not found in error set</tt>.</td>
 </tr>
@@ -104,7 +104,7 @@ is the failure coercion.
 <td valign="top"><tt>err == error.Bad</tt> inside a <tt>catch |err|</tt></td>
 <td valign="top">Accepted; compares by tag (the same value that was returned).</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>@enumToInt(err)</tt> on a named-set capture</td>
 <td valign="top">Accepted; yields the tag's numeric code.</td>
 </tr>
@@ -141,11 +141,11 @@ typedef struct { int err; int is_error; } zT_..._EU_...;   // T is void
 <th align="left"><b>Coercion</b></th>
 <th align="left"><b>Rule</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>T</tt> &rarr; <tt>!T</tt> / <tt>E!T</tt></td>
 <td valign="top">Allowed; the success value (<tt>wrap_error_success</tt>).</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">error literal &rarr; any error union</td>
 <td valign="top">Allowed when the tag is a member of the union's set (<tt>wrap_error_err</tt>).</td>
 </tr>
@@ -153,7 +153,7 @@ typedef struct { int err; int is_error; } zT_..._EU_...;   // T is void
 <td valign="top"><tt>Fs!T</tt> &rarr; <tt>Ft!T</tt></td>
 <td valign="top">Allowed when the <b>payload TypeId is identical</b> and <tt>Fs</tt> is a subset of <tt>Ft</tt> (<tt>errorSetIsSubset</tt>). A narrower destination set rejects with <tt>error[3000]</tt>, as does a differing payload.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">anonymous &harr; named set</td>
 <td valign="top">Always treated as compatible (the opaque side is <tt>error_set == 0</tt>); an anonymous <tt>!T</tt> value may be assigned to a named union and vice versa.</td>
 </tr>
@@ -193,12 +193,12 @@ enclosing function is checked, level-0 <tt>error[3075]</tt>, in this order:
 <th align="left"><b>Message (verbatim)</b></th>
 <th align="left"><b>Note</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">context: <tt>try</tt> at container/global scope</td>
 <td valign="top"><tt>'try' outside function scope</tt></td>
 <td valign="top">&mdash;</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">operand is not an error union</td>
 <td valign="top"><tt>expected error union type, found '&lt;kind&gt;'</tt></td>
 <td valign="top"><tt>consider omitting 'try'</tt></td>
@@ -208,7 +208,7 @@ enclosing function is checked, level-0 <tt>error[3075]</tt>, in this order:
 <td valign="top"><tt>expected type '&lt;ret-kind&gt;', found error set</tt></td>
 <td valign="top"><tt>function cannot return an error</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">operand's set is not a subset of the function's set</td>
 <td valign="top"><tt>try error set may not be compatible with the enclosing function's return type</tt></td>
 <td valign="top">&mdash;</td>
@@ -264,11 +264,11 @@ of the operand; the fallback must produce that type or diverge.
 <th align="left"><b>Form</b></th>
 <th align="left"><b>Meaning</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>eu catch |err| expr</tt></td>
 <td valign="top">Binds the error tag; <tt>err</tt> is typed as the union's error set.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>eu catch expr</tt></td>
 <td valign="top">Capture omitted; the fallback is evaluated on error.</td>
 </tr>
@@ -276,7 +276,7 @@ of the operand; the fallback must produce that type or diverge.
 <td valign="top"><tt>eu catch { ... }</tt></td>
 <td valign="top">Block fallback; use <tt>return</tt>/<tt>break</tt> to diverge.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>eu catch unreachable</tt></td>
 <td valign="top">Accepted; a live trap (<tt>pal_trap</tt>) on the error path.</td>
 </tr>
@@ -331,10 +331,10 @@ The body of a <tt>defer</tt>/<tt>errdefer</tt> may not redirect the scope's exit
 <th align="left"><b>Inside the body</b></th>
 <th align="left"><b>Result</b></th>
 </tr>
-<tr class="alt"><td valign="top"><tt>return</tt></td><td valign="top"><tt>error[3051]</tt> <tt>cannot return from defer expression</tt></td></tr>
-<tr><td valign="top"><tt>break</tt> out of the body</td><td valign="top"><tt>error[3052]</tt> <tt>cannot break out of defer expression</tt></td></tr>
+<tr ><td valign="top"><tt>return</tt></td><td valign="top"><tt>error[3051]</tt> <tt>cannot return from defer expression</tt></td></tr>
+<tr class="alt"><td valign="top"><tt>break</tt> out of the body</td><td valign="top"><tt>error[3052]</tt> <tt>cannot break out of defer expression</tt></td></tr>
 <tr><td valign="top"><tt>continue</tt> out of the body</td><td valign="top"><tt>error[3053]</tt> <tt>cannot continue out of defer expression</tt></td></tr>
-<tr><td valign="top"><tt>try</tt></td><td valign="top"><tt>error[3054]</tt> <tt>'try' not allowed inside defer expression</tt></td></tr>
+<tr class="alt"><td valign="top"><tt>try</tt></td><td valign="top"><tt>error[3054]</tt> <tt>'try' not allowed inside defer expression</tt></td></tr>
 </table>
 <p>
 Control flow that stays inside the body (a <tt>break</tt>/<tt>continue</tt>
@@ -352,11 +352,11 @@ residual shape.
 <th align="left"><b>Value / format</b></th>
 <th align="left"><b>Result (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">named-set value or capture, <tt>print("{}", .{e})</tt></td>
 <td valign="top"><tt>error.Name</tt> (e.g. <tt>error.Bar</tt>).</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">error-set value, <tt>{d}</tt> or <tt>{x}</tt></td>
 <td valign="top"><tt>error[3013]</tt> <tt>invalid print format specifier for the argument type</tt>.</td>
 </tr>
@@ -394,11 +394,11 @@ not silently accepted types or builtins.
 <th align="left"><b>Shape</b></th>
 <th align="left"><b>Result (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>var x: anyerror = undefined;</tt></td>
 <td valign="top"><tt>error[20]</tt> <tt>identifier 'anyerror' is not declared or imported in this module</tt> (plus <tt>error[3000]</tt> <tt>unknown type in variable declaration</tt> at the declaration).</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>fn f(e: anyerror) void</tt></td>
 <td valign="top">The same <tt>error[20]</tt>: <tt>anyerror</tt> is not exempt from the signature name rule.</td>
 </tr>
@@ -406,7 +406,7 @@ not silently accepted types or builtins.
 <td valign="top"><tt>@errorName(e)</tt></td>
 <td valign="top"><tt>error[3000]</tt> <tt>unsupported builtin function</tt> (<tt>@errorName</tt> is not a Z98 builtin).</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>anytype</tt> in a type or signature position</td>
 <td valign="top"><tt>error[16]</tt> <tt>anytype not supported in Z98</tt>, once per <tt>anytype</tt> node (Amendment A1: <tt>fn f(x: anytype)</tt>, <tt>fn f() anytype</tt>, <tt>?anytype</tt>, <tt>[*]anytype</tt>, <tt>fn (anytype) void</tt>).</td>
 </tr>
@@ -432,12 +432,12 @@ right-associative; the full table is on
 <th align="left"><b>Parses as</b></th>
 <th align="left"><b>Why</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>try f() + 1</tt></td>
 <td valign="top"><tt>(try f()) + 1</tt></td>
 <td valign="top"><tt>try</tt> binds its operand at the prefix level, above every infix operator.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>try f() catch d</tt></td>
 <td valign="top"><tt>(try f()) catch d</tt></td>
 <td valign="top"><tt>try</tt> consumes <tt>f()</tt> before the infix loop sees <tt>catch</tt>.</td>
@@ -447,7 +447,7 @@ right-associative; the full table is on
 <td valign="top"><tt>a catch (b catch c)</tt></td>
 <td valign="top"><tt>catch</tt> is right-associative.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>a catch b == c</tt></td>
 <td valign="top"><tt>a catch (b == c)</tt></td>
 <td valign="top"><tt>catch</tt> sits below <tt>==</tt>, so the comparison is part of the catch right-hand side.</td>
@@ -494,18 +494,18 @@ The three legitimate answers are exactly the message's list: propagate
 <th align="left"><b>Code</b></th>
 <th align="left"><b>Message</b></th>
 </tr>
-<tr class="alt"><td valign="top"><tt>error[16]</tt></td><td valign="top"><tt>anytype not supported in Z98</tt></td></tr>
-<tr><td valign="top"><tt>error[20]</tt></td><td valign="top"><tt>identifier 'anyerror' is not declared or imported in this module</tt></td></tr>
+<tr ><td valign="top"><tt>error[16]</tt></td><td valign="top"><tt>anytype not supported in Z98</tt></td></tr>
+<tr class="alt"><td valign="top"><tt>error[20]</tt></td><td valign="top"><tt>identifier 'anyerror' is not declared or imported in this module</tt></td></tr>
 <tr><td valign="top"><tt>error[3000]</tt></td><td valign="top"><tt>unsupported builtin function</tt> (<tt>@errorName</tt>); EU assignability mismatch; <tt>unknown type in variable declaration</tt></td></tr>
-<tr><td valign="top"><tt>error[3011]</tt></td><td valign="top"><tt>error literal not found in error set</tt></td></tr>
+<tr class="alt"><td valign="top"><tt>error[3011]</tt></td><td valign="top"><tt>error literal not found in error set</tt></td></tr>
 <tr><td valign="top"><tt>error[3013]</tt></td><td valign="top"><tt>invalid print format specifier for the argument type</tt></td></tr>
-<tr><td valign="top"><tt>error[3015]</tt></td><td valign="top"><tt>error union result is ignored; use 'try', 'catch', or assign the result</tt></td></tr>
+<tr class="alt"><td valign="top"><tt>error[3015]</tt></td><td valign="top"><tt>error union result is ignored; use 'try', 'catch', or assign the result</tt></td></tr>
 <tr><td valign="top"><tt>error[3016]</tt></td><td valign="top"><tt>orelse requires an optional operand; use 'catch' for error unions</tt></td></tr>
-<tr><td valign="top"><tt>error[3051]</tt></td><td valign="top"><tt>cannot return from defer expression</tt></td></tr>
+<tr class="alt"><td valign="top"><tt>error[3051]</tt></td><td valign="top"><tt>cannot return from defer expression</tt></td></tr>
 <tr><td valign="top"><tt>error[3052]</tt></td><td valign="top"><tt>cannot break out of defer expression</tt></td></tr>
-<tr><td valign="top"><tt>error[3053]</tt></td><td valign="top"><tt>cannot continue out of defer expression</tt></td></tr>
+<tr class="alt"><td valign="top"><tt>error[3053]</tt></td><td valign="top"><tt>cannot continue out of defer expression</tt></td></tr>
 <tr><td valign="top"><tt>error[3054]</tt></td><td valign="top"><tt>'try' not allowed inside defer expression</tt></td></tr>
-<tr><td valign="top"><tt>error[3060]</tt></td><td valign="top"><tt>no field or member function named '&lt;x&gt;' in error set type</tt></td></tr>
+<tr class="alt"><td valign="top"><tt>error[3060]</tt></td><td valign="top"><tt>no field or member function named '&lt;x&gt;' in error set type</tt></td></tr>
 <tr><td valign="top"><tt>error[3075]</tt></td><td valign="top">the <tt>try</tt> enclosing-return prongs above</td></tr>
 </table>
 

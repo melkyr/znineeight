@@ -54,13 +54,13 @@ optional and a single-statement body is normalized into a synthetic block. The
 <th align="left"><b>Form</b></th>
 <th align="left"><b>Rule (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>if (cond) statement</tt><br><tt>if (cond) statement else statement</tt></td><td valign="top">Statement form; braces optional; the body may itself be an <tt>if</tt>.</td></tr>
-<tr><td valign="top"><tt>if (cond) a else b</tt></td><td valign="top">Expression form; braces not required; used as a value, an <tt>else</tt> is required.</td></tr>
+<tr class="alt"><td valign="top"><tt>if (cond) a else b</tt></td><td valign="top">Expression form; braces not required; used as a value, an <tt>else</tt> is required.</td></tr>
 <tr><td valign="top"><tt>if (cond) statement; else ...</tt></td><td valign="top"><tt>error[2000]</tt> <tt>';' not allowed before 'else' - use braces: if (cond) { ... } else { ... }</tt>. Omit the semicolon, or brace both arms.</td></tr>
-<tr><td valign="top"><tt>if (non-bool)</tt> (no capture)</td><td valign="top"><tt>error[3058]</tt> <tt>condition must be of type 'bool'</tt>.</td></tr>
+<tr class="alt"><td valign="top"><tt>if (non-bool)</tt> (no capture)</td><td valign="top"><tt>error[3058]</tt> <tt>condition must be of type 'bool'</tt>.</td></tr>
 <tr><td valign="top"><tt>if (opt) |v| ...</tt></td><td valign="top">Capture form; binds the payload on the present branch, scoped to the then arm. The <tt>else</tt> arm sees the absent case and cannot use the capture (<tt>error[20]</tt>).</td></tr>
-<tr><td valign="top"><tt>if (x) |v| ...</tt>, <tt>x</tt> not optional</td><td valign="top"><tt>error[3058]</tt> <tt>capture condition must be an optional or error union type</tt>.</td></tr>
+<tr class="alt"><td valign="top"><tt>if (x) |v| ...</tt>, <tt>x</tt> not optional</td><td valign="top"><tt>error[3058]</tt> <tt>capture condition must be an optional or error union type</tt>.</td></tr>
 <tr><td valign="top"><tt>value = if (cond) a;</tt></td><td valign="top"><tt>error[3059]</tt> <tt>if expression without 'else' cannot be used as a value (its type is 'void')</tt>, unless the condition is comptime-known true.</td></tr>
 </table>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
@@ -104,11 +104,11 @@ and the continue-expression is optional.
 <th align="left"><b>Form</b></th>
 <th align="left"><b>Rule (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>while (cond) body</tt></td><td valign="top">Plain loop; the condition must be <tt>bool</tt>.</td></tr>
-<tr><td valign="top"><tt>while (cond) : (iter) body</tt></td><td valign="top"><tt>iter</tt> runs after the body on each iteration, before the condition is re-tested; <tt>continue</tt> still reaches it.</td></tr>
+<tr class="alt"><td valign="top"><tt>while (cond) : (iter) body</tt></td><td valign="top"><tt>iter</tt> runs after the body on each iteration, before the condition is re-tested; <tt>continue</tt> still reaches it.</td></tr>
 <tr><td valign="top"><tt>while (true) { ... break; }</tt></td><td valign="top">The do/while replacement; <tt>do ... while</tt> is dropped. A <tt>continue</tt> here skips the exit test and re-enters the body.</td></tr>
-<tr><td valign="top"><tt>while (opt) |v| body</tt></td><td valign="top">Capture form for an optional; loops while the value is present and ends when it is <tt>null</tt>.</td></tr>
+<tr class="alt"><td valign="top"><tt>while (opt) |v| body</tt></td><td valign="top">Capture form for an optional; loops while the value is present and ends when it is <tt>null</tt>.</td></tr>
 <tr><td valign="top"><tt>while (non-bool)</tt>, <tt>while (x) |v|</tt> non-optional</td><td valign="top"><tt>error[3058]</tt>, the same two messages as <tt>if</tt>.</td></tr>
 </table>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
@@ -145,30 +145,30 @@ provides the index. Braces are optional.
 <th align="left"><b>Iterable</b></th>
 <th align="left"><b>Item type (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">array <tt>[N]T</tt></td><td valign="top"><tt>T</tt>, by value.</td></tr>
-<tr><td valign="top">slice <tt>[]T</tt></td><td valign="top"><tt>T</tt>, by value.</td></tr>
+<tr class="alt"><td valign="top">slice <tt>[]T</tt></td><td valign="top"><tt>T</tt>, by value.</td></tr>
 <tr><td valign="top">pointer-to-array <tt>*[N]T</tt></td><td valign="top">auto-derefs and visits the <tt>T</tt> elements; no explicit deref needed.</td></tr>
-<tr><td valign="top">range <tt>start..end</tt></td><td valign="top"><tt>usize</tt>; <tt>end</tt> is exclusive. The inclusive <tt>start...end</tt> spelling does not parse.</td></tr>
+<tr class="alt"><td valign="top">range <tt>start..end</tt></td><td valign="top"><tt>usize</tt>; <tt>end</tt> is exclusive. The inclusive <tt>start...end</tt> spelling does not parse.</td></tr>
 </table>
 <table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr class="hd">
 <th align="left"><b>Form</b></th>
 <th align="left"><b>Rule (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>for (x) |item| body</tt></td><td valign="top">One capture; iterates every element.</td></tr>
-<tr><td valign="top"><tt>for (x) |item, index| body</tt></td><td valign="top">Second capture is the <tt>usize</tt> index, counting from 0.</td></tr>
+<tr class="alt"><td valign="top"><tt>for (x) |item, index| body</tt></td><td valign="top">Second capture is the <tt>usize</tt> index, counting from 0.</td></tr>
 <tr><td valign="top"><tt>for (x) |_| body</tt>, <tt>|_, index|</tt></td><td valign="top"><tt>_</tt> discards a capture; a discarded name is not bound and cannot be accessed.</td></tr>
-<tr><td valign="top"><tt>for (x) |*item| body</tt>, <tt>|*item, index|</tt></td><td valign="top">Mutable item capture: binds a pointer into the iterable storage (<tt>*T</tt>, or <tt>*const T</tt> for a const element type such as <tt>[]const T</tt>/<tt>*const [N]T</tt>; a const-bound array also yields <tt>*const T</tt>, while a const binding of a mutable slice keeps <tt>*T</tt>); <tt>item.*</tt>/<tt>item.field</tt> write through it while the binding itself stays immutable. <tt>|*_|</tt> is allowed.</td></tr>
+<tr class="alt"><td valign="top"><tt>for (x) |*item| body</tt>, <tt>|*item, index|</tt></td><td valign="top">Mutable item capture: binds a pointer into the iterable storage (<tt>*T</tt>, or <tt>*const T</tt> for a const element type such as <tt>[]const T</tt>/<tt>*const [N]T</tt>; a const-bound array also yields <tt>*const T</tt>, while a const binding of a mutable slice keeps <tt>*T</tt>); <tt>item.*</tt>/<tt>item.field</tt> write through it while the binding itself stays immutable. <tt>|*_|</tt> is allowed.</td></tr>
 <tr><td valign="top"><tt>for (0..n) |*item|</tt>, <tt>for ([N]T{...}) |*item|</tt></td><td valign="top"><tt>error[3078]</tt> <tt>mutable for-item capture requires an addressable element (a range or a copied array value has none)</tt> &mdash; a range is a loop value and a non-variable array value is a copy; use an identifier or module-member array (the explicit index-range form stays legal).</td></tr>
-<tr><td valign="top"><tt>for (p) |*item|</tt>, <tt>p: *T</tt> whose pointee is not an array</td><td valign="top"><tt>error[3078]</tt> <tt>mutable for-item capture requires an iterable with a resolvable element type</tt>.</td></tr>
+<tr class="alt"><td valign="top"><tt>for (p) |*item|</tt>, <tt>p: *T</tt> whose pointee is not an array</td><td valign="top"><tt>error[3078]</tt> <tt>mutable for-item capture requires an iterable with a resolvable element type</tt>.</td></tr>
 <tr><td valign="top"><tt>for (arr, start..) |item, index|</tt></td><td valign="top">Explicit index range, open end; the index is <tt>start + j</tt> for the j-th iteration, <b>not</b> clamped to the iterable.</td></tr>
-<tr><td valign="top"><tt>for (arr, start..end) |item, index|</tt></td><td valign="top">Closed index range; <tt>start</tt>/<tt>end</tt> are <tt>usize</tt>-compatible unsigned integers. Requires <tt>end - start == arr.len</tt>.</td></tr>
+<tr class="alt"><td valign="top"><tt>for (arr, start..end) |item, index|</tt></td><td valign="top">Closed index range; <tt>start</tt>/<tt>end</tt> are <tt>usize</tt>-compatible unsigned integers. Requires <tt>end - start == arr.len</tt>.</td></tr>
 <tr><td valign="top"><tt>for (arr, 0..) |item|</tt></td><td valign="top"><tt>error[3000]</tt> <tt>explicit index range requires an index capture ('|item, index|')</tt>.</td></tr>
-<tr><td valign="top"><tt>for (arr, 0..2) |item, i|</tt> (len 3)</td><td valign="top"><tt>error[3000]</tt> <tt>non-matching for loop lengths: the index range and the iterable differ in length</tt> (when both lengths are known).</td></tr>
+<tr class="alt"><td valign="top"><tt>for (arr, 0..2) |item, i|</tt> (len 3)</td><td valign="top"><tt>error[3000]</tt> <tt>non-matching for loop lengths: the index range and the iterable differ in length</tt> (when both lengths are known).</td></tr>
 <tr><td valign="top"><tt>for (0..5, 0..) |x, i|</tt></td><td valign="top"><tt>error[2000]</tt> <tt>expected ')' but found ','</tt> &mdash; an explicit index range needs an array, slice, or pointer-to-array iterable.</td></tr>
-<tr><td valign="top">assigning to <tt>|item|</tt> or <tt>|index|</tt></td><td valign="top"><tt>error[3002]</tt> <tt>cannot assign to immutable variable</tt>.</td></tr>
+<tr class="alt"><td valign="top">assigning to <tt>|item|</tt> or <tt>|index|</tt></td><td valign="top"><tt>error[3002]</tt> <tt>cannot assign to immutable variable</tt>.</td></tr>
 </table>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
 <tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
@@ -225,13 +225,13 @@ union, an integer, an enum, or a boolean.
 <th align="left"><b>Case item</b></th>
 <th align="left"><b>Rule (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">literal</td><td valign="top">Integer, character, and <tt>true</tt>/<tt>false</tt> literals.</td></tr>
-<tr><td valign="top">enum member</td><td valign="top">Shorthand (<tt>.Red</tt>) or qualified (<tt>Color.Red</tt>, <tt>shapes.Color.Red</tt>).</td></tr>
+<tr class="alt"><td valign="top">enum member</td><td valign="top">Shorthand (<tt>.Red</tt>) or qualified (<tt>Color.Red</tt>, <tt>shapes.Color.Red</tt>).</td></tr>
 <tr><td valign="top">module constant</td><td valign="top">A module-scope <tt>const</tt> integer, a module-qualified constant (<tt>mod.LO</tt>), an enum-member constant, or an alias chain; the initializer may be constant arithmetic.</td></tr>
-<tr><td valign="top">range <tt>start...end</tt></td><td valign="top">Inclusive; both bounds are compile-time constants of the condition's type.</td></tr>
+<tr class="alt"><td valign="top">range <tt>start...end</tt></td><td valign="top">Inclusive; both bounds are compile-time constants of the condition's type.</td></tr>
 <tr><td valign="top">range <tt>start..end</tt></td><td valign="top">Exclusive; <tt>start</tt> included, <tt>end</tt> excluded.</td></tr>
-<tr><td valign="top">enum range</td><td valign="top">Resolves by each member's underlying value, so <tt>enum(uN)</tt> gaps are exact.</td></tr>
+<tr class="alt"><td valign="top">enum range</td><td valign="top">Resolves by each member's underlying value, so <tt>enum(uN)</tt> gaps are exact.</td></tr>
 </table>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
 <tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
@@ -343,13 +343,13 @@ can run. The statement example above is from
 <th align="left"><b>Shape</b></th>
 <th align="left"><b>Rule (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">tagged-union prong <tt>.m =&gt; |val| body</tt></td><td valign="top">Binds an immutable reference to the payload for that tag; shorthand and qualified spellings bind identically.</td></tr>
-<tr><td valign="top">enum prong <tt>.red =&gt; |v| body</tt></td><td valign="top">Binds the switch <b>operand</b> (the enum value), matching Zig. An unused capture is accepted by Z98 (Zig rejects it).</td></tr>
+<tr class="alt"><td valign="top">enum prong <tt>.red =&gt; |v| body</tt></td><td valign="top">Binds the switch <b>operand</b> (the enum value), matching Zig. An unused capture is accepted by Z98 (Zig rejects it).</td></tr>
 <tr><td valign="top"><tt>else =&gt; |c| body</tt></td><td valign="top"><tt>error[3001]</tt> <tt>switch else-prong capture (else =&gt; |capture|) is not supported</tt>.</td></tr>
-<tr><td valign="top">capture on an integer prong</td><td valign="top">Not bound; a use of the name rejects <tt>error[20] identifier '&lt;x&gt;' is not declared or imported in this module</tt>.</td></tr>
+<tr class="alt"><td valign="top">capture on an integer prong</td><td valign="top">Not bound; a use of the name rejects <tt>error[20] identifier '&lt;x&gt;' is not declared or imported in this module</tt>.</td></tr>
 <tr><td valign="top">foreign qualifier (<tt>B.x</tt> on an <tt>A</tt> switch)</td><td valign="top"><tt>error[3071]</tt> <tt>type mismatch in switch case item -- case item type may not be compatible with the switch condition type</tt>.</td></tr>
-<tr><td valign="top">unknown member (<tt>Shape.bogus</tt>, <tt>.bogus</tt>)</td><td valign="top"><tt>error[3071]</tt> <tt>no field or member function named '&lt;x&gt;' in union type</tt> (or <tt>... in enum type</tt>); a related span notes the declaration.</td></tr>
+<tr class="alt"><td valign="top">unknown member (<tt>Shape.bogus</tt>, <tt>.bogus</tt>)</td><td valign="top"><tt>error[3071]</tt> <tt>no field or member function named '&lt;x&gt;' in union type</tt> (or <tt>... in enum type</tt>); a related span notes the declaration.</td></tr>
 </table>
 <p>
 The qualifier and member rejects are pinned by
@@ -370,15 +370,15 @@ advance an outer construct rather than the innermost one.
 <th align="left"><b>Form</b></th>
 <th align="left"><b>Rule (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>label: while ...</tt>, <tt>label: for ...</tt></td><td valign="top">A labeled loop; <tt>break :label</tt>/<tt>continue :label</tt> target it.</td></tr>
-<tr><td valign="top"><tt>blk: { ... }</tt></td><td valign="top">A labeled block; a value-less <tt>break :blk;</tt> leaves it early. It is a statement, not a value producer.</td></tr>
+<tr class="alt"><td valign="top"><tt>blk: { ... }</tt></td><td valign="top">A labeled block; a value-less <tt>break :blk;</tt> leaves it early. It is a statement, not a value producer.</td></tr>
 <tr><td valign="top"><tt>break</tt></td><td valign="top">Exits the innermost <tt>while</tt> or <tt>for</tt>.</td></tr>
-<tr><td valign="top"><tt>break :label</tt></td><td valign="top">Exits the matching loop or labeled block.</td></tr>
+<tr class="alt"><td valign="top"><tt>break :label</tt></td><td valign="top">Exits the matching loop or labeled block.</td></tr>
 <tr><td valign="top"><tt>continue</tt></td><td valign="top">Jumps to the next iteration of the innermost <tt>while</tt> or <tt>for</tt> (for a <tt>for</tt>, through its implicit step).</td></tr>
-<tr><td valign="top"><tt>continue :label</tt></td><td valign="top">Jumps to the next iteration of the matching loop.</td></tr>
+<tr class="alt"><td valign="top"><tt>continue :label</tt></td><td valign="top">Jumps to the next iteration of the matching loop.</td></tr>
 <tr><td valign="top"><tt>break :blk value;</tt></td><td valign="top"><tt>error[2000]</tt> <tt>expected ';' but found ...</tt> &mdash; a value-producing labeled block is not implemented.</td></tr>
-<tr><td valign="top">duplicate labels in one function</td><td valign="top">Accepted; the compiler does not reject a duplicate, and a <tt>continue :outer</tt> binds the nearest label with that name. Keep labels unique by convention.</td></tr>
+<tr class="alt"><td valign="top">duplicate labels in one function</td><td valign="top">Accepted; the compiler does not reject a duplicate, and a <tt>continue :outer</tt> binds the nearest label with that name. Keep labels unique by convention.</td></tr>
 </table>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
 <tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
@@ -420,13 +420,13 @@ labeled <tt>while</tt>, a labeled switch-in-loop, and a literal
 <th align="left"><b>Rule</b></th>
 <th align="left"><b>Measured</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>if</tt>/<tt>while</tt> capture conditions are optionals or error unions.</td><td valign="top">A capture on any other condition is <tt>error[3058] capture condition must be an optional or error union type</tt>.</td></tr>
-<tr><td valign="top"><tt>switch</tt> prong captures bind the condition's payload.</td><td valign="top">A tagged-union prong binds the payload; an enum prong binds the operand; an <tt>else</tt> prong may not capture.</td></tr>
+<tr class="alt"><td valign="top"><tt>switch</tt> prong captures bind the condition's payload.</td><td valign="top">A tagged-union prong binds the payload; an enum prong binds the operand; an <tt>else</tt> prong may not capture.</td></tr>
 <tr><td valign="top">All capture bindings are immutable.</td><td valign="top">Assignment to an <tt>if</tt>/<tt>while</tt>/<tt>for</tt>/<tt>switch</tt> capture binding is <tt>error[3002]</tt> <tt>cannot assign to immutable variable</tt>.</td></tr>
-<tr><td valign="top">A <tt>|*item|</tt> capture is a pointer; its pointee is writable.</td><td valign="top">The binding is immutable but <tt>item.*</tt>/<tt>item.field</tt> writes through to the iterable. A const element type (<tt>[]const T</tt>/<tt>*const [N]T</tt>) or a const-bound array yields <tt>*const T</tt>, so the same writes reject through <tt>error[3002]</tt>; a const binding of a mutable slice keeps <tt>*T</tt>.</td></tr>
+<tr class="alt"><td valign="top">A <tt>|*item|</tt> capture is a pointer; its pointee is writable.</td><td valign="top">The binding is immutable but <tt>item.*</tt>/<tt>item.field</tt> writes through to the iterable. A const element type (<tt>[]const T</tt>/<tt>*const [N]T</tt>) or a const-bound array yields <tt>*const T</tt>, so the same writes reject through <tt>error[3002]</tt>; a const binding of a mutable slice keeps <tt>*T</tt>.</td></tr>
 <tr><td valign="top">A capture may not shadow or redeclare an enclosing name.</td><td valign="top"><tt>error[3057] local declaration shadows an earlier declaration in an enclosing scope</tt>, with a note at the previous declaration.</td></tr>
-<tr><td valign="top"><tt>_</tt> discards a capture.</td><td valign="top">A discarded name is not bound; it may be reused freely.</td></tr>
+<tr class="alt"><td valign="top"><tt>_</tt> discards a capture.</td><td valign="top">A discarded name is not bound; it may be reused freely.</td></tr>
 <tr><td valign="top">A capture is scoped to its construct.</td><td valign="top">A <tt>while</tt>/<tt>for</tt>/switch capture is visible in the body or prong only, and an <tt>if</tt> capture is visible in the then arm only. An <tt>else</tt>-arm use of an <tt>if</tt> capture is <tt>error[20]</tt> <tt>identifier '&lt;x&gt;' is not declared or imported in this module</tt> (rc 2, no C emitted), matching Zig's <tt>use of undeclared identifier</tt>; do not read an <tt>if</tt> capture in its <tt>else</tt> arm.</td></tr>
 </table>
 <p>
@@ -443,19 +443,19 @@ The <tt>for</tt> index capture, when present, is a separate immutable
 <th align="left"><b>Code</b></th>
 <th align="left"><b>Message</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>error[20]</tt></td><td valign="top"><tt>identifier '&lt;x&gt;' is not declared or imported in this module</tt> (a capture used on a prong that does not bind one, or an <tt>if</tt> capture used in its <tt>else</tt> arm).</td></tr>
-<tr><td valign="top"><tt>error[2000]</tt></td><td valign="top">Parse rejects: <tt>';' not allowed before 'else' ...</tt>; <tt>expected expression</tt> for <tt>else |err|</tt>; <tt>expected ';' but found ...</tt> for a value-producing labeled block; <tt>expected ')' but found ','</tt> for an index range over a range iterable.</td></tr>
+<tr class="alt"><td valign="top"><tt>error[2000]</tt></td><td valign="top">Parse rejects: <tt>';' not allowed before 'else' ...</tt>; <tt>expected expression</tt> for <tt>else |err|</tt>; <tt>expected ';' but found ...</tt> for a value-producing labeled block; <tt>expected ')' but found ','</tt> for an index range over a range iterable.</td></tr>
 <tr><td valign="top"><tt>error[3000]</tt></td><td valign="top"><tt>explicit index range requires an index capture ('|item, index|')</tt>; <tt>non-matching for loop lengths: the index range and the iterable differ in length</tt>.</td></tr>
-<tr><td valign="top"><tt>error[3001]</tt></td><td valign="top"><tt>switch else-prong capture (else =&gt; |capture|) is not supported</tt>.</td></tr>
+<tr class="alt"><td valign="top"><tt>error[3001]</tt></td><td valign="top"><tt>switch else-prong capture (else =&gt; |capture|) is not supported</tt>.</td></tr>
 <tr><td valign="top"><tt>error[3002]</tt></td><td valign="top"><tt>cannot assign to immutable variable</tt> (assignment through a capture).</td></tr>
-<tr><td valign="top"><tt>error[3057]</tt></td><td valign="top"><tt>local declaration shadows an earlier declaration in an enclosing scope</tt> (capture shadows an outer binding).</td></tr>
+<tr class="alt"><td valign="top"><tt>error[3057]</tt></td><td valign="top"><tt>local declaration shadows an earlier declaration in an enclosing scope</tt> (capture shadows an outer binding).</td></tr>
 <tr><td valign="top"><tt>error[3058]</tt></td><td valign="top"><tt>condition must be of type 'bool'</tt>; with a capture, <tt>capture condition must be an optional or error union type</tt>.</td></tr>
-<tr><td valign="top"><tt>error[3059]</tt></td><td valign="top"><tt>if expression without 'else' cannot be used as a value (its type is 'void')</tt>.</td></tr>
+<tr class="alt"><td valign="top"><tt>error[3059]</tt></td><td valign="top"><tt>if expression without 'else' cannot be used as a value (its type is 'void')</tt>.</td></tr>
 <tr><td valign="top"><tt>error[3068]</tt></td><td valign="top"><tt>switch must have an 'else' prong</tt>.</td></tr>
-<tr><td valign="top"><tt>error[3071]</tt></td><td valign="top"><tt>type mismatch in switch case item -- case item type may not be compatible with the switch condition type</tt>; <tt>no field or member function named '&lt;x&gt;' in union type</tt>/<tt>in enum type</tt>.</td></tr>
+<tr class="alt"><td valign="top"><tt>error[3071]</tt></td><td valign="top"><tt>type mismatch in switch case item -- case item type may not be compatible with the switch condition type</tt>; <tt>no field or member function named '&lt;x&gt;' in union type</tt>/<tt>in enum type</tt>.</td></tr>
 <tr><td valign="top"><tt>error[3077]</tt></td><td valign="top"><tt>expression nesting too deep for semantic analysis (limit 130)</tt> (the semantic-analysis depth limit).</td></tr>
-<tr><td valign="top"><tt>error[3078]</tt></td><td valign="top"><tt>mutable for-item capture requires an addressable element (a range or a copied array value has none)</tt>; <tt>mutable for-item capture requires an iterable with a resolvable element type</tt>.</td></tr>
+<tr class="alt"><td valign="top"><tt>error[3078]</tt></td><td valign="top"><tt>mutable for-item capture requires an addressable element (a range or a copied array value has none)</tt>; <tt>mutable for-item capture requires an iterable with a resolvable element type</tt>.</td></tr>
 </table>
 <p>
 For the full code list see the

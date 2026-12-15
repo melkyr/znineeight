@@ -46,15 +46,15 @@ are named where one exists.
 <th align="left"><b>Spelling</b></th>
 <th align="left"><b>Notes</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">local declaration</td><td valign="top"><tt>var name[: T] = init;</tt><br><tt>const name[: T] = init;</tt></td><td valign="top"><tt>var</tt> is mutable, <tt>const</tt> immutable; the annotation is optional; see Declarations.</td></tr>
-<tr><td valign="top">container declaration</td><td valign="top"><tt>const</tt>/<tt>var</tt>/<tt>pub const</tt>, <tt>fn</tt>, <tt>extern</tt>, <tt>export</tt>, <tt>test</tt>, <tt>struct</tt>/<tt>enum</tt>/<tt>union</tt></td><td valign="top">At module scope the dispatcher accepts the same declaration family; these are the grammar and type pages' subjects.</td></tr>
+<tr class="alt"><td valign="top">container declaration</td><td valign="top"><tt>const</tt>/<tt>var</tt>/<tt>pub const</tt>, <tt>fn</tt>, <tt>extern</tt>, <tt>export</tt>, <tt>test</tt>, <tt>struct</tt>/<tt>enum</tt>/<tt>union</tt></td><td valign="top">At module scope the dispatcher accepts the same declaration family; these are the grammar and type pages' subjects.</td></tr>
 <tr><td valign="top">assignment</td><td valign="top"><tt>lhs = rhs;</tt><br><tt>lhs op= rhs;</tt></td><td valign="top"><tt>lhs</tt> must be a mutable l-value; assignment is a statement, not an expression (one per statement; not associative); see Assignment.</td></tr>
-<tr><td valign="top">expression statement</td><td valign="top"><tt>expr;</tt></td><td valign="top">A call or other expression evaluated for its effect; see Expression statements and discard.</td></tr>
+<tr class="alt"><td valign="top">expression statement</td><td valign="top"><tt>expr;</tt></td><td valign="top">A call or other expression evaluated for its effect; see Expression statements and discard.</td></tr>
 <tr><td valign="top">discard</td><td valign="top"><tt>_ = expr;</tt></td><td valign="top">Explicitly evaluates <tt>expr</tt> and drops the result.</td></tr>
-<tr><td valign="top">block</td><td valign="top"><tt>{ ... }</tt></td><td valign="top">A nested scope; see Blocks and scope.</td></tr>
+<tr class="alt"><td valign="top">block</td><td valign="top"><tt>{ ... }</tt></td><td valign="top">A nested scope; see Blocks and scope.</td></tr>
 <tr><td valign="top"><tt>defer</tt>/<tt>errdefer</tt></td><td valign="top"><tt>defer statement</tt><br><tt>errdefer statement</tt></td><td valign="top">Schedules the inner statement for scope exit; see <tt>defer</tt> and <tt>errdefer</tt>.</td></tr>
-<tr><td valign="top">control flow</td><td valign="top"><tt>if</tt>, <tt>while</tt>, <tt>for</tt>, <tt>switch</tt>, <tt>return</tt>, <tt>break</tt>, <tt>continue</tt>, <tt>label: statement</tt></td><td valign="top"><a href="vol4-13-control-flow.html">The Control flow page</a> owns these; this page keeps only the statement-level syntax rules.</td></tr>
+<tr class="alt"><td valign="top">control flow</td><td valign="top"><tt>if</tt>, <tt>while</tt>, <tt>for</tt>, <tt>switch</tt>, <tt>return</tt>, <tt>break</tt>, <tt>continue</tt>, <tt>label: statement</tt></td><td valign="top"><a href="vol4-13-control-flow.html">The Control flow page</a> owns these; this page keeps only the statement-level syntax rules.</td></tr>
 <tr><td valign="top">empty statement</td><td valign="top"><tt>;</tt></td><td valign="top">Parsed and skipped.</td></tr>
 </table>
 
@@ -69,11 +69,11 @@ initializer is required unless it is <tt>undefined</tt>.
 <th align="left"><b>Form</b></th>
 <th align="left"><b>Result (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>var x: u32 = 0;</tt></td><td valign="top">Mutable local.</td></tr>
-<tr><td valign="top"><tt>const limit: u32 = 3;</tt></td><td valign="top">Immutable local.</td></tr>
+<tr class="alt"><td valign="top"><tt>const limit: u32 = 3;</tt></td><td valign="top">Immutable local.</td></tr>
 <tr><td valign="top"><tt>var x = 0;</tt></td><td valign="top">Type inferred from the initializer.</td></tr>
-<tr><td valign="top"><tt>var x: u32 = undefined;</tt></td><td valign="top">Accepted; the binding is uninitialized until the first store (verified: assigns then prints).</td></tr>
+<tr class="alt"><td valign="top"><tt>var x: u32 = undefined;</tt></td><td valign="top">Accepted; the binding is uninitialized until the first store (verified: assigns then prints).</td></tr>
 <tr><td valign="top"><tt>var x: u32;</tt></td><td valign="top"><tt>error[3014]</tt> <tt>variable must be initialized; use '= undefined' to opt out</tt>, rc 2, 0 <tt>.c</tt>.</td></tr>
 </table>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
@@ -99,11 +99,11 @@ parse-level <tt>error[2000]</tt>.
 <th align="left"><b>Operators</b></th>
 <th align="left"><b>Meaning</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>=</tt></td><td valign="top">Plain store.</td></tr>
-<tr><td valign="top"><tt>+=</tt> <tt>-=</tt> <tt>*=</tt> <tt>/=</tt> <tt>%=</tt></td><td valign="top">Arithmetic compound store.</td></tr>
+<tr class="alt"><td valign="top"><tt>+=</tt> <tt>-=</tt> <tt>*=</tt> <tt>/=</tt> <tt>%=</tt></td><td valign="top">Arithmetic compound store.</td></tr>
 <tr><td valign="top"><tt>&lt;&lt;=</tt> <tt>&gt;&gt;=</tt> <tt>&amp;=</tt> <tt>|=</tt> <tt>^=</tt></td><td valign="top">Shift and bitwise compound store.</td></tr>
-<tr><td valign="top"><tt>+%=</tt> <tt>-%=</tt> <tt>*%=</tt></td><td valign="top">Wrapping compound store.</td></tr>
+<tr class="alt"><td valign="top"><tt>+%=</tt> <tt>-%=</tt> <tt>*%=</tt></td><td valign="top">Wrapping compound store.</td></tr>
 <tr><td valign="top"><tt>+|=</tt> <tt>-|=</tt> <tt>*|=</tt> <tt>&lt;&lt;|=</tt></td><td valign="top">Saturating compound store.</td></tr>
 </table>
 <p>
@@ -252,11 +252,11 @@ target loop or labeled block is declared <b>inside</b> the body is allowed.
 <th align="left"><b>Message</b></th>
 <th align="left"><b>Shape</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>error[3051]</tt></td><td valign="top"><tt>cannot return from defer expression</tt></td><td valign="top"><tt>return</tt> anywhere inside a <tt>defer</tt>/<tt>errdefer</tt> body.</td></tr>
-<tr><td valign="top"><tt>error[3052]</tt></td><td valign="top"><tt>cannot break out of defer expression</tt></td><td valign="top"><tt>break</tt> that transfers control out of the body.</td></tr>
+<tr class="alt"><td valign="top"><tt>error[3052]</tt></td><td valign="top"><tt>cannot break out of defer expression</tt></td><td valign="top"><tt>break</tt> that transfers control out of the body.</td></tr>
 <tr><td valign="top"><tt>error[3053]</tt></td><td valign="top"><tt>cannot continue out of defer expression</tt></td><td valign="top"><tt>continue</tt> that transfers control out of the body.</td></tr>
-<tr><td valign="top"><tt>error[3054]</tt></td><td valign="top"><tt>'try' not allowed inside defer expression</tt></td><td valign="top"><tt>try</tt> inside the body.</td></tr>
+<tr class="alt"><td valign="top"><tt>error[3054]</tt></td><td valign="top"><tt>'try' not allowed inside defer expression</tt></td><td valign="top"><tt>try</tt> inside the body.</td></tr>
 </table>
 <p>
 All four reject at level 0 (rc 2, 0 <tt>.c</tt>); the rejected and accepted halves
@@ -270,11 +270,11 @@ are pinned by <tt>repro/mi_matrix/defer_control_flow_reject_xmod</tt> and
 <th align="left"><b>Rule</b></th>
 <th align="left"><b>Measured</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">Declarations and expression statements end with <tt>;</tt>; so do <tt>return</tt>, <tt>break</tt>, and <tt>continue</tt>.</td><td valign="top">The parser expects the terminator at statement end.</td></tr>
-<tr><td valign="top">A <tt>;</tt> may not precede <tt>else</tt>.</td><td valign="top"><tt>error[2000]</tt> <tt>';' not allowed before 'else' - use braces: if (cond) { ... } else { ... }</tt>. Use braces, or omit the semicolon (<tt>if (a) return 1 else return 0;</tt> &mdash; verified).</td></tr>
+<tr class="alt"><td valign="top">A <tt>;</tt> may not precede <tt>else</tt>.</td><td valign="top"><tt>error[2000]</tt> <tt>';' not allowed before 'else' - use braces: if (cond) { ... } else { ... }</tt>. Use braces, or omit the semicolon (<tt>if (a) return 1 else return 0;</tt> &mdash; verified).</td></tr>
 <tr><td valign="top">An empty statement <tt>;</tt> is legal.</td><td valign="top">Parsed and skipped; a run of <tt>; ;</tt> is a no-op.</td></tr>
-<tr><td valign="top">Assignment may not appear where an expression is expected &mdash; a condition, a parenthesized expression, an initializer, a return value, a call or builtin argument, an index/slice bound, a literal element, an <tt>if</tt>/<tt>switch</tt> arm, or a <tt>for</tt> bound.</td><td valign="top"><tt>error[2000]</tt> at parse time (<tt>repro/mi_matrix/cond_assign_reject_xmod</tt>, <tt>repro/mi_matrix/assignment_expr_reject_xmod</tt>).</td></tr>
+<tr class="alt"><td valign="top">Assignment may not appear where an expression is expected &mdash; a condition, a parenthesized expression, an initializer, a return value, a call or builtin argument, an index/slice bound, a literal element, an <tt>if</tt>/<tt>switch</tt> arm, or a <tt>for</tt> bound.</td><td valign="top"><tt>error[2000]</tt> at parse time (<tt>repro/mi_matrix/cond_assign_reject_xmod</tt>, <tt>repro/mi_matrix/assignment_expr_reject_xmod</tt>).</td></tr>
 <tr><td valign="top">Braces are optional around a single <tt>if</tt>/<tt>while</tt>/<tt>for</tt> body.</td><td valign="top">The single statement is normalized into a synthetic block.</td></tr>
 </table>
 
@@ -284,15 +284,15 @@ are pinned by <tt>repro/mi_matrix/defer_control_flow_reject_xmod</tt> and
 <th align="left"><b>Code</b></th>
 <th align="left"><b>Message</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>error[20]</tt></td><td valign="top"><tt>identifier '&lt;x&gt;' is not declared or imported in this module</tt> (undeclared name on the right of a discard).</td></tr>
-<tr><td valign="top"><tt>error[2000]</tt></td><td valign="top">Parse-level rejects: <tt>expected ')' / ']' / ',' / ';' but found token</tt> / <tt>unexpected token</tt> (assignment where an expression is expected &mdash; a condition, a parenthesized expression, an initializer, a return value, a call argument, an index, a literal element, an arm, or a for bound), and <tt>';' not allowed before 'else' - use braces: if (cond) { ... } else { ... }</tt>.</td></tr>
+<tr class="alt"><td valign="top"><tt>error[2000]</tt></td><td valign="top">Parse-level rejects: <tt>expected ')' / ']' / ',' / ';' but found token</tt> / <tt>unexpected token</tt> (assignment where an expression is expected &mdash; a condition, a parenthesized expression, an initializer, a return value, a call argument, an index, a literal element, an arm, or a for bound), and <tt>';' not allowed before 'else' - use braces: if (cond) { ... } else { ... }</tt>.</td></tr>
 <tr><td valign="top"><tt>error[3002]</tt></td><td valign="top"><tt>cannot assign to immutable variable</tt> (write to a <tt>const</tt>, parameter, capture, or const view).</td></tr>
-<tr><td valign="top"><tt>error[3014]</tt></td><td valign="top"><tt>variable must be initialized; use '= undefined' to opt out</tt>.</td></tr>
+<tr class="alt"><td valign="top"><tt>error[3014]</tt></td><td valign="top"><tt>variable must be initialized; use '= undefined' to opt out</tt>.</td></tr>
 <tr><td valign="top"><tt>error[3015]</tt></td><td valign="top"><tt>error union result is ignored; use 'try', 'catch', or assign the result</tt>.</td></tr>
-<tr><td valign="top"><tt>error[3051]</tt></td><td valign="top"><tt>cannot return from defer expression</tt>.</td></tr>
+<tr class="alt"><td valign="top"><tt>error[3051]</tt></td><td valign="top"><tt>cannot return from defer expression</tt>.</td></tr>
 <tr><td valign="top"><tt>error[3052]</tt></td><td valign="top"><tt>cannot break out of defer expression</tt>.</td></tr>
-<tr><td valign="top"><tt>error[3053]</tt></td><td valign="top"><tt>cannot continue out of defer expression</tt>.</td></tr>
+<tr class="alt"><td valign="top"><tt>error[3053]</tt></td><td valign="top"><tt>cannot continue out of defer expression</tt>.</td></tr>
 <tr><td valign="top"><tt>error[3054]</tt></td><td valign="top"><tt>'try' not allowed inside defer expression</tt>.</td></tr>
 </table>
 

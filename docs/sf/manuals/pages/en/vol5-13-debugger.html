@@ -483,14 +483,14 @@ Linux (DWARF-in-ELF), mingw (DWARF-in-PE), and MSVC 6 (embedded COFF) are the
 three supported debug-info shapes; OpenWatcom emits DWARF-in-PE by default:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
-# Linux
-gcc -m32 -std=c89 -O0 -g -gdwarf-2 -fno-omit-frame-pointer -I . -c *.c
-# mingw 9x ABI (DWARF-in-PE)
-i686-w64-mingw32-gcc -m32 -std=c89 -O0 -g -gdwarf-2 -fno-omit-frame-pointer -DZIG_NO_CRT -I . -c *.c
-# MSVC 6 (embedded COFF line records, not PDB; /Oy- keeps frame pointers)
-cl /Z7 /Oy- /c *.c  &amp;&amp;  link /DEBUG /DEBUGTYPE:COFF ...
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
+$ # Linux
+$ gcc -m32 -std=c89 -O0 -g -gdwarf-2 -fno-omit-frame-pointer -I . -c *.c
+$ # mingw 9x ABI (DWARF-in-PE)
+$ i686-w64-mingw32-gcc -m32 -std=c89 -O0 -g -gdwarf-2 -fno-omit-frame-pointer -DZIG_NO_CRT -I . -c *.c
+$ # MSVC 6 (embedded COFF line records, not PDB; /Oy- keeps frame pointers)
+$ cl /Z7 /Oy- /c *.c  &amp;&amp;  link /DEBUG /DEBUGTYPE:COFF ...
 </pre></td></tr></table>
 <p>
 Then run <tt>z9dbg &lt;prog&gt;</tt>. Commands are

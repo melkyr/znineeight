@@ -757,11 +757,11 @@ of those calls returned success under wine:
 <th align="left">Call</th>
 <th align="left">What the run returned</th>
 </tr>
-<tr class="alt">
+<tr >
 <td><tt>CreateProcessA</tt> + <tt>DEBUG_ONLY_THIS_PROCESS</tt></td>
 <td>nonzero; the target was created and attached</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>WaitForDebugEvent</tt> / <tt>ContinueDebugEvent</tt></td>
 <td>the event loop ran from create-process to exit-process</td>
 </tr>
@@ -769,7 +769,7 @@ of those calls returned success under wine:
 <td><tt>GetThreadContext</tt> + <tt>CONTEXT_FULL</tt></td>
 <td><tt>1</tt> (success)</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>VirtualQuery</tt> + <tt>_MEMORY_BASIC_INFORMATION</tt></td>
 <td><tt>28</tt> bytes written; region size <tt>4096</tt></td>
 </tr>
@@ -777,7 +777,7 @@ of those calls returned success under wine:
 <td><tt>ReadProcessMemory</tt> / <tt>WriteProcessMemory</tt></td>
 <td>the entry byte was read, patched to <tt>0xCC</tt>, and restored</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>INT3</tt> patching</td>
 <td>a breakpoint exception fired at the patched entry address</td>
 </tr>

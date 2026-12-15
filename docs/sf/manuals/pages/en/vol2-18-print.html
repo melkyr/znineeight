@@ -105,11 +105,11 @@ decimal, <tt>x</tt> for hexadecimal, <tt>c</tt> for a single character, and
 <th align="left">Form</th>
 <th align="left">Writes</th>
 </tr>
-<tr class="alt">
+<tr >
 <td><tt>{}</tt></td>
 <td>The value in its default form: a decimal integer, <tt>true</tt>/<tt>false</tt>, a decimal float, the member name of an enum, a named error, the generated form of an aggregate, or a tagged pointer address.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>{d}</tt></td>
 <td>Decimal. For an enum this is the numeric value even though <tt>{}</tt> prints the member name.</td>
 </tr>
@@ -117,7 +117,7 @@ decimal, <tt>x</tt> for hexadecimal, <tt>c</tt> for a single character, and
 <td><tt>{x}</tt></td>
 <td>Lowercase hexadecimal. A negative signed value prints a minus sign followed by the hex magnitude. For a float it is the C89 hex-float form.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>{c}</tt></td>
 <td>One byte, written as a character. This is the only form that accepts a <tt>u8</tt> as text.</td>
 </tr>
@@ -140,7 +140,7 @@ diagnostic is a compile-time rejection, not a run-time branch.
 <th align="left"><tt>{c}</tt></th>
 <th align="left"><tt>{s}</tt></th>
 </tr>
-<tr class="alt">
+<tr >
 <td><tt>bool</tt></td>
 <td><tt>true</tt>/<tt>false</tt></td>
 <td>3013</td>
@@ -148,7 +148,7 @@ diagnostic is a compile-time rejection, not a run-time branch.
 <td>3013</td>
 <td>3013</td>
 </tr>
-<tr>
+<tr class="alt">
 <td>integers: <tt>iN</tt>/<tt>uN</tt>, <tt>usize</tt>/<tt>isize</tt>, <tt>c_char</tt></td>
 <td>decimal</td>
 <td>decimal</td>
@@ -164,7 +164,7 @@ diagnostic is a compile-time rejection, not a run-time branch.
 <td>3013 (a bounded residual)</td>
 <td>3013</td>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>f32</tt> / <tt>f64</tt></td>
 <td>decimal; an integral value omits <tt>.0</tt></td>
 <td>decimal</td>
@@ -180,7 +180,7 @@ diagnostic is a compile-time rejection, not a run-time branch.
 <td>3013</td>
 <td>3013</td>
 </tr>
-<tr>
+<tr class="alt">
 <td>an error set</td>
 <td><tt>error.Name</tt></td>
 <td>3013</td>
@@ -196,7 +196,7 @@ diagnostic is a compile-time rejection, not a run-time branch.
 <td>3013</td>
 <td>3013</td>
 </tr>
-<tr>
+<tr class="alt">
 <td>a bare <tt>union</tt></td>
 <td>the placeholder <tt>.{ ... }</tt>; the fields are not walked</td>
 <td>3013</td>
@@ -212,7 +212,7 @@ diagnostic is a compile-time rejection, not a run-time branch.
 <td>3013</td>
 <td>3013</td>
 </tr>
-<tr>
+<tr class="alt">
 <td>a <tt>packed union</tt> whose members are all scalars</td>
 <td>the generated <tt>.{ ... }</tt> form</td>
 <td>3013</td>
@@ -228,7 +228,7 @@ diagnostic is a compile-time rejection, not a run-time branch.
 <td>3063</td>
 <td>3063</td>
 </tr>
-<tr>
+<tr class="alt">
 <td>a one-item pointer <tt>*T</tt> / <tt>*const T</tt></td>
 <td><tt>T@</tt> followed by lowercase hex, with no <tt>0x</tt></td>
 <td>3013</td>
@@ -244,7 +244,7 @@ diagnostic is a compile-time rejection, not a run-time branch.
 <td>3013</td>
 <td>the raw bytes</td>
 </tr>
-<tr>
+<tr class="alt">
 <td>a fixed array <tt>[N]T</tt>, an optional <tt>?T</tt>, an error union <tt>E!T</tt>, a function value, <tt>void</tt>, <tt>null</tt>, <tt>type</tt>, <tt>undefined</tt></td>
 <td>3063</td>
 <td>3063</td>
@@ -275,8 +275,8 @@ makes it unprintable. The walk is capped at depth three; past that the
 generated printer writes <tt>.{ ... }</tt> instead of descending further.
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/print.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 plain struct   .{ .x = 1, .y = 2 }
 nested struct  .{ .inner = .{ .a = 1, .b = true }, .z = 9 }
 tuple          .{ 1, 2, 3 }

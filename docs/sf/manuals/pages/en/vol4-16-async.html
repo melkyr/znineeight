@@ -85,7 +85,7 @@ fn worker(out: *i32) void {
 <th align="left"><b>Result</b></th>
 <th align="left"><b>Semantics</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>@asyncInit(ctx, buf, fn, args)</tt></td>
 <td valign="top"><tt>*void</tt></td>
 <td valign="top">Initialize a fresh root frame for the suspending function
@@ -96,7 +96,7 @@ header (<tt>used = 0</tt>, sticky <tt>oom = 0</tt>; the caller supplied
 <tt>capacity</tt>), and copies the <tt>args</tt> record <b>positionally</b> into
 <tt>fn</tt>'s parameters.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>@asyncSuspend(data)</tt></td>
 <td valign="top"><tt>*void</tt></td>
 <td valign="top">An explicit suspension point. Valid only inside a suspending
@@ -113,7 +113,7 @@ non-<tt>null</tt> <tt>?*void</tt> sentinel.</td>
 <tt>null</tt> when the coroutine has finished, non-<tt>null</tt> while it is
 still suspended. It updates no scheduler state; the caller owns that.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>@asyncFrameSize(fn)</tt></td>
 <td valign="top">untyped integer literal</td>
 <td valign="top">Compile-time byte size of <tt>fn</tt>'s root frame. <tt>fn</tt>
@@ -169,21 +169,21 @@ parameter). The exact order:
 <th align="left"><b>Field</b></th>
 <th align="left"><b>Meaning</b></th>
 </tr>
-<tr class="alt"><td valign="top">0</td><td valign="top"><tt>step</tt></td>
+<tr ><td valign="top">0</td><td valign="top"><tt>step</tt></td>
 <td valign="top">pointer-sized address of <tt>__Z98Step_&lt;f&gt;</tt> at offset&nbsp;0</td></tr>
-<tr><td valign="top">1</td><td valign="top"><tt>ctx</tt></td>
+<tr class="alt"><td valign="top">1</td><td valign="top"><tt>ctx</tt></td>
 <td valign="top">the per-task Context pool pointer, at the next pointer-sized slot</td></tr>
 <tr><td valign="top">2</td><td valign="top"><tt>state</tt></td>
 <td valign="top"><tt>u8</tt>, <tt>u16</tt>, or <tt>u32</tt> (see below)</td></tr>
-<tr><td valign="top">3</td><td valign="top"><tt>param</tt></td>
+<tr class="alt"><td valign="top">3</td><td valign="top"><tt>param</tt></td>
 <td valign="top">each coroutine parameter, in declaration order</td></tr>
 <tr><td valign="top">4</td><td valign="top"><tt>live</tt></td>
 <td valign="top">each local live across at least one suspension</td></tr>
-<tr><td valign="top">5</td><td valign="top"><tt>child</tt></td>
+<tr class="alt"><td valign="top">5</td><td valign="top"><tt>child</tt></td>
 <td valign="top">one child-frame slot when the function awaits</td></tr>
 <tr><td valign="top">6</td><td valign="top"><tt>result</tt></td>
 <td valign="top">one slot for a value returned through an await</td></tr>
-<tr><td valign="top">7</td><td valign="top"><tt>parent_result</tt></td>
+<tr class="alt"><td valign="top">7</td><td valign="top"><tt>parent_result</tt></td>
 <td valign="top">one slot per value-returning await, in program order</td></tr>
 </table>
 <p>
@@ -218,8 +218,8 @@ point in the function (<tt>async_analysis.zig:520-531</tt>):
 <th align="left"><b>Suspension points</b></th>
 <th align="left"><b>State type</b></th>
 </tr>
-<tr class="alt"><td valign="top">at most 255</td><td valign="top"><tt>u8</tt></td></tr>
-<tr><td valign="top">at most 65535</td><td valign="top"><tt>u16</tt></td></tr>
+<tr ><td valign="top">at most 255</td><td valign="top"><tt>u8</tt></td></tr>
+<tr class="alt"><td valign="top">at most 65535</td><td valign="top"><tt>u16</tt></td></tr>
 <tr><td valign="top">more</td><td valign="top"><tt>u32</tt></td></tr>
 </table>
 <p>
@@ -239,10 +239,10 @@ buffer. Fresh measurements on the fixed compiler:
 <th align="left"><b>Function (source)</b></th>
 <th align="left"><b>@asyncFrameSize</b></th>
 </tr>
-<tr class="alt"><td valign="top"><tt>worker</tt> (vol2/builtins/async.z98)</td><td valign="top">88</td></tr>
-<tr><td valign="top"><tt>task</tt> (vol3/tasks.z98)</td><td valign="top">168</td></tr>
+<tr ><td valign="top"><tt>worker</tt> (vol2/builtins/async.z98)</td><td valign="top">88</td></tr>
+<tr class="alt"><td valign="top"><tt>task</tt> (vol3/tasks.z98)</td><td valign="top">168</td></tr>
 <tr><td valign="top"><tt>worker</tt> (async_frame_xmod)</td><td valign="top">72</td></tr>
-<tr><td valign="top"><tt>caller</tt> (async_await_xmod)</td><td valign="top">72</td></tr>
+<tr class="alt"><td valign="top"><tt>caller</tt> (async_await_xmod)</td><td valign="top">72</td></tr>
 <tr><td valign="top"><tt>level1</tt> (async_pool_xmod)</td><td valign="top">80</td></tr>
 </table>
 
@@ -261,13 +261,13 @@ rather than corrupting every child frame. Back it with an 8-aligned type such as
 <th align="left"><b>Field</b></th>
 <th align="left"><b>Meaning</b></th>
 </tr>
-<tr class="alt"><td valign="top">0</td><td valign="top"><tt>used: usize</tt></td>
+<tr ><td valign="top">0</td><td valign="top"><tt>used: usize</tt></td>
 <td valign="top">bump pointer; rounded up to 8 before each <tt>contextAlloc</tt></td></tr>
-<tr><td valign="top">4</td><td valign="top"><tt>capacity: usize</tt></td>
+<tr class="alt"><td valign="top">4</td><td valign="top"><tt>capacity: usize</tt></td>
 <td valign="top">usable pool bytes after the header (<tt>buf.len - 16</tt>)</td></tr>
 <tr><td valign="top">8</td><td valign="top"><tt>oom: bool</tt></td>
 <td valign="top">sticky exhaustion flag</td></tr>
-<tr><td valign="top">9..15</td><td valign="top">padding</td>
+<tr class="alt"><td valign="top">9..15</td><td valign="top">padding</td>
 <td valign="top">keeps the pool base at 8-alignment</td></tr>
 </table>
 <p>
@@ -294,10 +294,10 @@ checks; <tt>-ffast</tt> emits neither. The alignment check in
 <th align="left"><b>Site</b></th>
 <th align="left"><b>Condition</b></th>
 </tr>
-<tr class="alt"><td valign="top"><tt>@asyncResume(frame, arg)</tt></td>
+<tr ><td valign="top"><tt>@asyncResume(frame, arg)</tt></td>
 <td valign="top">Traps if the frame's step word (offset&nbsp;0) is zero
 (<tt>lower.zig:6057-6062</tt>).</td></tr>
-<tr><td valign="top"><tt>@asyncInit(ctx, buf, fn, args)</tt></td>
+<tr class="alt"><td valign="top"><tt>@asyncInit(ctx, buf, fn, args)</tt></td>
 <td valign="top">Traps when the frame size is compile-time known <b>and</b>
 <tt>buf</tt> points at a concrete <tt>[N]u8</tt> array with
 <tt>N &lt; @asyncFrameSize(fn)</tt> (<tt>lower.zig:5966-5997</tt>). A slice or
@@ -319,21 +319,21 @@ The scheduler and per-task child-frame pool are library code, re-exported as
 <th align="left"><b>Symbol</b></th>
 <th align="left"><b>Definition</b></th>
 </tr>
-<tr class="alt"><td valign="top"><tt>TaskState</tt></td>
+<tr ><td valign="top"><tt>TaskState</tt></td>
 <td valign="top"><tt>enum(u8) { ready = 0, running = 1, suspended = 2, done = 3,
 cancelled = 4 }</tt></td></tr>
-<tr><td valign="top"><tt>FrameError</tt></td>
+<tr class="alt"><td valign="top"><tt>FrameError</tt></td>
 <td valign="top"><tt>error{OutOfFrame}</tt></td></tr>
 <tr><td valign="top"><tt>StepFn</tt></td>
 <td valign="top"><tt>fn(frame: *void, arg: ?*void) ?*void</tt> &mdash; the
 documented <tt>__async_step_&lt;f&gt;</tt> ABI alias only; the scheduler never
 stores or passes one.</td></tr>
-<tr><td valign="top"><tt>HEADER_SIZE</tt></td>
+<tr class="alt"><td valign="top"><tt>HEADER_SIZE</tt></td>
 <td valign="top"><tt>usize = 16</tt></td></tr>
 <tr><td valign="top"><tt>Context</tt></td>
 <td valign="top"><tt>{ used: usize, capacity: usize, oom: bool }</tt> plus
 padding to 16 bytes; the pool header.</td></tr>
-<tr><td valign="top"><tt>Task</tt></td>
+<tr class="alt"><td valign="top"><tt>Task</tt></td>
 <td valign="top"><tt>{ frame: *void, ctx: *Context, state: TaskState,
 cancel_requested: bool, result: *void, arg: *void, waiting_on: *Task,
 has_waiting_on: bool }</tt>. Stores <b>no</b> step pointer.</td></tr>
@@ -348,10 +348,10 @@ current: usize, in_task: bool }</tt>; wraps a caller-owned array of pointers.</t
 <th align="left"><b>Signature</b></th>
 <th align="left"><b>Semantics (measured)</b></th>
 </tr>
-<tr class="alt"><td valign="top"><tt>schedulerInit(tasks: []*Task) Scheduler</tt></td>
+<tr ><td valign="top"><tt>schedulerInit(tasks: []*Task) Scheduler</tt></td>
 <td valign="top">Wrap a caller-owned array of task pointers; <tt>count = 0</tt>,
 <tt>current = 0</tt>, <tt>in_task = false</tt>.</td></tr>
-<tr><td valign="top"><tt>addTask(s, t) bool</tt></td>
+<tr class="alt"><td valign="top"><tt>addTask(s, t) bool</tt></td>
 <td valign="top">Register <tt>t</tt>. Idempotent: a registered, settled
 (<tt>done</tt>/<tt>cancelled</tt>) task is reset in place to <tt>ready</tt>
 (clearing <tt>cancel_requested</tt> and <tt>has_waiting_on</tt>) and
@@ -361,7 +361,7 @@ current: usize, in_task: bool }</tt>; wraps a caller-owned array of pointers.</t
 <td valign="top">Retire <tt>t</tt>, compacting the tail so <tt>count</tt> drops
 by one; no-op when <tt>t</tt> is not registered. Valid from any non-suspending
 context; do not remove a task a coroutine is currently awaiting.</td></tr>
-<tr><td valign="top"><tt>tick(s) FrameError!void</tt></td>
+<tr class="alt"><td valign="top"><tt>tick(s) FrameError!void</tt></td>
 <td valign="top">Resume every ready or suspended task once, in registration
 order. Sets <tt>running</tt> before the resume, then <tt>done</tt> if the step
 returned <tt>null</tt> and <tt>suspended</tt> otherwise. A task with
@@ -372,27 +372,27 @@ overflowed.</td></tr>
 <tr><td valign="top"><tt>waitAll(s) FrameError!void</tt></td>
 <td valign="top">Tick until every registered task is <tt>done</tt> or
 <tt>cancelled</tt>.</td></tr>
-<tr><td valign="top"><tt>waitFor(s, t) FrameError!void</tt></td>
+<tr class="alt"><td valign="top"><tt>waitFor(s, t) FrameError!void</tt></td>
 <td valign="top">Tick until <tt>t</tt> settles, even if other tasks also run.
 Panics if <tt>t</tt> is neither registered nor already settled (hang guard).</td></tr>
 <tr><td valign="top"><tt>awaitTask(s, t) void</tt></td>
 <td valign="top">Suspend the currently running task until <tt>t</tt> settles;
 does not tick. Panics if there is no running task (<tt>in_task == false</tt>) or
 no registered task.</td></tr>
-<tr><td valign="top"><tt>suspend(s, t) void</tt></td>
+<tr class="alt"><td valign="top"><tt>suspend(s, t) void</tt></td>
 <td valign="top">Mark <tt>t</tt> suspended (yield bookkeeping only).</td></tr>
 <tr><td valign="top"><tt>suspendUntil(pred: fn() bool) void</tt></td>
 <td valign="top">Yield via <tt>@asyncSuspend(null)</tt> once per tick until
 <tt>pred()</tt> is true. <tt>pred</tt> is a non-suspending function pointer; the
 caller must be suspending.</td></tr>
-<tr><td valign="top"><tt>cancel(s, t) void</tt> / <tt>cancelAll(s) void</tt></td>
+<tr class="alt"><td valign="top"><tt>cancel(s, t) void</tt> / <tt>cancelAll(s) void</tt></td>
 <td valign="top">Request cooperative cancellation, observed at the next tick
 boundary.</td></tr>
 <tr><td valign="top"><tt>contextInit(buf: []u8) *Context</tt></td>
 <td valign="top">Place the Context at the head of <tt>buf</tt>; trap if
 misaligned; set <tt>capacity = buf.len - 16</tt>, <tt>used = 0</tt>,
 <tt>oom = false</tt>.</td></tr>
-<tr><td valign="top"><tt>contextAlloc(ctx, size) FrameError![*]u8</tt></td>
+<tr class="alt"><td valign="top"><tt>contextAlloc(ctx, size) FrameError![*]u8</tt></td>
 <td valign="top">Round <tt>used</tt> up to 8, return an 8-aligned pointer, and
 advance <tt>used</tt>; on exhaustion set sticky <tt>oom</tt> and return
 <tt>error.OutOfFrame</tt>.</td></tr>
@@ -446,12 +446,12 @@ current task to suspend.
 <th align="left"><b><tt>waitFor</tt></b></th>
 <th align="left"><b><tt>awaitTask</tt></b></th>
 </tr>
-<tr class="alt"><td valign="top"><tt>main</tt>, <tt>export fn</tt>, or any plain
+<tr ><td valign="top"><tt>main</tt>, <tt>export fn</tt>, or any plain
 non-suspending helper</td>
 <td valign="top">Valid. Ticks the scheduler; needs no caller frame.</td>
 <td valign="top">Panics: <tt>std.async: awaitTask called from a non-suspending
 context</tt>.</td></tr>
-<tr><td valign="top">Inside a running task (<tt>s.in_task == true</tt>)</td>
+<tr class="alt"><td valign="top">Inside a running task (<tt>s.in_task == true</tt>)</td>
 <td valign="top">Valid, but also ticks unrelated ready tasks.</td>
 <td valign="top">Valid. Parks only the current task on the dependency.</td></tr>
 </table>
@@ -478,14 +478,14 @@ use <tt>awaitTask</tt>; a driver with no current task must use
 <th align="left"><b>Code</b></th>
 <th align="left"><b>Message (verbatim)</b></th>
 </tr>
-<tr class="alt"><td valign="top"><tt>error[3017]</tt></td>
+<tr ><td valign="top"><tt>error[3017]</tt></td>
 <td valign="top"><tt>taking the address of a suspending function is not allowed</tt></td></tr>
-<tr><td valign="top"><tt>error[3018]</tt></td>
+<tr class="alt"><td valign="top"><tt>error[3018]</tt></td>
 <td valign="top"><tt>@asyncSuspend used outside a suspending function</tt>
 (reachable at module scope, e.g. <tt>const x: *void = @asyncSuspend(null);</tt>)</td></tr>
 <tr><td valign="top"><tt>error[3019]</tt></td>
 <td valign="top"><tt>@async builtin used inside a defer/errdefer body</tt></td></tr>
-<tr><td valign="top"><tt>error[3046]</tt></td>
+<tr class="alt"><td valign="top"><tt>error[3046]</tt></td>
 <td valign="top"><tt>@asyncFrameSize argument must be a known suspending
 function</tt></td></tr>
 </table>

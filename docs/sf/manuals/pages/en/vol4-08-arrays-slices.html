@@ -45,11 +45,11 @@ named where one exists.
 <th align="left"><b>Form</b></th>
 <th align="left"><b>Meaning</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>[N]T</tt></td>
 <td valign="top">Fixed-size array; <tt>N</tt> is a compile-time constant and is part of the type.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>[_]T</tt></td>
 <td valign="top">Inferred length; legal only on the array literal's own type prefix (<tt>[_]i32{ ... }</tt>). In any position that needs a concrete type (a declaration, field, parameter, return, alias or cast target) it rejects level-0 <tt>error[3000]</tt> <tt>unable to infer array size</tt>.</td>
 </tr>
@@ -57,7 +57,7 @@ named where one exists.
 <td valign="top"><tt>[]T</tt>, <tt>[]const T</tt></td>
 <td valign="top">Slice: a pointer plus a runtime length; <tt>[]const T</tt> is the read-only view.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>[*]T</tt>, <tt>[*]const T</tt></td>
 <td valign="top">Many-item pointer: a pointer with no length.</td>
 </tr>
@@ -106,11 +106,11 @@ I/O). The two array spellings below remain rejects.
 <th align="left"><b>Form</b></th>
 <th align="left"><b>Result (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>[N:0]T</tt> (sentinel-terminated array)</td>
 <td valign="top">Parse reject: level-0 <tt>error[2000]</tt> <tt>expected ']' but found ':'</tt> (plus <tt>unexpected token</tt>). Z98 has no sentinel array type; a string literal is typed <tt>*const [N]u8</tt>, not <tt>*const [N:0]u8</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>[]volatile T</tt></td>
 <td valign="top">Parse reject (<tt>error[2000]</tt>); use <tt>[*]volatile T</tt> for memory-mapped I/O (the spec's qualified-pointer scope).</td>
 </tr>
@@ -122,11 +122,11 @@ I/O). The two array spellings below remain rejects.
 <th align="left"><b>Spelling</b></th>
 <th align="left"><b>Shape</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>.{ v1, v2, v3 }</tt></td>
 <td valign="top">Untyped positional literal; takes its element type from the surrounding array type.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>[N]T{ v1, v2, v3 }</tt></td>
 <td valign="top">Typed literal; the element type is spelled on the literal. Required when the literal sits inside a larger initializer.</td>
 </tr>
@@ -176,12 +176,12 @@ typedef struct { int* ptr; unsigned int len; } zT_..._Slice_...;   // c89_emit.z
 <th align="left"><b><tt>.len</tt></b></th>
 <th align="left"><b><tt>.ptr</tt></b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>[N]T</tt></td>
 <td valign="top"><tt>usize</tt></td>
 <td valign="top">Reject <tt>error[3060]</tt> <tt>no field or member function named 'ptr' in array type</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>[]T</tt></td>
 <td valign="top"><tt>usize</tt></td>
 <td valign="top"><tt>[*]T</tt></td>
@@ -191,7 +191,7 @@ typedef struct { int* ptr; unsigned int len; } zT_..._Slice_...;   // c89_emit.z
 <td valign="top"><tt>usize</tt></td>
 <td valign="top"><tt>[*]const T</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>[*]T</tt></td>
 <td valign="top">Reject <tt>error[3000]</tt> <tt>many-item pointer has no field 'len'</tt></td>
 <td valign="top">n/a (already a many-item pointer)</td>
@@ -201,7 +201,7 @@ typedef struct { int* ptr; unsigned int len; } zT_..._Slice_...;   // c89_emit.z
 <td valign="top"><tt>N</tt> as <tt>usize</tt></td>
 <td valign="top">n/a</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">struct/union array field</td>
 <td valign="top"><tt>usize</tt> (the declared length)</td>
 <td valign="top">n/a</td>
@@ -233,11 +233,11 @@ whose pointee is not an array does not support indexing.
 <th align="left"><b>Shape</b></th>
 <th align="left"><b>Result (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">index a <tt>*T</tt>, <tt>p[0]</tt> or <tt>p[i]</tt></td>
 <td valign="top"><tt>error[3066]</tt> <tt>type '*i32' does not support indexing</tt>, note <tt>operand must be an array, slice, tuple, or vector</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">comptime index past the end, <tt>scores[5]</tt> on <tt>[5]i32</tt></td>
 <td valign="top"><tt>error[3062]</tt> <tt>index 5 outside array of length 5</tt>.</td>
 </tr>
@@ -245,7 +245,7 @@ whose pointee is not an array does not support indexing.
 <td valign="top"><tt>scores[scores.len]</tt></td>
 <td valign="top">The same <tt>error[3062]</tt>; <tt>.len</tt> folds to the constant.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">negative comptime index, <tt>scores[-1]</tt></td>
 <td valign="top"><tt>error[3062]</tt> <tt>type 'usize' cannot represent integer value '-1'</tt>.</td>
 </tr>
@@ -295,12 +295,12 @@ var bad = scores[..2];
 <th align="left"><b>Result type</b></th>
 <th align="left"><b>Rule</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>[N]T</tt> / <tt>[]T</tt></td>
 <td valign="top"><tt>[]T</tt> (<tt>[]const T</tt> when the base is const)</td>
 <td valign="top">Slicing a <tt>const</tt> array or a <tt>[]const T</tt> yields <tt>[]const T</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>*[N]T</tt> / <tt>*const [N]T</tt></td>
 <td valign="top"><tt>[]T</tt> / <tt>[]const T</tt></td>
 <td valign="top">Legal for every comptime or runtime bound; the omitted end is <tt>N</tt>; the pointer scales by ONE element (<tt>(T*)pa + start</tt>).</td>
@@ -310,7 +310,7 @@ var bad = scores[..2];
 <td valign="top"><tt>[*]T</tt></td>
 <td valign="top">Accepted: the pointer offset by <tt>start</tt>, still with no length (Zig 0.15.2 parity). Constness carries.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>[*]T</tt>, closed <tt>mp[s..e]</tt></td>
 <td valign="top"><tt>[]T</tt></td>
 <td valign="top">A real slice; length <tt>e - s</tt>.</td>
@@ -340,11 +340,11 @@ Comptime-known bounds on a fixed-length base are checked at compile time with
 <th align="left"><b>Shape (<tt>[4]i32</tt> base)</b></th>
 <th align="left"><b>Message (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>scores[1..5]</tt></td>
 <td valign="top"><tt>end index 5 out of bounds for array of length 4</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>scores[3..1]</tt></td>
 <td valign="top"><tt>start index 3 is larger than end index 1</tt></td>
 </tr>
@@ -352,7 +352,7 @@ Comptime-known bounds on a fixed-length base are checked at compile time with
 <td valign="top"><tt>scores[6..]</tt></td>
 <td valign="top"><tt>start index 6 is larger than end index 4</tt> (the open-ended effective end is the length)</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>scores[-1..2]</tt></td>
 <td valign="top"><tt>type 'usize' cannot represent integer value '-1'</tt></td>
 </tr>
@@ -402,11 +402,11 @@ in arithmetic or comparisons. The rule is one line: a conversion may add
 <th align="left"><b>Conversion</b></th>
 <th align="left"><b>Result</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">mutable <tt>[N]T</tt> &rarr; <tt>[]T</tt> / <tt>[*]T</tt></td>
 <td valign="top">Allowed</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>[]T</tt> &rarr; <tt>[]const T</tt> / <tt>[*]const T</tt></td>
 <td valign="top">Allowed</td>
 </tr>
@@ -414,7 +414,7 @@ in arithmetic or comparisons. The rule is one line: a conversion may add
 <td valign="top"><tt>[]T</tt> / <tt>[]const T</tt> &rarr; <tt>[*]T</tt> / <tt>[*]const T</tt></td>
 <td valign="top">Allowed (via <tt>.ptr</tt>)</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>[]const T</tt> &rarr; <tt>[]T</tt> / <tt>[*]T</tt></td>
 <td valign="top"><tt>error[3000]</tt></td>
 </tr>
@@ -422,7 +422,7 @@ in arithmetic or comparisons. The rule is one line: a conversion may add
 <td valign="top">const-bound <tt>[N]T</tt> &rarr; <tt>[]T</tt> / <tt>[*]T</tt></td>
 <td valign="top"><tt>error[3000]</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">string literal <tt>"abc"</tt> &rarr; <tt>[]u8</tt> / <tt>[*]u8</tt> / <tt>[]u8</tt>-element</td>
 <td valign="top"><tt>error[3000]</tt></td>
 </tr>
@@ -430,7 +430,7 @@ in arithmetic or comparisons. The rule is one line: a conversion may add
 <td valign="top"><tt>&amp;constarr</tt> (<tt>*const [N]T</tt>) &rarr; <tt>[]T</tt> / <tt>[*]T</tt></td>
 <td valign="top"><tt>error[3000]</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">const aggregate's array field, <tt>cs.a[0..]</tt> / <tt>&amp;cs.a</tt> &rarr; mutable</td>
 <td valign="top"><tt>error[3000]</tt></td>
 </tr>
@@ -513,11 +513,11 @@ array is <tt>error[3063]</tt>.
 <th align="left"><b>Expression</b></th>
 <th align="left"><b>Result</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>a[i]</tt>, <tt>s[i]</tt>, <tt>p[i]</tt>, <tt>pa[i]</tt></td>
 <td valign="top">Element access (see indexing and bounds).</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>a.len</tt>, <tt>s.len</tt>, <tt>pa.len</tt>, <tt>field.len</tt></td>
 <td valign="top"><tt>usize</tt>; a many-item pointer has no <tt>.len</tt>.</td>
 </tr>
@@ -525,7 +525,7 @@ array is <tt>error[3063]</tt>.
 <td valign="top"><tt>s.ptr</tt> / <tt>cs.ptr</tt></td>
 <td valign="top"><tt>[*]T</tt> / <tt>[*]const T</tt>; an array value has no <tt>.ptr</tt> (<tt>error[3060]</tt>).</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>a == b</tt>, <tt>a != b</tt> on two arrays</td>
 <td valign="top">Accepted; compares the two storage addresses, not the element contents. Two identically filled arrays compare <tt>false</tt>; an array compares <tt>true</tt> only against itself. In a <tt>bool</tt> context it behaves as a boolean; the comparison expression itself types as <tt>void</tt>, so binding it to an explicit <tt>bool</tt> emits <tt>warning[3000]</tt>.</td>
 </tr>
@@ -533,7 +533,7 @@ array is <tt>error[3063]</tt>.
 <td valign="top">arithmetic (<tt>+</tt>, <tt>-</tt>, ...) on an array or slice</td>
 <td valign="top">Rejected: the result types <tt>void</tt> (<tt>error[3000]</tt> <tt>cannot declare variable of type void</tt>).</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>==</tt>, <tt>!=</tt>, <tt>&lt;</tt>, ... on slices</td>
 <td valign="top">Not supported: the frontend accepts the comparison but the emitted C is invalid (<tt>invalid operands to binary !=</tt>). Compare <tt>.len</tt> and elements.</td>
 </tr>
@@ -545,11 +545,11 @@ array is <tt>error[3063]</tt>.
 <th align="left"><b>Iterable / form</b></th>
 <th align="left"><b>Behavior</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>for (arr) |v|</tt>, <tt>for (slice) |v|</tt>, <tt>for (pa) |v|</tt></td>
 <td valign="top">Visits every element; a pointer-to-array auto-derefs and iterates the pointee array. A <tt>*[0]T</tt> iterates zero times.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>for (arr) |v, i|</tt></td>
 <td valign="top">The index capture is allowed without an explicit range; <tt>i</tt> runs <tt>0</tt>..<tt>len-1</tt>.</td>
 </tr>
@@ -557,7 +557,7 @@ array is <tt>error[3063]</tt>.
 <td valign="top"><tt>for (arr) |*v|</tt>, <tt>for (arr) |*v, i|</tt></td>
 <td valign="top">Mutable item capture: binds a pointer into the iterable storage (<tt>*T</tt>; <tt>*const T</tt> for a const element type such as <tt>[]const T</tt>/<tt>*const [N]T</tt>, or a const-bound array; a const binding of a mutable slice keeps <tt>*T</tt>); <tt>v.*</tt>/<tt>v.field</tt> write through it. A range iterable, a non-variable array value, or an iterable with no resolvable element type rejects <tt>error[3078]</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>for (arr, start..) |v, i|</tt></td>
 <td valign="top">Iterates every element; the capture is <tt>start + j</tt> (j = the 0-based count) and is not clamped.</td>
 </tr>
@@ -565,7 +565,7 @@ array is <tt>error[3063]</tt>.
 <td valign="top"><tt>for (arr, start..end) |v, i|</tt></td>
 <td valign="top">Same, but <tt>end - start</tt> must equal the iterable's length; otherwise <tt>error[3000]</tt> <tt>non-matching for loop lengths: the index range and the iterable differ in length</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">explicit index range without an index capture</td>
 <td valign="top"><tt>error[3000]</tt> <tt>explicit index range requires an index capture ('|item, index|')</tt>.</td>
 </tr>
@@ -596,11 +596,11 @@ fixture's cross-module helper.
 <th align="left"><b>Shape</b></th>
 <th align="left"><b>Rule (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top">runtime signed slice bound, <tt>var i: i32 = -1; arr[i..4]</tt></td>
 <td valign="top">Accepted rc 0 and unguarded; under <tt>-fsafe</tt> it reads out of bounds. A literal or folded negative bound rejects <tt>error[3062]</tt>. Systemic pre-existing laxity, no fix scheduled.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">address of a const array's element, <tt>&amp;ca[0]</tt></td>
 <td valign="top">Still yields a mutable <tt>*i32</tt>, and a write through it reaches the storage, though <tt>ca[0] = 9</tt> rejects <tt>error[3002]</tt>. The aggregate-field form <tt>&amp;cs.a[i]</tt> carries the qualifier correctly; direct-binding residue, not scheduled.</td>
 </tr>
@@ -608,7 +608,7 @@ fixture's cross-module helper.
 <td valign="top">module-scope array from an untyped literal, <tt>var ga: [3]i32 = .{ 1, 2, 3 };</tt></td>
 <td valign="top">The untyped literal is typed as a tuple and the emitted C assigns it to a C array (<tt>gcc: assignment to expression with array type</tt>). Spell the element type (<tt>[3]i32{ ... }</tt>) at module scope or initialize locally. The struct-field <tt>.{ ... }</tt> variant is covered on the Volume II page.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>[_]T</tt> as a declaration type, <tt>var x: [_]i32 = ...</tt></td>
 <td valign="top">Rejected level-0 <tt>error[3000]</tt> <tt>unable to infer array size</tt> (the <tt>_</tt> span). Write the length (<tt>[N]T</tt>) or infer from the literal (<tt>var x = [_]i32{ ... }</tt>). The same reject covers a struct field, a parameter, a return type, a bare alias and an <tt>@as</tt> target.</td>
 </tr>
@@ -616,7 +616,7 @@ fixture's cross-module helper.
 <td valign="top"><tt>[N:0]T</tt> sentinel arrays / <tt>[]volatile T</tt></td>
 <td valign="top">Not supported (parse rejects); strings are <tt>*const [N]u8</tt>, and <tt>[]volatile T</tt> is spelled <tt>[*]volatile T</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">slice comparison, <tt>s == t</tt> / <tt>s != t</tt></td>
 <td valign="top">Frontend-accepted, emitted C invalid. Compare <tt>.len</tt> and elements.</td>
 </tr>

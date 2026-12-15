@@ -45,12 +45,12 @@ arena. The bencode and HTTP consumers live on the
 <th align="left"><b>Source file</b></th>
 <th align="left"><b>Layer / role</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>std_base64</tt></td>
 <td valign="top"><tt>std_base64.zig</tt></td>
 <td valign="top">L5 / RFC 4648 base64 text codec.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>std_hex</tt></td>
 <td valign="top"><tt>std_hex.zig</tt></td>
 <td valign="top">L5 / hexadecimal text codec.</td>
@@ -60,7 +60,7 @@ arena. The bencode and HTTP consumers live on the
 <td valign="top"><tt>std_utf8.zig</tt></td>
 <td valign="top">L5 / UTF-8 code point iteration.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>std_crypto</tt></td>
 <td valign="top"><tt>std_crypto.zig</tt></td>
 <td valign="top">L5 / streaming hashes, CRC-32, RC4, modular exponentiation.</td>
@@ -70,7 +70,7 @@ arena. The bencode and HTTP consumers live on the
 <td valign="top"><tt>std_lz4.zig</tt></td>
 <td valign="top">Block codec / raw LZ4 block decompression.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>std_zstd</tt></td>
 <td valign="top"><tt>std_zstd.zig</tt></td>
 <td valign="top">L4 / RFC 8878 zstd frame decoder subset.</td>
@@ -99,13 +99,13 @@ result. An invalid decode allocates nothing.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>encodedLen</tt></td>
 <td valign="top"><tt>pub fn encodedLen(n: usize) usize</tt></td>
 <td valign="top"><tt>usize</tt>; no allocation</td>
 <td valign="top">Exact encoded size, <tt>4 * ceil(n / 3)</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>decodedLen</tt></td>
 <td valign="top"><tt>pub fn decodedLen(n: usize) usize</tt></td>
 <td valign="top"><tt>usize</tt>; no allocation</td>
@@ -117,7 +117,7 @@ result. An invalid decode allocates nothing.
 <td valign="top"><tt>![]u8</tt>; <tt>error.OutOfMemory</tt> (inferred)</td>
 <td valign="top">Allocate and return the padded base64 text.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>decode</tt></td>
 <td valign="top"><tt>pub fn decode(arena: *arena_mod.Arena, src: []const u8) DecodeError![]u8</tt></td>
 <td valign="top"><tt>error{OutOfMemory, InvalidInput}![]u8</tt></td>
@@ -147,13 +147,13 @@ rejects an odd-length string or any byte outside the hexadecimal ranges.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>encodeLower</tt></td>
 <td valign="top"><tt>pub fn encodeLower(arena: *arena_mod.Arena, src: []const u8) ![]u8</tt></td>
 <td valign="top"><tt>![]u8</tt>; <tt>error.OutOfMemory</tt> (inferred)</td>
 <td valign="top">Allocate and return lower-case hexadecimal text.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>encodeUpper</tt></td>
 <td valign="top"><tt>pub fn encodeUpper(arena: *arena_mod.Arena, src: []const u8) ![]u8</tt></td>
 <td valign="top"><tt>![]u8</tt>; <tt>error.OutOfMemory</tt> (inferred)</td>
@@ -187,13 +187,13 @@ and <tt>0xF5..0xFF</tt> are invalid. A truncated sequence is invalid.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>Codepoint</tt></td>
 <td valign="top"><tt>pub const Codepoint = struct { cp: u32, len: u8 };</tt></td>
 <td valign="top">&mdash;</td>
 <td valign="top">A decoded code point and its encoded byte length.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>codepointLen</tt></td>
 <td valign="top"><tt>pub fn codepointLen(first_byte: u8) u8</tt></td>
 <td valign="top"><tt>u8</tt>; <tt>1..4</tt>, or <tt>0</tt> for a byte that cannot begin a valid sequence</td>
@@ -205,7 +205,7 @@ and <tt>0xF5..0xFF</tt> are invalid. A truncated sequence is invalid.
 <td valign="top"><tt>?Codepoint</tt>; <tt>null</tt> when empty or not valid UTF-8 at the start</td>
 <td valign="top">Decode the first code point after full validation.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>encode</tt></td>
 <td valign="top"><tt>pub fn encode(buf: []u8, cp: u32) ?[]u8</tt></td>
 <td valign="top"><tt>?[]u8</tt>; <tt>null</tt> for a surrogate, a code point above <tt>U+10FFFF</tt>, or a short buffer</td>
@@ -244,13 +244,13 @@ the MSE/PE handshake.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>Sha1</tt></td>
 <td valign="top"><tt>pub const Sha1 = struct { h0: u32, h1: u32, h2: u32, h3: u32, h4: u32, buf: [64]u8, buf_len: usize, total: u64 };</tt></td>
 <td valign="top">&mdash;</td>
 <td valign="top">SHA-1 streaming state.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>sha1Init</tt></td>
 <td valign="top"><tt>pub fn sha1Init() Sha1</tt></td>
 <td valign="top"><tt>Sha1</tt></td>
@@ -262,7 +262,7 @@ the MSE/PE handshake.
 <td valign="top"><tt>void</tt></td>
 <td valign="top">Feed a chunk into SHA-1.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>sha1Final</tt></td>
 <td valign="top"><tt>pub fn sha1Final(s: *Sha1, out: *[20]u8) void</tt></td>
 <td valign="top"><tt>void</tt></td>
@@ -274,7 +274,7 @@ the MSE/PE handshake.
 <td valign="top">&mdash;</td>
 <td valign="top">SHA-256 streaming state.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>sha256Init</tt></td>
 <td valign="top"><tt>pub fn sha256Init() Sha256</tt></td>
 <td valign="top"><tt>Sha256</tt></td>
@@ -286,7 +286,7 @@ the MSE/PE handshake.
 <td valign="top"><tt>void</tt></td>
 <td valign="top">Feed a chunk into SHA-256.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>sha256Final</tt></td>
 <td valign="top"><tt>pub fn sha256Final(s: *Sha256, out: *[32]u8) void</tt></td>
 <td valign="top"><tt>void</tt></td>
@@ -298,7 +298,7 @@ the MSE/PE handshake.
 <td valign="top">&mdash;</td>
 <td valign="top">MD5 streaming state.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>md5Init</tt></td>
 <td valign="top"><tt>pub fn md5Init() Md5</tt></td>
 <td valign="top"><tt>Md5</tt></td>
@@ -310,7 +310,7 @@ the MSE/PE handshake.
 <td valign="top"><tt>void</tt></td>
 <td valign="top">Feed a chunk into MD5.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>md5Final</tt></td>
 <td valign="top"><tt>pub fn md5Final(s: *Md5, out: *[16]u8) void</tt></td>
 <td valign="top"><tt>void</tt></td>
@@ -322,7 +322,7 @@ the MSE/PE handshake.
 <td valign="top"><tt>u32</tt>; the <tt>0xFFFFFFFF</tt> starting state</td>
 <td valign="top">Start a CRC-32 computation.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>crc32Update</tt></td>
 <td valign="top"><tt>pub fn crc32Update(state: u32, data: []const u8) u32</tt></td>
 <td valign="top"><tt>u32</tt></td>
@@ -334,7 +334,7 @@ the MSE/PE handshake.
 <td valign="top"><tt>u32</tt></td>
 <td valign="top">Apply the final inversion.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>Rc4</tt></td>
 <td valign="top"><tt>pub const Rc4 = struct { s: [256]u8, i: u8, j: u8 };</tt></td>
 <td valign="top">&mdash;</td>
@@ -346,7 +346,7 @@ the MSE/PE handshake.
 <td valign="top"><tt>void</tt></td>
 <td valign="top">Run the RC4 key-scheduling algorithm into <tt>out</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>rc4Apply</tt></td>
 <td valign="top"><tt>pub fn rc4Apply(ctx: *Rc4, buf: []u8) void</tt></td>
 <td valign="top"><tt>void</tt></td>
@@ -389,7 +389,7 @@ the last match must start at least twelve bytes before the end of the output.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>lz4DecompressBlock</tt></td>
 <td valign="top"><tt>pub fn lz4DecompressBlock(src: []const u8, dst: []u8) !u32</tt></td>
 <td valign="top"><tt>!u32</tt>; <tt>error.Corrupt</tt> or <tt>error.OutputTooSmall</tt></td>
@@ -425,13 +425,13 @@ The history is the dictionary tail plus the destination itself
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>ZSTD_DEFAULT_WINDOW_LOG</tt></td>
 <td valign="top"><tt>pub const ZSTD_DEFAULT_WINDOW_LOG: u8 = 21;</tt></td>
 <td valign="top">&mdash;</td>
 <td valign="top">The default window-log value, a 2 MiB window.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>zstdDecompress</tt></td>
 <td valign="top"><tt>pub fn zstdDecompress(src: []const u8, dst: []u8, max_window_log: u8) !u32</tt></td>
 <td valign="top"><tt>!u32</tt>; <tt>error.Corrupt</tt>, <tt>error.OutputTooSmall</tt>, or <tt>error.WindowTooBig</tt></td>

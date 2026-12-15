@@ -48,11 +48,11 @@ family introduces.
 <th align="left"><b>Coercion</b></th>
 <th align="left"><b>Rule (measured)</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>T</tt> &rarr; <tt>?T</tt></td>
 <td valign="top">Allowed; wraps the value as present (<tt>wrap_optional</tt>). Works at initialization, assignment, a <tt>?T</tt> argument, and <tt>return</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>null</tt> &rarr; <tt>?T</tt></td>
 <td valign="top">Allowed for any optional type (<tt>wrap_optional_null</tt>).</td>
 </tr>
@@ -60,7 +60,7 @@ family introduces.
 <td valign="top"><tt>?T</tt> &rarr; <tt>?T</tt></td>
 <td valign="top">Allowed; an ordinary copy, present or absent.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>?T</tt> &rarr; <tt>T</tt></td>
 <td valign="top">Not implicit. A payload-position use without an unwrap is a level-1 <tt>warning[3000]</tt> type mismatch at a declaration, not a silent unwrap.</td>
 </tr>
@@ -98,12 +98,12 @@ with <tt>wrap_optional</tt> exactly as a non-void optional wraps a payload.
 <th align="left"><b><tt>@sizeOf</tt></b></th>
 <th align="left"><b>Note</b></th>
 </tr>
-<tr class="alt"><td valign="top"><tt>?i32</tt></td><td valign="top">8</td><td valign="top">4-byte payload + 4-byte flag.</td></tr>
-<tr><td valign="top"><tt>?u8</tt></td><td valign="top">8</td><td valign="top">Size does not track payload width; alignment pads the <tt>int</tt> flag.</td></tr>
+<tr ><td valign="top"><tt>?i32</tt></td><td valign="top">8</td><td valign="top">4-byte payload + 4-byte flag.</td></tr>
+<tr class="alt"><td valign="top"><tt>?u8</tt></td><td valign="top">8</td><td valign="top">Size does not track payload width; alignment pads the <tt>int</tt> flag.</td></tr>
 <tr><td valign="top"><tt>?bool</tt></td><td valign="top">8</td><td valign="top">&mdash;</td></tr>
-<tr><td valign="top"><tt>?*T</tt></td><td valign="top">8</td><td valign="top">An optional pointer is <b>not</b> a pointer.</td></tr>
+<tr class="alt"><td valign="top"><tt>?*T</tt></td><td valign="top">8</td><td valign="top">An optional pointer is <b>not</b> a pointer.</td></tr>
 <tr><td valign="top"><tt>*T</tt></td><td valign="top">4</td><td valign="top">The raw pointer, half the optional's size.</td></tr>
-<tr><td valign="top"><tt>?f64</tt></td><td valign="top">16</td><td valign="top">Payload is align 8; the flag floats to offset 8 and the struct pads to 16.</td></tr>
+<tr class="alt"><td valign="top"><tt>?f64</tt></td><td valign="top">16</td><td valign="top">Payload is align 8; the flag floats to offset 8 and the struct pads to 16.</td></tr>
 </table>
 <p>
 Measured on the fixed compiler, the size line is
@@ -124,12 +124,12 @@ binding. On an <tt>if</tt>, the <tt>else</tt> arm sees the absent case.
 <th align="left"><b>Form</b></th>
 <th align="left"><b>Meaning (measured)</b></th>
 </tr>
-<tr class="alt"><td valign="top"><tt>if (opt) |v| ... else ...</tt></td><td valign="top">Binds <tt>v</tt> (payload type) on present; the <tt>else</tt> arm runs on <tt>null</tt>.</td></tr>
-<tr><td valign="top"><tt>if (opt) |v| expr else expr</tt></td><td valign="top">Value form; the <tt>else</tt> arm is required when the result is used (see <tt>error[3059]</tt>).</td></tr>
+<tr ><td valign="top"><tt>if (opt) |v| ... else ...</tt></td><td valign="top">Binds <tt>v</tt> (payload type) on present; the <tt>else</tt> arm runs on <tt>null</tt>.</td></tr>
+<tr class="alt"><td valign="top"><tt>if (opt) |v| expr else expr</tt></td><td valign="top">Value form; the <tt>else</tt> arm is required when the result is used (see <tt>error[3059]</tt>).</td></tr>
 <tr><td valign="top"><tt>while (opt) |v| ...</tt></td><td valign="top">Loops while the optional is present; ends when it becomes <tt>null</tt>.</td></tr>
-<tr><td valign="top"><tt>if (opt) ...</tt> (no capture)</td><td valign="top"><tt>error[3058]</tt> <tt>condition must be of type 'bool'</tt>.</td></tr>
+<tr class="alt"><td valign="top"><tt>if (opt) ...</tt> (no capture)</td><td valign="top"><tt>error[3058]</tt> <tt>condition must be of type 'bool'</tt>.</td></tr>
 <tr><td valign="top"><tt>if (non-opt) |v| ...</tt></td><td valign="top"><tt>error[3058]</tt> <tt>capture condition must be an optional or error union type</tt>.</td></tr>
-<tr><td valign="top">assigning through <tt>|v|</tt></td><td valign="top"><tt>error[3002]</tt> <tt>cannot assign to immutable variable</tt>.</td></tr>
+<tr class="alt"><td valign="top">assigning through <tt>|v|</tt></td><td valign="top"><tt>error[3002]</tt> <tt>cannot assign to immutable variable</tt>.</td></tr>
 </table>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
 <tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
@@ -169,10 +169,10 @@ right-associative, so <tt>a orelse b orelse c</tt> is
 <th align="left"><b>Form</b></th>
 <th align="left"><b>Meaning (measured)</b></th>
 </tr>
-<tr class="alt"><td valign="top"><tt>opt orelse value</tt></td><td valign="top">Value fallback; the payload or the value.</td></tr>
-<tr><td valign="top"><tt>opt orelse { ... }</tt></td><td valign="top">Block fallback; use <tt>return</tt>/<tt>break</tt> to diverge.</td></tr>
+<tr ><td valign="top"><tt>opt orelse value</tt></td><td valign="top">Value fallback; the payload or the value.</td></tr>
+<tr class="alt"><td valign="top"><tt>opt orelse { ... }</tt></td><td valign="top">Block fallback; use <tt>return</tt>/<tt>break</tt> to diverge.</td></tr>
 <tr><td valign="top"><tt>opt orelse unreachable</tt></td><td valign="top">Accepted; a live <tt>pal_trap()</tt> on the <tt>null</tt> path.</td></tr>
-<tr><td valign="top"><tt>opt orelse return X</tt></td><td valign="top">Return fallback; the current function exits on <tt>null</tt>.</td></tr>
+<tr class="alt"><td valign="top"><tt>opt orelse return X</tt></td><td valign="top">Return fallback; the current function exits on <tt>null</tt>.</td></tr>
 <tr><td valign="top"><tt>non-opt orelse ...</tt></td><td valign="top"><tt>error[3016]</tt> <tt>orelse requires an optional operand; use 'catch' for error unions</tt> (also for an error-union operand).</td></tr>
 </table>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
@@ -261,10 +261,10 @@ unwraps the language has are <tt>orelse</tt>, <tt>if (opt) |v|</tt>, and
 <th align="left"><b>Shape</b></th>
 <th align="left"><b>Result (measured)</b></th>
 </tr>
-<tr class="alt"><td valign="top"><tt>p.?</tt></td><td valign="top"><tt>error[2000]</tt> <tt>expected field name or index after '.'</tt></td></tr>
-<tr><td valign="top"><tt>p.x</tt> on <tt>?S</tt></td><td valign="top"><tt>error[3000]</tt> <tt>cannot access field on optional type; use .? to unwrap first</tt></td></tr>
+<tr ><td valign="top"><tt>p.?</tt></td><td valign="top"><tt>error[2000]</tt> <tt>expected field name or index after '.'</tt></td></tr>
+<tr class="alt"><td valign="top"><tt>p.x</tt> on <tt>?S</tt></td><td valign="top"><tt>error[3000]</tt> <tt>cannot access field on optional type; use .? to unwrap first</tt></td></tr>
 <tr><td valign="top"><tt>if (p) |v| ...</tt></td><td valign="top">Accepted; <tt>v</tt> is the payload.</td></tr>
-<tr><td valign="top"><tt>p orelse d</tt></td><td valign="top">Accepted; payload or <tt>d</tt>.</td></tr>
+<tr class="alt"><td valign="top"><tt>p orelse d</tt></td><td valign="top">Accepted; payload or <tt>d</tt>.</td></tr>
 <tr><td valign="top"><tt>p orelse unreachable</tt></td><td valign="top">Accepted; live trap on <tt>null</tt> (rc 133).</td></tr>
 </table>
 <p>
@@ -278,12 +278,12 @@ The rejected field-access shape is pinned by
 <th align="left"><b>Shape</b></th>
 <th align="left"><b>Result (measured)</b></th>
 </tr>
-<tr class="alt"><td valign="top"><tt>var x: ?T = v;</tt></td><td valign="top">Accepted; present.</td></tr>
-<tr><td valign="top"><tt>var x: ?T = null;</tt></td><td valign="top">Accepted; absent.</td></tr>
+<tr ><td valign="top"><tt>var x: ?T = v;</tt></td><td valign="top">Accepted; present.</td></tr>
+<tr class="alt"><td valign="top"><tt>var x: ?T = null;</tt></td><td valign="top">Accepted; absent.</td></tr>
 <tr><td valign="top"><tt>x = null;</tt></td><td valign="top">Accepted; resets a present optional to absent.</td></tr>
-<tr><td valign="top"><tt>x = v;</tt></td><td valign="top">Accepted; wraps an absent optional to present.</td></tr>
+<tr class="alt"><td valign="top"><tt>x = v;</tt></td><td valign="top">Accepted; wraps an absent optional to present.</td></tr>
 <tr><td valign="top"><tt>var x: ?T;</tt></td><td valign="top"><tt>error[3014]</tt> <tt>variable must be initialized; use '= undefined' to opt out</tt>.</td></tr>
-<tr><td valign="top"><tt>var x: ?T = undefined;</tt></td><td valign="top">Accepted; the flag is poison and any use is undefined.</td></tr>
+<tr class="alt"><td valign="top"><tt>var x: ?T = undefined;</tt></td><td valign="top">Accepted; the flag is poison and any use is undefined.</td></tr>
 <tr><td valign="top"><tt>var n: T = opt;</tt></td><td valign="top"><tt>warning[3000]</tt> <tt>type mismatch in variable declaration</tt>; the payload is not unwrapped.</td></tr>
 </table>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
@@ -338,14 +338,14 @@ walk follows <tt>?*Entry</tt> links].
 <th align="left"><b>Code</b></th>
 <th align="left"><b>Message</b></th>
 </tr>
-<tr class="alt"><td valign="top"><tt>error[2000]</tt></td><td valign="top"><tt>expected field name or index after '.'</tt> (<tt>.?</tt> does not parse)</td></tr>
-<tr><td valign="top"><tt>error[3000]</tt></td><td valign="top"><tt>cannot access field on optional type; use .? to unwrap first</tt></td></tr>
+<tr ><td valign="top"><tt>error[2000]</tt></td><td valign="top"><tt>expected field name or index after '.'</tt> (<tt>.?</tt> does not parse)</td></tr>
+<tr class="alt"><td valign="top"><tt>error[3000]</tt></td><td valign="top"><tt>cannot access field on optional type; use .? to unwrap first</tt></td></tr>
 <tr><td valign="top"><tt>error[3002]</tt></td><td valign="top"><tt>cannot assign to immutable variable</tt> (assignment through a capture)</td></tr>
-<tr><td valign="top"><tt>error[3014]</tt></td><td valign="top"><tt>variable must be initialized; use '= undefined' to opt out</tt></td></tr>
+<tr class="alt"><td valign="top"><tt>error[3014]</tt></td><td valign="top"><tt>variable must be initialized; use '= undefined' to opt out</tt></td></tr>
 <tr><td valign="top"><tt>error[3016]</tt></td><td valign="top"><tt>orelse requires an optional operand; use 'catch' for error unions</tt></td></tr>
-<tr><td valign="top"><tt>error[3058]</tt></td><td valign="top"><tt>condition must be of type 'bool'</tt>; with a capture, <tt>capture condition must be an optional or error union type</tt></td></tr>
+<tr class="alt"><td valign="top"><tt>error[3058]</tt></td><td valign="top"><tt>condition must be of type 'bool'</tt>; with a capture, <tt>capture condition must be an optional or error union type</tt></td></tr>
 <tr><td valign="top"><tt>error[3059]</tt></td><td valign="top"><tt>if expression without 'else' cannot be used as a value (its type is 'void')</tt>; also <tt>orelse block fallback without a value cannot be used as a value</tt> (a non-diverging value-less <tt>orelse</tt> block in a value position)</td></tr>
-<tr><td valign="top"><tt>warning[3000]</tt></td><td valign="top"><tt>type mismatch in variable declaration</tt> (an optional bound where the payload type is declared)</td></tr>
+<tr class="alt"><td valign="top"><tt>warning[3000]</tt></td><td valign="top"><tt>type mismatch in variable declaration</tt> (an optional bound where the payload type is declared)</td></tr>
 </table>
 <p>
 For the <tt>error[3059]</tt> rule: a value <tt>if</tt> needs an <tt>else</tt>

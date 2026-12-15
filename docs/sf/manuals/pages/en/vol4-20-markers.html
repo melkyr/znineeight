@@ -69,13 +69,13 @@ emitting call site; the phase is the pipeline pass or component that owns it.
 <th align="left"><b>Meaning</b></th>
 <th align="left"><b>Source</b></th>
 </tr>
-<tr class="alt">
+<tr >
 <td valign="top"><tt>INT:new&lt;n&gt;</tt></td>
 <td valign="top">String interner</td>
 <td valign="top">A new string was interned; <tt>n</tt> is its index.</td>
 <td valign="top"><tt>string_interner.zig:125</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>arena &lt;name&gt;: grew &lt;old&gt; -&gt; &lt;new&gt;</tt></td>
 <td valign="top">Arena allocation</td>
 <td valign="top">Arena <tt>&lt;name&gt;</tt> grew from <tt>&lt;old&gt;</tt> to <tt>&lt;new&gt;</tt> bytes. Names observed include <tt>perm</tt>, <tt>module</tt>, <tt>scratch</tt>, <tt>import_scratch</tt>, <tt>diag_read</tt>, and <tt>type_db</tt>.</td>
@@ -87,7 +87,7 @@ emitting call site; the phase is the pipeline pass or component that owns it.
 <td valign="top">Module id <tt>n</tt> was parsed.</td>
 <td valign="top"><tt>import_resolver.zig:103</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>IRP:n&lt;n&gt;</tt></td>
 <td valign="top">Import resolution</td>
 <td valign="top">AST root node index <tt>n</tt> of the parsed module.</td>
@@ -99,7 +99,7 @@ emitting call site; the phase is the pipeline pass or component that owns it.
 <td valign="top">Packed root-node payload <tt>n</tt>.</td>
 <td valign="top"><tt>import_resolver.zig:105</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>IRN:n&lt;n&gt;</tt></td>
 <td valign="top">Import resolution (pass end)</td>
 <td valign="top">Total AST node count after resolution is <tt>n</tt>.</td>
@@ -111,7 +111,7 @@ emitting call site; the phase is the pipeline pass or component that owns it.
 <td valign="top">Total extra-child count after resolution is <tt>n</tt>.</td>
 <td valign="top"><tt>import_resolver.zig:149</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>DC:k&lt;kind&gt;n&lt;name&gt;t&lt;id&gt;</tt></td>
 <td valign="top">Type registry</td>
 <td valign="top">Type id <tt>t</tt> was created: kind ordinal <tt>k</tt>, name id <tt>n</tt>, type id <tt>t</tt>.</td>
@@ -123,7 +123,7 @@ emitting call site; the phase is the pipeline pass or component that owns it.
 <td valign="top">Struct type <tt>&lt;id&gt;</tt> registered; emitted after the <tt>DC:</tt> line when the type kind is a struct.</td>
 <td valign="top"><tt>type_registry.zig:212&ndash;213</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>RaD12:n&lt;id&gt;</tt></td>
 <td valign="top">Symbol registration</td>
 <td valign="top">A global <tt>var</tt> declaration was registered; <tt>&lt;id&gt;</tt> is its name id. The <tt>Ra</tt> fragment precedes <tt>D12:n</tt> on the same line.</td>
@@ -135,7 +135,7 @@ emitting call site; the phase is the pipeline pass or component that owns it.
 <td valign="top">A basic block was marked terminated.</td>
 <td valign="top"><tt>lower.zig:612&ndash;615</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>FE:p&lt;n&gt;</tt></td>
 <td valign="top">C89 emission</td>
 <td valign="top">The output buffer was flushed; <tt>n</tt> is the position after the reset (always <tt>0</tt>).</td>
@@ -147,7 +147,7 @@ emitting call site; the phase is the pipeline pass or component that owns it.
 <td valign="top">A struct field was emitted: name id <tt>&lt;name&gt;</tt>, type id <tt>&lt;type&gt;</tt>.</td>
 <td valign="top"><tt>c89_emit.zig:2074&ndash;2078</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>FWD:n=&lt;name&gt; m=&lt;mod&gt;</tt></td>
 <td valign="top">C89 emission</td>
 <td valign="top">A function signature was emitted: name id <tt>&lt;name&gt;</tt>, module id <tt>&lt;mod&gt;</tt>.</td>
@@ -159,7 +159,7 @@ emitting call site; the phase is the pipeline pass or component that owns it.
 <td valign="top">A function body was opened with <tt>n</tt> locals.</td>
 <td valign="top"><tt>c89_emit.zig:3413&ndash;3415</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>D2:t&lt;id&gt;n&lt;name&gt;m&lt;mod&gt;</tt></td>
 <td valign="top">C89 emission (single-file <tt>emitSpecialTypes</tt> sub-pass)</td>
 <td valign="top">A tagged-union type was emitted in the single-file <tt>emitSpecialTypes</tt> sub-pass: type id, name id, module id.</td>
@@ -171,7 +171,7 @@ emitting call site; the phase is the pipeline pass or component that owns it.
 <td valign="top">A float constant was formatted for output; <tt>&lt;value&gt;</tt> is the decimal text.</td>
 <td valign="top"><tt>c89_emit.zig:8655&ndash;8657</tt></td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>track-memory: perm=&lt;n&gt;K mod=&lt;n&gt;K scr=&lt;n&gt;K pool=&lt;n&gt;K type_db=&lt;n&gt;K total=&lt;n&gt;K</tt></td>
 <td valign="top">Pipeline end (<tt>--track-memory</tt>)</td>
 <td valign="top">Peak memory by arena in KiB; <tt>total</tt> is <tt>perm + mod + scr</tt>. Emitted at the end of the compilation, before diagnostics are printed.</td>
