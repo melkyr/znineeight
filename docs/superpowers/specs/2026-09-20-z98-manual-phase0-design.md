@@ -51,7 +51,9 @@ Never ship a claim that does not reproduce.
 
 ## §4 Location & layout (binding)
 
-Root: `docs/sf/manuals/`.
+Root: `docs/sf/manuals/`. Amended by §13.4: generator source bodies live under
+`pages/` with shared chrome in `inc/`; emitted pages remain flat under
+`dist/en/` and `dist/`.
 
 ```
 docs/sf/manuals/
@@ -76,11 +78,18 @@ always 1. This is what makes the diskette build a file-copy operation.
 
 ## §5 Authoring model (binding)
 
-**Hand-authored static HTML** (blueprint-literal). No source→HTML generator in
-Phase 0. The AI copies the page template for each page. The build script only
-assembles `dist/`, generates `search-data.js`, and copies assets. Generators
-for Volume IV (Reference) and Volume VI (Internals) are deferred to their own
-plans.
+**Source bodies plus shared includes, spliced by `build.sh`** (amended
+2026-12-14, §13.4). `pages/en/<name>.html` holds the 113 English page bodies;
+`pages/root/{index,readme,todo-figures-list}.html` holds the 3 root entry
+bodies; `en/vol4-24-html-style.html` moves to
+`pages/en/vol4-24-html-style.html`; `inc/{lang,nav,nav-v1,...nav-v5,foot}.html`
+holds shared chrome. `build.sh` splices includes + skeleton, substitutes
+`{{BASE}}` (`""` for `pages/en`, `"en/"` for `pages/root`), sets the per-page
+current marker, emits deterministic `dist/en/*.html` + `dist/*.html`, generates
+`dist/en/search-data.js`, and copies static assets. Old `en/*.html`, old tracked
+`en/search-data.js`, and root HTML sources are removed. No other source→HTML
+generator; Volume IV (Reference) and Volume VI (Internals) generators remain
+deferred to their own plans.
 
 ## §6 HTML/CSS/JS restrictions (binding)
 
@@ -92,15 +101,17 @@ on Win9x and era Linux.
 - Doctype: HTML 4.0 Transitional. Author in the conservative HTML 3.2/4.0
   intersection.
 - **No HTML5 elements** (`<section>`, `<article>`, `<nav>`, `<header>`,
-  `<footer>`, `<main>`, `<figure>`). **No `<div>` for structure** — layout uses
+  `<footer>`, `<main>`, `<figure>`). **No `<div>` anywhere** — layout uses
   `<table>`.
 - Encoding: ISO-8859-1, declared as
   `<meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">`.
   No UTF-8 for English.
-- Layout: a three-column `<table>` (sidebar 160px, 1px gutter, content).
+- Layout: fixed 760/170/590 two-column table frame
+  (`<center><table width="760" border="0" cellpadding="0" cellspacing="0">`,
+  170px sidebar + 590px body, `gfx/spacer.gif`); 640x480 scrolls the window.
   Baseline appearance is carried by presentational attributes — `bgcolor`,
   `align`, `width`, `border`, `cellpadding`, `cellspacing`, `valign` — and by
-  `<font>`, `<b>`, `<i>`, `<center>`.
+  `<font>`, `<b>`, `<i>`, `<center>`. See §13.
 - Every page carries `<link rel="home|up|prev|next">`, a sidebar TOC of the
   current volume, a language bar, and a prev/contents/next footer.
 
@@ -120,9 +131,10 @@ buggy subset. Therefore CSS ships, under these binding rules:
 - **CSS carries no meaning and no layout.** With both stylesheets removed the
   site must remain legible, navigable, and correctly ordered. A "CSS disabled"
   review is mandatory.
-- **No CSS2/CSS3.** No `page-break-before`/`page-break-after` (CSS2), no
-  `position`, no `display`-based layout beyond CSS1 `display: none`, no
-  `@media` beyond a `media="print"` link attribute, no web fonts.
+- **No CSS2/CSS3.** No `page-break*`, `@page`, `@media` beyond a `media="print"`
+  link attribute, `position`, `overflow`, `max-width`, `display` other than
+  `none` (including `display:block`), or `rgba?(`; no web fonts. See §13 for
+  the amended binding contract.
 - The print stylesheet is limited to CSS1: `display: none` for navigation
   elements, a `pt` font size, and a hairline `border` on `<pre>`. Page breaks
   are dropped (they are CSS2).
@@ -141,9 +153,11 @@ plus `-over` rollover pairs, navrule 150×8. XBM alternates under `gfx/xbm/`.
 
 ### 6.5 Forbidden list (checker-enforced)
 
-HTML5 structural tags; `<div>` structure; PNG/SVG/web fonts; external resources
+HTML5 structural tags; `<div>` anywhere; PNG/SVG/web fonts; external resources
 (any `http://`/`https://` in `href`/`src`); inline `<style>`; `<script src>`
-other than `doc.js`; more than 2 KB of JS; CSS2/CSS3 properties or selectors.
+other than `doc.js`; more than 2 KB of JS; CSS2/CSS3 properties or selectors;
+`page-break*`; `@page`; `@media`; `position`; `overflow`; `max-width`; `display`
+other than `none` (including `display:block`); and `rgba?(` tokens.
 
 ## §7 Figures & screenshots (binding)
 
@@ -249,3 +263,74 @@ A claim that fails is fixed or removed — never shipped.
 7. `docs/superpowers/specs/2026-10-05-z98-manual-volume-V-design.md` — Volume V
    (HOWTO) design of record; implemented by
    `docs/superpowers/plans/2026-10-05-z98-manual-volume-V-plan.md`.
+
+## §13 Amendment — presentation refinement contract (2026-12-14, operator-approved)
+
+This section amends the binding presentation contract above without relaxing
+the old restrictions. Where the 2026-12-14 refinement spec
+(`docs/superpowers/specs/2026-12-14-manual-presentation-refinement-design.md`)
+or its operator corrections conflict, this section is binding.
+
+### 13.1 Retained restrictions
+
+Keep, unchanged:
+- HTML 4.0 Transitional doctype
+  (`<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0 Transitional//EN">`), not
+  HTML 4.01; ISO-8859-1 encoding declared by
+  `<meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">`;
+  `lang="en"`; English-only language bar and site.
+- No `<div>` anywhere (not merely no `<div>` for structure).
+- No inline `<style>` blocks; external CSS1-only stylesheets `z98.css` and
+  `z98-print.css`.
+- Forbidden-token list in `check.py` retains `page-break*`, `@page`, `@media`,
+  `position`, `overflow`, `max-width`, `display` other than `none` (including
+  `display:block`), and `rgba?(`.
+- Target IE 4.01/NN4 compatibility. Allow IE5/Win98SE-safe progressive
+  enhancement only when older engines ignore it harmlessly; do not follow CSS
+  standard labels blindly at the cost of era-browser compatibility. Report to
+  the operator if an exception is truly needed.
+
+### 13.2 Layout replacement (§6.1)
+
+Replace §6.1's three-column 160px/gutter layout rule with the fixed 760/170/590
+two-column table frame:
+`<center><table width="760" border="0" cellpadding="0" cellspacing="0">`, a
+170px sidebar cell and a 590px body cell using `gfx/spacer.gif`; no `<div>`.
+640x480 scrolls the window (no separate 640 variant). Use tables/`<br>` for
+label bars/steps/provenance and `<center>`/table alignment; no `display:block`.
+All layout/apparatus markup is tables/rows/cells or HTML presentational
+attributes.
+
+### 13.3 Adopted refinement (adapted to era compatibility)
+
+Adopt the palette, 6pt vertical rhythm, label-bar code blocks, table-based
+callouts and reference structures, figure captions/alt text/`name`+`id`,
+breadcrumb/seed/step-nav/heading ids, print provenance, robustness matrix, and
+the deterministic generator. Adapt the refinement spec's CSS2
+print/page-break/overflow/`display:block` suggestions to omitted rules, CSS1
+equivalents, table cells, or `<br>`.
+
+### 13.4 Authoring-model amendment (§5)
+
+Amend §5's "no source→HTML generator" rule only to adopt the generator/includes
+architecture:
+- `pages/en/<name>.html` holds the 113 English page bodies;
+  `pages/root/{index,readme,todo-figures-list}.html` holds the 3 root entry
+  bodies; `en/vol4-24-html-style.html` moves to
+  `pages/en/vol4-24-html-style.html`.
+- `inc/{lang,nav,nav-v1,...nav-v5,foot}.html` holds the shared chrome.
+- `build.sh` splices includes + skeleton, substitutes `{{BASE}}` (`""` for
+  `pages/en`, `"en/"` for `pages/root`), sets the per-page current marker,
+  emits deterministic `dist/en/*.html` + `dist/*.html`, generates
+  `dist/en/search-data.js`, and copies static assets.
+- Old `en/*.html`, old tracked `en/search-data.js`, and root HTML sources are
+  removed. README is updated.
+
+### 13.5 Superseded refinement-spec details
+
+The 2026-12-14 refinement spec's conflicting suggestions are superseded by this
+amendment, specifically: HTML 4.01 doctype, UTF-8 charset, `<div>` markup
+(including `<div align="center">` and `<div>`-based apparatus), CSS2/print
+suggestions (`@page`, `page-break*`, `overflow: auto`, `display:block`), and any
+CSS features not safe for IE 4.01/NN4. The rest of that spec remains guidance
+only where it does not conflict with this amendment.
