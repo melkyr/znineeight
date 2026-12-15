@@ -1501,6 +1501,10 @@ Task 13 report
 
 **Status:** OPEN (2026-12-07, seed v166). `-ffast` only; `-fsafe` is correct.
 
+**R4 mi_matrix durable repro:** `repro/mi_matrix/d36_fast_return_undefined_xmod/`
+(`-ffast` dump rc 0, gcc rc 1 `aggregate = int` scalar zero; `-fsafe`
+dump/gcc/build/run rc 0; GREEN `D36=ok`, rc 0).
+
 **Symptom.** A function returning an aggregate (struct/slice/array) with
 `return undefined;` dumps cleanly under `-ffast`, but the emitted C assigns a
 scalar `0` to the aggregate temporary and gcc rejects it. `-fsafe` emits a
