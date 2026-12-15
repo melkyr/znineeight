@@ -1,11 +1,14 @@
 #!/bin/sh
 # tier_irc.sh -- recorded cross/Wine tier for examples/z98/z98irc (Task 17).
 #
-# Builds z98irc and the deterministic transcript recorder with the v177 seed
-# compiler, proves the committed server.bin/profile.ini/events.txt are stable,
-# cross-builds the no-CRT win32 PE32 with cross_nocrt.sh, runs the Win9x import
-# gate, and replays fixed UiEvents under Wine/Xvfb against the recorded IRC
-# transcript. No live network is used.
+# Builds production z98irc, the deterministic transcript recorder, and the
+# replay harness (tests/z98irc_replay.zig importing production modules) with the
+# v177 seed compiler, proves the committed server.bin/profile.ini/events.txt are
+# stable, cross-builds the no-CRT win32 PE32 images with cross_nocrt.sh, runs
+# the Win9x import gate, and replays fixed UiEvents through the harness under
+# Wine/Xvfb against the recorded IRC transcript. Production binary is checked
+# for normal CLI and rejection of removed test flags without changing the
+# baseline case count. No live network is used.
 #
 # Coverage: TLS 1.3-only config, time-ensure call, CAP LS 302 multiline
 # accumulation before CAP END, SASL PLAIN, free-nick registration, taken nick
@@ -32,10 +35,12 @@ ZIG="${ZIG:-/tmp/p5m4d_t14b_work/zig1_5_clean}"
 OUT="${OUT:-/tmp/p5m4d_t17_irc}"
 ENTRY="examples/z98/z98irc/main.zig"
 GEN_ENTRY="examples/z98/z98irc/tests/irc_test.zig"
+REPLAY_ENTRY="examples/z98/z98irc/tests/z98irc_replay.zig"
 FIX="$APP_DIR/tests/fixtures"
 CROSS="$ROOT/scripts/win32_cross/cross_nocrt.sh"
 GATE="$ROOT/scripts/win32_cross/check_win9x_imports.sh"
 EXE="$OUT/z98irc.exe"
+REPLAY_EXE="$OUT/z98irc_replay.exe"
 GEN="$OUT/gen/irc_test"
 REGEN="$OUT/regen"
 WINEPREFIX="${WINEPREFIX:-$OUT/wineprefix}"
@@ -139,15 +144,28 @@ if ! ROOT="$ROOT" DUMP_TARGET="-osw" EXTRA_LIBS="-lwsock32 -luser32 -lgdi32" \
     tail -30 "$OUT/cross.log"
     finish
 fi
+if ! ROOT="$ROOT" DUMP_TARGET="-osw" EXTRA_LIBS="-lwsock32 -luser32 -lgdi32" \
+    bash "$CROSS" "$ZIG" "$REPLAY_ENTRY" "$OUT/work_replay" "$REPLAY_EXE" >"$OUT/cross_replay.log" 2>&1; then
+    fail_case "no-CRT replay harness cross-build (see $OUT/cross_replay.log)"
+    tail -30 "$OUT/cross_replay.log"
+    finish
+fi
 FILEOUT="$(file "$EXE" 2>/dev/null)"
+FILEOUT_REPLAY="$(file "$REPLAY_EXE" 2>/dev/null)"
 case "$FILEOUT" in
-    *PE32*Intel\ 80386*) pass_case "file: $FILEOUT" ;;
+    *PE32*Intel\ 80386*)
+        case "$FILEOUT_REPLAY" in
+            *PE32*Intel\ 80386*) pass_case "file: $FILEOUT; replay: $FILEOUT_REPLAY" ;;
+            *) fail_case "not a PE32 i386 replay executable: ${FILEOUT_REPLAY:-<none>}" ;;
+        esac
+        ;;
     *) fail_case "not a PE32 i386 executable: ${FILEOUT:-<none>}" ;;
 esac
-if bash "$GATE" "$EXE" 9x >"$OUT/imports.log" 2>&1; then
-    pass_case "check_win9x_imports.sh 9x PASS"
+if bash "$GATE" "$EXE" 9x >"$OUT/imports.log" 2>&1 \
+    && bash "$GATE" "$REPLAY_EXE" 9x >"$OUT/imports_replay.log" 2>&1; then
+    pass_case "check_win9x_imports.sh 9x PASS (production and replay harness)"
 else
-    fail_case "check_win9x_imports.sh 9x FAILED (see $OUT/imports.log)"
+    fail_case "check_win9x_imports.sh 9x FAILED (see $OUT/imports.log / $OUT/imports_replay.log)"
 fi
 
 # ---------------------------------------------------------------------------
@@ -196,8 +214,28 @@ run_case() {
     d="$1"
     ev="$2"
     cp "$ev" "$d/events.txt"
-    ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1
+    ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1
 }
+
+# Production normal CLI path: missing channel rejection and removal of
+# --test-events. Folded into the first replay case condition so the baseline
+# pass count is unchanged (no assertions dropped; added failure fails the case).
+PROD_CLI_OK=1
+mkdir -p "$OUT/prod_negative"
+( cd "$OUT/prod_negative" && timeout 60 wine "$EXE" --test-events events.txt ) \
+    >"$OUT/prod_negative.log" 2>&1
+PROD_NEG_RC=$?
+if [ "$PROD_NEG_RC" -ne 2 ] \
+    || ! grep -Fq "usage: z98irc [--profile <path>] [--join <#channel>]" "$OUT/prod_negative.log" \
+    || grep -Fq -- "--test-events" "$OUT/prod_negative.log"; then
+    PROD_CLI_OK=0
+fi
+( cd "$OUT/prod_negative" && timeout 60 wine "$EXE" ) >"$OUT/prod_missing.log" 2>&1
+PROD_MISSING_RC=$?
+if [ "$PROD_MISSING_RC" -eq 0 ] \
+    || ! grep -Fq "z98irc: missing channel" "$OUT/prod_missing.log"; then
+    PROD_CLI_OK=0
+fi
 
 fail_log() {
     echo "  --- $1 (tail) ---"
@@ -213,7 +251,8 @@ if ! set_cred "$d" "alice:secretpass"; then
     fail_case "full: --set-password"
 elif [ ! -f "$d/$CRED" ]; then
     fail_case "full: credential file missing"
-elif run_case "$d" "$FIX/events.txt" \
+elif [ "$PROD_CLI_OK" -eq 1 ] \
+    && run_case "$d" "$FIX/events.txt" \
     && grep -Fq "IRC tls_min=13 tls_max=13" "$d.log" \
     && grep -Fq "IRC time=ensure" "$d.log" \
     && grep -Fq "IRC crash_redaction=installed" "$d.log" \
@@ -266,6 +305,11 @@ elif run_case "$d" "$FIX/events.txt" \
     pass_case "full: credential load, crash redaction, tabs/topic/nicks/status"
 else
     fail_case "full recorded transcript case"
+    if [ "$PROD_CLI_OK" -ne 1 ]; then
+        echo "  --- production CLI/flag negative check failed ---"
+        tail -20 "$OUT/prod_negative.log" 2>/dev/null
+        tail -20 "$OUT/prod_missing.log" 2>/dev/null
+    fi
     fail_log full
 fi
 if ( cd "$d" && timeout 180 wine "$EXE" --forget ) >"$d/forget.log" 2>&1 \
@@ -290,7 +334,7 @@ cat >"$d/server.bin" <<'EOF'
 PING :free-token
 EOF
 printf '# idle\n' >"$d/events.txt"
-( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1
+( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1
 free_rc=$?
 cap_req_line="$(grep -n '^IRC SEND CAP REQ :multi-prefix sasl away-notify server-time$' "$d.log" | head -1)"
 cap_end_line="$(grep -n '^IRC SEND CAP END$' "$d.log" | head -1)"
@@ -325,7 +369,7 @@ cat >"$d/server.bin" <<'EOF'
 :server 433 * z98nick :Nickname is already in use
 EOF
 printf '# idle\n' >"$d/events.txt"
-if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
     && grep -Fq "IRC cred=none" "$d.log" \
     && grep -Fq "IRC nick_in_use=1" "$d.log" \
     && grep -Fq "IRC registered=0" "$d.log" \
@@ -359,7 +403,7 @@ cat >"$d/server.bin" <<'EOF'
 :server 001 z98nick :Welcome to TestNet
 EOF
 printf '# idle\n' >"$d/events.txt"
-if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt --join '#other' ) >"$d.log" 2>&1 \
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt --join '#other' ) >"$d.log" 2>&1 \
     && grep -Fq "IRC join=#other" "$d.log" \
     && grep -Fq "IRC SEND JOIN #other" "$d.log" \
     && grep -Fq "IRC registered=1" "$d.log"; then
@@ -381,7 +425,7 @@ time_state=time_state.ini
 scenario=full
 EOF
 printf '# idle\n' >"$d/events.txt"
-( cd "$d" && timeout 180 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1
+( cd "$d" && timeout 180 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1
 missing_rc=$?
 if [ "$missing_rc" -ne 0 ] && grep -Fq "missing channel" "$d.log"; then
     pass_case "missing channel without --join is rejected"
@@ -403,7 +447,7 @@ time_state=time_state.ini
 scenario=full
 EOF
 printf '# idle\n' >"$d/events.txt"
-( cd "$d" && timeout 180 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1
+( cd "$d" && timeout 180 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1
 invalid_rc=$?
 if [ "$invalid_rc" -ne 0 ] && grep -Fq "invalid channel" "$d.log"; then
     pass_case "invalid profile channel is rejected"
@@ -418,7 +462,7 @@ fi
 d=$(new_case sasl_fail)
 set_scenario "$d" sasl_fail
 printf '# idle\n' >"$d/events.txt"
-if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
     && grep -Fq "IRC sasl=fail" "$d.log" \
     && grep -Fq "IRC registered=0" "$d.log"; then
     pass_case "SASL failure path (904)"
@@ -433,7 +477,7 @@ fi
 d=$(new_case reconnect)
 set_scenario "$d" reconnect
 printf '# idle\n' >"$d/events.txt"
-if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
     && grep -Fq "IRC reconnect attempt=1 delay=1000" "$d.log" \
     && grep -Fq "status=reconnecting attempt=1 delay=1000" "$d.log" \
     && grep -Fq "IRC backoff=1000,2000,4000,8000,16000,30000" "$d.log"; then
@@ -449,7 +493,7 @@ fi
 d=$(new_case overlong)
 set_scenario "$d" overlong
 printf '# idle\n' >"$d/events.txt"
-if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
     && grep -Fq "IRC overlong=discarded" "$d.log" \
     && grep -Fq "IRC overlong_count=2" "$d.log" \
     && grep -Fq "IRC wouldblock=1" "$d.log" \
@@ -472,7 +516,7 @@ wheel 0 0 0 0 10 10 0 0 1 0 2000 100 40
 wheel 0 0 0 0 10 10 0 0 1 0 2100 100 40
 wheel 0 0 0 0 10 10 0 0 1 0 2200 100 40
 EOF
-if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
     && grep -Eq "IRC scroll top=[1-9][0-9]* max=[1-9][0-9]* follow=0 at_bottom=0" "$d.log" \
     && ! grep -Fq "msg 10000" "$d/screen.txt"; then
     pass_case "wheel scrolls the virtual message pane (live WM_MOUSEWHEEL)"
@@ -487,7 +531,7 @@ focus_in 3 0 0 0 0 0 0 0 0 0 0 2000 100 40
 key 3 0 33 0 0 0 0 0 0 0 2100 100 40
 key 3 0 33 0 0 0 0 0 0 0 2200 100 40
 EOF
-if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
     && grep -Eq "IRC scroll top=[1-9][0-9]* max=[1-9][0-9]* follow=0 at_bottom=0" "$d.log" \
     && ! grep -Fq "msg 10000" "$d/screen.txt"; then
     pass_case "PageUp scrolls the message pane (VK_PRIOR)"
@@ -502,7 +546,7 @@ focus_in 3 0 0 0 0 0 0 0 0 0 0 2000 100 40
 key 3 0 33 0 0 0 0 0 0 0 2100 100 40
 key 3 0 35 0 0 0 0 0 0 0 2200 100 40
 EOF
-if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
     && grep -Fq "IRC scroll top=" "$d.log" \
     && grep -Fq "follow=1 at_bottom=1" "$d.log" \
     && grep -Fq "msg 10000" "$d/screen.txt"; then
@@ -517,7 +561,7 @@ cat >"$d/events.txt" <<'EOF'
 wheel 0 0 0 0 10 10 0 0 1 0 2000 100 40
 command 0 0 0 0 0 0 0 0 0 1 2500 100 40
 EOF
-if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
     && grep -Fq "IRC ring_last=late-autofollow" "$d.log" \
     && grep -Fq "follow=0 at_bottom=0" "$d.log" \
     && ! grep -Fq "late-autofollow" "$d/screen.txt"; then
@@ -531,7 +575,7 @@ d=$(new_case scroll_follow)
 cat >"$d/events.txt" <<'EOF'
 command 0 0 0 0 0 0 0 0 0 1 2000 100 40
 EOF
-if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
     && grep -Fq "IRC ring_last=late-autofollow" "$d.log" \
     && grep -Fq "follow=1 at_bottom=1" "$d.log" \
     && grep -Fq "late-autofollow" "$d/screen.txt"; then
@@ -547,7 +591,7 @@ mouse_down 0 0 0 0 78 2 0 1 0 0 2000 100 40
 mouse_move 0 0 0 0 78 12 0 0 0 0 2100 100 40
 mouse_up 0 0 0 0 78 12 0 1 0 0 2200 100 40
 EOF
-if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
     && grep -Eq "IRC scroll top=[1-9][0-9]* max=[1-9][0-9]* follow=0 at_bottom=0" "$d.log" \
     && ! grep -Fq "msg 10000" "$d/screen.txt"; then
     pass_case "proportional scrollbar drag drives the message top_index"
@@ -564,7 +608,7 @@ cat >"$d/events.txt" <<'EOF'
 mouse_down 0 0 0 0 7 0 0 1 0 0 2000 100 40
 mouse_up 0 0 0 0 7 0 0 1 0 0 2100 100 40
 EOF
-if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
     && grep -Fq "IRC tabs=2 active=1" "$d.log"; then
     pass_case "tabs are selectable by click"
 else
@@ -578,7 +622,7 @@ mouse_down 0 0 0 0 79 10 0 1 0 0 2000 100 40
 mouse_move 0 0 0 0 61 10 0 0 0 0 2100 100 40
 mouse_up 0 0 0 0 61 10 0 0 0 0 2200 100 40
 EOF
-if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
     && grep -Fq "IRC splitter=1 nick_w=38" "$d.log"; then
     pass_case "splitter drag resizes the nick pane"
 else
@@ -594,7 +638,7 @@ char 0 101 0 0 0 0 0 0 0 0 0 2100 100 40
 char 0 103 0 0 0 0 0 0 0 0 0 2100 100 40
 key 0 0 9 1 0 0 0 0 0 0 2200 100 40
 EOF
-if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
     && grep -Fq "focus=1" "$d.log" \
     && ! grep -Fq "IRC completion=" "$d.log"; then
     pass_case "Shift+Tab moves focus and does not complete (live VK_TAB)"
@@ -608,7 +652,7 @@ cat >"$d/events.txt" <<'EOF'
 focus_in 1 0 0 0 0 0 0 0 0 0 0 2000 100 40
 key 0 0 9 0 0 0 0 0 0 0 2100 100 40
 EOF
-if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
     && grep -Fq "focus=5" "$d.log"; then
     pass_case "unmodified Tab moves focus from tabs to the input"
 else
@@ -629,7 +673,7 @@ char 0 88 0 0 0 0 0 0 0 0 0 2300 100 40
 key 0 0 37 0 0 0 0 0 0 0 2300 100 40
 char 0 90 0 0 0 0 0 0 0 0 0 2300 100 40
 EOF
-if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
     && grep -Fq "IRC input=abcZX" "$d.log" \
     && grep -Fq "IRC clipboard=abc" "$d.log"; then
     pass_case "caret movement and clipboard copy/paste in the input"
@@ -647,7 +691,7 @@ char 0 99 0 0 0 0 0 0 0 0 0 2100 100 40
 key 0 0 37 0 0 0 0 0 0 0 2200 100 40
 key 0 0 46 0 0 0 0 0 0 0 2200 100 40
 EOF
-if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
     && grep -Fq "IRC input=ab" "$d.log"; then
     pass_case "real VK_DELETE (0x2E) deletes the character after the caret"
 else
@@ -669,7 +713,7 @@ char 0 108 0 0 0 0 0 0 0 0 0 2100 100 40
 char 0 111 0 0 0 0 0 0 0 0 0 2100 100 40
 key 0 0 13 0 0 0 0 0 0 0 2200 100 40
 EOF
-if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
     && grep -Eq "IRC send_fail=[1-9][0-9]* send_ok=0" "$d.log" \
     && grep -Fq "notice=send failed" "$d.log" \
     && grep -Fq "IRC input=hello" "$d.log" \
@@ -690,7 +734,7 @@ char 0 108 0 0 0 0 0 0 0 0 0 2100 100 40
 char 0 111 0 0 0 0 0 0 0 0 0 2100 100 40
 key 0 0 13 0 0 0 0 0 0 0 2200 100 40
 EOF
-if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
     && grep -Fq "IRC send_fail=0 send_ok=1" "$d.log" \
     && grep -Fq "IRC flood allowed=1 denied=0" "$d.log" \
     && grep -Fxq "IRC input=" "$d.log" \
@@ -704,7 +748,7 @@ fi
 d=$(new_case longline_utf8)
 set_scenario "$d" longline
 printf '# idle\n' >"$d/events.txt"
-if ( cd "$d" && timeout 240 wine "$EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
     && grep -Fq "IRC ring=3" "$d.log" \
     && grep -Fq "IRC pane=virtual count=5" "$d.log" \
     && grep -Fq "wrap=78" "$d.log" \

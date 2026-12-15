@@ -4,7 +4,7 @@
 // runs, the channel nick list, CAP/SASL registration, PING/PONG, ISUPPORT,
 // overlong-discard accounting, input history, nick completion, and a flood
 // token bucket. Transport is injected as a send callback so the same state
-// machine serves the live TLS socket and the recorded `--test-events` path.
+// machine serves the live TLS socket and the recorded replay harness.
 //
 // The line reader contract is std_stream.TlsLineReader: a returned line aliases
 // the reader's internal buffer and is consumed before the next read. This
@@ -187,8 +187,8 @@ fn appendBytes(self: *Client, s: []const u8) void {
 }
 
 fn sendCmd(self: *Client, text: []const u8) bool {
-    // Never persist a SASL payload in the test send log. The wire callback still
-    // receives the real bytes; only the diagnostic copy is redacted.
+    // Never persist a SASL payload in the diagnostic send log. The wire callback
+    // still receives the real bytes; only the diagnostic copy is redacted.
     if (startsWith(text, "AUTHENTICATE ") and
         !eq(text, "AUTHENTICATE PLAIN") and
         !eq(text, "AUTHENTICATE +") and

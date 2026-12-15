@@ -2,8 +2,7 @@
 //
 // Fixed, caller-buffered `profile.ini` reader. There is no heap and no hidden
 // allocation. Keys are `key=value` text lines; `#` starts a comment. Unknown
-// keys are ignored. `scenario` is a test-only selector for the recorded
-// transcript sections.
+// keys are ignored.
 //
 // Z98 subset only; direct imports (no std barrel except std).
 
@@ -16,7 +15,6 @@ pub const USER_MAX: usize = 64;
 pub const REAL_MAX: usize = 128;
 pub const CHAN_MAX: usize = 64;
 pub const PATH_MAX: usize = 128;
-pub const SCEN_MAX: usize = 64;
 
 pub const Profile = struct {
     server: [SERVER_MAX]u8,
@@ -34,8 +32,6 @@ pub const Profile = struct {
     cred_file_len: usize,
     time_state: [PATH_MAX]u8,
     time_state_len: usize,
-    scenario: [SCEN_MAX]u8,
-    scenario_len: usize,
 };
 
 fn eq(a: []const u8, b: []const u8) bool {
@@ -107,10 +103,6 @@ pub fn timeState(p: *const Profile) []const u8 {
     return p.time_state[0..p.time_state_len];
 }
 
-pub fn scenario(p: *const Profile) []const u8 {
-    return p.scenario[0..p.scenario_len];
-}
-
 pub fn init(p: *Profile) void {
     p.port = 6697;
     setSlot(p.server[0..], &p.server_len, "irc.libera.chat");
@@ -120,7 +112,6 @@ pub fn init(p: *Profile) void {
     p.channel_len = 0;
     setSlot(p.cred_file[0..], &p.cred_file_len, "z98irc.cred");
     setSlot(p.time_state[0..], &p.time_state_len, "time_state.ini");
-    setSlot(p.scenario[0..], &p.scenario_len, "full");
 }
 
 fn apply(p: *Profile, key: []const u8, val: []const u8) void {
@@ -142,8 +133,6 @@ fn apply(p: *Profile, key: []const u8, val: []const u8) void {
         setSlot(p.cred_file[0..], &p.cred_file_len, val);
     } else if (eq(key, "time_state")) {
         setSlot(p.time_state[0..], &p.time_state_len, val);
-    } else if (eq(key, "scenario")) {
-        setSlot(p.scenario[0..], &p.scenario_len, val);
     }
 }
 

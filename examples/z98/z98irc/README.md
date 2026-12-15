@@ -7,7 +7,7 @@ and the shared `common/cred.zig` credential store. It is not a DCC client.
 ## Usage
 
 ```text
-z98irc [--profile <path>] [--join <#channel>] [--test-events <path>]
+z98irc [--profile <path>] [--join <#channel>]
 z98irc --set-password <user:password>
 z98irc --forget
 ```
@@ -17,18 +17,17 @@ the public CA store (`offer_aes256=true`), registers with CAP LS 302
 accumulation and optional SASL PLAIN (or a free nick when no credential is
 stored), joins the configured channel, and runs the window. `--set-password`
 stores `user:password` in the credential file; `--forget` removes it.
-`--join <#channel>` overrides the profile channel for normal and test runs.
-`--test-events` is test-only: it replays fixed `UiEvent` records
-(`kind target ch code mods x y button clicks wheel cmd now_ms cols rows`) and
-is not part of normal CLI.
+`--join <#channel>` overrides the profile channel for normal runs.
 
 ## Profile
 
 `profile.ini` is plaintext `key=value` text. Keys: `server`, `port`, `nick`,
-`user`, `realname`, `channel`, `cred_file`, `time_state`. Test profiles also
-select a `scenario` section from the recorded `server.bin` transcript.
+`user`, `realname`, `channel`, `cred_file`, `time_state`. Unknown keys are
+ignored. Test profiles may add a `scenario` key for the separate replay
+harness (`tests/z98irc_replay.zig`), which selects a section from the recorded
+`server.bin` transcript (default `full`).
 
-There is no implicit default channel. A normal or `--test-events` run requires
+There is no implicit default channel. A normal run requires
 either `--join <#channel>` or an explicit `channel=...` line in the profile;
 the channel must start with `#` or `&`, contain no spaces/control characters or
 `,`, and fit the profile slot. Missing or invalid channels are rejected at
@@ -68,9 +67,15 @@ at rest through the shared `std_state` CRC/rollback store.
 ## Testing
 
 `tests/tier_irc.sh` regenerates the committed `server.bin` transcript with
-`irc_test.zig`, proves the fixture is byte-stable, cross-builds a no-CRT PE32
-with `scripts/win32_cross/cross_nocrt.sh`, runs the Win9x import gate, and
-replays fixed events under Wine/Xvfb. It covers the TLS 1.3-only config derived
+`irc_test.zig`, proves the fixture is byte-stable, cross-builds production
+`z98irc` and the separate replay harness `tests/z98irc_replay.zig` as no-CRT
+PE32 images with `scripts/win32_cross/cross_nocrt.sh`, runs the Win9x import
+gate, and replays fixed events through the harness under Wine/Xvfb while the
+production binary is checked for normal CLI and rejection of removed test flags
+(`--test-events`). The harness replay owns fixed `UiEvent` records
+(`kind target ch code mods x y button clicks wheel cmd now_ms cols rows`) and
+the `scenario` profile selector; it is not part of normal CLI. It covers the
+TLS 1.3-only config derived
 from the connection config plus a TLS 1.2 server-flight rejection, time-ensure,
 CAP LS 302 accumulation/SASL success and failure, free-nick registration,
 taken nick without password, `--join` override and missing/invalid channel
