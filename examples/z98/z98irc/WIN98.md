@@ -23,7 +23,7 @@ The app reads and writes these files in the current directory:
   (`std_state` CRC + `.tp`/`.bk` rollback);
 - `time_state.ini` — time-ensure state;
 - `crash.log` / `crash.dmp` — redacted crash output when no secret is loaded;
-- `server.bin` / `events.txt` — test-only replay inputs.
+- `server.bin` / `events.txt` — test-only replay-harness inputs, not production app files.
 
 ## Credentials
 

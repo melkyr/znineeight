@@ -2,8 +2,6 @@ const dict = @import("dict.zig");
 const io = @import("io.zig");
 
 pub fn compress() dict.LzwError!void {
-
-
     var lzw_dict: dict.Dictionary = undefined;
     dict.init(&lzw_dict);
 
@@ -25,7 +23,6 @@ pub fn compress() dict.LzwError!void {
             io.writeCode(prefix);
 
             // Try to add to dictionary, but ignore if full (traditional LZW choice)
-            // or we could return an error. Here we demonstrate errdefer if we had cleanup.
             dict.add(&lzw_dict, prefix, suffix) catch |err| {
                 if (err == dict.LzwError.DictionaryFull) {
                     // In a real compressor we might reset the dictionary here.

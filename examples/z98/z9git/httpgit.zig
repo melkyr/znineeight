@@ -8,10 +8,10 @@
 // synthesize the .idx with pack.idxSynthesize, install refs/HEAD, and check
 // the HEAD tree out into the worktree.
 //
-// Transport: http:// is std_net TCP; https:// is std_net TCP + std_tls with a
-// std_x509.TrustStore. The TLS glue is local to this app (same recipe as
-// examples/z98/demo/tls_demo). The trust store defaults to ca_store.bin in the
-// CWD, then next to the executable, then the repo tree path
+// Transport: transport.zig is the composite per-URL dispatcher: http:// uses
+// common/plain_http.zig, and https:// uses common/tls_http.zig with a
+// std_x509.TrustStore. The trust store defaults to ca_store.bin in the CWD,
+// then next to the executable, then the repo tree path
 // examples/z98/demo/tls_demo/ca_store.bin. There is deliberately no --ca flag.
 //
 // Pacing: --max-down is KB/s in the CLI; main converts it to bytes/s here.

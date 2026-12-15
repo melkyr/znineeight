@@ -18,8 +18,6 @@ fn emitAndGetFirst(lzw_dict: *dict.Dictionary, code: i32) u8 {
 }
 
 pub fn decompress() dict.LzwError!void {
-
-
     var lzw_dict: dict.Dictionary = undefined;
     dict.init(&lzw_dict);
 

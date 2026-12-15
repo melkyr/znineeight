@@ -355,6 +355,10 @@ injection must include shellapi.h first and omit the hand prototype.
 | `std_gdi_capture.zig` | `GetSystemMetrics`, `CreateDIBSection`, `GdiFlush`, `DrawIconEx`, `LoadLibraryA`, `GetProcAddress`, `FreeLibrary`, local `CursorInfo`/`BitmapInfoHeader`/`GetCursorInfoFn`/constants; the seven duplicated GDI calls come from `std_win32_gdi` |
 | `std_net.zig`, `std_wsa_async.zig` | all net externs and preludes; net signature drift is deferred per §7 |
 
+Task 35 facade-owner note: the gfx implementation/declarations moved to leaf
+`std_gfx_core_pal.zig`, with facade aliases in `std_gfx_pal.zig`; the
+`CreateWindowExA` binding-gate owner remains `std_gfx_pal.zig`.
+
 ## 10. Migration order
 
 The order keeps the hard conflict fix first and defers high risk last. The

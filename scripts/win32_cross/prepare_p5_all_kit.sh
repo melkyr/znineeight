@@ -1311,7 +1311,7 @@ done < "$M4_APPS"
     echo
     echo "Description: $(app_desc z98time)"
     echo
-    echo "Entry points (from manifest.txt)"
+    echo "Entry points (from the inline M2 variant list)"
     echo "--------------------------------"
     while IFS='|' read -r vapp toolchain crt shape output subsystem needs_dx7 libs wrapper; do
         [ "$vapp" = "z98time" ] || continue

@@ -2036,8 +2036,8 @@ archive was changed; the seed stays **v176** (archive md5
 `1a42993a219f5f402bd906503ba814d5`, 112 std files, **444** stdlib fixture
 dirs).
 
-- **Kit.** `scripts/win32_cross/prepare_p5_all_kit.sh` now pins the v179 seed
-  and emits `z98gem`, `z98irc`, `z98print`, and `z98shot` (conditional on its
+- **Kit.** `scripts/win32_cross/prepare_p5_all_kit.sh` at Task 20 pinned the v176 seed
+  and emitted `z98gem`, `z98irc`, `z98print`, and `z98shot` (conditional on its
   source) beside the existing apps. A scratch generation produced **16 apps /
   96 manifest variants** with no `.o/.obj/.exe/.log/.zip` output; every app
   keeps emitted C/H, runtime support, compiler scripts, and a manifest wrapper.

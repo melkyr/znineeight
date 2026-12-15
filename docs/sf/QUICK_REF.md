@@ -67,7 +67,7 @@ endian/state-frame/LineWindow helpers, X.509 parser-table and TLS offer-table
 dedupe, RSA verify and SHA/ML-KEM boundary cleanup, font/QR/clipboard/GFX PAL/GDI
 capture splits, and TLS handshake/chain/KeyUpdate remediation. The compiler is
 unchanged (fixed point stays `0e78817e…`); only the `lib/` payload moved; the
-fixture pin is 478 dirs (the Task 42 full sweep is still pending).
+fixture pin is 478 dirs (the Task 42 full sweep is complete).
 v178 (now superseded) was the Part B P0 stdlib safety rotation (Tasks 21-25):
 subtraction-safe arena/GPA/buffer bounds, upload/crypto contracts, unified HTTP
 transport redirects, small core fixes, and P5-M4D safety residues. The compiler
