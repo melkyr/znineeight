@@ -1418,6 +1418,9 @@ Task 13 report
 **Status:** OPEN (2026-12-07, seed v166; no compiler fix authorized). Found while
 building the Task 13 apps; an app-local workaround is used. Doc-only entry.
 
+**R3 mi_matrix durable repro:** `repro/mi_matrix/d35_undefined_struct_field_xmod/`
+(dump rc 0; gcc rc 1 `slice = int`; GREEN `1`, rc 0).
+
 **Symptom.** A struct-literal field initialized with `undefined` where the field
 type is not `int` dumps cleanly (`--dump-c89` rc 0, no diagnostic) but the
 emitter creates an `int` temporary and assigns it to the field, so gcc rejects
