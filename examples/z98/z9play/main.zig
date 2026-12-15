@@ -547,7 +547,12 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
             exitFlush(2);
             return;
         };
-        wav.close(out_ctx);
+        wav.finalize(out_ctx) catch {
+            var msg: []const u8 = "z9play: cannot write output file\n";
+            std.io.write(msg);
+            exitFlush(2);
+            return;
+        };
         exitFlush(0);
         return;
         },

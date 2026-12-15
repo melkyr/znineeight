@@ -183,21 +183,35 @@ pub fn drain(state: *void) AudioError!void {
     filemod.flush(&ctx.file) catch return error.DeviceError;
 }
 
-// `AudioOut.close_fn`: patch the two size fields, then close. void per blueprint
-// §2.2; a seek/write failure here still closes the file (best effort).
-pub fn close(state: *void) void {
-    var ctx: *WavSink = @ptrCast(*WavSink, state);
+// Patch the two WAV size fields; returns WriteFailed on any seek/write error.
+fn patchWavHeader(f: *filemod.File, data_bytes: u32) AudioError!void {
     var b: [4]u8 = [4]u8{0};
     for (b) |*item| {
         item.* = 0;
     }
-    wavPutLe32(b[0..], 0, 36 + ctx.data_bytes);
-    _ = filemod.seek(&ctx.file, 4, filemod.SeekWhence.Set) catch {};
-    wavWriteExact(&ctx.file, b[0..]) catch {};
-    wavPutLe32(b[0..], 0, ctx.data_bytes);
-    _ = filemod.seek(&ctx.file, 40, filemod.SeekWhence.Set) catch {};
-    wavWriteExact(&ctx.file, b[0..]) catch {};
+    wavPutLe32(b[0..], 0, 36 + data_bytes);
+    _ = filemod.seek(f, 4, filemod.SeekWhence.Set) catch return error.WriteFailed;
+    try wavWriteExact(f, b[0..]);
+    wavPutLe32(b[0..], 0, data_bytes);
+    _ = filemod.seek(f, 40, filemod.SeekWhence.Set) catch return error.WriteFailed;
+    try wavWriteExact(f, b[0..]);
+}
+
+// Error-returning finalize for direct output users (--pcm): patch the header
+// and close, reporting patch failures instead of silently succeeding.
+pub fn finalize(state: *void) AudioError!void {
+    var ctx: *WavSink = @ptrCast(*WavSink, state);
+    patchWavHeader(&ctx.file, ctx.data_bytes) catch |e| {
+        filemod.close(&ctx.file);
+        return e;
+    };
     filemod.close(&ctx.file);
+}
+
+// `AudioOut.close_fn`: patch the two size fields, then close. void per blueprint
+// §2.2; a seek/write failure here still closes the file (best effort).
+pub fn close(state: *void) void {
+    finalize(state) catch {};
 }
 
 // This backend exposes its vtable entries as the public free functions above;
