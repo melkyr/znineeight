@@ -13,10 +13,11 @@ covers how to build, validate, serve, and extend the site.
 
 ## Tree layout (spec §4, amended by §13.4)
 
-Root: `docs/sf/manuals/`. Under the amended contract, page sources live in
-`pages/` and shared chrome in `inc/`; `build.sh` emits flat `dist/en/` and
-`dist/` pages (depth always 1) so the diskette/CD build stays a plain file copy.
-Task 44 migrates the current flat `en/` sources to this layout.
+Root: `docs/sf/manuals/`. Page bodies live in `pages/` and shared chrome in
+`inc/`; `build.sh` emits flat `dist/en/` and `dist/` pages (depth always 1) so
+the diskette/CD build stays a plain file copy. The old flat `en/*.html`, old
+tracked `en/search-data.js`, and old root HTML sources are removed; `dist/` is
+generated and gitignored.
 
 ```
 docs/sf/manuals/
@@ -40,11 +41,12 @@ docs/sf/manuals/
 ```
 
 Volume pages follow `vol<volume>-<chapter>-<slug>.html`; title pages use
-chapter `00` (`vol1-00-title.html`). `pages/en/vol4-24-html-style.html` (moved
-from `en/vol4-24-html-style.html`) is the canonical HTML contract/template. Keep
-the `rel="home|up|prev|next"` links, the sidebar TOC, the language bar, and the
-prev/contents/next footer; the builder supplies shared chrome from `inc/`.
-Example programs live at `src/vol<volume>/<prog>.z98`.
+chapter `00` (`vol1-00-title.html`). `pages/en/vol4-24-html-style.html` is the
+canonical HTML contract/template. Each source page keeps its title, keywords,
+and `rel="home|up|prev|next"` metadata header followed by the page body only;
+`build.sh` supplies the shared language bar, base/per-volume nav, footer,
+skeleton, and sidebar current-page marker from `inc/`. Example programs live at
+`src/vol<volume>/<prog>.z98`.
 
 ## Scripts
 
@@ -54,14 +56,17 @@ Example programs live at `src/vol<volume>/<prog>.z98`.
 bash docs/sf/manuals/build.sh
 ```
 
-Amended build contract (spec §5/§13.4; Task 44 migrates the script): `build.sh`
-splices includes + skeleton, substitutes `{{BASE}}` (`""` for `pages/en`,
-`"en/"` for `pages/root`), sets the per-page current marker, emits deterministic
-`dist/en/*.html` + `dist/*.html`, generates `dist/en/search-data.js`, and copies
-static assets. Idempotent and offline; paths resolve relative to the script, so
-it runs from any working directory. `dist/` is gitignored. Old `en/*.html`, old
-tracked `en/search-data.js`, and root HTML sources are removed when the
-migration lands.
+`build.sh` (spec §5/§13.4) parses each source page's metadata header and body,
+splices the shared includes and fixed 760/170/590 skeleton, substitutes
+`{{BASE}}` (`""` for `pages/en`, `"en/"` for `pages/root`) in stylesheet,
+script, gfx, and nav links, and replaces the filename-matching sidebar link with
+the current-page marker (`<b class="cur">`, one per page). It emits deterministic
+`dist/en/*.html` (113 pages) and `dist/*.html` (3 pages), generates
+`dist/en/search-data.js` from the 113 English pages with `<`, `>`, `&`, `\`, and
+`"` escaped, and copies static assets from `en/` (`doc.js`, the two CSS files,
+and `gfx/` including `spacer.gif`) into `dist/en/`. It clears and recreates
+`dist/` on every run, is idempotent and offline, and resolves paths relative to
+the script so it works from any working directory. `dist/` is gitignored.
 
 ### `check.sh` - the validator
 
@@ -69,27 +74,41 @@ migration lands.
 bash docs/sf/manuals/check.sh
 ```
 
-Runs `check.py` (Python 3 standard library only, no network). It parses every
-`*.html` under this directory (skipping `dist/`) and fails nonzero on the first
-problem, naming the offending file. It checks, in order:
+Runs `check.py` (Python 3 standard library only, no network). It validates the
+generated `dist/` pages and the source/template tree, and fails nonzero on the
+first problem, naming the offending file. It checks, in order:
 
-1. every local `href`/`src` resolves to an existing file;
-2. every `en/` page carries `rel="home"`, `rel="up"`, `rel="prev"`, `rel="next"`;
-3. the language bar links only to shipped languages (English);
-4. `lang="en"` and the ISO-8859-1 charset `<meta>` are present;
-5. the forbidden list (spec §6.5/§13.1, below);
-6. `en/doc.js` is at most 2048 bytes (`search-data.js` is search index data and
-   is deliberately not size-capped);
-7. the two stylesheets carry no CSS2/CSS3 tokens, including the amended
-   `page-break*`, `@page`, `@media`, `position`, `overflow`, `max-width`,
-   `display` other than `none` (including `display:block`), and `rgba?(` tokens;
-8. the figure placeholder ↔ `todo-figures-list.html` 1:1 match (spec §7);
-9. the no-CSS baseline: with the stylesheet links stripped, each page still
-   parses and contains its heading and prev/contents/next footer.
-
-Task 44 migrates the checker to validate generated `dist/` plus the amended
-forbidden tokens (including negative self-tests); this guide's checker
-description will be updated with that migration.
+1. source/template syntax: 113 `pages/en/*.html` + 3 `pages/root/*.html` pages
+   with valid HTML 4.0/ISO-8859-1 metadata headers and rel links, body-only
+   source pages (no `<body>`, chrome classes, `<script>`, `<div>`, `<style>`,
+   or HTML5 tags), the shared `inc/{lang,nav,nav-v1,...nav-v5,foot}.html`
+   includes and allowed template tokens, `en/gfx/spacer.gif` (1x1 GIF), and the
+   removed old flat `en/*.html`, `en/search-data.js`, and root HTML sources;
+2. the 116-page source↔dist bijection (113 en + 3 root, no missing or extra
+   pages) and the generated `dist/en/search-data.js` (113 entries in sorted
+   filename order with `<`, `>`, `&`, `\`, and `"` escaped) plus copied static
+   asset byte equality;
+3. every local `href`/`src` in `dist/` resolves to an existing file;
+4. every dist page carries `rel="home"`, `rel="up"`, `rel="prev"`, `rel="next"`;
+5. the language bar links only to shipped languages (English);
+6. `lang="en"` and the ISO-8859-1 charset `<meta>` are present;
+7. the forbidden list (spec §6.5/§13.1, below);
+8. `en/doc.js` is at most 2048 bytes (`dist/en/search-data.js` is generated
+   search index data and is deliberately not size-capped);
+9. the fixed 760/170/590 two-column frame (`<center>`, outer table attributes,
+   langbar/sidebar/body/navbtns cells, 170/590 `spacer.gif` images) and both
+   `BASE` URL prefixes (`""` on en pages, `"en/"` on root pages);
+10. current-page marker correctness: exactly one `<b class="cur">` in the
+    sidebar for each en page, matching its nav label, with no self-link; root
+    pages carry no English-manual marker;
+11. forbidden CSS/template tokens in the two stylesheets and any
+    source/template CSS-like content (`style` attributes / `<style>` blocks):
+    `page-break*`, `@page`, `@media`, `position`, `overflow`, `max-width`,
+    `display` other than `none` (including `display:block`), `rgba?(` and the
+    other CSS2/CSS3 tokens, backed by negative self-tests;
+12. the figure placeholder ↔ `dist/todo-figures-list.html` 1:1 match (spec §7);
+13. the no-CSS baseline: with the stylesheet links stripped, each page still
+    parses and contains its heading and prev/contents/next footer.
 
 ### `serve.sh` - local browsing
 
@@ -157,10 +176,12 @@ Every illustrative figure is one of two kinds:
   The operator captures these on real Win9x after the plan.
 
 A screenshot placeholder is a `<table class="placeholder">` box; each one needs
-a matching row in `docs/sf/manuals/todo-figures-list.html` (columns: Page |
-Figure | Caption | Claim | What to capture). `check.sh` enforces a 1:1 match by
-figure number in both directions - no orphan figures in either the pages or the
-list. `en/vol4-24-html-style.html` is excluded from the placeholder scan.
+a matching row in `pages/root/todo-figures-list.html` (columns: Page | Figure |
+Caption | Claim | What to capture). `check.sh` enforces a 1:1 match by figure
+number in both directions against the generated
+`dist/todo-figures-list.html` - no orphan figures in either the pages or the
+list. `pages/en/vol4-24-html-style.html` (generated as
+`dist/en/vol4-24-html-style.html`) is excluded from the placeholder scan.
 
 ## HTML / CSS / JS restrictions (spec §6, amended by §13)
 
@@ -198,10 +219,11 @@ link, no `position`, no `overflow`, no `max-width`, no `display` other than
 the refinement spec are adapted to omitted rules, CSS1 equivalents, table cells,
 or `<br>`.
 
-**JavaScript (§6.3).** One file, `en/doc.js`, at most 2048 bytes, with four
-functions (`swap`, `tocToggle`, `doSearch`, `preload`). No `document.write`, no
-browser sniffing, no external calls. Every feature degrades to working HTML;
-JavaScript is optional.
+**JavaScript (§6.3).** One hand-authored file, `en/doc.js`, at most 2048 bytes,
+with four functions (`swap`, `tocToggle`, `doSearch`, `preload`). The builder
+generates `dist/en/search-data.js` with `<`, `>`, `&`, `\`, and `"` escaped; it
+is loaded only by `search.html`. No `document.write`, no browser sniffing, no
+external calls. Every feature degrades to working HTML; JavaScript is optional.
 
 **Assets (§6.4).** GIF only - no PNG, no SVG, no web fonts. Logo 240×48,
 bullets 8×8, icons 16×16 (`note`, `tip`, `warn`, `caution`, `era`, `honest`),
@@ -211,10 +233,12 @@ under `en/gfx/xbm/`.
 **Forbidden list (§6.5, §13.1, checker-enforced).** HTML5 structural tags;
 `<div>` anywhere; PNG/SVG/web fonts; external resources (any `http://`/`https://`
 in `href`/`src`); inline `<style>`; `<script src>` other than `doc.js` (and
-`search-data.js` on `search.html`); more than 2048 bytes of JS; CSS2/CSS3
-properties or selectors; `page-break*`; `@page`; `@media`; `position`;
-`overflow`; `max-width`; `display` other than `none` (including
-`display:block`); and `rgba?(` tokens.
+generated `search-data.js` on `search.html`); more than 2048 bytes of JS;
+CSS2/CSS3 properties or selectors; `page-break*`; `@page`; `@media`;
+`position`; `overflow`; `max-width`; `display` other than `none` (including
+`display:block`); and `rgba?(` tokens. The same forbidden CSS tokens are
+checked in source/template CSS-like content, with negative self-tests in
+`check.py`.
 
 ## Ground rules
 

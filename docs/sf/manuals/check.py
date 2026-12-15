@@ -2,23 +2,31 @@
 """Mechanical validator for the Z98 manual static site.
 
 Python 3 standard library only; no network. Exits nonzero on the first
-failure and names the offending file. Checks, in order:
+failure and names the offending file.
 
-  1. every local href/src resolves to an existing file;
-  2. every en/ page carries rel=home/up/prev/next;
-  3. the language bar links only to shipped language roots;
-  4. lang="en" and the ISO-8859-1 charset meta are present;
-  5. the forbidden list (HTML5 tags, <div>, PNG/SVG/web fonts, http(s):// in
-     href/src, inline <style>, <script src> other than doc.js, and CSS2/CSS3
-     tokens in the two stylesheets), and the 2048-byte cap on doc.js
-     (search-data.js is search index data and is deliberately not size-capped);
-  6. the figure-placeholder 1:1 match with todo-figures-list.html;
-  7. the no-CSS baseline (heading and prev/contents/next footer survive with
+Validates the built dist/ pages (113 en + 3 root = 116) and the source/template
+rules under pages/ and inc/. Checks, in order:
+
+  1. source/template tree syntax: 113 pages/en + 3 pages/root pages, metadata
+     headers and rel links, no chrome or forbidden tags, shared includes,
+     spacer.gif, old flat sources removed, and allowed template tokens;
+  2. the 116-page source/dist bijection and generated search-data.js escaping;
+  3. every local href/src in dist/ resolves to an existing file;
+  4. every dist page carries rel=home/up/prev/next;
+  5. the language bar links only to shipped language roots;
+  6. lang="en" and the ISO-8859-1 charset meta are present;
+  7. the forbidden list (HTML5 tags, <div>, PNG/SVG/web fonts, http(s):// in
+     href/src, inline <style>, <script src> other than doc.js and search-data.js
+     on search.html), and the 2048-byte cap on doc.js;
+  8. the fixed 760/170/590 two-column frame with gfx/spacer.gif and both BASE
+     URL prefixes;
+  9. current-page markers in the sidebar match the output filename;
+ 10. CSS and source/template CSS-like content carry no forbidden tokens
+     (@page, page-break*, overflow, max-width, display other than none,
+     including display:block), with negative self-tests;
+ 11. the figure-placeholder 1:1 match with dist/todo-figures-list.html;
+ 12. the no-CSS baseline (heading and prev/contents/next footer survive with
      the stylesheet links stripped).
-
-Controller rulings honoured: R1 search-data.js, R2 the style guide's example
-placeholder, R3 parsed-tag scanning that skips <pre> and escaped entities,
-R4 the generated dist/ tree.
 """
 
 import os
@@ -29,12 +37,41 @@ from html.parser import HTMLParser
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DIST_DIR = os.path.abspath(os.path.join(ROOT, "dist"))
+PAGES_EN = os.path.join(ROOT, "pages", "en")
+PAGES_ROOT = os.path.join(ROOT, "pages", "root")
+INC_DIR = os.path.join(ROOT, "inc")
+EN_DIR = os.path.join(ROOT, "en")
+
+EXPECTED_EN_PAGES = 113
+EXPECTED_ROOT_PAGES = 3
+EXPECTED_TOTAL_PAGES = 116
+ROOT_PAGE_NAMES = ("index.html", "readme.html", "todo-figures-list.html")
+INCLUDES = (
+    "lang.html",
+    "nav.html",
+    "nav-v1.html",
+    "nav-v2.html",
+    "nav-v3.html",
+    "nav-v4.html",
+    "nav-v5.html",
+    "foot.html",
+)
+ALLOWED_TOKENS = frozenset((
+    "BASE",
+    "PREV",
+    "NEXT",
+    "PREV_LABEL",
+    "NEXT_LABEL",
+))
+TOKEN_RE = re.compile(r"\{\{([A-Z_]+)\}\}")
+
 FIGURE_LIST = "todo-figures-list.html"
 FIGURE_SCAN_EXCLUDE = frozenset(("en/vol4-24-html-style.html",))
 CSS_FILES = ("en/z98.css", "en/z98-print.css")
 DOC_JS = "en/doc.js"
 DOC_JS_MAX_BYTES = 2048
 SHIPPED_LANGS = frozenset(("en",))
+SPACER_GIF = "en/gfx/spacer.gif"
 
 HTML5_TAGS = frozenset((
     "section", "article", "nav", "header", "footer", "main", "figure",
@@ -42,6 +79,9 @@ HTML5_TAGS = frozenset((
 FORBIDDEN_ASSET_EXT = (".png", ".svg", ".woff", ".woff2", ".ttf", ".otf", ".eot")
 CSS_FORBIDDEN = (
     ("page-break", r"page-break"),
+    ("@page", r"@page\b"),
+    ("overflow", r"\boverflow\b"),
+    ("max-width", r"\bmax-width\b"),
     ("position:", r"position\s*:"),
     ("flex", r"\bflex\b"),
     ("grid", r"\bgrid\b"),
@@ -52,6 +92,19 @@ CSS_FORBIDDEN = (
     ("rgb(", r"rgba?\("),
     ("@import", r"@import"),
 )
+DISPLAY_RE = re.compile(r"\bdisplay\s*:\s*([^;}\n]*)", re.IGNORECASE)
+FRAME_TABLE_OK = (
+    ("width", "760"),
+    ("border", "0"),
+    ("cellpadding", "0"),
+    ("cellspacing", "0"),
+)
+SEARCH_ENTRY_RE = re.compile(
+    r'\{file:"([^"]+)",title:"((?:\\\\|\\"|\\x[0-9a-fA-F]{2}|[^"\\])*)",'
+    r'keywords:"((?:\\\\|\\"|\\x[0-9a-fA-F]{2}|[^"\\])*)",'
+    r'heading:"((?:\\\\|\\"|\\x[0-9a-fA-F]{2}|[^"\\])*)"\}'
+)
+SEARCH_ESCAPE_RE = re.compile(r"\\(?:[\\\"]|x[0-9a-fA-F]{2})")
 
 FIGURE_RE = re.compile(
     r"Figure\s+([A-Za-z0-9][A-Za-z0-9._-]*)\s*"
@@ -64,6 +117,19 @@ LINK_TAG_RE = re.compile(r"<link\b[^>]*>", re.IGNORECASE)
 REL_STYLESHEET_RE = re.compile(r"""rel\s*=\s*["']?stylesheet""", re.IGNORECASE)
 FOOTER_RE = re.compile(r"<p>\s*Previous:.*?Next:", re.IGNORECASE | re.DOTALL)
 CONTENTS_LINK_RE = re.compile(r"<a\b[^>]*>\s*Contents\s*</a>", re.IGNORECASE)
+TITLE_RE = re.compile(r"<title>(.*?)</title>", re.S)
+KEYWORDS_RE = re.compile(
+    r'<meta\s+name="keywords"\s+content="([^"]*)"', re.IGNORECASE
+)
+REL_RE = re.compile(
+    r'<link\s+rel="(home|up|prev|next)"\s+href="([^"]*)"', re.IGNORECASE
+)
+H1_RE = re.compile(r"<h1[^>]*>(.*?)</h1>", re.S)
+SIDEBAR_LINK_RE = re.compile(r'<a href="([^"]+)">([^<]*)</a>')
+CURRENT_MARK_RE = re.compile(r'<b class="cur">([^<]*)</b>')
+INCLUDE_TOKEN_LINK_RE = re.compile(
+    r'<a href="([^"]+)">([^<]*)</a>'
+)
 
 
 class CheckError(Exception):
@@ -76,6 +142,15 @@ def fail(path, message):
 
 def relpath(path):
     return os.path.relpath(path, ROOT).replace(os.sep, "/")
+
+
+def distrel(path):
+    return os.path.relpath(path, DIST_DIR).replace(os.sep, "/")
+
+
+def read_latin1(path):
+    with open(path, "r", encoding="latin-1") as handle:
+        return handle.read()
 
 
 class PageParser(HTMLParser):
@@ -171,37 +246,333 @@ class RowParser(HTMLParser):
             self._cell.append(data)
 
 
-def iter_html_pages():
+def parse_document(path):
+    raw = read_latin1(path)
+    parser = PageParser()
+    try:
+        parser.feed(raw)
+        parser.close()
+    except Exception as exc:
+        fail(relpath(path), "does not parse: %s" % exc)
+    return raw, parser
+
+
+def css_token_problem(text):
+    for label, pattern in CSS_FORBIDDEN:
+        if re.search(pattern, text, re.IGNORECASE):
+            return "forbidden CSS/template token %r" % label
+    for match in DISPLAY_RE.finditer(text):
+        value = match.group(1).strip().lower()
+        if value != "none":
+            return "forbidden CSS/template token display:%s (only none allowed)" % (
+                value or "<empty>"
+            )
+    return None
+
+
+def check_css_tokens(label, text):
+    problem = css_token_problem(text)
+    if problem is not None:
+        fail(label, problem)
+
+
+def run_negative_self_tests():
+    bad_cases = {
+        "@page": "@page { margin: 1cm; }",
+        "overflow": "p { overflow: hidden; }",
+        "max-width": "p { max-width: 600px; }",
+        "page-break": "p { page-break-after: avoid; }",
+        "display:block": "p { display:block; }",
+        "display: block": "p { display: block; }",
+        "display:inline": "p { display: inline; }",
+    }
+    for name, text in bad_cases.items():
+        if css_token_problem(text) is None:
+            fail("check.py self-test", "negative token test %r not detected" % name)
+    allowed = "p { display: none; }\npre { font-family: monospace; }"
+    if css_token_problem(allowed) is not None:
+        fail("check.py self-test", "display: none rejected by token scanner")
+
+
+def list_html_names(directory):
+    if not os.path.isdir(directory):
+        return []
+    return sorted(
+        name for name in os.listdir(directory) if name.endswith(".html")
+    )
+
+
+def parse_source_meta(path):
+    raw = read_latin1(path)
+    if not raw.startswith(
+        '<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0 Transitional//EN"'
+    ):
+        fail(relpath(path), "source must keep the HTML 4.0 Transitional doctype")
+    if 'charset=iso-8859-1' not in raw:
+        fail(relpath(path), "source must keep the ISO-8859-1 charset meta")
+    if not re.search(r'<html\s+lang="en">', raw, re.IGNORECASE):
+        fail(relpath(path), 'source must keep lang="en"')
+    title = TITLE_RE.search(raw)
+    keywords = KEYWORDS_RE.search(raw)
+    if title is None or not title.group(1).strip():
+        fail(relpath(path), "source missing <title>")
+    if keywords is None:
+        fail(relpath(path), "source missing keywords meta")
+    rels = {}
+    for match in REL_RE.finditer(raw):
+        rels[match.group(1).lower()] = match.group(2)
+    for needed in ("home", "up", "prev", "next"):
+        if not rels.get(needed):
+            fail(relpath(path), "source missing nonempty rel=%s" % needed)
+    if "</head>" not in raw:
+        fail(relpath(path), "source missing </head>")
+    body = raw.split("</head>", 1)[1].strip("\n")
+    if H1_RE.search(body) is None:
+        fail(relpath(path), "source body missing <h1>")
+    return raw, title.group(1).strip(), keywords.group(1), rels, body
+
+
+def check_sources():
+    en_names = list_html_names(PAGES_EN)
+    root_names = list_html_names(PAGES_ROOT)
+    if len(en_names) != EXPECTED_EN_PAGES:
+        fail(
+            "pages/en",
+            "expected %d source pages, found %d"
+            % (EXPECTED_EN_PAGES, len(en_names)),
+        )
+    if tuple(root_names) != tuple(sorted(ROOT_PAGE_NAMES)):
+        fail(
+            "pages/root",
+            "expected root pages %s, found %s"
+            % (", ".join(sorted(ROOT_PAGE_NAMES)), ", ".join(root_names)),
+        )
+    for old in ("index.html", "readme.html", "todo-figures-list.html"):
+        if os.path.exists(os.path.join(ROOT, old)):
+            fail(old, "old root HTML source still present")
+    for old in list_html_names(EN_DIR):
+        fail("en/" + old, "old flat en/ HTML source still present")
+    if os.path.exists(os.path.join(EN_DIR, "search-data.js")):
+        fail("en/search-data.js", "old tracked search-data.js still present")
+
+    sources = []
+    for name in en_names:
+        sources.append((os.path.join(PAGES_EN, name), "en/" + name))
+    for name in root_names:
+        sources.append((os.path.join(PAGES_ROOT, name), name))
+
+    for path, label in sources:
+        raw, _title, _keywords, _rels, body = parse_source_meta(path)
+        if TOKEN_RE.search(raw):
+            fail(label, "unresolved template token in source page")
+        parser = PageParser()
+        try:
+            parser.feed(raw)
+            parser.close()
+        except Exception as exc:
+            fail(label, "does not parse: %s" % exc)
+        if not (parser.has_html and parser.has_head):
+            fail(label, "source missing html/head metadata")
+        if parser.has_body:
+            fail(label, "source page must hold the body only (found <body>)")
+        for tag, attrs, line in parser.start_tags:
+            if tag in HTML5_TAGS:
+                fail(label, "line %d: forbidden HTML5 tag <%s>" % (line, tag))
+            if tag == "div":
+                fail(label, "line %d: forbidden <div>" % line)
+            if tag == "style":
+                fail(label, "line %d: forbidden inline <style>" % line)
+            if tag == "script":
+                fail(label, "line %d: source page must not carry <script>" % line)
+            classes = (attrs.get("class") or "").split()
+            for chrome in ("langbar", "sidebar", "navbtns"):
+                if chrome in classes:
+                    fail(
+                        label,
+                        "line %d: source page must not carry shared chrome class %r"
+                        % (line, chrome),
+                    )
+            if attrs.get("style") is not None:
+                check_css_tokens(label + " style attribute", attrs["style"])
+        if "</body>" in body or "</html>" in body:
+            fail(label, "source body carries document closing tags")
+
+    for inc_name in INCLUDES:
+        path = os.path.join(INC_DIR, inc_name)
+        if not os.path.exists(path):
+            fail("inc/" + inc_name, "missing shared include")
+        raw = read_latin1(path)
+        for match in TOKEN_RE.finditer(raw):
+            if match.group(1) not in ALLOWED_TOKENS:
+                fail(
+                    "inc/" + inc_name,
+                    "unknown template token %r" % match.group(0),
+                )
+        parser = PageParser()
+        try:
+            parser.feed(raw)
+            parser.close()
+        except Exception as exc:
+            fail("inc/" + inc_name, "does not parse: %s" % exc)
+        for tag, attrs, line in parser.start_tags:
+            if tag in HTML5_TAGS or tag == "div":
+                fail("inc/" + inc_name, "line %d: forbidden <%s>" % (line, tag))
+            if tag == "style":
+                fail("inc/" + inc_name, "line %d: forbidden <style>" % line)
+            if tag == "script":
+                fail("inc/" + inc_name, "line %d: forbidden <script>" % line)
+            if attrs.get("style") is not None:
+                check_css_tokens(
+                    "inc/" + inc_name + " style attribute", attrs["style"]
+                )
+
+    lang_raw = read_latin1(os.path.join(INC_DIR, "lang.html"))
+    if "English" not in lang_raw or "Espa&ntilde;ol" not in lang_raw:
+        fail("inc/lang.html", "language bar include missing shipped/unshipped text")
+    nav_raw = read_latin1(os.path.join(INC_DIR, "nav.html"))
+    for required in (
+        "{{BASE}}index.html",
+        "{{BASE}}toc.html",
+        "{{BASE}}readme.html",
+        "{{BASE}}search.html",
+        "{{BASE}}vol1-00-title.html",
+    ):
+        if required not in nav_raw:
+            fail("inc/nav.html", "base nav include missing %s" % required)
+    for volume in range(1, 6):
+        inc_name = "nav-v%d.html" % volume
+        raw = read_latin1(os.path.join(INC_DIR, inc_name))
+        if 'id="toc"' not in raw or ("{{BASE}}vol%d-" % volume) not in raw:
+            fail("inc/" + inc_name, "per-volume nav include missing TOC links")
+    foot_raw = read_latin1(os.path.join(INC_DIR, "foot.html"))
+    for required in (
+        "{{PREV}}",
+        "{{NEXT}}",
+        "{{PREV_LABEL}}",
+        "{{NEXT_LABEL}}",
+        "{{BASE}}gfx/btn-prev.gif",
+        "{{BASE}}gfx/btn-index.gif",
+        "{{BASE}}gfx/btn-next.gif",
+        "{{BASE}}toc.html",
+        "Previous:",
+        "Contents",
+        "Next:",
+    ):
+        if required not in foot_raw:
+            fail("inc/foot.html", "footer include missing %s" % required)
+
+    spacer = os.path.join(ROOT, SPACER_GIF)
+    if not os.path.exists(spacer):
+        fail(SPACER_GIF, "missing spacer.gif")
+    with open(spacer, "rb") as handle:
+        data = handle.read(10)
+    if len(data) < 10 or data[:3] != b"GIF":
+        fail(SPACER_GIF, "not a GIF file")
+    width = data[6] | (data[7] << 8)
+    height = data[8] | (data[9] << 8)
+    if width != 1 or height != 1:
+        fail(SPACER_GIF, "spacer.gif must be 1x1 (found %dx%d)" % (width, height))
+
+
+def iter_dist_html_pages():
     pages = []
-    for dirpath, dirnames, filenames in os.walk(ROOT):
-        if os.path.abspath(dirpath) == DIST_DIR:
-            dirnames[:] = []
-            continue
-        for name in filenames:
+    if not os.path.isdir(DIST_DIR):
+        fail("dist", "missing generated dist/ directory; run build.sh")
+    for dirpath, dirnames, filenames in os.walk(DIST_DIR):
+        dirnames.sort()
+        for name in sorted(filenames):
             if name.endswith(".html"):
                 pages.append(os.path.join(dirpath, name))
     pages.sort()
     return pages
 
 
+def check_bijection_and_assets():
+    en_names = list_html_names(PAGES_EN)
+    root_names = list_html_names(PAGES_ROOT)
+    expected = {"en/" + name for name in en_names} | set(root_names)
+    actual = set()
+    for path in iter_dist_html_pages():
+        actual.add(distrel(path))
+    if len(expected) != EXPECTED_TOTAL_PAGES:
+        fail(
+            "pages",
+            "expected %d source pages, found %d"
+            % (EXPECTED_TOTAL_PAGES, len(expected)),
+        )
+    missing = sorted(expected - actual)
+    extra = sorted(actual - expected)
+    if missing or extra:
+        problems = []
+        if missing:
+            problems.append("missing dist pages: " + ", ".join(missing))
+        if extra:
+            problems.append("extra dist pages: " + ", ".join(extra))
+        raise CheckError("116-page bijection: " + "; ".join(problems))
+
+    search_data = os.path.join(DIST_DIR, "en", "search-data.js")
+    if not os.path.exists(search_data):
+        fail("dist/en/search-data.js", "missing generated search data")
+    raw = read_latin1(search_data)
+    for ch in ("<", ">", "&"):
+        if ch in raw:
+            fail(
+                "dist/en/search-data.js",
+                "unescaped %r in generated search data" % ch,
+            )
+    entries = SEARCH_ENTRY_RE.findall(raw)
+    if len(entries) != EXPECTED_EN_PAGES:
+        fail(
+            "dist/en/search-data.js",
+            "expected %d entries, found %d"
+            % (EXPECTED_EN_PAGES, len(entries)),
+        )
+    files = [entry[0] for entry in entries]
+    if files != en_names:
+        fail("dist/en/search-data.js", "entry filenames/order do not match pages/en")
+    for entry in entries:
+        for value in entry[1:]:
+            stripped = SEARCH_ESCAPE_RE.sub("", value)
+            if "\\" in stripped or '"' in stripped:
+                fail(
+                    "dist/en/search-data.js",
+                    "invalid escape sequence in %r" % value,
+                )
+            if any(ch in value for ch in ("<", ">", "&")):
+                fail(
+                    "dist/en/search-data.js",
+                    "raw markup character in %r" % value,
+                )
+
+    for asset in (
+        "en/doc.js",
+        "en/z98.css",
+        "en/z98-print.css",
+        "en/gfx/spacer.gif",
+    ):
+        src = os.path.join(ROOT, asset)
+        dst = os.path.join(DIST_DIR, asset)
+        if not os.path.exists(dst):
+            fail("dist/" + asset, "missing copied static asset")
+        with open(src, "rb") as src_handle:
+            src_data = src_handle.read()
+        with open(dst, "rb") as dst_handle:
+            dst_data = dst_handle.read()
+        if src_data != dst_data:
+            fail("dist/" + asset, "copied asset differs from source")
+
+
 def parse_pages(paths):
     parsed = []
     for path in paths:
-        with open(path, "r", encoding="latin-1") as handle:
-            raw = handle.read()
-        parser = PageParser()
-        try:
-            parser.feed(raw)
-            parser.close()
-        except Exception as exc:
-            fail(relpath(path), "does not parse: %s" % exc)
-        parsed.append((path, raw, parser))
+        raw, page = parse_document(path)
+        parsed.append((path, raw, page))
     return parsed
 
 
 def check_links(parsed):
     for path, _raw, page in parsed:
-        name = relpath(path)
+        name = distrel(path)
         for attr, value, line in page.links:
             target = value.strip()
             if not target or target.startswith("#"):
@@ -220,9 +591,7 @@ def check_links(parsed):
 
 def check_rel(parsed):
     for path, _raw, page in parsed:
-        name = relpath(path)
-        if not name.startswith("en/"):
-            continue
+        name = distrel(path)
         rels = set()
         for tag, attrs, _line in page.start_tags:
             if tag == "link" and attrs.get("rel"):
@@ -234,7 +603,7 @@ def check_rel(parsed):
 
 def check_langbar(parsed):
     for path, _raw, page in parsed:
-        name = relpath(path)
+        name = distrel(path)
         for _attr, value, line in page.links:
             target = value.strip().split("#", 1)[0].split("?", 1)[0]
             match = LANG_ROOT_RE.match(target)
@@ -248,7 +617,7 @@ def check_langbar(parsed):
 
 def check_lang_charset(parsed):
     for path, _raw, page in parsed:
-        name = relpath(path)
+        name = distrel(path)
         html_tag = None
         for tag, attrs, _line in page.start_tags:
             if tag == "html":
@@ -273,7 +642,7 @@ def check_lang_charset(parsed):
 
 def check_forbidden(parsed):
     for path, _raw, page in parsed:
-        name = relpath(path)
+        name = distrel(path)
         for tag, attrs, line in page.start_tags:
             if tag in HTML5_TAGS:
                 fail(name, "line %d: forbidden HTML5 tag <%s>" % (line, tag))
@@ -299,6 +668,8 @@ def check_forbidden(parsed):
             for ext in FORBIDDEN_ASSET_EXT:
                 if bare.endswith(ext):
                     fail(name, "line %d: forbidden asset %s=%r" % (line, attr, value))
+        if TOKEN_RE.search(_raw):
+            fail(name, "unresolved template token in generated page")
 
 
 def check_js_size():
@@ -310,16 +681,232 @@ def check_js_size():
         fail(DOC_JS, "exceeds %d-byte cap (actual %d bytes)" % (DOC_JS_MAX_BYTES, size))
 
 
-def check_css():
+def check_css_and_templates():
     for name in CSS_FILES:
         path = os.path.join(ROOT, name)
         if not os.path.exists(path):
             fail(name, "missing stylesheet")
-        with open(path, "r", encoding="latin-1") as handle:
-            text = handle.read()
-        for label, pattern in CSS_FORBIDDEN:
-            if re.search(pattern, text, re.IGNORECASE):
-                fail(name, "forbidden CSS2/CSS3 token %r" % label)
+        check_css_tokens(name, read_latin1(path))
+    template_files = [os.path.join(INC_DIR, name) for name in INCLUDES]
+    if os.path.isdir(PAGES_EN):
+        template_files += [
+            os.path.join(PAGES_EN, name) for name in list_html_names(PAGES_EN)
+        ]
+    if os.path.isdir(PAGES_ROOT):
+        template_files += [
+            os.path.join(PAGES_ROOT, name) for name in list_html_names(PAGES_ROOT)
+        ]
+    for path in template_files:
+        raw = read_latin1(path)
+        for match in re.finditer(
+            r"<style\b[^>]*>(.*?)</style>", raw, re.IGNORECASE | re.DOTALL
+        ):
+            check_css_tokens(relpath(path) + " <style>", match.group(1))
+        for match in re.finditer(
+            r"""style\s*=\s*("([^"]*)"|'([^']*)')""", raw, re.IGNORECASE
+        ):
+            value = match.group(2) if match.group(2) is not None else match.group(3)
+            check_css_tokens(relpath(path) + " style attribute", value)
+    build_path = os.path.join(ROOT, "build.sh")
+    if os.path.exists(build_path):
+        raw = read_latin1(build_path)
+        for match in re.finditer(
+            r"""style\s*=\s*("([^"]*)"|'([^']*)')""", raw, re.IGNORECASE
+        ):
+            value = match.group(2) if match.group(2) is not None else match.group(3)
+            check_css_tokens("build.sh style attribute", value)
+
+
+def check_frame(parsed):
+    for path, _raw, page in parsed:
+        name = distrel(path)
+        is_root = "/" not in name
+        base = "en/" if is_root else ""
+        has_center = False
+        has_frame = False
+        has_langbar = False
+        has_sidebar = False
+        has_body = False
+        has_navbtns = False
+        spacer170 = False
+        spacer590 = False
+        for tag, attrs, line in page.start_tags:
+            if tag == "center":
+                has_center = True
+            if tag == "table":
+                if all((attrs.get(key) or "") == val for key, val in FRAME_TABLE_OK):
+                    has_frame = True
+            if tag == "td":
+                classes = (attrs.get("class") or "").split()
+                width = attrs.get("width") or ""
+                if "langbar" in classes:
+                    has_langbar = True
+                if "sidebar" in classes:
+                    if width != "170" or (attrs.get("valign") or "") != "top":
+                        fail(name, "line %d: sidebar cell must be 170/valign=top" % line)
+                    has_sidebar = True
+                if "body" in classes:
+                    if width != "590" or (attrs.get("valign") or "") != "top":
+                        fail(name, "line %d: body cell must be 590/valign=top" % line)
+                    has_body = True
+                if "navbtns" in classes:
+                    has_navbtns = True
+                if width == "160":
+                    fail(name, "line %d: old 160px frame cell found" % line)
+            if tag == "img":
+                src = (attrs.get("src") or "").strip()
+                width = attrs.get("width") or ""
+                height = attrs.get("height") or ""
+                if src == base + "gfx/spacer.gif":
+                    if width == "170" and height == "1":
+                        spacer170 = True
+                    if width == "590" and height == "1":
+                        spacer590 = True
+                if src.endswith("gfx/spacer.gif") and src != base + "gfx/spacer.gif":
+                    fail(name, "line %d: spacer.gif has wrong BASE prefix %r" % (line, src))
+        if not has_center:
+            fail(name, "missing <center> around fixed table frame")
+        if not has_frame:
+            fail(
+                name,
+                'missing fixed frame table width="760" border="0" '
+                'cellpadding="0" cellspacing="0"',
+            )
+        if not has_langbar:
+            fail(name, "missing langbar frame cell")
+        if not has_sidebar:
+            fail(name, "missing 170px sidebar frame cell")
+        if not has_body:
+            fail(name, "missing 590px body frame cell")
+        if not has_navbtns:
+            fail(name, "missing navbtns frame cell")
+        if not (spacer170 and spacer590):
+            fail(
+                name,
+                "missing 170/590 spacer.gif images with BASE prefix %r" % base,
+            )
+        for tag, attrs, line in page.start_tags:
+            if tag != "link":
+                continue
+            rel = (attrs.get("rel") or "").strip().lower()
+            href = attrs.get("href") or ""
+            if rel == "stylesheet":
+                if href not in (base + "z98.css", base + "z98-print.css"):
+                    fail(name, "line %d: stylesheet href %r has wrong BASE" % (line, href))
+        for tag, attrs, line in page.start_tags:
+            if tag == "script":
+                src = attrs.get("src") or ""
+                if src not in (base + "doc.js", base + "search-data.js"):
+                    fail(name, "line %d: script src %r has wrong BASE" % (line, src))
+
+
+def include_current_candidate(inc_name, page_relpath, base):
+    path = os.path.join(INC_DIR, inc_name)
+    if not os.path.exists(path):
+        return None
+    raw = read_latin1(path).replace("{{BASE}}", base)
+    page_dir = os.path.dirname(page_relpath)
+    for match in INCLUDE_TOKEN_LINK_RE.finditer(raw):
+        href = match.group(1)
+        label = match.group(2)
+        target = os.path.normpath(os.path.join(page_dir, href))
+        if target == page_relpath:
+            return label
+    return None
+
+
+def check_chrome(parsed):
+    lang_text = read_latin1(os.path.join(INC_DIR, "lang.html")).strip("\n")
+    common = (
+        '<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0 Transitional//EN"\n'
+        '  "http://www.w3.org/TR/REC-html40/loose.dtd">\n',
+        '<meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">\n',
+        '<meta name="generator" content="z98doc 0.1">\n',
+        '<body bgcolor="#fffff0" text="#000000" link="#000080" '
+        'vlink="#800080" alink="#800080" onload="preload()">\n',
+        '<center>\n<table width="760" border="0" cellpadding="0" cellspacing="0">\n',
+        '<font size="1">\n<p><b>Z98 Manual</b></p>\n',
+    )
+    footer_re = re.compile(
+        r'<p class="navbtns">\n<a href="[^"]+"><img src="[^"]*gfx/btn-prev\.gif" '
+        r'width="88" height="24" border="0" alt="Previous" '
+        r'onmouseover="swap\(this\)" onmouseout="swap\(this\)"></a>\n'
+        r'&nbsp;&nbsp;\n<a href="[^"]*toc\.html"><img '
+        r'src="[^"]*gfx/btn-index\.gif" width="88" height="24" border="0" '
+        r'alt="Contents" onmouseover="swap\(this\)" onmouseout="swap\(this\)"></a>\n'
+        r'&nbsp;&nbsp;\n<a href="[^"]+"><img src="[^"]*gfx/btn-next\.gif" '
+        r'width="88" height="24" border="0" alt="Next" '
+        r'onmouseover="swap\(this\)" onmouseout="swap\(this\)"></a>\n'
+        r"</p>\n"
+        r'<p>Previous: <a href="[^"]+">.*?</a> \| '
+        r'<a href="[^"]*toc\.html">Contents</a> \| '
+        r'Next: <a href="[^"]+">.*?</a></p>'
+    )
+    for path, raw, _page in parsed:
+        name = distrel(path)
+        base = "en/" if "/" not in name else ""
+        for snippet in common:
+            if snippet not in raw:
+                fail(name, "shared skeleton/chrome differs from expected frame")
+        if lang_text not in raw:
+            fail(name, "language bar differs from inc/lang.html")
+        if not footer_re.search(raw):
+            fail(name, "shared footer navbtns markup differs from inc/foot.html")
+        ending = (
+            '<script type="text/javascript" src="%sdoc.js"></script>\n'
+            "</body>\n</html>\n" % base
+        )
+        if not raw.endswith(ending):
+            fail(name, "page does not end with shared doc.js/body/html chrome")
+
+
+def check_current_markers(parsed):
+    for path, raw, page in parsed:
+        name = distrel(path)
+        is_root = "/" not in name
+        base = "en/" if is_root else ""
+        start = raw.find('<td width="170"')
+        end = raw.find('<td width="590"')
+        if start < 0 or end < 0 or end <= start:
+            fail(name, "cannot locate sidebar cell for current marker check")
+        sidebar = raw[start:end]
+        markers = CURRENT_MARK_RE.findall(sidebar)
+        page_dir = os.path.dirname(name)
+        for href, _label in SIDEBAR_LINK_RE.findall(sidebar):
+            target = os.path.normpath(os.path.join(page_dir, href))
+            if target == name:
+                fail(name, "sidebar still links to the current page %r" % href)
+        if is_root:
+            if markers:
+                fail(name, "root page must not carry an English-manual current marker")
+            continue
+        filename = os.path.basename(name)
+        candidates = []
+        volume_match = re.match(r"^(vol[1-5])-", filename)
+        if volume_match:
+            label = include_current_candidate(
+                "nav-v%s.html" % volume_match.group(1)[-1], name, base
+            )
+            if label is not None:
+                candidates.append(label)
+        label = include_current_candidate("nav.html", name, base)
+        if label is not None:
+            candidates.append(label)
+        if not candidates:
+            fail(name, "current page does not appear in sidebar nav includes")
+        if len(markers) != 1:
+            fail(
+                name,
+                "expected exactly one current-page marker, found %d" % len(markers),
+            )
+        if markers[0] not in candidates:
+            fail(
+                name,
+                "current-page marker label %r does not match nav label %r"
+                % (markers[0], candidates[0]),
+            )
+        if len(CURRENT_MARK_RE.findall(raw)) != 1:
+            fail(name, "current-page marker outside sidebar")
 
 
 def figure_key(value):
@@ -330,9 +917,9 @@ def figure_key(value):
 
 
 def read_todo_rows():
-    path = os.path.join(ROOT, FIGURE_LIST)
+    path = os.path.join(DIST_DIR, FIGURE_LIST)
     if not os.path.exists(path):
-        fail(FIGURE_LIST, "missing figure list")
+        fail("dist/" + FIGURE_LIST, "missing figure list")
     with open(path, "r", encoding="latin-1") as handle:
         raw = handle.read()
     parser = RowParser()
@@ -344,7 +931,7 @@ def read_todo_rows():
 def check_figures(parsed):
     placeholders = []
     for path, _raw, page in parsed:
-        name = relpath(path)
+        name = distrel(path)
         if name in FIGURE_SCAN_EXCLUDE:
             continue
         for attrs, line, text in page.tables:
@@ -359,7 +946,7 @@ def check_figures(parsed):
     row_keys = []
     for row in rows:
         if len(row) < 2:
-            fail(FIGURE_LIST, "figure row has fewer than two columns")
+            fail("dist/" + FIGURE_LIST, "figure row has fewer than two columns")
         row_keys.append(figure_key(row[1]))
 
     page_counts = Counter(key for _name, key, _line in placeholders)
@@ -392,7 +979,7 @@ def strip_stylesheets(raw):
 
 def check_nocss(parsed):
     for path, raw, _page in parsed:
-        name = relpath(path)
+        name = distrel(path)
         stripped = strip_stylesheets(raw)
         parser = PageParser()
         try:
@@ -411,9 +998,16 @@ def check_nocss(parsed):
 
 
 def main():
-    pages = iter_html_pages()
-    if not pages:
-        fail(".", "no HTML pages found under %s" % ROOT)
+    run_negative_self_tests()
+    check_sources()
+    check_bijection_and_assets()
+    pages = iter_dist_html_pages()
+    if len(pages) != EXPECTED_TOTAL_PAGES:
+        fail(
+            "dist",
+            "expected %d generated HTML pages, found %d"
+            % (EXPECTED_TOTAL_PAGES, len(pages)),
+        )
     parsed = parse_pages(pages)
     check_links(parsed)
     check_rel(parsed)
@@ -421,10 +1015,18 @@ def main():
     check_lang_charset(parsed)
     check_forbidden(parsed)
     check_js_size()
-    check_css()
+    check_css_and_templates()
+    check_frame(parsed)
+    check_chrome(parsed)
+    check_current_markers(parsed)
     check_figures(parsed)
     check_nocss(parsed)
-    print("check.py: OK - %d HTML pages, links, rel, lang, forbidden list, figures, no-CSS baseline" % len(pages))
+    print(
+        "check.py: OK - %d dist pages (113 en + 3 root), source/template rules, "
+        "bijection, links, rel, lang, forbidden tokens, frame, current markers, "
+        "search data, figures, no-CSS baseline, negative self-tests"
+        % len(pages)
+    )
     return 0
 
 
