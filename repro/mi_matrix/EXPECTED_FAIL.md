@@ -14473,3 +14473,9 @@ test_analyzer_bin PASS.
 - QUICK_REF.md corpus baseline (246 dirs, 21/21) + MD5 table (post-F2 re-baseline values)
   updated to match. Tech docs 05/07/08 line-refs verified against current source.
 
+## Compiler defect R/I repros (2026-12-15)
+
+Open compiler-defect R/I repro fixtures and outcomes are recorded here as R tasks
+complete; see `examples/compiler_defects.md` and
+`docs/superpowers/plans/2026-12-15-compiler-defects-ri-plan.md`.
+

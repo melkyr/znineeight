@@ -2,9 +2,10 @@
 
 Durable repro fixtures for the compiler defects tracked in
 `examples/compiler_defects.md`. The still-open entries are **D16, D19,
-D20, D21, D29, D30, D32**; this directory's fixed/closed fixtures are **D17, D18,
-D22, D23, D24, D25, D26, D28, D31** and remain as regression gates. This tree
-pins committed behavior only; it does not reclassify a defect.
+D20, D21, D29, D30, D32, D33, D34, D35, D36, D37, D38**; this directory's
+fixed/closed fixtures are **D17, D18, D22, D23, D24, D25, D26, D28, D31** and
+remain as regression gates. This tree pins committed behavior only; it does not
+reclassify a defect.
 
 Every subdirectory has its own `NOTES.md` with the compiler path/md5, exact
 commands, observed rc/stdout/stderr, expected fix contract, and ledger path,
@@ -30,3 +31,11 @@ except `D28_zero_length_array_const/`, which is README-only by design, and
 | D28 | `D28_zero_length_array_const/` | Index entry only — existing `repro/mi_matrix/zero_len_array_init_xmod/` | `run_emit` rc 0, prints `0`; emitted C has `{ 0 }` and no `{  }`; operator OWC 1.9 evidence pending | GCC/mingw green; OpenWatcom 1.9 pending |
 | D31 | `D31_array_copy_sinks/` + `repro/mi_matrix/d31_*_xmod/` | Array-copy sink family (20 legal-Zig fixtures + Z98-only async row source) | F10/F11 (`af2b5460`; final Task 24b compiler md5 `9b0f17fb…`): all 20 corpus fixtures and the async case dump/build/run rc 0, empty stdout; forced-byte copies replace pointer-object/illegal array assignments; pointer-to-array destinations covered and non-array field sources fail closed | Linux; official Zig 0.17.1 oracle for the 20 corpus cases |
 | D32 | `D32_module_const_first_match/` | App-local `MAX_CELLS` vs imported `lib.S.cells: [MAX_CELLS]u8` | dump/build/run rc 0; `main` prints `2` (expected `5`), control prints `5`; emitted imported array is `Arr_unsigned_char_1` | Linux; v158 md5 `9b0f17fb…` |
+| D29 | `I8_hidden_name_exported_collision/` | Hidden `zT_array_result` result parameter collides with exported/visible name | OPEN; durable fixture still hits the hidden-name collision (`run=133`) | Linux |
+| D30 | `repro/mi_matrix/array_of_slices_literal_xmod/` | String-literal elements in an untyped array literal expected as `[]const u8` | OPEN; compile-time FAIL (string-literal→slice element coercion) | Linux |
+| D33 | — (ledger only; no committed repro dir) | `@intCast` binds a same-named parameter to an imported module const | OPEN; parameter dropped, actual `0` vs expected `1` | Linux |
+| D34 | — (ledger only; no committed repro dir) | Indirect `out.* = fallible() catch { noreturn(); }` | OPEN; dump rc 0, gcc rc 1 (`aggregate = pointer`) | Linux |
+| D35 | — (ledger only; no committed repro dir) | `undefined` struct-literal field with non-int field type | OPEN; dump rc 0, gcc rc 1 (`field = int_temp`) | Linux |
+| D36 | — (ledger only; no committed repro dir) | `-ffast` lowers aggregate `return undefined` to scalar zero | OPEN; `-ffast` dump rc 0, gcc rc 1; `-fsafe` correct | Linux |
+| D37 | `repro/mi_matrix/stdlib_pathfind_plus_xmod/` | Cross-module function-local name collision in array index | OPEN; local `count` binds same-named imported module const, `error[3062]` | Linux |
+| D38 | `repro/mi_matrix/stdlib_mldsa_kat_xmod/` + `stdlib_slhdsa_kat_xmod/` + `stdlib_ui_qr_order_xmod/` | Cross-module unqualified top-level constant resolves to first emitted module | OPEN; first-module value/size leak (std unique-prefix workaround applied) | Linux |

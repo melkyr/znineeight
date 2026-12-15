@@ -3,9 +3,9 @@
 Tracks only **open** compiler defects found while building the example programs.
 Fixed defects and closed investigations were removed at Phase 2.5 Task 6
 (2026-10-29); their history lives in git and the SDD reports. IDs are stable —
-deleted numbers are not reused. Next free slot: **D38**.
+deleted numbers are not reused. Next free slot: **D39**.
 
-Open: **D16, D19, D20, D21, D29, D30, D32, D33, D34, D35, D36, D37**.
+Open: **D16, D19, D20, D21, D29, D30, D32, D33, D34, D35, D36, D37, D38**.
 
 Closed at the 2026-12-03 compiler critical-defect fixes closeout (IDs preserved,
 not renumbered, sections kept below for history): **D17, D18, D22, D23, D24,
@@ -22,6 +22,12 @@ and async array stores; F2's original local-source shapes were correct and were
 not changed (F9 extends coverage, not a rebaseline). F10/F11 (v156) kept
 D17/D25 generalized under the final array-copy sink transport and closed D31.
 D29 and D30 remain open at v156.
+
+Open-defect repro normalization and root-cause investigation are tracked by the
+R/I/F plan `docs/superpowers/plans/2026-12-15-compiler-defects-ri-plan.md`;
+R-phase `repro/mi_matrix` repros are recorded under the
+`## Compiler defect R/I repros (2026-12-15)` section of
+`repro/mi_matrix/EXPECTED_FAIL.md`.
 
 _(Add new entries at the next free slot as they are found; entries are doc-only
 unless a compiler fix is separately authorized.)_
