@@ -208,7 +208,7 @@ the C compiler may not cache, reorder, or delete the access. Z98 enforces the
 qualifier at the frontend and then keeps it in the emitted C:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/pointers.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">pointers_HASH.c</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 volatile int* vp;
 </pre></td></tr></table>
@@ -222,6 +222,10 @@ because that would drop the guarantee while the code still looked correct:
 <tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/pointers.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var np: *i32 = vp;
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3000]: cannot implicitly discard 'volatile' qualifier; use @volatileCast to remove it
 </pre></td></tr></table>
 <p>

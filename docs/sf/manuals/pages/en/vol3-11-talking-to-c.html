@@ -161,7 +161,7 @@ produces a module header whose forward declarations contain the variadic
 prototype and nothing for the fixed one:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/getenv.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">getenv_HASH.h</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 /* Forward declarations */
 int printf(unsigned char*, ...);
@@ -200,7 +200,7 @@ The emitted header carries the includes verbatim, in the order written, after
 the compiler's own runtime headers:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/getenv.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">getenv_HASH.h</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 #include "zig_compat.h"
 #include "zig_special_types.h"
@@ -408,7 +408,7 @@ The emitted definitions are the C structs you would have written by hand, and
 the call is a by-value C call:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/getenv.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">getenv_HASH.c</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 struct zT_EAA8EF31_Point {
 	int x;
@@ -525,7 +525,7 @@ The emitted definition keeps its C name, and the module header carries the
 prototype a C caller needs:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/getenv.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">getenv_HASH.c / getenv_HASH.h</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 int zG_9CACDE23_counter;
 /* c_callable */

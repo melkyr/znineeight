@@ -501,7 +501,7 @@ def code_problem(raw):
             if cls is not None or bg != "#f0f0f0":
                 return "source listing must use plain code-bd bgcolor #f0f0f0"
             if "/" not in label and not re.search(
-                r"\.(?:z98|zig|sh|bat|c|h|txt)$", label, re.IGNORECASE
+                r"\.(?:z98|zig|sh|bat|c|h|txt|s)$", label, re.IGNORECASE
             ):
                 return "source listing label %r must be a file path" % label
             first = lines[0]
@@ -526,9 +526,16 @@ def code_problem(raw):
                         r"^(?:C:\\|\$CC\b|wcc386\b|wlink\b|Breakpoint\b|"
                         r"undefined reference|collect2:|FIXED_POINT_MD5=|"
                         r"\S+:\d+:\d+:\s*(?:error|warning)|error:|warning:|"
+                        r"(?:error|warning)\[\d+\]\s*:|"
                         r"#0\s|FWD:n=|INT:new|DC:k)",
                         line,
                     ) or "undefined reference to" in line:
+                        return (
+                            "source-labeled block holds command or output text"
+                        )
+                    if re.match(
+                        r"^\w+=\d+(?:\s+\w+=\d+)+$", line.strip()
+                    ):
                         return (
                             "source-labeled block holds command or output text"
                         )
@@ -766,6 +773,8 @@ def run_negative_self_tests():
          "linker diagnostic"),
         ("FIXED_POINT_MD5=abc \\", "shell assignment command"),
         ("2 + 3 * 4 = 14", "program output"),
+        ("usize=4 isize=4", "key-value program output"),
+        ("var np: *i32 = vp;\nerror[3000]: cannot discard", "mixed diagnostic"),
     ):
         if code_problem(
             good_src.replace("const x = 1;", bad_text)
