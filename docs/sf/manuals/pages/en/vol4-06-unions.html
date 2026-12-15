@@ -41,7 +41,7 @@ the fixed compiler (md5 <tt>0b8c3e4ac0b1fc49c0bdf8caf9d39945</tt>); the reused
 fixture or sample is named where one exists.
 </p>
 
-<h2>Declaration syntax and the three forms</h2>
+<h2 id="h44">Declaration syntax and the three forms</h2>
 <p>
 A union declaration is an ordinary <tt>const</tt> whose value denotes a type.
 Members are comma-separated field declarations; a trailing comma is optional.
@@ -86,7 +86,7 @@ container</tt> is reported at the <tt>(enum)</tt>, followed by a second
 <tt>error[2000]</tt> <tt>unexpected token</tt> at the brace.
 </p>
 
-<h3>Naked versus payload members</h3>
+<h3 id="h89">Naked versus payload members</h3>
 <p>
 A member may carry a payload type (<tt>name: T</tt>) or be written as a bare
 name (<tt>name,</tt>). The bare-name form is <b>naked-tag sugar</b>: it is
@@ -128,7 +128,7 @@ sample <tt>docs/sf/manuals/src/vol2/variant.z98</tt> declares all three forms,
 the naked <tt>empty</tt> tag, and the anonymous <tt>box</tt> payload.
 </p>
 
-<h2>Layout</h2>
+<h2 id="h131">Layout</h2>
 <p>
 The frozen 32-bit model applies to all three forms. A bare union is the size of
 its largest member, rounded up to the largest member alignment. A tagged union
@@ -199,7 +199,7 @@ varies); the reused repro <tt>repro/union_offset_reject.z98</tt> pins three
 Put the union in a struct and ask for the struct field's offset instead.
 </p>
 
-<h2>Packed-union member rules</h2>
+<h2 id="h202">Packed-union member rules</h2>
 <p>
 Packed members overlap at bit offset 0, packed LSB-first, with no padding. A
 member is admitted only if it is <tt>bool</tt>, an integer of at most 31 bits,
@@ -243,7 +243,7 @@ bounded at 32 packed levels (<tt>lowerPackedWholeCopy</tt>,
 <tt>error[3000]</tt>, never a bad store.
 </p>
 
-<h2>Tagged unions: members and payload access</h2>
+<h2 id="h246">Tagged unions: members and payload access</h2>
 <p>
 Construction names the variant and supplies its payload:
 <tt>.{ .circle = 2 }</tt>, <tt>.{ .box = .{ .w = 3, .h = 4 } }</tt>, or the
@@ -299,7 +299,7 @@ fixture <tt>repro/mi_matrix/tagged_union_cmp_xmod</tt> pins a cross-module
 whole-union <tt>==</tt> against a variant (prints <tt>1</tt>).
 </p>
 
-<h2>The <tt>.tag</tt> field of a tagged union</h2>
+<h2 id="h302">The <tt>.tag</tt> field of a tagged union</h2>
 <p>
 A tagged union has a synthetic <tt>.tag</tt> field typed <tt>u32</tt>. It holds
 the live variant's ordinal (declaration order), independent of any payload.
@@ -362,7 +362,7 @@ The reject on the copied tag is exactly the class the reused standalone
 one per comparison site, span on the literal). A typed-enum compare
 (<tt>c == .Red</tt>) stays accepted.
 </p>
-<h3>A member named <tt>tag</tt></h3>
+<h3 id="h365">A member named <tt>tag</tt></h3>
 <p>
 A union member named <tt>tag</tt> is permanently shadowed by the synthetic
 tag. Every <tt>.tag</tt> access on the union &mdash; value or pointer base
@@ -376,7 +376,7 @@ probe on <tt>union(enum) { tag: i32, other: i32 }</tt> printed the ordinal
 <tt>u == U.tag</tt> was true.
 </p>
 
-<h2>Printing a union</h2>
+<h2 id="h379">Printing a union</h2>
 <p>
 A bare <tt>{}</tt> chooses the form's printer. A bare union always compiles and
 prints the depth placeholder <tt>.{ ... }</tt>, never its fields. A tagged
@@ -427,7 +427,7 @@ An explicit specifier such as <tt>{d}</tt> on a union is a separate reject,
 type</tt>.
 </p>
 
-<h2>See also</h2>
+<h2 id="h430">See also</h2>
 <p>
 <a href="vol4-05-enums.html">Enums</a> for the <tt>.tag</tt> value as a typed
 enum and the switch rules; <a href="vol4-04-structs.html">Structs</a> for

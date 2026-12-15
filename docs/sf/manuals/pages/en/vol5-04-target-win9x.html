@@ -23,7 +23,7 @@ the step that has to happen on the real machine. It also records how to build
 the compiler itself there from the Win9x companion seed.
 </p>
 
-<h2>Prerequisites</h2>
+<h2 id="h26">Prerequisites</h2>
 <ul>
 <li>The compiler rebuilt from the seed at
 <tt>/tmp/manual_seed/zig1_5_clean</tt>, with the standard library beside it in
@@ -39,7 +39,7 @@ build scripts remain the path on the era machine.</li>
 the repository root, <tt>/workspace/znineeight</tt>.</li>
 </ul>
 
-<h2>Building the compiler on the era machine</h2>
+<h2 id="h42">Building the compiler on the era machine</h2>
 <p>
 The host builds the compiler from <tt>release/seed/zig1-seed.tgz</tt> with
 <tt>gcc</tt>. A Windows&nbsp;9x machine has neither <tt>bash</tt> nor
@@ -66,7 +66,7 @@ The zip's <tt>lib\</tt> folder is the standard library that belongs beside
 <tt>zig1.exe</tt>; the zip has no prebuilt executable.
 </p>
 
-<h2>The sample</h2>
+<h2 id="h69">The sample</h2>
 <p>
 The sample is Volume&nbsp;III's <tt>hello</tt>, the same source Volume&nbsp;III
 built for the Linux host and then cross-built for Windows. It uses nothing but
@@ -84,9 +84,26 @@ pub fn main() void {
 }
 </pre>
 
-<h2>Steps</h2>
+<table class="steps" width="100%" border="1" cellpadding="5" cellspacing="0" bgcolor="#f0f0f0">
+<tr>
+<td>
+<b>EIGHT STEPS</b><br>
 <ol>
-<li>
+<li><a href="#step1">Start at the repository root</a></li>
+<li><a href="#step2">Create the output folder</a></li>
+<li><a href="#step3">Emit the Windows tree</a></li>
+<li><a href="#step4">Look at what it emitted</a></li>
+<li><a href="#step5">Read the build scripts</a></li>
+<li><a href="#step6">Build the Windows executable</a></li>
+<li><a href="#step7">Run it under wine</a></li>
+<li><a href="#step8">Run the committed harness</a></li>
+</ol>
+</td>
+</tr>
+</table>
+<h2 id="h87">Steps</h2>
+<ol>
+<li id="step1">
 <p>
 Start at the repository root.
 </p>
@@ -94,7 +111,7 @@ Start at the repository root.
 $ cd /workspace/znineeight
 </pre>
 </li>
-<li>
+<li id="step2">
 <p>
 Create the output folder. The compiler writes its emitted tree there but will
 not create the folder itself.
@@ -103,7 +120,7 @@ not create the folder itself.
 $ mkdir -p /tmp/manual_osw
 </pre>
 </li>
-<li>
+<li id="step3">
 <p>
 Emit the Windows tree. <tt>-osw</tt> selects the Windows target;
 <tt>-o</tt> names the output folder; the last argument is the entry source
@@ -116,7 +133,7 @@ $ timeout 120 /tmp/manual_seed/zig1_5_clean -osw -o /tmp/manual_osw docs/sf/manu
 The command is silent on success.
 </p>
 </li>
-<li>
+<li id="step4">
 <p>
 Look at what it emitted. There is a paired <tt>.c</tt> and <tt>.h</tt> for the
 program module and for each standard-library module it reaches, the runtime
@@ -153,7 +170,7 @@ present because every <tt>@import("std")</tt> program emits the network module,
 <tt>std_net</tt>; that is why the Windows link needs the winsock library below.
 </p>
 </li>
-<li>
+<li id="step5">
 <p>
 Read the build scripts, because they are the whole Windows target. The first is
 one script with two targets. Its <tt>mingw</tt> branch is the one this host can
@@ -237,7 +254,7 @@ installed here. <tt>cl</tt> and <tt>wcc386</tt> are <b>emitted and documented,
 not executed</b> on this host; they are the path on the era machine.
 </p>
 </li>
-<li>
+<li id="step6">
 <p>
 Build the Windows executable with the emitted script's <tt>mingw</tt> branch.
 Run it from inside the output folder and give it a program name (without the
@@ -255,7 +272,7 @@ and do not stop the build, because the script does not pass <tt>-Werror</tt>.
 <tt>hello.exe</tt> is the result.
 </p>
 </li>
-<li>
+<li id="step7">
 <p>
 Run it under wine. The 32-bit prefix is the one the committed harness uses:
 </p>
@@ -273,7 +290,7 @@ return at the end of every line (<tt>^M</tt>). The comparison that matters is
 against the Linux baseline after those carriage returns are stripped.
 </p>
 </li>
-<li>
+<li id="step8">
 <p>
 Use the committed harness for the gated verification. It composes the whole
 pipeline &mdash; emit with <tt>-osw</tt>, mingw cross-compile and link, wine run,
@@ -305,7 +322,7 @@ the Windows verification this host can make.
 </li>
 </ol>
 
-<h2>Verify it worked</h2>
+<h2 id="h308">Verify it worked</h2>
 <p>
 The verification is the three verdict lines above: <tt>XRUNRC=0</tt>,
 <tt>WINE_RC=0</tt>, and <tt>PARITY=OK</tt>. If you prefer to see the raw Windows
@@ -313,7 +330,7 @@ stdout, it is the wine output in step&nbsp;7 with a trailing <tt>^M</tt> on each
 line; the LF-normalized copy is byte-for-byte the Linux baseline printed by the
 same source.
 </p>
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffffc8">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-note.gif" width="16" height="16" alt="Note"></td>
 <td><b>Real machine.</b> The run above is wine on a 32-bit mingw cross-build,
@@ -331,7 +348,7 @@ page; the wine parity above is the host-side proof.</td>
 </tr>
 </table>
 
-<h2>Common mistakes</h2>
+<h2 id="h334">Common mistakes</h2>
 <ul>
 <li><b>Forgetting to create the output folder.</b> The compiler requires the
 folder to exist and fails with
@@ -367,7 +384,7 @@ runtime sources, headers, and the build script. Copy the directory to the era
 machine, or the link loses the runtime.</li>
 </ul>
 
-<h2>Where to go next</h2>
+<h2 id="h370">Where to go next</h2>
 <p>
 For the adjacent jobs, go back to
 <a href="vol5-03-build-multi.html">Multiple modules</a> for the multi-module

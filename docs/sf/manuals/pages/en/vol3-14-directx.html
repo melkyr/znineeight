@@ -38,7 +38,7 @@ idiom of <a href="vol2-16-no-methods.html">Volume&nbsp;II chapter&nbsp;16</a> an
 in full at <a href="#boundary">the end of the chapter</a>.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffffc8">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-note.gif" width="16" height="16" alt="Note"></td>
 <td><b>What is measured here, and what is not.</b> There is no code sample on
@@ -56,7 +56,7 @@ measured; the DirectX API surface behind them is documented, not run.</td>
 </tr>
 </table>
 
-<h2>Why this chapter has no sample</h2>
+<h2 id="h59">Why this chapter has no sample</h2>
 <p>
 The rest of Volume&nbsp;III tries to end every Win32 chapter with something that
 really ran: <a href="vol3-12-winsock.html">chapter&nbsp;12</a> binds a socket
@@ -108,7 +108,7 @@ instead of vanishing into a console. DirectDraw is still the preferred path on
 a true-color machine.
 </p>
 
-<h2>DirectX on the 1998 machine</h2>
+<h2 id="h111">DirectX on the 1998 machine</h2>
 <p>
 DirectX is an umbrella over several APIs that share one calling model:
 </p>
@@ -146,7 +146,7 @@ exports that do exist, the ones that <i>create</i> the objects, are named
 story. Everything after them is <tt>lpVtbl</tt>.
 </p>
 
-<h2>COM in C89</h2>
+<h2 id="h149">COM in C89</h2>
 <p>
 COM was designed to be usable from C, which is a large part of why it is shaped
 the way it is. The model has exactly three pieces:
@@ -186,7 +186,7 @@ written around this split, and every sample in it comes in a C and a C++ version
 that compile to the same calls.
 </p>
 
-<h2>The <tt>IUnknown</tt> base</h2>
+<h2 id="h189">The <tt>IUnknown</tt> base</h2>
 <p>
 Here is the base interface as the C headers present it. This is the shape every
 DirectX interface inherits by repeating these three entries at the front of its
@@ -226,7 +226,7 @@ value <tt>S_OK</tt> (zero), and the macros <tt>SUCCEEDED(hr)</tt> and
 page.
 </p>
 
-<h2><tt>lpVtbl</tt> calls</h2>
+<h2 id="h229"><tt>lpVtbl</tt> calls</h2>
 <p>
 A call through the table is the whole technique. In C, setting the cooperative
 level on a DirectDraw object &mdash; the call that tells DirectDraw whether you
@@ -293,7 +293,7 @@ will be cast back to a concrete object inside the method, because that is a
 contract between the implementation and its callers, not between types.
 </p>
 
-<h3>The calling convention is part of the type</h3>
+<h3 id="h296">The calling convention is part of the type</h3>
 <p>
 COM methods are <tt>stdcall</tt>, and a vtable whose entries are declared cdecl
 would corrupt the stack on the target even though it might compile. Z98 carries
@@ -320,7 +320,7 @@ that looks fine and falls apart at the call, and a diagnostic is a much better
 outcome than that.
 </p>
 
-<h2>Creating the objects</h2>
+<h2 id="h323">Creating the objects</h2>
 <p>
 Nothing in the previous section creates anything. A COM object is created by a
 function exported from a DLL, and DirectX exports exactly one such function per
@@ -380,7 +380,7 @@ story of <a href="vol3-08-win9x.html">chapter&nbsp;8</a>, and it is the first
 place the header pain below turns into build-system pain.
 </p>
 
-<h2>The object behind the table</h2>
+<h2 id="h383">The object behind the table</h2>
 <p>
 Once created, a DirectDraw program is a sequence of <tt>lpVtbl</tt> calls, and
 the order of the entries in the table is a version-specific fact that matters.
@@ -417,7 +417,7 @@ they change with the hardware. What is true across all of it is the call
 mechanism this chapter is about.
 </p>
 
-<h2>Header pain under OpenWatcom</h2>
+<h2 id="h420">Header pain under OpenWatcom</h2>
 <p>
 Here is the friction the blueprint names, and it is worth being precise about
 what kind of problem it is. The DirectX SDK headers are not portable C89
@@ -471,7 +471,7 @@ the boundary, it compiles under whatever era compiler you have, and it does not
 depend on the SDK's headers surviving a compiler they were not written for.
 </p>
 
-<h2>The trade</h2>
+<h2 id="h474">The trade</h2>
 <p>
 The trade for reaching DirectX from Z98 is the trade this whole volume keeps
 describing, with the graphics stack added. What you get is the real operating
@@ -495,7 +495,7 @@ honest rules about C++98 on a 32&nbsp;MB machine are the ones to apply. Z98 does
 not pretend to make that easier; it makes the C path exact.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> This chapter describes an interface and a set of era
@@ -509,7 +509,7 @@ this host.</td>
 </tr>
 </table>
 
-<h2><a name="boundary">The boundary, stated plainly</a></h2>
+<h2 id="boundary"><a name="boundary">The boundary, stated plainly</a></h2>
 <p>
 Because the exact facts matter more than a smooth ending, here is the full
 account of what this page is and is not.
@@ -563,7 +563,7 @@ claim about what wine can or cannot do. That is the honest classification, and i
 is the reason the sample was dropped rather than shipped with a caveat.
 </p>
 
-<h2><a name="common-mistakes">Common mistakes</a></h2>
+<h2 id="common-mistakes"><a name="common-mistakes">Common mistakes</a></h2>
 <p>
 These are the mistakes that cost a C programmer the most time in COM and
 DirectX, in roughly the order they are made. The chapter has no runnable sample,
@@ -639,7 +639,7 @@ chapters 11 and 13 declare <tt>windows.h</tt>; the layout model guarantees the
 result and the build stops depending on the SDK's compiler assumptions.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h642">Where to go next</h2>
 <p>
 The mechanics on this page are the mechanics of
 <a href="vol3-11-talking-to-c.html">chapter&nbsp;11, Talking to C</a>, with the

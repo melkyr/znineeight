@@ -39,7 +39,7 @@ below was reproduced on the fixed compiler (md5
 named where one exists.
 </p>
 
-<h2>Type syntax</h2>
+<h2 id="h42">Type syntax</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Form</b></th>
@@ -90,7 +90,7 @@ var x: [_]i32 = .{ 1, 2, 3 };
 // error[3000]: unable to infer array size
 </pre>
 
-<h2>Unsupported array forms: sentinel arrays and <tt>[]volatile T</tt></h2>
+<h2 id="h93">Unsupported array forms: sentinel arrays and <tt>[]volatile T</tt></h2>
 <p>
 Pointer-qualified volatile forms are supported: <tt>*volatile T</tt>,
 <tt>[*]volatile T</tt>, and <tt>@volatileCast</tt> (see the
@@ -112,7 +112,7 @@ I/O). The two array spellings below remain rejects.
 </tr>
 </table>
 
-<h2>Array literals</h2>
+<h2 id="h115">Array literals</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Spelling</b></th>
@@ -151,7 +151,7 @@ var a: [3]i32 = .{ 1, 2 };
 // warning[3000]: ... source: tuple / target: array ; a[2] is uninitialized
 </pre>
 
-<h2>Slices: a pointer plus a length</h2>
+<h2 id="h154">Slices: a pointer plus a length</h2>
 <p>
 A slice lowers to an 8-byte C struct, one 32-bit pointer plus one 32-bit
 length, so <tt>@sizeOf([]i32)</tt> and <tt>@sizeOf([]const u8)</tt> are both 8.
@@ -209,7 +209,7 @@ The <tt>.len</tt> of an array field is pinned by
 global, union and nested positions all report 4).
 </p>
 
-<h2>Indexing and bounds</h2>
+<h2 id="h212">Indexing and bounds</h2>
 <p>
 <tt>base[i]</tt> accepts a fixed array, a slice, a many-item pointer, a
 pointer-to-array, and a struct/union array field. For a slice the index is the
@@ -257,7 +257,7 @@ indexes (a literal, a <tt>const</tt>, a <tt>*[5]i32</tt>, a struct field) and a
 runtime in-range index all compile and run.
 </p>
 
-<h2>Slicing</h2>
+<h2 id="h260">Slicing</h2>
 <p>
 <tt>base[start..end]</tt> is inclusive of <tt>start</tt>, exclusive of
 <tt>end</tt>. The <tt>end</tt> may be omitted (<tt>base[start..]</tt>, running
@@ -350,7 +350,7 @@ var c = p[0..n];   // error[3067]: unable to resolve comptime value
                    // note: slice of single-item pointer must have comptime-known bounds
 </pre>
 
-<h3>Runtime bounds checks</h3>
+<h3 id="h353">Runtime bounds checks</h3>
 <p>
 Under the default <tt>-fsafe</tt>, a runtime-capable slice range traps the same
 way an index does: for <tt>base[start..end]</tt> the checks are
@@ -370,7 +370,7 @@ the array). A literal or comptime-folded negative bound still rejects
 <tt>error[3062] type 'usize' cannot represent integer value '-1'</tt>.
 </p>
 
-<h2>Coercion and const correctness</h2>
+<h2 id="h373">Coercion and const correctness</h2>
 <p>
 The implicit coercions below are allowed at assignments to <tt>[*]T</tt> or
 <tt>[]T</tt> variables, at call arguments, and at returns; they are not allowed
@@ -448,7 +448,7 @@ const c: []const i32 = &amp;.{ 1, 2, 3 };
 var arr: [2][]i32 = [2][]i32{ c, c };     // error[3000] at each element
 </pre>
 
-<h2>String literals</h2>
+<h2 id="h451">String literals</h2>
 <p>
 A string literal is a constant byte array: <tt>"hello"</tt> is typed
 <tt>*const [5]u8</tt> (a pointer to a fixed-size array, no sentinel). It
@@ -479,7 +479,7 @@ Plain <tt>{}</tt> on a slice is <tt>error[3013]</tt>; plain <tt>{}</tt> on an
 array is <tt>error[3063]</tt>.
 </p>
 
-<h2>Operators</h2>
+<h2 id="h482">Operators</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Expression</b></th>
@@ -511,7 +511,7 @@ array is <tt>error[3063]</tt>.
 </tr>
 </table>
 
-<h2><tt>for</tt> iteration</h2>
+<h2 id="h514"><tt>for</tt> iteration</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Iterable / form</b></th>
@@ -560,7 +560,7 @@ These rules are pinned by <tt>repro/mi_matrix/stdlib_ptr_array_slice_ok_xmod</tt
 fixture's cross-module helper.
 </p>
 
-<h2>Limits and residuals</h2>
+<h2 id="h563">Limits and residuals</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Shape</b></th>
@@ -592,7 +592,7 @@ fixture's cross-module helper.
 </tr>
 </table>
 
-<h2>See also</h2>
+<h2 id="h595">See also</h2>
 <p>
 <a href="vol4-03-pointers.html">Pointers</a> for the single-item, many-item and
 pointer-to-array forms and the <tt>error[3066]</tt>/<tt>error[3067]</tt> gate;

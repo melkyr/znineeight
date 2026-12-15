@@ -41,7 +41,7 @@ does not. On this compiler the conversions happen, and the page teaches the
 measured behavior.
 </p>
 
-<h2>The fixed-width primitives</h2>
+<h2 id="h44">The fixed-width primitives</h2>
 <p>
 The names below are shorthand for exact C89 types. They are the vocabulary of
 most Z98 code, and their sizes are the same on every target this manual
@@ -101,7 +101,7 @@ is not as narrow a set as it sounds, because the interesting part is the
 widths in between.
 </p>
 
-<h2>Arbitrary widths: <tt>u1</tt> through <tt>u64</tt></h2>
+<h2 id="h104">Arbitrary widths: <tt>u1</tt> through <tt>u64</tt></h2>
 <p>
 Z98 integer types can be declared at an exact width: unsigned <tt>u1</tt>
 through <tt>u64</tt>, signed <tt>i1</tt> through <tt>i63</tt> (the fixed
@@ -134,7 +134,7 @@ against the <tt>@bitSizeOf</tt> column. They are different numbers, and the
 rest of the chapter is about why.
 </p>
 
-<h2>The width rule: carrier and declared width</h2>
+<h2 id="h137">The width rule: carrier and declared width</h2>
 <p>
 An arbitrary-width integer is stored in the smallest power-of-two C integer
 that can hold its value: one, two, four, or eight bytes. The declared width is
@@ -182,7 +182,7 @@ source declare?". For <tt>u3</tt> the answers are one byte and three bits; for
 </tr>
 </table>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> The widths will surprise you if you expect width and
@@ -216,7 +216,7 @@ program is a <tt>signed char</tt> whose writes are sign-extended back to seven
 bits. The temporary names are the compiler's; the mask is the point.
 </p>
 
-<h2><tt>isize</tt> and <tt>usize</tt></h2>
+<h2 id="h219"><tt>isize</tt> and <tt>usize</tt></h2>
 <p>
 <tt>usize</tt> and <tt>isize</tt> are the platform-sized integers: four bytes
 on the 32-bit target this manual supports, the same size as a pointer. They
@@ -235,7 +235,7 @@ section. Sharing a size does not make them interchangeable in a signature;
 the fix for a mismatch is <tt>@intCast</tt>, not a cast through a pointer.
 </p>
 
-<h2><tt>bool</tt>, <tt>void</tt>, <tt>c_char</tt>, and <tt>noreturn</tt></h2>
+<h2 id="h238"><tt>bool</tt>, <tt>void</tt>, <tt>c_char</tt>, and <tt>noreturn</tt></h2>
 <p>
 Four types with no arithmetic in them round out the set.
 </p>
@@ -282,7 +282,7 @@ dies on a trap, not on a return. Treat <tt>noreturn</tt> as a name the
 signature may carry, not as a promise the compiler checks.
 </p>
 
-<h2>Integer conversions: implicit today, explicit with <tt>@intCast</tt></h2>
+<h2 id="h285">Integer conversions: implicit today, explicit with <tt>@intCast</tt></h2>
 <p>
 This is the section a C programmer needs most, because the rule is neither
 C's rule nor the rule the language was designed around. It is the rule the
@@ -352,7 +352,7 @@ implicit conversion for the code that exists, and the version you write on
 purpose is the version with the check attached.
 </p>
 
-<h2>Floats: literals are double-precision</h2>
+<h2 id="h355">Floats: literals are double-precision</h2>
 <p>
 <tt>f32</tt> is four bytes and <tt>f64</tt> is eight. A float literal &mdash;
 and a literal-only float expression &mdash; is carried as a double-precision
@@ -399,7 +399,7 @@ value the compiler can see &mdash; and makes the runtime narrowing an
 explicit, greppable operation.
 </p>
 
-<h2>The example</h2>
+<h2 id="h402">The example</h2>
 <p>
 The whole chapter in one program. It declares the widths, prints their
 carriers and declared sizes, exercises both warned conversions and the
@@ -495,7 +495,7 @@ explicit at the cast); the last line is the float rule. The exit status is 0;
 the warnings did not stop anything.
 </p>
 
-<h2>Running under Windows 98</h2>
+<h2 id="h498">Running under Windows 98</h2>
 <p>
 The same program builds for Win9x. <tt>src/build_owc.bat</tt> compiles the
 emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
@@ -511,7 +511,7 @@ twelve lines. OpenWatcom is not installed on the development host, so this <tt>b
 </table>
 <p><i>Figure 19. Running <tt>types2.exe</tt> under Windows 98.</i></p>
 
-<h2>Common mistakes</h2>
+<h2 id="h514">Common mistakes</h2>
 <p>
 The mistakes below are the ones a C programmer makes first with this type
 set. Each has a corrected shape, and the conversion one is the reason the
@@ -558,7 +558,7 @@ compiler does not enforce it. The enforcement you get is <tt>@panic</tt>'s
 trap, which is what the example's <tt>stop</tt> actually does.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h561">Where to go next</h2>
 <p>
 This page filled in the type names Volume I introduced. The next chapter is
 <a href="vol2-03-pointers.html">chapter 3, Pointers</a>, where the

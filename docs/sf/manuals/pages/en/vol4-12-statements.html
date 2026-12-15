@@ -39,7 +39,7 @@ compiler (md5 <tt>0b8c3e4ac0b1fc49c0bdf8caf9d39945</tt>); reused
 are named where one exists.
 </p>
 
-<h2>Statement forms</h2>
+<h2 id="h42">Statement forms</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Form</b></th>
@@ -57,7 +57,7 @@ are named where one exists.
 <tr><td valign="top">empty statement</td><td valign="top"><tt>;</tt></td><td valign="top">Parsed and skipped.</td></tr>
 </table>
 
-<h2>Declarations</h2>
+<h2 id="h60">Declarations</h2>
 <p>
 A <tt>var</tt> binding is mutable; a <tt>const</tt> binding is immutable. The type
 annotation is optional and the initializer supplies the type when it is omitted. An
@@ -81,7 +81,7 @@ var scratch: i32 = undefined;
 total = limit;
 scratch = total;
 </pre>
-<h2>Assignment</h2>
+<h2 id="h84">Assignment</h2>
 <p>
 <tt>lhs = rhs;</tt> stores <tt>rhs</tt> into the mutable place <tt>lhs</tt>. The
 compound spellings fold the operator into the store. Assignment is a statement,
@@ -151,7 +151,7 @@ statement body remains legal, including an unbraced
 and a switch prong body <tt>x =&gt; a = b</tt>.
 </p>
 
-<h2>Expression statements and discard</h2>
+<h2 id="h154">Expression statements and discard</h2>
 <p>
 An expression statement evaluates an expression for its effect and drops the
 result. A call whose value is unused is the common case; <tt>_ = expr;</tt> is the
@@ -177,7 +177,7 @@ assignment is level-0 <tt>error[3015]</tt> (<tt>repro/mi_matrix/diag_ignored_err
 The check is error-union-only.
 </p>
 
-<h2>Blocks and scope</h2>
+<h2 id="h180">Blocks and scope</h2>
 <p>
 <tt>{ ... }</tt> groups statements into a scope. A binding declared inside the
 block is scoped to it. The block is a statement in its own right, and the bodies of
@@ -196,7 +196,7 @@ optional there. An empty statement <tt>;</tt> is parsed and skipped.
 ordering inside a bare block and a switch prong.
 </p>
 
-<h2><tt>defer</tt> and <tt>errdefer</tt></h2>
+<h2 id="h199"><tt>defer</tt> and <tt>errdefer</tt></h2>
 <p>
 <tt>defer statement</tt> schedules the inner statement to run when the enclosing
 scope exits; <tt>errdefer statement</tt> schedules it only when that scope exits
@@ -246,7 +246,7 @@ are pinned by <tt>repro/mi_matrix/defer_control_flow_reject_xmod</tt> and
 <tt>repro/mi_matrix/stdlib_defer_control_flow_xmod</tt>.
 </p>
 
-<h2>Statement-level syntax rules</h2>
+<h2 id="h249">Statement-level syntax rules</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Rule</b></th>
@@ -259,7 +259,7 @@ are pinned by <tt>repro/mi_matrix/defer_control_flow_reject_xmod</tt> and
 <tr><td valign="top">Braces are optional around a single <tt>if</tt>/<tt>while</tt>/<tt>for</tt> body.</td><td valign="top">The single statement is normalized into a synthetic block.</td></tr>
 </table>
 
-<h2>Diagnostic index</h2>
+<h2 id="h262">Diagnostic index</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Code</b></th>
@@ -276,7 +276,7 @@ are pinned by <tt>repro/mi_matrix/defer_control_flow_reject_xmod</tt> and
 <tr><td valign="top"><tt>error[3054]</tt></td><td valign="top"><tt>'try' not allowed inside defer expression</tt>.</td></tr>
 </table>
 
-<h2>See also</h2>
+<h2 id="h279">See also</h2>
 <p>
 <a href="vol4-01-grammar.html">The full grammar</a> for the statement productions;
 <a href="vol4-02-types.html">Types</a> for the coercions an assignment obeys;

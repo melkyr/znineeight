@@ -32,7 +32,7 @@ below are measured on seed v90 with a <tt>@sizeOf</tt>/<tt>@alignOf</tt>/
 <tt>src/vol2/types2.z98</tt>.
 </p>
 
-<h2>Primitive scalars</h2>
+<h2 id="h35">Primitive scalars</h2>
 <p>
 The scalar names, their C89 carrier, and their model size, alignment, and bit
 width (measured on seed v90). The special scalars <tt>bool</tt>, <tt>c_char</tt>,
@@ -188,7 +188,7 @@ from the <tt>anytype</tt> rule below, but it is <b>not</b> accepted as a
 <tt>@sizeOf(noreturn)</tt> is a parse <tt>error[2000]</tt>).
 </p>
 
-<h2>Arbitrary-width integers</h2>
+<h2 id="h191">Arbitrary-width integers</h2>
 <p>
 Any <tt>uN</tt> or <tt>iN</tt> name whose width is in range is an
 arbitrary-width integer. The legal ranges are <b><tt>u1</tt>&hellip;<tt>u64</tt></b>
@@ -271,7 +271,7 @@ u9 @sizeOf=2 @bitSizeOf=9 u33 @sizeOf=8 @bitSizeOf=33
 u3 max=7 i7 min=-64
 </pre>
 
-<h2>usize and isize</h2>
+<h2 id="h274">usize and isize</h2>
 <p>
 <tt>usize</tt> and <tt>isize</tt> are the platform-sized integers. Z98 is
 single-target and its <tt>usize</tt>/<tt>isize</tt> are the 32-bit unsigned and
@@ -281,7 +281,7 @@ signed <tt>int</tt>: both are size 4 and alignment 4
 <tt>i32</tt>/<tt>u32</tt> C carrier.
 </p>
 
-<h2>bool, void, noreturn, and c_char</h2>
+<h2 id="h284">bool, void, noreturn, and c_char</h2>
 <ul>
 <li><b><tt>bool</tt></b> &mdash; the two values <tt>true</tt> and <tt>false</tt>,
 stored as an <tt>unsigned char</tt> <tt>1</tt>/<tt>0</tt>; size 1, alignment 1,
@@ -298,7 +298,7 @@ whose every prong diverges has result type <tt>noreturn</tt>.</li>
 is implementation-defined and the registry models it as signed.</li>
 </ul>
 
-<h2>Type kinds</h2>
+<h2 id="h301">Type kinds</h2>
 <p>
 The user-facing kinds of <tt>TypeKind</tt> and their spelling. The dedicated Volume IV page for each kind has shipped; each row links it
 alongside the Volume II chapter that covers the kind. The grammar page lists the exact
@@ -390,7 +390,7 @@ and <tt>none_sentinel</tt>). Aliases name a type but are erased at registration:
 diagnostics and emitted C report the underlying type, never the alias name.
 </p>
 
-<h2>Coercions</h2>
+<h2 id="h393">Coercions</h2>
 <p>
 Z98 accepts a value of one type where another is expected only in the cases
 below. A coercion that fails is a compile-time <tt>error[3000]</tt> unless the
@@ -510,7 +510,7 @@ range-checked form rather than a requirement. The reused sample
 by contrast, are level-0 rejects and emit no C.
 </p>
 
-<h2>Layout and alignment (the align-8 model)</h2>
+<h2 id="h513">Layout and alignment (the align-8 model)</h2>
 <p>
 The compiler is single-target 32-bit and its layout model is the contract
 (FX14). The scalar sizes and alignments are in the first table; the composite
@@ -586,7 +586,7 @@ bit rules and the <a href="vol4-15-builtins.html">Builtins page</a> for
 and <tt>@bitSizeOf</tt>.
 </p>
 
-<h2>See also</h2>
+<h2 id="h589">See also</h2>
 <p>
 <a href="vol4-01-grammar.html">The full grammar</a> for the exact type syntax
 each kind accepts; <a href="vol2-02-types.html">Volume II, The type system</a>

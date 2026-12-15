@@ -40,7 +40,7 @@ friction named without a way over would be a complaint, and the volume drops
 complaints.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffffc8">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-note.gif" width="16" height="16" alt="Note"></td>
 <td><b>What is measured here.</b> Statements about Z98's compiler are checked
@@ -55,7 +55,7 @@ appears; it is not an era claim.</td>
 </tr>
 </table>
 
-<h2>What you expect</h2>
+<h2 id="h58">What you expect</h2>
 <p>
 A reader arriving from a modern toolchain expects the workflow to be a product.
 You install one thing, and it brings its own package manager, its own language
@@ -84,7 +84,7 @@ as smooth as a modern one. The question is whether each rough edge has a way
 over, and the answer for all five is yes.
 </p>
 
-<h2>What you get</h2>
+<h2 id="h87">What you get</h2>
 <p>
 Five frictions and their ways over. The table is the map; the sections after it
 are the argument. The last column names where in the volume each one becomes
@@ -140,7 +140,7 @@ the <a href="vol5-23-report-bug.html">bug-report HOWTO</a></td>
 </tr>
 </table>
 
-<h3>OpenWatcom's C89 dialect is not gcc's</h3>
+<h3 id="h143">OpenWatcom's C89 dialect is not gcc's</h3>
 <p>
 Z98 does not ship a backend for each compiler; it emits one dialect of C89 and
 lets a C compiler finish the job. That is the load-bearing fact of
@@ -215,7 +215,7 @@ exists because the era's own tool was OpenWatcom, not because it is the only
 way to ship.
 </p>
 
-<h3>Rebuilding the compiler is a two-hop process</h3>
+<h3 id="h218">Rebuilding the compiler is a two-hop process</h3>
 <p>
 A compiler you install is compiled once, by someone else, and you never see the
 build. Z98's compiler, <tt>zig1</tt>, is <i>self-hosting</i>: it is written in
@@ -274,7 +274,7 @@ without needing a second compiler to start from. The two-hop cost is the floor
 under compiler work, not the cost of using the compiler.
 </p>
 
-<h3>The default has no debugger window</h3>
+<h3 id="h277">The default has no debugger window</h3>
 <p>
 A modern workflow puts a debugger in the editor: click in the margin, set a
 breakpoint, step, and watch the variable. Z98 has no such window, and its
@@ -323,7 +323,7 @@ code you can read, and an opt-in <tt>z9dbg</tt> when you want source-level
 stops.
 </p>
 
-<h3>The error messages are numbered but sparse</h3>
+<h3 id="h326">The error messages are numbered but sparse</h3>
 <p>
 Modern compilers pair each error with a documentation page: a permanent link, a
 long explanation, the common causes, and the fix. Z98's diagnostics are the
@@ -385,7 +385,7 @@ is authoritative in a way a generated web page never is. The numbering is not a
 user interface. It is a stable handle on the compiler's own checks.
 </p>
 
-<h3>There is no community forum yet</h3>
+<h3 id="h388">There is no community forum yet</h3>
 <p>
 This is the one friction that is not about the machine and not about the
 compiler's design, and it is the only one in this chapter that is a statement
@@ -419,7 +419,7 @@ That is an observation about where Z98 is today, marked as one, not a claim
 that it will always be so.
 </p>
 
-<h2>The trade</h2>
+<h2 id="h422">The trade</h2>
 <p>
 Read the five frictions together and one statement covers them. All five are
 the same trade seen from different angles: this toolchain trades ecosystem and
@@ -458,7 +458,7 @@ The friction is what you pay for a toolchain small enough to understand, and
 the way over is what you already hold.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> The sharpest friction is not on this list because it is
@@ -474,7 +474,7 @@ generated C, the seed script with its gate, the four parts of the diagnostic
 </tr>
 </table>
 
-<h2>The way over it</h2>
+<h2 id="the-way-over-it">The way over it</h2>
 <a name="the-way-over-it"></a>
 <p>
 The way over friction is a set of habits, not a feature you install. Worked in
@@ -548,7 +548,7 @@ a way over, and none of the ways over requires the ecosystem a modern toolchain
 brings.
 </p>
 
-<h2>Common mistakes</h2>
+<h2 id="h551">Common mistakes</h2>
 <p>
 The chapter has no code sample, because its subject is the workflow rather than
 a program. The mistakes below are workflow mistakes, and they are the ones a
@@ -600,7 +600,7 @@ the <tt>zig1</tt> you already have; the two-hop rebuild is not the cost of
 using the tool.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h603">Where to go next</h2>
 <p>
 This ends the honesty spine. The volume now turns from what Z98 is and what the
 machine will not do to the work of shipping: <a href="vol3-08-win9x.html">chapter&nbsp;8, Building for Win9x</a>,

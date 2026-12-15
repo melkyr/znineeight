@@ -36,7 +36,7 @@ warns about the limit that keeps the type honest: no field may be wider than 31
 bits.
 </p>
 
-<h2>Adding one word to a struct</h2>
+<h2 id="h39">Adding one word to a struct</h2>
 <p>
 The syntax is the struct syntax with <tt>packed</tt> in front. The chapter's
 wire header is two 4-bit fields and a byte, a shape you will meet in real
@@ -111,7 +111,7 @@ interesting part. The interesting part is that in the packed version every bit
 has an address you can name, and the two nibbles actually share byte 0.
 </p>
 
-<h2>LSB-first packing</h2>
+<h2 id="h114">LSB-first packing</h2>
 <p>
 The layout rule is one sentence: <b>fields are placed in declaration order,
 each one starting at the lowest bit that is still free.</b> That is called
@@ -148,7 +148,7 @@ significant, always. The control register later in the chapter prints 203 and
 171 for exactly the same reason.
 </p>
 
-<h2>The bit builtins</h2>
+<h2 id="h151">The bit builtins</h2>
 <p>
 Four builtins read a type's layout without running anything. The last chapter
 met three of them on plain structs; on a packed struct they change one meaning
@@ -212,7 +212,7 @@ the bit count, so a type of five bits still occupies one byte: a packed
 any field and are not written when the fields are written.
 </p>
 
-<h2>Reading the bytes</h2>
+<h2 id="h215">Reading the bytes</h2>
 <p>
 The point of a packed struct is the byte image, and Z98 makes it visible
 without a union or a cast to a number: take the address and view it as bytes.
@@ -253,7 +253,7 @@ multi-byte fields. A big-endian receiver, or a C struct with hand-written
 bitfields, will disagree unless it is told the rule.
 </p>
 
-<h2>A hardware register</h2>
+<h2 id="h256">A hardware register</h2>
 <p>
 The other classic use is a memory-mapped register, where a datasheet draws a
 16-bit word as named bits. The control register below is the same shape as the
@@ -316,7 +316,7 @@ prints, and it matches the datasheet line for line. In C this shape is usually
 written with a word and a pile of masks; here the masks are the field widths.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> The 31-bit cap is not a detail to discover later; it is
@@ -340,7 +340,7 @@ both sides must agree on the rule.</td>
 </tr>
 </table>
 
-<h2>The example</h2>
+<h2 id="h343">The example</h2>
 <p>
 The whole chapter in one program. It declares the wire header and the control
 register, prints the size, the bit count, the bit offsets and the byte offsets,
@@ -442,7 +442,7 @@ read back as 6, 10, and 200. The last four are the register: 16 bits, offsets
 exit status is 0.
 </p>
 
-<h2>Running under Windows 98</h2>
+<h2 id="h445">Running under Windows 98</h2>
 <p>
 The same program builds for Win9x. <tt>src/build_owc.bat</tt> compiles the
 emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
@@ -458,7 +458,7 @@ nine lines. OpenWatcom is not installed on the development host, so this <tt>bui
 </table>
 <p><i>Figure 22. Running <tt>wire.exe</tt> under Windows 98.</i></p>
 
-<h2>Common mistakes</h2>
+<h2 id="h461">Common mistakes</h2>
 <p>
 The mistakes below are the ones a programmer arriving from C makes first with
 packed structs. Each one has a corrected shape, and the corrected shape is the
@@ -520,7 +520,7 @@ neither one turns the value into a file on disk. If the bytes leave the
 program, make the format explicit, exactly as the example's decode line does.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h523">Where to go next</h2>
 <p>
 The next chapter is
 <a href="vol2-07-unions.html">chapter 7, Aggregates IV: Unions</a>: it is

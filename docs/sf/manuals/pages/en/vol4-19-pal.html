@@ -31,7 +31,7 @@ prototypes. Z98 programs use the standard library instead; see
 contributor's lookup.
 </p>
 
-<h2>Documented subset</h2>
+<h2 id="h34">Documented subset</h2>
 <p>
 The tables below list the callable public surface of <tt>sf/src/pal.zig</tt>:
 every <tt>pub fn</tt> and every <tt>pub const</tt>, followed by the C functions
@@ -55,7 +55,7 @@ stream functions below, <b>platform detection</b> is the language builtin
 <tt>std.io.sleepMs</tt>, not to the compiler PAL.</li>
 </ul>
 
-<h2>File functions</h2>
+<h2 id="h58">File functions</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Function</b></th>
@@ -107,7 +107,7 @@ stream functions below, <b>platform detection</b> is the language builtin
 </tr>
 </table>
 
-<h2>Streaming stdio</h2>
+<h2 id="h110">Streaming stdio</h2>
 <p>
 These wrap C stdio (<tt>fopen</tt>/<tt>fread</tt>/<tt>fwrite</tt>/<tt>fclose</tt>/
 <tt>fseek</tt>) for the LIR spill store. They are strict: a short read, a short
@@ -152,7 +152,7 @@ write, or a failed seek is fatal and reports through <tt>panic.zig</tt>.
 </tr>
 </table>
 
-<h2>Standard streams</h2>
+<h2 id="h155">Standard streams</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Function</b></th>
@@ -174,7 +174,7 @@ write, or a failed seek is fatal and reports through <tt>panic.zig</tt>.
 </tr>
 </table>
 
-<h2>Process and arguments</h2>
+<h2 id="h177">Process and arguments</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Function</b></th>
@@ -208,7 +208,7 @@ write, or a failed seek is fatal and reports through <tt>panic.zig</tt>.
 </tr>
 </table>
 
-<h2>Paths and the marker channel</h2>
+<h2 id="h211">Paths and the marker channel</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Function</b></th>
@@ -254,7 +254,7 @@ write, or a failed seek is fatal and reports through <tt>panic.zig</tt>.
 </tr>
 </table>
 
-<h2>Constants</h2>
+<h2 id="h257">Constants</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Name</b></th>
@@ -283,7 +283,7 @@ write, or a failed seek is fatal and reports through <tt>panic.zig</tt>.
 </tr>
 </table>
 
-<h2>The C side</h2>
+<h2 id="h286">The C side</h2>
 <p>
 <tt>sf/src/include/zig_pal.c</tt> implements the functions above and is linked
 into every emitted program. <tt>PlatFile</tt> is <tt>void*</tt> on
@@ -370,7 +370,7 @@ edx, esi, edi</tt>) and mirrors <tt>std.debug.TrapContext</tt>.
 </tr>
 </table>
 
-<h2>See also</h2>
+<h2 id="h373">See also</h2>
 <p>
 <a href="vol4-15-builtins.html">Builtins</a> for <tt>@isWindows()</tt> and the
 other compile-time builtins, <a href="vol2-17-stdlib.html">Volume II, The

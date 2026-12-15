@@ -43,7 +43,7 @@ was reproduced on seed v90; the reused fixture or sample is named where one
 exists.
 </p>
 
-<h2>Declaration syntax</h2>
+<h2 id="h46">Declaration syntax</h2>
 <p>
 A struct declaration is an ordinary <tt>const</tt> whose value happens to denote
 a type. The name occupies no storage; it is the recipe. Fields are written
@@ -94,7 +94,7 @@ parameter is the value or a pointer to it. See
 auto-dereference.
 </p>
 
-<h2>Literals and field access</h2>
+<h2 id="h97">Literals and field access</h2>
 <p>
 A struct value is built from a brace literal with the field names spelled after
 a leading dot. The literal has no type of its own; it is typed by the
@@ -166,7 +166,7 @@ builds a nested two-struct value and prints every field; its measured output is
 reproduced in the layout section below.
 </p>
 
-<h2>Layout model</h2>
+<h2 id="h169">Layout model</h2>
 <p>
 The layout rule is one sentence. Start a cursor at offset 0. For each field in
 <b>declaration order</b>, round the cursor up to the field's alignment, record
@@ -277,7 +277,7 @@ The <tt>Sbit</tt> row is the byte offset times eight: on a plain struct,
 <tt>@bitOffsetOf</tt> is <tt>@offsetOf</tt> &times; 8.
 </p>
 
-<h2>Frozen align-8 model (FX14)</h2>
+<h2 id="h280">Frozen align-8 model (FX14)</h2>
 <p>
 The compiler is single-target 32-bit and its layout model is the contract:
 <tt>i64</tt>, <tt>u64</tt>, and <tt>f64</tt> are size 8 / alignment 8, and every
@@ -312,7 +312,7 @@ real-layout rows all report <tt>-ok</tt>, including the cross-module
 <tt>Sprite</tt>.
 </p>
 
-<h2>Layout builtins</h2>
+<h2 id="h315">Layout builtins</h2>
 <p>
 Five builtins read a type's layout at compile time. They are recognized by
 name, folded before any C is emitted, and take the type rather than a value.
@@ -398,7 +398,7 @@ printed reference for these builtins is
 <a href="vol4-15-builtins.html">Builtins</a>.
 </p>
 
-<h2><a name="packed">Packed structs</a></h2>
+<h2 id="packed"><a name="packed">Packed structs</a></h2>
 <p>
 A <tt>packed struct</tt> is a struct written as bits. The fields are placed in
 declaration order, each starting at the lowest bit still free (<b>LSB-first</b>),
@@ -515,7 +515,7 @@ declared fields; the reused Volume II sample <tt>src/vol2/wire.z98</tt> shows
 the field-wise encode/decode.
 </p>
 
-<h2>Measured gcc -m32 layout</h2>
+<h2 id="h518">Measured gcc -m32 layout</h2>
 <p>
 The folded model values and the real layout of the built binary agree on
 <tt>gcc -m32</tt>, which is the transcript recipe's compiler. The emitted C keeps
@@ -549,7 +549,7 @@ exact byte image is the point, serialize fields one at a time or use a
 <tt>packed struct</tt>.
 </p>
 
-<h2>See also</h2>
+<h2 id="h552">See also</h2>
 <p>
 <a href="vol4-02-types.html">Types</a> for the primitive sizes, alignments, and
 the coercion table; <a href="vol4-03-pointers.html">Pointers</a> for

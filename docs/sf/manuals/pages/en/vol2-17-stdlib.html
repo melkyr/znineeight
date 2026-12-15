@@ -40,7 +40,7 @@ is <a href="vol4-15-builtins.html">Volume IV &mdash; Builtins</a>. The
 function of every module, has shipped.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> You will reach for a standard library; here is how
@@ -62,7 +62,7 @@ of it.</td>
 </tr>
 </table>
 
-<h2><a name="whatships"></a>What ships in <tt>std</tt></h2>
+<h2 id="whatships"><a name="whatships"></a>What ships in <tt>std</tt></h2>
 <p>
 The module <tt>sf/src/std.zig</tt> is nothing but a list of re-exports. It
 declares exactly seventeen names; each maps to one <tt>std_*.zig</tt> file in
@@ -164,7 +164,7 @@ covered here so the list is complete.
 </tr>
 </table>
 
-<h2><a name="beyond"></a>Beyond <tt>std</tt></h2>
+<h2 id="beyond"><a name="beyond"></a>Beyond <tt>std</tt></h2>
 <p>
 The namespace above is the whole <tt>std</tt> namespace, but not the whole
 shipped library. Thirty-five public modules ship by path (plus six internal
@@ -243,7 +243,7 @@ Eight public by-path modules have no dedicated manual chapter
 docs live in <tt>sf/docs/std_lib/</tt> (except <tt>std_fft</tt>).
 </p>
 
-<h2><a name="io"></a>std.io</h2>
+<h2 id="io"><a name="io"></a>std.io</h2>
 <p>
 <tt>std.io</tt> is where bytes leave and enter the program. Output splits
 into two families, and the difference matters when you mix them. The
@@ -280,7 +280,7 @@ pub fn fileClose(fd: usize) void
 and reports 0 at end of file.
 </p>
 
-<h2><a name="fmt"></a>std.fmt</h2>
+<h2 id="fmt"><a name="fmt"></a>std.fmt</h2>
 <p>
 <tt>std.fmt</tt> is the engine under <tt>std.io.print</tt>. You almost never
 call it directly: whenever the compiler lowers a <tt>print</tt>, it
@@ -309,7 +309,7 @@ and of <a href="vol2-18-print.html">chapter&nbsp;18</a>. This page only claims
 the module exists and that <tt>print</tt> is built on it.
 </p>
 
-<h2><a name="arena"></a>std.arena</h2>
+<h2 id="arena"><a name="arena"></a>std.arena</h2>
 <p>
 The arena is the volume's second mental shift and
 <a href="vol2-14-arena.html">chapter&nbsp;14</a> is devoted to it. The whole
@@ -331,7 +331,7 @@ the result to <tt>*Point</tt> before storing fields. The arena never
 allocates: you hand it a slice you already own.
 </p>
 
-<h2><a name="str"></a>std.str</h2>
+<h2 id="str"><a name="str"></a>std.str</h2>
 <p>
 <tt>std.str</tt> operates on byte slices, never on NUL-terminated strings.
 The original helpers cover the common inspection tasks; the additions cover
@@ -371,7 +371,7 @@ and they read their input without mutating it, so <tt>from</tt> and <tt>to</tt>
 may alias <tt>s</tt>.
 </p>
 
-<h2><a name="mem"></a>std.mem</h2>
+<h2 id="mem"><a name="mem"></a>std.mem</h2>
 <p>
 <tt>std.mem</tt> is the lowest-level module: raw memory over many-item
 pointers with an explicit count. There is no allocation here and no length
@@ -392,7 +392,7 @@ This is the module you reach for when you have bytes and a count, and nothing
 else.
 </p>
 
-<h2><a name="math"></a>std.math</h2>
+<h2 id="math"><a name="math"></a>std.math</h2>
 <p>
 <tt>std.math</tt> is concrete, not generic: the signed helpers take
 <tt>i32</tt> and the unsigned helpers take <tt>u32</tt>. It also ships f64
@@ -427,7 +427,7 @@ forty builtins of <a href="vol2-15-builtins.html">chapter&nbsp;15</a> include
 no math library, so these functions are the whole floating-point surface.
 </p>
 
-<h2><a name="debug"></a>std.debug</h2>
+<h2 id="debug"><a name="debug"></a>std.debug</h2>
 <p>
 <tt>std.debug</tt> is the logging and assertion module. <tt>log</tt> and
 <tt>logInt</tt> write to standard output; <tt>assert</tt> and <tt>panic</tt>
@@ -450,7 +450,7 @@ writes <tt>core.dump</tt> and aborts. This is the machinery behind a real
 crash report, and it is small enough to read in one sitting.
 </p>
 
-<h2><a name="net"></a>std.net</h2>
+<h2 id="net"><a name="net"></a>std.net</h2>
 <p>
 <tt>std.net</tt> is a set of target-selected bindings, not a protocol
 framework. On Windows it reaches Winsock 1.1; on the POSIX target it reaches
@@ -481,7 +481,7 @@ transcript is deterministic and needs no network. A real program calls
 is finished.
 </p>
 
-<h2><a name="async"></a>std.async</h2>
+<h2 id="async"><a name="async"></a>std.async</h2>
 <p>
 The coroutine builtins live in the language; the bookkeeping lives here.
 <tt>std.async</tt> supplies a cooperative scheduler and a per-task child-frame
@@ -513,7 +513,7 @@ frames, and the shape of a suspending function, are
 <a href="vol2-15-builtins.html">chapter&nbsp;15</a>'s Group D.
 </p>
 
-<h2><a name="bits"></a>std.bits</h2>
+<h2 id="bits"><a name="bits"></a>std.bits</h2>
 <p>
 <tt>std.bits</tt> is pure computation on <tt>u32</tt> and <tt>u64</tt>. Z98
 has no bit builtins beyond <tt>@bitCast</tt>, so every operation is a
@@ -541,7 +541,7 @@ pub fn nextPow2(x: u32) u32
 their edges.
 </p>
 
-<h2><a name="os"></a>std.os</h2>
+<h2 id="os"><a name="os"></a>std.os</h2>
 <p>
 <tt>std.os</tt> exposes process-level information. The argument surface is
 deliberately explicit: the compiler's <tt>main</tt> wrapper forwards
@@ -566,7 +566,7 @@ memory you own. The sample calls <tt>initArgs</tt> at the top of
 the current directory is non-empty.
 </p>
 
-<h2><a name="time"></a>std.time</h2>
+<h2 id="time"><a name="time"></a>std.time</h2>
 <p>
 <tt>std.time</tt> provides a monotonic counter, a wall clock, and sleep.
 <tt>ticksMs</tt> is milliseconds since boot on Windows and wall-clock
@@ -589,7 +589,7 @@ runs. Timing code belongs in a program that can afford to sleep; here the
 goal is only to show the module is present.
 </p>
 
-<h2><a name="buf"></a>std.buf</h2>
+<h2 id="buf"><a name="buf"></a>std.buf</h2>
 <p>
 <tt>std.buf</tt> is a growable byte buffer. It is bytes only, not a general
 container, and it owns no storage: the arena behind it does. Growth doubles
@@ -621,7 +621,7 @@ index zero. That one line exercises the arena-backed buffer, the append
 path, and the <tt>slice</tt> view.
 </p>
 
-<h2>The example</h2>
+<h2 id="h624">The example</h2>
 <p>
 The whole tour in one program. It calls fourteen of the seventeen modules and
 prints one line for each result; the <tt>std.page</tt>/<tt>std.gpa</tt>/
@@ -738,7 +738,7 @@ the last value with no format string, which is why it has no label and no
 trailing newline of its own.
 </p>
 
-<h2>Running under Windows 98</h2>
+<h2 id="h741">Running under Windows 98</h2>
 <p>
 The same program builds for Win9x. <tt>src/build_owc.bat</tt> compiles the
 emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
@@ -766,7 +766,7 @@ proving the modules are reachable and callable, not about pinning values
 that are defined to vary.
 </p>
 
-<h2><a name="mistakes"></a>Common mistakes</h2>
+<h2 id="mistakes"><a name="mistakes"></a>Common mistakes</h2>
 <p>
 The mistakes below come from arriving with a C standard library in your
 head. Each has a measured correction.
@@ -817,7 +817,7 @@ the sample uses <tt>std.io.print</tt> for every line and calls
 output in flight.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h820">Where to go next</h2>
 <p>
 The previous chapter is the pattern this page's modules are used with:
 <a href="vol2-16-no-methods.html">chapter&nbsp;16, No methods, no generics,

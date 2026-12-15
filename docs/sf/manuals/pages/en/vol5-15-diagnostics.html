@@ -21,7 +21,7 @@ and caret, the notes that name the two types, and the fix for a handful of the
 codes you will meet most often.
 </p>
 
-<h2>Prerequisites</h2>
+<h2 id="h24">Prerequisites</h2>
 <ul>
 <li>The compiler rebuilt from the seed at
 <tt>/tmp/manual_seed/zig1_5_clean</tt>, with the standard library beside it in
@@ -40,9 +40,26 @@ code list is <a href="vol4-21-diagnostics.html">Volume&nbsp;IV &mdash;
 Diagnostics</a>.</li>
 </ul>
 
-<h2>Steps</h2>
+<table class="steps" width="100%" border="1" cellpadding="5" cellspacing="0" bgcolor="#f0f0f0">
+<tr>
+<td>
+<b>EIGHT STEPS</b><br>
 <ol>
-<li>
+<li><a href="#step1">Read one diagnostic from first line to last</a></li>
+<li><a href="#step2">Read the bracketed code</a></li>
+<li><a href="#step3">Read the level</a></li>
+<li><a href="#step4">Read the note lines</a></li>
+<li><a href="#step5">Read notes that explain the rule</a></li>
+<li><a href="#step6">Read the diagnostic as a sentence</a></li>
+<li><a href="#step7">Meet the common codes</a></li>
+<li><a href="#step8">Read the exit status last</a></li>
+</ol>
+</td>
+</tr>
+</table>
+<h2 id="h43">Steps</h2>
+<ol>
+<li id="step1">
 <p>
 Read one diagnostic from the first line to the last. Compile a program that
 uses a name it never declared:
@@ -80,7 +97,7 @@ name <tt>count</tt>. If the program really wants a total, declare it
 (<tt>var total: i32 = 0;</tt>) and give it a value before line 7.
 </p>
 </li>
-<li>
+<li id="step2">
 <p>
 The number in the brackets is the code the emission site attached to the
 diagnostic &mdash; not simply the digits in the code's name. Many sites pass
@@ -120,7 +137,7 @@ the enum-ordinal rows and omits the literal numeric codes. The four diagnostics
 above are one per <tt>anytype</tt> node, not four findings about one line.
 </p>
 </li>
-<li>
+<li id="step3">
 <p>
 The first word is the level: <tt>error</tt> stops the build, <tt>warning</tt>
 does not. Warnings are printed at normal exit, and the program is still
@@ -154,7 +171,7 @@ warning that does carry a span prints the same four-part shape as an error,
 with <tt>warning</tt> in place of <tt>error</tt>.
 </p>
 </li>
-<li>
+<li id="step4">
 <p>
 The <tt>note:</tt> lines come last and belong to the diagnostic above them. A
 type mismatch prints two of them, one for each side of the mismatch. Compile a
@@ -210,7 +227,7 @@ the inner <tt>count</tt>; the <tt>note:</tt> points at line 4, where the outer
 assignment to the outer <tt>var</tt> if the block meant to change it.
 </p>
 </li>
-<li>
+<li id="step5">
 <p>
 Some notes explain the rule the site depends on. Let a <tt>try</tt> appear in
 a function that does not return an error union:
@@ -241,7 +258,7 @@ note suggests dropping the <tt>try</tt>. The rules for error sets and
 <a href="vol5-07-errors.html">Model and propagate errors</a>.
 </p>
 </li>
-<li>
+<li id="step6">
 <p>
 With that vocabulary, a diagnostic reads as a sentence. Compile each of the
 five shipped error samples and match the line the compiler prints:
@@ -273,7 +290,7 @@ compiler followed the paths and one reaches the closing brace without a value;
 add the missing <tt>return</tt>.
 </p>
 </li>
-<li>
+<li id="step7">
 <p>
 The handful you will meet most, with the code as printed, the enum name, and
 the fix. The names and emission sites are catalogued in
@@ -385,7 +402,7 @@ says a copied tag compared with a bare <tt>.Circle</tt> has no type to infer
 switch on the tag instead of copying it into a local first.
 </p>
 </li>
-<li>
+<li id="step8">
 <p>
 Read the exit status last. It is the one-line summary the message stream does
 not give you:
@@ -407,7 +424,7 @@ build script, test the status before you test the text.
 </li>
 </ol>
 
-<h2>Verify it worked</h2>
+<h2 id="h410">Verify it worked</h2>
 <p>
 The transcripts above are the captured output of those commands against the
 seed compiler at <tt>/tmp/manual_seed</tt>; long streams are excerpted with a
@@ -425,7 +442,7 @@ against the code table of
 <a href="vol4-21-diagnostics.html">Volume&nbsp;IV &mdash; Diagnostics</a>.
 </p>
 
-<h2>Common mistakes</h2>
+<h2 id="h428">Common mistakes</h2>
 <ul>
 <li><b>Reading the digits in the name as the printed code.</b>
 <tt>ERR_3001_UNDEFINED_SYMBOL</tt> prints <tt>error[20]</tt>, not
@@ -457,7 +474,7 @@ above them. A related-span note such as <tt>previous declaration here</tt>
 does carry a file and line.</li>
 </ul>
 
-<h2>Where to go next</h2>
+<h2 id="h460">Where to go next</h2>
 <p>
 The complete catalogue &mdash; every <tt>ErrorCode</tt> member, its printed
 ordinal, its default message, and the <tt>file:line</tt> that raises it &mdash;

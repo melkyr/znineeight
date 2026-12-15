@@ -44,7 +44,7 @@ calls. Each of those is a rule with a diagnostic or an emitted line behind it,
 and each is shown from a run on the seed-built compiler.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffffc8">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-note.gif" width="16" height="16" alt="Note"></td>
 <td><b>What is measured here.</b> Every Z98 statement on this page was checked
@@ -60,7 +60,7 @@ where it states a Z98 fact it shows the emitted C or the diagnostic.</td>
 </tr>
 </table>
 
-<h2>The seam is the C ABI</h2>
+<h2 id="h63">The seam is the C ABI</h2>
 <p>
 Start with the model, because it removes most of the anxiety. A Z98 module
 compiles to one C translation unit and one header. A function you write becomes
@@ -92,7 +92,7 @@ function. The two directions use the same ABI and the same linker; the only
 difference is which side writes the declaration.
 </p>
 
-<h2>Calling out: <tt>extern fn</tt></h2>
+<h2 id="h95">Calling out: <tt>extern fn</tt></h2>
 <p>
 A C function that Z98 calls is declared with <tt>extern</tt>. The ordinary form
 names the return type and the parameters exactly as a Z98 function does, but
@@ -134,7 +134,7 @@ this chapter is the rule, not a Win32 tutorial; the API itself is
 <a href="vol3-13-debug-api.html">chapter&nbsp;13, The Win32 Debug API</a>.
 </p>
 
-<h3>The prototype rule</h3>
+<h3 id="h137">The prototype rule</h3>
 <p>
 There is one asymmetry in the emitted C that is easy to miss and that costs a
 warning if you do. A <b>non-variadic</b> <tt>extern</tt> declaration does not by
@@ -173,7 +173,7 @@ the C compiler has the real declaration, and it also checks your Z98-side
 argument types against the same text the library defines.
 </p>
 
-<h2><tt>@cInclude</tt>: module level, and only there</h2>
+<h2 id="h176"><tt>@cInclude</tt>: module level, and only there</h2>
 <p>
 <tt>@cInclude("header.h")</tt> writes a C <tt>#include</tt> into the module's
 generated header. It is the way you bring the C library's own declarations into
@@ -234,7 +234,7 @@ discipline: <b>includes go at module level.</b> Move the statement to the top of
 the file and it compiles; the sample's two includes are where they belong.
 </p>
 
-<h2>Calling conventions</h2>
+<h2 id="h237">Calling conventions</h2>
 <p>
 A calling convention is the agreement about how arguments are passed and who
 cleans up the stack. On this 32-bit target there are two that matter. The C
@@ -326,7 +326,7 @@ the level-0 <tt>error[3000]</tt>, on every assignment and argument position
 enforces on the declaration string.
 </p>
 
-<h2>What crosses the boundary</h2>
+<h2 id="h329">What crosses the boundary</h2>
 <p>
 The types that cross are the types C has. Integers map to their C widths, with
 <tt>usize</tt> and <tt>isize</tt> four bytes on this target; <tt>bool</tt> to
@@ -360,7 +360,7 @@ for every API this volume touches, and it is the same choice C89 forces on
 everyone: the handle is an address and the layout is whatever the header says.
 </p>
 
-<h2>Struct-by-value and the 32-bit layout</h2>
+<h2 id="h363">Struct-by-value and the 32-bit layout</h2>
 <p>
 A Z98 struct is a C struct laid out by the same rules, so passing one by value
 to a C function is direct. Declare the struct, declare the extern with the
@@ -426,7 +426,7 @@ offsets the Windows headers define. A struct defined the Z98 way and passed by
 value is a struct the 32-bit Windows API accepts.
 </p>
 
-<h2>Names: reserved identifiers and mangling</h2>
+<h2 id="h429">Names: reserved identifiers and mangling</h2>
 <p>
 C and Z98 disagree about which names belong to whom, and the compiler settles
 the disagreement in Z98's favor with two rules. The first rule is about the
@@ -509,7 +509,7 @@ so nothing you define can accidentally shadow a C symbol and nothing C defines
 can accidentally shadow you.
 </p>
 
-<h2>The sample: <tt>getenv.z98</tt></h2>
+<h2 id="h512">The sample: <tt>getenv.z98</tt></h2>
 <p>
 The sample is small on purpose. It calls two C run-time functions through
 <tt>extern</tt>, handles the one case where a C function returns a pointer that
@@ -555,7 +555,7 @@ pub fn main() void {
 }
 </pre>
 
-<h3>Walking the sample</h3>
+<h3 id="h558">Walking the sample</h3>
 <p>
 The first two lines are the includes. They are module-level, so the compiler
 emits them into <tt>getenv</tt>'s generated header, and the C compiler then has
@@ -594,7 +594,7 @@ Finally <tt>strlen</tt> is called on a literal and its integer result is
 printed; the value <tt>12</tt> is a number computed by C and consumed by Z98.
 </p>
 
-<h3>The transcript</h3>
+<h3 id="h597">The transcript</h3>
 <p>
 Compiled with the seed-built compiler, linked with the standard Linux build
 script, and run:
@@ -617,7 +617,7 @@ seam, and every one is reproducible because the environment is fixed before the
 run.
 </p>
 
-<h2>Under Windows 98</h2>
+<h2 id="h620">Under Windows 98</h2>
 <p>
 The sample calls functions the C run-time provides on both targets, so it is
 also a Windows sample: <tt>getenv</tt> and <tt>strlen</tt> are in the Windows
@@ -665,7 +665,7 @@ output lines.
 </table>
 <p><i>Figure 36. Running <tt>getenv.exe</tt> under Windows 98.</i></p>
 
-<h2>The trade</h2>
+<h2 id="h668">The trade</h2>
 <p>
 The C seam is cheap by design, and the price is that it is manual. Z98 gives you
 the declaration, the include, the convention, and the ABI; it does not give you
@@ -689,7 +689,7 @@ compiler checks the header when you include it. Include the header, and both
 checks are real.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> The C boundary is the one place in Z98 where a mistake
@@ -704,7 +704,7 @@ it is fragile; it is dangerous only when it is declared twice, differently.</td>
 </tr>
 </table>
 
-<h2><a name="common-mistakes">Common mistakes</a></h2>
+<h2 id="common-mistakes"><a name="common-mistakes">Common mistakes</a></h2>
 <p>
 These are the mistakes a reader makes first at the C boundary. Each has a
 corrected shape, and most of them are caught by a diagnostic if you let the
@@ -779,7 +779,7 @@ header of the same name sits beside your module, which is precisely when you
 want the local one anyway.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h782">Where to go next</h2>
 <p>
 This chapter is the exact form of the seam that
 <a href="vol3-03-when-c89.html">chapter&nbsp;3</a> said you could use freely

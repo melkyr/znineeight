@@ -31,7 +31,7 @@ quoted from the Language Spec and the shipped pages; the snippet diagnostics
 below were re-run on the seed compiler.
 </p>
 
-<h2>Known limitations and workarounds</h2>
+<h2 id="h34">Known limitations and workarounds</h2>
 <p>
 These are the limits the language itself carries, from spec &sect;5. None is
 silent: a limit that reaches the compiler is a numbered diagnostic, and a limit
@@ -141,7 +141,7 @@ s.bar();
 // note: struct declared here
 </pre>
 
-<h2>Permanently dropped</h2>
+<h2 id="h144">Permanently dropped</h2>
 <p>
 These features were considered for Z98 and are not planned for <tt>zig1</tt>
 (spec &sect;7.1). The documented idiom replaces each. One earlier entry has
@@ -150,7 +150,7 @@ moved: <tt>volatile</tt> qualifiers are <b>no longer</b> dropped, so
 supported.
 </p>
 
-<h3><tt>static</tt> declarations</h3>
+<h3 id="h153"><tt>static</tt> declarations</h3>
 <p>
 The <tt>static</tt> keyword is not in the token set, so <tt>static var</tt> does
 not parse. Use a container-level <tt>var</tt> for state that persists across
@@ -164,7 +164,7 @@ var g: i32 = 0; // file/container scope, persists across calls
 fn bump() void { g = g + 1; }
 </pre>
 
-<h3><tt>do ... while</tt> loops</h3>
+<h3 id="h167"><tt>do ... while</tt> loops</h3>
 <p>
 <tt>do ... while</tt> is dropped. Use the equivalent <tt>while (true)</tt> with
 an early <tt>break</tt>:
@@ -183,7 +183,7 @@ Caveat: <tt>continue</tt> in this emulation skips the condition test and
 re-enters the body, unlike a real <tt>do ... while</tt>.
 </p>
 
-<h2>Designed, not implemented</h2>
+<h2 id="h186">Designed, not implemented</h2>
 <p>
 These features appear in Z98 design and plan documents but are not implemented
 in the current self-hosted compiler (spec &sect;7.2). Do not rely on them. Each
@@ -291,7 +291,7 @@ runtime signed slice bounds (such as <tt>arr[i..4]</tt> with a runtime
 array-size boundary.
 </p>
 
-<h3>Spec snippet checks</h3>
+<h3 id="h294">Spec snippet checks</h3>
 <p>
 The value-producing labelled block and the unsupported builtins above are
 verified against the seed compiler; each line is a fragment of a function
@@ -313,7 +313,7 @@ The substitutes compile: a value-less labelled block
 <tt>@cInclude</tt> are all accepted with no diagnostic.
 </p>
 
-<h2>Absences of tooling</h2>
+<h2 id="h316">Absences of tooling</h2>
 <p>
 Three items are absences of tooling rather than of the language. Each has the
 era's answer, and each is measured in
@@ -348,7 +348,7 @@ classic socket API, not an HTTP or TLS stack. The
 machine limit with its way over.
 </p>
 
-<h2>See also</h2>
+<h2 id="h351">See also</h2>
 <p>
 <a href="vol4-21-diagnostics.html">Diagnostics</a> for the code and message of
 every reject named here, <a href="vol4-22-cli.html">The command line</a> for the

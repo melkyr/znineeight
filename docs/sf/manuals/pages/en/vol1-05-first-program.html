@@ -22,7 +22,7 @@ line. Everything later in the manual is built from pieces like this one, so it
 is worth reading every character of it before you type it.
 </p>
 
-<h2>The program</h2>
+<h2 id="h25">The program</h2>
 <pre>
 const std = @import("std");
 
@@ -35,13 +35,13 @@ That is the whole file. It is five lines. The blank line between the import and
 the function is for the reader; the compiler does not care about it.
 </p>
 
-<h2>What the lines mean</h2>
+<h2 id="h38">What the lines mean</h2>
 <p>
 Read the program one line at a time. Nothing here is decoration; every token
 has a job.
 </p>
 
-<h3><tt>const std = @import("std");</tt></h3>
+<h3 id="h44"><tt>const std = @import("std");</tt></h3>
 <p>
 <tt>const</tt> introduces a name whose value cannot be reassigned. The name is
 <tt>std</tt>, and the value is whatever follows the equals sign.
@@ -61,7 +61,7 @@ could call it something else, but <tt>std</tt> is the convention and the name
 every other Z98 program uses. The semicolon ends the declaration.
 </p>
 
-<h3><tt>pub fn main() !void {</tt></h3>
+<h3 id="h64"><tt>pub fn main() !void {</tt></h3>
 <p>
 <tt>fn</tt> starts a function declaration. <tt>main</tt> is its name, and
 <tt>main</tt> is special: the compiler looks for a public function of that name
@@ -94,7 +94,7 @@ The opening brace begins the body. Everything indented under it is what
 <tt>main</tt> does.
 </p>
 
-<h3><tt>std.io.print("Hello from Z98!\n");</tt></h3>
+<h3 id="h97"><tt>std.io.print("Hello from Z98!\n");</tt></h3>
 <p>
 <tt>std</tt> is the name imported on the first line. <tt>.io</tt> selects the
 input/output module inside it, and <tt>.print</tt> selects the function that
@@ -129,14 +129,14 @@ character, and <tt>{s}</tt> for a string. This first program has nothing to
 substitute, so the string is all it needs.
 </p>
 
-<h3>The closing brace</h3>
+<h3 id="h132">The closing brace</h3>
 <p>
 The last line's <tt>}</tt> closes the body of <tt>main</tt> that opened after
 <tt>!void</tt>. Braces come in pairs, and the compiler refuses a file whose
 braces do not balance.
 </p>
 
-<h2>Building it</h2>
+<h2 id="h139">Building it</h2>
 <p>
 Chapter 4 built the compiler from the committed seed and left it at
 <tt>/tmp/manual_seed/zig1_5_clean</tt>, with the standard library beside it in
@@ -183,7 +183,7 @@ stop the build. A successful build ends with <tt>Built: hello</tt>; the
 warnings scroll past above it.
 </p>
 
-<h2>Talking to the standard library</h2>
+<h2 id="h186">Talking to the standard library</h2>
 <p>
 The one interesting call is <tt>std.io.print</tt>. Its job is to write text to
 standard output, the stream the terminal shows. The shipped declaration is a
@@ -193,7 +193,7 @@ call to a function named <tt>print</tt> as a special case: it reads the format
 string at compile time and emits one small print for each placeholder, so no
 runtime format machinery is needed on a 1998 machine.
 </p>
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> <tt>print</tt> is a compiler special case, not an
@@ -210,7 +210,7 @@ only variadic form Z98 supports. A later chapter in Volume II covers the format
 string in full.
 </p>
 
-<h2>Running under Windows 98</h2>
+<h2 id="h213">Running under Windows 98</h2>
 <p>
 The same program builds for Win9x. <tt>src/build_owc.bat</tt> compiles the
 emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
@@ -226,7 +226,7 @@ line. OpenWatcom is not installed on the development host, so this <tt>build_owc
 </table>
 <p><i>Figure 6. Running <tt>hello.exe</tt> under Windows 98.</i></p>
 
-<h2>Common mistakes</h2>
+<h2 id="h229">Common mistakes</h2>
 <p>
 These are the mistakes a first program attracts. Each one has a symptom you can
 recognize.
@@ -277,7 +277,7 @@ break, so the shell prompt is printed immediately after the exclamation mark.
 If your transcript looks wrong, look at the end of the string first.
 </p>
 
-<h2>Check yourself</h2>
+<h2 id="h280">Check yourself</h2>
 <p>
 Answer these before moving on. The last one asks you to change the program and
 run it.

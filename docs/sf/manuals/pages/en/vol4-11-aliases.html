@@ -37,7 +37,7 @@ compiler (md5 <tt>0b8c3e4ac0b1fc49c0bdf8caf9d39945</tt>); reused
 <tt>repro/mi_matrix/typealias_*</tt> fixtures are named where one exists.
 </p>
 
-<h2>Syntax and declaration site</h2>
+<h2 id="h40">Syntax and declaration site</h2>
 <p>
 The alias is a module-scope declaration whose value is a type. The documented
 spelling is <tt>const</tt>; adding <tt>pub</tt> makes the alias visible to
@@ -85,7 +85,7 @@ and is rejected (<tt>error[3000]</tt>, <tt>source: type</tt> /
 Reference documents the <tt>const</tt> form.
 </p>
 
-<h2>Alias targets</h2>
+<h2 id="h88">Alias targets</h2>
 <p>
 Every type form is a legal alias target except the two marker names
 <tt>noreturn</tt> and <tt>anytype</tt> (parser <tt>error[2000]</tt>) and the
@@ -115,7 +115,7 @@ Z98 does not model the metatype). Sizes below are <tt>@sizeOf</tt> of the alias.
 <tr><td valign="top"><tt>anytype</tt></td><td valign="top"><tt>const A = anytype;</tt></td><td valign="top"><b>Rejected:</b> <tt>error[2000] expected expression</tt> as an alias value; in a signature it is <tt>error[16] anytype not supported in Z98</tt>.</td></tr>
 </table>
 
-<h2>Where an alias may be used</h2>
+<h2 id="h118">Where an alias may be used</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Position</b></th>
@@ -135,7 +135,7 @@ Z98 does not model the metatype). Sizes below are <tt>@sizeOf</tt> of the alias.
 <tr><td valign="top">not a type position (value)</td><td valign="top"><tt>var x = T;</tt></td><td valign="top"><tt>error[3000]</tt> <tt>type mismatch in variable declaration</tt> (<tt>source: type</tt>, <tt>target: type</tt>); rc 2, 0 <tt>.c</tt>. A type value must be <tt>const</tt>/comptime. See the limits below.</td></tr>
 </table>
 
-<h2><tt>pub</tt> and cross-module rules</h2>
+<h2 id="h138"><tt>pub</tt> and cross-module rules</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Rule</b></th>
@@ -160,7 +160,7 @@ inner leaf: <tt>*Bogus</tt>, <tt>?Bogus</tt>, and <tt>[3]Bogus</tt> each report
 <tt>Bogus</tt> once. A qualified <tt>mod.unknown</tt> reports the whole node.
 </p>
 
-<h2>Name erasure and measured limits</h2>
+<h2 id="h163">Name erasure and measured limits</h2>
 <p>
 An alias is resolved to its underlying type at registration. Two measured
 behaviors follow.
@@ -200,7 +200,7 @@ behaviors follow.
 </tr>
 </table>
 
-<h2>Diagnostic index</h2>
+<h2 id="h203">Diagnostic index</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Code</b></th>
@@ -215,7 +215,7 @@ behaviors follow.
 <tr><td valign="top"><tt>error[3072]</tt></td><td valign="top"><tt>expected struct type, found '&lt;X&gt;'</tt> (<tt>@offsetOf</tt> on a non-struct alias; the alias is erased).</td></tr>
 </table>
 
-<h2>See also</h2>
+<h2 id="h218">See also</h2>
 <p>
 <a href="vol4-02-types.html">Types</a> for the type-kind list and the coercion
 table; <a href="vol4-03-pointers.html">Pointers</a>,

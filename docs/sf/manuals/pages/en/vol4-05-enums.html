@@ -42,7 +42,7 @@ rule below was reproduced on seed v90; the reused fixture or sample is named
 where one exists.
 </p>
 
-<h2>Declaration syntax and backing type</h2>
+<h2 id="h45">Declaration syntax and backing type</h2>
 <p>
 An enum declaration is an ordinary <tt>const</tt> whose value denotes a type.
 Members are comma-separated identifiers; a trailing comma is optional. The
@@ -163,7 +163,7 @@ silent truncation</tt>); a negative value on an unsigned backing reports
 <tt>error[3062] type '&lt;uN&gt;' cannot represent integer value '&lt;v&gt;'</tt>.
 </p>
 
-<h2>Member values and auto-increment</h2>
+<h2 id="h166">Member values and auto-increment</h2>
 <p>
 Each member takes an implicit number by declaration order unless a
 <tt>= value</tt> is written. The auto counter starts at zero; an explicit value
@@ -229,7 +229,7 @@ const Level = enum { Low, Mid = 4, High, Neg = 100, After };
 </tr>
 </table>
 
-<h2>Member access and conversion</h2>
+<h2 id="h232">Member access and conversion</h2>
 <p>
 A member is named with a leading dot in a typed context
 (<tt>.Green</tt>), or qualified by the enum type (<tt>Color.Green</tt>,
@@ -280,7 +280,7 @@ the printer's fallback text for an out-of-range enum value, not as a callable
 builtin.)
 </p>
 
-<h2>Switch over enums</h2>
+<h2 id="h283">Switch over enums</h2>
 <p>
 An enum is a valid <tt>switch</tt> condition. A prong may list exact members or
 a range; the short and qualified spellings both work as case items. Every switch
@@ -364,7 +364,7 @@ prong are valid. The rejected shapes and their messages are measured against
 <tt>repro/mi_matrix/switch_case_qualifier_reject_xmod</tt>.
 </p>
 
-<h2>Printing an enum</h2>
+<h2 id="h367">Printing an enum</h2>
 <p>
 The print forms are chosen by the specifier. A bare <tt>{}</tt> prints the
 member name with a leading dot; <tt>{d}</tt> prints the number in decimal and
@@ -425,7 +425,7 @@ The reused sample <tt>src/vol2/color.z98</tt> shows both sides:
 see <a href="vol4-15-builtins.html">Builtins</a>.
 </p>
 
-<h2>The <tt>.tag</tt> field of a tagged union</h2>
+<h2 id="h428">The <tt>.tag</tt> field of a tagged union</h2>
 <p>
 A tagged union (<tt>union(enum)</tt>) has a synthetic <tt>.tag</tt> field typed
 <tt>u32</tt> that holds the variant ordinal (declaration order), independent of
@@ -465,7 +465,7 @@ narrative and <a href="vol4-06-unions.html">the unions reference</a> for the
 variant rules.
 </p>
 
-<h2>See also</h2>
+<h2 id="h468">See also</h2>
 <p>
 <a href="vol4-02-types.html">Types</a> for the <tt>uN</tt>/<tt>iN</tt> backing
 widths and the coercion table; <a href="vol4-04-structs.html">Structs</a> for the

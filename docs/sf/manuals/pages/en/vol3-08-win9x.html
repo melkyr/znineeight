@@ -43,7 +43,7 @@ the figure at the foot of the page. Keeping those three kinds of evidence
 separate is the whole honesty of a chapter like this one.
 </p>
 
-<h2>What <tt>-osw</tt> writes</h2>
+<h2 id="h46">What <tt>-osw</tt> writes</h2>
 <p>
 Start with the command and its output directory, because the scripts are the
 subject. The compiler emits C89 plus a small set of runtime and platform files,
@@ -173,7 +173,7 @@ in this chapter's evidence. The chapter shows their exact text and their flags s
 you can run them on the era machine; it does not pretend it ran them.
 </p>
 
-<h2>The source, and the same source twice</h2>
+<h2 id="h176">The source, and the same source twice</h2>
 <p>
 Here is the whole sample. It is Volume I's <tt>hello</tt> with a second and
 third line added, so the transcript has enough shape to prove it ran:
@@ -215,7 +215,7 @@ errors, which is why the script's policy is warnings-not-errors. The three outpu
 lines are the baseline that the Windows transcript must match.
 </p>
 
-<h2>What the emitted C looks like</h2>
+<h2 id="h218">What the emitted C looks like</h2>
 <p>
 Before the Windows run, read the emitted C, because the guards live there and
 not in the source. Every Z98 function is mangled and every call is an ordinary C
@@ -294,7 +294,7 @@ sets, and the emitted C is written to be correct under it. It is not a Z98
 keyword, and the source never sees it.
 </p>
 
-<h2>The <tt>ZIG_WIN32</tt> guard and <tt>WINVER</tt></h2>
+<h2 id="h297">The <tt>ZIG_WIN32</tt> guard and <tt>WINVER</tt></h2>
 <p>
 There are two guards in the picture and it helps to keep them apart.
 <tt>_WIN32</tt> is the C toolchain's own macro, and the emitted headers use it to
@@ -383,7 +383,7 @@ program that must differ by target: put the difference behind
 define, and the language-level question is <tt>@isWindows()</tt>.
 </p>
 
-<h2>The Windows cross-build and run</h2>
+<h2 id="h386">The Windows cross-build and run</h2>
 <p>
 Now the run that proves the program survives the trip. This host has
 <tt>i686-w64-mingw32-gcc</tt> and a 32-bit wine prefix at <tt>/tmp/wine32</tt>,
@@ -431,7 +431,7 @@ the harness records whether the comparison was normalized so there is no
 ambiguity later.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffffc8">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-note.gif" width="16" height="16" alt="Note"></td>
 <td><b>Era framing.</b> The Windows run above is wine on a 32-bit mingw
@@ -445,7 +445,7 @@ compiler built from the committed seed.</td>
 </tr>
 </table>
 
-<h2>OpenWatcom, <tt>cl</tt>, and the era toolchains</h2>
+<h2 id="h448">OpenWatcom, <tt>cl</tt>, and the era toolchains</h2>
 <p>
 The reason there are four build scripts instead of one is that the era had more
 than one C compiler, and the one you used depended on what you already owned.
@@ -518,7 +518,7 @@ strict C89 compiler can read it. That is the same reason the emitted C targets
 strict-ANSI switches: the target is the strict dialect, not the convenient one.
 </p>
 
-<h2>Running it on the era machine</h2>
+<h2 id="h521">Running it on the era machine</h2>
 <p>
 The last step is the one the host cannot take. Move the output directory to the
 1998 machine, run the script that matches the toolchain installed there, and
@@ -542,7 +542,7 @@ machine. The wine run above is the host-side proof that the program itself is
 correct.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> A cross-build under wine is not Windows 98, and an
@@ -567,7 +567,7 @@ startup errors are shown in a message box rather than a console the shipping
 GUI subsystem does not have.
 </p>
 
-<h2>Common mistakes</h2>
+<h2 id="h570">Common mistakes</h2>
 <p>
 The mistakes below are the ones that come from a modern build habit rather than
 from Z98 itself.
@@ -616,7 +616,7 @@ that compiles for Linux compiles for Windows unless it uses a platform-specific
 should be behind <tt>@isWindows()</tt>; the flag alone will not paper over it.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h619">Where to go next</h2>
 <p>
 This is the first chapter that produced a Windows executable, and the next
 chapters build on that footing. <a href="vol3-09-coroutines.html">Chapter&nbsp;9,

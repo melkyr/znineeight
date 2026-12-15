@@ -25,7 +25,7 @@ than a block of statements. After this chapter the program can take a different
 path for each kind of input, which is the first real decision it has made.
 </p>
 
-<h2>The program</h2>
+<h2 id="h28">The program</h2>
 <pre>
 const std = @import("std");
 
@@ -79,7 +79,7 @@ value instead of running a block. It stores the result of a comparison in a
 <tt>if</tt>. Each of those is a separate piece of the chapter.
 </p>
 
-<h2>Choosing with <tt>if</tt></h2>
+<h2 id="h82">Choosing with <tt>if</tt></h2>
 <p>
 An <tt>if</tt> statement asks a question and runs a block of statements only when
 the answer is yes:
@@ -129,7 +129,7 @@ the rest of the chain is skipped. If it is false, the next question is asked:
 only possibility left is zero, and the final <tt>else</tt> handles it without
 asking anything.
 </p>
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffffc8">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-note.gif" width="16" height="16" alt="Note"></td>
 <td><b>Note.</b> Only the first true branch runs. In the chain above, a value of
@@ -138,7 +138,7 @@ the final <tt>else</tt>. The order of the questions is part of the meaning.</td>
 </tr>
 </table>
 
-<h2>The comparison operators</h2>
+<h2 id="h141">The comparison operators</h2>
 <p>
 The questions in the program are built from comparison operators. Each one takes
 two values and answers with a truth value, not a number. There are six, and they
@@ -202,7 +202,7 @@ the sum to <tt>b</tt>; it does not add a truth value to anything. When in doubt,
 parentheses make the grouping explicit and cost nothing.
 </p>
 
-<h2>The type of an answer: <tt>bool</tt></h2>
+<h2 id="h205">The type of an answer: <tt>bool</tt></h2>
 <p>
 Every comparison produces a value of type <tt>bool</tt>, the boolean type you met
 in chapter 6. It has exactly two values, written <tt>true</tt> and
@@ -243,7 +243,7 @@ precedence table; the only new row this chapter adds is the comparisons, which
 sit just below the arithmetic.
 </p>
 
-<h2>Braces and the <tt>else</tt> rule</h2>
+<h2 id="h246">Braces and the <tt>else</tt> rule</h2>
 <p>
 The braces around a block are optional when the block holds a single statement.
 All three of these are legal:
@@ -261,7 +261,7 @@ They mean the same thing, and the compiler treats the bare form as if the braces
 were there. For a beginner the braces are worth writing even when they are not
 required, because they make the extent of the branch visible at a glance.
 </p>
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e0f0e0">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-tip.gif" width="16" height="16" alt="Tip"></td>
 <td><b>Tip.</b> Always write the braces. They are one extra line, they never
@@ -294,7 +294,7 @@ without the offending semicolon is accepted too; it is the semicolon between the
 that the compiler refuses. Writing the braces removes the question entirely.
 </p>
 
-<h2><tt>if</tt> as an expression</h2>
+<h2 id="h297"><tt>if</tt> as an expression</h2>
 <p>
 So far <tt>if</tt> chooses which statements run. It can also choose which
 <i>value</i> is produced. Written without braces and with an <tt>else</tt>, an
@@ -319,7 +319,7 @@ statement is used for its effect: it runs code. An <tt>if</tt> expression is use
 for its value: it selects one of two values to be used somewhere else. Both
 appear in the program, and both read from the same question.
 </p>
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffffc8">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-note.gif" width="16" height="16" alt="Note"></td>
 <td><b>Note.</b> An <tt>if</tt> expression has two branches; the <tt>else</tt>
@@ -329,7 +329,7 @@ value.</td>
 </tr>
 </table>
 
-<h2>Building and running it</h2>
+<h2 id="h332">Building and running it</h2>
 <p>
 The commands are the ones from the last two chapters, with <tt>classify</tt> in
 place of <tt>math</tt>. The compiler is still at <tt>/tmp/manual_seed</tt>, built
@@ -357,7 +357,7 @@ is not above zero, so the <tt>else</tt> branch ran. The program exits with statu
 0, because no branch failed; choosing a path is not an error.
 </p>
 
-<h2>Running under Windows 98</h2>
+<h2 id="h360">Running under Windows 98</h2>
 <p>
 The program builds for Win9x exactly as <tt>hello</tt>, <tt>types</tt>, and
 <tt>math</tt> did. The same <tt>build_target.sh</tt> script, or
@@ -374,7 +374,7 @@ OpenWatcom is not installed on the development host, so this <tt>build_owc.bat</
 </table>
 <p><i>Figure 9. Running <tt>classify.exe</tt> under Windows 98.</i></p>
 
-<h2>Common mistakes</h2>
+<h2 id="h377">Common mistakes</h2>
 <p>
 These are the mistakes a first decision attracts. Each one has a symptom you can
 recognize.
@@ -434,7 +434,7 @@ with an integer <tt>n</tt> does not compile either. When a condition misbehaves,
 check first that it says <tt>==</tt> and not <tt>=</tt>.
 </p>
 
-<h2>Check yourself</h2>
+<h2 id="h437">Check yourself</h2>
 <p>
 Answer these before moving on. The last three ask you to change the program and
 run it.

@@ -34,7 +34,7 @@ summary of things the volume has already shown working, not a promise about
 behavior this page adds.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> Finishing this volume makes you fluent in Z98; it does
@@ -53,14 +53,14 @@ page as "I can write Z98", not as "I can ship on a Pentium II."</td>
 </tr>
 </table>
 
-<h2><a name="surface"></a>What you can now do</h2>
+<h2 id="surface"><a name="surface"></a>What you can now do</h2>
 <p>
 The language surface is complete. Each area below has a chapter behind it, and
 the chapter is where the measured behavior lives if you need to check a
 detail.
 </p>
 
-<h3>Types and pointers</h3>
+<h3 id="h63">Types and pointers</h3>
 <p>
 You can name every primitive and every integer width.
 <a href="vol2-02-types.html">Chapter&nbsp;2</a> covered the primitives,
@@ -83,7 +83,7 @@ cast and conversion builtins the volume catalogued in
 <a href="vol2-15-builtins.html">chapter&nbsp;15</a>.
 </p>
 
-<h3>Aggregates</h3>
+<h3 id="h86">Aggregates</h3>
 <p>
 You can build every aggregate the language has, and inspect its layout when you
 need to. <a href="vol2-04-structs.html">Chapter&nbsp;4</a>: plain and nested
@@ -103,7 +103,7 @@ slices, <tt>[]const T</tt>, <tt>.ptr</tt> and <tt>.len</tt>, slicing both
 forms, the array-to-slice coercion, and const propagation.
 </p>
 
-<h3>Control flow and cleanup</h3>
+<h3 id="h106">Control flow and cleanup</h3>
 <p>
 You can write the statements and the expressions.
 <a href="vol2-10-control-flow.html">Chapter&nbsp;10</a> covered <tt>if</tt> and
@@ -117,7 +117,7 @@ every path, and the rule that <tt>break</tt>, <tt>continue</tt>,
 <tt>return</tt>, and <tt>try</tt> are rejected inside a cleanup body.
 </p>
 
-<h3>Failure, absence, and memory</h3>
+<h3 id="h120">Failure, absence, and memory</h3>
 <p>
 This is the half of the language the volume calls its mental shifts.
 <a href="vol2-12-error-unions.html">Chapter&nbsp;12</a> is the first: error sets
@@ -135,7 +135,7 @@ with <tt>try</tt> or <tt>catch</tt> and never with <tt>orelse</tt>, and the
 dual-arena pattern for two lifetimes.
 </p>
 
-<h3>Builtins, the library, and output</h3>
+<h3 id="h138">Builtins, the library, and output</h3>
 <p>
 <a href="vol2-15-builtins.html">Chapter&nbsp;15</a> catalogued every builtin the
 language has, grouped by use, with an example for each, and fixed the rule that
@@ -151,7 +151,7 @@ call, <tt>print</tt>, with its five specifiers, its tuple-literal argument form,
 and the diagnostics that fire when a format and its argument disagree.
 </p>
 
-<h2><a name="habits"></a>The habits you carry</h2>
+<h2 id="habits"><a name="habits"></a>The habits you carry</h2>
 <p>
 <a href="vol2-19-idioms.html">Chapter&nbsp;19</a> collected the working habits
 the earlier chapters had been demonstrating all along. They are not features;
@@ -189,7 +189,7 @@ they exercise every idiom on the list, and
 they share.
 </p>
 
-<h2><a name="limits"></a>What the volume did not give you</h2>
+<h2 id="limits"><a name="limits"></a>What the volume did not give you</h2>
 <p>
 The honesty in this volume is not an afterthought.
 <a href="vol2-01-honest-comparison.html">Chapter&nbsp;1</a> made the comparison
@@ -221,7 +221,7 @@ is that every call is a plain function you can read, the generated C has no
 machinery you did not write, and a printed value is always the value.
 </p>
 
-<h2><a name="handoff"></a>The handoff: Volume III, Working in the Era</h2>
+<h2 id="handoff"><a name="handoff"></a>The handoff: Volume III, Working in the Era</h2>
 <p>
 The volume after this one is <b>Volume III &mdash; Working in the Era</b>.
 All nineteen of its chapters now ship, from
@@ -264,7 +264,7 @@ the target. The same language, pointed at a machine with hard limits and an era
 with firm opinions about what software should weigh.
 </p>
 
-<h2><a name="next"></a>Where to go next</h2>
+<h2 id="next"><a name="next"></a>Where to go next</h2>
 <p>
 The previous chapter is the hub this summary draws on:
 <a href="vol2-19-idioms.html">chapter&nbsp;19, Idioms and best

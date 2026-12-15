@@ -23,7 +23,7 @@ also states the one step that is not runnable on this host, the <tt>dist</tt>
 build, with the workaround that replaces it.
 </p>
 
-<h2>Prerequisites</h2>
+<h2 id="h26">Prerequisites</h2>
 <ul>
 <li>The repository checked out at <tt>/workspace/znineeight</tt>, with the
 shipped English edition under <tt>docs/sf/manuals/en/</tt>. This guide needs no
@@ -38,7 +38,7 @@ bar, and the prev/contents/next footer.</li>
 out.</li>
 </ul>
 
-<h2>The idea</h2>
+<h2 id="h41">The idea</h2>
 <p>
 The manual is a flat static tree: one page per topic, always at depth one inside
 <tt>en/</tt>, and no server. Two scripts generate the site from that source
@@ -50,9 +50,23 @@ script that writes only under <tt>/tmp</tt>. The search index is the only
 generated file in the tree; every HTML page is hand-authored.
 </p>
 
-<h2>Steps</h2>
+<table class="steps" width="100%" border="1" cellpadding="5" cellspacing="0" bgcolor="#f0f0f0">
+<tr>
+<td>
+<b>FIVE STEPS</b><br>
 <ol>
-<li>
+<li><a href="#step1">Read the tree layout</a></li>
+<li><a href="#step2">Run the gate</a></li>
+<li><a href="#step3">Know why build.sh is not run here</a></li>
+<li><a href="#step4">Regenerate the search index</a></li>
+<li><a href="#step5">Add a page</a></li>
+</ol>
+</td>
+</tr>
+</table>
+<h2 id="h53">Steps</h2>
+<ol>
+<li id="step1">
 <p>
 <b>Read the tree layout.</b> Confirm the source shape: a few root pages, one
 flat <tt>en/</tt> directory, and the generated search index sitting beside the
@@ -75,7 +89,7 @@ stylesheets, <tt>doc.js</tt>, and the <tt>gfx/</tt> assets are hand-authored.
 The full layout is in <tt>docs/sf/manuals/README.md</tt>.
 </p>
 </li>
-<li>
+<li id="step2">
 <p>
 <b>Run the gate.</b> <tt>check.sh</tt> wraps <tt>check.py</tt>, a Python&nbsp;3
 standard-library validator. It parses every <tt>*.html</tt> under
@@ -104,7 +118,7 @@ walked, this guide included. A green run means the tree is internally
 consistent before it is ever copied.
 </p>
 </li>
-<li>
+<li id="step3">
 <p>
 <b>Know why <tt>build.sh</tt> and <tt>serve.sh</tt> are not run here.</b>
 <tt>build.sh</tt> is the documented assembler: it clears and recreates
@@ -126,7 +140,7 @@ directly. The validation half is the gate in step&nbsp;2; the generator's
 search-index half has a <tt>/tmp</tt>-only substitute in the next step.
 </p>
 </li>
-<li>
+<li id="step4">
 <p>
 <b>Regenerate the search index with the host workaround.</b> The substitute runs
 the same loop as <tt>build.sh</tt> but writes nothing into the tree: its
@@ -170,7 +184,7 @@ reading it, copy the regenerated file over
 is generated data, and the gate does not size-cap it for that reason.
 </p>
 </li>
-<li>
+<li id="step5">
 <p>
 <b>Add a page.</b> Authoring a guide is the workflow every shipped
 <tt>vol5-*</tt> page follows. Copy the canonical skeleton
@@ -192,7 +206,7 @@ filename position.
 </li>
 </ol>
 
-<h2>Verify it worked</h2>
+<h2 id="h195">Verify it worked</h2>
 <p>
 The tree is consistent when the gate is green and the regenerated index matches
 the shipped one exactly:
@@ -217,7 +231,7 @@ byte-identical to a fresh regeneration. If the diff is nonempty, the index is
 stale: copy the regenerated file over, re-run the gate, and ship both together.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h220">Where to go next</h2>
 <p>
 The page contract the skeleton carries is
 <a href="vol4-24-html-style.html">Volume&nbsp;IV &mdash; HTML style</a>, and the

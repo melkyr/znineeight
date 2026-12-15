@@ -21,7 +21,7 @@ header with <tt>@cInclude</tt>, selects the right calling convention, and lets a
 struct cross the boundary by value.
 </p>
 
-<h2>Prerequisites</h2>
+<h2 id="h24">Prerequisites</h2>
 <ul>
 <li>The compiler rebuilt from the seed at
 <tt>/tmp/manual_seed/zig1_5_clean</tt>, with the standard library beside it in
@@ -39,7 +39,7 @@ from the repository root, <tt>/workspace/znineeight</tt>.</li>
 open.</li>
 </ul>
 
-<h2>The idea</h2>
+<h2 id="h42">The idea</h2>
 <p>
 There is no marshalling layer to learn. Z98 emits C89, so a Z98 module is a C
 translation unit and a Z98 function is a C function by the time the linker sees
@@ -56,9 +56,23 @@ signature you wrote; the C compiler checks your call against the header when you
 include it. Include the real header and both checks are real.
 </p>
 
-<h2>Steps</h2>
+<table class="steps" width="100%" border="1" cellpadding="5" cellspacing="0" bgcolor="#f0f0f0">
+<tr>
+<td>
+<b>FIVE STEPS</b><br>
 <ol>
-<li>
+<li><a href="#step1">Start at the repository root and make an output directory</a></li>
+<li><a href="#step2">Bring a C header in with @cInclude</a></li>
+<li><a href="#step3">Declare and call C functions</a></li>
+<li><a href="#step4">Choose the calling convention</a></li>
+<li><a href="#step5">Pass a struct by value</a></li>
+</ol>
+</td>
+</tr>
+</table>
+<h2 id="h59">Steps</h2>
+<ol>
+<li id="step1">
 <p>
 Start at the repository root and make an output directory. The compiler requires
 the output directory to exist.
@@ -68,7 +82,7 @@ $ cd /workspace/znineeight
 $ mkdir -p /tmp/manual_out
 </pre>
 </li>
-<li>
+<li id="step2">
 <p>
 Bring a C header in with <tt>@cInclude</tt>. The shipped sample
 <tt>docs/sf/manuals/src/vol2/builtins/cinclude.z98</tt> puts one module-level
@@ -113,7 +127,7 @@ until a header of the same name sits beside your module, which is when you want
 the local one anyway.
 </p>
 </li>
-<li>
+<li id="step3">
 <p>
 Declare and call C functions with <tt>extern fn</tt>. The shipped sample
 <tt>docs/sf/manuals/src/vol3/getenv.z98</tt> declares two C run-time functions,
@@ -181,7 +195,7 @@ with <tt>@intFromPtr(p) != 0</tt>. Error unions and optionals have no C
 representation; keep them on the Z98 side of the seam.
 </p>
 </li>
-<li>
+<li id="step4">
 <p>
 Choose the calling convention. It is a string after <tt>extern</tt>, and the
 default is <tt>cdecl</tt>: <tt>extern fn f()</tt> and
@@ -239,7 +253,7 @@ not be assigned to a <tt>cdecl</tt> slot; that mismatch is rejected with the
 level-0 <tt>error[3000]</tt>.
 </p>
 </li>
-<li>
+<li id="step5">
 <p>
 Pass a struct by value. A Z98 struct is a C struct with the same layout, so the
 declaration is direct. Define both shapes and declare one extern for each, as
@@ -284,7 +298,7 @@ and do not override the packing.
 </li>
 </ol>
 
-<h2>Verify it worked</h2>
+<h2 id="h287">Verify it worked</h2>
 <p>
 The transcripts in Steps&nbsp;2&ndash;3 are the recorded output of the committed
 samples; re-running those commands reproduces them. Step&nbsp;2 shows a
@@ -301,7 +315,7 @@ recorded on that page, cited rather than re-emitted. If your <tt>include ok</tt>
 and your three <tt>getenv</tt> lines match, the C seam is wired correctly.
 </p>
 
-<h2>Common mistakes</h2>
+<h2 id="h304">Common mistakes</h2>
 <ul>
 <li><b>Putting <tt>@cInclude</tt> inside a function.</b> The builtin is module
 level only. In statement position it parses but the type resolver has no case
@@ -354,7 +368,7 @@ every name it defines, so a function written as <tt>helper</tt> has the symbol
 existing C symbol and is emitted exactly as declared.</li>
 </ul>
 
-<h2>Where to go next</h2>
+<h2 id="h357">Where to go next</h2>
 <p>
 The exact contract behind every step here &mdash; the prototype rule, the
 include placement, the convention macro, struct-by-value layout, reserved

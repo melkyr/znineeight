@@ -29,7 +29,7 @@ hardest of the three to estimate, because Python's brevity hides the work the
 interpreter is doing at run time.
 </p>
 
-<h2>Prerequisites</h2>
+<h2 id="h32">Prerequisites</h2>
 <ul>
 <li>The compiler rebuilt from the seed at
 <tt>/tmp/manual_seed/zig1_5_clean</tt>, with the standard library beside it in
@@ -49,7 +49,7 @@ lifetime. The static type system is
 <a href="vol4-02-types.html">Volume&nbsp;IV &mdash; Types</a>.</li>
 </ul>
 
-<h2>The idea</h2>
+<h2 id="h52">The idea</h2>
 <p>
 A Python program is short because most of its structure is implicit. A name
 carries whatever object it was bound to last; a <tt>dict</tt> and a
@@ -69,9 +69,28 @@ original and the twin side by side so the trade is visible rather than
 asserted.
 </p>
 
-<h2>Steps</h2>
+<table class="steps" width="100%" border="1" cellpadding="5" cellspacing="0" bgcolor="#f0f0f0">
+<tr>
+<td>
+<b>TEN STEPS</b><br>
 <ol>
-<li>
+<li><a href="#step1">Read the Python original</a></li>
+<li><a href="#step2">Run the Python original</a></li>
+<li><a href="#step3">Dynamic typing to static types</a></li>
+<li><a href="#step4">Dicts and lists to a manual table and slice</a></li>
+<li><a href="#step5">Exceptions to error unions</a></li>
+<li><a href="#step6">Garbage collection to the arena</a></li>
+<li><a href="#step7">Read the Z98 twin</a></li>
+<li><a href="#step8">Build and run the Z98 twin</a></li>
+<li><a href="#step9">Confirm the port by the emitted type</a></li>
+<li><a href="#step10">Know what a Python reader will miss</a></li>
+</ol>
+</td>
+</tr>
+</table>
+<h2 id="h72">Steps</h2>
+<ol>
+<li id="step1">
 <p>
 Read the Python original. It is a tally: a list of <tt>(name, quantity)</tt>
 rows, a <tt>dict</tt> that accumulates by key, a division that fails on an
@@ -115,7 +134,7 @@ Nothing in the file says what a row is, what a key is, what
 those omissions is a line the Z98 twin has to state.
 </p>
 </li>
-<li>
+<li id="step2">
 <p>
 Run the Python original, so you have the behavior to match. The interpreter is
 the system <tt>python3</tt>; there is no build step and no declared failure.
@@ -134,7 +153,7 @@ first-seen order, the integer average of the totals, and the caught failure on
 the empty input.
 </p>
 </li>
-<li>
+<li id="step3">
 <p>
 <b>Dynamic typing to static types.</b> A Python name is a reference with no
 declared type; <tt>name</tt> is whatever the tuple held and <tt>qty</tt> is
@@ -157,7 +176,7 @@ back into a name only at the print. The type rules are
 <a href="vol4-02-types.html">Volume&nbsp;IV &mdash; Types</a>.
 </p>
 </li>
-<li>
+<li id="step4">
 <p>
 <b>Dicts and lists to a manual table and a slice.</b> The <tt>dict</tt> is the
 part with no Z98 counterpart you can reach for; the language has arrays and
@@ -205,7 +224,7 @@ found-or-absent search and of the array-to-slice view. The rules are
 Slices</a>.
 </p>
 </li>
-<li>
+<li id="step5">
 <p>
 <b>Exceptions to error unions.</b> Python signals an invalid state by raising
 and leaves the recovery to any frame that installs a handler. Z98 puts the
@@ -240,7 +259,7 @@ Python's <tt>//</tt> floors, so a negative operand is where the two languages
 disagree.
 </p>
 </li>
-<li>
+<li id="step6">
 <p>
 <b>Garbage collection to the arena.</b> Python reclaims a <tt>dict</tt> or a
 node whenever it becomes unreachable. Z98 has no collector and no per-object
@@ -266,7 +285,7 @@ is <a href="vol5-06-arena.html">Use the arena correctly</a>, and the rules are
 <a href="vol4-17-memory.html">Volume&nbsp;IV &mdash; Memory</a>.
 </p>
 </li>
-<li>
+<li id="step7">
 <p>
 Read the Z98 twin. It is the whole program, and it ships at
 <tt>docs/sf/manuals/src/vol5/portpy/tally.z98</tt>:
@@ -349,7 +368,7 @@ that replaced the collector. The rows index each other by integer and the names
 are interned ids, which is what lets the whole program live without a heap.
 </p>
 </li>
-<li>
+<li id="step8">
 <p>
 Build and run the Z98 twin, exactly as in
 <a href="vol5-02-build-single.html">Build a single file</a>. The emitted
@@ -374,7 +393,7 @@ The compiler requires the output directory to exist, which is why the commands
 create <tt>/tmp/portpy_z98</tt> first.
 </p>
 </li>
-<li>
+<li id="step9">
 <p>
 Confirm the port by the emitted type. The failure Python described in prose
 &mdash; <tt>raise ValueError</tt> &mdash; is now a real return type in the
@@ -392,7 +411,7 @@ sees. The mangling rules are in <tt>docs/reference/name_mangling.md</tt> and
 <tt>docs/reference/c89_emission.md</tt>.
 </p>
 </li>
-<li>
+<li id="step10">
 <p>
 Know what a Python reader will miss. These are the conveniences with no Z98
 form; each is a place a direct transliteration stalls:
@@ -447,7 +466,7 @@ and drive a coroutine</a>) or an ordinary loop</td>
 </li>
 </ol>
 
-<h2>Verify it worked</h2>
+<h2 id="h450">Verify it worked</h2>
 <p>
 Both programs print the same four lines and exit <tt>0</tt>:
 </p>
@@ -474,7 +493,7 @@ the two places a dynamic-language port can silently break: the keyed lookup and
 the failure path.
 </p>
 
-<h2>Common mistakes</h2>
+<h2 id="h477">Common mistakes</h2>
 <ul>
 <li><b>Ignoring the error union.</b> The Python habit of catching broadly, or of
 letting an exception fall through, meets a compiler that refuses a dropped
@@ -511,7 +530,7 @@ positive quantities here and diverge on a negative one.</li>
 rather than by value.</li>
 </ul>
 
-<h2>Where to go next</h2>
+<h2 id="h514">Where to go next</h2>
 <p>
 The other two translations are
 <a href="vol5-16-port-from-c.html">Port a C File to Z98</a> and

@@ -22,7 +22,7 @@ and actual output, and the diagnostic quoted verbatim &mdash; and shows how to
 reduce a program until nothing can be removed without changing the failure.
 </p>
 
-<h2>Prerequisites</h2>
+<h2 id="h25">Prerequisites</h2>
 <ul>
 <li>The repository checked out at <tt>/workspace/znineeight</tt> and the
 compiler rebuilt from the seed at <tt>/tmp/manual_seed/zig1_5_clean</tt>, with
@@ -42,7 +42,7 @@ section governs what happens when a report turns out to be a real compiler
 defect.</li>
 </ul>
 
-<h2>The idea</h2>
+<h2 id="h45">The idea</h2>
 <p>
 A bug report is a reproduction. Five fields make it actionable, and the same
 five make it a regression test after it is fixed: the compiler that produced the
@@ -61,9 +61,25 @@ the result, so that the program states one fact about the compiler and nothing
 else. The corpus's small <tt>main.zig</tt> files are the product of that loop.
 </p>
 
-<h2>Steps</h2>
+<table class="steps" width="100%" border="1" cellpadding="5" cellspacing="0" bgcolor="#f0f0f0">
+<tr>
+<td>
+<b>SEVEN STEPS</b><br>
 <ol>
-<li>
+<li><a href="#step1">Pin the compiler</a></li>
+<li><a href="#step2">Minimise the program</a></li>
+<li><a href="#step3">Record the exact command</a></li>
+<li><a href="#step4">Capture the expected and actual output</a></li>
+<li><a href="#step5">Quote the diagnostic verbatim</a></li>
+<li><a href="#step6">Run the reproduction set</a></li>
+<li><a href="#step7">File it in the repository's shape</a></li>
+</ol>
+</td>
+</tr>
+</table>
+<h2 id="h64">Steps</h2>
+<ol>
+<li id="step1">
 <p>
 <b>Pin the compiler.</b> The same source can behave differently on two builds,
 so a report names the compiler by its fixed point &mdash; the seed build's md5,
@@ -82,7 +98,7 @@ gate ends <tt>=== [seed] Done: /tmp/manual_seed ===</tt>. Record the
 <tt>md5sum</tt> line, not a version label.
 </p>
 </li>
-<li>
+<li id="step2">
 <p>
 <b>Minimise the program.</b> Delete until the failure is the only thing left.
 Keep a name that is declared and the one construct that misbehaves; drop every
@@ -114,7 +130,7 @@ remains, the program no longer depends on the module graph, and when no
 unrelated statement remains, the output cannot be blamed on them.
 </p>
 </li>
-<li>
+<li id="step3">
 <p>
 <b>Record the exact command.</b> Write the command character for character, as
 you ran it. The output directory for <tt>-o</tt> must already exist:
@@ -142,7 +158,7 @@ and standard error to separate files if the two streams interleave in the
 terminal.
 </p>
 </li>
-<li>
+<li id="step4">
 <p>
 <b>Capture the expected and actual output.</b> The actual output is what the
 command just printed; the expected output is what the language rule says should
@@ -180,7 +196,7 @@ green fixture is the expected side and the program's stdout is the actual side;
 <tt>repro/vol2_defects/</tt> calls that failure kind <tt>wrong</tt>.
 </p>
 </li>
-<li>
+<li id="step5">
 <p>
 <b>Quote the diagnostic verbatim.</b> Paste the whole block: the header
 <tt>file:line:column: level[code]: message</tt>, the repeated source line, and
@@ -194,7 +210,7 @@ catalogue is <a href="vol4-21-diagnostics.html">Volume&nbsp;IV &mdash;
 Diagnostics</a>.
 </p>
 </li>
-<li>
+<li id="step6">
 <p>
 <b>Run the reproduction set.</b> The defect set ships a runner that compiles and
 runs every case with the seed compiler and prints one line each, so a report can
@@ -231,7 +247,7 @@ The kinds, the per-case claims, and the fixture layout are in
 120</tt>.
 </p>
 </li>
-<li>
+<li id="step7">
 <p>
 <b>File it in the repository's shape.</b> A report enters the corpus as a
 directory, not an issue thread. The smallest fixture is a program, a status, and
@@ -255,17 +271,21 @@ because the repository ignores <tt>*.txt</tt> by default. The compiler fixed
 point from step&nbsp;1, the command from step&nbsp;3, and the diagnostic from
 step&nbsp;5 are already inside it.
 </p>
-<p>
+<table class="stop" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
+<tr>
+<td>
 If the reduction exposes a real compiler defect, <b>stop</b>: report the minimal
 reproduction and do not patch <tt>sf/src</tt> around it or document around it. A
 fix enters only as an operator-ruled amendment, as a read-only investigation
 followed by a fix task that adds the fixture above; that rule is
 <a href="vol5-22-contribute.html">Contribute</a>, step&nbsp;4.
-</p>
+</td>
+</tr>
+</table>
 </li>
 </ol>
 
-<h2>Verify it worked</h2>
+<h2 id="h268">Verify it worked</h2>
 <p>
 A report is complete when the five fields can be read off it and a second
 machine can reproduce the result. For the worked example they assemble as:
@@ -288,7 +308,7 @@ same diagnostic, and the exit status is the one in <tt>expected.rc</tt>, the
 report is reproducible.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h291">Where to go next</h2>
 <p>
 The code catalogue every diagnostic is checked against is
 <a href="vol4-21-diagnostics.html">Volume&nbsp;IV &mdash; Diagnostics</a>, and

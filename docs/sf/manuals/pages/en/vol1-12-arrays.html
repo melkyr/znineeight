@@ -27,7 +27,7 @@ from chapter 9. A class's scores, a row of pixels, a tally per month: each is
 one array instead of five variables that have to be kept in step by hand.
 </p>
 
-<h2>The program</h2>
+<h2 id="h30">The program</h2>
 <pre>
 const std = @import("std");
 
@@ -59,7 +59,7 @@ The two slices are the same list seen with different end marks, and the
 difference between them is the one rule this chapter turns on.
 </p>
 
-<h2>An array is one name for N values</h2>
+<h2 id="h62">An array is one name for N values</h2>
 <p>
 The declaration is the chapter's new syntax:
 </p>
@@ -90,7 +90,7 @@ the four bytes of one <tt>i32</tt>. The items sit next to each other, and that i
 all the size arithmetic there is to an array.
 </p>
 
-<h2>Asking for one item</h2>
+<h2 id="h93">Asking for one item</h2>
 <p>
 One item is named by its <b>index</b>, written in brackets after the list:
 </p>
@@ -115,7 +115,7 @@ score without writing <tt>4</tt>. The two numbers are always one apart:
 <tt>.len</tt> is the count, <tt>5</tt>, and the last index is <tt>5 - 1</tt>,
 <tt>4</tt>.
 </p>
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffffc8">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-note.gif" width="16" height="16" alt="Note"></td>
 <td><b>Note.</b> <tt>.len</tt> is always a count, never a position: five items
@@ -124,7 +124,7 @@ off-by-one in this chapter is that one confusion between the two numbers.</td>
 </tr>
 </table>
 
-<h2>Walking the list with <tt>for</tt></h2>
+<h2 id="h127">Walking the list with <tt>for</tt></h2>
 <p>
 Chapter 9's <tt>for</tt> loop walked a range of numbers. Given a list instead of
 a range, it walks the items:
@@ -166,7 +166,7 @@ was in chapter 9's <tt>0..10</tt>: it is one past the last valid index. That is
 the chapter's one rule showing up again, and it is worth slowing down for.
 </p>
 
-<h2>The half-open rule</h2>
+<h2 id="h169">The half-open rule</h2>
 <p>
 A run of items is taken with the same two-dot range used for numbers:
 </p>
@@ -199,7 +199,7 @@ score of the slice. Nothing is copied; the slice names items that already exist
 in the array.
 </p>
 
-<h2>Building and running it</h2>
+<h2 id="h202">Building and running it</h2>
 <p>
 The commands are the ones from the last chapters, with <tt>scores</tt> in place
 of <tt>point</tt>. The compiler is still at <tt>/tmp/manual_seed</tt>, built in
@@ -234,7 +234,7 @@ score is exactly the one missing when the end mark moves back by one. The
 program exits with status 0.
 </p>
 
-<h2>Running under Windows 98</h2>
+<h2 id="h237">Running under Windows 98</h2>
 <p>
 The program builds for Win9x exactly as <tt>hello</tt>, <tt>types</tt>,
 <tt>math</tt>, <tt>classify</tt>, <tt>count</tt>, <tt>functions</tt>, and
@@ -252,7 +252,7 @@ OpenWatcom is not installed on the development host, so this <tt>build_owc.bat</
 </table>
 <p><i>Figure 13. Running <tt>scores.exe</tt> under Windows 98.</i></p>
 
-<h2>Common mistakes</h2>
+<h2 id="h255">Common mistakes</h2>
 <p>
 These are the mistakes a first list attracts. One is caught only when the
 program runs, one is the same mistake made by confusing two numbers, and one is
@@ -327,7 +327,7 @@ list a <tt>var</tt> does not change its count; it only allows the items to be
 replaced.
 </p>
 
-<h2>Check yourself</h2>
+<h2 id="h330">Check yourself</h2>
 <p>
 Answer these before moving on. The last three ask you to change the program
 and run it.

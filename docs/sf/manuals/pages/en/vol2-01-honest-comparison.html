@@ -29,7 +29,7 @@ shipping, where it leads the era's languages, where they lead it, where they
 tie, and what the limits are &mdash; with the way over each.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-note.gif" width="16" height="16" alt="Note"></td>
 <td><b>Era framing.</b> Statements in this chapter about era machines, era
@@ -40,7 +40,7 @@ on it.</td>
 </tr>
 </table>
 
-<h2>What Z98 is</h2>
+<h2 id="h43">What Z98 is</h2>
 <p>
 C89 and C99 are ISO standards: documents that describe a language. Z98 is not
 a standard and is not competing to be one. Z98 is a language with its own
@@ -71,7 +71,7 @@ compile with the era's compilers, the choice is between C89 as written and C89
 with checks the C89 compiler cannot provide. That second thing is Z98.
 </p>
 
-<h2>The toolchain cost</h2>
+<h2 id="h74">The toolchain cost</h2>
 <p>
 The target here is a home-user machine of the era: a 32-bit PC running Windows
 95 or 98, with tens of megabytes of RAM. A modern compiler &mdash; gcc, mingw,
@@ -96,7 +96,7 @@ what the target's toolchain can build, and what the target's machine can
 carry.
 </p>
 
-<h2>The comparison set</h2>
+<h2 id="h99">The comparison set</h2>
 <p>
 Three languages, one machine. The columns are the questions that decide an era
 project: what builds it, where memory comes from, how failure is reported, and
@@ -138,14 +138,14 @@ first row compiles to, for the same compilers, with the disciplines of the
 first row turned into things the compiler enforces.
 </p>
 
-<h2>What Z98 stops you from shipping</h2>
+<h2 id="h141">What Z98 stops you from shipping</h2>
 <p>
 In 1998 a bug ships on a disk. There is no telemetry, no crash reporter, and
 no fix in an hour; the defects below are the ones a C89 codebase shipped most
 often. Each is a convention in C89 that becomes a check in Z98.
 </p>
 
-<h3>The error that went unchecked</h3>
+<h3 id="h148">The error that went unchecked</h3>
 <p>
 In C89 a fallible function returns <tt>-1</tt>, or sets <tt>errno</tt>, or
 writes through an out-parameter, and the caller is trusted to notice. Forget
@@ -169,7 +169,7 @@ The C89 program ran a forgotten check until it crashed on a user's machine.
 The Z98 program does not build.
 </p>
 
-<h3>The index that walked off the array</h3>
+<h3 id="h172">The index that walked off the array</h3>
 <p>
 In C89, <tt>map[r * w + c]</tt> is arithmetic on a pointer, and the compiler
 has no idea where the array ends. A bound computed from the wrong variable
@@ -185,7 +185,7 @@ A bound that only exists at runtime traps under the default safety mode
 walks off the end of a C89 array stops at the edge in Z98.
 </p>
 
-<h3>The memory that leaked, dangled, or was freed twice</h3>
+<h3 id="h188">The memory that leaked, dangled, or was freed twice</h3>
 <p>
 C89's <tt>malloc</tt>/<tt>free</tt> discipline has one failure mode per line:
 an early return leaks, a stale pointer dangles, a duplicate cleanup path
@@ -204,7 +204,7 @@ reviewed in one place, instead of a <tt>free</tt> on every path through every
 function.
 </p>
 
-<h3>The pointer that was null</h3>
+<h3 id="h207">The pointer that was null</h3>
 <p>
 In C89 every pointer can be <tt>NULL</tt>, and every dereference is a bet. Z98
 splits the case in the type system: <tt>*T</tt> is not nullable, and absence is
@@ -217,7 +217,7 @@ dereference safe, it says so:
 warning[3037]: potential null pointer dereference
 </pre>
 
-<h3>The cast that silently truncated</h3>
+<h3 id="h220">The cast that silently truncated</h3>
 <p>
 C89 converts integers and pointers implicitly, and truncation, sign change, or
 qualifier loss is silent. Z98 makes the dangerous conversions explicit and
@@ -236,7 +236,7 @@ Z98 does not make them a checklist of features: it makes them things the
 compiler refuses to let through.
 </p>
 
-<h2>Side by side: the same evaluator in C89 and Z98</h2>
+<h2 id="h239">Side by side: the same evaluator in C89 and Z98</h2>
 <p>
 Abstract lists are cheap, so here is the same small task written twice: a
 Lisp-style evaluator over a tree of expressions, with one real failure mode
@@ -245,7 +245,7 @@ tagged data, allocation, recursion, dispatch, and error plumbing &mdash; and
 it shows exactly which C89 conventions become Z98 types.
 </p>
 
-<h3>C89: tag it, allocate it, plumb it, dispatch it</h3>
+<h3 id="h248">C89: tag it, allocate it, plumb it, dispatch it</h3>
 <p>
 The C89 shape is an enum tag, a union payload, a <tt>malloc</tt>/<tt>free</tt>
 per node, and a status <tt>int</tt> threaded through every call. This is era
@@ -292,7 +292,7 @@ member. Nothing makes a caller check the status. Nothing pairs the
 <tt>default</tt> prong exists because the switch cannot be proven exhaustive.
 </p>
 
-<h3>Z98: one type, one switch, an error in the signature</h3>
+<h3 id="h295">Z98: one type, one switch, an error in the signature</h3>
 <p>
 The Z98 shape makes the tag and the payload one type, makes the switch
 exhaustive and payload-binding, and puts the failure in the return type:
@@ -336,7 +336,7 @@ C89's tag discipline, status discipline, and allocation discipline are now
 parts of the language.
 </p>
 
-<h3>The example: <tt>lisp_eval.z98</tt></h3>
+<h3 id="h339">The example: <tt>lisp_eval.z98</tt></h3>
 <p>
 The first runnable program is that evaluator, complete:
 <tt>docs/sf/manuals/src/vol2/lisp_eval.z98</tt>. It builds a node pool over an
@@ -432,14 +432,14 @@ The program exits 0. The compile is clean: no warnings, no casts to paper over,
 and no <tt>free</tt> to match.
 </p>
 
-<h2>Side by side: the era's game code</h2>
+<h2 id="h435">Side by side: the era's game code</h2>
 <p>
 An evaluator is a compiler-shaped example. The same convention-to-type moves
 show up in the two pieces of every era game &mdash; moving entities and
 loading a tilemap &mdash; and in the cleanup code that surrounded both.
 </p>
 
-<h3>The entity update loop</h3>
+<h3 id="h442">The entity update loop</h3>
 <p>
 C89 passes a bare pointer and a separate count, and trusts the loop bound.
 This is era framing:
@@ -489,7 +489,7 @@ index is checked in the default safety mode. A bounds bug that would corrupt
 memory in C89 stops and reports instead.
 </p>
 
-<h3>The tilemap loader</h3>
+<h3 id="h492">The tilemap loader</h3>
 <p>
 Loading a <tt>w</tt>&times;<tt>h</tt> grid in C89 means allocating, checking
 the allocation, filling with a manually computed index, checking the fill
@@ -542,7 +542,7 @@ manually computed index, and <tt>@intCast</tt> makes the narrowing to
 that made the C89 version long is in the type system now.
 </p>
 
-<h3>The cleanup that lived on every path</h3>
+<h3 id="h545">The cleanup that lived on every path</h3>
 <p>
 C89 cleanup is a convention around a label: each resource is released in
 reverse order at one exit, and every early return must jump there. This is era
@@ -590,7 +590,7 @@ future edit remembering the label; the Z98 version's cleanup is attached to
 the declaration and cannot be skipped by an early return.
 </p>
 
-<h3>The example: <tt>game_loop.z98</tt></h3>
+<h3 id="h593">The example: <tt>game_loop.z98</tt></h3>
 <p>
 The second runnable program puts the pieces together:
 <tt>docs/sf/manuals/src/vol2/game_loop.z98</tt>. It updates two entities,
@@ -715,14 +715,14 @@ load closes its slot, and the corrupt save rolls back and still closes its
 slot before the call site reports it.
 </p>
 
-<h2>Coroutines: what they replace</h2>
+<h2 id="h718">Coroutines: what they replace</h2>
 <p>
 Suspension is the third convention C89 leaves to you. A routine that pauses
 and resumes was one of three things on the era's machines: a hand-rolled
 state machine, a callback chain, or a thread you juggled. All three put the
 bookkeeping in your source.
 </p>
-<h3>The state machine you stop writing</h3>
+<h3 id="h725">The state machine you stop writing</h3>
 <p>
 The state machine is the honest baseline. A patrol that walks four steps and
 pauses between them needs a state word, an index, and a <tt>switch</tt> that
@@ -770,7 +770,7 @@ to buy. A coroutine costs a frame buffer, not a stack and a kernel object
 asked to run.
 </p>
 
-<h2>Where C89 and C++98 take the lead</h2>
+<h2 id="h773">Where C89 and C++98 take the lead</h2>
 <p>
 Honesty is two-sided. Z98 checks more than C89 and less than C++98, and there
 are places the era's languages genuinely win.
@@ -819,7 +819,7 @@ object, and the exception tables the toolchain emits. Z98 makes the opposite
 trade: less abstraction, less runtime, more checking.
 </p>
 
-<h2>Where the three tie</h2>
+<h2 id="h822">Where the three tie</h2>
 <p>
 The three languages are not worlds apart; they share the era's ground rules.
 All three produce native 32-bit code for the same machine with no interpreter
@@ -831,7 +831,7 @@ read a Z98 program on the first pass; the differences are in what the compiler
 verifies, not in what the machine executes.
 </p>
 
-<h2>The limits, and the way over each</h2>
+<h2 id="h834">The limits, and the way over each</h2>
 <p>
 The limits are real and worth stating plainly. None of them is a dead end;
 each has a shape era programmers already used, and the shape still works on
@@ -882,7 +882,7 @@ errors. That strictness is the product, not a defect, but it is a real
 adjustment for a programmer used to C89's silence.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> Every limit above is a deliberate trade against the
@@ -893,7 +893,7 @@ the right tool. That is a project decision, not a verdict on this one.</td>
 </tr>
 </table>
 
-<h2>Checked C89</h2>
+<h2 id="h896">Checked C89</h2>
 <p>
 The frame of the chapter, said once more in plain words: Z98 is not a better
 C standard. It is a compiler that checks what C89 leaves to discipline and
@@ -912,7 +912,7 @@ that runtime. It is C89 with contracts in the type system, and it is
 deliberately that.
 </p>
 
-<h2>What that means for you</h2>
+<h2 id="h915">What that means for you</h2>
 <p>
 If the target is the era &mdash; a 1998 machine, the era's compilers, an
 era-sized memory budget &mdash; Z98 is the toolchain that keeps the machine's
@@ -930,7 +930,7 @@ syntax: pointers, aggregates, arrays and slices, control flow, and
 arrive in <a href="vol3-09-coroutines.html">Volume III, chapter&nbsp;9</a>.
 </p>
 
-<h2>Common mistakes</h2>
+<h2 id="h933">Common mistakes</h2>
 <p>
 The mistakes below are the ones a C or C++ programmer makes first in Z98. Each
 has a diagnostic or a corrected shape, and each diagnostic points at the rule
@@ -1000,7 +1000,7 @@ For an exhaustive switch on a tagged union, <tt>else =&gt; unreachable</tt> is
 the spelled-out promise that the prong can never run.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h1003">Where to go next</h2>
 <p>
 The next chapter is
 <a href="vol2-02-types.html">chapter 2, The Type System</a>, where the width

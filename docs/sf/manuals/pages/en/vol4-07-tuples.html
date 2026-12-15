@@ -40,7 +40,7 @@ below was reproduced on the fixed compiler (md5
 named where one exists.
 </p>
 
-<h2>Type syntax and literals</h2>
+<h2 id="h43">Type syntax and literals</h2>
 <p>
 A tuple type is a <tt>struct</tt> declaration whose members are plain types
 instead of <tt>name: T</tt> fields. It is named through a <tt>const</tt>, the
@@ -88,7 +88,7 @@ A trailing comma is optional. The empty literal <tt>.{ }</tt> is accepted as a
 <tt>print</tt> argument container with zero elements.
 </p>
 
-<h2>Element access: the three spellings</h2>
+<h2 id="h91">Element access: the three spellings</h2>
 <p>
 An element is addressed by its ordinal. All three spellings lower to the same
 positional field: <tt>.0</tt>/<tt>.1</tt> (the original spelling), <tt>._0</tt>
@@ -165,7 +165,7 @@ forms past the end reject; a negative index uses the array path's
 <tt>error[3062]</tt>).
 </p>
 
-<h2>Reads, writes, and address</h2>
+<h2 id="h168">Reads, writes, and address</h2>
 <p>
 Every spelling is an lvalue on the tuple's real storage: a write through
 <tt>.0</tt>, <tt>._1</tt>, or <tt>[0]</tt> updates the same positional field,
@@ -188,7 +188,7 @@ named-to-named copy, a cross-module parameter and return, a cross-module
 module global, and the address-and-deref write.
 </p>
 
-<h2>Coercion and named-tuple assignability</h2>
+<h2 id="h191">Coercion and named-tuple assignability</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>From <tt>&rarr;</tt> to</b></th>
@@ -227,7 +227,7 @@ note: source: tuple
 note: target: tuple
 </pre>
 
-<h2>Element typing (FB2)</h2>
+<h2 id="h230">Element typing (FB2)</h2>
 <p>
 An inferred tuple literal types each element by what it is, not by a fallback.
 An untyped integer literal element takes its value-chosen carrier: <tt>i32</tt>
@@ -271,7 +271,7 @@ rejects are pinned by
 <tt>repro/mi_matrix/tuple_elem_type_reject_xmod</tt>.
 </p>
 
-<h2>Layout and introspection</h2>
+<h2 id="h274">Layout and introspection</h2>
 <p>
 A tuple takes the struct layout arithmetic of the frozen 32-bit model: each
 element sits at its natural offset, the tuple's alignment is its widest
@@ -310,7 +310,7 @@ Put the tuple's elements in a named struct, or ask for the offset of a struct
 that holds the tuple, when an offset is part of the question.
 </p>
 
-<h2>Printing a tuple</h2>
+<h2 id="h313">Printing a tuple</h2>
 <p>
 When a tuple is an element of the printed container (<tt>{p}</tt>), it prints
 through the aggregate printer with <tt>{}</tt>, in positional braces. A tuple
@@ -361,7 +361,7 @@ print path is pinned by <tt>stdlib_print_tuple_var_ok_xmod</tt>; the container
 gate by <tt>repro/mi_matrix/print_nontuple_container_reject_xmod</tt>.
 </p>
 
-<h2>Globals and cycles</h2>
+<h2 id="h364">Globals and cycles</h2>
 <p>
 A module-level tuple literal may reference a global declared later in the file:
 the module's initializers are emitted in dependency order, so the referenced
@@ -381,7 +381,7 @@ forward reference) and <tt>repro/mi_matrix/tuple_fwd_global_reject_xmod</tt> (a
 cycle).
 </p>
 
-<h2>Limits</h2>
+<h2 id="h384">Limits</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Shape</b></th>
@@ -417,7 +417,7 @@ The full grammar of the tuple type and literal is on the grammar page; the
 <tt>struct { [2]i32, i32 }</tt> parse accept and reject are listed there too.
 </p>
 
-<h2>See also</h2>
+<h2 id="h420">See also</h2>
 <p>
 <a href="vol4-04-structs.html">Structs</a> for the named-field layout
 arithmetic the tuple inherits and the <tt>@offsetOf</tt> forms;

@@ -21,7 +21,7 @@ generated <tt>build_target.sh</tt>, compiles the emitted C with
 <tt>gcc -m32</tt>, and runs the 32-bit ELF result.
 </p>
 
-<h2>Prerequisites</h2>
+<h2 id="h24">Prerequisites</h2>
 <ul>
 <li>The compiler rebuilt from the seed at
 <tt>/tmp/manual_seed/zig1_5_clean</tt>, with the standard library beside it in
@@ -37,7 +37,7 @@ emit step still succeeds.</li>
 the repository root, <tt>/workspace/znineeight</tt>.</li>
 </ul>
 
-<h2>The sample</h2>
+<h2 id="h40">The sample</h2>
 <p>
 The sample is the hello from Volume&nbsp;I, kept at
 <tt>docs/sf/manuals/src/vol1/hello.z98</tt>. It uses nothing but
@@ -52,9 +52,25 @@ pub fn main() !void {
 }
 </pre>
 
-<h2>Steps</h2>
+<table class="steps" width="100%" border="1" cellpadding="5" cellspacing="0" bgcolor="#f0f0f0">
+<tr>
+<td>
+<b>SEVEN STEPS</b><br>
 <ol>
-<li>
+<li><a href="#step1">Start at the repository root</a></li>
+<li><a href="#step2">Create the output folder</a></li>
+<li><a href="#step3">Emit the Linux tree</a></li>
+<li><a href="#step4">Read the emitted build script</a></li>
+<li><a href="#step5">Read the linux branch</a></li>
+<li><a href="#step6">Build the executable</a></li>
+<li><a href="#step7">Run it and check the ELF</a></li>
+</ol>
+</td>
+</tr>
+</table>
+<h2 id="h55">Steps</h2>
+<ol>
+<li id="step1">
 <p>
 Start at the repository root.
 </p>
@@ -62,7 +78,7 @@ Start at the repository root.
 $ cd /workspace/znineeight
 </pre>
 </li>
-<li>
+<li id="step2">
 <p>
 Create the output folder. The compiler writes its emitted tree there but will
 not create the folder itself.
@@ -71,7 +87,7 @@ not create the folder itself.
 $ mkdir -p /tmp/manual_linux
 </pre>
 </li>
-<li>
+<li id="step3">
 <p>
 Emit the Linux tree. Linux is the default target, so no target flag is needed:
 <tt>-o</tt> names the output folder and the last argument is the source file.
@@ -85,7 +101,7 @@ $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_linux docs/sf/manuals
 The command is silent on success and exits <tt>0</tt>.
 </p>
 </li>
-<li>
+<li id="step4">
 <p>
 Read the emitted <tt>build_target.sh</tt>. It is the whole Linux build: one
 script with a <tt>linux</tt> branch and a <tt>mingw</tt> branch, defaulting to
@@ -150,7 +166,7 @@ linked; every <tt>@import("std")</tt> program also emits the network module,
 <tt>std_net</tt>, even when it opens no socket.
 </p>
 </li>
-<li>
+<li id="step5">
 <p>
 Read the <tt>linux</tt> branch, because it is the Linux target. <tt>CC</tt> is
 the host <tt>gcc</tt>; <tt>-m32</tt> pins the output to 32-bit x86; the
@@ -174,7 +190,7 @@ The <tt>mingw</tt> branch is the Windows side of the same script; it swaps in
 subject of <a href="vol5-04-target-win9x.html">Target Win9x</a>.
 </p>
 </li>
-<li>
+<li id="step6">
 <p>
 Build the executable with the emitted script's default <tt>linux</tt> branch.
 Run it from inside the output folder and give it the target word and the
@@ -192,7 +208,7 @@ and do not stop the build, because the script does not pass <tt>-Werror</tt>.
 A successful build ends with <tt>Built: hello</tt>.
 </p>
 </li>
-<li>
+<li id="step7">
 <p>
 Run it, and confirm the artifact is a 32-bit ELF executable.
 </p>
@@ -209,7 +225,7 @@ not 64-bit; that is the ABI the emitted C89 and the runtime are built for.
 </li>
 </ol>
 
-<h2>Choosing the target</h2>
+<h2 id="h212">Choosing the target</h2>
 <p>
 The compile target is a compiler flag; the default is Linux. The last one on
 the command line wins:
@@ -250,7 +266,7 @@ host, the default &mdash; no flag, then <tt>sh build_target.sh linux hello</tt>
 &mdash; is the whole procedure.
 </p>
 
-<h2>Verify it worked</h2>
+<h2 id="h253">Verify it worked</h2>
 <p>
 A clean run produces exactly this transcript, with the <tt>gcc</tt> warning
 text omitted. The emit prints nothing, the build script reports
@@ -273,7 +289,7 @@ warnings go to standard error. <tt>./hello</tt> prints
 <tt>Hello from Z98!</tt> and exits <tt>0</tt>.
 </p>
 
-<h2>Common mistakes</h2>
+<h2 id="h276">Common mistakes</h2>
 <ul>
 <li><b>Forgetting to create the output folder.</b> The compiler requires the
 folder to exist and fails with <tt>error: output directory does not exist:
@@ -301,7 +317,7 @@ build scripts and headers, not the parser or the type checker. A source-level
 target predicate, if you need one, is <tt>@isWindows()</tt>.</li>
 </ul>
 
-<h2>Where to go next</h2>
+<h2 id="h304">Where to go next</h2>
 <p>
 For the adjacent jobs, go back to
 <a href="vol5-04-target-win9x.html">Target Win9x</a> for the same emit and

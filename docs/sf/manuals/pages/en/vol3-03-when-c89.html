@@ -32,7 +32,7 @@ per-module question: given a task, which of the two is the smaller, safer, or
 more maintainable answer? Sometimes it is C89.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffffc8">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-note.gif" width="16" height="16" alt="Note"></td>
 <td><b>Era framing.</b> Statements here about the era's machines, toolchains,
@@ -45,7 +45,7 @@ quoted verbatim.</td>
 </tr>
 </table>
 
-<h2>What you expect</h2>
+<h2 id="h48">What you expect</h2>
 <p>
 A reader arriving at a new compiler usually arrives expecting a replacement.
 The new tool is supposed to be the tool now, and the old one is supposed to be
@@ -75,7 +75,7 @@ lists the six cases where the honest answer for a module is C89, and then shows
 the seam that lets the rest of the project stay in Z98.
 </p>
 
-<h2>What you get</h2>
+<h2 id="h78">What you get</h2>
 <p>
 Six cases where C89 is the better choice. They are not equal in weight. The
 first three are about the world a 1998 project actually lives in&nbsp;&mdash;
@@ -123,7 +123,7 @@ its emitted runtime and modules as well</td>
 </tr>
 </table>
 
-<h3>A library that only exists in C89</h3>
+<h3 id="h126">A library that only exists in C89</h3>
 <p>
 This is the case that decides most era projects, and it is the first one
 because it is the least arguable. A great deal of the software a 1998 project
@@ -148,7 +148,7 @@ them from C89 is the direct path. The seam is shown in
 <a href="#the-way-over-it">The way over it</a>, below.
 </p>
 
-<h3>Maintaining existing C89</h3>
+<h3 id="h151">Maintaining existing C89</h3>
 <p>
 The second case is a codebase that is already C89 and already works. Rewriting
 a working module in Z98 is a real option, and on new code it usually pays: the
@@ -168,7 +168,7 @@ measured in the same unit as the benefit&nbsp;&mdash; maintenance time&nbsp;&mda
 and the trade is only worth taking when the maintenance is going to happen.
 </p>
 
-<h3>Maximum toolchain compatibility</h3>
+<h3 id="h171">Maximum toolchain compatibility</h3>
 <p>
 The third case is the build itself. A pure C89 project builds with the tools
 the era already provided: a <tt>make</tt>, an IDE's project file, a batch file
@@ -192,7 +192,7 @@ are emitted, not exercised. That is the honest boundary. Where the added step is
 acceptable, Z98 is the better tool; where it is not, C89 is.
 </p>
 
-<h3>Widest compiler support</h3>
+<h3 id="h195">Widest compiler support</h3>
 <p>
 The fourth case is close to the third but about the C compiler rather than the
 build driver. C89 is the common denominator of the era's C compilers: MSVC&nbsp;6,
@@ -215,7 +215,7 @@ emission relies on, and it is the same one an era programmer would reach for. A
 hand-written C89 unit that avoids 64-bit arithmetic avoids even that.
 </p>
 
-<h3>No need for error unions or coroutines</h3>
+<h3 id="h218">No need for error unions or coroutines</h3>
 <p>
 The fifth case measures the task rather than the world. Z98's checks earn their
 keep where a program can fail and where a program has to interleave. A small
@@ -234,7 +234,7 @@ reconsider&nbsp;&mdash; which the seam makes cheap. Z98 can call the C89 helper,
 and C89 can call the Z98 module. The decision is not made once and for all.
 </p>
 
-<h3>The smallest dependency surface</h3>
+<h3 id="h237">The smallest dependency surface</h3>
 <p>
 The sixth case is size. A C89 program links libc and its own objects. A Z98
 program links its own objects plus the emitted runtime&nbsp;&mdash;
@@ -259,7 +259,7 @@ Z98's checks are worth the runtime to you, the runtime is what they cost. The
 seam lets the two live in one program either way.
 </p>
 
-<h2>The trade</h2>
+<h2 id="h262">The trade</h2>
 <p>
 Choosing C89 in any of these six cases means giving up the checks Z98 adds.
 That is the whole cost, and it is real. No error unions means a failure can be
@@ -289,7 +289,7 @@ machine; they are two ends of one toolchain. That is the fact the next section
 proves, and it is what turns "which language?" into "which module?".
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> The sharpest thing to say about C89 is also the most
@@ -302,7 +302,7 @@ the two link, and a project can hold both.</td>
 </tr>
 </table>
 
-<h2>The way over it</h2>
+<h2 id="the-way-over-it">The way over it</h2>
 <a name="the-way-over-it"></a>
 <p>
 The load-bearing fact is short: <b>Z98 emits C89, so you can mix the two
@@ -430,7 +430,7 @@ right. It said when C89 is better, and how to use it without leaving the rest of
 the project behind.
 </p>
 
-<h2>Common mistakes</h2>
+<h2 id="h433">Common mistakes</h2>
 <p>
 The mistakes below are the ones a reader makes when the two tools are treated
 as rivals instead of as two halves of one toolchain.
@@ -481,7 +481,7 @@ seam makes moving that module to Z98 cheap, and leaving it in C89 is only the
 better choice while the measurement still says so.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h484">Where to go next</h2>
 <p>
 This is the first of the "when another tool wins" chapters. The next two make
 the same honest comparison for the other two languages the machine offers:

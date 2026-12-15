@@ -27,7 +27,7 @@ keyword <tt>struct</tt>, and it gives the dot you already know from
 <tt>std.io.print</tt> a second job: naming a field inside a value.
 </p>
 
-<h2>The program</h2>
+<h2 id="h30">The program</h2>
 <pre>
 const std = @import("std");
 
@@ -70,7 +70,7 @@ both fields moved. The last line asks the compiler how many bytes the shape
 takes: <tt>8</tt>, four for each <tt>i32</tt>.
 </p>
 
-<h2>Declaring a struct</h2>
+<h2 id="h73">Declaring a struct</h2>
 <p>
 A struct declaration lists the fields and their types between braces:
 </p>
@@ -104,7 +104,7 @@ sizes chapter 6 printed. That is also why field order is worth thinking about
 before the type is used: it is the order the values sit in memory.
 </p>
 
-<h2>Making a Point</h2>
+<h2 id="h107">Making a Point</h2>
 <p>
 Construction writes the type's name and then one <tt>.field = value</tt> for
 each field:
@@ -134,7 +134,7 @@ it out. It is the same brace-and-dot literal you have been writing around
 fields.
 </p>
 
-<h2>Reading and changing a field</h2>
+<h2 id="h137">Reading and changing a field</h2>
 <p>
 A field is read with a dot and the field's name:
 </p>
@@ -163,7 +163,7 @@ the Common mistakes section shows the message that answers an assignment to
 one.
 </p>
 
-<h2>Structs as parameters and results</h2>
+<h2 id="h166">Structs as parameters and results</h2>
 <p>
 A struct is an ordinary value, so it goes where an <tt>i32</tt> goes: into a
 parameter, out of a <tt>return</tt>:
@@ -189,7 +189,7 @@ must change, a function returns a new point built from the old one, as
 to the field directly, as the program does with <tt>cursor</tt>.
 </p>
 
-<h2>Building and running it</h2>
+<h2 id="h192">Building and running it</h2>
 <p>
 The commands are the ones from the last chapters, with <tt>point</tt> in place
 of <tt>functions</tt>. The compiler is still at <tt>/tmp/manual_seed</tt>,
@@ -219,7 +219,7 @@ point <tt>shifted</tt> returned, <tt>3 + 100</tt> and <tt>4 + 200</tt>. The
 last line is the size of the shape. The program exits with status 0.
 </p>
 
-<h2>Running under Windows 98</h2>
+<h2 id="h222">Running under Windows 98</h2>
 <p>
 The program builds for Win9x exactly as <tt>hello</tt>, <tt>types</tt>,
 <tt>math</tt>, <tt>classify</tt>, <tt>count</tt>, and <tt>functions</tt> did.
@@ -236,7 +236,7 @@ lines. OpenWatcom is not installed on the development host, so this <tt>build_ow
 </table>
 <p><i>Figure 12. Running <tt>point.exe</tt> under Windows 98.</i></p>
 
-<h2>Common mistakes</h2>
+<h2 id="h239">Common mistakes</h2>
 <p>
 These are the mistakes a first struct attracts. Three of them are reported by
 the compiler; the first is a rule of the language rather than a message, and
@@ -345,7 +345,7 @@ together, and write the declaration the named way:
 <tt>const Point = struct { ... };</tt>.
 </p>
 
-<h2>Check yourself</h2>
+<h2 id="h348">Check yourself</h2>
 <p>
 Answer these before moving on. The last three ask you to change the program
 and run it.

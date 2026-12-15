@@ -41,7 +41,7 @@ Every rule below was reproduced on the fixed compiler (md5
 reused fixtures are named where one exists.
 </p>
 
-<h2><tt>try</tt>: propagate the error</h2>
+<h2 id="h44"><tt>try</tt>: propagate the error</h2>
 <p>
 <tt>try expr</tt> unwraps an error union: on a success it yields the payload,
 on an error it returns that error from the <b>current function</b>. It is a
@@ -123,7 +123,7 @@ Note the binding: an unparenthesized <tt>try g() catch 5</tt> parses as
 <tt>try (g() catch 5)</tt> to make the operand the <tt>catch</tt> result.
 </p>
 
-<h2><tt>catch</tt>: handle the error</h2>
+<h2 id="h126"><tt>catch</tt>: handle the error</h2>
 <p>
 <tt>expr catch |err| fallback</tt> evaluates <tt>expr</tt>; on success the
 payload is yielded and the fallback is <b>not</b> evaluated; on error the tag
@@ -172,7 +172,7 @@ fallback paths are pinned by <tt>repro/mi_matrix/eu_val_catch</tt> and
 (<tt>direct=error.Bar</tt>, <tt>cap=error.Bar</tt>, <tt>xcap=error.Bar</tt>).
 </p>
 
-<h2><tt>orelse</tt>: the optional fallback</h2>
+<h2 id="h175"><tt>orelse</tt>: the optional fallback</h2>
 <p>
 <tt>expr orelse fallback</tt> yields the payload on the present path and
 evaluates the fallback on the <tt>null</tt> path. It requires an
@@ -230,7 +230,7 @@ discard and a bare-statement use stay accepted. Write a value or make the block
 diverge.
 </p>
 
-<h2>Capture: <tt>if (opt) |v|</tt>, <tt>while (opt) |v|</tt></h2>
+<h2 id="h233">Capture: <tt>if (opt) |v|</tt>, <tt>while (opt) |v|</tt></h2>
 <p>
 A capture binds the unwrapped value of its condition. The condition must be an
 optional; an error-union condition is <b>not supported</b> (see the next
@@ -293,7 +293,7 @@ value position reuses <tt>error[3059]</tt> with the orelse-tailored message
 (Volume IV Amendment A9; see the optionals page and the diagnostic index).
 </p>
 
-<h2>Capture over an error union: not supported</h2>
+<h2 id="h296">Capture over an error union: not supported</h2>
 <p>
 An error-union condition may <b>not</b> be captured. There is no payload or
 error binding, and the Zig error arm <tt>else |e|</tt> does not parse. Use
@@ -350,7 +350,7 @@ Zig reports <tt>expected optional type, found 'E!T'</tt>, Z98 reports the
 here as a deferred residual (Amendment A8, reduced to reject-only).
 </p>
 
-<h2><tt>orelse</tt>, <tt>catch</tt>, and <tt>try</tt> precedence</h2>
+<h2 id="h353"><tt>orelse</tt>, <tt>catch</tt>, and <tt>try</tt> precedence</h2>
 <p>
 <tt>try</tt> is a prefix operator and binds more tightly than every infix
 operator. <tt>catch</tt> (level 3) binds tighter than <tt>orelse</tt> (level 2);
@@ -375,7 +375,7 @@ binding it to <tt>bool</tt> is a <tt>warning[3000]</tt>. To compare a caught
 value, parenthesize the <tt>catch</tt>: <tt>(f() catch 0) == 0</tt>.
 </p>
 
-<h2>Discarding an error union</h2>
+<h2 id="h378">Discarding an error union</h2>
 <p>
 A statement whose result is an error union may not be silently discarded:
 </p>
@@ -389,7 +389,7 @@ The three legitimate answers are exactly the message's list: propagate
 (<tt>try</tt>), handle (<tt>catch</tt>), or keep the result in a variable.
 </p>
 
-<h2>Diagnostic index</h2>
+<h2 id="h392">Diagnostic index</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Code</b></th>
@@ -411,7 +411,7 @@ For the full code list see the
 the enum ordinal, not the <tt>ERR_####</tt> suffix.
 </p>
 
-<h2>See also</h2>
+<h2 id="h414">See also</h2>
 <p>
 <a href="vol4-09-errors.html">Errors</a> for error sets, error unions,
 <tt>error.Name</tt> literals, <tt>errdefer</tt>, and the error-union

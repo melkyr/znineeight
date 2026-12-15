@@ -34,7 +34,7 @@ the chapter self-contained &mdash; and to make the program able to prove itself
 lines, waits for each echo, prints it, and closes. The scheduler drives both.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffffc8">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-note.gif" width="16" height="16" alt="Note"></td>
 <td><b>What is measured here.</b> Which of the blueprint's two permitted
@@ -49,7 +49,7 @@ transcript is that run, not a sketch.</td>
 </tr>
 </table>
 
-<h2>What the program is</h2>
+<h2 id="h52">What the program is</h2>
 <p>
 An <i>echo server</i> is the smallest server that exercises the parts that
 matter. It does not parse a protocol or hold a conversation; it reads a line
@@ -79,7 +79,7 @@ compiler keeps the bookkeeping in a frame. The cost is one frame per task; the
 benefit is that the task reads like the algorithm it is.
 </p>
 
-<h2>The shape: one coroutine per connection</h2>
+<h2 id="h82">The shape: one coroutine per connection</h2>
 <p>
 The blueprint names the shape directly: <i>one coroutine per connection</i>. It
 is a promise about how a real server is built, and it is worth stating honestly
@@ -122,7 +122,7 @@ subsequent <tt>accept</tt> returns immediately. On a real deployment the
 its own task; here the accept is already done by the time the tasks run.
 </p>
 
-<h2>The scheduler, driven from main</h2>
+<h2 id="h125">The scheduler, driven from main</h2>
 <p>
 Nothing in the program happens because of a hidden runtime. <tt>main</tt> owns
 everything: the sockets, the line readers, the buffers, the context pools, the
@@ -190,7 +190,7 @@ function says "I am a coroutine"; the compiler works it out from the calls they
 make.
 </p>
 
-<h2>The program</h2>
+<h2 id="h193">The program</h2>
 <p>
 Here is <tt>echo.z98</tt> in full. It is a little longer than
 <tt>tasks.z98</tt> because a socket program has setup to do, but the coroutine
@@ -357,14 +357,14 @@ pub fn main() void {
 }
 </pre>
 
-<h2>Walking the program</h2>
+<h2 id="h360">Walking the program</h2>
 <p>
 The listing divides into four movements, and each is worth reading on its own:
 the two coroutines, the argument records they are initialized from, the setup
 in <tt>main</tt>, and the drive.
 </p>
 
-<h3>The connection coroutine</h3>
+<h3 id="h367">The connection coroutine</h3>
 <p>
 <tt>echoConnection</tt> is the server. It takes one argument, a pointer to a
 <tt>ConnArgs</tt> that carries the socket, a pointer to the line reader, and a
@@ -418,7 +418,7 @@ the coroutine holds pointers to them. What lives <i>in</i> the frame are the
 small locals the compiler is good at tracking.
 </p>
 
-<h3>The client coroutine</h3>
+<h3 id="h421">The client coroutine</h3>
 <p>
 <tt>echoClient</tt> is the program's test driver, and it is deliberately dumb.
 It sends a line, then reads the echo, then prints it; it does that three times
@@ -450,7 +450,7 @@ the print adds its own. That asymmetry is the reader's contract stated once,
 and the program relies on it in exactly one place on each side.
 </p>
 
-<h3>The argument records</h3>
+<h3 id="h453">The argument records</h3>
 <p>
 <tt>@asyncInit</tt> copies an argument record <i>positionally</i> into the
 coroutine's parameters: the record's fields are the parameters, in order. So a
@@ -474,7 +474,7 @@ records here (<tt>crec</tt> and <tt>clrec</tt>) are locals in <tt>main</tt>,
 which is alive for the entire run.
 </p>
 
-<h3>The setup in main</h3>
+<h3 id="h477">The setup in main</h3>
 <p>
 The setup is the part a modern runtime would hide, and reading it is how you
 learn what a coroutine actually costs. In order:
@@ -540,7 +540,7 @@ but "client first" makes the first tick do useful work and keeps the transcript
 easy to read.
 </p>
 
-<h3>The drive</h3>
+<h3 id="h543">The drive</h3>
 <p>
 The last movement is one call:
 </p>
@@ -560,7 +560,7 @@ which the program reports rather than ignores. After the drive, <tt>main</tt>
 closes the listening socket, cleans up the socket stack, and prints the count.
 </p>
 
-<h2>The transcript</h2>
+<h2 id="h563">The transcript</h2>
 <p>
 Compiled with the seed-built compiler, linked with the standard Linux build
 script, and run:
@@ -581,7 +581,7 @@ the run is exactly reproducible, which is what makes a coroutine program
 testable in the first place.
 </p>
 
-<h2>Running under Windows 98</h2>
+<h2 id="h584">Running under Windows 98</h2>
 <p>
 This is a network program, so it is also the first sample in the volume that
 proves the Windows socket path rather than just the console path. The
@@ -619,7 +619,7 @@ the same four output lines.
 </table>
 <p><i>Figure 34. Running <tt>echo.exe</tt> under Windows 98.</i></p>
 
-<h2>The trade</h2>
+<h2 id="h622">The trade</h2>
 <p>
 A coroutine per connection is not free, and the cost is easiest to see in a
 program this small. Four limits are worth naming, each with what you do
@@ -666,7 +666,7 @@ program whose concurrency is a list of tasks and a tick, with no locks and no
 races.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> The client coroutine in this sample exists so the
@@ -682,7 +682,7 @@ no-threads limit) is this pattern applied to more connections.</td>
 </tr>
 </table>
 
-<h2>Common mistakes</h2>
+<h2 id="h685">Common mistakes</h2>
 <p>
 These are the mistakes a reader makes first when turning the mechanism into a
 program. Each has a corrected shape.
@@ -731,7 +731,7 @@ habit; read them as the program telling you the port is in use, not as the
 socket stack being broken.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h734">Where to go next</h2>
 <p>
 The mechanism was <a href="vol3-09-coroutines.html">chapter&nbsp;9, Coroutines
 &mdash; the third big shift</a>; this chapter is what the third shift is for.

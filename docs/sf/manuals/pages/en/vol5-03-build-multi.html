@@ -21,7 +21,7 @@ per-module C89 files and the shared header it produces, then builds and links
 the multi-module executable.
 </p>
 
-<h2>Prerequisites</h2>
+<h2 id="h24">Prerequisites</h2>
 <ul>
 <li>The compiler rebuilt from the seed at
 <tt>/tmp/manual_seed/zig1_5_clean</tt>, with the standard library beside it in
@@ -35,7 +35,7 @@ first.</li>
 command runs from the repository root, <tt>/workspace/znineeight</tt>.</li>
 </ul>
 
-<h2>The sample</h2>
+<h2 id="h38">The sample</h2>
 <p>
 In Z98 one source file is one <b>module</b>. A module names the other modules it
 uses with <tt>@import</tt> at file scope, and a module member marked
@@ -76,9 +76,24 @@ A bare name such as <tt>@import("std")</tt> is resolved by the compiler from the
 directory.
 </p>
 
-<h2>Steps</h2>
+<table class="steps" width="100%" border="1" cellpadding="5" cellspacing="0" bgcolor="#f0f0f0">
+<tr>
+<td>
+<b>SIX STEPS</b><br>
 <ol>
-<li>
+<li><a href="#step1">Start at the repository root</a></li>
+<li><a href="#step2">Create the output folder</a></li>
+<li><a href="#step3">Translate the entry module to C89</a></li>
+<li><a href="#step4">Look at what it emitted</a></li>
+<li><a href="#step5">Build the executable</a></li>
+<li><a href="#step6">Run it</a></li>
+</ol>
+</td>
+</tr>
+</table>
+<h2 id="h79">Steps</h2>
+<ol>
+<li id="step1">
 <p>
 Start at the repository root.
 </p>
@@ -86,7 +101,7 @@ Start at the repository root.
 $ cd /workspace/znineeight
 </pre>
 </li>
-<li>
+<li id="step2">
 <p>
 Create the output folder. The compiler writes its emitted tree there but will
 not create the folder itself.
@@ -95,7 +110,7 @@ not create the folder itself.
 $ mkdir -p /tmp/manual_out
 </pre>
 </li>
-<li>
+<li id="step3">
 <p>
 Translate the entry module to C89. <tt>-o</tt> names the output folder; the last
 argument is the entry source file (the module with the program entry point).
@@ -108,7 +123,7 @@ The command is silent on success. The compiler walks the import graph and emits
 one C89 pair for every module it reaches, plus the runtime and a build script.
 </p>
 </li>
-<li>
+<li id="step4">
 <p>
 Look at what it emitted. There is a paired <tt>.c</tt> and <tt>.h</tt> for each
 module, a self-contained runtime, the shared headers, and the companion script:
@@ -152,7 +167,7 @@ includes the headers of the modules that <tt>main</tt> imports (including
 module. <tt>build_target.sh</tt> is the generated build script.
 </p>
 </li>
-<li>
+<li id="step5">
 <p>
 Build the executable. Run the emitted script from inside the output folder and
 give it the target <tt>linux</tt> and a program name.
@@ -172,7 +187,7 @@ The generated C draws a long list of <tt>gcc</tt> warnings; they are expected
 and do not stop the build, because the script does not pass <tt>-Werror</tt>.
 </p>
 </li>
-<li>
+<li id="step6">
 <p>
 Run it.
 </p>
@@ -209,7 +224,7 @@ reaches <tt>colors.C2</tt> through <tt>aux</tt>.
 </li>
 </ol>
 
-<h2>Verify it worked</h2>
+<h2 id="h212">Verify it worked</h2>
 <p>
 The committed fixture pins both the program's standard output and its exit
 code. The standard-library gate emits the fixture, compiles every emitted
@@ -233,7 +248,7 @@ matched the goldens on all three runs; <tt>STDLIB GATE OK</tt> is the wrapper's
 overall verdict.
 </p>
 
-<h2>Common mistakes</h2>
+<h2 id="h236">Common mistakes</h2>
 <ul>
 <li><b>Forgetting to create the output folder.</b> The compiler requires the
 folder to exist and fails with
@@ -258,7 +273,7 @@ about 247 warnings but succeeds; look for <tt>Built: prog</tt>, not for an
 empty error stream.</li>
 </ul>
 
-<h2>Where to go next</h2>
+<h2 id="h261">Where to go next</h2>
 <p>
 Return to the <a href="vol5-00-index.html">HOWTO index</a> for the other jobs,
 or go back to <a href="vol5-02-build-single.html">One <tt>.z98</tt> to an

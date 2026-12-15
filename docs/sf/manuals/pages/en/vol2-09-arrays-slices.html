@@ -52,7 +52,7 @@ compiler shipped with this manual, and every diagnostic quoted below is the one
 the compiler actually prints.
 </p>
 
-<h2>A fixed-size array</h2>
+<h2 id="h55">A fixed-size array</h2>
 <p>
 An array type is written <tt>[N]T</tt>, where <tt>N</tt> is a compile-time
 constant and <tt>T</tt> is the element type. The length is part of the type.
@@ -143,7 +143,7 @@ that the probe also failed to emit buildable C for; write the elements or use
 a slice of the field when a bulk write is needed.
 </p>
 
-<h2>Slices: a pointer plus a length</h2>
+<h2 id="h146">Slices: a pointer plus a length</h2>
 <p>
 A slice is written <tt>[]T</tt>, or <tt>[]const T</tt> for a read-only view.
 It is represented as two words, a pointer and a length; on this compiler
@@ -222,7 +222,7 @@ is always allowed, discarding it is always
 <tt>error[3000]: cannot implicitly discard 'const' qualifier</tt>.
 </p>
 
-<h2><a name="slicing"></a>Slicing</h2>
+<h2 id="slicing"><a name="slicing"></a>Slicing</h2>
 <p>
 A slice expression cuts a new slice out of an array or a slice &mdash; and,
 under the special rules below, out of a pointer.
@@ -328,7 +328,7 @@ const u = arr[-1..2];  // error[3062]: type 'usize' cannot represent integer val
 A closed range whose present end is runtime is not compile-checked, and a
 bound that is runtime keeps a runtime check instead of a diagnostic.
 </p>
-<h3><a name="checks"></a>Runtime bounds checks</h3>
+<h3 id="checks"><a name="checks"></a>Runtime bounds checks</h3>
 <p>
 <tt>-fsafe</tt> is the default. Under it, a runtime index or a runtime slice
 range on an array or slice traps when the bound fails; the process dies with
@@ -350,7 +350,7 @@ probe built every binary with <tt>-fsafe</tt> (the default) and confirmed the
 watched the check disappear.
 </p>
 
-<h2>Strings are byte arrays</h2>
+<h2 id="h353">Strings are byte arrays</h2>
 <p>
 A string literal is not a language-level string type. It is a constant array
 of bytes, typed <tt>*const [N]u8</tt>, and it coerces to the const forms a
@@ -395,7 +395,7 @@ The program builds and runs. Bind to <tt>[]const u8</tt> and take
 <tt>.ptr</tt> when a portable single-item pointer is wanted.
 </p>
 
-<h2>Const propagation</h2>
+<h2 id="h398">Const propagation</h2>
 <p>
 The <tt>const</tt> qualifier travels with the view, and the coercions above are
 allowed or rejected by one rule: a conversion may add <tt>const</tt>, never
@@ -489,7 +489,7 @@ so this is a frontend guarantee: the emitted C will happily express a write
 that the frontend rejects.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> The runtime check story is not uniform, and the
@@ -523,7 +523,7 @@ slices across call boundaries until those shapes get their own revision.</td>
 </tr>
 </table>
 
-<h2>The example</h2>
+<h2 id="h526">The example</h2>
 <p>
 The whole chapter in one program. It declares an array, coerces it to a slice
 and writes through it, reads the element pointer, cuts closed, open-ended, and
@@ -612,7 +612,7 @@ whole const view (17) and a const sub-slice (8) through a function that takes
 <tt>[]const i32</tt>. The exit status is 0.
 </p>
 
-<h2>Running under Windows 98</h2>
+<h2 id="h615">Running under Windows 98</h2>
 <p>
 The same program builds for Win9x. <tt>src/build_owc.bat</tt> compiles the
 emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
@@ -628,7 +628,7 @@ six lines. OpenWatcom is not installed on the development host, so this <tt>buil
 </table>
 <p><i>Figure 26. Running <tt>strings.exe</tt> under Windows 98.</i></p>
 
-<h2><a name="mistakes"></a>Common mistakes</h2>
+<h2 id="mistakes"><a name="mistakes"></a>Common mistakes</h2>
 <p>
 The mistakes below are the ones a programmer arriving from C (or from a newer
 Zig) makes first with arrays and slices. Each one has a corrected shape, and
@@ -694,7 +694,7 @@ printer)</tt>, and <tt>{x}</tt> on a byte slice is 3063 as well. Use
 <tt>{s}</tt> for a <tt>[]u8</tt>/<tt>[]const u8</tt> and index for the rest.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h697">Where to go next</h2>
 <p>
 This chapter's predecessor is <a href="vol2-08-tuples.html">Aggregates V:
 Tuples</a>, the aggregate with positions but no length. With arrays and

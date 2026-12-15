@@ -34,7 +34,7 @@ from <tt>parserParsePrimary</tt> (<tt>parser.zig:391</tt>) and
 <tt>parserParseBlock</tt> (<tt>parser.zig:2153</tt>).
 </p>
 
-<h2>Notation</h2>
+<h2 id="h37">Notation</h2>
 <pre>
   ::=          a production
   |            an alternative
@@ -45,7 +45,7 @@ from <tt>parserParsePrimary</tt> (<tt>parser.zig:391</tt>) and
   IDENT etc.   a lexical class (next section)
 </pre>
 
-<h2>Lexical tokens</h2>
+<h2 id="h48">Lexical tokens</h2>
 <p>
 The lexer (<tt>lexer.zig:47</tt>) skips spaces, tabs, carriage returns, and
 comments before each token. Comments are line comments (<tt>//</tt> to end of
@@ -135,7 +135,7 @@ truncates with <tt>warning[7]</tt> (<tt>lexer.zig:426</tt>); an unknown escape
 is <tt>warning[6]</tt> (<tt>lexer.zig:549</tt>).
 </p>
 
-<h2>Module and items</h2>
+<h2 id="h138">Module and items</h2>
 <p>
 A module is a flat sequence of statements. <tt>parserParseModuleRoot</tt>
 (<tt>parser.zig:1542</tt>) calls <tt>parserParseStatement</tt> for every item,
@@ -153,7 +153,7 @@ then keeps parsing, so one bad item does not hide the rest
 (<tt>parser.zig:258,1546-1553</tt>).
 </p>
 
-<h2>Declarations</h2>
+<h2 id="h156">Declarations</h2>
 <pre>
   declaration ::= var_decl | pub_decl | extern_decl | export_decl
                 | fn_decl | test_decl | container_decl
@@ -211,7 +211,7 @@ the optional backing clause; a bare <tt>struct { ... }</tt> used as a
 <i>type</i> has no name (next section).</li>
 </ul>
 
-<h2>Types</h2>
+<h2 id="h214">Types</h2>
 <pre>
   type      ::= '*' ptrquals type
               | '[' '*' ']' ptrquals type
@@ -305,7 +305,7 @@ every signature and type position with <tt>error[16]</tt> since Amendment A1
 (<tt>analyzer.zig:449,513</tt>).</li>
 </ul>
 
-<h2>Expressions</h2>
+<h2 id="h308">Expressions</h2>
 <p>
 Expressions are parsed by precedence climbing. The precedence levels are the
 <tt>Prec</tt> enum (<tt>parser.zig:2198</tt>) and the operator-to-level map is
@@ -458,7 +458,7 @@ expression. A builtin argument is a type when it begins with <tt>*</tt>,
 expression otherwise (<tt>parser.zig:748-772</tt>).</li>
 </ul>
 
-<h2>Statements</h2>
+<h2 id="h461">Statements</h2>
 <pre>
   statement ::= declaration
               | if_stmt | while_stmt | for_stmt | switch_stmt
@@ -529,7 +529,7 @@ accepted (<tt>parser.zig:1919-1954</tt>).</li>
 (<tt>parser.zig:2062-2075</tt>).</li>
 </ul>
 
-<h2>Constructs Z98 rejects</h2>
+<h2 id="h532">Constructs Z98 rejects</h2>
 <p>
 The following shapes are the ones a reader is most likely to try and be
 refused. Each row names the shape, the diagnostic, and the line that enforces
@@ -629,7 +629,7 @@ the grammar, not omissions from it. See
 comptime</a>, and <a href="vol4-23-limits.html">the Limits page</a>.
 </p>
 
-<h2>See also</h2>
+<h2 id="h632">See also</h2>
 <p>
 <a href="vol2-02-types.html">Volume II, The type system</a> for the semantics
 behind these type forms; <a href="vol2-10-control-flow.html">Volume II, Control

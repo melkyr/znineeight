@@ -34,7 +34,7 @@ parsed result from a caller arena. The OS-specific work lives in the std-side
 PAL support files, not in the compiler PAL.
 </p>
 
-<h2>Module index</h2>
+<h2 id="h37">Module index</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Module</b></th>
@@ -73,7 +73,7 @@ PAL support files, not in the compiler PAL.
 </tr>
 </table>
 
-<h2><a name="file"></a>std_file</h2>
+<h2 id="file"><a name="file"></a>std_file</h2>
 <p>
 <tt>std_file</tt> is a binary-safe file layer built on OS handles. On Win32 it
 opens through <tt>CreateFileA</tt>, sizes and seeks with the profile-aware
@@ -239,7 +239,7 @@ Use <tt>readAll</tt> for a whole small file, and bounded <tt>read</tt> plus
 on <a href="vol5-09-files.html">Volume V, Read, write, exists</a>.
 </p>
 
-<h2><a name="stdin"></a>std_stdin</h2>
+<h2 id="stdin"><a name="stdin"></a>std_stdin</h2>
 <p>
 <tt>std_stdin</tt> wraps process stdin as a <tt>std_file.File</tt> and reads
 through the file layer. <tt>readLine</tt> reads one byte at a time so it never
@@ -284,7 +284,7 @@ panic.
 arena. Both propagate a read failure as <tt>error.Io</tt>.
 </p>
 
-<h2><a name="stream"></a>std_stream</h2>
+<h2 id="stream"><a name="stream"></a>std_stream</h2>
 <p>
 <tt>std_stream</tt> composes line and frame readers over caller-owned resources.
 It never allocates: the caller supplies the accumulation buffer, and a returned
@@ -393,7 +393,7 @@ or body returns <tt>null</tt>. For the coroutine setting, see
 <a href="vol3-10-coroutine-program.html">Volume III, A coroutine program</a>.
 </p>
 
-<h2><a name="http"></a>std_http</h2>
+<h2 id="http"><a name="http"></a>std_http</h2>
 <p>
 <tt>std_http</tt> is a minimal HTTP/1.1 client with no TLS. The source supports
 <tt>Content-Length</tt> and close-delimited bodies, GET and POST, and a

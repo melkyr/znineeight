@@ -76,7 +76,7 @@ Where the behavior differs from official Zig&nbsp;0.15.2, the difference
 is called out at the point where it bites.
 </p>
 
-<h2><a name="lifo"></a>LIFO: last registered, first run</h2>
+<h2 id="lifo"><a name="lifo"></a>LIFO: last registered, first run</h2>
 <p>
 Deferred statements execute in reverse order of declaration. A function
 that registers two cleanups runs the second one first, so the resources
@@ -139,7 +139,7 @@ inner function's cleanup has already finished by then, because its scope
 ended before the error reached the outer function.
 </p>
 
-<h2><a name="paths"></a><tt>defer</tt> runs on every exit; <tt>errdefer</tt> only on errors</h2>
+<h2 id="paths"><a name="paths"></a><tt>defer</tt> runs on every exit; <tt>errdefer</tt> only on errors</h2>
 <p>
 <tt>defer</tt> is not a "cleanup on failure" statement. It runs when the
 scope ends for any reason: falling off the end, <tt>return</tt>,
@@ -236,7 +236,7 @@ defer and the return expression run is a measured divergence from Zig.
 See <a href="#honest">the honesty note</a>.
 </p>
 
-<h2><a name="boundary"></a>The boundary: no control flow out of a cleanup</h2>
+<h2 id="boundary"><a name="boundary"></a>The boundary: no control flow out of a cleanup</h2>
 <p>
 A cleanup body is run <i>during</i> a scope exit that is already in
 progress. It cannot start a second exit. The compiler rejects all four
@@ -292,8 +292,8 @@ declared inside is ordinary loop control. The distinction is the target's
 scope, not the keyword.
 </p>
 
-<h2><a name="honest"></a>Honesty: the edges of the measured rules</h2>
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<h2 id="honest"><a name="honest"></a>Honesty: the edges of the measured rules</h2>
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> The order of a defer and the return expression is
@@ -369,7 +369,7 @@ where the exit goes.
 </tr>
 </table>
 
-<h2>The example</h2>
+<h2 id="h372">The example</h2>
 <p>
 The whole chapter in one program. It exercises nested defers on a
 success path, a defer and two errdefers on one error path, an
@@ -504,7 +504,7 @@ last five cover loop exits: <tt>continue</tt> in the first loop, then
 exit status is 0.
 </p>
 
-<h2>Running under Windows 98</h2>
+<h2 id="h507">Running under Windows 98</h2>
 <p>
 The same program builds for Win9x. <tt>src/build_owc.bat</tt> compiles the
 emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
@@ -521,7 +521,7 @@ OpenWatcom is not installed on the development host, so this <tt>build_owc.bat</
 </table>
 <p><i>Figure 28. Running <tt>defer.exe</tt> under Windows 98.</i></p>
 
-<h2><a name="mistakes"></a>Common mistakes</h2>
+<h2 id="mistakes"><a name="mistakes"></a>Common mistakes</h2>
 <p>
 The mistakes below are the ones a programmer arriving from C (or from a
 newer Zig) makes first with scope-exit cleanup. Each corrected shape is
@@ -584,7 +584,7 @@ measured probes are in <a href="#honest">the honesty note</a>. Release
 what has to be released before the terminal call.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h587">Where to go next</h2>
 <p>
 This chapter's predecessor is <a href="vol2-10-control-flow.html">Control
 Flow, in Full</a>, whose <tt>return</tt>, <tt>break</tt>, and

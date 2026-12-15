@@ -27,7 +27,7 @@ rules, so a translator knows which tree to copy and which constants gate it
 before an edition can be linked.
 </p>
 
-<h2>Prerequisites</h2>
+<h2 id="h30">Prerequisites</h2>
 <ul>
 <li>The repository checked out at <tt>/workspace/znineeight</tt>, with the
 shipped English edition under <tt>docs/sf/manuals/en/</tt>. This guide needs no
@@ -45,7 +45,7 @@ guide <a href="vol5-21-static-site.html">Build the Static Site</a>,
 which owns the search index this guide only points at.</li>
 </ul>
 
-<h2>The idea</h2>
+<h2 id="h48">The idea</h2>
 <p>
 The manual is one flat HTML tree per language. <tt>en/</tt> is the shipped
 edition; the top-level <tt>index.html</tt> is a language selector that points at
@@ -57,9 +57,25 @@ English pages declare ISO-8859-1, and a script outside that charset has to be
 written in a form the declared charset can hold.
 </p>
 
-<h2>Steps</h2>
+<table class="steps" width="100%" border="1" cellpadding="5" cellspacing="0" bgcolor="#f0f0f0">
+<tr>
+<td>
+<b>SEVEN STEPS</b><br>
 <ol>
-<li>
+<li><a href="#step1">Read the language layout</a></li>
+<li><a href="#step2">Copy the English root</a></li>
+<li><a href="#step3">Translate the text, keep the skeleton</a></li>
+<li><a href="#step4">Write non-Latin scripts as character references</a></li>
+<li><a href="#step5">Know how the checker treats a translation</a></li>
+<li><a href="#step6">Run the gate</a></li>
+<li><a href="#step7">Know how the index treats a translation</a></li>
+</ol>
+</td>
+</tr>
+</table>
+<h2 id="h60">Steps</h2>
+<ol>
+<li id="step1">
 <p>
 <b>Read the language layout.</b> Confirm the shape the copy follows: a selector
 at the top, one flat directory per language, and English shipped today.
@@ -83,7 +99,7 @@ layout is the one in <tt>docs/sf/manuals/README.md</tt>: root pages plus a flat
 <tt>gfx/</tt> assets, and the generated <tt>search-data.js</tt>.
 </p>
 </li>
-<li>
+<li id="step2">
 <p>
 <b>Start the new edition by copying the English root.</b> A language edition is
 a sibling directory of <tt>en/</tt>. Stage the copy under <tt>/tmp</tt> while
@@ -108,7 +124,7 @@ sibling links a page carries (<tt>toc.html</tt>,
 and keep resolving with no editing.
 </p>
 </li>
-<li>
+<li id="step3">
 <p>
 <b>Translate the text, keep the skeleton.</b> For each page, replace the
 <tt>&lt;title&gt;</tt>, the <tt>keywords</tt> meta, the <tt>&lt;h1&gt;</tt>, and
@@ -129,7 +145,7 @@ bar is short and identical on every page, so it is a copy-and-paste edit rather
 than a per-page decision.
 </p>
 </li>
-<li>
+<li id="step4">
 <p>
 <b>Write non-Latin scripts as character references.</b> A page declares
 ISO-8859-1, and its bytes must stay inside that declaration. The English pages
@@ -157,7 +173,7 @@ decision &mdash; it would declare its own <tt>&lt;meta&gt;</tt> and
 <tt>&lt;html lang&gt;</tt> when it ships &mdash; and is <tt>(planned)</tt>.
 </p>
 </li>
-<li>
+<li id="step5">
 <p>
 <b>Know how the checker treats a translation.</b> <tt>check.py</tt> carries a
 one-element set of shipped languages and enforces it in the language bar:
@@ -184,7 +200,7 @@ edition turns it into a link in exactly two places: the top-level
 <tt>index.html</tt> and the language bar repeated on every page.
 </p>
 </li>
-<li>
+<li id="step6">
 <p>
 <b>Run the gate.</b> <tt>check.sh</tt> parses every <tt>*.html</tt> under
 <tt>docs/sf/manuals/</tt> except <tt>dist/</tt>, so a language root placed
@@ -202,7 +218,7 @@ green run means every link resolved, every page carried its <tt>rel</tt> links
 and its language bar passed, and the no-CSS baseline held.
 </p>
 </li>
-<li>
+<li id="step7">
 <p>
 <b>Know how the index treats a translation.</b> Two indexes are involved, and
 neither indexes a translation today. The top-level <tt>index.html</tt> is the
@@ -226,7 +242,7 @@ tree rather than translated.
 </li>
 </ol>
 
-<h2>Verify it worked</h2>
+<h2 id="h229">Verify it worked</h2>
 <p>
 The edition base is correct when the copy holds the whole English page set plus
 its assets, and the gate is still green with the copy staged outside the tree:
@@ -252,7 +268,7 @@ when it is itself a Latin-1 code point. When a translation is committed beside
 the rest of the recipe is the copy and the text.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h255">Where to go next</h2>
 <p>
 The page contract this guide copies is
 <a href="vol4-24-html-style.html">Volume&nbsp;IV &mdash; HTML style</a>, which

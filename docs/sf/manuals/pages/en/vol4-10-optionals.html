@@ -36,7 +36,7 @@ compiler (md5 <tt>0b8c3e4ac0b1fc49c0bdf8caf9d39945</tt>); reused fixtures are
 named where one exists.
 </p>
 
-<h2>The type: <tt>?T</tt> and <tt>null</tt></h2>
+<h2 id="h39">The type: <tt>?T</tt> and <tt>null</tt></h2>
 <p>
 <tt>?T</tt> is the prefix <tt>?</tt> applied to a type, so <tt>?i32</tt>,
 <tt>?*Entry</tt>, <tt>?[]u8</tt>, and <tt>?bool</tt> are all optionals. The
@@ -72,7 +72,7 @@ var c: ?i32 = a;      // copy
 a = null;             // present -&gt; absent
 </pre>
 
-<h2>Representation: one struct, pointers included</h2>
+<h2 id="h75">Representation: one struct, pointers included</h2>
 <p>
 A non-void optional is one C struct: the payload plus an <tt>int</tt> flag
 named <tt>has_value</tt>. There is no special case for pointers.
@@ -109,7 +109,7 @@ official-Zig optional-pointer optimization, where an all-zero address doubles
 as <tt>null</tt>.
 </p>
 
-<h2>Capture: <tt>if (opt) |v|</tt> and <tt>while (opt) |v|</tt></h2>
+<h2 id="h112">Capture: <tt>if (opt) |v|</tt> and <tt>while (opt) |v|</tt></h2>
 <p>
 A capture binds the payload on the present branch. The binding is an immutable
 copy of the payload; advance a loop by reassigning the loop variable, never the
@@ -148,7 +148,7 @@ A capture condition must be an optional or an error union; a plain
 and no <tt>else</tt> is the <tt>error[3059]</tt> case in the diagnostic index.
 </p>
 
-<h2><tt>orelse</tt>: the fallback operator</h2>
+<h2 id="h151"><tt>orelse</tt>: the fallback operator</h2>
 <p>
 <tt>expr orelse fallback</tt> yields the payload on the present path and
 evaluates the fallback on the <tt>null</tt> path. The result type is the payload
@@ -218,7 +218,7 @@ positions are pinned by
 rc 2, zero <tt>.c</tt>).
 </p>
 
-<h2><tt>.?</tt> and the unwrap trap</h2>
+<h2 id="h221"><tt>.?</tt> and the unwrap trap</h2>
 <p>
 Z98 has no <tt>.?</tt> unwrap operator. <tt>p.?</tt> is a parser reject:
 </p>
@@ -258,7 +258,7 @@ The rejected field-access shape is pinned by
 <tt>repro/mi_matrix/field_access_optional</tt> (rc 2, zero <tt>.c</tt>).
 </p>
 
-<h2>Assignment, <tt>null</tt>, and <tt>undefined</tt></h2>
+<h2 id="h261">Assignment, <tt>null</tt>, and <tt>undefined</tt></h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Shape</b></th>
@@ -282,7 +282,7 @@ optional's storage is poison-filled, so the flag is whatever the poison bytes
 happen to be; compare with <tt>null</tt> or assign a real payload instead.
 </p>
 
-<h2>Optionals in signatures and structs</h2>
+<h2 id="h285">Optionals in signatures and structs</h2>
 <p>
 <tt>?T</tt> is usable in every type position: a parameter, a return type, a
 struct field, or a <tt>const</tt> alias. A plain <tt>T</tt> wraps at the
@@ -314,7 +314,7 @@ tail is a <tt>null</tt> the type system sees [see
 walk follows <tt>?*Entry</tt> links].
 </p>
 
-<h2>Diagnostic index</h2>
+<h2 id="h317">Diagnostic index</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Code</b></th>
@@ -339,7 +339,7 @@ non-diverging value-less <tt>orelse</tt> block in a value position reuses
 discard or a bare-statement use stays accepted.
 </p>
 
-<h2>See also</h2>
+<h2 id="h342">See also</h2>
 <p>
 <a href="vol4-09-errors.html">Errors</a> for the error-union half of the
 unwrap rule (<tt>try</tt>, <tt>catch</tt>, <tt>errdefer</tt>, <tt>error[3016]</tt>

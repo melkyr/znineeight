@@ -23,7 +23,7 @@ to write. When this chapter is done, your machine is ready and the first real
 program is one chapter away.
 </p>
 
-<h2>What installing means here</h2>
+<h2 id="h26">What installing means here</h2>
 <p>
 There is no installer, no package manager, and no network fetch. The disk
 carries the compiler's <b>seed</b>, a small archive named
@@ -46,7 +46,7 @@ compiler from the seed with <tt>gcc</tt>. On Windows 95 or 98 you use the
 compiler built for Windows. Either one is enough to follow this volume.
 </p>
 
-<h2>Path one: build the compiler on Linux</h2>
+<h2 id="h49">Path one: build the compiler on Linux</h2>
 <p>
 On Linux, one script does the whole job. Run it from the repository root,
 because it reads the compiler's source by a relative path:
@@ -75,7 +75,7 @@ the manual's later commands name it by its full path,
 <tt>/tmp/manual_seed/zig1_5_clean</tt>.
 </p>
 
-<h2>Confirm the compiler runs</h2>
+<h2 id="h78">Confirm the compiler runs</h2>
 <p>
 Before building anything, prove that the compiler is a working program. Run it
 by path, with no arguments:
@@ -104,7 +104,7 @@ name it. Putting a program on <tt>PATH</tt> is a job for your shell's own
 documentation, and this manual does not set it up for you.
 </p>
 
-<h2>Build the bundled example</h2>
+<h2 id="h107">Build the bundled example</h2>
 <p>
 Now prove the whole pipeline. The disk carries a small example,
 <tt>hello.z98</tt>. The compiler reads it and writes a self-contained tree of
@@ -129,7 +129,7 @@ last one runs it, and it prints a single line. The compiler is installed and the
 pipeline works.
 </p>
 
-<h2>Path two: the compiler on Windows 95 or 98</h2>
+<h2 id="h132">Path two: the compiler on Windows 95 or 98</h2>
 <p>
 On the target machine there is no <tt>bash</tt> and no <tt>gcc</tt>, so you do
 not run the seed script there. The disk also carries the Win9x companion seed,
@@ -195,7 +195,7 @@ the system's own business: WinHelp on Windows 95 or 98 explains how. This
 manual keeps the toolchain in its own folder and names it when it runs it.
 </p>
 
-<h2>What you have now</h2>
+<h2 id="h198">What you have now</h2>
 <p>
 A compiler in a folder, the standard library beside it, and a demonstrated build
 of the bundled example. That is the whole toolchain this volume needs. You will
@@ -211,7 +211,7 @@ printed. If a command in a later chapter does not match what you see, the page
 is wrong, not your machine.
 </p>
 
-<h2>Check yourself</h2>
+<h2 id="h214">Check yourself</h2>
 <p>
 Answer these before moving on. The last one asks you to run something.
 </p>

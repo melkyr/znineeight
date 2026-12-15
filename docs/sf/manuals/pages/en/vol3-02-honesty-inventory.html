@@ -35,7 +35,7 @@ This chapter is the full inventory those two pages implied: every item in the
 blueprint's gives/doesn't-give list, each paired with what you use instead.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffffc8">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-note.gif" width="16" height="16" alt="Note"></td>
 <td><b>Era framing.</b> Statements on this page about the era's machines,
@@ -47,7 +47,7 @@ programs Volume II already shipped, compiled, and ran.</td>
 </tr>
 </table>
 
-<h2>What you expect</h2>
+<h2 id="h50">What you expect</h2>
 <p>
 If you arrive from a modern language, you arrive with a checklist. Generics.
 Classes and methods. Exceptions. Runtime type information. Threads. A package
@@ -77,7 +77,7 @@ target cannot afford; what it gives is the checking that keeps an era-sized
 codebase correct without that runtime.
 </p>
 
-<h2>What you get</h2>
+<h2 id="h80">What you get</h2>
 <p>
 Seven things, each of which replaces a C89 discipline with a construct the
 compiler enforces. The table is the inventory; the sections after it are the
@@ -133,7 +133,7 @@ chapter&nbsp;15</a>; Language Spec &sect;4</td>
 </tr>
 </table>
 
-<h3>Error unions</h3>
+<h3 id="h136">Error unions</h3>
 <p>
 The first big shift. A function that can fail says so in its type, and the
 failure cannot be dropped by accident:
@@ -155,7 +155,7 @@ prints <tt>5</tt> from the successful division and
 a global <tt>errno</tt>, or an out-parameter the caller is trusted to check.
 </p>
 
-<h3>Optionals</h3>
+<h3 id="h158">Optionals</h3>
 <p>
 Absence is a type, not a convention. <tt>?T</tt> is either a value or
 <tt>null</tt>, and it must be unwrapped explicitly with <tt>orelse</tt> or
@@ -176,7 +176,7 @@ be <tt>NULL</tt> and every value carries an untyped &ldquo;is this
 valid?&rdquo; flag.
 </p>
 
-<h3>Coroutines</h3>
+<h3 id="h179">Coroutines</h3>
 <p>
 Suspension is a language statement. A function that contains
 <tt>@asyncSuspend</tt> is compiled to a step machine; <tt>@asyncInit</tt>,
@@ -205,7 +205,7 @@ hand-rolled state machine: a state word, an index, and a re-entry
 <tt>switch</tt> the compiler writes for you.
 </p>
 
-<h3>The arena</h3>
+<h3 id="h208">The arena</h3>
 <p>
 Memory comes from a buffer you supply. <tt>std.arena.init</tt> starts a
 cursor over it, <tt>std.arena.alloc</tt> is fallible (so exhaustion is a
@@ -226,7 +226,7 @@ over-large request. The dual-arena pattern &mdash; one arena for the whole run,
 one for the phase &mdash; is measured in the same program.
 </p>
 
-<h3>Comptime-introspection builtins</h3>
+<h3 id="h229">Comptime-introspection builtins</h3>
 <p>
 The compile-time questions a C89 program answers with macros are answered by a
 fixed builtin catalog: introspection (<tt>@sizeOf</tt>, <tt>@alignOf</tt>,
@@ -249,7 +249,7 @@ This replaces the preprocessor version of the same questions, and it is the
 whole of Z98's compile-time surface.
 </p>
 
-<h3>Deterministic C89 emission</h3>
+<h3 id="h252">Deterministic C89 emission</h3>
 <p>
 The compiler's output is a function of its input, not of the wall clock or the
 run: emitting the same program twice produces byte-identical C. That property
@@ -262,7 +262,7 @@ and trust that a rebuilt program is the same program. The alternative is
 hand-written C with no second emitter to compare against.
 </p>
 
-<h3>A self-hosting compiler</h3>
+<h3 id="h265">A self-hosting compiler</h3>
 <p>
 Z98's compiler is written in Z98, and it is rebuilt from a committed seed with
 only <tt>gcc</tt>: the seed compiles the current source, and the result
@@ -275,7 +275,7 @@ target's memory budget. A self-hosting compiler is also the strongest single
 proof that the language is complete enough to write real programs in.
 </p>
 
-<h2>What you do not get</h2>
+<h2 id="h278">What you do not get</h2>
 <p>
 This is the other column, and it is the one a modern checklist is looking for.
 Every row is a fact, and every row is paired with the era alternative that
@@ -362,7 +362,7 @@ build is a plain script you can read</td>
 </tr>
 </table>
 
-<h3>Generics and templates</h3>
+<h3 id="h365">Generics and templates</h3>
 <p>
 A <tt>comptime</tt> type parameter never parses, and a plain <tt>type</tt>
 parameter leaves the bound name undeclared, so there is no instantiation step
@@ -383,7 +383,7 @@ source does it &mdash; the concrete hash maps it needs are hand-written in
 tool, and chapter&nbsp;4 (<i>planned</i>) says so outright.
 </p>
 
-<h3>Classes and methods</h3>
+<h3 id="h386">Classes and methods</h3>
 <p>
 An aggregate type has fields but no function members, so a call such as
 <tt>s.bar()</tt> is rejected where it appears:
@@ -404,7 +404,7 @@ per operation &mdash; measured as <tt>Shape size=12 align=4 fn=4</tt> on the
 pointer, with no receiver magic and nothing to look up at run time.
 </p>
 
-<h3>Exceptions</h3>
+<h3 id="h407">Exceptions</h3>
 <p>
 There are no exception keywords and nothing unwinds. Failure is a value in the
 return type, so the cost of a failure path is the cost of a branch, not the
@@ -416,7 +416,7 @@ it, C++98 supplies it, and chapter&nbsp;4 (<i>planned</i>) is where that trade
 is stated.
 </p>
 
-<h3>RTTI</h3>
+<h3 id="h419">RTTI</h3>
 <p>
 There is no runtime type oracle: no type information travels with a value, and
 nothing can ask &ldquo;what type is this really?&rdquo; at run time. The way
@@ -428,7 +428,7 @@ vtable covers the object-style case, and its data contract &mdash; the function
 signature plus the erased pointer &mdash; is the whole of the type agreement.
 </p>
 
-<h3>Threads and preemption</h3>
+<h3 id="h431">Threads and preemption</h3>
 <p>
 There is no thread API, and nothing runs behind your back: a coroutine keeps
 the machine until it reaches a suspension point, so shared state cannot change
@@ -446,7 +446,7 @@ parallelism, where it is needed at all, stays an operating-system concern and
 is reached through <tt>extern</tt> declarations, not through the language.
 </p>
 
-<h3>Manual vtables, in place of dynamic dispatch</h3>
+<h3 id="h449">Manual vtables, in place of dynamic dispatch</h3>
 <p>
 There is no language-level dynamic dispatch. What there is, is the idiom the
 compiler would otherwise generate for you, written by hand:
@@ -468,7 +468,7 @@ keeps &mdash; which is why the init function matters more here than a
 constructor does in a language with classes.
 </p>
 
-<h3><tt>anyerror</tt>, and <tt>comptime</tt> beyond the builtins</h3>
+<h3 id="h471"><tt>anyerror</tt>, and <tt>comptime</tt> beyond the builtins</h3>
 <p>
 <tt>anyerror</tt> is not a type the compiler knows:
 </p>
@@ -486,7 +486,7 @@ concrete thing, and use the introspection builtins for the representation
 questions they were built to answer.
 </p>
 
-<h3>A package manager, an IDE, and dynamic linking</h3>
+<h3 id="h489">A package manager, an IDE, and dynamic linking</h3>
 <p>
 These three are absences of tooling rather than of language, and each has the
 era's answer. Third-party code is vendored into the tree, because that is what
@@ -500,7 +500,7 @@ files directly, which is the same seam <a href="vol2-01-honest-comparison.html">
 II chapter&nbsp;1</a> describes as the language's reason for existing.
 </p>
 
-<h2>The trade</h2>
+<h2 id="h503">The trade</h2>
 <p>
 Read the two tables together and one trade appears under every row. The
 compiler withholds the machinery that needs a runtime, and in exchange the
@@ -531,7 +531,7 @@ Those are the subjects of chapters 3, 4, and 5, and this page is the inventory
 they each draw on.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> The sharpest limit is not a missing feature; it is that
@@ -545,7 +545,7 @@ and what to reach for instead.</td>
 </tr>
 </table>
 
-<h2>The way over it</h2>
+<h2 id="h548">The way over it</h2>
 <p>
 The way over each absence is an era shape that already existed, and it still
 works on this compiler. Stated once, compactly:
@@ -580,7 +580,7 @@ doesn't-give table carries a way over, and three of the ways over &mdash; C89,
 C++98, and assembly &mdash; are whole chapters with their own verdicts.
 </p>
 
-<h2>Common mistakes</h2>
+<h2 id="h583">Common mistakes</h2>
 <p>
 The mistakes below are the ones a reader arriving with a modern checklist makes
 first. Each is a misreading of the inventory, not a defect in it.
@@ -640,7 +640,7 @@ cheap and correct interleaving, and it costs a frame buffer rather than a stack
 and a kernel object.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h643">Where to go next</h2>
 <p>
 This chapter sets the register for the honesty spine. The rest of it follows:
 <a href="vol3-03-when-c89.html">chapter&nbsp;3, when C89 is the better choice</a>;

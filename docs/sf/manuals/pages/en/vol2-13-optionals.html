@@ -37,7 +37,7 @@ key/value entries; its lookup returns <tt>?*Entry</tt>, and the program
 consumes that result every way the language allows.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> You will reach for a sentinel pointer; here is the Z98
@@ -55,7 +55,7 @@ see.</td>
 </tr>
 </table>
 
-<h2><a name="type"></a><tt>?T</tt>, <tt>null</tt>, and the implicit wrap</h2>
+<h2 id="type"><a name="type"></a><tt>?T</tt>, <tt>null</tt>, and the implicit wrap</h2>
 <p>
 An optional type is written with a question mark in front of the payload
 type: <tt>?i32</tt> is "an <tt>i32</tt> or nothing"; <tt>?*Entry</tt> is "a
@@ -96,7 +96,7 @@ live. <tt>orelse</tt> is the next section, and the capture forms are
 below with the optional type in view.
 </p>
 
-<h2><a name="representation"></a>The representation: one struct, pointers included</h2>
+<h2 id="representation"><a name="representation"></a>The representation: one struct, pointers included</h2>
 <p>
 The compiler represents an optional as a C struct with two fields: the
 payload and an <tt>int</tt> flag that says whether the payload is live. The
@@ -148,7 +148,7 @@ under <tt>-ffast</tt>, where a null optional read is undefined instead. The
 next sections are about writing code that never needs the guard to fire.
 </p>
 
-<h2><a name="orelse"></a><tt>orelse</tt>: the fallback operator</h2>
+<h2 id="orelse"><a name="orelse"></a><tt>orelse</tt>: the fallback operator</h2>
 <p>
 <tt>expr orelse fallback</tt> yields the payload when <tt>expr</tt> is
 present, and evaluates <tt>fallback</tt> when it is <tt>null</tt>. The value
@@ -198,7 +198,7 @@ The rule is one line: <tt>?T</tt> takes <tt>orelse</tt>; <tt>E!T</tt> takes
 error union; if it can be <i>absent</i>, the absence belongs in an optional.
 </p>
 
-<h2><a name="captures"></a>Unwrapping with <tt>if</tt> and <tt>while</tt></h2>
+<h2 id="captures"><a name="captures"></a>Unwrapping with <tt>if</tt> and <tt>while</tt></h2>
 <p>
 The capture is the second unwrap. <a href="vol2-10-control-flow.html">Chapter
 10</a> introduced the syntax; here is the optional's half of it. An
@@ -273,7 +273,7 @@ are the capture and <tt>orelse</tt>; a program that wants the payload has to
 choose one of them.
 </p>
 
-<h2>The example</h2>
+<h2 id="h276">The example</h2>
 <p>
 The whole chapter in one program. Three entries form a short linked list
 whose tail is <tt>null</tt>; <tt>lookup</tt> returns <tt>?*Entry</tt>;
@@ -392,7 +392,7 @@ present and absent branches of the same expression; the block form answers
 <tt>next</tt> pointers until the tail's <tt>null</tt>. The exit status is 0.
 </p>
 
-<h2>Running under Windows 98</h2>
+<h2 id="h395">Running under Windows 98</h2>
 <p>
 The same program builds for Win9x. <tt>src/build_owc.bat</tt> compiles the
 emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
@@ -408,7 +408,7 @@ eleven lines. OpenWatcom is not installed on the development host, so this <tt>b
 </table>
 <p><i>Figure 29. Running <tt>lookup.exe</tt> under Windows 98.</i></p>
 
-<h2><a name="mistakes"></a>Common mistakes</h2>
+<h2 id="mistakes"><a name="mistakes"></a>Common mistakes</h2>
 <p>
 The mistakes below are the ones a programmer arriving from C makes first with
 absent values. Each has a measured diagnostic or a corrected shape, and each
@@ -472,7 +472,7 @@ itself &mdash; <tt>walk = e.next;</tt> in the example &mdash; not the binding
 inside the bars.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h475">Where to go next</h2>
 <p>
 This chapter's counterpart is <a href="vol2-12-error-unions.html">chapter
 12, Error Unions &mdash; the First Big Shift</a>: the same "one type, one

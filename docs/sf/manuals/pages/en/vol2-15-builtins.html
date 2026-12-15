@@ -42,7 +42,7 @@ The runnable examples live beside the other chapter samples. The main program is
 <tt>docs/sf/manuals/src/vol2/builtins/</tt>.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> This is the whole builtin surface, and it is smaller
@@ -63,7 +63,7 @@ replaces them in practice.
 </tr>
 </table>
 
-<h2>The rule: unknown builtins are <tt>error[3000]</tt></h2>
+<h2 id="h66">The rule: unknown builtins are <tt>error[3000]</tt></h2>
 <p>
 Builtins are resolved by name, before any library could be involved. A call to
 <tt>@name(...)</tt> whose name is not in the supported set is rejected with the
@@ -95,7 +95,7 @@ seen only in call position, and the character is not available for ordinary
 identifiers, which is why library code never collides with a builtin.
 </p>
 
-<h2>Group A: cast, conversion, introspection (19)</h2>
+<h2 id="h98">Group A: cast, conversion, introspection (19)</h2>
 <p>
 This is the largest group, and it splits into four jobs. <b>Pointer casts</b>
 move between pointer types, or between pointers and integers:
@@ -226,7 +226,7 @@ types &mdash; it reinterprets bits rather than converting values, which is why
 <tt>-1</tt> reads back as <tt>ffffffff</tt>.
 </p>
 
-<h3>The cast and introspection program</h3>
+<h3 id="h229">The cast and introspection program</h3>
 <p>
 <tt>builtins.z98</tt> exercises all nineteen Group A builtins and prints one
 line per family. Read it as the chapter's engine: each function is a complete,
@@ -379,7 +379,7 @@ three declared bits. Use <tt>@sizeOf</tt> for memory and <tt>@bitSizeOf</tt>
 for wire formats.
 </p>
 
-<h2>Group B: runtime (11)</h2>
+<h2 id="h382">Group B: runtime (11)</h2>
 <p>
 These builtins talk to the machine. Eight are I/O and console calls, two
 terminate or delay the program, and one answers a target question at compile
@@ -447,7 +447,7 @@ time. Each lowers to a call into the platform layer, with no hidden allocation.
 <td><tt>@panic("stop");</tt> &mdash; compiled, not called</td>
 </tr>
 </table>
-<h3>The runtime program</h3>
+<h3 id="h450">The runtime program</h3>
 <p>
 <tt>runtime.z98</tt> runs the non-blocking, non-trapping half of the group:
 <tt>@putChar</tt>, both write calls, <tt>@isWindows</tt>, and
@@ -510,7 +510,7 @@ output keeps call order. On the Linux build <tt>@isWindows()</tt> folds to
 identical source &mdash; the predicate is decided while compiling. The final
 line went to the other stream, which is why the second command is there.
 </p>
-<h3><tt>@exit</tt></h3>
+<h3 id="h513"><tt>@exit</tt></h3>
 <p>
 <tt>exit.z98</tt> prints one line and leaves with status 3. There is no
 cleanup hook and no <tt>defer</tt> that runs afterward: the process is over.
@@ -529,7 +529,7 @@ $ ./exit; echo "rc=$?"
 before exit
 rc=3
 </pre>
-<h3>The console builtins</h3>
+<h3 id="h532">The console builtins</h3>
 <p>
 <tt>console.z98</tt> clears the screen, homes the cursor, sets white on black,
 and prints one line. On the Linux target the three calls lower to ANSI escape
@@ -558,7 +558,7 @@ the right behavior on a real Windows 98 machine. Note the zero-based
 coordinates: <tt>@consoleGotoxy(0, 0)</tt> emits the ANSI home sequence.
 </p>
 
-<h2>Group C: C varargs (3)</h2>
+<h2 id="h561">Group C: C varargs (3)</h2>
 <p>
 These three builtins walk a C <tt>va_list</tt>. <tt>va_list</tt> is a primitive
 type in Z98, not a library type, and the functions that use it are ordinary
@@ -588,7 +588,7 @@ list must be ended with <tt>@cVaEnd</tt>.
 <td><tt>@cVaEnd(ap);</tt></td>
 </tr>
 </table>
-<h3>The varargs program</h3>
+<h3 id="h591">The varargs program</h3>
 <p>
 <tt>cvarargs.z98</tt> sums three integers passed through a C variadic list:
 </p>
@@ -624,7 +624,7 @@ argument, so the reader's contract &mdash; "these arguments are <tt>i32</tt>"
 no rewind.
 </p>
 
-<h2>Group D: async / coroutines (4)</h2>
+<h2 id="h627">Group D: async / coroutines (4)</h2>
 <p>
 Z98's coroutines are cooperative and stackless. Four builtins drive them; the
 scheduler and the task bookkeeping live in <tt>std.async</tt>, not in the
@@ -661,7 +661,7 @@ the compiler's business.
 <td><tt>@asyncFrameSize(worker)</tt> is <tt>88</tt></td>
 </tr>
 </table>
-<h3>The async program</h3>
+<h3 id="h664">The async program</h3>
 <p>
 <tt>async.z98</tt> runs one coroutine that suspends three times, counts its
 resumes, and prints the frame size the compiler computed:
@@ -716,7 +716,7 @@ never used. Coroutines get their own chapters later:
 <a href="vol2-17-stdlib.html">the standard library tour</a>.
 </p>
 
-<h2>Group E: declarations (2)</h2>
+<h2 id="h719">Group E: declarations (2)</h2>
 <p>
 Two builtins are about code that comes from elsewhere. <tt>@import</tt> is used
 by every program in this manual; <tt>@cInclude</tt> is rarer and has one
@@ -764,7 +764,7 @@ declarations. It makes C declarations available to the generated code, which
 is why the standard library's own modules use it.
 </p>
 
-<h2>Group F: <tt>print</tt> (1)</h2>
+<h2 id="h767">Group F: <tt>print</tt> (1)</h2>
 <p>
 The last entry is not spelled with an <tt>@</tt>, because it is not a builtin
 in the compiler's table: it is a <b>compiler special case</b> for calls whose
@@ -781,7 +781,7 @@ The one-line version: arguments must be a tuple literal, and the wrapper is
 <tt>std.io.print(fmt: [*]const c_char, ...) void</tt>.
 </p>
 
-<h2>Common mistakes</h2>
+<h2 id="h784">Common mistakes</h2>
 <p>
 The mistakes below are the ones a reader arriving from modern Zig makes first.
 Each has a diagnostic or a corrected shape, and every diagnostic is a real
@@ -859,7 +859,7 @@ the call while <tt>@ptrFromInt</tt> takes it from context, so the context must
 be typed. With no declared type the compiler has nothing to resolve against.
 </p>
 
-<h2>Running under Windows 98</h2>
+<h2 id="h862">Running under Windows 98</h2>
 <p>
 The cast and introspection program builds for the Win9x target and prints the
 same thirteen lines under wine. The placeholder below stands in for the
@@ -883,7 +883,7 @@ that uses them is portable and still native. Everything else in the six
 groups is target-independent.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h886">Where to go next</h2>
 <p>
 That is all forty names. The reading path is
 <tt>vol2-12</tt> &rarr; <tt>vol2-14</tt> &rarr; this page, and the next

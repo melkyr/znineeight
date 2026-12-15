@@ -22,7 +22,7 @@ in the program, it shows how to read the compiler's <tt>--markers</tt> trace
 instead.
 </p>
 
-<h2>Prerequisites</h2>
+<h2 id="h25">Prerequisites</h2>
 <ul>
 <li>The compiler rebuilt from the seed at
 <tt>/tmp/manual_seed/zig1_5_clean</tt>, with the standard library beside it in
@@ -48,7 +48,7 @@ debugger <tt>z9dbg</tt> consumes them with the debuggee's DWARF or embedded
 COFF. The default output is unchanged; no sidecar is written without <tt>-d</tt>.
 </p>
 
-<h2>The instrument: the generated C</h2>
+<h2 id="h51">The instrument: the generated C</h2>
 <p>
 A modern toolchain ships the debugger with the language, and the two agree on
 file names, line numbers, and variable names. Z98's default is still the
@@ -68,9 +68,25 @@ guess it: the name is written in a comment above each definition, one
 <tt>grep</tt> away.
 </p>
 
-<h2>Steps</h2>
+<table class="steps" width="100%" border="1" cellpadding="5" cellspacing="0" bgcolor="#f0f0f0">
+<tr>
+<td>
+<b>SEVEN STEPS</b><br>
 <ol>
-<li>
+<li><a href="#step1">Emit the tree</a></li>
+<li><a href="#step2">Build the tree the ordinary way</a></li>
+<li><a href="#step3">Compile from the emitted directory</a></li>
+<li><a href="#step4">Rebuild with debug information</a></li>
+<li><a href="#step5">Start a session at the C entry point</a></li>
+<li><a href="#step6">Find your function and break on it</a></li>
+<li><a href="#step7">Use the markers channel</a></li>
+</ol>
+</td>
+</tr>
+</table>
+<h2 id="h71">Steps</h2>
+<ol>
+<li id="step1">
 <p>
 Emit the tree. Create the output directory first: the compiler creates files
 but not the directory that holds them. The command is silent on success.
@@ -104,7 +120,7 @@ program. Read the hashes in a transcript as belonging to the run that produced
 it, and grep the directory in front of you for the real one.
 </p>
 </li>
-<li>
+<li id="step2">
 <p>
 Build the tree once the ordinary way, so you know the program runs before you
 attach a debugger. The emitted <tt>build_target.sh</tt> carries the exact flags
@@ -136,7 +152,7 @@ binary runs. If you only want to read the C without building it,
 to standard output.
 </p>
 </li>
-<li>
+<li id="step3">
 <p>
 Compile from inside the emitted directory, and if you cannot, name the include
 path absolutely. This is the first wall a reader hits. The emitted C includes
@@ -172,7 +188,7 @@ not into <tt>DIR</tt>, so a later link of <tt>DIR/*.o</tt> finds nothing.
 Compile inside <tt>DIR</tt>, or give every output an absolute path.
 </p>
 </li>
-<li>
+<li id="step4">
 <p>
 Rebuild with debug information. The emitted script intentionally omits
 <tt>-g</tt>, because a shipping build should not carry debug info. For
@@ -195,7 +211,7 @@ breakpoint on <tt>main</tt> resolves to a bare address with no file and no line.
 The error is silent, so add <tt>-g</tt> the first time.
 </p>
 </li>
-<li>
+<li id="step5">
 <p>
 Start a session at the C entry point. This is a real batch session against the
 arena binary:
@@ -220,7 +236,7 @@ address-space-randomization preamble before the first prompt; it is harmless and
 can be ignored.
 </p>
 </li>
-<li>
+<li id="step6">
 <p>
 Find your function and break on it. The mangled name is printed above each
 definition, so one <tt>grep</tt> on the plain name finds it:
@@ -265,7 +281,7 @@ name is stable across builds; a line number shifts when you edit the source, so
 use the name when you can.
 </p>
 </li>
-<li>
+<li id="step7">
 <p>
 When the suspicion falls on the compiler rather than the program, use the
 compiler's own trace. <tt>--markers</tt> turns on the marker channel: the
@@ -337,7 +353,7 @@ the build that made it.
 </li>
 </ol>
 
-<h2>Verify it worked</h2>
+<h2 id="h340">Verify it worked</h2>
 <p>
 The transcripts in the steps are the captured output of those commands against a
 compiler installed at <tt>/tmp/manual_seed</tt>; the generated line numbers and
@@ -355,7 +371,7 @@ see those, the debugging surface is the generated C and the compiler trace is
 one flag away.
 </p>
 
-<h2>Opt-in source-level debugging with <tt>z9dbg</tt></h2>
+<h2 id="h358">Opt-in source-level debugging with <tt>z9dbg</tt></h2>
 <p>
 When you want Z98 source lines instead of generated-C lines, ask the compiler
 for the map and build the debuggee with debug information. The map is written
@@ -393,7 +409,7 @@ The full contract is in <tt>sf/docs/std_lib/z9dbg.md</tt> and
 without <tt>-d</tt> the compiler emits the same C and no sidecars.
 </p>
 
-<h2>Common mistakes</h2>
+<h2 id="h396">Common mistakes</h2>
 <ul>
 <li><b>Running the compile from the wrong directory.</b> The emitted headers are
 included by angle brackets and found on the include path, so a relative
@@ -433,7 +449,7 @@ reorders statements and can make a source line step in an order that does not
 match the code you are reading.</li>
 </ul>
 
-<h2>Where to go next</h2>
+<h2 id="h436">Where to go next</h2>
 <p>
 The generated C is the seam the whole volume builds on: how a Z98 function
 becomes a C function is specified in

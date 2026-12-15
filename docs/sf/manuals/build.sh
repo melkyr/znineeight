@@ -169,7 +169,43 @@ def build_search_data(en_pages):
     return "var z98SearchData = [" + ",".join(entries) + "];\n"
 
 
-def render_page(meta, pages_by_rel, lang_inc, nav_inc, foot_inc):
+VOLUME_BREADCRUMBS = {
+    "vol1": ("Volume I &mdash; Getting Started", "vol1-00-title.html"),
+    "vol2": ("Volume II &mdash; Learning Z98", "vol2-00-title.html"),
+    "vol3": ("Volume III &mdash; Working in the Era", "vol3-00-title.html"),
+    "vol4": ("Volume IV &mdash; Reference", "vol4-00-title.html"),
+    "vol5": ("Volume V &mdash; HOWTO", "vol5-00-index.html"),
+}
+
+
+def build_breadcrumb(meta, base):
+    rels = meta["rels"]
+    title = meta["title"]
+    prefix = "Z98 Manual: "
+    page_label = title[len(prefix):] if title.startswith(prefix) else title
+    parts = ['<a href="%s">Manual</a>' % rels["home"]]
+    volume = VOLUME_BREADCRUMBS.get(meta["name"][:4])
+    if meta["kind"] == "en" and volume is not None:
+        vol_label, vol_target = volume
+        if meta["name"] == vol_target:
+            parts.append(vol_label)
+        else:
+            parts.append(
+                '<a href="%s%s">%s</a>' % (base, vol_target, vol_label)
+            )
+            parts.append(page_label)
+    elif meta["kind"] == "root" and meta["name"] == "index.html":
+        parts.append("Language selector")
+    else:
+        parts.append(page_label)
+    return (
+        '<table class="crumb" width="100%%" cellpadding="0" cellspacing="0" '
+        'border="0">\n<tr>\n<td>\n%s\n</td>\n</tr>\n</table>\n'
+        % " &rsaquo; ".join(parts)
+    )
+
+
+def render_page(meta, pages_by_rel, lang_inc, nav_inc, foot_inc, seed_inc):
     base = meta["base"]
     relpath = meta["relpath"]
     page_dir = os.path.dirname(relpath)
@@ -265,6 +301,9 @@ def render_page(meta, pages_by_rel, lang_inc, nav_inc, foot_inc):
         '<img src="%sgfx/spacer.gif" width="590" height="1" alt=""><br>\n'
         % base
     )
+    out.append(build_breadcrumb(meta, base))
+    out.append(foot + "\n")
+    out.append(seed_inc.strip("\n") + "\n")
     out.append(meta["body"] + "\n")
     out.append("</td>\n")
     out.append("</tr>\n")
@@ -316,6 +355,7 @@ def main():
     lang_inc = read_text(os.path.join(INC_DIR, "lang.html"))
     nav_inc = read_text(os.path.join(INC_DIR, "nav.html"))
     foot_inc = read_text(os.path.join(INC_DIR, "foot.html"))
+    seed_inc = read_text(os.path.join(INC_DIR, "seed.html"))
 
     if os.path.isdir(DIST_DIR):
         import shutil
@@ -325,7 +365,7 @@ def main():
 
     for meta in pages:
         rendered = render_page(
-            meta, pages_by_rel, lang_inc, nav_inc, foot_inc
+            meta, pages_by_rel, lang_inc, nav_inc, foot_inc, seed_inc
         )
         out_path = os.path.join(DIST_DIR, meta["relpath"])
         os.makedirs(os.path.dirname(out_path), exist_ok=True)

@@ -23,7 +23,7 @@ reports failure through a returned error union &mdash; then probes for a
 path's existence and catches an open failure.
 </p>
 
-<h2>Prerequisites</h2>
+<h2 id="h26">Prerequisites</h2>
 <ul>
 <li>The compiler rebuilt from the seed at
 <tt>/tmp/manual_seed/zig1_5_clean</tt>, with the standard library beside it in
@@ -41,7 +41,7 @@ Volume&nbsp;IV <a href="vol4-18-stdlib.html">Standard library</a> and
 <a href="vol4-19-pal.html">The PAL</a> pages open.</li>
 </ul>
 
-<h2>The idea</h2>
+<h2 id="h44">The idea</h2>
 <p>
 Z98 ships two file surfaces, and the difference is only in how they report
 failure. The lower one, <tt>std.io</tt> (<tt>sf/src/std_io.zig</tt>), wraps the
@@ -91,9 +91,22 @@ returns <tt>false</tt> for an absent or inaccessible path and <tt>true</tt> for
 a present regular file, and it is never wrapped in <tt>catch</tt>.
 </p>
 
-<h2>Steps</h2>
+<table class="steps" width="100%" border="1" cellpadding="5" cellspacing="0" bgcolor="#f0f0f0">
+<tr>
+<td>
+<b>FOUR STEPS</b><br>
 <ol>
-<li>
+<li><a href="#step1">Start at the repository root</a></li>
+<li><a href="#step2">Round-trip through the PAL surface</a></li>
+<li><a href="#step3">Use the std_file surface</a></li>
+<li><a href="#step4">Exercise the rest of the surface</a></li>
+</ol>
+</td>
+</tr>
+</table>
+<h2 id="h94">Steps</h2>
+<ol>
+<li id="step1">
 <p>
 Start at the repository root.
 </p>
@@ -101,7 +114,7 @@ Start at the repository root.
 $ cd /workspace/znineeight
 </pre>
 </li>
-<li>
+<li id="step2">
 <p>
 Round-trip through the low-level <tt>std.io</tt> PAL surface. The fixture
 <tt>repro/mi_matrix/stdlib_fileio_xmod</tt> imports <tt>std</tt>, opens a temp
@@ -131,7 +144,7 @@ read-mode open did too, <tt>11</tt> bytes came back (the length of
 <tt>t</tt>.
 </p>
 </li>
-<li>
+<li id="step3">
 <p>
 Now use the <tt>std_file</tt> error-union surface: write a file, read it back,
 probe existence, and catch an open failure. Run the four fixtures together.
@@ -169,7 +182,7 @@ and prints <tt>file openerr ok</tt>. Only Read mode is a failure path here:
 design, so they never fail on a missing path.
 </p>
 </li>
-<li>
+<li id="step4">
 <p>
 Exercise the rest of the surface in one batch: open, whole-file read and write,
 seek, size, rename, remove, close, flush, and a large binary stress round-trip.
@@ -208,7 +221,7 @@ line-oriented.
 </li>
 </ol>
 
-<h2>Directory iteration, mtime, and bounded reads</h2>
+<h2 id="h211">Directory iteration, mtime, and bounded reads</h2>
 <p>
 <tt>std_file</tt> also lists directories and reports a path's modification
 time. A directory is an owned iterator: open it, pull entries until
@@ -248,7 +261,7 @@ that is the pattern z9play uses for playback. A tool that needs only a header
 can <tt>seek</tt> to it and read a bounded buffer instead of slurping the file.
 </p>
 
-<h2>Verify it worked</h2>
+<h2 id="h251">Verify it worked</h2>
 <p>
 The three gate runs in Steps&nbsp;2&ndash;4 are the recorded measured output of
 the committed fixtures; re-running the commands reproduces them exactly, and
@@ -264,7 +277,7 @@ committed <tt>expected.txt</tt> byte-for-byte and its exit code matched
 <tt>expected.rc</tt>.
 </p>
 
-<h2>Common mistakes</h2>
+<h2 id="h267">Common mistakes</h2>
 <ul>
 <li><b>Consuming the wrong layer with the wrong operator.</b>
 <tt>std.io.fileOpen</tt> returns <tt>?usize</tt>, so consume it with
@@ -306,7 +319,7 @@ this reason.</li>
 is an <tt>error.OpenFailed</tt>, not a created tree.</li>
 </ul>
 
-<h2>Where to go next</h2>
+<h2 id="h309">Where to go next</h2>
 <p>
 The function-by-function contract for <tt>std.io</tt>, <tt>std_file</tt>, and
 the rest of the standard library is in Volume&nbsp;IV's

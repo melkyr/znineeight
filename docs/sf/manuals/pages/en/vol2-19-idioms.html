@@ -62,7 +62,7 @@ chapter cites them by path and describes the shape they share. If you want to
 see an idiom run, that is where to look.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> You will reach for the constructor and the destructor;
@@ -81,7 +81,7 @@ surprises.</td>
 </tr>
 </table>
 
-<h2><a name="ownership"></a>The arena owns the memory</h2>
+<h2 id="ownership"><a name="ownership"></a>The arena owns the memory</h2>
 <p>
 The first idiom is the one the volume returns to in every later program: a
 program that needs storage whose count is only known at run time declares a
@@ -133,7 +133,7 @@ success is raw bytes, the failure is <tt>error.OutOfMemory</tt>, and both are
 in the type.
 </p>
 
-<h2><a name="init"></a>Init functions build the object</h2>
+<h2 id="init"><a name="init"></a>Init functions build the object</h2>
 <p>
 A cursor of raw bytes is not yet a useful object, so every type that wants one
 gets an init function.
@@ -184,7 +184,7 @@ build the manual vtable, and they are the pattern exercised twice on two
 concrete types.
 </p>
 
-<h2><a name="vtables"></a>Manual virtual tables</h2>
+<h2 id="vtables"><a name="vtables"></a>Manual virtual tables</h2>
 <p>
 The third idiom is the one the volume's second mental shift made necessary.
 Z98 has no methods and no classes, so polymorphism is not a language feature;
@@ -230,7 +230,7 @@ function-pointer signatures, so the fields of the vtable are typed even though
 the data behind them is not.
 </p>
 
-<h2><a name="dual"></a>Two arenas, two lifetimes</h2>
+<h2 id="dual"><a name="dual"></a>Two arenas, two lifetimes</h2>
 <p>
 The fourth idiom is the answer to the question the single arena forces: what if
 some data must live for the whole run while other data dies every phase? One
@@ -266,7 +266,7 @@ allocation is <tt>error.OutOfMemory</tt> &mdash; but the fix is one call at the
 phase boundary, and that is the discipline.
 </p>
 
-<h2><a name="runtime"></a>Runtime initialization</h2>
+<h2 id="runtime"><a name="runtime"></a>Runtime initialization</h2>
 <p>
 The fifth idiom moves the init function to module scope. For complex global
 state the spec's rule is explicit: avoid large constant initializers and use a
@@ -303,7 +303,7 @@ sequence of statements rather than a graph of initializers; a cycle cannot be
 expressed when the assignment order is the order you wrote.
 </p>
 
-<h2><a name="undefined"></a><tt>undefined</tt> is not zero</h2>
+<h2 id="undefined"><a name="undefined"></a><tt>undefined</tt> is not zero</h2>
 <p>
 The sixth idiom is the one that ruins a C programmer's first debugging session,
 so it is worth stating flatly: <b>an uninitialized value in Z98 is not zero.</b>
@@ -338,7 +338,7 @@ Z98 &mdash; not the declaration, not the arena, not the safe build &mdash; will
 write them for you.
 </p>
 
-<h2><a name="together"></a>The idioms together</h2>
+<h2 id="together"><a name="together"></a>The idioms together</h2>
 <p>
 The six are easier to keep once they are seen as one shape instead of six
 rules, and the two shipped examples are that shape split in half.
@@ -390,7 +390,7 @@ lifetimes, initialize global state at run time, and never read a value before
 something has written it.
 </p>
 
-<h2><a name="mistakes"></a>Common mistakes</h2>
+<h2 id="mistakes"><a name="mistakes"></a>Common mistakes</h2>
 <p>
 The mistakes below are the ones that arrive with the habits of C, C++, or
 modern Zig. Each has a measured correction from a chapter already written, and
@@ -447,7 +447,7 @@ the ownership rule from the first section: release external resources before
 the reset, and treat every pointer from the old fill as dead afterward.
 </p>
 
-<h2><a name="next"></a>Where to go next</h2>
+<h2 id="next"><a name="next"></a>Where to go next</h2>
 <p>
 This page is the second from the end of the volume, and it points to the last
 chapter as well as back. The previous chapter is

@@ -24,7 +24,7 @@ documented recipe rather than a committed artifact. The <tt>dist/</tt> tree
 stays gitignored and no image is committed to the repository.
 </p>
 
-<h2>Prerequisites</h2>
+<h2 id="h27">Prerequisites</h2>
 <ul>
 <li>The compiler rebuilt from the seed at
 <tt>/tmp/manual_seed/zig1_5_clean</tt>, with the standard library beside it in
@@ -46,9 +46,26 @@ the recipe is identical for any emitted tree. Volume&nbsp;III's
 for what belongs on a release.</li>
 </ul>
 
-<h2>Steps</h2>
+<table class="steps" width="100%" border="1" cellpadding="5" cellspacing="0" bgcolor="#f0f0f0">
+<tr>
+<td>
+<b>EIGHT STEPS</b><br>
 <ol>
-<li>
+<li><a href="#step1">Start at the repository root and clear a staging directory</a></li>
+<li><a href="#step2">Emit the self-contained Windows tree</a></li>
+<li><a href="#step3">Read what the compiler wrote</a></li>
+<li><a href="#step4">Drop the compiler's scratch files</a></li>
+<li><a href="#step5">Create the distributable directory</a></li>
+<li><a href="#step6">Add the readme</a></li>
+<li><a href="#step7">Pack the diskette image</a></li>
+<li><a href="#step8">Check the image</a></li>
+</ol>
+</td>
+</tr>
+</table>
+<h2 id="h49">Steps</h2>
+<ol>
+<li id="step1">
 <p>
 Start at the repository root and clear a staging directory. Everything is built
 under <tt>/tmp</tt> so nothing lands in the working tree.
@@ -63,7 +80,7 @@ The compiler will not create its output directory, so <tt>mkdir -p</tt> comes
 first.
 </p>
 </li>
-<li>
+<li id="step2">
 <p>
 Emit the self-contained Windows tree into the staging directory.
 <tt>-osw</tt> selects the Windows target; drop it (or use <tt>-osl</tt>) for the
@@ -75,7 +92,7 @@ $ echo "emit rc=$?"
 emit rc=0
 </pre>
 </li>
-<li>
+<li id="step3">
 <p>
 Read what the compiler wrote. It is not one <tt>.c</tt> file; it is every
 translation unit the build needs, side by side.
@@ -139,7 +156,7 @@ compiler's install path, so it is stable for this emit and changes if the tree
 moves. Do not hard-code it; ship the scripts the compiler wrote.
 </p>
 </li>
-<li>
+<li id="step4">
 <p>
 Drop the compiler's scratch files. It leaves hidden intermediate state beside
 the sources; none of it is source.
@@ -159,7 +176,7 @@ $ ls -1a /tmp/z98_disk/out | grep '^\.'
 $ rm -f /tmp/z98_disk/out/.zig1_*.tmp
 </pre>
 </li>
-<li>
+<li id="step5">
 <p>
 Create the distributable directory and copy only the files the release needs.
 The explicit <tt>.c</tt>/<tt>.h</tt>/<tt>.sh</tt>/<tt>.bat</tt> globs copy the
@@ -193,7 +210,7 @@ will sit beside the sources. The archive described below is the source-and-build
 shape from Volume&nbsp;III.
 </p>
 </li>
-<li>
+<li id="step6">
 <p>
 Add the one file the compiler does not write: a short readme that says which
 script to run and what the program does. This is the only hand-written file in
@@ -217,7 +234,7 @@ To rebuild:  run the script for the compiler you have -
 EOF
 </pre>
 </li>
-<li>
+<li id="step7">
 <p>
 Pack the diskette image. Change into the distributable directory and archive
 its contents from the top, so unpacking recreates the directory rather than
@@ -246,7 +263,7 @@ below (<tt>18</tt> and <tt>17</tt>) are stable. Size is not the binding
 constraint here; self-description is.
 </p>
 </li>
-<li>
+<li id="step8">
 <p>
 Check the image by listing it and by unpacking it into a fresh directory. The
 listing is the same 17 files; the round-trip proves the archive is complete.
@@ -266,7 +283,7 @@ The extracted directory has the 17 files the build needs and nothing else.
 </li>
 </ol>
 
-<h2>Verify it worked</h2>
+<h2 id="h269">Verify it worked</h2>
 <p>
 The archive is correct when its listing is exactly the emitted tree plus the
 readme, sorted:
@@ -304,7 +321,7 @@ the archive itself left out of the repository.
 </p>
 
 
-<h2>Where to go next</h2>
+<h2 id="h307">Where to go next</h2>
 <p>
 The emit this guide packs is the subject of
 <a href="vol5-04-target-win9x.html">Target Win9x</a>, and the shape of a release

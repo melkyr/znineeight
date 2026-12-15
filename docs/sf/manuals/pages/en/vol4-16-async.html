@@ -37,7 +37,7 @@ below was reproduced on the fixed compiler (md5
 exists.
 </p>
 
-<h2>Suspending functions</h2>
+<h2 id="h40">Suspending functions</h2>
 <p>
 A function is <b>suspending</b> when its body directly contains
 <tt>@asyncSuspend</tt>, or directly calls a function that is suspending. The
@@ -74,7 +74,7 @@ fn worker(out: *i32) void {
 }
 </pre>
 
-<h2>The four builtins</h2>
+<h2 id="h77">The four builtins</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Signature</b></th>
@@ -147,7 +147,7 @@ fn callee(out: *i32) void { @asyncSuspend(null); out.* = 10; }
 fn caller(out: *i32) void { var t: i32 = 0; callee(&amp;t); out.* = t; }
 </pre>
 
-<h2>Frame and step ABI</h2>
+<h2 id="h150">Frame and step ABI</h2>
 <p>
 Each coroutine owns one root frame in a caller-supplied, 8-aligned buffer. The
 frame is laid out in a fixed order; on the 32-bit target a pointer is four bytes,
@@ -198,7 +198,7 @@ zT_113 = (...TaskArgs**)(...zT_67... + 12);
 *zT_113 = zT_85;                              /* parameter  @ offset 12 */
 </pre>
 
-<h3>State word</h3>
+<h3 id="h201">State word</h3>
 <p>
 The <tt>state</tt> word is the smallest integer that can name every suspension
 point in the function (<tt>async_analysis.zig:520-531</tt>):
@@ -219,7 +219,7 @@ is an <tt>unsigned char</tt> at offset&nbsp;8;
 points, so its state store is an <tt>unsigned short</tt> at offset&nbsp;8
 (<tt>@asyncFrameSize</tt> and the runtime loop both pass).
 
-<h3>Frame sizes are per function</h3>
+<h3 id="h222">Frame sizes are per function</h3>
 <p>
 Never hard-code a frame size; use <tt>@asyncFrameSize(fn)</tt> to size the
 buffer. Fresh measurements on the fixed compiler:
@@ -236,7 +236,7 @@ buffer. Fresh measurements on the fixed compiler:
 <tr><td valign="top"><tt>level1</tt> (async_pool_xmod)</td><td valign="top">80</td></tr>
 </table>
 
-<h2>Context header (16 bytes)</h2>
+<h2 id="h239">Context header (16 bytes)</h2>
 <p>
 A <tt>Context</tt> sits at the head of a caller-supplied buffer;
 <tt>HEADER_SIZE</tt> is <b>16</b>, not 12, so that <tt>pool_base = ctx + 16</tt>
@@ -273,7 +273,7 @@ instead of crashing. A child is reclaimed when it returns, or explicitly with
 8-aligned and round-trips).
 </p>
 
-<h2><tt>-fsafe</tt> checks</h2>
+<h2 id="h276"><tt>-fsafe</tt> checks</h2>
 <p>
 Under the default <tt>-fsafe</tt> mode, the coroutine builtins add two runtime
 checks; <tt>-ffast</tt> emits neither. The alignment check in
@@ -299,7 +299,7 @@ the check is skipped.</td></tr>
 <tt>buf.len &lt; 16</tt>.</td></tr>
 </table>
 
-<h2>The <tt>std.async</tt> surface</h2>
+<h2 id="h302">The <tt>std.async</tt> surface</h2>
 <p>
 The scheduler and per-task child-frame pool are library code, re-exported as
 <tt>std.async</tt> (<tt>std_async.zig</tt>). Concrete only &mdash; no generics.
@@ -332,7 +332,7 @@ has_waiting_on: bool }</tt>. Stores <b>no</b> step pointer.</td></tr>
 current: usize, in_task: bool }</tt>; wraps a caller-owned array of pointers.</td></tr>
 </table>
 
-<h3>Functions</h3>
+<h3 id="h335">Functions</h3>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Signature</b></th>
@@ -420,7 +420,7 @@ fn ready0() bool { return g_tick &gt;= g_flip[0]; }   // non-suspending predicat
 fn worker0(c: *CoCtx) void { _ = c; sa.suspendUntil(ready0); g_resume[0] = g_tick; }
 </pre>
 
-<h2>The two-context rule</h2>
+<h2 id="h423">The two-context rule</h2>
 <p>
 <tt>awaitTask</tt> and <tt>waitFor</tt> look alike but are not interchangeable,
 because <tt>awaitTask</tt> suspends the <i>current</i> task and so needs a
@@ -456,7 +456,7 @@ use <tt>awaitTask</tt>; a driver with no current task must use
 <tt>waitFor</tt>.
 </p>
 
-<h2>Diagnostic index</h2>
+<h2 id="h459">Diagnostic index</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Code</b></th>
@@ -479,7 +479,7 @@ list see the <a href="vol4-21-diagnostics.html">Diagnostics</a> page; the printe
 number is the enum ordinal, not the <tt>ERR_####</tt> suffix.
 </p>
 
-<h2>See also</h2>
+<h2 id="h482">See also</h2>
 <p>
 <a href="vol4-15-builtins.html">Builtins</a> for the builtin catalogue and the
 formatted-print special case;

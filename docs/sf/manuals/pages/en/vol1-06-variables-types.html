@@ -23,7 +23,7 @@ that says what kind of value it is and how much room it takes. This chapter adds
 the variable to the program from chapter 5.
 </p>
 
-<h2>The program</h2>
+<h2 id="h26">The program</h2>
 <pre>
 const std = @import("std");
 
@@ -56,9 +56,9 @@ of its type. Nothing else happens; the program is a tour of the pieces a
 declaration is made from.
 </p>
 
-<h2>What the lines mean</h2>
+<h2 id="h59">What the lines mean</h2>
 
-<h3><tt>var count: i32 = 41;</tt></h3>
+<h3 id="h61"><tt>var count: i32 = 41;</tt></h3>
 <p>
 This is a <b>declaration</b>. It has four parts, and it is worth naming them
 because every declaration in Z98 is built the same way.
@@ -78,7 +78,7 @@ is the explicit way to ask for one; a later chapter explains why that is rarely
 what you want.)
 </p>
 
-<h3><tt>count = count + 1;</tt></h3>
+<h3 id="h81"><tt>count = count + 1;</tt></h3>
 <p>
 This is an <b>assignment</b>, and it is shorter than the declaration on purpose.
 There is no <tt>var</tt> and no type: the name already exists, and its type was
@@ -91,7 +91,7 @@ Because <tt>count</tt> was declared <tt>var</tt>, the assignment is allowed. The
 next declaration shows the other kind.
 </p>
 
-<h3><tt>const max_u8: u8 = 255;</tt></h3>
+<h3 id="h94"><tt>const max_u8: u8 = 255;</tt></h3>
 <p>
 <tt>const</tt> introduces a name exactly as <tt>var</tt> does, but the value may
 not be reassigned. <tt>max_u8</tt> is <tt>u8</tt>, an unsigned eight-bit number,
@@ -104,7 +104,7 @@ when the value must change. A name that cannot change is one less thing to keep
 in your head.
 </p>
 
-<h3><tt>var ready: bool = false; ready = true;</tt></h3>
+<h3 id="h107"><tt>var ready: bool = false; ready = true;</tt></h3>
 <p>
 <tt>bool</tt> is the boolean type: its only two values are <tt>true</tt> and
 <tt>false</tt>. This variable is declared <tt>var</tt>, so the second statement
@@ -112,7 +112,7 @@ is allowed to flip it. The same two-step pattern &mdash; declare, then assign
 &mdash; works for every type.
 </p>
 
-<h3><tt>const ratio: f32 = @floatCast(f32, 1.5);</tt></h3>
+<h3 id="h115"><tt>const ratio: f32 = @floatCast(f32, 1.5);</tt></h3>
 <p>
 <tt>f32</tt> is a 32-bit floating-point number: a number with a fractional part.
 The literal <tt>1.5</tt> is read by the compiler as a 64-bit float (<tt>f64</tt>),
@@ -122,7 +122,7 @@ with an at sign. Without the cast the compiler warns that the literal and the
 declared type differ; with it, the narrowing is explicit and quiet.
 </p>
 
-<h3>The <tt>std.io.print</tt> lines</h3>
+<h3 id="h125">The <tt>std.io.print</tt> lines</h3>
 <p>
 These are the print calls from chapter 5, now with a value to show. The string
 <tt>"count  (i32)   = {}\n"</tt> is the format; the <tt>{}</tt> is the
@@ -136,7 +136,7 @@ asks the compiler how many bytes a value of type <tt>T</tt> occupies. It is
 answered at compile time and becomes an ordinary number in the program.
 </p>
 
-<h2>The primitive types you have met</h2>
+<h2 id="h139">The primitive types you have met</h2>
 <p>
 Five of the names in the program are types. They are not arbitrary: each one
 says how many bytes a value takes and therefore how large the value may be.
@@ -187,7 +187,7 @@ cannot hold a negative number. The <tt>i</tt> in <tt>i32</tt> means signed: it
 can hold both signs. <tt>f</tt> stands for floating point.
 </p>
 
-<h2>Why the width matters</h2>
+<h2 id="h190">Why the width matters</h2>
 <p>
 The number after the <tt>i</tt>, <tt>u</tt>, or <tt>f</tt> is the <b>width</b>
 in bits. It is the whole reason these types exist. The machine this manual
@@ -203,7 +203,7 @@ in a <tt>u8</tt>; one that may be large belongs in an <tt>i32</tt> or
 <tt>usize</tt>. The program prints <tt>@sizeOf</tt> for each type so you can see
 the price directly: <tt>i32</tt> is four bytes, <tt>u8</tt> is one.
 </p>
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffe8c8">
+<table class="warn" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-warn.gif" width="16" height="16" alt="Warn"></td>
 <td><b>Warn.</b> A narrow type is a promise about the values it will hold. Break
@@ -213,7 +213,7 @@ ways a value can fall outside its type.</td>
 </tr>
 </table>
 
-<h2>Building and running it</h2>
+<h2 id="h216">Building and running it</h2>
 <p>
 The commands are the ones from chapter 5, with <tt>types</tt> in place of
 <tt>hello</tt>. The compiler is still at <tt>/tmp/manual_seed</tt>, built in
@@ -246,7 +246,7 @@ are the same on every build, because they are a property of the target machine,
 not of the program.
 </p>
 
-<h2>Running under Windows 98</h2>
+<h2 id="h249">Running under Windows 98</h2>
 <p>
 The program builds for Win9x exactly as <tt>hello</tt> did. The same
 <tt>build_target.sh</tt> script, or <tt>src/build_owc.bat</tt> with OpenWatcom,
@@ -262,7 +262,7 @@ OpenWatcom is not installed on the development host, so this <tt>build_owc.bat</
 </table>
 <p><i>Figure 7. Running <tt>types.exe</tt> under Windows 98.</i></p>
 
-<h2>Common mistakes</h2>
+<h2 id="h265">Common mistakes</h2>
 <p>
 These are the mistakes declarations attract. Each one has a symptom you can
 recognize.
@@ -329,7 +329,7 @@ two types are not the same. Write the conversion out loud with
 goes away because the conversion is no longer a guess.
 </p>
 
-<h2>Check yourself</h2>
+<h2 id="h332">Check yourself</h2>
 <p>
 Answer these before moving on. The last two ask you to change the program and
 run it.

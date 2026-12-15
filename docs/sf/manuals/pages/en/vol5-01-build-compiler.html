@@ -21,7 +21,7 @@ seed archive and checks that the two-hop build closes on the recorded fixed
 point.
 </p>
 
-<h2>Prerequisites</h2>
+<h2 id="h24">Prerequisites</h2>
 <ul>
 <li>A Linux host with <tt>bash</tt> and a 32-bit-capable <tt>gcc</tt> (the
 build uses <tt>gcc -m32 -std=c89</tt>).</li>
@@ -33,7 +33,7 @@ No <tt>zig0</tt> is needed: this is the zig0-independent rebuild path, and
 <tt>gcc</tt> alone builds it.</li>
 </ul>
 
-<h2>What the seed build is</h2>
+<h2 id="h36">What the seed build is</h2>
 <p>
 <tt>zig0</tt> is retired. The only supported way to rebuild <tt>zig1</tt> is
 from the rotating seed: the archive <tt>release/seed/zig1-seed.tgz</tt> holds a
@@ -45,9 +45,23 @@ compiler reproduces itself. The provenance and rotation history of the seed live
 in <tt>release/seed/CHANGELOG.md</tt>.
 </p>
 
-<h2>Steps</h2>
+<table class="steps" width="100%" border="1" cellpadding="5" cellspacing="0" bgcolor="#f0f0f0">
+<tr>
+<td>
+<b>FIVE STEPS</b><br>
 <ol>
-<li>
+<li><a href="#step1">Start at the repository root</a></li>
+<li><a href="#step2">Run the seed build with the fixed point</a></li>
+<li><a href="#step3">Read the gate</a></li>
+<li><a href="#step4">Find the compiler and library</a></li>
+<li><a href="#step5">Confirm the compiler's identity</a></li>
+</ol>
+</td>
+</tr>
+</table>
+<h2 id="h48">Steps</h2>
+<ol>
+<li id="step1">
 <p>
 Start at the repository root. The dump must run with the relative
 <tt>sf/src/main.zig</tt> path because the module basename-hash tokens are
@@ -57,7 +71,7 @@ path-derived, so a run from elsewhere does not reproduce the fixed point.
 $ cd /workspace/znineeight
 </pre>
 </li>
-<li>
+<li id="step2">
 <p>
 Run the seed build with the recorded fixed point as a hard gate. The first
 argument is the committed seed archive; the second is a fresh output folder
@@ -72,7 +86,7 @@ $ FIXED_POINT_MD5=21c957730d268f1e7883176fa5413b65 \
 the recorded point fails the build instead of passing silently.
 </p>
 </li>
-<li>
+<li id="step3">
 <p>
 Read the gate. A successful run prints the hop md5s, the closure verdict, the
 fixed-point check, and the <tt>Done</tt> marker:
@@ -90,7 +104,7 @@ committed seed predates the current source, hop1 differs and the script verifies
 the moving point as hop2 == hop3 and prints a three-hop closure line instead.
 </p>
 </li>
-<li>
+<li id="step4">
 <p>
 The compiler and its standard library land beside each other in the output
 folder:
@@ -107,7 +121,7 @@ together. <tt>_unpack/</tt> is the unpacked seed, and <tt>gen/</tt> and
 <tt>hop2/</tt> are build scratch; none of the three is needed afterward.
 </p>
 </li>
-<li>
+<li id="step5">
 <p>
 Confirm the compiler's identity. It must be the fixed point recorded for the
 current seed:
@@ -119,7 +133,7 @@ $ md5sum /tmp/manual_seed/zig1_5_clean
 </li>
 </ol>
 
-<h2>Verify it worked</h2>
+<h2 id="h122">Verify it worked</h2>
 <p>
 A clean run of the two commands produces exactly this transcript (long gcc
 warning output omitted). The two hop md5s are equal, the closure is
@@ -141,7 +155,7 @@ $ ls /tmp/manual_seed/lib | wc -l
 40
 </pre>
 
-<h2>Common mistakes</h2>
+<h2 id="h144">Common mistakes</h2>
 <ul>
 <li><b>Running from the wrong directory.</b> The dump needs the relative
 <tt>sf/src/main.zig</tt> path from the repository root; from anywhere else the
@@ -163,7 +177,7 @@ and still produces the fixed point.</li>
 <tt>zig1_5_clean</tt> in the output folder, with <tt>lib/</tt> beside it.</li>
 </ul>
 
-<h2>Where to go next</h2>
+<h2 id="h166">Where to go next</h2>
 <p>
 Use the compiler you just built: the next guide,
 <a href="vol5-02-build-single.html">One <tt>.z98</tt> to an executable</a>,

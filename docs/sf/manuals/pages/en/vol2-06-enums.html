@@ -41,7 +41,7 @@ the mandatory <tt>else</tt> prong that catches everything the listed members do
 not. The example is <tt>docs/sf/manuals/src/vol2/color.z98</tt>.
 </p>
 
-<h2>A name for a small set</h2>
+<h2 id="h44">A name for a small set</h2>
 <p>
 The syntax is <tt>enum</tt>, braces, and a comma-separated member list. The
 members are identifiers; by default they number from zero in declaration order.
@@ -96,7 +96,7 @@ packed struct layouts: the declaration says what the bytes mean, and the
 compiler holds the program to it.
 </p>
 
-<h2>Choosing the backing integer</h2>
+<h2 id="h99">Choosing the backing integer</h2>
 <p>
 When the width matters, name the backing type: <tt>enum(uN)</tt> stores every
 value in an unsigned integer of width <tt>N</tt>. The chapter's second enum is
@@ -135,7 +135,7 @@ correctly. What the compiler does not have is a way to say "and any other
 number" &mdash; the member list is the whole type.
 </p>
 
-<h2>Members to numbers: @enumToInt</h2>
+<h2 id="h138">Members to numbers: @enumToInt</h2>
 <p>
 <tt>@enumToInt(e)</tt> reads the number under a member. The result has the
 backing integer's type: a <tt>u32</tt> for a plain enum like <tt>Color</tt>, a
@@ -162,7 +162,7 @@ printer looks at where the value came from. Use <tt>{d}</tt> (or <tt>{x}</tt>)
 when the number is what you want to see, exactly as the example does.
 </p>
 
-<h2>Numbers to members: @intToEnum</h2>
+<h2 id="h165">Numbers to members: @intToEnum</h2>
 <p>
 <tt>@intToEnum(T, n)</tt> is the way back. It takes the type and an integer
 and produces a value of that enum type whose number is <tt>n</tt>. The chapter
@@ -190,7 +190,7 @@ is the one stated in prose: the number should be one the enum declares, and
 the program that converts is the program that knows.
 </p>
 
-<h2>Switch: the exact prongs</h2>
+<h2 id="h193">Switch: the exact prongs</h2>
 <p>
 Enums are made for <tt>switch</tt>. A prong may name a member with the short
 spelling (<tt>.Red</tt>) or the qualified one (<tt>Color.Red</tt>), the same
@@ -227,7 +227,7 @@ and a qualifier that names a different enum reports the type-mismatch
 that simply never matches &mdash; cannot happen here.
 </p>
 
-<h2>Switch: ranges</h2>
+<h2 id="h230">Switch: ranges</h2>
 <p>
 A prong may match a run of members instead of one. The inclusive form
 <tt>start...end</tt> covers both ends; the exclusive form <tt>start..end</tt>
@@ -269,7 +269,7 @@ Nothing about the range survives to run time; the run and the gaps are already
 baked into the case list.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> The enum surface is deliberately small, and it is
@@ -289,7 +289,7 @@ a table should say so: <tt>enum(u8)</tt>.</td>
 </tr>
 </table>
 
-<h2>The example</h2>
+<h2 id="h292">The example</h2>
 <p>
 The whole chapter in one program. It declares the plain <tt>Color</tt> and the
 <tt>u8</tt>-backed <tt>Code</tt>, prints sizes, numbers, and names, round-trips
@@ -397,7 +397,7 @@ and the gapped band puts <tt>Warning</tt> (4) with <tt>Ok</tt> (0) and gives
 <tt>Error</tt> (9) its own answer. The exit status is 0.
 </p>
 
-<h2>Running under Windows 98</h2>
+<h2 id="h400">Running under Windows 98</h2>
 <p>
 The same program builds for Win9x. <tt>src/build_owc.bat</tt> compiles the
 emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
@@ -413,7 +413,7 @@ nine lines. OpenWatcom is not installed on the development host, so this <tt>bui
 </table>
 <p><i>Figure 23. Running <tt>color.exe</tt> under Windows 98.</i></p>
 
-<h2>Common mistakes</h2>
+<h2 id="h416">Common mistakes</h2>
 <p>
 The mistakes below are the ones a programmer arriving from C (or from a newer
 Zig) makes first with enums. Each one has a corrected shape, and the corrected
@@ -477,7 +477,7 @@ That is a feature to lean on when renaming members: the switches that still
 spell the old name stop compiling.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h480">Where to go next</h2>
 <p>
 The next chapter is
 <a href="vol2-07-unions.html">chapter 7, Aggregates IV: Unions</a>: the same

@@ -38,7 +38,7 @@ arena. The bencode and HTTP consumers live on the
 <a href="vol4-18-stdlib-io.html#http">I/O page</a>.
 </p>
 
-<h2>Module index</h2>
+<h2 id="h41">Module index</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Module</b></th>
@@ -82,7 +82,7 @@ arena. The bencode and HTTP consumers live on the
 </tr>
 </table>
 
-<h2><a name="base64"></a>std_base64</h2>
+<h2 id="base64"><a name="base64"></a>std_base64</h2>
 <p>
 <tt>std_base64</tt> implements RFC 4648 section 4 standard base64 with the
 alphabet <tt>ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/</tt>
@@ -131,7 +131,7 @@ padding. <tt>encode</tt> allocates only its output and can fail only with
 malformed input leaves the arena unchanged.
 </p>
 
-<h2><a name="hex"></a>std_hex</h2>
+<h2 id="hex"><a name="hex"></a>std_hex</h2>
 <p>
 <tt>std_hex</tt> writes two hexadecimal characters per byte, high nybble first.
 <tt>encodeLower</tt> emits <tt>0-9 a-f</tt>, <tt>encodeUpper</tt> emits
@@ -172,7 +172,7 @@ does not allocate. <tt>encodeLower</tt> and <tt>encodeUpper</tt> can fail only
 with <tt>error.OutOfMemory</tt>.
 </p>
 
-<h2><a name="utf8"></a>std_utf8</h2>
+<h2 id="utf8"><a name="utf8"></a>std_utf8</h2>
 <p>
 <tt>std_utf8</tt> is a pure UTF-8 code point walker. A sequence is valid only
 when every continuation byte is in <tt>0x80..0xBF</tt>, the code point is not
@@ -226,7 +226,7 @@ does. <tt>encode</tt> refuses a buffer smaller than the encoding rather than
 writing a partial sequence.
 </p>
 
-<h2><a name="crypto"></a>std_crypto</h2>
+<h2 id="crypto"><a name="crypto"></a>std_crypto</h2>
 <p>
 <tt>std_crypto</tt> is pure and allocation-free. Every hash is a streaming
 value-type state: an <tt>Init</tt> returns the state, every <tt>Update</tt>
@@ -367,7 +367,7 @@ itself does not discard any key-stream bytes; a protocol that requires the MSE
 discard step must do it in its own layer.
 </p>
 
-<h2><a name="lz4"></a>std_lz4</h2>
+<h2 id="lz4"><a name="lz4"></a>std_lz4</h2>
 <p>
 <tt>std_lz4</tt> exposes one function, <tt>lz4DecompressBlock</tt>, and it
 decompresses a raw LZ4 <b>block</b>, not an LZ4 frame. The destination buffer is
@@ -404,7 +404,7 @@ destination cannot hold the decoded block. The input is not modified and no
 allocation occurs.
 </p>
 
-<h2><a name="zstd"></a>std_zstd</h2>
+<h2 id="zstd"><a name="zstd"></a>std_zstd</h2>
 <p>
 <tt>std_zstd</tt> decodes an RFC 8878 zstd stream into a caller destination. It
 supports standard frames with raw, RLE, and compressed blocks; predefined, RLE,

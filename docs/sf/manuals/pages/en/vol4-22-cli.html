@@ -30,7 +30,7 @@ last such argument wins. With no input file at all, <tt>zig1</tt> prints its
 short usage text and exits 0.
 </p>
 
-<h2>Synopsis</h2>
+<h2 id="h33">Synopsis</h2>
 <pre>
 zig1 [options] &lt;input.z98&gt;
 </pre>
@@ -49,7 +49,7 @@ zig1 - Z98 self-hosted compiler - usage: zig1 [options] &lt;input.zig&gt;
   --target &lt;linux|windows&gt;  long-form target alias for -osl/-osw
 </pre>
 
-<h2>Options</h2>
+<h2 id="h52">Options</h2>
 <p>
 An option whose Argument column names a value consumes the next argument. The
 single-token options (<tt>-mm&lt;N&gt;</tt>, <tt>-s&lt;N&gt;</tt>) take their
@@ -220,7 +220,7 @@ value attached, with no space.
 </tr>
 </table>
 
-<h2>The input file</h2>
+<h2 id="h223">The input file</h2>
 <p>
 The one positional argument is the file to compile. It may appear anywhere among
 the options; the last non-option argument seen becomes the input file. If no
@@ -229,7 +229,7 @@ file cannot be read, it prints <tt>error: could not read input file</tt> and
 exits 1. The input path may be absolute or relative to the current directory.
 </p>
 
-<h2>Output and the emitted files</h2>
+<h2 id="h232">Output and the emitted files</h2>
 <p>
 With <tt>-o DIR</tt> the compiler writes a self-contained C89 tree into
 <tt>DIR</tt> (the directory must already exist) and returns. The emitted set is:
@@ -271,7 +271,7 @@ build. <tt>c89_emit.zig:10358-10506</tt> emits the build scripts;
 <tt>main.zig:1182-1544</tt> drives the two paths.
 </p>
 
-<h2>Memory and spill options</h2>
+<h2 id="h274">Memory and spill options</h2>
 <p>
 The pool budget (<tt>-m</tt>/<tt>--max-mem</tt>, or <tt>-mm&lt;N&gt;</tt>) and
 the spill level (<tt>-s&lt;N&gt;</tt>) trade RAM for disk I/O. Both are checked
@@ -282,7 +282,7 @@ Because the six spills hold AST, LIR, HASH, RES, SIDE, and EXTRA data,
 <tt>-s0</tt> is the low-memory default and <tt>-s6</tt> keeps everything in RAM.
 </p>
 
-<h2>Target and safety options</h2>
+<h2 id="h285">Target and safety options</h2>
 <p>
 The target defaults to Linux and is set by the last of <tt>-osl</tt>,
 <tt>-osw</tt>, or <tt>--target</tt>. It selects the emitted build scripts and
@@ -291,7 +291,7 @@ the platform headers; it does not change the Z98 source. Safety defaults to
 <tt>-fsafe</tt> and <tt>-ffast</tt> wins.
 </p>
 
-<h2>Diagnostic and analyzer options</h2>
+<h2 id="h294">Diagnostic and analyzer options</h2>
 <p>
 <tt>-e</tt>/<tt>--max-errors</tt> caps the count of diagnostics. The three
 <tt>--no-*-check</tt> options switch off the corresponding static analyzers.
@@ -302,7 +302,7 @@ otherwise suppress. <tt>--color</tt>, <tt>--error-format</tt>, and
 v90.
 </p>
 
-<h2>Declared but not wired</h2>
+<h2 id="h305">Declared but not wired</h2>
 <p>
 The following spellings are present in <tt>main.zig</tt> but no branch of
 <tt>parseArgs</tt> matches them. An argument that is one of them therefore falls
@@ -335,7 +335,7 @@ There are no data-file options: no <tt>--d*</tt> spelling is parsed.
 <tt>--dump-c89</tt> is the only dump option of the shipped <tt>zig1</tt>.
 </p>
 
-<h2>The seed build recipe</h2>
+<h2 id="h338">The seed build recipe</h2>
 <p>
 The compiler under test is rebuilt from the committed seed, not from a retired
 bootstrap. The recipe, the fixed-point gate, and the current seed values are in
@@ -344,7 +344,7 @@ bootstrap. The recipe, the fixed-point gate, and the current seed values are in
 which produces <tt>&lt;out_dir&gt;/zig1_5_clean</tt> and <tt>&lt;out_dir&gt;/lib/</tt>.
 </p>
 
-<h2>Exit status</h2>
+<h2 id="h347">Exit status</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Code</b></th>
@@ -364,7 +364,7 @@ which produces <tt>&lt;out_dir&gt;/zig1_5_clean</tt> and <tt>&lt;out_dir&gt;/lib
 </tr>
 </table>
 
-<h2>See also</h2>
+<h2 id="h367">See also</h2>
 <p>
 <a href="vol4-21-diagnostics.html">Diagnostics</a> for the numbers the compiler
 prints, <a href="vol3-16-memory-budgets.html">Volume III, Memory budgets</a> for

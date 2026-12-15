@@ -66,7 +66,7 @@ the rule differs from official Zig&nbsp;0.15.2, the difference is called
 out at the point where it bites.
 </p>
 
-<h2><a name="if"></a><tt>if</tt> and <tt>if</tt> expressions</h2>
+<h2 id="if"><a name="if"></a><tt>if</tt> and <tt>if</tt> expressions</h2>
 <p>
 An <tt>if</tt> statement takes a condition that must be a <tt>bool</tt>.
 Braces are optional around a single statement; the condition is not an
@@ -132,7 +132,7 @@ fn classify(value: i32) i32 {
 // classify -1 0 1
 </pre>
 
-<h2><a name="capture"></a>Capturing a payload: <tt>if (x) |v|</tt></h2>
+<h2 id="capture"><a name="capture"></a>Capturing a payload: <tt>if (x) |v|</tt></h2>
 <p>
 When the condition is an optional, the <tt>if</tt> can unwrap it with a
 capture. The capture binds the payload only on the branch where it
@@ -184,7 +184,7 @@ parse. Error unions, <tt>try</tt>, and <tt>catch</tt> are
 // error[2000]: expected expression
 </pre>
 
-<h2><a name="while"></a><tt>while</tt> and the continue-expression</h2>
+<h2 id="while"><a name="while"></a><tt>while</tt> and the continue-expression</h2>
 <p>
 A <tt>while</tt> loop takes a condition and a body; when the loop has a
 continue-expression after the colon, the expression runs after the body
@@ -236,7 +236,7 @@ while (down) |v| {
 // while opt 6
 </pre>
 
-<h2><a name="for"></a><tt>for</tt> over collections and ranges</h2>
+<h2 id="for"><a name="for"></a><tt>for</tt> over collections and ranges</h2>
 <p>
 The iteration statement has two halves: the iterable and the capture
 list. A collection &mdash; an array, a slice, a pointer to an array &mdash;
@@ -352,7 +352,7 @@ capture over an iterable with no resolvable element type (for example a
 for-item capture requires an iterable with a resolvable element type</tt>.
 </p>
 
-<h2><a name="switch"></a><tt>switch</tt>, ranges, and the mandatory <tt>else</tt></h2>
+<h2 id="switch"><a name="switch"></a><tt>switch</tt>, ranges, and the mandatory <tt>else</tt></h2>
 <p>
 <tt>switch</tt> compares one value against items and ranges. Items may be
 listed with commas, ranges come in two spellings &mdash;
@@ -454,7 +454,7 @@ switch (color) {
 // enum switch 3
 </pre>
 
-<h2><a name="labels"></a>Labels: loops and blocks</h2>
+<h2 id="labels"><a name="labels"></a>Labels: loops and blocks</h2>
 <p>
 Loops can be labeled, and <tt>break</tt> or <tt>continue</tt> can name a
 label to leave or advance an outer loop rather than the innermost one.
@@ -512,8 +512,8 @@ When a value has to come out of a block, use an <tt>if</tt> expression, a
 early exit only.
 </p>
 
-<h2><a name="honest"></a>Honesty: the edges of the measured rules</h2>
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<h2 id="honest"><a name="honest"></a>Honesty: the edges of the measured rules</h2>
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> The mandatory <tt>else</tt> is a Z98 divergence:
@@ -564,7 +564,7 @@ constant has no case to emit.
 </tr>
 </table>
 
-<h2>The example</h2>
+<h2 id="h567">The example</h2>
 <p>
 The whole chapter in one program. It exercises the brace-less
 <tt>if</tt>/<tt>else</tt>, an <tt>if</tt> expression, optional captures in
@@ -786,7 +786,7 @@ exhaustive enum <tt>switch</tt> produces the <tt>Blue</tt> value
 (<tt>3</tt>) without ever reaching its trap. The exit status is 0.
 </p>
 
-<h2>Running under Windows 98</h2>
+<h2 id="h789">Running under Windows 98</h2>
 <p>
 The same program builds for Win9x. <tt>src/build_owc.bat</tt> compiles the
 emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
@@ -803,7 +803,7 @@ OpenWatcom is not installed on the development host, so this <tt>build_owc.bat</
 </table>
 <p><i>Figure 27. Running <tt>control.exe</tt> under Windows 98.</i></p>
 
-<h2><a name="mistakes"></a>Common mistakes</h2>
+<h2 id="mistakes"><a name="mistakes"></a>Common mistakes</h2>
 <p>
 The mistakes below are the ones a programmer arriving from C (or from a
 newer Zig) makes first with control flow. Each corrected shape is the
@@ -879,7 +879,7 @@ not reach for <tt>if&nbsp;(a&nbsp;=&nbsp;3)</tt> as an assignment:
 assignments are statements, so the parser stops at the <tt>=</tt>.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h882">Where to go next</h2>
 <p>
 This chapter's predecessor is <a href="vol2-09-arrays-slices.html">Arrays
 and Slices</a>, whose collections are the iterables every <tt>for</tt>

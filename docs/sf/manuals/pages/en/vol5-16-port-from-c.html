@@ -25,7 +25,7 @@ the Better Choice</a>, and its Z98 twin. The C original is committed at
 shipped sample <tt>docs/sf/manuals/src/vol2/lisp_eval.z98</tt>.
 </p>
 
-<h2>Prerequisites</h2>
+<h2 id="h28">Prerequisites</h2>
 <ul>
 <li>The compiler rebuilt from the seed at
 <tt>/tmp/manual_seed/zig1_5_clean</tt>, with the standard library beside it in
@@ -43,7 +43,7 @@ pool. The C89 seam itself is
 <a href="vol5-12-c89-interop.html">Link Z98 output against C89 libraries</a>.</li>
 </ul>
 
-<h2>The idea</h2>
+<h2 id="h46">The idea</h2>
 <p>
 A port is not a rewrite. Most of the C file survives line for line: the
 arithmetic, the recursion, the shape of the <tt>switch</tt>. What changes is the
@@ -54,9 +54,24 @@ slices, errors, cleanup to <tt>defer</tt>, and ownership to the arena &mdash;
 because those five are where a C89 file carries its discipline by hand.
 </p>
 
-<h2>Steps</h2>
+<table class="steps" width="100%" border="1" cellpadding="5" cellspacing="0" bgcolor="#f0f0f0">
+<tr>
+<td>
+<b>SIX STEPS</b><br>
 <ol>
-<li>
+<li><a href="#step1">Read the C original</a></li>
+<li><a href="#step2">Build and run the C original</a></li>
+<li><a href="#step3">Translate the five C idioms</a></li>
+<li><a href="#step4">Read the Z98 twin</a></li>
+<li><a href="#step5">Build and run the Z98 twin</a></li>
+<li><a href="#step6">Confirm the port by the emitted type</a></li>
+</ol>
+</td>
+</tr>
+</table>
+<h2 id="h57">Steps</h2>
+<ol>
+<li id="step1">
 <p>
 Read the C original. It is the Volume&nbsp;II evaluator completed into one
 buildable file: an enum tag and a union payload per node, a status
@@ -126,7 +141,7 @@ reports the failure, before freeing the block once. The rest of the file
 construct-and-evaluate shape as the Z98 twin.
 </p>
 </li>
-<li>
+<li id="step2">
 <p>
 Build and run the C original, so you have a baseline to compare against. The
 flags are the era set: 32-bit, C89, no optimization, warnings on.
@@ -143,13 +158,13 @@ eval(10/(10-10)) caught DivideByZero
 That clean compile and the two lines are the contract the port must meet.
 </p>
 </li>
-<li>
+<li id="step3">
 <p>
 Translate the five C idioms. Work through them in this order; each has a short
 before and after taken from the two files.
 </p>
 
-<h3>Types: tag plus union to <tt>union(enum)</tt></h3>
+<h3 id="h152">Types: tag plus union to <tt>union(enum)</tt></h3>
 <p>
 C89 keeps the discriminator and the payload in two places, and nothing ties them
 together. Z98 makes them one sum type whose <tt>switch</tt> binds the payload:
@@ -171,7 +186,7 @@ The bounded integer types (<tt>i32</tt>, <tt>u32</tt>) replace <tt>int</tt>, and
 the recursion by pointer becomes a recursion by index.
 </p>
 
-<h3>Arrays to slices: a base pointer plus a count to <tt>[]Expr</tt></h3>
+<h3 id="h174">Arrays to slices: a base pointer plus a count to <tt>[]Expr</tt></h3>
 <p>
 The C node pool is an <tt>Expr&nbsp;*</tt> and a separate <tt>used</tt> count,
 so every access carries an implied bound the compiler cannot see. The Z98 twin
@@ -192,7 +207,7 @@ the actual mistake, and the emitter does not catch it &mdash; the generated C
 then fails to compile.
 </p>
 
-<h3>Errors: a status <tt>int</tt> and an out-parameter to an error union</h3>
+<h3 id="h195">Errors: a status <tt>int</tt> and an out-parameter to an error union</h3>
 <p>
 The C evaluator signals failure with <tt>-1</tt> and writes its result through
 <tt>*out</tt>; the caller is trusted to check the status. Z98 puts the failure in
@@ -218,7 +233,7 @@ the call site uses <tt>catch</tt>. This is the error-union material of
 <a href="vol5-07-errors.html">Model and propagate errors</a>.
 </p>
 
-<h3>Cleanup to <tt>defer</tt>: hand-written release to scope exit</h3>
+<h3 id="h221">Cleanup to <tt>defer</tt>: hand-written release to scope exit</h3>
 <p>
 C89 runs its cleanup by hand on every path: the C original frees the block after
 the last evaluation. Where the resource is not arena-backed &mdash; a file, a
@@ -230,7 +245,7 @@ is nothing left to defer; the committed sample
 idiom.
 </p>
 
-<h3>Ownership to the arena: <tt>malloc</tt>/<tt>free</tt> to <tt>std.arena</tt></h3>
+<h3 id="h233">Ownership to the arena: <tt>malloc</tt>/<tt>free</tt> to <tt>std.arena</tt></h3>
 <p>
 The C original already hand-rolls an arena: one <tt>malloc</tt> for a block of
 nodes, bump allocation through <tt>pool.used</tt>, and one <tt>free</tt> at the
@@ -254,7 +269,7 @@ and a stale pointer cannot be freed twice. Exhausting the arena is a caught
 error, not a null dereference.
 </p>
 </li>
-<li>
+<li id="step4">
 <p>
 Read the Z98 twin. It is the whole program, and it already ships at
 <tt>docs/sf/manuals/src/vol2/lisp_eval.z98</tt>:
@@ -332,7 +347,7 @@ checked <tt>-1</tt>. The nodes reference each other by <tt>u32</tt> index rather
 than by pointer, which is what lets the whole graph live in one slice.
 </p>
 </li>
-<li>
+<li id="step5">
 <p>
 Build and run the Z98 twin, exactly as in
 <a href="vol5-02-build-single.html">Build a single file</a>. The emitted
@@ -355,7 +370,7 @@ The compiler requires the output directory to exist, which is why the commands
 create <tt>/tmp/portc_z98</tt> first.
 </p>
 </li>
-<li>
+<li id="step6">
 <p>
 Confirm the port by the emitted type. The error union the C status encoded by
 convention is now a real return type in the generated C89:
@@ -375,7 +390,7 @@ linker sees. The mangling rules are in
 </li>
 </ol>
 
-<h2>Verify it worked</h2>
+<h2 id="h378">Verify it worked</h2>
 <p>
 Both programs print the same two lines and exit <tt>0</tt>:
 </p>
@@ -397,7 +412,7 @@ status. If you see both lines from both binaries, the translation holds at the
 one place a port can silently break: the failure path.
 </p>
 
-<h2>Common mistakes</h2>
+<h2 id="h400">Common mistakes</h2>
 <ul>
 <li><b>Ignoring the error union.</b> The direct translation of C89's unchecked
 status is a dropped Z98 result, which the compiler rejects:
@@ -437,7 +452,7 @@ has no counterpart; lifetime is the arena's reset. Use <tt>defer</tt> only for
 resources the arena does not own.</li>
 </ul>
 
-<h2>Where to go next</h2>
+<h2 id="h440">Where to go next</h2>
 <p>
 The C89 convention-to-type moves in this guide are the subject of
 <a href="vol2-01-honest-comparison.html">Volume&nbsp;II, Honesty: When C89 Is

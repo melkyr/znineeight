@@ -26,7 +26,7 @@ is the C++ companion to
 harder of the two because C++98 sits <i>above</i> Z98 rather than beside it.
 </p>
 
-<h2>Prerequisites</h2>
+<h2 id="h29">Prerequisites</h2>
 <ul>
 <li>The compiler rebuilt from the seed at
 <tt>/tmp/manual_seed/zig1_5_clean</tt>, with the standard library beside it in
@@ -48,7 +48,7 @@ and <a href="vol5-16-port-from-c.html">Port a C File to Z98</a> for the idiom
 checklist this guide extends.</li>
 </ul>
 
-<h2>The idea</h2>
+<h2 id="h51">The idea</h2>
 <p>
 A C++98 port is not symmetrical with a C89 port. In a C89 file the discipline is
 carried by convention &mdash; a status <tt>int</tt>, a hand-written
@@ -69,9 +69,24 @@ the honest move is to leave that part in C++98 and join it at the declared
 the second column is empty is the port this guide exists to prevent.
 </p>
 
-<h2>Steps</h2>
+<table class="steps" width="100%" border="1" cellpadding="5" cellspacing="0" bgcolor="#f0f0f0">
+<tr>
+<td>
+<b>SIX STEPS</b><br>
 <ol>
-<li>
+<li><a href="#step1">Templates to concrete containers</a></li>
+<li><a href="#step2">RAII to defer and errdefer</a></li>
+<li><a href="#step3">Exceptions to an error union</a></li>
+<li><a href="#step4">What honestly does not translate</a></li>
+<li><a href="#step5">The extern "C" seam</a></li>
+<li><a href="#step6">Decide per module</a></li>
+</ol>
+</td>
+</tr>
+</table>
+<h2 id="h72">Steps</h2>
+<ol>
+<li id="step1">
 <p>
 <b>Templates: <tt>Stack&lt;T&gt;</tt> to one concrete container per element
 type.</b> A template is the abstraction Z98 most deliberately lacks. C++98 writes
@@ -145,7 +160,7 @@ when a wide set of types makes the per-instantiation bodies the deliberate cost
 you have accepted.
 </p>
 </li>
-<li>
+<li id="step2">
 <p>
 <b>RAII: a destructor to <tt>defer</tt> and <tt>errdefer</tt>.</b> A C++98 class
 runs its destructor automatically on every exit path, including the one where an
@@ -203,7 +218,7 @@ per-object destructor to write and no unwinder to run it. That is
 <a href="vol2-14-arena.html">Volume&nbsp;II chapter&nbsp;14</a>.
 </p>
 </li>
-<li>
+<li id="step3">
 <p>
 <b>Exceptions: <tt>throw</tt> to an error union.</b> C++98's <tt>throw</tt> is
 the heaviest abstraction in the module, because the failure is handed to a
@@ -248,7 +263,7 @@ The checked path costs a branch, not a runtime. The full error mechanics are
 <a href="vol5-07-errors.html">Model and propagate errors</a>.
 </p>
 </li>
-<li>
+<li id="step4">
 <p>
 <b>What honestly does not translate: the run-time type oracle and the open
 generic.</b> C++98's virtual dispatch is only half the story; the other half is
@@ -295,7 +310,7 @@ no Z98 shape that matches. That part is the honest exception: keep it in C++98,
 and connect it at the seam in the next step.
 </p>
 </li>
-<li>
+<li id="step5">
 <p>
 <b>The seam: <tt>extern&nbsp;"C"</tt>, because C++98 mangles and Z98 does
 not.</b> A C89 module joins a Z98 project invisibly, because Z98 emits C89. A
@@ -319,7 +334,7 @@ what Z98 does in the type. The full interop surface is
 <a href="vol5-12-c89-interop.html">Link Z98 output against C89 libraries</a>.
 </p>
 </li>
-<li>
+<li id="step6">
 <p>
 <b>Decide per module, and write the decision down.</b> A port is a sequence of
 per-module choices, not one verdict. Use the table below for each module in
@@ -363,7 +378,7 @@ affordable</td>
 </li>
 </ol>
 
-<h2>Verify it worked</h2>
+<h2 id="h366">Verify it worked</h2>
 <p>
 All three Z98 twins above build with the seed compiler and run to the ends their
 recorded transcripts reach. The <tt>defer.z98</tt> transcript is in its step
@@ -398,7 +413,7 @@ twin that builds and runs, and that the one with no shape is named and left wher
 it belongs rather than half-translated.
 </p>
 
-<h2>Common mistakes</h2>
+<h2 id="h401">Common mistakes</h2>
 <ul>
 <li><b>Dropping the error union.</b> The C++98 habit of ignoring a return value
 meets a compiler that refuses:
@@ -439,7 +454,7 @@ it is about to be reworked and its abstraction turns out not to be needed; until
 then let it work and write the new code in Z98 beside it.</li>
 </ul>
 
-<h2>Where to go next</h2>
+<h2 id="h442">Where to go next</h2>
 <p>
 The C port this guide extends, and the idiom checklist it shares, is
 <a href="vol5-16-port-from-c.html">Port a C File to Z98</a>. The seam that lets

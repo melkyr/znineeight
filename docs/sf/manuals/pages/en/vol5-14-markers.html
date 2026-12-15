@@ -21,7 +21,7 @@ This guide turns on the compiler's marker channel with
 the compiler did while it built a program.
 </p>
 
-<h2>Prerequisites</h2>
+<h2 id="h24">Prerequisites</h2>
 <ul>
 <li>The compiler rebuilt from the seed at
 <tt>/tmp/manual_seed/zig1_5_clean</tt>, with the standard library beside it in
@@ -38,9 +38,24 @@ error, so the only other tool needed is a way to filter it.</li>
 binary; markers debug the build that produced it.</li>
 </ul>
 
-<h2>Steps</h2>
+<table class="steps" width="100%" border="1" cellpadding="5" cellspacing="0" bgcolor="#f0f0f0">
+<tr>
+<td>
+<b>SIX STEPS</b><br>
 <ol>
-<li>
+<li><a href="#step1">Turn on the channel</a></li>
+<li><a href="#step2">Read the top of the stream</a></li>
+<li><a href="#step3">Filter the stream</a></li>
+<li><a href="#step4">Know which API produces what you read</a></li>
+<li><a href="#step5">Read the memory report</a></li>
+<li><a href="#step6">Remember what markers are and are not</a></li>
+</ol>
+</td>
+</tr>
+</table>
+<h2 id="h41">Steps</h2>
+<ol>
+<li id="step1">
 <p>
 Turn on the channel. <tt>--markers</tt> is the only switch; without it the
 compiler writes nothing to the marker channel. Redirect standard error to a
@@ -73,7 +88,7 @@ go to standard error, so always redirect the stream when a compile might also
 emit an error.
 </p>
 </li>
-<li>
+<li id="step2">
 <p>
 Read the top of the stream. It shows the pipeline phases in order: allocation,
 then the type registry, then the string interner.
@@ -118,7 +133,7 @@ bucket growth; the named arenas &mdash; <tt>perm</tt>, <tt>module</tt>,
 a new type, carrying its kind, the id of its name string, and the new type id.
 </p>
 </li>
-<li>
+<li id="step3">
 <p>
 Filter the stream. Every marker begins on its own line, so <tt>grep</tt> is the
 whole query language. Count the phases to see the shape of a compile:
@@ -167,7 +182,7 @@ never <tt>strings</tt>: the marker channel can carry bytes that
 <tt>strings</tt> silently drops.
 </p>
 </li>
-<li>
+<li id="step4">
 <p>
 Know which API produces what you are reading. The live stream comes from the
 <tt>measureMarkerWrite*</tt> family in <tt>sf/src/pal.zig</tt>:
@@ -214,7 +229,7 @@ compile-time instrumentation and are not live output either. Only the
 <tt>measureMarkerWrite*</tt> sites produce the stream you just captured.
 </p>
 </li>
-<li>
+<li id="step5">
 <p>
 The same channel carries the memory report. <tt>--track-memory</tt> writes its
 one-line peak-memory summary through <tt>measureMarkerWrite</tt>, so it also
@@ -236,7 +251,7 @@ same budget instrument described in <a href="vol4-17-memory.html">Volume&nbsp;IV
 &mdash; Memory budgets</a>.
 </p>
 </li>
-<li>
+<li id="step6">
 <p>
 Two things about markers are worth saying plainly. First, they are diagnostic
 text, not a contract: the prefixes live in the compiler's source and can change
@@ -252,7 +267,7 @@ arena grew, which function was emitted.
 </li>
 </ol>
 
-<h2>Verify it worked</h2>
+<h2 id="h255">Verify it worked</h2>
 <p>
 The transcripts above are the captured output of those commands against a
 compiler installed at <tt>/tmp/manual_seed</tt>. Four things together prove the
@@ -268,7 +283,7 @@ confirms that the report and the stream share one gate. If you see those, the
 compiler trace is one flag away.
 </p>
 
-<h2>Common mistakes</h2>
+<h2 id="h271">Common mistakes</h2>
 <ul>
 <li><b>Forgetting to redirect standard error.</b> Markers and diagnostics share
 standard error, so an unredirected <tt>--markers</tt> compile floods the
@@ -300,7 +315,7 @@ diagnostic text that can change with the compiler. Script them only with that
 caveat in mind.</li>
 </ul>
 
-<h2>Where to go next</h2>
+<h2 id="h303">Where to go next</h2>
 <p>
 The marker channel is catalogued with every prefix, phase, and emitting source
 site in <a href="vol4-20-markers.html">Volume&nbsp;IV &mdash; Pipeline

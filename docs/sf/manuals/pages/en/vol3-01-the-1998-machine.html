@@ -38,7 +38,7 @@ A design is measured against that picture, and a picture borrowed from the
 development host measures the wrong machine.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffffc8">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-note.gif" width="16" height="16" alt="Note"></td>
 <td><b>Era framing.</b> Statements here about the era's processors, memory,
@@ -53,7 +53,7 @@ the measurement tool named below are the compiler's own.</td>
 </tr>
 </table>
 
-<h2>What you expect</h2>
+<h2 id="h56">What you expect</h2>
 <p>
 Two expectations arrive with a reader from a modern machine, and both need
 setting aside before the envelope can be read.
@@ -83,7 +83,7 @@ decides whether it runs at all. That is the sentence this chapter is built to
 make true, and the sections below carry its arithmetic.
 </p>
 
-<h2>What you get</h2>
+<h2 id="h86">What you get</h2>
 <p>
 The baseline machine, named. It is the machine the volume assumes, the floor a
 program has to run on, and the picture every later decision &mdash; resolution,
@@ -139,7 +139,7 @@ optional second path</td>
 </tr>
 </table>
 
-<h3>The baseline machine</h3>
+<h3 id="h142">The baseline machine</h3>
 <p>
 The Pentium II is a 32-bit processor, little-endian, with a single execution
 core. The 233&nbsp;MHz part was the entry model of the line introduced in 1997,
@@ -184,7 +184,7 @@ it is part of the envelope, and chapter&nbsp;6 develops what fitting inside it
 costs.
 </p>
 
-<h3>What you can assume</h3>
+<h3 id="h187">What you can assume</h3>
 <p>
 These are the assumptions a program may make about the baseline. Each is either
 an era fact about the hardware or a Z98 fact about the emitted code, and each is
@@ -218,7 +218,7 @@ because two instruction streams on one core take turns (chapter&nbsp;9,
 <i>planned</i>).</li>
 </ul>
 
-<h3>What you cannot assume</h3>
+<h3 id="h221">What you cannot assume</h3>
 <p>
 These are the assumptions that break a design when it makes them. They are the
 other half of the envelope, and they are the subject
@@ -248,7 +248,7 @@ here and emits for the era machine; the two are not the same computer, and a
 measurement taken here is a hint, not a proof.</li>
 </ul>
 
-<h3>Why memory, not the processor, is the binding constraint</h3>
+<h3 id="h251">Why memory, not the processor, is the binding constraint</h3>
 <p>
 This is the load-bearing claim of the chapter, and the arithmetic makes it
 plain. A Pentium II at 233&nbsp;MHz executes hundreds of millions of
@@ -305,7 +305,7 @@ that finds bytes somewhere. <a href="vol3-16-memory-budgets.html">Chapter&nbsp;1
 does the arithmetic in full.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> The single most useful number on this page is
@@ -318,7 +318,7 @@ but &ldquo;what is this spending, and on what?&rdquo; &mdash; and the arena and
 </tr>
 </table>
 
-<h2>The trade</h2>
+<h2 id="h321">The trade</h2>
 <p>
 Read the assumptions and the arithmetic together and one trade appears. The
 machine is a fixed envelope, and designing inside it buys two things: the
@@ -347,7 +347,7 @@ other tools run on the same processor, use the same memory, and write to the
 same display. Swapping the language does not raise the envelope.
 </p>
 
-<h2>The way over it</h2>
+<h2 id="h350">The way over it</h2>
 <p>
 The way over the machine's limits is a habit, not a library, and it starts
 before the first line of code. Stated as rules:
@@ -381,7 +381,7 @@ the cooperative model, chapter&nbsp;16 budgets the memory, and chapter&nbsp;6
 names the limits each rule answers.
 </p>
 
-<h2>Common mistakes</h2>
+<h2 id="h384">Common mistakes</h2>
 <p>
 The chapter has no code sample, because the envelope is not fixed by code. The
 mistakes below are the ones a reader makes when the machine is treated as a
@@ -424,7 +424,7 @@ the machine. A design that touches it in the hot path spends its time waiting;
 read in blocks, cache in memory, and keep the disk where it belongs.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h427">Where to go next</h2>
 <p>
 This chapter draws the envelope. The next chapter,
 <a href="vol3-02-honesty-inventory.html">chapter&nbsp;2, Honesty: what Z98 does

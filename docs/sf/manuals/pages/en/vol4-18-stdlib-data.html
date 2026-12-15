@@ -34,7 +34,7 @@ the in-place ordering helpers (<a href="#sort"><tt>std_sort</tt></a>,
 None of them changes <tt>std.zig</tt>.
 </p>
 
-<h2>Module index</h2>
+<h2 id="h37">Module index</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Module</b></th>
@@ -73,7 +73,7 @@ None of them changes <tt>std.zig</tt>.
 </tr>
 </table>
 
-<h2><a name="map"></a>std_map</h2>
+<h2 id="map"><a name="map"></a>std_map</h2>
 <p>
 <tt>std_map</tt> is three concrete open-addressed hash tables, all using Robin
 Hood insertion and backward-shift deletion. There is no generic map and no
@@ -217,7 +217,7 @@ when a batch needs ordering, and <tt>std_map</tt> when lookup by key is the
 operation that matters.
 </p>
 
-<h2><a name="sort"></a>std_sort</h2>
+<h2 id="sort"><a name="sort"></a>std_sort</h2>
 <p>
 <tt>std_sort</tt> is an in-place introsort over a caller-supplied vtable. The
 vtable exposes length, less-than, and swap callbacks over a <tt>*void</tt> data
@@ -278,7 +278,7 @@ not stable, so a caller that needs stability must sort on a total order such as
 a composite key.
 </p>
 
-<h2><a name="heap"></a>std_heap</h2>
+<h2 id="heap"><a name="heap"></a>std_heap</h2>
 <p>
 <tt>std_heap</tt> is a binary min-heap over <tt>(i64 key, *void value)</tt>
 entries. It orders first by key and then by a monotonically increasing insertion
@@ -345,7 +345,7 @@ heap walk, and <a href="#sort"><tt>std_sort</tt></a> when the whole set must be
 ordered once.
 </p>
 
-<h2><a name="rle"></a>std_rle</h2>
+<h2 id="rle"><a name="rle"></a>std_rle</h2>
 <p>
 <tt>std_rle</tt> is a byte-oriented run-length encoder. A stream starts with a
 four-byte little-endian <tt>u32</tt> decoded-length prefix, followed by tokens.
@@ -396,7 +396,7 @@ truncated stream yields a zero-filled tail, and an overlong run is clamped to
 the declared decoded length. It never reads out of bounds.
 </p>
 
-<h2><a name="parse"></a>std_parse</h2>
+<h2 id="parse"><a name="parse"></a>std_parse</h2>
 <p>
 <tt>std_parse</tt> is pure and imports nothing. Parsing rejects whitespace, a
 leading <tt>+</tt>, and underscores; malformed input and overflow return
@@ -481,7 +481,7 @@ digits, the decimal point, and 17 fraction digits. If the buffer cannot hold the
 rendered text, <tt>ftoa</tt> writes nothing and returns an empty slice.
 </p>
 
-<h2><a name="bencode"></a>std_bencode</h2>
+<h2 id="bencode"><a name="bencode"></a>std_bencode</h2>
 <p>
 <tt>std_bencode</tt> is the BitTorrent bencode reader and writer. The decoded
 form is a <tt>Value</tt> tagged union, with lists as <tt>[]Value</tt> and

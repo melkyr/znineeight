@@ -21,7 +21,7 @@ translation unit beside it, and links the two objects into one program, with
 calls crossing the seam in both directions.
 </p>
 
-<h2>Prerequisites</h2>
+<h2 id="h24">Prerequisites</h2>
 <ul>
 <li>The compiler rebuilt from the seed at
 <tt>/tmp/manual_seed/zig1_5_clean</tt>, with the standard library beside it in
@@ -41,7 +41,7 @@ emitted C. For the full contract beneath the procedure, keep
 open.</li>
 </ul>
 
-<h2>The idea</h2>
+<h2 id="h44">The idea</h2>
 <p>
 A Z98 module is not a closed box: <tt>zig1 -o DIR</tt> writes a self-contained
 tree of <tt>.c</tt>/<tt>.h</tt> files and a companion <tt>build_target.sh</tt>,
@@ -58,9 +58,23 @@ collide. The guide&nbsp;11 samples covered borrowing; this one covers lending
 and the link.
 </p>
 
-<h2>Steps</h2>
+<table class="steps" width="100%" border="1" cellpadding="5" cellspacing="0" bgcolor="#f0f0f0">
+<tr>
+<td>
+<b>FIVE STEPS</b><br>
 <ol>
-<li>
+<li><a href="#step1">Emit the Z98 module</a></li>
+<li><a href="#step2">Read the seam off the emitted C</a></li>
+<li><a href="#step3">Write the hand C89 unit</a></li>
+<li><a href="#step4">Copy and link the whole directory</a></li>
+<li><a href="#step5">Make it repeatable with the build script</a></li>
+</ol>
+</td>
+</tr>
+</table>
+<h2 id="h61">Steps</h2>
+<ol>
+<li id="step1">
 <p>
 Emit the Z98 module. Start at the repository root, create the output folder
 (the compiler requires it to exist), then emit:
@@ -97,7 +111,7 @@ the object file so the C unit can call it. <tt>pub fn main</tt> is the ordinary
 entry point and stays internal.
 </p>
 </li>
-<li>
+<li id="step2">
 <p>
 Read the seam off the emitted C. The exported function keeps its source name,
 and the borrowed call appears under the C name too. In
@@ -142,7 +156,7 @@ already defined and exported. The mangling rules behind this are
 <tt>docs/reference/c89_emission.md</tt>.
 </p>
 </li>
-<li>
+<li id="step3">
 <p>
 Write the hand C89 unit. It is plain C89 with no Z98 header and no runtime
 include: one <tt>extern</tt> prototype for the symbol Z98 lends, and one
@@ -167,7 +181,7 @@ line. Nothing else is needed: no <tt>#include</tt> of the Z98 module, no
 compatibility header. The seam is the C ABI.
 </p>
 </li>
-<li>
+<li id="step4">
 <p>
 Copy the hand unit into the emitted tree and link the whole directory as one C
 program. <tt>zig1 -o</tt> made the tree self-contained, so <tt>-I .</tt> is
@@ -194,7 +208,7 @@ runtime), which is why the supported build flags include
 errors; the binary runs.
 </p>
 </li>
-<li>
+<li id="step5">
 <p>
 Make it repeatable with the emitted build script. The compiler writes
 <tt>build_target.sh</tt> beside the C, and it already carries the exact flags
@@ -234,7 +248,7 @@ expected to work in the <tt>mingw</tt> branch when the tree was emitted with
 </li>
 </ol>
 
-<h2>Verify it worked</h2>
+<h2 id="h237">Verify it worked</h2>
 <p>
 The transcripts in Steps&nbsp;4&ndash;5 are the recorded output of the committed
 samples; re-running those commands reproduces them. The linked program prints
@@ -247,7 +261,7 @@ cross-object call resolve. If you see <tt>225</tt>, the C89 seam is wired in
 both directions.
 </p>
 
-<h2>Common mistakes</h2>
+<h2 id="h250">Common mistakes</h2>
 <ul>
 <li><b>Declaring the Z98 function <tt>pub fn</tt> instead of <tt>export fn</tt>.</b>
 <tt>pub</tt> gives the function external linkage but keeps the Z98-mangled name,
@@ -290,7 +304,7 @@ script does not pass <tt>-Werror</tt>. Adding <tt>-Werror</tt> turns a working
 build red over unused static helpers.</li>
 </ul>
 
-<h2>Where to go next</h2>
+<h2 id="h293">Where to go next</h2>
 <p>
 <tt>export</tt> and the mangling it bypasses are covered with the rest of the
 seam on <a href="vol3-11-talking-to-c.html">Volume&nbsp;III, Talking to C</a>;

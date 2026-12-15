@@ -36,7 +36,7 @@ the compiler. Both are real, both are documented here from captured runs, and
 neither needs a feature Z98 does not have.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffffc8">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-note.gif" width="16" height="16" alt="Note"></td>
 <td><b>What is measured here.</b> This chapter has no sample program and no
@@ -51,7 +51,7 @@ to run; the file names, line numbers, and function names do not.</td>
 </tr>
 </table>
 
-<h2>Why this chapter has no sample</h2>
+<h2 id="h54">Why this chapter has no sample</h2>
 <p>
 Every other chapter in the second half of this volume ends with a program that
 really ran: the coroutine scheduler of <a href="vol3-10-coroutine-program.html">chapter&nbsp;10</a>,
@@ -71,7 +71,7 @@ technique is the same for all of them. The point of the chapter is the method,
 and the method is small.
 </p>
 
-<h2>The debugger belongs to the C compiler</h2>
+<h2 id="h74">The debugger belongs to the C compiler</h2>
 <p>
 A modern toolchain ships the debugger with the language: the compiler knows the
 source format, so the debugger knows it too, and the two agree on file names,
@@ -100,7 +100,7 @@ the debugging surface. The compiler has already done the hard part. It moved
 your program into C; the rest is standard C tooling.
 </p>
 
-<h2>Emit, then build</h2>
+<h2 id="h103">Emit, then build</h2>
 <p>
 The first step is the one from <a href="vol3-08-win9x.html">chapter&nbsp;8</a>
 and every build in this volume: point the compiler at your source and an output
@@ -164,7 +164,7 @@ debug alias: with <tt>-o</tt> it writes the per-module <tt>.c</tt>/<tt>.h</tt>
 files, and without <tt>-o</tt> it writes a single file to standard output.
 </p>
 
-<h2>The <tt>cd DIR</tt> gotcha and the include path</h2>
+<h2 id="h167">The <tt>cd DIR</tt> gotcha and the include path</h2>
 <p>
 Before the debug information, one trap, because it is the first wall a reader
 hits. The emitted tree carries its own headers, and the emitted C includes them
@@ -215,7 +215,7 @@ Compile inside <tt>DIR</tt>, or give every output an absolute path. Either way,
 know which directory the command thinks it is in.
 </p>
 
-<h2>Build with debug information</h2>
+<h2 id="h218">Build with debug information</h2>
 <p>
 The build script is the ordinary build. For debugging you rebuild the emitted C
 by hand with <tt>-g</tt> added and <tt>-O0</tt> kept &mdash; the same flags the
@@ -247,7 +247,7 @@ error is silent, so the habit is to add <tt>-g</tt> the first time, not after
 an hour of confused stepping.
 </p>
 
-<h2>A first gdb session</h2>
+<h2 id="h250">A first gdb session</h2>
 <p>
 With a <tt>-g</tt> binary in hand, the session is standard. Start by stopping
 at the C entry point and asking where you are. This is a real batch session
@@ -289,7 +289,7 @@ directly. The section after the next one does exactly that for a function that
 takes arguments, so you can see values as well as lines.
 </p>
 
-<h2>Finding your function in the generated C</h2>
+<h2 id="h292">Finding your function in the generated C</h2>
 <p>
 The names are the only part of the debug session that is genuinely different
 from ordinary C. Every Z98 function becomes a C function named
@@ -358,7 +358,7 @@ one above. The name is stable across builds; the line number shifts when you
 edit the source, so use the name when you can.
 </p>
 
-<h2>Reading the generated C</h2>
+<h2 id="h361">Reading the generated C</h2>
 <p>
 The reason this workflow is workable is that the generated C is legible. Ask
 <tt>gdb</tt> to list the function you stopped in and you see the emitted body,
@@ -407,7 +407,7 @@ chapter&nbsp;16</a> both come back here: the structs you print in gdb are laid
 out exactly as the C says, because the C <i>is</i> the layout.
 </p>
 
-<h2>Debugging the compiler: the <tt>--markers</tt> channel</h2>
+<h2 id="h410">Debugging the compiler: the <tt>--markers</tt> channel</h2>
 <p>
 Sometimes the bug is not in your program. The output is wrong, you have read
 your source twice, and the suspicion settles on the compiler that translated
@@ -513,7 +513,7 @@ are now running. That division is the whole reason this chapter has two halves:
 <tt>gdb</tt> for the binary, <tt>--markers</tt> for the build that made it.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffffc8">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-note.gif" width="16" height="16" alt="Note"></td>
 <td><b>A related switch.</b> The compiler's memory profiler is reachable
@@ -524,7 +524,7 @@ arena, but it emits through the marker stream, so it only shows anything when
 </tr>
 </table>
 
-<h2>Two debuggers, side by side</h2>
+<h2 id="h527">Two debuggers, side by side</h2>
 <p>
 Put the two halves together and the decision is a single question: is the wrong
 answer in the program or in the compiler? The table is the map.
@@ -565,7 +565,7 @@ produced. The second row is the rare case, and even it does not require a
 debugger UI; it requires a trace and the discipline to read it.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> There is no windowed debugger UI in Z98. What there is:
@@ -581,7 +581,7 @@ lines back to the Z98 source when you ask for the map.</td>
 </tr>
 </table>
 
-<h2>Opt-in source-level debugging with <tt>z9dbg</tt></h2>
+<h2 id="h584">Opt-in source-level debugging with <tt>z9dbg</tt></h2>
 <p>
 The generated-C workflow above needs nothing from the compiler. Source-level
 stops need two opt-ins: <tt>zig1 -d</tt> for the map sidecars, and a debug build
@@ -609,7 +609,7 @@ terminate-on-quit; Linux detaches and leaves the debuggee alive.
 contract. The default build and emitted C are unchanged.
 </p>
 
-<h2>Common mistakes</h2>
+<h2 id="h612">Common mistakes</h2>
 <p>
 The chapter has no program sample, but the workflow has a small set of failures
 that account for most of the wasted time. They are listed in the order they are
@@ -676,7 +676,7 @@ statements and can make a source line step in an order that does not match the
 code you are reading, which turns a debugger into a source of confusion.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h679">Where to go next</h2>
 <p>
 The ingredient this chapter relies on is the one
 <a href="vol3-03-when-c89.html">chapter&nbsp;3</a> made load-bearing: Z98

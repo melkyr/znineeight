@@ -44,7 +44,7 @@ Windows oracle, and the section <a href="#boundary">Under Windows 98</a> states
 exactly what ran, on what, and what was only emitted.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffffc8">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-note.gif" width="16" height="16" alt="Note"></td>
 <td><b>What is measured here.</b> Every Win32 declaration on this page was
@@ -62,7 +62,7 @@ screenshot stays the figure.</td>
 </tr>
 </table>
 
-<h2>What the debug API is for</h2>
+<h2 id="h65">What the debug API is for</h2>
 <p>
 A user-mode debugger on Windows is a client of the kernel's debugging service.
 The service has three jobs. It lets you create a process already attached to
@@ -93,7 +93,7 @@ and an ordinary process is what Z98 emits. The three calls that matter most
 <tt>kernel32</tt> entry points any C debugger would call.
 </p>
 
-<h2>Starting the target: <tt>CreateProcess</tt> with a debug flag</h2>
+<h2 id="h96">Starting the target: <tt>CreateProcess</tt> with a debug flag</h2>
 <p>
 The first Win32 function of the loop is one you may have met already if you have
 launched a child process from C: <tt>CreateProcessA</tt>. Its ten parameters are
@@ -148,7 +148,7 @@ for, so the extra call earns its place:
 extern "stdcall" fn GetEnvironmentVariableA(name: [*]const u8, buf: [*]u8, size: u32) u32;
 </pre>
 
-<h2><tt>DEBUG_EVENT</tt>: a structure you declare yourself</h2>
+<h2 id="h151"><tt>DEBUG_EVENT</tt>: a structure you declare yourself</h2>
 <p>
 Once the target exists, the system reports to you with a stream of
 <tt>DEBUG_EVENT</tt> records. The header's definition is a header and a union:
@@ -210,7 +210,7 @@ load-module, create-thread, and debug-string events; the sample handles the two
 it needs and continues past the rest, which is the correct default.
 </p>
 
-<h2>Waiting and continuing</h2>
+<h2 id="h213">Waiting and continuing</h2>
 <p>
 The loop is two calls. <tt>WaitForDebugEvent</tt> blocks until an event is
 available, fills the buffer, and returns nonzero; a zero return means the
@@ -246,7 +246,7 @@ its own breakpoints will let them crash the target. The sample reports
 breakpoint.
 </p>
 
-<h2><tt>GetThreadContext</tt> and the <tt>CONTEXT</tt> block</h2>
+<h2 id="h249"><tt>GetThreadContext</tt> and the <tt>CONTEXT</tt> block</h2>
 <p>
 When the target is stopped, its registers are available through the thread
 handle you received in the create-process event:
@@ -290,7 +290,7 @@ stopped, and write it back with <tt>SetThreadContext</tt> to steer the target
 &mdash; the write twin is the same structure with the same flags.
 </p>
 
-<h2>Reading and writing the target: <tt>INT3</tt></h2>
+<h2 id="h293">Reading and writing the target: <tt>INT3</tt></h2>
 <p>
 A stopped target's address space is a memory range you can read and write with
 the same API you would use on your own process:
@@ -350,7 +350,7 @@ than casting a raw pointer across the boundary. It is the same discipline
 boundary, applied to a target that may be a different process entirely.
 </p>
 
-<h2>Mapping the target: the <tt>_MEMORY_BASIC_INFORMATION</tt> workaround</h2>
+<h2 id="h353">Mapping the target: the <tt>_MEMORY_BASIC_INFORMATION</tt> workaround</h2>
 <p>
 The last function the sample calls answers the question "what is this memory?"
 <tt>VirtualQuery</tt> takes an address, a buffer, and the buffer's size, and
@@ -401,7 +401,7 @@ generator, and that <tt>windows.h</tt> included by <tt>@cInclude</tt> supplies
 the compiler-side definition that checks the call.
 </p>
 
-<h2>The sample: <tt>dbg-mini.z98</tt></h2>
+<h2 id="h404">The sample: <tt>dbg-mini.z98</tt></h2>
 <p>
 The sample is a complete, if minimal, debugger. It builds the command line from
 <tt>COMSPEC</tt>, launches the interpreter under
@@ -613,7 +613,7 @@ pub fn main() void {
 }
 </pre>
 
-<h3>Walking the sample</h3>
+<h3 id="h616">Walking the sample</h3>
 <p>
 The program opens by building its command line. It asks for <tt>COMSPEC</tt>
 into a 260-byte buffer, copies the shell path into the command-line buffer, and
@@ -654,7 +654,7 @@ stops reporting cannot hang the debugger; both guards are the kind of discipline
 a debugger needs everywhere.
 </p>
 
-<h3>The transcript</h3>
+<h3 id="h657">The transcript</h3>
 <p>
 Compiled for the Windows target and cross-built through the committed harness,
 then run under the dedicated 32-bit wine prefix:
@@ -698,7 +698,7 @@ host. That is the strongest statement the page can make about this run, and the
 next section is honest about what it does and does not cover.
 </p>
 
-<h2><a name="boundary">Under Windows 98</a></h2>
+<h2 id="boundary"><a name="boundary">Under Windows 98</a></h2>
 <p>
 This is the Win-only chapter, and the boundary needs to be stated precisely
 because Task&nbsp;0 of this volume found that the first probe only exercised the
@@ -770,7 +770,7 @@ The Linux build is not a fallback here: because the sample includes
 </table>
 <p><i>Figure 38. Running <tt>dbg-mini.exe</tt> under Windows 98.</i></p>
 
-<h2>The trade</h2>
+<h2 id="h773">The trade</h2>
 <p>
 Writing a debugger in Z98 is the same trade as writing any Win32 program in Z98,
 with the stakes raised. You get the real operating-system service, declared with
@@ -798,7 +798,7 @@ context flags, and the restore &mdash; and the way to pay it is to keep those
 parts small and to copy the sample's structure rather than to improvise it.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> This is a debugger for one target, one thread, and one
@@ -814,7 +814,7 @@ steer the target, a table of saved bytes for many breakpoints, and the other
 </tr>
 </table>
 
-<h2><a name="common-mistakes">Common mistakes</a></h2>
+<h2 id="common-mistakes"><a name="common-mistakes">Common mistakes</a></h2>
 <p>
 These are the mistakes a first debugger makes, roughly in the order it makes
 them. Each is paired with the correction.
@@ -883,7 +883,7 @@ sample's target runs <tt>/c exit</tt> precisely so the transcript stays clear;
 redirect the target's handles when you debug something that talks.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h886">Where to go next</h2>
 <p>
 This chapter is the largest worked example of the <tt>extern</tt> surface that
 <a href="vol3-11-talking-to-c.html">chapter&nbsp;11</a> defined and the same

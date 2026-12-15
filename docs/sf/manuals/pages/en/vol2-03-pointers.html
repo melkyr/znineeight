@@ -36,7 +36,7 @@ the optimizer. Everything below follows from that split and from an indexing
 rule that is stricter than C's.
 </p>
 
-<h2>The five pointer shapes</h2>
+<h2 id="h39">The five pointer shapes</h2>
 <p>
 Z98 spells pointer types in the Zig style: a <tt>*</tt> followed by the pointee
 type. There are five shapes the chapter uses, and each is a distinct type to
@@ -83,7 +83,7 @@ too, but not the slice-side <tt>[]volatile T</tt>; memory-mapped I/O uses
 <tt>*volatile T</tt> or <tt>[*]volatile T</tt>.
 </p>
 
-<h2><tt>&amp;</tt> and <tt>.*</tt></h2>
+<h2 id="h86"><tt>&amp;</tt> and <tt>.*</tt></h2>
 <p>
 Two operators carry the basic reads. <tt>&amp;x</tt> produces a pointer to
 <tt>x</tt>, and <tt>p.*</tt> is the value the pointer points at. They compose
@@ -107,7 +107,7 @@ array element; you cannot take the address of a literal or of a temporary. In
 C this is the same rule, so it should feel familiar.
 </p>
 
-<h2><tt>ptr.field</tt> auto-dereferences</h2>
+<h2 id="h110"><tt>ptr.field</tt> auto-dereferences</h2>
 <p>
 A single-level pointer to a struct reaches a field with the ordinary dot, and
 the compiler inserts the dereference for you. This is the one place Z98 is
@@ -124,7 +124,7 @@ sp.x = 5;
 <tt>**Point</tt> needs its dereferences spelled out, exactly as in C.
 </p>
 
-<h2>Indexing belongs to many-item pointers</h2>
+<h2 id="h127">Indexing belongs to many-item pointers</h2>
 <p>
 This is the rule that catches C programmers, because C lets you index any
 pointer. In Z98, <tt>p[i]</tt> is defined only for a many-item pointer
@@ -159,7 +159,7 @@ so a many-pointer index is exactly as unchecked as C's <tt>p[i]</tt>; the
 checkable form is a slice, and that is chapter&nbsp;9's subject.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> <tt>const</tt> is a promise to the Z98 frontend, not to
@@ -173,7 +173,7 @@ is the C compiler.</td>
 </tr>
 </table>
 
-<h2><tt>const</tt> stops at the frontend</h2>
+<h2 id="h176"><tt>const</tt> stops at the frontend</h2>
 <p>
 The <tt>*const T</tt> shape is the read-only one. A write through it is a
 compile error, and the diagnostic is the same one the language uses for an
@@ -191,7 +191,7 @@ note above, and it is why the manual says <tt>const</tt> is a frontend
 guarantee rather than a C-level one.
 </p>
 
-<h2><tt>volatile</tt> survives into C</h2>
+<h2 id="h194"><tt>volatile</tt> survives into C</h2>
 <p>
 A <tt>*volatile T</tt> is read and written on exactly the terms you wrote, so
 the C compiler may not cache, reorder, or delete the access. Z98 enforces the
@@ -219,7 +219,7 @@ difference between <tt>const</tt> and <tt>volatile</tt> in one sentence: Z98
 lets C forget the first and refuses to let it forget the second.
 </p>
 
-<h2>Multi-level pointers</h2>
+<h2 id="h222">Multi-level pointers</h2>
 <p>
 <tt>**T</tt>, <tt>***T</tt>, and deeper are supported, and every level is
 dereferenced explicitly. The example takes the address of the <tt>*i32</tt> it
@@ -236,7 +236,7 @@ the line prints <tt>**T n=43 pp.**=43</tt>. Deeper levels follow the same
 pattern, one <tt>.*</tt> per pointer hop.
 </p>
 
-<h2>The pointer builtins</h2>
+<h2 id="h239">The pointer builtins</h2>
 <p>
 Five builtins carry the casts and conversions that pointer code needs. They are
 recognized by name, and the name is the whole API; there is no pointer library
@@ -316,7 +316,7 @@ wrote earlier and prints the value it now reads: <tt>@volatileCast
 read=9</tt>.
 </p>
 
-<h2>The example</h2>
+<h2 id="h319">The example</h2>
 <p>
 The whole chapter in one program. It declares one variable and takes every
 pointer shape at it, decays an array to a many-pointer, auto-dereferences a
@@ -421,7 +421,7 @@ bit-reinterpretation, and the sanctioned removal of <tt>volatile</tt>. The
 exit status is 0.
 </p>
 
-<h2>Running under Windows 98</h2>
+<h2 id="h424">Running under Windows 98</h2>
 <p>
 The same program builds for Win9x. <tt>src/build_owc.bat</tt> compiles the
 emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
@@ -437,7 +437,7 @@ eleven lines. OpenWatcom is not installed on the development host, so this <tt>b
 </table>
 <p><i>Figure 20. Running <tt>pointers.exe</tt> under Windows 98.</i></p>
 
-<h2>Common mistakes</h2>
+<h2 id="h440">Common mistakes</h2>
 <p>
 The mistakes below are the ones a C programmer makes first with Z98 pointers.
 Each one has a corrected shape, and the corrected shape is the compiler's rule,
@@ -492,7 +492,7 @@ the qualifier is rejected, and so is an implicit conversion. Use
 the removal is an operation with a name because it is a decision.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h495">Where to go next</h2>
 <p>
 The next chapter is
 <a href="vol2-04-structs.html">chapter 4, Aggregates I: Structs</a>: the

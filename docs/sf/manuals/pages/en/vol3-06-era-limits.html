@@ -40,7 +40,7 @@ names the bottlenecks, pairs each with its way over, and states the rule the
 volume is built on: <b>the era had limits, and respecting them is the point</b>.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffffc8">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-note.gif" width="16" height="16" alt="Note"></td>
 <td><b>Era framing.</b> Statements here about the era's processors, memory,
@@ -56,7 +56,7 @@ appear.</td>
 </tr>
 </table>
 
-<h2>What you expect</h2>
+<h2 id="h59">What you expect</h2>
 <p>
 A reader arriving from a modern machine expects a limit to be a feature that is
 missing, and a missing feature to be something a library can supply. That is
@@ -90,7 +90,7 @@ and the CPU-versus-memory point it makes is the one that returns in every limit
 below: it is memory, not processor speed, that is the binding constraint.
 </p>
 
-<h2>What you get</h2>
+<h2 id="h93">What you get</h2>
 <p>
 Five hard limits and their ways over. The table is the map; the sections after it
 are the argument. Each limit is stated as an era fact or an era reading and
@@ -142,7 +142,7 @@ genuine blocking I/O</td>
 </tr>
 </table>
 
-<h3>No hardware 3D at modern resolutions</h3>
+<h3 id="h145">No hardware 3D at modern resolutions</h3>
 <p>
 This is an era fact, marked as one, and it needs a careful statement because the
 era did have 3D. By 1998 there were real 3D accelerators &mdash; 3dfx's Voodoo2,
@@ -181,7 +181,7 @@ exist at once. Z98's contribution is the substrate the rest of the program is
 written on, not the renderer.
 </p>
 
-<h3>No large textures</h3>
+<h3 id="h184">No large textures</h3>
 <p>
 This limit is the previous one wearing different clothes, and it is the reason
 the chapter keeps saying that memory is the binding constraint. Texture memory
@@ -210,7 +210,7 @@ one that still leaves the rest of the program its memory, and the arena is how
 you enforce it.
 </p>
 
-<h3>No real-time MP3 on a PII-233</h3>
+<h3 id="h213">No real-time MP3 on a PII-233</h3>
 <p>
 The blueprint states this one plainly, and the manual repeats it as the era's
 reading: decoding and mixing an MP3 stream at fidelity while the rest of the
@@ -239,7 +239,7 @@ the sound hardware's DMA, and the code hands it data in time; the scheduler
 schedules, and the deadline belongs to the hardware.
 </p>
 
-<h3>No multithreading worth the cost</h3>
+<h3 id="h242">No multithreading worth the cost</h3>
 <p>
 This is the limit with the strongest Z98 answer, and it is worth separating the
 two things people mean by &ldquo;threads.&rdquo; On a single-core Pentium II,
@@ -287,7 +287,7 @@ marked opinion, and it is the manual's: interlacing work with
 whole class of bugs that locks only ever manage.
 </p>
 
-<h3>No networking beyond the socket API</h3>
+<h3 id="h290">No networking beyond the socket API</h3>
 <p>
 The blueprint says &ldquo;no networking beyond what WinSock&nbsp;2
 provides,&rdquo; and the manual has to correct the version, because the compiler
@@ -322,7 +322,7 @@ game's netcode or a simple client is built on raw sockets, exactly as Z98 asks
 you to build it.
 </p>
 
-<h2>The trade</h2>
+<h2 id="h325">The trade</h2>
 <p>
 Read the five limits together and one statement covers all of them: the
 envelope is fixed, and the way over is always a change to the design rather
@@ -366,7 +366,7 @@ resolution, the tiled texture, the tracker module, the cooperative task &mdash;
 and the discipline is the point, not a consolation for hardware that is old.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> The single sharpest limit is memory, and every other
@@ -381,7 +381,7 @@ the point.</td>
 </tr>
 </table>
 
-<h2>The way over it</h2>
+<h2 id="the-way-over-it">The way over it</h2>
 <a name="the-way-over-it"></a>
 <p>
 The way over a machine limit is a recipe, not a library. It begins before the
@@ -461,7 +461,7 @@ way over, and three of the ways over &mdash; C89, C++98, and assembly &mdash;
 are whole chapters with their own verdicts.
 </p>
 
-<h2>Common mistakes</h2>
+<h2 id="h464">Common mistakes</h2>
 <p>
 The chapter has no code sample, because the limits it describes are not fixed
 by code. The mistakes below are design mistakes, and they are the ones a reader
@@ -514,7 +514,7 @@ failure paths that are the language's whole point. A limit that costs a feature
 is a design decision; a limit paid for with a bug is a defect.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h517">Where to go next</h2>
 <p>
 This closes the honesty spine's account of the machine. The next chapter,
 <a href="vol3-07-friction.html">chapter&nbsp;7, the friction you will hit</a>, turns from what the

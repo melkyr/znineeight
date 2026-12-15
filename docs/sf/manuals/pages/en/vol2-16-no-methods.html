@@ -41,7 +41,7 @@ memory into types; this chapter moves behavior, containers, and compile-time
 work into patterns.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> You will reach for methods, generic containers, and
@@ -59,7 +59,7 @@ and one function pointer per operation.</td>
 </tr>
 </table>
 
-<h2><a name="methods"></a>No methods: free functions with a receiver</h2>
+<h2 id="methods"><a name="methods"></a>No methods: free functions with a receiver</h2>
 <p>
 A method is two things at once: a receiver &mdash; the object the function
 operates on &mdash; and a call shorthand that hides it. Z98 keeps the
@@ -123,7 +123,7 @@ not about dots. A <tt>struct</tt> value never has functions; a module always
 does.
 </p>
 
-<h2><a name="vtables"></a>Manual virtual tables</h2>
+<h2 id="vtables"><a name="vtables"></a>Manual virtual tables</h2>
 <p>
 The shape interface is a manual virtual table, and it is the direct
 translation of the method table a compiler would otherwise generate. The
@@ -209,7 +209,7 @@ that contract is established, which is why they matter more here than a
 constructor in a language with classes.
 </p>
 
-<h2><a name="init"></a>The init-function pattern</h2>
+<h2 id="init"><a name="init"></a>The init-function pattern</h2>
 <p>
 An object is ready when two things are true: its payload fields are set, and
 an interface value names the operations. The init function does both. It
@@ -251,7 +251,7 @@ does in that chapter. The shape of the pattern is the same; only the source
 of the memory changes.
 </p>
 
-<h2><a name="generics"></a>No generics: concrete types instead</h2>
+<h2 id="generics"><a name="generics"></a>No generics: concrete types instead</h2>
 <p>
 Zig's generics are built from type parameters: a <tt>comptime T: type</tt>
 parameter, an <tt>anytype</tt> parameter, and functions that are instantiated
@@ -310,7 +310,7 @@ is a concrete type at every phase: the type checker never has to instantiate
 anything, and the emitted C names real structs, not a template expansion.
 </p>
 
-<h2><a name="comptime"></a>No comptime: specific builtins instead</h2>
+<h2 id="comptime"><a name="comptime"></a>No comptime: specific builtins instead</h2>
 <p>
 <tt>comptime</tt> is Zig's user-facing compile-time keyword. It does three
 jobs: evaluate constants, inspect and construct types, and instantiate the
@@ -374,7 +374,7 @@ section quoted, and there is no expression anywhere in the program that
 needs a compile-time type computation to produce them.
 </p>
 
-<h2>The example</h2>
+<h2 id="h377">The example</h2>
 <p>
 The whole chapter in one program. Two concrete shapes and their operations
 are wrapped into a manual vtable by two init functions; a concrete
@@ -505,7 +505,7 @@ the list, which is an ordinary concrete struct &mdash; no template was
 instantiated and no method was looked up. The exit status is 0.
 </p>
 
-<h2>Running under Windows 98</h2>
+<h2 id="h508">Running under Windows 98</h2>
 <p>
 The same program builds for Win9x. <tt>src/build_owc.bat</tt> compiles the
 emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
@@ -528,7 +528,7 @@ is the only line that changes: it folds to <tt>true</tt> for the Win9x
 build, which is the point of a target-folding builtin.
 </p>
 
-<h2><a name="mistakes"></a>Common mistakes</h2>
+<h2 id="mistakes"><a name="mistakes"></a>Common mistakes</h2>
 <p>
 The mistakes below are the ones a programmer arriving from a language with
 classes, templates, and compile-time evaluation makes first. Each has a
@@ -591,7 +591,7 @@ init function, keep the payload and its operations in the same file, and
 the contract stays in one place instead of being spread across call sites.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h594">Where to go next</h2>
 <p>
 The previous chapter is the catalog this page leans on:
 <a href="vol2-15-builtins.html">chapter&nbsp;15, Builtins, in Full</a>

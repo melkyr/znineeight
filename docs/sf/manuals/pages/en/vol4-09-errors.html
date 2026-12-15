@@ -39,7 +39,7 @@ reproduced on the fixed compiler (md5
 exists.
 </p>
 
-<h2>Error sets: <tt>error{ ... }</tt></h2>
+<h2 id="h42">Error sets: <tt>error{ ... }</tt></h2>
 <p>
 A named error set is a <tt>const</tt>-bound <tt>error{ ... }</tt> declaration.
 The tags are the members, each a distinct value; the name is a type usable as an
@@ -74,7 +74,7 @@ An error set with no members (<tt>error{}</tt>) is legal and empty; it can flow
 through an error-union type but no <tt>error.Tag</tt> literal fits it.
 </p>
 
-<h2>Error literals: <tt>error.Tag</tt></h2>
+<h2 id="h77">Error literals: <tt>error.Tag</tt></h2>
 <p>
 <tt>error.TagName</tt> is an <i>unqualified</i> literal. Its type is resolved
 from the expected type (an error set, or the set of an expected error union); the
@@ -116,7 +116,7 @@ and <tt>repro/mi_matrix/errset_cross_set_compare</tt> (anonymous into a named se
 and a subset set into a superset set).
 </p>
 
-<h2>Error unions: <tt>!T</tt> and <tt>E!T</tt></h2>
+<h2 id="h119">Error unions: <tt>!T</tt> and <tt>E!T</tt></h2>
 <p>
 <tt>E!T</tt> names the set; <tt>!T</tt> is the anonymous form. Both are the same
 runtime shape. The emitter uses a C struct with a union payload/error code and an
@@ -169,7 +169,7 @@ The same-payload subset path and the anonymous/named path run at runtime in
 EU-to-EU reject is pinned by <tt>repro/mi_matrix/eu_payload_diff_reject_xmod</tt>.
 </p>
 
-<h2><tt>try</tt> and the enclosing-return rules (FX12)</h2>
+<h2 id="h172"><tt>try</tt> and the enclosing-return rules (FX12)</h2>
 <p>
 <tt>try expr</tt> unwraps an error union: on success it yields the payload; on
 error it returns that error from the <i>current function</i>. Since FX12 the
@@ -238,7 +238,7 @@ The positive and negative contracts are pinned by
 <tt>3075 9</tt> across the four prongs).
 </p>
 
-<h2><tt>catch</tt>: handle it</h2>
+<h2 id="h241"><tt>catch</tt>: handle it</h2>
 <p>
 <tt>expr catch |err| fallback</tt> evaluates <tt>expr</tt>; on success the
 payload is yielded and the fallback is skipped; on error the tag is bound to
@@ -281,7 +281,7 @@ pinned by <tt>repro/mi_matrix/eu_err_catch</tt> and <tt>.../eu_val_catch</tt>
 (fallbacks on the error and success paths).
 </p>
 
-<h2><tt>errdefer</tt>: undo on the error path</h2>
+<h2 id="h284"><tt>errdefer</tt>: undo on the error path</h2>
 <p>
 <tt>errdefer statement</tt> schedules code that runs only when the scope exits
 <i>with an error</i>; it is skipped on every success exit. Multiple
@@ -325,7 +325,7 @@ Control flow that stays inside the body (a <tt>break</tt>/<tt>continue</tt>
 targeting a loop or labeled block declared inside it) is allowed.
 </p>
 
-<h2>Error-capture and error-set printing</h2>
+<h2 id="h328">Error-capture and error-set printing</h2>
 <p>
 An error-set value prints with <tt>{}</tt> as <tt>error.Name</tt>; the explicit
 numeric specifiers are rejected for it. The bare <tt>!T</tt> capture is the one
@@ -366,7 +366,7 @@ The named-set capture path is pinned by
 by <tt>repro/mi_matrix/stdlib_print_enum_errset_xmod</tt> (<tt>errs error.A error.B</tt>).
 </p>
 
-<h2>No universal error type</h2>
+<h2 id="h369">No universal error type</h2>
 <p>
 Z98 has no <tt>anyerror</tt> and no <tt>@errorName</tt>. Both names are errors,
 not silently accepted types or builtins.
@@ -399,7 +399,7 @@ by naming a set, or use the anonymous <tt>!T</tt> when the set genuinely should
 not be written down.
 </p>
 
-<h2>Operator precedence interactions</h2>
+<h2 id="h402">Operator precedence interactions</h2>
 <p>
 <tt>try</tt> is a prefix operator parsed at the <tt>prefix</tt> level
 (<tt>parser.zig:869-875</tt>), so it binds to the tightest following operand.
@@ -452,7 +452,7 @@ const x = (f() catch 0) == 0;   // compare the caught result
 const y = f() catch (0 == 0);   // fallback is the bool comparison
 </pre>
 
-<h2>Ignoring an error union</h2>
+<h2 id="h455">Ignoring an error union</h2>
 <p>
 A statement whose result is an error union may not be discarded:
 </p>
@@ -466,7 +466,7 @@ The three legitimate answers are exactly the message's list: propagate
 (<tt>try</tt>), handle (<tt>catch</tt>), or keep it in a variable.
 </p>
 
-<h2>Diagnostic index</h2>
+<h2 id="h469">Diagnostic index</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Code</b></th>
@@ -487,7 +487,7 @@ The three legitimate answers are exactly the message's list: propagate
 <tr><td valign="top"><tt>error[3075]</tt></td><td valign="top">the <tt>try</tt> enclosing-return prongs above</td></tr>
 </table>
 
-<h2>See also</h2>
+<h2 id="h490">See also</h2>
 <p>
 <a href="vol4-21-diagnostics.html">Diagnostics</a> for the full code table;
 <a href="vol4-01-grammar.html">The full grammar</a> for the precedence table and

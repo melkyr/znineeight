@@ -24,7 +24,7 @@ first time the compiler's default safety checks earn their keep, and the first
 time a program can stop without printing what you expected.
 </p>
 
-<h2>The program</h2>
+<h2 id="h27">The program</h2>
 <pre>
 const std = @import("std");
 
@@ -63,7 +63,7 @@ And it ends by adding one to the largest value an <tt>i32</tt> can hold, which i
 where the chapter's last section comes in.
 </p>
 
-<h2>The five operators</h2>
+<h2 id="h66">The five operators</h2>
 <p>
 Five symbols do arithmetic on integers. Each takes two values, one on either
 side, and produces a third.
@@ -112,7 +112,7 @@ surprises people, and they are worth reading carefully because they are the
 reason a program that looks like it does one thing can do another.
 </p>
 
-<h3><tt>/</tt> gives the whole quotient</h3>
+<h3 id="h115"><tt>/</tt> gives the whole quotient</h3>
 <p>
 The slash is <b>integer</b> division. Both values are integers, so the answer is
 an integer, and any fractional part is thrown away rather than rounded.
@@ -120,7 +120,7 @@ an integer, and any fractional part is thrown away rather than rounded.
 subject of the next section.
 </p>
 
-<h3><tt>%</tt> gives what is left over</h3>
+<h3 id="h123"><tt>%</tt> gives what is left over</h3>
 <p>
 The percent sign is the <b>remainder</b>, often called the modulus. It answers
 "after dividing as many whole times as possible, what is left?" Five goes into
@@ -129,7 +129,7 @@ two operators fit together: for a positive divisor, <tt>a / b</tt> times
 <tt>b</tt> plus <tt>a % b</tt> gives back <tt>a</tt>.
 </p>
 
-<h2>Integer division truncates</h2>
+<h2 id="h132">Integer division truncates</h2>
 <p>
 The discarded fraction is worth its own heading because it is the first
 arithmetic mistake a new programmer makes, and because the compiler does not
@@ -153,7 +153,7 @@ agree. When you want the other rounding, you have to say so in your own code;
 the operators will not do it for you.
 </p>
 
-<h2>Precedence: which operator goes first</h2>
+<h2 id="h156">Precedence: which operator goes first</h2>
 <p>
 An expression with more than one operator needs a rule for the order they are
 applied in, and that rule is <b>precedence</b>. The program makes it visible
@@ -241,7 +241,7 @@ rule gives <tt>1 + 2 * 3 - 4</tt> the value 3: the multiplication is done first
 because it is a higher level, then the addition and subtraction run left to
 right.
 </p>
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e0f0e0">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-tip.gif" width="16" height="16" alt="Tip"></td>
 <td><b>Tip.</b> When you are not sure, add parentheses. They cost nothing at
@@ -251,7 +251,7 @@ head.</td>
 </tr>
 </table>
 
-<h2>When a result no longer fits</h2>
+<h2 id="h254">When a result no longer fits</h2>
 <p>
 An <tt>i32</tt> is four bytes, and four bytes hold a fixed range of values:
 <tt>-2147483648</tt> to <tt>2147483647</tt>. The program's last two lines push
@@ -270,7 +270,7 @@ behaviours for that moment, and which one you get is chosen when the program is
 compiled, not when it runs.
 </p>
 
-<h3><tt>-fsafe</tt>: stop before the wrong value exists</h3>
+<h3 id="h273"><tt>-fsafe</tt>: stop before the wrong value exists</h3>
 <p>
 The default is <b><tt>-fsafe</tt></b>. Before the addition is performed, the
 emitted C checks whether the result would leave the range of the type. If it
@@ -280,7 +280,7 @@ is the point of the default: a wrong number is worse than a stopped program,
 because a wrong number travels.
 </p>
 
-<h3><tt>-ffast</tt>: let it wrap</h3>
+<h3 id="h283"><tt>-ffast</tt>: let it wrap</h3>
 <p>
 The other mode is <b><tt>-ffast</tt></b>, which turns the checks off. The
 addition is emitted as a plain C addition, and the value <b>wraps around</b> the
@@ -289,7 +289,7 @@ the bottom of the range, so <tt>2147483647 + 1</tt> prints as
 <tt>-2147483648</tt>. The program keeps running and prints a value, but that
 value is not the arithmetic answer.
 </p>
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffe8c8">
+<table class="warn" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-warn.gif" width="16" height="16" alt="Warn"></td>
 <td><b>Warn.</b> Wrapping is silent. Under <tt>-ffast</tt> the compiler emits
@@ -305,7 +305,7 @@ and not cheap in a tight loop over a large array. That is the trade the two
 modes offer. The default is the safe one, and you opt out deliberately.
 </p>
 
-<h2>Building and running it</h2>
+<h2 id="h308">Building and running it</h2>
 <p>
 The commands are the ones from the last two chapters, with <tt>math</tt> in
 place of <tt>types</tt>. The compiler is still at <tt>/tmp/manual_seed</tt>,
@@ -366,7 +366,7 @@ last number is not the arithmetic answer; that is the difference between the two
 modes in one line.
 </p>
 
-<h2>Running under Windows 98</h2>
+<h2 id="h369">Running under Windows 98</h2>
 <p>
 The program builds for Win9x exactly as <tt>hello</tt> and <tt>types</tt> did.
 The same <tt>build_target.sh</tt> script, or <tt>src/build_owc.bat</tt> with
@@ -384,7 +384,7 @@ OpenWatcom is not installed on the development host, so this <tt>build_owc.bat</
 </table>
 <p><i>Figure 8. Running <tt>math.exe</tt> under Windows 98.</i></p>
 
-<h2>Common mistakes</h2>
+<h2 id="h387">Common mistakes</h2>
 <p>
 These are the arithmetic mistakes that do not announce themselves. Each one has
 a symptom you can recognize.
@@ -429,7 +429,7 @@ your own code before the division, because no compiler can guess whether the
 value will be zero.
 </p>
 
-<h2>Check yourself</h2>
+<h2 id="h432">Check yourself</h2>
 <p>
 Answer these before moving on. The last three ask you to change the program and
 run it.

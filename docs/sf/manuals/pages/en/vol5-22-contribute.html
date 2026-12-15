@@ -22,7 +22,7 @@ compiler, and prepares a patch: the files to stage, the output that proves it,
 and the commit shape the project uses.
 </p>
 
-<h2>Prerequisites</h2>
+<h2 id="h25">Prerequisites</h2>
 <ul>
 <li>The repository checked out at <tt>/workspace/znineeight</tt> and
 <tt>git</tt>. This guide ships no program; it is a repository task.</li>
@@ -38,7 +38,7 @@ repo layout, the seed model (&sect;9.4), and the edit discipline
 <a href="vol4-24-html-style.html">Volume&nbsp;IV &mdash; HTML style</a>.</li>
 </ul>
 
-<h2>The idea</h2>
+<h2 id="h41">The idea</h2>
 <p>
 The repository is one tree. The compiler is <tt>sf/src</tt>, written in Z98 and
 compiled by the bootstrap <tt>zig0</tt> or rebuilt from the committed seed; the
@@ -58,9 +58,23 @@ is special: it is staged through the committed seed, and a change to it is
 admitted only by an operator-ruled amendment.
 </p>
 
-<h2>Steps</h2>
+<table class="steps" width="100%" border="1" cellpadding="5" cellspacing="0" bgcolor="#f0f0f0">
+<tr>
+<td>
+<b>FIVE STEPS</b><br>
 <ol>
-<li>
+<li><a href="#step1">Read the tree layout</a></li>
+<li><a href="#step2">Keep edits manual</a></li>
+<li><a href="#step3">Verify a change before you ship it</a></li>
+<li><a href="#step4">Respect the seed and amendment protocol</a></li>
+<li><a href="#step5">Prepare a patch</a></li>
+</ol>
+</td>
+</tr>
+</table>
+<h2 id="h61">Steps</h2>
+<ol>
+<li id="step1">
 <p>
 <b>Read the tree layout.</b> The layout is documented in
 <tt>docs/sf/AGENTS.md</tt>; confirm it from the root:
@@ -109,7 +123,7 @@ matrix: 28 of 32 directories build; <tt>demo</tt>, <tt>gfx_demo</tt>,
 rotation changelog.</li>
 </ul>
 </li>
-<li>
+<li id="step2">
 <p>
 <b>Keep edits manual.</b> Change source and pages one controlled edit at a
 time. Use the <tt>edit</tt> tool with an exact old/new pair, or the
@@ -141,7 +155,7 @@ the seed rebuild (step&nbsp;4) and behavior with the committed
 <tt>repro/mi_matrix/</tt> fixtures and their golden transcripts.
 </p>
 </li>
-<li>
+<li id="step3">
 <p>
 <b>Verify a change before you ship it.</b> The manual's gate and its generated
 search index are the two checks for a documentation change. The gate parses
@@ -168,7 +182,7 @@ measured artifact already in the corpus, and a new transcript is captured only
 for a step that has none.
 </p>
 </li>
-<li>
+<li id="step4">
 <p>
 <b>Respect the seed and amendment protocol.</b> The reference compiler is not
 built from <tt>zig0</tt>; it is rebuilt from the committed seed, and the
@@ -184,7 +198,9 @@ $ FIXED_POINT_MD5=21c957730d268f1e7883176fa5413b65 \
 ...
 === [seed] Done: /tmp/manual_seed ===
 </pre>
-<p>
+<table class="stop" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
+<tr>
+<td>
 The result is <tt>/tmp/manual_seed/zig1_5_clean</tt> plus its <tt>lib/</tt>,
 and the closure gate proves the rebuilt compiler reproduces the recorded fixed
 point <tt>21c957730d268f1e7883176fa5413b65</tt> (<tt>docs/sf/AGENTS.md</tt>
@@ -197,9 +213,11 @@ amendment: a read-only investigation task followed by a fix task that adds a
 <tt>repro/mi_matrix/</tt> fixture and a standalone <tt>repro/</tt> program and
 runs the gate battery verbatim. And only those amendment tasks may touch
 <tt>sf/src</tt>, <tt>scripts/</tt>, <tt>repro/</tt>, or <tt>release/seed/</tt>.
-</p>
+</td>
+</tr>
+</table>
 </li>
-<li>
+<li id="step5">
 <p>
 <b>Prepare a patch.</b> Stage only the files the change owns and write the
 commit subject the project expects. Inspect before staging &mdash; the working
@@ -236,7 +254,7 @@ patch.
 </li>
 </ol>
 
-<h2>Verify it worked</h2>
+<h2 id="h239">Verify it worked</h2>
 <p>
 A documentation patch is ready when the gate is green, the regenerated index is
 byte-identical to the shipped one, and the diff contains only the files the
@@ -262,7 +280,7 @@ sidebar and <tt>toc.html</tt> links, the index entries, the neighbouring
 a build leftover to discard or scope that does not belong in this patch.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h265">Where to go next</h2>
 <p>
 The rules behind the verification come from
 <a href="vol4-24-html-style.html">Volume&nbsp;IV &mdash; HTML style</a> and the

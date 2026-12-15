@@ -23,7 +23,7 @@ driver &mdash; sizing every buffer with <tt>@asyncFrameSize</tt> so each frame
 stays 8-aligned.
 </p>
 
-<h2>Prerequisites</h2>
+<h2 id="h26">Prerequisites</h2>
 <ul>
 <li>The compiler rebuilt from the seed at
 <tt>/tmp/manual_seed/zig1_5_clean</tt>, with the standard library beside it in
@@ -42,7 +42,7 @@ Volume&nbsp;IV <a href="vol4-16-async.html">Async and coroutines</a> page
 open.</li>
 </ul>
 
-<h2>The idea</h2>
+<h2 id="h45">The idea</h2>
 <p>
 A function is <b>suspending</b> when its body contains <tt>@asyncSuspend</tt>,
 or directly calls a function that is suspending. You do not declare it: the
@@ -78,9 +78,26 @@ that follows. The shipped sample below still backs its frames with
 be 8-aligned; for your own code, back frames with an array of <tt>u64</tt>.
 </p>
 
-<h2>Steps</h2>
+<table class="steps" width="100%" border="1" cellpadding="5" cellspacing="0" bgcolor="#f0f0f0">
+<tr>
+<td>
+<b>EIGHT STEPS</b><br>
 <ol>
-<li>
+<li><a href="#step1">Start at the repository root</a></li>
+<li><a href="#step2">Create the output folder</a></li>
+<li><a href="#step3">Translate the builtins sample</a></li>
+<li><a href="#step4">Build and run it</a></li>
+<li><a href="#step5">Drive several tasks with the scheduler</a></li>
+<li><a href="#step6">Build and run the scheduler program</a></li>
+<li><a href="#step7">Check the scheduler fixture</a></li>
+<li><a href="#step8">Verify the 8-align rule</a></li>
+</ol>
+</td>
+</tr>
+</table>
+<h2 id="h81">Steps</h2>
+<ol>
+<li id="step1">
 <p>
 Start at the repository root.
 </p>
@@ -88,7 +105,7 @@ Start at the repository root.
 $ cd /workspace/znineeight
 </pre>
 </li>
-<li>
+<li id="step2">
 <p>
 Create the output folder. The compiler writes its emitted tree there but will
 not create the folder itself.
@@ -97,7 +114,7 @@ not create the folder itself.
 $ mkdir -p /tmp/manual_out
 </pre>
 </li>
-<li>
+<li id="step3">
 <p>
 Translate the builtins sample, which runs one coroutine that suspends three
 times.
@@ -110,7 +127,7 @@ The command is silent on success. It emits one C89 pair per module, the
 runtime, and the companion build script.
 </p>
 </li>
-<li>
+<li id="step4">
 <p>
 Build and run it. Run the emitted script from inside the output folder and give
 it the target <tt>linux</tt> and the program name <tt>async</tt>.
@@ -134,7 +151,7 @@ so its <tt>Context</tt> pool is configured but never used. The program exits
 with status <tt>0</tt>.
 </p>
 </li>
-<li>
+<li id="step5">
 <p>
 Now drive several tasks with the library scheduler. The shipped program
 <tt>docs/sf/manuals/src/vol3/tasks.z98</tt> builds a per-task <tt>Context</tt>
@@ -145,7 +162,7 @@ pool and root frame, fills a <tt>Task</tt>, registers it with
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol3/tasks.z98
 </pre>
 </li>
-<li>
+<li id="step6">
 <p>
 Build and run the scheduler program.
 </p>
@@ -180,7 +197,7 @@ completely different suspending functions without generics, and it is why the
 round-robin order is exactly reproducible.
 </p>
 </li>
-<li>
+<li id="step7">
 <p>
 Check the scheduler against the committed fixture. This one builds hand-made
 frames whose step word is the only thing the library knows, then verifies
@@ -207,7 +224,7 @@ tasks are registered, a forced suspend puts task&nbsp;2 in the
 each emitting <tt>id * 10</tt>.
 </p>
 </li>
-<li>
+<li id="step8">
 <p>
 Verify the 8-align rule directly. The frame layout pads every frame up to a
 multiple of 8, and the <tt>Context</tt> header is 16 bytes (not the 12 you
@@ -252,7 +269,7 @@ handle, not a corrupt heap.
 </li>
 </ol>
 
-<h2>Verify it worked</h2>
+<h2 id="h255">Verify it worked</h2>
 <p>
 The two transcribed runs in Steps&nbsp;4 and&nbsp;6 are the recorded measured
 output of the shipped samples; running the commands in Steps&nbsp;2&ndash;6
@@ -267,7 +284,7 @@ frame rule and the 16-byte <tt>Context</tt> header. A passing
 committed <tt>expected.txt</tt> and <tt>expected.rc</tt>.
 </p>
 
-<h2>Common mistakes</h2>
+<h2 id="h270">Common mistakes</h2>
 <ul>
 <li><b>Backing a pool or frame with a bare <tt>[N]u8</tt>.</b> A <tt>u8</tt>
 array is only 1-aligned, and <tt>contextInit</tt> traps on a misaligned buffer
@@ -306,7 +323,7 @@ machine, and it is what makes the order in the Step&nbsp;6 transcript
 reproducible.</li>
 </ul>
 
-<h2>Where to go next</h2>
+<h2 id="h309">Where to go next</h2>
 <p>
 The four builtins, the frame/step ABI, the state-word rule, the 16-byte
 <tt>Context</tt> header, and the full <tt>std.async</tt> surface are in

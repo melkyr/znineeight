@@ -32,7 +32,7 @@ resetting between phases that replaces the ownership questions <tt>malloc</tt>
 and <tt>free</tt> spend your career asking.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> You will reach for <tt>malloc</tt>; here is the Z98
@@ -51,7 +51,7 @@ you can see it.</td>
 </tr>
 </table>
 
-<h2>The shift: no <tt>malloc</tt>, no <tt>free</tt></h2>
+<h2 id="h54">The shift: no <tt>malloc</tt>, no <tt>free</tt></h2>
 <p>
 In C, <tt>malloc</tt> answers "give me N bytes" with a pointer from a
 machine-wide pool, and <tt>free</tt> returns them. The pair is flexible and it
@@ -93,7 +93,7 @@ is not a heap allocator, and <tt>std</tt> does not re-export it. There is no
 allocator in the surface to reach for.
 </p>
 
-<h2>The arena API</h2>
+<h2 id="h96">The arena API</h2>
 <p>
 A struct, three functions, and one error set. Here is the module, with the
 bodies trimmed for space:
@@ -201,7 +201,7 @@ a number. Nothing a C89 compiler cannot compile, and nothing that allocates
 behind your back.
 </p>
 
-<h2><tt>ArenaError![*]u8</tt>: <tt>try</tt> or <tt>catch</tt>, never <tt>orelse</tt></h2>
+<h2 id="h204"><tt>ArenaError![*]u8</tt>: <tt>try</tt> or <tt>catch</tt>, never <tt>orelse</tt></h2>
 <p>
 Look again at the one declaration that can fail:
 </p>
@@ -260,7 +260,7 @@ or keeps the result in a variable for later. Memory is not something Z98 lets
 you ask for and then forget.
 </p>
 
-<h2>The init-function pattern</h2>
+<h2 id="h263">The init-function pattern</h2>
 <p>
 A cursor of raw bytes is not yet a useful object, so the standard pattern is a
 function that allocates, casts, fills in the fields, and returns the typed
@@ -304,7 +304,7 @@ bytes on success, <tt>OutOfMemory</tt> on failure. Every fallible step above it
 uses <tt>try</tt> or <tt>catch</tt>; none of them uses <tt>orelse</tt>.
 </p>
 
-<h2><tt>reset</tt> is the <tt>free</tt></h2>
+<h2 id="h307"><tt>reset</tt> is the <tt>free</tt></h2>
 <p>
 There is no per-object free, so the question "when is this object's memory
 released?" has a different answer: <b>when the arena that handed it out is
@@ -336,7 +336,7 @@ memory obtained from <tt>std.arena.alloc</tt> should not be passed to
 is no heap in the language to free it back to.
 </p>
 
-<h2>The dual-arena pattern</h2>
+<h2 id="h339">The dual-arena pattern</h2>
 <p>
 One arena per program works, but it forces an unhappy choice: data that must
 live for the whole run and data that dies every phase share one fill level, so
@@ -381,7 +381,7 @@ of phases over permanent state, and the scratch arena is what makes the loop
 reusable.
 </p>
 
-<h2>The example</h2>
+<h2 id="h384">The example</h2>
 <p>
 The whole chapter in one program. <tt>single</tt> uses one arena from the
 first byte to the <tt>OutOfMemory</tt> path; <tt>dual</tt> uses two arenas and
@@ -497,7 +497,7 @@ allocation, the permanent one is left alone, and the scratch reset returns
 exits with status 0.
 </p>
 
-<h2>Running under Windows 98</h2>
+<h2 id="h500">Running under Windows 98</h2>
 <p>
 The same program builds for Win9x. <tt>src/build_owc.bat</tt> compiles the
 emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
@@ -513,7 +513,7 @@ eight lines. OpenWatcom is not installed on the development host, so this <tt>bu
 </table>
 <p><i>Figure 17. Running <tt>arena.exe</tt> under Windows 98.</i></p>
 
-<h2>Common mistakes</h2>
+<h2 id="h516">Common mistakes</h2>
 <p>
 The mistakes below are the ones a C programmer makes first with this API. Each
 has a diagnostic or a corrected shape, and the first one is the reason this
@@ -576,7 +576,7 @@ shape is a rule, not a diagnostic: after a reset, every pointer that came from
 the arena is dead &mdash; use the pointers from the current fill or none.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h579">Where to go next</h2>
 <p>
 This page follows
 <a href="vol2-13-optionals.html">chapter&nbsp;13, <b>Optionals</b></a>, so the

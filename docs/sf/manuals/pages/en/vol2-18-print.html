@@ -31,7 +31,7 @@ The whole program compiles with no diagnostics, and its twelve output lines are
 captured below byte for byte.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> You will reach for <tt>printf</tt>; here is how small
@@ -47,7 +47,7 @@ of the call. What you keep is that a printed value is always the value.</td>
 </tr>
 </table>
 
-<h2><a name="variadic"></a>The one variadic form</h2>
+<h2 id="variadic"><a name="variadic"></a>The one variadic form</h2>
 <p>
 A call whose callee is named <tt>print</tt> is special-cased by the compiler.
 The shipped wrapper is:
@@ -89,7 +89,7 @@ const std = @import("std");
 Everything after that is the format string itself.
 </p>
 
-<h2><a name="specifiers"></a>The five specifiers</h2>
+<h2 id="specifiers"><a name="specifiers"></a>The five specifiers</h2>
 <p>
 A placeholder is a pair of braces. Inside them is either nothing, which selects
 the default form, or one letter naming a form. The letters are <tt>d</tt> for
@@ -296,7 +296,7 @@ Literal braces are written by doubling them. <tt>{{</tt> becomes one
 a brace in the output of a call that takes a format string.
 </p>
 
-<h2><a name="example"></a>The example</h2>
+<h2 id="example"><a name="example"></a>The example</h2>
 <p>
 One program, every form, one line each. It is
 <tt>docs/sf/manuals/src/vol2/print.z98</tt>:
@@ -385,7 +385,7 @@ aggregate printer, the tuple variable prints through the same parser as the
 literal, and the last line proves the brace escape.
 </p>
 
-<h2><a name="rejections"></a>When the format and the type disagree</h2>
+<h2 id="rejections"><a name="rejections"></a>When the format and the type disagree</h2>
 <p>
 There are three ways a print can be refused, and it helps to keep them apart
 because each names a different mistake. The compiler reports all three at the
@@ -457,7 +457,7 @@ same way a tuple literal is, so a helper can return an argument group and the
 caller can print it.
 </p>
 
-<h2><a name="mistakes"></a>Common mistakes</h2>
+<h2 id="mistakes"><a name="mistakes"></a>Common mistakes</h2>
 <p>
 The mistakes below come from arriving with <tt>printf</tt>, with modern Zig, or
 with a language whose print takes its arguments one at a time. Each has a
@@ -534,7 +534,7 @@ is copied through unchanged. Format the value before you print it if it needs a
 shape the printer does not give it.
 </p>
 
-<h2>Running under Windows 98</h2>
+<h2 id="h537">Running under Windows 98</h2>
 <p>
 The same program builds for Win9x. <tt>src/build_owc.bat</tt> compiles the
 emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
@@ -557,7 +557,7 @@ run under wine, and it printed the same twelve lines, including the hex float
 and the negative hex. OpenWatcom is not installed on the development host, so this <tt>build_owc.bat</tt> path is emitted and documented, not run here; the screenshot below will be captured on real hardware.
 </p>
 
-<h2><a name="next"></a>Where to go next</h2>
+<h2 id="next"><a name="next"></a>Where to go next</h2>
 <p>
 The previous chapter is the tour that ended with this module:
 <a href="vol2-17-stdlib.html">chapter&nbsp;17, The standard library

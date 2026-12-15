@@ -29,7 +29,7 @@ ground with different names; read it anyway, because the honesty at the end is
 the reason the manual is worth trusting.
 </p>
 
-<h2>Why a language at all</h2>
+<h2 id="h32">Why a language at all</h2>
 <p>
 The previous chapter described the machine as a very literal assistant: fast,
 tireless, and unable to guess what you meant. A programming language is the
@@ -51,13 +51,13 @@ That translation is the heart of the language, and everything else in this
 chapter follows from it.
 </p>
 
-<h2>What Z98 is</h2>
+<h2 id="h54">What Z98 is</h2>
 <p>
 Four plain facts describe the language. None of them is a slogan; each has a
 consequence you will meet in the chapters ahead.
 </p>
 
-<h3>A small language</h3>
+<h3 id="h60">A small language</h3>
 <p>
 Z98 is a restricted subset of the Zig programming language. &ldquo;Subset&rdquo;
 means it keeps some of Zig's ideas and deliberately leaves others out. The
@@ -72,7 +72,7 @@ that a modern language gives you for free may simply not be in Z98, and there
 may be no way to add it. The next section says what those features are.
 </p>
 
-<h3>A language that compiles to C89</h3>
+<h3 id="h75">A language that compiles to C89</h3>
 <p>
 C89 is the 1989 standard version of the C language. By 1998 a C89 compiler
 existed for essentially every machine worth programming, so C89 was a safe
@@ -96,7 +96,7 @@ manager, not a network connection. That is a property worth having when the
 machine you are building for is a 1998 desktop with no internet.
 </p>
 
-<h3>A language for Pentium-class machines</h3>
+<h3 id="h99">A language for Pentium-class machines</h3>
 <p>
 The target is the hardware and software of 1998. The machines this manual has
 in mind are 32-bit x86 computers in the Pentium family, running Windows 95 or
@@ -112,7 +112,7 @@ runs out of instructions. Z98 is designed around that fact, and the discipline
 of writing within it is what this manual is really teaching.
 </p>
 
-<h3>A language with a compiler written in itself</h3>
+<h3 id="h115">A language with a compiler written in itself</h3>
 <p>
 <tt>zig1</tt> is written in Z98. The compiler for the language is itself a Z98
 program, translated by an earlier copy of the compiler and rebuilt from a small
@@ -123,7 +123,7 @@ Z98, but it is worth knowing that the tool you are learning was built with the
 tool you are learning.
 </p>
 
-<h2>Why 1998</h2>
+<h2 id="h126">Why 1998</h2>
 <p>
 It would be fair to ask why anyone would aim a new language at a year that has
 already happened. The answer is that the year is not the point; the
@@ -157,7 +157,7 @@ machine of 1998, the constraints are the whole job.
 </table>
 <p><i>Figure 1. A Pentium-class machine of the era, running Windows 98.</i></p>
 
-<h2>What Z98 is not</h2>
+<h2 id="h160">What Z98 is not</h2>
 <p>
 A small language is defined as much by what it leaves out as by what it keeps.
 It is easier to learn a tool when you know the shape of its edges, so here is
@@ -196,7 +196,7 @@ will find is a smaller surface, which means fewer things to learn and fewer
 places for the machine to surprise you.
 </p>
 
-<h2>The era's real languages</h2>
+<h2 id="h199">The era's real languages</h2>
 <p>
 Here is the honest part, and it is the reason to trust the rest. In 1998,
 nobody wrote software in Z98, because Z98 did not exist yet. If you were
@@ -236,7 +236,7 @@ gives you a third way to say the same kinds of things, one that is honest about
 what it can and cannot do.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> This manual teaches you Z98, but the era's real
@@ -249,7 +249,7 @@ with the grain of salt it is offering.</td>
 </tr>
 </table>
 
-<h2>What Z98 gives you, and what it asks</h2>
+<h2 id="h252">What Z98 gives you, and what it asks</h2>
 <p>
 A language is a bargain, and it is worth stating both sides. Z98 gives you a
 handful of features that make the tedious parts of C89 bearable: functions that
@@ -275,7 +275,7 @@ What you get for the work is a program that does exactly what it says, on a
 machine small enough that the difference matters.
 </p>
 
-<h2>Where this is going</h2>
+<h2 id="h278">Where this is going</h2>
 <p>
 The next two chapters prepare the ground. Chapter 3 describes the machine you
 will run this on, and what to do if you do not have a real one. Chapter 4
@@ -288,7 +288,7 @@ Everything in this volume is built from that first line. The language is small,
 the machine is old, and the work is honest. That is enough to begin.
 </p>
 
-<h2>Check yourself</h2>
+<h2 id="h291">Check yourself</h2>
 <p>
 Answer these before moving on. They need no code and no machine.
 </p>

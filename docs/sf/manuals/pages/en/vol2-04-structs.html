@@ -36,7 +36,7 @@ the compiler folds are the offsets the compiled binary uses on every supported
 report the one Z98 and the emitted C both build.
 </p>
 
-<h2>A type is a named constant</h2>
+<h2 id="h39">A type is a named constant</h2>
 <p>
 Z98 declares a struct the Zig way: <tt>const</tt>, a name, and the type
 expression. The name is an ordinary constant that happens to denote a type, and
@@ -74,7 +74,7 @@ first parameter is the struct
 full).
 </p>
 
-<h2>Building a value</h2>
+<h2 id="h77">Building a value</h2>
 <p>
 A variable of struct type is declared with a type annotation, and the literal
 on the right is a brace set with the field names spelled out:
@@ -115,7 +115,7 @@ independent value; changing <tt>copy</tt> afterward leaves <tt>s</tt> alone.
 There is no reference semantics hiding in the <tt>=</tt>.
 </p>
 
-<h2>Field order is declaration order</h2>
+<h2 id="h118">Field order is declaration order</h2>
 <p>
 The compiler lays a struct out with one simple rule. Start a cursor at offset
 zero. For each field in the order it was declared, round the cursor up to the
@@ -223,7 +223,7 @@ round to less than the 8-byte multiple above them; the three-field example is
 where the effect of the padding rule shows plainly.)
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> The layout is consistent, but it is not a contract. The
@@ -241,7 +241,7 @@ A Z98 struct is a memory convenience, not an interface description.</td>
 </tr>
 </table>
 
-<h2>The layout builtins</h2>
+<h2 id="h244">The layout builtins</h2>
 <p>
 Three builtins turn that arithmetic into values a program can print, compare,
 or feed to an allocator. They are compile-time constants, recognized by name,
@@ -300,7 +300,7 @@ Every one of those numbers is that field's offset in the worked table above; the
 builtin and the by-hand arithmetic are the same rule, and the run proves it.
 </p>
 
-<h2>Nested structs are stored inline</h2>
+<h2 id="h303">Nested structs are stored inline</h2>
 <p>
 A field whose type is another struct is not a pointer and not a reference: the
 inner value lives inside the outer one, occupying its full size at its aligned
@@ -321,7 +321,7 @@ by value; a struct that must point at another of its own type stores a pointer
 (<tt>next: *Node</tt>), exactly as in C.
 </p>
 
-<h2>The example</h2>
+<h2 id="h324">The example</h2>
 <p>
 The whole chapter in one program. It declares a two-field struct and a six-field
 struct that nests the first, prints the size and alignment of both, prints every
@@ -417,7 +417,7 @@ itself: <tt>tint</tt> prints as <tt>65280</tt> (the decimal form of the
 <tt>-3</tt>. The exit status is 0.
 </p>
 
-<h2>Running under Windows 98</h2>
+<h2 id="h420">Running under Windows 98</h2>
 <p>
 The same program builds for Win9x. <tt>src/build_owc.bat</tt> compiles the
 emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
@@ -433,7 +433,7 @@ five lines. OpenWatcom is not installed on the development host, so this <tt>bui
 </table>
 <p><i>Figure 21. Running <tt>shapes.exe</tt> under Windows 98.</i></p>
 
-<h2>Common mistakes</h2>
+<h2 id="h436">Common mistakes</h2>
 <p>
 The mistakes below are the ones a programmer arriving from C makes first with
 Z98 structs. Each one has a corrected shape, and the corrected shape is the
@@ -485,7 +485,7 @@ your back when a struct variable is declared or goes out of scope
 pattern that replaces them).
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h488">Where to go next</h2>
 <p>
 The next chapter is
 <a href="vol2-05-packed-structs.html">chapter 5, Aggregates II: Packed

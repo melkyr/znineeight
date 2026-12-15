@@ -26,14 +26,14 @@ runnable program, a list of common mistakes, and a "Check yourself" exercise;
 the chapters that have no code end with "Check yourself".
 </p>
 
-<h2>How to read this</h2>
+<h2 id="h29">How to read this</h2>
 <p>
 This manual is a book that happens to be a website. It ships as static HTML on
 a disk, with no network and no server, so every page is a file you can open,
 print, and keep. The prose is the manual; the HTML is only the binding.
 </p>
 
-<h3>What a manual is</h3>
+<h3 id="h36">What a manual is</h3>
 <p>
 A manual is not a tutorial you finish and forget. It is something you keep
 beside the machine, written so that a reader who has never done this before can
@@ -43,7 +43,7 @@ It is honest about both: where Z98 is the wrong tool, it says so and points you
 at the era's other tools.
 </p>
 
-<h3>The sidebar</h3>
+<h3 id="h46">The sidebar</h3>
 <p>
 The narrow column on the left is the sidebar. Its top links are the same on
 every page: <tt>Title page</tt>, <tt>Contents</tt>, <tt>Read me</tt>, and
@@ -53,7 +53,7 @@ contents. The chapter you are on is shown in <b>bold</b>; a chapter whose page
 does not exist yet is plain text marked <i>(planned)</i> and is not a link.
 </p>
 
-<h3>The language bar</h3>
+<h3 id="h56">The language bar</h3>
 <p>
 The bar at the top of the sidebar lists the languages the manual ships in.
 English is the current edition. Spanish and Simplified Chinese are shown as
@@ -62,7 +62,7 @@ its own, not a translation layered on this one. When they ship, they become
 links to the equivalent page.
 </p>
 
-<h3>Printing the manual</h3>
+<h3 id="h65">Printing the manual</h3>
 <p>
 Every page links two stylesheets: <tt>z98.css</tt> for the screen and
 <tt>z98-print.css</tt> for print. The print sheet hides the sidebar and the
@@ -73,7 +73,7 @@ breaks are not forced; forcing them is a later CSS feature, and this manual
 uses CSS1 only.
 </p>
 
-<h3>The reading paths</h3>
+<h3 id="h76">The reading paths</h3>
 <p>
 Six volumes, each with a stated entry state and exit state. One reader enters
 at the volume that matches their background and reads forward; nobody reads all
@@ -91,37 +91,37 @@ If you have never written a program, you are in the right place: this volume is
 the first leg of the first path.
 </p>
 
-<h3>The callouts</h3>
+<h3 id="h94">The callouts</h3>
 <p>
 The manual sets off five kinds of aside, each with its own icon and colour, so
 you can tell at a glance whether a paragraph is an aside, a shortcut, a
 warning, a trap, or the manual being straight with you.
 </p>
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffffc8">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-note.gif" width="16" height="16" alt="Note"></td>
 <td><b>Note.</b> The chapter list marks an unwritten chapter <i>(planned)</i>. It is plain text, not a link, until its page ships.</td>
 </tr>
 </table>
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e0f0e0">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-tip.gif" width="16" height="16" alt="Tip"></td>
 <td><b>Tip.</b> The <tt>Contents</tt> link at the top of the sidebar and in the footer always returns you to the master table of contents for all six volumes.</td>
 </tr>
 </table>
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffe8c8">
+<table class="warn" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-warn.gif" width="16" height="16" alt="Warn"></td>
 <td><b>Warn.</b> Read the chapters in order. A later chapter assumes the types and functions an earlier one defined; skipping ahead leaves names the compiler cannot resolve.</td>
 </tr>
 </table>
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffd8d8">
+<table class="stop" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-caution.gif" width="16" height="16" alt="Caution"></td>
 <td><b>Caution.</b> Never edit the generated C by hand. Change the <tt>.z98</tt> source and rebuild; the next build overwrites the generated files.</td>
 </tr>
 </table>
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> This manual teaches Z98, a small language for 1998 machines. Modern languages do more with less effort, and the era's real choices were C89 and C++98. Where another tool is the better choice, this manual says so.</td>
@@ -132,7 +132,7 @@ The last one matters most. The manual earns its keep by telling you when Z98 is
 the wrong tool; when you see the warm grey box, read it before you decide what
 to build.
 </p>
-<h2>Chapters</h2>
+<h2 id="h135">Chapters</h2>
 <ul>
 <li><b>How to read this</b></li>
 <li><a href="vol1-01-what-is-programming.html">What is a program</a></li>

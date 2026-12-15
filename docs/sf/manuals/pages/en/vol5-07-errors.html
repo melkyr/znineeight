@@ -22,7 +22,7 @@ propagates it with <tt>try</tt>, handles it with <tt>catch</tt> and
 no error-returning function to propagate into.
 </p>
 
-<h2>Prerequisites</h2>
+<h2 id="h25">Prerequisites</h2>
 <ul>
 <li>The compiler rebuilt from the seed at
 <tt>/tmp/manual_seed/zig1_5_clean</tt>, with the standard library beside it in
@@ -40,7 +40,7 @@ from the repository root, <tt>/workspace/znineeight</tt>.</li>
 <a href="vol4-09-errors.html">Errors</a> page open.</li>
 </ul>
 
-<h2>The sample</h2>
+<h2 id="h43">The sample</h2>
 <p>
 An <b>error set</b> <tt>error{DivideByZero}</tt> is a named type whose values
 are error tags. An <b>error union</b> <tt>error{DivideByZero}!i32</tt> is
@@ -97,9 +97,28 @@ and it runs none of them on a success exit. An explicit
 so both run the pending <tt>errdefer</tt> when the value is in its error state.
 </p>
 
-<h2>Steps</h2>
+<table class="steps" width="100%" border="1" cellpadding="5" cellspacing="0" bgcolor="#f0f0f0">
+<tr>
+<td>
+<b>TEN STEPS</b><br>
 <ol>
-<li>
+<li><a href="#step1">Start at the repository root</a></li>
+<li><a href="#step2">Create the output folder</a></li>
+<li><a href="#step3">Translate the sample to C89</a></li>
+<li><a href="#step4">Build the executable</a></li>
+<li><a href="#step5">Run it</a></li>
+<li><a href="#step6">Check the errdefer contract</a></li>
+<li><a href="#step7">Check the dynamic error-union return</a></li>
+<li><a href="#step8">Check error-union coercion</a></li>
+<li><a href="#step9">Meet the enclosing-return rule</a></li>
+<li><a href="#step10">Confirm the rule is reject-only</a></li>
+</ol>
+</td>
+</tr>
+</table>
+<h2 id="h100">Steps</h2>
+<ol>
+<li id="step1">
 <p>
 Start at the repository root.
 </p>
@@ -107,7 +126,7 @@ Start at the repository root.
 $ cd /workspace/znineeight
 </pre>
 </li>
-<li>
+<li id="step2">
 <p>
 Create the output folder. The compiler writes its emitted tree there but will
 not create the folder itself.
@@ -116,7 +135,7 @@ not create the folder itself.
 $ mkdir -p /tmp/manual_out
 </pre>
 </li>
-<li>
+<li id="step3">
 <p>
 Translate the sample to C89. <tt>-o</tt> names the output folder; the last
 argument is the source file.
@@ -129,7 +148,7 @@ The command is silent on success. It emits one C89 pair per module, the
 runtime, and the companion build script.
 </p>
 </li>
-<li>
+<li id="step4">
 <p>
 Build the executable. Run the emitted script from inside the output folder and
 give it the target <tt>linux</tt> and the program name <tt>error_unions</tt>.
@@ -145,7 +164,7 @@ stop the build, because the script does not pass <tt>-Werror</tt>. Look for
 <tt>Built: error_unions</tt>.
 </p>
 </li>
-<li>
+<li id="step5">
 <p>
 Run it.
 </p>
@@ -161,7 +180,7 @@ the <tt>printInt(bad)</tt> line after the catch, because the block diverges with
 <tt>return</tt>. The program exits with status <tt>0</tt>.
 </p>
 </li>
-<li>
+<li id="step6">
 <p>
 Check the <tt>errdefer</tt> contract against the committed fixture. The
 fixture pins five cases: an explicit <tt>return error.Boom</tt>, a conditional
@@ -190,7 +209,7 @@ absent on every run: <tt>errdefer</tt> did <i>not</i> fire on the successful
 exit.
 </p>
 </li>
-<li>
+<li id="step7">
 <p>
 Check the dynamic error-union return. Returning an error-union <i>value</i>
 (<tt>return x;</tt> or <tt>return g();</tt>) has no static error literal to
@@ -215,7 +234,7 @@ Across twenty-one lines, every error case prints <tt>undo</tt> before its
 reverse order of declaration.
 </p>
 </li>
-<li>
+<li id="step8">
 <p>
 Check that an error-union-to-error-union coercion with the same payload is
 legal. Widening a subset set into a superset set (<tt>F!i32</tt> into
@@ -240,7 +259,7 @@ different payload type, rejects with <tt>error[3000]</tt> (pinned by
 <tt>repro/mi_matrix/eu_payload_diff_reject_xmod</tt>).
 </p>
 </li>
-<li>
+<li id="step9">
 <p>
 Meet the enclosing-return rule. <tt>try</tt> already returns the error from the
 current function, so the compiler checks that the enclosing function can
@@ -276,7 +295,7 @@ enclosing function return the union (or a superset), or replace <tt>try</tt>
 with <tt>catch</tt>.
 </p>
 </li>
-<li>
+<li id="step10">
 <p>
 Confirm the rule is reject-only. The positive control exercises every legal
 shape &mdash; same set, superset set, anonymous operand and signature,
@@ -303,7 +322,7 @@ are pinned separately by <tt>repro/mi_matrix/catch_ret_err_*</tt>.
 </li>
 </ol>
 
-<h2>Verify it worked</h2>
+<h2 id="h306">Verify it worked</h2>
 <p>
 The two-line <tt>error_unions</tt> transcript in Step 5 is the recorded measured
 output of <tt>docs/sf/manuals/src/vol2/error_unions.z98</tt>; running the four
@@ -316,7 +335,7 @@ with four level-0 <tt>error[3075]</tt> messages and no output file; Step 10's
 positive control shows that every legal <tt>try</tt> shape stays accepted.
 </p>
 
-<h2>Common mistakes</h2>
+<h2 id="h319">Common mistakes</h2>
 <ul>
 <li><b>Ignoring an error union.</b> A statement whose result is an error union
 and is discarded is rejected:
@@ -357,7 +376,7 @@ arena undo discipline is the subject of the
 <a href="vol5-06-arena.html">previous guide</a>.</li>
 </ul>
 
-<h2>Where to go next</h2>
+<h2 id="h360">Where to go next</h2>
 <p>
 The full rules behind these operators &mdash; error-set identity, the coercion
 table, capture printing, and the argument-order rules &mdash; are in

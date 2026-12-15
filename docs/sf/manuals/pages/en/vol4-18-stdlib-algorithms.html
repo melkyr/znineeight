@@ -34,7 +34,7 @@ constraint order, and <a href="#hpa"><tt>std_hpa</tt></a> builds on the
 pathfinder.
 </p>
 
-<h2>Module index</h2>
+<h2 id="h37">Module index</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Module</b></th>
@@ -73,7 +73,7 @@ pathfinder.
 </tr>
 </table>
 
-<h2><a name="rand"></a>std_rand</h2>
+<h2 id="rand"><a name="rand"></a>std_rand</h2>
 <p>
 <tt>std_rand</tt> has two concrete generators, each with an explicit
 <tt>u64</tt> seed and no clock, environment, address, or process id input.
@@ -152,7 +152,7 @@ reproducible sequence choose a different seed; callers that need
 non-reproducibility must obtain a seed from their own entropy source.
 </p>
 
-<h2><a name="noise"></a>std_noise</h2>
+<h2 id="noise"><a name="noise"></a>std_noise</h2>
 <p>
 <tt>std_noise</tt> implements Kurt Spencer's 2014 OpenSimplex noise, not
 OpenSimplex2. The state is the 256-byte permutation plus its 256-byte gradient
@@ -208,7 +208,7 @@ input to <tt>opensimplexInit</tt>; the seed contract is the same deterministic
 one as <a href="#rand"><tt>std_rand</tt></a>.
 </p>
 
-<h2><a name="num"></a>std_num</h2>
+<h2 id="num"><a name="num"></a>std_num</h2>
 <p>
 <tt>std_num</tt> is a Dormand-Prince 5(4) adaptive Runge-Kutta step, the same
 seven-stage pair used by MATLAB's <tt>ode45</tt>. It is an explicit method, so
@@ -254,7 +254,7 @@ step is below <tt>min_step</tt>, when a retry would fall below
 state vector or one longer than 64 is a panic.
 </p>
 
-<h2><a name="pathfind"></a>std_pathfind</h2>
+<h2 id="pathfind"><a name="pathfind"></a>std_pathfind</h2>
 <p>
 <tt>std_pathfind</tt> searches an 8-connected grid. A tile value of zero is
 blocked and one is walkable. Cardinal moves cost 10, diagonal moves cost 14, and
@@ -333,7 +333,7 @@ keyed by the composite <tt>(f &lt;&lt; 32) | (~g &amp; 0xffffffff)</tt>, so equa
 <tt>f</tt> prefers the larger <tt>g</tt>.
 </p>
 
-<h2><a name="physics"></a>std_physics</h2>
+<h2 id="physics"><a name="physics"></a>std_physics</h2>
 <p>
 <tt>std_physics</tt> is position-based dynamics with distance constraints. A
 world is allocated once at <tt>pbdInit</tt> with fixed capacities. The slices
@@ -411,7 +411,7 @@ stiffness is the per-iteration fraction. Use <a href="#rand"><tt>std_rand</tt></
 for the same deterministic seed contract outside the world.
 </p>
 
-<h2><a name="hpa"></a>std_hpa</h2>
+<h2 id="hpa"><a name="hpa"></a>std_hpa</h2>
 <p>
 <tt>std_hpa</tt> is an exact-cost HPA* layer over <a href="#pathfind"><tt>std_pathfind</tt></a>.
 Clusters are clipped row-major rectangles, using the requested cluster width and

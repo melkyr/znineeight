@@ -48,7 +48,7 @@ shipped with this manual, and every diagnostic quoted below is the one the
 compiler actually prints.
 </p>
 
-<h2>A struct with positional fields</h2>
+<h2 id="h51">A struct with positional fields</h2>
 <p>
 A tuple type is a <tt>struct</tt> declaration whose members are plain types.
 The type is named the way every aggregate in this dialect is named, through a
@@ -194,7 +194,7 @@ variables of that type, call the function, and copy the result. A probe's
 two-module program printed <tt>xmod 3 2 4 9</tt> for exactly that shape.
 </p>
 
-<h2>Why tuples exist</h2>
+<h2 id="h197">Why tuples exist</h2>
 <p>
 The blueprint gives the tuple two reasons to exist: <tt>print</tt> and grouped
 return values. Both are call-boundary jobs, and both are about handing over
@@ -257,7 +257,7 @@ the positions take their meaning from the callee's parameter list or the
 caller's format string. Storing one is where the trouble starts.
 </p>
 
-<h2>Why not to use them anywhere else</h2>
+<h2 id="h260">Why not to use them anywhere else</h2>
 <p>
 The tuple's lack of names is a convenience at a call boundary and a liability
 everywhere else. Four reasons, in the order they bite.
@@ -304,7 +304,7 @@ list or the format string supplies the names, and use a named struct or an
 array the moment the value gets stored or serialized.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> The tuple surface is small, and its edges are worth
@@ -332,7 +332,7 @@ mismatched arity or element type is <tt>error[3000]</tt>.</td>
 </tr>
 </table>
 
-<h2>The example</h2>
+<h2 id="h335">The example</h2>
 <p>
 The whole chapter in one program. It declares <tt>Pair</tt>, returns one from
 <tt>divmod</tt>, passes one to <tt>sum</tt>, prints a whole tuple variable
@@ -407,7 +407,7 @@ another variable and hands it to a function that takes a tuple parameter,
 returning the sum 10. The exit status is 0.
 </p>
 
-<h2>Running under Windows 98</h2>
+<h2 id="h410">Running under Windows 98</h2>
 <p>
 The same program builds for Win9x. <tt>src/build_owc.bat</tt> compiles the
 emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
@@ -423,7 +423,7 @@ four lines. OpenWatcom is not installed on the development host, so this <tt>bui
 </table>
 <p><i>Figure 25. Running <tt>pair.exe</tt> under Windows 98.</i></p>
 
-<h2>Common mistakes</h2>
+<h2 id="h426">Common mistakes</h2>
 <p>
 The mistakes below are the ones a programmer arriving from C (or from a newer
 Zig) makes first with tuples. Each one has a corrected shape, and the
@@ -472,7 +472,7 @@ supported (no std.fmt printer)</tt>; a type used as an element and a
 print and leave the rest out of the format argument.
 </p>
 
-<h2>Coming from Zig</h2>
+<h2 id="h475">Coming from Zig</h2>
 <p>
 The tuple is one of the places where this dialect is closest to the Zig it is
 a subset of, and the differences that remain are small.
@@ -502,7 +502,7 @@ same either way; the difference only shows if ported code expected a
 comptime-known element type.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h505">Where to go next</h2>
 <p>
 This chapter's predecessor is <a href="vol2-07-unions.html">Aggregates IV:
 Unions</a>, the chapter of overlapping storage, and its successor is

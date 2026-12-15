@@ -27,7 +27,7 @@ The markers are produced by <tt>pal.measureMarkerWrite</tt>,
 (<tt>sf/src/pal.zig:252</tt>). Every distinct marker is listed below.
 </p>
 
-<h2>Enabling the channel</h2>
+<h2 id="h30">Enabling the channel</h2>
 <p>
 <tt>--markers</tt> calls <tt>pal.markersEnabled(1)</tt>
 (<tt>sf/src/main.zig:149</tt>). A marker is written only while
@@ -42,7 +42,7 @@ through <tt>measureMarkerWrite</tt>, so the memory report also needs
 to standard error; redirect one to separate them.
 </p>
 
-<h2>The <tt>g_markers_debug</tt> gate</h2>
+<h2 id="h45">The <tt>g_markers_debug</tt> gate</h2>
 <p>
 A second gate, <tt>pal.g_markers_debug</tt> (<tt>sf/src/pal.zig:210</tt>), is
 <tt>0</tt> in the shipped compiler. It controls the older debug channel
@@ -57,7 +57,7 @@ current compiler. They are source-level debug instrumentation; only the
 <tt>--markers</tt>.
 </p>
 
-<h2>Marker table</h2>
+<h2 id="h60">Marker table</h2>
 <p>
 Each placeholder is a decimal number unless stated. The source column names the
 emitting call site; the phase is the pipeline pass or component that owns it.
@@ -190,7 +190,7 @@ no <tt>D2:t&lt;id&gt;n&lt;name&gt;m&lt;mod&gt;</tt> line. Run
 <tt>zig1 --markers --dump-c89 &lt;file&gt;</tt> to see it.
 </p>
 
-<h2>See also</h2>
+<h2 id="h193">See also</h2>
 <p>
 <a href="vol4-19-pal.html">The platform layer</a> for the
 <tt>measureMarkerWrite*</tt> functions and the <tt>g_markers_debug</tt>

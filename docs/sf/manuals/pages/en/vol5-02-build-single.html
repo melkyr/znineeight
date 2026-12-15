@@ -20,7 +20,7 @@ This guide compiles a single-file Z98 program to C89, links it with the emitted
 script, and runs the native executable.
 </p>
 
-<h2>Prerequisites</h2>
+<h2 id="h23">Prerequisites</h2>
 <ul>
 <li>The compiler rebuilt from the seed at
 <tt>/tmp/manual_seed/zig1_5_clean</tt>, with the standard library beside it in
@@ -34,7 +34,7 @@ first.</li>
 the repository root, <tt>/workspace/znineeight</tt>.</li>
 </ul>
 
-<h2>The sample</h2>
+<h2 id="h37">The sample</h2>
 <p>
 The program is the hello from Volume&nbsp;I, kept at
 <tt>docs/sf/manuals/src/vol1/hello.z98</tt>:
@@ -51,9 +51,23 @@ The compiler is not an interpreter. It translates the file to C89; you compile
 that C with the C compiler already on the machine, and then run the result.
 </p>
 
-<h2>Steps</h2>
+<table class="steps" width="100%" border="1" cellpadding="5" cellspacing="0" bgcolor="#f0f0f0">
+<tr>
+<td>
+<b>FIVE STEPS</b><br>
 <ol>
-<li>
+<li><a href="#step1">Start at the repository root</a></li>
+<li><a href="#step2">Create the output folder</a></li>
+<li><a href="#step3">Translate the program to C89</a></li>
+<li><a href="#step4">Build the executable</a></li>
+<li><a href="#step5">Run it</a></li>
+</ol>
+</td>
+</tr>
+</table>
+<h2 id="h54">Steps</h2>
+<ol>
+<li id="step1">
 <p>
 Start at the repository root.
 </p>
@@ -61,7 +75,7 @@ Start at the repository root.
 $ cd /workspace/znineeight
 </pre>
 </li>
-<li>
+<li id="step2">
 <p>
 Create the output folder. The compiler writes its emitted tree there but will
 not create the folder itself.
@@ -70,7 +84,7 @@ not create the folder itself.
 $ mkdir -p /tmp/manual_out
 </pre>
 </li>
-<li>
+<li id="step3">
 <p>
 Translate the program to C89. <tt>-o</tt> names the output folder; the last
 argument is the source file.
@@ -86,7 +100,7 @@ headers), and a build script named <tt>build_target.sh</tt>. A success is
 silent: the command prints nothing and exits <tt>0</tt>.
 </p>
 </li>
-<li>
+<li id="step4">
 <p>
 Build the executable. Run the emitted script from inside the output folder and
 give it the target <tt>linux</tt> and the program name <tt>hello</tt>.
@@ -105,7 +119,7 @@ expected and do not stop the build, because the script does not pass
 <tt>-Werror</tt>. A successful build still ends with <tt>Built: hello</tt>.
 </p>
 </li>
-<li>
+<li id="step5">
 <p>
 Run it.
 </p>
@@ -116,7 +130,7 @@ Hello from Z98!
 </li>
 </ol>
 
-<h2>Verify it worked</h2>
+<h2 id="h119">Verify it worked</h2>
 <p>
 A clean run produces exactly this transcript, with the
 <tt>gcc</tt> warning text omitted. The emit prints nothing, the build script
@@ -139,7 +153,7 @@ warnings go to standard error. <tt>./hello</tt> prints
 <tt>Hello from Z98!</tt> and exits <tt>0</tt>.
 </p>
 
-<h2>The Windows (<tt>-osw</tt>) variant</h2>
+<h2 id="h142">The Windows (<tt>-osw</tt>) variant</h2>
 <p>
 To emit for 32-bit Windows instead of Linux, add <tt>-osw</tt>. The same
 command produces a self-contained tree with the Windows build scripts:
@@ -160,7 +174,7 @@ cross-compile harness. The full procedure is the guide
 <a href="vol3-08-win9x.html">Win9x</a> build and run.
 </p>
 
-<h2>Common mistakes</h2>
+<h2 id="h163">Common mistakes</h2>
 <ul>
 <li><b>Forgetting to create the output folder.</b> The compiler requires the
 folder to exist and fails with <tt>error: output directory does not exist:
@@ -179,7 +193,7 @@ empty error stream.</li>
 pass to the build script (<tt>hello</tt>).</li>
 </ul>
 
-<h2>Where to go next</h2>
+<h2 id="h182">Where to go next</h2>
 <p>
 Go on to <a href="vol5-03-build-multi.html">Multiple modules</a> (guide 03) to split a program
 across <tt>@import</tt> modules and build each emitted file. Return to the

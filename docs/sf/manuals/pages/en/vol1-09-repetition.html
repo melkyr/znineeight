@@ -25,7 +25,7 @@ two words that change a loop's path from inside, <tt>break</tt> and
 times, which is the thing computers are actually for.
 </p>
 
-<h2>The program</h2>
+<h2 id="h28">The program</h2>
 <pre>
 const std = @import("std");
 
@@ -72,7 +72,7 @@ the odd numbers, 25. Finally it runs a <tt>while (true)</tt> loop and uses
 <tt>break</tt> to stop at 4. Each of those is a separate piece of the chapter.
 </p>
 
-<h2>Repeating while a condition holds</h2>
+<h2 id="h75">Repeating while a condition holds</h2>
 <p>
 A <tt>while</tt> loop tests a condition and runs its block for as long as the
 answer stays yes:
@@ -100,7 +100,7 @@ all. And something inside the block must move the loop toward that false answer;
 here it is the line <tt>countdown = countdown - 1;</tt>. Remove that line and
 the question stays true forever, which is the first mistake below.
 </p>
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffffc8">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-note.gif" width="16" height="16" alt="Note"></td>
 <td><b>Note.</b> The braces around the loop body are optional when it holds a
@@ -110,7 +110,7 @@ glance.</td>
 </tr>
 </table>
 
-<h2>Walking a range with <tt>for</tt></h2>
+<h2 id="h113">Walking a range with <tt>for</tt></h2>
 <p>
 Counting with a <tt>while</tt> loop means writing three parts by hand: a
 variable to count with, a condition to test it, and a line that changes it. The
@@ -151,7 +151,7 @@ for (0..limit) |n| {
 }
 </pre>
 
-<h2>Leaving early and skipping ahead</h2>
+<h2 id="h154">Leaving early and skipping ahead</h2>
 <p>
 Two words change a loop's path from inside its body. <tt>break</tt> ends the
 loop immediately, and execution continues at the first statement after it.
@@ -219,7 +219,7 @@ moves straight to the next value of the outer loop. Without the label, a plain
 <tt>continue</tt> would only skip that one inner pass.
 </p>
 
-<h2>Building and running it</h2>
+<h2 id="h222">Building and running it</h2>
 <p>
 The commands are the ones from the last three chapters, with <tt>count</tt> in
 place of <tt>classify</tt>. The compiler is still at <tt>/tmp/manual_seed</tt>,
@@ -252,7 +252,7 @@ printed inside the loop and the fourth ended it. The program exits with status
 0, because reaching a loop's end is not an error.
 </p>
 
-<h2>Running under Windows 98</h2>
+<h2 id="h255">Running under Windows 98</h2>
 <p>
 The program builds for Win9x exactly as <tt>hello</tt>, <tt>types</tt>,
 <tt>math</tt>, and <tt>classify</tt> did. The same
@@ -269,7 +269,7 @@ OpenWatcom is not installed on the development host, so this <tt>build_owc.bat</
 </table>
 <p><i>Figure 10. Running <tt>count.exe</tt> under Windows 98.</i></p>
 
-<h2>Common mistakes</h2>
+<h2 id="h272">Common mistakes</h2>
 <p>
 These are the mistakes a first loop attracts. Two of them are silent; two are
 reported by the compiler.
@@ -337,7 +337,7 @@ is also what you see when the end is misspelled: the compiler resolves names
 exactly, and it has no way to guess which name you meant.
 </p>
 
-<h2>Check yourself</h2>
+<h2 id="h340">Check yourself</h2>
 <p>
 Answer these before moving on. The last three ask you to change the program and
 run it.

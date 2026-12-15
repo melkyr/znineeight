@@ -45,7 +45,7 @@ documents what the compiler and the library actually do, not what the blueprint
 promised.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffffc8">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-note.gif" width="16" height="16" alt="Note"></td>
 <td><b>What is measured here.</b> Every Z98 and library statement on this page
@@ -63,7 +63,7 @@ and this page never claims otherwise.</td>
 </tr>
 </table>
 
-<h2>One library, two operating systems</h2>
+<h2 id="h66">One library, two operating systems</h2>
 <p>
 <tt>std.net</tt> is one module, <tt>sf/src/std_net.zig</tt>, re-exported by the
 standard library as <tt>std.net</tt>. It presents one small Z98 API and selects
@@ -135,7 +135,7 @@ source never names a Winsock symbol directly. You call a Z98 function, and the
 compiler emits a C call to the OS function. The next section is those functions.
 </p>
 
-<h2>The surface the standard library exposes</h2>
+<h2 id="h138">The surface the standard library exposes</h2>
 <p>
 <tt>std.net</tt> is deliberately small. It is the subset a client or a small
 server needs, plus the readiness and UDP helpers the volume's examples use. Its
@@ -220,7 +220,7 @@ shape: a handle is an <tt>i32</tt>, a transfer returns a byte count, and failure
 is a negative number.
 </p>
 
-<h3>The externs underneath</h3>
+<h3 id="h223">The externs underneath</h3>
 <p>
 Under those public functions are the raw Winsock declarations, and reading them
 is the clearest statement of what Z98 is really calling. The socket calls and the
@@ -250,7 +250,7 @@ Winsock entry <tt>stdcall</tt>, and its two POSIX-only helpers,
 <tt>__errno_location</tt> and <tt>fcntl</tt>, <tt>cdecl</tt>.
 </p>
 
-<h2>Starting Winsock: <tt>init</tt> and <tt>cleanup</tt></h2>
+<h2 id="h253">Starting Winsock: <tt>init</tt> and <tt>cleanup</tt></h2>
 <p>
 WinSock has a rule that no other library in this volume has: you must call
 <tt>WSAStartup</tt> before you call anything else. A program that calls
@@ -293,7 +293,7 @@ instead of the network path &mdash; a failure that looks like "the network is
 down" but is really "the library was never started."
 </p>
 
-<h2>The handle is a signed <tt>i32</tt></h2>
+<h2 id="h296">The handle is a signed <tt>i32</tt></h2>
 <p>
 This is the one place where the blueprint's description is actively wrong, and
 the correction is worth stating plainly. A WinSock socket is a <tt>SOCKET</tt>,
@@ -331,7 +331,7 @@ Chapter&nbsp;11</a> made the same point about the C boundary in general: the
 sentinel is the library's convention and the Z98 declaration has to match it.
 </p>
 
-<h2>Binding and listening</h2>
+<h2 id="h334">Binding and listening</h2>
 <p>
 A TCP server is two calls. <tt>createTcpServer(port)</tt> makes the socket and
 binds it to a port; <tt>bindListen(handle, backlog)</tt> puts it into the
@@ -398,7 +398,7 @@ the sample's loopback design possible; it is also why a listener that is never
 accepted still holds a connection, briefly, until the backlog fills.
 </p>
 
-<h2>Accepting, sending, receiving, closing</h2>
+<h2 id="h401">Accepting, sending, receiving, closing</h2>
 <p>
 Once a connection is pending, <tt>accept(server)</tt> returns a <b>new</b>
 handle for that connection and leaves the listening handle open for the next
@@ -448,7 +448,7 @@ matters on Windows: <tt>WSACleanup</tt> should follow the last
 <tt>closesocket</tt>.
 </p>
 
-<h2>Readiness: <tt>select</tt> and <tt>fd_set</tt></h2>
+<h2 id="h451">Readiness: <tt>select</tt> and <tt>fd_set</tt></h2>
 <p>
 The socket calls above are blocking. <tt>accept</tt> waits for a connection,
 <tt>recv</tt> waits for data, and a program that calls them in the obvious order
@@ -517,7 +517,7 @@ says who is ready, and a coroutine per connection is resumed only when its
 socket is.
 </p>
 
-<h2>What was removed: the socket builtins</h2>
+<h2 id="h520">What was removed: the socket builtins</h2>
 <p>
 If you have seen an older draft or the blueprint, it may mention builtins such
 as <tt>@socketCreate</tt>. The compiler had emitter-level socket builtins once,
@@ -544,7 +544,7 @@ feature to wait for; sockets are ordinary <tt>extern</tt> calls behind a small
 Z98 API.
 </p>
 
-<h2>The sample: <tt>http-mini.z98</tt></h2>
+<h2 id="h547">The sample: <tt>http-mini.z98</tt></h2>
 <p>
 The sample is a complete, if minimal, HTTP server. It binds a port, waits for a
 connection, reads one HTTP/1.0 request, and writes one fixed response. To make
@@ -702,7 +702,7 @@ pub fn main() void {
 }
 </pre>
 
-<h3>Walking the sample</h3>
+<h3 id="h705">Walking the sample</h3>
 <p>
 The first two calls are the pair every WinSock program opens with:
 <tt>std.net.init()</tt> and the check of its result. On Windows that is
@@ -753,7 +753,7 @@ on; a server that must coexist with others would make the port a command-line
 argument.
 </p>
 
-<h3>The transcript</h3>
+<h3 id="h756">The transcript</h3>
 <p>
 Compiled with the seed-built compiler, linked with the standard Linux build
 script, and run:
@@ -780,7 +780,7 @@ receiving it &mdash; which is the simplest possible proof that the bytes made
 the round trip.
 </p>
 
-<h2>Under Windows 98</h2>
+<h2 id="h783">Under Windows 98</h2>
 <p>
 The sample binds Winsock on Windows as well as on Linux, and the committed
 harness proves it. <tt>i686-w64-mingw32-gcc</tt> cross-compiles the
@@ -823,7 +823,7 @@ OpenWatcom is not installed on the development host, so that script is
 </table>
 <p><i>Figure 37. Running <tt>http-mini.exe</tt> under Windows 98.</i></p>
 
-<h2>The trade</h2>
+<h2 id="h826">The trade</h2>
 <p>
 The trade for using sockets in Z98 is the same trade as the rest of the C
 boundary, with one extra edge: you get the real API, and you pay for it in
@@ -846,7 +846,7 @@ readiness and <a href="vol3-10-coroutine-program.html">a coroutine per
 connection</a>.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> The sockets here are blocking by default, and that is a
@@ -864,7 +864,7 @@ same primitive the Unix side gives you, so the source stays one source.</td>
 </tr>
 </table>
 
-<h2><a name="common-mistakes">Common mistakes</a></h2>
+<h2 id="common-mistakes"><a name="common-mistakes">Common mistakes</a></h2>
 <p>
 These are the mistakes a first WinSock program makes, roughly in the order it
 makes them. Each is paired with the correction.
@@ -929,7 +929,7 @@ the accepted handle when the conversation is over, and keep accepting on the
 listening handle. Confusing the two shuts down the server after one client.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h932">Where to go next</h2>
 <p>
 This is the socket chapter, and it builds directly on
 <a href="vol3-11-talking-to-c.html">chapter&nbsp;11, Talking to C</a>: the

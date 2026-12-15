@@ -43,7 +43,7 @@ transfers lower at <tt>lower.zig:8355</tt> (<tt>break</tt>) and <tt>:8381</tt>
 <tt>docs/sf/manuals/src/vol2/control.z98</tt> are named where one exists.
 </p>
 
-<h2><tt>if</tt>: statement and expression</h2>
+<h2 id="h46"><tt>if</tt>: statement and expression</h2>
 <p>
 The <tt>if</tt> statement runs one arm on a <tt>bool</tt> condition; braces are
 optional and a single-statement body is normalized into a synthetic block. The
@@ -90,7 +90,7 @@ error half of a capture, <tt>else |err|</tt>, does not parse at all
 <a href="vol4-14-error-expressions.html">Error expressions page</a>'s subject.
 </p>
 
-<h2><tt>while</tt>: condition, continue-expression, capture</h2>
+<h2 id="h93"><tt>while</tt>: condition, continue-expression, capture</h2>
 <p>
 <tt>while (cond) : (iter) body</tt> tests <tt>cond</tt>, runs the body, then
 evaluates <tt>iter</tt> before testing <tt>cond</tt> again. Braces are optional
@@ -129,7 +129,7 @@ while (down) |v| {                // optional capture
 }
 </pre>
 
-<h2><tt>for</tt>: iterables, captures, and ranges</h2>
+<h2 id="h132"><tt>for</tt>: iterables, captures, and ranges</h2>
 <p>
 <tt>for (iterable) |item| body</tt> visits every element; a second capture
 provides the index. Braces are optional.
@@ -202,7 +202,7 @@ mismatched lengths and an <tt>end</tt> below <tt>start</tt> are runtime traps
 under <tt>-fsafe</tt> rather than compile errors.
 </p>
 
-<h2><tt>switch</tt>: prongs, ranges, and the mandatory <tt>else</tt></h2>
+<h2 id="h205"><tt>switch</tt>: prongs, ranges, and the mandatory <tt>else</tt></h2>
 <p>
 <tt>switch (expr) { pattern =&gt; body, ... else =&gt; body, }</tt> matches one
 value against comma-separated items and ranges. The condition is a tagged
@@ -261,7 +261,7 @@ function-local <tt>const</tt> is not resolved by lowering, so the item matches
 nothing and the value silently takes <tt>else</tt>.
 </p>
 
-<h3>Value-result prongs (D15) and the D16 boundary</h3>
+<h3 id="h264">Value-result prongs (D15) and the D16 boundary</h3>
 <p>
 When a <tt>switch</tt> produces a value and the surrounding site supplies an
 expected type &mdash; a return, a typed <tt>var</tt>/<tt>const</tt>, a call
@@ -285,7 +285,7 @@ current compiler is stable for valid code, but do not read the D15 rule above
 as a promise of those Zig behaviors.
 </p>
 
-<h3>The mandatory <tt>else</tt></h3>
+<h3 id="h288">The mandatory <tt>else</tt></h3>
 <p>
 Every <tt>switch</tt> must spell an <tt>else</tt> prong, in statement and value
 position alike, even when the items cover the whole type. A <tt>switch</tt>
@@ -320,7 +320,7 @@ can run. The statement example above is from
 <tt>docs/sf/manuals/src/vol2/control.z98</tt> (<tt>enum switch 3</tt>).
 </p>
 
-<h3>Prong captures and qualifiers</h3>
+<h3 id="h323">Prong captures and qualifiers</h3>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Shape</b></th>
@@ -342,7 +342,7 @@ The qualifier and member rejects are pinned by
 the <a href="vol4-05-enums.html">Enums</a> page.
 </p>
 
-<h2>Labels, <tt>break</tt>, and <tt>continue</tt></h2>
+<h2 id="h345">Labels, <tt>break</tt>, and <tt>continue</tt></h2>
 <p>
 A loop or a bare block can carry a label; a transfer names it to leave or
 advance an outer construct rather than the innermost one.
@@ -393,7 +393,7 @@ labeled <tt>while</tt>, a labeled switch-in-loop, and a literal
 <tt>break :blk</tt>).
 </p>
 
-<h2>Capture rules</h2>
+<h2 id="h396">Capture rules</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Rule</b></th>
@@ -415,7 +415,7 @@ The <tt>for</tt> index capture, when present, is a separate immutable
 <tt>usize</tt> binding.
 </p>
 
-<h2>Diagnostic index</h2>
+<h2 id="h418">Diagnostic index</h2>
 <table width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr>
 <th align="left" bgcolor="#e8e0e0"><b>Code</b></th>
@@ -440,7 +440,7 @@ For the full code list see the
 the enum ordinal, not the <tt>ERR_####</tt> suffix.
 </p>
 
-<h2>See also</h2>
+<h2 id="h443">See also</h2>
 <p>
 <a href="vol4-12-statements.html">Statements</a> for declarations, assignment,
 blocks, and <tt>defer</tt>/<tt>errdefer</tt>;

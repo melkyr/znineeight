@@ -22,7 +22,7 @@ sample on Linux and under wine, and links the Windows build with
 <tt>-lwsock32</tt>.
 </p>
 
-<h2>Prerequisites</h2>
+<h2 id="h25">Prerequisites</h2>
 <ul>
 <li>The compiler rebuilt from the seed at
 <tt>/tmp/manual_seed/zig1_5_clean</tt>, with the standard library beside it in
@@ -46,7 +46,7 @@ the repository root, <tt>/workspace/znineeight</tt>.</li>
 <a href="vol4-19-pal.html">The PAL</a> pages open.</li>
 </ul>
 
-<h2>The idea</h2>
+<h2 id="h49">The idea</h2>
 <p>
 <tt>std.net</tt> is not a protocol framework; it is a set of target-selected
 <tt>extern</tt> bindings, one module, <tt>sf/src/std_net.zig</tt>, re-exported by
@@ -171,9 +171,23 @@ same list whatever the program: create, bind, listen, select for readiness,
 accept, transfer, close &mdash; and close every handle on every path.
 </p>
 
-<h2>Steps</h2>
+<table class="steps" width="100%" border="1" cellpadding="5" cellspacing="0" bgcolor="#f0f0f0">
+<tr>
+<td>
+<b>FIVE STEPS</b><br>
 <ol>
-<li>
+<li><a href="#step1">Start at the repository root</a></li>
+<li><a href="#step2">Run the portable net fixtures</a></li>
+<li><a href="#step3">Build and run the sample on Linux</a></li>
+<li><a href="#step4">Cross-build for Win9x and run under wine</a></li>
+<li><a href="#step5">Run the real server</a></li>
+</ol>
+</td>
+</tr>
+</table>
+<h2 id="h174">Steps</h2>
+<ol>
+<li id="step1">
 <p>
 Start at the repository root.
 </p>
@@ -181,7 +195,7 @@ Start at the repository root.
 $ cd /workspace/znineeight
 </pre>
 </li>
-<li>
+<li id="step2">
 <p>
 Run the committed portable net fixtures through the standard-library gate. The
 <tt>stdlib_net_*_xmod</tt> fixtures exercise the UDP surface
@@ -205,7 +219,7 @@ run_fixtures: 5 PASS / 0 FAIL over 5 dirs
 STDLIB GATE OK
 </pre>
 </li>
-<li>
+<li id="step3">
 <p>
 Build and run the complete sample on Linux. <tt>http-mini.z98</tt> binds a
 listener, opens a loopback client to its own port, waits with <tt>select</tt>,
@@ -235,7 +249,7 @@ bytes made the round trip. On Linux <tt>init()</tt> returned <tt>0</tt> and the
 <tt>WSAStartup</tt> branch never ran.
 </p>
 </li>
-<li>
+<li id="step4">
 <p>
 Cross-build the same sample for Win9x and run it under wine. The committed
 harness emits with <tt>-osw</tt>, compiles the C89 with
@@ -283,7 +297,7 @@ branch for exactly this reason; a hand-rolled link without it fails with
 </table>
 <p><i>Figure 40. Running <tt>http-mini.exe</tt> under Windows 98.</i></p>
 </li>
-<li>
+<li id="step5">
 <p>
 Run the real server. <tt>examples/z98/mud_server</tt> is a
 coroutine-per-client TCP server on port 4000: it starts the network stack,
@@ -321,7 +335,7 @@ client md5s, and the six language limits the example works around are in
 </li>
 </ol>
 
-<h2>Verify it worked</h2>
+<h2 id="h324">Verify it worked</h2>
 <p>
 Each step above is a recorded run of a committed artifact, so re-running the
 commands reproduces it. Step&nbsp;2's gate must end in <tt>STDLIB GATE OK</tt>
@@ -335,7 +349,7 @@ measured wine bind class. Step&nbsp;5 must end with the two md5s
 <tt>93147d0f0bbd983a9d844fea8b7a6fa7</tt> and the three server lines.
 </p>
 
-<h2>Common mistakes</h2>
+<h2 id="h338">Common mistakes</h2>
 <ul>
 <li><b>Calling a socket function before <tt>WSAStartup</tt>.</b> WinSock requires
 it first; without it <tt>socket</tt> fails and the handle is <tt>-1</tt>, with
@@ -381,7 +395,7 @@ winsock library even for a program that never opens a socket. Prefer the
 emitted <tt>build_target.sh</tt>, whose mingw branch already adds it.</li>
 </ul>
 
-<h2>Where to go next</h2>
+<h2 id="h384">Where to go next</h2>
 <p>
 The function-by-function contract for <tt>std.net</tt>, the UDP and
 non-blocking surfaces, and the rest of the standard library is in

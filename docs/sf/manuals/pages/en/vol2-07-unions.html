@@ -56,7 +56,7 @@ tagged form with payload captures. The example is
 <tt>docs/sf/manuals/src/vol2/variant.z98</tt>.
 </p>
 
-<h2>Bare unions: one storage, many readings</h2>
+<h2 id="h59">Bare unions: one storage, many readings</h2>
 <p>
 The bare union is the C union. The syntax is <tt>union</tt>, braces, and a
 comma-separated field list; the members share their bytes:
@@ -132,7 +132,7 @@ struct's own layout is still measurable the normal way. A probe's
 participates in the surrounding layout like any other field.
 </p>
 
-<h2>Packed unions: exact bits, no padding</h2>
+<h2 id="h135">Packed unions: exact bits, no padding</h2>
 <p>
 A <tt>packed union</tt> overlaps its members at <em>bit</em> offset 0, with no
 padding at all. Every member is a <tt>bool</tt>, an integer of at most 31
@@ -195,7 +195,7 @@ is the same as before: members that are not byte-sized integers, and values
 that belong to the wire rather than to the program.
 </p>
 
-<h2>Tagged unions: a tag beside the payload</h2>
+<h2 id="h198">Tagged unions: a tag beside the payload</h2>
 <p>
 The third form is the one C programmers end up building by hand: a value that
 is exactly one of several different shapes. The declaration adds
@@ -290,7 +290,7 @@ the variants names, and lets the switch name them. That is the shape to reach
 for by default; the bare and packed unions are the specialized ones.
 </p>
 
-<h2>Switching on a tagged union</h2>
+<h2 id="h293">Switching on a tagged union</h2>
 <p>
 A tagged union is made for <tt>switch</tt>. The condition is the union value;
 a prong names a variant, and by adding <tt>=&gt; |name|</tt> the prong also
@@ -343,7 +343,7 @@ be compatible with the switch condition type</tt>. As with enums, a renamed
 variant stops compiling at every switch that still spells the old name.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> The union surface is small, and its edges are worth
@@ -374,7 +374,7 @@ values.</td>
 </tr>
 </table>
 
-<h2>The example</h2>
+<h2 id="h377">The example</h2>
 <p>
 The whole chapter in one program. It declares the bare <tt>Bits</tt>, the
 packed <tt>Flags</tt>, and the tagged <tt>Shape</tt>, prints each type's
@@ -502,7 +502,7 @@ equality check <tt>eq=true</tt>. The last line is the tagged layout, 12 bytes
 at alignment 4. The exit status is 0.
 </p>
 
-<h2>Running under Windows 98</h2>
+<h2 id="h505">Running under Windows 98</h2>
 <p>
 The same program builds for Win9x. <tt>src/build_owc.bat</tt> compiles the
 emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
@@ -518,7 +518,7 @@ ten lines. OpenWatcom is not installed on the development host, so this <tt>buil
 </table>
 <p><i>Figure 24. Running <tt>variant.exe</tt> under Windows 98.</i></p>
 
-<h2>Common mistakes</h2>
+<h2 id="h521">Common mistakes</h2>
 <p>
 The mistakes below are the ones a programmer arriving from C (or from a newer
 Zig) makes first with unions. Each one has a corrected shape, and the corrected
@@ -576,7 +576,7 @@ member rejects with the integer-only rule. Keep the wide fields in a bare or
 tagged union and use the packed form for the exact-bit layouts.
 </p>
 
-<h2>Coming from Zig</h2>
+<h2 id="h579">Coming from Zig</h2>
 <p>
 The tagged union is one of the places where this dialect is closest to the Zig
 it is a subset of, and one of the places where the remaining differences
@@ -653,7 +653,7 @@ and value types use, and the one to reach for when the tagged union's
 rebuild-a-whole-value style stops fitting.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h656">Where to go next</h2>
 <p>
 This chapter's predecessor is
 <a href="vol2-06-enums.html">Aggregates III: Enums</a>, the chapter that gives

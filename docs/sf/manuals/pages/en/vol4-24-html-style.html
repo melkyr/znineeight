@@ -23,7 +23,7 @@ browsers, and survives the loss of its stylesheets. Follow the skeleton and
 the rules below for any new or changed page.
 </p>
 
-<h2>The page skeleton</h2>
+<h2 id="h26">The page skeleton</h2>
 <p>
 Source page bodies live in <tt>pages/en/&lt;name&gt;.html</tt> and
 <tt>pages/root/{index,readme,todo-figures-list}.html</tt>; each keeps its
@@ -90,9 +90,9 @@ Espa&amp;ntilde;ol (not yet available) |
 &lt;/html&gt;
 </pre>
 
-<h2>The rules</h2>
+<h2 id="h93">The rules</h2>
 
-<h3>Doctype and encoding</h3>
+<h3 id="h95">Doctype and encoding</h3>
 <p>
 The doctype is HTML 4.0 Transitional, exactly as shown, and pages are authored
 in the conservative HTML 3.2/4.0 intersection: nothing a 1998 browser cannot
@@ -102,7 +102,7 @@ Do not use UTF-8 for the English edition. The root element carries
 <tt>lang="en"</tt>.
 </p>
 
-<h3>No &lt;div&gt;; fixed tables for layout</h3>
+<h3 id="h105">No &lt;div&gt;; fixed tables for layout</h3>
 <p>
 Structure is carried by tables, never by <tt>&lt;div&gt;</tt>. Every page uses
 the fixed 760/170/590 two-column table frame:
@@ -125,7 +125,7 @@ None of these existed in 1998. A browser of the era ignores them, and the
 layout collapses without the table.
 </p>
 
-<h3>Baseline appearance</h3>
+<h3 id="h128">Baseline appearance</h3>
 <p>
 Appearance that matters is carried by presentational attributes, not by CSS:
 <tt>bgcolor</tt>, <tt>text</tt>, <tt>link</tt>, <tt>vlink</tt>, <tt>alink</tt>,
@@ -136,7 +136,7 @@ stylesheets removed the page must remain legible, navigable, and correctly
 ordered.
 </p>
 
-<h3>CSS as progressive enhancement</h3>
+<h3 id="h139">CSS as progressive enhancement</h3>
 <p>
 CSS is optional decoration. It ships as two external linked stylesheets:
 <tt>z98.css</tt> for the screen and <tt>z98-print.css</tt> for print, linked
@@ -150,7 +150,7 @@ no meaning and no layout. Fixed widths come from the HTML table attributes and
 the spacer GIF, never from CSS, and 640x480 scrolls the window.
 </p>
 
-<h3>JavaScript</h3>
+<h3 id="h153">JavaScript</h3>
 <p>
 There is exactly one hand-authored behaviour script, <tt>doc.js</tt>, no larger
 than 2 KB (2048 bytes), loaded at the end of the body with
@@ -164,7 +164,7 @@ feature degrades to working HTML; the manual is fully usable with JavaScript
 switched off.
 </p>
 
-<h3>Assets</h3>
+<h3 id="h167">Assets</h3>
 <p>
 Images are GIF only: no PNG, no SVG, no web fonts. Keep the exact sizes: logo
 240&times;48, bullets 8&times;8, icons 16&times;16, buttons 88&times;24 plus a
@@ -174,7 +174,7 @@ Images are GIF only: no PNG, no SVG, no web fonts. Keep the exact sizes: logo
 <tt>honest</tt>. XBM alternates for the button GIFs live in <tt>gfx/xbm/</tt>.
 </p>
 
-<h3>The forbidden list</h3>
+<h3 id="h177">The forbidden list</h3>
 <p>
 The checker rejects a page that carries one of the HTML5 structural tags
 <tt>&lt;section&gt;</tt>, <tt>&lt;article&gt;</tt>, <tt>&lt;nav&gt;</tt>,
@@ -195,45 +195,45 @@ tokens. Keep HTML 4.0 Transitional and ISO-8859-1; do not reinterpret the
 manual as HTML 4.01, UTF-8, <tt>&lt;div&gt;</tt>, or CSS2.
 </p>
 
-<h2>Admonitions</h2>
+<h2 id="h198">Admonitions</h2>
 <p>
 Five callouts are defined: <b>note</b>, <b>tip</b>, <b>warn</b>,
 <b>caution</b>, and <b>honest</b>. Each is a table with its 16&times;16 icon and
 a coloured background. The honesty callout uses the warmer background
 <tt>#e8e0e0</tt> so a reader recognises the manual being straight with them.
 </p>
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffffc8">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-note.gif" width="16" height="16" alt="Note"></td>
 <td><b>Note.</b> A neutral aside: something true that the reader does not need in order to proceed.</td>
 </tr>
 </table>
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e0f0e0">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-tip.gif" width="16" height="16" alt="Tip"></td>
 <td><b>Tip.</b> A shortcut or a habit that makes the material easier to work with.</td>
 </tr>
 </table>
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffe8c8">
+<table class="warn" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-warn.gif" width="16" height="16" alt="Warn"></td>
 <td><b>Warn.</b> Something that will bite if ignored, but is not dangerous.</td>
 </tr>
 </table>
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffd8d8">
+<table class="stop" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-caution.gif" width="16" height="16" alt="Caution"></td>
 <td><b>Caution.</b> A mistake that costs data, time, or a rebuild.</td>
 </tr>
 </table>
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> The manual being straight with you: friction, a limitation, or the case for another tool.</td>
 </tr>
 </table>
 
-<h2>Terminal transcripts</h2>
+<h2 id="h236">Terminal transcripts</h2>
 <p>
 Output captured from a real run is rendered in a <tt>&lt;pre&gt;</tt> block,
 monospaced and unadorned. Never invent a transcript; capture it and paste it
@@ -246,7 +246,7 @@ $ ./hello
 Hello from Z98!
 </pre>
 
-<h2>Win9x figure placeholders</h2>
+<h2 id="h249">Win9x figure placeholders</h2>
 <p>
 A Win9x screenshot that has not yet been captured is reserved with a
 dashed-border box that names the figure and says what is missing. The box is a

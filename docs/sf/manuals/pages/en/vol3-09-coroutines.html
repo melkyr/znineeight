@@ -38,7 +38,7 @@ mental model, because the surface is deliberately small and the compiler does
 real work underneath it that you should be able to read.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffffc8">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-note.gif" width="16" height="16" alt="Note"></td>
 <td><b>What is measured here.</b> Every builtin name, every frame number, and
@@ -51,7 +51,7 @@ than a measurement, the text says which.</td>
 </tr>
 </table>
 
-<h2>What you expect</h2>
+<h2 id="h54">What you expect</h2>
 <p>
 If you have written concurrent code in a modern language, three words arrive
 with the idea of a coroutine: a keyword, a future, and a scheduler. You expect
@@ -82,7 +82,7 @@ is a single call, <tt>@asyncSuspend(null)</tt>, and it marks the place where the
 function is allowed to stop.
 </p>
 
-<h2>A function that suspends</h2>
+<h2 id="h85">A function that suspends</h2>
 <p>
 The compiler does not make every function resumable. It would be wasteful and
 unnecessary. Instead it computes which functions <i>suspending</i>, and only
@@ -177,7 +177,7 @@ finished and a non-null value while it is still suspended</td>
 </tr>
 </table>
 
-<h2>The step machine</h2>
+<h2 id="h180">The step machine</h2>
 <p>
 When a function is suspending, the compiler does not emit its body as an
 ordinary function. It emits a <i>step</i> function named
@@ -223,7 +223,7 @@ this machine. The cost of a coroutine is the size of its frame, and the frame is
 a struct the compiler computes at compile time.
 </p>
 
-<h2>The frame</h2>
+<h2 id="h226">The frame</h2>
 <p>
 A frame is laid out in a fixed order, and the order is worth memorizing because
 the emitted C will refer to it by offset. The header is three fields: the step
@@ -284,7 +284,7 @@ compile-time constant, so it can size a fixed array directly, and it is
 correct across compiler versions in a way a hard number is not.
 </p>
 
-<h2>The state word</h2>
+<h2 id="h287">The state word</h2>
 <p>
 The state word is the smallest integer that can name every suspension point in
 the function. The compiler counts the suspension points and picks the width:
@@ -323,7 +323,7 @@ writes it for you, for every suspension point, and keeps it consistent when you
 move a line.
 </p>
 
-<h2>The child-frame pool</h2>
+<h2 id="h326">The child-frame pool</h2>
 <p>
 So far a coroutine suspends only where you told it to. The more interesting case
 is a suspending function that <i>calls</i> another suspending function. That call
@@ -357,7 +357,7 @@ your coroutine's implicit awaits need more room than a pool holds, the failure
 is a named error you can handle, not a corrupt heap.
 </p>
 
-<h2>The scheduler</h2>
+<h2 id="h360">The scheduler</h2>
 <p>
 The language provides the step machine and the frame; it deliberately does not
 provide a policy for which coroutine runs when. That lives in
@@ -416,7 +416,7 @@ of thumb is in the tech doc: when other registered tasks would block, drive only
 the one you mean to.
 </p>
 
-<h2>The program</h2>
+<h2 id="h419">The program</h2>
 <p>
 Here is <tt>tasks.z98</tt> in full. Three tasks, each suspending twice, are
 registered with one scheduler and driven to completion. The program prints the
@@ -543,7 +543,7 @@ cooperative and single-threaded, that order is exactly reproducible, which is
 what makes a coroutine program testable.
 </p>
 
-<h2>Why this replaces hand-rolled state machines</h2>
+<h2 id="h546">Why this replaces hand-rolled state machines</h2>
 <p>
 Every experienced C programmer has written the thing this chapter is asking you
 to stop writing. You have a job that must happen over several calls &mdash;
@@ -603,7 +603,7 @@ emitted C, which is the compensation this whole volume keeps returning to. You
 give up a little control and you stop writing the bug-prone part.
 </p>
 
-<h2>Running under Windows 98</h2>
+<h2 id="h606">Running under Windows 98</h2>
 <p>
 Coroutines are implemented in the compiler and the runtime, not in the operating
 system, so <tt>tasks.z98</tt> cross-builds for Win9x exactly like any other
@@ -634,7 +634,7 @@ Windows target.
 </table>
 <p><i>Figure 33. Running <tt>tasks.exe</tt> under Windows 98.</i></p>
 
-<h2>The trade</h2>
+<h2 id="h637">The trade</h2>
 <p>
 The third shift buys a way to write long-lived, multi-step logic without
 threads, and it pays for that with a smaller, stricter model than a modern
@@ -674,7 +674,7 @@ which is what this sample does &mdash; has no such cap. The way over is to keep
 the scheduler in <tt>main</tt> and let the tasks, not <tt>main</tt>, suspend.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> The strongest temptation with coroutines is to reach for
@@ -690,7 +690,7 @@ a function is suspending; it will not tell you when it should not be.</td>
 </tr>
 </table>
 
-<h2>Common mistakes</h2>
+<h2 id="h693">Common mistakes</h2>
 <p>
 The mistakes below are the ones a reader makes first with coroutines, and each
 has a diagnostic or a corrected shape.
@@ -741,7 +741,7 @@ function straight through and suspend instead. The compiler's step machine is
 the state machine; two of them is one too many.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h744">Where to go next</h2>
 <p>
 <a href="vol3-10-coroutine-program.html">Chapter&nbsp;10</a>, A coroutine program, takes this mechanism and
 builds a full program on it, and the network chapters that follow give each

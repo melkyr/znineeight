@@ -47,7 +47,7 @@ those signatures read <tt>*arena_mod.Arena</tt> (an alias for
 otherwise exactly as the source writes it.
 </p>
 
-<h2>The re-export set</h2>
+<h2 id="h50">The re-export set</h2>
 <p>
 <tt>sf/src/std.zig</tt> in full:
 </p>
@@ -163,7 +163,7 @@ pub const fold = @import("std_fold.zig");
 </tr>
 </table>
 
-<h2><a name="io"></a>std.io</h2>
+<h2 id="io"><a name="io"></a>std.io</h2>
 <p>
 <tt>std.io</tt> is where bytes leave and enter the program. Output splits into
 two families: the builtin-backed functions (<tt>write</tt>, <tt>writeByte</tt>,
@@ -253,7 +253,7 @@ The private constants <tt>INVALID_FD</tt>, <tt>FILE_OPEN_WRITE</tt>, and
 optional itself.
 </p>
 
-<h2><a name="fmt"></a>std.fmt</h2>
+<h2 id="fmt"><a name="fmt"></a>std.fmt</h2>
 <p>
 <tt>std.fmt</tt> is the engine under <tt>std.io.print</tt>. It is auto-imported
 whenever a <tt>print</tt> is lowered, so a user never imports it by hand; its
@@ -343,7 +343,7 @@ format string, the accepted specifiers, and the rejections are on
 </tr>
 </table>
 
-<h2><a name="arena"></a>std.arena</h2>
+<h2 id="arena"><a name="arena"></a>std.arena</h2>
 <p>
 The arena is a bump allocator. You supply the storage; it never allocates. There
 is no <tt>free</tt> and no <tt>deinit</tt> &mdash; reclaiming memory means
@@ -389,7 +389,7 @@ arena</a>.
 </tr>
 </table>
 
-<h2><a name="str"></a>std.str</h2>
+<h2 id="str"><a name="str"></a>std.str</h2>
 <p>
 <tt>std.str</tt> operates on byte slices, never NUL-terminated strings. The
 zero-copy functions return views into the input: <tt>split</tt> and
@@ -535,7 +535,7 @@ is inferred as the arena's <tt>error{OutOfMemory}</tt>.
 </tr>
 </table>
 
-<h2><a name="mem"></a>std.mem</h2>
+<h2 id="mem"><a name="mem"></a>std.mem</h2>
 <p>
 <tt>std.mem</tt> is the lowest-level module: raw memory over many-item pointers
 with an explicit count, and no allocation or length tracking. Every call names
@@ -581,7 +581,7 @@ its element width in the function name, because Z98 has no generic
 </tr>
 </table>
 
-<h2><a name="math"></a>std.math</h2>
+<h2 id="math"><a name="math"></a>std.math</h2>
 <p>
 <tt>std.math</tt> is concrete: the integer helpers take <tt>i32</tt> or
 <tt>u32</tt>, and the trigonometric and square-root helpers take <tt>f64</tt>.
@@ -674,7 +674,7 @@ There is no <tt>f32</tt> surface.
 </tr>
 </table>
 
-<h2><a name="debug"></a>std.debug</h2>
+<h2 id="debug"><a name="debug"></a>std.debug</h2>
 <p>
 <tt>std.debug</tt> is the logging and assertion module. <tt>log</tt> and
 <tt>logInt</tt> write to standard output; <tt>assert</tt> and <tt>panic</tt>
@@ -752,7 +752,7 @@ register context, and <tt>backtrace</tt> walks the frame chain into a
 </tr>
 </table>
 
-<h2><a name="net"></a>std.net</h2>
+<h2 id="net"><a name="net"></a>std.net</h2>
 <p>
 <tt>std.net</tt> is a set of target-selected bindings, not a protocol
 framework. On Windows it reaches Winsock 1.1 (<tt>wsock32</tt>,
@@ -952,7 +952,7 @@ See <a href="vol3-12-winsock.html">Volume III, WinSock under Z98</a> for the
 worked socket path.
 </p>
 
-<h2><a name="async"></a>std.async</h2>
+<h2 id="async"><a name="async"></a>std.async</h2>
 <p>
 The coroutine builtins live in the language; the bookkeeping lives here.
 <tt>std.async</tt> is a concrete cooperative scheduler with a per-task LIFO
@@ -1104,7 +1104,7 @@ builtins are on <a href="vol4-15-builtins.html">Builtins</a>.
 </tr>
 </table>
 
-<h2><a name="bits"></a>std.bits</h2>
+<h2 id="bits"><a name="bits"></a>std.bits</h2>
 <p>
 <tt>std.bits</tt> is pure computation on <tt>u32</tt> and <tt>u64</tt>. Z98 has
 no bit builtins beyond <tt>@bitCast</tt>, so every operation is a hand-written
@@ -1205,7 +1205,7 @@ trap on out-of-range offsets via <tt>unreachable</tt> (<tt>off &lt; 32</tt>,
 </tr>
 </table>
 
-<h2><a name="os"></a>std.os</h2>
+<h2 id="os"><a name="os"></a>std.os</h2>
 <p>
 <tt>std.os</tt> exposes process-level information. The argument surface is
 explicit: the compiler's <tt>main</tt> wrapper forwards <tt>argc</tt> and
@@ -1265,7 +1265,7 @@ you own.
 </tr>
 </table>
 
-<h2><a name="time"></a>std.time</h2>
+<h2 id="time"><a name="time"></a>std.time</h2>
 <p>
 <tt>std.time</tt> provides a monotonic counter, a wall clock, and sleep.
 <tt>ticksMs</tt> is milliseconds since boot on Windows and wall-clock
@@ -1318,7 +1318,7 @@ milliseconds since the epoch on POSIX, truncated to 32 bits; it wraps every
 </tr>
 </table>
 
-<h2><a name="buf"></a>std.buf</h2>
+<h2 id="buf"><a name="buf"></a>std.buf</h2>
 <p>
 <tt>std.buf</tt> is a growable byte buffer. It is bytes only, not a general
 container, and it owns no storage: the arena behind it does. Growth doubles the
@@ -1425,7 +1425,7 @@ endian-tagged append functions exist because wire and file formats need them.
 </tr>
 </table>
 
-<h2><a name="fold"></a>std.fold</h2>
+<h2 id="fold"><a name="fold"></a>std.fold</h2>
 <p>
 <tt>std.fold</tt> provides per-type left folds over slices. Each function walks
 the elements in order and threads the accumulator through the caller-supplied
@@ -1459,7 +1459,7 @@ combiner: <tt>acc = f(acc, x)</tt>. An empty slice returns the initial
 </tr>
 </table>
 
-<h2><a name="by-path"></a>Modules imported by path</h2>
+<h2 id="by-path"><a name="by-path"></a>Modules imported by path</h2>
 <p>
 The library directory beside the compiler holds more <tt>std_*.zig</tt> files
 than the seventeen re-exports. A name that is not in the table above does not
@@ -1520,7 +1520,7 @@ sink (<tt>httpPostOver</tt>, <tt>httpPostStreamOver</tt>,
 <tt>ResponseSink</tt>, and <tt>post</tt>) alongside GET.
 </p>
 
-<h3><a name="deflate"></a>std_deflate</h3>
+<h3 id="deflate"><a name="deflate"></a>std_deflate</h3>
 <p>
 <tt>std_deflate</tt> is the L4 single-shot inflater for RFC 1951 raw DEFLATE
 and RFC 1950 zlib streams: <tt>inflateRaw(src, dst, used) !u32</tt> and
@@ -1532,7 +1532,7 @@ no compressor. The full domain doc is <tt>sf/docs/std_lib/deflate.md</tt> in the
 source tree.
 </p>
 
-<h2>See also</h2>
+<h2 id="h1535">See also</h2>
 <p>
 <a href="vol4-15-builtins.html">Builtins</a> for the language-level calls these
 modules wrap, <a href="vol2-17-stdlib.html">Volume II, The standard library

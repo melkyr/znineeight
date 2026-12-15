@@ -26,7 +26,7 @@ function as part of the module's public surface, and it explains why the values
 a call passes in cannot be rewritten inside the function.
 </p>
 
-<h2>The program</h2>
+<h2 id="h29">The program</h2>
 <pre>
 const std = @import("std");
 
@@ -77,7 +77,7 @@ of <tt>main</tt> mixes calls with prints: the results of <tt>add</tt>,
 own printing while returning nothing.
 </p>
 
-<h2>Declaring a function</h2>
+<h2 id="h80">Declaring a function</h2>
 <p>
 A function declaration gives a name to a block, and describes exactly what goes
 in and what comes out:
@@ -114,7 +114,7 @@ The first line stores the returned <tt>5</tt> in <tt>sum</tt>. The second
 passes the value returned by <tt>max</tt> straight into <tt>print</tt>, inside
 the argument tuple where a number would go.
 </p>
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffffc8">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-note.gif" width="16" height="16" alt="Note"></td>
 <td><b>Note.</b> A function may be called before its declaration appears in the
@@ -124,7 +124,7 @@ before it builds the program, so declaration order does not matter.</td>
 </tr>
 </table>
 
-<h2>Parameters are read-only</h2>
+<h2 id="h127">Parameters are read-only</h2>
 <p>
 A parameter is the function's own name for one argument. It exists only for the
 duration of the call, and Z98 treats it as <b>read-only</b>, exactly like the
@@ -163,7 +163,7 @@ the same rule, which is why that chapter's running totals live in
 <tt>var</tt>s declared outside the loop.
 </p>
 
-<h2>Returning a value</h2>
+<h2 id="h166">Returning a value</h2>
 <p>
 <tt>return expression;</tt> does two things at once: it computes the expression
 and ends the call, handing the value back to the caller. Nothing after it on
@@ -208,7 +208,7 @@ type must return a value on every path; the Common mistakes section shows what
 the compiler says when one does not.
 </p>
 
-<h2><tt>pub fn</tt>: the public kind</h2>
+<h2 id="h211"><tt>pub fn</tt>: the public kind</h2>
 <p>
 The program writes <tt>pub fn square(n: i32) i32</tt>. <tt>pub</tt> marks the
 function as part of the module's public surface &mdash; a name the file offers
@@ -231,7 +231,7 @@ it that way since chapter 5, and the compiler builds the C entry point of the
 whole program around it.
 </p>
 
-<h2>Building and running it</h2>
+<h2 id="h234">Building and running it</h2>
 <p>
 The commands are the ones from the last four chapters, with <tt>functions</tt>
 in place of <tt>count</tt>. The compiler is still at <tt>/tmp/manual_seed</tt>,
@@ -263,7 +263,7 @@ function: <tt>show(7)</tt> returns nothing, but its body still prints. The
 program exits with status 0.
 </p>
 
-<h2>Running under Windows 98</h2>
+<h2 id="h266">Running under Windows 98</h2>
 <p>
 The program builds for Win9x exactly as <tt>hello</tt>, <tt>types</tt>,
 <tt>math</tt>, <tt>classify</tt>, and <tt>count</tt> did. The same
@@ -280,7 +280,7 @@ OpenWatcom is not installed on the development host, so this <tt>build_owc.bat</
 </table>
 <p><i>Figure 11. Running <tt>functions.exe</tt> under Windows 98.</i></p>
 
-<h2>Common mistakes</h2>
+<h2 id="h283">Common mistakes</h2>
 <p>
 These are the mistakes a first function attracts. Three of them are reported by
 the compiler; the first is a habit from other languages that Z98 meets with a
@@ -362,7 +362,7 @@ back, the function must be declared with a result type other than
 <tt>void</tt>, and it must <tt>return</tt> that value.
 </p>
 
-<h2>Check yourself</h2>
+<h2 id="h365">Check yourself</h2>
 <p>
 Answer these before moving on. The last three ask you to change the program and
 run it.

@@ -55,7 +55,19 @@ INCLUDES = (
     "nav-v4.html",
     "nav-v5.html",
     "foot.html",
+    "seed.html",
 )
+SEED_REQUIRED = (
+    "THIS PAGE DOCUMENTS",
+    "zig1_5_clean",
+    "0e78817e97d520355ea13406a38c5637",
+    "release/seed/zig1-seed.tgz",
+    "repro/mi_matrix",
+)
+CALLOUT_CLASSES = frozenset(("note", "warn", "stop", "divergence", "planned"))
+OLD_CALLOUT_BGCOLORS = frozenset((
+    "#ffffc8", "#e0f0e0", "#ffe8c8", "#ffd8d8", "#e8e0e0",
+))
 ALLOWED_TOKENS = frozenset((
     "BASE",
     "PREV",
@@ -276,6 +288,114 @@ def check_css_tokens(label, text):
         fail(label, problem)
 
 
+def heading_id_problem(start_tags, links):
+    seen = set()
+    ids = set()
+    for tag, attrs, line in start_tags:
+        val = attrs.get("id")
+        if val is not None and val.strip():
+            ids.add(val)
+        if tag in ("h2", "h3"):
+            if not val or not val.strip():
+                return "line %d: <%s> missing non-empty id" % (line, tag)
+            if val in seen:
+                return "line %d: duplicate heading id %r" % (line, val)
+            seen.add(val)
+    for attr, value, line in links:
+        if attr != "href":
+            continue
+        target = value.strip()
+        if not target.startswith("#"):
+            continue
+        frag = target[1:]
+        if not frag:
+            return "line %d: empty in-page link %r" % (line, value)
+        if frag not in ids:
+            return "line %d: in-page link %r does not resolve" % (line, value)
+    return None
+
+
+def callout_problem(start_tags):
+    for tag, attrs, line in start_tags:
+        classes = (attrs.get("class") or "").split()
+        for cls in classes:
+            if cls in CALLOUT_CLASSES and tag != "table":
+                return (
+                    "line %d: callout class %r must be on a table, found <%s>"
+                    % (line, cls, tag)
+                )
+        if tag == "table":
+            bg = (attrs.get("bgcolor") or "").strip().lower()
+            if bg in OLD_CALLOUT_BGCOLORS:
+                return (
+                    "line %d: old callout table bgcolor %r" % (line, bg)
+                )
+    return None
+
+
+def seed_problem(text):
+    for required in SEED_REQUIRED:
+        if required not in text:
+            return "seed banner missing required value %r" % required
+    if "class=\"seed\"" not in text or "<table" not in text:
+        return "seed banner must be a table carrying class=\"seed\""
+    return None
+
+
+def external_mark_problem(raw):
+    anchors = re.findall(
+        r'<a\b[^>]*\bclass="[^"]*\bext\b[^"]*"[^>]*>.*?</a>',
+        raw,
+        re.IGNORECASE | re.DOTALL,
+    )
+    valid = re.findall(
+        r'<a\b[^>]*\bclass="[^"]*\bext\b[^"]*"[^>]*>.*?</a>\s*'
+        r'<span class="extmark">\[off-disc\]</span>',
+        raw,
+        re.IGNORECASE | re.DOTALL,
+    )
+    if len(anchors) != len(valid):
+        return "external link class=\"ext\" missing extmark [off-disc] span"
+    return None
+
+
+def steps_problem(raw):
+    step_heads = list(re.finditer(r"<h2[^>]*>Steps</h2>", raw))
+    tables = list(re.finditer(
+        r'<table\b[^>]*class="[^"]*\bsteps\b[^"]*"[^>]*>', raw
+    ))
+    if not step_heads:
+        if tables:
+            return "steps jump table on page without a Steps heading"
+        return None
+    if len(step_heads) != 1:
+        return "expected exactly one Steps heading"
+    if len(tables) != 1:
+        return "expected exactly one steps jump table"
+    head = step_heads[0]
+    table = tables[0]
+    if table.start() > head.start():
+        return "steps jump table must appear before the Steps heading"
+    idea = re.search(r"<h2[^>]*>The idea</h2>", raw)
+    if idea is not None and table.start() < idea.end():
+        return "steps jump table must appear after The idea section"
+    next_head = re.search(r"<h2\b", raw[head.end():])
+    region_end = head.end() + next_head.start() if next_head else len(raw)
+    region = raw[head.end():region_end]
+    region_ids = set(re.findall(r'\bid="([^"]+)"', region))
+    table_end = raw.find("</table>", table.start())
+    if table_end < 0:
+        return "unterminated steps jump table"
+    chunk = raw[table.start():table_end]
+    links = re.findall(r'href="#([^"]*)"', chunk)
+    if not links:
+        return "steps jump table has no jump links"
+    for frag in links:
+        if not frag or frag not in region_ids:
+            return "steps jump link #%s does not resolve to a step id" % frag
+    return None
+
+
 def run_negative_self_tests():
     bad_cases = {
         "@page": "@page { margin: 1cm; }",
@@ -292,6 +412,55 @@ def run_negative_self_tests():
     allowed = "p { display: none; }\npre { font-family: monospace; }"
     if css_token_problem(allowed) is not None:
         fail("check.py self-test", "display: none rejected by token scanner")
+    if heading_id_problem([("h2", {}, 1)], []) is None:
+        fail("check.py self-test", "heading missing id not detected")
+    if heading_id_problem(
+        [("h2", {"id": "x"}, 1), ("h3", {"id": "x"}, 2)], []
+    ) is None:
+        fail("check.py self-test", "duplicate heading id not detected")
+    if heading_id_problem(
+        [("h2", {"id": "x"}, 1)], [("href", "#y", 1)]
+    ) is None:
+        fail("check.py self-test", "unresolved in-page link not detected")
+    if heading_id_problem(
+        [("h2", {"id": "x"}, 1)], [("href", "#x", 1)]
+    ) is not None:
+        fail("check.py self-test", "valid heading id/link rejected")
+    if callout_problem([("div", {"class": "note"}, 1)]) is None:
+        fail("check.py self-test", "non-table callout not detected")
+    if callout_problem([("table", {"class": "note"}, 1)]) is not None:
+        fail("check.py self-test", "table callout rejected")
+    if callout_problem(
+        [("table", {"bgcolor": "#ffffc8"}, 1)]
+    ) is None:
+        fail("check.py self-test", "old callout table colour not detected")
+    if seed_problem("zig1_5_clean") is None:
+        fail("check.py self-test", "incomplete seed data not detected")
+    if seed_problem(
+        '<table class="seed">THIS PAGE DOCUMENTS '
+        "zig1_5_clean 0e78817e97d520355ea13406a38c5637 "
+        "release/seed/zig1-seed.tgz repro/mi_matrix</table>"
+    ) is not None:
+        fail("check.py self-test", "valid seed data rejected")
+    if external_mark_problem(
+        '<a class="ext" href="x.html">x</a>'
+    ) is None:
+        fail("check.py self-test", "unmarked external link not detected")
+    if external_mark_problem(
+        '<a class="ext" href="x.html">x</a> '
+        '<span class="extmark">[off-disc]</span>'
+    ) is not None:
+        fail("check.py self-test", "marked external link rejected")
+    if steps_problem(
+        '<table class="steps"><tr><td><a href="#s1">x</a></td></tr></table>'
+        "<h2>Steps</h2><ol><li id=\"s1\">x</li></ol>"
+    ) is not None:
+        fail("check.py self-test", "valid steps apparatus rejected")
+    if steps_problem(
+        '<table class="steps"><tr><td><a href="#s2">x</a></td></tr></table>'
+        "<h2>Steps</h2><ol><li id=\"s1\">x</li></ol>"
+    ) is None:
+        fail("check.py self-test", "bad steps link not detected")
 
 
 def list_html_names(directory):
@@ -396,6 +565,18 @@ def check_sources():
                 check_css_tokens(label + " style attribute", attrs["style"])
         if "</body>" in body or "</html>" in body:
             fail(label, "source body carries document closing tags")
+        problem = heading_id_problem(parser.start_tags, parser.links)
+        if problem is not None:
+            fail(label, problem)
+        problem = callout_problem(parser.start_tags)
+        if problem is not None:
+            fail(label, problem)
+        problem = external_mark_problem(raw)
+        if problem is not None:
+            fail(label, problem)
+        problem = steps_problem(raw)
+        if problem is not None:
+            fail(label, problem)
 
     for inc_name in INCLUDES:
         path = os.path.join(INC_DIR, inc_name)
@@ -425,6 +606,11 @@ def check_sources():
                 check_css_tokens(
                     "inc/" + inc_name + " style attribute", attrs["style"]
                 )
+
+    seed_raw = read_latin1(os.path.join(INC_DIR, "seed.html"))
+    problem = seed_problem(seed_raw)
+    if problem is not None:
+        fail("inc/seed.html", problem)
 
     lang_raw = read_latin1(os.path.join(INC_DIR, "lang.html"))
     if "English" not in lang_raw or "Espa&ntilde;ol" not in lang_raw:
@@ -997,6 +1183,103 @@ def check_nocss(parsed):
             fail(name, "missing Contents link without stylesheets")
 
 
+def check_apparatus(parsed):
+    seed_inc = read_latin1(
+        os.path.join(INC_DIR, "seed.html")
+    ).strip("\n")
+    problem = seed_problem(seed_inc)
+    if problem is not None:
+        fail("inc/seed.html", problem)
+    print_css = read_latin1(os.path.join(ROOT, "en", "z98-print.css"))
+    if ".seed" not in print_css or ".crumb" not in print_css:
+        fail("en/z98-print.css", "print stylesheet must retain breadcrumb/seed")
+    if re.search(
+        r"\.(?:seed|crumb)\s*\{[^}]*display\s*:\s*none",
+        print_css,
+        re.IGNORECASE | re.DOTALL,
+    ):
+        fail("en/z98-print.css", "breadcrumb/seed must not be hidden in print")
+    nav_re = re.compile(
+        r'<p class="navbtns">\n'
+        r'<a href="[^"]+"><img src="[^"]*gfx/btn-prev\.gif" '
+        r'width="88" height="24" border="0" alt="Previous" '
+        r'onmouseover="swap\(this\)" onmouseout="swap\(this\)"></a>\n'
+        r"&nbsp;&nbsp;\n"
+        r'<a href="[^"]*toc\.html"><img src="[^"]*gfx/btn-index\.gif" '
+        r'width="88" height="24" border="0" alt="Contents" '
+        r'onmouseover="swap\(this\)" onmouseout="swap\(this\)"></a>\n'
+        r"&nbsp;&nbsp;\n"
+        r'<a href="[^"]+"><img src="[^"]*gfx/btn-next\.gif" '
+        r'width="88" height="24" border="0" alt="Next" '
+        r'onmouseover="swap\(this\)" onmouseout="swap\(this\)"></a>\n'
+        r"</p>\n"
+        r'<p>Previous: <a href="[^"]+">.*?</a> \| '
+        r'<a href="[^"]*toc\.html">Contents</a> \| '
+        r'Next: <a href="[^"]+">.*?</a></p>',
+        re.DOTALL,
+    )
+    for path, raw, page in parsed:
+        name = distrel(path)
+        problem = heading_id_problem(page.start_tags, page.links)
+        if problem is not None:
+            fail(name, problem)
+        problem = callout_problem(page.start_tags)
+        if problem is not None:
+            fail(name, problem)
+        problem = external_mark_problem(raw)
+        if problem is not None:
+            fail(name, problem)
+        problem = steps_problem(raw)
+        if problem is not None:
+            fail(name, problem)
+        if seed_inc not in raw:
+            fail(name, "seed banner differs from inc/seed.html or is missing")
+        body_start = raw.find('<td width="590"')
+        body_end = raw.find('<td colspan="2" class="navbtns"')
+        if body_start < 0 or body_end <= body_start:
+            fail(name, "cannot locate body cell for apparatus checks")
+        body = raw[body_start:body_end]
+        crumb_idx = body.find('<table class="crumb"')
+        if crumb_idx < 0:
+            fail(name, 'missing breadcrumb table class="crumb"')
+        h1_idx = body.find("<h1")
+        if h1_idx < 0 or crumb_idx > h1_idx:
+            fail(name, "breadcrumb must appear above <h1> in body cell")
+        crumb_end = body.find("</table>", crumb_idx)
+        if crumb_end < 0:
+            fail(name, "unterminated breadcrumb table")
+        crumb_end += len("</table>")
+        crumb_abs = body_start + crumb_idx
+        crumb_end_abs = body_start + crumb_end
+        h1_abs = body_start + h1_idx
+        crumb_chunk = raw[crumb_abs:crumb_end_abs]
+        if ">Manual</a>" not in crumb_chunk or "&rsaquo;" not in crumb_chunk:
+            fail(name, "breadcrumb missing Manual/&rsaquo; structure")
+        matches = list(nav_re.finditer(raw))
+        if len(matches) != 2:
+            fail(
+                name,
+                "expected two identical top/bottom nav rows, found %d"
+                % len(matches),
+            )
+        if matches[0].group(0) != matches[1].group(0):
+            fail(name, "top and bottom nav rows differ")
+        top_start = matches[0].start()
+        top_end = matches[0].end()
+        bottom_start = matches[1].start()
+        if not (body_start <= top_start < body_end):
+            fail(name, "top nav row is not inside body cell")
+        if top_start < crumb_end_abs or top_end > h1_abs:
+            fail(name, "top nav row must be directly under breadcrumb above <h1>")
+        if raw[crumb_end_abs:top_start].strip():
+            fail(name, "top nav row is not directly under breadcrumb")
+        if bottom_start < body_end:
+            fail(name, "bottom nav row is not in footer navbtns cell")
+        seed_idx = raw.find(seed_inc, body_start)
+        if seed_idx < 0 or seed_idx >= h1_abs or seed_idx < top_end:
+            fail(name, "seed banner must sit between top nav and <h1>")
+
+
 def main():
     run_negative_self_tests()
     check_sources()
@@ -1018,13 +1301,15 @@ def main():
     check_css_and_templates()
     check_frame(parsed)
     check_chrome(parsed)
+    check_apparatus(parsed)
     check_current_markers(parsed)
     check_figures(parsed)
     check_nocss(parsed)
     print(
         "check.py: OK - %d dist pages (113 en + 3 root), source/template rules, "
-        "bijection, links, rel, lang, forbidden tokens, frame, current markers, "
-        "search data, figures, no-CSS baseline, negative self-tests"
+        "bijection, links, rel, lang, forbidden tokens, frame, apparatus, "
+        "current markers, search data, figures, no-CSS baseline, "
+        "negative self-tests"
         % len(pages)
     )
     return 0

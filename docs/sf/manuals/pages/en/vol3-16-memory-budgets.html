@@ -44,7 +44,7 @@ itself. The numbers reproduce; the addresses and timings do not, which is why
 none of them appear.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffffc8">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-note.gif" width="16" height="16" alt="Note"></td>
 <td><b>What is measured here.</b> The compiler under test is the seed build
@@ -61,7 +61,7 @@ what to keep.</td>
 </tr>
 </table>
 
-<h2>Two budgets, one of them a policy</h2>
+<h2 id="h64">Two budgets, one of them a policy</h2>
 <p>
 Start with the compiler's budget, because it is the one written down in the
 source and the one a reader is most likely to misread. The compiler carries two
@@ -125,7 +125,7 @@ interchangeable.</b> If you set <tt>-mm16</tt> on the host because
 self-compile, and the next section shows exactly that.
 </p>
 
-<h2>Profiling with <tt>--track-memory</tt></h2>
+<h2 id="h128">Profiling with <tt>--track-memory</tt></h2>
 <p>
 The instrument is built in. The compiler carries a memory profiler that reports
 the peak of each arena tier at the end of a compile, and it is turned on with
@@ -224,7 +224,7 @@ are where the bytes went; <tt>pool</tt> is how far the underlying pool was
 pushed.
 </p>
 
-<h2>The arena tiers, and the ones the line does not show</h2>
+<h2 id="h227">The arena tiers, and the ones the line does not show</h2>
 <p>
 The three headline tiers are the compiler's own instance of the
 <a href="vol2-14-arena.html">arena discipline</a>: a small permanent tier for
@@ -275,7 +275,7 @@ with a lifetime should be reset at the boundary of that lifetime, and the
 permanent tier should never be reset at all.
 </p>
 
-<h2>The 16&nbsp;MB claim, measured</h2>
+<h2 id="h278">The 16&nbsp;MB claim, measured</h2>
 <p>
 Now the claim itself. The compiler's heaviest workload is compiling its own
 source. Run it with the profiler and read the live figure and the pool figure
@@ -332,7 +332,7 @@ tiers in roughly equal measure &mdash; about a megabyte each on the self-compile
 tier hoarding the budget.
 </p>
 
-<h2>Disk or RAM: the <tt>-s</tt> spill ladder</h2>
+<h2 id="h335">Disk or RAM: the <tt>-s</tt> spill ladder</h2>
 <p>
 The compiler's memory does not only depend on the input. It has a switch that
 trades disk for RAM, and the switch is the reason the host gate defaults to
@@ -414,7 +414,7 @@ all. If you ever need to confirm which mode actually ran, the files on disk are
 the evidence.
 </p>
 
-<h2>When <tt>-mm0</tt> is the right answer</h2>
+<h2 id="h417">When <tt>-mm0</tt> is the right answer</h2>
 <p>
 The <tt>-mm&lt;N&gt;</tt> gate was built to stop a runaway allocation before it
 eats the host. There is a case where the right move is not a bigger number but
@@ -471,7 +471,7 @@ measured need with a named <tt>-mm&lt;N&gt;</tt> when you know it, and use
 host.
 </p>
 
-<h2>Your own budget: the arena tiers at scale</h2>
+<h2 id="h474">Your own budget: the arena tiers at scale</h2>
 <p>
 The compiler's discipline is the pattern; your program is where you apply it.
 On the target, <a href="vol2-14-arena.html">Volume&nbsp;II chapter&nbsp;14</a>
@@ -532,7 +532,7 @@ at any boundary, exactly as the Volume&nbsp;II example does. The compiler's
 line is the pattern; <tt>arena.used</tt> is yours.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> The 16&nbsp;MB target is a policy, and the honest
@@ -552,7 +552,7 @@ allocation.</td>
 </tr>
 </table>
 
-<h2>Common mistakes</h2>
+<h2 id="h555">Common mistakes</h2>
 <p>
 The chapter has no sample program, but the memory discipline has a small set of
 failures that account for most of the confusion. They are listed in the order
@@ -615,7 +615,7 @@ restated here because memory budgets are where it stops being hygiene and
 starts being arithmetic.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h618">Where to go next</h2>
 <p>
 The claim this chapter pays for is <a href="vol3-01-the-1998-machine.html">chapter&nbsp;1</a>'s:
 memory, not the processor, is the binding constraint, and the arena is how the

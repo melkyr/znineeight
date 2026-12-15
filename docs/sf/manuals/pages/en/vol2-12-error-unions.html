@@ -30,7 +30,7 @@ when it travels. By the end you can read a Z98 signature and know, without
 opening the body, exactly what can go wrong in it.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> If you come from C, your hands already know the old
@@ -46,7 +46,7 @@ work with <tt>errdefer</tt>.</td>
 </tr>
 </table>
 
-<h2>The signature is the contract</h2>
+<h2 id="h49">The signature is the contract</h2>
 <p>
 Think about the C version of this chapter's example. To divide two integers and
 report a zero divisor, C offers a shelf of conventions: return <tt>-1</tt> and
@@ -77,7 +77,7 @@ to carry the error on (<tt>error[3075]</tt>). A signature you can trust is worth
 more than a comment you have to.
 </p>
 
-<h2>Error sets: <tt>error{...}</tt></h2>
+<h2 id="h80">Error sets: <tt>error{...}</tt></h2>
 <p>
 An error set is a named list of error tags. You declare it with the
 <tt>error</tt> keyword and bind it to a name with <tt>const</tt>:
@@ -101,7 +101,7 @@ type that can widen the list behind the caller's back; that is the
 <tt>anyerror</tt> section below.
 </p>
 
-<h2>Error unions: <tt>!T</tt> and <tt>E!T</tt></h2>
+<h2 id="h104">Error unions: <tt>!T</tt> and <tt>E!T</tt></h2>
 <p>
 An <b>error union</b> is "a value of type <tt>T</tt>, or one of a set of
 errors". Write it with the error set, then a bang, then the payload type:
@@ -155,7 +155,7 @@ usual rule that a non-void function must return a value, and it is why
 <tt>main</tt> in the example above needs no final <tt>return</tt>.
 </p>
 
-<h2><tt>try</tt>: propagate it</h2>
+<h2 id="h158"><tt>try</tt>: propagate it</h2>
 <p>
 <tt>try expr</tt> unwraps an error union. On success it yields the payload; on
 error it returns that error from the <i>current</i> function. The enclosing
@@ -199,7 +199,7 @@ Each one points back at the same rule: if an error is going to travel, the
 signature has to say so.
 </p>
 
-<h2><tt>catch |err|</tt>: handle it</h2>
+<h2 id="h202"><tt>catch |err|</tt>: handle it</h2>
 <p>
 <tt>catch</tt> is where the error stops. <tt>expr catch |err| fallback</tt>
 evaluates <tt>expr</tt>; on success the payload is yielded and the fallback is
@@ -250,7 +250,7 @@ a documented residual, not the shape to design around: when the error set
 matters, name it.
 </p>
 
-<h2><tt>error.Tag</tt>: the error value itself</h2>
+<h2 id="h253"><tt>error.Tag</tt>: the error value itself</h2>
 <p>
 <tt>error.TagName</tt> is an error literal: an unqualified value of the tag,
 with no type name attached. You write it in a <tt>return</tt>, compare it with
@@ -265,7 +265,7 @@ one the handler inspects, with no numeric mapping to remember and no
 <tt>switch</tt> over magic constants.
 </p>
 
-<h2><tt>errdefer</tt>: undo on the error path</h2>
+<h2 id="h268"><tt>errdefer</tt>: undo on the error path</h2>
 <p>
 <tt>errdefer statement</tt> schedules code to run only when the scope exits
 <i>with an error</i>. It is the structured replacement for the
@@ -308,7 +308,7 @@ last thing acquired is the first thing released &mdash; the discipline a
 it out at every exit and a reader can see it next to the code it protects.
 </p>
 
-<h2>The <tt>defer</tt>/<tt>errdefer</tt> control-flow rule</h2>
+<h2 id="h311">The <tt>defer</tt>/<tt>errdefer</tt> control-flow rule</h2>
 <p>
 A <tt>defer</tt> or <tt>errdefer</tt> body is not an ordinary block. It runs
 while the surrounding scope is being left, so it cannot itself redirect that
@@ -329,7 +329,7 @@ Control flow that stays inside the body is fine. A <tt>break</tt> or
 body is allowed, and a <tt>continue</tt> can only target a loop.
 </p>
 
-<h2>Why <tt>orelse</tt> is not the tool</h2>
+<h2 id="h332">Why <tt>orelse</tt> is not the tool</h2>
 <p>
 <tt>orelse</tt> looks like a natural fallback for an error union, and it is not.
 <tt>orelse</tt> belongs to <b>optionals</b> (<tt>?T</tt>): it fires when the
@@ -353,7 +353,7 @@ fail, you are asking two questions at once &mdash; whether it failed, and what
 to use instead &mdash; and <tt>catch</tt> is the one that answers both.
 </p>
 
-<h2>Why there is no <tt>anyerror</tt></h2>
+<h2 id="h356">Why there is no <tt>anyerror</tt></h2>
 <p>
 Modern Zig has an <tt>anyerror</tt> type: one type that can hold any error tag.
 Z98 does not. <tt>anyerror</tt> is not in the token set, and naming it is a
@@ -376,7 +376,7 @@ to group tags, name a set; if you want "some error, unnamed", write the
 anonymous <tt>!T</tt>.
 </p>
 
-<h2>One rule you will meet early</h2>
+<h2 id="h379">One rule you will meet early</h2>
 <p>
 An error union cannot be ignored. A statement whose result is an error union and
 is discarded is rejected, because dropping it would throw away the very thing
@@ -392,7 +392,7 @@ answers in the message are the three legitimate ones: pass it on
 (<tt>try</tt>), handle it (<tt>catch</tt>), or keep it in a variable for later.
 </p>
 
-<h2>The example</h2>
+<h2 id="h395">The example</h2>
 <p>
 The whole chapter in one program. <tt>divide</tt> returns
 <tt>error{DivideByZero}!i32</tt>. The first call succeeds and <tt>try</tt>
@@ -447,7 +447,7 @@ The first line of output is the successful division. The second is the
 exits with status 0.
 </p>
 
-<h2>Running under Windows 98</h2>
+<h2 id="h450">Running under Windows 98</h2>
 <p>
 The same program builds for Win9x. <tt>src/build_owc.bat</tt> compiles the
 emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
@@ -463,7 +463,7 @@ same two lines. OpenWatcom is not installed on the development host, so this <tt
 </table>
 <p><i>Figure 16. Running <tt>error_unions.exe</tt> under Windows 98.</i></p>
 
-<h2>Common mistakes</h2>
+<h2 id="h466">Common mistakes</h2>
 <p>
 The mistakes below are the ones a C programmer makes first. Each has a
 diagnostic or a corrected shape, and each diagnostic is the compiler pointing
@@ -527,7 +527,7 @@ was already done. If the cleanup's job really can fail, that failure needs a
 home earlier in the flow, not on the way out.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h530">Where to go next</h2>
 <p>
 This chapter's companion is
 <a href="vol2-13-optionals.html">chapter&nbsp;13, <b>Optionals</b></a>: the

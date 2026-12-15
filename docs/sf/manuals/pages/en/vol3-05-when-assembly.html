@@ -35,7 +35,7 @@ the answer is yes, and assembly is the right tool. Most of the time it is no,
 and the first thing to do is not write assembly at all.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#ffffc8">
+<table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-note.gif" width="16" height="16" alt="Note"></td>
 <td><b>Era framing.</b> Statements here about the era's machines, assemblers,
@@ -51,7 +51,7 @@ same 32-bit x86; the syntax and the assembler are not.</td>
 </tr>
 </table>
 
-<h2>What you expect</h2>
+<h2 id="h54">What you expect</h2>
 <p>
 A reader arriving from a modern toolchain expects one of two things, and both are
 wrong for this machine. The first is that you can drop a small inline assembly
@@ -83,7 +83,7 @@ interrupt handler, assembly is sometimes the better choice, and it says just as
 plainly that for almost everything else it is not.
 </p>
 
-<h2>What you get</h2>
+<h2 id="h86">What you get</h2>
 <p>
 Four things, in the order you meet them. First, the C89 emission itself, so you
 can see exactly what the compiler produces for a trivial function and what the
@@ -121,7 +121,7 @@ MMX/SSE are reachable only through an assembler</td>
 </tr>
 </table>
 
-<h3>The emission is not assembly</h3>
+<h3 id="h124">The emission is not assembly</h3>
 <p>
 Start with what the compiler actually produces. This Z98 function returns its
 argument doubled, and it is deliberately trivial so the generated code is easy
@@ -185,7 +185,7 @@ show that a Z98 module and a C89 module can each define an ordinary name without
 colliding.
 </p>
 
-<h3>There is no inline assembly</h3>
+<h3 id="h188">There is no inline assembly</h3>
 <p>
 Z98 has no inline assembly, and this is a language fact, not a policy. There is
 no <tt>asm</tt> keyword and no assembly builtin; a probe that writes the C and
@@ -222,7 +222,7 @@ you write it beside Z98 and link it, exactly as
 <a href="vol3-03-when-c89.html">chapter&nbsp;3</a> linked a C function.
 </p>
 
-<h3>Dropping to the emitted C</h3>
+<h3 id="h225">Dropping to the emitted C</h3>
 <p>
 The first path down is to start from the C the compiler already emitted and turn
 it into assembly with the host compiler. The emitted main translation unit
@@ -315,7 +315,7 @@ editing the compiler and you are not forking the emitter; you are taking one
 translation unit down a rung.
 </p>
 
-<h3>Hand-written assembly, linked back</h3>
+<h3 id="h318">Hand-written assembly, linked back</h3>
 <p>
 The second path is to write the routine by hand and call it from Z98. This is
 the direct analogue of the C89 seam, with a <tt>.s</tt> in place of the
@@ -395,7 +395,7 @@ arguments and returns in <tt>%eax</tt>; a routine with arguments uses the same
 register and stack conventions the compiler uses for any C function.
 </p>
 
-<h3>Inner loops and interrupt handlers</h3>
+<h3 id="h398">Inner loops and interrupt handlers</h3>
 <p>
 Now the cases where the step down is the better choice. The first is a hot inner
 loop. You reach it the way you reach any optimization: by measuring, not by
@@ -445,7 +445,7 @@ the Language Spec, and it keeps the chapter from recommending assembly where the
 language is sufficient.
 </p>
 
-<h2>The trade</h2>
+<h2 id="h448">The trade</h2>
 <p>
 Choosing assembly for a routine buys control and pays for it in every kind of
 safety the rest of the project has. On the buying side, the sequence is exactly
@@ -477,7 +477,7 @@ also the ordering the era's own programmers used, because writing a whole
 program in assembly was the thing C89 was invented to stop.
 </p>
 
-<table width="100%" cellpadding="6" cellspacing="0" border="0" bgcolor="#e8e0e0">
+<table class="divergence" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> Assembly is the sharpest tool on the machine and the
@@ -491,7 +491,7 @@ its checks because one function went down a rung.</td>
 </tr>
 </table>
 
-<h2>The way over it</h2>
+<h2 id="the-way-over-it">The way over it</h2>
 <a name="the-way-over-it"></a>
 <p>
 The way over is a short recipe with a decision at the top. Work it in order, and
@@ -569,7 +569,7 @@ dialect, and OpenWatcom's <tt>wasm</tt> is the one that belongs with the
 mechanism is verified here, the era assembler is not run here.
 </p>
 
-<h2>Common mistakes</h2>
+<h2 id="h572">Common mistakes</h2>
 <p>
 The mistakes below are the ones a reader makes when the layer under the language
 is treated as the first answer instead of the last.
@@ -621,7 +621,7 @@ down is for a measured leaf, not a design. If a program feels like it wants to
 be all assembly, that is a signal to re-measure, not to keep going.
 </p>
 
-<h2>Where to go next</h2>
+<h2 id="h624">Where to go next</h2>
 <p>
 This closes the three "when another tool wins" chapters. The next chapter,
 <a href="vol3-06-era-limits.html">chapter&nbsp;6, what you cannot do on a Pentium II</a>, turns from
