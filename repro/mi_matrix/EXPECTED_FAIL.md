@@ -14557,3 +14557,15 @@ Full per-probe commands, observed rc/stdout/stderr, and recorded Zig 0.17.1
 oracle provenance are in each directory's `NOTES.md`. Canonical probes all show
 their documented divergence; no ladder was required.
 
+### D20 — Task R8
+
+Diagnostic/cascade-probe fixture; no runtime `expected.txt`/`expected.rc`.
+
+| Defect | Fixture | Current observed RED (seed v179) | GREEN contract |
+|--------|---------|----------------------------------|----------------|
+| D20 | `repro/mi_matrix/d20_void_cascade_xmod/` | all `--check`/`--dump-c89` rc 2, 0 `.c`, empty stdout; `main.zig` `error[3000]` + `error[3060]`; `simple.zig` single `error[3060]`; `genuine_void.zig` `error[3060]` + `error[3000]` | deep9 only `error[3060]` (no `error[3000]`); simple unchanged single `error[3060]`; genuine void unchanged both diagnostics |
+
+Compiler: `/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637`).
+Exact per-probe commands and full stderr outputs are in `NOTES.md`; canonical
+shapes all fired, no ladder was required.
+

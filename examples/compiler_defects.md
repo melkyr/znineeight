@@ -410,6 +410,9 @@ depth limit of 8.
 
 **Durable repro:** `repro/compiler_defects/D20_void_cascade/`.
 
+**R8 mi_matrix cascade repro:** `repro/mi_matrix/d20_void_cascade_xmod/`
+(`main.zig` deep9, `simple.zig` control, `genuine_void.zig` control, `helper.zig`, `NOTES.md`).
+
 The committed repro uses the function-local form; the module-scope
 parenthesized form did not cascade on the current compiler. This does not
 change the defect claim.
