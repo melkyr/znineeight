@@ -117,11 +117,9 @@ fn wavWriteExact(f: *filemod.File, data: []const u8) AudioError!void {
 
 // --- vtable implementation -------------------------------------------------
 
-// `AudioOut.open_fn`: open the sink for `rate`/`channels` and return its opaque
-// context. v1 accepts only 44100 and 48000 (spec §1); anything else is
-// ConfigUnsupported.
-pub fn open(rate: u32, channels: u8) AudioError!*void {
-    if (rate != 44100 and rate != 48000) return error.ConfigUnsupported;
+// Shared sink open logic: resolve path, open the file, and emit the canonical
+// 44-byte WAV header with zeroed size fields.
+fn openSink(rate: u32, channels: u8) AudioError!*void {
     if (channels == 0) return error.ConfigUnsupported;
 
     var path: []const u8 = outputPath();
@@ -149,6 +147,20 @@ pub fn open(rate: u32, channels: u8) AudioError!*void {
 
     wav_ctx = WavSink{ .file = f, .rate = rate, .channels = channels, .data_bytes = 0 };
     return @ptrCast(*void, &wav_ctx);
+}
+
+// `AudioOut.open_fn`: open the sink for `rate`/`channels` and return its opaque
+// context. v1 accepts only 44100 and 48000 (spec §1); anything else is
+// ConfigUnsupported.
+pub fn open(rate: u32, channels: u8) AudioError!*void {
+    if (rate != 44100 and rate != 48000) return error.ConfigUnsupported;
+    return openSink(rate, channels);
+}
+
+// Direct --pcm output path: same shared sink/header/state logic, but accepts
+// arbitrary sample rates (channels == 0 still rejected by openSink).
+pub fn openPcm(rate: u32, channels: u8) AudioError!*void {
+    return openSink(rate, channels);
 }
 
 // `AudioOut.write_fn`: append interleaved s16 samples as little-endian bytes.

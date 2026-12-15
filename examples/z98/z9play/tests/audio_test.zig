@@ -1,7 +1,7 @@
 // audio_test.zig — deterministic hermetic test for the z9play WAV audio sink
 // (M4 Task 1).
 //
-// Exercises the blueprint §2.2 `AudioOut` vtable through audio_wavfile.zig:
+// Exercises the blueprint §2.2 `AudioOut` vtable through wav.zig:
 //   1. setOutputPath + open(44100, 2)
 //   2. write N interleaved s16 via the vtable `write_fn`
 //   3. drain + close via the vtable
@@ -12,6 +12,9 @@
 //   5. a second open/write to a second path must be byte-identical (the global
 //      sink re-initialises cleanly).
 //   6. negative: an unsupported sample rate is ConfigUnsupported.
+//   7. openPcm(22050, 2) accepts an arbitrary rate, writes a canonical WAV
+//      header (22050 Hz, byte rate 22050*channels*2), accepts PCM writes, and
+//      finalize patches RIFF/data sizes.
 //
 // Build/run from the repo root (binding seed recipe):
 //   mkdir -p out
@@ -23,7 +26,7 @@
 const std = @import("std");
 const filemod = @import("std_file");
 const audio = @import("../platform/audio.zig");
-const wav = @import("../platform/audio_wavfile.zig");
+const wav = @import("../wav.zig");
 
 const NSAMP: usize = 1000;
 
@@ -135,9 +138,64 @@ fn openUnsupported(rate: u32) bool {
     return false;
 }
 
+// Direct --pcm policy: openPcm(22050, 2) accepts an arbitrary rate, writes
+// PCM through the shared sink, then finalize patches the WAV sizes.
+fn checkOpenPcm(arena: *std.arena.Arena, path: []const u8) void {
+    wav.setOutputPath(path);
+    var ctx: *void = wav.openPcm(22050, 2) catch {
+        fail("openPcm(22050,2) failed");
+        return;
+    };
+    var half: usize = NSAMP / 2;
+    var got1: usize = wav.write(ctx, samples[0..half]) catch {
+        fail("openPcm write(1) failed");
+        return;
+    };
+    if (got1 != half) fail("openPcm write(1) short write");
+    var got2: usize = wav.write(ctx, samples[half..]) catch {
+        fail("openPcm write(2) failed");
+        return;
+    };
+    if (got2 != NSAMP - half) fail("openPcm write(2) short write");
+    wav.drain(ctx) catch {
+        fail("openPcm drain failed");
+        return;
+    };
+    wav.finalize(ctx) catch {
+        fail("openPcm finalize failed");
+        return;
+    };
+
+    var data: []u8 = filemod.readAll(arena, path) catch {
+        fail("openPcm read back failed");
+        return;
+    };
+    var want: usize = 44 + NSAMP * 2;
+    if (data.len != want) fail("openPcm file size wrong");
+    if (!eqAt(data, 0, "RIFF")) fail("openPcm missing RIFF");
+    if (!eqAt(data, 8, "WAVE")) fail("openPcm missing WAVE");
+    if (!eqAt(data, 12, "fmt ")) fail("openPcm missing fmt ");
+    if (!eqAt(data, 36, "data")) fail("openPcm missing data");
+    if (readLe32(data, 4) != @intCast(u32, 36 + NSAMP * 2)) fail("openPcm bad riff size");
+    if (readLe32(data, 16) != 16) fail("openPcm bad fmt chunk size");
+    if (readLe16(data, 20) != 1) fail("openPcm bad audio format");
+    if (readLe16(data, 22) != 2) fail("openPcm bad channel count");
+    if (readLe32(data, 24) != 22050) fail("openPcm bad sample rate");
+    if (readLe32(data, 28) != 22050 * 2 * 2) fail("openPcm bad byte rate");
+    if (readLe16(data, 32) != 4) fail("openPcm bad block align");
+    if (readLe16(data, 34) != 16) fail("openPcm bad bits per sample");
+    if (readLe32(data, 40) != @intCast(u32, NSAMP * 2)) fail("openPcm bad data size");
+    var k: usize = 0;
+    while (k < NSAMP) : (k += 1) {
+        var u: u16 = @bitCast(u16, samples[k]);
+        if (readLe16(data, 44 + k * 2) != @intCast(u32, u)) fail("openPcm payload not LE s16");
+    }
+}
+
 pub fn main() void {
     var path1: []const u8 = "/tmp/z9play_audio_test.wav";
     var path2: []const u8 = "/tmp/z9play_audio_test2.wav";
+    var path3: []const u8 = "/tmp/z9play_audio_test_pcm.wav";
 
     var k: usize = 0;
     while (k < NSAMP) : (k += 1) {
@@ -158,6 +216,13 @@ pub fn main() void {
 
     // Negative: an unsupported sample rate must be ConfigUnsupported.
     if (!openUnsupported(22050)) fail("open(22050) did not report ConfigUnsupported");
+
+    // --pcm policy: arbitrary rate works through openPcm and finalize.
+    checkOpenPcm(&arena1, path3);
+
+    filemod.remove(path1) catch {};
+    filemod.remove(path2) catch {};
+    filemod.remove(path3) catch {};
 
     var p: []const u8 = "audio_test: PASS bytes=";
     std.io.write(p);

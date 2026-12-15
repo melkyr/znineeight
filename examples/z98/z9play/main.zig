@@ -484,7 +484,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
 
         // --pcm uses the shared WAV sink output path for header/write/patch.
         wav.setOutputPath(args.out_path);
-        var out_ctx: *void = wav.open(id.sample_rate, id.channels) catch {
+        var out_ctx: *void = wav.openPcm(id.sample_rate, id.channels) catch {
             ogg_stream.oggStreamClose(&os);
             var msg: []const u8 = "z9play: cannot write output file\n";
             std.io.write(msg);
