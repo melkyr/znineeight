@@ -14542,3 +14542,18 @@ Compiler: `/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637
 Runtime-contract fixture with committed `expected.txt`/`expected.rc` (tracked as
 intentional current RED under `run_fixtures.sh` until fixed).
 
+### D16/D19 — Task R7
+
+Parity-probe fixtures; no runtime `expected.txt`/`expected.rc` until G1 decides
+the parity/fix contract.
+
+| Defect | Fixture | Current observed Z98 behavior (seed v179) | Zig 0.17 oracle expectation |
+|--------|---------|------------------------------------------|-----------------------------|
+| D16 | `repro/mi_matrix/d16_assignment_switch_parity_xmod/` | `main`/`mixed_stmt_switch`/`typed_assign_block` check/dump rc 0, 5 `.c`, build/run rc 0; `comptime_selector` check/dump rc 2 `error[3000]`; `anyerror_type` check/dump rc 2 `error[20]` | reject assignment-ending block, mixed statement switch, typed blocks; accept comptime selector and `anyerror` |
+| D19 | `repro/mi_matrix/d19_module_type_values_xmod/` | all check rc 0; `main`/`probe_module_value`/`probe_bad_member` dump rc 2 `error[3042]` + `warning[3023]`; `probe_address_of_module` dump rc 3 `error[3043]`; `probe_type_value` dump rc 0/5 `.c` then gcc rc 1 `expected expression before 'i32'` | accept legal `const a = h.sub;`; reject module/type values in value positions with `expected value, found type`; no internal `error[3043]` |
+
+Compiler: `/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637`).
+Full per-probe commands, observed rc/stdout/stderr, and recorded Zig 0.17.1
+oracle provenance are in each directory's `NOTES.md`. Canonical probes all show
+their documented divergence; no ladder was required.
+

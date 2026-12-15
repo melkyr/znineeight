@@ -44,6 +44,12 @@ why the remaining Zig divergences are deferred and what evidence exists.
 
 **Durable repro:** `repro/compiler_defects/D16_assignment_switch_parity/`.
 
+**R7 mi_matrix parity probes:** `repro/mi_matrix/d16_assignment_switch_parity_xmod/`
+(`main.zig` + four probe files; check/dump rc 0 with 5 `.c` for assignment-ending
+block, mixed statement switch, and typed assignment-ended blocks; rc 2
+`error[3000]` for comptime selector; rc 2 `error[20]` for `anyerror`; no runtime
+`expected.txt` until G1; Zig 0.17 oracle and commands in `NOTES.md`).
+
 **Why this is a decision, not a bug by itself.**
 Z98’s current behavior is stable for valid code. The 35 reproducible statement
 switches remain accepted; D15’s 12 valid expected-type cases are fixed; the five
@@ -340,6 +346,12 @@ writes into nested arrays) is separately authorized and out of scope here.
 **Status:** OPEN (parity gap, deferred — no compiler fix authorized).
 
 **Durable repro:** `repro/compiler_defects/D19_module_type_values/`.
+
+**R7 mi_matrix parity probes:** `repro/mi_matrix/d19_module_type_values_xmod/`
+(`main.zig` + four probe files; check rc 0 for all; dump rc 2 `error[3042]` +
+`warning[3023]` for legal binding/module value/bad-member, rc 3 `error[3043]`
+for `&h.sub`, rc 0 emit-invalid-C `zT_0 = i32` for `_ = i32`; no runtime
+`expected.txt` until G1; Zig 0.17 oracle and commands in `NOTES.md`).
 
 **Symptom.** Z98 rejects module values in all measured positions, including the
 legal binding `const a = h.sub;`, while it silently accepts some type values in
