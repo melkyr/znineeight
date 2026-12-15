@@ -198,7 +198,7 @@ half is small: two functions, and the loop in each looks like straight-line
 code.
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/tasks.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/echo.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 const std_stream = @import("std_stream");
@@ -374,7 +374,7 @@ pointer to the shared count of echoed lines. The body is the loop from
 chapter&nbsp;9's argument, made real:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/tasks.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/echo.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 while (true) {
     const maybe = std_stream.readSocketLineAsync(ca.lr) catch return;
@@ -429,7 +429,7 @@ It sends a line, then reads the echo, then prints it; it does that three times
 and closes. Each iteration is a send, an awaited read, and a print:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/tasks.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/echo.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 sendLine(ca.sock, m0);
 const e0 = std_stream.readSocketLineAsync(ca.lr) catch return;
@@ -465,7 +465,7 @@ one-parameter coroutine is initialized from a one-field record. That is why
 <tt>echoConnection</tt>'s one parameter:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/tasks.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/echo.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const ConnRec = struct { ca: *ConnArgs };
 ...
@@ -553,7 +553,7 @@ easy to read.
 The last movement is one call:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/tasks.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/echo.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 std.async.waitAll(&amp;sched) catch {
     std.io.print("frame pool exhausted\n", .{});

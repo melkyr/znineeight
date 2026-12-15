@@ -69,7 +69,7 @@ constants named for the peak memory it is designed to run within on the target
 machine:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/allocator.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const DEV_MAX_MEM: usize = 16 * 1024 * 1024;
 pub const RELEASE_MAX_MEM: usize = 16 * 1024 * 1024;
@@ -480,7 +480,7 @@ limit. The pool is a fixed 256&nbsp;MiB reservation, so <tt>-mm0</tt> means
 source says it in one line:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/main.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 return mb * @intCast(u32, 1024); // -mm0 -&gt; 0 (checkCombinedPeak's max_mem==0 relax path)
 </pre></td></tr></table>

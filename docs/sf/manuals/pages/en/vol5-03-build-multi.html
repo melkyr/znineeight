@@ -45,7 +45,7 @@ three source modules. Its entry module <tt>main.zig</tt> begins with three
 imports:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/hello.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">repro/mi_matrix/stdlib_print_tuple_fwd_ok_xmod/main.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 const colors = @import("colors.zig");
@@ -55,7 +55,7 @@ const aux = @import("aux.zig");
 The two helper modules are small. <tt>colors.zig</tt> exports two constants:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/hello.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">repro/mi_matrix/stdlib_print_tuple_fwd_ok_xmod/colors.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const C = 5;
 pub const C2: i32 = 5 + 7;
@@ -66,7 +66,7 @@ constants, so the import graph is <tt>main &rarr; {colors, aux}</tt> and
 <tt>aux &rarr; colors</tt>:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/hello.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">repro/mi_matrix/stdlib_print_tuple_fwd_ok_xmod/auxmod.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const colors = @import("colors.zig");
 

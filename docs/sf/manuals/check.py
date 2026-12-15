@@ -29,6 +29,7 @@ rules under pages/ and inc/. Checks, in order:
      the stylesheet links stripped).
 """
 
+import html
 import os
 import re
 import sys
@@ -58,7 +59,10 @@ INCLUDES = (
     "topnav.html",
     "seed.html",
 )
-CODE_FIXED_LABELS = frozenset(("COMMAND", "OUTPUT", "RESULT", "SIGNATURE"))
+CODE_FIXED_LABELS = frozenset((
+    "COMMAND", "OUTPUT", "RESULT", "SIGNATURE", "GRAMMAR",
+))
+CODE_LANGUAGE_LABELS = frozenset(("Z98", "C89", "C++98"))
 CODE_TABLE_RE = re.compile(
     r'<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">\n'
     r'<tr><td class="code-hd" bgcolor="#c0c0c0">([^<]*)</td></tr>\n'
@@ -438,6 +442,101 @@ def steps_problem(raw):
     return None
 
 
+SOURCE_OUTPUT_RE = re.compile(
+    r"^(?:error\[|warning\[|error:|warning:|memory limit|zig1 - |"
+    r"[^\s]+:\d+:\d+:\s*(?:error|warning)\b|bash |sh |timeout |"
+    r"mkdir |cd |ls |cat |md5sum |file |gcc |objdump |nm |wc |"
+    r"diff |echo |find |grep |sed |awk |\./|zig1 |&gt;|"
+    r"Building for |Hello from |\[seed\]|C:\\|wcc386\b|wlink\b|"
+    r"\$CC\b|FIXED_POINT_MD5=|Breakpoint\b|undefined reference|"
+    r"collect2:|#0\s|FWD:n=|INT:new|DC:k|== |track-memory:|"
+    r"frame=|cap=|perm=|used |caught:)"
+)
+SOURCE_DIAG_RE = re.compile(
+    r"^(?:\S+:\d+:\d+:\s*(?:error|warning)|error:|warning:|"
+    r"(?:error|warning)\[\d+\]\s*:|"
+    r"undefined reference|collect2:|Breakpoint\b|"
+    r"#0\s|FWD:n=|INT:new|DC:k|"
+    r"Building for |Hello from |\[seed\]|== |track-memory:|"
+    r"frame=|cap=|perm=|used |caught:)"
+)
+SOURCE_CMD_RE = re.compile(
+    r"^(?:C:\\|\$CC\b|wcc386\b|wlink\b|FIXED_POINT_MD5=)"
+)
+SOURCE_KV_RE = re.compile(r"^[A-Za-z_]\w*=\S+(?:\s+[A-Za-z_]\w*=\S+)*$")
+SOURCE_MEASURE_RE = re.compile(
+    r"(?:^|\s)(?:value|max|min)=[+-]?\d|"
+    r"@(?:sizeOf|bitSizeOf|alignOf|offsetOf)=[+-]?\d"
+)
+C_CPP_RE = re.compile(
+    r"(?m)^\s*(?:#\s*(?:include|define|if|ifdef|ifndef|elif|else|endif|pragma)\b|"
+    r"typedef\b|template\s*<|class\s+\w+\s*\{|"
+    r"(?:static\s+)?(?:int|void|char|unsigned|long|double|float|HRESULT|ULONG|DWORD|BOOL)\b[^=\n]*\()"
+)
+PYTHON_RE = re.compile(r"(?m)^\s*def\s+\w+\s*\(")
+Z98_RE = re.compile(
+    r"(?m)^\s*(?:const\s+\w+\s*(?::|=)|var\s+\w+\s*[:=]|fn\s+\w+\s*\(|"
+    r"pub\s+(?:const|var|fn|extern)\b|export\s+fn\b|test\b|"
+    r"extern\s+\"|@import\b|@cInclude\b|"
+    r"@(?:sizeOf|ptrCast|intCast|asyncSuspend|ptrFromInt|intToPtr|bitSizeOf|alignOf)\b)"
+)
+CXX_RE = re.compile(r"(?m)^\s*(?:template\s*<|class\s+\w+|virtual\b|public\s*:)")
+
+
+def source_content_problem(label, content):
+    ext = os.path.splitext(label)[1].lower()
+    if label in ("Z98", "C89", "C++98"):
+        if label == "Z98":
+            if C_CPP_RE.search(content) or PYTHON_RE.search(content) or "::=" in content:
+                return "Z98 language label carries non-Z98 source"
+        elif label == "C89":
+            if Z98_RE.search(content) or PYTHON_RE.search(content) or CXX_RE.search(content) or "::=" in content:
+                return "C89 language label carries non-C89 source"
+        else:
+            if Z98_RE.search(content) or PYTHON_RE.search(content) or "::=" in content:
+                return "C++98 language label carries non-C++98 source"
+        return None
+    if ext in (".z98", ".zig"):
+        if C_CPP_RE.search(content) or PYTHON_RE.search(content) or "::=" in content:
+            return "source-labeled block holds wrong-language source"
+    elif ext in (".c", ".h", ".cpp", ".hpp", ".cc", ".hh"):
+        if Z98_RE.search(content) or PYTHON_RE.search(content) or "::=" in content:
+            return "C/header-labeled block holds wrong-language source"
+    elif ext == ".py":
+        if C_CPP_RE.search(content) or Z98_RE.search(content) or "::=" in content:
+            return "Python-labeled block holds wrong-language source"
+    elif ext in (".sh", ".bat"):
+        if C_CPP_RE.search(content) or Z98_RE.search(content) or PYTHON_RE.search(content) or "::=" in content:
+            return "script-labeled block holds wrong-language source"
+    elif ext == ".s":
+        if C_CPP_RE.search(content) or Z98_RE.search(content) or PYTHON_RE.search(content):
+            return "assembly-labeled block holds wrong-language source"
+    return None
+
+
+def source_output_problem(label, content):
+    ext = os.path.splitext(label)[1].lower()
+    shell = ext in (".sh", ".bat")
+    for line in content.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if SOURCE_DIAG_RE.match(line) or "undefined reference to" in line:
+            return "source-labeled block holds command or output text"
+        if SOURCE_MEASURE_RE.search(line):
+            return "source-labeled block holds command or output text"
+        if not shell:
+            if SOURCE_CMD_RE.match(line) or SOURCE_OUTPUT_RE.match(line):
+                return "source-labeled block holds command or output text"
+            if SOURCE_KV_RE.match(stripped):
+                return "source-labeled block holds command or output text"
+        if re.match(r"^\d+(?:\s*[-+*/]\s*\d+)+\s*=\s*-?\d+$", stripped):
+            return "source-labeled block holds command or output text"
+        if re.match(r"^[0-9-]", stripped) and not re.match(r"^\d+\.\s", stripped) and "=>" not in stripped and not re.match(r"^\d+(?:\.\.\.?)\d+", stripped):
+            return "source-labeled block holds command or output text"
+    return None
+
+
 def code_problem(raw):
     for match in re.finditer(r'<pre[^>]*>', raw):
         prefix = raw[max(0, match.start() - 120):match.start()]
@@ -457,6 +556,7 @@ def code_problem(raw):
     for match in matches:
         label, cls, bg, content = match.groups()
         label = label.strip()
+        content = html.unescape(content)
         if not label or label.upper() == "CODE":
             return "code table label must not be empty or CODE"
         lines = [line for line in content.splitlines() if line.strip()]
@@ -494,51 +594,50 @@ def code_problem(raw):
                 for line in content.splitlines()
             ):
                 return "RESULT block carries a $ prompt"
-        elif label == "SIGNATURE":
+        elif label in ("SIGNATURE", "GRAMMAR"):
             if cls is not None or bg != "#f0f0f0":
-                return "SIGNATURE block must use plain code-bd bgcolor #f0f0f0"
+                return "%s block must use plain code-bd bgcolor #f0f0f0" % label
+            if label == "GRAMMAR":
+                if (
+                    C_CPP_RE.search(content)
+                    or Z98_RE.search(content)
+                    or PYTHON_RE.search(content)
+                    or (
+                        "::=" not in content
+                        and not re.search(r"[\[\]{}|]|'", content)
+                    )
+                ):
+                    return "GRAMMAR block must hold grammar productions"
+        elif label in CODE_LANGUAGE_LABELS:
+            if cls is not None or bg != "#f0f0f0":
+                return "source listing must use plain code-bd bgcolor #f0f0f0"
+            if not lines:
+                return "empty source listing"
+            problem = source_content_problem(label, content)
+            if problem is not None:
+                return problem
+            problem = source_output_problem(label, content)
+            if problem is not None:
+                return problem
         else:
             if cls is not None or bg != "#f0f0f0":
                 return "source listing must use plain code-bd bgcolor #f0f0f0"
+            if " / " in label:
+                return "combined source label %r must be split" % label
             if "/" not in label and not re.search(
-                r"\.(?:z98|zig|sh|bat|c|h|txt|s)$", label, re.IGNORECASE
+                r"\.(?:z98|zig|sh|bat|c|h|cpp|hpp|cc|hh|txt|s|py)$",
+                label,
+                re.IGNORECASE,
             ):
                 return "source listing label %r must be a file path" % label
-            first = lines[0]
-            if re.match(
-                r"^(?:error\[|warning\[|error:|warning:|memory limit|zig1 - |"
-                r"[^\s]+:\d+:\d+:\s*(?:error|warning)\[|bash |sh |timeout |"
-                r"mkdir |cd |ls |cat |md5sum |file |gcc |objdump |nm |wc |"
-                r"diff |echo |find |grep |sed |awk |\./|zig1 |&gt;|"
-                r"Building for |Hello from |\[seed\]|C:\\|wcc386\b|wlink\b|"
-                r"\$CC\b|FIXED_POINT_MD5=|Breakpoint\b|undefined reference|"
-                r"collect2:|#0\s|FWD:n=|INT:new|DC:k)",
-                first,
-            ) and not re.search(r"\.(?:sh|bat|c|h)$", label, re.IGNORECASE):
-                return "source-labeled block holds command or output text"
-            if re.match(r"^[0-9-]", first) and not re.match(
-                r"^\d+\.\s", first
-            ) and not re.search(r"\.(?:sh|bat|c|h)$", label, re.IGNORECASE):
-                return "source-labeled block holds command or output text"
-            if not re.search(r"\.(?:sh|bat|c|h)$", label, re.IGNORECASE):
-                for line in lines:
-                    if re.match(
-                        r"^(?:C:\\|\$CC\b|wcc386\b|wlink\b|Breakpoint\b|"
-                        r"undefined reference|collect2:|FIXED_POINT_MD5=|"
-                        r"\S+:\d+:\d+:\s*(?:error|warning)|error:|warning:|"
-                        r"(?:error|warning)\[\d+\]\s*:|"
-                        r"#0\s|FWD:n=|INT:new|DC:k)",
-                        line,
-                    ) or "undefined reference to" in line:
-                        return (
-                            "source-labeled block holds command or output text"
-                        )
-                    if re.match(
-                        r"^\w+=\d+(?:\s+\w+=\d+)+$", line.strip()
-                    ):
-                        return (
-                            "source-labeled block holds command or output text"
-                        )
+            if not lines:
+                return "empty source listing"
+            problem = source_content_problem(label, content)
+            if problem is not None:
+                return problem
+            problem = source_output_problem(label, content)
+            if problem is not None:
+                return problem
     return None
 
 
@@ -775,6 +874,13 @@ def run_negative_self_tests():
         ("2 + 3 * 4 = 14", "program output"),
         ("usize=4 isize=4", "key-value program output"),
         ("var np: *i32 = vp;\nerror[3000]: cannot discard", "mixed diagnostic"),
+        ("const x = 1;\n42", "mid-block numeric output"),
+        ("const x = 1;\ncap=32", "mid-block key=value output"),
+        ("const x = 1;\nu1  value=1 @sizeOf=1 @bitSizeOf=1",
+         "mid-block measurement output"),
+        ("const x = 1;\nwarning[3038]: memory leak", "mid-block diagnostic"),
+        ("typedef int E;", "C source under .z98 label"),
+        ("def f(x):\n    return x", "Python source under .z98 label"),
     ):
         if code_problem(
             good_src.replace("const x = 1;", bad_text)
@@ -783,6 +889,52 @@ def run_negative_self_tests():
                 "check.py self-test",
                 "source-labeled %s not detected" % label,
             )
+    def src_block(label, content):
+        return (
+            '<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">\n'
+            '<tr><td class="code-hd" bgcolor="#c0c0c0">' + label + "</td></tr>\n"
+            '<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>\n'
+            + content + "\n</pre></td></tr></table>"
+        )
+    extra_bad = (
+        (src_block("c_add.c", "const E = error{ Foo, Bar };"),
+         "Z98 source under .c label"),
+        (src_block("c_add.c", "int x = 1;\nerror[20]: bad diagnostic"),
+         "diagnostic under .c label"),
+        (src_block("c_add.h", "fn f() void {}"),
+         "Z98 source under .h label"),
+        (src_block("tally.py", "fn f() void {}"),
+         "Z98 source under .py label"),
+        (src_block("build_target.sh", "#!/bin/sh\nerror[20]: bad diagnostic"),
+         "diagnostic under .sh label"),
+        (src_block("build_owc.bat", "warning[3000]: bad"),
+         "diagnostic under .bat label"),
+        (src_block("c_add.h / c_add.c", "int x;"),
+         "combined source label"),
+        (src_block("Z98", "typedef int E;"),
+         "C source under Z98 language label"),
+        (src_block("C89", "const x = 1;"),
+         "Z98 source under C89 language label"),
+        (src_block("C89", "template <typename T>\nclass S {};"),
+         "C++ source under C89 language label"),
+        (src_block("C++98", "fn f() void {}"),
+         "Z98 source under C++98 language label"),
+        (src_block("GRAMMAR", "const x = 1;"),
+         "non-grammar under GRAMMAR label"),
+    )
+    for bad_block, label in extra_bad:
+        if code_problem(bad_block) is None:
+            fail("check.py self-test", "%s not detected" % label)
+    good_extra = (
+        src_block("build_target.sh", "#!/bin/sh\nCC=gcc\n$CC $CFLAGS -c x.c"),
+        src_block("Z98", "const x = 1;"),
+        src_block("C89", "int f(void) { return 1; }"),
+        src_block("C++98", "template <typename T>\nclass S {};"),
+        src_block("GRAMMAR", "x ::= y"),
+    )
+    for good_block in good_extra:
+        if code_problem(good_block) is not None:
+            fail("check.py self-test", "valid language/source block rejected")
     win_cmd = good_cmd.replace("$ echo hi", "C:\\Z98&gt; cd win")
     if code_problem(win_cmd) is not None:
         fail("check.py self-test", "valid Windows-prompt COMMAND rejected")

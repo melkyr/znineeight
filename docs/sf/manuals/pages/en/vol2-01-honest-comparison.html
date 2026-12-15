@@ -201,7 +201,7 @@ pass to it. Allocation failure is an error union, so an exhausted arena is a
 caught error rather than a null dereference:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/game_loop.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">Z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 error.OutOfMemory
 </pre></td></tr></table>
@@ -264,7 +264,7 @@ per node, and a status <tt>int</tt> threaded through every call. This is era
 framing, the pattern every C programmer of the period wrote:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/game_loop.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/portc/lisp_eval.c</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 typedef enum { E_NUM, E_NEG, E_ADD, E_SUB, E_MUL, E_DIV } EKind;
 
@@ -312,7 +312,7 @@ The Z98 shape makes the tag and the payload one type, makes the switch
 exhaustive and payload-binding, and puts the failure in the return type:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/game_loop.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lisp_eval.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Bin = struct { l: u32, r: u32 };
 
@@ -360,7 +360,7 @@ arena, constructs <tt>(2+3)*(10-4)/2</tt>, evaluates it, then evaluates
 <tt>10/(10-10)</tt> and catches the error.
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/game_loop.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lisp_eval.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
@@ -477,7 +477,7 @@ C89 passes a bare pointer and a separate count, and trusts the loop bound.
 This is era framing:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/game_loop.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">C89</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 typedef struct { int x, y, vx, vy; } Entity;
 
@@ -533,7 +533,7 @@ status, and freeing every path out. Length is a variable the caller keeps
 beside the pointer:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/game_loop.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">C89</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 static int load_map(unsigned char *map, int w, int h)
 {
@@ -589,7 +589,7 @@ reverse order at one exit, and every early return must jump there. This is era
 framing:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/game_loop.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">C89</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 static int load_save(World *w)
 {
@@ -789,7 +789,7 @@ pauses between them needs a state word, an index, and a <tt>switch</tt> that
 knows where to re-enter. This is era framing:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/game_loop.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">C89</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 typedef struct { int state; int i; Entity *e; } Patrol;
 
@@ -857,7 +857,7 @@ budget carries the vtables and the exception machinery, C++98 gives leverage
 Z98 deliberately does not. A short era-framing sketch:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/game_loop.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">C++98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 template &lt;typename T&gt;
 class Stack {

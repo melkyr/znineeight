@@ -124,7 +124,7 @@ with an <tt>_os</tt> suffix and <tt>net_prelude.h</tt> maps them back to the rea
 OS symbols:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/http-mini.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">net_prelude.h</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 #define accept_os accept
 #define connect_os connect
@@ -233,7 +233,7 @@ is the clearest statement of what Z98 is really calling. The socket calls and th
 <tt>_os</tt>-suffixed wrappers are all <tt>stdcall</tt>:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/http-mini.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/std_net.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 extern "stdcall" fn socket(af: i32, typ: i32, proto: i32) i32;
 extern "stdcall" fn bind(s: i32, name: *const void, namelen: i32) i32;
@@ -274,7 +274,7 @@ work lazily.
 on the Unix targets it is a no-op that returns <tt>0</tt>:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/http-mini.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/std_net.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn init() i32 {
     if (@isWindows()) {
@@ -354,7 +354,7 @@ binds it to a port; <tt>bindListen(handle, backlog)</tt> puts it into the
 listening state. The first function is where the address structure lives:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/http-mini.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/std_net.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn createTcpServer(port: u16) i32 {
     if (@isWindows()) {
@@ -497,7 +497,7 @@ The sets are <tt>?*u8</tt> because the underlying <tt>fd_set</tt> is an opaque
 blob &mdash; a Z98 type with no C equivalent that both systems agree on:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/http-mini.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/std_net.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const fd_set = struct {
     // Opaque fd_set blob (Windows 260B / Linux 128B layouts covered by 512B).

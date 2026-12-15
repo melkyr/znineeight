@@ -178,7 +178,7 @@ C89 keeps the discriminator and the payload in two places, and nothing ties them
 together. Z98 makes them one sum type whose <tt>switch</tt> binds the payload:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lisp_eval.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/portc/lisp_eval.c</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 typedef enum { E_NUM, ... } EKind;          /* C89: tag ... */
 typedef struct Expr { EKind kind;
@@ -205,7 +205,7 @@ so every access carries an implied bound the compiler cannot see. The Z98 twin
 hands <tt>eval</tt> a slice, which carries its own length:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lisp_eval.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/portc/lisp_eval.c</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 int eval(const Expr *e, int *out);          /* C89: pointer, no length */
 </pre></td></tr></table>
@@ -230,7 +230,7 @@ The C evaluator signals failure with <tt>-1</tt> and writes its result through
 the return type, so the result and the error travel together:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lisp_eval.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/portc/lisp_eval.c</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 static int eval(const Expr *e, int *out)    /* C89: -1 = divide by zero */
 {

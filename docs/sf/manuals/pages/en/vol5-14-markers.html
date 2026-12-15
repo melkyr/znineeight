@@ -266,7 +266,7 @@ Know which API produces what you are reading. The live stream comes from the
 <tt>measureMarkerWrite*</tt> family in <tt>sf/src/pal.zig</tt>:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/pal.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn measureMarkerWrite(msg: []const u8) void {
     if (g_markers_enabled != @intCast(u32, 0)) {
@@ -289,7 +289,7 @@ second gate, <tt>g_markers_debug</tt> (<tt>sf/src/pal.zig:210</tt>), which is
 <tt>0</tt> in the shipped compiler:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/pal.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const g_markers_debug: u32 = 0;
 

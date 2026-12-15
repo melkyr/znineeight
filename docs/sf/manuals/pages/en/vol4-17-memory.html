@@ -44,7 +44,7 @@ The standard library re-exports the arena as <tt>std.arena</tt>
 three functions, and one error set:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/std_arena.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const Arena = struct {
     data: [*]u8,
@@ -208,7 +208,7 @@ The compiler is itself an arena program. <tt>sf/src/allocator.zig</tt> defines
 pool:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/allocator.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const Sand = struct {
     start: [*]u8,
@@ -254,7 +254,7 @@ All five are growable sub-arenas drawn from one <tt>Sand</tt> that is never
 reset:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/allocator.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const POOL_SIZE: usize = 268435456; // 256 MiB measurement pool; sized to measured peak + margin in Task 12
 var memory_pool_buf: [POOL_SIZE]u8 = undefined;
@@ -277,7 +277,7 @@ The compiler carries two budget numbers in <tt>sf/src/allocator.zig</tt> beside
 the gate's host default:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/allocator.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const DEV_MAX_MEM: usize = 16 * 1024 * 1024;
 pub const RELEASE_MAX_MEM: usize = 16 * 1024 * 1024;

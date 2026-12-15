@@ -96,7 +96,7 @@ reader reaches for is the bounded stack from
 Comparison</a>:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">C++98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 template &lt;typename T&gt;
 class Stack {
@@ -155,7 +155,7 @@ visible. The shipped sample
 of interface values:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes2.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const ShapeList = struct {          /* Z98: one concrete container per element type */
     items: [4]Shape,
@@ -186,7 +186,7 @@ destructor; it has <tt>defer</tt>, which runs on every exit, and
 where the resource is acquired and the language runs it as the scope closes:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/defer.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 defer close(f);            /* runs on every exit from the scope */
 errdefer release(conn);    /* runs only when the function fails */

@@ -104,7 +104,7 @@ environment block, the current directory, a <tt>STARTUPINFO</tt>, and a
 the debugger enters:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/dbg-mini.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">windows.h</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 #define DEBUG_PROCESS              0x00000001
 #define DEBUG_ONLY_THIS_PROCESS    0x00000002
@@ -160,7 +160,7 @@ Once the target exists, the system reports to you with a stream of
 <tt>DEBUG_EVENT</tt> records. The header's definition is a header and a union:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/dbg-mini.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">windows.h</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 typedef struct _DEBUG_EVENT {
     DWORD dwDebugEventCode;     // offset 0
@@ -241,7 +241,7 @@ from the event you just handled, plus a status word that says whether the
 exception (if any) was handled by the debugger:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/dbg-mini.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">windows.h</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 #define DBG_CONTINUE                0x00010002
 #define DBG_EXCEPTION_NOT_HANDLED   0x80010001
@@ -280,7 +280,7 @@ to name the register groups you want before the call. On x86 the <tt>CONTEXT</tt
 granularity flags combine to <tt>CONTEXT_FULL</tt>:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/dbg-mini.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">windows.h</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 #define CONTEXT_CONTROL   0x00000001   /* EBP, EIP, CS, EFLAGS, ESP, SS */
 #define CONTEXT_INTEGER   0x00000002   /* EAX, EBX, ECX, EDX, ESI, EDI */
@@ -330,7 +330,7 @@ raises a breakpoint exception and stops. A software breakpoint is therefore the
 sequence:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/dbg-mini.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">Z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 1. ReadProcessMemory(hProcess, address, &amp;orig, 1, &amp;n);   /* save the byte */
 2. write 0xCC into a one-byte buffer

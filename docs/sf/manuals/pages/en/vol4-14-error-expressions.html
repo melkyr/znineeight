@@ -213,7 +213,7 @@ diverge, and <tt>orelse</tt> is right-associative.
 </tr>
 </table>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var a = maybe(5) orelse 0;             // 5
 var b = maybe(-1) orelse 99;           // 99
@@ -276,7 +276,7 @@ section) &mdash; anything else is rejected. The binding is an immutable copy
 </tr>
 </table>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 if (lookup(head, 20)) |e| {
     std.io.print("value {}\n", .{e.value});
@@ -333,7 +333,7 @@ error binding, and the Zig error arm <tt>else |e|</tt> does not parse. Use
 </tr>
 </table>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">Z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 // Supported: capture an optional.
 var maybe: ?i32 = 3;

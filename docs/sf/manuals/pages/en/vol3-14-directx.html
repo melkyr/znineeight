@@ -193,7 +193,7 @@ DirectX interface inherits by repeating these three entries at the front of its
 own vtable:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">C89</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 typedef struct IUnknownVtbl {
     HRESULT (STDMETHODCALLTYPE *QueryInterface)(IUnknown *This,
@@ -235,7 +235,7 @@ level on a DirectDraw object &mdash; the call that tells DirectDraw whether you
 want a window or the full screen &mdash; is written with three explicit steps:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">C89</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 IDirectDraw *dd = /* an interface pointer */;
 HRESULT hr;
@@ -334,7 +334,7 @@ API. The three that begin the three common programs are these, quoted from the
 era headers:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">C89</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 HRESULT DirectDrawCreate(GUID *lpGUID,
                          LPDIRECTDRAW *lplpDD,

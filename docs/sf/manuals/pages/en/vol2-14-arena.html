@@ -99,7 +99,7 @@ A struct, three functions, and one error set. Here is the module, with the
 bodies trimmed for space:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/std_arena.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const Arena = struct {
     data: [*]u8,
@@ -122,7 +122,7 @@ usually written <tt>buf[0..]</tt> &mdash; and records the data pointer, the
 capacity, and <tt>used = 0</tt>:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/std_arena.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn init(data: []u8) Arena {
     var a = Arena{ .data = data.ptr, .capacity = data.len, .used = 0 };
@@ -135,7 +135,7 @@ the remaining capacity, returns the current position as a raw many-pointer to
 bytes, and advances <tt>used</tt> by <tt>size</tt>:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/std_arena.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn alloc(self: *Arena, size: usize) ArenaError![*]u8 {
     if (self.used + size &gt; self.capacity) return error.OutOfMemory;
@@ -148,7 +148,7 @@ pub fn alloc(self: *Arena, size: usize) ArenaError![*]u8 {
 <tt>reset</tt> is the whole of reclamation:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/std_arena.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn reset(self: *Arena) void {
     self.used = 0;
@@ -216,7 +216,7 @@ behind your back.
 Look again at the one declaration that can fail:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/std_arena.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn alloc(self: *Arena, size: usize) ArenaError![*]u8
 </pre></td></tr></table>

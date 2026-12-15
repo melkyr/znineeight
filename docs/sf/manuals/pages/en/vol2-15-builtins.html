@@ -479,7 +479,7 @@ both are exercised in uncalled functions. Compiling the program with them
 present is the verification; calling them is the reader's business.
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/builtins.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/builtins/runtime.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn getCharOnce() u8 {
     return @getChar();
@@ -554,7 +554,7 @@ line went to the other stream, which is why the second command is there.
 cleanup hook and no <tt>defer</tt> that runs afterward: the process is over.
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/builtins.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/builtins/exit.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
@@ -583,7 +583,7 @@ sequences, so the captured bytes need a viewer that shows control characters:
 <tt>cat -v</tt> renders the ESC byte as <tt>^[</tt>.
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/builtins.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/builtins/console.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
@@ -647,7 +647,7 @@ list must be ended with <tt>@cVaEnd</tt>.
 <tt>cvarargs.z98</tt> sums three integers passed through a C variadic list:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/builtins.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/builtins/cvarargs.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
@@ -729,7 +729,7 @@ the compiler's business.
 resumes, and prints the frame size the compiler computed:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/builtins.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/builtins/async.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
@@ -815,7 +815,7 @@ placement rule.
 <tt>cinclude.z98</tt>, whose include sits above the import:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/builtins.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/builtins/cinclude.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @cInclude("stdio.h");
 

@@ -36,7 +36,7 @@ from <tt>parserParsePrimary</tt> (<tt>parser.zig:391</tt>) and
 
 <h2 id="h37">Notation</h2>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/parser.zig</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">GRAMMAR</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
   ::=          a production
   |            an alternative
@@ -126,7 +126,7 @@ resolver gives them meaning.
 The punctuation and operator tokens are:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/parser.zig</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">GRAMMAR</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
   ( ) [ ] { } ; : , . @ _ ? ! + - * / % &amp; | ^ ~ &lt;&lt; &gt;&gt; == != &lt; &lt;= &gt; &gt;=
   = += -= *= /= %= &amp;= |= ^= &lt;&lt;= &gt;&gt;= +% -% *% +%= -%= *%= +| -| *| &lt;&lt;|
@@ -146,7 +146,7 @@ A module is a flat sequence of statements. <tt>parserParseModuleRoot</tt>
 so the <i>item</i> production is exactly the <i>statement</i> production:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/parser.zig</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">GRAMMAR</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
   module_root ::= { item }
   item        ::= statement
@@ -161,7 +161,7 @@ then keeps parsing, so one bad item does not hide the rest
 
 <h2 id="h156">Declarations</h2>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/parser.zig</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">GRAMMAR</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
   declaration ::= var_decl | pub_decl | extern_decl | export_decl
                 | fn_decl | test_decl | container_decl
@@ -221,7 +221,7 @@ the optional backing clause; a bare <tt>struct { ... }</tt> used as a
 
 <h2 id="h214">Types</h2>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/parser.zig</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">GRAMMAR</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
   type      ::= '*' ptrquals type
               | '[' '*' ']' ptrquals type
@@ -355,7 +355,7 @@ take a capture and a block right-hand side
 (<tt>parser.zig:304-314,566-593</tt>).
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/parser.zig</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">GRAMMAR</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
   expr       ::= orelse
 
@@ -398,7 +398,7 @@ The postfix chain is applied left to right
 a primary expression are:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/parser.zig</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">GRAMMAR</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
   primary ::= INT | FLOAT | STRING | CHAR
             | 'true' | 'false' | 'null' | 'undefined' | 'unreachable'
@@ -474,7 +474,7 @@ expression otherwise (<tt>parser.zig:748-772</tt>).</li>
 
 <h2 id="h461">Statements</h2>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/parser.zig</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">GRAMMAR</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
   statement ::= declaration
               | if_stmt | while_stmt | for_stmt | switch_stmt

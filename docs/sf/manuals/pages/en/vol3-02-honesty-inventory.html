@@ -139,7 +139,7 @@ The first big shift. A function that can fail says so in its type, and the
 failure cannot be dropped by accident:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">Z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn parse(n: i32) error{Negative}!u32 {
     if (n &lt; 0) return error.Negative;
@@ -164,7 +164,7 @@ Absence is a type, not a convention. <tt>?T</tt> is either a value or
 <tt>if (opt)&nbsp;|v|</tt>:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">Z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const m = maybe(false) orelse 99;
 </pre></td></tr></table>
@@ -188,7 +188,7 @@ Suspension is a language statement. A function that contains
 owns the scheduler and the per-task frame pool:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">Z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn worker(out: *i32) void {
     var i: i32 = 0;
@@ -220,7 +220,7 @@ the whole arena in one call. There is no per-object <tt>free</tt> to double
 and no wrong pointer to pass to one:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">Z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var buf: [32]u8 = undefined;
 var arena = std.arena.init(buf[0..]);
@@ -243,7 +243,7 @@ fixed builtin catalog: introspection (<tt>@sizeOf</tt>, <tt>@alignOf</tt>,
 target folding (<tt>@isWindows</tt>):
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">Z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @sizeOf(Vec)          // 8
 @alignOf(Vec)         // 4
@@ -379,7 +379,7 @@ parameter leaves the bound name undeclared, so there is no instantiation step
 to reach:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">Z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn id(comptime T: type, x: T) T { return x; }
 // error[2000]: expected ':' but found identifier
@@ -401,7 +401,7 @@ An aggregate type has fields but no function members, so a call such as
 <tt>s.bar()</tt> is rejected where it appears:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">Z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const s = S{ .x = 1 };
 s.bar();
@@ -451,7 +451,7 @@ scheduler, cooperative and round-robin, with suspension written where the pause
 belongs:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">Z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @asyncSuspend(null);
 </pre></td></tr></table>
@@ -468,7 +468,7 @@ There is no language-level dynamic dispatch. What there is, is the idiom the
 compiler would otherwise generate for you, written by hand:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">Z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Shape = struct {
     draw_fn: fn (*void) void,
@@ -491,7 +491,7 @@ constructor does in a language with classes.
 <tt>anyerror</tt> is not a type the compiler knows:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">Z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn f(e: anyerror) void {}
 // error[20]: identifier 'anyerror' is not declared or imported in this module

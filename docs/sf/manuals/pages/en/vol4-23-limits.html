@@ -124,7 +124,7 @@ Two of these limits have a direct snippet. A function parameter declared
 rejected at the signature:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">Z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn f(x: anytype) void { _ = x; }
 // error[16]: anytype not supported in Z98
@@ -137,7 +137,7 @@ A member call on a value is rejected where it appears, with a note naming the
 declaration:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">Z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const s = S{ .x = 1 };
 s.bar();
@@ -161,7 +161,7 @@ not parse. Use a container-level <tt>var</tt> for state that persists across
 calls:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">Z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 static var g: i32 = 0;
 // error[2000]: expected ';' but found 'var'
@@ -176,7 +176,7 @@ fn bump() void { g = g + 1; }
 an early <tt>break</tt>:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">Z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 do {} while (cond);
 // error[2000]: expected ';' but found 'while'
@@ -306,7 +306,7 @@ verified against the seed compiler; each line is a fragment of a function
 body, shown with the diagnostic it produces:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">Z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const n = blk: { break :blk 1; };
 // error[2000]: expected ';' but found integer literal

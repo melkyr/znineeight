@@ -175,7 +175,7 @@ rows = [("apples", 3), ("pears", 2), ...]   # Python: no element types
 totals[name] = totals.get(name, 0) + qty    # name: any hashable, qty: any number
 </pre></td></tr></table>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/portpy/tally.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Row = struct { name: u32, qty: i32 };   /* Z98: both fields declared */
 const Total = struct { name: u32, sum: i32 };
@@ -197,7 +197,7 @@ over a slice plus a length, and scans it linearly. The <tt>list</tt> of tuples
 becomes a fixed array of <tt>Row</tt>; the accumulation becomes one lookup loop:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/portpy/tally.py</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 def tally(rows):
     totals = {}
@@ -206,7 +206,7 @@ def tally(rows):
     return totals
 </pre></td></tr></table>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/portpy/tally.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn tally(rows: []const Row, out: []Total) Tally {
     var t = Tally{ .items = out, .len = 0 };
@@ -248,7 +248,7 @@ failure in the function's return type, so the caller cannot ignore it and the
 handler is an ordinary expression:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/portpy/tally.py</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 def average(totals):
     if len(totals) == 0:
@@ -256,7 +256,7 @@ def average(totals):
     return sum(totals.values()) // len(totals)
 </pre></td></tr></table>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/portpy/tally.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn average(t: Tally) error{EmptyTally}!i32 {
     if (t.len == 0) return error.EmptyTally; /* Z98: a value in the return type */
@@ -293,7 +293,7 @@ arena over it, and allocates the total table from it:
 totals = {}                                 # Python: reclaimed when unreachable
 </pre></td></tr></table>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/portpy/tally.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var buf: [4096]u8 = undefined;
 var arena = std.arena.init(buf[0..]);
@@ -315,7 +315,7 @@ Read the Z98 twin. It is the whole program, and it ships at
 <tt>docs/sf/manuals/src/vol5/portpy/tally.z98</tt>:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/portpy/tally.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 

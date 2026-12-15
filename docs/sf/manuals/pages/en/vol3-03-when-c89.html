@@ -336,11 +336,14 @@ The C89 side is the library itself&nbsp;&mdash; a header with the prototype and
 a translation unit with the definition:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">c_add.h / c_add.c</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">c_add.h</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 /* c_add.h */
 int c_add(int a, int b);
-
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">c_add.c</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 /* c_add.c */
 #include "c_add.h"
 int c_add(int a, int b) { return a + b; }

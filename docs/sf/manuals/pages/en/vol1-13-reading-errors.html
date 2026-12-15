@@ -116,7 +116,7 @@ The second program declares a variable and assigns to it on the next line.
 Z98 refuses to let a variable exist without a starting value:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/errors/err1.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/errors/err2.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
@@ -147,7 +147,7 @@ the rule and the escape hatch: <tt>var x: T;</tt> is rejected, and writing
 some other way. For a counter, the honest fix is a real starting value:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/errors/err1.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/errors/err2.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var count: i32 = 0;
 count = 3;
@@ -166,7 +166,7 @@ supplied, and Z98 does not let the function change it. The third program
 tries:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/errors/err1.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/errors/err3.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
@@ -201,7 +201,7 @@ it is read-only no matter how convenient changing it in place would be.
 The fix is a second name for the second value:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/errors/err1.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/errors/err3.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn double(n: i32) i32 {
     const doubled: i32 = n * 2;
@@ -221,7 +221,7 @@ every path. The fourth program returns on two of the three possible inputs
 and forgets the third:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/errors/err1.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/errors/err4.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
@@ -260,7 +260,7 @@ The fix is to answer the missing case, exactly as a person reading the
 function would:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/errors/err1.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/errors/err4.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn sign(n: i32) i32 {
     if (n < 0) return -1;
@@ -281,7 +281,7 @@ declares another <tt>count</tt> inside it. Both names would be legal on their
 own; the problem is that the second one hides the first:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/errors/err1.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/errors/err5.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
@@ -320,7 +320,7 @@ attached to the error above it.
 The fix is a name that means what it says:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/errors/err1.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/errors/err5.z98</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const count: i32 = 3;
 if (count > 0) {

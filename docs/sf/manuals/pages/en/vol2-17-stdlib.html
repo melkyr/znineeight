@@ -257,7 +257,7 @@ is the compiler's format-string entry point and routes through
 its lines reorder. Use one family for a single output stream.
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/std_io.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn writeByte(c: u8) void
 pub fn write(data: []const u8) void
@@ -273,7 +273,7 @@ File I/O is a small PAL surface, not C's <tt>stdio.h</tt>. There is no
 arrives as an optional because open can fail:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/std_io.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn fileOpen(path: []const u8, write_mode: bool) ?usize
 pub fn fileWrite(fd: usize, data: []const u8) void
@@ -295,7 +295,7 @@ each argument's type. The functions are public so that the generated code can
 name them, and they are listed here so the surface is not a mystery.
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/std_fmt.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn printI32(v: i32) void
 pub fn printU32(v: u32) void
@@ -326,7 +326,7 @@ allocator, and a reset. There is no <tt>free</tt> and no <tt>deinit</tt>;
 reclaiming memory means resetting the bump pointer.
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/std_arena.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const Arena = struct { data: [*]u8, capacity: usize, used: usize };
 pub fn init(data: []u8) Arena
@@ -350,7 +350,7 @@ allocating functions take an arena and return an error union whose only
 error is the arena's <tt>OutOfMemory</tt>.
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/std_str.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn len(s: []const u8) usize
 pub fn eql(a: []const u8, b: []const u8) bool
@@ -391,7 +391,7 @@ tracking. Every call names its element width in the function name, because
 Z98 has no generic <tt>copy</tt>.
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/std_mem.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn copyU8(dst: [*]u8, src: [*]const u8, n: usize) void
 pub fn copyU32(dst: [*]u32, src: [*]const u32, n: usize) void
@@ -416,7 +416,7 @@ integer helpers remain a separate group. One result is out of range:
 which overflows <tt>i32</tt> and traps under the default safety checks.
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/std_math.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn min(a: i32, b: i32) i32
 pub fn max(a: i32, b: i32) i32
@@ -451,7 +451,7 @@ write a message and then trap, which means they never return. That is the
 point: a failed assertion is a termination, not an error to recover from.
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/std_debug.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn log(msg: []const u8) void
 pub fn logInt(tag: []const u8, n: i32) void
@@ -477,7 +477,7 @@ libc. The public API hides the per-OS symbols behind names such as
 manual variants so a program can be tested without a live socket.
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/std_net.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const Socket = i32;
 pub const NetError = error{ WouldBlock, Timeout, ConnRefused, ConnReset, NotConnected, AddrInUse, InvalidAddr, Io };
@@ -511,7 +511,7 @@ header is sixteen bytes, and the buffer must be eight-aligned so that child
 frames holding eight-byte members stay aligned.
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/std_async.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const TaskState = enum(u8) { ready, running, suspended, done, cancelled };
 pub const FrameError = error{OutOfFrame};
@@ -544,7 +544,7 @@ hand-written loop. All functions are total except <tt>extract</tt> and
 32-bit word.
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/std_bits.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn popcount32(x: u32) u32
 pub fn popcount64(x: u64) u32
@@ -574,7 +574,7 @@ them, and the user passes them to <tt>initArgs</tt> once. After that,
 <tt>argc</tt> and <tt>argv</tt> are ordinary reads.
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/std_os.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn initArgs(arg_count: i32, arg_values: [*]*const u8) void
 pub fn argc() usize
@@ -601,7 +601,7 @@ milliseconds since the epoch on POSIX, truncated to 32 bits; it wraps every
 <tt>highResFreq</tt>.
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/std_time.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn ticksMs() u32
 pub fn highRes() u64
@@ -627,7 +627,7 @@ The endian-tagged append functions exist because wire formats and file
 formats need them.
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/std_buf.zig</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const Buf = struct { arena: *Arena, data: []u8, len: usize };
 pub fn init(arena: *Arena) Buf
