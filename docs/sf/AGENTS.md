@@ -455,12 +455,12 @@ pre-created output directory.
 
 `zig1` is rebuildable **zig0-independently** from the committed rotating seed
 `release/seed/zig1-seed.tgz` (tracked; provenance in
-`release/seed/CHANGELOG.md`). Current seed is **v156**:
+`release/seed/CHANGELOG.md`). Current seed is **v179**:
 
-- archive md5 `8657d76cb216583e6560964e983b734a`
-- `gen/` 48 `.c` + 49 `.h` (13,103,893 bytes)
-- `lib/` 69 std `.zig` + `lib/manifest.md5` (manifest md5 `aca9e7cd3938ac6994a979c68d4e5f95`)
-- archived binary = fixed point `9b0f17fb245692bd4a93bc8008d4ef7c`
+- archive md5 `9940562fcdab764d93936161f02e8723`
+- `gen/` 48 `.c` + 49 `.h` (13,157,639 bytes)
+- `lib/` 122 std `.zig` (std.zig + 121 `std_*.zig`) + `lib/manifest.md5` (manifest md5 `4724886c434960d12b084cbfc66bc62d`)
+- archived binary = fixed point `0e78817e97d520355ea13406a38c5637`
 - `runtime/` contains `zig_compat.h`, `zig_runtime.h`, `zig_special_types.h`,
   `zig_runtime.c`, `zig_pal.c`, `zig_nocrt.c`; no `net_prelude.h`
 

@@ -15,6 +15,7 @@
 const std = @import("std");
 const bencode = @import("std_bencode");
 const crypto = @import("std_crypto");
+const bu = @import("bencode_util.zig");
 
 pub const Torrent = struct {
     announce: []const u8,
@@ -70,13 +71,7 @@ const MAX_PIECES: usize = MAX_TORRENT_BYTES / HASH_LEN;
 const MAX_PATH: usize = 260;
 const MAX_COMPONENT: usize = 255;
 
-fn eqBytes(a: []const u8, b: []const u8) bool {
-    if (a.len != b.len) return false;
-    for (a) |item, i| {
-        if (item != b[i]) return false;
-    }
-    return true;
-}
+
 
 fn lowerAscii(c: u8) u8 {
     if (c >= 'A' and c <= 'Z') return c + 32;
@@ -124,12 +119,7 @@ fn isReservedDeviceName(name: []const u8) bool {
     return false;
 }
 
-fn findIndex(entries: []bencode.Entry, key: []const u8) ?usize {
-    for (entries) |entry, i| {
-        if (eqBytes(entry.key, key)) return i;
-    }
-    return null;
-}
+
 
 pub fn load(arena: *std.arena.Arena, file_bytes: []const u8) TorrentError!Torrent {
     if (file_bytes.len > MAX_TORRENT_BYTES) return error.TooLarge;
@@ -149,7 +139,7 @@ pub fn load(arena: *std.arena.Arena, file_bytes: []const u8) TorrentError!Torren
     }
 
     // --- announce (required, bytes) ---
-    if (findIndex(top_entries, "announce")) |ai| {
+    if (bu.findIndex(top_entries, "announce")) |ai| {
         switch (top_entries[ai].value) {
             .bytes => |b| {
                 result.announce = b;
@@ -162,7 +152,7 @@ pub fn load(arena: *std.arena.Arena, file_bytes: []const u8) TorrentError!Torren
 
     // --- info (required, dict) ---
     var info_entries: []bencode.Entry = g_empty_entry[0..0];
-    if (findIndex(top_entries, "info")) |ii| {
+    if (bu.findIndex(top_entries, "info")) |ii| {
         switch (top_entries[ii].value) {
             .dict => |d| {
                 info_entries = d;
@@ -174,7 +164,7 @@ pub fn load(arena: *std.arena.Arena, file_bytes: []const u8) TorrentError!Torren
     }
 
     // --- name (required, bytes; pass through) ---
-    if (findIndex(info_entries, "name")) |ni| {
+    if (bu.findIndex(info_entries, "name")) |ni| {
         switch (info_entries[ni].value) {
             .bytes => |b| {
                 result.name = b;
@@ -205,7 +195,7 @@ pub fn load(arena: *std.arena.Arena, file_bytes: []const u8) TorrentError!Torren
     if (isReservedDeviceName(result.name)) return error.BadFilePath;
 
     // --- piece length (required, int -> u32) ---
-    if (findIndex(info_entries, "piece length")) |pli| {
+    if (bu.findIndex(info_entries, "piece length")) |pli| {
         switch (info_entries[pli].value) {
             .int_val => |n| {
                 if (n < MIN_PIECE_LENGTH or n > MAX_PIECE_LENGTH) return error.MalformedBencode;
@@ -218,7 +208,7 @@ pub fn load(arena: *std.arena.Arena, file_bytes: []const u8) TorrentError!Torren
     }
 
     // --- length (required for single-file, int -> u64) ---
-    if (findIndex(info_entries, "length")) |li| {
+    if (bu.findIndex(info_entries, "length")) |li| {
         switch (info_entries[li].value) {
             .int_val => |n| {
                 if (n < 0) return error.MalformedBencode;
@@ -237,7 +227,7 @@ pub fn load(arena: *std.arena.Arena, file_bytes: []const u8) TorrentError!Torren
         result.announce_list[fi] = "";
     }
     var fill: usize = 0;
-    if (findIndex(top_entries, "announce-list")) |ali| {
+    if (bu.findIndex(top_entries, "announce-list")) |ali| {
         switch (top_entries[ali].value) {
             .list => |tiers| {
                 for (tiers) |tier| {
@@ -270,7 +260,7 @@ pub fn load(arena: *std.arena.Arena, file_bytes: []const u8) TorrentError!Torren
     // slice typedef for `[]`-of-synthetic types and would mistype this field.
     // Callers index `piece_hashes[i*20 .. i*20+20]`.
     var pieces_bytes: []const u8 = g_empty_u8[0..0];
-    if (findIndex(info_entries, "pieces")) |qi| {
+    if (bu.findIndex(info_entries, "pieces")) |qi| {
         switch (info_entries[qi].value) {
             .bytes => |b| {
                 pieces_bytes = b;

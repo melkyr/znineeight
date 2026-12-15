@@ -2,43 +2,47 @@
 
 **Status:** OK
 
-**Entry file:** `main.zig`
+**Entry files:** `main.zig` (Windows root), `main_lin.zig` (Linux root); shared
+simulation in `life.zig`
 
-**Working commit:** `bf5d3636`
+**Working commit:** `eb64fbaf` (Task 41 extraction)
 
-**MD5 (`--dump-c89`):** `b246a2fecc0b5ff4402912c49970cdae` [updated: 2026-08-08]
-(Re-baselined 2026-08-08 — F4 `std.io` migration replaces `__bootstrap_sleep_ms`/`__bootstrap_print*`
-with `std.io.sleepMs`/`std.io.print*`; runtime output byte-identical to pre-F4 (glider, 100
-generations, md5 `fcbf7e7c…`), per F-5 AMENDMENT B. Previous `e2f4c625…` stale. NOTE: `sleepMs`
-now uses a real `usleep` (was a busy loop) — a 100-gen run takes ~10s.)
+**MD5 (`--dump-c89`, seed `zig1_5_clean` v179):**
+- `main.zig` — `-fsafe` `3727815208f0f5e51aebe1de922a2cca`, `-ffast` `efc40f8452e624c43d0039a7d1e86ef4`
+- `main_lin.zig` — `-fsafe` `861439f4efbff66daa5ddb6490e45c22`, `-ffast` `ef5ad333d46e98253f9e6a35a81a9884`
+- `life.zig` — `-fsafe` `9348628ab789d57b734a65239e501276`, `-ffast` `6de1f5ea153b55d54ccdf85a0e68a66b`
 
 ## Build Recipes
 
-### zig0
+### seed zig1_5_clean (Linux build + run) — binding
 ```bash
-./sf/build/zig0 examples/zig0/game_of_life/main.zig -o build/game_of_life
+mkdir -p /tmp/gol_out
+timeout 120 /path/to/zig1_5_clean -fsafe -o /tmp/gol_out examples/z98/game_of_life/main_lin.zig
+sh /tmp/gol_out/build_target.sh linux /tmp/gol_out/prog
+/tmp/gol_out/prog
 ```
 
-### zig1 (dump C89)
+### seed zig1_5_clean (Windows root)
 ```bash
-mkdir -p /tmp/out
-sf/build/out_release/zig1 --dump-c89 --output-dir /tmp/out examples/z98/game_of_life/main.zig
-# produces: /tmp/out/*.c + /tmp/out/*.h + /tmp/out/zig_special_types.h
+mkdir -p /tmp/gol_win
+timeout 120 /path/to/zig1_5_clean -osw -o /tmp/gol_win examples/z98/game_of_life/main.zig
 ```
 
-### GCC compile + link + run
+### seed zig1_5_clean (dump C89) — for the MD5s above
 ```bash
-cd /tmp/out
-gcc -m32 -std=c89 -Wno-long-long -Wno-pointer-sign -I /workspace/znineeight/sf/src/include -c *.c
-gcc -m32 *.o /workspace/znineeight/sf/src/include/zig_runtime.c /workspace/znineeight/sf/src/include/zig_pal.c -o prog
-/tmp/out/prog
+/path/to/zig1_5_clean -fsafe --dump-c89 examples/z98/game_of_life/main.zig | md5sum
+/path/to/zig1_5_clean -fsafe --dump-c89 examples/z98/game_of_life/main_lin.zig | md5sum
 ```
 
 ## Expected Output
 ```
-(Glider pattern ASCII art across generations)
+(Glider pattern ASCII art across generations 0..99)
 ```
+A 100-generation run takes ~10s (`sleepMs(100)` per generation).
 
 ## Notes
-Multi-file: `main.zig` imports `std.zig` and `std_debug.zig`. Uses `system("cls")` — ignore `cls: not found` on stderr. Warnings ok.
-[F4 2026-08-08: `__bootstrap_sleep_ms` extern → `std.io.sleepMs`; `std_debug.zig` → `std.io` (via local `std.zig`/`std_io.zig`/`std_arena.zig` copies).]
+Multi-file: `life.zig` owns `Cell`, the grid dimensions, pattern setup, neighbor
+count, cell rendering, and `step`; `main.zig`/`main_lin.zig` are thin
+platform-specific roots. `main.zig` uses `system("cls")` (ignore `cls: not found`
+on stderr); `main_lin.zig` uses `system("clear")` (its escape bytes appear in
+captured stdout, hence the different stdout md5).

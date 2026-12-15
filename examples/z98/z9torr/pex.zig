@@ -24,6 +24,7 @@ const std = @import("std");
 const bencode = @import("std_bencode");
 const tracker = @import("tracker.zig");
 const scheduler = @import("scheduler.zig");
+const bu = @import("bencode_util.zig");
 
 pub const COMPACT_PEER_LEN: usize = 6;
 pub const EXT_HANDSHAKE_ID: u8 = 0;
@@ -48,80 +49,7 @@ fn emptyBytes() []u8 {
     return g_empty[0..0];
 }
 
-fn eqBytes(a: []const u8, b: []const u8) bool {
-    if (a.len != b.len) return false;
-    for (a) |item, i| {
-        if (item != b[i]) return false;
-    }
-    return true;
-}
 
-// Value/Entry constructors. Z98 mis-lowers an inline union literal whose
-// payload is a compile-time constant or a runtime slice-expression (it emits
-// `payload = x` instead of `payload.bytes._0 = x`), so every union here is
-// built through these runtime-parameter helpers. A fixed array of
-// `bencode.Entry` is likewise always fully initialised (an `undefined` one
-// lowers its union field to `= 0`).
-fn bv(b: []const u8) bencode.Value {
-    return bencode.Value{ .bytes = b };
-}
-
-fn bi(n: i64) bencode.Value {
-    return bencode.Value{ .int_val = n };
-}
-
-fn bd(entries: []bencode.Entry) bencode.Value {
-    return bencode.Value{ .dict = entries };
-}
-
-fn be(k: []const u8, v: bencode.Value) bencode.Entry {
-    return bencode.Entry{ .key = k, .value = v };
-}
-
-fn dictGetBytes(entries: []bencode.Entry, key: []const u8, out: *[]const u8) bool {
-    for (entries) |entry| {
-        if (eqBytes(entry.key, key)) {
-            switch (entry.value) {
-                .bytes => |b| {
-                    out.* = b;
-                    return true;
-                },
-                else => return false,
-            }
-        }
-    }
-    return false;
-}
-
-fn dictGetInt(entries: []bencode.Entry, key: []const u8, out: *i64) bool {
-    for (entries) |entry| {
-        if (eqBytes(entry.key, key)) {
-            switch (entry.value) {
-                .int_val => |n| {
-                    out.* = n;
-                    return true;
-                },
-                else => return false,
-            }
-        }
-    }
-    return false;
-}
-
-fn dictGetDict(entries: []bencode.Entry, key: []const u8, out: *[]bencode.Entry) bool {
-    for (entries) |entry| {
-        if (eqBytes(entry.key, key)) {
-            switch (entry.value) {
-                .dict => |d| {
-                    out.* = d;
-                    return true;
-                },
-                else => return false,
-            }
-        }
-    }
-    return false;
-}
 
 fn peerFromCompact(b: []const u8) tracker.PeerAddr {
     var ip_be: u32 = @intCast(u32, b[0]) | (@intCast(u32, b[1]) << 8) |
@@ -135,15 +63,15 @@ fn peerFromCompact(b: []const u8) tracker.PeerAddr {
 // "v":"z9torr","p":<listen_port>}`.
 pub fn pexBuildHandshake(arena: *std.arena.Arena, listen_port: u16) []u8 {
     var m: [1]bencode.Entry = [1]bencode.Entry{
-        be("ut_pex", bi(OUR_UT_PEX_ID)),
+        bu.be("ut_pex", bu.bi(OUR_UT_PEX_ID)),
     };
     // Canonical BEP 10 handshake keys: m,p,v.
     var entries: [3]bencode.Entry = [3]bencode.Entry{
-        be("m", bd(m[0..1])),
-        be("p", bi(@intCast(i64, listen_port))),
-        be("v", bv("z9torr")),
+        bu.be("m", bu.bd(m[0..1])),
+        bu.be("p", bu.bi(@intCast(i64, listen_port))),
+        bu.be("v", bu.bv("z9torr")),
     };
-    var root: bencode.Value = bd(entries[0..3]);
+    var root: bencode.Value = bu.bd(entries[0..3]);
     return bencode.encode(arena, root) catch return emptyBytes();
 }
 
@@ -220,9 +148,9 @@ pub fn pexBuildUtPex(arena: *std.arena.Arena, spec: []const u8) []u8 {
         added[4] = @intCast(u8, (a.port >> 8) & @intCast(u16, 0xFF));
         added[5] = @intCast(u8, a.port & @intCast(u16, 0xFF));
         var entries: [1]bencode.Entry = [1]bencode.Entry{
-            be("added", bv(added[0..6])),
+            bu.be("added", bu.bv(added[0..6])),
         };
-        var root: bencode.Value = bd(entries[0..1]);
+        var root: bencode.Value = bu.bd(entries[0..1]);
         return bencode.encode(arena, root) catch return emptyBytes();
     }
     return emptyBytes();
@@ -239,9 +167,9 @@ pub fn pexParseHandshake(arena: *std.arena.Arena, p: *PexState, body: []const u8
         else => return,
     }
     var m: []bencode.Entry = g_empty_entry[0..0];
-    if (!dictGetDict(top, "m", &m)) return;
+    if (!bu.dictGetDict(top, "m", &m)) return;
     var v: i64 = 0;
-    if (dictGetInt(m, "ut_pex", &v)) {
+    if (bu.dictGetInt(m, "ut_pex", &v)) {
         if (v > 0 and v < 256) {
             p.ut_pex_id = @intCast(u8, v);
             p.negotiated = true;
@@ -264,14 +192,14 @@ pub fn pexParseUtPex(arena: *std.arena.Arena, s: *scheduler.Scheduler, body: []c
     }
 
     var added: []const u8 = "";
-    if (!dictGetBytes(top, "added", &added)) {
+    if (!bu.dictGetBytes(top, "added", &added)) {
         // Still recognized as a ut_pex message (maybe drop-only); nothing to add.
         var dropped_only: []const u8 = "";
-        _ = dictGetBytes(top, "dropped", &dropped_only);
+        _ = bu.dictGetBytes(top, "dropped", &dropped_only);
         return 0;
     }
     var addedf: []const u8 = "";
-    _ = dictGetBytes(top, "added.f", &addedf);
+    _ = bu.dictGetBytes(top, "added.f", &addedf);
 
     var n: u32 = 0;
     var off: usize = 0;

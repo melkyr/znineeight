@@ -5,6 +5,7 @@ This directory contains example programs written in the Z98 Zig subset, demonstr
 ## Available Examples
 
 ### Basic
+- `days_in_month/`: Days in each month using a `switch` expression and `@intCast`.
 - `hello/`: Standard "Hello World" demonstrating multi-module compilation and runtime integration.
 - `prime/`: Prime number calculation demonstrating basic arithmetic and loops.
 - `fibonacci/`: Recursive Fibonacci sequence demonstrating recursion.
@@ -19,13 +20,20 @@ This directory contains example programs written in the Z98 Zig subset, demonstr
 
 ## Running the Examples
 
-You can run all examples at once using the provided script:
-```bash
-./run_all_examples.sh
+Run the shared deterministic compile/run smoke over these examples with a
+seed-built `zig1_5_clean`:
+
+```sh
+ZIG=/path/to/seed-zig1/zig1_5_clean sh scripts/run_demo_smoke.sh
 ```
 
-Or run individual examples by navigating to their respective directories and running their `run.sh` script.
+The runner discovers the examples listed above from this file, compiles each
+entry with `$ZIG -fsafe`, links through the emitted `build_target.sh linux`
+recipe, and runs it twice to check byte-identical stdout. Pass explicit demo
+names to smoke a subset. Individual example directories also document their
+build recipe in `<example>/README.md`.
 
 ## Prerequisites
-- A built `zig0` compiler in the root directory.
+- A seed-built `zig1_5_clean` (`scripts/seed/build_from_seed.sh`); `zig0` is
+  retired and is not used by the smoke runner.
 - `gcc` (or any C89-compatible compiler).

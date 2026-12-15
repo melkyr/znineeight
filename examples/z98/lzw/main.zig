@@ -8,6 +8,8 @@ const decomp = @import("decompress.zig");
 extern fn getchar() i32;
 
 pub fn main() void {
+    defer io.printStr("LZW Operation Finished.\n");
+
     io.printStr("LZW Compressor/Decompressor Demo\n");
     io.printStr("Select mode: [c]ompress, [d]ecompress: ");
 
@@ -24,8 +26,6 @@ pub fn main() void {
             if (err == dict.LzwError.DictionaryFull) {
                 io.printErr("Dictionary full!");
             } else {
-                // Already handled by errdefer in compress.zig if we wanted,
-                // but we can add more specific info here.
                 io.printErr("Compression failed!");
             }
             return;
@@ -41,6 +41,4 @@ pub fn main() void {
     } else {
         io.printErr("Invalid choice!");
     }
-
-    defer io.printStr("LZW Operation Finished.\n");
 }

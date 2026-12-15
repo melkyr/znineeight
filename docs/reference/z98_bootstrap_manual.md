@@ -14,12 +14,12 @@ Writing Z98 is a specialized discipline. Because the `zig0` bootstrap compiler i
 Z98 prohibits the use of `std.mem.Allocator` interfaces and dynamic heap allocation (`malloc`). All dynamic memory must be managed via manual arenas, typically implemented as the `Sand` struct.
 
 #### Pattern: Multi-Tiered Arenas
-In sophisticated Z98 applications like `examples/rogue_mud/main.zig`, memory is managed through distinct "tiers" to optimize for both persistence and performance.
+In sophisticated Z98 applications like `examples/z98/rogue_mud/main.zig`, memory is managed through distinct "tiers" to optimize for both persistence and performance.
 - **Permanent Arena**: Allocated once at startup. Stores the static world state.
 - **Transient Arena**: Reset every game tick. Used for pathfinding algorithms (A*) and building outgoing network packets.
 
 ```zig
-// From examples/rogue_mud/main.zig
+// From examples/z98/rogue_mud/main.zig
 var buffer: [512 * 1024]u8 = undefined;
 var temp_buffer: [512 * 1024]u8 = undefined;
 
@@ -37,7 +37,7 @@ pub fn main() !void {
 ```
 
 #### Why `Sand`?
-The `Sand` allocator (defined in `examples/rogue_mud/lib/sand.zig`) is a simple pointer-bump allocator. It guarantees zero fragmentation and predictable peak memory usage. On a 16MB system, this predictability is more valuable than the flexibility of a general-purpose heap. It also simplifies cleanup: instead of hundreds of `free()` calls, you perform a single pointer reset.
+The `Sand` allocator (defined in `examples/z98/rogue_mud/lib/sand.zig`) is a simple pointer-bump allocator. It guarantees zero fragmentation and predictable peak memory usage. On a 16MB system, this predictability is more valuable than the flexibility of a general-purpose heap. It also simplifies cleanup: instead of hundreds of `free()` calls, you perform a single pointer reset.
 
 ### 2. Functional Structs (Prefixed API)
 Z98 does not support struct methods (`fn (self: *Self) ...`). Instead, it adopts a C-like functional prefix pattern.
@@ -46,7 +46,7 @@ Z98 does not support struct methods (`fn (self: *Self) ...`). Instead, it adopts
 By convention, functions that operate on a struct are named `StructName_functionName`.
 
 ```zig
-// From examples/rogue_mud/lib/room.zig
+// From examples/z98/rogue_mud/lib/room.zig
 pub const Room_t = struct {
     x1: u8, y1: u8, x2: u8, y2: u8,
 };
@@ -58,7 +58,7 @@ pub fn Room_centerX(self: Room_t) u8 {
 // Usage in main.zig:
 const center_x = room_mod.Room_centerX(my_room);
 ```
-**Ref:** See `examples/mud_server/main.zig` for a similar pattern with `Server_init` and `Server_deinit`. This pattern avoids the need for complex vtable or method resolution logic in the bootstrap compiler.
+**Ref:** See `examples/z98/mud_server/main.zig` for a similar pattern with `Server_init` and `Server_deinit`. This pattern avoids the need for complex vtable or method resolution logic in the bootstrap compiler.
 
 ---
 
@@ -70,7 +70,7 @@ const center_x = room_mod.Room_centerX(my_room);
 Labeled loops allow for sophisticated multi-level escapes, which are essential when processing nested data like Lisp ASTs or complex dungeon maps.
 
 ```zig
-// From examples/rogue_mud/main.zig
+// From examples/z98/rogue_mud/main.zig
 game_loop: while (true) {
     const c = getchar();
     switch (c) {
@@ -88,7 +88,7 @@ Switch statements in Z98 can be used as expressions and support powerful range s
 - **Ranges**: Inclusive ranges use the `...` operator.
 
 ```zig
-// From examples/lisp_interpreter_curr/main.zig
+// From examples/z98/lisp_interpreter_curr/main.zig
 const result = switch (v.*) {
     .Int => |val| val,
     .Symbol => |s| lookup(s),
@@ -101,14 +101,14 @@ const result = switch (v.*) {
 #### Slices (`[]T`)
 Slices are first-class citizens in Z98, representing a pointer-length pair.
 - **Underlying C Type**: Emitted as a struct `typedef struct { T* ptr; size_t len; } Slice_T;`.
-- **Interop**: Passing `slice.ptr` to C functions is a common pattern for file I/O (see `examples/rogue_mud/lib/persistence.zig`).
+- **Interop**: Passing `slice.ptr` to C functions is a common pattern for file I/O (see `examples/z98/rogue_mud/lib/persistence.zig`).
 
 #### Tagged Unions (`union(enum)`)
 Tagged unions provide type-safe sum types.
 - **Payload Capture**: Use `|capture|` to access the underlying value in a `switch` or `if`.
 
 ```zig
-// From examples/lisp_interpreter_curr/value.zig
+// From examples/z98/lisp_interpreter_curr/value.zig
 pub const Value = union(enum) {
     Int: i64,
     Cons: struct { car: *Value, cdr: *Value },
@@ -126,7 +126,7 @@ switch (v.*) {
 #### Tuples and Anonymous Literals
 Tuples are anonymous structs with indexed fields, frequently used for passing arguments to formatted print functions.
 - **Literal Syntax**: `.{ value1, value2 }`
-- **Example**: Formatting output in `examples/mud_server/main.zig`.
+- **Example**: Formatting output in `examples/z98/mud_server/main.zig`.
 
 ```zig
 // The second argument is a tuple
@@ -137,7 +137,7 @@ std.debug.print("Client {d} connected\n", .{client_id});
 Optional types (`?T`) allow for explicit nullability. The `orelse` operator provides a fallback.
 
 #### Pattern: Default Values and Early Return
-In `examples/rogue_mud/lib/persistence.zig`, `orelse` is used to handle failed C-interop calls.
+In `examples/z98/rogue_mud/lib/persistence.zig`, `orelse` is used to handle failed C-interop calls.
 
 ```zig
 const file = fopen(c_path, "wb") orelse return error.OpenFailed;
@@ -154,7 +154,7 @@ Z98 is designed to "live" inside the C ecosystem. It directly utilizes standard 
 Zig slices are NOT null-terminated. To pass a string to C functions like `fopen`, you must create a null-terminated copy.
 
 ```zig
-// From examples/rogue_mud/lib/sand.zig
+// From examples/z98/rogue_mud/lib/sand.zig
 pub fn sand_dupe_z(sand: *Sand, s: []const u8) ![*]u8 {
     const mem = try sand_alloc(sand, s.len + 1, 1);
     const ptr = @ptrCast([*]u8, mem);
@@ -192,7 +192,7 @@ This internal header locks the compiler into the Win98 API subset.
 Located in `src/runtime/zig_runtime.c`, these functions provide the basis for TUI (Text User Interface) applications.
 - **`plat_console_clear()`**: On Linux, emits ANSI escape `\x1b[2J`. On Win98, uses `FillConsoleOutputCharacter` to clear the buffer.
 - **`plat_console_gotoxy(x, y)`**: Moves the cursor. Uses `SetConsoleCursorPosition` on Windows.
-- **Ref**: See `examples/game_of_life/main.zig` for how these are used to build a real-time animated display.
+- **Ref**: See `examples/z98/game_of_life/main.zig` for how these are used to build a real-time animated display.
 
 ---
 
@@ -211,8 +211,8 @@ Located in `src/runtime/zig_runtime.c`, these functions provide the basis for TU
 ## 📚 Study Guide: Recommended Examples
 
 If you are learning Z98, study these files in order:
-1. **`examples/hello/main.zig`**: The "Hello World" of Z98. Learn about `extern` calls.
-2. **`examples/prime/main.zig`**: Master basic arithmetic and `while` loop syntax.
-3. **`examples/lisp_interpreter_curr/`**: The standard for complex data structures, recursive type handling, and using `Sand` for heavy processing.
-4. **`examples/mud_server/main.zig`**: Learn non-blocking socket I/O and networked state management.
-5. **`examples/rogue_mud/`**: The definitive Z98 project. Covers persistence, pathfinding, UI rendering, and multi-module architecture.
+1. **`examples/z98/hello/main.zig`**: The "Hello World" of Z98. Learn about `extern` calls.
+2. **`examples/z98/prime/main.zig`**: Master basic arithmetic and `while` loop syntax.
+3. **`examples/z98/lisp_interpreter_curr/`**: The standard for complex data structures, recursive type handling, and using `Sand` for heavy processing.
+4. **`examples/z98/mud_server/main.zig`**: Learn non-blocking socket I/O and networked state management.
+5. **`examples/z98/rogue_mud/`**: The definitive Z98 project. Covers persistence, pathfinding, UI rendering, and multi-module architecture.

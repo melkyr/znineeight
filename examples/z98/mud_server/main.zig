@@ -252,27 +252,28 @@ pub fn clientCoroutine(cta: *ClientTaskArgs) void {
             return;
         }
         p.pos += @intCast(usize, n);
-        var j: usize = 0;
-        while (j < p.pos) {
-            if (p.buffer[j] == '\n') {
-                var end = j;
-                if (end > 0 and p.buffer[end - 1] == '\r') end -= 1;
-                const cmd = parseCommand(p.buffer[0..end]);
-                const response = processCommand(p, cmd);
-                _ = std_net.send(p.socket, response.ptr, @intCast(i32, response.len));
-                if (j + 1 < p.pos) {
-                    var k: usize = 0;
-                    while (k < p.pos - (j + 1)) {
-                        p.buffer[k] = p.buffer[j + 1 + k];
-                        k += 1;
-                    }
-                    p.pos -= (j + 1);
-                } else {
-                    p.pos = 0;
-                }
-                break;
+        var consumed: usize = 0;
+        while (consumed < p.pos) {
+            var nl: usize = consumed;
+            while (nl < p.pos) {
+                if (p.buffer[nl] == '\n') break;
+                nl += 1;
             }
-            j += 1;
+            if (nl >= p.pos) break;
+            var end: usize = nl;
+            if (end > consumed and p.buffer[end - 1] == '\r') end -= 1;
+            const cmd = parseCommand(p.buffer[consumed..end]);
+            const response = processCommand(p, cmd);
+            _ = std_net.send(p.socket, response.ptr, @intCast(i32, response.len));
+            consumed = nl + 1;
+        }
+        if (consumed > 0) {
+            var k: usize = 0;
+            while (k < p.pos - consumed) {
+                p.buffer[k] = p.buffer[consumed + k];
+                k += 1;
+            }
+            p.pos -= consumed;
         }
         _ = @asyncSuspend(null);
     }

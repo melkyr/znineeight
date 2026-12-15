@@ -27,6 +27,7 @@ const bencode = @import("std_bencode");
 const crypto = @import("std_crypto");
 const disk = @import("disk.zig");
 const torrent = @import("torrent.zig");
+const bu = @import("bencode_util.zig");
 
 pub const PartialPiece = struct {
     index: u32,
@@ -89,30 +90,7 @@ fn bitClear(bits: []u8, i: u32) void {
     bits[byte] = bits[byte] & ~mask;
 }
 
-fn eqBytes(a: []const u8, b: []const u8) bool {
-    if (a.len != b.len) return false;
-    for (a) |item, i| {
-        if (item != b[i]) return false;
-    }
-    return true;
-}
 
-fn findEntry(entries: []bencode.Entry, key: []const u8) ?usize {
-    for (entries) |entry, i| {
-        if (eqBytes(entry.key, key)) return i;
-    }
-    return null;
-}
-
-fn allocValues(ar: *std.arena.Arena, n: usize) ResumeError![]bencode.Value {
-    const p = std.arena.alloc(ar, n * @sizeOf(bencode.Value)) catch return error.OutOfMemory;
-    return @ptrCast([*]bencode.Value, p)[0..n];
-}
-
-fn allocEntries(ar: *std.arena.Arena, n: usize) ResumeError![]bencode.Entry {
-    const p = std.arena.alloc(ar, n * @sizeOf(bencode.Entry)) catch return error.OutOfMemory;
-    return @ptrCast([*]bencode.Entry, p)[0..n];
-}
 
 // SHA-1 `piece index` from `f` in fixed bounded chunks (via
 // disk.readPieceAt) and compare to `t.piece_hashes[index*20 .. index*20+20]`.
@@ -172,7 +150,7 @@ pub fn load(arena: *std.arena.Arena, t: torrent.Torrent, out_file: *filemod.File
 
     // --- info_hash (exactly 20 bytes, equal) ---
     var ih_i: usize = 0;
-    if (findEntry(top, "info_hash")) |x| {
+    if (bu.findEntry(top, "info_hash")) |x| {
         ih_i = x;
     } else {
         return state;
@@ -189,7 +167,7 @@ pub fn load(arena: *std.arena.Arena, t: torrent.Torrent, out_file: *filemod.File
 
     // --- total_length ---
     var tl_i: usize = 0;
-    if (findEntry(top, "total_length")) |x| {
+    if (bu.findEntry(top, "total_length")) |x| {
         tl_i = x;
     } else {
         return state;
@@ -203,7 +181,7 @@ pub fn load(arena: *std.arena.Arena, t: torrent.Torrent, out_file: *filemod.File
 
     // --- mtime (must equal the output file's current mtime) ---
     var mt_i: usize = 0;
-    if (findEntry(top, "mtime")) |x| {
+    if (bu.findEntry(top, "mtime")) |x| {
         mt_i = x;
     } else {
         return state;
@@ -218,7 +196,7 @@ pub fn load(arena: *std.arena.Arena, t: torrent.Torrent, out_file: *filemod.File
 
     // --- completed_bits (must be exactly nbits) ---
     var cb_i: usize = 0;
-    if (findEntry(top, "completed_bits")) |x| {
+    if (bu.findEntry(top, "completed_bits")) |x| {
         cb_i = x;
     } else {
         return state;
@@ -236,7 +214,7 @@ pub fn load(arena: *std.arena.Arena, t: torrent.Torrent, out_file: *filemod.File
     }
 
     // --- partial (optional; parsed after the mandatory fields validate) ---
-    if (findEntry(top, "partial")) |pi| {
+    if (bu.findEntry(top, "partial")) |pi| {
         switch (top[pi].value) {
             .list => |items| {
                 var praw = std.arena.alloc(arena, items.len * @sizeOf(PartialPiece)) catch return state;
@@ -250,7 +228,7 @@ pub fn load(arena: *std.arena.Arena, t: torrent.Torrent, out_file: *filemod.File
                         else => return state,
                     }
                     var di: usize = 0;
-                    if (findEntry(dent, "index")) |x| {
+                    if (bu.findEntry(dent, "index")) |x| {
                         di = x;
                     } else {
                         return state;
@@ -264,7 +242,7 @@ pub fn load(arena: *std.arena.Arena, t: torrent.Torrent, out_file: *filemod.File
                         else => return state,
                     }
                     var bi: usize = 0;
-                    if (findEntry(dent, "block_mask")) |x| {
+                    if (bu.findEntry(dent, "block_mask")) |x| {
                         bi = x;
                     } else {
                         return state;
@@ -316,7 +294,7 @@ pub fn rehash(arena: *std.arena.Arena, t: torrent.Torrent, f: *filemod.File, sta
 // Re-encode and write the whole sidecar. Called after each verified piece and
 // on clean completion (spec §7); allocation is from `arena`.
 pub fn save(arena: *std.arena.Arena, t: torrent.Torrent, state: ResumeState) ResumeError!void {
-    var entries: []bencode.Entry = try allocEntries(arena, 5);
+    var entries: []bencode.Entry = bu.allocEntries(arena, 5) catch return error.OutOfMemory;
     var ih: []const u8 = t.info_hash[0..];
     entries[0] = bencode.Entry{ .key = "info_hash", .value = bencode.Value{ .bytes = ih } };
     entries[1] = bencode.Entry{ .key = "total_length", .value = bencode.Value{ .int_val = @intCast(i64, t.total_length) } };
@@ -325,9 +303,9 @@ pub fn save(arena: *std.arena.Arena, t: torrent.Torrent, state: ResumeState) Res
     var cb: []const u8 = state.completed_bits;
     entries[3] = bencode.Entry{ .key = "completed_bits", .value = bencode.Value{ .bytes = cb } };
 
-    var pv: []bencode.Value = try allocValues(arena, state.partial.len);
+    var pv: []bencode.Value = bu.allocValues(arena, state.partial.len) catch return error.OutOfMemory;
     for (0..state.partial.len) |pi| {
-        var pe: []bencode.Entry = try allocEntries(arena, 2);
+        var pe: []bencode.Entry = bu.allocEntries(arena, 2) catch return error.OutOfMemory;
         pe[0] = bencode.Entry{ .key = "index", .value = bencode.Value{ .int_val = @intCast(i64, state.partial[pi].index) } };
         var bm: []const u8 = state.partial[pi].block_mask;
         pe[1] = bencode.Entry{ .key = "block_mask", .value = bencode.Value{ .bytes = bm } };

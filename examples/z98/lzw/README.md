@@ -6,7 +6,7 @@ This example implements the Lempel‑Ziv‑Welch (LZW) compression algorithm in 
 
 - **Multi-Module Support**: The project is split into `dict.zig`, `io.zig`, `compress.zig`, `decompress.zig`, and `main.zig`, showcasing the separate compilation model.
 - **Error Handling**: Uses `error` sets and `!T` error unions to handle dictionary overflow and I/O issues.
-- **Defer/Errdefer**: Demonstrates the use of `defer` for completion messages and could be extended for resource cleanup.
+- **Defer**: Registers the completion message at the start of `main` with `defer` so every exit path (including errors) prints it exactly once; errors are reported once by `main` rather than double-reported by module `errdefer`.
 - **Arrays and Slices**: Uses fixed-size arrays for the dictionary and demonstrates slice-like patterns.
 - **Extern C Interop**: Interacts with the C standard library via `getchar` and `putchar`.
 
@@ -55,7 +55,8 @@ Sources: `main.zig` (entry) imports `dict.zig`, `io.zig`, `compress.zig`, and
 ## Running the Example
 
 ### Compression
-Run the program and select 'c':
+Run the program and select 'c' (a `BANANA` smoke input produces
+`66 65 78 257 65`, and decompressing those codes returns `BANANA`):
 ```bash
 $ ./out/prog
 LZW Compressor/Decompressor Demo

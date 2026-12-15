@@ -6,28 +6,21 @@
 
 **Working commit:** `9d029c2e`
 
-**MD5 (`--dump-c89`):** `41b50d151a265313f0eed0df1726bb96` [updated: 2026-08-08]
+**MD5 (`--dump-c89`, seed `zig1_5_clean` v179):** `-fsafe` `ebd0ba91adb6924e2bdf8a3f0954a57f`, `-ffast` `a99bd5db623bde23b25fc9f49ed655ac`
 
 ## Build Recipes
 
-### zig0
+### seed zig1_5_clean (Linux build + run) — binding
 ```bash
-./sf/build/zig0 examples/zig0/quicksort/quicksort.zig -o build/quicksort
+mkdir -p /tmp/demo_out
+timeout 120 /path/to/zig1_5_clean -fsafe -o /tmp/demo_out examples/z98/quicksort/quicksort.zig
+sh /tmp/demo_out/build_target.sh linux /tmp/demo_out/prog
+/tmp/demo_out/prog
 ```
 
-### zig1 (dump C89)
+### seed zig1_5_clean (dump C89) — for the MD5 above
 ```bash
-mkdir -p /tmp/out
-sf/build/out_release/zig1 --dump-c89 --output-dir /tmp/out examples/z98/quicksort/quicksort.zig
-# produces: /tmp/out/*.c + /tmp/out/*.h + /tmp/out/zig_special_types.h
-```
-
-### GCC compile + link + run
-```bash
-cd /tmp/out
-gcc -m32 -std=c89 -Wno-long-long -Wno-pointer-sign -I /workspace/znineeight/sf/src/include -c *.c
-gcc -m32 *.o /workspace/znineeight/sf/src/include/zig_runtime.c /workspace/znineeight/sf/src/include/zig_pal.c -o prog
-/tmp/out/prog
+/path/to/zig1_5_clean -fsafe --dump-c89 examples/z98/quicksort/quicksort.zig | md5sum
 ```
 
 ## Expected Output

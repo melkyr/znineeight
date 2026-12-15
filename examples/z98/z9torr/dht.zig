@@ -28,6 +28,7 @@ const std = @import("std");
 const bencode = @import("std_bencode");
 const std_net = @import("std_net");
 const tracker = @import("tracker.zig");
+const bu = @import("bencode_util.zig");
 
 pub const NODE_ID_LEN: usize = 20;
 pub const COMPACT_NODE_LEN: usize = 26;
@@ -85,55 +86,15 @@ fn eqBytes(a: []const u8, b: []const u8) bool {
     }
     return true;
 }
-
 // --- canonical bencoding check (tests) --------------------------------------
 //
-// `std_bencode.encode` emits dict keys in insertion order, but BEP 5/BEP 10
-// require canonical (strictly ascending) keys. This recursive check decodes an
-// already-encoded message and verifies every dict's keys are strictly
-// ascending, so a regression in any builder's insertion order fails the gate.
-
-fn keyStrictlyLess(a: []const u8, b: []const u8) bool {
-    var n: usize = a.len;
-    if (b.len < n) n = b.len;
-    var i: usize = 0;
-    while (i < n) : (i += 1) {
-        if (a[i] != b[i]) return a[i] < b[i];
-    }
-    return a.len < b.len;
-}
-
-fn dictKeysSorted(entries: []bencode.Entry) bool {
-    var i: usize = 1;
-    while (i < entries.len) : (i += 1) {
-        if (!keyStrictlyLess(entries[i - 1].key, entries[i].key)) return false;
-    }
-    return true;
-}
-
-fn valueCanonical(v: bencode.Value) bool {
-    switch (v) {
-        .dict => |es| {
-            if (!dictKeysSorted(es)) return false;
-            for (es) |item| {
-                if (!valueCanonical(item.value)) return false;
-            }
-            return true;
-        },
-        .list => |items| {
-            for (items) |item| {
-                if (!valueCanonical(item)) return false;
-            }
-            return true;
-        },
-        else => return true,
-    }
-}
+// Wrapper kept for the extracted selftest harness; implementation lives in
+// `bencode_util.zig`.
 
 pub fn canonicalDicts(arena: *std.arena.Arena, bytes: []const u8) bool {
-    var root = bencode.decode(arena, bytes) catch return false;
-    return valueCanonical(root);
+    return bu.canonicalDicts(arena, bytes);
 }
+
 
 // --- ip_be <-> std_net.IpAddr ----------------------------------------------
 
@@ -171,91 +132,6 @@ fn writeCompactPeer(dst: []u8, addr: tracker.PeerAddr) void {
     dst[5] = @intCast(u8, addr.port & @intCast(u16, 0xFF));
 }
 
-// --- bencode helpers --------------------------------------------------------
-
-fn dictGetBytes(entries: []bencode.Entry, key: []const u8, out: *[]const u8) bool {
-    for (entries) |entry| {
-        if (eqBytes(entry.key, key)) {
-            switch (entry.value) {
-                .bytes => |b| {
-                    out.* = b;
-                    return true;
-                },
-                else => return false,
-            }
-        }
-    }
-    return false;
-}
-
-fn dictGetInt(entries: []bencode.Entry, key: []const u8, out: *i64) bool {
-    for (entries) |entry| {
-        if (eqBytes(entry.key, key)) {
-            switch (entry.value) {
-                .int_val => |n| {
-                    out.* = n;
-                    return true;
-                },
-                else => return false,
-            }
-        }
-    }
-    return false;
-}
-
-fn dictGetDict(entries: []bencode.Entry, key: []const u8, out: *[]bencode.Entry) bool {
-    for (entries) |entry| {
-        if (eqBytes(entry.key, key)) {
-            switch (entry.value) {
-                .dict => |d| {
-                    out.* = d;
-                    return true;
-                },
-                else => return false,
-            }
-        }
-    }
-    return false;
-}
-
-fn dictGetList(entries: []bencode.Entry, key: []const u8, out: *[]bencode.Value) bool {
-    for (entries) |entry| {
-        if (eqBytes(entry.key, key)) {
-            switch (entry.value) {
-                .list => |l| {
-                    out.* = l;
-                    return true;
-                },
-                else => return false,
-            }
-        }
-    }
-    return false;
-}
-
-// Value/Entry constructors. Z98 cannot zero-initialise a fixed array of
-// `bencode.Entry` (its union `value` field lowers to `= 0`), so every Entry
-// array below is built with a full array literal instead of `undefined`.
-fn bv(b: []const u8) bencode.Value {
-    return bencode.Value{ .bytes = b };
-}
-
-fn bi(n: i64) bencode.Value {
-    return bencode.Value{ .int_val = n };
-}
-
-fn bd(entries: []bencode.Entry) bencode.Value {
-    return bencode.Value{ .dict = entries };
-}
-
-fn be(k: []const u8, v: bencode.Value) bencode.Entry {
-    return bencode.Entry{ .key = k, .value = v };
-}
-
-fn allocValues(arena: *std.arena.Arena, n: usize) DhtError![]bencode.Value {
-    var raw = std.arena.alloc(arena, n * @sizeOf(bencode.Value)) catch return error.OutOfMemory;
-    return @ptrCast([*]bencode.Value, raw)[0..n];
-}
 
 // --- node / peer table ------------------------------------------------------
 
@@ -306,34 +182,34 @@ fn wrapQuery(arena: *std.arena.Arena, tid: []const u8, verb: []const u8, a_entri
     // BEP 5 requires canonical bencoding: dict keys strictly ascending. The
     // encoder emits insertion order, so insert in sorted order (a,q,t,y).
     var entries: [4]bencode.Entry = [4]bencode.Entry{
-        be("a", bd(a_entries)),
-        be("q", bv(verb)),
-        be("t", bv(tid)),
-        be("y", bv("q")),
+        bu.be("a", bu.bd(a_entries)),
+        bu.be("q", bu.bv(verb)),
+        bu.be("t", bu.bv(tid)),
+        bu.be("y", bu.bv("q")),
     };
-    var root: bencode.Value = bd(entries[0..4]);
+    var root: bencode.Value = bu.bd(entries[0..4]);
     return bencode.encode(arena, root) catch return emptyBytes();
 }
 
 pub fn makePing(arena: *std.arena.Arena, tid: []const u8, id: []const u8) []u8 {
     var a: [1]bencode.Entry = [1]bencode.Entry{
-        be("id", bv(id)),
+        bu.be("id", bu.bv(id)),
     };
     return wrapQuery(arena, tid, "ping", a[0..1]);
 }
 
 pub fn makeFindNode(arena: *std.arena.Arena, tid: []const u8, id: []const u8, target: []const u8) []u8 {
     var a: [2]bencode.Entry = [2]bencode.Entry{
-        be("id", bv(id)),
-        be("target", bv(target)),
+        bu.be("id", bu.bv(id)),
+        bu.be("target", bu.bv(target)),
     };
     return wrapQuery(arena, tid, "find_node", a[0..2]);
 }
 
 pub fn makeGetPeers(arena: *std.arena.Arena, tid: []const u8, id: []const u8, info_hash: []const u8) []u8 {
     var a: [2]bencode.Entry = [2]bencode.Entry{
-        be("id", bv(id)),
-        be("info_hash", bv(info_hash)),
+        bu.be("id", bu.bv(id)),
+        bu.be("info_hash", bu.bv(info_hash)),
     };
     return wrapQuery(arena, tid, "get_peers", a[0..2]);
 }
@@ -341,11 +217,11 @@ pub fn makeGetPeers(arena: *std.arena.Arena, tid: []const u8, id: []const u8, in
 pub fn makeAnnouncePeer(arena: *std.arena.Arena, tid: []const u8, id: []const u8, info_hash: []const u8, port: u16, token: []const u8) []u8 {
     // Sorted: id, implied_port, info_hash, port, token.
     var a: [5]bencode.Entry = [5]bencode.Entry{
-        be("id", bv(id)),
-        be("implied_port", bi(0)),
-        be("info_hash", bv(info_hash)),
-        be("port", bi(@intCast(i64, port))),
-        be("token", bv(token)),
+        bu.be("id", bu.bv(id)),
+        bu.be("implied_port", bu.bi(0)),
+        bu.be("info_hash", bu.bv(info_hash)),
+        bu.be("port", bu.bi(@intCast(i64, port))),
+        bu.be("token", bu.bv(token)),
     };
     return wrapQuery(arena, tid, "announce_peer", a[0..5]);
 }
@@ -355,17 +231,17 @@ pub fn makeAnnouncePeer(arena: *std.arena.Arena, tid: []const u8, id: []const u8
 fn wrapResponse(arena: *std.arena.Arena, tid: []const u8, r_entries: []bencode.Entry) []u8 {
     // Canonical response keys: r,t,y.
     var entries: [3]bencode.Entry = [3]bencode.Entry{
-        be("r", bd(r_entries)),
-        be("t", bv(tid)),
-        be("y", bv("r")),
+        bu.be("r", bu.bd(r_entries)),
+        bu.be("t", bu.bv(tid)),
+        bu.be("y", bu.bv("r")),
     };
-    var root: bencode.Value = bd(entries[0..3]);
+    var root: bencode.Value = bu.bd(entries[0..3]);
     return bencode.encode(arena, root) catch return emptyBytes();
 }
 
 fn buildIdResp(arena: *std.arena.Arena, d: *Dht, tid: []const u8) []u8 {
     var r: [1]bencode.Entry = [1]bencode.Entry{
-        be("id", bv(d.id[0..])),
+        bu.be("id", bu.bv(d.id[0..])),
     };
     return wrapResponse(arena, tid, r[0..1]);
 }
@@ -399,8 +275,8 @@ fn buildNodesResp(arena: *std.arena.Arena, d: *Dht, tid: []const u8) []u8 {
     }
     var len: usize = packNodes(d, nbuf[0..]);
     var r: [2]bencode.Entry = [2]bencode.Entry{
-        be("id", bv(d.id[0..])),
-        be("nodes", bv(nbuf[0..len])),
+        bu.be("id", bu.bv(d.id[0..])),
+        bu.be("nodes", bu.bv(nbuf[0..len])),
     };
     return wrapResponse(arena, tid, r[0..2]);
 }
@@ -414,20 +290,20 @@ fn buildGetPeersResp(arena: *std.arena.Arena, d: *Dht, tid: []const u8, info_has
         for (cbuf) |*item| {
             item.* = 0;
         }
-        var vals: []bencode.Value = allocValues(arena, @intCast(usize, d.peers_count)) catch return emptyBytes();
+        var vals: []bencode.Value = bu.allocValues(arena, @intCast(usize, d.peers_count)) catch return emptyBytes();
         var n: usize = 0;
         var i: u32 = 0;
         while (i < d.peers_count and n < PEERS_MAX) : (i += 1) {
             var u: usize = @intCast(usize, i);
             var off: usize = n * COMPACT_PEER_LEN;
             writeCompactPeer(cbuf[off .. off + COMPACT_PEER_LEN], d.peers[u]);
-            vals[n] = bv(cbuf[off .. off + COMPACT_PEER_LEN]);
+            vals[n] = bu.bv(cbuf[off .. off + COMPACT_PEER_LEN]);
             n += 1;
         }
         var r: [3]bencode.Entry = [3]bencode.Entry{
-            be("id", bv(d.id[0..])),
-            be("token", bv(token)),
-            be("values", bencode.Value{ .list = vals[0..n] }),
+            bu.be("id", bu.bv(d.id[0..])),
+            bu.be("token", bu.bv(token)),
+            bu.be("values", bencode.Value{ .list = vals[0..n] }),
         };
         return wrapResponse(arena, tid, r[0..3]);
     }
@@ -439,9 +315,9 @@ fn buildGetPeersResp(arena: *std.arena.Arena, d: *Dht, tid: []const u8, info_has
     }
     var len: usize = packNodes(d, nbuf[0..]);
     var rn: [3]bencode.Entry = [3]bencode.Entry{
-        be("id", bv(d.id[0..])),
-        be("nodes", bv(nbuf[0..len])),
-        be("token", bv(token)),
+        bu.be("id", bu.bv(d.id[0..])),
+        bu.be("nodes", bu.bv(nbuf[0..len])),
+        bu.be("token", bu.bv(token)),
     };
     return wrapResponse(arena, tid, rn[0..3]);
 }
@@ -463,17 +339,17 @@ pub fn handleDatagram(arena: *std.arena.Arena, d: *Dht, data: []const u8, from: 
     }
 
     var y: []const u8 = "";
-    if (!dictGetBytes(top, "y", &y)) return false;
+    if (!bu.dictGetBytes(top, "y", &y)) return false;
 
     var tid: []const u8 = "";
-    if (!dictGetBytes(top, "t", &tid)) return false;
+    if (!bu.dictGetBytes(top, "t", &tid)) return false;
 
     if (!(y.len == 1 and y[0] == 'q')) {
         // Response/error: learn the node if it named itself.
         var r: []bencode.Entry = g_empty_entry[0..0];
-        if (dictGetDict(top, "r", &r)) {
+        if (bu.dictGetDict(top, "r", &r)) {
             var nid: []const u8 = "";
-            if (dictGetBytes(r, "id", &nid)) {
+            if (bu.dictGetBytes(r, "id", &nid)) {
                 _ = dhtAddNode(d, nid, addrToIpBe(from), from_port);
             }
         }
@@ -481,13 +357,13 @@ pub fn handleDatagram(arena: *std.arena.Arena, d: *Dht, data: []const u8, from: 
     }
 
     var q: []const u8 = "";
-    if (!dictGetBytes(top, "q", &q)) return false;
+    if (!bu.dictGetBytes(top, "q", &q)) return false;
     var a: []bencode.Entry = g_empty_entry[0..0];
-    if (!dictGetDict(top, "a", &a)) return false;
+    if (!bu.dictGetDict(top, "a", &a)) return false;
 
     // The sender's own id (if present) seeds our bounded routing table.
     var nid: []const u8 = "";
-    if (dictGetBytes(a, "id", &nid)) {
+    if (bu.dictGetBytes(a, "id", &nid)) {
         _ = dhtAddNode(d, nid, addrToIpBe(from), from_port);
     }
 
@@ -501,17 +377,17 @@ pub fn handleDatagram(arena: *std.arena.Arena, d: *Dht, data: []const u8, from: 
     }
     if (eqBytes(q, "get_peers")) {
         var ih: []const u8 = "";
-        if (!dictGetBytes(a, "info_hash", &ih)) return false;
+        if (!bu.dictGetBytes(a, "info_hash", &ih)) return false;
         out_resp.* = buildGetPeersResp(arena, d, tid, ih);
         return true;
     }
     if (eqBytes(q, "announce_peer")) {
         var ih: []const u8 = "";
-        _ = dictGetBytes(a, "info_hash", &ih);
+        _ = bu.dictGetBytes(a, "info_hash", &ih);
         var port_v: i64 = 0;
-        _ = dictGetInt(a, "port", &port_v);
+        _ = bu.dictGetInt(a, "port", &port_v);
         var implied: i64 = 0;
-        _ = dictGetInt(a, "implied_port", &implied);
+        _ = bu.dictGetInt(a, "implied_port", &implied);
         var announced_port: u16 = 0;
         if (implied != 0) {
             announced_port = from_port;
@@ -547,18 +423,18 @@ pub fn parseResponse(arena: *std.arena.Arena, d: *Dht, data: []const u8, expecte
         else => return 0,
     }
     var y: []const u8 = "";
-    if (!dictGetBytes(top, "y", &y)) return 0;
+    if (!bu.dictGetBytes(top, "y", &y)) return 0;
     if (!(y.len == 1 and y[0] == 'r')) return 0;
     if (expected_tid.len > 0) {
         var rtid: []const u8 = "";
-        if (!dictGetBytes(top, "t", &rtid)) return 0;
+        if (!bu.dictGetBytes(top, "t", &rtid)) return 0;
         if (!eqBytes(rtid, expected_tid)) return 0;
     }
     var r: []bencode.Entry = g_empty_entry[0..0];
-    if (!dictGetDict(top, "r", &r)) return 0;
+    if (!bu.dictGetDict(top, "r", &r)) return 0;
 
     var nodes: []const u8 = "";
-    if (dictGetBytes(r, "nodes", &nodes)) {
+    if (bu.dictGetBytes(r, "nodes", &nodes)) {
         var n: usize = 0;
         while (n + COMPACT_NODE_LEN <= nodes.len) : (n += COMPACT_NODE_LEN) {
             var id: []const u8 = nodes[n .. n + NODE_ID_LEN];
@@ -571,7 +447,7 @@ pub fn parseResponse(arena: *std.arena.Arena, d: *Dht, data: []const u8, expecte
 
     var count: u32 = 0;
     var items: []bencode.Value = g_empty_value[0..0];
-    if (dictGetList(r, "values", &items)) {
+    if (bu.dictGetList(r, "values", &items)) {
         var i: usize = 0;
         while (i < items.len and @intCast(usize, count) < out_peers.len) : (i += 1) {
             switch (items[i]) {

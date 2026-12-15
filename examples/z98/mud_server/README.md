@@ -1,13 +1,14 @@
 # Z98 MUD Server Example
 
-This is a minimal telnet MUD (Multi-User Dungeon) server implemented in the Z98 subset of Zig. It demonstrates the use of the new Platform Abstraction Layer (PAL) socket API.
+This is a minimal telnet MUD (Multi-User Dungeon) server implemented in the Z98 subset of Zig. It demonstrates coroutine-backed client handling and the `std_net` socket API.
 
 ## Features
 
 - Multiple simultaneous connections using `select()`.
 - Basic room-based movement (north, south, east, west).
 - Look command for room descriptions.
-- Simple line-based command processing.
+- Simple line-based command processing; all complete buffered lines are drained
+  before suspending, with partial-line buffering preserved.
 
 ## Building with zig1
 
@@ -24,7 +25,7 @@ compiler emits nothing. Create the directory first.
 
 ```sh
 mkdir -p out
-/path/to/zig1_5_clean -o out main.zig
+/path/to/zig1_5_clean -fsafe -o out main.zig
 sh out/build_target.sh
 ./out/prog
 ```
@@ -68,8 +69,16 @@ compiler resolves the rest.
    telnet localhost 4000
    ```
 
+3. Canonical scripted session (compares against committed golden files):
+   ```bash
+   bash demo/session.sh ./out/prog /tmp/mud_server.out /tmp/mud_client.out
+   cmp /tmp/mud_server.out demo/canonical_expected.txt
+   cmp /tmp/mud_client.out demo/canonical_client_expected.txt
+   ```
+
 ## Z98 Subset Notes
 
-- **Manual Socket Init**: Unlike modern Zig, you must explicitly call `plat_socket_init()` and `plat_socket_cleanup()`.
-- **Minimal Stdlib**: This example uses a local `util.zig` for basic string operations as the Z98 standard library is extremely minimal.
+- **Sockets**: Uses `std_net.init()` / `std_net.cleanup()` and the emitted
+  `std_net` socket bindings; `net_runtime.c` is not linked.
+- **Local util**: `util.zig` provides the example's tiny string-equality helper.
 - **Milestone 11 Features**: Uses tagged unions for commands, braceless control flow normalization, and array-to-slice coercions.

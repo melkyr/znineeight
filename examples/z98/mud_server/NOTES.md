@@ -4,42 +4,26 @@
 
 **Entry file:** `main.zig`
 
-**Working commit:** `bf5d3636`
+**Working commit:** `eb64fbaf` (Task 41 line-drain fix)
 
-**MD5 (`--dump-c89`):** `fd0fdaa42a419b0e72cfdb3226a54c4a` [updated: 2026-08-13]
-(Re-baselined 2026-08-13 F6 REVIEW: `emitSocketOptPtrValue` null-coalesce (commit `25fb7ce1`)
-changes the emitted `select` — optional fd args now `(NAME.has_value ? NAME.value : NULL)`.
-Previous `3abbcd5c…` (post-migration) stale. mud_server is NOT an MD5 gate per the operator.)
-(Re-baselined 2026-08-13 F6: the 12 `plat_*` externs + `plat_fd_set` in `main.zig` → `std_net`
-(local `std_net.zig` copy), `net_runtime.h` cInclude + `net_runtime.c` link REMOVED — the F6
-builtin-emitted socket C replaces it. Runtime output byte-identical to pre-F6 (verified by
-diff of pre-migration vs migrated socket interaction: "MUD server listening on port 4000",
-welcome + look/north responses identical; mud_server is NOT an MD5 gate per the operator).
-Per F-5 AMENDMENT B the gate is runtime behavior, not byte-identity. Previous `ecd40869…` stale.)
-(Re-baselined 2026-08-08 F4: `std_debug.zig` `__bootstrap_print` extern → `std.io.print` (local
-`std.zig`/`std_io.zig` copies). Runtime output byte-identical to pre-F4, per F-5 AMENDMENT B.
-Previous `4644ad13…` stale.)
+**MD5 (`--dump-c89`, seed `zig1_5_clean` v179):**
+- `-fsafe` `28e3cd5059d9fe5a54358a021ab8dafe`
+- `-ffast` `38696202fbda482bbc6b080f0b41eace`
+(mud_server is NOT an MD5 gate per the operator; runtime behavior is the gate.)
 
 ## Build Recipes
 
-### zig0
+### seed zig1_5_clean (Linux build + run) — binding
 ```bash
-./sf/build/zig0 examples/zig0/mud_server/main.zig -o build/mud_server
+mkdir -p /tmp/mud_out
+timeout 120 /path/to/zig1_5_clean -fsafe -o /tmp/mud_out examples/z98/mud_server/main.zig
+sh /tmp/mud_out/build_target.sh linux /tmp/mud_out/prog
+/tmp/mud_out/prog
 ```
 
-### zig1 (dump C89)
+### seed zig1_5_clean (dump C89) — for the MD5s above
 ```bash
-mkdir -p /tmp/out
-sf/build/out_release/zig1 --dump-c89 --output-dir /tmp/out examples/z98/mud_server/main.zig
-# produces: /tmp/out/*.c + /tmp/out/*.h + /tmp/out/zig_special_types.h
-```
-
-### GCC compile + link + run
-```bash
-cd /tmp/out
-gcc -m32 -std=c89 -Wno-long-long -Wno-pointer-sign -I /workspace/znineeight/sf/src/include -c *.c
-gcc -m32 *.o /workspace/znineeight/sf/src/include/zig_runtime.c /workspace/znineeight/sf/src/include/zig_pal.c -o prog
-/tmp/out/prog
+/path/to/zig1_5_clean -fsafe --dump-c89 examples/z98/mud_server/main.zig | md5sum
 ```
 
 ## Expected Output
@@ -48,11 +32,15 @@ MUD server listening on port 4000
 ```
 (then timeout)
 
+## Canonical demo session
+`bash examples/z98/mud_server/demo/session.sh <server_binary> <server_out> <client_out>`
+drives `demo/canonical_feed.txt` (`look`, `north`, `quit`) and must match:
+- server stdout (`demo/canonical_expected.txt`) md5 `66c8f0abb926cca7baf9a0d1692ab318`
+- client stream (`demo/canonical_client_expected.txt`) md5 `93147d0f0bbd983a9d844fea8b7a6fa7`
+
 ## Notes
-Multi-file: `main.zig` imports `std.zig`, `util.zig`, and `std_net.zig` (local copy of
-`sf/src/std_net.zig`). **[F6 2026-08-13:** the 12 `plat_*` externs + `plat_fd_set` are replaced
-by `std_net` calls; `net_runtime.c` link REMOVED — the F6 builtin-emitted socket C replaces it.
-Socket interaction re-verified (python client: welcome + look/north responses identical to the
-pre-migration build; the "north → You cannot go that way." behavior is pre-existing, unchanged
-by F6).]**
-[F4 2026-08-08: `std_debug.zig` `__bootstrap_print` extern → `std.io.print` via local `std.zig`/`std_io.zig` copies. Local `std.zig` = `io` + `debug` (NO `arena` re-export — mud_server/rogue_mud don't use `std.arena`, and importing std_arena in the rogue_mud build exposes a pre-existing module-instance≥1 struct-type emission bug).]
+Multi-file: `main.zig` (entry) imports `util.zig`; `std`/`std_net`/`std_arena`
+resolve from the seed compiler's `lib/`. `main.zig` uses the emitted `std_net`
+socket C (no `net_runtime.c` link) and drains every complete newline-terminated
+line already in the per-client buffer before `@asyncSuspend`, preserving
+response order and partial-line buffering. Canonical demo outputs are unchanged.

@@ -4,37 +4,37 @@
 
 **Entry file:** `main.zig`
 
-**Working commit:** `9d029c2e`
+**Working commit:** `eb64fbaf` (Task 41 completion/errdefer cleanup)
 
-**MD5 (`--dump-c89`):** `5e4390561d5201b09a8d6695bd4cfb6c` [verified: 2026-08-08]
+**MD5 (`--dump-c89`, seed `zig1_5_clean` v179):**
+- `-fsafe` `0a908226a016e1e9e082a8b1a6c5698e`
+- `-ffast` `b4f87eafed1155fadf184c429c7e7b42`
 
 ## Build Recipes
 
-### zig0
+### seed zig1_5_clean (Linux build + run) — binding
 ```bash
-./sf/build/zig0 examples/zig0/lzw/main.zig -o build/lzw
+mkdir -p /tmp/lzw_out
+timeout 120 /path/to/zig1_5_clean -fsafe -o /tmp/lzw_out examples/z98/lzw/main.zig
+sh /tmp/lzw_out/build_target.sh linux /tmp/lzw_out/prog
+printf 'c\nBANANA' | /tmp/lzw_out/prog
 ```
 
-### zig1 (dump C89)
+### seed zig1_5_clean (dump C89) — for the MD5s above
 ```bash
-mkdir -p /tmp/out
-sf/build/out_release/zig1 --dump-c89 --output-dir /tmp/out examples/z98/lzw/main.zig
-# produces: /tmp/out/*.c + /tmp/out/*.h + /tmp/out/zig_special_types.h
-```
-
-### GCC compile + link + run
-```bash
-cd /tmp/out
-gcc -m32 -std=c89 -Wno-long-long -Wno-pointer-sign -I /workspace/znineeight/sf/src/include -c *.c
-gcc -m32 *.o /workspace/znineeight/sf/src/include/zig_runtime.c /workspace/znineeight/sf/src/include/zig_pal.c -o prog
-/tmp/out/prog
+/path/to/zig1_5_clean -fsafe --dump-c89 examples/z98/lzw/main.zig | md5sum
 ```
 
 ## Expected Output
 ```
-Interactive: compress BANANA → 66 65 78 257 65 10
+Interactive compress BANANA → 66 65 78 257 65
 ```
+(round-trip decompress of `66 65 78 257 65` prints `BANANA`; the completion
+line `LZW Operation Finished.` is printed on every exit path, including errors,
+with a single error report.)
 
 ## Notes
-Multi-file: `main.zig` imports additional modules. Interactive program.
-[F4 2026-08-08: NO `__bootstrap_*` references — no migration needed (source unchanged).]
+Multi-file: `main.zig` imports `dict.zig`, `io.zig`, `compress.zig`, and
+`decompress.zig`. Interactive program; `defer` is registered at the start of
+`main` so the completion message is emitted on every return path, and
+`compress.zig`/`decompress.zig` no longer double-report via `errdefer`.

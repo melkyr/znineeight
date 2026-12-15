@@ -34,6 +34,7 @@ const bencode = @import("std_bencode.zig");
 const parse = @import("std_parse.zig");
 const torrentlib = @import("torrent.zig");
 const logmod = @import("log.zig");
+const bu = @import("bencode_util.zig");
 
 pub const PeerId = [20]u8;
 
@@ -122,20 +123,7 @@ pub fn storeFailureReason(s: []const u8) void {
     g_failure_len = n;
 }
 
-fn eqBytes(a: []const u8, b: []const u8) bool {
-    if (a.len != b.len) return false;
-    for (a) |item, i| {
-        if (item != b[i]) return false;
-    }
-    return true;
-}
 
-fn findEntry(entries: []bencode.Entry, key: []const u8) ?usize {
-    for (entries) |entry, i| {
-        if (eqBytes(entry.key, key)) return i;
-    }
-    return null;
-}
 
 fn intToU32(v: i64, out: *u32) bool {
     if (v < 0) return false;
@@ -260,7 +248,7 @@ pub fn announce(arena: *std.arena.Arena, t: torrentlib.Torrent, peer_id: PeerId,
     }
 
     // A `failure reason` at HTTP 200 is a tracker failure, not a success.
-    if (findEntry(entries, "failure reason")) |fi| {
+    if (bu.findEntry(entries, "failure reason")) |fi| {
         switch (entries[fi].value) {
             .bytes => |fr| {
                 storeFailureReason(fr);
@@ -277,7 +265,7 @@ pub fn announce(arena: *std.arena.Arena, t: torrentlib.Torrent, peer_id: PeerId,
     result.incomplete = 0;
     result.tracker_id = null;
 
-    if (findEntry(entries, "interval")) |ii| {
+    if (bu.findEntry(entries, "interval")) |ii| {
         switch (entries[ii].value) {
             .int_val => |n| {
                 if (!intToU32(n, &result.interval)) return error.BadResponse;
@@ -285,7 +273,7 @@ pub fn announce(arena: *std.arena.Arena, t: torrentlib.Torrent, peer_id: PeerId,
             else => return error.BadResponse,
         }
     }
-    if (findEntry(entries, "min_interval")) |mi| {
+    if (bu.findEntry(entries, "min_interval")) |mi| {
         switch (entries[mi].value) {
             .int_val => |n| {
                 if (!intToU32(n, &result.min_interval)) return error.BadResponse;
@@ -293,7 +281,7 @@ pub fn announce(arena: *std.arena.Arena, t: torrentlib.Torrent, peer_id: PeerId,
             else => return error.BadResponse,
         }
     }
-    if (findEntry(entries, "complete")) |ci| {
+    if (bu.findEntry(entries, "complete")) |ci| {
         switch (entries[ci].value) {
             .int_val => |n| {
                 if (!intToU32(n, &result.complete)) return error.BadResponse;
@@ -301,7 +289,7 @@ pub fn announce(arena: *std.arena.Arena, t: torrentlib.Torrent, peer_id: PeerId,
             else => return error.BadResponse,
         }
     }
-    if (findEntry(entries, "incomplete")) |ui| {
+    if (bu.findEntry(entries, "incomplete")) |ui| {
         switch (entries[ui].value) {
             .int_val => |n| {
                 if (!intToU32(n, &result.incomplete)) return error.BadResponse;
@@ -309,7 +297,7 @@ pub fn announce(arena: *std.arena.Arena, t: torrentlib.Torrent, peer_id: PeerId,
             else => return error.BadResponse,
         }
     }
-    if (findEntry(entries, "tracker id")) |ti| {
+    if (bu.findEntry(entries, "tracker id")) |ti| {
         switch (entries[ti].value) {
             .bytes => |tid| {
                 result.tracker_id = tid;
@@ -320,7 +308,7 @@ pub fn announce(arena: *std.arena.Arena, t: torrentlib.Torrent, peer_id: PeerId,
 
     // Compact peers: required, a byte string of exactly 6*N bytes.
     var pidx: usize = 0;
-    if (findEntry(entries, "peers")) |pi| {
+    if (bu.findEntry(entries, "peers")) |pi| {
         pidx = pi;
     } else {
         return error.BadResponse;
