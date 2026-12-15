@@ -14492,3 +14492,13 @@ Compiler: `/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637
 All four are runtime-contract fixtures with committed `expected.txt`/`expected.rc`
 (tracked as intentional current RED under `run_fixtures.sh` until fixed).
 
+### D34 — Task R2
+
+| Defect | Fixture | Current observed RED (seed v179) | GREEN contract |
+|--------|---------|----------------------------------|----------------|
+| D34 | `repro/mi_matrix/d34_catch_noreturn_indirect_xmod/` | dump/check rc 0; gcc rc 1 `incompatible types when assigning to type ... from type ... *` (`aggregate = pointer`) | dump/gcc/build/run rc 0; stdout `D34=7\n`, rc 0 |
+
+Compiler: `/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637`).
+Runtime-contract fixture with committed `expected.txt`/`expected.rc` (tracked as
+intentional current RED under `run_fixtures.sh` until fixed).
+

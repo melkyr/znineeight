@@ -1312,6 +1312,9 @@ Task 11d report.
 **Status:** OPEN (2026-12-07, seed v166; no compiler fix authorized). Found while
 building the Task 13 apps; an app-local workaround is used. Doc-only entry.
 
+**R2 mi_matrix durable repro:** `repro/mi_matrix/d34_catch_noreturn_indirect_xmod/`
+(dump rc 0; gcc rc 1 `aggregate = pointer`; GREEN `D34=7`, rc 0).
+
 **Symptom.** A fallible call assigned through a pointer destination with a
 `catch { noreturn(); }` error path dumps cleanly (`--dump-c89` rc 0, no
 diagnostic) but the emitted C assigns the pointer `out` to an aggregate
