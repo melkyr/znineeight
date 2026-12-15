@@ -96,7 +96,7 @@ two different questions:
 <th align="left"><b>Where it lives</b></th>
 <th align="left"><b>What it is for</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">16&nbsp;MB</td>
 <td valign="top"><tt>DEV_MAX_MEM</tt> / <tt>RELEASE_MAX_MEM</tt>,
 <tt>sf/src/allocator.zig</tt></td>
@@ -142,6 +142,10 @@ well. Both flags, or nothing. Here is the arena example, profiled:
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean --markers --track-memory -o /tmp/manual_out \
       docs/sf/manuals/src/vol2/arena.z98
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 track-memory: perm=61K mod=365K scr=254K pool=2475K type_db=31K total=680K
 </pre></td></tr></table>
 <p>
@@ -155,6 +159,10 @@ compile still succeeds, it simply says nothing about memory:
 $ /tmp/manual_seed/zig1_5_clean --track-memory -o /tmp/manual_out \
       docs/sf/manuals/src/vol2/arena.z98
 $ echo $?
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 0
 </pre></td></tr></table>
 <p>
@@ -178,7 +186,7 @@ own and they recur everywhere the memory model is discussed:
 <th align="left"><b>Tracks</b></th>
 <th align="left"><b>Arena example</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>perm</tt></td>
 <td valign="top">The <b>permanent</b> tier: data that lives for the whole
 compile &mdash; interned strings, the module registry, types that survive every
@@ -257,6 +265,10 @@ fuller set appears:
 $ /tmp/manual_seed/zig1_5_clean --markers -o /tmp/manual_out \
       docs/sf/manuals/src/vol2/arena.z98 2&gt; markers.txt
 $ grep -a '^arena ' markers.txt | sort -u
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 arena diag_read: grew ...
 arena import_scratch: grew ...
 arena module: grew ...
@@ -295,6 +307,10 @@ the next section explains that flag), a full self-compile reports:
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean --markers --track-memory -s0 \
       -o /tmp/manual_out sf/src/main.zig
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 track-memory: perm=981K mod=1022K scr=1024K pool=20644K type_db=346K total=3027K
 </pre></td></tr></table>
 <p>
@@ -318,8 +334,20 @@ not the live number:
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean --markers --track-memory -s0 -mm16 \
       -o /tmp/manual_out sf/src/main.zig
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 memory limit exceeded: pool limit=16384K pool=20644K
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ echo $?
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 3
 </pre></td></tr></table>
 <p>
@@ -364,7 +392,7 @@ self-compile:
 <th align="left"><b><tt>total</tt></b></th>
 <th align="left"><b>At the 64&nbsp;MB default</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>-s0</tt></td>
 <td valign="top">none &mdash; all on disk</td>
 <td valign="top">20644K</td>
@@ -415,8 +443,20 @@ error with status&nbsp;1, not a silent fallback:
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -s7 -o /tmp/manual_out docs/sf/manuals/src/vol2/arena.z98
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error: -s&lt;N&gt; spill level out of range (0..6: 0 = all on disk, 6 = all in RAM)
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -s -o /tmp/manual_out docs/sf/manuals/src/vol2/arena.z98
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error: -s&lt;N&gt; requires a decimal level 0..6 (e.g. -s0 all on disk, -s6 all in RAM)
 </pre></td></tr></table>
 <p>
@@ -454,8 +494,20 @@ host run. The all-RAM self-compile peaks at 133785K, above 128&nbsp;MB, so even
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean --markers --track-memory -s6 -mm0 \
       -o /tmp/manual_out sf/src/main.zig
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 track-memory: perm=981K mod=16384K scr=1024K pool=133785K type_db=562K total=18389K
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ echo $?
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 0
 </pre></td></tr></table>
 <p>
@@ -480,8 +532,20 @@ exactly the early warning the flag exists to give:
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -mm2 -o /tmp/manual_out docs/sf/manuals/src/vol2/arena.z98
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 memory limit exceeded: pool limit=2048K pool=2475K
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ echo $?
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 3
 </pre></td></tr></table>
 <p>

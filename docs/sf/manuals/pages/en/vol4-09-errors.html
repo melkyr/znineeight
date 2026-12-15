@@ -92,7 +92,7 @@ is the failure coercion.
 <th align="left"><b>Shape</b></th>
 <th align="left"><b>Result (measured)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>return error.DivideByZero;</tt> in a function returning <tt>error{DivideByZero}!T</tt></td>
 <td valign="top">Accepted; a failed error union.</td>
 </tr>
@@ -141,7 +141,7 @@ typedef struct { int err; int is_error; } zT_..._EU_...;   // T is void
 <th align="left"><b>Coercion</b></th>
 <th align="left"><b>Rule</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>T</tt> &rarr; <tt>!T</tt> / <tt>E!T</tt></td>
 <td valign="top">Allowed; the success value (<tt>wrap_error_success</tt>).</td>
 </tr>
@@ -193,7 +193,7 @@ enclosing function is checked, level-0 <tt>error[3075]</tt>, in this order:
 <th align="left"><b>Message (verbatim)</b></th>
 <th align="left"><b>Note</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">context: <tt>try</tt> at container/global scope</td>
 <td valign="top"><tt>'try' outside function scope</tt></td>
 <td valign="top">&mdash;</td>
@@ -264,7 +264,7 @@ of the operand; the fallback must produce that type or diverge.
 <th align="left"><b>Form</b></th>
 <th align="left"><b>Meaning</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>eu catch |err| expr</tt></td>
 <td valign="top">Binds the error tag; <tt>err</tt> is typed as the union's error set.</td>
 </tr>
@@ -331,7 +331,7 @@ The body of a <tt>defer</tt>/<tt>errdefer</tt> may not redirect the scope's exit
 <th align="left"><b>Inside the body</b></th>
 <th align="left"><b>Result</b></th>
 </tr>
-<tr><td valign="top"><tt>return</tt></td><td valign="top"><tt>error[3051]</tt> <tt>cannot return from defer expression</tt></td></tr>
+<tr class="alt"><td valign="top"><tt>return</tt></td><td valign="top"><tt>error[3051]</tt> <tt>cannot return from defer expression</tt></td></tr>
 <tr><td valign="top"><tt>break</tt> out of the body</td><td valign="top"><tt>error[3052]</tt> <tt>cannot break out of defer expression</tt></td></tr>
 <tr><td valign="top"><tt>continue</tt> out of the body</td><td valign="top"><tt>error[3053]</tt> <tt>cannot continue out of defer expression</tt></td></tr>
 <tr><td valign="top"><tt>try</tt></td><td valign="top"><tt>error[3054]</tt> <tt>'try' not allowed inside defer expression</tt></td></tr>
@@ -352,7 +352,7 @@ residual shape.
 <th align="left"><b>Value / format</b></th>
 <th align="left"><b>Result (measured)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">named-set value or capture, <tt>print("{}", .{e})</tt></td>
 <td valign="top"><tt>error.Name</tt> (e.g. <tt>error.Bar</tt>).</td>
 </tr>
@@ -394,7 +394,7 @@ not silently accepted types or builtins.
 <th align="left"><b>Shape</b></th>
 <th align="left"><b>Result (measured)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>var x: anyerror = undefined;</tt></td>
 <td valign="top"><tt>error[20]</tt> <tt>identifier 'anyerror' is not declared or imported in this module</tt> (plus <tt>error[3000]</tt> <tt>unknown type in variable declaration</tt> at the declaration).</td>
 </tr>
@@ -432,7 +432,7 @@ right-associative; the full table is on
 <th align="left"><b>Parses as</b></th>
 <th align="left"><b>Why</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>try f() + 1</tt></td>
 <td valign="top"><tt>(try f()) + 1</tt></td>
 <td valign="top"><tt>try</tt> binds its operand at the prefix level, above every infix operator.</td>
@@ -494,7 +494,7 @@ The three legitimate answers are exactly the message's list: propagate
 <th align="left"><b>Code</b></th>
 <th align="left"><b>Message</b></th>
 </tr>
-<tr><td valign="top"><tt>error[16]</tt></td><td valign="top"><tt>anytype not supported in Z98</tt></td></tr>
+<tr class="alt"><td valign="top"><tt>error[16]</tt></td><td valign="top"><tt>anytype not supported in Z98</tt></td></tr>
 <tr><td valign="top"><tt>error[20]</tt></td><td valign="top"><tt>identifier 'anyerror' is not declared or imported in this module</tt></td></tr>
 <tr><td valign="top"><tt>error[3000]</tt></td><td valign="top"><tt>unsupported builtin function</tt> (<tt>@errorName</tt>); EU assignability mismatch; <tt>unknown type in variable declaration</tt></td></tr>
 <tr><td valign="top"><tt>error[3011]</tt></td><td valign="top"><tt>error literal not found in error set</tt></td></tr>

@@ -93,6 +93,10 @@ Linux distribution. The command is silent on success.
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -osw -o /tmp/z98_disk/out docs/sf/manuals/src/vol1/hello.z98
 $ echo "emit rc=$?"
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 emit rc=0
 </pre></td></tr></table>
 </li>
@@ -105,6 +109,10 @@ translation unit the build needs, side by side.
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /tmp/z98_disk/out &amp;&amp; ls -1
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 build_owc.bat
 build_target.bat
 build_target.sh
@@ -131,7 +139,7 @@ Read the listing in four groups, because that is what a release is:
 <th align="left"><b>Files</b></th>
 <th align="left"><b>Ship it?</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">Your module</td>
 <td valign="top"><tt>hello_F63FD80A.c</tt> and <tt>.h</tt></td>
 <td valign="top">yes &mdash; this is the program</td>
@@ -171,6 +179,10 @@ the sources; none of it is source.
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ls -1a /tmp/z98_disk/out | grep '^\.'
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 .
 ..
 .zig1_ast.tmp
@@ -181,6 +193,10 @@ $ ls -1a /tmp/z98_disk/out | grep '^\.'
 .zig1_res.tmp
 .zig1_side.tmp
 .zig1_side_iv.tmp
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ rm -f /tmp/z98_disk/out/.zig1_*.tmp
 </pre></td></tr></table>
 </li>
@@ -196,6 +212,10 @@ sources and scripts and leave the dot-files behind.
 $ mkdir -p /tmp/z98_disk/floppy1
 $ cp /tmp/z98_disk/out/*.c /tmp/z98_disk/out/*.h /tmp/z98_disk/out/*.sh /tmp/z98_disk/out/*.bat /tmp/z98_disk/floppy1/
 $ ls -1 /tmp/z98_disk/floppy1
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 build_owc.bat
 build_target.bat
 build_target.sh
@@ -231,6 +251,10 @@ the release. Write it into the distributable directory with a here-document:
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /tmp/z98_disk/floppy1
 $ cat &gt; README.TXT &lt;&lt;'EOF'
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">README.TXT</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 Z98 hello - diskette 1 of 1
 ===========================
 
@@ -257,9 +281,21 @@ nesting it.
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /tmp/z98_disk/floppy1
 $ wc -c * | tail -1
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 124763 total
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 tar czf /tmp/z98_disk/z98-hello-floppy1.tar.gz .
 $ ls -l /tmp/z98_disk/z98-hello-floppy1.tar.gz
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 -rw-r--r-- 1 node node 25391 Oct  5 17:52 /tmp/z98_disk/z98-hello-floppy1.tar.gz
 </pre></td></tr></table>
 <p>
@@ -288,10 +324,22 @@ listing is the same 17 files; the round-trip proves the archive is complete.
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 tar tzf /tmp/z98_disk/z98-hello-floppy1.tar.gz | wc -l
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 18
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ rm -rf /tmp/z98_disk/verify &amp;&amp; mkdir -p /tmp/z98_disk/verify
 $ timeout 120 tar xzf /tmp/z98_disk/z98-hello-floppy1.tar.gz -C /tmp/z98_disk/verify
 $ ls -1 /tmp/z98_disk/verify | wc -l
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 17
 </pre></td></tr></table>
 <p>
@@ -310,6 +358,10 @@ readme, sorted:
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 tar tzf /tmp/z98_disk/z98-hello-floppy1.tar.gz | sort
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 ./
 ./README.TXT
 ./build_owc.bat

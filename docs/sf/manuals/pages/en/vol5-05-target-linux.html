@@ -118,7 +118,7 @@ script with a <tt>linux</tt> branch and a <tt>mingw</tt> branch, defaulting to
 flag. The measured script is:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/hello.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">build_target.sh</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 #!/bin/sh
 chmod +x "$0" 2&gt;/dev/null || true
@@ -186,7 +186,7 @@ the host <tt>gcc</tt>; <tt>-m32</tt> pins the output to 32-bit x86; the
 no <tt>-Werror</tt> is passed.
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/hello.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">build_target.sh</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
   linux)
     CC=gcc
@@ -267,7 +267,7 @@ the command line wins:
 <th align="left"><b>Flag</b></th>
 <th align="left"><b>Effect</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>(none)</tt></td>
 <td valign="top">Linux. The same as <tt>-osl</tt>.</td>
 </tr>

@@ -245,9 +245,21 @@ built in chapter 4:
 $ mkdir -p /tmp/manual_out
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol1/count.z98
 $ cd /tmp/manual_out &amp;&amp; sh build_target.sh linux count
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 Building for linux...
 Built: count
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ./count
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 countdown 3
 countdown 2
 countdown 1
@@ -330,8 +342,8 @@ the end".
 <tt>const</tt>. The compiler rejects an assignment to it by name:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/count.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 capture_mistake.z98:5:8: error[3002]: cannot assign to immutable variable
         n = n + 1;
         ^
@@ -349,8 +361,8 @@ but it must be one that exists. Here the name <tt>limit</tt> was never declared,
 so the compiler cannot know where the walk stops:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/count.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 range_mistake.z98:5:12: error[20]: identifier 'limit' is not declared or imported in this module
     for (0..limit) |n| {
             ^^^^^

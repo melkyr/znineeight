@@ -122,6 +122,10 @@ It compiles and runs; the transcript is the one measured on this host in
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ g++ -m32 -std=c++98 -O0 stack.cpp -o stack
 $ ./stack
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 out=3
 </pre></td></tr></table>
 <p>
@@ -134,6 +138,10 @@ type is easiest to see on the smallest template:
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ nm -C tmpl | grep ' twice'
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 0000121c W double twice&lt;double&gt;(double)
 000011f4 W int twice&lt;int&gt;(int)
 00001208 W long twice&lt;long&gt;(long)
@@ -195,9 +203,21 @@ the ordinary way:
 $ mkdir -p /tmp/portcpp_defer
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/portcpp_defer docs/sf/manuals/src/vol2/defer.z98
 $ cd /tmp/portcpp_defer &amp;&amp; timeout 120 sh build_target.sh linux defer
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 Building for linux...
 Built: defer
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 ./defer
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 success: block body
 success: inner A
 success: inner B
@@ -241,6 +261,10 @@ program that throws are visible in its symbols:
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ nm exc | grep -E '__cxa_(throw|begin_catch|end_catch)|_Unwind_Resume'
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
          U _Unwind_Resume@GCC_3.0
          U __cxa_begin_catch@CXXABI_1.3
          U __cxa_end_catch@CXXABI_1.3
@@ -270,9 +294,21 @@ worked version; its output is recorded in
 $ mkdir -p /tmp/portcpp_eu
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/portcpp_eu docs/sf/manuals/src/vol2/error_unions.z98
 $ cd /tmp/portcpp_eu &amp;&amp; timeout 120 sh build_target.sh linux error_unions
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 Building for linux...
 Built: error_unions
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 ./error_unions
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 5
 caught: DivideByZero
 </pre></td></tr></table>
@@ -292,6 +328,10 @@ RTTI need the type information tables the compiler emits per polymorphic class:
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ nm -C rtti | grep -E ' (vtable|typeinfo) for '
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 00003ee0 V typeinfo for Base
 00003ed4 V typeinfo for Derived
 00003ec8 V vtable for Base
@@ -309,9 +349,21 @@ the type known at the call site. The shipped sample
 $ mkdir -p /tmp/portcpp_shapes2
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/portcpp_shapes2 docs/sf/manuals/src/vol2/shapes2.z98
 $ cd /tmp/portcpp_shapes2 &amp;&amp; timeout 120 sh build_target.sh linux shapes2
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 Building for linux...
 Built: shapes2
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 ./shapes2
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 Shape size=12 align=4 fn=4
 circle r=1
   area 3.14159
@@ -344,6 +396,10 @@ difference, and it is the measured transcript from
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ nm mangle | grep add
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 0000117d T _Z11mangled_addii
 00001194 T unmangled_add
 </pre></td></tr></table>
@@ -372,7 +428,7 @@ checklist.
 <th align="left"><b>Z98 shape</b></th>
 <th align="left"><b>keep C++98 when</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">a container for a few known element types</td>
 <td valign="top">one concrete container per type</td>
 <td valign="top">the type must genuinely stay open</td>
@@ -415,9 +471,21 @@ in the steps:
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ./error_unions
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 5
 caught: DivideByZero
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ./shapes2
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 Shape size=12 align=4 fn=4
 circle r=1
   area 3.14159

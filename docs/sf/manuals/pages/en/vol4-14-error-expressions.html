@@ -66,7 +66,7 @@ The enclosing function is checked, level-0 <tt>error[3075]</tt>, in this order:
 <th align="left"><b>Message (verbatim)</b></th>
 <th align="left"><b>Note</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>try</tt> outside any function (module initializer)</td>
 <td valign="top"><tt>'try' outside function scope</tt></td>
 <td valign="top">&mdash;</td>
@@ -141,7 +141,7 @@ right-associative, so <tt>a catch b catch c</tt> is <tt>a catch (b catch c)</tt>
 <th align="left"><b>Form</b></th>
 <th align="left"><b>Meaning (measured)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>eu catch |err| expr</tt></td>
 <td valign="top">Binds the error tag; <tt>err</tt> is typed as the union's error set (<tt>err: E</tt> for <tt>E!T</tt>).</td>
 </tr>
@@ -191,7 +191,7 @@ diverge, and <tt>orelse</tt> is right-associative.
 <th align="left"><b>Form</b></th>
 <th align="left"><b>Meaning (measured)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>opt orelse value</tt></td>
 <td valign="top">Value fallback; the payload or <tt>value</tt>.</td>
 </tr>
@@ -250,7 +250,7 @@ section) &mdash; anything else is rejected. The binding is an immutable copy
 <th align="left"><b>Form</b></th>
 <th align="left"><b>Meaning (measured)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>if (opt) |v| ... else ...</tt></td>
 <td valign="top">Binds <tt>v</tt> (payload type) on present; the <tt>else</tt> arm runs on <tt>null</tt>.</td>
 </tr>
@@ -315,7 +315,7 @@ error binding, and the Zig error arm <tt>else |e|</tt> does not parse. Use
 <th align="left"><b>Form</b></th>
 <th align="left"><b>Rule (measured)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>if (eu) |v| ...</tt>, <tt>while (eu) |v| ...</tt></td>
 <td valign="top">Rejected: <tt>error[3058]</tt> <tt>error union capture is not supported; use 'catch', 'switch', or 'orelse'</tt>. rc 2, no C emitted.</td>
 </tr>
@@ -374,7 +374,7 @@ both are right-associative. The full table is on
 <th align="left"><b>Written</b></th>
 <th align="left"><b>Parses as</b></th>
 </tr>
-<tr><td valign="top"><tt>try f() + 1</tt></td><td valign="top"><tt>(try f()) + 1</tt></td></tr>
+<tr class="alt"><td valign="top"><tt>try f() + 1</tt></td><td valign="top"><tt>(try f()) + 1</tt></td></tr>
 <tr><td valign="top"><tt>try f() catch d</tt></td><td valign="top"><tt>(try f()) catch d</tt></td></tr>
 <tr><td valign="top"><tt>a catch b catch c</tt></td><td valign="top"><tt>a catch (b catch c)</tt></td></tr>
 <tr><td valign="top"><tt>a orelse b orelse c</tt></td><td valign="top"><tt>a orelse (b orelse c)</tt></td></tr>
@@ -409,7 +409,7 @@ The three legitimate answers are exactly the message's list: propagate
 <th align="left"><b>Code</b></th>
 <th align="left"><b>Message</b></th>
 </tr>
-<tr><td valign="top"><tt>error[2000]</tt></td><td valign="top">Parse rejects: <tt>';' not allowed before 'else' - use braces: if (cond) { ... } else { ... }</tt>; an <tt>else |e|</tt> error capture (<tt>expected expression</tt>; the error arm is not implemented).</td></tr>
+<tr class="alt"><td valign="top"><tt>error[2000]</tt></td><td valign="top">Parse rejects: <tt>';' not allowed before 'else' - use braces: if (cond) { ... } else { ... }</tt>; an <tt>else |e|</tt> error capture (<tt>expected expression</tt>; the error arm is not implemented).</td></tr>
 <tr><td valign="top"><tt>error[3002]</tt></td><td valign="top"><tt>cannot assign to immutable variable</tt> (assignment through an <tt>if</tt>/<tt>while</tt> capture).</td></tr>
 <tr><td valign="top"><tt>error[3013]</tt></td><td valign="top"><tt>invalid print format specifier for the argument type</tt> (an explicit <tt>{d}</tt>/<tt>{x}</tt> on an error-set capture).</td></tr>
 <tr><td valign="top"><tt>error[3015]</tt></td><td valign="top"><tt>error union result is ignored; use 'try', 'catch', or assign the result</tt>.</td></tr>

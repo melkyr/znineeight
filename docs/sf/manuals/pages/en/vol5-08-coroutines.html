@@ -142,9 +142,21 @@ it the target <tt>linux</tt> and the program name <tt>async</tt>.
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /tmp/manual_out &amp;&amp; timeout 120 sh build_target.sh linux async
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 Building for linux...
 Built: async
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 ./async; echo $?
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 frame=88
 n=3 steps=4
 0
@@ -180,9 +192,21 @@ Build and run the scheduler program.
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /tmp/manual_out &amp;&amp; timeout 120 sh build_target.sh linux tasks
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 Building for linux...
 Built: tasks
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 ./tasks
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 frame size = 168
 task 0 step 0
 task 1 step 0
@@ -223,6 +247,10 @@ byte-for-byte against the committed <tt>expected.txt</tt> and
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ bash scripts/stdlib/verify_stdlib.sh /tmp/manual_seed/zig1_5_clean repro/mi_matrix/stdlib_async_sched_xmod
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 == std-lib runtime gate ==
    zig1: /tmp/manual_seed/zig1_5_clean
 PASS repro/mi_matrix/stdlib_async_sched_xmod
@@ -252,6 +280,10 @@ round-trips.
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ bash scripts/stdlib/verify_stdlib.sh /tmp/manual_seed/zig1_5_clean repro/mi_matrix/stdlib_async_f64align_xmod
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 == std-lib runtime gate ==
    zig1: /tmp/manual_seed/zig1_5_clean
 PASS repro/mi_matrix/stdlib_async_f64align_xmod
@@ -271,6 +303,10 @@ sticky <tt>oom</tt> flag, and leave <tt>used</tt> at zero.
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ bash scripts/stdlib/verify_stdlib.sh /tmp/manual_seed/zig1_5_clean repro/mi_matrix/stdlib_async_headerexact_xmod
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 == std-lib runtime gate ==
    zig1: /tmp/manual_seed/zig1_5_clean
 PASS repro/mi_matrix/stdlib_async_headerexact_xmod

@@ -70,6 +70,10 @@ uses a name it never declared:
 $ cd /workspace/znineeight
 $ mkdir -p /tmp/manual_out/err1
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/err1 docs/sf/manuals/src/vol1/errors/err1.z98
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 docs/sf/manuals/src/vol1/errors/err1.z98:7:36: error[20]: identifier 'total' is not declared or imported in this module
     std.io.print("total is {}\n", .{total});
                                     ^^^^^
@@ -92,6 +96,10 @@ status proves it:
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ echo $?
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 2
 </pre></td></tr></table>
 <p>
@@ -113,6 +121,10 @@ the enum member's position, so <tt>anytype</tt> (named
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out/anytype
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/anytype repro/mi_matrix/anytype_reject_xmod/main.zig
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 repro/mi_matrix/anytype_reject_xmod/main.zig:11:15: error[16]: anytype not supported in Z98
 fn declOnly(x: anytype) void {}
                ^^^^^^^
@@ -155,6 +167,10 @@ loops:
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out/leaks
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/leaks repro/labeled_analyzer.z98
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 warning[3038]: memory leak: pointer 'p' not freed
 warning[3038]: memory leak: pointer 'p' not freed
 warning[3038]: memory leak: pointer 'p' not freed
@@ -163,9 +179,25 @@ warning[3038]: memory leak: pointer 'p' not freed
 warning[3038]: memory leak: pointer 'p' not freed
 warning[3038]: memory leak: pointer 'p' not freed
 warning[3038]: memory leak: pointer 'p' not freed
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ echo $?
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 0
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ls /tmp/manual_out/leaks/*.c | wc -l
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 6
 </pre></td></tr></table>
 <p>
@@ -190,6 +222,10 @@ type-alias value used in a value position:
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out/alias
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/alias repro/mi_matrix/alias_value_reject_xmod/main.zig
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 ...
 repro/mi_matrix/alias_value_reject_xmod/main.zig:8:8: error[3000]: type mismatch in variable declaration -- initialization type may not be compatible with declared type
 var x = A;
@@ -227,6 +263,10 @@ with the location of the declaration that is being hidden:
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out/err5
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/err5 docs/sf/manuals/src/vol1/errors/err5.z98
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 docs/sf/manuals/src/vol1/errors/err5.z98:6:14: error[3057]: local declaration shadows an earlier declaration in an enclosing scope
         const count: i32 = 5;
               ^^^^^
@@ -249,6 +289,10 @@ a function that does not return an error union:
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out/try
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/try repro/mi_matrix/try_return_type_reject_xmod/main.zig
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 ...
 repro/mi_matrix/try_return_type_reject_xmod/main.zig:41:4: error[3075]: expected type 'void', found error set
     try gA1();
@@ -282,14 +326,34 @@ five shipped error samples and match the line the compiler prints:
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out/err2 /tmp/manual_out/err3 /tmp/manual_out/err4
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/err2 docs/sf/manuals/src/vol1/errors/err2.z98
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 docs/sf/manuals/src/vol1/errors/err2.z98:4:4: error[3014]: variable must be initialized; use '= undefined' to opt out
     var count: i32;
     ^^^^^^^^^^^^^^^
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/err3 docs/sf/manuals/src/vol1/errors/err3.z98
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 docs/sf/manuals/src/vol1/errors/err3.z98:4:4: error[3002]: cannot assign to immutable variable
     n = n * 2;
     ^
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/err4 docs/sf/manuals/src/vol1/errors/err4.z98
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 docs/sf/manuals/src/vol1/errors/err4.z98:3:0: error[3003]: missing return: not all control paths return a value
 fn sign(n: i32) i32 {
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -321,7 +385,7 @@ codes.
 <th align="left"><b>What it means</b></th>
 <th align="left"><b>Fix</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>error[16]</tt></td>
 <td valign="top"><tt>ERR_2012_ANYTYPE_NOT_SUPPORTED</tt></td>
 <td valign="top"><tt>anytype</tt> in a signature or type position</td>
@@ -428,9 +492,21 @@ not give you:
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/err1 docs/sf/manuals/src/vol1/errors/err1.z98 >/dev/null 2>&1
 $ echo $?
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 2
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/leaks repro/labeled_analyzer.z98 >/dev/null 2>&1
 $ echo $?
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 0
 </pre></td></tr></table>
 <p>

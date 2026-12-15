@@ -82,7 +82,7 @@ with whatever C compiler the era put on their machine.
 <th align="left"><b>Buys you</b></th>
 <th align="left"><b>Costs you</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">The binary alone</td>
 <td valign="top">nothing but the target machine</td>
 <td valign="top">smallest download; runs at once</td>
@@ -125,6 +125,10 @@ including the runtime and the platform layer. Here is the tree for
 $ mkdir -p out
 $ /tmp/manual_seed/zig1_5_clean -osw -o out docs/sf/manuals/src/vol1/hello.z98
 $ ls out
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 build_owc.bat        build_target.bat     build_target.sh
 c_exit.c             hello_F63FD80A.c     hello_F63FD80A.h
 net_prelude.h        std_io_59DB29D9.c    std_io_59DB29D9.h
@@ -183,7 +187,7 @@ convention for the whole example tree. Here is the companion, which is a stable
 tracked file rather than a generated one:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/hello.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/build_owc.bat</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @echo off
 REM build_owc.bat - build the manual's Z98 example programs for Win9x with
@@ -280,7 +284,7 @@ the user's, and the scripts exist so the choice does not require you to guess.
 <th align="left"><b>Toolchain</b></th>
 <th align="left"><b>What it is for</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>build_target.sh</tt></td>
 <td valign="top">gcc on era Linux, or mingw on Windows</td>
 <td valign="top">one script, two targets; the default is the Linux host, and
@@ -322,6 +326,10 @@ era's media and lets each user pick their toolchain:
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ wc -c out/*.c out/*.h out/*.sh out/*.bat | tail -1
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 124340 total
 </pre></td></tr></table>
 <p>
@@ -356,7 +364,7 @@ therefore holds what the output tree holds, filtered to what the user needs:
 <th align="left"><b>On the diskette</b></th>
 <th align="left"><b>Why</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">The compiled <tt>.exe</tt> (or the Linux binary)</td>
 <td valign="top">the run-it-now path, for a user who has no C compiler</td>
 </tr>

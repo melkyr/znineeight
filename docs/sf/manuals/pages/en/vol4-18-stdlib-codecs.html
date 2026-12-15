@@ -45,7 +45,7 @@ arena. The bencode and HTTP consumers live on the
 <th align="left"><b>Source file</b></th>
 <th align="left"><b>Layer / role</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>std_base64</tt></td>
 <td valign="top"><tt>std_base64.zig</tt></td>
 <td valign="top">L5 / RFC 4648 base64 text codec.</td>
@@ -99,7 +99,7 @@ result. An invalid decode allocates nothing.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>encodedLen</tt></td>
 <td valign="top"><tt>pub fn encodedLen(n: usize) usize</tt></td>
 <td valign="top"><tt>usize</tt>; no allocation</td>
@@ -147,7 +147,7 @@ rejects an odd-length string or any byte outside the hexadecimal ranges.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>encodeLower</tt></td>
 <td valign="top"><tt>pub fn encodeLower(arena: *arena_mod.Arena, src: []const u8) ![]u8</tt></td>
 <td valign="top"><tt>![]u8</tt>; <tt>error.OutOfMemory</tt> (inferred)</td>
@@ -187,7 +187,7 @@ and <tt>0xF5..0xFF</tt> are invalid. A truncated sequence is invalid.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>Codepoint</tt></td>
 <td valign="top"><tt>pub const Codepoint = struct { cp: u32, len: u8 };</tt></td>
 <td valign="top">&mdash;</td>
@@ -244,7 +244,7 @@ the MSE/PE handshake.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>Sha1</tt></td>
 <td valign="top"><tt>pub const Sha1 = struct { h0: u32, h1: u32, h2: u32, h3: u32, h4: u32, buf: [64]u8, buf_len: usize, total: u64 };</tt></td>
 <td valign="top">&mdash;</td>
@@ -389,7 +389,7 @@ the last match must start at least twelve bytes before the end of the output.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>lz4DecompressBlock</tt></td>
 <td valign="top"><tt>pub fn lz4DecompressBlock(src: []const u8, dst: []u8) !u32</tt></td>
 <td valign="top"><tt>!u32</tt>; <tt>error.Corrupt</tt> or <tt>error.OutputTooSmall</tt></td>
@@ -425,7 +425,7 @@ The history is the dictionary tail plus the destination itself
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>ZSTD_DEFAULT_WINDOW_LOG</tt></td>
 <td valign="top"><tt>pub const ZSTD_DEFAULT_WINDOW_LOG: u8 = 21;</tt></td>
 <td valign="top">&mdash;</td>

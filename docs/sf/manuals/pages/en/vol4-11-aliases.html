@@ -49,7 +49,7 @@ importers. A function-local alias is rejected.
 <th align="left"><b>Scope</b></th>
 <th align="left"><b>Result (measured)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>const T = &lt;type&gt;;</tt></td>
 <td valign="top">module</td>
 <td valign="top">Registers <tt>T</tt> as a type alias: it is a type name in annotation, parameter, return, field, element, wrapper, and builtin positions.</td>
@@ -100,7 +100,7 @@ Z98 does not model the metatype). Sizes below are <tt>@sizeOf</tt> of the alias.
 <th align="left"><b>Example</b></th>
 <th align="left"><b>Measured</b></th>
 </tr>
-<tr><td valign="top">primitive</td><td valign="top"><tt>const N = i32;</tt></td><td valign="top"><tt>typealias_prim_xmod</tt> prints <tt>42</tt>; used in annotation, parameter, and return positions.</td></tr>
+<tr class="alt"><td valign="top">primitive</td><td valign="top"><tt>const N = i32;</tt></td><td valign="top"><tt>typealias_prim_xmod</tt> prints <tt>42</tt>; used in annotation, parameter, and return positions.</td></tr>
 <tr><td valign="top">arbitrary width</td><td valign="top"><tt>const U = u7;</tt> (<tt>i5</tt>, <tt>u12</tt>, <tt>u33</tt>)</td><td valign="top"><tt>typealias_aint_xmod</tt> prints <tt>5 -3 4000 8</tt>; <tt>@sizeOf(u33)</tt> is <tt>8</tt>.</td></tr>
 <tr><td valign="top">array</td><td valign="top"><tt>const A = [3]i32;</tt></td><td valign="top"><tt>typealias_arr_xmod</tt> prints <tt>6</tt>; size <tt>12</tt>.</td></tr>
 <tr><td valign="top">slice</td><td valign="top"><tt>const S = []i32;</tt></td><td valign="top"><tt>typealias_slice_xmod</tt> prints <tt>20</tt>; size <tt>8</tt>.</td></tr>
@@ -124,7 +124,7 @@ Z98 does not model the metatype). Sizes below are <tt>@sizeOf</tt> of the alias.
 <th align="left"><b>Example</b></th>
 <th align="left"><b>Measured</b></th>
 </tr>
-<tr><td valign="top">variable / const annotation</td><td valign="top"><tt>var x: T = v;</tt></td><td valign="top"><tt>typealias_prim_xmod</tt>.</td></tr>
+<tr class="alt"><td valign="top">variable / const annotation</td><td valign="top"><tt>var x: T = v;</tt></td><td valign="top"><tt>typealias_prim_xmod</tt>.</td></tr>
 <tr><td valign="top">parameter and return</td><td valign="top"><tt>fn f(p: T) T</tt></td><td valign="top"><tt>typealias_ptr/opt/eu/fn_xmod</tt>.</td></tr>
 <tr><td valign="top">extern <tt>fn</tt> / fn-pointer signature</td><td valign="top"><tt>extern fn f(p: T) R;</tt></td><td valign="top">Resolves in an <tt>extern fn</tt> declaration and in a named fn type (<tt>typealias_fn_xmod</tt>).</td></tr>
 <tr><td valign="top">struct / union field</td><td valign="top"><tt>const Box = struct { v: T };</tt></td><td valign="top">A primitive field emits <tt>int</tt>; a self-referential <tt>?*Node</tt> field prints <tt>3</tt>.</td></tr>
@@ -144,7 +144,7 @@ Z98 does not model the metatype). Sizes below are <tt>@sizeOf</tt> of the alias.
 <th align="left"><b>Example</b></th>
 <th align="left"><b>Measured</b></th>
 </tr>
-<tr><td valign="top">module-scope <tt>pub const</tt> is visible to importers</td><td valign="top"><tt>pub const T = i32;</tt></td><td valign="top"><tt>typealias_prim_xmod</tt> prints <tt>42</tt>.</td></tr>
+<tr class="alt"><td valign="top">module-scope <tt>pub const</tt> is visible to importers</td><td valign="top"><tt>pub const T = i32;</tt></td><td valign="top"><tt>typealias_prim_xmod</tt> prints <tt>42</tt>.</td></tr>
 <tr><td valign="top">qualified member</td><td valign="top"><tt>lib.T</tt></td><td valign="top"><tt>typealias_pub_aint/arr/mptr/slice_xmod</tt> print <tt>6 6 7 10</tt>.</td></tr>
 <tr><td valign="top">direct-import member</td><td valign="top"><tt>@import("dep.zig").T</tt></td><td valign="top">A probe resolves it as a parameter type.</td></tr>
 <tr><td valign="top">alias of a module member</td><td valign="top"><tt>const X = dep.T;</tt></td><td valign="top">A probe prints <tt>11</tt>.</td></tr>
@@ -172,7 +172,7 @@ behaviors follow.
 <th align="left"><b>Case</b></th>
 <th align="left"><b>Measured</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">Alias to a primitive or an existing named type</td>
 <td valign="top">Erased. <tt>const MyInt = i32;</tt> emits a field as <tt>int</tt>; <tt>MyInt</tt> appears nowhere in the <tt>.c</tt>. <tt>@offsetOf(MyInt, "x")</tt> reports <tt>error[3072]</tt> <tt>expected struct type, found 'i32'</tt>, and a call mismatch note reads <tt>target: i32</tt>.</td>
 </tr>
@@ -208,7 +208,7 @@ behaviors follow.
 <th align="left"><b>Code</b></th>
 <th align="left"><b>Message</b></th>
 </tr>
-<tr><td valign="top"><tt>error[16]</tt></td><td valign="top"><tt>anytype not supported in Z98</tt> (anytype in a signature or type wrapper).</td></tr>
+<tr class="alt"><td valign="top"><tt>error[16]</tt></td><td valign="top"><tt>anytype not supported in Z98</tt> (anytype in a signature or type wrapper).</td></tr>
 <tr><td valign="top"><tt>error[20]</tt></td><td valign="top"><tt>identifier '&lt;x&gt;' is not declared or imported in this module</tt> (unresolved alias in a type position; once per leaf).</td></tr>
 <tr><td valign="top"><tt>error[2000]</tt></td><td valign="top"><tt>expected expression</tt> / <tt>unexpected token</tt> (<tt>const A = anytype;</tt>, <tt>const NR = noreturn;</tt>).</td></tr>
 <tr><td valign="top"><tt>error[3000]</tt></td><td valign="top"><tt>local type aliases are not supported; bind the container declaration directly</tt>; <tt>unable to infer array size</tt>; <tt>type mismatch in variable declaration</tt>/<tt>assignment</tt>/<tt>function argument</tt>/<tt>return statement</tt> (notes name the underlying type). The <tt>source: type</tt> note marks a type value used in a value position (module binding, <tt>const T = type;</tt>, assignment RHS, call argument, or <tt>return</tt>).</td></tr>

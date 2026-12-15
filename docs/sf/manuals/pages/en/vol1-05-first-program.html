@@ -148,9 +148,9 @@ Chapter 4 built the compiler from the committed seed and left it at
 the repository root:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/hello.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
-bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/manual_seed
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
+$ bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/manual_seed
 </pre></td></tr></table>
 <p>
 The compiler is not an interpreter: it does not run your <tt>.z98</tt> file
@@ -163,9 +163,21 @@ compiler already on the machine. Two steps, then a third to run the result:
 $ mkdir -p /tmp/manual_out
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol1/hello.z98
 $ cd /tmp/manual_out &amp;&amp; sh build_target.sh linux hello
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 Building for linux...
 Built: hello
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ./hello
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 Hello from Z98!
 </pre></td></tr></table>
 <p>
@@ -249,8 +261,8 @@ recognize.
 anyway, the compiler does not know the name <tt>std</tt> and says so:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/hello.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 hello.z98:2:4: error[20]: identifier 'std' is not declared or imported in this module
     std.io.print("Hello from Z98!\n");
     ^^^
@@ -264,8 +276,8 @@ The caret points at the first use of the missing name.
 <tt>main</tt>. The failure comes later, from the linker, not from Z98:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/hello.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 ...
 (.text+0x1e): undefined reference to `main'
 collect2: error: ld returned 1 exit status
@@ -279,8 +291,8 @@ If the link fails with that message, check the first word of the
 close it is rejected before any C is written:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/hello.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 hello.z98:5:0: error[2000]: expected '}' but found token
 hello.z98:5:0: error[2000]: unexpected token
 </pre></td></tr></table>

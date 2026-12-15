@@ -155,6 +155,10 @@ $ cd /workspace/znineeight
 $ timeout 120 gcc -m32 -std=c89 -O0 -Wall -Wno-long-long -Wno-pointer-sign \
       -o /tmp/portc_c docs/sf/manuals/src/vol5/portc/lisp_eval.c
 $ timeout 120 /tmp/portc_c
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 eval((2+3)*(10-4)/2) = 15
 eval(10/(10-10)) caught DivideByZero
 </pre></td></tr></table>
@@ -383,9 +387,21 @@ $ rm -rf /tmp/portc_z98
 $ mkdir -p /tmp/portc_z98
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/portc_z98 docs/sf/manuals/src/vol2/lisp_eval.z98
 $ cd /tmp/portc_z98 && timeout 120 sh build_target.sh linux lisp_eval
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 Building for linux...
 Built: lisp_eval
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 ./lisp_eval
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 eval((2+3)*(10-4)/2) = 15
 eval(10/(10-10)) caught DivideByZero
 </pre></td></tr></table>
@@ -403,6 +419,10 @@ convention is now a real return type in the generated C89:
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ grep -n 'eval(' /tmp/portc_z98/lisp_eval_69EA6B8C.c | head -1
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 34:zT_0DA61B72_EU_6 zF_08D22E0F_eval(zT_C1D41244_Slice_zT_3D06A9CE_E nodes, unsigned int i) {
 </pre></td></tr></table>
 <p>
@@ -465,8 +485,8 @@ Declare the function <tt>error{DivideByZero}!i32</tt>, not <tt>void</tt>.</li>
 is optional, not required. A float is the real error, and the compiler emits it
 without complaint, so the failure surfaces only in the generated C:
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lisp_eval.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error: array subscript is not an integer
     zT_5 = zT_2[i];
 </pre></td></tr></table>

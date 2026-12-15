@@ -85,8 +85,20 @@ at the top, one flat directory per language, and English shipped today.
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight/docs/sf/manuals
 $ ls -d en
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 en
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ grep -n 'Espa&amp;ntilde;ol\|&amp;#31616;' index.html
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 21:Espa&amp;ntilde;ol (not yet available) |
 22:&amp;#31616;&amp;#20307;&amp;#20013;&amp;#25991; (not yet available)
 56:&lt;td valign="top"&gt;&lt;font size="4"&gt;&lt;b&gt;Espa&amp;ntilde;ol&lt;/b&gt;&lt;/font&gt;&lt;/td&gt;
@@ -116,8 +128,20 @@ $ rm -rf /tmp/z98_ml
 $ mkdir -p /tmp/z98_ml
 $ cp -R docs/sf/manuals/en /tmp/z98_ml/es
 $ ls /tmp/z98_ml/es/*.html | wc -l
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 109
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ls /tmp/z98_ml/es | grep -v '\.html$' | tr '\n' ' '
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 doc.js gfx search-data.js z98-print.css z98.css
 </pre></td></tr></table>
 <p>
@@ -142,6 +166,10 @@ The language bar is the one inline element to revisit in every page:
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ grep -n 'Espa&amp;ntilde;ol' /tmp/z98_ml/es/vol5-00-index.html
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 21:Espa&amp;ntilde;ol (not yet available) |
 </pre></td></tr></table>
 <p>
@@ -164,8 +192,20 @@ multi-byte text:
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ grep -o '&amp;#31616;&amp;#20307;&amp;#20013;&amp;#25991;' docs/sf/manuals/en/vol5-00-index.html
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 &amp;#31616;&amp;#20307;&amp;#20013;&amp;#25991;
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ LC_ALL=C grep -oP '[\x80-\xff]' docs/sf/manuals/en/vol5-00-index.html | wc -l
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 0
 </pre></td></tr></table>
 <p>
@@ -190,6 +230,10 @@ one-element set of shipped languages and enforces it in the language bar:
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ grep -n 'SHIPPED_LANGS' docs/sf/manuals/check.py
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 37:SHIPPED_LANGS = frozenset(("en",))
 241:            if match and match.group(1) not in SHIPPED_LANGS:
 </pre></td></tr></table>
@@ -222,6 +266,10 @@ including the English-only <tt>lang</tt>/charset check above.
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight
 $ bash docs/sf/manuals/check.sh
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 check.py: OK - 112 HTML pages, links, rel, lang, forbidden list, figures, no-CSS baseline
 </pre></td></tr></table>
 <p>
@@ -241,8 +289,20 @@ generated from <tt>en/</tt> only. The generator loop names its directory once:
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ grep -n 'EN_DIR=' /tmp/z98_build_tmp.sh
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 5:EN_DIR="$SCRIPT_DIR/en"
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ grep -n 'for page in' /tmp/z98_build_tmp.sh
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 14:	for page in "$EN_DIR"/*.html; do
 </pre></td></tr></table>
 <p>
@@ -265,10 +325,30 @@ its assets, and the gate is still green with the copy staged outside the tree:
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ls /tmp/z98_ml/es/*.html | wc -l
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 109
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ls /tmp/z98_ml/es | grep -v '\.html$' | tr '\n' ' '
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 doc.js gfx search-data.js z98-print.css z98.css
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ bash docs/sf/manuals/check.sh
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 check.py: OK - 112 HTML pages, links, rel, lang, forbidden list, figures, no-CSS baseline
 </pre></td></tr></table>
 <p>
@@ -296,5 +376,4 @@ index is <a href="vol5-21-static-site.html">Build the Static Site</a>. Return to
 <a href="vol5-01-build-compiler.html">Rebuild the compiler from seed</a> if the
 next job is building the toolchain rather than the manual.
 </p>
-
 

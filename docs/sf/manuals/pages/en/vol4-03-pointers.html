@@ -51,7 +51,7 @@ type in the generated C.
 <th align="left"><b>C89 emission</b></th>
 <th align="left"><b>Notes</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>*T</tt></td>
 <td valign="top">single-item pointer</td>
 <td valign="top"><tt>T*</tt></td>
@@ -141,7 +141,7 @@ An implicit pointer coercion may <b>add</b> a qualifier but must never
 <th align="left"><b>Result</b></th>
 <th align="left"><b>Diagnostic</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>*T</tt> &rarr; <tt>*const T</tt> / <tt>*volatile T</tt></td>
 <td valign="top">accepted</td>
 <td valign="top">&mdash;</td>
@@ -206,7 +206,7 @@ unchecked as C's <tt>p[i]</tt>; the length-checked form is a slice.
 <th align="left"><b><tt>base[i]</tt></b></th>
 <th align="left"><b>Diagnostic (measured)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>[*]T</tt>, <tt>[*]const T</tt>, <tt>[*]volatile T</tt></td>
 <td valign="top">accepted</td>
 <td valign="top">&mdash;</td>
@@ -260,7 +260,7 @@ their qualifier carry.
 <th align="left"><b>Result type</b></th>
 <th align="left"><b>Diagnostic (measured)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>p[0..0]</tt></td>
 <td valign="top"><tt>*[0]T</tt></td>
 <td valign="top">&mdash;</td>
@@ -312,7 +312,7 @@ pointers yields the signed difference of the two addresses.
 <th align="left"><b>Result</b></th>
 <th align="left"><b>Emission / measured value</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>ptr + i</tt>, <tt>ptr - i</tt></td>
 <td valign="top">same pointer type as <tt>ptr</tt></td>
 <td valign="top">C pointer arithmetic, scaled by the pointee size. Measured: <tt>mp + 2</tt> on <tt>[*]i32</tt> reads element 2; on a single-item <tt>*i32</tt>, <tt>p + 1</tt> emits <tt>p + 1</tt>.</td>
@@ -364,7 +364,7 @@ measured rejects:
 <th align="left"><b>Result</b></th>
 <th align="left"><b>Reject (measured)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>@ptrCast(T, expr)</tt></td>
 <td valign="top">Reinterpret a pointer as pointer type <tt>T</tt>, without looking at the pointee.</td>
 <td valign="top"><tt>error[3049]</tt> <tt>@ptrCast requires exactly two arguments: @ptrCast(T, expr)</tt>; <tt>error[3000]</tt> <tt>@ptrCast cannot discard the 'volatile' qualifier; use @volatileCast to remove it</tt>.</td>
@@ -423,7 +423,7 @@ for the full set.
 <th align="left"><b>Code</b></th>
 <th align="left"><b>Message (measured)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>[*:0]T</tt> (sentinel many-pointer)</td>
 <td valign="top"><tt>error[2000]</tt></td>
 <td valign="top"><tt>expected ']' but found ':'</tt> (the parser accepts only <tt>[*]</tt>).</td>

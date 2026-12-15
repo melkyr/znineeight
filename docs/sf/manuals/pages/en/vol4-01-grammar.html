@@ -60,7 +60,7 @@ line) and block comments (<tt>/* ... */</tt>); an unterminated block comment is
 <th align="left"><b>Spelling</b></th>
 <th align="left"><b>Source</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">identifier</td>
 <td valign="top"><tt>[A-Za-z_][A-Za-z0-9_]*</tt> (not a keyword)</td>
 <td valign="top"><tt>lexer.zig:436</tt></td>
@@ -328,7 +328,7 @@ Expressions are parsed by precedence climbing. The precedence levels are the
 <th align="left"><b>Operators</b></th>
 <th align="left"><b>Assoc.</b></th>
 </tr>
-<tr><td valign="top">1</td><td valign="top">assignment</td><td valign="top"><tt>= += -= *= /= %= &amp;= |= ^= &lt;&lt;= &gt;&gt;= +%= -%= *%= +|= -|= *|= &lt;&lt;|=</tt></td><td valign="top">non-associative (statement)</td></tr>
+<tr class="alt"><td valign="top">1</td><td valign="top">assignment</td><td valign="top"><tt>= += -= *= /= %= &amp;= |= ^= &lt;&lt;= &gt;&gt;= +%= -%= *%= +|= -|= *|= &lt;&lt;|=</tt></td><td valign="top">non-associative (statement)</td></tr>
 <tr><td valign="top">2</td><td valign="top">orelse</td><td valign="top"><tt>orelse</tt></td><td valign="top">right</td></tr>
 <tr><td valign="top">3</td><td valign="top">catch</td><td valign="top"><tt>catch</tt></td><td valign="top">right</td></tr>
 <tr><td valign="top">4</td><td valign="top">bool or</td><td valign="top"><tt>or</tt></td><td valign="top">left</td></tr>
@@ -558,7 +558,7 @@ said explicitly.
 <th align="left"><b>Result</b></th>
 <th align="left"><b>Enforced at</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>[*c]T</tt> (C-pointer many-item form)</td>
 <td valign="top"><tt>error[2000]</tt>: expected ']' but found identifier; only <tt>const</tt>/<tt>volatile</tt> qualify a many-pointer</td>
 <td valign="top"><tt>parser.zig:1177-1179</tt></td>

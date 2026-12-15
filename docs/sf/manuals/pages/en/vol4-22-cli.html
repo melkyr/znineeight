@@ -32,9 +32,9 @@ short usage text and exits 0.
 
 <h2 id="h33">Synopsis</h2>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/main.zig</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
-zig1 [options] &lt;input.z98&gt;
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
+$ zig1 [options] &lt;input.z98&gt;
 </pre></td></tr></table>
 <p>
 The text below is what <tt>zig1</tt> prints when it is invoked with no input
@@ -42,8 +42,8 @@ file (to stderr, exit 0). It documents only a subset of the options; the full
 set is the table further down.
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/main.zig</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 zig1 - Z98 self-hosted compiler - usage: zig1 [options] &lt;input.zig&gt;
   -mm&lt;N&gt;    hard pool budget in MB (default 64; pool.peak over budget -> ICE rc=3)
   -s&lt;N&gt;     spill level 0..6 (default 0 = all spills on disk; -s1..-s6 deactivate the
@@ -66,7 +66,7 @@ value attached, with no space.
 <th align="left"><b>Default</b></th>
 <th align="left"><b>Effect</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>-o</tt>, <tt>--output-dir</tt></td>
 <td valign="top">directory</td>
 <td valign="top">unset (<tt>.</tt> is used for spill paths)</td>
@@ -243,7 +243,7 @@ With <tt>-o DIR</tt> the compiler writes a self-contained C89 tree into
 <th align="left"><b>File</b></th>
 <th align="left"><b>Content</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>&lt;module&gt;_&lt;hash&gt;.c</tt>, <tt>.h</tt></td>
 <td valign="top">One pair per emitted module, carrying that module's functions, types, and declarations.</td>
 </tr>
@@ -317,7 +317,7 @@ through to the input-file case and is used as the file name:
 <th align="left"><b>Spelling</b></th>
 <th align="left"><b>Status</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>--dump-types</tt></td>
 <td valign="top">Declared (<tt>main.zig:73</tt>, <tt>main.zig:1584</tt>); never matched. <tt>zig1 --dump-types</tt> alone tries to read a file named <tt>--dump-types</tt>.</td>
 </tr>
@@ -354,7 +354,7 @@ which produces <tt>&lt;out_dir&gt;/zig1_5_clean</tt> and <tt>&lt;out_dir&gt;/lib
 <th align="left"><b>Code</b></th>
 <th align="left"><b>Meaning</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>0</tt></td>
 <td valign="top">Success; also the no-input-file case, where the usage text is printed.</td>
 </tr>

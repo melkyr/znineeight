@@ -123,8 +123,8 @@ That is <tt>error[3046]</tt>, and it is the first mistake a reader makes when
 they reach for the builtin with the wrong function:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/tasks.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 bad_frame.z98:3:44: error[3046]: @asyncFrameSize argument must be a known suspending function
 std.io.print("{}\n", .{@asyncFrameSize(plain)});
                              ^^^^^^^^^^^^^^^^^^^^^^
@@ -136,8 +136,8 @@ would have to be re-entered on every resume, which the model does not support.
 That is <tt>error[3019]</tt>:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/tasks.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 bad_defer.z98:2:26: error[3019]: @async builtin used inside a defer/errdefer body
 fn f() void { defer { _ = @asyncSuspend(null); } }
                           ^^^^^^^^^^^^^^^^^^^
@@ -157,7 +157,7 @@ same family and the Language Spec lists it beside the others.
 <th align="left"><b>Result</b></th>
 <th align="left"><b>What it does</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>@asyncFrameSize(fn)</tt></td>
 <td valign="top">integer constant</td>
 <td valign="top">the byte size of <tt>fn</tt>'s root frame; <tt>fn</tt> must
@@ -250,7 +250,7 @@ slots.
 <th align="left"><b>Field</b></th>
 <th align="left"><b>Meaning</b></th>
 </tr>
-<tr><td valign="top">0</td><td valign="top"><tt>step</tt></td>
+<tr class="alt"><td valign="top">0</td><td valign="top"><tt>step</tt></td>
 <td valign="top">pointer-sized address of <tt>__Z98Step_&lt;f&gt;</tt></td></tr>
 <tr><td valign="top">1</td><td valign="top"><tt>ctx</tt></td>
 <td valign="top">the per-task child-frame pool pointer</td></tr>
@@ -386,7 +386,7 @@ era's <a href="vol3-06-era-limits.html">no threads worth the cost</a>.
 <th align="left"><b>Piece</b></th>
 <th align="left"><b>What it is</b></th>
 </tr>
-<tr><td valign="top"><tt>Context</tt></td>
+<tr class="alt"><td valign="top"><tt>Context</tt></td>
 <td valign="top">the per-task child-frame pool described above</td></tr>
 <tr><td valign="top"><tt>Task</tt></td>
 <td valign="top"><tt>{ frame, ctx, state, cancel_requested, result, arg,

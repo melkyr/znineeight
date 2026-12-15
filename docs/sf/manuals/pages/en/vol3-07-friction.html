@@ -98,7 +98,7 @@ cannot be reproduced on this host are marked as observed.
 <th align="left"><b>The way over</b></th>
 <th align="left"><b>Where it lands</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">OpenWatcom's C89 dialect is not gcc's</td>
 <td valign="top">the emitted OpenWatcom pair (<tt>build_owc_nocrt.bat</tt> /
 <tt>build_owc_crt.bat</tt>) names the flags (<tt>/dZIG_WIN32</tt>,
@@ -238,8 +238,8 @@ a different binary on the second pass is not finished. Here is the gate from
 this host, run with the recipe in the box below:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 [seed] hop1 binary md5: 8216fedc8dd69db084d453be80f3c010
 [seed] hop2 binary md5: 8216fedc8dd69db084d453be80f3c010
 [seed] two-hop closure OK: hop1 == hop2 == 8216fedc8dd69db084d453be80f3c010
@@ -345,8 +345,8 @@ Numbering is real. A few wrong programs show the shape. Asking <tt>print</tt>
 for a format specifier it does not know:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 /tmp/t6/bad_print.z98:4:17: error[3013]: invalid print format specifier
     std.io.print("{q}\n", .{1});
                  ^^^^^^^
@@ -355,8 +355,8 @@ for a format specifier it does not know:
 Calling a method on a struct in a language with no methods:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 /tmp/t6/bad_method.z98:9:29: error[3060]: no field or member function named 'mag' in struct type
     std.io.print("{}\n", .{p.mag()});
                              ^^^
@@ -367,8 +367,8 @@ and a plain syntax slip, reported by the parser before the semantic phases even
 run:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 /tmp/t6/bad_syntax.z98:1:4: error[2000]: expected ';' but found identifier
 use std.io;
     ^^^

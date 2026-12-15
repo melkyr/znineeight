@@ -699,10 +699,22 @@ $ ZIG1=/tmp/manual_seed/zig1_5_clean PARITY_STRIP_CR=1 \
     bash scripts/win32_cross/cross_parity.sh \
     docs/sf/manuals/src/vol3/dbg-mini.z98 /dev/null \
     /tmp/manual_win/dbg-mini.expected /tmp/manual_win/dbg-mini
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 XRUNRC=0
 WINE_RC=0
 PARITY=OK
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cat /tmp/manual_win/dbg-mini/stdout.txt
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 dbg-mini: target created under DEBUG_ONLY_THIS_PROCESS
 dbg-mini: GetThreadContext = 1
 dbg-mini: VirtualQuery region = 4096
@@ -745,7 +757,7 @@ of those calls returned success under wine:
 <th align="left">Call</th>
 <th align="left">What the run returned</th>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>CreateProcessA</tt> + <tt>DEBUG_ONLY_THIS_PROCESS</tt></td>
 <td>nonzero; the target was created and attached</td>
 </tr>

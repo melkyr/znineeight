@@ -159,7 +159,7 @@ come in three pairs:
 <th align="left">Example</th>
 <th align="left">Answer for 5</th>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>==</tt></td>
 <td>equal to</td>
 <td><tt>n == 5</tt></td>
@@ -299,8 +299,8 @@ statement, so the <tt>else</tt> has nothing to attach to. The compiler says so
 plainly, and the message names the fix:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/classify.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 classify.z98:5:22: error[2000]: ';' not allowed before 'else' - use braces: if (cond) { ... } else { ... }
     if (n &gt; 0) n = 1; else n = -1;
                       ^^^^
@@ -361,9 +361,21 @@ in chapter 4:
 $ mkdir -p /tmp/manual_out
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol1/classify.z98
 $ cd /tmp/manual_out &amp;&amp; sh build_target.sh linux classify
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 Building for linux...
 Built: classify
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ./classify
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 7 is positive
 -3 is negative
 0 is zero
@@ -412,8 +424,8 @@ C and other languages is to end the first branch with a semicolon and put
 ends the <tt>if</tt> and leaves the <tt>else</tt> unattached:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/classify.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 classify.z98:5:22: error[2000]: ';' not allowed before 'else' - use braces: if (cond) { ... } else { ... }
     if (n &gt; 0) n = 1; else n = -1;
                       ^^^^
@@ -448,8 +460,8 @@ pub fn main() void {
 The parser stops at the <tt>=</tt> and reports:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/classify.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 assign_mistake.z98:5:10: error[2000]: expected ')' but found token
     if (n = 0) {
           ^

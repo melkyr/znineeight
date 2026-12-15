@@ -64,7 +64,7 @@ const Shape = union(enum) {                        // tagged union
 <th align="left"><b>Spelling</b></th>
 <th align="left"><b>Meaning</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">bare</td>
 <td valign="top"><tt>const U = union { field: T, ... };</tt></td>
 <td valign="top">The C union: one storage, the program tracks the live member.</td>
@@ -103,7 +103,7 @@ field (not a tag); in a struct it is a parse reject.
 <th align="left"><b>Bare union</b></th>
 <th align="left"><b>Struct</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>name: T</tt></td>
 <td valign="top">A variant with payload type <tt>T</tt>.</td>
 <td valign="top">A field of type <tt>T</tt>.</td>
@@ -143,7 +143,7 @@ variant, laid out as a struct pair. A packed union is measured in bits.
 <th align="left"><b>Form</b></th>
 <th align="left"><b><tt>@sizeOf</tt> / <tt>@alignOf</tt> / <tt>@bitSizeOf</tt></b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>Bits { f: f32, u: u32 }</tt></td>
 <td valign="top">bare</td>
 <td valign="top">4 / 4 / 32</td>
@@ -223,7 +223,7 @@ var u: U = .{ .b = 3000 };
 <th align="left"><b>Code</b></th>
 <th align="left"><b>Message (measured)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">an integer wider than 31 bits (<tt>u32</tt>, <tt>i64</tt>)</td>
 <td valign="top"><tt>error[3000]</tt></td>
 <td valign="top"><tt>packed union field width must be &lt;= 31 bits (u32/i64 etc. packed fields are not supported yet)</tt></td>
@@ -282,7 +282,7 @@ rejects (two level-0 <tt>error[3000]</tt>, one per offending statement):
 <th align="left"><b>Code</b></th>
 <th align="left"><b>Message (measured)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>x.i = 5</tt>, <tt>b.box = .{ ... }</tt></td>
 <td valign="top"><tt>error[3000]</tt></td>
 <td valign="top"><tt>cannot store to a tagged-union payload member; assign the whole union instead (e.g. x = .{ .i = 5 })</tt></td>
@@ -325,7 +325,7 @@ container-qualified, or a same-type alias.
 <th align="left"><b>Use (measured on the fixed compiler)</b></th>
 <th align="left"><b>Result</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>s.tag</tt></td>
 <td valign="top">The ordinal as <tt>u32</tt> (variant 0 prints <tt>0</tt>).</td>
 </tr>
@@ -398,7 +398,7 @@ unprintable payload.
 <th align="left"><b>Value, printed with <tt>{}</tt></b></th>
 <th align="left"><b>Result (measured)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>union { f: f32, u: u32 }</tt></td>
 <td valign="top"><tt>.{ ... }</tt> (placeholder, always).</td>
 </tr>

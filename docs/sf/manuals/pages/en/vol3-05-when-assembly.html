@@ -99,7 +99,7 @@ needed at all.
 <th align="left"><b>The case</b></th>
 <th align="left"><b>Why assembly is the better choice</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">A hot inner loop the compiler will not tighten</td>
 <td valign="top">a measured leaf routine beats the emitted C when the
 instruction sequence, not the algorithm, is the cost</td>
@@ -201,6 +201,10 @@ C++ form is rejected before any code is emitted:
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -o out inline_asm.z98
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 inline_asm.z98:4:8: error[2000]: expected ';' but found token
     asm volatile ("nop");
         ^^^^^^^^
@@ -244,6 +248,10 @@ $ mkdir -p out && /tmp/manual_seed/zig1_5_clean -o out asm.z98
 $ cd out && cp ../asm_forty_two.h ../asm_forty_two.s .
 $ gcc -m32 -S -I . asm_FF935E89.c -o asm.s
 $ grep asm_forty_two asm.s
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 	call	asm_forty_two@PLT
 </pre></td></tr></table>
 <p>
@@ -403,6 +411,10 @@ $ gcc -m32 -std=c89 -O0 -Wno-long-long -Wno-pointer-sign -Wno-implicit-function-
 $ gcc -m32 -Wa,--noexecstack -c asm_forty_two.s -o asm_forty_two.o
 $ gcc -m32 *.o -o asm
 $ ./asm
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 twice=42
 asm=42
 </pre></td></tr></table>
@@ -549,6 +561,10 @@ $ gcc -m32 -std=c89 -O0 -Wno-long-long -Wno-pointer-sign -Wno-implicit-function-
 $ gcc -m32 -Wa,--noexecstack -c asm_forty_two.s -o asm_forty_two.o
 $ gcc -m32 *.o -o asm
 $ ./asm
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 twice=42
 asm=42
 </pre></td></tr></table>

@@ -62,7 +62,7 @@ const Signed = enum(i32) { Neg = -1, Pos = 2 };   // explicit signed backing
 <th align="left"><b>Spelling</b></th>
 <th align="left"><b>Backing</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">inferred</td>
 <td valign="top"><tt>const E = enum { Member, ... };</tt></td>
 <td valign="top"><tt>u32</tt> (4 bytes / 32 bits), whatever the member count.</td>
@@ -84,7 +84,7 @@ the range each member value must fit. Measured on seed v90:
 <th align="left"><b><tt>@sizeOf</tt> / <tt>@bitSizeOf</tt></b></th>
 <th align="left"><b>Notes</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>enum { ... }</tt></td>
 <td valign="top">4 / 32</td>
 <td valign="top">Fixed <tt>u32</tt>.</td>
@@ -126,7 +126,7 @@ inferred <tt>Color</tt> and the <tt>u8</tt>-backed <tt>Code</tt> and prints
 <th align="left"><b>Result</b></th>
 <th align="left"><b>Notes (measured)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>enum(i32)</tt>, <tt>enum(i8)</tt>, any <tt>iN</tt></td>
 <td valign="top">accepted</td>
 <td valign="top">Signed backing; members fit <tt>-2^(N-1)</tt>..<tt>2^(N-1)-1</tt>. Negative literals, named constants, and switch prongs resolve by the signed value (<tt>repro/mi_matrix/switch_neg_enum_ok_xmod</tt>, <tt>switch_neg_enum_range_ok_xmod</tt>).</td>
@@ -186,7 +186,7 @@ const Level = enum { Low, Mid = 4, High, Neg = 100, After };
 <th align="left"><b>Rule</b></th>
 <th align="left"><b>Behavior (measured on seed v90)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">Implicit value</td>
 <td valign="top">The current auto counter; it starts at 0 and is set to <tt>value + 1</tt> after every member.</td>
 </tr>
@@ -213,7 +213,7 @@ const Level = enum { Low, Mid = 4, High, Neg = 100, After };
 <th align="left"><b>Code</b></th>
 <th align="left"><b>Message (measured)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">a non-constant initializer</td>
 <td valign="top"><tt>error[3055]</tt></td>
 <td valign="top"><tt>enum member value is not a comptime-known integer expression</tt></td>
@@ -249,7 +249,7 @@ builtin.
 <th align="left"><b>Result</b></th>
 <th align="left"><b>Notes</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>.Member</tt></td>
 <td valign="top">the enum value</td>
 <td valign="top">Shorthand; needs a known enum type from context.</td>
@@ -308,7 +308,7 @@ fn band(c: Color) i32 {
 <th align="left"><b>Rule</b></th>
 <th align="left"><b>Behavior (measured on seed v90)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>else</tt> mandatory</td>
 <td valign="top">A switch without an <tt>else</tt> rejects level-0 <tt>error[3068]</tt> <tt>switch must have an 'else' prong</tt>, in value or statement position.</td>
 </tr>
@@ -355,7 +355,7 @@ different enum, is a level-0 reject rather than a silent fall-through to
 <th align="left"><b>Code</b></th>
 <th align="left"><b>Message (measured)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>E.Purple</tt> / <tt>.Purple</tt> (unknown member)</td>
 <td valign="top"><tt>error[3071]</tt></td>
 <td valign="top"><tt>no field or member function named 'Purple' in enum type</tt>, with a related <tt>enum declared here</tt> span</td>
@@ -385,7 +385,7 @@ member name with a leading dot; <tt>{d}</tt> prints the number in decimal and
 <th align="left"><b><tt>{d}</tt></b></th>
 <th align="left"><b><tt>{x}</tt></b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">enum value <tt>e</tt> (<tt>e = .Green</tt>, ordinal 1)</td>
 <td valign="top"><tt>.Green</tt></td>
 <td valign="top"><tt>1</tt></td>
@@ -421,7 +421,7 @@ member name with a leading dot; <tt>{d}</tt> prints the number in decimal and
 <th align="left"><b>Specifier</b></th>
 <th align="left"><b>Result</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>{c}</tt> or <tt>{s}</tt> on an enum</td>
 <td valign="top"><tt>error[3013]</tt> <tt>invalid print format specifier for the argument type</tt></td>
 </tr>
@@ -445,7 +445,7 @@ rules are on the <a href="vol4-06-unions.html">Unions</a> page.
 <th align="left"><b>Use</b></th>
 <th align="left"><b>Status (measured on seed v90)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>s.tag</tt></td>
 <td valign="top">Reads the ordinal as <tt>u32</tt>; a pointer base (<tt>p.tag</tt>) auto-dereferences. <tt>p.tag = v</tt> stores through it.</td>
 </tr>

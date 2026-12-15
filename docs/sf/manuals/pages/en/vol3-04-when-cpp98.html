@@ -99,7 +99,7 @@ the project in Z98 if only part of it is in question.
 <th align="left"><b>The case</b></th>
 <th align="left"><b>Why C++98 is the better choice</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">A library that ships as C++98</td>
 <td valign="top">its interface is classes and templates, and a C ABI call needs
 a wrapper unless the library already exposes one</td>
@@ -188,6 +188,10 @@ modern compiler that stands in for the era tools here:
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ g++ -m32 -std=c++98 -O0 stack.cpp -o stack
 $ ./stack
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 out=3
 </pre></td></tr></table>
 <p>
@@ -202,6 +206,10 @@ three separate bodies, one per type:
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ nm -C tmpl | grep ' twice'
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 0000121c W double twice&lt;double&gt;(double)
 000011f4 W int twice&lt;int&gt;(int)
 00001208 W long twice&lt;long&gt;(long)
@@ -273,6 +281,10 @@ The measured sizes are the argument:
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ g++ -m32 -std=c++98 -O0 cost.cpp -o cost
 $ ./cost
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 PlainOne=4 PlainTwo=8 VOne=8 VTwo=8 ManualOne=8 ManualTwo=12
 </pre></td></tr></table>
 <p>
@@ -289,6 +301,10 @@ symbols are in the binary as soon as the class is:
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ nm -C rtti | grep -E ' (vtable|typeinfo) for '
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 00003ee0 V typeinfo for Base
 00003ed4 V typeinfo for Derived
 00003ec8 V vtable for Base
@@ -318,6 +334,10 @@ satisfy for a program that throws are visible in its symbols:
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ nm exc | grep -E '__cxa_(throw|begin_catch|end_catch)|_Unwind_Resume'
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
          U _Unwind_Resume@GCC_3.0
          U __cxa_begin_catch@CXXABI_1.3
          U __cxa_end_catch@CXXABI_1.3
@@ -444,6 +464,10 @@ symbol; the same function declared <tt>extern&nbsp;"C"</tt> keeps its plain name
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ nm mangle | grep add
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 0000117d T _Z11mangled_addii
 00001194 T unmangled_add
 </pre></td></tr></table>

@@ -111,6 +111,10 @@ the directory that holds them, and if it is missing it says so and stops:
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol2/arena.z98
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error: output directory does not exist: /tmp/manual_out
 </pre></td></tr></table>
 <p>
@@ -124,6 +128,10 @@ the directory created first:
 $ mkdir -p /tmp/manual_out
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol2/arena.z98
 $ ls /tmp/manual_out
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 arena_F3DC0DA4.c      arena_F3DC0DA4.h      build_target.sh
 c_exit.c              net_prelude.h
 std_arena_7156573C.c  std_arena_7156573C.h
@@ -156,6 +164,10 @@ here Linux:
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /tmp/manual_out
 $ sh build_target.sh linux arena
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 Building for linux...
 $CC -m32 -std=c89 -O0 -Wall -Wno-long-long -Wno-pointer-sign -Wno-implicit-function-declaration -I . -c arena_F3DC0DA4.c
 &hellip;
@@ -180,7 +192,7 @@ searched on the include path. The build script handles this by doing two things
 in one breath: it moves into its own directory, and it passes <tt>-I&nbsp;.</tt>.
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-hd" bgcolor="#c0c0c0">build_target.sh</td></tr>
 <tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 cd "$(dirname "$0")"
 &hellip;
@@ -197,6 +209,10 @@ error far from the real cause:
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ gcc -m32 -std=c89 -I . -c /tmp/manual_out/arena_F3DC0DA4.c
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 In file included from /tmp/manual_out/arena_F3DC0DA4.h:9,
                  from /tmp/manual_out/arena_F3DC0DA4.c:1:
 /tmp/manual_out/std_net_A15200CC.h:6:10: fatal error: net_prelude.h: No such file or directory
@@ -272,6 +288,10 @@ against the arena binary:
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ gdb -batch -ex 'set pagination off' -ex 'break main' -ex run \
       -ex 'bt' -ex 'info line' --args ./arena_g
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 Breakpoint 1 at 0x31e5: file arena_F3DC0DA4.c, line 406.
 
 Breakpoint 1, main () at arena_F3DC0DA4.c:406
@@ -333,6 +353,10 @@ for the plain name, and the mangled name is on the line with it.
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ grep -n 'Point_init' arena_F3DC0DA4.c
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 30:/* Point_init */
 31:zT_D17889A1_EU_47 zF_3439BCE0_Point_init(zT_F22A6288_Arena* arena, int x, int y) {
 144:    zT_22 = zF_3439BCE0_Point_init(zT_14, (int)((int)zT_18), (int)((int)zT_20));
@@ -350,6 +374,10 @@ the two scalar parameters, and walks the stack back to the entry point:
 $ gdb -batch -ex 'set pagination off' \
       -ex 'break zF_3439BCE0_Point_init' -ex run \
       -ex 'print x' -ex 'print y' -ex 'bt' --args ./arena_g
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 Breakpoint 1 at 0x2548: file arena_F3DC0DA4.c, line 40.
 cap=32 used=0
 
@@ -458,6 +486,10 @@ and the first ones show the phases in order. Here is the top of that stream:
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean --markers -o /tmp/manual_out docs/sf/manuals/src/vol2/arena.z98
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 arena perm: grew 4096 -> 16384
 arena perm: grew 16384 -> 32768
 arena perm: grew 32768 -> 65536
@@ -569,7 +601,7 @@ answer in the program or in the compiler? The table is the map.
 <th align="left"><b>The tool</b></th>
 <th align="left"><b>How you reach it</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">Your program computes the wrong value, crashes, or loops</td>
 <td valign="top"><tt>gdb</tt> on the generated C</td>
 <td valign="top">emit, build the C with <tt>-m32 -g -O0</tt>, break on the
@@ -627,6 +659,10 @@ of the debuggee. The map is written beside the root C stem and never without
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ zig1 -d --output-dir /tmp/dbg_out hello.z98
 $ ls /tmp/dbg_out/*.z98dbg.*
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 hello_&lt;HASH&gt;.z98dbg.syms  hello_&lt;HASH&gt;.z98dbg.lines  hello_&lt;HASH&gt;.z98dbg.cnames
 </pre></td></tr></table>
 <p>

@@ -91,7 +91,7 @@ available if only part of the project is in question.
 <th align="left"><b>The case</b></th>
 <th align="left"><b>Why C89 is the better choice</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">A library that only exists in C89</td>
 <td valign="top">the header and the object are C89; there is no Z98 wrapper to
 call and no reason to write one before the library works</td>
@@ -358,6 +358,10 @@ $ cd out && cp ../c_add.h ../c_add.c .
 $ gcc -m32 -std=c89 -O0 -Wall -Wno-long-long -Wno-pointer-sign -I . -c *.c
 $ gcc -m32 *.o -o sum
 $ ./sum
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 sum=42
 </pre></td></tr></table>
 <p>
@@ -378,6 +382,10 @@ set succeeds:
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ gcc -m32 -std=c89 -pedantic -Wall -I . -fsyntax-only sum_0430AE91.c
 $ echo $?
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 0
 </pre></td></tr></table>
 <p>

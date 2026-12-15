@@ -77,7 +77,7 @@ side, and produces a third.
 <th align="left">Example</th>
 <th align="left">Result</th>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>+</tt></td>
 <td>addition</td>
 <td><tt>17 + 5</tt></td>
@@ -186,7 +186,7 @@ lower one. The table below lists the levels a beginner meets, from tightest
 <th align="left">Operators</th>
 <th align="left">How they group</th>
 </tr>
-<tr>
+<tr class="alt">
 <td>highest</td>
 <td><tt>-x</tt>, <tt>!x</tt> (one value)</td>
 <td>bind to the value on their right</td>
@@ -325,9 +325,21 @@ built in chapter 4. Build the program with the default <tt>-fsafe</tt> first:
 $ mkdir -p /tmp/manual_out
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol1/math.z98
 $ cd /tmp/manual_out &amp;&amp; sh build_target.sh linux math
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 Building for linux...
 Built: math
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ./math
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 a + b = 22
 a - b = 12
 a * b = 85
@@ -357,9 +369,21 @@ the <tt>.z98</tt> file is untouched:
 $ mkdir -p /tmp/manual_fast
 $ /tmp/manual_seed/zig1_5_clean -ffast -o /tmp/manual_fast docs/sf/manuals/src/vol1/math.z98
 $ cd /tmp/manual_fast &amp;&amp; sh build_target.sh linux math
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 Building for linux...
 Built: math
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ./math
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 a + b = 22
 a - b = 12
 a * b = 85

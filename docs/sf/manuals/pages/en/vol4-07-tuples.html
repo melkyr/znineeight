@@ -64,7 +64,7 @@ fn divmod(a: i32, b: i32) Pair {     // grouped return
 <th align="left"><b>Spelling</b></th>
 <th align="left"><b>Meaning</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">type</td>
 <td valign="top"><tt>const T = struct { T1, T2 }; </tt></td>
 <td valign="top">Every member is a type in position order; no names.</td>
@@ -108,7 +108,7 @@ std.io.print("{} {} {}\n", .{ p.0, p._0, p[1] });   // 7 7 3
 <th align="left"><b>Spelling</b></th>
 <th align="left"><b>Lowering</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>t.N</tt>, <tt>t._N</tt></td>
 <td valign="top">The parser canonicalizes the numeric member to its decimal text; sema decodes the ordinal textually and reads the positional field. The name-id space is never consulted.</td>
 </tr>
@@ -142,7 +142,7 @@ all three spellings on the same element (writes through <tt>.0</tt>,
 <th align="left"><b>Code</b></th>
 <th align="left"><b>Message (measured)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">runtime index, <tt>var i: usize = 1; p[i]</tt></td>
 <td valign="top"><tt>error[3069]</tt></td>
 <td valign="top"><tt>tuple field index must be comptime-known</tt> (at the index expression)</td>
@@ -202,7 +202,7 @@ module global, and the address-and-deref write.
 <th align="left"><b>From <tt>&rarr;</tt> to</b></th>
 <th align="left"><b>Result</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">anonymous literal <tt>.{ 1, 2 }</tt> &rarr; named <tt>Pair</tt></td>
 <td valign="top">Assignable; lowered field-wise.</td>
 </tr>
@@ -251,7 +251,7 @@ truncated.
 <th align="left"><b>Tuple type</b></th>
 <th align="left"><b>Printed</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>.{ 3000000000, -3000000000 }</tt></td>
 <td valign="top"><tt>{u32, i64}</tt></td>
 <td valign="top"><tt>3000000000 -3000000000</tt></td>
@@ -295,7 +295,7 @@ type.
 <th align="left"><b>Elements</b></th>
 <th align="left"><b><tt>@sizeOf</tt> / <tt>@alignOf</tt> / <tt>@bitSizeOf</tt></b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>Pair</tt></td>
 <td valign="top"><tt>{i32, i32}</tt></td>
 <td valign="top">8 / 4 / 64</td>
@@ -345,7 +345,7 @@ std.io.print("pair {}\n", p);              // pair 7 (one placeholder consumes p
 <th align="left"><b>Print shape</b></th>
 <th align="left"><b>Result (measured)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>{}</tt> on a tuple</td>
 <td valign="top"><tt>.{ 1, 2 }</tt> (all elements, declaration order).</td>
 </tr>
@@ -403,7 +403,7 @@ cycle).
 <th align="left"><b>Shape</b></th>
 <th align="left"><b>Rule (measured)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">spelled tuple type with an array element, <tt>struct { [2]i32, i32 }</tt></td>
 <td valign="top">Level-0 <tt>error[3000]</tt> <tt>tuple types with array elements are not supported</tt> at the array element (no field-wise C assignment for an array element).</td>
 </tr>

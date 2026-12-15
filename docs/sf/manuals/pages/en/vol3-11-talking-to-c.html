@@ -233,6 +233,10 @@ designed diagnostic:
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -o out cinclude_stmt.z98
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 cinclude_stmt.z98:1:2: error[3020]: internal error: unhandled node kind in type resolution
 pub fn main() void {
   ^
@@ -267,6 +271,10 @@ Anything else is rejected at the string, before any code is emitted:
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -o out callconv_bad.z98
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 callconv_bad.z98:1:7: error[3045]: unknown calling convention in `extern`
 extern "watcom" fn foo(x: i32) i32;
        ^^^^^^^^
@@ -634,9 +642,21 @@ script, and run:
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p out && /tmp/manual_seed/zig1_5_clean -o out getenv.z98
 $ cd out && sh build_target.sh linux getenv
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 Building for linux...
 Built: getenv
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ./getenv
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 PATH: set
 Z98_CH11_NOT_SET: unset
 strlen: 12
@@ -668,6 +688,10 @@ $ ZIG1=/tmp/manual_seed/zig1_5_clean PARITY_STRIP_CR=1 \
     bash scripts/win32_cross/cross_parity.sh \
     docs/sf/manuals/src/vol3/getenv.z98 /dev/null \
     /tmp/manual_win/getenv.linuxstdout /tmp/manual_win/getenv
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 XRUNRC=0
 WINE_RC=0
 PARITY=OK

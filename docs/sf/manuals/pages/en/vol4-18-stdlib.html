@@ -78,7 +78,7 @@ pub const fold = @import("std_fold.zig");
 <th align="left"><b>Source file</b></th>
 <th align="left"><b>Holds</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>std.io</tt></td>
 <td valign="top"><tt>std_io.zig</tt></td>
 <td valign="top">Byte and string output, a signed-integer printer, the <tt>print</tt> entry point, file I/O, sleep.</td>
@@ -181,7 +181,7 @@ because open can fail.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>writeByte</tt></td>
 <td valign="top"><tt>pub fn writeByte(c: u8) void</tt></td>
 <td valign="top"><tt>void</tt></td>
@@ -271,7 +271,7 @@ format string, the accepted specifiers, and the rejections are on
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>printI32</tt></td>
 <td valign="top"><tt>pub fn printI32(v: i32) void</tt></td>
 <td valign="top"><tt>void</tt></td>
@@ -359,7 +359,7 @@ arena</a>.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>Arena</tt></td>
 <td valign="top"><tt>pub const Arena = struct { data: [*]u8, capacity: usize, used: usize };</tt></td>
 <td valign="top">&mdash;</td>
@@ -409,7 +409,7 @@ is inferred as the arena's <tt>error{OutOfMemory}</tt>.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>len</tt></td>
 <td valign="top"><tt>pub fn len(s: []const u8) usize</tt></td>
 <td valign="top"><tt>usize</tt></td>
@@ -551,7 +551,7 @@ its element width in the function name, because Z98 has no generic
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>copyU8</tt></td>
 <td valign="top"><tt>pub fn copyU8(dst: [*]u8, src: [*]const u8, n: usize) void</tt></td>
 <td valign="top"><tt>void</tt></td>
@@ -596,7 +596,7 @@ There is no <tt>f32</tt> surface.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>sqrt</tt></td>
 <td valign="top"><tt>pub fn sqrt(x: f64) f64</tt></td>
 <td valign="top"><tt>f64</tt>; non-negative input, a negative input yields NaN</td>
@@ -692,7 +692,7 @@ register context, and <tt>backtrace</tt> walks the frame chain into a
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>log</tt></td>
 <td valign="top"><tt>pub fn log(msg: []const u8) void</tt></td>
 <td valign="top"><tt>void</tt></td>
@@ -772,7 +772,7 @@ receive-path <tt>WouldBlock</tt> is normalised to <tt>Timeout</tt>.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>fd_set</tt></td>
 <td valign="top"><tt>pub const fd_set = struct { data: [128]u32 };</tt></td>
 <td valign="top">&mdash;</td>
@@ -972,7 +972,7 @@ builtins are on <a href="vol4-15-builtins.html">Builtins</a>.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>TaskState</tt></td>
 <td valign="top"><tt>pub const TaskState = enum(u8) { ready = 0, running = 1, suspended = 2, done = 3, cancelled = 4 };</tt></td>
 <td valign="top">&mdash;</td>
@@ -1121,7 +1121,7 @@ trap on out-of-range offsets via <tt>unreachable</tt> (<tt>off &lt; 32</tt>,
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>popcount32</tt></td>
 <td valign="top"><tt>pub fn popcount32(x: u32) u32</tt></td>
 <td valign="top"><tt>u32</tt></td>
@@ -1223,7 +1223,7 @@ you own.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>OsError</tt></td>
 <td valign="top"><tt>pub const OsError = error{ OutOfMemory, CwdFailed };</tt></td>
 <td valign="top">error set</td>
@@ -1282,7 +1282,7 @@ milliseconds since the epoch on POSIX, truncated to 32 bits; it wraps every
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>ticksMs</tt></td>
 <td valign="top"><tt>pub fn ticksMs() u32</tt></td>
 <td valign="top"><tt>u32</tt>; wraps about every 49.7 days</td>
@@ -1335,7 +1335,7 @@ endian-tagged append functions exist because wire and file formats need them.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>Buf</tt></td>
 <td valign="top"><tt>pub const Buf = struct { arena: *arena_mod.Arena, data: []u8, len: usize };</tt></td>
 <td valign="top">&mdash;</td>
@@ -1441,7 +1441,7 @@ combiner: <tt>acc = f(acc, x)</tt>. An empty slice returns the initial
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>foldU32</tt></td>
 <td valign="top"><tt>pub fn foldU32(xs: []const u32, acc: u32, f: fn (u32, u32) u32) u32</tt></td>
 <td valign="top"><tt>u32</tt>; no error</td>
@@ -1481,7 +1481,7 @@ internal implementation, not public modules.
 <th align="left"><b>Modules</b></th>
 <th align="left"><b>Reference page</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">Data and containers</td>
 <td valign="top"><tt>std_map</tt>, <tt>std_sort</tt>, <tt>std_heap</tt>,
 <tt>std_rle</tt>, <tt>std_parse</tt>, <tt>std_bencode</tt></td>

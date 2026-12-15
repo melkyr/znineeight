@@ -63,7 +63,7 @@ const Vec2 = struct {
 <th align="left"><b>Spelling</b></th>
 <th align="left"><b>Notes</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">named struct</td>
 <td valign="top"><tt>const S = struct { name: T, ... };</tt></td>
 <td valign="top">The form this page documents. A trailing comma is optional.</td>
@@ -117,7 +117,7 @@ var s: Sprite = .{
 <th align="left"><b>Rule</b></th>
 <th align="left"><b>Behavior (measured on seed v90)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">Field names</td>
 <td valign="top">Each field is written <tt>.name = value</tt>; the leading dot is required.</td>
 </tr>
@@ -191,7 +191,7 @@ This is exactly <tt>layoutCompute</tt>
 <th align="left"><b>Align</b></th>
 <th align="left"><b>Notes</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>void</tt></td>
 <td valign="top">0</td>
 <td valign="top">0</td>
@@ -245,7 +245,7 @@ Worked for the two three-field examples and for the Volume II <tt>Sprite</tt>:
 <th align="left"><b>Size / Align</b></th>
 <th align="left"><b>Offsets (measured)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>struct { a: u8, b: i64, c: u8 }</tt></td>
 <td valign="top">24 / 8</td>
 <td valign="top"><tt>a</tt> 0, <tt>b</tt> 8, <tt>c</tt> 16</td>
@@ -333,7 +333,7 @@ name, folded before any C is emitted, and take the type rather than a value.
 <th align="left"><b>Plain struct</b></th>
 <th align="left"><b>Packed struct</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>@sizeOf(T)</tt></td>
 <td valign="top">padded byte size</td>
 <td valign="top"><tt>(total_bits + 7) / 8</tt>, minimum 1</td>
@@ -372,7 +372,7 @@ name must be a string literal naming an existing field:
 <th align="left"><b>Code</b></th>
 <th align="left"><b>Message (measured)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>@offsetOf(U, "x")</tt> on a union</td>
 <td valign="top"><tt>error[3072]</tt></td>
 <td valign="top"><tt>expected struct type, found 'U'</tt></td>
@@ -429,7 +429,7 @@ const Header = packed struct {
 <th align="left"><b>Rule</b></th>
 <th align="left"><b>Detail</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">Admitted fields</td>
 <td valign="top"><tt>bool</tt> (one bit) or an integer type whose declared width is at most 31 bits (<tt>u1</tt>&hellip;<tt>u31</tt>, <tt>i1</tt>&hellip;<tt>i31</tt>, and the named widths). A nested <tt>packed struct</tt> is admitted by its <b>inner total width</b>, even when that exceeds 31 bits; its own fields obey the same rule.</td>
 </tr>
@@ -458,7 +458,7 @@ Two clean rejects remain, both level-0 <tt>error[3000]</tt>:
 <th align="left"><b>Shape</b></th>
 <th align="left"><b>Message (measured)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">A whole-sub-container <b>store</b> whose access chain crosses a byte-aligned (natural) container field below the packed edge &mdash; no addressable-lvalue model for the bit slice. The symmetric whole-value <b>read</b> of the same chain works.</td>
 <td valign="top"><tt>cannot write a packed-struct leaf through a byte-aligned container field in a nested packed struct (unsupported store path)</tt></td>
 </tr>
@@ -477,7 +477,7 @@ layout runs:
 <th align="left"><b>Code</b></th>
 <th align="left"><b>Message (measured)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>packed struct { a: u32 }</tt></td>
 <td valign="top"><tt>error[3000]</tt></td>
 <td valign="top"><tt>packed struct field width must be &lt;= 31 bits (u32/i64 etc. packed fields are not supported yet)</tt></td>
@@ -543,7 +543,7 @@ does not decide the layout:
 <th align="left"><b>Model = real (gcc -m32)</b></th>
 <th align="left"><b>Offsets</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>struct { a: u8, b: i64, c: u8 }</tt></td>
 <td valign="top">size 24, align 8</td>
 <td valign="top"><tt>a</tt> 0, <tt>b</tt> 8, <tt>c</tt> 16</td>

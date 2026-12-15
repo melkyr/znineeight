@@ -153,7 +153,7 @@ public API is the following, and it is the same source for both targets.
 <th align="left">Returns</th>
 <th align="left">What it does</th>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>init()</tt></td>
 <td><tt>i32</tt></td>
 <td><tt>WSAStartup(1,1)</tt> on Windows; <tt>0</tt> elsewhere</td>
@@ -559,6 +559,10 @@ builtin:
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -o out sockbuiltin.z98
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 sockbuiltin.z98:3:4: error[3000]: cannot declare variable of type void
     var s = @socketCreate(2, 1, 0);
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -797,9 +801,21 @@ script, and run:
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p out &amp;&amp; /tmp/manual_seed/zig1_5_clean -o out http-mini.z98
 $ cd out &amp;&amp; sh build_target.sh linux http-mini
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 Building for linux...
 Built: http-mini
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ./http-mini
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 http-mini: listening on port 18088
 http-mini: accepted a connection
 http-mini: request GET /hello HTTP/1.0
@@ -833,6 +849,10 @@ $ ZIG1=/tmp/manual_seed/zig1_5_clean PARITY_STRIP_CR=1 \
     bash scripts/win32_cross/cross_parity.sh \
     docs/sf/manuals/src/vol3/http-mini.z98 /dev/null \
     /tmp/manual_win/http-mini.linuxstdout /tmp/manual_win/http-mini
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 XRUNRC=0
 WINE_RC=0
 PARITY=OK

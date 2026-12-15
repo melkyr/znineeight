@@ -465,6 +465,16 @@ def code_problem(raw):
                 return "COMMAND block must use class cmd and bgcolor #f0f0f0"
             if not lines or not lines[0].startswith("$ "):
                 return "COMMAND block missing $ prompt"
+            content_lines = content.splitlines()
+            for idx, line in enumerate(content_lines):
+                if not line.strip():
+                    continue
+                if line.startswith("$ "):
+                    continue
+                prev = content_lines[idx - 1] if idx else ""
+                if prev.rstrip().endswith("\\"):
+                    continue
+                return "COMMAND block contains non-prompt output line"
         elif label == "OUTPUT":
             if cls != "out" or bg != "#ffffff":
                 return "OUTPUT block must use class out and bgcolor #ffffff"
@@ -482,9 +492,19 @@ def code_problem(raw):
             if cls is not None or bg != "#f0f0f0":
                 return "source listing must use plain code-bd bgcolor #f0f0f0"
             if "/" not in label and not re.search(
-                r"\.(?:z98|zig|sh|bat|c|h|txt)$", label
+                r"\.(?:z98|zig|sh|bat|c|h|txt)$", label, re.IGNORECASE
             ):
                 return "source listing label %r must be a file path" % label
+            first = lines[0]
+            if re.match(
+                r"^(?:error\[|warning\[|error:|memory limit|zig1 - |"
+                r"[^\s]+:\d+:\d+:\s*(?:error|warning)\[|bash |sh |timeout |"
+                r"mkdir |cd |ls |cat |md5sum |file |gcc |objdump |nm |wc |"
+                r"diff |echo |find |grep |sed |awk |\./|zig1 |&gt;|"
+                r"Building for |Hello from |\[seed\])",
+                first,
+            ) and not re.search(r"\.(?:sh|bat|c|h)$", label, re.IGNORECASE):
+                return "source-labeled block holds command or output text"
     return None
 
 
@@ -499,6 +519,8 @@ def reference_problem(raw):
             return "data table header row has no <th>"
         if re.search(r"<th[^>]*\bbgcolor\s*=", chunk, re.IGNORECASE):
             return "data table <th> still carries bgcolor"
+        if '<tr class="alt">' not in chunk:
+            return "data table missing alternating <tr class=\"alt\"> row"
         if len(re.findall(r'class="alt"', chunk)) != chunk.count(
             '<tr class="alt">'
         ):
@@ -566,8 +588,8 @@ def figure_problem(raw, page_name, start_tags):
             ) != int(vol_page.group(2)):
                 return "figure caption %s does not match page" % match.group(0)
         number = int(match.group(3))
-        if number < 1 or (number in caption_numbers):
-            return "figure caption %s has invalid sequence" % match.group(0)
+        if number != len(caption_numbers) + 1:
+            return "figure caption %s has non-contiguous sequence" % match.group(0)
         caption_numbers.append(number)
     for match in re.finditer(
         r'<table class="[^"]*\bplaceholder\b[^"]*"[^>]*>.*?</table>',
@@ -586,6 +608,11 @@ def style_guide_problem(raw):
     for cls in sorted(CALLOUT_CLASSES):
         if "<b>%s</b>" % cls not in raw:
             return "style guide callout prose missing %s" % cls
+        if '<table class="%s"' % cls not in raw:
+            return "style guide callout example missing class %s" % cls
+    for old in ("Tip.", "Caution.", "Honest note."):
+        if "<b>%s</b>" % old in raw:
+            return "style guide callout example still uses label %s" % old
     if "#e8e0e0" in raw.lower():
         return "style guide still carries old callout colour #e8e0e0"
     return None
@@ -686,6 +713,12 @@ def run_negative_self_tests():
         fail("check.py self-test", "CODE label not rejected")
     if code_problem(good_cmd.replace("$ echo hi", "echo hi")) is None:
         fail("check.py self-test", "COMMAND missing prompt not detected")
+    if code_problem(good_cmd.replace("$ echo hi", "$ echo hi\noutput")) is None:
+        fail("check.py self-test", "mixed COMMAND/output block not detected")
+    if code_problem(
+        good_src.replace("const x = 1;", "error[20]: bad diagnostic")
+    ) is None:
+        fail("check.py self-test", "source-labeled output not detected")
     if code_problem(good_out.replace("hi", "$ echo hi")) is None:
         fail("check.py self-test", "OUTPUT prompt not detected")
     if code_problem(good_out.replace("code-bd out", "code-bd cmd")) is None:
@@ -705,6 +738,10 @@ def run_negative_self_tests():
         good_data.replace('align="left">A', 'align="left" bgcolor="#e8e0e0">A')
     ) is None:
         fail("check.py self-test", "data th bgcolor not detected")
+    if reference_problem(
+        good_data.replace('<tr class="alt">', "<tr>")
+    ) is None:
+        fail("check.py self-test", "data table missing alt row not detected")
     if reference_problem(
         '<dl class="ref"><dt>x</dt></dl>'
     ) is None:
@@ -753,12 +790,22 @@ def run_negative_self_tests():
     ) is None:
         fail("check.py self-test", "wrong figure caption page not detected")
     if figure_problem(
+        '<p class="cap"><b>Figure 1.2.1</b> &mdash; A.</p>'
+        '<p class="cap"><b>Figure 1.2.3</b> &mdash; B.</p>',
+        "vol1-02-what-is-z98.html", [],
+    ) is None:
+        fail("check.py self-test", "non-contiguous figure captions not detected")
+    if figure_problem(
         '<table class="placeholder"><tr><td>x</td></tr></table>',
         "vol1-02-what-is-z98.html", [],
     ) is None:
         fail("check.py self-test", "placeholder missing fig/caption not detected")
     good_style = (
         "<b>note</b> <b>warn</b> <b>stop</b> <b>divergence</b> <b>planned</b>"
+        ' <table class="note" <table class="warn" <table class="stop"'
+        ' <table class="divergence" <table class="planned"'
+        " <b>Note.</b> <b>Warn.</b> <b>Stop.</b> <b>Divergence.</b>"
+        " <b>Planned.</b>"
     )
     if style_guide_problem(good_style) is not None:
         fail("check.py self-test", "valid style-guide callout prose rejected")
@@ -770,6 +817,10 @@ def run_negative_self_tests():
         "<b>note</b> <b>warn</b>"
     ) is None:
         fail("check.py self-test", "missing style-guide callout class not detected")
+    if style_guide_problem(
+        good_style.replace("<b>Planned.</b>", "<b>Tip.</b>")
+    ) is None:
+        fail("check.py self-test", "old callout label not detected")
 
 
 def list_html_names(directory):

@@ -135,6 +135,10 @@ byte-for-byte against the committed <tt>expected.txt</tt> and
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ bash scripts/stdlib/verify_stdlib.sh /tmp/manual_seed/zig1_5_clean repro/mi_matrix/stdlib_fileio_xmod
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 == std-lib runtime gate ==
    zig1: /tmp/manual_seed/zig1_5_clean
 PASS repro/mi_matrix/stdlib_fileio_xmod
@@ -161,6 +165,10 @@ probe existence, and catch an open failure. Run the four fixtures together.
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ bash scripts/stdlib/verify_stdlib.sh /tmp/manual_seed/zig1_5_clean repro/mi_matrix/stdlib_file_write_xmod repro/mi_matrix/stdlib_file_read_xmod repro/mi_matrix/stdlib_file_exists_xmod repro/mi_matrix/stdlib_file_openerr_xmod
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 == std-lib runtime gate ==
    zig1: /tmp/manual_seed/zig1_5_clean
 PASS repro/mi_matrix/stdlib_file_write_xmod
@@ -201,6 +209,10 @@ seek, size, rename, remove, close, flush, and a large binary stress round-trip.
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ bash scripts/stdlib/verify_stdlib.sh /tmp/manual_seed/zig1_5_clean repro/mi_matrix/stdlib_file_open_xmod repro/mi_matrix/stdlib_file_readall_xmod repro/mi_matrix/stdlib_file_writeall_xmod repro/mi_matrix/stdlib_file_seek_xmod repro/mi_matrix/stdlib_file_size_xmod repro/mi_matrix/stdlib_file_rename_xmod repro/mi_matrix/stdlib_file_remove_xmod repro/mi_matrix/stdlib_file_close_xmod repro/mi_matrix/stdlib_file_flush_xmod repro/mi_matrix/stdlib_file_stress_xmod
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 == std-lib runtime gate ==
    zig1: /tmp/manual_seed/zig1_5_clean
 PASS repro/mi_matrix/stdlib_file_open_xmod

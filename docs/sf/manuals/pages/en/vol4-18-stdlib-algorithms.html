@@ -41,7 +41,7 @@ pathfinder.
 <th align="left"><b>Source file</b></th>
 <th align="left"><b>Layer / role</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>std_rand</tt></td>
 <td valign="top"><tt>std_rand.zig</tt></td>
 <td valign="top">L5 / PCG32 and xoshiro256** generators.</td>
@@ -90,7 +90,7 @@ sampling, not a modulo reduction. A zero bound is a panic.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>Pcg32</tt></td>
 <td valign="top"><tt>pub const Pcg32 = struct { state: u64, inc: u64 };</tt></td>
 <td valign="top">&mdash;</td>
@@ -170,7 +170,7 @@ but the neighbouring lattice points are not all zero.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>OpenSimplex</tt></td>
 <td valign="top"><tt>pub const OpenSimplex = struct { perm: [256]u8, perm_grad: [256]u8 };</tt></td>
 <td valign="top">&mdash;</td>
@@ -225,7 +225,7 @@ function and the maximum state dimension is 64.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>Rk45Config</tt></td>
 <td valign="top"><tt>pub const Rk45Config = struct { abs_tol: f64, rel_tol: f64, min_step: f64, max_step: f64, max_steps: u32 };</tt></td>
 <td valign="top">&mdash;</td>
@@ -278,7 +278,7 @@ writes the single pair when <tt>out.len &gt;= 2</tt>.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>Point</tt></td>
 <td valign="top"><tt>pub const Point = struct { x: u32, y: u32 };</tt></td>
 <td valign="top">&mdash;</td>
@@ -349,7 +349,7 @@ explicitly at init.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>Particle</tt></td>
 <td valign="top"><tt>pub const Particle = struct { pos: [3]f32, prev: [3]f32, inv_mass: f32 };</tt></td>
 <td valign="top">&mdash;</td>
@@ -429,7 +429,7 @@ every reachable same-cluster node pair gets exact cluster-restricted
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>Cluster</tt></td>
 <td valign="top"><tt>pub const Cluster = struct { x0: u32, y0: u32, w: u32, h: u32 };</tt></td>
 <td valign="top">&mdash;</td>

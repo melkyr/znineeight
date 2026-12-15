@@ -107,7 +107,7 @@ negative number is the error channel.
 <th align="left">Returns</th>
 <th align="left">What it does</th>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>init()</tt></td>
 <td><tt>i32</tt></td>
 <td><tt>WSAStartup(0x0101, &amp;wsa)</tt> on Windows; <tt>0</tt> elsewhere</td>
@@ -213,6 +213,10 @@ against the committed goldens.
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 bash scripts/stdlib/verify_stdlib.sh /tmp/manual_seed/zig1_5_clean repro/mi_matrix/stdlib_net_udp_loopback_xmod repro/mi_matrix/stdlib_net_udp_bind_xmod repro/mi_matrix/stdlib_net_udp_sendto_xmod repro/mi_matrix/stdlib_net_udp_recvfrom_xmod repro/mi_matrix/stdlib_net_setnonblocking_xmod
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 == std-lib runtime gate ==
    zig1: /tmp/manual_seed/zig1_5_clean
 PASS repro/mi_matrix/stdlib_net_udp_loopback_xmod
@@ -238,9 +242,21 @@ it, run the emitted Linux build script, and run the program.
 $ rm -rf /tmp/manual_out16 &amp;&amp; mkdir -p /tmp/manual_out16
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out16 docs/sf/manuals/src/vol3/http-mini.z98
 $ cd /tmp/manual_out16 &amp;&amp; timeout 120 sh build_target.sh linux http-mini
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 Building for linux...
 Built: http-mini
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 ./http-mini | tee /tmp/manual_out16/http-mini.linuxstdout
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 http-mini: listening on port 18088
 http-mini: accepted a connection
 http-mini: request GET /hello HTTP/1.0
@@ -275,6 +291,10 @@ $ timeout 120 env ZIG1=/tmp/manual_seed/zig1_5_clean PARITY_STRIP_CR=1 \
     bash scripts/win32_cross/cross_parity.sh \
     docs/sf/manuals/src/vol3/http-mini.z98 /dev/null \
     /tmp/manual_out16/http-mini.linuxstdout /tmp/manual_win16/http-mini
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 XRUNRC=0
 WINE_RC=0
 PARITY=OK
@@ -326,15 +346,35 @@ both streams.
 $ rm -rf /tmp/manual_out_mud &amp;&amp; mkdir -p /tmp/manual_out_mud
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out_mud examples/z98/mud_server/main.zig
 $ cd /tmp/manual_out_mud &amp;&amp; timeout 120 sh build_target.sh linux mud_server
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 Building for linux...
 Built: mud_server
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight
 $ timeout 120 bash examples/z98/mud_server/demo/session.sh \
     /tmp/manual_out_mud/mud_server /tmp/mud_srv.out /tmp/mud_cli.out
 $ md5sum /tmp/mud_srv.out /tmp/mud_cli.out
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 66c8f0abb926cca7baf9a0d1692ab318  /tmp/mud_srv.out
 93147d0f0bbd983a9d844fea8b7a6fa7  /tmp/mud_cli.out
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cat /tmp/mud_srv.out
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 MUD server listening on port 4000
 New client connected
 Client disconnected

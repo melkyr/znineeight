@@ -63,7 +63,7 @@ stream functions below, <b>platform detection</b> is the language builtin
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>readFile</tt></td>
 <td valign="top"><tt>pub fn readFile(path: []const u8, alloc: *Sand) ?[]u8</tt></td>
 <td valign="top"><tt>?[]u8</tt>; <tt>null</tt> on any failure (path of 511 bytes or more, open failure, empty file, allocation failure, or a short read)</td>
@@ -120,7 +120,7 @@ write, or a failed seek is fatal and reports through <tt>panic.zig</tt>.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>streamOpen</tt></td>
 <td valign="top"><tt>pub fn streamOpen(path: []const u8, mode: [*]const u8) ?*void</tt></td>
 <td valign="top"><tt>?*void</tt>; <tt>null</tt> on a too-long path or a failed <tt>fopen</tt></td>
@@ -160,7 +160,7 @@ write, or a failed seek is fatal and reports through <tt>panic.zig</tt>.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>stdout_write</tt></td>
 <td valign="top"><tt>pub fn stdout_write(msg: []const u8) void</tt></td>
 <td valign="top"><tt>void</tt>; the write count is discarded</td>
@@ -182,7 +182,7 @@ write, or a failed seek is fatal and reports through <tt>panic.zig</tt>.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>exit</tt></td>
 <td valign="top"><tt>pub fn exit(code: u8) void</tt></td>
 <td valign="top">does not return (calls <tt>c_exit</tt>, then loops)</td>
@@ -216,7 +216,7 @@ write, or a failed seek is fatal and reports through <tt>panic.zig</tt>.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>getDefaultLibPath</tt></td>
 <td valign="top"><tt>pub fn getDefaultLibPath(buf: [*]u8, bufsize: i32) i32</tt></td>
 <td valign="top">length written excluding the NUL, or <tt>0</tt> on failure (backed by <tt>pal_get_default_lib_path</tt>)</td>
@@ -261,7 +261,7 @@ write, or a failed seek is fatal and reports through <tt>panic.zig</tt>.
 <th align="left"><b>Declaration</b></th>
 <th align="left"><b>Meaning</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>INVALID_FD</tt></td>
 <td valign="top"><tt>pub const INVALID_FD: usize = @intCast(usize, 0xFFFFFFFF);</tt></td>
 <td valign="top">Sentinel returned by <tt>fileOpen</tt> and <tt>fileRead</tt> on failure.</td>
@@ -298,7 +298,7 @@ edx, esi, edi</tt>) and mirrors <tt>std.debug.TrapContext</tt>.
 <th align="left"><b>Signature</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>pal_print_stdout</tt></td>
 <td valign="top"><tt>void pal_print_stdout(const char* msg, usize len)</tt></td>
 <td valign="top">Write to stdout (<tt>WriteConsoleA</tt>/<tt>WriteFile</tt> on Windows, <tt>write(1, ...)</tt> on POSIX).</td>

@@ -43,7 +43,7 @@ that does not is paired with the idiom that works.
 <th align="left"><b>The way over</b></th>
 <th align="left"><b>Diagnostic or source</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">No <tt>anyerror</tt></td>
 <td valign="top">Declare the set (<tt>const MyError = error{ Bad };</tt>) or
 use an anonymous error union <tt>!T</tt>. Failures are declared, not erased.</td>
@@ -203,7 +203,7 @@ row names the shipped substitute.
 <th align="left"><b>Status</b></th>
 <th align="left"><b>The way over</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">Value-producing labelled blocks</td>
 <td valign="top"><tt>const n = blk: { ... break :blk 1; };</tt> does not parse.
 Only value-less <tt>break :blk;</tt> is supported.</td>
@@ -334,7 +334,7 @@ era's answer, and each is measured in
 <th align="left"><b>Absent</b></th>
 <th align="left"><b>The era alternative</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top">A package manager</td>
 <td valign="top">Vendor the third-party source into the tree, which is what a
 1998 project shipped.</td>

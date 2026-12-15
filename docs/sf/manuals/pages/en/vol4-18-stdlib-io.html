@@ -41,7 +41,7 @@ PAL support files, not in the compiler PAL.
 <th align="left"><b>Source file</b></th>
 <th align="left"><b>Layer / role</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>std_file</tt></td>
 <td valign="top"><tt>std_file.zig</tt></td>
 <td valign="top">L3 / binary-safe files and directories.</td>
@@ -91,7 +91,7 @@ not an error; <tt>write</tt> may write fewer bytes than requested, so
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>FileError</tt></td>
 <td valign="top"><tt>pub const FileError = error{ OpenFailed, ReadFailed, WriteFailed, SeekFailed, SizeFailed, FlushFailed, RemoveFailed, RenameFailed, OpenDirFailed, ReadDirFailed, OutOfMemory };</tt></td>
 <td valign="top">error set</td>
@@ -259,7 +259,7 @@ panic.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>StdinError</tt></td>
 <td valign="top"><tt>pub const StdinError = error{OutOfMemory, Io};</tt></td>
 <td valign="top">error set</td>
@@ -301,7 +301,7 @@ run a scheduler.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>StreamError</tt></td>
 <td valign="top"><tt>pub const StreamError = file_mod.FileError;</tt></td>
 <td valign="top">error set alias</td>
@@ -414,7 +414,7 @@ the tracker client behind z9torr.
 <th align="left"><b>Returns / error</b></th>
 <th valign="top"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>Url</tt></td>
 <td valign="top"><tt>pub const Url = struct { host: []const u8, port: u16, path: []const u8, query: []const u8 };</tt></td>
 <td valign="top">&mdash;</td>

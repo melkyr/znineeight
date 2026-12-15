@@ -41,7 +41,7 @@ None of them changes <tt>std.zig</tt>.
 <th align="left"><b>Source file</b></th>
 <th align="left"><b>Layer / role</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>std_map</tt></td>
 <td valign="top"><tt>std_map.zig</tt></td>
 <td valign="top">L4 / three concrete Robin Hood hash maps.</td>
@@ -100,7 +100,7 @@ address, clock, or process id enters the hash.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>Map32x32</tt></td>
 <td valign="top"><tt>pub const Map32x32 = struct { entries: [*]Entry32x32, capacity: usize, len: usize, mask: usize };</tt></td>
 <td valign="top">&mdash;</td>
@@ -233,7 +233,7 @@ insertion sort. The sort is in place, allocates nothing, and is not stable.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>Sortable</tt></td>
 <td valign="top"><tt>pub const Sortable = struct { lenFn: fn(*void) usize, lessFn: fn(*void, usize, usize) bool, swapFn: fn(*void, usize, usize) void, data: *void };</tt></td>
 <td valign="top">&mdash;</td>
@@ -295,7 +295,7 @@ growth leaves the heap and the arena untouched. <tt>heapPop</tt>,
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>HeapItem</tt></td>
 <td valign="top"><tt>pub const HeapItem = struct { key: i64, value: *void };</tt></td>
 <td valign="top">&mdash;</td>
@@ -363,7 +363,7 @@ value with the high bit set, uses a run token.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>encodedLen</tt></td>
 <td valign="top"><tt>pub fn encodedLen(src: []const u8) usize</tt></td>
 <td valign="top"><tt>usize</tt>; no allocation</td>
@@ -411,7 +411,7 @@ caller's buffer and return a slice into that buffer.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>parseInt</tt></td>
 <td valign="top"><tt>pub fn parseInt(s: []const u8) ?i32</tt></td>
 <td valign="top"><tt>?i32</tt>; <tt>null</tt> on malformed input or overflow</td>
@@ -498,7 +498,7 @@ and PEX.
 <th align="left"><b>Returns / error</b></th>
 <th align="left"><b>Purpose</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>Value</tt></td>
 <td valign="top"><tt>pub const Value = union(enum) { int_val: i64, bytes: []const u8, list: []Value, dict: []Entry };</tt></td>
 <td valign="top">&mdash;</td>

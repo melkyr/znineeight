@@ -146,6 +146,10 @@ the system <tt>python3</tt>; there is no build step and no declared failure.
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight
 $ timeout 120 python3 docs/sf/manuals/src/vol5/portpy/tally.py
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 apples 8
 pears 6
 average 7
@@ -404,9 +408,21 @@ $ rm -rf /tmp/portpy_z98
 $ mkdir -p /tmp/portpy_z98
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/portpy_z98 docs/sf/manuals/src/vol5/portpy/tally.z98
 $ cd /tmp/portpy_z98 &amp;&amp; timeout 120 sh build_target.sh linux tally
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 Building for linux...
 Built: tally
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 ./tally
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 apples 8
 pears 6
 average 7
@@ -427,6 +443,10 @@ generated C89:
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ grep -n 'average(' /tmp/portpy_z98/tally_*.c | head -1
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 189:zT_0DA61B72_EU_6 zF_175EB228_average(zT_851341DD_Tally t) {
 </pre></td></tr></table>
 <p>
@@ -447,7 +467,7 @@ form; each is a place a direct transliteration stalls:
 <th align="left"><b>Python reaches for</b></th>
 <th align="left"><b>Z98 shape instead</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>dict</tt> literals and <tt>d[key]</tt></td>
 <td valign="top">a struct over a slice and a scan; the compiler writes its own
 maps the same way</td>

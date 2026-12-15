@@ -86,6 +86,10 @@ pub fn main() void {
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out/err1
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/err1 err1.z98
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 err1.z98:7:36: error[20]: identifier 'total' is not declared or imported in this module
     std.io.print("total is {}\n", .{total});
                                     ^^^^^
@@ -126,6 +130,10 @@ pub fn main() void {
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/err2 err2.z98
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 err2.z98:4:4: error[3014]: variable must be initialized; use '= undefined' to opt out
     var count: i32;
     ^^^^^^^^^^^^^^^
@@ -175,6 +183,10 @@ pub fn main() void {
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/err3 err3.z98
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 err3.z98:4:4: error[3002]: cannot assign to immutable variable
     n = n * 2;
     ^
@@ -226,6 +238,10 @@ pub fn main() void {
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/err4 err4.z98
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 err4.z98:3:0: error[3003]: missing return: not all control paths return a value
 fn sign(n: i32) i32 {
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -281,6 +297,10 @@ pub fn main() void {
 <tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/err5 err5.z98
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 err5.z98:6:14: error[3057]: local declaration shadows an earlier declaration in an enclosing scope
         const count: i32 = 5;
               ^^^^^
@@ -322,7 +342,7 @@ two meanings in nested scopes.
 <th align="left">What the compiler saw</th>
 <th align="left">What to write instead</th>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>error[20]</tt></td>
 <td>a name that was never declared</td>
 <td>declare it, or use the name that exists</td>

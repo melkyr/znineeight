@@ -53,7 +53,7 @@ supports: a 32-bit machine where <tt>int</tt> is four bytes.
 <th align="left"><b>C89 equivalent</b></th>
 <th align="left"><b>Size</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>i8</tt>, <tt>i16</tt>, <tt>i32</tt>, <tt>i64</tt></td>
 <td>signed char, short, int, __int64</td>
 <td>1, 2, 4, 8 bytes</td>
@@ -154,7 +154,7 @@ source declare?". For <tt>u3</tt> the answers are one byte and three bits; for
 <th align="left"><b><tt>@sizeOf</tt> (carrier)</b></th>
 <th align="left"><b><tt>@bitSizeOf</tt> (width)</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>u1</tt></td>
 <td>1</td>
 <td>1</td>
@@ -305,7 +305,7 @@ compiler has, measured:
 <th align="left"><b>Where the conversion happens</b></th>
 <th align="left"><b>What the compiler does today</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td><tt>var a: usize = v;</tt> (declaration)</td>
 <td><tt>warning[3000]</tt>, then converts; the program builds and runs</td>
 </tr>
@@ -329,8 +329,8 @@ the end of this page writes both warned forms on purpose; here is the
 compiler's own output for them, from the build transcript:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/types2.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 docs/sf/manuals/src/vol2/types2.z98:27:4: warning[3000]: type mismatch in variable declaration -- initialization type may not be compatible with declared type
     var a: usize = v;
     ^^^^^^^^^^^^^^^^^
@@ -474,9 +474,9 @@ Build the compiler once from the committed seed, then emit and compile the
 program, exactly as in chapter 12:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/types2.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
-bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/manual_seed
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
+$ bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/manual_seed
 </pre></td></tr></table>
 <p>
 The result is <tt>/tmp/manual_seed/zig1_5_clean</tt> with the standard library
@@ -488,6 +488,10 @@ part of the build output; the program then runs to the end:
 <tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol2/types2.z98
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 docs/sf/manuals/src/vol2/types2.z98:27:4: warning[3000]: type mismatch in variable declaration -- initialization type may not be compatible with declared type
     var a: usize = v;
     ^^^^^^^^^^^^^^^^^
@@ -498,10 +502,26 @@ docs/sf/manuals/src/vol2/types2.z98:28:6: warning[3000]: type mismatch in assign
       ^
 note: source: i32
 note: target: type
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /tmp/manual_out &amp;&amp; sh build_target.sh linux types2
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 Building for linux...
 Built: types2
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ./types2
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 u1  value=1 @sizeOf=1 @bitSizeOf=1
 u3  value=5 @sizeOf=1 @bitSizeOf=3
 i7  value=-3 @sizeOf=1 @bitSizeOf=7

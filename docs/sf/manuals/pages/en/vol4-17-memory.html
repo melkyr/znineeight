@@ -71,7 +71,7 @@ observable.
 <th align="left"><b>Signature</b></th>
 <th align="left"><b>Semantics</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>std.arena.init(data: []u8) Arena</tt></td>
 <td valign="top">Record <tt>data.ptr</tt> as <tt>data</tt>, <tt>data.len</tt> as
 <tt>capacity</tt>, and set <tt>used = 0</tt>. Infallible: the buffer already
@@ -180,7 +180,7 @@ standard answer is two arenas with two lifetimes:
 <th align="left"><b>Holds</b></th>
 <th align="left"><b>Reset</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><b>Permanent</b></td>
 <td valign="top">Data that lives for the whole run: global symbols, persistent
 nodes, the structures the program is "about".</td>
@@ -233,7 +233,7 @@ pub const CompilerAlloc = struct {
 <th align="left"><b>Tier</b></th>
 <th align="left"><b>Lifetime / contents</b></th>
 </tr>
-<tr><td valign="top"><tt>permanent</tt></td>
+<tr class="alt"><td valign="top"><tt>permanent</tt></td>
 <td valign="top">The whole compile: interned strings, the module registry, types
 that survive every phase.</td></tr>
 <tr><td valign="top"><tt>module</tt></td>
@@ -298,7 +298,7 @@ tripwire &mdash; and the measured accounting is on
 <th align="left"><b>Meaning</b></th>
 <th align="left"><b>Default</b></th>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>-mm&lt;N&gt;</tt></td>
 <td valign="top">Stop the compile when the pool high-water exceeds N&nbsp;MB.
 The gate checks the pool, not the live tier sum. As a host tripwire it defaults
@@ -324,8 +324,8 @@ on disk, <tt>-s6</tt> all in RAM; emission is identical in every mode.</td>
 <tt>max_mem</tt> (in KB), and on overflow prints
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 memory limit exceeded: pool limit=&lt;N&gt;K pool=&lt;M&gt;K
 </pre></td></tr></table>
 <p>
@@ -333,8 +333,8 @@ then aborts with status&nbsp;3. A malformed gate is a clean command-line error
 with status&nbsp;1:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error: -mm&lt;N&gt; requires a decimal MB size (e.g. -mm64)
 error: -s&lt;N&gt; requires a decimal level 0..6 (e.g. -s0 all on disk, -s6 all in RAM)
 </pre></td></tr></table>

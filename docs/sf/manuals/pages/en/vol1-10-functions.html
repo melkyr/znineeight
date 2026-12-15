@@ -257,9 +257,21 @@ built in chapter 4:
 $ mkdir -p /tmp/manual_out
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol1/functions.z98
 $ cd /tmp/manual_out &amp;&amp; sh build_target.sh linux functions
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 Building for linux...
 Built: functions
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ./functions
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 add(2, 3) is 5
 max(4, 9) is 9
 max(12, 3) is 12
@@ -327,8 +339,8 @@ fn bump(n: i32) i32 {
 }
 </pre></td></tr></table>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/functions.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 param_mistake.z98:2:4: error[3002]: cannot assign to immutable variable
     n = n + 1;
     ^
@@ -356,8 +368,8 @@ Computing <tt>n / 2</tt> and then doing nothing with it is not returning it, so
 the compiler refuses the function:
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/functions.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 return_mistake.z98:1:0: error[3003]: missing return: not all control paths return a value
 fn half(n: i32) i32 {
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -380,8 +392,8 @@ nothing, so there is no value to store. Asking for one is rejected:
 const x = show(3);
 </pre></td></tr></table>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/functions.z98</td></tr>
-<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 void_mistake.z98:8:4: error[3000]: cannot declare variable of type void
     const x = show(3);
     ^^^^^^^^^^^^^^^^^^
