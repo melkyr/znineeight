@@ -201,7 +201,13 @@ sed 's/^/       /' "$OUT/imports.log"
 echo "== source assertions =="
 CLIP_SRC="$APP_DIR/clip.zig"
 MAIN_SRC="$APP_DIR/main.zig"
-RES_SRC="$ROOT/examples/z98/z98res/main.zig"
+RES_SRC="$OUT/z98res_src.txt"
+cat "$ROOT/examples/z98/z98res/main.zig" \
+    "$ROOT/examples/z98/z98res/config.zig" \
+    "$ROOT/examples/z98/z98res/menu.zig" \
+    "$ROOT/examples/z98/z98res/qr.zig" \
+    "$ROOT/examples/z98/z98res/ingest.zig" \
+    "$ROOT/examples/z98/z98res/supervision.zig" >"$RES_SRC"
 if grep -Fq 'std_shell_clip.zig' "$CLIP_SRC" \
     && grep -Fq '.filterText' "$CLIP_SRC" \
     && ! grep -Fq 'fn filterText' "$CLIP_SRC" \

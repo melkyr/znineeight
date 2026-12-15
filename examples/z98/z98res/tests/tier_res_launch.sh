@@ -602,7 +602,13 @@ wineserver -k >/dev/null 2>&1 || true
 
 # --- Source assertions ------------------------------------------------------
 echo "== source assertions =="
-SRC="$APP_DIR/main.zig"
+SRC="$OUT/z98res_src.txt"
+cat "$APP_DIR/main.zig" \
+    "$APP_DIR/config.zig" \
+    "$APP_DIR/menu.zig" \
+    "$APP_DIR/qr.zig" \
+    "$APP_DIR/ingest.zig" \
+    "$APP_DIR/supervision.zig" >"$SRC"
 SAMPLE="$APP_DIR/resident.ini.sample"
 if grep -Fq 'const WALL_TIMER_MS: u32 = 6 * 60 * 60 * 1000;' "$SRC"; then
     pass_case "main.zig: WALL_TIMER_MS is 6*60*60*1000"

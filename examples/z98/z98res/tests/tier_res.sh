@@ -139,7 +139,13 @@ sed 's/^/       /' "$OUT/imports.log"
 
 # --- Resident loop and wall/menu source assertions -------------------------
 echo "== resident loop / wall source =="
-SRC="examples/z98/z98res/main.zig"
+SRC="$OUT/z98res_src.txt"
+cat "$ROOT/examples/z98/z98res/main.zig" \
+    "$ROOT/examples/z98/z98res/config.zig" \
+    "$ROOT/examples/z98/z98res/menu.zig" \
+    "$ROOT/examples/z98/z98res/qr.zig" \
+    "$ROOT/examples/z98/z98res/ingest.zig" \
+    "$ROOT/examples/z98/z98res/supervision.zig" >"$SRC"
 SAMPLE="examples/z98/z98res/resident.ini.sample"
 if grep -Fq 'MsgWaitForMultipleObjectsEx' "$SRC" \
     && grep -Fq 'PeekMessageA' "$SRC" \

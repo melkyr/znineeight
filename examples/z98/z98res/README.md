@@ -12,7 +12,7 @@ window/menu/tray and five tasks:
 | 4 | ingest | 5 s | `ReadDir` poll of `COLLECT\INBOX`, one `z98wall.exe --ingest` worker per file |
 
 The drop engine is `../z98drop/drop.zig`; the capture writer is the public
-`writeShot` entry in `../z98shot/main.zig`. There is no second drop or capture
+`writeShot` entry in `../z98shot/shot.zig`. There is no second drop or capture
 implementation. The wall task launches the no-arg `z98wall.exe --once` worker
 through `residentLaunch` (`spawn_wait`, 120 s bounded wait, explicit cwd = exe
 dir, singleton) at startup and re-launches it on each `WM_TIMER`; the worker

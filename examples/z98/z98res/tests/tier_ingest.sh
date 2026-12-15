@@ -37,7 +37,7 @@ RES_EXE="$OUT/z98res.exe"
 CROSS="$ROOT/scripts/win32_cross/cross_nocrt.sh"
 WALL_SRC="examples/z98/z98wall/main.zig"
 WALL_INGEST="examples/z98/z98wall/ingest.zig"
-RES_SRC="examples/z98/z98res/main.zig"
+RES_SRC="$OUT/z98res_src.txt"
 VIEWFIX="$ROOT/examples/z98/z98view/tests/fixtures"
 WALLFIX="$ROOT/examples/z98/z98wall/tests/fixtures"
 WINEPREFIX="${WINEPREFIX:-$OUT/wineprefix}"
@@ -230,6 +230,12 @@ fi
 
 # --- Source assertions -----------------------------------------------------
 echo "== source assertions =="
+cat "$ROOT/examples/z98/z98res/main.zig" \
+    "$ROOT/examples/z98/z98res/config.zig" \
+    "$ROOT/examples/z98/z98res/menu.zig" \
+    "$ROOT/examples/z98/z98res/qr.zig" \
+    "$ROOT/examples/z98/z98res/ingest.zig" \
+    "$ROOT/examples/z98/z98res/supervision.zig" >"$RES_SRC"
 if grep -Fq -- '--ingest' "$WALL_SRC" \
     && grep -Fq 'crypto.crc32' "$WALL_SRC" \
     && grep -Fq '"INBOX"' "$WALL_SRC" \

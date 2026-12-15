@@ -2,7 +2,7 @@
 
 `z98shot.exe` captures the primary screen and writes a 24-bit BMP. It is the
 P5-M2 foreground companion to the `z98res` resident hub and uses the shared
-shot writer in [`main.zig`](main.zig). It is a no-CRT Win9x PE32 tool; no PNG
+shot writer in [`shot.zig`](shot.zig). It is a no-CRT Win9x PE32 tool; no PNG
 or JPEG output is produced in M2.
 
 ## Usage
