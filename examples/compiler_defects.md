@@ -445,6 +445,10 @@ fix the member name. Doc-only entry; no further compiler fix authorized here.
 
 **Durable repro:** `repro/compiler_defects/D21_oracle_ref_staleness/`.
 
+**R9 mi_matrix doc-only probe:** `repro/mi_matrix/d21_oracle_ref_xmod/NOTES.md`
+(documentation-only check contract; no runtime entry; current `check.sh` rc 1,
+`stale 0.15.2 references: 148`).
+
 The recorded parity oracle is **Zig 0.17.1** (D16 / Task 9j; archive
 `sha256 3581863e…` in
 `repro/mi_matrix/known_excluded/d15_parity/results/compilers.txt`; binary

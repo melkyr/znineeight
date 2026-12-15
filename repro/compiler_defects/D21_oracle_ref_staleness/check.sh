@@ -14,7 +14,7 @@ for p in $PATHS; do
     count=$((count + n))
 done
 
-printf 'authoritative oracle: Zig 0.17.1\n'
+printf 'authoritative oracle: Zig 0.17\n'
 printf 'stale 0.15.2 references: %d\n' "$count"
 
 if [ "$count" -ne 0 ]; then

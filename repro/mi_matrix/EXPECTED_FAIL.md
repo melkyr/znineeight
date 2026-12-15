@@ -14569,3 +14569,18 @@ Compiler: `/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637
 Exact per-probe commands and full stderr outputs are in `NOTES.md`; canonical
 shapes all fired, no ladder was required.
 
+### D21 — Task R9
+
+Documentation-only probe; no runtime `expected.txt`/`expected.rc`, no runtime
+`mi_matrix` entry (`NOTES.md` record plus existing check script only).
+
+| Defect | Fixture | Current observed RED | GREEN contract |
+|--------|---------|----------------------|----------------|
+| D21 | `repro/mi_matrix/d21_oracle_ref_xmod/NOTES.md` + `repro/compiler_defects/D21_oracle_ref_staleness/check.sh` | `bash repro/compiler_defects/D21_oracle_ref_staleness/check.sh` rc 1, stderr empty; `authoritative oracle: Zig 0.17`; `stale 0.15.2 references: 148`; `result: FAIL (stale 0.15.2 references remain)` | rc 0; `stale 0.15.2 references: 0`; `result: PASS`; no bulk historical rewrite |
+
+Exact commands, per-path breakdown (`sf/src` 54, `sf/docs/tech_docs` 34,
+`docs/reference` 26, `docs/sf` 34), GREEN contract, and recorded Zig 0.17.1
+oracle hashes (archive `3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a`,
+binary `58959f01285c05a74276f09327b551d42ed6006bf325a78dc661a024e314987b`) are
+in `NOTES.md`. Doc-only exception; no runtime ladder applies.
+
