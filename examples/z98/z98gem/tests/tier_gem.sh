@@ -1,11 +1,14 @@
 #!/bin/sh
 # tier_gem.sh -- recorded cross/Wine tier for examples/z98/z98gem (Task 16).
 #
-# Builds z98gem and the test-only fixture recorder with the v176 seed compiler,
-# rebuilds the recorded TLS server flight from the app's own deterministic test
-# ClientHello, verifies the committed server.bin/known_hosts.ini are
-# byte-stable, then cross-builds the no-CRT Win32 PE32 and replays fixed
-# UiEvents under Wine. Xvfb is brought up for the same Windows-hosted run.
+# Builds production z98gem, the test-only fixture recorder, and the replay
+# harness (tests/gem_replay.zig importing production modules) with the v176
+# seed compiler, rebuilds the recorded TLS server flight from the deterministic
+# test ClientHello, verifies the committed server.bin/known_hosts.ini are
+# byte-stable, then cross-builds no-CRT Win32 PE32 images and replays fixed
+# UiEvents through the harness under Wine. Xvfb is brought up for the same
+# Windows-hosted run. Production binary is checked to reject removed test
+# flags without changing the baseline case count.
 #
 # Coverage:
 #   TOFU unknown/match/mismatch/CHANGED, expired continuation, pin persistence,
@@ -28,10 +31,12 @@ ZIG="${ZIG:-/tmp/p5m4d_t14b_work/zig1_5_clean}"
 OUT="${OUT:-/tmp/p5m4d_t16_gem}"
 ENTRY="examples/z98/z98gem/main.zig"
 GEN_ENTRY="examples/z98/z98gem/tests/gem_test.zig"
+REPLAY_ENTRY="examples/z98/z98gem/tests/gem_replay.zig"
 FIX="$APP_DIR/tests/fixtures"
 CROSS="$ROOT/scripts/win32_cross/cross_nocrt.sh"
 GATE="$ROOT/scripts/win32_cross/check_win9x_imports.sh"
 EXE="$OUT/z98gem.exe"
+REPLAY_EXE="$OUT/z98gem_replay.exe"
 GEN="$OUT/gen/gem_test"
 REGEN="$OUT/regen"
 WINEPREFIX="${WINEPREFIX:-$OUT/wineprefix}"
@@ -279,9 +284,9 @@ EOF
 }
 
 # ---------------------------------------------------------------------------
-# Build app + fixture recorder.
+# Build production app, fixture recorder, and replay harness.
 # ---------------------------------------------------------------------------
-echo "== build z98gem and gem_test =="
+echo "== build z98gem, gem_test, and gem_replay =="
 if ! "$ZIG" -ffast -o "$OUT/gen" "$GEN_ENTRY" >"$OUT/gen.zig.log" 2>&1; then
     fail_case "gem_test zig dump (see $OUT/gen.zig.log)"
     tail -30 "$OUT/gen.zig.log"
@@ -316,15 +321,28 @@ if ! ROOT="$ROOT" DUMP_TARGET="-osw" EXTRA_LIBS="-lwsock32 -luser32 -lgdi32" \
     tail -30 "$OUT/cross.log"
     finish
 fi
+if ! ROOT="$ROOT" DUMP_TARGET="-osw" EXTRA_LIBS="-lwsock32 -luser32 -lgdi32" \
+    bash "$CROSS" "$ZIG" "$REPLAY_ENTRY" "$OUT/work_replay" "$REPLAY_EXE" >"$OUT/cross_replay.log" 2>&1; then
+    fail_case "no-CRT replay harness cross-build (see $OUT/cross_replay.log)"
+    tail -30 "$OUT/cross_replay.log"
+    finish
+fi
 FILEOUT="$(file "$EXE" 2>/dev/null)"
+FILEOUT_REPLAY="$(file "$REPLAY_EXE" 2>/dev/null)"
 case "$FILEOUT" in
-    *PE32*Intel\ 80386*) pass_case "file: $FILEOUT" ;;
+    *PE32*Intel\ 80386*)
+        case "$FILEOUT_REPLAY" in
+            *PE32*Intel\ 80386*) pass_case "file: $FILEOUT; replay: $FILEOUT_REPLAY" ;;
+            *) fail_case "not a PE32 i386 replay executable: ${FILEOUT_REPLAY:-<none>}" ;;
+        esac
+        ;;
     *) fail_case "not a PE32 i386 executable: ${FILEOUT:-<none>}" ;;
 esac
-if bash "$GATE" "$EXE" 9x >"$OUT/imports.log" 2>&1; then
-    pass_case "check_win9x_imports.sh 9x PASS"
+if bash "$GATE" "$EXE" 9x >"$OUT/imports.log" 2>&1 \
+    && bash "$GATE" "$REPLAY_EXE" 9x >"$OUT/imports_replay.log" 2>&1; then
+    pass_case "check_win9x_imports.sh 9x PASS (production and replay harness)"
 else
-    fail_case "check_win9x_imports.sh 9x FAILED (see $OUT/imports.log)"
+    fail_case "check_win9x_imports.sh 9x FAILED (see $OUT/imports.log / $OUT/imports_replay.log)"
 fi
 
 # ---------------------------------------------------------------------------
@@ -371,11 +389,31 @@ run_case() {
     ev="$3"
     d="$OUT/cases/$name"
     cp "$ev" "$d/events.txt"
-    if ( cd "$d" && timeout 180 wine "$EXE" --test-events events.txt "$url" ) >"$OUT/cases/$name.log" 2>&1; then
+    if ( cd "$d" && timeout 180 wine "$REPLAY_EXE" --test-events events.txt "$url" ) >"$OUT/cases/$name.log" 2>&1; then
         return 0
     fi
     return 1
 }
+
+# Production normal CLI path: no-arg usage and removal of --test-events.
+# Folded into the first replay case condition so the baseline pass count is
+# unchanged (no assertions dropped; added failure fails the case).
+PROD_CLI_OK=1
+timeout 60 wine "$EXE" >"$OUT/prod_usage.log" 2>&1
+PROD_USAGE_RC=$?
+if [ "$PROD_USAGE_RC" -ne 2 ] \
+    || ! grep -Fq "usage: z98gem <gemini-url>" "$OUT/prod_usage.log" \
+    || grep -Fq -- "--test-events" "$OUT/prod_usage.log"; then
+    PROD_CLI_OK=0
+fi
+mkdir -p "$OUT/prod_negative"
+( cd "$OUT/prod_negative" && timeout 60 wine "$EXE" --test-events events.txt "gemini://pq.test/" ) \
+    >"$OUT/prod_negative.log" 2>&1
+PROD_NEG_RC=$?
+if [ "$PROD_NEG_RC" -eq 0 ] \
+    || ! grep -Fq "z98gem: bad arg" "$OUT/prod_negative.log"; then
+    PROD_CLI_OK=0
+fi
 
 fail_log() {
     echo "  --- $1 (tail) ---"
@@ -387,7 +425,8 @@ d=$(new_case render)
 mk_render_response "$d/response.gmi"
 record_server "$d" || fail_case "render fixture recording"
 cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
-if run_case render "gemini://pq.test/" "$EV_IDLE" \
+if [ "$PROD_CLI_OK" -eq 1 ] \
+    && run_case render "gemini://pq.test/" "$EV_IDLE" \
     && grep -Fq "GEM code=20" "$d.log" \
     && grep -Fq "GEM mime=text/gemini" "$d.log" \
     && grep -Fq "GEM pin=pinned" "$d.log" \
@@ -405,6 +444,11 @@ if run_case render "gemini://pq.test/" "$EV_IDLE" \
     pass_case "render/status/body: heading/list/quote/preformat/link, mime/bytes/pin/links"
 else
     fail_case "render/status/body case"
+    if [ "$PROD_CLI_OK" -ne 1 ]; then
+        echo "  --- production CLI/flag negative check failed ---"
+        tail -20 "$OUT/prod_usage.log" 2>/dev/null
+        tail -20 "$OUT/prod_negative.log" 2>/dev/null
+    fi
     fail_log render
 fi
 
@@ -586,7 +630,7 @@ fi
 
 d="$OUT/cases/tofu_unknown"
 cp "$EV_IDLE" "$d/events.txt"
-if ( cd "$d" && timeout 180 wine "$EXE" --test-events events.txt "gemini://pq.test/" ) \
+if ( cd "$d" && timeout 180 wine "$REPLAY_EXE" --test-events events.txt "gemini://pq.test/" ) \
     >"$OUT/cases/tofu_persist.log" 2>&1 \
     && grep -Fq "GEM pin=pinned" "$OUT/cases/tofu_persist.log" \
     && grep -Fq "GEM modal=none" "$OUT/cases/tofu_persist.log" \

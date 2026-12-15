@@ -7,13 +7,13 @@ frozen stdlib Gemini codec. It is not an HTTP client.
 ## Usage
 
 ```text
-z98gem [--test-events <path>] <gemini-url>
+z98gem <gemini-url>
 ```
 
 Normal use opens the window, fetches the URL, and drives the address bar,
-document pane, and status bar. `--test-events` is test-only: it replays fixed
-`UiEvent` records (`kind target ch code mods x y button clicks wheel cmd
-now_ms cols rows`) from a file and is not part of normal CLI.
+document pane, and status bar. Test-only event replay lives in
+`tests/gem_replay.zig`, which imports the production `transport.zig`,
+`render.zig`, and `ui.zig` modules and is not part of the production CLI.
 
 ## Features
 
@@ -51,11 +51,12 @@ body are local; no credentials are stored.
 
 ## Testing
 
-`tests/tier_gem.sh` records the TLS server flight from the app's deterministic
-test ClientHello (matching the app's `offer_aes256=true` config),
-cross-builds a no-CRT PE32 with
-`scripts/win32_cross/cross_nocrt.sh`, and replays fixed events under Wine/Xvfb
-with a sibling `response.gmi` script. It covers TOFU unknown/match/mismatch/
+`tests/tier_gem.sh` records the TLS server flight from the deterministic test
+ClientHello (matching the app's `offer_aes256=true` config), cross-builds
+no-CRT PE32 production and replay-harness images with
+`scripts/win32_cross/cross_nocrt.sh`, and replays fixed events through
+`tests/gem_replay.zig` under Wine/Xvfb with a sibling `response.gmi` script.
+The production binary is also checked to reject removed test flags. It covers TOFU unknown/match/mismatch/
 CHANGED with host/fingerprint/first-seen/not-after fields, persistence, expired
 continuation, same-host/different-port pins, header classes, distinct Gemini
 status 60 via `tests/fixtures/status60.gmi`, redirect cap/loop,
