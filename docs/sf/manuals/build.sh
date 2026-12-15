@@ -276,7 +276,7 @@ def render_page(meta, pages_by_rel, lang_inc, nav_inc, foot_inc, top_inc, seed_i
     out.append('<link rel="next" href="%s">\n' % rels["next"])
     out.append("</head>\n")
     out.append(
-        '<body bgcolor="#fffff0" text="#000000" link="#000080" '
+        '<body bgcolor="#ffffff" text="#000000" link="#000080" '
         'vlink="#800080" alink="#800080" onload="preload()">\n'
     )
     out.append("<center>\n")
@@ -285,23 +285,21 @@ def render_page(meta, pages_by_rel, lang_inc, nav_inc, foot_inc, top_inc, seed_i
     )
     out.append("<tr>\n")
     out.append(
-        '<td colspan="2" class="langbar" bgcolor="#c8c0a0" align="right">'
+        '<td colspan="2" class="langbar" bgcolor="#c0c0c0" align="right">'
         "%s</td>\n" % lang_inc.strip("\n")
     )
     out.append("</tr>\n")
     out.append("<tr>\n")
     out.append(
-        '<td width="170" valign="top" class="sidebar" bgcolor="#c8c0a0">\n'
+        '<td width="170" valign="top" class="sidebar" bgcolor="#c0c0c0">\n'
     )
     out.append(
         '<img src="%sgfx/spacer.gif" width="170" height="1" alt=""><br>\n'
         % base
     )
-    out.append('<font size="1">\n')
     out.append(nav + "\n")
     if nav_vol:
         out.append(nav_vol + "\n")
-    out.append("</font>\n")
     out.append("</td>\n")
     out.append('<td width="590" valign="top" class="body">\n')
     out.append(
@@ -316,7 +314,7 @@ def render_page(meta, pages_by_rel, lang_inc, nav_inc, foot_inc, top_inc, seed_i
     out.append("</tr>\n")
     out.append("<tr>\n")
     out.append(
-        '<td colspan="2" class="navbtns" bgcolor="#c8c0a0">\n'
+        '<td colspan="2" class="navbtns" bgcolor="#c0c0c0">\n'
         "%s\n</td>\n" % foot
     )
     out.append("</tr>\n")

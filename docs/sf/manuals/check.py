@@ -1996,10 +1996,13 @@ def check_chrome(parsed):
         '  "http://www.w3.org/TR/REC-html40/loose.dtd">\n',
         '<meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">\n',
         '<meta name="generator" content="z98doc 0.1">\n',
-        '<body bgcolor="#fffff0" text="#000000" link="#000080" '
+        '<body bgcolor="#ffffff" text="#000000" link="#000080" '
         'vlink="#800080" alink="#800080" onload="preload()">\n',
         '<center>\n<table width="760" border="0" cellpadding="0" cellspacing="0">\n',
-        '<font size="1">\n<p><b>Z98 Manual</b></p>\n',
+        '<td colspan="2" class="langbar" bgcolor="#c0c0c0" align="right">',
+        '<td width="170" valign="top" class="sidebar" bgcolor="#c0c0c0">\n',
+        '<p><b>Z98 Manual</b></p>\n',
+        '<td colspan="2" class="navbtns" bgcolor="#c0c0c0">\n',
     )
     for path, raw, page in parsed:
         name = distrel(path)
@@ -2007,6 +2010,9 @@ def check_chrome(parsed):
         for snippet in common:
             if snippet not in raw:
                 fail(name, "shared skeleton/chrome differs from expected frame")
+        for stale in ("bgcolor=\"#fffff0\"", "bgcolor=\"#c8c0a0\"", '<font size="1">'):
+            if stale in raw:
+                fail(name, "stale skeleton markup %r" % stale)
         problem = onload_problem(page.start_tags)
         if problem is not None:
             fail(name, problem)
