@@ -1075,6 +1075,12 @@ coercion. Next free slot after this entry is **D32**.
 
 **Durable repro:** `repro/mi_matrix/array_of_slices_literal_xmod/`.
 
+**R6 mi_matrix durable repro (formalized in place):**
+`repro/mi_matrix/array_of_slices_literal_xmod/` (check/dump rc 0; gcc rc 1
+`slice = unsigned char*`, runner `GCCFAIL`; GREEN `alpha\r\n|beta\r\n`, rc 0;
+old bare-array-assignment symptom no longer emits on v179; ladder in
+`NOTES.md`).
+
 **Symptom.** An array literal whose elements are string literals and whose
 expected element type is a slice (`[]const u8`) stays a compile-time FAIL. The
 element coercion `string literal → []const u8` is required inside the untyped

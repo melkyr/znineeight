@@ -14532,3 +14532,13 @@ Compiler: `/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637
 Runtime-contract fixture with committed `expected.txt`/`expected.rc` (tracked as
 intentional current RED under `run_fixtures.sh` until fixed).
 
+### D30 — Task R6
+
+| Defect | Fixture | Current observed RED (seed v179) | GREEN contract |
+|--------|---------|----------------------------------|----------------|
+| D30 | `repro/mi_matrix/array_of_slices_literal_xmod/` | check/dump rc 0; gcc rc 1 `incompatible types when assigning to type ...Slice... from type 'unsigned char *'` (`slice = pointer`); runner `GCCFAIL`; old bare-array-assignment symptom absent on v179 (ladder in `NOTES.md`) | dump/gcc/build/run rc 0; stdout `alpha\r\n|beta\r\n`, rc 0 |
+
+Compiler: `/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637`).
+Runtime-contract fixture with committed `expected.txt`/`expected.rc` (tracked as
+intentional current RED under `run_fixtures.sh` until fixed).
+
