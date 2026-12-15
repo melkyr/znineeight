@@ -967,6 +967,10 @@ remains an independent open defect; no hidden-name hardening is claimed.
 
 **Durable repro:** `repro/compiler_defects/I8_hidden_name_exported_collision/`.
 
+**R5 mi_matrix durable repro:** `repro/mi_matrix/d29_hidden_name_exported_xmod/`
+(dump/gcc/build rc 0 with pointer-conversion warnings; runtime silent garbage
+varying by run, rc 0; GREEN `7 2 8`, rc 0).
+
 **Symptom.** An internal function returning a plain fixed-size array uses a
 hidden C result parameter literally spelled `zT_array_result`. If the program
 also emits a C-visible identifier with the same spelling (for example an

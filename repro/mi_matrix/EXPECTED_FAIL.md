@@ -14522,3 +14522,13 @@ Compiler: `/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637
 Runtime-contract fixture with committed `expected.txt`/`expected.rc` (tracked as
 intentional current RED under `run_fixtures.sh` until fixed).
 
+### D29 — Task R5
+
+| Defect | Fixture | Current observed RED (seed v179) | GREEN contract |
+|--------|---------|----------------------------------|----------------|
+| D29 | `repro/mi_matrix/d29_hidden_name_exported_xmod/` | check/dump rc 0; gcc/build rc 0 with pointer-conversion warnings; runtime silent wrong pointer-derived garbage (varies by run), rc 0; runner `NONDETERMINISTIC` | dump/gcc/build/run rc 0; stdout `7 2 8\n`, rc 0 |
+
+Compiler: `/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637`).
+Runtime-contract fixture with committed `expected.txt`/`expected.rc` (tracked as
+intentional current RED under `run_fixtures.sh` until fixed).
+
