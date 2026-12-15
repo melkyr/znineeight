@@ -1193,6 +1193,9 @@ building `qrtool` on the M1 trusted-base branch; app-side workaround used.
 
 **Durable repro:** `repro/compiler_defects/D32_module_const_first_match/`.
 
+**R1 mi_matrix durable repro:** `repro/mi_matrix/d32_module_const_shadow_xmod/`
+(`main.zig` current RED `D32 main=2`, GREEN `D32 main=5`; `control.zig` `5`).
+
 **Symptom.** An app-local constant with the same spelling as a constant in an
 imported module changes the imported module’s compile-time type. In the repro,
 `lib.zig` has `pub const MAX_CELLS: usize = 4` and `S.cells: [MAX_CELLS]u8`;
@@ -1225,6 +1228,9 @@ compiler battery.
 **Status:** OPEN (2026-12-07, seed v165; no compiler fix authorized). Found while
 implementing the `z98view` 2,000,000-pixel app cap; a stdlib parameter-rename
 workaround was used and shipped in seed v166.
+
+**Durable repro:** `repro/mi_matrix/d33_intcast_param_shadow_xmod/`
+(current RED `D33=0`, GREEN `D33=1`).
 
 **Symptom.** A function parameter named `max_pixels` is ignored when the same
 function imports a module with `pub const max_pixels`. Inside
@@ -1548,6 +1554,10 @@ lowering defects.
 
 **Status:** OPEN (2026-12-08, seed v166; no compiler fix authorized).
 
+**Durable repro:** `repro/mi_matrix/d37_local_module_const_index_xmod/`
+(current RED `error[3062]: index 61 outside array of length 8`; GREEN
+`D37=8 36 61`).
+
 **Symptom.** The full gate fixture
 `repro/mi_matrix/stdlib_pathfind_plus_xmod/main.zig` fails at
 `sf/src/std_net.zig:899` on `out[count] = all[i];` with
@@ -1614,6 +1624,11 @@ the emitted C shows the wrong array lengths and the valid KAT vectors fail (or
 trap) under `-fsafe`; with the unique-prefixed constants both vectors pass in
 either import order. `examples/z98/z98tls/main.zig` reproduced the same defect
 before the rename (it previously pinned `std_slhdsa` first as a workaround).
+
+**R1 local-module durable repro:** `repro/mi_matrix/d38_cross_module_const_order_xmod/`
+declares same-named top-level `K`/`Q` and distinct arrays in local modules;
+hostile import order leaks the first module's values/sizes (current RED
+`D38=4 4 3329 3329`, GREEN `D38=4 8 3329 8380417`).
 
 **Root cause.** The frozen emitter resolves an unqualified identifier in
 generated C by first-match across emitted module symbols, not by the owning

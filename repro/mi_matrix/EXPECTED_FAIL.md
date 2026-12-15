@@ -14479,3 +14479,16 @@ Open compiler-defect R/I repro fixtures and outcomes are recorded here as R task
 complete; see `examples/compiler_defects.md` and
 `docs/superpowers/plans/2026-12-15-compiler-defects-ri-plan.md`.
 
+### Name-resolution family — Task R1
+
+| Defect | Fixture | Current observed RED (seed v179) | GREEN contract |
+|--------|---------|----------------------------------|----------------|
+| D32 | `repro/mi_matrix/d32_module_const_shadow_xmod/` | stdout `D32 main=2\n`, rc 0 | stdout `D32 main=5\n`, rc 0; `control.zig` `5\n` |
+| D33 | `repro/mi_matrix/d33_intcast_param_shadow_xmod/` | stdout `D33=0\n`, rc 0 | stdout `D33=1\n`, rc 0 |
+| D37 | `repro/mi_matrix/d37_local_module_const_index_xmod/` | dump/check rc 2, `error[3062]: index 61 outside array of length 8` | stdout `D37=8 36 61\n`, rc 0 |
+| D38 | `repro/mi_matrix/d38_cross_module_const_order_xmod/` | stdout `D38=4 4 3329 3329\n`, rc 0 | stdout `D38=4 8 3329 8380417\n`, rc 0 |
+
+Compiler: `/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637`).
+All four are runtime-contract fixtures with committed `expected.txt`/`expected.rc`
+(tracked as intentional current RED under `run_fixtures.sh` until fixed).
+
