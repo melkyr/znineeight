@@ -27,7 +27,27 @@ pub const Block = blockmod.Block;
 pub const BlockInsn = blockmod.BlockInsn;
 pub const BlockOp = blockmod.BlockOp;
 
-pub const Emit = struct { code: [*]u8, len: usize, cap: usize };
+const Label = struct { at: [256]usize, n: usize };
+
+pub const Emit = struct {
+    code: [*]u8,
+    len: usize,
+    cap: usize,
+    epilogue: Label,
+    helper_called: bool,
+    cur_pc: u16,
+};
+
+pub fn emitInit(code: [*]u8, cap: usize) Emit {
+    return Emit{
+        .code = code,
+        .len = 0,
+        .cap = cap,
+        .epilogue = Label{ .at = undefined, .n = 0 },
+        .helper_called = false,
+        .cur_pc = 0,
+    };
+}
 
 const HELPER_READ_ADDR: u32 = @intCast(u32, @ptrToInt(helpers.helperRead8));
 const HELPER_WRITE_ADDR: u32 = @intCast(u32, @ptrToInt(helpers.helperWrite8));
@@ -79,12 +99,6 @@ const C_CF: u8 = 0;
 const C_TRUE: u8 = 1;
 const C_FALSE: u8 = 2;
 const C_OLD: u8 = 3;
-
-const Label = struct { at: [256]usize, n: usize };
-
-var g_epilogue: Label = undefined;
-var g_helper_called: bool = false;
-var g_cur_pc: u16 = 0;
 
 pub fn emitByte(e: *Emit, b: u8) bool {
     if (e.len > e.cap) return false;
@@ -284,7 +298,7 @@ fn emitInterruptCheck(e: *Emit) void {
     emitAndRegImm32(e, 0, 0x1F);
     emitCmpRegImm8(e, 0, 0);
     emitJcc(e, 4, &l_no);
-    emitJmp(e, &g_epilogue);
+    emitJmp(e, &e.epilogue);
     labelPatch(e, &l_no);
 }
 
@@ -542,7 +556,7 @@ fn emitPagePtr(e: *Emit) void {
 }
 
 fn emitHelperRead(e: *Emit, io: bool) void {
-    g_helper_called = true;
+    e.helper_called = true;
     _ = emitByte(e, 0x51);
     _ = emitByte(e, 0xFF);
     _ = emitByte(e, 0x74);
@@ -561,7 +575,7 @@ fn emitHelperRead(e: *Emit, io: bool) void {
 }
 
 fn emitHelperWrite(e: *Emit, io: bool) void {
-    g_helper_called = true;
+    e.helper_called = true;
     emitMovzxR32Mem8(e, 0, 4, 0x0C);
     _ = emitByte(e, 0x50);
     _ = emitByte(e, 0x51);
@@ -1180,58 +1194,58 @@ fn emitJumpInsn(e: *Emit, insn: BlockInsn) void {
     if (insn.b == 2) {
         emitMovzxR32R16(e, 0, 7);
         emitMovMemDispR32(e, 4, L_NEXT_PC, 0);
-        emitJmp(e, &g_epilogue);
+        emitJmp(e, &e.epilogue);
         return;
     }
     if (insn.a == 4) {
         emitSetNextPc(e, insn.imm);
-        emitJmp(e, &g_epilogue);
+        emitJmp(e, &e.epilogue);
         return;
     }
     var l_taken: Label = undefined;
     labelReset(&l_taken);
     emitCondJcc(e, insn.a, &l_taken);
-    emitJmp(e, &g_epilogue);
+    emitJmp(e, &e.epilogue);
     labelPatch(e, &l_taken);
     emitCycleAdd(e, 4);
     emitSetNextPc(e, insn.imm);
-    emitJmp(e, &g_epilogue);
+    emitJmp(e, &e.epilogue);
 }
 
 fn emitCallInsn(e: *Emit, insn: BlockInsn) void {
-    const ret_addr: u16 = g_cur_pc +% @intCast(u16, insnLen(insn));
+    const ret_addr: u16 = e.cur_pc +% @intCast(u16, insnLen(insn));
     if (insn.a == 4 or insn.b == 1) {
         emitPushImm16(e, ret_addr);
         emitSetNextPc(e, insn.imm);
-        emitJmp(e, &g_epilogue);
+        emitJmp(e, &e.epilogue);
         return;
     }
     var l_taken: Label = undefined;
     labelReset(&l_taken);
     emitCondJcc(e, insn.a, &l_taken);
-    emitJmp(e, &g_epilogue);
+    emitJmp(e, &e.epilogue);
     labelPatch(e, &l_taken);
     emitCycleAdd(e, 12);
     emitPushImm16(e, ret_addr);
     emitSetNextPc(e, insn.imm);
-    emitJmp(e, &g_epilogue);
+    emitJmp(e, &e.epilogue);
 }
 
 fn emitRetInsn(e: *Emit, insn: BlockInsn) void {
     if (insn.a == 4) {
         emitPopReturn(e);
         if (insn.b == 1) emitSetImeTrue(e);
-        emitJmp(e, &g_epilogue);
+        emitJmp(e, &e.epilogue);
         return;
     }
     var l_taken: Label = undefined;
     labelReset(&l_taken);
     emitCondJcc(e, insn.a, &l_taken);
-    emitJmp(e, &g_epilogue);
+    emitJmp(e, &e.epilogue);
     labelPatch(e, &l_taken);
     emitCycleAdd(e, 12);
     emitPopReturn(e);
-    emitJmp(e, &g_epilogue);
+    emitJmp(e, &e.epilogue);
 }
 
 fn emitCbShift(e: *Emit, kind: u8, idx: u8) void {
@@ -1573,6 +1587,9 @@ fn emitEpilogue(e: *Emit) void {
 }
 
 pub fn emitBlock(e: *Emit, block: *const Block) bool {
+    labelReset(&e.epilogue);
+    e.helper_called = false;
+    e.cur_pc = 0;
     var i: usize = 0;
     var pc: u16 = block.start_pc;
     while (i < @intCast(usize, block.len)) : (i += 1) {
@@ -1584,7 +1601,6 @@ pub fn emitBlock(e: *Emit, block: *const Block) bool {
     }
 
     const start: usize = e.len;
-    labelReset(&g_epilogue);
     emitPrologue(e);
     emitSetNextPc(e, block.start_pc);
     i = 0;
@@ -1592,18 +1608,18 @@ pub fn emitBlock(e: *Emit, block: *const Block) bool {
     while (i < @intCast(usize, block.len)) : (i += 1) {
         const insn: BlockInsn = block.insns[i];
         const len: u8 = insnLen(insn);
-        g_cur_pc = pc;
-        g_helper_called = false;
+        e.cur_pc = pc;
+        e.helper_called = false;
         emitSetNextPc(e, pc +% @intCast(u16, len));
         emitSetInstrCycles(e, blockmod.insnCycles(insn));
         emitCycleAdd(e, blockmod.insnCycles(insn));
         emitInsn(e, insn);
-        if (g_helper_called) emitInterruptCheck(e);
+        if (e.helper_called) emitInterruptCheck(e);
         pc = pc +% @intCast(u16, len);
     }
     const epilogue_at: usize = e.len;
     emitEpilogue(e);
-    labelPatchAt(e, &g_epilogue, epilogue_at);
+    labelPatchAt(e, &e.epilogue, epilogue_at);
     if (e.len > e.cap) {
         if (start <= e.cap) e.len = start;
         return false;

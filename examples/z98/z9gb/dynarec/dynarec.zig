@@ -439,7 +439,7 @@ fn translate(d: *Dynarec, cpu: *Cpu, bus: *Bus, bank: u16, pc: u16) ?*Entry {
             cachemod.dynarecFlush(d);
             start = 0;
         }
-        var e = x86mod.Emit{ .code = d.mem + start, .len = 0, .cap = BLOCK_MAX_BYTES };
+        var e = x86mod.emitInit(d.mem + start, BLOCK_MAX_BYTES);
         if (!x86mod.emitBlock(&e, &blk)) {
             d.stats.rejected +%= 1;
             return null;

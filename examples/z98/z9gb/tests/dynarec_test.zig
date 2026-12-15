@@ -218,7 +218,7 @@ fn releaseCode() void {
 fn runEmitted(blk: *const Block) u32 {
     if (!ensureCode()) return 0xFFFFFFFF;
     const cap: usize = if (@isWindows()) cachemod.CODE_CACHE_BYTES else MAP_BYTES;
-    var e = x86mod.Emit{ .code = g_code, .len = 0, .cap = cap };
+    var e = x86mod.emitInit(g_code, cap);
     if (!x86mod.emitBlock(&e, blk)) return 0xFFFFFFFE;
     if (@isWindows()) cachemod.flushRange(&g_emit_cache, 0, e.len);
     var ctx = DynCtx{ .cpu = &g_cpu, .bus = &g_bus, .ppu = &g_ppu, .cycles = 0, .instr_cycles = 0, .ppu_pending = 0, .ppu_advanced_dots = 0 };
@@ -1309,7 +1309,7 @@ fn testEmitterRejects() void {
         checkBool("code mapping", false, true);
         return;
     }
-    var e = x86mod.Emit{ .code = g_code, .len = 0, .cap = MAP_BYTES };
+    var e = x86mod.emitInit(g_code, MAP_BYTES);
     var blk: Block = makeBlock(.jump, 4, 0, 0x1234, 16);
     checkBool("accept jump", x86mod.emitBlock(&e, &blk), true);
     blk = makeBlock(.call, 4, 0, 0x1234, 24);
@@ -1324,6 +1324,72 @@ fn testEmitterRejects() void {
     checkBool("reject invalid ld", x86mod.emitBlock(&e, &blk), false);
     blk = makeBlock(.nop, 0, 0, 0, 4);
     checkBool("accept nop", x86mod.emitBlock(&e, &blk), true);
+}
+
+fn testEmitStateIsolation() void {
+    if (!ensureCode()) {
+        checkBool("emit state isolation mapping", false, true);
+        return;
+    }
+    var helper_blk: Block = makeHelperReadBlock(1, 0);
+    helper_blk.start_pc = 0xBEEF;
+    var nop_blk: Block = makeBlock(.nop, 0, 0, 0, 4);
+    nop_blk.start_pc = 0xC010;
+    var call_blk: Block = makeBlock(.call, 4, 0, 0x1234, 24);
+    call_blk.start_pc = 0xC123;
+
+    var e1 = x86mod.emitInit(g_code, 16384);
+    var e2 = x86mod.emitInit(g_code + 16384, 16384);
+    checkBool("emit init defaults", e1.len == 0 and e1.helper_called == false and e1.cur_pc == 0 and e1.epilogue.n == 0, true);
+    checkBool("emit init defaults second", e2.len == 0 and e2.helper_called == false and e2.cur_pc == 0 and e2.epilogue.n == 0, true);
+
+    checkBool("emit e1 helper ok", x86mod.emitBlock(&e1, &helper_blk), true);
+    const e1_helper_len: usize = e1.len;
+    checkBool("emit e1 helper state", e1.helper_called == true and e1.cur_pc == 0xBEEF and e1.epilogue.n == 0, true);
+
+    e1.epilogue.n = 3;
+    e1.epilogue.at[0] = 0x1357;
+    e1.helper_called = false;
+    e1.cur_pc = 0x1111;
+
+    checkBool("emit e2 nop ok", x86mod.emitBlock(&e2, &nop_blk), true);
+    const e2_nop_len: usize = e2.len;
+    checkBool("emit e2 nop state", e2.helper_called == false and e2.cur_pc == 0xC010 and e2.epilogue.n == 0, true);
+    checkBool("emit e1 untouched by e2", e1.epilogue.n == 3 and e1.epilogue.at[0] == 0x1357 and e1.helper_called == false and e1.cur_pc == 0x1111, true);
+
+    checkBool("emit e2 call ok", x86mod.emitBlock(&e2, &call_blk), true);
+    checkBool("emit e2 call state", e2.helper_called == true and e2.cur_pc == 0xC123 and e2.epilogue.n == 0, true);
+    checkBool("emit e1 still untouched", e1.epilogue.n == 3 and e1.epilogue.at[0] == 0x1357 and e1.helper_called == false and e1.cur_pc == 0x1111, true);
+
+    checkBool("emit e1 interleaved nop ok", x86mod.emitBlock(&e1, &nop_blk), true);
+    checkBool("emit e1 reset at entry", e1.helper_called == false and e1.cur_pc == 0xC010 and e1.epilogue.n == 0, true);
+    checkBool("emit e2 untouched by e1", e2.cur_pc == 0xC123 and e2.helper_called == true and e2.epilogue.n == 0, true);
+
+    var ref1 = x86mod.emitInit(g_code + 32768, 8192);
+    checkBool("emit ref helper ok", x86mod.emitBlock(&ref1, &helper_blk), true);
+    checkBool("emit ref helper len", ref1.len == e1_helper_len, true);
+    var same: bool = true;
+    var i: usize = 0;
+    while (i < e1_helper_len) : (i += 1) {
+        if (e1.code[i] != ref1.code[i]) same = false;
+    }
+    checkBool("emit interleaved helper bytes", same, true);
+
+    var ref2 = x86mod.emitInit(g_code + 32768, 8192);
+    checkBool("emit ref nop ok", x86mod.emitBlock(&ref2, &nop_blk), true);
+    checkBool("emit ref nop len", ref2.len == e2_nop_len, true);
+    same = true;
+    i = 0;
+    while (i < e2_nop_len) : (i += 1) {
+        if (e2.code[i] != ref2.code[i]) same = false;
+    }
+    checkBool("emit interleaved nop bytes", same, true);
+    same = true;
+    i = 0;
+    while (i < ref2.len) : (i += 1) {
+        if (e1.code[e1_helper_len + i] != ref2.code[i]) same = false;
+    }
+    checkBool("emit reentrant append bytes", same and e1.len == e1_helper_len + ref2.len, true);
 }
 
 fn testEmitMultiInsn() void {
@@ -1845,7 +1911,7 @@ fn testEmitBufferOverflowRejected() void {
         return;
     }
     var blk: Block = makeHelperReadBlock(12, 52);
-    var e = x86mod.Emit{ .code = g_code, .len = 0, .cap = 3500 };
+    var e = x86mod.emitInit(g_code, 3500);
     checkBool("emit buffer overflow rejected", x86mod.emitBlock(&e, &blk), false);
 
     setupHelperRom(64);
@@ -2785,6 +2851,7 @@ pub fn main() void {
     testLdA16Sp();
     testLdC();
     testEmitterRejects();
+    testEmitStateIsolation();
     testEmitMultiInsn();
     testEmitJumps();
     testEmitCallRet();
