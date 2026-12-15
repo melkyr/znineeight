@@ -37,11 +37,11 @@ These are the limits the language itself carries, from spec &sect;5. None is
 silent: a limit that reaches the compiler is a numbered diagnostic, and a limit
 that does not is paired with the idiom that works.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Limit</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>The way over</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Diagnostic or source</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Limit</b></th>
+<th align="left"><b>The way over</b></th>
+<th align="left"><b>Diagnostic or source</b></th>
 </tr>
 <tr>
 <td valign="top">No <tt>anyerror</tt></td>
@@ -123,23 +123,27 @@ Two of these limits have a direct snippet. A function parameter declared
 <tt>anytype</tt> and one declared with a <tt>comptime</tt> type are both
 rejected at the signature:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn f(x: anytype) void { _ = x; }
 // error[16]: anytype not supported in Z98
 
 fn id(comptime T: type, x: T) T { return x; }
 // error[2000]: expected ':' but found identifier
-</pre>
+</pre></td></tr></table>
 <p>
 A member call on a value is rejected where it appears, with a note naming the
 declaration:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const s = S{ .x = 1 };
 s.bar();
 // error[3060]: no field or member function named 'bar' in struct type
 // note: struct declared here
-</pre>
+</pre></td></tr></table>
 
 <h2 id="h144">Permanently dropped</h2>
 <p>
@@ -156,20 +160,24 @@ The <tt>static</tt> keyword is not in the token set, so <tt>static var</tt> does
 not parse. Use a container-level <tt>var</tt> for state that persists across
 calls:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 static var g: i32 = 0;
 // error[2000]: expected ';' but found 'var'
 
 var g: i32 = 0; // file/container scope, persists across calls
 fn bump() void { g = g + 1; }
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h167"><tt>do ... while</tt> loops</h3>
 <p>
 <tt>do ... while</tt> is dropped. Use the equivalent <tt>while (true)</tt> with
 an early <tt>break</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 do {} while (cond);
 // error[2000]: expected ';' but found 'while'
 
@@ -177,7 +185,7 @@ while (true) {
     body();
     if (!cond) break;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Caveat: <tt>continue</tt> in this emulation skips the condition test and
 re-enters the body, unlike a real <tt>do ... while</tt>.
@@ -189,11 +197,11 @@ These features appear in Z98 design and plan documents but are not implemented
 in the current self-hosted compiler (spec &sect;7.2). Do not rely on them. Each
 row names the shipped substitute.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Feature</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Status</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>The way over</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Feature</b></th>
+<th align="left"><b>Status</b></th>
+<th align="left"><b>The way over</b></th>
 </tr>
 <tr>
 <td valign="top">Value-producing labelled blocks</td>
@@ -297,7 +305,9 @@ The value-producing labelled block and the unsupported builtins above are
 verified against the seed compiler; each line is a fragment of a function
 body, shown with the diagnostic it produces:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const n = blk: { break :blk 1; };
 // error[2000]: expected ';' but found integer literal
 
@@ -306,7 +316,7 @@ _ = @typeInfo(i32);
 
 _ = @errorName(e);
 // error[3000]: unsupported builtin function
-</pre>
+</pre></td></tr></table>
 <p>
 The substitutes compile: a value-less labelled block
 (<tt>blk: { break :blk; }</tt>), a named struct, and a module-level
@@ -319,10 +329,10 @@ Three items are absences of tooling rather than of the language. Each has the
 era's answer, and each is measured in
 <a href="vol3-02-honesty-inventory.html">Volume III, the honesty inventory</a>.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Absent</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>The era alternative</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Absent</b></th>
+<th align="left"><b>The era alternative</b></th>
 </tr>
 <tr>
 <td valign="top">A package manager</td>

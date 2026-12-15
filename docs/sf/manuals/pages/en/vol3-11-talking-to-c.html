@@ -98,10 +98,12 @@ A C function that Z98 calls is declared with <tt>extern</tt>. The ordinary form
 names the return type and the parameters exactly as a Z98 function does, but
 there is no body and the declaration ends in a semicolon:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/getenv.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 extern "c" fn getenv(name: [*]const u8) [*]u8;
 extern "c" fn strlen(s: [*]const u8) usize;
-</pre>
+</pre></td></tr></table>
 <p>
 The type mapping is direct, and it is worth reading the two declarations above
 carefully. A C <tt>char *</tt> is <tt>[*]const u8</tt> when Z98 only reads
@@ -119,9 +121,11 @@ the second is the explicit spelling, and the sample uses it because it documents
 the intent. The other convention on this target is <tt>stdcall</tt>, the one the
 32-bit Win32 API uses:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/getenv.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 extern "stdcall" fn MessageBoxA(hwnd: ?*void, text: [*]const u8, caption: [*]const u8, flags: u32) i32;
-</pre>
+</pre></td></tr></table>
 <p>
 A word about that declaration before the details below: <tt>?*void</tt> is the
 Z98 spelling of a possibly-null <tt>void *</tt> in a parameter position, but as
@@ -146,20 +150,24 @@ fixed-argument call can be left to an implicit declaration.
 <p>
 Emit a module that declares one of each and you can see it. The declaration
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/getenv.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 extern "c" fn printf(fmt: [*]const u8, ...) i32;
 extern "c" fn c_add(a: i32, b: i32) i32;
-</pre>
+</pre></td></tr></table>
 <p>
 produces a module header whose forward declarations contain the variadic
 prototype and nothing for the fixed one:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/getenv.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 /* Forward declarations */
 int printf(unsigned char*, ...);
 void zF_EA90E208_main(void);
 /* Storage globals (extern decls) */
-</pre>
+</pre></td></tr></table>
 <p>
 The call site is ordinary either way &mdash; <tt>zT_6 = c_add((int)((int)zT_2),
 (int)((int)zT_4));</tt> &mdash; but the C compiler never saw a declaration of
@@ -181,22 +189,26 @@ the translation unit, so that argument passing and returns are checked against
 the real header instead of an implicit declaration. The sample begins with two
 of them:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/getenv.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @cInclude("stdlib.h");
 @cInclude("string.h");
-</pre>
+</pre></td></tr></table>
 <p>
 The emitted header carries the includes verbatim, in the order written, after
 the compiler's own runtime headers:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/getenv.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 #include "zig_compat.h"
 #include "zig_special_types.h"
 #include "stdlib.h"
 #include "string.h"
 #include "std_io_59DB29D9.h"
 ...
-</pre>
+</pre></td></tr></table>
 <p>
 Two details in that listing are worth calling out. First, the include is emitted
 with quotes rather than angle brackets, exactly as written. That does not stop
@@ -217,12 +229,14 @@ statement position, inside a function body, it parses but the type resolver has
 no case for the node, and the compiler reports an internal error rather than a
 designed diagnostic:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -o out cinclude_stmt.z98
 cinclude_stmt.z98:1:2: error[3020]: internal error: unhandled node kind in type resolution
 pub fn main() void {
   ^
-</pre>
+</pre></td></tr></table>
 <p>
 Read that honestly: the location is not meaningful and the message says
 <i>internal error</i>. This is the compiler's existing behavior, not a designed
@@ -249,12 +263,14 @@ Z98 spells the convention as a string after <tt>extern</tt>. The accepted
 spellings are <tt>"c"</tt> (or <tt>"cdecl"</tt>) and <tt>"stdcall"</tt>.
 Anything else is rejected at the string, before any code is emitted:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -o out callconv_bad.z98
 callconv_bad.z98:1:7: error[3045]: unknown calling convention in `extern`
 extern "watcom" fn foo(x: i32) i32;
        ^^^^^^^^
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>error[3045]</tt> is a parser-level diagnostic: the parser classifies the
 string and, when it cannot, the build stops with no C. There is no silent
@@ -267,19 +283,23 @@ The standard library is the reference for how this is done in practice. The
 networking module declares every Winsock entry point <tt>stdcall</tt> and the
 one POSIX-only helper <tt>cdecl</tt>, exactly because the two platforms differ:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/getenv.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 extern "stdcall" fn socket(af: i32, typ: i32, proto: i32) i32;
 ...
 extern "stdcall" fn WSAStartup(wVersion: u16, lpWSAData: *void) i32;
 extern "stdcall" fn WSAGetLastError() i32;
 extern "c" fn __errno_location() *i32;
-</pre>
+</pre></td></tr></table>
 <p>
 The emitted C makes the convention a macro so that one source builds for every
 toolchain. The compiler writes both convention macros into <tt>zig_compat.h</tt>,
 and the standard headers beside the program:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/getenv.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 #if !defined(_WIN32)
 #define Z98_STDCALL
 #elif defined(_MSC_VER) || defined(__WATCOMC__)
@@ -295,7 +315,7 @@ and the standard headers beside the program:
 #else
 #define Z98_CDECL __attribute__((cdecl))
 #endif
-</pre>
+</pre></td></tr></table>
 <p>
 Off Windows both macros are empty, because there is no <tt>stdcall</tt> in the
 Linux ABI and a Z98 program that declares a <tt>stdcall</tt> function would only
@@ -366,18 +386,22 @@ A Z98 struct is a C struct laid out by the same rules, so passing one by value
 to a C function is direct. Declare the struct, declare the extern with the
 struct as a parameter, and the emitter writes both the struct and the call:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/getenv.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Point = struct { x: i32, y: i32 };
 const Boxed = struct { tag: u8, value: i64 };
 
 extern "c" fn c_point_sum(p: Point) i32;
 extern "c" fn c_boxed_take(b: Boxed) i32;
-</pre>
+</pre></td></tr></table>
 <p>
 The emitted definitions are the C structs you would have written by hand, and
 the call is a by-value C call:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/getenv.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 struct zT_EAA8EF31_Point {
 	int x;
 	int y;
@@ -389,7 +413,7 @@ struct zT_2E48BFE3_Boxed {
 ...
 zT_12 = p;
 zT_13 = c_point_sum(zT_12);
-</pre>
+</pre></td></tr></table>
 <p>
 The layout is fixed by the compiler's frozen model (FX14), and the model is
 worth knowing because it is what makes the boundary predictable. On this 32-bit
@@ -479,18 +503,22 @@ The reverse direction has its own keyword. An <tt>export</tt> function is a Z98
 function whose plain, unmangled name is written into the object file so that C
 can call it:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/getenv.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub var counter: i32 = 3;
 
 export fn c_callable(x: i32) i32 {
     return x + counter;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 The emitted definition keeps its C name, and the module header carries the
 prototype a C caller needs:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/getenv.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 int zG_9CACDE23_counter;
 /* c_callable */
 int c_callable(int x) {
@@ -500,7 +528,7 @@ int c_callable(int x) {
 /* Forward declarations */
 int c_callable(int);
 void zF_EA90E208_main(void);
-</pre>
+</pre></td></tr></table>
 <p>
 That closes the loop. <tt>extern</tt> borrows a C name; <tt>export</tt> lends
 one. A Z98 module can call into a C library and offer functions back to it, and
@@ -517,7 +545,9 @@ may be null, and prints what it finds. It exercises the whole surface a first C
 call needs: a module-level include, a <tt>cdecl</tt> extern declaration, a
 pointer parameter, a pointer return, a null test, and an integer return value.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/getenv.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @cInclude("stdlib.h");
 @cInclude("string.h");
 
@@ -553,7 +583,7 @@ pub fn main() void {
     var msg: []const u8 = "talking to C";
     std.io.print("strlen: {}\n", .{strlen(msg.ptr)});
 }
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h558">Walking the sample</h3>
 <p>
@@ -599,7 +629,9 @@ printed; the value <tt>12</tt> is a number computed by C and consumed by Z98.
 Compiled with the seed-built compiler, linked with the standard Linux build
 script, and run:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p out && /tmp/manual_seed/zig1_5_clean -o out getenv.z98
 $ cd out && sh build_target.sh linux getenv
 Building for linux...
@@ -608,7 +640,7 @@ $ ./getenv
 PATH: set
 Z98_CH11_NOT_SET: unset
 strlen: 12
-</pre>
+</pre></td></tr></table>
 <p>
 The first two lines are the two calls into the environment; the last is C's
 <tt>strlen</tt> answering Z98's question with the length of <tt>"talking to
@@ -628,7 +660,9 @@ emitted C with <tt>i686-w64-mingw32-gcc</tt> and runs the resulting
 <tt>XRUNRC=0</tt> and <tt>WINE_RC=0</tt>, and the parity check reported
 <tt>PARITY=OK</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ZIG1=/tmp/manual_seed/zig1_5_clean PARITY_STRIP_CR=1 \
     WINEPREFIX=/tmp/wine32 WINEARCH=win32 \
     bash scripts/win32_cross/cross_parity.sh \
@@ -637,7 +671,7 @@ $ ZIG1=/tmp/manual_seed/zig1_5_clean PARITY_STRIP_CR=1 \
 XRUNRC=0
 WINE_RC=0
 PARITY=OK
-</pre>
+</pre></td></tr></table>
 <p>
 The raw capture is worth reporting, because it is stronger than the verdict
 line. The Windows stdout was already LF-terminated and its 45 bytes matched the
@@ -656,14 +690,18 @@ not run here</b>. The figure below is the real-machine proof: the screenshot wil
 be captured on Windows 98, from the OpenWatcom build, and shows the same three
 output lines.
 </p>
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 36 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 3.11.1</b> &mdash; Running <tt>getenv.exe</tt> under Windows 98.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 36. Running <tt>getenv.exe</tt> under Windows 98.</i></p>
 
 <h2 id="h668">The trade</h2>
 <p>

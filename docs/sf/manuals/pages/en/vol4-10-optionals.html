@@ -43,10 +43,10 @@ named where one exists.
 payload is <tt>T</tt>, and <tt>null</tt> is the only literal the optional
 family introduces.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Coercion</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Rule (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Coercion</b></th>
+<th align="left"><b>Rule (measured)</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>T</tt> &rarr; <tt>?T</tt></td>
@@ -65,34 +65,38 @@ family introduces.
 <td valign="top">Not implicit. A payload-position use without an unwrap is a level-1 <tt>warning[3000]</tt> type mismatch at a declaration, not a silent unwrap.</td>
 </tr>
 </table>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var a: ?i32 = 42;     // T -&gt; ?T, present
 var b: ?i32 = null;   // absent
 var c: ?i32 = a;      // copy
 a = null;             // present -&gt; absent
-</pre>
+</pre></td></tr></table>
 
 <h2 id="h75">Representation: one struct, pointers included</h2>
 <p>
 A non-void optional is one C struct: the payload plus an <tt>int</tt> flag
 named <tt>has_value</tt>. There is no special case for pointers.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 typedef struct { int value; int has_value; } zT_..._Opt_...;        // ?i32
 typedef struct { zT_..._T* value; int has_value; } zT_..._Opt_...;  // ?*T
 typedef struct { int has_value; } zT_..._Opt_...;                   // ?void
-</pre>
+</pre></td></tr></table>
 <p>
 In a <tt>?void</tt> function the valueless <tt>return;</tt> and falling off the
 end of the body both yield the <b>present</b> optional (a void payload) &mdash;
 only <tt>return null;</tt> is absent. The lowering builds the present value
 with <tt>wrap_optional</tt> exactly as a non-void optional wraps a payload.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Type</b></th>
-<th align="left" bgcolor="#e8e0e0"><b><tt>@sizeOf</tt></b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Note</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Type</b></th>
+<th align="left"><b><tt>@sizeOf</tt></b></th>
+<th align="left"><b>Note</b></th>
 </tr>
 <tr><td valign="top"><tt>?i32</tt></td><td valign="top">8</td><td valign="top">4-byte payload + 4-byte flag.</td></tr>
 <tr><td valign="top"><tt>?u8</tt></td><td valign="top">8</td><td valign="top">Size does not track payload width; alignment pads the <tt>int</tt> flag.</td></tr>
@@ -115,10 +119,10 @@ A capture binds the payload on the present branch. The binding is an immutable
 copy of the payload; advance a loop by reassigning the loop variable, never the
 binding. On an <tt>if</tt>, the <tt>else</tt> arm sees the absent case.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Form</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Meaning (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Form</b></th>
+<th align="left"><b>Meaning (measured)</b></th>
 </tr>
 <tr><td valign="top"><tt>if (opt) |v| ... else ...</tt></td><td valign="top">Binds <tt>v</tt> (payload type) on present; the <tt>else</tt> arm runs on <tt>null</tt>.</td></tr>
 <tr><td valign="top"><tt>if (opt) |v| expr else expr</tt></td><td valign="top">Value form; the <tt>else</tt> arm is required when the result is used (see <tt>error[3059]</tt>).</td></tr>
@@ -127,7 +131,9 @@ binding. On an <tt>if</tt>, the <tt>else</tt> arm sees the absent case.
 <tr><td valign="top"><tt>if (non-opt) |v| ...</tt></td><td valign="top"><tt>error[3058]</tt> <tt>capture condition must be an optional or error union type</tt>.</td></tr>
 <tr><td valign="top">assigning through <tt>|v|</tt></td><td valign="top"><tt>error[3002]</tt> <tt>cannot assign to immutable variable</tt>.</td></tr>
 </table>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 if (lookup(head, 20)) |e| {
     std.io.print("value {}\n", .{e.value});
 } else {
@@ -141,7 +147,7 @@ while (cur) |v| {
     sum = sum + v;
     cur = next(v);                    // reassign the loop variable
 }
-</pre>
+</pre></td></tr></table>
 <p>
 A capture condition must be an optional or an error union; a plain
 <tt>bool</tt> condition is written without bars. The value form with a capture
@@ -158,10 +164,10 @@ right-associative, so <tt>a orelse b orelse c</tt> is
 <tt>catch</tt> (3), as listed on
 <a href="vol4-01-grammar.html">the grammar page</a>.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Form</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Meaning (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Form</b></th>
+<th align="left"><b>Meaning (measured)</b></th>
 </tr>
 <tr><td valign="top"><tt>opt orelse value</tt></td><td valign="top">Value fallback; the payload or the value.</td></tr>
 <tr><td valign="top"><tt>opt orelse { ... }</tt></td><td valign="top">Block fallback; use <tt>return</tt>/<tt>break</tt> to diverge.</td></tr>
@@ -169,13 +175,15 @@ right-associative, so <tt>a orelse b orelse c</tt> is
 <tr><td valign="top"><tt>opt orelse return X</tt></td><td valign="top">Return fallback; the current function exits on <tt>null</tt>.</td></tr>
 <tr><td valign="top"><tt>non-opt orelse ...</tt></td><td valign="top"><tt>error[3016]</tt> <tt>orelse requires an optional operand; use 'catch' for error unions</tt> (also for an error-union operand).</td></tr>
 </table>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var a = maybe(5) orelse 0;            // 5
 var b = maybe(-1) orelse 99;          // 99
 var c = maybe(7) orelse unreachable;  // 7
 var d = useReturn(-1) orelse 88;      // 88 (fallback returns)
 var e = useBlock(-1) orelse 77;       // 77 (fallback block returns)
-</pre>
+</pre></td></tr></table>
 <p>
 The value, block, <tt>unreachable</tt>, and <tt>return</tt> fallbacks are
 pinned by <tt>repro/mi_matrix/orelse_optional_control_xmod</tt> (printed lines
@@ -202,13 +210,15 @@ nested expression &mdash; it is a clean level-0 reject (Zig 0.15.2:
 statement expression are accepted; the discard keeps a declared, uninitialized
 join temporary, so its emitted C is valid. Measured:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var x: i32 = get(-1) orelse { std.io.print("fallthrough\n", .{}); };
 // error[3059]: orelse block fallback without a value cannot be used as a value
 
 _ = get(-1) orelse {};                 // accepted: value discarded (valid C)
 get(-1) orelse {};                     // accepted: bare-statement tolerance
-</pre>
+</pre></td></tr></table>
 <p>
 Write a value expression (<tt>opt orelse 0</tt>) when a value is what you
 have, or make the block diverge (<tt>{ return 0; }</tt>), which is the
@@ -222,16 +232,20 @@ rc 2, zero <tt>.c</tt>).
 <p>
 Z98 has no <tt>.?</tt> unwrap operator. <tt>p.?</tt> is a parser reject:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[2000]: expected field name or index after '.'
-</pre>
+</pre></td></tr></table>
 <p>
 Direct field access on an optional is rejected too, and its message names
 <tt>.?</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3000]: cannot access field on optional type; use .? to unwrap first
-</pre>
+</pre></td></tr></table>
 <p>
 The suggestion is a spelling the parser does not implement. Under
 <tt>-fsafe</tt>, a payload read is preceded by the guard
@@ -242,10 +256,10 @@ and the trap a program can actually reach is <tt>orelse unreachable</tt>. The
 unwraps the language has are <tt>orelse</tt>, <tt>if (opt) |v|</tt>, and
 <tt>while (opt) |v|</tt>.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Shape</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Result (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Shape</b></th>
+<th align="left"><b>Result (measured)</b></th>
 </tr>
 <tr><td valign="top"><tt>p.?</tt></td><td valign="top"><tt>error[2000]</tt> <tt>expected field name or index after '.'</tt></td></tr>
 <tr><td valign="top"><tt>p.x</tt> on <tt>?S</tt></td><td valign="top"><tt>error[3000]</tt> <tt>cannot access field on optional type; use .? to unwrap first</tt></td></tr>
@@ -259,10 +273,10 @@ The rejected field-access shape is pinned by
 </p>
 
 <h2 id="h261">Assignment, <tt>null</tt>, and <tt>undefined</tt></h2>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Shape</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Result (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Shape</b></th>
+<th align="left"><b>Result (measured)</b></th>
 </tr>
 <tr><td valign="top"><tt>var x: ?T = v;</tt></td><td valign="top">Accepted; present.</td></tr>
 <tr><td valign="top"><tt>var x: ?T = null;</tt></td><td valign="top">Accepted; absent.</td></tr>
@@ -272,10 +286,12 @@ The rejected field-access shape is pinned by
 <tr><td valign="top"><tt>var x: ?T = undefined;</tt></td><td valign="top">Accepted; the flag is poison and any use is undefined.</td></tr>
 <tr><td valign="top"><tt>var n: T = opt;</tt></td><td valign="top"><tt>warning[3000]</tt> <tt>type mismatch in variable declaration</tt>; the payload is not unwrapped.</td></tr>
 </table>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var x: ?i32 = undefined;   // opts out of error[3014]
 if (x) |v| { ... }         // v reads the poison storage (measured v=-1431655766)
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>undefined</tt> is not a valid absent value. Under <tt>-fsafe</tt> the
 optional's storage is poison-filled, so the flag is whatever the poison bytes
@@ -289,7 +305,9 @@ struct field, or a <tt>const</tt> alias. A plain <tt>T</tt> wraps at the
 call/return boundary, and <tt>null</tt> is a legal argument for a <tt>?T</tt>
 parameter.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Box = struct { item: ?i32, name: []const u8 };
 
 fn find(b: Box) ?i32 {
@@ -303,7 +321,7 @@ var a = Box{ .item = 7, .name = "a" };
 var b = Box{ .item = null, .name = "b" };
 // find(a) orelse -1 -&gt; 107 ; find(b) orelse -1 -&gt; -1
 // pick(5) orelse 0 -&gt; 5 ; unwrapOr(pick(-1), 42) -&gt; 42
-</pre>
+</pre></td></tr></table>
 <p>
 An optional struct field must be unwrapped with a capture or <tt>orelse</tt>
 before its payload is read; accessing a field through the optional itself is
@@ -315,10 +333,10 @@ walk follows <tt>?*Entry</tt> links].
 </p>
 
 <h2 id="h317">Diagnostic index</h2>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Code</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Message</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Code</b></th>
+<th align="left"><b>Message</b></th>
 </tr>
 <tr><td valign="top"><tt>error[2000]</tt></td><td valign="top"><tt>expected field name or index after '.'</tt> (<tt>.?</tt> does not parse)</td></tr>
 <tr><td valign="top"><tt>error[3000]</tt></td><td valign="top"><tt>cannot access field on optional type; use .? to unwrap first</tt></td></tr>

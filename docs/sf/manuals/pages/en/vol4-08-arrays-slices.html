@@ -40,10 +40,10 @@ named where one exists.
 </p>
 
 <h2 id="h42">Type syntax</h2>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Form</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Meaning</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Form</b></th>
+<th align="left"><b>Meaning</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>[N]T</tt></td>
@@ -66,13 +66,15 @@ named where one exists.
 <td valign="top">Pointer whose pointee is a fixed-size array; the length stays in the type.</td>
 </tr>
 </table>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/strings.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var scores: [5]i32 = .{ 10, 20, 30, 40, 50 };   // fixed array
 var inferred = [_]i32{ 1, 2, 3 };               // [_] infers length 3
 var s: []i32 = scores;                          // slice: pointer + length
 const view: []const i32 = scores[0..];          // read-only slice
 const pa: *[5]i32 = &amp;scores;                    // pointer-to-array
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>N</tt> must be a compile-time constant. A non-constant size rejects level-0
 <tt>error[3050]</tt> <tt>array size is not a constant expression</tt> at the
@@ -81,14 +83,16 @@ comes from the literal it annotates; used where a concrete type is required it
 rejects level-0 <tt>error[3000]</tt> <tt>unable to infer array size</tt> at the
 <tt>_</tt> (Zig 0.15.2 wording).
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/strings.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var n: i32 = 4;
 var a: [n]i32 = undefined;
 // error[3050]: array size is not a constant expression
 
 var x: [_]i32 = .{ 1, 2, 3 };
 // error[3000]: unable to infer array size
-</pre>
+</pre></td></tr></table>
 
 <h2 id="h93">Unsupported array forms: sentinel arrays and <tt>[]volatile T</tt></h2>
 <p>
@@ -97,10 +101,10 @@ Pointer-qualified volatile forms are supported: <tt>*volatile T</tt>,
 <a href="vol3-05-when-assembly.html">assembly chapter</a> for memory-mapped
 I/O). The two array spellings below remain rejects.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Form</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Result (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Form</b></th>
+<th align="left"><b>Result (measured)</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>[N:0]T</tt> (sentinel-terminated array)</td>
@@ -113,10 +117,10 @@ I/O). The two array spellings below remain rejects.
 </table>
 
 <h2 id="h115">Array literals</h2>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Spelling</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Shape</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Spelling</b></th>
+<th align="left"><b>Shape</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>.{ v1, v2, v3 }</tt></td>
@@ -131,12 +135,14 @@ I/O). The two array spellings below remain rejects.
 <td valign="top">Typed literal with the length inferred from the element count.</td>
 </tr>
 </table>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/strings.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var a: [3]i32 = .{ 1, 2, 3 };            // untyped
 var b: [3]u8 = [3]u8{ 1, 2, 3 };         // typed
 var c: [3]i32 = [_]i32{ 4, 5, 6 };       // inferred length, annotated array
 var d = [_]i32{ 7, 8, 9 };               // inferred array type (length 3)
-</pre>
+</pre></td></tr></table>
 <p>
 The literal's count and element types are not hard-enforced against the
 declared array type. An element-count mismatch is accepted with a level-1
@@ -146,10 +152,12 @@ and <tt>target: array</tt>); extra elements are ignored and a short literal
 leaves the remaining elements uninitialized. A non-conforming element type is
 the same warning.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/strings.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var a: [3]i32 = .{ 1, 2 };
 // warning[3000]: ... source: tuple / target: array ; a[2] is uninitialized
-</pre>
+</pre></td></tr></table>
 
 <h2 id="h154">Slices: a pointer plus a length</h2>
 <p>
@@ -157,14 +165,16 @@ A slice lowers to an 8-byte C struct, one 32-bit pointer plus one 32-bit
 length, so <tt>@sizeOf([]i32)</tt> and <tt>@sizeOf([]const u8)</tt> are both 8.
 An array's size is <tt>N</tt> times its element size.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/strings.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 typedef struct { int* ptr; unsigned int len; } zT_..._Slice_...;   // c89_emit.zig:2409
-</pre>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Base</b></th>
-<th align="left" bgcolor="#e8e0e0"><b><tt>.len</tt></b></th>
-<th align="left" bgcolor="#e8e0e0"><b><tt>.ptr</tt></b></th>
+</pre></td></tr></table>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Base</b></th>
+<th align="left"><b><tt>.len</tt></b></th>
+<th align="left"><b><tt>.ptr</tt></b></th>
 </tr>
 <tr>
 <td valign="top"><tt>[N]T</tt></td>
@@ -197,12 +207,14 @@ typedef struct { int* ptr; unsigned int len; } zT_..._Slice_...;   // c89_emit.z
 <td valign="top">n/a</td>
 </tr>
 </table>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/strings.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const hello: []const u8 = "z98 rocks";
 const bytes: [*]const u8 = hello.ptr;
 std.io.print("{s} len {} first {}\n", .{ hello, hello.len, bytes[0] });
 // z98 rocks len 9 first 122
-</pre>
+</pre></td></tr></table>
 <p>
 The <tt>.len</tt> of an array field is pinned by
 <tt>repro/mi_matrix/len_array_field_xmod</tt> (local, by-value, by-pointer,
@@ -216,10 +228,10 @@ pointer-to-array, and a struct/union array field. For a slice the index is the
 pointer index, <tt>base.ptr[i]</tt>. A bare single-item pointer <tt>*T</tt>
 whose pointee is not an array does not support indexing.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Shape</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Result (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Shape</b></th>
+<th align="left"><b>Result (measured)</b></th>
 </tr>
 <tr>
 <td valign="top">index a <tt>*T</tt>, <tt>p[0]</tt> or <tt>p[i]</tt></td>
@@ -244,12 +256,14 @@ it keeps a bounds check that traps (<tt>check_trap{kind=5}</tt>, exit status
 133); under <tt>-ffast</tt> the guard is removed and the access reads whatever
 is there.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/strings.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var arr: [4]i32 = .{ 10, 20, 30, 40 };
 var i: usize = 7;
 std.io.print("{}\n", .{ arr[i] });   // default -fsafe: traps (exit 133)
                                       // -ffast: runs, prints 40
-</pre>
+</pre></td></tr></table>
 <p>
 The positive boundaries are pinned by
 <tt>repro/mi_matrix/stdlib_comptime_index_ok_xmod</tt>: in-range comptime
@@ -265,19 +279,21 @@ to the end of the source); the <tt>start</tt> may not be (<tt>base[..end]</tt>
 does not parse). <tt>base[len..]</tt> and <tt>base[len..len]</tt> are legal
 empty slices.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/strings.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const mid: []i32 = scores[1..3];    // two elements
 const tail: []i32 = scores[3..];    // runs to the end
 const none: []i32 = scores[5..5];   // the empty slice
 var bad = scores[..2];
 // error[2000]: expected expression
 // error[2000]: unexpected token
-</pre>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Base</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Result type</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Rule</b></th>
+</pre></td></tr></table>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Base</b></th>
+<th align="left"><b>Result type</b></th>
+<th align="left"><b>Rule</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>[N]T</tt> / <tt>[]T</tt></td>
@@ -305,22 +321,24 @@ var bad = scores[..2];
 <td valign="top">Only <tt>p[0..0]</tt>, <tt>p[0..1]</tt>, <tt>p[1..1]</tt>. Any other bound is <tt>error[3067]</tt>.</td>
 </tr>
 </table>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/strings.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const pa: *[4]i32 = &amp;arr;
 const s1: []i32 = pa[1..3];
 const s2: []i32 = pa[2..];
 const s3: []i32 = pa[4..];
 pa.*[0] = 11;                        // index the dereferenced array
 // pa 1..3 -> len 2, [0] 20 ; pa.* -> index 0 is now 11
-</pre>
+</pre></td></tr></table>
 <p>
 Comptime-known bounds on a fixed-length base are checked at compile time with
 <tt>error[3062]</tt>, matching Zig 0.15.2:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Shape (<tt>[4]i32</tt> base)</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Message (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Shape (<tt>[4]i32</tt> base)</b></th>
+<th align="left"><b>Message (measured)</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>scores[1..5]</tt></td>
@@ -343,12 +361,14 @@ Comptime-known bounds on a fixed-length base are checked at compile time with
 A closed range whose present <tt>end</tt> is runtime (<tt>arr[7..ri]</tt>) is
 not compile-checked. The single-item-pointer rejects are:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/strings.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var a = p[0..2];   // error[3067]: slice of single-item pointer must have bounds [0..0], [0..1], or [1..1]
 var b = p[0..];    // error[3067]: slice of single-item pointer must be bounded
 var c = p[0..n];   // error[3067]: unable to resolve comptime value
                    // note: slice of single-item pointer must have comptime-known bounds
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h353">Runtime bounds checks</h3>
 <p>
@@ -377,10 +397,10 @@ The implicit coercions below are allowed at assignments to <tt>[*]T</tt> or
 in arithmetic or comparisons. The rule is one line: a conversion may add
 <tt>const</tt>, never discard it.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Conversion</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Result</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Conversion</b></th>
+<th align="left"><b>Result</b></th>
 </tr>
 <tr>
 <td valign="top">mutable <tt>[N]T</tt> &rarr; <tt>[]T</tt> / <tt>[*]T</tt></td>
@@ -420,13 +440,15 @@ Every forbidden conversion is the level-0 diagnostic
 <tt>error[3000]</tt> <tt>cannot implicitly discard 'const' qualifier</tt>,
 emitted at the site that would discard the qualifier; no C is emitted.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/strings.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const ca: [3]i32 = [3]i32{ 1, 2, 3 };
 var s: []i32 = ca;        // error[3000]: cannot implicitly discard 'const' qualifier
 var p: [*]i32 = ca;       // error[3000]
 var q: []i32 = ca[0..];   // error[3000]
 var r: [*]i32 = &amp;ca;      // error[3000]
-</pre>
+</pre></td></tr></table>
 <p>
 Propagation follows the decay through slicing: slicing a <tt>const</tt> array
 or a <tt>[]const T</tt> produces a <tt>[]const T</tt>, which then rejects at a
@@ -436,7 +458,9 @@ mutable target. The same guarantee reaches an array through a field of a
 keeps its mutability. An array-literal element whose declared element type is
 mutable may not take a const slice/string element (FX6):
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/strings.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const S = struct { a: [3]i32 };
 const cs: S = .{ .a = [3]i32{ 4, 5, 6 } };
 const ok1: []const i32 = cs.a[0..];       // accepted
@@ -446,7 +470,7 @@ var bad2: [*]i32 = &amp;cs.a;                 // error[3000]
 
 const c: []const i32 = &amp;.{ 1, 2, 3 };
 var arr: [2][]i32 = [2][]i32{ c, c };     // error[3000] at each element
-</pre>
+</pre></td></tr></table>
 
 <h2 id="h451">String literals</h2>
 <p>
@@ -456,22 +480,26 @@ coerces implicitly to the const byte views <tt>[]const u8</tt>,
 <tt>[*]const u8</tt>, and the legacy single-item pointer <tt>*const u8</tt>;
 the mutable forms reject <tt>error[3000]</tt>.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/strings.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const hello: []const u8 = "z98 rocks";   // len 9
 const p: [*]const u8 = hello.ptr;        // many-item, const
 const q: *const [9]u8 = "z98 rocks";     // pointer-to-array form (q.len == 9)
-</pre>
+</pre></td></tr></table>
 <p>
 The legacy <tt>*const u8</tt> binding is accepted without a diagnostic, but a
 single-item pointer does not support indexing: <tt>one[0]</tt> is
 <tt>error[3066]</tt>. Bind the literal to a slice and index that, or use
 <tt>one.*</tt> for the first byte.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/strings.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const one: *const u8 = "hello";
 var bad = one[0];
 // error[3066]: type '*const u8' does not support indexing
-</pre>
+</pre></td></tr></table>
 <p>
 Printing follows the byte view: <tt>{s}</tt> prints a <tt>[]u8</tt> or
 <tt>[]const u8</tt> as text and <tt>{c}</tt> prints one byte as its character.
@@ -480,10 +508,10 @@ array is <tt>error[3063]</tt>.
 </p>
 
 <h2 id="h482">Operators</h2>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Expression</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Result</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Expression</b></th>
+<th align="left"><b>Result</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>a[i]</tt>, <tt>s[i]</tt>, <tt>p[i]</tt>, <tt>pa[i]</tt></td>
@@ -512,10 +540,10 @@ array is <tt>error[3063]</tt>.
 </table>
 
 <h2 id="h514"><tt>for</tt> iteration</h2>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Iterable / form</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Behavior</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Iterable / form</b></th>
+<th align="left"><b>Behavior</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>for (arr) |v|</tt>, <tt>for (slice) |v|</tt>, <tt>for (pa) |v|</tt></td>
@@ -546,13 +574,15 @@ array is <tt>error[3063]</tt>.
 <td valign="top">Iterated as a range of integers; the same list applies to the control-flow page.</td>
 </tr>
 </table>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/strings.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 for (arr) |v| { }                 // every element
 for (arr) |v, i| { }              // index 0..len-1
 for (arr) |*v| { v.* += 1; }      // in-place element write
 for (arr, 1..) |v, i| { }         // index 1..len
 for (arr, 0..arr.len) |v, i| { }  // explicit full range
-</pre>
+</pre></td></tr></table>
 <p>
 These rules are pinned by <tt>repro/mi_matrix/stdlib_ptr_array_slice_ok_xmod</tt>
 (pointer-to-array iteration, open-ended many-item-pointer slices, and
@@ -561,10 +591,10 @@ fixture's cross-module helper.
 </p>
 
 <h2 id="h563">Limits and residuals</h2>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Shape</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Rule (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Shape</b></th>
+<th align="left"><b>Rule (measured)</b></th>
 </tr>
 <tr>
 <td valign="top">runtime signed slice bound, <tt>var i: i32 = -1; arr[i..4]</tt></td>

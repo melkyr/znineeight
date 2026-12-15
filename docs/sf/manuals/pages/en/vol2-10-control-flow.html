@@ -40,7 +40,9 @@ The chapter's program is <tt>docs/sf/manuals/src/vol2/control.z98</tt>. It
 walks every construct family once, in one runnable program, and ends with
 the exhaustive enum switch that still writes its mandatory <tt>else</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 ifstmt 8
 ifexpr 1
 classify -1 0 1
@@ -58,7 +60,7 @@ switch value 2
 labeled 2
 block true
 enum switch 3
-</pre>
+</pre></td></tr></table>
 <p>
 Everything below is measured on the compiler shipped with this manual,
 and every diagnostic quoted is the one the compiler actually prints. Where
@@ -75,43 +77,51 @@ expression that can carry an assignment, so the C idiom
 <tt>else</tt> is a statement; an <tt>if</tt> used as a value must have
 both arms:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var n: i32 = 7;
 if (n > 5) n = 8 else n = 9;
 
 const kind: i32 = if (n == 8) 1 else 2;
 // ifstmt 8
 // ifexpr 1
-</pre>
+</pre></td></tr></table>
 <p>
 The brace-less form has one trap: a semicolon may not sit between the
 first body and the <tt>else</tt>. The compiler names the fix:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 if (x > 0) return 1; else return 0;
 // error[2000]: ';' not allowed before 'else' - use braces: if (cond) { ... } else { ... }
-</pre>
+</pre></td></tr></table>
 <p>
 Write the braces, or omit the semicolon as in
 <tt>if&nbsp;(x&nbsp;&gt;&nbsp;0)&nbsp;return&nbsp;1&nbsp;else&nbsp;return&nbsp;0;</tt>.
 A condition of the wrong type is rejected before any C is emitted:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 if (5) { ... }
 // error[3058]: condition must be of type 'bool'
 
 while (5) { break; }
 // error[3058]: condition must be of type 'bool'
-</pre>
+</pre></td></tr></table>
 <p>
 A value <tt>if</tt> with only one arm is the other half of the rule.
 The missing arm would leave the value undefined, and the compiler refuses
 it rather than inventing a zero:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const x: i32 = if (c) 1;
 // error[3059]: if expression without 'else' cannot be used as a value (its type is 'void')
-</pre>
+</pre></td></tr></table>
 <p>
 An assignment is a statement, not an expression, so
 <tt>if&nbsp;(a&nbsp;=&nbsp;3)</tt> is a parse error
@@ -123,14 +133,16 @@ The arms may be <tt>if</tt> expressions themselves, and an arm may
 <tt>return</tt>; a function written as an <tt>if</tt>/<tt>else</tt>
 chain is the ordinary style:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn classify(value: i32) i32 {
     if (value &lt; 0) return -1;
     if (value == 0) return 0;
     return 1;
 }
 // classify -1 0 1
-</pre>
+</pre></td></tr></table>
 
 <h2 id="capture"><a name="capture"></a>Capturing a payload: <tt>if (x) |v|</tt></h2>
 <p>
@@ -138,7 +150,9 @@ When the condition is an optional, the <tt>if</tt> can unwrap it with a
 capture. The capture binds the payload only on the branch where it
 exists, and it is an immutable copy:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var maybe: ?i32 = 5;
 if (maybe) |v| {
     std.io.print("capture {}\n", .{v});
@@ -146,43 +160,51 @@ if (maybe) |v| {
     std.io.print("capture none\n", .{});
 }
 // capture 5
-</pre>
+</pre></td></tr></table>
 <p>
 The same form works in expression position, with the <tt>else</tt> arm
 standing in when the value is absent:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 maybe = null;
 const fallback: i32 = if (maybe) |v| v else -1;
 // capture expr -1
-</pre>
+</pre></td></tr></table>
 <p>
 The capture is not a handle back to the optional. Assigning through it
 reports the binding as immutable:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 for (arr) |v| {
     v = 9;
 }
 // error[3002]: cannot assign to immutable variable
-</pre>
+</pre></td></tr></table>
 <p>
 A capture on a condition that is not an optional is rejected at the
 condition, with a message that says what the capture needs:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 if (true) |v| { ... }
 // error[3058]: capture condition must be an optional or error union type
-</pre>
+</pre></td></tr></table>
 <p>
 There is no <tt>else |err|</tt> spelling for the error case; it does not
 parse. Error unions, <tt>try</tt>, and <tt>catch</tt> are
 <a href="vol2-12-error-unions.html">chapter&nbsp;12</a>'s territory:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 } else |err| {
 // error[2000]: expected expression
-</pre>
+</pre></td></tr></table>
 
 <h2 id="while"><a name="while"></a><tt>while</tt> and the continue-expression</h2>
 <p>
@@ -190,7 +212,9 @@ A <tt>while</tt> loop takes a condition and a body; when the loop has a
 continue-expression after the colon, the expression runs after the body
 and before the condition is tested again:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var i: i32 = 0;
 var sum: i32 = 0;
 while (i &lt; 6) : (i += 1) {
@@ -198,7 +222,7 @@ while (i &lt; 6) : (i += 1) {
     sum += i;
 }
 // while step i 6 sum 13
-</pre>
+</pre></td></tr></table>
 <p>
 That output is the important measurement of this section. <tt>i</tt>
 ends at 6, not 5: the <tt>continue</tt> at <tt>i&nbsp;==&nbsp;2</tt> jumps
@@ -213,20 +237,24 @@ the loop header, and <tt>continue</tt> cannot reach it wrongly.
 <tt>do&nbsp;...&nbsp;while</tt> replacement the language documents (there is
 no <tt>do</tt> statement):
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var count: i32 = 0;
 while (true) {
     if (count == 3) break;
     count += 1;
 }
 // while true 3
-</pre>
+</pre></td></tr></table>
 <p>
 When the condition is an optional, the capture form loops as long as the
 optional has a value. The loop variable can be reassigned to move toward
 the exit; the capture itself stays immutable:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var down: ?i32 = 3;
 var total: i32 = 0;
 while (down) |v| {
@@ -234,7 +262,7 @@ while (down) |v| {
     down = if (v > 1) v - 1 else null;
 }
 // while opt 6
-</pre>
+</pre></td></tr></table>
 
 <h2 id="for"><a name="for"></a><tt>for</tt> over collections and ranges</h2>
 <p>
@@ -242,7 +270,9 @@ The iteration statement has two halves: the iterable and the capture
 list. A collection &mdash; an array, a slice, a pointer to an array &mdash;
 hands out its elements, optionally with a second capture for the index:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var scores: [4]i32 = .{ 10, 20, 30, 40 };
 var values: i32 = 0;
 for (scores) |v| {
@@ -253,7 +283,7 @@ for (scores) |v, idx| {
     weighted += v * @intCast(i32, idx);
 }
 // for values 100 weighted 200
-</pre>
+</pre></td></tr></table>
 <p>
 The index is a <tt>usize</tt>. Conversions between <tt>usize</tt> and
 <tt>i32</tt> are implicit on this compiler: a declaration or assignment
@@ -269,13 +299,15 @@ A range is an iterable too. <tt>for&nbsp;(0..n)</tt> walks
 <tt>0</tt> through <tt>n&nbsp;-&nbsp;1</tt>, and the item already is the
 number, so the one-capture form is the range form:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var rsum: i32 = 0;
 for (0..4) |x| {
     rsum += @intCast(i32, x);
 }
 // for range 6
-</pre>
+</pre></td></tr></table>
 <p>
 The explicit index range, <tt>for&nbsp;(arr,&nbsp;start..end)</tt>, is the
 Zig&nbsp;0.15.2 form for looping over a collection while numbering the
@@ -286,7 +318,9 @@ iterable, and the form requires the index capture. When <tt>end</tt> is
 present it must satisfy <tt>end&nbsp;-&nbsp;start&nbsp;==&nbsp;arr.len</tt>;
 the open form <tt>start..</tt> has no length to check:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var tail: i32 = 0;
 for (scores, 1..) |v, idx| {
     tail += v + @intCast(i32, idx);
@@ -296,7 +330,7 @@ for (scores, 0..scores.len) |v, idx| {
     spanned += @intCast(i32, idx);
 }
 // for explicit 110 6
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>tail</tt> prints 110: the four elements are numbered 1, 2, 3, 4
 (10+1, 20+2, 30+3, 40+4) and all four are visited. The end expression may
@@ -304,10 +338,12 @@ read <tt>.len</tt>, as <tt>spanned</tt> shows, and the compiler folds it.
 A length that is wrong at compile time is a rejection rather than a wrong
 loop:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 for (arr, 0..3) |v, i| { ... }   // arr has four elements
 // error[3000]: non-matching for loop lengths: the index range and the iterable differ in length
-</pre>
+</pre></td></tr></table>
 <p>
 When the end is a runtime value, the same check becomes a trap under
 <tt>-fsafe</tt> (exit status 133) and disappears under <tt>-ffast</tt>;
@@ -315,13 +351,15 @@ When the end is a runtime value, the same check becomes a trap under
 shape with two iterables in one loop, and its cousin with an explicit
 range over a range iterable, are parse errors:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 for (a, b) |v| { ... }
 // error[2000]: expected token but found ')'
 
 for (0..5, 0..) |x, i| { ... }
 // error[2000]: expected ')' but found ','
-</pre>
+</pre></td></tr></table>
 <p>
 One iterable per loop. When two collections have to move together, index
 one of them with the other's index capture.
@@ -336,11 +374,13 @@ for a const element type (<tt>[]const T</tt>/<tt>*const [N]T</tt>); a
 const-bound array also yields <tt>*const T</tt>, while a const binding of a
 mutable slice keeps <tt>*T</tt>, so the write rules follow the iterable type.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var a: [3]u32 = [3]u32{ 1, 2, 3 };
 for (a) |*x| x.* += 10;                        // a = 11 12 13
 for (a, 0..) |*x, i| x.* += @intCast(u32, i);  // a = 11 13 15
-</pre>
+</pre></td></tr></table>
 <p>
 The iterable must supply an addressable element: an identifier, a
 module-member array, or the explicit index-range form. A range iterable
@@ -360,7 +400,9 @@ listed with commas, ranges come in two spellings &mdash;
 end &mdash; and the prongs may compute a value in statement position or be
 the value of a <tt>switch</tt> expression:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var grade: i32 = 87;
 var letter: i32 = 0;
 switch (grade) {
@@ -377,14 +419,16 @@ const band: i32 = switch (grade) {
     else => 3,
 };
 // switch value 2
-</pre>
+</pre></td></tr></table>
 <p>
 The <tt>else</tt> prong is not optional, not even when the items obviously
 cover the whole type. This is a deliberate divergence from official Zig,
 which accepts an exhaustive <tt>switch</tt> without one. The compiler's
 rule is strict and uniform; there is no exhaustive-switch exception:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 switch (x) {
     1 => r = 1,
 }
@@ -396,13 +440,15 @@ switch (c) {         // c: Color, an enum with three members
     .Blue => r = 3,
 }
 // error[3068]: switch must have an 'else' prong
-</pre>
+</pre></td></tr></table>
 <p>
 Case items resolve to compile-time values. Integer and character literals
 work directly; module-level <tt>const</tt>s work as items and as range
 bounds:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const LO: i32 = 100;
 const HI: i32 = 102;
 ...
@@ -411,7 +457,7 @@ switch (pick) {
     else => slot = 8,
 }
 // switch const 7
-</pre>
+</pre></td></tr></table>
 <p>
 The constant must be declared at module scope. A <tt>const</tt> declared
 inside a function is not resolved by lowering, so a prong naming it matches
@@ -444,7 +490,9 @@ assignment-expression/<tt>void</tt> parity, comptime-selector pruning, and
 <tt>anyerror</tt> remain open, so this is not full Zig parity (see
 <a href="vol4-13-control-flow.html">the control-flow reference</a>).
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 switch (color) {
     .Red => rgb = 1,
     .Green => rgb = 2,
@@ -452,7 +500,7 @@ switch (color) {
     else => unreachable,
 }
 // enum switch 3
-</pre>
+</pre></td></tr></table>
 
 <h2 id="labels"><a name="labels"></a>Labels: loops and blocks</h2>
 <p>
@@ -463,7 +511,9 @@ reject a duplicate today, and a <tt>continue :outer</tt> then binds the
 nearest label with that name (a probe's nested duplicate continued the
 inner loop):
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var pairs: i32 = 0;
 outer: for (0..4) |a| {
     var b: i32 = 0;
@@ -474,7 +524,7 @@ outer: for (0..4) |a| {
     }
 }
 // labeled 2
-</pre>
+</pre></td></tr></table>
 <p>
 At <tt>a&nbsp;==&nbsp;0</tt> the inner <tt>b&nbsp;==&nbsp;1</tt> continues
 the <b>outer</b> loop, which runs its step and moves to
@@ -489,23 +539,27 @@ leaves it early. This is control flow, not a value producer: a labeled
 block has no value of its own, and trying to give one back is a parse
 error.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var found: bool = false;
 lookup: {
     if (grade &lt; 0) break :lookup;
     found = true;
 }
 // block true
-</pre>
+</pre></td></tr></table>
 <p>
 The value-producing spelling does not parse:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const x: i32 = blk: {
     break :blk 1;
 };
 // error[2000]: expected ';' but found integer literal
-</pre>
+</pre></td></tr></table>
 <p>
 When a value has to come out of a block, use an <tt>if</tt> expression, a
 <tt>switch</tt> expression, or a function call. A labeled block is for
@@ -578,7 +632,9 @@ ranges, module-constant items, a value <tt>switch</tt>, labeled
 switch with <tt>else&nbsp;=&gt;&nbsp;unreachable</tt>. It is
 <tt>docs/sf/manuals/src/vol2/control.z98</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 // Named constants can be switch items and range bounds.
@@ -731,20 +787,24 @@ pub fn main() void {
     }
     std.io.print("enum switch {}\n", .{rgb});
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Build the compiler once from the committed seed, then emit and compile the
 program, exactly as in chapter&nbsp;3:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/control.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/manual_seed
-</pre>
+</pre></td></tr></table>
 <p>
 The result is <tt>/tmp/manual_seed/zig1_5_clean</tt> with the standard
 library beside it in <tt>/tmp/manual_seed/lib/</tt>. This example compiles
 with no diagnostics; the program then runs to the end:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol2/control.z98
 $ cd /tmp/manual_out &amp;&amp; sh build_target.sh linux control
@@ -768,7 +828,7 @@ switch value 2
 labeled 2
 block true
 enum switch 3
-</pre>
+</pre></td></tr></table>
 <p>
 Seventeen lines. The first three cover <tt>if</tt>. The next two cover
 optional captures. The next three cover <tt>while</tt>, including the
@@ -794,14 +854,18 @@ emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
 same seventeen lines.
 OpenWatcom is not installed on the development host, so this <tt>build_owc.bat</tt> path is emitted and documented, not run here; the screenshot below will be captured on real hardware.
 </p>
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 27 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 2.10.1</b> &mdash; Running <tt>control.exe</tt> under Windows 98.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 27. Running <tt>control.exe</tt> under Windows 98.</i></p>
 
 <h2 id="mistakes"><a name="mistakes"></a>Common mistakes</h2>
 <p>

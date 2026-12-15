@@ -79,17 +79,21 @@ and the link.
 Emit the Z98 module. Start at the repository root, create the output folder
 (the compiler requires it to exist), then emit:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight
 $ rm -rf /tmp/c89link
 $ mkdir -p /tmp/c89link
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/c89link docs/sf/manuals/src/vol5/c89link/c89link.z98
-</pre>
+</pre></td></tr></table>
 <p>
 The command is silent on success. The module is tiny: it borrows one C
 function and lends one Z98 function back.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/c89link/c89link.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 extern "c" fn c89_apply(base: i32, rate: i32) i32;
@@ -102,7 +106,7 @@ pub fn main() void {
     std.io.printInt(c89_apply(200, 10));
     std.io.writeByte('\n');
 }
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>extern "c"</tt> states that <tt>c89_apply</tt> already exists; the Z98
 compiler emits the call but not the definition. <tt>export fn</tt> is the
@@ -117,37 +121,45 @@ Read the seam off the emitted C. The exported function keeps its source name,
 and the borrowed call appears under the C name too. In
 <tt>/tmp/c89link/c89link_2D0F3921.c</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/c89link/c89link.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 /* z98_tax */
 int z98_tax(int amount) {
-</pre>
+</pre></td></tr></table>
 <p>
 and, in the body of the mangled entry point:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/c89link/c89link.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
     zT_7 = c89_apply((int)((int)zT_3), (int)((int)zT_5));
-</pre>
+</pre></td></tr></table>
 <p>
 The module header carries the prototype a C caller needs. It is the contract
 you include or copy into the hand unit:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/c89link/c89link.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 /* Forward declarations */
 int z98_tax(int);
 void zF_EA90E208_main(void);
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>z98_tax</tt> is written unmangled because it was declared
 <tt>export</tt>; <tt>main</tt> is written <tt>zF_EA90E208_main</tt> because Z98
 mangles every definition that is not exported. Once Step&nbsp;4 has linked the
 program, list the symbols to see what the linker gets:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ nm c89link | grep -E 'T (z98_tax|c89_apply|main)$'
 0000134d T c89_apply
 0000257a T main
 0000248f T z98_tax
-</pre>
+</pre></td></tr></table>
 <p>
 All three are ordinary external <tt>T</tt> symbols. <tt>c89_apply</tt> is
 undefined in this tree until the hand unit supplies it, and <tt>z98_tax</tt> is
@@ -162,7 +174,9 @@ Write the hand C89 unit. It is plain C89 with no Z98 header and no runtime
 include: one <tt>extern</tt> prototype for the symbol Z98 lends, and one
 function Z98 borrows.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/c89link/c89link.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 /* c89lib.c - a hand-written C89 translation unit that calls back into Z98.
  * The Z98 module c89link.z98 exports z98_tax; this plain C file takes its
  * address by an ordinary extern prototype and the linker resolves it across
@@ -174,7 +188,7 @@ extern int z98_tax(int amount);
 int c89_apply(int base, int rate) {
     return base * rate / 100 + z98_tax(base);
 }
-</pre>
+</pre></td></tr></table>
 <p>
 The prototype <tt>int z98_tax(int)</tt> matches the emitted header line for
 line. Nothing else is needed: no <tt>#include</tt> of the Z98 module, no
@@ -187,14 +201,16 @@ Copy the hand unit into the emitted tree and link the whole directory as one C
 program. <tt>zig1 -o</tt> made the tree self-contained, so <tt>-I .</tt> is
 enough and the emitted modules, runtime, and your file compile together:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cp /workspace/znineeight/docs/sf/manuals/src/vol5/c89link/c89lib.c /tmp/c89link/
 $ cd /tmp/c89link
 $ gcc -m32 -std=c89 -O0 -Wall -Wno-long-long -Wno-pointer-sign \
       -Wno-implicit-function-declaration -I . *.c -o c89link
 $ timeout 120 ./c89link
 225
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>225</tt> is the round trip: <tt>c89_apply(200, 10)</tt> computes
 <tt>200 * 10 / 100</tt> with C arithmetic, calls back into Z98 for
@@ -214,7 +230,9 @@ Make it repeatable with the emitted build script. The compiler writes
 <tt>build_target.sh</tt> beside the C, and it already carries the exact flags
 and a deterministic link order. Its compile and link lines are flat lists:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/c89link/c89link.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 $CC $CFLAGS -c c89link_2D0F3921.c
 $CC $CFLAGS -c std_io_59DB29D9.c
 $CC $CFLAGS -c std_net_A15200CC.c
@@ -223,19 +241,21 @@ $CC $CFLAGS -c zig_pal.c
 $CC $CFLAGS -c c_exit.c
 # Link order: modules first, runtime sources last (intentional).
 $CC $LDFLAGS c89link_2D0F3921.o std_io_59DB29D9.o std_net_A15200CC.o zig_runtime.o zig_pal.o c_exit.o -o "$OUT" $LIBS
-</pre>
+</pre></td></tr></table>
 <p>
 Add the hand unit in two places: a compile line for <tt>c89lib.c</tt>, and
 <tt>c89lib.o</tt> on the link line (append it after <tt>c_exit.o</tt>). Then
 run the script:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ sh build_target.sh linux c89link
 Building for linux...
 Built: c89link
 $ timeout 120 ./c89link
 225
-</pre>
+</pre></td></tr></table>
 <p>
 That is the whole build-script recipe: one more <tt>gcc -c</tt> and one more
 object on the link. Keep the flags and the order the emitter already chose; the
@@ -267,22 +287,28 @@ both directions.
 <tt>pub</tt> gives the function external linkage but keeps the Z98-mangled name,
 so a C caller looking for <tt>z98_tax</tt> does not find it. Change the sample to
 <tt>pub fn z98_tax</tt> and the emitted header and definition become:
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/c89link/c89link.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 int zF_275E47BE_z98_tax(int);
 ...
 int zF_275E47BE_z98_tax(int amount) {
-</pre>
+</pre></td></tr></table>
 and the link stops with:
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/c89link/c89link.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 c89lib.c:(.text+0x35): undefined reference to `z98_tax'
-</pre>
+</pre></td></tr></table>
 Use <tt>export fn</tt> for every function C must call by its source name.</li>
 <li><b>Forgetting the hand unit on the link line.</b> The emitted tree alone
 defines the Z98 side but not <tt>c89_apply</tt>, so a build without
 <tt>c89lib.o</tt> reports:
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol5/c89link/c89link.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 c89link_2D0F3921.c:(.text+0x11b7): undefined reference to `c89_apply'
-</pre>
+</pre></td></tr></table>
 Compile and add the object, or use the two-line build-script edit from
 Step&nbsp;5.</li>
 <li><b>Letting the prototype drift from the emitted header.</b> The C compiler

@@ -43,18 +43,18 @@ The alias is a module-scope declaration whose value is a type. The documented
 spelling is <tt>const</tt>; adding <tt>pub</tt> makes the alias visible to
 importers. A function-local alias is rejected.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Form</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Scope</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Result (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Form</b></th>
+<th align="left"><b>Scope</b></th>
+<th align="left"><b>Result (measured)</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>const T = &lt;type&gt;;</tt></td>
 <td valign="top">module</td>
 <td valign="top">Registers <tt>T</tt> as a type alias: it is a type name in annotation, parameter, return, field, element, wrapper, and builtin positions.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>pub const T = &lt;type&gt;;</tt></td>
 <td valign="top">module</td>
 <td valign="top">As <tt>const</tt>, and visible to importers as <tt>mod.T</tt> or <tt>@import("m.zig").T</tt>.</td>
@@ -64,19 +64,21 @@ importers. A function-local alias is rejected.
 <td valign="top">function body</td>
 <td valign="top"><tt>error[3000]</tt> <tt>local type aliases are not supported; bind the container declaration directly</tt>, plus a follow-on <tt>error[20]</tt> for every use of <tt>T</tt>.</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>const T: type = &lt;type&gt;;</tt></td>
 <td valign="top">module</td>
 <td valign="top">Not an alias. <tt>T</tt> is a value whose type is <tt>type</tt>; using it as a type mismatches (<tt>target: type</tt>).</td>
 </tr>
 </table>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/types2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const MyInt = i32;                          // primitive
 const Buf   = []u8;                         // slice
 const Point = struct { x: i32, y: i32 };    // anonymous aggregate
 pub const Color = enum { Red, Green, Blue };
 const Num   = MyInt;                        // alias of an alias
-</pre>
+</pre></td></tr></table>
 <p>
 The registrar keys on the declaration's initializer being a type expression, but a
 module-scope <tt>var V = i32;</tt> binds a <tt>type</tt> value with <tt>var</tt>
@@ -92,11 +94,11 @@ Every type form is a legal alias target except the two marker names
 <tt>type</tt> metatype itself (<tt>const T = type;</tt> is <tt>error[3000]</tt>;
 Z98 does not model the metatype). Sizes below are <tt>@sizeOf</tt> of the alias.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Target kind</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Example</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Measured</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Target kind</b></th>
+<th align="left"><b>Example</b></th>
+<th align="left"><b>Measured</b></th>
 </tr>
 <tr><td valign="top">primitive</td><td valign="top"><tt>const N = i32;</tt></td><td valign="top"><tt>typealias_prim_xmod</tt> prints <tt>42</tt>; used in annotation, parameter, and return positions.</td></tr>
 <tr><td valign="top">arbitrary width</td><td valign="top"><tt>const U = u7;</tt> (<tt>i5</tt>, <tt>u12</tt>, <tt>u33</tt>)</td><td valign="top"><tt>typealias_aint_xmod</tt> prints <tt>5 -3 4000 8</tt>; <tt>@sizeOf(u33)</tt> is <tt>8</tt>.</td></tr>
@@ -116,11 +118,11 @@ Z98 does not model the metatype). Sizes below are <tt>@sizeOf</tt> of the alias.
 </table>
 
 <h2 id="h118">Where an alias may be used</h2>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Position</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Example</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Measured</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Position</b></th>
+<th align="left"><b>Example</b></th>
+<th align="left"><b>Measured</b></th>
 </tr>
 <tr><td valign="top">variable / const annotation</td><td valign="top"><tt>var x: T = v;</tt></td><td valign="top"><tt>typealias_prim_xmod</tt>.</td></tr>
 <tr><td valign="top">parameter and return</td><td valign="top"><tt>fn f(p: T) T</tt></td><td valign="top"><tt>typealias_ptr/opt/eu/fn_xmod</tt>.</td></tr>
@@ -136,11 +138,11 @@ Z98 does not model the metatype). Sizes below are <tt>@sizeOf</tt> of the alias.
 </table>
 
 <h2 id="h138"><tt>pub</tt> and cross-module rules</h2>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Rule</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Example</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Measured</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Rule</b></th>
+<th align="left"><b>Example</b></th>
+<th align="left"><b>Measured</b></th>
 </tr>
 <tr><td valign="top">module-scope <tt>pub const</tt> is visible to importers</td><td valign="top"><tt>pub const T = i32;</tt></td><td valign="top"><tt>typealias_prim_xmod</tt> prints <tt>42</tt>.</td></tr>
 <tr><td valign="top">qualified member</td><td valign="top"><tt>lib.T</tt></td><td valign="top"><tt>typealias_pub_aint/arr/mptr/slice_xmod</tt> print <tt>6 6 7 10</tt>.</td></tr>
@@ -165,10 +167,10 @@ inner leaf: <tt>*Bogus</tt>, <tt>?Bogus</tt>, and <tt>[3]Bogus</tt> each report
 An alias is resolved to its underlying type at registration. Two measured
 behaviors follow.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Case</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Measured</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Case</b></th>
+<th align="left"><b>Measured</b></th>
 </tr>
 <tr>
 <td valign="top">Alias to a primitive or an existing named type</td>
@@ -201,10 +203,10 @@ behaviors follow.
 </table>
 
 <h2 id="h203">Diagnostic index</h2>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Code</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Message</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Code</b></th>
+<th align="left"><b>Message</b></th>
 </tr>
 <tr><td valign="top"><tt>error[16]</tt></td><td valign="top"><tt>anytype not supported in Z98</tt> (anytype in a signature or type wrapper).</td></tr>
 <tr><td valign="top"><tt>error[20]</tt></td><td valign="top"><tt>identifier '&lt;x&gt;' is not declared or imported in this module</tt> (unresolved alias in a type position; once per leaf).</td></tr>

@@ -75,12 +75,12 @@ the same one <a href="vol3-03-when-c89.html">chapter&nbsp;3</a> gave: Z98 emits
 C89, so a Z98 release can hand the user C89 and a script, and the user builds it
 with whatever C compiler the era put on their machine.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Release shape</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>The user needs</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Buys you</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Costs you</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Release shape</b></th>
+<th align="left"><b>The user needs</b></th>
+<th align="left"><b>Buys you</b></th>
+<th align="left"><b>Costs you</b></th>
 </tr>
 <tr>
 <td valign="top">The binary alone</td>
@@ -119,7 +119,9 @@ including the runtime and the platform layer. Here is the tree for
 <tt>vol1/hello.z98</tt>, the four-line program from
 <a href="vol3-08-win9x.html">chapter&nbsp;8</a>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p out
 $ /tmp/manual_seed/zig1_5_clean -osw -o out docs/sf/manuals/src/vol1/hello.z98
 $ ls out
@@ -129,7 +131,7 @@ net_prelude.h        std_io_59DB29D9.c    std_io_59DB29D9.h
 std_net_A15200CC.c   std_net_A15200CC.h   zig_compat.h
 zig_pal.c            zig_runtime.c        zig_runtime.h
 zig_special_types.h
-</pre>
+</pre></td></tr></table>
 <p>
 Read the listing in four groups, because that is how a release is assembled.
 There is <b>your module</b> (<tt>hello_&hellip;.c</tt> and its header). There
@@ -180,7 +182,9 @@ companion, <tt>docs/sf/manuals/src/build_owc.bat</tt>, that follows the same
 convention for the whole example tree. Here is the companion, which is a stable
 tracked file rather than a generated one:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @echo off
 REM build_owc.bat - build the manual's Z98 example programs for Win9x with
 REM OpenWatcom. This is the Win9x companion to build_linux.sh.
@@ -212,7 +216,7 @@ goto :eof
 :fail
 echo Build failed.
 exit /b 1
-</pre>
+</pre></td></tr></table>
 <p>
 Read the flags as the dialect in miniature, the way
 <a href="vol3-07-friction.html">chapter&nbsp;7</a> read the emitted per-module
@@ -231,7 +235,9 @@ The generated per-program script is the same command with the module list spelle
 out. Its compile lines and link line look like this, with the path-derived
 suffixes the tree above showed:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 wcc386 /dZIG_WIN32 /dZIG_NO_CRT /bt=nt /zl /sg /i=. hello_F63FD80A.c
 wcc386 /dZIG_WIN32 /dZIG_NO_CRT /bt=nt /zl /sg /i=. std_io_59DB29D9.c
 wcc386 /dZIG_WIN32 /dZIG_NO_CRT /bt=nt /zl /sg /i=. std_net_A15200CC.c
@@ -239,7 +245,7 @@ wcc386 /dZIG_WIN32 /dZIG_NO_CRT /bt=nt /zl /sg /i=. zig_runtime.c
 wcc386 /dZIG_WIN32 /dZIG_NO_CRT /bt=nt /zl /sg /i=. zig_pal.c
 wcc386 /dZIG_WIN32 /dZIG_NO_CRT /bt=nt /zl /sg /i=. c_exit.c
 wlink system console op q opt stack=65536 file hello_F63FD80A.obj,std_io_59DB29D9.obj,std_net_A15200CC.obj,zig_runtime.obj,zig_pal.obj,c_exit.obj library wsock32 name prog.exe
-</pre>
+</pre></td></tr></table>
 <p>
 The emitted scripts do not carry a warning-policy comment: MSVC keeps
 <tt>/W3</tt> (warnings requested, not fatal), while the OpenWatcom compile
@@ -268,11 +274,11 @@ The compiler writes one script per C compiler the era offered, and a release
 ships whichever one matches the user's machine. The choice is not Z98's; it is
 the user's, and the scripts exist so the choice does not require you to guess.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Script</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Toolchain</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>What it is for</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Script</b></th>
+<th align="left"><b>Toolchain</b></th>
+<th align="left"><b>What it is for</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>build_target.sh</tt></td>
@@ -312,10 +318,12 @@ only the script for your own compiler asks the user to have the same one. The
 honest middle is the source tree plus the scripts, which is small next to the
 era's media and lets each user pick their toolchain:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ wc -c out/*.c out/*.h out/*.sh out/*.bat | tail -1
 124340 total
-</pre>
+</pre></td></tr></table>
 <p>
 About 121&nbsp;KB of C89 for the four-line program, including the runtime and
 the standard modules it pulled in. The number is dominated by the runtime and
@@ -343,10 +351,10 @@ file copy with no path rewriting, which is precisely what makes it a diskette
 release and not merely a directory on your machine. A Z98 application diskette
 therefore holds what the output tree holds, filtered to what the user needs:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>On the diskette</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Why</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>On the diskette</b></th>
+<th align="left"><b>Why</b></th>
 </tr>
 <tr>
 <td valign="top">The compiled <tt>.exe</tt> (or the Linux binary)</td>

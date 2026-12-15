@@ -27,7 +27,9 @@ a call passes in cannot be rewritten inside the function.
 </p>
 
 <h2 id="h29">The program</h2>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/functions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 fn add(a: i32, b: i32) i32 {
@@ -64,7 +66,7 @@ pub fn main() void {
     show(7);
     std.io.print("add(20, 22) is {}\n", .{add(20, 22)});
 }
-</pre>
+</pre></td></tr></table>
 <p>
 It defines four functions and calls each of them from <tt>main</tt>.
 <tt>add</tt> takes two numbers and returns their sum. <tt>max</tt> takes two
@@ -82,11 +84,13 @@ own printing while returning nothing.
 A function declaration gives a name to a block, and describes exactly what goes
 in and what comes out:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/functions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn add(a: i32, b: i32) i32 {
     return a + b;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Read it piece by piece. <tt>fn</tt> starts the declaration. <tt>add</tt> is the
 function's name &mdash; the name a caller writes. The parentheses hold the
@@ -105,10 +109,12 @@ for each parameter, in order. In <tt>add(2, 3)</tt> the <tt>2</tt> goes into
 can be stored in a variable, printed, or passed as an argument. The program
 uses calls in both roles:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/functions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const sum = add(2, 3);
 std.io.print("max(4, 9) is {}\n", .{max(4, 9)});
-</pre>
+</pre></td></tr></table>
 <p>
 The first line stores the returned <tt>5</tt> in <tt>sum</tt>. The second
 passes the value returned by <tt>max</tt> straight into <tt>print</tt>, inside
@@ -130,12 +136,14 @@ A parameter is the function's own name for one argument. It exists only for the
 duration of the call, and Z98 treats it as <b>read-only</b>, exactly like the
 <tt>const</tt> names of chapter 6. This function does not compile:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/functions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn bump(n: i32) i32 {
     n = n + 1;
     return n;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 The compiler rejects the assignment inside <tt>bump</tt>, because parameters
 and loop captures share one rule: every value a call puts into a function is
@@ -147,13 +155,15 @@ what the body works with. Z98 closes that door: values in, one value out. A
 function that needs a number it can change declares a local <tt>var</tt> and
 copies the parameter into it:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/functions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn bump(n: i32) i32 {
     var result = n;
     result = result + 1;
     return result;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>result</tt> is an ordinary local variable, so it can change; <tt>n</tt> is
 the incoming value and stays as it arrived. <tt>bump(4)</tt> returns <tt>5</tt>.
@@ -170,14 +180,16 @@ and ends the call, handing the value back to the caller. Nothing after it on
 that path runs. <tt>max</tt> shows what that means when a function has more
 than one way out:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/functions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn max(a: i32, b: i32) i32 {
     if (a &gt; b) {
         return a;
     }
     return b;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 On <tt>max(4, 9)</tt> the test <tt>4 &gt; 9</tt> is false, so the first
 <tt>return</tt> is skipped and the second one sends back <tt>9</tt>. On
@@ -192,11 +204,13 @@ taught.
 A function that has no value to send back writes <tt>void</tt> where the result
 type would go. <tt>show</tt> is that kind:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/functions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn show(n: i32) void {
     std.io.print("show({}) prints this\n", .{n});
 }
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>void</tt> is the type that means "no value", as chapter 5 put it: nothing
 comes back.
@@ -237,7 +251,9 @@ The commands are the ones from the last four chapters, with <tt>functions</tt>
 in place of <tt>count</tt>. The compiler is still at <tt>/tmp/manual_seed</tt>,
 built in chapter 4:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol1/functions.z98
 $ cd /tmp/manual_out &amp;&amp; sh build_target.sh linux functions
@@ -251,7 +267,7 @@ square(9) is 81
 square(10) is 100
 show(7) prints this
 add(20, 22) is 42
-</pre>
+</pre></td></tr></table>
 <p>
 Read the output against the source. The value-returning calls account for six
 of the seven lines: <tt>add(2, 3)</tt> is <tt>5</tt>; <tt>max</tt> picked
@@ -271,14 +287,18 @@ The program builds for Win9x exactly as <tt>hello</tt>, <tt>types</tt>,
 produces a console <tt>functions.exe</tt> that prints the same seven lines.
 OpenWatcom is not installed on the development host, so this <tt>build_owc.bat</tt> path is emitted and documented, not run here; the screenshot below will be captured on real hardware.
 </p>
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 11 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 1.10.1</b> &mdash; Running <tt>functions.exe</tt> under Windows 98.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 11. Running <tt>functions.exe</tt> under Windows 98.</i></p>
 
 <h2 id="h283">Common mistakes</h2>
 <p>
@@ -298,17 +318,21 @@ Write <tt>square(nine)</tt>, not <tt>nine.square()</tt>. The same goes for
 <b>Assigning to a parameter.</b> The parameter is read-only, so this function
 is rejected:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/functions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn bump(n: i32) i32 {
     n = n + 1;
     return n;
 }
-</pre>
-<pre>
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/functions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 param_mistake.z98:2:4: error[3002]: cannot assign to immutable variable
     n = n + 1;
     ^
-</pre>
+</pre></td></tr></table>
 <p>
 The caret points at the parameter name, and the message names the rule:
 immutable. The fix is the one from earlier in the chapter: declare a local
@@ -320,20 +344,24 @@ and chapter 9's loop captures behave the same way.
 <b>Forgetting the return.</b> A function like <tt>half</tt> promises an
 <tt>i32</tt> in its signature, but its body has no <tt>return</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/functions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn half(n: i32) i32 {
     n / 2;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Computing <tt>n / 2</tt> and then doing nothing with it is not returning it, so
 the compiler refuses the function:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/functions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 return_mistake.z98:1:0: error[3003]: missing return: not all control paths return a value
 fn half(n: i32) i32 {
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-</pre>
+</pre></td></tr></table>
 <p>
 The message is exact: a path through this function reaches the closing brace
 with no value to send back. The caret spans the signature &mdash; the place
@@ -346,14 +374,18 @@ branch does not end.
 <b>Using the result of a <tt>void</tt> function.</b> <tt>show</tt> returns
 nothing, so there is no value to store. Asking for one is rejected:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/functions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const x = show(3);
-</pre>
-<pre>
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/functions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 void_mistake.z98:8:4: error[3000]: cannot declare variable of type void
     const x = show(3);
     ^^^^^^^^^^^^^^^^^^
-</pre>
+</pre></td></tr></table>
 <p>
 The message names the problem exactly: a variable cannot have the empty type.
 A <tt>void</tt> function's call is a complete statement by itself:

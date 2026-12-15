@@ -45,30 +45,36 @@ A named error set is a <tt>const</tt>-bound <tt>error{ ... }</tt> declaration.
 The tags are the members, each a distinct value; the name is a type usable as an
 error-set type and as the left side of an error union.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const MyErrors = error{ DivideByZero, Bad };
 const Both     = error{ DivideByZero, Bad, Worse };
-</pre>
-<pre>
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn divide(a: i32, b: i32) error{DivideByZero}!i32 {
     if (b == 0) return error.DivideByZero;
     return a / b;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 An error set is emitted as an <tt>int</tt> typedef plus one <tt>#define</tt> per
 tag (<tt>emitErrorSetType</tt>); the numeric value is the compiler-assigned
 global error code, not the declaration order. A qualified member access on a set
 that has no such tag is <tt>error[3060]</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 typedef int zT_..._E;
 #define zT_..._E_Foo 1
 
 const E = error{ Foo, Bar };
 fn f() E { return E.Zzz; }
 // error[3060]: no field or member function named 'Zzz' in error set type
-</pre>
+</pre></td></tr></table>
 <p>
 An error set with no members (<tt>error{}</tt>) is legal and empty; it can flow
 through an error-union type but no <tt>error.Tag</tt> literal fits it.
@@ -81,10 +87,10 @@ from the expected type (an error set, or the set of an expected error union); th
 tag must be a member of that set. Assigning an error literal to any error union
 is the failure coercion.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Shape</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Result (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Shape</b></th>
+<th align="left"><b>Result (measured)</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>return error.DivideByZero;</tt> in a function returning <tt>error{DivideByZero}!T</tt></td>
@@ -103,11 +109,13 @@ is the failure coercion.
 <td valign="top">Accepted; yields the tag's numeric code.</td>
 </tr>
 </table>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const E = error{ Foo, Bar };
 fn f() E!void { return error.Nope; }
 // error[3011]: error literal not found in error set
-</pre>
+</pre></td></tr></table>
 <p>
 Tags of different sets that share a spelling compare equal through the shared
 value; named sets with different membership still compare by tag. This is pinned
@@ -122,14 +130,16 @@ and a subset set into a superset set).
 runtime shape. The emitter uses a C struct with a union payload/error code and an
 <tt>is_error</tt> flag:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 typedef struct { union { int payload; int err; } data; int is_error; } zT_..._EU_6;
 typedef struct { int err; int is_error; } zT_..._EU_...;   // T is void
-</pre>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Coercion</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Rule</b></th>
+</pre></td></tr></table>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Coercion</b></th>
+<th align="left"><b>Rule</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>T</tt> &rarr; <tt>!T</tt> / <tt>E!T</tt></td>
@@ -152,7 +162,9 @@ typedef struct { int err; int is_error; } zT_..._EU_...;   // T is void
 <td valign="top">Implicit success; no final <tt>return</tt> is required.</td>
 </tr>
 </table>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const E = error{X};
 const F = error{X, Y};
 
@@ -161,7 +173,7 @@ var a: E!i32 = 0;
 a = g();            // error[3000]: E is not a superset of F
 var b: F!i32 = 0;
 b = a;              // accepted (E subset F, same i32 payload)
-</pre>
+</pre></td></tr></table>
 <p>
 The same-payload subset path and the anonymous/named path run at runtime in
 <tt>repro/mi_matrix/stdlib_try_return_type_ok_xmod</tt> and
@@ -175,11 +187,11 @@ EU-to-EU reject is pinned by <tt>repro/mi_matrix/eu_payload_diff_reject_xmod</tt
 error it returns that error from the <i>current function</i>. Since FX12 the
 enclosing function is checked, level-0 <tt>error[3075]</tt>, in this order:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Prong</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Message (verbatim)</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Note</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Prong</b></th>
+<th align="left"><b>Message (verbatim)</b></th>
+<th align="left"><b>Note</b></th>
 </tr>
 <tr>
 <td valign="top">context: <tt>try</tt> at container/global scope</td>
@@ -208,7 +220,9 @@ enclosing function is checked, level-0 <tt>error[3075]</tt>, in this order:
 kind (<tt>comptime_int</tt>, <tt>void</tt>, <tt>i32</tt>, &hellip;). Each prong is
 deduped per <tt>try</tt> node and emits zero <tt>.c</tt> on reject.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn g() E!void { return error.Boom; }
 fn bad1() void { try g(); }
 // error[3075]: expected type 'void', found error set
@@ -220,7 +234,7 @@ fn bad2() i32 { return try 5; }
 
 const ctry = try g();
 // error[3075]: 'try' outside function scope
-</pre>
+</pre></td></tr></table>
 <p>
 The set comparison is <b>set-only</b>: payloads need not match, so an
 <tt>E!void</tt> operand in an <tt>E!i32</tt> function is legal, and a named set
@@ -245,10 +259,10 @@ payload is yielded and the fallback is skipped; on error the tag is bound to
 <tt>err</tt> and the fallback is evaluated. The result type is the payload type
 of the operand; the fallback must produce that type or diverge.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Form</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Meaning</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Form</b></th>
+<th align="left"><b>Meaning</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>eu catch |err| expr</tt></td>
@@ -288,7 +302,9 @@ pinned by <tt>repro/mi_matrix/eu_err_catch</tt> and <tt>.../eu_val_catch</tt>
 <tt>errdefer</tt>s run in reverse order of declaration, and an
 <tt>errdefer</tt>/<tt>defer</tt> pair runs the <tt>errdefer</tt> first.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn g() E!i32 { return error.Boom; }
 
 fn work() E!i32 {
@@ -296,7 +312,7 @@ fn work() E!i32 {
     const v = try g();
     return v;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 An explicit <tt>return error.Tag;</tt> is an error exit, and a dynamic error-union
 return (<tt>return x;</tt> where <tt>x: E!T</tt>, or <tt>return try x;</tt>) also
@@ -310,10 +326,10 @@ it on success. This is pinned by
 <p>
 The body of a <tt>defer</tt>/<tt>errdefer</tt> may not redirect the scope's exit:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Inside the body</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Result</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Inside the body</b></th>
+<th align="left"><b>Result</b></th>
 </tr>
 <tr><td valign="top"><tt>return</tt></td><td valign="top"><tt>error[3051]</tt> <tt>cannot return from defer expression</tt></td></tr>
 <tr><td valign="top"><tt>break</tt> out of the body</td><td valign="top"><tt>error[3052]</tt> <tt>cannot break out of defer expression</tt></td></tr>
@@ -331,10 +347,10 @@ An error-set value prints with <tt>{}</tt> as <tt>error.Name</tt>; the explicit
 numeric specifiers are rejected for it. The bare <tt>!T</tt> capture is the one
 residual shape.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Value / format</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Result (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Value / format</b></th>
+<th align="left"><b>Result (measured)</b></th>
 </tr>
 <tr>
 <td valign="top">named-set value or capture, <tt>print("{}", .{e})</tt></td>
@@ -349,7 +365,9 @@ residual shape.
 <td valign="top">The numeric <tt>i32</tt> code (no set name to bind).</td>
 </tr>
 </table>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const E = error{ Foo, Bar };
 fn f() E!i32 { return error.Bar; }
 
@@ -358,7 +376,7 @@ fn show() void {
     _ = v;
 }
 // e=error.Bar
-</pre>
+</pre></td></tr></table>
 <p>
 The named-set capture path is pinned by
 <tt>repro/mi_matrix/stdlib_errset_capture_qualified_xmod</tt>
@@ -371,10 +389,10 @@ by <tt>repro/mi_matrix/stdlib_print_enum_errset_xmod</tt> (<tt>errs error.A erro
 Z98 has no <tt>anyerror</tt> and no <tt>@errorName</tt>. Both names are errors,
 not silently accepted types or builtins.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Shape</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Result (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Shape</b></th>
+<th align="left"><b>Result (measured)</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>var x: anyerror = undefined;</tt></td>
@@ -408,11 +426,11 @@ levels (<tt>orelse</tt> 2, <tt>catch</tt> 3; <tt>parser.zig:2198-2214</tt>), bot
 right-associative; the full table is on
 <a href="vol4-01-grammar.html">the grammar page</a>.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Written</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Parses as</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Why</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Written</b></th>
+<th align="left"><b>Parses as</b></th>
+<th align="left"><b>Why</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>try f() + 1</tt></td>
@@ -447,30 +465,34 @@ The practical consequence: to compare a caught value, parenthesize the
 binding it to <tt>bool</tt> is a <tt>warning[3000]</tt> rather than the bool
 comparison of the parenthesized form.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const x = (f() catch 0) == 0;   // compare the caught result
 const y = f() catch (0 == 0);   // fallback is the bool comparison
-</pre>
+</pre></td></tr></table>
 
 <h2 id="h455">Ignoring an error union</h2>
 <p>
 A statement whose result is an error union may not be discarded:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn f() E!i32 { return error.Foo; }
 pub fn main() void { f(); }
 // error[3015]: error union result is ignored; use 'try', 'catch', or assign the result
-</pre>
+</pre></td></tr></table>
 <p>
 The three legitimate answers are exactly the message's list: propagate
 (<tt>try</tt>), handle (<tt>catch</tt>), or keep it in a variable.
 </p>
 
 <h2 id="h469">Diagnostic index</h2>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Code</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Message</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Code</b></th>
+<th align="left"><b>Message</b></th>
 </tr>
 <tr><td valign="top"><tt>error[16]</tt></td><td valign="top"><tt>anytype not supported in Z98</tt></td></tr>
 <tr><td valign="top"><tt>error[20]</tt></td><td valign="top"><tt>identifier 'anyerror' is not declared or imported in this module</tt></td></tr>

@@ -28,11 +28,11 @@ gave small sets of numbers names with enums. This chapter adds the third
 aggregate shape, and it comes in three forms, because "one storage, many
 readings" means three different things:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Form</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Declaration</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>What it is for</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Form</b></th>
+<th align="left"><b>Declaration</b></th>
+<th align="left"><b>What it is for</b></th>
 </tr>
 <tr>
 <td><b>Bare union</b></td>
@@ -61,12 +61,14 @@ tagged form with payload captures. The example is
 The bare union is the C union. The syntax is <tt>union</tt>, braces, and a
 comma-separated field list; the members share their bytes:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/variant.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Bits = union {
     f: f32,
     u: u32,
 };
-</pre>
+</pre></td></tr></table>
 <p>
 The members overlap at offset 0, and the size of the union is the size of its
 largest member, rounded up to the union's alignment (the largest member
@@ -74,9 +76,11 @@ alignment). <tt>Bits</tt> holds an
 <tt>f32</tt> and a <tt>u32</tt>, both four bytes, so the type measures 4 bytes,
 aligns to 4, and is 32 bits wide. The chapter's program asks the compiler:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/variant.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 bits size=4 align=4 bits=32
-</pre>
+</pre></td></tr></table>
 <p>
 Construction names the member that is being written, using the same dotted
 form as a struct: <tt>.{ .f = 1.5 }</tt>. Reading goes through a field access:
@@ -85,11 +89,13 @@ member and reading another; that is what a union is for, and this compiler
 accepts it as the C reinterpretation it is. The program writes the float 1.5
 and reads the same four bytes as an unsigned integer:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/variant.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var bits: Bits = .{ .f = 1.5 };
 std.io.print("bits f={} u={x}\n", .{ bits.f, bits.u });
 // bits f=1.5 u=3fc00000
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>3fc00000</tt> is the bit pattern of the 32-bit float 1.5, printed in hex
 by the <tt>{x}</tt> format. The pun works the other way too: the program then
@@ -120,9 +126,11 @@ its own item in the Common mistakes list.
 One layout builtin does <em>not</em> work on a union. <tt>@offsetOf</tt> and
 <tt>@bitOffsetOf</tt> take a struct type; a union target is rejected outright:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3072]: expected struct type, found 'Bits'
-</pre>
+</pre></td></tr></table>
 <p>
 There is nothing to compute: every member of a union is at offset 0 and no
 union member has a distinct bit offset. When a union sits inside a struct, the
@@ -140,13 +148,15 @@ bits, or a packed struct of such fields; this is the same 31-bit rule the
 packed structs of chapter&nbsp;5 obey, for the same reason. The chapter's
 example views one byte as a whole, or as two nibbles:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/variant.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Halves = packed struct { lo: u4, hi: u4 };
 const Flags = packed union {
     whole: u8,
     halves: Halves,
 };
-</pre>
+</pre></td></tr></table>
 <p>
 A packed struct packs its fields LSB-first, so <tt>Halves</tt> puts
 <tt>lo</tt> in the low nibble and <tt>hi</tt> in the high nibble, and the
@@ -176,9 +186,11 @@ to whole bytes, at least one; <tt>@alignOf</tt> is 1. <tt>Flags</tt> measures
 The type gate is strict, and the diagnostics name the exact rule. A <tt>u32</tt>
 member is rejected because no packed field may exceed 31 bits:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3000]: packed union field width must be &lt;= 31 bits (u32/i64 etc. packed fields are not supported yet)
-</pre>
+</pre></td></tr></table>
 <p>
 A float or pointer member names the other half of the rule:
 <tt>error[3000]: packed union fields must be bool or an integer type
@@ -202,13 +214,15 @@ is exactly one of several different shapes. The declaration adds
 <tt>(enum)</tt> to the union, which tells the compiler to store a tag &mdash;
 a small number naming the active variant:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/variant.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Shape = union(enum) {
     circle: i32,
     empty,
     box: struct { w: i32, h: i32 },
 };
-</pre>
+</pre></td></tr></table>
 <p>
 Three declaration shortcuts are on display. A normal variant gives a name and
 a payload type (<tt>circle: i32</tt>). A variant written as a bare name
@@ -240,13 +254,13 @@ whatever the variant count; a probe measured a two-<tt>u8</tt> tagged union as
 8 bytes, align 4, 64 bits, and a tagged union with only naked tags as 4, 4,
 and 32 (just the tag). The layout table for this chapter's types is:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Type</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Form</b></th>
-<th align="left" bgcolor="#e8e0e0"><b><tt>@sizeOf</tt></b></th>
-<th align="left" bgcolor="#e8e0e0"><b><tt>@alignOf</tt></b></th>
-<th align="left" bgcolor="#e8e0e0"><b><tt>@bitSizeOf</tt></b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Type</b></th>
+<th align="left"><b>Form</b></th>
+<th align="left"><b><tt>@sizeOf</tt></b></th>
+<th align="left"><b><tt>@alignOf</tt></b></th>
+<th align="left"><b><tt>@bitSizeOf</tt></b></th>
 </tr>
 <tr>
 <td><tt>Bits</tt></td>
@@ -298,7 +312,9 @@ binds that variant's payload to <tt>name</tt>. Both spellings of a prong work
 and bind identically: the qualified <tt>Shape.circle</tt> and the shorthand
 <tt>.box</tt>. The chapter's <tt>area</tt> function uses one of each:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/variant.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn area(s: Shape) i32 {
     return switch (s) {
         Shape.circle => |r| r * r * 3,
@@ -306,7 +322,7 @@ fn area(s: Shape) i32 {
         else => 0,
     };
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Inside the first prong <tt>r</tt> is the <tt>i32</tt> payload of
 <tt>circle</tt>; inside the second, <tt>b</tt> is the anonymous struct payload
@@ -322,9 +338,11 @@ Two rules come with the feature. First, <tt>else</tt> is mandatory in every
 Z98 switch, switch expressions included; a switch that lists every variant
 still has to spell one out. Leaving it off is a compile-time reject:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3068]: switch must have an 'else' prong
-</pre>
+</pre></td></tr></table>
 <p>
 In <tt>area</tt> the <tt>else</tt> is the real answer for <tt>empty</tt>: the
 naked tag has no measurement, and 0 is its area. In <tt>name</tt> every variant
@@ -382,7 +400,9 @@ layout, puns through <tt>Bits</tt>, copies nibbles through <tt>Flags</tt>, and
 switches over <tt>Shape</tt> with both prong spellings and a payload capture
 each. It is <tt>docs/sf/manuals/src/vol2/variant.z98</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/variant.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 // A bare union: the C union. Its members overlap at offset 0, and the
@@ -457,20 +477,24 @@ pub fn main() void {
     std.io.print("empty tag={} area={d} eq={}\n", .{ s.tag, area(s), is_empty });
     std.io.print("shape size={} align={}\n", .{ @sizeOf(Shape), @alignOf(Shape) });
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Build the compiler once from the committed seed, then emit and compile the
 program, exactly as in chapter&nbsp;3:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/variant.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/manual_seed
-</pre>
+</pre></td></tr></table>
 <p>
 The result is <tt>/tmp/manual_seed/zig1_5_clean</tt> with the standard library
 beside it in <tt>/tmp/manual_seed/lib/</tt>. This example compiles with no
 diagnostics; the program then runs to the end:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol2/variant.z98
 $ cd /tmp/manual_out &amp;&amp; sh build_target.sh linux variant
@@ -487,7 +511,7 @@ circle tag=0 area=12
 box tag=2 area=12 name=box
 empty tag=1 area=0 eq=true
 shape size=12 align=4
-</pre>
+</pre></td></tr></table>
 <p>
 Ten lines, in four groups. The first three are the bare union: 1.5 with its
 integer bit pattern beside it, that integer pattern written back and read as
@@ -509,14 +533,18 @@ emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
 <tt>variant.exe</tt>; run from a Windows 98 command prompt, it prints the same
 ten lines. OpenWatcom is not installed on the development host, so this <tt>build_owc.bat</tt> path is emitted and documented, not run here; the screenshot below will be captured on real hardware.
 </p>
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 24 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 2.7.1</b> &mdash; Running <tt>variant.exe</tt> under Windows 98.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 24. Running <tt>variant.exe</tt> under Windows 98.</i></p>
 
 <h2 id="h521">Common mistakes</h2>
 <p>
@@ -595,9 +623,11 @@ and the mandatory <tt>else</tt> the earlier section described.
 payload together. (The <tt>for</tt> loop is the exception: it supports a
 mutable item capture <tt>|*item|</tt>; see the control-flow chapter.)
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/variant.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 u = .{ .a = 5 };
-</pre>
+</pre></td></tr></table>
 <p>
 The same through a pointer: <tt>p.* = .{ .a = 21 };</tt>.
 </p>
@@ -626,9 +656,11 @@ in comparison with a numeric operand</tt>. Numeric uses are unchanged:
 (<tt>&amp;x.i</tt>, <tt>b.box.w = 7</tt>) are clean rejects that name the
 supported form:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3000]: cannot store to a tagged-union payload member; assign the whole union instead (e.g. x = .{ .i = 5 })
-</pre>
+</pre></td></tr></table>
 <p>
 The address forms use the twin wording, <tt>cannot take the address of a
 tagged-union payload member; assign the whole union instead</tt>. The
@@ -639,11 +671,13 @@ When a value needs frequent in-place mutation, the practical pattern is the
 one this manual's interpreter examples use: split the discriminant from the
 storage with a plain struct, a tag enum, and a bare union.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/variant.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Tag = enum { i, s };
 const Data = union { i: i32, s: u8 };
 const Value = struct { tag: Tag, data: Data };
-</pre>
+</pre></td></tr></table>
 <p>
 The struct travels as one value, the tag is an enum (so
 <a href="vol2-06-enums.html">chapter&nbsp;6</a>'s switch rules apply), and the

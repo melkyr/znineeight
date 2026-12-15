@@ -205,7 +205,7 @@ def build_breadcrumb(meta, base):
     )
 
 
-def render_page(meta, pages_by_rel, lang_inc, nav_inc, foot_inc, seed_inc):
+def render_page(meta, pages_by_rel, lang_inc, nav_inc, foot_inc, top_inc, seed_inc):
     base = meta["base"]
     relpath = meta["relpath"]
     page_dir = os.path.dirname(relpath)
@@ -221,6 +221,7 @@ def render_page(meta, pages_by_rel, lang_inc, nav_inc, foot_inc, seed_inc):
     nav = process_include(nav_inc, base, relpath, mark=False)
     nav = mark_current(nav, relpath, allow_cur='class="cur"' not in nav_vol)
     foot = process_include(foot_inc, base, relpath, mark=False)
+    top_nav = process_include(top_inc, base, relpath, mark=False)
 
     prev_href = rels.get("prev", "")
     next_href = rels.get("next", "")
@@ -230,6 +231,12 @@ def render_page(meta, pages_by_rel, lang_inc, nav_inc, foot_inc, seed_inc):
     next_label = pages_by_rel.get(next_target, {}).get("h1", next_href)
     foot = (
         foot.replace("{{PREV_LABEL}}", prev_label)
+        .replace("{{NEXT_LABEL}}", next_label)
+        .replace("{{PREV}}", prev_href)
+        .replace("{{NEXT}}", next_href)
+    )
+    top_nav = (
+        top_nav.replace("{{PREV_LABEL}}", prev_label)
         .replace("{{NEXT_LABEL}}", next_label)
         .replace("{{PREV}}", prev_href)
         .replace("{{NEXT}}", next_href)
@@ -302,7 +309,7 @@ def render_page(meta, pages_by_rel, lang_inc, nav_inc, foot_inc, seed_inc):
         % base
     )
     out.append(build_breadcrumb(meta, base))
-    out.append(foot + "\n")
+    out.append(top_nav + "\n")
     out.append(seed_inc.strip("\n") + "\n")
     out.append(meta["body"] + "\n")
     out.append("</td>\n")
@@ -355,6 +362,7 @@ def main():
     lang_inc = read_text(os.path.join(INC_DIR, "lang.html"))
     nav_inc = read_text(os.path.join(INC_DIR, "nav.html"))
     foot_inc = read_text(os.path.join(INC_DIR, "foot.html"))
+    top_inc = read_text(os.path.join(INC_DIR, "topnav.html"))
     seed_inc = read_text(os.path.join(INC_DIR, "seed.html"))
 
     if os.path.isdir(DIST_DIR):
@@ -365,7 +373,7 @@ def main():
 
     for meta in pages:
         rendered = render_page(
-            meta, pages_by_rel, lang_inc, nav_inc, foot_inc, seed_inc
+            meta, pages_by_rel, lang_inc, nav_inc, foot_inc, top_inc, seed_inc
         )
         out_path = os.path.join(DIST_DIR, meta["relpath"])
         os.makedirs(os.path.dirname(out_path), exist_ok=True)

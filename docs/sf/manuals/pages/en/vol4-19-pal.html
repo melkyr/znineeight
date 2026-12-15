@@ -56,12 +56,12 @@ stream functions below, <b>platform detection</b> is the language builtin
 </ul>
 
 <h2 id="h58">File functions</h2>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Function</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Signature</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Returns / error</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Purpose</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Function</b></th>
+<th align="left"><b>Signature</b></th>
+<th align="left"><b>Returns / error</b></th>
+<th align="left"><b>Purpose</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>readFile</tt></td>
@@ -113,12 +113,12 @@ These wrap C stdio (<tt>fopen</tt>/<tt>fread</tt>/<tt>fwrite</tt>/<tt>fclose</tt
 <tt>fseek</tt>) for the LIR spill store. They are strict: a short read, a short
 write, or a failed seek is fatal and reports through <tt>panic.zig</tt>.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Function</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Signature</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Returns / error</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Purpose</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Function</b></th>
+<th align="left"><b>Signature</b></th>
+<th align="left"><b>Returns / error</b></th>
+<th align="left"><b>Purpose</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>streamOpen</tt></td>
@@ -153,12 +153,12 @@ write, or a failed seek is fatal and reports through <tt>panic.zig</tt>.
 </table>
 
 <h2 id="h155">Standard streams</h2>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Function</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Signature</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Returns / error</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Purpose</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Function</b></th>
+<th align="left"><b>Signature</b></th>
+<th align="left"><b>Returns / error</b></th>
+<th align="left"><b>Purpose</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>stdout_write</tt></td>
@@ -175,12 +175,12 @@ write, or a failed seek is fatal and reports through <tt>panic.zig</tt>.
 </table>
 
 <h2 id="h177">Process and arguments</h2>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Function</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Signature</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Returns / error</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Purpose</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Function</b></th>
+<th align="left"><b>Signature</b></th>
+<th align="left"><b>Returns / error</b></th>
+<th align="left"><b>Purpose</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>exit</tt></td>
@@ -209,12 +209,12 @@ write, or a failed seek is fatal and reports through <tt>panic.zig</tt>.
 </table>
 
 <h2 id="h211">Paths and the marker channel</h2>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Function</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Signature</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Returns / error</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Purpose</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Function</b></th>
+<th align="left"><b>Signature</b></th>
+<th align="left"><b>Returns / error</b></th>
+<th align="left"><b>Purpose</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>getDefaultLibPath</tt></td>
@@ -255,11 +255,11 @@ write, or a failed seek is fatal and reports through <tt>panic.zig</tt>.
 </table>
 
 <h2 id="h257">Constants</h2>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Name</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Declaration</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Meaning</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Name</b></th>
+<th align="left"><b>Declaration</b></th>
+<th align="left"><b>Meaning</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>INVALID_FD</tt></td>
@@ -292,11 +292,11 @@ into every emitted program. <tt>PlatFile</tt> is <tt>void*</tt> on
 is ten <tt>unsigned int</tt> fields (<tt>eip, esp, ebp, eflags, eax, ebx, ecx,
 edx, esi, edi</tt>) and mirrors <tt>std.debug.TrapContext</tt>.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Function</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Signature</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Purpose</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Function</b></th>
+<th align="left"><b>Signature</b></th>
+<th align="left"><b>Purpose</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>pal_print_stdout</tt></td>

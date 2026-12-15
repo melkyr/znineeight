@@ -103,10 +103,12 @@ environment block, the current directory, a <tt>STARTUPINFO</tt>, and a
 <tt>PROCESS_INFORMATION</tt> the function fills in. The creation flags are where
 the debugger enters:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/dbg-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 #define DEBUG_PROCESS              0x00000001
 #define DEBUG_ONLY_THIS_PROCESS    0x00000002
-</pre>
+</pre></td></tr></table>
 <p>
 Those two names are easy to confuse and important to separate. Passing
 <tt>DEBUG_PROCESS</tt> asks the system to debug the new process <i>and every
@@ -120,9 +122,11 @@ nothing else.
 <p>
 The declaration is straight from the header:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/dbg-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 extern "stdcall" fn CreateProcessA(a: *void, cmd: [*]u8, pa: *void, ta: *void, inherit: i32, flags: u32, env: *void, cwd: *void, si: *void, pi: *void) i32;
-</pre>
+</pre></td></tr></table>
 <p>
 Every parameter that may be a null pointer is spelled <tt>*void</tt> and passed
 as <tt>@intToPtr(*void, 0)</tt>. The command line is a writable,
@@ -144,16 +148,20 @@ the development host. That is not essential to the debug API, but a sample that
 hard-codes <tt>cmd.exe</tt> would fail on the era machine the manual is written
 for, so the extra call earns its place:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/dbg-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 extern "stdcall" fn GetEnvironmentVariableA(name: [*]const u8, buf: [*]u8, size: u32) u32;
-</pre>
+</pre></td></tr></table>
 
 <h2 id="h151"><tt>DEBUG_EVENT</tt>: a structure you declare yourself</h2>
 <p>
 Once the target exists, the system reports to you with a stream of
 <tt>DEBUG_EVENT</tt> records. The header's definition is a header and a union:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/dbg-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 typedef struct _DEBUG_EVENT {
     DWORD dwDebugEventCode;     // offset 0
     DWORD dwProcessId;          // offset 4
@@ -170,7 +178,7 @@ typedef struct _DEBUG_EVENT {
         RIP_INFO                  RipInfo;
     } u;
 } DEBUG_EVENT;
-</pre>
+</pre></td></tr></table>
 <p>
 The event code decides which union member is valid, and each member begins its
 own structure. Z98 has no <tt>@cImport</tt>
@@ -179,7 +187,9 @@ so the program declares the part it needs as an ordinary struct whose fields
 land on the header's offsets. Because the target is 32-bit and pointers are four
 bytes, the layout is exact:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/dbg-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const DebugEvent = struct {
     code: u32,           // 0
     pid: u32,            // 4
@@ -189,7 +199,7 @@ const DebugEvent = struct {
     hThread: *void,      // 20
     baseOfImage: *void,  // 24
 };
-</pre>
+</pre></td></tr></table>
 <p>
 That is the same choice <a href="vol3-12-winsock.html">chapter&nbsp;12</a> made
 for <tt>sockaddr_in</tt> and <a href="vol3-11-talking-to-c.html">chapter&nbsp;11</a>
@@ -219,19 +229,23 @@ stuck, or was never really attached. The second parameter is a millisecond
 timeout, and using a finite value instead of <tt>INFINITE</tt> is what keeps a
 mistake from becoming a hang on a single-tasking console.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/dbg-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 extern "stdcall" fn WaitForDebugEvent(ev: *void, ms: u32) i32;
 extern "stdcall" fn ContinueDebugEvent(pid: u32, tid: u32, status: u32) i32;
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>ContinueDebugEvent</tt> is the release. It takes the process id and thread id
 from the event you just handled, plus a status word that says whether the
 exception (if any) was handled by the debugger:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/dbg-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 #define DBG_CONTINUE                0x00010002
 #define DBG_EXCEPTION_NOT_HANDLED   0x80010001
-</pre>
+</pre></td></tr></table>
 <p>
 The status word is the one place where a debugger's intent matters to the
 operating system. When the event is a breakpoint you placed and have handled,
@@ -251,9 +265,11 @@ breakpoint.
 When the target is stopped, its registers are available through the thread
 handle you received in the create-process event:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/dbg-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 extern "stdcall" fn GetThreadContext(hThread: *void, ctx: *void) i32;
-</pre>
+</pre></td></tr></table>
 <p>
 The second argument points at a <tt>CONTEXT</tt> structure, which on x86 is
 roughly seven hundred bytes of register save area. Z98 does not need to declare
@@ -263,24 +279,28 @@ requires the <tt>ContextFlags</tt> field, the first four bytes of the structure,
 to name the register groups you want before the call. On x86 the <tt>CONTEXT</tt>
 granularity flags combine to <tt>CONTEXT_FULL</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/dbg-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 #define CONTEXT_CONTROL   0x00000001   /* EBP, EIP, CS, EFLAGS, ESP, SS */
 #define CONTEXT_INTEGER   0x00000002   /* EAX, EBX, ECX, EDX, ESI, EDI */
 #define CONTEXT_SEGMENTS  0x00000004   /* segment registers */
 #define CONTEXT_FULL      (0x00010000 | 0x00000001 | 0x00000002 | 0x00000004)  /* 0x00010007 */
-</pre>
+</pre></td></tr></table>
 <p>
 Forget to set <tt>ContextFlags</tt> and <tt>GetThreadContext</tt> fails with a
 zero return and an invalid-parameter error, which is easy to misread as "the
 debug API does not work under this environment." The sample sets the word before
 the call:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/dbg-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var ctx: [1024]u8 = undefined;
 const flags = @ptrCast(*u32, &amp;ctx);
 flags.* = CONTEXT_FULL;
 const gc = GetThreadContext(hdr.hThread, @ptrCast(*void, &amp;ctx));
-</pre>
+</pre></td></tr></table>
 <p>
 One write through a typed pointer is all it takes. After the call succeeds, the
 register groups named by the flags are populated; the sample does not decode
@@ -295,10 +315,12 @@ stopped, and write it back with <tt>SetThreadContext</tt> to steer the target
 A stopped target's address space is a memory range you can read and write with
 the same API you would use on your own process:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/dbg-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 extern "stdcall" fn ReadProcessMemory(hProcess: *void, base: *const void, buf: *void, size: u32, read: *u32) i32;
 extern "stdcall" fn WriteProcessMemory(hProcess: *void, base: *void, buf: *const void, size: u32, written: *u32) i32;
-</pre>
+</pre></td></tr></table>
 <p>
 Both return nonzero on success and write the number of bytes actually moved into
 the trailing out-parameter. Those two calls are all a user-mode debugger needs
@@ -307,14 +329,16 @@ to set a breakpoint, because a breakpoint on x86 is one byte. The instruction
 raises a breakpoint exception and stops. A software breakpoint is therefore the
 sequence:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/dbg-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 1. ReadProcessMemory(hProcess, address, &amp;orig, 1, &amp;n);   /* save the byte */
 2. write 0xCC into a one-byte buffer
 3. WriteProcessMemory(hProcess, address, &amp;cc, 1, &amp;n);     /* plant INT3 */
 4. ContinueDebugEvent(...);                                /* target runs, hits it */
 5. WaitForDebugEvent(...) returns EXCEPTION_DEBUG_EVENT
 6. WriteProcessMemory(hProcess, address, &amp;orig, 1, &amp;n);  /* put it back */
-</pre>
+</pre></td></tr></table>
 <p>
 The save-and-restore is not optional. <tt>0xCC</tt> is a real instruction that
 overwrites a real byte of the target; leaving it in place means the target runs
@@ -335,11 +359,13 @@ entry-point relative virtual address is at offset <tt>0x10</tt> within the
 optional header &mdash; offset <tt>0x28</tt> from the <tt>PE</tt> signature
 overall. Adding the RVA to the image base gives the address to patch:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/dbg-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const elfanew = readU32(target, base, 60);      /* e_lfanew at 0x3C */
 const entryRva = readU32(target, base + elfanew, 40);  /* entry RVA at PE+0x28 */
 entryAddr = base + entryRva;
-</pre>
+</pre></td></tr></table>
 <p>
 The sample's <tt>readU32</tt> helper reads four bytes with
 <tt>ReadProcessMemory</tt> and assembles them little-endian as a
@@ -357,9 +383,11 @@ The last function the sample calls answers the question "what is this memory?"
 fills in one <tt>_MEMORY_BASIC_INFORMATION</tt> describing the region that
 contains the address:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/dbg-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 extern "stdcall" fn VirtualQuery(addr: *const void, mbi: *void, size: u32) u32;
-</pre>
+</pre></td></tr></table>
 <p>
 The return value is the number of bytes written, not a boolean, and a full
 structure is twenty-eight bytes on this target. The structure is the workaround
@@ -370,7 +398,9 @@ puts it in the translation unit &mdash; and the C compiler therefore knows the
 real type. Z98 only needs a place to receive the data, so the program declares
 the same fields under its own name:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/dbg-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const MemoryBasicInformation = struct {
     baseAddress: *void,       //  0  PVOID
     allocationBase: *void,    //  4  PVOID
@@ -380,7 +410,7 @@ const MemoryBasicInformation = struct {
     protect: u32,             // 20  DWORD
     typ: u32,                 // 24  DWORD
 };                            // 28 bytes total
-</pre>
+</pre></td></tr></table>
 <p>
 The field order is the header's, the widths are the header's, and the total is
 the header's twenty-eight bytes. This is not a hack around a missing language
@@ -409,7 +439,9 @@ The sample is a complete, if minimal, debugger. It builds the command line from
 out of the PE header, reads the context and memory, plants an <tt>INT3</tt>,
 waits for the breakpoint, restores the byte, and follows the target to its exit.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/dbg-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @cInclude("windows.h");
 
 const std = @import("std");
@@ -611,7 +643,7 @@ pub fn main() void {
     }
     std.io.print("dbg-mini: done\n", .{});
 }
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h616">Walking the sample</h3>
 <p>
@@ -659,7 +691,9 @@ a debugger needs everywhere.
 Compiled for the Windows target and cross-built through the committed harness,
 then run under the dedicated 32-bit wine prefix:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ZIG1=/tmp/manual_seed/zig1_5_clean PARITY_STRIP_CR=1 \
     WINEPREFIX=/tmp/wine32 WINEARCH=win32 \
     bash scripts/win32_cross/cross_parity.sh \
@@ -677,7 +711,7 @@ dbg-mini: breakpoint hit at the entry point
 dbg-mini: original byte restored = 1
 dbg-mini: target exited
 dbg-mini: done
-</pre>
+</pre></td></tr></table>
 <p>
 Read the eight lines as the debugger's own account of the two primitives. The
 first line is the attach: a target exists and is stopped. The next three are the
@@ -706,8 +740,8 @@ event loop. That is no longer the whole picture. The committed sample exercises
 the entire surface named in this chapter's contract, and on this host every one
 of those calls returned success under wine:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
 <th align="left">Call</th>
 <th align="left">What the run returned</th>
 </tr>
@@ -761,14 +795,18 @@ The Linux build is not a fallback here: because the sample includes
 <tt>#include "windows.h": No such file or directory</tt>, which is what
 "Win-only" means.
 </p>
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 38 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 3.13.1</b> &mdash; Running <tt>dbg-mini.exe</tt> under Windows 98.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 38. Running <tt>dbg-mini.exe</tt> under Windows 98.</i></p>
 
 <h2 id="h773">The trade</h2>
 <p>

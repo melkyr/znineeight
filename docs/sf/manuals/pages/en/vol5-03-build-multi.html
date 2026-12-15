@@ -44,28 +44,34 @@ program <tt>repro/mi_matrix/stdlib_print_tuple_fwd_ok_xmod/</tt>, which has
 three source modules. Its entry module <tt>main.zig</tt> begins with three
 imports:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 const colors = @import("colors.zig");
 const aux = @import("aux.zig");
-</pre>
+</pre></td></tr></table>
 <p>
 The two helper modules are small. <tt>colors.zig</tt> exports two constants:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const C = 5;
 pub const C2: i32 = 5 + 7;
-</pre>
+</pre></td></tr></table>
 <p>
 and <tt>aux.zig</tt> (comment lines omitted) imports <tt>colors.zig</tt> and re-exports one of its
 constants, so the import graph is <tt>main &rarr; {colors, aux}</tt> and
 <tt>aux &rarr; colors</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const colors = @import("colors.zig");
 
 pub const A: i32 = colors.C2;
-</pre>
+</pre></td></tr></table>
 <p>
 The rest of <tt>main.zig</tt> is the fixture's own test body (it pins a batch of
 forward-reference cases); this guide does not need it. An import path is
@@ -97,27 +103,33 @@ directory.
 <p>
 Start at the repository root.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight
-</pre>
+</pre></td></tr></table>
 </li>
 <li id="step2">
 <p>
 Create the output folder. The compiler writes its emitted tree there but will
 not create the folder itself.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out
-</pre>
+</pre></td></tr></table>
 </li>
 <li id="step3">
 <p>
 Translate the entry module to C89. <tt>-o</tt> names the output folder; the last
 argument is the entry source file (the module with the program entry point).
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out repro/mi_matrix/stdlib_print_tuple_fwd_ok_xmod/main.zig
-</pre>
+</pre></td></tr></table>
 <p>
 The command is silent on success. The compiler walks the import graph and emits
 one C89 pair for every module it reaches, plus the runtime and a build script.
@@ -128,7 +140,9 @@ one C89 pair for every module it reaches, plus the runtime and a build script.
 Look at what it emitted. There is a paired <tt>.c</tt> and <tt>.h</tt> for each
 module, a self-contained runtime, the shared headers, and the companion script:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /tmp/manual_out &amp;&amp; ls -1
 aux_D076CD51.c
 aux_D076CD51.h
@@ -150,7 +164,7 @@ zig_pal.c
 zig_runtime.c
 zig_runtime.h
 zig_special_types.h
-</pre>
+</pre></td></tr></table>
 <p>
 Each module file is named
 <tt>&lt;source-basename&gt;_&lt;hash&gt;.c</tt> and <tt>.h</tt>; the hash is
@@ -172,11 +186,13 @@ module. <tt>build_target.sh</tt> is the generated build script.
 Build the executable. Run the emitted script from inside the output folder and
 give it the target <tt>linux</tt> and a program name.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 sh build_target.sh linux prog
 Building for linux...
 Built: prog
-</pre>
+</pre></td></tr></table>
 <p>
 The script compiles every emitted module and runtime <tt>.c</tt> with
 <tt>gcc -m32 -std=c89</tt>, then links the object files in an intentional
@@ -191,7 +207,9 @@ and do not stop the build, because the script does not pass <tt>-Werror</tt>.
 <p>
 Run it.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 ./prog
 small=.{ 5, 7 }
 max=.{ 2147483647, 7 }
@@ -215,7 +233,7 @@ direct=.{ .a = 1, .b = 2 }
 big=.{ 3000000000, 7 }
 float=.{ 1.5, 7 }
 bool=.{ true, 7 }
-</pre>
+</pre></td></tr></table>
 <p>
 The lines <tt>xmod</tt>, <tt>imp</tt>, and <tt>chain</tt> are the cross-module
 ones: <tt>xmod</tt> and <tt>imp</tt> read <tt>colors</tt> and <tt>chain</tt>
@@ -232,7 +250,9 @@ code. The standard-library gate emits the fixture, compiles every emitted
 diffs the result byte-for-byte against the committed
 <tt>expected.txt</tt> and <tt>expected.rc</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight
 $ bash scripts/stdlib/verify_stdlib.sh /tmp/manual_seed/zig1_5_clean repro/mi_matrix/stdlib_print_tuple_fwd_ok_xmod
 == std-lib runtime gate ==
@@ -241,7 +261,7 @@ PASS repro/mi_matrix/stdlib_print_tuple_fwd_ok_xmod
 ----------------------------------------
 run_fixtures: 1 PASS / 0 FAIL over 1 dirs
 STDLIB GATE OK
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>PASS</tt> means the 22-line transcript above and the exit code <tt>0</tt>
 matched the goldens on all three runs; <tt>STDLIB GATE OK</tt> is the wrapper's

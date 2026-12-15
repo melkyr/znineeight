@@ -34,7 +34,9 @@ Each names an explicit conversion. Except where noted, the first argument is the
 result type.
 </p>
 
-<h3 id="h37">@ptrCast(T, expr)</h3>
+<dl class="ref">
+<dt id="h37"><tt>@ptrCast(T, expr)</tt></dt>
+<dd>
 <p>
 Explicit cast of <tt>expr</tt> to the target type <tt>T</tt>. The compiler does
 <i>not</i> require both sides to be pointer types: <tt>@ptrCast(*u8, x)</tt>
@@ -44,111 +46,139 @@ with an integer <tt>x</tt>, and <tt>@ptrCast(u8, p)</tt> with a pointer
 qualifier; use @volatileCast to remove it</tt>); use <tt>@volatileCast</tt>
 for that.
 </p>
-<pre>
+</dd>
+</dl>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var p: *u8 = @ptrCast(*u8, q);
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h51">@ptrToInt(expr) / @intFromPtr(expr)</h3>
 <p>
 Pointer to integer. The result is a <tt>usize</tt>; <tt>@intFromPtr</tt> is the
 modern alias.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var addr: usize = @ptrToInt(p);
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h60">@intToPtr(T, expr)</h3>
 <p>
 Integer to pointer, with the result type named explicitly.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var p: *u8 = @intToPtr(*u8, addr);
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h68">@ptrFromInt(expr)</h3>
 <p>
 Integer to pointer, with the result type taken from context.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var p: *u8 = @ptrFromInt(addr);
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h76">@fieldParentPtr(T, "field", expr)</h3>
 <p>
 Pointer to the containing struct, from a pointer to one of its fields.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const owner: *Point = @fieldParentPtr(Point, "x", xptr);
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h84">@bitCast(T, expr)</h3>
 <p>
 Same-size integer-to-integer bit reinterpretation. Source and destination must
 be integers of the same size.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var u: u32 = @bitCast(u32, i);
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h93">@volatileCast(T, expr)</h3>
 <p>
 Removes the <tt>volatile</tt> qualifier. The source must be a volatile pointer
 and the target the same base type.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var p: *u8 = @volatileCast(*u8, vp);
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h102">@intCast(T, expr)</h3>
 <p>
 Checked integer conversion or width change. Under the default <tt>-fsafe</tt>
 the conversion is range-checked and traps on overflow.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var n: u8 = @intCast(u8, x);
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h111">@floatCast(T, expr)</h3>
 <p>
 Float conversion. It is not runtime-checked, so narrowing may lose precision.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var d: f64 = @floatCast(f64, f);
 var f2: f32 = @floatCast(f32, d);
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h120">@intToFloat(T, expr)</h3>
 <p>
 Integer to floating point. <tt>T</tt> is a float type and <tt>expr</tt> is an
 integer type.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var d: f64 = @intToFloat(f64, n);
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h129">@intToEnum(T, expr)</h3>
 <p>
 Integer to enum value of type <tt>T</tt>.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var c: Color = @intToEnum(Color, n);
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h137">@enumToInt(expr)</h3>
 <p>
 Enum value to its underlying integer type.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var n: u8 = @enumToInt(c);
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h145">@as(T, expr)</h3>
 <p>
 Explicit type coercion.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var x: i64 = @as(i64, n);
-</pre>
+</pre></td></tr></table>
 
 <h2 id="h153">Introspection</h2>
 <p>
@@ -160,17 +190,21 @@ These are evaluated at compile time and yield a <tt>usize</tt> constant (the
 <p>
 Size of type <tt>T</tt> in bytes.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const n: usize = @sizeOf(Point);
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h167">@alignOf(T)</h3>
 <p>
 Alignment requirement of type <tt>T</tt> in bytes.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const a: usize = @alignOf(Point);
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h175">@offsetOf(T, "field")</h3>
 <p>
@@ -181,17 +215,21 @@ non-struct target rejects <tt>error[3072]: expected struct type, found
 an unknown field rejects <tt>error[3073]: no field named '&lt;x&gt;' in struct
 '&lt;S&gt;'</tt>.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const off: usize = @offsetOf(Point, "y");
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h188">@bitSizeOf(T)</h3>
 <p>
 Size of type <tt>T</tt> in bits.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const bits: usize = @bitSizeOf(Point);
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h196">@bitOffsetOf(T, "field")</h3>
 <p>
@@ -199,9 +237,11 @@ Bit offset of a field within a struct (a packed struct returns the packed bit
 offset). <tt>T</tt> is struct-only, exactly as for <tt>@offsetOf</tt>; a union
 or other non-struct target rejects <tt>error[3072]</tt>.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const bit: usize = @bitOffsetOf(Point, "y");
-</pre>
+</pre></td></tr></table>
 
 <h2 id="h206">Runtime</h2>
 <p>
@@ -212,84 +252,104 @@ Ordinary runtime operations, emitted directly as C89.
 <p>
 Writes a single character.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @putChar('A');
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h219">@stdoutWrite(ptr, len) / @stderrWrite(ptr, len)</h3>
 <p>
 Writes <tt>len</tt> bytes from <tt>ptr</tt> to stdout or stderr.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @stdoutWrite(msg.ptr, msg.len);
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h227">@getChar()</h3>
 <p>
 Reads a single character as a <tt>u8</tt>.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var c: u8 = @getChar();
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h235">@exit(code)</h3>
 <p>
 Terminates the process with <tt>code</tt>.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @exit(1);
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h243">@sleepMs(ms)</h3>
 <p>
 Sleeps for <tt>ms</tt> milliseconds.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @sleepMs(100);
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h251">@isWindows()</h3>
 <p>
 Compile-time-folded target predicate; true only for the Windows target.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 if (@isWindows()) {
     @consoleClear();
 }
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h261">@consoleClear()</h3>
 <p>
 Clears the console.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @consoleClear();
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h269">@consoleGotoxy(x, y)</h3>
 <p>
 Moves the console cursor to column <tt>x</tt>, row <tt>y</tt>.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @consoleGotoxy(0, 0);
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h277">@consoleSetColor(fg, bg)</h3>
 <p>
 Sets the console foreground and background colour.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @consoleSetColor(7, 0);
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h285">@panic(msg)</h3>
 <p>
 Evaluates <tt>msg</tt>, writes <tt>panic: &lt;msg&gt;\n</tt> to stderr, then
 traps. It is typed <tt>noreturn</tt> and is not a no-op.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @panic("bad state");
-</pre>
+</pre></td></tr></table>
 
 <h2 id="h294">C varargs</h2>
 <p>
@@ -302,26 +362,32 @@ Initializes a C <tt>va_list</tt>. It is only valid in a variadic function. The
 <tt>va_list</tt> value is passed directly (the address-of spelling
 <tt>@cVaStart(&amp;ap)</tt> is also accepted).
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var ap: va_list = undefined;
 @cVaStart(ap);
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h310">@cVaArg(ap, T)</h3>
 <p>
 Fetches the next argument from the list as type <tt>T</tt>.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var n: i32 = @cVaArg(ap, i32);
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h318">@cVaEnd</h3>
 <p>
 Finishes the traversal of the list.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @cVaEnd(ap);
-</pre>
+</pre></td></tr></table>
 
 <h2 id="h326">Async / coroutines</h2>
 <p>
@@ -338,9 +404,11 @@ function is compiled to a step machine.
 Compile-time byte size of a suspending function's root frame. <tt>fn</tt> must
 resolve to a known suspending function.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const sz: usize = @asyncFrameSize(worker);
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h345">@asyncInit(ctx, buf, fn, args)</h3>
 <p>
@@ -348,27 +416,33 @@ Initializes a coroutine root frame in <tt>buf</tt> for the suspending function
 <tt>fn</tt> and returns it as <tt>*void</tt>. <tt>args</tt> is the parameter
 record, passed as a plain <tt>*const void</tt>.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var frame: *void = @asyncInit(ctx, buf, worker, @ptrCast(*const void, &amp;args));
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h355">@asyncSuspend(data)</h3>
 <p>
 An explicit suspension point; valid only inside a suspending function. The
 <tt>data</tt> operand is type-checked but not propagated.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 _ = @asyncSuspend(null);
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h364">@asyncResume(frame, arg)</h3>
 <p>
 Resumes the coroutine rooted at <tt>frame</tt>. Returns <tt>null</tt> when the
 coroutine has finished, and non-<tt>null</tt> while it is still suspended.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var r: ?*void = @asyncResume(frame, arg);
-</pre>
+</pre></td></tr></table>
 
 <h2 id="h373">Declarations</h2>
 
@@ -381,18 +455,22 @@ The standard library is imported as <tt>@import("std")</tt>, which re-exports
 <tt>os</tt>, <tt>time</tt>, and <tt>buf</tt>; symbols are reached with dot
 notation.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 std.io.print("hi\n", .{});
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h389">@cInclude("header.h")</h3>
 <p>
 Emits a C header <tt>#include</tt>. It is used by the extern OS bindings.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @cInclude("zig_runtime.h");
-</pre>
+</pre></td></tr></table>
 
 <h2 id="h397">Formatted print</h2>
 <p>
@@ -408,9 +486,11 @@ form Z98 provides beyond C-style variadic functions
 <tt>@cVaEnd</tt>); there is no <tt>anytype</tt>. The shipped wrapper is
 <tt>std.io.print(s: [*]const c_char, ...) void</tt>.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">SIGNATURE</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 std.io.print("fact(10) = {}\n", .{fact(10, 1)});
 std.io.print("{c}", .{ch});
-</pre>
+</pre></td></tr></table>
 
 

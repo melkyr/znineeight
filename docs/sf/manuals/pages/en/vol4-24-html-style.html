@@ -39,7 +39,9 @@ print stylesheet, home, up, prev, next. The sidebar cell carries
 and the volume table of contents carries <tt>id="toc"</tt>; those are the hooks
 the print stylesheet and <tt>doc.js</tt> use.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/pages/en/vol4-24-html-style.html</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 &lt;!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0 Transitional//EN"
   "http://www.w3.org/TR/REC-html40/loose.dtd"&gt;
 &lt;html lang="en"&gt;
@@ -88,7 +90,7 @@ Espa&amp;ntilde;ol (not yet available) |
 &lt;script type="text/javascript" src="doc.js"&gt;&lt;/script&gt;
 &lt;/body&gt;
 &lt;/html&gt;
-</pre>
+</pre></td></tr></table>
 
 <h2 id="h93">The rules</h2>
 
@@ -116,10 +118,12 @@ tables/rows/cells or HTML presentational attributes. Use tables and
 <tt>&lt;div align="center"&gt;</tt>; never use <tt>display:block</tt>. Do not
 use the HTML5 structural elements:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/pages/en/vol4-24-html-style.html</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 &lt;section&gt;  &lt;article&gt;  &lt;nav&gt;  &lt;header&gt;  &lt;footer&gt;  &lt;main&gt;  &lt;figure&gt;
 &lt;div&gt;
-</pre>
+</pre></td></tr></table>
 <p>
 None of these existed in 1998. A browser of the era ignores them, and the
 layout collapses without the table.
@@ -197,10 +201,12 @@ manual as HTML 4.01, UTF-8, <tt>&lt;div&gt;</tt>, or CSS2.
 
 <h2 id="h198">Admonitions</h2>
 <p>
-Five callouts are defined: <b>note</b>, <b>tip</b>, <b>warn</b>,
-<b>caution</b>, and <b>honest</b>. Each is a table with its 16&times;16 icon and
-a coloured background. The honesty callout uses the warmer background
-<tt>#e8e0e0</tt> so a reader recognises the manual being straight with them.
+Five callouts are defined: <b>note</b>, <b>warn</b>, <b>stop</b>,
+<b>divergence</b>, and <b>planned</b>. Each is a table carrying one of those
+classes, with its 16&times;16 icon and a border or left rule as well as a
+background, so the distinction survives 16 colours and CSS off. A stop marks a
+prohibition, a divergence marks a bounded difference from upstream with its
+operator ruling, and planned marks material not yet implemented.
 </p>
 <table class="note" width="100%" cellpadding="6" cellspacing="0" border="1" bgcolor="#f0f0f0">
 <tr>
@@ -235,30 +241,46 @@ a coloured background. The honesty callout uses the warmer background
 
 <h2 id="h236">Terminal transcripts</h2>
 <p>
-Output captured from a real run is rendered in a <tt>&lt;pre&gt;</tt> block,
-monospaced and unadorned. Never invent a transcript; capture it and paste it
-verbatim.
+Output captured from a real run is rendered in a label-bar code table
+(<tt>COMMAND</tt> or <tt>OUTPUT</tt>) with a <tt>&lt;pre&gt;</tt> body.
+Never invent a transcript; capture it and paste it verbatim. Keep the
+<tt>$ </tt> prompt in command blocks and never put a prompt on output.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out hello.z98
 $ cd /tmp/manual_out &amp;&amp; sh build_target.sh linux hello
 $ ./hello
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 Hello from Z98!
-</pre>
+</pre></td></tr></table>
 
 <h2 id="h249">Win9x figure placeholders</h2>
 <p>
 A Win9x screenshot that has not yet been captured is reserved with a
 dashed-border box that names the figure and says what is missing. The box is a
-table carrying <tt>class="placeholder"</tt>; <tt>z98.css</tt> supplies the
+table carrying <tt>class="fig placeholder"</tt>; <tt>z98.css</tt> supplies the
 dashed border, and the presentational <tt>border="1"</tt> keeps a solid box
-when the stylesheet is absent. The operator captures the real screenshot on
-real hardware later.
+when the stylesheet is absent. Every figure has a numbered caption
+<tt>Figure &lt;volume&gt;.&lt;page&gt;.&lt;n&gt;</tt> in <tt>class="cap"</tt>,
+and every image carries real <tt>alt</tt> text (decorative images use
+<tt>alt=""</tt>) plus <tt>width</tt> and <tt>height</tt>; functional button
+images also carry both <tt>name</tt> and unique <tt>id</tt>. The operator
+captures the real screenshot on real hardware later.
 </p>
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure N &mdash; Win9x screenshot pending</i>
+</td>
+</tr>
+<tr>
+<td>
+<p class="cap"><b>Figure <u>4.24.1</u></b> &mdash; Win9x screenshot pending.</p>
 </td>
 </tr>
 </table>

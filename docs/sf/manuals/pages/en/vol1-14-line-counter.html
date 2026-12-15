@@ -33,7 +33,9 @@ program reads input, instead of only writing output.
 </p>
 
 <h2 id="h35">The program</h2>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/wc.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 const END_OF_INPUT: u8 = 255;
@@ -78,7 +80,7 @@ pub fn main() void {
     std.io.print("words: {}\n", .{counts.words});
     std.io.print("chars: {}\n", .{counts.chars});
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Read it once before the walk-through. The shape is already familiar: a counter
 or two, a loop that reads one byte at a time, an <tt>if</tt> that updates the
@@ -106,9 +108,11 @@ loop that tests it says what it means.
 <p>
 Where does the file come in? The shell decides. The command line
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ./wc &lt; sample.txt
-</pre>
+</pre></td></tr></table>
 <p>
 runs <tt>wc</tt>, but before the program starts, the shell opens
 <tt>sample.txt</tt> and connects it to the program's standard input. The
@@ -121,10 +125,12 @@ direction.
 <p>
 A first read makes the idea concrete. A fragment with one read and one print:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/wc.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var c: u8 = std.io.readByte();
 std.io.print("first byte is {}\n", .{c});
-</pre>
+</pre></td></tr></table>
 <p>
 For the sample file used below, the first byte is the letter <tt>o</tt>, whose
 number is 111, so the fragment prints <tt>first byte is 111</tt>. The byte and
@@ -138,7 +144,9 @@ chapters.
 The line counter is a <tt>while</tt> loop from chapter 9 with an <tt>if</tt>
 from chapter 8 inside it:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/wc.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var c: u8 = std.io.readByte();
 while (c != END_OF_INPUT) {
     if (c == '\n') {
@@ -146,7 +154,7 @@ while (c != END_OF_INPUT) {
     }
     c = std.io.readByte();
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Three details are worth a second look. First, there are two reads. The read
 before the loop puts a real byte into <tt>c</tt> before the loop's first test,
@@ -188,11 +196,13 @@ A word is a run of bytes that are not spaces. The tool names the separating
 bytes in a helper function, using chapter 10's functions, chapter 6's
 <tt>bool</tt>, and chapter 7's <tt>or</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/wc.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn isSpace(c: u8) bool {
     return c == ' ' or c == '\t' or c == '\r' or c == '\n';
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Four bytes separate words in ordinary text: the space (32), the tab (9), the
 carriage return (13), and the newline (10). The carriage return is the one that
@@ -207,7 +217,9 @@ byte: <tt>in_word</tt>, a <tt>bool</tt> that remembers whether the previous
 byte was inside a word. The rule is short: a word begins at a byte that is not
 a space and was not already inside a word.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/wc.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 if (isSpace(c)) {
     in_word = false;
 } else {
@@ -216,7 +228,7 @@ if (isSpace(c)) {
         in_word = true;
     }
 }
-</pre>
+</pre></td></tr></table>
 <p>
 A space ends any word that was open by clearing the flag. Anything else is word
 material; when the flag says no word is open, this byte is the first of a new
@@ -230,18 +242,22 @@ word began, and no separator is needed to finish it.
 <p>
 Three counters travel together, which is a job for the structs of chapter 11:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/wc.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Counts = struct {
     lines: i32,
     words: i32,
     chars: i32,
 };
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>countInput</tt> reads the whole stream and returns one <tt>Counts</tt>
 value, so <tt>main</tt> stays short and the reading lives in one place:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/wc.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn countInput() Counts {
     ...
     return Counts{ .lines = lines, .words = words, .chars = chars };
@@ -253,7 +269,7 @@ pub fn main() void {
     std.io.print("words: {}\n", .{counts.words});
     std.io.print("chars: {}\n", .{counts.chars});
 }
-</pre>
+</pre></td></tr></table>
 <p>
 The return type <tt>Counts</tt> is written after the parameter list, and the
 returned value is built with the field-by-name initialization from chapter 11.
@@ -270,7 +286,9 @@ The commands are the ones from the last chapters, with <tt>wc</tt> in place of
 <tt>scores</tt>. The compiler is still at <tt>/tmp/manual_seed</tt>, built in
 chapter 4:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol1/wc.z98
 $ cd /tmp/manual_out &amp;&amp; sh build_target.sh linux wc
@@ -289,7 +307,7 @@ $ ./wc &lt; sample.txt
 lines: 3
 words: 6
 chars: 28
-</pre>
+</pre></td></tr></table>
 <p>
 The first two commands build the tool exactly as before. The
 <tt>cat</tt> command then writes a three-line sample file, and the second
@@ -304,12 +322,14 @@ plus its newline; 9 in <tt>four five</tt>, plus its newline; 3 in <tt>six</tt>,
 plus its newline. The pipe form reads the same bytes and prints the same
 answers:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cat sample.txt | ./wc
 lines: 3
 words: 6
 chars: 28
-</pre>
+</pre></td></tr></table>
 
 <h2 id="h314">Running under Windows 98</h2>
 <p>
@@ -322,14 +342,18 @@ file and prints the same three lines.
 OpenWatcom is not installed on the development host, so this <tt>build_owc.bat</tt> path is emitted and documented, not run here; the screenshot below will be captured on
 real hardware.
 </p>
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 15 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 1.14.1</b> &mdash; Running <tt>wc.exe</tt> under Windows 98.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 15. Running <tt>wc.exe</tt> under Windows 98.</i></p>
 
 <h2 id="h334">Common mistakes</h2>
 <p>
@@ -360,12 +384,14 @@ newline bytes, so a file whose final line has no newline ends without one last
 increment. The input <tt>one\ntwo</tt> has one newline and one word that ends
 at the file's end, and the tool prints:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ./wc &lt; no_newline.txt
 lines: 1
 words: 2
 chars: 7
-</pre>
+</pre></td></tr></table>
 <p>
 A person looking at that file sees two lines; the tool reports the number of
 newline bytes, and so does the era's <tt>wc</tt>. If the last line must count,

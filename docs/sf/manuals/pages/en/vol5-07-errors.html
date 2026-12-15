@@ -49,7 +49,9 @@ are error tags. An <b>error union</b> <tt>error{DivideByZero}!i32</tt> is
 <tt>docs/sf/manuals/src/vol2/error_unions.z98</tt> is the whole idea in
 nineteen lines:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 fn divide(a: i32, b: i32) error{DivideByZero}!i32 {
@@ -69,7 +71,7 @@ pub fn main() !void {
     std.io.printInt(@intCast(i32, bad));
     std.io.print("\n");
 }
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>divide</tt> promises, in its signature, exactly one failure:
 <tt>DivideByZero</tt>. <tt>try divide(10, 2)</tt> unwraps the success payload
@@ -122,27 +124,33 @@ so both run the pending <tt>errdefer</tt> when the value is in its error state.
 <p>
 Start at the repository root.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight
-</pre>
+</pre></td></tr></table>
 </li>
 <li id="step2">
 <p>
 Create the output folder. The compiler writes its emitted tree there but will
 not create the folder itself.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out
-</pre>
+</pre></td></tr></table>
 </li>
 <li id="step3">
 <p>
 Translate the sample to C89. <tt>-o</tt> names the output folder; the last
 argument is the source file.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol2/error_unions.z98
-</pre>
+</pre></td></tr></table>
 <p>
 The command is silent on success. It emits one C89 pair per module, the
 runtime, and the companion build script.
@@ -153,11 +161,13 @@ runtime, and the companion build script.
 Build the executable. Run the emitted script from inside the output folder and
 give it the target <tt>linux</tt> and the program name <tt>error_unions</tt>.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /tmp/manual_out &amp;&amp; timeout 120 sh build_target.sh linux error_unions
 Building for linux...
 Built: error_unions
-</pre>
+</pre></td></tr></table>
 <p>
 The generated C draws many <tt>gcc</tt> warnings; they are expected and do not
 stop the build, because the script does not pass <tt>-Werror</tt>. Look for
@@ -168,11 +178,13 @@ stop the build, because the script does not pass <tt>-Werror</tt>. Look for
 <p>
 Run it.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 ./error_unions
 5
 caught: DivideByZero
-</pre>
+</pre></td></tr></table>
 <p>
 The first line is the successful <tt>try divide(10, 2)</tt>. The second is the
 <tt>catch</tt> block handling <tt>divide(1, 0)</tt>; the program never reaches
@@ -191,7 +203,9 @@ explicit error return, a <tt>try</tt> propagation, a
 byte-for-byte against the committed <tt>expected.txt</tt> and
 <tt>expected.rc</tt>.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ bash scripts/stdlib/verify_stdlib.sh /tmp/manual_seed/zig1_5_clean repro/mi_matrix/stdlib_errdefer_xmod
 == std-lib runtime gate ==
    zig1: /tmp/manual_seed/zig1_5_clean
@@ -199,7 +213,7 @@ PASS repro/mi_matrix/stdlib_errdefer_xmod
 ----------------------------------------
 run_fixtures: 1 PASS / 0 FAIL over 1 dirs
 STDLIB GATE OK
-</pre>
+</pre></td></tr></table>
 <p>
 The fixture's nine-line transcript is <tt>direct-undo</tt>,
 <tt>direct-caught</tt>, <tt>cond-undo</tt>, <tt>cond-caught</tt>,
@@ -216,7 +230,9 @@ Check the dynamic error-union return. Returning an error-union <i>value</i>
 classify, so the compiler inspects the value at run time and runs the pending
 <tt>errdefer</tt> only when it is in its error state.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ bash scripts/stdlib/verify_stdlib.sh /tmp/manual_seed/zig1_5_clean repro/mi_matrix/stdlib_errdefer_dyn_xmod
 == std-lib runtime gate ==
    zig1: /tmp/manual_seed/zig1_5_clean
@@ -224,7 +240,7 @@ PASS repro/mi_matrix/stdlib_errdefer_dyn_xmod
 ----------------------------------------
 run_fixtures: 1 PASS / 0 FAIL over 1 dirs
 STDLIB GATE OK
-</pre>
+</pre></td></tr></table>
 <p>
 Across twenty-one lines, every error case prints <tt>undo</tt> before its
 <tt>-caught</tt> line and every success case prints its payload
@@ -241,7 +257,9 @@ legal. Widening a subset set into a superset set (<tt>F!i32</tt> into
 <tt>E!i32</tt>, with <tt>F</tt> a subset of <tt>E</tt>) is accepted and runs
 the <tt>errdefer</tt> on the error arm only.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ bash scripts/stdlib/verify_stdlib.sh /tmp/manual_seed/zig1_5_clean repro/mi_matrix/stdlib_eu_samepayload_xmod
 == std-lib runtime gate ==
    zig1: /tmp/manual_seed/zig1_5_clean
@@ -249,7 +267,7 @@ PASS repro/mi_matrix/stdlib_eu_samepayload_xmod
 ----------------------------------------
 run_fixtures: 1 PASS / 0 FAIL over 1 dirs
 STDLIB GATE OK
-</pre>
+</pre></td></tr></table>
 <p>
 The six-line transcript is <tt>undo</tt>, <tt>ederr-caught</tt>, <tt>7</tt>,
 <tt>noederr-caught</tt>, <tt>7</tt>, <tt>done</tt>. The tag is checked with
@@ -266,7 +284,9 @@ current function, so the compiler checks that the enclosing function can
 actually carry it. The standalone reject program combines all four prongs; run
 the compiler directly and read the diagnostics (no program is built).
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out repro/try_enclosing_return_reject.z98
 repro/try_enclosing_return_reject.z98:21:4: error[3075]: expected type 'void', found error set
     try g();
@@ -283,7 +303,7 @@ repro/try_enclosing_return_reject.z98:38:4: error[3075]: expected error union ty
     try 5;
     ^^^
 note: consider omitting 'try'
-</pre>
+</pre></td></tr></table>
 <p>
 The command exits with status <tt>2</tt> and emits no <tt>.c</tt> file. The four
 messages are the four prongs, in order: the enclosing function does not return
@@ -303,7 +323,9 @@ shape &mdash; same set, superset set, anonymous operand and signature,
 block, a local error-union variable, and a <tt>!void</tt> fall-off &mdash; and
 must stay accepted and runtime-correct.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ bash scripts/stdlib/verify_stdlib.sh /tmp/manual_seed/zig1_5_clean repro/mi_matrix/stdlib_try_return_type_ok_xmod
 == std-lib runtime gate ==
    zig1: /tmp/manual_seed/zig1_5_clean
@@ -311,7 +333,7 @@ PASS repro/mi_matrix/stdlib_try_return_type_ok_xmod
 ----------------------------------------
 run_fixtures: 1 PASS / 0 FAIL over 1 dirs
 STDLIB GATE OK
-</pre>
+</pre></td></tr></table>
 <p>
 Its eight-line transcript is <tt>41</tt>, <tt>12</tt>, <tt>11</tt>, <tt>11</tt>,
 <tt>13</tt>, <tt>33</tt>, <tt>77</tt>, <tt>ok</tt>. The set comparison is

@@ -68,10 +68,12 @@ source and the one a reader is most likely to misread. The compiler carries two
 constants named for the peak memory it is designed to run within on the target
 machine:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const DEV_MAX_MEM: usize = 16 * 1024 * 1024;
 pub const RELEASE_MAX_MEM: usize = 16 * 1024 * 1024;
-</pre>
+</pre></td></tr></table>
 <p>
 That is the <b>16&nbsp;MB target-build policy</b>: sixteen mebibytes
 (16&nbsp;&times;&nbsp;1024&nbsp;&times;&nbsp;1024 bytes) is the peak the
@@ -88,11 +90,11 @@ So when you run the compiler without thinking about memory, the limit it
 actually checks against is four times the target policy. The two numbers answer
 two different questions:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Number</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Where it lives</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>What it is for</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Number</b></th>
+<th align="left"><b>Where it lives</b></th>
+<th align="left"><b>What it is for</b></th>
 </tr>
 <tr>
 <td valign="top">16&nbsp;MB</td>
@@ -135,22 +137,26 @@ note: <tt>--track-memory</tt> emits through the same channel as
 <tt>--markers</tt>, so it only shows anything when <tt>--markers</tt> is on as
 well. Both flags, or nothing. Here is the arena example, profiled:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean --markers --track-memory -o /tmp/manual_out \
       docs/sf/manuals/src/vol2/arena.z98
 track-memory: perm=61K mod=365K scr=254K pool=2475K type_db=31K total=680K
-</pre>
+</pre></td></tr></table>
 <p>
 One line, six fields, and every field a peak in kilobytes rather than a
 running total. Drop <tt>--markers</tt> and the profiler is silent &mdash; the
 compile still succeeds, it simply says nothing about memory:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean --track-memory -o /tmp/manual_out \
       docs/sf/manuals/src/vol2/arena.z98
 $ echo $?
 0
-</pre>
+</pre></td></tr></table>
 <p>
 That is a deliberate design, not a bug: the profiler shares the marker channel
 so that a diagnostic build pays for one output path, and the marker channel is
@@ -166,11 +172,11 @@ of what you wrote.
 Read the arena line field by field, because the field names are the compiler's
 own and they recur everywhere the memory model is discussed:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Field</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Tracks</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Arena example</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Field</b></th>
+<th align="left"><b>Tracks</b></th>
+<th align="left"><b>Arena example</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>perm</tt></td>
@@ -245,7 +251,9 @@ compiler's internals are visible through <tt>--markers</tt> if you ask, and the
 tier names are in that stream. Filter the markers to the arena reports and the
 fuller set appears:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean --markers -o /tmp/manual_out \
       docs/sf/manuals/src/vol2/arena.z98 2&gt; markers.txt
 $ grep -a '^arena ' markers.txt | sort -u
@@ -255,7 +263,7 @@ arena module: grew ...
 arena perm: grew ...
 arena scratch: grew ...
 arena type_db: grew ...
-</pre>
+</pre></td></tr></table>
 <p>
 Those are the tiers that announce their growth: <tt>perm</tt>,
 <tt>module</tt>, <tt>scratch</tt>, and <tt>type_db</tt> as before, plus
@@ -282,11 +290,13 @@ source. Run it with the profiler and read the live figure and the pool figure
 together. At the default spill level (<tt>-s0</tt>, all spills on disk &mdash;
 the next section explains that flag), a full self-compile reports:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean --markers --track-memory -s0 \
       -o /tmp/manual_out sf/src/main.zig
 track-memory: perm=981K mod=1022K scr=1024K pool=20644K type_db=346K total=3027K
-</pre>
+</pre></td></tr></table>
 <p>
 Read the two last numbers as the two halves of the claim. The live in-use
 total is <b>3027K</b>, a little under 3&nbsp;MB &mdash; comfortably inside the
@@ -303,13 +313,15 @@ The distinction is not a dodge; it is testable in one command. Force the host
 gate down to the target policy and watch it stop the build on the pool number,
 not the live number:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean --markers --track-memory -s0 -mm16 \
       -o /tmp/manual_out sf/src/main.zig
 memory limit exceeded: pool limit=16384K pool=20644K
 $ echo $?
 3
-</pre>
+</pre></td></tr></table>
 <p>
 The gate compares the pool high-water to the limit and aborts the compile with
 status&nbsp;3 when it is over. At <tt>-mm16</tt> the pool figure (20644K)
@@ -344,13 +356,13 @@ RAM). Higher levels are faster and larger; emission is identical in every mode,
 because the same data is merely stored differently. Measured on the
 self-compile:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Level</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Spills in RAM</b></th>
-<th align="left" bgcolor="#e8e0e0"><b><tt>pool</tt></b></th>
-<th align="left" bgcolor="#e8e0e0"><b><tt>total</tt></b></th>
-<th align="left" bgcolor="#e8e0e0"><b>At the 64&nbsp;MB default</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Level</b></th>
+<th align="left"><b>Spills in RAM</b></th>
+<th align="left"><b><tt>pool</tt></b></th>
+<th align="left"><b><tt>total</tt></b></th>
+<th align="left"><b>At the 64&nbsp;MB default</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>-s0</tt></td>
@@ -399,12 +411,14 @@ The switch is strict about its input. The valid range is 0 to 6; a bare
 <tt>-s</tt>, a non-digit, or an out-of-range level is a clean command-line
 error with status&nbsp;1, not a silent fallback:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -s7 -o /tmp/manual_out docs/sf/manuals/src/vol2/arena.z98
 error: -s&lt;N&gt; spill level out of range (0..6: 0 = all on disk, 6 = all in RAM)
 $ /tmp/manual_seed/zig1_5_clean -s -o /tmp/manual_out docs/sf/manuals/src/vol2/arena.z98
 error: -s&lt;N&gt; requires a decimal level 0..6 (e.g. -s0 all on disk, -s6 all in RAM)
-</pre>
+</pre></td></tr></table>
 <p>
 The per-level smoke test is the spill-file ladder: the temporary file for a
 spill disappears from the working directory once that spill is promoted to RAM.
@@ -425,21 +439,25 @@ limit. The pool is a fixed 256&nbsp;MiB reservation, so <tt>-mm0</tt> means
 &ldquo;the only limit is the pool itself&rdquo; &mdash; effectively no gate. The
 source says it in one line:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 return mb * @intCast(u32, 1024); // -mm0 -&gt; 0 (checkCombinedPeak's max_mem==0 relax path)
-</pre>
+</pre></td></tr></table>
 <p>
 That is why <tt>-mm0</tt>, not <tt>-mm128</tt>, is the call for the heaviest
 host run. The all-RAM self-compile peaks at 133785K, above 128&nbsp;MB, so even
 <tt>-mm128</tt> is too small for it; <tt>-mm0</tt> lets it finish:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean --markers --track-memory -s6 -mm0 \
       -o /tmp/manual_out sf/src/main.zig
 track-memory: perm=981K mod=16384K scr=1024K pool=133785K type_db=562K total=18389K
 $ echo $?
 0
-</pre>
+</pre></td></tr></table>
 <p>
 So <b>when is <tt>-mm0</tt> right?</b> When you are deliberately running the
 compiler at a heavy setting on the development host &mdash; the all-RAM
@@ -458,12 +476,14 @@ that a small gate is useful, not hostile: run the arena example at
 <tt>-mm2</tt> and the compiler stops on the pool figure it exceeds, which is
 exactly the early warning the flag exists to give:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -mm2 -o /tmp/manual_out docs/sf/manuals/src/vol2/arena.z98
 memory limit exceeded: pool limit=2048K pool=2475K
 $ echo $?
 3
-</pre>
+</pre></td></tr></table>
 <p>
 The rule of thumb: leave the default alone for ordinary work, raise it to the
 measured need with a named <tt>-mm&lt;N&gt;</tt> when you know it, and use

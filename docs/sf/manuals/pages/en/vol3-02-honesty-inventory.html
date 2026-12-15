@@ -84,11 +84,11 @@ compiler enforces. The table is the inventory; the sections after it are the
 detail, and the measured evidence for each lives in the Volume II chapter or
 the spec clause named in the last column.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>What you get</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>What it replaces</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Where it is measured</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>What you get</b></th>
+<th align="left"><b>What it replaces</b></th>
+<th align="left"><b>Where it is measured</b></th>
 </tr>
 <tr>
 <td valign="top">Error unions</td>
@@ -138,12 +138,14 @@ chapter&nbsp;15</a>; Language Spec &sect;4</td>
 The first big shift. A function that can fail says so in its type, and the
 failure cannot be dropped by accident:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn parse(n: i32) error{Negative}!u32 {
     if (n &lt; 0) return error.Negative;
     return @intCast(u32, n);
 }
-</pre>
+</pre></td></tr></table>
 <p>
 The caller unwraps with <tt>try</tt> to propagate or <tt>catch</tt> to handle;
 a result that is neither is rejected at compile time. The chapter's shipped
@@ -161,9 +163,11 @@ Absence is a type, not a convention. <tt>?T</tt> is either a value or
 <tt>null</tt>, and it must be unwrapped explicitly with <tt>orelse</tt> or
 <tt>if (opt)&nbsp;|v|</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const m = maybe(false) orelse 99;
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>*T</tt> is never nullable, so a dereference is never a silent bet on a
 null. The chapter's shipped program behind
@@ -183,7 +187,9 @@ Suspension is a language statement. A function that contains
 <tt>@asyncResume</tt>, and <tt>@asyncFrameSize</tt> drive it; <tt>std.async</tt>
 owns the scheduler and the per-task frame pool:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn worker(out: *i32) void {
     var i: i32 = 0;
     while (i &lt; 3) : (i += 1) {
@@ -191,7 +197,7 @@ fn worker(out: *i32) void {
     }
     out.* = i;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 The shipped program
 <tt>docs/sf/manuals/src/vol2/builtins/async.z98</tt> reports
@@ -213,11 +219,13 @@ caught error, not a null dereference), and <tt>std.arena.reset</tt> reclaims
 the whole arena in one call. There is no per-object <tt>free</tt> to double
 and no wrong pointer to pass to one:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var buf: [32]u8 = undefined;
 var arena = std.arena.init(buf[0..]);
 const p = try Point_init(&amp;arena, 3, 4);
-</pre>
+</pre></td></tr></table>
 <p>
 The measured program behind <a href="vol2-14-arena.html">Volume II
 chapter&nbsp;14</a> prints <tt>cap=32 used=0</tt>, <tt>p=3 4 used=8</tt>,
@@ -234,12 +242,14 @@ fixed builtin catalog: introspection (<tt>@sizeOf</tt>, <tt>@alignOf</tt>,
 (<tt>@intCast</tt>, <tt>@ptrCast</tt>, <tt>@bitCast</tt>, <tt>@as</tt>), and
 target folding (<tt>@isWindows</tt>):
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @sizeOf(Vec)          // 8
 @alignOf(Vec)         // 4
 @offsetOf(Vec, "y")   // 4
 @bitSizeOf(u16)       // 16
-</pre>
+</pre></td></tr></table>
 <p>
 Those four values are what this compiler folds for
 <tt>const Vec = struct { x: i32, y: i32 };</tt>, the same shape
@@ -282,11 +292,11 @@ Every row is a fact, and every row is paired with the era alternative that
 takes its place &mdash; a Z98 idiom, a standard module, or another language.
 There are no bare absences on this page.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>What you do not get</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>The era alternative</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Where it is measured</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>What you do not get</b></th>
+<th align="left"><b>The era alternative</b></th>
+<th align="left"><b>Where it is measured</b></th>
 </tr>
 <tr>
 <td valign="top">Generics, templates</td>
@@ -368,10 +378,12 @@ A <tt>comptime</tt> type parameter never parses, and a plain <tt>type</tt>
 parameter leaves the bound name undeclared, so there is no instantiation step
 to reach:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn id(comptime T: type, x: T) T { return x; }
 // error[2000]: expected ':' but found identifier
-</pre>
+</pre></td></tr></table>
 <p>
 The way over is the concrete container. Where a C++ library would write
 <tt>List&lt;T&gt;</tt> once, a Z98 program writes <tt>ShapeList</tt> for
@@ -388,11 +400,13 @@ tool, and chapter&nbsp;4 (<i>planned</i>) says so outright.
 An aggregate type has fields but no function members, so a call such as
 <tt>s.bar()</tt> is rejected where it appears:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const s = S{ .x = 1 };
 s.bar();
 // error[3060]: no field or member function named 'bar' in struct type
-</pre>
+</pre></td></tr></table>
 <p>
 The way over is two patterns from
 <a href="vol2-16-no-methods.html">Volume II chapter&nbsp;16</a>: the receiver
@@ -436,9 +450,11 @@ under it and there are no locks to buy. The way over is the <tt>std.async</tt>
 scheduler, cooperative and round-robin, with suspension written where the pause
 belongs:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @asyncSuspend(null);
-</pre>
+</pre></td></tr></table>
 <p>
 On a single-core era machine that is the cheap and correct way to interleave
 work; a coroutine costs a frame buffer, not a stack and a kernel object. Real
@@ -451,12 +467,14 @@ is reached through <tt>extern</tt> declarations, not through the language.
 There is no language-level dynamic dispatch. What there is, is the idiom the
 compiler would otherwise generate for you, written by hand:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Shape = struct {
     draw_fn: fn (*void) void,
     data: *void,
 };
-</pre>
+</pre></td></tr></table>
 <p>
 Construction is an init function that stores the operation and the object's
 address; dispatch is an ordinary call through the field. The measured program
@@ -472,10 +490,12 @@ constructor does in a language with classes.
 <p>
 <tt>anyerror</tt> is not a type the compiler knows:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn f(e: anyerror) void {}
 // error[20]: identifier 'anyerror' is not declared or imported in this module
-</pre>
+</pre></td></tr></table>
 <p>
 Failures are declared, not erased: write <tt>error{Foo, Bar}</tt> or an
 anonymous <tt>!T</tt>, and the compiler tracks the set. In the same way,
@@ -600,11 +620,13 @@ target cannot afford.
 resolve, and <tt>anyerror</tt> is not a name the compiler knows. The measured
 diagnostics are:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[2000]: expected ':' but found identifier
 error[3060]: no field or member function named 'bar' in struct type
 error[20]: identifier 'anyerror' is not declared or imported in this module
-</pre>
+</pre></td></tr></table>
 <p>
 Each points at the rule that was crossed, and each has the corrected shape in
 the section above. There is no hidden form of the feature to find.

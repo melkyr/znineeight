@@ -49,16 +49,18 @@ Members are comma-separated identifiers; a trailing comma is optional. The
 backing integer is inferred (a <tt>u32</tt>) unless an explicit integer backing
 (<tt>uN</tt> or <tt>iN</tt>) is written after <tt>enum</tt> in parentheses.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/color.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Color = enum { Red, Green, Blue };          // inferred backing: u32
 const Code = enum(u8) { Ok = 0, Warning = 4, Error = 9 };
 const Signed = enum(i32) { Neg = -1, Pos = 2 };   // explicit signed backing
-</pre>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Form</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Spelling</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Backing</b></th>
+</pre></td></tr></table>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Form</b></th>
+<th align="left"><b>Spelling</b></th>
+<th align="left"><b>Backing</b></th>
 </tr>
 <tr>
 <td valign="top">inferred</td>
@@ -76,11 +78,11 @@ The inferred backing is fixed at <tt>u32</tt>; the compiler does not shrink it
 to fit the member count. The explicit backing sets both the storage width and
 the range each member value must fit. Measured on seed v90:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Enum</b></th>
-<th align="left" bgcolor="#e8e0e0"><b><tt>@sizeOf</tt> / <tt>@bitSizeOf</tt></b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Notes</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Enum</b></th>
+<th align="left"><b><tt>@sizeOf</tt> / <tt>@bitSizeOf</tt></b></th>
+<th align="left"><b>Notes</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>enum { ... }</tt></td>
@@ -118,11 +120,11 @@ The reused sample <tt>docs/sf/manuals/src/vol2/color.z98</tt> declares the
 inferred <tt>Color</tt> and the <tt>u8</tt>-backed <tt>Code</tt> and prints
 <tt>Color size=4 bits=32</tt> and <tt>Code size=1 bits=8</tt>.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Backing written</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Result</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Notes (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Backing written</b></th>
+<th align="left"><b>Result</b></th>
+<th align="left"><b>Notes (measured)</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>enum(i32)</tt>, <tt>enum(i8)</tt>, any <tt>iN</tt></td>
@@ -148,12 +150,14 @@ including sub-byte widths (<tt>u1</tt>&hellip;<tt>u7</tt>,
 enum measures as the declared width's carrier, and several such enums may
 coexist in one program; each is a distinct type with its own member set:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/color.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Small = enum(u3) { A, B, C };        // member values 0, 1, 2 fit u3
 const Wide  = enum(u5) { X = 0, Y = 31 };  // explicit top-bit member fits u5
 const Signed = enum(i3) { N = -4, P = 3 }; // signed sub-byte backing
 // all compile; Small measures 1/1, bitSize 3; Wide measures 1/1, bitSize 5
-</pre>
+</pre></td></tr></table>
 <p>
 Every member value must still fit its declared width: <tt>0</tt>..<tt>2^N-1</tt>
 for <tt>enum(uN)</tt>, <tt>-2^(N-1)</tt>..<tt>2^(N-1)-1</tt> for
@@ -171,14 +175,16 @@ sets the member's number and the next member's auto counter continues from
 there. Explicit values may be any comptime-known integer expression and need
 not be contiguous.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/color.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Level = enum { Low, Mid = 4, High, Neg = 100, After };
 //                            Low=0  Mid=4  High=5  Neg=100  After=101
-</pre>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Rule</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Behavior (measured on seed v90)</b></th>
+</pre></td></tr></table>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Rule</b></th>
+<th align="left"><b>Behavior (measured on seed v90)</b></th>
 </tr>
 <tr>
 <td valign="top">Implicit value</td>
@@ -201,11 +207,11 @@ const Level = enum { Low, Mid = 4, High, Neg = 100, After };
 <td valign="top">Every member value must fit the backing width: <tt>0</tt>..<tt>2^N - 1</tt> for <tt>enum(uN)</tt>, <tt>-2^(N-1)</tt>..<tt>2^(N-1)-1</tt> for <tt>enum(iN)</tt>; there is no silent truncation.</td>
 </tr>
 </table>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Construct</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Code</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Message (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Construct</b></th>
+<th align="left"><b>Code</b></th>
+<th align="left"><b>Message (measured)</b></th>
 </tr>
 <tr>
 <td valign="top">a non-constant initializer</td>
@@ -237,11 +243,11 @@ A member is named with a leading dot in a typed context
 integer and an integer is not an enum: crossing between them is an explicit
 builtin.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Form</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Result</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Notes</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Form</b></th>
+<th align="left"><b>Result</b></th>
+<th align="left"><b>Notes</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>.Member</tt></td>
@@ -286,7 +292,9 @@ An enum is a valid <tt>switch</tt> condition. A prong may list exact members or
 a range; the short and qualified spellings both work as case items. Every switch
 in Z98 requires an <tt>else</tt> prong.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/color.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn band(c: Color) i32 {
     return switch (c) {
         Color.Red...Color.Green => 10,   // inclusive: Red and Green
@@ -294,11 +302,11 @@ fn band(c: Color) i32 {
         else => 30,                       // mandatory
     };
 }
-</pre>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Rule</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Behavior (measured on seed v90)</b></th>
+</pre></td></tr></table>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Rule</b></th>
+<th align="left"><b>Behavior (measured on seed v90)</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>else</tt> mandatory</td>
@@ -341,11 +349,11 @@ A prong that names a member the enum does not have, or a qualifier that names a
 different enum, is a level-0 reject rather than a silent fall-through to
 <tt>else</tt>:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Shape</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Code</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Message (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Shape</b></th>
+<th align="left"><b>Code</b></th>
+<th align="left"><b>Message (measured)</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>E.Purple</tt> / <tt>.Purple</tt> (unknown member)</td>
@@ -370,12 +378,12 @@ The print forms are chosen by the specifier. A bare <tt>{}</tt> prints the
 member name with a leading dot; <tt>{d}</tt> prints the number in decimal and
 <tt>{x}</tt> in hexadecimal. The character and string specifiers are rejects.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Value</b></th>
-<th align="left" bgcolor="#e8e0e0"><b><tt>{}</tt></b></th>
-<th align="left" bgcolor="#e8e0e0"><b><tt>{d}</tt></b></th>
-<th align="left" bgcolor="#e8e0e0"><b><tt>{x}</tt></b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Value</b></th>
+<th align="left"><b><tt>{}</tt></b></th>
+<th align="left"><b><tt>{d}</tt></b></th>
+<th align="left"><b><tt>{x}</tt></b></th>
 </tr>
 <tr>
 <td valign="top">enum value <tt>e</tt> (<tt>e = .Green</tt>, ordinal 1)</td>
@@ -408,10 +416,10 @@ member name with a leading dot; <tt>{d}</tt> prints the number in decimal and
 <td valign="top"><tt>7</tt></td>
 </tr>
 </table>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Specifier</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Result</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Specifier</b></th>
+<th align="left"><b>Result</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>{c}</tt> or <tt>{s}</tt> on an enum</td>
@@ -432,10 +440,10 @@ A tagged union (<tt>union(enum)</tt>) has a synthetic <tt>.tag</tt> field typed
 any payload. This is the cross-reference point for the enums page; the full
 rules are on the <a href="vol4-06-unions.html">Unions</a> page.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Use</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Status (measured on seed v90)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Use</b></th>
+<th align="left"><b>Status (measured on seed v90)</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>s.tag</tt></td>

@@ -158,11 +158,11 @@ does <tt>@asyncSuspend</tt> and resumes on the next tick. That single fact is
 why the connection handler can be a loop instead of a state machine &mdash; the
 suspend-and-retry lives in the reader, and the handler just calls it.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Piece</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Owned by</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Role</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Piece</b></th>
+<th align="left"><b>Owned by</b></th>
+<th align="left"><b>Role</b></th>
 </tr>
 <tr><td valign="top">listening socket</td><td valign="top"><tt>main</tt></td>
 <td valign="top">accepts the connection before the scheduler starts</td></tr>
@@ -197,7 +197,9 @@ Here is <tt>echo.z98</tt> in full. It is a little longer than
 half is small: two functions, and the loop in each looks like straight-line
 code.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/tasks.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 const std_stream = @import("std_stream");
 
@@ -355,7 +357,7 @@ pub fn main() void {
     std.net.cleanup();
     std.io.print("echoed {} lines\n", .{echoed});
 }
-</pre>
+</pre></td></tr></table>
 
 <h2 id="h360">Walking the program</h2>
 <p>
@@ -371,7 +373,9 @@ in <tt>main</tt>, and the drive.
 pointer to the shared count of echoed lines. The body is the loop from
 chapter&nbsp;9's argument, made real:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/tasks.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 while (true) {
     const maybe = std_stream.readSocketLineAsync(ca.lr) catch return;
     if (maybe) |line| {
@@ -383,7 +387,7 @@ while (true) {
     }
 }
 std.net.close(ca.sock);
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>readSocketLineAsync</tt> returns an optional slice: a line when one is
 available, <tt>null</tt> at end of file. Under the covers it reads in
@@ -424,13 +428,15 @@ small locals the compiler is good at tracking.
 It sends a line, then reads the echo, then prints it; it does that three times
 and closes. Each iteration is a send, an awaited read, and a print:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/tasks.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 sendLine(ca.sock, m0);
 const e0 = std_stream.readSocketLineAsync(ca.lr) catch return;
 if (e0) |line| {
     std.io.print("client got: {s}\n", .{line});
 }
-</pre>
+</pre></td></tr></table>
 <p>
 The read after the send is what makes the interleaving deterministic. The
 client sends, then immediately asks for the echo. There is no echo yet, so the
@@ -458,12 +464,14 @@ one-parameter coroutine is initialized from a one-field record. That is why
 <tt>ConnRec</tt> is a record with one field, <tt>ca</tt>, matching
 <tt>echoConnection</tt>'s one parameter:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/tasks.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const ConnRec = struct { ca: *ConnArgs };
 ...
 var crec = ConnRec{ .ca = &amp;ca };
 task_ptrs[1].frame = @asyncInit(task_ptrs[1].ctx, @ptrCast([*]u8, &amp;conn_frame), echoConnection, @ptrCast(*const void, &amp;crec));
-</pre>
+</pre></td></tr></table>
 <p>
 The record is passed as a plain <tt>*const void</tt>. As chapter&nbsp;9 warned,
 a <tt>?*const void</tt> is a non-scalar optional in this position and emits
@@ -544,11 +552,13 @@ easy to read.
 <p>
 The last movement is one call:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/tasks.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 std.async.waitAll(&amp;sched) catch {
     std.io.print("frame pool exhausted\n", .{});
 };
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>waitAll</tt> ticks the scheduler until every registered task is done or
 cancelled. Each tick resumes every runnable task &mdash; ready or suspended
@@ -565,12 +575,14 @@ closes the listening socket, cleans up the socket stack, and prints the count.
 Compiled with the seed-built compiler, linked with the standard Linux build
 script, and run:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/tasks.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 client got: hello, echo
 client got: coroutines are cooperative
 client got: goodbye
 echoed 3 lines
-</pre>
+</pre></td></tr></table>
 <p>
 The three <tt>client got:</tt> lines are the client coroutine printing the
 echoes it received; the last line is <tt>main</tt> printing the counter that the
@@ -610,14 +622,18 @@ documented, not run here</b>. The figure below is the real-machine proof: the
 screenshot will be captured on Windows 98, from the OpenWatcom build, and shows
 the same four output lines.
 </p>
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 34 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 3.10.1</b> &mdash; Running <tt>echo.exe</tt> under Windows 98.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 34. Running <tt>echo.exe</tt> under Windows 98.</i></p>
 
 <h2 id="h622">The trade</h2>
 <p>

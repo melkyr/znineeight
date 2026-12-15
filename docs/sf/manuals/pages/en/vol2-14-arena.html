@@ -98,7 +98,9 @@ allocator in the surface to reach for.
 A struct, three functions, and one error set. Here is the module, with the
 bodies trimmed for space:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const Arena = struct {
     data: [*]u8,
     capacity: usize,
@@ -112,40 +114,46 @@ pub const ArenaError = error{OutOfMemory};
 pub fn alloc(self: *Arena, size: usize) ArenaError![*]u8 { ... }
 
 pub fn reset(self: *Arena) void { ... }
-</pre>
+</pre></td></tr></table>
 <p>
 Z98 has no method syntax, so these are plain functions called with the arena as
 the first argument. <tt>init</tt> takes a slice &mdash; the caller's buffer,
 usually written <tt>buf[0..]</tt> &mdash; and records the data pointer, the
 capacity, and <tt>used = 0</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn init(data: []u8) Arena {
     var a = Arena{ .data = data.ptr, .capacity = data.len, .used = 0 };
     return a;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>alloc</tt> is the cursor bump. It checks that <tt>size</tt> still fits in
 the remaining capacity, returns the current position as a raw many-pointer to
 bytes, and advances <tt>used</tt> by <tt>size</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn alloc(self: *Arena, size: usize) ArenaError![*]u8 {
     if (self.used + size &gt; self.capacity) return error.OutOfMemory;
     var result: [*]u8 = self.data + self.used;
     self.used += size;
     return result;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>reset</tt> is the whole of reclamation:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn reset(self: *Arena) void {
     self.used = 0;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 There is no <tt>deinit</tt>. The arena owns nothing to release: the bytes are
 yours, and the arena is a cursor over them. There is no alignment argument
@@ -156,8 +164,8 @@ by casting that pointer with <tt>@ptrCast</tt> and computing the size with
 <p>
 The API table, then, is four lines long:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
 <th align="left">Call</th>
 <th align="left">Meaning</th>
 </tr>
@@ -187,13 +195,15 @@ prints them.</td>
 Because the target is C89, the arena lowers to a plain struct with no runtime
 support at all. The emitted header for this chapter's example contains:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 struct zT_F22A6288_Arena {
     unsigned char* data;
     unsigned int capacity;
     unsigned int used;
 };
-</pre>
+</pre></td></tr></table>
 <p>
 The mangled type name is irrelevant, exactly as it was for chapter 12's error
 union; the shape is the point. A pointer, two counts, and functions that move
@@ -205,9 +215,11 @@ behind your back.
 <p>
 Look again at the one declaration that can fail:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn alloc(self: *Arena, size: usize) ArenaError![*]u8
-</pre>
+</pre></td></tr></table>
 <p>
 This is chapter 12's error union, applied to memory. Success is a
 <tt>[*]u8</tt> &mdash; raw bytes, no type attached. Failure is the one tag the
@@ -221,20 +233,24 @@ Because the result is an error union, the tools are <tt>try</tt> and
 <tt>catch</tt>. <tt>try</tt> passes the failure on; the enclosing function must
 return a compatible error union, or the compiler rejects it:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3075]: expected type 'void', found error set
 note: function cannot return an error
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>catch</tt> handles it where it happens. A block capture binds the tag, and
 on a typed error set the tag prints as <tt>error.OutOfMemory</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const big = allocBytes(&amp;arena, 64) catch |err| {
     std.io.print("caught: {}\n", .{err});
     return;
 };
-</pre>
+</pre></td></tr></table>
 <p>
 The type is an <b>error union</b>, not an optional, and this is where C
 programmers reach for the wrong operator. <tt>orelse</tt> belongs to
@@ -242,9 +258,11 @@ programmers reach for the wrong operator. <tt>orelse</tt> belongs to
 <tt>orelse</tt> to handle the allocation is rejected, with a message that
 names the right tool:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3016]: orelse requires an optional operand; use 'catch' for error unions
-</pre>
+</pre></td></tr></table>
 <p>
 So the rule from chapter 12 carries over intact: <tt>?T</tt> takes
 <tt>orelse</tt>, <tt>E!T</tt> takes <tt>catch</tt>. The difference matters
@@ -267,7 +285,9 @@ function that allocates, casts, fills in the fields, and returns the typed
 pointer. The language spec calls this the initialization pattern, and this
 chapter's example uses it:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Point = struct {
     x: i32,
     y: i32,
@@ -280,7 +300,7 @@ fn Point_init(arena: *std.arena.Arena, x: i32, y: i32) std.arena.ArenaError!*Poi
     p.y = y;
     return p;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Read it as four steps: compute the size from the type with
 <tt>@sizeOf</tt>; ask the arena for that many bytes; promise the layout with
@@ -293,11 +313,13 @@ rather than discovering it at run time. On success the caller has a
 This is also where the error union becomes visible in a signature you write
 yourself. The helper in the example names the arena's set exactly:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn allocBytes(arena: *std.arena.Arena, n: usize) std.arena.ArenaError![*]u8 {
     return std.arena.alloc(arena, n);
 }
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>std.arena.ArenaError![*]u8</tt> is the chapter in one type: a pointer to
 bytes on success, <tt>OutOfMemory</tt> on failure. Every fallible step above it
@@ -343,8 +365,8 @@ live for the whole run and data that dies every phase share one fill level, so
 you can never reset without losing the long-lived data. The standard answer in
 Z98 is the <b>dual-arena pattern</b>: two arenas, two lifetimes.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
 <th align="left">Arena</th>
 <th align="left">Holds</th>
 <th align="left">Reset</th>
@@ -389,7 +411,9 @@ resets only the scratch one. <tt>Point_init</tt> is the init-function pattern,
 built on <tt>allocBytes</tt>, whose return type is the chapter's one signature:
 <tt>std.arena.ArenaError![*]u8</tt>.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 const Point = struct {
@@ -449,20 +473,24 @@ pub fn main() !void {
     try single();
     try dual();
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Build the compiler once from the committed seed, then emit and compile the
 program, exactly as in chapter 12:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/manual_seed
-</pre>
+</pre></td></tr></table>
 <p>
 The result is <tt>/tmp/manual_seed/zig1_5_clean</tt> with the standard library
 beside it in <tt>/tmp/manual_seed/lib/</tt>. Translate the program to C89,
 build it, and run it:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol2/arena.z98
 $ cd /tmp/manual_out &amp;&amp; sh build_target.sh linux arena
@@ -477,7 +505,7 @@ caught: error.OutOfMemory
 perm=3 4 scratch=5 6
 perm used=8 scratch used=8
 scratch used after reset=0 perm used=8
-</pre>
+</pre></td></tr></table>
 <p>
 Read the eight lines as the chapter's arc. The arena starts at
 <tt>cap=32 used=0</tt>. One point takes eight bytes (<tt>2 &times; i32</tt>),
@@ -504,14 +532,18 @@ emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
 <tt>arena.exe</tt>; run from a Windows 98 command prompt, it prints the same
 eight lines. OpenWatcom is not installed on the development host, so this <tt>build_owc.bat</tt> path is emitted and documented, not run here; the screenshot below will be captured on real hardware.
 </p>
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 17 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 2.14.1</b> &mdash; Running <tt>arena.exe</tt> under Windows 98.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 17. Running <tt>arena.exe</tt> under Windows 98.</i></p>
 
 <h2 id="h516">Common mistakes</h2>
 <p>
@@ -535,9 +567,11 @@ from <tt>std.arena.alloc</tt> must not be passed to <tt>free()</tt>.
 <tt>ArenaError![*]u8</tt>, an error union; <tt>orelse</tt> is the optional's
 operator. The compiler rejects the confusion and names the right one:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3016]: orelse requires an optional operand; use 'catch' for error unions
-</pre>
+</pre></td></tr></table>
 <p>
 Write <tt>try</tt> when the caller can pass the failure on, and
 <tt>catch |err|</tt> when it must handle it.

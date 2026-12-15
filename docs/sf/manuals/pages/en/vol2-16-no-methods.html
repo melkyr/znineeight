@@ -67,7 +67,9 @@ receiver and drops the shorthand. The receiver is just the first parameter,
 and the call is just a call. The example's two dispatch functions are the
 pattern in miniature:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn draw(s: Shape) void {
     s.draw_fn(s.data);
 }
@@ -75,37 +77,43 @@ fn draw(s: Shape) void {
 fn area(s: Shape) f32 {
     return s.area_fn(s.data);
 }
-</pre>
+</pre></td></tr></table>
 <p>
 A caller writes <tt>draw(sh)</tt> and <tt>area(sh)</tt>, never
 <tt>sh.draw()</tt> or <tt>sh.area()</tt>. The compiler rejects the shorthand
 wherever it appears, because an aggregate type has fields but no function
 members. On a struct the rejection names the kind:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const S = struct { x: i32 };
 ...
 const s = S{ .x = 1 };
 s.bar();
 // error[3060]: no field or member function named 'bar' in struct type
 // note: struct declared here
-</pre>
+</pre></td></tr></table>
 <p>
 On a builtin scalar the same rule fires with the same wording, minus the
 kind:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const x: i32 = 5;
 x.foo();
 // error[3060]: no field or member function named 'foo' in type
-</pre>
+</pre></td></tr></table>
 <p>
 The other half of the rule is at the declaration. A function written inside
 a struct is not a method that lost its receiver; it is a parse error,
 because the struct grammar has named fields or positional fields and nothing
 else:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Counter = struct {
     n: i32,
 
@@ -114,7 +122,7 @@ const Counter = struct {
     }
 };
 // error[2000]: struct fields must be all named or all positional (tuple)
-</pre>
+</pre></td></tr></table>
 <p>
 One dot spelling survives, and it is worth naming so its presence is not
 confusing: module members are reached with a dot (<tt>std.io.print</tt>),
@@ -132,7 +140,9 @@ data pointer; each concrete shape is an ordinary struct; each operation is a
 free function that takes the erased pointer and casts it back with
 <tt>@ptrCast</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Shape = struct {
     draw_fn: fn (*void) void,
     area_fn: fn (*void) f32,
@@ -152,46 +162,54 @@ fn circleArea(data: *void) f32 {
     const pi: f32 = 3.14159;
     return pi * c.r * c.r;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Construction is a struct literal that names the functions and stores the
 object's address as <tt>*void</tt>. <tt>@ptrCast</tt> names the result type
 in both directions, so the same pointer that went in as <tt>*Circle</tt>
 comes back out as <tt>*Circle</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn circle_init(c: *Circle, r: f32) Shape {
     c.r = r;
     return Shape{ .draw_fn = circleDraw, .area_fn = circleArea, .data = @ptrCast(*void, c) };
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Dispatch is an ordinary call through the field, with the data pointer as the
 argument:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn draw(s: Shape) void {
     s.draw_fn(s.data);
 }
-</pre>
+</pre></td></tr></table>
 <p>
 There is no receiver magic here and nothing to look up at run time: the
 field holds a C function pointer, and calling it compiles to a call through
 that pointer. The interface is not free, and the sample measures it. The
 first line of its output is:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 Shape size=12 align=4 fn=4
-</pre>
+</pre></td></tr></table>
 <p>
 Three words for the interface on the 32-bit target: two function pointers
 and the data pointer, at four bytes each. The emitted C for the two
 function-pointer types shows what a Z98 function pointer becomes:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 typedef void (*zT_8BB7E506_FP_void_void_)(void*);
 typedef float (*zT_67B853D6_FP_float_void_)(void*);
-</pre>
+</pre></td></tr></table>
 <p>
 The mangled names are irrelevant; the signatures are the claim.
 <tt>fn (*void) void</tt> becomes <tt>void (*)(void*)</tt> and
@@ -216,21 +234,25 @@ an interface value names the operations. The init function does both. It
 takes the destination as its first parameter &mdash; the caller owns the
 storage &mdash; and returns the interface value:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn square_init(s: *Square, side: f32) Shape {
     s.side = side;
     return Shape{ .draw_fn = squareDraw, .area_fn = squareArea, .data = @ptrCast(*void, s) };
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Callers declare the payload, then hand its address to the init function:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var sq: Square = undefined;
 var list: ShapeList = undefined;
 list.len = 0;
 shapeList_push(&amp;list, square_init(&amp;sq, 3.0));
-</pre>
+</pre></td></tr></table>
 <p>
 The form the sample uses is not the only measured one. A value-returning
 <tt>fn shape_init(f: fn (*void) void, d: *void) Shape</tt> that does nothing
@@ -258,37 +280,45 @@ parameter, an <tt>anytype</tt> parameter, and functions that are instantiated
 once per type. Z98 has none of the three, and each absence is enforced by a
 different phase. A <tt>comptime</tt> parameter never parses:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn id(comptime T: type, x: T) T {
     return x;
 }
 // error[2000]: expected ':' but found identifier
-</pre>
+</pre></td></tr></table>
 <p>
 A plain <tt>type</tt> parameter parses, and then the name it binds never
 becomes a type the signature can use:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn id(T: type, x: T) T {
     return x;
 }
 // error[20]: identifier 'T' is not declared or imported in this module
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>anytype</tt> fails the same way from the caller's side: the parameter
 never becomes a name inside the function body.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn show(x: anytype) void {
     std.io.print("{}\n", .{x});
 }
 // error[20]: identifier 'x' is not declared or imported in this module
-</pre>
+</pre></td></tr></table>
 <p>
 In place of a <tt>List(T)</tt>, write the concrete container. The example
 needs a list of shapes, so it declares exactly that type:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const ShapeList = struct {
     items: [4]Shape,
     len: i32,
@@ -298,7 +328,7 @@ fn shapeList_push(list: *ShapeList, s: Shape) void {
     list.items[@intCast(usize, list.len)] = s;
     list.len += 1;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 A second element type means a second container. That is not a workaround for
 a missing feature; it is the design. The compiler's own source, which is
@@ -324,7 +354,9 @@ that matter here are introspection (<tt>@sizeOf</tt>, <tt>@alignOf</tt>,
 (<tt>@isWindows</tt>). A measured slice, compiled and run as a standalone
 program:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 const Vec = struct { x: i32, y: i32 };
@@ -352,7 +384,7 @@ pub fn main() void {
 // intCast 200 ptrCast 42 true
 // bitCast ffffffff as 5 enum .green 1
 // isWindows false
-</pre>
+</pre></td></tr></table>
 <p>
 Every one of those calls is in chapter&nbsp;15's inventory: the four
 introspection builtins fold to integers at compile time, the three
@@ -363,10 +395,12 @@ general facility around them. There is no <tt>@Type</tt> to build a type at
 compile time and no <tt>@typeInfo</tt> to inspect one; both are unsupported
 builtins, and so is any name the compiler does not know:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const T = @Type(5);
 // error[3000]: unsupported builtin function
-</pre>
+</pre></td></tr></table>
 <p>
 The sample's first line is the same idea in miniature. <tt>@sizeOf(Shape)</tt>
 and <tt>@sizeOf(fn (*void) void)</tt> produce the two numbers the vtable
@@ -383,7 +417,9 @@ then draws and measures each one through the function pointers. The first
 line is the interface's size, taken with <tt>@sizeOf</tt>. It is
 <tt>docs/sf/manuals/src/vol2/shapes2.z98</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 const Shape = struct {
@@ -466,20 +502,24 @@ pub fn main() void {
     }
     std.io.print("shapes drawn {}\n", .{list.len});
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Build the compiler once from the committed seed, then emit and compile the
 program, exactly as in chapter&nbsp;15:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/manual_seed
-</pre>
+</pre></td></tr></table>
 <p>
 The result is <tt>/tmp/manual_seed/zig1_5_clean</tt> with the standard
 library beside it in <tt>/tmp/manual_seed/lib/</tt>. This example compiles
 with no diagnostics; the program then runs to the end:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol2/shapes2.z98
 $ cd /tmp/manual_out &amp;&amp; sh build_target.sh linux shapes2
@@ -494,7 +534,7 @@ square side=3
 circle r=2
   area 12.56636
 shapes drawn 3
-</pre>
+</pre></td></tr></table>
 <p>
 Four commands and eight lines of program output. The size line is
 the vtable's cost and the only <tt>@sizeOf</tt> call in the program. The
@@ -512,14 +552,18 @@ emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
 <tt>shapes2.exe</tt>; run from a Windows 98 command prompt, it prints the
 same eight lines. OpenWatcom is not installed on the development host, so this <tt>build_owc.bat</tt> path is emitted and documented, not run here; the screenshot below will be captured on real hardware.
 </p>
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 30 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 2.16.1</b> &mdash; Running <tt>shapes2.exe</tt> under Windows 98.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 30. Running <tt>shapes2.exe</tt> under Windows 98.</i></p>
 <p>
 Two of the chapter's claims are target-independent and one is not. The
 function-pointer sizes, the vtable layout, and every rejection are the same
@@ -541,17 +585,21 @@ Write the function free and pass the value:
 <tt>draw(sh)</tt>, not <tt>sh.draw()</tt>. The shorthand is rejected
 wherever it appears, with the type checker naming exactly what is missing:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3060]: no field or member function named 'bar' in struct type
-</pre>
+</pre></td></tr></table>
 <p>
 <b>Declaring the method inside the struct.</b> A function written among the
 fields does not become a member; it does not parse. Structs have named
 fields or positional fields, and the parser says so:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[2000]: struct fields must be all named or all positional (tuple)
-</pre>
+</pre></td></tr></table>
 <p>
 The fix is the same as the previous item: a free function with the receiver
 as its first parameter.
@@ -572,9 +620,11 @@ would be a second, separate container.
 not parse, and the type-introspection builtins do not exist. <tt>@Type</tt>,
 <tt>@typeInfo</tt>, and any unknown builtin name are rejected as unsupported:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3000]: unsupported builtin function
-</pre>
+</pre></td></tr></table>
 <p>
 The measured subset in chapter&nbsp;15's catalog is the whole surface. Reach
 for <tt>@sizeOf</tt>, <tt>@offsetOf</tt>, <tt>@intCast</tt>, and the rest of

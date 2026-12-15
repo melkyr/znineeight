@@ -80,7 +80,9 @@ written in a form the declared charset can hold.
 <b>Read the language layout.</b> Confirm the shape the copy follows: a selector
 at the top, one flat directory per language, and English shipped today.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight/docs/sf/manuals
 $ ls -d en
 en
@@ -89,7 +91,7 @@ $ grep -n 'Espa&amp;ntilde;ol\|&amp;#31616;' index.html
 22:&amp;#31616;&amp;#20307;&amp;#20013;&amp;#25991; (not yet available)
 56:&lt;td valign="top"&gt;&lt;font size="4"&gt;&lt;b&gt;Espa&amp;ntilde;ol&lt;/b&gt;&lt;/font&gt;&lt;/td&gt;
 60:&lt;td valign="top"&gt;&lt;font size="4"&gt;&lt;b&gt;&amp;#31616;&amp;#20307;&amp;#20013;&amp;#25991;&lt;/b&gt;&lt;/font&gt;&lt;/td&gt;
-</pre>
+</pre></td></tr></table>
 <p>
 The selector at line&nbsp;52 links the English edition as
 <tt>en/index.html</tt>; the Spanish and Chinese rows (lines&nbsp;56 and&nbsp;60)
@@ -106,7 +108,9 @@ a sibling directory of <tt>en/</tt>. Stage the copy under <tt>/tmp</tt> while
 trying the recipe; the real edition is created beside <tt>en/</tt> when it
 ships.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight
 $ rm -rf /tmp/z98_ml
 $ mkdir -p /tmp/z98_ml
@@ -115,7 +119,7 @@ $ ls /tmp/z98_ml/es/*.html | wc -l
 109
 $ ls /tmp/z98_ml/es | grep -v '\.html$' | tr '\n' ' '
 doc.js gfx search-data.js z98-print.css z98.css
-</pre>
+</pre></td></tr></table>
 <p>
 The copy carries the stylesheets, the one behaviour script, the GIF assets, and
 the 109 English pages. Because the edition keeps the same filenames, the
@@ -134,10 +138,12 @@ language bar, the prev/contents/next footer, and the closing
 <tt>en/vol4-24-html-style.html</tt>; every page is a fill-in of its skeleton.
 The language bar is the one inline element to revisit in every page:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ grep -n 'Espa&amp;ntilde;ol' /tmp/z98_ml/es/vol5-00-index.html
 21:Espa&amp;ntilde;ol (not yet available) |
-</pre>
+</pre></td></tr></table>
 <p>
 In a finished edition the active language is plain text and the others are
 either links (once shipped) or the same <tt>(not yet available)</tt> note. The
@@ -154,12 +160,14 @@ letter <tt>&ntilde;</tt>, and anything outside Latin-1 is a numeric character
 reference. The language bar's Chinese name is four such references, not raw
 multi-byte text:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ grep -o '&amp;#31616;&amp;#20307;&amp;#20013;&amp;#25991;' docs/sf/manuals/en/vol5-00-index.html
 &amp;#31616;&amp;#20307;&amp;#20013;&amp;#25991;
 $ LC_ALL=C grep -oP '[\x80-\xff]' docs/sf/manuals/en/vol5-00-index.html | wc -l
 0
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>&amp;#31616;&amp;#20307;&amp;#20013;&amp;#25991;</tt> is
 <tt>&amp;#x7B80;&amp;#x4F53;&amp;#x4E2D;&amp;#x6587;</tt> &mdash; four decimal
@@ -178,11 +186,13 @@ decision &mdash; it would declare its own <tt>&lt;meta&gt;</tt> and
 <b>Know how the checker treats a translation.</b> <tt>check.py</tt> carries a
 one-element set of shipped languages and enforces it in the language bar:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ grep -n 'SHIPPED_LANGS' docs/sf/manuals/check.py
 37:SHIPPED_LANGS = frozenset(("en",))
 241:            if match and match.group(1) not in SHIPPED_LANGS:
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>check_langbar</tt> (check.py:235) reads every <tt>href</tt>/<tt>src</tt>,
 matches a leading <tt>&lt;lang&gt;/</tt> path component, and fails if it is not
@@ -207,11 +217,13 @@ edition turns it into a link in exactly two places: the top-level
 beside <tt>en/</tt> is scanned as soon as it exists and must satisfy every rule,
 including the English-only <tt>lang</tt>/charset check above.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight
 $ bash docs/sf/manuals/check.sh
 check.py: OK - 112 HTML pages, links, rel, lang, forbidden list, figures, no-CSS baseline
-</pre>
+</pre></td></tr></table>
 <p>
 The count is the number of pages the checker walked, this guide included; a
 green run means every link resolved, every page carried its <tt>rel</tt> links
@@ -225,12 +237,14 @@ neither indexes a translation today. The top-level <tt>index.html</tt> is the
 hand-authored selector already seen in step&nbsp;1; the search index is
 generated from <tt>en/</tt> only. The generator loop names its directory once:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ grep -n 'EN_DIR=' /tmp/z98_build_tmp.sh
 5:EN_DIR="$SCRIPT_DIR/en"
 $ grep -n 'for page in' /tmp/z98_build_tmp.sh
 14:	for page in "$EN_DIR"/*.html; do
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>search-data.js</tt> is regenerated by scanning <tt>en/*.html</tt> for the
 title, keywords, and first heading (this is the same loop <tt>build.sh</tt>
@@ -247,14 +261,16 @@ tree rather than translated.
 The edition base is correct when the copy holds the whole English page set plus
 its assets, and the gate is still green with the copy staged outside the tree:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ls /tmp/z98_ml/es/*.html | wc -l
 109
 $ ls /tmp/z98_ml/es | grep -v '\.html$' | tr '\n' ' '
 doc.js gfx search-data.js z98-print.css z98.css
 $ bash docs/sf/manuals/check.sh
 check.py: OK - 112 HTML pages, links, rel, lang, forbidden list, figures, no-CSS baseline
-</pre>
+</pre></td></tr></table>
 <p>
 The 109 pages are every page in <tt>en/</tt>, and the five non-page entries are
 the stylesheets, the behaviour script, the asset directory, and the generated

@@ -42,13 +42,15 @@ The syntax is the struct syntax with <tt>packed</tt> in front. The chapter's
 wire header is two 4-bit fields and a byte, a shape you will meet in real
 protocols under names like <i>version</i>, <i>flags</i>, and <i>length</i>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/wire.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Header = packed struct {
     version: u4,
     flags: u4,
     length: u8,
 };
-</pre>
+</pre></td></tr></table>
 <p>
 A packed field may be <tt>bool</tt> (one bit), an integer type whose declared
 width is at most 31 bits, or a nested <tt>packed struct</tt> admitted by its
@@ -67,13 +69,13 @@ The plain twin of <tt>Header</tt> &mdash; the same three fields without
 <tt>packed</tt> &mdash; spends a byte on each field, because each field must sit
 at its own byte offset:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Field</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Type</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Width</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Plain <tt>struct</tt></b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Packed <tt>struct</tt></b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Field</b></th>
+<th align="left"><b>Type</b></th>
+<th align="left"><b>Width</b></th>
+<th align="left"><b>Plain <tt>struct</tt></b></th>
+<th align="left"><b>Packed <tt>struct</tt></b></th>
 </tr>
 <tr>
 <td><tt>version</tt></td>
@@ -132,12 +134,14 @@ The whole type is 16 bits, which is 2 bytes; the run confirms
 The same rule makes multi-byte fields land in little-endian order in the byte
 image. Take a wider field that straddles bytes:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/wire.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Word = packed struct {
     low: u4,
     high: u12,
 };
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>low</tt> is bits 0&ndash;3 and <tt>high</tt> is bits 4&ndash;15, so the pair
 is one 16-bit little-endian number whose low nibble lives in the first field.
@@ -154,11 +158,11 @@ Four builtins read a type's layout without running anything. The last chapter
 met three of them on plain structs; on a packed struct they change one meaning
 each, and <tt>@bitOffsetOf</tt> joins them:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Builtin</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>On a plain struct</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>On a packed struct</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Builtin</b></th>
+<th align="left"><b>On a plain struct</b></th>
+<th align="left"><b>On a packed struct</b></th>
 </tr>
 <tr>
 <td><tt>@sizeOf(T)</tt></td>
@@ -225,14 +229,16 @@ byte, and <tt>p[0]</tt>, <tt>p[1]</tt>, and so on read the image in order. For
 Decoding runs the same arithmetic backwards. Read the two bytes as one
 little-endian 16-bit value, then mask and shift the fields out of it:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/wire.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var raw: u16 = @intCast(u16, hp[0]) | (@intCast(u16, hp[1]) &lt;&lt; 8);
 var back: Header = .{
     .version = @intCast(u4, raw &amp; 15),
     .flags = @intCast(u4, (raw &gt;&gt; 4) &amp; 15),
     .length = @intCast(u8, (raw &gt;&gt; 8) &amp; 255),
 };
-</pre>
+</pre></td></tr></table>
 <p>
 The decoded fields are 6, 10, and 200 &mdash; the values the encoder was given.
 That round trip is the whole contract of the type: the field access writes and
@@ -259,26 +265,28 @@ The other classic use is a memory-mapped register, where a datasheet draws a
 16-bit word as named bits. The control register below is the same shape as the
 header, but read left to right instead of first-to-last:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/wire.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Ctrl = packed struct {
     enable: u1,
     mode: u3,
     divisor: u12,
 };
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>enable</tt> is bit 0, <tt>mode</tt> takes bits 1&ndash;3, and
 <tt>divisor</tt> takes the top twelve bits, 4&ndash;15. The type is 16 bits, 2
 bytes, alignment 1, and the fields behave exactly like the named bits a
 programmer would otherwise set with constants and shifts:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Field</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Type</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Width</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Bit offset</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Value</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Field</b></th>
+<th align="left"><b>Type</b></th>
+<th align="left"><b>Width</b></th>
+<th align="left"><b>Bit offset</b></th>
+<th align="left"><b>Value</b></th>
 </tr>
 <tr>
 <td><tt>enable</tt></td>
@@ -347,7 +355,9 @@ register, prints the size, the bit count, the bit offsets and the byte offsets,
 views each value as raw bytes, and decodes the header back from its bytes with
 shifts and masks. It is <tt>docs/sf/manuals/src/vol2/wire.z98</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/wire.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 // A 16-bit wire header: two 4-bit fields packed into the first byte, then
@@ -402,20 +412,24 @@ pub fn main() void {
     std.io.print("Ctrl bytes {} {}\n", .{ cp[0], cp[1] });
     std.io.print("Ctrl fields enable={} mode={} divisor={}\n", .{ c.enable, c.mode, c.divisor });
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Build the compiler once from the committed seed, then emit and compile the
 program, exactly as in chapter&nbsp;3:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/wire.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/manual_seed
-</pre>
+</pre></td></tr></table>
 <p>
 The result is <tt>/tmp/manual_seed/zig1_5_clean</tt> with the standard library
 beside it in <tt>/tmp/manual_seed/lib/</tt>. This example compiles with no
 diagnostics; the program then runs to the end:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol2/wire.z98
 $ cd /tmp/manual_out &amp;&amp; sh build_target.sh linux wire
@@ -431,7 +445,7 @@ Ctrl size=2 bits=16
 Ctrl bit offsets enable=0 mode=1 divisor=4
 Ctrl bytes 203 171
 Ctrl fields enable=1 mode=5 divisor=2748
-</pre>
+</pre></td></tr></table>
 <p>
 Nine lines, in three groups. The first four are the header's arithmetic: 16
 bits in 2 bytes; the fields' bit offsets 0, 4, and 8; the byte offsets 0, 0,
@@ -449,14 +463,18 @@ emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
 <tt>wire.exe</tt>; run from a Windows 98 command prompt, it prints the same
 nine lines. OpenWatcom is not installed on the development host, so this <tt>build_owc.bat</tt> path is emitted and documented, not run here; the screenshot below will be captured on real hardware.
 </p>
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 22 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 2.5.1</b> &mdash; Running <tt>wire.exe</tt> under Windows 98.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 22. Running <tt>wire.exe</tt> under Windows 98.</i></p>
 
 <h2 id="h461">Common mistakes</h2>
 <p>

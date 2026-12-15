@@ -25,7 +25,9 @@ time a program can stop without printing what you expected.
 </p>
 
 <h2 id="h27">The program</h2>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/math.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 pub fn main() void {
@@ -54,7 +56,7 @@ pub fn main() void {
     var over: i32 = max + one;
     std.io.print("max + 1 = {}\n", .{over});
 }
-</pre>
+</pre></td></tr></table>
 <p>
 It does four things. It applies all five operators to the same two numbers. It
 shows what integer division does when one number is negative. It shows two ways
@@ -68,8 +70,8 @@ where the chapter's last section comes in.
 Five symbols do arithmetic on integers. Each takes two values, one on either
 side, and produces a third.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
 <th align="left">Operator</th>
 <th align="left">Name</th>
 <th align="left">Example</th>
@@ -142,10 +144,12 @@ For positive numbers that matches intuition: <tt>17 / 5</tt> is 3. The negative
 case is where it bites. <tt>-7 / 2</tt> is not <tt>-3.5</tt> and it is not
 <tt>-4</tt>; it is <tt>-3</tt>. The program prints exactly that:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/math.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 -7 / 2 = -3
 -7 % 2 = -1
-</pre>
+</pre></td></tr></table>
 <p>
 The remainder keeps the sign of the dividend, so <tt>-7 % 2</tt> is
 <tt>-1</tt>. This is the behaviour C89 has, and Z98 compiles to C89, so the two
@@ -159,10 +163,12 @@ An expression with more than one operator needs a rule for the order they are
 applied in, and that rule is <b>precedence</b>. The program makes it visible
 with the same three numbers grouped two ways:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/math.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 2 + 3 * 4 = 14
 (2 + 3) * 4 = 20
-</pre>
+</pre></td></tr></table>
 <p>
 In the first line, multiplication is applied before addition, so it is
 <tt>2 + (3 * 4)</tt> and the answer is 14. In the second line, the parentheses
@@ -174,8 +180,8 @@ The compiler sorts the operators into levels. A higher level is applied before a
 lower one. The table below lists the levels a beginner meets, from tightest
 (highest) to loosest (lowest):
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
 <th align="left">Level</th>
 <th align="left">Operators</th>
 <th align="left">How they group</th>
@@ -258,11 +264,13 @@ An <tt>i32</tt> is four bytes, and four bytes hold a fixed range of values:
 against that ceiling. It declares <tt>max</tt> as the largest <tt>i32</tt>,
 declares <tt>one</tt> as 1, and adds them:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/math.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var max: i32 = 2147483647;
 var one: i32 = 1;
 var over: i32 = max + one;
-</pre>
+</pre></td></tr></table>
 <p>
 The true answer, 2147483648, is one past the top. There is no bit pattern for it
 in an <tt>i32</tt>, so the addition <b>overflows</b>. Z98 gives you two
@@ -311,7 +319,9 @@ The commands are the ones from the last two chapters, with <tt>math</tt> in
 place of <tt>types</tt>. The compiler is still at <tt>/tmp/manual_seed</tt>,
 built in chapter 4. Build the program with the default <tt>-fsafe</tt> first:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol1/math.z98
 $ cd /tmp/manual_out &amp;&amp; sh build_target.sh linux math
@@ -328,7 +338,7 @@ a % b = 2
 2 + 3 * 4 = 14
 (2 + 3) * 4 = 20
 Trace/breakpoint trap (core dumped)
-</pre>
+</pre></td></tr></table>
 <p>
 The first nine lines are the arithmetic. The tenth line of output never comes:
 the overflow check fires on the <tt>max + one</tt> addition and stops the
@@ -341,7 +351,9 @@ finish, and on a real machine a reader would see the same thing.
 Now build the same source with the checks off. Only the compiler flag changes;
 the <tt>.z98</tt> file is untouched:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_fast
 $ /tmp/manual_seed/zig1_5_clean -ffast -o /tmp/manual_fast docs/sf/manuals/src/vol1/math.z98
 $ cd /tmp/manual_fast &amp;&amp; sh build_target.sh linux math
@@ -358,7 +370,7 @@ a % b = 2
 2 + 3 * 4 = 14
 (2 + 3) * 4 = 20
 max + 1 = -2147483648
-</pre>
+</pre></td></tr></table>
 <p>
 This time all ten lines print, and the last one shows the wrap. The program
 exits with status 0 and reports success. Nothing in the output says that the
@@ -375,14 +387,18 @@ OpenWatcom, produces a console <tt>math.exe</tt>. Built with the default
 <tt>-ffast</tt> it prints all ten lines, ending with the wrapped value.
 OpenWatcom is not installed on the development host, so this <tt>build_owc.bat</tt> path is emitted and documented, not run here; the screenshot below will be captured on real hardware.
 </p>
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 8 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 1.7.1</b> &mdash; Running <tt>math.exe</tt> under Windows 98.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 8. Running <tt>math.exe</tt> under Windows 98.</i></p>
 
 <h2 id="h387">Common mistakes</h2>
 <p>
@@ -394,9 +410,11 @@ a symptom you can recognize.
 is silent. The compiler accepts <tt>17 / 5</tt> and gives you 3. If you meant
 3.4, you wanted a floating-point type, not <tt>i32</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/math.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 a / b = 3
-</pre>
+</pre></td></tr></table>
 <p>
 There is no warning, because the program is not wrong; it is doing integer
 division, which is what the types said to do. The fix is either to use
@@ -409,9 +427,11 @@ the default <tt>-fsafe</tt> the check stops the program; under <tt>-ffast</tt>
 it wraps and prints a wrong number. Neither one is a compile error, because the
 compiler cannot always know the values that will arrive at run time:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/math.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 max + 1 = -2147483648
-</pre>
+</pre></td></tr></table>
 <p>
 If you see a value that should have grown jump to a large negative number, you
 have an overflow. The cure is to choose a wider type for the variable that

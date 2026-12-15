@@ -35,7 +35,9 @@ from <tt>parserParsePrimary</tt> (<tt>parser.zig:391</tt>) and
 </p>
 
 <h2 id="h37">Notation</h2>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/parser.zig</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
   ::=          a production
   |            an alternative
   ( x )        grouping
@@ -43,7 +45,7 @@ from <tt>parserParsePrimary</tt> (<tt>parser.zig:391</tt>) and
   [ x ]        optional
   'x'          a literal token
   IDENT etc.   a lexical class (next section)
-</pre>
+</pre></td></tr></table>
 
 <h2 id="h48">Lexical tokens</h2>
 <p>
@@ -52,11 +54,11 @@ comments before each token. Comments are line comments (<tt>//</tt> to end of
 line) and block comments (<tt>/* ... */</tt>); an unterminated block comment is
 <tt>error[1]</tt> (<tt>lexer.zig:257</tt>). The token classes are:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Class</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Spelling</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Source</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Class</b></th>
+<th align="left"><b>Spelling</b></th>
+<th align="left"><b>Source</b></th>
 </tr>
 <tr>
 <td valign="top">identifier</td>
@@ -123,11 +125,13 @@ resolver gives them meaning.
 <p>
 The punctuation and operator tokens are:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/parser.zig</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
   ( ) [ ] { } ; : , . @ _ ? ! + - * / % &amp; | ^ ~ &lt;&lt; &gt;&gt; == != &lt; &lt;= &gt; &gt;=
   = += -= *= /= %= &amp;= |= ^= &lt;&lt;= &gt;&gt;= +% -% *% +%= -%= *%= +| -| *| &lt;&lt;|
   +|= -|= *|= &lt;&lt;|= .. ... .{ .* =&gt;
-</pre>
+</pre></td></tr></table>
 <p>
 A bare <tt>@</tt> not followed by a name is <tt>error[4]</tt>
 (<tt>lexer.zig:163</tt>). An integer literal that does not fit in <tt>u64</tt>
@@ -141,10 +145,12 @@ A module is a flat sequence of statements. <tt>parserParseModuleRoot</tt>
 (<tt>parser.zig:1542</tt>) calls <tt>parserParseStatement</tt> for every item,
 so the <i>item</i> production is exactly the <i>statement</i> production:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/parser.zig</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
   module_root ::= { item }
   item        ::= statement
-</pre>
+</pre></td></tr></table>
 <p>
 On a parse failure the parser records an <tt>error[2000]</tt> node and skips
 tokens until a synchronizing one (<tt>;</tt>, <tt>}</tt>, <tt>fn</tt>,
@@ -154,7 +160,9 @@ then keeps parsing, so one bad item does not hide the rest
 </p>
 
 <h2 id="h156">Declarations</h2>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/parser.zig</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
   declaration ::= var_decl | pub_decl | extern_decl | export_decl
                 | fn_decl | test_decl | container_decl
 
@@ -180,7 +188,7 @@ then keeps parsing, so one bad item does not hide the rest
   enum_field        ::= IDENT [ '=' expr ]
   union_decl        ::= 'union' [ '(' 'enum' ')' ] [ IDENT ] '{' [ union_field { ',' union_field } [ ',' ] ] '}'
   union_field       ::= IDENT [ ':' type ]
-</pre>
+</pre></td></tr></table>
 <p>
 Notes on the declaration forms, all keyed to <tt>parser.zig</tt>:
 </p>
@@ -212,7 +220,9 @@ the optional backing clause; a bare <tt>struct { ... }</tt> used as a
 </ul>
 
 <h2 id="h214">Types</h2>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/parser.zig</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
   type      ::= '*' ptrquals type
               | '[' '*' ']' ptrquals type
               | '[' ']' [ 'const' ] type
@@ -241,7 +251,7 @@ the optional backing clause; a bare <tt>struct { ... }</tt> used as a
                  | [ tuple_field { ',' tuple_field } [ ',' ] ]
   named_field  ::= IDENT ':' type
   tuple_field  ::= type
-</pre>
+</pre></td></tr></table>
 <p>
 The type forms correspond one-to-one to parser functions:
 <tt>parserParsePtrType</tt> (<tt>parser.zig:1164</tt>),
@@ -311,12 +321,12 @@ Expressions are parsed by precedence climbing. The precedence levels are the
 <tt>Prec</tt> enum (<tt>parser.zig:2198</tt>) and the operator-to-level map is
 <tt>getInfixInfo</tt> (<tt>parser.zig:2229</tt>). Higher binds tighter.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Level</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Name</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Operators</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Assoc.</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Level</b></th>
+<th align="left"><b>Name</b></th>
+<th align="left"><b>Operators</b></th>
+<th align="left"><b>Assoc.</b></th>
 </tr>
 <tr><td valign="top">1</td><td valign="top">assignment</td><td valign="top"><tt>= += -= *= /= %= &amp;= |= ^= &lt;&lt;= &gt;&gt;= +%= -%= *%= +|= -|= *|= &lt;&lt;|=</tt></td><td valign="top">non-associative (statement)</td></tr>
 <tr><td valign="top">2</td><td valign="top">orelse</td><td valign="top"><tt>orelse</tt></td><td valign="top">right</td></tr>
@@ -344,7 +354,9 @@ are handled specially rather than as ordinary binary operators because each may
 take a capture and a block right-hand side
 (<tt>parser.zig:304-314,566-593</tt>).
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/parser.zig</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
   expr       ::= orelse
 
   stmt_body  ::= orelse [ assign_op orelse ]   ; statement bodies only
@@ -379,13 +391,15 @@ take a capture and a block right-hand side
   arg_list          ::= expr { ',' expr } [ ',' ]
   field_init_list   ::= field_init { ',' field_init } [ ',' ]
   field_init        ::= '.' IDENT '=' expr
-</pre>
+</pre></td></tr></table>
 <p>
 The postfix chain is applied left to right
 (<tt>parserParsePostfixChain</tt>, <tt>parser.zig:460</tt>). The valid starts of
 a primary expression are:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/parser.zig</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
   primary ::= INT | FLOAT | STRING | CHAR
             | 'true' | 'false' | 'null' | 'undefined' | 'unreachable'
             | '_'
@@ -430,7 +444,7 @@ a primary expression are:
 
   capture      ::= IDENT | '_'
   expr_orelse  ::= expr (assignment is not an expression level)
-</pre>
+</pre></td></tr></table>
 <p>
 Where the parser deviates from a clean production:
 </p>
@@ -459,7 +473,9 @@ expression otherwise (<tt>parser.zig:748-772</tt>).</li>
 </ul>
 
 <h2 id="h461">Statements</h2>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">sf/src/parser.zig</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
   statement ::= declaration
               | if_stmt | while_stmt | for_stmt | switch_stmt
               | return_stmt | break_stmt | continue_stmt
@@ -488,7 +504,7 @@ expression otherwise (<tt>parser.zig:748-772</tt>).</li>
   errdefer_stmt ::= 'errdefer' statement
 
   block ::= '{' { statement } '}'
-</pre>
+</pre></td></tr></table>
 <ul>
 <li><b>The dispatcher.</b> <tt>parserParseStatement</tt>
 (<tt>parser.zig:1501</tt>) chooses by the first token. A leading <tt>;</tt> is
@@ -536,11 +552,11 @@ refused. Each row names the shape, the diagnostic, and the line that enforces
 it. Where the diagnostic is a semantic pass rather than the parser, that is
 said explicitly.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Rejected shape</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Result</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Enforced at</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Rejected shape</b></th>
+<th align="left"><b>Result</b></th>
+<th align="left"><b>Enforced at</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>[*c]T</tt> (C-pointer many-item form)</td>

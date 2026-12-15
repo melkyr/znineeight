@@ -95,7 +95,9 @@ reader reaches for is the bounded stack from
 <a href="vol2-01-honest-comparison.html">Volume&nbsp;II, The Honest
 Comparison</a>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 template &lt;typename T&gt;
 class Stack {
 public:
@@ -110,28 +112,32 @@ public:
 private:
     T data[8];
 };
-</pre>
+</pre></td></tr></table>
 <p>
 It compiles and runs; the transcript is the one measured on this host in
 <a href="vol3-04-when-cpp98.html">Volume&nbsp;III chapter&nbsp;4</a>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ g++ -m32 -std=c++98 -O0 stack.cpp -o stack
 $ ./stack
 out=3
-</pre>
+</pre></td></tr></table>
 <p>
 The cost is not on the page, it is in the binary. Each instantiation is its own
 function body, one per type. The probe below uses a separate small function
 template, <tt>twice</tt>, not the <tt>Stack</tt> above, because one body per
 type is easiest to see on the smallest template:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ nm -C tmpl | grep ' twice'
 0000121c W double twice&lt;double&gt;(double)
 000011f4 W int twice&lt;int&gt;(int)
 00001208 W long twice&lt;long&gt;(long)
-</pre>
+</pre></td></tr></table>
 <p>
 The Z98 replacement is the concrete container: one struct and one set of
 functions for the element type you actually have, written by hand and readable
@@ -140,7 +146,9 @@ visible. The shipped sample
 <tt>docs/sf/manuals/src/vol2/shapes2.z98</tt> is exactly this shape for a list
 of interface values:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const ShapeList = struct {          /* Z98: one concrete container per element type */
     items: [4]Shape,
     len: i32,
@@ -150,7 +158,7 @@ fn shapeList_push(list: *ShapeList, s: Shape) void {
     list.items[@intCast(usize, list.len)] = s;
     list.len += 1;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 <a href="vol2-16-no-methods.html">Volume&nbsp;II chapter&nbsp;16</a> measures the
 idiom and the compiler's own source uses the same pattern for its concrete hash
@@ -169,17 +177,21 @@ destructor; it has <tt>defer</tt>, which runs on every exit, and
 <tt>errdefer</tt>, which runs only on the failure path. Register the release once
 where the resource is acquired and the language runs it as the scope closes:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 defer close(f);            /* runs on every exit from the scope */
 errdefer release(conn);    /* runs only when the function fails */
-</pre>
+</pre></td></tr></table>
 <p>
 The shipped sample <tt>docs/sf/manuals/src/vol2/defer.z98</tt> walks the success
 path, the error path, and the loop exits; its output is recorded in
 <a href="vol2-11-defer.html">Volume&nbsp;II chapter&nbsp;11</a>. Build and run it
 the ordinary way:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/portcpp_defer
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/portcpp_defer docs/sf/manuals/src/vol2/defer.z98
 $ cd /tmp/portcpp_defer &amp;&amp; timeout 120 sh build_target.sh linux defer
@@ -209,7 +221,7 @@ loop tail
 loop defer
 break-loop defer
 break-loop defer
-</pre>
+</pre></td></tr></table>
 <p>
 For the object whose whole lifetime is owned by one region, the arena removes the
 release entirely: allocate from the region, reset it once, and there is no
@@ -225,30 +237,36 @@ the heaviest abstraction in the module, because the failure is handed to a
 runtime that walks the stack. The references the linker must satisfy for a
 program that throws are visible in its symbols:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ nm exc | grep -E '__cxa_(throw|begin_catch|end_catch)|_Unwind_Resume'
          U _Unwind_Resume@GCC_3.0
          U __cxa_begin_catch@CXXABI_1.3
          U __cxa_end_catch@CXXABI_1.3
          U __cxa_throw@CXXABI_1.3
-</pre>
+</pre></td></tr></table>
 <p>
 Z98 has no such runtime because failure is a value in the return type. The
 translation of a throwing function is an error union, <tt>try</tt> to propagate,
 <tt>catch</tt> to handle, and <tt>errdefer</tt> to roll back partial work:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn divide(a: i32, b: i32) error{DivideByZero}!i32 {
     if (b == 0) return error.DivideByZero;
     return a / b;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 The shipped sample <tt>docs/sf/manuals/src/vol2/error_unions.z98</tt> is the
 worked version; its output is recorded in
 <a href="vol2-12-error-unions.html">Volume&nbsp;II chapter&nbsp;12</a>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/portcpp_eu
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/portcpp_eu docs/sf/manuals/src/vol2/error_unions.z98
 $ cd /tmp/portcpp_eu &amp;&amp; timeout 120 sh build_target.sh linux error_unions
@@ -257,7 +275,7 @@ Built: error_unions
 $ timeout 120 ./error_unions
 5
 caught: DivideByZero
-</pre>
+</pre></td></tr></table>
 <p>
 The checked path costs a branch, not a runtime. The full error mechanics are
 <a href="vol5-07-errors.html">Model and propagate errors</a>.
@@ -270,20 +288,24 @@ generic.</b> C++98's virtual dispatch is only half the story; the other half is
 that a program can ask a pointer what it really is. <tt>dynamic_cast</tt> and
 RTTI need the type information tables the compiler emits per polymorphic class:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ nm -C rtti | grep -E ' (vtable|typeinfo) for '
 00003ee0 V typeinfo for Base
 00003ed4 V typeinfo for Derived
 00003ec8 V vtable for Base
 00003ebc V vtable for Derived
-</pre>
+</pre></td></tr></table>
 <p>
 Z98 has no run-time type oracle. What it has is the manual vtable: a struct of
 function pointers plus one erased data pointer, built by an init function, with
 the type known at the call site. The shipped sample
 <tt>docs/sf/manuals/src/vol2/shapes2.z98</tt> builds one and measures it:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/portcpp_shapes2
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/portcpp_shapes2 docs/sf/manuals/src/vol2/shapes2.z98
 $ cd /tmp/portcpp_shapes2 &amp;&amp; timeout 120 sh build_target.sh linux shapes2
@@ -298,7 +320,7 @@ square side=3
 circle r=2
   area 12.56636
 shapes drawn 3
-</pre>
+</pre></td></tr></table>
 <p>
 Dispatch through the manual vtable is exactly as fast and exactly as small as the
 interface value you put in it &mdash; three words for the measured
@@ -318,11 +340,13 @@ C++98 module does not, because its names are encoded. A two-line probe shows the
 difference, and it is the measured transcript from
 <a href="vol3-04-when-cpp98.html">Volume&nbsp;III chapter&nbsp;4</a>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ nm mangle | grep add
 0000117d T _Z11mangled_addii
 00001194 T unmangled_add
-</pre>
+</pre></td></tr></table>
 <p>
 So a C++98 module that Z98 is to call must expose plain
 <tt>extern&nbsp;"C"</tt> entry points, and those entry points must be written not
@@ -342,11 +366,11 @@ front of you; it is the trade of
 <a href="vol3-04-when-cpp98.html">Volume&nbsp;III chapter&nbsp;4</a> reduced to a
 checklist.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>The module needs</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Z98 shape</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>keep C++98 when</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>The module needs</b></th>
+<th align="left"><b>Z98 shape</b></th>
+<th align="left"><b>keep C++98 when</b></th>
 </tr>
 <tr>
 <td valign="top">a container for a few known element types</td>
@@ -387,7 +411,9 @@ above; the other two are the recorded output of
 <a href="vol2-16-no-methods.html">chapter&nbsp;16</a>, reproduced by the commands
 in the steps:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ./error_unions
 5
 caught: DivideByZero
@@ -400,7 +426,7 @@ square side=3
 circle r=2
   area 12.56636
 shapes drawn 3
-</pre>
+</pre></td></tr></table>
 <p>
 On the C++98 side, the measured facts are the three that bound the trade: the
 template body appears once per instantiation
@@ -417,17 +443,21 @@ it belongs rather than half-translated.
 <ul>
 <li><b>Dropping the error union.</b> The C++98 habit of ignoring a return value
 meets a compiler that refuses:
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3015]: error union result is ignored; use 'try', 'catch', or assign the result
-</pre>
+</pre></td></tr></table>
 Use <tt>try</tt> to propagate or <tt>catch</tt> to handle. This is measured in
 <a href="vol2-12-error-unions.html">Volume&nbsp;II chapter&nbsp;12</a>.</li>
 <li><b>Propagating from a <tt>void</tt> function.</b> C++98 can throw from
 anywhere; a Z98 <tt>try</tt> needs a return type that can carry the error:
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3075]: expected type 'void', found error set
 note: function cannot return an error
-</pre>
+</pre></td></tr></table>
 Declare the function <tt>error{DivideByZero}!i32</tt>, not <tt>void</tt>.</li>
 <li><b>Calling a C++98 method directly from Z98.</b> The name is mangled, so the
 symbol Z98 would link against does not exist under that name. Expose an

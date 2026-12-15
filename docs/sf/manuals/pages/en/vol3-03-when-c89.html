@@ -86,10 +86,10 @@ checks a program actually needs, and the size of what ships. Each case says
 plainly that C89 is the better choice, and each carries the seam that keeps Z98
 available if only part of the project is in question.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>The case</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Why C89 is the better choice</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>The case</b></th>
+<th align="left"><b>Why C89 is the better choice</b></th>
 </tr>
 <tr>
 <td valign="top">A library that only exists in C89</td>
@@ -318,7 +318,9 @@ The Z98 side is one declaration and one call. The annotation
 <tt>@cInclude</tt> emits an ordinary <tt>#include</tt> for the library's
 header, and it belongs at module level:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @cInclude("c_add.h");
 
 const std = @import("std");
@@ -328,32 +330,36 @@ extern "c" fn c_add(a: i32, b: i32) i32;
 pub fn main() void {
     std.io.print("sum={}\n", .{c_add(20, 22)});
 }
-</pre>
+</pre></td></tr></table>
 <p>
 The C89 side is the library itself&nbsp;&mdash; a header with the prototype and
 a translation unit with the definition:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 /* c_add.h */
 int c_add(int a, int b);
 
 /* c_add.c */
 #include "c_add.h"
 int c_add(int a, int b) { return a + b; }
-</pre>
+</pre></td></tr></table>
 <p>
 Compile the Z98 module with the seed-built compiler, copy the hand-written C89
 beside the emitted C, compile everything as C89, link, and run. The transcript
 is a real run on the seed compiler:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p out && /tmp/manual_seed/zig1_5_clean -o out sum.z98
 $ cd out && cp ../c_add.h ../c_add.c .
 $ gcc -m32 -std=c89 -O0 -Wall -Wno-long-long -Wno-pointer-sign -I . -c *.c
 $ gcc -m32 *.o -o sum
 $ ./sum
 sum=42
-</pre>
+</pre></td></tr></table>
 <p>
 That is the whole seam. The Z98 module and the C89 module are both object files
 by the time the linker sees them, and the linker does not care which compiler
@@ -367,11 +373,13 @@ The emitted C is C89, and the strict dialect agrees on the program's own
 translation unit. Compiling that main translation unit with the pedantic flag
 set succeeds:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ gcc -m32 -std=c89 -pedantic -Wall -I . -fsyntax-only sum_0430AE91.c
 $ echo $?
 0
-</pre>
+</pre></td></tr></table>
 <p>
 That check covers the emitted main translation unit, not the shared runtime
 translation units, which the emitted <tt>build_target.sh</tt> builds with the
@@ -395,10 +403,12 @@ emits no prototype for it in the generated C. The call in the emitted module is
 therefore an implicit declaration to the C compiler, which reports it at the
 call site:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 warning: implicit declaration of function 'c_add' [-Wimplicit-function-declaration]
     zT_6 = c_add((int)((int)zT_2), (int)((int)zT_4));
-</pre>
+</pre></td></tr></table>
 <p>
 The way over is the <tt>@cInclude</tt> shown above: put the prototype in the
 library's header and include it, and the emitted C sees the declaration at the
@@ -455,10 +465,12 @@ the generated call is an implicit declaration to the C compiler. Declare the
 function in a header and <tt>@cInclude</tt> it. The supported build suppresses
 the warning anyway, but the header is the correct code:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 /* in c_add.h, included from the Z98 module */
 int c_add(int a, int b);
-</pre>
+</pre></td></tr></table>
 <p>
 <b>Assuming the emitted <tt>build_target.sh</tt> will link your C89 object for
 you.</b> The script compiles and links the Z98-emitted translation units. Your

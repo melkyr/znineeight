@@ -23,9 +23,11 @@ token kind, a color &mdash; places where C programmers write
 <tt>#define RED 0</tt> or a handful of constants &mdash; become one type with a
 list of members:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/color.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Color = enum { Red, Green, Blue };
-</pre>
+</pre></td></tr></table>
 <p>
 That declaration creates a type, not an integer. Colors can be assigned,
 compared, and passed around, and the compiler knows the set. A <tt>switch</tt>
@@ -48,10 +50,12 @@ members are identifiers; by default they number from zero in declaration order.
 The declaration below is the chapter's <tt>Color</tt>, and the program prints
 the member <tt>Green</tt> and its number:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/color.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var c: Color = .Green;
 std.io.print("c={} int={d}\n", .{ c, @enumToInt(c) });
-</pre>
+</pre></td></tr></table>
 <p>
 The short spelling <tt>.Green</tt> works wherever the compiler already knows
 the type &mdash; a typed declaration, an argument, a return &mdash; and the
@@ -65,12 +69,12 @@ the backing integer that stores the members, and the layout builtins report it.
 On this compiler a plain enum is backed by a 32-bit unsigned integer, so the
 three-member <tt>Color</tt> measures like the <tt>u32</tt> it is built on:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Type</b></th>
-<th align="left" bgcolor="#e8e0e0"><b><tt>@sizeOf</tt></b></th>
-<th align="left" bgcolor="#e8e0e0"><b><tt>@bitSizeOf</tt></b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Backing</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Type</b></th>
+<th align="left"><b><tt>@sizeOf</tt></b></th>
+<th align="left"><b><tt>@bitSizeOf</tt></b></th>
+<th align="left"><b>Backing</b></th>
 </tr>
 <tr>
 <td><tt>Color</tt> (plain)</td>
@@ -103,9 +107,11 @@ value in an unsigned integer of width <tt>N</tt>. The chapter's second enum is
 the status byte of a small protocol, spelled with a <tt>u8</tt> backing and
 explicit numbers:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/color.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Code = enum(u8) { Ok = 0, Warning = 4, Error = 9 };
-</pre>
+</pre></td></tr></table>
 <p>
 The explicit values are the members' numbers, exactly as written; the program
 prints <tt>0</tt>, <tt>4</tt>, and <tt>9</tt> for the three members with
@@ -124,9 +130,11 @@ Values may be explicit, automatic, or a mix. Automatic numbering starts at zero
 and continues from the previous member; after an explicit value, the next
 member continues from there:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/color.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Level = enum { Low, Mid = 4, High };
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>Low</tt> is 0, <tt>Mid</tt> is 4, and <tt>High</tt> is 5. The numbers do
 not need to be contiguous, and that is the point of the explicit form: the gaps
@@ -150,10 +158,12 @@ warning-free.
 Printing has one wrinkle worth learning now. A bare <tt>{}</tt> on an enum
 value prints the member name with a leading dot:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/color.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 std.io.print("c={}\n", .{ c });              // c=.Green
 std.io.print("int={d}\n", .{ @enumToInt(c) }); // int=1
-</pre>
+</pre></td></tr></table>
 <p>
 The first line prints <tt>.Green</tt>, and the second prints <tt>1</tt>. The
 wrinkle is that <tt>@enumToInt(c)</tt> still prints as <tt>.Green</tt> under
@@ -169,10 +179,12 @@ and produces a value of that enum type whose number is <tt>n</tt>. The chapter
 program decodes a <tt>Code</tt> from its number and checks that a <tt>Color</tt>
 read from number 1 is the same <tt>Green</tt> it started with:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/color.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var back: Color = @intToEnum(Color, 1);
 var same: bool = back == c;
-</pre>
+</pre></td></tr></table>
 <p>
 The run prints <tt>back=.Green same=true</tt>. A conversion in each direction
 makes a round trip: <tt>@intToEnum(Color, @enumToInt(c))</tt> is the value you
@@ -196,21 +208,25 @@ Enums are made for <tt>switch</tt>. A prong may name a member with the short
 spelling (<tt>.Red</tt>) or the qualified one (<tt>Color.Red</tt>), the same
 two spellings as everywhere else, and several members may share a prong:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/color.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 return switch (c) {
     .Red, .Blue => "primary",
     else => "unknown",
 };
-</pre>
+</pre></td></tr></table>
 <p>
 Each prong matches the member's underlying number. Two rules come with the
 feature. First, the <tt>else</tt> prong is mandatory in Z98, in every switch,
 value or statement position; a switch that lists every member must still spell
 one out. Leaving it off is a compile-time reject, not a default:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3068]: switch must have an 'else' prong
-</pre>
+</pre></td></tr></table>
 <p>
 This is one place where Z98 is stricter than the Zig it is a subset of: Zig
 rejects a redundant <tt>else</tt> on an otherwise exhaustive switch, while Z98
@@ -233,10 +249,12 @@ A prong may match a run of members instead of one. The inclusive form
 <tt>start...end</tt> covers both ends; the exclusive form <tt>start..end</tt>
 covers the start and stops before the end:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/color.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 Color.Red...Color.Green => "warm",   // Red and Green
 .Green.. .Blue => "acid",            // Green only
-</pre>
+</pre></td></tr></table>
 <p>
 On an enum condition the endpoints resolve to the members' underlying numbers,
 so the inclusive range above is the run 0 through 1 and the exclusive range is
@@ -255,7 +273,9 @@ both members, and <tt>Error</tt> at 9 is left to its own prong. The exclusive
 <tt>Warning</tt> but not <tt>Error</tt>. The emitted switch for the first of
 those is a handful of integer labels:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/color.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 case 0: goto z_bb_1;
 case 1: goto z_bb_1;
 case 2: goto z_bb_1;
@@ -263,7 +283,7 @@ case 3: goto z_bb_1;
 case 4: goto z_bb_1;
 case 9: goto z_bb_2;
 default: goto z_bb_3;
-</pre>
+</pre></td></tr></table>
 <p>
 Nothing about the range survives to run time; the run and the gaps are already
 baked into the case list.
@@ -297,7 +317,9 @@ a value through <tt>@intToEnum</tt> and <tt>@enumToInt</tt>, and switches over
 an inclusive range, an exclusive range, and an enum with a gap. It is
 <tt>docs/sf/manuals/src/vol2/color.z98</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/color.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 // A plain enum. The compiler chooses the backing integer; on this
@@ -355,20 +377,24 @@ pub fn main() void {
     std.io.print("exclusive Green={s} Red={s}\n", .{ exclusiveBand(.Green), exclusiveBand(.Red) });
     std.io.print("code Warning={s} Error={s}\n", .{ codeBand(.Warning), codeBand(.Error) });
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Build the compiler once from the committed seed, then emit and compile the
 program, exactly as in chapter&nbsp;3:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/color.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/manual_seed
-</pre>
+</pre></td></tr></table>
 <p>
 The result is <tt>/tmp/manual_seed/zig1_5_clean</tt> with the standard library
 beside it in <tt>/tmp/manual_seed/lib/</tt>. This example compiles with no
 diagnostics; the program then runs to the end:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol2/color.z98
 $ cd /tmp/manual_out &amp;&amp; sh build_target.sh linux color
@@ -384,7 +410,7 @@ loud=.Error int=9
 inclusive Green=warm Blue=cool
 exclusive Green=acid Red=primary
 code Warning=quiet Error=loud
-</pre>
+</pre></td></tr></table>
 <p>
 Nine lines, in three groups. The first three are <tt>Color</tt>: 4 bytes and
 32 bits for the plain backing, the member's name and number, and the round trip
@@ -404,14 +430,18 @@ emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
 <tt>color.exe</tt>; run from a Windows 98 command prompt, it prints the same
 nine lines. OpenWatcom is not installed on the development host, so this <tt>build_owc.bat</tt> path is emitted and documented, not run here; the screenshot below will be captured on real hardware.
 </p>
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 23 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 2.6.1</b> &mdash; Running <tt>color.exe</tt> under Windows 98.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 23. Running <tt>color.exe</tt> under Windows 98.</i></p>
 
 <h2 id="h416">Common mistakes</h2>
 <p>

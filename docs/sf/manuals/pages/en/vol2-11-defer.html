@@ -44,7 +44,9 @@ out of itself: <tt>return</tt>, <tt>break</tt>, <tt>continue</tt>, and
 error paths, mixes both kinds of cleanup at one scope, and exercises the
 loop exits:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/defer.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 success: block body
 success: inner A
 success: inner B
@@ -68,7 +70,7 @@ loop tail
 loop defer
 break-loop defer
 break-loop defer
-</pre>
+</pre></td></tr></table>
 <p>
 Everything below is measured on the compiler shipped with this manual,
 and every diagnostic quoted is the one the compiler actually prints.
@@ -83,7 +85,9 @@ that registers two cleanups runs the second one first, so the resources
 come apart in the reverse of the order they were put together. The
 chapter's success path nests a block inside the function:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/defer.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn successPath() !i32 {
     defer note("success: outer defer");
     {
@@ -101,7 +105,7 @@ fn successPath() !i32 {
 // config: defer (always)
 // success: outer defer
 // success value 12
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>inner&nbsp;A</tt> was registered after <tt>inner&nbsp;B</tt>, so it
 runs before it; the block's cleanups finish before the function's outer
@@ -116,7 +120,9 @@ The order holds across both kinds of cleanup. <tt>defer</tt> and
 statements were written, backwards. The error path registers a defer and
 two errdefers:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/defer.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn errorPath() !i32 {
     defer note("error: defer");
     errdefer note("error: errdefer 1");
@@ -131,7 +137,7 @@ fn errorPath() !i32 {
 // error: errdefer 1
 // error: defer
 // error path caught
-</pre>
+</pre></td></tr></table>
 <p>
 On the error path all three run: <tt>errdefer&nbsp;2</tt> first,
 <tt>errdefer&nbsp;1</tt> next, and the plain <tt>defer</tt> last. The
@@ -147,7 +153,9 @@ scope ends for any reason: falling off the end, <tt>return</tt>,
 exits visible. The first loop hits <tt>continue</tt> on its first
 iteration; the second leaves with <tt>break</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/defer.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var i: i32 = 0;
 while (i &lt; 2) : (i += 1) {
     defer note("loop defer");
@@ -166,7 +174,7 @@ while (true) {
 }
 // break-loop defer
 // break-loop defer
-</pre>
+</pre></td></tr></table>
 <p>
 The <tt>continue</tt> at <tt>i&nbsp;==&nbsp;0</tt> skips
 <tt>loop&nbsp;tail</tt> but does not skip the deferred statement: the
@@ -180,7 +188,9 @@ defer belongs to the loop body's scope.
 success. In the chapter's <tt>loadConfig</tt>, the error cleanup is
 skipped when the function returns a value:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/defer.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn loadConfig(ok: bool) !i32 {
     defer note("config: defer (always)");
     errdefer note("config: errdefer (rollback)");
@@ -192,7 +202,7 @@ fn loadConfig(ok: bool) !i32 {
 // config: defer (always)
 // success: outer defer
 // success value 12
-</pre>
+</pre></td></tr></table>
 <p>
 Only <tt>config: defer (always)</tt> printed; the errdefer was
 registered but never ran because the function returned the value
@@ -203,7 +213,9 @@ Propagation through <tt>try</tt> is an error path too: an error that
 passes through a scope runs that scope's errdefers on the way out. A
 probe makes both halves of the difference concrete:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/defer.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn dynamic(e: !i32) !i32 {
     defer note("dynamic defer");
     errdefer note("dynamic errdefer");
@@ -223,7 +235,7 @@ const e2 = dynamic(good) catch 0;
 std.io.print("e {}\n", .{e2});
 // dynamic defer
 // e 42
-</pre>
+</pre></td></tr></table>
 <p>
 Returning an error-union value that holds an error runs both cleanups;
 returning one that holds <tt>42</tt> runs only the plain defer. This is
@@ -242,7 +254,9 @@ A cleanup body is run <i>during</i> a scope exit that is already in
 progress. It cannot start a second exit. The compiler rejects all four
 ways of trying, with the specific code for each:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/defer.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 defer {
     return;
 }
@@ -262,7 +276,7 @@ defer {
     try g();
 }
 // error[3054]: 'try' not allowed inside defer expression
-</pre>
+</pre></td></tr></table>
 <p>
 The same rule applies to <tt>errdefer</tt>, and the reject is a frontend
 error: zero <tt>.c</tt> files are emitted. The <tt>try</tt> case has one
@@ -275,7 +289,9 @@ control flow in general. A loop declared <b>inside</b> the body may
 <tt>break</tt> or <tt>continue</tt> normally, because that transfer stays
 within the cleanup:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/defer.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 defer {
     var i: i32 = 0;
     while (i &lt; 3) : (i += 1) {
@@ -284,7 +300,7 @@ defer {
     std.io.print("defer body ran\n", .{});
 }
 // defer body ran
-</pre>
+</pre></td></tr></table>
 <p>
 A <tt>break</tt> or <tt>continue</tt> that targets a loop or labeled
 block declared outside the body is the rejected case; one whose target is
@@ -301,7 +317,9 @@ a divergence from official Zig, and it is easy to write code that depends
 on it. On Z98's static return path, the deferred statements run
 <b>before</b> the return expression is evaluated. This probe mutates
 <tt>x</tt> in a defer and returns it through a function call:
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/defer.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn bump(x: i32) i32 {
     std.io.print("bump {}\n", .{x});
     return x;
@@ -316,7 +334,7 @@ std.io.print("{}\n", .{r});
 // Z98:                // Zig 0.15.2:
 // bump 100            // bump 1
 // 100                 // 1
-</pre>
+</pre></td></tr></table>
 The same program under Zig&nbsp;0.15.2 prints <tt>bump&nbsp;1</tt> and
 returns <tt>1</tt>: official Zig evaluates the return expression, then
 runs the defers. Z98 runs the defers first, so the return expression sees
@@ -346,7 +364,9 @@ is an error union, only <tt>error[3054]</tt> is reported.
 A defer registered <b>inside</b> a cleanup body belongs to the cleanup
 body's own scope, so it runs at the end of that body, after the rest of
 the cleanup's statements. The chapter's probe:
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/defer.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn nested() void {
     defer note("outer cleanup");
     defer {
@@ -361,7 +381,7 @@ fn nested() void {
 // cleanup end
 // deferred inside cleanup
 // outer cleanup
-</pre>
+</pre></td></tr></table>
 That is still before the caller resumes and before the enclosing scope's
 other cleanups; it does not push the cleanup later, and it cannot redirect
 where the exit goes.
@@ -378,7 +398,9 @@ cleanups run in LIFO order, <tt>continue</tt> and <tt>break</tt> exits
 from loops, and the function-scope defer. It is
 <tt>docs/sf/manuals/src/vol2/defer.z98</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/defer.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 fn note(tag: []const u8) void {
@@ -446,20 +468,24 @@ pub fn main() void {
         if (j == 2) break;
     }
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Build the compiler once from the committed seed, then emit and compile the
 program, exactly as in chapter&nbsp;3:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/defer.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/manual_seed
-</pre>
+</pre></td></tr></table>
 <p>
 The result is <tt>/tmp/manual_seed/zig1_5_clean</tt> with the standard
 library beside it in <tt>/tmp/manual_seed/lib/</tt>. This example compiles
 with no diagnostics; the program then runs to the end:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol2/defer.z98
 $ cd /tmp/manual_out &amp;&amp; sh build_target.sh linux defer
@@ -489,7 +515,7 @@ loop tail
 loop defer
 break-loop defer
 break-loop defer
-</pre>
+</pre></td></tr></table>
 <p>
 Twenty-three lines. The first seven are the success path: the block's two
 defers unwind before the outer defer, the config's plain defer runs while
@@ -512,14 +538,18 @@ emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
 same twenty-three lines.
 OpenWatcom is not installed on the development host, so this <tt>build_owc.bat</tt> path is emitted and documented, not run here; the screenshot below will be captured on real hardware.
 </p>
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 28 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 2.11.1</b> &mdash; Running <tt>defer.exe</tt> under Windows 98.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 28. Running <tt>defer.exe</tt> under Windows 98.</i></p>
 
 <h2 id="mistakes"><a name="mistakes"></a>Common mistakes</h2>
 <p>

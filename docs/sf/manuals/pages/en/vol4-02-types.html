@@ -38,14 +38,14 @@ The scalar names, their C89 carrier, and their model size, alignment, and bit
 width (measured on seed v90). The special scalars <tt>bool</tt>, <tt>c_char</tt>,
 <tt>void</tt>, and <tt>noreturn</tt> are explained after the table.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Type</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>C89 carrier</b></th>
-<th align="left" bgcolor="#e8e0e0"><b><tt>@sizeOf</tt></b></th>
-<th align="left" bgcolor="#e8e0e0"><b><tt>@alignOf</tt></b></th>
-<th align="left" bgcolor="#e8e0e0"><b><tt>@bitSizeOf</tt></b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Signed</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Type</b></th>
+<th align="left"><b>C89 carrier</b></th>
+<th align="left"><b><tt>@sizeOf</tt></b></th>
+<th align="left"><b><tt>@alignOf</tt></b></th>
+<th align="left"><b><tt>@bitSizeOf</tt></b></th>
+<th align="left"><b>Signed</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>i8</tt></td>
@@ -55,7 +55,7 @@ width (measured on seed v90). The special scalars <tt>bool</tt>, <tt>c_char</tt>
 <td valign="top">8</td>
 <td valign="top">yes</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>i16</tt></td>
 <td valign="top"><tt>short</tt></td>
 <td valign="top">2</td>
@@ -71,7 +71,7 @@ width (measured on seed v90). The special scalars <tt>bool</tt>, <tt>c_char</tt>
 <td valign="top">32</td>
 <td valign="top">yes</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>i64</tt></td>
 <td valign="top"><tt>__int64</tt></td>
 <td valign="top">8</td>
@@ -87,7 +87,7 @@ width (measured on seed v90). The special scalars <tt>bool</tt>, <tt>c_char</tt>
 <td valign="top">8</td>
 <td valign="top">no</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>u16</tt></td>
 <td valign="top"><tt>unsigned short</tt></td>
 <td valign="top">2</td>
@@ -103,7 +103,7 @@ width (measured on seed v90). The special scalars <tt>bool</tt>, <tt>c_char</tt>
 <td valign="top">32</td>
 <td valign="top">no</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>u64</tt></td>
 <td valign="top"><tt>unsigned __int64</tt></td>
 <td valign="top">8</td>
@@ -119,7 +119,7 @@ width (measured on seed v90). The special scalars <tt>bool</tt>, <tt>c_char</tt>
 <td valign="top">32</td>
 <td valign="top">yes</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>usize</tt></td>
 <td valign="top"><tt>unsigned int</tt> (32-bit)</td>
 <td valign="top">4</td>
@@ -135,7 +135,7 @@ width (measured on seed v90). The special scalars <tt>bool</tt>, <tt>c_char</tt>
 <td valign="top">32</td>
 <td valign="top">float</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>f64</tt></td>
 <td valign="top"><tt>double</tt></td>
 <td valign="top">8</td>
@@ -151,7 +151,7 @@ width (measured on seed v90). The special scalars <tt>bool</tt>, <tt>c_char</tt>
 <td valign="top">1</td>
 <td valign="top">no</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>c_char</tt></td>
 <td valign="top"><tt>char</tt></td>
 <td valign="top">1</td>
@@ -167,7 +167,7 @@ width (measured on seed v90). The special scalars <tt>bool</tt>, <tt>c_char</tt>
 <td valign="top">0</td>
 <td valign="top">n/a</td>
 </tr>
-<tr>
+<tr class="alt">
 <td valign="top"><tt>noreturn</tt></td>
 <td valign="top"><tt>void</tt></td>
 <td valign="top">0</td>
@@ -204,11 +204,11 @@ are stored in the smallest power-of-two C carrier that holds the declared width.
 The arbitrary-width kinds are <tt>arb_uint_type</tt> and <tt>arb_int_type</tt>
 (<tt>type_registry.zig:58</tt>).
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Declared width N</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Carrier <tt>@sizeOf</tt> / <tt>@alignOf</tt></b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Example: <tt>@bitSizeOf</tt></b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Declared width N</b></th>
+<th align="left"><b>Carrier <tt>@sizeOf</tt> / <tt>@alignOf</tt></b></th>
+<th align="left"><b>Example: <tt>@bitSizeOf</tt></b></th>
 </tr>
 <tr>
 <td valign="top">1&ndash;8</td>
@@ -255,7 +255,9 @@ An enum may also take an explicit arbitrary backing width, <tt>enum(uN)</tt>.
 The reused Volume II program <tt>src/vol2/types2.z98</tt> prints the carrier and
 bit-width rules; its measured output on seed v90 is:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/types2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const one_bit: u1 = 1;
 const small_unsigned: u3 = 5;
 const small_signed: i7 = -3;
@@ -269,7 +271,7 @@ i7  value=-3 @sizeOf=1 @bitSizeOf=7
 i63 value=-5 @sizeOf=8 @bitSizeOf=63
 u9 @sizeOf=2 @bitSizeOf=9 u33 @sizeOf=8 @bitSizeOf=33
 u3 max=7 i7 min=-64
-</pre>
+</pre></td></tr></table>
 
 <h2 id="h274">usize and isize</h2>
 <p>
@@ -304,12 +306,12 @@ The user-facing kinds of <tt>TypeKind</tt> and their spelling. The dedicated Vol
 alongside the Volume II chapter that covers the kind. The grammar page lists the exact
 spelling the parser accepts for each form.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Kind</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Spelling</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Volume IV page</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Volume II now</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Kind</b></th>
+<th align="left"><b>Spelling</b></th>
+<th align="left"><b>Volume IV page</b></th>
+<th align="left"><b>Volume II now</b></th>
 </tr>
 <tr>
 <td valign="top">pointer / many-item pointer</td>
@@ -398,12 +400,12 @@ row names another code. The set is quoted from the compiler's coercion rules and
 the Type Coercions section of the specification; the dedicated Reference pages
 for these targets have shipped, and each row links the closest coverage.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>From &rarr; To</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Rule</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>On failure</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Page</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>From &rarr; To</b></th>
+<th align="left"><b>Rule</b></th>
+<th align="left"><b>On failure</b></th>
+<th align="left"><b>Page</b></th>
 </tr>
 <tr>
 <td valign="top">integer &rarr; integer, any width/signedness</td>
@@ -531,12 +533,12 @@ GCC/Clang/mingw; empty on MSVC/Watcom, whose 32-bit defaults already align
 64-bit scalars to 8). A <tt>/Zp4</tt> or <tt>-zp4</tt> packing override is not
 supported.</li>
 </ul>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Type</b></th>
-<th align="left" bgcolor="#e8e0e0"><b><tt>@sizeOf</tt></b></th>
-<th align="left" bgcolor="#e8e0e0"><b><tt>@alignOf</tt></b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Notes</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Type</b></th>
+<th align="left"><b><tt>@sizeOf</tt></b></th>
+<th align="left"><b><tt>@alignOf</tt></b></th>
+<th align="left"><b>Notes</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>*i32</tt></td>

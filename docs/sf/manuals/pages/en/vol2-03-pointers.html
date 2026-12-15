@@ -42,11 +42,11 @@ Z98 spells pointer types in the Zig style: a <tt>*</tt> followed by the pointee
 type. There are five shapes the chapter uses, and each is a distinct type to
 the compiler.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Shape</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Means</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Emits as</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Shape</b></th>
+<th align="left"><b>Means</b></th>
+<th align="left"><b>Emits as</b></th>
 </tr>
 <tr>
 <td><tt>*T</tt></td>
@@ -90,11 +90,13 @@ Two operators carry the basic reads. <tt>&amp;x</tt> produces a pointer to
 with assignment, so <tt>p.* = 42;</tt> writes through the pointer and the
 underlying variable sees it:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/pointers.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var n: i32 = 41;
 var p: *i32 = &amp;n;
 p.* = 42;
-</pre>
+</pre></td></tr></table>
 <p>
 The example's first line proves the round trip: it prints <tt>*T n=42
 p.*=42</tt>. Note the punctuation: Z98 dereferences with a postfix
@@ -113,11 +115,13 @@ A single-level pointer to a struct reaches a field with the ordinary dot, and
 the compiler inserts the dereference for you. This is the one place Z98 is
 more forgiving than C, where a <tt>struct Point *</tt> needs <tt>p-&gt;x</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/pointers.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var pt: Point = .{ .x = 1, .y = 2 };
 var sp: *Point = &amp;pt;
 sp.x = 5;
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>sp.x</tt> and <tt>sp.*.x</tt> are the same lvalue; the emitted C uses
 <tt>sp-&gt;x</tt>. Auto-deref applies through one level of pointer. A
@@ -133,10 +137,12 @@ auto-deref indexing). Indexing any other single-item pointer &mdash; <tt>*T</tt>
 <tt>*const T</tt>, <tt>*volatile T</tt>, or a multi-level pointer &mdash; is
 rejected at compile time:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3066]: type '*i32' does not support indexing
 note: operand must be an array, slice, tuple, or vector
-</pre>
+</pre></td></tr></table>
 <p>
 That is Zig's own rule, not a Z98 invention. The reason is the type: a
 <tt>*i32</tt> promises exactly one <tt>i32</tt>, so an index other than zero is
@@ -146,11 +152,13 @@ you want an indexed run of items, ask for the type that says so. A
 in the type; a slice says it with a length at runtime. The example uses a
 decayed array:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/pointers.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var arr: [3]i32 = .{ 10, 20, 30 };
 var mp: [*]i32 = arr;
 mp[1] = 25;
-</pre>
+</pre></td></tr></table>
 <p>
 A fixed array coerces to a <tt>[*]T</tt> by giving up its length, which is why
 the coercion is written with the target type visible. After that, <tt>mp[0]</tt>
@@ -179,9 +187,11 @@ The <tt>*const T</tt> shape is the read-only one. A write through it is a
 compile error, and the diagnostic is the same one the language uses for an
 immutable variable:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3002]: cannot assign to immutable variable
-</pre>
+</pre></td></tr></table>
 <p>
 Reads are ordinary, and the example prints <tt>*const T cp.*=42</tt> through a
 <tt>*const i32</tt> bound to the same variable that <tt>p</tt> points at. The
@@ -197,19 +207,23 @@ A <tt>*volatile T</tt> is read and written on exactly the terms you wrote, so
 the C compiler may not cache, reorder, or delete the access. Z98 enforces the
 qualifier at the frontend and then keeps it in the emitted C:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/pointers.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 volatile int* vp;
-</pre>
+</pre></td></tr></table>
 <p>
 The example writes <tt>vp.* = 9;</tt> and reads it back; the run shows
 <tt>*volatile T vn=9 vp.*=9</tt>. The important half is what you are not
 allowed to do. A <tt>*volatile T</tt> cannot quietly become a <tt>*T</tt>,
 because that would drop the guarantee while the code still looked correct:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/pointers.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var np: *i32 = vp;
 error[3000]: cannot implicitly discard 'volatile' qualifier; use @volatileCast to remove it
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>@ptrCast</tt> cannot discard it either; it reports
 <tt>@ptrCast cannot discard the 'volatile' qualifier; use @volatileCast to
@@ -225,10 +239,12 @@ lets C forget the first and refuses to let it forget the second.
 dereferenced explicitly. The example takes the address of the <tt>*i32</tt> it
 already has:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/pointers.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var pp: **i32 = &amp;p;
 pp.*.* = 43;
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>pp.*</tt> is the inner <tt>*i32</tt> and <tt>pp.*.*</tt> is the
 <tt>i32</tt>, so the write lands on the same variable the chapter started with;
@@ -242,10 +258,10 @@ Five builtins carry the casts and conversions that pointer code needs. They are
 recognized by name, and the name is the whole API; there is no pointer library
 to import.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Builtin</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Does</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Builtin</b></th>
+<th align="left"><b>Does</b></th>
 </tr>
 <tr>
 <td><tt>@ptrCast(T, expr)</tt></td>
@@ -289,16 +305,20 @@ type from where the value is going. That second form needs a context to read
 from, so it must be assigned to an annotated variable or passed where the
 target type is known:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/pointers.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const from_addr: *i32 = @ptrFromInt(addr_from);
-</pre>
+</pre></td></tr></table>
 <p>
 Written without that annotation, <tt>@ptrFromInt</tt> has nothing to infer the
 pointer type from and is rejected:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[19]: cannot infer pointer type for @ptrFromInt; annotate the target variable type
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>@bitCast</tt> is the pointer chapter's integer tool rather than a pointer
 tool, but it belongs beside the casts because it reinterprets representation:
@@ -323,7 +343,9 @@ pointer shape at it, decays an array to a many-pointer, auto-dereferences a
 struct pointer, and exercises the five builtins in a round trip. It is
 <tt>docs/sf/manuals/src/vol2/pointers.z98</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/pointers.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 const Point = struct {
@@ -379,20 +401,24 @@ pub fn main() void {
     const mutable: *i32 = @volatileCast(*i32, vp);
     std.io.print("@volatileCast read={}\n", .{mutable.*});
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Build the compiler once from the committed seed, then emit and compile the
 program, exactly as in chapter 12:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/pointers.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/manual_seed
-</pre>
+</pre></td></tr></table>
 <p>
 The result is <tt>/tmp/manual_seed/zig1_5_clean</tt> with the standard library
 beside it in <tt>/tmp/manual_seed/lib/</tt>. This example compiles with no
 diagnostics; the program then runs to the end:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol2/pointers.z98
 $ cd /tmp/manual_out &amp;&amp; sh build_target.sh linux pointers
@@ -410,7 +436,7 @@ ptr.field x=5 y=2
 @ptrFromInt roundtrip=43 @intToPtr roundtrip=43
 @bitCast u32(-1)=4294967295 hex=ffffffff
 @volatileCast read=9
-</pre>
+</pre></td></tr></table>
 <p>
 Eleven lines. Lines one through six are the shapes: the one-pointer, the
 read-only pointer, the volatile pointer, the double pointer, the many-pointer
@@ -428,14 +454,18 @@ emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
 <tt>pointers.exe</tt>; run from a Windows 98 command prompt, it prints the same
 eleven lines. OpenWatcom is not installed on the development host, so this <tt>build_owc.bat</tt> path is emitted and documented, not run here; the screenshot below will be captured on real hardware.
 </p>
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 20 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 2.3.1</b> &mdash; Running <tt>pointers.exe</tt> under Windows 98.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 20. Running <tt>pointers.exe</tt> under Windows 98.</i></p>
 
 <h2 id="h440">Common mistakes</h2>
 <p>
@@ -468,9 +498,11 @@ names. <tt>@intFromPtr</tt>, <tt>@ptrFromInt</tt>, <tt>@bitCast</tt>, and
 compiler implements, and an unsupported name is not close enough:
 <tt>@intFromFloat</tt>, for example, is
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3000]: unsupported builtin function
-</pre>
+</pre></td></tr></table>
 <p>
 The rule is that the builtins in the Reference are the builtins that exist; no
 other <tt>@name</tt> is treated as a near miss. The five on this page are

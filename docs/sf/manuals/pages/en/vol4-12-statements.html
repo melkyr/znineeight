@@ -40,11 +40,11 @@ are named where one exists.
 </p>
 
 <h2 id="h42">Statement forms</h2>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Form</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Spelling</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Notes</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Form</b></th>
+<th align="left"><b>Spelling</b></th>
+<th align="left"><b>Notes</b></th>
 </tr>
 <tr><td valign="top">local declaration</td><td valign="top"><tt>var name[: T] = init;</tt><br><tt>const name[: T] = init;</tt></td><td valign="top"><tt>var</tt> is mutable, <tt>const</tt> immutable; the annotation is optional; see Declarations.</td></tr>
 <tr><td valign="top">container declaration</td><td valign="top"><tt>const</tt>/<tt>var</tt>/<tt>pub const</tt>, <tt>fn</tt>, <tt>extern</tt>, <tt>export</tt>, <tt>test</tt>, <tt>struct</tt>/<tt>enum</tt>/<tt>union</tt></td><td valign="top">At module scope the dispatcher accepts the same declaration family; these are the grammar and type pages' subjects.</td></tr>
@@ -63,10 +63,10 @@ A <tt>var</tt> binding is mutable; a <tt>const</tt> binding is immutable. The ty
 annotation is optional and the initializer supplies the type when it is omitted. An
 initializer is required unless it is <tt>undefined</tt>.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Form</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Result (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Form</b></th>
+<th align="left"><b>Result (measured)</b></th>
 </tr>
 <tr><td valign="top"><tt>var x: u32 = 0;</tt></td><td valign="top">Mutable local.</td></tr>
 <tr><td valign="top"><tt>const limit: u32 = 3;</tt></td><td valign="top">Immutable local.</td></tr>
@@ -74,13 +74,15 @@ initializer is required unless it is <tt>undefined</tt>.
 <tr><td valign="top"><tt>var x: u32 = undefined;</tt></td><td valign="top">Accepted; the binding is uninitialized until the first store (verified: assigns then prints).</td></tr>
 <tr><td valign="top"><tt>var x: u32;</tt></td><td valign="top"><tt>error[3014]</tt> <tt>variable must be initialized; use '= undefined' to opt out</tt>, rc 2, 0 <tt>.c</tt>.</td></tr>
 </table>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/defer.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var total: i32 = 0;
 const limit: i32 = 3;
 var scratch: i32 = undefined;
 total = limit;
 scratch = total;
-</pre>
+</pre></td></tr></table>
 <h2 id="h84">Assignment</h2>
 <p>
 <tt>lhs = rhs;</tt> stores <tt>rhs</tt> into the mutable place <tt>lhs</tt>. The
@@ -90,10 +92,10 @@ sides are ordinary (non-assignment) expressions. A chained or nested assignment
 (<tt>a = b = 2;</tt>, <tt>var c: i32 = a = 3;</tt>, <tt>return a = 3;</tt>) is a
 parse-level <tt>error[2000]</tt>.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Operators</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Meaning</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Operators</b></th>
+<th align="left"><b>Meaning</b></th>
 </tr>
 <tr><td valign="top"><tt>=</tt></td><td valign="top">Plain store.</td></tr>
 <tr><td valign="top"><tt>+=</tt> <tt>-=</tt> <tt>*=</tt> <tt>/=</tt> <tt>%=</tt></td><td valign="top">Arithmetic compound store.</td></tr>
@@ -110,7 +112,9 @@ rc 2 and 0 <tt>.c</tt>. A <tt>const</tt> binding whose pointee is mutable
 (<tt>const p: *T</tt>, <tt>const s: []T</tt>) still allows a write through the
 pointee.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/defer.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 // accepted -- repro/mi_matrix/const_assign_ok_xmod
 var v: u32 = 1;
 v = 2;
@@ -122,8 +126,10 @@ p.* = 5;                      // prints 5 (mutable pointee)
 
 const s: []u32 = &amp;arr;
 s[1] = 7;                     // prints 7
-</pre>
-<pre>
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/defer.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 // rejected -- repro/mi_matrix/const_assign_reject_xmod (12 sites)
 const x: u32 = 1;
 x = 2;                        // error[3002]: cannot assign to immutable variable
@@ -131,7 +137,7 @@ x = 2;                        // error[3002]: cannot assign to immutable variabl
 fn setParam(x: u32) void {
     x = 2;                    // error[3002] -- parameters are immutable
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Assignment is a statement, not an expression: it may not appear anywhere an
 expression is expected &mdash; a condition (<tt>if (a = 3)</tt>,
@@ -160,7 +166,9 @@ unused binding). An undeclared name on the right of a discard is still resolved:
 <tt>_ = nope;</tt> is level-0 <tt>error[20]</tt> <tt>identifier 'nope' is not
 declared or imported in this module</tt>, rc 2, 0 <tt>.c</tt>.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/defer.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const unused: u32 = 42;
 _ = unused;                   // explicit discard, accepted
 
@@ -170,7 +178,7 @@ pub fn main() void {
     mightFail();              // error[3015]: error union result is ignored;
                               // use 'try', 'catch', or assign the result
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Ignoring an error-union result without <tt>try</tt>, <tt>catch</tt>, or an
 assignment is level-0 <tt>error[3015]</tt> (<tt>repro/mi_matrix/diag_ignored_error_xmod</tt>).
@@ -185,12 +193,14 @@ block is scoped to it. The block is a statement in its own right, and the bodies
 statement; a single statement is normalized into a synthetic block, so braces are
 optional there. An empty statement <tt>;</tt> is parsed and skipped.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/defer.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 {
     defer note("block-defer");
     note("block-body");
 }                             // prints "block-body" then "block-defer"
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>repro/mi_matrix/stdlib_defer_switch_block_xmod</tt> pins the block body/defer
 ordering inside a bare block and a switch prong.
@@ -205,7 +215,9 @@ own terminating <tt>;</tt>. Deferred statements run in reverse order of declarat
 (LIFO) and on every exit path of the scope &mdash; normal completion,
 <tt>return</tt>, <tt>break</tt>, and <tt>continue</tt>.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/defer.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 // docs/sf/manuals/src/vol2/defer.z98 (trimmed)
 fn loadConfig(ok: bool) !i32 {
     defer note("config: defer (always)");
@@ -216,24 +228,26 @@ fn loadConfig(ok: bool) !i32 {
 }
 // success prints: config: body, config: defer (always)
 // failure prints: config: body, config: errdefer (rollback), config: defer (always)
-</pre>
-<pre>
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/defer.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 {
     defer note("inner B");
     defer note("inner A");
     note("block body");
 }                             // prints: block body, inner A, inner B
-</pre>
+</pre></td></tr></table>
 <p>
 Control flow <b>out of</b> a defer body is rejected, matching official Zig. A nested
 <tt>fn</tt> resets the restriction, and a <tt>break</tt>/<tt>continue</tt> whose
 target loop or labeled block is declared <b>inside</b> the body is allowed.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Code</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Message</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Shape</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Code</b></th>
+<th align="left"><b>Message</b></th>
+<th align="left"><b>Shape</b></th>
 </tr>
 <tr><td valign="top"><tt>error[3051]</tt></td><td valign="top"><tt>cannot return from defer expression</tt></td><td valign="top"><tt>return</tt> anywhere inside a <tt>defer</tt>/<tt>errdefer</tt> body.</td></tr>
 <tr><td valign="top"><tt>error[3052]</tt></td><td valign="top"><tt>cannot break out of defer expression</tt></td><td valign="top"><tt>break</tt> that transfers control out of the body.</td></tr>
@@ -247,10 +261,10 @@ are pinned by <tt>repro/mi_matrix/defer_control_flow_reject_xmod</tt> and
 </p>
 
 <h2 id="h249">Statement-level syntax rules</h2>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Rule</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Measured</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Rule</b></th>
+<th align="left"><b>Measured</b></th>
 </tr>
 <tr><td valign="top">Declarations and expression statements end with <tt>;</tt>; so do <tt>return</tt>, <tt>break</tt>, and <tt>continue</tt>.</td><td valign="top">The parser expects the terminator at statement end.</td></tr>
 <tr><td valign="top">A <tt>;</tt> may not precede <tt>else</tt>.</td><td valign="top"><tt>error[2000]</tt> <tt>';' not allowed before 'else' - use braces: if (cond) { ... } else { ... }</tt>. Use braces, or omit the semicolon (<tt>if (a) return 1 else return 0;</tt> &mdash; verified).</td></tr>
@@ -260,10 +274,10 @@ are pinned by <tt>repro/mi_matrix/defer_control_flow_reject_xmod</tt> and
 </table>
 
 <h2 id="h262">Diagnostic index</h2>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Code</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Message</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Code</b></th>
+<th align="left"><b>Message</b></th>
 </tr>
 <tr><td valign="top"><tt>error[20]</tt></td><td valign="top"><tt>identifier '&lt;x&gt;' is not declared or imported in this module</tt> (undeclared name on the right of a discard).</td></tr>
 <tr><td valign="top"><tt>error[2000]</tt></td><td valign="top">Parse-level rejects: <tt>expected ')' / ']' / ',' / ';' but found token</tt> / <tt>unexpected token</tt> (assignment where an expression is expected &mdash; a condition, a parenthesized expression, an initializer, a return value, a call argument, an index, a literal element, an arm, or a for bound), and <tt>';' not allowed before 'else' - use braces: if (cond) { ... } else { ... }</tt>.</td></tr>

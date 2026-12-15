@@ -101,27 +101,33 @@ be 8-aligned; for your own code, back frames with an array of <tt>u64</tt>.
 <p>
 Start at the repository root.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight
-</pre>
+</pre></td></tr></table>
 </li>
 <li id="step2">
 <p>
 Create the output folder. The compiler writes its emitted tree there but will
 not create the folder itself.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out
-</pre>
+</pre></td></tr></table>
 </li>
 <li id="step3">
 <p>
 Translate the builtins sample, which runs one coroutine that suspends three
 times.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol2/builtins/async.z98
-</pre>
+</pre></td></tr></table>
 <p>
 The command is silent on success. It emits one C89 pair per module, the
 runtime, and the companion build script.
@@ -132,7 +138,9 @@ runtime, and the companion build script.
 Build and run it. Run the emitted script from inside the output folder and give
 it the target <tt>linux</tt> and the program name <tt>async</tt>.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /tmp/manual_out &amp;&amp; timeout 120 sh build_target.sh linux async
 Building for linux...
 Built: async
@@ -140,7 +148,7 @@ $ timeout 120 ./async; echo $?
 frame=88
 n=3 steps=4
 0
-</pre>
+</pre></td></tr></table>
 <p>
 The first line is <tt>@asyncFrameSize(worker)</tt>. The second counts the
 resumes: the loop resumes until <tt>@asyncResume</tt> returns <tt>null</tt>; the
@@ -158,15 +166,19 @@ Now drive several tasks with the library scheduler. The shipped program
 pool and root frame, fills a <tt>Task</tt>, registers it with
 <tt>addTask</tt>, and runs <tt>waitAll</tt>. Translate it.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol3/tasks.z98
-</pre>
+</pre></td></tr></table>
 </li>
 <li id="step6">
 <p>
 Build and run the scheduler program.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /tmp/manual_out &amp;&amp; timeout 120 sh build_target.sh linux tasks
 Building for linux...
 Built: tasks
@@ -182,7 +194,7 @@ task 0 done
 task 1 done
 task 2 done
 done = 3
-</pre>
+</pre></td></tr></table>
 <p>
 The order is deterministic, not timing. <tt>tick</tt> walks the registered
 tasks in the order they were added, so task&nbsp;0 runs, suspends, and yields to
@@ -207,7 +219,9 @@ links it with <tt>build_target.sh</tt>, runs it three times, and diffs the resul
 byte-for-byte against the committed <tt>expected.txt</tt> and
 <tt>expected.rc</tt>.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ bash scripts/stdlib/verify_stdlib.sh /tmp/manual_seed/zig1_5_clean repro/mi_matrix/stdlib_async_sched_xmod
 == std-lib runtime gate ==
    zig1: /tmp/manual_seed/zig1_5_clean
@@ -215,7 +229,7 @@ PASS repro/mi_matrix/stdlib_async_sched_xmod
 ----------------------------------------
 run_fixtures: 1 PASS / 0 FAIL over 1 dirs
 STDLIB GATE OK
-</pre>
+</pre></td></tr></table>
 <p>
 Its six-line transcript is <tt>1</tt>, <tt>3</tt>, <tt>2</tt>, <tt>10</tt>,
 <tt>20</tt>, <tt>30</tt>: the first registration returns <tt>true</tt>, three
@@ -234,7 +248,9 @@ The first fixture allocates a struct holding an <tt>f64</tt> from the pool and
 checks that the returned pointer is 8-aligned and that the <tt>f64</tt>
 round-trips.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ bash scripts/stdlib/verify_stdlib.sh /tmp/manual_seed/zig1_5_clean repro/mi_matrix/stdlib_async_f64align_xmod
 == std-lib runtime gate ==
    zig1: /tmp/manual_seed/zig1_5_clean
@@ -242,7 +258,7 @@ PASS repro/mi_matrix/stdlib_async_f64align_xmod
 ----------------------------------------
 run_fixtures: 1 PASS / 0 FAIL over 1 dirs
 STDLIB GATE OK
-</pre>
+</pre></td></tr></table>
 <p>
 Its three-line transcript is <tt>1</tt>, <tt>1</tt>, <tt>1</tt>: the pointer is
 8-aligned (<tt>(ptr &amp; 7) == 0</tt>), the <tt>f64</tt> reads back as
@@ -251,7 +267,9 @@ exactly the 16-byte header and checks the <tt>capacity = buf.len - 16</tt>
 boundary: a zero-capacity pool must fail with <tt>error.OutOfFrame</tt>, set the
 sticky <tt>oom</tt> flag, and leave <tt>used</tt> at zero.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ bash scripts/stdlib/verify_stdlib.sh /tmp/manual_seed/zig1_5_clean repro/mi_matrix/stdlib_async_headerexact_xmod
 == std-lib runtime gate ==
    zig1: /tmp/manual_seed/zig1_5_clean
@@ -259,7 +277,7 @@ PASS repro/mi_matrix/stdlib_async_headerexact_xmod
 ----------------------------------------
 run_fixtures: 1 PASS / 0 FAIL over 1 dirs
 STDLIB GATE OK
-</pre>
+</pre></td></tr></table>
 <p>
 Its four-line transcript is <tt>1</tt>, <tt>1</tt>, <tt>1</tt>, <tt>1</tt>:
 <tt>capacity == 0</tt>, the first allocation fails, <tt>used</tt> stays

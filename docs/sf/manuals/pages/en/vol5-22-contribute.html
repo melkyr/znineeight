@@ -79,7 +79,9 @@ admitted only by an operator-ruled amendment.
 <b>Read the tree layout.</b> The layout is documented in
 <tt>docs/sf/AGENTS.md</tt>; confirm it from the root:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight
 $ ls -d sf scripts repro release docs examples
 docs
@@ -95,7 +97,7 @@ lib
 scripts
 src
 tests
-</pre>
+</pre></td></tr></table>
 <p>
 Each top-level directory owns one thing:
 </p>
@@ -136,11 +138,13 @@ without discarding real work (see <tt>docs/sf/AGENTS.md</tt> &sect;X.3 and
 &sect;X.7). Run every binary under a timeout so a hung tool cannot stall the
 session; the compiler rebuild, for example:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/manual_seed
 ...
 === [seed] Done: /tmp/manual_seed ===
-</pre>
+</pre></td></tr></table>
 <p>
 That is the only supported build path. The in-tree
 <tt>sf/scripts/build_test.sh</tt> is a <tt>zig0</tt>-based harness and no longer
@@ -163,14 +167,16 @@ every page and fails nonzero on the first broken link, missing <tt>rel</tt>,
 wrong charset, forbidden tag, orphan figure, or CSS dependency; the search
 index must match a fresh regeneration byte for byte:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ bash docs/sf/manuals/check.sh
 check.py: OK - 116 HTML pages, links, rel, lang, forbidden list, figures, no-CSS baseline
 $ bash /tmp/z98_build_tmp.sh
 build_tmp: indexed 113 pages, copied 155 files to /tmp/z98_dist_tmp
 $ diff /tmp/z98_search-data.regen.js docs/sf/manuals/en/search-data.js
 $
-</pre>
+</pre></td></tr></table>
 <p>
 A silent <tt>diff</tt> exits zero and means the shipped
 <tt>docs/sf/manuals/en/search-data.js</tt> is the current generation. If it
@@ -189,7 +195,9 @@ built from <tt>zig0</tt>; it is rebuilt from the committed seed, and the
 compiler source may only use constructs that seed already compiles. The seed
 lives under version control with its provenance:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ls release/seed
 CHANGELOG.md
 zig1-seed.tgz
@@ -197,7 +205,7 @@ $ FIXED_POINT_MD5=21c957730d268f1e7883176fa5413b65 \
     bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/manual_seed
 ...
 === [seed] Done: /tmp/manual_seed ===
-</pre>
+</pre></td></tr></table>
 <table class="stop" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td>
@@ -224,10 +232,12 @@ commit subject the project expects. Inspect before staging &mdash; the working
 tree carries build leftovers and scratch files that must stay out of the
 commit:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ git status --short
 $ git diff
-</pre>
+</pre></td></tr></table>
 <p>
 Add the intended paths explicitly rather than the whole tree, then commit with
 the task's exact subject. A guide task, for example, stages its new page, the
@@ -235,7 +245,9 @@ new link in every shipped page's sidebar, the <tt>toc.html</tt> entry, the
 index entries, <tt>vol5-21-static-site.html</tt>'s new <tt>next</tt>, and the
 regenerated <tt>search-data.js</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ git add docs/sf/manuals/en/vol5-22-contribute.html
 $ git add docs/sf/manuals/en/vol5-*.html docs/sf/manuals/en/toc.html
 $ git add docs/sf/manuals/en/search-data.js
@@ -244,7 +256,7 @@ $ git log --oneline -3
 236ccf26 docs(manual): add Volume V guide 21 &mdash; build the static site
 aa0c3efa docs(manual): add Volume V guide 20 &mdash; build a translated manual
 c927f370 docs(manual): add Volume V guide 19 &mdash; pack for a diskette
-</pre>
+</pre></td></tr></table>
 <p>
 Do not commit build outputs (<tt>*.o</tt>, stray <tt>*.z98</tt>, compiler
 <tt>.c</tt>/<tt>.h</tt> dumps), the <tt>mnemoria/</tt> or <tt>.opencode/</tt>
@@ -260,7 +272,9 @@ A documentation patch is ready when the gate is green, the regenerated index is
 byte-identical to the shipped one, and the diff contains only the files the
 change owns:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight
 $ bash docs/sf/manuals/check.sh
 check.py: OK - 116 HTML pages, links, rel, lang, forbidden list, figures, no-CSS baseline
@@ -268,7 +282,7 @@ $ bash /tmp/z98_build_tmp.sh
 build_tmp: indexed 113 pages, copied 155 files to /tmp/z98_dist_tmp
 $ diff /tmp/z98_search-data.regen.js docs/sf/manuals/en/search-data.js
 $
-</pre>
+</pre></td></tr></table>
 <p>
 The gate walked 116 pages with no broken link, missing <tt>rel</tt>, wrong
 charset, forbidden tag, orphan figure, or CSS dependency; the generator indexed

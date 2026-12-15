@@ -48,10 +48,12 @@ The host builds the compiler from <tt>release/seed/zig1-seed.tgz</tt> with
 <tt>win</tt> folder, and run one of the two static-CRT scripts to produce
 <tt>..\zig1.exe</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 C:\Z98\zig1-seed-w9&gt; cd win
 C:\Z98\zig1-seed-w9\win&gt; build_owc_crt.bat ..\zig1.exe
-</pre>
+</pre></td></tr></table>
 <p>
 The two compiler build scripts are <tt>build_owc_crt.bat</tt> and
 <tt>build_target_crt.bat</tt>. Both use a static CRT (<tt>/MT</tt> for MSVC 6,
@@ -74,7 +76,9 @@ built for the Linux host and then cross-built for Windows. It uses nothing but
 <tt>-osw</tt> chooses the emitted build scripts and headers, not the source
 (comment lines omitted):
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 pub fn main() void {
@@ -82,7 +86,7 @@ pub fn main() void {
     std.io.print("this is Volume III, chapter 8\n");
     std.io.print("built for the 1998 machine\n");
 }
-</pre>
+</pre></td></tr></table>
 
 <table class="steps" width="100%" border="1" cellpadding="5" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
@@ -107,18 +111,22 @@ pub fn main() void {
 <p>
 Start at the repository root.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight
-</pre>
+</pre></td></tr></table>
 </li>
 <li id="step2">
 <p>
 Create the output folder. The compiler writes its emitted tree there but will
 not create the folder itself.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_osw
-</pre>
+</pre></td></tr></table>
 </li>
 <li id="step3">
 <p>
@@ -126,9 +134,11 @@ Emit the Windows tree. <tt>-osw</tt> selects the Windows target;
 <tt>-o</tt> names the output folder; the last argument is the entry source
 file. <tt>-osl</tt> is the Linux target and is the default.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -osw -o /tmp/manual_osw docs/sf/manuals/src/vol3/hello.z98
-</pre>
+</pre></td></tr></table>
 <p>
 The command is silent on success.
 </p>
@@ -139,7 +149,9 @@ Look at what it emitted. There is a paired <tt>.c</tt> and <tt>.h</tt> for the
 program module and for each standard-library module it reaches, the runtime
 sources and shared headers, and the emitted build scripts:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /tmp/manual_osw &amp;&amp; ls -1
 build_owc.bat
 build_owc_crt.bat
@@ -161,7 +173,7 @@ zig_pal.c
 zig_runtime.c
 zig_runtime.h
 zig_special_types.h
-</pre>
+</pre></td></tr></table>
 <p>
 The module file names are <tt>&lt;source-basename&gt;_&lt;hash&gt;.c</tt> and
 <tt>.h</tt>; the hash is derived from the module's resolved path, so it changes
@@ -176,7 +188,9 @@ Read the build scripts, because they are the whole Windows target. The first is
 one script with two targets. Its <tt>mingw</tt> branch is the one this host can
 run, and it is where the link libraries are chosen:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
   mingw)
     CC=i686-w64-mingw32-gcc
     CFLAGS="-m32 -std=c89 -O0 -Wall -Wno-long-long -Wno-pointer-sign -Wno-implicit-function-declaration -DZIG_NO_CRT -I ."
@@ -184,7 +198,7 @@ run, and it is where the link libraries are chosen:
     LIBS="-lgcc -lkernel32 -lwinmm -lwsock32"
     [ -n "$OUT" ] || OUT=prog.exe
     ;;
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>-m32</tt> pins the 32-bit ABI, <tt>-std=c89 -O0</tt> asks for the dialect
 the emitted code targets, <tt>-DZIG_NO_CRT</tt> selects the no-CRT shim set,
@@ -193,7 +207,9 @@ The script compiles each emitted <tt>.c</tt> and links the objects in a
 deterministic modules-then-runtime order (header lines omitted; link-order
 comment retained):
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 $CC $CFLAGS -c hello_9C12B390.c
 $CC $CFLAGS -c std_io_59DB29D9.c
 $CC $CFLAGS -c std_net_A15200CC.c
@@ -206,13 +222,15 @@ $CC $CFLAGS -c c_exit.c
 # not the seed recipe's alphabetical *.o glob.
 $CC $LDFLAGS hello_9C12B390.o std_io_59DB29D9.o std_net_A15200CC.o zig_runtime.o zig_pal.o zig_nocrt.o c_exit.o -o "$OUT" $LIBS
 echo "Built: $OUT"
-</pre>
+</pre></td></tr></table>
 <p>
 The native scripts come in CRT and no-CRT pairs. <tt>build_target_nocrt.bat</tt>
 is the MSVC <tt>cl</tt> Win9x default; its command.com-safe shape is (comment
 lines omitted):
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @echo off
 REM build_target_nocrt.bat - generated by zig1 (MSVC cl, Win9x no-CRT DEFAULT)
 set OUT=prog.exe
@@ -229,7 +247,7 @@ echo Linking...
 ...
 link @z98_link.rsp
 echo Built: %OUT%
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>build_target_crt.bat</tt> is the same MSVC build with static <tt>/MT</tt>
 instead of <tt>/DZIG_NO_CRT /Zl</tt>. <tt>build_owc_nocrt.bat</tt> is the
@@ -260,12 +278,14 @@ Build the Windows executable with the emitted script's <tt>mingw</tt> branch.
 Run it from inside the output folder and give it a program name (without the
 <tt>.exe</tt>):
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /tmp/manual_osw
 $ timeout 120 sh build_target.sh mingw hello
 Building for mingw...
 Built: hello
-</pre>
+</pre></td></tr></table>
 <p>
 The generated C draws a long list of <tt>gcc</tt> warnings; they are expected
 and do not stop the build, because the script does not pass <tt>-Werror</tt>.
@@ -276,12 +296,14 @@ and do not stop the build, because the script does not pass <tt>-Werror</tt>.
 <p>
 Run it under wine. The 32-bit prefix is the one the committed harness uses:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 env WINEPREFIX=/tmp/wine32 WINEARCH=win32 wine hello.exe
 Hello from Z98!
 this is Volume III, chapter 8
 built for the 1998 machine
-</pre>
+</pre></td></tr></table>
 <p>
 This is a real run of the Windows executable, not a claim about Windows&nbsp;98.
 The program writes through the C runtime's text mode, so Windows translates each
@@ -298,7 +320,9 @@ and an LF-normalized byte comparison against a Linux baseline &mdash; and prints
 three verdict lines. Build the Linux baseline first, then point the harness at
 it:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_win/ref
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_win/ref docs/sf/manuals/src/vol3/hello.z98
 $ cd /tmp/manual_win/ref &amp;&amp; timeout 120 sh build_target.sh linux hello &amp;&amp; timeout 120 ./hello &gt; /tmp/manual_win/hello.linuxstdout
@@ -311,7 +335,7 @@ $ timeout 120 env ZIG1=/tmp/manual_seed/zig1_5_clean PARITY_STRIP_CR=1 \
 XRUNRC=0
 WINE_RC=0
 PARITY=OK
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>XRUNRC=0</tt> means the emit and the mingw compile and link all succeeded.
 <tt>WINE_RC=0</tt> means the Windows executable ran to completion under wine.
@@ -406,13 +430,17 @@ layer the runtime uses, and
 <tt>@isWindows()</tt> and the other compile-time predicates.
 </p>
 
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 39 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 5.4.1</b> &mdash; Running <tt>hello.exe</tt> under Windows 98.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 39. Running <tt>hello.exe</tt> under Windows 98.</i></p>
 
 

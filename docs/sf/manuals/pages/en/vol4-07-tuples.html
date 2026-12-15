@@ -48,19 +48,21 @@ way every aggregate in Z98 is. A value is built with a positional anonymous
 literal, <tt>.{ v1, v2 }</tt>, whose elements appear in declaration order; the
 literal takes its shape from context, or is inferred from its element values.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/pair.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Pair = struct { i32, i32 };   // a tuple type: two i32 positions
 const t = .{ 7, 8 };                 // inferred tuple literal
 const p: Pair = .{ 7, 3 };           // literal coerced to the named type
 fn divmod(a: i32, b: i32) Pair {     // grouped return
     return .{ a / b, a % b };
 }
-</pre>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Form</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Spelling</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Meaning</b></th>
+</pre></td></tr></table>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Form</b></th>
+<th align="left"><b>Spelling</b></th>
+<th align="left"><b>Meaning</b></th>
 </tr>
 <tr>
 <td valign="top">type</td>
@@ -95,14 +97,16 @@ positional field: <tt>.0</tt>/<tt>.1</tt> (the original spelling), <tt>._0</tt>
 / <tt>._1</tt> (the emitted C field spelling), and <tt>t[0]</tt>/<tt>t[1]</tt>
 (a comptime-known index).
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/pair.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const p: Pair = .{ 7, 3 };
 std.io.print("{} {} {}\n", .{ p.0, p._0, p[1] });   // 7 7 3
-</pre>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Spelling</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Lowering</b></th>
+</pre></td></tr></table>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Spelling</b></th>
+<th align="left"><b>Lowering</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>t.N</tt>, <tt>t._N</tt></td>
@@ -118,23 +122,25 @@ The C89 representation is exactly what <tt>._0</tt> suggests: a tuple lowers to
 a C struct whose fields are <tt>_0</tt>, <tt>_1</tt>, and so on, in declaration
 order.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/pair.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 typedef struct {
 	unsigned int _0;
 	zT_C69B2266_i64 _1;
 } zT_F9C653E5_Tup_343;
-</pre>
+</pre></td></tr></table>
 <p>
 The reused fixture <tt>repro/mi_matrix/stdlib_tuple_model_ok_xmod</tt> exercises
 all three spellings on the same element (writes through <tt>.0</tt>,
 <tt>._1</tt>, and <tt>[0]</tt>, and a local-<tt>const</tt> index) and prints
 <tt>tp=12/20 us0=11 e1=20 ci=20 ...</tt>, reproduced here.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Index shape</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Code</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Message (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Index shape</b></th>
+<th align="left"><b>Code</b></th>
+<th align="left"><b>Message (measured)</b></th>
 </tr>
 <tr>
 <td valign="top">runtime index, <tt>var i: usize = 1; p[i]</tt></td>
@@ -171,14 +177,16 @@ Every spelling is an lvalue on the tuple's real storage: a write through
 <tt>.0</tt>, <tt>._1</tt>, or <tt>[0]</tt> updates the same positional field,
 and the address of an element may be taken and dereferenced.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/pair.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var p: Pair = .{ 7, 3 };
 p.0 = p.0 + 1;
 p._1 = p._1 + 1;
 p[0] = p[0] + 1;
 const ep: *i32 = &amp;p.0;
 ep.* = ep.* + 1;
-</pre>
+</pre></td></tr></table>
 <p>
 A tuple is copied field-wise. A named tuple type and a shape-identical tuple
 assign to each other, cross a call as one value (parameter or return), and may
@@ -189,10 +197,10 @@ module global, and the address-and-deref write.
 </p>
 
 <h2 id="h191">Coercion and named-tuple assignability</h2>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>From <tt>&rarr;</tt> to</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Result</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>From <tt>&rarr;</tt> to</b></th>
+<th align="left"><b>Result</b></th>
 </tr>
 <tr>
 <td valign="top">anonymous literal <tt>.{ 1, 2 }</tt> &rarr; named <tt>Pair</tt></td>
@@ -221,11 +229,13 @@ An arity mismatch (<tt>A = struct { i32, i32 }</tt> assigned to
 (<tt>A</tt> assigned to <tt>C = struct { i32, f32 }</tt>) both report the
 level-0 declaration mismatch with the tuple identity:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3000]: type mismatch in variable declaration -- initialization type may not be compatible with declared type
 note: source: tuple
 note: target: tuple
-</pre>
+</pre></td></tr></table>
 
 <h2 id="h230">Element typing (FB2)</h2>
 <p>
@@ -235,11 +245,11 @@ when the value fits, otherwise <tt>u32</tt>/<tt>i64</tt>/<tt>u64</tt>. The
 tuple's C field type matches the value, so a wide literal is not silently
 truncated.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Literal</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Tuple type</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Printed</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Literal</b></th>
+<th align="left"><b>Tuple type</b></th>
+<th align="left"><b>Printed</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>.{ 3000000000, -3000000000 }</tt></td>
@@ -279,11 +289,11 @@ element's alignment, and the total is padded to that alignment.
 <tt>@sizeOf</tt>, <tt>@alignOf</tt>, and <tt>@bitSizeOf</tt> accept a tuple
 type.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Type</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Elements</b></th>
-<th align="left" bgcolor="#e8e0e0"><b><tt>@sizeOf</tt> / <tt>@alignOf</tt> / <tt>@bitSizeOf</tt></b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Type</b></th>
+<th align="left"><b>Elements</b></th>
+<th align="left"><b><tt>@sizeOf</tt> / <tt>@alignOf</tt> / <tt>@bitSizeOf</tt></b></th>
 </tr>
 <tr>
 <td valign="top"><tt>Pair</tt></td>
@@ -302,9 +312,11 @@ alignment 8, so the leading <tt>u8</tt> pads to offset 8 and the tuple ends at
 24 bytes. <tt>@offsetOf</tt> and <tt>@bitOffsetOf</tt> expect a struct and
 reject a tuple type outright &mdash; there is no field name to ask about:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3072]: expected struct type, found 'Pair'
-</pre>
+</pre></td></tr></table>
 <p>
 Put the tuple's elements in a named struct, or ask for the offset of a struct
 that holds the tuple, when an offset is part of the question.
@@ -320,16 +332,18 @@ The argument container of <tt>print</tt> may be a tuple literal or a tuple
 variable; a variable reads each element through the same positional-field
 mechanism as <tt>.N</tt>/<tt>t[0]</tt>.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/pair.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const p: Pair = .{ 7, 3 };
 std.io.print("pair {}\n", .{p});          // pair .{ 7, 3 } (tuple is an element)
 std.io.print("pair {} {}\n", p);           // pair 7 3 (variable container, element-wise)
 std.io.print("pair {}\n", p);              // pair 7 (one placeholder consumes p[0])
-</pre>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Print shape</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Result (measured)</b></th>
+</pre></td></tr></table>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Print shape</b></th>
+<th align="left"><b>Result (measured)</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>{}</tt> on a tuple</td>
@@ -368,11 +382,13 @@ the module's initializers are emitted in dependency order, so the referenced
 value is materialized first. A global tuple variable is read and written like
 any other.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/pair.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var g = .{ b, 7 };
 const b = 5;
 // prints: g 5 7
-</pre>
+</pre></td></tr></table>
 <p>
 A cycle in that dependency graph has no valid order and clean-rejects the
 level-0 <tt>error[3064]</tt> <tt>cyclic global initializer dependency</tt>.
@@ -382,10 +398,10 @@ cycle).
 </p>
 
 <h2 id="h384">Limits</h2>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Shape</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Rule (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Shape</b></th>
+<th align="left"><b>Rule (measured)</b></th>
 </tr>
 <tr>
 <td valign="top">spelled tuple type with an array element, <tt>struct { [2]i32, i32 }</tt></td>

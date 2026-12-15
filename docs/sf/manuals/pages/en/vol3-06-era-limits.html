@@ -100,11 +100,11 @@ the Z98 angle where one exists &mdash; the place where the language or its
 standard library does something about the limit rather than simply standing
 under it.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>The limit</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>The way over</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>The Z98 angle</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>The limit</b></th>
+<th align="left"><b>The way over</b></th>
+<th align="left"><b>The Z98 angle</b></th>
 </tr>
 <tr>
 <td valign="top">No hardware 3D at modern resolutions</td>
@@ -269,9 +269,11 @@ The way over is <tt>std.async</tt>, and it is the mental shift
 <a href="vol3-09-coroutines.html">chapter&nbsp;9</a> takes apart. A routine that would have waited
 writes the pause where the pause belongs:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/builtins/async.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @asyncSuspend(null);
-</pre>
+</pre></td></tr></table>
 <p>
 The scheduler in <tt>sf/src/std_async.zig</tt> &mdash; <tt>Scheduler</tt>,
 <tt>addTask</tt>, <tt>tick</tt>, <tt>waitAll</tt>, <tt>suspendUntil</tt> &mdash;

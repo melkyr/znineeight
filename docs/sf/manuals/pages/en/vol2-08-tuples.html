@@ -36,12 +36,14 @@ tuple for the two jobs the blueprint names for it &mdash; the argument list of
 <tt>print</tt>, and a function's grouped return &mdash; and shows the field
 access that unpacks the return:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/pair.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 17/5 = 3 remainder 2
 pair .{ 7, 3 }
 spellings 7 7 3 3
 copy 3 sum 10
-</pre>
+</pre></td></tr></table>
 <p>
 Everything else about tuples in this chapter is measured on the compiler
 shipped with this manual, and every diagnostic quoted below is the one the
@@ -54,18 +56,22 @@ A tuple type is a <tt>struct</tt> declaration whose members are plain types.
 The type is named the way every aggregate in this dialect is named, through a
 <tt>const</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/pair.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Pair = struct { i32, i32 };
-</pre>
+</pre></td></tr></table>
 <p>
 That declaration names the type <tt>{i32, i32}</tt>: two elements, both
 <tt>i32</tt>, the first at position 0 and the second at position 1. A value of
 the type is built with an anonymous positional literal, <tt>.{ a, b }</tt>,
 where the elements appear in the order the type declares them:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/pair.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const p: Pair = .{ 7, 3 };
-</pre>
+</pre></td></tr></table>
 <p>
 The literal's elements are typed by what they are, and the literal is coerced
 to the surrounding tuple shape: write <tt>const q = .{ 7, 3 };</tt> and the
@@ -77,11 +83,13 @@ another, and the chapter's probe copied an inferred <tt>.{ 7, 3 }</tt> into a
 <tt>Pair</tt> variable and printed <tt>7 3</tt>. A mismatched arity or element
 type is a clean reject, as elsewhere:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3000]: type mismatch in assignment -- internal type representations differ; generated code may be incorrect
 note: source: tuple
 note: target: tuple
-</pre>
+</pre></td></tr></table>
 <p>
 Reading an element is the interesting part, because there are three spellings
 and they all lower to the same positional field: <tt>p.0</tt> and <tt>p.1</tt>
@@ -89,10 +97,12 @@ and they all lower to the same positional field: <tt>p.0</tt> and <tt>p.1</tt>
 field spelling), and <tt>p[0]</tt> and <tt>p[1]</tt>. The chapter's program
 prints one line through all three spellings, using both positions:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/pair.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 std.io.print("spellings {} {} {} {}\n", .{ p.0, p._0, p[1], p.1 });
 // spellings 7 7 3 3
-</pre>
+</pre></td></tr></table>
 <p>
 For C programmers the representation is exactly what the <tt>._0</tt> spelling
 suggests: the compiler lowers a tuple to a C struct whose fields are named
@@ -105,17 +115,21 @@ where the value is stored.
 The index in bracket form must be comptime-known. A runtime index is rejected
 with the rule's own wording:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3069]: tuple field index must be comptime-known
-</pre>
+</pre></td></tr></table>
 <p>
 An ordinal past the end of the tuple is rejected by name and count, and a
 negative one by the type the index has to have:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3070]: index 2 outside tuple of length 2
 error[3062]: type 'usize' cannot represent integer value '-1'
-</pre>
+</pre></td></tr></table>
 <p>
 And a numeric member on something that is not a tuple is the ordinary
 unknown-member reject: a slice <tt>sl.73</tt> reports
@@ -131,13 +145,13 @@ alignment model of <a href="vol2-02-types.html">chapter&nbsp;2</a>: each
 element sits at its natural offset, the tuple's alignment is its widest
 element's, and the total is padded to that alignment. Probe types measure:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Type</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Elements</b></th>
-<th align="left" bgcolor="#e8e0e0"><b><tt>@sizeOf</tt></b></th>
-<th align="left" bgcolor="#e8e0e0"><b><tt>@alignOf</tt></b></th>
-<th align="left" bgcolor="#e8e0e0"><b><tt>@bitSizeOf</tt></b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Type</b></th>
+<th align="left"><b>Elements</b></th>
+<th align="left"><b><tt>@sizeOf</tt></b></th>
+<th align="left"><b><tt>@alignOf</tt></b></th>
+<th align="left"><b><tt>@bitSizeOf</tt></b></th>
 </tr>
 <tr>
 <td><tt>Pair</tt></td>
@@ -166,9 +180,11 @@ One introspection builtin does <em>not</em> take a tuple.
 <tt>@offsetOf</tt> and <tt>@bitOffsetOf</tt> expect a struct type, and a tuple
 type is rejected outright:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3072]: expected struct type, found 'Pair'
-</pre>
+</pre></td></tr></table>
 <p>
 There is nothing surprising about the refusal: a tuple's members are
 positional, and the builtin asks for a field by name. Use
@@ -184,9 +200,11 @@ initializers are emitted in dependency order. A probe compiled
 in that dependency graph is the one shape with no valid order, and it is a
 clean reject:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3064]: cyclic global initializer dependency
-</pre>
+</pre></td></tr></table>
 <p>
 Cross-module tuples are ordinary values too: an imported module can export a
 tuple type and a function returning it, and the importing module can declare
@@ -204,43 +222,53 @@ several values as one.
 The first reason is visible in every printing call in this manual. The second
 argument of <tt>print</tt> is a tuple literal:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/pair.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 std.io.print("{} {}\n", .{ 1.5, 7 });
-</pre>
+</pre></td></tr></table>
 <p>
 The compiler decomposes that literal and emits one runtime print per
 placeholder, so the argument list is exactly an ordered bundle whose positions
 are fixed by the format string. The container may also be a tuple
 <em>variable</em>, which reads each element for its placeholder:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/pair.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const t = .{ 1, 2, 3 };
 std.io.print("t {} {} {}\n", t);
 // t 1 2 3
-</pre>
+</pre></td></tr></table>
 <p>
 The rule for what may be a container is narrow, and its diagnostic says so:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3065]: print arguments must be a tuple literal
-</pre>
+</pre></td></tr></table>
 <p>
 That is the error for a bare value, a non-tuple variable, an expression such
 as <tt>a == b</tt>, or an anonymous struct initializer. A call with a format
 plus more than one container is rejected by arity instead:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3061]: expected 2 argument(s), found 3
-</pre>
+</pre></td></tr></table>
 <p>
 The second reason is the grouped return. A function with several results to
 hand back declares one tuple return type and returns one literal:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/pair.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn divmod(a: i32, b: i32) Pair {
     return .{ a / b, a % b };
 }
-</pre>
+</pre></td></tr></table>
 <p>
 The caller receives one value and unpacks it by position:
 <tt>q.0</tt> is the quotient and <tt>q.1</tt> is the remainder. That is the
@@ -269,9 +297,11 @@ reader has to find <tt>divmod</tt> to learn that position 0 is the quotient.
 A named struct costs one declaration and makes every access self-describing,
 and the layout arithmetic is identical.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/pair.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Quotient = struct { q: i32, r: i32 };
-</pre>
+</pre></td></tr></table>
 <p>
 <b>Layout introspection refuses tuples.</b> <tt>@offsetOf</tt> rejects a
 tuple with <tt>error[3072]</tt>, because there is no field name to ask about.
@@ -339,7 +369,9 @@ The whole chapter in one program. It declares <tt>Pair</tt>, returns one from
 with <tt>{}</tt>, and reads the elements through all three access
 spellings. It is <tt>docs/sf/manuals/src/vol2/pair.z98</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/pair.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 // A tuple type: a struct whose members are just types, in order.
@@ -371,20 +403,24 @@ pub fn main() void {
     var copy: Pair = p;
     std.io.print("copy {} sum {}\n", .{ copy.1, sum(copy) });
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Build the compiler once from the committed seed, then emit and compile the
 program, exactly as in chapter&nbsp;3:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/pair.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/manual_seed
-</pre>
+</pre></td></tr></table>
 <p>
 The result is <tt>/tmp/manual_seed/zig1_5_clean</tt> with the standard library
 beside it in <tt>/tmp/manual_seed/lib/</tt>. This example compiles with no
 diagnostics; the program then runs to the end:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol2/pair.z98
 $ cd /tmp/manual_out &amp;&amp; sh build_target.sh linux pair
@@ -395,7 +431,7 @@ $ ./pair
 pair .{ 7, 3 }
 spellings 7 7 3 3
 copy 3 sum 10
-</pre>
+</pre></td></tr></table>
 <p>
 Four lines. The first unpacks the grouped return: <tt>q.0</tt> is 3 and
 <tt>q.1</tt> is 2, the quotient and remainder of 17/5. The second prints a
@@ -414,14 +450,18 @@ emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
 <tt>pair.exe</tt>; run from a Windows 98 command prompt, it prints the same
 four lines. OpenWatcom is not installed on the development host, so this <tt>build_owc.bat</tt> path is emitted and documented, not run here; the screenshot below will be captured on real hardware.
 </p>
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 25 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 2.8.1</b> &mdash; Running <tt>pair.exe</tt> under Windows 98.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 25. Running <tt>pair.exe</tt> under Windows 98.</i></p>
 
 <h2 id="h426">Common mistakes</h2>
 <p>

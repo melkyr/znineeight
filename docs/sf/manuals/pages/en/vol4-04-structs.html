@@ -49,17 +49,19 @@ A struct declaration is an ordinary <tt>const</tt> whose value happens to denote
 a type. The name occupies no storage; it is the recipe. Fields are written
 <tt>name: Type</tt>, comma-separated, in the order they will occupy memory.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Vec2 = struct {
     x: i32,
     y: i32,
 };
-</pre>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Form</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Spelling</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Notes</b></th>
+</pre></td></tr></table>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Form</b></th>
+<th align="left"><b>Spelling</b></th>
+<th align="left"><b>Notes</b></th>
 </tr>
 <tr>
 <td valign="top">named struct</td>
@@ -101,17 +103,19 @@ a leading dot. The literal has no type of its own; it is typed by the
 destination (the variable's annotation, an assignment target, or a call
 parameter).
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var s: Sprite = .{
     .id = 7,
     .origin = .{ .x = 1, .y = 2 },
     .scale = -3,
 };
-</pre>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Rule</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Behavior (measured on seed v90)</b></th>
+</pre></td></tr></table>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Rule</b></th>
+<th align="left"><b>Behavior (measured on seed v90)</b></th>
 </tr>
 <tr>
 <td valign="top">Field names</td>
@@ -155,11 +159,13 @@ The uninitialized-field rule is the language-wide &ldquo;<tt>undefined</tt> is
 not zero&rdquo; rule. This program sets only the named fields and reads them
 back; a field left out of the literal would carry indeterminate bytes:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var s: Sprite = .{ .id = 7, .origin = .{ .x = 1, .y = 2 } };
 std.io.print("{} {} {}\n", .{ s.id, s.origin.x, s.origin.y });
 // 7 1 2
-</pre>
+</pre></td></tr></table>
 <p>
 The reuse source is the Volume II sample <tt>src/vol2/shapes.z98</tt>, which
 builds a nested two-struct value and prints every field; its measured output is
@@ -178,12 +184,12 @@ This is exactly <tt>layoutCompute</tt>
 <tt>alignUp(v, a) = (v + a - 1) &amp; ~(a - 1)</tt>
 (<tt>sf/src/type_registry.zig:336</tt>).
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Type</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Size</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Align</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Notes</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Type</b></th>
+<th align="left"><b>Size</b></th>
+<th align="left"><b>Align</b></th>
+<th align="left"><b>Notes</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>void</tt></td>
@@ -233,11 +239,11 @@ advances the outer cursor by one byte.
 <p>
 Worked for the two three-field examples and for the Volume II <tt>Sprite</tt>:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Type</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Size / Align</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Offsets (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Type</b></th>
+<th align="left"><b>Size / Align</b></th>
+<th align="left"><b>Offsets (measured)</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>struct { a: u8, b: i64, c: u8 }</tt></td>
@@ -265,13 +271,15 @@ Field order is therefore a real decision. The same three fields
 <tt>{ a: u8, b: i64, c: u8 }</tt> occupy 24 bytes, but moving the <tt>i64</tt>
 first drops the total to 16. Measured output for the layout probe on seed v90:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 S 24/8/0 8 16
 Sbit 0 64 128
 R 16/8 0 8 9
 Vec2 8/4 0 4
 Sprite 32/8 0 4 8 10 12 24
-</pre>
+</pre></td></tr></table>
 <p>
 The <tt>Sbit</tt> row is the byte offset times eight: on a plain struct,
 <tt>@bitOffsetOf</tt> is <tt>@offsetOf</tt> &times; 8.
@@ -287,11 +295,13 @@ composite that contains one inherits the maximum member alignment. So
 every supported host compiler: each program's 64-bit declarations route through
 per-program carrier typedefs
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 typedef long long &lt;carrier&gt; Z98_ALIGN8;
 typedef unsigned long long &lt;carrier&gt; Z98_ALIGN8;
 typedef double &lt;carrier&gt; Z98_ALIGN8;
-</pre>
+</pre></td></tr></table>
 <p>
 and the shared <tt>zig_compat.h</tt> typedefs <tt>z64</tt>/<tt>zu64</tt>/<tt>f64</tt>
 carry the same <tt>Z98_ALIGN8</tt>. On gcc/clang/mingw that macro is
@@ -317,11 +327,11 @@ real-layout rows all report <tt>-ok</tt>, including the cross-module
 Five builtins read a type's layout at compile time. They are recognized by
 name, folded before any C is emitted, and take the type rather than a value.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Form</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Plain struct</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Packed struct</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Form</b></th>
+<th align="left"><b>Plain struct</b></th>
+<th align="left"><b>Packed struct</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>@sizeOf(T)</tt></td>
@@ -356,11 +366,11 @@ slice, optional, or error-union target, rejects <tt>error[3072]</tt>
 <tt>expected struct type, found 'X'</tt> rather than folding to zero. The field
 name must be a string literal naming an existing field:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Construct</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Code</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Message (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Construct</b></th>
+<th align="left"><b>Code</b></th>
+<th align="left"><b>Message (measured)</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>@offsetOf(U, "x")</tt> on a union</td>
@@ -405,17 +415,19 @@ declaration order, each starting at the lowest bit still free (<b>LSB-first</b>)
 with no padding between fields. A field that does not fit in the rest of a byte
 continues at bit 0 of the next byte.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Header = packed struct {
     version: u4,
     flags: u4,
     length: u8,
 };
-</pre>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Rule</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Detail</b></th>
+</pre></td></tr></table>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Rule</b></th>
+<th align="left"><b>Detail</b></th>
 </tr>
 <tr>
 <td valign="top">Admitted fields</td>
@@ -441,10 +453,10 @@ const Header = packed struct {
 <p>
 Two clean rejects remain, both level-0 <tt>error[3000]</tt>:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Shape</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Message (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Shape</b></th>
+<th align="left"><b>Message (measured)</b></th>
 </tr>
 <tr>
 <td valign="top">A whole-sub-container <b>store</b> whose access chain crosses a byte-aligned (natural) container field below the packed edge &mdash; no addressable-lvalue model for the bit slice. The symmetric whole-value <b>read</b> of the same chain works.</td>
@@ -459,11 +471,11 @@ Two clean rejects remain, both level-0 <tt>error[3000]</tt>:
 A wide <tt>bool</tt>/integer field is rejected by the declaration gate before any
 layout runs:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Construct</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Code</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Message (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Construct</b></th>
+<th align="left"><b>Code</b></th>
+<th align="left"><b>Message (measured)</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>packed struct { a: u32 }</tt></td>
@@ -484,14 +496,16 @@ layout runs:
 <p>
 Measured layout and behavior on seed v90:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 Outer { head: u2, inner: Inner, tail: u2 }, Inner { a: u3, b: u3 }
 Outer 2/1 bits=10 offbits_inner=2 offbyte_inner=0 3 5 6 3
 Mix { x: u1, y: u3, z: u4 } 1/1 bits=8 byte=155 1 5 9
 P { a: u12, b: u4 } 2/1 bits=16 b bit=12 byte=1
 Q { a: u2, b: u3 } 1/1 bits=5
 OuterBig { head: u1, inner: Big { a: u31, b: u31 }, tail: u1 } 8/1 bits=64
-</pre>
+</pre></td></tr></table>
 <p>
 The <tt>OuterBig</tt> row is the nested-member rule: the inner type is 62 bits,
 wider than 31, and is still admitted as a member because a packed struct is
@@ -523,11 +537,11 @@ declaration order and routes the 64-bit fields through the aligned carriers, so
 the host's own 32-bit default (which would align a bare <tt>long long</tt> to 4)
 does not decide the layout:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Type</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Model = real (gcc -m32)</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Offsets</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Type</b></th>
+<th align="left"><b>Model = real (gcc -m32)</b></th>
+<th align="left"><b>Offsets</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>struct { a: u8, b: i64, c: u8 }</tt></td>

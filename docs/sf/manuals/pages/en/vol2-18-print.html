@@ -52,9 +52,11 @@ of the call. What you keep is that a printed value is always the value.</td>
 A call whose callee is named <tt>print</tt> is special-cased by the compiler.
 The shipped wrapper is:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/print.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn print(s: [*]const c_char, ...) void
-</pre>
+</pre></td></tr></table>
 <p>
 The wrapper's body is never reached. When the compiler lowers a call to this
 name it does not call the function; it reads the format string, walks it once,
@@ -82,9 +84,11 @@ You do not import <tt>std.fmt</tt> to use <tt>print</tt>. The compiler
 auto-imports the formatting module whenever a print is lowered; the only import
 your program needs is the one that names the <tt>std.io</tt> namespace:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/print.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
-</pre>
+</pre></td></tr></table>
 <p>
 Everything after that is the format string itself.
 </p>
@@ -96,8 +100,8 @@ the default form, or one letter naming a form. The letters are <tt>d</tt> for
 decimal, <tt>x</tt> for hexadecimal, <tt>c</tt> for a single character, and
 <tt>s</tt> for a string.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
 <th align="left">Form</th>
 <th align="left">Writes</th>
 </tr>
@@ -127,8 +131,8 @@ The forms are not interchangeable, and the type of each argument decides which
 ones are legal. The table below is the measured matrix. A cell that names a
 diagnostic is a compile-time rejection, not a run-time branch.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
 <th align="left">Argument type</th>
 <th align="left"><tt>{}</tt></th>
 <th align="left"><tt>{d}</tt></th>
@@ -270,7 +274,9 @@ union</tt> prints when all of its members are scalars; a packed-struct member
 makes it unprintable. The walk is capped at depth three; past that the
 generated printer writes <tt>.{ ... }</tt> instead of descending further.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/print.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 plain struct   .{ .x = 1, .y = 2 }
 nested struct  .{ .inner = .{ .a = 1, .b = true }, .z = 9 }
 tuple          .{ 1, 2, 3 }
@@ -282,7 +288,7 @@ packed union with a packed-struct member
   error[3063]: print argument type is not supported (no std.fmt printer)
 struct with a packed-struct field
   error[3063]: print argument type is not supported (no std.fmt printer)
-</pre>
+</pre></td></tr></table>
 <p>
 A struct holding a packed-struct field, a packed union holding a packed-struct
 member, a tagged union with a naked tag, and any aggregate holding a slice, an
@@ -301,7 +307,9 @@ a brace in the output of a call that takes a format string.
 One program, every form, one line each. It is
 <tt>docs/sf/manuals/src/vol2/print.z98</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/print.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 const Point = struct { x: i32, y: i32 };
@@ -333,20 +341,24 @@ pub fn main() void {
     std.io.print("tuplevar {} {}\n", t);
     std.io.print("braces {{ }}\n", .{});
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Build the compiler once from the committed seed, then emit and compile the
 program, exactly as in chapter&nbsp;17:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/print.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/manual_seed
-</pre>
+</pre></td></tr></table>
 <p>
 The result is <tt>/tmp/manual_seed/zig1_5_clean</tt> with the standard library
 beside it in <tt>/tmp/manual_seed/lib/</tt>. This program compiles with no
 diagnostics; the program then runs to the end:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol2/print.z98
 $ cd /tmp/manual_out &amp;&amp; sh build_target.sh linux print
@@ -365,7 +377,7 @@ struct .{ .x = 1, .y = 2 }
 tuple .{ 1, 2, 3 }
 tuplevar 7 8
 braces { }
-</pre>
+</pre></td></tr></table>
 <p>
 Twelve lines and an exit status of 0. Read them back against the table. The
 first line exercises all five specifiers on one integer literal and on two
@@ -397,18 +409,22 @@ either a letter that is not one of the five specifiers, or a specifier that is
 wrong for the type of its argument. An unknown specifier is reported on the
 format string itself:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/print.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 std.io.print("q {q}\n", .{ 1 });
 // error[3013]: invalid print format specifier
-</pre>
+</pre></td></tr></table>
 <p>
 A known specifier that does not fit the argument is reported at the argument:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/print.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var v: i32 = 65;
 std.io.print("s {s}\n", .{v});
 // error[3013]: invalid print format specifier for the argument type
-</pre>
+</pre></td></tr></table>
 <p>
 The same message covers <tt>{}</tt>, <tt>{d}</tt> or <tt>{c}</tt> on a slice,
 <tt>{d}</tt> or <tt>{x}</tt> on a <tt>bool</tt>, and <tt>{c}</tt> on any integer
@@ -419,25 +435,29 @@ for the argument's static type.
 <b><tt>error[3063]</tt> &mdash; this type has no printer.</b> When the type has
 no route at all, no specifier can save it:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/print.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var o: ?i32 = null;
 std.io.print("opt {}\n", .{o});
 // error[3063]: print argument type is not supported (no std.fmt printer)
-</pre>
+</pre></td></tr></table>
 <p>
 The same diagnostic is what an optional, an error union, a fixed array, a
 <tt>void</tt> value, or a bare string literal under <tt>{s}</tt> produces. A
 bare string literal is a fixed-size array of bytes, not a slice, so it needs to
 be bound before it can be printed:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/print.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 std.io.print("s {s}\n", .{"hi"});
 // error[3063]: print argument type is not supported (no std.fmt printer)
 
 const hi: []const u8 = "hi";
 std.io.print("s {s}\n", .{hi});
 // s hi
-</pre>
+</pre></td></tr></table>
 <p>
 That one catches people twice: the string is right there, but its type is
 <tt>*const [N]u8</tt>, and the string form wants a slice. Binding it to a
@@ -447,10 +467,12 @@ That one catches people twice: the string is right there, but its type is
 <b><tt>error[3065]</tt> &mdash; the arguments are not a tuple.</b> A print
 container is not an ordinary argument, and a value alone will not do:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/print.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 std.io.print("non {}\n", 5);
 // error[3065]: print arguments must be a tuple literal
-</pre>
+</pre></td></tr></table>
 <p>
 The correction is to wrap it: <tt>.{5}</tt>. A tuple variable is accepted the
 same way a tuple literal is, so a helper can return an argument group and the
@@ -468,11 +490,13 @@ measured correction.
 <tt>%s</tt>. A percent verb is not a placeholder, so it is copied to the output
 as literal text, and the argument it was meant to name is never read:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/print.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var v: i32 = 5;
 std.io.print("x = %d\n", .{v});
 // x = %d
-</pre>
+</pre></td></tr></table>
 <p>
 Notice that this one does not stop the build. It is a silent mistake, which is
 why it is the first one listed. The value <tt>v</tt> is dropped because no
@@ -483,11 +507,13 @@ placeholder asked for it. Write <tt>{}</tt> in the format and a
 <b>Printing a slice with <tt>{}</tt>.</b> A byte slice is not a string to the
 default form; it has no single rendering. The compiler says so:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/print.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const hi: []const u8 = "hi";
 std.io.print("brace {}\n", .{hi});
 // error[3013]: invalid print format specifier for the argument type
-</pre>
+</pre></td></tr></table>
 <p>
 Use <tt>{s}</tt>. The same applies to <tt>[]u8</tt>. This matches modern Zig,
 where a slice also needs an explicit form.
@@ -504,11 +530,13 @@ its decimal value; <tt>{c}</tt> prints the character. If you have an
 <tt>i32</tt> and want a character, cast the value to <tt>u8</tt> first, because
 <tt>{c}</tt> accepts only a <tt>u8</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/print.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var i: i32 = 65;
 std.io.print("c {c}\n", .{@intCast(u8, i)});
 // c A
-</pre>
+</pre></td></tr></table>
 <p>
 <b>Expecting an error to print its name through a capture.</b> An error-set
 value prints as <tt>error.Name</tt>, and a capture from a named error union is
@@ -543,14 +571,18 @@ twelve lines. The format engine is not target-dependent: the same decomposition
 and the same <tt>std.fmt</tt> bodies are emitted for both targets, so nothing
 in the transcript changes.
 </p>
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 32 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 2.18.1</b> &mdash; Running <tt>print.exe</tt> under Windows 98.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 32. Running <tt>print.exe</tt> under Windows 98.</i></p>
 <p>
 Every line matches. The emitted program was also built for the Win9x target and
 run under wine, and it printed the same twelve lines, including the hex float

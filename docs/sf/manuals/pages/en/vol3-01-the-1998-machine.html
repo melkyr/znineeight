@@ -90,11 +90,11 @@ program has to run on, and the picture every later decision &mdash; resolution,
 texture size, cache depth, connection count, coroutine count &mdash; is chosen
 against.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Part</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>The baseline</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Kind</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Part</b></th>
+<th align="left"><b>The baseline</b></th>
+<th align="left"><b>Kind</b></th>
 </tr>
 <tr>
 <td valign="top">Processor</td>
@@ -289,10 +289,12 @@ compiler is held to the same discipline it asks of you: it operates within a
 16&nbsp;MB peak budget. The tool to see the number is built in. Run the compiler
 with <tt>--markers --track-memory</tt> and it reports the arena peaks it used:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean --markers --track-memory -o /tmp/out docs/sf/manuals/src/vol2/arena.z98
 track-memory: perm=61K mod=365K scr=254K pool=2475K type_db=31K total=680K
-</pre>
+</pre></td></tr></table>
 <p>
 That transcript is from the compiler built from the committed seed on this host,
 and it is the concrete form of the claim. The arena example from Volume II

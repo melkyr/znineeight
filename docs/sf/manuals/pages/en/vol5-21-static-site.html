@@ -72,7 +72,9 @@ generated file in the tree; every HTML page is hand-authored.
 flat <tt>en/</tt> directory, and the generated search index sitting beside the
 hand-authored assets.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight/docs/sf/manuals
 $ ls en | grep -v '\.html$'
 doc.js
@@ -82,7 +84,7 @@ z98-print.css
 z98.css
 $ ls en/*.html | wc -l
 109
-</pre>
+</pre></td></tr></table>
 <p>
 The one non-page file the generator owns is <tt>en/search-data.js</tt>; the
 stylesheets, <tt>doc.js</tt>, and the <tt>gfx/</tt> assets are hand-authored.
@@ -96,11 +98,13 @@ standard-library validator. It parses every <tt>*.html</tt> under
 <tt>docs/sf/manuals/</tt> except <tt>dist/</tt>, and fails nonzero on the first
 problem, naming the offending file.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight
 $ bash docs/sf/manuals/check.sh
 check.py: OK - 112 HTML pages, links, rel, lang, forbidden list, figures, no-CSS baseline
-</pre>
+</pre></td></tr></table>
 <p>
 The nine checks, in order: every local <tt>href</tt>/<tt>src</tt> resolves to an
 existing file; every <tt>en/</tt> page carries the four
@@ -126,10 +130,12 @@ consistent before it is ever copied.
 pages plus the whole <tt>en/</tt> tree into <tt>dist/</tt>. Its first action is
 the recursive delete of the output directory:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ grep -n 'rm -rf' docs/sf/manuals/build.sh
 26:rm -rf "$DIST_DIR"
-</pre>
+</pre></td></tr></table>
 <p>
 On this host that <tt>rm -rf docs/sf/manuals/dist</tt> hangs, so
 <tt>build.sh</tt> never reaches its generator, and <tt>serve.sh</tt> (a
@@ -148,34 +154,40 @@ directory variables point at <tt>en/</tt> for input and
 <tt>/tmp/z98_dist_tmp</tt> and <tt>/tmp/z98_search-data.regen.js</tt> for
 output.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ grep -n 'EN_DIR=\|DIST_DIR=\|SEARCH_DATA=' /tmp/z98_build_tmp.sh
 5:EN_DIR="$SCRIPT_DIR/en"
 6:DIST_DIR="/tmp/z98_dist_tmp"
 7:SEARCH_DATA="/tmp/z98_search-data.regen.js"
 $ bash /tmp/z98_build_tmp.sh
 build_tmp: indexed 109 pages, copied 151 files to /tmp/z98_dist_tmp
-</pre>
+</pre></td></tr></table>
 <p>
 The loop scans <tt>en/*.html</tt> in filename order and records each page's
 <tt>&lt;title&gt;</tt>, <tt>&lt;meta name="keywords"&gt;</tt> content, and first
 <tt>&lt;h1&gt;</tt>, escaping backslashes and double quotes and flattening
 newlines, into one JavaScript array:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ grep -n 'for page in' /tmp/z98_build_tmp.sh
 14:	for page in "$EN_DIR"/*.html; do
 $ head -c 120 docs/sf/manuals/en/search-data.js; echo
 var z98SearchData = [{file:"index.html",title:"Z98 Manual: English Edition",keywords:"Z98 manual English title page",hea
-</pre>
+</pre></td></tr></table>
 <p>
 The shipped <tt>en/search-data.js</tt> is that generated file, so the two must
 match byte for byte. Compare them:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ diff /tmp/z98_search-data.regen.js docs/sf/manuals/en/search-data.js
 $
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>diff</tt> prints nothing and exits zero when the files are identical. A
 nonempty diff means the tree changed since the index was last generated; after
@@ -211,7 +223,9 @@ filename position.
 The tree is consistent when the gate is green and the regenerated index matches
 the shipped one exactly:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight
 $ bash docs/sf/manuals/check.sh
 check.py: OK - 112 HTML pages, links, rel, lang, forbidden list, figures, no-CSS baseline
@@ -219,7 +233,7 @@ $ bash /tmp/z98_build_tmp.sh
 build_tmp: indexed 109 pages, copied 151 files to /tmp/z98_dist_tmp
 $ diff /tmp/z98_search-data.regen.js docs/sf/manuals/en/search-data.js
 $
-</pre>
+</pre></td></tr></table>
 <p>
 The gate walked 112 pages &mdash; the 109 English pages, the root selector,
 <tt>readme.html</tt>, and <tt>todo-figures-list.html</tt> &mdash; and found no

@@ -192,7 +192,9 @@ Here is the base interface as the C headers present it. This is the shape every
 DirectX interface inherits by repeating these three entries at the front of its
 own vtable:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 typedef struct IUnknownVtbl {
     HRESULT (STDMETHODCALLTYPE *QueryInterface)(IUnknown *This,
                                                 REFIID riid,
@@ -204,7 +206,7 @@ typedef struct IUnknownVtbl {
 typedef struct IUnknown {
     IUnknownVtbl *lpVtbl;
 } IUnknown;
-</pre>
+</pre></td></tr></table>
 <p>
 Read it slowly, because all three of COM's ideas are in those ten lines. The
 interface is a one-member struct holding <tt>lpVtbl</tt>. The vtable is a struct
@@ -232,7 +234,9 @@ A call through the table is the whole technique. In C, setting the cooperative
 level on a DirectDraw object &mdash; the call that tells DirectDraw whether you
 want a window or the full screen &mdash; is written with three explicit steps:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 IDirectDraw *dd = /* an interface pointer */;
 HRESULT hr;
 
@@ -240,7 +244,7 @@ hr = dd-&gt;lpVtbl-&gt;SetCooperativeLevel(dd, hwnd, DDSCL_NORMAL);
 if (FAILED(hr)) {
     /* handle it */
 }
-</pre>
+</pre></td></tr></table>
 <p>
 The first argument is <tt>dd</tt> itself. That is not a formality: because C has
 no implicit <tt>this</tt>, the object pointer is just an ordinary argument, and
@@ -254,7 +258,9 @@ Now put the same shape in Z98. The declaration is a struct with a
 function-pointer member per method, and the interface is a struct whose only
 field is a pointer to the vtable:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const IUnknownVtbl = struct {
     QueryInterface: extern "stdcall" fn (*void, *const u8, **void) i32,
     AddRef:         extern "stdcall" fn (*void) u32,
@@ -264,7 +270,7 @@ const IUnknownVtbl = struct {
 const IUnknown = struct {
     lpVtbl: *IUnknownVtbl,
 };
-</pre>
+</pre></td></tr></table>
 <p>
 This is <a href="vol2-16-no-methods.html">Volume&nbsp;II chapter&nbsp;16</a>'s
 manual-vtable idiom with the COM names on it, and it was compile-checked on the
@@ -327,7 +333,9 @@ function exported from a DLL, and DirectX exports exactly one such function per
 API. The three that begin the three common programs are these, quoted from the
 era headers:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 HRESULT DirectDrawCreate(GUID *lpGUID,
                          LPDIRECTDRAW *lplpDD,
                          IUnknown *pUnkOuter);
@@ -341,7 +349,7 @@ HRESULT DirectInput8Create(HINSTANCE hinst,
                            REFIID riidltf,
                            LPVOID *ppvOut,
                            LPUNKNOWN punkOuter);
-</pre>
+</pre></td></tr></table>
 <p>
 The pattern is the same in all three, and it is the pattern to learn. The
 function takes a way to choose the device, a <b>pointer to an interface
@@ -514,8 +522,8 @@ this host.</td>
 Because the exact facts matter more than a smooth ending, here is the full
 account of what this page is and is not.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
 <th align="left">Claim</th>
 <th align="left">Status on this page</th>
 </tr>

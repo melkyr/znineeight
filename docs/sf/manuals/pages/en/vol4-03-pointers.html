@@ -44,12 +44,12 @@ Each shape is a distinct type. All pointers are 4 bytes with alignment 4 in the
 &ldquo;C89 emission&rdquo; column is the measured spelling of a parameter of that
 type in the generated C.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Spelling</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Kind</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>C89 emission</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Notes</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Spelling</b></th>
+<th align="left"><b>Kind</b></th>
+<th align="left"><b>C89 emission</b></th>
+<th align="left"><b>Notes</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>*T</tt></td>
@@ -135,11 +135,11 @@ An implicit pointer coercion may <b>add</b> a qualifier but must never
 <b>discard</b> one. Both discard directions are level-0
 <tt>error[3000]</tt>; the volatile rule also blocks <tt>@ptrCast</tt>.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Coercion</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Result</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Diagnostic</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Coercion</b></th>
+<th align="left"><b>Result</b></th>
+<th align="left"><b>Diagnostic</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>*T</tt> &rarr; <tt>*const T</tt> / <tt>*volatile T</tt></td>
@@ -200,11 +200,11 @@ indexing). Indexing any other single-item pointer &mdash; <tt>*T</tt>,
 compile-time reject, even for index <tt>0</tt>. A many-pointer index is as
 unchecked as C's <tt>p[i]</tt>; the length-checked form is a slice.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Base</b></th>
-<th align="left" bgcolor="#e8e0e0"><b><tt>base[i]</tt></b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Diagnostic (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Base</b></th>
+<th align="left"><b><tt>base[i]</tt></b></th>
+<th align="left"><b>Diagnostic (measured)</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>[*]T</tt>, <tt>[*]const T</tt>, <tt>[*]volatile T</tt></td>
@@ -254,11 +254,11 @@ qualifiers. Every other form rejects <tt>error[3067]</tt>. The reused fixture
 <tt>repro/mi_matrix/stdlib_ptrslice_ok_xmod</tt> pins the three legal forms and
 their qualifier carry.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Form on <tt>p: *T</tt></b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Result type</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Diagnostic (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Form on <tt>p: *T</tt></b></th>
+<th align="left"><b>Result type</b></th>
+<th align="left"><b>Diagnostic (measured)</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>p[0..0]</tt></td>
@@ -306,11 +306,11 @@ The arithmetic operators are accepted for pointer operands. An integer offset
 scales by the pointee size (ordinary C pointer arithmetic); subtracting two
 pointers yields the signed difference of the two addresses.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Expression</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Result</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Emission / measured value</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Expression</b></th>
+<th align="left"><b>Result</b></th>
+<th align="left"><b>Emission / measured value</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>ptr + i</tt>, <tt>ptr - i</tt></td>
@@ -358,11 +358,11 @@ there is no pointer library. The full entries are on the
 <a href="vol4-15-builtins.html">Builtins</a> page. The pointer set and its
 measured rejects:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Builtin</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Result</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Reject (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Builtin</b></th>
+<th align="left"><b>Result</b></th>
+<th align="left"><b>Reject (measured)</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>@ptrCast(T, expr)</tt></td>
@@ -417,11 +417,11 @@ The pointer-specific diagnostics below were each reproduced on seed v90. Codes
 are the printed ordinals; see <a href="vol4-21-diagnostics.html">Diagnostics</a>
 for the full set.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Construct</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Code</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Message (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Construct</b></th>
+<th align="left"><b>Code</b></th>
+<th align="left"><b>Message (measured)</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>[*:0]T</tt> (sentinel many-pointer)</td>

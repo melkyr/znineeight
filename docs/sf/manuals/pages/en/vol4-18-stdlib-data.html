@@ -35,11 +35,11 @@ None of them changes <tt>std.zig</tt>.
 </p>
 
 <h2 id="h37">Module index</h2>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Module</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Source file</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Layer / role</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Module</b></th>
+<th align="left"><b>Source file</b></th>
+<th align="left"><b>Layer / role</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>std_map</tt></td>
@@ -93,12 +93,12 @@ probe distance stays positive, so no tombstones remain. The maps never free:
 reset the arena to reclaim them. Slot order and lookup are deterministic; no
 address, clock, or process id enters the hash.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Name</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Signature / declaration</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Returns / error</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Purpose</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Name</b></th>
+<th align="left"><b>Signature / declaration</b></th>
+<th align="left"><b>Returns / error</b></th>
+<th align="left"><b>Purpose</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>Map32x32</tt></td>
@@ -226,12 +226,12 @@ of twice the floor of the base-two logarithm of the element count, and heapsort
 once that limit is exhausted. Ranges of sixteen elements or fewer finish with
 insertion sort. The sort is in place, allocates nothing, and is not stable.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Name</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Signature / declaration</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Returns / error</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Purpose</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Name</b></th>
+<th align="left"><b>Signature / declaration</b></th>
+<th align="left"><b>Returns / error</b></th>
+<th align="left"><b>Purpose</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>Sortable</tt></td>
@@ -288,12 +288,12 @@ doubling. Growth allocates and copies before changing the heap, so a failed
 growth leaves the heap and the arena untouched. <tt>heapPop</tt>,
 <tt>heapPeek</tt>, and <tt>heapLen</tt> never allocate.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Name</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Signature / declaration</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Returns / error</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Purpose</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Name</b></th>
+<th align="left"><b>Signature / declaration</b></th>
+<th align="left"><b>Returns / error</b></th>
+<th align="left"><b>Purpose</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>HeapItem</tt></td>
@@ -356,12 +356,12 @@ longer than 128 is split into several run tokens. A single byte whose value is
 below <tt>0x80</tt> is a literal; every other run, including a one-byte run of a
 value with the high bit set, uses a run token.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Function</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Signature</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Returns / error</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Purpose</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Function</b></th>
+<th align="left"><b>Signature</b></th>
+<th align="left"><b>Returns / error</b></th>
+<th align="left"><b>Purpose</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>encodedLen</tt></td>
@@ -404,12 +404,12 @@ leading <tt>+</tt>, and underscores; malformed input and overflow return
 narrowing. The integer formatting functions write backwards from the end of the
 caller's buffer and return a slice into that buffer.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Function</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Signature</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Returns / error</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Purpose</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Function</b></th>
+<th align="left"><b>Signature</b></th>
+<th align="left"><b>Returns / error</b></th>
+<th align="left"><b>Purpose</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>parseInt</tt></td>
@@ -491,12 +491,12 @@ reclaim the whole tree. The encoder also writes through the arena, using the
 buffer module. The module is used by z9torr for torrent metadata, DHT messages,
 and PEX.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Name</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Signature / declaration</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Returns / error</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Purpose</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Name</b></th>
+<th align="left"><b>Signature / declaration</b></th>
+<th align="left"><b>Returns / error</b></th>
+<th align="left"><b>Purpose</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>Value</tt></td>

@@ -94,10 +94,10 @@ cases where that step is the better choice &mdash; an inner loop, an interrupt
 handler &mdash; and the case where Z98 already has the feature and no assembly is
 needed at all.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>The case</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Why assembly is the better choice</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>The case</b></th>
+<th align="left"><b>Why assembly is the better choice</b></th>
 </tr>
 <tr>
 <td valign="top">A hot inner loop the compiler will not tighten</td>
@@ -127,11 +127,13 @@ Start with what the compiler actually produces. This Z98 function returns its
 argument doubled, and it is deliberately trivial so the generated code is easy
 to read:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn twice(x: i32) i32 {
     return x + x;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Compiled with the default safety mode, <tt>-fsafe</tt>, the emitted C is not a
 single expression. It carries the compiler's run-time checks, because integer
@@ -139,7 +141,9 @@ overflow is one of the six checks that are on by default. The six are the
 checked integer cast, division or modulo by zero, the shift count, the null
 unwrap, an out-of-bounds index, and integer overflow:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 /* twice */
 int zF_B4A7D5F3_twice(int x) {
     int zT_1;
@@ -151,18 +155,20 @@ int zF_B4A7D5F3_twice(int x) {
     if (!(zT_4)) { pal_trap(); }
     return zT_1;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 That is a faithful translation of a checked add, and it is not what a
 hand-written leaf looks like. The same function emitted with <tt>-ffast</tt>,
 which disables the six run-time checks, is the expression you wrote:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 /* twice */
 int zF_B4A7D5F3_twice(int x) {
     return (int)(x + x);
 }
-</pre>
+</pre></td></tr></table>
 <p>
 This contrast is the first and most important fact of the chapter. The checks
 are a real cost, they are on by default, and the first thing to reach for when a
@@ -191,7 +197,9 @@ Z98 has no inline assembly, and this is a language fact, not a policy. There is
 no <tt>asm</tt> keyword and no assembly builtin; a probe that writes the C and
 C++ form is rejected before any code is emitted:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -o out inline_asm.z98
 inline_asm.z98:4:8: error[2000]: expected ';' but found token
     asm volatile ("nop");
@@ -205,7 +213,7 @@ inline_asm.z98:5:0: error[2000]: expected expression
 inline_asm.z98:5:0: error[2000]: unexpected token
 }
 ^
-</pre>
+</pre></td></tr></table>
 <p>
 The token <tt>asm</tt> is not recognized, so the parser stops at it. The only
 assembly in the tree lives in the fixed platform layer &mdash; the trap sequence
@@ -229,19 +237,23 @@ it into assembly with the host compiler. The emitted main translation unit
 contains the call to the hand-written symbol, and compiling that unit with
 <tt>gcc -m32 -S</tt> produces the assembly the C compiler would have assembled:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p out && /tmp/manual_seed/zig1_5_clean -o out asm.z98
 $ cd out && cp ../asm_forty_two.h ../asm_forty_two.s .
 $ gcc -m32 -S -I . asm_FF935E89.c -o asm.s
 $ grep asm_forty_two asm.s
 	call	asm_forty_two@PLT
-</pre>
+</pre></td></tr></table>
 <p>
 The assembly for the checked <tt>twice</tt> is the second thing worth reading,
 because it makes the run-time-check cost concrete. This is the emitted C
 compiled to assembly, with the CFA directives removed for length:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 zF_B4A7D5F3_twice:
 	pushl	%ebp
 	movl	%esp, %ebp
@@ -294,7 +306,7 @@ zF_B4A7D5F3_twice:
 	popl	%esi
 	popl	%ebp
 	ret
-</pre>
+</pre></td></tr></table>
 <p>
 Read it against the four lines <tt>-ffast</tt> produces. The checked version
 sets up a frame, calls a wrap helper, calls an overflow-flag helper, branches on
@@ -321,7 +333,9 @@ The second path is to write the routine by hand and call it from Z98. This is
 the direct analogue of the C89 seam, with a <tt>.s</tt> in place of the
 <tt>.c</tt>. The hand-written side is a leaf routine that returns a constant:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 	.text
 	.globl asm_forty_two
 	.type asm_forty_two, @function
@@ -329,22 +343,26 @@ asm_forty_two:
 	movl $42, %eax
 	ret
 	.size asm_forty_two, .-asm_forty_two
-</pre>
+</pre></td></tr></table>
 <p>
 Its prototype goes in a header, for the same reason the previous chapter put
 <tt>c_add</tt>'s prototype in one: a bare non-variadic <tt>extern</tt> gets no
 emitted prototype, so without a header the generated C call is an implicit
 declaration to the C compiler.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 /* asm_forty_two.h */
 int asm_forty_two(void);
-</pre>
+</pre></td></tr></table>
 <p>
 The Z98 side declares the routine as <tt>extern "c"</tt>, includes the header,
 and calls it like any other function:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @cInclude("asm_forty_two.h");
 
 const std = @import("std");
@@ -359,22 +377,26 @@ pub fn main() void {
     std.io.print("twice={}\n", .{twice(21)});
     std.io.print("asm={}\n", .{asm_forty_two()});
 }
-</pre>
+</pre></td></tr></table>
 <p>
 The emitted main translation unit contains an ordinary call to the declared
 name, and the compiler writes the prototype into the module header from the
 <tt>@cInclude</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
     std_print("asm=");
     zT_4 = asm_forty_two();
     zF_9FD0BAD6_printI32(zT_4);
-</pre>
+</pre></td></tr></table>
 <p>
 Compile, assemble the hand-written source, link everything together, and run.
 The transcript is a real run on the seed compiler:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p out && /tmp/manual_seed/zig1_5_clean -o out asm.z98
 $ cd out && cp ../asm_forty_two.h ../asm_forty_two.s .
 $ gcc -m32 -std=c89 -O0 -Wno-long-long -Wno-pointer-sign -Wno-implicit-function-declaration -I . -c *.c
@@ -383,7 +405,7 @@ $ gcc -m32 *.o -o asm
 $ ./asm
 twice=42
 asm=42
-</pre>
+</pre></td></tr></table>
 <p>
 That is the whole drop-and-link-back path. The emitted Z98 module and the
 hand-written assembly are both object files by the time the linker sees them,
@@ -517,7 +539,9 @@ assembly you are reading is the exact starting point for the drop.
 declare it in Z98 with <tt>extern "c"</tt> and a header prototype. Both end the
 same way: a hand-written object on the link line.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p out && /tmp/manual_seed/zig1_5_clean -o out asm.z98
 $ cd out && cp ../asm_forty_two.h ../asm_forty_two.s .
 $ gcc -m32 -S -I . asm_FF935E89.c -o asm.s        # read the hand-off
@@ -527,7 +551,7 @@ $ gcc -m32 *.o -o asm
 $ ./asm
 twice=42
 asm=42
-</pre>
+</pre></td></tr></table>
 <p>
 <b>Keep the assembly with the source.</b> The emitted dump tree is not a
 project file. Its filenames carry a hash of the input path

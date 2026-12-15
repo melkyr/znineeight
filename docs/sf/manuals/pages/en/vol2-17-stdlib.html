@@ -71,8 +71,8 @@ the compiler's library directory. Every name is reachable as
 named eight of them; the rest are part of the same surface and are
 covered here so the list is complete.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
 <th align="left">Name</th>
 <th align="left">Source file</th>
 <th align="left">What it holds</th>
@@ -175,8 +175,8 @@ indexed below; 25 are listed on the four companion reference pages,
 in <tt>sf/docs/std_lib/</tt> (except <tt>std_fft</tt>, which is not yet
 documented).
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
 <th align="left">Companion page</th>
 <th align="left">Modules</th>
 </tr>
@@ -226,10 +226,12 @@ seventeen: thirty-five public modules that ship by path and six internal
 that is not in the re-export table above is not part of the <tt>std</tt>
 namespace. The compiler rejects it rather than resolving it, for example:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const S = @sizeOf(std.base64);
 // error[3074]: unable to resolve type argument
-</pre>
+</pre></td></tr></table>
 <p>
 That is the measured diagnostic for a name outside the re-export list. The
 same file may exist on disk and be used internally; it is simply not part of
@@ -254,7 +256,9 @@ is the compiler's format-string entry point and routes through
 <tt>print</tt> path is not, so a program that interleaves the two can see
 its lines reorder. Use one family for a single output stream.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn writeByte(c: u8) void
 pub fn write(data: []const u8) void
 pub fn writeStr(s: [*]const c_char) void
@@ -262,18 +266,20 @@ pub fn print(s: [*]const c_char, ...) void
 pub fn printInt(n: i32) void
 pub fn readByte() u8
 pub fn sleepMs(ms: u32) void
-</pre>
+</pre></td></tr></table>
 <p>
 File I/O is a small PAL surface, not C's <tt>stdio.h</tt>. There is no
 <tt>FILE*</tt> and no <tt>fopen</tt>; a handle is a <tt>usize</tt> that
 arrives as an optional because open can fail:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn fileOpen(path: []const u8, write_mode: bool) ?usize
 pub fn fileWrite(fd: usize, data: []const u8) void
 pub fn fileRead(fd: usize, buf: []u8) usize
 pub fn fileClose(fd: usize) void
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>fileOpen</tt> returns <tt>null</tt> on failure, so it is consumed with
 <tt>orelse</tt>, not <tt>catch</tt>; <tt>fileRead</tt> returns the byte count
@@ -288,7 +294,9 @@ auto-imports this module and emits a call into the right formatting body for
 each argument's type. The functions are public so that the generated code can
 name them, and they are listed here so the surface is not a mystery.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn printI32(v: i32) void
 pub fn printU32(v: u32) void
 pub fn printI64(v: i64) void
@@ -301,7 +309,7 @@ pub fn printHexU32(v: u32) void
 pub fn printHexI32(v: i32) void
 pub fn printHexU64(v: u64) void
 pub fn printHexI64(v: i64) void
-</pre>
+</pre></td></tr></table>
 <p>
 The format string itself, the accepted specifiers, and the rejections are
 the subject of <a href="vol2-15-builtins.html">chapter&nbsp;15</a>'s Group F
@@ -317,13 +325,15 @@ module is four declarations: a struct, an initializer, one fallible
 allocator, and a reset. There is no <tt>free</tt> and no <tt>deinit</tt>;
 reclaiming memory means resetting the bump pointer.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const Arena = struct { data: [*]u8, capacity: usize, used: usize };
 pub fn init(data: []u8) Arena
 pub const ArenaError = error{OutOfMemory};
 pub fn alloc(self: *Arena, size: usize) ArenaError![*]u8
 pub fn reset(self: *Arena) void
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>alloc</tt> returns a raw <tt>[*]u8</tt>, not a typed pointer. Casting it
 to the type you asked for is the caller's job, which is why the sample casts
@@ -339,7 +349,9 @@ the string work a 1998 program actually does, including allocation. The
 allocating functions take an arena and return an error union whose only
 error is the arena's <tt>OutOfMemory</tt>.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn len(s: []const u8) usize
 pub fn eql(a: []const u8, b: []const u8) bool
 pub fn copy(dst: []u8, src: []const u8) void
@@ -361,7 +373,7 @@ pub fn eqIgnoreCase(a: []const u8, b: []const u8) bool
 pub fn replace(arena: *Arena, s: []const u8, from: []const u8, to: []const u8) ![]u8
 pub fn count(s: []const u8, needle: u8) usize
 pub fn repeat(arena: *Arena, s: []const u8, n: usize) ![]u8
-</pre>
+</pre></td></tr></table>
 <p>
 The zero-copy functions return views into the input: <tt>split</tt> and
 <tt>splitLines</tt> allocate only the outer array of slices, and the
@@ -378,13 +390,15 @@ pointers with an explicit count. There is no allocation here and no length
 tracking. Every call names its element width in the function name, because
 Z98 has no generic <tt>copy</tt>.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn copyU8(dst: [*]u8, src: [*]const u8, n: usize) void
 pub fn copyU32(dst: [*]u32, src: [*]const u32, n: usize) void
 pub fn copyU64(dst: [*]u64, src: [*]const u64, n: usize) void
 pub fn zeroU8(dst: [*]u8, n: usize) void
 pub fn eqlU8(a: [*]const u8, b: [*]const u8, n: usize) bool
-</pre>
+</pre></td></tr></table>
 <p>
 The sample calls <tt>zeroU8</tt> on a small stack array to show the shape:
 cast the array to <tt>[*]u8</tt>, pass the count, and read the elements back.
@@ -401,7 +415,9 @@ integer helpers remain a separate group. One result is out of range:
 <tt>abs</tt> of the most negative <tt>i32</tt> negates <tt>-2147483648</tt>,
 which overflows <tt>i32</tt> and traps under the default safety checks.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn min(a: i32, b: i32) i32
 pub fn max(a: i32, b: i32) i32
 pub fn minU(a: u32, b: u32) u32
@@ -415,7 +431,7 @@ pub fn alignDown(n: u32, alignment: u32) u32
 pub fn sqrt(x: f64) f64
 pub fn sin(x: f64) f64
 pub fn cos(x: f64) f64
-</pre>
+</pre></td></tr></table>
 <p>
 The three floating-point functions are pure Z98, with no libm call and no
 <tt>f32</tt> overload. <tt>sqrt</tt> is correctly rounded and returns NaN for a
@@ -434,14 +450,16 @@ no math library, so these functions are the whole floating-point surface.
 write a message and then trap, which means they never return. That is the
 point: a failed assertion is a termination, not an error to recover from.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn log(msg: []const u8) void
 pub fn logInt(tag: []const u8, n: i32) void
 pub fn assert(cond: bool) void
 pub fn panic(msg: []const u8) noreturn
 pub const DebugError = error{CoreDumpWriteFailed};
 pub fn writeCoreDump(ctx: *const TrapContext, path: []const u8) DebugError!void
-</pre>
+</pre></td></tr></table>
 <p>
 The module also owns the trap surface. <tt>setTrapHandler</tt> installs a
 handler that receives the register context, and <tt>backtrace</tt> walks the
@@ -458,7 +476,9 @@ libc. The public API hides the per-OS symbols behind names such as
 <tt>accept</tt> and <tt>close</tt>, and the byte-order helpers have portable
 manual variants so a program can be tested without a live socket.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const Socket = i32;
 pub const NetError = error{ WouldBlock, Timeout, ConnRefused, ConnReset, NotConnected, AddrInUse, InvalidAddr, Io };
 pub const IpAddr = struct { a: u8, b: u8, c: u8, d: u8 };
@@ -473,7 +493,7 @@ pub fn select(nfds: i32, readfds: ?*u8, writefds: ?*u8, exceptfds: ?*u8, timeout
 pub fn setNonBlocking(s: *Socket) NetError!void
 pub fn htonsManual(x: u16) u16
 pub fn htonlManual(x: u32) u32
-</pre>
+</pre></td></tr></table>
 <p>
 The sample calls <tt>htonsManual</tt>, the portable byte swap, so the
 transcript is deterministic and needs no network. A real program calls
@@ -490,7 +510,9 @@ and the <tt>Context</tt> sits at the head of another slice you supply. The
 header is sixteen bytes, and the buffer must be eight-aligned so that child
 frames holding eight-byte members stay aligned.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const TaskState = enum(u8) { ready, running, suspended, done, cancelled };
 pub const FrameError = error{OutOfFrame};
 pub const HEADER_SIZE: usize = 16;
@@ -504,7 +526,7 @@ pub fn schedulerInit(tasks: []*Task) Scheduler
 pub fn addTask(s: *Scheduler, t: *Task) bool
 pub fn tick(s: *Scheduler) FrameError!void
 pub fn waitAll(s: *Scheduler) FrameError!void
-</pre>
+</pre></td></tr></table>
 <p>
 The sample initializes a <tt>Context</tt> over a stack buffer that is backed
 by <tt>[16]u64</tt>, which forces the eight-byte alignment the module
@@ -521,7 +543,9 @@ hand-written loop. All functions are total except <tt>extract</tt> and
 <tt>insert</tt>, which trap when the offset and length fall outside a
 32-bit word.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn popcount32(x: u32) u32
 pub fn popcount64(x: u64) u32
 pub fn clz32(x: u32) u32
@@ -534,7 +558,7 @@ pub fn extract(x: u32, off: u32, len: u32) u32
 pub fn insert(x: u32, val: u32, off: u32, len: u32) u32
 pub fn isPow2(x: u32) bool
 pub fn nextPow2(x: u32) u32
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>clz32(0)</tt> and <tt>ctz32(0)</tt> return the width (32), and
 <tt>nextPow2(0)</tt> returns 1, so the total functions stay total even at
@@ -549,7 +573,9 @@ deliberately explicit: the compiler's <tt>main</tt> wrapper forwards
 them, and the user passes them to <tt>initArgs</tt> once. After that,
 <tt>argc</tt> and <tt>argv</tt> are ordinary reads.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn initArgs(arg_count: i32, arg_values: [*]*const u8) void
 pub fn argc() usize
 pub fn argv(i: usize) []const u8
@@ -557,7 +583,7 @@ pub fn exit(code: i32) noreturn
 pub fn env(name: []const u8) ?[]const u8
 pub fn cwd(arena: *Arena) OsError![]u8
 pub const OsError = error{ OutOfMemory, CwdFailed };
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>env</tt> returns an optional because the name may be unset;
 <tt>cwd</tt> takes an arena because the current directory is copied into
@@ -574,14 +600,16 @@ milliseconds since the epoch on POSIX, truncated to 32 bits; it wraps every
 49.7 days. <tt>highRes</tt> is the monotonic source, with its unit given by
 <tt>highResFreq</tt>.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn ticksMs() u32
 pub fn highRes() u64
 pub fn highResFreq() u64
 pub fn clockMonotonicAvailable() bool
 pub fn wallClockUnix() i64
 pub fn sleepMs(ms: u32) void
-</pre>
+</pre></td></tr></table>
 <p>
 The sample only asserts that <tt>ticksMs</tt> is non-negative, a comparison
 that is always true for an unsigned value but proves the call links and
@@ -598,7 +626,9 @@ length. There is no <tt>deinit</tt>; resetting the arena reclaims everything.
 The endian-tagged append functions exist because wire formats and file
 formats need them.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const Buf = struct { arena: *Arena, data: []u8, len: usize };
 pub fn init(arena: *Arena) Buf
 pub fn initCapacity(arena: *Arena, cap: usize) !Buf
@@ -613,7 +643,7 @@ pub fn appendU32BE(b: *Buf, v: u32) !void
 pub fn appendU32LE(b: *Buf, v: u32) !void
 pub fn appendU64BE(b: *Buf, v: u64) !void
 pub fn appendU64LE(b: *Buf, v: u64) !void
-</pre>
+</pre></td></tr></table>
 <p>
 The sample appends a single little-endian <tt>u32</tt> and reads the first
 byte back: <tt>0x11223344</tt> stored little-endian puts <tt>0x44</tt> at
@@ -628,7 +658,9 @@ prints one line for each result; the <tt>std.page</tt>/<tt>std.gpa</tt>/
 <tt>std.pool</tt> re-exports are listed above but are not part of this tour.
 It is <tt>docs/sf/manuals/src/vol2/stdio.z98</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 const Point = struct { x: i32, y: i32 };
@@ -692,20 +724,24 @@ pub fn main(argc: i32, argv: [*]*const u8) void {
     std.fmt.printI32(-99);
     std.io.print("\n", .{});
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Build the compiler once from the committed seed, then emit and compile the
 program, exactly as in chapter&nbsp;15:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/manual_seed
-</pre>
+</pre></td></tr></table>
 <p>
 The result is <tt>/tmp/manual_seed/zig1_5_clean</tt> with the standard
 library beside it in <tt>/tmp/manual_seed/lib/</tt>. This example compiles
 with no diagnostics; the program then runs to the end:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol2/stdio.z98
 $ cd /tmp/manual_out &amp;&amp; sh build_target.sh linux stdio
@@ -726,7 +762,7 @@ buf len=4 byte0=44
 time ticks&gt;=0=true
 fold sum=10
 -99
-</pre>
+</pre></td></tr></table>
 <p>
 Fourteen lines, one per module the tour calls, and an exit status of 0. Read the numbers
 back against the sections above. The arena reports eight bytes used for one
@@ -748,14 +784,18 @@ fourteen lines. Every module in the tour is target-selected already:
 binding at compile time, so the same source emits the Win9x calls when it is
 built for that target. OpenWatcom is not installed on the development host, so this <tt>build_owc.bat</tt> path is emitted and documented, not run here; the screenshot below will be captured on real hardware.
 </p>
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 31 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 2.17.1</b> &mdash; Running <tt>stdio.exe</tt> under Windows 98.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 31. Running <tt>stdio.exe</tt> under Windows 98.</i></p>
 <p>
 Every line matches. The emitted program was also built for the Win9x target
 and run under wine, and it printed the same fourteen lines, because the tour
@@ -780,9 +820,11 @@ only specifier syntax is the brace form of
 <tt>printf</tt>. Files are opened with <tt>std.io.fileOpen</tt>, which
 returns <tt>?usize</tt>, so failure is handled with <tt>orelse</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const fd = std.io.fileOpen(name, false) orelse return;
-</pre>
+</pre></td></tr></table>
 <p>
 A C <tt>errno</tt> check after a failed call has nothing to read. Error
 information in Z98 is in the return type, which is why the arena returns
@@ -796,10 +838,12 @@ internal <tt>*_pal</tt> files), and a name
 that is not in the re-export table is not reachable through <tt>std</tt>. The
 compiler says so at the point of use:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const S = @sizeOf(std.base64);
 // error[3074]: unable to resolve type argument
-</pre>
+</pre></td></tr></table>
 <p>
 Check the re-export list in <tt>sf/src/std.zig</tt> before you reach for a
 name. If it is not one of the seventeen, it is not part of the <tt>std</tt>

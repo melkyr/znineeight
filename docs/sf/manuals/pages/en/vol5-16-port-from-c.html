@@ -78,7 +78,9 @@ buildable file: an enum tag and a union payload per node, a status
 <tt>int</tt> threaded through every call, and a hand-rolled pool of nodes freed
 once at the end.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lisp_eval.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 #include &lt;stdio.h&gt;
 #include &lt;stdlib.h&gt;
 
@@ -132,7 +134,7 @@ static Expr *make(Pool *p, EKind kind)
     e-&gt;kind = kind;
     return e;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 The driver below allocates a 64-node block, builds
 <tt>(2+3)*(10-4)/2</tt>, evaluates it, then evaluates <tt>10/(10-10)</tt> and
@@ -146,14 +148,16 @@ construct-and-evaluate shape as the Z98 twin.
 Build and run the C original, so you have a baseline to compare against. The
 flags are the era set: 32-bit, C89, no optimization, warnings on.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight
 $ timeout 120 gcc -m32 -std=c89 -O0 -Wall -Wno-long-long -Wno-pointer-sign \
       -o /tmp/portc_c docs/sf/manuals/src/vol5/portc/lisp_eval.c
 $ timeout 120 /tmp/portc_c
 eval((2+3)*(10-4)/2) = 15
 eval(10/(10-10)) caught DivideByZero
-</pre>
+</pre></td></tr></table>
 <p>
 That clean compile and the two lines are the contract the port must meet.
 </p>
@@ -169,18 +173,22 @@ before and after taken from the two files.
 C89 keeps the discriminator and the payload in two places, and nothing ties them
 together. Z98 makes them one sum type whose <tt>switch</tt> binds the payload:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lisp_eval.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 typedef enum { E_NUM, ... } EKind;          /* C89: tag ... */
 typedef struct Expr { EKind kind;
     union { int num; ... } u; } Expr;       /* ... plus a separate union payload */
-</pre>
-<pre>
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lisp_eval.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Expr = union(enum) {                  /* Z98: one type */
     num: i32,
     neg: u32,
     add: Bin, sub: Bin, mul: Bin, div: Bin,
 };
-</pre>
+</pre></td></tr></table>
 <p>
 The bounded integer types (<tt>i32</tt>, <tt>u32</tt>) replace <tt>int</tt>, and
 the recursion by pointer becomes a recursion by index.
@@ -192,12 +200,16 @@ The C node pool is an <tt>Expr&nbsp;*</tt> and a separate <tt>used</tt> count,
 so every access carries an implied bound the compiler cannot see. The Z98 twin
 hands <tt>eval</tt> a slice, which carries its own length:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lisp_eval.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 int eval(const Expr *e, int *out);          /* C89: pointer, no length */
-</pre>
-<pre>
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lisp_eval.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn eval(nodes: []Expr, i: u32) error{DivideByZero}!i32
-</pre>
+</pre></td></tr></table>
 <p>
 Indexing a slice is checked in the default safety mode. Integer indices
 (<tt>i32</tt>, <tt>u32</tt>, <tt>usize</tt>) are accepted directly; the
@@ -213,20 +225,24 @@ The C evaluator signals failure with <tt>-1</tt> and writes its result through
 <tt>*out</tt>; the caller is trusted to check the status. Z98 puts the failure in
 the return type, so the result and the error travel together:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lisp_eval.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 static int eval(const Expr *e, int *out)    /* C89: -1 = divide by zero */
 {
     ...
     if (r == 0) return -1;
 }
-</pre>
-<pre>
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lisp_eval.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn eval(nodes: []Expr, i: u32) error{DivideByZero}!i32 {
     ...
     if (rhs == 0) return error.DivideByZero;
     return (try eval(nodes, b.l)) / rhs;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>try</tt> propagates the error and the compiler refuses to let it be dropped;
 the call site uses <tt>catch</tt>. This is the error-union material of
@@ -252,17 +268,21 @@ nodes, bump allocation through <tt>pool.used</tt>, and one <tt>free</tt> at the
 end. The port keeps that idea and drops the two libc calls, because Z98 ships
 the arena:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lisp_eval.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pool.nodes = (Expr *)malloc(sizeof(Expr) * 64);   /* C89: allocate ... */
 ...
 free(pool.nodes);                                  /* ... and free by hand */
-</pre>
-<pre>
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lisp_eval.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var buf: [8192]u8 = undefined;
 var arena = std.arena.init(buf[0..]);
 const raw = try std.arena.alloc(&amp;arena, @sizeOf(Expr) * 64);
 var pool = Pool{ .nodes = @ptrCast([*]Expr, raw)[0..64], .used = 0 };
-</pre>
+</pre></td></tr></table>
 <p>
 There is no per-object <tt>free</tt> to match, so an early return cannot leak
 and a stale pointer cannot be freed twice. Exhausting the arena is a caught
@@ -274,7 +294,9 @@ error, not a null dereference.
 Read the Z98 twin. It is the whole program, and it already ships at
 <tt>docs/sf/manuals/src/vol2/lisp_eval.z98</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lisp_eval.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 const Bin = struct { l: u32, r: u32 };
@@ -339,7 +361,7 @@ pub fn main() !void {
     };
     std.io.print("unreachable\n", .{});
 }
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>make</tt> is the pool bump in one place, exactly as the C
 <tt>make</tt>; <tt>eval</tt> is the same recursion with <tt>try</tt> where C
@@ -354,7 +376,9 @@ Build and run the Z98 twin, exactly as in
 <tt>gcc</tt> prints many warnings from the runtime's unused static helpers; the
 build is not red and the binary runs.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ rm -rf /tmp/portc_z98
 $ mkdir -p /tmp/portc_z98
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/portc_z98 docs/sf/manuals/src/vol2/lisp_eval.z98
@@ -364,7 +388,7 @@ Built: lisp_eval
 $ timeout 120 ./lisp_eval
 eval((2+3)*(10-4)/2) = 15
 eval(10/(10-10)) caught DivideByZero
-</pre>
+</pre></td></tr></table>
 <p>
 The compiler requires the output directory to exist, which is why the commands
 create <tt>/tmp/portc_z98</tt> first.
@@ -375,10 +399,12 @@ create <tt>/tmp/portc_z98</tt> first.
 Confirm the port by the emitted type. The error union the C status encoded by
 convention is now a real return type in the generated C89:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ grep -n 'eval(' /tmp/portc_z98/lisp_eval_69EA6B8C.c | head -1
 34:zT_0DA61B72_EU_6 zF_08D22E0F_eval(zT_C1D41244_Slice_zT_3D06A9CE_E nodes, unsigned int i) {
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>zT_..._EU_6</tt> is the emitted error-union struct, the slice type carries
 the length into the function, and the mangled name is the ordinary C symbol the
@@ -394,10 +420,12 @@ linker sees. The mangling rules are in
 <p>
 Both programs print the same two lines and exit <tt>0</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lisp_eval.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 eval((2+3)*(10-4)/2) = 15
 eval(10/(10-10)) caught DivideByZero
-</pre>
+</pre></td></tr></table>
 <p>
 The first line is the successful evaluation: <tt>(2+3)</tt> is 5,
 <tt>(10-4)</tt> is 6, the product is 30, and 30/2 is 15. The second line is the
@@ -416,26 +444,32 @@ one place a port can silently break: the failure path.
 <ul>
 <li><b>Ignoring the error union.</b> The direct translation of C89's unchecked
 status is a dropped Z98 result, which the compiler rejects:
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3015]: error union result is ignored; use 'try', 'catch', or assign the result
-</pre>
+</pre></td></tr></table>
 Use <tt>try</tt> to propagate or <tt>catch</tt> to handle, as <tt>main</tt> does.</li>
 <li><b>Returning an error from a <tt>void</tt> function.</b> C's
 <tt>int status</tt> can be dropped from any function; a Z98 <tt>try</tt> needs a
 return type that can carry the error:
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3075]: expected type 'void', found error set
 note: function cannot return an error
-</pre>
+</pre></td></tr></table>
 Declare the function <tt>error{DivideByZero}!i32</tt>, not <tt>void</tt>.</li>
 <li><b>Using a non-integer index.</b> An integer index &mdash; <tt>i32</tt>,
 <tt>u32</tt>, <tt>usize</tt> &mdash; is fine; the <tt>@intCast</tt> in the twin
 is optional, not required. A float is the real error, and the compiler emits it
 without complaint, so the failure surfaces only in the generated C:
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lisp_eval.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 error: array subscript is not an integer
     zT_5 = zT_2[i];
-</pre>
+</pre></td></tr></table>
 Index with an integer type, or cast to <tt>usize</tt> at the use as the twin
 does.</li>
 <li><b>Porting the pointer graph instead of the indices.</b> Keeping

@@ -28,7 +28,9 @@ one array instead of five variables that have to be kept in step by hand.
 </p>
 
 <h2 id="h30">The program</h2>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/scores.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 pub fn main() void {
@@ -50,7 +52,7 @@ pub fn main() void {
     const all_but_last = scores[0..scores.len - 1];
     std.io.print("scores[0..len-1] has {} items, last is {}\n", .{ all_but_last.len, all_but_last[all_but_last.len - 1] });
 }
-</pre>
+</pre></td></tr></table>
 <p>
 It builds a list of five scores, prints how many there are and the first and the
 last, walks the whole list with a <tt>for</tt> loop that keeps a running total,
@@ -63,9 +65,11 @@ difference between them is the one rule this chapter turns on.
 <p>
 The declaration is the chapter's new syntax:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/scores.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const scores = [5]i32{ 90, 72, 85, 60, 98 };
-</pre>
+</pre></td></tr></table>
 <p>
 Read it piece by piece. <tt>[5]</tt> is the <b>count</b>, and the brackets say
 that this is a list; the <tt>5</tt> says how many items fit. <tt>i32</tt> is the
@@ -94,9 +98,11 @@ all the size arithmetic there is to an array.
 <p>
 One item is named by its <b>index</b>, written in brackets after the list:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/scores.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 std.io.print("first is {}, last is {}\n", .{ scores[0], scores[scores.len - 1] });
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>scores[0]</tt> is an expression like any other: it can be printed, stored,
 added, or passed to a function. Indexing starts at zero, so the first of five
@@ -129,13 +135,15 @@ off-by-one in this chapter is that one confusion between the two numbers.</td>
 Chapter 9's <tt>for</tt> loop walked a range of numbers. Given a list instead of
 a range, it walks the items:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/scores.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var total: i32 = 0;
 for (scores) |score, i| {
     std.io.print("scores[{}] is {}\n", .{ i, score });
     total = total + score;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Read the first line as "for each score in scores". The parentheses hold the
 iterable &mdash; here the array itself. The first capture, <tt>score</tt>, is
@@ -155,11 +163,13 @@ The range form still works when the index is what you want. The range
 <tt>0..scores.len</tt> stops before <tt>.len</tt>, so it visits exactly the
 valid indices, and the same five items the walk above does:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/scores.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 for (0..scores.len) |i| {
     std.io.print("scores[{}] is {}\n", .{ i, scores[i] });
 }
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>scores.len</tt> is the exclusive end of the range, exactly as <tt>10</tt>
 was in chapter 9's <tt>0..10</tt>: it is one past the last valid index. That is
@@ -170,10 +180,12 @@ the chapter's one rule showing up again, and it is worth slowing down for.
 <p>
 A run of items is taken with the same two-dot range used for numbers:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/scores.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const all = scores[0..scores.len];
 const all_but_last = scores[0..scores.len - 1];
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>start..end</tt> keeps the item at <tt>start</tt> and stops before the item
 at <tt>end</tt>. The end is an <b>exclusive</b> mark, not the last item you
@@ -205,7 +217,9 @@ The commands are the ones from the last chapters, with <tt>scores</tt> in place
 of <tt>point</tt>. The compiler is still at <tt>/tmp/manual_seed</tt>, built in
 chapter 4:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol1/scores.z98
 $ cd /tmp/manual_out &amp;&amp; sh build_target.sh linux scores
@@ -222,7 +236,7 @@ scores[4] is 98
 total is 405
 scores[0..len] has 5 items, last is 98
 scores[0..len-1] has 4 items, last is 60
-</pre>
+</pre></td></tr></table>
 <p>
 Read the output against the source. The first line is <tt>.len</tt>: 5 items.
 The second is the first item and the last, the last named as
@@ -243,14 +257,18 @@ The program builds for Win9x exactly as <tt>hello</tt>, <tt>types</tt>,
 <tt>scores.exe</tt> that prints the same ten lines.
 OpenWatcom is not installed on the development host, so this <tt>build_owc.bat</tt> path is emitted and documented, not run here; the screenshot below will be captured on real hardware.
 </p>
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 13 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 1.12.1</b> &mdash; Running <tt>scores.exe</tt> under Windows 98.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 13. Running <tt>scores.exe</tt> under Windows 98.</i></p>
 
 <h2 id="h255">Common mistakes</h2>
 <p>
@@ -264,16 +282,20 @@ are 0 through 4. An index of 5 is one past the end. The compiler builds the
 program without a word &mdash; it does not check the index, even when the index
 is a literal &mdash; and the bad access stops the run:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/scores.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const scores = [5]i32{ 90, 72, 85, 60, 98 };
 std.io.print("the list has {} scores\n", .{scores.len});
 const sixth = scores[5];
 std.io.print("the sixth is {}\n", .{sixth});
-</pre>
-<pre>
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ./bounds_mistake
 the list has 5 scores
-</pre>
+</pre></td></tr></table>
 <p>
 The first line prints and nothing else does: when the program reaches
 <tt>scores[5]</tt> it stops with a trap, the safety check that runs under the
@@ -287,10 +309,12 @@ when a <tt>while</tt> loop counts the index by hand.
 <b>count</b> &mdash; how many items &mdash; not the position of the last one,
 because counting starts at 0 and the positions stop at <tt>.len - 1</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/scores.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const scores = [5]i32{ 90, 72, 85, 60, 98 };
 std.io.print("last is {}\n", .{scores[scores.len]});
-</pre>
+</pre></td></tr></table>
 <p>
 For five scores this asks for <tt>scores[5]</tt>, the same out-of-bounds access
 as the mistake above; the program builds and then stops with the same trap. The
@@ -304,18 +328,22 @@ count" out loud whenever the two numbers get mixed, and write the last index as
 read-only down to its items, so assigning to one is rejected before the program
 is built:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/scores.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const scores = [5]i32{ 90, 72, 85, 60, 98 };
 
 pub fn main() void {
     scores[0] = 100;
 }
-</pre>
-<pre>
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/scores.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const_mistake.z98:4:12: error[3002]: cannot assign to immutable variable
     scores[0] = 100;
             ^
-</pre>
+</pre></td></tr></table>
 <p>
 The caret points at the index inside the brackets, and the message is the one
 chapter 6 met for a <tt>const</tt> variable and chapter 11 for a field:

@@ -102,13 +102,13 @@ Three languages, one machine. The columns are the questions that decide an era
 project: what builds it, where memory comes from, how failure is reported, and
 what the compiler checks for you.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Language</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Toolchain</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Memory</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Failure</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>What the compiler checks</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Language</b></th>
+<th align="left"><b>Toolchain</b></th>
+<th align="left"><b>Memory</b></th>
+<th align="left"><b>Failure</b></th>
+<th align="left"><b>What the compiler checks</b></th>
 </tr>
 <tr>
 <td valign="top"><b>C89</b></td>
@@ -153,17 +153,21 @@ the check and the program continues with bad data. Z98 puts the failure in the
 function's type &mdash; <tt>error{...}!T</tt> &mdash; so it cannot be ignored
 by accident:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3015]: error union result is ignored; use 'try', 'catch', or assign the result
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>try</tt> may only appear in a function whose return type carries the error;
 using it in a <tt>void</tt> function is rejected before the program is built:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3075]: expected type 'void', found error set
 note: function cannot return an error
-</pre>
+</pre></td></tr></table>
 <p>
 The C89 program ran a forgotten check until it crashed on a user's machine.
 The Z98 program does not build.
@@ -176,9 +180,11 @@ has no idea where the array ends. A bound computed from the wrong variable
 reads or writes whatever follows. Z98 slices carry their length, and indexing
 is checked. A bound the compiler can see is rejected at compile time:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3062]: index 5 outside array of length 3
-</pre>
+</pre></td></tr></table>
 <p>
 A bound that only exists at runtime traps under the default safety mode
 (<tt>-fsafe</tt>) instead of corrupting memory. The same tilemap loader that
@@ -194,9 +200,11 @@ reset. There is no per-object <tt>free</tt> to double, and no wrong pointer to
 pass to it. Allocation failure is an error union, so an exhausted arena is a
 caught error rather than a null dereference:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/game_loop.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 error.OutOfMemory
-</pre>
+</pre></td></tr></table>
 <p>
 The arena's own limit is honest and small: memory lives until the reset, so
 the discipline is choosing the reset level well. That is one decision,
@@ -213,9 +221,11 @@ splits the case in the type system: <tt>*T</tt> is not nullable, and absence is
 because the type does not allow one. When the analyzer cannot prove a
 dereference safe, it says so:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 warning[3037]: potential null pointer dereference
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h220">The cast that silently truncated</h3>
 <p>
@@ -225,11 +235,13 @@ checks them. An implicit width mismatch at a declaration warns; a
 const or volatile discard is an error; a checked cast traps in the safety mode
 if the value does not fit:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 warning[3000]: type mismatch in variable declaration -- initialization type may not be compatible with declared type
 error[3000]: cannot implicitly discard 'volatile' qualifier; use @volatileCast to remove it
 panic: integer cast overflow in @intCast
-</pre>
+</pre></td></tr></table>
 <p>
 Those are the failure modes that made 1998 software expensive to get right.
 Z98 does not make them a checklist of features: it makes them things the
@@ -251,7 +263,9 @@ The C89 shape is an enum tag, a union payload, a <tt>malloc</tt>/<tt>free</tt>
 per node, and a status <tt>int</tt> threaded through every call. This is era
 framing, the pattern every C programmer of the period wrote:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/game_loop.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 typedef enum { E_NUM, E_NEG, E_ADD, E_SUB, E_MUL, E_DIV } EKind;
 
 typedef struct Expr {
@@ -284,7 +298,7 @@ static int eval(const Expr *e, int *out)
     default: return -1;
     }
 }
-</pre>
+</pre></td></tr></table>
 <p>
 The compiler cannot see the conventions. Nothing ties the tag to the union
 member. Nothing makes a caller check the status. Nothing pairs the
@@ -297,7 +311,9 @@ member. Nothing makes a caller check the status. Nothing pairs the
 The Z98 shape makes the tag and the payload one type, makes the switch
 exhaustive and payload-binding, and puts the failure in the return type:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/game_loop.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Bin = struct { l: u32, r: u32 };
 
 const Expr = union(enum) {
@@ -324,7 +340,7 @@ fn eval(nodes: []Expr, i: u32) error{DivideByZero}!i32 {
         else => unreachable,
     }
 }
-</pre>
+</pre></td></tr></table>
 <p>
 The tag and the payload cannot drift apart; the switch binds the payload to a
 name, so <tt>b.l</tt> is a <tt>u32</tt>. The failure is written into the
@@ -343,7 +359,9 @@ The first runnable program is that evaluator, complete:
 arena, constructs <tt>(2+3)*(10-4)/2</tt>, evaluates it, then evaluates
 <tt>10/(10-10)</tt> and catches the error.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/game_loop.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 const Bin = struct { l: u32, r: u32 };
@@ -408,12 +426,14 @@ pub fn main() !void {
     };
     std.io.print("unreachable\n", .{});
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Build the compiler once from the committed seed, then emit and compile the
 program, exactly as in chapter 2:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol2/lisp_eval.z98
 $ cd /tmp/manual_out &amp;&amp; sh build_target.sh linux lisp_eval
@@ -422,7 +442,7 @@ Built: lisp_eval
 $ ./lisp_eval
 eval((2+3)*(10-4)/2) = 15
 eval(10/(10-10)) caught DivideByZero
-</pre>
+</pre></td></tr></table>
 <p>
 The first line is the successful evaluation: <tt>(2+3)</tt> is 5,
 <tt>(10-4)</tt> is 6, the product is 30, and 30/2 is 15. The second line is
@@ -444,7 +464,9 @@ loading a tilemap &mdash; and in the cleanup code that surrounded both.
 C89 passes a bare pointer and a separate count, and trusts the loop bound.
 This is era framing:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/game_loop.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 typedef struct { int x, y, vx, vy; } Entity;
 
 void update(Entity *e, int dt) {
@@ -460,11 +482,13 @@ void step(Entity *world, int n, int dt) {
     int i;
     for (i = 0; i &lt; n; i++) update(&amp;world[i], dt);
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Z98 keeps the arithmetic and attaches the length to the data:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/game_loop.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Entity = struct { x: i32, y: i32, vx: i32, vy: i32 };
 
 fn update(e: *Entity, dt: i32) void {
@@ -481,7 +505,7 @@ fn step(world: []Entity, dt: i32) void {
         update(&amp;world[i], dt);
     }
 }
-</pre>
+</pre></td></tr></table>
 <p>
 The win is not shorter code. The win is that <tt>world</tt> carries its own
 length, so there is no separate <tt>n</tt> to pass or to get wrong, and the
@@ -496,7 +520,9 @@ the allocation, filling with a manually computed index, checking the fill
 status, and freeing every path out. Length is a variable the caller keeps
 beside the pointer:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/game_loop.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 static int load_map(unsigned char *map, int w, int h)
 {
     int r, c;
@@ -512,13 +538,15 @@ if (map == NULL) { cleanup(); return -1; }
 if (load_map(map, w, h) != 0) { free(map); return -1; }
 /* ... use map ... */
 free(map);
-</pre>
+</pre></td></tr></table>
 <p>
 In Z98 the loader returns either a slice or an error, and the slice carries
 its length. The allocation failure is in the type, and there is no
 <tt>free</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/game_loop.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn loadMap(arena: *std.arena.Arena, w: usize, h: usize) ![]u8 {
     const raw = try std.arena.alloc(arena, w * h);
     const map = @ptrCast([*]u8, raw)[0..w * h];
@@ -531,7 +559,7 @@ fn loadMap(arena: *std.arena.Arena, w: usize, h: usize) ![]u8 {
     }
     return map;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Three things are gone from the call site: the <tt>malloc</tt> result check
 (<tt>try</tt> replaces it), the separate width and height bookkeeping
@@ -548,7 +576,9 @@ C89 cleanup is a convention around a label: each resource is released in
 reverse order at one exit, and every early return must jump there. This is era
 framing:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/game_loop.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 static int load_save(World *w)
 {
     FILE *f = NULL;
@@ -570,19 +600,21 @@ cleanup:
     if (f != NULL) fclose(f);
     return rc;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Z98 writes the cleanup next to the thing it cleans up, and the compiler lays
 the exits out:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/game_loop.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn loadSave(ok: bool) !void {
     defer std.io.print("save slot closed\n", .{});
     errdefer std.io.print("save slot rolled back\n", .{});
     if (!ok) return error.Corrupt;
     std.io.print("save slot loaded\n", .{});
 }
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>defer</tt> runs at every scope exit; <tt>errdefer</tt> runs only when the
 scope leaves with an error. The C89 version's correctness depends on every
@@ -597,7 +629,9 @@ The second runnable program puts the pieces together:
 loads and measures a tilemap, runs a four-step patrol coroutine, then loads a
 save slot on the success and error paths.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/game_loop.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 const Entity = struct { x: i32, y: i32, vx: i32, vy: i32 };
@@ -685,11 +719,13 @@ pub fn main() void {
         std.io.print("corrupt save rejected\n", .{});
     };
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Run it the same way. The compiler is already built:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol2/game_loop.z98
 $ cd /tmp/manual_out &amp;&amp; sh build_target.sh linux game_loop
 Building for linux...
@@ -704,7 +740,7 @@ save slot closed
 save slot rolled back
 save slot closed
 corrupt save rejected
-</pre>
+</pre></td></tr></table>
 <p>
 The first two lines are the stepped entities: the first moved to (17,7) and
 kept its velocity; the second moved to (81,54) without hitting a wall. The
@@ -728,7 +764,9 @@ The state machine is the honest baseline. A patrol that walks four steps and
 pauses between them needs a state word, an index, and a <tt>switch</tt> that
 knows where to re-enter. This is era framing:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/game_loop.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 typedef struct { int state; int i; Entity *e; } Patrol;
 
 /* returns 1 while suspended, 0 when finished */
@@ -744,12 +782,14 @@ int patrol_step(Patrol *p)
     default: return 0;
     }
 }
-</pre>
+</pre></td></tr></table>
 <p>
 In Z98 the routine is written in the order it happens, and the pause is a
 statement:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/game_loop.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn patrol(e: *Entity) void {
     var i: i32 = 0;
     while (i &lt; 4) : (i += 1) {
@@ -757,7 +797,7 @@ fn patrol(e: *Entity) void {
         _ = @asyncSuspend(null);
     }
 }
-</pre>
+</pre></td></tr></table>
 <p>
 What was deleted: the state word, the index field, the re-entry
 <tt>switch</tt>, and the calling convention that told the caller whether to
@@ -792,7 +832,9 @@ operator overloading lets the standard library read naturally. When the memory
 budget carries the vtables and the exception machinery, C++98 gives leverage
 Z98 deliberately does not. A short era-framing sketch:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/game_loop.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 template &lt;typename T&gt;
 class Stack {
 public:
@@ -810,7 +852,7 @@ private:
     T *data;
     int count;
 };
-</pre>
+</pre></td></tr></table>
 <p>
 The destructor is automatic, the container works for any <tt>T</tt>, and
 <tt>pop</tt> reports failure the C89 way, through a status and an
@@ -837,10 +879,10 @@ The limits are real and worth stating plainly. None of them is a dead end;
 each has a shape era programmers already used, and the shape still works on
 this compiler.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Limit</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>The way over it</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Limit</b></th>
+<th align="left"><b>The way over it</b></th>
 </tr>
 <tr>
 <td valign="top">No generics or templates</td>
@@ -954,9 +996,11 @@ removed, and it re-introduces the bug the slice was there to prevent.
 <b>Expecting method syntax.</b> <tt>e.update(dt)</tt> is not a method call
 with a different spelling; it is a member lookup, and it fails:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3060]: no field or member function named 'update' in struct type
-</pre>
+</pre></td></tr></table>
 <p>
 Write the free function and pass the receiver: <tt>update(&amp;e, dt)</tt>.
 </p>
@@ -964,9 +1008,11 @@ Write the free function and pass the receiver: <tt>update(&amp;e, dt)</tt>.
 <b>Expecting generics or <tt>comptime</tt>.</b> A <tt>comptime</tt> type
 parameter does not parse:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[2000]: expected ':' but found identifier
-</pre>
+</pre></td></tr></table>
 <p>
 Write one function for the concrete type, or a small concrete container. The
 limits table above is the map; C++98 is the tool when a type must genuinely
@@ -992,9 +1038,11 @@ to interleave work.
 <tt>switch</tt> needs an <tt>else</tt> prong, even when the union is fully
 covered:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3068]: switch must have an 'else' prong
-</pre>
+</pre></td></tr></table>
 <p>
 For an exhaustive switch on a tagged union, <tt>else =&gt; unreachable</tt> is
 the spelled-out promise that the prong can never run.

@@ -91,7 +91,9 @@ guess it: the name is written in a comment above each definition, one
 Emit the tree. Create the output directory first: the compiler creates files
 but not the directory that holds them. The command is silent on success.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight
 $ rm -rf /tmp/manual_out
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol2/arena.z98
@@ -108,7 +110,7 @@ std_net_A15200CC.c    std_net_A15200CC.h
 zig_compat.h          zig_pal.c
 zig_runtime.c         zig_runtime.h
 zig_special_types.h
-</pre>
+</pre></td></tr></table>
 <p>
 Your module, <tt>arena.z98</tt>, became <tt>arena_F3DC0DA4.c</tt>; each standard
 module it pulled in got its own hashed file. The hash suffix is derived from the
@@ -126,7 +128,9 @@ Build the tree once the ordinary way, so you know the program runs before you
 attach a debugger. The emitted <tt>build_target.sh</tt> carries the exact flags
 and link order for the target.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /tmp/manual_out
 $ timeout 120 sh build_target.sh linux arena
 Building for linux...
@@ -141,7 +145,7 @@ caught: error.OutOfMemory
 perm=3 4 scratch=5 6
 perm used=8 scratch used=8
 scratch used after reset=0 perm used=8
-</pre>
+</pre></td></tr></table>
 <p>
 The script prints a long list of warnings from the emitted runtime (unused
 static helpers); that is why the supported flags include <tt>-Wno-&hellip;</tt>
@@ -161,7 +165,9 @@ its own headers by angle brackets &mdash; <tt>#include
 the include path, not next to the including file. A relative <tt>-I .</tt> run
 from somewhere else points at that somewhere else:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight
 $ timeout 120 gcc -m32 -std=c89 -I . -c /tmp/manual_out/arena_F3DC0DA4.c -o /tmp/manual_out/arena.o
 In file included from /tmp/manual_out/arena_F3DC0DA4.h:9,
@@ -170,15 +176,17 @@ In file included from /tmp/manual_out/arena_F3DC0DA4.h:9,
     6 | #include &lt;net_prelude.h&gt;
       |          ^~~~~~~~~~~~~~~
 compilation terminated.
-</pre>
+</pre></td></tr></table>
 <p>
 The header is sitting in <tt>/tmp/manual_out</tt>, but the include path never
 reached it. The fix is either to run from inside the directory, exactly as the
 build script does, or to name the directory absolutely:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 gcc -m32 -std=c89 -I /tmp/manual_out -c /tmp/manual_out/arena_F3DC0DA4.c -o /tmp/manual_out/arena.o
-</pre>
+</pre></td></tr></table>
 <p>
 Both work; the absolute <tt>-I</tt> is the one to reach for when a script or a
 <tt>Makefile</tt> invokes <tt>gcc</tt> from a different working directory. The
@@ -195,12 +203,14 @@ Rebuild with debug information. The emitted script intentionally omits
 debugging, rebuild the C by hand with <tt>-g</tt> added and <tt>-O0</tt> kept,
 from inside the emitted directory:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /tmp/manual_out
 $ timeout 120 gcc -m32 -std=c89 -O0 -g -Wall -Wno-long-long -Wno-pointer-sign \
       -Wno-implicit-function-declaration -I . -c *.c
 $ timeout 120 gcc -m32 -O0 *.o -o arena_g
-</pre>
+</pre></td></tr></table>
 <p>
 Nothing Z98-specific happens here. <tt>-g</tt> is ordinary gcc debug
 information, and the layout it records is the Z98 layout, because the generated
@@ -216,7 +226,9 @@ The error is silent, so add <tt>-g</tt> the first time.
 Start a session at the C entry point. This is a real batch session against the
 arena binary:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ gdb -batch -ex 'set pagination off' -ex 'break main' -ex run \
       -ex 'bt' -ex 'info line' --args ./arena_g
 Breakpoint 1 at 0x31e5: file arena_F3DC0DA4.c, line 406.
@@ -225,7 +237,7 @@ Breakpoint 1, main () at arena_F3DC0DA4.c:406
 406	    zF_780653D2___module_init();
 #0  main () at arena_F3DC0DA4.c:406
 Line 406 of "arena_F3DC0DA4.c" starts at address 0x&hellip; &lt;main+29&gt; and ends at 0x&hellip; &lt;main+34&gt;.
-</pre>
+</pre></td></tr></table>
 <p>
 You asked for <tt>main</tt> and got a <tt>main</tt>, but not yours. The emitted
 tree has two: the C entry point, which initializes the modules and then calls
@@ -241,7 +253,9 @@ can be ignored.
 Find your function and break on it. The mangled name is printed above each
 definition, so one <tt>grep</tt> on the plain name finds it:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ grep -n 'Point_init' arena_F3DC0DA4.c
 30:/* Point_init */
 31:zT_D17889A1_EU_47 zF_3439BCE0_Point_init(zT_F22A6288_Arena* arena, int x, int y) {
@@ -249,8 +263,10 @@ $ grep -n 'Point_init' arena_F3DC0DA4.c
 176:    zT_42 = zF_3439BCE0_Point_init(zT_34, (int)((int)zT_38), (int)((int)zT_40));
 312:    zT_31 = zF_3439BCE0_Point_init(zT_23, (int)((int)zT_27), (int)((int)zT_29));
 328:    zT_45 = zF_3439BCE0_Point_init(zT_37, (int)((int)zT_41), (int)((int)zT_43));
-</pre>
-<pre>
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ gdb -batch -ex 'set pagination off' \
       -ex 'break zF_3439BCE0_Point_init' -ex run \
       -ex 'print x' -ex 'print y' -ex 'bt' --args ./arena_g
@@ -265,7 +281,7 @@ $2 = 4
 #1  0x&hellip; in zF_7F2346E9_single () at arena_F3DC0DA4.c:144
 #2  0x&hellip; in zF_EA90E208_main () at arena_F3DC0DA4.c:384
 #3  0x&hellip; in main () at arena_F3DC0DA4.c:409
-</pre>
+</pre></td></tr></table>
 <p>
 That is the whole technique. The breakpoint resolved to a generated file and
 line; the arguments are the arguments your Z98 function declared; the backtrace
@@ -291,7 +307,9 @@ marker-instrumented tree whose extra comment lines shift the generated line
 numbers, so keep it apart from the plain build you debug with <tt>gdb</tt>.
 Capture the stream to a file, because it is larger than a terminal should show:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight
 $ rm -rf /tmp/manual_markers
 $ mkdir -p /tmp/manual_markers
@@ -308,16 +326,18 @@ DC:k4n0t4
 DC:k5n0t5
 DC:k6n0t6
 DC:k7n0t7
-</pre>
+</pre></td></tr></table>
 <p>
 and near the end, as the emitter writes forward declarations and bodies:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ grep -a -A2 'FWD:n=400 m=9' markers.txt
 FWD:n=400 m=9
 P0:lc=2
 FE:p0
-</pre>
+</pre></td></tr></table>
 <p>
 Then filter it. <tt>DC:k&lt;kind&gt;n&lt;name&gt;t&lt;id&gt;</tt> comes from
 the type registry and announces a new type; <tt>INT:new&lt;id&gt;</tt> is the
@@ -326,7 +346,9 @@ one. <tt>arena &lt;name&gt;: grew old -&gt; new</tt> is the allocator reporting
 a bucket growth, and the names &mdash; <tt>perm</tt>, <tt>module</tt>,
 <tt>scratch</tt> &mdash; are the compiler's own memory tiers.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ grep -a -c '^INT:new' markers.txt
 1259
 $ grep -a '^DC:' markers.txt | head -5
@@ -339,7 +361,7 @@ $ grep -a '^arena ' markers.txt | tail -3
 arena scratch: grew 65536 -> 131072
 arena scratch: grew 131072 -> 262144
 arena scratch: grew 262144 -> 524288
-</pre>
+</pre></td></tr></table>
 <p>
 Read the raw capture with <tt>grep -a</tt>, never <tt>strings</tt>: the marker
 channel can carry bytes that <tt>strings</tt> silently drops. Two cautions.
@@ -377,23 +399,27 @@ When you want Z98 source lines instead of generated-C lines, ask the compiler
 for the map and build the debuggee with debug information. The map is written
 only with <tt>-d</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -d --output-dir /tmp/dbg_out hello.z98
 $ ls /tmp/dbg_out/*.z98dbg.*
 hello_&lt;HASH&gt;.z98dbg.syms  hello_&lt;HASH&gt;.z98dbg.lines  hello_&lt;HASH&gt;.z98dbg.cnames
-</pre>
+</pre></td></tr></table>
 <p>
 Linux (DWARF-in-ELF), mingw (DWARF-in-PE), and MSVC 6 (embedded COFF) are the
 three supported debug-info shapes; OpenWatcom emits DWARF-in-PE by default:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 # Linux
 gcc -m32 -std=c89 -O0 -g -gdwarf-2 -fno-omit-frame-pointer -I . -c *.c
 # mingw 9x ABI (DWARF-in-PE)
 i686-w64-mingw32-gcc -m32 -std=c89 -O0 -g -gdwarf-2 -fno-omit-frame-pointer -DZIG_NO_CRT -I . -c *.c
 # MSVC 6 (embedded COFF line records, not PDB; /Oy- keeps frame pointers)
 cl /Z7 /Oy- /c *.c  &amp;&amp;  link /DEBUG /DEBUGTYPE:COFF ...
-</pre>
+</pre></td></tr></table>
 <p>
 Then run <tt>z9dbg &lt;prog&gt;</tt>. Commands are
 <tt>break &lt;file&gt;:&lt;line&gt;</tt>, <tt>continue</tt>, <tt>step</tt>,

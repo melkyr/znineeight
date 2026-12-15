@@ -24,7 +24,9 @@ the variable to the program from chapter 5.
 </p>
 
 <h2 id="h26">The program</h2>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/types.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 pub fn main() !void {
@@ -49,7 +51,7 @@ pub fn main() !void {
     std.io.print("sizeOf(f32)    = {}\n", .{@sizeOf(f32)});
     std.io.print("sizeOf(usize)  = {}\n", .{@sizeOf(usize)});
 }
-</pre>
+</pre></td></tr></table>
 <p>
 It declares four values, changes two of them, and prints each value and the size
 of its type. Nothing else happens; the program is a tour of the pieces a
@@ -141,8 +143,8 @@ answered at compile time and becomes an ordinary number in the program.
 Five of the names in the program are types. They are not arbitrary: each one
 says how many bytes a value takes and therefore how large the value may be.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
 <th align="left">Type</th>
 <th align="left">Holds</th>
 <th align="left">Bytes</th>
@@ -219,7 +221,9 @@ The commands are the ones from chapter 5, with <tt>types</tt> in place of
 <tt>hello</tt>. The compiler is still at <tt>/tmp/manual_seed</tt>, built in
 chapter 4:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol1/types.z98
 $ cd /tmp/manual_out &amp;&amp; sh build_target.sh linux types
@@ -235,7 +239,7 @@ sizeOf(u8)     = 1
 sizeOf(bool)   = 1
 sizeOf(f32)    = 4
 sizeOf(usize)  = 4
-</pre>
+</pre></td></tr></table>
 <p>
 Read the output one line at a time. The first four lines are the values:
 <tt>count</tt> is 42 because the program added one to 41, <tt>max_u8</tt> is the
@@ -253,14 +257,18 @@ The program builds for Win9x exactly as <tt>hello</tt> did. The same
 produces a console <tt>types.exe</tt> that prints the same nine lines.
 OpenWatcom is not installed on the development host, so this <tt>build_owc.bat</tt> path is emitted and documented, not run here; the screenshot below will be captured on real hardware.
 </p>
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 7 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 1.6.1</b> &mdash; Running <tt>types.exe</tt> under Windows 98.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 7. Running <tt>types.exe</tt> under Windows 98.</i></p>
 
 <h2 id="h265">Common mistakes</h2>
 <p>
@@ -271,11 +279,13 @@ recognize.
 <b>Using a variable before giving it a value.</b> A <tt>var</tt> with no
 initializer is rejected, not silently zero-filled:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/types.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 types.z98:4:4: error[3014]: variable must be initialized; use '= undefined' to opt out
     var x: i32;
     ^^^^^^^^^^^
-</pre>
+</pre></td></tr></table>
 <p>
 The message names the fix: write a starting value, or <tt>= undefined</tt> if you
 really mean an empty slot. A value read from an uninitialized variable would be
@@ -285,11 +295,13 @@ garbage, so the compiler refuses to let the program get that far.
 <b>Trying to change a <tt>const</tt>.</b> The value is fixed at the declaration
 and cannot be reassigned:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/types.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 types.z98:5:4: error[3002]: cannot assign to immutable variable
     limit = 11;
     ^^^^^
-</pre>
+</pre></td></tr></table>
 <p>
 The caret points at the name, not at the value. If the value must change, declare
 it <tt>var</tt>.
@@ -299,10 +311,12 @@ it <tt>var</tt>.
 dangerous. A <tt>u8</tt> holds 0 to 255; put 300 into one and the compiler says
 nothing, the program builds, and it prints 44:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ./types
 b = 44
-</pre>
+</pre></td></tr></table>
 <p>
 300 wrapped around to 44, the same way the hands of a clock wrap around. The
 width of the type is the whole story. The same thing happens at run time when a
@@ -313,13 +327,15 @@ under the default safety checks it stops with a trap instead of a wrong number.
 <b>Mixing two integer types without a cast.</b> The compiler warns but does not
 stop. Here a <tt>u8</tt> is stored into an <tt>i32</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/types.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 types.z98:5:4: warning[3000]: type mismatch in variable declaration &mdash; initialization type may not be compatible with declared type
     var m: i32 = b;
     ^^^^^^^^^^^^^^^
 note: source: u8
 note: target: i32
-</pre>
+</pre></td></tr></table>
 <p>
 The program still builds and runs; the warning is a nudge, not a wall. The same
 warning appears when you mix <tt>i32</tt> and <tt>usize</tt>: on this target both

@@ -92,11 +92,11 @@ concrete, so a friction that is only a sentence here is a chapter later. Every
 item is stated as a fact about the current toolchain, and the two items that
 cannot be reproduced on this host are marked as observed.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>The friction</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>The way over</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Where it lands</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>The friction</b></th>
+<th align="left"><b>The way over</b></th>
+<th align="left"><b>Where it lands</b></th>
 </tr>
 <tr>
 <td valign="top">OpenWatcom's C89 dialect is not gcc's</td>
@@ -163,9 +163,11 @@ gcc/mingw, <tt>build_target.bat</tt> for MSVC's <tt>cl</tt>, and
 3-line compatibility alias). The OpenWatcom no-CRT script compiles every module
 with a command of exactly this shape:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 wcc386 /dZIG_WIN32 /dZIG_NO_CRT /bt=nt /zl /sg /i=. hello_F63FD80A.c
-</pre>
+</pre></td></tr></table>
 <p>
 and links with <tt>wlink system console op q opt stack=65536 &hellip; library
 wsock32</tt>. Read the flags as the dialect in miniature. <tt>/dZIG_WIN32</tt>
@@ -235,22 +237,26 @@ The closure is the whole point &mdash; a self-compiling compiler that produces
 a different binary on the second pass is not finished. Here is the gate from
 this host, run with the recipe in the box below:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 [seed] hop1 binary md5: 8216fedc8dd69db084d453be80f3c010
 [seed] hop2 binary md5: 8216fedc8dd69db084d453be80f3c010
 [seed] two-hop closure OK: hop1 == hop2 == 8216fedc8dd69db084d453be80f3c010
 [seed] recorded fixed point OK: 8216fedc8dd69db084d453be80f3c010
 === [seed] Done: /tmp/manual_seed ===
-</pre>
+</pre></td></tr></table>
 <p>
 The recipe that produces that gate is one command, run from the repository
 root:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 FIXED_POINT_MD5=8216fedc8dd69db084d453be80f3c010 \
   bash scripts/seed/build_from_seed.sh \
     release/seed/zig1-seed.tgz /tmp/manual_seed
-</pre>
+</pre></td></tr></table>
 <p>
 The <tt>FIXED_POINT_MD5</tt> is optional; when set, the script refuses to
 succeed unless the closure lands on the known seed version. When it is unset,
@@ -291,12 +297,14 @@ close to your source, and gdb finds it without ceremony. Rebuild the emitted
 program by hand with debug information, and a batch gdb session stops exactly
 where you asked:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 Breakpoint 1 at 0x24df: file hello_F63FD80A.c, line 16.
 Breakpoint 1, main () at hello_F63FD80A.c:16
 16	    zF_780653D2___module_init();
 #0  main () at hello_F63FD80A.c:16
-</pre>
+</pre></td></tr></table>
 <p>
 The invocation is ordinary gdb over a binary built with <tt>gcc -m32 -g</tt>.
 The one adjustment is that the file names are the emitter's, not yours: the
@@ -336,29 +344,35 @@ the location is exact, and then it is on you.
 Numbering is real. A few wrong programs show the shape. Asking <tt>print</tt>
 for a format specifier it does not know:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 /tmp/t6/bad_print.z98:4:17: error[3013]: invalid print format specifier
     std.io.print("{q}\n", .{1});
                  ^^^^^^^
-</pre>
+</pre></td></tr></table>
 <p>
 Calling a method on a struct in a language with no methods:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 /tmp/t6/bad_method.z98:9:29: error[3060]: no field or member function named 'mag' in struct type
     std.io.print("{}\n", .{p.mag()});
                              ^^^
 /tmp/t6/bad_method.z98:3: note: struct declared here
-</pre>
+</pre></td></tr></table>
 <p>
 and a plain syntax slip, reported by the parser before the semantic phases even
 run:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 /tmp/t6/bad_syntax.z98:1:4: error[2000]: expected ';' but found identifier
 use std.io;
     ^^^
-</pre>
+</pre></td></tr></table>
 <p>
 Read one diagnostic and you can see its four parts: the
 <tt>file:line:column</tt> location, the bracket code, the message, and the

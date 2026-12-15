@@ -64,14 +64,16 @@ Diagnostics</a>.</li>
 Read one diagnostic from the first line to the last. Compile a program that
 uses a name it never declared:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight
 $ mkdir -p /tmp/manual_out/err1
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/err1 docs/sf/manuals/src/vol1/errors/err1.z98
 docs/sf/manuals/src/vol1/errors/err1.z98:7:36: error[20]: identifier 'total' is not declared or imported in this module
     std.io.print("total is {}\n", .{total});
                                     ^^^^^
-</pre>
+</pre></td></tr></table>
 <p>
 Four pieces, each with one job. The header is
 <tt>file:line:column: level[code]: message</tt>: the line is counted from 1,
@@ -86,10 +88,12 @@ caret shows: nothing named <tt>total</tt> is declared here.
 The compiler reports the errors it finds and emits no program. The exit
 status proves it:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ echo $?
 2
-</pre>
+</pre></td></tr></table>
 <p>
 The fix is to use a name that exists. The only variable in
 <tt>err1.z98</tt> is <tt>count</tt>; a second print of the same value should
@@ -104,7 +108,9 @@ diagnostic &mdash; not simply the digits in the code's name. Many sites pass
 the enum member's position, so <tt>anytype</tt> (named
 <tt>ERR_2012_ANYTYPE_NOT_SUPPORTED</tt>) prints <tt>error[16]</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out/anytype
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/anytype repro/mi_matrix/anytype_reject_xmod/main.zig
 repro/mi_matrix/anytype_reject_xmod/main.zig:11:15: error[16]: anytype not supported in Z98
@@ -119,7 +125,7 @@ fn returnsAny() anytype { }
 repro/mi_matrix/anytype_reject_xmod/main.zig:14:18: error[16]: anytype not supported in Z98
 fn nested(cb: fn (anytype) void) void {}
                   ^^^^^^^
-</pre>
+</pre></td></tr></table>
 <p>
 The <tt>2012</tt> is only a label on the enum member; here the compiler printed
 the member's position, <tt>16</tt>. The two numbers do not track each other, and
@@ -144,7 +150,9 @@ does not. Warnings are printed at normal exit, and the program is still
 emitted. This compiler repro leaks eight allocations in labeled blocks and
 loops:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out/leaks
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/leaks repro/labeled_analyzer.z98
 warning[3038]: memory leak: pointer 'p' not freed
@@ -159,7 +167,7 @@ $ echo $?
 0
 $ ls /tmp/manual_out/leaks/*.c | wc -l
 6
-</pre>
+</pre></td></tr></table>
 <p>
 Eight warnings and exit status 0, with the program's C files written. A
 warning tells you the compiler found something to report but will still build
@@ -177,7 +185,9 @@ The <tt>note:</tt> lines come last and belong to the diagnostic above them. A
 type mismatch prints two of them, one for each side of the mismatch. Compile a
 type-alias value used in a value position:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out/alias
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/alias repro/mi_matrix/alias_value_reject_xmod/main.zig
 ...
@@ -193,7 +203,7 @@ repro/mi_matrix/alias_value_reject_xmod/main.zig:17:11: error[3000]: type mismat
 note: source: type
 note: target: i32
 ...
-</pre>
+</pre></td></tr></table>
 <p>
 The message belongs to <tt>ERR_3000_TYPE_MISMATCH</tt>; this site passed the
 literal code <tt>3000</tt> (the enum member's position is <tt>19</tt>). The
@@ -212,14 +222,16 @@ name as a value: return a real <tt>i32</tt>, or remove the binding.
 The other note kind carries a position of its own. The shadowing reject ends
 with the location of the declaration that is being hidden:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out/err5
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/err5 docs/sf/manuals/src/vol1/errors/err5.z98
 docs/sf/manuals/src/vol1/errors/err5.z98:6:14: error[3057]: local declaration shadows an earlier declaration in an enclosing scope
         const count: i32 = 5;
               ^^^^^
 docs/sf/manuals/src/vol1/errors/err5.z98:4: note: previous declaration here
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>error[3057]</tt> is <tt>ERR_3057_LOCAL_SHADOW</tt>. The main caret marks
 the inner <tt>count</tt>; the <tt>note:</tt> points at line 4, where the outer
@@ -232,7 +244,9 @@ assignment to the outer <tt>var</tt> if the block meant to change it.
 Some notes explain the rule the site depends on. Let a <tt>try</tt> appear in
 a function that does not return an error union:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out/try
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/try repro/mi_matrix/try_return_type_reject_xmod/main.zig
 ...
@@ -246,7 +260,7 @@ repro/mi_matrix/try_return_type_reject_xmod/main.zig:61:4: error[3075]: expected
     ^^^
 note: consider omitting 'try'
 ...
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>error[3075]</tt> is <tt>ERR_3075_TRY_ENCLOSING_RETURN</tt>. This fixture
 reports nine of them; the ellipses stand for the sites not shown. Both shown
@@ -263,7 +277,9 @@ note suggests dropping the <tt>try</tt>. The rules for error sets and
 With that vocabulary, a diagnostic reads as a sentence. Compile each of the
 five shipped error samples and match the line the compiler prints:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out/err2 /tmp/manual_out/err3 /tmp/manual_out/err4
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/err2 docs/sf/manuals/src/vol1/errors/err2.z98
 docs/sf/manuals/src/vol1/errors/err2.z98:4:4: error[3014]: variable must be initialized; use '= undefined' to opt out
@@ -277,7 +293,7 @@ $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/err4 docs/sf/manu
 docs/sf/manuals/src/vol1/errors/err4.z98:3:0: error[3003]: missing return: not all control paths return a value
 fn sign(n: i32) i32 {
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-</pre>
+</pre></td></tr></table>
 <p>
 The caret width is part of the message. <tt>error[3014]</tt>
 (<tt>ERR_3014_USE_OF_UNDEFINED_VARIABLE</tt>) spans the whole declaration, so
@@ -298,12 +314,12 @@ the fix. The names and emission sites are catalogued in
 <b>Printed</b> column lists the enum ordinals and omits the literal numeric
 codes.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Printed</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Name</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>What it means</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Fix</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Printed</b></th>
+<th align="left"><b>Name</b></th>
+<th align="left"><b>What it means</b></th>
+<th align="left"><b>Fix</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>error[16]</tt></td>
@@ -407,14 +423,16 @@ switch on the tag instead of copying it into a local first.
 Read the exit status last. It is the one-line summary the message stream does
 not give you:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/err1 docs/sf/manuals/src/vol1/errors/err1.z98 >/dev/null 2>&1
 $ echo $?
 2
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/leaks repro/labeled_analyzer.z98 >/dev/null 2>&1
 $ echo $?
 0
-</pre>
+</pre></td></tr></table>
 <p>
 Status 2 means errors and no program; status 0 means success, even when
 warnings were printed. A status 1 is the compiler reporting a problem with

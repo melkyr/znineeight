@@ -70,11 +70,13 @@ for what belongs on a release.</li>
 Start at the repository root and clear a staging directory. Everything is built
 under <tt>/tmp</tt> so nothing lands in the working tree.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight
 $ rm -rf /tmp/z98_disk
 $ mkdir -p /tmp/z98_disk/out
-</pre>
+</pre></td></tr></table>
 <p>
 The compiler will not create its output directory, so <tt>mkdir -p</tt> comes
 first.
@@ -86,18 +88,22 @@ Emit the self-contained Windows tree into the staging directory.
 <tt>-osw</tt> selects the Windows target; drop it (or use <tt>-osl</tt>) for the
 Linux distribution. The command is silent on success.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -osw -o /tmp/z98_disk/out docs/sf/manuals/src/vol1/hello.z98
 $ echo "emit rc=$?"
 emit rc=0
-</pre>
+</pre></td></tr></table>
 </li>
 <li id="step3">
 <p>
 Read what the compiler wrote. It is not one <tt>.c</tt> file; it is every
 translation unit the build needs, side by side.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /tmp/z98_disk/out &amp;&amp; ls -1
 build_owc.bat
 build_target.bat
@@ -115,15 +121,15 @@ zig_pal.c
 zig_runtime.c
 zig_runtime.h
 zig_special_types.h
-</pre>
+</pre></td></tr></table>
 <p>
 Read the listing in four groups, because that is what a release is:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Group</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Files</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Ship it?</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Group</b></th>
+<th align="left"><b>Files</b></th>
+<th align="left"><b>Ship it?</b></th>
 </tr>
 <tr>
 <td valign="top">Your module</td>
@@ -161,7 +167,9 @@ moves. Do not hard-code it; ship the scripts the compiler wrote.
 Drop the compiler's scratch files. It leaves hidden intermediate state beside
 the sources; none of it is source.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ls -1a /tmp/z98_disk/out | grep '^\.'
 .
 ..
@@ -174,7 +182,7 @@ $ ls -1a /tmp/z98_disk/out | grep '^\.'
 .zig1_side.tmp
 .zig1_side_iv.tmp
 $ rm -f /tmp/z98_disk/out/.zig1_*.tmp
-</pre>
+</pre></td></tr></table>
 </li>
 <li id="step5">
 <p>
@@ -182,7 +190,9 @@ Create the distributable directory and copy only the files the release needs.
 The explicit <tt>.c</tt>/<tt>.h</tt>/<tt>.sh</tt>/<tt>.bat</tt> globs copy the
 sources and scripts and leave the dot-files behind.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/z98_disk/floppy1
 $ cp /tmp/z98_disk/out/*.c /tmp/z98_disk/out/*.h /tmp/z98_disk/out/*.sh /tmp/z98_disk/out/*.bat /tmp/z98_disk/floppy1/
 $ ls -1 /tmp/z98_disk/floppy1
@@ -202,7 +212,7 @@ zig_pal.c
 zig_runtime.c
 zig_runtime.h
 zig_special_types.h
-</pre>
+</pre></td></tr></table>
 <p>
 If you prefer to keep the compiled <tt>hello.exe</tt> in the image, build it
 first with the emitted script (<tt>sh build_target.sh mingw hello</tt>) and it
@@ -216,7 +226,9 @@ Add the one file the compiler does not write: a short readme that says which
 script to run and what the program does. This is the only hand-written file in
 the release. Write it into the distributable directory with a here-document:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /tmp/z98_disk/floppy1
 $ cat &gt; README.TXT &lt;&lt;'EOF'
 Z98 hello - diskette 1 of 1
@@ -232,7 +244,7 @@ To rebuild:  run the script for the compiler you have -
              build_target.sh mingw (gcc/mingw).
              All three compile the same emitted C89 in this directory.
 EOF
-</pre>
+</pre></td></tr></table>
 </li>
 <li id="step7">
 <p>
@@ -240,21 +252,25 @@ Pack the diskette image. Change into the distributable directory and archive
 its contents from the top, so unpacking recreates the directory rather than
 nesting it.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /tmp/z98_disk/floppy1
 $ wc -c * | tail -1
 124763 total
 $ timeout 120 tar czf /tmp/z98_disk/z98-hello-floppy1.tar.gz .
 $ ls -l /tmp/z98_disk/z98-hello-floppy1.tar.gz
 -rw-r--r-- 1 node node 25391 Oct  5 17:52 /tmp/z98_disk/z98-hello-floppy1.tar.gz
-</pre>
+</pre></td></tr></table>
 <p>
 The zip form is the same operation with the era's archiver:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /tmp/z98_disk/floppy1
 $ timeout 120 zip -r /tmp/z98_disk/z98-hello-floppy1.zip .
-</pre>
+</pre></td></tr></table>
 <p>
 About 122&nbsp;KB of C89 and scripts compress to roughly 25&nbsp;KB, well
 inside the 1.44&nbsp;MB of a 3.5-inch floppy. The exact archive byte count
@@ -268,14 +284,16 @@ constraint here; self-description is.
 Check the image by listing it and by unpacking it into a fresh directory. The
 listing is the same 17 files; the round-trip proves the archive is complete.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 tar tzf /tmp/z98_disk/z98-hello-floppy1.tar.gz | wc -l
 18
 $ rm -rf /tmp/z98_disk/verify &amp;&amp; mkdir -p /tmp/z98_disk/verify
 $ timeout 120 tar xzf /tmp/z98_disk/z98-hello-floppy1.tar.gz -C /tmp/z98_disk/verify
 $ ls -1 /tmp/z98_disk/verify | wc -l
 17
-</pre>
+</pre></td></tr></table>
 <p>
 The 18 entries are the leading <tt>./</tt> directory entry plus the 17 files.
 The extracted directory has the 17 files the build needs and nothing else.
@@ -288,7 +306,9 @@ The extracted directory has the 17 files the build needs and nothing else.
 The archive is correct when its listing is exactly the emitted tree plus the
 readme, sorted:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 tar tzf /tmp/z98_disk/z98-hello-floppy1.tar.gz | sort
 ./
 ./README.TXT
@@ -308,7 +328,7 @@ $ timeout 120 tar tzf /tmp/z98_disk/z98-hello-floppy1.tar.gz | sort
 ./zig_runtime.c
 ./zig_runtime.h
 ./zig_special_types.h
-</pre>
+</pre></td></tr></table>
 <p>
 Every <tt>.c</tt> in the listing has a matching <tt>.h</tt> where the emitter
 wrote one, the three build scripts are present, the runtime sources
@@ -340,13 +360,17 @@ pulled into the tree. Return to the
 <a href="vol5-00-index.html">HOWTO index</a> for the full list.
 </p>
 
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 41 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 5.19.1</b> &mdash; The packed diskette directory unpacked under Windows 98.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 41. The packed diskette directory unpacked under Windows 98.</i></p>
 
 

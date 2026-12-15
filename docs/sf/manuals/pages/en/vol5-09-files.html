@@ -52,12 +52,14 @@ against <tt>zig_pal.c</tt>. A descriptor is a <tt>usize</tt>;
 open-failure channel and it is consumed with <tt>orelse</tt>, never
 <tt>catch</tt>.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn fileOpen(path: []const u8, write_mode: bool) ?usize
 pub fn fileWrite(fd: usize, data: []const u8) void
 pub fn fileRead(fd: usize, buf: []u8) usize
 pub fn fileClose(fd: usize) void
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>fileWrite</tt> writes the whole slice and discards the count.
 <tt>fileRead</tt> returns the bytes read, and in v1 that same <tt>0</tt> means
@@ -74,13 +76,15 @@ binary-safe and owns the opaque OS handle (<tt>CreateFileA</tt> on Win32,
 pass, and <tt>writeAll</tt> loops on short writes and flushes. Its error set is
 one per module:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const FileError = error{ OpenFailed, ReadFailed, WriteFailed,
     SeekFailed, SizeFailed, FlushFailed, RemoveFailed, RenameFailed,
     OutOfMemory };
 pub const Mode = enum { Read, Write, Append, ReadWrite };
 pub const SeekWhence = enum { Set, Cur, End };
-</pre>
+</pre></td></tr></table>
 <p>
 The public names are <tt>open</tt>, <tt>read</tt>, <tt>write</tt>,
 <tt>close</tt>, <tt>seek</tt>, <tt>size</tt>, <tt>flush</tt>,
@@ -110,9 +114,11 @@ a present regular file, and it is never wrapped in <tt>catch</tt>.
 <p>
 Start at the repository root.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight
-</pre>
+</pre></td></tr></table>
 </li>
 <li id="step2">
 <p>
@@ -125,7 +131,9 @@ the standard-library gate, which emits the fixture, links it with the binding
 byte-for-byte against the committed <tt>expected.txt</tt> and
 <tt>expected.rc</tt>.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ bash scripts/stdlib/verify_stdlib.sh /tmp/manual_seed/zig1_5_clean repro/mi_matrix/stdlib_fileio_xmod
 == std-lib runtime gate ==
    zig1: /tmp/manual_seed/zig1_5_clean
@@ -133,7 +141,7 @@ PASS repro/mi_matrix/stdlib_fileio_xmod
 ----------------------------------------
 run_fixtures: 1 PASS / 0 FAIL over 1 dirs
 STDLIB GATE OK
-</pre>
+</pre></td></tr></table>
 <p>
 Its six-line golden is <tt>1</tt>, <tt>1</tt>, <tt>11</tt>, <tt>1</tt>,
 <tt>5</tt>, <tt>1</tt>: the write-mode open returned a valid handle, the
@@ -149,7 +157,9 @@ read-mode open did too, <tt>11</tt> bytes came back (the length of
 Now use the <tt>std_file</tt> error-union surface: write a file, read it back,
 probe existence, and catch an open failure. Run the four fixtures together.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ bash scripts/stdlib/verify_stdlib.sh /tmp/manual_seed/zig1_5_clean repro/mi_matrix/stdlib_file_write_xmod repro/mi_matrix/stdlib_file_read_xmod repro/mi_matrix/stdlib_file_exists_xmod repro/mi_matrix/stdlib_file_openerr_xmod
 == std-lib runtime gate ==
    zig1: /tmp/manual_seed/zig1_5_clean
@@ -160,7 +170,7 @@ PASS repro/mi_matrix/stdlib_file_openerr_xmod
 ----------------------------------------
 run_fixtures: 4 PASS / 0 FAIL over 4 dirs
 STDLIB GATE OK
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>stdlib_file_write_xmod</tt> opens with <tt>f.Mode.Write</tt>, writes
 <tt>"hello "</tt> and <tt>"world"</tt> as two calls &mdash; each returning
@@ -187,7 +197,9 @@ design, so they never fail on a missing path.
 Exercise the rest of the surface in one batch: open, whole-file read and write,
 seek, size, rename, remove, close, flush, and a large binary stress round-trip.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ bash scripts/stdlib/verify_stdlib.sh /tmp/manual_seed/zig1_5_clean repro/mi_matrix/stdlib_file_open_xmod repro/mi_matrix/stdlib_file_readall_xmod repro/mi_matrix/stdlib_file_writeall_xmod repro/mi_matrix/stdlib_file_seek_xmod repro/mi_matrix/stdlib_file_size_xmod repro/mi_matrix/stdlib_file_rename_xmod repro/mi_matrix/stdlib_file_remove_xmod repro/mi_matrix/stdlib_file_close_xmod repro/mi_matrix/stdlib_file_flush_xmod repro/mi_matrix/stdlib_file_stress_xmod
 == std-lib runtime gate ==
    zig1: /tmp/manual_seed/zig1_5_clean
@@ -204,7 +216,7 @@ PASS repro/mi_matrix/stdlib_file_stress_xmod
 ----------------------------------------
 run_fixtures: 10 PASS / 0 FAIL over 10 dirs
 STDLIB GATE OK
-</pre>
+</pre></td></tr></table>
 <p>
 Each prints one <tt>&hellip; ok</tt> line. The <tt>seek</tt> fixture drives
 <tt>SeekWhence.Set</tt> (absolute), <tt>.End</tt> (from the end, negative
@@ -227,13 +239,15 @@ line-oriented.
 time. A directory is an owned iterator: open it, pull entries until
 <tt>readDir</tt> returns <tt>null</tt>, then close it. The surface is:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/stdio.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const DirEntry = struct { name: []const u8, is_dir: bool };
 pub fn openDir(arena: *std.arena.Arena, path: []const u8) FileError!Dir
 pub fn readDir(arena: *std.arena.Arena, d: *Dir) FileError!?DirEntry
 pub fn closeDir(d: *Dir) void
 pub fn mtime(path: []const u8) FileError!i64
-</pre>
+</pre></td></tr></table>
 <p>
 Entry names are copied into the arena you pass to <tt>readDir</tt> and are not
 NUL-terminated; every call allocates a fresh name, so a long listing grows the

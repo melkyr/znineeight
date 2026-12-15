@@ -42,18 +42,22 @@ Z98 declares a struct the Zig way: <tt>const</tt>, a name, and the type
 expression. The name is an ordinary constant that happens to denote a type, and
 every declaration that uses the struct refers to it by name.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Vec2 = struct {
     x: i32,
     y: i32,
 };
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>Vec2</tt> is now a type. It is not a variable and it occupies no storage;
 it is the recipe. The chapter's other type, <tt>Sprite</tt>, is built on top of
 it and shows a nested struct:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Sprite = struct {
     id: u8,
     tint: u32,
@@ -62,7 +66,7 @@ const Sprite = struct {
     origin: Vec2,
     scale: i64,
 };
-</pre>
+</pre></td></tr></table>
 <p>
 The style rule is the one C uses for <tt>typedef struct</tt> names: a type name
 starts with a capital, a field name with a lowercase letter. There is no
@@ -79,7 +83,9 @@ full).
 A variable of struct type is declared with a type annotation, and the literal
 on the right is a brace set with the field names spelled out:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var s: Sprite = .{
     .id = 7,
     .tint = 0x00ff00,
@@ -88,7 +94,7 @@ var s: Sprite = .{
     .origin = .{ .x = 1, .y = 2 },
     .scale = -3,
 };
-</pre>
+</pre></td></tr></table>
 <p>
 The leading dot on each field is required, and the literal is typed by the
 variable it initializes. A field you leave out is <i>not</i> zero-filled: the
@@ -106,9 +112,11 @@ Once built, the value is read and written field by field with the ordinary dot.
 A nested struct reaches its inner field by chaining the dots, and the whole
 value behaves as one thing:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 s.origin.x = 5;
-</pre>
+</pre></td></tr></table>
 <p>
 Struct assignment copies. <tt>var copy: Sprite = s;</tt> produces an
 independent value; changing <tt>copy</tt> afterward leaves <tt>s</tt> alone.
@@ -135,14 +143,14 @@ that exercises it.
 <p>
 Worked for <tt>Sprite</tt>, with the cursor in the last column:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Field</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Type</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Size</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Align</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Offset</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Cursor after</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Field</b></th>
+<th align="left"><b>Type</b></th>
+<th align="left"><b>Size</b></th>
+<th align="left"><b>Align</b></th>
+<th align="left"><b>Offset</b></th>
+<th align="left"><b>Cursor after</b></th>
 </tr>
 <tr>
 <td><tt>id</tt></td>
@@ -247,11 +255,11 @@ Three builtins turn that arithmetic into values a program can print, compare,
 or feed to an allocator. They are compile-time constants, recognized by name,
 folded before any C is emitted, and they take the type rather than a value:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Builtin</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Answers</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Result for Sprite</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Builtin</b></th>
+<th align="left"><b>Answers</b></th>
+<th align="left"><b>Result for Sprite</b></th>
 </tr>
 <tr>
 <td><tt>@sizeOf(T)</tt></td>
@@ -275,23 +283,29 @@ name, and the name must be a string literal. That is the difference from C's
 <tt>offsetof</tt> macro, which spells the field as a bare member designator.
 Passing a name computed at run time is rejected:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3073]: field name must be a string literal
-</pre>
+</pre></td></tr></table>
 <p>
 So is an offset request for a name the struct does not have:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3073]: no field named 'zz' in struct 'S'
-</pre>
+</pre></td></tr></table>
 <p>
 And <tt>@offsetOf</tt> insists the target really is a struct. A union, a
 pointer, or a scalar is rejected rather than folded to zero, because an offset
 into those types has no meaning:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3072]: expected struct type, found 'U'
-</pre>
+</pre></td></tr></table>
 <p>
 The printed offsets for the example's two types are
 <tt>Vec2&nbsp;x=0&nbsp;y=4</tt> and
@@ -328,7 +342,9 @@ struct that nests the first, prints the size and alignment of both, prints every
 field offset of both, then builds a value, mutates one nested field, and prints
 the fields back. It is <tt>docs/sf/manuals/src/vol2/shapes.z98</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 const Vec2 = struct {
@@ -381,20 +397,24 @@ pub fn main() void {
         s.scale,
     });
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Build the compiler once from the committed seed, then emit and compile the
 program, exactly as in chapter&nbsp;3:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/shapes.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/manual_seed
-</pre>
+</pre></td></tr></table>
 <p>
 The result is <tt>/tmp/manual_seed/zig1_5_clean</tt> with the standard library
 beside it in <tt>/tmp/manual_seed/lib/</tt>. This example compiles with no
 diagnostics; the program then runs to the end:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol2/shapes.z98
 $ cd /tmp/manual_out &amp;&amp; sh build_target.sh linux shapes
@@ -406,7 +426,7 @@ Sprite size=32 align=8
 Vec2 offsets x=0 y=4
 Sprite offsets id=0 tint=4 width=8 height=10 origin=12 scale=24
 fields id=7 tint=65280 width=16 height=32 origin.x=5 origin.y=2 scale=-3
-</pre>
+</pre></td></tr></table>
 <p>
 Five lines. The first two are the whole-struct facts: <tt>Vec2</tt> is 8 bytes
 aligned to 4, and <tt>Sprite</tt> is 32 bytes aligned to 8. The next two are the
@@ -424,14 +444,18 @@ emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
 <tt>shapes.exe</tt>; run from a Windows 98 command prompt, it prints the same
 five lines. OpenWatcom is not installed on the development host, so this <tt>build_owc.bat</tt> path is emitted and documented, not run here; the screenshot below will be captured on real hardware.
 </p>
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 21 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 2.4.1</b> &mdash; Running <tt>shapes.exe</tt> under Windows 98.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 21. Running <tt>shapes.exe</tt> under Windows 98.</i></p>
 
 <h2 id="h436">Common mistakes</h2>
 <p>

@@ -96,7 +96,9 @@ Read the Python original. It is a tally: a list of <tt>(name, quantity)</tt>
 rows, a <tt>dict</tt> that accumulates by key, a division that fails on an
 empty input, and an automatic-free lifetime.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 # tally.py - a Python original: dynamic types, a dict and a list, an exception,
 # and automatic memory. Its Z98 twin is tally.z98.
 rows = [("apples", 3), ("pears", 2), ("apples", 5), ("pears", 4)]
@@ -127,7 +129,7 @@ def main():
 
 
 main()
-</pre>
+</pre></td></tr></table>
 <p>
 Nothing in the file says what a row is, what a key is, what
 <tt>average</tt> can fail with, or when the memory is released. Every one of
@@ -139,14 +141,16 @@ those omissions is a line the Z98 twin has to state.
 Run the Python original, so you have the behavior to match. The interpreter is
 the system <tt>python3</tt>; there is no build step and no declared failure.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight
 $ timeout 120 python3 docs/sf/manuals/src/vol5/portpy/tally.py
 apples 8
 pears 6
 average 7
 caught empty tally
-</pre>
+</pre></td></tr></table>
 <p>
 The four lines are the contract the port must meet: the accumulated totals in
 first-seen order, the integer average of the totals, and the caught failure on
@@ -160,14 +164,18 @@ declared type; <tt>name</tt> is whatever the tuple held and <tt>qty</tt> is
 whatever the caller put there. Z98 states both. The row and the running total
 become structs with bounded integer fields:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 rows = [("apples", 3), ("pears", 2), ...]   # Python: no element types
 totals[name] = totals.get(name, 0) + qty    # name: any hashable, qty: any number
-</pre>
-<pre>
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Row = struct { name: u32, qty: i32 };   /* Z98: both fields declared */
 const Total = struct { name: u32, sum: i32 };
-</pre>
+</pre></td></tr></table>
 <p>
 The Python key is a string; the Z98 twin uses an interned integer id, which is
 how the compiler's own concrete hash maps key their entries. The id is turned
@@ -184,14 +192,18 @@ slices, not hash tables. The twin writes the table Python supplied as a struct
 over a slice plus a length, and scans it linearly. The <tt>list</tt> of tuples
 becomes a fixed array of <tt>Row</tt>; the accumulation becomes one lookup loop:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 def tally(rows):
     totals = {}
     for name, qty in rows:
         totals[name] = totals.get(name, 0) + qty
     return totals
-</pre>
-<pre>
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn tally(rows: []const Row, out: []Total) Tally {
     var t = Tally{ .items = out, .len = 0 };
     for (rows) |row| {
@@ -211,7 +223,7 @@ fn tally(rows: []const Row, out: []Total) Tally {
     }
     return t;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Two Python conveniences are deliberately gone. A <tt>dict</tt> lookup by key is
 this scan, written out; and the negative index and step slice have no Z98 form,
@@ -231,13 +243,17 @@ and leaves the recovery to any frame that installs a handler. Z98 puts the
 failure in the function's return type, so the caller cannot ignore it and the
 handler is an ordinary expression:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 def average(totals):
     if len(totals) == 0:
         raise ValueError("empty tally")     # Python: unwinds the stack
     return sum(totals.values()) // len(totals)
-</pre>
-<pre>
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn average(t: Tally) error{EmptyTally}!i32 {
     if (t.len == 0) return error.EmptyTally; /* Z98: a value in the return type */
     var sum: i32 = 0;
@@ -247,7 +263,7 @@ fn average(t: Tally) error{EmptyTally}!i32 {
     }
     return sum / @intCast(i32, t.len);
 }
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>try</tt> propagates an error and <tt>catch</tt> handles one, exactly where
 Python wrote <tt>try</tt>/<tt>except</tt>. The shipped sample
@@ -267,15 +283,19 @@ node whenever it becomes unreachable. Z98 has no collector and no per-object
 the whole region in one reset. The twin takes a stack buffer, initializes the
 arena over it, and allocates the total table from it:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 totals = {}                                 # Python: reclaimed when unreachable
-</pre>
-<pre>
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var buf: [4096]u8 = undefined;
 var arena = std.arena.init(buf[0..]);
 const raw = try std.arena.alloc(&amp;arena, @sizeOf(Total) * 8);
 const space = @ptrCast([*]Total, raw)[0..8];
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>std.arena.alloc</tt> returns an error union, so exhausting the buffer is a
 caught <tt>error.OutOfMemory</tt> rather than a null dereference, and there is
@@ -290,7 +310,9 @@ is <a href="vol5-06-arena.html">Use the arena correctly</a>, and the rules are
 Read the Z98 twin. It is the whole program, and it ships at
 <tt>docs/sf/manuals/src/vol5/portpy/tally.z98</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 const Row = struct { name: u32, qty: i32 };
@@ -360,7 +382,7 @@ pub fn main() !void {
     };
     std.io.print("unreachable\n", .{});
 }
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>tally</tt> is the accumulation loop in one place; <tt>average</tt> is the
 same division, now able to say how it fails; <tt>main</tt> owns the one buffer
@@ -375,7 +397,9 @@ Build and run the Z98 twin, exactly as in
 <tt>gcc</tt> prints many warnings from the runtime's unused static helpers; the
 build is not red and the binary runs.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ rm -rf /tmp/portpy_z98
 $ mkdir -p /tmp/portpy_z98
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/portpy_z98 docs/sf/manuals/src/vol5/portpy/tally.z98
@@ -387,7 +411,7 @@ apples 8
 pears 6
 average 7
 caught empty tally
-</pre>
+</pre></td></tr></table>
 <p>
 The compiler requires the output directory to exist, which is why the commands
 create <tt>/tmp/portpy_z98</tt> first.
@@ -399,10 +423,12 @@ Confirm the port by the emitted type. The failure Python described in prose
 &mdash; <tt>raise ValueError</tt> &mdash; is now a real return type in the
 generated C89:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ grep -n 'average(' /tmp/portpy_z98/tally_*.c | head -1
 189:zT_0DA61B72_EU_6 zF_175EB228_average(zT_851341DD_Tally t) {
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>zT_..._EU_6</tt> is the emitted error-union struct: the six-byte payload plus
 the error tag the caller must check. The slice type carries the table's length
@@ -416,10 +442,10 @@ sees. The mangling rules are in <tt>docs/reference/name_mangling.md</tt> and
 Know what a Python reader will miss. These are the conveniences with no Z98
 form; each is a place a direct transliteration stalls:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Python reaches for</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Z98 shape instead</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Python reaches for</b></th>
+<th align="left"><b>Z98 shape instead</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>dict</tt> literals and <tt>d[key]</tt></td>
@@ -470,12 +496,14 @@ and drive a coroutine</a>) or an ordinary loop</td>
 <p>
 Both programs print the same four lines and exit <tt>0</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/lookup.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 apples 8
 pears 6
 average 7
 caught empty tally
-</pre>
+</pre></td></tr></table>
 <p>
 The first two lines are the accumulation: three apples plus five is eight, two
 pears plus four is six, printed in the first-seen order both languages
@@ -498,17 +526,21 @@ the failure path.
 <li><b>Ignoring the error union.</b> The Python habit of catching broadly, or of
 letting an exception fall through, meets a compiler that refuses a dropped
 result:
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3015]: error union result is ignored; use 'try', 'catch', or assign the result
-</pre>
+</pre></td></tr></table>
 Use <tt>try</tt> to propagate or <tt>catch</tt> to handle, as <tt>main</tt>
 does.</li>
 <li><b>Propagating from a <tt>void</tt> function.</b> Python can raise from
 anywhere; a Z98 <tt>try</tt> needs a return type that can carry the error:
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3075]: expected type 'void', found error set
 note: function cannot return an error
-</pre>
+</pre></td></tr></table>
 Declare the function <tt>error{EmptyTally}!i32</tt>, not <tt>void</tt>.</li>
 <li><b>Reaching for a <tt>dict</tt> literal.</b> There is no hash-table literal
 in Z98. Write the table as a struct over a slice and the lookup as a scan, or

@@ -79,14 +79,18 @@ The mechanism is worth seeing, because it is the same target-selection pattern
 the rest of the volume uses. The module's first line pulls in a small
 target-neutral include file:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/http-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @cInclude("&lt;net_prelude.h&gt;");
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>net_prelude.h</tt> opens with a platform switch. On Windows it includes the
 Win32 and Winsock headers and names the import library:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/http-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include &lt;windows.h&gt;
@@ -102,7 +106,7 @@ Win32 and Winsock headers and names the import library:
 #include &lt;netdb.h&gt;
 #include &lt;fcntl.h&gt;
 #endif
-</pre>
+</pre></td></tr></table>
 <p>
 Whichever compiler builds the emitted C &mdash; <tt>gcc -m32</tt> on the host,
 <tt>i686-w64-mingw32-gcc</tt> or OpenWatcom's <tt>wcc386</tt> for the target
@@ -119,14 +123,16 @@ and <tt>select</tt> for its own public functions, so the raw externs are declare
 with an <tt>_os</tt> suffix and <tt>net_prelude.h</tt> maps them back to the real
 OS symbols:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/http-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 #define accept_os accept
 #define connect_os connect
 #define send_os send
 #define recv_os recv
 #define close_os close
 #define select_os select
-</pre>
+</pre></td></tr></table>
 <p>
 The aliases are declared after the includes, so they never rewrite the system
 headers; only the emitted <tt>std.net</tt> call sites &mdash; which compile into
@@ -141,8 +147,8 @@ compiler emits a C call to the OS function. The next section is those functions.
 server needs, plus the readiness and UDP helpers the volume's examples use. Its
 public API is the following, and it is the same source for both targets.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
 <th align="left">Function</th>
 <th align="left">Returns</th>
 <th align="left">What it does</th>
@@ -226,7 +232,9 @@ Under those public functions are the raw Winsock declarations, and reading them
 is the clearest statement of what Z98 is really calling. The socket calls and the
 <tt>_os</tt>-suffixed wrappers are all <tt>stdcall</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/http-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 extern "stdcall" fn socket(af: i32, typ: i32, proto: i32) i32;
 extern "stdcall" fn bind(s: i32, name: *const void, namelen: i32) i32;
 extern "stdcall" fn listen(s: i32, backlog: i32) i32;
@@ -236,7 +244,7 @@ extern "stdcall" fn send_os(s: i32, buf: [*]const u8, len: i32, flags: i32) i32;
 extern "stdcall" fn select_os(nfds: i32, readfds: *void, writefds: *void, exceptfds: *void, timeout: *const void) i32;
 extern "stdcall" fn closesocket(s: i32) i32;
 extern "stdcall" fn WSAStartup(wVersion: u16, lpWSAData: *void) i32;
-</pre>
+</pre></td></tr></table>
 <p>
 That is the Winsock 1.1 entry set the blueprint named &mdash; <tt>socket</tt>,
 <tt>bind</tt>, <tt>listen</tt>, <tt>accept</tt>, <tt>recv</tt>, <tt>send</tt>,
@@ -265,7 +273,9 @@ work lazily.
 <tt>std.net.init()</tt> runs the startup call on Windows and returns its result;
 on the Unix targets it is a no-op that returns <tt>0</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/http-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn init() i32 {
     if (@isWindows()) {
         var wsa: WSAData = undefined;
@@ -275,14 +285,16 @@ pub fn init() i32 {
         return 0;
     }
 }
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>0x0101</tt> is the "1.1" the manual keeps repeating, and the emitted call
 shows the version word as the compiler wrote it:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/http-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 zT_8 = ((zT_290557A7_FS_int_unsigned_sho)WSAStartup)((unsigned short)(257), (void*)((void*)zT_6));
-</pre>
+</pre></td></tr></table>
 <p>
 The program's job is one line: check <tt>init()</tt> before creating a socket,
 and call <tt>cleanup()</tt> on the way out so <tt>WSACleanup</tt> releases the
@@ -301,9 +313,11 @@ which in C is an unsigned 32-bit integer, and the blueprint said Z98 had an
 "unsigned <tt>SOCKET</tt> comparison rule." It does not. <tt>std.net</tt>
 defines its handle as a plain signed integer:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/http-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const Socket = i32;
-</pre>
+</pre></td></tr></table>
 <p>
 Every public function returns that <tt>i32</tt>, and failure is the value
 <tt>-1</tt>. The reason this is safe is the value WinSock itself uses for a bad
@@ -315,12 +329,14 @@ to unsigned and no all-ones literal to remember; the check is
 <tt>&lt; 0</tt> or <tt>== -1</tt>. The listening path shows both spellings in
 the same module, because the Windows and Unix branches are written separately:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/http-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const s = socket(@intCast(i32, 2), @intCast(i32, 1), @intCast(i32, 0));
 if (s == -1) return -1;      // Windows branch
 ...
 if (s &lt; 0) return -1;        // Unix branch
-</pre>
+</pre></td></tr></table>
 <p>
 The rule for the reader is therefore simple: a handle is signed, a negative
 return is a failure, and a non-negative return is a usable handle or a byte
@@ -337,7 +353,9 @@ A TCP server is two calls. <tt>createTcpServer(port)</tt> makes the socket and
 binds it to a port; <tt>bindListen(handle, backlog)</tt> puts it into the
 listening state. The first function is where the address structure lives:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/http-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn createTcpServer(port: u16) i32 {
     if (@isWindows()) {
         const s = socket(@intCast(i32, 2), @intCast(i32, 1), @intCast(i32, 0));
@@ -356,7 +374,7 @@ pub fn createTcpServer(port: u16) i32 {
     }
     ...
 }
-</pre>
+</pre></td></tr></table>
 <p>
 The constants are the Winsock ones and they match the Unix ones: address family
 <tt>2</tt> is <tt>AF_INET</tt>, socket type <tt>1</tt> is
@@ -386,11 +404,13 @@ drains them; a small server uses a small number. The function returns
 <tt>0</tt> on success and <tt>-1</tt> on failure, so the caller composes it with
 the bind like this:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/http-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const server = std.net.createTcpServer(PORT);
 if (server &lt; 0) { ... }
 if (std.net.bindListen(server, 1) &lt; 0) { ... }
-</pre>
+</pre></td></tr></table>
 <p>
 From that point the port is open and the system is completing handshakes into
 the backlog even before the program calls <tt>accept</tt>. That is what makes
@@ -404,9 +424,11 @@ Once a connection is pending, <tt>accept(server)</tt> returns a <b>new</b>
 handle for that connection and leaves the listening handle open for the next
 one. <tt>std.net</tt>'s accept passes null for the peer address:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/http-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const c = accept_os(fd, @ptrCast(*void, @intToPtr(*void, 0)), @ptrCast(*void, @intToPtr(*void, 0)));
-</pre>
+</pre></td></tr></table>
 <p>
 It returns <tt>-1</tt> on failure and a fresh handle otherwise. The two sockets
 are independent: the listening handle stays bound to the port, and the accepted
@@ -426,7 +448,9 @@ until the whole buffer is gone, and treats one <tt>recv</tt> as "whatever
 arrived," which is correct for a request that fits in one segment. A production
 server keeps reading until it has a complete request.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/http-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn sendAll(fd: i32, buf: []const u8) bool {
     var sent: usize = 0;
     while (sent &lt; buf.len) {
@@ -437,7 +461,7 @@ fn sendAll(fd: i32, buf: []const u8) bool {
     }
     return true;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>close</tt> is the polite end. On Windows it calls <tt>closesocket</tt>; on
 the Unix targets it calls <tt>close</tt>. It returns nothing, so there is no
@@ -463,19 +487,23 @@ one the volume's coroutine chapter pairs with
 <tt>std.net</tt>'s <tt>select</tt> takes a count, three optional handle sets, and
 a timeout in milliseconds:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/http-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn select(nfds: i32, readfds: ?*u8, writefds: ?*u8, exceptfds: ?*u8, timeout_ms: i32) i32
-</pre>
+</pre></td></tr></table>
 <p>
 The sets are <tt>?*u8</tt> because the underlying <tt>fd_set</tt> is an opaque
 blob &mdash; a Z98 type with no C equivalent that both systems agree on:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/http-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const fd_set = struct {
     // Opaque fd_set blob (Windows 260B / Linux 128B layouts covered by 512B).
     data: [128]u32,
 };
-</pre>
+</pre></td></tr></table>
 <p>
 Five-hundred-twelve bytes is large enough for either system's structure, and the
 <tt>[128]u32</tt> member forces the four-byte alignment Winsock's
@@ -484,7 +512,9 @@ blob; you cast its address to <tt>*u8</tt> and hand it to the three helpers.
 <tt>fdZero</tt> clears it, <tt>fdSet</tt> adds a handle, and
 <tt>fdIsset</tt> tests one after <tt>select</tt> returns:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/http-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var read_fds: std.net.fd_set = undefined;
 std.net.fdZero(@ptrCast(*u8, &amp;read_fds));
 std.net.fdSet(server, @ptrCast(*u8, &amp;read_fds));
@@ -492,7 +522,7 @@ const ready = std.net.select(server + 1, @ptrCast(*u8, &amp;read_fds), null, nul
 if (ready &gt; 0 and std.net.fdIsset(server, @ptrCast(*u8, &amp;read_fds))) {
     // accept() will not block
 }
-</pre>
+</pre></td></tr></table>
 <p>
 The opacity is not laziness; the two systems genuinely disagree about what an
 <tt>fd_set</tt> is. Windows stores a count in the first word followed by the
@@ -525,7 +555,9 @@ and they were removed in favor of the <tt>std.net</tt> surface this chapter
 documents. A program that still calls one does not get a socket; it stops at the
 builtin:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -o out sockbuiltin.z98
 sockbuiltin.z98:3:4: error[3000]: cannot declare variable of type void
     var s = @socketCreate(2, 1, 0);
@@ -533,7 +565,7 @@ sockbuiltin.z98:3:4: error[3000]: cannot declare variable of type void
 sockbuiltin.z98:3:12: error[3000]: unsupported builtin function
     var s = @socketCreate(2, 1, 0);
             ^^^^^^^^^^^^^^^^^^^^^^
-</pre>
+</pre></td></tr></table>
 <p>
 The two diagnostics are the honest picture: the builtin has no implementation,
 so it resolves to <tt>void</tt>, and the compiler says both that no such builtin
@@ -556,7 +588,9 @@ own listener and then serves it. That exercises the whole surface &mdash;
 <tt>recv</tt>, <tt>close</tt>, <tt>cleanup</tt> &mdash; without a second
 machine.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/http-mini.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 // http-mini: the smallest complete socket program. It binds a listener, opens
@@ -700,7 +734,7 @@ pub fn main() void {
     std.net.cleanup();
     std.io.print("http-mini: done\n", .{});
 }
-</pre>
+</pre></td></tr></table>
 
 <h3 id="h705">Walking the sample</h3>
 <p>
@@ -758,7 +792,9 @@ argument.
 Compiled with the seed-built compiler, linked with the standard Linux build
 script, and run:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p out &amp;&amp; /tmp/manual_seed/zig1_5_clean -o out http-mini.z98
 $ cd out &amp;&amp; sh build_target.sh linux http-mini
 Building for linux...
@@ -770,7 +806,7 @@ http-mini: request GET /hello HTTP/1.0
 http-mini: served 100 bytes
 http-mini: client received 100 bytes
 http-mini: done
-</pre>
+</pre></td></tr></table>
 <p>
 Six lines, and each one is a different part of the socket surface reporting
 success: the bind and listen, the accept, the parsed request line, the response
@@ -789,7 +825,9 @@ harness proves it. <tt>i686-w64-mingw32-gcc</tt> cross-compiles the
 (<tt>wine-8.0</tt>). The parity run against the Linux baseline returned
 <tt>XRUNRC=0</tt>, <tt>WINE_RC=0</tt>, and <tt>PARITY=OK</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ZIG1=/tmp/manual_seed/zig1_5_clean PARITY_STRIP_CR=1 \
     WINEPREFIX=/tmp/wine32 WINEARCH=win32 \
     bash scripts/win32_cross/cross_parity.sh \
@@ -798,7 +836,7 @@ $ ZIG1=/tmp/manual_seed/zig1_5_clean PARITY_STRIP_CR=1 \
 XRUNRC=0
 WINE_RC=0
 PARITY=OK
-</pre>
+</pre></td></tr></table>
 <p>
 The capture is worth reporting, because it is stronger than the verdict line.
 The Windows stdout was 188 bytes and, like the <tt>getenv</tt> sample of
@@ -814,14 +852,18 @@ claim is OpenWatcom: <tt>-osw</tt> also writes <tt>build_owc.bat</tt> for
 OpenWatcom is not installed on the development host, so that script is
 <b>emitted and documented, not run</b>. The figure is the real-machine proof.
 </p>
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 37 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 3.12.1</b> &mdash; Running <tt>http-mini.exe</tt> under Windows 98.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 37. Running <tt>http-mini.exe</tt> under Windows 98.</i></p>
 
 <h2 id="h826">The trade</h2>
 <p>

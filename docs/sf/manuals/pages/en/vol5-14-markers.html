@@ -62,25 +62,29 @@ compiler writes nothing to the marker channel. Redirect standard error to a
 file, because the stream is longer than a terminal should show. The compiler
 creates files but not the output directory, so create it first:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight
 $ rm -rf /tmp/manual_markers
 $ mkdir -p /tmp/manual_markers
 $ timeout 120 /tmp/manual_seed/zig1_5_clean --markers -o /tmp/manual_markers docs/sf/manuals/src/vol2/arena.z98 2> /tmp/markers.txt
 $ wc -l /tmp/markers.txt
 2206 /tmp/markers.txt
-</pre>
+</pre></td></tr></table>
 <p>
 Two thousand lines from one small compile. The same compile without the flag
 is silent on that channel:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ rm -rf /tmp/manual_plain
 $ mkdir -p /tmp/manual_plain
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_plain docs/sf/manuals/src/vol2/arena.z98 2> /tmp/plain_err.txt
 $ wc -l /tmp/plain_err.txt
 0 /tmp/plain_err.txt
-</pre>
+</pre></td></tr></table>
 <p>
 The flag is parsed in <tt>sf/src/main.zig:149</tt>, where it calls
 <tt>pal.markersEnabled(1)</tt>. The markers and the compiler's diagnostics both
@@ -93,7 +97,9 @@ emit an error.
 Read the top of the stream. It shows the pipeline phases in order: allocation,
 then the type registry, then the string interner.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ head -28 /tmp/markers.txt
 arena perm: grew 4096 -&gt; 16384
 arena perm: grew 16384 -&gt; 32768
@@ -123,7 +129,7 @@ DC:k40n0t21
 INT:new1
 INT:new2
 INT:new3
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>arena &lt;name&gt;: grew &lt;old&gt; -&gt; &lt;new&gt;</tt> is an allocator
 bucket growth; the named arenas &mdash; <tt>perm</tt>, <tt>module</tt>,
@@ -138,7 +144,9 @@ a new type, carrying its kind, the id of its name string, and the new type id.
 Filter the stream. Every marker begins on its own line, so <tt>grep</tt> is the
 whole query language. Count the phases to see the shape of a compile:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ wc -l /tmp/markers.txt
 2206 /tmp/markers.txt
 $ grep -a -c '^INT:new' /tmp/markers.txt
@@ -149,7 +157,7 @@ $ grep -a -c '^arena ' /tmp/markers.txt
 29
 $ grep -a -c '^FWD:' /tmp/markers.txt
 66
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>INT:new&lt;id&gt;</tt> is the string interner adding a string. Its reuse
 partner <tt>INT:dup&lt;id&gt;</tt> belongs to the compiled-off debug channel
@@ -157,7 +165,9 @@ partner <tt>INT:dup&lt;id&gt;</tt> belongs to the compiled-off debug channel
 interner marker the live stream emits. For the tail of the stream, where the
 emitter writes forward declarations and function bodies, filter those prefixes:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ grep -a '^DC:' /tmp/markers.txt | head -5
 DC:k0n0t0
 DC:k1n0t1
@@ -172,7 +182,7 @@ $ grep -a -A2 'FWD:n=613 m=9' /tmp/markers.txt
 FWD:n=613 m=9
 P0:lc=0
 FE:p0
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>FWD:n=&lt;name&gt; m=&lt;mod&gt;</tt> is a function signature emitted,
 <tt>P0:lc=&lt;n&gt;</tt> opens a function body with <tt>n</tt> locals, and
@@ -187,13 +197,15 @@ never <tt>strings</tt>: the marker channel can carry bytes that
 Know which API produces what you are reading. The live stream comes from the
 <tt>measureMarkerWrite*</tt> family in <tt>sf/src/pal.zig</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub fn measureMarkerWrite(msg: []const u8) void {
     if (g_markers_enabled != @intCast(u32, 0)) {
         stderr_write(msg);
     }
 }
-</pre>
+</pre></td></tr></table>
 <p>
 That is the whole gate (<tt>sf/src/pal.zig:252&ndash;256</tt>):
 <tt>measureMarkerWrite</tt>, <tt>measureMarkerWriteInt</tt>, and
@@ -208,7 +220,9 @@ The older <tt>markerWrite</tt>, <tt>markerWriteInt</tt>, and
 second gate, <tt>g_markers_debug</tt> (<tt>sf/src/pal.zig:210</tt>), which is
 <tt>0</tt> in the shipped compiler:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const g_markers_debug: u32 = 0;
 
 pub fn markerWrite(msg: []const u8) void {
@@ -218,7 +232,7 @@ pub fn markerWrite(msg: []const u8) void {
         }
     }
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Because <tt>g_markers_debug</tt> is <tt>0</tt>, those three functions are
 compiled off and emit nothing, with or without <tt>--markers</tt>. They are the
@@ -235,13 +249,15 @@ The same channel carries the memory report. <tt>--track-memory</tt> writes its
 one-line peak-memory summary through <tt>measureMarkerWrite</tt>, so it also
 needs <tt>--markers</tt> on:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ rm -rf /tmp/manual_tm
 $ mkdir -p /tmp/manual_tm
 $ timeout 120 /tmp/manual_seed/zig1_5_clean --markers --track-memory -o /tmp/manual_tm docs/sf/manuals/src/vol2/arena.z98 2> /tmp/markers_tm.txt
 $ grep -a 'track-memory' /tmp/markers_tm.txt
 track-memory: perm=61K mod=365K scr=254K pool=2475K type_db=31K total=680K
-</pre>
+</pre></td></tr></table>
 <p>
 The figures are kilobytes of peak use per arena, with <tt>total</tt> the sum of
 <tt>perm</tt>, <tt>mod</tt>, and <tt>scr</tt>. Without <tt>--markers</tt> the

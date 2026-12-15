@@ -35,11 +35,11 @@ pathfinder.
 </p>
 
 <h2 id="h37">Module index</h2>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Module</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Source file</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Layer / role</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Module</b></th>
+<th align="left"><b>Source file</b></th>
+<th align="left"><b>Layer / role</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>std_rand</tt></td>
@@ -83,12 +83,12 @@ added, and the state is advanced again. <tt>xoshiroInit</tt> expands its seed
 through SplitMix64 into four 64-bit words. Both bounded functions use rejection
 sampling, not a modulo reduction. A zero bound is a panic.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Name</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Signature / declaration</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Returns / error</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Purpose</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Name</b></th>
+<th align="left"><b>Signature / declaration</b></th>
+<th align="left"><b>Returns / error</b></th>
+<th align="left"><b>Purpose</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>Pcg32</tt></td>
@@ -163,12 +163,12 @@ compass gradients and the 3D gradients are the 24 rhombicuboctahedron
 gradients. The 2014 reference lattice is preserved: at seed 0 the origin is zero
 but the neighbouring lattice points are not all zero.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Name</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Signature / declaration</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Returns / error</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Purpose</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Name</b></th>
+<th align="left"><b>Signature / declaration</b></th>
+<th align="left"><b>Returns / error</b></th>
+<th align="left"><b>Purpose</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>OpenSimplex</tt></td>
@@ -218,12 +218,12 @@ entry <tt>dy</tt> must hold <tt>f(t, y)</tt>, and on a successful return it hold
 state vector. There is no allocation; the stage scratch is fixed in the
 function and the maximum state dimension is 64.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Name</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Signature / declaration</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Returns / error</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Purpose</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Name</b></th>
+<th align="left"><b>Signature / declaration</b></th>
+<th align="left"><b>Returns / error</b></th>
+<th align="left"><b>Purpose</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>Rk45Config</tt></td>
@@ -271,12 +271,12 @@ the <b>full</b> path tile count, so a caller detects truncation with
 <tt>2*return &gt; out.len</tt>. A walkable <tt>start == goal</tt> returns 1 and
 writes the single pair when <tt>out.len &gt;= 2</tt>.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Name</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Signature / declaration</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Returns / error</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Purpose</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Name</b></th>
+<th align="left"><b>Signature / declaration</b></th>
+<th align="left"><b>Returns / error</b></th>
+<th align="left"><b>Purpose</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>Point</tt></td>
@@ -342,12 +342,12 @@ live entries. <tt>order</tt> is the constraint-count scratch array used for the
 per-iteration shuffle. The world carries its own xoshiro256** generator, seeded
 explicitly at init.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Name</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Signature / declaration</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Returns / error</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Purpose</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Name</b></th>
+<th align="left"><b>Signature / declaration</b></th>
+<th align="left"><b>Returns / error</b></th>
+<th align="left"><b>Purpose</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>Particle</tt></td>
@@ -422,12 +422,12 @@ row-major. Cross-cluster adjacencies become directed edges of cost 10 or 14, and
 every reachable same-cluster node pair gets exact cluster-restricted
 <tt>jpsFind</tt> costs in both directions. Edges are sorted by destination.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Name</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Signature / declaration</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Returns / error</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Purpose</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Name</b></th>
+<th align="left"><b>Signature / declaration</b></th>
+<th align="left"><b>Returns / error</b></th>
+<th align="left"><b>Purpose</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>Cluster</tt></td>

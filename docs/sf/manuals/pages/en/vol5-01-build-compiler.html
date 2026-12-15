@@ -67,9 +67,11 @@ Start at the repository root. The dump must run with the relative
 <tt>sf/src/main.zig</tt> path because the module basename-hash tokens are
 path-derived, so a run from elsewhere does not reproduce the fixed point.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight
-</pre>
+</pre></td></tr></table>
 </li>
 <li id="step2">
 <p>
@@ -77,10 +79,12 @@ Run the seed build with the recorded fixed point as a hard gate. The first
 argument is the committed seed archive; the second is a fresh output folder
 (the script removes it first).
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ FIXED_POINT_MD5=21c957730d268f1e7883176fa5413b65 \
 &gt;   bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/manual_seed
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>FIXED_POINT_MD5</tt> is optional, but with it a closure that does not equal
 the recorded point fails the build instead of passing silently.
@@ -91,13 +95,15 @@ the recorded point fails the build instead of passing silently.
 Read the gate. A successful run prints the hop md5s, the closure verdict, the
 fixed-point check, and the <tt>Done</tt> marker:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">scripts/seed/build_from_seed.sh</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 [seed] hop1 binary md5: 21c957730d268f1e7883176fa5413b65
 [seed] hop2 binary md5: 21c957730d268f1e7883176fa5413b65
 [seed] two-hop closure OK: hop1 == hop2 == 21c957730d268f1e7883176fa5413b65
 [seed] recorded fixed point OK: 21c957730d268f1e7883176fa5413b65
 === [seed] Done: /tmp/manual_seed ===
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>=== [seed] Done: &lt;out_dir&gt; ===</tt> is the success marker. If the
 committed seed predates the current source, hop1 differs and the script verifies
@@ -109,10 +115,12 @@ the moving point as hop2 == hop3 and prints a three-hop closure line instead.
 The compiler and its standard library land beside each other in the output
 folder:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ls /tmp/manual_seed
 _unpack  gen  hop2  lib  zig1_5_clean
-</pre>
+</pre></td></tr></table>
 <p>
 The compiler is <tt>/tmp/manual_seed/zig1_5_clean</tt>; the standard library is
 <tt>/tmp/manual_seed/lib/</tt> (40 <tt>.zig</tt> files). The compiler resolves
@@ -126,10 +134,12 @@ together. <tt>_unpack/</tt> is the unpacked seed, and <tt>gen/</tt> and
 Confirm the compiler's identity. It must be the fixed point recorded for the
 current seed:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ md5sum /tmp/manual_seed/zig1_5_clean
 21c957730d268f1e7883176fa5413b65  /tmp/manual_seed/zig1_5_clean
-</pre>
+</pre></td></tr></table>
 </li>
 </ol>
 
@@ -140,7 +150,9 @@ warning output omitted). The two hop md5s are equal, the closure is
 <tt>OK</tt>, the recorded fixed point matches, and the compiler binary hashes to
 the same value on disk.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight
 $ FIXED_POINT_MD5=21c957730d268f1e7883176fa5413b65 \
 &gt;   bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/manual_seed
@@ -153,7 +165,7 @@ $ md5sum /tmp/manual_seed/zig1_5_clean
 21c957730d268f1e7883176fa5413b65  /tmp/manual_seed/zig1_5_clean
 $ ls /tmp/manual_seed/lib | wc -l
 40
-</pre>
+</pre></td></tr></table>
 
 <h2 id="h144">Common mistakes</h2>
 <ul>

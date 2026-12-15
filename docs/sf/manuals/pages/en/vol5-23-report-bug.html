@@ -85,10 +85,16 @@ else. The corpus's small <tt>main.zig</tt> files are the product of that loop.
 so a report names the compiler by its fixed point &mdash; the seed build's md5,
 the value its two-hop closure gate reproduces:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ md5sum /tmp/manual_seed/zig1_5_clean
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 21c957730d268f1e7883176fa5413b65  /tmp/manual_seed/zig1_5_clean
-</pre>
+</pre></td></tr></table>
 <p>
 That hex string is the compiler's identity for the report. If the reader built
 the compiler from the same seed, <tt>md5sum</tt> prints the same value; if it
@@ -106,7 +112,9 @@ import, every print, and every function the failure does not touch. The body of
 a pinned reject fixture is the result &mdash; two setup declarations (an error
 set and a function) and the two captures that trip the rule:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">repro/mi_matrix/error_union_capture_reject_xmod/main.zig</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 body of repro/mi_matrix/error_union_capture_reject_xmod/main.zig
 (comment header omitted)
 const E = error{Bad};
@@ -121,7 +129,7 @@ pub fn main() void {
         break;
     }
 }
-</pre>
+</pre></td></tr></table>
 <p>
 The fixture keeps one <tt>if</tt> and one <tt>while</tt> because it pins both
 spellings of one rule; a report needs only the first failing one. The command to
@@ -135,22 +143,38 @@ unrelated statement remains, the output cannot be blamed on them.
 <b>Record the exact command.</b> Write the command character for character, as
 you ran it. The output directory for <tt>-o</tt> must already exist:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_bug
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_bug repro/mi_matrix/error_union_capture_reject_xmod/main.zig
-</pre>
+</pre></td></tr></table>
 <p>
 An absolute path or a relative one both work, but the report must say which.
 The <tt>mkdir -p</tt> is part of the command because <tt>-o</tt> does not create
 the directory; invoking it against a missing one is a status-1 usage error, not
 the bug:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_bug_nope repro/mi_matrix/error_union_capture_reject_xmod/main.zig
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error: output directory does not exist: /tmp/manual_bug_nope
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ echo $?
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 1
-</pre>
+</pre></td></tr></table>
 <p>
 Run every binary under <tt>timeout 120</tt> so a hung compiler cannot stall the
 report; a timeout is itself a result worth recording. Redirect standard output
@@ -165,26 +189,54 @@ command just printed; the expected output is what the language rule says should
 happen. The fixture stores both sides, so the comparison is a <tt>diff</tt>, not
 a judgement. Run the command and read the exit status:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ timeout 120 /tmp/manual_seed/zig1_5_clean -o /tmp/manual_bug repro/mi_matrix/error_union_capture_reject_xmod/main.zig
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 repro/mi_matrix/error_union_capture_reject_xmod/main.zig:16:14: error[3058]: error union capture is not supported; use 'catch', 'switch', or 'orelse'
     if (h()) |v| {
               ^
 repro/mi_matrix/error_union_capture_reject_xmod/main.zig:19:17: error[3058]: error union capture is not supported; use 'catch', 'switch', or 'orelse'
     while (h()) |v| {
                  ^
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ echo $?
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 2
-</pre>
+</pre></td></tr></table>
 <p>
 The expected side is the pinned census and status:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cat repro/mi_matrix/error_union_capture_reject_xmod/expected_error.txt
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 3058 2
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cat repro/mi_matrix/error_union_capture_reject_xmod/expected.rc
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 2
-</pre>
+</pre></td></tr></table>
 <p>
 Here expected and actual agree: two <tt>error[3058]</tt> lines and exit status
 <tt>2</tt>, with no <tt>.c</tt> emitted. That is what a resolved report looks
@@ -218,8 +270,14 @@ be checked in place. It prints <tt>&lt;case&gt;: rc=&lt;n&gt; &lt;RED|ok&gt;</tt
 where <tt>RED</tt> means the expected defect reproduced and <tt>ok</tt> means it
 did not:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ sh repro/vol2_defects/run_all.sh
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 D01_defer_segfault: rc=0 ok
 D02_enum_switch_ranges: rc=0 ok
 D03_missing_else: rc=2 ok
@@ -233,7 +291,7 @@ D10_single_ptr_index: rc=2 ok
 D11_qualified_capture: rc=0 ok
 D12_const_discard_slice: rc=2 ok
 S01_print_nontuple_args: rc=2 ok
-</pre>
+</pre></td></tr></table>
 <p>
 Each case declares its expected failure kind, which fixes what <tt>RED</tt>
 means for it: <tt>crash</tt> (the compiler must die from a signal),
@@ -253,12 +311,18 @@ The kinds, the per-case claims, and the fixture layout are in
 directory, not an issue thread. The smallest fixture is a program, a status, and
 a census or a stdout golden:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ls repro/mi_matrix/error_union_capture_reject_xmod
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 expected.rc
 expected_error.txt
 main.zig
-</pre>
+</pre></td></tr></table>
 <p>
 The names carry the fields: <tt>main.zig</tt> is the minimal program;
 <tt>expected.rc</tt> is the exit status; <tt>expected.txt</tt> is the expected
@@ -290,14 +354,16 @@ followed by a fix task that adds the fixture above; that rule is
 A report is complete when the five fields can be read off it and a second
 machine can reproduce the result. For the worked example they assemble as:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">RESULT</td></tr>
+<tr><td class="code-bd res" bgcolor="#f0f0f0"><pre>
 compiler:   21c957730d268f1e7883176fa5413b65  (zig1_5_clean)
 program:    repro/mi_matrix/error_union_capture_reject_xmod/main.zig
 command:    /tmp/manual_seed/zig1_5_clean -o /tmp/manual_bug repro/mi_matrix/error_union_capture_reject_xmod/main.zig
 expected:   rc 2; expected_error.txt "3058 2"
 actual:     rc 2; two error[3058] blocks
 diagnostic: error[3058]: error union capture is not supported; use 'catch', 'switch', or 'orelse'
-</pre>
+</pre></td></tr></table>
 <p>
 The runner closes the loop: every case prints one line and the set is read as a
 whole, <tt>RED</tt> for a reproduced defect and <tt>ok</tt> for one that no

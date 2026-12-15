@@ -35,11 +35,11 @@ PAL support files, not in the compiler PAL.
 </p>
 
 <h2 id="h37">Module index</h2>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Module</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Source file</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Layer / role</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Module</b></th>
+<th align="left"><b>Source file</b></th>
+<th align="left"><b>Layer / role</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>std_file</tt></td>
@@ -84,12 +84,12 @@ backend for directory iteration. On POSIX it uses <tt>open</tt>, <tt>read</tt>,
 not an error; <tt>write</tt> may write fewer bytes than requested, so
 <tt>writeAll</tt> loops.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Name</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Signature / declaration</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Returns / error</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Purpose</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Name</b></th>
+<th align="left"><b>Signature / declaration</b></th>
+<th align="left"><b>Returns / error</b></th>
+<th align="left"><b>Purpose</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>FileError</tt></td>
@@ -252,12 +252,12 @@ produce a spurious empty line when the buffer is longer than one byte. A
 one-byte buffer keeps the plain boundary behavior, and a zero-length buffer is a
 panic.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Name</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Signature / declaration</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Returns / error</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Purpose</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Name</b></th>
+<th align="left"><b>Signature / declaration</b></th>
+<th align="left"><b>Returns / error</b></th>
+<th align="left"><b>Purpose</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>StdinError</tt></td>
@@ -294,12 +294,12 @@ with <tt>@asyncSuspend(null)</tt> when a read is incomplete or would block, and
 the caller re-drives it on the next scheduler tick. The module does not own or
 run a scheduler.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Name</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Signature / declaration</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Returns / error</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Purpose</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Name</b></th>
+<th align="left"><b>Signature / declaration</b></th>
+<th align="left"><b>Returns / error</b></th>
+<th align="left"><b>Purpose</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>StreamError</tt></td>
@@ -407,12 +407,12 @@ the <tt>*Over</tt> functions drive a caller-supplied <tt>HttpTransport</tt>
 (the <tt>std_tls</tt>/<tt>std_tls_io</tt> stack plugs in there). The module is
 the tracker client behind z9torr.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Name</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Signature / declaration</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Returns / error</b></th>
-<th valign="top" bgcolor="#e8e0e0"><b>Purpose</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Name</b></th>
+<th align="left"><b>Signature / declaration</b></th>
+<th align="left"><b>Returns / error</b></th>
+<th valign="top"><b>Purpose</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>Url</tt></td>

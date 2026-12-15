@@ -77,10 +77,12 @@ include it. Include the real header and both checks are real.
 Start at the repository root and make an output directory. The compiler requires
 the output directory to exist.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ cd /workspace/znineeight
 $ mkdir -p /tmp/manual_out
-</pre>
+</pre></td></tr></table>
 </li>
 <li id="step2">
 <p>
@@ -88,7 +90,9 @@ Bring a C header in with <tt>@cInclude</tt>. The shipped sample
 <tt>docs/sf/manuals/src/vol2/builtins/cinclude.z98</tt> puts one module-level
 include above its declarations, then prints a line:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/getenv.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @cInclude("stdio.h");
 
 const std = @import("std");
@@ -96,28 +100,32 @@ const std = @import("std");
 pub fn main() void {
     std.io.print("include ok\n", .{});
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Emit, link, and run it:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol2/builtins/cinclude.z98
 $ cd /tmp/manual_out && sh build_target.sh linux cinclude
 Building for linux...
 Built: cinclude
 $ ./cinclude
 include ok
-</pre>
+</pre></td></tr></table>
 <p>
 The include is emitted into the sample's generated <i>header</i>, verbatim and
 in the order written, right after the compiler's own runtime headers:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/getenv.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 #include "zig_compat.h"
 #include "zig_special_types.h"
 #include "stdio.h"
 #include "std_io_59DB29D9.h"
-</pre>
+</pre></td></tr></table>
 <p>
 That placement matters: every translation unit that includes this module's
 header sees the C declaration too. Note the quotes &mdash;
@@ -133,7 +141,9 @@ Declare and call C functions with <tt>extern fn</tt>. The shipped sample
 <tt>docs/sf/manuals/src/vol3/getenv.z98</tt> declares two C run-time functions,
 calls them, and translates the one C result that can be null:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/getenv.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @cInclude("stdlib.h");
 @cInclude("string.h");
 
@@ -169,11 +179,13 @@ pub fn main() void {
     var msg: []const u8 = "talking to C";
     std.io.print("strlen: {}\n", .{strlen(msg.ptr)});
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Emit, link, and run it:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol3/getenv.z98
 $ cd /tmp/manual_out && sh build_target.sh linux getenv
 Building for linux...
@@ -182,7 +194,7 @@ $ ./getenv
 PATH: set
 Z98_CH11_NOT_SET: unset
 strlen: 12
-</pre>
+</pre></td></tr></table>
 <p>
 The type mapping is direct. A C <tt>char *</tt> is <tt>[*]const u8</tt> when Z98
 only reads through it and <tt>[*]u8</tt> when it may write; a C
@@ -202,9 +214,11 @@ default is <tt>cdecl</tt>: <tt>extern fn f()</tt> and
 <tt>extern "c" fn f()</tt> declare the same thing. The other convention on this
 target is <tt>"stdcall"</tt>, the one the 32-bit Win32 API uses:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/getenv.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 extern "stdcall" fn MessageBoxA(hwnd: ?*void, text: [*]const u8, cap: [*]const u8, typ: u32) i32;
-</pre>
+</pre></td></tr></table>
 <p>
 The accepted spellings are <tt>"c"</tt> (or <tt>"cdecl"</tt>) and
 <tt>"stdcall"</tt>. Anything else is rejected at the string, before any C is
@@ -212,12 +226,14 @@ emitted. The Volume&nbsp;III
 <a href="vol3-11-talking-to-c.html">Talking to C</a> page measured a one-line
 probe with <tt>extern "watcom"</tt>, and it stops like this:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -o out callconv_bad.z98
 callconv_bad.z98:1:7: error[3045]: unknown calling convention in `extern`
 extern "watcom" fn foo(x: i32) i32;
        ^^^^^^^^
-</pre>
+</pre></td></tr></table>
 <p>
 There is no silent fallback to <tt>cdecl</tt>, which is the safe choice: a
 <tt>stdcall</tt> function mis-declared as <tt>cdecl</tt> would link and then
@@ -225,7 +241,9 @@ corrupt the stack. The emitted C carries the convention as a macro so one
 source builds for every toolchain. The compiler writes both the stdcall macro
 and the sibling cdecl macro into <tt>zig_compat.h</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/getenv.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 #if !defined(_WIN32)
 #define Z98_STDCALL
 #elif defined(_MSC_VER) || defined(__WATCOMC__)
@@ -241,7 +259,7 @@ and the sibling cdecl macro into <tt>zig_compat.h</tt>:
 #else
 #define Z98_CDECL __attribute__((cdecl))
 #endif
-</pre>
+</pre></td></tr></table>
 <p>
 Off Windows both macros are empty, so a Linux build is unchanged. On Windows
 each becomes the toolchain's own spelling. A bare function-pointer type (no
@@ -259,20 +277,24 @@ Pass a struct by value. A Z98 struct is a C struct with the same layout, so the
 declaration is direct. Define both shapes and declare one extern for each, as
 the Volume&nbsp;III sample does:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/getenv.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Point = struct { x: i32, y: i32 };
 const Boxed = struct { tag: u8, value: i64 };
 
 extern "c" fn c_point_sum(p: Point) i32;
 extern "c" fn c_boxed_take(b: Boxed) i32;
-</pre>
+</pre></td></tr></table>
 <p>
 The emission is recorded on the
 <a href="vol3-11-talking-to-c.html">Talking to C</a> page. The generated C
 contains the C structs you would have written by hand, and the call is an
 ordinary by-value C call, with the value copied into a temporary:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/getenv.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 struct zT_EAA8EF31_Point {
 	int x;
 	int y;
@@ -284,7 +306,7 @@ struct zT_2E48BFE3_Boxed {
 ...
 zT_12 = p;
 zT_13 = c_point_sum(zT_12);
-</pre>
+</pre></td></tr></table>
 <p>
 The layout is fixed by the compiler's frozen 32-bit model. On this target
 <tt>i64</tt>, <tt>u64</tt>, and <tt>f64</tt> are size 8 and alignment 8, and any
@@ -321,12 +343,14 @@ and your three <tt>getenv</tt> lines match, the C seam is wired correctly.
 level only. In statement position it parses but the type resolver has no case
 for it, and the compiler reports an internal error rather than a designed
 diagnostic. This is the reject measured in Volume&nbsp;III:
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -o out cinclude_stmt.z98
 cinclude_stmt.z98:1:2: error[3020]: internal error: unhandled node kind in type resolution
 pub fn main() void {
   ^
-</pre>
+</pre></td></tr></table>
 Move the include to the top of the file, beside the declarations. It emits no
 <tt>.c</tt> and returns a non-zero status, so the misplaced build cannot ship.</li>
 <li><b>Expecting a bare <tt>extern</tt> to emit a prototype.</b> A non-variadic

@@ -94,10 +94,10 @@ Borland&nbsp;5.02 and wants their idioms. Each case says plainly that C++98 wins
 it, and each is followed by the seam or the Z98 pattern that keeps the rest of
 the project in Z98 if only part of it is in question.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>The case</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Why C++98 is the better choice</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>The case</b></th>
+<th align="left"><b>Why C++98 is the better choice</b></th>
 </tr>
 <tr>
 <td valign="top">A library that ships as C++98</td>
@@ -160,7 +160,9 @@ shape is the same one <a href="vol2-01-honest-comparison.html">Volume II
 chapter&nbsp;1</a> sketched, and it is what a C++98 reader would write for a
 bounded stack:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 template &lt;typename T&gt;
 class Stack {
 public:
@@ -175,17 +177,19 @@ public:
 private:
     T data[8];
 };
-</pre>
+</pre></td></tr></table>
 <p>
 That fragment compiles under the era's C++98 dialect and runs. The transcript
 below is a real run on this host with <tt>g++ -m32 -std=c++98</tt>, which is the
 modern compiler that stands in for the era tools here:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ g++ -m32 -std=c++98 -O0 stack.cpp -o stack
 $ ./stack
 out=3
-</pre>
+</pre></td></tr></table>
 <p>
 The abstraction is real and the syntax is short, which is exactly why C++98 is
 the era-appropriate tool when a type genuinely must stay open. The cost is
@@ -194,12 +198,14 @@ instantiation is its own function. Compiling a small function template for
 <tt>int</tt>, <tt>long</tt>, and <tt>double</tt> and reading the symbols shows
 three separate bodies, one per type:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ nm -C tmpl | grep ' twice'
 0000121c W double twice&lt;double&gt;(double)
 000011f4 W int twice&lt;int&gt;(int)
 00001208 W long twice&lt;long&gt;(long)
-</pre>
+</pre></td></tr></table>
 <p>
 That is the trade in miniature. A generic container written once on the page
 becomes one copy of its code in the binary for each type it is used with, and
@@ -245,7 +251,9 @@ is measurable. This program prints the size of three shapes of object &mdash;
 plain, polymorphic, and a hand-built interface &mdash; all for the 32-bit
 target:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 struct PlainOne { int a; };
 struct PlainTwo { int a; int b; };
 struct VOne { virtual int f() const { return 1; } int a; };
@@ -256,15 +264,17 @@ struct VTwo {
 };
 struct ManualOne { int (*f)(const void*); const void* data; };
 struct ManualTwo { int (*f)(const void*); int (*g)(const void*); const void* data; };
-</pre>
+</pre></td></tr></table>
 <p>
 The measured sizes are the argument:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ g++ -m32 -std=c++98 -O0 cost.cpp -o cost
 $ ./cost
 PlainOne=4 PlainTwo=8 VOne=8 VTwo=8 ManualOne=8 ManualTwo=12
-</pre>
+</pre></td></tr></table>
 <p>
 Read the line carefully. A plain object with one integer is four bytes. The same
 object made polymorphic is eight: the compiler adds one hidden pointer, the
@@ -275,13 +285,15 @@ That is the per-object price. The per-class price is higher: each polymorphic
 class also emits its vtable, and with RTTI enabled its type information. The
 symbols are in the binary as soon as the class is:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ nm -C rtti | grep -E ' (vtable|typeinfo) for '
 00003ee0 V typeinfo for Base
 00003ed4 V typeinfo for Derived
 00003ec8 V vtable for Base
 00003ebc V vtable for Derived
-</pre>
+</pre></td></tr></table>
 <p>
 Those tables are emitted once per class, not per object, and for a program with
 a few dozen classes that is a few dozen small tables. The manual interface sits
@@ -302,13 +314,15 @@ walks the stack and runs destructors at each frame. Z98 has no such runtime
 because failure is a value in the return type. The references the linker has to
 satisfy for a program that throws are visible in its symbols:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ nm exc | grep -E '__cxa_(throw|begin_catch|end_catch)|_Unwind_Resume'
          U _Unwind_Resume@GCC_3.0
          U __cxa_begin_catch@CXXABI_1.3
          U __cxa_end_catch@CXXABI_1.3
          U __cxa_throw@CXXABI_1.3
-</pre>
+</pre></td></tr></table>
 <p>
 The unwinder (<tt>_Unwind_Resume</tt>) and the exception runtime
 (<tt>__cxa_throw</tt> and the catch entry points) are not free; they are code
@@ -426,11 +440,13 @@ C++98 mangles names and C89 does not. The compiler's own name mangling is most
 of the story, and a two-line probe shows it. A C++ function gets an encoded
 symbol; the same function declared <tt>extern&nbsp;"C"</tt> keeps its plain name:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ nm mangle | grep add
 0000117d T _Z11mangled_addii
 00001194 T unmangled_add
-</pre>
+</pre></td></tr></table>
 <p>
 So a C++98 module that Z98 is to call must expose <tt>extern&nbsp;"C"</tt>
 entry points, and those entry points must be written not to let an exception

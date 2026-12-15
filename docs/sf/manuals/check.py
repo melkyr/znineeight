@@ -55,8 +55,47 @@ INCLUDES = (
     "nav-v4.html",
     "nav-v5.html",
     "foot.html",
+    "topnav.html",
     "seed.html",
 )
+CODE_FIXED_LABELS = frozenset(("COMMAND", "OUTPUT", "RESULT", "SIGNATURE"))
+CODE_TABLE_RE = re.compile(
+    r'<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">\n'
+    r'<tr><td class="code-hd" bgcolor="#c0c0c0">([^<]*)</td></tr>\n'
+    r'<tr><td class="code-bd(?: (cmd|out|res))?" bgcolor="([^"]+)"><pre>\n?'
+    r'(.*?)</pre></td></tr></table>',
+    re.S,
+)
+TOP_NAV_RE = re.compile(
+    r'<p class="navbtns">\n'
+    r'Previous: <a href="[^"]+">.*?</a> \| '
+    r'<a href="[^"]*toc\.html">Contents</a> \| '
+    r'Next: <a href="[^"]+">.*?</a>\n'
+    r'</p>'
+)
+BOTTOM_NAV_RE = re.compile(
+    r'<p class="navbtns">\n'
+    r'<a href="[^"]+"><img src="[^"]*gfx/btn-prev\.gif" '
+    r'width="88" height="24" border="0" alt="Previous" name="btn-prev" '
+    r'id="btn-prev" onmouseover="swap\(this\)" onmouseout="swap\(this\)"></a>\n'
+    r'&nbsp;&nbsp;\n'
+    r'<a href="[^"]*toc\.html"><img src="[^"]*gfx/btn-index\.gif" '
+    r'width="88" height="24" border="0" alt="Contents" name="btn-index" '
+    r'id="btn-index" onmouseover="swap\(this\)" onmouseout="swap\(this\)"></a>\n'
+    r'&nbsp;&nbsp;\n'
+    r'<a href="[^"]+"><img src="[^"]*gfx/btn-next\.gif" '
+    r'width="88" height="24" border="0" alt="Next" name="btn-next" '
+    r'id="btn-next" onmouseover="swap\(this\)" onmouseout="swap\(this\)"></a>\n'
+    r'</p>\n'
+    r'<p>Previous: <a href="[^"]+">.*?</a> \| '
+    r'<a href="[^"]*toc\.html">Contents</a> \| '
+    r'Next: <a href="[^"]+">.*?</a></p>',
+    re.DOTALL,
+)
+CAP_RE = re.compile(r'<p class="cap">(.*?)</p>', re.S)
+CAPTION_RE = re.compile(r'Figure\s+(\d+)\.(\d+)\.(\d+)')
+IMG_TAG_RE = re.compile(r'<img\b[^>]*>', re.IGNORECASE)
+TAG_RE = re.compile(r'<[^>]+>')
 SEED_REQUIRED = (
     "THIS PAGE DOCUMENTS",
     "zig1_5_clean",
@@ -65,6 +104,7 @@ SEED_REQUIRED = (
     "repro/mi_matrix",
 )
 CALLOUT_CLASSES = frozenset(("note", "warn", "stop", "divergence", "planned"))
+OLD_CALLOUT_CLASSES = frozenset(("tip", "caution", "honest"))
 OLD_CALLOUT_BGCOLORS = frozenset((
     "#ffffc8", "#e0f0e0", "#ffe8c8", "#ffd8d8", "#e8e0e0",
 ))
@@ -319,6 +359,8 @@ def callout_problem(start_tags):
     for tag, attrs, line in start_tags:
         classes = (attrs.get("class") or "").split()
         for cls in classes:
+            if cls in OLD_CALLOUT_CLASSES:
+                return "line %d: old callout class %r" % (line, cls)
             if cls in CALLOUT_CLASSES and tag != "table":
                 return (
                     "line %d: callout class %r must be on a table, found <%s>"
@@ -396,6 +438,159 @@ def steps_problem(raw):
     return None
 
 
+def code_problem(raw):
+    for match in re.finditer(r'<pre[^>]*>', raw):
+        prefix = raw[max(0, match.start() - 120):match.start()]
+        if not re.search(
+            r'<td class="code-bd(?: (?:cmd|out|res))?" '
+            r'bgcolor="#(?:f0f0f0|ffffff)">$',
+            prefix,
+        ):
+            return "bare <pre> outside label-bar code table"
+    matches = list(CODE_TABLE_RE.finditer(raw))
+    if raw.count('<table class="code"') != len(matches):
+        return "malformed label-bar code table"
+    if raw.count('</pre>') != len(matches):
+        return "malformed label-bar code table close"
+    if raw.count('</pre></td></tr></table>') != len(matches):
+        return "malformed label-bar code table close"
+    for match in matches:
+        label, cls, bg, content = match.groups()
+        label = label.strip()
+        if not label or label.upper() == "CODE":
+            return "code table label must not be empty or CODE"
+        lines = [line for line in content.splitlines() if line.strip()]
+        if label == "COMMAND":
+            if cls != "cmd" or bg != "#f0f0f0":
+                return "COMMAND block must use class cmd and bgcolor #f0f0f0"
+            if not lines or not lines[0].startswith("$ "):
+                return "COMMAND block missing $ prompt"
+        elif label == "OUTPUT":
+            if cls != "out" or bg != "#ffffff":
+                return "OUTPUT block must use class out and bgcolor #ffffff"
+            if any(line.startswith("$ ") for line in content.splitlines()):
+                return "OUTPUT block carries a $ prompt"
+        elif label == "RESULT":
+            if cls != "res" or bg != "#f0f0f0":
+                return "RESULT block must use class res and bgcolor #f0f0f0"
+            if any(line.startswith("$ ") for line in content.splitlines()):
+                return "RESULT block carries a $ prompt"
+        elif label == "SIGNATURE":
+            if cls is not None or bg != "#f0f0f0":
+                return "SIGNATURE block must use plain code-bd bgcolor #f0f0f0"
+        else:
+            if cls is not None or bg != "#f0f0f0":
+                return "source listing must use plain code-bd bgcolor #f0f0f0"
+            if "/" not in label and not re.search(
+                r"\.(?:z98|zig|sh|bat|c|h|txt)$", label
+            ):
+                return "source listing label %r must be a file path" % label
+    return None
+
+
+def reference_problem(raw):
+    tables = re.findall(
+        r'<table class="data"[^>]*>.*?</table>', raw, re.DOTALL
+    )
+    for chunk in tables:
+        if '<tr class="hd">' not in chunk:
+            return "data table missing <tr class=\"hd\"> header row"
+        if "<th" not in chunk:
+            return "data table header row has no <th>"
+        if re.search(r"<th[^>]*\bbgcolor\s*=", chunk, re.IGNORECASE):
+            return "data table <th> still carries bgcolor"
+        if len(re.findall(r'class="alt"', chunk)) != chunk.count(
+            '<tr class="alt">'
+        ):
+            return "class=\"alt\" must appear only on <tr>"
+    if len(re.findall(r'class="alt"', raw)) != raw.count('<tr class="alt">'):
+        return "class=\"alt\" must appear only on <tr>"
+    for chunk in re.findall(
+        r'<dl class="ref">.*?</dl>', raw, re.DOTALL
+    ):
+        if "<dt" not in chunk or "<dd" not in chunk:
+            return "dl.ref must carry <dt> and <dd>"
+    return None
+
+
+def figure_problem(raw, page_name, start_tags):
+    ids = set()
+    for tag, attrs, line in start_tags:
+        value = attrs.get("id")
+        if value is not None:
+            if not value.strip():
+                return "line %d: empty id attribute" % line
+            if value in ids:
+                return "line %d: duplicate id %r" % (line, value)
+            ids.add(value)
+    for tag, attrs, line in start_tags:
+        if tag != "img":
+            continue
+        if not (attrs.get("width") or "").strip():
+            return "line %d: <img> missing width" % line
+        if not (attrs.get("height") or "").strip():
+            return "line %d: <img> missing height" % line
+        if "alt" not in attrs:
+            return "line %d: <img> missing alt" % line
+        src = (attrs.get("src") or "").strip()
+        alt = attrs.get("alt") or ""
+        name = attrs.get("name")
+        ident = attrs.get("id")
+        if "gfx/btn-" in src:
+            if not name or not ident:
+                return "line %d: functional nav button needs name and id" % line
+            if name != ident or not re.match(r"^btn-[a-z0-9-]+$", ident):
+                return "line %d: nav button name/id %r/%r invalid" % (
+                    line, name, ident
+                )
+            if not alt.strip():
+                return "line %d: functional nav button needs alt text" % line
+        elif name is not None or ident is not None:
+            if not name or not ident or name != ident:
+                return "line %d: image name/id pair invalid" % line
+        if src.endswith("gfx/spacer.gif") and alt != "":
+            return "line %d: decorative spacer alt must be empty" % line
+        if "gfx/icon-" in src and not alt.strip():
+            return "line %d: illustrative icon needs alt text" % line
+    base = os.path.basename(page_name)
+    vol_page = re.match(r"vol(\d+)-(\d+)-", base)
+    caption_numbers = []
+    for cap in CAP_RE.finditer(raw):
+        text = TAG_RE.sub("", cap.group(1))
+        match = CAPTION_RE.search(text)
+        if match is None:
+            return "figure caption missing Figure <volume>.<page>.<n>"
+        if vol_page is not None:
+            if int(match.group(1)) != int(vol_page.group(1)) or int(
+                match.group(2)
+            ) != int(vol_page.group(2)):
+                return "figure caption %s does not match page" % match.group(0)
+        number = int(match.group(3))
+        if number < 1 or (number in caption_numbers):
+            return "figure caption %s has invalid sequence" % match.group(0)
+        caption_numbers.append(number)
+    for match in re.finditer(
+        r'<table class="[^"]*\bplaceholder\b[^"]*"[^>]*>.*?</table>',
+        raw,
+        re.DOTALL,
+    ):
+        chunk = match.group(0)
+        if 'class="fig placeholder"' not in chunk[:160]:
+            return "placeholder table must also carry class fig"
+        if '<p class="cap">' not in chunk:
+            return "placeholder table missing figure caption"
+    return None
+
+
+def style_guide_problem(raw):
+    for cls in sorted(CALLOUT_CLASSES):
+        if "<b>%s</b>" % cls not in raw:
+            return "style guide callout prose missing %s" % cls
+    if "#e8e0e0" in raw.lower():
+        return "style guide still carries old callout colour #e8e0e0"
+    return None
+
+
 def run_negative_self_tests():
     bad_cases = {
         "@page": "@page { margin: 1cm; }",
@@ -461,6 +656,120 @@ def run_negative_self_tests():
         "<h2>Steps</h2><ol><li id=\"s1\">x</li></ol>"
     ) is None:
         fail("check.py self-test", "bad steps link not detected")
+    good_cmd = (
+        '<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">\n'
+        '<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>\n'
+        '<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>\n'
+        "$ echo hi\n</pre></td></tr></table>"
+    )
+    good_out = (
+        '<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">\n'
+        '<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>\n'
+        '<tr><td class="code-bd out" bgcolor="#ffffff"><pre>\n'
+        "hi\n</pre></td></tr></table>"
+    )
+    good_src = (
+        '<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">\n'
+        '<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/hello.z98</td></tr>\n'
+        '<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>\n'
+        "const x = 1;\n</pre></td></tr></table>"
+    )
+    if code_problem(good_cmd) is not None:
+        fail("check.py self-test", "valid COMMAND code table rejected")
+    if code_problem(good_out) is not None:
+        fail("check.py self-test", "valid OUTPUT code table rejected")
+    if code_problem(good_src) is not None:
+        fail("check.py self-test", "valid source code table rejected")
+    if code_problem("<pre>\n$ echo hi\n</pre>") is None:
+        fail("check.py self-test", "bare pre not detected")
+    if code_problem(good_cmd.replace("COMMAND", "CODE")) is None:
+        fail("check.py self-test", "CODE label not rejected")
+    if code_problem(good_cmd.replace("$ echo hi", "echo hi")) is None:
+        fail("check.py self-test", "COMMAND missing prompt not detected")
+    if code_problem(good_out.replace("hi", "$ echo hi")) is None:
+        fail("check.py self-test", "OUTPUT prompt not detected")
+    if code_problem(good_out.replace("code-bd out", "code-bd cmd")) is None:
+        fail("check.py self-test", "OUTPUT class mismatch not detected")
+    good_data = (
+        '<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">\n'
+        '<tr class="hd">\n<th align="left">A</th>\n</tr>\n'
+        '<tr class="alt">\n<td>1</td>\n</tr>\n</table>'
+    )
+    if reference_problem(good_data) is not None:
+        fail("check.py self-test", "valid data table rejected")
+    if reference_problem(
+        '<table class="data"><tr><td>x</td></tr></table>'
+    ) is None:
+        fail("check.py self-test", "data table missing header not detected")
+    if reference_problem(
+        good_data.replace('align="left">A', 'align="left" bgcolor="#e8e0e0">A')
+    ) is None:
+        fail("check.py self-test", "data th bgcolor not detected")
+    if reference_problem(
+        '<dl class="ref"><dt>x</dt></dl>'
+    ) is None:
+        fail("check.py self-test", "dl.ref missing dd not detected")
+    if reference_problem(
+        '<dl class="ref"><dt>x</dt><dd>y</dd></dl>'
+    ) is not None:
+        fail("check.py self-test", "valid dl.ref rejected")
+    good_img_tags = [
+        ("img", {
+            "src": "gfx/btn-prev.gif", "width": "88", "height": "24",
+            "alt": "Previous", "name": "btn-prev", "id": "btn-prev",
+        }, 1),
+        ("img", {
+            "src": "gfx/spacer.gif", "width": "1", "height": "1", "alt": "",
+        }, 2),
+    ]
+    good_cap = '<p class="cap"><b>Figure 1.2.1</b> &mdash; Cap.</p>'
+    if figure_problem(good_cap, "vol1-02-what-is-z98.html", good_img_tags) is not None:
+        fail("check.py self-test", "valid figure/button markup rejected")
+    bad_nav = [("img", {
+        "src": "gfx/btn-prev.gif", "width": "88", "height": "24",
+        "alt": "Previous",
+    }, 1)]
+    if figure_problem("", "vol1-02-what-is-z98.html", bad_nav) is None:
+        fail("check.py self-test", "nav button missing name/id not detected")
+    bad_img = [("img", {"src": "gfx/icon-note.gif", "width": "16",
+                        "height": "16"}, 1)]
+    if figure_problem("", "vol1-02-what-is-z98.html", bad_img) is None:
+        fail("check.py self-test", "img missing alt not detected")
+    bad_img2 = [("img", {"src": "gfx/icon-note.gif", "height": "16",
+                         "alt": "Note"}, 1)]
+    if figure_problem("", "vol1-02-what-is-z98.html", bad_img2) is None:
+        fail("check.py self-test", "img missing width not detected")
+    dup_ids = [
+        ("img", {"src": "gfx/icon-note.gif", "width": "16", "height": "16",
+                 "alt": "Note", "id": "x"}, 1),
+        ("img", {"src": "gfx/icon-note.gif", "width": "16", "height": "16",
+                 "alt": "Note", "id": "x"}, 2),
+    ]
+    if figure_problem("", "vol1-02-what-is-z98.html", dup_ids) is None:
+        fail("check.py self-test", "duplicate id not detected")
+    if figure_problem(
+        '<p class="cap"><b>Figure 9.9.1</b> &mdash; Cap.</p>',
+        "vol1-02-what-is-z98.html", [],
+    ) is None:
+        fail("check.py self-test", "wrong figure caption page not detected")
+    if figure_problem(
+        '<table class="placeholder"><tr><td>x</td></tr></table>',
+        "vol1-02-what-is-z98.html", [],
+    ) is None:
+        fail("check.py self-test", "placeholder missing fig/caption not detected")
+    good_style = (
+        "<b>note</b> <b>warn</b> <b>stop</b> <b>divergence</b> <b>planned</b>"
+    )
+    if style_guide_problem(good_style) is not None:
+        fail("check.py self-test", "valid style-guide callout prose rejected")
+    if style_guide_problem(
+        good_style + " #e8e0e0"
+    ) is None:
+        fail("check.py self-test", "old style-guide callout colour not detected")
+    if style_guide_problem(
+        "<b>note</b> <b>warn</b>"
+    ) is None:
+        fail("check.py self-test", "missing style-guide callout class not detected")
 
 
 def list_html_names(directory):
@@ -577,6 +886,19 @@ def check_sources():
         problem = steps_problem(raw)
         if problem is not None:
             fail(label, problem)
+        problem = code_problem(raw)
+        if problem is not None:
+            fail(label, problem)
+        problem = reference_problem(raw)
+        if problem is not None:
+            fail(label, problem)
+        problem = figure_problem(raw, label, parser.start_tags)
+        if problem is not None:
+            fail(label, problem)
+        if label.endswith("vol4-24-html-style.html"):
+            problem = style_guide_problem(raw)
+            if problem is not None:
+                fail(label, problem)
 
     for inc_name in INCLUDES:
         path = os.path.join(INC_DIR, inc_name)
@@ -640,12 +962,33 @@ def check_sources():
         "{{BASE}}gfx/btn-index.gif",
         "{{BASE}}gfx/btn-next.gif",
         "{{BASE}}toc.html",
+        'name="btn-prev"',
+        'id="btn-prev"',
+        'name="btn-index"',
+        'id="btn-index"',
+        'name="btn-next"',
+        'id="btn-next"',
         "Previous:",
         "Contents",
         "Next:",
     ):
         if required not in foot_raw:
             fail("inc/foot.html", "footer include missing %s" % required)
+    top_raw = read_latin1(os.path.join(INC_DIR, "topnav.html"))
+    for required in (
+        "{{PREV}}",
+        "{{NEXT}}",
+        "{{PREV_LABEL}}",
+        "{{NEXT_LABEL}}",
+        "{{BASE}}toc.html",
+        "Previous:",
+        "Contents",
+        "Next:",
+    ):
+        if required not in top_raw:
+            fail("inc/topnav.html", "top nav include missing %s" % required)
+    if "<img" in top_raw:
+        fail("inc/topnav.html", "top compact nav must not contain images")
 
     spacer = os.path.join(ROOT, SPACER_GIF)
     if not os.path.exists(spacer):
@@ -1013,21 +1356,6 @@ def check_chrome(parsed):
         '<center>\n<table width="760" border="0" cellpadding="0" cellspacing="0">\n',
         '<font size="1">\n<p><b>Z98 Manual</b></p>\n',
     )
-    footer_re = re.compile(
-        r'<p class="navbtns">\n<a href="[^"]+"><img src="[^"]*gfx/btn-prev\.gif" '
-        r'width="88" height="24" border="0" alt="Previous" '
-        r'onmouseover="swap\(this\)" onmouseout="swap\(this\)"></a>\n'
-        r'&nbsp;&nbsp;\n<a href="[^"]*toc\.html"><img '
-        r'src="[^"]*gfx/btn-index\.gif" width="88" height="24" border="0" '
-        r'alt="Contents" onmouseover="swap\(this\)" onmouseout="swap\(this\)"></a>\n'
-        r'&nbsp;&nbsp;\n<a href="[^"]+"><img src="[^"]*gfx/btn-next\.gif" '
-        r'width="88" height="24" border="0" alt="Next" '
-        r'onmouseover="swap\(this\)" onmouseout="swap\(this\)"></a>\n'
-        r"</p>\n"
-        r'<p>Previous: <a href="[^"]+">.*?</a> \| '
-        r'<a href="[^"]*toc\.html">Contents</a> \| '
-        r'Next: <a href="[^"]+">.*?</a></p>'
-    )
     for path, raw, _page in parsed:
         name = distrel(path)
         base = "en/" if "/" not in name else ""
@@ -1036,8 +1364,10 @@ def check_chrome(parsed):
                 fail(name, "shared skeleton/chrome differs from expected frame")
         if lang_text not in raw:
             fail(name, "language bar differs from inc/lang.html")
-        if not footer_re.search(raw):
+        if not BOTTOM_NAV_RE.search(raw):
             fail(name, "shared footer navbtns markup differs from inc/foot.html")
+        if not TOP_NAV_RE.search(raw):
+            fail(name, "shared top compact nav differs from inc/topnav.html")
         ending = (
             '<script type="text/javascript" src="%sdoc.js"></script>\n'
             "</body>\n</html>\n" % base
@@ -1199,25 +1529,15 @@ def check_apparatus(parsed):
         re.IGNORECASE | re.DOTALL,
     ):
         fail("en/z98-print.css", "breadcrumb/seed must not be hidden in print")
-    nav_re = re.compile(
-        r'<p class="navbtns">\n'
-        r'<a href="[^"]+"><img src="[^"]*gfx/btn-prev\.gif" '
-        r'width="88" height="24" border="0" alt="Previous" '
-        r'onmouseover="swap\(this\)" onmouseout="swap\(this\)"></a>\n'
-        r"&nbsp;&nbsp;\n"
-        r'<a href="[^"]*toc\.html"><img src="[^"]*gfx/btn-index\.gif" '
-        r'width="88" height="24" border="0" alt="Contents" '
-        r'onmouseover="swap\(this\)" onmouseout="swap\(this\)"></a>\n'
-        r"&nbsp;&nbsp;\n"
-        r'<a href="[^"]+"><img src="[^"]*gfx/btn-next\.gif" '
-        r'width="88" height="24" border="0" alt="Next" '
-        r'onmouseover="swap\(this\)" onmouseout="swap\(this\)"></a>\n'
-        r"</p>\n"
-        r'<p>Previous: <a href="[^"]+">.*?</a> \| '
-        r'<a href="[^"]*toc\.html">Contents</a> \| '
-        r'Next: <a href="[^"]+">.*?</a></p>',
-        re.DOTALL,
-    )
+    seen = {
+        "data_table": False,
+        "dl_ref": False,
+        "signature": False,
+        "result": False,
+        "caption": False,
+        "alt": False,
+        "nav_button": False,
+    }
     for path, raw, page in parsed:
         name = distrel(path)
         problem = heading_id_problem(page.start_tags, page.links)
@@ -1232,6 +1552,33 @@ def check_apparatus(parsed):
         problem = steps_problem(raw)
         if problem is not None:
             fail(name, problem)
+        problem = code_problem(raw)
+        if problem is not None:
+            fail(name, problem)
+        problem = reference_problem(raw)
+        if problem is not None:
+            fail(name, problem)
+        problem = figure_problem(raw, name, page.start_tags)
+        if problem is not None:
+            fail(name, problem)
+        if name.endswith("vol4-24-html-style.html"):
+            problem = style_guide_problem(raw)
+            if problem is not None:
+                fail(name, problem)
+        if '<table class="data"' in raw:
+            seen["data_table"] = True
+        if '<dl class="ref">' in raw:
+            seen["dl_ref"] = True
+        if '>SIGNATURE</td>' in raw:
+            seen["signature"] = True
+        if '>RESULT</td>' in raw:
+            seen["result"] = True
+        if CAP_RE.search(raw) is not None:
+            seen["caption"] = True
+        if '<tr class="alt">' in raw:
+            seen["alt"] = True
+        if 'name="btn-prev"' in raw:
+            seen["nav_button"] = True
         if seed_inc not in raw:
             fail(name, "seed banner differs from inc/seed.html or is missing")
         body_start = raw.find('<td width="590"')
@@ -1255,18 +1602,26 @@ def check_apparatus(parsed):
         crumb_chunk = raw[crumb_abs:crumb_end_abs]
         if ">Manual</a>" not in crumb_chunk or "&rsaquo;" not in crumb_chunk:
             fail(name, "breadcrumb missing Manual/&rsaquo; structure")
-        matches = list(nav_re.finditer(raw))
-        if len(matches) != 2:
+        top_matches = list(TOP_NAV_RE.finditer(raw))
+        if len(top_matches) != 1:
             fail(
                 name,
-                "expected two identical top/bottom nav rows, found %d"
-                % len(matches),
+                "expected one compact top text nav row, found %d"
+                % len(top_matches),
             )
-        if matches[0].group(0) != matches[1].group(0):
-            fail(name, "top and bottom nav rows differ")
-        top_start = matches[0].start()
-        top_end = matches[0].end()
-        bottom_start = matches[1].start()
+        top_match = top_matches[0]
+        if "<img" in top_match.group(0):
+            fail(name, "compact top nav must not contain button images")
+        top_start = top_match.start()
+        top_end = top_match.end()
+        bottom_matches = list(BOTTOM_NAV_RE.finditer(raw))
+        if len(bottom_matches) != 1:
+            fail(
+                name,
+                "expected one bottom button nav row, found %d"
+                % len(bottom_matches),
+            )
+        bottom_start = bottom_matches[0].start()
         if not (body_start <= top_start < body_end):
             fail(name, "top nav row is not inside body cell")
         if top_start < crumb_end_abs or top_end > h1_abs:
@@ -1278,6 +1633,9 @@ def check_apparatus(parsed):
         seed_idx = raw.find(seed_inc, body_start)
         if seed_idx < 0 or seed_idx >= h1_abs or seed_idx < top_end:
             fail(name, "seed banner must sit between top nav and <h1>")
+    for key, present in sorted(seen.items()):
+        if not present:
+            fail("manual", "missing required presentation structure %r" % key)
 
 
 def main():

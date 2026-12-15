@@ -50,10 +50,12 @@ subject. The compiler emits C89 plus a small set of runtime and platform files,
 and it writes a build script beside them so you do not have to remember the
 flags. Emitting a program for the Windows target is one command:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p out
 $ /tmp/manual_seed/zig1_5_clean -osw -o out hello.z98
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>-osl</tt> is the Linux target and it is the default; <tt>-osw</tt> is the
 Windows target. The flag is target selection, not code generation: the C89
@@ -62,11 +64,11 @@ macros discussed below are what the target adds. In the output directory you
 now find the emitted translation units and headers, the runtime pair, and one
 script per toolchain and CRT profile:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Script</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Toolchain</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>What it does</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Script</b></th>
+<th align="left"><b>Toolchain</b></th>
+<th align="left"><b>What it does</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>build_target.sh</tt></td>
@@ -118,7 +120,9 @@ The mingw branch is the one this host can actually run, and the flags matter
 because they are the contract between the emitted C and the compiler that
 builds it. The branch reads:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
   mingw)
     CC=i686-w64-mingw32-gcc
     CFLAGS="-m32 -std=c89 -O0 -Wall -Wno-long-long -Wno-pointer-sign -Wno-implicit-function-declaration -DZIG_NO_CRT -I ."
@@ -126,7 +130,7 @@ builds it. The branch reads:
     LIBS="-lgcc -lkernel32 -lwinmm -lwsock32"
     [ -n "$OUT" ] || OUT=prog.exe
     ;;
-</pre>
+</pre></td></tr></table>
 <p>
 Read the flags as the era story. <tt>-m32</tt> pins the 32-bit ABI. <tt>-std=c89
 -O0</tt> asks for the C89 dialect with no optimization, which is what the
@@ -178,7 +182,9 @@ you can run them on the era machine; it does not pretend it ran them.
 Here is the whole sample. It is Volume I's <tt>hello</tt> with a second and
 third line added, so the transcript has enough shape to prove it ran:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 // The same source builds for the Linux host and for the 32-bit Windows 9x
@@ -189,7 +195,7 @@ pub fn main() void {
     std.io.print("this is Volume III, chapter 8\n");
     std.io.print("built for the 1998 machine\n");
 }
-</pre>
+</pre></td></tr></table>
 <p>
 There is no <tt>#ifdef</tt> in it, no platform import, and no call to a
 Windows-only function. That is deliberate. A program that uses nothing but
@@ -197,7 +203,9 @@ Windows-only function. That is deliberate. A program that uses nothing but
 proof of the chapter is that it does. The Linux baseline is captured first,
 because it is the parity target for the Windows run:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p out && /tmp/manual_seed/zig1_5_clean -o out hello.z98
 $ cd out && sh build_target.sh linux hello
 Building for linux...
@@ -206,7 +214,7 @@ $ ./hello
 Hello from Z98!
 this is Volume III, chapter 8
 built for the 1998 machine
-</pre>
+</pre></td></tr></table>
 <p>
 The build prints a page of <tt>-Wunused-function</tt> warnings from the shared
 runtime header &mdash; the runtime carries helpers a given program may not use,
@@ -221,7 +229,9 @@ Before the Windows run, read the emitted C, because the guards live there and
 not in the source. Every Z98 function is mangled and every call is an ordinary C
 call. The sample's whole main translation unit is short enough to quote:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 #include "hello_9C12B390.h"
 /* main */
 void zF_EA90E208_main(void) {
@@ -249,7 +259,7 @@ int main(void) {
     zF_EA90E208_main();
     return 0;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 The <tt>zF_</tt> prefix and the hash are the identifier mangling
 <a href="vol3-03-when-c89.html">chapter&nbsp;3</a> introduced and
@@ -266,7 +276,9 @@ the same emitted C gets the right convention on each compiler &mdash; and gets
 empty macros off Windows, which is what keeps the Linux emission byte-identical
 while the emitted source still spells the convention explicitly:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 #if !defined(_WIN32)
 #define Z98_STDCALL
 #elif defined(_MSC_VER) || defined(__WATCOMC__)
@@ -282,7 +294,7 @@ while the emitted source still spells the convention explicitly:
 #else
 #define Z98_CDECL __attribute__((cdecl))
 #endif
-</pre>
+</pre></td></tr></table>
 <p>
 The emitted <tt>net_prelude.h</tt> selects the socket headers the same way: the
 <tt>_WIN32</tt> branch includes <tt>&lt;windows.h&gt;</tt> and
@@ -316,7 +328,9 @@ version block ahead of <tt>&lt;windows.h&gt;</tt>. Here is the head of the
 emitted translation unit for
 <tt>docs/sf/manuals/src/vol2/builtins/console.z98</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 #include "console_B29CA079.h"
 #ifdef _WIN32
 #define WINVER 0x0410
@@ -329,7 +343,7 @@ emitted translation unit for
 #include <stdio.h>
 #endif
 extern void std_print_len(const char* s, unsigned int len);
-</pre>
+</pre></td></tr></table>
 <p>
 So the measured reality is narrower than the old bootstrap story and wider than
 "no version macros at all". The bootstrap's <tt>platform_win98.h</tt> and
@@ -349,7 +363,9 @@ is true only for the Windows target. It is not needed in the sample, but it is
 the source-level counterpart of the emitted guard, so it is worth showing it
 verified. The probe is a single if:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 pub fn main() void {
@@ -359,13 +375,15 @@ pub fn main() void {
         std.io.print("this build targets the host\n");
     }
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Built for the Linux target, it prints the host line; built with <tt>-osw</tt>
 and cross-compiled, the same source prints the Windows line. Both are real runs
 on the seed compiler:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -o out win.z98
 $ cd out && sh build_target.sh linux win && ./win
 this build targets the host
@@ -373,7 +391,7 @@ this build targets the host
 $ /tmp/manual_seed/zig1_5_clean -osw -o out win.z98
 $ cd out && sh build_target.sh mingw win && wine win.exe
 this build targets Windows
-</pre>
+</pre></td></tr></table>
 <p>
 The predicate folds at compile time, so it costs nothing at run time and the
 unused branch is not emitted. This is the honest way to write the rare
@@ -393,7 +411,9 @@ translation unit with mingw, links the executable, runs it under wine, and
 compares the captured stdout with the Linux baseline. The entry is given
 repo-relative because module resolution is relative to the working directory:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ ZIG1=/tmp/manual_seed/zig1_5_clean PARITY_STRIP_CR=1 \
     WINEPREFIX=/tmp/wine32 WINEARCH=win32 \
     bash scripts/win32_cross/cross_parity.sh \
@@ -402,7 +422,7 @@ $ ZIG1=/tmp/manual_seed/zig1_5_clean PARITY_STRIP_CR=1 \
 XRUNRC=0
 WINE_RC=0
 PARITY=OK
-</pre>
+</pre></td></tr></table>
 <p>
 Three verdict lines, and each one is a distinct claim. <tt>XRUNRC=0</tt> means
 the dump and the mingw compile and link all succeeded. <tt>WINE_RC=0</tt> means
@@ -419,11 +439,13 @@ with <tt>PARITY_STRIP_CR=1</tt> the harness strips them from a copy and compares
 the LF-normalized bytes, while keeping the raw file as evidence. The raw Windows
 stdout for this run is exactly:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 Hello from Z98!^M
 this is Volume III, chapter 8^M
 built for the 1998 machine^M
-</pre>
+</pre></td></tr></table>
 <p>
 where <tt>^M</tt> is the carriage return. Stripped of those, it is byte-for-byte
 the Linux output above. This is the normal result for a CRT-path program, and
@@ -457,7 +479,9 @@ static-CRT script for each of the two toolchains it supports natively:
 <tt>build_owc_nocrt.bat</tt>, and <tt>build_owc_crt.bat</tt>. The OpenWatcom
 no-CRT script is the one the volume's later chapters lean on; its shape is:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/hello.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 @echo off
 REM build_owc_nocrt.bat - generated by zig1 (OpenWatcom, Win9x no-CRT DEFAULT)
 set OUT=prog.exe
@@ -472,7 +496,7 @@ wcc386 /dZIG_WIN32 /dZIG_NO_CRT /bt=nt /zl /sg /i=. hello_9C12B390.c
 echo Linking...
 wlink @z98_link.lnk
 echo Built: %OUT%
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>/dZIG_WIN32</tt> is the target guard, <tt>/dZIG_NO_CRT /zl</tt> selects the
 no-CRT profile, <tt>/bt=nt</tt> targets the NT console subsystem, and
@@ -642,13 +666,17 @@ and <a href="toc.html">the Contents page</a> lists the whole
 volume.
 </p>
 
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 35 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 3.8.1</b> &mdash; Running <tt>hello.exe</tt> under Windows 98.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 35. Running <tt>hello.exe</tt> under Windows 98.</i></p>
 
 

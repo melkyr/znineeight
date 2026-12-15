@@ -47,22 +47,24 @@ reused fixtures are named where one exists.
 on an error it returns that error from the <b>current function</b>. It is a
 prefix operator, so it binds its operand more tightly than any infix operator.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn mightFail() !i32 { return error.Bad; }
 
 fn callIt() !i32 {
     const val = try mightFail();   // error returns; success yields the payload
     return val + 1;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 The enclosing function is checked, level-0 <tt>error[3075]</tt>, in this order:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Prong</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Message (verbatim)</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Note</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Prong</b></th>
+<th align="left"><b>Message (verbatim)</b></th>
+<th align="left"><b>Note</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>try</tt> outside any function (module initializer)</td>
@@ -91,7 +93,9 @@ The enclosing function is checked, level-0 <tt>error[3075]</tt>, in this order:
 <tt>&lt;ret-kind&gt;</tt> is the enclosing return kind. Each prong is deduped
 per <tt>try</tt> node and emits zero <tt>.c</tt> on reject.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn g() E!void { return error.Boom; }
 fn bad1() void { try g(); }
 // error[3075]: expected type 'void', found error set
@@ -103,7 +107,7 @@ fn bad2() i32 { return try 5; }
 
 const ctry = try g();
 // error[3075]: 'try' outside function scope
-</pre>
+</pre></td></tr></table>
 <p>
 The set comparison is <b>set-only</b>: payloads need not match, so an
 <tt>E!void</tt> operand in an <tt>E!i32</tt> function is legal, and a named set
@@ -132,10 +136,10 @@ payload type of the operand, and the fallback must produce that type or
 diverge (<tt>return</tt>, <tt>break</tt>, &hellip;). <tt>catch</tt> is
 right-associative, so <tt>a catch b catch c</tt> is <tt>a catch (b catch c)</tt>.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Form</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Meaning (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Form</b></th>
+<th align="left"><b>Meaning (measured)</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>eu catch |err| expr</tt></td>
@@ -154,12 +158,14 @@ right-associative, so <tt>a catch b catch c</tt> is <tt>a catch (b catch c)</tt>
 <td valign="top">Accepted; a live trap (<tt>pal_trap</tt>) on the error path, not a no-op.</td>
 </tr>
 </table>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const res = mightFail() catch |err| {
     if (err == error.Bad) return 0;
     return 1;
 };
-</pre>
+</pre></td></tr></table>
 <p>
 On a <b>named</b> set the capture is an ordinary error-set value: it prints
 with <tt>{}</tt> as <tt>error.Name</tt> and rejects an explicit
@@ -180,10 +186,10 @@ evaluates the fallback on the <tt>null</tt> path. It requires an
 result type is the payload type, the fallback must produce that type or
 diverge, and <tt>orelse</tt> is right-associative.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Form</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Meaning (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Form</b></th>
+<th align="left"><b>Meaning (measured)</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>opt orelse value</tt></td>
@@ -206,13 +212,15 @@ diverge, and <tt>orelse</tt> is right-associative.
 <td valign="top"><tt>error[3016]</tt> <tt>orelse requires an optional operand; use 'catch' for error unions</tt>.</td>
 </tr>
 </table>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var a = maybe(5) orelse 0;             // 5
 var b = maybe(-1) orelse 99;           // 99
 var c = maybe(7) orelse unreachable;   // 7
 var d = useReturn(-1) orelse 88;       // 88 (the fallback returns)
 var e = useBlock(-1) orelse 77;        // 77 (the fallback block returns)
-</pre>
+</pre></td></tr></table>
 <p>
 The value, block, <tt>unreachable</tt>, and <tt>return</tt> fallbacks are
 pinned by <tt>repro/mi_matrix/orelse_optional_control_xmod</tt> (printed lines
@@ -237,10 +245,10 @@ optional; an error-union condition is <b>not supported</b> (see the next
 section) &mdash; anything else is rejected. The binding is an immutable copy
 &mdash; reassign the source, never the capture.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Form</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Meaning (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Form</b></th>
+<th align="left"><b>Meaning (measured)</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>if (opt) |v| ... else ...</tt></td>
@@ -267,7 +275,9 @@ section) &mdash; anything else is rejected. The binding is an immutable copy
 <td valign="top"><tt>error[3002]</tt> <tt>cannot assign to immutable variable</tt>.</td>
 </tr>
 </table>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 if (lookup(head, 20)) |e| {
     std.io.print("value {}\n", .{e.value});
 } else {
@@ -281,7 +291,7 @@ while (cur) |v| {
     sum = sum + v;
     cur = next(v);                    // reassign the loop variable, not v
 }
-</pre>
+</pre></td></tr></table>
 <p>
 The capture is scoped to the then-arm (and to each loop body). A use in the
 <tt>else</tt> arm is a compile error &mdash; the capture does not exist there
@@ -300,10 +310,10 @@ error binding, and the Zig error arm <tt>else |e|</tt> does not parse. Use
 <tt>catch</tt> (with an error capture), a <tt>switch (eu)</tt>, or
 <tt>orelse</tt> on an optional instead.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Form</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Rule (measured)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Form</b></th>
+<th align="left"><b>Rule (measured)</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>if (eu) |v| ...</tt>, <tt>while (eu) |v| ...</tt></td>
@@ -322,7 +332,9 @@ error binding, and the Zig error arm <tt>else |e|</tt> does not parse. Use
 <td valign="top"><tt>error[3058]</tt> <tt>capture condition must be an optional or error union type</tt>.</td>
 </tr>
 </table>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 // Supported: capture an optional.
 var maybe: ?i32 = 3;
 if (maybe) |v| {
@@ -339,7 +351,7 @@ const v = h(flag) catch |e| {
     return;
 };
 _ = v;
-</pre>
+</pre></td></tr></table>
 <p>
 <b>Residual (parked).</b> Zig 0.15.2 accepts
 <tt>if (eu) |v| ... else |e| ...</tt> (and the <tt>while</tt> form), binding the
@@ -357,10 +369,10 @@ operator. <tt>catch</tt> (level 3) binds tighter than <tt>orelse</tt> (level 2);
 both are right-associative. The full table is on
 <a href="vol4-01-grammar.html">the grammar page</a>.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Written</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Parses as</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Written</b></th>
+<th align="left"><b>Parses as</b></th>
 </tr>
 <tr><td valign="top"><tt>try f() + 1</tt></td><td valign="top"><tt>(try f()) + 1</tt></td></tr>
 <tr><td valign="top"><tt>try f() catch d</tt></td><td valign="top"><tt>(try f()) catch d</tt></td></tr>
@@ -379,21 +391,23 @@ value, parenthesize the <tt>catch</tt>: <tt>(f() catch 0) == 0</tt>.
 <p>
 A statement whose result is an error union may not be silently discarded:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/error_unions.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn f() E!i32 { return error.Foo; }
 pub fn main() void { f(); }
 // error[3015]: error union result is ignored; use 'try', 'catch', or assign the result
-</pre>
+</pre></td></tr></table>
 <p>
 The three legitimate answers are exactly the message's list: propagate
 (<tt>try</tt>), handle (<tt>catch</tt>), or keep the result in a variable.
 </p>
 
 <h2 id="h392">Diagnostic index</h2>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Code</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Message</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Code</b></th>
+<th align="left"><b>Message</b></th>
 </tr>
 <tr><td valign="top"><tt>error[2000]</tt></td><td valign="top">Parse rejects: <tt>';' not allowed before 'else' - use braces: if (cond) { ... } else { ... }</tt>; an <tt>else |e|</tt> error capture (<tt>expected expression</tt>; the error arm is not implemented).</td></tr>
 <tr><td valign="top"><tt>error[3002]</tt></td><td valign="top"><tt>cannot assign to immutable variable</tt> (assignment through an <tt>if</tt>/<tt>while</tt> capture).</td></tr>

@@ -28,7 +28,9 @@ keyword <tt>struct</tt>, and it gives the dot you already know from
 </p>
 
 <h2 id="h30">The program</h2>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/point.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 const Point = struct {
@@ -60,7 +62,7 @@ pub fn main() void {
     std.io.print("far is ({}, {})\n", .{ far.x, far.y });
     std.io.print("sizeOf(Point) is {}\n", .{@sizeOf(Point)});
 }
-</pre>
+</pre></td></tr></table>
 <p>
 It defines a type called <tt>Point</tt>, builds four values of it, prints
 their fields, changes one field, and passes points to two functions.
@@ -74,12 +76,14 @@ takes: <tt>8</tt>, four for each <tt>i32</tt>.
 <p>
 A struct declaration lists the fields and their types between braces:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/point.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Point = struct {
     x: i32,
     y: i32,
 };
-</pre>
+</pre></td></tr></table>
 <p>
 Read it piece by piece. <tt>const</tt> names the declaration, exactly as it
 names a value in chapter 6, but here the name is a <b>type</b>:
@@ -109,10 +113,12 @@ before the type is used: it is the order the values sit in memory.
 Construction writes the type's name and then one <tt>.field = value</tt> for
 each field:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/point.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const origin = Point{ .x = 0, .y = 0 };
 const corner = Point{ .x = 3, .y = 4 };
-</pre>
+</pre></td></tr></table>
 <p>
 The dot in front of a field name marks it as a field, and the value after the
 equals sign is stored there. Both fields are written by name, so the order
@@ -124,9 +130,11 @@ reader, and the compiler, never has to remember a positional order.
 There is a shorter form once the type is already written on the left of the
 equals sign:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/point.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const p: Point = .{ .x = 3, .y = 4 };
-</pre>
+</pre></td></tr></table>
 <p>
 Here the annotation <tt>: Point</tt> supplies the type, so the literal leaves
 it out. It is the same brace-and-dot literal you have been writing around
@@ -138,9 +146,11 @@ fields.
 <p>
 A field is read with a dot and the field's name:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/point.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 std.io.print("corner is ({}, {})\n", .{ corner.x, corner.y });
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>corner.x</tt> is an expression like any other: it can be printed, stored,
 passed as an argument, or used in arithmetic. The dot here means "the
@@ -151,10 +161,12 @@ inside; what stands before it decides whether that is a module or a value.
 <p>
 The fields of a <tt>var</tt> can be assigned like the <tt>var</tt> itself:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/point.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var cursor = Point{ .x = 10, .y = 20 };
 cursor.x = cursor.x + 5;
-</pre>
+</pre></td></tr></table>
 <p>
 The right side is computed first and then stored into the <tt>x</tt> field.
 <tt>y</tt> is untouched, because assigning to one field changes that field
@@ -168,7 +180,9 @@ one.
 A struct is an ordinary value, so it goes where an <tt>i32</tt> goes: into a
 parameter, out of a <tt>return</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/point.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn sum(p: Point) i32 {
     return p.x + p.y;
 }
@@ -176,7 +190,7 @@ fn sum(p: Point) i32 {
 fn shifted(p: Point, dx: i32, dy: i32) Point {
     return Point{ .x = p.x + dx, .y = p.y + dy };
 }
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>sum</tt> takes one argument instead of two, because the point carries its
 fields with it. <tt>shifted</tt> builds a new point and returns it; the return
@@ -195,7 +209,9 @@ The commands are the ones from the last chapters, with <tt>point</tt> in place
 of <tt>functions</tt>. The compiler is still at <tt>/tmp/manual_seed</tt>,
 built in chapter 4:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol1/point.z98
 $ cd /tmp/manual_out &amp;&amp; sh build_target.sh linux point
@@ -208,7 +224,7 @@ corner sums to 7
 cursor moved to (15, 20)
 far is (103, 204)
 sizeOf(Point) is 8
-</pre>
+</pre></td></tr></table>
 <p>
 Read the output against the source. The first two lines print the fields of
 the constructed points: <tt>origin</tt> is <tt>(0, 0)</tt> and
@@ -227,14 +243,18 @@ The same <tt>build_target.sh</tt> script, or <tt>src/build_owc.bat</tt> with
 OpenWatcom, produces a console <tt>point.exe</tt> that prints the same six
 lines. OpenWatcom is not installed on the development host, so this <tt>build_owc.bat</tt> path is emitted and documented, not run here; the screenshot below will be captured on real hardware.
 </p>
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 12 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 1.11.1</b> &mdash; Running <tt>point.exe</tt> under Windows 98.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 12. Running <tt>point.exe</tt> under Windows 98.</i></p>
 
 <h2 id="h239">Common mistakes</h2>
 <p>
@@ -256,14 +276,18 @@ exactly like <tt>sum</tt> and <tt>shifted</tt>.
 <b>Writing the fields without names.</b> A C programmer's hand reaches for a
 positional list, and Z98's parser stops at the first value:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/point.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Point = struct { x: i32, y: i32 };
 
 pub fn main() void {
     const p = Point{ 3, 4 };
 }
-</pre>
-<pre>
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/point.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 order_mistake.z98:4:21: error[2000]: expected '}' but found integer literal
     const p = Point{ 3, 4 };
                      ^
@@ -276,7 +300,7 @@ order_mistake.z98:5:0: error[2000]: expected expression
 order_mistake.z98:5:0: error[2000]: unexpected token
 }
 ^
-</pre>
+</pre></td></tr></table>
 <p>
 The first line names the problem: after <tt>Point{</tt> the parser wanted a
 <tt>}</tt>, because a struct literal is a list of named fields, and found the
@@ -290,19 +314,23 @@ both the same value.
 <b>Assigning to a field of an immutable struct.</b> A <tt>const</tt> struct
 cannot change, and neither can its fields:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/point.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Point = struct { x: i32, y: i32 };
 
 pub fn main() void {
     const p = Point{ .x = 3, .y = 4 };
     p.x = 5;
 }
-</pre>
-<pre>
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/point.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 field_mistake.z98:5:6: error[3002]: cannot assign to immutable variable
     p.x = 5;
       ^
-</pre>
+</pre></td></tr></table>
 <p>
 The caret points at the field name, and the message is the one chapter 6 met
 for a <tt>const</tt> variable: immutable. The same error answers an assignment
@@ -316,7 +344,9 @@ changing an incoming one.
 the name binding, and the compiler reports the missing name at the place that
 uses it:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/point.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 struct Point {
     x: i32,
     y: i32,
@@ -325,15 +355,17 @@ struct Point {
 pub fn main() void {
     const p = Point{ .x = 3, .y = 4 };
 }
-</pre>
-<pre>
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/point.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 struct_mistake.z98:7:4: error[3000]: cannot declare variable of type void
     const p = Point{ .x = 3, .y = 4 };
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 struct_mistake.z98:7:14: error[20]: identifier 'Point' is not declared or imported in this module
     const p = Point{ .x = 3, .y = 4 };
               ^^^^^
-</pre>
+</pre></td></tr></table>
 <p>
 The <tt>error[20]</tt> line is the one that names the real problem: nothing in
 the file declared a name called <tt>Point</tt>. The <tt>struct</tt> line

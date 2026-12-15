@@ -111,31 +111,37 @@ pointer to it would be a pointer to a function that no longer has the signature
 you think it has. Here is the compiler refusing the address of the tiny
 suspending function from the sample, when a program tries to store it:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3017]: taking the address of a suspending function is not allowed
-</pre>
+</pre></td></tr></table>
 <p>
 The compiler also refuses <tt>@asyncFrameSize</tt> on a function that is not
 suspending, because a function with no suspension points has no frame to size.
 That is <tt>error[3046]</tt>, and it is the first mistake a reader makes when
 they reach for the builtin with the wrong function:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/tasks.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 bad_frame.z98:3:44: error[3046]: @asyncFrameSize argument must be a known suspending function
 std.io.print("{}\n", .{@asyncFrameSize(plain)});
                              ^^^^^^^^^^^^^^^^^^^^^^
-</pre>
+</pre></td></tr></table>
 <p>
 And the builtins that only make sense at a suspension point are rejected inside
 <tt>defer</tt> and <tt>errdefer</tt>, because a deferred block that suspends
 would have to be re-entered on every resume, which the model does not support.
 That is <tt>error[3019]</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/tasks.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 bad_defer.z98:2:26: error[3019]: @async builtin used inside a defer/errdefer body
 fn f() void { defer { _ = @asyncSuspend(null); } }
                           ^^^^^^^^^^^^^^^^^^^
-</pre>
+</pre></td></tr></table>
 <p>
 Read those three diagnostics together and the boundary is clear. A suspending
 function is a distinct kind of function, the compiler knows which functions those
@@ -145,11 +151,11 @@ There is one more diagnostic in the family, <tt>error[3018]</tt>, for
 same family and the Language Spec lists it beside the others.
 </p>
 
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Builtin</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Result</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>What it does</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Builtin</b></th>
+<th align="left"><b>Result</b></th>
+<th align="left"><b>What it does</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>@asyncFrameSize(fn)</tt></td>
@@ -183,9 +189,11 @@ When a function is suspending, the compiler does not emit its body as an
 ordinary function. It emits a <i>step</i> function named
 <tt>__Z98Step_&lt;f&gt;</tt> with a fixed shape:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/tasks.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn __Z98Step_&lt;f&gt;(frame: *void, arg: ?*void) ?*void
-</pre>
+</pre></td></tr></table>
 <p>
 The step loads a hidden <i>state</i> word out of the frame, jumps to the resume
 segment for whatever suspension point that word names, and runs forward until it
@@ -203,7 +211,9 @@ sample in this chapter, the compiler wrote the step word and the state word like
 this in the emitted C (the frame pointer is <tt>zT_67</tt>, the step function is
 <tt>zF_CD850BCC___Z98Step_task</tt>):
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/tasks.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 zT_95 = zF_CD850BCC___Z98Step_task;
 zT_100 = (unsigned int*)(...zT_67... + 0);
 *zT_100 = (unsigned int)(zT_95);                 /* step word  @ offset 0 */
@@ -213,7 +223,7 @@ zT_109 = (unsigned char*)(...zT_67... + 8);
 *zT_109 = (unsigned char)(0);                     /* state = 0   @ offset 8 */
 zT_113 = (zT_CFCE7101_TaskArgs**)(...zT_67... + 12);
 *zT_113 = zT_85;                                  /* parameter   @ offset 12 */
-</pre>
+</pre></td></tr></table>
 <p>
 Notice what is <i>not</i> there. There is no saved program counter, no machine
 stack, no per-coroutine stack allocation. The coroutine's whole memory is the
@@ -234,11 +244,11 @@ for the awaits it performs. The Language Spec states the order as
 <tt>{step, ctx, state}</tt> followed by parameters, live values, and child/result
 slots.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Order</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Field</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Meaning</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Order</b></th>
+<th align="left"><b>Field</b></th>
+<th align="left"><b>Meaning</b></th>
 </tr>
 <tr><td valign="top">0</td><td valign="top"><tt>step</tt></td>
 <td valign="top">pointer-sized address of <tt>__Z98Step_&lt;f&gt;</tt></td></tr>
@@ -275,9 +285,11 @@ consecutive frames in a pool stay 8-aligned given an 8-aligned pool base. On a
 32-bit target that keeps a <tt>f64</tt> or a pointer inside any frame correctly
 aligned. The sample prints its own frame size at the top of the transcript:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/tasks.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 frame size = 168
-</pre>
+</pre></td></tr></table>
 <p>
 Use <tt>@asyncFrameSize(fn)</tt> to size the buffer, never a guess. It is a
 compile-time constant, so it can size a fixed array directly, and it is
@@ -305,7 +317,9 @@ dispatch guard allows the two states that point needs. The emitted C says so: th
 <tt>switch</tt> on that <tt>unsigned char</tt> with a trap if it ever exceeds the
 known maximum:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/tasks.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 zT_30 = *zT_29;                                  /* load state (u8) */
 zT_32 = zT_30 &lt;= (unsigned char)(1);
 if (!(zT_32)) { pal_trap(); }
@@ -314,7 +328,7 @@ case 0: goto z_bb_2;
 case 1: goto z_bb_5;
 default: goto z_bb_1;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 There is a pleasant consequence you should notice: the state word already names
 the resume segment, so the resume logic is a bounded <tt>switch</tt> over small
@@ -367,10 +381,10 @@ moves to the next ready task. Nothing preempts anything, so there are no data
 races between tasks and no need for locks &mdash; a direct consequence of the
 era's <a href="vol3-06-era-limits.html">no threads worth the cost</a>.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Piece</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>What it is</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Piece</b></th>
+<th align="left"><b>What it is</b></th>
 </tr>
 <tr><td valign="top"><tt>Context</tt></td>
 <td valign="top">the per-task child-frame pool described above</td></tr>
@@ -423,7 +437,9 @@ registered with one scheduler and driven to completion. The program prints the
 frame size, then every step in the order the round-robin scheduler runs it, then
 the number of tasks that finished.
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/tasks.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 // The @asyncInit argument record's fields ARE the coroutine's parameters, so
@@ -501,7 +517,7 @@ pub fn main() void {
     };
     std.io.print("done = {}\n", .{done});
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Read it in three movements. First the coroutine: <tt>task</tt> loops, prints,
 and suspends. The <tt>@asyncSuspend(null)</tt> is the only new syntax, and the
@@ -520,7 +536,9 @@ The captured run is the cleanest possible demonstration of round-robin order.
 Each of the three tasks prints its step, and the ticks interleave them
 deterministically:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/tasks.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 frame size = 168
 task 0 step 0
 task 1 step 0
@@ -532,7 +550,7 @@ task 0 done
 task 1 done
 task 2 done
 done = 3
-</pre>
+</pre></td></tr></table>
 <p>
 The order is not luck and not timing. <tt>tick</tt> walks the registered tasks
 in the order they were added, so task&nbsp;0 runs, suspends, and yields to
@@ -551,13 +569,15 @@ read a line, then a header, then a body; walk a path across several frames; send
 a big response without blocking on the send. So you add a field to a struct,
 call it <tt>state</tt>, and write a <tt>switch</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/tasks.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 switch (conn-&gt;state) {
 case READ_LINE:  ... if (no newline yet) return;  conn-&gt;state = READ_HEADER;  /* fall */
 case READ_HEADER: ... conn-&gt;state = READ_BODY;   /* fall */
 case READ_BODY:   ... conn-&gt;state = DONE;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 This works, and it is the right thing to do in C89, where you have no better
 option. It is also where the bugs live. The state is an <tt>int</tt> that the
@@ -571,14 +591,16 @@ natural shape of an algorithm that wants to read a line and then use it.
 <p>
 The Z98 way is the same algorithm with the bookkeeping removed. You write the
 plain, blocking version of the function:</p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol3/tasks.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn handle(conn: *Conn) void {
     var line: []const u8 = readLine(conn);
     std.io.print("got {}\n", .{line});
     var body: []const u8 = readBody(conn);
     send(conn, body);
 }
-</pre>
+</pre></td></tr></table>
 <p>
 and if <tt>readLine</tt> and <tt>readBody</tt> are suspending, then <tt>handle</tt>
 is suspending too, and the compiler does the state-machine work you used to do
@@ -625,14 +647,18 @@ hardware, from the OpenWatcom build, and is the proof for the machine itself;
 the harness result above is the proof that the program logic runs unchanged on a
 Windows target.
 </p>
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 33 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 3.9.1</b> &mdash; Running <tt>tasks.exe</tt> under Windows 98.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 33. Running <tt>tasks.exe</tt> under Windows 98.</i></p>
 
 <h2 id="h637">The trade</h2>
 <p>

@@ -47,11 +47,11 @@ The names below are shorthand for exact C89 types. They are the vocabulary of
 most Z98 code, and their sizes are the same on every target this manual
 supports: a 32-bit machine where <tt>int</tt> is four bytes.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Z98 type</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>C89 equivalent</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Size</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Z98 type</b></th>
+<th align="left"><b>C89 equivalent</b></th>
+<th align="left"><b>Size</b></th>
 </tr>
 <tr>
 <td><tt>i8</tt>, <tt>i16</tt>, <tt>i32</tt>, <tt>i64</tt></td>
@@ -109,24 +109,28 @@ through <tt>u64</tt>, signed <tt>i1</tt> through <tt>i63</tt> (the fixed
 <tt>i7</tt> holds -64 through 63. Widths outside those ranges do not exist,
 and spelling one is an ordinary name error:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[20]: identifier 'u65' is not declared or imported in this module
 error[3000]: unknown type in variable declaration
-</pre>
+</pre></td></tr></table>
 <p>
 The example program declares a <tt>u1</tt>, a <tt>u3</tt>, an <tt>i7</tt>, an
 <tt>i63</tt>, a <tt>u9</tt>, and a <tt>u33</tt>, prints a value from the first
 four, and then asks the compiler what storage each one got. Here is that part
 of the run:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/types2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 u1  value=1 @sizeOf=1 @bitSizeOf=1
 u3  value=5 @sizeOf=1 @bitSizeOf=3
 i7  value=-3 @sizeOf=1 @bitSizeOf=7
 i63 value=-5 @sizeOf=8 @bitSizeOf=63
 u9 @sizeOf=2 @bitSizeOf=9 u33 @sizeOf=8 @bitSizeOf=33
 u3 max=7 i7 min=-64
-</pre>
+</pre></td></tr></table>
 <p>
 Read the last line first: the extremes fit their declared widths exactly, and
 the compiler is the one enforcing it. Then read the <tt>@sizeOf</tt> column
@@ -144,11 +148,11 @@ in the emitted C?" and <tt>@bitSizeOf</tt> answers "how many bits did the
 source declare?". For <tt>u3</tt> the answers are one byte and three bits; for
 <tt>i63</tt> they are eight bytes and sixty-three bits.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Declared type</b></th>
-<th align="left" bgcolor="#e8e0e0"><b><tt>@sizeOf</tt> (carrier)</b></th>
-<th align="left" bgcolor="#e8e0e0"><b><tt>@bitSizeOf</tt> (width)</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Declared type</b></th>
+<th align="left"><b><tt>@sizeOf</tt> (carrier)</b></th>
+<th align="left"><b><tt>@bitSizeOf</tt> (width)</b></th>
 </tr>
 <tr>
 <td><tt>u1</tt></td>
@@ -202,12 +206,14 @@ The emitted C makes the same point without the builtins. This chapter's
 program declares a <tt>u3</tt>; the C that comes out of the compiler holds it
 in an <tt>unsigned char</tt> and masks writes back to the declared width:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/types2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 unsigned char small_unsigned;
 ...
 zT_5 = (unsigned char)(zT_5 &amp; 7);
 small_unsigned = zT_5;
-</pre>
+</pre></td></tr></table>
 <p>
 The mask is not decoration. It is how a one-byte carrier keeps three-bit
 semantics, and it is why the compiler can promise that a <tt>u3</tt> never
@@ -225,9 +231,11 @@ standard library reaches for when it counts things: <tt>slice.len</tt> is a
 <tt>usize</tt>, arena capacities are <tt>usize</tt>, and loop indexes over
 arrays are <tt>usize</tt>. The example prints their sizes on their own line:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/types2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 usize=4 isize=4
-</pre>
+</pre></td></tr></table>
 <p>
 Because they are ordinary integers to the compiler, <tt>usize</tt> values
 convert to and from <tt>i32</tt> under the conversion rule in the next
@@ -267,15 +275,19 @@ returns. The thing that actually stops a program is <tt>@panic</tt>, which
 writes its message to stderr and traps. This compiles, and calling it ends the
 program:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/types2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn stop() noreturn {
     @panic("stop");
 }
-</pre>
-<pre>
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/types2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 before
 panic: stop
-</pre>
+</pre></td></tr></table>
 <p>
 The first line is stdout; the <tt>panic: stop</tt> line is stderr; the process
 dies on a trap, not on a return. Treat <tt>noreturn</tt> as a name the
@@ -288,10 +300,10 @@ This is the section a C programmer needs most, because the rule is neither
 C's rule nor the rule the language was designed around. It is the rule the
 compiler has, measured:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Where the conversion happens</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>What the compiler does today</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Where the conversion happens</b></th>
+<th align="left"><b>What the compiler does today</b></th>
 </tr>
 <tr>
 <td><tt>var a: usize = v;</tt> (declaration)</td>
@@ -316,7 +328,9 @@ notice it at the two sites where a mistake is easy to make. The program at
 the end of this page writes both warned forms on purpose; here is the
 compiler's own output for them, from the build transcript:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/types2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 docs/sf/manuals/src/vol2/types2.z98:27:4: warning[3000]: type mismatch in variable declaration -- initialization type may not be compatible with declared type
     var a: usize = v;
     ^^^^^^^^^^^^^^^^^
@@ -327,7 +341,7 @@ docs/sf/manuals/src/vol2/types2.z98:28:6: warning[3000]: type mismatch in assign
       ^
 note: source: i32
 note: target: type
-</pre>
+</pre></td></tr></table>
 <p>
 The warning names the source and the target and lets the conversion run. It
 is the compiler saying "these two integers do not have the same
@@ -343,9 +357,11 @@ in the default safe mode an <tt>@intCast</tt> whose value does not fit the
 target traps instead of wrapping. A <tt>u8</tt> cast of the value 300 stops
 the program with:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/types2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 panic: integer cast overflow in @intCast
-</pre>
+</pre></td></tr></table>
 <p>
 The lesson is the chapter's shape in miniature. The compiler accepts the
 implicit conversion for the code that exists, and the version you write on
@@ -359,10 +375,12 @@ and a literal-only float expression &mdash; is carried as a double-precision
 value, and at an <tt>f32</tt> site the compiler narrows it by value, silently,
 whether or not the value is exactly representable:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/types2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const exact: f32 = 1.5;
 const inexact: f32 = 0.1;
-</pre>
+</pre></td></tr></table>
 <p>
 Both of those compile with no diagnostic, and the program prints
 <tt>f32 exact=1.5 inexact=0.1</tt>. The rounding of <tt>0.1</tt> happens where
@@ -376,21 +394,25 @@ explicitly typed <tt>f64</tt> narrows to <tt>f32</tt> only when the value is
 exactly representable. <tt>const d: f64 = 0.5; const e: f32 = d;</tt> is
 silent; <tt>const d: f64 = 0.1; const e: f32 = d;</tt> is rejected:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3000]: type mismatch in variable declaration -- initialization type may not be compatible with declared type
 note: source: f64
 note: target: f32
-</pre>
+</pre></td></tr></table>
 <p>
 And a value that is only known at run time does not narrow implicitly. A
 runtime <tt>f64</tt> at an <tt>f32</tt> site is the same rejection; the
 explicit form is <tt>@floatCast</tt>, which the example uses to make the
 narrowing say what it means:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/types2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var rd: f64 = 0.5;
 const fromruntime: f32 = @floatCast(f32, rd);
-</pre>
+</pre></td></tr></table>
 <p>
 Read against C, the difference is the point. C narrows <tt>double</tt> to
 <tt>float</tt> wherever the assignment is, silently, whether the value is a
@@ -406,7 +428,9 @@ carriers and declared sizes, exercises both warned conversions and the
 explicit <tt>@intCast</tt>, and narrows two float literals. It is
 <tt>docs/sf/manuals/src/vol2/types2.z98</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/types2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 fn takesUsize(n: usize) void {
@@ -444,20 +468,24 @@ pub fn main() void {
     const inexact: f32 = 0.1;
     std.io.print("f32 exact={} inexact={}\n", .{ exact, inexact });
 }
-</pre>
+</pre></td></tr></table>
 <p>
 Build the compiler once from the committed seed, then emit and compile the
 program, exactly as in chapter 12:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/types2.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/manual_seed
-</pre>
+</pre></td></tr></table>
 <p>
 The result is <tt>/tmp/manual_seed/zig1_5_clean</tt> with the standard library
 beside it in <tt>/tmp/manual_seed/lib/</tt>. The two warned conversions are
 part of the build output; the program then runs to the end:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out docs/sf/manuals/src/vol2/types2.z98
 docs/sf/manuals/src/vol2/types2.z98:27:4: warning[3000]: type mismatch in variable declaration -- initialization type may not be compatible with declared type
@@ -486,7 +514,7 @@ usize=4 isize=4
 call site: 3
 declared=3 cast=3 back=3
 f32 exact=1.5 inexact=0.1
-</pre>
+</pre></td></tr></table>
 <p>
 Twelve lines, and the chapter's two rules are both in the run. Lines one
 through nine are the width rule (carrier against declared width); lines ten
@@ -502,14 +530,18 @@ emitted C89 with OpenWatcom's <tt>wcc386</tt> and links a console
 <tt>types2.exe</tt>; run from a Windows 98 command prompt, it prints the same
 twelve lines. OpenWatcom is not installed on the development host, so this <tt>build_owc.bat</tt> path is emitted and documented, not run here; the screenshot below will be captured on real hardware.
 </p>
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 19 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 2.2.1</b> &mdash; Running <tt>types2.exe</tt> under Windows 98.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 19. Running <tt>types2.exe</tt> under Windows 98.</i></p>
 
 <h2 id="h514">Common mistakes</h2>
 <p>

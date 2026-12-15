@@ -43,7 +43,9 @@ The standard library re-exports the arena as <tt>std.arena</tt>
 (<tt>std.zig:3</tt>). The module <tt>sf/src/std_arena.zig</tt> is a struct,
 three functions, and one error set:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const Arena = struct {
     data: [*]u8,
     capacity: usize,
@@ -57,17 +59,17 @@ pub const ArenaError = error{OutOfMemory};
 pub fn alloc(self: *Arena, size: usize) ArenaError![*]u8 { ... }
 
 pub fn reset(self: *Arena) void { ... }
-</pre>
+</pre></td></tr></table>
 <p>
 Z98 has no method syntax, so they are free functions: <tt>init</tt> takes the
 buffer and returns the arena, and <tt>alloc</tt>/<tt>reset</tt> take the arena
 as the first argument. The fields are public, so the cursor is
 observable.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Signature</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Semantics</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Signature</b></th>
+<th align="left"><b>Semantics</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>std.arena.init(data: []u8) Arena</tt></td>
@@ -93,9 +95,11 @@ is reclaimed at once. It does not zero the bytes and runs no code.</td>
 the live cursor. There is no <tt>deinit</tt>.</td>
 </tr>
 </table>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var arena = std.arena.init(buf[0..]);   // buf is a caller-declared [N]u8
-</pre>
+</pre></td></tr></table>
 
 <h2 id="h100">Allocation and the init-function pattern</h2>
 <p>
@@ -104,7 +108,9 @@ standard shape is a constructor that allocates, casts with <tt>@ptrCast</tt>,
 sizes with <tt>@sizeOf</tt>, fills the fields, and returns the typed pointer.
 Adapted from <tt>docs/sf/manuals/src/vol2/arena.z98</tt>:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const Point = struct {
     x: i32,
     y: i32,
@@ -117,20 +123,24 @@ fn Point_init(arena: *std.arena.Arena, x: i32, y: i32) std.arena.ArenaError!*Poi
     p.y = y;
     return p;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 The result type is <tt>ArenaError![*]u8</tt> &mdash; an error union, not an
 optional. The tools are <tt>try</tt> (propagate) and <tt>catch</tt> (handle);
 <tt>orelse</tt> is rejected with the message that names the right one:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">OUTPUT</td></tr>
+<tr><td class="code-bd out" bgcolor="#ffffff"><pre>
 error[3016]: orelse requires an optional operand; use 'catch' for error unions
-</pre>
+</pre></td></tr></table>
 <p>
 An allocation result also cannot be silently discarded (<tt>error[3015]</tt>).
 The full example program runs to this exact output on the fixed compiler:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 cap=32 used=0
 p=3 4 used=8
 used after reset=0
@@ -139,7 +149,7 @@ caught: error.OutOfMemory
 perm=3 4 scratch=5 6
 perm used=8 scratch used=8
 scratch used after reset=0 perm used=8
-</pre>
+</pre></td></tr></table>
 
 <h2 id="h144">Reclaiming memory: <tt>reset</tt>, not <tt>free</tt></h2>
 <p>
@@ -164,11 +174,11 @@ One arena forces long-lived and transient data to share a fill level, so the
 short-lived tier can never be reset without losing the long-lived one. The
 standard answer is two arenas with two lifetimes:
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Arena</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Holds</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Reset</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Arena</b></th>
+<th align="left"><b>Holds</b></th>
+<th align="left"><b>Reset</b></th>
 </tr>
 <tr>
 <td valign="top"><b>Permanent</b></td>
@@ -197,7 +207,9 @@ The compiler is itself an arena program. <tt>sf/src/allocator.zig</tt> defines
 &mdash; and a <tt>CompilerAlloc</tt> of five tiers backed by a single static
 pool:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const Sand = struct {
     start: [*]u8,
     pos: usize,
@@ -215,11 +227,11 @@ pub const CompilerAlloc = struct {
     emission: Sand,
     max_mem: u32,
 };
-</pre>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Tier</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Lifetime / contents</b></th>
+</pre></td></tr></table>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Tier</b></th>
+<th align="left"><b>Lifetime / contents</b></th>
 </tr>
 <tr><td valign="top"><tt>permanent</tt></td>
 <td valign="top">The whole compile: interned strings, the module registry, types
@@ -241,11 +253,13 @@ analysis so the peak is the largest single function, not their sum.</td></tr>
 All five are growable sub-arenas drawn from one <tt>Sand</tt> that is never
 reset:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const POOL_SIZE: usize = 268435456; // 256 MiB measurement pool; sized to measured peak + margin in Task 12
 var memory_pool_buf: [POOL_SIZE]u8 = undefined;
 var pool: Sand = undefined; // monotonic bump over memory_pool_buf; never reset
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>Sand</tt> exposes <tt>sandInit</tt>, <tt>sandAlloc</tt>,
 <tt>sandReset</tt>, <tt>sandResetPeak</tt>, and the in-place realloc helpers;
@@ -262,11 +276,13 @@ so both flags are required.
 The compiler carries two budget numbers in <tt>sf/src/allocator.zig</tt> beside
 the gate's host default:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 pub const DEV_MAX_MEM: usize = 16 * 1024 * 1024;
 pub const RELEASE_MAX_MEM: usize = 16 * 1024 * 1024;
 pub const DEFAULT_MAX_MEM_KB: usize = 64 * 1024;
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>DEV_MAX_MEM</tt> and <tt>RELEASE_MAX_MEM</tt> are both 16&nbsp;MiB and
 state the <b>target-build policy</b>: the peak the compiler is designed to hold
@@ -276,11 +292,11 @@ numbers answer different questions on purpose &mdash; policy versus host
 tripwire &mdash; and the measured accounting is on
 <a href="vol3-16-memory-budgets.html">Memory budgets</a>.
 </p>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
-<th align="left" bgcolor="#e8e0e0"><b>Flag</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Meaning</b></th>
-<th align="left" bgcolor="#e8e0e0"><b>Default</b></th>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
+<th align="left"><b>Flag</b></th>
+<th align="left"><b>Meaning</b></th>
+<th align="left"><b>Default</b></th>
 </tr>
 <tr>
 <td valign="top"><tt>-mm&lt;N&gt;</tt></td>
@@ -307,17 +323,21 @@ on disk, <tt>-s6</tt> all in RAM; emission is identical in every mode.</td>
 <tt>checkCombinedPeak</tt> divides the pool high-water by 1024, compares it to
 <tt>max_mem</tt> (in KB), and on overflow prints
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 memory limit exceeded: pool limit=&lt;N&gt;K pool=&lt;M&gt;K
-</pre>
+</pre></td></tr></table>
 <p>
 then aborts with status&nbsp;3. A malformed gate is a clean command-line error
 with status&nbsp;1:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/arena.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 error: -mm&lt;N&gt; requires a decimal MB size (e.g. -mm64)
 error: -s&lt;N&gt; requires a decimal level 0..6 (e.g. -s0 all on disk, -s6 all in RAM)
-</pre>
+</pre></td></tr></table>
 <p>
 <tt>-mm&lt;N&gt;</tt> is clamped to the static pool ceiling
 (<tt>POOL_SIZE</tt> = 256&nbsp;MiB), so a budget at or above it can never trip

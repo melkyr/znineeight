@@ -69,7 +69,9 @@ the 30xx block, but a code is only a label: error 1 below is
 The first program counts one value and then prints a total. It builds until
 line 7, where it asks for a name that was never declared:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/errors/err1.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 pub fn main() void {
@@ -78,14 +80,16 @@ pub fn main() void {
     std.io.print("count is {}\n", .{count});
     std.io.print("total is {}\n", .{total});
 }
-</pre>
-<pre>
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ mkdir -p /tmp/manual_out/err1
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/err1 err1.z98
 err1.z98:7:36: error[20]: identifier 'total' is not declared or imported in this module
     std.io.print("total is {}\n", .{total});
                                     ^^^^^
-</pre>
+</pre></td></tr></table>
 <p>
 Read the header first: file <tt>err1.z98</tt>, line 7, column 36. Count the
 line from 1 &mdash; it is the second print &mdash; and the column from 0:
@@ -107,7 +111,9 @@ line 7 uses it. The compiler will not guess which name you meant.
 The second program declares a variable and assigns to it on the next line.
 Z98 refuses to let a variable exist without a starting value:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/errors/err1.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 pub fn main() void {
@@ -115,13 +121,15 @@ pub fn main() void {
     count = 3;
     std.io.print("count is {}\n", .{count});
 }
-</pre>
-<pre>
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/err2 err2.z98
 err2.z98:4:4: error[3014]: variable must be initialized; use '= undefined' to opt out
     var count: i32;
     ^^^^^^^^^^^^^^^
-</pre>
+</pre></td></tr></table>
 <p>
 The position is line 4, column 4 &mdash; the first character of <tt>var</tt>
 &mdash; and the span is the whole declaration, so the carets cover all
@@ -130,10 +138,12 @@ the rule and the escape hatch: <tt>var x: T;</tt> is rejected, and writing
 <tt>= undefined</tt> tells the compiler that the first value will be supplied
 some other way. For a counter, the honest fix is a real starting value:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/errors/err1.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 var count: i32 = 0;
 count = 3;
-</pre>
+</pre></td></tr></table>
 <p>
 or simply <tt>var count: i32 = 3;</tt>, dropping the next line. The opt-out
 exists for the cases where the first value really does arrive another way;
@@ -147,7 +157,9 @@ Chapter 6 drew the line between <tt>const</tt> and <tt>var</tt>, and chapter
 supplied, and Z98 does not let the function change it. The third program
 tries:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/errors/err1.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 fn double(n: i32) i32 {
@@ -158,13 +170,15 @@ fn double(n: i32) i32 {
 pub fn main() void {
     std.io.print("double is {}\n", .{double(21)});
 }
-</pre>
-<pre>
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/err3 err3.z98
 err3.z98:4:4: error[3002]: cannot assign to immutable variable
     n = n * 2;
     ^
-</pre>
+</pre></td></tr></table>
 <p>
 Line 4, column 4; the span is the single character <tt>n</tt>, so there is a
 single caret. The message is the one chapter 6 met for a <tt>const</tt> and
@@ -174,12 +188,14 @@ it is read-only no matter how convenient changing it in place would be.
 <p>
 The fix is a second name for the second value:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/errors/err1.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn double(n: i32) i32 {
     const doubled: i32 = n * 2;
     return doubled;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 The parameter <tt>n</tt> is still there, unchanged; <tt>doubled</tt> is a new
 <tt>const</tt> holding the new value. When a value must change inside a
@@ -192,7 +208,9 @@ Chapter 10's rule was short: a function that promises a value owes a value on
 every path. The fourth program returns on two of the three possible inputs
 and forgets the third:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/errors/err1.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 fn sign(n: i32) i32 {
@@ -203,13 +221,15 @@ fn sign(n: i32) i32 {
 pub fn main() void {
     std.io.print("sign is {}\n", .{sign(5)});
 }
-</pre>
-<pre>
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/err4 err4.z98
 err4.z98:3:0: error[3003]: missing return: not all control paths return a value
 fn sign(n: i32) i32 {
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-</pre>
+</pre></td></tr></table>
 <p>
 The position is line 3, column 0 &mdash; the first character of the function
 itself &mdash; and the span is the whole function body, which is why the
@@ -223,13 +243,15 @@ input and <tt>1</tt> for positive input; input <tt>0</tt> satisfies neither
 The fix is to answer the missing case, exactly as a person reading the
 function would:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/errors/err1.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 fn sign(n: i32) i32 {
     if (n < 0) return -1;
     if (n > 0) return 1;
     return 0;
 }
-</pre>
+</pre></td></tr></table>
 <p>
 The compiler is not guessing that <tt>0</tt> is the missing case; it is
 telling you that <i>some</i> path has no return. Read the conditions and find
@@ -242,7 +264,9 @@ The last program declares <tt>count</tt> outside an <tt>if</tt> and then
 declares another <tt>count</tt> inside it. Both names would be legal on their
 own; the problem is that the second one hides the first:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/errors/err1.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const std = @import("std");
 
 pub fn main() void {
@@ -252,14 +276,16 @@ pub fn main() void {
         std.io.print("inner count is {}\n", .{count});
     }
 }
-</pre>
-<pre>
+</pre></td></tr></table>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">COMMAND</td></tr>
+<tr><td class="code-bd cmd" bgcolor="#f0f0f0"><pre>
 $ /tmp/manual_seed/zig1_5_clean -o /tmp/manual_out/err5 err5.z98
 err5.z98:6:14: error[3057]: local declaration shadows an earlier declaration in an enclosing scope
         const count: i32 = 5;
               ^^^^^
 note: previous declaration here
-</pre>
+</pre></td></tr></table>
 <p>
 Line 6 is the inner declaration, and column 14 is where the inner
 <tt>count</tt> begins; the carets mark it. The message uses the word
@@ -273,13 +299,15 @@ attached to the error above it.
 <p>
 The fix is a name that means what it says:
 </p>
-<pre>
+<table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol1/errors/err1.z98</td></tr>
+<tr><td class="code-bd" bgcolor="#f0f0f0"><pre>
 const count: i32 = 3;
 if (count > 0) {
     const inner: i32 = 5;
     std.io.print("inner count is {}\n", .{inner});
 }
-</pre>
+</pre></td></tr></table>
 <p>
 If the inner block really means to change the outer value, the outer
 declaration must be a <tt>var</tt>, and the inner block should assign to it
@@ -288,8 +316,8 @@ two meanings in nested scopes.
 </p>
 
 <h2 id="h290">The five in one look</h2>
-<table width="100%" border="1" cellpadding="4" cellspacing="0">
-<tr>
+<table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
+<tr class="hd">
 <th align="left">Diagnostic</th>
 <th align="left">What the compiler saw</th>
 <th align="left">What to write instead</th>
@@ -328,14 +356,18 @@ looks the same there: the position line, the source line, the caret, and any
 notes, printed in the console. The five files fail with the same diagnostics.
 That run is the pending figure's job, not a claim verified on the development host; the screenshot below will be captured on real hardware.
 </p>
-<table width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0" class="placeholder">
+<table class="fig placeholder" width="100%" border="1" cellpadding="6" cellspacing="0" bgcolor="#f0f0f0">
 <tr>
 <td align="center">
 <i>Figure 14 &mdash; Win9x screenshot pending</i>
 </td>
 </tr>
+<tr>
+<td>
+<p class="cap"><b>Figure 1.13.1</b> &mdash; An error in the Windows 98 console.</p>
+</td>
+</tr>
 </table>
-<p><i>Figure 14. An error in the Windows 98 console.</i></p>
 
 <h2 id="h340">Check yourself</h2>
 <p>
