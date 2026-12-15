@@ -1,8 +1,11 @@
 # z9edit
 
 A single-file source editor for Z98, built on `std_gfx` with a Win9x window,
-gap-buffer editing, an undo log, identifier matching, and a `--smoke` headless
-mode used by its test tier (`tests/tier_edit.sh`).
+gap-buffer editing, an undo log, and identifier matching. The production
+`main.zig` is a thin CLI/window bootstrap; `app.zig` holds the shared editor,
+theme, event-step, and window-loop code. Test modes live in the separate
+`tests/z9edit_harness.zig` executable (gates in `tests/tier_edit.sh` and
+`tests/tier_edit_gui.sh`).
 
 ## Building with zig1
 
@@ -47,9 +50,11 @@ no-CRT alternates (`build_owc_nocrt.bat` / `build_target_nocrt.bat`) remain
 valid for console programs.
 
 No extra C shim and no `-lddraw` are needed: DirectDraw is loaded dynamically
-and GDI is the fallback. Run `prog.exe <path>` to open a file, or
-`prog.exe --smoke <in> <out>` for the scripted headless save used by the tier.
+and GDI is the fallback. Run `prog.exe <path>` to open or create one file.
+Test modes are owned by the separate harness executable
+(`examples/z98/z9edit/tests/z9edit_harness.zig`), not the production binary.
 
-Sources: `main.zig` (entry) imports `buffer.zig`, `errtab.zig`, `idents.zig`,
-`lexer.zig`, `match.zig`, `ui.zig`, and `undo.zig`; pass only `main.zig` — the
-compiler resolves the rest.
+Sources: `main.zig` (CLI bootstrap) imports `app.zig`; `app.zig` imports
+`buffer.zig`, `errtab.zig`, `idents.zig`, `lexer.zig`, `match.zig`, `ui.zig`,
+and `undo.zig`; pass only `main.zig` — the compiler resolves the rest. The
+harness imports `app.zig` and the same production modules.

@@ -8,9 +8,10 @@
 #     take the win32 branches; EXTRA_LIBS for GDI/User32 — no extra C file:
 #     DDraw is loaded dynamically and the window is polled). PE32 i386, imports
 #     GDI32/USER32 (never DDRAW or MSVCRT), and passes the closed-world 9x
-#     import gate.
-# (b) Compile max RSS of main.zig (--dump-c89) < 16 MB.
-# (c) Xvfb + Wine: `z9edit.exe --smoke edit_smoke.z98 out.tmp` twice, exit 0,
+#     import gate. Builds the production GUI/console variants plus the separate
+#     tests/z9edit_harness.zig console executable that owns all test modes.
+# (b) Compile max RSS of production main.zig (--dump-c89) < 16 MB.
+# (c) Xvfb + Wine: harness `--smoke edit_smoke.z98 out.tmp` twice, exit 0,
 #     out.tmp byte-identical to tests/fixtures/edit_smoke.expected both times.
 #     The first run also proves the real window: READY sentinel -> screenshot.
 #     If Xvfb/wine/import are genuinely absent it prints explicit
@@ -30,12 +31,14 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 Z9DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 ROOT="$(cd "$Z9DIR/../../.." && pwd)"
 ENTRY="examples/z98/z9edit/main.zig"
+HARNESS_ENTRY="examples/z98/z9edit/tests/z9edit_harness.zig"
 ZIG="${ZIG:-/tmp/p4_t1_build/zig1_5_clean}"
 OUT="${OUT:-/tmp/z9edit_gui_tier}"
 CROSS="$ROOT/scripts/win32_cross/cross_nocrt.sh"
 CHECK="$ROOT/scripts/win32_cross/check_win9x_imports.sh"
 EXE="$OUT/z9edit.exe"
 CONSOLE_EXE="$OUT/z9edit_console.exe"
+HARNESS_EXE="$OUT/z9edit_harness.exe"
 FIXTURE="$SCRIPT_DIR/fixtures/edit_smoke.z98"
 EXPECTED="$SCRIPT_DIR/fixtures/edit_smoke.expected"
 WINE_PREFIX="${WINEPREFIX:-$OUT/wineprefix_x}"
@@ -110,6 +113,7 @@ cd "$ROOT" || exit 1
 echo "== (a) no-CRT build + import gate =="
 BUILD_LOG="$OUT/build.log"
 CONSOLE_BUILD_LOG="$OUT/build_console.log"
+HARNESS_BUILD_LOG="$OUT/build_harness.log"
 EXTRA_LIBS="-luser32 -lgdi32" \
 DUMP_TARGET="-osw" \
 ROOT="$ROOT" \
@@ -122,6 +126,12 @@ ROOT="$ROOT" \
     bash "$CROSS" "$ZIG" "$ENTRY" "$OUT/work_gui" "$EXE" >"$BUILD_LOG" 2>&1
 BUILD_RC=$?
 tail -3 "$BUILD_LOG" | sed 's/^/       /'
+EXTRA_LIBS="-luser32 -lgdi32" \
+DUMP_TARGET="-osw" \
+ROOT="$ROOT" \
+    bash "$CROSS" "$ZIG" "$HARNESS_ENTRY" "$OUT/work_harness" "$HARNESS_EXE" >"$HARNESS_BUILD_LOG" 2>&1
+HARNESS_RC=$?
+tail -3 "$HARNESS_BUILD_LOG" | sed 's/^/       /'
 if [ "$BUILD_RC" -eq 0 ] && [ -f "$EXE" ]; then
     pass_case "no-CRT Win9x GUI-subsystem build produced z9edit.exe"
 else
@@ -135,6 +145,13 @@ if [ "$CONSOLE_RC" -eq 0 ] && [ -f "$CONSOLE_EXE" ]; then
     pass_case "no-CRT console/test variant produced z9edit_console.exe"
 else
     fail_case "console no-CRT build failed (rc=$CONSOLE_RC; see $CONSOLE_BUILD_LOG)"
+    echo
+    echo "== tier_edit_gui summary: $PASSES passed, $FAILS failed =="
+    echo "TIER_EDIT_GUI FAIL"
+    exit 1
+fi
+if [ "$HARNESS_RC" -ne 0 ] || [ ! -f "$HARNESS_EXE" ]; then
+    fail_case "no-CRT harness build failed (rc=$HARNESS_RC; see $HARNESS_BUILD_LOG)"
     echo
     echo "== tier_edit_gui summary: $PASSES passed, $FAILS failed =="
     echo "TIER_EDIT_GUI FAIL"
@@ -251,11 +268,34 @@ else
         pass_case "Xvfb up on $DISPLAY_NUM"
         timeout 180 wineboot -i >"$SHOT_DIR/wineboot.log" 2>&1 || true
 
+        # Production binary must not accept removed test flags or advertise
+        # them in usage. A directory named like the flag makes the new path
+        # fail fast before opening a window if the flag is gone; the old flag
+        # path would print WHEELTEST OK and exit 0.
+        PROD_USAGE_LOG="$OUT/prod_usage.log"
+        timeout 30 wine "$CONSOLE_EXE" >"$PROD_USAGE_LOG" 2>&1
+        PROD_USAGE_RC=$?
+        if [ "$PROD_USAGE_RC" -ne 2 ] \
+            || ! grep -qF 'usage: z9edit <path>' "$PROD_USAGE_LOG" \
+            || grep -qE -- '--(smoke|live-smoke|wheel-test|keytest|clip-test|ctrl-test|theme-test|theme-paint|idle-test)' "$PROD_USAGE_LOG"; then
+            fail_case "production usage/flag removal check failed (rc=$PROD_USAGE_RC)"
+        fi
+        PROD_NEG="$OUT/prod_flag_negative"
+        mkdir -p "$PROD_NEG/--wheel-test"
+        ( cd "$PROD_NEG" && timeout 20 wine "$CONSOLE_EXE" --wheel-test ) \
+            >"$OUT/prod_flag_negative.log" 2>&1
+        PROD_NEG_RC=$?
+        if [ "$PROD_NEG_RC" -eq 0 ] \
+            || grep -q 'WHEELTEST OK' "$OUT/prod_flag_negative.log" \
+            || ! grep -q 'cannot read' "$OUT/prod_flag_negative.log"; then
+            fail_case "production binary still accepts removed --wheel-test flag (rc=$PROD_NEG_RC)"
+        fi
+
         # Run 1: real window + READY + screenshot + save bytes.
         RUN1="$OUT/run1"
         mkdir -p "$RUN1"
         cp "$FIXTURE" "$RUN1/edit_smoke.z98"
-        ( cd "$RUN1" && timeout 120 wine "$CONSOLE_EXE" --smoke edit_smoke.z98 out.tmp ) \
+        ( cd "$RUN1" && timeout 120 wine "$HARNESS_EXE" --smoke edit_smoke.z98 out.tmp ) \
             >"$RUN1/app.log" 2>&1 &
         WINE_PID=$!
         READY_SEEN=0
@@ -332,7 +372,7 @@ else
         fi
 
         # Run 1b: save over an existing target (Windows remove+rename path).
-        ( cd "$RUN1" && timeout 120 wine "$CONSOLE_EXE" --smoke edit_smoke.z98 out.tmp ) \
+        ( cd "$RUN1" && timeout 120 wine "$HARNESS_EXE" --smoke edit_smoke.z98 out.tmp ) \
             >"$RUN1/app_overwrite.log" 2>&1
         OW_RC=$?
         if [ "$OW_RC" -eq 0 ] && cmp -s "$RUN1/out.tmp" "$EXPECTED"; then
@@ -348,13 +388,13 @@ else
         RUNTIME_RSS="n/a"
         if command -v /usr/bin/time >/dev/null 2>&1; then
             ( cd "$RUN2" && /usr/bin/time -v -o "$OUT/runtime_time.log" \
-                timeout 120 wine "$CONSOLE_EXE" --smoke edit_smoke.z98 out.tmp ) \
+                timeout 120 wine "$HARNESS_EXE" --smoke edit_smoke.z98 out.tmp ) \
                 >"$RUN2/app.log" 2>&1
             APP2_RC=$?
             RUNTIME_RSS=$(sed -n 's/.*Maximum resident set size (kbytes): //p' "$OUT/runtime_time.log" | tail -1)
             [ -n "$RUNTIME_RSS" ] || RUNTIME_RSS="n/a"
         else
-            ( cd "$RUN2" && timeout 120 wine "$CONSOLE_EXE" --smoke edit_smoke.z98 out.tmp ) \
+            ( cd "$RUN2" && timeout 120 wine "$HARNESS_EXE" --smoke edit_smoke.z98 out.tmp ) \
                 >"$RUN2/app.log" 2>&1
             APP2_RC=$?
         fi
@@ -391,7 +431,7 @@ else
         FAILRUN="$OUT/fail_save"
         mkdir -p "$FAILRUN/out.tmp.z9tmp"
         cp "$FIXTURE" "$FAILRUN/edit_smoke.z98"
-        ( cd "$FAILRUN" && timeout 120 wine "$CONSOLE_EXE" --smoke edit_smoke.z98 out.tmp ) \
+        ( cd "$FAILRUN" && timeout 120 wine "$HARNESS_EXE" --smoke edit_smoke.z98 out.tmp ) \
             >"$OUT/failsave.log" 2>&1
         FAIL_RC=$?
         if [ "$FAIL_RC" -eq 0 ]; then
@@ -412,7 +452,7 @@ else
         mkdir -p "$BAKRUN/out.tmp.z9bak"
         printf 'ORIGINAL\n' >"$BAKRUN/out.tmp"
         cp "$FIXTURE" "$BAKRUN/edit_smoke.z98"
-        ( cd "$BAKRUN" && timeout 120 wine "$CONSOLE_EXE" --smoke edit_smoke.z98 out.tmp ) \
+        ( cd "$BAKRUN" && timeout 120 wine "$HARNESS_EXE" --smoke edit_smoke.z98 out.tmp ) \
             >"$OUT/bakfail.log" 2>&1
         BAK_RC=$?
         if [ "$BAK_RC" -eq 0 ] && grep -qx 'ORIGINAL' "$BAKRUN/out.tmp" \
@@ -427,7 +467,7 @@ else
         mkdir -p "$DIRRUN/out.tmp"
         printf 'KEEP\n' >"$DIRRUN/out.tmp/keep.txt"
         cp "$FIXTURE" "$DIRRUN/edit_smoke.z98"
-        ( cd "$DIRRUN" && timeout 120 wine "$CONSOLE_EXE" --smoke edit_smoke.z98 out.tmp ) \
+        ( cd "$DIRRUN" && timeout 120 wine "$HARNESS_EXE" --smoke edit_smoke.z98 out.tmp ) \
             >"$OUT/dirsave.log" 2>&1
         DIR_RC=$?
         if [ "$DIR_RC" -eq 0 ] && [ -d "$DIRRUN/out.tmp" ] \
@@ -444,7 +484,7 @@ else
         printf 'OLD\n' >"$STALE/out.tmp"
         printf 'STALE\n' >"$STALE/out.tmp.z9bak"
         cp "$FIXTURE" "$STALE/edit_smoke.z98"
-        ( cd "$STALE" && timeout 120 wine "$CONSOLE_EXE" --smoke edit_smoke.z98 out.tmp ) \
+        ( cd "$STALE" && timeout 120 wine "$HARNESS_EXE" --smoke edit_smoke.z98 out.tmp ) \
             >"$OUT/stalebak.log" 2>&1
         STALE_RC=$?
         if [ "$STALE_RC" -eq 0 ] && cmp -s "$STALE/out.tmp" "$EXPECTED" \
@@ -456,7 +496,7 @@ else
 
         # Wheel direction (headless memory Gfx, no window).
         WHEEL_LOG="$OUT/wheeltest.log"
-        if timeout 60 wine "$CONSOLE_EXE" --wheel-test >"$WHEEL_LOG" 2>&1 \
+        if timeout 60 wine "$HARNESS_EXE" --wheel-test >"$WHEEL_LOG" 2>&1 \
             && grep -q 'WHEELTEST OK' "$WHEEL_LOG"; then
             pass_case "wheel direction positive=up / negative=down (WHEELTEST OK)"
         else
@@ -465,7 +505,7 @@ else
 
         # CF_TEXT clipboard: external Win32 consumer must see CRLF.
         CLIP_LOG="$OUT/cliptest.log"
-        if timeout 60 wine "$CONSOLE_EXE" --clip-test >"$CLIP_LOG" 2>&1 \
+        if timeout 60 wine "$HARNESS_EXE" --clip-test >"$CLIP_LOG" 2>&1 \
             && grep -q 'CLIPTEST OK' "$CLIP_LOG"; then
             pass_case "clipboard CF_TEXT is CRLF (CLIPTEST OK)"
         else
@@ -474,7 +514,7 @@ else
 
         # Pump-level VK_DELETE mapping (real WM_KEYDOWN through PostMessage).
         KEY_LOG="$OUT/keytest.log"
-        if timeout 60 wine "$CONSOLE_EXE" --keytest >"$KEY_LOG" 2>&1 \
+        if timeout 60 wine "$HARNESS_EXE" --keytest >"$KEY_LOG" 2>&1 \
             && grep -q 'KEYTEST OK' "$KEY_LOG"; then
             pass_case "VK_DELETE pumps code=0x2E ch=127 (KEYTEST OK)"
         else
@@ -486,7 +526,7 @@ else
         CTRL_DIR="$OUT/ctrl_shortcuts"
         mkdir -p "$CTRL_DIR"
         CTRL_LOG="$OUT/ctrltest.log"
-        if ( cd "$CTRL_DIR" && timeout 60 wine "$CONSOLE_EXE" --ctrl-test ) \
+        if ( cd "$CTRL_DIR" && timeout 60 wine "$HARNESS_EXE" --ctrl-test ) \
             >"$CTRL_LOG" 2>&1 \
             && grep -q 'CTRLTEST OK' "$CTRL_LOG" \
             && [ -f "$CTRL_DIR/ctrltest.out" ] \
@@ -498,7 +538,7 @@ else
 
         # Real runInteractive path: load/open/loop, minimize, restore, close.
         LIVE_LOG="$OUT/livesmoke.log"
-        ( cd "$RUN1" && timeout 120 wine "$CONSOLE_EXE" --live-smoke edit_smoke.z98 ) \
+        ( cd "$RUN1" && timeout 120 wine "$HARNESS_EXE" --live-smoke edit_smoke.z98 ) \
             >"$LIVE_LOG" 2>&1
         LIVE_RC=$?
         LIVE_EVIDENCE=1
@@ -540,7 +580,7 @@ else
             esac
 
             # Happy-path save bytes (must stay 974243c9... in every theme).
-            ( cd "$TDIR" && timeout 120 wine "$CONSOLE_EXE" --smoke edit_smoke.z98 out.tmp ) \
+            ( cd "$TDIR" && timeout 120 wine "$HARNESS_EXE" --smoke edit_smoke.z98 out.tmp ) \
                 >"$TDIR/app.log" 2>&1
             TRC=$?
             if [ "$TRC" -eq 0 ] && grep -qx "THEME $th" "$TDIR/app.log"; then
@@ -564,7 +604,7 @@ else
             fi
 
             # Paint-only frame: caret line 2 col 6, selection line 2 cols 1..5.
-            ( cd "$TDIR" && timeout 120 wine "$CONSOLE_EXE" --theme-paint edit_smoke.z98 ) \
+            ( cd "$TDIR" && timeout 120 wine "$HARNESS_EXE" --theme-paint edit_smoke.z98 ) \
                 >"$TDIR/paint.log" 2>&1 &
             WINE_PID=$!
             READY_T=0
@@ -652,7 +692,7 @@ else
         CYCLE_DIR="$OUT/theme_cycle"
         mkdir -p "$CYCLE_DIR"
         rm -f "$CYCLE_DIR/z9edit.ini" "$CYCLE_DIR/z9edit.cfg"
-        ( cd "$CYCLE_DIR" && timeout 60 wine "$CONSOLE_EXE" --theme-test ) \
+        ( cd "$CYCLE_DIR" && timeout 60 wine "$HARNESS_EXE" --theme-test ) \
             >"$CYCLE_DIR/app.log" 2>&1
         CYCLE_RC=$?
         if [ "$CYCLE_RC" -eq 0 ] \
@@ -670,7 +710,7 @@ else
         BADTH="$OUT/theme_bad"
         mkdir -p "$BADTH"
         printf 'theme=purple\n' >"$BADTH/z9edit.ini"
-        ( cd "$BADTH" && timeout 60 wine "$CONSOLE_EXE" --theme-test ) \
+        ( cd "$BADTH" && timeout 60 wine "$HARNESS_EXE" --theme-test ) \
             >"$BADTH/app.log" 2>&1
         BADTH_RC=$?
         if [ "$BADTH_RC" -eq 0 ] \
@@ -697,7 +737,7 @@ else
         mkdir -p "$IDLE_DIR"
         rm -f "$IDLE_DIR/z9edit.ini" "$IDLE_DIR/z9edit.cfg"
         cp "$FIXTURE" "$IDLE_DIR/edit_smoke.z98"
-        ( cd "$IDLE_DIR" && timeout 60 wine "$CONSOLE_EXE" --idle-test edit_smoke.z98 ) \
+        ( cd "$IDLE_DIR" && timeout 60 wine "$HARNESS_EXE" --idle-test edit_smoke.z98 ) \
             >"$IDLE_DIR/app.log" 2>&1 &
         WINE_PID=$!
         READY_I=0
