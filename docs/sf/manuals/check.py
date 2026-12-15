@@ -126,6 +126,23 @@ FIGURE_SCAN_EXCLUDE = frozenset(("en/vol4-24-html-style.html",))
 CSS_FILES = ("en/z98.css", "en/z98-print.css")
 DOC_JS = "en/doc.js"
 DOC_JS_MAX_BYTES = 2048
+DOC_JS_FUNCTIONS = ("swap", "tocToggle", "doSearch", "preload")
+DOC_JS_IDENTIFIERS = (
+    'getElementById("toc")',
+    'all["q"]',
+    'all["results"]',
+)
+DOC_JS_FUNCTION_RE = re.compile(r"\bfunction\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\(")
+DOC_JS_FORBIDDEN = (
+    ("document.write", r"document\s*\.\s*write\b"),
+    ("browser sniffing", r"\bnavigator\b|\buserAgent\b|\bappVersion\b"),
+    (
+        "external call",
+        r"https?://|\bfetch\s*\(|XMLHttpRequest|"
+        r"window\s*\.\s*open\b|\blocation\s*\.",
+    ),
+)
+SEARCH_DECORATIVE_IMAGES = ("gfx/spacer.gif", "gfx/bullet.gif")
 SHIPPED_LANGS = frozenset(("en",))
 SPACER_GIF = "en/gfx/spacer.gif"
 
@@ -155,10 +172,11 @@ FRAME_TABLE_OK = (
     ("cellpadding", "0"),
     ("cellspacing", "0"),
 )
+SEARCH_FIELD_PATTERN = r"(?:\\\\|\\\"|\\x[0-9a-fA-F]{2}|[^\"\\])*"
 SEARCH_ENTRY_RE = re.compile(
-    r'\{file:"([^"]+)",title:"((?:\\\\|\\"|\\x[0-9a-fA-F]{2}|[^"\\])*)",'
-    r'keywords:"((?:\\\\|\\"|\\x[0-9a-fA-F]{2}|[^"\\])*)",'
-    r'heading:"((?:\\\\|\\"|\\x[0-9a-fA-F]{2}|[^"\\])*)"\}'
+    r'\{file:"(' + SEARCH_FIELD_PATTERN + r')",title:"(' + SEARCH_FIELD_PATTERN + r')",'
+    r'keywords:"(' + SEARCH_FIELD_PATTERN + r')",'
+    r'heading:"(' + SEARCH_FIELD_PATTERN + r')"\}'
 )
 SEARCH_ESCAPE_RE = re.compile(r"\\(?:[\\\"]|x[0-9a-fA-F]{2})")
 
@@ -712,9 +730,21 @@ def figure_problem(raw, page_name, start_tags):
                 )
             if not alt.strip():
                 return "line %d: functional nav button needs alt text" % line
+            if (
+                (attrs.get("onmouseover") or "") != "swap(this)"
+                or (attrs.get("onmouseout") or "") != "swap(this)"
+            ):
+                return "line %d: rollover nav button needs swap(this) handlers" % line
         elif name is not None or ident is not None:
             if not name or not ident or name != ident:
                 return "line %d: image name/id pair invalid" % line
+        decorative = any(
+            src.endswith(path) for path in SEARCH_DECORATIVE_IMAGES
+        )
+        if decorative and alt != "":
+            return "line %d: decorative image alt must be empty" % line
+        if not decorative and not alt.strip():
+            return "line %d: functional image needs nonempty alt text" % line
         if src.endswith("gfx/spacer.gif") and alt != "":
             return "line %d: decorative spacer alt must be empty" % line
         if "gfx/icon-" in src and not alt.strip():
@@ -760,6 +790,157 @@ def style_guide_problem(raw):
             return "style guide callout example still uses label %s" % old
     if "#e8e0e0" in raw.lower():
         return "style guide still carries old callout colour #e8e0e0"
+    return None
+
+
+def doc_js_problem(text, byte_size):
+    if byte_size > DOC_JS_MAX_BYTES:
+        return "exceeds %d-byte cap (actual %d bytes)" % (
+            DOC_JS_MAX_BYTES,
+            byte_size,
+        )
+    names = DOC_JS_FUNCTION_RE.findall(text)
+    if len(names) != len(DOC_JS_FUNCTIONS) or sorted(names) != sorted(
+        DOC_JS_FUNCTIONS
+    ):
+        return "must define exactly the four functions %s (found %s)" % (
+            ", ".join(DOC_JS_FUNCTIONS),
+            ", ".join(names) or "none",
+        )
+    for ident in DOC_JS_IDENTIFIERS:
+        if ident not in text:
+            return "missing identifier string %s" % ident
+    for label, pattern in DOC_JS_FORBIDDEN:
+        if re.search(pattern, text, re.IGNORECASE):
+            return "forbidden %s construct" % label
+    if "z98SearchData" not in text:
+        return "doSearch must use z98SearchData"
+    for match in re.finditer(
+        r'getElementById\s*\(\s*["\']([^"\']*)["\']', text
+    ):
+        if match.group(1) != match.group(1).strip():
+            return "identifier string has trailing whitespace %r" % match.group(1)
+    for match in re.finditer(r'\[\s*["\']([^"\']*)["\']\s*\]', text):
+        if match.group(1) != match.group(1).strip():
+            return "identifier string has trailing whitespace %r" % match.group(1)
+    return None
+
+
+def onload_problem(start_tags):
+    bodies = [attrs for tag, attrs, _line in start_tags if tag == "body"]
+    if len(bodies) != 1:
+        return "expected exactly one <body> element"
+    if bodies[0].get("onload") != "preload()":
+        return 'missing onload="preload()" on <body>'
+    return None
+
+
+def search_data_problem(raw, en_names):
+    for ch in ("<", ">", "&"):
+        if ch in raw:
+            return "unescaped %r in generated search data" % ch
+    entries = SEARCH_ENTRY_RE.findall(raw)
+    if len(entries) != len(en_names):
+        return "expected %d entries, found %d" % (len(en_names), len(entries))
+    files = [entry[0] for entry in entries]
+    if files != list(en_names):
+        return "entry filenames/order do not match pages/en"
+    for entry in entries:
+        for value in entry:
+            stripped = SEARCH_ESCAPE_RE.sub("", value)
+            if "\\" in stripped or '"' in stripped:
+                return "invalid escape sequence in %r" % value
+            if any(ch in value for ch in ("<", ">", "&")):
+                return "raw markup character in %r" % value
+    return None
+
+
+def print_css_problem(css):
+    problem = css_token_problem(css)
+    if problem is not None:
+        return problem
+    cleaned = re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
+    hidden = set()
+    visible = set()
+    for match in re.finditer(r"([^{}]+)\{([^{}]*)\}", cleaned):
+        selectors = [
+            sel.strip() for sel in match.group(1).split(",") if sel.strip()
+        ]
+        decls = match.group(2)
+        hides = bool(
+            re.search(
+                r"display\s*:\s*none|visibility\s*:\s*hidden",
+                decls,
+                re.IGNORECASE,
+            )
+        )
+        for sel in selectors:
+            low = sel.lower()
+            if hides:
+                hidden.add(low)
+            for token in (".crumb", ".seed"):
+                if re.search(
+                    r"(?<![a-z0-9_-])" + re.escape(token) + r"(?![a-z0-9_-])",
+                    low,
+                ):
+                    visible.add(token)
+                    if hides:
+                        return "print stylesheet must not hide %s" % token
+    for required in (".sidebar", ".langbar", ".navbtns"):
+        if required not in hidden:
+            return "print stylesheet must hide %s" % required
+    for required in (".crumb", ".seed"):
+        if required not in visible:
+            return "print stylesheet must retain %s provenance" % required
+    return None
+
+
+def jsoff_problem(name, raw, start_tags):
+    for tag, attrs, line in start_tags:
+        if attrs.get("id") == "toc":
+            if "hidden" in attrs:
+                return "line %d: toc must not be hidden by default" % line
+            style = attrs.get("style") or ""
+            if re.search(
+                r"display\s*:\s*none|visibility\s*:\s*hidden",
+                style,
+                re.IGNORECASE,
+            ):
+                return "line %d: toc must not be inline-hidden by default" % line
+    body_start = raw.find('<td width="170"')
+    body_end = raw.find('<td width="590"')
+    if body_start < 0 or body_end <= body_start:
+        return "cannot locate sidebar cell for JS-off nav check"
+    sidebar = raw[body_start:body_end]
+    for required in (
+        "index.html",
+        "toc.html",
+        "readme.html",
+        "search.html",
+        "vol1-00-title.html",
+    ):
+        if name == "en/" + required:
+            if '<b class="cur">' not in sidebar:
+                return "static sidebar nav missing current marker without JS"
+        elif required not in sidebar:
+            return "static sidebar nav missing %s link without JS" % required
+    if name == "en/search.html":
+        noscript = re.search(
+            r"<noscript>(.*?)</noscript>", raw, re.IGNORECASE | re.DOTALL
+        )
+        if noscript is None:
+            return "search.html missing <noscript> A-Z fallback"
+        fallback = noscript.group(1)
+        if (
+            "A&ndash;Z fallback" not in fallback
+            and "A-Z fallback" not in fallback
+        ):
+            return "search.html noscript fallback missing A-Z label"
+        letters = re.findall(r">([A-Z])</a>", fallback, re.IGNORECASE)
+        if sorted(set(letter.upper() for letter in letters)) != list(
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        ):
+            return "search.html noscript fallback missing A-Z links"
     return None
 
 
@@ -988,6 +1169,7 @@ def run_negative_self_tests():
         ("img", {
             "src": "gfx/btn-prev.gif", "width": "88", "height": "24",
             "alt": "Previous", "name": "btn-prev", "id": "btn-prev",
+            "onmouseover": "swap(this)", "onmouseout": "swap(this)",
         }, 1),
         ("img", {
             "src": "gfx/spacer.gif", "width": "1", "height": "1", "alt": "",
@@ -1002,6 +1184,22 @@ def run_negative_self_tests():
     }, 1)]
     if figure_problem("", "vol1-02-what-is-z98.html", bad_nav) is None:
         fail("check.py self-test", "nav button missing name/id not detected")
+    bad_swap = [("img", {
+        "src": "gfx/btn-prev.gif", "width": "88", "height": "24",
+        "alt": "Previous", "name": "btn-prev", "id": "btn-prev",
+    }, 1)]
+    if figure_problem("", "vol1-02-what-is-z98.html", bad_swap) is None:
+        fail("check.py self-test", "nav button missing swap handlers not detected")
+    bad_empty_alt = [("img", {
+        "src": "gfx/icon-note.gif", "width": "16", "height": "16", "alt": "",
+    }, 1)]
+    if figure_problem("", "vol1-02-what-is-z98.html", bad_empty_alt) is None:
+        fail("check.py self-test", "functional image empty alt not detected")
+    bad_decor_alt = [("img", {
+        "src": "gfx/spacer.gif", "width": "1", "height": "1", "alt": "spacer",
+    }, 1)]
+    if figure_problem("", "vol1-02-what-is-z98.html", bad_decor_alt) is None:
+        fail("check.py self-test", "decorative image nonempty alt not detected")
     bad_img = [("img", {"src": "gfx/icon-note.gif", "width": "16",
                         "height": "16"}, 1)]
     if figure_problem("", "vol1-02-what-is-z98.html", bad_img) is None:
@@ -1055,6 +1253,177 @@ def run_negative_self_tests():
         good_style.replace("<b>Planned.</b>", "<b>Tip.</b>")
     ) is None:
         fail("check.py self-test", "old callout label not detected")
+    good_js = (
+        "function swap(imgId) {}\n"
+        "function tocToggle() {\n"
+        'var t = null; if (document.getElementById) { t = document.getElementById("toc"); }\n'
+        'else if (document.all) { t = document.all["toc"]; }\n'
+        "}\n"
+        "function doSearch() {\n"
+        "var box = null, out = null;\n"
+        'if (document.all) { box = document.all["q"]; out = document.all["results"]; }\n'
+        'if (typeof z98SearchData == "undefined") { return false; }\n'
+        "}\n"
+        "function preload() {}\n"
+    )
+    if doc_js_problem(good_js, 100) is not None:
+        fail("check.py self-test", "valid doc.js contract rejected")
+    if doc_js_problem(good_js, DOC_JS_MAX_BYTES + 1) is None:
+        fail("check.py self-test", "doc.js size cap not detected")
+    if doc_js_problem(good_js + "function extra() {}\n", 100) is None:
+        fail("check.py self-test", "extra doc.js function not detected")
+    if doc_js_problem(good_js.replace('"toc"', '"toc "'), 100) is None:
+        fail("check.py self-test", "toc identifier trailing whitespace not detected")
+    if doc_js_problem(good_js.replace('all["q"]', 'all["q "]'), 100) is None:
+        fail("check.py self-test", "q identifier trailing whitespace not detected")
+    if doc_js_problem(
+        good_js.replace('all["results"]', 'all["results "]'), 100
+    ) is None:
+        fail("check.py self-test", "results identifier trailing whitespace not detected")
+    if doc_js_problem(good_js + "document.write('x');\n", 100) is None:
+        fail("check.py self-test", "document.write in doc.js not detected")
+    if doc_js_problem(good_js + "navigator.userAgent;\n", 100) is None:
+        fail("check.py self-test", "browser sniffing in doc.js not detected")
+    if doc_js_problem(good_js + "fetch('x');\n", 100) is None:
+        fail("check.py self-test", "external call in doc.js not detected")
+    if doc_js_problem(good_js.replace("z98SearchData", "otherData"), 100) is None:
+        fail("check.py self-test", "missing z98SearchData reference not detected")
+    good_body = [("body", {"onload": "preload()"}, 1)]
+    if onload_problem(good_body) is not None:
+        fail("check.py self-test", "valid body onload rejected")
+    if onload_problem([("body", {}, 1)]) is None:
+        fail("check.py self-test", "missing body onload not detected")
+    if onload_problem([("body", {"onload": "preload() "}, 1)]) is None:
+        fail("check.py self-test", "malformed body onload not detected")
+    good_search = (
+        'var z98SearchData = [{file:"a.html",title:"A \\x3c B",'
+        'keywords:"k \\x26 q",heading:"H \\"x\\" \\\\"}];\n'
+    )
+    if search_data_problem(good_search, ["a.html"]) is not None:
+        fail("check.py self-test", "valid escaped search data rejected")
+    if search_data_problem(
+        good_search.replace("\\x3c", "<"), ["a.html"]
+    ) is None:
+        fail("check.py self-test", "raw < in search data not detected")
+    if search_data_problem(
+        good_search.replace("\\x26", "&"), ["a.html"]
+    ) is None:
+        fail("check.py self-test", "raw & in search data not detected")
+    if search_data_problem(
+        good_search.replace("\\x3c", "\\q"), ["a.html"]
+    ) is None:
+        fail("check.py self-test", "invalid escape in search data not detected")
+    if search_data_problem(good_search, ["b.html"]) is None:
+        fail("check.py self-test", "search data filename/order mismatch not detected")
+    good_print = (
+        ".sidebar,.langbar,.navbtns{display:none}\n"
+        ".crumb,.seed{color:#000}\n"
+        ".seed{background:#fff}\n"
+    )
+    if print_css_problem(good_print) is not None:
+        fail("check.py self-test", "valid print provenance rules rejected")
+    if print_css_problem(
+        ".sidebar,.langbar{display:none}.crumb,.seed{color:#000}"
+    ) is None:
+        fail("check.py self-test", "missing print hide rule not detected")
+    if print_css_problem(good_print + ".crumb{display:none}\n") is None:
+        fail("check.py self-test", "hidden print breadcrumb not detected")
+    if print_css_problem(
+        ".sidebar,.langbar,.navbtns{display:none}"
+        "h1,.crumb,.seed{display:none}"
+    ) is None:
+        fail("check.py self-test", "group-hidden print provenance not detected")
+    if print_css_problem(good_print + ".seed{overflow:auto}\n") is None:
+        fail("check.py self-test", "forbidden print token not detected")
+    if print_css_problem(
+        ".sidebar,.langbar,.navbtns{display:none}.crumb{color:#000}"
+    ) is None:
+        fail("check.py self-test", "missing print seed provenance not detected")
+    good_jsoff_raw = (
+        '<td width="170"><a href="index.html">i</a>'
+        '<a href="toc.html">t</a><a href="readme.html">r</a>'
+        '<a href="search.html">s</a>'
+        '<a href="vol1-00-title.html">v</a>'
+        '<b class="cur">cur</b></td><td width="590"></td>'
+    )
+    good_jsoff_tags = [("table", {"id": "toc"}, 1)]
+    if jsoff_problem("en/index.html", good_jsoff_raw, good_jsoff_tags) is not None:
+        fail("check.py self-test", "valid JS-off structure rejected")
+    if jsoff_problem(
+        "en/index.html", good_jsoff_raw,
+        [("table", {"id": "toc", "style": "display:none"}, 1)],
+    ) is None:
+        fail("check.py self-test", "inline-hidden toc not detected")
+    if jsoff_problem(
+        "en/index.html", good_jsoff_raw,
+        [("table", {"id": "toc", "hidden": None}, 1)],
+    ) is None:
+        fail("check.py self-test", "hidden-attribute toc not detected")
+    if jsoff_problem(
+        "en/index.html", '<td width="170"></td><td width="590"></td>', []
+    ) is None:
+        fail("check.py self-test", "static nav missing links not detected")
+    fallback_links = "".join(
+        '<a href="toc.html">%s</a>' % chr(65 + i) for i in range(26)
+    )
+    good_fallback = (
+        '<p><b>A&ndash;Z fallback.</b></p>' + fallback_links
+    )
+    if jsoff_problem(
+        "en/search.html",
+        good_jsoff_raw + "<noscript>" + good_fallback + "</noscript>",
+        [],
+    ) is not None:
+        fail("check.py self-test", "valid search A-Z fallback rejected")
+    if jsoff_problem("en/search.html", good_jsoff_raw, []) is None:
+        fail("check.py self-test", "missing search noscript fallback not detected")
+    if jsoff_problem(
+        "en/search.html",
+        good_jsoff_raw + "<noscript>" + good_fallback.replace(
+            '<a href="toc.html">M</a>', ""
+        ) + "</noscript>",
+        [],
+    ) is None:
+        fail("check.py self-test", "incomplete search A-Z fallback not detected")
+    good_nocss = (
+        "<html><head></head><body>"
+        "<center><table width=\"760\" border=\"0\" cellpadding=\"0\" "
+        "cellspacing=\"0\">"
+        "<tr><td colspan=\"2\" class=\"langbar\">lang</td></tr>"
+        "<tr><td width=\"170\" class=\"sidebar\">"
+        "<img src=\"gfx/spacer.gif\" width=\"170\" height=\"1\" alt=\"\">"
+        "<a href=\"toc.html\">Contents</a></td>"
+        "<td width=\"590\" class=\"body\">"
+        "<img src=\"gfx/spacer.gif\" width=\"590\" height=\"1\" alt=\"\">"
+        "<h1>T</h1>"
+        "<table class=\"code\" width=\"100%\" border=\"0\" cellpadding=\"0\" "
+        "cellspacing=\"0\">"
+        "<tr><td class=\"code-hd\" bgcolor=\"#c0c0c0\">COMMAND</td></tr>"
+        "<tr><td class=\"code-bd cmd\" bgcolor=\"#f0f0f0\">"
+        "<pre>$ echo hi</pre></td></tr></table>"
+        "</td></tr><tr><td colspan=\"2\" class=\"navbtns\">"
+        "<p>Previous: <a href=\"a.html\">A</a> | "
+        "<a href=\"toc.html\">Contents</a> | "
+        "Next: <a href=\"b.html\">B</a></p></td></tr>"
+        "</table></center></body></html>"
+    )
+    if nocss_problem("en/index.html", good_nocss) is not None:
+        fail("check.py self-test", "valid CSS-off structure rejected")
+    if nocss_problem(
+        "en/index.html",
+        good_nocss.replace("width=\"170\"", "width=\"160\""),
+    ) is None:
+        fail("check.py self-test", "CSS-off frame width fault not detected")
+    if nocss_problem(
+        "en/index.html",
+        good_nocss.replace('bgcolor="#f0f0f0"', ""),
+    ) is None:
+        fail("check.py self-test", "CSS-off code surface fault not detected")
+    if nocss_problem(
+        "en/index.html",
+        good_nocss.replace("<center>", "").replace("</center>", ""),
+    ) is None:
+        fail("check.py self-test", "CSS-off center fault not detected")
 
 
 def list_html_names(directory):
@@ -1323,40 +1692,30 @@ def check_bijection_and_assets():
         if extra:
             problems.append("extra dist pages: " + ", ".join(extra))
         raise CheckError("116-page bijection: " + "; ".join(problems))
+    dist_en = [item for item in actual if item.startswith("en/")]
+    dist_root = [item for item in actual if "/" not in item]
+    if (
+        len(dist_en) != EXPECTED_EN_PAGES
+        or len(dist_root) != EXPECTED_ROOT_PAGES
+    ):
+        fail(
+            "dist",
+            "expected %d en + %d root pages, found %d en + %d root"
+            % (
+                EXPECTED_EN_PAGES,
+                EXPECTED_ROOT_PAGES,
+                len(dist_en),
+                len(dist_root),
+            ),
+        )
 
     search_data = os.path.join(DIST_DIR, "en", "search-data.js")
     if not os.path.exists(search_data):
         fail("dist/en/search-data.js", "missing generated search data")
     raw = read_latin1(search_data)
-    for ch in ("<", ">", "&"):
-        if ch in raw:
-            fail(
-                "dist/en/search-data.js",
-                "unescaped %r in generated search data" % ch,
-            )
-    entries = SEARCH_ENTRY_RE.findall(raw)
-    if len(entries) != EXPECTED_EN_PAGES:
-        fail(
-            "dist/en/search-data.js",
-            "expected %d entries, found %d"
-            % (EXPECTED_EN_PAGES, len(entries)),
-        )
-    files = [entry[0] for entry in entries]
-    if files != en_names:
-        fail("dist/en/search-data.js", "entry filenames/order do not match pages/en")
-    for entry in entries:
-        for value in entry[1:]:
-            stripped = SEARCH_ESCAPE_RE.sub("", value)
-            if "\\" in stripped or '"' in stripped:
-                fail(
-                    "dist/en/search-data.js",
-                    "invalid escape sequence in %r" % value,
-                )
-            if any(ch in value for ch in ("<", ">", "&")):
-                fail(
-                    "dist/en/search-data.js",
-                    "raw markup character in %r" % value,
-                )
+    problem = search_data_problem(raw, en_names)
+    if problem is not None:
+        fail("dist/en/search-data.js", problem)
 
     for asset in (
         "en/doc.js",
@@ -1491,8 +1850,9 @@ def check_js_size():
     if not os.path.exists(path):
         fail(DOC_JS, "missing behaviour script")
     size = os.path.getsize(path)
-    if size > DOC_JS_MAX_BYTES:
-        fail(DOC_JS, "exceeds %d-byte cap (actual %d bytes)" % (DOC_JS_MAX_BYTES, size))
+    problem = doc_js_problem(read_latin1(path), size)
+    if problem is not None:
+        fail(DOC_JS, problem)
 
 
 def check_css_and_templates():
@@ -1641,12 +2001,15 @@ def check_chrome(parsed):
         '<center>\n<table width="760" border="0" cellpadding="0" cellspacing="0">\n',
         '<font size="1">\n<p><b>Z98 Manual</b></p>\n',
     )
-    for path, raw, _page in parsed:
+    for path, raw, page in parsed:
         name = distrel(path)
         base = "en/" if "/" not in name else ""
         for snippet in common:
             if snippet not in raw:
                 fail(name, "shared skeleton/chrome differs from expected frame")
+        problem = onload_problem(page.start_tags)
+        if problem is not None:
+            fail(name, problem)
         if lang_text not in raw:
             fail(name, "language bar differs from inc/lang.html")
         if not BOTTOM_NAV_RE.search(raw):
@@ -1778,24 +2141,94 @@ def strip_stylesheets(raw):
     return LINK_TAG_RE.sub(replace, raw)
 
 
+def nocss_problem(name, stripped):
+    parser = PageParser()
+    try:
+        parser.feed(stripped)
+        parser.close()
+    except Exception as exc:
+        return "does not parse without stylesheets: %s" % exc
+    if not (parser.has_html and parser.has_head and parser.has_body):
+        return "missing html/head/body without stylesheets"
+    if parser.h1_count < 1:
+        return "missing <h1> without stylesheets"
+    if not FOOTER_RE.search(stripped):
+        return "missing prev/contents/next footer without stylesheets"
+    if not CONTENTS_LINK_RE.search(stripped):
+        return "missing Contents link without stylesheets"
+    start_tags = parser.start_tags
+    has_center = any(tag == "center" for tag, _attrs, _line in start_tags)
+    has_frame = any(
+        tag == "table"
+        and all((attrs.get(key) or "") == val for key, val in FRAME_TABLE_OK)
+        for tag, attrs, _line in start_tags
+    )
+    if not has_center or not has_frame:
+        return "CSS-off frame missing center/760 table attributes"
+    classes = set()
+    spacer_widths = set()
+    for tag, attrs, _line in start_tags:
+        if tag == "td":
+            classes.update((attrs.get("class") or "").split())
+        if tag == "img" and (attrs.get("src") or "").endswith("gfx/spacer.gif"):
+            spacer_widths.add(attrs.get("width"))
+    for needed in ("langbar", "sidebar", "body", "navbtns"):
+        if needed not in classes:
+            return "CSS-off frame missing %s cell" % needed
+    if not {"170", "590"}.issubset(spacer_widths):
+        return "CSS-off frame missing 170/590 spacer attributes"
+    code_tables = stripped.count('<table class="code"')
+    if code_tables:
+        hd_count = stripped.count(
+            '<td class="code-hd" bgcolor="#c0c0c0">'
+        )
+        bd_count = len(
+            re.findall(
+                r'<td class="code-bd(?: (?:cmd|out|res))?" '
+                r'bgcolor="#(?:f0f0f0|ffffff)">',
+                stripped,
+            )
+        )
+        if hd_count != code_tables or bd_count != code_tables:
+            return "CSS-off code surfaces missing label-bar/bgcolor structure"
+    markers = (
+        '<td colspan="2" class="langbar"',
+        '<td width="170"',
+        '<td width="590"',
+        '<td colspan="2" class="navbtns"',
+    )
+    positions = []
+    for marker in markers:
+        pos = stripped.find(marker)
+        if pos < 0:
+            return "CSS-off reading order missing %r" % marker
+        positions.append(pos)
+    if positions != sorted(positions):
+        return "CSS-off reading order of langbar/sidebar/body/navbtns broken"
+    h1_pos = stripped.find("<h1")
+    footer_pos = stripped.find("<p>Previous:")
+    if not (positions[2] < h1_pos < positions[3]):
+        return "CSS-off reading order places heading outside body"
+    if footer_pos < h1_pos:
+        return "CSS-off reading order places footer before heading"
+    return None
+
+
 def check_nocss(parsed):
     for path, raw, _page in parsed:
         name = distrel(path)
         stripped = strip_stylesheets(raw)
-        parser = PageParser()
-        try:
-            parser.feed(stripped)
-            parser.close()
-        except Exception as exc:
-            fail(name, "does not parse without stylesheets: %s" % exc)
-        if not (parser.has_html and parser.has_head and parser.has_body):
-            fail(name, "missing html/head/body without stylesheets")
-        if parser.h1_count < 1:
-            fail(name, "missing <h1> without stylesheets")
-        if not FOOTER_RE.search(stripped):
-            fail(name, "missing prev/contents/next footer without stylesheets")
-        if not CONTENTS_LINK_RE.search(stripped):
-            fail(name, "missing Contents link without stylesheets")
+        problem = nocss_problem(name, stripped)
+        if problem is not None:
+            fail(name, problem)
+
+
+def check_jsoff(parsed):
+    for path, raw, page in parsed:
+        name = distrel(path)
+        problem = jsoff_problem(name, raw, page.start_tags)
+        if problem is not None:
+            fail(name, problem)
 
 
 def check_apparatus(parsed):
@@ -1806,14 +2239,9 @@ def check_apparatus(parsed):
     if problem is not None:
         fail("inc/seed.html", problem)
     print_css = read_latin1(os.path.join(ROOT, "en", "z98-print.css"))
-    if ".seed" not in print_css or ".crumb" not in print_css:
-        fail("en/z98-print.css", "print stylesheet must retain breadcrumb/seed")
-    if re.search(
-        r"\.(?:seed|crumb)\s*\{[^}]*display\s*:\s*none",
-        print_css,
-        re.IGNORECASE | re.DOTALL,
-    ):
-        fail("en/z98-print.css", "breadcrumb/seed must not be hidden in print")
+    problem = print_css_problem(print_css)
+    if problem is not None:
+        fail("en/z98-print.css", problem)
     seen = {
         "data_table": False,
         "dl_ref": False,
@@ -1948,11 +2376,12 @@ def main():
     check_current_markers(parsed)
     check_figures(parsed)
     check_nocss(parsed)
+    check_jsoff(parsed)
     print(
         "check.py: OK - %d dist pages (113 en + 3 root), source/template rules, "
         "bijection, links, rel, lang, forbidden tokens, frame, apparatus, "
-        "current markers, search data, figures, no-CSS baseline, "
-        "negative self-tests"
+        "current markers, search data, figures, no-CSS/JS-off/images-off "
+        "robustness, print provenance, JS contract, negative self-tests"
         % len(pages)
     )
     return 0

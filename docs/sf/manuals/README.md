@@ -86,15 +86,21 @@ first problem, naming the offending file. It checks, in order:
    removed old flat `en/*.html`, `en/search-data.js`, and root HTML sources;
 2. the 116-page source↔dist bijection (113 en + 3 root, no missing or extra
    pages) and the generated `dist/en/search-data.js` (113 entries in sorted
-   filename order with `<`, `>`, `&`, `\`, and `"` escaped) plus copied static
-   asset byte equality;
+   filename order with `file`, `title`, `keywords`, and `heading` escaped for
+   `<`, `>`, `&`, `\`, and `"`) plus copied static asset byte equality;
 3. every local `href`/`src` in `dist/` resolves to an existing file;
 4. every dist page carries `rel="home"`, `rel="up"`, `rel="prev"`, `rel="next"`;
 5. the language bar links only to shipped languages (English);
 6. `lang="en"` and the ISO-8859-1 charset `<meta>` are present;
 7. the forbidden list (spec §6.5/§13.1, below);
-8. `en/doc.js` is at most 2048 bytes (`dist/en/search-data.js` is generated
-   search index data and is deliberately not size-capped);
+8. `en/doc.js` contract: at most 2048 bytes, exactly four functions (`swap`,
+   `tocToggle`, `doSearch`, `preload`), exact identifier strings
+   `getElementById("toc")`, `all["q"]`, and `all["results"]` with no trailing
+   whitespace, `z98SearchData` use, no `document.write`/browser-sniffing/
+   external-call constructs, `onload="preload()"` on every `<body>`, and
+   `swap(this)` plus both `name` and `id` on every rollover button image
+   (`dist/en/search-data.js` is generated search index data and is deliberately
+   not size-capped);
 9. the fixed 760/170/590 two-column frame (`<center>`, outer table attributes,
    langbar/sidebar/body/navbtns cells, 170/590 `spacer.gif` images) and both
    `BASE` URL prefixes (`""` on en pages, `"en/"` on root pages);
@@ -108,7 +114,38 @@ first problem, naming the offending file. It checks, in order:
     other CSS2/CSS3 tokens, backed by negative self-tests;
 12. the figure placeholder ↔ `dist/todo-figures-list.html` 1:1 match (spec §7);
 13. the no-CSS baseline: with the stylesheet links stripped, each page still
-    parses and contains its heading and prev/contents/next footer.
+    parses, keeps the 760/170/590 frame attributes and label-bar code surface
+    attributes, preserves langbar/sidebar/body/navbtns and heading/footer
+    reading order, and contains its heading and prev/contents/next footer;
+14. print provenance in `en/z98-print.css`: hides `.sidebar`, `.langbar`, and
+    `.navbtns`, retains `.crumb` and `.seed` visibly (no `display:none`/
+    `visibility:hidden`), and carries no forbidden print tokens;
+15. JS-off and images-off robustness: static sidebar links are present on every
+    page, any `id="toc"` element is not inline-hidden, `en/search.html` carries
+    its `<noscript>` A-Z fallback with all 26 letter links, every functional
+    image has nonempty `alt`, and every decorative image has `alt=""`; the
+    static checker verifies structure only (see verification status below);
+16. negative self-tests cover the JS contract, search escaping, print
+    provenance, and CSS-off/JS-off/image robustness checks.
+
+### Verification status / operator evidence
+
+Static checks verify structure and presentational markup only. Actual era
+browser rendering, 16-colour output, and visual layout must be checked by the
+operator/browser; those rows are **PENDING** and are not claimed as passed from
+`check.sh`:
+
+| Condition / row | Evidence | Status |
+| :--- | :--- | :--- |
+| CSS off (frame, code surfaces, reading order) | `check.sh` static | VERIFIED (static) |
+| JavaScript off (nav, TOC visible, A-Z search fallback) | `check.sh` static | VERIFIED (static) |
+| Images off (functional alt, decorative empty alt) | `check.sh` static | VERIFIED (static) |
+| 16-colour actual rendering | operator/browser visual | **PENDING** |
+| Netscape 4 / IE 4 actual rendering | operator/browser visual | **PENDING** |
+| 640-wide (640x480) visual layout | operator/browser visual | **PENDING** |
+| 800-wide (800x600) visual layout | operator/browser visual | **PENDING** |
+| 1024-wide (1024x768) visual layout | operator/browser visual | **PENDING** |
+| 1440-wide visual layout | operator/browser visual | **PENDING** |
 
 ### `serve.sh` - local browsing
 
@@ -217,13 +254,16 @@ link, no `position`, no `overflow`, no `max-width`, no `display` other than
 `none` (including `display:block`), no `rgba?(` tokens, no web fonts, no
 `:hover`/`:nth`. CSS2 print/page-break/overflow/`display:block` suggestions in
 the refinement spec are adapted to omitted rules, CSS1 equivalents, table cells,
-or `<br>`.
+or `<br>`. The print stylesheet hides sidebar/langbar/navbtns and keeps the
+breadcrumb and seed provenance visible.
 
 **JavaScript (§6.3).** One hand-authored file, `en/doc.js`, at most 2048 bytes,
 with four functions (`swap`, `tocToggle`, `doSearch`, `preload`). The builder
-generates `dist/en/search-data.js` with `<`, `>`, `&`, `\`, and `"` escaped; it
-is loaded only by `search.html`. No `document.write`, no browser sniffing, no
-external calls. Every feature degrades to working HTML; JavaScript is optional.
+generates `dist/en/search-data.js` with `<`, `>`, `&`, `\`, and `"` escaped in
+every field; it is loaded only by `search.html`. No `document.write`, no browser
+sniffing, no external calls. Every `<body>` calls `onload="preload()"`, and
+rollover nav button images carry both `name` and `id` plus `swap(this)`
+handlers. Every feature degrades to working HTML; JavaScript is optional.
 
 **Assets (§6.4).** GIF only - no PNG, no SVG, no web fonts. Logo 240×48,
 bullets 8×8, icons 16×16 (`note`, `tip`, `warn`, `caution`, `era`, `honest`),

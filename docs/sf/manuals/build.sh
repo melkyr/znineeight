@@ -160,7 +160,7 @@ def build_search_data(en_pages):
         entries.append(
             '{file:"%s",title:"%s",keywords:"%s",heading:"%s"}'
             % (
-                meta["name"],
+                js_escape(meta["name"]),
                 js_escape(meta["title"]),
                 js_escape(meta["keywords"]),
                 js_escape(meta["h1"]),
