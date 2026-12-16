@@ -1140,6 +1140,40 @@ fn phase_LIRLowering(ctx: *CompilerContext) void {
                                 // field-of-import un-sets stay first (module
                                 // identity has no C storage); everything without
                                 // a tree keeps today's `.bss` path verbatim.
+                                // Module-scope unannotated `const` aliases bound to
+                                // `module_type` have no C storage/init. Preserve the
+                                // conditional-`@import` shape's existing path.
+                                var gv_mod_alias: u8 = @intCast(u8, 0);
+                                if ((@intCast(u16, decl.flags) & @intCast(u16, 0x01)) == @intCast(u16, 0) and
+                                    decl.child_0 == @intCast(u32, 0) and decl.child_1 != @intCast(u32, 0)) {
+                                    var gv_ci_idx = decl.child_1;
+                                    var gv_ci_uw: usize = @intCast(usize, 0);
+                                    while (gv_ci_uw < @intCast(usize, 8)) : (gv_ci_uw += 1) {
+                                        if (gv_ci_idx == @intCast(u32, 0)) break;
+                                        var gv_ci_n = ast_mod.astStoreNodeAt(ctx.store, gv_ci_idx);
+                                        if (gv_ci_n.kind == AstKind.paren_expr) { gv_ci_idx = gv_ci_n.child_0; continue; }
+                                        break;
+                                    }
+                                    var gv_ci_cond: u8 = @intCast(u8, 0);
+                                    if (gv_ci_idx != @intCast(u32, 0)) {
+                                        var gv_ci_n2 = ast_mod.astStoreNodeAt(ctx.store, gv_ci_idx);
+                                        if (gv_ci_n2.kind == AstKind.if_expr or gv_ci_n2.kind == AstKind.swt_ex) { gv_ci_cond = @intCast(u8, 1); }
+                                    }
+                                    if (gv_ci_cond == @intCast(u8, 0)) {
+                                        if (@intCast(usize, gvs.type_id) < ctx.typereg.types_len and
+                                            ctx.typereg.types_items[@intCast(usize, gvs.type_id)].kind == type_mod.TypeKind.module_type) {
+                                            gv_mod_alias = @intCast(u8, 1);
+                                        }
+                                        if (gv_mod_alias == @intCast(u8, 0)) {
+                                            if (resolved_type_table.resolvedTypeTableGet(ctx.resolved_types, decl_idx)) |gv_mrt| {
+                                                if (@intCast(usize, gv_mrt) < ctx.typereg.types_len and
+                                                    ctx.typereg.types_items[@intCast(usize, gv_mrt)].kind == type_mod.TypeKind.module_type) {
+                                                    gv_mod_alias = @intCast(u8, 1);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                                 var gv_ctree: u32 = @intCast(u32, 0xFFFFFFFF);
                                 if ((@intCast(u16, decl.flags) & @intCast(u16, 0x01)) == @intCast(u16, 0) and decl.child_1 != @intCast(u32, 0)) {
                                     var gv_i0 = ast_mod.astStoreNodeAt(ctx.store, decl.child_1);
@@ -1149,6 +1183,7 @@ fn phase_LIRLowering(ctx: *CompilerContext) void {
                                         var gv_fb0 = ast_mod.astStoreNodeAt(ctx.store, gv_i0.child_0);
                                         if (gv_fb0.kind == AstKind.import_expr) { gv_alias = @intCast(u8, 1); }
                                     }
+                                    if (gv_mod_alias != @intCast(u8, 0)) { gv_alias = @intCast(u8, 1); }
                                     if (gv_alias == @intCast(u8, 0)) {
                                         if (hash_mod.u32ToU32MapGet(&ctx.const_inits.roots, decl_idx)) |croot| {
                                             if (croot != const_init_eval.CIE_NONE) { gv_ctree = croot; }
@@ -1220,6 +1255,7 @@ fn phase_LIRLowering(ctx: *CompilerContext) void {
                                             if (gv_fb.kind == AstKind.import_expr) { gv_is_storage = @intCast(u8, 0); }
                                         }
                                     }
+                                    if (gv_mod_alias != @intCast(u8, 0)) { gv_is_storage = @intCast(u8, 0); }
                                 }
                                 if (gv_is_storage == @intCast(u8, 1)) {
                                     if ((@intCast(u16, decl.flags) & @intCast(u16, 0x08)) != @intCast(u16, 0)) {

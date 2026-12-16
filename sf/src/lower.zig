@@ -15612,6 +15612,23 @@ pub fn lowerModuleInit(self: *LirLowerer, root_idx: u32, mod_id: u32, dep_map: *
             // init skipped above (which otherwise lowers to a garbage temp
             // store).
             if (lowerInitIsImportAliasShaped(store, dcl.child_1)) continue;
+            if (dcl.child_0 == @intCast(u32, 0) and
+                (@intCast(u16, dcl.flags) & @intCast(u16, 0x01)) == @intCast(u16, 0)) {
+                var g_modty: u8 = @intCast(u8, 0);
+                if (@intCast(usize, gss.type_id) < self.ctx.registry.types_len and
+                    self.ctx.registry.types_items[@intCast(usize, gss.type_id)].kind == type_mod.TypeKind.module_type) {
+                    g_modty = @intCast(u8, 1);
+                }
+                if (g_modty == @intCast(u8, 0)) {
+                    if (resolved_mod.resolvedTypeTableGet(self.ctx.resolved_types, decl_idx)) |g_mrt| {
+                        if (@intCast(usize, g_mrt) < self.ctx.registry.types_len and
+                            self.ctx.registry.types_items[@intCast(usize, g_mrt)].kind == type_mod.TypeKind.module_type) {
+                            g_modty = @intCast(u8, 1);
+                        }
+                    }
+                }
+                if (g_modty != @intCast(u8, 0)) continue;
+            }
             if ((@intCast(u16, dcl.flags) & @intCast(u16, 0x01)) == @intCast(u16, 0)) {
                 // M2 T1C-F: a constant-init tree means the value is emitted as
                 // a C89 `static const` initializer — no `store_global` copy.

@@ -8109,6 +8109,17 @@ pub fn semanticAnalyzerResolveModuleVarDecl(self: *SemanticAnalyzer, decl_idx: u
             return it;
         }
     }
+    if ((decl.flags & @intCast(u8, 1)) != @intCast(u8, 0)) {
+        if (@intCast(usize, it) < self.registry.types_len and
+            self.registry.types_items[@intCast(usize, it)].kind == type_mod.TypeKind.module_type) {
+            if (diag_mod.diagnosticCollectorMarkNodeOnce(self.diag, decl.child_1)) {
+                var mvd_mod_node = ast_mod.astStoreNodeAt(self.store, decl.child_1);
+                var mvd_mod_msg: []const u8 = "cannot declare mutable variable of module type; use 'const'";
+                _ = diag_mod.diagnosticCollectorAdd(self.diag, @intCast(u8, 0), @intCast(u16, 3000), self.source_file_id, mvd_mod_node.span_start, mvd_mod_node.span_start + @intCast(u32, mvd_mod_node.span_len), mvd_mod_msg);
+            }
+            return type_mod.TYPE_VOID;
+        }
+    }
     // Task 4 fix (review Important 3): an UNANNOTATED module binding whose
     // initializer folds to an integer that does not fit the default i32
     // materialisation takes the value-based type, mirroring the function-local
