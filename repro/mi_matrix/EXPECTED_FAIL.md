@@ -14595,6 +14595,29 @@ Full per-probe commands, observed rc/stdout/stderr, and recorded Zig 0.17.1
 oracle provenance are in each directory's `NOTES.md`. Canonical probes all show
 their documented divergence; no ladder was required.
 
+D16/F6 fixed closure on `/tmp/z98-f-plan/f6/zig1_5_clean` (self-host fixed point
+`31b7f92d9b40d0e49d065ccca1a290f7`, hop1 == hop2, explicit hop3 == hop2), both
+`-ffast` and `-fsafe`: D16 Item 2 normalizes genuinely valueless/assignment
+switch prongs to `TYPE_VOID` (iterative `semaOrelseFallbackIsValueless`), removes
+only the `sw_is_stmt_expr` MIX bypass, and keeps the `sw_is_stmt_expr`
+expected-type/undetermined guards. Items 1, 3, 4, and 5 remain retained
+explicitly documented Z98 divergences.
+
+| Defect | Fixture/probe | D16/F6 observed GREEN |
+|--------|---------------|-----------------------|
+| D16 | `mixed_stmt_switch.zig`, `regress/mixed_assign_value.zig`, `regress/mixed_int_bool.zig`, `regress/typed_value_assign.zig` | both modes check/dump rc 2, 0 `.c`, exactly one `error[3000]` (`type mismatch in switch expression -- prong type may not be compatible with the switch expression type`) |
+| D16 | `regress/nested_stmt_i32.zig`, `nested_stmt_f32.zig`, `nested_stmt_undetermined.zig` | both modes accept; root C byte-unchanged vs v179; build/run rc 0, empty stdout |
+| D16 | `main.zig`, `typed_assign_block.zig` | retained Item 1/5 accepts; both modes root C unchanged; build/run rc 0 |
+| D16 | `repro/mi_matrix/voiddecl_switchexpr_xmod/main.zig` | retained accept; both modes root C unchanged; run stdout `0`, rc 0 |
+| D16 | `comptime_selector.zig`, `anyerror_type.zig` | retained Item 3/4 rejects: one `error[3000]` / one `error[20]`; both modes |
+| D16 | `repro/mi_matrix/stdlib_tls_alpn_xmod` | `.closed`/`else` migrated to `{ _ = failTls(mode); }`; argless golden, fast/safe fixtures, and live openssl ALPN 7/7 pass |
+
+Corpus: full 1461-dir check/dump sweep; F5->F6 zero rc/class/emitted-C changes,
+0 frozen-1124 movers, 0 8-pin movers, `expected_dirs.txt` 478 unchanged. The
+v179->F6 cumulative delta contains only the previously authorized F1-F5 movers
+plus F2's D20 cascade-diagnostic suppression; no D16 mixed switch probe dir is a
+corpus entry, and the TLS fixture migration emits unchanged C.
+
 ### D20 — Task R8 + F2
 
 Diagnostic/cascade-probe fixture; no runtime `expected.txt`/`expected.rc`.

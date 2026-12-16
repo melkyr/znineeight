@@ -4143,27 +4143,31 @@ fn semaIsAssignmentKind(kind: AstKind) bool {
 }
 
 fn semaOrelseFallbackIsValueless(self: *SemanticAnalyzer, node_idx: u32) bool {
-    if (node_idx == @intCast(u32, 0)) return false;
-    var nd = ast_mod.astStoreNodeAt(self.store, node_idx);
-    // A labeled block (`blk: { ... }`) is a statement whose value is void; its
-    // valuelessness follows its body (child_0).
-    if (nd.kind == AstKind.labeled_stmt) {
-        if (nd.child_0 == @intCast(u32, 0)) return false;
-        return semaOrelseFallbackIsValueless(self, nd.child_0);
-    }
-    if (nd.kind == AstKind.block) {
-        var n = ast_mod.astStoreNodeExtraChildCount(self.store, node_idx);
-        if (n == @intCast(u32, 0)) return true;
-        var last = ast_mod.astStoreNodeExtraChildAt(self.store, node_idx, n - @intCast(u32, 1));
-        var last_nd = ast_mod.astStoreNodeAt(self.store, last);
-        if (semaIsNoValueStmtKind(last_nd.kind)) return true;
-        if (semaIsAssignmentKind(last_nd.kind)) return true;
-        if (last_nd.kind == AstKind.if_expr and last_nd.child_2 == @intCast(u32, 0)) return true;
+    var cur = node_idx;
+    while (true) {
+        if (cur == @intCast(u32, 0)) return false;
+        var nd = ast_mod.astStoreNodeAt(self.store, cur);
+        // A labeled block (`blk: { ... }`) is a statement whose value is void; its
+        // valuelessness follows its body (child_0).
+        if (nd.kind == AstKind.labeled_stmt) {
+            if (nd.child_0 == @intCast(u32, 0)) return false;
+            cur = nd.child_0;
+            continue;
+        }
+        if (nd.kind == AstKind.block) {
+            var n = ast_mod.astStoreNodeExtraChildCount(self.store, cur);
+            if (n == @intCast(u32, 0)) return true;
+            var last = ast_mod.astStoreNodeExtraChildAt(self.store, cur, n - @intCast(u32, 1));
+            var last_nd = ast_mod.astStoreNodeAt(self.store, last);
+            if (semaIsNoValueStmtKind(last_nd.kind)) return true;
+            if (semaIsAssignmentKind(last_nd.kind)) return true;
+            if (last_nd.kind == AstKind.if_expr and last_nd.child_2 == @intCast(u32, 0)) return true;
+            return false;
+        }
+        if (semaIsNoValueStmtKind(nd.kind)) return true;
+        if (semaIsAssignmentKind(nd.kind)) return true;
         return false;
     }
-    if (semaIsNoValueStmtKind(nd.kind)) return true;
-    if (semaIsAssignmentKind(nd.kind)) return true;
-    return false;
 }
 
 // A9-F: true when a non-diverging value-less `orelse` fallback is impossible —
@@ -5325,10 +5329,10 @@ fn semanticAnalyzerResolveSwitchExpr(self: *SemanticAnalyzer, node_idx: u32) u32
     // no-type fallback for a rejecting switch.
     var sw_f32_site: u8 = @intCast(u8, 0);
     if (topExpectedTypeKind(self) == EXPECTED_KIND_KNOWN and topExpectedTypeId(self) == type_mod.TYPE_F32) { sw_f32_site = @intCast(u8, 1); }
-    // A `switch` in bare expression-statement position has no value consumer:
-    // heterogeneous prong types are irrelevant (Task F4 statement-switch
-    // behavior), so the D15 mismatch reject/poison applies only to value
-    // switches (typed nodes and inferred bindings).
+    // A `switch` in bare expression-statement position still peer-unifies its
+    // prongs and rejects incompatible mixed types (D16 Item 2), but the
+    // expected-type/undetermined checks below skip it so an enclosing typed
+    // expression context cannot leak into a nested statement switch.
     var sw_is_stmt_expr: u8 = @intCast(u8, 0);
     if (self.stmt_expr_node != @intCast(u32, 0) and semaUnwrapParens(self, node_idx) == self.stmt_expr_node) { sw_is_stmt_expr = @intCast(u8, 1); }
     // D15 (Task 9k): for a value-result switch with a known non-f32 expected
@@ -5464,6 +5468,9 @@ fn semanticAnalyzerResolveSwitchExpr(self: *SemanticAnalyzer, node_idx: u32) u32
            var bt = semanticAnalyzerResolveExpr(self, prong.child_0);
           self.current_switch_cond_tu = saved_tu;
           self.switch_is_tag = saved_tag;
+        if (bt != type_mod.TYPE_NORETURN and semaOrelseFallbackIsValueless(self, prong.child_0)) {
+            bt = type_mod.TYPE_VOID;
+        }
         while (self.stmt_work_len > sw_base) {
             self.stmt_work_len -= @intCast(usize, 1);
             var wi = self.stmt_work_items[self.stmt_work_len];
@@ -5534,7 +5541,7 @@ fn semanticAnalyzerResolveSwitchExpr(self: *SemanticAnalyzer, node_idx: u32) u32
             var unum: u32 = @intCast(u32, 0);
             if (type_mod.typeRegistryIsNumeric(self.registry, bt)) { unum = @intCast(u32, 1); }
             if (unified == type_mod.TYPE_INT_LIT and unum != @intCast(u32, 0)) { unified = bt; }
-            else { var mix_pm: []const u8 = "MIX:P"; pal_mod.markerWriteInt(mix_pm, @intCast(u32, i)); var mix_um: []const u8 = "MIX:U"; pal_mod.markerWriteInt(mix_um, unified); var mix_bm: []const u8 = "MIX:B"; pal_mod.markerWriteInt(mix_bm, bt); var mix_tk_m: []const u8 = "MIX:tk"; var mix_tk_v: u32 = @intCast(u32, @enumToInt(self.registry.types_items[@intCast(usize, bt)].kind)); pal_mod.markerWriteInt(mix_tk_m, mix_tk_v); var mix_uk_m: []const u8 = "MIX:uk"; var mix_uk_v: u32 = @intCast(u32, @enumToInt(self.registry.types_items[@intCast(usize, unified)].kind)); pal_mod.markerWriteInt(mix_uk_m, mix_uk_v); var mix_cd_m: []const u8 = "MIX:cd"; pal_mod.markerWriteInt(mix_cd_m, node.child_0); var mix_b_m: []const u8 = "MIX:b"; pal_mod.markerWriteInt(mix_b_m, prong.child_0); var mix_pf_m: []const u8 = "MIX:pf"; pal_mod.markerWriteInt(mix_pf_m, @intCast(u32, prong.flags)); var mix_pn_m: []const u8 = "MIX:pn"; pal_mod.markerWriteInt(mix_pn_m, @intCast(u32, prongs_n)); var mix_ni_m: []const u8 = "MIX:ni"; pal_mod.markerWriteInt(mix_ni_m, node_idx); if (sw_is_stmt_expr != @intCast(u8, 0)) { rtt_mod.resolvedTypeTableSet(self.type_table, node_idx, type_mod.TYPE_VOID); } else { if (diag_mod.diagnosticCollectorMarkNodeOnce(self.diag, node_idx)) { var mix_tm_msg: []const u8 = "type mismatch in switch expression -- prong type may not be compatible with the switch expression type"; semanticAnalyzerTypeMismatchReport(self, prong.child_0, bt, unified, mix_tm_msg, false); } unified = type_mod.TYPE_NORETURN; rtt_mod.resolvedTypeTableSet(self.type_table, node_idx, type_mod.TYPE_NORETURN); } continue; }
+            else { var mix_pm: []const u8 = "MIX:P"; pal_mod.markerWriteInt(mix_pm, @intCast(u32, i)); var mix_um: []const u8 = "MIX:U"; pal_mod.markerWriteInt(mix_um, unified); var mix_bm: []const u8 = "MIX:B"; pal_mod.markerWriteInt(mix_bm, bt); var mix_tk_m: []const u8 = "MIX:tk"; var mix_tk_v: u32 = @intCast(u32, @enumToInt(self.registry.types_items[@intCast(usize, bt)].kind)); pal_mod.markerWriteInt(mix_tk_m, mix_tk_v); var mix_uk_m: []const u8 = "MIX:uk"; var mix_uk_v: u32 = @intCast(u32, @enumToInt(self.registry.types_items[@intCast(usize, unified)].kind)); pal_mod.markerWriteInt(mix_uk_m, mix_uk_v); var mix_cd_m: []const u8 = "MIX:cd"; pal_mod.markerWriteInt(mix_cd_m, node.child_0); var mix_b_m: []const u8 = "MIX:b"; pal_mod.markerWriteInt(mix_b_m, prong.child_0); var mix_pf_m: []const u8 = "MIX:pf"; pal_mod.markerWriteInt(mix_pf_m, @intCast(u32, prong.flags)); var mix_pn_m: []const u8 = "MIX:pn"; pal_mod.markerWriteInt(mix_pn_m, @intCast(u32, prongs_n)); var mix_ni_m: []const u8 = "MIX:ni"; pal_mod.markerWriteInt(mix_ni_m, node_idx); if (diag_mod.diagnosticCollectorMarkNodeOnce(self.diag, node_idx)) { var mix_tm_msg: []const u8 = "type mismatch in switch expression -- prong type may not be compatible with the switch expression type"; semanticAnalyzerTypeMismatchReport(self, prong.child_0, bt, unified, mix_tm_msg, false); } unified = type_mod.TYPE_NORETURN; rtt_mod.resolvedTypeTableSet(self.type_table, node_idx, type_mod.TYPE_NORETURN); continue; }
         }
     }
 

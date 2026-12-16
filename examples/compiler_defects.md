@@ -5,7 +5,7 @@ Fixed defects and closed investigations were removed at Phase 2.5 Task 6
 (2026-10-29); their history lives in git and the SDD reports. IDs are stable —
 deleted numbers are not reused. Next free slot: **D39**.
 
-Open: **D16, D19, D21, D32, D33, D34, D35, D37, D38**.
+Open: **D19, D21, D32, D33, D34, D35, D37, D38**.
 
 Closed at the 2026-12-03 compiler critical-defect fixes closeout (IDs preserved,
 not renumbered, sections kept below for history): **D17, D18, D22, D23, D24,
@@ -29,7 +29,10 @@ fixed point `3b5b0637f362ff3a290fe8c540384a9b`); see its section.
 `c186ca9b9048b2b252cb8866e5a50277`); see its section. **D29** was closed by the
 2026-12-16 compiler-defect F5 (`fix(c89): reserve Z98_ array result name and
 reject conflicts`; fixed point `66498e65434d59f876cf01939c3bb45a`); see its
-section.
+section. **D16** was closed for the parity decision by the 2026-12-16
+compiler-defect F6 (`fix(sema): reject mixed statement switch prongs`; fixed
+point `31b7f92d9b40d0e49d065ccca1a290f7`), adopting Item 2 and retaining Items 1,
+3, 4, and 5 as explicitly documented Z98 divergences; see its section.
 
 Open-defect repro normalization and root-cause investigation are tracked by the
 R/I/F plan `docs/superpowers/plans/2026-12-15-compiler-defects-ri-plan.md`;
@@ -45,10 +48,11 @@ unless a compiler fix is separately authorized.)_
 
 ## D16 — Parity decision: assignment-expression/switch semantics beyond option (d)
 
-**Status:** OPEN as a tracking/parity decision, not an ordinary broken-code defect.
-Operator decision 2026-11-09: do not pursue full assignment/switch parity in
-Phase 3.5. D15 is closed for value-result switches by Task 9k; this entry records
-why the remaining Zig divergences are deferred and what evidence exists.
+**Status:** CLOSED for the parity decision (2026-12-16, F6/D16 Item 2; ID
+preserved). Operator DR-gate ruling: adopt Zig 0.17 behavior for Item 2 (mixed
+statement switches) and retain Items 1, 3, 4, and 5 as explicitly documented Z98
+divergences. Historical investigation record follows; D15 is closed for
+value-result switches by Task 9k.
 
 **Durable repro:** `repro/compiler_defects/D16_assignment_switch_parity/`.
 
@@ -58,6 +62,30 @@ block, mixed statement switch, and typed assignment-ended blocks; rc 2
 `error[3000]` for comptime selector; rc 2 `error[20]` for `anyerror`; no runtime
 `expected.txt` until G1; Zig 0.17 oracle and commands in `NOTES.md`).
 
+**F6 post-fix closure (2026-12-16):** self-host fixed point
+`31b7f92d9b40d0e49d065ccca1a290f7` (hop1 == hop2, explicit hop3 == hop2).
+Operator DR-gate ruling: adopt Item 2, retain Items 1, 3, 4, and 5. Item 2
+rewrites `semaOrelseFallbackIsValueless` as an iterative `while` with unchanged
+accept/reject shape semantics, normalizes switch prongs with `bt != TYPE_NORETURN`
+and that predicate to `TYPE_VOID`, and removes only the `sw_is_stmt_expr` MIX
+bypass (`sw_is_stmt_expr` keeps the expected-type/undetermined guards for nested
+statement switches). `stdlib_tls_alpn_xmod` `.closed`/`else` prongs migrate to
+`{ _ = failTls(mode); }`. `mixed_stmt_switch.zig` plus new
+`regress/{mixed_assign_value,mixed_int_bool,typed_value_assign}.zig` reject with
+rc 2, 0 `.c`, one level-0 `error[3000]` (`type mismatch in switch expression --
+prong type may not be compatible with the switch expression type`) in both
+modes; `regress/nested_stmt_{i32,f32,undetermined}.zig`, `main.zig`,
+`typed_assign_block.zig`, and `voiddecl_switchexpr_xmod` accept in both modes
+with unchanged root C/runtime; `comptime_selector.zig` (`error[3000]`) and
+`anyerror_type.zig` (`error[20]`) retain their rejects. Retained documented Z98
+divergences: Item 1 assignment-ending unlabeled blocks take the LHS type (not
+`void`); Item 3 comptime-known selectors still analyze every prong; Item 4
+`anyerror` remains unsupported (`!T`/explicit error sets); Item 5 typed
+assignment-ended `?i32`/`E!i32` blocks remain accepted. Full 1461-dir check/dump
+sweep: F5->F6 zero rc/emitted-C changes, 0 frozen-1124 movers, 0 8-pin movers,
+`expected_dirs.txt` 478 unchanged; TLS argless golden/safe/live ALPN all pass.
+
+
 **Why this is a decision, not a bug by itself.**
 Z98’s current behavior is stable for valid code. The 35 reproducible statement
 switches remain accepted; D15’s 12 valid expected-type cases are fixed; the five
@@ -65,13 +93,16 @@ mixed value-switch negatives remain rejected. The divergences below appear in
 contexts Zig treats as statements or as comptime-pruned arms, and changing the
 root typing is a multi-file semantic change with no demonstrated pipeline gain.
 
-**Parity questions deferred here.**
+**Parity questions in this D16 decision (Item 2 fixed by F6; Items 1, 3, 4, and 5 retained).**
 1. **Assignment expression / assignment-ending block.** Z98
    `semanticAnalyzerResolveAssign` returns the LHS type. Zig has no assignment
-   expression; an assignment-ending block is `void`. This is what
-   `sw_is_stmt_expr` masks in `semanticAnalyzerResolveSwitchExpr`.
-2. **Mixed statement switches.** Z98 accepts
-   `switch { 0 => 1, else => true }`; Zig rejects it.
+   expression; an assignment-ending block is `void`. Retained Z98 divergence
+   (F6 removed the MIX bypass; `sw_is_stmt_expr` now only guards expected-type
+   and undetermined paths for nested statement switches).
+2. **Mixed statement switches.** Fixed by F6/D16 Item 2: valueless/assignment
+   prongs normalize to `void` and the `sw_is_stmt_expr` MIX bypass is removed, so
+   `switch (v) { 0 => 1, else => true }` now rejects `error[3000]` (historical
+   v179 accepted it).
 3. **Comptime-known selector.** Zig analyzes only the taken prong and accepts an
    untaken mismatching prong; the D15 spec rule (“each prong assignable”) rejects
    it. This is a Zig/spec disagreement, not a clear Z98 bug.
@@ -179,8 +210,10 @@ valid-code behavior and document the Zig divergence.
   are certified by Task 9f.1, not a reason to revisit them.
 
 **Workaround.** Add explicit type annotations; avoid assignment-ended blocks in
-typed optional/error-union positions; do not rely on mixed statement switches.
-Full Zig parity is not claimed.
+typed optional/error-union positions. Mixed statement switches with incompatible
+prong types now reject (`error[3000]`); wrap a genuinely valueless prong in a
+block (`{ _ = ...; }`) or avoid mixing value and valueless prongs. Full Zig parity
+is not claimed (Items 1, 3, 4, and 5 remain retained divergences).
 
 **Reference points.** `semanticAnalyzerResolveAssign`,
 `semanticAnalyzerResolveSwitchExpr`, `semanticAnalyzerResolveIfExpr`,
@@ -188,7 +221,8 @@ Full Zig parity is not claimed.
 `sf/src/lower.zig` (`lowerCompoundAssignRest`);
 `sf/src/async_analysis.zig` (`scanFrameLocals`); Task 9i `280a3b12`; Task 9j/9l/9k/9f reports;
 `repro/mi_matrix/known_excluded/d15_parity/`,
-`repro/mi_matrix/known_excluded/d15_assignment_void/`.
+`repro/mi_matrix/known_excluded/d15_assignment_void/`; DR4 report
+(`.superpowers/sdd/2026-12-15-compiler-defects-ri/DR4-report.md`); Task F6.
 
 ## D17 — Optional array return emits a non-assignable C array assignment (`?[N]T`)
 

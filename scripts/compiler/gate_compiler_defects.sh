@@ -126,7 +126,20 @@ D31_value_union_stores|repro/mi_matrix/d31_value_union_stores_xmod/main.zig|run_
 D31_ptr_array_destinations|repro/mi_matrix/d31_ptr_array_destinations_xmod/main.zig|run_ok|
 D31_ptr_array_tuple_source|repro/mi_matrix/d31_ptr_array_destinations_xmod/tuple_source.zig|dump_fail|internal: array field source is not an array value
 D31_async_row_source|repro/compiler_defects/D31_array_copy_sinks/async_row_source.zig|run_ok|
+D16_mixed_stmt_switch|repro/mi_matrix/d16_assignment_switch_parity_xmod/mixed_stmt_switch.zig|reject_3000|1;;type mismatch in switch expression -- prong type may not be compatible with the switch expression type
+D16_mixed_assign_value|repro/mi_matrix/d16_assignment_switch_parity_xmod/regress/mixed_assign_value.zig|reject_3000|1;;type mismatch in switch expression -- prong type may not be compatible with the switch expression type
+D16_mixed_int_bool|repro/mi_matrix/d16_assignment_switch_parity_xmod/regress/mixed_int_bool.zig|reject_3000|1;;type mismatch in switch expression -- prong type may not be compatible with the switch expression type
+D16_typed_value_assign|repro/mi_matrix/d16_assignment_switch_parity_xmod/regress/typed_value_assign.zig|reject_3000|1;;type mismatch in switch expression -- prong type may not be compatible with the switch expression type
+D16_nested_stmt_i32|repro/mi_matrix/d16_assignment_switch_parity_xmod/regress/nested_stmt_i32.zig|run_ok|
+D16_nested_stmt_f32|repro/mi_matrix/d16_assignment_switch_parity_xmod/regress/nested_stmt_f32.zig|run_ok|
+D16_nested_stmt_undetermined|repro/mi_matrix/d16_assignment_switch_parity_xmod/regress/nested_stmt_undetermined.zig|run_ok|
+D16_assign_block_retained|repro/mi_matrix/d16_assignment_switch_parity_xmod/main.zig|run_ok|
+D16_typed_assign_block_retained|repro/mi_matrix/d16_assignment_switch_parity_xmod/typed_assign_block.zig|run_ok|
+D16_voiddecl_switchexpr_retained|repro/mi_matrix/voiddecl_switchexpr_xmod/main.zig|run_ok|0
+D16_comptime_selector_retained|repro/mi_matrix/d16_assignment_switch_parity_xmod/comptime_selector.zig|reject_3000|1;;type mismatch in switch expression -- prong type may not be compatible with the switch expression type
+D16_anyerror_retained|repro/mi_matrix/d16_assignment_switch_parity_xmod/anyerror_type.zig|check_fail|identifier 'anyerror' is not declared or imported in this module
 TABLE_EOF
+
 )
 
 emit_has() {

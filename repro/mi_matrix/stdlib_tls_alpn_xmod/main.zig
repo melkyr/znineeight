@@ -289,8 +289,8 @@ pub fn main(argc: i32, argv: [*]*const u8) void {
                 act = tls.tlsStep(&g_session, inbuf[0..@intCast(usize, n)], outbuf[0..]) catch failTls(mode);
             },
             .established => established = true,
-            .closed => failTls(mode),
-            else => failTls(mode),
+            .closed => { _ = failTls(mode); },
+            else => { _ = failTls(mode); },
         }
     }
 
