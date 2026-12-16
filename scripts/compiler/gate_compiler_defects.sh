@@ -148,6 +148,50 @@ D19_missing_member_dump|repro/mi_matrix/d19_module_type_values_xmod/probe_bad_me
 D19_var_alias|repro/mi_matrix/d19_module_type_values_xmod/regress/var_module_alias.zig|reject_3000|1;;cannot declare mutable variable of module type; use 'const'
 D19_var_direct|repro/mi_matrix/d19_module_type_values_xmod/regress/var_module_direct.zig|reject_3000|1;;cannot declare mutable variable of module type; use 'const'
 D19_nondiscard_assign|repro/mi_matrix/d19_module_type_values_xmod/regress/nondiscard_assign_member.zig|dump_fail|error[3042]: non-value base expression in field access
+D34_catch_consumed_reject|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/main.zig|d34_reject|catch fallback can continue without a value required by this catch
+D34_direct_terminators_ok|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/direct_terminators_ok.zig|run_ok|direct-ok
+D34_direct_exit_error|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/direct_exit_error.zig|run_rc|23;;handler
+D34_direct_return_ok|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/direct_return_ok.zig|run_ok|void-return s=41
+D34_effects_discard_ok|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/effects_discard_ok.zig|run_ok|after:2,1
+D34_effects_statement_roots_ok|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/effects_statement_roots_ok.zig|run_ok|effects:1
+D34_nested_value_ok|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/nested_value_ok.zig|run_ok|s=9
+D34_nested_valueless_reject|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/nested_valueless_reject.zig|reject_3000|1;;catch fallback can continue without a value required by this catch
+D34_if_branch_ok|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/if_branch_ok.zig|run_ok|s=9
+D34_if_branch_reject|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/if_branch_reject.zig|reject_3000|1;;catch fallback can continue without a value required by this catch
+D34_if_branch_nested_reject|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/if_branch_nested_reject.zig|reject_3000|1;;catch fallback can continue without a value required by this catch
+D34_switch_branch_ok|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/switch_branch_ok.zig|run_ok|s=9
+D34_switch_branch_nested_reject|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/switch_branch_nested_reject.zig|reject_3000|1;;catch fallback can continue without a value required by this catch
+D34_local_break_reject|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/local_break_reject.zig|reject_3000|1;;catch fallback can continue without a value required by this catch
+D34_local_break_value_ok|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/local_break_value_ok.zig|run_ok|s=9
+D34_outward_transfer_ok|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/outward_transfer_ok.zig|run_ok|outward
+D34_module_annotated_ok|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/module_annotated_ok.zig|run_ok|s=7
+D34_module_annotated_forced_exit_ok|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/module_annotated_forced_exit_ok.zig|run_rc|23;;module-exit
+D34_module_forward_ok|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/module_forward_ok.zig|run_ok|s=9
+D34_module_inferred_ok|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/module_inferred_ok.zig|run_ok|s=9
+D34_module_fold_pruned_ok|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/module_fold_pruned_ok.zig|run_ok|s=9
+D34_module_fold_live_reject|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/module_fold_live_reject.zig|reject_3000|1;;catch fallback can continue without a value required by this catch
+D34_module_wrapper_reject|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/module_wrapper_reject.zig|reject_3000|1;;catch fallback can continue without a value required by this catch
+D34_module_imported_wrapper_reject|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/module_imported_wrapper_reject.zig|reject_3000|1;;catch fallback can continue without a value required by this catch
+D34_wrong_arity_primary|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/wrong_arity_primary.zig|check_fail|error[3061]: expected 1 argument(s), found 0
+D34_wrong_binding_primary|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/wrong_binding_primary.zig|dump_fail|identifier 'nope' is not declared or imported in this module
+D34_module_fold_missing_primary|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/module_fold_missing_primary.zig|check_fail|identifier 'd34_missing_name' is not declared or imported in this module
+D34_adjacent_try_orelse_ok|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/adjacent_try_orelse_ok.zig|run_ok|a=2 b=5
+D34_nested_right_assoc_reject|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/nested_right_assoc_reject.zig|reject_3000|1;;catch fallback can continue without a value required by this catch
+D34_nested_right_assoc_discard_ok|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/nested_right_assoc_discard_ok.zig|run_ok|h=1
+D34_id_arg_reject|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/id_arg_reject.zig|reject_3000|1;;catch fallback can continue without a value required by this catch
+D34_handler_assign_end_reject|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/handler_assign_end_reject.zig|reject_3000|1;;catch fallback can continue without a value required by this catch
+D34_handler_prefix_discard_tail_ok|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/handler_prefix_discard_tail_ok.zig|run_ok|s=9
+D34_effects_switch_mixed_ok|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/effects_switch_mixed_ok.zig|run_ok|h=1
+D34_effects_empty_handler_ok|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/effects_empty_handler_ok.zig|run_ok|ok
+D34_switch_const_valueless_else_reject|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/switch_const_valueless_else_reject.zig|reject_3000|1;;catch fallback can continue without a value required by this catch
+D34_switch_missing_else_primary|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/switch_missing_else_primary.zig|check_fail|error[3068]: switch must have an 'else' prong
+D34_if_runtime_mixed_ok|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/if_runtime_mixed_ok.zig|run_ok|s=9
+D34_if_runtime_noelse_effects_ok|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/if_runtime_noelse_effects_ok.zig|run_ok|h=0
+D34_if_runtime_noelse_value_primary|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/if_runtime_noelse_value_primary.zig|check_fail|error[3059]: if expression without 'else' cannot be used as a value
+D34_return_operand_reject|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/return_operand_reject.zig|reject_3000|1;;catch fallback can continue without a value required by this catch
+D34_mismatch_fallback_reject|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/mismatch_fallback_reject.zig|reject_3000|1;;type mismatch in catch fallback -- fallback type may not be compatible with the catch payload type
+D34_module_inferred_order_ok|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/module_inferred_order_ok.zig|run_ok|s=7
+D34_module_imported_reexport_wrapper_reject|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/module_imported_reexport_wrapper_reject.zig|reject_3000|1;;catch fallback can continue without a value required by this catch
 TABLE_EOF
 
 )
@@ -177,6 +221,133 @@ build_case() {
     local out="$WORK/$id"
     dump_case "$id" "$entry" "" || return 1
     sh "$out/build_target.sh" linux "$out/main" >"$out/build.log" 2>&1
+}
+
+d34_scan_dir() {
+    local dir="$1" allow_scratch="$2" label="$3"
+    if [ ! -d "$dir" ] || [ -L "$dir" ]; then
+        bad "$label missing or not a directory: $dir"
+        return
+    fi
+    while IFS= read -r -d '' path; do
+        local rel="${path#$dir/}"
+        if [ -L "$path" ]; then
+            bad "$label unexpected symlink: $rel"
+            continue
+        fi
+        if [ -d "$path" ]; then
+            bad "$label unexpected directory: $rel"
+            continue
+        fi
+        if [ ! -f "$path" ]; then
+            bad "$label unexpected non-regular entry: $rel"
+            continue
+        fi
+        if [ -x "$path" ]; then
+            bad "$label executable entry: $rel"
+            continue
+        fi
+        local allowed=0
+        if [ "$allow_scratch" = "1" ]; then
+            case "$rel" in
+                .zig1_ast.tmp|.zig1_side.tmp|.zig1_side_iv.tmp|.zig1_extra_ec.tmp|.zig1_extra_er.tmp|.zig1_res.tmp|.zig1_hash.tmp)
+                    allowed=1 ;;
+            esac
+        fi
+        if [ "$allowed" -ne 1 ]; then
+            bad "$label unexpected entry: $rel"
+        fi
+    done < <(find "$dir" -mindepth 1 -print0 2>/dev/null)
+}
+
+d34_check_log() {
+    local log="$1" label="$2" expected_msg="$3"
+    local ecount
+    ecount="$(grep -c 'error\[' "$log" 2>/dev/null || true)"
+    ecount="${ecount:-0}"
+    if [ "$ecount" -ne 1 ]; then
+        bad "$label expected exactly 1 error line, got $ecount"
+        sed -n '1,10p' "$log" >&2
+        return
+    fi
+    if ! grep -Eq "main\\.zig:7:[0-9]+: error\\[3000\\]: ${expected_msg}" "$log"; then
+        bad "$label missing error[3000] at R2 handler tail line 7"
+        sed -n '1,10p' "$log" >&2
+        return
+    fi
+    if grep -q 'warning\[' "$log" 2>/dev/null; then
+        bad "$label unexpected warning diagnostic"
+        sed -n '1,10p' "$log" >&2
+        return
+    fi
+    local bad_notes
+    bad_notes="$(grep -F 'note:' "$log" 2>/dev/null | grep -vF -- 'call is not proven to leave the catch' || true)"
+    if [ -n "$bad_notes" ]; then
+        bad "$label unexpected note diagnostic"
+        sed -n '1,10p' "$log" >&2
+    fi
+}
+
+d34_run_reject_case() {
+    local id="$1" entry="$2" expected_msg="$3"
+    local abs_entry="$ROOT/$entry"
+    for flag in -fsafe -ffast; do
+        local tag="${flag#-}"
+        local base="$WORK/${id}_${tag}"
+        mkdir -p "$base/logs"
+        local rc=0
+        # --check: fresh isolated CWD, no output flag; scratch may land in CWD.
+        local check_cwd="$base/check_cwd"
+        mkdir -p "$check_cwd"
+        rc=0
+        ( cd "$check_cwd" && "$ZIG1" -I "$ROOT/sf/src" "$flag" --check "$abs_entry" >"$base/logs/check.out" 2>"$base/logs/check.err" ) || rc=$?
+        if [ "$rc" -ne 2 ]; then
+            bad "$id $tag check rc '$rc' != 2"
+            sed -n '1,10p' "$base/logs/check.err" >&2
+        else
+            d34_check_log "$base/logs/check.err" "$id $tag check" "$expected_msg"
+            d34_scan_dir "$check_cwd" 1 "$id $tag check cwd"
+        fi
+        # normal emit (-o DIR): fresh isolated CWD and separate precreated destination.
+        local emit_cwd="$base/emit_cwd" emit_out="$base/emit_out"
+        mkdir -p "$emit_cwd" "$emit_out"
+        local emit_inode
+        emit_inode="$(stat -c '%d:%i:%F' "$emit_out")"
+        rc=0
+        ( cd "$emit_cwd" && "$ZIG1" -I "$ROOT/sf/src" "$flag" -o "$emit_out" "$abs_entry" >"$base/logs/emit.out" 2>"$base/logs/emit.err" ) || rc=$?
+        if [ "$rc" -ne 2 ]; then
+            bad "$id $tag emit rc '$rc' != 2"
+            sed -n '1,10p' "$base/logs/emit.err" >&2
+        else
+            d34_check_log "$base/logs/emit.err" "$id $tag emit" "$expected_msg"
+            d34_scan_dir "$emit_cwd" 0 "$id $tag emit cwd"
+            d34_scan_dir "$emit_out" 1 "$id $tag emit dest"
+            if [ ! -d "$emit_out" ] || [ -L "$emit_out" ] || [ "$(stat -c '%d:%i:%F' "$emit_out")" != "$emit_inode" ]; then
+                bad "$id $tag emit destination replaced or no longer a directory"
+            fi
+        fi
+        # dump-c89 --output-dir DIR: fresh isolated CWD and separate precreated destination.
+        local dump_cwd="$base/dump_cwd" dump_out="$base/dump_out"
+        mkdir -p "$dump_cwd" "$dump_out"
+        local dump_inode
+        dump_inode="$(stat -c '%d:%i:%F' "$dump_out")"
+        rc=0
+        ( cd "$dump_cwd" && "$ZIG1" -I "$ROOT/sf/src" "$flag" --dump-c89 --output-dir "$dump_out" "$abs_entry" >"$base/logs/dump.out" 2>"$base/logs/dump.err" ) || rc=$?
+        if [ "$rc" -ne 2 ]; then
+            bad "$id $tag dump rc '$rc' != 2"
+            sed -n '1,10p' "$base/logs/dump.err" >&2
+        else
+            d34_check_log "$base/logs/dump.err" "$id $tag dump" "$expected_msg"
+            d34_scan_dir "$dump_cwd" 0 "$id $tag dump cwd"
+            d34_scan_dir "$dump_out" 1 "$id $tag dump dest"
+            if [ ! -d "$dump_out" ] || [ -L "$dump_out" ] || [ "$(stat -c '%d:%i:%F' "$dump_out")" != "$dump_inode" ]; then
+                bad "$id $tag dump destination replaced or no longer a directory"
+            fi
+        fi
+    done
+    if [ "$fail" -eq 0 ]; then
+        ok "$id d34_reject both modes rc 2 / one error[3000] / no artifacts"
+    fi
 }
 
 while IFS='|' read -r id entry mode expected; do
@@ -387,6 +558,29 @@ while IFS='|' read -r id entry mode expected; do
             else
                 bad "$id run_emit unknown emit clause '$emit_clause'"
             fi
+            ;;
+        run_rc)
+            rc_expected="${expected%%;;*}"
+            out_expected="${expected#*;;}"
+            if [ "$rc_expected" = "$expected" ] || [ "$out_expected" = "$expected" ]; then
+                bad "$id run_rc malformed '<rc>;;<stdout>' expected '$expected'"
+                continue
+            fi
+            if ! build_case "$id" "$entry"; then
+                bad "$id run_rc build failed"; sed -n '1,20p' "$out/build.log" >&2; continue
+            fi
+            rrc=0
+            actual="$("$out/main" 2>"$out/run.err")" || rrc=$?
+            if [ "$rrc" -ne "$rc_expected" ]; then
+                bad "$id run_rc rc '$rrc' != '$rc_expected'"
+            elif [ "$actual" != "$out_expected" ]; then
+                bad "$id run_rc stdout '$actual' != '$out_expected'"
+            else
+                ok "$id run_rc rc $rrc stdout '$actual'"
+            fi
+            ;;
+        d34_reject)
+            d34_run_reject_case "$id" "$entry" "$expected"
             ;;
         *)
             bad "$id unknown mode '$mode'"

@@ -107,6 +107,7 @@ pub const SemanticContext = struct {
     error_code_registry: *hash_mod.U32ToU32Map,
     call_arg_types: *hash_mod.U32ToU32Map,
     comptime_folds: *ce_mod.ComptimeFoldTable,
+    d34_facts: *hash_mod.U32ToU32Map,
     // M2 T1C-F: the shared const-init classification (built by
     // `phase_ConstInit`); the module-init skip and the use-site scalar fold
     // consult it — never a second evaluator.
@@ -694,6 +695,20 @@ pub fn lowererInit(ctx: *SemanticContext, alloc: *Sand) LirLowerer {
     lowerer.cur_scope = @intCast(u32, 0);
     return lowerer;
 }
+
+fn lowerD34Fact(self: *LirLowerer, node_idx: u32) u32 {
+    if (hash_mod.u32ToU32MapGet(self.ctx.d34_facts, node_idx)) |v| return v;
+    return @intCast(u32, 0);
+}
+
+fn lowerD34EffectsCatch(self: *LirLowerer, node_idx: u32) bool {
+    return (lowerD34Fact(self, node_idx) & @intCast(u32, 1)) != @intCast(u32, 0);
+}
+
+fn lowerD34EffectsJoin(self: *LirLowerer, node_idx: u32) bool {
+    return (lowerD34Fact(self, node_idx) & @intCast(u32, 2)) != @intCast(u32, 0);
+}
+
 
 fn markTerminated(blocks: *lir_mod.BasicBlockArrayList, bb_id: u32) void {
     var ms: []const u8 = "MT"; pal.measureMarkerWrite(ms);
@@ -3051,8 +3066,14 @@ fn lowerBlockValueStep(self: *LirLowerer, f: *ExprFrame) u32 {
             pushScopeDepth(self);
             var blj: usize = 0;
             while (blj < @intCast(usize, blk_n) - 1) : (blj += 1) {
+
                 self.block_terminated = @intCast(u8, 0);
                 lowerStmt(self, ast_mod.astStoreNodeExtraChildAt(self.ctx.store, node_idx, @intCast(u32, blj)));
+                if (self.block_terminated != @intCast(u8, 0)) {
+                    expandDefers(self, self.scope_depth, @intCast(u8, 0), @intCast(u8, 1));
+                    popScopeDepth(self);
+                    return @intCast(u32, 0);
+                }
             }
             self.block_terminated = @intCast(u8, 0);
             lowerExprPushChild(self, f, blk_last, @intCast(u16, 1));
@@ -3890,15 +3911,19 @@ fn lowerCatchExprStep(self: *LirLowerer, f: *ExprFrame) u32 {
     var lhs_temp: u32 = f.slot0;
     var eu_box: [1]u32 = [1]u32{euTypeOfTemp(self, lhs_temp)};
     if (eu_box[0] != type_mod.TYPE_UNDEFINED) {
+        var effects_catch = lowerD34EffectsCatch(self, node_idx);
         var is_err_temp = nextTemp(self, type_mod.TYPE_U8);
         emitInst(self, LirInst{ .check_error = .{ .value = lhs_temp, .result = is_err_temp } });
         var err_bb = createBlock(self);
         var ok_bb = createBlock(self);
         var join_bb = createBlock(self);
         emitInst(self, LirInst{ .branch = .{ .cond = is_err_temp, .then_bb = err_bb, .else_bb = ok_bb } });
-        var join_temp = nextTemp(self, euPayloadOf(self, eu_box[0]));
+        var join_temp: u32 = @intCast(u32, 0);
         var cdiag_pt: u32 = euPayloadOf(self, eu_box[0]);
-        var cdiag_p1: []const u8 = "CDIAG:pay"; pal.markerWriteInt(cdiag_p1, cdiag_pt);
+        if (!effects_catch) {
+            join_temp = nextTemp(self, cdiag_pt);
+            var cdiag_p1: []const u8 = "CDIAG:pay"; pal.markerWriteInt(cdiag_p1, cdiag_pt);
+        }
         self.current_bb = err_bb;
         self.block_terminated = @intCast(u8, 0);
         var cex_n2_m: []const u8 = "CEX:n2"; pal.markerWrite(cex_n2_m); var cex_n2_b: [10]u8 = undefined; var cex_n2_l = itoa_mod.itoa(node.child_2, cex_n2_b[0..]); var cex_n2_s: usize = @intCast(usize, 9) - @intCast(usize, cex_n2_l); pal.markerWrite(cex_n2_b[cex_n2_s..@intCast(usize, 9)]); var cex_n2_nl: []const u8 = "\n"; pal.markerWrite(cex_n2_nl);
@@ -3920,43 +3945,46 @@ fn lowerCatchExprStep(self: *LirLowerer, f: *ExprFrame) u32 {
             var catch_cap_name = maybeDisambiguateCapture(self, ast_mod.astStoreNodePayload(self.ctx.store, node.child_2), err_cap_type);
             bindCapture(self, catch_cap_name, catch_cap_name, err_cap_type, err_code_temp, self.scope_depth);
             var decl_m: []const u8 = "DECL:t"; pal.markerWrite(decl_m); var decl_b: [10]u8 = undefined; var decl_l = itoa_mod.itoa(err_code_temp, decl_b[0..]); var decl_s: usize = @intCast(usize, 9) - @intCast(usize, decl_l); pal.markerWrite(decl_b[decl_s..@intCast(usize, 9)]); var decl_bb: []const u8 = "b"; pal.markerWrite(decl_bb); var decl_bb_b: [10]u8 = undefined; var decl_bb_l = itoa_mod.itoa(@intCast(u32, self.current_bb), decl_bb_b[0..]); var decl_bb_s: usize = @intCast(usize, 9) - @intCast(usize, decl_bb_l); pal.markerWrite(decl_bb_b[decl_bb_s..@intCast(usize, 9)]); var decl_nl: []const u8 = "\n"; pal.markerWrite(decl_nl);
+
         }
         var err_val = lowerExprOrBlock(self, node.child_1);
-        var cdiag_et: u32 = getTempType(self, err_val);
-        var cdiag_e1: []const u8 = "CDIAG:errT"; pal.markerWriteInt(cdiag_e1, cdiag_et);
-        var cdiag_ek: u32 = @intCast(u32, 0); if (@intCast(usize, cdiag_et) < self.ctx.registry.types_len) { cdiag_ek = @intCast(u32, @enumToInt(self.ctx.registry.types_items[@intCast(usize, cdiag_et)].kind)); }
-        var cdiag_e2: []const u8 = "CDIAG:errK"; pal.markerWriteInt(cdiag_e2, cdiag_ek);
+
+        var cdiag_et: u32 = @intCast(u32, 0);
+        if (!effects_catch and err_val != TEMP_NONE) cdiag_et = getTempType(self, err_val);
         var cex1_m: []const u8 = "CEX:c1"; pal.markerWrite(cex1_m); var cex1_b: [10]u8 = undefined; var cex1_l = itoa_mod.itoa(node.child_1, cex1_b[0..]); var cex1_s: usize = @intCast(usize, 9) - @intCast(usize, cex1_l); pal.markerWrite(cex1_b[cex1_s..@intCast(usize, 9)]); var cex1_nl: []const u8 = "\n"; pal.markerWrite(cex1_nl);
         var cexk_m: []const u8 = "CEX:ck"; pal.markerWrite(cexk_m); var cexk_b: [10]u8 = undefined; var ck_val: u32 = @intCast(u32, 0); if (node.child_1 != @intCast(u32, 0)) { var c1node = ast_mod.astStoreNodeAt(self.ctx.store, node.child_1); ck_val = @intCast(u32, @enumToInt(c1node.kind)); } var cexk_l = itoa_mod.itoa(ck_val, cexk_b[0..]); var cexk_s: usize = @intCast(usize, 9) - @intCast(usize, cexk_l); pal.markerWrite(cexk_b[cexk_s..@intCast(usize, 9)]); var cexk_nl: []const u8 = "\n"; pal.markerWrite(cexk_nl);
         var cexv_m: []const u8 = "CEX:ev"; pal.markerWrite(cexv_m); var cexv_b: [10]u8 = undefined; var cexv_l = itoa_mod.itoa(err_val, cexv_b[0..]); var cexv_s: usize = @intCast(usize, 9) - @intCast(usize, cexv_l); pal.markerWrite(cexv_b[cexv_s..@intCast(usize, 9)]); var cexv_nl: []const u8 = "\n"; pal.markerWrite(cexv_nl);
         var cexb_m: []const u8 = "CEX:bt"; pal.markerWrite(cexb_m); var cexb_b: [10]u8 = undefined; var cexb_l = itoa_mod.itoa(@intCast(u32, self.block_terminated), cexb_b[0..]); var cexb_s: usize = @intCast(usize, 9) - @intCast(usize, cexb_l); pal.markerWrite(cexb_b[cexb_s..@intCast(usize, 9)]); var cexb_nl: []const u8 = "\n"; pal.markerWrite(cexb_nl);
         var cexg_m: []const u8 = "CEX:g"; pal.markerWrite(cexg_m); var cexg_b: [10]u8 = undefined; var cexg_l = itoa_mod.itoa(@intCast(u32, self.block_terminated), cexg_b[0..]); var cexg_s: usize = @intCast(usize, 9) - @intCast(usize, cexg_l); pal.markerWrite(cexg_b[cexg_s..@intCast(usize, 9)]); var cexg_nl: []const u8 = "\n"; pal.markerWrite(cexg_nl);
          if (self.block_terminated == @intCast(u8, 0)) {
-             // A catch body with no value (an empty or statement-only block,
-             // or a void expression) has nothing to store into the
-             // payload-typed join temp. Assigning the lowering's no-value
-             // result (temp 0) or a statement's incidental value emits a
-             // type-invalid C assignment when the payload is a struct (e.g.
-             // `_ = f() catch |e| { ... };`). Such a result can only be
-             // discarded, so skip the err-branch join assignment.
-             var err_val_has_value: u8 = @intCast(u8, 1);
-             if (lowerBodyIsValueless(self, node.child_1)) {
-                 err_val_has_value = @intCast(u8, 0);
-             } else {
-                 var ev_ty: u32 = getTempType(self, err_val);
-                 if (ev_ty == type_mod.TYPE_VOID or ev_ty == type_mod.TYPE_UNDEFINED) {
+             if (!effects_catch) {
+                 var err_val_has_value: u8 = @intCast(u8, 1);
+                 if (lowerBodyIsValueless(self, node.child_1)) {
+                     err_val_has_value = @intCast(u8, 0);
+                 } else if (err_val != TEMP_NONE) {
+                     var ev_ty: u32 = getTempType(self, err_val);
+                     if (ev_ty == type_mod.TYPE_VOID or ev_ty == type_mod.TYPE_UNDEFINED) {
+                         err_val_has_value = @intCast(u8, 0);
+                     }
+                 } else {
                      err_val_has_value = @intCast(u8, 0);
                  }
-             }
-             if (err_val_has_value != @intCast(u8, 0)) {
-                 var hit_m: []const u8 = "CEX:HIT\n"; pal.markerWrite(hit_m);
-                 err_val = materializeInto(self, err_val, euPayloadOf(self, eu_box[0]), srcIntentForNode(self, node.child_1), node.child_1);
-                 emitInst(self, LirInst{ .assign = .{ .name_id = @intCast(u32, 0), .dst = join_temp, .src = err_val } });
+                 if (err_val_has_value != @intCast(u8, 0)) {
+                     var hit_m: []const u8 = "CEX:HIT\n"; pal.markerWrite(hit_m);
+                     err_val = materializeInto(self, err_val, euPayloadOf(self, eu_box[0]), srcIntentForNode(self, node.child_1), node.child_1);
+                     emitInst(self, LirInst{ .assign = .{ .name_id = @intCast(u32, 0), .dst = join_temp, .src = err_val } });
+                 }
              }
              emitInst(self, LirInst{ .jump = join_bb });
          }
         self.block_terminated = @intCast(u8, 0);
         self.current_bb = ok_bb;
+        if (effects_catch) {
+            emitInst(self, LirInst{ .jump = join_bb });
+            self.current_bb = join_bb;
+            self.block_terminated = @intCast(u8, 0);
+            return TEMP_NONE;
+        }
         var ok_val = nextTemp(self, euPayloadOf(self, eu_box[0]));
         emitInst(self, LirInst{ .unwrap_error_payload = .{ .value = lhs_temp, .result = ok_val } });
         var cdiag_ot: u32 = getTempType(self, ok_val);
@@ -4089,7 +4117,7 @@ fn lowerIfExprThenRest(self: *LirLowerer, f: *ExprFrame, then_val_in: u32) u32 {
     var ie_noreturn: u8 = @intCast(u8, 0);
     if (ie_rtype == type_mod.TYPE_NORETURN) { ie_noreturn = @intCast(u8, 1); }
     var ie_void: u8 = @intCast(u8, 0);
-    if (ie_rtype == type_mod.TYPE_VOID) { ie_void = @intCast(u8, 1); }
+    if (ie_rtype == type_mod.TYPE_VOID or lowerD34EffectsJoin(self, node_idx)) { ie_void = @intCast(u8, 1); }
     var then_val: u32 = then_val_in;
     if (self.block_terminated == @intCast(u8, 0) and ie_noreturn == @intCast(u8, 0) and ie_void == @intCast(u8, 0)) {
         then_val = materializeInto(self, then_val, ie_rtype, srcIntentForNode(self, node.child_1), node.child_1);
@@ -4129,7 +4157,7 @@ fn lowerIfExprElseRest(self: *LirLowerer, f: *ExprFrame, else_val_in: u32) u32 {
     var ie_noreturn: u8 = @intCast(u8, 0);
     if (ie_rtype == type_mod.TYPE_NORETURN) { ie_noreturn = @intCast(u8, 1); }
     var ie_void: u8 = @intCast(u8, 0);
-    if (ie_rtype == type_mod.TYPE_VOID) { ie_void = @intCast(u8, 1); }
+    if (ie_rtype == type_mod.TYPE_VOID or lowerD34EffectsJoin(self, node_idx)) { ie_void = @intCast(u8, 1); }
     var else_val: u32 = else_val_in;
     if (node.child_2 != @intCast(u32, 0)) {
         if (self.block_terminated == @intCast(u8, 0) and ie_noreturn == @intCast(u8, 0) and ie_void == @intCast(u8, 0)) {
@@ -4194,7 +4222,7 @@ fn lowerIfExprStep(self: *LirLowerer, f: *ExprFrame) u32 {
         // void temp that the arm assigns still reference) and it returns
         // TEMP_NONE at the join (the "no value" sentinel plain_assign checks).
         var ie_void: u8 = @intCast(u8, 0);
-        if (ie_rtype == type_mod.TYPE_VOID) { ie_void = @intCast(u8, 1); }
+        if (ie_rtype == type_mod.TYPE_VOID or lowerD34EffectsJoin(self, node_idx)) { ie_void = @intCast(u8, 1); }
         var result: u32 = @intCast(u32, 0);
         if (ie_noreturn == @intCast(u8, 0) and ie_void == @intCast(u8, 0)) { result = nextTemp(self, ie_rtype); }
         var und_ie_m: []const u8 = "UND:ieRt"; pal.markerWrite(und_ie_m);
@@ -4272,7 +4300,7 @@ fn lowerIfExprStep(self: *LirLowerer, f: *ExprFrame) u32 {
             // Task 9D (ii): a void-typed folded if_expr produces no value;
             // skip the result temp and return the "no value" sentinel.
             var ie_fold_void: u8 = @intCast(u8, 0);
-            if (ie_rtype3 == type_mod.TYPE_VOID) { ie_fold_void = @intCast(u8, 1); }
+            if (ie_rtype3 == type_mod.TYPE_VOID or lowerD34EffectsJoin(self, node_idx)) { ie_fold_void = @intCast(u8, 1); }
             var ie_res = TEMP_NONE;
             if (ie_fold_void == @intCast(u8, 0)) { ie_res = nextTemp(self, ie_rtype3); }
             if (ie_fv) {
@@ -4694,8 +4722,9 @@ fn lowerSwtExLoop(self: *LirLowerer, f: *ExprFrame, have_val: u8, val_in: u32) u
     var node_idx: u32 = f.node_idx;
     var store = self.ctx.store;
     var node = ast_mod.astStoreNodeAt(store, node_idx);
+    var sw_effects = lowerD34EffectsJoin(self, node_idx);
     var sw_rt = resolved_mod.resolvedTypeTableGet(self.ctx.resolved_types, node_idx);
-    var result_tid: u32 = if (sw_rt) |t| (if (t != type_mod.TYPE_UNDEFINED and t != type_mod.TYPE_VOID) t else type_mod.TYPE_VOID) else type_mod.TYPE_VOID;
+    var result_tid: u32 = if (sw_effects) type_mod.TYPE_VOID else if (sw_rt) |t| (if (t != type_mod.TYPE_UNDEFINED and t != type_mod.TYPE_VOID) t else type_mod.TYPE_VOID) else type_mod.TYPE_VOID;
     var cond_ty_id = resolved_mod.resolvedTypeTableGet(self.ctx.resolved_types, node.child_0);
     var tu_type_box: [1]u32 = [1]u32{@intCast(u32, 0)};
     if (cond_ty_id) |ct| { tu_type_box[0] = ct; }
@@ -4712,7 +4741,7 @@ fn lowerSwtExLoop(self: *LirLowerer, f: *ExprFrame, have_val: u8, val_in: u32) u
         var prong_node_p = ast_mod.astStoreNodeAt(store, prong_idx_p);
         var body_node_p = ast_mod.astStoreNodeAt(store, prong_node_p.child_0);
         var prong_val: u32 = val_in;
-        if (self.block_terminated == @intCast(u8, 0)) {
+        if (self.block_terminated == @intCast(u8, 0) and !sw_effects) {
             var sw_int: SrcIntent = SrcIntent.value;
             if (body_node_p.kind == AstKind.null_literal) { sw_int = SrcIntent.null_src; }
             if (body_node_p.kind == AstKind.error_literal) { sw_int = SrcIntent.error_src; }
@@ -4721,7 +4750,7 @@ fn lowerSwtExLoop(self: *LirLowerer, f: *ExprFrame, have_val: u8, val_in: u32) u
         self.pending_scope = TEMP_NONE;
         if (self.block_terminated == @intCast(u8, 0)) {
             sw_all_terminated = @intCast(u8, 0);
-            if (result_temp == TEMP_NONE) { result_temp = nextTemp(self, result_tid); }
+            if (!sw_effects and result_temp == TEMP_NONE) { result_temp = nextTemp(self, result_tid); }
         }
         var swp_m: []const u8 = "SWP:p"; pal.markerWrite(swp_m);
         var swp_pb: [10]u8 = undefined; var swp_pl = itoa_mod.itoa(prong_val, swp_pb[0..]); var swp_ps: usize = @intCast(usize, 9) - @intCast(usize, swp_pl); pal.markerWrite(swp_pb[swp_ps..@intCast(usize, 9)]);
@@ -4732,7 +4761,7 @@ fn lowerSwtExLoop(self: *LirLowerer, f: *ExprFrame, have_val: u8, val_in: u32) u
             var swa_db: [10]u8 = undefined; var swa_dl = itoa_mod.itoa(result_temp, swa_db[0..]); var swa_ds: usize = @intCast(usize, 9) - @intCast(usize, swa_dl); pal.markerWrite(swa_db[swa_ds..@intCast(usize, 9)]);
             var swa_sb: [10]u8 = undefined; var swa_sl = itoa_mod.itoa(prong_val, swa_sb[0..]); var swa_ss: usize = @intCast(usize, 9) - @intCast(usize, swa_sl); pal.markerWrite(swa_sb[swa_ss..@intCast(usize, 9)]);
             var swa_nl: []const u8 = "\n"; pal.markerWrite(swa_nl);
-            emitInst(self, LirInst{ .assign = .{ .name_id = @intCast(u32, 0), .dst = result_temp, .src = prong_val } });
+            if (!sw_effects) emitInst(self, LirInst{ .assign = .{ .name_id = @intCast(u32, 0), .dst = result_temp, .src = prong_val } });
             emitInst(self, LirInst{ .jump = exit_bb });
         }
         pi += @intCast(usize, 1);
@@ -4820,7 +4849,7 @@ fn lowerSwtExLoop(self: *LirLowerer, f: *ExprFrame, have_val: u8, val_in: u32) u
 
         if (self.block_terminated == @intCast(u8, 0)) {
             sw_all_terminated = @intCast(u8, 0);
-            if (result_temp == TEMP_NONE) { result_temp = nextTemp(self, result_tid); }
+            if (!sw_effects and result_temp == TEMP_NONE) { result_temp = nextTemp(self, result_tid); }
         }
         var swp_m: []const u8 = "SWP:p"; pal.markerWrite(swp_m);
         var swp_pb: [10]u8 = undefined; var swp_pl = itoa_mod.itoa(prong_val, swp_pb[0..]); var swp_ps: usize = @intCast(usize, 9) - @intCast(usize, swp_pl); pal.markerWrite(swp_pb[swp_ps..@intCast(usize, 9)]);
@@ -4831,7 +4860,7 @@ fn lowerSwtExLoop(self: *LirLowerer, f: *ExprFrame, have_val: u8, val_in: u32) u
             var swa_db: [10]u8 = undefined; var swa_dl = itoa_mod.itoa(result_temp, swa_db[0..]); var swa_ds: usize = @intCast(usize, 9) - @intCast(usize, swa_dl); pal.markerWrite(swa_db[swa_ds..@intCast(usize, 9)]);
             var swa_sb: [10]u8 = undefined; var swa_sl = itoa_mod.itoa(prong_val, swa_sb[0..]); var swa_ss: usize = @intCast(usize, 9) - @intCast(usize, swa_sl); pal.markerWrite(swa_sb[swa_ss..@intCast(usize, 9)]);
             var swa_nl: []const u8 = "\n"; pal.markerWrite(swa_nl);
-            emitInst(self, LirInst{ .assign = .{ .name_id = @intCast(u32, 0), .dst = result_temp, .src = prong_val } });
+            if (!sw_effects) emitInst(self, LirInst{ .assign = .{ .name_id = @intCast(u32, 0), .dst = result_temp, .src = prong_val } });
             emitInst(self, LirInst{ .jump = exit_bb });
         }
     }
@@ -4842,6 +4871,10 @@ fn lowerSwtExLoop(self: *LirLowerer, f: *ExprFrame, have_val: u8, val_in: u32) u
     if (sw_all_terminated != @intCast(u8, 0) and else_diff != @intCast(u8, 0)) {
         self.block_terminated = @intCast(u8, 1);
         return @intCast(u32, 0);
+    }
+    if (sw_effects) {
+        self.block_terminated = @intCast(u8, 0);
+        return TEMP_NONE;
     }
     if (result_temp == TEMP_NONE) { result_temp = nextTemp(self, result_tid); }
     self.block_terminated = @intCast(u8, 0);
@@ -4903,13 +4936,14 @@ fn lowerSwtExStep(self: *LirLowerer, f: *ExprFrame) u32 {
                 return @intCast(u32, 0);
             }
         }
-        var result_tid: u32 = if (sw_rt) |t| (if (t != type_mod.TYPE_UNDEFINED and t != type_mod.TYPE_VOID) t else type_mod.TYPE_VOID) else type_mod.TYPE_VOID;
+        var sw_effects = lowerD34EffectsJoin(self, node_idx);
+        var result_tid: u32 = if (sw_effects) type_mod.TYPE_VOID else if (sw_rt) |t| (if (t != type_mod.TYPE_UNDEFINED and t != type_mod.TYPE_VOID) t else type_mod.TYPE_VOID) else type_mod.TYPE_VOID;
         // A19: keep the result temp allocation at its historical position for
         // value-producing switches (byte-identity); a noreturn-typed result
         // (all prongs diverge) must not materialize a result temp at all, so it
         // is created lazily below only if a prong actually falls through.
         var result_temp: u32 = TEMP_NONE;
-        if (result_tid != type_mod.TYPE_NORETURN) { result_temp = nextTemp(self, result_tid); }
+        if (!sw_effects and result_tid != type_mod.TYPE_NORETURN) { result_temp = nextTemp(self, result_tid); }
         var prong_n = ast_mod.astStoreNodeExtraChildCount(store, node_idx);
         var prong_start: u32 = @intCast(u32, 0);
         var else_bb: u32 = @intCast(u32, 0);
@@ -14269,6 +14303,7 @@ fn lowerExprOrBlock(self: *LirLowerer, node_idx: u32) u32 {
                 var bj: usize = 0;
                 while (bj < @intCast(usize, block_n) - 1) : (bj += 1) {
                     lowerStmt(self, ast_mod.astStoreNodeExtraChildAt(self.ctx.store, node_idx, @intCast(u32, bj)));
+                    if (self.block_terminated != @intCast(u8, 0)) return @intCast(u32, 0);
                 }
                 return lowerExpr(self, blk_last);
             }
@@ -14276,6 +14311,7 @@ fn lowerExprOrBlock(self: *LirLowerer, node_idx: u32) u32 {
         var bj: usize = 0;
         while (bj < @intCast(usize, block_n)) : (bj += 1) {
             lowerStmt(self, ast_mod.astStoreNodeExtraChildAt(self.ctx.store, node_idx, @intCast(u32, bj)));
+            if (self.block_terminated != @intCast(u8, 0)) break;
         }
         return @intCast(u32, 0);
     }

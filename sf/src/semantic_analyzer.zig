@@ -202,6 +202,12 @@ pub const SemanticAnalyzer = struct {
     comptime_folds: ?*ce_mod.ComptimeFoldTable,
     module_reg: *mr_mod.ModuleRegistry,
     suspending_fns: *hash_mod.U64ToU32Map,
+    // D34 result-demand propagation during catch resolution (exact-node marker)
+    // and the final published catch/join demand facts read by lowering.
+    d34_demand_node: u32,
+    d34_demand_effects: u8,
+    d34_facts: ?*hash_mod.U32ToU32Map,
+    d34_handler_depth: u32,
 };
 
 pub fn semanticAnalyzerInit(alloc: *Sand, type_table: *ResolvedTypeTable, diag: *DiagnosticCollector, registry: *TypeRegistry, symbols: *SymbolRegistry, store: *AstStore, module_id: u32, source_file_id: u32, coercion_tab: *coercion_mod.CoercionTable, enum_val_tab: *hash_mod.U32ToU32Map, tuple_idx_tab: *hash_mod.U32ToU32Map, error_code_reg: *hash_mod.U32ToU32Map, interner: *interner_mod.StringInterner, cal_typs: *hash_mod.U32ToU32Map, cp_map: *hash_mod.U32ToU32Map, module_reg: *mr_mod.ModuleRegistry, suspending_fns: *hash_mod.U64ToU32Map) SemanticAnalyzer {
@@ -374,7 +380,12 @@ pub fn semanticAnalyzerInit(alloc: *Sand, type_table: *ResolvedTypeTable, diag: 
         .comptime_folds = null,
         .module_reg = module_reg,
         .suspending_fns = suspending_fns,
+        .d34_demand_node = @intCast(u32, 0),
+        .d34_demand_effects = @intCast(u8, 0),
+        .d34_facts = null,
+        .d34_handler_depth = @intCast(u32, 0),
     };
+
 }
 
 // Task 6b (D1-6): cached interned ids for the field-name literals re-interned
@@ -4520,30 +4531,35 @@ fn semanticAnalyzerResolveIfExpr(self: *SemanticAnalyzer, node_idx: u32) u32 {
     // sentinel — every downstream check guards it out, so no cascading
     // diagnostics. Comptime-known-TRUE else-less ifs keep the pre-T3 walk
     // (the arm is the TAKEN branch) and ruling-3 acceptance.
+    var if_dem = semaD34DemandForNode(self, node_idx) orelse @intCast(u8, 0);
     var t3_egate: ?bool = semanticAnalyzerIfComptimeCondition(self, node_idx);
     if (node.child_2 == @intCast(u32, 0)) {
         if (t3_egate) |t3_bv| {
             if (!t3_bv) {
                 self.local_decl_count = @intCast(usize, ifexpr_cap_saved);
-                if (diag_mod.diagnosticCollectorMarkNodeOnce(self.diag, node_idx)) {
-                    var t3b_msg: []const u8 = "if expression without 'else' cannot be used as a value (its type is 'void')";
-                    _ = diag_mod.diagnosticCollectorAdd(self.diag, @intCast(u8, 0), @intCast(u16, @enumToInt(diag_mod.ErrorCode.ERR_3059_IF_WITHOUT_ELSE)), self.source_file_id, node.span_start, node.span_start + @intCast(u32, node.span_len), t3b_msg);
+                if (if_dem == @intCast(u8, 0)) {
+                    if (diag_mod.diagnosticCollectorMarkNodeOnce(self.diag, node_idx)) {
+                        var t3b_msg: []const u8 = "if expression without 'else' cannot be used as a value (its type is 'void')";
+                        _ = diag_mod.diagnosticCollectorAdd(self.diag, @intCast(u8, 0), @intCast(u16, @enumToInt(diag_mod.ErrorCode.ERR_3059_IF_WITHOUT_ELSE)), self.source_file_id, node.span_start, node.span_start + @intCast(u32, node.span_len), t3b_msg);
+                    }
+                    rtt_mod.resolvedTypeTableSet(self.type_table, node_idx, type_mod.TYPE_UNDEFINED);
+                    return type_mod.TYPE_UNDEFINED;
                 }
-                rtt_mod.resolvedTypeTableSet(self.type_table, node_idx, type_mod.TYPE_UNDEFINED);
-                return type_mod.TYPE_UNDEFINED;
+                rtt_mod.resolvedTypeTableSet(self.type_table, node_idx, type_mod.TYPE_VOID);
+                return type_mod.TYPE_VOID;
             }
         }
     }
     var then_type: u32 = undefined;
     if (t3_egate) |t3_ev| {
         if (t3_ev) {
-            then_type = semanticAnalyzerResolveExpr(self, node.child_1);
+            then_type = semaResolveD34ExprNode(self, node.child_1, if_dem);
         } else {
             rtt_mod.resolvedTypeTableSet(self.type_table, node.child_1, type_mod.TYPE_NORETURN);
             then_type = type_mod.TYPE_NORETURN;
         }
     } else {
-        then_type = semanticAnalyzerResolveExpr(self, node.child_1);
+        then_type = semaResolveD34ExprNode(self, node.child_1, if_dem);
     }
     self.local_decl_count = @intCast(usize, ifexpr_cap_saved);
     if (node.child_2 == @intCast(u32, 0)) {
@@ -4555,7 +4571,7 @@ fn semanticAnalyzerResolveIfExpr(self: *SemanticAnalyzer, node_idx: u32) u32 {
         // validity gate accepts either a bool condition (no capture) or an
         // optional/error-union condition (capture); an invalid condition already
         // got its error[3058] from the header and is not double-reported.
-        if (then_type != type_mod.TYPE_VOID and then_type != type_mod.TYPE_NORETURN and then_type != @intCast(u32, 0) and then_type != type_mod.TYPE_UNDEFINED) {
+        if (if_dem == @intCast(u8, 0) and then_type != type_mod.TYPE_VOID and then_type != type_mod.TYPE_NORETURN and then_type != @intCast(u32, 0) and then_type != type_mod.TYPE_UNDEFINED) {
             var iw_ok = semanticAnalyzerConditionIsComptimeTrue(self, node.child_0);
             if (!iw_ok) {
                 var iw_has_capture = ast_mod.astStoreNodePayload(self.store, node_idx) != @intCast(u32, 0);
@@ -4577,7 +4593,9 @@ fn semanticAnalyzerResolveIfExpr(self: *SemanticAnalyzer, node_idx: u32) u32 {
                 }
             }
         }
-        var sif_m: []const u8 = "SIF:0N"; pal_mod.markerWriteInt(sif_m, node_idx); var sif_tm: []const u8 = "T"; pal_mod.markerWriteInt(sif_tm, then_type); var sif_nl: []const u8 = " "; pal_mod.markerWrite(sif_nl); rtt_mod.resolvedTypeTableSet(self.type_table, node_idx, then_type); return then_type;
+        var noelse_res: u32 = then_type;
+        if (if_dem != @intCast(u8, 0)) noelse_res = type_mod.TYPE_VOID;
+        var sif_m: []const u8 = "SIF:0N"; pal_mod.markerWriteInt(sif_m, node_idx); var sif_tm: []const u8 = "T"; pal_mod.markerWriteInt(sif_tm, noelse_res); var sif_nl: []const u8 = " "; pal_mod.markerWrite(sif_nl); rtt_mod.resolvedTypeTableSet(self.type_table, node_idx, noelse_res); return noelse_res;
     }
     var else_type: u32 = undefined;
     if (t3_egate) |t3_ev2| {
@@ -4585,10 +4603,14 @@ fn semanticAnalyzerResolveIfExpr(self: *SemanticAnalyzer, node_idx: u32) u32 {
             rtt_mod.resolvedTypeTableSet(self.type_table, node.child_2, type_mod.TYPE_NORETURN);
             else_type = type_mod.TYPE_NORETURN;
         } else {
-            else_type = semanticAnalyzerResolveExpr(self, node.child_2);
+            else_type = semaResolveD34ExprNode(self, node.child_2, if_dem);
         }
     } else {
-        else_type = semanticAnalyzerResolveExpr(self, node.child_2);
+        else_type = semaResolveD34ExprNode(self, node.child_2, if_dem);
+    }
+    if (self.d34_handler_depth != @intCast(u32, 0) and self.d34_demand_node == node_idx and self.d34_demand_effects != @intCast(u8, 0)) {
+        rtt_mod.resolvedTypeTableSet(self.type_table, node_idx, type_mod.TYPE_VOID);
+        return type_mod.TYPE_VOID;
     }
     var ie_kind = topExpectedTypeKind(self);
     if (ie_kind == EXPECTED_KIND_UNDETERMINED) {
@@ -5253,6 +5275,8 @@ fn semanticAnalyzerResolveSwitchExpr(self: *SemanticAnalyzer, node_idx: u32) u32
     self.switch_depth += @intCast(u32, 1);
     var se: []const u8 = "SE"; pal_mod.markerWrite(se);
     var node = ast_mod.astStoreNodeAt(self.store, node_idx);
+    var sw_d34_join: bool = self.d34_handler_depth != @intCast(u32, 0) and self.d34_demand_node == node_idx;
+    var sw_d34_effects: bool = sw_d34_join and self.d34_demand_effects != @intCast(u8, 0);
     var swu_im: []const u8 = "SWI:n"; pal_mod.markerWriteInt(swu_im, node_idx); var swu_pm: []const u8 = "SWI:p"; pal_mod.markerWriteInt(swu_pm, @intCast(u32, ast_mod.astStoreNodePayloadPacked(self.store, node_idx, node.kind) & @intCast(u64, 0xFFFFFFFF)));
     var swi_dm: []const u8 = "SWI:d"; pal_mod.markerWriteInt(swi_dm, self.switch_depth);
     if (ast_mod.astStoreNodePayload(self.store, node_idx) == @intCast(u32, 0)) { var sep_m: []const u8 = "P0: n"; pal_mod.markerWrite(sep_m); var sep_b: [10]u8 = undefined; var sep_l = itoa_mod.itoa(node_idx, sep_b[0..]); var sep_s: usize = @intCast(usize, 9) - @intCast(usize, sep_l); pal_mod.markerWrite(sep_b[sep_s..@intCast(usize, 9)]); var sep_nl: []const u8 = "\n"; pal_mod.markerWrite(sep_nl); semanticAnalyzerReportSwitchWithoutElse(self, node_idx); rtt_mod.resolvedTypeTableSet(self.type_table, node_idx, type_mod.TYPE_VOID); self.switch_depth -= @intCast(u32, 1); return type_mod.TYPE_VOID; }
@@ -5506,7 +5530,18 @@ fn semanticAnalyzerResolveSwitchExpr(self: *SemanticAnalyzer, node_idx: u32) u32
          var pbd_km: []const u8 = "PBD:K"; pal_mod.markerWriteInt(pbd_km, pbd_k0);
            var saved_tu = self.current_switch_cond_tu;
            var saved_tag = self.switch_is_tag;
+           var sw_dem = semaD34DemandForNode(self, node_idx) orelse @intCast(u8, 0);
+           if (prong.child_0 != @intCast(u32, 0)) {
+               var sw_bnd = ast_mod.astStoreNodeAt(self.store, prong.child_0);
+               if (sw_bnd.kind == AstKind.block) { sw_dem = @intCast(u8, 1); }
+           }
+           var bt_dn_saved = self.d34_demand_node;
+           var bt_de_saved = self.d34_demand_effects;
+           self.d34_demand_node = prong.child_0;
+           self.d34_demand_effects = sw_dem;
            var bt = semanticAnalyzerResolveExpr(self, prong.child_0);
+           self.d34_demand_node = bt_dn_saved;
+           self.d34_demand_effects = bt_de_saved;
           self.current_switch_cond_tu = saved_tu;
           self.switch_is_tag = saved_tag;
         if (bt != type_mod.TYPE_NORETURN and semaOrelseFallbackIsValueless(self, prong.child_0)) {
@@ -5521,7 +5556,10 @@ fn semanticAnalyzerResolveSwitchExpr(self: *SemanticAnalyzer, node_idx: u32) u32
         self.local_decl_count = @intCast(usize, prong_scope_saved);
         var pct_m: []const u8 = "PCT:n"; pal_mod.markerWriteInt(pct_m, prong.child_0); var pct_bm: []const u8 = "PCT:b"; pal_mod.markerWriteInt(pct_bm, bt); var pct_fm: []const u8 = "PCT:f"; pal_mod.markerWriteInt(pct_fm, self.current_fn_return);
         var swpb_im: []const u8 = "SWPB:i"; pal_mod.markerWriteInt(swpb_im, @intCast(u32, i)); var swpb_tm: []const u8 = "SWPB:t"; pal_mod.markerWriteInt(swpb_tm, bt);
-        if (bt == type_mod.TYPE_NORETURN) {}
+        if (sw_d34_effects) {}
+        else if (sw_d34_join and (bt == type_mod.TYPE_VOID or bt == @intCast(u32, 0) or
+            (prong.child_0 != @intCast(u32, 0) and diag_mod.diagnosticCollectorNodeWasMarked(self.diag, prong.child_0)))) {}
+        else if (bt == type_mod.TYPE_NORETURN) {}
         else if (sw_exp != @intCast(u32, 0) and sw_f32_site == @intCast(u8, 0) and sw_is_stmt_expr == @intCast(u8, 0)) {
             var sw_arm_str = isStringLiteralSliceCoercion(coercion_mod.classifyCoercion(self.registry, bt, sw_exp));
             var sw_arm_ok = bt == sw_exp or bt == type_mod.TYPE_NORETURN or sw_arm_str
@@ -5586,7 +5624,7 @@ fn semanticAnalyzerResolveSwitchExpr(self: *SemanticAnalyzer, node_idx: u32) u32
         }
     }
 
-    if (sw_undetermined != @intCast(u8, 0) and sw_is_stmt_expr == @intCast(u8, 0)) {
+    if (!sw_d34_effects and sw_undetermined != @intCast(u8, 0) and sw_is_stmt_expr == @intCast(u8, 0)) {
         var sw_ud_msg: []const u8 = "type mismatch in switch expression -- prong type may not be compatible with the switch expression type";
         semanticAnalyzerReportUnresolvedExpected(self, node_idx, sw_ud_msg);
         unified = type_mod.TYPE_NORETURN;
@@ -5599,6 +5637,11 @@ fn semanticAnalyzerResolveSwitchExpr(self: *SemanticAnalyzer, node_idx: u32) u32
         // expressions (value and statement position). Deduped per switch node;
         // the zero-prong early returns above use the same reporter.
         semanticAnalyzerReportSwitchWithoutElse(self, node_idx);
+    }
+    if (sw_d34_effects) {
+        rtt_mod.resolvedTypeTableSet(self.type_table, node_idx, type_mod.TYPE_VOID);
+        self.switch_depth -= @intCast(u32, 1);
+        return type_mod.TYPE_VOID;
     }
     // FX10 (Volume II D6 extras follow-up): value-aware result typing for a
     // switch VALUE expression at an f32 expectation site, mirroring
@@ -6049,37 +6092,7 @@ fn semanticAnalyzerResolveExprImpl(self: *SemanticAnalyzer, node_idx: u32) u32 {
     } else if (node.kind == AstKind.try_expr) {
         result = semanticAnalyzerResolveTryExpr(self, node_idx);
     } else if (node.kind == AstKind.catch_expr) {
-        var catch_es: u32 = 0; result = semanticAnalyzerResolveExpr(self, node.child_0);
-        if (result != type_mod.TYPE_UNDEFINED) {
-            var clt = self.registry.types_items[@intCast(usize, result)];
-            if (clt.kind == type_mod.TypeKind.error_union_type) {
-                catch_es = self.registry.eu_items[@intCast(usize, clt.payload_idx)].error_set; result = self.registry.eu_items[@intCast(usize, clt.payload_idx)].payload;
-                coercion_mod.coercionTableAdd(self.coercion_table, node.child_0, coercion_mod.CoercionKind.unwrap_optional, result);
-            }
-        }
-        // Task 7D: scope the catch payload to the handler. Save the depth
-        // before the payload is registered, then restore after resolving the
-        // handler SYNCHRONOUSLY (a deferred pop marker could truncate a later
-        // sibling decl — see Task 7B §9.2).
-        var catch_scope_saved: u32 = @intCast(u32, self.local_decl_count);
-        if (node.child_2 != 0) {
-            var capture_node = ast_mod.astStoreNodeAt(self.store, node.child_2);
-            semanticAnalyzerCheckLocalShadow(self, ast_mod.astStoreNodePayload(self.store, node.child_2), capture_node.span_start, capture_node.span_start + @intCast(u32, capture_node.span_len));
-            if (self.local_decl_count >= self.local_decl_cap) { semanticAnalyzerGrowLocalDecls(self); }
-            semanticAnalyzerRegisterLocalDeclWrite(self, ast_mod.astStoreNodePayload(self.store, node.child_2), if (catch_es != 0) catch_es else type_mod.TYPE_I32, @intCast(u8, 1), capture_node.span_start, capture_node.span_start + @intCast(u32, capture_node.span_len));
-        }
-        if (node.child_1 != @intCast(u32, 0)) {
-            if (catch_es != 0) {
-                var child1 = ast_mod.astStoreNodeAt(self.store, node.child_1);
-                if (child1.kind == AstKind.error_literal) {
-                    pushExpectedTypeKnown(self, catch_es);
-                    _ = semanticAnalyzerResolveExpr(self, node.child_1);
-                    popExpectedType(self);
-                }
-            }
-            semanticAnalyzerResolveStmtIter(self, node.child_1);
-        }
-        self.local_decl_count = @intCast(usize, catch_scope_saved);
+        result = semanticAnalyzerResolveCatchExpr(self, node_idx);
     } else if (node.kind == AstKind.orelse_expr) {
         // Task 7D: scope any locals introduced by the orelse body (an
         // expression-position block is not walked by the stmt scope machinery).
@@ -6140,7 +6153,19 @@ fn semanticAnalyzerResolveExprImpl(self: *SemanticAnalyzer, node_idx: u32) u32 {
         }
         result = type_mod.TYPE_TYPE;
     } else if (node.kind == AstKind.paren_expr) {
+        var pd_dem = semaD34DemandForNode(self, node_idx);
+        var pd_n_saved = self.d34_demand_node;
+        var pd_e_saved = self.d34_demand_effects;
+        if (pd_dem) |pdv| {
+            self.d34_demand_node = node.child_0;
+            self.d34_demand_effects = pdv;
+        } else {
+            self.d34_demand_node = @intCast(u32, 0);
+            self.d34_demand_effects = @intCast(u8, 0);
+        }
         result = semanticAnalyzerResolveExpr(self, node.child_0);
+        self.d34_demand_node = pd_n_saved;
+        self.d34_demand_effects = pd_e_saved;
     } else if (node.kind == AstKind.return_stmt) {
         resolveReturnStmt(self, node_idx);
         result = type_mod.TYPE_NORETURN;
@@ -6180,7 +6205,14 @@ fn semanticAnalyzerResolveExprImpl(self: *SemanticAnalyzer, node_idx: u32) u32 {
                  semanticAnalyzerResolveStmtIter(self, ast_mod.astStoreNodeExtraChildAt(self.store, node_idx, @intCast(u32, si)));
             }
             var last_child = ast_mod.astStoreNodeExtraChildAt(self.store, node_idx, @intCast(u32, children_n) - @intCast(u32, 1));
+            var eblk_dem = semaD34DemandForNode(self, node_idx);
+            var eblk_dn_saved = self.d34_demand_node;
+            var eblk_de_saved = self.d34_demand_effects;
+            if (eblk_dem) |ed| { self.d34_demand_node = last_child; self.d34_demand_effects = ed; }
+            else { self.d34_demand_node = @intCast(u32, 0); self.d34_demand_effects = @intCast(u8, 0); }
             result = semanticAnalyzerResolveExpr(self, last_child);
+            self.d34_demand_node = eblk_dn_saved;
+            self.d34_demand_effects = eblk_de_saved;
         } else {
             result = type_mod.TYPE_VOID;
         }
@@ -8185,4 +8217,908 @@ pub fn semanticAnalyzerResolveModuleVarDecl(self: *SemanticAnalyzer, decl_idx: u
         }
     }
     return it;
+}
+
+// D34: exact-node result demand propagation used while resolving a catch
+// handler tail. `d34_demand_node` names the single AST node whose demand is
+// being applied; value demand is the default for every other node.
+fn semaD34DemandForNode(self: *SemanticAnalyzer, node_idx: u32) ?u8 {
+    if (self.d34_demand_node != @intCast(u32, 0) and self.d34_demand_node == node_idx) {
+        return self.d34_demand_effects;
+    }
+    var uw = semaUnwrapParens(self, node_idx);
+    if (uw == self.discard_rhs_node) return @intCast(u8, 1);
+    if (uw == self.stmt_expr_node) return @intCast(u8, 1);
+    return null;
+}
+
+fn semaResolveD34ExprNode(self: *SemanticAnalyzer, node_idx: u32, effects: u8) u32 {
+    if (node_idx == @intCast(u32, 0)) return type_mod.TYPE_VOID;
+    var n_saved = self.d34_demand_node;
+    var e_saved = self.d34_demand_effects;
+    self.d34_demand_node = node_idx;
+    self.d34_demand_effects = effects;
+    var r = semanticAnalyzerResolveExpr(self, node_idx);
+    self.d34_demand_node = n_saved;
+    self.d34_demand_effects = e_saved;
+    return r;
+}
+
+fn semaD34HandlerIsStmtKind(kind: AstKind) bool {
+    if (kind == AstKind.var_decl) return true;
+    if (kind == AstKind.defer_stmt) return true;
+    if (kind == AstKind.errdefer_stmt) return true;
+    if (kind == AstKind.if_stmt) return true;
+    if (kind == AstKind.while_stmt) return true;
+    if (kind == AstKind.for_stmt) return true;
+    if (kind == AstKind.labeled_stmt) return true;
+    if (kind == AstKind.return_stmt) return true;
+    if (kind == AstKind.break_stmt) return true;
+    if (kind == AstKind.continue_stmt) return true;
+    if (kind == AstKind.expr_stmt) return true;
+    return false;
+}
+
+fn semaResolveD34BlockHandler(self: *SemanticAnalyzer, node_idx: u32, payload_type: u32, demand_effects: u8) void {
+    var scope_saved: u32 = @intCast(u32, self.local_decl_count);
+    var children_n = ast_mod.astStoreNodeExtraChildCount(self.store, node_idx);
+    if (children_n > @intCast(usize, 0)) {
+        var si: usize = 0;
+        while (si < @intCast(usize, children_n) - 1) : (si += 1) {
+            semanticAnalyzerResolveStmtIter(self, ast_mod.astStoreNodeExtraChildAt(self.store, node_idx, @intCast(u32, si)));
+        }
+        var last = ast_mod.astStoreNodeExtraChildAt(self.store, node_idx, @intCast(u32, children_n) - 1);
+        var last_nd = ast_mod.astStoreNodeAt(self.store, last);
+        var last_is_value = !semaIsNoValueStmtKind(last_nd.kind) and !semaIsAssignmentKind(last_nd.kind) and last_nd.kind != AstKind.labeled_stmt;
+        if (last_is_value) {
+            var push_exp: u8 = @intCast(u8, 0);
+            if (demand_effects == @intCast(u8, 0) and payload_type != @intCast(u32, 0) and payload_type != type_mod.TYPE_VOID and payload_type != type_mod.TYPE_UNDEFINED and payload_type != type_mod.TYPE_NORETURN) {
+                push_exp = @intCast(u8, 1);
+            }
+            if (push_exp != @intCast(u8, 0)) pushExpectedTypeKnown(self, payload_type);
+            var se_saved = self.stmt_expr_node;
+            if (last_nd.kind == AstKind.expr_stmt) {
+                self.stmt_expr_node = semaUnwrapParens(self, last_nd.child_0);
+            } else {
+                self.stmt_expr_node = semaUnwrapParens(self, last);
+            }
+            _ = semaResolveD34ExprNode(self, last, demand_effects);
+            self.stmt_expr_node = se_saved;
+            if (push_exp != @intCast(u8, 0)) popExpectedType(self);
+        } else {
+            semanticAnalyzerResolveStmtIter(self, last);
+        }
+    }
+    self.local_decl_count = @intCast(usize, scope_saved);
+}
+
+fn semanticAnalyzerResolveCatchExpr(self: *SemanticAnalyzer, node_idx: u32) u32 {
+    var node = ast_mod.astStoreNodeAt(self.store, node_idx);
+    var catch_es: u32 = 0;
+    var result = semanticAnalyzerResolveExpr(self, node.child_0);
+    if (result != type_mod.TYPE_UNDEFINED) {
+        var clt = self.registry.types_items[@intCast(usize, result)];
+        if (clt.kind == type_mod.TypeKind.error_union_type) {
+            catch_es = self.registry.eu_items[@intCast(usize, clt.payload_idx)].error_set;
+            result = self.registry.eu_items[@intCast(usize, clt.payload_idx)].payload;
+            coercion_mod.coercionTableAdd(self.coercion_table, node.child_0, coercion_mod.CoercionKind.unwrap_optional, result);
+        }
+    }
+    var catch_scope_saved: u32 = @intCast(u32, self.local_decl_count);
+    if (node.child_2 != 0) {
+        var capture_node = ast_mod.astStoreNodeAt(self.store, node.child_2);
+        semanticAnalyzerCheckLocalShadow(self, ast_mod.astStoreNodePayload(self.store, node.child_2), capture_node.span_start, capture_node.span_start + @intCast(u32, capture_node.span_len));
+        if (self.local_decl_count >= self.local_decl_cap) { semanticAnalyzerGrowLocalDecls(self); }
+        semanticAnalyzerRegisterLocalDeclWrite(self, ast_mod.astStoreNodePayload(self.store, node.child_2), if (catch_es != 0) catch_es else type_mod.TYPE_I32, @intCast(u8, 1), capture_node.span_start, capture_node.span_start + @intCast(u32, capture_node.span_len));
+    }
+    if (node.child_1 != @intCast(u32, 0)) {
+        self.d34_handler_depth += @intCast(u32, 1);
+        var demand_effects: u8 = semaD34DemandForNode(self, node_idx) orelse @intCast(u8, 0);
+        if (result == type_mod.TYPE_VOID) demand_effects = @intCast(u8, 1);
+        var child1 = ast_mod.astStoreNodeAt(self.store, node.child_1);
+        if (catch_es != 0 and child1.kind == AstKind.error_literal) {
+            pushExpectedTypeKnown(self, catch_es);
+            _ = semanticAnalyzerResolveExpr(self, node.child_1);
+            popExpectedType(self);
+            semanticAnalyzerResolveStmtIter(self, node.child_1);
+        } else if (child1.kind == AstKind.block) {
+            semaResolveD34BlockHandler(self, node.child_1, result, demand_effects);
+        } else if (semaD34HandlerIsStmtKind(child1.kind)) {
+            semanticAnalyzerResolveStmtIter(self, node.child_1);
+        } else {
+            var push_exp: u8 = @intCast(u8, 0);
+            if (demand_effects == @intCast(u8, 0) and result != @intCast(u32, 0) and result != type_mod.TYPE_VOID and result != type_mod.TYPE_UNDEFINED and result != type_mod.TYPE_NORETURN) {
+                push_exp = @intCast(u8, 1);
+            }
+            if (push_exp != @intCast(u8, 0)) pushExpectedTypeKnown(self, result);
+            var se_saved = self.stmt_expr_node;
+            if (child1.kind == AstKind.expr_stmt) {
+                self.stmt_expr_node = semaUnwrapParens(self, child1.child_0);
+            } else {
+                self.stmt_expr_node = semaUnwrapParens(self, node.child_1);
+            }
+            _ = semaResolveD34ExprNode(self, node.child_1, demand_effects);
+            self.stmt_expr_node = se_saved;
+            if (push_exp != @intCast(u8, 0)) popExpectedType(self);
+        }
+        self.d34_handler_depth -= @intCast(u32, 1);
+    }
+    self.local_decl_count = @intCast(usize, catch_scope_saved);
+    return result;
+}
+
+const D34Edges = struct {
+    has_value: bool,
+    has_end: bool,
+    has_closed: bool,
+    has_invalid: bool,
+    end_node: u32,
+    end_unproved: bool,
+};
+
+const D34Stmt = struct {
+    continues: bool,
+    closes: bool,
+    invalid: bool,
+};
+
+const D34Accum = struct {
+    continuing: bool,
+    closed: bool,
+    invalid: bool,
+};
+
+const D34WalkCtx = struct {
+    labels: [16]u32,
+    label_is_loop: [16]u8,
+    label_len: usize,
+    loop_depth: u32,
+    depth: u32,
+};
+
+fn d34EmptyEdges() D34Edges {
+    return D34Edges{ .has_value = false, .has_end = false, .has_closed = false, .has_invalid = false, .end_node = @intCast(u32, 0), .end_unproved = false };
+}
+
+fn d34EndEdges(node_idx: u32, unproved: bool) D34Edges {
+    return D34Edges{ .has_value = false, .has_end = true, .has_closed = false, .has_invalid = false, .end_node = node_idx, .end_unproved = unproved };
+}
+
+fn d34ClosedEdges() D34Edges {
+    return D34Edges{ .has_value = false, .has_end = false, .has_closed = true, .has_invalid = false, .end_node = @intCast(u32, 0), .end_unproved = false };
+}
+
+fn d34InvalidEdges() D34Edges {
+    return D34Edges{ .has_value = false, .has_end = false, .has_closed = false, .has_invalid = true, .end_node = @intCast(u32, 0), .end_unproved = false };
+}
+
+fn d34MergeEdges(a: D34Edges, b: D34Edges) D34Edges {
+    var out = D34Edges{
+        .has_value = a.has_value or b.has_value,
+        .has_end = a.has_end or b.has_end,
+        .has_closed = a.has_closed or b.has_closed,
+        .has_invalid = a.has_invalid or b.has_invalid,
+        .end_node = a.end_node,
+        .end_unproved = a.end_unproved,
+    };
+    if (!a.has_end and b.has_end) {
+        out.end_node = b.end_node;
+        out.end_unproved = b.end_unproved;
+    }
+    return out;
+}
+
+fn d34TypeOf(self: *SemanticAnalyzer, node_idx: u32) u32 {
+    if (node_idx == @intCast(u32, 0)) return @intCast(u32, 0);
+    if (rtt_mod.resolvedTypeTableGet(self.type_table, node_idx)) |t| return t;
+    return @intCast(u32, 0);
+}
+
+fn d34MarkFact(self: *SemanticAnalyzer, node_idx: u32, bits: u32) void {
+    if (self.d34_facts) |m| {
+        var old: u32 = @intCast(u32, 0);
+        if (hash_mod.u32ToU32MapGet(m, node_idx)) |ov| old = ov;
+        hash_mod.u32ToU32MapPut(m, node_idx, old | bits);
+    }
+}
+
+fn d34IsNoValueTailKind(kind: AstKind) bool {
+    if (semaIsNoValueStmtKind(kind)) return true;
+    if (semaIsAssignmentKind(kind)) return true;
+    if (kind == AstKind.labeled_stmt) return true;
+    if (kind == AstKind.expr_stmt) return true;
+    return false;
+}
+
+fn d34CheckValue(self: *SemanticAnalyzer, node_idx: u32, src: u32, expected: u32, edges: *D34Edges) void {
+    if (expected == @intCast(u32, 0) or expected == type_mod.TYPE_VOID or expected == type_mod.TYPE_UNDEFINED or expected == type_mod.TYPE_NORETURN) return;
+    if (src == @intCast(u32, 0)) return;
+    if (src == type_mod.TYPE_UNDEFINED) return;
+    if (src == expected) return;
+    if (@intCast(usize, src) >= self.registry.types_len or @intCast(usize, expected) >= self.registry.types_len) {
+        edges.has_invalid = true;
+        return;
+    }
+    if (type_mod.typeRegistryIsAssignable(self.registry, src, expected)) {
+        if (node_idx != @intCast(u32, 0)) tryRecordCoercion(self, node_idx, src, expected);
+        return;
+    }
+    if (diag_mod.diagnosticCollectorNodeWasMarked(self.diag, node_idx)) {
+        edges.has_invalid = true;
+        return;
+    }
+    if (!diag_mod.diagnosticCollectorMarkNodeOnce(self.diag, node_idx)) {
+        edges.has_invalid = true;
+        return;
+    }
+    var msg: []const u8 = "type mismatch in catch fallback -- fallback type may not be compatible with the catch payload type";
+    semanticAnalyzerTypeMismatchReport(self, node_idx, src, expected, msg, false);
+    edges.has_invalid = true;
+}
+
+fn d34ReportMissing(self: *SemanticAnalyzer, catch_node: u32, fallback_node: u32, unproved: bool) void {
+    if (!diag_mod.diagnosticCollectorMarkNodeOnce(self.diag, catch_node)) return;
+    var span_node_idx = fallback_node;
+    if (span_node_idx == @intCast(u32, 0)) span_node_idx = catch_node;
+    var sn = ast_mod.astStoreNodeAt(self.store, span_node_idx);
+    var msg: []const u8 = "catch fallback can continue without a value required by this catch";
+    var di = diag_mod.diagnosticCollectorAdd(self.diag, @intCast(u8, 0), @intCast(u16, 3000), self.source_file_id, sn.span_start, sn.span_start + @intCast(u32, sn.span_len), msg);
+    if (unproved) {
+        var note: []const u8 = "call is not proven to leave the catch";
+        _ = diag_mod.diagnosticCollectorAddNote(self.diag, di, note);
+    }
+}
+
+fn d34PushLabel(wc: *D34WalkCtx, label: u32, is_loop: u8) void {
+    if (wc.label_len < @intCast(usize, 16)) {
+        wc.labels[wc.label_len] = label;
+        wc.label_is_loop[wc.label_len] = is_loop;
+        wc.label_len += @intCast(usize, 1);
+    }
+}
+
+fn d34PopLabel(wc: *D34WalkCtx) void {
+    if (wc.label_len > @intCast(usize, 0)) wc.label_len -= @intCast(usize, 1);
+}
+
+fn d34LabelIsLocal(wc: *D34WalkCtx, label: u32, need_loop: bool) bool {
+    if (label == @intCast(u32, 0)) {
+        return wc.loop_depth > @intCast(u32, 0);
+    }
+    var i: usize = @intCast(usize, 0);
+    while (i < wc.label_len) : (i += @intCast(usize, 1)) {
+        if (wc.labels[i] == label) {
+            if (!need_loop or wc.label_is_loop[i] != @intCast(u8, 0)) return true;
+        }
+    }
+    return false;
+}
+
+fn d34StmtFromEdges(e: D34Edges) D34Stmt {
+    return D34Stmt{
+        .continues = e.has_end or e.has_value,
+        .closes = e.has_closed,
+        .invalid = e.has_invalid,
+    };
+}
+
+fn d34StmtFromExprStmt(e: D34Edges) D34Stmt {
+    return d34StmtFromEdges(e);
+}
+
+fn d34StmtMerge(a: D34Stmt, b: D34Stmt) D34Stmt {
+    return D34Stmt{
+        .continues = a.continues or b.continues,
+        .closes = a.closes or b.closes,
+        .invalid = a.invalid or b.invalid,
+    };
+}
+
+fn d34EdgesFromStmt(s: D34Stmt, node_idx: u32) D34Edges {
+    return D34Edges{
+        .has_value = false,
+        .has_end = s.continues,
+        .has_closed = s.closes,
+        .has_invalid = s.invalid,
+        .end_node = if (s.continues) node_idx else @intCast(u32, 0),
+        .end_unproved = false,
+    };
+}
+
+fn d34AccumExpr(self: *SemanticAnalyzer, child_idx: u32, wc: *D34WalkCtx, acc: *D34Accum) void {
+    if (child_idx == @intCast(u32, 0)) return;
+    if (!acc.continuing or acc.invalid) return;
+    var e = d34AnalyzeExpr(self, child_idx, @intCast(u8, 0), @intCast(u32, 0), wc);
+    if (e.has_invalid) { acc.invalid = true; return; }
+    if (e.has_closed) acc.closed = true;
+    if (!e.has_value and !e.has_end) acc.continuing = false;
+}
+
+fn d34AccumChildren(self: *SemanticAnalyzer, node_idx: u32, wc: *D34WalkCtx, acc: *D34Accum) void {
+    var node = ast_mod.astStoreNodeAt(self.store, node_idx);
+    if (node.child_0 != @intCast(u32, 0) and ast_mod.nodeChildIsNode(node.kind, @intCast(u8, 0))) d34AccumExpr(self, node.child_0, wc, acc);
+    if (node.child_1 != @intCast(u32, 0) and ast_mod.nodeChildIsNode(node.kind, @intCast(u8, 1))) d34AccumExpr(self, node.child_1, wc, acc);
+    if (node.child_2 != @intCast(u32, 0) and ast_mod.nodeChildIsNode(node.kind, @intCast(u8, 2))) d34AccumExpr(self, node.child_2, wc, acc);
+    if (ast_mod.nodeHasNodeExtraChildren(node.kind) or node.kind == AstKind.builtin_call) {
+        var ec_n = ast_mod.astStoreNodeExtraChildCount(self.store, node_idx);
+        var ei: u32 = @intCast(u32, 0);
+        while (ei < ec_n) : (ei += @intCast(u32, 1)) {
+            d34AccumExpr(self, ast_mod.astStoreNodeExtraChildAt(self.store, node_idx, ei), wc, acc);
+            if (!acc.continuing or acc.invalid) break;
+        }
+    }
+}
+
+fn d34ValidateCatch(self: *SemanticAnalyzer, node_idx: u32, demand_effects: u8, expected_outer: u32, wc: *D34WalkCtx) D34Edges {
+    var node = ast_mod.astStoreNodeAt(self.store, node_idx);
+    var operand = d34EmptyEdges();
+    if (node.child_0 != @intCast(u32, 0)) {
+        operand = d34AnalyzeExpr(self, node.child_0, @intCast(u8, 0), @intCast(u32, 0), wc);
+    }
+    if (operand.has_invalid) return d34InvalidEdges();
+    var result_ty = d34TypeOf(self, node_idx);
+    if (demand_effects != @intCast(u8, 0) and result_ty != type_mod.TYPE_VOID) {
+        d34MarkFact(self, node_idx, @intCast(u32, 1));
+    }
+    var handler_effects: u8 = demand_effects;
+    if (result_ty == type_mod.TYPE_VOID) handler_effects = @intCast(u8, 1);
+    var handler_edges = d34EmptyEdges();
+    if (node.child_1 == @intCast(u32, 0)) {
+        handler_edges = d34EndEdges(node_idx, false);
+    } else {
+        var expected = @intCast(u32, 0);
+        if (handler_effects == @intCast(u8, 0) and result_ty != @intCast(u32, 0) and result_ty != type_mod.TYPE_VOID and result_ty != type_mod.TYPE_UNDEFINED and result_ty != type_mod.TYPE_NORETURN) expected = result_ty;
+        var h_wc = D34WalkCtx{ .labels = undefined, .label_is_loop = undefined, .label_len = @intCast(usize, 0), .loop_depth = @intCast(u32, 0), .depth = wc.depth };
+        handler_edges = d34AnalyzeExpr(self, node.child_1, handler_effects, expected, &h_wc);
+        wc.depth = h_wc.depth;
+    }
+
+    if (handler_edges.has_invalid) return d34InvalidEdges();
+    if (demand_effects == @intCast(u8, 0) and result_ty != type_mod.TYPE_VOID and handler_edges.has_end) {
+        var offending = handler_edges.end_node;
+        if (offending == @intCast(u32, 0)) offending = node.child_1;
+        d34ReportMissing(self, node_idx, offending, handler_edges.end_unproved);
+        return d34InvalidEdges();
+    }
+    if (demand_effects != @intCast(u8, 0) or result_ty == type_mod.TYPE_VOID) {
+        var out = d34EndEdges(node_idx, false);
+        if (handler_edges.has_closed or operand.has_closed) out.has_closed = true;
+        return out;
+    }
+    var out = d34EmptyEdges();
+    out.has_value = true;
+    out.has_closed = handler_edges.has_closed or operand.has_closed;
+    if (result_ty != @intCast(u32, 0)) {
+        d34CheckValue(self, node_idx, result_ty, expected_outer, &out);
+    }
+    return out;
+}
+
+fn d34AnalyzeExpr(self: *SemanticAnalyzer, node_idx: u32, demand_effects: u8, expected: u32, wc: *D34WalkCtx) D34Edges {
+    if (node_idx == @intCast(u32, 0)) return d34EmptyEdges();
+    wc.depth += @intCast(u32, 1);
+    defer wc.depth -= @intCast(u32, 1);
+    if (wc.depth > @intCast(u32, 400)) return d34InvalidEdges();
+    var node = ast_mod.astStoreNodeAt(self.store, node_idx);
+    var kind = node.kind;
+    if (kind == AstKind.err) return d34InvalidEdges();
+    if (kind == AstKind.catch_expr) return d34ValidateCatch(self, node_idx, demand_effects, expected, wc);
+    if (kind == AstKind.paren_expr) return d34AnalyzeExpr(self, node.child_0, demand_effects, expected, wc);
+    if (kind == AstKind.unreachable_expr) return d34ClosedEdges();
+    if (kind == AstKind.return_stmt) {
+        var inv: bool = false;
+        if (node.child_0 != @intCast(u32, 0)) {
+            var re = d34AnalyzeExpr(self, node.child_0, @intCast(u8, 0), @intCast(u32, 0), wc);
+            if (re.has_invalid) inv = true;
+        }
+        var out = d34ClosedEdges();
+        out.has_invalid = inv;
+        return out;
+    }
+    if (kind == AstKind.break_stmt or kind == AstKind.continue_stmt) {
+        var label = ast_mod.astStoreNodePayload(self.store, node_idx);
+        var need_loop: bool = kind == AstKind.continue_stmt;
+        if (d34LabelIsLocal(wc, label, need_loop)) return d34EndEdges(node_idx, false);
+        return d34ClosedEdges();
+    }
+    if (kind == AstKind.block) {
+        if (demand_effects != @intCast(u8, 0)) {
+            var sblk = d34WalkStmt(self, node_idx, wc);
+            return d34EdgesFromStmt(sblk, node_idx);
+        }
+        var children_n = ast_mod.astStoreNodeExtraChildCount(self.store, node_idx);
+        if (children_n == @intCast(usize, 0)) return d34EndEdges(node_idx, false);
+        var prefix_continues: bool = true;
+        var prefix_closed: bool = false;
+        var prefix_invalid: bool = false;
+        var si: usize = @intCast(usize, 0);
+        while (si < @intCast(usize, children_n) - 1) : (si += @intCast(usize, 1)) {
+            var child_i = ast_mod.astStoreNodeExtraChildAt(self.store, node_idx, @intCast(u32, si));
+            var ps = d34WalkStmt(self, child_i, wc);
+            if (ps.invalid) { prefix_invalid = true; break; }
+            if (ps.closes) prefix_closed = true;
+            if (!ps.continues) { prefix_continues = false; break; }
+        }
+        if (prefix_invalid) return d34InvalidEdges();
+        if (!prefix_continues) {
+            var pc = d34ClosedEdges();
+            pc.has_invalid = false;
+            return pc;
+        }
+        var last_i = ast_mod.astStoreNodeExtraChildAt(self.store, node_idx, @intCast(u32, children_n) - 1);
+        var last_nd = ast_mod.astStoreNodeAt(self.store, last_i);
+        var out = d34EmptyEdges();
+        if (d34IsNoValueTailKind(last_nd.kind)) {
+            var ls = d34WalkStmt(self, last_i, wc);
+            out = d34EdgesFromStmt(ls, node_idx);
+            if (out.has_end) out.end_node = node_idx;
+        } else {
+            out = d34AnalyzeExpr(self, last_i, @intCast(u8, 0), expected, wc);
+        }
+        if (prefix_closed) out.has_closed = true;
+        return out;
+    }
+    if (kind == AstKind.if_expr) {
+        if (demand_effects != @intCast(u8, 0)) d34MarkFact(self, node_idx, @intCast(u32, 2));
+        var cond = d34EmptyEdges();
+        if (node.child_0 != @intCast(u32, 0)) cond = d34AnalyzeExpr(self, node.child_0, @intCast(u8, 0), @intCast(u32, 0), wc);
+        if (cond.has_invalid) return d34InvalidEdges();
+        var cond_continues = cond.has_value or cond.has_end;
+        if (!cond_continues) return d34ClosedEdges();
+        var has_else = node.child_2 != @intCast(u32, 0);
+        var fold = semanticAnalyzerIfComptimeCondition(self, node_idx);
+        var out = d34EmptyEdges();
+        if (fold) |fv| {
+            if (fv) {
+                out = d34AnalyzeExpr(self, node.child_1, demand_effects, expected, wc);
+            } else if (has_else) {
+                out = d34AnalyzeExpr(self, node.child_2, demand_effects, expected, wc);
+            } else {
+                if (demand_effects == @intCast(u8, 0)) {
+                    if (diag_mod.diagnosticCollectorNodeWasMarked(self.diag, node_idx)) return d34InvalidEdges();
+                    out = d34EndEdges(node_idx, false);
+                } else {
+                    out = d34EndEdges(node_idx, false);
+                }
+            }
+        } else {
+            var te = d34AnalyzeExpr(self, node.child_1, demand_effects, expected, wc);
+            var ee = d34EmptyEdges();
+            if (has_else) {
+                ee = d34AnalyzeExpr(self, node.child_2, demand_effects, expected, wc);
+            } else {
+                if (demand_effects == @intCast(u8, 0) and diag_mod.diagnosticCollectorNodeWasMarked(self.diag, node_idx)) return d34InvalidEdges();
+                ee = d34EndEdges(node_idx, false);
+            }
+            out = d34MergeEdges(te, ee);
+        }
+        if (cond.has_closed) out.has_closed = true;
+        return out;
+    }
+    if (kind == AstKind.swt_ex) {
+        if (demand_effects != @intCast(u8, 0)) d34MarkFact(self, node_idx, @intCast(u32, 2));
+        if (semanticAnalyzerSwitchIsImportIdiom(self, node_idx)) {
+            if (demand_effects != @intCast(u8, 0)) return d34EndEdges(node_idx, false);
+            var im = d34EmptyEdges();
+            im.has_value = true;
+            var imt = d34TypeOf(self, node_idx);
+            if (imt != @intCast(u32, 0)) d34CheckValue(self, node_idx, imt, expected, &im);
+            return im;
+        }
+        if (demand_effects == @intCast(u8, 0) and diag_mod.diagnosticCollectorNodeWasMarked(self.diag, node_idx)) return d34InvalidEdges();
+        var sel = d34EmptyEdges();
+
+        if (node.child_0 != @intCast(u32, 0)) sel = d34AnalyzeExpr(self, node.child_0, @intCast(u8, 0), @intCast(u32, 0), wc);
+        if (sel.has_invalid) return d34InvalidEdges();
+        var sel_continues = sel.has_value or sel.has_end;
+        if (!sel_continues) return d34ClosedEdges();
+        var prongs_n = ast_mod.astStoreNodeExtraChildCount(self.store, node_idx);
+        var has_else: u8 = @intCast(u8, 0);
+        var pi: usize = @intCast(usize, 0);
+        while (pi < prongs_n) : (pi += @intCast(usize, 1)) {
+            var pr_i = ast_mod.astStoreNodeExtraChildAt(self.store, node_idx, @intCast(u32, pi));
+            var pr_nd = ast_mod.astStoreNodeAt(self.store, pr_i);
+            if ((pr_nd.flags & @intCast(u8, 1)) != @intCast(u8, 0)) has_else = @intCast(u8, 1);
+        }
+        if (prongs_n == @intCast(usize, 0) or has_else == @intCast(u8, 0)) return d34InvalidEdges();
+        var out = d34EmptyEdges();
+        pi = 0;
+        while (pi < prongs_n) : (pi += @intCast(usize, 1)) {
+            var pr_i2 = ast_mod.astStoreNodeExtraChildAt(self.store, node_idx, @intCast(u32, pi));
+            var pr_nd2 = ast_mod.astStoreNodeAt(self.store, pr_i2);
+            var body = pr_nd2.child_0;
+            var pe = d34EmptyEdges();
+            if (body == @intCast(u32, 0)) {
+                pe = d34EndEdges(pr_i2, false);
+            } else {
+                var body_nd = ast_mod.astStoreNodeAt(self.store, body);
+                if (body_nd.kind == AstKind.block) {
+                    var pbs = d34WalkStmt(self, body, wc);
+                    pe = d34EdgesFromStmt(pbs, body);
+                } else {
+                    pe = d34AnalyzeExpr(self, body, demand_effects, expected, wc);
+                }
+            }
+            out = d34MergeEdges(out, pe);
+        }
+        if (sel.has_closed) out.has_closed = true;
+        return out;
+    }
+    if (kind == AstKind.fn_call) {
+        var acc = D34Accum{ .continuing = true, .closed = false, .invalid = false };
+        d34AccumExpr(self, node.child_0, wc, &acc);
+        if (ast_mod.nodeHasNodeExtraChildren(kind)) {
+            var ec_n = ast_mod.astStoreNodeExtraChildCount(self.store, node_idx);
+            var ei: u32 = @intCast(u32, 0);
+            while (ei < ec_n) : (ei += @intCast(u32, 1)) {
+                d34AccumExpr(self, ast_mod.astStoreNodeExtraChildAt(self.store, node_idx, ei), wc, &acc);
+                if (!acc.continuing or acc.invalid) break;
+            }
+        }
+        if (acc.invalid) return d34InvalidEdges();
+        if (!acc.continuing) return d34ClosedEdges();
+        if (demand_effects != @intCast(u8, 0)) {
+            var ef = d34EndEdges(node_idx, false);
+            if (acc.closed) ef.has_closed = true;
+            return ef;
+        }
+        if (diag_mod.diagnosticCollectorNodeWasMarked(self.diag, node_idx)) return d34InvalidEdges();
+        if (node.child_0 != @intCast(u32, 0)) {
+            var cn = ast_mod.astStoreNodeAt(self.store, node.child_0);
+            if (cn.kind == AstKind.ident_expr) {
+                var cal_t = d34TypeOf(self, node.child_0);
+                if (cal_t == @intCast(u32, 0) or cal_t == type_mod.TYPE_VOID) return d34InvalidEdges();
+            }
+            if (diag_mod.diagnosticCollectorNodeWasMarked(self.diag, node.child_0)) return d34InvalidEdges();
+        }
+        var ct = d34TypeOf(self, node_idx);
+        if (ct == type_mod.TYPE_VOID or ct == type_mod.TYPE_NORETURN) {
+            var fe = d34EndEdges(node_idx, ct == type_mod.TYPE_NORETURN);
+            if (acc.closed) fe.has_closed = true;
+            return fe;
+        }
+        if (ct == @intCast(u32, 0) or ct == type_mod.TYPE_UNDEFINED) {
+            var ue = d34EndEdges(node_idx, false);
+            if (acc.closed) ue.has_closed = true;
+            return ue;
+        }
+        var ve = d34EmptyEdges();
+        ve.has_value = true;
+        ve.has_closed = acc.closed;
+        d34CheckValue(self, node_idx, ct, expected, &ve);
+        return ve;
+    }
+    if (kind == AstKind.builtin_call) {
+        var is_exit = node.child_0 == self.exit_name_id;
+        var is_panic = node.child_0 == self.panic_name_id;
+        var acc = D34Accum{ .continuing = true, .closed = false, .invalid = false };
+        var ec_n = ast_mod.astStoreNodeExtraChildCount(self.store, node_idx);
+        var ei: u32 = @intCast(u32, 0);
+        while (ei < ec_n) : (ei += @intCast(u32, 1)) {
+            d34AccumExpr(self, ast_mod.astStoreNodeExtraChildAt(self.store, node_idx, ei), wc, &acc);
+            if (!acc.continuing or acc.invalid) break;
+        }
+        if (acc.invalid) return d34InvalidEdges();
+        if (is_exit or is_panic) {
+            var ce = d34ClosedEdges();
+            return ce;
+        }
+        if (!acc.continuing) return d34ClosedEdges();
+        if (demand_effects != @intCast(u8, 0)) {
+            var be = d34EndEdges(node_idx, false);
+            if (acc.closed) be.has_closed = true;
+            return be;
+        }
+        if (diag_mod.diagnosticCollectorNodeWasMarked(self.diag, node_idx)) return d34InvalidEdges();
+        var bt = d34TypeOf(self, node_idx);
+        if (bt == type_mod.TYPE_VOID or bt == type_mod.TYPE_NORETURN) {
+            var bv = d34EndEdges(node_idx, false);
+            if (acc.closed) bv.has_closed = true;
+            return bv;
+        }
+        if (bt == @intCast(u32, 0) or bt == type_mod.TYPE_UNDEFINED) {
+            var bu = d34EndEdges(node_idx, false);
+            if (acc.closed) bu.has_closed = true;
+            return bu;
+        }
+        var bvv = d34EmptyEdges();
+        bvv.has_value = true;
+        bvv.has_closed = acc.closed;
+        d34CheckValue(self, node_idx, bt, expected, &bvv);
+        return bvv;
+    }
+    if (kind == AstKind.try_expr or kind == AstKind.orelse_expr) {
+        var acc = D34Accum{ .continuing = true, .closed = false, .invalid = false };
+        if (node.child_0 != @intCast(u32, 0)) d34AccumExpr(self, node.child_0, wc, &acc);
+        if (kind == AstKind.orelse_expr and node.child_1 != @intCast(u32, 0)) {
+            if (!acc.invalid and acc.continuing) {
+                var fb = d34AnalyzeExpr(self, node.child_1, demand_effects, expected, wc);
+                if (fb.has_invalid) acc.invalid = true;
+                if (fb.has_closed) acc.closed = true;
+                if (!fb.has_value and !fb.has_end) acc.continuing = false;
+            }
+        }
+        if (acc.invalid) return d34InvalidEdges();
+        if (!acc.continuing) return d34ClosedEdges();
+        if (demand_effects != @intCast(u8, 0)) {
+            var te = d34EndEdges(node_idx, false);
+            if (acc.closed) te.has_closed = true;
+            return te;
+        }
+        var tt = d34TypeOf(self, node_idx);
+        if (tt == type_mod.TYPE_VOID or tt == type_mod.TYPE_NORETURN) {
+            var tv = d34EndEdges(node_idx, false);
+            if (acc.closed) tv.has_closed = true;
+            return tv;
+        }
+        if (tt == @intCast(u32, 0) or tt == type_mod.TYPE_UNDEFINED) return d34InvalidEdges();
+        var tve = d34EmptyEdges();
+        tve.has_value = true;
+        tve.has_closed = acc.closed;
+        d34CheckValue(self, node_idx, tt, expected, &tve);
+        return tve;
+    }
+    if (kind == AstKind.plain_assign or semaIsAssignmentKind(kind)) {
+        var discard_rhs: bool = false;
+        if (kind == AstKind.plain_assign and node.child_0 != @intCast(u32, 0)) {
+            var lhs_nd = ast_mod.astStoreNodeAt(self.store, node.child_0);
+            if (lhs_nd.kind == AstKind.ident_expr and ast_mod.astStoreIdentifier(self.store, node.child_0) == self.discard_name_id) discard_rhs = true;
+        }
+        var acc = D34Accum{ .continuing = true, .closed = false, .invalid = false };
+        if (!discard_rhs and node.child_0 != @intCast(u32, 0)) d34AccumExpr(self, node.child_0, wc, &acc);
+        if (node.child_1 != @intCast(u32, 0)) {
+            if (!acc.invalid and acc.continuing) {
+                var rhs_eff: u8 = @intCast(u8, 0);
+                if (discard_rhs) rhs_eff = @intCast(u8, 1);
+                var re = d34AnalyzeExpr(self, node.child_1, rhs_eff, @intCast(u32, 0), wc);
+                if (re.has_invalid) acc.invalid = true;
+                if (re.has_closed) acc.closed = true;
+                if (!re.has_value and !re.has_end) acc.continuing = false;
+            }
+        }
+        if (acc.invalid) return d34InvalidEdges();
+        if (!acc.continuing) return d34ClosedEdges();
+        var ae = d34EndEdges(node_idx, false);
+        if (acc.closed) ae.has_closed = true;
+        return ae;
+    }
+    if (semaD34HandlerIsStmtKind(kind)) {
+        var sres = d34WalkStmt(self, node_idx, wc);
+        return d34EdgesFromStmt(sres, node_idx);
+    }
+    var acc = D34Accum{ .continuing = true, .closed = false, .invalid = false };
+    d34AccumChildren(self, node_idx, wc, &acc);
+    if (acc.invalid) return d34InvalidEdges();
+    if (!acc.continuing) return d34ClosedEdges();
+    if (demand_effects != @intCast(u8, 0)) {
+        var ge = d34EndEdges(node_idx, false);
+        if (acc.closed) ge.has_closed = true;
+        return ge;
+    }
+    if (kind == AstKind.undefined_literal) {
+        var ue = d34EmptyEdges();
+        ue.has_value = true;
+        ue.has_closed = acc.closed;
+        d34CheckValue(self, node_idx, type_mod.TYPE_UNDEFINED, expected, &ue);
+        return ue;
+    }
+    if (kind == AstKind.ident_expr) {
+        var it = d34TypeOf(self, node_idx);
+        if (it == @intCast(u32, 0) or it == type_mod.TYPE_VOID) return d34InvalidEdges();
+    }
+    if (diag_mod.diagnosticCollectorNodeWasMarked(self.diag, node_idx)) {
+        var gt = d34TypeOf(self, node_idx);
+        if (gt == @intCast(u32, 0) or gt == type_mod.TYPE_VOID) return d34InvalidEdges();
+    }
+    var src = d34TypeOf(self, node_idx);
+    if (src == type_mod.TYPE_VOID or src == type_mod.TYPE_NORETURN) {
+        var le = d34EndEdges(node_idx, false);
+        if (acc.closed) le.has_closed = true;
+        return le;
+    }
+    if (src == @intCast(u32, 0) or src == type_mod.TYPE_UNDEFINED) {
+        var qe = d34EndEdges(node_idx, false);
+        if (acc.closed) qe.has_closed = true;
+        return qe;
+    }
+    var ve = d34EmptyEdges();
+    ve.has_value = true;
+    ve.has_closed = acc.closed;
+    d34CheckValue(self, node_idx, src, expected, &ve);
+    return ve;
+}
+
+fn d34WalkStmt(self: *SemanticAnalyzer, node_idx: u32, wc: *D34WalkCtx) D34Stmt {
+    if (node_idx == @intCast(u32, 0)) return D34Stmt{ .continues = true, .closes = false, .invalid = false };
+    wc.depth += @intCast(u32, 1);
+    defer wc.depth -= @intCast(u32, 1);
+    if (wc.depth > @intCast(u32, 400)) return D34Stmt{ .continues = false, .closes = false, .invalid = true };
+    var node = ast_mod.astStoreNodeAt(self.store, node_idx);
+    var kind = node.kind;
+    if (kind == AstKind.fn_decl) return D34Stmt{ .continues = true, .closes = false, .invalid = false };
+    if (kind == AstKind.block) {
+        var children_n = ast_mod.astStoreNodeExtraChildCount(self.store, node_idx);
+        var continues: bool = true;
+        var closes: bool = false;
+        var invalid: bool = false;
+        var i: usize = @intCast(usize, 0);
+        while (i < children_n) : (i += @intCast(usize, 1)) {
+            var ci = ast_mod.astStoreNodeExtraChildAt(self.store, node_idx, @intCast(u32, i));
+            var cs = d34WalkStmt(self, ci, wc);
+            if (cs.invalid) { invalid = true; break; }
+            if (cs.closes) closes = true;
+            if (!cs.continues) { continues = false; break; }
+        }
+        return D34Stmt{ .continues = continues, .closes = closes, .invalid = invalid };
+    }
+    if (kind == AstKind.return_stmt) {
+        var inv: bool = false;
+        if (node.child_0 != @intCast(u32, 0)) {
+            var re = d34AnalyzeExpr(self, node.child_0, @intCast(u8, 0), @intCast(u32, 0), wc);
+            if (re.has_invalid) inv = true;
+        }
+        return D34Stmt{ .continues = false, .closes = true, .invalid = inv };
+    }
+    if (kind == AstKind.break_stmt or kind == AstKind.continue_stmt) {
+        var label = ast_mod.astStoreNodePayload(self.store, node_idx);
+        var need_loop: bool = kind == AstKind.continue_stmt;
+        if (d34LabelIsLocal(wc, label, need_loop)) return D34Stmt{ .continues = true, .closes = false, .invalid = false };
+        return D34Stmt{ .continues = false, .closes = true, .invalid = false };
+    }
+    if (kind == AstKind.if_stmt) {
+        var cond = d34EmptyEdges();
+        if (node.child_0 != @intCast(u32, 0)) cond = d34AnalyzeExpr(self, node.child_0, @intCast(u8, 0), @intCast(u32, 0), wc);
+        if (cond.has_invalid) return D34Stmt{ .continues = false, .closes = false, .invalid = true };
+        if (!cond.has_value and !cond.has_end) return D34Stmt{ .continues = false, .closes = true, .invalid = false };
+        var fold = semanticAnalyzerIfComptimeCondition(self, node_idx);
+        if (fold) |fv| {
+            if (fv) {
+                if (node.child_1 == @intCast(u32, 0)) return D34Stmt{ .continues = true, .closes = false, .invalid = false };
+                return d34WalkStmt(self, node.child_1, wc);
+            } else {
+                if (node.child_2 == @intCast(u32, 0)) return D34Stmt{ .continues = true, .closes = false, .invalid = false };
+                return d34WalkStmt(self, node.child_2, wc);
+            }
+        }
+        var ts = D34Stmt{ .continues = true, .closes = false, .invalid = false };
+        if (node.child_1 != @intCast(u32, 0)) ts = d34WalkStmt(self, node.child_1, wc);
+        var es = D34Stmt{ .continues = true, .closes = false, .invalid = false };
+        if (node.child_2 != @intCast(u32, 0)) es = d34WalkStmt(self, node.child_2, wc);
+        return d34StmtMerge(ts, es);
+    }
+    if (kind == AstKind.while_stmt) {
+        var inv: bool = false;
+        if (node.child_0 != @intCast(u32, 0)) {
+            var ce = d34AnalyzeExpr(self, node.child_0, @intCast(u8, 0), @intCast(u32, 0), wc);
+            if (ce.has_invalid) inv = true;
+            if (!ce.has_value and !ce.has_end and ce.has_closed and !ce.has_invalid) return D34Stmt{ .continues = false, .closes = true, .invalid = false };
+        }
+        if (node.child_2 != @intCast(u32, 0)) {
+            var c2 = d34AnalyzeExpr(self, node.child_2, @intCast(u8, 0), @intCast(u32, 0), wc);
+            if (c2.has_invalid) inv = true;
+        }
+        if (node.child_1 != @intCast(u32, 0)) {
+            wc.loop_depth += @intCast(u32, 1);
+            var bs = d34WalkStmt(self, node.child_1, wc);
+            wc.loop_depth -= @intCast(u32, 1);
+            if (bs.invalid) inv = true;
+        }
+        return D34Stmt{ .continues = true, .closes = false, .invalid = inv };
+    }
+    if (kind == AstKind.for_stmt) {
+        var inv: bool = false;
+        if (node.child_0 != @intCast(u32, 0)) {
+            var pe = d34AnalyzeExpr(self, node.child_0, @intCast(u8, 0), @intCast(u32, 0), wc);
+            if (pe.has_invalid) inv = true;
+        }
+        if (node.child_1 != @intCast(u32, 0)) {
+            wc.loop_depth += @intCast(u32, 1);
+            var bs2 = d34WalkStmt(self, node.child_1, wc);
+            wc.loop_depth -= @intCast(u32, 1);
+            if (bs2.invalid) inv = true;
+        }
+        return D34Stmt{ .continues = true, .closes = false, .invalid = inv };
+    }
+    if (kind == AstKind.labeled_stmt) {
+        var label = ast_mod.astStoreNodePayload(self.store, node_idx);
+        var is_loop: u8 = @intCast(u8, 0);
+        if (node.child_0 != @intCast(u32, 0)) {
+            var inner = ast_mod.astStoreNodeAt(self.store, node.child_0);
+            if (inner.kind == AstKind.while_stmt or inner.kind == AstKind.for_stmt) is_loop = @intCast(u8, 1);
+        }
+        d34PushLabel(wc, label, is_loop);
+        var ls = D34Stmt{ .continues = true, .closes = false, .invalid = false };
+        if (node.child_0 != @intCast(u32, 0)) ls = d34WalkStmt(self, node.child_0, wc);
+        d34PopLabel(wc);
+        return ls;
+    }
+    if (kind == AstKind.var_decl) {
+        if (node.child_1 != @intCast(u32, 0)) {
+            var ie = d34AnalyzeExpr(self, node.child_1, @intCast(u8, 0), @intCast(u32, 0), wc);
+            if (ie.has_invalid) return D34Stmt{ .continues = false, .closes = false, .invalid = true };
+            var continues = ie.has_value or ie.has_end;
+            return D34Stmt{ .continues = continues, .closes = ie.has_closed, .invalid = false };
+        }
+        return D34Stmt{ .continues = true, .closes = false, .invalid = false };
+    }
+    if (kind == AstKind.defer_stmt or kind == AstKind.errdefer_stmt) {
+        var inv: bool = false;
+        if (node.child_0 != @intCast(u32, 0)) {
+            var ds = d34WalkStmt(self, node.child_0, wc);
+            if (ds.invalid) inv = true;
+        }
+        return D34Stmt{ .continues = true, .closes = false, .invalid = inv };
+    }
+    if (kind == AstKind.expr_stmt) {
+        var ee = d34AnalyzeExpr(self, node.child_0, @intCast(u8, 1), @intCast(u32, 0), wc);
+        return d34StmtFromExprStmt(ee);
+    }
+    if (kind == AstKind.unreachable_expr) return D34Stmt{ .continues = false, .closes = true, .invalid = false };
+    if (kind == AstKind.catch_expr or kind == AstKind.if_expr or kind == AstKind.swt_ex or kind == AstKind.block or kind == AstKind.paren_expr or kind == AstKind.fn_call or kind == AstKind.builtin_call or kind == AstKind.try_expr or kind == AstKind.orelse_expr) {
+        var ee2 = d34AnalyzeExpr(self, node_idx, @intCast(u8, 1), @intCast(u32, 0), wc);
+        return d34StmtFromEdges(ee2);
+    }
+    var ge = d34AnalyzeExpr(self, node_idx, @intCast(u8, 1), @intCast(u32, 0), wc);
+    return d34StmtFromEdges(ge);
+}
+
+fn d34SubtreeHasCatch(self: *SemanticAnalyzer, root_idx: u32) bool {
+    if (root_idx == @intCast(u32, 0)) return false;
+    var stack: [512]u32 = undefined;
+    var sp: usize = @intCast(usize, 0);
+    stack[sp] = root_idx;
+    sp += @intCast(usize, 1);
+    while (sp > @intCast(usize, 0)) {
+        sp -= @intCast(usize, 1);
+        var ni = stack[sp];
+        if (ni == @intCast(u32, 0)) continue;
+        var nd = ast_mod.astStoreNodeAt(self.store, ni);
+        if (nd.kind == AstKind.catch_expr) return true;
+        if (ast_mod.nodeHasNodeExtraChildren(nd.kind) or nd.kind == AstKind.builtin_call) {
+            var ec_n = ast_mod.astStoreNodeExtraChildCount(self.store, ni);
+            var ei: u32 = @intCast(u32, 0);
+            while (ei < ec_n) : (ei += @intCast(u32, 1)) {
+                if (sp >= @intCast(usize, 512)) return true;
+                stack[sp] = ast_mod.astStoreNodeExtraChildAt(self.store, ni, ei);
+                sp += @intCast(usize, 1);
+            }
+        }
+        if (nd.child_2 != @intCast(u32, 0) and ast_mod.nodeChildIsNode(nd.kind, @intCast(u8, 2))) {
+            if (sp >= @intCast(usize, 512)) return true;
+            stack[sp] = nd.child_2;
+            sp += @intCast(usize, 1);
+        }
+        if (nd.child_1 != @intCast(u32, 0) and ast_mod.nodeChildIsNode(nd.kind, @intCast(u8, 1))) {
+            if (sp >= @intCast(usize, 512)) return true;
+            stack[sp] = nd.child_1;
+            sp += @intCast(usize, 1);
+        }
+        if (nd.child_0 != @intCast(u32, 0) and ast_mod.nodeChildIsNode(nd.kind, @intCast(u8, 0))) {
+            if (sp >= @intCast(usize, 512)) return true;
+            stack[sp] = nd.child_0;
+            sp += @intCast(usize, 1);
+        }
+    }
+    return false;
+}
+
+pub fn semanticAnalyzerD34ValidateModule(self: *SemanticAnalyzer, root_idx: u32) void {
+    if (root_idx == @intCast(u32, 0)) return;
+    var decls_n = ast_mod.astStoreNodeExtraChildCount(self.store, root_idx);
+    var di: usize = @intCast(usize, 0);
+    while (di < decls_n) : (di += @intCast(usize, 1)) {
+        var decl_idx = ast_mod.astStoreNodeExtraChildAt(self.store, root_idx, @intCast(u32, di));
+        var decl = ast_mod.astStoreNodeAt(self.store, decl_idx);
+        if (decl.kind == AstKind.fn_decl and decl.child_0 != @intCast(u32, 0)) {
+            if (d34SubtreeHasCatch(self, decl.child_0)) {
+                var wc = D34WalkCtx{ .labels = undefined, .label_is_loop = undefined, .label_len = @intCast(usize, 0), .loop_depth = @intCast(u32, 0), .depth = @intCast(u32, 0) };
+                _ = d34WalkStmt(self, decl.child_0, &wc);
+            }
+        } else if (decl.kind == AstKind.var_decl and decl.child_1 != @intCast(u32, 0)) {
+            if (d34SubtreeHasCatch(self, decl.child_1)) {
+                var wc2 = D34WalkCtx{ .labels = undefined, .label_is_loop = undefined, .label_len = @intCast(usize, 0), .loop_depth = @intCast(u32, 0), .depth = @intCast(u32, 0) };
+                _ = d34AnalyzeExpr(self, decl.child_1, @intCast(u8, 0), @intCast(u32, 0), &wc2);
+            }
+        }
+    }
 }

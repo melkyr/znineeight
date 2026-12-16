@@ -124,6 +124,7 @@ pub const CompilerContext = struct {
     error_code_registry: hash_mod.U32ToU32Map,
     call_arg_types: hash_mod.U32ToU32Map,
     call_param_map: hash_mod.U32ToU32Map,
+    d34_facts: hash_mod.U32ToU32Map,
     comptime_folds: ce_mod.ComptimeFoldTable,
     // M2 T1C-F: the shared const-init classification (decl node -> tree root)
     // built by `phase_ConstInit`; consumed by the storage walk, lowering
@@ -377,6 +378,7 @@ pub fn main(argc: i32, argv: [*]*const u8) void {
      var call_arg_types = hash_mod.u32ToU32MapInit(&compiler_alloc.module);
      var call_param_map = hash_mod.u32ToU32MapInit(&compiler_alloc.module);
      var comptime_folds = ce_mod.comptimeFoldTableInitSized(&compiler_alloc.module, @intCast(usize, fold_hint));
+     var d34_facts = hash_mod.u32ToU32MapInit(&compiler_alloc.module);
      var const_inits = const_init_eval.constInitTableInit(&compiler_alloc.emission);
      // P4 fix round 2: the emission classification state (maps on the
      // permanent arena; the three group maps are re-inited at capacity and
@@ -424,6 +426,7 @@ pub fn main(argc: i32, argv: [*]*const u8) void {
         .call_arg_types = call_arg_types,
         .call_param_map = call_param_map,
         .comptime_folds = comptime_folds,
+        .d34_facts = d34_facts,
         .const_inits = const_inits,
         .exported = exported,
         .suspending_fns = suspending_fns,
@@ -865,8 +868,22 @@ fn phase_SemanticAnalysis(ctx: *CompilerContext) void {
             }
         }
     }
-
+    // D34 final validation pass: after every body binding walk and early
+    // module-initializer round, publish final catch demand/outcome facts once.
+    var d34_mods = mr_mod.moduleRegistryGetModules(ctx.module_reg);
+    var d34_mi: usize = 0;
+    while (d34_mi < d34_mods.len) : (d34_mi += 1) {
+        alloc_mod.sandReset(&ctx.alloc.scratch);
+        var d34_root = d34_mods[d34_mi].ast_root;
+        if (d34_root == @intCast(u32, 0)) continue;
+        var d34_src = d34_mods[d34_mi].source_file_id;
+        var d34_sa = sa_mod.semanticAnalyzerInit(&ctx.alloc.scratch, ctx.resolved_types, ctx.diag, ctx.typereg, ctx.symbol_reg, ctx.store, d34_mods[d34_mi].id, d34_src, ctx.coercion_table, &ctx.enum_value_table, &ctx.tuple_index_table, &ctx.error_code_registry, ctx.interner, &ctx.call_arg_types, &ctx.call_param_map, ctx.module_reg, &ctx.suspending_fns);
+        d34_sa.comptime_folds = &ctx.comptime_folds;
+        d34_sa.d34_facts = &ctx.d34_facts;
+        sa_mod.semanticAnalyzerD34ValidateModule(&d34_sa, d34_root);
+    }
 }
+
 
 
 
@@ -1022,6 +1039,7 @@ fn phase_LIRLowering(ctx: *CompilerContext) void {
         .error_code_registry = &ctx.error_code_registry,
         .call_arg_types = &ctx.call_arg_types,
         .comptime_folds = &ctx.comptime_folds,
+        .d34_facts = &ctx.d34_facts,
         .const_inits = &ctx.const_inits,
         .source_file_id = @intCast(u32, 0),
         .safe_checks = ctx.cli.safe_checks,

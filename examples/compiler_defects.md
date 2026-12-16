@@ -5,7 +5,7 @@ Fixed defects and closed investigations were removed at Phase 2.5 Task 6
 (2026-10-29); their history lives in git and the SDD reports. IDs are stable —
 deleted numbers are not reused. Next free slot: **D39**.
 
-Open: **D21, D32, D33, D34, D37, D38**.
+Open: **D21, D32, D33, D37, D38**.
 
 Closed at the 2026-12-03 compiler critical-defect fixes closeout (IDs preserved,
 not renumbered, sections kept below for history): **D17, D18, D22, D23, D24,
@@ -42,7 +42,12 @@ compiler-defect F8 (`fix(lower): type undefined struct and union literal
 fields`; fixed point `21441eaa2970ca2de3a8243bc02f9c0d`, hop2 == hop3),
 approving Option A array-field skip, duplicate-type tagged-union
 `field_name_id` preservation (operator ruling A expanded emitted-C movers),
-and Option D1 docs; see its section.
+and Option D1 docs; see its section. **D34** was closed by the 2026-12-16
+compiler-defect F9 (`fix(catch): reject valueless consumed catch fallbacks`;
+fixed point `a7741dbec122b8877b53b4262308fd3c`, hop2 == hop3), adopting
+operator-approved Option B: consumed non-void `catch` rejects valueless
+continuing fallbacks/unproved wrappers with diagnostic GREEN (R2 corpus
+`FAIL → GREEN`, zero frozen-1124 classification movers, pin 478); see its section.
 
 Open-defect repro normalization and root-cause investigation are tracked by the
 R/I/F plan `docs/superpowers/plans/2026-12-15-compiler-defects-ri-plan.md`;
@@ -1464,16 +1469,25 @@ gate battery.
 (§Root cause and emitted C); P5-M3 design §6/§9,
 `docs/superpowers/specs/2026-12-06-z98-p5-m3-codecs-pixels-design.md`; seed v165;
 Task 11d report.
-
 ---
 
 ## D34 — Indirect destination `out.* = fallible() catch { noreturn(); }` emits `aggregate = pointer`
 
-**Status:** OPEN (2026-12-07, seed v166; no compiler fix authorized). Found while
-building the Task 13 apps; an app-local workaround is used. Doc-only entry.
+**Status:** CLOSED (2026-12-16, D34/F9 `fix(catch): reject valueless consumed
+catch fallbacks`; Option B; self-host fixed point
+`a7741dbec122b8877b53b4262308fd3c`, hop2 == hop3; ID preserved; historical
+seed-v166/v179 provenance retained below). The former runtime contract was
+retired by operator Option B: the unchanged `main.zig` wrapper-call fixture is
+now a clean front-end negative test (`--check`/emit/dump rc 2, one
+`error[3000]: catch fallback can continue without a value required by this
+catch` at line 7, zero `.c`, corpus `FAIL → GREEN`), enforced by durable gate
+`D34_catch_consumed_reject`; direct-terminator and matrix controls live under
+`repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/` (see
+`repro/mi_matrix/d34_catch_noreturn_indirect_xmod/NOTES.md`).
 
-**R2 mi_matrix durable repro:** `repro/mi_matrix/d34_catch_noreturn_indirect_xmod/`
-(dump rc 0; gcc rc 1 `aggregate = pointer`; GREEN `D34=7`, rc 0).
+**Historical R2 mi_matrix durable repro:**
+`repro/mi_matrix/d34_catch_noreturn_indirect_xmod/` (historical dump rc 0; gcc
+rc 1 `aggregate = pointer`; retired runtime GREEN `D34=7`, rc 0).
 
 **Symptom.** A fallible call assigned through a pointer destination with a
 `catch { noreturn(); }` error path dumps cleanly (`--dump-c89` rc 0, no

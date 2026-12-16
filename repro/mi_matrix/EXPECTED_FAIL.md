@@ -14492,15 +14492,29 @@ Compiler: `/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637
 All four are runtime-contract fixtures with committed `expected.txt`/`expected.rc`
 (tracked as intentional current RED under `run_fixtures.sh` until fixed).
 
-### D34 — Task R2
+### D34 — Task R2 + F9
 
-| Defect | Fixture | Current observed RED (seed v179) | GREEN contract |
-|--------|---------|----------------------------------|----------------|
+Historical Task R2 observed RED on seed v179
+`/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637`):
+
+| Defect | Fixture | Historical RED (seed v179) | Historical runtime contract (retired) |
+|--------|---------|----------------------------|---------------------------------------|
 | D34 | `repro/mi_matrix/d34_catch_noreturn_indirect_xmod/` | dump/check rc 0; gcc rc 1 `incompatible types when assigning to type ... from type ... *` (`aggregate = pointer`) | dump/gcc/build/run rc 0; stdout `D34=7\n`, rc 0 |
 
-Compiler: `/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637`).
-Runtime-contract fixture with committed `expected.txt`/`expected.rc` (tracked as
-intentional current RED under `run_fixtures.sh` until fixed).
+D34/F9 (2026-12-16, operator-approved Option B) supersedes the runtime contract
+with diagnostic GREEN; the committed `expected.txt`/`expected.rc` goldens were
+retired and the historical evidence is preserved in the fixture's `NOTES.md`.
+The unchanged `main.zig` (`die()` exiting-wrapper fallback) now rejects in both
+modes with level-0 `error[3000]`: `catch fallback can continue without a value
+required by this catch` at the handler tail (line 7), rc 2, zero `.c`; corpus
+class moves `FAIL → GREEN`. Durable check `D34_catch_consumed_reject` in
+`scripts/compiler/gate_compiler_defects.sh` verifies isolated-CWD/destination
+rc 2, exactly one missing-value diagnostic, and only the whitelisted pre-sema
+scratch files. Positive direct-terminator and matrix controls live under the
+fixture's `regress/`; final fixed point `a7741dbec122b8877b53b4262308fd3c`
+(hop2 == hop3), zero frozen-1124 classification movers (permitted effects-only
+discard layout changes may alter emitted C without changing frozen class),
+pin 478.
 
 ### D35 — Task R3 + F8
 

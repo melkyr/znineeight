@@ -752,14 +752,25 @@ lowerExpr(inner) → inner_temp
 → join_bb: return payload
 ```
 
-#### Catch Expression
+#### Catch Expression (updated 2026-12-16 — D34/F9 Option B)
+
 ```
 lowerExpr(lhs) → lhs_temp
 .check_error → .branch{ is_err, err_bb, ok_bb }
-→ err_bb: .unwrap_error_code → bind capture → lowerExpr(handler) → materializeInto → .assign(join_temp) → .jump(join_bb)
+value-demand catch:
+→ err_bb: capture? .unwrap_error_code → bind capture → lowerExprOrBlock(handler)
+           → if handler edge continues: materializeInto → .assign(join_temp) → .jump(join_bb)
+           → terminated edge: no join operand/jump
 → ok_bb: .unwrap_error_payload → .assign(join_temp) → .jump(join_bb)
 → join_bb: return join_temp
+effects-only catch (direct `_ =` RHS / statement root, non-void payload):
+→ no payload join temp, no success unwrap/store, no error materialize/store, no final read
+→ err_bb: capture? .unwrap_error_code → bind capture → lowerExprOrBlock(handler) → .jump(join_bb) if unterminated
+→ ok_bb: .jump(join_bb)
+→ join_bb: return TEMP_NONE (discard boundary accepts the no-result delivery)
 ```
+
+D34/F9: Sema's final validation publishes demand/outcome facts (`d34_facts`) that lower the marked catch and any effects continuation `if`/`switch` joins. A consumed non-void catch only accepts continuing typed value edges or closed paths (direct `@exit`/`@panic`/`unreachable`/`return`/outward `break`/`continue`); an unproved wrapper call is rejected in sema (Option B) so lowering never sees it as a value edge. Effects-only catches lower effect-producing operands/handlers and control joins without allocating or reading a payload temp; effects-only branch joins in enclosing `if_expr`/`swt_ex` are control-only with no result temp/assign. `E!void` keeps its no-payload-obligation existing path; direct terminators retain existing jump/cleanup sequences, and closed handler prefixes stop lowering later fallthrough work.
 
 **[FE (D8)] capture type:** the `err_bb` capture temp and its `decl_local` are typed with the error
 union's `error_set` (`eu_items[payload_idx].error_set`), exactly the type sema registers for the
