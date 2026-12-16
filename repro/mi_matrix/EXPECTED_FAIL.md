@@ -14527,15 +14527,38 @@ D36/F3 fixed closure on `/tmp/z98-f-plan/f3/zig1_5_clean` (self-host fixed point
 | D36 | `regress/direct_struct.zig`, `direct_slice.zig`, `direct_array.zig` | direct aggregate return emit/gcc/build/run rc 0, GCC `-Werror` clean; safe `zig_poison_fill`, fast `= {0}` / typed array zero loop |
 | D36 | `regress/typed_local_struct.zig`, `typed_local_slice.zig`, `typed_local_array.zig`, `direct_scalar.zig` | emit/gcc/build/run rc 0; typed-local/scalar main C byte-identical to F2 baseline |
 
-### D29 — Task R5
+### D29 — Task R5 + F5
+
+Historical Task R5 observed RED on seed v179
+`/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637`):
 
 | Defect | Fixture | Current observed RED (seed v179) | GREEN contract |
 |--------|---------|----------------------------------|----------------|
 | D29 | `repro/mi_matrix/d29_hidden_name_exported_xmod/` | check/dump rc 0; gcc/build rc 0 with pointer-conversion warnings; runtime silent wrong pointer-derived garbage (varies by run), rc 0; runner `NONDETERMINISTIC` | dump/gcc/build/run rc 0; stdout `7 2 8\n`, rc 0 |
 
-Compiler: `/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637`).
-Runtime-contract fixture with committed `expected.txt`/`expected.rc` (tracked as
-intentional current RED under `run_fixtures.sh` until fixed).
+D29/F5 fixed closure on `/tmp/z98-f-plan/f5/zig1_5_clean` (self-host fixed point
+`66498e65434d59f876cf01939c3bb45a`, hop1 == hop2, explicit hop3 == hop2),
+both `-ffast` and `-fsafe`: Option H2 respells all four hidden array-result
+literal sites to `Z98_array_result` with zero mangler edits, and
+`semanticAnalyzerGateReservedCName` rejects module- and block-scope
+`export`/`extern` names starting `Z98_` with marked level-0 `error[3000]`
+(`exported symbol name '<name>' uses compiler-reserved 'Z98_' prefix` /
+`extern symbol name '<name>' uses compiler-reserved 'Z98_' prefix`).
+
+| Defect | Fixture/probe | D29/F5 observed GREEN |
+|--------|---------------|-----------------------|
+| D29 | `repro/mi_matrix/d29_hidden_name_exported_xmod/` | dump/gcc/build/run rc 0, 0 warnings; stdout `7 2 8\n`, rc 0, 3x deterministic; emitted C has `int zT_array_result;` and `... *Z98_array_result` / `(*Z98_array_result)` |
+| D29 | `regress/reserved_*_{module,block}.zig` (10 reserved probe files) | all 10: check/dump rc 2, 0 `.c`, exactly one `error[3000]`, exact message matched (both modes); block-scope `fn_decl` rejection works |
+| D29 | `regress/accepted_user_local_param.zig` | both modes dump/build/run rc 0; stdout `5 6 7 41 42 43\n`; emitted `Z98_array_result` hidden param + `z_Z98_array_result` user param/local |
+| D29 | `regress/accepted_export_zT_array_result.zig` | both modes dump/build/run rc 0; stdout `7 2 8\n`; emitted `int zT_array_result;` ABI-exact |
+
+Compiler: `/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637`)
+for the historical RED row; `/tmp/z98-f-plan/f5/zig1_5_clean` for F5 GREEN.
+Runtime-contract fixture's committed `expected.txt`/`expected.rc` now pass under
+`run_fixtures.sh` and `run_crypto_safe.sh`. Corpus classify: 1461 dirs
+byte-identical to F4 (zero movers; D29 was compile-class OK before), frozen-1124
+0 movers, `expected_dirs.txt` 478 unchanged, 8 emission pins unchanged,
+`emit_support` 9/9, warning-clean OK, `gate_compiler_defects.sh` OK.
 
 ### D30 — Task R6 + F4
 

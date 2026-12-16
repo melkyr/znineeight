@@ -2312,7 +2312,7 @@ pub fn emitFunctionSignature(emitter: *C89Emitter, lir_fn: *LirFunction) void {
     if (hidden) {
         var hc = getCTypeName(emitter.registry, emitter.mangler, lir_fn.return_type);
         bufferedWriterWrite(&emitter.writer, hc);
-        var hp: []const u8 = " *zT_array_result";
+        var hp: []const u8 = " *Z98_array_result";
         bufferedWriterWrite(&emitter.writer, hp);
     }
     if (hidden) {
@@ -8181,7 +8181,7 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                 bufferedWriterWrite(&emitter.writer, rv_cn);
                 var s1: []const u8 = " zT_ret_void = {0};\n";
                 bufferedWriterWrite(&emitter.writer, s1);
-                emitArrayValueCopy(emitter, rv_rt, "(*zT_array_result)", "zT_ret_void", .stored);
+                emitArrayValueCopy(emitter, rv_rt, "(*Z98_array_result)", "zT_ret_void", .stored);
                 bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
                 var s2: []const u8 = "return;\n";
                 bufferedWriterWrite(&emitter.writer, s2);
@@ -8401,7 +8401,7 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
             if (hiddenResultEligible(emitter, emitter.current_fn.return_type, emitter.current_fn.is_extern, emitter.current_fn.is_export)) {
                 var rv = resolveTempName(emitter, v);
                 var rv_copy_form = arraySourceFormForTemp(emitter, emitter.current_fn.return_type, v);
-                emitArrayValueCopy(emitter, emitter.current_fn.return_type, "(*zT_array_result)", rv, rv_copy_form);
+                emitArrayValueCopy(emitter, emitter.current_fn.return_type, "(*Z98_array_result)", rv, rv_copy_form);
                 bufferedWriterWriteIndent(&emitter.writer, emitter.indent);
                 var s: []const u8 = "return;\n";
                 bufferedWriterWrite(&emitter.writer, s);
@@ -9390,7 +9390,7 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                 emitCalleeExpr(emitter, tc_callee_tid, fn_name, emitter.current_fn.module_id, tc.is_extern);
                 var hto: []const u8 = "(";
                 bufferedWriterWrite(&emitter.writer, hto);
-                var htr: []const u8 = "zT_array_result";
+                var htr: []const u8 = "Z98_array_result";
                 bufferedWriterWrite(&emitter.writer, htr);
                 if (tc.args_count > @intCast(u32, 0)) {
                     var htc: []const u8 = ", ";

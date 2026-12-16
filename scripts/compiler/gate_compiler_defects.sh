@@ -64,6 +64,23 @@ D25|repro/compiler_defects/D25_fixed_array_return/main.zig|run|2 6
 F2_collision|repro/compiler_defects/F2_array_transport/array_result_name_collision.zig|run|5 6 7
 F2_exported|repro/compiler_defects/F2_array_transport/exported_array_return.zig|build_fail|declared as function returning an array
 F2_extern|repro/compiler_defects/F2_array_transport/extern_array_return.zig|build_fail|declared as function returning an array
+D29|repro/mi_matrix/d29_hidden_name_exported_xmod/main.zig|run_emit|7 2 8 | contains "int zT_array_result;"
+D29_hidden_signature|repro/mi_matrix/d29_hidden_name_exported_xmod/main.zig|run_emit|7 2 8 | contains " *Z98_array_result"
+D29_hidden_ret|repro/mi_matrix/d29_hidden_name_exported_xmod/main.zig|run_emit|7 2 8 | contains "(*Z98_array_result)"
+D29_tail_forward|repro/compiler_defects/I9_array_sources/nested_tail_parameter.zig|run_emit| | contains "pass(Z98_array_result, "
+D29_no_old_hidden_name|repro/compiler_defects/D25_fixed_array_return/main.zig|run_emit|2 6 | not_contains "zT_array_result"
+D29_accepted_export_abi|repro/mi_matrix/d29_hidden_name_exported_xmod/regress/accepted_export_zT_array_result.zig|run_emit|7 2 8 | contains "int zT_array_result;"
+D29_accepted_local_param|repro/mi_matrix/d29_hidden_name_exported_xmod/regress/accepted_user_local_param.zig|run_emit|5 6 7 41 42 43 | contains "z_Z98_array_result"
+D29_reserved_export_var_module|repro/mi_matrix/d29_hidden_name_exported_xmod/regress/reserved_export_var_module.zig|reject_3000|1;;exported symbol name 'Z98_export_var_module' uses compiler-reserved 'Z98_' prefix
+D29_reserved_export_const_module|repro/mi_matrix/d29_hidden_name_exported_xmod/regress/reserved_export_const_module.zig|reject_3000|1;;exported symbol name 'Z98_export_const_module' uses compiler-reserved 'Z98_' prefix
+D29_reserved_export_fn_module|repro/mi_matrix/d29_hidden_name_exported_xmod/regress/reserved_export_fn_module.zig|reject_3000|1;;exported symbol name 'Z98_export_fn_module' uses compiler-reserved 'Z98_' prefix
+D29_reserved_extern_var_module|repro/mi_matrix/d29_hidden_name_exported_xmod/regress/reserved_extern_var_module.zig|reject_3000|1;;extern symbol name 'Z98_extern_var_module' uses compiler-reserved 'Z98_' prefix
+D29_reserved_extern_fn_module|repro/mi_matrix/d29_hidden_name_exported_xmod/regress/reserved_extern_fn_module.zig|reject_3000|1;;extern symbol name 'Z98_extern_fn_module' uses compiler-reserved 'Z98_' prefix
+D29_reserved_export_var_block|repro/mi_matrix/d29_hidden_name_exported_xmod/regress/reserved_export_var_block.zig|reject_3000|1;;exported symbol name 'Z98_export_var_block' uses compiler-reserved 'Z98_' prefix
+D29_reserved_export_const_block|repro/mi_matrix/d29_hidden_name_exported_xmod/regress/reserved_export_const_block.zig|reject_3000|1;;exported symbol name 'Z98_export_const_block' uses compiler-reserved 'Z98_' prefix
+D29_reserved_export_fn_block|repro/mi_matrix/d29_hidden_name_exported_xmod/regress/reserved_export_fn_block.zig|reject_3000|1;;exported symbol name 'Z98_export_fn_block' uses compiler-reserved 'Z98_' prefix
+D29_reserved_extern_var_block|repro/mi_matrix/d29_hidden_name_exported_xmod/regress/reserved_extern_var_block.zig|reject_3000|1;;extern symbol name 'Z98_extern_var_block' uses compiler-reserved 'Z98_' prefix
+D29_reserved_extern_fn_block|repro/mi_matrix/d29_hidden_name_exported_xmod/regress/reserved_extern_fn_block.zig|reject_3000|1;;extern symbol name 'Z98_extern_fn_block' uses compiler-reserved 'Z98_' prefix
 I9_deref_return|repro/compiler_defects/I9_array_sources/deref_return.zig|run|
 I9_nested_parameter_return|repro/compiler_defects/I9_array_sources/nested_parameter_return.zig|run|
 I9_nested_parameter_local|repro/compiler_defects/I9_array_sources/nested_parameter_local.zig|run|
@@ -227,6 +244,45 @@ while IFS='|' read -r id entry mode expected; do
                 bad "$id dump_fail missing '$expected'"
                 sed -n '1,30p' "$out/dump.log" >&2
             fi
+            ;;
+        reject_3000)
+            mkdir -p "$out"
+            reject_count="${expected%%;;*}"
+            reject_msg="${expected#*;;}"
+            if [ "$reject_count" = "$expected" ] || [ "$reject_msg" = "$expected" ]; then
+                bad "$id reject_3000 malformed '<count>;;<message>' expected '$expected'"
+                continue
+            fi
+            for reject_flag in -ffast -fsafe; do
+                reject_tag="${reject_flag#-}"
+                reject_dir="$out/$reject_tag"
+                mkdir -p "$reject_dir/out"
+                if "$ZIG1" -I "$ROOT/sf/src" "$reject_flag" --check "$entry" >"$reject_dir/check.log" 2>&1; then
+                    check_rc=0
+                else
+                    check_rc=$?
+                fi
+                if "$ZIG1" -I "$ROOT/sf/src" "$reject_flag" --dump-c89 --output-dir "$reject_dir/out" "$entry" >"$reject_dir/dump.log" 2>&1; then
+                    dump_rc=0
+                else
+                    dump_rc=$?
+                fi
+                reject_c_count="$(find "$reject_dir/out" -maxdepth 1 -type f -name '*.c' 2>/dev/null | wc -l | tr -d ' ')"
+                check_e_count="$(grep -c 'error\[3000\]' "$reject_dir/check.log" 2>/dev/null || true)"
+                dump_e_count="$(grep -c 'error\[3000\]' "$reject_dir/dump.log" 2>/dev/null || true)"
+                if [ "$check_rc" -eq 2 ] && [ "$dump_rc" -eq 2 ] && \
+                   [ "$reject_c_count" -eq 0 ] && \
+                   [ "$check_e_count" -eq "$reject_count" ] && \
+                   [ "$dump_e_count" -eq "$reject_count" ] && \
+                   grep -F -q -- "error[3000]: $reject_msg" "$reject_dir/check.log" && \
+                   grep -F -q -- "error[3000]: $reject_msg" "$reject_dir/dump.log"; then
+                    ok "$id reject_3000 $reject_tag rc 2/0C/$reject_count error[3000]"
+                else
+                    bad "$id reject_3000 $reject_tag check=$check_rc dump=$dump_rc c=$reject_c_count check_e=$check_e_count dump_e=$dump_e_count"
+                    sed -n '1,10p' "$reject_dir/check.log" >&2
+                    sed -n '1,10p' "$reject_dir/dump.log" >&2
+                fi
+            done
             ;;
         emit_contains)
             if ! dump_case "$id" "$entry" "-osw"; then

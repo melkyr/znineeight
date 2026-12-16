@@ -840,6 +840,7 @@ fn phase_SemanticAnalysis(ctx: *CompilerContext) void {
         while (di < @intCast(usize, decls_n)) : (di += 1) {
             var decl_idx = ast_mod.astStoreNodeExtraChildAt(ctx.store, ast_root, @intCast(u32, di));
             var decl = ast_mod.astStoreNodeAt(ctx.store, decl_idx);
+            if (sa_mod.semanticAnalyzerGateReservedCName(&sa, decl_idx)) { continue; }
             var dn: []const u8 = "DN"; pal.markerWrite(dn);
             if (decl.kind == AstKind.fn_decl) {
                 if (decl.child_0 != 0) {

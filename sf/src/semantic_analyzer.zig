@@ -2483,6 +2483,50 @@ fn semanticAnalyzerGatePackedUnionMembers(self: *SemanticAnalyzer, union_node_id
     semanticAnalyzerGatePackedMembers(self, union_node_idx, module_id, @intCast(u8, 1));
 }
 
+
+// D29/F5: `Z98_` is the compiler-reserved C identifier prefix (the hidden
+// fixed-array result parameter is `Z98_array_result`). Non-export/non-extern
+// users are already remangled by `nameManglerMintRaw`; public `export` and raw
+// `extern` declarations must stay ABI-exact, so a `Z98_`-prefixed one is
+// rejected at semantic analysis for module and block-scope declarations.
+// Returns true when the declaration is rejected.
+pub fn semanticAnalyzerGateReservedCName(self: *SemanticAnalyzer, decl_node: u32) bool {
+    if (decl_node == @intCast(u32, 0)) return false;
+    var dnode = ast_mod.astStoreNodeAt(self.store, decl_node);
+    var name_id: u32 = @intCast(u32, 0);
+    if (dnode.kind == AstKind.fn_decl) {
+        var proto = self.store.fn_protos.items[@intCast(usize, ast_mod.astStoreNodePayload(self.store, decl_node))];
+        name_id = proto.name_id;
+    } else if (dnode.kind == AstKind.var_decl) {
+        name_id = ast_mod.astStoreNodePayload(self.store, decl_node);
+    } else {
+        return false;
+    }
+    var is_export = (dnode.flags & @intCast(u8, 0x08)) != @intCast(u8, 0);
+    var is_extern = (dnode.flags & @intCast(u8, 0x04)) != @intCast(u8, 0);
+    if (!is_export and !is_extern) return false;
+    var name = interner_mod.stringInternerGet(self.interner, name_id);
+    if (name.len < @intCast(usize, 4)) return false;
+    if (name[0] != @intCast(u8, 'Z')) return false;
+    if (name[1] != @intCast(u8, '9')) return false;
+    if (name[2] != @intCast(u8, '8')) return false;
+    if (name[3] != @intCast(u8, '_')) return false;
+    if (!diag_mod.diagnosticCollectorMarkNodeOnce(self.diag, decl_node)) return true;
+    var msg: []const u8 = undefined;
+    if (is_export) {
+        var p0: []const u8 = "exported symbol name '";
+        var p1: []const u8 = "' uses compiler-reserved 'Z98_' prefix";
+        var parts: [3][]const u8 = [3][]const u8{ p0, name, p1 };
+        msg = diag_mod.diagnosticBuilderMakeMsg(self.interner, &parts[0], @intCast(u32, 3));
+    } else {
+        var p0: []const u8 = "extern symbol name '";
+        var p1: []const u8 = "' uses compiler-reserved 'Z98_' prefix";
+        var parts: [3][]const u8 = [3][]const u8{ p0, name, p1 };
+        msg = diag_mod.diagnosticBuilderMakeMsg(self.interner, &parts[0], @intCast(u32, 3));
+    }
+    _ = diag_mod.diagnosticCollectorAdd(self.diag, @intCast(u8, 0), @intCast(u16, 3000), self.source_file_id, dnode.span_start, dnode.span_start + @intCast(u32, dnode.span_len), msg);
+    return true;
+}
 pub fn semanticAnalyzerGateEnumModuleDecl(self: *SemanticAnalyzer, decl_node: u32) void {
     if (decl_node == @intCast(u32, 0)) return;
     var dnode = ast_mod.astStoreNodeAt(self.store, decl_node);
@@ -6924,6 +6968,7 @@ pub fn semanticAnalyzerResolveStmtIter(self: *SemanticAnalyzer, root_node: u32) 
             }
             var bcej: []const u8 = "]\n"; pal_mod.markerWrite(bcej);
         } else if (node.kind == AstKind.var_decl) {
+            if (semanticAnalyzerGateReservedCName(self, node_idx)) { continue; }
             if (ast_mod.astStoreNodePayload(self.store, node_idx) == @intCast(u32, 55)) {
                 var d10n_m: []const u8 = "D10:C0"; pal_mod.markerWriteInt(d10n_m, node.child_0);
                 var d10c_m: []const u8 = "D10:C1"; pal_mod.markerWriteInt(d10c_m, node.child_1);
@@ -7256,6 +7301,8 @@ pub fn semanticAnalyzerResolveStmtIter(self: *SemanticAnalyzer, root_node: u32) 
             }
         } else if (node.kind == AstKind.break_stmt) {
         } else if (node.kind == AstKind.continue_stmt) {
+        } else if (node.kind == AstKind.fn_decl and semanticAnalyzerGateReservedCName(self, node_idx)) {
+            continue;
         } else {
             var els_nm: []const u8 = "ELS:n"; pal_mod.markerWriteInt(els_nm, node_idx);
             var els_km: []const u8 = "ELS:k"; pal_mod.markerWriteInt(els_km, @intCast(u32, @enumToInt(node.kind)));

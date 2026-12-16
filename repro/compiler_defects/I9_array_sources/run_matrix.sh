@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -u
 # Usage: run_matrix.sh <z98-zig1> <official-zig-0.17.1> <scratch-output-dir>
-# Final F9 acceptance for the 21 durable fixtures: 19 build/run rc 0 with empty
+# Final F9 acceptance for the 21 durable fixtures: 20 build/run rc 0 with empty
 # output; the mutable-parameter case is a compile error on both compilers; the
-# D29 hidden-name collision keeps its independent failure. The durable async
+# D29 hidden-name collision is fixed and now runs green. The durable async
 # nested case is Z98-only because official Zig 0.17.1 rejects these async
 # builtins, so it is checked after the official/Z98 table.
 Z98=${1:-}
@@ -25,7 +25,7 @@ fails=0
 TABLE=$(cat <<'TABLE_EOF'
 aggregate_variants|run_ok|run_ok
 d18_lvalue_return|run_ok|run_ok
-d29_hidden_name_field|run_ok|run_fail
+d29_hidden_name_field|run_ok|run_ok
 deref_return|run_ok|run_ok
 field_call_argument|run_ok|run_ok
 field_local|run_ok|run_ok

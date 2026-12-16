@@ -5,7 +5,7 @@ Fixed defects and closed investigations were removed at Phase 2.5 Task 6
 (2026-10-29); their history lives in git and the SDD reports. IDs are stable —
 deleted numbers are not reused. Next free slot: **D39**.
 
-Open: **D16, D19, D21, D29, D32, D33, D34, D35, D37, D38**.
+Open: **D16, D19, D21, D32, D33, D34, D35, D37, D38**.
 
 Closed at the 2026-12-03 compiler critical-defect fixes closeout (IDs preserved,
 not renumbered, sections kept below for history): **D17, D18, D22, D23, D24,
@@ -15,18 +15,21 @@ pointer-to-array destination coverage; see its section. D24's untyped-field
 wording is narrowed at closure; string-literal→slice element coercion is
 recorded separately as **D30** (not folded into D24). F4b (same-module
 extern-bodied alias) and Task 14a/H (header-declared same-module extern alias)
-are recorded in the closeout notes; D29 remains open and deferred. Task 18/F9
+are recorded in the closeout notes. Task 18/F9
 (v155) extended the D17/D25 array-value transport to array-field and deref
 returns, optional returns, array parameters and call arguments, nested arrays,
 and async array stores; F2's original local-source shapes were correct and were
 not changed (F9 extends coverage, not a rebaseline). F10/F11 (v156) kept
 D17/D25 generalized under the final array-copy sink transport and closed D31.
-D29 and D30 remain open at v156. **D20** was closed by the 2026-12-16
+D29 and D30 remained open at v156. **D20** was closed by the 2026-12-16
 compiler-defect F2 (`fix(sema): make initializer error mark search iterative`;
 fixed point `3b5b0637f362ff3a290fe8c540384a9b`); see its section.
 **D30** was closed by the 2026-12-16 compiler-defect F4
 (`fix(sema): record string-literal array element slice coercion`; fixed point
-`c186ca9b9048b2b252cb8866e5a50277`); see its section.
+`c186ca9b9048b2b252cb8866e5a50277`); see its section. **D29** was closed by the
+2026-12-16 compiler-defect F5 (`fix(c89): reserve Z98_ array result name and
+reject conflicts`; fixed point `66498e65434d59f876cf01939c3bb45a`); see its
+section.
 
 Open-defect repro normalization and root-cause investigation are tracked by the
 R/I/F plan `docs/superpowers/plans/2026-12-15-compiler-defects-ri-plan.md`;
@@ -996,29 +999,26 @@ This was the example-only pre-F5 workaround for the then-open compiler emission 
 
 ## D29 — Hidden array-result parameter collides with an exported/visible C name
 
-**Status:** OPEN (deferred — operator ruling, Task 14c; no compiler fix
-authorized in F8). Confirmed 2026-12-03 with the post-F6/F7 compiler
-(md5 `be22f972353a327c3eee0f36f9d32d45`). Still OPEN at v156 (F10/F11 made no
+**Status:** CLOSED (2026-12-16, D29/F5 `fix(c89): reserve Z98_ array result name
+and reject conflicts`; self-host fixed point
+`66498e65434d59f876cf01939c3bb45a`). Historical OPEN record: deferred at Task
+14c, confirmed 2026-12-03 with the post-F6/F7 compiler (md5
+`be22f972353a327c3eee0f36f9d32d45`), and still open at v156 (F10/F11 made no
 hidden-name or export-ABI change).
 
-**Failure mode after F9/F10/F11 (v155/v156).** The I9 durable
-`d29_hidden_name_field.zig` fixture still fails at runtime (`run=133`, the
-hidden-name collision panic) with the v155/F9 and v156/F10/F11 compilers. F9 and
-F11 do not rename the hidden result or enforce the `__` reservation, so D29
-remains an independent open defect; no hidden-name hardening is claimed.
+**Historical failure mode before D29/F5.** The I9 durable
+`d29_hidden_name_field.zig` fixture failed at runtime (`run=133`, the
+hidden-name collision panic), and the R5 canonical fixture silently printed
+pointer-derived garbage instead of `7 2 8`. **Durable repro:**
+`repro/compiler_defects/I8_hidden_name_exported_collision/` and
+`repro/mi_matrix/d29_hidden_name_exported_xmod/`.
 
-**Durable repro:** `repro/compiler_defects/I8_hidden_name_exported_collision/`.
-
-**R5 mi_matrix durable repro:** `repro/mi_matrix/d29_hidden_name_exported_xmod/`
-(dump/gcc/build rc 0 with pointer-conversion warnings; runtime silent garbage
-varying by run, rc 0; GREEN `7 2 8`, rc 0).
-
-**Symptom.** An internal function returning a plain fixed-size array uses a
-hidden C result parameter literally spelled `zT_array_result`. If the program
-also emits a C-visible identifier with the same spelling (for example an
-`export var`), the hidden parameter shadows the global inside the function body.
-The program compiles with only pointer-conversion warnings and silently prints
-garbage instead of the expected value.
+**Symptom (pre-fix).** An internal function returning a plain fixed-size array
+used a hidden C result parameter literally spelled `zT_array_result`. If the
+program also emitted a C-visible identifier with the same spelling (for example
+an `export var`), the hidden parameter shadowed the global inside the function
+body. The program compiled with only pointer-conversion warnings and silently
+printed garbage instead of the expected value.
 
 **Minimal repro.**
 
@@ -1043,7 +1043,7 @@ pub fn main() void {
 }
 ```
 
-**Generated C.** In `main_6EC195B2.c:2,4`:
+**Historical generated C (pre-fix).** In `main_6EC195B2.c:2,4`:
 
 ```c
 int zT_array_result;
@@ -1053,59 +1053,53 @@ void zF_9EF0EB1D_makeRow(zT_A8BEA500_Arr_int_3 *zT_array_result, int x) {
     zT_8 = zT_array_result + zT_7;    /* pointer arithmetic, not 8 */
 ```
 
-Observed stdout is `-6425364 2 -6425352` where `7 2 8` is expected; the garbage
-value varies by run/ASLR, but the shadowing is deterministic. A scratch variant
-with an exported `[3]i32` global instead of `i32` fails to compile because the
-hidden pointer is indexed as the destination array
-(`out[_i] = zT_array_result[_i]`), confirming the same shadow at type level.
+Observed stdout was pointer-derived garbage (for example
+`-6425364 2 -6425352`) where `7 2 8` is expected; the garbage varied by
+run/ASLR, but the shadowing was deterministic.
 
-**Trigger conditions.** The function must take the plain fixed-array hidden
-result path (internal, non-extern, non-export return of `[N]T`), and a user
-identifier spelled exactly `zT_array_result` must be emitted in the same C
-translation unit as a C-visible name (an `export var` is the demonstrated
-case). The hidden spelling is a fixed literal shared by every such function, not
-a content hash, so an ordinary export can collide.
+**D29/F5 fix (operator-approved Option H2).** All four hidden array-result
+literal sites in `sf/src/c89_emit.zig` — definition signature, `.ret_void`,
+`.ret`, and `.tail_call` — now spell `Z98_array_result`. Option H2 keeps strict
+ISO C89 user-namespace legality, adds zero `name_mangler.zig` edits and zero
+`__az_*` exemptions, and preserves all eight emission pins; DR3's recommended
+H1/`__z98_array_result` and general `__` mangling are not authorized.
+Non-exported locals, parameters, fields, and members beginning `Z98_` already
+go through `isRuntimeReservedName` and are remangled (`Z98_array_result` emits
+as `z_Z98_array_result`). Accepted `export` and `extern` symbols stay
+ABI-exact: `semanticAnalyzerGateReservedCName` in
+`sf/src/semantic_analyzer.zig` rejects module- and block-scope `export`/`extern`
+declarations whose name starts with `Z98_` with a marked level-0
+`error[3000]` and exact messages
+`exported symbol name '<name>' uses compiler-reserved 'Z98_' prefix` /
+`extern symbol name '<name>' uses compiler-reserved 'Z98_' prefix`. The gate is
+invoked from the module declaration loop in `sf/src/main.zig` and from the
+statement walker for `var_decl` plus a new `AstKind.fn_decl` branch. General
+`__*` externs such as `extern "c" fn __errno_location() *i32` remain accepted
+and ABI-exact; H2 adds no `__` mangling or rejection.
 
-**Likelihood.** Low but easy to trigger accidentally once observed: any user
-export/global/local/parameter with that exact spelling will hit it, and the
-failure is a silent wrong answer rather than a diagnostic. It does not affect
-code that avoids the literal spelling.
-
-**Workaround.** Do not use `zT_array_result` as an exported/global/local/
-parameter identifier in a program containing an internal fixed-array-returning
-function; rename the user identifier. This is a source-level avoidance, not a
-compiler fix.
-
-**Proposed fix options (deferred, not implemented).**
-1. Use one fixed reserved spelling such as `__z98_array_result` at the
-   definition, forward declaration, fn-pointer typedef, return stores, calls,
-   tail calls, and DCE sites, and enforce the already-documented `__`
-   reservation for user local/parameter/export identifiers that would shadow
-   it; raw extern C ABI names stay byte-exact. Add a reserved-name gate.
-2. Uniquify the hidden name per function/module (for example a content hash).
-   This reduces accidental collisions but cannot guarantee against raw export
-   names unless those names are also reserved/mangled, so it is not sufficient
-   alone.
-3. Give every compiler-owned C temporary/hidden name a reserved prefix and
-   enforce the reservation for all user names. This needs the same reservation
-   enforcement as option 1.
-
-**`__` reservation caveat.** `docs/reference/Language_Spec_Z98.md:37` already
-states that identifiers starting with `__` are reserved for the compiler and
-that user-defined `__` identifiers are automatically mangled. That is a
-pre-existing public reservation, so a `__`-prefixed hidden name needs no new
-public rule. However the current emitter does not honor the reservation for
-local/parameter/export names: a scratch
-`export var __z98_hidden_array_result` emits raw
-`int __z98_hidden_array_result;`, and a local of that spelling also emits raw.
-Any reserved-spelling fix must first make that reservation effective for exactly
-those user names while leaving extern C ABI names unchanged. If the operator
-rules that enforcing this documented reservation on export names is itself a
-public ABI change, option 1 is unavailable and this entry stays open with no
-implementation.
-
-**F8 scope.** Task 14c makes no hidden-name product change and no export-ABI
-change; this defect is deferred and documented only.
+**D29/F5 verification.** Both `-ffast` and `-fsafe`: canonical `expected.txt`
+`7 2 8\n`, rc 0, 0 warnings, `run_fixtures.sh` PASS and `run_crypto_safe.sh`
+PASS; emitted C contains `int zT_array_result;` plus hidden
+`... *Z98_array_result`/`(*Z98_array_result)` and same-type tail forward
+`pass(Z98_array_result, ...)`, with no old hidden spelling in D25/tail output.
+All ten reserved probes under
+`repro/mi_matrix/d29_hidden_name_exported_xmod/regress/` reject at check and
+dump with rc 2, 0 `.c`, exactly one `error[3000]` and exact message in both
+modes (including block-scope `export fn`/`extern fn`); accepted
+`regress/accepted_user_local_param.zig` (prints `5 6 7 41 42 43`, emitted
+`z_Z98_array_result`) and `regress/accepted_export_zT_array_result.zig` (prints
+`7 2 8`, emitted `int zT_array_result;`) pass both modes warning-clean.
+`I8_hidden_name_exported_collision` and I9 `d29_hidden_name_field` are green,
+`F2_array_transport/array_result_name_collision.zig` stays `5 6 7`,
+`F2_exported`/`F2_extern` stay fail-closed, and `extern __errno_location` plus
+`test_name_mangle_bin` controls are unchanged. Fixed point
+`66498e65434d59f876cf01939c3bb45a` closes `hop1 == hop2 == hop3`; gates pass
+(`gate_compiler_defects.sh` OK, `gate_lower_depth.sh` 8/8 pins unchanged and OK,
+`gate_warn_clean.sh` OK, `check_emit_support.sh` 9/9, `verify_stdlib.sh` 478
+PASS / 0 FAIL, corpus 1461 dirs / frozen-1124 0 movers / `expected_dirs.txt`
+478 unchanged). See
+`repro/mi_matrix/d29_hidden_name_exported_xmod/NOTES.md` and
+`repro/mi_matrix/EXPECTED_FAIL.md`.
 
 ---
 
