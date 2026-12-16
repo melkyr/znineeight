@@ -395,7 +395,20 @@ fn classifyScalar(ec: *ConstInitEvalCtx, module_id: u32, node_idx: u32, type_id:
     // arith/neg/not/casts/builtins over constants (D2: float folds that
     // comptimeEvalEvaluate cannot reach simply come back null).
     if (comptimeShapeKind(node.kind)) {
-        if (ce_mod.comptimeEvalEvaluate(ec.ce, node_idx)) |cv| {
+        var saved_module_id = ec.ce.module_id;
+        var saved_local_consts = ec.ce.local_consts;
+        var saved_local_binding_names = ec.ce.local_binding_names;
+        var saved_local_binding_count = ec.ce.local_binding_count;
+        ec.ce.module_id = module_id;
+        ec.ce.local_consts = null;
+        ec.ce.local_binding_names = null;
+        ec.ce.local_binding_count = @intCast(usize, 0);
+        var eval_res = ce_mod.comptimeEvalEvaluate(ec.ce, node_idx);
+        ec.ce.module_id = saved_module_id;
+        ec.ce.local_consts = saved_local_consts;
+        ec.ce.local_binding_names = saved_local_binding_names;
+        ec.ce.local_binding_count = saved_local_binding_count;
+        if (eval_res) |cv| {
             return valNodeFromComptime(ec, cv, type_id);
         }
         return null;

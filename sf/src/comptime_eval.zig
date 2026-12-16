@@ -231,6 +231,8 @@ pub const ComptimeEval = struct {
     // `const` participates in the fold (mirrors type_resolver's evalConstU32Full
     // variant (e)). null outside a function body or when the caller has no scope.
     local_consts: ?*type_resolver.LocalConstScope,
+    local_binding_names: ?[*]u32,
+    local_binding_count: usize,
     // Task 11S (c): the fold pass may reject an out-of-range comptime
     // `@intCast` (error[3000]); null when no collector is available.
     diag: ?*diag_mod.DiagnosticCollector,
@@ -266,6 +268,8 @@ pub fn comptimeEvalInit(registry: *TypeRegistry, store: *AstStore, interner: *St
         .is_windows_id = iw_id,
         .host_is_windows = false,
         .local_consts = null,
+        .local_binding_names = null,
+        .local_binding_count = @intCast(usize, 0),
         .diag = null,
     };
 }
@@ -1096,6 +1100,39 @@ pub fn comptimeIntF32Exact(v: ComptimeInt) bool {
     return comptimeEvalF64IsF32Exact(ciToF64(v));
 }
 
+const IdentBinding = struct {
+    decl_node: u32,
+    is_local: bool,
+    owner_module: u32,
+};
+
+fn comptimeEvalResolveIdent(self: *ComptimeEval, name_id: u32) ?IdentBinding {
+    if (self.local_consts) |lcs| {
+        if (type_resolver.localConstScopeLookup(lcs, name_id)) |l_decl_node| {
+            var l_decl = ast_mod.astStoreNodeAt(self.store, l_decl_node);
+            if (l_decl.child_1 == @intCast(u32, 0)) return null;
+            return IdentBinding{ .decl_node = l_decl_node, .is_local = true, .owner_module = self.module_id };
+        }
+    }
+    if (self.local_binding_count > @intCast(usize, 0)) {
+        if (self.local_binding_names) |names| {
+            var i: usize = 0;
+            while (i < self.local_binding_count) : (i += 1) {
+                if (names[i] == name_id) return null;
+            }
+        }
+    }
+    if (self.module_id == type_resolver.MODULE_ID_NONE) return null;
+    if (sym_mod.symbolRegistryQualifiedLookup(self.symbol_reg, self.module_id, name_id)) |cs| {
+        if ((cs.flags & @intCast(u16, 0x01)) == @intCast(u16, 0)) {
+            if (cs.decl_node != @intCast(u32, 0)) {
+                return IdentBinding{ .decl_node = cs.decl_node, .is_local = false, .owner_module = cs.module_id };
+            }
+        }
+    }
+    return null;
+}
+
 // Task 9: the declared float type of a comparison operand -- TYPE_F32 /
 // TYPE_F64 for a typed shape, 0 for an untyped `comptime_float` or a non-float
 // shape (the caller knows which from the evaluated value). Mirrors
@@ -1119,9 +1156,9 @@ fn comptimeEvalFloatOperandTypeDepth(self: *ComptimeEval, node_idx: u32, depth: 
     if (node.kind == AstKind.negate) return comptimeEvalFloatOperandTypeDepth(self, node.child_0, depth + @intCast(u32, 1));
     if (node.kind == AstKind.ident_expr) {
         var name_id = ast_mod.astStoreIdentifier(self.store, idx);
-        if (self.local_consts) |lcs| {
-            if (type_resolver.localConstScopeLookup(lcs, name_id)) |l_decl_node| {
-                var l_decl = ast_mod.astStoreNodeAt(self.store, l_decl_node);
+        if (comptimeEvalResolveIdent(self, name_id)) |binding| {
+            if (binding.is_local) {
+                var l_decl = ast_mod.astStoreNodeAt(self.store, binding.decl_node);
                 if (l_decl.child_0 != @intCast(u32, 0)) {
                     if (comptimeEvalResolveTypeArg(self, l_decl.child_0)) |lt| {
                         if (lt == type_mod.TYPE_F32 or lt == type_mod.TYPE_F64) return lt;
@@ -1133,24 +1170,28 @@ fn comptimeEvalFloatOperandTypeDepth(self: *ComptimeEval, node_idx: u32, depth: 
                 }
                 return @intCast(u32, 0);
             }
-        }
-        var mi: usize = 0;
-        while (mi < @intCast(usize, self.symbol_reg.tables_len)) : (mi += 1) {
-            var c_sym = sym_mod.symbolRegistryQualifiedLookup(self.symbol_reg, @intCast(u32, mi), name_id);
-            if (c_sym) |cs| {
-                if ((cs.flags & @intCast(u16, 0x01)) == @intCast(u16, 0)) {
-                    var c_decl = ast_mod.astStoreNodeAt(self.store, cs.decl_node);
-                    if (c_decl.child_0 != @intCast(u32, 0)) {
-                        if (comptimeEvalResolveTypeArg(self, c_decl.child_0)) |t| {
-                            if (t == type_mod.TYPE_F32 or t == type_mod.TYPE_F64) return t;
-                        }
-                        return @intCast(u32, 0);
-                    }
-                    if (c_decl.child_1 != @intCast(u32, 0)) {
-                        return comptimeEvalFloatOperandTypeDepth(self, c_decl.child_1, depth + @intCast(u32, 1));
-                    }
+            var saved_module_id = self.module_id;
+            var saved_local_consts = self.local_consts;
+            var saved_local_binding_names = self.local_binding_names;
+            var saved_local_binding_count = self.local_binding_count;
+            self.module_id = binding.owner_module;
+            self.local_consts = null;
+            self.local_binding_names = null;
+            self.local_binding_count = @intCast(usize, 0);
+            var out: u32 = @intCast(u32, 0);
+            var c_decl = ast_mod.astStoreNodeAt(self.store, binding.decl_node);
+            if (c_decl.child_0 != @intCast(u32, 0)) {
+                if (comptimeEvalResolveTypeArg(self, c_decl.child_0)) |t| {
+                    if (t == type_mod.TYPE_F32 or t == type_mod.TYPE_F64) out = t;
                 }
+            } else if (c_decl.child_1 != @intCast(u32, 0)) {
+                out = comptimeEvalFloatOperandTypeDepth(self, c_decl.child_1, depth + @intCast(u32, 1));
             }
+            self.module_id = saved_module_id;
+            self.local_consts = saved_local_consts;
+            self.local_binding_names = saved_local_binding_names;
+            self.local_binding_count = saved_local_binding_count;
+            return out;
         }
         return @intCast(u32, 0);
     }
@@ -1251,14 +1292,16 @@ fn comptimeEvalOperandTypeDepth(self: *ComptimeEval, node_idx: u32, depth: u32) 
     var node = ast_mod.astStoreNodeAt(self.store, idx);
     if (node.kind == AstKind.ident_expr) {
         var name_id = ast_mod.astStoreIdentifier(self.store, idx);
-        if (self.local_consts) |lcs| {
-            if (type_resolver.localConstScopeLookup(lcs, name_id)) |l_decl_node| {
-                var l_decl = ast_mod.astStoreNodeAt(self.store, l_decl_node);
+        if (comptimeEvalResolveIdent(self, name_id)) |binding| {
+            if (binding.is_local) {
+                var l_decl = ast_mod.astStoreNodeAt(self.store, binding.decl_node);
                 if (l_decl.child_0 != @intCast(u32, 0)) {
                     if (comptimeEvalResolveTypeArg(self, l_decl.child_0)) |lt| {
                         if (type_mod.typeRegistryIsInteger(self.registry, lt)) return lt;
                     }
-                } else if (l_decl.child_1 != @intCast(u32, 0)) {
+                    return null;
+                }
+                if (l_decl.child_1 != @intCast(u32, 0)) {
                     // Task 3 fix round 1 (Important): an UNANNOTATED const has
                     // no declared type, but sema types the name by its
                     // initializer (`const c = @as(u8, 200)` is a u8). Recurse
@@ -1268,23 +1311,30 @@ fn comptimeEvalOperandTypeDepth(self: *ComptimeEval, node_idx: u32, depth: u32) 
                     // program.
                     return comptimeEvalOperandTypeDepth(self, l_decl.child_1, depth + @intCast(u32, 1));
                 }
+                return null;
             }
-        }
-        var mi: usize = 0;
-        while (mi < @intCast(usize, self.symbol_reg.tables_len)) : (mi += 1) {
-            var c_sym = sym_mod.symbolRegistryQualifiedLookup(self.symbol_reg, @intCast(u32, mi), name_id);
-            if (c_sym) |cs| {
-                if ((cs.flags & @intCast(u16, 0x01)) == @intCast(u16, 0)) {
-                    var c_decl = ast_mod.astStoreNodeAt(self.store, cs.decl_node);
-                    if (c_decl.child_0 != @intCast(u32, 0)) {
-                        if (comptimeEvalResolveTypeArg(self, c_decl.child_0)) |t| {
-                            if (type_mod.typeRegistryIsInteger(self.registry, t)) return t;
-                        }
-                    } else if (c_decl.child_1 != @intCast(u32, 0)) {
-                        return comptimeEvalOperandTypeDepth(self, c_decl.child_1, depth + @intCast(u32, 1));
-                    }
+            var saved_module_id = self.module_id;
+            var saved_local_consts = self.local_consts;
+            var saved_local_binding_names = self.local_binding_names;
+            var saved_local_binding_count = self.local_binding_count;
+            self.module_id = binding.owner_module;
+            self.local_consts = null;
+            self.local_binding_names = null;
+            self.local_binding_count = @intCast(usize, 0);
+            var out: ?u32 = null;
+            var c_decl = ast_mod.astStoreNodeAt(self.store, binding.decl_node);
+            if (c_decl.child_0 != @intCast(u32, 0)) {
+                if (comptimeEvalResolveTypeArg(self, c_decl.child_0)) |t| {
+                    if (type_mod.typeRegistryIsInteger(self.registry, t)) out = t;
                 }
+            } else if (c_decl.child_1 != @intCast(u32, 0)) {
+                out = comptimeEvalOperandTypeDepth(self, c_decl.child_1, depth + @intCast(u32, 1));
             }
+            self.module_id = saved_module_id;
+            self.local_consts = saved_local_consts;
+            self.local_binding_names = saved_local_binding_names;
+            self.local_binding_count = saved_local_binding_count;
+            return out;
         }
         return null;
     }
@@ -1621,14 +1671,9 @@ fn comptimeEvalFloat(self: *ComptimeEval, node_idx: u32, depth: u32) ?f64 {
         return null;
     } else if (node.kind == AstKind.ident_expr) {
         var name_id = ast_mod.astStoreIdentifier(self.store, node_idx);
-        // Task 9 (Part II): consult the enclosing function's local-const scope
-        // FIRST (mirrors the integer evaluator and the module arm below): a
-        // local `const` shadows a module const of the same name. This is what
-        // lets a function-local `const f: f64 = ...` participate in a float
-        // comparison fold.
-        if (self.local_consts) |lcs| {
-            if (type_resolver.localConstScopeLookup(lcs, name_id)) |l_decl_node| {
-                var l_decl = ast_mod.astStoreNodeAt(self.store, l_decl_node);
+        if (comptimeEvalResolveIdent(self, name_id)) |binding| {
+            if (binding.is_local) {
+                var l_decl = ast_mod.astStoreNodeAt(self.store, binding.decl_node);
                 if (l_decl.child_1 != @intCast(u32, 0)) {
                     var lin = comptimeEvalFloat(self, l_decl.child_1, depth + @intCast(u32, 1));
                     if (lin) |lfv| {
@@ -1641,36 +1686,41 @@ fn comptimeEvalFloat(self: *ComptimeEval, node_idx: u32, depth: u32) ?f64 {
                         }
                         return lfv;
                     }
-                    return null;
                 }
+                return null;
             }
-        }
-        var mi: usize = 0;
-        while (mi < @intCast(usize, self.symbol_reg.tables_len)) : (mi += 1) {
-            var c_sym = sym_mod.symbolRegistryQualifiedLookup(self.symbol_reg, @intCast(u32, mi), name_id);
-            if (c_sym) |cs| {
-                if ((cs.flags & @intCast(u16, 0x01)) == @intCast(u16, 0)) {
-                    var c_decl = ast_mod.astStoreNodeAt(self.store, cs.decl_node);
-                    if (c_decl.child_1 != @intCast(u32, 0)) {
-                        var inner = comptimeEvalFloat(self, c_decl.child_1, depth + @intCast(u32, 1));
-                        if (inner) |fv| {
-                            // Round through the const's DECLARED type: a typed
-                            // `const S: f32 = 0.1` is f32(0.1), not the raw f64
-                            // literal. Skipping this silently changes semantics
-                            // when the const is later widened to f64.
-                            var dt = comptimeEvalResolveTypeArg(self, c_decl.child_0);
-                            if (dt) |t| {
-                                if (t == type_mod.TYPE_F32) {
-                                    var f32v: f32 = @floatCast(f32, fv);
-                                    return @floatCast(f64, f32v);
-                                }
-                            }
-                            return fv;
+            var saved_module_id = self.module_id;
+            var saved_local_consts = self.local_consts;
+            var saved_local_binding_names = self.local_binding_names;
+            var saved_local_binding_count = self.local_binding_count;
+            self.module_id = binding.owner_module;
+            self.local_consts = null;
+            self.local_binding_names = null;
+            self.local_binding_count = @intCast(usize, 0);
+            var out: ?f64 = null;
+            var c_decl = ast_mod.astStoreNodeAt(self.store, binding.decl_node);
+            if (c_decl.child_1 != @intCast(u32, 0)) {
+                var inner = comptimeEvalFloat(self, c_decl.child_1, depth + @intCast(u32, 1));
+                if (inner) |fv| {
+                    // Round through the const's DECLARED type: a typed
+                    // `const S: f32 = 0.1` is f32(0.1), not the raw f64
+                    // literal. Skipping this silently changes semantics
+                    // when the const is later widened to f64.
+                    out = fv;
+                    var dt = comptimeEvalResolveTypeArg(self, c_decl.child_0);
+                    if (dt) |t| {
+                        if (t == type_mod.TYPE_F32) {
+                            var f32v: f32 = @floatCast(f32, fv);
+                            out = @floatCast(f64, f32v);
                         }
-                        return null;
                     }
                 }
             }
+            self.module_id = saved_module_id;
+            self.local_consts = saved_local_consts;
+            self.local_binding_names = saved_local_binding_names;
+            self.local_binding_count = saved_local_binding_count;
+            return out;
         }
         return null;
     } else {
@@ -1824,19 +1874,24 @@ fn floatNarrowProbe(self: *ComptimeEval, node_idx: u32, depth: u32) FloatNarrowV
     }
     if (node.kind == AstKind.ident_expr) {
         var name_id = ast_mod.astStoreIdentifier(self.store, node_idx);
-        if (self.local_consts) |lcs| {
-            if (type_resolver.localConstScopeLookup(lcs, name_id)) |l_decl_node| {
-                return floatNarrowDecl(self, l_decl_node, depth + @intCast(u32, 1));
+        if (comptimeEvalResolveIdent(self, name_id)) |binding| {
+            if (binding.is_local) {
+                return floatNarrowDecl(self, binding.decl_node, depth + @intCast(u32, 1));
             }
-        }
-        var mi: usize = 0;
-        while (mi < @intCast(usize, self.symbol_reg.tables_len)) : (mi += 1) {
-            var c_sym = sym_mod.symbolRegistryQualifiedLookup(self.symbol_reg, @intCast(u32, mi), name_id);
-            if (c_sym) |cs| {
-                if ((cs.flags & @intCast(u16, 0x01)) == @intCast(u16, 0)) {
-                    return floatNarrowDecl(self, cs.decl_node, depth + @intCast(u32, 1));
-                }
-            }
+            var saved_module_id = self.module_id;
+            var saved_local_consts = self.local_consts;
+            var saved_local_binding_names = self.local_binding_names;
+            var saved_local_binding_count = self.local_binding_count;
+            self.module_id = binding.owner_module;
+            self.local_consts = null;
+            self.local_binding_names = null;
+            self.local_binding_count = @intCast(usize, 0);
+            var out = floatNarrowDecl(self, binding.decl_node, depth + @intCast(u32, 1));
+            self.module_id = saved_module_id;
+            self.local_consts = saved_local_consts;
+            self.local_binding_names = saved_local_binding_names;
+            self.local_binding_count = saved_local_binding_count;
+            return out;
         }
         return r;
     }
@@ -1958,37 +2013,40 @@ fn comptimeEvalEvaluateDepth(self: *ComptimeEval, node_idx: u32, depth: u32) ?Co
     } else if (node.kind == AstKind.ident_expr) {
         if (depth >= @intCast(u32, 16)) return null;
         var name_id = ast_mod.astStoreIdentifier(self.store, node_idx);
-        // Task 9D (Gap B): consult the enclosing function's local-const scope
-        // before the module symbol registry. A local `const` is a statement, not
-        // a module symbol, so only this scope can see it; it shadows a module
-        // const of the same name (mirrors evalConstU32Full variant (e)).
-        if (self.local_consts) |lcs| {
-            if (type_resolver.localConstScopeLookup(lcs, name_id)) |l_decl_node| {
-                var l_decl = ast_mod.astStoreNodeAt(self.store, l_decl_node);
+        if (comptimeEvalResolveIdent(self, name_id)) |binding| {
+            if (binding.is_local) {
+                var l_decl = ast_mod.astStoreNodeAt(self.store, binding.decl_node);
                 if (l_decl.child_1 != @intCast(u32, 0)) {
                     var lv = comptimeEvalEvaluateDepth(self, l_decl.child_1, depth + @intCast(u32, 1));
                     if (lv) |lvv| {
-                        if (!comptimeEvalDeclFits(self, l_decl_node, lvv)) return null;
+                        if (!comptimeEvalDeclFits(self, binding.decl_node, lvv)) return null;
                     }
                     return lv;
                 }
+                return null;
             }
-        }
-        var mi: usize = 0;
-        while (mi < @intCast(usize, self.symbol_reg.tables_len)) : (mi += 1) {
-            var c_sym = sym_mod.symbolRegistryQualifiedLookup(self.symbol_reg, @intCast(u32, mi), name_id);
-            if (c_sym) |cs| {
-                if ((cs.flags & @intCast(u16, 0x01)) == @intCast(u16, 0)) {
-                    var c_decl = ast_mod.astStoreNodeAt(self.store, cs.decl_node);
-                    if (c_decl.child_1 != @intCast(u32, 0)) {
-                        var cv = comptimeEvalEvaluateDepth(self, c_decl.child_1, depth + @intCast(u32, 1));
-                        if (cv) |cvv| {
-                            if (!comptimeEvalDeclFits(self, cs.decl_node, cvv)) return null;
-                        }
-                        return cv;
-                    }
+            var saved_module_id = self.module_id;
+            var saved_local_consts = self.local_consts;
+            var saved_local_binding_names = self.local_binding_names;
+            var saved_local_binding_count = self.local_binding_count;
+            self.module_id = binding.owner_module;
+            self.local_consts = null;
+            self.local_binding_names = null;
+            self.local_binding_count = @intCast(usize, 0);
+            var out: ?ComptimeVal = null;
+            var c_decl = ast_mod.astStoreNodeAt(self.store, binding.decl_node);
+            if (c_decl.child_1 != @intCast(u32, 0)) {
+                var cv = comptimeEvalEvaluateDepth(self, c_decl.child_1, depth + @intCast(u32, 1));
+                out = cv;
+                if (cv) |cvv| {
+                    if (!comptimeEvalDeclFits(self, binding.decl_node, cvv)) out = null;
                 }
             }
+            self.module_id = saved_module_id;
+            self.local_consts = saved_local_consts;
+            self.local_binding_names = saved_local_binding_names;
+            self.local_binding_count = saved_local_binding_count;
+            return out;
         }
         return null;
     } else {

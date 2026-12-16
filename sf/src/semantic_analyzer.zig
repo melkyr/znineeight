@@ -1126,6 +1126,10 @@ fn semaComptimeEvalInit(self: *SemanticAnalyzer) ce_mod.ComptimeEval {
     var ce = ce_mod.comptimeEvalInit(self.registry, self.store, self.interner, self.symbols);
     ce.module_id = self.module_id;
     ce.local_consts = &self.local_consts;
+    var lbn: ?[*]u32 = null;
+    if (self.local_decl_count > @intCast(usize, 0)) lbn = self.local_decl_names;
+    ce.local_binding_names = lbn;
+    ce.local_binding_count = self.local_decl_count;
     return ce;
 }
 
