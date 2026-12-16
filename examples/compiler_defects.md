@@ -418,7 +418,10 @@ writes into nested arrays) is separately authorized and out of scope here.
 `fix(lower): accept module-member discard with warning`; self-host fixed point
 `7165b807fae260ea4d1b6f7e70b4f716`; ID preserved). Operator DR-gate ruling:
 approve F7a–F7d diagnostics/legal-binding contracts and Option 5A for direct
-module discards; historical parity-gap record retained below.
+module discards; historical parity-gap record retained below. Accepted
+documented residual (2A): type-value detection has a fixed 8-parenthesis cap,
+so 8+ parenthesis pairs around named type values bypass rejection (tracked
+follow-up, not fixed under the F plan; see closure note below).
 
 **Durable repro:** `repro/compiler_defects/D19_module_type_values/`.
 
@@ -470,13 +473,17 @@ entry; any parity fix is separately authorized.
 
 **F7a–F7e post-fix closure (2026-12-16).** Self-host fixed point
 `7165b807fae260ea4d1b6f7e70b4f716` (hop1 == hop2, explicit hop3 == hop2), both
-`-ffast` and `-fsafe`. F7a reports missing members on `module_type` aliases as
+`-ffast` and `-fsafe` (with the accepted deep-parenthesis type-value residual
+noted below). F7a reports missing members on `module_type` aliases as
 marked level-0 `error[3060]` with no `3042`/`3023` cascade; F7b rejects
-address-of-module and type-value operands with level-0 `error[3000]` (no
-`error[3043]` ICE); F7c rejects type-value discards with level-0
-`error[3000]: expected value, found type` (`alias_value_reject_xmod` is
-`3000 10`), extends type-value detection to nested module bases, and flattens
-`semaResolveModuleBase` into an iterative `[16]u32` loop; F7d accepts legal
+address-of-module operands with level-0 `error[3000]` (`cannot take the
+address of a module; expected value, found module`), so `error[3043]` is never
+reached; sibling `&<type>` behavior is unchanged and accepted (`_ = &i32;`
+rc 0, no address-of-type diagnostic exists); F7c rejects shallow type-value
+discards with level-0 `error[3000]: expected value, found type`
+(`alias_value_reject_xmod` is `3000 10`), extends type-value detection to
+nested module bases, and flattens `semaResolveModuleBase` into an iterative
+`[16]u32` loop; F7d accepts legal
 unannotated module-scope `const` module aliases with zero C storage and zero
 `__module_init` store while rejecting mutable module-scope `var` bindings with
 level-0 `error[3000]: cannot declare mutable variable of module type; use
@@ -504,6 +511,16 @@ stays 478, 8 emission pins unchanged, `module_value_*` and conditional-`@import`
 fixtures unchanged, `gate_compiler_defects.sh` carries D19 accept/warn/reject
 rows, and `gate_lower_depth.sh` / `gate_warn_clean.sh` /
 `gate_module_member_diag.sh` pass.
+
+**Accepted residual (2A, D19/F7c).** `semanticAnalyzerExprIsTypeValue`
+(`sf/src/semantic_analyzer.zig:7746-7756`) has a fixed 8-parenthesis cap
+(`guard < 8`). Eight or more parenthesis pairs around named type values
+(`i32`, an alias, or `module.T`) bypass type-value detection and can pass
+check/dump and emit invalid C (`zT_0 = i32;`). Affected sites include discard,
+ordinary assignment, return, direct/fn-value call arguments, and module-scope
+initializers. The parser permits up to 11 top-level parenthesis pairs (10 in
+call arguments). This is an accepted documented residual and follow-up, not
+fixed under the F plan; D19 closure provenance above is preserved.
 
 ---
 

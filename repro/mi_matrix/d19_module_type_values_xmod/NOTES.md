@@ -1,7 +1,8 @@
 # D19 — Module/type values in value positions
 
-**Defect:** D19 (OPEN parity gap, deferred; ledger `examples/compiler_defects.md`
-→ `## D19`).
+**Defect:** D19 (CLOSED 2026-12-16 via F7a–F7e, with accepted deep-parenthesis
+residual 2A; historical v179 parity-gap record below; ledger
+`examples/compiler_defects.md` → `## D19`).
 **Compiler:** seed v179 `/tmp/p5post_v179/zig1_5_clean` (md5
 `0e78817e97d520355ea13406a38c5637`).
 
@@ -79,7 +80,8 @@ deliberately deferred until G1 decides the parity/fix contract.
 
 Compiler: `/tmp/z98-f-plan/f7e/zig1_5_clean`, self-host fixed point
 `7165b807fae260ea4d1b6f7e70b4f716` (hop1 == hop2, explicit hop3 == hop2).
-Both `-ffast` and `-fsafe` modes agree.
+Both `-ffast` and `-fsafe` modes agree (subject to the accepted
+deep-parenthesis type-value residual below).
 
 | Shape | File | check rc | dump rc | `.c` | Diagnostics / build |
 |---|---|---|---|---|---|
@@ -93,12 +95,16 @@ Implementation summary:
 
 - F7a rejects missing module members on `module_type` aliases with marked
   level-0 `error[3060]` (no lowering `3042`/`3023` cascade).
-- F7b rejects `&module` (and type-value operands) in sema with marked level-0
-  `error[3000]`; `error[3043]` is never reached.
-- F7c rejects type-value discards with level-0 `error[3000]: expected value,
-  found type` and extends the type-value predicate to nested module bases
-  (iterative `semaResolveModuleBase`); `alias_value_reject_xmod` is
-  `3000 10`.
+- F7b rejects `&module` operands in sema with marked level-0 `error[3000]`
+  (`cannot take the address of a module; expected value, found module`);
+  `error[3043]` is never reached. Sibling `&<type>` behavior was intentionally
+  not implemented or authorized and remains unchanged/accepted (`_ = &i32;` is
+  rc 0; no address-of-type diagnostic exists).
+- F7c rejects shallow type-value discards with level-0 `error[3000]: expected
+  value, found type` and extends the type-value predicate to nested module
+  bases (iterative `semaResolveModuleBase`); `alias_value_reject_xmod` is
+  `3000 10`. The predicate has a fixed 8-parenthesis cap (`guard < 8`), so the
+  accepted residual under "Known accepted residual (2A)" below remains.
 - F7d accepts unannotated immutable module-scope module aliases with zero C
   storage and zero `__module_init` store, and rejects mutable module-scope
   `var` bindings with level-0 `error[3000]: cannot declare mutable variable of
@@ -116,12 +122,25 @@ Implementation summary:
   `repro/mi_matrix/module_as_value` fixture remains `OK` (5 `.c`, 1×
   `warning[3023]`, gcc/run rc 0), giving 0 frozen-1124 class movers.
 
+### Known accepted residual (2A, D19/F7c)
+
+`semanticAnalyzerExprIsTypeValue` (`sf/src/semantic_analyzer.zig:7746-7756`)
+has a fixed 8-parenthesis cap (`guard < 8`). Eight or more parenthesis pairs
+around named type values (`i32`, an alias, or `module.T`) bypass type-value
+detection and can pass check/dump and emit invalid C (`zT_0 = i32;`). Affected
+callers include discard, ordinary assignment, return, direct/fn-value call
+arguments, and module-scope initializer. The parser allows up to 11 top-level
+parenthesis pairs (10 in call arguments), and this is not fixed under the F
+plan; it is accepted and tracked as a follow-up. D19 closure provenance above
+is preserved.
+
 `regress/` controls cover legal module-scope alias read/call/store/address/type,
 chained/parenthesized/re-exported/conditional aliases (all rc 0 build/run, no
-alias storage), module-scope `var` rejects, address-of-module rejects,
-type-value discard rejects, `nondiscard_assign_member` (`x = h.sub;`) reject,
-and deep parenthesized missing-member suppression. Zig 0.17.1 oracle provenance
-above is historical and unchanged.
+alias storage), module-scope `var` rejects, address-of-module rejects, shallow
+type-value discard rejects (deep 8+ parenthesis residual accepted above),
+`nondiscard_assign_member` (`x = h.sub;`) reject, and deep parenthesized
+missing-member suppression. Zig 0.17.1 oracle provenance above is historical
+and unchanged.
 
 
 ## Ladder

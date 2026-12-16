@@ -972,9 +972,11 @@ boundary (pre-existing float-literal precision, spec §7.2): the naive
 where Zig accepts; the rule is applied to the lexed value.
 
 **A5-F (Volume IV Amendment A5, 2026-10-04; extended by D19/F7c
-2026-12-16):** a type/alias VALUE referenced by name is rejected wherever a
-value is required. The paren-transparent predicate
-`semanticAnalyzerExprIsTypeValue` wraps the FB2 tuple-element classifier (a
+2026-12-16):** a type/alias VALUE referenced by name is rejected in value
+positions up to the accepted deep-parenthesis residual below. The bounded
+paren-transparent predicate
+`semanticAnalyzerExprIsTypeValue` (fixed 8-iteration cap, `guard < 8`; peels
+shallow parentheses only) wraps the FB2 tuple-element classifier (a
 `type_alias` symbol, a builtin primitive name-cache hit, or a `module.T` field
 access; nested-module bases now resolve through the iterative `[16]u32`
 `semaResolveModuleBase`). Six guards emit level-0 `error[3000]` — the four
@@ -995,20 +997,31 @@ standalone `repro/alias_value_reject.z98` (`3000 1`); original A5 fixed point
 `c1746347cbcdbb39385f325be20b9b6b` -> `821481e69df63fc0cf69176fdaaf9dd9`
 (hop1 == hop2; seed v90 NOT rotated). PARKED residuals (A5-I §6, same root
 cause, out of scope): function-local `var x = i32;` / `var x = A;`; module
-`var X = struct {...};` / `var X = *i32;`; shadow diagnostic noise.
+`var X = struct {...};` / `var X = *i32;`; shadow diagnostic noise. **Known
+accepted residual (2A, D19/F7c):** the fixed 8-parenthesis cap (`guard < 8`)
+means 8+ parenthesis pairs around named type values (`i32`, alias, `module.T`)
+bypass type-value detection in discard, ordinary assignment, return,
+direct/fn-value call arguments, and module-scope initializer positions, can
+pass check/dump, and can emit invalid C (`zT_0 = i32;`); the parser allows up
+to 11 top-level parenthesis pairs (10 in call arguments). Tracked as a
+follow-up, not fixed under the F plan.
 
 **D19/F7a–F7e closeout (2026-12-16):** the D19 value-position contracts are
-fixed in five sequential pieces. F7a: `semanticAnalyzerResolveFieldAccess`'s
+fixed in five sequential pieces (with the accepted deep-parenthesis residual
+noted above). F7a: `semanticAnalyzerResolveFieldAccess`'s
 `module_type` missing-member arm calls `semanticAnalyzerReportMissingModuleMember`,
 emitting marked level-0 `error[3060]: no field or member function named
 '<name>' in module` (no lowering `error[3042]`/`warning[3023]` cascade). F7b:
 the `address_of` arm rejects `module_type` operands with marked level-0
 `error[3000]: cannot take the address of a module; expected value, found
-module` and sibling type-value operands with `error[3000]: cannot take the
-address of a type; expected value, found type`, returning `TYPE_VOID` before
-lowering (so `error[3043]` is never reached; the defensive lowering ICE stays).
+module`, returning `TYPE_VOID` before lowering (so `error[3043]` is never
+reached; the defensive lowering ICE stays). Sibling `&<type>` was intentionally
+not implemented or authorized: `_ = &i32;` remains accepted rc 0 and no
+`cannot take the address of a type` diagnostic exists.
 F7c: the discard-path type-value guard plus nested-module
-`semaResolveModuleBase` extension described above. F7d: module-scope mutable
+`semaResolveModuleBase` extension described above (subject to the accepted
+deep-parenthesis residual above; it does not reject 8+ parenthesized named
+type values). F7d: module-scope mutable
 `var` bindings of `module_type` reject with marked level-0 `error[3000]:
 cannot declare mutable variable of module type; use 'const'`; legal
 unannotated immutable module-scope `const` module aliases are storage-free

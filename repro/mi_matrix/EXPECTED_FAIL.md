@@ -237,8 +237,9 @@ compiled rc 0 and the emitted C read uninitialized poison; `const T = type;`
 compiled rc 0 and emitted an uncompilable `zT_..._type` placeholder.
 
 **Fix (`sf/src/semantic_analyzer.zig` only; no new diagnostic code, no
-`front_resolution.zig`/lowering/emitter change).** New paren-transparent
-predicate `semanticAnalyzerExprIsTypeValue` wraps the existing
+`front_resolution.zig`/lowering/emitter change).** New bounded
+paren-transparent predicate `semanticAnalyzerExprIsTypeValue` (fixed
+8-iteration cap, `guard < 8`; peels shallow parentheses only) wraps the existing
 `semanticAnalyzerTupleElemIsTypeValue` (a `type_alias` symbol, a builtin
 primitive name-cache hit, or a `module.T` field access), plus five guard
 blocks, each reusing the site's existing level-0 raw `error[3000]` message and
@@ -256,6 +257,12 @@ the annotation's kind.
 `var y = i32;`, `return A;`, `z = A;`, `take(A)`; classify GREEN) + standalone
 `repro/alias_value_reject.z98` (1 x `error[3000]`, the headline shape).
 `expected_error.txt` is force-added (`git add -f`; `.gitignore` ignores `*.txt`).
+Known accepted residual (2A, D19/F7c): the fixed 8-parenthesis cap means 8+
+parenthesis pairs around named type values (`i32`, alias, `module.T`) bypass
+detection in discard, assignment, return, call-argument, and module-scope
+initializer positions, can pass check/dump, and can emit invalid C
+(`zT_0 = i32;`); the parser allows up to 11 top-level pairs (10 in call args).
+Tracked follow-up, not fixed under the F plan.
 
 **Corpus movement.** `-s0` classify 1092 = 923 OK / 57 GREEN / 112 FAIL ->
 **1093 = 923 OK / 58 GREEN / 112 FAIL / 0 ICE / 0 CRASH**; join-diff vs the base
@@ -14656,15 +14663,18 @@ corpus entry, and the TLS fixture migration emits unchanged C.
 
 D19/F7a–F7e fixed closure on `/tmp/z98-f-plan/f7e/zig1_5_clean` (self-host
 fixed point `7165b807fae260ea4d1b6f7e70b4f716`, hop1 == hop2, explicit hop3 ==
-hop2), both `-fast` and `-fsafe`: Option 5A accepts direct module-member
+hop2), both `-fast` and `-fsafe` (with the accepted deep-parenthesis type-value
+residual noted below): Option 5A accepts direct module-member
 discards with one `warning[3023]` (no `error[3042]`, `TEMP_NONE`), F7a reports
 missing module members as `error[3060]` (no `3042`/`3023` cascade), F7b rejects
-address-of-module/type values with `error[3000]` (no `error[3043]` ICE), F7c
-rejects type-value discards with `error[3000]: expected value, found type`
-(`alias_value_reject_xmod` `3000 10`) and uses iterative
-`semaResolveModuleBase`, and F7d accepts legal module-scope `const` module
-aliases with zero C storage/init while rejecting mutable module-scope `var`
-bindings.
+address-of-module operands with `error[3000]` (`cannot take the address of a
+module; expected value, found module`; no `error[3043]` ICE) while sibling
+`&<type>` behavior remains unchanged and accepted (`_ = &i32;` rc 0, no
+address-of-type diagnostic exists), F7c rejects shallow type-value discards
+with `error[3000]: expected value, found type` (`alias_value_reject_xmod`
+`3000 10`) and uses iterative `semaResolveModuleBase`, and F7d accepts legal
+module-scope `const` module aliases with zero C storage/init while rejecting
+mutable module-scope `var` bindings.
 
 | Defect | Fixture/probe | D19/F7a–F7e observed GREEN |
 |--------|---------------|----------------------------|
@@ -14673,8 +14683,18 @@ bindings.
 | D19 | `d19_module_type_values_xmod/probe_type_value.zig` | both modes check/dump rc 2, 0 `.c`, one `error[3000]: expected value, found type` |
 | D19 | `d19_module_type_values_xmod/probe_address_of_module.zig` | both modes check/dump rc 2, 0 `.c`, one `error[3000]: cannot take the address of a module; expected value, found module`; 0 `3043` |
 | D19 | `d19_module_type_values_xmod/probe_bad_member.zig` | both modes check/dump rc 2, 0 `.c`, one `error[3060]: no field or member function named 'nope' in module` |
-| D19 | `d19_module_type_values_xmod/regress/*` | legal alias read/call/store/address/type/chained/parenthesized/re-exported/conditional controls rc 0 build/run with no alias storage; module-scope `var` rejects one `error[3000]`; address/type-value rejects unchanged; `nondiscard_assign_member` (`x = h.sub;`) rejects rc 2 / 0 `.c` `error[3042]`; `deep_alias_member` one `error[3060]` |
+| D19 | `d19_module_type_values_xmod/regress/*` | legal alias read/call/store/address/type/chained/parenthesized/re-exported/conditional controls rc 0 build/run with no alias storage; module-scope `var` rejects one `error[3000]`; address-of-module rejects and shallow type-value rejects unchanged; `nondiscard_assign_member` (`x = h.sub;`) rejects rc 2 / 0 `.c` `error[3042]`; `deep_alias_member` one `error[3060]` |
 | D19 | `repro/mi_matrix/module_as_value` | frozen fixture unchanged: both modes check/dump rc 0, 5 `.c`, one `warning[3023]`, build/run rc 0 (`OK`) |
+
+Accepted residual (2A, D19/F7c): `semanticAnalyzerExprIsTypeValue`
+(`sf/src/semantic_analyzer.zig:7746-7756`) has a fixed 8-parenthesis cap
+(`guard < 8`). Eight or more parenthesis pairs around named type values
+(`i32`, alias, `module.T`) bypass type-value detection and can pass check/dump
+and emit invalid C (`zT_0 = i32;`). Affected callers include discard, ordinary
+assignment, return, direct/fn-value call arguments, and module-scope
+initializer; the parser allows up to 11 top-level pairs (10 in call args). This
+residual is accepted and tracked as a follow-up (not fixed under the F plan);
+the closure record above is preserved.
 
 Corpus/gates: 0 frozen-1124 class movers (`module_as_value` stays `OK`),
 `scripts/stdlib/expected_dirs.txt` 478 unchanged, 8 emission pins unchanged,
