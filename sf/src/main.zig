@@ -1145,31 +1145,17 @@ fn phase_LIRLowering(ctx: *CompilerContext) void {
                                 // conditional-`@import` shape's existing path.
                                 var gv_mod_alias: u8 = @intCast(u8, 0);
                                 if ((@intCast(u16, decl.flags) & @intCast(u16, 0x01)) == @intCast(u16, 0) and
-                                    decl.child_0 == @intCast(u32, 0) and decl.child_1 != @intCast(u32, 0)) {
-                                    var gv_ci_idx = decl.child_1;
-                                    var gv_ci_uw: usize = @intCast(usize, 0);
-                                    while (gv_ci_uw < @intCast(usize, 8)) : (gv_ci_uw += 1) {
-                                        if (gv_ci_idx == @intCast(u32, 0)) break;
-                                        var gv_ci_n = ast_mod.astStoreNodeAt(ctx.store, gv_ci_idx);
-                                        if (gv_ci_n.kind == AstKind.paren_expr) { gv_ci_idx = gv_ci_n.child_0; continue; }
-                                        break;
+                                    decl.child_0 == @intCast(u32, 0) and decl.child_1 != @intCast(u32, 0) and
+                                    !lower_mod.lowerInitIsImportAliasShaped(ctx.store, decl.child_1)) {
+                                    if (@intCast(usize, gvs.type_id) < ctx.typereg.types_len and
+                                        ctx.typereg.types_items[@intCast(usize, gvs.type_id)].kind == type_mod.TypeKind.module_type) {
+                                        gv_mod_alias = @intCast(u8, 1);
                                     }
-                                    var gv_ci_cond: u8 = @intCast(u8, 0);
-                                    if (gv_ci_idx != @intCast(u32, 0)) {
-                                        var gv_ci_n2 = ast_mod.astStoreNodeAt(ctx.store, gv_ci_idx);
-                                        if (gv_ci_n2.kind == AstKind.if_expr or gv_ci_n2.kind == AstKind.swt_ex) { gv_ci_cond = @intCast(u8, 1); }
-                                    }
-                                    if (gv_ci_cond == @intCast(u8, 0)) {
-                                        if (@intCast(usize, gvs.type_id) < ctx.typereg.types_len and
-                                            ctx.typereg.types_items[@intCast(usize, gvs.type_id)].kind == type_mod.TypeKind.module_type) {
-                                            gv_mod_alias = @intCast(u8, 1);
-                                        }
-                                        if (gv_mod_alias == @intCast(u8, 0)) {
-                                            if (resolved_type_table.resolvedTypeTableGet(ctx.resolved_types, decl_idx)) |gv_mrt| {
-                                                if (@intCast(usize, gv_mrt) < ctx.typereg.types_len and
-                                                    ctx.typereg.types_items[@intCast(usize, gv_mrt)].kind == type_mod.TypeKind.module_type) {
-                                                    gv_mod_alias = @intCast(u8, 1);
-                                                }
+                                    if (gv_mod_alias == @intCast(u8, 0)) {
+                                        if (resolved_type_table.resolvedTypeTableGet(ctx.resolved_types, decl_idx)) |gv_mrt| {
+                                            if (@intCast(usize, gv_mrt) < ctx.typereg.types_len and
+                                                ctx.typereg.types_items[@intCast(usize, gv_mrt)].kind == type_mod.TypeKind.module_type) {
+                                                gv_mod_alias = @intCast(u8, 1);
                                             }
                                         }
                                     }

@@ -15468,7 +15468,7 @@ pub fn lowerFn(self: *LirLowerer, fn_node: u32) LirFunction {
 // `import_expr`, an `if_expr`/`swt_ex` whose arms/prong bodies are all
 // `import_expr`s (paren-transparent, capture-free)? Such a value is a
 // compile-time module identity and has no runtime materialisation.
-fn lowerInitIsImportAliasShaped(store: *ast_mod.AstStore, init_idx: u32) bool {
+pub fn lowerInitIsImportAliasShaped(store: *ast_mod.AstStore, init_idx: u32) bool {
     var idx = init_idx;
     var uw: usize = @intCast(usize, 0);
     while (uw < @intCast(usize, 8)) : (uw += 1) {
