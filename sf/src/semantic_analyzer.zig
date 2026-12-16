@@ -1654,27 +1654,56 @@ fn semanticAnalyzerReportMissingModuleMember(self: *SemanticAnalyzer, node_idx: 
 // module member inside `&h.nope`). Zig reports one error per root cause, so a
 // dependent diagnostic on the declaration (the type resolved to `void`) is
 // suppressed when the initializer already reported. Genuine void initializers
-// have no mark and still diagnose. Depth-limited; an exhausted walk is false.
+// have no mark and still diagnose. D20/F2: iterative stack-first worklist
+// (local [64]u32, arena spill only when the frontier exceeds 64) removes the
+// old depth-8 ceiling without adding C recursion; an empty worklist is false.
 // Payload slots and extra-children ranges are kind-dependent (`ast.zig`), so
 // every edge follows the `nodeChildIsNode` / `nodeHasNodeExtraChildren`
 // guards: reading an identifier/name id as a node index would walk unrelated
 // subtrees and could hide a genuine diagnostic.
-fn semaInitializerReportedError(self: *SemanticAnalyzer, node_idx: u32, depth: u8) bool {
+fn semaInitializerReportedError(self: *SemanticAnalyzer, node_idx: u32) bool {
     if (node_idx == @intCast(u32, 0)) return false;
-    if (diag_mod.diagnosticCollectorNodeWasMarked(self.diag, node_idx)) return true;
-    if (depth >= @intCast(u8, 8)) return false;
-    var node = ast_mod.astStoreNodeAt(self.store, node_idx);
-    if (node.child_0 != @intCast(u32, 0) and ast_mod.nodeChildIsNode(node.kind, @intCast(u8, 0))) {
-        if (semaInitializerReportedError(self, node.child_0, depth + @intCast(u8, 1))) return true;
-    }
-    if (node.child_1 != @intCast(u32, 0) and ast_mod.nodeChildIsNode(node.kind, @intCast(u8, 1))) {
-        if (semaInitializerReportedError(self, node.child_1, depth + @intCast(u8, 1))) return true;
-    }
-    if (ast_mod.nodeHasNodeExtraChildren(node.kind)) {
-        var ec_count = ast_mod.astStoreNodeExtraChildCount(self.store, node_idx);
-        var ec_i: u32 = 0;
-        while (ec_i < ec_count) : (ec_i += 1) {
-            if (semaInitializerReportedError(self, ast_mod.astStoreNodeExtraChildAt(self.store, node_idx, ec_i), depth + @intCast(u8, 1))) return true;
+    var local_stack: [64]u32 = undefined;
+    var work_items: [*]u32 = @ptrCast([*]u32, &local_stack[0]);
+    var work_cap: usize = @intCast(usize, 64);
+    var work_len: usize = @intCast(usize, 0);
+    work_items[work_len] = node_idx;
+    work_len += @intCast(usize, 1);
+    while (work_len > @intCast(usize, 0)) {
+        work_len -= @intCast(usize, 1);
+        var ni = work_items[work_len];
+        if (diag_mod.diagnosticCollectorNodeWasMarked(self.diag, ni)) return true;
+        var node = ast_mod.astStoreNodeAt(self.store, ni);
+        if (node.child_0 != @intCast(u32, 0) and ast_mod.nodeChildIsNode(node.kind, @intCast(u8, 0))) {
+            if (work_len >= work_cap) {
+                var new_cap0: usize = semanticAnalyzerGrowCapU32(work_cap, @intCast(usize, 64));
+                work_items = semanticAnalyzerAllocCopyU32(self, work_items, work_len, new_cap0);
+                work_cap = new_cap0;
+            }
+            work_items[work_len] = node.child_0;
+            work_len += @intCast(usize, 1);
+        }
+        if (node.child_1 != @intCast(u32, 0) and ast_mod.nodeChildIsNode(node.kind, @intCast(u8, 1))) {
+            if (work_len >= work_cap) {
+                var new_cap1: usize = semanticAnalyzerGrowCapU32(work_cap, @intCast(usize, 64));
+                work_items = semanticAnalyzerAllocCopyU32(self, work_items, work_len, new_cap1);
+                work_cap = new_cap1;
+            }
+            work_items[work_len] = node.child_1;
+            work_len += @intCast(usize, 1);
+        }
+        if (ast_mod.nodeHasNodeExtraChildren(node.kind)) {
+            var ec_count = ast_mod.astStoreNodeExtraChildCount(self.store, ni);
+            var ec_i: u32 = 0;
+            while (ec_i < ec_count) : (ec_i += 1) {
+                if (work_len >= work_cap) {
+                    var new_cape: usize = semanticAnalyzerGrowCapU32(work_cap, @intCast(usize, 64));
+                    work_items = semanticAnalyzerAllocCopyU32(self, work_items, work_len, new_cape);
+                    work_cap = new_cape;
+                }
+                work_items[work_len] = ast_mod.astStoreNodeExtraChildAt(self.store, ni, ec_i);
+                work_len += @intCast(usize, 1);
+            }
         }
     }
     return false;
@@ -7078,7 +7107,7 @@ pub fn semanticAnalyzerResolveStmtIter(self: *SemanticAnalyzer, root_node: u32) 
                     // Zig's one-error-per-root-cause rule suppresses this
                     // dependent declaration diagnostic. A genuine void
                     // initializer has no mark and still diagnoses.
-                    if (!semaInitializerReportedError(self, node.child_1, @intCast(u8, 0))) {
+                    if (!semaInitializerReportedError(self, node.child_1)) {
                         var vdag_m: []const u8 = "VDIAG:void_var\n"; pal_mod.markerWrite(vdag_m);
                         var vfvd_m: []const u8 = "VFLOW:vdag\n"; pal_mod.markerWrite(vfvd_m);
                         var vsp = node.span_start;

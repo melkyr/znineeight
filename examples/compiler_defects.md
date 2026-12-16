@@ -5,7 +5,7 @@ Fixed defects and closed investigations were removed at Phase 2.5 Task 6
 (2026-10-29); their history lives in git and the SDD reports. IDs are stable —
 deleted numbers are not reused. Next free slot: **D39**.
 
-Open: **D16, D19, D20, D21, D29, D30, D32, D33, D34, D35, D36, D37, D38**.
+Open: **D16, D19, D21, D29, D30, D32, D33, D34, D35, D36, D37, D38**.
 
 Closed at the 2026-12-03 compiler critical-defect fixes closeout (IDs preserved,
 not renumbered, sections kept below for history): **D17, D18, D22, D23, D24,
@@ -21,7 +21,9 @@ returns, optional returns, array parameters and call arguments, nested arrays,
 and async array stores; F2's original local-source shapes were correct and were
 not changed (F9 extends coverage, not a rebaseline). F10/F11 (v156) kept
 D17/D25 generalized under the final array-copy sink transport and closed D31.
-D29 and D30 remain open at v156.
+D29 and D30 remain open at v156. **D20** was closed by the 2026-12-16
+compiler-defect F2 (`fix(sema): make initializer error mark search iterative`;
+fixed point `3b5b0637f362ff3a290fe8c540384a9b`); see its section.
 
 Open-defect repro normalization and root-cause investigation are tracked by the
 R/I/F plan `docs/superpowers/plans/2026-12-15-compiler-defects-ri-plan.md`;
@@ -397,7 +399,10 @@ entry; any parity fix is separately authorized.
 
 ## D20 — Sema error cascades only partially suppressed
 
-**Status:** OPEN (partial fix; residual cascades).
+**Status:** CLOSED (2026-12-16, D20/F2
+`fix(sema): make initializer error mark search iterative`; self-host fixed point
+`3b5b0637f362ff3a290fe8c540384a9b`; ID preserved; historical partial-fix
+provenance retained below).
 
 Task 3b-C (`f9886640 fix(sema): suppress dependent diagnostics after a level-0
 error`) added `semaInitializerReportedError` (`sf/src/semantic_analyzer.zig`)
@@ -405,37 +410,50 @@ and the read-only mark query `diagnosticCollectorNodeWasMarked`
 (`sf/src/diagnostics.zig`). The `decl_type == TYPE_VOID` check skips
 `error[3000] cannot declare variable of type void` only when the initializer
 subtree carries a `diagnosticCollectorMarkNodeOnce` mark from a level-0
-diagnostic. The walk uses kind-guarded `child_0`/`child_1` and extras, with a
-depth limit of 8.
+diagnostic. The historical walk used kind-guarded `child_0`/`child_1` and
+extras recursively, with a depth limit of 8; genuine void initializers have no
+mark and still diagnose. That depth-8 fence left deep parenthesized
+missing-member declarations (deep9+) cascading to `error[3000]`.
+
+**D20/F2 root fix.** `semaInitializerReportedError(self, node_idx) bool`
+(depth argument removed; sole caller updated) now uses an iterative
+stack-first `[64]u32` worklist: push the initializer root, pop and test
+`diagnosticCollectorNodeWasMarked` with early true, push kind-guarded
+`child_0`, `child_1`, and extra children, and return false only when the
+worklist empties. There is no depth-exhausted false arm and no C-stack
+recursion. Only a frontier beyond 64 grows via `semanticAnalyzerAllocCopyU32` /
+`semanticAnalyzerGrowCapU32` backed by the existing expected-type stack arena
+(`expected_type_stack_alloc`); normal error paths remain stack-only and never
+borrow `stmt_work_items`. Mark production, diagnostic rules, D19 paths,
+lowering, emission, and the independent parser expression cap (12) are unchanged.
 
 **Durable repro:** `repro/compiler_defects/D20_void_cascade/`.
 
-**R8 mi_matrix cascade repro:** `repro/mi_matrix/d20_void_cascade_xmod/`
-(`main.zig` deep9, `simple.zig` control, `genuine_void.zig` control, `helper.zig`, `NOTES.md`).
-
+**R8/F2 mi_matrix repro:** `repro/mi_matrix/d20_void_cascade_xmod/`
+(`main.zig` deep9, `simple.zig` control, `deep8.zig`/`deep10.zig`,
+`genuine_void.zig`/`genuine_deep8.zig` controls, `helper.zig`, `NOTES.md`).
 The committed repro uses the function-local form; the module-scope
-parenthesized form did not cascade on the current compiler. This does not
-change the defect claim.
+parenthesized form did not cascade on the earlier compiler. Historical v179
+baseline and post-F2 GREEN diagnostics are recorded in `NOTES.md`.
 
-**Fixed scope (verified).** `/tmp/t3bD/d20/simple.zig`:
-`const p = &h.nope;` with `h = @import("helper.zig")` and no `nope` member →
-`--check -ffast` rc=2, 0 `.c`, single `error[3060]` (`no field or member
-function named 'nope' in module`); no `error[3000]`. The mark on the
-`field_access` node suppresses the dependent void-declaration cascade.
+**Verified post-F2 behavior (`-ffast` and `-fsafe`, `--check` and
+`--dump-c89` agree; all rc=2, 0 `.c`, empty stdout):**
 
-**Remaining verified cases.**
+- `main.zig` (deep9), `deep8.zig`, `deep10.zig`: exactly one `error[3060]`
+  (`no field or member function named 'nope' in module`) and no `error[3000]`.
+- `simple.zig`: unchanged single `error[3060]`, no `error[3000]`.
+- `genuine_void.zig`, `genuine_deep8.zig`: one `error[3060]` plus one genuine
+  `error[3000]` (suppression does not over-reach; an unrelated mark outside
+  the initializer subtree cannot hide the genuine declaration diagnostic).
 
-- Depth > 8: `/tmp/t3bD/d20/deep9.zig`
-  (`const p = &(((((((((h.nope)))))))));`) → rc=2, 0 `.c`, `error[3000]` plus
-  `error[3060]`. The mark is deeper than the 8-node walk.
-- Genuine void initializer is not over-suppressed:
-  `/tmp/t3bD/d20/genuine_void.zig` (`_ = h.nope; const x = h.vf();`) → rc=2,
-  `error[3060]` + `error[3000]` (non-vacuity preserved).
-- Other `TYPE_VOID`-returning rejects were not audited by Task 3b-C and are not
-  claimed fixed.
+`scripts/compiler/gate_module_member_diag.sh` PASS covers the 5×`3060` reject,
+combined genuine `3000`, deep8/genuine-deep8, and the valid module-member
+emit/build/run control. Adjacent `var_declared_void` and `euvoid_val_catch`
+retain `error[3000]` with 0 `.c`. Other `TYPE_VOID`-returning rejects were not
+audited by Task 3b-C or D20/F2 and are not claimed fixed.
 
-**Workaround.** Avoid deriving a declaration from a missing-member expression;
-fix the member name. Doc-only entry; no further compiler fix authorized here.
+**Workaround.** None needed for the fixed deep-cascade shape; continue to fix
+the missing member name when a member is absent.
 
 ---
 

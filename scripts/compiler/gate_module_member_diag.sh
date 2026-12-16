@@ -18,6 +18,10 @@ set -uo pipefail
 #                 in the same function still reports both the 3060 and the
 #                 `error[3000] cannot declare variable of type void` (guards
 #                 false suppression through the initializer mark walk).
+# deep8 probe:    --dump-c89 rc 2, zero `.c`, exactly one error[3060] and no
+#                 error[3000] beyond the old depth-8 fence.
+# genuine_deep8:  deep parenthesized genuine void initializer alongside an
+#                 unrelated marked member still reports one 3060 + one 3000.
 # ok fixture:     --dump-c89 rc 0, at least one `.c` (real member read + call).
 #
 # Exits 1 on any mismatch.
@@ -46,6 +50,8 @@ note "zig1: $ZIG1"
 
 REJECT="$ROOT/repro/mi_matrix/module_member_missing_reject_xmod/main.zig"
 OK="$ROOT/repro/mi_matrix/module_member_ok_xmod/main.zig"
+DEEP8="$ROOT/repro/mi_matrix/d20_void_cascade_xmod/deep8.zig"
+GENUINE_DEEP8="$ROOT/repro/mi_matrix/d20_void_cascade_xmod/genuine_deep8.zig"
 
 # ---- reject: missing module member ----
 mkdir -p "$WORK/reject"
@@ -126,6 +132,73 @@ if [ "$fail" -eq 0 ]; then
 else
     note "combined stderr:"
     sed -n '1,40p' "$WORK/combined.err" >&2
+fi
+
+# ---- deep8: iterative mark search beyond the old depth-8 fence ----
+mkdir -p "$WORK/deep8/out"
+( cd "$ROOT" && timeout 120 "$ZIG1" --dump-c89 --output-dir "$WORK/deep8/out" "$DEEP8" ) \
+    >"$WORK/deep8.out" 2>"$WORK/deep8.err"
+d8rc=$?
+if [ "$d8rc" -ne 2 ]; then
+    bad "deep8 rc=$d8rc want 2"
+fi
+d8_c_count=0
+while IFS= read -r _c; do
+    [ -n "$_c" ] && d8_c_count=$((d8_c_count + 1))
+done < <(find "$WORK/deep8/out" -maxdepth 1 -type f -name '*.c' -print 2>/dev/null)
+if [ "$d8_c_count" -ne 0 ]; then
+    bad "deep8 emitted $d8_c_count .c want 0"
+fi
+d8_3060="$(grep -c 'error\[3060\]' "$WORK/deep8.err" 2>/dev/null)"
+d8_3060="${d8_3060:-0}"
+if [ "$d8_3060" -ne 1 ]; then
+    bad "deep8 has $d8_3060 error[3060] lines want exactly 1"
+fi
+d8_3000="$(grep -c 'error\[3000\]' "$WORK/deep8.err" 2>/dev/null)"
+d8_3000="${d8_3000:-0}"
+if [ "$d8_3000" -ne 0 ]; then
+    bad "deep8 has $d8_3000 error[3000] lines want 0"
+fi
+if [ "$fail" -eq 0 ]; then
+    note "deep8: rc=2, 0 .c, single error[3060], no error[3000]"
+else
+    note "deep8 stderr:"
+    sed -n '1,40p' "$WORK/deep8.err" >&2
+fi
+
+# ---- genuine_deep8: genuine void beyond the old fence is not suppressed ----
+mkdir -p "$WORK/genuine_deep8/out"
+( cd "$ROOT" && timeout 120 "$ZIG1" --dump-c89 --output-dir "$WORK/genuine_deep8/out" "$GENUINE_DEEP8" ) \
+    >"$WORK/genuine_deep8.out" 2>"$WORK/genuine_deep8.err"
+gd8rc=$?
+if [ "$gd8rc" -ne 2 ]; then
+    bad "genuine_deep8 rc=$gd8rc want 2"
+fi
+gd8_c_count=0
+while IFS= read -r _c; do
+    [ -n "$_c" ] && gd8_c_count=$((gd8_c_count + 1))
+done < <(find "$WORK/genuine_deep8/out" -maxdepth 1 -type f -name '*.c' -print 2>/dev/null)
+if [ "$gd8_c_count" -ne 0 ]; then
+    bad "genuine_deep8 emitted $gd8_c_count .c want 0"
+fi
+gd8_3060="$(grep -c 'error\[3060\]' "$WORK/genuine_deep8.err" 2>/dev/null)"
+gd8_3060="${gd8_3060:-0}"
+if [ "$gd8_3060" -ne 1 ]; then
+    bad "genuine_deep8 has $gd8_3060 error[3060] lines want exactly 1"
+fi
+gd8_3000="$(grep -c 'error\[3000\]' "$WORK/genuine_deep8.err" 2>/dev/null)"
+gd8_3000="${gd8_3000:-0}"
+if [ "$gd8_3000" -ne 1 ]; then
+    bad "genuine_deep8 has $gd8_3000 error[3000] lines want exactly 1"
+fi
+if ! grep -qF 'error[3000]: cannot declare variable of type void' "$WORK/genuine_deep8.err"; then
+    bad "genuine_deep8 lost the genuine error[3000] cannot declare variable of type void"
+fi
+if [ "$fail" -eq 0 ]; then
+    note "genuine_deep8: rc=2, 0 .c, one 3060 + genuine error[3000] retained"
+else
+    note "genuine_deep8 stderr:"
+    sed -n '1,40p' "$WORK/genuine_deep8.err" >&2
 fi
 
 # ---- ok: real module member ----

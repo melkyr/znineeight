@@ -248,6 +248,12 @@ Used for contextual type inference: fn call args, return stmts, assigns, struct 
 
 Worklist growth and push. Grows the statement work array (min 64, doubling). Pushes stmt node index onto the worklist.
 
+### semanticAnalyzerReportMissingModuleMember / semaInitializerReportedError (`semantic_analyzer.zig`)  [added: 2026-12-16 — D20/F2]
+
+`semanticAnalyzerReportMissingModuleMember` emits the direct module-alias missing-member level-0 `error[3060]` (`no field or member function named '<name>' in module`) and first marks the field-access node via `diagnosticCollectorMarkNodeOnce`. `semaInitializerReportedError(self, node_idx) bool` is the dependent-diagnostic suppression predicate used only by the function-local `var_decl` arm when the inferred `decl_type == TYPE_VOID`: it returns true when the initializer subtree already carries a marked node, so the dependent `error[3000] cannot declare variable of type void` is skipped; genuine void initializers with no mark (and unrelated marks outside the initializer subtree) still diagnose.
+
+**[D20/F2]** The search is an iterative stack-first worklist, not recursion and not depth-limited. It starts with a local `[64]u32` stack holding the initializer root, pops a node, tests `diagnosticCollectorNodeWasMarked` with early true, and pushes the same kind-guarded `child_0`, `child_1`, and `nodeHasNodeExtraChildren` extras as the historical Task 3b-C walk. An empty worklist returns false. If the frontier would exceed 64, it grows only then via `semanticAnalyzerAllocCopyU32` + `semanticAnalyzerGrowCapU32` backed by the existing expected-type stack arena (`expected_type_stack_alloc`); normal error paths stay stack-only and never borrow `stmt_work_items`. This removes the old depth-8 ceiling for deep parenthesized missing-member initializers without adding C-stack recursion after sema; the independent parser expression cap (12) is unchanged. Repros: `repro/mi_matrix/d20_void_cascade_xmod/` (`deep8`/`deep10` single `3060`; `genuine_deep8` retains genuine `3060` + `3000`) and `scripts/compiler/gate_module_member_diag.sh`.
+
 ### semanticAnalyzerResolveIdent (`semantic_analyzer.zig`)
 
 `[inference: local-decl stack → symbol registry qualified lookup → name cache → TYPE_UNDEFINED → TYPE_VOID]`

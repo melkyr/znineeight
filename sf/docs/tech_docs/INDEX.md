@@ -1029,6 +1029,7 @@ Full alphabetical index of documented functions across all phases and modules, e
 | `scriptStdTimeEmitted` | c89_emit.zig |
 | `searchDirArrayListAppend` | module_registry.zig |
 | `searchDirArrayListEnsureCapacity` | module_registry.zig |
+| `semaInitializerReportedError` | semantic_analyzer.zig (D20/F2: iterative stack-first initializer mark search — local `[64]u32`, arena spill only beyond 64 via `semanticAnalyzerAllocCopyU32`, kind-guarded `child_0`/`child_1`/extras, true on marked node, false on empty; removes old depth-8 ceiling) |
 | `semaTraceStep` | semantic_analyzer.zig |
 | `semanticAnalyzerBuiltinDesc` | semantic_analyzer.zig (P8: the central per-builtin descriptor table — kind bits (type-value cast / supported) + expected arity + arity-reject class + mismatch code/message; single spelling of the builtin name set, supersedes `semanticAnalyzerBuiltinFlags`) |
 | `semanticAnalyzerBuiltinNameEq` | semantic_analyzer.zig |
@@ -1042,6 +1043,7 @@ Full alphabetical index of documented functions across all phases and modules, e
 | `semanticAnalyzerCheckComptimeIndexOob` | semantic_analyzer.zig |
 | `semanticAnalyzerCheckComptimeSliceBounds` | semantic_analyzer.zig |
 | `semanticAnalyzerComptimeIntValue` | semantic_analyzer.zig |
+| `semanticAnalyzerReportMissingModuleMember` | semantic_analyzer.zig (Task 3b-R: direct module-alias missing-member level-0 `error[3060]` with `in module` wording; marks the field-access node first via `diagnosticCollectorMarkNodeOnce`) |
 | `semanticAnalyzerReportIndexOob` | semantic_analyzer.zig |
 | `semanticAnalyzerReportIllegalPtrIndex` | semantic_analyzer.zig (FH/D10: level-0 `error[3066]` single-item-pointer index / `type` base) |
 | `semanticAnalyzerReportPtrSliceBounded` | semantic_analyzer.zig (FH/D10: level-0 `error[3067]` `slice of single-item pointer must be bounded`) |

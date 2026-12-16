@@ -14557,17 +14557,36 @@ Full per-probe commands, observed rc/stdout/stderr, and recorded Zig 0.17.1
 oracle provenance are in each directory's `NOTES.md`. Canonical probes all show
 their documented divergence; no ladder was required.
 
-### D20 — Task R8
+### D20 — Task R8 + F2
 
 Diagnostic/cascade-probe fixture; no runtime `expected.txt`/`expected.rc`.
 
-| Defect | Fixture | Current observed RED (seed v179) | GREEN contract |
-|--------|---------|----------------------------------|----------------|
-| D20 | `repro/mi_matrix/d20_void_cascade_xmod/` | all `--check`/`--dump-c89` rc 2, 0 `.c`, empty stdout; `main.zig` `error[3000]` + `error[3060]`; `simple.zig` single `error[3060]`; `genuine_void.zig` `error[3060]` + `error[3000]` | deep9 only `error[3060]` (no `error[3000]`); simple unchanged single `error[3060]`; genuine void unchanged both diagnostics |
+Historical Task R8 observed RED on seed v179
+`/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637`):
+all `--check`/`--dump-c89` rc 2, 0 `.c`, empty stdout; `main.zig` `error[3000]`
++ `error[3060]`; `simple.zig` single `error[3060]`; `genuine_void.zig`
+`error[3060]` + `error[3000]`.
 
-Compiler: `/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637`).
-Exact per-probe commands and full stderr outputs are in `NOTES.md`; canonical
-shapes all fired, no ladder was required.
+D20/F2 fixed closure on `/tmp/z98-f-plan/f2/zig1_5_clean` (self-host fixed point
+`3b5b0637f362ff3a290fe8c540384a9b`, hop1 == hop2 == hop3), both `-ffast` and
+`-fsafe`, `--check` and `--dump-c89` stderr agree:
+
+| Defect | Fixture/probe | D20/F2 observed GREEN |
+|--------|---------------|-----------------------|
+| D20 | `repro/mi_matrix/d20_void_cascade_xmod/main.zig` (deep9) | rc 2, 0 `.c`, empty stdout, one `error[3060]`, 0 `error[3000]` |
+| D20 | `repro/mi_matrix/d20_void_cascade_xmod/simple.zig` | rc 2, 0 `.c`, empty stdout, one `error[3060]`, 0 `error[3000]` |
+| D20 | `repro/mi_matrix/d20_void_cascade_xmod/genuine_void.zig` | rc 2, 0 `.c`, empty stdout, one `error[3060]` + one genuine `error[3000]` |
+| D20 | `repro/mi_matrix/d20_void_cascade_xmod/deep8.zig` | rc 2, 0 `.c`, empty stdout, one `error[3060]`, 0 `error[3000]` |
+| D20 | `repro/mi_matrix/d20_void_cascade_xmod/deep10.zig` | rc 2, 0 `.c`, empty stdout, one `error[3060]`, 0 `error[3000]` |
+| D20 | `repro/mi_matrix/d20_void_cascade_xmod/genuine_deep8.zig` | rc 2, 0 `.c`, empty stdout, one `error[3060]` + one genuine `error[3000]` |
+
+`scripts/compiler/gate_module_member_diag.sh` PASS retains the 5×`3060` reject,
+combined genuine `3000`, valid module-member control (emit/build/run), and the
+new deep8/genuine-deep8 probes. `semaInitializerReportedError` is now an
+iterative stack-first `[64]u32` worklist with arena spill only beyond 64;
+depth-8 residual wording is closed while historical provenance stays in
+`NOTES.md`. Exact per-probe commands and full stderr outputs are in `NOTES.md`;
+canonical shapes all fired, no ladder was required.
 
 ### D21 — Task R9
 
