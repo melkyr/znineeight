@@ -5,7 +5,7 @@ Fixed defects and closed investigations were removed at Phase 2.5 Task 6
 (2026-10-29); their history lives in git and the SDD reports. IDs are stable —
 deleted numbers are not reused. Next free slot: **D39**.
 
-Open: **D21, D32, D33, D37, D38**.
+Open: **D21**.
 
 Closed at the 2026-12-03 compiler critical-defect fixes closeout (IDs preserved,
 not renumbered, sections kept below for history): **D17, D18, D22, D23, D24,
@@ -42,7 +42,21 @@ compiler-defect F8 (`fix(lower): type undefined struct and union literal
 fields`; fixed point `21441eaa2970ca2de3a8243bc02f9c0d`, hop2 == hop3),
 approving Option A array-field skip, duplicate-type tagged-union
 `field_name_id` preservation (operator ruling A expanded emitted-C movers),
-and Option D1 docs; see its section. **D34** was closed by the 2026-12-16
+and Option D1 docs; see its section. **D32/D33/D37/D38** were closed by the
+2026-12-16 compiler-defect F10a–F10d
+(`fix(type-resolver): enforce owning-module lexical constant binding`,
+`fix(comptime): unify lexical binding in expression evaluators`,
+`fix(comptime): guard function bindings and thread switch owners`,
+`test(comptime): close lexical binding regressions`; fixed point
+`2981cae618af0969d0543e84e7c3ff75`, hop2 == hop3), implementing the unified
+lexical-binding-precedes-evaluability (LBPE) contract: owning-module-only
+`type_resolver` constant evaluation with iterative module-alias resolution and
+intermediate `pub` visibility, shared `comptime_eval` ident resolution across
+all five scans with local runtime-binding decline and declaration-owner
+isolation, per-function local-binding guard in `phase_ComptimeEvaluation`,
+declaration-owner switch-case threading, and `const_init_eval` owner
+propagation; 0 frozen-1124 movers, pin 478 unchanged, eight emission pins
+unchanged; see their sections. **D34** was closed by the 2026-12-16
 compiler-defect F9 (`fix(catch): reject valueless consumed catch fallbacks`;
 fixed point `a7741dbec122b8877b53b4262308fd3c`, hop2 == hop3), adopting
 operator-approved Option B: consumed non-void `catch` rejects valueless
@@ -1353,8 +1367,9 @@ array-sink shape should be filed separately.
 
 ## D32 — app-local const shadows an imported module const during type resolution
 
-**Status:** OPEN (parked 2026-12-04; no compiler fix authorized). Found while
-building `qrtool` on the M1 trusted-base branch; app-side workaround used.
+**Status:** CLOSED (2026-12-16, F10a–F10d/D32; ID preserved). Was OPEN (parked
+2026-12-04; no compiler fix authorized). Found while building `qrtool` on the
+M1 trusted-base branch; app-side workaround used.
 
 **Durable repro:** `repro/compiler_defects/D32_module_const_first_match/`.
 
@@ -1386,13 +1401,30 @@ first, and only then use the all-module fallback; alternatively require module
 qualification when the name is ambiguous. Needs a compiler plan and full
 compiler battery.
 
+**F10a–F10d closure (2026-12-16).** Type-evaluator LBPE in `type_resolver.zig`:
+`TypeResolveEnv` gains `local_binding_names`/`local_binding_count`;
+`evalConstIntFull` resolves local const → local runtime binding decline →
+owning module only, fails closed on `MODULE_ID_NONE`, and evaluates module
+declaration initializers under a declaration-owner child env with caller local
+scopes cleared; `symbolLookupAllModules` is deleted; `evalConstModuleOfExpr` is
+iterative `[16]u32` with intermediate `pub` visibility checks;
+`populateTypePayload` receives the owning module id. `d32_module_const_shadow_xmod`
+passes both modes (`D32 main=5\n`, `control.zig` `5\n`, emitted C `[4]`),
+legacy `D32_module_const_first_match` passes, and
+`regress/d32_foreign_same_name_control.zig` prints `5 2`. Eleven non-frozen
+`examples/z98` modules with same-name cross-module const leakage were fixed
+under F10a (authorized movers; 0 frozen-1124 movers). Self-host fixed point
+`2981cae618af0969d0543e84e7c3ff75`, hop2 == hop3. No emitter/mangler or
+out-of-scope type-name/module-alias scan edits.
+
 ---
 
 ## D33 — `@intCast` binds a same-named parameter to an imported module const
 
-**Status:** OPEN (2026-12-07, seed v165; no compiler fix authorized). Found while
-implementing the `z98view` 2,000,000-pixel app cap; a stdlib parameter-rename
-workaround was used and shipped in seed v166.
+**Status:** CLOSED (2026-12-16, F10a–F10d/D33; ID preserved). Was OPEN
+(2026-12-07, seed v165; no compiler fix authorized). Found while implementing
+the `z98view` 2,000,000-pixel app cap; a stdlib parameter-rename workaround was
+used and shipped in seed v166.
 
 **Durable repro:** `repro/mi_matrix/d33_intcast_param_shadow_xmod/`
 (current RED `D33=0`, GREEN `D33=1`).
@@ -1469,6 +1501,24 @@ gate battery.
 (§Root cause and emitted C); P5-M3 design §6/§9,
 `docs/superpowers/specs/2026-12-06-z98-p5-m3-codecs-pixels-design.md`; seed v165;
 Task 11d report.
+
+**F10a–F10d closure (2026-12-16).** The five all-module ident scans in
+`comptime_eval.zig` now share `comptimeEvalResolveIdent` (LBPE: local const →
+local runtime-binding decline → owning module only; fail-closed
+`MODULE_ID_NONE`) with declaration-owner isolation on module-const recursion;
+`ComptimeEval` carries `local_binding_names`/`local_binding_count`;
+`semaComptimeEvalInit` and `const_init_eval.classifyScalar` pass owning module
+id/local bindings; `phase_ComptimeEvaluation` adds the flat per-function
+local-binding guard while keeping `local_consts = null` (F10c).
+`d33_intcast_param_shadow_xmod` passes both modes (`D33=1\n`), emitted C casts
+the parameter `max_pixels` (no `(4000000)` in `scope_mid`), and the `regress/`
+probes cover same-module shadow rejects (`error[3057]`, no pre-sema
+`error[3000]`), nested `[_][M]T`/local dimensions,
+`comptimeIntUntypedType`, float/operand-type paths, and cross-module
+`const_init_eval` scalars. F10b authorized 5 non-frozen D33/D37/D38 emitted-C
+movers; 0 frozen movers, pin 478 unchanged. The fix is evaluator/front-end,
+not `c89_emit.zig`/`name_mangler.zig`.
+
 ---
 
 ## D34 — Indirect destination `out.* = fallible() catch { noreturn(); }` emits `aggregate = pointer`
@@ -1819,7 +1869,8 @@ D34/D35 are distinct lowering defects.
 
 ## D37 — Cross-module function-local name collision in an array index expression
 
-**Status:** OPEN (2026-12-08, seed v166; no compiler fix authorized).
+**Status:** CLOSED (2026-12-16, F10a–F10d/D37; ID preserved). Was OPEN
+(2026-12-08, seed v166; no compiler fix authorized).
 
 **Durable repro:** `repro/mi_matrix/d37_local_module_const_index_xmod/`
 (current RED `error[3062]: index 61 outside array of length 8`; GREEN
@@ -1859,9 +1910,23 @@ cross-module same-named-local regression to the compiler battery.
 `.superpowers/sdd/2026-12-07-z98-p5-m4a-refinements-resident-plan/task-5-report.md`;
 D32/D33; seed v166.
 
+**F10a–F10d closure (2026-12-16).** The shared `comptime_eval` LBPE resolver
+declines foreign-module fallback, `semaComptimeEvalInit` binds local runtime
+bindings, and `phase_ComptimeEvaluation`'s flat per-function guard keeps the
+runtime local `count` unbound from foreign `helper.count`; slice-bound fold
+consumers inherit LBPE so parenthesized runtime bounds decline and preserve
+`-fsafe` traps. `d37_local_module_const_index_xmod` passes both modes
+(`D37=8 36 61\n`; emitted C casts runtime `(int)count` and prints `(int)61`);
+`regress/` probes cover float/operand-type collisions and
+`slice_paren_ident_main`/`slice_paren_cast_main` (fast `len=-5`, safe SIGTRAP
+rc 133). `stdlib_pathfind_plus_xmod` runtime golden passes both modes (emitted
+C moved to runtime `count`, authorized F10b mover); corpus class `FAIL → OK`,
+0 frozen-1124 movers, pin 478 unchanged.
+
 ## D38 — Cross-module unqualified top-level constant resolves to the first emitted module
 
-**Status:** OPEN (2026-12-09, seed v169; source rename workaround applied in
+**Status:** CLOSED (2026-12-16, F10a–F10d/D38; ID preserved). Was OPEN
+(2026-12-09, seed v169; source rename workaround applied in
 `std_mlkem`/`std_mldsa`/`std_slhdsa`; no compiler fix authorized. 2026-12-11
 recurrence in `std_ui`/`std_gfx`/`std_qr` fixed by the same unique-prefix
 workaround pending seed v176.)
@@ -1936,3 +2001,17 @@ cross-module same-named top-level constant fixtures to the compiler battery.
 **References.** `.superpowers/sdd/2026-12-07-z98-p5-m4b-pq-tls-plan/task-14-report.md`;
 `.superpowers/sdd/2026-12-07-z98-p5-m4b-pq-tls-plan/task-15-report.md`;
 D32/D33; seed v169.
+
+**F10a–F10d closure (2026-12-16).** D38's root causes were front-end/evaluator,
+not emitter/mangler: `type_resolver` owning-module resolution fixes `[K]`
+(`d38_k_only_sizes` `4 8`), shared `comptime_eval` LBPE fixes `Q`, `const_init_eval`
+propagates the declaring owner, `phase_ComptimeEvaluation` guards function
+locals, and `lowerSwitchCaseItemConstDecl`/`ConstValue`/enum walk thread
+declaration owners (F10a/F10b/F10c). `d38_cross_module_const_order_xmod` passes
+both modes (`D38=4 8 3329 8380417\n`; emitted C has `[4]`/`[8]` arrays and
+`(3329)`/`(8380417)`); reverse import order prints `D38rev=4 8 3329 8380417`.
+Qualified chain/visibility/non-module-base and switch-case owner/alias/hidden
+probes match the DR7 contracts. `c89_emit.zig`/`name_mangler.zig` are unchanged
+and no qualified `field_access` folding was added to `comptime_eval`; 0
+frozen-1124 movers, pin 478 unchanged, self-host fixed point
+`2981cae618af0969d0543e84e7c3ff75`, hop2 == hop3.

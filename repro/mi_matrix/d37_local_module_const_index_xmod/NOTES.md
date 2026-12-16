@@ -46,3 +46,31 @@ rc 0.
 
 Canonical imported-constant/local-index shape fired on v179 (`error[3062]`); no
 ladder fallback was required.
+
+## F10a–F10d closure (2026-12-16)
+
+Historical seed v179 RED evidence above is preserved. Fixed on candidate
+`/tmp/z98-f-plan/f10d/hop2/zig1_hop2` (md5
+`2981cae618af0969d0543e84e7c3ff75`, hop2 == hop3; F10b `3c2827be`, F10c
+`73ff063a`): shared `comptime_eval` LBPE declines foreign-module fallback,
+`semaComptimeEvalInit` binds local runtime bindings, `phase_ComptimeEvaluation`'s
+flat per-function guard keeps local `count` unbound from foreign
+`helper.count`, and slice-bound fold consumers inherit LBPE (parenthesized
+runtime bounds decline, preserving `-fsafe` traps).
+
+Observed GREEN both `-ffast` and `-fsafe`, 3× deterministic:
+- `main.zig`: rc 0, stdout `D37=8 36 61\n` (run_fixtures/run_crypto_safe PASS).
+- emitted `main` C: runtime `(int)count` cast at the print site and `(int)61`
+  for `helper.count`; no bogus `61` index fold.
+- `regress/expr_local_runtime_index_ok` `runtime-index-ok`;
+  `expr_local_chain_oob_reject` rc 2 `error[3062]` (local const chain still folds);
+  `expr_float_own_ok` `float-own-ok`; `expr_operand_ok` `operand-ok`;
+  `expr_float_runtime_narrow_reject`/`expr_float_cond_arm_reject` rc 2
+  `error[3000]`; `slice_paren_ident_main`/`slice_paren_cast_main` fast rc 0
+  `len=-5\n`, safe SIGTRAP rc 133 empty stdout; `stdlib_pathfind_plus_xmod`
+  golden passes both modes with runtime `count` emitted C (authorized F10b
+  mover, unchanged runtime golden).
+
+Closure battery: corpus D37 `FAIL → OK`, no other class mover vs F9;
+frozen-1124 0 movers; 18 authorized non-frozen emitted-C movers listed in
+`EXPECTED_FAIL.md`; pins 478/1124 unchanged; eight pins unchanged.

@@ -51,3 +51,36 @@ tracks the first emitted module and import order must not matter.
 
 Canonical hostile import-order local-module shape fired on v179 (first-module
 `K`/size and `Q` leak); no ladder fallback was required.
+
+## F10a–F10d closure (2026-12-16)
+
+Historical seed v179 RED evidence above is preserved. Fixed on candidate
+`/tmp/z98-f-plan/f10d/hop2/zig1_hop2` (md5
+`2981cae618af0969d0543e84e7c3ff75`, hop2 == hop3; F10a `6b1dc978`, F10b
+`3c2827be`, F10c `73ff063a`): type evaluator owning-module LBPE + iterative
+module-alias chain fixes `[K]`; shared `comptime_eval` LBPE fixes `Q`;
+`const_init_eval` propagates declaration owner; `phase_ComptimeEvaluation`
+guards function locals; `lowerSwitchCaseItemConstDecl`/`ConstValue`/iterative
+`steps < 16` enum alias walk thread declaration owners. Out-of-scope
+`c89_emit.zig`/`name_mangler.zig` and type-name/module-alias fallback scans are
+untouched; no qualified `comptime_eval` field access folding added.
+
+Observed GREEN both `-ffast` and `-fsafe`, 3× deterministic:
+- `main.zig`: rc 0, stdout `D38=4 8 3329 8380417\n` (run_fixtures/run_crypto_safe PASS).
+- emitted C: `zig_special_types.h` has `Arr_unsigned_char_4 cells` and
+  `Arr_unsigned_char_8 cells`; `mod_b` has `(unsigned int)(8380417)`, `mod_a`
+  `(unsigned int)(3329)`.
+- `regress/`: `d38_k_only_sizes` `4 8`; `reverse_order_main`
+  `D38rev=4 8 3329 8380417`; `qualified_chain_ok` `9`; `qualified_nested_pub_ok`
+  `7`; `qualified_nested_nonpub_reject` rc 2 `error[3007]` 0 `.c`;
+  `qualified_nonmodule_base_reject` rc 2 `error[3050]` 0 `.c`;
+  `switch_unqualified_main` `else`; `switch_qualified_main` `derived tag`;
+  `switch_own_main` `own`; `switch_enum_alias_main` `red`;
+  `switch_hidden_main` `--check` rc 0, emit rc 2 `error[3007]`, 0 `.c`;
+  `expr_constinit_scalar_xmod` `9`; `expr_untyped_module_xmod`
+  `-1294967296`.
+
+Closure battery: corpus D37 `FAIL → OK` only mover vs F9; frozen-1124 0
+emitted-C movers; 18 authorized non-frozen movers listed in `EXPECTED_FAIL.md`;
+pins 478/1124 unchanged; eight emission pins unchanged; `test_semantic_bin`
+PASS both modes.

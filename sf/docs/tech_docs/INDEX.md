@@ -100,7 +100,7 @@ zig0 is a C++98 bootstrap compiler. It emits valid C89 but:
 | 2 | `phase_SymbolRegistration` | symbol_registrator.zig, symbol_table.zig | `S`, `S0`, `Vi` | scratch |
 | 3 | `phase_TypeResolution` | type_resolver.zig, type_registry.zig, const_alias_prepass.zig | `T`, `T0` | scratch (prepass: permanent) |
 | 4 | `phase_FrontResolution` | front_resolution.zig | (none) | scratch |
-| 5 | `phase_ComptimeEvaluation` | comptime_eval.zig (P7 2026-10-15: per-node lexical-module attribution — a node's module is the module whose `ast_root` is the smallest parse-chunk root >= the node index) | `CE` | module |
+| 5 | `phase_ComptimeEvaluation` | comptime_eval.zig (P7 2026-10-15: per-node lexical-module attribution — a node's module is the module whose `ast_root` is the smallest parse-chunk root >= the node index; F10c 2026-12-16: flat per-function local-binding guard binds `ce.local_binding_names`/`count` for function nodes, `null`/0 at module scope, `ce.local_consts` stays null) | `CE` | module |
 | 6 | `phase_SemanticAnalysis` | semantic_analyzer.zig, coercion.zig, resolved_type_table.zig, constraint_checker.zig, assign_helper.zig | `RS`, `MZ`, `AD`, `DSE`, `DN`, `SA`, `sA` | scratch |
 | 7 | `phase_StaticAnalyzers` | analyzer.zig, state_map.zig | `A` | scratch |
 | 8 | `phase_AsyncFrameSize` | async_analysis.zig | `AFS` | module |
@@ -311,6 +311,7 @@ Full alphabetical index of documented functions across all phases and modules, e
 | `comptimeEvalInit` | comptime_eval.zig (P7 2026-10-15: `ComptimeEval` gains `module_id` — the lexical module for type-arg resolution; init defaults `MODULE_ID_NONE`, callers with a module set it post-init) |
 | `comptimeEvalLogical` | comptime_eval.zig |
 | `comptimeEvalOperandType` | comptime_eval.zig |
+| `comptimeEvalResolveIdent` | comptime_eval.zig (F10b 2026-12-16: shared LBPE ident resolver — local const → local runtime-binding decline → owning module only, fail-closed `MODULE_ID_NONE`) |
 | `comptimeEvalResolveTypeArg` | comptime_eval.zig (P7 2026-10-15: builds the type-arg `TypeResolveEnv` with `self.module_id` instead of `MODULE_ID_NONE`, so `@sizeOf`/cast type-arg names resolve module-scope-first — the D7 fold fix) |
 | `comptimeEvalWiderIntType` | comptime_eval.zig |
 | `comptimeFoldBool` | lower.zig |
@@ -684,9 +685,9 @@ Full alphabetical index of documented functions across all phases and modules, e
 | `lowerPrintArityReject` | lower.zig (FD1: level-0 `error[3061]` `expected 2 argument(s), found N` at a `print` call with more than two arguments) |
 | `lowerStmt` | lower.zig |
 | `lowerStmtBody` | lower.zig |
-| `lowerSwitchCaseItemConstDecl` | lower.zig (FX1: decl node of the immutable module-level constant a case item names; current module first, then all tables; `resolveModuleBase` for a qualified/direct-import base) |
-| `lowerSwitchCaseItemConstValue` | lower.zig (FX1: named int const / `mod.LO` via the exact evaluator with the visibility check; a non-int initializer falls through to the enum-member walk) |
-| `lowerSwitchCaseItemEnumConstMemberValue` | lower.zig (FX1: walk an enum-member const's initializer chain `Color.Red` / `.Red` / `Red` / aliases to the member name; resolve against the condition enum / TU) |
+| `lowerSwitchCaseItemConstDecl` | lower.zig (FX1/F10c: `{decl_node, module_id}` of the immutable module-level constant a case item names; bare ident in `owner_module` only, no all-module scan; qualified base via `resolveModuleBaseInModule`, leaf visibility against owner) |
+| `lowerSwitchCaseItemConstValue` | lower.zig (FX1/F10c: named int const / `mod.LO` via the exact evaluator with the visibility check; fallback declaration sets evaluator env module to declaration owner and threads owner into enum walk; a non-int initializer falls through to the enum-member walk) |
+| `lowerSwitchCaseItemEnumConstMemberValue` | lower.zig (FX1/F10c: iterative `while (steps < 16)` walk of an enum-member const's initializer chain `Color.Red` / `.Red` / `Red` / aliases threading declaration-owner module; resolve against the condition enum / TU) |
 | `lowerSwitchCaseItemIsConstGlobal` | lower.zig (FX1: `SymbolKind.global` with flags bit0 (`is_mutable`) clear) |
 | `lowerSwitchCaseItemMemberValue` | lower.zig (D2: member name -> condition enum `member.value` / TU field index) |
 | `lowerSwitchCaseItemValue` | lower.zig (D2/FX1: int/char/`bool` literal, `enum_literal`, `error_literal`, `field_access`, `ident_expr` const/member; `?u64`) |
@@ -1222,7 +1223,7 @@ Full alphabetical index of documented functions across all phases and modules, e
 | `suspendUntil` | std_async.zig |
 | `suspensionAnalysisRun` | async_analysis.zig |
 | `symbolIsPublic` | symbol_table.zig |
-| `symbolLookupAllModules` | type_resolver.zig |
+| `symbolLookupAllModules` → deleted (F10a) | type_resolver.zig (replaced by LBPE owning-module lookup in `evalConstIntFull`) |
 | `symbolRegistryEnsureCapacity` | symbol_table.zig |
 | `symbolRegistryGetTable` | symbol_table.zig |
 | `symbolRegistryInit` | symbol_table.zig |

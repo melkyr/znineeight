@@ -14731,3 +14731,52 @@ oracle hashes (archive `3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2
 binary `58959f01285c05a74276f09327b551d42ed6006bf325a78dc661a024e314987b`) are
 in `NOTES.md`. Doc-only exception; no runtime ladder applies.
 
+### D32/D33/D37/D38 — Task R1 + F10a–F10d
+
+Historical Task R1 observed RED on seed v179
+`/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637`):
+D32 `D32 main=2\n`; D33 `D33=0\n`; D37 dump/check rc 2
+`error[3062]: index 61 outside array of length 8`; D38
+`D38=4 4 3329 3329\n`.
+
+D32/D33/D37/D38 fixed closure (2026-12-16, F10a `6b1dc978`, F10b `3c2827be`,
+F10c `73ff063a`, F10d closure commit) implements the DR7 unified lexical
+binding contract: type-evaluator LBPE + iterative `[16]u32` module-alias chain
+with intermediate `pub` visibility; shared `comptime_eval` ident resolution
+across all five scans with local runtime-binding decline and declaration-owner
+isolation; `const_init_eval` owner propagation; flat linear per-function
+local-binding guard in `phase_ComptimeEvaluation` (`local_consts` stays null);
+and switch-case declaration-owner threading with iterative `steps < 16` enum
+alias walk. Self-host fixed point `2981cae618af0969d0543e84e7c3ff75`
+(`hop2 == hop3`), from seed v179; seed not rotated. Out-of-scope boundaries
+unchanged: `c89_emit.zig`, `name_mangler.zig`, type-name/module-alias fallback
+scans (`symbolLookupTypeAllModules`, `resolveTypeExprFull` module-alias
+fallback, `typeResolverDiagnoseSignatureType` fallback), and no qualified
+`comptime_eval` field-access folding.
+
+| Defect | Fixture/probe | F10a–F10d observed GREEN (both `-ffast`/`-fsafe`, 3×) |
+|--------|---------------|-------------------------------------------------------|
+| D32 | `d32_module_const_shadow_xmod/main.zig` + `control.zig` + legacy `repro/compiler_defects/D32_module_const_first_match/` | PASS; `D32 main=5\n`, control `5\n`, emitted `zig_special_types.h` array `[4]`; legacy PASS |
+| D33 | `d33_intcast_param_shadow_xmod/main.zig` | PASS; `D33=1\n`; emitted `scope_mid` C casts parameter `max_pixels`, no `(4000000)` |
+| D37 | `d37_local_module_const_index_xmod/main.zig` | PASS; `D37=8 36 61\n`; emitted C has runtime `(int)count` and `(int)61`; corpus class `FAIL → OK` |
+| D38 | `d38_cross_module_const_order_xmod/main.zig` | PASS; `D38=4 8 3329 8380417\n`; emitted C arrays `[4]`/`[8]`, `(8380417)` in `mod_b.qval` |
+| DR7 §8.2 | `regress/` probes under all four fixture dirs | reverse import order `D38rev=4 8 3329 8380417`; qualified chain `9`, nested pub `7`, non-pub intermediate reject `error[3007]`, non-module base reject `error[3050]`; parenthesized slice bounds fast `len=-5`, safe SIGTRAP rc 133 (`slice_paren_ident_main`, `slice_paren_cast_main`); switch unqualified `else`, qualified `derived tag`, own `own`, enum alias `red`, hidden emit reject `error[3007]`, check rc 0; nested/local dimensions `2 3`/`3 3`, runtime-var/param rejects `error[3050]`; cross-module `const_init_eval` scalar `9`; same-module shadow rejects only `error[3057]` (no pre-sema `error[3000]`); unannotated `comptimeIntUntypedType` `-1294967296`; float/operand paths `float-own-ok`/`operand-ok`/`runtime-index-ok` and rejects `error[3000]`/`error[3062]` |
+
+Closure battery: 1461-dir corpus classify has only D37 `FAIL → OK` vs pre-F10
+F9, zero other classification movers; frozen-1124 both-mode emitted-C comparison
+staged F9 vs F10d is empty (0 movers); 18 non-frozen emitted-C movers are the
+authorized union (11 F10a `examples/z98` dirs: `common`, `undersanded`,
+`z98arch`, `z98drop`, `z98gem`, `z98irc`, `z98print`, `z98shot`, `z98sky`,
+`z98up`, `z98wall`; F10b `examples/z98/z98view`, `win_m3_px_variable_xmod`,
+`stdlib_pathfind_plus_xmod`; plus the four primary dirs `d32_*`/`d33_*`/`d37_*`/`d38_*`);
+stdlib 478 PASS + 10 crosscheck; emit support 9/9; eight emission pins
+unchanged; `gate_lower_depth.sh`/`gate_compiler_defects.sh`/`gate_warn_clean.sh`
+PASS; `test_semantic_bin` PASS both modes; adjacent DR7 §8.3 controls runtime
+goldens PASS both modes (only authorized `stdlib_pathfind_plus_xmod` emitted-C
+change; all others check/dump/hash byte-identical to F9). Full 478-dir safe
+stdlib sweep: 475 PASS / 3 pre-existing F9-identical SIGTRAP failures
+(`stdlib_bool_size_align_xmod`, `stdlib_intcast_widen_sign_runtime_xmod`,
+`stdlib_layout_align8_xmod`). Pin counts unchanged: `expected_dirs.txt` 478,
+`frozen_1124.txt` 1124. Full probe evidence is in each fixture `NOTES.md` and
+`task-F10a/b/c/d-report.md`.
+
