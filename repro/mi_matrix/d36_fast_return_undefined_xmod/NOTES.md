@@ -1,7 +1,12 @@
 # D36 — `-ffast` lowers aggregate `return undefined` to a scalar zero
 
-**Defect:** D36 (OPEN; ledger `examples/compiler_defects.md` → `## D36`).
-**Compiler:** seed v179 `/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637`).
+**Defect:** D36 (CLOSED by D36/F3 typed aggregate undefined return helper;
+historical OPEN provenance retained below). Ledger `examples/compiler_defects.md`
+→ `## D36`.
+**Fixed compiler (F3):** `/tmp/z98-f-plan/f3/zig1_5_clean` (self-host fixed
+point `04cfb11fc683a0e0a3ec22cd67fe1001`, hop2 == hop3).
+**Historical baseline compiler:** seed v179 `/tmp/p5post_v179/zig1_5_clean`
+(md5 `0e78817e97d520355ea13406a38c5637`).
 
 ## Shape
 
@@ -78,3 +83,47 @@ bytes `D36=ok\n`, run rc 0.
 Canonical struct `return undefined` shape fired on v179 (`-ffast` dump rc 0 with
 `zT_0 = 0;` + gcc `aggregate = int` error; `-fsafe` control dump/gcc/build/run
 pass); no ladder fallback was required.
+
+## F3 GREEN behavior (D36 typed aggregate undefined return helper)
+
+**Fixed compiler:** `/tmp/z98-f-plan/f3/zig1_5_clean` (self-host fixed point
+`04cfb11fc683a0e0a3ec22cd67fe1001`, hop2 == hop3).
+
+`sf/src/lower.zig` adds `lowerTypedUndefined(self, target_type) u32`: `-fsafe`
+emits `.poison_init`; `-ffast` emits typed `.undefined_const` only for
+`array_type`, otherwise leaves the hoisted temp unwritten for the emitter's
+`= 0`/`= {0}` declaration initializer. `lowerStmtLeafVarDecl` now calls the
+helper for typed-local `undefined` initializers (emitted C byte-identical), and
+`lowerStmtLeafReturn` uses it only for direct `undefined_literal` aggregate
+return types; scalar direct returns keep the existing path.
+
+Controls under `regress/`: `direct_struct.zig`, `direct_slice.zig`,
+`direct_array.zig` (direct aggregate return `undefined`), plus
+`typed_local_struct.zig`, `typed_local_slice.zig`, `typed_local_array.zig`
+(typed-local controls) and `direct_scalar.zig` (scalar control). Each prints
+only a status line (`<name>=ok\n`) and exits rc 0.
+
+Both modes (`-ffast`, `-fsafe`) for canonical + all seven controls: emit/gcc/
+build/run rc 0, 3x deterministic, GCC `-Werror` clean. Emitted C:
+
+- direct struct: fast `zT_D60C1322_S zT_0 = {0}; return zT_0;`; safe same decl +
+  `zig_poison_fill((void*)&zT_0, (unsigned int)sizeof zT_0);`.
+- direct slice: fast `zT_8F083A69_Slice_zT_0B42B2F8_u zT_0 = {0}; return zT_0;`;
+  safe full-size `zig_poison_fill` of the `Slice` temp.
+- direct array: fast typed element loop `zT_0[_i] = 0;` (4 iterations) then
+  hidden-result copy; safe full-size `zig_poison_fill` of `zT_0`, then copy.
+- typed-local struct/slice/array and direct scalar: main `.c` byte-identical to
+  F2 baseline in both modes (scalar fast retains `int zT_0; zT_0 = 0;`).
+
+Canonical: `run_fixtures.sh` PASS (`D36=ok\n`, rc 0) and `run_crypto_safe.sh`
+PASS (md5 `0c6e93fa7d10c619529d2656d8b859fb`, rc 0). Adjacent controls
+`safe_undefined_direct_xmod`, `safe_undefined_agg_xmod`,
+`safe_undefined_poison_xmod`, `undef_arr_struct_literal`,
+`tu_uninit_data_void`, and `array_inferred_len_decl_reject_xmod` unchanged
+(emitted main C identical to F2; scalar/aggregate poison-vs-zero outputs
+unchanged; array reject stays 5 x `error[3000]`, rc 2). Full corpus classify
+1461 dirs: only `repro/mi_matrix/d36_fast_return_undefined_xmod` moves
+`FAIL -> OK`; frozen-1124 has 0 movers, `expected_dirs.txt` stays 478, and
+all 8 `gate_lower_depth.sh` pins hold. `gate_compiler_defects.sh`,
+`gate_lower_depth.sh`, `gate_warn_clean.sh`, and `check_emit_support.sh` (9/9)
+all PASS.

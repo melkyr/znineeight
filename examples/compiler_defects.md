@@ -5,7 +5,7 @@ Fixed defects and closed investigations were removed at Phase 2.5 Task 6
 (2026-10-29); their history lives in git and the SDD reports. IDs are stable —
 deleted numbers are not reused. Next free slot: **D39**.
 
-Open: **D16, D19, D21, D29, D30, D32, D33, D34, D35, D36, D37, D38**.
+Open: **D16, D19, D21, D29, D30, D32, D33, D34, D35, D37, D38**.
 
 Closed at the 2026-12-03 compiler critical-defect fixes closeout (IDs preserved,
 not renumbered, sections kept below for history): **D17, D18, D22, D23, D24,
@@ -1548,18 +1548,56 @@ Task 13 report
 
 ## D36 — `-ffast` lowers aggregate `return undefined` to a scalar zero
 
-**Status:** OPEN (2026-12-07, seed v166). `-ffast` only; `-fsafe` is correct.
+**Status:** CLOSED (2026-12-16, D36/F3 `fix(lower): type aggregate undefined
+returns in fast mode`; self-host fixed point
+`04cfb11fc683a0e0a3ec22cd67fe1001`, hop2 == hop3; ID preserved; historical
+seed-v166/v179 provenance retained below).
 
 **R4 mi_matrix durable repro:** `repro/mi_matrix/d36_fast_return_undefined_xmod/`
-(`-ffast` dump rc 0, gcc rc 1 `aggregate = int` scalar zero; `-fsafe`
-dump/gcc/build/run rc 0; GREEN `D36=ok`, rc 0).
+(historical `-ffast` dump rc 0, gcc rc 1 `aggregate = int` scalar zero;
+`-fsafe` dump/gcc/build/run rc 0; GREEN `D36=ok`, rc 0; post-F3 PASS in both
+modes).
 
 **Symptom.** A function returning an aggregate (struct/slice/array) with
-`return undefined;` dumps cleanly under `-ffast`, but the emitted C assigns a
-scalar `0` to the aggregate temporary and gcc rejects it. `-fsafe` emits a
-poison fill and compiles.
+`return undefined;` dumped cleanly under `-ffast`, but the emitted C assigned a
+scalar `0` to the aggregate temporary and gcc rejected it. `-fsafe` emitted a
+poison fill and compiled.
 
-**Minimal repro.**
+**Root cause and D36/F3 fix.** Generic `undefined_literal` lowering created a
+`TYPE_UNDEFINED` temp and recorded a fast `.undefined_const{type_id =
+TYPE_UNDEFINED}`; return lowering later retyped only the hoisted temp, so the
+emitter selected the scalar-zero fallback from the stale instruction field.
+`lowerTypedUndefined(self, target_type)` in `sf/src/lower.zig` now allocates a
+`target_type` temp, emits `.poison_init` under `-fsafe`, and under `-ffast`
+emits typed `.undefined_const` only for `array_type` (other types leave the
+hoisted temp for the emitter's `= 0`/`= {0}` declaration initializer).
+`lowerStmtLeafReturn` uses it only for direct `undefined_literal` aggregate
+return types (struct/union/tagged-union/packed-union/tuple/array/slice/optional/
+error-union); scalar direct returns keep the existing path byte-identically.
+`lowerStmtLeafVarDecl` was refactored to the same helper with byte-identical
+emitted C. The helper is shared for the later D35/F8 struct-init work.
+
+**Mode contract.** `-fsafe` (default) byte-fills the full typed temporary with
+`0xAA` via `zig_poison_fill`; `-ffast` retains deterministic zeroing
+(`= {0}` declaration init for struct/slice, typed element zero loop for arrays,
+`= 0` for scalars), with no poison call and no invalid scalar-to-aggregate
+assignment.
+
+**Verified post-F3 behavior (both `-ffast` and `-fsafe`, 3x deterministic,
+GCC `-Werror` clean).** Canonical and seven `regress/` controls
+(`direct_struct`, `direct_slice`, `direct_array`, `typed_local_struct`,
+`typed_local_slice`, `typed_local_array`, `direct_scalar`) emit/gcc/build/run
+rc 0; canonical stdout `D36=ok\n`, rc 0. Safe contains full-size
+`zig_poison_fill`; fast struct/slice contain `= {0};` and fast array contains
+the typed zero loop. Typed-local and scalar emitted main C is byte-identical to
+the pre-F3 baseline. Adjacent `safe_undefined_direct_xmod`,
+`safe_undefined_agg_xmod`, `safe_undefined_poison_xmod`,
+`undef_arr_struct_literal`, `tu_uninit_data_void`, and
+`array_inferred_len_decl_reject_xmod` remain unchanged. Full corpus classify
+shows only `repro/mi_matrix/d36_fast_return_undefined_xmod` moving
+`FAIL -> OK`; frozen-1124 has 0 movers and `expected_dirs.txt` stays 478.
+
+**Historical minimal repro (seed v166/v179).**
 
 ```zig
 const S = struct { a: i32, b: i32 };
@@ -1567,7 +1605,7 @@ fn f() S { return undefined; }
 pub fn main() void { const s = f(); if (s.a == 123456) {} }
 ```
 
-Commands:
+Commands (historical):
 
 ```sh
 mkdir -p /tmp/d36/out
@@ -1576,38 +1614,30 @@ cd /tmp/d36
 gcc -m32 -std=c89 -pedantic -Wall -I out -c out/main_*.c -o main.o
 ```
 
-Expected: dump and gcc both succeed. Actual gcc:
+Expected: dump and gcc both succeed. Historical gcc error:
+`error: incompatible types when assigning to type 'zT_..._S' from type 'int'`.
+Historical emitted C: `-fsafe` `zig_poison_fill((void*)&zT_0, (unsigned
+int)sizeof zT_0); return zT_0;`; `-ffast` `zT_0 = 0; return zT_0;`.
 
-```text
-error: incompatible types when assigning to type 'zT_..._S' from type 'int'
-```
+**Historical impact (seed v166; not rerun by F3).** Real `-ffast` z98view and
+z98wall cross-builds failed (4 and 2 sites at the time; z98zip unaffected). The
+fast-mode timing in the Task 23 report used a diagnostic patched build, not a
+valid shipping artifact. No `-fsafe` traps were observed. At F3 source
+inspection, z98view still had four aggregate direct-undefined returns
+(`main.zig:182,192,560,566`) and z98wall three (`main.zig:347,410,929`);
+z98zip has none.
 
-Emitted C:
-
-- `-fsafe`: `zig_poison_fill((void*)&zT_0, (unsigned int)sizeof zT_0); return zT_0;`
-- `-ffast`: `zT_0 = 0; return zT_0;` — invalid for an aggregate.
-
-**Impact.** Real `-ffast` z98view and z98wall cross-builds fail (4 and 2 sites;
-z98zip is unaffected). The fast-mode timing in the Task 23 report used a
-diagnostic patched build, not a valid shipping artifact. No `-fsafe` traps were
-observed; `-ffast` cannot be shipped or validly timed as-is.
-
-**Workaround.** Ship `-fsafe`. Do not use `-ffast` for z98view/z98wall until
-fixed. If an app-local workaround is ever needed, replace aggregate
-`return undefined` with an explicit correctly typed value; do not edit generated
-C.
-
-**Future fix.** Under `-ffast`, lower aggregate `undefined` returns to a valid
-fill (memset/poison/zero initializer) matching `-fsafe`; add `-ffast`
-cross-build tiers; re-run startup and decode/fit benchmarks. The diagnostic fast
-timing showed startup is dominated by the GDI atlas, but general fast/safe
-performance is not established.
+**Remaining release work.** Keep shipping `-fsafe` until real fast z98view and
+z98wall cross-builds, the z98zip control, runtime tiers, and fresh
+startup/decode/fit benchmarks pass; F3 did not run those app builds or timings,
+so general fast/safe performance remains unestablished.
 
 **References.** Task 23 report
 `.superpowers/sdd/2026-12-06-z98-p5-m3-codecs-pixels-plan/task-23-report.md`
-§2a/§2b; source sites `examples/z98/z98view/main.zig:406-414` and
-`examples/z98/z98wall/main.zig:212-215,260-271`; seed v166. D34/D35 are distinct
-lowering defects.
+§2a/§2b; I4 report
+`.superpowers/sdd/2026-12-15-compiler-defects-ri/I4-report.md`; source sites
+`examples/z98/z98view/main.zig` and `examples/z98/z98wall/main.zig`; seed v166;
+D34/D35 are distinct lowering defects.
 
 ## D37 — Cross-module function-local name collision in an array index expression
 

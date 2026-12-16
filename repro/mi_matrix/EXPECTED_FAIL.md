@@ -14512,15 +14512,20 @@ Compiler: `/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637
 Runtime-contract fixture with committed `expected.txt`/`expected.rc` (tracked as
 intentional current RED under `run_fixtures.sh` until fixed).
 
-### D36 — Task R4
+### D36 — Task R4 + F3
 
-| Defect | Fixture | Current observed RED (seed v179) | GREEN contract |
-|--------|---------|----------------------------------|----------------|
-| D36 | `repro/mi_matrix/d36_fast_return_undefined_xmod/` | `-ffast` check/dump rc 0; gcc rc 1 `incompatible types when assigning to type ... from type 'int'` (`aggregate = int` scalar zero); `-fsafe` dump/gcc/build/run rc 0 | `-ffast` and `-fsafe` dump/gcc/build/run rc 0; stdout `D36=ok\n`, rc 0 |
+Historical Task R4 observed RED on seed v179
+`/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637`):
+`-ffast` check/dump rc 0; gcc rc 1 `incompatible types when assigning to type ... from type 'int'` (`aggregate = int` scalar zero); `-fsafe` dump/gcc/build/run rc 0.
 
-Compiler: `/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637`).
-Runtime-contract fixture with committed `expected.txt`/`expected.rc` (tracked as
-intentional current RED under `run_fixtures.sh` until fixed).
+D36/F3 fixed closure on `/tmp/z98-f-plan/f3/zig1_5_clean` (self-host fixed point
+`04cfb11fc683a0e0a3ec22cd67fe1001`, hop2 == hop3), both `-ffast` and `-fsafe`:
+
+| Defect | Fixture/probe | D36/F3 observed GREEN |
+|--------|---------------|-----------------------|
+| D36 | `repro/mi_matrix/d36_fast_return_undefined_xmod/` | dump/gcc/build/run rc 0; stdout `D36=ok\n`, rc 0 |
+| D36 | `regress/direct_struct.zig`, `direct_slice.zig`, `direct_array.zig` | direct aggregate return emit/gcc/build/run rc 0, GCC `-Werror` clean; safe `zig_poison_fill`, fast `= {0}` / typed array zero loop |
+| D36 | `regress/typed_local_struct.zig`, `typed_local_slice.zig`, `typed_local_array.zig`, `direct_scalar.zig` | emit/gcc/build/run rc 0; typed-local/scalar main C byte-identical to F2 baseline |
 
 ### D29 — Task R5
 

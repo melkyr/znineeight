@@ -14280,6 +14280,16 @@ fn lowerStmtLeafBlock(self: *LirLowerer, node_idx: u32) void {
     }
 }
 
+fn lowerTypedUndefined(self: *LirLowerer, target_type: u32) u32 {
+    var tid = nextTemp(self, target_type);
+    if (self.ctx.safe_checks) {
+        emitInst(self, LirInst{ .poison_init = .{ .result = tid } });
+    } else if (@intCast(usize, target_type) < self.ctx.registry.types_len and self.ctx.registry.types_items[@intCast(usize, target_type)].kind == type_mod.TypeKind.array_type) {
+        emitInst(self, LirInst{ .undefined_const = .{ .result = tid, .type_id = target_type } });
+    }
+    return tid;
+}
+
 fn lowerStmtLeafReturn(self: *LirLowerer, node_idx: u32) void {
     var node = ast_mod.astStoreNodeAt(self.ctx.store, node_idx);
     var store = self.ctx.store;
@@ -14377,7 +14387,20 @@ fn lowerStmtLeafReturn(self: *LirLowerer, node_idx: u32) void {
                 // also covers a bare literal the sweep never stores
                 // (review Important 2: `return 300;` in a `u8` fn).
                 checkArgReturnIntFits(self, node.child_0, self.func.return_type);
-                var val = lowerExpr(self, node.child_0);
+                var direct_undef_agg: u8 = @intCast(u8, 0);
+                var ret_child_k = ast_mod.astStoreNodeAt(store, node.child_0);
+                if (ret_child_k.kind == AstKind.undefined_literal and self.func.return_type != type_mod.TYPE_UNDEFINED and self.func.return_type != type_mod.TYPE_VOID and @intCast(usize, self.func.return_type) < self.ctx.registry.types_len) {
+                    var ret_agg_kind = self.ctx.registry.types_items[@intCast(usize, self.func.return_type)].kind;
+                    if (ret_agg_kind == type_mod.TypeKind.struct_type or ret_agg_kind == type_mod.TypeKind.union_type or ret_agg_kind == type_mod.TypeKind.tagged_union_type or ret_agg_kind == type_mod.TypeKind.packed_union_type or ret_agg_kind == type_mod.TypeKind.tuple_type or ret_agg_kind == type_mod.TypeKind.array_type or ret_agg_kind == type_mod.TypeKind.slice_type or ret_agg_kind == type_mod.TypeKind.optional_type or ret_agg_kind == type_mod.TypeKind.error_union_type) {
+                        direct_undef_agg = @intCast(u8, 1);
+                    }
+                }
+                var val: u32 = @intCast(u32, 0);
+                if (direct_undef_agg != @intCast(u8, 0)) {
+                    val = lowerTypedUndefined(self, self.func.return_type);
+                } else {
+                    val = lowerExpr(self, node.child_0);
+                }
                 if (self.block_terminated != 0) { return; }
                 var retm: []const u8 = "RET:v="; pal.markerWrite(retm); dbgPrintU32(val);
                 // Task 9D: `val` may be TEMP_NONE (a void value-`if` in return
@@ -14660,12 +14683,7 @@ fn lowerStmtLeafVarDecl(self: *LirLowerer, node_idx: u32) void {
                     var arr_temp = lowerExpr(self, node.child_1);
                     emitInst(self, LirInst{ .assign = .{ .name_id = c_name_id, .dst = dl_temp, .src = arr_temp } });
                 } else if (init_node.kind == AstKind.undefined_literal) {
-                    var arr_temp = nextTemp(self, decl_type);
-                    if (self.ctx.safe_checks) {
-                        emitInst(self, LirInst{ .poison_init = .{ .result = arr_temp } });
-                    } else if (is_array_type == @intCast(u8, 1)) {
-                        emitInst(self, LirInst{ .undefined_const = .{ .result = arr_temp, .type_id = decl_type } });
-                    }
+                    var arr_temp = lowerTypedUndefined(self, decl_type);
                     emitInst(self, LirInst{ .assign = .{ .name_id = c_name_id, .dst = dl_temp, .src = arr_temp } });
                 } else {
                     if (decl_type == type_mod.TYPE_VOID) {

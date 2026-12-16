@@ -716,12 +716,16 @@ kind gate.
 
 #### Return / Break / Continue
 ```
-return:   classify ret_is_error → expandDefers(0, ret_is_error, 0) → lowerExpr(value) → .ret(val) or .ret_void
+return:   classify ret_is_error → expandDefers(0, ret_is_error, 0)
+            → direct aggregate `undefined_literal`? lowerTypedUndefined(return_type) : lowerExpr(value)
+            → .ret(val) or .ret_void
           dynamic EU + pending errdefer: lowerExpr(value) → .check_error → .branch{is_err, err_bb, ok_bb}
             → err_bb: expandDefers(0, 1, 0) → .ret(val)   → ok_bb: expandDefers(0, 0, 0) → .ret(val)
 break:    expandDefers(exit_scope, 0, 0) → .jump(exit_target)
 continue: expandDefers(cont_scope, 0, 0) → .jump(header_target)
 ```
+
+**Typed `undefined` helper (D36/F3):** `lowerTypedUndefined(self, target_type) → temp` allocates a temp of `target_type` and, under `-fsafe`, emits `.poison_init` (full-size `zig_poison_fill`). Under `-ffast` it emits a typed `.undefined_const` only for `array_type`; other types leave the hoisted temp unwritten so the emitter supplies the deterministic `= 0`/`= {0}` declaration initializer. `lowerStmtLeafReturn` calls the helper only for a direct `undefined_literal` whose declared return type is aggregate (struct/union/tagged-union/packed-union/tuple/array/slice/optional/error-union); scalar direct returns keep the pre-existing generic `lowerExpr` path, and `lowerStmtLeafVarDecl` uses the same helper for typed-local `undefined` initializers. The later return-temp retype remains but no longer has to repair an already-emitted fill instruction.
 
 **Labeled break/continue:** `break :label` / `continue :label` read `node.payload` as `label_id` (0 = unlabeled). The unlabeled path keeps the top-of-stack jump; the labeled path scans `loop_stack` top-down for `LoopInfo.label_id == label_id` and jumps to that loop's exit/header. `LoopInfo.label_id` is stamped from `self.current_label` at all three loop-push sites; each loop arm then **clears** `self.current_label` while lowering its body and restores the saved value at arm end (the labeled-block arm clears it too), so a nested **unlabeled** loop is pushed with `label_id = 0` and cannot capture a labeled transfer — a labeled `break`/`continue` reaches the loop that actually carries the label (Task 10B; pre-fix the inner loop inherited the outer label and the search matched it first). `current_label` is set from a `labeled_stmt` node's payload in `lowerStmt` with save/restore around the `child_0` recursion. `break :label` out of a labeled **non-loop** block is unsupported — the break handler searches only `loop_stack`.
 
