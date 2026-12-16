@@ -14618,6 +14618,39 @@ v179->F6 cumulative delta contains only the previously authorized F1-F5 movers
 plus F2's D20 cascade-diagnostic suppression; no D16 mixed switch probe dir is a
 corpus entry, and the TLS fixture migration emits unchanged C.
 
+### D19 — Task R7 + F7a–F7e
+
+D19/F7a–F7e fixed closure on `/tmp/z98-f-plan/f7e/zig1_5_clean` (self-host
+fixed point `193c3ebd86fdee98a19216268f4dc054`, hop1 == hop2, explicit hop3 ==
+hop2), both `-fast` and `-fsafe`: Option 5A accepts direct module-member
+discards with one `warning[3023]` (no `error[3042]`, `TEMP_NONE`), F7a reports
+missing module members as `error[3060]` (no `3042`/`3023` cascade), F7b rejects
+address-of-module/type values with `error[3000]` (no `error[3043]` ICE), F7c
+rejects type-value discards with `error[3000]: expected value, found type`
+(`alias_value_reject_xmod` `3000 10`) and uses iterative
+`semaResolveModuleBase`, and F7d accepts legal module-scope `const` module
+aliases with zero C storage/init while rejecting mutable module-scope `var`
+bindings.
+
+| Defect | Fixture/probe | D19/F7a–F7e observed GREEN |
+|--------|---------------|----------------------------|
+| D19 | `d19_module_type_values_xmod/main.zig` | both modes check/dump rc 0, 5 `.c`, 0 warnings, build/run rc 0 |
+| D19 | `d19_module_type_values_xmod/probe_module_value.zig` | both modes check/dump rc 0, 5 `.c`, exactly one `warning[3023]: module used as value expression`, 0 `error[3042]`, build/run rc 0 |
+| D19 | `d19_module_type_values_xmod/probe_type_value.zig` | both modes check/dump rc 2, 0 `.c`, one `error[3000]: expected value, found type` |
+| D19 | `d19_module_type_values_xmod/probe_address_of_module.zig` | both modes check/dump rc 2, 0 `.c`, one `error[3000]: cannot take the address of a module; expected value, found module`; 0 `3043` |
+| D19 | `d19_module_type_values_xmod/probe_bad_member.zig` | both modes check/dump rc 2, 0 `.c`, one `error[3060]: no field or member function named 'nope' in module` |
+| D19 | `d19_module_type_values_xmod/regress/*` | legal alias read/call/store/address/type/chained/parenthesized/re-exported/conditional controls rc 0 build/run with no alias storage; module-scope `var` rejects one `error[3000]`; address/type-value rejects unchanged; `deep_alias_member` one `error[3060]` |
+| D19 | `repro/mi_matrix/module_as_value` | frozen fixture unchanged: both modes check/dump rc 0, 5 `.c`, one `warning[3023]`, build/run rc 0 (`OK`) |
+
+Corpus/gates: 0 frozen-1124 class movers (`module_as_value` stays `OK`),
+`scripts/stdlib/expected_dirs.txt` 478 unchanged, 8 emission pins unchanged,
+`module_value_*` and conditional-`@import` fixtures unchanged (normalized
+emitted C/H byte-identical; only the compiler-build-dependent `std_io` mangled
+token moves), `gate_lower_depth.sh`, `gate_warn_clean.sh`,
+`gate_module_member_diag.sh`, and `gate_compiler_defects.sh` (now carrying D19
+accept/warn/reject rows) pass.
+
+
 ### D20 — Task R8 + F2
 
 Diagnostic/cascade-probe fixture; no runtime `expected.txt`/`expected.rc`.

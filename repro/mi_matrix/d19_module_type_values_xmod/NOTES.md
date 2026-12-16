@@ -75,6 +75,49 @@ No byte-exact runtime GREEN stdout exists for this parity-only set; the GREEN
 contract is the Zig 0.17 accept/reject split above. A runtime `expected.txt` is
 deliberately deferred until G1 decides the parity/fix contract.
 
+## F7a–F7e fixed closure (2026-12-16)
+
+Compiler: `/tmp/z98-f-plan/f7e/zig1_5_clean`, self-host fixed point
+`193c3ebd86fdee98a19216268f4dc054` (hop1 == hop2, explicit hop3 == hop2).
+Both `-ffast` and `-fsafe` modes agree.
+
+| Shape | File | check rc | dump rc | `.c` | Diagnostics / build |
+|---|---|---|---|---|---|
+| `const a = h.sub; _ = a;` | `main.zig` | 0 | 0 | 5 | 0 warnings; build/run rc 0 |
+| `_ = h.sub;` | `probe_module_value.zig` | 0 | 0 | 5 | exactly one `warning[3023]: module used as value expression`, no `error[3042]`; build/run rc 0 |
+| `_ = &h.sub;` | `probe_address_of_module.zig` | 2 | 2 | 0 | one `error[3000]: cannot take the address of a module; expected value, found module` |
+| `_ = i32;` | `probe_type_value.zig` | 2 | 2 | 0 | one `error[3000]: expected value, found type` |
+| `const g = h.sub; _ = g.nope;` | `probe_bad_member.zig` | 2 | 2 | 0 | one `error[3060]: no field or member function named 'nope' in module` |
+
+Implementation summary:
+
+- F7a rejects missing module members on `module_type` aliases with marked
+  level-0 `error[3060]` (no lowering `3042`/`3023` cascade).
+- F7b rejects `&module` (and type-value operands) in sema with marked level-0
+  `error[3000]`; `error[3043]` is never reached.
+- F7c rejects type-value discards with level-0 `error[3000]: expected value,
+  found type` and extends the type-value predicate to nested module bases
+  (iterative `semaResolveModuleBase`); `alias_value_reject_xmod` is
+  `3000 10`.
+- F7d accepts unannotated immutable module-scope module aliases with zero C
+  storage and zero `__module_init` store, and rejects mutable module-scope
+  `var` bindings with level-0 `error[3000]: cannot declare mutable variable of
+  module type; use 'const'`. Conditional-`@import` bindings are unchanged.
+- F7e (operator Option 5A) accepts direct module-member discards with exactly
+  one `warning[3023]: module used as value expression` and returns `TEMP_NONE`
+  with no `error[3042]`. Both the trampoline field-access step and the
+  recursive fallback carry the same module-member warning path. `_ = a;` for a
+  module-scope alias remains warning-free. This is an explicitly documented
+  Z98 divergence from Zig 0.17.1, which rejects `_ = h.sub;`; the frozen
+  `repro/mi_matrix/module_as_value` fixture remains `OK` (5 `.c`, 1×
+  `warning[3023]`, gcc/run rc 0), giving 0 frozen-1124 class movers.
+
+`regress/` controls cover legal module-scope alias read/call/store/address/type,
+chained/parenthesized/re-exported/conditional aliases (all rc 0 build/run, no
+alias storage), module-scope `var` rejects, address-of-module rejects,
+type-value discard rejects, and deep parenthesized missing-member suppression.
+Zig 0.17.1 oracle provenance above is historical and unchanged.
+
 ## Ladder
 
 Every canonical D19 probe shows its documented divergence on v179; no ladder

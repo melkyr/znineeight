@@ -956,24 +956,54 @@ boundary (pre-existing float-literal precision, spec §7.2): the naive
 `parseF64` keeps an extreme typed literal (`3.4028234663852886e38`) rejected
 where Zig accepts; the rule is applied to the lexed value.
 
-**A5-F (Volume IV Amendment A5, 2026-10-04):** a type/alias VALUE referenced by
-name is rejected wherever a value is required. New paren-transparent predicate
+**A5-F (Volume IV Amendment A5, 2026-10-04; extended by D19/F7c
+2026-12-16):** a type/alias VALUE referenced by name is rejected wherever a
+value is required. The paren-transparent predicate
 `semanticAnalyzerExprIsTypeValue` wraps the FB2 tuple-element classifier (a
 `type_alias` symbol, a builtin primitive name-cache hit, or a `module.T` field
-access). Five guards, each reusing the site's existing level-0 `error[3000]`
-message and `semanticAnalyzerTypeMismatchReport` (`source:`/`target:` notes):
+access; nested-module bases now resolve through the iterative `[16]u32`
+`semaResolveModuleBase`). Six guards emit level-0 `error[3000]` — the four
+original sites use `semanticAnalyzerTypeMismatchReport` (`source:`/`target:`
+notes), and the discard fast path uses `expected value, found type`:
 `semanticAnalyzerResolveModuleVarDecl` (`var x = A;` / `var x = i32;` /
 `var x = type;`, plus `const T = type;` when the initializer is a bare ident and
 the resolved type is `TYPE_TYPE`; `const A = i32;` / `const B = A;` stay
-accepted), `semanticAnalyzerResolveAssign`, `resolveReturnStmt`, and both
+accepted), `semanticAnalyzerResolveAssign` (including the `_ = <type-value>`
+discard fast path: `TYPE_TYPE` or `semanticAnalyzerExprIsTypeValue` emits
+marked level-0 `error[3000]: expected value, found type` at the RHS span and
+returns `TYPE_VOID`), `resolveReturnStmt`, and both
 `semanticAnalyzerResolveFnCall` argument paths (direct + fn-value). No new
-diagnostic code; `front_resolution.zig`, lowering and the emitter are untouched.
-Fixtures `repro/mi_matrix/alias_value_reject_xmod` (`3000 6`) + standalone
-`repro/alias_value_reject.z98` (`3000 1`); fixed point
+diagnostic code; `front_resolution.zig`, lowering and the emitter are untouched
+by A5-F. Fixtures `repro/mi_matrix/alias_value_reject_xmod` (`3000 10`; D19/F7c
+adds `_ = x;`, `_ = y;`, `_ = A;`, `_ = T;` to the six original sites) +
+standalone `repro/alias_value_reject.z98` (`3000 1`); original A5 fixed point
 `c1746347cbcdbb39385f325be20b9b6b` -> `821481e69df63fc0cf69176fdaaf9dd9`
 (hop1 == hop2; seed v90 NOT rotated). PARKED residuals (A5-I §6, same root
 cause, out of scope): function-local `var x = i32;` / `var x = A;`; module
 `var X = struct {...};` / `var X = *i32;`; shadow diagnostic noise.
+
+**D19/F7a–F7e closeout (2026-12-16):** the D19 value-position contracts are
+fixed in five sequential pieces. F7a: `semanticAnalyzerResolveFieldAccess`'s
+`module_type` missing-member arm calls `semanticAnalyzerReportMissingModuleMember`,
+emitting marked level-0 `error[3060]: no field or member function named
+'<name>' in module` (no lowering `error[3042]`/`warning[3023]` cascade). F7b:
+the `address_of` arm rejects `module_type` operands with marked level-0
+`error[3000]: cannot take the address of a module; expected value, found
+module` and sibling type-value operands with `error[3000]: cannot take the
+address of a type; expected value, found type`, returning `TYPE_VOID` before
+lowering (so `error[3043]` is never reached; the defensive lowering ICE stays).
+F7c: the discard-path type-value guard plus nested-module
+`semaResolveModuleBase` extension described above. F7d: module-scope mutable
+`var` bindings of `module_type` reject with marked level-0 `error[3000]:
+cannot declare mutable variable of module type; use 'const'`; legal
+unannotated immutable module-scope `const` module aliases are storage-free
+(doc 07). F7e: direct module-member discards (`_ = h.sub;`) follow the
+operator-ruled Option 5A — lowering accepts them with exactly one
+`warning[3023]: module used as value expression` and returns `TEMP_NONE`, no
+`error[3042]` (doc 07); `_ = a;` for a module-scope alias stays warning-free.
+Fixtures `repro/mi_matrix/d19_module_type_values_xmod/` (canonical probes +
+`regress/`), fixed `module_as_value` unchanged `OK`; self-host fixed point
+`193c3ebd86fdee98a19216268f4dc054`, 0 frozen-1124 class movers.
 
 ### tryRecordCoercion (`semantic_analyzer.zig`)
 

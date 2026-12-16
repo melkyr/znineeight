@@ -5,7 +5,7 @@ Fixed defects and closed investigations were removed at Phase 2.5 Task 6
 (2026-10-29); their history lives in git and the SDD reports. IDs are stable —
 deleted numbers are not reused. Next free slot: **D39**.
 
-Open: **D19, D21, D32, D33, D34, D35, D37, D38**.
+Open: **D21, D32, D33, D34, D35, D37, D38**.
 
 Closed at the 2026-12-03 compiler critical-defect fixes closeout (IDs preserved,
 not renumbered, sections kept below for history): **D17, D18, D22, D23, D24,
@@ -33,6 +33,11 @@ section. **D16** was closed for the parity decision by the 2026-12-16
 compiler-defect F6 (`fix(sema): reject mixed statement switch prongs`; fixed
 point `31b7f92d9b40d0e49d065ccca1a290f7`), adopting Item 2 and retaining Items 1,
 3, 4, and 5 as explicitly documented Z98 divergences; see its section.
+**D19** was closed by the 2026-12-16 compiler-defect F7a–F7e
+(`fix(lower): accept module-member discard with warning`; fixed point
+`193c3ebd86fdee98a19216268f4dc054`), approving F7a–F7d and Option 5A
+(accept direct module discards with `warning[3023]`; 0 frozen-1124 class
+movers); see its section.
 
 Open-defect repro normalization and root-cause investigation are tracked by the
 R/I/F plan `docs/superpowers/plans/2026-12-15-compiler-defects-ri-plan.md`;
@@ -385,7 +390,11 @@ writes into nested arrays) is separately authorized and out of scope here.
 
 ## D19 — Module/type values rejected in value positions (parity gap, deferred)
 
-**Status:** OPEN (parity gap, deferred — no compiler fix authorized).
+**Status:** CLOSED (2026-12-16, D19/F7a–F7e
+`fix(lower): accept module-member discard with warning`; self-host fixed point
+`193c3ebd86fdee98a19216268f4dc054`; ID preserved). Operator DR-gate ruling:
+approve F7a–F7d diagnostics/legal-binding contracts and Option 5A for direct
+module discards; historical parity-gap record retained below.
 
 **Durable repro:** `repro/compiler_defects/D19_module_type_values/`.
 
@@ -435,7 +444,42 @@ value positions reject with `expected value, found type`.
 through the module path (`h.sub.x`) or import the module directly. Doc-only
 entry; any parity fix is separately authorized.
 
+**F7a–F7e post-fix closure (2026-12-16).** Self-host fixed point
+`193c3ebd86fdee98a19216268f4dc054` (hop1 == hop2, explicit hop3 == hop2), both
+`-ffast` and `-fsafe`. F7a reports missing members on `module_type` aliases as
+marked level-0 `error[3060]` with no `3042`/`3023` cascade; F7b rejects
+address-of-module and type-value operands with level-0 `error[3000]` (no
+`error[3043]` ICE); F7c rejects type-value discards with level-0
+`error[3000]: expected value, found type` (`alias_value_reject_xmod` is
+`3000 10`), extends type-value detection to nested module bases, and flattens
+`semaResolveModuleBase` into an iterative `[16]u32` loop; F7d accepts legal
+unannotated module-scope `const` module aliases with zero C storage and zero
+`__module_init` store while rejecting mutable module-scope `var` bindings with
+level-0 `error[3000]: cannot declare mutable variable of module type; use
+'const'`. F7e implements the operator-ruled Option 5A: a direct
+`_ = <module member>` discard is accepted with exactly one `warning[3023]:
+module used as value expression`, no `error[3042]`, returning `TEMP_NONE`
+(the trampoline field-access step and its recursive fallback share the path);
+`_ = a;` for a module-scope alias remains warning-free. This is an explicit,
+documented Z98 divergence from Zig 0.17.1, which rejects `_ = h.sub;`; the
+frozen `repro/mi_matrix/module_as_value` fixture remains unchanged `OK`
+(5 `.c`, 1× `warning[3023]`, gcc/run rc 0), with **0 frozen-1124 class
+movers**.
+
+Closure probes (both modes): `d19_module_type_values_xmod/main.zig` check/dump
+rc 0, 5 `.c`, 0 warnings, build/run rc 0; `probe_module_value.zig` check/dump
+rc 0, 5 `.c`, 1× `warning[3023]`, 0 `error[3042]`, build/run rc 0;
+`probe_address_of_module.zig` and `probe_type_value.zig` check/dump rc 2, 0
+`.c`, 1× `error[3000]`; `probe_bad_member.zig` check/dump rc 2, 0 `.c`, 1×
+`error[3060]`. Legal module-scope alias controls compile/build/run with no
+alias storage; module-scope `var` controls reject 1× `error[3000]`. Stdlib pin
+stays 478, 8 emission pins unchanged, `module_value_*` and conditional-`@import`
+fixtures unchanged, `gate_compiler_defects.sh` carries D19 accept/warn/reject
+rows, and `gate_lower_depth.sh` / `gate_warn_clean.sh` /
+`gate_module_member_diag.sh` pass.
+
 ---
+
 
 ## D20 — Sema error cascades only partially suppressed
 

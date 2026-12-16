@@ -138,6 +138,15 @@ D16_typed_assign_block_retained|repro/mi_matrix/d16_assignment_switch_parity_xmo
 D16_voiddecl_switchexpr_retained|repro/mi_matrix/voiddecl_switchexpr_xmod/main.zig|run_ok|0
 D16_comptime_selector_retained|repro/mi_matrix/d16_assignment_switch_parity_xmod/comptime_selector.zig|reject_3000|1;;type mismatch in switch expression -- prong type may not be compatible with the switch expression type
 D16_anyerror_retained|repro/mi_matrix/d16_assignment_switch_parity_xmod/anyerror_type.zig|check_fail|identifier 'anyerror' is not declared or imported in this module
+D19_main|repro/mi_matrix/d19_module_type_values_xmod/main.zig|run_no_warn|warning[3023]
+D19_module_value|repro/mi_matrix/d19_module_type_values_xmod/probe_module_value.zig|run_warn|1;;warning[3023]: module used as value expression
+D19_module_as_value|repro/mi_matrix/module_as_value/main.zig|run_warn|1;;warning[3023]: module used as value expression
+D19_type_value|repro/mi_matrix/d19_module_type_values_xmod/probe_type_value.zig|reject_3000|1;;expected value, found type
+D19_address_of_module|repro/mi_matrix/d19_module_type_values_xmod/probe_address_of_module.zig|reject_3000|1;;cannot take the address of a module; expected value, found module
+D19_missing_member_check|repro/mi_matrix/d19_module_type_values_xmod/probe_bad_member.zig|check_fail|error[3060]: no field or member function named 'nope' in module
+D19_missing_member_dump|repro/mi_matrix/d19_module_type_values_xmod/probe_bad_member.zig|dump_fail|error[3060]: no field or member function named 'nope' in module
+D19_var_alias|repro/mi_matrix/d19_module_type_values_xmod/regress/var_module_alias.zig|reject_3000|1;;cannot declare mutable variable of module type; use 'const'
+D19_var_direct|repro/mi_matrix/d19_module_type_values_xmod/regress/var_module_direct.zig|reject_3000|1;;cannot declare mutable variable of module type; use 'const'
 TABLE_EOF
 
 )
@@ -214,6 +223,30 @@ while IFS='|' read -r id entry mode expected; do
                 ok "$id run_no_warn stdout '' and no '$expected'"
             fi
 
+            ;;
+        run_warn)
+            if ! build_case "$id" "$entry"; then
+                bad "$id run_warn build failed"; sed -n '1,20p' "$out/build.log" >&2; continue
+            fi
+            actual="$("$out/main")"
+            warn_count="${expected%%;;*}"
+            warn_text="${expected#*;;}"
+            if [ "$warn_count" = "$expected" ] || [ "$warn_text" = "$expected" ]; then
+                bad "$id run_warn malformed '<count>;;<text>' expected '$expected'"
+                continue
+            fi
+            warn_actual="$(grep -F -c -- "$warn_text" "$out/dump.log" 2>/dev/null || true)"
+            warn_actual="${warn_actual:-0}"
+            if [ "$actual" != "" ]; then
+                bad "$id run_warn stdout '$actual' != ''"
+            elif grep -F -q -- 'error[' "$out/dump.log"; then
+                bad "$id run_warn found error diagnostic"
+                sed -n '1,20p' "$out/dump.log" >&2
+            elif [ "$warn_actual" -ne "$warn_count" ]; then
+                bad "$id run_warn found $warn_actual '$warn_text' want $warn_count"
+            else
+                ok "$id run_warn stdout '' and $warn_count '$warn_text'"
+            fi
             ;;
         build_fail)
             mkdir -p "$out"

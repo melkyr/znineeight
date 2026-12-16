@@ -2999,6 +2999,12 @@ fn lowerFieldAccessStep(self: *LirLowerer, f: *ExprFrame) u32 {
                 var target_mod = s.module_id;
                 var mod_mem = lowerModuleMemberValue(self, target_mod, field_name_id);
                 if (mod_mem != TEMP_NONE) return mod_mem;
+                if (moduleMemberSymbolIsModule(self, target_mod, field_name_id)) {
+                    var mam: []const u8 = "module used as value expression";
+                    _ = diag_mod.diagnosticCollectorAdd(self.ctx.diag, @intCast(u8, 1), @intCast(u16, @enumToInt(diag_mod.ErrorCode.WARN_3023_MODULE_AS_VALUE)),
+                        @intCast(u32, 0), @intCast(u32, 0), @intCast(u32, 0), mam);
+                    return TEMP_NONE;
+                }
             }
         }
     }
@@ -3010,6 +3016,12 @@ fn lowerFieldAccessStep(self: *LirLowerer, f: *ExprFrame) u32 {
         if (mod_base != @intCast(u32, 0)) {
             var mod_base_mem = lowerModuleMemberValue(self, mod_base, field_name_id);
             if (mod_base_mem != TEMP_NONE) return mod_base_mem;
+            if (moduleMemberSymbolIsModule(self, mod_base, field_name_id)) {
+                var mam: []const u8 = "module used as value expression";
+                _ = diag_mod.diagnosticCollectorAdd(self.ctx.diag, @intCast(u8, 1), @intCast(u16, @enumToInt(diag_mod.ErrorCode.WARN_3023_MODULE_AS_VALUE)),
+                    @intCast(u32, 0), @intCast(u32, 0), @intCast(u32, 0), mam);
+                return TEMP_NONE;
+            }
         }
     }
     lowerExprPushChild(self, f, node.child_0, @intCast(u16, 1));
@@ -8749,6 +8761,17 @@ fn lowerModuleMemberValue(self: *LirLowerer, target_mod: u32, field_name_id: u32
     return TEMP_NONE;
 }
 
+fn moduleMemberSymbolIsModule(self: *LirLowerer, target_mod: u32, field_name_id: u32) bool {
+    if (sym_mod.symbolRegistryQualifiedLookup(self.ctx.symbol_tables, target_mod, field_name_id)) |ms| {
+        if (ms.kind == sym_mod.SymbolKind.module) return true;
+        if (ms.type_id != @intCast(u32, 0) and @intCast(usize, ms.type_id) < self.ctx.registry.types_len) {
+            if (self.ctx.registry.types_items[@intCast(usize, ms.type_id)].kind == type_mod.TypeKind.module_type) return true;
+        }
+    }
+    return false;
+}
+
+
 fn lowerExprImpl(self: *LirLowerer, node_idx: u32) u32 {
     var node = ast_mod.astStoreNodeAt(self.ctx.store, node_idx);
     var store = self.ctx.store;
@@ -10285,6 +10308,12 @@ fn lowerExprField(self: *LirLowerer, node_idx: u32) u32 {
                     var target_mod = s.module_id;
                     var mod_mem = lowerModuleMemberValue(self, target_mod, field_name_id);
                     if (mod_mem != TEMP_NONE) return mod_mem;
+                    if (moduleMemberSymbolIsModule(self, target_mod, field_name_id)) {
+                        var mam: []const u8 = "module used as value expression";
+                        _ = diag_mod.diagnosticCollectorAdd(self.ctx.diag, @intCast(u8, 1), @intCast(u16, @enumToInt(diag_mod.ErrorCode.WARN_3023_MODULE_AS_VALUE)),
+                            @intCast(u32, 0), @intCast(u32, 0), @intCast(u32, 0), mam);
+                        return TEMP_NONE;
+                    }
                 }
             }
         }
@@ -10296,6 +10325,12 @@ fn lowerExprField(self: *LirLowerer, node_idx: u32) u32 {
             if (mod_base != @intCast(u32, 0)) {
                 var mod_base_mem = lowerModuleMemberValue(self, mod_base, field_name_id);
                 if (mod_base_mem != TEMP_NONE) return mod_base_mem;
+                if (moduleMemberSymbolIsModule(self, mod_base, field_name_id)) {
+                    var mam: []const u8 = "module used as value expression";
+                    _ = diag_mod.diagnosticCollectorAdd(self.ctx.diag, @intCast(u8, 1), @intCast(u16, @enumToInt(diag_mod.ErrorCode.WARN_3023_MODULE_AS_VALUE)),
+                        @intCast(u32, 0), @intCast(u32, 0), @intCast(u32, 0), mam);
+                    return TEMP_NONE;
+                }
             }
         }
         var base_temp = lowerExpr(self, node.child_0);
