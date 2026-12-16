@@ -291,7 +291,7 @@ runtime slot (<tt>const BIGFOLD = 1 &lt;&lt; 100;</tt>) rejects
 <tt>error[3000]</tt>; an array size above <tt>0xFFFFFFFE</tt> is
 <tt>error[3050]</tt> because the array-length field is <tt>u32</tt>;
 <tt>%</tt> on a signed compile-time integer and <tt>~</tt> on a
-<tt>comptime_int</tt> are accepted where Zig 0.15.2 requires <tt>@rem</tt> or
+<tt>comptime_int</tt> are accepted where Zig requires <tt>@rem</tt> or
 rejects; float comparisons fold at the compiler's <tt>f64</tt> precision; and
 runtime signed slice bounds (such as <tt>arr[i..4]</tt> with a runtime
 <tt>i32</tt>) are not rejected where Zig compile-rejects. The

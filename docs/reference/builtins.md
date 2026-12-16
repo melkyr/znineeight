@@ -37,7 +37,7 @@ Returns the byte offset of a field within a **struct** as a `usize` constant.
 - **Constraints:**
   - `StructType` must be a **struct** (packed structs included). Every union kind
     (bare, packed, tagged) and every non-aggregate target (scalar, pointer,
-    enum, array, slice, optional, …) is a Zig-0.15.2-parity clean reject:
+    enum, array, slice, optional, …) is a Zig-parity clean reject:
     level-0 `error[3072]` `expected struct type, found 'X'` (FF, Volume II D9).
     The former "for unions, always returns 0" fold is **removed**.
   - `field_name` must be a string literal naming an existing field; otherwise

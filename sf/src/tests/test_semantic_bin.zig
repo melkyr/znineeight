@@ -1269,7 +1269,7 @@ fn testComptimeSizeOfVoid() void {
 // Task 2: direct core coverage for the cases the runtime fixture cannot observe
 // end-to-end (cap declines, division by zero, negative shift counts) plus the
 // truncating-division / floor-shift / infinite two's-complement bit-op signs.
-// Every expected pattern mirrors official Zig 0.15.2.
+// Every expected pattern mirrors official Zig.
 fn testComptimeBigIntCore() void {
     var one = ce_mod.ciFromU64(@intCast(u64, 1));
     var two = ce_mod.ciFromU64(@intCast(u64, 2));

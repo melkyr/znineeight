@@ -205,7 +205,7 @@ Use it only when the optional is provably present.
 fallback that does <b>not</b> diverge (no <tt>return</tt>/<tt>break</tt>/
 <tt>continue</tt>) and yields no value cannot be used as a value. In a value
 position &mdash; a typed <tt>var</tt>/<tt>const</tt>, a <tt>return</tt>, or a
-nested expression &mdash; it is a clean level-0 reject (Zig 0.15.2:
+nested expression &mdash; it is a clean level-0 reject (Zig:
 <tt>expected type 'i32', found 'void'</tt>). The direct discard and a bare
 statement expression are accepted; the discard keeps a declared, uninitialized
 join temporary, so its emitted C is valid. Measured:

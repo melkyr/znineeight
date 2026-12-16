@@ -131,7 +131,7 @@ into the low bit. The compiler has exactly one optional representation, and
 <tt>?*T</tt> uses it like everything else.
 </p>
 <p>
-That is a deliberate difference from official Zig&nbsp;0.15.2, where an
+That is a deliberate difference from official Zig, where an
 optional pointer is the same size as the raw pointer because the all-zero
 address doubles as <tt>null</tt>. Measured side by side for the same type:
 the sample's <tt>?*Entry=8 *Entry=4</tt> above, against <tt>?*Entry=8

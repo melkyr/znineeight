@@ -233,7 +233,7 @@ value nor diverges cannot be used as a value. In a value position (a typed
 clean level-0 reject, <tt>error[3059]</tt> <tt>orelse block fallback without a
 value cannot be used as a value</tt> (Volume IV Amendment <b>A9</b>); an
 <b>empty</b> fallback block (<tt>orelse {}</tt>) is rejected the same way
-(Zig 0.15.2: <tt>expected type 'i32', found 'void'</tt>). The direct <tt>_ =</tt>
+(Zig: <tt>expected type 'i32', found 'void'</tt>). The direct <tt>_ =</tt>
 discard and a bare-statement use stay accepted. Write a value or make the block
 diverge.
 </p>
@@ -353,7 +353,7 @@ const v = h(flag) catch |e| {
 _ = v;
 </pre></td></tr></table>
 <p>
-<b>Residual (parked).</b> Zig 0.15.2 accepts
+<b>Residual (parked).</b> Zig accepts
 <tt>if (eu) |v| ... else |e| ...</tt> (and the <tt>while</tt> form), binding the
 payload <tt>v: T</tt> on success and the error <tt>e: E</tt> on failure; Z98
 does not implement that form yet. The no-<tt>else</tt> form is rejected by both:

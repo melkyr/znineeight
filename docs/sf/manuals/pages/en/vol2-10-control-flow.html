@@ -64,7 +64,7 @@ enum switch 3
 <p>
 Everything below is measured on the compiler shipped with this manual,
 and every diagnostic quoted is the one the compiler actually prints. Where
-the rule differs from official Zig&nbsp;0.15.2, the difference is called
+the rule differs from official Zig, the difference is called
 out at the point where it bites.
 </p>
 
@@ -310,7 +310,7 @@ for (0..4) |x| {
 </pre></td></tr></table>
 <p>
 The explicit index range, <tt>for&nbsp;(arr,&nbsp;start..end)</tt>, is the
-Zig&nbsp;0.15.2 form for looping over a collection while numbering the
+Zig form for looping over a collection while numbering the
 captures from <tt>start</tt>. It iterates <b>every</b> element of the
 iterable &mdash; <tt>end</tt> does not cut the iteration short. The index
 is <tt>start</tt> plus the iteration count, is <b>not</b> clamped to the
@@ -571,7 +571,7 @@ early exit only.
 <tr>
 <td valign="top" width="20"><img src="gfx/icon-honest.gif" width="16" height="16" alt="Honest"></td>
 <td><b>Honest note.</b> The mandatory <tt>else</tt> is a Z98 divergence:
-official Zig&nbsp;0.15.2 accepts an exhaustive <tt>switch</tt> with no
+official Zig accepts an exhaustive <tt>switch</tt> with no
 <tt>else</tt>, and Z98 rejects it with <tt>error[3068]</tt>. The escape
 hatch for a genuinely impossible fall-through is
 <tt>else&nbsp;=&gt;&nbsp;unreachable</tt>, but it is a live trap: the

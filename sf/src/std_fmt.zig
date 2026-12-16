@@ -138,7 +138,7 @@ pub fn printHexU32(v: u32) void {
     writeHexDigitsU32(v);
 }
 
-// Zig 0.15.2 `{x}` on a negative signed value prints '-' followed by the HEX
+// Upstream Zig `{x}` on a negative signed value prints '-' followed by the HEX
 // MAGNITUDE (`-10` -> `-a`, `-549755813888` -> `-8000000000`) — NOT the two's
 // complement and NOT signed decimal. Frozen table A12 records that oracle
 // evidence (`p_ints ix=-8000000000`); the magnitude is computed in unsigned

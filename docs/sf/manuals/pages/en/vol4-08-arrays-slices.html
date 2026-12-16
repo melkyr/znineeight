@@ -81,7 +81,7 @@ const pa: *[5]i32 = &amp;scores;                    // pointer-to-array
 size expression. The inferred <tt>[_]T</tt> needs no size because its length
 comes from the literal it annotates; used where a concrete type is required it
 rejects level-0 <tt>error[3000]</tt> <tt>unable to infer array size</tt> at the
-<tt>_</tt> (Zig 0.15.2 wording).
+<tt>_</tt> (Zig wording).
 </p>
 <table class="code" width="100%" border="0" cellpadding="0" cellspacing="0">
 <tr><td class="code-hd" bgcolor="#c0c0c0">docs/sf/manuals/src/vol2/strings.z98</td></tr>
@@ -308,7 +308,7 @@ var bad = scores[..2];
 <tr>
 <td valign="top"><tt>[*]T</tt>, open end <tt>mp[s..]</tt></td>
 <td valign="top"><tt>[*]T</tt></td>
-<td valign="top">Accepted: the pointer offset by <tt>start</tt>, still with no length (Zig 0.15.2 parity). Constness carries.</td>
+<td valign="top">Accepted: the pointer offset by <tt>start</tt>, still with no length (Zig parity). Constness carries.</td>
 </tr>
 <tr class="alt">
 <td valign="top"><tt>[*]T</tt>, closed <tt>mp[s..e]</tt></td>
@@ -333,7 +333,7 @@ pa.*[0] = 11;                        // index the dereferenced array
 </pre></td></tr></table>
 <p>
 Comptime-known bounds on a fixed-length base are checked at compile time with
-<tt>error[3062]</tt>, matching Zig 0.15.2:
+<tt>error[3062]</tt>, matching Zig:
 </p>
 <table class="data" width="100%" border="1" cellpadding="4" cellspacing="0">
 <tr class="hd">

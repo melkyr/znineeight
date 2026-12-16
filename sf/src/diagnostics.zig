@@ -103,12 +103,12 @@ pub const ErrorCode = enum(u16) {
     // for capture, switch-prong capture, catch payload, or function-local named
     // type) reuses an identifier already declared in a strictly-enclosing or the
     // same scope, or shadows a container-level declaration (global/function/type
-    // alias/import) in the current module. Matches official Zig 0.15.2
+    // alias/import) in the current module. Matches official Zig
     // ("never allowed to shadow identifiers from an outer scope"). Level 0, span
     // on the shadowing declaration; rejects with 0 `.c`.
     ERR_3057_LOCAL_SHADOW = 3057,
     // Task 9B: an invalid condition. Either an `if`/`while` condition with no
-    // capture whose type is not `bool` (matching official Zig 0.15.2's
+    // capture whose type is not `bool` (matching official Zig's
     // "expected type 'bool', found ..."), or a capture condition that is not an
     // optional/error-union type ("expected optional type, found ..."). Level 0,
     // span on the condition; rejects with 0 `.c`.
@@ -122,18 +122,18 @@ pub const ErrorCode = enum(u16) {
     // Task 13 (S1): a field access naming a non-existent member of a
     // struct/union/tagged-union value. Z98 aggregate types cannot contain
     // function declarations, so the spec-forbidden method syntax
-    // `value.func()` is always this shape. Matches official Zig 0.15.2's
+    // `value.func()` is always this shape. Matches official Zig's
     // "no field or member function named '...'" rejection. Level 0, span on
     // the field access; rejects with 0 `.c`.
     ERR_3060_METHOD_SYNTAX_NOT_SUPPORTED = 3060,
     // Task 14 (S2): a call whose argument count does not match the callee's
     // parameter count (too few for a fixed list, too many for a non-variadic
-    // one). Matches official Zig 0.15.2's "expected N argument(s), found M"
+    // one). Matches official Zig's "expected N argument(s), found M"
     // (variadic too-few: "expected at least N argument(s), found M"). Level 0,
     // span on the call expression; rejects with 0 `.c`.
     ERR_3061_WRONG_ARGUMENT_COUNT = 3061,
     // Task 17 (F): a comptime-known array index or constant slice-range bound
-    // that is out of bounds for a fixed-size array. Official Zig 0.15.2 rejects
+    // that is out of bounds for a fixed-size array. Official Zig rejects
     // the same shapes at compile time ("index N outside array of length L",
     // "end index N out of bounds for array of length L", "start index S is
     // larger than end index E", "type 'usize' cannot represent integer value
@@ -153,7 +153,7 @@ pub const ErrorCode = enum(u16) {
     // dependency order (same module and across modules), so a forward-
     // referenced global's value is always materialized before use; the only
     // shape that cannot be ordered is a cycle (`var a = .{ b, 1 }; var b = .{ a,
-    // 2 };`), which official Zig 0.15.2 likewise rejects at comptime
+    // 2 };`), which official Zig likewise rejects at comptime
     // ("dependency loop detected"). Level 0, span on one global declaration of
     // the cycle; rejects with 0 `.c`. (Renamed from
     // `ERR_3064_FORWARD_REF_TUPLE_GLOBAL`; the number is unchanged.)
@@ -171,7 +171,7 @@ pub const ErrorCode = enum(u16) {
     ERR_3065_PRINT_CONTAINER_NOT_TUPLE = 3065,
     // FH (Volume II D10): indexing a single-item pointer whose pointee is not
     // a fixed-size array (`p[0]`, `p[1]`, a runtime `p[i]`, `p[0] = v` on
-    // `*T`/`*const T`/`*volatile T`/`**T`/`*Point`). Official Zig 0.15.2
+    // `*T`/`*const T`/`*volatile T`/`**T`/`*Point`). Official Zig
     // rejects the shape (`type '*T' does not support indexing` + the note
     // `operand must be an array, slice, tuple, or vector`); before the gate
     // Z98 silently emitted `p[i]` C with no bounds information. A `type` base
@@ -182,7 +182,7 @@ pub const ErrorCode = enum(u16) {
     // unaffected.
     ERR_3066_SINGLE_PTR_INDEX = 3066,
     // FH (Volume II D10): slicing a single-item pointer whose pointee is not a
-    // fixed-size array. Zig 0.15.2 accepts only the comptime-known bounds
+    // fixed-size array. Zig accepts only the comptime-known bounds
     // `[0..0]`, `[0..1]`, `[1..1]` (yielding `*[0]T`/`*[1]T`); every other
     // form rejects: an open end with `slice of single-item pointer must be
     // bounded`, a runtime bound with `unable to resolve comptime value` +
@@ -199,22 +199,22 @@ pub const ErrorCode = enum(u16) {
     // D3 uninitialized-result-temp path unreachable. Level 0, span on the
     // `switch` expression; rejects with 0 `.c`. An unreachable/redundant `else`
     // arm on an exhaustive switch is a tolerated Z98 divergence from Zig
-    // (Zig 0.15.2 rejects "unreachable else prong"; Z98 accepts it).
+    // (Zig rejects "unreachable else prong"; Z98 accepts it).
     ERR_3068_SWITCH_WITHOUT_ELSE = 3068,
     // FB (Volume II D4): a `t[i]` tuple index that is not comptime-known. The
     // index is folded in sema (`semanticAnalyzerComptimeIntValue`, which covers
-    // local consts); a runtime value rejects with Zig 0.15.2's note wording
+    // local consts); a runtime value rejects with Zig's note wording
     // ("tuple field index must be comptime-known"). Level 0, span on the index
     // expression; rejects with 0 `.c`.
     ERR_3069_TUPLE_INDEX_NOT_COMPTIME = 3069,
     // FB (Volume II D4): a tuple index outside `0..arity` — `t[N]` with a
-    // comptime-known N past the end, and `.N`/`._N` likewise. Zig 0.15.2
+    // comptime-known N past the end, and `.N`/`._N` likewise. Zig
     // wording "index N outside tuple of length L". Level 0, span on the index
     // expression; rejects with 0 `.c`.
     ERR_3070_TUPLE_INDEX_OUT_OF_RANGE = 3070,
     // FX4 (Volume II D11 extras): an invalid switch case item. Two shapes:
     // (a) a qualified prong whose qualifier does not denote the switch
-    // condition's enum/tagged-union type (`B.x` on an `A` switch; Zig 0.15.2
+    // condition's enum/tagged-union type (`B.x` on an `A` switch; Zig
     // `expected type ... found ...`), which before this gate was silently
     // name-matched and dispatched as the condition's member; (b) a qualified
     // or shorthand prong whose member name does not exist on the condition
@@ -229,7 +229,7 @@ pub const ErrorCode = enum(u16) {
     // visible (no suppression).
     ERR_3071_SWITCH_CASE_QUALIFIER = 3071,
     // FF (Volume II D9): `@offsetOf`/`@bitOffsetOf` target is not a struct.
-    // Zig 0.15.2 parity: every union kind (bare/packed/tagged), scalar,
+    // Zig parity: every union kind (bare/packed/tagged), scalar,
     // pointer, enum, array, slice reject ("expected struct type, found 'X'").
     // Replaces the `error[3043]` ICE net; the packed-union offset fold is
     // deleted with it. Level 0, span on the builtin call; rejects with 0 `.c`.

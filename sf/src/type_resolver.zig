@@ -2017,7 +2017,7 @@ fn typeResolverCheckMemberVisibility(env: *TypeResolveEnv, node_idx: u32, name_i
 // inferred-length `_` ident. Such a type is legal ONLY as the outer annotation
 // of an array literal (`[_]T{...}` / `[N]T = [_]T{...}`); everywhere a concrete
 // type is required it must clean-reject (`error[3000] unable to infer array
-// size`, Zig 0.15.2 oracle text).
+// size`, Zig oracle text).
 pub fn typeResolverIsInferredLenArray(store: *AstStore, interner: *StringInterner, node_idx: u32) bool {
     if (node_idx == @intCast(u32, 0)) return false;
     var nd = ast_mod.astStoreNodeAt(store, node_idx);
@@ -2295,7 +2295,7 @@ pub fn resolveTypeExprFull(env: *TypeResolveEnv, node_idx: u32, depth: u32) type
                 // emitted downstream. The inferred-length `_` reaching this arm
                 // means the type was used where a concrete type is required
                 // (the allowed literal/initializer annotation sites are guarded
-                // before recursion), so reject it exactly as Zig 0.15.2 does.
+                // before recursion), so reject it exactly as Zig does.
                 var sz_is_inferred: bool = false;
                 if (sz_node.kind == AstKind.ident_expr) {
                     var sz_name = ast_mod.astStoreIdentifier(env.store, node.child_1);

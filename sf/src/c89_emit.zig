@@ -6517,7 +6517,7 @@ fn getPrintFnName(emitter: *C89Emitter, tid: u32, fmt: u8) []const u8 {
 // A `print("{}", .{agg})` lowers to a `.print_val` whose type is a struct /
 // union / tagged union / packed union / tuple; there are no Z98 generics, so
 // the emitter generates a per-type static C printer that walks the fields and
-// calls the `std.fmt` field printers. Output matches Zig 0.15.2's
+// calls the `std.fmt` field printers. Output matches upstream Zig's
 // `Io.Writer.printValue` aggregate arms exactly, including its recursion cap
 // (`std.fmt.default_max_depth = 3`): a nested aggregate at depth 0 prints
 // `.{ ... }`, and an untagged auto union always prints `.{ ... }` (Zig never
@@ -6528,7 +6528,7 @@ fn getPrintFnName(emitter: *C89Emitter, tid: u32, fmt: u8) []const u8 {
 // type do not collide at link time.
 // ============================================================================
 
-const kPrintAggMaxDepth: u32 = 3; // std.fmt.default_max_depth (Zig 0.15.2)
+const kPrintAggMaxDepth: u32 = 3; // std.fmt.default_max_depth (upstream Zig)
 const kAggAccessCap: usize = 256;
 
 fn printAggKind(k: TypeKind) bool {
@@ -6642,7 +6642,7 @@ fn aggIndentStmt(emitter: *C89Emitter, s: []const u8) void {
 
 // ============================================================================
 // Task 5 (z98-print-formatting): compiler-generated enum / error-set name
-// printers. `{}` on an enum prints Zig 0.15.2's `.member` and `{}` on an error
+// printers. `{}` on an enum prints upstream Zig's `.member` and `{}` on an error
 // set prints `error.Name`, resolved at runtime against compiler-emitted static
 // name tables and written with the EXISTING std.fmt `printStr` primitive.
 // `std_fmt.zig` is intentionally untouched: the dump carries the reachable
@@ -6879,7 +6879,7 @@ fn emitNamePrinterRec(emitter: *C89Emitter, emitted: *U32ToU32Map, tid: u32) voi
 // ============================================================================
 // Task 6 (z98-print-formatting): pointer / fn-pointer `{}` and float `{x}`.
 //
-// Zig 0.15.2's `{}` on a pointer (`Writer.zig:1337-1352`):
+// Upstream Zig's `{}` on a pointer (`Writer.zig:1337-1352`):
 //   - one-pointer to struct/union/tagged/tuple -> delegates to the pointee
 //     value printer (depth unchanged: same `max_depth`);
 //   - one-pointer to enum -> delegates to the enum `{}` name route;
@@ -6935,7 +6935,7 @@ fn zigNamePutQuals(buf: *[kZigPrintNameCap]u8, pos: *usize, flags: u8) bool {
     return true;
 }
 
-// Zig 0.15.2 `@typeName` for the pointer child kinds Z98 can spell exactly.
+// Upstream Zig `@typeName` for the pointer child kinds Z98 can spell exactly.
 // Keep in lockstep with lower.zig `printFmtPointeeNameOk` (mirrored predicate).
 fn zigPrintNameAppend(emitter: *C89Emitter, tid: u32, depth: u32, buf: *[kZigPrintNameCap]u8, pos: *usize) bool {
     if (depth > 16) return false;
@@ -7064,7 +7064,7 @@ fn emitPtrValueExpr(emitter: *C89Emitter, is_temp: u8, temp: u32, access: []cons
 }
 
 // Print one pointer value (a `.print_val` top-level argument or an aggregate
-// field) exactly as Zig 0.15.2 does. `is_top` selects the delegation depth:
+// field) exactly as upstream Zig does. `is_top` selects the delegation depth:
 // Zig's pointer arm passes `max_depth` through unchanged, so a top-level
 // pointer delegates at kPrintAggMaxDepth while a field (already at `d - 1`)
 // delegates at `d - 1`. The caller has written the leading indentation.
@@ -7131,7 +7131,7 @@ fn emitPtrValuePrint(emitter: *C89Emitter, tid: u32, is_temp: u8, temp: u32, acc
     }
 }
 
-// Hand-rolled C89 hex-float, bit-for-bit Zig 0.15.2 `printFloatHex`
+// Hand-rolled C89 hex-float, bit-for-bit upstream Zig `printFloatHex`
 // (`Writer.zig:1572-1720`) with no precision option (Z98 `{x}` has none).
 fn emitFloatHexHelper(emitter: *C89Emitter, is32: u8) void {
     var dec_fn = stdFmtSourceSymbol(emitter, "printI32");

@@ -74,7 +74,7 @@ break-loop defer
 <p>
 Everything below is measured on the compiler shipped with this manual,
 and every diagnostic quoted is the one the compiler actually prints.
-Where the behavior differs from official Zig&nbsp;0.15.2, the difference
+Where the behavior differs from official Zig, the difference
 is called out at the point where it bites.
 </p>
 
@@ -331,11 +331,11 @@ fn order() i32 {
 }
 const r = order();
 std.io.print("{}\n", .{r});
-// Z98:                // Zig 0.15.2:
+// Z98:                // Zig:
 // bump 100            // bump 1
 // 100                 // 1
 </pre></td></tr></table>
-The same program under Zig&nbsp;0.15.2 prints <tt>bump&nbsp;1</tt> and
+The same program under Zig prints <tt>bump&nbsp;1</tt> and
 returns <tt>1</tt>: official Zig evaluates the return expression, then
 runs the defers. Z98 runs the defers first, so the return expression sees
 the post-defer state. The dynamic error-union return path (the
@@ -605,7 +605,7 @@ Zig the return expression is computed and then the defers run. In Z98's
 static return path the defers run first, so a defer that mutates a
 variable the return expression reads changes the returned value
 (<a href="#honest">the honesty note</a> has the measured probe: Z98
-returns <tt>100</tt>, Zig&nbsp;0.15.2 returns <tt>1</tt>). Keep deferred
+returns <tt>100</tt>, Zig returns <tt>1</tt>). Keep deferred
 mutations and return expressions independent, or copy the value before
 the scope starts unwinding.
 </p>

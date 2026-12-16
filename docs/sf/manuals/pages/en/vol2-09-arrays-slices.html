@@ -425,7 +425,7 @@ var p: [*]u8 = "abc";   // error[3000]: cannot implicitly discard 'const' qualif
 </pre></td></tr></table>
 <p>
 The third literal form, <tt>*const u8</tt>, is accepted cleanly at module
-scope &mdash; matching Zig 0.15.2, which also accepts the module-level binding
+scope &mdash; matching Zig, which also accepts the module-level binding
 (a function-local declaration of the same form is rejected by Zig, and in Z98
 still emits the level-0 declaration-mismatch warning):
 </p>

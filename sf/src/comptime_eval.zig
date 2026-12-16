@@ -714,7 +714,7 @@ pub fn ciBitXor(a: ComptimeInt, b: ComptimeInt, out: *ComptimeInt) bool {
     return true;
 }
 
-// ~x = -x - 1 (Task 1 §4: Z98 keeps `~`, Zig 0.15.2 rejects it).
+// ~x = -x - 1 (Task 1 §4: Z98 keeps `~`, Zig rejects it).
 pub fn ciBitNot(a: ComptimeInt, out: *ComptimeInt) bool {
     if (a.neg) {
         if (!ciMagSubOne(a, out)) return false;
@@ -945,7 +945,7 @@ fn comptimeEvalCompare(self: *ComptimeEval, node_idx: u32, op_kind: AstKind, dep
 // integer->float coercion is then exact). Any other shape declines (no fold),
 // preserving the pre-Task-9 verdict.
 //
-// Oracle-checked peer rules (Zig 0.15.2): a typed `f64` operand makes the peer
+// Oracle-checked peer rules (recorded Zig oracle): a typed `f64` operand makes the peer
 // f64 (an `f32` operand widens exactly); otherwise a typed `f32` operand makes
 // the peer f32, so an UNTYPED (`comptime_float`) operand is folded only when
 // its f64 value is exactly f32-representable (f64 values that are not exact in
@@ -1924,7 +1924,7 @@ fn comptimeEvalEvaluateDepth(self: *ComptimeEval, node_idx: u32, depth: u32) ?Co
             var bnb = ciZeroInt();
             if (!ciBitNot(bv.v, &bnb)) return null;
             // Task 3 fix round 1/2: `~` is the ONE unary that does NOT apply the
-            // peer fit. Task 1 §4 keeps Z98's exact `~x = -x - 1` (Zig 0.15.2
+            // peer fit. Task 1 §4 keeps Z98's exact `~x = -x - 1` (Zig
             // rejects `~` on `comptime_int`), while sema types `~x` as x's type
             // and the runtime complement wraps to it — so for a typed unsigned
             // operand the exact result is negative and a fit check would reject

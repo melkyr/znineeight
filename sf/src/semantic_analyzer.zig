@@ -898,7 +898,7 @@ fn semanticAnalyzerNthIdentSpan(self: *SemanticAnalyzer, from: u32, limit: u32, 
 // A8-F (Volume IV Amendment A8, operator option A): the no-else error-union
 // condition capture (`if (eu) |v|` / `while (eu) |v|`) is not supported. The
 // old behavior accepted it (rc 0) and emitted gcc-invalid C because the capture
-// bound the whole error union; Zig 0.15.2 rejects the same no-else shape
+// bound the whole error union; Zig rejects the same no-else shape
 // (`expected optional type, found 'E!T'`). Reject it cleanly with the existing
 // level-0 `ERR_3058` condition diagnostic so the post-sema `hasErrors` gate
 // exits rc 2 before any lowering. Optional captures are unchanged, and
@@ -1061,7 +1061,7 @@ fn semanticAnalyzerArrayFieldLen(self: *SemanticAnalyzer, base_node_idx: u32) u3
 }
 
 // Task 17 (F): compile-time bounds checking for a comptime-known array index
-// and for constant slice-range bounds, matching official Zig 0.15.2. The
+// and for constant slice-range bounds, matching official Zig. The
 // runtime-index `-fsafe` `check_trap{kind=5}` guard is untouched: this frontend
 // check only fires when the fold can prove the value (a literal / `const`
 // chain / constant arithmetic / `.len` of a fixed array). Official Zig rejects
@@ -1161,7 +1161,7 @@ fn semanticAnalyzerU32Text(v: u32, buf: []u8) []const u8 {
     return buf[s .. @intCast(usize, buf.len) - @intCast(usize, 1)];
 }
 
-// Task 17 (F): `index N outside array of length L` (Zig 0.15.2 wording; used
+// Task 17 (F): `index N outside array of length L` (Zig wording; used
 // for an out-of-range index and, with the sign kept, for a negative one).
 fn semanticAnalyzerReportIndexOob(self: *SemanticAnalyzer, mark_node: u32, ci: ce_mod.ComptimeInt, len: u32) void {
     if (!diag_mod.diagnosticCollectorMarkNodeOnce(self.diag, mark_node)) return;
@@ -1208,7 +1208,7 @@ fn semanticAnalyzerReportSliceStartAfterEnd(self: *SemanticAnalyzer, mark_node: 
     _ = diag_mod.diagnosticCollectorAdd(self.diag, @intCast(u8, 0), @intCast(u16, @enumToInt(diag_mod.ErrorCode.ERR_3062_INDEX_OUT_OF_BOUNDS)), self.source_file_id, node.span_start, node.span_start + @intCast(u32, node.span_len), msg);
 }
 
-// Task 17 (F): `type 'usize' cannot represent integer value '-N'` (Zig 0.15.2's
+// Task 17 (F): `type 'usize' cannot represent integer value '-N'` (Zig's
 // rejection for a negative comptime index/bound).
 fn semanticAnalyzerReportUsizeNegative(self: *SemanticAnalyzer, mark_node: u32, ci: ce_mod.ComptimeInt) void {
     if (!diag_mod.diagnosticCollectorMarkNodeOnce(self.diag, mark_node)) return;
@@ -1222,7 +1222,7 @@ fn semanticAnalyzerReportUsizeNegative(self: *SemanticAnalyzer, mark_node: u32, 
     _ = diag_mod.diagnosticCollectorAdd(self.diag, @intCast(u8, 0), @intCast(u16, @enumToInt(diag_mod.ErrorCode.ERR_3062_INDEX_OUT_OF_BOUNDS)), self.source_file_id, node.span_start, node.span_start + @intCast(u32, node.span_len), msg);
 }
 
-// FB (D4): `index N outside tuple of length L` (Zig 0.15.2's primary wording
+// FB (D4): `index N outside tuple of length L` (Zig's primary wording
 // for a tuple index outside `0..arity`). New code 3070 (the plan's FB tuple
 // index-out-of-range allocation); level 0, span on the index expression.
 fn semanticAnalyzerReportTupleIndexOob(self: *SemanticAnalyzer, mark_node: u32, ord: u32, len: u32) void {
@@ -1239,7 +1239,7 @@ fn semanticAnalyzerReportTupleIndexOob(self: *SemanticAnalyzer, mark_node: u32, 
     _ = diag_mod.diagnosticCollectorAdd(self.diag, @intCast(u8, 0), @intCast(u16, @enumToInt(diag_mod.ErrorCode.ERR_3070_TUPLE_INDEX_OUT_OF_RANGE)), self.source_file_id, node.span_start, node.span_start + @intCast(u32, node.span_len), msg);
 }
 
-// FB (D4): a `t[i]` whose index is not comptime-known. Zig 0.15.2's note
+// FB (D4): a `t[i]` whose index is not comptime-known. Zig's note
 // wording ("tuple field index must be comptime-known"); new code 3069. Level
 // 0, span on the index expression.
 fn semanticAnalyzerReportTupleIndexNotComptime(self: *SemanticAnalyzer, mark_node: u32) void {
@@ -1714,7 +1714,7 @@ fn semanticAnalyzerIntrospectionTypeLabel(self: *SemanticAnalyzer, tid: u32) []c
 }
 
 // FF (Volume II D9): validate `@sizeOf`/`@alignOf`/`@bitSizeOf`/`@offsetOf`/
-// `@bitOffsetOf` at the sema builtin arm, before lowering. Zig 0.15.2 parity:
+// `@bitOffsetOf` at the sema builtin arm, before lowering. Zig parity:
 // `@offsetOf`/`@bitOffsetOf` are struct-only (packed structs included; every
 // union kind and every scalar/pointer/enum/slice/array/optional target rejects
 // with `error[3072]`), the field name must be a string literal naming an
@@ -1784,7 +1784,7 @@ fn semanticAnalyzerCheckIntrospectionBuiltin(self: *SemanticAnalyzer, node_idx: 
 }
 
 // Task 15 (S3): a cross-module reference to a declaration that is not `pub` is
-// a visibility violation, matching official Zig 0.15.2 ("'x' is not marked
+// a visibility violation, matching official Zig ("'x' is not marked
 // 'pub'"). Z98 modules are named import bindings; every member access through
 // an imported module — flat (`mod.member`, resolved through the
 // `SymbolKind.module` arm) or nested (`mod.sub.member`, resolved through the
@@ -2296,7 +2296,7 @@ pub fn semanticAnalyzerResolveFieldAccess(self: *SemanticAnalyzer, node_idx: u32
     // Task 13 (S1) + fix round (C1/I1): a non-existent member of an aggregate
     // value, or any member of a non-aggregate value. Z98 aggregate types cannot
     // contain function declarations, so the spec-forbidden method syntax
-    // `value.func()` is always this shape. Official Zig 0.15.2 rejects it
+    // `value.func()` is always this shape. Official Zig rejects it
     // ("no field or member function named '...'"); before this check the access
     // resolved silently to TYPE_VOID and a call lowered to
     // `zT_N = zT_undeclared();`. Try the Task-11N array-field `.len` recovery
@@ -3260,7 +3260,7 @@ fn semanticAnalyzerFloatNarrowStatus(self: *SemanticAnalyzer, src_node: u32, src
 // FX3 fix round 1: an `if`/`switch` VALUE expression at an f32 site has its
 // arms' unified sema type (f64 here), which the value probe cannot fold, so
 // pre-fix the site fell through to the runtime-numeric reject and
-// over-rejected shapes both the seed and Zig 0.15.2 accept
+// over-rejected shapes both the seed and Zig accept
 // (`return if (c > 0) 1.5 else 2.5;`). Classify the ARMS instead: every value
 // arm must be value-aware acceptable (noreturn arms are neutral); a
 // runtime/inexact/oversized arm makes the whole expression reject at the
@@ -3744,7 +3744,7 @@ fn semanticAnalyzerResolveFnCall(self: *SemanticAnalyzer, node_idx: u32) u32 {
                 // int_literal source) is rejected by the status.
                 var carg_fst = semanticAnalyzerFloatNarrowStatus(self, carg_n, carg_eff, expected);
                 // Task 14 (S2): enforce per-argument assignability, matching
-                // official Zig 0.15.2; the `(b)` shape rejects (ptr->slice,
+                // official Zig; the `(b)` shape rejects (ptr->slice,
                 // mismatched array->array, ...) fire first, then the tolerated
                 // Z98 conversion families keep their shapes (see
                 // semanticAnalyzerCallArgTolerated).
@@ -3834,7 +3834,7 @@ fn semanticAnalyzerResolveFnCall(self: *SemanticAnalyzer, node_idx: u32) u32 {
         // acceptance/reject, same rule as the direct-call path above.
         var carg_fst = semanticAnalyzerFloatNarrowStatus(self, carg_n, carg_eff, param_type);
         // Task 14 (S2): enforce per-argument assignability, matching official
-        // Zig 0.15.2; the `(b)` shape rejects (ptr->slice, mismatched
+        // Zig; the `(b)` shape rejects (ptr->slice, mismatched
         // array->array, ...) fire first, then the tolerated Z98 conversion
         // families keep their shapes (see semanticAnalyzerCallArgTolerated).
         if (carg_fst == FLOAT_NARROW_REJECT or (carg_eff != @intCast(u32, 0) and param_type != type_mod.TYPE_UNDEFINED and param_type != type_mod.TYPE_VOID and carg_fst != FLOAT_NARROW_ACCEPT and !type_mod.typeRegistryIsAssignable(self.registry, carg_eff, param_type) and (isBShapeMismatch(self, carg_eff, param_type, false) or !semanticAnalyzerCallArgTolerated(self, carg_eff, param_type)))) {
@@ -3875,7 +3875,7 @@ fn semanticAnalyzerTryReject(self: *SemanticAnalyzer, node_idx: u32, msg: []cons
     return type_mod.TYPE_UNDEFINED;
 }
 
-// FX12 (Volume II ch12): Zig-0.15.2 `try` context rules. Check order mirrors
+// FX12 (Volume II ch12): Zig `try` context rules. Check order mirrors
 // Zig: a `try` in real container scope rejects first (`'try' outside function
 // scope`, source order: module-level initializers), then a non-error-union
 // OPERAND (`expected error union type, found 'X'` + `consider omitting
@@ -3983,7 +3983,7 @@ fn semanticAnalyzerResolveOrelseExpr(self: *SemanticAnalyzer, node_idx: u32) u32
         // A9-F: a non-diverging value-less `orelse { ... }` fallback in a
         // value position emits C that references an undeclared TYPE_VOID temp
         // (or, for a non-empty block, reads the uninitialized target); Zig
-        // 0.15.2 rejects it (`expected type 'T', found 'void'`). Reject it at
+        // rejects it (`expected type 'T', found 'void'`). Reject it at
         // level 0 with the reused ERR_3059 code. The direct `_ = ...;` discard
         // and a bare-statement expression stay accepted (parked tolerance).
         // A value-less fallback is either AST-shaped (empty/statement-ended/
@@ -6571,7 +6571,7 @@ fn semanticAnalyzerResolveIfHeader(self: *SemanticAnalyzer, node_idx: u32) void 
 // Task 11 (Part II): `for (iterable, start..end)` explicit index range. The
 // pattern node types as its ITERABLE so `semanticAnalyzerResolveForHeader`
 // extracts the element type from the array/slice exactly as for the plain
-// `for (iterable)` form. The start/end operands follow Zig 0.15.2: each must be
+// `for (iterable)` form. The start/end operands follow Zig: each must be
 // a `usize`-compatible unsigned integer (a literal, or an unsigned int whose
 // width fits the target's 32-bit `usize`); a comptime-known bound must fit
 // `usize`; and a comptime-known range whose span differs from a fixed array's
@@ -7420,7 +7420,7 @@ fn semanticAnalyzerResolveSliceExpr(self: *SemanticAnalyzer, node_idx: u32) u32 
     }
     // FH (Volume II D10): a single-item pointer to a non-array pointee may be
     // sliced only with the comptime-known Zig forms [0..0]/[0..1]/[1..1]; they
-    // yield *[0]T/*[1]T (Zig 0.15.2's result types; FH2-I ruling), carrying the
+    // yield *[0]T/*[1]T (Zig's result types; FH2-I ruling), carrying the
     // base's const/volatile qualifiers. Every other form rejects 3067 (the
     // former `p[0..]` error[3043] ICE included). `*[N]T` slices keep the
     // ordinary path.
@@ -7441,7 +7441,7 @@ fn semanticAnalyzerResolveSliceExpr(self: *SemanticAnalyzer, node_idx: u32) u32 
         var sps_ret = type_mod.typeRegistryGetOrCreatePtrQ(self.registry, sps_arr, sps_is_const, sps_is_vol);
         return sps_ret;
     }
-    // FX5 fix round 1 (operator ruling): Zig 0.15.2 ACCEPTS an open-ended
+    // FX5 fix round 1 (operator ruling): Zig ACCEPTS an open-ended
     // many-item-pointer range (`mp[s..]`, `mp[0..]`) and yields `[*]T` — the
     // pointer offset by `start`, no length. Z98 now matches, so this form no
     // longer rejects (the former lowering-path `error[3043]` ICE is gone and

@@ -332,7 +332,7 @@ level-0 `error[3057]` (`ERR_3057_LOCAL_SHADOW`, numeric literal `3057`) from
 `hasErrors` gate prints all diagnostics and exits 2 with 0 `.c`, before `phase_LIRLowering`. The
 check is invoked immediately before every local-registration site and rejects both local↔local
 (any depth / same scope) and local/param/capture → container-level (`global`/`function`/
-`type_alias`/`module`) shadowing, matching official Zig 0.15.2. `_` (the discard) is exempt.
+`type_alias`/`module`) shadowing, matching official Zig. `_` (the discard) is exempt.
 
 ### `--track-memory` output
 

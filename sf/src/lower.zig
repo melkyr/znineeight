@@ -1474,7 +1474,7 @@ fn printFmtArgIsTypeValue(self: *LirLowerer, arg_node_idx: u32) bool {
     return false;
 }
 
-// Task 6 (z98-print-formatting): can Zig 0.15.2's `{}` pointer route print a
+// Task 6 (z98-print-formatting): can upstream Zig's `{}` pointer route print a
 // one-pointer to this pointee? This mirrors `c89_emit.zig`'s
 // `zigPrintNameAppend` + `emitPtrValuePrint` (the exact `@typeName` spelling
 // the emitter would write); keep the two in lockstep (Task 3/4 precedent of
@@ -2024,7 +2024,7 @@ fn printFmtContainerReject(self: *LirLowerer, container_node_idx: u32) void {
 // the fixed first parameter. The lowering special case used to fire for any
 // `ec_n >= 2` and take the LAST argument as the container, silently dropping
 // the middle arguments (`print("{} {}", .{1, 2}, .{3})` printed only the last
-// tuple). Zig 0.15.2 rejects the shape (`expected 2 argument(s), found N`), so
+// tuple). Zig rejects the shape (`expected 2 argument(s), found N`), so
 // the special case now requires exactly two arguments; more than two emits the
 // existing level-0 `error[3061]` at the call span (deduped per node).
 fn lowerPrintArityReject(self: *LirLowerer, call_node_idx: u32, found: usize) void {
@@ -3080,7 +3080,7 @@ fn lowerBuiltinCastStep(self: *LirLowerer, f: *ExprFrame) u32 {
     var node = ast_mod.astStoreNodeAt(self.ctx.store, node_idx);
     var ec_n = @intCast(usize, ast_mod.astStoreNodeExtraChildCount(store, node_idx));
     if (f.phase == @intCast(u16, 0)) {
-        // Task 7: a one-argument `@intCast(expr)` (Zig 0.15.2 infers the
+        // Task 7: a one-argument `@intCast(expr)` (Zig infers the
         // target from context) is typed by sema's single-argument builtin
         // fallback as the operand's own type, so lower the operand value —
         // the consumer applies any needed context conversion. Previously it
@@ -4947,7 +4947,7 @@ fn lowerSliceOpenTail(self: *LirLowerer, f: *ExprFrame, se_start: u32) u32 {
     // recoverable static length means the base is a genuine
     // many-item pointer (sema typed the form `[*]T`), so the
     // open-ended range IS the element pointer offset by `start` —
-    // no `make_slice`, no length, no bounds check (Zig 0.15.2
+    // no `make_slice`, no length, no bounds check (Zig
     // parity; replaces the former `error[3043]` ICE). A sema
     // type-mismatched declaration (`const s: []i32 = mp[1..]`)
     // keeps its warning[3000] and takes this pointer too, exactly
@@ -7827,7 +7827,7 @@ fn getTempType(self: *LirLowerer, temp_id: u32) u32 {
 }
 
 // FF (Volume II D6): literal-only float predicate for the tagged-union payload
-// coercion. Zig 0.15.2 implicitly narrows a float LITERAL to the expected f32
+// coercion. Zig implicitly narrows a float LITERAL to the expected f32
 // field (parity verified: `2.0`, `-2.0`, `(2.5)`, even the over-range
 // `1.0e300` -> inf); a typed f64 *variable* stays rejected by Zig and is the
 // documented FX3 residual here. `paren_expr`/`negate` unwrap, so the wrapped
@@ -11671,7 +11671,7 @@ fn lowerExprBuiltinAsync(self: *LirLowerer, node_idx: u32) u32 {
                 }
                 return nextTemp(self, type_mod.TYPE_VOID);
             }
-            // Task 7: a one-argument `@intCast(expr)` (Zig 0.15.2 infers the
+            // Task 7: a one-argument `@intCast(expr)` (Zig infers the
             // target from context) is typed by sema's single-argument builtin
             // fallback as the operand's own type, so lower the operand value —
             // the consumer applies any needed context conversion. Previously it
@@ -13002,7 +13002,7 @@ fn lowerExprSlice(self: *LirLowerer, node_idx: u32) u32 {
                 // recoverable static length means the base is a genuine
                 // many-item pointer (sema typed the form `[*]T`), so the
                 // open-ended range IS the element pointer offset by `start` —
-                // no `make_slice`, no length, no bounds check (Zig 0.15.2
+                // no `make_slice`, no length, no bounds check (Zig
                 // parity; replaces the former `error[3043]` ICE). A sema
                 // type-mismatched declaration (`const s: []i32 = mp[1..]`)
                 // keeps its warning[3000] and takes this pointer too, exactly
@@ -13921,7 +13921,7 @@ fn lowerForStmtStep(self: *LirLowerer, f: *StmtFrame) void {
               emitInst(self, LirInst{ .load_field = .{ .name_id = ms_nid, .base = slice_temp, .field_id = type_mod.SLICE_FIELD_LEN, .result = len_temp } });
           }
           if (idx_range == @intCast(u8, 1) and idx_end_node != @intCast(u32, 0)) {
-              // Zig 0.15.2: an explicit index range and its iterable must
+              // Zig: an explicit index range and its iterable must
               // have equal lengths. The span is a checked `usize`
               // subtraction (under -fsafe it traps on `end < start`, Zig's
               // integer-overflow panic); the length equality is a
@@ -15618,7 +15618,7 @@ pub fn lowerModuleInit(self: *LirLowerer, root_idx: u32, mod_id: u32, dep_map: *
     // already dependency-ordered keeps its exact source order (the gate dumps
     // do not churn). References to other modules record a module-dependency
     // edge that orders the emitted `__module_init` calls. A cycle has no valid
-    // order: reject `error[3064]` (official Zig 0.15.2 likewise rejects a
+    // order: reject `error[3064]` (official Zig likewise rejects a
     // comptime dependency loop).
     //
     // Final-review Critical + Minor 5 fix (2026-09-25): every candidate's
@@ -15628,7 +15628,7 @@ pub fn lowerModuleInit(self: *LirLowerer, root_idx: u32, mod_id: u32, dep_map: *
     // inner visit overwrote it, so the outer loop read stale name ids and
     // dropped every remaining edge; a global could then be emitted before its
     // dependencies (repro `var g = a + b; const a = c + d; const b: i32 = 5 + 7;`
-    // emitted `a; g; b` and ran `g = 3` where Zig 0.15.2 prints `15`). The
+    // emitted `a; g; b` and ran `g = 3` where Zig prints `15`). The
     // explicit stack also removes the recursion: a path visits each candidate
     // at most once, so its depth is bounded by `cand_n` with no C-stack frames.
     var emitted = @ptrCast([*]u8, alloc_mod.sandAlloc(self.alloc, alloc_n, @intCast(usize, 1)) catch unreachable);
