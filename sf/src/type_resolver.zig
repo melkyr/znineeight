@@ -68,6 +68,8 @@ pub const TypeResolveEnv = struct {
     // symbol tables so a function-local named type works inside a compound type
     // expression (`E!T`, `*E`, `[N]E`, `?E`). null outside a function body.
     local_types: ?*LocalTypeScope,
+    local_binding_names: ?[*]u32,
+    local_binding_count: usize,
 };
 
 // Task B2: a name -> TypeId scope for function-local named types (the four
@@ -1044,6 +1046,17 @@ fn growWpEdges(perm_a: *Sand, wp_to_ptr: *[*]u32, wp_next_ptr: *[*]u32, cap_ptr:
 }
 
 
+fn typeResolveEnvLocalBindingShadows(env: *TypeResolveEnv, name_id: u32) bool {
+    if (env.local_binding_count == 0) return false;
+    if (env.local_binding_names) |names| {
+        var i: usize = 0;
+        while (i < env.local_binding_count) : (i += 1) {
+            if (names[i] == name_id) return true;
+        }
+    }
+    return false;
+}
+
 // Task 2b-F (#1): resolve the module a field-access base expression denotes,
 // walking a module-alias chain (`mid` -> `mid.leaf` -> ...). A base is a module
 // reference when it is a `SymbolKind.module` symbol (a direct `@import` alias)
@@ -1052,45 +1065,61 @@ fn growWpEdges(perm_a: *Sand, wp_to_ptr: *[*]u32, wp_next_ptr: *[*]u32, cap_ptr:
 // the module lookup in `resolveTypeExprFull`'s field_access arm.
 fn evalConstModuleOfExpr(env: *TypeResolveEnv, node_idx: u32) u32 {
     if (node_idx == @intCast(u32, 0)) return @intCast(u32, 0);
-    var node = ast_mod.astStoreNodeAt(env.store, node_idx);
-    if (node.kind == AstKind.ident_expr) {
-        var name_id = ast_mod.astStoreIdentifier(env.store, node_idx);
-        if (env.module_id != MODULE_ID_NONE) {
-            if (sym_mod.symbolRegistryQualifiedLookup(env.symbol_reg, env.module_id, name_id)) |s| {
-                if (s.kind == sym_mod.SymbolKind.module) return s.module_id;
-                if (s.type_id != @intCast(u32, 0) and @intCast(usize, s.type_id) < env.typereg.types_len) {
-                    var sty = env.typereg.types_items[@intCast(usize, s.type_id)];
-                    if (sty.kind == type_mod.TypeKind.module_type) return sty.module_id;
-                }
-            }
+    var chain: [16]u32 = undefined;
+    var chain_len: usize = @intCast(usize, 0);
+    var cur: u32 = node_idx;
+    var root_ident_node: u32 = @intCast(u32, 0);
+    while (true) {
+        var n = ast_mod.astStoreNodeAt(env.store, cur);
+        if (n.kind == AstKind.field_access) {
+            if (chain_len >= @intCast(usize, 16)) return @intCast(u32, 0);
+            chain[chain_len] = cur;
+            chain_len += @intCast(usize, 1);
+            cur = n.child_0;
+            if (cur == @intCast(u32, 0)) return @intCast(u32, 0);
+            continue;
         }
-        var si: usize = 0;
-        while (si < @intCast(usize, env.symbol_reg.tables_len)) : (si += 1) {
-            var sym = sym_mod.symbolRegistryQualifiedLookup(env.symbol_reg, @intCast(u32, si), name_id);
-            if (sym) |s2| {
-                if (s2.kind == sym_mod.SymbolKind.module) return s2.module_id;
-                if (s2.type_id != @intCast(u32, 0) and @intCast(usize, s2.type_id) < env.typereg.types_len) {
-                    var sty2 = env.typereg.types_items[@intCast(usize, s2.type_id)];
-                    if (sty2.kind == type_mod.TypeKind.module_type) return sty2.module_id;
-                }
-            }
+        if (n.kind == AstKind.ident_expr) {
+            root_ident_node = cur;
+            break;
         }
         return @intCast(u32, 0);
     }
-    if (node.kind == AstKind.field_access) {
-        var base_mod = evalConstModuleOfExpr(env, node.child_0);
-        if (base_mod == @intCast(u32, 0)) return @intCast(u32, 0);
-        var field_name_id = ast_mod.astStoreNodePayload(env.store, node_idx);
-        if (sym_mod.symbolRegistryQualifiedLookup(env.symbol_reg, base_mod, field_name_id)) |msym| {
-            if (msym.kind == sym_mod.SymbolKind.module) return msym.module_id;
-            if (msym.type_id != @intCast(u32, 0) and @intCast(usize, msym.type_id) < env.typereg.types_len) {
+    var root_name_id = ast_mod.astStoreIdentifier(env.store, root_ident_node);
+    if (env.local_consts) |lcs| {
+        if (localConstScopeLookup(lcs, root_name_id) != null) return @intCast(u32, 0);
+    }
+    if (typeResolveEnvLocalBindingShadows(env, root_name_id)) return @intCast(u32, 0);
+    if (env.module_id == MODULE_ID_NONE) return @intCast(u32, 0);
+    var cur_mod: u32 = @intCast(u32, 0);
+    if (sym_mod.symbolRegistryQualifiedLookup(env.symbol_reg, env.module_id, root_name_id)) |rs| {
+        if (rs.kind == sym_mod.SymbolKind.module) {
+            cur_mod = rs.module_id;
+        } else if (rs.type_id != @intCast(u32, 0) and @intCast(usize, rs.type_id) < env.typereg.types_len) {
+            var rty = env.typereg.types_items[@intCast(usize, rs.type_id)];
+            if (rty.kind == type_mod.TypeKind.module_type) cur_mod = rty.module_id;
+        }
+    }
+    if (cur_mod == @intCast(u32, 0)) return @intCast(u32, 0);
+    var ci: usize = chain_len;
+    while (ci > @intCast(usize, 0)) {
+        ci -= @intCast(usize, 1);
+        var fnode_idx = chain[ci];
+        var field_name_id = ast_mod.astStoreNodePayload(env.store, fnode_idx);
+        var next_mod: u32 = @intCast(u32, 0);
+        if (sym_mod.symbolRegistryQualifiedLookup(env.symbol_reg, cur_mod, field_name_id)) |msym| {
+            if (!typeResolverCheckMemberVisibility(env, fnode_idx, field_name_id, msym)) return @intCast(u32, 0);
+            if (msym.kind == sym_mod.SymbolKind.module) {
+                next_mod = msym.module_id;
+            } else if (msym.type_id != @intCast(u32, 0) and @intCast(usize, msym.type_id) < env.typereg.types_len) {
                 var mty = env.typereg.types_items[@intCast(usize, msym.type_id)];
-                if (mty.kind == type_mod.TypeKind.module_type) return mty.module_id;
+                if (mty.kind == type_mod.TypeKind.module_type) next_mod = mty.module_id;
             }
         }
-        return @intCast(u32, 0);
+        if (next_mod == @intCast(u32, 0)) return @intCast(u32, 0);
+        cur_mod = next_mod;
     }
-    return @intCast(u32, 0);
+    return cur_mod;
 }
 
 // Task 11F: true for the primitive/alias type kinds whose `@sizeOf`/`@alignOf`/
@@ -1185,22 +1214,26 @@ fn evalConstIntFull(env: *TypeResolveEnv, node_idx: u32, depth: u32) ?comptime_e
     }
     if (node.kind == AstKind.ident_expr) {
         var name_id = ast_mod.astStoreIdentifier(env.store, node_idx);
-        // The function-local const scope first (the old U32 evaluator's
-        // variant (e)); a local const shadows a module symbol of the same name.
         if (env.local_consts) |lcs| {
             if (localConstScopeLookup(lcs, name_id)) |l_decl_node| {
                 var l_decl = ast_mod.astStoreNodeAt(env.store, l_decl_node);
                 if (l_decl.child_1 != @intCast(u32, 0)) {
-                    return evalConstIntFull(env, l_decl.child_1, depth + @intCast(u32, 1));
+                    if (evalConstIntFull(env, l_decl.child_1, depth + @intCast(u32, 1))) |lv| {
+                        return lv;
+                    }
                 }
+                return null;
             }
         }
-        var c_sym = symbolLookupAllModules(env, name_id);
-        if (c_sym) |cs| {
+        if (typeResolveEnvLocalBindingShadows(env, name_id)) return null;
+        if (env.module_id == MODULE_ID_NONE) return null;
+        if (sym_mod.symbolRegistryQualifiedLookup(env.symbol_reg, env.module_id, name_id)) |cs| {
             if ((cs.flags & @intCast(u16, 0x01)) == @intCast(u16, 0)) {
-                var c_decl = ast_mod.astStoreNodeAt(env.store, cs.decl_node);
-                if (c_decl.child_1 != @intCast(u32, 0)) {
-                    return evalConstIntFull(env, c_decl.child_1, depth + @intCast(u32, 1));
+                if (cs.decl_node != @intCast(u32, 0)) {
+                    var c_decl = ast_mod.astStoreNodeAt(env.store, cs.decl_node);
+                    if (c_decl.child_1 != @intCast(u32, 0)) {
+                        return evalConstIntFullInOwner(env, cs.module_id, cs.file_id, c_decl.child_1, depth + @intCast(u32, 1));
+                    }
                 }
             }
         }
@@ -1214,9 +1247,11 @@ fn evalConstIntFull(env: *TypeResolveEnv, node_idx: u32, depth: u32) ?comptime_e
             if (sym_mod.symbolRegistryQualifiedLookup(env.symbol_reg, fa_mod_id, fa_field_id)) |fa_sym| {
                 if (!typeResolverCheckMemberVisibility(env, node_idx, fa_field_id, fa_sym)) return null;
                 if ((fa_sym.flags & @intCast(u16, 0x01)) == @intCast(u16, 0)) {
-                    var fa_decl = ast_mod.astStoreNodeAt(env.store, fa_sym.decl_node);
-                    if (fa_decl.child_1 != @intCast(u32, 0)) {
-                        return evalConstIntFull(env, fa_decl.child_1, depth + @intCast(u32, 1));
+                    if (fa_sym.decl_node != @intCast(u32, 0)) {
+                        var fa_decl = ast_mod.astStoreNodeAt(env.store, fa_sym.decl_node);
+                        if (fa_decl.child_1 != @intCast(u32, 0)) {
+                            return evalConstIntFullInOwner(env, fa_sym.module_id, fa_sym.file_id, fa_decl.child_1, depth + @intCast(u32, 1));
+                        }
                     }
                 }
             }
@@ -1331,6 +1366,29 @@ fn evalConstIntFull(env: *TypeResolveEnv, node_idx: u32, depth: u32) ?comptime_e
     return null;
 }
 
+fn evalConstIntFullInOwner(env: *TypeResolveEnv, owner_module: u32, owner_file: u32, init_node: u32, depth: u32) ?comptime_eval.ComptimeInt {
+    var saved_module_id = env.module_id;
+    var saved_source_file_id = env.source_file_id;
+    var saved_local_consts = env.local_consts;
+    var saved_local_types = env.local_types;
+    var saved_local_binding_names = env.local_binding_names;
+    var saved_local_binding_count = env.local_binding_count;
+    env.module_id = owner_module;
+    env.source_file_id = owner_file;
+    env.local_consts = null;
+    env.local_types = null;
+    env.local_binding_names = null;
+    env.local_binding_count = @intCast(usize, 0);
+    var out = evalConstIntFull(env, init_node, depth);
+    env.module_id = saved_module_id;
+    env.source_file_id = saved_source_file_id;
+    env.local_consts = saved_local_consts;
+    env.local_types = saved_local_types;
+    env.local_binding_names = saved_local_binding_names;
+    env.local_binding_count = saved_local_binding_count;
+    return out;
+}
+
 // `0..0xFFFFFFFE` as a u32 array size; everything else is the unfoldable
 // sentinel (negative, over-u32, or the `0xFFFFFFFF` sentinel collision).
 fn evalConstIntToSize(v: comptime_eval.ComptimeInt) u32 {
@@ -1425,14 +1483,6 @@ pub fn evalConstEnumSourceIsNegative(env: *TypeResolveEnv, node_idx: u32) bool {
 }
 
 
-fn symbolLookupAllModules(env: *TypeResolveEnv, name_id: u32) ?*sym_mod.Symbol {
-    var si: usize = 0;
-    while (si < @intCast(usize, env.symbol_reg.tables_len)) : (si += 1) {
-        var sym = sym_mod.symbolRegistryQualifiedLookup(env.symbol_reg, @intCast(u32, si), name_id);
-        if (sym != null) return sym;
-    }
-    return null;
-}
 
 // D1-3: the symbol-table type-id lookup fact (the first symbol in a module with
 // a non-zero `type_id`) and its all-module first-match scan, shared by
@@ -1596,6 +1646,7 @@ pub fn enumReevaluateAll(
                 .store = store, .typereg = typereg, .symbol_reg = symbol_reg, .interner = interner,
                 .module_id = mods[mi].id, .source_file_id = mods[mi].source_file_id,
                 .diag = diag, .local_consts = null, .local_types = null,
+                .local_binding_names = null, .local_binding_count = @intCast(usize, 0),
             };
             var count: u32 = 0;
             var fail_node: u32 = 0;
@@ -1974,7 +2025,7 @@ pub fn registerContainerType(env: *TypeResolveEnv, node_idx: u32, kind: AstKind,
             }
         }
     } else {
-        sym_reg.populateTypePayload(env.typereg, env.store, kind, node_idx, tid, env.symbol_reg);
+        sym_reg.populateTypePayload(env.typereg, env.store, kind, node_idx, tid, env.symbol_reg, env.module_id);
     }
     return tid;
 }
@@ -2745,7 +2796,7 @@ pub fn typeResolverResolveNames(
     perm_alloc: *Sand
 ) void {
     var mods = mr_mod.moduleRegistryGetModules(module_reg);
-    var env = TypeResolveEnv{ .store = store, .typereg = typereg, .symbol_reg = symbol_reg, .interner = interner, .module_id = MODULE_ID_NONE, .source_file_id = @intCast(u32, 0), .diag = diag, .local_consts = null, .local_types = null };
+    var env = TypeResolveEnv{ .store = store, .typereg = typereg, .symbol_reg = symbol_reg, .interner = interner, .module_id = MODULE_ID_NONE, .source_file_id = @intCast(u32, 0), .diag = diag, .local_consts = null, .local_types = null, .local_binding_names = null, .local_binding_count = @intCast(usize, 0) };
     _ = perm_alloc;
     resolveNamedTypeExpressions(&env, mods);
     resolveImportFieldAliases(&env, mods, module_reg);

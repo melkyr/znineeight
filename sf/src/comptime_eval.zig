@@ -1328,7 +1328,7 @@ fn comptimeEvalWiderIntType(self: *ComptimeEval, lt: u32, rt: u32) u32 {
 
 fn comptimeEvalResolveTypeArg(self: *ComptimeEval, node_idx: u32) ?u32 {
     if (node_idx == @intCast(u32, 0)) return null;
-    var env = type_resolver.TypeResolveEnv{ .store = self.store, .typereg = self.registry, .symbol_reg = self.symbol_reg, .interner = self.interner, .module_id = self.module_id, .source_file_id = @intCast(u32, 0), .diag = null, .local_consts = null, .local_types = null };
+    var env = type_resolver.TypeResolveEnv{ .store = self.store, .typereg = self.registry, .symbol_reg = self.symbol_reg, .interner = self.interner, .module_id = self.module_id, .source_file_id = @intCast(u32, 0), .diag = null, .local_consts = null, .local_types = null, .local_binding_names = null, .local_binding_count = @intCast(usize, 0) };
     var tid = type_resolver.resolveTypeExprFull(&env, node_idx, @intCast(u32, 0));
     if (tid == type_mod.TYPE_UNDEFINED) return null;
     return tid;

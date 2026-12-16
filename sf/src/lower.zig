@@ -924,6 +924,8 @@ fn lowerTypeResolveEnv(self: *LirLowerer, diag: ?*diag_mod.DiagnosticCollector) 
         .diag = diag,
         .local_consts = null,
         .local_types = null,
+        .local_binding_names = null,
+        .local_binding_count = @intCast(usize, 0),
     };
 }
 

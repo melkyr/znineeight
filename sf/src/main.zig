@@ -923,6 +923,7 @@ fn phase_StaticAnalyzers(ctx: *CompilerContext) void {
                 .lifetime_analysis_mode = @intCast(u8, 0),
                 .doublefree_analysis_mode = @intCast(u8, 0),
                 .source_file_id = mods[mi].source_file_id,
+                .module_id = mods[mi].id,
                 // T9a (D4a): bind the same shared fold table sema/lowering use,
                 // plus the evaluator inputs for the DED-2 selector fallback.
                 .comptime_folds = &ctx.comptime_folds,

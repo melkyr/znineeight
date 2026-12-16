@@ -93,7 +93,7 @@ fn addTypeDependencies(store: *AstStore, decl_idx: u32, tid: u32, g: *DepGraph) 
     }
 }
 
-pub fn populateTypePayload(type_reg: *type_mod.TypeRegistry, store: *AstStore, decl_kind: AstKind, decl_idx: u32, tid: u32, sym_reg: *SymbolRegistry) void {
+pub fn populateTypePayload(type_reg: *type_mod.TypeRegistry, store: *AstStore, decl_kind: AstKind, decl_idx: u32, tid: u32, sym_reg: *SymbolRegistry, module_id: u32) void {
     var node = ast_mod.astStoreNodeAt(store, decl_idx);
     var is_container: bool = decl_kind == AstKind.struct_decl or decl_kind == AstKind.enum_decl or decl_kind == AstKind.union_decl or decl_kind == AstKind.error_set_decl;
     if (!is_container and ast_mod.astStoreNodePayload(store, decl_idx) == @intCast(u32, 0)) return;
@@ -197,7 +197,7 @@ pub fn populateTypePayload(type_reg: *type_mod.TypeRegistry, store: *AstStore, d
         }
     }
     if (decl_kind == AstKind.enum_decl) {
-        var tre_env = type_resolver.TypeResolveEnv{ .store = store, .typereg = type_reg, .symbol_reg = sym_reg, .interner = type_reg.interner, .module_id = type_resolver.MODULE_ID_NONE, .source_file_id = @intCast(u32, 0), .diag = null, .local_consts = null, .local_types = null };
+        var tre_env = type_resolver.TypeResolveEnv{ .store = store, .typereg = type_reg, .symbol_reg = sym_reg, .interner = type_reg.interner, .module_id = module_id, .source_file_id = @intCast(u32, 0), .diag = null, .local_consts = null, .local_types = null, .local_binding_names = null, .local_binding_count = @intCast(usize, 0) };
         var backing_box: [1]u32 = [1]u32{ @intCast(u32, 0) };
         backing_box[0] = type_mod.TYPE_U32;
         var expl_flag: u8 = @intCast(u8, 0);
@@ -287,7 +287,7 @@ fn registerDecl(sym_reg: *SymbolRegistry, type_reg: *type_mod.TypeRegistry, stor
                     if ((init_node.kind == AstKind.struct_decl or init_node.kind == AstKind.union_decl) and (@intCast(u16, init_node.flags) & @intCast(u16, 0x10)) != @intCast(u16, 0)) {
                         type_mod.typeRegistrySetPacked(type_reg, sym_type_id);
                     }
-                    if (populate) { populateTypePayload(type_reg, store, init_node.kind, node.child_1, sym_type_id, sym_reg); }
+                    if (populate) { populateTypePayload(type_reg, store, init_node.kind, node.child_1, sym_type_id, sym_reg, mod_id); }
                     addTypeDependencies(store, node.child_1, sym_type_id, g);
                     sym_kind = sym_mod.SymbolKind.type_alias;
                     sym_mod_id = mod_id;
@@ -408,7 +408,7 @@ fn registerDecl(sym_reg: *SymbolRegistry, type_reg: *type_mod.TypeRegistry, stor
             if ((node.kind == AstKind.struct_decl or node.kind == AstKind.union_decl) and (@intCast(u16, node.flags) & @intCast(u16, 0x10)) != @intCast(u16, 0)) {
                 type_mod.typeRegistrySetPacked(type_reg, tid);
             }
-            if (populate) { populateTypePayload(type_reg, store, node.kind, decl_idx, tid, sym_reg); }
+            if (populate) { populateTypePayload(type_reg, store, node.kind, decl_idx, tid, sym_reg, mod_id); }
             addTypeDependencies(store, decl_idx, tid, g);
             var sym = sym_mod.Symbol{
                 .name_id = name_id,
@@ -426,7 +426,7 @@ fn registerDecl(sym_reg: *SymbolRegistry, type_reg: *type_mod.TypeRegistry, stor
         AstKind.error_set_decl => {
             var name_id: u32 = @intCast(u32, ast_mod.astStoreNodePayloadPacked(store, decl_idx, node.kind) & @intCast(u64, 0xFFFFFFFF));
             var tid = type_mod.typeRegistryRegisterNamedType(type_reg, mod_id, name_id, TypeKind.error_set_type);
-            if (populate) { populateTypePayload(type_reg, store, node.kind, decl_idx, tid, sym_reg); }
+            if (populate) { populateTypePayload(type_reg, store, node.kind, decl_idx, tid, sym_reg, mod_id); }
             var sym = sym_mod.Symbol{
                 .name_id = name_id,
                 .type_id = tid,

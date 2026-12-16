@@ -2723,11 +2723,13 @@ fn semanticAnalyzerGateEnumTypeDecl(self: *SemanticAnalyzer, tid: u32, enum_node
 // module-scope form (no local const/type scopes) and the function-scope form
 // (with both local scopes bound).
 fn semanticAnalyzerTypeEnv(self: *SemanticAnalyzer, module_id: u32) type_resolver.TypeResolveEnv {
-    return type_resolver.TypeResolveEnv{ .store = self.store, .typereg = self.registry, .symbol_reg = self.symbols, .interner = self.interner, .module_id = module_id, .diag = self.diag, .local_consts = null, .local_types = null, .source_file_id = self.source_file_id };
+    return type_resolver.TypeResolveEnv{ .store = self.store, .typereg = self.registry, .symbol_reg = self.symbols, .interner = self.interner, .module_id = module_id, .diag = self.diag, .local_consts = null, .local_types = null, .source_file_id = self.source_file_id, .local_binding_names = null, .local_binding_count = @intCast(usize, 0) };
 }
 
 fn semanticAnalyzerTypeEnvLocals(self: *SemanticAnalyzer, module_id: u32) type_resolver.TypeResolveEnv {
-    return type_resolver.TypeResolveEnv{ .store = self.store, .typereg = self.registry, .symbol_reg = self.symbols, .interner = self.interner, .module_id = module_id, .diag = self.diag, .local_consts = &self.local_consts, .local_types = &self.local_types, .source_file_id = self.source_file_id };
+    var lbn: ?[*]u32 = null;
+    if (self.local_decl_count > @intCast(usize, 0)) lbn = self.local_decl_names;
+    return type_resolver.TypeResolveEnv{ .store = self.store, .typereg = self.registry, .symbol_reg = self.symbols, .interner = self.interner, .module_id = module_id, .diag = self.diag, .local_consts = &self.local_consts, .local_types = &self.local_types, .source_file_id = self.source_file_id, .local_binding_names = lbn, .local_binding_count = self.local_decl_count };
 }
 
 fn semanticAnalyzerCheckLocalEnum(self: *SemanticAnalyzer, enum_node: u32) void {

@@ -1387,6 +1387,7 @@ pub const AnalyzerContext = struct {
     lifetime_analysis_mode: u8,
     doublefree_analysis_mode: u8,
     source_file_id: u32,
+    module_id: u32,
     // T9a (D4a): shared comptime fold table written by
     // `phase_ComptimeEvaluation` (and sema's local-const stamping). Analyzer
     // consumers consult THIS table — never a parallel copy — for dead-arm
@@ -2717,6 +2718,7 @@ fn analyzerFoldComptimeVal(ctx: *AnalyzerContext, node_idx: u32) ?ce_mod.Comptim
     }
     var sr = ctx.symbol_reg orelse return null;
     var ce = ce_mod.comptimeEvalInit(ctx.registry, ctx.store, ctx.interner, sr);
+    ce.module_id = ctx.module_id;
     ce.host_is_windows = ctx.target_is_windows;
     return ce_mod.comptimeEvalEvaluate(&ce, node_idx);
 }
@@ -2731,6 +2733,7 @@ fn analyzerSwitchSelection(ctx: *AnalyzerContext, sw_idx: u32) import_resolver.I
     var sv = analyzerFoldComptimeVal(ctx, sn.child_0) orelse return out;
     var sr = ctx.symbol_reg orelse return out;
     var ce = ce_mod.comptimeEvalInit(ctx.registry, ctx.store, ctx.interner, sr);
+    ce.module_id = ctx.module_id;
     ce.host_is_windows = ctx.target_is_windows;
     return import_resolver.importSwitchSelectProng(ctx.store, &ce, sw_idx, sv);
 }
