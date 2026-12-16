@@ -5758,6 +5758,14 @@ fn semanticAnalyzerResolveExprImpl(self: *SemanticAnalyzer, node_idx: u32) u32 {
     } else if (node.kind == AstKind.address_of) {
         var base = semanticAnalyzerResolveExpr(self, node.child_0);
         if (base != @intCast(u32, 0) and base != type_mod.TYPE_VOID) {
+            if (@intCast(usize, base) < self.registry.types_len and
+                self.registry.types_items[@intCast(usize, base)].kind == type_mod.TypeKind.module_type) {
+                if (diag_mod.diagnosticCollectorMarkNodeOnce(self.diag, node_idx)) {
+                    var aom_msg: []const u8 = "cannot take the address of a module; expected value, found module";
+                    _ = diag_mod.diagnosticCollectorAdd(self.diag, @intCast(u8, 0), @intCast(u16, 3000), self.source_file_id, node.span_start, node.span_start + @intCast(u32, node.span_len), aom_msg);
+                }
+                result = type_mod.TYPE_VOID;
+            } else {
             var base_node = ast_mod.astStoreNodeAt(self.store, node.child_0);
             if (base_node.kind == AstKind.field_access) {
                 var fa_base_t = semanticAnalyzerResolveExpr(self, base_node.child_0);
@@ -5818,6 +5826,7 @@ fn semanticAnalyzerResolveExprImpl(self: *SemanticAnalyzer, node_idx: u32) u32 {
                 }
             }
             result = type_mod.typeRegistryGetOrCreatePtr(self.registry, ao_base, ao_const);
+            }
         } else {
             result = type_mod.TYPE_VOID;
         }
