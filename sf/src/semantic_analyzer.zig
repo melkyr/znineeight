@@ -7670,6 +7670,7 @@ fn semanticAnalyzerTupleElemIsTypeValue(self: *SemanticAnalyzer, elem_idx: u32) 
     var an = ast_mod.astStoreNodeAt(self.store, elem_idx);
     if (an.kind == AstKind.ident_expr) {
         var name_id = ast_mod.astStoreIdentifier(self.store, elem_idx);
+        if (findLocalBinding(self, name_id) != null) return false;
         if (sym_mod.symbolRegistryQualifiedLookup(self.symbols, self.module_id, name_id)) |s| {
             if (s.kind == sym_mod.SymbolKind.type_alias) return true;
         }
