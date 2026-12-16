@@ -7707,71 +7707,82 @@ fn lowerSwitchCaseItemConstValue(self: *LirLowerer, node_idx: u32, cond_ty_id: ?
     if (type_resolver.evalConstI64Full(&env, node_idx, @intCast(u32, 0))) |iv| {
         return @bitCast(u64, iv);
     }
-    var decl = lowerSwitchCaseItemConstDecl(self, node_idx) orelse return null;
-    var decl_node = ast_mod.astStoreNodeAt(self.ctx.store, decl);
+    var decl_ref = lowerSwitchCaseItemConstDecl(self, node_idx, self.module_id) orelse return null;
+    var decl_node = ast_mod.astStoreNodeAt(self.ctx.store, decl_ref.decl_node);
     if (decl_node.child_1 == @intCast(u32, 0)) return null;
+    env.module_id = decl_ref.module_id;
     if (type_resolver.evalConstI64Full(&env, decl_node.child_1, @intCast(u32, 0))) |iv2| {
         return @bitCast(u64, iv2);
     }
-    return lowerSwitchCaseItemEnumConstMemberValue(self, decl_node.child_1, cond_ty_id, @intCast(u32, 1));
+    return lowerSwitchCaseItemEnumConstMemberValue(self, decl_node.child_1, cond_ty_id, decl_ref.module_id);
 }
 
-// FX1: an enum-member constant (`const LOMEM = Color.Red;`) has no integer
-// initializer, so the exact evaluator declines it. Walk the constant's
-// initializer chain (`Color.Red` / `.Red` / `Red` / alias consts) to the member
-// name and resolve it against the switch condition exactly like the D2 member
-// arm (`member.value` for enums / the field index for tagged unions).
-fn lowerSwitchCaseItemEnumConstMemberValue(self: *LirLowerer, node_idx: u32, cond_ty_id: ?u32, depth: u32) ?u64 {
-    if (depth >= @intCast(u32, 16)) return null;
-    var node = ast_mod.astStoreNodeAt(self.ctx.store, node_idx);
-    if (node.kind == AstKind.paren_expr) {
-        return lowerSwitchCaseItemEnumConstMemberValue(self, node.child_0, cond_ty_id, depth + @intCast(u32, 1));
+// FX1/F10c: an enum-member constant (`const LOMEM = Color.Red;`) has no
+// integer initializer, so the exact evaluator declines it. Iteratively walk the
+// constant's initializer chain (`Color.Red` / `.Red` / `Red` / alias consts)
+// with the fixed `steps < 16` bound, threading the declaration owner module
+// across alias consts, to the member name and resolve it against the switch
+// condition exactly like the D2 member arm (`member.value` for enums / the
+// field index for tagged unions).
+fn lowerSwitchCaseItemEnumConstMemberValue(self: *LirLowerer, node_idx: u32, cond_ty_id: ?u32, owner_module: u32) ?u64 {
+    var cur_idx: u32 = node_idx;
+    var cur_owner: u32 = owner_module;
+    var steps: u32 = @intCast(u32, 1);
+    while (steps < @intCast(u32, 16)) : (steps += @intCast(u32, 1)) {
+        if (cur_idx == @intCast(u32, 0)) return null;
+        var node = ast_mod.astStoreNodeAt(self.ctx.store, cur_idx);
+        if (node.kind == AstKind.paren_expr) {
+            cur_idx = node.child_0;
+            continue;
+        }
+        if (node.kind == AstKind.enum_literal) {
+            var el_name_id: u32 = ast_mod.astStoreIdentifier(self.ctx.store, cur_idx);
+            return lowerSwitchCaseItemMemberValue(self, el_name_id, cond_ty_id);
+        }
+        if (node.kind == AstKind.field_access) {
+            var fa_name_id: u32 = ast_mod.astStoreNodePayload(self.ctx.store, cur_idx);
+            if (lowerSwitchCaseItemMemberValue(self, fa_name_id, cond_ty_id)) |mv| return mv;
+        } else if (node.kind == AstKind.ident_expr) {
+            var id_name_id: u32 = ast_mod.astStoreIdentifier(self.ctx.store, cur_idx);
+            if (lowerSwitchCaseItemMemberValue(self, id_name_id, cond_ty_id)) |mv| return mv;
+        }
+        var decl = lowerSwitchCaseItemConstDecl(self, cur_idx, cur_owner) orelse return null;
+        var decl_node = ast_mod.astStoreNodeAt(self.ctx.store, decl.decl_node);
+        if (decl_node.child_1 == @intCast(u32, 0)) return null;
+        cur_idx = decl_node.child_1;
+        cur_owner = decl.module_id;
     }
-    if (node.kind == AstKind.enum_literal) {
-        var el_name_id: u32 = ast_mod.astStoreIdentifier(self.ctx.store, node_idx);
-        return lowerSwitchCaseItemMemberValue(self, el_name_id, cond_ty_id);
-    }
-    if (node.kind == AstKind.field_access) {
-        var fa_name_id: u32 = ast_mod.astStoreNodePayload(self.ctx.store, node_idx);
-        if (lowerSwitchCaseItemMemberValue(self, fa_name_id, cond_ty_id)) |mv| return mv;
-    } else if (node.kind == AstKind.ident_expr) {
-        var id_name_id: u32 = ast_mod.astStoreIdentifier(self.ctx.store, node_idx);
-        if (lowerSwitchCaseItemMemberValue(self, id_name_id, cond_ty_id)) |mv| return mv;
-    }
-    var decl = lowerSwitchCaseItemConstDecl(self, node_idx) orelse return null;
-    var decl_node = ast_mod.astStoreNodeAt(self.ctx.store, decl);
-    if (decl_node.child_1 == @intCast(u32, 0)) return null;
-    return lowerSwitchCaseItemEnumConstMemberValue(self, decl_node.child_1, cond_ty_id, depth + @intCast(u32, 1));
+    return null;
 }
 
-// FX1: the declaration node of the immutable module-level constant a case
-// item names. Identifiers resolve in the current module first and then across
-// the other symbol tables; a field access resolves its base as a module alias
-// (including a direct `@import(...)` base and nested module aliases).
-fn lowerSwitchCaseItemConstDecl(self: *LirLowerer, node_idx: u32) ?u32 {
+const SwitchCaseConstDecl = struct {
+    decl_node: u32,
+    module_id: u32,
+};
+
+// FX1/F10c: the declaration node and owning module of the immutable module-level
+// constant a case item names. Identifiers resolve only in the explicit
+// `owner_module` symbol table; a field access resolves its base in
+// `owner_module` and enforces leaf visibility against that owner.
+fn lowerSwitchCaseItemConstDecl(self: *LirLowerer, node_idx: u32, owner_module: u32) ?SwitchCaseConstDecl {
     var node = ast_mod.astStoreNodeAt(self.ctx.store, node_idx);
     if (node.kind == AstKind.ident_expr) {
         var name_id: u32 = ast_mod.astStoreIdentifier(self.ctx.store, node_idx);
-        var sym = sym_mod.symbolRegistryQualifiedLookup(self.ctx.symbol_tables, self.module_id, name_id);
+        var sym = sym_mod.symbolRegistryQualifiedLookup(self.ctx.symbol_tables, owner_module, name_id);
         if (sym) |s| {
-            if (lowerSwitchCaseItemIsConstGlobal(s)) return s.decl_node;
-        }
-        var mi: usize = 0;
-        while (mi < @intCast(usize, self.ctx.symbol_tables.tables_len)) : (mi += 1) {
-            var s2 = sym_mod.symbolRegistryQualifiedLookup(self.ctx.symbol_tables, @intCast(u32, mi), name_id);
-            if (s2) |s| {
-                if (lowerSwitchCaseItemIsConstGlobal(s)) return s.decl_node;
-            }
+            if (lowerSwitchCaseItemIsConstGlobal(s)) return SwitchCaseConstDecl{ .decl_node = s.decl_node, .module_id = s.module_id };
         }
         return null;
     }
     if (node.kind == AstKind.field_access) {
-        var base_mod = resolveModuleBase(self, node.child_0);
+        var base_mod = resolveModuleBaseInModule(self, node.child_0, owner_module);
         if (base_mod == @intCast(u32, 0)) return null;
         var field_name_id: u32 = ast_mod.astStoreNodePayload(self.ctx.store, node_idx);
         var s3 = sym_mod.symbolRegistryQualifiedLookup(self.ctx.symbol_tables, base_mod, field_name_id);
         if (s3) |s| {
-            if (lowerSwitchCaseItemIsConstGlobal(s)) return s.decl_node;
+            if (lowerSwitchCaseItemIsConstGlobal(s) and (s.module_id == owner_module or sym_mod.symbolIsPublic(s))) {
+                return SwitchCaseConstDecl{ .decl_node = s.decl_node, .module_id = s.module_id };
+            }
         }
         return null;
     }
@@ -8731,11 +8742,15 @@ fn asyncEmitLoadAt(self: *LirLowerer, base_temp: u32, offset: u32, field_type: u
 // alias such as `mid.leaf`, or a module-typed global such as `const x =
 // mid.leaf`). Returns the module id, or 0 when the base is not a module.
 fn resolveModuleBase(self: *LirLowerer, base_node_idx: u32) u32 {
+    return resolveModuleBaseInModule(self, base_node_idx, self.module_id);
+}
+
+fn resolveModuleBaseInModule(self: *LirLowerer, base_node_idx: u32, owner_module: u32) u32 {
     var store = self.ctx.store;
     var bn = ast_mod.astStoreNodeAt(store, base_node_idx);
     if (self.ctx.has_symbols != @intCast(u8, 0) and bn.kind == AstKind.ident_expr) {
         var nid = ast_mod.astStoreIdentifier(store, base_node_idx);
-        var sym = sym_mod.symbolRegistryQualifiedLookup(self.ctx.symbol_tables, self.module_id, nid);
+        var sym = sym_mod.symbolRegistryQualifiedLookup(self.ctx.symbol_tables, owner_module, nid);
         if (sym) |s| {
             if (s.kind == sym_mod.SymbolKind.module) return s.module_id;
             if (s.type_id != @intCast(u32, 0) and @intCast(usize, s.type_id) < self.ctx.registry.types_len) {

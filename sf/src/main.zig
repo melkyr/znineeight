@@ -728,12 +728,96 @@ fn phase_FrontResolution(ctx: *CompilerContext) void {
     front_res.frontResolveModuleInits(&frc);
 }
 
+const P7FnGuard = struct {
+    start: u32,
+    end: u32,
+    names_start: u32,
+    names_count: u32,
+};
+
+fn p7CollectFnBindingNames(ctx: *CompilerContext, range_start: u32, range_end: u32, out_names: *ga_mod.U32ArrayList) u32 {
+    var names_before = out_names.len;
+    var ni: usize = @intCast(usize, range_start);
+    while (ni <= @intCast(usize, range_end)) : (ni += @intCast(usize, 1)) {
+        var n = ast_mod.astStoreNodeAt(ctx.store, @intCast(u32, ni));
+        if (n.kind == AstKind.param_decl or n.kind == AstKind.var_decl or
+            n.kind == AstKind.if_capture or n.kind == AstKind.while_capture or
+            n.kind == AstKind.payload_capture) {
+            var nid = ast_mod.astStoreNodePayload(ctx.store, @intCast(u32, ni));
+            if (nid != @intCast(u32, 0)) ga_mod.u32ArrayListAppend(out_names, nid);
+        } else if (n.kind == AstKind.for_stmt) {
+            var cap_id = ast_mod.astStoreNodePayload(ctx.store, @intCast(u32, ni));
+            if (cap_id != @intCast(u32, 0)) ga_mod.u32ArrayListAppend(out_names, cap_id);
+            if (n.child_2 != @intCast(u32, 0)) ga_mod.u32ArrayListAppend(out_names, n.child_2);
+        } else if (n.kind == AstKind.swt_prong) {
+            if ((n.flags & @intCast(u8, 16)) != @intCast(u8, 0) and n.child_1 != @intCast(u32, 0)) ga_mod.u32ArrayListAppend(out_names, n.child_1);
+        }
+    }
+    return @intCast(u32, out_names.len - names_before);
+}
+
 fn phase_ComptimeEvaluation(ctx: *CompilerContext) void {
     var pc_m: []const u8 = "CE\n"; pal.markerWrite(pc_m);
     var ce = ce_mod.comptimeEvalInit(ctx.typereg, ctx.store, ctx.interner, ctx.symbol_reg);
     ce.host_is_windows = ctx.cli.target_is_windows;
     ce.diag = ctx.diag;
     var p7_mods = mr_mod.moduleRegistryGetModules(ctx.module_reg);
+    // Per-function local-binding guard: walk each module's top-level
+    // declaration node ranges in flat parse order (each top-level subtree is a
+    // contiguous node-index range ending at its root), collecting the
+    // function's live parameter/local/capture/local-const name IDs into scratch
+    // for the linear sweep below. Binding names decline folding; local_consts
+    // stays null so valid local-const expressions do not start folding.
+    var p7_fn_count: usize = 0;
+    var p7_mod_count: usize = 0;
+    var p7_cm: usize = 0;
+    while (p7_cm < p7_mods.len) : (p7_cm += 1) {
+        var p7_cr: u32 = p7_mods[p7_cm].ast_root;
+        if (p7_cr == @intCast(u32, 0)) continue;
+        p7_mod_count += 1;
+        var p7_cdn = ast_mod.astStoreNodeExtraChildCount(ctx.store, p7_cr);
+        var p7_cdi: usize = 0;
+        while (p7_cdi < @intCast(usize, p7_cdn)) : (p7_cdi += 1) {
+            var p7_cdidx = ast_mod.astStoreNodeExtraChildAt(ctx.store, p7_cr, @intCast(u32, p7_cdi));
+            var p7_cdnode = ast_mod.astStoreNodeAt(ctx.store, p7_cdidx);
+            if (p7_cdnode.kind == AstKind.fn_decl) p7_fn_count += 1;
+        }
+    }
+    var p7_guards: [*]P7FnGuard = undefined;
+    if (p7_fn_count > @intCast(usize, 0)) {
+        var p7_graw = alloc_mod.sandAlloc(&ctx.alloc.scratch, @sizeOf(P7FnGuard) * p7_fn_count, @intCast(usize, 4)) catch unreachable;
+        p7_guards = @ptrCast([*]P7FnGuard, p7_graw);
+    }
+    var p7_names = ga_mod.u32ArrayListInit(&ctx.alloc.scratch);
+    var p7_gcount: usize = 0;
+    var p7_prev_root: u32 = @intCast(u32, 0);
+    var p7_done: usize = 0;
+    while (p7_done < p7_mod_count) : (p7_done += 1) {
+        var p7_br: u32 = @intCast(u32, 0xFFFFFFFF);
+        var p7_bsi: usize = 0;
+        while (p7_bsi < p7_mods.len) : (p7_bsi += 1) {
+            var p7_r1: u32 = p7_mods[p7_bsi].ast_root;
+            if (p7_r1 == @intCast(u32, 0)) continue;
+            if (p7_r1 > p7_prev_root and p7_r1 < p7_br) { p7_br = p7_r1; }
+        }
+        if (p7_br == @intCast(u32, 0xFFFFFFFF)) break;
+        var p7_decl_start: u32 = p7_prev_root + @intCast(u32, 1);
+        var p7_dn = ast_mod.astStoreNodeExtraChildCount(ctx.store, p7_br);
+        var p7_di: usize = 0;
+        while (p7_di < @intCast(usize, p7_dn)) : (p7_di += 1) {
+            var p7_didx = ast_mod.astStoreNodeExtraChildAt(ctx.store, p7_br, @intCast(u32, p7_di));
+            var p7_dnode = ast_mod.astStoreNodeAt(ctx.store, p7_didx);
+            if (p7_dnode.kind == AstKind.fn_decl and p7_gcount < p7_fn_count) {
+                var p7_nstart: u32 = @intCast(u32, p7_names.len);
+                var p7_ncount: u32 = p7CollectFnBindingNames(ctx, p7_decl_start, p7_didx, &p7_names);
+                p7_guards[p7_gcount] = P7FnGuard{ .start = p7_decl_start, .end = p7_didx, .names_start = p7_nstart, .names_count = p7_ncount };
+                p7_gcount += 1;
+            }
+            p7_decl_start = p7_didx + @intCast(u32, 1);
+        }
+        p7_prev_root = p7_br;
+    }
+    var p7_guard_i: usize = 0;
     // Block-by-block sweep: fault in each 4096-node block, scan its slots, let
     // the resident ring evict it on the next fault. Node VALUES are identical to
     // the old contiguous scan (storage-location-only change).
@@ -751,6 +835,21 @@ fn phase_ComptimeEvaluation(ctx: *CompilerContext) void {
             }
         }
         ce.module_id = p7_best_id;
+        while (p7_guard_i < p7_gcount and @intCast(usize, p7_guards[p7_guard_i].end) < ni) : (p7_guard_i += 1) {}
+        if (p7_guard_i < p7_gcount and ni >= @intCast(usize, p7_guards[p7_guard_i].start) and ni <= @intCast(usize, p7_guards[p7_guard_i].end)) {
+            var p7_gn: usize = @intCast(usize, p7_guards[p7_guard_i].names_start);
+            var p7_gc: usize = @intCast(usize, p7_guards[p7_guard_i].names_count);
+            if (p7_gc > @intCast(usize, 0)) {
+                ce.local_binding_names = p7_names.items[p7_gn..p7_gn + p7_gc].ptr;
+                ce.local_binding_count = p7_gc;
+            } else {
+                ce.local_binding_names = null;
+                ce.local_binding_count = @intCast(usize, 0);
+            }
+        } else {
+            ce.local_binding_names = null;
+            ce.local_binding_count = @intCast(usize, 0);
+        }
         var node = ast_mod.astStoreNodeAt(ctx.store, @intCast(u32, ni));
         if (node.kind == AstKind.builtin_call) {
             var val = ce_mod.comptimeEvalEvaluate(&ce, @intCast(u32, ni));
