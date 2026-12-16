@@ -1846,48 +1846,80 @@ fn semanticAnalyzerCheckMemberVisibility(self: *SemanticAnalyzer, node_idx: u32,
 // lower.zig's `resolveModuleBase` for the analyzer. An `ident_expr` is a module
 // when its symbol is a module alias (or carries a `module_type`), an
 // `import_expr` resolves through the module registry, and a nested
-// `field_access` recurses on its own base, treating the member as a module only
-// when that member is itself a module alias. Returns 0 when the base is not a
-// module.
+// `field_access` walks its own base iteratively through a fixed chain buffer,
+// treating the member as a module only when that member is itself a module
+// alias. Returns 0 when the base is not a module or the chain exceeds capacity.
 fn semaResolveModuleBase(self: *SemanticAnalyzer, base_node_idx: u32) u32 {
     if (base_node_idx == @intCast(u32, 0)) return @intCast(u32, 0);
-    var bn = ast_mod.astStoreNodeAt(self.store, base_node_idx);
-    if (bn.kind == AstKind.ident_expr) {
-        var nid = ast_mod.astStoreIdentifier(self.store, base_node_idx);
-        var sym = sym_mod.symbolRegistryQualifiedLookup(self.symbols, self.module_id, nid);
-        if (sym) |s| {
-            if (s.kind == sym_mod.SymbolKind.module) return s.module_id;
-            if (s.type_id != @intCast(u32, 0) and @intCast(usize, s.type_id) < self.registry.types_len) {
-                var sty = self.registry.types_items[@intCast(usize, s.type_id)];
-                if (sty.kind == type_mod.TypeKind.module_type) return sty.module_id;
+    var chain: [16]u32 = undefined;
+    var chain_len: usize = @intCast(usize, 0);
+    var cur: u32 = base_node_idx;
+    while (cur != @intCast(u32, 0)) {
+        var cn = ast_mod.astStoreNodeAt(self.store, cur);
+        if (cn.kind != AstKind.field_access) break;
+        if (chain_len >= @intCast(usize, 16)) return @intCast(u32, 0);
+        chain[chain_len] = cur;
+        chain_len += @intCast(usize, 1);
+        cur = cn.child_0;
+    }
+    var mod_id: u32 = @intCast(u32, 0);
+    if (cur != @intCast(u32, 0)) {
+        var bn = ast_mod.astStoreNodeAt(self.store, cur);
+        if (bn.kind == AstKind.ident_expr) {
+            var nid = ast_mod.astStoreIdentifier(self.store, cur);
+            var sym = sym_mod.symbolRegistryQualifiedLookup(self.symbols, self.module_id, nid);
+            if (sym) |s| {
+                if (s.kind == sym_mod.SymbolKind.module) {
+                    mod_id = s.module_id;
+                } else if (s.type_id != @intCast(u32, 0) and @intCast(usize, s.type_id) < self.registry.types_len) {
+                    var sty = self.registry.types_items[@intCast(usize, s.type_id)];
+                    if (sty.kind == type_mod.TypeKind.module_type) mod_id = sty.module_id;
+                }
             }
+        } else if (bn.kind == AstKind.import_expr) {
+            var path_id: u32 = ast_mod.astStoreNodePayload(self.store, cur);
+            var target = mr_mod.moduleRegistryPathToIdGet(self.module_reg, path_id);
+            if (target) |mtid| mod_id = mtid;
         }
-    } else if (bn.kind == AstKind.import_expr) {
-        var path_id: u32 = ast_mod.astStoreNodePayload(self.store, base_node_idx);
-        var target = mr_mod.moduleRegistryPathToIdGet(self.module_reg, path_id);
-        if (target) |mtid| return mtid;
-    } else if (bn.kind == AstKind.field_access) {
-        var inner_mod = semaResolveModuleBase(self, bn.child_0);
-        if (inner_mod != @intCast(u32, 0)) {
-            var member_id: u32 = ast_mod.astStoreNodePayload(self.store, base_node_idx);
-            var member_sym = sym_mod.symbolRegistryQualifiedLookup(self.symbols, inner_mod, member_id);
-            if (member_sym) |ms| {
-                if (ms.kind == sym_mod.SymbolKind.module) return ms.module_id;
-                if (ms.type_id != @intCast(u32, 0) and @intCast(usize, ms.type_id) < self.registry.types_len) {
-                    var mty = self.registry.types_items[@intCast(usize, ms.type_id)];
-                    if (mty.kind == type_mod.TypeKind.module_type) return mty.module_id;
+        if (mod_id == @intCast(u32, 0)) {
+            var rt = rtt_mod.resolvedTypeTableGet(self.type_table, cur);
+            if (rt) |t| {
+                if (t != type_mod.TYPE_UNDEFINED and t != type_mod.TYPE_VOID and @intCast(usize, t) < self.registry.types_len) {
+                    var ty = self.registry.types_items[@intCast(usize, t)];
+                    if (ty.kind == type_mod.TypeKind.module_type) mod_id = ty.module_id;
                 }
             }
         }
     }
-    var rt = rtt_mod.resolvedTypeTableGet(self.type_table, base_node_idx);
-    if (rt) |t| {
-        if (t != type_mod.TYPE_UNDEFINED and t != type_mod.TYPE_VOID and @intCast(usize, t) < self.registry.types_len) {
-            var ty = self.registry.types_items[@intCast(usize, t)];
-            if (ty.kind == type_mod.TypeKind.module_type) return ty.module_id;
+    var ci: usize = chain_len;
+    while (ci > @intCast(usize, 0)) {
+        ci -= @intCast(usize, 1);
+        var fnode_idx = chain[ci];
+        var next_mod: u32 = @intCast(u32, 0);
+        if (mod_id != @intCast(u32, 0)) {
+            var member_id: u32 = ast_mod.astStoreNodePayload(self.store, fnode_idx);
+            var member_sym = sym_mod.symbolRegistryQualifiedLookup(self.symbols, mod_id, member_id);
+            if (member_sym) |ms| {
+                if (ms.kind == sym_mod.SymbolKind.module) {
+                    next_mod = ms.module_id;
+                } else if (ms.type_id != @intCast(u32, 0) and @intCast(usize, ms.type_id) < self.registry.types_len) {
+                    var mty = self.registry.types_items[@intCast(usize, ms.type_id)];
+                    if (mty.kind == type_mod.TypeKind.module_type) next_mod = mty.module_id;
+                }
+            }
         }
+        if (next_mod == @intCast(u32, 0)) {
+            var rt = rtt_mod.resolvedTypeTableGet(self.type_table, fnode_idx);
+            if (rt) |t| {
+                if (t != type_mod.TYPE_UNDEFINED and t != type_mod.TYPE_VOID and @intCast(usize, t) < self.registry.types_len) {
+                    var ty = self.registry.types_items[@intCast(usize, t)];
+                    if (ty.kind == type_mod.TypeKind.module_type) next_mod = ty.module_id;
+                }
+            }
+        }
+        mod_id = next_mod;
     }
-    return @intCast(u32, 0);
+    return mod_id;
 }
 
 pub fn semanticAnalyzerResolveFieldAccess(self: *SemanticAnalyzer, node_idx: u32) u32 {
@@ -4964,8 +4996,16 @@ fn semanticAnalyzerResolveAssign(self: *SemanticAnalyzer, node_idx: u32) u32 {
                 // stays accepted while a value-position fallback rejects.
                 var ase_drn_saved: u32 = self.discard_rhs_node;
                 self.discard_rhs_node = semaUnwrapParens(self, node.child_1);
-                _ = semanticAnalyzerResolveExpr(self, node.child_1);
+                var disc_rhs = semanticAnalyzerResolveExpr(self, node.child_1);
                 self.discard_rhs_node = ase_drn_saved;
+                if (disc_rhs == type_mod.TYPE_TYPE or semanticAnalyzerExprIsTypeValue(self, node.child_1)) {
+                    if (diag_mod.diagnosticCollectorMarkNodeOnce(self.diag, node_idx)) {
+                        var dv_rhs = ast_mod.astStoreNodeAt(self.store, node.child_1);
+                        var dv_msg: []const u8 = "expected value, found type";
+                        _ = diag_mod.diagnosticCollectorAdd(self.diag, @intCast(u8, 0), @intCast(u16, 3000), self.source_file_id, dv_rhs.span_start, dv_rhs.span_start + @intCast(u32, dv_rhs.span_len), dv_msg);
+                    }
+                    return type_mod.TYPE_VOID;
+                }
                 return type_mod.TYPE_VOID;
             }
         }
@@ -7646,15 +7686,10 @@ fn semanticAnalyzerTupleElemIsTypeValue(self: *SemanticAnalyzer, elem_idx: u32) 
     }
     if (an.kind == AstKind.field_access) {
         var field_name = ast_mod.astStoreNodePayload(self.store, elem_idx);
-        var base_node = ast_mod.astStoreNodeAt(self.store, an.child_0);
-        if (base_node.kind == AstKind.ident_expr) {
-            var base_name = ast_mod.astStoreIdentifier(self.store, an.child_0);
-            if (sym_mod.symbolRegistryQualifiedLookup(self.symbols, self.module_id, base_name)) |bs| {
-                if (bs.kind == sym_mod.SymbolKind.module) {
-                    if (sym_mod.symbolRegistryQualifiedLookup(self.symbols, bs.module_id, field_name)) |ms| {
-                        if (ms.kind == sym_mod.SymbolKind.type_alias) return true;
-                    }
-                }
+        var tv_mod = semaResolveModuleBase(self, an.child_0);
+        if (tv_mod != @intCast(u32, 0)) {
+            if (sym_mod.symbolRegistryQualifiedLookup(self.symbols, tv_mod, field_name)) |ms| {
+                if (ms.kind == sym_mod.SymbolKind.type_alias) return true;
             }
         }
         return false;
