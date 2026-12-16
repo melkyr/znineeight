@@ -2207,6 +2207,7 @@ pub fn semanticAnalyzerResolveFieldAccess(self: *SemanticAnalyzer, node_idx: u32
             var mf2_m: []const u8 = "MF2"; pal_mod.markerWriteInt(mf2_m, @intCast(u32, @enumToInt(mfs.kind)));
         } else {
             var mf3: []const u8 = "MF3\n"; pal_mod.markerWrite(mf3);
+            semanticAnalyzerReportMissingModuleMember(self, node_idx, field_name_id);
         }
         rtt_mod.resolvedTypeTableSet(self.type_table, node_idx, type_mod.TYPE_VOID);
         return type_mod.TYPE_VOID;
