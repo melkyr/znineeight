@@ -14537,15 +14537,25 @@ Compiler: `/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637
 Runtime-contract fixture with committed `expected.txt`/`expected.rc` (tracked as
 intentional current RED under `run_fixtures.sh` until fixed).
 
-### D30 — Task R6
+### D30 — Task R6 + F4
 
-| Defect | Fixture | Current observed RED (seed v179) | GREEN contract |
-|--------|---------|----------------------------------|----------------|
-| D30 | `repro/mi_matrix/array_of_slices_literal_xmod/` | check/dump rc 0; gcc rc 1 `incompatible types when assigning to type ...Slice... from type 'unsigned char *'` (`slice = pointer`); runner `GCCFAIL`; old bare-array-assignment symptom absent on v179 (ladder in `NOTES.md`) | dump/gcc/build/run rc 0; stdout `alpha\r\n|beta\r\n`, rc 0 |
+Historical Task R6 observed RED on seed v179
+`/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637`):
+check/dump rc 0; gcc rc 1 `incompatible types when assigning to type ...Slice... from type 'unsigned char *'` (`slice = pointer`); runner `GCCFAIL`; old bare-array-assignment symptom absent on v179 (ladder in `NOTES.md`).
 
-Compiler: `/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637`).
-Runtime-contract fixture with committed `expected.txt`/`expected.rc` (tracked as
-intentional current RED under `run_fixtures.sh` until fixed).
+D30/F4 fixed closure on `/tmp/z98-f-plan/f4/zig1_5_clean` (self-host fixed point
+`c186ca9b9048b2b252cb8866e5a50277`, hop2 == hop3), both `-ffast` and `-fsafe`:
+
+| Defect | Fixture/probe | D30/F4 observed GREEN |
+|--------|---------------|-----------------------|
+| D30 | `repro/mi_matrix/array_of_slices_literal_xmod/` | dump/gcc/build/run rc 0; stdout `alpha\r\n|beta\r\n`, rc 0, 3x deterministic; emitted C lengths 7/6 |
+| D30 | `regress/local_untyped.zig`, `typed_global.zig`, `param_adjacent.zig` | emit/gcc/build/run rc 0; stdout `alpha\r\n|beta\r\n`, rc 0 |
+| D30 | `regress/short_strings.zig` | emit/gcc/build/run rc 0; stdout `aa|bb\n`, rc 0; emitted C lengths 2/2 |
+
+Corpus classify: only `repro/mi_matrix/array_of_slices_literal_xmod` moves
+`FAIL -> OK` (the single authorized frozen-1124 mover); `expected_dirs.txt`
+stays 478.
+
 
 ### D16/D19 — Task R7
 

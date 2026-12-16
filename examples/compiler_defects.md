@@ -5,7 +5,7 @@ Fixed defects and closed investigations were removed at Phase 2.5 Task 6
 (2026-10-29); their history lives in git and the SDD reports. IDs are stable —
 deleted numbers are not reused. Next free slot: **D39**.
 
-Open: **D16, D19, D21, D29, D30, D32, D33, D34, D35, D37, D38**.
+Open: **D16, D19, D21, D29, D32, D33, D34, D35, D37, D38**.
 
 Closed at the 2026-12-03 compiler critical-defect fixes closeout (IDs preserved,
 not renumbered, sections kept below for history): **D17, D18, D22, D23, D24,
@@ -24,6 +24,9 @@ D17/D25 generalized under the final array-copy sink transport and closed D31.
 D29 and D30 remain open at v156. **D20** was closed by the 2026-12-16
 compiler-defect F2 (`fix(sema): make initializer error mark search iterative`;
 fixed point `3b5b0637f362ff3a290fe8c540384a9b`); see its section.
+**D30** was closed by the 2026-12-16 compiler-defect F4
+(`fix(sema): record string-literal array element slice coercion`; fixed point
+`c186ca9b9048b2b252cb8866e5a50277`); see its section.
 
 Open-defect repro normalization and root-cause investigation are tracked by the
 R/I/F plan `docs/superpowers/plans/2026-12-15-compiler-defects-ri-plan.md`;
@@ -1108,34 +1111,62 @@ change; this defect is deferred and documented only.
 
 ## D30 — String-literal element cannot coerce to a slice in an untyped array literal
 
-**Status:** OPEN (recorded separately at the 2026-12-03 D24 closure; not fixed
-by F3). Still OPEN at v156; F10/F11 do not change string-literal→slice element
-coercion. Next free slot after this entry is **D32**.
+**Status:** CLOSED (2026-12-16, D30/F4 `fix(sema): record string-literal array
+element slice coercion`; self-host fixed point
+`c186ca9b9048b2b252cb8866e5a50277`, hop2 == hop3; ID preserved; historical
+D24-closure/v179 provenance retained below).
 
 **Durable repro:** `repro/mi_matrix/array_of_slices_literal_xmod/`.
 
 **R6 mi_matrix durable repro (formalized in place):**
-`repro/mi_matrix/array_of_slices_literal_xmod/` (check/dump rc 0; gcc rc 1
-`slice = unsigned char*`, runner `GCCFAIL`; GREEN `alpha\r\n|beta\r\n`, rc 0;
-old bare-array-assignment symptom no longer emits on v179; ladder in
-`NOTES.md`).
+`repro/mi_matrix/array_of_slices_literal_xmod/` (historical check/dump rc 0;
+gcc rc 1 `slice = unsigned char*`, runner `GCCFAIL`; GREEN
+`alpha\r\n|beta\r\n`, rc 0; old bare-array-assignment symptom no longer
+emitted on v179; ladder in `NOTES.md`).
 
-**Symptom.** An array literal whose elements are string literals and whose
-expected element type is a slice (`[]const u8`) stays a compile-time FAIL. The
-element coercion `string literal → []const u8` is required inside the untyped
-array literal, but the frontend/reject path does not apply it there. This is
-independent of D24: D24's observed runtime field-literal elements were
-struct/tuple values and are now materialized, while this slice-element
-coercion was already a separate typed-and-untyped gap before F3 and remains
-open.
+**Symptom.** A runtime-lowered array literal whose direct elements are string
+literals and whose expected element type is a slice (`[]const u8`) reached C
+as raw pointers assigned into slice elements. The missing step was the
+existing `array_to_slice` coercion record on the direct string child in both
+array-literal resolvers (typed `array_init` and untyped `.{}` under a declared
+`[N]T` expectation). D24's expected-element propagation and declared-array root
+retyping were necessary but did not record a leaf coercion; const-init arrays
+already worked through `const_init_eval`.
 
-**Scope.** The durable fixture is expected to remain FAIL (`-ffast`, C build
-fails); F3 is explicitly forbidden from folding this into D24 and no fix is
-authorized in this plan. A fix would need expected-element-type slice coercion
-in array literals, gated so it does not broaden other implicit conversions.
+**Root cause and D30/F4 fix.** `recordStringLiteralArrayElemSliceCoercion` in
+`sf/src/semantic_analyzer.zig` is called at the child-resolution boundaries of
+`semanticAnalyzerResolveTupleLiteral` and `semanticAnalyzerResolveArrayInit`.
+It records the existing `CoercionKind.array_to_slice` on a direct
+`string_literal` child via `tryRecordCoercion` only when the expected element
+type is a slice, the resolved child source is a pointer to a known `u8` array,
+and the existing qualifier, assignability, and `classifyCoercion` checks
+accept. The child's resolved `*const [N]u8` type is preserved so existing
+lowering (`lowerExprCoerceResult` → `applyCoercion` → `.make_slice`) recovers
+the real length. No parser, lowerer, emitter, const-init, or coercion
+classification rule changed; bare-pointer conversion, explicit `@as`, and
+generic element `materializeInto` are not added.
 
-**Workaround.** Write an explicit element type plus an explicit slice value, or
-use an array of pointers/structs and build slices explicitly.
+**Verified post-F4 behavior (both `-ffast` and `-fsafe`, 3x deterministic).**
+Canonical and `regress/local_untyped.zig`, `typed_global.zig`,
+`param_adjacent.zig`, `short_strings.zig` emit/gcc/build/run rc 0; canonical
+and the first three print `alpha\r\n|beta\r\n` (14 bytes), short strings prints
+`aa|bb\n`, rc 0. Emitted C carries real lengths 7/6 (alpha/beta) and 2/2
+(aa/bb) with `.ptr`/`.len` slice stores and no pointer-to-slice assignment.
+Adjacent positive, const-init, and qualifier/no-broadening controls are
+byte-identical to the F3 compiler. Full corpus classify shows only
+`repro/mi_matrix/array_of_slices_literal_xmod` moving `FAIL -> OK` (the single
+authorized frozen-1124 mover); `expected_dirs.txt` stays 478, stdlib/crosscheck
+478/478 with 10/10 crosscheck modules, eight pins unchanged, emit support
+9/9, and all compiler gates pass.
+
+**Historical symptom (seed v179).** An array literal whose elements are string
+literals and whose expected element type is `[]const u8` stayed a
+compile-time C FAIL (`slice = unsigned char*`) despite check/dump rc 0. The
+coercion was already a separate typed-and-untyped gap before F3 and was recorded
+independently at the D24 closure.
+
+**Historical workaround.** Write an explicit element type plus an explicit
+slice value, or use an array of pointers/structs and build slices explicitly.
 
 ---
 

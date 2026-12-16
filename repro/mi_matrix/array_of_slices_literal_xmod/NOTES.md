@@ -1,7 +1,10 @@
 # D30 — String-literal element cannot coerce to a slice in an untyped array literal
 
-**Defect:** D30 (OPEN; ledger `examples/compiler_defects.md` → `## D30`).
-**Compiler:** seed v179 `/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637`).
+**Defect:** D30 (CLOSED by D30/F4; ledger `examples/compiler_defects.md` → `## D30`).
+**Fixed compiler (F4):** `/tmp/z98-f-plan/f4/zig1_5_clean` (self-host fixed
+point `c186ca9b9048b2b252cb8866e5a50277`, hop2 == hop3).
+**Historical baseline compiler:** seed v179 `/tmp/p5post_v179/zig1_5_clean`
+(md5 `0e78817e97d520355ea13406a38c5637`).
 
 ## Shape
 
@@ -10,7 +13,7 @@
 - Canonical D30 minimal shape from the ledger: an untyped array literal with
   expected element type `[]const u8` and string-literal elements.
 
-## Commands and observed current RED behavior
+## Commands and observed historical RED behavior (seed v179)
 
 ```sh
 ZIG=/tmp/p5post_v179/zig1_5_clean
@@ -79,3 +82,40 @@ dump/gcc/build/run rc 0; stdout bytes `alpha\r\n|beta\r\n` (14 bytes:
 
 `expected.txt`: raw `alpha\r\n|beta\r\n` (CRLF bytes)
 `expected.rc`: `0\n`
+
+## D30/F4 fix and verified GREEN behavior
+
+F4 (`fix(sema): record string-literal array element slice coercion`) adds
+`recordStringLiteralArrayElemSliceCoercion` in `sf/src/semantic_analyzer.zig`
+and calls it at the two array-literal child-resolution boundaries
+(`semanticAnalyzerResolveTupleLiteral`, `semanticAnalyzerResolveArrayInit`).
+For a direct `string_literal` child under a known slice element expectation
+whose resolved source is a pointer to a known `u8` array, it requires the
+existing qualifier, assignability, and `classifyCoercion == array_to_slice`
+checks to accept and records the existing `array_to_slice` coercion on the
+child via `tryRecordCoercion`. The child's resolved `*const [N]u8` type is
+preserved so existing lowering emits the real-length slice.
+
+Fixed compiler: `/tmp/z98-f-plan/f4/zig1_5_clean` (self-host fixed point
+`c186ca9b9048b2b252cb8866e5a50277`, hop2 == hop3). Both `-ffast` and `-fsafe`:
+canonical `run_fixtures.sh` PASS and `run_crypto_safe.sh` PASS (standard
+`alpha\r\n|beta\r\n`, rc 0, 3x deterministic). Emitted C for both canonical
+elements carries `zT_3 = 7;` / `zT_7 = 6;` and `.ptr`/`.len` slice stores
+before `assign_index`, with no pointer-to-slice assignment.
+
+Controls under `regress/`: `local_untyped.zig`, `typed_global.zig`,
+`param_adjacent.zig`, and `short_strings.zig`. On seed v179 all four are RED
+(dump rc 0, gcc fail `slice = unsigned char*`); post-F4 both modes emit/gcc/
+build/run rc 0, 3x deterministic, with exact outputs `alpha\r\n|beta\r\n`
+(14 bytes) for the first three and `aa|bb\n` for `short_strings.zig`; emitted
+C uses lengths 7/6 and 2/2 respectively. Adjacent controls
+`array_of_struct_literal_xmod`, `module_untyped_array_init_ok_xmod`,
+`multiarray_literal_init_xmod`, `m4_array_to_slice_len_xmod`,
+`slice_of_array_xmod`, `slice_of_slice_xmod`, const-init fixtures
+`stdlib_multipart_scan_xmod`, `stdlib_qr_encode_xmod`, `stdlib_qr_large_xmod`,
+`stdlib_time_sync_gate_xmod`, `stdlib_x509_verify_xmod`,
+`stdlib_x509_chain_constraints_xmod`, and qualifier/no-broadening controls
+`const_field_decay_reject_xmod`, `stdlib_const_field_decay_ok_xmod`,
+`volatile_drop_array_slice_xmod`, `nonliteral_ptr_to_slice_xmod`,
+`bareptr_to_slice_ctx_xmod` have byte-identical emitted C and identical
+outputs/diagnostics vs the F3 compiler.

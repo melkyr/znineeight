@@ -3469,6 +3469,30 @@ fn tryRecordCoercion(self: *SemanticAnalyzer, src_node: u32, src_type: u32, dst_
 fn isStringLiteralSliceCoercion(k: coercion_mod.CoercionKind) bool {
     return k == coercion_mod.CoercionKind.string_to_slice or k == coercion_mod.CoercionKind.array_to_slice;
 }
+fn recordStringLiteralArrayElemSliceCoercion(self: *SemanticAnalyzer, child_node: u32, src_type: u32, expected_type: u32) void {
+    if (child_node == @intCast(u32, 0)) return;
+    if (expected_type == @intCast(u32, 0) or expected_type == type_mod.TYPE_UNDEFINED) return;
+    if (@intCast(usize, expected_type) >= self.registry.types_len) return;
+    if (@intCast(usize, src_type) >= self.registry.types_len) return;
+    if (ast_mod.astStoreNodeAt(self.store, child_node).kind != AstKind.string_literal) return;
+    if (self.registry.types_items[@intCast(usize, expected_type)].kind != type_mod.TypeKind.slice_type) return;
+    if (self.registry.types_items[@intCast(usize, src_type)].kind != type_mod.TypeKind.ptr_type) return;
+    var ptr_p = self.registry.types_items[@intCast(usize, src_type)].payload_idx;
+    if (@intCast(usize, ptr_p) >= self.registry.ptr_len) return;
+    var p = self.registry.ptr_items[@intCast(usize, ptr_p)];
+    if (p.base == @intCast(u32, 0) or @intCast(usize, p.base) >= self.registry.types_len) return;
+    var pointee = self.registry.types_items[@intCast(usize, p.base)];
+    if (pointee.kind != type_mod.TypeKind.array_type) return;
+    if (@intCast(usize, pointee.payload_idx) >= self.registry.array_len) return;
+    var arr = self.registry.array_items[@intCast(usize, pointee.payload_idx)];
+    if (arr.elem != type_mod.TYPE_U8) return;
+    if (semanticAnalyzerVolatileDrop(self, src_type, expected_type)) return;
+    if (semanticAnalyzerConstDiscard(self, src_type, expected_type)) return;
+    if (semanticAnalyzerConstArrayDecay(self, child_node, src_type, expected_type)) return;
+    if (!type_mod.typeRegistryIsAssignable(self.registry, src_type, expected_type)) return;
+    if (coercion_mod.classifyCoercion(self.registry, src_type, expected_type) != coercion_mod.CoercionKind.array_to_slice) return;
+    tryRecordCoercion(self, child_node, src_type, expected_type);
+}
 
 fn errLitSrcType(self: *SemanticAnalyzer, child_0: u32, target_ty: u32, ret_val: u32) u32 {
     var rn = ast_mod.astStoreNodeAt(self.store, child_0);
@@ -7695,6 +7719,7 @@ fn semanticAnalyzerResolveTupleLiteral(self: *SemanticAnalyzer, node_idx: u32) u
         } else {
             elem_tid = semanticAnalyzerResolveExpr(self, elem_idx);
         }
+        recordStringLiteralArrayElemSliceCoercion(self, elem_idx, elem_tid, tuple_elem_expected);
         // FB2 (Volume II inferred-tuple-element typing family): type the
         // element by what it is, not by the FB fallbacks.
         //
@@ -7839,6 +7864,7 @@ fn semanticAnalyzerResolveArrayInit(self: *SemanticAnalyzer, node_idx: u32) u32 
              el_tid = semanticAnalyzerResolveExpr(self, el_ix);
              if (elem_expected != @intCast(u32, type_mod.TYPE_UNDEFINED)) { popExpectedType(self); }
          }
+         recordStringLiteralArrayElemSliceCoercion(self, el_ix, el_tid, elem_expected);
          if (el_tid == type_mod.TYPE_VOID) { return type_mod.TYPE_VOID; }
          // FX6 (Volume II const-decay holes): the element site — the one
          // materialisation path outside FC's site set. The array literal's
