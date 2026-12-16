@@ -49,9 +49,10 @@ state. (<a href="vol2-14-arena.html">Chapter&nbsp;14</a>.)</li>
 <li><b>Runtime initialization</b> &mdash; complex global state is built by a
 dedicated <tt>init()</tt> called at startup, not by a large constant
 initializer.</li>
-<li><b><tt>undefined</tt> is not zero</b> &mdash; an uninitialized value holds
-the poison fill under the default safe build and nothing at all under
-<tt>-ffast</tt>; it is never quietly zeroed. (<a href="vol2-14-arena.html">Chapter&nbsp;14</a>,
+<li><b><tt>undefined</tt> is not zero</b> &mdash; the language rule is that an
+uninitialized value must never be relied on as zero; the default safe build
+poisons it with <tt>0xAA</tt>, while <tt>-ffast</tt> omits the poison fill and
+uses deterministic C89 zero-initialization for reproducibility. (<a href="vol2-14-arena.html">Chapter&nbsp;14</a>,
 <a href="vol2-04-structs.html">chapter&nbsp;4</a>.)</li>
 </ul>
 <p>
@@ -306,14 +307,20 @@ expressed when the assignment order is the order you wrote.
 <h2 id="undefined"><a name="undefined"></a><tt>undefined</tt> is not zero</h2>
 <p>
 The sixth idiom is the one that ruins a C programmer's first debugging session,
-so it is worth stating flatly: <b>an uninitialized value in Z98 is not zero.</b>
-The spec is unambiguous. Under the default safe build, <tt>-fsafe</tt>, storage
-initialized with <tt>undefined</tt> is byte-filled with <tt>0xAA</tt> so that an
-uninitialized read is visible. Under <tt>-ffast</tt> there is no fill at all,
-and the bytes hold whatever was there before. <a href="vol2-14-arena.html">Chapter&nbsp;14</a>
+so it is worth stating flatly: <b>an uninitialized value in Z98 is not guaranteed
+to be zero</b>, and user code must treat <tt>undefined</tt> as uninitialized.
+Under the default safe build, <tt>-fsafe</tt>, storage initialized with
+<tt>undefined</tt> is byte-filled with <tt>0xAA</tt> via <tt>zig_poison_fill</tt>
+so that an uninitialized read is visible (with the explicit exception for
+<tt>array_type</tt> struct/union literal fields, which are skipped when a
+sibling field initializes the literal). Under <tt>-ffast</tt> Z98 omits the
+poison fill and keeps deterministic C89 zero-initialization (<tt>= 0;</tt> /
+<tt>= {0};</tt> / typed array zero loops) for reproducibility, rather than
+leaving raw uninitialized C stack variables. <a href="vol2-14-arena.html">Chapter&nbsp;14</a>
 put the poison value on the page: an uninitialized <tt>i32</tt> reads back as
-<tt>-1431655766</tt> (<tt>0xAAAAAAAA</tt>), a value that hides very well until
-it reaches a pointer or a loop bound. Neither mode zeroes.
+<tt>-1431655766</tt> (<tt>0xAAAAAAAA</tt>) under <tt>-fsafe</tt>, a value that
+hides very well until it reaches a pointer or a loop bound. Do not depend on
+either mode's initial bytes as a value.
 </p>
 <p>
 This is the opposite of the C habit it replaces, and the difference shows up in
@@ -333,9 +340,10 @@ The corrected habit is the one both chapters reach for: set every field you are
 going to read. Reach for <tt>= undefined</tt> only when you mean it as a
 promise, and then keep the promise before the next read. The rule is not a
 safety net that will catch a forgotten assignment; it is a marker that makes
-one visible. If a program needs zeros, it has to write them, because no part of
-Z98 &mdash; not the declaration, not the arena, not the safe build &mdash; will
-write them for you.
+one visible. If a program needs zeros, it has to write them: under
+<tt>-ffast</tt> the emitted C happens to zero-initialize storage deterministically,
+but the language rule is still that <tt>undefined</tt> is uninitialized and must
+not be relied on as zero.
 </p>
 
 <h2 id="together"><a name="together"></a>The idioms together</h2>
@@ -412,10 +420,11 @@ exit that runs code for you.
 <p>
 <b>Zeroing by default.</b> C's <tt>{0}</tt> aggregate initializer and
 <tt>calloc</tt> have no counterpart. An omitted struct field holds garbage, an
-arena block holds whatever the last phase left there, and <tt>undefined</tt>
-holds the poison fill under <tt>-fsafe</tt> and nothing under <tt>-ffast</tt>.
-The correction is to write the fields you will read and to stop treating fresh
-storage as a zero page. If a value must start at zero, assign zero.
+arena block holds whatever the last phase left there, and <tt>undefined</tt> is
+poisoned with <tt>0xAA</tt> under <tt>-fsafe</tt> while <tt>-ffast</tt> uses
+deterministic C89 zero-initialization for reproducibility. The correction is to
+write the fields you will read and to stop treating fresh storage as a zero
+page. If a value must start at zero, assign zero.
 </p>
 <p>
 <b>Expecting a hidden allocation.</b> No operation in the language allocates

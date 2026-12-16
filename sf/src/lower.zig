@@ -876,7 +876,14 @@ fn lowerRecordFacts(self: *LirLowerer, inst: LirInst) LirInst {
         },
         .assign_field => |af| {
             var fr3 = lowerFieldRecord(self, af.base, af.field_id, af.src);
-            return LirInst{ .assign_field = .{ .base = af.base, .field_id = af.field_id, .src = af.src, .name_id = af.name_id, .field_name_id = fr3.name_id, .field_type_id = fr3.type_id } };
+            var af_fn_id: u32 = fr3.name_id;
+            if (af.field_id == type_mod.TU_FIELD_PAYLOAD and @intCast(usize, af.base) < self.hoisted_temps.len) {
+                var af_base_ty: u32 = self.hoisted_temps.items[@intCast(usize, af.base)].type_id;
+                if (@intCast(usize, af_base_ty) < self.ctx.registry.types_len and self.ctx.registry.types_items[@intCast(usize, af_base_ty)].kind == type_mod.TypeKind.tagged_union_type) {
+                    if (af.field_name_id != @intCast(u32, 0)) af_fn_id = af.field_name_id;
+                }
+            }
+            return LirInst{ .assign_field = .{ .base = af.base, .field_id = af.field_id, .src = af.src, .name_id = af.name_id, .field_name_id = af_fn_id, .field_type_id = fr3.type_id } };
         },
         .addr_of_field => |aof| {
             var fr4 = lowerFieldRecord(self, aof.base, aof.field_id, lowerFieldRecordNone());
@@ -4359,7 +4366,7 @@ fn lowerStructInitFieldPost(self: *LirLowerer, node_idx: u32, base_temp: u32, va
                                 pay_src = nextTemp(self, type_mod.TYPE_F32);
                                 emitInst(self, LirInst{ .float_cast = .{ .value = val_temp, .target = type_mod.TYPE_F32, .result = pay_src } });
                             }
-                            emitInst(self, LirInst{ .assign_field = .{ .name_id = @intCast(u32, 0), .base = base_temp, .field_id = type_mod.TU_FIELD_PAYLOAD, .src = pay_src } });
+                            emitInst(self, LirInst{ .assign_field = .{ .name_id = @intCast(u32, 0), .base = base_temp, .field_id = type_mod.TU_FIELD_PAYLOAD, .src = pay_src, .field_name_id = fi_name_id } });
                         }
                     }
                     break;
@@ -4372,7 +4379,7 @@ fn lowerStructInitFieldPost(self: *LirLowerer, node_idx: u32, base_temp: u32, va
             var fj: usize = @intCast(usize, 0);
             while (fj < fc) : (fj += @intCast(usize, 1)) {
                 if (self.ctx.registry.fe_items[fs + fj].name_id == fi_name_id) {
-                    if (!is_undef_arr_field) {
+                    if (!is_undef_arr_field and self.ctx.registry.fe_items[fs + fj].type_id != type_mod.TYPE_VOID) {
                         var lit_pks_msg: []const u8 = "cannot assign a whole packed-struct value to a nested packed-struct field (bit-slice store not supported)";
                         if (lowerPackedMemberStore(self, it, @intCast(u32, fj), base_temp, val_temp, @intCast(u8, 0), lit_pks_msg) == @intCast(u8, 0)) {
                             emitInst(self, LirInst{ .assign_field = .{ .name_id = @intCast(u32, 0), .base = base_temp, .field_id = @intCast(u32, fj), .src = val_temp } });
@@ -4436,12 +4443,15 @@ fn lowerStructInitLoop(self: *LirLowerer, f: *ExprFrame, have_val: u8, val_in: u
         var sti_nb: [10]u8 = undefined; var sti_nl = itoa_mod.itoa(node_idx, sti_nb[0..]); var sti_ns: usize = @intCast(usize, 9) - @intCast(usize, sti_nl); pal.markerWrite(sti_nb[sti_ns..@intCast(usize, 9)]);
         var sti_nl2: []const u8 = "\n"; pal.markerWrite(sti_nl2);
         var is_undef_arr_field: bool = false;
+        var is_undef_void_field: bool = false;
         if (fi_node.child_0 != @intCast(u32, 0)) {
             var ua_c0 = ast_mod.astStoreNodeAt(store, fi_node.child_0);
             if (ua_c0.kind == AstKind.undefined_literal) {
                 var init_type = resolved_mod.resolvedTypeTableGet(self.ctx.resolved_types, node_idx);
                 if (init_type) |ua_it| {
                     var ua_ts = self.ctx.registry.types_items[@intCast(usize, ua_it)];
+                    var ua_field_type: u32 = @intCast(u32, 0);
+                    var ua_have_field: bool = false;
                     if (ua_ts.kind == type_mod.TypeKind.struct_type) {
                         var ua_sp = self.ctx.registry.st_items[@intCast(usize, ua_ts.payload_idx)];
                         var ua_fs: usize = @intCast(usize, ua_sp.fields_start);
@@ -4449,8 +4459,8 @@ fn lowerStructInitLoop(self: *LirLowerer, f: *ExprFrame, have_val: u8, val_in: u
                         var ua_fj: usize = @intCast(usize, 0);
                         while (ua_fj < ua_fc) : (ua_fj += @intCast(usize, 1)) {
                             if (self.ctx.registry.fe_items[ua_fs + ua_fj].name_id == fi_name_id) {
-                                var ua_ft = self.ctx.registry.types_items[@intCast(usize, self.ctx.registry.fe_items[ua_fs + ua_fj].type_id)];
-                                if (ua_ft.kind == type_mod.TypeKind.array_type) is_undef_arr_field = true;
+                                ua_field_type = self.ctx.registry.fe_items[ua_fs + ua_fj].type_id;
+                                ua_have_field = true;
                                 break;
                             }
                         }
@@ -4461,17 +4471,40 @@ fn lowerStructInitLoop(self: *LirLowerer, f: *ExprFrame, have_val: u8, val_in: u
                         var ua_fj2: usize = @intCast(usize, 0);
                         while (ua_fj2 < ua_fc2) : (ua_fj2 += @intCast(usize, 1)) {
                             if (self.ctx.registry.fe_items[ua_fs2 + ua_fj2].name_id == fi_name_id) {
-                                var ua_ft2 = self.ctx.registry.types_items[@intCast(usize, self.ctx.registry.fe_items[ua_fs2 + ua_fj2].type_id)];
-                                if (ua_ft2.kind == type_mod.TypeKind.array_type) is_undef_arr_field = true;
+                                ua_field_type = self.ctx.registry.fe_items[ua_fs2 + ua_fj2].type_id;
+                                ua_have_field = true;
                                 break;
                             }
+                        }
+                    } else if (ua_ts.kind == type_mod.TypeKind.union_type or ua_ts.kind == type_mod.TypeKind.packed_union_type) {
+                        var ua_up = self.ctx.registry.un_items[@intCast(usize, ua_ts.payload_idx)];
+                        var ua_fs3: usize = @intCast(usize, ua_up.fields_start);
+                        var ua_fc3: usize = @intCast(usize, ua_up.fields_count);
+                        var ua_fj3: usize = @intCast(usize, 0);
+                        while (ua_fj3 < ua_fc3) : (ua_fj3 += @intCast(usize, 1)) {
+                            if (self.ctx.registry.fe_items[ua_fs3 + ua_fj3].name_id == fi_name_id) {
+                                ua_field_type = self.ctx.registry.fe_items[ua_fs3 + ua_fj3].type_id;
+                                ua_have_field = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (ua_have_field) {
+                        if (ua_field_type == type_mod.TYPE_VOID) {
+                            is_undef_void_field = true;
+                        } else if (@intCast(usize, ua_field_type) < self.ctx.registry.types_len and self.ctx.registry.types_items[@intCast(usize, ua_field_type)].kind == type_mod.TypeKind.array_type) {
+                            is_undef_arr_field = true;
+                        } else {
+                            var ua_val_temp: u32 = lowerTypedUndefined(self, ua_field_type);
+                            lowerStructInitFieldPost(self, node_idx, base_temp, ua_val_temp, fi_name_id, false, ei);
+                            continue;
                         }
                     }
                 }
             }
         }
         var val_temp: u32 = @intCast(u32, 0);
-        if (!is_undef_arr_field) {
+        if (!is_undef_arr_field and !is_undef_void_field) {
             if (fi_node.child_0 != @intCast(u32, 0)) {
                 f.slot2 = @intCast(u32, ei);
                 f.slot3 = fi_name_id;

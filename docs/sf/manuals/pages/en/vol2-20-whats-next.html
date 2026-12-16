@@ -174,9 +174,10 @@ one for data that dies every phase. (<a href="vol2-14-arena.html">Chapter&nbsp;1
 <li><b>Runtime initialization</b> &mdash; complex global state is built by a
 dedicated <tt>init()</tt> called at startup, not by a large constant
 initializer.</li>
-<li><b><tt>undefined</tt> is not zero</b> &mdash; an uninitialized value holds
-the poison fill under the default safe build and nothing at all under
-<tt>-ffast</tt>; it is never quietly zeroed.
+<li><b><tt>undefined</tt> is not zero</b> &mdash; the language rule is that an
+uninitialized value must never be relied on as zero; the default safe build
+poisons it with <tt>0xAA</tt>, while <tt>-ffast</tt> omits the poison fill and
+uses deterministic C89 zero-initialization for reproducibility.
 (<a href="vol2-14-arena.html">Chapter&nbsp;14</a>,
 <a href="vol2-04-structs.html">chapter&nbsp;4</a>.)</li>
 </ul>

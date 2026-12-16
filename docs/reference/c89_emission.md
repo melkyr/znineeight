@@ -251,7 +251,7 @@ For local variables, the `const` qualifier is always **dropped** in the generate
 
 ### 8.3 `undefined` Initialization
 
-If a local variable is initialized with `undefined` in Zig, its declaration is emitted, and the initializer depends on the safety mode. Under `-fsafe` (**default**) a `zig_poison_fill((void*)&x, N)` call (byte-exact `0xAA`) is emitted so an uninitialized read is visible; under `-ffast` no assignment is generated (an uninitialized C variable, e.g. `int x;`) — and this is **not** a guaranteed zero value.
+If a local variable is initialized with `undefined` in Zig, its declaration is emitted, and the initializer depends on the safety mode. User code must treat `undefined` as uninitialized and must not rely on it being zero. Under `-fsafe` (**default**) a `zig_poison_fill((void*)&x, N)` call (byte-exact `0xAA`) is emitted so an uninitialized read is visible (for `array_type` struct/union literal fields, the explicit array-field skip remains: the field is not separately poisoned when a sibling field initializes the literal). Under `-ffast` Z98 omits `zig_poison_fill` and retains deterministic C89 zero-initialization — `= 0;` for scalar temps, `= {0};` for aggregate temps, and typed array zero loops — for reproducibility, rather than leaving raw uninitialized C stack variables.
 
 ### 8.4 Scoping and Uniquification
 

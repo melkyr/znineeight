@@ -5,7 +5,7 @@ Fixed defects and closed investigations were removed at Phase 2.5 Task 6
 (2026-10-29); their history lives in git and the SDD reports. IDs are stable —
 deleted numbers are not reused. Next free slot: **D39**.
 
-Open: **D21, D32, D33, D34, D35, D37, D38**.
+Open: **D21, D32, D33, D34, D37, D38**.
 
 Closed at the 2026-12-03 compiler critical-defect fixes closeout (IDs preserved,
 not renumbered, sections kept below for history): **D17, D18, D22, D23, D24,
@@ -37,7 +37,12 @@ point `31b7f92d9b40d0e49d065ccca1a290f7`), adopting Item 2 and retaining Items 1
 (`fix(lower): accept module-member discard with warning`; fixed point
 `7165b807fae260ea4d1b6f7e70b4f716`), approving F7a–F7d and Option 5A
 (accept direct module discards with `warning[3023]`; 0 frozen-1124 class
-movers); see its section.
+movers); see its section. **D35** was closed by the 2026-12-16
+compiler-defect F8 (`fix(lower): type undefined struct and union literal
+fields`; fixed point `21441eaa2970ca2de3a8243bc02f9c0d`, hop2 == hop3),
+approving Option A array-field skip, duplicate-type tagged-union
+`field_name_id` preservation (operator ruling A expanded emitted-C movers),
+and Option D1 docs; see its section.
 
 Open-defect repro normalization and root-cause investigation are tracked by the
 R/I/F plan `docs/superpowers/plans/2026-12-15-compiler-defects-ri-plan.md`;
@@ -1570,17 +1575,70 @@ Task 13 report
 
 ## D35 — `undefined` struct-literal field with non-int field type emits `field = int_temp`
 
-**Status:** OPEN (2026-12-07, seed v166; no compiler fix authorized). Found while
-building the Task 13 apps; an app-local workaround is used. Doc-only entry.
+**Status:** CLOSED (2026-12-16, D35/F8 `fix(lower): type undefined struct and
+union literal fields`; self-host fixed point
+`21441eaa2970ca2de3a8243bc02f9c0d`, hop2 == hop3; ID preserved; historical
+seed-v166/v179 provenance retained below).
 
 **R3 mi_matrix durable repro:** `repro/mi_matrix/d35_undefined_struct_field_xmod/`
-(dump rc 0; gcc rc 1 `slice = int`; GREEN `1`, rc 0).
+(historical dump rc 0; gcc rc 1 `slice = int`; GREEN `1`, rc 0; post-F8 PASS
+in both modes).
 
 **Symptom.** A struct-literal field initialized with `undefined` where the field
 type is not `int` dumps cleanly (`--dump-c89` rc 0, no diagnostic) but the
 emitter creates an `int` temporary and assigns it to the field, so gcc rejects
 it with a type error. `undefined` is legal; the field should be
 poison-filled/uninitialized with a correctly typed temp or no scalar assignment.
+
+**Root cause and D35/F8 fix.** `lowerStructInitLoop` delegated every
+non-array `undefined_literal` field to context-free `lowerExprStep`, which
+allocated a `TYPE_UNDEFINED` (`int`) temp. F8 resolves the declared field type
+across `struct_type`, `tagged_union_type`, `union_type`, and
+`packed_union_type`; dispatches `TYPE_VOID` with no temp/store while still
+assigning the tagged-union tag and guarding the struct post-store against
+`TYPE_VOID` (preserving side effects of non-undefined void expressions); keeps
+the Option A array-field skip across all four aggregate kinds; and calls the
+F3-shared `lowerTypedUndefined(self, field_type)` for every other field before
+the direct post-store. Tagged-union payload `.assign_field` now carries
+`.field_name_id = fi_name_id`, and `lowerRecordFacts` preserves a non-zero
+`af.field_name_id` for tagged-union payload bases, fixing duplicate-type
+variant selection for both `undefined` and non-`undefined` literals (operator
+ruling A). `dceFieldIsArray` in `sf/src/c89_emit.zig` now returns true only for
+true `array_type` fields, removing the spurious `(void)` prefix on normal
+struct packed-struct fields.
+
+**Mode contract (Option D1).** User code must treat `undefined` as
+uninitialized and never rely on it being zero. Under `-fsafe` (default),
+non-array struct/union literal fields are typed and byte-filled with `0xAA` via
+`zig_poison_fill`; `array_type` literal fields retain the explicit Option A
+skip when a sibling field initializes the literal. Under `-ffast`, Z98 omits
+`zig_poison_fill` and retains deterministic C89 zero-initialization (`= 0;` /
+`= {0};` / typed array zero loops) for reproducibility.
+
+**Verified post-F8 behavior (both `-ffast` and `-fsafe`, 3x deterministic,
+GCC `-Werror` clean).** Canonical and the 20-probe `regress/` matrix
+(slice/pointer/fnptr/ordinary/nested/anonymous/local/module/return/optional/
+error-union/tuple/void/tagged/untagged/packed/wide-narrow/array/out-of-scope)
+all emit/gcc/build/run rc 0. Emitted C has exact typed safe temps with
+full-size poison, fast declaration zeroing, `.payload.b._0` for duplicate
+tagged variants, no `error[3043]` for union array fields, and no `(void)` on
+normal packed-struct fields. Full corpus classify: only
+`repro/mi_matrix/d35_undefined_struct_field_xmod FAIL -> OK`, 0 frozen-1124
+classification movers, 0 ICE/CRASH. Operator ruling A authorized emitted-C
+movers: 6 frozen-1124 (`arena_multi_inst_xmod`, `voiddecl_tagprobe_xmod`,
+`voiddecl_xmodtype_xmod`, `capture_prong_str_literal_xmod`,
+`switch_expr_payload_capture_xmod`, `repro/tagged_union_same_type`),
+stdlib/shared (`stdlib_tls12_ems_scsv_xmod`, `stdlib_json_events_xmod`,
+`stdlib_json_limits_xmod`, `stdlib_tcpip_dns_xmod`, `stdlib_tcpip_tcp_xmod`,
+`stdlib_tcpip_udp_xmod`, `stdlib_wg_handshake_xmod`, `stdlib_wg_transport_xmod`,
+`stdlib_wireguard_cross_xmod`, `stdlib_wireguard_rng_xmod`), and examples
+(`z9dbg`, `z98sky`, `z98up`, `z98wall`); array-field fixtures remain
+byte-identical. Gates: `gate_lower_depth.sh` PASS (0 pin moves),
+`verify_stdlib.sh` 478 PASS + 10/10 crosscheck, `check_emit_support.sh` 9/9,
+`gate_warn_clean.sh` PASS, `gate_compiler_defects.sh` PASS. Option D1 docs
+updated in `Language_Spec_Z98.md`, `c89_emission.md`,
+`Caveats_and_Workarounds.md`, `07_lir_lowering.md`, and the rebuilt Volume II
+manual pages/dist.
 
 **Minimal repro.** `/tmp/d35/main.zig`:
 
@@ -1639,11 +1697,11 @@ void Z98_CDECL zF_EA90E208_main(void) {
 `s = S{ .a = 1, .b = undefined };`. A whole-value `var s: S = undefined;` does
 not hit this; it lowers to a poison-filled aggregate temporary.
 
-**Workaround (app-local).** Do not initialize a non-int struct-literal field
-with `undefined`; give it an explicit correctly typed value, or use the
+**Historical workaround (before F8).** Do not initialize a non-int struct-literal
+field with `undefined`; give it an explicit correctly typed value, or use the
 whole-value `var s: S = undefined;` form, which does not hit this path. The
-Task 13 apps decode through an out-parameter/status path instead. The workaround
-is app-local; no compiler fix is authorized.
+Task 13 apps decode through an out-parameter/status path instead. This
+app-local workaround was used before F8 fixed the lowering path.
 
 **References.** Repro artifact
 `.superpowers/sdd/2026-12-06-z98-p5-m3-codecs-pixels-plan/task-13a-repros.md`;

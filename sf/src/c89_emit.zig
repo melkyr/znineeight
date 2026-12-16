@@ -10150,7 +10150,7 @@ fn dceFieldIsArray(registry: *TypeRegistry, field_type_id: u32) bool {
     if (@intCast(usize, field_type_id) >= registry.types_len) return false;
     var fty = registry.types_items[@intCast(usize, field_type_id)];
     if (fty.kind == type_mod.TypeKind.array_type) { return true; }
-    if (fty.kind == type_mod.TypeKind.struct_type and (fty.flags & @intCast(u8, 0x10)) != @intCast(u8, 0)) { return true; }
+
     return false;
 }
 

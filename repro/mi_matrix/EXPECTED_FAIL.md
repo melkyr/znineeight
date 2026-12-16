@@ -14502,15 +14502,35 @@ Compiler: `/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637
 Runtime-contract fixture with committed `expected.txt`/`expected.rc` (tracked as
 intentional current RED under `run_fixtures.sh` until fixed).
 
-### D35 — Task R3
+### D35 — Task R3 + F8
 
-| Defect | Fixture | Current observed RED (seed v179) | GREEN contract |
-|--------|---------|----------------------------------|----------------|
-| D35 | `repro/mi_matrix/d35_undefined_struct_field_xmod/` | dump/check rc 0; gcc rc 1 `incompatible types when assigning to type ... from type 'int'` (`slice = int`) | dump/gcc/build/run rc 0; stdout `1\n`, rc 0 |
+Historical Task R3 observed RED on seed v179
+`/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637`):
+dump/check rc 0; gcc rc 1 `incompatible types when assigning to type ... from
+type 'int'` (`slice = int`). Runtime-contract fixture with committed
+`expected.txt`/`expected.rc` (historical RED tracked under `run_fixtures.sh`
+until F8).
 
-Compiler: `/tmp/p5post_v179/zig1_5_clean` (md5 `0e78817e97d520355ea13406a38c5637`).
-Runtime-contract fixture with committed `expected.txt`/`expected.rc` (tracked as
-intentional current RED under `run_fixtures.sh` until fixed).
+D35/F8 fixed closure on `/tmp/z98-f-plan/f8/hop2/zig1_hop2` (self-host fixed
+point `21441eaa2970ca2de3a8243bc02f9c0d`, hop2 == hop3), both `-ffast` and
+`-fsafe`:
+
+| Defect | Fixture/probe | D35/F8 observed GREEN |
+|--------|---------------|-----------------------|
+| D35 | `repro/mi_matrix/d35_undefined_struct_field_xmod/` | dump/gcc/build/run rc 0; stdout `1\n`, rc 0; 3x deterministic both modes |
+| D35 | `regress/` 20-probe DR2 §2.2 matrix | every probe check/dump/gcc/GCC `-Werror`/build/run rc 0, deterministic both modes (40/40) |
+| D35 | `regress/tagged_union.zig` duplicate variants | emits `.payload.b._0`, not `.payload.a._0` |
+| D35 | `regress/untagged_union.zig` array variant | no `error[3043]`; Option A skip both modes |
+| D35 | `regress/normal_struct_packed_field.zig` | no `(void)` prefix on packed-struct field; both undefined and defined values |
+| D35 | `regress/wide_narrow_scalars.zig` | exact typed C decls/full-size safe poison/declaration fast zeroing, no int conversion |
+
+Corpus/gates: 1461-dir classification only
+`repro/mi_matrix/d35_undefined_struct_field_xmod FAIL -> OK`; 0 frozen-1124
+classification movers; 0 ICE/CRASH; operator ruling A expanded emitted-C
+movers authorized (6 frozen-1124, 10 stdlib/shared, 4 examples) and all other
+dirs unchanged; 0 `gate_lower_depth.sh` pin moves; `verify_stdlib.sh` 478 PASS
++ 10/10 crosscheck; `check_emit_support.sh` 9/9; `gate_warn_clean.sh` PASS;
+`gate_compiler_defects.sh` PASS; Option D1 docs aligned.
 
 ### D36 — Task R4 + F3
 
