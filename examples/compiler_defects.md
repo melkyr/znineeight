@@ -442,9 +442,11 @@ baseline and post-F2 GREEN diagnostics are recorded in `NOTES.md`.
 - `main.zig` (deep9), `deep8.zig`, `deep10.zig`: exactly one `error[3060]`
   (`no field or member function named 'nope' in module`) and no `error[3000]`.
 - `simple.zig`: unchanged single `error[3060]`, no `error[3000]`.
-- `genuine_void.zig`, `genuine_deep8.zig`: one `error[3060]` plus one genuine
-  `error[3000]` (suppression does not over-reach; an unrelated mark outside
-  the initializer subtree cannot hide the genuine declaration diagnostic).
+- `genuine_void.zig`: one `error[3060]` plus one genuine `error[3000]`
+  (suppression does not over-reach; an unrelated mark outside the initializer
+  subtree cannot hide the genuine declaration diagnostic).
+- `genuine_deep8.zig` (pure deep genuine-only control, no missing-member mark):
+  0 `error[3060]` and one genuine `error[3000]` retained.
 
 `scripts/compiler/gate_module_member_diag.sh` PASS covers the 5×`3060` reject,
 combined genuine `3000`, deep8/genuine-deep8, and the valid module-member

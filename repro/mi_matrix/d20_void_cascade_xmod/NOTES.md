@@ -27,9 +27,9 @@ Six entry probes, all using a function-local `const` for consistency:
   `h.nope` in the local `const p = &(...)` form.
 - `deep10.zig` (F2 deeper sema coverage): 10 parenthesis pairs around `h.nope`
   in the local `const p = &(...)` form.
-- `genuine_deep8.zig` (F2 non-vacuity): unrelated `_ = h.nope;` plus
-  `const x = ((((((((h.vf()))))))));` (8 pairs) — deep genuine void remains
-  diagnosed and the unrelated mark does not suppress it.
+- `genuine_deep8.zig` (F2 pure deep genuine-only control): only
+  `const x = ((((((((h.vf()))))))));` (8 pairs), no missing-member mark;
+  0 `error[3060]` and genuine `error[3000]` remains diagnosed.
 
 This is a diagnostic/cascade probe directory: no runtime `expected.txt` or
 `expected.rc` is committed.
@@ -64,7 +64,7 @@ stdout empty, stderr begins with `Z98 Compiler 2026 (map: off)`, rc 2, and
 | `genuine_void.zig` | 2 | 2 | 0 | `error[3060] no field or member function named 'nope' in module` + `error[3000] cannot declare variable of type void` |
 | `deep8.zig` | 2 | 2 | 0 | `error[3000]` + `error[3060]` (cascade at old fence) |
 | `deep10.zig` | 2 | 2 | 0 | `error[3000]` + `error[3060]` (cascade at old fence) |
-| `genuine_deep8.zig` | 2 | 2 | 0 | `error[3060]` + genuine `error[3000]` |
+| `genuine_deep8.zig` | 2 | 2 | 0 | genuine `error[3000]` only (0 `error[3060]`) |
 
 Exact historical `--check` stderr for `main.zig` (`--dump-c89` byte-identical):
 
@@ -101,7 +101,7 @@ rc 2, and 0 `.c` files emitted.
 | `genuine_void.zig` | 2 | 2 | 0 | one `error[3060]` + one genuine `error[3000]` |
 | `deep8.zig` | 2 | 2 | 0 | single `error[3060]`, 0 `error[3000]` |
 | `deep10.zig` | 2 | 2 | 0 | single `error[3060]`, 0 `error[3000]` |
-| `genuine_deep8.zig` | 2 | 2 | 0 | one `error[3060]` + one genuine `error[3000]` |
+| `genuine_deep8.zig` | 2 | 2 | 0 | 0 `error[3060]` + one genuine `error[3000]` |
 
 Exact F2 `--check` stderr for `deep8.zig` (`--dump-c89` byte-identical):
 
@@ -125,10 +125,7 @@ Exact F2 `--check` stderr for `genuine_deep8.zig` (`--dump-c89` byte-identical):
 
 ```text
 Z98 Compiler 2026 (map: off)
-repro/mi_matrix/d20_void_cascade_xmod/genuine_deep8.zig:4:10: error[3060]: no field or member function named 'nope' in module
-    _ = h.nope;
-          ^^^^
-repro/mi_matrix/d20_void_cascade_xmod/genuine_deep8.zig:5:4: error[3000]: cannot declare variable of type void
+repro/mi_matrix/d20_void_cascade_xmod/genuine_deep8.zig:4:4: error[3000]: cannot declare variable of type void
     const x = ((((((((h.vf()))))))));
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ```
@@ -137,7 +134,7 @@ repro/mi_matrix/d20_void_cascade_xmod/genuine_deep8.zig:5:4: error[3000]: cannot
 
 - `scripts/compiler/gate_module_member_diag.sh "$ZIG"` PASS: reject 5×`3060`
   with no `3000`/`3042`/`3023`; combined genuine `3000`; deep8 single `3060`
-  no `3000`; genuine_deep8 one `3060` + genuine `3000`; valid module member
+  no `3000`; genuine_deep8 0 `3060` + one genuine `3000`; valid module member
   emits 6 `.c`, and its emitted program builds and runs rc 0.
 - Adjacent controls `var_declared_void` and `euvoid_val_catch` retain
   `error[3000]` and emit 0 `.c` in both modes.
@@ -158,7 +155,8 @@ repro/mi_matrix/d20_void_cascade_xmod/genuine_deep8.zig:5:4: error[3000]: cannot
 ## Ladder
 
 All canonical shapes fired on v179 (deep9/deep8/deep10 cascaded to
-`error[3000]` + `error[3060]`, simple control single `error[3060]`, genuine
-void/deep8 controls retained `error[3000]`); no ladder fallback was required.
+`error[3000]` + `error[3060]`, simple control single `error[3060]`,
+`genuine_void` retained `3060` + `3000`, and pure `genuine_deep8` retained its
+genuine `3000` with 0 `3060`); no ladder fallback was required.
 Depth11/12 remain the independent parser expression recursion cap (12), not a
 D20 sema contract.

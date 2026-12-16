@@ -14578,7 +14578,7 @@ D20/F2 fixed closure on `/tmp/z98-f-plan/f2/zig1_5_clean` (self-host fixed point
 | D20 | `repro/mi_matrix/d20_void_cascade_xmod/genuine_void.zig` | rc 2, 0 `.c`, empty stdout, one `error[3060]` + one genuine `error[3000]` |
 | D20 | `repro/mi_matrix/d20_void_cascade_xmod/deep8.zig` | rc 2, 0 `.c`, empty stdout, one `error[3060]`, 0 `error[3000]` |
 | D20 | `repro/mi_matrix/d20_void_cascade_xmod/deep10.zig` | rc 2, 0 `.c`, empty stdout, one `error[3060]`, 0 `error[3000]` |
-| D20 | `repro/mi_matrix/d20_void_cascade_xmod/genuine_deep8.zig` | rc 2, 0 `.c`, empty stdout, one `error[3060]` + one genuine `error[3000]` |
+| D20 | `repro/mi_matrix/d20_void_cascade_xmod/genuine_deep8.zig` | rc 2, 0 `.c`, empty stdout, 0 `error[3060]` + one genuine `error[3000]` |
 
 `scripts/compiler/gate_module_member_diag.sh` PASS retains the 5×`3060` reject,
 combined genuine `3000`, valid module-member control (emit/build/run), and the
