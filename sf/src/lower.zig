@@ -2999,7 +2999,7 @@ fn lowerFieldAccessStep(self: *LirLowerer, f: *ExprFrame) u32 {
                 var target_mod = s.module_id;
                 var mod_mem = lowerModuleMemberValue(self, target_mod, field_name_id);
                 if (mod_mem != TEMP_NONE) return mod_mem;
-                if (moduleMemberSymbolIsModule(self, target_mod, field_name_id)) {
+                if (moduleMemberSymbolIsModule(self, target_mod, field_name_id) and lowerNodeIsDirectDiscardRhs(self, node_idx)) {
                     var mam: []const u8 = "module used as value expression";
                     _ = diag_mod.diagnosticCollectorAdd(self.ctx.diag, @intCast(u8, 1), @intCast(u16, @enumToInt(diag_mod.ErrorCode.WARN_3023_MODULE_AS_VALUE)),
                         @intCast(u32, 0), @intCast(u32, 0), @intCast(u32, 0), mam);
@@ -3016,7 +3016,7 @@ fn lowerFieldAccessStep(self: *LirLowerer, f: *ExprFrame) u32 {
         if (mod_base != @intCast(u32, 0)) {
             var mod_base_mem = lowerModuleMemberValue(self, mod_base, field_name_id);
             if (mod_base_mem != TEMP_NONE) return mod_base_mem;
-            if (moduleMemberSymbolIsModule(self, mod_base, field_name_id)) {
+            if (moduleMemberSymbolIsModule(self, mod_base, field_name_id) and lowerNodeIsDirectDiscardRhs(self, node_idx)) {
                 var mam: []const u8 = "module used as value expression";
                 _ = diag_mod.diagnosticCollectorAdd(self.ctx.diag, @intCast(u8, 1), @intCast(u16, @enumToInt(diag_mod.ErrorCode.WARN_3023_MODULE_AS_VALUE)),
                     @intCast(u32, 0), @intCast(u32, 0), @intCast(u32, 0), mam);
@@ -3024,6 +3024,7 @@ fn lowerFieldAccessStep(self: *LirLowerer, f: *ExprFrame) u32 {
             }
         }
     }
+
     lowerExprPushChild(self, f, node.child_0, @intCast(u16, 1));
     return TEMP_NONE;
 }
@@ -8771,6 +8772,31 @@ fn moduleMemberSymbolIsModule(self: *LirLowerer, target_mod: u32, field_name_id:
     return false;
 }
 
+fn lowerNodeIsDirectDiscardRhs(self: *LirLowerer, expr_node_idx: u32) bool {
+    var cur_node = expr_node_idx;
+    var si: usize = self.expr_stack.len;
+    while (si > @intCast(usize, 0)) {
+        var pf = self.expr_stack.items[si - @intCast(usize, 1)];
+        if (pf.kind == @intCast(u32, @enumToInt(AstKind.paren_expr))) {
+            var pnode = ast_mod.astStoreNodeAt(self.ctx.store, pf.node_idx);
+            if (pnode.child_0 != cur_node) return false;
+            cur_node = pf.node_idx;
+            si -= @intCast(usize, 1);
+            continue;
+        }
+        if (pf.kind == @intCast(u32, @enumToInt(AstKind.plain_assign))) {
+            var pnode = ast_mod.astStoreNodeAt(self.ctx.store, pf.node_idx);
+            var lhs = ast_mod.astStoreNodeAt(self.ctx.store, pnode.child_0);
+            if (lhs.kind != AstKind.ident_expr) return false;
+            var und_text: []const u8 = "_";
+            var und_id = si_mod.stringInternerIntern(self.ctx.registry.interner, und_text);
+            if (ast_mod.astStoreIdentifier(self.ctx.store, pnode.child_0) != und_id) return false;
+            return pnode.child_1 == cur_node;
+        }
+        return false;
+    }
+    return false;
+}
 
 fn lowerExprImpl(self: *LirLowerer, node_idx: u32) u32 {
     var node = ast_mod.astStoreNodeAt(self.ctx.store, node_idx);
@@ -10308,7 +10334,7 @@ fn lowerExprField(self: *LirLowerer, node_idx: u32) u32 {
                     var target_mod = s.module_id;
                     var mod_mem = lowerModuleMemberValue(self, target_mod, field_name_id);
                     if (mod_mem != TEMP_NONE) return mod_mem;
-                    if (moduleMemberSymbolIsModule(self, target_mod, field_name_id)) {
+                    if (moduleMemberSymbolIsModule(self, target_mod, field_name_id) and lowerNodeIsDirectDiscardRhs(self, node_idx)) {
                         var mam: []const u8 = "module used as value expression";
                         _ = diag_mod.diagnosticCollectorAdd(self.ctx.diag, @intCast(u8, 1), @intCast(u16, @enumToInt(diag_mod.ErrorCode.WARN_3023_MODULE_AS_VALUE)),
                             @intCast(u32, 0), @intCast(u32, 0), @intCast(u32, 0), mam);
@@ -10325,7 +10351,7 @@ fn lowerExprField(self: *LirLowerer, node_idx: u32) u32 {
             if (mod_base != @intCast(u32, 0)) {
                 var mod_base_mem = lowerModuleMemberValue(self, mod_base, field_name_id);
                 if (mod_base_mem != TEMP_NONE) return mod_base_mem;
-                if (moduleMemberSymbolIsModule(self, mod_base, field_name_id)) {
+                if (moduleMemberSymbolIsModule(self, mod_base, field_name_id) and lowerNodeIsDirectDiscardRhs(self, node_idx)) {
                     var mam: []const u8 = "module used as value expression";
                     _ = diag_mod.diagnosticCollectorAdd(self.ctx.diag, @intCast(u8, 1), @intCast(u16, @enumToInt(diag_mod.ErrorCode.WARN_3023_MODULE_AS_VALUE)),
                         @intCast(u32, 0), @intCast(u32, 0), @intCast(u32, 0), mam);

@@ -147,6 +147,7 @@ D19_missing_member_check|repro/mi_matrix/d19_module_type_values_xmod/probe_bad_m
 D19_missing_member_dump|repro/mi_matrix/d19_module_type_values_xmod/probe_bad_member.zig|dump_fail|error[3060]: no field or member function named 'nope' in module
 D19_var_alias|repro/mi_matrix/d19_module_type_values_xmod/regress/var_module_alias.zig|reject_3000|1;;cannot declare mutable variable of module type; use 'const'
 D19_var_direct|repro/mi_matrix/d19_module_type_values_xmod/regress/var_module_direct.zig|reject_3000|1;;cannot declare mutable variable of module type; use 'const'
+D19_nondiscard_assign|repro/mi_matrix/d19_module_type_values_xmod/regress/nondiscard_assign_member.zig|dump_fail|error[3042]: non-value base expression in field access
 TABLE_EOF
 
 )

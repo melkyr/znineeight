@@ -14621,7 +14621,7 @@ corpus entry, and the TLS fixture migration emits unchanged C.
 ### D19 — Task R7 + F7a–F7e
 
 D19/F7a–F7e fixed closure on `/tmp/z98-f-plan/f7e/zig1_5_clean` (self-host
-fixed point `193c3ebd86fdee98a19216268f4dc054`, hop1 == hop2, explicit hop3 ==
+fixed point `7165b807fae260ea4d1b6f7e70b4f716`, hop1 == hop2, explicit hop3 ==
 hop2), both `-fast` and `-fsafe`: Option 5A accepts direct module-member
 discards with one `warning[3023]` (no `error[3042]`, `TEMP_NONE`), F7a reports
 missing module members as `error[3060]` (no `3042`/`3023` cascade), F7b rejects
@@ -14639,7 +14639,7 @@ bindings.
 | D19 | `d19_module_type_values_xmod/probe_type_value.zig` | both modes check/dump rc 2, 0 `.c`, one `error[3000]: expected value, found type` |
 | D19 | `d19_module_type_values_xmod/probe_address_of_module.zig` | both modes check/dump rc 2, 0 `.c`, one `error[3000]: cannot take the address of a module; expected value, found module`; 0 `3043` |
 | D19 | `d19_module_type_values_xmod/probe_bad_member.zig` | both modes check/dump rc 2, 0 `.c`, one `error[3060]: no field or member function named 'nope' in module` |
-| D19 | `d19_module_type_values_xmod/regress/*` | legal alias read/call/store/address/type/chained/parenthesized/re-exported/conditional controls rc 0 build/run with no alias storage; module-scope `var` rejects one `error[3000]`; address/type-value rejects unchanged; `deep_alias_member` one `error[3060]` |
+| D19 | `d19_module_type_values_xmod/regress/*` | legal alias read/call/store/address/type/chained/parenthesized/re-exported/conditional controls rc 0 build/run with no alias storage; module-scope `var` rejects one `error[3000]`; address/type-value rejects unchanged; `nondiscard_assign_member` (`x = h.sub;`) rejects rc 2 / 0 `.c` `error[3042]`; `deep_alias_member` one `error[3060]` |
 | D19 | `repro/mi_matrix/module_as_value` | frozen fixture unchanged: both modes check/dump rc 0, 5 `.c`, one `warning[3023]`, build/run rc 0 (`OK`) |
 
 Corpus/gates: 0 frozen-1124 class movers (`module_as_value` stays `OK`),

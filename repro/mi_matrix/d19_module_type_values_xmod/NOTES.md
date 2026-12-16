@@ -78,7 +78,7 @@ deliberately deferred until G1 decides the parity/fix contract.
 ## F7a–F7e fixed closure (2026-12-16)
 
 Compiler: `/tmp/z98-f-plan/f7e/zig1_5_clean`, self-host fixed point
-`193c3ebd86fdee98a19216268f4dc054` (hop1 == hop2, explicit hop3 == hop2).
+`7165b807fae260ea4d1b6f7e70b4f716` (hop1 == hop2, explicit hop3 == hop2).
 Both `-ffast` and `-fsafe` modes agree.
 
 | Shape | File | check rc | dump rc | `.c` | Diagnostics / build |
@@ -105,18 +105,24 @@ Implementation summary:
   module type; use 'const'`. Conditional-`@import` bindings are unchanged.
 - F7e (operator Option 5A) accepts direct module-member discards with exactly
   one `warning[3023]: module used as value expression` and returns `TEMP_NONE`
-  with no `error[3042]`. Both the trampoline field-access step and the
-  recursive fallback carry the same module-member warning path. `_ = a;` for a
-  module-scope alias remains warning-free. This is an explicitly documented
-  Z98 divergence from Zig 0.17.1, which rejects `_ = h.sub;`; the frozen
+  with no `error[3042]`; acceptance is gated to direct discard RHS contexts
+  (`_ = h.sub;`, paren-transparent `_ = (h.sub);`) via
+  `lowerNodeIsDirectDiscardRhs`. Both the trampoline field-access step and the
+  recursive fallback carry the same helper-gated module-member warning path.
+  Non-discard value positions such as `x = h.sub;` retain rejection
+  (`rc=2`, 0 `.c`, `error[3042]`). `_ = a;` for a module-scope alias remains
+  warning-free. This is an explicitly documented Z98 divergence from Zig
+  0.17.1, which rejects `_ = h.sub;`; the frozen
   `repro/mi_matrix/module_as_value` fixture remains `OK` (5 `.c`, 1×
   `warning[3023]`, gcc/run rc 0), giving 0 frozen-1124 class movers.
 
 `regress/` controls cover legal module-scope alias read/call/store/address/type,
 chained/parenthesized/re-exported/conditional aliases (all rc 0 build/run, no
 alias storage), module-scope `var` rejects, address-of-module rejects,
-type-value discard rejects, and deep parenthesized missing-member suppression.
-Zig 0.17.1 oracle provenance above is historical and unchanged.
+type-value discard rejects, `nondiscard_assign_member` (`x = h.sub;`) reject,
+and deep parenthesized missing-member suppression. Zig 0.17.1 oracle provenance
+above is historical and unchanged.
+
 
 ## Ladder
 

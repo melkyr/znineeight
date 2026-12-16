@@ -35,7 +35,7 @@ point `31b7f92d9b40d0e49d065ccca1a290f7`), adopting Item 2 and retaining Items 1
 3, 4, and 5 as explicitly documented Z98 divergences; see its section.
 **D19** was closed by the 2026-12-16 compiler-defect F7a–F7e
 (`fix(lower): accept module-member discard with warning`; fixed point
-`193c3ebd86fdee98a19216268f4dc054`), approving F7a–F7d and Option 5A
+`7165b807fae260ea4d1b6f7e70b4f716`), approving F7a–F7d and Option 5A
 (accept direct module discards with `warning[3023]`; 0 frozen-1124 class
 movers); see its section.
 
@@ -392,7 +392,7 @@ writes into nested arrays) is separately authorized and out of scope here.
 
 **Status:** CLOSED (2026-12-16, D19/F7a–F7e
 `fix(lower): accept module-member discard with warning`; self-host fixed point
-`193c3ebd86fdee98a19216268f4dc054`; ID preserved). Operator DR-gate ruling:
+`7165b807fae260ea4d1b6f7e70b4f716`; ID preserved). Operator DR-gate ruling:
 approve F7a–F7d diagnostics/legal-binding contracts and Option 5A for direct
 module discards; historical parity-gap record retained below.
 
@@ -445,7 +445,7 @@ through the module path (`h.sub.x`) or import the module directly. Doc-only
 entry; any parity fix is separately authorized.
 
 **F7a–F7e post-fix closure (2026-12-16).** Self-host fixed point
-`193c3ebd86fdee98a19216268f4dc054` (hop1 == hop2, explicit hop3 == hop2), both
+`7165b807fae260ea4d1b6f7e70b4f716` (hop1 == hop2, explicit hop3 == hop2), both
 `-ffast` and `-fsafe`. F7a reports missing members on `module_type` aliases as
 marked level-0 `error[3060]` with no `3042`/`3023` cascade; F7b rejects
 address-of-module and type-value operands with level-0 `error[3000]` (no
@@ -459,8 +459,11 @@ level-0 `error[3000]: cannot declare mutable variable of module type; use
 'const'`. F7e implements the operator-ruled Option 5A: a direct
 `_ = <module member>` discard is accepted with exactly one `warning[3023]:
 module used as value expression`, no `error[3042]`, returning `TEMP_NONE`
-(the trampoline field-access step and its recursive fallback share the path);
-`_ = a;` for a module-scope alias remains warning-free. This is an explicit,
+(the trampoline field-access step and its recursive fallback share the path,
+gated to direct discard RHS contexts via `lowerNodeIsDirectDiscardRhs`);
+non-discard value positions such as `x = h.sub;` retain rejection (`rc=2`,
+0 `.c`, `error[3042]`); `_ = a;` for a module-scope alias remains warning-free.
+This is an explicit,
 documented Z98 divergence from Zig 0.17.1, which rejects `_ = h.sub;`; the
 frozen `repro/mi_matrix/module_as_value` fixture remains unchanged `OK`
 (5 `.c`, 1× `warning[3023]`, gcc/run rc 0), with **0 frozen-1124 class

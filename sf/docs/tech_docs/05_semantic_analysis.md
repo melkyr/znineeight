@@ -1000,10 +1000,13 @@ unannotated immutable module-scope `const` module aliases are storage-free
 (doc 07). F7e: direct module-member discards (`_ = h.sub;`) follow the
 operator-ruled Option 5A — lowering accepts them with exactly one
 `warning[3023]: module used as value expression` and returns `TEMP_NONE`, no
-`error[3042]` (doc 07); `_ = a;` for a module-scope alias stays warning-free.
-Fixtures `repro/mi_matrix/d19_module_type_values_xmod/` (canonical probes +
-`regress/`), fixed `module_as_value` unchanged `OK`; self-host fixed point
-`193c3ebd86fdee98a19216268f4dc054`, 0 frozen-1124 class movers.
+`error[3042]`, gated to direct discard RHS contexts (paren-transparent) by
+`lowerNodeIsDirectDiscardRhs`; non-discard value positions such as `x = h.sub;`
+retain rejection (`rc=2`, 0 `.c`, `error[3042]`); `_ = a;` for a module-scope
+alias stays warning-free. Fixtures `repro/mi_matrix/d19_module_type_values_xmod/`
+(canonical probes + `regress/`), fixed `module_as_value` unchanged `OK`;
+self-host fixed point `7165b807fae260ea4d1b6f7e70b4f716`, 0 frozen-1124 class
+movers.
 
 ### tryRecordCoercion (`semantic_analyzer.zig`)
 
