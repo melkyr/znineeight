@@ -34,6 +34,8 @@ var g_response_len: usize = 0;
 var g_events: [EVENTS_MAX]u8 = undefined;
 var g_events_len: usize = 0;
 var g_event_no: usize = 0;
+var g_open_count: u32 = 0;
+var g_prefetch_count: u32 = 0;
 
 fn eq(a: []const u8, b: []const u8) bool {
     return std.str.eql(a, b);
@@ -49,6 +51,22 @@ fn out(s: []const u8) void {
 
 fn outU32(v: u32) void {
     std.fmt.printU32(v);
+}
+
+fn contains(hay: []const u8, needle: []const u8) bool {
+    if (needle.len == 0) return true;
+    if (needle.len > hay.len) return false;
+    var i: usize = 0;
+    while (i + needle.len <= hay.len) : (i += 1) {
+        if (eq(hay[i .. i + needle.len], needle)) return true;
+    }
+    return false;
+}
+
+fn screenHas(needle: []const u8) bool {
+    var buf: [SCREEN_MAX]u8 = undefined;
+    const n = ui.dumpCells(buf[0..]);
+    return contains(buf[0..n], needle);
 }
 
 fn loadFile(path: []const u8, outbuf: []u8) usize {
@@ -150,6 +168,14 @@ fn responseSection(url: []const u8) []const u8 {
 fn openReplay(host: []const u8, port: u16) bool {
     _ = host;
     _ = port;
+    g_open_count += 1;
+    if (g_test_mode) {
+        out("GEM_OPEN n=");
+        outU32(g_open_count);
+        out(" prefetch=");
+        outU32(g_prefetch_count);
+        out("\n");
+    }
     transport.initTls(TEST_HOST, TEST_SEED);
     if (g_server_len == 0) return false;
     if (!replayHandshake(g_server[0..g_server_len])) return false;
@@ -171,6 +197,20 @@ fn readResponseReplay(url: []const u8) bool {
 }
 
 fn timeNowReplay() i64 {
+    if (g_test_mode) {
+        g_prefetch_count += 1;
+        out("GEM_PREFETCH n=");
+        outU32(g_prefetch_count);
+        out(" paint=");
+        outU32(@intCast(u32, ui.paintCount()));
+        out(" notice=");
+        out(ui.noticeText());
+        out(" drawn=");
+        if (screenHas("connecting")) out("1") else out("0");
+        out(" help=");
+        if (screenHas("F1 help")) out("1") else out("0");
+        out("\n");
+    }
     const base = transport.ensureLiveTime();
     var nbuf: [64]u8 = undefined;
     const n = loadFile(TEST_NOW_PATH, nbuf[0..]);
@@ -308,6 +348,14 @@ fn emitFinal() void {
     out(ui.modalFpText());
     out("\nGEM modal_dates=");
     out(ui.modalDatesText());
+    out("\nGEM status=");
+    out(ui.statusText());
+    out("\nGEM focus=");
+    outU32(@intCast(u32, ui.focusId()));
+    out("\nGEM opens=");
+    outU32(g_open_count);
+    out("\nGEM help=");
+    if (ui.helpOpen()) out("open") else out("closed");
     out("\n");
 }
 
@@ -352,8 +400,7 @@ fn replayEvents() void {
             _ = ui.handleOnly(&ev);
         }
         if (ui.g_modal != .none and ui.modalWidgetCount() == 0) {
-            ui.g_modal = .none;
-            transport.g_error = "cancelled";
+            ui.actions.cancel_pending();
         }
         ui.layoutAndDraw(ev.now_ms);
         emitStep(n);

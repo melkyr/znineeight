@@ -885,4 +885,334 @@ else
     fail_log theme
 fi
 
+# ---------------------------------------------------------------------------
+# F3: Gemini pre-fetch status, post-TOFU accept render, failure visibility,
+# Cancel/Esc, and F1 help overlay.
+# ---------------------------------------------------------------------------
+help_tokens_ok() {
+    for tok in surface panel text muted field ok warn status alt link accent2 accent3 accent4 select attention bright; do
+        grep -Fq "$tok" "$1" || return 1
+    done
+    return 0
+}
+
+EV_F1_ENTER="$OUT/cases/f1_enter.events"
+cat >"$EV_F1_ENTER" <<'EOF'
+# Enter activates the TOFU modal default Accept button
+key 0 0 13 0 0 0 0 0 0 0 500 100 40
+EOF
+
+EV_F1_CANCEL="$OUT/cases/f1_cancel.events"
+cat >"$EV_F1_CANCEL" <<'EOF'
+# activate the Cancel modal button
+command 13 0 0 0 0 0 0 0 0 0 500 100 40
+EOF
+
+EV_F1_ESC="$OUT/cases/f1_esc.events"
+cat >"$EV_F1_ESC" <<'EOF'
+# Esc cancels the pending modal
+key 0 0 27 0 0 0 0 0 0 0 500 100 40
+EOF
+
+# --- pre-fetch status painted before blocking ------------------------------
+d=$(new_case prefetch_status)
+cat >"$d/response.gmi" <<'EOF'
+20 text/gemini
+# Prefetch
+prefetch body
+EOF
+record_server "$d" || fail_case "prefetch_status fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
+if run_case prefetch_status "gemini://pq.test/" "$EV_IDLE" \
+    && grep -Eq "GEM_PREFETCH n=1 paint=[2-9][0-9]* notice=connecting pq.test drawn=1 help=1" "$d.log" \
+    && grep -Fq "GEM_OPEN n=1 prefetch=1" "$d.log" \
+    && grep -Eq "GEM status=.*error=none" "$d.log" \
+    && grep -Fq "F1 help" "$d/screen.txt" \
+    && grep -Fq "prefetch body" "$d/screen.txt"; then
+    pass_case "pre-fetch status/notice painted before ensureTime/openConnection"
+else
+    fail_case "pre-fetch status paint case"
+    fail_log prefetch_status
+fi
+
+# --- TOFU unknown -> Enter default Accept -> pin/fetch/body ----------------
+d=$(new_case tofu_accept_render)
+cat >"$d/response.gmi" <<'EOF'
+== gemini://pq.test/
+20 text/gemini
+# Accepted
+Accepted body marker
+EOF
+record_server "$d" || fail_case "tofu_accept_render fixture recording"
+rm -f "$d/known_hosts.ini"
+printf '1800000000\n' >"$d/test_now.ini"
+if run_case tofu_accept_render "gemini://pq.test/" "$EV_F1_ENTER" \
+    && grep -Fq "GEM modal=none" "$d.log" \
+    && grep -Fq "GEM pin=pinned" "$d.log" \
+    && grep -Fq "GEM known=1" "$d.log" \
+    && grep -Fq "GEM opens=2" "$d.log" \
+    && grep -Fq "GEM fetch=2" "$d.log" \
+    && grep -Fq "GEM code=20" "$d.log" \
+    && grep -Fq "Accepted body marker" "$d.log" \
+    && grep -Fq "Accepted body marker" "$d/screen.txt" \
+    && grep -Fq "host=pq.test port=1965 sha256=" "$d/known_hosts.ini" \
+    && grep -Fq "GEM_OPEN n=1 prefetch=1" "$d.log" \
+    && grep -Fq "GEM_OPEN n=2 prefetch=2" "$d.log" \
+    && grep -Eq "GEM_PREFETCH n=1 paint=[2-9][0-9]* notice=connecting pq.test drawn=1 help=1" "$d.log" \
+    && grep -Eq "GEM_PREFETCH n=2 paint=[2-9][0-9]* notice=connecting pq.test drawn=1 help=1" "$d.log" \
+    && grep -Eq "GEM status=.*error=none.*F1 help" "$d.log" \
+    && grep -Fq "F1 help" "$d/screen.txt"; then
+    pass_case "TOFU accept Enter: pin saved/found, second open/fetch, body rendered"
+else
+    fail_case "TOFU accept/render case"
+    fail_log tofu_accept_render
+fi
+
+# --- failure after accept surfaces reason in status/notice -----------------
+d=$(new_case fail_after_accept)
+printf 'garbage\n' >"$d/response.gmi"
+record_server "$d" || fail_case "fail_after_accept fixture recording"
+rm -f "$d/known_hosts.ini"
+printf '1800000000\n' >"$d/test_now.ini"
+if run_case fail_after_accept "gemini://pq.test/" "$EV_F1_ENTER" \
+    && grep -Fq "GEM modal=none" "$d.log" \
+    && grep -Fq "GEM error=bad-header" "$d.log" \
+    && grep -Fq "GEM opens=2" "$d.log" \
+    && grep -Fq "GEM fetch=2" "$d.log" \
+    && grep -Fq "notice=bad-header" "$d.log" \
+    && grep -Eq "GEM status=.*error=bad-header" "$d.log" \
+    && grep -Fq "error=bad-header" "$d/screen.txt" \
+    && grep -Fq "F1 help" "$d/screen.txt" \
+    && ! grep -Fq "GEM_LINE" "$d.log"; then
+    pass_case "failure after accept displays g_error visibly in status/notice"
+else
+    fail_case "failure after accept case"
+    fail_log fail_after_accept
+fi
+
+# --- Cancel button / Esc cancel pending TOFU modal -------------------------
+d=$(new_case tofu_cancel)
+cat >"$d/response.gmi" <<'EOF'
+20 text/gemini
+# Never
+never body
+EOF
+record_server "$d" || fail_case "tofu_cancel fixture recording"
+rm -f "$d/known_hosts.ini"
+printf '1800000000\n' >"$d/test_now.ini"
+if run_case tofu_cancel "gemini://pq.test/" "$EV_F1_CANCEL" \
+    && grep -Fq "GEM modal=none" "$d.log" \
+    && grep -Fq "GEM error=cancelled" "$d.log" \
+    && grep -Fq "GEM known=0" "$d.log" \
+    && grep -Fq "GEM fetch=1" "$d.log" \
+    && grep -Fq "GEM opens=1" "$d.log" \
+    && grep -Fq "notice=cancelled" "$d.log" \
+    && grep -Eq "GEM status=.*error=cancelled" "$d.log" \
+    && grep -Fq "error=cancelled" "$d/screen.txt" \
+    && grep -Fq "F1 help" "$d/screen.txt" \
+    && ! grep -Fq "New TLS certificate" "$d/screen.txt" \
+    && [ ! -f "$d/known_hosts.ini" ]; then
+    pass_case "Cancel button closes TOFU modal, records cancelled, writes no pin"
+else
+    fail_case "TOFU cancel button case"
+    fail_log tofu_cancel
+fi
+
+d=$(new_case tofu_esc)
+cat >"$d/response.gmi" <<'EOF'
+20 text/gemini
+# Never
+never body
+EOF
+record_server "$d" || fail_case "tofu_esc fixture recording"
+rm -f "$d/known_hosts.ini"
+printf '1800000000\n' >"$d/test_now.ini"
+if run_case tofu_esc "gemini://pq.test/" "$EV_F1_ESC" \
+    && grep -Fq "GEM modal=none" "$d.log" \
+    && grep -Fq "GEM error=cancelled" "$d.log" \
+    && grep -Fq "GEM known=0" "$d.log" \
+    && grep -Fq "GEM fetch=1" "$d.log" \
+    && grep -Fq "GEM opens=1" "$d.log" \
+    && grep -Fq "notice=cancelled" "$d.log" \
+    && grep -Eq "GEM status=.*error=cancelled" "$d.log" \
+    && grep -Fq "error=cancelled" "$d/screen.txt" \
+    && grep -Fq "F1 help" "$d/screen.txt" \
+    && ! grep -Fq "New TLS certificate" "$d/screen.txt" \
+    && [ ! -f "$d/known_hosts.ini" ]; then
+    pass_case "Esc cancels pending TOFU modal like Cancel and restores view"
+else
+    fail_case "TOFU Esc cancel case"
+    fail_log tofu_esc
+fi
+
+# --- F1 help overlay: open/focus trap/content/legend -----------------------
+d=$(new_case help_f1_open)
+cat >"$d/response.gmi" <<'EOF'
+20 text/gemini
+# Help page
+help base body
+EOF
+record_server "$d" || fail_case "help_f1_open fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
+EV_HELP_OPEN="$OUT/cases/help_open.events"
+cat >"$EV_HELP_OPEN" <<'EOF'
+focus_in 2 0 0 0 0 0 0 0 0 0 0 100 40
+key 0 0 112 0 0 0 0 0 0 0 2100 100 40
+key 0 0 9 0 0 0 0 0 0 0 2200 100 40
+key 0 0 9 1 0 0 0 0 0 0 2300 100 40
+EOF
+if run_case help_f1_open "gemini://pq.test/" "$EV_HELP_OPEN" \
+    && grep -Fq "GEM help=open" "$d.log" \
+    && grep -Fq "GEM focus=30" "$d.log" \
+    && grep -Fq "z98gem help  F1/Esc/Enter close" "$d/screen.txt" \
+    && grep -Fq "Keys: Enter address/navigate or open link  F1 help  Esc cancel" "$d/screen.txt" \
+    && grep -Fq "Tab/Shift+Tab focus  Up/Down select  wheel scroll  click link" "$d/screen.txt" \
+    && grep -Fq "Ctrl+1..9 link  Alt+Left/Right back/forward  Left/Right/Home/End" "$d/screen.txt" \
+    && grep -Fq "Ctrl+D bookmark  Ctrl+S save  Ctrl+T theme  Ctrl+A/C/X/V edit" "$d/screen.txt" \
+    && grep -Fq "Modal: Enter default Accept/Continue  Tab/Shift+Tab focus  Esc cancel" "$d/screen.txt" \
+    && grep -Fq "Commands: z98gem <gemini-url>  (CLI URL; no slash commands)" "$d/screen.txt" \
+    && grep -Fq "Colour legend: surface panel text muted field ok warn status" "$d/screen.txt" \
+    && grep -Fq "alt link accent2 accent3 accent4 select attention bright" "$d/screen.txt" \
+    && grep -Fq "Close (F1/Esc/Enter)" "$d/screen.txt" \
+    && help_tokens_ok "$d/screen.txt"; then
+    pass_case "help: F1 opens focus-trapped overlay with key map, commands, legend"
+else
+    fail_case "F1 help open case"
+    fail_log help_f1_open
+fi
+
+# --- F1 help close via F1 / Esc / Enter ------------------------------------
+d=$(new_case help_f1_close)
+cat >"$d/response.gmi" <<'EOF'
+20 text/gemini
+# Help page
+help base body
+EOF
+record_server "$d" || fail_case "help_f1_close fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
+EV_HELP_CLOSE="$OUT/cases/help_close.events"
+cat >"$EV_HELP_CLOSE" <<'EOF'
+focus_in 2 0 0 0 0 0 0 0 0 0 0 100 40
+key 0 0 112 0 0 0 0 0 0 0 2100 100 40
+key 0 0 112 0 0 0 0 0 0 0 2200 100 40
+EOF
+if run_case help_f1_close "gemini://pq.test/" "$EV_HELP_CLOSE" \
+    && grep -Fq "GEM help=closed" "$d.log" \
+    && grep -Fq "GEM focus=2" "$d.log" \
+    && grep -Fq "GEM modal=none" "$d.log" \
+    && ! grep -Fq "z98gem help" "$d/screen.txt" \
+    && grep -Fq "F1 help" "$d/screen.txt" \
+    && grep -Fq "help base body" "$d/screen.txt"; then
+    pass_case "help: F1 closes and restores focus; status advertises F1 help"
+else
+    fail_case "F1 help close case"
+    fail_log help_f1_close
+fi
+
+d=$(new_case help_esc_close)
+cat >"$d/response.gmi" <<'EOF'
+20 text/gemini
+# Help page
+help base body
+EOF
+record_server "$d" || fail_case "help_esc_close fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
+EV_HELP_ESC="$OUT/cases/help_esc.events"
+cat >"$EV_HELP_ESC" <<'EOF'
+focus_in 2 0 0 0 0 0 0 0 0 0 0 100 40
+key 0 0 112 0 0 0 0 0 0 0 2100 100 40
+key 0 0 27 0 0 0 0 0 0 0 2200 100 40
+EOF
+if run_case help_esc_close "gemini://pq.test/" "$EV_HELP_ESC" \
+    && grep -Fq "GEM help=closed" "$d.log" \
+    && grep -Fq "GEM focus=2" "$d.log" \
+    && ! grep -Fq "z98gem help" "$d/screen.txt" \
+    && grep -Fq "F1 help" "$d/screen.txt" \
+    && grep -Fq "help base body" "$d/screen.txt"; then
+    pass_case "help: Esc closes and restores focus"
+else
+    fail_case "Esc help close case"
+    fail_log help_esc_close
+fi
+
+d=$(new_case help_enter_close)
+cat >"$d/response.gmi" <<'EOF'
+20 text/gemini
+# Help page
+help base body
+EOF
+record_server "$d" || fail_case "help_enter_close fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
+EV_HELP_ENTER="$OUT/cases/help_enter.events"
+cat >"$EV_HELP_ENTER" <<'EOF'
+focus_in 2 0 0 0 0 0 0 0 0 0 0 100 40
+key 0 0 112 0 0 0 0 0 0 0 2100 100 40
+key 0 0 13 0 0 0 0 0 0 0 2200 100 40
+EOF
+if run_case help_enter_close "gemini://pq.test/" "$EV_HELP_ENTER" \
+    && grep -Fq "GEM help=closed" "$d.log" \
+    && grep -Fq "GEM focus=2" "$d.log" \
+    && grep -Fq "GEM modal=none" "$d.log" \
+    && ! grep -Fq "z98gem help" "$d/screen.txt" \
+    && grep -Fq "F1 help" "$d/screen.txt" \
+    && grep -Fq "help base body" "$d/screen.txt"; then
+    pass_case "help: Enter closes and restores focus"
+else
+    fail_case "Enter help close case"
+    fail_log help_enter_close
+fi
+
+# --- F1 help over an active TOFU modal (open + restore) --------------------
+d=$(new_case help_over_tofu_open)
+cat >"$d/response.gmi" <<'EOF'
+20 text/gemini
+# Never
+never body
+EOF
+record_server "$d" || fail_case "help_over_tofu_open fixture recording"
+rm -f "$d/known_hosts.ini"
+printf '1800000000\n' >"$d/test_now.ini"
+EV_HELP_MODAL_OPEN="$OUT/cases/help_modal_open.events"
+cat >"$EV_HELP_MODAL_OPEN" <<'EOF'
+key 0 0 112 0 0 0 0 0 0 0 500 100 40
+EOF
+if run_case help_over_tofu_open "gemini://pq.test/" "$EV_HELP_MODAL_OPEN" \
+    && grep -Fq "GEM help=open" "$d.log" \
+    && grep -Fq "GEM focus=30" "$d.log" \
+    && grep -Fq "GEM modal=new" "$d.log" \
+    && grep -Fq "GEM fetch=1" "$d.log" \
+    && grep -Fq "z98gem help  F1/Esc/Enter close" "$d/screen.txt" \
+    && grep -Fq "F1 help" "$d/screen.txt"; then
+    pass_case "help: F1 opens over an active TOFU modal"
+else
+    fail_case "F1 help over TOFU modal open case"
+    fail_log help_over_tofu_open
+fi
+
+d=$(new_case help_over_tofu_close)
+cat >"$d/response.gmi" <<'EOF'
+20 text/gemini
+# Never
+never body
+EOF
+record_server "$d" || fail_case "help_over_tofu_close fixture recording"
+rm -f "$d/known_hosts.ini"
+printf '1800000000\n' >"$d/test_now.ini"
+EV_HELP_MODAL_CLOSE="$OUT/cases/help_modal_close.events"
+cat >"$EV_HELP_MODAL_CLOSE" <<'EOF'
+key 0 0 112 0 0 0 0 0 0 0 500 100 40
+key 0 0 112 0 0 0 0 0 0 0 600 100 40
+EOF
+if run_case help_over_tofu_close "gemini://pq.test/" "$EV_HELP_MODAL_CLOSE" \
+    && grep -Fq "GEM help=closed" "$d.log" \
+    && grep -Fq "GEM focus=12" "$d.log" \
+    && grep -Fq "GEM modal=new" "$d.log" \
+    && ! grep -Fq "z98gem help" "$d/screen.txt" \
+    && grep -Fq "New TLS certificate. Accept and pin this host?" "$d/screen.txt"; then
+    pass_case "help: closing F1 restores the active TOFU modal and focus"
+else
+    fail_case "F1 help over TOFU modal close case"
+    fail_log help_over_tofu_close
+fi
+
 finish

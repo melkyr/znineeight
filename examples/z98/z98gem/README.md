@@ -35,7 +35,14 @@ document pane, and status bar. Test-only event replay lives in
 - dynamic window title from the page heading (host fallback);
 - `Ctrl+T` toggles solarized/white and persists `ui_settings.ini`;
 - TOFU modal shows host, SHA-256 fingerprint, first-seen, and not-after;
-- status fields: MIME, body bytes, pin state, link count, bookmarks;
+  `Enter` activates the default button (Accept/Continue), while Cancel/Esc
+  cancels without writing a pin;
+- pre-fetch status/notice (`connecting <host>`) is painted before the
+  synchronous time/connect work blocks; failures surface in status `error=`;
+- `F1` opens a focus-trapped help overlay (close with `F1`/`Esc`/`Enter`) with
+  the Gemini key map, CLI/commands, and 16-token colour legend, and the status
+  bar advertises `F1 help`;
+- status fields: MIME, body bytes, pin state, error, link count, bookmarks;
 - body is read after the header CRLF until TLS close/EOF; truncation is shown.
 
 ## TOFU and local state
@@ -56,13 +63,16 @@ ClientHello (matching the app's `offer_aes256=true` config), cross-builds
 no-CRT PE32 production and replay-harness images with
 `scripts/win32_cross/cross_nocrt.sh`, and replays fixed events through
 `tests/gem_replay.zig` under Wine/Xvfb with a sibling `response.gmi` script.
-The production binary is also checked to reject removed test flags. It covers TOFU unknown/match/mismatch/
-CHANGED with host/fingerprint/first-seen/not-after fields, persistence, expired
+The production binary is also checked to reject removed test flags. It covers
+TOFU unknown/match/mismatch/CHANGED with host/fingerprint/first-seen/not-after
+fields, Enter default Accept persistence plus post-accept pin lookup/second
+fetch/body render, failure error visibility, Cancel/Esc, pre-fetch
+status/notice repaint before blocking connect, F1 help overlay open/close/focus
+trap/key map/CLI/legend and status `F1 help` discoverability, expired
 continuation, same-host/different-port pins, header classes, distinct Gemini
-status 60 via `tests/fixtures/status60.gmi`, redirect cap/loop,
-rendering, long-line wrapping, click/double-click links, keyboard
-selection-follow, dynamic title, theme persistence, navigation, history,
-bookmark/save feedback, status, body-to-EOF, and truncation. No live network is
-used.
+status 60 via `tests/fixtures/status60.gmi`, redirect cap/loop, rendering,
+long-line wrapping, click/double-click links, keyboard selection-follow,
+dynamic title, theme persistence, navigation, history, bookmark/save feedback,
+status, body-to-EOF, and truncation. No live network is used.
 
 Hardware/Win98/OWC/MSVC and live capsules remain operator-only PENDING.

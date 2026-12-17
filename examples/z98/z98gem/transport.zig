@@ -420,8 +420,13 @@ fn resetResult() void {
 
 fn statusSync() void {
     ui.setStatusInfo(g_code, g_http.mime[0..g_http.mime_len], g_body_len,
-        pinName(), g_truncated);
+        pinName(), g_error, g_truncated);
     ui.setStatus();
+}
+
+fn errorStatus() void {
+    if (!std.str.eql(g_error, "none")) ui.setNotice(g_error);
+    statusSync();
 }
 
 fn visitReset() void {
@@ -469,7 +474,7 @@ pub fn acceptPending() void {
 pub fn cancelPending() void {
     ui.closeModal();
     g_error = "cancelled";
-    statusSync();
+    errorStatus();
 }
 
 fn handleRedirect(url: []const u8, status: u16, meta: []const u8) void {
@@ -523,7 +528,12 @@ fn finishResponse(url: []const u8) void {
         if (!g_truncated) g_error = "none";
     }
     finishWindowTitle(url);
-    statusSync();
+    if (std.str.eql(g_error, "none")) {
+        ui.clearNotice();
+        statusSync();
+    } else {
+        errorStatus();
+    }
     ui.historySetCurrent(url);
     ui.setCurrentUrl(url);
     ui.setAddress(url);
@@ -548,16 +558,27 @@ pub fn fetch(url: []const u8, hop: u8) void {
         ui.setCurrentUrl(url);
         ui.setAddress(url);
     }
+    var connect_notice: [160]u8 = undefined;
+    var cn_len: usize = 0;
+    cn_len += copyInto(connect_notice[cn_len..], "connecting ");
+    if (parseGeminiUrl(url)) |hp_pre| {
+        cn_len += copyInto(connect_notice[cn_len..], hp_pre.host);
+    } else {
+        cn_len += copyInto(connect_notice[cn_len..], url);
+    }
+    ui.setNotice(connect_notice[0..cn_len]);
+    statusSync();
+    ui.layoutAndDraw(time.ticksMs());
     ensureTime();
     const hp = parseGeminiUrl(url) orelse {
         g_error = "bad-url";
-        statusSync();
+        errorStatus();
         return;
     };
     if (!openConnection(hp.host, hp.port)) {
         g_error = "connect";
         closeConnection();
-        statusSync();
+        errorStatus();
         return;
     }
 
@@ -565,7 +586,7 @@ pub fn fetch(url: []const u8, hop: u8) void {
     if (!tls.tlsPeerFingerprintSha256(&g_tls_session, &fp)) {
         g_error = "no-fingerprint";
         closeConnection();
-        statusSync();
+        errorStatus();
         return;
     }
     const cert_na = tls.tlsPeerNotAfter(&g_tls_session);
@@ -592,7 +613,7 @@ pub fn fetch(url: []const u8, hop: u8) void {
         g_error = "pin-changed";
         closeConnection();
         ui.openTofuModal(.changed, hp.host, hp.port, fp[0..], k.first_seen, k.not_after, false, "CHANGED certificate: hard block. Pin not updated.");
-        statusSync();
+        errorStatus();
         return;
     }
     g_pin = .pinned;
@@ -617,13 +638,13 @@ pub fn fetch(url: []const u8, hop: u8) void {
     const ok = readResponse(url);
     closeConnection();
     if (!ok) {
-        statusSync();
+        errorStatus();
         return;
     }
     hooks.on_hop();
     if (g_code >= 30 and g_code <= 39) {
         handleRedirect(url, g_code, g_http.mime[0..g_http.mime_len]);
-        statusSync();
+        if (std.str.eql(g_error, "none")) statusSync() else errorStatus();
         return;
     }
     finishResponse(url);

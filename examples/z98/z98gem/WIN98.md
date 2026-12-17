@@ -24,6 +24,15 @@ The app reads and writes these files in the current directory:
 - `ui_settings.ini` — persisted theme (`solarized`/`white`) and grid;
 - `server.bin` / `response.gmi` — test-only replay inputs.
 
+## UI feedback and help
+
+The status bar advertises `F1 help` and includes the current error state; `F1`
+opens a focus-trapped help overlay closed by `F1`/`Esc`/`Enter` with the Gemini
+key map, CLI/commands, and 16-token colour legend. Before the synchronous
+time/connect work blocks, the status/notice shows `connecting <host>` and
+repaints. The TOFU modal keeps `Enter` as the default button
+(Accept/Continue); Cancel/Esc cancels without writing a pin.
+
 ## Status
 
 No real Win98 hardware, OWC/MSVC, or live-capsule run is claimed here. Those

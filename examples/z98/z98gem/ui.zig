@@ -33,6 +33,27 @@ pub const W_MODAL_NO: u16 = 13;
 pub const W_MODAL_HOST: u16 = 14;
 pub const W_MODAL_FP: u16 = 15;
 pub const W_MODAL_DATES: u16 = 16;
+pub const W_HELP: u16 = 20;
+pub const W_HELP_TITLE: u16 = 21;
+pub const W_HELP_KEYS1: u16 = 22;
+pub const W_HELP_KEYS2: u16 = 23;
+pub const W_HELP_KEYS3: u16 = 24;
+pub const W_HELP_KEYS4: u16 = 25;
+pub const W_HELP_MODAL: u16 = 26;
+pub const W_HELP_CMDS: u16 = 27;
+pub const W_HELP_LEG1: u16 = 28;
+pub const W_HELP_LEG2: u16 = 29;
+pub const W_HELP_CLOSE: u16 = 30;
+
+const HELP_TITLE: []const u8 = "z98gem help  F1/Esc/Enter close";
+const HELP_KEYS1: []const u8 = "Keys: Enter address/navigate or open link  F1 help  Esc cancel";
+const HELP_KEYS2: []const u8 = "      Tab/Shift+Tab focus  Up/Down select  wheel scroll  click link";
+const HELP_KEYS3: []const u8 = "      Ctrl+1..9 link  Alt+Left/Right back/forward  Left/Right/Home/End";
+const HELP_KEYS4: []const u8 = "      Ctrl+D bookmark  Ctrl+S save  Ctrl+T theme  Ctrl+A/C/X/V edit";
+const HELP_MODAL: []const u8 = "Modal: Enter default Accept/Continue  Tab/Shift+Tab focus  Esc cancel";
+const HELP_CMDS: []const u8 = "Commands: z98gem <gemini-url>  (CLI URL; no slash commands)";
+const HELP_LEG1: []const u8 = "Colour legend: surface panel text muted field ok warn status";
+const HELP_LEG2: []const u8 = "  alt link accent2 accent3 accent4 select attention bright";
 
 pub const ModalKind = enum(u8) { none, new, expired, changed };
 
@@ -67,6 +88,8 @@ var g_view_mime_len: u16 = 0;
 var g_view_body_len: usize = 0;
 var g_view_pin_buf: [16]u8 = undefined;
 var g_view_pin_len: usize = 0;
+var g_view_error_buf: [64]u8 = undefined;
+var g_view_error_len: usize = 0;
 var g_view_truncated: bool = false;
 var g_modal_buf: [MODAL_MAX]u8 = undefined;
 var g_modal_len: usize = 0;
@@ -80,6 +103,9 @@ var g_title_buf: [128]u8 = undefined;
 var g_title_len: usize = 0;
 var g_notice_buf: [64]u8 = undefined;
 var g_notice_len: usize = 0;
+var g_help_open: bool = false;
+var g_help_saved_focus: u16 = 0;
+var g_paint_count: u64 = 0;
 var g_history: [HISTORY_MAX]render.UrlSlot = undefined;
 var g_hist_count: usize = 0;
 var g_hist_index: usize = 0;
@@ -137,6 +163,22 @@ pub fn clearNotice() void {
 pub fn noticeText() []const u8 {
     if (g_notice_len == 0) return "-";
     return g_notice_buf[0..g_notice_len];
+}
+
+pub fn statusText() []const u8 {
+    return g_status_buf[0..g_status_len];
+}
+
+pub fn focusId() u16 {
+    return g_ui.focus;
+}
+
+pub fn helpOpen() bool {
+    return g_help_open;
+}
+
+pub fn paintCount() u64 {
+    return g_paint_count;
 }
 
 pub fn titleText() []const u8 {
@@ -218,12 +260,13 @@ pub fn buildWindowTitle(suffix: []const u8) void {
 }
 
 pub fn setStatusInfo(code: u16, mime: []const u8, body_len: usize,
-    pin_name: []const u8, truncated: bool) void
+    pin_name: []const u8, error_text: []const u8, truncated: bool) void
 {
     g_view_code = code;
     g_view_mime_len = @intCast(u16, copyInto(g_view_mime_buf[0..], mime));
     g_view_body_len = body_len;
     g_view_pin_len = copyInto(g_view_pin_buf[0..], pin_name);
+    g_view_error_len = copyInto(g_view_error_buf[0..], error_text);
     g_view_truncated = truncated;
 }
 
@@ -241,12 +284,15 @@ pub fn setStatus() void {
     p += copyInto(g_status_buf[p..], bs);
     p += copyInto(g_status_buf[p..], " pin=");
     p += copyInto(g_status_buf[p..], g_view_pin_buf[0..g_view_pin_len]);
+    p += copyInto(g_status_buf[p..], " error=");
+    p += copyInto(g_status_buf[p..], g_view_error_buf[0..g_view_error_len]);
     p += copyInto(g_status_buf[p..], " links=");
     const ls = parse.utoa(tmp[0..], @intCast(u32, render.g_link_count));
     p += copyInto(g_status_buf[p..], ls);
     p += copyInto(g_status_buf[p..], " bookmarks=");
     const bks = parse.utoa(tmp[0..], @intCast(u32, g_bookmark_count));
     p += copyInto(g_status_buf[p..], bks);
+    p += copyInto(g_status_buf[p..], " F1 help");
     if (g_notice_len > 0) {
         p += copyInto(g_status_buf[p..], " | ");
         p += copyInto(g_status_buf[p..], g_notice_buf[0..g_notice_len]);
@@ -273,7 +319,9 @@ pub fn setFocus(id: u16) void {
     while (i < std_ui.MAX_WIDGETS) : (i += 1) g_ui.states[i].focused = false;
     i = 0;
     while (i < g_ui.widget_count) : (i += 1) {
-        if (g_ui.widgets[i].id == id and (g_ui.widgets[i].flags & 1) != 0) {
+        if (g_ui.widgets[i].id == id and (g_ui.widgets[i].flags & 1) != 0 and
+            (g_ui.widgets[i].flags & 4) == 0)
+        {
             g_ui.states[i].focused = true;
         }
     }
@@ -354,7 +402,7 @@ pub fn closeModal() void {
 }
 
 fn placeModal() void {
-    if (g_ui.modal_count == 0) return;
+    if (g_modal == .none) return;
     const cols: i32 = @intCast(i32, g_ui.cols);
     const rows: i32 = @intCast(i32, g_ui.rows);
     var w: i32 = 78;
@@ -405,9 +453,110 @@ fn placeModal() void {
     }
 }
 
+fn isHelpWidget(id: u16) bool {
+    return id >= W_HELP and id <= W_HELP_CLOSE;
+}
+
+fn setWidgetRect(id: u16, x: i32, y: i32, w: i32, h: i32) void {
+    var i: usize = 0;
+    while (i < g_ui.widget_count) : (i += 1) {
+        if (g_ui.widgets[i].id != id) continue;
+        g_ui.widgets[i].x = x;
+        g_ui.widgets[i].y = y;
+        g_ui.widgets[i].w = w;
+        g_ui.widgets[i].h = h;
+        return;
+    }
+}
+
+fn setHelpVisible(v: bool) void {
+    var i: usize = 0;
+    while (i < g_ui.widget_count) : (i += 1) {
+        const id = g_ui.widgets[i].id;
+        if (!isHelpWidget(id)) continue;
+        if (id == W_HELP_CLOSE) {
+            g_ui.widgets[i].flags = if (v) (1 | 8) else (4 | 1 | 8);
+        } else {
+            g_ui.widgets[i].flags = if (v) 0 else 4;
+        }
+        if (!v) {
+            g_ui.widgets[i].x = 0;
+            g_ui.widgets[i].y = 0;
+            g_ui.widgets[i].w = 0;
+            g_ui.widgets[i].h = 0;
+        }
+    }
+}
+
+fn openHelp() void {
+    if (g_help_open) return;
+    g_help_saved_focus = g_ui.focus;
+    g_help_open = true;
+    setHelpVisible(true);
+    g_ui.modal_count = 1;
+    g_ui.modals[0] = W_HELP;
+    setFocus(W_HELP_CLOSE);
+}
+
+fn closeHelp() void {
+    if (!g_help_open) return;
+    g_help_open = false;
+    if (g_modal != .none) {
+        g_ui.modal_count = 1;
+        g_ui.modals[0] = W_MODAL;
+    } else {
+        g_ui.modal_count = 0;
+        g_ui.modals[0] = 0;
+    }
+    setHelpVisible(false);
+    if (g_help_saved_focus == 0) {
+        if (g_modal != .none) g_help_saved_focus = W_MODAL_OK else g_help_saved_focus = W_ADDR;
+    }
+    setFocus(g_help_saved_focus);
+}
+
+fn onHelpClose(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
+    _ = ctx;
+    _ = id;
+    if (ev.kind == .key and ev.code == std_ui.KEY_ENTER) {
+        closeHelp();
+        return true;
+    }
+    if (ev.kind == .mouse_up) {
+        closeHelp();
+        return true;
+    }
+    return false;
+}
+
+fn placeHelp() void {
+    if (!g_help_open) return;
+    const cols: i32 = @intCast(i32, g_ui.cols);
+    const rows: i32 = @intCast(i32, g_ui.rows);
+    var w: i32 = 76;
+    if (w > cols - 4) w = cols - 4;
+    if (w < 20) w = 20;
+    const h: i32 = 13;
+    const x = (cols - w) / 2;
+    const y = (rows - h) / 2;
+    setWidgetRect(W_HELP, x, y, w, h);
+    setWidgetRect(W_HELP_TITLE, x + 2, y + 1, w - 4, 1);
+    setWidgetRect(W_HELP_KEYS1, x + 2, y + 2, w - 4, 1);
+    setWidgetRect(W_HELP_KEYS2, x + 2, y + 3, w - 4, 1);
+    setWidgetRect(W_HELP_KEYS3, x + 2, y + 4, w - 4, 1);
+    setWidgetRect(W_HELP_KEYS4, x + 2, y + 5, w - 4, 1);
+    setWidgetRect(W_HELP_MODAL, x + 2, y + 6, w - 4, 1);
+    setWidgetRect(W_HELP_CMDS, x + 2, y + 7, w - 4, 1);
+    setWidgetRect(W_HELP_LEG1, x + 2, y + 8, w - 4, 1);
+    setWidgetRect(W_HELP_LEG2, x + 2, y + 9, w - 4, 1);
+    setWidgetRect(W_HELP_CLOSE, x + 2, y + 11, 24, 1);
+}
+
 pub fn layoutAndDraw(now_ms: u32) void {
     std_ui.uiLayout(&g_ui);
     placeModal();
+    placeHelp();
+    g_paint_count += 1;
     _ = ui_gfx.drawFrame(&g_adapter, &g_ui, now_ms);
 }
 
@@ -579,6 +728,21 @@ pub fn normalizeEventCode(ev: *std_ui.UiEvent) void {
 
 pub fn globalShortcut(ev: *const std_ui.UiEvent) bool {
     if (ev.kind != .key) return false;
+    if (g_help_open) {
+        if (ev.code == ui_replay.KEY_F1 or ev.code == std_ui.KEY_ESC or ev.code == std_ui.KEY_ENTER) {
+            closeHelp();
+            return true;
+        }
+        return false;
+    }
+    if (ev.code == ui_replay.KEY_F1) {
+        openHelp();
+        return true;
+    }
+    if (g_modal != .none and ev.code == std_ui.KEY_ESC) {
+        actions.cancel_pending();
+        return true;
+    }
     const ctrl = (ev.mods & std_ui.MOD_CTRL) != 0;
     const alt = (ev.mods & std_ui.MOD_ALT) != 0;
     if (ctrl and ev.code >= 49 and ev.code <= 57) {
@@ -638,9 +802,9 @@ pub fn handleOnly(ev: *std_ui.UiEvent) bool {
 }
 
 fn buildWidgets() void {
-    var widgets: [10]std_ui.Widget = undefined;
+    var widgets: [21]std_ui.Widget = undefined;
     var i: usize = 0;
-    while (i < 10) : (i += 1) {
+    while (i < 21) : (i += 1) {
         widgets[i] = std_ui.Widget{
             .id = 0,
             .parent = 0,
@@ -851,6 +1015,215 @@ fn buildWidgets() void {
         .on_event = noEvent,
         .app = @ptrCast(*void, &g_items),
     };
+    widgets[10] = std_ui.Widget{
+        .id = W_HELP,
+        .parent = 0,
+        .kind = .panel,
+        .dock = .none,
+        .want_w = 0,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 4,
+        .text = "",
+        .edit_buf = g_addr_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_items),
+    };
+    widgets[11] = std_ui.Widget{
+        .id = W_HELP_TITLE,
+        .parent = W_HELP,
+        .kind = .label,
+        .dock = .none,
+        .want_w = 0,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 4,
+        .text = HELP_TITLE,
+        .edit_buf = g_addr_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_items),
+    };
+    widgets[12] = std_ui.Widget{
+        .id = W_HELP_KEYS1,
+        .parent = W_HELP,
+        .kind = .label,
+        .dock = .none,
+        .want_w = 0,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 4,
+        .text = HELP_KEYS1,
+        .edit_buf = g_addr_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_items),
+    };
+    widgets[13] = std_ui.Widget{
+        .id = W_HELP_KEYS2,
+        .parent = W_HELP,
+        .kind = .label,
+        .dock = .none,
+        .want_w = 0,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 4,
+        .text = HELP_KEYS2,
+        .edit_buf = g_addr_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_items),
+    };
+    widgets[14] = std_ui.Widget{
+        .id = W_HELP_KEYS3,
+        .parent = W_HELP,
+        .kind = .label,
+        .dock = .none,
+        .want_w = 0,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 4,
+        .text = HELP_KEYS3,
+        .edit_buf = g_addr_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_items),
+    };
+    widgets[15] = std_ui.Widget{
+        .id = W_HELP_KEYS4,
+        .parent = W_HELP,
+        .kind = .label,
+        .dock = .none,
+        .want_w = 0,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 4,
+        .text = HELP_KEYS4,
+        .edit_buf = g_addr_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_items),
+    };
+    widgets[16] = std_ui.Widget{
+        .id = W_HELP_MODAL,
+        .parent = W_HELP,
+        .kind = .label,
+        .dock = .none,
+        .want_w = 0,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 4,
+        .text = HELP_MODAL,
+        .edit_buf = g_addr_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_items),
+    };
+    widgets[17] = std_ui.Widget{
+        .id = W_HELP_CMDS,
+        .parent = W_HELP,
+        .kind = .label,
+        .dock = .none,
+        .want_w = 0,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 4,
+        .text = HELP_CMDS,
+        .edit_buf = g_addr_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_items),
+    };
+    widgets[18] = std_ui.Widget{
+        .id = W_HELP_LEG1,
+        .parent = W_HELP,
+        .kind = .label,
+        .dock = .none,
+        .want_w = 0,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 4,
+        .text = HELP_LEG1,
+        .edit_buf = g_addr_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_items),
+    };
+    widgets[19] = std_ui.Widget{
+        .id = W_HELP_LEG2,
+        .parent = W_HELP,
+        .kind = .label,
+        .dock = .none,
+        .want_w = 0,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 4,
+        .text = HELP_LEG2,
+        .edit_buf = g_addr_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_items),
+    };
+    widgets[20] = std_ui.Widget{
+        .id = W_HELP_CLOSE,
+        .parent = W_HELP,
+        .kind = .button,
+        .dock = .none,
+        .want_w = 0,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 4 | 1 | 8,
+        .text = "Close (F1/Esc/Enter)",
+        .edit_buf = g_addr_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_items,
+        .on_event = onHelpClose,
+        .app = @ptrCast(*void, &g_items),
+    };
     std_ui.uiInit(&g_ui, ui_gfx.backend(&g_adapter), &g_arena, widgets[0..]);
     setFocus(W_ADDR);
 }
@@ -900,7 +1273,11 @@ pub fn initState() void {
     g_view_mime_len = 0;
     g_view_body_len = 0;
     g_view_pin_len = copyInto(g_view_pin_buf[0..], "none");
+    g_view_error_len = copyInto(g_view_error_buf[0..], "none");
     g_view_truncated = false;
+    g_help_open = false;
+    g_help_saved_focus = 0;
+    g_paint_count = 0;
 }
 
 pub fn openWindow() bool {
