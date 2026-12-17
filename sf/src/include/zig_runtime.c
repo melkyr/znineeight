@@ -343,6 +343,91 @@ void* memcpy(void* dst, const void* src, size_t n) {
     return dst;
 }
 
+void* memmove(void* dst, const void* src, size_t n) {
+    volatile unsigned char* d = (volatile unsigned char*)dst;
+    const volatile unsigned char* s = (const volatile unsigned char*)src;
+    if (d < s) {
+        while (n--) *d++ = *s++;
+    } else if (d > s) {
+        d += n;
+        s += n;
+        while (n--) *--d = *--s;
+    }
+    return dst;
+}
+
+int memcmp(const void* a, const void* b, size_t n) {
+    const volatile unsigned char* pa = (const volatile unsigned char*)a;
+    const volatile unsigned char* pb = (const volatile unsigned char*)b;
+    while (n--) {
+        unsigned char ca = (unsigned char)*pa++;
+        unsigned char cb = (unsigned char)*pb++;
+        if (ca != cb) return (int)ca - (int)cb;
+    }
+    return 0;
+}
+
+void* memchr(const void* s, int c, size_t n) {
+    const volatile unsigned char* p = (const volatile unsigned char*)s;
+    unsigned char target = (unsigned char)c;
+    while (n--) {
+        if (*p == target) return (void*)p;
+        p++;
+    }
+    return (void*)0;
+}
+
+int strcmp(const char* a, const char* b) {
+    const volatile char* pa = a;
+    const volatile char* pb = b;
+    for (;;) {
+        unsigned char ca = (unsigned char)*pa++;
+        unsigned char cb = (unsigned char)*pb++;
+        if (ca != cb) return (int)ca - (int)cb;
+        if (ca == 0) return 0;
+    }
+}
+
+char* strchr(const char* s, int c) {
+    const volatile char* p = s;
+    unsigned char target = (unsigned char)c;
+    for (;;) {
+        if ((unsigned char)*p == target) return (char*)p;
+        if (*p == '\0') return (char*)0;
+        p++;
+    }
+}
+
+char* strrchr(const char* s, int c) {
+    const volatile char* p = s;
+    const char* last = 0;
+    unsigned char target = (unsigned char)c;
+    for (;;) {
+        if ((unsigned char)*p == target) last = (const char*)p;
+        if (*p == '\0') break;
+        p++;
+    }
+    return (char*)last;
+}
+
+char* strcpy(char* dst, const char* src) {
+    volatile char* d = (volatile char*)dst;
+    const volatile char* s = (const volatile char*)src;
+    while ((*d++ = *s++) != '\0') {}
+    return dst;
+}
+
+char* strncpy(char* dst, const char* src, size_t n) {
+    volatile char* d = (volatile char*)dst;
+    const volatile char* s = (const volatile char*)src;
+    while (n && *s) {
+        *d++ = *s++;
+        n--;
+    }
+    while (n--) *d++ = '\0';
+    return dst;
+}
+
 void* memset(void* dst, int c, size_t n) {
     volatile unsigned char* d = (volatile unsigned char*)dst;
     while (n--) *d++ = (unsigned char)c;
