@@ -19,6 +19,9 @@ to plain HTTP on port 631; `ipps://` maps to TOFU TLS on port 631.
 
 - The address field accepts `ipp://` or `ipps://`; Enter (or the List button)
   queries the server and fills the printer list.
+- `F1` opens a focus-trapped help overlay (close with `F1`/`Esc`/`Enter`) with
+  the z98print key map, CLI/commands, and 16-token colour legend. The picker
+  hint and status row advertise `F1 help`; no slash commands are used.
 - Selecting a printer shows its advertised document formats in the options
   list. `Auto (best)` keeps the negotiation order; choosing a format overrides
   it for the next job.
@@ -90,4 +93,7 @@ claimed. `--test-events` uses the global 14-field UiEvent format and belongs to
 the test harness only; production `z98print` rejects it. The tier covers CLI
 command replay plus picker cases that type the URL/file through the edit
 widgets, click the printer list and buttons, drive the timer state machine, and
-exercise the first/expired/mismatch TOFU modals.
+exercise the first/expired/mismatch TOFU modals. It also replays the `F1` help
+overlay (open, `F1`/`Esc`/`Enter` close, focus trap, key map, CLI/commands,
+16-token legend, help over a TOFU modal) and verifies the token grid is
+restored after close.

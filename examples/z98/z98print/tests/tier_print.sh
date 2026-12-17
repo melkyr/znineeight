@@ -15,7 +15,9 @@
 # full-file read and truncated reject (trailing bytes follow the frozen decoder
 # policy), ipp:// port 631 mapping, ipps:// TOFU first/pinned/mismatch/CHANGED/
 # expired plus persistence and same-host/different-port pins, 100-continue
-# success/timeout, strictly increasing request ids, Cancel, and exit codes 0-4.
+# success/timeout, strictly increasing request ids, Cancel, exit codes 0-4,
+# F1 help overlay (open/close/focus trap/key map/CLI/16-token legend, over a
+# TOFU modal), F1 help hint/status, and token-grid restore.
 #
 # Env: ZIG  v176 seed-built zig1 (default /tmp/p5m4d_t14b_work/zig1_5_clean)
 #      OUT  scratch dir (default /tmp/p5m4d_t18_print)
@@ -830,6 +832,180 @@ if [ "$RC" -eq 0 ] \
 else
     fail_case "TOFU mismatch picker case"
     fail_log tofu_ui_mismatch
+fi
+
+# ---------------------------------------------------------------------------
+# F4: F1 focus-trapped help overlay, F1 help hint/status, token grid.
+# ---------------------------------------------------------------------------
+help_tokens_ok() {
+    for tok in surface panel text muted field ok warn status alt link accent2 accent3 accent4 select attention bright; do
+        grep -Fq "$tok" "$1" || return 1
+    done
+    return 0
+}
+
+token_grid_ok() {
+    [ -s "$1" ] || return 1
+    [ "$(grep -c '' "$1")" -eq 40 ] || return 1
+    ! grep -Evq '^([0-9a-f][0-9a-f])*$' "$1"
+}
+
+d=$(new_case help_base)
+cat >"$d/ev.txt" <<'EOF'
+focus_in 1 0 0 0 0 0 0 0 0 0 100 100 40
+EOF
+run_app "$d" base.log --test-events ev.txt
+HELP_BASE_DIR="$d"
+if [ "$RC" -eq 0 ] \
+    && has "$d/base.log" "PRINT ui_help=closed" \
+    && has "$d/base.log" "PRINT ui_focus=1" \
+    && has "$d/base.log" "PRINT ui_status=ready" \
+    && hasre "$d/base.log" "PRINT ui_status=.*F1 help" \
+    && has "$d/screen.txt" "Enter=connect  F1 help  Tab=focus  select printer and format" \
+    && ! has "$d/screen.txt" "z98print help" \
+    && token_grid_ok "$d/tokens.txt"; then
+    pass_case "hint/status advertise F1 help; baseline token grid valid"
+else
+    fail_case "hint/status F1 help base case"
+    fail_log help_base
+fi
+
+d=$(new_case help_f1_open)
+cat >"$d/ev.txt" <<'EOF'
+focus_in 1 0 0 0 0 0 0 0 0 0 100 100 40
+key 0 0 112 0 0 0 0 0 0 0 200 100 40
+key 0 0 9 0 0 0 0 0 0 0 300 100 40
+key 0 0 9 1 0 0 0 0 0 0 0 400 100 40
+EOF
+run_app "$d" open.log --test-events ev.txt
+if [ "$RC" -eq 0 ] \
+    && has "$d/open.log" "PRINT ui_help=open" \
+    && has "$d/open.log" "PRINT ui_focus=41" \
+    && has "$d/screen.txt" "z98print help  F1/Esc/Enter close" \
+    && has "$d/screen.txt" "Keys: Enter connect/select/print  F1 help  Esc cancel/close" \
+    && has "$d/screen.txt" "Tab/Shift+Tab focus  Up/Down select  Left/Right/Home/End edit" \
+    && has "$d/screen.txt" "Ctrl+A/C/X/V edit  Delete/Backspace  wheel/click list/button" \
+    && has "$d/screen.txt" "Cancel button aborts pending/Cancel-Job  timer drives print" \
+    && has "$d/screen.txt" "Modal: Enter Accept/Continue  Esc cancel  changed pin hard-blocks" \
+    && has "$d/screen.txt" "Commands: z98print --list <url>  --attrs <url>  (ipp:// or ipps://)" \
+    && has "$d/screen.txt" "printer <url> --file <path>  no-arg picker; no slash commands" \
+    && has "$d/screen.txt" "Colour legend: surface panel text muted field ok warn status" \
+    && has "$d/screen.txt" "alt link accent2 accent3 accent4 select attention bright" \
+    && has "$d/screen.txt" "Close (F1/Esc/Enter)" \
+    && has "$d/screen.txt" "Enter=connect  F1 help  Tab=focus  select printer and format" \
+    && help_tokens_ok "$d/screen.txt" \
+    && token_grid_ok "$d/tokens.txt" \
+    && ! cmp -s "$HELP_BASE_DIR/tokens.txt" "$d/tokens.txt"; then
+    pass_case "help: F1 opens focus-trapped overlay with key map, commands, legend, token grid"
+else
+    fail_case "F1 help open case"
+    fail_log help_f1_open
+fi
+
+d=$(new_case help_f1_close)
+cat >"$d/ev.txt" <<'EOF'
+focus_in 1 0 0 0 0 0 0 0 0 0 100 100 40
+key 0 0 112 0 0 0 0 0 0 0 200 100 40
+key 0 0 112 0 0 0 0 0 0 0 300 100 40
+EOF
+run_app "$d" close.log --test-events ev.txt
+if [ "$RC" -eq 0 ] \
+    && has "$d/close.log" "PRINT ui_help=closed" \
+    && has "$d/close.log" "PRINT ui_focus=1" \
+    && ! has "$d/screen.txt" "z98print help" \
+    && has "$d/screen.txt" "Enter=connect  F1 help  Tab=focus  select printer and format" \
+    && cmp -s "$HELP_BASE_DIR/screen.txt" "$d/screen.txt" \
+    && cmp -s "$HELP_BASE_DIR/tokens.txt" "$d/tokens.txt"; then
+    pass_case "help: F1 closes, restores focus, screen and token grid"
+else
+    fail_case "F1 help close case"
+    fail_log help_f1_close
+fi
+
+d=$(new_case help_esc_close)
+cat >"$d/ev.txt" <<'EOF'
+focus_in 1 0 0 0 0 0 0 0 0 0 100 100 40
+key 0 0 112 0 0 0 0 0 0 0 200 100 40
+key 0 0 27 0 0 0 0 0 0 0 300 100 40
+EOF
+run_app "$d" esc.log --test-events ev.txt
+if [ "$RC" -eq 0 ] \
+    && has "$d/esc.log" "PRINT ui_help=closed" \
+    && has "$d/esc.log" "PRINT ui_focus=1" \
+    && ! has "$d/screen.txt" "z98print help" \
+    && has "$d/screen.txt" "F1 help" \
+    && cmp -s "$HELP_BASE_DIR/tokens.txt" "$d/tokens.txt"; then
+    pass_case "help: Esc closes and restores focus/token grid"
+else
+    fail_case "Esc help close case"
+    fail_log help_esc_close
+fi
+
+d=$(new_case help_enter_close)
+cat >"$d/ev.txt" <<'EOF'
+focus_in 1 0 0 0 0 0 0 0 0 0 100 100 40
+key 0 0 112 0 0 0 0 0 0 0 200 100 40
+key 0 0 13 0 0 0 0 0 0 0 300 100 40
+EOF
+run_app "$d" enter.log --test-events ev.txt
+if [ "$RC" -eq 0 ] \
+    && has "$d/enter.log" "PRINT ui_help=closed" \
+    && has "$d/enter.log" "PRINT ui_focus=1" \
+    && ! has "$d/screen.txt" "z98print help" \
+    && has "$d/screen.txt" "F1 help" \
+    && cmp -s "$HELP_BASE_DIR/tokens.txt" "$d/tokens.txt"; then
+    pass_case "help: Enter closes and restores focus/token grid"
+else
+    fail_case "Enter help close case"
+    fail_log help_enter_close
+fi
+
+d=$(new_case help_over_tofu_open)
+: >"$d/known_hosts.ini"
+: >"$d/ev.txt"
+emit_chars "$d" ev.txt "ipps://print.test:631/printers/office" 100
+cat >>"$d/ev.txt" <<'EOF'
+key 1 0 13 0 0 0 0 0 0 0 500 100 40
+key 0 0 112 0 0 0 0 0 0 0 600 100 40
+EOF
+run_app "$d" open.log --test-events ev.txt
+if [ "$RC" -eq 0 ] \
+    && has "$d/open.log" "PRINT ui=tofu modal=first known=0" \
+    && has "$d/open.log" "PRINT ui_final phase=idle modal=first known=0" \
+    && has "$d/open.log" "PRINT ui_help=open" \
+    && has "$d/open.log" "PRINT ui_focus=41" \
+    && has "$d/screen.txt" "z98print help  F1/Esc/Enter close" \
+    && has "$d/screen.txt" "F1 help" \
+    && token_grid_ok "$d/tokens.txt" \
+    && [ ! -s "$d/known_hosts.ini" ]; then
+    pass_case "help: F1 opens over an active TOFU modal"
+else
+    fail_case "F1 help over TOFU modal open case"
+    fail_log help_over_tofu_open
+fi
+
+d=$(new_case help_over_tofu_close)
+: >"$d/known_hosts.ini"
+: >"$d/ev.txt"
+emit_chars "$d" ev.txt "ipps://print.test:631/printers/office" 100
+cat >>"$d/ev.txt" <<'EOF'
+key 1 0 13 0 0 0 0 0 0 0 500 100 40
+key 0 0 112 0 0 0 0 0 0 0 600 100 40
+key 0 0 112 0 0 0 0 0 0 0 700 100 40
+EOF
+run_app "$d" close.log --test-events ev.txt
+if [ "$RC" -eq 0 ] \
+    && has "$d/close.log" "PRINT ui=tofu modal=first known=0" \
+    && has "$d/close.log" "PRINT ui_final phase=idle modal=first known=0" \
+    && has "$d/close.log" "PRINT ui_help=closed" \
+    && has "$d/close.log" "PRINT ui_focus=25" \
+    && ! has "$d/screen.txt" "z98print help" \
+    && has "$d/screen.txt" "New TLS certificate. Accept and pin this host?" \
+    && [ ! -s "$d/known_hosts.ini" ]; then
+    pass_case "help: closing F1 restores the active TOFU modal and focus"
+else
+    fail_case "F1 help over TOFU modal close case"
+    fail_log help_over_tofu_close
 fi
 
 finish

@@ -26,6 +26,8 @@ const SCREEN_MAX: usize = 16384;
 const MAX_EXCHANGES: usize = 16;
 const DOC_MAX: usize = 2097152;
 const SCREEN_PATH: []const u8 = "screen.txt";
+const TOKENS_PATH: []const u8 = "tokens.txt";
+const TOKENS_MAX: usize = 16384;
 const TEST_FP = [32]u8{
     0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
     16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
@@ -688,6 +690,15 @@ fn dumpScreen() void {
     std.io.fileClose(fd);
 }
 
+fn dumpTokens() void {
+    if (!g_test_mode) return;
+    var buf: [TOKENS_MAX]u8 = undefined;
+    const n = app.dumpTokens(buf[0..]);
+    const fd = std.io.fileOpen(TOKENS_PATH, true) orelse return;
+    std.io.fileWrite(fd, buf[0..n]);
+    std.io.fileClose(fd);
+}
+
 fn emitUiFinal() void {
     if (!g_test_mode) return;
     out("PRINT ui_final phase=");
@@ -713,6 +724,12 @@ fn emitUiFinal() void {
     out(app.modalFpText());
     out("\nPRINT ui_modal_dates=");
     out(app.modalDatesText());
+    out("\nPRINT ui_status=");
+    out(app.statusText());
+    out("\nPRINT ui_focus=");
+    outU32(@intCast(u32, app.focusId()));
+    out("\nPRINT ui_help=");
+    if (app.helpOpen()) out("open") else out("closed");
     out("\n");
 }
 
@@ -819,6 +836,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     }
     app.layoutAndDraw(1000);
     dumpScreen();
+    dumpTokens();
     emitUiFinal();
     out("PRINT final exit=");
     outI64(g_exit);

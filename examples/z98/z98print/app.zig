@@ -136,6 +136,30 @@ const W_MODAL_DATES: u16 = 24;
 const W_MODAL_OK: u16 = 25;
 const W_MODAL_NO: u16 = 26;
 
+const W_HELP: u16 = 30;
+const W_HELP_TITLE: u16 = 31;
+const W_HELP_KEYS1: u16 = 32;
+const W_HELP_KEYS2: u16 = 33;
+const W_HELP_KEYS3: u16 = 34;
+const W_HELP_KEYS4: u16 = 35;
+const W_HELP_MODAL: u16 = 36;
+const W_HELP_CMDS1: u16 = 37;
+const W_HELP_CMDS2: u16 = 38;
+const W_HELP_LEG1: u16 = 39;
+const W_HELP_LEG2: u16 = 40;
+const W_HELP_CLOSE: u16 = 41;
+
+const HELP_TITLE: []const u8 = "z98print help  F1/Esc/Enter close";
+const HELP_KEYS1: []const u8 = "Keys: Enter connect/select/print  F1 help  Esc cancel/close";
+const HELP_KEYS2: []const u8 = "      Tab/Shift+Tab focus  Up/Down select  Left/Right/Home/End edit";
+const HELP_KEYS3: []const u8 = "      Ctrl+A/C/X/V edit  Delete/Backspace  wheel/click list/button";
+const HELP_KEYS4: []const u8 = "      Cancel button aborts pending/Cancel-Job  timer drives print";
+const HELP_MODAL: []const u8 = "Modal: Enter Accept/Continue  Esc cancel  changed pin hard-blocks";
+const HELP_CMDS1: []const u8 = "Commands: z98print --list <url>  --attrs <url>  (ipp:// or ipps://)";
+const HELP_CMDS2: []const u8 = "      --printer <url> --file <path>  no-arg picker; no slash commands";
+const HELP_LEG1: []const u8 = "Colour legend: surface panel text muted field ok warn status";
+const HELP_LEG2: []const u8 = "  alt link accent2 accent3 accent4 select attention bright";
+
 const TofuState = enum(u8) { none, first, pinned, changed, expired };
 const ModalState = enum(u8) { none, first, expired, changed };
 const PendingAction = enum(u8) { none, list, print };
@@ -190,6 +214,8 @@ var g_opt_vals: [ipp_client.MAX_FORMATS + 1][]const u8 = undefined;
 var g_opt_count: usize = 0;
 var g_pref_format: []const u8 = "";
 var g_modal: ModalState = .none;
+var g_help_open: bool = false;
+var g_help_saved_focus: u16 = 0;
 var g_pending_action: PendingAction = .none;
 var g_pending_sha: [32]u8 = undefined;
 var g_pending_na: i64 = 0;
@@ -808,7 +834,9 @@ fn setSelIndex(id: u16, index: i32) void {
 }
 
 fn setStatusText(text: []const u8) void {
-    g_status_len = copyInto(g_status_buf[0..], text);
+    var p: usize = copyInto(g_status_buf[0..], text);
+    p += copyInto(g_status_buf[p..], "  F1 help");
+    g_status_len = p;
     setWidgetText(W_STATUS, g_status_buf[0..g_status_len]);
 }
 
@@ -865,7 +893,9 @@ fn setFocus(id: u16) void {
     while (i < std_ui.MAX_WIDGETS) : (i += 1) g_ui.states[i].focused = false;
     i = 0;
     while (i < g_ui.widget_count) : (i += 1) {
-        if (g_ui.widgets[i].id == id and (g_ui.widgets[i].flags & 1) != 0) {
+        if (g_ui.widgets[i].id == id and (g_ui.widgets[i].flags & 1) != 0 and
+            (g_ui.widgets[i].flags & 4) == 0)
+        {
             g_ui.states[i].focused = true;
         }
     }
@@ -1418,6 +1448,7 @@ pub fn layoutAndDraw(now_ms: u32) void {
     std_ui.uiLayout(&g_ui);
     placeActions();
     placeModal();
+    placeHelp();
     _ = ui_gfx.drawFrame(&g_adapter, &g_ui, now_ms);
 }
 
@@ -1429,7 +1460,7 @@ fn placeActions() void {
 }
 
 fn placeModal() void {
-    if (g_ui.modal_count == 0) return;
+    if (g_modal == .none) return;
     const cols: i32 = @intCast(i32, g_ui.cols);
     const rows: i32 = @intCast(i32, g_ui.rows);
     var w: i32 = 78;
@@ -1445,6 +1476,94 @@ fn placeModal() void {
     setWidgetRect(W_MODAL_DATES, x + 2, y + 4, w - 4, 1);
     setWidgetRect(W_MODAL_OK, x + 2, y + 6, 12, 1);
     setWidgetRect(W_MODAL_NO, x + 16, y + 6, 10, 1);
+}
+
+fn isHelpWidget(id: u16) bool {
+    return id >= W_HELP and id <= W_HELP_CLOSE;
+}
+
+fn setHelpVisible(v: bool) void {
+    var i: usize = 0;
+    while (i < g_ui.widget_count) : (i += 1) {
+        const id = g_ui.widgets[i].id;
+        if (!isHelpWidget(id)) continue;
+        if (id == W_HELP_CLOSE) {
+            g_ui.widgets[i].flags = if (v) (1 | 8) else (4 | 1 | 8);
+        } else {
+            g_ui.widgets[i].flags = if (v) 0 else 4;
+        }
+        if (!v) {
+            g_ui.widgets[i].x = 0;
+            g_ui.widgets[i].y = 0;
+            g_ui.widgets[i].w = 0;
+            g_ui.widgets[i].h = 0;
+        }
+    }
+}
+
+fn openHelp() void {
+    if (g_help_open) return;
+    g_help_saved_focus = g_ui.focus;
+    g_help_open = true;
+    setHelpVisible(true);
+    g_ui.modal_count = 1;
+    g_ui.modals[0] = W_HELP;
+    setFocus(W_HELP_CLOSE);
+}
+
+fn closeHelp() void {
+    if (!g_help_open) return;
+    g_help_open = false;
+    if (g_modal != .none) {
+        g_ui.modal_count = 1;
+        g_ui.modals[0] = W_MODAL;
+    } else {
+        g_ui.modal_count = 0;
+        g_ui.modals[0] = 0;
+    }
+    setHelpVisible(false);
+    if (g_help_saved_focus == 0) {
+        if (g_modal != .none) g_help_saved_focus = W_MODAL_OK else g_help_saved_focus = W_URL;
+    }
+    setFocus(g_help_saved_focus);
+}
+
+fn onHelpClose(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
+    _ = ctx;
+    _ = id;
+    if (ev.kind == .key and ev.code == std_ui.KEY_ENTER) {
+        closeHelp();
+        return true;
+    }
+    if (ev.kind == .mouse_up) {
+        closeHelp();
+        return true;
+    }
+    return false;
+}
+
+fn placeHelp() void {
+    if (!g_help_open) return;
+    const cols: i32 = @intCast(i32, g_ui.cols);
+    const rows: i32 = @intCast(i32, g_ui.rows);
+    var w: i32 = 78;
+    if (w > cols - 4) w = cols - 4;
+    if (w < 20) w = 20;
+    const h: i32 = 14;
+    const x = (cols - w) / 2;
+    const y = (rows - h) / 2;
+    setWidgetRect(W_HELP, x, y, w, h);
+    setWidgetRect(W_HELP_TITLE, x + 2, y + 1, w - 4, 1);
+    setWidgetRect(W_HELP_KEYS1, x + 2, y + 2, w - 4, 1);
+    setWidgetRect(W_HELP_KEYS2, x + 2, y + 3, w - 4, 1);
+    setWidgetRect(W_HELP_KEYS3, x + 2, y + 4, w - 4, 1);
+    setWidgetRect(W_HELP_KEYS4, x + 2, y + 5, w - 4, 1);
+    setWidgetRect(W_HELP_MODAL, x + 2, y + 6, w - 4, 1);
+    setWidgetRect(W_HELP_CMDS1, x + 2, y + 7, w - 4, 1);
+    setWidgetRect(W_HELP_CMDS2, x + 2, y + 8, w - 4, 1);
+    setWidgetRect(W_HELP_LEG1, x + 2, y + 9, w - 4, 1);
+    setWidgetRect(W_HELP_LEG2, x + 2, y + 10, w - 4, 1);
+    setWidgetRect(W_HELP_CLOSE, x + 2, y + 12, 22, 1);
 }
 
 fn onUrl(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
@@ -1600,9 +1719,9 @@ pub fn buildWidgets() void {
     seedEditBuffer(g_url_edit_buf[0..], if (g_printer_uri.len != 0) g_printer_uri else g_url);
     seedEditBuffer(g_file_edit_buf[0..], g_file_path);
 
-    var widgets: [18]std_ui.Widget = undefined;
+    var widgets: [30]std_ui.Widget = undefined;
     var i: usize = 0;
-    while (i < 18) : (i += 1) widgets[i] = blankWidget();
+    while (i < 30) : (i += 1) widgets[i] = blankWidget();
 
     widgets[0] = blankWidget();
     widgets[0].id = W_URL;
@@ -1619,7 +1738,7 @@ pub fn buildWidgets() void {
     widgets[1].kind = .label;
     widgets[1].dock = .top;
     widgets[1].want_h = 1;
-    widgets[1].text = "Enter=connect  Tab=focus  select printer and format";
+    widgets[1].text = "Enter=connect  F1 help  Tab=focus  select printer and format";
 
     widgets[2] = blankWidget();
     widgets[2].id = W_LIST;
@@ -1733,6 +1852,89 @@ pub fn buildWidgets() void {
     widgets[17].text = "Cancel";
     widgets[17].on_event = onModalNo;
 
+    widgets[18] = blankWidget();
+    widgets[18].id = W_HELP;
+    widgets[18].kind = .panel;
+    widgets[18].flags = 4;
+
+    widgets[19] = blankWidget();
+    widgets[19].id = W_HELP_TITLE;
+    widgets[19].parent = W_HELP;
+    widgets[19].kind = .label;
+    widgets[19].flags = 4;
+    widgets[19].text = HELP_TITLE;
+
+    widgets[20] = blankWidget();
+    widgets[20].id = W_HELP_KEYS1;
+    widgets[20].parent = W_HELP;
+    widgets[20].kind = .label;
+    widgets[20].flags = 4;
+    widgets[20].text = HELP_KEYS1;
+
+    widgets[21] = blankWidget();
+    widgets[21].id = W_HELP_KEYS2;
+    widgets[21].parent = W_HELP;
+    widgets[21].kind = .label;
+    widgets[21].flags = 4;
+    widgets[21].text = HELP_KEYS2;
+
+    widgets[22] = blankWidget();
+    widgets[22].id = W_HELP_KEYS3;
+    widgets[22].parent = W_HELP;
+    widgets[22].kind = .label;
+    widgets[22].flags = 4;
+    widgets[22].text = HELP_KEYS3;
+
+    widgets[23] = blankWidget();
+    widgets[23].id = W_HELP_KEYS4;
+    widgets[23].parent = W_HELP;
+    widgets[23].kind = .label;
+    widgets[23].flags = 4;
+    widgets[23].text = HELP_KEYS4;
+
+    widgets[24] = blankWidget();
+    widgets[24].id = W_HELP_MODAL;
+    widgets[24].parent = W_HELP;
+    widgets[24].kind = .label;
+    widgets[24].flags = 4;
+    widgets[24].text = HELP_MODAL;
+
+    widgets[25] = blankWidget();
+    widgets[25].id = W_HELP_CMDS1;
+    widgets[25].parent = W_HELP;
+    widgets[25].kind = .label;
+    widgets[25].flags = 4;
+    widgets[25].text = HELP_CMDS1;
+
+    widgets[26] = blankWidget();
+    widgets[26].id = W_HELP_CMDS2;
+    widgets[26].parent = W_HELP;
+    widgets[26].kind = .label;
+    widgets[26].flags = 4;
+    widgets[26].text = HELP_CMDS2;
+
+    widgets[27] = blankWidget();
+    widgets[27].id = W_HELP_LEG1;
+    widgets[27].parent = W_HELP;
+    widgets[27].kind = .label;
+    widgets[27].flags = 4;
+    widgets[27].text = HELP_LEG1;
+
+    widgets[28] = blankWidget();
+    widgets[28].id = W_HELP_LEG2;
+    widgets[28].parent = W_HELP;
+    widgets[28].kind = .label;
+    widgets[28].flags = 4;
+    widgets[28].text = HELP_LEG2;
+
+    widgets[29] = blankWidget();
+    widgets[29].id = W_HELP_CLOSE;
+    widgets[29].parent = W_HELP;
+    widgets[29].kind = .button;
+    widgets[29].flags = 4 | 1 | 8;
+    widgets[29].text = "Close (F1/Esc/Enter)";
+    widgets[29].on_event = onHelpClose;
+
     std_ui.uiInit(&g_ui, ui_gfx.backend(&g_adapter), &g_arena, widgets[0..]);
     setFocus(W_URL);
 }
@@ -1755,7 +1957,10 @@ pub fn init() void {
     known.load(&g_known, KNOWN_PATH);
     g_provider_default = ipp_client.productionProvider(@ptrCast(*void, &g_provider_state));
     g_provider_ptr = &g_provider_default;
+    g_help_open = false;
+    g_help_saved_focus = 0;
 }
+
 
 pub fn setProvider(p: *ipp_client.TransportProvider) void {
     g_provider_ptr = p;
@@ -1798,8 +2003,24 @@ pub fn dumpCells(buf: []u8) usize {
     return std_ui.uiDumpCells(&g_ui, buf);
 }
 
+fn globalShortcut(ev: *const std_ui.UiEvent) bool {
+    if (ev.kind != .key) return false;
+    if (g_help_open) {
+        if (ev.code == ui_replay.KEY_F1 or ev.code == std_ui.KEY_ESC or ev.code == std_ui.KEY_ENTER) {
+            closeHelp();
+            return true;
+        }
+        return false;
+    }
+    if (ev.code == ui_replay.KEY_F1) {
+        openHelp();
+        return true;
+    }
+    return false;
+}
+
 pub fn handleUiEvent(ev: *std_ui.UiEvent) void {
-    _ = std_ui.uiHandle(&g_ui, ev);
+    if (!globalShortcut(ev)) _ = std_ui.uiHandle(&g_ui, ev);
     modalDismissed();
 }
 
@@ -1887,6 +2108,22 @@ pub fn arenaPtr() *arena_mod.Arena {
     return &g_arena;
 }
 
+pub fn focusId() u16 {
+    return g_ui.focus;
+}
+
+pub fn helpOpen() bool {
+    return g_help_open;
+}
+
+pub fn statusText() []const u8 {
+    return g_status_buf[0..g_status_len];
+}
+
+pub fn dumpTokens(buf: []u8) usize {
+    return std_ui.uiDumpTokens(&g_ui, buf);
+}
+
 pub fn runInteractive() bool {
     _ = ui_gfx.loadSettings(ui_gfx.SETTINGS_PATH, &g_settings);
     const geom = ui_gfx.startupGrid(g_settings.cols, g_settings.rows);
@@ -1933,8 +2170,7 @@ pub fn runInteractive() bool {
             ev.cols = eager.cols;
             ev.rows = eager.rows;
         }
-        _ = std_ui.uiHandle(&g_ui, &ev);
-        modalDismissed();
+        handleUiEvent(&ev);
         if (raw.kind == .resize) gridChanged(before_cols, before_rows);
         layoutAndDraw(now_ms);
     }

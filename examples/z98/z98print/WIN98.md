@@ -14,4 +14,7 @@ hardware and a live CUPS device remain operator-only PENDING.
   options, progress row, and action buttons. Print/progress runs on timer ticks;
   Cancel issues a real Cancel-Job after submission. First/expired pins are
   modal-gated and a changed pin hard-blocks the request.
+- `F1` opens a focus-trapped help overlay closed by `F1`/`Esc`/`Enter` with
+  the z98print key map, CLI/commands, and 16-token colour legend; the hint and
+  status row advertise `F1 help`. Printer/IPP/TOFU policies are unchanged.
 - The recorded tier opens no live socket and makes no Win98 claim.
