@@ -9069,11 +9069,12 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                      uct_elem_ty.kind == type_mod.TypeKind.optional_type or
                      uct_elem_ty.kind == type_mod.TypeKind.union_type or
                      uct_elem_ty.kind == type_mod.TypeKind.packed_union_type or
+                     uct_elem_ty.kind == type_mod.TypeKind.tagged_union_type or
                      uct_elem_ty.kind == type_mod.TypeKind.tuple_type or
                      uct_elem_ty.kind == type_mod.TypeKind.error_union_type) {
-                     // Task 2f-F / Task 6b-F: an aggregate element (nested array,
-                     // slice, optional, union, tuple, or error union) is zeroed
-                     // byte-wise; a row-by-row `result[_i] = 0;` would assign a
+                     // Task 2f-F / Task 6b-F / F1c: an aggregate element (nested array,
+                     // slice, optional, union, tagged union, tuple, or error union) is
+                     // zeroed byte-wise; a row-by-row `result[_i] = 0;` would assign a
                      // scalar to an aggregate (illegal C89).
                      emitArrayByteZeroLoop(&emitter.writer, emitter.indent, result);
                  } else {
@@ -9088,11 +9089,7 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                  var loop_body: []const u8 = ") {\n        ";
                  bufferedWriterWrite(&emitter.writer, loop_body);
                  var elem_ty = emitter.registry.types_items[@intCast(usize, uap.elem)];
-                 if (elem_ty.kind == type_mod.TypeKind.tagged_union_type) {
-                     bufferedWriterWrite(&emitter.writer, result);
-                     var lb_tu: []const u8 = "[_i].tag = 0;\n        _i++;\n    }\n}\n";
-                     bufferedWriterWrite(&emitter.writer, lb_tu);
-               } else if (elem_ty.kind == type_mod.TypeKind.struct_type) {
+                 if (elem_ty.kind == type_mod.TypeKind.struct_type) {
                       var ucs_m: []const u8 = "UCS:e"; pal.markerWriteInt(ucs_m, uap.elem);
                       var final_ender: []const u8 = "_i++;\n    }\n}\n";
                       var st = emitter.registry.st_items[@intCast(usize, elem_ty.payload_idx)];

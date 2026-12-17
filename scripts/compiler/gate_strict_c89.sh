@@ -12,9 +12,9 @@
 #   i686-w64-mingw32-gcc -std=c89 -m32 -DZIG_NO_CRT -pedantic \
 #     -Werror=declaration-after-statement -fsyntax-only -I <dumpdir> <dumpdir>/*.c
 #
-# `--sweep` strict-checks all 17 P5 apps plus the durable G1 declaration-order
-# and F1b aggregate-zero-init C89 fixtures in both `-osw -ffast` and
-# `-osw -fsafe` modes using the cross invocation.
+# `--sweep` strict-checks all 17 P5 apps plus the durable G1 declaration-order,
+# F1b aggregate-zero-init, and F1c tagged-union payload-zeroing C89 fixtures in
+# both `-osw -ffast` and `-osw -fsafe` modes using the cross invocation.
 # Only `-Wdeclaration-after-statement` is promoted to an error; `-pedantic-errors`
 # is not used (`long long` in zig_compat.h stays informational).
 #
@@ -190,6 +190,7 @@ repro/mi_matrix/c89_zeroinit_array_struct_field_xmod/main.zig
 repro/mi_matrix/c89_zeroinit_zero_length_array_field_agg_xmod/main.zig
 repro/mi_matrix/c89_zeroinit_zero_length_array_field_slice_xmod/main.zig
 repro/mi_matrix/c89_zeroinit_nested_array_field_after_scalar_xmod/main.zig
+repro/mi_matrix/c89_zeroinit_semantic_tagged_union_elem_payload_xmod/main.zig
 "
     fail=0
     count=0
@@ -208,7 +209,7 @@ repro/mi_matrix/c89_zeroinit_nested_array_field_after_scalar_xmod/main.zig
         echo "[strict-c89] FAIL: sweep had failures ($count entries checked)" >&2
         exit 1
     fi
-    echo "[strict-c89] OK: sweep ($count entries: 17 apps + 26 fixtures (6 G1 + 20 F1b), fast+safe)"
+    echo "[strict-c89] OK: sweep ($count entries: 17 apps + 27 fixtures (6 G1 + 20 F1b + 1 F1c), fast+safe)"
     exit 0
 fi
 

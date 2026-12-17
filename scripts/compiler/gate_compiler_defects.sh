@@ -192,6 +192,9 @@ D34_return_operand_reject|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regre
 D34_mismatch_fallback_reject|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/mismatch_fallback_reject.zig|reject_3000|1;;type mismatch in catch fallback -- fallback type may not be compatible with the catch payload type
 D34_module_inferred_order_ok|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/module_inferred_order_ok.zig|run_ok|s=7
 D34_module_imported_reexport_wrapper_reject|repro/mi_matrix/d34_catch_noreturn_indirect_xmod/regress/module_imported_reexport_wrapper_reject.zig|reject_3000|1;;catch fallback can continue without a value required by this catch
+F1c_tagged_union_no_tag_only|repro/mi_matrix/c89_zeroinit_semantic_tagged_union_elem_payload_xmod/main.zig|emit_not_contains|[_i].tag = 0;
+F1c_tagged_union_byte_zero_cast|repro/mi_matrix/c89_zeroinit_semantic_tagged_union_elem_payload_xmod/main.zig|emit_contains|((unsigned char*)&
+F1c_tagged_union_byte_zero_sizeof_line|repro/mi_matrix/c89_zeroinit_semantic_tagged_union_elem_payload_xmod/main.zig|emit_line_all|while (_i < sizeof(;;)) {
 TABLE_EOF
 
 )

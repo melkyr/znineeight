@@ -7044,9 +7044,19 @@ error-union struct fields now emit valid block-scoped byte-wise field zeroing in
 `c89_zeroinit_nested_struct_with_array_field_xmod/`,
 `c89_zeroinit_return_undefined_nested_struct_xmod/`,
 `c89_zeroinit_struct_field_tagged_union_xmod/`, and the other G2-b
-`c89_zeroinit_struct_field_*_xmod/` fixtures pass strict C89 in both modes. The G2-d
-semantic tagged-union top-level element payload gap (tag-only `.tag = 0;`, including frozen
-`examples/z98/game_of_life`) is explicitly not fixed here and remains unresolved for F1c.
+`c89_zeroinit_struct_field_*_xmod/` fixtures pass strict C89 in both modes. At F1b close,
+the G2-d semantic tagged-union top-level element payload gap (tag-only `.tag = 0;`, including
+frozen `examples/z98/game_of_life`) was explicitly not fixed here and remained unresolved for
+F1c.
+
+**F1c closure (2026-12-17).** G2-d is closed: top-level tagged-union array elements now use
+the whole-array byte-wise zero loop instead of tag-only `.tag = 0;`; promoted fixture
+`repro/mi_matrix/c89_zeroinit_semantic_tagged_union_elem_payload_xmod/` passes strict C89 in
+both modes and durable emitted-C assertions guard it. Expected existing corpus movement is
+only frozen `examples/z98/game_of_life` fast emitted C (payloadless `life.Cell`, 2 tag-only
+loops -> byte-zero; semantically/runtime equivalent); `gate_lower_depth.sh` `game_of_life`
+fast pin moves (`efc40f8452e624c43d0039a7d1e86ef4` -> `c40b897efc44a268f6686b47d930b5fb`,
+recorded for F1-Z, pin not edited here), safe pins and `frozen_1124.txt` unchanged.
 
 ---
 
@@ -7115,7 +7125,11 @@ Durable fixtures `repro/mi_matrix/c89_zeroinit_array_elem_error_union_xmod/`,
 `c89_zeroinit_array_slice_field_xmod/`, `c89_zeroinit_array_optional_field_xmod/`, and
 `c89_zeroinit_zero_length_array_field_slice_xmod/` pass strict C89 in both modes. Direct
 slice/struct locals, globals, nested arrays, and scalar/pointer elements remain unchanged
-(byte-identical). G2-d tagged-union payload zeroing remains unresolved for F1c.
+(byte-identical). At F1b close, G2-d tagged-union payload zeroing remained unresolved for
+F1c; closed by F1c (2026-12-17) via whole-array byte-wise zeroing, promoted fixture
+`repro/mi_matrix/c89_zeroinit_semantic_tagged_union_elem_payload_xmod/`, durable emitted-C
+assertions, and expected frozen `examples/z98/game_of_life` fast emitted-C movement plus
+`game_of_life` fast pin movement for F1-Z (safe pins and `frozen_1124.txt` unchanged).
 
 ---
 
@@ -7224,10 +7238,15 @@ fields (nested/packed struct, union/packed/tagged union, tuple, error union), an
 struct array fields (including dead zero-length loops) without scalar-to-aggregate C
 assignments; scalar/slice/optional field output is preserved. All 19 I2 compile-invalid
 repros plus combined G1-g are promoted as `repro/mi_matrix/c89_zeroinit_*_xmod/` fixtures and
-pass strict C89 in `-ffast` and `-fsafe`. G2-d semantic tagged-union element payload zeroing
-(top-level `[N]TaggedUnion` emits only `.tag = 0;`; I2 `semantic_tagged_union_elem_payload`;
-existing frozen `examples/z98/game_of_life`) is NOT fixed by F1b and remains unresolved
-pending F1c.
+pass strict C89 in `-ffast` and `-fsafe`. At F1b close, G2-d semantic tagged-union element
+payload zeroing (top-level `[N]TaggedUnion` emitted only `.tag = 0;`; I2
+`semantic_tagged_union_elem_payload`; existing frozen `examples/z98/game_of_life`) was NOT
+fixed by F1b and remained unresolved pending F1c. F1c closure (2026-12-17) replaces the
+tag-only loop with whole-array byte-wise zeroing, promotes fixture
+`repro/mi_matrix/c89_zeroinit_semantic_tagged_union_elem_payload_xmod/` with durable
+emitted-C assertions, and accounts only frozen `examples/z98/game_of_life` fast emitted-C
+movement plus `game_of_life` fast pin movement for F1-Z (safe pins and `frozen_1124.txt`
+unchanged).
 
 ---
 
@@ -14608,8 +14627,12 @@ I1 `return_undefined_array_struct` and I2 `return_undefined_nested_struct`) were
 D36/F3 and their `.undefined_const` zeroing was closed separately by F1a (G1
 declaration-order) and F1b (G2-a/b/c aggregate zero-init); promoted F1b fixtures
 `c89_decl_order_return_array_xmod` and `c89_zeroinit_return_undefined_nested_struct_xmod`
-now pass strict C89 in both modes. G2-d top-level tagged-union payload zeroing remains
-unresolved pending F1c. D36/F3 historical evidence retained.
+now pass strict C89 in both modes. At F1b close, G2-d top-level tagged-union payload zeroing
+remained unresolved pending F1c; closed by F1c (2026-12-17) via whole-array byte-wise
+zeroing, promoted fixture
+`repro/mi_matrix/c89_zeroinit_semantic_tagged_union_elem_payload_xmod/`, durable emitted-C
+assertions, and expected frozen `examples/z98/game_of_life` fast emitted-C/fast-pin movement
+for F1-Z (safe pins and `frozen_1124.txt` unchanged). D36/F3 historical evidence retained.
 
 ### D29 — Task R5 + F5
 
