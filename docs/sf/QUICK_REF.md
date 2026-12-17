@@ -30,19 +30,20 @@ zig0 is retired and the old zig0 cycle (`sf/scripts/build_release.sh`,
 the build path or gate on it. Rebuild from the committed seed with the recipe
 in the next section; that is the only supported path.
 
-### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-17 — seed v180]
+### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-17 — seed v181]
 
 **Seed location + contents:** the committed rotating seeds are
 `release/seed/zig1-seed.tgz` (Linux/gcc canonical fixed point) and
 `release/seed/zig1_seed_w9.zip` (Win9x companion) — both git-tracked;
 provenance + rotation history in `release/seed/CHANGELOG.md`, full recipes +
-current md5s in the archive's `zig1-seed/SEED_README.txt` and the v180 CHANGELOG entry.
+current md5s in the archive's `zig1-seed/SEED_README.txt` and the v181 CHANGELOG entry.
 
-**Current seed: v180** (rotated 2026-12-17 for the P5 no-CRT Option B CRT shims,
-packaging base HEAD `bbb73553`). Archived binary md5
-(= fixed point) `d29feed885fdd3a2f03e2e20fc00f8d8`; archive md5
-`04a0dc121c9ee7807b0779fefedf9101`; Win9x zip md5
-`df06c0e87c783fbfb93f6dd3bfa6bc93`; `gen/` 48 `.c` + 49 `.h` (13,477,364
+**Current seed: v181** (rotated 2026-12-17 for the F1 C89/OWC emitter fixes
+— G1 declaration-order, G2-a/b/c aggregate zero-init, G2-d tagged-union payload
+zeroing; packaging base HEAD `2911b7c3`). Archived binary md5
+(= fixed point) `f6f7fc8adecc6c38802e2acfa04000aa`; archive md5
+`c1dbcebcb19c075d7ed43bf49a3b334d`; Win9x zip md5
+`a1502c6442ab444e39e942de484ea531`; `gen/` 48 `.c` + 49 `.h` (13,488,153
 bytes); `lib/` **122** std `.zig` (`std.zig` + 121 `std_*.zig`; by-path **104** =
 86 public/core + 17 `*_pal` companions + 1 internal `std_rootca_data` data
 module) plus `lib/manifest.md5` (per-file std attribution pin, manifest md5
@@ -60,12 +61,18 @@ new M4D `std_ui.zig`, `std_gemini.zig`, `std_irc.zig`, `std_ipp.zig`,
 `std_http2_io.zig`, `std_endian.zig`, `std_rsa.zig`, `std_font8x16.zig`,
 `std_gfx_core_pal.zig`, `std_gfx_px_pal.zig`, `std_gfx_text_pal.zig`,
 `std_gfx_clip_pal.zig`, `std_clipboard_pal.zig`, `std_gdi_capture_pal.zig`).
-A rebuild from the committed v180 archive is two-hop
-**hop1 == hop2 == `d29feed8…`**. The compiler source is **`-fsafe`-clean**.
-v180 adds the Windows no-CRT Option B CRT shims (`memmove`, `memcmp`, `memchr`,
-`strcmp`, `strchr`, `strrchr`, `strcpy`, `strncpy`) to the emitted
-`zig_runtime.c`; the compiler fixed point moved from `0e78817e…` to `d29feed8…`;
-the `lib/` payload is unchanged at 122 std files; the fixture pin is 478 dirs.
+A rebuild from the committed v181 archive is two-hop
+**hop1 == hop2 == `f6f7fc8a…`**. The compiler source is **`-fsafe`-clean**.
+v181 moves the fixed point from `d29feed8…` to `f6f7fc8a…` with the F1 C89/OWC
+emitter fixes (G1 declaration-order, G2-a/b/c aggregate zero-init, G2-d
+tagged-union payload zeroing) and adds 27 durable C89 fixtures (corpus 1488 =
+1461 + 27; frozen `frozen_1124.txt` unchanged); the `lib/` payload is unchanged
+at 122 std files; the fixture pin is 478 dirs.
+v180 (now superseded) adds the Windows no-CRT Option B CRT shims (`memmove`,
+`memcmp`, `memchr`, `strcmp`, `strchr`, `strrchr`, `strcpy`, `strncpy`) to the
+emitted `zig_runtime.c`; the compiler fixed point moved from `0e78817e…` to
+`d29feed8…`; the `lib/` payload is unchanged at 122 std files; the fixture pin
+is 478 dirs.
 v179 (now superseded) was the merged P2/TLS stdlib rotation (Tasks 31-35): HTTP/2 transport I/O split,
 endian/state-frame/LineWindow helpers, X.509 parser-table and TLS offer-table
 dedupe, RSA verify and SHA/ML-KEM boundary cleanup, font/QR/clipboard/GFX PAL/GDI
@@ -251,7 +258,7 @@ module set — 48 `.c` + 49 `.h`, including `zig_special_types.h`; the emitted
 runtime/support sources are NOT in `gen/`), top-level `c_exit.c`, `runtime/`
 (the emitted 6: `zig_compat.h`, `zig_runtime.h`, `zig_special_types.h`,
 `zig_runtime.c`, `zig_pal.c`, `zig_nocrt.c` — NO `net_prelude.h`), `lib/` (the
-tracked seed archive **v180 carries the full 122 std `.zig`** = `std.zig` plus
+tracked seed archive **v181 carries the full 122 std `.zig`** = `std.zig` plus
 121 `std_*.zig`; `scripts/seed/build_from_seed.sh` and `archive_seed.sh` install
 the current `sf/src` set into the produced compiler's `lib/` and the archive;
 `archive_seed.sh` packages every current `sf/src/std*.zig` dynamically in
@@ -629,9 +636,11 @@ This is the command that reproduces the 8-pin table below (the retired
 - `mud_server` server stdout: `66c8f0abb926cca7baf9a0d1692ab318` / client bytes: `93147d0f0bbd983a9d844fea8b7a6fa7` (canonical session via `demo/session.sh`, rc 0)
 - `scripts/closeout/verify_upgraded.sh` runs the whole battery and prints `CLOSEOUT OK` (A1-A5, B1-B7) on success.
 
-**8-pin table (current; seed v179 P2/TLS re-baseline).** The v179 rotation is
-std-only (fixed point `0e78817e…` unchanged), so these pins were re-measured
-against the v179 seed-built compiler after the merged P2/TLS stdlib edits.
+**8-pin table (current; seed v181 F1 re-baseline).** The v181 rotation
+re-measured these pins against the v181 seed-built compiler after the F1 C89
+fixes; only the `mud_server` and `game_of_life` `-ffast` pins moved (all
+`-fsafe` pins and the `lisp_interpreter_curr`/`json_parser` fast pins are
+unchanged from the v179 P2/TLS re-baseline).
 Historical note: the v161 rotation moved all eight pins by the `Z98_CDECL` token added to
 default-cdecl definitions and forward declarations plus the two frozen postfix
 stdlib injection spellings; F6/D22 first moved them at v154. Measured with the
@@ -640,12 +649,12 @@ seed-built compiler from the repo root with relative entry paths:
 **compiler-build dependent**; compare only same-build runs. A pre-v178
 measurement mismatch (pristine v177 emitted mud `796cf4…`, gol `84315f…`, lisp
 `9d0d44…`, CWD-invariant) is recorded in the Part B P0 STOP report; it caused no
-gate failure, and the v179 std-only rotation re-baselines the table above.
+gate failure, and the v179 std-only rotation re-baselined the table at that rotation.
 
 | Entry Path | `-fsafe` md5 (authoritative) | `-ffast` md5 |
 |---|---|---|
-| `examples/z98/mud_server/main.zig` | `28e3cd5059d9fe5a54358a021ab8dafe` | `38696202fbda482bbc6b080f0b41eace` |
-| `examples/z98/game_of_life/main.zig` | `3727815208f0f5e51aebe1de922a2cca` | `efc40f8452e624c43d0039a7d1e86ef4` |
+| `examples/z98/mud_server/main.zig` | `28e3cd5059d9fe5a54358a021ab8dafe` | `199b33177a39e1ae24b68a911b07924d` |
+| `examples/z98/game_of_life/main.zig` | `3727815208f0f5e51aebe1de922a2cca` | `c40b897efc44a268f6686b47d930b5fb` |
 | `examples/z98/lisp_interpreter_curr/main.zig` | `c05ba883547650d7e002f98a37913000` | `00e4e6b895b7064400d660ed3e1b9249` |
 | `examples/z98/json_parser/main.zig` | `720161e69343fac68fc261d6bd8bef30` | `ed4db70be7e3adf7a1263d9806ecf315` |
 
