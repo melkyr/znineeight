@@ -7036,6 +7036,18 @@ These join the already-declared residuals in the v134 section (error-union eleme
 `[N]!T = undefined`; struct field that is an array of slices/optionals). Full report:
 `.superpowers/sdd/2026-09-17-std-lib-plan-a-foundation/task-6b-F-report.md`.
 
+**F1b closure (2026-12-17).** Both residuals declared in this round are fixed by F1b (G2-b):
+nested struct (including packed struct) fields and tagged/untagged/packed union, tuple, and
+error-union struct fields now emit valid block-scoped byte-wise field zeroing instead of
+`result[_i].field = 0;`. Promoted fixtures
+`repro/mi_matrix/c89_zeroinit_nested_struct_field_xmod/`,
+`c89_zeroinit_nested_struct_with_array_field_xmod/`,
+`c89_zeroinit_return_undefined_nested_struct_xmod/`,
+`c89_zeroinit_struct_field_tagged_union_xmod/`, and the other G2-b
+`c89_zeroinit_struct_field_*_xmod/` fixtures pass strict C89 in both modes. The G2-d
+semantic tagged-union top-level element payload gap (tag-only `.tag = 0;`, including frozen
+`examples/z98/game_of_life`) is explicitly not fixed here and remains unresolved for F1c.
+
 ---
 
 ## Plan A Task 6b-F — `-ffast` undefined slice-array emission FIXED (v133 -> v134 2026-09-18)
@@ -7095,6 +7107,15 @@ field is an ARRAY of slices/optionals (`[N]S`, `S` has `[M][]const u8`) also sti
 `result[_i].field[_k] = 0;` (array-field sub-arm); left unfixed. Direct slice/struct locals,
 globals, nested arrays, and scalar/pointer elements are unchanged (byte-identical). Full report:
 `.superpowers/sdd/2026-09-17-std-lib-plan-a-foundation/task-6b-F-report.md`.
+
+**F1b closure (2026-12-17).** Both residuals above are fixed by F1b: `error_union_type` outer
+elements (G2-a) now use byte-wise aggregate zeroing, and struct array fields with aggregate
+elements (G2-c) now use valid per-kind byte-wise field zeroing instead of `field[_k] = 0;`.
+Durable fixtures `repro/mi_matrix/c89_zeroinit_array_elem_error_union_xmod/`,
+`c89_zeroinit_array_slice_field_xmod/`, `c89_zeroinit_array_optional_field_xmod/`, and
+`c89_zeroinit_zero_length_array_field_slice_xmod/` pass strict C89 in both modes. Direct
+slice/struct locals, globals, nested arrays, and scalar/pointer elements remain unchanged
+(byte-identical). G2-d tagged-union payload zeroing remains unresolved for F1c.
 
 ---
 
@@ -7194,6 +7215,19 @@ declared): the struct-element field arm (`:7297-7305`) emits `result[_i].field =
 slice/optional fields (blast radius above). Direct slice/struct locals, globals, and nested
 arrays are already correct and must stay byte-identical. Full report:
 `.superpowers/sdd/2026-09-17-std-lib-plan-a-foundation/task-6b-I-report.md`.
+
+**F1b closure (2026-12-17).** The historical shape table and fix-surface notes above document
+the pre-F1b `.undefined_const` arm at fixed point `4b1c029d`; the compile-invalid aggregate
+zero-init defects in that arm (G2-a/b/c) are now fixed by F1b. Explicit per-kind handling
+zeroes outer aggregate elements (union/packed union/tuple/error union), aggregate struct
+fields (nested/packed struct, union/packed/tagged union, tuple, error union), and aggregate
+struct array fields (including dead zero-length loops) without scalar-to-aggregate C
+assignments; scalar/slice/optional field output is preserved. All 19 I2 compile-invalid
+repros plus combined G1-g are promoted as `repro/mi_matrix/c89_zeroinit_*_xmod/` fixtures and
+pass strict C89 in `-ffast` and `-fsafe`. G2-d semantic tagged-union element payload zeroing
+(top-level `[N]TaggedUnion` emits only `.tag = 0;`; I2 `semantic_tagged_union_elem_payload`;
+existing frozen `examples/z98/game_of_life`) is NOT fixed by F1b and remains unresolved
+pending F1c.
 
 ---
 
@@ -14567,6 +14601,15 @@ D36/F3 fixed closure on `/tmp/z98-f-plan/f3/zig1_5_clean` (self-host fixed point
 | D36 | `repro/mi_matrix/d36_fast_return_undefined_xmod/` | dump/gcc/build/run rc 0; stdout `D36=ok\n`, rc 0 |
 | D36 | `regress/direct_struct.zig`, `direct_slice.zig`, `direct_array.zig` | direct aggregate return emit/gcc/build/run rc 0, GCC `-Werror` clean; safe `zig_poison_fill`, fast `= {0}` / typed array zero loop |
 | D36 | `regress/typed_local_struct.zig`, `typed_local_slice.zig`, `typed_local_array.zig`, `direct_scalar.zig` | emit/gcc/build/run rc 0; typed-local/scalar main C byte-identical to F2 baseline |
+
+**F1b clarification (2026-12-17).** D36/F3 fixed direct non-array aggregate fast returns and
+typed locals above. Aggregate array return/local shapes (`[N]Aggregate = undefined`, e.g.
+I1 `return_undefined_array_struct` and I2 `return_undefined_nested_struct`) were outside
+D36/F3 and their `.undefined_const` zeroing was closed separately by F1a (G1
+declaration-order) and F1b (G2-a/b/c aggregate zero-init); promoted F1b fixtures
+`c89_decl_order_return_array_xmod` and `c89_zeroinit_return_undefined_nested_struct_xmod`
+now pass strict C89 in both modes. G2-d top-level tagged-union payload zeroing remains
+unresolved pending F1c. D36/F3 historical evidence retained.
 
 ### D29 — Task R5 + F5
 

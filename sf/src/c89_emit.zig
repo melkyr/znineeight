@@ -5724,6 +5724,22 @@ fn emitArrayByteZeroLoop(writer: *BufferedWriter, indent_val: u32, name: []const
     bufferedWriterWrite(writer, abz_end);
 }
 
+fn emitUndefinedFieldByteZero(writer: *BufferedWriter, result: []const u8, field_name: []const u8) void {
+    var ufbz_ob: []const u8 = "{\n    unsigned int _z = 0;\n    while (_z < sizeof(";
+    bufferedWriterWrite(writer, ufbz_ob);
+    bufferedWriterWrite(writer, result);
+    var ufbz_pre: []const u8 = "[_i].";
+    bufferedWriterWrite(writer, ufbz_pre);
+    bufferedWriterWrite(writer, field_name);
+    var ufbz_cond: []const u8 = ")) {\n        ((unsigned char*)&";
+    bufferedWriterWrite(writer, ufbz_cond);
+    bufferedWriterWrite(writer, result);
+    bufferedWriterWrite(writer, ufbz_pre);
+    bufferedWriterWrite(writer, field_name);
+    var ufbz_end: []const u8 = ")[_z] = 0;\n        _z++;\n    }\n}\n        ";
+    bufferedWriterWrite(writer, ufbz_end);
+}
+
 fn getBinOpStr(op: u8) []const u8 {
     if (op == @intCast(u8, 0)) { var s: []const u8 = "+"; return s; }
     else if (op == @intCast(u8, 1)) { var s: []const u8 = "-"; return s; }
@@ -9050,11 +9066,15 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                  var uct_elem_ty = emitter.registry.types_items[@intCast(usize, uap.elem)];
                  if (uct_elem_ty.kind == type_mod.TypeKind.array_type or
                      uct_elem_ty.kind == type_mod.TypeKind.slice_type or
-                     uct_elem_ty.kind == type_mod.TypeKind.optional_type) {
+                     uct_elem_ty.kind == type_mod.TypeKind.optional_type or
+                     uct_elem_ty.kind == type_mod.TypeKind.union_type or
+                     uct_elem_ty.kind == type_mod.TypeKind.packed_union_type or
+                     uct_elem_ty.kind == type_mod.TypeKind.tuple_type or
+                     uct_elem_ty.kind == type_mod.TypeKind.error_union_type) {
                      // Task 2f-F / Task 6b-F: an aggregate element (nested array,
-                     // slice, or optional) is zeroed byte-wise; a row-by-row
-                     // `result[_i] = 0;` would assign a scalar to an aggregate
-                     // (illegal C89).
+                     // slice, optional, union, tuple, or error union) is zeroed
+                     // byte-wise; a row-by-row `result[_i] = 0;` would assign a
+                     // scalar to an aggregate (illegal C89).
                      emitArrayByteZeroLoop(&emitter.writer, emitter.indent, result);
                  } else {
                  var loop_begin: []const u8 = "{\n";
@@ -9082,22 +9102,36 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                           var sfety = emitter.registry.types_items[@intCast(usize, sfe.type_id)];
                           if (sfety.kind == type_mod.TypeKind.array_type) {
                                var sfap = emitter.registry.array_items[@intCast(usize, sfety.payload_idx)];
-                               var slpbo: []const u8 = "{\n";
-                               bufferedWriterWrite(&emitter.writer, slpbo);
-                               var slpb = arrLoopDeclSignedK(sfap.length);
-                               bufferedWriterWrite(&emitter.writer, slpb);
-                              var slpw: []const u8 = "    while (_k < ";
-                              bufferedWriterWrite(&emitter.writer, slpw);
-                              bfWriteU32(&emitter.writer, sfap.length);
-                              var slpb2: []const u8 = ") {\n        ";
-                              bufferedWriterWrite(&emitter.writer, slpb2);
-                              bufferedWriterWrite(&emitter.writer, result);
-                              var slpd: []const u8 = "[_i].";
-                              bufferedWriterWrite(&emitter.writer, slpd);
-                              var slpfn: []const u8 = nm_mod.nameManglerMintField(emitter.mangler, sfe.name_id, uap.elem);
-                              bufferedWriterWrite(&emitter.writer, slpfn);
-                              var slpb3: []const u8 = "[_k] = 0;\n        _k++;\n    }\n        }\n        ";
-                              bufferedWriterWrite(&emitter.writer, slpb3);
+                               var sfap_et = emitter.registry.types_items[@intCast(usize, sfap.elem)];
+                               if (sfap_et.kind == type_mod.TypeKind.array_type or
+                                   sfap_et.kind == type_mod.TypeKind.slice_type or
+                                   sfap_et.kind == type_mod.TypeKind.optional_type or
+                                   sfap_et.kind == type_mod.TypeKind.struct_type or
+                                   sfap_et.kind == type_mod.TypeKind.union_type or
+                                   sfap_et.kind == type_mod.TypeKind.packed_union_type or
+                                   sfap_et.kind == type_mod.TypeKind.tagged_union_type or
+                                   sfap_et.kind == type_mod.TypeKind.tuple_type or
+                                   sfap_et.kind == type_mod.TypeKind.error_union_type) {
+                                   var slpazfn: []const u8 = nm_mod.nameManglerMintField(emitter.mangler, sfe.name_id, uap.elem);
+                                   emitUndefinedFieldByteZero(&emitter.writer, result, slpazfn);
+                               } else {
+                                   var slpbo: []const u8 = "{\n";
+                                   bufferedWriterWrite(&emitter.writer, slpbo);
+                                   var slpb = arrLoopDeclSignedK(sfap.length);
+                                   bufferedWriterWrite(&emitter.writer, slpb);
+                                   var slpw: []const u8 = "    while (_k < ";
+                                   bufferedWriterWrite(&emitter.writer, slpw);
+                                   bfWriteU32(&emitter.writer, sfap.length);
+                                   var slpb2: []const u8 = ") {\n        ";
+                                   bufferedWriterWrite(&emitter.writer, slpb2);
+                                   bufferedWriterWrite(&emitter.writer, result);
+                                   var slpd: []const u8 = "[_i].";
+                                   bufferedWriterWrite(&emitter.writer, slpd);
+                                   var slpfn: []const u8 = nm_mod.nameManglerMintField(emitter.mangler, sfe.name_id, uap.elem);
+                                   bufferedWriterWrite(&emitter.writer, slpfn);
+                                   var slpb3: []const u8 = "[_k] = 0;\n        _k++;\n    }\n        }\n        ";
+                                   bufferedWriterWrite(&emitter.writer, slpb3);
+                               }
                           } else if (sfety.kind == type_mod.TypeKind.slice_type) {
                               // Task 6b-F: a slice field is an aggregate; zero its
                               // two C fields instead of `field = 0;` (illegal C89).
@@ -9123,6 +9157,14 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                               bufferedWriterWrite(&emitter.writer, slfno);
                               var sleo: []const u8 = ".has_value = 0;\n        ";
                               bufferedWriterWrite(&emitter.writer, sleo);
+                          } else if (sfety.kind == type_mod.TypeKind.struct_type or
+                                     sfety.kind == type_mod.TypeKind.union_type or
+                                     sfety.kind == type_mod.TypeKind.packed_union_type or
+                                     sfety.kind == type_mod.TypeKind.tagged_union_type or
+                                     sfety.kind == type_mod.TypeKind.tuple_type or
+                                     sfety.kind == type_mod.TypeKind.error_union_type) {
+                              var slpafn: []const u8 = nm_mod.nameManglerMintField(emitter.mangler, sfe.name_id, uap.elem);
+                              emitUndefinedFieldByteZero(&emitter.writer, result, slpafn);
                           } else {
                               bufferedWriterWrite(&emitter.writer, result);
                               var sld: []const u8 = "[_i].";
