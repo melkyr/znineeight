@@ -4,7 +4,8 @@ set -uo pipefail
 #
 # Post-M4D OWC generated-C aggregate gate (repair plan Task 4; consumes 1F/2F/3).
 #
-# Emits the 17 P5 app entries below with `-osw --dump-c89`, then:
+# Emits the 17 P5 app entries below with `-osw -ffast --dump-c89` (kit mode)
+# and `-osw -fsafe --dump-c89`, then:
 #   1. runs scripts/compiler/check_c_string_literal_len.sh --limit N over every
 #      emitted .c/.h (default N=65535, the OpenWatcom single-literal
 #      truncation boundary; pass --limit to tighten, e.g. the emitter's 4096);
@@ -13,12 +14,14 @@ set -uo pipefail
 #      and runs scripts/compiler/check_shellapi_order.sh for the Windows-only
 #      fixture.
 #
-# This is pure text over a `-osw` dump: it needs no OpenWatcom, MinGW, or Wine
-# and assumes nothing about OWC being installed. Actual OWC compile/run is
-# operator evidence (see the task report).
+# This is pure text over `-osw` dumps: it needs no OpenWatcom, MinGW, or Wine
+# and assumes nothing about OWC being installed. Strict C89 compilation of these
+# dumps remains solely in scripts/compiler/gate_strict_c89.sh. Actual OWC
+# compile/run is operator evidence (see the task report).
 #
 # `--out DIR` keeps the emitted C under DIR (created fresh); without it a temp
-# dir is used and removed. `--lib-dir` is derived from the compiler binary.
+# dir is used and removed. Emitted C is laid out under `DIR/<mode>/<app>`.
+# `--lib-dir` is derived from the compiler binary.
 #
 # usage: scripts/compiler/check_owc_generated_c.sh [zig1] [--out DIR] [--limit N]
 
@@ -96,25 +99,27 @@ z98irc=examples/z98/z98irc/main.zig
 z98print=examples/z98/z98print/main.zig
 "
 
-# ---- 1. emit all 17 apps ---------------------------------------------------
+# ---- 1. emit all 17 apps in both modes -------------------------------------
 count=0
-for pair in $APPS; do
-    name="${pair%%=*}"
-    entry="${pair#*=}"
-    dir="$OUT/$name"
-    mkdir -p "$dir"
-    ( cd "$ROOT" && timeout 600 "$ZIG1" -osw --lib-dir "$LIBDIR" --dump-c89 \
-        --output-dir "$dir" "$entry" ) >"$dir/dump.log" 2>&1
-    rc=$?
-    errs="$(grep -c 'error\[' "$dir/dump.log" 2>/dev/null || true)"
-    nc="$(find "$dir" -maxdepth 1 -name '*.c' | wc -l)"
-    count=$((count + 1))
-    if [ "$rc" -ne 0 ] || [ "${errs:-0}" -ne 0 ] || [ "$nc" -eq 0 ]; then
-        bad "$name: dump rc=$rc error_brk=${errs:-0} c=$nc ($entry)"
-        sed -n '1,20p' "$dir/dump.log" >&2
-    else
-        ok "$name: dump ($nc .c)"
-    fi
+for mode in fast safe; do
+    for pair in $APPS; do
+        name="${pair%%=*}"
+        entry="${pair#*=}"
+        dir="$OUT/$mode/$name"
+        mkdir -p "$dir"
+        ( cd "$ROOT" && timeout 600 "$ZIG1" -osw "-f$mode" --lib-dir "$LIBDIR" --dump-c89 \
+            --output-dir "$dir" "$entry" ) >"$dir/dump.log" 2>&1
+        rc=$?
+        errs="$(grep -c 'error\[' "$dir/dump.log" 2>/dev/null || true)"
+        nc="$(find "$dir" -maxdepth 1 -name '*.c' | wc -l)"
+        count=$((count + 1))
+        if [ "$rc" -ne 0 ] || [ "${errs:-0}" -ne 0 ] || [ "$nc" -eq 0 ]; then
+            bad "$name [$mode]: dump rc=$rc error_brk=${errs:-0} c=$nc ($entry)"
+            sed -n '1,20p' "$dir/dump.log" >&2
+        else
+            ok "$name [$mode]: dump ($nc .c)"
+        fi
+    done
 done
 
 # ---- 2. literal-length gate over every emitted C/H -------------------------
@@ -126,7 +131,7 @@ fi
 
 # ---- 3. shell header order over the app consumers --------------------------
 shell_headers=0
-for hdr in "$OUT"/*/std_win32_shell_*.h; do
+for hdr in "$OUT"/*/*/std_win32_shell_*.h; do
     [ -f "$hdr" ] || continue
     shell_headers=$((shell_headers + 1))
     hbase="$(basename "$hdr")"
@@ -158,7 +163,7 @@ if [ "$fail" -ne 0 ]; then
     echo "OWC GENERATED-C GATE FAILED" >&2
     exit 1
 fi
-echo "OWC GENERATED-C GATE OK ($count apps, $shell_headers shell headers, literal limit $LIMIT)"
+echo "OWC GENERATED-C GATE OK ($count app-mode dumps, $shell_headers shell headers, literal limit $LIMIT)"
 if [ "$CLEAN" -eq 0 ]; then
     echo "[owc-gen] emitted C retained under $OUT"
 fi

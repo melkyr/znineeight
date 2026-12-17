@@ -9082,6 +9082,8 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                           var sfety = emitter.registry.types_items[@intCast(usize, sfe.type_id)];
                           if (sfety.kind == type_mod.TypeKind.array_type) {
                                var sfap = emitter.registry.array_items[@intCast(usize, sfety.payload_idx)];
+                               var slpbo: []const u8 = "{\n";
+                               bufferedWriterWrite(&emitter.writer, slpbo);
                                var slpb = arrLoopDeclSignedK(sfap.length);
                                bufferedWriterWrite(&emitter.writer, slpb);
                               var slpw: []const u8 = "    while (_k < ";
@@ -9094,7 +9096,7 @@ fn emitFlagOp(emitter: *C89Emitter, op: u8, lhs: u32, rhs: u32, result: u32, w: 
                               bufferedWriterWrite(&emitter.writer, slpd);
                               var slpfn: []const u8 = nm_mod.nameManglerMintField(emitter.mangler, sfe.name_id, uap.elem);
                               bufferedWriterWrite(&emitter.writer, slpfn);
-                              var slpb3: []const u8 = "[_k] = 0;\n        _k++;\n    }\n";
+                              var slpb3: []const u8 = "[_k] = 0;\n        _k++;\n    }\n        }\n        ";
                               bufferedWriterWrite(&emitter.writer, slpb3);
                           } else if (sfety.kind == type_mod.TypeKind.slice_type) {
                               // Task 6b-F: a slice field is an aggregate; zero its
