@@ -1036,7 +1036,7 @@ not. All window/DIB apps link `-lgdi32`. The kit generator
 `scripts/win32_cross/prepare_p5_all_kit.sh` emits z98view/z98wall/z98res/
 z98drop plus optional z98zip with source-only output and manifest wrappers.
 F3 fixed D36; the canonical P5 kit generator now emits with `-ffast` using the
-seed v180 fixed point `d29feed885fdd3a2f03e2e20fc00f8d8`.
+seed v181 fixed point `f6f7fc8adecc6c38802e2acfa04000aa`.
 (`std_png.decode`); `stdlib_png_downscale_xmod` is the scaled-path gate.
 Operator checklist: `lin_bin/cookbook.md`. Real Win98/hardware remains
 **PENDING**; Wine/Xvfb is evidence only.
@@ -1153,6 +1153,15 @@ shared credential slot; crash text is redacted. Text prints as Level 2
 PostScript and images negotiate PNG/JPEG/PWG. `z98shot` streams BMP rows
 through the shared PixelSource; `z98print` never captures.
 
+Help/UX notes (F2–F4): `z98irc` locally echoes successful `PRIVMSG`/`/me` once
+(failed or flood-denied sends append nothing), adds `/help` and bounded `/list`
+(321/322/323), and opens a focus-trapped F1 help overlay; `z98gem` paints
+`connecting <host>` before blocking time/connect work, surfaces failures in
+status/notice `error=`, cancels TOFU on Cancel/Esc without writing a pin, and
+opens F1 help; `z98print` adds a focus-trapped F1 help overlay/token-grid
+coverage with hint and status advertising `F1 help`. All three use shared
+`ui_replay.KEY_F1` and close help on F1/Esc/Enter.
+
 The credential gate now also rejects missing `cred.installCrashRedaction` in
 `examples/z98/z98irc` and credential-to-log calls (`std.io.print`/`printInt`/
 `write` with `password`/`passwd`/`secret`/`token`/`api_key`/`refresh_token`
@@ -1165,10 +1174,13 @@ TARGET=repro/mi_matrix/cred_hygiene_good_xmod sh scripts/check_credential_hygien
 TARGET=repro/mi_matrix/cred_hygiene_bad_xmod  sh scripts/check_credential_hygiene.sh  # exit 1
 ```
 
-Kit: `ZIG=/tmp/p5m4d_t14b_work/zig1_5_clean bash
-scripts/win32_cross/prepare_p5_all_kit.sh` emits source-only z98view, z98wall,
-z98res, z98drop, z98arch, z98sky, z98up, z98clip, qrtool, z98tls, tls_demo,
-z98gem, z98irc, z98print, z98shot, and optional z98zip.
+Kit: `ZIG=/tmp/f1z-verify/zig1_5_clean bash
+scripts/win32_cross/prepare_p5_all_kit.sh` emits the 17-app v181 kit
+(source z98view, z98wall, z98res, z98drop, z98arch, z98sky, z98up, z98clip,
+qrtool, z98tls, tls_demo, z98gem, z98irc, z98print, z98shot, z98time, and
+z98zip; 17 prebuilt no-CRT EXEs, 102 wrappers, 1762 generated C/H, 478 stdlib
+fixture dirs). P5M5 XML/stdlib remains paused with seed target **v182** (no
+P5M5 stdlib/app execution yet).
 
 Corpus with the v176 seed: **1415 dirs = 1205 OK / 62 GREEN / 148 FAIL / 0 ICE
 / 0 CRASH**. The new native app dirs are expected Windows-only native FAILs
