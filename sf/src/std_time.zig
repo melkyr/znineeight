@@ -373,4 +373,169 @@ pub fn setWallClockUnix(unix: i64) TimeError!void {
         tv.tv_usec = 0;
         if (pal.settimeofday(@ptrCast(*void, &tv), nullVoid()) != 0) return error.SetTimeFailed;
     }
+
+}
+
+// --- RFC 1123 HTTP-date + RFC 3339 parsers (P5M5 W0) -----------------------
+
+fn dateEq(a: []const u8, b: []const u8) bool {
+    if (a.len != b.len) return false;
+    var i: usize = 0;
+    while (i < a.len) : (i += 1) {
+        if (a[i] != b[i]) return false;
+    }
+    return true;
+}
+
+fn dateDigitsAt(src: []const u8, off: usize, n: usize) bool {
+    if (off + n > src.len) return false;
+    var i: usize = 0;
+    while (i < n) : (i += 1) {
+        const c = src[off + i];
+        if (c < '0' or c > '9') return false;
+    }
+    return true;
+}
+
+fn dateTwoDigits(src: []const u8, off: usize) i32 {
+    const hi: i32 = @intCast(i32, src[off] - 48);
+    const lo: i32 = @intCast(i32, src[off + 1] - 48);
+    return hi * 10 + lo;
+}
+
+fn dateFourDigits(src: []const u8, off: usize) i32 {
+    var v: i32 = 0;
+    var i: usize = 0;
+    while (i < 4) : (i += 1) {
+        v = v * 10 + @intCast(i32, src[off + i] - 48);
+    }
+    return v;
+}
+
+fn monthFromName(s: []const u8) i32 {
+    if (s.len != 3) return 0;
+    if (dateEq(s, "Jan")) return 1;
+    if (dateEq(s, "Feb")) return 2;
+    if (dateEq(s, "Mar")) return 3;
+    if (dateEq(s, "Apr")) return 4;
+    if (dateEq(s, "May")) return 5;
+    if (dateEq(s, "Jun")) return 6;
+    if (dateEq(s, "Jul")) return 7;
+    if (dateEq(s, "Aug")) return 8;
+    if (dateEq(s, "Sep")) return 9;
+    if (dateEq(s, "Oct")) return 10;
+    if (dateEq(s, "Nov")) return 11;
+    if (dateEq(s, "Dec")) return 12;
+    return 0;
+}
+
+fn weekdayFromName(s: []const u8) i32 {
+    if (s.len != 3) return -1;
+    if (dateEq(s, "Sun")) return 0;
+    if (dateEq(s, "Mon")) return 1;
+    if (dateEq(s, "Tue")) return 2;
+    if (dateEq(s, "Wed")) return 3;
+    if (dateEq(s, "Thu")) return 4;
+    if (dateEq(s, "Fri")) return 5;
+    if (dateEq(s, "Sat")) return 6;
+    return -1;
+}
+
+// RFC 1123 IMF-fixdate HTTP-date: "Sun, 06 Nov 1994 08:49:37 GMT". Fixed
+// 29-byte shape; month/weekday names case-sensitive, verified calendar fields
+// and weekday match; UTC Unix seconds in the std_time 0..2038 window.
+pub fn parseRfc1123HttpDate(src: []const u8) ?i64 {
+    if (src.len != 29) return null;
+    if (src[3] != ',' or src[4] != ' ' or src[7] != ' ' or src[11] != ' ') return null;
+    if (src[16] != ' ' or src[19] != ':' or src[22] != ':' or src[25] != ' ') return null;
+    if (src[26] != 'G' or src[27] != 'M' or src[28] != 'T') return null;
+
+    const wd = weekdayFromName(src[0..3]);
+    if (wd < 0) return null;
+    if (!dateDigitsAt(src, 5, 2)) return null;
+    if (!dateDigitsAt(src, 12, 4)) return null;
+    if (!dateDigitsAt(src, 17, 2)) return null;
+    if (!dateDigitsAt(src, 20, 2)) return null;
+    if (!dateDigitsAt(src, 23, 2)) return null;
+
+    const month = monthFromName(src[8..11]);
+    if (month < 1 or month > 12) return null;
+    const year = dateFourDigits(src, 12);
+    const day = dateTwoDigits(src, 5);
+    if (day < 1 or day > daysInMonth(year, month)) return null;
+    const hour = dateTwoDigits(src, 17);
+    const minute = dateTwoDigits(src, 20);
+    const second = dateTwoDigits(src, 23);
+    if (hour < 0 or hour > 23) return null;
+    if (minute < 0 or minute > 59) return null;
+    if (second < 0 or second > 59) return null;
+
+    const unix = daysFromCivil(year, month, day) * 86400 +
+        @intCast(i64, hour) * 3600 + @intCast(i64, minute) * 60 + @intCast(i64, second);
+    if (unix < 0 or unix > maxUnix) return null;
+    if (weekday(unix) != wd) return null;
+    return unix;
+}
+
+// RFC 3339 timestamp: YYYY-MM-DDTHH:MM:SS[.fraction](Z|z|+HH:MM|-HH:MM).
+// Fractional seconds are validated then truncated to whole seconds; numeric
+// offsets convert to UTC; malformed/out-of-range (outside 0..2038 window) null.
+pub fn parseRfc3339(src: []const u8) ?i64 {
+    if (src.len < 20) return null;
+    if (src[4] != '-' or src[7] != '-') return null;
+    if (src[10] != 'T' and src[10] != 't') return null;
+    if (src[13] != ':' or src[16] != ':') return null;
+
+    if (!dateDigitsAt(src, 0, 4)) return null;
+    if (!dateDigitsAt(src, 5, 2)) return null;
+    if (!dateDigitsAt(src, 8, 2)) return null;
+    if (!dateDigitsAt(src, 11, 2)) return null;
+    if (!dateDigitsAt(src, 14, 2)) return null;
+    if (!dateDigitsAt(src, 17, 2)) return null;
+
+    const year = dateFourDigits(src, 0);
+    const month = dateTwoDigits(src, 5);
+    const day = dateTwoDigits(src, 8);
+    if (month < 1 or month > 12) return null;
+    if (day < 1 or day > daysInMonth(year, month)) return null;
+    const hour = dateTwoDigits(src, 11);
+    const minute = dateTwoDigits(src, 14);
+    const second = dateTwoDigits(src, 17);
+    if (hour < 0 or hour > 23) return null;
+    if (minute < 0 or minute > 59) return null;
+    if (second < 0 or second > 59) return null;
+
+    var zone: usize = 19;
+    if (zone < src.len and src[zone] == '.') {
+        zone += 1;
+        const frac_start = zone;
+        while (zone < src.len and src[zone] >= '0' and src[zone] <= '9') : (zone += 1) {}
+        if (zone == frac_start) return null;
+    }
+    if (zone >= src.len) return null;
+
+    var offset_secs: i64 = 0;
+    const zc = src[zone];
+    if (zc == 'Z' or zc == 'z') {
+        if (zone + 1 != src.len) return null;
+    } else if (zc == '+' or zc == '-') {
+        if (zone + 6 != src.len) return null;
+        if (src[zone + 3] != ':') return null;
+        if (!dateDigitsAt(src, zone + 1, 2)) return null;
+        if (!dateDigitsAt(src, zone + 4, 2)) return null;
+        const oh = dateTwoDigits(src, zone + 1);
+        const om = dateTwoDigits(src, zone + 4);
+        if (oh < 0 or oh > 23) return null;
+        if (om < 0 or om > 59) return null;
+        offset_secs = @intCast(i64, oh) * 3600 + @intCast(i64, om) * 60;
+        if (zc == '-') offset_secs = -offset_secs;
+    } else {
+        return null;
+    }
+
+    const local = daysFromCivil(year, month, day) * 86400 +
+        @intCast(i64, hour) * 3600 + @intCast(i64, minute) * 60 + @intCast(i64, second);
+    const unix = local - offset_secs;
+    if (unix < 0 or unix > maxUnix) return null;
+    return unix;
 }

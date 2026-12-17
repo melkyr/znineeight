@@ -186,7 +186,9 @@ repro/mi_matrix/stdlib_http2_frames_xmod
 repro/mi_matrix/stdlib_http2_h2c_xmod
 repro/mi_matrix/stdlib_http2_state_xmod
 repro/mi_matrix/stdlib_http2_tls_xmod
+repro/mi_matrix/stdlib_http_auth_status_xmod
 repro/mi_matrix/stdlib_http_badurl_xmod
+repro/mi_matrix/stdlib_http_continue_retry_xmod
 repro/mi_matrix/stdlib_http_continue_xmod
 repro/mi_matrix/stdlib_http_parseresponse_chunked_reject_xmod
 repro/mi_matrix/stdlib_http_parseresponse_xmod
@@ -195,7 +197,9 @@ repro/mi_matrix/stdlib_http_percentencode_xmod
 repro/mi_matrix/stdlib_http_post_stream_xmod
 repro/mi_matrix/stdlib_http_post_xmod
 repro/mi_matrix/stdlib_http_put_xmod
+repro/mi_matrix/stdlib_http_redirect_methods_xmod
 repro/mi_matrix/stdlib_http_redirect_xmod
+repro/mi_matrix/stdlib_http_request_xmod
 repro/mi_matrix/stdlib_http_transport_xmod
 repro/mi_matrix/stdlib_image_font_blend_xmod
 repro/mi_matrix/stdlib_image_resize_xmod
@@ -387,6 +391,8 @@ repro/mi_matrix/stdlib_tcpip_tcp_xmod
 repro/mi_matrix/stdlib_tcpip_udp_xmod
 repro/mi_matrix/stdlib_tga_decode_xmod
 repro/mi_matrix/stdlib_time_civil_xmod
+repro/mi_matrix/stdlib_time_date_http_xmod
+repro/mi_matrix/stdlib_time_date_rfc3339_xmod
 repro/mi_matrix/stdlib_time_failure_xmod
 repro/mi_matrix/stdlib_time_monotonic_avail_xmod
 repro/mi_matrix/stdlib_time_monotonic_xmod

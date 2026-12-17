@@ -20,8 +20,8 @@ beyond the URL authority, and no chunked **request** body (the POST body is
 length-delimited). Response bodies are decoded from `Content-Length`, chunked
 transfer-encoding, or connection close. The buffered paths cap the header block
 at 8 KiB and the body at 1 MiB; the streaming POST/GET paths route de-chunked
-body bytes to a caller sink through a fixed ~1 MiB buffer and are not subject
-to the 1 MiB whole-body cap. GET can carry caller headers (including `Range`)
+body bytes to a caller sink through a fixed 32 KiB transport buffer and are not
+subject to the 1 MiB whole-body cap. GET can carry caller headers (including `Range`)
 for static servers, and a POST body can come from a streaming `RequestSource`
 instead of a contiguous slice.
 
@@ -110,12 +110,14 @@ paths).
 
 **Purpose** — the module's single error set.
 
-**Signature** — `pub const HttpError = error{ BadUrl, DnsFailed, ConnectFailed, Timeout, BadResponse, BadHeader, TooLarge, OutOfMemory };`
+**Signature** — `pub const HttpError = error{ BadUrl, DnsFailed, ConnectFailed, Timeout, BadResponse, BadHeader, TooLarge, OutOfMemory, RedirectDenied };`
 
 **Gotchas** — `BadHeader` is produced by a caller-supplied POST
 `content_type`/`accept` or an `httpGetHeadersOver`/`httpGetStreamOver` header
 name/value containing CR, LF, or NUL. `TooLarge` covers the 8 KiB header cap,
 the 1 MiB buffered-body cap, and oversized streaming lengths.
+`RedirectDenied` covers disallowed hosts, HTTPS downgrades, hop/loop limits,
+missing/ambiguous `Location`, and replay/reset failure.
 
 ### `parseUrl`
 
@@ -246,7 +248,7 @@ until the slice is consumed.
 **Returns** — a plain value.
 
 **Gotchas** — slices are valid only for the duration of the call and never
-exceed the fixed ~1 MiB stream buffer; copy what you need to keep.
+exceed the fixed 32 KiB transport stream buffer; copy what you need to keep.
 
 ### `httpGetOver`
 
@@ -325,7 +327,7 @@ The buffered POST would reject these with `error.TooLarge`.
 **Signature** — `pub fn httpPostStreamOver(arena: *std.arena.Arena, t: *HttpTransport, url: []const u8, body: []const u8, content_type: []const u8, accept: []const u8, sink: *ResponseSink, out_head: *Response) !void`
 
 **Parameters**
-- `arena` — source for the request buffer, headers, and the fixed ~1 MiB stream
+- `arena` — source for the request buffer, headers, and the fixed 32 KiB stream
   buffer.
 - `t` — the transport; closed before return.
 - `url` — `http://` or `https://` URL.
@@ -424,7 +426,7 @@ transport where the body must not be buffered.
 **Signature** — `pub fn httpGetStreamOver(arena: *std.arena.Arena, t: *HttpTransport, url: []const u8, extra_headers: []const Header, sink: *ResponseSink, out_head: *Response) !void`
 
 **Parameters** — as `httpGetHeadersOver`, but the body goes to `sink` and
-`out_head` receives the status/headers with an empty body. The fixed ~1 MiB
+`out_head` receives the status/headers with an empty body. The fixed 32 KiB
 stream buffer comes from `arena`; the body length is unbounded apart from the
 32-bit accounting and hardware.
 
@@ -483,6 +485,108 @@ source that returns `0` early, or more than requested, is `error.BadResponse`.
 returns without sending the body. `Expect: 100-continue` is emitted for this path
 and for `httpRequestBodyOver`. Other interim `1xx` responses are skipped. The
 path stays HTTP/1.1 and TLS-free; HTTPS callers supply a TLS `HttpTransport`.
+
+### `basicAuthValue`
+
+**Purpose** — builds an HTTP Basic `Authorization` header value:
+`"Basic "` + base64(`user + ":" + password`).
+
+**Signature** — `pub fn basicAuthValue(arena: *std.arena.Arena, user: []const u8, password: []const u8) HttpError![]u8`
+
+**Returns** — an arena-owned `"Basic ..."` byte slice (the `std_base64`
+alphabet, with padding). The returned value is encoded, never the plaintext
+credentials; callers must still avoid logging the header itself.
+
+**Errors** — `error.OutOfMemory` on arena exhaustion (and on an impossible
+length overflow).
+
+**Example**
+```zig
+const auth = try std_http.basicAuthValue(&arena, "Aladdin", "open sesame");
+// auth == "Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ=="
+```
+
+### `isSuccessStatus`
+
+**Purpose** — HTTP success-class predicate for status codes.
+
+**Signature** — `pub fn isSuccessStatus(status: u16) bool`
+
+**Returns** — `true` for 200 through 299 inclusive, including 207
+Multi-Status; `false` otherwise (1xx, 3xx, 4xx, 5xx).
+
+### `httpRequestOver`
+
+**Purpose** — generic arbitrary-method streaming request: caller headers,
+caller-supplied streaming request body, and streaming response body.
+
+**Signature** — `pub fn httpRequestOver(arena: *std.arena.Arena, t: *HttpTransport, method: []const u8, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8, body: *RequestSource, sink: *ResponseSink, out_head: *Response) !void`
+
+**Parameters** — `method` is any HTTP token (for example `PROPFIND`, `MKCOL`,
+`REPORT`, `MOVE`, `COPY`, `DELETE`); `headers` are emitted verbatim after
+`Connection: close` (CR/LF/NUL rejected as `BadHeader`). `body_len` is the
+exact `Content-Length` and `body` must produce exactly that many bytes; an
+empty-body request uses a zero-length `RequestSource`. Empty
+`content_type`/`accept` omit those headers. Unlike
+`httpRequestBodyContinueOver`, this helper does not emit `Expect:
+100-continue`.
+
+**Returns** — status/headers in `out_head` (empty body); de-chunked response
+body bytes stream to `sink` in slices bounded by the fixed 32 KiB transport
+buffer.
+
+**Errors** — `HttpError` members plus transport/sink/source errors. A source
+returning `0` early or more than requested is `error.BadResponse`.
+
+### `RedirectPolicy`, `TransportFactory`, `ReplaySource`
+
+**Purpose** — shared redirect/replay contract for the redirect and retry
+helpers.
+
+- `RedirectPolicy = struct { max_hops: u8, https_only: bool, allow_host_suffix: []const u8, forward_sensitive_headers: bool }`:
+  hop cap; HTTPS-only requirement; empty `allow_host_suffix` keeps redirects
+  same-host, a non-empty suffix permits matching hosts/subdomains; when
+  `forward_sensitive_headers` is false, `Authorization` and
+  `Proxy-Authorization` are stripped on redirects.
+- `TransportFactory = struct { state: *void, open_fn: fn (*void, []const u8) HttpError!HttpTransport }`.
+- `ReplaySource = struct { state: *void, read_fn: fn (*void, []u8) HttpError!usize, reset_fn: fn (*void) HttpError!void }`:
+  replayable body; `reset_fn` returns it to offset 0 before a redirect replay
+  or a 417 retry.
+
+### `httpRequestRedirectOver`
+
+**Purpose** — arbitrary-method redirect follower over a `TransportFactory` and
+a replayable `ReplaySource`.
+
+**Signature** — `pub fn httpRequestRedirectOver(arena: *std.arena.Arena, factory: *TransportFactory, method: []const u8, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8, body: *ReplaySource, policy: RedirectPolicy, sink: *ResponseSink, out_head: *Response) !void`
+
+**Behavior** — follows 301/302/303/307/308 under `RedirectPolicy`: 301/302/307
+and 308 preserve the method, headers, and replayed body; 303 switches to a
+body-less GET. A 308 with `Range` and no `Location` is returned to the caller
+as the resume acknowledgement; a 308 carrying both `Location` and `Range` is
+`error.RedirectDenied`. Hop-cap, HTTPS downgrade, disallowed host, missing
+`Location`, and replay-reset failures are `error.RedirectDenied`; the existing
+`httpRequestBodyRedirectOver` keeps its original 307/308-only contract.
+
+**Errors** — `HttpError` members plus transport/sink/source errors.
+
+### `httpRequestBodyContinueRetryOver`
+
+**Purpose** — `Expect: 100-continue` request with the RFC 7231 417 fallback:
+the first attempt sends `Expect: 100-continue`; if a 417 arrives before any
+body is sent, the replay source is reset and the request is resent once
+**without** `Expect`, sending the body exactly once. A second 417, or a 417
+after the body was sent, is returned to the caller. Redirects follow the
+`RedirectPolicy` rules above; `wait`/timeout failures fail closed with
+`error.Timeout`.
+
+**Signature** — `pub fn httpRequestBodyContinueRetryOver(arena: *std.arena.Arena, factory: *TransportFactory, method: []const u8, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8, timeout_ms: u32, wait: *const ContinueWait, body: *ReplaySource, policy: RedirectPolicy, sink: *ResponseSink, out_head: *Response) !void`
+
+**Returns** — final status/headers in `out_head`, body via `sink` (bounded by
+the fixed 32 KiB transport buffer).
+
+**Errors** — `HttpError` members plus transport/sink/source errors; reset
+failures map to `error.RedirectDenied`.
 
 ### `plainFactory`
 

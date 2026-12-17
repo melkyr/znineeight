@@ -9,6 +9,7 @@
 // Z98: free functions only, no generics, strict @intCast, switch needs else.
 
 const std = @import("std");
+const std_base64 = @import("std_base64.zig");
 @cInclude("<net_prelude.h>");
 
 pub const Url = struct { host: []const u8, port: u16, path: []const u8, query: []const u8 };
@@ -139,6 +140,36 @@ fn copySlice(ar: *std.arena.Arena, s: []const u8) HttpError![]u8 {
     const p = try allocBytes(ar, s.len);
     copyBytes(p, s);
     return p;
+}
+
+// --- P5M5 W0: Basic auth + success status -----------------------------------
+
+pub fn basicAuthValue(ar: *std.arena.Arena, user: []const u8, password: []const u8) HttpError![]u8 {
+    if (user.len >= 4294967295) return error.OutOfMemory;
+    const remain: usize = 4294967295 - user.len - 1;
+    if (password.len > remain) return error.OutOfMemory;
+    const total = user.len + 1 + password.len;
+    const pair = try allocBytes(ar, total);
+    var i: usize = 0;
+    while (i < user.len) : (i += 1) pair[i] = user[i];
+    pair[user.len] = ':';
+    var j: usize = 0;
+    while (j < password.len) : (j += 1) pair[user.len + 1 + j] = password[j];
+    const b64 = try std_base64.encode(ar, pair);
+    const out = try allocBytes(ar, 6 + b64.len);
+    out[0] = 'B';
+    out[1] = 'a';
+    out[2] = 's';
+    out[3] = 'i';
+    out[4] = 'c';
+    out[5] = ' ';
+    var k: usize = 0;
+    while (k < b64.len) : (k += 1) out[6 + k] = b64[k];
+    return out;
+}
+
+pub fn isSuccessStatus(status: u16) bool {
+    return status >= 200 and status <= 299;
 }
 
 // --- parseUrl ----------------------------------------------------------------
@@ -514,7 +545,8 @@ fn appendHead(head: []u8, head_len: *usize, line: []const u8) HttpError!void {
 
 // --- POST request/response helpers ------------------------------------------
 
-const STREAM_BUF_BYTES: usize = 1048576;
+// Fixed transport streaming buffer (P5M5 W0: 32 KB, was 1 MiB).
+const STREAM_BUF_BYTES: usize = 32768;
 const STREAM_MAX_BYTES: u64 = 0xFFFFFFFF;
 
 fn hasHeaderInjection(s: []const u8) bool {
@@ -1721,4 +1753,276 @@ pub fn post(arena: *std.arena.Arena, url: []const u8, timeout_ms: u32, headers: 
     var resp: Response = undefined;
     try followRedirects(arena, factory, true, url, headers, body, defaultGetPostPolicy(), &resp);
     return resp;
+}
+
+// --- P5M5 W0: auth, status, arbitrary request, redirect, 417 retry ----------
+
+fn buildBareRequestHead(arena: *std.arena.Arena, method: []const u8, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8) HttpError!std.buf.Buf {
+    const u = try parseTransportUrl(url);
+    const scheme_sep = findFrom(url, "://", 0);
+    var default_port: u16 = DEFAULT_PORT;
+    if (scheme_sep < url.len and eqBytes(url[0..scheme_sep], "https")) default_port = 443;
+
+    var req = std.buf.init(arena);
+    try std.buf.append(&req, method);
+    try std.buf.appendByte(&req, ' ');
+    try std.buf.append(&req, u.path);
+    if (u.query.len > 0) {
+        try std.buf.appendByte(&req, '?');
+        try std.buf.append(&req, u.query);
+    }
+    try std.buf.append(&req, " HTTP/1.1\r\nHost: ");
+    try std.buf.append(&req, u.host);
+    if (u.port != default_port) {
+        try std.buf.appendByte(&req, ':');
+        try appendU16(&req, u.port);
+    }
+    try std.buf.append(&req, "\r\nConnection: close\r\n");
+    var i: usize = 0;
+    while (i < headers.len) : (i += 1) {
+        try std.buf.append(&req, headers[i].name);
+        try std.buf.append(&req, ": ");
+        try std.buf.append(&req, headers[i].value);
+        try std.buf.append(&req, "\r\n");
+    }
+    if (content_type.len > 0) {
+        try std.buf.append(&req, "Content-Type: ");
+        try std.buf.append(&req, content_type);
+        try std.buf.append(&req, "\r\n");
+    }
+    if (accept.len > 0) {
+        try std.buf.append(&req, "Accept: ");
+        try std.buf.append(&req, accept);
+        try std.buf.append(&req, "\r\n");
+    }
+    try std.buf.append(&req, "Content-Length: ");
+    try appendUsize(&req, body_len);
+    try std.buf.append(&req, "\r\n\r\n");
+    return req;
+}
+
+fn streamReplayBody(t: *HttpTransport, body: *ReplaySource, body_len: usize) HttpError!void {
+    var sent: usize = 0;
+    var chunk: [65536]u8 = undefined;
+    while (sent < body_len) {
+        var want = body_len - sent;
+        if (want > chunk.len) want = chunk.len;
+        const n = try body.read_fn(body.state, chunk[0..want]);
+        if (n == 0) return error.BadResponse;
+        if (n > want) return error.BadResponse;
+        try transportWriteAll(t, chunk[0..n]);
+        sent += n;
+    }
+}
+
+// Generic streaming request over any caller-supplied transport. `method` is an
+// HTTP token; caller headers are emitted verbatim (CR/LF/NUL rejected). No
+// `Expect` header is forced (use httpRequestBodyContinueRetryOver for 417
+// handling). Empty-body callers pass a zero-length RequestSource.
+pub fn httpRequestOver(arena: *std.arena.Arena, t: *HttpTransport, method: []const u8, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8, body: *RequestSource, sink: *ResponseSink, out_head: *Response) !void {
+    defer _ = t.close_fn(t.state, false);
+    try validateMethod(method);
+    try validateHeaderList(headers);
+    try validatePostHeaders(content_type, accept);
+    const req = try buildBareRequestHead(arena, method, url, headers, body_len, content_type, accept);
+    try transportWriteAll(t, std.buf.slice(&req));
+    try streamRequestBody(t, body, body_len);
+
+    var c = Conn{ .t = t, .buf = undefined, .pos = 0, .len = 0, .eof = false, .wait = null, .wait_start_ms = 0, .wait_timeout_ms = 0 };
+    const ph = try readResponseHeadOver(arena, &c, true);
+    try streamResponseBody(arena, &c, ph, sink, out_head);
+}
+
+fn anyRedirectAttempt(arena: *std.arena.Arena, t: *HttpTransport, method: []const u8, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8, body: *ReplaySource, use_get_head: bool, sink: *ResponseSink, out_head: *Response) !BodyAttempt {
+    if (use_get_head) {
+        const req = try buildGetHead(arena, url, headers);
+        try transportWriteAll(t, std.buf.slice(&req));
+    } else {
+        const req = try buildBareRequestHead(arena, method, url, headers, body_len, content_type, accept);
+        try transportWriteAll(t, std.buf.slice(&req));
+        try streamReplayBody(t, body, body_len);
+    }
+
+    var c = Conn{ .t = t, .buf = undefined, .pos = 0, .len = 0, .eof = false, .wait = null, .wait_start_ms = 0, .wait_timeout_ms = 0 };
+    const ph = try readResponseHeadOver(arena, &c, true);
+    const loc = headerValueIn(ph.headers, "location");
+    const rng = headerValueIn(ph.headers, "range");
+    const is_resume = ph.status == 308 and rng.len > 0 and loc.len == 0;
+    if (!is_resume and isRedirectStatus(ph.status)) {
+        return BodyAttempt{ .redirect = true, .status = ph.status, .headers = ph.headers, .location = loc, .has_range = rng.len > 0 };
+    }
+    try streamResponseBody(arena, &c, ph, sink, out_head);
+    return BodyAttempt{ .redirect = false, .status = ph.status, .headers = ph.headers, .location = loc, .has_range = rng.len > 0 };
+}
+
+fn anyRedirectHop(arena: *std.arena.Arena, factory: *TransportFactory, method: []const u8, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8, body: *ReplaySource, use_get_head: bool, sink: *ResponseSink, out_head: *Response) !BodyAttempt {
+    var t = try factory.open_fn(factory.state, url);
+    errdefer _ = t.close_fn(t.state, false);
+    const attempt = try anyRedirectAttempt(arena, &t, method, url, headers, body_len, content_type, accept, body, use_get_head, sink, out_head);
+    _ = t.close_fn(t.state, false);
+    return attempt;
+}
+
+// Arbitrary-method redirect follower over TransportFactory + ReplaySource.
+// Follows 301/302/303/307/308 under RedirectPolicy: method/body/headers are
+// preserved on 301/302/307/308; 303 switches to a body-less GET; a 308 with
+// Range and no Location is returned as the resume acknowledgement; a 308 with
+// both Location and Range, a downgrade, a disallowed host, or an over-budget
+// hop count is RedirectDenied.
+pub fn httpRequestRedirectOver(arena: *std.arena.Arena, factory: *TransportFactory, method: []const u8, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8, body: *ReplaySource, policy: RedirectPolicy, sink: *ResponseSink, out_head: *Response) !void {
+    try validateMethod(method);
+    try validateHeaderList(headers);
+    try validatePostHeaders(content_type, accept);
+
+    var current_url: []const u8 = try copySlice(arena, url);
+    const initial_u = parseTransportUrl(current_url) catch return error.BadUrl;
+    if (policy.https_only and !isHttpsScheme(urlScheme(current_url))) return error.RedirectDenied;
+    if (policy.allow_host_suffix.len > 0 and !hostMatchesSuffix(initial_u.host, policy.allow_host_suffix)) return error.RedirectDenied;
+
+    var current_method: []const u8 = method;
+    var current_headers: []const Header = headers;
+    var current_body_len: usize = body_len;
+    var current_content_type: []const u8 = content_type;
+    var current_accept: []const u8 = accept;
+    var use_get_head: bool = false;
+    var hops: u8 = 0;
+    while (true) {
+        const attempt = try anyRedirectHop(arena, factory, current_method, current_url, current_headers, current_body_len, current_content_type, current_accept, body, use_get_head, sink, out_head);
+
+        if (!attempt.redirect) return;
+        if (attempt.status == 308 and attempt.has_range) return error.RedirectDenied;
+        const next_url = try planRedirect(arena, policy, current_url, attempt.location, hops);
+
+        current_headers = try redirectHeaders(arena, current_headers, policy.forward_sensitive_headers);
+        if (attempt.status == 303) {
+            current_method = "GET";
+            current_body_len = 0;
+            current_content_type = "";
+            current_accept = "";
+            use_get_head = true;
+        } else if (!use_get_head and current_body_len > 0) {
+            body.reset_fn(body.state) catch return error.RedirectDenied;
+        }
+        current_url = next_url;
+        hops += 1;
+    }
+}
+
+const ContinueRetryAttempt = struct {
+    kind: u8, // 0 = final response handled, 1 = redirect, 2 = 417 retry
+    status: u16,
+    headers: []Header,
+    location: []const u8,
+    has_range: bool,
+};
+
+fn continueRetryAttempt(arena: *std.arena.Arena, t: *HttpTransport, method: []const u8, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8, expect_enabled: bool, use_get_head: bool, start_ms: u32, timeout_ms: u32, wait: *const ContinueWait, body: *ReplaySource, sink: *ResponseSink, out_head: *Response, allow_417_retry: bool) !ContinueRetryAttempt {
+    var c = Conn{ .t = t, .buf = undefined, .pos = 0, .len = 0, .eof = false, .wait = wait, .wait_start_ms = start_ms, .wait_timeout_ms = timeout_ms };
+    var body_sent: bool = false;
+    var ph: RespHead = undefined;
+
+    if (use_get_head) {
+        const req = try buildGetHead(arena, url, headers);
+        try transportWriteAll(t, std.buf.slice(&req));
+        ph = try readResponseHeadOver(arena, &c, true);
+    } else if (expect_enabled) {
+        const req = try buildRequestHead(arena, method, url, headers, body_len, content_type, accept);
+        try transportWriteAll(t, std.buf.slice(&req));
+        while (true) {
+            const h = try readResponseHeadOne(arena, &c, true);
+            if (h.status == 100) {
+                if (!body_sent) {
+                    try streamReplayBody(t, body, body_len);
+                    body_sent = true;
+                }
+                continue;
+            }
+            if (h.status >= 100 and h.status < 200) continue;
+            ph = h;
+            break;
+        }
+    } else {
+        const req = try buildBareRequestHead(arena, method, url, headers, body_len, content_type, accept);
+        try transportWriteAll(t, std.buf.slice(&req));
+        try streamReplayBody(t, body, body_len);
+        body_sent = true;
+        ph = try readResponseHeadOver(arena, &c, true);
+    }
+
+    const loc = headerValueIn(ph.headers, "location");
+    const rng = headerValueIn(ph.headers, "range");
+    if (allow_417_retry and expect_enabled and !body_sent and ph.status == 417) {
+        return ContinueRetryAttempt{ .kind = 2, .status = ph.status, .headers = ph.headers, .location = loc, .has_range = rng.len > 0 };
+    }
+    const is_resume = ph.status == 308 and rng.len > 0 and loc.len == 0;
+    if (!is_resume and isRedirectStatus(ph.status)) {
+        return ContinueRetryAttempt{ .kind = 1, .status = ph.status, .headers = ph.headers, .location = loc, .has_range = rng.len > 0 };
+    }
+    try streamResponseBody(arena, &c, ph, sink, out_head);
+    return ContinueRetryAttempt{ .kind = 0, .status = ph.status, .headers = ph.headers, .location = loc, .has_range = rng.len > 0 };
+}
+
+fn continueRetryHop(arena: *std.arena.Arena, factory: *TransportFactory, method: []const u8, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8, expect_enabled: bool, use_get_head: bool, start_ms: u32, timeout_ms: u32, wait: *const ContinueWait, body: *ReplaySource, sink: *ResponseSink, out_head: *Response, allow_417_retry: bool) !ContinueRetryAttempt {
+    var t = try factory.open_fn(factory.state, url);
+    errdefer _ = t.close_fn(t.state, false);
+    const attempt = try continueRetryAttempt(arena, &t, method, url, headers, body_len, content_type, accept, expect_enabled, use_get_head, start_ms, timeout_ms, wait, body, sink, out_head, allow_417_retry);
+    _ = t.close_fn(t.state, false);
+    return attempt;
+}
+
+// Expect/417 retry request over TransportFactory + ReplaySource. The first
+// attempt sends `Expect: 100-continue`; a 417 received before any body is sent
+// resets the replay source and resends once without `Expect`; any other/again
+// 417 (including after the body was sent) is returned to the caller. Redirects
+// follow the RedirectPolicy rules (method/body preserved except 303 -> body-less
+// GET); timeout/wait failures fail closed with error.Timeout.
+pub fn httpRequestBodyContinueRetryOver(arena: *std.arena.Arena, factory: *TransportFactory, method: []const u8, url: []const u8, headers: []const Header, body_len: usize, content_type: []const u8, accept: []const u8, timeout_ms: u32, wait: *const ContinueWait, body: *ReplaySource, policy: RedirectPolicy, sink: *ResponseSink, out_head: *Response) !void {
+    try validateMethod(method);
+    try validateHeaderList(headers);
+    try validatePostHeaders(content_type, accept);
+
+    var current_url: []const u8 = try copySlice(arena, url);
+    const initial_u = parseTransportUrl(current_url) catch return error.BadUrl;
+    if (policy.https_only and !isHttpsScheme(urlScheme(current_url))) return error.RedirectDenied;
+    if (policy.allow_host_suffix.len > 0 and !hostMatchesSuffix(initial_u.host, policy.allow_host_suffix)) return error.RedirectDenied;
+
+    var current_method: []const u8 = method;
+    var current_headers: []const Header = headers;
+    var current_body_len: usize = body_len;
+    var current_content_type: []const u8 = content_type;
+    var current_accept: []const u8 = accept;
+    var use_get_head: bool = false;
+    var expect_enabled: bool = true;
+    var retried_417: bool = false;
+    var hops: u8 = 0;
+    const start_ms = std.time.ticksMs();
+
+    while (true) {
+        const attempt = try continueRetryHop(arena, factory, current_method, current_url, current_headers, current_body_len, current_content_type, current_accept, expect_enabled, use_get_head, start_ms, timeout_ms, wait, body, sink, out_head, !retried_417);
+
+        if (attempt.kind == 0) return;
+        if (attempt.kind == 2) {
+            retried_417 = true;
+            expect_enabled = false;
+            body.reset_fn(body.state) catch return error.RedirectDenied;
+            continue;
+        }
+
+        if (attempt.status == 308 and attempt.has_range) return error.RedirectDenied;
+        const next_url = try planRedirect(arena, policy, current_url, attempt.location, hops);
+
+        current_headers = try redirectHeaders(arena, current_headers, policy.forward_sensitive_headers);
+        if (attempt.status == 303) {
+            current_method = "GET";
+            current_body_len = 0;
+            current_content_type = "";
+            current_accept = "";
+            use_get_head = true;
+            expect_enabled = false;
+        } else if (!use_get_head and current_body_len > 0) {
+            body.reset_fn(body.state) catch return error.RedirectDenied;
+        }
+        current_url = next_url;
+        hops += 1;
+    }
 }
