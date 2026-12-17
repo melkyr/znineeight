@@ -333,9 +333,9 @@ pin_check() {
 
 if [ "$seed_ok" -eq 1 ]; then
     pin_check "examples/z98/mud_server/main.zig" \
-        "28e3cd5059d9fe5a54358a021ab8dafe" "38696202fbda482bbc6b080f0b41eace" mud_server
+        "28e3cd5059d9fe5a54358a021ab8dafe" "199b33177a39e1ae24b68a911b07924d" mud_server
     pin_check "examples/z98/game_of_life/main.zig" \
-        "3727815208f0f5e51aebe1de922a2cca" "efc40f8452e624c43d0039a7d1e86ef4" game_of_life
+        "3727815208f0f5e51aebe1de922a2cca" "c40b897efc44a268f6686b47d930b5fb" game_of_life
     pin_check "examples/z98/lisp_interpreter_curr/main.zig" \
         "c05ba883547650d7e002f98a37913000" "00e4e6b895b7064400d660ed3e1b9249" lisp_interpreter_curr
     pin_check "examples/z98/json_parser/main.zig" \
