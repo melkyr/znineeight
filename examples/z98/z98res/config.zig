@@ -331,7 +331,7 @@ pub fn persistLanIp(ip: []const u8) bool {
     var tmp: [PATH_BUF]u8 = undefined;
     const path = joinPath(baseSlice(), INI_NAME, tmp[0..]) orelse return false;
     arena_mod.reset(&g_work_arena);
-    const body = file_mod.readAll(&g_work_arena, path) catch "";
+    const body = file_mod.readAll(&g_work_arena, path) catch g_work_arena_buf[0..0];
     var out = g_lan_write_buf[0..];
     var at: usize = 0;
     var wrote = false;
@@ -511,7 +511,7 @@ pub fn loadTimeConfig() void {
 
     arena_mod.reset(&g_work_arena);
     if (joinPath(baseSlice(), TIME_INI_NAME, tmp[0..])) |ini| {
-        const body = file_mod.readAll(&g_work_arena, ini) catch "";
+        const body = file_mod.readAll(&g_work_arena, ini) catch g_work_arena_buf[0..0];
         if (body.len > 0) parseTimeBody(body);
     }
     arena_mod.reset(&g_work_arena);
@@ -621,7 +621,7 @@ pub fn loadResidentConfig() void {
     arena_mod.reset(&g_work_arena);
     var tmp: [PATH_BUF]u8 = undefined;
     if (joinPath(baseSlice(), INI_NAME, tmp[0..])) |ini| {
-        const body = file_mod.readAll(&g_work_arena, ini) catch "";
+        const body = file_mod.readAll(&g_work_arena, ini) catch g_work_arena_buf[0..0];
         if (body.len > 0) parseResidentBody(body);
     }
     arena_mod.reset(&g_work_arena);

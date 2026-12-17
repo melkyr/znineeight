@@ -224,7 +224,7 @@ fn runMessageLoop(r: *resident.Resident) void {
 fn run() void {
     const r = resident.open("z98clip", TASKS[0..]) catch {
         clip.logLine(&g_clip, "z98clip: resident open failed");
-        os.exit(EXIT_FAIL);
+        @exit(@intCast(u8, EXIT_FAIL));
     };
     g_start_ms = time.ticksMs();
     g_ttl_ms = clip.ttlSecondsOf(&g_clip) * 1000;

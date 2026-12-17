@@ -83,10 +83,10 @@ fn failReadSize() i64 {
     return -1;
 }
 
-fn failReadAll(oom: bool) []const u8 {
+fn failReadAll(oom: bool, empty: []u8) []u8 {
     if (oom) failOom();
     fail(CANT_READ);
-    return "";
+    return empty;
 }
 
 fn failGpa() std.gpa.Gpa {
@@ -233,7 +233,7 @@ fn readArchive(g: *std.gpa.Gpa, path: []const u8) []const u8 {
     if (n == 0) fail(NOT_ZIP);
     const p = std.gpa.gpaAlloc(g, n, 8) orelse oomPtr();
     var src_arena = std.arena.init(p[0..n]);
-    const src = file_mod.readAll(&src_arena, path) catch |e| failReadAll(e == error.OutOfMemory);
+    const src = file_mod.readAll(&src_arena, path) catch |e| failReadAll(e == error.OutOfMemory, p[0..0]);
     return src;
 }
 
@@ -276,7 +276,12 @@ fn doExtract(g: *std.gpa.Gpa, archive_path: []const u8, outdir: []const u8) void
         const entry = entries[i];
         if (isDirEntry(entry.name)) continue;
         var name_buf: [NAME_BUF]u8 = undefined;
-        const name_len = path83.sanitizeFilename(entry.name, name_buf[0..]) catch failReject(entry.name);
+        const name_len = path83.sanitizeFilename(entry.name, name_buf[0..]) catch {
+            write(REJECT_PRE);
+            write(entry.name);
+            write("\n");
+            @exit(@intCast(u8, EXIT_FAIL));
+        };
         var path_buf: [PATH_BUF]u8 = undefined;
         const path = joinPath(outdir, name_buf[0..name_len], path_buf[0..]) orelse failPathTooLong();
 

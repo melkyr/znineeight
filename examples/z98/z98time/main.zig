@@ -393,7 +393,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         }
         const status = sync.timeStatus(&arena, cfg) catch |e| {
             writeStr("z98time: state failure\n");
-            os.exit(syncErrExit(e));
+            @exit(@intCast(u8, syncErrExit(e)));
         };
         writeStr("rtc=");
         std.fmt.printI64(time.wallClockUnix());
@@ -422,7 +422,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     if (common_cli.eq(mode, "--ensure")) {
         const status = sync.timeEnsure(&arena, cfg) catch |e| {
             writeStr("z98time: ensure failure\n");
-            os.exit(syncErrExit(e));
+            @exit(@intCast(u8, syncErrExit(e)));
         };
         writeStr("ensure=");
         writeStr(statusName(status));
