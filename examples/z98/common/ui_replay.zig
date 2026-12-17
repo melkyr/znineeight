@@ -14,6 +14,7 @@ const gfx = @import("std_gfx.zig");
 const parse = @import("std_parse.zig");
 
 pub const FIELD_COUNT: usize = 14;
+pub const KEY_F1: u16 = 0x70;
 
 fn eql(a: []const u8, b: []const u8) bool {
     if (a.len != b.len) return false;

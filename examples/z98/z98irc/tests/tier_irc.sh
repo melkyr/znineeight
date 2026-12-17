@@ -278,10 +278,10 @@ elif [ "$PROD_CLI_OK" -eq 1 ] \
     && grep -Fq "IRC dcc=ignored" "$d.log" \
     && grep -Fq "IRC overlong=discarded" "$d.log" \
     && grep -Fq "IRC classic512=accepted classic513=rejected" "$d.log" \
-    && grep -Eq "IRC messages=1000[0-9]" "$d.log" \
+    && grep -Fq "IRC messages=10009" "$d.log" \
     && grep -Fq "IRC ring=2000" "$d.log" \
-    && grep -Fq "IRC ring_first=msg 8001" "$d.log" \
-    && grep -Fq "IRC ring_last=msg 10000" "$d.log" \
+    && grep -Fq "IRC ring_first=msg 8006" "$d.log" \
+    && grep -Fq "IRC ring_last=x" "$d.log" \
     && grep -Eq "IRC rle_runs=[1-9][0-9]*" "$d.log" \
     && grep -Fq "IRC rle=ok" "$d.log" \
     && grep -Eq "IRC pane=virtual count=200[0-9]" "$d.log" \
@@ -297,6 +297,8 @@ elif [ "$PROD_CLI_OK" -eq 1 ] \
     && grep -Fq "IRC reconnect=0" "$d.log" \
     && grep -Fq "Welcome topic" "$d/screen.txt" \
     && grep -Fq "msg 10000" "$d/screen.txt" \
+    && grep -Fq "<z98nick> regular" "$d/screen.txt" \
+    && grep -Fq "<z98nick> x" "$d/screen.txt" \
     && ! grep -Fq "INJECTED" "$d.log" \
     && ! grep -Fq "cap513" "$d.log" \
     && ! grep -Fq "secretpass" "$d.log"; then
@@ -760,6 +762,334 @@ if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.l
 else
     fail_case "long-line/UTF-8 case"
     fail_log longline_utf8
+fi
+
+# ---------------------------------------------------------------------------
+# F2: local echo, F1/slash help, and /list.
+# ---------------------------------------------------------------------------
+help_tokens_ok() {
+    for tok in surface panel text muted field ok warn status alt link accent2 accent3 accent4 select attention bright; do
+        grep -Fq "$tok" "$1" || return 1
+    done
+    return 0
+}
+
+d=$(new_case echo_send_ok)
+cat >"$d/server.bin" <<'EOF'
+:server CAP * LS :multi-prefix sasl
+:server CAP * ACK :multi-prefix sasl
+:server 001 z98nick :Welcome to TestNet
+:alice!u@h PRIVMSG #z98 :seed
+EOF
+cat >"$d/events.txt" <<'EOF'
+focus_in 5 0 0 0 0 0 0 0 0 0 0 2000 100 40
+char 0 104 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 101 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 108 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 108 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 111 0 0 0 0 0 0 0 0 0 2100 100 40
+key 0 0 13 0 0 0 0 0 0 0 2200 100 40
+EOF
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "IRC SEND PRIVMSG #z98 :hello" "$d.log" \
+    && grep -Fq "IRC ring=2" "$d.log" \
+    && grep -Fq "IRC ring_last=hello" "$d.log" \
+    && grep -Fq "IRC messages=2" "$d.log" \
+    && grep -Fq "<z98nick> hello" "$d/screen.txt"; then
+    pass_case "echo: successful PRIVMSG appends own nick/text once"
+else
+    fail_case "echo send case"
+    fail_log echo_send_ok
+fi
+
+d=$(new_case echo_me_action)
+cat >"$d/server.bin" <<'EOF'
+:server CAP * LS :multi-prefix sasl
+:server CAP * ACK :multi-prefix sasl
+:server 001 z98nick :Welcome to TestNet
+:alice!u@h PRIVMSG #z98 :seed
+EOF
+cat >"$d/events.txt" <<'EOF'
+focus_in 5 0 0 0 0 0 0 0 0 0 0 2000 100 40
+char 0 47 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 109 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 101 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 32 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 119 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 97 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 118 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 101 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 115 0 0 0 0 0 0 0 0 0 2100 100 40
+key 0 0 13 0 0 0 0 0 0 0 2200 100 40
+EOF
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "IRC ring=2" "$d.log" \
+    && grep -Fq "IRC ring_last=waves" "$d.log" \
+    && grep -Fq "IRC messages=2" "$d.log" \
+    && grep -Fq "* z98nick waves" "$d/screen.txt"; then
+    pass_case "echo: /me ACTION appends once as action"
+else
+    fail_case "echo action case"
+    fail_log echo_me_action
+fi
+
+d=$(new_case echo_fail_no_echo)
+set_scenario "$d" send_fail
+cat >"$d/events.txt" <<'EOF'
+focus_in 5 0 0 0 0 0 0 0 0 0 0 2000 100 40
+char 0 104 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 101 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 108 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 108 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 111 0 0 0 0 0 0 0 0 0 2100 100 40
+key 0 0 13 0 0 0 0 0 0 0 2200 100 40
+EOF
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Eq "IRC send_fail=[1-9][0-9]* send_ok=0" "$d.log" \
+    && grep -Fq "IRC ring=1" "$d.log" \
+    && grep -Fq "IRC ring_last=sendfail-seed" "$d.log" \
+    && grep -Fq "IRC messages=1" "$d.log" \
+    && grep -Fq "notice=send failed" "$d.log" \
+    && grep -Fq "IRC input=hello" "$d.log" \
+    && ! grep -Fq "<z98nick> hello" "$d/screen.txt"; then
+    pass_case "echo: failed send appends nothing"
+else
+    fail_case "echo send failure case"
+    fail_log echo_fail_no_echo
+fi
+
+d=$(new_case echo_flood_no_echo)
+cat >"$d/server.bin" <<'EOF'
+:server CAP * LS :multi-prefix sasl
+:server CAP * ACK :multi-prefix sasl
+:server 001 z98nick :Welcome to TestNet
+:alice!u@h PRIVMSG #z98 :seed
+EOF
+cat >"$d/events.txt" <<'EOF'
+focus_in 5 0 0 0 0 0 0 0 0 0 0 2000 100 40
+char 0 97 0 0 0 0 0 0 0 0 0 2000 100 40
+key 0 0 13 0 0 0 0 0 0 0 2000 100 40
+char 0 98 0 0 0 0 0 0 0 0 0 2000 100 40
+key 0 0 13 0 0 0 0 0 0 0 2000 100 40
+char 0 99 0 0 0 0 0 0 0 0 0 2000 100 40
+key 0 0 13 0 0 0 0 0 0 0 2000 100 40
+char 0 100 0 0 0 0 0 0 0 0 0 2000 100 40
+key 0 0 13 0 0 0 0 0 0 0 2000 100 40
+char 0 101 0 0 0 0 0 0 0 0 0 2000 100 40
+key 0 0 13 0 0 0 0 0 0 0 2000 100 40
+char 0 102 0 0 0 0 0 0 0 0 0 2000 100 40
+key 0 0 13 0 0 0 0 0 0 0 2000 100 40
+EOF
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "IRC flood allowed=5 denied=1" "$d.log" \
+    && grep -Fq "IRC ring=6" "$d.log" \
+    && grep -Fq "IRC ring_last=e" "$d.log" \
+    && grep -Fq "IRC messages=6" "$d.log" \
+    && grep -Fq "IRC input=f" "$d.log" \
+    && ! grep -Fq "<z98nick> f" "$d/screen.txt"; then
+    pass_case "echo: flood-denied send appends nothing"
+else
+    fail_case "echo flood denial case"
+    fail_log echo_flood_no_echo
+fi
+
+d=$(new_case echo_server_own_nick)
+cat >"$d/server.bin" <<'EOF'
+:server CAP * LS :multi-prefix sasl
+:server CAP * ACK :multi-prefix sasl
+:server 001 z98nick :Welcome to TestNet
+:z98nick!u@h PRIVMSG #z98 :server-echo
+EOF
+printf '# idle\n' >"$d/events.txt"
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "IRC ring=1" "$d.log" \
+    && grep -Fq "IRC ring_last=server-echo" "$d.log" \
+    && grep -Fq "IRC messages=1" "$d.log" \
+    && grep -Fq "<z98nick> server-echo" "$d/screen.txt"; then
+    pass_case "echo: server-originated own-nick message renders normally"
+else
+    fail_case "server own-nick case"
+    fail_log echo_server_own_nick
+fi
+
+d=$(new_case help_f1_open)
+cat >"$d/server.bin" <<'EOF'
+:server CAP * LS :multi-prefix sasl
+:server CAP * ACK :multi-prefix sasl
+:server 001 z98nick :Welcome to TestNet
+EOF
+cat >"$d/events.txt" <<'EOF'
+focus_in 5 0 0 0 0 0 0 0 0 0 0 2000 100 40
+key 0 0 112 0 0 0 0 0 0 0 2100 100 40
+key 0 0 9 0 0 0 0 0 0 0 2200 100 40
+key 0 0 9 1 0 0 0 0 0 0 2300 100 40
+EOF
+help_f1_screen="$d/screen.txt"
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "focus=18" "$d.log" \
+    && grep -Fq "z98irc help  F1/Esc/Enter close" "$d/screen.txt" \
+    && grep -Fq "Keys: Enter send  Tab complete/focus  Shift+Tab focus" "$d/screen.txt" \
+    && grep -Fq "F1 help  Esc close  PgUp/PgDn scroll  Home/End  Up/Down" "$d/screen.txt" \
+    && grep -Fq "Commands: /help  /list  /me <text>  /join <#channel>  /quit" "$d/screen.txt" \
+    && grep -Fq "Colour legend: surface panel text muted field ok warn status" "$d/screen.txt" \
+    && grep -Fq "alt link accent2 accent3 accent4 select attention bright" "$d/screen.txt" \
+    && help_tokens_ok "$d/screen.txt" \
+    && grep -Fq "/commands" "$d/screen.txt"; then
+    pass_case "help: F1 opens focus-trapped help with key map, commands, legend"
+else
+    fail_case "F1 help open case"
+    fail_log help_f1_open
+fi
+
+d=$(new_case help_slash)
+cat >"$d/server.bin" <<'EOF'
+:server CAP * LS :multi-prefix sasl
+:server CAP * ACK :multi-prefix sasl
+:server 001 z98nick :Welcome to TestNet
+EOF
+cat >"$d/events.txt" <<'EOF'
+focus_in 5 0 0 0 0 0 0 0 0 0 0 2000 100 40
+char 0 47 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 104 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 101 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 108 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 112 0 0 0 0 0 0 0 0 0 2100 100 40
+key 0 0 13 0 0 0 0 0 0 0 2200 100 40
+EOF
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "focus=18" "$d.log" \
+    && grep -Fq "IRC ring=0" "$d.log" \
+    && ! grep -Fq "IRC ring_last=" "$d.log" \
+    && cmp -s "$help_f1_screen" "$d/screen.txt"; then
+    pass_case "/help opens the same overlay as F1 with no system-line duplicate"
+else
+    fail_case "/help routing case"
+    fail_log help_slash
+fi
+
+d=$(new_case help_f1_close)
+cat >"$d/server.bin" <<'EOF'
+:server CAP * LS :multi-prefix sasl
+:server CAP * ACK :multi-prefix sasl
+:server 001 z98nick :Welcome to TestNet
+EOF
+cat >"$d/events.txt" <<'EOF'
+focus_in 5 0 0 0 0 0 0 0 0 0 0 2000 100 40
+key 0 0 112 0 0 0 0 0 0 0 2100 100 40
+key 0 0 112 0 0 0 0 0 0 0 2200 100 40
+EOF
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "focus=5" "$d.log" \
+    && ! grep -Fq "z98irc help" "$d/screen.txt" \
+    && grep -Fq "Enter send" "$d/screen.txt" \
+    && grep -Fq "F1 help" "$d/screen.txt" \
+    && grep -Fq "/commands" "$d/screen.txt"; then
+    pass_case "help: F1 closes and restores input focus; hint advertises help/commands"
+else
+    fail_case "F1 help close case"
+    fail_log help_f1_close
+fi
+
+d=$(new_case help_esc_close)
+cat >"$d/server.bin" <<'EOF'
+:server CAP * LS :multi-prefix sasl
+:server CAP * ACK :multi-prefix sasl
+:server 001 z98nick :Welcome to TestNet
+EOF
+cat >"$d/events.txt" <<'EOF'
+focus_in 5 0 0 0 0 0 0 0 0 0 0 2000 100 40
+key 0 0 112 0 0 0 0 0 0 0 2100 100 40
+key 0 0 27 0 0 0 0 0 0 0 2200 100 40
+EOF
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "focus=5" "$d.log" \
+    && ! grep -Fq "z98irc help" "$d/screen.txt" \
+    && grep -Fq "/commands" "$d/screen.txt"; then
+    pass_case "help: Esc closes and restores input focus"
+else
+    fail_case "Esc help close case"
+    fail_log help_esc_close
+fi
+
+d=$(new_case help_enter_close)
+cat >"$d/server.bin" <<'EOF'
+:server CAP * LS :multi-prefix sasl
+:server CAP * ACK :multi-prefix sasl
+:server 001 z98nick :Welcome to TestNet
+EOF
+cat >"$d/events.txt" <<'EOF'
+focus_in 5 0 0 0 0 0 0 0 0 0 0 2000 100 40
+key 0 0 112 0 0 0 0 0 0 0 2100 100 40
+key 0 0 13 0 0 0 0 0 0 0 2200 100 40
+EOF
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "focus=5" "$d.log" \
+    && ! grep -Fq "z98irc help" "$d/screen.txt" \
+    && grep -Fxq "IRC input=" "$d.log" \
+    && grep -Fq "/commands" "$d/screen.txt"; then
+    pass_case "help: Enter closes and restores input focus"
+else
+    fail_case "Enter help close case"
+    fail_log help_enter_close
+fi
+
+d=$(new_case list_basic)
+cat >"$d/server.bin" <<'EOF'
+:server CAP * LS :multi-prefix sasl
+:server CAP * ACK :multi-prefix sasl
+:server 001 z98nick :Welcome to TestNet
+:server 321 z98nick Channel :Users Name
+:server 322 z98nick #z98 42 :Topic one
+:server 322 z98nick #other 7 :
+:server 323 z98nick :End of LIST
+EOF
+cat >"$d/events.txt" <<'EOF'
+focus_in 5 0 0 0 0 0 0 0 0 0 0 2000 100 40
+char 0 47 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 108 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 105 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 115 0 0 0 0 0 0 0 0 0 2100 100 40
+char 0 116 0 0 0 0 0 0 0 0 0 2100 100 40
+key 0 0 13 0 0 0 0 0 0 0 2200 100 40
+EOF
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "IRC SEND LIST" "$d.log" \
+    && grep -Fq "IRC ring=4" "$d.log" \
+    && grep -Fq "IRC ring_first=list start" "$d.log" \
+    && grep -Fq "IRC ring_last=list end" "$d.log" \
+    && grep -Fq "list start" "$d/screen.txt" \
+    && grep -Fq "list #z98 42 Topic one" "$d/screen.txt" \
+    && grep -Fq "list #other 7" "$d/screen.txt" \
+    && grep -Fq "list end" "$d/screen.txt"; then
+    pass_case "/list sends LIST and parses 321/322/323 into system lines"
+else
+    fail_case "/list basic case"
+    fail_log list_basic
+fi
+
+d=$(new_case list_bounded)
+{
+    echo ":server CAP * LS :multi-prefix sasl"
+    echo ":server CAP * ACK :multi-prefix sasl"
+    echo ":server 001 z98nick :Welcome to TestNet"
+    echo ":server 321 z98nick Channel :Users Name"
+    n=1
+    while [ "$n" -le 140 ]; do
+        echo ":server 322 z98nick #c$n $n :topic$n"
+        n=$((n + 1))
+    done
+    echo ":server 323 z98nick :End of LIST"
+} >"$d/server.bin"
+printf '# idle\n' >"$d/events.txt"
+if ( cd "$d" && timeout 240 wine "$REPLAY_EXE" --test-events events.txt ) >"$d.log" 2>&1 \
+    && grep -Fq "IRC ring=130" "$d.log" \
+    && grep -Fq "IRC ring_last=list end (truncated)" "$d.log" \
+    && grep -Fq "#c128 128 topic128" "$d/screen.txt" \
+    && ! grep -Fq "#c129 129 topic129" "$d/screen.txt"; then
+    pass_case "/list 322 output is bounded per response"
+else
+    fail_case "/list bounded case"
+    fail_log list_bounded
 fi
 
 finish

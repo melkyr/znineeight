@@ -39,7 +39,12 @@ clipboard copy/cut/paste (`Ctrl+A/C/X/V`). The shared UI folds UTF-8 display
 cells to the 8-bit cell grid and wraps long messages into virtual rows; the
 scrollback pane keeps the user's position until they return to the bottom.
 `Tab` completes a nick only without modifiers; `Shift+Tab` moves focus, and
-`PageUp`/`PageDown`/`End` scroll the message pane.
+`PageUp`/`PageDown`/`End` scroll the message pane. `F1` (and `/help`) opens the
+focus-trapped help overlay with the key map, slash commands, and 16-token
+colour legend; `F1`, `Esc`, or `Enter` closes it and returns focus to the
+input. The hint row advertises `Enter send`, `F1 help`, and `/commands`.
+Successful sent messages echo locally once; failed or flood-denied sends append
+nothing, and `/list` renders bounded 321/322/323 system lines.
 
 ## Status
 

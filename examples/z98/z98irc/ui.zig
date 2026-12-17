@@ -30,8 +30,24 @@ const W_SPLIT: u16 = 7;
 const W_HINT: u16 = 8;
 const W_SCROLL: u16 = 9;
 const W_MSG: u16 = 3;
+const W_HELP: u16 = 10;
+const W_HELP_TITLE: u16 = 11;
+const W_HELP_KEYS1: u16 = 12;
+const W_HELP_KEYS2: u16 = 13;
+const W_HELP_KEYS3: u16 = 14;
+const W_HELP_CMDS: u16 = 15;
+const W_HELP_LEG1: u16 = 16;
+const W_HELP_LEG2: u16 = 17;
+const W_HELP_CLOSE: u16 = 18;
 
-const HINT_TEXT: []const u8 = "Tab complete  PgUp/PgDn scroll  End latest  Ctrl+C/V copy/paste";
+const HINT_TEXT: []const u8 = "Enter send  F1 help  /commands  Tab complete  PgUp/PgDn scroll  End  Ctrl+C/V";
+const HELP_TITLE: []const u8 = "z98irc help  F1/Esc/Enter close";
+const HELP_KEYS1: []const u8 = "Keys: Enter send  Tab complete/focus  Shift+Tab focus";
+const HELP_KEYS2: []const u8 = "      F1 help  Esc close  PgUp/PgDn scroll  Home/End  Up/Down";
+const HELP_KEYS3: []const u8 = "      Ctrl+A/C/X/V edit  Left/Right caret  wheel scroll";
+const HELP_CMDS: []const u8 = "Commands: /help  /list  /me <text>  /join <#channel>  /quit";
+const HELP_LEG1: []const u8 = "Colour legend: surface panel text muted field ok warn status";
+const HELP_LEG2: []const u8 = "  alt link accent2 accent3 accent4 select attention bright";
 const KEY_PGUP: u16 = 0x21;
 const KEY_PGDN: u16 = 0x22;
 
@@ -62,6 +78,8 @@ var g_split_dragging: bool = false;
 var g_reconnect_remaining: u32 = 0;
 var g_notice_buf: [64]u8 = undefined;
 var g_notice_len: usize = 0;
+var g_help_open: bool = false;
+var g_help_saved_focus: u16 = 0;
 
 var g_input_buf: [irc.INPUT_MAX]u8 = undefined;
 var g_status_buf: [STATUS_MAX]u8 = undefined;
@@ -94,6 +112,8 @@ pub fn client() *irc.Client {
 pub fn initState() void {
     g_arena = arena_mod.init(g_arena_buf[0..]);
     g_fold = text_fold.initSession();
+    g_help_open = false;
+    g_help_saved_focus = 0;
 }
 
 pub fn initGfx(g: *gfx.Gfx) void {
@@ -575,6 +595,7 @@ fn applySplitterDrag() void {
 pub fn layoutAndDraw(now_ms: u32) void {
     applySplitterDrag();
     std_ui.uiLayout(&g_ui);
+    placeHelp();
     if (findWidget(W_MSG)) |idx| {
         var wrap = g_ui.widgets[idx].w;
         if (wrap < 8) wrap = 8;
@@ -616,15 +637,124 @@ fn sendActionLine(text: []const u8) bool {
     return irc.send(&g_client, buf[0..at]);
 }
 
+fn setFocus(id: u16) void {
+    g_ui.focus = id;
+    var i: usize = 0;
+    while (i < std_ui.MAX_WIDGETS) : (i += 1) g_ui.states[i].focused = false;
+    i = 0;
+    while (i < g_ui.widget_count) : (i += 1) {
+        if (g_ui.widgets[i].id == id and (g_ui.widgets[i].flags & 1) != 0 and
+            (g_ui.widgets[i].flags & 4) == 0)
+        {
+            g_ui.states[i].focused = true;
+        }
+    }
+}
+
+fn isHelpWidget(id: u16) bool {
+    return id >= W_HELP and id <= W_HELP_CLOSE;
+}
+
+fn setWidgetRect(id: u16, x: i32, y: i32, w: i32, h: i32) void {
+    const idx = findWidget(id) orelse return;
+    g_ui.widgets[idx].x = x;
+    g_ui.widgets[idx].y = y;
+    g_ui.widgets[idx].w = w;
+    g_ui.widgets[idx].h = h;
+}
+
+fn setHelpVisible(v: bool) void {
+    var i: usize = 0;
+    while (i < g_ui.widget_count) : (i += 1) {
+        const id = g_ui.widgets[i].id;
+        if (!isHelpWidget(id)) continue;
+        if (id == W_HELP_CLOSE) {
+            g_ui.widgets[i].flags = if (v) (1 | 8) else (4 | 1 | 8);
+        } else {
+            g_ui.widgets[i].flags = if (v) 0 else 4;
+        }
+        if (!v) {
+            g_ui.widgets[i].x = 0;
+            g_ui.widgets[i].y = 0;
+            g_ui.widgets[i].w = 0;
+            g_ui.widgets[i].h = 0;
+        }
+    }
+}
+
+fn openHelp() void {
+    if (g_help_open) return;
+    g_help_saved_focus = g_ui.focus;
+    g_help_open = true;
+    setHelpVisible(true);
+    g_ui.modal_count = 1;
+    g_ui.modals[0] = W_HELP;
+    setFocus(W_HELP_CLOSE);
+}
+
+fn closeHelp() void {
+    if (!g_help_open) return;
+    g_help_open = false;
+    g_ui.modal_count = 0;
+    g_ui.modals[0] = 0;
+    setHelpVisible(false);
+    if (g_help_saved_focus == 0) g_help_saved_focus = W_INPUT;
+    setFocus(g_help_saved_focus);
+}
+
+fn onHelpClose(ctx: *void, id: u16, ev: *const std_ui.UiEvent) bool {
+    _ = ctx;
+    _ = id;
+    if (ev.kind == .key and ev.code == std_ui.KEY_ENTER) {
+        closeHelp();
+        return true;
+    }
+    if (ev.kind == .mouse_up) {
+        closeHelp();
+        return true;
+    }
+    return false;
+}
+
+fn placeHelp() void {
+    if (!g_help_open) return;
+    const cols: i32 = @intCast(i32, g_ui.cols);
+    const rows: i32 = @intCast(i32, g_ui.rows);
+    var w: i32 = 76;
+    if (w > cols - 4) w = cols - 4;
+    if (w < 20) w = 20;
+    const h: i32 = 11;
+    const x = (cols - w) / 2;
+    const y = (rows - h) / 2;
+    setWidgetRect(W_HELP, x, y, w, h);
+    setWidgetRect(W_HELP_TITLE, x + 2, y + 1, w - 4, 1);
+    setWidgetRect(W_HELP_KEYS1, x + 2, y + 2, w - 4, 1);
+    setWidgetRect(W_HELP_KEYS2, x + 2, y + 3, w - 4, 1);
+    setWidgetRect(W_HELP_KEYS3, x + 2, y + 4, w - 4, 1);
+    setWidgetRect(W_HELP_CMDS, x + 2, y + 5, w - 4, 1);
+    setWidgetRect(W_HELP_LEG1, x + 2, y + 6, w - 4, 1);
+    setWidgetRect(W_HELP_LEG2, x + 2, y + 7, w - 4, 1);
+    setWidgetRect(W_HELP_CLOSE, x + 2, y + 9, 22, 1);
+}
+
 fn submitInput() void {
     var buf: [irc.INPUT_MAX]u8 = undefined;
     const text = extractInput(buf[0..]);
     if (text.len == 0) return;
     if (text[0] == '/') {
         var ok = true;
-        if (startsWith(text, "/me ") and text.len > 4) {
+        if (common_cli.eq(text, "/help")) {
+            openHelp();
+        } else if (common_cli.eq(text, "/list")) {
+            ok = irc.send(&g_client, "LIST");
+            if (ok) {
+                g_client.list_shown = 0;
+                g_client.list_dropped = 0;
+            }
+        } else if (startsWith(text, "/me ") and text.len > 4) {
             if (irc.floodAllow(&g_client, g_now_ms)) {
                 ok = sendActionLine(text[4..]);
+                if (ok) irc.pushMessage(&g_client, .action, g_client.nick[0..g_client.nick_len], text[4..], g_now_ms);
             } else {
                 setNotice("flood denied");
             }
@@ -653,6 +783,7 @@ fn submitInput() void {
         return;
     }
     if (sendUserLine(text)) {
+        irc.pushMessage(&g_client, .chat, g_client.nick[0..g_client.nick_len], text, g_now_ms);
         irc.historyPush(&g_client, text);
         clearInput();
     } else {
@@ -746,6 +877,17 @@ pub fn normalizeEventCode(ev: *std_ui.UiEvent) void {
 
 pub fn globalShortcut(ev: *const std_ui.UiEvent) bool {
     if (ev.kind != .key) return false;
+    if (g_help_open) {
+        if (ev.code == ui_replay.KEY_F1 or ev.code == std_ui.KEY_ESC or ev.code == std_ui.KEY_ENTER) {
+            closeHelp();
+            return true;
+        }
+        return false;
+    }
+    if (ev.code == ui_replay.KEY_F1) {
+        openHelp();
+        return true;
+    }
     if (ev.code == std_ui.KEY_TAB and g_ui.focus == W_INPUT and
         (ev.mods & (std_ui.MOD_SHIFT | std_ui.MOD_CTRL | std_ui.MOD_ALT | std_ui.MOD_META)) == 0)
     {
@@ -808,9 +950,9 @@ pub fn handleRawEvent(raw: *const gfx.Event, now_ms: u32) void {
 // ---------------------------------------------------------------------------
 
 pub fn buildWidgets(backend_in: std_ui.UiBackend) void {
-    var widgets: [9]std_ui.Widget = undefined;
+    var widgets: [18]std_ui.Widget = undefined;
     var i: usize = 0;
-    while (i < 9) : (i += 1) {
+    while (i < 18) : (i += 1) {
         widgets[i] = std_ui.Widget{
             .id = 0,
             .parent = 0,
@@ -1000,6 +1142,177 @@ pub fn buildWidgets(backend_in: std_ui.UiBackend) void {
         .edit_cap = 0,
         .items = &g_msg_items,
         .on_event = onMsg,
+        .app = @ptrCast(*void, &g_client),
+    };
+    widgets[9] = std_ui.Widget{
+        .id = W_HELP,
+        .parent = 0,
+        .kind = .panel,
+        .dock = .none,
+        .want_w = 0,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 4,
+        .text = "",
+        .edit_buf = g_input_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_msg_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_client),
+    };
+    widgets[10] = std_ui.Widget{
+        .id = W_HELP_TITLE,
+        .parent = W_HELP,
+        .kind = .label,
+        .dock = .none,
+        .want_w = 0,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 4,
+        .text = HELP_TITLE,
+        .edit_buf = g_input_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_msg_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_client),
+    };
+    widgets[11] = std_ui.Widget{
+        .id = W_HELP_KEYS1,
+        .parent = W_HELP,
+        .kind = .label,
+        .dock = .none,
+        .want_w = 0,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 4,
+        .text = HELP_KEYS1,
+        .edit_buf = g_input_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_msg_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_client),
+    };
+    widgets[12] = std_ui.Widget{
+        .id = W_HELP_KEYS2,
+        .parent = W_HELP,
+        .kind = .label,
+        .dock = .none,
+        .want_w = 0,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 4,
+        .text = HELP_KEYS2,
+        .edit_buf = g_input_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_msg_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_client),
+    };
+    widgets[13] = std_ui.Widget{
+        .id = W_HELP_KEYS3,
+        .parent = W_HELP,
+        .kind = .label,
+        .dock = .none,
+        .want_w = 0,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 4,
+        .text = HELP_KEYS3,
+        .edit_buf = g_input_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_msg_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_client),
+    };
+    widgets[14] = std_ui.Widget{
+        .id = W_HELP_CMDS,
+        .parent = W_HELP,
+        .kind = .label,
+        .dock = .none,
+        .want_w = 0,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 4,
+        .text = HELP_CMDS,
+        .edit_buf = g_input_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_msg_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_client),
+    };
+    widgets[15] = std_ui.Widget{
+        .id = W_HELP_LEG1,
+        .parent = W_HELP,
+        .kind = .label,
+        .dock = .none,
+        .want_w = 0,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 4,
+        .text = HELP_LEG1,
+        .edit_buf = g_input_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_msg_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_client),
+    };
+    widgets[16] = std_ui.Widget{
+        .id = W_HELP_LEG2,
+        .parent = W_HELP,
+        .kind = .label,
+        .dock = .none,
+        .want_w = 0,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 4,
+        .text = HELP_LEG2,
+        .edit_buf = g_input_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_msg_items,
+        .on_event = noEvent,
+        .app = @ptrCast(*void, &g_client),
+    };
+    widgets[17] = std_ui.Widget{
+        .id = W_HELP_CLOSE,
+        .parent = W_HELP,
+        .kind = .button,
+        .dock = .none,
+        .want_w = 0,
+        .want_h = 0,
+        .x = 0,
+        .y = 0,
+        .w = 0,
+        .h = 0,
+        .flags = 4 | 1 | 8,
+        .text = "Close (F1/Esc/Enter)",
+        .edit_buf = g_input_buf[0..0],
+        .edit_cap = 0,
+        .items = &g_msg_items,
+        .on_event = onHelpClose,
         .app = @ptrCast(*void, &g_client),
     };
     std_ui.uiInit(&g_ui, backend_in, &g_arena, widgets[0..]);

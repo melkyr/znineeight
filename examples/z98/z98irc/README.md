@@ -51,6 +51,14 @@ and overrides the profile value.
   while no credential uses free-nick registration without SASL;
 - NICK/USER, 001 join, PING/PONG; a `433` taken nick without a credential is
   surfaced (`nick_in_use`) and stays unregistered rather than hanging;
+- local echo appends successful `PRIVMSG` and `/me` ACTION messages once with
+  the own nick and timestamp; failed or flood-denied sends append nothing;
+  `echo-message` is not negotiated and server own-nick messages render normally;
+- `/help` opens the same focus-trapped F1 help overlay (full key map, slash
+  commands, 16-token colour legend; close with F1/Esc/Enter); `/list` sends
+  `LIST` and renders 321/322/323 as bounded system lines (at most 128 `322`
+  entries per response, truncated marker on 323); the hint row advertises
+  `Enter send`, `F1 help`, and `/commands`;
 - input history, flood token bucket, async reconnect/backoff status shown in
   the status bar, and send-failure feedback that keeps the input for retry;
 - overlong lines discarded; 512-byte classic and 8192-byte IRCv3 caps;
@@ -80,10 +88,14 @@ from the connection config plus a TLS 1.2 server-flight rejection, time-ensure,
 CAP LS 302 accumulation/SASL success and failure, free-nick registration,
 taken nick without password, `--join` override and missing/invalid channel
 rejection, registration/join/PING, 10k messages, the RLE
-ring, completion/history/flood, reconnect/backoff and reconnect status,
+ring, completion/history/flood, local echo of successful `PRIVMSG`/`/me`
+(no echo on failed or flood-denied sends, server own-nick messages rendered
+normally), reconnect/backoff and reconnect status,
 exact-8192-prefix and CR-boundary overflow discard across a split would-block
 with a valid max-length line, classic caps, ISUPPORT, DCC ignore, credential
-set/load/forget/redaction, and the full UI contract: wheel/PageUp/End scrollback,
+set/load/forget/redaction, F1 and `/help` overlay open/close/focus-trap/content
+(including `/list` 321/322/323 bounded output), and the full UI contract:
+wheel/PageUp/End scrollback,
 auto-follow hold/follow, proportional scrollbar drag, tabs, splitter, Tab and
 Shift+Tab focus, caret/clipboard editing, send-failure feedback, long-line
 wrapping, and UTF-8 display folding. The replay uses live Win32 virtual-key and

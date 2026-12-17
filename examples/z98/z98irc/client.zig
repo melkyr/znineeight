@@ -17,6 +17,7 @@ const std_irc = @import("std_irc.zig");
 
 pub const RING_MAX: usize = 2000;
 pub const LINE_MAX: usize = 512;
+pub const LIST_MAX: usize = 128;
 pub const NICK_MAX: usize = 256;
 pub const NICK_LEN: usize = 64;
 pub const RUN_MAX: usize = 16;
@@ -128,6 +129,8 @@ pub const Client = struct {
     classic512: u32,
     classic513: u32,
     chat_count: u32,
+    list_shown: usize,
+    list_dropped: usize,
     rle_runs: u32,
     hist: [HIST_MAX * INPUT_MAX]u8,
     hist_len: [HIST_MAX]usize,
@@ -276,6 +279,8 @@ pub fn init(c: *Client, nick: []const u8, user: []const u8, realname: []const u8
     c.classic512 = 0;
     c.classic513 = 0;
     c.chat_count = 0;
+    c.list_shown = 0;
+    c.list_dropped = 0;
     c.rle_runs = 0;
     c.hist_count = 0;
     c.hist_pos = 0;
@@ -654,9 +659,63 @@ fn handlePrivmsg(c: *Client, msg: *const std_irc.IrcMessage, now_ms: u32) void {
     pushMessage(c, .chat, src, body, now_ms);
 }
 
+fn handleList(c: *Client, msg: *const std_irc.IrcMessage, now_ms: u32) void {
+    if (eq(msg.command, "321")) {
+        c.list_shown = 0;
+        c.list_dropped = 0;
+        var buf: [64]u8 = undefined;
+        var at: usize = 0;
+        appendOut(buf[0..], &at, "list start");
+        if (msg.trailing.len > 0) {
+            addSpace(buf[0..], &at);
+            appendOut(buf[0..], &at, msg.trailing);
+        }
+        pushMessage(c, .system, "", buf[0..at], now_ms);
+        return;
+    }
+    if (eq(msg.command, "322")) {
+        if (c.list_shown >= LIST_MAX) {
+            c.list_dropped += 1;
+            return;
+        }
+        var buf: [LINE_MAX]u8 = undefined;
+        var at: usize = 0;
+        appendOut(buf[0..], &at, "list");
+        var chan: []const u8 = "";
+        if (msg.param_count >= 2) chan = msg.params[1];
+        if (chan.len > 0) {
+            addSpace(buf[0..], &at);
+            appendOut(buf[0..], &at, chan);
+        }
+        var users: []const u8 = "";
+        if (msg.param_count >= 3) users = msg.params[2];
+        if (users.len > 0) {
+            addSpace(buf[0..], &at);
+            appendOut(buf[0..], &at, users);
+        }
+        if (msg.trailing.len > 0) {
+            addSpace(buf[0..], &at);
+            appendOut(buf[0..], &at, msg.trailing);
+        }
+        pushMessage(c, .system, "", buf[0..at], now_ms);
+        c.list_shown += 1;
+        return;
+    }
+    if (eq(msg.command, "323")) {
+        var buf: [64]u8 = undefined;
+        var at: usize = 0;
+        appendOut(buf[0..], &at, "list end");
+        if (c.list_dropped > 0) appendOut(buf[0..], &at, " (truncated)");
+        pushMessage(c, .system, "", buf[0..at], now_ms);
+        c.list_shown = 0;
+        c.list_dropped = 0;
+    }
+}
+
 pub fn noteOverflow(c: *Client) void {
     c.overlong += 1;
 }
+
 
 pub fn handleServerLine(c: *Client, line: []const u8, now_ms: u32) void {
     if (line.len == 512) c.classic512 += 1;
@@ -712,6 +771,8 @@ pub fn handleServerLine(c: *Client, line: []const u8, now_ms: u32) void {
         appendOut(buf[0..], &at, "PONG :");
         appendOut(buf[0..], &at, c.ping_token[0..c.ping_len]);
         sendCmd(c, buf[0..at]);
+    } else if (eq(msg.command, "321") or eq(msg.command, "322") or eq(msg.command, "323")) {
+        handleList(c, &msg, now_ms);
     } else if (eq(msg.command, "PRIVMSG")) {
         handlePrivmsg(c, &msg, now_ms);
     } else if (eq(msg.command, "NOTICE")) {
