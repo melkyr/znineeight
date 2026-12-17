@@ -30,23 +30,23 @@ zig0 is retired and the old zig0 cycle (`sf/scripts/build_release.sh`,
 the build path or gate on it. Rebuild from the committed seed with the recipe
 in the next section; that is the only supported path.
 
-### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-14 — seed v179]
+### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-17 — seed v180]
 
 **Seed location + contents:** the committed rotating seeds are
 `release/seed/zig1-seed.tgz` (Linux/gcc canonical fixed point) and
 `release/seed/zig1_seed_w9.zip` (Win9x companion) — both git-tracked;
 provenance + rotation history in `release/seed/CHANGELOG.md`, full recipes +
-current md5s in the archive's `zig1-seed/SEED_README.txt` and the v179 CHANGELOG entry.
+current md5s in the archive's `zig1-seed/SEED_README.txt` and the v180 CHANGELOG entry.
 
-**Current seed: v179** (rotated 2026-12-14 for the merged P2/TLS stdlib freeze,
-Tasks 31-35; packaging base HEAD `a533cea6`). Archived binary md5
-(= fixed point) `0e78817e97d520355ea13406a38c5637`; archive md5
-`9940562fcdab764d93936161f02e8723`; Win9x zip md5
-`6ed938cb091d7423cb2a501107216a9d`; `gen/` 48 `.c` + 49 `.h` (13,157,639
+**Current seed: v180** (rotated 2026-12-17 for the P5 no-CRT Option B CRT shims,
+packaging base HEAD `bbb73553`). Archived binary md5
+(= fixed point) `d29feed885fdd3a2f03e2e20fc00f8d8`; archive md5
+`04a0dc121c9ee7807b0779fefedf9101`; Win9x zip md5
+`df06c0e87c783fbfb93f6dd3bfa6bc93`; `gen/` 48 `.c` + 49 `.h` (13,477,364
 bytes); `lib/` **122** std `.zig` (`std.zig` + 121 `std_*.zig`; by-path **104** =
 86 public/core + 17 `*_pal` companions + 1 internal `std_rootca_data` data
 module) plus `lib/manifest.md5` (per-file std attribution pin, manifest md5
-`4724886c434960d12b084cbfc66bc62d`; includes `std_http1.zig`,
+`770d87959dd4eb9cce7acc589a9f7c12`; includes `std_http1.zig`,
 `std_multipart.zig`, `std_path83.zig`, `std_shell.zig`, `std_resident.zig`,
 `std_wsa_async.zig`, `std_gdi_capture.zig`, the `std_win32_shell.zig`,
 `std_win32_base.zig`, `std_win32_gdi.zig` internal owners, the nine M3
@@ -60,9 +60,13 @@ new M4D `std_ui.zig`, `std_gemini.zig`, `std_irc.zig`, `std_ipp.zig`,
 `std_http2_io.zig`, `std_endian.zig`, `std_rsa.zig`, `std_font8x16.zig`,
 `std_gfx_core_pal.zig`, `std_gfx_px_pal.zig`, `std_gfx_text_pal.zig`,
 `std_gfx_clip_pal.zig`, `std_clipboard_pal.zig`, `std_gdi_capture_pal.zig`).
-A rebuild from the committed v179 archive is two-hop
-**hop1 == hop2 == `0e78817e…`**. The compiler source is **`-fsafe`-clean**.
-v179 is the merged P2/TLS stdlib rotation (Tasks 31-35): HTTP/2 transport I/O split,
+A rebuild from the committed v180 archive is two-hop
+**hop1 == hop2 == `d29feed8…`**. The compiler source is **`-fsafe`-clean**.
+v180 adds the Windows no-CRT Option B CRT shims (`memmove`, `memcmp`, `memchr`,
+`strcmp`, `strchr`, `strrchr`, `strcpy`, `strncpy`) to the emitted
+`zig_runtime.c`; the compiler fixed point moved from `0e78817e…` to `d29feed8…`;
+the `lib/` payload is unchanged at 122 std files; the fixture pin is 478 dirs.
+v179 (now superseded) was the merged P2/TLS stdlib rotation (Tasks 31-35): HTTP/2 transport I/O split,
 endian/state-frame/LineWindow helpers, X.509 parser-table and TLS offer-table
 dedupe, RSA verify and SHA/ML-KEM boundary cleanup, font/QR/clipboard/GFX PAL/GDI
 capture splits, and TLS handshake/chain/KeyUpdate remediation. The compiler is
@@ -247,7 +251,7 @@ module set — 48 `.c` + 49 `.h`, including `zig_special_types.h`; the emitted
 runtime/support sources are NOT in `gen/`), top-level `c_exit.c`, `runtime/`
 (the emitted 6: `zig_compat.h`, `zig_runtime.h`, `zig_special_types.h`,
 `zig_runtime.c`, `zig_pal.c`, `zig_nocrt.c` — NO `net_prelude.h`), `lib/` (the
-tracked seed archive **v179 carries the full 122 std `.zig`** = `std.zig` plus
+tracked seed archive **v180 carries the full 122 std `.zig`** = `std.zig` plus
 121 `std_*.zig`; `scripts/seed/build_from_seed.sh` and `archive_seed.sh` install
 the current `sf/src` set into the produced compiler's `lib/` and the archive;
 `archive_seed.sh` packages every current `sf/src/std*.zig` dynamically in
@@ -1022,9 +1026,8 @@ z98wall/z98res/z98drop link `-lwsock32` (fetch/drop/LAN); z98view and z98zip do
 not. All window/DIB apps link `-lgdi32`. The kit generator
 `scripts/win32_cross/prepare_p5_all_kit.sh` emits z98view/z98wall/z98res/
 z98drop plus optional z98zip with source-only output and manifest wrappers.
-P5-M4 says `safe_checks` off in release, but `-ffast` is unbuildable (D36), so
-release also uses `-fsafe` until D36 is fixed; do not claim an off-in-release
-safe mode. The PngSuite host baseline remains **full-decode-only**
+F3 fixed D36; the canonical P5 kit generator now emits with `-ffast` using the
+seed v180 fixed point `d29feed885fdd3a2f03e2e20fc00f8d8`.
 (`std_png.decode`); `stdlib_png_downscale_xmod` is the scaled-path gate.
 Operator checklist: `lin_bin/cookbook.md`. Real Win98/hardware remains
 **PENDING**; Wine/Xvfb is evidence only.
