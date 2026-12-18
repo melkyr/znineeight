@@ -213,7 +213,46 @@ pub fn main() void {
     const llk = layoutOrPanic(lkdoc, 40, &ar);
     ck(flow.lineOffset(llk, 1) == 6, "link marker counts in offsets");
 
-    // 7. Offset restore on resize/measure/page.
+    // 7. Soft-wrap collapsed whitespace ownership: multi-space gap >8 bytes,
+    // tabs, and whitespace spanning multiple spans all contribute one logical
+    // space to the offset stream.
+    var gap_spans = [_]flow.Span{flow.Span{ .text = "alpha          beta", .style = .normal, .link_idx = flow.NO_LINK }};
+    var gap_blocks = [_]flow.Block{flow.Block{ .kind = .para, .spans = gap_spans[0..], .indent = 0, .ordinal = 0 }};
+    var gapdoc = flow.Doc{ .blocks = gap_blocks[0..], .links = g_empty_links[0..] };
+    ar = std.arena.init(g_arena_buf[0..]);
+    const lgap = layoutOrPanic(gapdoc, 5, &ar);
+    ck(lgap.len == 2, "multi-space gap wraps two lines");
+    ck(lineCopy(lgap[0]).len == 5 and contains(lineCopy(lgap[0]), "alpha"), "multi-space line0");
+    ck(lineCopy(lgap[1]).len == 4 and contains(lineCopy(lgap[1]), "beta"), "multi-space line1");
+    ck(flow.lineOffset(lgap, 1) == 6, "multi-space gap offsets line1");
+    ck(flow.lineOffset(lgap, 2) == 11, "multi-space gap total");
+    ck(flow.offsetLine(lgap, 5) == 0, "multi-space gap owned by line0");
+    ck(flow.offsetLine(lgap, 6) == 1, "multi-space line1 start");
+
+    var tab_spans = [_]flow.Span{flow.Span{ .text = "alpha\t\t\tbeta", .style = .normal, .link_idx = flow.NO_LINK }};
+    var tab_blocks = [_]flow.Block{flow.Block{ .kind = .para, .spans = tab_spans[0..], .indent = 0, .ordinal = 0 }};
+    var tabdoc = flow.Doc{ .blocks = tab_blocks[0..], .links = g_empty_links[0..] };
+    ar = std.arena.init(g_arena_buf[0..]);
+    const ltab = layoutOrPanic(tabdoc, 5, &ar);
+    ck(ltab.len == 2, "tab gap wraps two lines");
+    ck(flow.lineOffset(ltab, 1) == 6 and flow.lineOffset(ltab, 2) == 11, "tab gap offsets");
+    ck(flow.offsetLine(ltab, 5) == 0 and flow.offsetLine(ltab, 6) == 1, "tab gap ownership");
+
+    var msp_spans = [_]flow.Span{
+        flow.Span{ .text = "alpha ", .style = .normal, .link_idx = flow.NO_LINK },
+        flow.Span{ .text = "   ", .style = .normal, .link_idx = flow.NO_LINK },
+        flow.Span{ .text = "beta", .style = .normal, .link_idx = flow.NO_LINK },
+    };
+    var msp_blocks = [_]flow.Block{flow.Block{ .kind = .para, .spans = msp_spans[0..], .indent = 0, .ordinal = 0 }};
+    var mspdoc = flow.Doc{ .blocks = msp_blocks[0..], .links = g_empty_links[0..] };
+    ar = std.arena.init(g_arena_buf[0..]);
+    const lmsp = layoutOrPanic(mspdoc, 5, &ar);
+    ck(lmsp.len == 2, "cross-span whitespace wraps two lines");
+    ck(lineCopy(lmsp[0]).len == 5 and lineCopy(lmsp[1]).len == 4, "cross-span line text");
+    ck(flow.lineOffset(lmsp, 1) == 6 and flow.lineOffset(lmsp, 2) == 11, "cross-span whitespace offsets");
+    ck(flow.offsetLine(lmsp, 5) == 0 and flow.offsetLine(lmsp, 6) == 1, "cross-span whitespace ownership");
+
+    // 8. Offset restore on resize/measure/page.
     var r_spans = [_]flow.Span{
         flow.Span{ .text = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu", .style = .normal, .link_idx = flow.NO_LINK },
         flow.Span{ .text = "TARGETWORD", .style = .normal, .link_idx = flow.NO_LINK },

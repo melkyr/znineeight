@@ -82,6 +82,27 @@ pub fn main() void {
     tar = std.arena.init(tiny[0..]);
     ck(eq(layoutTag(bigdoc, 60, &tar), "TextTooLong"), "262145 text cap");
 
+    // Document-order cap precedence (GC5): first block exceeds text cap while
+    // block count also exceeds 4096 -> TextTooLong wins.
+    g_blocks[0] = flow.Block{ .kind = .para, .spans = big_sp[0..], .indent = 0, .ordinal = 0 };
+    var prec_textdoc = flow.Doc{ .blocks = g_blocks[0..4097], .links = g_empty_links[0..] };
+    tar = std.arena.init(tiny[0..]);
+    ck(eq(layoutTag(prec_textdoc, 60, &tar), "TextTooLong"), "text cap before block cap");
+
+    // Early block emits > lines cap before a later block exceeds text cap ->
+    // TooManyLines wins in document order.
+    var prec_spans = [_]flow.Span{
+        flow.Span{ .text = g_big[0..20000], .style = .normal, .link_idx = flow.NO_LINK },
+        flow.Span{ .text = g_big[0..262145], .style = .normal, .link_idx = flow.NO_LINK },
+    };
+    var prec_blocks = [_]flow.Block{
+        flow.Block{ .kind = .para, .spans = prec_spans[0..1], .indent = 0, .ordinal = 0 },
+        flow.Block{ .kind = .para, .spans = prec_spans[1..2], .indent = 0, .ordinal = 0 },
+    };
+    var prec_linedoc = flow.Doc{ .blocks = prec_blocks[0..], .links = g_empty_links[0..] };
+    tar = std.arena.init(tiny[0..]);
+    ck(eq(layoutTag(prec_linedoc, 1, &tar), "TooManyLines"), "line cap before later text cap");
+
     // 262144 bytes fits (exact cap) when lines/block caps are respected.
     var fit_sp = [_]flow.Span{flow.Span{ .text = g_big[0..262144], .style = .normal, .link_idx = flow.NO_LINK }};
     var fit_blk = [_]flow.Block{flow.Block{ .kind = .para, .spans = fit_sp[0..], .indent = 0, .ordinal = 0 }};

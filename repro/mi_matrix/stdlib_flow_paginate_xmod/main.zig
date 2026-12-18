@@ -130,6 +130,33 @@ pub fn main() void {
     ck(php[1].start_offset == 2 and php[1].end_offset == 13, "orphan page1 offsets");
     ck(php[1].end_line - 1 == 4, "heading not bottom line of its page");
 
+    // 4b. Consecutive heading blocks: next heading is not body, so the earlier
+    // heading must move to a page that also contains a non-heading body line.
+    var ch_spans = [_]flow.Span{
+        flow.Span{ .text = "intro", .style = .normal, .link_idx = flow.NO_LINK },
+        flow.Span{ .text = "One", .style = .strong, .link_idx = flow.NO_LINK },
+        flow.Span{ .text = "Two", .style = .strong, .link_idx = flow.NO_LINK },
+        flow.Span{ .text = "body", .style = .normal, .link_idx = flow.NO_LINK },
+    };
+    var ch_blocks = [_]flow.Block{
+        flow.Block{ .kind = .para, .spans = ch_spans[0..1], .indent = 0, .ordinal = 0 },
+        flow.Block{ .kind = .h1, .spans = ch_spans[1..2], .indent = 0, .ordinal = 0 },
+        flow.Block{ .kind = .h2, .spans = ch_spans[2..3], .indent = 0, .ordinal = 0 },
+        flow.Block{ .kind = .para, .spans = ch_spans[3..4], .indent = 0, .ordinal = 0 },
+    };
+    var chdoc = flow.Doc{ .blocks = ch_blocks[0..], .links = g_empty_links[0..] };
+    ar = std.arena.init(g_arena_buf[0..]);
+    const lch = layoutOrPanic(chdoc, 20, &ar);
+    ck(lch.len == 7, "consecutive heading layout lines");
+    ck((lch[2].flags & 0x07) == 1 and (lch[4].flags & 0x07) == 2, "consecutive heading levels");
+    const pch = paginateOrPanic(lch, 5, &ar);
+    ck(pch.len == 2, "consecutive heading page count");
+    ck(pch[0].start_line == 0 and pch[0].end_line == 2, "consecutive heading prior page");
+    ck(pch[1].start_line == 2 and pch[1].end_line == 7, "consecutive headings with body page");
+    ck((lch[6].flags & 0x07) == 0, "body line follows headings on page");
+    ck(pch[0].start_offset == 0 and pch[0].end_offset == 6, "consecutive heading page0 offsets");
+    ck(pch[1].start_offset == 6 and pch[1].end_offset == 19, "consecutive heading page1 offsets");
+
     // 5. Multi-line heading kept together + requires following body same page.
     var mh_spans = [_]flow.Span{
         flow.Span{ .text = "p", .style = .normal, .link_idx = flow.NO_LINK },

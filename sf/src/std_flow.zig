@@ -92,6 +92,10 @@ pub const FLAG_PRE: u8 = 0x10;
 pub const FLAG_SYNTHETIC: u8 = 0x20;
 pub const FLAG_PAGEBREAK: u8 = 0x40;
 
+// Internal layout ownership bit: a collapsed soft-wrap separator (exactly one
+// normalized whitespace codepoint) belongs to this line's logical offset span.
+const FLAG_LOGICAL_WRAP_SPACE: u8 = 0x80;
+
 const GROUP_COPY_BASE: u32 = 0x40000000;
 const GROUP_MARKER_BASE: u32 = 0x80000000;
 
@@ -412,7 +416,11 @@ fn emStartLine(em: *Emitter, block: u32, flags: u8) void {
     em.last_len = 0;
 }
 
-fn emFinishLine(em: *Emitter) void {
+fn emSetFlag(em: *Emitter, flag: u8) void {
+    em.cur_flags |= flag;
+}
+
+fn emFinishLine(em: *Emitter) FlowError!void {
     if (em.fill) {
         const lc: usize = @intCast(usize, em.line_count);
         const rs: usize = @intCast(usize, em.cur_line_start);
@@ -424,6 +432,7 @@ fn emFinishLine(em: *Emitter) void {
         };
     }
     em.line_count += 1;
+    if (em.line_count > @intCast(u32, MAX_LINES)) return error.TooManyLines;
 }
 
 fn emEmitText(em: *Emitter, text: []const u8, style: Style, link: u16, group: u32, off: u32) void {
@@ -604,7 +613,7 @@ fn emitBlockNormal(
             var u: Unit = undefined;
             const got = try cursorNext(&tmp, false, &u);
             if (!got) {
-                emFinishLine(em);
+                try emFinishLine(em);
                 return;
             }
             if (u.is_space) {
@@ -652,7 +661,8 @@ fn emitBlockNormal(
 
         if (limit <= 0) {
             if (content_cols > 0) {
-                emFinishLine(em);
+                if (have_pending) emSetFlag(em, FLAG_LOGICAL_WRAP_SPACE);
+                try emFinishLine(em);
                 first_line = false;
                 fixed_cols = try startNormalLine(em, block, block_idx, arena, fill, false, level);
                 content_cols = 0;
@@ -670,7 +680,7 @@ fn emitBlockNormal(
                 emitted0 += 1;
             }
             content_cols += emitted0;
-            emFinishLine(em);
+            try emFinishLine(em);
             first_line = false;
             fixed_cols = try startNormalLine(em, block, block_idx, arena, fill, false, level);
             content_cols = 0;
@@ -719,7 +729,8 @@ fn emitBlockNormal(
         }
 
         if (content_cols > 0) {
-            emFinishLine(em);
+            if (have_pending) emSetFlag(em, FLAG_LOGICAL_WRAP_SPACE);
+            try emFinishLine(em);
             first_line = false;
             fixed_cols = try startNormalLine(em, block, block_idx, arena, fill, false, level);
             content_cols = 0;
@@ -743,7 +754,7 @@ fn emitBlockNormal(
             emitted2 += 1;
         }
         content_cols += emitted2;
-        emFinishLine(em);
+        try emFinishLine(em);
         first_line = false;
         fixed_cols = try startNormalLine(em, block, block_idx, arena, fill, false, level);
         content_cols = 0;
@@ -772,7 +783,7 @@ fn emitBlockPre(
         const got = try cursorNext(&c, fill, &u);
         if (!got) break;
         if (u.text.len == 1 and u.text[0] == '\n') {
-            emFinishLine(em);
+            try emFinishLine(em);
             first_of_block = false;
             var nflags: u8 = FLAG_PRE;
             emStartLine(em, block_idx, nflags);
@@ -781,7 +792,7 @@ fn emitBlockPre(
         }
         emEmitText(em, u.text, u.style, u.link_idx, u.group, u.off);
     }
-    emFinishLine(em);
+    try emFinishLine(em);
 }
 
 fn emitBlockRule(
@@ -808,7 +819,7 @@ fn emitBlockRule(
             emitCopyCount(em, w, Style.normal, NO_LINK);
         }
     }
-    emFinishLine(em);
+    try emFinishLine(em);
 }
 
 fn emitBlockImage(
@@ -867,21 +878,7 @@ fn emitBlockImage(
             emitCopyCount(em, @intCast(u32, total_len), Style.normal, NO_LINK);
         }
     }
-    emFinishLine(em);
-}
-
-fn precheckCaps(doc: Doc) FlowError!void {
-    if (doc.blocks.len > MAX_BLOCKS) return error.TooManyBlocks;
-    var total: u64 = 0;
-    var bi: usize = 0;
-    while (bi < doc.blocks.len) : (bi += 1) {
-        const spans = doc.blocks[bi].spans;
-        var si: usize = 0;
-        while (si < spans.len) : (si += 1) {
-            total += @intCast(u64, spans[si].text.len);
-            if (total > @intCast(u64, MAX_TEXT_BYTES)) return error.TextTooLong;
-        }
-    }
+    try emFinishLine(em);
 }
 
 fn emitLayout(
@@ -903,26 +900,39 @@ fn emitLayout(
         space_text = sl;
     }
 
+    var total_text: u64 = 0;
     var i: usize = 0;
     var have_prev = false;
     var prev_idx: u32 = 0;
     var need_sep = false;
+    var pending_pb = false;
+    var pending_pb_idx: u32 = 0;
     while (i < doc.blocks.len) {
+        if (i >= MAX_BLOCKS) return error.TooManyBlocks;
+        const spans = doc.blocks[i].spans;
+        var si: usize = 0;
+        while (si < spans.len) : (si += 1) {
+            total_text += @intCast(u64, spans[si].text.len);
+            if (total_text > @intCast(u64, MAX_TEXT_BYTES)) return error.TextTooLong;
+        }
         const kind = doc.blocks[i].kind;
         if (kind == .pagebreak) {
-            var j = i;
-            while (j < doc.blocks.len and doc.blocks[j].kind == .pagebreak) : (j += 1) {}
-            if (have_prev and j < doc.blocks.len) {
-                emStartLine(&em, @intCast(u32, i), FLAG_FIRST | FLAG_PAGEBREAK);
-                emFinishLine(&em);
-                need_sep = false;
+            if (have_prev and !pending_pb) {
+                pending_pb = true;
+                pending_pb_idx = @intCast(u32, i);
             }
-            i = j;
+            i += 1;
             continue;
+        }
+        if (pending_pb) {
+            emStartLine(&em, pending_pb_idx, FLAG_FIRST | FLAG_PAGEBREAK);
+            try emFinishLine(&em);
+            pending_pb = false;
+            need_sep = false;
         }
         if (need_sep) {
             emStartLine(&em, prev_idx, FLAG_SYNTHETIC);
-            emFinishLine(&em);
+            try emFinishLine(&em);
         }
         const b = doc.blocks[i];
         const bidx: u32 = @intCast(u32, i);
@@ -947,14 +957,13 @@ fn emitLayout(
 }
 
 pub fn layout(doc: Doc, width: u16, arena: *std_arena.Arena) FlowError![]Line {
-    try precheckCaps(doc);
 
     var empty_lines: [0]Line = undefined;
     var empty_runs: [0]Run = undefined;
     var lc: u32 = 0;
     var rc: u32 = 0;
     try emitLayout(doc, width, arena, false, empty_lines[0..], empty_runs[0..], &lc, &rc);
-    if (lc > @intCast(u32, MAX_LINES)) return error.TooManyLines;
+
 
     try alignArena(arena, 4);
     const lraw = std_arena.alloc(arena, @intCast(usize, lc) * @sizeOf(Line)) catch return error.OutOfMemory;
@@ -992,19 +1001,6 @@ fn sameBlockContinuation(lines: []const Line, idx: usize) bool {
     return true;
 }
 
-fn droppedSpaceBetween(lines: []const Line, idx: usize) u32 {
-    const cur = lines[idx];
-    const nxt = lines[idx + 1];
-    if (cur.runs.len == 0 or nxt.runs.len == 0) return 0;
-    const lr = cur.runs[cur.runs.len - 1];
-    const nr = nxt.runs[0];
-    if (lr.text.len == 0 or nr.text.len == 0) return 0;
-    const end1: usize = @ptrToInt(lr.text.ptr) + lr.text.len;
-    const start2: usize = @ptrToInt(nr.text.ptr);
-    if (start2 > end1 and start2 - end1 <= 8) return 1;
-    return 0;
-}
-
 fn lineOwnedLen(lines: []const Line, idx: usize) u32 {
     const line = lines[idx];
     if ((line.flags & (FLAG_SYNTHETIC | FLAG_PAGEBREAK)) != 0) return 0;
@@ -1015,7 +1011,10 @@ fn lineOwnedLen(lines: []const Line, idx: usize) u32 {
     if ((line.flags & FLAG_PRE) != 0) {
         return len + 1;
     }
-    return len + droppedSpaceBetween(lines, idx);
+    if ((line.flags & FLAG_LOGICAL_WRAP_SPACE) != 0) {
+        return len + 1;
+    }
+    return len;
 }
 
 fn addSatU32(a: u32, b: u32) u32 {
@@ -1123,23 +1122,41 @@ fn paginationPass(
                 g_end += 1;
             }
             const group_rows: u32 = @intCast(u32, g_end - i);
-            var b_idx = g_end;
-            while (b_idx < n) {
-                if ((lines[b_idx].flags & FLAG_PAGEBREAK) != 0) {
-                    b_idx = n;
+            var next_idx = g_end;
+            while (next_idx < n) {
+                if ((lines[next_idx].flags & FLAG_PAGEBREAK) != 0) {
+                    next_idx = n;
                     break;
                 }
-                if ((lines[b_idx].flags & FLAG_SYNTHETIC) != 0) {
-                    b_idx += 1;
+                if ((lines[next_idx].flags & FLAG_SYNTHETIC) != 0) {
+                    next_idx += 1;
                     continue;
                 }
                 break;
             }
-            var has_body = false;
-            if (b_idx < n) {
-                if ((lines[b_idx].flags & (FLAG_PAGEBREAK | FLAG_SYNTHETIC)) == 0) {
-                    has_body = true;
+            var body_idx = n;
+            var scan = g_end;
+            while (scan < n) {
+                if ((lines[scan].flags & FLAG_PAGEBREAK) != 0) {
+                    body_idx = n;
+                    break;
                 }
+                if ((lines[scan].flags & FLAG_SYNTHETIC) != 0) {
+                    scan += 1;
+                    continue;
+                }
+                if ((lines[scan].flags & FLAG_HEADING_MASK) != 0) {
+                    scan += 1;
+                    continue;
+                }
+                body_idx = scan;
+                break;
+            }
+            var required_rows: u32 = 0;
+            if (body_idx < n) {
+                required_rows = @intCast(u32, body_idx - i + 1);
+            } else if (next_idx < n) {
+                required_rows = @intCast(u32, next_idx - i + 1);
             }
             if (page_rows > 0 and page_rows + group_rows > rows) {
                 if (fill) {
@@ -1155,9 +1172,8 @@ fn paginationPass(
                 page_rows = 0;
                 continue;
             }
-            if (has_body) {
-                const need_rows: u32 = @intCast(u32, b_idx - i + 1);
-                if (page_rows + need_rows > rows) {
+            if (required_rows > 0) {
+                if (page_rows + required_rows > rows) {
                     if (page_rows > 0) {
                         if (fill) {
                             pages[@intCast(usize, page_count)] = PageRange{
