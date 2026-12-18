@@ -15,6 +15,12 @@ const tls_http = @import("../common/tls_http.zig");
 const plain_http = @import("../common/plain_http.zig");
 const known = @import("../common/tofu_pins.zig");
 const refresh = @import("refresh.zig");
+const time_mod = @import("std_time.zig");
+const gfx = @import("std_gfx.zig");
+const ui_gfx = @import("../common/ui_gfx.zig");
+const ui_replay = @import("../common/ui_replay.zig");
+const ui = @import("ui.zig");
+const app = @import("app.zig");
 
 const PATH_BUF: usize = 512;
 const CRASH_BUF: usize = 4096;
@@ -25,7 +31,7 @@ const CRED_FILE: []const u8 = "z98feed.cred";
 const KNOWN_FILE: []const u8 = "known_hosts.ini";
 const KNOWN_BANNER: []const u8 = "# z98feed known_hosts v1\n";
 
-const USAGE: []const u8 = "usage: z98feed --refresh [--feed N] [--quiet]\n       z98feed --resident\n";
+const USAGE: []const u8 = "usage: z98feed --refresh [--feed N] [--quiet]\n       z98feed --resident\n       z98feed ui\n";
 
 const EXIT_OK: i32 = 0;
 const EXIT_LOCAL: i32 = 1;
@@ -60,6 +66,8 @@ var g_root_store: x509.TrustStore = undefined;
 var g_empty_anchors: [0]x509.TrustAnchor = undefined;
 var g_tls_rng: rand.Xoshiro256 = undefined;
 var g_known: known.Store = undefined;
+var g_reader_state: app.State = undefined;
+var g_reader_adapter_ptr: *void = undefined;
 
 fn nullVoid() *void {
     return @ptrCast(*void, @intToPtr(*void, 0));
@@ -345,6 +353,111 @@ fn runRefresh(feed_filter: i32, quiet: bool) void {
     std.os.exit(rc);
 }
 
+fn readerInit(ctx: *resident.Ctx) resident.ResError!void {
+    _ = ctx;
+}
+
+fn readerTick(ctx: *resident.Ctx) void {
+    _ = ctx;
+}
+
+fn readerCommand(ctx: *resident.Ctx, id: u32) void {
+    _ = ctx;
+    _ = id;
+}
+
+fn readerMessage(ctx: *resident.Ctx, msg: u32, wparam: u32, lparam: i32) void {
+    _ = ctx;
+    _ = msg;
+    _ = wparam;
+    _ = lparam;
+}
+
+fn readerShutdown(ctx: *resident.Ctx) void {
+    _ = ctx;
+}
+
+const READER_TASKS = [1]resident.Task{
+    resident.Task{
+        .name = "reader",
+        .init = readerInit,
+        .tick = readerTick,
+        .command = readerCommand,
+        .message = readerMessage,
+        .shutdown = readerShutdown,
+    },
+};
+
+fn readerCycleTheme(ctx: *void) bool {
+    if (@isWindows()) {
+        const st: *app.State = @ptrCast(*app.State, ctx);
+        const ad: *ui_gfx.Adapter = @ptrCast(*ui_gfx.Adapter, g_reader_adapter_ptr);
+        const cur = ui_gfx.getTheme(ad);
+        const next: gfx.Theme = if (cur == .white) .solarized else .white;
+        if (!ui_gfx.setTheme(ad, &st.ui, next)) return false;
+        return true;
+    }
+    return false;
+}
+
+fn runReader() i32 {
+    if (@isWindows()) {
+    if (!ensureWorkArena()) return EXIT_LOCAL;
+    const r = resident.open("z98feed reader", READER_TASKS[0..]) catch return EXIT_LOCAL;
+    var gptr: *gfx.Gfx = gfx.gfxOpen("z98feed", 100, 40) catch {
+        resident.close(r);
+        cleanupWork();
+        return 3;
+    };
+    var adapter: ui_gfx.Adapter = undefined;
+    ui_gfx.init(&adapter, gptr);
+    g_reader_adapter_ptr = @ptrCast(*void, &adapter);
+    var settings = ui_gfx.defaultSettings();
+    _ = ui_gfx.loadSettings(ui_gfx.SETTINGS_PATH, &settings);
+    app.initState(&g_reader_state, &g_work_arena, ui_gfx.backend(&adapter), g_base_buf[0..g_base_len]);
+    app.setResident(&g_reader_state, @ptrCast(*void, r));
+    app.setThemeCycle(&g_reader_state, @ptrCast(*void, &g_reader_state), readerCycleTheme);
+    _ = ui_gfx.setTheme(&adapter, &g_reader_state.ui, settings.theme);
+    ui.prepareLayout(&g_reader_state);
+    _ = ui_gfx.drawFrame(&adapter, &g_reader_state.ui, time_mod.ticksMs());
+    while (!g_reader_state.quit_requested) {
+        _ = resident.pollQrWindow(r);
+        var raw: gfx.Event = undefined;
+        if (!gfx.gfxPollEvent(gptr, &raw)) {
+            if (!gfx.gfxWaitEvent(gptr, 100)) {
+                const now = time_mod.ticksMs();
+                var tev = ui_replay.baseEvent(now);
+                tev.kind = .timer;
+                _ = app.handleEvent(&g_reader_state, &tev);
+                _ = resident.pollQrWindow(r);
+                ui.prepareLayout(&g_reader_state);
+                _ = ui_gfx.drawFrame(&adapter, &g_reader_state.ui, time_mod.ticksMs());
+                continue;
+            }
+            if (!gfx.gfxPollEvent(gptr, &raw)) continue;
+        }
+        if (raw.kind == .close) break;
+        const now = time_mod.ticksMs();
+        var ev = ui_replay.mapGfxEvent(&raw, now);
+        if (raw.kind == .resize) {
+            const geom = ui_gfx.fitGrid(gptr, ev.cols, ev.rows);
+            ev.cols = geom.cols;
+            ev.rows = geom.rows;
+        }
+        _ = app.handleEvent(&g_reader_state, &ev);
+        _ = resident.pollQrWindow(r);
+        ui.prepareLayout(&g_reader_state);
+        _ = ui_gfx.drawFrame(&adapter, &g_reader_state.ui, time_mod.ticksMs());
+    }
+    gfx.gfxClose(gptr);
+    resident.close(r);
+    cleanupWork();
+    return EXIT_OK;
+    } else {
+        return EXIT_USAGE;
+    }
+}
+
 var g_open_busy: bool = false;
 
 fn openResident() ?*resident.Resident {
@@ -387,11 +500,14 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     while (i < std.os.argc()) : (i += 1) {
         const a = std.os.argv(i);
         if (common_cli.eq(a, "--refresh")) {
-            if (mode == 2) usageExit();
+            if (mode != 0 and mode != 1) usageExit();
             mode = 1;
         } else if (common_cli.eq(a, "--resident")) {
-            if (mode == 1) usageExit();
+            if (mode != 0 and mode != 2) usageExit();
             mode = 2;
+        } else if (common_cli.eq(a, "ui")) {
+            if (mode != 0) usageExit();
+            mode = 3;
         } else if (common_cli.eq(a, "--quiet")) {
             quiet = true;
         } else if (common_cli.eq(a, "--feed")) {
@@ -410,10 +526,19 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     }
     if (mode == 0) usageExit();
     if (mode == 2 and (quiet or feed_filter >= 0)) usageExit();
+    if (mode == 3 and (quiet or feed_filter >= 0)) usageExit();
 
     if (mode == 1) {
         runRefresh(feed_filter, quiet);
-    } else {
+    } else if (mode == 2) {
         runResident();
+    } else {
+        if (@isWindows()) {
+            const rc_ui = runReader();
+            std.os.exit(rc_ui);
+        } else {
+            prodErr(nullVoid(), "z98feed: ui requires Windows\n");
+            std.os.exit(EXIT_USAGE);
+        }
     }
 }

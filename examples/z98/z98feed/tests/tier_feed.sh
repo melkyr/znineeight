@@ -1,15 +1,21 @@
 #!/bin/sh
-# tier_feed.sh -- recorded native/Win9x gate for examples/z98/z98feed (Task A3).
+# tier_feed.sh -- recorded native/Win9x gate for examples/z98/z98feed (A3+A4).
 #
-# Builds the production z98feed CLI/service and tests/feed_test.zig with the
-# frozen v182 seed compiler. Feeds recorded RSS/Atom/malformed/HTTP/redirect
-# fixtures through common/mock_http (no live socket/DNS/TLS), covering
-# store_big frame/CRC/rollback, feeds.ini add/remove renumber+rename, cache
-# escaping/id/dedupe/read-flags, per-feed 200 cap, per-feed 64KB and global
-# 512KB eviction, unread persistence, refresh exit codes/state/auth redaction,
-# malformed/network retention, redirect cap 5, service timer/spawn log, and the
-# built CLI exit/redaction checks. Also runs the guarded no-CRT Win9x cross
-# build + closed-world import gate when MinGW is present.
+# Builds the production z98feed CLI/service/reader and the recorded drivers
+# (tests/feed_test.zig, tests/reader_test.zig) with the frozen v182 seed
+# compiler. Feeds recorded RSS/Atom/malformed/HTTP/redirect fixtures through
+# common/mock_http (no live socket/DNS/TLS), covering store_big frame/CRC/
+# rollback, feeds.ini add/remove renumber+rename, cache escaping/id/dedupe/
+# read-flags, per-feed 200 cap, per-feed 64KB and global 512KB eviction,
+# unread persistence, refresh exit codes/state/auth redaction,
+# malformed/network retention, redirect cap 5, service timer/spawn log, the
+# built CLI exit/redaction checks, and the A4 100x40 reader UI: tabs/table/
+# pager/preview, HTML/XHTML description rendering, unread/search/mark-read,
+# add/remove/confirm modals, Ctrl+R refresh progress/cancel, QR window mock,
+# clipboard success/failure, F1/Ctrl+T/Esc, empty/error, pager boundaries/
+# orphan rule, replay records, fast/safe semantic token-grid goldens, and
+# preview/cache/peak metrics. Also runs the guarded no-CRT Win9x cross build +
+# closed-world import gate when MinGW is present.
 #
 # Env: ZIG  v182 seed-built zig1_5_clean (default /tmp/a0_seed/zig1_5_clean)
 #      OUT  scratch dir (default /tmp/p5m5_a3_feed)
@@ -23,7 +29,9 @@ ZIG="${ZIG:-/tmp/a0_seed/zig1_5_clean}"
 OUT="${OUT:-/tmp/p5m5_a3_feed}"
 ENTRY="examples/z98/z98feed/main.zig"
 TEST="examples/z98/z98feed/tests/feed_test.zig"
+READER_TEST="examples/z98/z98feed/tests/reader_test.zig"
 FIX="$APP_DIR/tests/fixtures"
+GOLDEN="$FIX/golden"
 CROSS="$ROOT/scripts/win32_cross/cross_nocrt.sh"
 CHECK="$ROOT/scripts/win32_cross/check_win9x_imports.sh"
 EXE="$OUT/z98feed.exe"
@@ -105,6 +113,60 @@ else
     fail_case "feed_test: missing/failed cache metric (see $OUT/feed_test.out)"
     grep -E '^METRIC ' "$OUT/feed_test.out" | sed 's/^/       /'
     finish
+fi
+
+echo "== reader fast/safe token-grid/replay =="
+for MODE in fast safe; do
+    BIN_DIR="$OUT/reader_$MODE"
+    CASE_DIR="$OUT/reader_case_$MODE"
+    mkdir -p "$BIN_DIR" "$CASE_DIR"
+    if ! "$ZIG" "-f$MODE" -I examples/z98/common/tests/stubs -o "$BIN_DIR" "$READER_TEST" >"$OUT/reader_$MODE.zig.log" 2>&1; then
+        fail_case "reader_test zig compile $MODE (see $OUT/reader_$MODE.zig.log)"
+        tail -40 "$OUT/reader_$MODE.zig.log" | sed 's/^/       /'
+        finish
+    fi
+    if ! sh "$BIN_DIR/build_target.sh" linux "$BIN_DIR/reader_test" >"$OUT/reader_$MODE.link.log" 2>&1; then
+        fail_case "reader_test native link $MODE (see $OUT/reader_$MODE.link.log)"
+        tail -40 "$OUT/reader_$MODE.link.log" | sed 's/^/       /'
+        finish
+    fi
+    if ( cd "$CASE_DIR" && timeout 120 "$BIN_DIR/reader_test" "$FIX" ) >"$OUT/reader_$MODE.out" 2>&1 \
+        && grep -Fxq "reader_test ok" "$OUT/reader_$MODE.out"; then
+        pass_case "reader_test [$MODE]: $(grep -c '^ok   - ' "$OUT/reader_$MODE.out") checks"
+    else
+        fail_case "reader_test [$MODE] (see $OUT/reader_$MODE.out)"
+        grep '^FAIL' "$OUT/reader_$MODE.out" | sed 's/^/       /'
+        tail -40 "$OUT/reader_$MODE.out" | sed 's/^/       /'
+        finish
+    fi
+    if grep -Eq '^METRIC z98feed_preview_ms value=[0-9]+ .* PASS$' "$OUT/reader_$MODE.out" \
+        && grep -Eq '^METRIC z98feed_cache_bytes value=[0-9]+ .* PASS$' "$OUT/reader_$MODE.out" \
+        && grep -Eq '^METRIC z98feed_peak value=[0-9]+ .* PASS$' "$OUT/reader_$MODE.out" \
+        && grep -Eq '^METRIC z98feed_cache_cap_bytes value=[0-9]+ .* PASS$' "$OUT/reader_$MODE.out"; then
+        pass_case "reader [$MODE]: preview/cache/peak metrics PASS"
+        grep -E '^METRIC ' "$OUT/reader_$MODE.out" | sed 's/^/       /'
+    else
+        fail_case "reader [$MODE]: missing/failed metrics (see $OUT/reader_$MODE.out)"
+        grep -E '^METRIC ' "$OUT/reader_$MODE.out" | sed 's/^/       /'
+        finish
+    fi
+done
+GOLD_OK=1
+for GF in main.screen main.tokens help.screen help.tokens add.screen add.tokens confirm.screen confirm.tokens; do
+    if ! cmp -s "$OUT/reader_case_safe/$GF" "$OUT/reader_case_fast/$GF"; then
+        fail_case "reader token-grid fast/safe mismatch: $GF"
+        GOLD_OK=0
+    fi
+    if [ ! -f "$GOLDEN/$GF" ]; then
+        fail_case "missing reader golden: $GF"
+        GOLD_OK=0
+    elif ! cmp -s "$OUT/reader_case_safe/$GF" "$GOLDEN/$GF"; then
+        fail_case "reader golden mismatch: $GF"
+        GOLD_OK=0
+    fi
+done
+if [ "$GOLD_OK" -eq 1 ]; then
+    pass_case "reader token-grid goldens fast/safe byte-identical (main/help/add/confirm screen+tokens)"
 fi
 
 echo "== built CLI args/exit/redaction =="
@@ -189,10 +251,25 @@ if grep -Fq 'RESIDENT_TIMER_MS: u32 = 3600000' "$SRC" \
 else
     fail_case "resident timer/spawn source assertions missing"
 fi
-if grep -Fq -- '--refresh' "$APP_DIR/main.zig" && grep -Fq -- '--resident' "$APP_DIR/main.zig"; then
-    pass_case "CLI --refresh/--resident present"
+if grep -Fq -- '--refresh' "$APP_DIR/main.zig" && grep -Fq -- '--resident' "$APP_DIR/main.zig" && grep -Fq '"ui"' "$APP_DIR/main.zig"; then
+    pass_case "CLI --refresh/--resident/ui present"
 else
     fail_case "CLI flags missing"
+fi
+UI_SRC="$OUT/feed_ui_src.txt"
+cat "$APP_DIR/main.zig" "$APP_DIR/app.zig" "$APP_DIR/ui.zig" >"$UI_SRC"
+if grep -Fq 'showQrWindow' "$UI_SRC" \
+    && grep -Fq 'pollQrWindow' "$UI_SRC" \
+    && grep -Fq 'writeQrOrUrl' "$UI_SRC" \
+    && grep -Fq 'clip_set' "$UI_SRC" \
+    && grep -Fq 'std_html.parse' "$UI_SRC" \
+    && grep -Fq 'std_flow.layout' "$UI_SRC" \
+    && grep -Fq 'PagerModel' "$UI_SRC" \
+    && grep -Fq 'ProgressModel' "$UI_SRC" \
+    && ! grep -Fq 'gfxDumpGrid(' "$UI_SRC"; then
+    pass_case "reader source: QR resident/qr_bmp, clipboard, html/flow, std_ui models, no gfxDumpGrid"
+else
+    fail_case "reader source assertions missing"
 fi
 
 echo "== no-CRT Win9x build =="

@@ -16,8 +16,12 @@ The app consumes the frozen v182 stdlib (`std_rss`, `std_http`, `std_time`,
 ```
 z98feed --refresh [--feed N] [--quiet]
 z98feed --resident
+z98feed ui
 ```
 
+- `ui` launches the 100×40 interactive reader on Windows (the recorded native
+  driver covers the same production `ui.zig`/`app.zig` code; on non-Windows
+  hosts `z98feed ui` exits 2 with `ui requires Windows`).
 - `--refresh` refreshes all configured feeds, or only feed index `N`.
 - `--quiet` suppresses normal stdout progress; failures still go to stderr.
 - `--resident` registers the hourly `std_resident` task (timer id 0, 3600000 ms)
@@ -137,6 +141,56 @@ records the error status/failure count.
   10 s connect cap when smaller), so the deadline is hard rather than a
   pre-call check; redirect cap 5.
 
+## Reader UI (Windows GUI, 100×40)
+
+`z98feed ui` opens the interactive list + preview reader over the A3 store. It
+opens the local store instantly; refresh stays a process-per-run background
+worker.
+
+### Layout and exact rows
+
+- Row 0: feed tabs (`[0 All]`, `[1..9]` first nine feeds; `*` marks unread).
+  Feeds beyond nine are reachable only through the All tab and Feed column;
+  `Ctrl+F` feed picker is rejected.
+- Row 1: table headers `Date` (6), `Title` (70), `Feed` (12), `Flag` (2);
+  rows 2–13 are the virtual item table, unread marker `•`, selection inverted.
+- Row 14: separator; becomes the inline `T_ATTENTION` error row or live
+  `Search: <text>` row.
+- Rows 15–37: `std_ui` pager article preview (23 rows, scroll mode default)
+  rendered from the item title/meta plus HTML/XHTML description through
+  `std_html` + `std_flow`. Empty store shows exact
+  `"No items. Ctrl+R to refresh."`.
+- Row 38: `N feeds • M unread • refreshed <age>`; while refreshing, a
+  `std_ui` progress model replaces the status row with progress/percentage.
+- Row 39 exact:
+  `"[Enter] read [n/p] unread [r] mark [o] QR to phone [Ctrl+R] refresh [F1] keys"`.
+
+### Keys and modals
+
+| Key | Action |
+| --- | --- |
+| `Up/Down` or `j/k`, `Home/End/PgUp/PgDn` | move item selection |
+| `Enter` | mark current item read and focus article pager |
+| `Esc` | hierarchy: modal → search → refresh cancel → inline error → pager→list |
+| `Space/PgDn/PgUp/Home/End` | pager scroll (scroll mode default) |
+| `n` / `p` | next / previous unread with wrap |
+| `r` / `R` | mark item read / confirm mark-all-read (count + warning) |
+| `o` | QR article URL via `std_resident.showQrWindow`/`pollQrWindow` + `common/qr_bmp` fallback; caption is the article URL |
+| `Ctrl+C` | copy article URL via the `common/ui_gfx` clipboard backend; failure is inline attention |
+| `Ctrl+R` | start background refresh and show progress/cancel in row 38; Esc cancels |
+| `a` / `d` | Add Feed modal (URL/Title) / destructive remove-feed confirm (item count + warning) |
+| `/` | live title search (case-insensitive, filters while typing) |
+| `Ctrl+0` / `Ctrl+1..9` | All tab / first nine feed tabs |
+| `Ctrl+T` | cycle theme and mark all cells dirty |
+| `F1` | focus-trapped key map + colour legend modal |
+
+Mark-read, add, and remove actions persist through the A3 store
+(`store.markRead`/`addFeed`/`removeFeed`). After add/remove the reader
+reloads feeds/caches. `Ctrl+C`/`o` act on the selected item's article URL.
+Reader resident item cache is capped at 512 KiB (compactly copied titles/links/
+summaries + rows in the 512 KiB cache arena); preview layout is measured at
+≤20 ms on the recorded fixture and the fixed app peak is below 3 MiB.
+
 ## `common/store_big.zig`
 
 - `MAX_BIG_BYTES = 65536`; identical `std_state` text frame format.
@@ -160,10 +214,14 @@ ZIG=/tmp/a0_seed/zig1_5_clean OUT=/tmp/p5m5_a3_feed \
   sh examples/z98/z98feed/tests/tier_feed.sh
 ```
 
-The tier builds `feed_test.zig` + `main.zig` with the frozen v182 seed, runs
-recorded RSS/Atom/malformed/500/401/redirect fixtures, store CRC/rollback fault
-injection, add/remove renumber+rename, escaping/id/dedupe/read persistence,
-per-feed 200 + 64 KiB and global 512 KiB eviction metrics, service timer/spawn
-log, built CLI exit/redaction checks, and the guarded no-CRT Win9x
+The tier builds `feed_test.zig`, `reader_test.zig` (fast + safe), and `main.zig`
+with the frozen v182 seed, runs recorded RSS/Atom/malformed/500/401/redirect
+fixtures, store CRC/rollback fault injection, add/remove renumber+rename,
+escaping/id/dedupe/read persistence, per-feed 200 + 64 KiB and global 512 KiB
+eviction metrics, service timer/spawn log, built CLI exit/redaction checks, the
+A4 reader token-grid/replay/event suite (HTML/XHTML preview, unread/search/
+mark-read, add/remove/confirm, refresh progress/cancel, QR/clipboard mocks,
+F1/Ctrl+T/Esc, empty/error, pager boundaries/orphan) with fast/safe semantic
+goldens and preview/cache/peak metrics, and the guarded no-CRT Win9x
 cross-build/import gate when MinGW is present. Fixture provenance is in
 `examples/z98/z98feed/tests/fixtures/README.md`.

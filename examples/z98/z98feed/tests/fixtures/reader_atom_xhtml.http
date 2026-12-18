@@ -1,0 +1,5 @@
+HTTP/1.1 200 OK
+Content-Type: application/atom+xml
+
+<?xml version="1.0"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>XHTML Feed</title><link href="http://example.test/"/><entry><title>XHTML Item</title><id>xhtml-1</id><link rel="alternate" href="http://example.test/xhtml1"/><updated>2024-01-05T04:05:06Z</updated><content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><h2>XHTML Heading</h2><p>XHTML <strong>bold</strong> text with <a href="http://example.test/x">link</a>.</p></div></content></entry></feed>
