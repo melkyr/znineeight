@@ -15,6 +15,7 @@ const arena_mod = @import("std_arena.zig");
 const file_mod = @import("std_file.zig");
 const time_mod = @import("std_time.zig");
 const rss = @import("std_rss.zig");
+const gfx = @import("std_gfx.zig");
 const std_ui = @import("std_ui.zig");
 const std_ui_keys = @import("std_ui_keys.zig");
 const ui_replay = @import("../../common/ui_replay.zig");
@@ -22,7 +23,7 @@ const store = @import("../store.zig");
 const ui = @import("../ui.zig");
 const app = @import("../app.zig");
 
-const WORK_BUF: usize = 512 * 1024;
+
 const FIX_BUF: usize = 262144;
 const SCREEN_MAX: usize = 16384;
 const SEM_MAX: usize = 65536;
@@ -32,8 +33,9 @@ const NOW_UNIX: i64 = 1760000120;
 
 var g_fail: u32 = 0;
 var g_fixture_dir: []const u8 = "";
-var g_work_buf: [WORK_BUF]u8 = undefined;
-var g_arena = arena_mod.init(g_work_buf[0..]);
+var g_gpa: std.gpa.Gpa = undefined;
+var g_work_slice: []u8 = undefined;
+var g_arena: arena_mod.Arena = undefined;
 var g_fix_buf: [FIX_BUF]u8 = undefined;
 var g_fix_arena = arena_mod.init(g_fix_buf[0..]);
 var g_state: app.State = undefined;
@@ -580,6 +582,14 @@ fn selectedRow() *ui.Row {
 fn selectedTitle(buf: []u8) []const u8 {
     const r = selectedRow();
     return ui.rowTitle(&g_state, r, buf);
+
+}
+
+fn previewTitleSpan() []const u8 {
+    if (g_state.preview_doc.blocks.len == 0) return "";
+    const b = &g_state.preview_doc.blocks[0];
+    if (b.spans.len == 0) return "";
+    return b.spans[0].text;
 }
 
 fn selectRowIndex(idx: u32, now: u32) void {
@@ -784,7 +794,7 @@ fn testAddRemoveEmptyError() void {
     setupStandardStore();
     initApp();
     charEv('a', 4100);
-    ck("a opens Add Feed modal", g_state.modal == ui.MODAL_ADD and screenHas("Add Feed") and screenHas("URL") and screenHas("Title"));
+    ck("a opens Add Feed modal with literal prompt", g_state.modal == ui.MODAL_ADD and screenHas("Add Feed") and screenHas("URL") and screenHas("Title") and screenHas("Enter feed URL and title") and !screenHas("?nter"));
     var now: u32 = 4110;
     now = textEv("http://example.test/new.xml", now);
     keyEv(std_ui.KEY_TAB, 0, now + 5);
@@ -804,6 +814,7 @@ fn testAddRemoveEmptyError() void {
     ck("duplicate add keeps modal + attention inline", g_state.modal == ui.MODAL_ADD and screenHas("DuplicateUrl") and g_state.ui.attention_on and g_state.ui.attention_id == ui.W_ADD_LINE);
     keyEv(std_ui.KEY_ESC, 0, now + 20);
     ck("Esc closes Add modal", g_state.modal == ui.MODAL_NONE);
+    ck("preview title arena-owned after add error", eq(previewTitleSpan(), "Alpha & One"));
     // Remove feed 1 (Example RSS, 3 items) via tab 1 -> d confirm count.
     keyEv(0x31, std_ui.MOD_CTRL, 4300);
     charEv('d', 4310);
@@ -880,6 +891,23 @@ fn testRefreshQrClipboard() void {
 fn testHelpThemeEsc() void {
     setupStandardStore();
     initApp();
+    charEv('a', 6000);
+    keyEv(std_ui_keys.KEY_F1, 0, 6005);
+    ck("F1 blocked inside Add modal", g_state.modal == ui.MODAL_ADD and !g_state.help.open);
+    keyEv(std_ui.KEY_ESC, 0, 6010);
+    ck("Esc closes Add after blocked F1", g_state.modal == ui.MODAL_NONE and !g_state.help.open);
+    charEv('R', 6020);
+    keyEv(std_ui_keys.KEY_F1, 0, 6025);
+    ck("F1 blocked inside Confirm modal", g_state.modal == ui.MODAL_CONFIRM and !g_state.help.open);
+    g_state.ui.dirty_all = false;
+    var ctev = baseEvent(6030);
+    ctev.kind = .key;
+    ctev.code = 0x54;
+    ctev.mods = std_ui.MOD_CTRL;
+    _ = app.handleEvent(&g_state, &ctev);
+    ck("Ctrl+T blocked inside Confirm modal", !g_state.ui.dirty_all and g_state.modal == ui.MODAL_CONFIRM);
+    keyEv(std_ui.KEY_ESC, 0, 6035);
+    ck("Esc closes Confirm after blocked keys", g_state.modal == ui.MODAL_NONE);
     keyEv(std_ui_keys.KEY_F1, 0, 6100);
     ck("F1 opens focus-trapped keymap", g_state.help.open and screenHas("z98feed help  F1/Esc/Enter close"));
     ck("F1 keymap verbs + legend", screenHas("[Enter] read") and screenHas("[n/p] unread") and screenHas("[o] QR") and screenHas("[Ctrl+R] refresh") and screenHas("Colour legend"));
@@ -932,7 +960,7 @@ fn testPagerBoundaryOrphanPerf() void {
     const boundary: []const u8 = "<h2>Boundary Heading</h2><p>Following body line.</p>";
     k = 0;
     while (k < boundary.len and sn < summary_buf.len) : (k += 1) { summary_buf[sn] = boundary[k]; sn += 1; }
-    var one: [1]store.Item = undefined;
+    var one: [2]store.Item = undefined;
     one[0] = store.Item{
         .id = "long",
         .published_unix = 1704067200,
@@ -941,7 +969,15 @@ fn testPagerBoundaryOrphanPerf() void {
         .link = "http://example.test/long",
         .summary = summary_buf[0..sn],
     };
-    saveItems(0, one[0..1]);
+    one[1] = store.Item{
+        .id = "second",
+        .published_unix = 1704153600,
+        .flags = 0,
+        .title = "Second Article",
+        .link = "http://example.test/second",
+        .summary = "<p>Second preview body.</p>",
+    };
+    saveItems(0, one[0..2]);
     workReset();
     var st: store.RefreshState = undefined;
     store.stateInit(&st, 1);
@@ -960,9 +996,30 @@ fn testPagerBoundaryOrphanPerf() void {
     keyEv(std_ui_keys.KEY_PGDN, 0, 7130);
     const after_pgdn = g_state.pager.top_line;
     ck("pager PgDn advances by rows", after_pgdn == 23);
-    keyEv(32, 0, 7140);
-    ck("pager Space advances", g_state.pager.top_line > after_pgdn);
+    charEv(32, 7140);
+    ck("pager Space char advances", g_state.pager.top_line > after_pgdn);
+    var raw_space = gfx.Event{
+        .kind = .key_down,
+        .ch = 32,
+        .code = 32,
+        .x = 0,
+        .y = 0,
+        .px = 0,
+        .py = 0,
+        .button = 0,
+        .wheel = 0,
+        .cols = 100,
+        .rows = 40,
+        .mods = 0,
+    };
+    var space_ev = ui_replay.mapGfxEvent(&raw_space, 7145);
+    ck("replay maps Space key_down to char event", space_ev.kind == .char and space_ev.ch == 32);
+    const before_replay_space = g_state.pager.top_line;
+    _ = app.handleEvent(&g_state, &space_ev);
+    app.draw(&g_state, 7145);
+    ck("replayed Space char scrolls pager", g_state.pager.top_line > before_replay_space);
     keyEv(std_ui_keys.KEY_PGUP, 0, 7150);
+    keyEv(std_ui_keys.KEY_PGUP, 0, 7155);
     ck("pager PgUp returns", g_state.pager.top_line == after_pgdn);
     keyEv(std_ui.KEY_END, 0, 7160);
     const end_top = g_state.pager.top_line;
@@ -983,9 +1040,11 @@ fn testPagerBoundaryOrphanPerf() void {
         }
     }
     ck("pager orphan rule: no heading at page bottom", orphan_ok);
-    // Preview timing metric (selection -> preview render).
+    // Preview timing metric (selection change to a different uncached item).
     keyEv(std_ui.KEY_ESC, 0, 7200);
     keyEv(std_ui.KEY_DOWN, 0, 7210);
+    ck("preview timing selected second item", g_state.preview_valid and eq(previewTitleSpan(), "Second Article"));
+    const builds_before_preview = g_state.preview_builds;
     const t0 = time_mod.highRes();
     keyEv(std_ui.KEY_UP, 0, 7220);
     const t1 = time_mod.highRes();
@@ -993,6 +1052,7 @@ fn testPagerBoundaryOrphanPerf() void {
     var ms: u64 = 999999;
     if (freq > 0 and t1 >= t0) ms = ((t1 - t0) * 1000) / freq;
     const ms_ok = ms <= 20;
+    ck("preview timing rebuilt uncached item", g_state.preview_builds == builds_before_preview + 1 and eq(previewTitleSpan(), "Long Article"));
     ck("preview render <=20ms", ms_ok);
     out("METRIC z98feed_preview_ms value=");
     printU64(ms);
@@ -1004,7 +1064,10 @@ fn testPagerBoundaryOrphanPerf() void {
     ck("preview cache reusable for same item", g_state.preview_builds == builds_before);
     // Memory metrics.
     const cache_bytes: usize = g_state.cache_arena.used;
-    const peak: usize = @sizeOf(ui.State) + g_arena.used;
+    const stats = std.gpa.gpaStats(&g_gpa);
+    const gpa_live: usize = stats.small_bytes + stats.medium_bytes + stats.large_bytes;
+    const peak: usize = @sizeOf(ui.State) + gpa_live;
+    ck("production work arena allocated in GPA high-water", gpa_live >= app.PRODUCTION_WORK_ARENA_BYTES);
     const c_ok = cache_bytes <= store.CACHE_BUDGET_BYTES;
     const p_ok = peak < 3145728;
     ck("cache resident <=512KB", c_ok);
@@ -1041,6 +1104,61 @@ fn printU64(v: u64) void {
     var i: usize = 0;
     while (i < n) : (i += 1) b[i] = tmp[n - 1 - i];
     out(b[0..n]);
+}
+
+fn testPreviewFailureClearsState() void {
+    resetStoreFiles();
+    _ = addFeedOnly(URL_FEED, "Failure Feed");
+    var title_buf: [180]u8 = undefined;
+    var ti: usize = 0;
+    while (ti < title_buf.len) : (ti += 1) title_buf[ti] = 'T';
+    var bad_buf: [2500]u8 = undefined;
+    var bn: usize = 0;
+    const open_p: []const u8 = "<p>";
+    var k: usize = 0;
+    while (k < open_p.len) : (k += 1) { bad_buf[bn] = open_p[k]; bn += 1; }
+    const btag: []const u8 = "<b>x</b>";
+    var r: usize = 0;
+    while (r < 300) : (r += 1) {
+        k = 0;
+        while (k < btag.len) : (k += 1) { bad_buf[bn] = btag[k]; bn += 1; }
+    }
+    const close_p: []const u8 = "</p>";
+    k = 0;
+    while (k < close_p.len) : (k += 1) { bad_buf[bn] = close_p[k]; bn += 1; }
+    var items: [2]store.Item = undefined;
+    items[0] = store.Item{
+        .id = "good",
+        .published_unix = 1704067200,
+        .flags = 0,
+        .title = title_buf[0..],
+        .link = "http://example.test/good",
+        .summary = "Good <b>body</b>",
+    };
+    items[1] = store.Item{
+        .id = "bad",
+        .published_unix = 1704153600,
+        .flags = 0,
+        .title = "Bad HTML",
+        .link = "http://example.test/bad",
+        .summary = bad_buf[0..bn],
+    };
+    saveItems(0, items[0..2]);
+    workReset();
+    var st: store.RefreshState = undefined;
+    store.stateInit(&st, 1);
+    st.last_success_unix = NOW_UNIX;
+    store.setFeedStatus(&st, 0, "ok", 0) catch {};
+    store.saveRefreshState(&g_arena, ".", &st) catch {};
+    initApp();
+    ck("preview failure fixture: good preview built", g_state.preview_valid and g_state.pager.lines.len > 0);
+    ck("preview title full length arena-copied", eq(previewTitleSpan(), title_buf[0..]) and previewTitleSpan().len == title_buf.len);
+    const builds0 = g_state.preview_builds;
+    keyEv(std_ui.KEY_DOWN, 0, 7000);
+    ck("preview failure clears cache and pager", !g_state.preview_valid and g_state.pager.lines.len == 0 and g_state.pager.pages.len == 0 and g_state.preview_builds == builds0 + 1);
+    ck("preview failure shows inline attention", screenHas("Preview error:"));
+    keyEv(std_ui.KEY_UP, 0, 7010);
+    ck("preview recovers after failed item", g_state.preview_valid and g_state.pager.lines.len > 0 and g_state.preview_builds == builds0 + 2 and eq(previewTitleSpan(), title_buf[0..]));
 }
 
 fn testCacheCapAndMultiFeed() void {
@@ -1165,6 +1283,11 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         std.os.exit(2);
     }
     g_fixture_dir = std.os.argv(1);
+    var cfg = std.gpa.gpaConfigTarget64();
+    g_gpa = std.gpa.gpaInit(cfg) catch @panic("reader_test: gpa init failed");
+    const work_ptr = std.gpa.gpaAlloc(&g_gpa, app.PRODUCTION_WORK_ARENA_BYTES, 8) orelse @panic("reader_test: work arena alloc failed");
+    g_work_slice = work_ptr[0..app.PRODUCTION_WORK_ARENA_BYTES];
+    g_arena = arena_mod.init(g_work_slice);
     testBaselineTabsTablePreview();
     testUnreadNavAndRead();
     testSearchTabsOverNine();
@@ -1172,9 +1295,11 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     testRefreshQrClipboard();
     testHelpThemeEsc();
     testPagerBoundaryOrphanPerf();
+    testPreviewFailureClearsState();
     testCacheCapAndMultiFeed();
     testGoldenAndReplay();
     resetStoreFiles();
+    _ = std.gpa.gpaFree(&g_gpa, work_ptr);
     if (g_fail != 0) {
         out("reader_test FAIL\n");
         std.os.exit(1);

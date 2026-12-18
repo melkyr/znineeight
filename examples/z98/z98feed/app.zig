@@ -25,6 +25,7 @@ pub const State = ui.State;
 pub const QrOps = ui.QrOps;
 pub const RefreshOps = ui.RefreshOps;
 pub const RefreshStatus = ui.RefreshStatus;
+pub const PRODUCTION_WORK_ARENA_BYTES: usize = 2 * 1024 * 1024;
 
 const PATH_BUF: usize = 512;
 const QR_ROW_CAP: usize = 512;
@@ -371,38 +372,57 @@ pub fn syncPreview(s: *State) void {
     }
     const r = &s.rows[gi];
     if (s.preview_valid and s.preview_feed == r.feed and s.preview_line == r.line) return;
-    arena_mod.reset(&s.preview_arena);
+    clearPreview(s);
     s.preview_builds += 1;
     const summary = ui.rowSummary(s, r);
     var desc = std_html.parse(&s.preview_arena, summary) catch |e| {
         if (!s.store_error) setNoticeErrName(s, "Preview error: ", htmlErrorName(e));
+        clearPreview(s);
         return;
     };
     const block_count = desc.blocks.len + 2;
     const raw = allocAligned(&s.preview_arena, block_count * @sizeOf(std_flow.Block), 8) orelse {
         if (!s.store_error) setNoticeText(s, "Preview error: OutOfMemory", true);
+        clearPreview(s);
         return;
     };
     const blocks = @ptrCast([*]std_flow.Block, raw)[0..block_count];
     const tspan_raw = arena_mod.alloc(&s.preview_arena, @sizeOf(std_flow.Span)) catch {
         if (!s.store_error) setNoticeText(s, "Preview error: OutOfMemory", true);
+        clearPreview(s);
         return;
     };
     var tspan: []std_flow.Span = @ptrCast([*]std_flow.Span, tspan_raw)[0..1];
-    const title = ui.rowTitle(s, r, s.modal_line_buf[0..]);
-    const title_text: []const u8 = if (title.len > 0) title else "(untitled)";
-    tspan[0] = std_flow.Span{ .text = title_text, .style = .normal, .link_idx = std_flow.NO_LINK };
+    const title_src = ui.rowTitleSlice(s, r);
+    const fallback_title: []const u8 = "(untitled)";
+    const title_len: usize = if (title_src.len > 0) title_src.len else fallback_title.len;
+    const title_raw = arena_mod.alloc(&s.preview_arena, title_len) catch {
+        if (!s.store_error) setNoticeText(s, "Preview error: OutOfMemory", true);
+        clearPreview(s);
+        return;
+    };
+    var ti: usize = 0;
+    while (ti < title_len) : (ti += 1) {
+        if (title_src.len > 0) {
+            title_raw[ti] = title_src[ti];
+        } else {
+            title_raw[ti] = fallback_title[ti];
+        }
+    }
+    tspan[0] = std_flow.Span{ .text = title_raw[0..title_len], .style = .normal, .link_idx = std_flow.NO_LINK };
     blocks[0] = std_flow.Block{ .kind = .h1, .spans = tspan, .indent = 0, .ordinal = 0 };
     var mbuf: [192]u8 = undefined;
     const mn = formatMeta(s, r, mbuf[0..]);
     const meta_raw = arena_mod.alloc(&s.preview_arena, mn) catch {
         if (!s.store_error) setNoticeText(s, "Preview error: OutOfMemory", true);
+        clearPreview(s);
         return;
     };
     var mi: usize = 0;
     while (mi < mn) : (mi += 1) meta_raw[mi] = mbuf[mi];
     const mspan_raw = arena_mod.alloc(&s.preview_arena, @sizeOf(std_flow.Span)) catch {
         if (!s.store_error) setNoticeText(s, "Preview error: OutOfMemory", true);
+        clearPreview(s);
         return;
     };
     var mspan: []std_flow.Span = @ptrCast([*]std_flow.Span, mspan_raw)[0..1];
@@ -412,12 +432,15 @@ pub fn syncPreview(s: *State) void {
     while (bi < desc.blocks.len) : (bi += 1) blocks[2 + bi] = desc.blocks[bi];
     s.preview_doc = std_flow.Doc{ .blocks = blocks, .links = desc.links };
     const lines = std_flow.layout(s.preview_doc, ui.PREVIEW_MEASURE, &s.preview_arena) catch {
-        s.preview_doc = std_flow.Doc{ .blocks = g_empty_blocks[0..], .links = g_empty_links[0..] };
-        s.pager.lines = g_empty_lines[0..];
-        s.pager.pages = g_empty_pages[0..];
+        if (!s.store_error) setNoticeText(s, "Preview error: layout failed", true);
+        clearPreview(s);
         return;
     };
-    const pages = std_flow.paginate(lines, ui.PREVIEW_ROWS, &s.preview_arena) catch g_empty_pages[0..];
+    const pages = std_flow.paginate(lines, ui.PREVIEW_ROWS, &s.preview_arena) catch {
+        if (!s.store_error) setNoticeText(s, "Preview error: paginate failed", true);
+        clearPreview(s);
+        return;
+    };
     s.pager.doc = &s.preview_doc;
     s.pager.lines = lines;
     s.pager.pages = pages;
@@ -433,7 +456,6 @@ pub fn syncPreview(s: *State) void {
     s.preview_feed = r.feed;
     s.preview_line = r.line;
 }
-
 fn ensureSelectedVisible(s: *State) void {
     const vis: u32 = 12;
     if (s.view_len == 0) {
@@ -767,8 +789,9 @@ fn openAdd(s: *State) void {
     s.modal = ui.MODAL_ADD;
     ui.setEditText(s, ui.W_ADD_URL, "");
     ui.setEditText(s, ui.W_ADD_TITLE_INPUT, "");
-    setNoticeText(s, "Enter feed URL and title", false);
-    ui.setWidgetText(s, ui.W_ADD_LINE, s.notice_buf[0..@intCast(usize, s.notice_len)]);
+    const add_help: []const u8 = "Enter feed URL and title";
+    const alen = copyBytes(s.modal_line_buf[0..], add_help);
+    ui.setWidgetText(s, ui.W_ADD_LINE, s.modal_line_buf[0..alen]);
     clearNotice(s);
     std_ui.uiSetAttention(&s.ui, ui.W_ADD_LINE, false);
     ui.setGroupVisible(s, ui.W_ADD, ui.W_ADD_CANCEL, true);
@@ -1323,16 +1346,16 @@ pub fn handleEvent(s: *State, ev: *std_ui.UiEvent) bool {
         return true;
     }
     if (ev.kind == .key) {
+        if (s.modal != ui.MODAL_NONE) {
+            handleModalEvent(s, ev);
+            return true;
+        }
         if (ev.code == std_ui_keys.KEY_F1) {
             openHelp(s, ev.now_ms);
             return true;
         }
         if (ctrlDown(ev) and isLetter(ev.code, 116)) {
             _ = ui_app.handleCtrlT(&s.ui, ev, s.theme_ctx, s.theme_cycle_fn);
-            return true;
-        }
-        if (s.modal != ui.MODAL_NONE) {
-            handleModalEvent(s, ev);
             return true;
         }
         if (ctrlDown(ev) and ev.code >= 48 and ev.code <= 57) {
@@ -1404,6 +1427,9 @@ pub fn handleEvent(s: *State, ev: *std_ui.UiEvent) bool {
                 searchAppend(s, ev.ch);
             }
             return true;
+        }
+        if (s.ui.focus == ui.W_PAGER and ev.ch == 32) {
+            if (pagerNav(s, 32)) return true;
         }
         if (handleCommandChar(s, ev.ch, ev.now_ms)) return true;
         return false;

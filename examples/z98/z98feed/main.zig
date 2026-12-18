@@ -24,7 +24,7 @@ const app = @import("app.zig");
 
 const PATH_BUF: usize = 512;
 const CRASH_BUF: usize = 4096;
-const WORK_ARENA_BYTES: usize = 2 * 1024 * 1024;
+const WORK_ARENA_BYTES: usize = app.PRODUCTION_WORK_ARENA_BYTES;
 const TLS_ARENA_BYTES: usize = 1024 * 1024;
 const CRED_BUF: usize = 2048;
 const CRED_FILE: []const u8 = "z98feed.cred";

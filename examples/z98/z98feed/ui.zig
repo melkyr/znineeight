@@ -252,6 +252,10 @@ pub fn rowTitle(s: *const State, r: *const Row, out: []u8) []const u8 {
     return out[0..n];
 }
 
+pub fn rowTitleSlice(s: *const State, r: *const Row) []const u8 {
+    return rowField(s, r.title_off, r.title_len);
+}
+
 pub fn rowLink(s: *const State, r: *const Row, out: []u8) []const u8 {
     const f = rowField(s, r.link_off, r.link_len);
     const n = copyBytes(out, f);

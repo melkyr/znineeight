@@ -28,7 +28,7 @@ row 17 |  Title | fg=text bg=panel
 row 18 |  | fg=text bg=surface
 row 19 | Hello world    | fg=muted bg=panel
 row 19 |   | fg=panel bg=surface
-row 19 |  ?nter feed URL and title | fg=text bg=panel
+row 19 |  Enter feed URL and title | fg=text bg=panel
 row 20 |  | fg=text bg=surface
 row 21 |                | fg=muted bg=panel
 row 21 |   | fg=panel bg=surface
