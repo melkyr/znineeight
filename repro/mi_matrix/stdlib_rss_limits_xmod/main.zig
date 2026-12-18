@@ -179,6 +179,30 @@ fn buildBadUtf8() []const u8 {
     return g_src[0..g_len];
 }
 
+fn parseUsed(src: []const u8) usize {
+    const off = alignedOffset(g_arena_buf[0..]);
+    var ar = std.arena.init(g_arena_buf[off..g_arena_buf.len]);
+    const f = rss.parse(&ar, src) catch @panic("used parse");
+    _ = f;
+    return ar.used;
+}
+
+fn buildRepeatedFields(reps: usize) []const u8 {
+    sReset();
+    sPut("<rss version=\"2.0\"><channel>");
+    var i: usize = 0;
+    while (i < reps) : (i += 1) {
+        sPut("<title>Feed</title><description>Desc</description>");
+    }
+    sPut("<item>");
+    i = 0;
+    while (i < reps) : (i += 1) {
+        sPut("<title>Item</title><link>https://e/x</link><guid>G</guid><description>D</description><pubDate>Sun, 06 Nov 1994 08:49:37 GMT</pubDate>");
+    }
+    sPut("</item></channel></rss>");
+    return g_src[0..g_len];
+}
+
 pub fn main() void {
     const off = alignedOffset(g_arena_buf[0..]);
     var ar = std.arena.init(g_arena_buf[off..g_arena_buf.len]);
@@ -228,6 +252,24 @@ pub fn main() void {
     ck(eq(parseTag(&ar, buildAtomSummary(8192, false)), "OK"), "atom summary 8192 fits");
     ck(eq(parseTag(&ar, buildAtomSummary(8193, false)), "FieldTooLong"), "atom summary 8193 fails");
     ck(eq(parseTag(&ar, buildAtomSummary(8193, true)), "FieldTooLong"), "atom late summary still cap-checked");
+
+    // Repeated same-level fields reuse their arena copy (no per-tag growth),
+    // keep last-title/first-link semantics, and discarded summary copies no bytes.
+    const used_one = parseUsed(buildRepeatedFields(1));
+    const used_many = parseUsed(buildRepeatedFields(40));
+    ck(used_one == used_many, "repeated fields reuse arena copy");
+    sReset();
+    sPut("<rss version=\"2.0\"><channel><item><title>first</title><title>last!</title><link>one</link><link>two</link></item></channel></rss>");
+    var rar = std.arena.init(g_arena_buf[off..g_arena_buf.len]);
+    const fr = rss.parse(&rar, g_src[0..g_len]) catch @panic("repeat semantics");
+    ck(fr.items.len == 1 and eq(fr.items[0].title, "last!") and eq(fr.items[0].link, "one"), "repeated field semantics");
+    const used_content = parseUsed("<feed xmlns=\"http://www.w3.org/2005/Atom\"><entry><title>T</title><content>ok</content></entry></feed>");
+    sReset();
+    sPut("<feed xmlns=\"http://www.w3.org/2005/Atom\"><entry><title>T</title><content>ok</content><summary>");
+    sRep('s', 4096);
+    sPut("</summary></entry></feed>");
+    const used_discard = parseUsed(g_src[0..g_len]);
+    ck(used_content == used_discard, "discarded summary no allocation");
 
     // Oversized field errors whole feed rather than skipping the item.
     sReset();

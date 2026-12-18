@@ -23,9 +23,14 @@ The multistatus parser is streaming and fixed-buffer: it keeps one entry and
 one propstat staging slot, never the document. `Entry` slices point into
 parser-owned fixed buffers and are valid **only during the `emit_fn` callback**
 (unless the app copies them into its own arena). `Entry.href` is a normalized
-server path; `Entry.name` is display text; neither is a local filesystem path.
-Apps sanitize local destinations through `std_path83.sanitizeFilename` and
-allocate unique names through `std_path83.reserveUnique`.
+server path preserving the server's percent-encoding; `Entry.name` is display
+text; neither is a local filesystem path. Request path arguments
+(`path`/`src_path`/`dst_path`) are decoded logical paths, so callers must
+percent-decode `Entry.href` before passing it as a path argument (`%` would
+otherwise be re-encoded to `%25`; decoding then encoding round-trips the
+server href exactly once). Apps sanitize local destinations through
+`std_path83.sanitizeFilename` and allocate unique names through
+`std_path83.reserveUnique`.
 
 ### Security invariant (credentials)
 
@@ -142,6 +147,9 @@ pub const EntrySink = struct {
 
 - `href` is the normalized server path (`/...`, percent-encoding preserved from
   the server, dot segments removed, trailing slash added for collections).
+  Request path arguments are decoded logical paths; pass a percent-decoded
+  `href` (relative to `base_url`) to `getToSink`/`move`/`delete`/etc. to avoid
+  double-encoding.
 - `name` is display text: the `displayname` property if present (trimmed and
   percent-decoded), otherwise the percent-decoded basename of `href`.
 - `is_dir` comes from a 2xx `resourcetype/collection`.
@@ -152,6 +160,11 @@ pub const EntrySink = struct {
   `Conflict` or `OutOfMemory`). There is no error field on `Entry`.
 - Slices are valid only during the callback; `std_dav` reuses its fixed
   parser buffers for the next entry.
+
+### `Entry.href` percent-encoding round-trip is pinned by `stdlib_dav_ops_xmod`
+(server `/dav/dir/My%20File.txt` -> decoded logical path `dir/My File.txt` ->
+request `/dav/dir/My%20File.txt` encoded once); the same fixture pins transport
+`RedirectDenied` propagation.
 
 ### `Client`, `clientInit`
 
@@ -235,8 +248,9 @@ when `overwrite` is true, `F` otherwise.
 
 ## Remote path rules
 
-Remote `path` / `src_path` / `dst_path` arguments are **relative paths under
-`base_url`**. `std_dav` rejects rather than sanitizes; any of the following
+Remote `path` / `src_path` / `dst_path` arguments are **decoded logical
+relative paths under `base_url`** (while `Entry.href` preserves the server's
+percent-encoding). `std_dav` rejects rather than sanitizes; any of the following
 returns `InvalidPath` before a transport is opened:
 
 - a leading `/` (absolute local path), leading `//`, or a URL scheme

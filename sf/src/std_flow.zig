@@ -92,9 +92,9 @@ pub const FLAG_PRE: u8 = 0x10;
 pub const FLAG_SYNTHETIC: u8 = 0x20;
 pub const FLAG_PAGEBREAK: u8 = 0x40;
 
-// Internal layout ownership bit: a collapsed soft-wrap separator (exactly one
+// Public reserved bit 7: a collapsed soft-wrap separator (exactly one
 // normalized whitespace codepoint) belongs to this line's logical offset span.
-const FLAG_LOGICAL_WRAP_SPACE: u8 = 0x80;
+pub const FLAG_LOGICAL_WRAP_SPACE: u8 = 0x80;
 
 const GROUP_COPY_BASE: u32 = 0x40000000;
 const GROUP_MARKER_BASE: u32 = 0x80000000;

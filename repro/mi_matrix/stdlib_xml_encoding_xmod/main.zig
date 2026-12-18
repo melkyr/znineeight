@@ -1,7 +1,7 @@
 // stdlib_xml_encoding_xmod — encoding, BOM, XML declaration, UTF-8 helpers.
 //
 // Covers UTF-8 BOM strip, UTF-16/32 BOM UnsupportedEncoding, accepted
-// declarations UTF-8 / ISO-8859-1 case-insensitive, withdrawn aliases rejected,
+// declarations UTF-8 / ISO-8859-1 case-insensitive (strict whitespace/version), withdrawn aliases rejected,
 // BOM/declaration conflict Malformed, Latin-1 normalization to UTF-8 across
 // text/names/attrs/comments/CDATA/PI, strict RFC 3629 validateUtf8, and
 // decodeEntities (five predefined entities, numeric refs, caps, errors).
@@ -190,6 +190,28 @@ pub fn main() void {
     var zero_buf: [0]u8 = undefined;
     var ar_zero = std.arena.init(zero_buf[0..]);
     expectDecodeArenaErr(&ar_zero, "abc", "OutOfMemory", "decode oom OutOfMemory");
+    // Output cap is checked before allocation: tiny arena still TextTooLong.
+    var tiny_buf: [0]u8 = undefined;
+    var ar_tiny = std.arena.init(tiny_buf[0..]);
+    i = 0;
+    while (i < 8193) : (i += 1) g_in[i] = 'a';
+    expectDecodeArenaErr(&ar_tiny, g_in[0..8193], "TextTooLong", "decode cap before allocation");
+    // Encoded input longer than the scratch cap allocates only decoded output.
+    i = 0;
+    while (i < 1660) : (i += 1) {
+        g_in[i * 5] = '&';
+        g_in[i * 5 + 1] = 'a';
+        g_in[i * 5 + 2] = 'm';
+        g_in[i * 5 + 3] = 'p';
+        g_in[i * 5 + 4] = ';';
+    }
+    var small_buf: [1700]u8 = undefined;
+    var ar_small = std.arena.init(small_buf[0..]);
+    const decoded_small = xml.decodeEntities(&ar_small, g_in[0..8300]) catch @panic("decode encoded long input");
+    ck(decoded_small.len == 1660, "decode encoded long len");
+    var di: usize = 0;
+    while (di < 1660) : (di += 1) ck(decoded_small[di] == '&', "decode encoded long bytes");
+    ck(ar_small.used == 1660, "decode allocates exact output");
 
     // BOM handling.
     expectOk("\xEF\xBB\xBF<r/>", .utf8, "utf8 bom stripped");
@@ -218,6 +240,13 @@ pub fn main() void {
     expectErr("<<r/>", .utf8, "Malformed", "bad tag open");
     expectErr("<?xml version='1.0' encoding='UTF-8' standalone='maybe'?><r/>", .utf8, "Malformed", "decl bad standalone");
     expectErr(" <?xml version='1.0'?><r/>", .utf8, "Malformed", "decl after whitespace");
+    expectErr("<?xml version='1.0'encoding='UTF-8'?><r/>", .utf8, "Malformed", "decl missing ws between attrs");
+    expectErr("<?xml version='1.0' encoding='UTF-8'standalone='yes'?><r/>", .utf8, "Malformed", "decl missing ws before standalone");
+    expectErr("<?xml version='1.x'?><r/>", .utf8, "Malformed", "decl bad version non-digit");
+    expectErr("<?xml version='1.'?><r/>", .utf8, "Malformed", "decl bad version no minor digits");
+    expectErr("<?xml version='1'?><r/>", .utf8, "Malformed", "decl bad version no dot");
+    expectOk("<?xml version='1.1'?><r/>", .utf8, "decl version 1.1 ok");
+    expectOk("<?xml version='1.10'?><r/>", .utf8, "decl version 1.10 digits ok");
 
     // Latin-1 transcoding no decl (explicit init) and declaration switch.
     var txt: [64]u8 = undefined;

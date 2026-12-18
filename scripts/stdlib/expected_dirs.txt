@@ -453,6 +453,7 @@ repro/mi_matrix/stdlib_tls_sig512_xmod
 repro/mi_matrix/stdlib_tls_sni_ip_xmod
 repro/mi_matrix/stdlib_tls_tofu_xmod
 repro/mi_matrix/stdlib_tuple_model_ok_xmod
+repro/mi_matrix/stdlib_ui_flags_panic_xmod
 repro/mi_matrix/stdlib_ui_pager_xmod
 repro/mi_matrix/stdlib_ui_progress_xmod
 repro/mi_matrix/stdlib_ui_qr_order_xmod

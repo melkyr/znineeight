@@ -260,6 +260,10 @@ retained item data if they reuse the arena for later work.
   `content` is still cap-checked even though it cannot replace `content`.
 - Parser state is fixed (`xml.Parser` + 8 KiB capture scratch + fields); item
   storage is the single 24,576-byte init allocation. No XML tree is retained.
+  Completed field copies reuse/overwrite their existing arena buffer when it
+  fits (or extend the last allocation), and discarded Atom summaries are never
+  copied; cap-check/error policy is unchanged (late summaries still fail the
+  whole feed when oversized).
 - Perf gate: 100-item parse <=60 ms via `std.time.highRes()/highResFreq()` and
   resident arena usage <=64 KiB for the fixture feed.
 

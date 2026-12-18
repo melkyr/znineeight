@@ -484,6 +484,7 @@ pub fn main() void {
 
     std_ui.uiInit(&g_ui, bk, &g_arena, g_widgets[0..0]);
     ck(!std_ui.uiAdd(&g_ui, makeWidget(0, 32)));
+    ck(!std_ui.uiAdd(&g_ui, makeWidget(0, 33)));
     ck(g_ui.widget_count == 0);
     ck(std_ui.uiAdd(&g_ui, makeWidget(0, 1)));
     ck(std_ui.uiAdd(&g_ui, makeWidget(1, 2)));

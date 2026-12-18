@@ -143,7 +143,9 @@ copies.
 
 **Gotchas** — `flags` bits: bits 0–2 heading level (`0` none, `1..6` h1–h6);
 bit 3 `first_of_block`; bit 4 `pre`; bit 5 `synthetic` blank paragraph
-separator (one pager row, no offsets); bit 6 `pagebreak` (zero rendered rows).
+separator (one pager row, no offsets); bit 6 `pagebreak` (zero rendered rows);
+bit 7 `FLAG_LOGICAL_WRAP_SPACE` (`0x80`, public reserved bit set when a collapsed
+soft-wrap space belongs to this line's logical offset span).
 Normal blocks collapse space/tab runs to one space, collapse tabs to spaces,
 hard-break long words at measure, trim trailing spaces, and emit one empty
 synthetic line between adjacent content blocks. `pre` keeps internal newlines
@@ -166,9 +168,11 @@ non-synthetic line on the page. An empty document yields one page
 
 ### Public flag/sentinel constants
 
-**Signature** — `pub const NO_LINK: u16 = 0xFFFF; pub const MAX_BLOCKS: usize = 4096; pub const MAX_LINES: usize = 16384; pub const MAX_TEXT_BYTES: usize = 262144; pub const FLAG_HEADING_MASK: u8 = 0x07; pub const FLAG_FIRST: u8 = 0x08; pub const FLAG_PRE: u8 = 0x10; pub const FLAG_SYNTHETIC: u8 = 0x20; pub const FLAG_PAGEBREAK: u8 = 0x40;`
+**Signature** — `pub const NO_LINK: u16 = 0xFFFF; pub const MAX_BLOCKS: usize = 4096; pub const MAX_LINES: usize = 16384; pub const MAX_TEXT_BYTES: usize = 262144; pub const FLAG_HEADING_MASK: u8 = 0x07; pub const FLAG_FIRST: u8 = 0x08; pub const FLAG_PRE: u8 = 0x10; pub const FLAG_SYNTHETIC: u8 = 0x20; pub const FLAG_PAGEBREAK: u8 = 0x40; pub const FLAG_LOGICAL_WRAP_SPACE: u8 = 0x80;`
 
-**Gotchas** — flag values are the binding `Line.flags` bit assignments.
+**Gotchas** — flag values are the binding `Line.flags` bit assignments; bit 7
+is the public reserved `FLAG_LOGICAL_WRAP_SPACE` ownership marker used by the
+offset helpers on soft-wrapped lines.
 
 ### `layout`
 

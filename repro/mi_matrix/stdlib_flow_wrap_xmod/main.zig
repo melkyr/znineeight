@@ -104,6 +104,9 @@ pub fn main() void {
     ck(lineMatches(l60[0], "abcdefghij abcdefghij abcdefghij abcdefghij abcdefghij"), "width60 first line");
     ck((l60[0].flags & 0x08) != 0 and (l60[1].flags & 0x08) == 0, "width60 first_of_block");
     ck((l60[0].flags & 0x07) == 0, "normal heading level zero");
+    ck(flow.FLAG_LOGICAL_WRAP_SPACE == 0x80, "public logical wrap-space flag value");
+    ck((l60[0].flags & flow.FLAG_LOGICAL_WRAP_SPACE) != 0, "wrapped line carries bit7");
+    ck((l60[3].flags & flow.FLAG_LOGICAL_WRAP_SPACE) == 0, "unwrapped last line lacks bit7");
     ck(l60[0].block == 0 and l60[3].block == 0, "block metadata");
     var baseptr: usize = @ptrToInt(text.ptr);
     var endptr: usize = baseptr + text.len;

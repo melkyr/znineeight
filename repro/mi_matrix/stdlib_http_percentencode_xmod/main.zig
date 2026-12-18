@@ -35,6 +35,17 @@ pub fn main() void {
     raw[18] = 0x1F;
     raw[19] = '@';
 
+    const max_usize: usize = ~@intCast(usize, 0);
+    const over_len: usize = max_usize / 3 + 1;
+    var fake: []const u8 = @ptrCast([*]const u8, &raw[0])[0..over_len];
+    var small_buf: [16]u8 = undefined;
+    var small_ar = std.arena.init(small_buf[0..]);
+    var rejected = false;
+    _ = http.percentEncode(&small_ar, fake) catch |e| {
+        if (e == error.OutOfMemory) rejected = true;
+    };
+    if (!rejected) @panic("percentEncode overflow guard");
+
     var src: []const u8 = raw[0..];
     const enc = http.percentEncode(&ar, src) catch @panic("encode");
     io.write("encoded ");

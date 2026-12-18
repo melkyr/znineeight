@@ -35,6 +35,7 @@ pub const HttpError = error{
 
 const MAX_HEADER_BLOCK: usize = 8192;
 const MAX_BODY_BYTES: usize = 1048576;
+const MAX_USIZE: usize = ~@intCast(usize, 0);
 
 const DEFAULT_PORT: u16 = 80;
 
@@ -142,6 +143,11 @@ fn copySlice(ar: *std.arena.Arena, s: []const u8) HttpError![]u8 {
     return p;
 }
 
+fn zeroBytes(dst: []u8) void {
+    var i: usize = 0;
+    while (i < dst.len) : (i += 1) dst[i] = 0;
+}
+
 // --- P5M5 W0: Basic auth + success status -----------------------------------
 
 pub fn basicAuthValue(ar: *std.arena.Arena, user: []const u8, password: []const u8) HttpError![]u8 {
@@ -155,8 +161,15 @@ pub fn basicAuthValue(ar: *std.arena.Arena, user: []const u8, password: []const 
     pair[user.len] = ':';
     var j: usize = 0;
     while (j < password.len) : (j += 1) pair[user.len + 1 + j] = password[j];
-    const b64 = try std_base64.encode(ar, pair);
-    const out = try allocBytes(ar, 6 + b64.len);
+    const b64 = std_base64.encode(ar, pair) catch {
+        zeroBytes(pair);
+        return error.OutOfMemory;
+    };
+    const out = allocBytes(ar, 6 + b64.len) catch {
+        zeroBytes(pair);
+        zeroBytes(b64);
+        return error.OutOfMemory;
+    };
     out[0] = 'B';
     out[1] = 'a';
     out[2] = 's';
@@ -165,6 +178,8 @@ pub fn basicAuthValue(ar: *std.arena.Arena, user: []const u8, password: []const 
     out[5] = ' ';
     var k: usize = 0;
     while (k < b64.len) : (k += 1) out[6 + k] = b64[k];
+    zeroBytes(pair);
+    zeroBytes(b64);
     return out;
 }
 
@@ -239,6 +254,7 @@ fn parseTransportUrl(url: []const u8) HttpError!Url {
 // --- percentEncode -----------------------------------------------------------
 
 pub fn percentEncode(arena: *std.arena.Arena, bytes: []const u8) HttpError![]u8 {
+    if (bytes.len > MAX_USIZE / 3) return error.OutOfMemory;
     const cap = bytes.len * 3;
     const out = std.arena.alloc(arena, cap) catch return error.OutOfMemory;
     var n: usize = 0;
@@ -830,8 +846,8 @@ pub fn httpPostOver(arena: *std.arena.Arena, t: *HttpTransport, url: []const u8,
 }
 
 // POST with a streaming response body. Headers/status land in `out_head` with
-// an empty body; de-chunked body bytes flow to `sink` through a fixed ~1 MiB
-// arena buffer. The body length is unbounded (hardware-capped).
+// an empty body; de-chunked body bytes flow to `sink` through the fixed 32 KiB
+// transport buffer. The body length is unbounded (hardware-capped).
 pub fn httpPostStreamOver(arena: *std.arena.Arena, t: *HttpTransport, url: []const u8, body: []const u8, content_type: []const u8, accept: []const u8, sink: *ResponseSink, out_head: *Response) !void {
     defer _ = t.close_fn(t.state, false);
     try validatePostHeaders(content_type, accept);
@@ -1012,8 +1028,9 @@ pub fn httpGetHeadersOver(arena: *std.arena.Arena, t: *HttpTransport, url: []con
 }
 
 // Streaming GET with caller-supplied headers. The de-chunked body flows to
-// `sink` in bounded ~1 MiB slices; headers/status land in `out_head` with an
-// empty body. The body length is unbounded (hardware-capped).
+// `sink` in slices bounded by the fixed 32 KiB transport buffer; headers/status
+// land in `out_head` with an empty body. The body length is unbounded
+// (hardware-capped).
 pub fn httpGetStreamOver(arena: *std.arena.Arena, t: *HttpTransport, url: []const u8, extra_headers: []const Header, sink: *ResponseSink, out_head: *Response) !void {
     defer _ = t.close_fn(t.state, false);
     try validateHeaderList(extra_headers);

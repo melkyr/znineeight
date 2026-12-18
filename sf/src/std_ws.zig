@@ -130,13 +130,12 @@ pub fn buildRequest(key_out: []u8, headers_out: []u8) WsError!usize {
     var ar = std_arena.init(tmp[0..]);
     const b64 = std_base64.encode(&ar, raw16[0..]) catch return error.OutOfMemory;
     if (b64.len != 24) return error.Malformed;
-    i = 0;
-    while (i < 24) : (i += 1) key_out[i] = b64[i];
-
     const pre: []const u8 = "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ";
     const suf: []const u8 = "\r\nSec-WebSocket-Version: 13\r\n\r\n";
     const need: usize = pre.len + 24 + suf.len;
     if (headers_out.len < need) return error.OutputTooSmall;
+    i = 0;
+    while (i < 24) : (i += 1) key_out[i] = b64[i];
     var o: usize = 0;
     i = 0;
     while (i < pre.len) : (i += 1) {
@@ -145,7 +144,7 @@ pub fn buildRequest(key_out: []u8, headers_out: []u8) WsError!usize {
     }
     i = 0;
     while (i < 24) : (i += 1) {
-        headers_out[o] = key_out[i];
+        headers_out[o] = b64[i];
         o += 1;
     }
     i = 0;
@@ -624,6 +623,7 @@ fn validateUtf8Chunk(p: *WsParser, data: []const u8) WsError!void {
 fn feedLoop(p: *WsParser, bytes: []const u8, sink: *FrameSink) WsError!void {
     var pos: usize = 0;
     while (pos < bytes.len) {
+        if (p.closed) return;
         if (p.state == STATE_HEADER) {
             const hl: usize = @intCast(usize, p.hdr_len);
             if (hl >= 14) return error.ProtocolError;

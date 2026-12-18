@@ -55,7 +55,8 @@ pub fn main() !void {
 **Signature** — `pub const HtmlError = error{ OutOfMemory, Malformed, TooManyBlocks, TooManyInlines, TooManyLinks, TextTooLong };`
 
 **Gotchas** — invalid UTF-8 maps to `Malformed` (there is no `BadUtf8` member
-and no `HrefTooLong` member). Href over 1024 bytes maps to `TextTooLong`.
+and no `HrefTooLong` member). Decoded raw href over 1024 bytes maps to
+`TextTooLong` before base resolution; the resolved href is also bounded by 1024.
 `TooManyInlines` fires on the 257th inline span in one block. `std_xml`
 `BadUtf8` maps to `Malformed`; XML cap errors map to the matching HTML cap.
 
@@ -88,8 +89,9 @@ zero links. Unclosed tags are auto-closed at EOF.
 **Errors** — `OutOfMemory`; `Malformed` when `src` is invalid UTF-8;
 `TooManyBlocks` (>4096 blocks); `TooManyInlines` (>256 spans in one block);
 `TooManyLinks` (>256 links); `TextTooLong` (span >8192 bytes, total text
->262144 bytes, href >1024 bytes, table >256 rows or >64 cells in a row, or
-internal base/attribute overflow). Caps are checked before output allocation.
+>262144 bytes, decoded raw href >1024 bytes before base resolution (or
+resolved href >1024), table >256 rows or >64 cells in a row, or internal
+base/attribute overflow). Caps are checked before output allocation.
 
 **Example**
 ```zig
@@ -140,7 +142,9 @@ block-count overflow.
 - **display:none:** inline `style` is ignored except for a declaration
   `display : none` (case-insensitive, whitespace around the colon optional).
   Hidden state is inherited via the element stack and nested hidden content is
-  dropped.
+  dropped. Hidden state is computed before `base` and unsupported-tag handling:
+  hidden/`display:none` `<base>` and hidden MathML/SVG/ruby elements neither
+  change the document base nor emit placeholders.
 - **Placeholders:** MathML, SVG, and ruby elements are dropped with inline text
   `"[unsupported: math]"`, `"[unsupported: svg]"`, or
   `"[unsupported: ruby]"` (lower-case tag).
@@ -167,7 +171,8 @@ named-entity handling stays in `std_xml`.
 - Blocks: 4096 (`TooManyBlocks` at 4097th block start).
 - Inline spans per block: 256 (`TooManyInlines` on 257th span flush).
 - Links: 256 (`TooManyLinks` on 257th link).
-- Href: 1024 bytes after entity decode and base resolution (`TextTooLong`).
+- Href: 1024 bytes after entity decode on the raw value before base resolution
+  (`TextTooLong`); the resolved href must also fit 1024 bytes.
 - Span text: 8192 bytes per span (`TextTooLong`).
 - Total doc text: 262144 bytes across all span text (`TextTooLong`).
 - Tables: 256 rows per table and 64 cells per row (`TextTooLong`).

@@ -268,6 +268,34 @@ fn copyToArena(p: *FeedParser, s: []const u8) RssError![]const u8 {
     return raw[0..s.len];
 }
 
+fn copyReplace(p: *FeedParser, old: []const u8, s: []const u8) RssError![]const u8 {
+    if (s.len == 0) return "";
+    if (old.len >= s.len) {
+        var dst: [*]u8 = @ptrCast([*]u8, old.ptr);
+        var i: usize = 0;
+        while (i < s.len) : (i += 1) dst[i] = s[i];
+        return old[0..s.len];
+    }
+    if (old.len > 0) {
+        const base_addr: usize = @ptrToInt(p.arena.data);
+        const old_addr: usize = @ptrToInt(old.ptr);
+        if (old_addr >= base_addr) {
+            const off: usize = old_addr - base_addr;
+            if (off <= p.arena.used and p.arena.used - off == old.len) {
+                const extra: usize = s.len - old.len;
+                if (p.arena.used <= p.arena.capacity and extra <= p.arena.capacity - p.arena.used) {
+                    p.arena.used += extra;
+                    var dst: [*]u8 = @ptrCast([*]u8, old.ptr);
+                    var i: usize = 0;
+                    while (i < s.len) : (i += 1) dst[i] = s[i];
+                    return dst[0..s.len];
+                }
+            }
+        }
+    }
+    return copyToArena(p, s);
+}
+
 fn fieldBaseDepth(p: *const FeedParser) u16 {
     const item = itemScope(p);
     if (p.kind == 1) {
@@ -335,31 +363,29 @@ fn finishCapture(p: *FeedParser) RssError!void {
     const discard = (p.state & ST_DISCARD) != 0;
     const bytes = p.scratch[0..@intCast(usize, p.slen)];
     if (!discard) {
-        var mem: []const u8 = "";
-        if (bytes.len > 0) mem = try copyToArena(p, bytes);
         if (tgt == TGT_TITLE) {
             if (item) {
-                p.cur.title = mem;
+                p.cur.title = try copyReplace(p, p.cur.title, bytes);
             } else {
-                p.meta.title = mem;
+                p.meta.title = try copyReplace(p, p.meta.title, bytes);
             }
         } else if (tgt == TGT_LINK) {
             if (item) {
-                if (p.cur.link.len == 0) p.cur.link = mem;
+                if (p.cur.link.len == 0) p.cur.link = try copyReplace(p, p.cur.link, bytes);
             } else {
-                if (p.meta.link.len == 0) p.meta.link = mem;
+                if (p.meta.link.len == 0) p.meta.link = try copyReplace(p, p.meta.link, bytes);
             }
         } else if (tgt == TGT_DESC_RAW or tgt == TGT_DESC_XHTML) {
             if (item) {
-                p.cur.description = mem;
+                p.cur.description = try copyReplace(p, p.cur.description, bytes);
             } else {
-                p.meta.description = mem;
+                p.meta.description = try copyReplace(p, p.meta.description, bytes);
             }
         } else if (tgt == TGT_GUID) {
-            p.cur.guid = mem;
+            p.cur.guid = try copyReplace(p, p.cur.guid, bytes);
         } else if (tgt == TGT_PUBDATE) {
-            p.cur.published_raw = mem;
-            p.cur.published_unix = parseDate(p.kind, mem);
+            p.cur.published_raw = try copyReplace(p, p.cur.published_raw, bytes);
+            p.cur.published_unix = parseDate(p.kind, p.cur.published_raw);
         }
     }
     p.slen = 0;
@@ -446,11 +472,12 @@ fn atomLink(p: *FeedParser, item_scope: bool, node: *const std_xml.Node) RssErro
         cur_tier = getFeedTier(p);
     }
     if (tier > cur_tier) {
-        const mem = try copyToArena(p, href);
         if (item_scope) {
+            const mem = try copyReplace(p, p.cur.link, href);
             p.cur.link = mem;
             setItemTier(p, tier);
         } else {
+            const mem = try copyReplace(p, p.meta.link, href);
             p.meta.link = mem;
             setFeedTier(p, tier);
         }

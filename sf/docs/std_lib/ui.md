@@ -46,6 +46,8 @@ pub fn main() void {
 
 - `uiInit(ui, backend, arena, widgets)` — copy up to 64 widgets, zero grid and
   state, set `cols=100`, `rows=40`, save the backend/arena. No allocation.
+  Invalid `Widget.flags` bits panic unconditionally with
+  `@panic("std_ui: widget flags invalid")` (same validation as `uiAdd`).
 - `uiAdd(ui, widget) bool` — append one widget; `false` at the 64-widget cap or
   when `flags` uses a bit outside `1|2|4|8|16`.
 - `uiLayout(ui)` — one-pass dock solver in declaration order: top, bottom, left,
@@ -131,7 +133,9 @@ by the new kinds). The model's leading `kind:u8` must equal the widget kind's
 ordinal; a bind-time mismatch panics unconditionally in both `-fsafe` and
 `-ffast` with `@panic("std_ui: widget/model kind mismatch")`.
 `Widget.flags` bits are `1` focusable, `2` read-only, `4` hidden,
-`8` default command target, `16` disabled. All other bits must be zero.
+`8` default command target, `16` disabled. All other bits must be zero:
+`uiAdd` returns `false`, and `uiInit` panics with
+`@panic("std_ui: widget flags invalid")`.
 
 The renderer paints absolute positions into `back` after any scroll ghost
 shift, so a frame that differs from a pure shift is never shifted twice.
@@ -323,5 +327,8 @@ original UTF-8 bytes; clipping is not storage.
 - Token-grid fixtures for the four new widgets live in
   `repro/mi_matrix/stdlib_ui_{progress,table,tree,pager}_xmod/`; each is
   locally authored and prints `row NN | <text> | fg=<token> bg=<token>` rows
-  from `std_ui`'s own `Cell` front buffer. Existing `stdlib_ui_xmod` and
-  `stdlib_ui_qr_order_xmod` fixtures remain byte-identical.
+from `std_ui`'s own `Cell` front buffer. Existing `stdlib_ui_xmod` and
+`stdlib_ui_qr_order_xmod` fixtures remain byte-identical;
+`stdlib_ui_flags_panic_xmod` is the locally authored expected-failure probe for
+`uiInit` invalid-flags panic (`@panic("std_ui: widget flags invalid")`, rc 133,
+empty stdout).

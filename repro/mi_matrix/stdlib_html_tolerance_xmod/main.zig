@@ -98,6 +98,17 @@ pub fn main() void {
     d = parseOrPanic(&ar, "<div style=\"display:none\"><p>no</p><span style=\"display:block\">no</span></div><p>yes</p>");
     ck(d.blocks.len == 1 and eq(blockText(d.blocks[0], tb[0..]), "yes"), "display none nested");
 
+    // Hidden base/placeholder elements are dropped before their handling.
+    ar = std.arena.init(g_arena_buf[0..]);
+    d = parseOrPanic(&ar, "<base style=\"display:none\" href=\"http://bad.example/x/\"><p><a href=\"f\">l</a></p>");
+    ck(d.links.len == 1 and eq(d.links[0].href, "f"), "hidden base ignored");
+    ar = std.arena.init(g_arena_buf[0..]);
+    d = parseOrPanic(&ar, "<div style=\"display:none\"><base href=\"http://bad.example/x/\"></div><p><a href=\"f\">l</a></p>");
+    ck(d.links.len == 1 and eq(d.links[0].href, "f"), "inherited hidden base ignored");
+    ar = std.arena.init(g_arena_buf[0..]);
+    d = parseOrPanic(&ar, "<p>a</p><svg style=\"display:none\"><text>hidden</text></svg><ruby style=\"display:none\">hidden</ruby><p>b</p>");
+    ck(d.blocks.len == 2 and eq(blockText(d.blocks[0], tb[0..]), "a") and eq(blockText(d.blocks[1], tb[0..]), "b"), "hidden placeholders dropped");
+
     // 3. Entities: XML five + 30 HTML named + numeric + unknown literal.
     ar = std.arena.init(g_arena_buf[0..]);
     d = parseOrPanic(&ar, "<p>&amp; &lt; &gt; &quot; &apos; &nbsp;&copy;&reg;&trade;&hellip;&mdash;&ndash;&lsquo;&rsquo;&ldquo;&rdquo;&bull;&deg;&plusmn;&laquo;&raquo;&times;&divide;&euro;&pound;&yen;&cent;&sect;&para;&middot;&sup2;&sup3;&frac12;&frac14;&frac34;</p>");

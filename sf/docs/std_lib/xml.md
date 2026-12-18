@@ -76,7 +76,9 @@ spellings are `UnsupportedEncoding`. A UTF-8 BOM is stripped and forces UTF-8;
 UTF-16/UTF-32 BOMs are `UnsupportedEncoding`; a declaration conflicting with a
 UTF-8 BOM is `Malformed`. A declaration overrides the initial encoding. Input
 normalized to UTF-8 output (Latin-1 bytes `0x80..0xFF` become their UTF-8
-encodings).
+encodings). XML declaration pseudo-attributes require whitespace separation,
+and `version` must be `1.` followed by one or more ASCII digits (`1.0`, `1.1`,
+`1.10`, ...); missing whitespace or malformed versions are `Malformed`.
 
 ### `EventKind`
 
@@ -200,8 +202,9 @@ in an already UTF-8 string.
 **Signature** — `pub fn decodeEntities(arena: *std_arena.Arena, src: []const u8) XmlError![]u8`
 
 **Parameters**
-- `arena` — allocation source for the returned copy (allocates `src.len` bytes;
-  decoded output is never longer than `src`).
+- `arena` — allocation source for the returned copy. A validation/count pass
+  runs first; allocation is exactly the decoded output length (never more than
+  `TEXT_CHUNK = 8192`), and `TextTooLong` is returned before any allocation.
 - `src` — input text; literal bytes are validated as strict UTF-8.
 
 **Returns** — arena slice with `lt gt amp quot apos` and valid numeric refs

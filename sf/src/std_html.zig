@@ -1384,8 +1384,10 @@ fn handleStartTag(b: *Builder, tag: []const u8, attrs: Attrs, self_close: bool) 
         if (!self_close) skipRawText(b, tag);
         return;
     }
+    const hidden_attr = attrs.style_present and styleIsDisplayNone(attrs.style);
+    const hidden = currentSuppressed(b) or hidden_attr;
     if (eqIgnoreCase(tag, "base")) {
-        if (attrs.href_present and b.doc_base_len == 0) {
+        if (!hidden and attrs.href_present and b.doc_base_len == 0) {
             var blen: usize = 0;
             try appendDecodedAttr(attrs.href, b.work_buf[0..], &blen, DOC_BASE_CAP);
             if (blen > 0) {
@@ -1402,7 +1404,7 @@ fn handleStartTag(b: *Builder, tag: []const u8, attrs: Attrs, self_close: bool) 
         try autoCloseHeadForBody(b);
     }
     if (isUnsupportedTag(tag)) {
-        if (!currentSuppressed(b)) {
+        if (!hidden) {
             try ensureBlockForText(b);
             try appendLiteralText(b, "[unsupported: ");
             var ui: usize = 0;
@@ -1421,8 +1423,7 @@ fn handleStartTag(b: *Builder, tag: []const u8, attrs: Attrs, self_close: bool) 
         return;
     }
     if (isVoidTag(tag)) {
-        const hidden_void = attrs.style_present and styleIsDisplayNone(attrs.style);
-        if (!currentSuppressed(b) and !hidden_void) {
+        if (!hidden) {
             if (eqIgnoreCase(tag, "br")) {
                 try handleBr(b);
             } else if (eqIgnoreCase(tag, "hr")) {
@@ -1433,9 +1434,8 @@ fn handleStartTag(b: *Builder, tag: []const u8, attrs: Attrs, self_close: bool) 
         }
         return;
     }
-    const hidden_attr = attrs.style_present and styleIsDisplayNone(attrs.style);
     const is_head = eqIgnoreCase(tag, "head");
-    if (currentSuppressed(b) or hidden_attr or is_head) {
+    if (hidden or is_head) {
         if (!self_close and b.sp_depth < MAX_DEPTH) {
             var f = frameClear();
             f.tag = tag;
@@ -1573,6 +1573,7 @@ fn handleStartTag(b: *Builder, tag: []const u8, attrs: Attrs, self_close: bool) 
     if (kind == K_A and attrs.href_present) {
         var hlen: usize = 0;
         try appendDecodedAttr(attrs.href, b.work_buf[0..], &hlen, WORK_CAP);
+        if (hlen > MAX_HREF) return error.TextTooLong;
         if (hlen > 0) {
             var eff: []const u8 = currentBase(b);
             if (has_base) eff = base_slice;

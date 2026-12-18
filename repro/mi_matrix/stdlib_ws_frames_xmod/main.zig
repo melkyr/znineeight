@@ -550,6 +550,32 @@ pub fn main() void {
     ck(eqBytes(g_sink.ctrl[0..g_sink.clen], "\x03\xE8bye"), "close parse payload");
     feedExpectErr(&pc, g_frame[0..g_flen], &sink, 8); // Closed after close
 
+    // Close is terminal within a multi-frame chunk: trailing bytes ignored.
+    var close_buf: [300]u8 = undefined;
+    const cbn = ws.closeFrame(1000, "bye", close_buf[0..]) catch @panic("close combo build");
+    buildServerFrame(1, true, "trailing");
+    var combo: [512]u8 = undefined;
+    var combo_len: usize = 0;
+    i = 0;
+    while (i < cbn) : (i += 1) {
+        combo[combo_len] = close_buf[i];
+        combo_len += 1;
+    }
+    i = 0;
+    while (i < g_flen) : (i += 1) {
+        combo[combo_len] = g_frame[i];
+        combo_len += 1;
+    }
+    resetSink();
+    pc = ws.parseInit(true);
+    ws.feed(&pc, combo[0..combo_len], &sink) catch @panic("close combo parse");
+    ck(ws.isClosed(&pc), "close combo closed");
+    ck(g_sink.ctrl_calls == 1 and g_sink.last_ctrl_opcode == 8, "close combo only control");
+    ck(g_sink.payload_calls == 0 and g_sink.end_calls == 0, "close combo no data callbacks");
+    ck(eqBytes(g_sink.ctrl[0..g_sink.clen], "\x03\xE8bye"), "close combo payload");
+    feedExpectErr(&pc, g_frame[0..g_flen], &sink, 8);
+    ck(g_sink.ctrl_calls == 1 and g_sink.payload_calls == 0, "close combo stays closed");
+
     buildServerFrame(8, true, "\x03"); // length 1
     resetSink();
     pc = ws.parseInit(true);

@@ -169,6 +169,14 @@ pub fn main() void {
     sPut("\">x</a></p>");
     ar = std.arena.init(g_arena_buf[0..]);
     ck(eq(parseErrTag(g_src[0..g_slen], &ar), "TextTooLong"), "href 1025 cap");
+    // Raw decoded href >1024 trips before base resolution can shorten it.
+    sReset();
+    sPut("<p><a href=\"");
+    var hseg: usize = 0;
+    while (hseg < 512) : (hseg += 1) sPut("./");
+    sPut("x\">x</a></p>");
+    ar = std.arena.init(g_arena_buf[0..]);
+    ck(eq(parseErrTag(g_src[0..g_slen], &ar), "TextTooLong"), "raw href 1025 before resolve");
 
     // 8. Table caps: 256 rows / 64 cells fit; 257 / 65 -> TextTooLong.
     sReset();

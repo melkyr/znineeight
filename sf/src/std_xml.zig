@@ -1698,9 +1698,14 @@ fn parseXmlDecl(p: *Parser) XmlError!void {
         if (i >= content.len) return error.Malformed;
         const val = content[val_start..i];
         i += 1;
+        if (i < content.len and !isSpace(content[i])) return error.Malformed;
         if (eqBytes(name, "version")) {
             if (stage != 0 or seen_version) return error.Malformed;
             if (val.len < 3 or val[0] != '1' or val[1] != '.') return error.Malformed;
+            var vi: usize = 2;
+            while (vi < val.len) : (vi += 1) {
+                if (!isDecDigit(val[vi])) return error.Malformed;
+            }
             seen_version = true;
             stage = 1;
         } else if (eqBytes(name, "encoding")) {
@@ -2108,17 +2113,14 @@ pub fn finish(p: *Parser, out: *Node) EventKind {
     return step(p, out);
 }
 
-pub fn decodeEntities(arena: *std_arena.Arena, src: []const u8) XmlError![]u8 {
-    if (!validateUtf8(src)) return error.BadUtf8;
-    const raw = std_arena.alloc(arena, src.len) catch return error.OutOfMemory;
-    var out_buf: []u8 = raw[0..src.len];
+fn decodeEntitiesPass(src: []const u8, out_buf: []u8, fill: bool, olen_out: *usize) XmlError!void {
     var olen: usize = 0;
     var i: usize = 0;
     while (i < src.len) {
         const c = src[i];
         if (c != '&') {
             if (olen >= TEXT_CHUNK) return error.TextTooLong;
-            out_buf[olen] = c;
+            if (fill) out_buf[olen] = c;
             olen += 1;
             i += 1;
             continue;
@@ -2153,10 +2155,14 @@ pub fn decodeEntities(arena: *std_arena.Arena, src: []const u8) XmlError![]u8 {
             var enc: [4]u8 = undefined;
             const n = encodeCp(val, &enc);
             if (olen + @intCast(usize, n) > TEXT_CHUNK) return error.TextTooLong;
-            var k: usize = 0;
-            while (k < @intCast(usize, n)) : (k += 1) {
-                out_buf[olen] = enc[k];
-                olen += 1;
+            if (fill) {
+                var k: usize = 0;
+                while (k < @intCast(usize, n)) : (k += 1) {
+                    out_buf[olen] = enc[k];
+                    olen += 1;
+                }
+            } else {
+                olen += @intCast(usize, n);
             }
             continue;
         }
@@ -2166,20 +2172,34 @@ pub fn decodeEntities(arena: *std_arena.Arena, src: []const u8) XmlError![]u8 {
         const name = src[name_start..i];
         i += 1;
         if (olen >= TEXT_CHUNK) return error.TextTooLong;
+        var ch: u8 = 0;
         if (eqBytes(name, "lt")) {
-            out_buf[olen] = '<';
+            ch = '<';
         } else if (eqBytes(name, "gt")) {
-            out_buf[olen] = '>';
+            ch = '>';
         } else if (eqBytes(name, "amp")) {
-            out_buf[olen] = '&';
+            ch = '&';
         } else if (eqBytes(name, "quot")) {
-            out_buf[olen] = '"';
+            ch = '"';
         } else if (eqBytes(name, "apos")) {
-            out_buf[olen] = '\'';
+            ch = '\'';
         } else {
             return error.Malformed;
         }
+        if (fill) out_buf[olen] = ch;
         olen += 1;
     }
-    return out_buf[0..olen];
+    olen_out.* = olen;
+    return;
+}
+
+pub fn decodeEntities(arena: *std_arena.Arena, src: []const u8) XmlError![]u8 {
+    if (!validateUtf8(src)) return error.BadUtf8;
+    var empty_buf: [0]u8 = undefined;
+    var need: usize = 0;
+    try decodeEntitiesPass(src, empty_buf[0..], false, &need);
+    const raw = std_arena.alloc(arena, need) catch return error.OutOfMemory;
+    var out_buf: []u8 = raw[0..need];
+    try decodeEntitiesPass(src, out_buf, true, &need);
+    return out_buf[0..need];
 }

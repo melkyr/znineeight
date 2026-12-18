@@ -72,10 +72,12 @@ var g_nhops: usize = 0;
 var g_open_i: usize = 0;
 var g_empty_src: [1]u8 = undefined;
 var g_factory: http.TransportFactory = undefined;
+var g_write_denied: bool = false;
 
 fn hopsReset() void {
     g_nhops = 0;
     g_open_i = 0;
+    g_write_denied = false;
 }
 
 fn hopAdd(resp: []const u8) void {
@@ -111,6 +113,7 @@ fn hopRead(state: *void, buf: []u8) !usize {
 
 fn hopWrite(state: *void, data: []const u8) !usize {
     var h: *Hop = @ptrCast(*Hop, state);
+    if (g_write_denied) return error.RedirectDenied;
     var i: usize = 0;
     while (i < data.len and h.req_len < h.req.len) : (i += 1) {
         h.req[h.req_len] = data[i];
@@ -454,6 +457,71 @@ fn testMkcolDeleteMoveCopy() void {
     ck(saw, "move 404 seen");
 }
 
+var g_round_buf: [128]u8 = undefined;
+var g_round_len: usize = 0;
+
+fn hexNib(c: u8) u8 {
+    if (c >= '0' and c <= '9') return c - 48;
+    if (c >= 'A' and c <= 'F') return c - 55;
+    return c - 87;
+}
+
+fn emitRoundTrip(state: *void, e: *const dav.Entry) dav.DavError!void {
+    _ = state;
+    ck(eqBytes(e.href, "/dav/dir/My%20File.txt"), "roundtrip href");
+    ck(eqBytes(e.name, "My File.txt"), "roundtrip name");
+    var pos: usize = 5;
+    var out: usize = 0;
+    while (pos < e.href.len) {
+        if (e.href[pos] == '%' and pos + 2 < e.href.len) {
+            const hi: u8 = hexNib(e.href[pos + 1]);
+            const lo: u8 = hexNib(e.href[pos + 2]);
+            g_round_buf[out] = (hi << 4) | lo;
+            out += 1;
+            pos += 3;
+            continue;
+        }
+        g_round_buf[out] = e.href[pos];
+        out += 1;
+        pos += 1;
+    }
+    g_round_len = out;
+    return;
+}
+
+fn testHrefRoundTrip() void {
+    var ar = std.arena.init(g_storage[0..]);
+    hopsReset();
+    hopAdd("HTTP/1.1 207 Multi-Status\r\n\r\n<D:multistatus xmlns:D=\"DAV:\"><D:response><D:href>/dav/dir/My%20File.txt</D:href><D:propstat><D:prop><D:getcontentlength>1</D:getcontentlength></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>");
+    hopAdd("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+    var c = newClient(&ar, "http://example.com/dav/", "") catch @panic("client roundtrip");
+    g_round_len = 0;
+    var sink = dav.EntrySink{ .ctx = @ptrCast(*void, &g_empty_src), .emit_fn = emitRoundTrip };
+    dav.propfindDepth1(&c, "dir/", &sink) catch @panic("roundtrip propfind");
+    ck(g_round_len == 15 and eqBytes(g_round_buf[0..g_round_len], "dir/My File.txt"), "roundtrip decoded path");
+    var rdr = Sink{ .buf = undefined, .len = 0, .calls = 0 };
+    var rs = http.ResponseSink{ .state = @ptrCast(*void, &rdr), .write_fn = sinkWrite };
+    var head: http.Response = undefined;
+    dav.getToSink(&c, g_round_buf[0..g_round_len], emptyHeaders(), &rs, &head) catch @panic("roundtrip get");
+    ck(head.status == 200, "roundtrip get status");
+    const req = reqOf(1);
+    ck(contains(req, "GET /dav/dir/My%20File.txt HTTP/1.1\r\n"), "roundtrip request encoded once");
+    ck(!contains(req, "%2520"), "roundtrip no double encode");
+}
+
+fn testTransportRedirectDenied() void {
+    var ar = std.arena.init(g_storage[0..]);
+    one("HTTP/1.1 201 Created\r\nContent-Length: 0\r\n\r\n");
+    var c = newClient(&ar, "http://example.com/dav/", "") catch @panic("client denied map");
+    g_write_denied = true;
+    var saw = false;
+    dav.mkcol(&c, "x") catch |e| {
+        if (e == error.RedirectDenied) saw = true;
+    };
+    g_write_denied = false;
+    ck(saw, "transport RedirectDenied propagates");
+}
+
 fn testLocalBoundary() void {
     var out: [260]u8 = undefined;
     const n1 = path83.sanitizeFilename("../../AUTOEXEC.BAT", out[0..]) catch |e| {
@@ -491,6 +559,8 @@ pub fn main() void {
     testGetAndAuth();
     testPut();
     testMkcolDeleteMoveCopy();
+    testHrefRoundTrip();
+    testTransportRedirectDenied();
     testLocalBoundary();
 
     if (g_fail == 0) {

@@ -122,8 +122,8 @@ Sec-WebSocket-Version: 13\r\n
 ```
 
 Returns bytes written. `key_out.len < 24` or a short `headers_out` returns
-`error.OutputTooSmall` with no partial output; `key_out` encodes 16 bytes to
-24 base64 characters.
+`error.OutputTooSmall` with no partial output and `key_out` left unchanged;
+`key_out` encodes 16 bytes to 24 base64 characters.
 
 ### Handshake HTTP 101 parsing (in `std_http`)
 
@@ -249,7 +249,9 @@ access). Both are benchmarked at ≥30 MB/s and ≤64 KiB working state.
   bounded to 123 bytes).
 - Sticky-terminal: after the first error `feed` returns the same error without
   consuming further input; `errorCode` reports the stored cause (and `Closed`
-  once closed). Errors from sink callbacks propagate and are sticky too.
+  once closed). Errors from sink callbacks propagate and are sticky too. A
+  valid close frame is terminal within the current chunk: remaining bytes in
+  that chunk are ignored and no later data/control callbacks fire.
 
 ## Limits and memory
 

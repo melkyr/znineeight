@@ -157,11 +157,7 @@ pub const ItemSource = struct {
     count: fn (*void) u32,
     render: fn (*void, u32, []Cell) u32,
 };
-pub const TableColumn = struct {
-    title: []const u8,
-    width: u16,
-    align: u8,
-};
+
 
 pub const ProgressModel = struct {
     kind: u8,
@@ -436,6 +432,12 @@ fn checkWidgetModel(w: *const Widget) void {
     if (got != want) @panic("std_ui: widget/model kind mismatch");
 }
 
+const WIDGET_FLAGS_MASK: u32 = 31;
+
+fn checkWidgetFlags(w: *const Widget) void {
+    if (w.flags > WIDGET_FLAGS_MASK) @panic("std_ui: widget flags invalid");
+}
+
 pub fn uiInit(out: *Ui, backend: UiBackend, arena: *std_arena.Arena, widgets: []const Widget) void {
     out.backend = backend;
     out.arena = arena;
@@ -454,6 +456,7 @@ pub fn uiInit(out: *Ui, backend: UiBackend, arena: *std_arena.Arena, widgets: []
     if (n > MAX_WIDGETS) n = MAX_WIDGETS;
     i = 0;
     while (i < n) : (i += 1) {
+        checkWidgetFlags(&widgets[i]);
         out.widgets[i] = widgets[i];
         checkWidgetModel(&out.widgets[i]);
         initEditState(&out.widgets[i], &out.states[i]);
@@ -482,7 +485,7 @@ pub fn uiInit(out: *Ui, backend: UiBackend, arena: *std_arena.Arena, widgets: []
 }
 
 pub fn uiAdd(ui: *Ui, widget: Widget) bool {
-    if (widget.flags > 31) return false;
+    if (widget.flags > WIDGET_FLAGS_MASK) return false;
     if (ui.widget_count >= MAX_WIDGETS) return false;
     const idx: usize = @intCast(usize, ui.widget_count);
     ui.widgets[idx] = widget;

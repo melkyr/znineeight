@@ -2,7 +2,7 @@
 //
 // Consumes std_xml (streaming multistatus pull parser), std_http
 // (TransportFactory/TransportFactory.open_fn, httpRequestOver, ResponseSink,
-// RequestSource, Header, Response, RedirectPolicy), std_arena, std_buf.
+// RequestSource, Header, Response, RedirectPolicy), std.arena, std_buf.
 // The protocol module never opens sockets, resolves DNS, terminates TLS, or
 // writes local files: callers inject a TransportFactory and own all storage.
 //
@@ -20,7 +20,6 @@
 // apps sanitize through std_path83 before any local write.
 
 const std = @import("std");
-const std_arena = @import("std_arena.zig");
 const std_buf = @import("std_buf.zig");
 const std_xml = @import("std_xml.zig");
 const std_http = @import("std_http.zig");
@@ -85,6 +84,11 @@ const MODIFIED_CAP: usize = 128;
 const ETAG_CAP: usize = 256;
 const CAP_BUF: usize = 2048;
 const URL_TMP_CAP: usize = 4096;
+
+// Fail-closed XML event-loop guard: 1,000,000 event steps prevents a
+// non-advancing pull parser from looping forever while allowing markup far
+// above the entry cap (4096) within the parser's own element/attribute caps.
+const MAX_XML_EVENTS: u32 = 1000000;
 
 // --- byte helpers -----------------------------------------------------------
 
@@ -770,6 +774,7 @@ fn performRequest(
         };
         std_http.httpRequestOver(c.arena, &t, current_method, current_url, headers, current_body_len, current_content_type, current_accept, body, sink, out_head) catch |e| {
             if (e == error.OutOfMemory) return error.OutOfMemory;
+            if (e == error.RedirectDenied) return error.RedirectDenied;
             return error.HttpFailed;
         };
         const st = out_head.status;
@@ -1226,7 +1231,7 @@ fn msFeedBytes(p: *MsParser, data: []const u8) DavError!void {
     node.kind = 0;
     var first = true;
     var guard: u32 = 0;
-    while (guard < 1000000) : (guard += 1) {
+    while (guard < MAX_XML_EVENTS) : (guard += 1) {
         var chunk: []const u8 = "";
         if (first) {
             chunk = data;
@@ -1246,7 +1251,7 @@ fn msFinish(p: *MsParser) DavError!void {
     node.kind = 0;
     var ev = std_xml.finish(&p.x, &node);
     var guard: u32 = 0;
-    while (guard < 1000000) : (guard += 1) {
+    while (guard < MAX_XML_EVENTS) : (guard += 1) {
         if (ev == .eof) {
             if (!p.root_ok) return error.BadResponse;
             return;

@@ -164,8 +164,8 @@ network paths do not encode for you.
 **Returns** — a slice in the arena. `A-Z a-z 0-9 . _ ~ -` are emitted as-is;
 every other byte becomes `%XX` with uppercase hex.
 
-**Errors** — `error.OutOfMemory` when the arena cannot supply `bytes.len * 3`
-bytes.
+**Errors** — `error.OutOfMemory` when `bytes.len > max_usize / 3` (length
+overflow guard) or when the arena cannot supply `bytes.len * 3` bytes.
 
 **Example**
 ```zig
@@ -174,7 +174,8 @@ const q = try std_http.percentEncode(&arena, "a b/c");
 ```
 
 **Gotchas** — the arena advances by the full `3 * len` reservation even though
-the returned slice may be shorter.
+the returned slice may be shorter; a length above `max_usize / 3` fails with
+`OutOfMemory` before multiplication/allocation.
 
 ### `parseResponse`
 
@@ -495,7 +496,9 @@ path stays HTTP/1.1 and TLS-free; HTTPS callers supply a TLS `HttpTransport`.
 
 **Returns** — an arena-owned `"Basic ..."` byte slice (the `std_base64`
 alphabet, with padding). The returned value is encoded, never the plaintext
-credentials; callers must still avoid logging the header itself.
+credentials; callers must still avoid logging the header itself. Transient
+`user:password` and base64 arena buffers are zeroed after construction (and on
+allocation failure paths), so only the returned header remains in the arena.
 
 **Errors** — `error.OutOfMemory` on arena exhaustion (and on an impossible
 length overflow).

@@ -110,6 +110,12 @@ pub fn main() void {
     };
     ck(ots, "key short failed");
     var full_key: [32]u8 = undefined;
+    var full_key_before: [32]u8 = undefined;
+    i = 0;
+    while (i < 32) : (i += 1) {
+        full_key[i] = @intCast(u8, (i * 7 + 3) & 255);
+        full_key_before[i] = full_key[i];
+    }
     var short_hdr: [16]u8 = undefined;
     ots = false;
     _ = ws.buildRequest(full_key[0..], short_hdr[0..]) catch |e| {
@@ -117,6 +123,7 @@ pub fn main() void {
         ots = true;
     };
     ck(ots, "headers short failed");
+    ck(eqBytes(full_key[0..32], full_key_before[0..32]), "headers short leaves key_out unchanged");
 
     var raw101: []const u8 = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n";
 
