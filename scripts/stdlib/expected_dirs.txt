@@ -496,3 +496,8 @@ repro/mi_matrix/stdlib_xml_encoding_xmod
 repro/mi_matrix/stdlib_xml_limits_xmod
 repro/mi_matrix/stdlib_xml_fuzz_xmod
 repro/mi_matrix/stdlib_xml_perf_xmod
+repro/mi_matrix/stdlib_flow_wrap_xmod
+repro/mi_matrix/stdlib_flow_offset_xmod
+repro/mi_matrix/stdlib_flow_paginate_xmod
+repro/mi_matrix/stdlib_flow_limits_xmod
+repro/mi_matrix/stdlib_flow_perf_xmod
