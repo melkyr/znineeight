@@ -12,9 +12,10 @@
 const std_ui = @import("std_ui.zig");
 const gfx = @import("std_gfx.zig");
 const parse = @import("std_parse.zig");
+const std_ui_keys = @import("std_ui_keys.zig");
 
 pub const FIELD_COUNT: usize = 14;
-pub const KEY_F1: u16 = 0x70;
+
 
 fn eql(a: []const u8, b: []const u8) bool {
     if (a.len != b.len) return false;
@@ -134,6 +135,7 @@ pub fn baseEvent(now_ms: u32) std_ui.UiEvent {
 // in one place so live input and replayed 14-field records cannot drift.
 pub fn normalizeEventCode(ev: *std_ui.UiEvent) void {
     if (ev.kind != .key) return;
+    ev.code = std_ui_keys.mapRawVk(ev.code);
     if (ev.code == 0x25) {
         ev.code = std_ui.KEY_LEFT;
     } else if (ev.code == 0x27) {

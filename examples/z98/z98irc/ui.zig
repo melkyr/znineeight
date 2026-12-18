@@ -11,6 +11,7 @@ const gfx = @import("std_gfx.zig");
 const ui_gfx = @import("../common/ui_gfx.zig");
 const ui_replay = @import("../common/ui_replay.zig");
 const std_ui = @import("std_ui.zig");
+const std_ui_keys = @import("std_ui_keys.zig");
 const arena_mod = @import("std_arena.zig");
 const parse = @import("std_parse.zig");
 const text_fold = @import("../common/text_fold.zig");
@@ -48,8 +49,7 @@ const HELP_KEYS3: []const u8 = "      Ctrl+A/C/X/V edit  Left/Right caret  wheel
 const HELP_CMDS: []const u8 = "Commands: /help  /list  /me <text>  /join <#channel>  /quit";
 const HELP_LEG1: []const u8 = "Colour legend: surface panel text muted field ok warn status";
 const HELP_LEG2: []const u8 = "  alt link accent2 accent3 accent4 select attention bright";
-const KEY_PGUP: u16 = 0x21;
-const KEY_PGDN: u16 = 0x22;
+
 
 var g_arena_buf: [ARENA_SIZE]u8 = undefined;
 var g_arena: arena_mod.Arena = undefined;
@@ -878,13 +878,13 @@ pub fn normalizeEventCode(ev: *std_ui.UiEvent) void {
 pub fn globalShortcut(ev: *const std_ui.UiEvent) bool {
     if (ev.kind != .key) return false;
     if (g_help_open) {
-        if (ev.code == ui_replay.KEY_F1 or ev.code == std_ui.KEY_ESC or ev.code == std_ui.KEY_ENTER) {
+        if (ev.code == std_ui_keys.KEY_F1 or ev.code == std_ui.KEY_ESC or ev.code == std_ui.KEY_ENTER) {
             closeHelp();
             return true;
         }
         return false;
     }
-    if (ev.code == ui_replay.KEY_F1) {
+    if (ev.code == std_ui_keys.KEY_F1) {
         openHelp();
         return true;
     }
@@ -894,11 +894,11 @@ pub fn globalShortcut(ev: *const std_ui.UiEvent) bool {
         completeInput();
         return true;
     }
-    if (ev.code == KEY_PGUP) {
+    if (ev.code == std_ui_keys.KEY_PGUP) {
         scrollMessageBy(-msgView());
         return true;
     }
-    if (ev.code == KEY_PGDN) {
+    if (ev.code == std_ui_keys.KEY_PGDN) {
         scrollMessageBy(msgView());
         return true;
     }

@@ -1,0 +1,5 @@
+row 00 | [-] Root | fg=text bg=panel
+row 01 |   [+] Child | fg=surface bg=select
+row 02 |     " Leaf | fg=text bg=panel
+row 03 | ? | fg=attention bg=panel
+tree ok

@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Modules** | `std_ui` |
+| **Modules** | `std_ui`, `std_ui_keys` |
 | **Layers** | **GUI** (outside L0–L6) — cell-native widgets, layout, focus, input, and a front/back dirty diff |
-| **Import (by path)** | `const std_ui = @import("std_ui");` |
+| **Import (by path)** | `const std_ui = @import("std_ui");` / `const std_ui_keys = @import("std_ui_keys");` |
 | **Platform** | Any target; renderer-agnostic through the `UiBackend` seam |
 
 ## Module overview
@@ -72,6 +72,14 @@ pub fn main() void {
   to direct calls.
 - `uiResetDirty(ui)` — clear `dirty_all`.
 - `uiThemeChanged(ui)` — mark every cell dirty (`dirty_all`).
+- `uiSetAttention(ui, id, on)` — mark one widget id as the inline attention row
+  (`attention` fg on `surface` bg for labels); `ui_app.attentionSet/Clear` wrap it.
+- `tableCycleSort(model, col)` — cycle a table column `none → asc → desc → none`
+  (`sort_dir` 0/1/2; `sort_col` `-1` when none).
+- `pagerRestore(model)` — total/no-error in-place view restore from the
+  app-owned `offset`: clamps past end, skips synthetic/pagebreak lines, sets
+  `top_line` in scroll mode or `page_index`/page-start `top_line` in page mode;
+  empty lines or pages reset to zeros and `selected_run = 0xFFFFFFFF`.
 - `uiResize(ui, cols, rows)` — clamp to 80×25/100×40, store, mark dirty.
 - `uiSelectAll(ui)` / `uiCopySelection(ui)` / `uiCutSelection(ui)` /
   `uiPasteClipboard(ui)` — selection clipboard for the focused edit/textarea.
@@ -115,8 +123,14 @@ every keypress.
 
 ### Widgets
 
-`WidgetKind` is `panel, label, button, edit, list, textarea, scrollbar, tabs,
-splitter`. `Widget.flags` bits are `1` focusable, `2` read-only, `4` hidden,
+`WidgetKind` is `panel=0, label=1, button=2, edit=3, list=4, textarea=5,
+scrollbar=6, tabs=7, splitter=8, progress=9, table=10, tree=11, pager=12`.
+`Widget` gains no fields; the new kinds interpret `Widget.app` as a model
+pointer cast with `@ptrCast` (`items` remains for list/textarea and is unused
+by the new kinds). The model's leading `kind:u8` must equal the widget kind's
+ordinal; a bind-time mismatch panics unconditionally in both `-fsafe` and
+`-ffast` with `@panic("std_ui: widget/model kind mismatch")`.
+`Widget.flags` bits are `1` focusable, `2` read-only, `4` hidden,
 `8` default command target, `16` disabled. All other bits must be zero.
 
 The renderer paints absolute positions into `back` after any scroll ghost
@@ -152,6 +166,47 @@ shift, so a frame that differs from a pure shift is never shifted twice.
   (`accent2`).
 - **splitter** draws a one-cell `|` or `-` line and accumulates the drag delta
   along its axis in `WidgetState.drag_accum`.
+- **progress** renders `ProgressModel { kind:u8, mode:u8, label:[]const u8,
+  value:u64, total:u64, rate_bps:u32, cancel_fn:fn(*void)void, ctx:*void }`.
+  Row 0 shows the label left and a right-aligned 4-column percentage
+  (`  0%`..`100%`, or `  --` when indeterminate); row 1 is a `#`/`-` bar (or
+  `~` accent2/alt when indeterminate) and row 2 is the value/total, raw
+  `rate_bps` and `[Esc] cancel` hint. `mode` 0 = determinate, 1 = indeterminate;
+  `total == 0` is also indeterminate and `value > total` clamps to `total`.
+  Focused Esc/Delete invokes `cancel_fn(ctx)`.
+- **table** renders `TableModel { kind:u8, sort_dir:u8, col_count:u8,
+  source:ItemSource, widths:[8]u16, aligns:[8]u8, sort_col:i16, selected:u32,
+  top_row:u32, headers:[8][]const u8 }`. Row 0 is a fixed (non-scrolling)
+  header using `widths`/`aligns` (0 left, 1 center, 2 right) with `...`
+  truncation; a sorted column reserves its last cell for `^` (asc, `sort_dir=1`)
+  or `v` (desc, `sort_dir=2`). `sort_col = -1` and `sort_dir = 0` mean none.
+  Data rows come from `source.render`; `selected`/`top_row` are clamped on
+  paint/input, Up/Down/Home/End/PgUp/PgDn navigate, and header clicks cycle
+  sorting. Sorting itself is the app's job; `mode` values are defined on the
+  model constants (`TABLE_SORT_NONE/ASC/DESC`).
+- **tree** renders `TreeModel { kind:u8, err:bool, source:TreeSource,
+  selected:u32, top_row:u32 }` where `TreeSource { ctx, row_count_fn,
+  render_row_fn, depth_fn, has_children_fn, expanded_fn, toggle_fn }` is
+  embedded by value. Indent is 2 spaces per depth; child rows show `[-]`
+  expanded or `[+]` collapsed, leaf rows `  "` (two spaces + quote), followed by
+  one space and the callback label. Expanded state is callback-owned; Left
+  collapses, Right expands, Enter toggles, and a double click toggles. Selected
+  row is inverted and clamped; a `render_row_fn` error renders row `?` in
+  `attention`/`panel` and sets `model.err=true` (cleared on a later successful
+  paint).
+- **pager** renders `PagerModel { kind:u8, mode:u8, rows:u16, measure:u16,
+  doc:*const std_flow.Doc, lines:[]const std_flow.Line,
+  pages:[]const std_flow.PageRange, offset:u32, top_line:u32, page_index:u32,
+  selected_run:u32 }`. UI owns `rows` (set from widget height), `top_line`,
+  `page_index`, `selected_run`; app owns `doc/lines/pages/offset/measure/mode`.
+  `mode` 0 scroll, 1 page; `selected_run = 0xFFFFFFFF` is none (global run index
+  across lines). Style tokens: h1 `select`, h2 `accent3`, h3 `accent4`, h4-h6
+  `text`; strong `attention`, emph `accent3`, code `text` on `alt`, link `link`;
+  quote normal `muted`; selected run inverts to `surface`/`select`. PgUp/PgDn,
+  Up/Down, Left/Right (page), Home/End and wheel navigate; page turns use
+  `PageRange` boundaries and never re-layout; synthetic separators consume one
+  row and pagebreak lines consume none. The UI never mutates app-owned `offset`;
+  call `pagerRestore` after repagination/offset changes.
 - Hidden widgets are excluded from layout, hit-testing, focus, and painting.
   Disabled widgets draw `muted` on `panel` and are neither focusable nor
   clickable.
@@ -200,6 +255,30 @@ Widget state token pairs:
   ignored. Printable text arrives on `.char`; `.key` uses `KEY_*` codes
   (`KEY_BACKSPACE`, `KEY_TAB`, `KEY_ENTER`, `KEY_ESC`, `KEY_DELETE`,
   `KEY_LEFT`, `KEY_RIGHT`, `KEY_UP`, `KEY_DOWN`, `KEY_HOME`, `KEY_END`).
+  Shared extended keys live in `sf/src/std_ui_keys.zig` (Win32 VK values):
+  `KEY_PGUP=0x21`, `KEY_PGDN=0x22`, `KEY_INSERT=0x2D`, `KEY_F1=0x70` through
+  `KEY_F10=0x79`; `mapRawVk` is the single raw-VK mapping used by
+  `examples/z98/common/ui_replay.zig`'s `normalizeEventCode`/`mapGfxEvent`.
+  `ui_gfx.zig` performs no key filtering/remapping and is unchanged.
+
+### Cross-app `ui_app` helpers
+
+`examples/z98/common/ui_app.zig` is target-neutral (imports only `std_ui` and
+`std_ui_keys`) and centralizes the P5M5UI §6 conventions:
+
+- `HelpState` + `helpConfigure/helpOpen/helpClose/handleF1` — F1 key-map modal
+  pushed onto the `std_ui` modal stack (focus trapped), closed by
+  F1/Esc/Enter, restoring the previous focus.
+- `handleCtrlT(ui, ev, ctx, cycle_fn)` — recognizes Ctrl+T, calls the theme
+  cycle callback, and marks all cells dirty via `std_ui.uiThemeChanged`.
+- `EscStack` + `escConfigure/escPush/escHandle` — Esc hierarchy (e.g. pager →
+  list → library); modal Esc still pops the modal, then focus returns one level.
+- `attentionSet/attentionClear` — inline attention row text + token styling.
+- `ConfirmState` + `confirmConfigure/confirmOpen/confirmCancel/confirmAccept` —
+  destructive modal with numeric count and `"This action is irreversible."`
+  warning, default focus on cancel, and a single action callback on accept.
+- `wireProgressCancel/progressCancelKey/progressCancelIf` — progress cancel
+  callback wiring and Esc/Delete key filter.
 
 ## Text fidelity
 
@@ -226,3 +305,8 @@ original UTF-8 bytes; clipping is not storage.
   cells would be erased by the opaque cell paint).
 - `Ui` is large (two 4000-cell grids); place it in static storage when stack
   headroom is tight.
+- Token-grid fixtures for the four new widgets live in
+  `repro/mi_matrix/stdlib_ui_{progress,table,tree,pager}_xmod/`; each is
+  locally authored and prints `row NN | <text> | fg=<token> bg=<token>` rows
+  from `std_ui`'s own `Cell` front buffer. Existing `stdlib_ui_xmod` and
+  `stdlib_ui_qr_order_xmod` fixtures remain byte-identical.

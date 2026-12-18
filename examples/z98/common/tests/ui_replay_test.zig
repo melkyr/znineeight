@@ -11,6 +11,7 @@ const std = @import("std");
 const file_mod = @import("std_file.zig");
 const gfx = @import("std_gfx.zig");
 const std_ui = @import("std_ui.zig");
+const std_ui_keys = @import("std_ui_keys.zig");
 const ui_replay = @import("../ui_replay.zig");
 const ui_geom = @import("../ui_geom.zig");
 const ui_settings = @import("../ui_settings.zig");
@@ -118,6 +119,35 @@ fn run() void {
     mapped = ui_replay.mapGfxEvent(&raw, 100);
     ck("map_delete_key", mapped.kind == .key and mapped.ch == 127 and
         mapped.code == std_ui.KEY_DELETE);
+
+    raw = rawBase();
+    raw.kind = .key_down;
+    raw.code = 0x21;
+    mapped = ui_replay.mapGfxEvent(&raw, 100);
+    ck("map_pgup_key", mapped.kind == .key and mapped.code == std_ui_keys.KEY_PGUP);
+
+    raw = rawBase();
+    raw.kind = .key_down;
+    raw.code = 0x22;
+    mapped = ui_replay.mapGfxEvent(&raw, 100);
+    ck("map_pgdn_key", mapped.kind == .key and mapped.code == std_ui_keys.KEY_PGDN);
+
+    raw = rawBase();
+    raw.kind = .key_down;
+    raw.code = 0x2D;
+    mapped = ui_replay.mapGfxEvent(&raw, 100);
+    ck("map_insert_key", mapped.kind == .key and mapped.code == std_ui_keys.KEY_INSERT);
+
+    raw = rawBase();
+    raw.kind = .key_down;
+    raw.code = 0x70;
+    mapped = ui_replay.mapGfxEvent(&raw, 100);
+    ck("map_f1_key", mapped.kind == .key and mapped.code == std_ui_keys.KEY_F1);
+    raw = rawBase();
+    raw.kind = .key_down;
+    raw.code = 0x79;
+    mapped = ui_replay.mapGfxEvent(&raw, 100);
+    ck("map_f10_key", mapped.kind == .key and mapped.code == std_ui_keys.KEY_F10);
 
     raw = rawBase();
     raw.kind = .mouse_down;

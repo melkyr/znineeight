@@ -11,6 +11,7 @@ const gfx = @import("std_gfx.zig");
 const ui_gfx = @import("../common/ui_gfx.zig");
 const ui_replay = @import("../common/ui_replay.zig");
 const std_ui = @import("std_ui.zig");
+const std_ui_keys = @import("std_ui_keys.zig");
 const arena_mod = @import("std_arena.zig");
 const time = @import("std_time.zig");
 const parse = @import("std_parse.zig");
@@ -729,13 +730,13 @@ pub fn normalizeEventCode(ev: *std_ui.UiEvent) void {
 pub fn globalShortcut(ev: *const std_ui.UiEvent) bool {
     if (ev.kind != .key) return false;
     if (g_help_open) {
-        if (ev.code == ui_replay.KEY_F1 or ev.code == std_ui.KEY_ESC or ev.code == std_ui.KEY_ENTER) {
+        if (ev.code == std_ui_keys.KEY_F1 or ev.code == std_ui.KEY_ESC or ev.code == std_ui.KEY_ENTER) {
             closeHelp();
             return true;
         }
         return false;
     }
-    if (ev.code == ui_replay.KEY_F1) {
+    if (ev.code == std_ui_keys.KEY_F1) {
         openHelp();
         return true;
     }

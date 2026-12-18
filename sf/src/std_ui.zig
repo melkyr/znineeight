@@ -13,6 +13,8 @@
 // states, front, and back are fixed inline arrays (no allocation after init).
 
 const std_arena = @import("std_arena.zig");
+const std_flow = @import("std_flow.zig");
+const std_ui_keys = @import("std_ui_keys.zig");
 
 pub const Cell = struct { ch: u8, fg: u8, bg: u8, attr: u8 };
 
@@ -54,6 +56,10 @@ pub const WidgetKind = enum(u8) {
     scrollbar,
     tabs,
     splitter,
+    progress,
+    table,
+    tree,
+    pager,
 };
 
 pub const Dock = enum(u8) { none, top, bottom, left, right, fill };
@@ -151,8 +157,163 @@ pub const ItemSource = struct {
     count: fn (*void) u32,
     render: fn (*void, u32, []Cell) u32,
 };
+pub const TableColumn = struct {
+    title: []const u8,
+    width: u16,
+    align: u8,
+};
+
+pub const ProgressModel = struct {
+    kind: u8,
+    mode: u8,
+    label: []const u8,
+    value: u64,
+    total: u64,
+    rate_bps: u32,
+    cancel_fn: fn (*void) void,
+    ctx: *void,
+};
+
+pub const TableModel = struct {
+    kind: u8,
+    sort_dir: u8,
+    col_count: u8,
+    source: ItemSource,
+    widths: [8]u16,
+    aligns: [8]u8,
+    sort_col: i16,
+    selected: u32,
+    top_row: u32,
+    headers: [8][]const u8,
+};
+
+pub const TreeError = error{ OutOfMemory, Malformed };
+
+pub const TreeSource = struct {
+    ctx: *void,
+    row_count_fn: fn (*void) u32,
+    render_row_fn: fn (*void, u32, []u8) TreeError!u32,
+    depth_fn: fn (*void, u32) u32,
+    has_children_fn: fn (*void, u32) bool,
+    expanded_fn: fn (*void, u32) bool,
+    toggle_fn: fn (*void, u32) void,
+};
+
+pub const TreeModel = struct {
+    kind: u8,
+    err: bool,
+    source: TreeSource,
+    selected: u32,
+    top_row: u32,
+};
+
+pub const PagerModel = struct {
+    kind: u8,
+    mode: u8,
+    rows: u16,
+    measure: u16,
+    doc: *const std_flow.Doc,
+    lines: []const std_flow.Line,
+    pages: []const std_flow.PageRange,
+    offset: u32,
+    top_line: u32,
+    page_index: u32,
+    selected_run: u32,
+};
+
+pub const PROGRESS_DETERMINATE: u8 = 0;
+pub const PROGRESS_INDETERMINATE: u8 = 1;
+pub const PAGER_SCROLL: u8 = 0;
+pub const PAGER_PAGE: u8 = 1;
+pub const PAGER_NO_RUN: u32 = 0xFFFFFFFF;
+pub const TABLE_SORT_NONE: u8 = 0;
+pub const TABLE_SORT_ASC: u8 = 1;
+pub const TABLE_SORT_DESC: u8 = 2;
+
+fn pagerLineIsContent(lines: []const std_flow.Line, line: u32) bool {
+    if (line >= @intCast(u32, lines.len)) return false;
+    const f = lines[@intCast(usize, line)].flags;
+    return (f & (std_flow.FLAG_SYNTHETIC | std_flow.FLAG_PAGEBREAK)) == 0;
+}
+
+fn pagerNextContentLine(lines: []const std_flow.Line, line_in: u32) u32 {
+    if (lines.len == 0) return 0;
+    var line = line_in;
+    if (line >= @intCast(u32, lines.len)) line = @intCast(u32, lines.len - 1);
+    if (pagerLineIsContent(lines, line)) return line;
+    var i: usize = @intCast(usize, line) + 1;
+    while (i < lines.len) : (i += 1) {
+        const f = lines[i].flags;
+        if ((f & (std_flow.FLAG_SYNTHETIC | std_flow.FLAG_PAGEBREAK)) == 0) return @intCast(u32, i);
+    }
+    i = @intCast(usize, line);
+    while (i > 0) {
+        i -= 1;
+        const f = lines[i].flags;
+        if ((f & (std_flow.FLAG_SYNTHETIC | std_flow.FLAG_PAGEBREAK)) == 0) return @intCast(u32, i);
+    }
+    return line;
+}
+
+fn pagerCountRuns(lines: []const std_flow.Line) u32 {
+    var total: u32 = 0;
+    var i: usize = 0;
+    while (i < lines.len) : (i += 1) {
+        total += @intCast(u32, lines[i].runs.len);
+    }
+    return total;
+}
+
+pub fn pagerRestore(m: *PagerModel) void {
+    if (m.lines.len == 0 or m.pages.len == 0) {
+        m.offset = 0;
+        m.top_line = 0;
+        m.page_index = 0;
+        m.selected_run = PAGER_NO_RUN;
+        return;
+    }
+    const total = std_flow.lineOffset(m.lines, @intCast(u32, m.lines.len));
+    if (m.offset > total) m.offset = total;
+    var line = std_flow.offsetLine(m.lines, m.offset);
+    line = pagerNextContentLine(m.lines, line);
+    if (m.selected_run != PAGER_NO_RUN) {
+        const total_runs = pagerCountRuns(m.lines);
+        if (m.selected_run >= total_runs) m.selected_run = PAGER_NO_RUN;
+    }
+    var containing: u32 = 0;
+    var found = false;
+    var i: usize = 0;
+    while (i < m.pages.len) : (i += 1) {
+        const pg = m.pages[i];
+        if (line >= pg.start_line and line < pg.end_line) {
+            containing = @intCast(u32, i);
+            found = true;
+            break;
+        }
+    }
+    if (!found) {
+        i = 0;
+        while (i < m.pages.len) : (i += 1) {
+            const pg = m.pages[i];
+            if (m.offset >= pg.start_offset and m.offset < pg.end_offset) {
+                containing = @intCast(u32, i);
+                found = true;
+                break;
+            }
+        }
+    }
+    if (!found) containing = 0;
+    if (m.mode == PAGER_PAGE) {
+        m.page_index = containing;
+        m.top_line = m.pages[@intCast(usize, containing)].start_line;
+    } else {
+        m.top_line = line;
+        m.page_index = containing;
+    }
+}
 
 // Input modifiers (design §6.1). Bits outside this mask are ignored.
+
 pub const MOD_SHIFT: u8 = 1;
 pub const MOD_CTRL: u8 = 2;
 pub const MOD_ALT: u8 = 4;
@@ -199,7 +360,10 @@ pub const Ui = struct {
     unmapped: u32,
     unmapped_seen: [16]u32,
     unmapped_seen_n: u8,
+    attention_id: u16,
+    attention_on: bool,
 };
+
 
 fn zeroCell() Cell {
     return Cell{ .ch = 0, .fg = 0, .bg = 0, .attr = 0 };
@@ -251,6 +415,27 @@ fn initEditState(w: *Widget, s: *WidgetState) void {
     s.gap_end = l;
 }
 
+fn checkWidgetModel(w: *const Widget) void {
+    if (w.kind != .progress and w.kind != .table and w.kind != .tree and w.kind != .pager) return;
+    if (@ptrToInt(w.app) == 0) @panic("std_ui: widget/model kind mismatch");
+    const want: u8 = @intCast(u8, @enumToInt(w.kind));
+    var got: u8 = 0;
+    if (w.kind == .progress) {
+        const m: *const ProgressModel = @ptrCast(*const ProgressModel, w.app);
+        got = m.kind;
+    } else if (w.kind == .table) {
+        const m: *const TableModel = @ptrCast(*const TableModel, w.app);
+        got = m.kind;
+    } else if (w.kind == .tree) {
+        const m: *const TreeModel = @ptrCast(*const TreeModel, w.app);
+        got = m.kind;
+    } else if (w.kind == .pager) {
+        const m: *const PagerModel = @ptrCast(*const PagerModel, w.app);
+        got = m.kind;
+    }
+    if (got != want) @panic("std_ui: widget/model kind mismatch");
+}
+
 pub fn uiInit(out: *Ui, backend: UiBackend, arena: *std_arena.Arena, widgets: []const Widget) void {
     out.backend = backend;
     out.arena = arena;
@@ -270,6 +455,7 @@ pub fn uiInit(out: *Ui, backend: UiBackend, arena: *std_arena.Arena, widgets: []
     i = 0;
     while (i < n) : (i += 1) {
         out.widgets[i] = widgets[i];
+        checkWidgetModel(&out.widgets[i]);
         initEditState(&out.widgets[i], &out.states[i]);
     }
 
@@ -291,6 +477,8 @@ pub fn uiInit(out: *Ui, backend: UiBackend, arena: *std_arena.Arena, widgets: []
     out.last_activity_ms = 0;
     out.unmapped = 0;
     out.unmapped_seen_n = 0;
+    out.attention_id = 0;
+    out.attention_on = false;
 }
 
 pub fn uiAdd(ui: *Ui, widget: Widget) bool {
@@ -298,6 +486,7 @@ pub fn uiAdd(ui: *Ui, widget: Widget) bool {
     if (ui.widget_count >= MAX_WIDGETS) return false;
     const idx: usize = @intCast(usize, ui.widget_count);
     ui.widgets[idx] = widget;
+    checkWidgetModel(&ui.widgets[idx]);
     ui.states[idx] = zeroWidgetState();
     initEditState(&ui.widgets[idx], &ui.states[idx]);
     ui.widget_count += 1;
@@ -534,7 +723,12 @@ fn kindStr(k: WidgetKind) []const u8 {
     if (k == .scrollbar) return "scrollbar";
     if (k == .tabs) return "tabs";
     if (k == .splitter) return "splitter";
+    if (k == .progress) return "progress";
+    if (k == .table) return "table";
+    if (k == .tree) return "tree";
+    if (k == .pager) return "pager";
     return "?";
+
 }
 
 // Widget tree dump: one declaration-order line per widget,
@@ -685,6 +879,11 @@ pub fn uiSetScroll(ui: *Ui, x: i32, y: i32, w: i32, h: i32, dy: i32) void {
     ui.scroll_w = w;
     ui.scroll_h = h;
     ui.scroll_dy = dy;
+}
+
+pub fn uiSetAttention(ui: *Ui, id: u16, on: bool) void {
+    ui.attention_id = id;
+    ui.attention_on = on;
 }
 
 pub fn uiThemeChanged(ui: *Ui) void {
@@ -1506,6 +1705,675 @@ fn paintSplitter(ui: *Ui, idx: usize) void {
     }
 }
 
+fn bufPutStr(buf: []u8, p: *usize, s: []const u8) void {
+    var i: usize = 0;
+    while (i < s.len and p.* < buf.len) : (i += 1) {
+        buf[p.*] = s[i];
+        p.* += 1;
+    }
+}
+
+fn bufPutU64(buf: []u8, p: *usize, v: u64) void {
+    var digits: [24]u8 = undefined;
+    var n: usize = 0;
+    var x = v;
+    if (x == 0) {
+        digits[0] = '0';
+        n = 1;
+    } else {
+        while (x > 0) {
+            digits[n] = @intCast(u8, 48 + (x % 10));
+            n += 1;
+            x = x / 10;
+        }
+    }
+    var k: usize = 0;
+    while (k < n and p.* < buf.len) : (k += 1) {
+        buf[p.*] = digits[n - 1 - k];
+        p.* += 1;
+    }
+}
+
+fn drawField(ui: *Ui, x: i32, y: i32, w: i32, text: []const u8, fg: u8, bg: u8, align: u8) void {
+    if (w <= 0) return;
+    const tw = foldWidth(text);
+    if (tw <= w) {
+        var sx = x;
+        if (align == 1) {
+            sx = x + (w - tw) / 2;
+        } else if (align == 2) {
+            sx = x + (w - tw);
+        }
+        _ = drawText(ui, sx, y, x + w - sx, text, fg, bg);
+        return;
+    }
+    var keep = w;
+    if (w >= 3) keep = w - 3;
+    var p: usize = 0;
+    var cx = x;
+    var drawn: i32 = 0;
+    while (p < text.len and drawn < keep) {
+        const cp = decodeUtf8(text, &p);
+        const f = foldCp(ui, cp);
+        if (f != 0) {
+            putCell(ui, cx, y, f, fg, bg);
+            cx += 1;
+            drawn += 1;
+        }
+    }
+    if (w >= 3) {
+        var d: i32 = 0;
+        while (d < 3 and cx < x + w) : (d += 1) {
+            putCell(ui, cx, y, '.', fg, bg);
+            cx += 1;
+        }
+    }
+}
+
+fn scaleFrac(part: u64, total: u64, scale: u32) u32 {
+    if (total == 0) return 0;
+    if (part >= total) return scale;
+    var acc: u64 = 0;
+    var out: u32 = 0;
+    var i: u32 = 0;
+    while (i < scale) : (i += 1) {
+        if (acc >= total - part) {
+            acc = acc - (total - part);
+            out += 1;
+        } else {
+            acc += part;
+        }
+    }
+    return out;
+}
+
+fn progressInfo(m: *const ProgressModel) bool {
+    return m.mode == PROGRESS_INDETERMINATE or m.total == 0;
+}
+
+fn paintProgress(ui: *Ui, idx: usize) void {
+    const w = &ui.widgets[idx];
+    const m: *ProgressModel = @ptrCast(*ProgressModel, w.app);
+    const disabled = isDisabled(w);
+    var fg: u8 = @enumToInt(ThemeToken.text);
+    var bg: u8 = @enumToInt(ThemeToken.panel);
+    if (disabled) fg = @enumToInt(ThemeToken.muted);
+    fillRect(ui, w.x, w.y, w.w, w.h, fg, bg);
+    var vdisp: u64 = m.value;
+    if (vdisp > m.total) vdisp = m.total;
+    var pctbuf: [4]u8 = [_]u8{ ' ', ' ', ' ', '%' };
+    if (progressInfo(m)) {
+        pctbuf[2] = '-';
+        pctbuf[3] = '-';
+    } else {
+
+        const pct = scaleFrac(vdisp, m.total, 100);
+        if (pct >= 100) {
+            pctbuf[0] = '1';
+            pctbuf[1] = '0';
+            pctbuf[2] = '0';
+        } else if (pct < 10) {
+            pctbuf[2] = @intCast(u8, 48 + pct);
+        } else {
+            pctbuf[1] = @intCast(u8, 48 + pct / 10);
+            pctbuf[2] = @intCast(u8, 48 + pct % 10);
+        }
+    }
+    var label_w = w.w;
+    if (label_w > 4) label_w -= 4;
+    if (label_w < 0) label_w = 0;
+    drawField(ui, w.x, w.y, label_w, m.label, fg, bg, 0);
+    if (w.w >= 4) {
+        var c: i32 = 0;
+        while (c < 4) : (c += 1) {
+            putCell(ui, w.x + w.w - 4 + c, w.y, pctbuf[@intCast(usize, c)], fg, bg);
+        }
+    }
+    if (w.h >= 2) {
+        const indet = progressInfo(m);
+        const filled = if (indet) w.w else @intCast(i32, scaleFrac(vdisp, m.total, @intCast(u32, w.w)));
+        var col: i32 = 0;
+        while (col < w.w) : (col += 1) {
+            if (indet) {
+                var tf: u8 = @enumToInt(ThemeToken.accent2);
+                var tb: u8 = @enumToInt(ThemeToken.alt);
+                if (disabled) {
+                    tf = @enumToInt(ThemeToken.muted);
+                    tb = @enumToInt(ThemeToken.panel);
+                }
+                putCell(ui, w.x + col, w.y + 1, '~', tf, tb);
+            } else if (col < filled) {
+                var tf: u8 = @enumToInt(ThemeToken.surface);
+                var tb: u8 = @enumToInt(ThemeToken.select);
+                if (disabled) {
+                    tf = @enumToInt(ThemeToken.muted);
+                    tb = @enumToInt(ThemeToken.panel);
+                }
+                putCell(ui, w.x + col, w.y + 1, '#', tf, tb);
+            } else {
+                putCell(ui, w.x + col, w.y + 1, '-', @enumToInt(ThemeToken.muted), bg);
+            }
+        }
+    }
+    if (w.h >= 3) {
+        var info: [128]u8 = undefined;
+        var p: usize = 0;
+        bufPutU64(info[0..], &p, vdisp);
+        bufPutStr(info[0..], &p, "/");
+        bufPutU64(info[0..], &p, m.total);
+        bufPutStr(info[0..], &p, " rate=");
+        bufPutU64(info[0..], &p, @intCast(u64, m.rate_bps));
+        bufPutStr(info[0..], &p, " B/s  [Esc] cancel");
+        drawField(ui, w.x, w.y + 2, w.w, info[0..p], @enumToInt(ThemeToken.muted), bg, 0);
+    }
+}
+
+fn tableCount(m: *const TableModel) u32 {
+    return m.source.count(m.source.ctx);
+}
+
+fn tableEnsureVisible(m: *TableModel, count: u32, visible: u32) void {
+    if (count == 0) {
+        m.selected = 0;
+        m.top_row = 0;
+        return;
+    }
+    if (m.selected >= count) m.selected = count - 1;
+    var max_top: u32 = 0;
+    if (count > visible) max_top = count - visible;
+    if (m.top_row > max_top) m.top_row = max_top;
+    if (m.selected < m.top_row) m.top_row = m.selected;
+    if (m.selected >= m.top_row + visible) m.top_row = m.selected - visible + 1;
+    if (m.top_row > max_top) m.top_row = max_top;
+}
+
+pub fn tableCycleSort(m: *TableModel, col: i16) void {
+    if (col < 0) return;
+    if (col >= @intCast(i16, m.col_count)) return;
+    if (m.sort_col != col) {
+        m.sort_col = col;
+        m.sort_dir = TABLE_SORT_ASC;
+    } else if (m.sort_dir == TABLE_SORT_ASC) {
+        m.sort_dir = TABLE_SORT_DESC;
+    } else {
+        m.sort_dir = TABLE_SORT_NONE;
+        m.sort_col = -1;
+    }
+}
+
+fn paintTable(ui: *Ui, idx: usize) void {
+    const w = &ui.widgets[idx];
+    const m: *TableModel = @ptrCast(*TableModel, w.app);
+    const disabled = isDisabled(w);
+    var fg: u8 = @enumToInt(ThemeToken.text);
+    var bg: u8 = @enumToInt(ThemeToken.panel);
+    if (disabled) fg = @enumToInt(ThemeToken.muted);
+    fillRect(ui, w.x, w.y, w.w, w.h, fg, bg);
+    const count = tableCount(m);
+    var vis_i: i32 = w.h - 1;
+    if (vis_i < 1) vis_i = 1;
+    const vis: u32 = @intCast(u32, vis_i);
+    tableEnsureVisible(m, count, vis);
+    var hfg: u8 = @enumToInt(ThemeToken.text);
+    var hbg: u8 = @enumToInt(ThemeToken.alt);
+    if (disabled) hfg = @enumToInt(ThemeToken.muted);
+    fillRect(ui, w.x, w.y, w.w, 1, hfg, hbg);
+    var nc: usize = @intCast(usize, m.col_count);
+    if (nc > 8) nc = 8;
+    var ci: usize = 0;
+    var cx: i32 = 0;
+    while (ci < nc and cx < w.w) : (ci += 1) {
+        const cw: i32 = @intCast(i32, m.widths[ci]);
+        if (cw <= 0) continue;
+        const sorted = m.sort_col == @intCast(i16, ci) and m.sort_dir != TABLE_SORT_NONE;
+        var aw = cw;
+        if (sorted and aw >= 1) aw -= 1;
+        if (cx + aw > w.w) aw = w.w - cx;
+        if (aw > 0) drawField(ui, w.x + cx, w.y, aw, m.headers[ci], hfg, hbg, m.aligns[ci]);
+        if (sorted and cx + cw - 1 < w.w) {
+            const glyph: u8 = if (m.sort_dir == TABLE_SORT_ASC) '^' else 'v';
+            var ifg: u8 = @enumToInt(ThemeToken.select);
+            if (disabled) ifg = @enumToInt(ThemeToken.muted);
+            putCell(ui, w.x + cx + cw - 1, w.y, glyph, ifg, hbg);
+        }
+        cx += cw;
+    }
+    var rowbuf: [100]Cell = undefined;
+    var width: i32 = w.w;
+    if (width > 100) width = 100;
+    var rr: i32 = 0;
+    while (rr < w.h - 1) : (rr += 1) {
+        const row_idx = m.top_row + @intCast(u32, rr);
+        if (row_idx >= count) break;
+        const got = m.source.render(m.source.ctx, row_idx, rowbuf[0..@intCast(usize, width)]);
+        if (got == 0) break;
+        var col: i32 = 0;
+        while (col < width) : (col += 1) {
+            var ch: u8 = ' ';
+            var cf = fg;
+            var cb = bg;
+            if (col < @intCast(i32, got)) {
+                const cell = rowbuf[@intCast(usize, col)];
+                ch = cell.ch;
+                cf = cell.fg;
+                cb = cell.bg;
+            }
+            if (disabled) {
+                cf = @enumToInt(ThemeToken.muted);
+                cb = @enumToInt(ThemeToken.panel);
+            } else if (row_idx == m.selected) {
+                cf = @enumToInt(ThemeToken.surface);
+                cb = @enumToInt(ThemeToken.select);
+            }
+            putCell(ui, w.x + col, w.y + 1 + rr, ch, cf, cb);
+        }
+    }
+}
+
+fn handleTableKey(ui: *Ui, idx: usize, ev: *const UiEvent) bool {
+    const w = &ui.widgets[idx];
+    const m: *TableModel = @ptrCast(*TableModel, w.app);
+    const count = tableCount(m);
+    var vis_i: i32 = w.h - 1;
+    if (vis_i < 1) vis_i = 1;
+    const vis: u32 = @intCast(u32, vis_i);
+    var sel: i32 = @intCast(i32, m.selected);
+    var moved = false;
+    if (ev.code == KEY_UP) {
+        if (sel > 0) sel -= 1;
+        moved = true;
+    } else if (ev.code == KEY_DOWN) {
+        if (sel + 1 < @intCast(i32, count)) sel += 1;
+        moved = true;
+    } else if (ev.code == KEY_HOME) {
+        sel = 0;
+        moved = true;
+    } else if (ev.code == KEY_END) {
+        if (count > 0) sel = @intCast(i32, count - 1);
+        moved = true;
+    } else if (ev.code == std_ui_keys.KEY_PGUP) {
+        sel -= @intCast(i32, vis);
+        if (sel < 0) sel = 0;
+        moved = true;
+    } else if (ev.code == std_ui_keys.KEY_PGDN) {
+        sel += @intCast(i32, vis);
+        if (count > 0 and sel >= @intCast(i32, count)) sel = @intCast(i32, count - 1);
+        moved = true;
+    }
+    if (!moved) return false;
+    if (count == 0) {
+        m.selected = 0;
+        m.top_row = 0;
+        return true;
+    }
+    if (sel < 0) sel = 0;
+    if (sel >= @intCast(i32, count)) sel = @intCast(i32, count - 1);
+    m.selected = @intCast(u32, sel);
+    tableEnsureVisible(m, count, vis);
+    return true;
+}
+
+fn treeCount(m: *const TreeModel) u32 {
+    return m.source.row_count_fn(m.source.ctx);
+}
+
+fn treeEnsureVisible(m: *TreeModel, count: u32, visible: u32) void {
+    if (count == 0) {
+        m.selected = 0;
+        m.top_row = 0;
+        return;
+    }
+    if (m.selected >= count) m.selected = count - 1;
+    var max_top: u32 = 0;
+    if (count > visible) max_top = count - visible;
+    if (m.top_row > max_top) m.top_row = max_top;
+    if (m.selected < m.top_row) m.top_row = m.selected;
+    if (m.selected >= m.top_row + visible) m.top_row = m.selected - visible + 1;
+    if (m.top_row > max_top) m.top_row = max_top;
+}
+
+fn paintTree(ui: *Ui, idx: usize) void {
+    const w = &ui.widgets[idx];
+    const m: *TreeModel = @ptrCast(*TreeModel, w.app);
+    const disabled = isDisabled(w);
+    var fg: u8 = @enumToInt(ThemeToken.text);
+    var bg: u8 = @enumToInt(ThemeToken.panel);
+    if (disabled) fg = @enumToInt(ThemeToken.muted);
+    fillRect(ui, w.x, w.y, w.w, w.h, fg, bg);
+    m.err = false;
+    const count = treeCount(m);
+    const vis: u32 = @intCast(u32, w.h);
+    treeEnsureVisible(m, count, vis);
+    var labelbuf: [256]u8 = undefined;
+    var rr: i32 = 0;
+    while (rr < w.h) : (rr += 1) {
+        const row_idx = m.top_row + @intCast(u32, rr);
+        if (row_idx >= count) break;
+        const y = w.y + rr;
+        const selected = row_idx == m.selected;
+        if (selected) fillRect(ui, w.x, y, w.w, 1, @enumToInt(ThemeToken.surface), @enumToInt(ThemeToken.select));
+        var rfg = fg;
+        var rbg = bg;
+        if (selected and !disabled) {
+            rfg = @enumToInt(ThemeToken.surface);
+            rbg = @enumToInt(ThemeToken.select);
+        }
+        const rendered = m.source.render_row_fn(m.source.ctx, row_idx, labelbuf[0..]) catch @intCast(u32, 0xFFFFFFFF);
+        if (rendered == 0xFFFFFFFF or @intCast(usize, rendered) > labelbuf.len) {
+            m.err = true;
+            var efg: u8 = @enumToInt(ThemeToken.attention);
+            var ebg: u8 = @enumToInt(ThemeToken.panel);
+            if (disabled) efg = @enumToInt(ThemeToken.muted);
+            fillRect(ui, w.x, y, w.w, 1, efg, ebg);
+            putCell(ui, w.x, y, '?', efg, ebg);
+            continue;
+        }
+        const depth = m.source.depth_fn(m.source.ctx, row_idx);
+        var indent_i: i32 = @intCast(i32, depth * 2);
+        if (indent_i > w.w) indent_i = w.w;
+        const glyph: []const u8 = if (!m.source.has_children_fn(m.source.ctx, row_idx))
+            "  \""
+        else if (m.source.expanded_fn(m.source.ctx, row_idx))
+            "[-]"
+        else
+            "[+]";
+        const gx = w.x + indent_i;
+        _ = drawText(ui, gx, y, w.w - indent_i, glyph, rfg, rbg);
+        const lx = gx + 4;
+        if (lx < w.x + w.w) {
+            drawField(ui, lx, y, w.x + w.w - lx, labelbuf[0..@intCast(usize, rendered)], rfg, rbg, 0);
+        }
+    }
+}
+
+fn handleTreeKey(ui: *Ui, idx: usize, ev: *const UiEvent) bool {
+    const w = &ui.widgets[idx];
+    const m: *TreeModel = @ptrCast(*TreeModel, w.app);
+    const count = treeCount(m);
+    const vis: u32 = @intCast(u32, w.h);
+    if (count == 0) {
+        m.selected = 0;
+        m.top_row = 0;
+        return false;
+    }
+    var sel: i32 = @intCast(i32, m.selected);
+    var changed = true;
+    if (ev.code == KEY_UP) {
+        if (sel > 0) sel -= 1;
+    } else if (ev.code == KEY_DOWN) {
+        if (sel + 1 < @intCast(i32, count)) sel += 1;
+    } else if (ev.code == KEY_HOME) {
+        sel = 0;
+    } else if (ev.code == KEY_END) {
+        sel = @intCast(i32, count - 1);
+    } else if (ev.code == std_ui_keys.KEY_PGUP) {
+        sel -= @intCast(i32, vis);
+        if (sel < 0) sel = 0;
+    } else if (ev.code == std_ui_keys.KEY_PGDN) {
+        sel += @intCast(i32, vis);
+        if (sel >= @intCast(i32, count)) sel = @intCast(i32, count - 1);
+    } else if (ev.code == KEY_RIGHT) {
+        const row = m.selected;
+        if (row < count and m.source.has_children_fn(m.source.ctx, row) and
+            !m.source.expanded_fn(m.source.ctx, row))
+        {
+            m.source.toggle_fn(m.source.ctx, row);
+            return true;
+        }
+        changed = false;
+    } else if (ev.code == KEY_LEFT) {
+        const row = m.selected;
+        if (row < count and m.source.has_children_fn(m.source.ctx, row) and
+            m.source.expanded_fn(m.source.ctx, row))
+        {
+            m.source.toggle_fn(m.source.ctx, row);
+            return true;
+        }
+        changed = false;
+    } else if (ev.code == KEY_ENTER) {
+        const row = m.selected;
+        if (row < count and m.source.has_children_fn(m.source.ctx, row)) {
+            m.source.toggle_fn(m.source.ctx, row);
+            return true;
+        }
+        changed = false;
+    } else {
+        changed = false;
+    }
+    if (!changed) return false;
+    if (sel < 0) sel = 0;
+    if (sel >= @intCast(i32, count)) sel = @intCast(i32, count - 1);
+    m.selected = @intCast(u32, sel);
+    treeEnsureVisible(m, count, vis);
+    return true;
+}
+
+fn pagerClampPage(m: *PagerModel) void {
+    if (m.pages.len == 0) {
+        m.page_index = 0;
+        return;
+    }
+    if (m.page_index >= m.pages.len) m.page_index = @intCast(u32, m.pages.len - 1);
+}
+
+fn countRunsBefore(lines: []const std_flow.Line, line_idx: u32) u32 {
+    var total: u32 = 0;
+    var i: usize = 0;
+    var limit: usize = @intCast(usize, line_idx);
+    if (limit > lines.len) limit = lines.len;
+    while (i < limit) : (i += 1) {
+        total += @intCast(u32, lines[i].runs.len);
+    }
+    return total;
+}
+
+fn pagerLineAtRow(m: *const PagerModel, row: i32) ?u32 {
+    if (row < 0 or m.lines.len == 0) return null;
+    const target: u32 = @intCast(u32, row);
+    var rows: u32 = 0;
+    if (m.mode == PAGER_PAGE) {
+        if (m.pages.len == 0) return null;
+        var pi: usize = @intCast(usize, m.page_index);
+        if (pi >= m.pages.len) pi = m.pages.len - 1;
+        const pg = m.pages[pi];
+        var li: usize = @intCast(usize, pg.start_line);
+        var end: usize = @intCast(usize, pg.end_line);
+        if (end > m.lines.len) end = m.lines.len;
+        while (li < end) : (li += 1) {
+            if ((m.lines[li].flags & std_flow.FLAG_PAGEBREAK) != 0) continue;
+            if (rows == target) return @intCast(u32, li);
+            rows += 1;
+        }
+        return null;
+    }
+    var li: usize = @intCast(usize, m.top_line);
+    if (li >= m.lines.len) li = m.lines.len - 1;
+    while (li < m.lines.len) : (li += 1) {
+        if ((m.lines[li].flags & std_flow.FLAG_PAGEBREAK) != 0) continue;
+        if (rows == target) return @intCast(u32, li);
+        rows += 1;
+    }
+    return null;
+}
+
+fn pagerRunAtCol(m: *const PagerModel, line_idx: u32, col: i32) ?u32 {
+    if (col < 0 or line_idx >= m.lines.len) return null;
+    const base = countRunsBefore(m.lines, line_idx);
+    const line = m.lines[@intCast(usize, line_idx)];
+    var x: i32 = 0;
+    var ri: usize = 0;
+    while (ri < line.runs.len) : (ri += 1) {
+        const rw = foldWidth(line.runs[ri].text);
+        if (col >= x and col < x + rw) return base + @intCast(u32, ri);
+        x += rw;
+    }
+    return null;
+}
+
+fn lineQuoteFg(m: *const PagerModel, line: std_flow.Line) bool {
+    if (@ptrToInt(m.doc) == 0) return false;
+    if (line.block >= @intCast(u32, m.doc.blocks.len)) return false;
+    return m.doc.blocks[@intCast(usize, line.block)].kind == .quote;
+}
+
+fn headingToken(line: std_flow.Line) u8 {
+    const level = line.flags & std_flow.FLAG_HEADING_MASK;
+    if (level == 1) return @enumToInt(ThemeToken.select);
+    if (level == 2) return @enumToInt(ThemeToken.accent3);
+    if (level == 3) return @enumToInt(ThemeToken.accent4);
+    return @enumToInt(ThemeToken.text);
+}
+
+fn paintPager(ui: *Ui, idx: usize) void {
+    const w = &ui.widgets[idx];
+    const m: *PagerModel = @ptrCast(*PagerModel, w.app);
+    const disabled = isDisabled(w);
+    var fg: u8 = @enumToInt(ThemeToken.text);
+    var bg: u8 = @enumToInt(ThemeToken.panel);
+    if (disabled) fg = @enumToInt(ThemeToken.muted);
+    fillRect(ui, w.x, w.y, w.w, w.h, fg, bg);
+    if (w.h > 0) m.rows = @intCast(u16, w.h);
+    if (m.lines.len == 0) return;
+    var start_line: u32 = m.top_line;
+    var end_line: u32 = @intCast(u32, m.lines.len);
+    if (m.mode == PAGER_PAGE) {
+        if (m.pages.len == 0) return;
+        pagerClampPage(m);
+        const pg = m.pages[@intCast(usize, m.page_index)];
+        start_line = pg.start_line;
+        end_line = pg.end_line;
+        m.top_line = start_line;
+    } else {
+        if (m.top_line >= @intCast(u32, m.lines.len)) {
+            m.top_line = @intCast(u32, m.lines.len - 1);
+            start_line = m.top_line;
+        }
+    }
+    if (end_line > @intCast(u32, m.lines.len)) end_line = @intCast(u32, m.lines.len);
+    var base = countRunsBefore(m.lines, start_line);
+    var li = start_line;
+    var row_i: i32 = 0;
+    while (li < end_line and row_i < w.h) {
+        const line = m.lines[@intCast(usize, li)];
+        const nruns: u32 = @intCast(u32, line.runs.len);
+        if ((line.flags & std_flow.FLAG_PAGEBREAK) != 0) {
+            li += 1;
+            base += nruns;
+            continue;
+        }
+        if ((line.flags & std_flow.FLAG_SYNTHETIC) != 0) {
+            li += 1;
+            row_i += 1;
+            base += nruns;
+            continue;
+        }
+        const y = w.y + row_i;
+        const hfg = headingToken(line);
+        const quote = lineQuoteFg(m, line);
+        var col: i32 = 0;
+        var ri: usize = 0;
+        while (ri < line.runs.len and col < w.w) : (ri += 1) {
+            const run = line.runs[ri];
+            var rfg = hfg;
+            var rbg: u8 = @enumToInt(ThemeToken.panel);
+            if (quote and run.style == .normal) rfg = @enumToInt(ThemeToken.muted);
+            if (run.style == .strong) {
+                rfg = @enumToInt(ThemeToken.attention);
+            } else if (run.style == .emph) {
+                rfg = @enumToInt(ThemeToken.accent3);
+            } else if (run.style == .code) {
+                rfg = @enumToInt(ThemeToken.text);
+                rbg = @enumToInt(ThemeToken.alt);
+            } else if (run.style == .link) {
+                rfg = @enumToInt(ThemeToken.link);
+            }
+            if (disabled) {
+                rfg = @enumToInt(ThemeToken.muted);
+                rbg = @enumToInt(ThemeToken.panel);
+            } else if (m.selected_run != PAGER_NO_RUN and m.selected_run == base + @intCast(u32, ri)) {
+                rfg = @enumToInt(ThemeToken.surface);
+                rbg = @enumToInt(ThemeToken.select);
+            }
+            var p: usize = 0;
+            while (p < run.text.len and col < w.w) {
+                const cp = decodeUtf8(run.text, &p);
+                const f = foldCp(ui, cp);
+                if (f != 0) {
+                    putCell(ui, w.x + col, y, f, rfg, rbg);
+                    col += 1;
+                }
+            }
+        }
+        li += 1;
+        row_i += 1;
+        base += nruns;
+    }
+}
+
+fn handlePagerKey(ui: *Ui, idx: usize, ev: *const UiEvent) bool {
+    const w = &ui.widgets[idx];
+    const m: *PagerModel = @ptrCast(*PagerModel, w.app);
+    if (m.lines.len == 0) return false;
+    var rows: i32 = w.h;
+    if (rows < 1) rows = 1;
+    if (m.mode == PAGER_PAGE) {
+        if (m.pages.len == 0) return false;
+        pagerClampPage(m);
+        var changed = false;
+        var pi: i32 = @intCast(i32, m.page_index);
+        if (ev.code == KEY_DOWN or ev.code == KEY_RIGHT or ev.code == std_ui_keys.KEY_PGDN or ev.code == 32) {
+            if (pi + 1 < @intCast(i32, m.pages.len)) {
+                pi += 1;
+                changed = true;
+            }
+        } else if (ev.code == KEY_UP or ev.code == KEY_LEFT or ev.code == std_ui_keys.KEY_PGUP) {
+            if (pi > 0) {
+                pi -= 1;
+                changed = true;
+            }
+        } else if (ev.code == KEY_HOME) {
+            if (pi != 0) {
+                pi = 0;
+                changed = true;
+            }
+        } else if (ev.code == KEY_END) {
+            const last: i32 = @intCast(i32, m.pages.len - 1);
+            if (pi != last) {
+                pi = last;
+                changed = true;
+            }
+        }
+        if (!changed) return false;
+        m.page_index = @intCast(u32, pi);
+        m.top_line = m.pages[@intCast(usize, pi)].start_line;
+        return true;
+    }
+    var top: i32 = @intCast(i32, m.top_line);
+    const last: i32 = @intCast(i32, m.lines.len - 1);
+    if (top > last) top = last;
+    var moved = true;
+    if (ev.code == KEY_DOWN) {
+        top += 1;
+    } else if (ev.code == KEY_UP) {
+        top -= 1;
+    } else if (ev.code == std_ui_keys.KEY_PGDN or ev.code == 32) {
+        top += rows;
+    } else if (ev.code == std_ui_keys.KEY_PGUP) {
+        top -= rows;
+    } else if (ev.code == KEY_HOME) {
+        top = 0;
+    } else if (ev.code == KEY_END) {
+        top = last;
+    } else {
+        moved = false;
+    }
+    if (!moved) return false;
+    if (top < 0) top = 0;
+    if (top > last) top = last;
+    m.top_line = @intCast(u32, top);
+    return true;
+}
+
 fn paintWidget(ui: *Ui, idx: usize) void {
     const w = &ui.widgets[idx];
     if (isHidden(w)) return;
@@ -1525,6 +2393,9 @@ fn paintWidget(ui: *Ui, idx: usize) void {
         var bg: u8 = @enumToInt(ThemeToken.panel);
         if (isDisabled(w)) {
             fg = @enumToInt(ThemeToken.muted);
+        } else if (ui.attention_on and w.id == ui.attention_id) {
+            fg = @enumToInt(ThemeToken.attention);
+            bg = @enumToInt(ThemeToken.surface);
         } else if (ui.states[idx].hover) {
             bg = @enumToInt(ThemeToken.alt);
         }
@@ -1561,6 +2432,14 @@ fn paintWidget(ui: *Ui, idx: usize) void {
         paintTabs(ui, idx);
     } else if (w.kind == .splitter) {
         paintSplitter(ui, idx);
+    } else if (w.kind == .progress) {
+        paintProgress(ui, idx);
+    } else if (w.kind == .table) {
+        paintTable(ui, idx);
+    } else if (w.kind == .tree) {
+        paintTree(ui, idx);
+    } else if (w.kind == .pager) {
+        paintPager(ui, idx);
     }
 }
 
@@ -1875,6 +2754,18 @@ fn handleKey(ui: *Ui, ev: *const UiEvent, mods: u8) bool {
             }
         } else if (w.kind == .list) {
             changed = handleListKey(ui, i, ev);
+        } else if (w.kind == .progress) {
+            const m: *ProgressModel = @ptrCast(*ProgressModel, w.app);
+            if (ev.code == KEY_ESC or ev.code == KEY_DELETE) {
+                m.cancel_fn(m.ctx);
+                changed = true;
+            }
+        } else if (w.kind == .table) {
+            changed = handleTableKey(ui, i, ev);
+        } else if (w.kind == .tree) {
+            changed = handleTreeKey(ui, i, ev);
+        } else if (w.kind == .pager) {
+            changed = handlePagerKey(ui, i, ev);
         }
         const got = deliver(ui, i, ev);
         return changed or got;
@@ -1948,6 +2839,7 @@ fn handleMouseDown(ui: *Ui, ev: *const UiEvent, mods: u8) bool {
         }
         s.drag_accum = 0;
         s.drag_last_ms = ev.now_ms;
+        var touched = false;
         if (w.kind == .edit or w.kind == .textarea) {
             var pos = ev.x - w.x + s.scroll_x;
             if (pos < 0) pos = 0;
@@ -1961,11 +2853,62 @@ fn handleMouseDown(ui: *Ui, ev: *const UiEvent, mods: u8) bool {
             if (row >= 0 and row < count) s.sel_index = row;
         } else if (w.kind == .tabs) {
             s.sel_index = tabIndexAt(w, ev.x - w.x);
+        } else if (w.kind == .table) {
+            const m: *TableModel = @ptrCast(*TableModel, w.app);
+            const count = tableCount(m);
+            if (ev.y == w.y) {
+                var col: i16 = -1;
+                var cx: i32 = 0;
+                var ci: usize = 0;
+                var nc: usize = @intCast(usize, m.col_count);
+                if (nc > 8) nc = 8;
+                while (ci < nc) : (ci += 1) {
+                    const cw: i32 = @intCast(i32, m.widths[ci]);
+                    if (ev.x >= w.x + cx and ev.x < w.x + cx + cw) {
+                        col = @intCast(i16, ci);
+                        break;
+                    }
+                    cx += cw;
+                }
+                if (col >= 0) {
+                    tableCycleSort(m, col);
+                    touched = true;
+                }
+            } else {
+                const row = ev.y - w.y - 1 + @intCast(i32, m.top_row);
+                if (row >= 0 and row < @intCast(i32, count)) {
+                    m.selected = @intCast(u32, row);
+                    touched = true;
+                }
+            }
+        } else if (w.kind == .tree) {
+            const m: *TreeModel = @ptrCast(*TreeModel, w.app);
+            const count = treeCount(m);
+            const row = ev.y - w.y + @intCast(i32, m.top_row);
+            if (row >= 0 and row < @intCast(i32, count)) {
+                m.selected = @intCast(u32, row);
+                touched = true;
+                if (clicks == 2 and m.source.has_children_fn(m.source.ctx, @intCast(u32, row))) {
+                    m.source.toggle_fn(m.source.ctx, @intCast(u32, row));
+                }
+            }
+        } else if (w.kind == .pager) {
+            const m: *PagerModel = @ptrCast(*PagerModel, w.app);
+            const row = ev.y - w.y;
+            if (pagerLineAtRow(m, row)) |li| {
+                if (pagerRunAtCol(m, li, ev.x - w.x)) |ri| {
+                    m.selected_run = ri;
+                } else {
+                    m.selected_run = PAGER_NO_RUN;
+                }
+                touched = true;
+            }
         }
         var e = ev.*;
         e.clicks = clicks;
         e.target = w.id;
-        return deliver(ui, ix, &e);
+        const got = deliver(ui, ix, &e);
+        return touched or got;
     }
     return false;
 }
@@ -2056,6 +2999,45 @@ fn handleWheel(ui: *Ui, ev: *const UiEvent) bool {
                 setScrollPos(s, next, itemCount(w), w.h);
             } else if (w.kind == .scrollbar) {
                 setScrollPos(s, next, itemCount(w), scrollbarView(w));
+            } else if (w.kind == .table) {
+                const m: *TableModel = @ptrCast(*TableModel, w.app);
+                const count = tableCount(m);
+                var vis: i32 = w.h - 1;
+                if (vis < 1) vis = 1;
+                const max_top: i32 = if (count > @intCast(u32, vis)) @intCast(i32, count - @intCast(u32, vis)) else 0;
+                var top: i32 = @intCast(i32, m.top_row) - ev.wheel * 3;
+                if (top < 0) top = 0;
+                if (top > max_top) top = max_top;
+                m.top_row = @intCast(u32, top);
+            } else if (w.kind == .tree) {
+                const m: *TreeModel = @ptrCast(*TreeModel, w.app);
+                const count = treeCount(m);
+                var vis: i32 = w.h;
+                if (vis < 1) vis = 1;
+                const max_top: i32 = if (count > @intCast(u32, vis)) @intCast(i32, count - @intCast(u32, vis)) else 0;
+                var top: i32 = @intCast(i32, m.top_row) - ev.wheel * 3;
+                if (top < 0) top = 0;
+                if (top > max_top) top = max_top;
+                m.top_row = @intCast(u32, top);
+            } else if (w.kind == .pager) {
+                const m: *PagerModel = @ptrCast(*PagerModel, w.app);
+                if (m.mode == PAGER_PAGE) {
+                    if (m.pages.len > 0) {
+                        pagerClampPage(m);
+                        var pi: i32 = @intCast(i32, m.page_index) - ev.wheel;
+                        if (pi < 0) pi = 0;
+                        const last: i32 = @intCast(i32, m.pages.len - 1);
+                        if (pi > last) pi = last;
+                        m.page_index = @intCast(u32, pi);
+                        m.top_line = m.pages[@intCast(usize, pi)].start_line;
+                    }
+                } else if (m.lines.len > 0) {
+                    var top: i32 = @intCast(i32, m.top_line) - ev.wheel * 3;
+                    if (top < 0) top = 0;
+                    const last: i32 = @intCast(i32, m.lines.len - 1);
+                    if (top > last) top = last;
+                    m.top_line = @intCast(u32, top);
+                }
             } else {
                 s.scroll_y = if (next < 0) 0 else next;
                 s.top_index = s.scroll_y;

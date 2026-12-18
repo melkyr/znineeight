@@ -1,0 +1,4 @@
+row 00 | Title | fg=select bg=panel
+row 01 |  | fg=text bg=panel
+row 02 | N S E C [1] L | fg=text bg=panel
+pager ok
