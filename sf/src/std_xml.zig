@@ -94,7 +94,9 @@ const State = enum(u8) {
     attr_after_name,
     attr_before_val,
     attr_val,
+    attr_sep,
     self_close,
+
     end_name,
     end_after_name,
     comment,
@@ -144,6 +146,7 @@ pub const Parser = struct {
     elem_local: []const u8,
     elem_prefix: []const u8,
     elem_hash: u64,
+    elem_hash2: u64,
     elem_qlen: u16,
 
     end_local: []const u8,
@@ -192,6 +195,7 @@ pub const Parser = struct {
     ns_frames: u16,
 
     elem_hash_stack: [MAX_DEPTH]u64,
+    elem_hash2_stack: [MAX_DEPTH]u64,
     elem_qlen_stack: [MAX_DEPTH]u16,
     elem_decl_stack: [MAX_DEPTH]u8,
     depth: u16,
@@ -230,6 +234,7 @@ pub fn parserInit(encoding: Encoding) Parser {
         .elem_local = "",
         .elem_prefix = "",
         .elem_hash = 0,
+        .elem_hash2 = 0,
         .elem_qlen = 0,
         .end_local = "",
         .end_prefix = "",
@@ -271,6 +276,7 @@ pub fn parserInit(encoding: Encoding) Parser {
         .ns_frame_save = undefined,
         .ns_frames = 0,
         .elem_hash_stack = undefined,
+        .elem_hash2_stack = undefined,
         .elem_qlen_stack = undefined,
         .elem_decl_stack = undefined,
         .depth = 0,
@@ -523,6 +529,16 @@ fn hashBytes(s: []const u8) u64 {
     while (i < s.len) : (i += 1) {
         h = h ^ @intCast(u64, s[i]);
         h = h *% 1099511628211;
+    }
+    return h;
+}
+
+fn hashBytes2(s: []const u8) u64 {
+    var h: u64 = 5381;
+    var i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        h = h *% 33;
+        h = h +% @intCast(u64, s[i]);
     }
     return h;
 }
@@ -854,6 +870,7 @@ fn finishStartTag(p: *Parser, self_close: bool, out: *Node) XmlError!EventKind {
     if (!self_close) {
         const idx: usize = @intCast(usize, p.depth);
         p.elem_hash_stack[idx] = p.elem_hash;
+        p.elem_hash2_stack[idx] = p.elem_hash2;
         p.elem_qlen_stack[idx] = p.elem_qlen;
         p.elem_decl_stack[idx] = 0;
         if (pushed_ns) p.elem_decl_stack[idx] = 1;
@@ -1136,6 +1153,7 @@ fn hTagOpen(p: *Parser, out: *Node) XmlError!EventKind {
     p.elem_local = "";
     p.elem_prefix = "";
     p.elem_hash = 0;
+    p.elem_hash2 = 0;
     p.elem_qlen = 0;
     tokenBegin(p, 0);
     p.state = .start_name;
@@ -1218,6 +1236,7 @@ fn finishStartName(p: *Parser, b: u8, out: *Node) XmlError!EventKind {
     if (!tokenNameValid(p)) return error.Malformed;
     p.elem_qlen = p.tok_len;
     p.elem_hash = hashBytes(p.tok_buf[0..@intCast(usize, p.tok_len)]);
+    p.elem_hash2 = hashBytes2(p.tok_buf[0..@intCast(usize, p.tok_len)]);
     const raw_start = try copyTokenToScratch(p);
     const raw: []const u8 = p.scratch[@intCast(usize, raw_start)..@intCast(usize, raw_start) + @intCast(usize, p.tok_len)];
     if (p.tok_colon_seen) {
@@ -1295,9 +1314,10 @@ fn hEndName(p: *Parser, out: *Node) XmlError!EventKind {
             if (!tokenNameValid(p)) return error.Malformed;
             if (p.depth == 0) return error.Malformed;
             const h = hashBytes(p.tok_buf[0..@intCast(usize, p.tok_len)]);
+            const h2 = hashBytes2(p.tok_buf[0..@intCast(usize, p.tok_len)]);
             const ql = p.tok_len;
             const top: usize = @intCast(usize, p.depth - 1);
-            if (h != p.elem_hash_stack[top] or ql != p.elem_qlen_stack[top]) return error.Malformed;
+            if (h != p.elem_hash_stack[top] or h2 != p.elem_hash2_stack[top] or ql != p.elem_qlen_stack[top]) return error.Malformed;
             const raw_start = try copyTokenToScratch(p);
             const raw_end_slice: []const u8 = p.scratch[@intCast(usize, raw_start)..@intCast(usize, raw_start) + @intCast(usize, p.tok_len)];
             if (p.tok_colon_seen) {
@@ -1326,6 +1346,31 @@ fn hEndName(p: *Parser, out: *Node) XmlError!EventKind {
         }
         p.in_pos += 1;
         try appendTokenByte(p, b);
+    }
+    return error.Malformed;
+}
+
+fn hAttrSep(p: *Parser, out: *Node) XmlError!EventKind {
+    var b: u8 = 0;
+    if (!peekByte(p, &b)) {
+        try materializeCompletedTagValues(p);
+        if (p.at_eof) return error.Malformed;
+        return needMore(p, out);
+    }
+    try validateRawByte(p, b);
+    if (isSpace(b)) {
+        p.in_pos += 1;
+        p.state = .attr_ws;
+        return evOk(.none);
+    }
+    if (b == '/') {
+        p.in_pos += 1;
+        p.state = .self_close;
+        return evOk(.none);
+    }
+    if (b == '>') {
+        p.in_pos += 1;
+        return finishStartTag(p, false, out);
     }
     return error.Malformed;
 }
@@ -1447,7 +1492,7 @@ fn hAttrVal(p: *Parser, out: *Node) XmlError!EventKind {
                 p.attr_stored[idx] = 0;
             }
             p.attrs_arr[idx].resolved = p.val_resolved;
-            p.state = .attr_ws;
+            p.state = .attr_sep;
             return evOk(.none);
         }
         if (b == '&') {
@@ -1906,6 +1951,7 @@ fn dispatch(p: *Parser, out: *Node) XmlError!EventKind {
         .attr_after_name => return hAttrAfterName(p, out),
         .attr_before_val => return hAttrBeforeVal(p, out),
         .attr_val => return hAttrVal(p, out),
+        .attr_sep => return hAttrSep(p, out),
         .self_close => return hSelfClose(p, out),
         .end_name => return hEndName(p, out),
         .end_after_name => return hEndAfterName(p, out),

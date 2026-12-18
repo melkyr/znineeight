@@ -146,6 +146,33 @@ fn buildDepth(depth: usize) []const u8 {
     return g_doc[0..pos];
 }
 
+fn buildEndNamePair(n: usize, last_end: u8) []const u8 {
+    var pos: usize = 0;
+    g_doc[pos] = '<';
+    pos += 1;
+    var i: usize = 0;
+    while (i < n) : (i += 1) {
+        g_doc[pos] = 'a';
+        pos += 1;
+    }
+    g_doc[pos] = '>';
+    pos += 1;
+    g_doc[pos] = '<';
+    pos += 1;
+    g_doc[pos] = '/';
+    pos += 1;
+    i = 0;
+    while (i < n - 1) : (i += 1) {
+        g_doc[pos] = 'a';
+        pos += 1;
+    }
+    g_doc[pos] = last_end;
+    pos += 1;
+    g_doc[pos] = '>';
+    pos += 1;
+    return g_doc[0..pos];
+}
+
 pub fn main() void {
     // DOCTYPE internal subset skipped (including quoted '>' and brackets),
     // external SYSTEM/PUBLIC never resolved, no custom entities registered.
@@ -179,6 +206,17 @@ pub fn main() void {
     expectOk(d64, "depth 64 allowed");
     var d65 = buildDepth(65);
     expectErr(d65, "TooDeep", "depth 65");
+
+    // Adversarial end-tag matching: exact raw QName required (not just length
+    // or an order-insensitive/permuted fingerprint).
+    expectErr("<ab></ba>", "Malformed", "end name permutation");
+    expectErr("<abc></acb>", "Malformed", "end name swap");
+    expectErr("<p:a xmlns:p='u' xmlns:q='u'></q:a>", "Malformed", "end prefix mismatch same uri");
+    expectErr("<a><b></a></b>", "Malformed", "crossed end tags");
+    var em = buildEndNamePair(255, 'b');
+    expectErr(em, "Malformed", "long same-length end mismatch");
+    var lm = buildEndNamePair(255, 'a');
+    expectOk(lm, "long exact end match");
 
     // Predefined entities and numeric references.
     var cp: xml.Parser = undefined;

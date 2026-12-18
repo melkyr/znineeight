@@ -128,6 +128,16 @@ pub fn main() void {
     ck(at.len == 1 and eq(at[0].value, "abcd") and !at[0].resolved, "split attr resolved false");
 
     // Malformed attribute syntax and duplicates.
+    // Whitespace is required before another attribute name (but not before
+    // '/' or '>' terminating the tag).
+    ck(outcome("<a x='1' y='2'/>", .utf8) == .eof, "space between attrs");
+    ck(outcome("<a x='1'\ty='2'/>", .utf8) == .eof, "tab between attrs");
+    ck(outcome("<a x='1'\ny='2'/>", .utf8) == .eof, "newline between attrs");
+    ck(outcome("<a x='1' y='2' />", .utf8) == .eof, "space before self close");
+    ck(outcome("<a x='1'/>", .utf8) == .eof, "no space before self close");
+    ck(outcome("<a x='1'y='2'/>", .utf8) == .malformed, "missing whitespace between attrs");
+    ck(outcome("<a x='1'y='2'>", .utf8) == .malformed, "missing whitespace before attr");
+    ck(outcome("<a x='1'/y='2'>", .utf8) == .malformed, "attr after self-close slash");
     ck(outcome("<a x='<'>/>", .utf8) == .malformed, "literal lt in attr");
     ck(outcome("<a x='1' x='2'/>", .utf8) == .malformed, "duplicate attr");
     ck(outcome("<a xmlns:p='u' p:x='1' xmlns:q='u' q:x='2'/>", .utf8) == .malformed, "duplicate expanded attr");
