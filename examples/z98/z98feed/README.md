@@ -129,9 +129,13 @@ records the error status/failure count.
 - HTTPS uses `common/tls_http` with TOFU pin persistence in `known_hosts.ini`
   beside the executable and root-CA loading via `std_rootca` (same policy as
   `z98dav`); fingerprint mismatch refuses the connection.
-- Connect timeout is 10 s (`CONNECT_TIMEOUT_MS`), total per-feed request
-  deadline 30 s (`TOTAL_TIMEOUT_MS`, enforced by the app deadline transport
-  wrapper), redirect cap 5.
+- Connect timeout is capped at 10 s (`CONNECT_TIMEOUT_MS`) for both plain
+  HTTP (`common/plain_http.zig` `openTimed`) and TLS
+  (`common/tls_http.zig` `openTransportUrlTlsTimed`); total per-feed request
+  deadline is 30 s (`TOTAL_TIMEOUT_MS`) shared across redirect hops. Every
+  blocking connect/read/write wait receives the remaining total budget (or the
+  10 s connect cap when smaller), so the deadline is hard rather than a
+  pre-call check; redirect cap 5.
 
 ## `common/store_big.zig`
 

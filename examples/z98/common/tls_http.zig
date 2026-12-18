@@ -45,6 +45,8 @@ const TIME_TIMEOUT_MS: u32 = 1500;
 const Conn = struct {
     io: tls_io.TlsIo,
     closed: bool,
+    start_ms: u32,
+    total_ms: u32,
 };
 
 var g_tls_session: tls.TlsSession = undefined;
@@ -145,6 +147,20 @@ pub fn validateTransport(host: []const u8, cfg: *const tls.TlsConfig) HttpTlsErr
     if (cfg.trust_mode == .ca and cfg.store.anchors.len == 0) return error.MissingRoot;
 }
 
+pub fn deadlineRemainingMs(start_ms: u32, now_ms: u32, total_ms: u32) u32 {
+    const elapsed = now_ms -% start_ms;
+    if (elapsed >= total_ms) return 0;
+    return total_ms - elapsed;
+}
+
+pub fn deadlineConnectMs(start_ms: u32, now_ms: u32, connect_ms: u32, total_ms: u32) u32 {
+    const rem = deadlineRemainingMs(start_ms, now_ms, total_ms);
+    if (rem == 0) return 0;
+    if (connect_ms == 0) return 0;
+    if (connect_ms < rem) return connect_ms;
+    return rem;
+}
+
 pub fn openTransportUrl(url: []const u8, arena: *arena_mod.Arena, store: *x509.TrustStore, now_unix: i64) HttpTlsError!http.HttpTransport {
     const hp = try parseHostPort(url);
     return openTransport(hp.host, hp.port, arena, store, now_unix);
@@ -160,12 +176,31 @@ pub fn openTransportUrlTls(url: []const u8, arena: *arena_mod.Arena, cfg: *const
     return openTransportTls(hp.host, hp.port, arena, cfg);
 }
 
+pub fn openTransportUrlTlsTimed(url: []const u8, arena: *arena_mod.Arena, cfg: *const tls.TlsConfig, start_ms: u32, connect_ms: u32, total_ms: u32) HttpTlsError!http.HttpTransport {
+    const hp = try parseHostPort(url);
+    return openTransportTlsTimed(hp.host, hp.port, arena, cfg, start_ms, connect_ms, total_ms);
+}
+
 pub fn openTransportTls(host: []const u8, port: u16, arena: *arena_mod.Arena, cfg_in: *const tls.TlsConfig) HttpTlsError!http.HttpTransport {
+    return openTransportTlsCore(host, port, arena, cfg_in, 0, CONNECT_TIMEOUT_MS, 0);
+}
+
+pub fn openTransportTlsTimed(host: []const u8, port: u16, arena: *arena_mod.Arena, cfg_in: *const tls.TlsConfig, start_ms: u32, connect_ms: u32, total_ms: u32) HttpTlsError!http.HttpTransport {
+    return openTransportTlsCore(host, port, arena, cfg_in, start_ms, connect_ms, total_ms);
+}
+
+fn openTransportTlsCore(host: []const u8, port: u16, arena: *arena_mod.Arena, cfg_in: *const tls.TlsConfig, start_ms: u32, connect_ms: u32, total_ms: u32) HttpTlsError!http.HttpTransport {
     try validateTransport(host, cfg_in);
+    if (total_ms > 0 and deadlineRemainingMs(start_ms, time.ticksMs(), total_ms) == 0) return error.Transport;
     try ensureNet();
     const ip = net.resolve(host) catch return error.Transport;
+    var cms: u32 = connect_ms;
+    if (total_ms > 0) {
+        cms = deadlineConnectMs(start_ms, time.ticksMs(), connect_ms, total_ms);
+        if (cms == 0) return error.Transport;
+    }
     const sock = net.tcpSocket() catch return error.Transport;
-    net.connectToIp(sock, ip, port, CONNECT_TIMEOUT_MS) catch {
+    net.connectToIp(sock, ip, port, cms) catch {
         net.close(sock);
         return error.Transport;
     };
@@ -185,11 +220,17 @@ pub fn openTransportTls(host: []const u8, port: u16, arena: *arena_mod.Arena, cf
     };
     const c: *Conn = @ptrCast(*Conn, raw);
     c.closed = false;
+    c.start_ms = start_ms;
+    c.total_ms = total_ms;
     tls_io.tlsIoInit(&c.io, &g_tls_session, sock);
     while (true) {
+        if (connExpired(c)) {
+            tls_io.tlsIoCloseForce(&c.io);
+            return error.Transport;
+        }
         const ok = tls_io.tlsIoHandshakePump(&c.io) catch |e| {
             if (e == error.WouldBlock) {
-                waitIo(&c.io) catch {
+                waitConnIo(c) catch {
                     tls_io.tlsIoCloseForce(&c.io);
                     return error.Transport;
                 };
@@ -222,8 +263,16 @@ fn waitIoMs(io: *tls_io.TlsIo, timeout_ms: u32) OpenError!void {
     if (sr <= 0) return error.Transport;
 }
 
-fn waitIo(io: *tls_io.TlsIo) OpenError!void {
-    return waitIoMs(io, IO_TIMEOUT_MS);
+fn connExpired(c: *const Conn) bool {
+    if (c.total_ms == 0) return false;
+    return deadlineRemainingMs(c.start_ms, time.ticksMs(), c.total_ms) == 0;
+}
+
+fn waitConnIo(c: *Conn) OpenError!void {
+    if (c.total_ms == 0) return waitIoMs(&c.io, IO_TIMEOUT_MS);
+    const rem = deadlineRemainingMs(c.start_ms, time.ticksMs(), c.total_ms);
+    if (rem == 0) return error.Transport;
+    return waitIoMs(&c.io, rem);
 }
 
 fn connOf(state: *void) *Conn {
@@ -258,9 +307,10 @@ pub fn continueWait(t: *const http.HttpTransport) http.ContinueWait {
 fn realRead(state: *void, buf: []u8) !usize {
     const c: *Conn = @ptrCast(*Conn, state);
     while (true) {
+        if (connExpired(c)) return error.ConnectFailed;
         const n = tls_io.tlsIoReadPump(&c.io, buf) catch |e| {
             if (e == error.WouldBlock) {
-                waitIo(&c.io) catch return error.ConnectFailed;
+                waitConnIo(c) catch return error.ConnectFailed;
                 continue;
             }
             return error.ConnectFailed;
@@ -273,9 +323,10 @@ fn realWrite(state: *void, data: []const u8) !usize {
     const c: *Conn = @ptrCast(*Conn, state);
     var off: usize = 0;
     while (off < data.len) {
+        if (connExpired(c)) return error.ConnectFailed;
         const n = tls_io.tlsIoWritePump(&c.io, data[off..]) catch |e| {
             if (e == error.WouldBlock) {
-                waitIo(&c.io) catch return error.ConnectFailed;
+                waitConnIo(c) catch return error.ConnectFailed;
                 continue;
             }
             return error.ConnectFailed;

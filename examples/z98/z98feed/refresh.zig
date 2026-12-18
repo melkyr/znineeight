@@ -34,6 +34,11 @@ pub const Output = struct {
     err_fn: fn (*void, []const u8) void,
 };
 
+pub const TimedFactory = struct {
+    state: *void,
+    open_fn: fn (*void, []const u8, u32, u32, u32) http.HttpError!http.HttpTransport,
+};
+
 const WrapTransport = struct {
     inner: http.HttpTransport,
     start_ms: u32,
@@ -41,10 +46,15 @@ const WrapTransport = struct {
 };
 
 const DeadlineState = struct {
+    timed: *const TimedFactory,
+    start_ms: u32,
+    connect_ms: u32,
+    total_ms: u32,
+};
+
+const CompatTimedState = struct {
     inner: *const http.TransportFactory,
     arena: *arena_mod.Arena,
-    start_ms: u32,
-    timeout_ms: u32,
 };
 
 fn allocAligned(arena: *arena_mod.Arena, size: usize, alignment: usize) ?[*]u8 {
@@ -78,24 +88,31 @@ fn deadlineClose(state: *void, force: bool) http.CloseStatus {
     return wt.inner.close_fn(wt.inner.state, force);
 }
 
-fn deadlineOpen(state: *void, url: []const u8) http.HttpError!http.HttpTransport {
-    const ds: *DeadlineState = @ptrCast(*DeadlineState, state);
-    if (deadlineExpired(ds.start_ms, ds.timeout_ms)) return error.Timeout;
-    var inner = ds.inner.open_fn(ds.inner.state, url) catch |e| return e;
-    const raw = allocAligned(ds.arena, @sizeOf(WrapTransport), 8) orelse {
+fn compatTimedOpen(state: *void, url: []const u8, start_ms: u32, connect_ms: u32, total_ms: u32) http.HttpError!http.HttpTransport {
+    _ = connect_ms;
+    const cs: *CompatTimedState = @ptrCast(*CompatTimedState, state);
+    if (deadlineExpired(start_ms, total_ms)) return error.Timeout;
+    var inner = cs.inner.open_fn(cs.inner.state, url) catch |e| return e;
+    const raw = allocAligned(cs.arena, @sizeOf(WrapTransport), 8) orelse {
         _ = inner.close_fn(inner.state, true);
         return error.OutOfMemory;
     };
     const wt: *WrapTransport = @ptrCast(*WrapTransport, raw);
     wt.inner = inner;
-    wt.start_ms = ds.start_ms;
-    wt.timeout_ms = ds.timeout_ms;
+    wt.start_ms = start_ms;
+    wt.timeout_ms = total_ms;
     return http.HttpTransport{
         .state = @ptrCast(*void, wt),
         .read_fn = deadlineRead,
         .write_fn = deadlineWrite,
         .close_fn = deadlineClose,
     };
+}
+
+fn timedOpenAdapter(state: *void, url: []const u8) http.HttpError!http.HttpTransport {
+    const ds: *DeadlineState = @ptrCast(*DeadlineState, state);
+    if (deadlineExpired(ds.start_ms, ds.total_ms)) return error.Timeout;
+    return ds.timed.open_fn(ds.timed.state, url, ds.start_ms, ds.connect_ms, ds.total_ms) catch |e| return e;
 }
 
 fn replayRead(state: *void, dst: []u8) http.HttpError!usize {
@@ -176,7 +193,7 @@ fn emitFeedLine(out: *const Output, quiet: bool, prefix: []const u8, index: u32,
     }
 }
 
-fn refreshOne(arena: *arena_mod.Arena, base: []const u8, feed_index: u32, url: []const u8, auth_value: []const u8, factory: *http.TransportFactory) u8 {
+fn refreshOne(arena: *arena_mod.Arena, base: []const u8, feed_index: u32, url: []const u8, auth_value: []const u8, timed: *const TimedFactory) u8 {
     var parser = rss.init(arena) catch return CAT_STORE;
 
     var headers: [2]http.Header = undefined;
@@ -196,14 +213,14 @@ fn refreshOne(arena: *arena_mod.Arena, base: []const u8, feed_index: u32, url: [
 
     const start_ms = time.ticksMs();
     var ds = DeadlineState{
-        .inner = factory,
-        .arena = arena,
+        .timed = timed,
         .start_ms = start_ms,
-        .timeout_ms = TOTAL_TIMEOUT_MS,
+        .connect_ms = CONNECT_TIMEOUT_MS,
+        .total_ms = TOTAL_TIMEOUT_MS,
     };
     var df = http.TransportFactory{
         .state = @ptrCast(*void, &ds),
-        .open_fn = deadlineOpen,
+        .open_fn = timedOpenAdapter,
     };
 
     var empty_headers: [1]http.Header = undefined;
@@ -271,6 +288,16 @@ fn refreshOne(arena: *arena_mod.Arena, base: []const u8, feed_index: u32, url: [
 }
 
 pub fn run(arena: *arena_mod.Arena, base_dir: []const u8, feed_filter: i32, quiet: bool, now_unix: i64, auth_value: []const u8, factory: *http.TransportFactory, out: *const Output) i32 {
+    var cs = CompatTimedState{ .inner = factory, .arena = arena };
+    var tf = TimedFactory{ .state = @ptrCast(*void, &cs), .open_fn = compatTimedOpen };
+    return runCore(arena, base_dir, feed_filter, quiet, now_unix, auth_value, &tf, out);
+}
+
+pub fn runTimed(arena: *arena_mod.Arena, base_dir: []const u8, feed_filter: i32, quiet: bool, now_unix: i64, auth_value: []const u8, timed: *const TimedFactory, out: *const Output) i32 {
+    return runCore(arena, base_dir, feed_filter, quiet, now_unix, auth_value, timed, out);
+}
+
+fn runCore(arena: *arena_mod.Arena, base_dir: []const u8, feed_filter: i32, quiet: bool, now_unix: i64, auth_value: []const u8, timed: *const TimedFactory, out: *const Output) i32 {
     if (base_dir.len > PATH_BUF) return 2;
     var base_buf: [PATH_BUF]u8 = undefined;
     var base_len: usize = 0;
@@ -318,7 +345,7 @@ pub fn run(arena: *arena_mod.Arena, base_dir: []const u8, feed_filter: i32, quie
         if (filter >= 0 and ci != @intCast(usize, filter)) continue;
         selected += 1;
         arena_mod.reset(arena);
-        var cat = refreshOne(arena, base, @intCast(u32, ci), feeds.feeds[ci].url, auth, factory);
+        var cat = refreshOne(arena, base, @intCast(u32, ci), feeds.feeds[ci].url, auth, timed);
         if (cat == CAT_OK) {
             arena_mod.reset(arena);
             store.enforceGlobalBudget(arena, base, feeds.len) catch {

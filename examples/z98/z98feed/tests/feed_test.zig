@@ -10,6 +10,8 @@ const cred = @import("../../common/cred.zig");
 const store_big = @import("../../common/store_big.zig");
 const store = @import("../store.zig");
 const refresh = @import("../refresh.zig");
+const plain_http = @import("../../common/plain_http.zig");
+const tls_http = @import("../../common/tls_http.zig");
 
 const FIX_BUF: usize = 262144;
 const MOCK_BUF: usize = 512 * 1024;
@@ -33,8 +35,9 @@ var g_fix_buf: [FIX_BUF]u8 = undefined;
 var g_fix_arena = arena_mod.init(g_fix_buf[0..]);
 var g_mock_buf: [MOCK_BUF]u8 = undefined;
 var g_mock_arena = arena_mod.init(g_mock_buf[0..]);
-var g_work_buf: [WORK_BUF]u8 = undefined;
-var g_work_arena = arena_mod.init(g_work_buf[0..]);
+var g_gpa: std.gpa.Gpa = undefined;
+var g_work_slice: []u8 = undefined;
+var g_work_arena: arena_mod.Arena = undefined;
 var g_read_buf: [READ_BUF]u8 = undefined;
 var g_read_arena = arena_mod.init(g_read_buf[0..]);
 const RING_SLOTS: usize = 8;
@@ -57,6 +60,12 @@ var g_fake_cmd: [512]u8 = undefined;
 var g_fake_cmd_len: usize = 0;
 var g_fake_handle: u8 = 0;
 var g_fake_thread: u8 = 0;
+var g_timed_calls: u32 = 0;
+var g_timed_start0: u32 = 0;
+var g_timed_same_start: bool = true;
+var g_timed_connect_ok: bool = true;
+var g_timed_total_ok: bool = true;
+var g_timed_force_timeout: bool = false;
 
 fn out(s: []const u8) void {
     if (s.len != 0) std.io.write(s);
@@ -1191,6 +1200,91 @@ fn testServiceSpawn() void {
     resetStore();
 }
 
+fn timedMockOpen(state: *void, url: []const u8, start_ms: u32, connect_ms: u32, total_ms: u32) http.HttpError!http.HttpTransport {
+    _ = state;
+    g_timed_calls += 1;
+    if (g_timed_calls == 1) g_timed_start0 = start_ms;
+    if (start_ms != g_timed_start0) g_timed_same_start = false;
+    if (connect_ms != 10000) g_timed_connect_ok = false;
+    if (total_ms != 30000) g_timed_total_ok = false;
+    if (g_timed_force_timeout) return error.Timeout;
+    return mock_http.open(&g_mock, url) catch |e| {
+        if (e == error.OutOfMemory) return error.OutOfMemory;
+        return error.ConnectFailed;
+    };
+}
+
+fn resetTimed() void {
+    g_timed_calls = 0;
+    g_timed_start0 = 0;
+    g_timed_same_start = true;
+    g_timed_connect_ok = true;
+    g_timed_total_ok = true;
+    g_timed_force_timeout = false;
+}
+
+fn runRefreshTimed(filter: i32, quiet: bool, now: i64) i32 {
+    resetWork();
+    g_out_len = 0;
+    g_err_len = 0;
+    var o = refresh.Output{
+        .ctx = nullVoid(),
+        .out_fn = capOut,
+        .err_fn = capErr,
+    };
+    var tf = refresh.TimedFactory{ .state = nullVoid(), .open_fn = timedMockOpen };
+    return refresh.runTimed(&g_work_arena, ".", filter, quiet, now, "", &tf, &o);
+}
+
+fn testTimeoutContract() void {
+    ck("timeout: plain connect cap 10s", plain_http.deadlineConnectMs(1000, 1000, 10000, 30000) == 10000);
+    ck("timeout: plain remaining total tighter", plain_http.deadlineConnectMs(1000, 26000, 10000, 30000) == 5000);
+    ck("timeout: plain total expired", plain_http.deadlineRemainingMs(1000, 31000, 30000) == 0);
+    ck("timeout: tls connect cap 10s", tls_http.deadlineConnectMs(1000, 1000, 10000, 30000) == 10000);
+    ck("timeout: tls remaining total tighter", tls_http.deadlineConnectMs(1000, 26000, 10000, 30000) == 5000);
+    ck("timeout: tls total expired", tls_http.deadlineRemainingMs(1000, 31000, 30000) == 0);
+    ck("timeout: constants 10s/30s", refresh.CONNECT_TIMEOUT_MS == 10000 and refresh.TOTAL_TIMEOUT_MS == 30000);
+
+    var ts: plain_http.TimedState = undefined;
+    plain_http.timedInit(&ts, &g_work_arena);
+    var expired = false;
+    plain_http.openTimed(&ts, "http://example.invalid/feed", 1, 10000, 30000) catch |e| {
+        if (e == error.Timeout) expired = true;
+    };
+    ck("timeout: expired deadline stops before connect", expired);
+
+    resetStore();
+    addOne(URL_FEED, "RSS");
+    resetFix();
+    const redir = fixture("redirect_301.http");
+    const rss = fixture("rss_two_items.http");
+    var ex: [2]mock_http.Exchange = undefined;
+    ex[0] = mock_http.Exchange{ .request = "", .response = redir };
+    ex[1] = mock_http.Exchange{ .request = "", .response = rss };
+    mockSetup(ex[0..2]);
+    resetTimed();
+    const rc = runRefreshTimed(-1, true, 1760000000);
+    ck("timeout: timed redirect refresh ok", rc == 0);
+    ck("timeout: timed open called per hop", g_timed_calls == 2);
+    ck("timeout: connect cap 10s passed to timed open", g_timed_connect_ok);
+    ck("timeout: total budget 30s passed to timed open", g_timed_total_ok);
+    ck("timeout: same deadline start across redirect hops", g_timed_same_start);
+
+    resetStore();
+    addOne(URL_FEED, "RSS");
+    mockSetup(ex[0..0]);
+    resetTimed();
+    g_timed_force_timeout = true;
+    const rc2 = runRefreshTimed(-1, true, 1760000100);
+    g_timed_force_timeout = false;
+    ck("timeout: timed open Timeout -> exit 3", rc2 == 3);
+    resetWork();
+    var st: store.RefreshState = undefined;
+    store.loadRefreshState(&g_work_arena, ".", &st) catch @panic("timeout state");
+    ck("timeout: status transport", eq(st.feeds[0].status[0..st.feeds[0].status_len], "transport"));
+    resetStore();
+}
+
 pub fn main(argc: i32, argv: [*][*]u8) void {
     std.os.initArgs(argc, argv);
     if (std.os.argc() < 2) {
@@ -1198,6 +1292,12 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         std.os.exit(2);
     }
     g_fixture_dir = std.os.argv(1);
+    var cfg = std.gpa.gpaConfigTarget64();
+    g_gpa = std.gpa.gpaInit(cfg) catch @panic("feed_test: gpa init failed");
+    const work_ptr = std.gpa.gpaAlloc(&g_gpa, WORK_BUF, 8) orelse @panic("feed_test: work arena alloc failed");
+    g_work_slice = work_ptr[0..WORK_BUF];
+    g_work_arena = arena_mod.init(g_work_slice);
+
     testStoreBig();
     testFeedsIni();
     testCacheFormatAndId();
@@ -1208,7 +1308,9 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     testGlobalBudgetAndCRCRefresh();
     testRemoveCacheAndStateTxn();
     testServiceSpawn();
+    testTimeoutContract();
     resetStore();
+    _ = std.gpa.gpaFree(&g_gpa, work_ptr);
     if (g_fail != 0) {
         out("feed_test FAIL\n");
         std.os.exit(1);

@@ -44,14 +44,15 @@ var g_crash_dmp_len: usize = 0;
 var g_crash_log: [PATH_BUF]u8 = undefined;
 var g_crash_log_len: usize = 0;
 
-var g_work_buf: [WORK_ARENA_BYTES]u8 = undefined;
-var g_work_arena = arena_mod.init(g_work_buf[0..]);
-var g_plain_state: plain_http.PlainState = undefined;
-var g_plain_factory: http.TransportFactory = undefined;
-var g_dispatch: u8 = 0;
-var g_factory: http.TransportFactory = undefined;
-
 var g_gpa: std.gpa.Gpa = undefined;
+var g_gpa_inited: bool = false;
+var g_work_slice: []u8 = undefined;
+var g_work_arena: arena_mod.Arena = undefined;
+var g_work_inited: bool = false;
+var g_plain_timed: plain_http.TimedState = undefined;
+var g_dispatch: u8 = 0;
+var g_timed_factory: refresh.TimedFactory = undefined;
+
 var g_net_slice: []u8 = undefined;
 var g_tls_arena: arena_mod.Arena = undefined;
 var g_tls_inited: bool = false;
@@ -109,10 +110,34 @@ fn crashHandler(ctx: *std.debug.TrapContext) void {
     common_boot.crashHandler(ctx, g_crash_buf[0..], g_crash_dmp[0..g_crash_dmp_len], g_crash_log[0..g_crash_log_len]);
 }
 
-fn ensureTls() bool {
-    if (g_tls_inited) return true;
+fn ensureGpa() bool {
+    if (g_gpa_inited) return true;
     var cfg = std.gpa.gpaConfigTarget64();
     g_gpa = std.gpa.gpaInit(cfg) catch return false;
+    g_gpa_inited = true;
+    return true;
+}
+
+fn ensureWorkArena() bool {
+    if (g_work_inited) return true;
+    if (!ensureGpa()) return false;
+    const p = std.gpa.gpaAlloc(&g_gpa, WORK_ARENA_BYTES, 8) orelse return false;
+    g_work_slice = p[0..WORK_ARENA_BYTES];
+    g_work_arena = arena_mod.init(g_work_slice);
+    g_work_inited = true;
+    return true;
+}
+
+fn cleanupWork() void {
+    if (g_work_inited) {
+        _ = std.gpa.gpaFree(&g_gpa, g_work_slice);
+        g_work_inited = false;
+    }
+}
+
+fn ensureTls() bool {
+    if (g_tls_inited) return true;
+    if (!ensureGpa()) return false;
     const p = std.gpa.gpaAlloc(&g_gpa, TLS_ARENA_BYTES, 8) orelse return false;
     g_net_slice = p[0..TLS_ARENA_BYTES];
     g_tls_arena = arena_mod.init(g_net_slice);
@@ -128,7 +153,7 @@ fn ensureTls() bool {
     return true;
 }
 
-fn openTls(url: []const u8) http.HttpError!http.HttpTransport {
+fn openTlsTimed(url: []const u8, start_ms: u32, connect_ms: u32, total_ms: u32) http.HttpError!http.HttpTransport {
     if (!ensureTls()) return error.ConnectFailed;
     const hp = tls_http.parseHostPort(url) catch return error.ConnectFailed;
     var now = tls_http.currentUnix();
@@ -153,7 +178,7 @@ fn openTls(url: []const u8) http.HttpError!http.HttpTransport {
             .enforce_name_constraints = false,
         },
     };
-    var t = tls_http.openTransportUrlTls(url, &g_tls_arena, &cfg) catch |e| {
+    var t = tls_http.openTransportUrlTlsTimed(url, &g_tls_arena, &cfg, start_ms, connect_ms, total_ms) catch |e| {
         if (e == error.OutOfMemory) return error.OutOfMemory;
         return error.ConnectFailed;
     };
@@ -183,13 +208,13 @@ fn openTls(url: []const u8) http.HttpError!http.HttpTransport {
     return t;
 }
 
-fn openCombined(state: *void, url: []const u8) http.HttpError!http.HttpTransport {
+fn openCombinedTimed(state: *void, url: []const u8, start_ms: u32, connect_ms: u32, total_ms: u32) http.HttpError!http.HttpTransport {
     _ = state;
     if (startsWith(url, "http://")) {
-        return g_plain_factory.open_fn(g_plain_factory.state, url);
+        return plain_http.openTimed(&g_plain_timed, url, start_ms, connect_ms, total_ms);
     }
     if (startsWith(url, "https://")) {
-        return openTls(url);
+        return openTlsTimed(url, start_ms, connect_ms, total_ms);
     }
     return error.BadUrl;
 }
@@ -290,16 +315,20 @@ fn usageExit() void {
 }
 
 fn runRefresh(feed_filter: i32, quiet: bool) void {
-    plain_http.init(&g_plain_state, &g_work_arena, refresh.CONNECT_TIMEOUT_MS);
-    g_plain_factory = plain_http.factory(&g_plain_state);
+    if (!ensureWorkArena()) {
+        prodErr(nullVoid(), "z98feed: out of memory\n");
+        std.os.exit(EXIT_LOCAL);
+    }
+    plain_http.timedInit(&g_plain_timed, &g_work_arena);
     g_dispatch = 0;
-    g_factory = http.TransportFactory{ .state = @ptrCast(*void, &g_dispatch), .open_fn = openCombined };
+    g_timed_factory = refresh.TimedFactory{ .state = @ptrCast(*void, &g_dispatch), .open_fn = openCombinedTimed };
 
     var auth: []const u8 = "";
     const auth_rc = loadAuth(&g_work_arena, g_cred_path[0..g_cred_len], &auth);
     if (auth_rc != EXIT_OK) {
         prodErr(nullVoid(), "z98feed: credential error\n");
         cleanupTls();
+        cleanupWork();
         std.os.exit(auth_rc);
     }
 
@@ -310,8 +339,9 @@ fn runRefresh(feed_filter: i32, quiet: bool) void {
         .out_fn = prodOut,
         .err_fn = prodErr,
     };
-    const rc = refresh.run(&g_work_arena, g_base_buf[0..g_base_len], feed_filter, quiet, now, auth, &g_factory, &out);
+    const rc = refresh.runTimed(&g_work_arena, g_base_buf[0..g_base_len], feed_filter, quiet, now, auth, &g_timed_factory, &out);
     cleanupTls();
+    cleanupWork();
     std.os.exit(rc);
 }
 
