@@ -80,6 +80,16 @@ pub fn main(argc: i32, argv: [*]*const u8) void {
         };
         i += n;
     }
+    // A recorded frame-stream vector must end on a complete frame/message.
+    // Pending header/payload/control state, an unterminated fragment, or
+    // partial UTF-8 scratch means the trailing frame was truncated.
+    if (p.state != 0 or p.hdr_len != 0 or p.hdr_need != 0 or
+        p.frame_rem != 0 or p.ctrl_len != 0 or p.frag_opcode != 0 or
+        p.utf_len != 0 or p.utf_need != 0) {
+        std.io.write("Malformed\n");
+        os.exit(0);
+        return;
+    }
     std.io.write("OK\n");
     os.exit(0);
 }
