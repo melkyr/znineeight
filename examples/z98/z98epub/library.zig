@@ -1,0 +1,703 @@
+// library.zig — z98epub import/library store beside the executable.
+//
+// Layout (documented in README): LIBRARY/ contains bookNNN.ini CRC-guarded
+// records via common/store_big (.tp/.bk rollback siblings) and bookNNN/
+// chapter directories with index-based chNNN.xhtml files written through
+// temp+rename rollback. Identity is the SHA-256 of the EPUB bytes from
+// std_crypto; the library id is its first 8 hex digits, with ~N suffix for a
+// different-content same-title import. Import extraction uses std_epub only
+// (no direct ZIP/OPF/XML parsing). One chapter file is materialized at a time.
+
+const std = @import("std");
+const arena_mod = @import("std_arena.zig");
+const file_mod = @import("std_file.zig");
+const state_mod = @import("std_state.zig");
+const parse_mod = @import("std_parse.zig");
+const epub_mod = @import("std_epub.zig");
+const common_boot = @import("../common/app_boot.zig");
+const store_big = @import("../common/store_big.zig");
+const book = @import("book.zig");
+
+@cInclude("<std_os_prelude.h>");
+@cInclude("<sys/stat.h>");
+
+pub extern "stdcall" fn CreateDirectoryA(lpPathName: [*]const u8, lpSecurityAttributes: *void) i32;
+pub extern "c" fn mkdir(path: [*]const u8, mode: u32) i32;
+pub extern "c" fn rmdir(path: [*]const u8) i32;
+pub extern "stdcall" fn LoadLibraryA(name: [*]const u8) *void;
+pub extern "stdcall" fn GetProcAddress(mod: *void, name: [*]const u8) *void;
+const RemoveDirFn = extern "stdcall" fn(lpPathName: [*]const u8) i32;
+
+pub const LIBRARY_DIR: []const u8 = "LIBRARY";
+pub const MAX_BOOKS: usize = 1000;
+pub const MAX_CHAPTERS: usize = book.MAX_CHAPTERS;
+pub const MAX_BOOKMARKS: usize = book.MAX_BOOKMARKS;
+pub const PATH_BUF: usize = 1024;
+const CSTR_BUF: usize = 4096;
+const SCAN_ARENA_BYTES: usize = 128 * 1024;
+pub const CHAPTER_ARENA_BYTES: usize = epub_mod.EPUB_CHAPTER_MAX + 256 * 1024;
+pub const WORK_ARENA_BYTES: usize = 2 * 1024 * 1024;
+
+pub const LibraryError = error{
+    OutOfMemory,
+    BadEpub,
+    ReadFailed,
+    WriteFailed,
+    CrcMismatch,
+    RenameFailed,
+    TooLarge,
+    TooManyBooks,
+    TooManyBookmarks,
+    BadIndex,
+    NotFound,
+    Malformed,
+    BadUtf8,
+    BadValue,
+};
+
+pub const ImportResult = struct {
+    slot: u32,
+    id: []const u8,
+    updated: bool,
+};
+
+pub const Io = state_mod.StateIo;
+
+var g_remove_fn: RemoveDirFn = undefined;
+var g_remove_state: u8 = 0;
+
+fn eq(a: []const u8, b: []const u8) bool {
+    if (a.len != b.len) return false;
+    var i: usize = 0;
+    while (i < a.len) : (i += 1) {
+        if (a[i] != b[i]) return false;
+    }
+    return true;
+}
+
+fn startsWith(s: []const u8, p: []const u8) bool {
+    if (p.len > s.len) return false;
+    var i: usize = 0;
+    while (i < p.len) : (i += 1) {
+        if (s[i] != p[i]) return false;
+    }
+    return true;
+}
+
+fn lowerByte(c: u8) u8 {
+    if (c >= 'A' and c <= 'Z') return c + 32;
+    return c;
+}
+
+fn containsIgnoreCase(hay: []const u8, needle: []const u8) bool {
+    if (needle.len == 0) return true;
+    if (needle.len > hay.len) return false;
+    var i: usize = 0;
+    while (i + needle.len <= hay.len) : (i += 1) {
+        var k: usize = 0;
+        var ok = true;
+        while (k < needle.len) : (k += 1) {
+            if (lowerByte(hay[i + k]) != lowerByte(needle[k])) {
+                ok = false;
+                break;
+            }
+        }
+        if (ok) return true;
+    }
+    return false;
+}
+
+fn nullVoid() *void {
+    return @ptrCast(*void, @intToPtr(*void, 0));
+}
+
+fn isNull(p: *void) bool {
+    return @ptrToInt(p) == 0;
+}
+
+fn cstr(s: []const u8, out: []u8) bool {
+    if (s.len >= out.len) return false;
+    var i: usize = 0;
+    while (i < s.len) : (i += 1) out[i] = s[i];
+    out[s.len] = 0;
+    return true;
+}
+
+fn resolveRemoveDir() void {
+    if (g_remove_state != 0) return;
+    g_remove_state = 2;
+    if (!@isWindows()) return;
+    var libbuf: [32]u8 = undefined;
+    if (!cstr("kernel32.dll", libbuf[0..])) return;
+    const lib = LoadLibraryA(@ptrCast([*]const u8, &libbuf[0]));
+    if (isNull(lib)) return;
+    var fnbuf: [32]u8 = undefined;
+    if (!cstr("RemoveDirectoryA", fnbuf[0..])) return;
+    const fnp = GetProcAddress(lib, @ptrCast([*]const u8, &fnbuf[0]));
+    if (isNull(fnp)) return;
+    g_remove_fn = @ptrCast(RemoveDirFn, fnp);
+    g_remove_state = 1;
+}
+
+fn ensureDirPath(path: []const u8) bool {
+    if (path.len == 0) return false;
+    if (file_mod.exists(path)) return true;
+    var cbuf: [CSTR_BUF]u8 = undefined;
+    if (!cstr(path, cbuf[0..])) return false;
+    if (@isWindows()) {
+        if (CreateDirectoryA(@ptrCast([*]const u8, &cbuf[0]), nullVoid()) != 0) return true;
+        return file_mod.exists(path);
+    } else {
+        if (mkdir(@ptrCast([*]const u8, &cbuf[0]), @intCast(u32, 493)) != 0) {
+            return file_mod.exists(path);
+        }
+        return true;
+    }
+}
+
+fn removeDirPath(path: []const u8) bool {
+    if (!file_mod.exists(path)) return true;
+    var cbuf: [CSTR_BUF]u8 = undefined;
+    if (!cstr(path, cbuf[0..])) return false;
+    if (@isWindows()) {
+        resolveRemoveDir();
+        if (g_remove_state != 1) return false;
+        return g_remove_fn(@ptrCast([*]const u8, &cbuf[0])) != 0;
+    } else {
+        return rmdir(@ptrCast([*]const u8, &cbuf[0])) == 0;
+    }
+}
+
+fn removeTreeDir(arena: *arena_mod.Arena, dir: []const u8) void {
+    if (!file_mod.exists(dir)) return;
+    var d = file_mod.openDir(arena, dir) catch {
+        file_mod.remove(dir) catch {};
+        return;
+    };
+    while (file_mod.readDir(arena, &d) catch null) |e| {
+        if (eq(e.name, ".") or eq(e.name, "..")) continue;
+        var pbuf: [PATH_BUF]u8 = undefined;
+        const p = common_boot.joinPath(dir, e.name, pbuf[0..]) orelse continue;
+        if (e.is_dir) {
+            removeTreeDir(arena, p);
+        } else {
+            file_mod.remove(p) catch {};
+        }
+    }
+    file_mod.closeDir(&d);
+    _ = removeDirPath(dir);
+}
+
+fn normBase(base: []const u8) []const u8 {
+    if (base.len == 0 or eq(base, ".")) return "";
+    return base;
+}
+
+fn joinBase(base: []const u8, name: []const u8, out: []u8) ?[]const u8 {
+    return common_boot.joinPath(normBase(base), name, out);
+}
+
+pub fn libraryDirPath(base: []const u8, out: []u8) ?[]const u8 {
+    return joinBase(base, LIBRARY_DIR, out);
+}
+
+fn digit3(v: u32, out: []u8) bool {
+    if (v > 999 or out.len < 3) return false;
+    out[0] = @intCast(u8, '0' + (v / 100) % 10);
+    out[1] = @intCast(u8, '0' + (v / 10) % 10);
+    out[2] = @intCast(u8, '0' + v % 10);
+    return true;
+}
+
+fn recordName(slot: u32, out: []u8) ?[]const u8 {
+    if (slot >= MAX_BOOKS or out.len < 11) return null;
+    out[0] = 'b';
+    out[1] = 'o';
+    out[2] = 'o';
+    out[3] = 'k';
+    if (!digit3(slot, out[4..7])) return null;
+    out[7] = '.';
+    out[8] = 'i';
+    out[9] = 'n';
+    out[10] = 'i';
+    return out[0..11];
+}
+
+fn bookDirName(slot: u32, out: []u8) ?[]const u8 {
+    if (slot >= MAX_BOOKS or out.len < 7) return null;
+    out[0] = 'b';
+    out[1] = 'o';
+    out[2] = 'o';
+    out[3] = 'k';
+    if (!digit3(slot, out[4..7])) return null;
+    return out[0..7];
+}
+
+fn chapterName(idx: u32, out: []u8) ?[]const u8 {
+    if (idx >= MAX_CHAPTERS or out.len < 11) return null;
+    out[0] = 'c';
+    out[1] = 'h';
+    if (!digit3(idx, out[2..5])) return null;
+    out[5] = '.';
+    out[6] = 'x';
+    out[7] = 'h';
+    out[8] = 't';
+    out[9] = 'm';
+    out[10] = 'l';
+    return out[0..11];
+}
+
+pub fn recordPath(base: []const u8, slot: u32, out: []u8) ?[]const u8 {
+    var root_buf: [PATH_BUF]u8 = undefined;
+    const root = libraryDirPath(base, root_buf[0..]) orelse return null;
+    var nbuf: [16]u8 = undefined;
+    const name = recordName(slot, nbuf[0..]) orelse return null;
+    return common_boot.joinPath(root, name, out);
+}
+
+pub fn bookDirPath(base: []const u8, slot: u32, out: []u8) ?[]const u8 {
+    var root_buf: [PATH_BUF]u8 = undefined;
+    const root = libraryDirPath(base, root_buf[0..]) orelse return null;
+    var nbuf: [16]u8 = undefined;
+    const name = bookDirName(slot, nbuf[0..]) orelse return null;
+    return common_boot.joinPath(root, name, out);
+}
+
+pub fn chapterPath(base: []const u8, slot: u32, chapter: u32, out: []u8) ?[]const u8 {
+    var dir_buf: [PATH_BUF]u8 = undefined;
+    const dir = bookDirPath(base, slot, dir_buf[0..]) orelse return null;
+    var nbuf: [16]u8 = undefined;
+    const name = chapterName(chapter, nbuf[0..]) orelse return null;
+    return common_boot.joinPath(dir, name, out);
+}
+
+fn siblingPath(path: []const u8, ext: []const u8, out: []u8) ?[]const u8 {
+    var dot: usize = path.len;
+    var i: usize = path.len;
+    while (i > 0) {
+        i -= 1;
+        const c = path[i];
+        if (c == '/' or c == '\\') break;
+        if (c == '.') dot = i;
+    }
+    if (dot + ext.len > out.len) return null;
+    var j: usize = 0;
+    while (j < dot) : (j += 1) out[j] = path[j];
+    j = 0;
+    while (j < ext.len) : (j += 1) out[dot + j] = ext[j];
+    return out[0 .. dot + ext.len];
+}
+
+fn allocAligned(arena: *arena_mod.Arena, size: usize, alignment: usize) ?[*]u8 {
+    const extra = alignment - 1;
+    const raw = arena_mod.alloc(arena, size + extra) catch return null;
+    const addr = @ptrToInt(raw);
+    const rem = addr % alignment;
+    if (rem == 0) return raw;
+    return @intToPtr([*]u8, addr + (alignment - rem));
+}
+
+fn copyToArena(arena: *arena_mod.Arena, s: []const u8) LibraryError![]const u8 {
+    if (s.len == 0) return "";
+    const raw = arena_mod.alloc(arena, s.len) catch return error.OutOfMemory;
+    var i: usize = 0;
+    while (i < s.len) : (i += 1) raw[i] = s[i];
+    return raw[0..s.len];
+}
+
+fn mapBig(e: store_big.StoreError) LibraryError {
+    if (e == error.OutOfMemory) return error.OutOfMemory;
+    if (e == error.TooLarge) return error.TooLarge;
+    if (e == error.ReadFailed) return error.ReadFailed;
+    if (e == error.WriteFailed) return error.WriteFailed;
+    if (e == error.CrcMismatch) return error.CrcMismatch;
+    return error.RenameFailed;
+}
+
+fn mapBook(e: book.BookError) LibraryError {
+    if (e == error.OutOfMemory) return error.OutOfMemory;
+    if (e == error.Malformed) return error.Malformed;
+    if (e == error.BadUtf8) return error.BadUtf8;
+    if (e == error.BadValue) return error.BadValue;
+    return error.TooLarge;
+}
+
+fn mapEpub(e: epub_mod.EpubError) LibraryError {
+    if (e == error.OutOfMemory) return error.OutOfMemory;
+    return error.BadEpub;
+}
+
+fn loadRecord(arena: *arena_mod.Arena, base: []const u8, slot: u32) LibraryError!book.BookRecord {
+    if (slot >= MAX_BOOKS) return error.BadIndex;
+    var pbuf: [PATH_BUF]u8 = undefined;
+    const path = recordPath(base, slot, pbuf[0..]) orelse return error.BadValue;
+    if (!file_mod.exists(path)) return error.NotFound;
+    const body = store_big.readBig(arena, path) catch |e| return mapBig(e);
+    return book.decodeRecord(arena, body) catch |e| return mapBook(e);
+}
+
+pub fn saveRecordWith(io: *const state_mod.StateIo, path: []const u8, body: []const u8) LibraryError!void {
+    store_big.writeBigWith(io, path, body) catch |e| return mapBig(e);
+}
+
+pub fn writeChapterWith(io: *const state_mod.StateIo, path: []const u8, bytes: []const u8) LibraryError!void {
+    var tp_buf: [PATH_BUF]u8 = undefined;
+    var bk_buf: [PATH_BUF]u8 = undefined;
+    const tp = siblingPath(path, ".tp", tp_buf[0..]) orelse return error.BadValue;
+    const bk = siblingPath(path, ".bk", bk_buf[0..]) orelse return error.BadValue;
+    io.write_fn(tp, bytes) catch {
+        io.remove_fn(tp) catch {};
+        return error.WriteFailed;
+    };
+    if (file_mod.exists(bk)) io.remove_fn(bk) catch return error.WriteFailed;
+    var had_backup = false;
+    if (file_mod.exists(path)) {
+        io.rename_fn(path, bk) catch return error.RenameFailed;
+        had_backup = true;
+    }
+    io.rename_fn(tp, path) catch {
+        if (had_backup) io.rename_fn(bk, path) catch {};
+        io.remove_fn(tp) catch {};
+        return error.RenameFailed;
+    };
+    if (had_backup) io.remove_fn(bk) catch {};
+    return;
+}
+
+fn makeBookToc(arena: *arena_mod.Arena, eb: epub_mod.EpubBook) LibraryError![]book.TocEntry {
+    const n = eb.toc.len;
+    if (n == 0) {
+        const raw = arena_mod.alloc(arena, 0) catch return error.OutOfMemory;
+        return @ptrCast([*]book.TocEntry, raw)[0..0];
+    }
+    const raw = allocAligned(arena, n * @sizeOf(book.TocEntry), 8) orelse return error.OutOfMemory;
+    const out = @ptrCast([*]book.TocEntry, raw)[0..n];
+    var i: usize = 0;
+    while (i < n) : (i += 1) {
+        out[i] = book.TocEntry{
+            .title = eb.toc[i].title,
+            .href = eb.toc[i].href,
+            .chapter = eb.toc[i].chapter,
+            .depth = eb.toc[i].depth,
+        };
+    }
+    return out;
+}
+
+fn emptyBookmarks(arena: *arena_mod.Arena) LibraryError![]book.Bookmark {
+    const raw = arena_mod.alloc(arena, 0) catch return error.OutOfMemory;
+    return @ptrCast([*]book.Bookmark, raw)[0..0];
+}
+
+pub fn importBytes(arena: *arena_mod.Arena, base: []const u8, archive: []const u8) LibraryError!ImportResult {
+    var io = state_mod.stateIoDefault();
+    return importBytesWithIo(arena, base, archive, &io);
+}
+
+pub fn importBytesWithIo(arena: *arena_mod.Arena, base: []const u8, archive: []const u8, io: *const state_mod.StateIo) LibraryError!ImportResult {
+    if (archive.len == 0 or archive.len > epub_mod.EPUB_ARCHIVE_MAX) return error.BadEpub;
+    if (base.len > PATH_BUF) return error.BadValue;
+    const eb = epub_mod.open(arena, archive) catch |e| return mapEpub(e);
+    if (eb.spine_order.len > MAX_CHAPTERS) return error.BadEpub;
+
+    var hash_buf: [book.HASH_HEX_LEN]u8 = undefined;
+    book.sha256Hex(archive, &hash_buf);
+    const hash: []const u8 = hash_buf[0..book.HASH_HEX_LEN];
+
+    const scan_raw = arena_mod.alloc(arena, SCAN_ARENA_BYTES) catch return error.OutOfMemory;
+    var scan_ar = arena_mod.init(scan_raw[0..SCAN_ARENA_BYTES]);
+    var same_slot: i32 = -1;
+    var first_free: i32 = -1;
+    var base_used = false;
+    var title_collision = false;
+    var max_suffix: u32 = 0;
+    var s: u32 = 0;
+    while (s < MAX_BOOKS) : (s += 1) {
+        var pbuf: [PATH_BUF]u8 = undefined;
+        const rp = recordPath(base, s, pbuf[0..]) orelse return error.BadValue;
+        if (!file_mod.exists(rp)) {
+            if (first_free < 0) first_free = @intCast(i32, s);
+            continue;
+        }
+        arena_mod.reset(&scan_ar);
+        const rec = loadRecord(&scan_ar, base, s) catch |e| return e;
+        if (eq(rec.hash, hash)) {
+            same_slot = @intCast(i32, s);
+            break;
+        }
+        if (eq(rec.id, hash[0..8])) base_used = true;
+        if (eq(rec.title, eb.title)) title_collision = true;
+        if (startsWith(rec.id, hash[0..8]) and rec.id.len > 9 and rec.id[8] == '~') {
+            if (parse_mod.parseUint(rec.id[9..])) |sv| {
+                if (sv > max_suffix) max_suffix = sv;
+            }
+        }
+    }
+
+    var slot: u32 = 0;
+    var updated = false;
+    var rec: book.BookRecord = undefined;
+    var id_arena: []const u8 = "";
+    const toc_entries = try makeBookToc(arena, eb);
+    if (same_slot >= 0) {
+        slot = @intCast(u32, same_slot);
+        updated = true;
+        const old = try loadRecord(arena, base, slot);
+        id_arena = old.id;
+        rec = book.BookRecord{
+            .id = id_arena,
+            .hash = hash,
+            .title = eb.title,
+            .author = eb.author,
+            .size = @intCast(u64, archive.len),
+            .chapter_count = @intCast(u32, eb.spine_order.len),
+            .progress = old.progress,
+            .toc = toc_entries,
+            .bookmarks = old.bookmarks,
+        };
+    } else {
+        if (first_free < 0) return error.TooManyBooks;
+        slot = @intCast(u32, first_free);
+        var id_buf: [book.ID_MAX]u8 = undefined;
+        var id_len: usize = 0;
+        var k: usize = 0;
+        while (k < 8) : (k += 1) {
+            id_buf[id_len] = hash[k];
+            id_len += 1;
+        }
+        var suffix: u32 = 0;
+        if (base_used or title_collision) suffix = max_suffix + 1;
+        if (suffix > 0) {
+            id_buf[id_len] = '~';
+            id_len += 1;
+            var tmp: [12]u8 = undefined;
+            const sd = parse_mod.utoa(tmp[0..], suffix);
+            if (id_len + sd.len > id_buf.len) return error.TooManyBooks;
+            k = 0;
+            while (k < sd.len) : (k += 1) {
+                id_buf[id_len] = sd[k];
+                id_len += 1;
+            }
+        }
+        id_arena = try copyToArena(arena, id_buf[0..id_len]);
+        rec = book.BookRecord{
+            .id = id_arena,
+            .hash = hash,
+            .title = eb.title,
+            .author = eb.author,
+            .size = @intCast(u64, archive.len),
+            .chapter_count = @intCast(u32, eb.spine_order.len),
+            .progress = 0,
+            .toc = toc_entries,
+            .bookmarks = try emptyBookmarks(arena),
+        };
+    }
+
+    const chap_raw = arena_mod.alloc(arena, CHAPTER_ARENA_BYTES) catch return error.OutOfMemory;
+    var chap_ar = arena_mod.init(chap_raw[0..CHAPTER_ARENA_BYTES]);
+
+    var root_buf: [PATH_BUF]u8 = undefined;
+    const root = libraryDirPath(base, root_buf[0..]) orelse return error.BadValue;
+    if (!ensureDirPath(root)) return error.WriteFailed;
+    var dir_buf: [PATH_BUF]u8 = undefined;
+    const bdir = bookDirPath(base, slot, dir_buf[0..]) orelse return error.BadValue;
+    if (!ensureDirPath(bdir)) return error.WriteFailed;
+
+    var ci: u32 = 0;
+    while (ci < rec.chapter_count) : (ci += 1) {
+        arena_mod.reset(&chap_ar);
+        const raw = epub_mod.extractChapterRaw(&chap_ar, archive, eb, ci) catch |e| {
+            if (!updated) removeTreeDir(arena, bdir);
+            return mapEpub(e);
+        };
+        var cbuf: [PATH_BUF]u8 = undefined;
+        const cpath = chapterPath(base, slot, ci, cbuf[0..]) orelse {
+            if (!updated) removeTreeDir(arena, bdir);
+            return error.BadValue;
+        };
+        writeChapterWith(io, cpath, raw) catch |e| {
+            if (!updated) removeTreeDir(arena, bdir);
+            return e;
+        };
+    }
+
+    const body = book.encodeRecord(arena, rec) catch |e| {
+        if (!updated) removeTreeDir(arena, bdir);
+        return mapBook(e);
+    };
+    var rbuf: [PATH_BUF]u8 = undefined;
+    const rpath = recordPath(base, slot, rbuf[0..]) orelse {
+        if (!updated) removeTreeDir(arena, bdir);
+        return error.BadValue;
+    };
+    store_big.writeBigWith(io, rpath, body) catch |e| {
+        if (!updated) removeTreeDir(arena, bdir);
+        return mapBig(e);
+    };
+    return ImportResult{ .slot = slot, .id = id_arena, .updated = updated };
+}
+
+pub fn open(arena: *arena_mod.Arena, base: []const u8, slot: u32) LibraryError!book.BookRecord {
+    return loadRecord(arena, base, slot);
+}
+
+pub fn list(arena: *arena_mod.Arena, base: []const u8) LibraryError![]book.BookSummary {
+    if (base.len > PATH_BUF) return error.BadValue;
+    var count: usize = 0;
+    var s: u32 = 0;
+    while (s < MAX_BOOKS) : (s += 1) {
+        var pbuf: [PATH_BUF]u8 = undefined;
+        const rp = recordPath(base, s, pbuf[0..]) orelse return error.BadValue;
+        if (file_mod.exists(rp)) count += 1;
+    }
+    if (count == 0) {
+        const raw = arena_mod.alloc(arena, 0) catch return error.OutOfMemory;
+        return @ptrCast([*]book.BookSummary, raw)[0..0];
+    }
+    const raw = allocAligned(arena, count * @sizeOf(book.BookSummary), 8) orelse return error.OutOfMemory;
+    const out = @ptrCast([*]book.BookSummary, raw)[0..count];
+    const scratch_raw = arena_mod.alloc(arena, SCAN_ARENA_BYTES) catch return error.OutOfMemory;
+    var scratch = arena_mod.init(scratch_raw[0..SCAN_ARENA_BYTES]);
+    var at: usize = 0;
+    s = 0;
+    while (s < MAX_BOOKS) : (s += 1) {
+        var pbuf: [PATH_BUF]u8 = undefined;
+        const rp = recordPath(base, s, pbuf[0..]) orelse return error.BadValue;
+        if (!file_mod.exists(rp)) continue;
+        arena_mod.reset(&scratch);
+        const rec = loadRecord(&scratch, base, s) catch |e| return e;
+        const idc = try copyToArena(arena, rec.id);
+        const hc = try copyToArena(arena, rec.hash);
+        const tc = try copyToArena(arena, rec.title);
+        const ac = try copyToArena(arena, rec.author);
+        out[at] = book.BookSummary{
+            .slot = s,
+            .id = idc,
+            .hash = hc,
+            .title = tc,
+            .author = ac,
+            .size = rec.size,
+            .chapter_count = rec.chapter_count,
+            .progress = rec.progress,
+            .bookmark_count = @intCast(u32, rec.bookmarks.len),
+        };
+        at += 1;
+    }
+    return out[0..at];
+}
+
+pub fn search(arena: *arena_mod.Arena, base: []const u8, query: []const u8) LibraryError![]book.BookSummary {
+    var all = try list(arena, base);
+    if (query.len == 0) return all;
+    var out_n: usize = 0;
+    var i: usize = 0;
+    while (i < all.len) : (i += 1) {
+        if (containsIgnoreCase(all[i].title, query) or containsIgnoreCase(all[i].author, query)) {
+            all[out_n] = all[i];
+            out_n += 1;
+        }
+    }
+    return all[0..out_n];
+}
+
+pub fn remove(arena: *arena_mod.Arena, base: []const u8, slot: u32) LibraryError!void {
+    if (slot >= MAX_BOOKS) return error.BadIndex;
+    var rbuf: [PATH_BUF]u8 = undefined;
+    const rp = recordPath(base, slot, rbuf[0..]) orelse return error.BadValue;
+    if (!file_mod.exists(rp)) return error.NotFound;
+    var dbuf: [PATH_BUF]u8 = undefined;
+    const dir = bookDirPath(base, slot, dbuf[0..]) orelse return error.BadValue;
+    removeTreeDir(arena, dir);
+
+    var sbuf: [PATH_BUF]u8 = undefined;
+    if (siblingPath(rp, ".tp", sbuf[0..])) |p| {
+        if (file_mod.exists(p)) file_mod.remove(p) catch return error.WriteFailed;
+    }
+    if (siblingPath(rp, ".bk", sbuf[0..])) |p| {
+        if (file_mod.exists(p)) file_mod.remove(p) catch return error.WriteFailed;
+    }
+    file_mod.remove(rp) catch return error.WriteFailed;
+    return;
+}
+
+pub fn updateProgress(arena: *arena_mod.Arena, base: []const u8, slot: u32, offset: i64) LibraryError!void {
+    var io = state_mod.stateIoDefault();
+    return updateProgressWith(arena, base, slot, offset, &io);
+}
+
+pub fn updateProgressWith(arena: *arena_mod.Arena, base: []const u8, slot: u32, offset: i64, io: *const state_mod.StateIo) LibraryError!void {
+    const rec = try loadRecord(arena, base, slot);
+    var nr = rec;
+    nr.progress = offset;
+    const body = book.encodeRecord(arena, nr) catch |e| return mapBook(e);
+    var rbuf: [PATH_BUF]u8 = undefined;
+    const rp = recordPath(base, slot, rbuf[0..]) orelse return error.BadValue;
+    return saveRecordWith(io, rp, body);
+}
+
+pub fn addBookmark(arena: *arena_mod.Arena, base: []const u8, slot: u32, offset: i64, label: []const u8) LibraryError!void {
+    var io = state_mod.stateIoDefault();
+    return addBookmarkWith(arena, base, slot, offset, label, &io);
+}
+
+pub fn addBookmarkWith(arena: *arena_mod.Arena, base: []const u8, slot: u32, offset: i64, label: []const u8, io: *const state_mod.StateIo) LibraryError!void {
+    if (!book.validUtf8(label)) return error.BadUtf8;
+    const rec = try loadRecord(arena, base, slot);
+    if (rec.bookmarks.len >= MAX_BOOKMARKS) return error.TooManyBookmarks;
+    const n = rec.bookmarks.len + 1;
+    const raw = allocAligned(arena, n * @sizeOf(book.Bookmark), 8) orelse return error.OutOfMemory;
+    const arr = @ptrCast([*]book.Bookmark, raw)[0..n];
+    var i: usize = 0;
+    while (i < rec.bookmarks.len) : (i += 1) arr[i] = rec.bookmarks[i];
+    arr[rec.bookmarks.len] = book.Bookmark{ .offset = offset, .label = label };
+    var nr = rec;
+    nr.bookmarks = arr;
+    const body = book.encodeRecord(arena, nr) catch |e| return mapBook(e);
+    var rbuf: [PATH_BUF]u8 = undefined;
+    const rp = recordPath(base, slot, rbuf[0..]) orelse return error.BadValue;
+    return saveRecordWith(io, rp, body);
+}
+
+pub fn listBookmarks(arena: *arena_mod.Arena, base: []const u8, slot: u32) LibraryError![]const book.Bookmark {
+    const rec = try loadRecord(arena, base, slot);
+    return rec.bookmarks;
+}
+
+pub fn readChapter(arena: *arena_mod.Arena, base: []const u8, slot: u32, chapter_index: u32) LibraryError![]u8 {
+    if (slot >= MAX_BOOKS or chapter_index >= MAX_CHAPTERS) return error.BadIndex;
+    var cbuf: [PATH_BUF]u8 = undefined;
+    const path = chapterPath(base, slot, chapter_index, cbuf[0..]) orelse return error.BadValue;
+    if (!file_mod.exists(path)) return error.NotFound;
+    var tiny: [1]u8 = undefined;
+    var ta = arena_mod.init(tiny[0..]);
+    var f = file_mod.open(&ta, path, file_mod.Mode.Read) catch return error.ReadFailed;
+    const sz = file_mod.size(&f) catch {
+        file_mod.close(&f);
+        return error.ReadFailed;
+    };
+    if (sz < 0) {
+        file_mod.close(&f);
+        return error.ReadFailed;
+    }
+    const n: usize = @intCast(usize, sz);
+    if (n > epub_mod.EPUB_CHAPTER_MAX) {
+        file_mod.close(&f);
+        return error.TooLarge;
+    }
+    const raw = arena_mod.alloc(arena, n) catch {
+        file_mod.close(&f);
+        return error.OutOfMemory;
+    };
+    var got: usize = 0;
+    while (got < n) {
+        const r = file_mod.read(&f, raw[got..n]) catch {
+            file_mod.close(&f);
+            return error.ReadFailed;
+        };
+        if (r == 0) break;
+        got += r;
+    }
+    file_mod.close(&f);
+    if (got != n) return error.ReadFailed;
+    return raw[0..n];
+}
