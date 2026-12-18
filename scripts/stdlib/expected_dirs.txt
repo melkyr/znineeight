@@ -521,3 +521,10 @@ repro/mi_matrix/stdlib_ws_limits_xmod
 repro/mi_matrix/stdlib_ws_replay_xmod
 repro/mi_matrix/stdlib_ws_fuzz_xmod
 repro/mi_matrix/stdlib_ws_perf_xmod
+repro/mi_matrix/stdlib_rss_rss_xmod
+repro/mi_matrix/stdlib_rss_atom_xmod
+repro/mi_matrix/stdlib_rss_markup_xmod
+repro/mi_matrix/stdlib_rss_dates_xmod
+repro/mi_matrix/stdlib_rss_limits_xmod
+repro/mi_matrix/stdlib_rss_stream_xmod
+repro/mi_matrix/stdlib_rss_perf_xmod
