@@ -528,3 +528,8 @@ repro/mi_matrix/stdlib_rss_dates_xmod
 repro/mi_matrix/stdlib_rss_limits_xmod
 repro/mi_matrix/stdlib_rss_stream_xmod
 repro/mi_matrix/stdlib_rss_perf_xmod
+repro/mi_matrix/stdlib_epub_spine_xmod
+repro/mi_matrix/stdlib_epub_toc_xmod
+repro/mi_matrix/stdlib_epub_links_xmod
+repro/mi_matrix/stdlib_epub_limits_xmod
+repro/mi_matrix/stdlib_epub_chapter_xmod
