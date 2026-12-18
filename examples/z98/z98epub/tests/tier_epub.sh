@@ -7,7 +7,8 @@
 # spine extraction, index-based chapter files, library path/schema, same-hash
 # metadata update preserving progress/bookmarks, different-content same-title
 # id ~1 suffix, remove record+dir, missing/corrupt container/OPF, traversal
-# rejection, archive 2 MiB/chapter 1 MiB caps, runtime one-chapter reads,
+# rejection, archive 2 MiB/chapter 1 MiB caps, valid cap-sized + metadata-heavy
+# import peak (<5 MiB) / anti-OOM regressions, runtime one-chapter reads,
 # progress/bookmark i64 persistence, record CRC rejection, record/chapter
 # rollback fault injection, list/open/search/listBookmarks API, memory/cap
 # metrics, built CLI exit-code checks, source assertions, and the guarded
@@ -52,7 +53,7 @@ if [ ! -x "$ZIG" ]; then
     echo "      build it from seed v182: bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/a0_seed"
     exit 1
 fi
-for tool in grep file head; do
+for tool in grep file head wc; do
     if ! command -v "$tool" >/dev/null 2>&1; then
         echo "FAIL: required host tool not found: $tool"
         exit 1
@@ -88,7 +89,7 @@ for MODE in fast safe; do
         tail -60 "$OUT/test_$MODE.out" | sed 's/^/       /'
         finish
     fi
-    if grep -Eq '^METRIC z98epub_peak value=[0-9]+ .* PASS$' "$OUT/test_$MODE.out" \
+    if grep -Eq '^METRIC z98epub_peak value=[0-9]+ unit=bytes threshold=5242880 PASS$' "$OUT/test_$MODE.out" \
         && grep -Eq '^METRIC z98epub_import_cap_bytes value=2097152 .* PASS$' "$OUT/test_$MODE.out" \
         && grep -Eq '^METRIC z98epub_chapter_cap_bytes value=1048576 .* PASS$' "$OUT/test_$MODE.out"; then
         pass_case "epub_test [$MODE]: peak/import-cap/chapter-cap metrics PASS"
@@ -214,6 +215,34 @@ if [ "$RC" -eq 0 ] \
     pass_case "different-content same-title CLI import gets id suffix ~1"
 else
     fail_case "same-title diff CLI import (rc=$RC)"
+fi
+if ( cd "$C" && "$APP" --import "$FIX/cap_sized.epub" >"$C/cap.out" 2>"$C/cap.err" ); then
+    RC=0
+else
+    RC=$?
+fi
+if [ "$RC" -eq 0 ] \
+    && [ -f "$C/LIBRARY/book002.ini" ] \
+    && [ -f "$C/LIBRARY/book002/ch000.xhtml" ] \
+    && [ "$(wc -c <"$C/LIBRARY/book002/ch000.xhtml" | tr -d ' ')" = "1000000" ] \
+    && grep -q '^title=Cap Sized Book$' "$C/LIBRARY/book002.ini"; then
+    pass_case "cap-sized valid CLI import succeeds (1 MB chapter)"
+else
+    fail_case "cap-sized CLI import (rc=$RC)"
+fi
+if ( cd "$C" && "$APP" --import "$FIX/metadata_heavy.epub" >"$C/heavy.out" 2>"$C/heavy.err" ); then
+    RC=0
+else
+    RC=$?
+fi
+if [ "$RC" -eq 0 ] \
+    && [ -f "$C/LIBRARY/book003.ini" ] \
+    && [ -f "$C/LIBRARY/book003/ch003.xhtml" ] \
+    && grep -q '^title=Metadata Heavy Book$' "$C/LIBRARY/book003.ini" \
+    && grep -q '^toc_count=64$' "$C/LIBRARY/book003.ini"; then
+    pass_case "metadata-heavy valid CLI import succeeds (no OOM)"
+else
+    fail_case "metadata-heavy CLI import (rc=$RC)"
 fi
 if [ ! -e "$C/evil.xhtml" ] && [ ! -e "$OUT/evil.xhtml" ]; then
     pass_case "traversal fixtures wrote no external file"

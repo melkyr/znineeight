@@ -2,7 +2,8 @@
 // the executable (or current dir when modulePath is unavailable). Exit codes
 // follow R17: 0 success, 1 local failure, 2 bad args/path, 3 auth/transport/
 // HTTP (unused), 4 rejected/corrupt/capped input. Import uses std_epub only;
-// the archive is bounded to 2 MiB before allocation.
+// the archive is bounded to 2 MiB before allocation; archive buffer + work
+// arena are bounded so import peak stays below the <5 MiB budget.
 
 const std = @import("std");
 const arena_mod = @import("std_arena.zig");

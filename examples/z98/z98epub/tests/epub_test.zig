@@ -154,19 +154,31 @@ fn trackPeak() void {
 fn readFixture(name: []const u8) []u8 {
     var pbuf: [512]u8 = undefined;
     const path = joinPath(g_fixture_dir, name, pbuf[0..]) orelse @panic("fixture path");
-    const fd = std.io.fileOpen(path, false) orelse @panic("fixture open");
-    var tmp: [16384]u8 = undefined;
-    var n: usize = 0;
-    while (n < tmp.len) {
-        const r = std.io.fileRead(fd, tmp[n..]);
-        if (r == 0) break;
-        n += r;
+    var tiny: [1]u8 = undefined;
+    var ta = arena_mod.init(tiny[0..]);
+    var f = file_mod.open(&ta, path, file_mod.Mode.Read) catch @panic("fixture open");
+    const sz = file_mod.size(&f) catch {
+        file_mod.close(&f);
+        @panic("fixture size");
+    };
+    if (sz < 0) {
+        file_mod.close(&f);
+        @panic("fixture size");
     }
-    std.io.fileClose(fd);
+    const n: usize = @intCast(usize, sz);
     const alloc_len: usize = if (n == 0) 1 else n;
     const p = std.gpa.gpaAlloc(&g_gpa, alloc_len, 8) orelse @panic("fixture alloc");
-    var i: usize = 0;
-    while (i < n) : (i += 1) p[i] = tmp[i];
+    var got: usize = 0;
+    while (got < n) {
+        const r = file_mod.read(&f, p[got..n]) catch {
+            file_mod.close(&f);
+            @panic("fixture read");
+        };
+        if (r == 0) break;
+        got += r;
+    }
+    file_mod.close(&f);
+    if (got != n) @panic("fixture short read");
     trackPeak();
     return p[0..n];
 }
@@ -643,6 +655,7 @@ fn testCapsAndRuntimeOneChapter() void {
 
     const over_len = std_epub.EPUB_ARCHIVE_MAX + 1;
     const p = std.gpa.gpaAlloc(&g_gpa, over_len, 8) orelse @panic("oversize alloc");
+    trackPeak();
     p[0] = 0;
     p[1] = 0;
     const over_slice = p[0..over_len];
@@ -670,6 +683,46 @@ fn testCapsAndRuntimeOneChapter() void {
     arena_mod.reset(&g_arena);
     const bad_idx = readChapterStr(0, library.MAX_CHAPTERS, &clen);
     ck("chapter index over 3-digit cap rejected", bad_idx == null);
+    cleanLibrary();
+    arena_mod.reset(&g_arena);
+}
+
+fn testCapSizedAndMetadataHeavy() void {
+    cleanLibrary();
+    ck("workspace + 2 MiB archive <5MiB import budget",
+        library.WORK_ARENA_BYTES + std_epub.EPUB_ARCHIVE_MAX < 5242880);
+
+    // Valid cap-sized archive (~2 MiB) with a 1,000,000-byte chapter.
+    const cap = readFixture("cap_sized.epub");
+    ck("cap-sized fixture near 2 MiB cap", cap.len > 2 * 1024 * 1024 - 65536 and cap.len <= std_epub.EPUB_ARCHIVE_MAX);
+    arena_mod.reset(&g_arena);
+    var cap_res = library.ImportResult{ .slot = 99, .id = "", .updated = false };
+    const cap_ok = doImport(cap, &cap_res);
+    ck("cap-sized valid archive import succeeds", cap_ok and cap_res.slot == 0 and eq(cap_res.id, "d4199148"));
+    ck("cap-sized record/chapter created", pathRecord(".", 0) and chapterExists(0, 0));
+    arena_mod.reset(&g_arena);
+    var cap_len: usize = 0;
+    const cap_ch = readChapterStr(0, 0, &cap_len);
+    const runtime_used = g_arena.used;
+    ck("cap-sized chapter extracted full length", cap_ch != null and cap_len == 1000000 and contains(cap_ch orelse "", "Cap Sized Chapter"));
+    ck("runtime chapter read peak <3MiB", runtime_used < 3145728);
+    freeBuf(cap);
+    cleanLibrary();
+    arena_mod.reset(&g_arena);
+
+    // Valid metadata-heavy archive (large manifest/entry names/OPF; small TOC).
+    const heavy = readFixture("metadata_heavy.epub");
+    arena_mod.reset(&g_arena);
+    var heavy_res = library.ImportResult{ .slot = 99, .id = "", .updated = false };
+    const heavy_ok = doImport(heavy, &heavy_res);
+    ck("metadata-heavy valid archive import succeeds", heavy_ok and heavy_res.slot == 0 and eq(heavy_res.id, "7fbe5ae4"));
+    ck("metadata-heavy record/chapters created", pathRecord(".", 0) and chapterExists(0, 0) and chapterExists(0, 3));
+    arena_mod.reset(&g_arena);
+    var heavy_rec: book.BookRecord = undefined;
+    const heavy_opened = doOpen(0, &heavy_rec);
+    ck("metadata-heavy metadata/toc persisted", heavy_opened and eq(heavy_rec.title, "Metadata Heavy Book") and
+        heavy_rec.chapter_count == 4 and heavy_rec.toc.len == 64);
+    freeBuf(heavy);
     cleanLibrary();
     arena_mod.reset(&g_arena);
 }
@@ -827,13 +880,14 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     testDuplicateAndRemovePolicy();
     testCorruptContainerOpfAndTraversal();
     testCapsAndRuntimeOneChapter();
+    testCapSizedAndMetadataHeavy();
     testProgressBookmarkCrcRollback();
 
     out("METRIC z98epub_peak value=");
     printU64(@intCast(u64, g_peak));
-    out(" unit=bytes threshold=3145728");
-    if (g_peak < 3145728) out(" PASS\n") else out(" FAIL\n");
-    ck("app import peak <3MiB", g_peak < 3145728);
+    out(" unit=bytes threshold=5242880");
+    if (g_peak < 5242880) out(" PASS\n") else out(" FAIL\n");
+    ck("import peak <5MiB", g_peak < 5242880);
 
     out("METRIC z98epub_import_cap_bytes value=");
     printU64(@intCast(u64, std_epub.EPUB_ARCHIVE_MAX));

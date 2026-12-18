@@ -20,6 +20,14 @@ DOS timestamps, fixed entry order, stored entries except `chapter_too_big.epub`
   rejected).
 - `chapter_too_big.epub` — valid metadata with a 1,048,577-byte chapter
   (over the 1 MiB chapter cap; chapter extraction rejected).
+- `cap_sized.epub` — valid EPUB3 archive of 2,095,000 bytes (just under the
+  2 MiB archive cap) with a 1,000,000-byte chapter plus a deterministic filler
+  image entry; exercises honest cap-sized import peak accounting and runtime
+  one-chapter read.
+- `metadata_heavy.epub` — valid EPUB3 archive with 1,503 ZIP entries / 1,500
+  manifest items, long entry/href names (<=256 bytes), a large OPF, a 64-entry
+  nav TOC, and a 4-chapter spine; exercises large `std_epub` metadata opens
+  without sub-arena OOM under the compact/reused import workspace.
 
 Archive caps over 2 MiB are generated deterministically at test time by the
 tier script (zero-filled file) rather than committed.

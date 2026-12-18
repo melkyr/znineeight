@@ -147,10 +147,21 @@ label=<escaped UTF-8>
 
 ## Memory / caps
 
-- `WORK_ARENA_BYTES = 2 MiB` production work arena; `CHAPTER_ARENA_BYTES =
-  1 MiB + 256 KiB` reusable chapter scratch; `SCAN_ARENA_BYTES = 128 KiB`
-  reset per record scan. Measured recorded-fixture peak is ~2.1 MiB (under the
-  3 MiB app budget) and reported as `METRIC z98epub_peak`.
+- **Import budget (operator A5/R1 ruling): `<5 MiB` (`<5,242,880` bytes)**
+  measured honestly as arena+GPA high-water on a valid cap-sized EPUB (2 MiB
+  archive cap). `WORK_ARENA_BYTES = 2944 * 1024` (2,875 KiB) production work
+  arena: `COMPACT_ARENA_BYTES = 512 KiB` holds compact metadata + the <=64 KiB
+  record, and the remaining 2,375 KiB is reused first for `std_epub.open`
+  (metadata/TOC/list), then reset and reused for record scanning and chapter
+  extraction (<=1 MiB chapter plus `std_epub` ZIP-listing overhead). The 2 MiB
+  archive buffer plus the 2,875 KiB work arena peak at 5,111,808 bytes in the
+  worst cap case; the recorded test high-water is 5,111,809 bytes (cap-sized
+  valid import + oversize rejection slice) and reported as
+  `METRIC z98epub_peak unit=bytes threshold=5242880`.
+- **Runtime reader budget remains `<3 MiB` (`<3,145,728` bytes).** A5
+  `readChapter` loads exactly one chapter file (<=1 MiB) per call and does not
+  retain the EPUB archive; the A6 reader keeps resident reader state within the
+  3 MiB runtime budget. `SCAN_ARENA_BYTES = 128 KiB` is used only by `list`.
 - Archive import cap: `std_epub.EPUB_ARCHIVE_MAX = 2 MiB` (CLI checks file size
   before allocating; library checks slice length before `std_epub.open`).
 - Chapter cap: `std_epub.EPUB_CHAPTER_MAX = 1 MiB` (import extraction rejects
@@ -171,8 +182,10 @@ fixtures in `tests/fixtures/` (provenance in `tests/fixtures/README.md`):
 valid import metadata/TOC/chapters/path schema, list/open/search/readChapter,
 same-hash metadata update + progress/bookmark preservation, different-content
 same-title `~1` suffix, remove record+dir, missing/corrupt container/OPF,
-traversal entry/href rejection, archive/chapter caps, runtime one-chapter
-budget, i64 progress/bookmarks, record CRC rejection, and injected record/
-chapter rename rollback. The tier also checks built CLI exit codes/files,
-production source assertions, and runs the guarded no-CRT Win9x cross build +
+traversal entry/href rejection, archive/chapter caps, valid cap-sized archive
+import peak accounting, metadata-heavy manifest/TOC import anti-OOM regression,
+runtime one-chapter budget, i64 progress/bookmarks, record CRC rejection, and
+injected record/chapter rename rollback. The tier also checks built CLI exit
+codes/files (including cap-sized and metadata-heavy imports), production source
+assertions, and runs the guarded no-CRT Win9x cross build +
 closed-world import gate when MinGW is present.

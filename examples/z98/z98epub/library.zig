@@ -35,8 +35,9 @@ pub const MAX_BOOKMARKS: usize = book.MAX_BOOKMARKS;
 pub const PATH_BUF: usize = 1024;
 const CSTR_BUF: usize = 4096;
 const SCAN_ARENA_BYTES: usize = 128 * 1024;
-pub const CHAPTER_ARENA_BYTES: usize = epub_mod.EPUB_CHAPTER_MAX + 256 * 1024;
-pub const WORK_ARENA_BYTES: usize = 2 * 1024 * 1024;
+pub const COMPACT_ARENA_BYTES: usize = 512 * 1024;
+pub const WORK_ARENA_BYTES: usize = 2944 * 1024;
+const XHTML_MEDIA: []const u8 = "application/xhtml+xml";
 
 pub const LibraryError = error{
     OutOfMemory,
@@ -364,24 +365,89 @@ pub fn writeChapterWith(io: *const state_mod.StateIo, path: []const u8, bytes: [
     return;
 }
 
-fn makeBookToc(arena: *arena_mod.Arena, eb: epub_mod.EpubBook) LibraryError![]book.TocEntry {
-    const n = eb.toc.len;
+fn allocBookToc(arena: *arena_mod.Arena, n: usize) LibraryError![]book.TocEntry {
     if (n == 0) {
         const raw = arena_mod.alloc(arena, 0) catch return error.OutOfMemory;
         return @ptrCast([*]book.TocEntry, raw)[0..0];
     }
     const raw = allocAligned(arena, n * @sizeOf(book.TocEntry), 8) orelse return error.OutOfMemory;
-    const out = @ptrCast([*]book.TocEntry, raw)[0..n];
+    return @ptrCast([*]book.TocEntry, raw)[0..n];
+}
+
+fn allocEpubChapters(arena: *arena_mod.Arena, n: usize) LibraryError![]epub_mod.EpubChapter {
+    if (n == 0) {
+        const raw = arena_mod.alloc(arena, 0) catch return error.OutOfMemory;
+        return @ptrCast([*]epub_mod.EpubChapter, raw)[0..0];
+    }
+    const raw = allocAligned(arena, n * @sizeOf(epub_mod.EpubChapter), 8) orelse return error.OutOfMemory;
+    return @ptrCast([*]epub_mod.EpubChapter, raw)[0..n];
+}
+
+fn allocSpineOrder(arena: *arena_mod.Arena, n: usize) LibraryError![]u32 {
+    if (n == 0) {
+        const raw = arena_mod.alloc(arena, 0) catch return error.OutOfMemory;
+        return @ptrCast([*]u32, raw)[0..0];
+    }
+    const raw = allocAligned(arena, n * @sizeOf(u32), 8) orelse return error.OutOfMemory;
+    return @ptrCast([*]u32, raw)[0..n];
+}
+
+fn emptyEpubToc(arena: *arena_mod.Arena) LibraryError![]const epub_mod.EpubToc {
+    const raw = arena_mod.alloc(arena, 0) catch return error.OutOfMemory;
+    return @ptrCast([*]epub_mod.EpubToc, raw)[0..0];
+}
+
+const CompactMeta = struct {
+    title: []const u8,
+    author: []const u8,
+    toc: []const book.TocEntry,
+    book: epub_mod.EpubBook,
+};
+
+fn buildCompactMeta(arena: *arena_mod.Arena, eb: epub_mod.EpubBook) LibraryError!CompactMeta {
+    if (eb.toc.len > book.MAX_TOC) return error.TooLarge;
+    if (eb.spine_order.len > MAX_CHAPTERS) return error.BadEpub;
+    const title = try copyToArena(arena, eb.title);
+    const author = try copyToArena(arena, eb.author);
+    const toc = try allocBookToc(arena, eb.toc.len);
     var i: usize = 0;
-    while (i < n) : (i += 1) {
-        out[i] = book.TocEntry{
-            .title = eb.toc[i].title,
-            .href = eb.toc[i].href,
+    while (i < eb.toc.len) : (i += 1) {
+        const tt = try copyToArena(arena, eb.toc[i].title);
+        const th = try copyToArena(arena, eb.toc[i].href);
+        toc[i] = book.TocEntry{
+            .title = tt,
+            .href = th,
             .chapter = eb.toc[i].chapter,
             .depth = eb.toc[i].depth,
         };
     }
-    return out;
+    const nsp = eb.spine_order.len;
+    const chapters = try allocEpubChapters(arena, nsp);
+    const spine = try allocSpineOrder(arena, nsp);
+    i = 0;
+    while (i < nsp) : (i += 1) {
+        const ci = eb.spine_order[i];
+        if (ci >= @intCast(u32, eb.chapters.len)) return error.BadEpub;
+        const src = eb.chapters[@intCast(usize, ci)];
+        const href = try copyToArena(arena, src.href);
+        var mt: []const u8 = "";
+        if (eq(src.media_type, XHTML_MEDIA)) mt = XHTML_MEDIA;
+        chapters[i] = epub_mod.EpubChapter{ .id = "", .href = href, .media_type = mt };
+        spine[i] = @intCast(u32, i);
+    }
+    const ctoc = try emptyEpubToc(arena);
+    return CompactMeta{
+        .title = title,
+        .author = author,
+        .toc = toc,
+        .book = epub_mod.EpubBook{
+            .title = "",
+            .author = "",
+            .chapters = chapters,
+            .spine_order = spine,
+            .toc = ctoc,
+        },
+    };
 }
 
 fn emptyBookmarks(arena: *arena_mod.Arena) LibraryError![]book.Bookmark {
@@ -397,15 +463,24 @@ pub fn importBytes(arena: *arena_mod.Arena, base: []const u8, archive: []const u
 pub fn importBytesWithIo(arena: *arena_mod.Arena, base: []const u8, archive: []const u8, io: *const state_mod.StateIo) LibraryError!ImportResult {
     if (archive.len == 0 or archive.len > epub_mod.EPUB_ARCHIVE_MAX) return error.BadEpub;
     if (base.len > PATH_BUF) return error.BadValue;
-    const eb = epub_mod.open(arena, archive) catch |e| return mapEpub(e);
+    if (arena.used > arena.capacity) return error.OutOfMemory;
+    const remaining = arena.capacity - arena.used;
+    if (remaining < COMPACT_ARENA_BYTES + 1024) return error.OutOfMemory;
+    const compact_raw = arena_mod.alloc(arena, COMPACT_ARENA_BYTES) catch return error.OutOfMemory;
+    var compact = arena_mod.init(compact_raw[0..COMPACT_ARENA_BYTES]);
+    const open_cap = arena.capacity - arena.used;
+    const open_start: [*]u8 = arena.data + arena.used;
+    var open_ar = arena_mod.init(open_start[0..open_cap]);
+
+    const eb = epub_mod.open(&open_ar, archive) catch |e| return mapEpub(e);
     if (eb.spine_order.len > MAX_CHAPTERS) return error.BadEpub;
+    const meta = buildCompactMeta(&compact, eb) catch |e| return e;
+    arena_mod.reset(&open_ar);
 
     var hash_buf: [book.HASH_HEX_LEN]u8 = undefined;
     book.sha256Hex(archive, &hash_buf);
     const hash: []const u8 = hash_buf[0..book.HASH_HEX_LEN];
 
-    const scan_raw = arena_mod.alloc(arena, SCAN_ARENA_BYTES) catch return error.OutOfMemory;
-    var scan_ar = arena_mod.init(scan_raw[0..SCAN_ARENA_BYTES]);
     var same_slot: i32 = -1;
     var first_free: i32 = -1;
     var base_used = false;
@@ -419,14 +494,14 @@ pub fn importBytesWithIo(arena: *arena_mod.Arena, base: []const u8, archive: []c
             if (first_free < 0) first_free = @intCast(i32, s);
             continue;
         }
-        arena_mod.reset(&scan_ar);
-        const rec = loadRecord(&scan_ar, base, s) catch |e| return e;
+        arena_mod.reset(&open_ar);
+        const rec = loadRecord(&open_ar, base, s) catch |e| return e;
         if (eq(rec.hash, hash)) {
             same_slot = @intCast(i32, s);
             break;
         }
         if (eq(rec.id, hash[0..8])) base_used = true;
-        if (eq(rec.title, eb.title)) title_collision = true;
+        if (eq(rec.title, meta.title)) title_collision = true;
         if (startsWith(rec.id, hash[0..8]) and rec.id.len > 9 and rec.id[8] == '~') {
             if (parse_mod.parseUint(rec.id[9..])) |sv| {
                 if (sv > max_suffix) max_suffix = sv;
@@ -438,21 +513,22 @@ pub fn importBytesWithIo(arena: *arena_mod.Arena, base: []const u8, archive: []c
     var updated = false;
     var rec: book.BookRecord = undefined;
     var id_arena: []const u8 = "";
-    const toc_entries = try makeBookToc(arena, eb);
+    const chapter_count: u32 = @intCast(u32, meta.book.spine_order.len);
     if (same_slot >= 0) {
         slot = @intCast(u32, same_slot);
         updated = true;
-        const old = try loadRecord(arena, base, slot);
-        id_arena = old.id;
+        arena_mod.reset(&open_ar);
+        const old = loadRecord(&open_ar, base, slot) catch |e| return e;
+        id_arena = try copyToArena(&compact, old.id);
         rec = book.BookRecord{
             .id = id_arena,
             .hash = hash,
-            .title = eb.title,
-            .author = eb.author,
+            .title = meta.title,
+            .author = meta.author,
             .size = @intCast(u64, archive.len),
-            .chapter_count = @intCast(u32, eb.spine_order.len),
+            .chapter_count = chapter_count,
             .progress = old.progress,
-            .toc = toc_entries,
+            .toc = meta.toc,
             .bookmarks = old.bookmarks,
         };
     } else {
@@ -479,22 +555,22 @@ pub fn importBytesWithIo(arena: *arena_mod.Arena, base: []const u8, archive: []c
                 id_len += 1;
             }
         }
-        id_arena = try copyToArena(arena, id_buf[0..id_len]);
+        id_arena = try copyToArena(&compact, id_buf[0..id_len]);
         rec = book.BookRecord{
             .id = id_arena,
             .hash = hash,
-            .title = eb.title,
-            .author = eb.author,
+            .title = meta.title,
+            .author = meta.author,
             .size = @intCast(u64, archive.len),
-            .chapter_count = @intCast(u32, eb.spine_order.len),
+            .chapter_count = chapter_count,
             .progress = 0,
-            .toc = toc_entries,
-            .bookmarks = try emptyBookmarks(arena),
+            .toc = meta.toc,
+            .bookmarks = try emptyBookmarks(&compact),
         };
     }
 
-    const chap_raw = arena_mod.alloc(arena, CHAPTER_ARENA_BYTES) catch return error.OutOfMemory;
-    var chap_ar = arena_mod.init(chap_raw[0..CHAPTER_ARENA_BYTES]);
+    const body = book.encodeRecord(&compact, rec) catch |e| return mapBook(e);
+    arena_mod.reset(&open_ar);
 
     var root_buf: [PATH_BUF]u8 = undefined;
     const root = libraryDirPath(base, root_buf[0..]) orelse return error.BadValue;
@@ -505,33 +581,44 @@ pub fn importBytesWithIo(arena: *arena_mod.Arena, base: []const u8, archive: []c
 
     var ci: u32 = 0;
     while (ci < rec.chapter_count) : (ci += 1) {
-        arena_mod.reset(&chap_ar);
-        const raw = epub_mod.extractChapterRaw(&chap_ar, archive, eb, ci) catch |e| {
-            if (!updated) removeTreeDir(arena, bdir);
+        arena_mod.reset(&open_ar);
+        const raw = epub_mod.extractChapterRaw(&open_ar, archive, meta.book, ci) catch |e| {
+            if (!updated) {
+                arena_mod.reset(&open_ar);
+                removeTreeDir(&open_ar, bdir);
+            }
             return mapEpub(e);
         };
         var cbuf: [PATH_BUF]u8 = undefined;
         const cpath = chapterPath(base, slot, ci, cbuf[0..]) orelse {
-            if (!updated) removeTreeDir(arena, bdir);
+            if (!updated) {
+                arena_mod.reset(&open_ar);
+                removeTreeDir(&open_ar, bdir);
+            }
             return error.BadValue;
         };
         writeChapterWith(io, cpath, raw) catch |e| {
-            if (!updated) removeTreeDir(arena, bdir);
+            if (!updated) {
+                arena_mod.reset(&open_ar);
+                removeTreeDir(&open_ar, bdir);
+            }
             return e;
         };
     }
 
-    const body = book.encodeRecord(arena, rec) catch |e| {
-        if (!updated) removeTreeDir(arena, bdir);
-        return mapBook(e);
-    };
     var rbuf: [PATH_BUF]u8 = undefined;
     const rpath = recordPath(base, slot, rbuf[0..]) orelse {
-        if (!updated) removeTreeDir(arena, bdir);
+        if (!updated) {
+            arena_mod.reset(&open_ar);
+            removeTreeDir(&open_ar, bdir);
+        }
         return error.BadValue;
     };
     store_big.writeBigWith(io, rpath, body) catch |e| {
-        if (!updated) removeTreeDir(arena, bdir);
+        if (!updated) {
+            arena_mod.reset(&open_ar);
+            removeTreeDir(&open_ar, bdir);
+        }
         return mapBig(e);
     };
     return ImportResult{ .slot = slot, .id = id_arena, .updated = updated };
