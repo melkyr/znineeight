@@ -256,6 +256,21 @@ Attribute values are CDATA: literal `#x20/#x9/#xA/#xD` each normalize to one
 space (no collapse/trim), while character references materialize the referenced
 character and are not normalized again.
 
+## Conformance, fuzz, and perf gates (S10 freeze)
+
+- **CI mandatory fixtures:** the pinned locally authored
+  `repro/mi_matrix/stdlib_xml_*_xmod/` set (parser, carry-split, attrs, ns,
+  security, encoding, limits, fuzz, perf) with README/PROVENANCE notes. No
+  W3C/xmltest suite files are vendored.
+- **Supplemental corpus:** `repro/p5m5/xml/README.md` (provenance) and
+  `repro/p5m5/fuzz/xml/` (10000-seed deterministic driver + local seeds).
+- **Commands:** `scripts/stdlib/p5m5_fuzz.sh xml` (10000 seeds under `-fsafe`);
+  `scripts/stdlib/p5m5_perf.sh xml` (>= 3 MB/s throughput); operator external
+  xmltest hook `scripts/stdlib/run_external_conformance.sh xmltest` with
+  `Z98_XMLTEST_DIR` (missing corpus prints `SKIP xmltest: corpus not present`
+  and exits 0; present failing exits 1; CI treats SKIP as report-only, the
+  operator gate requires the corpus present and passing).
+
 ## See also
 
 - `std_xml` — this module (`sf/src/std_xml.zig`).

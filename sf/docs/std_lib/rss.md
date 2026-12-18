@@ -290,6 +290,16 @@ provenance:
   feed-after-finish.
 - `stdlib_rss_perf_xmod` — 100-item parse <=60 ms and resident arena <=64 KiB.
 
+## Conformance, fuzz, and perf gates (S10 freeze)
+
+- **CI mandatory fixtures:** pinned `repro/mi_matrix/stdlib_rss_*_xmod/` dirs
+  (rss/atom/markup/dates/limits/stream/perf) with locally authored README
+  provenance; no external suite vendored.
+- **Fuzz/perf entry points:** `scripts/stdlib/p5m5_fuzz.sh rss` (10000 seeds
+  under `-fsafe`) and `scripts/stdlib/p5m5_perf.sh rss` (`rss_parse_ms`
+  <= 60 ms; `rss_resident_bytes` <= 65536 bytes).
+- **Supplemental:** `repro/p5m5/rss/README.md` and `repro/p5m5/fuzz/rss/`.
+
 ## See also
 
 - [`xml.md`](xml.md) — resumable XML parser, entities, UTF-8/encoding rules.

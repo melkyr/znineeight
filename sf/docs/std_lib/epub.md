@@ -171,6 +171,17 @@ and targets outside the linear spine return `null`. No arena parameter means
 `fragment` aliases the caller's raw `href` suffix and path percent-decoding is
 used only for matching; callers detect external schemes from the raw href.
 
+## Conformance, fuzz, and perf gates (S10 freeze)
+
+- **CI mandatory fixtures:** pinned `repro/mi_matrix/stdlib_epub_*_xmod/` dirs
+  (spine/toc/links/limits/chapter) with deterministic locally authored ZIP
+  generation; no external suite vendored.
+- **Fuzz/perf entry points:** `scripts/stdlib/p5m5_fuzz.sh epub` (10000 seeds
+  under `-fsafe`: random bytes, PK prefix junk, and valid-archive mutations)
+  and `scripts/stdlib/p5m5_perf.sh apps` (EPUB-shaped workload included in the
+  apps peak < 3 MiB metric; A7 measures the built app).
+- **Supplemental:** `repro/p5m5/epub/README.md` and `repro/p5m5/fuzz/epub/`.
+
 ## Fixtures
 
 - `repro/mi_matrix/stdlib_epub_spine_xmod` — manifest/spine order, metadata,

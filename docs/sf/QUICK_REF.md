@@ -1210,6 +1210,40 @@ bash scripts/stdlib/run_phase33_safe.sh <zig1>  # Phase 3.3 fixtures under -fsaf
 ```
 
 
+## P5M5 conformance / fuzz / perf hooks (S10 freeze) [added: 2026-12-18]
+
+**External conformance (G3/R14, operator hooks; no unlicensed suites vendored):**
+
+```bash
+bash scripts/stdlib/run_external_conformance.sh xmltest
+bash scripts/stdlib/run_external_conformance.sh autobahn
+bash scripts/stdlib/run_external_conformance.sh litmus
+```
+
+- Env: `Z98_XMLTEST_DIR`, `Z98_AUTOBAHN_DIR`, `Z98_LITMUS_DIR`
+  (`Z98_LITMUS_URL` optional; DIR wins).
+- Prints `CASE <id> PASS|FAIL` per case and `SUITE <name> cases=<n> fail=<n>`.
+- Missing corpus prints `SKIP <suite>: corpus not present` and exits 0;
+  present-but-failing exits 1.
+- **CI vs operator split:** CI treats SKIP as report-only (local deterministic
+  fixtures below are the mandatory CI evidence); the operator gate requires all
+  three suites present and passing (no unlicensed vendoring; operator supplies
+  the external corpora). Locally authored XML/namespace/WS replay fixtures and
+  provenance remain under `repro/mi_matrix/stdlib_*_xmod/` and `repro/p5m5/`.
+
+**Fuzz (G4/R16):** `scripts/stdlib/p5m5_fuzz.sh <xml|dav|ws|rss|epub>` runs
+10000 seeds under explicit `-fsafe`; corpus `repro/p5m5/fuzz/<module>/` with
+provenance READMEs; pass = no trap/crash (exit 0).
+
+**Perf/memory (G4/R16):** `scripts/stdlib/p5m5_perf.sh
+<xml|flow|dav|ws|rss|apps>` prints
+`METRIC <name> value=<n> unit=<u> threshold=<t> PASS|FAIL`; timing uses
+`std.time.highRes()/highResFreq()`, memory is arena+GPA high-water (not RSS).
+Thresholds: XML >=3 MB/s; flow 50 KB <=60 ms / <=200 KB; DAV 1000-entry
+PROPFIND <=300 ms / <=64 KB; WS mask >=30 MB/s; RSS 100 items <=60 ms; apps
+peak <3 MB. Hosts report numbers; target gates. Drivers live under
+`repro/p5m5/perf/`.
+
 ## Std-lib Runtime Gate
 
 Runtime-behavior gate for the std-lib fixtures (spec
@@ -1246,7 +1280,7 @@ CWD. A fixture passes only when all 3 stdouts are byte-identical, stdout
 - Discovery is `repro/mi_matrix/stdlib_*/` (any `stdlib_*` dir, not just
   `_xmod`) plus `stdlib_test/*/`. In discovery mode the harness asserts the
   discovered dir set EQUALS the committed baseline
-  `scripts/stdlib/expected_dirs.txt` (427 dirs today: 417
+  `scripts/stdlib/expected_dirs.txt` (530 dirs today: 520
   `repro/mi_matrix/stdlib_*` + 10 `stdlib_test/*`), so a dropped/renamed/added
   fixture FAILS the gate instead of silently shrinking coverage. Update the pin
   intentionally when a band adds/removes fixtures.

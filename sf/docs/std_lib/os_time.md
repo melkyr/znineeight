@@ -448,6 +448,58 @@ std.time.sleepMs(10);
 **Gotchas** — the sleep duration is a minimum, not a guarantee. This is the
 same builtin-backed sleep as `std.io.sleepMs`; use either.
 
+### Date parsers (`std.time`) [added: 2026-12-18 — P5M5 W0/S10]
+
+#### `parseRfc1123HttpDate`
+
+**Purpose** — parse an RFC 1123 IMF-fixdate HTTP-date into UTC Unix seconds.
+
+**When to use** — for DAV `getlastmodified`, RSS `pubDate`, and HTTP date
+headers. For ISO/RFC 3339 timestamps use `parseRfc3339`.
+
+**Signature** — `pub fn parseRfc1123HttpDate(src: []const u8) ?i64`
+
+**Parameters**
+- `src` — exactly 29 bytes shaped `"Sun, 06 Nov 1994 08:49:37 GMT"` (weekday,
+  comma+space, 2-digit day, 3-letter case-sensitive month, 4-digit year,
+  `HH:MM:SS`, space, `GMT`).
+
+**Returns** — Unix seconds UTC (`0..2038-01-19T03:14:07Z` window, matching
+`std_time.maxUnix`) on success; `null` on any malformed field, invalid
+calendar date, mismatched weekday, or out-of-window result.
+
+**Errors** — none (returns `?i64`).
+
+**Gotchas** — fixed-length strict parser, no locale/timezone/heap; weekday
+must agree with the computed date; the parser does not accept obsolete RFC
+850/asctime forms or numeric zone offsets.
+
+#### `parseRfc3339`
+
+**Purpose** — parse an RFC 3339 / ISO-8601 timestamp into UTC Unix seconds.
+
+**When to use** — for Atom/RSS `updated` timestamps and stored metadata.
+Malformed/out-of-range values are reported as `null` so callers can apply
+their own fallback.
+
+**Signature** — `pub fn parseRfc3339(src: []const u8) ?i64`
+
+**Parameters**
+- `src` — `YYYY-MM-DDTHH:MM:SS[.fraction](Z|z|+HH:MM|-HH:MM)`; `T`/`t` and
+  `Z`/`z` accepted; fraction is digits only.
+
+**Returns** — UTC Unix seconds in the `std_time` `0..maxUnix` window; `null`
+for bad separators/fields, invalid calendar date/time, empty/malformed
+fraction, missing or trailing zone data, bad numeric offset, or out-of-window
+UTC result.
+
+**Errors** — none (returns `?i64`).
+
+**Gotchas** — fractional seconds are validated then truncated to whole
+seconds (no rounding); numeric offsets convert to UTC before the window check;
+no heap or locale dependency. The `std_rss` boundary preserves raw text and
+uses `published_unix == -1` when either parser returns `null`.
+
 ### `std.debug`
 
 #### `TrapContext`

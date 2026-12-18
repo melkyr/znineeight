@@ -174,6 +174,18 @@ named-entity handling stays in `std_xml`.
 - Caps are checked in document order before output allocation; output arrays and
   text copies are allocated only after the counting pass succeeds.
 
+## Conformance, fuzz, and perf gates (S10 freeze)
+
+- **CI mandatory fixtures:** pinned `repro/mi_matrix/stdlib_html_*_xmod/`
+  dirs (elements/table/tolerance/caps/flow) with locally authored README
+  provenance; no external suite vendored.
+- **Fuzz coverage:** `std_html` malformed/tolerant paths are exercised under
+  `-fsafe` by the XML/RSS/EPUB fuzz drivers (`scripts/stdlib/p5m5_fuzz.sh
+  xml|rss|epub`) and the pinned `stdlib_html_tolerance_xmod` /
+  `stdlib_html_caps_xmod` fixtures.
+- **Supplemental:** `repro/p5m5/html/README.md`. Perf is covered through
+  `scripts/stdlib/p5m5_perf.sh flow|apps` (layout and app workloads).
+
 ## See also
 
 - `std_html` — this module (`sf/src/std_html.zig`).

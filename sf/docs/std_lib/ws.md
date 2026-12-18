@@ -283,7 +283,8 @@ provenance:
 - `stdlib_ws_replay_xmod` — **locally authored** recorded replay vectors
   (RFC 6455 handshake/masking examples plus local frame sequences). No Autobahn
   corpus is copied or vendored and these vectors do **not** claim Autobahn
-  conformance; `Z98_AUTOBAHN_DIR` is an optional operator hook in later S10.
+  conformance; `scripts/stdlib/run_external_conformance.sh autobahn` is the
+  S10 operator hook (`Z98_AUTOBAHN_DIR`).
 - `stdlib_ws_fuzz_xmod` — deterministic LCG malformed/random chunked fuzz under
   `-fsafe`, both parser sides, no trap/crash, sticky-error stability.
 - `stdlib_ws_perf_xmod` — `maskPayload` and `encodeClientFrame` ≥30 MB/s over
@@ -293,6 +294,20 @@ The SHA-1 scope gate is `scripts/stdlib/check_ws_sha1_scope.sh` with its
 self-test fixture under `scripts/stdlib/ws_sha1_scope_fixture/` (locally
 authored positive/negative source stubs). Run `check_ws_sha1_scope.sh
 --self-test` and the default real-tree scan.
+
+## Conformance, fuzz, and perf gates (S10 freeze)
+
+- **CI mandatory fixtures:** pinned `repro/mi_matrix/stdlib_ws_*_xmod/` dirs
+  plus locally authored replay vectors; no Autobahn corpus is vendored.
+- **Fuzz/perf entry points:** `scripts/stdlib/p5m5_fuzz.sh ws` (10000 seeds
+  under `-fsafe`, both parser sides) and `scripts/stdlib/p5m5_perf.sh ws`
+  (`ws_mask_bytes_per_sec` >= 30000000 bytes/s).
+- **Operator external hook:** `scripts/stdlib/run_external_conformance.sh
+  autobahn` with `Z98_AUTOBAHN_DIR` (replay manifest/frame streams; missing
+  corpus prints `SKIP autobahn: corpus not present` exit 0; present failing
+  exits 1; CI SKIP is report-only, operator gate requires present+passing).
+- **Supplemental:** `repro/p5m5/ws/README.md` and `repro/p5m5/fuzz/ws/`.
+
 
 ## See also
 

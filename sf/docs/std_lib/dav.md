@@ -287,6 +287,22 @@ as `../../AUTOEXEC.BAT` normalize for display/href only, and the app-side
 - Returned `Entry` slices and `out_head.headers` are transient/arena-owned as
   documented; `std_dav` performs no file or network I/O itself.
 
+## Conformance, fuzz, and perf gates (S10 freeze)
+
+- **CI mandatory fixtures:** pinned `repro/mi_matrix/stdlib_dav_*_xmod/` dirs
+  (propfind/ops/redirect/perf) with locally authored README provenance; no
+  external litmus suite files are vendored.
+- **Fuzz/perf entry points:** `scripts/stdlib/p5m5_fuzz.sh dav` (10000 seeds
+  under `-fsafe` over recorded in-memory transport responses/paths) and
+  `scripts/stdlib/p5m5_perf.sh dav` (`dav_propfind_ms` <= 300 ms,
+  `dav_listing_bytes` <= 65536 bytes).
+- **Operator hook:** `scripts/stdlib/run_external_conformance.sh litmus`
+  (`Z98_LITMUS_DIR`, or `Z98_LITMUS_URL` fallback; DIR wins). Missing corpus
+  prints `SKIP litmus: corpus not present` exit 0; present failing exits 1;
+  CI treats SKIP as report-only, operator gate requires it present/passing.
+- **Supplemental:** `repro/p5m5/dav/README.md` and
+  `repro/p5m5/fuzz/dav/`.
+
 ## Module fixtures
 
 - `repro/mi_matrix/stdlib_dav_propfind_xmod` — 207/multistatus, prefixes,

@@ -394,11 +394,16 @@ reexports="$(grep -cE '^pub const [A-Za-z0-9_]+ = @import\("std_[A-Za-z0-9_]+\.z
 by_path=$((std_star - reexports))
 public_core=$((by_path - pal_files - data_files))
 
-[ "$std_files" -eq 122 ] || fail "§11 count overflow: std files = $std_files (expected 122)"
-[ "$std_star" -eq 121 ] || fail "§11 count overflow: std_*.zig = $std_star (expected 121)"
+# S10 freeze gate-count ruling: baseline 122 -> 130 accounts only for the
+# eight plan-authorized P5M5 new modules (std_xml, std_flow, std_html,
+# std_ui_keys, std_dav, std_ws, std_rss, std_epub); no other count changes.
+# Expected: std files 130, std_*.zig 129, reexports 17, by-path 112,
+# public/core 94, PAL modules 17, data modules 1.
+[ "$std_files" -eq 130 ] || fail "§11 count overflow: std files = $std_files (expected 130)"
+[ "$std_star" -eq 129 ] || fail "§11 count overflow: std_*.zig = $std_star (expected 129)"
 [ "$reexports" -eq 17 ] || fail "§11 count drift: std.zig re-exports = $reexports (expected 17)"
-[ "$by_path" -eq 104 ] || fail "§11 count overflow: by-path modules = $by_path (expected 104)"
-[ "$public_core" -eq 86 ] || fail "§11 count overflow: by-path public/core = $public_core (expected 86)"
+[ "$by_path" -eq 112 ] || fail "§11 count overflow: by-path modules = $by_path (expected 112)"
+[ "$public_core" -eq 94 ] || fail "§11 count overflow: by-path public/core = $public_core (expected 94)"
 [ "$pal_files" -eq 17 ] || fail "§11 count drift: *_pal modules = $pal_files (expected 17)"
 [ "$data_files" -eq 1 ] || fail "§11 count drift: std_rootca_data modules = $data_files (expected 1)"
 

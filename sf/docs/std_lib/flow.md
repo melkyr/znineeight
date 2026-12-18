@@ -309,6 +309,18 @@ const off = std_flow.lineOffset(lines, target_line);
   the rendered logical stream and deterministic line metadata; the pager
   restores a saved offset with `offsetLine` after re-layout or pagination.
 
+## Conformance, fuzz, and perf gates (S10 freeze)
+
+- **CI mandatory fixtures:** pinned `repro/mi_matrix/stdlib_flow_*_xmod/` dirs
+  (wrap/offset/paginate/limits/perf) with locally authored README provenance;
+  no external suite vendored.
+- **Perf entry point:** `scripts/stdlib/p5m5_perf.sh flow` reports
+  `flow_layout_ms` (<= 60 ms) and `flow_resident_bytes` (<= 204800 bytes)
+  via `std.time.highRes()/highResFreq()` and arena+GPA high-water.
+- **Supplemental:** `repro/p5m5/flow/README.md` and
+  `repro/p5m5/perf/flow/`. Malformed input coverage flows through the
+  XML/HTML/RSS/EPUB `-fsafe` fuzz modules; external suites do not apply.
+
 ## See also
 
 - `std_flow` — this module (`sf/src/std_flow.zig`).
