@@ -49,6 +49,12 @@ fn out(s: []const u8) void {
     if (s.len != 0) std.io.write(s);
 }
 
+fn outChar(c: u8) void {
+    var b: [1]u8 = undefined;
+    b[0] = c;
+    out(b[0..]);
+}
+
 fn outU32(v: u32) void {
     std.fmt.printU32(v);
 }
@@ -184,6 +190,38 @@ fn openReplay(host: []const u8, port: u16) bool {
 }
 
 fn closeReplay() void {}
+
+fn requestFixtureError(data: []const u8) bool {
+    if (data.len < 2) return false;
+    const url = data[0 .. data.len - 2];
+    const body = responseSection(url);
+    const marker = "!request-error\n";
+    return body.len >= marker.len and eq(body[0..marker.len], marker);
+}
+
+fn writeRequestReplay(data: []const u8) bool {
+    if (g_test_mode) {
+        out("GEM_REQ len=");
+        outU32(@intCast(u32, data.len));
+        out(" bytes=");
+        var i: usize = 0;
+        while (i < data.len) : (i += 1) {
+            const c = data[i];
+            if (c == '\r') {
+                out("\\r");
+            } else if (c == '\n') {
+                out("\\n");
+            } else if (c == '\\') {
+                out("\\\\");
+            } else {
+                outChar(c);
+            }
+        }
+        out("\n");
+    }
+    if (requestFixtureError(data)) return false;
+    return true;
+}
 
 fn readResponseReplay(url: []const u8) bool {
     var data = responseSection(url);
@@ -417,6 +455,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         .open = openReplay,
         .close = closeReplay,
         .read_response = readResponseReplay,
+        .write_request = writeRequestReplay,
         .time_now = timeNowReplay,
         .on_hop = emitHop,
         .on_lines = emitLines,

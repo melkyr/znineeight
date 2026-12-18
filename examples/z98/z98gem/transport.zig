@@ -60,6 +60,7 @@ pub const Hooks = struct {
     open: fn (host: []const u8, port: u16) bool,
     close: fn () void,
     read_response: fn (url: []const u8) bool,
+    write_request: fn (data: []const u8) bool,
     time_now: fn () i64,
     on_hop: fn () void,
     on_lines: fn () void,
@@ -71,6 +72,7 @@ pub var hooks = Hooks{
     .open = liveOpen,
     .close = liveClose,
     .read_response = liveReadResponse,
+    .write_request = liveWriteRequest,
     .time_now = liveTimeNow,
     .on_hop = noop,
     .on_lines = noop,
@@ -249,6 +251,22 @@ fn liveClose() void {
     tls_conn.close(&g_conn);
 }
 
+fn liveWriteRequest(data: []const u8) bool {
+    var off: usize = 0;
+    while (off < data.len) {
+        const w = tls_io.tlsIoWritePump(&g_conn.io, data[off..]) catch |e| {
+            if (e == error.WouldBlock) {
+                if (!tls_conn.waitIo(&g_conn.io, tls_conn.IO_TIMEOUT_MS)) return false;
+                continue;
+            }
+            return false;
+        };
+        if (w == 0) return false;
+        off += w;
+    }
+    return true;
+}
+
 pub fn openConnection(host: []const u8, port: u16) bool {
     return hooks.open(host, port);
 }
@@ -400,6 +418,16 @@ fn liveReadResponse(url: []const u8) bool {
         .force_error = false,
     };
     return parseResponseFromSrc();
+}
+
+fn sendRequest(url: []const u8) bool {
+    if (url.len > URL_MAX) return false;
+    var req: [URL_MAX + 2]u8 = undefined;
+    var i: usize = 0;
+    while (i < url.len) : (i += 1) req[i] = url[i];
+    req[url.len] = '\r';
+    req[url.len + 1] = '\n';
+    return hooks.write_request(req[0 .. url.len + 2]);
 }
 
 pub fn readResponse(url: []const u8) bool {
@@ -635,6 +663,12 @@ pub fn fetch(url: []const u8, hop: u8) void {
         }
     }
 
+    if (!sendRequest(url)) {
+        g_error = "connect";
+        closeConnection();
+        errorStatus();
+        return;
+    }
     const ok = readResponse(url);
     closeConnection();
     if (!ok) {

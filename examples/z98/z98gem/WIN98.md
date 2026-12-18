@@ -31,7 +31,10 @@ opens a focus-trapped help overlay closed by `F1`/`Esc`/`Enter` with the Gemini
 key map, CLI/commands, and 16-token colour legend. Before the synchronous
 time/connect work blocks, the status/notice shows `connecting <host>` and
 repaints. The TOFU modal keeps `Enter` as the default button
-(Accept/Continue); Cancel/Esc cancels without writing a pin.
+(Accept/Continue); Cancel/Esc cancels without writing a pin. After successful
+TOFU/pin/expiry validation, the exact `<url>\r\n` request is sent over the
+established TLS connection before reading the response; write failure closes
+the connection and reports `connect`.
 
 ## Status
 

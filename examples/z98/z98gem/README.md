@@ -23,6 +23,9 @@ document pane, and status bar. Test-only event replay lives in
   AES-128-GCM/ChaCha20 suites;
 - pin state `new` / `pinned` / `CHANGED`; mismatch is a hard block;
 - expired certificate warns and requires explicit continuation;
+- after successful TOFU/pin/expiry validation, sends the exact `<url>\r\n`
+  Gemini request over the established TLS connection before reading the
+  response; a write failure closes the connection and reports `connect`;
 - Gemini status 60 (client certificate required) is surfaced distinctly as
   `certificate-required` with no rendered body or links;
 - text/gemini headings, lists, quotes, preformatted blocks, and links;
@@ -73,6 +76,9 @@ continuation, same-host/different-port pins, header classes, distinct Gemini
 status 60 via `tests/fixtures/status60.gmi`, redirect cap/loop, rendering,
 long-line wrapping, click/double-click links, keyboard selection-follow,
 dynamic title, theme persistence, navigation, history, bookmark/save feedback,
-status, body-to-EOF, and truncation. No live network is used.
+status, body-to-EOF, and truncation. Request replay asserts exact `<url>\r\n`
+bytes for initial fetch, link navigation, and redirect targets, asserts no
+request before TOFU acceptance/refusal or expiry continuation, and keeps real
+truncated-header responses surfacing `header-truncated`. No live network is used.
 
 Hardware/Win98/OWC/MSVC and live capsules remain operator-only PENDING.

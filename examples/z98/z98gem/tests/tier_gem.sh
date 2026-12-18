@@ -420,6 +420,11 @@ fail_log() {
     tail -20 "$OUT/cases/$1.log" 2>/dev/null | sed 's/^/  /'
 }
 
+line_of() {
+    v=$(grep -n "$1" "$2" | head -1 | cut -d: -f1)
+    echo "${v:-0}"
+}
+
 # --- render / status / body-to-EOF -----------------------------------------
 d=$(new_case render)
 mk_render_response "$d/response.gmi"
@@ -508,6 +513,33 @@ else
     fail_log link_enter
 fi
 
+# --- Gemini request bytes: initial fetch, link, redirect target ------------
+d=$(new_case request_bytes)
+cat >"$d/response.gmi" <<'EOF'
+== gemini://pq.test/
+20 text/gemini
+=> gemini://pq.test/c1 Page 1
+== gemini://pq.test/c1
+31 gemini://pq.test/c1dest
+== gemini://pq.test/c1dest
+20 text/gemini
+# Destination
+redirect body
+EOF
+record_server "$d" || fail_case "request_bytes fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
+if run_case request_bytes "gemini://pq.test/" "$EV_ENTER" \
+    && grep -Fxq 'GEM_REQ len=19 bytes=gemini://pq.test/\r\n' "$d.log" \
+    && grep -Fxq 'GEM_REQ len=21 bytes=gemini://pq.test/c1\r\n' "$d.log" \
+    && grep -Fxq 'GEM_REQ len=25 bytes=gemini://pq.test/c1dest\r\n' "$d.log" \
+    && [ "$(grep -c '^GEM_REQ ' "$d.log")" -eq 3 ] \
+    && grep -Fq "GEM url=gemini://pq.test/c1dest" "$d.log"; then
+    pass_case "exact Gemini request bytes sent for initial fetch, link, redirect"
+else
+    fail_case "request bytes case"
+    fail_log request_bytes
+fi
+
 # --- bookmark + save body ---------------------------------------------------
 d=$(new_case save)
 mk_render_response "$d/response.gmi"
@@ -573,12 +605,30 @@ printf '20 text/gem' >"$d/response.gmi"
 record_server "$d" || fail_case "truncated_header fixture recording"
 cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
 if run_case truncated_header "gemini://pq.test/" "$EV_IDLE" \
+    && grep -Fxq 'GEM_REQ len=19 bytes=gemini://pq.test/\r\n' "$d.log" \
     && grep -Fq "GEM truncated=1" "$d.log" \
     && grep -Fq "GEM error=header-truncated" "$d.log"; then
     pass_case "truncated header surfaced"
 else
     fail_case "truncated header case"
     fail_log truncated_header
+fi
+
+# --- request write failure closes and reports connect ----------------------
+d=$(new_case request_write_fail)
+printf '!request-error\n20 text/gemini\r\nbody\n' >"$d/response.gmi"
+record_server "$d" || fail_case "request_write_fail fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
+if run_case request_write_fail "gemini://pq.test/" "$EV_IDLE" \
+    && grep -Fxq 'GEM_REQ len=19 bytes=gemini://pq.test/\r\n' "$d.log" \
+    && grep -Fq "GEM error=connect" "$d.log" \
+    && grep -Fq "GEM code=0" "$d.log" \
+    && grep -Fq "notice=connect" "$d.log" \
+    && ! grep -Fq "GEM_LINE" "$d.log"; then
+    pass_case "request write failure closes and sets error=connect"
+else
+    fail_case "request write failure case"
+    fail_log request_write_fail
 fi
 
 # --- redirect cap and loop --------------------------------------------------
@@ -606,6 +656,27 @@ if run_case redirect_loop "gemini://pq.test/a" "$EV_IDLE" \
 else
     fail_case "redirect loop case"
     fail_log redirect_loop
+fi
+
+# --- no request before TOFU acceptance --------------------------------------
+d=$(new_case request_tofu_pending)
+cat >"$d/response.gmi" <<'EOF'
+20 text/gemini
+# Pending
+pending body
+EOF
+record_server "$d" || fail_case "request_tofu_pending fixture recording"
+rm -f "$d/known_hosts.ini"
+printf '1800000000\n' >"$d/test_now.ini"
+if run_case request_tofu_pending "gemini://pq.test/" "$EV_IDLE" \
+    && grep -Fq "GEM modal=new" "$d.log" \
+    && grep -Fq "GEM pin=new" "$d.log" \
+    && grep -Fq "GEM opens=1" "$d.log" \
+    && ! grep -Fq "GEM_REQ" "$d.log"; then
+    pass_case "no Gemini request sent before TOFU acceptance"
+else
+    fail_case "TOFU pending no-request case"
+    fail_log request_tofu_pending
 fi
 
 # --- TOFU unknown -> accept, then pin persistence --------------------------
@@ -654,6 +725,7 @@ if run_case tofu_mismatch "gemini://pq.test/" "$EV_MISMATCH" \
     && grep -Fq "GEM modal_fp=sha256=" "$d.log" \
     && grep -Fq "GEM modal_dates=first_seen=1800000000 not_after=1893456000" "$d.log" \
     && grep -Fq "GEM fetch=1" "$d.log" \
+    && ! grep -Fq "GEM_REQ" "$d.log" \
     && grep -Fq "host=pq.test" "$d/screen.txt" \
     && grep -Fq "sha256=" "$d/screen.txt" \
     && grep -Fq "first_seen=1800000000" "$d/screen.txt" \
@@ -674,11 +746,31 @@ if run_case tofu_expired "gemini://pq.test/" "$EV_ACCEPT" \
     && grep -Fq "GEM pin=pinned" "$d.log" \
     && grep -Fq "GEM expired=continued" "$d.log" \
     && grep -Fq "GEM code=20" "$d.log" \
+    && grep -Fxq 'GEM_REQ len=19 bytes=gemini://pq.test/\r\n' "$d.log" \
+    && [ "$(grep -c '^GEM_REQ ' "$d.log")" -eq 1 ] \
     && grep -Eq "GEM bytes=[1-9][0-9]*" "$d.log"; then
     pass_case "genuinely expired certificate warns and continues once"
 else
     fail_case "expired continuation case"
     fail_log tofu_expired
+fi
+
+# --- no request while expired-certificate continuation modal pending -------
+d=$(new_case tofu_expired_pending)
+mk_render_response "$d/response.gmi"
+record_server "$d" || fail_case "tofu_expired_pending fixture recording"
+cp "$REGEN/known_hosts.ini" "$d/known_hosts.ini"
+printf '1893456001\n' >"$d/test_now.ini"
+if run_case tofu_expired_pending "gemini://pq.test/" "$EV_IDLE" \
+    && grep -Fq "GEM modal=expired" "$d.log" \
+    && grep -Fq "GEM pin=pinned" "$d.log" \
+    && grep -Fq "GEM expired=none" "$d.log" \
+    && grep -Fq "GEM opens=1" "$d.log" \
+    && ! grep -Fq "GEM_REQ" "$d.log"; then
+    pass_case "no Gemini request sent while expiry continuation pending"
+else
+    fail_case "expiry pending no-request case"
+    fail_log tofu_expired_pending
 fi
 
 # --- same host, different port -> distinct pins ----------------------------
@@ -952,6 +1044,9 @@ if run_case tofu_accept_render "gemini://pq.test/" "$EV_F1_ENTER" \
     && grep -Fq "GEM known=1" "$d.log" \
     && grep -Fq "GEM opens=2" "$d.log" \
     && grep -Fq "GEM fetch=2" "$d.log" \
+    && grep -Fxq 'GEM_REQ len=19 bytes=gemini://pq.test/\r\n' "$d.log" \
+    && [ "$(grep -c '^GEM_REQ ' "$d.log")" -eq 1 ] \
+    && [ "$(line_of '^GEM_REQ ' "$d.log")" -gt "$(line_of '^GEM_OPEN n=2 ' "$d.log")" ] \
     && grep -Fq "GEM code=20" "$d.log" \
     && grep -Fq "Accepted body marker" "$d.log" \
     && grep -Fq "Accepted body marker" "$d/screen.txt" \
@@ -1006,6 +1101,7 @@ if run_case tofu_cancel "gemini://pq.test/" "$EV_F1_CANCEL" \
     && grep -Fq "GEM known=0" "$d.log" \
     && grep -Fq "GEM fetch=1" "$d.log" \
     && grep -Fq "GEM opens=1" "$d.log" \
+    && ! grep -Fq "GEM_REQ" "$d.log" \
     && grep -Fq "notice=cancelled" "$d.log" \
     && grep -Eq "GEM status=.*error=cancelled" "$d.log" \
     && grep -Fq "error=cancelled" "$d/screen.txt" \
@@ -1033,6 +1129,7 @@ if run_case tofu_esc "gemini://pq.test/" "$EV_F1_ESC" \
     && grep -Fq "GEM known=0" "$d.log" \
     && grep -Fq "GEM fetch=1" "$d.log" \
     && grep -Fq "GEM opens=1" "$d.log" \
+    && ! grep -Fq "GEM_REQ" "$d.log" \
     && grep -Fq "notice=cancelled" "$d.log" \
     && grep -Eq "GEM status=.*error=cancelled" "$d.log" \
     && grep -Fq "error=cancelled" "$d/screen.txt" \
