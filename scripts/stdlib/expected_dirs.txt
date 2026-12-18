@@ -514,3 +514,10 @@ repro/mi_matrix/stdlib_dav_propfind_xmod
 repro/mi_matrix/stdlib_dav_ops_xmod
 repro/mi_matrix/stdlib_dav_redirect_xmod
 repro/mi_matrix/stdlib_dav_perf_xmod
+repro/mi_matrix/stdlib_ws_handshake_xmod
+repro/mi_matrix/stdlib_ws_frames_xmod
+repro/mi_matrix/stdlib_ws_fragments_xmod
+repro/mi_matrix/stdlib_ws_limits_xmod
+repro/mi_matrix/stdlib_ws_replay_xmod
+repro/mi_matrix/stdlib_ws_fuzz_xmod
+repro/mi_matrix/stdlib_ws_perf_xmod

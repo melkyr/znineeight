@@ -2026,3 +2026,84 @@ pub fn httpRequestBodyContinueRetryOver(arena: *std.arena.Arena, factory: *Trans
         hops += 1;
     }
 }
+
+// --- P5M5 S7: incremental HTTP response-head parser (handshake/101) --------
+//
+// Header split/carry is owned here. Callers feed arbitrary chunks; the parser
+// retains a bounded 8 KiB head buffer and returns `done` as soon as the first
+// CRLFCRLF header terminator is seen. `consumed` reports how many bytes of the
+// current chunk belonged to the header so callers can keep trailing bytes
+// (for example the first WebSocket frame) for the next protocol layer. The
+// parsed Response is arena-owned (status, headers, empty body) and the caller
+// validates status/upgrade headers. Errors are sticky-terminal.
+
+pub const HeadFeedStatus = enum(u8) { need_more, done };
+
+pub const HeadParser = struct {
+    buf: [MAX_HEADER_BLOCK]u8,
+    len: usize,
+    done: bool,
+    err_code: u8,
+};
+
+pub fn headParserInit() HeadParser {
+    return HeadParser{
+        .buf = undefined,
+        .len = 0,
+        .done = false,
+        .err_code = 0,
+    };
+}
+
+fn headErrCode(e: HttpError) u8 {
+    if (e == error.OutOfMemory) return 1;
+    if (e == error.TooLarge) return 3;
+    return 2;
+}
+
+fn headErrOfCode(c: u8) HttpError {
+    if (c == 1) return error.OutOfMemory;
+    if (c == 3) return error.TooLarge;
+    return error.BadResponse;
+}
+
+fn headStatus(v: HeadFeedStatus) HttpError!HeadFeedStatus {
+    var x: HeadFeedStatus = v;
+    return x;
+}
+
+pub fn headParserFeed(p: *HeadParser, arena: *std.arena.Arena, chunk: []const u8, out: *Response, consumed: *usize) HttpError!HeadFeedStatus {
+    if (p.err_code != 0) return headErrOfCode(p.err_code);
+    if (p.done) {
+        consumed.* = 0;
+        return headStatus(.done);
+    }
+    var idx: usize = 0;
+    while (idx < chunk.len) : (idx += 1) {
+        if (p.len >= MAX_HEADER_BLOCK) {
+            p.err_code = headErrCode(error.TooLarge);
+            return error.TooLarge;
+        }
+        p.buf[p.len] = chunk[idx];
+        p.len += 1;
+        if (p.len >= 4) {
+            if (p.buf[p.len - 4] == '\r' and p.buf[p.len - 3] == '\n' and p.buf[p.len - 2] == '\r' and p.buf[p.len - 1] == '\n') {
+                consumed.* = idx + 1;
+                const copy = allocBytes(arena, p.len) catch |e| {
+                    p.err_code = headErrCode(e);
+                    return e;
+                };
+                copyBytes(copy, p.buf[0..p.len]);
+                const pr = parseResponse(arena, copy) catch |e| {
+                    p.err_code = headErrCode(e);
+                    return e;
+                };
+                out.* = pr;
+                p.done = true;
+                return headStatus(.done);
+            }
+        }
+    }
+    consumed.* = chunk.len;
+    return headStatus(.need_more);
+}

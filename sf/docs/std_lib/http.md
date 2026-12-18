@@ -676,6 +676,27 @@ const resp = try std_http.post(&arena, "http://example.com/api", 5000, headers[0
 **Gotchas** — 301/302/307/308 replay the POST body; 303 switches to a body-less
 GET. The same `RedirectDenied` policy as `get` applies.
 
+### `HeadParser` / `headParserFeed` / `HeadFeedStatus`
+
+**Purpose** — incremental HTTP response-head parser used by the WebSocket
+handshake (P5M5 S7); owns header split/carry across arbitrary chunks.
+
+**Signatures**
+- `pub const HeadFeedStatus = enum(u8) { need_more, done };`
+- `pub const HeadParser = struct { buf: [MAX_HEADER_BLOCK]u8, len: usize, done: bool, err_code: u8 };`
+- `pub fn headParserInit() HeadParser`
+- `pub fn headParserFeed(p: *HeadParser, arena: *std.arena.Arena, chunk: []const u8, out: *Response, consumed: *usize) HttpError!HeadFeedStatus`
+
+**Semantics** — Feeds arbitrary chunks until the first `\r\n\r\n` header
+terminator is seen (bounded by the 8 KiB header block; overflow is
+`TooLarge`). On completion `out` receives an arena-owned `Response` (status,
+headers, empty body), `consumed` reports the bytes of the current chunk that
+belonged to the head (later bytes such as the first WebSocket frame stay with
+the caller), and `.done` is returned. Incomplete input returns `.need_more`
+with `consumed == chunk.len`. Parser errors (including `parseResponse`
+rejections) are sticky-terminal. Callers validate the expected status (for
+WebSocket: `101`) and headers.
+
 ## See also
 
 - [`tls.md`](tls.md) — the TLS record/handshake layer used to build an HTTPS
