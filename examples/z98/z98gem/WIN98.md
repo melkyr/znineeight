@@ -38,9 +38,14 @@ the connection and reports `connect`.
 
 ## Status
 
-No real Win98 hardware, OWC/MSVC, or live-capsule run is claimed here. Those
-operator-only checks remain **PENDING**. The TOFU semantics are unchanged on
-9x: mismatch is a hard block, expiry requires explicit continuation, and
-CertificateVerify/key possession is still enforced.
+Real live-capsule navigation is verified separately by
+`tests/tier_gem_live.sh` under Linux-hosted Wine/Xvfb: fresh temp dir with clean
+`known_hosts.ini`, real network/TLS against `gemini://geminiprotocol.net/` and
+`gemini://sdf.org/` (plus one real discovered link), real TOFU new-cert accept,
+request send, response read/render, and pin persistence. No real Win98 hardware
+or OWC/MSVC run is claimed here; those operator-only checks remain **PENDING**.
+The TOFU semantics are unchanged on 9x: mismatch is a hard block, expiry
+requires explicit continuation, and CertificateVerify/key possession is still
+enforced.
 
 Local Gemini pins and saved bodies are plaintext at rest.

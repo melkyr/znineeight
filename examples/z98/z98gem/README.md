@@ -79,6 +79,25 @@ dynamic title, theme persistence, navigation, history, bookmark/save feedback,
 status, body-to-EOF, and truncation. Request replay asserts exact `<url>\r\n`
 bytes for initial fetch, link navigation, and redirect targets, asserts no
 request before TOFU acceptance/refusal or expiry continuation, and keeps real
-truncated-header responses surfacing `header-truncated`. No live network is used.
+truncated-header responses surfacing `header-truncated`. That replay tier uses
+no live network.
 
-Hardware/Win98/OWC/MSVC and live capsules remain operator-only PENDING.
+`tests/tier_gem_live.sh` is the separate real-site verification tier (Task
+A0b). It cross-builds `tests/gem_live.zig` (importing production
+`transport.zig`/`render.zig`/`ui.zig` with the default live network/TLS/TOFU/
+request/response hooks) and runs mandatory live navigation against
+`gemini://geminiprotocol.net/` and `gemini://sdf.org/`. Each target runs in a
+fresh temp dir with clean `known_hosts.ini`, drives the real TOFU new-cert
+Accept path through the production modal Enter handler, sends the exact
+`<url>\r\n` request through the production write pump, reads and renders the
+real response, persists the pin, and follows one real discovered `gemini://`
+link through production navigation. It asserts per target no `header-truncated`,
+error `none`, valid 2x response, body bytes > 0, rendered lines/links > 0, pin
+`pinned`/persisted, and link navigation success; logs are preserved under `OUT`
+and no replay/synthetic substitution is allowed.
+
+Live checks passed on 2026-12-18 (Linux-hosted Wine/Xvfb, seed v182):
+`geminiprotocol.net` and `sdf.org` both returned `20 text/gemini` with
+`error=none`, `pin=pinned`, `truncated=0`; both discovered link navigations
+(`geminiprotocol.net/news/` and `sdf.org/bottles/`) also passed. Hardware/
+Win98/OWC/MSVC remain operator-only PENDING.
