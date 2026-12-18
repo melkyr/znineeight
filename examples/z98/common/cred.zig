@@ -179,6 +179,12 @@ pub fn hasSecrets() bool {
     return g_reg_count != 0;
 }
 
+// Register an app-parsed secret/credential body with the same crash-redaction
+// registry used by save/load (plain-INI fallback and parsed password callers).
+pub fn registerRedactionSecret(bytes: []const u8) void {
+    registerSecret(bytes);
+}
+
 pub fn save(slot: *const CredentialSlot, path: []const u8) CredError!void {
     if (slot.len > SLOT_BYTES) return error.TooLarge;
     state_mod.writeTextState(path, slot.bytes[0..slot.len]) catch |e| return mapState(e);

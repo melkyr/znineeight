@@ -251,6 +251,32 @@ fn writeCredPlain(path: []const u8, url: []const u8, user: []const u8, pass: []c
     file_mod.writeAll(path, b[0..n]) catch @panic("cred write");
 }
 
+fn writeCredState(path: []const u8, url: []const u8, user: []const u8, pass: []const u8) void {
+    var b: [256]u8 = undefined;
+    var n: usize = 0;
+    app(b[0..], &n, "[dav]\nurl=");
+    app(b[0..], &n, url);
+    app(b[0..], &n, "\nuser=");
+    app(b[0..], &n, user);
+    app(b[0..], &n, "\npass=");
+    app(b[0..], &n, pass);
+    app(b[0..], &n, "\n");
+    var slot: cred.CredentialSlot = undefined;
+    var i: usize = 0;
+    while (i < n) : (i += 1) slot.bytes[i] = b[i];
+    slot.len = n;
+    rmBest(path);
+    cred.save(&slot, path) catch @panic("cred state write");
+}
+
+fn allZero(buf: []const u8) bool {
+    var i: usize = 0;
+    while (i < buf.len) : (i += 1) {
+        if (buf[i] != 0) return false;
+    }
+    return true;
+}
+
 fn writeCredNoPass(path: []const u8, url: []const u8) void {
     var b: [512]u8 = undefined;
     var n: usize = 0;
@@ -474,6 +500,68 @@ fn testBasicAuthRedaction() void {
     rmBest("state.cred");
     rmBest("state.bk");
     rmBest("state.tp");
+}
+
+fn testCredRedactionAndWipe() void {
+    writeCredPlain("plainred.cred", URL_DAV, "alice", PASS);
+    writeCredState("statered.cred", URL_DAV, "alice", PASS);
+    var expect: [256]u8 = undefined;
+    var expect_len: usize = 0;
+    app(expect[0..], &expect_len, "[dav]\nurl=");
+    app(expect[0..], &expect_len, URL_DAV);
+    app(expect[0..], &expect_len, "\nuser=alice\npass=");
+    app(expect[0..], &expect_len, PASS);
+    app(expect[0..], &expect_len, "\n");
+
+    var o = cli.Output{ .ctx = nullVoid(), .out_fn = capOut, .err_fn = capErr, .tty = false };
+    g_out_len = 0;
+    g_err_len = 0;
+    var body: [2048]u8 = undefined;
+    var url_buf: [2048]u8 = undefined;
+    var url_len: usize = 0;
+    var auth: []const u8 = "";
+    var leak: [64]u8 = undefined;
+
+    cred.installCrashRedaction();
+    arena_mod.reset(&g_cli_arena);
+    var k: usize = 0;
+    while (k < body.len) : (k += 1) body[k] = 0xAA;
+    const rc1 = cli.loadAndPrepareAuth(&g_cli_arena, "plainred.cred", "", false, "", false, &o, body[0..], url_buf[0..], &url_len, &auth);
+    ck("redaction plain: prepare ok", rc1 == 0);
+    ck("redaction plain: url copied before wipe", url_len == URL_DAV.len and eq(url_buf[0..url_len], URL_DAV));
+    ck("redaction plain: auth built", contains(auth, "Basic "));
+    ck("redaction plain: cred body wiped", allZero(body[0..expect_len]) and body[expect_len] == 0xAA);
+    ck("redaction plain: secret registered", cred.hasSecrets());
+    var ln: usize = 0;
+    app(leak[0..], &ln, "prefix ");
+    app(leak[0..], &ln, PASS);
+    app(leak[0..], &ln, " suffix");
+    cred.redactCrashState(leak[0..ln]);
+    ck("redaction plain: crash log masks password", !contains(leak[0..ln], PASS));
+    ck("redaction plain: crash log keeps non-secret", contains(leak[0..ln], "prefix") and contains(leak[0..ln], "suffix"));
+
+    cred.installCrashRedaction();
+    arena_mod.reset(&g_cli_arena);
+    k = 0;
+    while (k < body.len) : (k += 1) body[k] = 0xAA;
+    url_len = 0;
+    auth = "";
+    const rc2 = cli.loadAndPrepareAuth(&g_cli_arena, "statered.cred", "", false, "", false, &o, body[0..], url_buf[0..], &url_len, &auth);
+    ck("redaction state: prepare ok", rc2 == 0);
+    ck("redaction state: url copied before wipe", url_len == URL_DAV.len and eq(url_buf[0..url_len], URL_DAV));
+    ck("redaction state: cred body wiped", allZero(body[0..expect_len]) and body[expect_len] == 0xAA);
+    ck("redaction state: secret registered", cred.hasSecrets());
+    ln = 0;
+    app(leak[0..], &ln, "prefix ");
+    app(leak[0..], &ln, PASS);
+    app(leak[0..], &ln, " suffix");
+    cred.redactCrashState(leak[0..ln]);
+    ck("redaction state: crash log masks password alone", !contains(leak[0..ln], PASS));
+    cred.installCrashRedaction();
+    rmBest("plainred.cred");
+    rmBest("statered.cred");
+    rmBest("statered.bk");
+    rmBest("statered.tp");
 }
 
 fn testListingAndRedirect() void {
@@ -997,6 +1085,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     testMissingCreds();
     testEnvAndCredUrl();
     testBasicAuthRedaction();
+    testCredRedactionAndWipe();
     testListingAndRedirect();
     testGetSanitizeCollision();
     testGetPartialAndTty();

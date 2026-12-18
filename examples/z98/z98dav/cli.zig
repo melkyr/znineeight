@@ -225,6 +225,11 @@ fn writeErr(out: *Output, msg: []const u8) void {
     out.err_fn(out.ctx, msg);
 }
 
+fn wipeBytes(buf: []u8) void {
+    var i: usize = 0;
+    while (i < buf.len) : (i += 1) buf[i] = 0;
+}
+
 // Try common/cred.zig's CRC/rollback state loader first, then accept a plain
 // INI file at the same path. Bodies are capped at CRED_BUF.
 fn loadCredBody(ar: *std.arena.Arena, path: []const u8, out_body: []u8) ?usize {
@@ -235,10 +240,15 @@ fn loadCredBody(ar: *std.arena.Arena, path: []const u8, out_body: []u8) ?usize {
         slot.len = 0;
     };
     if (slot.len > 0) {
-        if (slot.len > out_body.len) return null;
+        if (slot.len > out_body.len) {
+            wipeBytes(slot.bytes[0..slot.len]);
+            return null;
+        }
         var i: usize = 0;
         while (i < slot.len) : (i += 1) out_body[i] = slot.bytes[i];
-        return slot.len;
+        const copied = slot.len;
+        wipeBytes(slot.bytes[0..slot.len]);
+        return copied;
     }
     var f = file_mod.open(ar, path, file_mod.Mode.Read) catch return null;
     var n: usize = 0;
@@ -417,6 +427,67 @@ fn usageError(out: *Output, msg: []const u8) i32 {
     return EXIT_USAGE;
 }
 
+pub fn loadAndPrepareAuth(
+    arena: *std.arena.Arena, cred_path: []const u8,
+    url_flag: []const u8, url_flag_set: bool,
+    env_url: []const u8, env_url_set: bool,
+    out: *Output,
+    cred_body: []u8, url_buf: []u8, url_len: *usize, out_auth: *[]const u8) i32
+{
+    var cred_len: usize = 0;
+    if (loadCredBody(arena, cred_path, cred_body)) |v| {
+        cred_len = v;
+    } else {
+        wipeBytes(cred_body);
+        writeErr(out, "z98dav: missing credentials\n");
+        return EXIT_AUTH;
+    }
+    var cr: CredData = undefined;
+    parseCredBody(cred_body[0..cred_len], &cr);
+    if (!cr.has_user or !cr.has_pass or cr.user.len == 0 or cr.pass.len == 0) {
+        wipeBytes(cred_body[0..cred_len]);
+        writeErr(out, "z98dav: missing credentials\n");
+        return EXIT_AUTH;
+    }
+
+    var url: []const u8 = "";
+    if (url_flag_set and url_flag.len > 0) {
+        url = url_flag;
+    } else if (env_url_set and env_url.len > 0) {
+        url = env_url;
+    } else if (cr.has_url) {
+        url = cr.url;
+    }
+    if (url.len == 0) {
+        wipeBytes(cred_body[0..cred_len]);
+        writeErr(out, "z98dav: missing url\n");
+        return EXIT_USAGE;
+    }
+    if (!startsWith(url, "http://") and !startsWith(url, "https://")) {
+        wipeBytes(cred_body[0..cred_len]);
+        writeErr(out, "z98dav: bad url\n");
+        return EXIT_USAGE;
+    }
+    if (url.len > url_buf.len) {
+        wipeBytes(cred_body[0..cred_len]);
+        writeErr(out, "z98dav: bad url\n");
+        return EXIT_USAGE;
+    }
+    var j: usize = 0;
+    while (j < url.len) : (j += 1) url_buf[j] = url[j];
+
+    cred.registerRedactionSecret(cred_body[0..cred_len]);
+    cred.registerRedactionSecret(cr.pass);
+    const auth = dav_client.createAuth(arena, cr.user, cr.pass) catch |e| {
+        wipeBytes(cred_body[0..cred_len]);
+        return failApp(out, e);
+    };
+    wipeBytes(cred_body[0..cred_len]);
+    url_len.* = url.len;
+    out_auth.* = auth;
+    return EXIT_OK;
+}
+
 pub fn run(args: []const []const u8, env_url: []const u8, env_url_set: bool,
     env_cred: []const u8, env_cred_set: bool, default_cred_path: []const u8,
     factory: *http.TransportFactory, arena: *std.arena.Arena, out: *Output) i32
@@ -429,41 +500,14 @@ pub fn run(args: []const []const u8, env_url: []const u8, env_url_set: bool,
     if (env_cred_set and env_cred.len > 0) cred_path = env_cred;
     if (opts.cred_flag_set) cred_path = opts.cred_flag;
     var cred_body: [CRED_BUF]u8 = undefined;
-    var cred_len: usize = 0;
-    if (loadCredBody(arena, cred_path, cred_body[0..])) |v| {
-        cred_len = v;
-    } else {
-        writeErr(out, "z98dav: missing credentials\n");
-        return EXIT_AUTH;
-    }
-    var cr: CredData = undefined;
-    parseCredBody(cred_body[0..cred_len], &cr);
-    if (!cr.has_user or !cr.has_pass or cr.user.len == 0 or cr.pass.len == 0) {
-        writeErr(out, "z98dav: missing credentials\n");
-        return EXIT_AUTH;
-    }
-
-    var url: []const u8 = "";
-    if (opts.url_flag_set and opts.url_flag.len > 0) {
-        url = opts.url_flag;
-    } else if (env_url_set and env_url.len > 0) {
-        url = env_url;
-    } else if (cr.has_url) {
-        url = cr.url;
-    }
-    if (url.len == 0) {
-        writeErr(out, "z98dav: missing url\n");
-        return EXIT_USAGE;
-    }
-    if (!startsWith(url, "http://") and !startsWith(url, "https://")) {
-        writeErr(out, "z98dav: bad url\n");
-        return EXIT_USAGE;
-    }
-
-    const auth = dav_client.createAuth(arena, cr.user, cr.pass) catch |e| {
-        return failApp(out, e);
-    };
-    var client = dav_client.initClient(arena, url, auth, factory) catch |e| {
+    var url_buf: [CRED_BUF]u8 = undefined;
+    var url_len: usize = 0;
+    var auth: []const u8 = "";
+    const prep_rc = loadAndPrepareAuth(arena, cred_path,
+        opts.url_flag, opts.url_flag_set, env_url, env_url_set, out,
+        cred_body[0..], url_buf[0..], &url_len, &auth);
+    if (prep_rc != EXIT_OK) return prep_rc;
+    var client = dav_client.initClient(arena, url_buf[0..url_len], auth, factory) catch |e| {
         return failApp(out, e);
     };
     var prog = dav_client.Progress{ .ctx = @ptrCast(*void, out), .emit_fn = progressOut };
