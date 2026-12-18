@@ -1,0 +1,165 @@
+# z98feed — feed store and refresh service (Task A3)
+
+`z98feed` refreshes RSS 2.0 and Atom feeds into a local CRC-guarded store and
+hosts the hourly resident refresh task. The reader/store opens locally with no
+network access; refresh is a separate process-per-run worker. Task A4 adds the
+interactive reader UI over this store.
+
+The app consumes the frozen v182 stdlib (`std_rss`, `std_http`, `std_time`,
+`std_state`, `std_resident`, `std_tls`/`std_x509`) and shared app modules
+(`common/tls_http.zig`, `common/plain_http.zig`, `common/cred.zig`,
+`common/mock_http.zig`, `common/ini.zig`, `common/tofu_pins.zig`) plus the new
+`common/store_big.zig` store layer. It makes no stdlib/seed edits.
+
+## CLI
+
+```
+z98feed --refresh [--feed N] [--quiet]
+z98feed --resident
+```
+
+- `--refresh` refreshes all configured feeds, or only feed index `N`.
+- `--quiet` suppresses normal stdout progress; failures still go to stderr.
+- `--resident` registers the hourly `std_resident` task (timer id 0, 3600000 ms)
+  and spawns `z98feed.exe --refresh` (`spawn_detached`, singleton) for each
+  timer tick. The task only spawns the worker; it contains no UI or wire
+  parsing. Spawn/timer events append `feed timer 3600000` / `feed spawn <pid>`
+  lines to `resident.log` beside the executable.
+- Default store directory is the executable directory (`moduleBase`, or `.`
+  when no module path is available): `feeds.ini`, `feedNNN.dat`, `refresh.state`,
+  `known_hosts.ini`, `z98feed.cred`, `resident.log`.
+
+Exit codes (same R17 mapping as `z98dav`):
+
+| Code | Meaning |
+| ---: | :--- |
+| 0 | success (all selected feeds refreshed, or none configured) |
+| 1 | local/store/transfer failure (feeds/state/cache I/O, corrupt local store) |
+| 2 | bad arguments/path (unknown flag, bad `--feed`, out-of-range feed) |
+| 3 | auth/transport/HTTP failure (DNS/TCP/TLS/timeout/redirect/non-2xx) |
+| 4 | partial/rejected (at least one feed succeeded and another failed, or malformed feed rejected) |
+
+## `feeds.ini` (`common/store_big.zig` frame)
+
+The whole body is stored through `common/store_big.zig` (`MAX_BIG_BYTES =
+65536`, identical `std_state` text frame: body + `[crc32]\nhash=0x<8hex>\n`).
+Sections are contiguous from 0, max 64:
+
+```ini
+[feed.0]
+id=<feed-id>
+url=<raw URL>
+title=<raw UTF-8 title>
+```
+
+- Values are raw UTF-8 with no literal LF/CR; invalid UTF-8 or newline is
+  rejected. Duplicate URLs are rejected on both add and load.
+- `id` is generated when adding a feed as FNV-1a-64 of the URL bytes, lowercase
+  16-hex. It is stable across renumbering.
+- Removing feed N renumbers later sections and renames `feed(N+1).dat` down to
+  `feedN.dat` (removing the old last cache) in a rollback transaction with
+  snapshots; `refresh.state` entries are renumbered in the same transaction.
+
+## Per-feed cache `feedNNN.dat` (NNN = 3 digits)
+
+Stored through `common/store_big.zig` as a CRC-guarded frame. The body is LF
+TSV, one line per item, in fetch order:
+
+```
+id<TAB>published_unix<TAB>flags<TAB>title<TAB>link<TAB>summary<LF>
+```
+
+- `id`: `guid` if non-empty, else `link` if non-empty, else FNV-1a-64 over
+  `(title ++ 0x00 ++ published_raw)` rendered lowercase 16-hex.
+- `published_unix`: signed decimal from `std_rss`; `-1` when absent. It is
+  never used as fetch age or eviction order.
+- `flags`: decimal; bit 0 = read (`1` read, `0` unread). Marking read/unread
+  changes the flag in place, preserving the item line position.
+- Missing summary is the empty field. Fields escape `\\`, `\t`, `\n`, `\r`
+  and any other byte `<0x20` or `0x7F` as `\xHH` (lowercase hex); bytes
+  >=0x80 remain raw UTF-8.
+- Refresh deduplicates by `id`: an existing item is updated in place at its
+  original line position and keeps its read flag; new items append with flags
+  0.
+- Per-feed cap is 200 items. Eviction policy is read-first, then unread,
+  ascending line index. The same policy fits an encoded cache body to
+  `MAX_BIG_BYTES` (never truncates a field; oversized items are evicted /
+  skipped by the policy).
+- Global resident cache budget is 512 KiB (`524288` bytes), counted over the
+  complete cache frame bytes (`body + 24`). After each successful feed refresh
+  the store enforces the global budget with the same read-first then unread,
+  ascending feed index then line index eviction, persisting changed victim
+  caches through `store_big` CRC rollback.
+
+## `refresh.state`
+
+Stored through `std_state` (CRC wrapper, 4096-byte cap). Body keys are ordered:
+
+```
+version=1
+last_attempt_unix=<unix>
+last_success_unix=<unix>
+feed.<N>.last_status=<token>
+feed.<N>.failures=<count>
+```
+
+`last_status` tokens: `ok`, `transport`, `http`, `auth`, `malformed`, `store`
+(empty before first refresh). `failures` is the consecutive failure count
+(reset to 0 on success). `last_attempt_unix` updates on every run;
+`last_success_unix` updates only when every selected feed succeeds. A malformed
+feed or network/HTTP failure retains the previous cache file untouched and
+records the error status/failure count.
+
+## Fetch policy, auth, TLS
+
+- `std_rss` streaming parser consumes the HTTP response body; recorded raw
+  HTTP/1.1 bytes are replayed through `common/mock_http.zig` in tests.
+- Redirects follow `std_http` `httpRequestRedirectOver` with `max_hops=5`,
+  same-host pinning (`allow_host_suffix=""`) and HTTPS-downgrade refusal;
+  auth headers are only forwarded under that pin.
+- Request headers: optional `Authorization: Basic ...` from credentials, then
+  `User-Agent: z98feed/1.0`, `Accept: application/rss+xml,
+  application/atom+xml, application/xml, text/xml, */*`.
+- Credentials: `z98feed.cred` beside the executable (override with
+  `Z98FEED_CRED`), either a `common/cred.zig` state slot or plain INI:
+  `[feed] user=<user> pass=<pass>`. Missing file means unauthenticated public
+  refresh. Secret bytes are registered with `cred.installCrashRedaction()` and
+  wiped after auth construction; they are never written to stdout, stderr,
+  state, cache, or logs.
+- HTTPS uses `common/tls_http` with TOFU pin persistence in `known_hosts.ini`
+  beside the executable and root-CA loading via `std_rootca` (same policy as
+  `z98dav`); fingerprint mismatch refuses the connection.
+- Connect timeout is 10 s (`CONNECT_TIMEOUT_MS`), total per-feed request
+  deadline 30 s (`TOTAL_TIMEOUT_MS`, enforced by the app deadline transport
+  wrapper), redirect cap 5.
+
+## `common/store_big.zig`
+
+- `MAX_BIG_BYTES = 65536`; identical `std_state` text frame format.
+- `.tp`/`.bk` siblings **replace the final extension** (`feeds.ini` ->
+  `feeds.tp`/`feeds.bk`; `feed000.dat` -> `feed000.tp`/`feed000.bk`).
+- `StoreError = error{OutOfMemory, TooLarge, ReadFailed, WriteFailed,
+  CrcMismatch, RenameFailed}`; `writeBig(path, body)`,
+  `readBig(arena, path)`.
+- `TooLarge` is a hard reject before any file creation when `body.len >
+  MAX_BIG_BYTES`. Read is bounded to `MAX_BIG_BYTES + 32` bytes and rejects
+  larger files/large bodies.
+- Write sequence: write `.tp`, close, reread `.tp` and verify CRC, remove stale
+  `.bk`, rename current -> `.bk`, rename `.tp` -> current; on commit failure
+  rename `.bk` back to current. `writeBigWith` accepts an injectable
+  `std_state.StateIo` seam for CRC/rollback fault-injection tests.
+
+## Tier / verification
+
+```
+ZIG=/tmp/a0_seed/zig1_5_clean OUT=/tmp/p5m5_a3_feed \
+  sh examples/z98/z98feed/tests/tier_feed.sh
+```
+
+The tier builds `feed_test.zig` + `main.zig` with the frozen v182 seed, runs
+recorded RSS/Atom/malformed/500/401/redirect fixtures, store CRC/rollback fault
+injection, add/remove renumber+rename, escaping/id/dedupe/read persistence,
+per-feed 200 + 64 KiB and global 512 KiB eviction metrics, service timer/spawn
+log, built CLI exit/redaction checks, and the guarded no-CRT Win9x
+cross-build/import gate when MinGW is present. Fixture provenance is in
+`examples/z98/z98feed/tests/fixtures/README.md`.

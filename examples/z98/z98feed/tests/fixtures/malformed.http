@@ -1,0 +1,5 @@
+HTTP/1.1 200 OK
+Content-Type: application/rss+xml
+
+<?xml version="1.0"?>
+<rss><channel><item><title>Broken</title></item></channel>
