@@ -84,6 +84,12 @@ pub fn helpClose(ui: *std_ui.Ui, h: *HelpState, now: u32) bool {
     focusId(ui, h.saved_focus, now);
     return true;
 }
+pub fn helpModalClose(ctx: *void, ui: *std_ui.Ui, now: u32) bool {
+    const h: *HelpState = @ptrCast(*HelpState, ctx);
+    if (!h.open) return false;
+    return helpClose(ui, h, now);
+}
+
 
 pub fn handleF1(ui: *std_ui.Ui, ev: *const std_ui.UiEvent, h: *HelpState) bool {
     if (ev.kind != .key) return false;
@@ -113,14 +119,30 @@ pub const EscStack = struct {
     depth: u8,
     ctx: *void,
     on_level: fn (*void, u16) void,
+    modal_ctx: *void,
+    modal_close_fn: fn (*void, *std_ui.Ui, u32) bool,
 };
+
+fn defaultModalClose(ctx: *void, ui: *std_ui.Ui, now: u32) bool {
+    _ = ctx;
+    _ = ui;
+    _ = now;
+    return false;
+}
 
 pub fn escConfigure(s: *EscStack, ctx: *void, on_level: fn (*void, u16) void) void {
     s.depth = 0;
     s.ctx = ctx;
     s.on_level = on_level;
+    s.modal_ctx = ctx;
+    s.modal_close_fn = defaultModalClose;
     var i: usize = 0;
     while (i < ESC_MAX) : (i += 1) s.levels[i] = 0;
+}
+
+pub fn escSetModalCloser(s: *EscStack, ctx: *void, close_fn: fn (*void, *std_ui.Ui, u32) bool) void {
+    s.modal_ctx = ctx;
+    s.modal_close_fn = close_fn;
 }
 
 pub fn escPush(s: *EscStack, id: u16) bool {
@@ -141,6 +163,7 @@ fn clearFocus(ui: *std_ui.Ui) void {
 pub fn escHandle(ui: *std_ui.Ui, s: *EscStack, ev: *const std_ui.UiEvent) bool {
     if (ev.kind != .key or ev.code != std_ui.KEY_ESC) return false;
     if (ui.modal_count > 0) {
+        if (s.modal_close_fn(s.modal_ctx, ui, ev.now_ms)) return true;
         _ = std_ui.uiHandle(ui, ev);
         return true;
     }
@@ -257,6 +280,12 @@ pub fn confirmClose(ui: *std_ui.Ui, cs: *ConfirmState, now: u32) bool {
 pub fn confirmCancel(ui: *std_ui.Ui, cs: *ConfirmState, now: u32) bool {
     return confirmClose(ui, cs, now);
 }
+pub fn confirmModalClose(ctx: *void, ui: *std_ui.Ui, now: u32) bool {
+    const cs: *ConfirmState = @ptrCast(*ConfirmState, ctx);
+    if (!cs.open) return false;
+    return confirmCancel(ui, cs, now);
+}
+
 
 pub fn confirmAccept(ui: *std_ui.Ui, cs: *ConfirmState, now: u32) bool {
     if (!cs.open) return false;

@@ -470,6 +470,20 @@ fn testConventions() void {
     e = keyEv(std_ui.KEY_ENTER, 0, 180);
     ck(ui_app.handleF1(&g_ui, &e, &help), "Enter closes help");
     ck(g_ui.modal_count == 0 and g_ui.focus == 1, "Enter help restore");
+    var mstack: ui_app.EscStack = undefined;
+    ui_app.escConfigure(&mstack, nullVoid(), escCb);
+    ui_app.escSetModalCloser(&mstack, @ptrCast(*void, &help), ui_app.helpModalClose);
+    e = keyEv(std_ui_keys.KEY_F1, 0, 181);
+    ck(ui_app.handleF1(&g_ui, &e, &help), "help reopen before modal esc");
+    e = keyEv(std_ui.KEY_ESC, 0, 182);
+    ck(ui_app.escHandle(&g_ui, &mstack, &e), "esc modal closes help");
+    ck(!help.open and g_ui.modal_count == 0 and g_ui.focus == 1, "help Esc state sync");
+    e = keyEv(std_ui_keys.KEY_F1, 0, 183);
+    ck(ui_app.handleF1(&g_ui, &e, &help), "help reopens after modal esc");
+    ck(help.open and g_ui.modal_count == 1, "help reopen state");
+    e = keyEv(std_ui_keys.KEY_F1, 0, 184);
+    ck(ui_app.handleF1(&g_ui, &e, &help), "help close after modal esc check");
+    ck(!help.open and g_ui.modal_count == 0, "help closed again");
 
     g_ui.dirty_all = false;
     e = keyEv(84, std_ui.MOD_CTRL, 190);
@@ -529,10 +543,15 @@ fn testConventions() void {
     ck(contains(g_ui.widgets[2].text, "3") and contains(g_ui.widgets[2].text, "irreversible"), "confirm count warning");
     ck(std_ui.uiDraw(&g_ui, 320), "draw confirm");
     std.io.write(fmtRow(&g_ui, 1, line[0..]));
-
-    ck(ui_app.confirmCancel(&g_ui, &cs, 331), "confirm cancel");
+    ui_app.escSetModalCloser(&mstack, @ptrCast(*void, &cs), ui_app.confirmModalClose);
+    e = keyEv(std_ui.KEY_ESC, 0, 325);
+    ck(ui_app.escHandle(&g_ui, &mstack, &e), "esc modal closes confirm");
+    ck(!cs.open and g_ui.modal_count == 0 and g_ui.focus == 1 and g_confirm_count == 0, "confirm Esc state sync");
+    ck(ui_app.confirmOpen(&g_ui, &cs, 13, 14, 15, 2, 340), "confirm reopen after esc");
+    ck(cs.open and g_ui.modal_count == 1, "confirm reopen modal");
+    ck(ui_app.confirmCancel(&g_ui, &cs, 341), "confirm cancel");
     ck(g_ui.modal_count == 0 and g_ui.focus == 1 and g_confirm_count == 0, "cancel no action");
-    ck(ui_app.confirmOpen(&g_ui, &cs, 13, 14, 15, 2, 340), "confirm reopen");
+    ck(ui_app.confirmOpen(&g_ui, &cs, 13, 14, 15, 1, 345), "confirm reopen accept");
     ck(ui_app.confirmAccept(&g_ui, &cs, 350), "confirm accept");
     ck(g_ui.modal_count == 0 and g_confirm_count == 1, "accept action once");
 }

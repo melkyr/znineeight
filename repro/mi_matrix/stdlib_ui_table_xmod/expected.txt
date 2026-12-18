@@ -1,5 +1,6 @@
 row 00 | Name    LongH...  Date | fg=text bg=alt
 row 01 | alpha      10     Jun01 | fg=text bg=panel
 row 02 | beta       20     Jun02 | fg=surface bg=select
+row 05 | LongC...      55 Jun05 | fg=text bg=panel
 row 00 | Name   ^LongH...  Date | fg=text bg=alt
 table ok

@@ -180,10 +180,17 @@ shift, so a frame that differs from a pure shift is never shifted twice.
   header using `widths`/`aligns` (0 left, 1 center, 2 right) with `...`
   truncation; a sorted column reserves its last cell for `^` (asc, `sort_dir=1`)
   or `v` (desc, `sort_dir=2`). `sort_col = -1` and `sort_dir = 0` mean none.
-  Data rows come from `source.render`; `selected`/`top_row` are clamped on
-  paint/input, Up/Down/Home/End/PgUp/PgDn navigate, and header clicks cycle
-  sorting. Sorting itself is the app's job; `mode` values are defined on the
-  model constants (`TABLE_SORT_NONE/ASC/DESC`).
+  Data rows come from `source.render` and use **source-owned layout**: the
+  callback receives the widget-width `Cell` row buffer and must place each
+  column's cells inside that column's `widths` segment, applying its `aligns`
+  and `...` truncation (long cells must be truncated the same way as headers,
+  with no bleed into the next column). The UI copies the returned row cells
+  clipped to the widget width and overlays selected/disabled tokens; it does not
+  re-column or re-truncate flat source cells because `ItemSource` has no
+  per-column accessor. `selected`/`top_row` are clamped on paint/input,
+  Up/Down/Home/End/PgUp/PgDn navigate, and header clicks cycle sorting.
+  Sorting itself is the app's job; sort modes use the model constants
+  (`TABLE_SORT_NONE/ASC/DESC`).
 - **tree** renders `TreeModel { kind:u8, err:bool, source:TreeSource,
   selected:u32, top_row:u32 }` where `TreeSource { ctx, row_count_fn,
   render_row_fn, depth_fn, has_children_fn, expanded_fn, toggle_fn }` is
@@ -266,17 +273,25 @@ Widget state token pairs:
 `examples/z98/common/ui_app.zig` is target-neutral (imports only `std_ui` and
 `std_ui_keys`) and centralizes the P5M5UI §6 conventions:
 
-- `HelpState` + `helpConfigure/helpOpen/helpClose/handleF1` — F1 key-map modal
-  pushed onto the `std_ui` modal stack (focus trapped), closed by
-  F1/Esc/Enter, restoring the previous focus.
+- `HelpState` + `helpConfigure/helpOpen/helpClose/helpModalClose/handleF1` —
+  F1 key-map modal pushed onto the `std_ui` modal stack (focus trapped), closed
+  by F1/Esc/Enter, restoring the previous focus. `helpModalClose` is the
+  `EscStack` modal closer that also clears `HelpState.open`.
 - `handleCtrlT(ui, ev, ctx, cycle_fn)` — recognizes Ctrl+T, calls the theme
   cycle callback, and marks all cells dirty via `std_ui.uiThemeChanged`.
-- `EscStack` + `escConfigure/escPush/escHandle` — Esc hierarchy (e.g. pager →
-  list → library); modal Esc still pops the modal, then focus returns one level.
+- `EscStack` + `escConfigure/escPush/escSetModalCloser/escHandle` — Esc
+  hierarchy (e.g. pager → list → library). Register `helpModalClose` or
+  `confirmModalClose` after opening a modal; modal Esc then closes through the
+  registered closer so `HelpState.open`/`ConfirmState.open`, modal stack, and
+  saved focus stay synchronized. Without a registered closer it falls back to
+  `std_ui.uiHandle` modal pop; after modal close, focus returns one hierarchy
+  level per Esc.
 - `attentionSet/attentionClear` — inline attention row text + token styling.
-- `ConfirmState` + `confirmConfigure/confirmOpen/confirmCancel/confirmAccept` —
-  destructive modal with numeric count and `"This action is irreversible."`
-  warning, default focus on cancel, and a single action callback on accept.
+- `ConfirmState` + `confirmConfigure/confirmOpen/confirmCancel/confirmAccept` +
+  `confirmModalClose` — destructive modal with numeric count and
+  `"This action is irreversible."` warning, default focus on cancel, and a
+  single action callback on accept; `confirmModalClose` synchronizes
+  `ConfirmState.open` on Esc routed through `EscStack`.
 - `wireProgressCancel/progressCancelKey/progressCancelIf` — progress cancel
   callback wiring and Esc/Delete key filter.
 

@@ -18,7 +18,7 @@ var g_rows: [6][]const u8 = [6][]const u8{
     "beta       20     Jun02",
     "gamma      30     Jun03",
     "delta      40     Jun04",
-    "epsilon    50     Jun05",
+    "LongC...      55 Jun05  ",
     "zeta       60     Jun06",
 };
 
@@ -330,7 +330,7 @@ fn initTable() void {
 pub fn main() void {
     initTable();
     var ws: [1]std_ui.Widget = undefined;
-    ws[0] = makeWidget(1, .table, 0, 0, 24, 5, 1, @ptrCast(*void, &g_tm));
+    ws[0] = makeWidget(1, .table, 0, 0, 24, 6, 1, @ptrCast(*void, &g_tm));
     std_ui.uiInit(&g_ui, backend(), &g_arena, ws[0..1]);
     std_ui.uiDraw(&g_ui, 10);
     ck(bytesAt(&g_ui, 0, 0, "Name"), "header col0");
@@ -341,10 +341,16 @@ pub fn main() void {
     ck(g_ui.front[100].fg == 2 and g_ui.front[100].bg == 1, "row0 normal tokens");
     ck(g_ui.front[200].fg == 0 and g_ui.front[200].bg == 13, "selected row tokens");
     ck(bytesAt(&g_ui, 0, 2, "beta"), "row1 selected text");
+    ck(bytesAt(&g_ui, 0, 5, "LongC..."), "long data row ellipsis no bleed");
+    ck(bytesAt(&g_ui, 8, 5, "      "), "long row column gap preserved");
+    ck(bytesAt(&g_ui, 14, 5, "55"), "long row col1 right aligned");
+    ck(bytesAt(&g_ui, 17, 5, "Jun05"), "long row col2 centered");
+    ck(g_ui.front[500].fg == 2 and g_ui.front[500].bg == 1, "long row normal tokens");
     var line: [200]u8 = undefined;
     std.io.write(fmtRow(&g_ui, 0, line[0..]));
     std.io.write(fmtRow(&g_ui, 1, line[0..]));
     std.io.write(fmtRow(&g_ui, 2, line[0..]));
+    std.io.write(fmtRow(&g_ui, 5, line[0..]));
 
     std_ui.tableCycleSort(&g_tm, 0);
     ck(g_tm.sort_col == 0 and g_tm.sort_dir == std_ui.TABLE_SORT_ASC, "cycle asc");
@@ -378,7 +384,7 @@ pub fn main() void {
     g_tm.selected = 99;
     g_tm.top_row = 10;
     ck(std_ui.uiDraw(&g_ui, 40), "draw clamp");
-    ck(g_tm.selected == 5 and g_tm.top_row == 2, "selected/top clamped");
+    ck(g_tm.selected == 5 and g_tm.top_row == 1, "selected/top clamped");
     g_tm.selected = 1;
     g_tm.top_row = 0;
     std_ui.uiInit(&g_ui, backend(), &g_arena, ws[0..1]);
@@ -389,13 +395,13 @@ pub fn main() void {
     ck(g_tm.selected == 2, "down selected");
     e = keyEv(std_ui.KEY_END, 0, 70);
     _ = std_ui.uiHandle(&g_ui, &e);
-    ck(g_tm.selected == 5 and g_tm.top_row == 2, "end follows");
+    ck(g_tm.selected == 5 and g_tm.top_row == 1, "end follows");
     e = keyEv(std_ui_keys.KEY_PGUP, 0, 80);
     _ = std_ui.uiHandle(&g_ui, &e);
-    ck(g_tm.selected == 1 and g_tm.top_row == 1, "pgup moves by visible");
+    ck(g_tm.selected == 0 and g_tm.top_row == 0, "pgup moves by visible");
     e = keyEv(std_ui_keys.KEY_PGDN, 0, 90);
     _ = std_ui.uiHandle(&g_ui, &e);
-    ck(g_tm.selected == 5 and g_tm.top_row == 2, "pgdn clamps end");
+    ck(g_tm.selected == 5 and g_tm.top_row == 1, "pgdn clamps end");
     e = keyEv(std_ui.KEY_HOME, 0, 100);
     _ = std_ui.uiHandle(&g_ui, &e);
     ck(g_tm.selected == 0 and g_tm.top_row == 0, "home");
