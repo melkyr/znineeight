@@ -1,12 +1,15 @@
 #!/bin/sh
-# tier_dav.sh -- recorded native/Win9x gate for examples/z98/z98dav (Task A1).
+# tier_dav.sh -- recorded native/Win9x gate for examples/z98/z98dav (A1+A2).
 #
-# Builds the production z98dav CLI and tests/dav_test.zig with the frozen v182
-# seed compiler. Runs the recorded-transport driver (mock_http + fixtures, no
-# live socket/DNS/TLS) covering CLI args/exit codes, Basic auth/password
-# redaction, directory URL redirect, listing/GET/PUT/MKCOL/DELETE/MOVE,
-# streaming, traversal/percent-encoded href, 8.3 collision names, 401/412,
-# missing creds, tty-only progress, and the 1000-entry listing/peak metrics.
+# Builds the production z98dav CLI/commander and the recorded drivers
+# (tests/dav_test.zig, tests/commander_test.zig) with the frozen v182 seed
+# compiler. Runs the recorded-transport drivers (mock_http + fixtures, no live
+# socket/DNS/TLS) covering CLI args/exit codes, Basic auth/password redaction,
+# directory URL redirect, listing/GET/PUT/MKCOL/DELETE/MOVE, streaming,
+# traversal/percent-encoded href, 8.3 collision names, 401/412, missing creds,
+# tty-only progress, 1000-entry listing/peak metrics, and the dual-pane
+# commander layout/keys/modals/queue/conflict/cancel/retry/traversal/error
+# states plus semantic token-grid goldens under both -ffast and -fsafe.
 # Also checks the built CLI's error/exit/redaction behavior and runs the guarded
 # no-CRT Win9x cross-build + closed-world import gate when MinGW is present.
 #
@@ -22,7 +25,9 @@ ZIG="${ZIG:-/tmp/a0_seed/zig1_5_clean}"
 OUT="${OUT:-/tmp/p5m5_a1_dav}"
 ENTRY="examples/z98/z98dav/main.zig"
 TEST="examples/z98/z98dav/tests/dav_test.zig"
+CMD_TEST="examples/z98/z98dav/tests/commander_test.zig"
 FIX="$APP_DIR/tests/fixtures"
+GOLDEN="$FIX/golden"
 CROSS="$ROOT/scripts/win32_cross/cross_nocrt.sh"
 CHECK="$ROOT/scripts/win32_cross/check_win9x_imports.sh"
 EXE="$OUT/z98dav.exe"
@@ -157,11 +162,66 @@ else
     fi
 fi
 
+# --- Commander token-grid/replay tests (fast + safe) -----------------------
+echo "== commander fast/safe token-grid/replay =="
+for MODE in fast safe; do
+    BIN_DIR="$OUT/cmd_$MODE"
+    CASE_DIR="$OUT/cmd_case_$MODE"
+    mkdir -p "$BIN_DIR" "$CASE_DIR"
+    if ! "$ZIG" "-f$MODE" -I examples/z98/common/tests/stubs -o "$BIN_DIR" "$CMD_TEST" >"$OUT/cmd_$MODE.zig.log" 2>&1; then
+        fail_case "commander_test zig compile $MODE (see $OUT/cmd_$MODE.zig.log)"
+        tail -40 "$OUT/cmd_$MODE.zig.log" | sed 's/^/       /'
+        finish
+    fi
+    if ! sh "$BIN_DIR/build_target.sh" linux "$BIN_DIR/commander_test" >"$OUT/cmd_$MODE.link.log" 2>&1; then
+        fail_case "commander_test native link $MODE (see $OUT/cmd_$MODE.link.log)"
+        tail -40 "$OUT/cmd_$MODE.link.log" | sed 's/^/       /'
+        finish
+    fi
+    if ( cd "$CASE_DIR" && timeout 90 "$BIN_DIR/commander_test" "$FIX" ) >"$OUT/commander_$MODE.out" 2>&1 \
+        && grep -Fxq "commander_test ok" "$OUT/commander_$MODE.out"; then
+        pass_case "commander_test [$MODE]: $(grep -c '^ok   - ' "$OUT/commander_$MODE.out") checks"
+    else
+        fail_case "commander_test [$MODE] (see $OUT/commander_$MODE.out)"
+        grep '^FAIL' "$OUT/commander_$MODE.out" | sed 's/^/       /'
+        tail -20 "$OUT/commander_$MODE.out" | sed 's/^/       /'
+        finish
+    fi
+    if grep -Eq '^METRIC z98dav_commander_listing_bytes value=[0-9]+ .* PASS$' "$OUT/commander_$MODE.out" \
+        && grep -Eq '^METRIC z98dav_commander_queue_bytes value=[0-9]+ .* PASS$' "$OUT/commander_$MODE.out" \
+        && grep -Eq '^METRIC z98dav_commander_peak value=[0-9]+ .* PASS$' "$OUT/commander_$MODE.out" \
+        && grep -Eq '^METRIC z98dav_commander_listing_ms value=[0-9]+ .* PASS$' "$OUT/commander_$MODE.out"; then
+        pass_case "commander [$MODE]: listing/queue/peak/perf metrics PASS"
+        grep -E '^METRIC ' "$OUT/commander_$MODE.out" | sed 's/^/       /'
+    else
+        fail_case "commander [$MODE]: missing/failed metrics (see $OUT/commander_$MODE.out)"
+        grep -E '^METRIC ' "$OUT/commander_$MODE.out" | sed 's/^/       /'
+        finish
+    fi
+done
+GOLD_OK=1
+for GF in main.screen main.tokens help.screen help.tokens; do
+    if ! cmp -s "$OUT/cmd_case_safe/$GF" "$OUT/cmd_case_fast/$GF"; then
+        fail_case "commander token-grid fast/safe mismatch: $GF"
+        GOLD_OK=0
+    fi
+    if [ ! -f "$GOLDEN/$GF" ]; then
+        fail_case "missing commander golden: $GF"
+        GOLD_OK=0
+    elif ! cmp -s "$OUT/cmd_case_safe/$GF" "$GOLDEN/$GF"; then
+        fail_case "commander golden mismatch: $GF"
+        GOLD_OK=0
+    fi
+done
+if [ "$GOLD_OK" -eq 1 ]; then
+    pass_case "commander token-grid goldens fast/safe byte-identical (main/help screen+tokens)"
+fi
+
 # --- Guarded no-CRT Win9x build + import gate ------------------------------
 echo "== no-CRT Win9x build =="
 if command -v i686-w64-mingw32-gcc >/dev/null 2>&1 \
     && command -v i686-w64-mingw32-objdump >/dev/null 2>&1; then
-    if ! ROOT="$ROOT" DUMP_TARGET=-osw EXTRA_LIBS="-lwsock32" \
+    if ! ROOT="$ROOT" DUMP_TARGET=-osw EXTRA_LIBS="-lwsock32 -luser32 -lgdi32" \
         bash "$CROSS" "$ZIG" "$ENTRY" "$OUT/work" "$EXE" >"$OUT/cross.log" 2>&1; then
         fail_case "no-CRT cross-build (see $OUT/cross.log)"
         tail -30 "$OUT/cross.log" | sed 's/^/       /'

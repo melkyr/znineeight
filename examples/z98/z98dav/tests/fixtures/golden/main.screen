@@ -1,0 +1,40 @@
+loc_gold                                          http://example.test/dav/
+Name                          Size      Date      Name                          Size      Date
+> ..                                  -             ..                                  -
+Empty local directory. F5 copy.                   > notes.txt                          11 06-01
+                                                    docs                                - 06-02
+                                                    photos                              - 06-03
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+----------------------------------------------------------------------------------------------------
+
+
+
+
+
+0 active · 0 done · 0 queued   0 B/s   example.test · connected
+[Tab] pane [F5] copy [F6] move [F7] mkdir [F8] del [F9] connect [F10] quit

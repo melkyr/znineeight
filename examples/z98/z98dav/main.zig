@@ -23,6 +23,12 @@ const tls_http = @import("../common/tls_http.zig");
 const plain_http = @import("../common/plain_http.zig");
 const known = @import("../common/tofu_pins.zig");
 const cli = @import("cli.zig");
+const time_mod = @import("std_time.zig");
+const gfx = @import("std_gfx.zig");
+const ui_gfx = @import("../common/ui_gfx.zig");
+const ui_replay = @import("../common/ui_replay.zig");
+const app_ui = @import("ui.zig");
+const commander = @import("app.zig");
 
 const PATH_BUF: usize = 512;
 const CRASH_BUF: usize = 4096;
@@ -58,6 +64,8 @@ var g_root_store: x509.TrustStore = undefined;
 var g_empty_anchors: [0]x509.TrustAnchor = undefined;
 var g_tls_rng: rand.Xoshiro256 = undefined;
 var g_known: known.Store = undefined;
+var g_cmd_words: [32768]u64 = undefined;
+var g_cmd_adapter_ptr: *void = undefined;
 
 extern "c" fn isatty(fd: i32) i32;
 
@@ -187,6 +195,77 @@ fn openCombined(state: *void, url: []const u8) http.HttpError!http.HttpTransport
     return error.BadUrl;
 }
 
+fn cmdCycleTheme(ctx: *void) bool {
+    if (@isWindows()) {
+        const st: *commander.State = @ptrCast(*commander.State, ctx);
+        const ad: *ui_gfx.Adapter = @ptrCast(*ui_gfx.Adapter, g_cmd_adapter_ptr);
+        const cur = ui_gfx.getTheme(ad);
+        const next: gfx.Theme = if (cur == .white) .solarized else .white;
+        if (!ui_gfx.setTheme(ad, &st.ui, next)) return false;
+        return true;
+    } else {
+        return false;
+    }
+}
+
+fn cmdProgressDraw(ctx: *void) void {
+    if (@isWindows()) {
+        const st: *commander.State = @ptrCast(*commander.State, ctx);
+        const ad: *ui_gfx.Adapter = @ptrCast(*ui_gfx.Adapter, g_cmd_adapter_ptr);
+        app_ui.prepareLayout(st);
+        _ = ui_gfx.drawFrame(ad, &st.ui, time_mod.ticksMs());
+    }
+}
+
+fn runCommander(factory: *http.TransportFactory, cred_path: []const u8) i32 {
+    if (@isWindows()) {
+        var gptr: *gfx.Gfx = gfx.gfxOpen("z98dav", 100, 40) catch return 3;
+        const st: *commander.State = @ptrCast(*commander.State, &g_cmd_words[0]);
+        var adapter: ui_gfx.Adapter = undefined;
+        ui_gfx.init(&adapter, gptr);
+        g_cmd_adapter_ptr = @ptrCast(*void, &adapter);
+        var settings = ui_gfx.defaultSettings();
+        _ = ui_gfx.loadSettings(ui_gfx.SETTINGS_PATH, &settings);
+        commander.initState(st, &g_work_arena, ui_gfx.backend(&adapter), factory, cred_path, ".");
+        _ = ui_gfx.setTheme(&adapter, &st.ui, settings.theme);
+        st.theme_ctx = @ptrCast(*void, st);
+        st.theme_cycle_fn = cmdCycleTheme;
+        st.progress_ctx = @ptrCast(*void, st);
+        st.progress_hook = cmdProgressDraw;
+        app_ui.prepareLayout(st);
+        _ = ui_gfx.drawFrame(&adapter, &st.ui, time_mod.ticksMs());
+        while (!st.quit_requested) {
+            var raw: gfx.Event = undefined;
+            if (!gfx.gfxPollEvent(gptr, &raw)) {
+                if (!gfx.gfxWaitEvent(gptr, 100)) {
+                    const now_i = time_mod.ticksMs();
+                    commander.tick(st, now_i);
+                    app_ui.prepareLayout(st);
+                    _ = ui_gfx.drawFrame(&adapter, &st.ui, time_mod.ticksMs());
+                    continue;
+                }
+                if (!gfx.gfxPollEvent(gptr, &raw)) continue;
+            }
+            if (raw.kind == .close) break;
+            const now = time_mod.ticksMs();
+            var ev = ui_replay.mapGfxEvent(&raw, now);
+            if (raw.kind == .resize) {
+                const geom = ui_gfx.fitGrid(gptr, ev.cols, ev.rows);
+                ev.cols = geom.cols;
+                ev.rows = geom.rows;
+            }
+            _ = commander.handleEvent(st, &ev);
+            commander.tick(st, time_mod.ticksMs());
+            app_ui.prepareLayout(st);
+            _ = ui_gfx.drawFrame(&adapter, &st.ui, time_mod.ticksMs());
+        }
+        gfx.gfxClose(gptr);
+        return 0;
+    } else {
+        return 3;
+    }
+}
+
 fn cleanupTls() void {
     if (g_tls_inited) {
         _ = std.gpa.gpaFree(&g_gpa, g_net_slice);
@@ -220,6 +299,17 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     while (i < ac) : (i += 1) {
         args_buf[n] = std.os.argv(i);
         n += 1;
+    }
+
+    if (n > 0 and std.str.eql(args_buf[0], "ui")) {
+        if (@isWindows()) {
+            const rc_ui = runCommander(&g_factory, g_cred_path[0..g_cred_len]);
+            cleanupTls();
+            std.os.exit(rc_ui);
+        } else {
+            prodErr(nullVoid(), "z98dav: ui requires Windows\n");
+            std.os.exit(2);
+        }
     }
 
     var env_url: []const u8 = "";

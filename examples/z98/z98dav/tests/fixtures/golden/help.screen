@@ -1,0 +1,40 @@
+loc_gold                                          http://example.test/dav/
+Name                          Size      Date      Name                          Size      Date
+> ..                                  -             ..                                  -
+Empty local directory. F5 copy.                   > notes.txt                          11 06-01
+                                                    docs                                - 06-02
+                                                    photos                              - 06-03
+
+
+
+
+
+
+
+              z98dav help  F1/Esc/Enter close
+              Keys: Tab pane  F5 copy  F6 move  F7 mkdir  F8 del  F9 connect  F10 quit
+                    Enter dir/download  Ins mark  Ctrl+A mark all  F2 rename
+                    Ctrl+L local root  Ctrl+R remote root  Ctrl+Q queue  c cancel  r r
+                    Up/Down/j/k/Home/End/PgUp/PgDn  Esc close/collapse/up
+              Modals: Connect URL/User/Password/Remember; Conflict Overwrite/Skip/Rena
+                      Delete count+irreversible; Quit Abort and quit/Cancel; no shell-
+              Colour legend: surface panel text muted field ok warn status
+              alt link accent2 accent3 accent4 select attention bright
+
+                Close (F1/Esc/Enter)
+
+
+
+
+
+
+
+
+----------------------------------------------------------------------------------------------------
+
+
+
+
+
+0 active · 0 done · 0 queued   0 B/s   example.test · connected
+[Tab] pane [F5] copy [F6] move [F7] mkdir [F8] del [F9] connect [F10] quit

@@ -1,9 +1,13 @@
-# z98dav — WebDAV CLI (P5M5 Task A1)
+# z98dav — WebDAV CLI and dual-pane commander (P5M5 Tasks A1/A2)
 
-`z98dav` is the scriptable CLI face of the P5M5 `z98dav` app. It is app-only
-code over the frozen `std_dav` protocol library (no stdlib/seed edits, no
-wire parsing in the app). Listings and transfers stream; local 8.3 destination
-names and collision suffixes come from `std_path83`.
+`z98dav` provides the scriptable CLI face and the 100×40 Windows dual-pane
+commander of the P5M5 `z98dav` app. It is app-only code over the frozen
+`std_dav` protocol library and `std_ui` widgets (no stdlib/seed edits, no wire
+parsing in the app). Listings and transfers stream; local 8.3 destination names
+and collision suffixes come from `std_path83`.
+
+Launch the commander on Windows with `z98dav ui`; `z98dav <sub>` runs the CLI
+documented below.
 
 ## Usage
 
@@ -46,6 +50,73 @@ env:   Z98DAV_URL  Z98DAV_CRED
   server's `getlastmodified` text (validated with the shared RFC 1123 parser;
   empty when absent). Errors go to stderr; progress is written to stderr only
   when stderr is a tty.
+
+## Dual-pane commander (Windows GUI)
+
+`z98dav ui` launches the 100×40 dual-pane commander (the Windows build uses
+`std_gfx`/`common/ui_gfx`; on non-Windows hosts the command exits 2 and the
+recorded headless driver covers the same production `ui.zig`/`app.zig`/
+`queue.zig` code). Local root defaults to the current directory; the remote
+pane starts disconnected and is connected through the F9 modal.
+
+### Layout and exact rows
+
+- Row 0: local and remote roots (active pane highlighted).
+- Row 1: `Name` / `Size` / `Date` headers; rows 2–31: two 49-column table
+  panes with a one-column gutter and virtual scrolling (`..` + 1008-entry cap).
+- Row 32: separator; turns into an inline `T_ATTENTION` error row on failures.
+- Rows 33–37: virtual transfer queue, 5 visible rows.
+- Row 38 exact: `"N active · N done · N queued   RATE   host · state"`
+  (`RATE` from a rolling 5 s progress window; `host` is the connected base
+  host or `-`; state `connected`/`disconnected`).
+- Row 39 exact:
+  `"[Tab] pane [F5] copy [F6] move [F7] mkdir [F8] del [F9] connect [F10] quit"`.
+
+### Keys and modals
+
+| Key | Action |
+| --- | --- |
+| `Tab` | switch active pane |
+| `Up/Down/j/k/Home/End/PgUp/PgDn` | move selection; with queue expanded moves queue selection |
+| `Ins` | toggle mark on current row then advance |
+| `Ctrl+A` | mark all visible real rows in the active pane |
+| `F5` / `F6` | copy / move marked set (else current row) to the other pane |
+| `F7` | mkdir prompt (local directory or remote MKCOL) |
+| `F8` | delete destructive confirm (count, names, irreversible warning in `T_ATTENTION`) |
+| `F2` | rename prompt (`MOVE` for remote, local rename) |
+| `F9` | Connect modal: URL/User/Password(masked)/Remember/Connect/Disconnect/Cancel; validates `http://` or `https://`; Remember writes `[dav]` credentials through `common/cred.zig`; Disconnect clears the remote pane |
+| `Enter` | enter directory; on a remote file downloads to the local pane current directory and selects it (no shell-open) |
+| `Ctrl+L` / `Ctrl+R` | local / remote root prompt (remote rejects traversal) |
+| `Ctrl+Q` | expand / collapse queue only (never quit) |
+| `c` / `r` | cancel selected transfer / retry selected failed transfer |
+| `F1` | focus-trapped key map + colour legend modal |
+| `Ctrl+T` | cycle theme and mark all cells dirty |
+| `Esc` | hierarchy: modal → queue collapse → clear inline error → parent directory |
+| `F10` | quit; with active/queued transfers opens count + `Cancel`/`Abort and quit` confirm |
+
+### Queue, conflict, and safety semantics
+
+- **Serialized execution:** one active blocking transfer at a time, remaining
+  transfers wait as queued; display order is active, queued, failed, done.
+- **Cooperative cancellation / timeout:** `RequestSource`/`ResponseSink`
+  callbacks check the cancel flag and a 120 s per-transfer idle timeout; a
+  cancelled/timed-out download removes its partial local file. Failures remain
+  in the queue with a `DavError` name reason (for example `AuthRequired`,
+  `BadResponse`, `Conflict`, `HttpFailed`) and are retryable with `r`.
+- **Conflict modal:** side-by-side source/target size + date with
+  `Overwrite`, `Skip`, `Rename`, `Cancel`, and `Apply to all` (applies the next
+  policy choice to the current batch only). Rename uses `name~1.ext`
+  (`name~2.ext`, ...); local destination names still pass through
+  `std_path83.sanitizeFilename` (and local writes stay inside the local root;
+  remote traversal display names are re-encoded on request and written to
+  sanitized in-root names).
+- **Memory/perf:** `PaneList` (remote/local listing storage) is 59,600 B
+  (≤64 KiB), `queue.Queue` is 47,016 B (≤64 KiB), fixed app state peak is
+  ≈244 KB (<3 MiB); the 1000-entry listing loads within the ≤300 ms budget.
+- **Credentials:** the Connect modal masks password cells as `*`, never paints
+  or logs the raw password, registers redaction through `common/cred.zig`, and
+  disconnect clears URL/auth/host and the remote pane (transports are opened
+  per request by `std_dav`, so no persistent connection remains).
 
 ## Credential file
 
@@ -102,15 +173,23 @@ listing is buffered. Fixed app state is <1 MiB; a 1000-entry listing measures
 ## Build and recorded tier
 
 ```sh
-ZIG=/tmp/a0_seed/zig1_5_clean OUT=/tmp/p5m5_a1_dav \
+ZIG=/tmp/a0_seed/zig1_5_clean OUT=/tmp/p5m5_a2_dav \
   sh examples/z98/z98dav/tests/tier_dav.sh
 ```
 
-The tier builds `z98dav` and `tests/dav_test.zig` with the frozen v182 seed
-compiler, runs the recorded `mock_http` + fixtures driver (args/exit codes,
-Basic auth/password redaction, directory URL redirect, listing/GET/PUT/MKCOL/
-DELETE/MOVE, streaming, traversal/percent-encoded href, 8.3 collision names,
-401/412, missing creds, tty-only progress, 1000-entry performance/memory
-metrics), checks the built CLI's error/redaction paths, and runs the guarded
-no-CRT Win9x cross-build (PE32 i386, `EXTRA_LIBS="-lwsock32"`) plus the
-closed-world import gate when MinGW is available. No live network is used.
+The tier builds `z98dav` and the two recorded drivers with the frozen v182 seed
+compiler. `tests/dav_test.zig` runs the A1 CLI/mock-Http driver (args/exit
+codes, Basic auth/password redaction, directory URL redirect, listing/GET/PUT/
+MKCOL/DELETE/MOVE, streaming, traversal/percent-encoded href, 8.3 collision
+names, 401/412, missing creds, tty-only progress, 1000-entry performance/memory
+metrics) and checks the built native CLI's error/redaction paths.
+`tests/commander_test.zig` runs the A2 dual-pane driver in both `-ffast` and
+`-fsafe` against replaced-response fixtures with no live socket/DNS/TLS:
+layout/headers/row38/row39, every key/modal/conflict path, queue serialization/
+cancel/retry/idle-timeout/rolling-throughput, traversal containment, empty/
+error states, listing/queue/peak metrics, and byte-identical semantic
+token-grid goldens in `tests/fixtures/golden/` (`main`/`help` `.screen`/
+`.tokens`). The guarded no-CRT Win9x cross-build uses
+`EXTRA_LIBS="-lwsock32 -luser32 -lgdi32"` for the GUI-capable production entry
+and the closed-world import gate passes when MinGW is available. No live
+network is used.
