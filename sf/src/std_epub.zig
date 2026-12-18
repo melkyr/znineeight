@@ -293,6 +293,18 @@ fn appendSegment(out: []u8, len: *usize, seg: []const u8) bool {
     return true;
 }
 
+fn segmentHasColon(seg: []const u8) bool {
+    var i: usize = 0;
+    while (i < seg.len) : (i += 1) {
+        if (seg[i] == ':') return true;
+    }
+    return false;
+}
+
+fn isDriveSegment(seg: []const u8) bool {
+    return seg.len >= 2 and seg[1] == ':' and isAlphaByte(seg[0]);
+}
+
 fn normalizeRelative(base_file: []const u8, raw_rel: []const u8, allow_dotdot: bool, out: []u8, out_len: *usize) bool {
     if (raw_rel.len == 0) return false;
     if (raw_rel[0] == '/') return false;
@@ -303,16 +315,6 @@ fn normalizeRelative(base_file: []const u8, raw_rel: []const u8, allow_dotdot: b
     if (dlen == 0) return false;
     if (dec[0] == '/') return false;
     if (hasBackslash(dec[0..dlen])) return false;
-    // Drive letter or scheme-like first segment.
-    var first_end: usize = 0;
-    while (first_end < dlen and dec[first_end] != '/') : (first_end += 1) {}
-    if (first_end >= 2 and dec[1] == ':' and isAlphaByte(dec[0])) return false;
-    if (first_end > 0 and dec[0] != '.') {
-        var q: usize = 0;
-        while (q < first_end) : (q += 1) {
-            if (dec[q] == ':') return false;
-        }
-    }
     var len: usize = 0;
     // Base directory (not the basename of base_file).
     if (base_file.len > 0) {
@@ -330,6 +332,7 @@ fn normalizeRelative(base_file: []const u8, raw_rel: []const u8, allow_dotdot: b
             return false;
         }
     }
+    var first_rel_seg: bool = true;
     var p: usize = 0;
     while (p < dlen) {
         while (p < dlen and dec[p] == '/') : (p += 1) {}
@@ -344,8 +347,15 @@ fn normalizeRelative(base_file: []const u8, raw_rel: []const u8, allow_dotdot: b
             if (!allow_dotdot) return false;
             if (len == 0) return false;
             _ = popSegment(out, &len);
+            first_rel_seg = false;
             continue;
         }
+        if (isDriveSegment(seg)) return false;
+        if (first_rel_seg) {
+            first_rel_seg = false;
+            if (segmentHasColon(seg)) return false;
+        }
+        if (len == 0 and segmentHasColon(seg)) return false;
         if (!appendSegment(out, &len, seg)) return false;
     }
     if (len == 0) return false;
@@ -414,6 +424,97 @@ fn resolveTocHref(base_file: []const u8, raw_href: []const u8, path_out: []u8, p
 
 // --- archive validation / lookup -------------------------------------------
 
+fn preR16(src: []const u8, p: usize, out: *u16) bool {
+    if (p > src.len or src.len - p < 2) return false;
+    out.* = @intCast(u16, src[p]) | (@intCast(u16, src[p + 1]) << 8);
+    return true;
+}
+
+fn preR32(src: []const u8, p: usize, out: *u32) bool {
+    if (p > src.len or src.len - p < 4) return false;
+    var v: u32 = @intCast(u32, src[p]);
+    v |= @intCast(u32, src[p + 1]) << 8;
+    v |= @intCast(u32, src[p + 2]) << 16;
+    v |= @intCast(u32, src[p + 3]) << 24;
+    out.* = v;
+    return true;
+}
+
+// GC5: check entry count/name caps from the EOCD/central directory before
+// std_zip.list allocates its entry table and raw name copies into the arena.
+fn prescanZipCaps(src: []const u8) EpubError!void {
+    if (src.len < 22) return error.BadArchive;
+    const last: usize = src.len - 22;
+    const min: usize = if (src.len >= 22 + 65535) src.len - 22 - 65535 else 0;
+    var idx: usize = last;
+    var eocd: usize = 0;
+    var found = false;
+    while (true) {
+        if (src[idx] == 0x50 and src[idx + 1] == 0x4B and
+            src[idx + 2] == 0x05 and src[idx + 3] == 0x06)
+        {
+            var clen: u16 = 0;
+            if (!preR16(src, idx + 20, &clen)) clen = 0xFFFF;
+            if (idx + 22 + @intCast(usize, clen) == src.len) {
+                eocd = idx;
+                found = true;
+                break;
+            }
+        }
+        if (idx == min) break;
+        idx -= 1;
+    }
+    if (!found) return error.BadArchive;
+
+    var disk: u16 = 0;
+    var cd_disk: u16 = 0;
+    var on_disk: u16 = 0;
+    var total16: u16 = 0;
+    var cd_size32: u32 = 0;
+    var cd_off32: u32 = 0;
+    if (!preR16(src, eocd + 4, &disk)) return error.BadArchive;
+    if (!preR16(src, eocd + 6, &cd_disk)) return error.BadArchive;
+    if (!preR16(src, eocd + 8, &on_disk)) return error.BadArchive;
+    if (!preR16(src, eocd + 10, &total16)) return error.BadArchive;
+    if (!preR32(src, eocd + 12, &cd_size32)) return error.BadArchive;
+    if (!preR32(src, eocd + 16, &cd_off32)) return error.BadArchive;
+
+    if (disk != 0 or cd_disk != 0 or on_disk != total16) return error.BadArchive;
+    if (total16 == 0xFFFF or cd_size32 == 0xFFFFFFFF or cd_off32 == 0xFFFFFFFF) {
+        return error.BadArchive;
+    }
+
+    const total: usize = @intCast(usize, total16);
+    const cd_start: usize = @intCast(usize, cd_off32);
+    const cd_size: usize = @intCast(usize, cd_size32);
+    if (cd_start > src.len or cd_size > src.len - cd_start) return error.BadArchive;
+    const cd_end: usize = cd_start + cd_size;
+    if (cd_end > eocd) return error.BadArchive;
+    if (total > cd_size / 46) return error.BadArchive;
+    if (total > EPUB_MAX_ENTRIES) return error.TooManyEntries;
+
+    var off: usize = cd_start;
+    var i: usize = 0;
+    while (i < total) : (i += 1) {
+        if (off > cd_end or cd_end - off < 46) return error.BadArchive;
+        var sig: u32 = 0;
+        if (!preR32(src, off, &sig)) return error.BadArchive;
+        if (sig != 0x02014B50) return error.BadArchive;
+        var nlen: u16 = 0;
+        var elen: u16 = 0;
+        var clen2: u16 = 0;
+        if (!preR16(src, off + 28, &nlen)) return error.BadArchive;
+        if (!preR16(src, off + 30, &elen)) return error.BadArchive;
+        if (!preR16(src, off + 32, &clen2)) return error.BadArchive;
+        const nl: usize = @intCast(usize, nlen);
+        if (nl > EPUB_MAX_NAME) return error.TooManyEntries;
+        const rec_end: usize = off + 46 + nl + @intCast(usize, elen) + @intCast(usize, clen2);
+        if (rec_end > cd_end) return error.BadArchive;
+        off = rec_end;
+    }
+    return;
+}
+
 fn mapZipListError(e: std_zip.ZipError) EpubError {
     if (e == error.OutOfMemory) return error.OutOfMemory;
     if (e == error.TooLarge) return error.ArchiveTooLarge;
@@ -422,9 +523,11 @@ fn mapZipListError(e: std_zip.ZipError) EpubError {
 
 fn listValidated(arena: *std_arena.Arena, archive_bytes: []const u8) EpubError![]IndexedEntry {
     if (archive_bytes.len > EPUB_ARCHIVE_MAX) return error.ArchiveTooLarge;
+    try prescanZipCaps(archive_bytes);
     const entries = std_zip.list(archive_bytes, arena) catch |e| {
         return mapZipListError(e);
     };
+
     if (entries.len > EPUB_MAX_ENTRIES) return error.TooManyEntries;
     var total: usize = 0;
     var i: usize = 0;

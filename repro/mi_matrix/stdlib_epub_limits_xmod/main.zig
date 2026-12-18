@@ -216,6 +216,12 @@ pub fn main() void {
     specs[3] = .{ .name = "C:/evil.txt", .data = "x", .method = 0 };
     len = zgen.build(g_arch[0..], specs[0..4]);
     expectOpenErr(g_arch[0..len], error.BadArchive, "entry drive path");
+    specs[3] = .{ .name = "./C:/evil.txt", .data = "x", .method = 0 };
+    len = zgen.build(g_arch[0..], specs[0..4]);
+    expectOpenErr(g_arch[0..len], error.BadArchive, "entry dot-slash drive path");
+    specs[3] = .{ .name = ".//C:/evil.txt", .data = "x", .method = 0 };
+    len = zgen.build(g_arch[0..], specs[0..4]);
+    expectOpenErr(g_arch[0..len], error.BadArchive, "entry dot-slash-double drive path");
     specs[3] = .{ .name = "OEBPS\\evil.txt", .data = "x", .method = 0 };
     len = zgen.build(g_arch[0..], specs[0..4]);
     expectOpenErr(g_arch[0..len], error.BadArchive, "entry backslash path");
@@ -234,15 +240,16 @@ pub fn main() void {
     ck(eq(norm_book.chapters[0].href, "OEBPS/Text/ch.xhtml"), "normalized manifest href");
     extractOk(g_arch[0..len], norm_book, 0, "<p>ok</p>", "extract normalized entry");
 
-    // Entry caps.
+    // Entry caps (and GC5: checked before arena allocation).
     len = zgen.buildMany(g_arch[0..], 2049);
     expectOpenErr(g_arch[0..len], error.TooManyEntries, "entry count cap");
+    ck(eq(tinyTag(g_arch[0..len]), "TooManyEntries"), "entry count cap before allocation");
     var longname: [300]u8 = undefined;
     var li: usize = 0;
     while (li < 257) : (li += 1) longname[li] = 'a';
     len = buildOne(longname[0..257], "x");
     expectOpenErr(g_arch[0..len], error.TooManyEntries, "entry name cap");
-
+    ck(eq(tinyTag(g_arch[0..len]), "TooManyEntries"), "entry name cap before allocation");
     // Archive size cap checked before ZIP parse.
     expectOpenErr(g_arch[0..epub.EPUB_ARCHIVE_MAX + 1], error.ArchiveTooLarge, "archive cap");
 
