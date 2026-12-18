@@ -487,3 +487,12 @@ stdlib_test/noise_lz4_usage
 stdlib_test/net_stream_usage
 stdlib_test/os_time_usage
 stdlib_test/physics_usage
+repro/mi_matrix/stdlib_xml_parser_xmod
+repro/mi_matrix/stdlib_xml_carry_xmod
+repro/mi_matrix/stdlib_xml_attrs_xmod
+repro/mi_matrix/stdlib_xml_ns_xmod
+repro/mi_matrix/stdlib_xml_security_xmod
+repro/mi_matrix/stdlib_xml_encoding_xmod
+repro/mi_matrix/stdlib_xml_limits_xmod
+repro/mi_matrix/stdlib_xml_fuzz_xmod
+repro/mi_matrix/stdlib_xml_perf_xmod
