@@ -109,15 +109,25 @@ pub const W_CONFIRM_MSG: u16 = 72;
 pub const W_CONFIRM_OK: u16 = 73;
 pub const W_CONFIRM_CANCEL: u16 = 74;
 
+pub const DISPLAY_POOL_CAP: usize = 19456;
+pub const HREF_POOL_CAP: usize = 24576;
+
 pub const PaneList = struct {
     table: std_ui.TableModel,
-    names: [MAX_LIST * NAME_MAX]u8,
-    name_len: [MAX_LIST]u8,
     sizes: [MAX_LIST]u64,
-    dates: [MAX_LIST * DATE_MAX]u8,
-    date_len: [MAX_LIST]u8,
+    date_code: [MAX_LIST]u16,
+    name_off: [MAX_LIST]u16,
+    name_len: [MAX_LIST]u8,
+    href_off: [MAX_LIST]u16,
+    href_len: [MAX_LIST]u8,
+    local_off: [MAX_LIST]u16,
+    local_len: [MAX_LIST]u8,
     flags: [MAX_LIST]u8,
     count: u16,
+    display_used: u16,
+    href_used: u16,
+    display_pool: [DISPLAY_POOL_CAP]u8,
+    href_pool: [HREF_POOL_CAP]u8,
 };
 
 pub const State = struct {
@@ -239,44 +249,78 @@ pub fn eqNoCase(a: []const u8, b: []const u8) bool {
 }
 
 pub fn paneName(p: *const PaneList, i: usize) []const u8 {
-    const off = i * NAME_MAX;
+    const off: usize = @intCast(usize, p.name_off[i]);
     const ln: usize = @intCast(usize, p.name_len[i]);
-    return p.names[off .. off + ln];
+    return p.display_pool[off .. off + ln];
 }
 
-pub fn paneDate(p: *const PaneList, i: usize) []const u8 {
-    const off = i * DATE_MAX;
-    const ln: usize = @intCast(usize, p.date_len[i]);
-    return p.dates[off .. off + ln];
+pub fn paneHref(p: *const PaneList, i: usize) []const u8 {
+    if (i >= @intCast(usize, p.count)) return "";
+    const off: usize = @intCast(usize, p.href_off[i]);
+    const ln: usize = @intCast(usize, p.href_len[i]);
+    return p.href_pool[off .. off + ln];
+}
+
+pub fn paneLocalName(p: *const PaneList, i: usize) []const u8 {
+    if (i >= @intCast(usize, p.count)) return "";
+    if (p.local_len[i] == 0) return paneName(p, i);
+    const off: usize = @intCast(usize, p.local_off[i]);
+    const ln: usize = @intCast(usize, p.local_len[i]);
+    return p.display_pool[off .. off + ln];
+}
+
+pub fn paneDateCode(p: *const PaneList, i: usize) u16 {
+    if (i >= @intCast(usize, p.count)) return 0;
+    return p.date_code[i];
 }
 
 pub fn paneClear(p: *PaneList) void {
     p.count = 0;
+    p.display_used = 0;
+    p.href_used = 0;
     p.table.selected = 0;
     p.table.top_row = 0;
 }
 
-pub fn paneAdd(p: *PaneList, name: []const u8, date: []const u8, size: u64, flags: u8) bool {
+fn paneAddFull(p: *PaneList, name: []const u8, href: []const u8, local: []const u8, date_code: u16, size: u64, flags: u8) bool {
     if (p.count >= @intCast(u16, MAX_LIST)) return false;
+    if (name.len > 255 or href.len > 255 or local.len > 255) return false;
+    const du: usize = @intCast(usize, p.display_used);
+    const hu: usize = @intCast(usize, p.href_used);
+    if (du + name.len + local.len > DISPLAY_POOL_CAP) return false;
+    if (hu + href.len > HREF_POOL_CAP) return false;
     const idx: usize = @intCast(usize, p.count);
-    const noff = idx * NAME_MAX;
-    const doff = idx * DATE_MAX;
-    p.name_len[idx] = @intCast(u8, copyBytes(p.names[noff .. noff + NAME_MAX], name));
-    p.date_len[idx] = @intCast(u8, copyBytes(p.dates[doff .. doff + DATE_MAX], date));
+    p.name_off[idx] = @intCast(u16, du);
+    p.name_len[idx] = @intCast(u8, copyBytes(p.display_pool[du .. du + name.len], name));
+    p.local_off[idx] = @intCast(u16, du + name.len);
+    p.local_len[idx] = @intCast(u8, copyBytes(p.display_pool[du + name.len .. du + name.len + local.len], local));
+    p.display_used = @intCast(u16, du + name.len + local.len);
+    p.href_off[idx] = @intCast(u16, hu);
+    p.href_len[idx] = @intCast(u8, copyBytes(p.href_pool[hu .. hu + href.len], href));
+    p.href_used = @intCast(u16, hu + href.len);
+    p.date_code[idx] = date_code;
     p.sizes[idx] = size;
     p.flags[idx] = flags;
     p.count += 1;
     return true;
 }
 
+pub fn paneAdd(p: *PaneList, name: []const u8, date_code: u16, size: u64, flags: u8) bool {
+    return paneAddFull(p, name, "", "", date_code, size, flags);
+}
+
+pub fn paneAddRemote(p: *PaneList, name: []const u8, href: []const u8, local: []const u8, date_code: u16, size: u64, flags: u8) bool {
+    return paneAddFull(p, name, href, local, date_code, size, flags);
+}
+
 pub fn paneAddParent(p: *PaneList) void {
-    _ = paneAdd(p, "..", "", 0, PF_DIR | PF_PARENT);
+    _ = paneAdd(p, "..", 0, 0, PF_DIR | PF_PARENT);
 }
 
 pub fn paneAddPlaceholder(p: *PaneList, msg: []const u8, is_error: bool) void {
     var fl: u8 = PF_PLACEHOLDER;
     if (is_error) fl |= PF_ERROR;
-    _ = paneAdd(p, msg, "", 0, fl);
+    _ = paneAdd(p, msg, 0, 0, fl);
 }
 
 pub fn paneFind(p: *const PaneList, name: []const u8) ?u16 {
@@ -289,20 +333,30 @@ pub fn paneFind(p: *const PaneList, name: []const u8) ?u16 {
     return null;
 }
 
+pub fn paneFindHref(p: *const PaneList, href: []const u8) ?u16 {
+    if (href.len == 0) return null;
+    var i: usize = 0;
+    while (i < @intCast(usize, p.count)) : (i += 1) {
+        const fl = p.flags[i];
+        if ((fl & (PF_PLACEHOLDER | PF_PARENT)) != 0) continue;
+        const h = paneHref(p, i);
+        if (h.len == 0) continue;
+        if (eqNoCase(h, href)) return @intCast(u16, i);
+    }
+    return null;
+}
+
 pub fn paneRemoveAt(p: *PaneList, idx: usize) void {
     if (idx >= @intCast(usize, p.count)) return;
     var i = idx;
     while (i + 1 < @intCast(usize, p.count)) : (i += 1) {
-        const dst_noff = i * NAME_MAX;
-        const src_noff = (i + 1) * NAME_MAX;
-        const dst_doff = i * DATE_MAX;
-        const src_doff = (i + 1) * DATE_MAX;
-        var k: usize = 0;
-        while (k < NAME_MAX) : (k += 1) p.names[dst_noff + k] = p.names[src_noff + k];
-        k = 0;
-        while (k < DATE_MAX) : (k += 1) p.dates[dst_doff + k] = p.dates[src_doff + k];
+        p.name_off[i] = p.name_off[i + 1];
         p.name_len[i] = p.name_len[i + 1];
-        p.date_len[i] = p.date_len[i + 1];
+        p.href_off[i] = p.href_off[i + 1];
+        p.href_len[i] = p.href_len[i + 1];
+        p.local_off[i] = p.local_off[i + 1];
+        p.local_len[i] = p.local_len[i + 1];
+        p.date_code[i] = p.date_code[i + 1];
         p.sizes[i] = p.sizes[i + 1];
         p.flags[i] = p.flags[i + 1];
     }
@@ -313,58 +367,82 @@ pub fn paneRemoveAt(p: *PaneList, idx: usize) void {
     if (p.table.selected >= @intCast(u32, p.count)) p.table.selected = 0;
 }
 
-pub fn paneUpsert(p: *PaneList, name: []const u8, date: []const u8, size: u64, flags: u8) void {
-    if (paneFind(p, name)) |idx| {
-        const i: usize = @intCast(usize, idx);
-        const noff = i * NAME_MAX;
-        const doff = i * DATE_MAX;
-        p.name_len[i] = @intCast(u8, copyBytes(p.names[noff .. noff + NAME_MAX], name));
-        p.date_len[i] = @intCast(u8, copyBytes(p.dates[doff .. doff + DATE_MAX], date));
+fn paneAllocStrings(p: *PaneList, idx: usize, name: []const u8, href: []const u8, local: []const u8) bool {
+    if (name.len > 255 or href.len > 255 or local.len > 255) return false;
+    const du: usize = @intCast(usize, p.display_used);
+    const hu: usize = @intCast(usize, p.href_used);
+    if (du + name.len + local.len > DISPLAY_POOL_CAP) return false;
+    if (hu + href.len > HREF_POOL_CAP) return false;
+    p.name_off[idx] = @intCast(u16, du);
+    p.name_len[idx] = @intCast(u8, copyBytes(p.display_pool[du .. du + name.len], name));
+    p.local_off[idx] = @intCast(u16, du + name.len);
+    p.local_len[idx] = @intCast(u8, copyBytes(p.display_pool[du + name.len .. du + name.len + local.len], local));
+    p.display_used = @intCast(u16, du + name.len + local.len);
+    p.href_off[idx] = @intCast(u16, hu);
+    p.href_len[idx] = @intCast(u8, copyBytes(p.href_pool[hu .. hu + href.len], href));
+    p.href_used = @intCast(u16, hu + href.len);
+    return true;
+}
+
+pub fn paneUpsertRemote(p: *PaneList, name: []const u8, href: []const u8, local: []const u8, date_code: u16, size: u64, flags: u8) void {
+    var found: i32 = -1;
+    if (paneFindHref(p, href)) |hidx| {
+        found = @intCast(i32, hidx);
+    } else if (paneFind(p, name)) |nidx| {
+        found = @intCast(i32, nidx);
+    }
+    if (found >= 0) {
+        const i: usize = @intCast(usize, found);
+        _ = paneAllocStrings(p, i, name, href, local);
+        p.date_code[i] = date_code;
         p.sizes[i] = size;
         p.flags[i] = (p.flags[i] & PF_MARKED) | flags;
         return;
     }
-    // Insert before a trailing placeholder if present.
     if (p.count > 0) {
         const last: usize = @intCast(usize, p.count - 1);
         if ((p.flags[last] & PF_PLACEHOLDER) != 0) {
-            var tmp_noff = last * NAME_MAX;
-            var tmp_name: [NAME_MAX]u8 = undefined;
-            var tmp_nlen: u8 = p.name_len[last];
-            var k: usize = 0;
-            while (k < NAME_MAX) : (k += 1) tmp_name[k] = p.names[tmp_noff + k];
-            var tmp_date: [DATE_MAX]u8 = undefined;
-            var tmp_dlen: u8 = p.date_len[last];
-            var doff = last * DATE_MAX;
-            k = 0;
-            while (k < DATE_MAX) : (k += 1) tmp_date[k] = p.dates[doff + k];
-            const tmp_size = p.sizes[last];
-            const tmp_flags = p.flags[last];
-            p.name_len[last] = 0;
-            p.date_len[last] = 0;
-            p.sizes[last] = 0;
-            p.flags[last] = 0;
+            const t_name_off = p.name_off[last];
+            const t_name_len = p.name_len[last];
+            const t_href_off = p.href_off[last];
+            const t_href_len = p.href_len[last];
+            const t_local_off = p.local_off[last];
+            const t_local_len = p.local_len[last];
+            const t_date = p.date_code[last];
+            const t_size = p.sizes[last];
+            const t_flags = p.flags[last];
             p.count -= 1;
-            _ = paneAdd(p, name, date, size, flags);
-            // Re-append placeholder.
+            if (!paneAddFull(p, name, href, local, date_code, size, flags)) {
+                const li: usize = @intCast(usize, p.count);
+                p.name_off[li] = t_name_off;
+                p.name_len[li] = t_name_len;
+                p.href_off[li] = t_href_off;
+                p.href_len[li] = t_href_len;
+                p.local_off[li] = t_local_off;
+                p.local_len[li] = t_local_len;
+                p.date_code[li] = t_date;
+                p.sizes[li] = t_size;
+                p.flags[li] = t_flags;
+                p.count += 1;
+                return;
+            }
             if (p.count < @intCast(u16, MAX_LIST)) {
                 const pi: usize = @intCast(usize, p.count);
-                noff = pi * NAME_MAX;
-                doff = pi * DATE_MAX;
-                k = 0;
-                while (k < NAME_MAX) : (k += 1) p.names[noff + k] = tmp_name[k];
-                p.name_len[pi] = tmp_nlen;
-                k = 0;
-                while (k < DATE_MAX) : (k += 1) p.dates[doff + k] = tmp_date[k];
-                p.date_len[pi] = tmp_dlen;
-                p.sizes[pi] = tmp_size;
-                p.flags[pi] = tmp_flags;
+                p.name_off[pi] = t_name_off;
+                p.name_len[pi] = t_name_len;
+                p.href_off[pi] = t_href_off;
+                p.href_len[pi] = t_href_len;
+                p.local_off[pi] = t_local_off;
+                p.local_len[pi] = t_local_len;
+                p.date_code[pi] = t_date;
+                p.sizes[pi] = t_size;
+                p.flags[pi] = t_flags;
                 p.count += 1;
             }
             return;
         }
     }
-    _ = paneAdd(p, name, date, size, flags);
+    _ = paneAddFull(p, name, href, local, date_code, size, flags);
 }
 
 pub fn paneCountMarked(p: *const PaneList) u32 {
@@ -415,10 +493,17 @@ pub fn paneIsReal(p: *const PaneList, idx: usize) bool {
 
 pub fn initPane(p: *PaneList, widths: [3]u16) void {
     p.count = 0;
+    p.display_used = 0;
+    p.href_used = 0;
     var i: usize = 0;
     while (i < MAX_LIST) : (i += 1) {
+        p.name_off[i] = 0;
         p.name_len[i] = 0;
-        p.date_len[i] = 0;
+        p.href_off[i] = 0;
+        p.href_len[i] = 0;
+        p.local_off[i] = 0;
+        p.local_len[i] = 0;
+        p.date_code[i] = 0;
         p.sizes[i] = 0;
         p.flags[i] = 0;
     }
@@ -449,6 +534,16 @@ pub fn initPane(p: *PaneList, widths: [3]u16) void {
     p.table.headers[0] = "Name";
     p.table.headers[1] = "Size";
     p.table.headers[2] = "Date";
+}
+
+pub fn paneVisibleRows(s: *State) usize {
+    const id: u16 = if (s.active_pane == 1) W_PANE_R else W_PANE_L;
+    if (findWidgetIndex(s, id)) |idx| {
+        const h = s.ui.widgets[idx].h;
+        if (h <= 1) return 1;
+        return @intCast(usize, h - 1);
+    }
+    return 30;
 }
 
 fn putU32(buf: []u8, pos: *usize, v_in: u32) void {
@@ -530,6 +625,26 @@ pub fn dateFromRfc1123(raw: []const u8, out: []u8) usize {
         return 2;
     };
     return dateFromUnix(unix, out);
+}
+
+pub fn dateCodeFromUnix(unix: i64) u16 {
+    const st = std_time.unixToSystemTime(unix) catch return 0;
+    return @intCast(u16, st.month * 100 + st.day);
+}
+
+pub fn dateCodeFromRfc1123(raw: []const u8) u16 {
+    const unix = std_time.parseRfc1123HttpDate(raw) orelse return 0;
+    return dateCodeFromUnix(unix);
+}
+
+pub fn formatDateCode(code: u16, out: []u8) usize {
+    if (code == 0 or out.len < 5) return 0;
+    const m: i32 = @intCast(i32, code / 100);
+    const d: i32 = @intCast(i32, code % 100);
+    twoDigits(m, out[0..2]);
+    out[2] = '-';
+    twoDigits(d, out[3..5]);
+    return 5;
 }
 
 pub fn formatSizeCompact(v: u64, out: []u8) usize {
@@ -718,9 +833,10 @@ fn paneRenderFn(ctx: *void, row: u32, cells: []std_ui.Cell) u32 {
         sl = formatSizeCompact(p.sizes[idx], sbuf[0..]);
     }
     rightText(cells, 30, 9, sbuf[0..sl], fg, token_panel);
-    const d = paneDate(p, idx);
-    if (d.len > 0 and cells.len > 40) {
-        _ = putTextCells(cells, 40, 9, d, token_muted, token_panel);
+    var dbuf: [8]u8 = undefined;
+    const dl = formatDateCode(p.date_code[idx], dbuf[0..]);
+    if (dl > 0 and cells.len > 40) {
+        _ = putTextCells(cells, 40, 9, dbuf[0..dl], token_muted, token_panel);
     }
     return @intCast(u32, cells.len);
 }

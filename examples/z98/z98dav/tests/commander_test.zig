@@ -1113,6 +1113,184 @@ fn testActiveCancelTimeoutRate() void {
     ck("queue memory <=64KB", @sizeOf(queue.Queue) <= 65536);
 }
 
+fn makeNumberedFiles(dir: []const u8, count: usize) void {
+    mkdirP(dir);
+    var i: usize = 0;
+    while (i < count) : (i += 1) {
+        var name: [16]u8 = undefined;
+        name[0] = 'f';
+        name[1] = @intCast(u8, 48 + ((i / 1000) % 10));
+        name[2] = @intCast(u8, 48 + ((i / 100) % 10));
+        name[3] = @intCast(u8, 48 + ((i / 10) % 10));
+        name[4] = @intCast(u8, 48 + (i % 10));
+        name[5] = '.';
+        name[6] = 't';
+        name[7] = 'x';
+        name[8] = 't';
+        var pbuf: [512]u8 = undefined;
+        const p = joinPath(dir, name[0..9], pbuf[0..]) orelse continue;
+        writeFile(p, "x");
+    }
+}
+
+fn testHrefAliasAndLongNames() void {
+    resetFix();
+    const alias = fixture("cmd_list_alias.http");
+    const sub = fixture("cmd_list_alias_sub.http");
+    const hello = fixture("get_hello_world.http");
+    const put_resp = fixture("put_created.http");
+    mkdirP("loc_alias");
+    writeFile("loc_alias/real file.txt", "newdata");
+    removeFile("loc_alias/FRIENDLY.TXT");
+    removeFile("loc_alias/A-VERY-L.TXT");
+    g_ex[0] = mock_http.Exchange{ .request = "", .response = alias };
+    g_ex[1] = mock_http.Exchange{ .request = "", .response = sub };
+    g_ex[2] = mock_http.Exchange{ .request = "", .response = alias };
+    g_ex[3] = mock_http.Exchange{ .request = "", .response = hello };
+    g_ex[4] = mock_http.Exchange{ .request = "", .response = put_resp };
+    mockSetup(5);
+    initApp("loc_alias", "cmd_alias.cred");
+    var now: u32 = 16000;
+    now = connect(URL_DAV, USER, PASS, false, now) + 100;
+    ck("href alias: self filtered by href even with alias displayname", ui.paneFind(&g_state.right, "Not The Root") == null and g_state.right.count == 4);
+    const fidx: usize = @intCast(usize, ui.paneFind(&g_state.right, "Friendly.txt") orelse 999);
+    ck("href alias: display name separate, href stored decoded", fidx < 4 and eq(ui.paneHref(&g_state.right, fidx), "real file.txt") and eq(ui.paneLocalName(&g_state.right, fidx), "FRIENDLY.TXT"));
+    const didx: usize = @intCast(usize, ui.paneFind(&g_state.right, "Documents") orelse 999);
+    ck("href alias: dir href differs from display", didx < 4 and eq(ui.paneHref(&g_state.right, didx), "dir one"));
+    const lidx: usize = @intCast(usize, ui.paneFindHref(&g_state.right, "longreal.txt") orelse 999);
+    ck("href alias: long display stored beyond 40 bytes", lidx < 4 and ui.paneName(&g_state.right, lidx).len > 40);
+    ck("href alias: long local 8.3 name separate", lidx < 4 and eq(ui.paneHref(&g_state.right, lidx), "longreal.txt") and eq(ui.paneLocalName(&g_state.right, lidx), "A-VERY-L.TXT"));
+    keyEv(std_ui.KEY_HOME, 0, now);
+    keyEv(std_ui.KEY_DOWN, 0, now + 10);
+    keyEv(std_ui.KEY_DOWN, 0, now + 20);
+    keyEv(std_ui.KEY_ENTER, 0, now + 30);
+    ck("href alias: Enter dir requests encoded href path", mock_http.openCount(&g_mock) == 2 and contains(mock_http.requestAt(&g_mock, 1), "PROPFIND /dav/dir%20one/ HTTP/1.1\r\n"));
+    ck("href alias: sub self filtered by href", ui.paneFind(&g_state.right, "Alias Self") == null);
+    const ridx: usize = @intCast(usize, ui.paneFind(&g_state.right, "Readme Alias") orelse 999);
+    ck("href alias: nested href stored relative to base", ridx < 4 and eq(ui.paneHref(&g_state.right, ridx), "dir one/read me.txt"));
+    keyEv(std_ui.KEY_HOME, 0, now + 40);
+    keyEv(std_ui.KEY_ENTER, 0, now + 50);
+    ck("href alias: parent lists root again", mock_http.openCount(&g_mock) == 3);
+    keyEv(std_ui.KEY_HOME, 0, now + 60);
+    keyEv(std_ui.KEY_DOWN, 0, now + 70);
+    keyEv(std_ui.KEY_ENTER, 0, now + 80);
+    tickEv(now + 90);
+    ck("href alias: GET uses href path", mock_http.openCount(&g_mock) == 4 and contains(mock_http.requestAt(&g_mock, 3), "GET /dav/real%20file.txt HTTP/1.1\r\n"));
+    ck("href alias: local name used from display", file_mod.exists("loc_alias/FRIENDLY.TXT"));
+    keyEv(std_ui.KEY_END, 0, now + 100);
+    keyEv(std_ui_keys.KEY_F5, 0, now + 110);
+    tickEv(now + 120);
+    ck("href alias: upload conflict matches href basename", g_state.modal == ui.MODAL_CONFLICT);
+    charEv('o', now + 130);
+    tickEv(now + 140);
+    ck("href alias: overwrite PUT uses encoded href", mock_http.openCount(&g_mock) == 5 and contains(mock_http.requestAt(&g_mock, 4), "PUT /dav/real%20file.txt HTTP/1.1\r\n"));
+}
+
+fn testRemoteMultiDelete() void {
+    resetFix();
+    const multi = fixture("cmd_list_multi.http");
+    const del = fixture("delete_nocontent.http");
+    mkdirP("loc_md");
+    g_ex[0] = mock_http.Exchange{ .request = "", .response = multi };
+    g_ex[1] = mock_http.Exchange{ .request = "", .response = del };
+    g_ex[2] = mock_http.Exchange{ .request = "", .response = del };
+    g_ex[3] = mock_http.Exchange{ .request = "", .response = del };
+    mockSetup(4);
+    initApp("loc_md", "cmd_md.cred");
+    var now: u32 = 17000;
+    now = connect(URL_DAV, USER, PASS, false, now) + 100;
+    keyEv(0x41, std_ui.MOD_CTRL, now);
+    ck("multi delete: 3 marked remote entries", ui.paneCountMarked(&g_state.right) == 3);
+    keyEv(std_ui_keys.KEY_F8, 0, now + 10);
+    ck("multi delete: confirm count 3", g_state.modal == ui.MODAL_CONFIRM and screenHas("Delete 3 item(s)"));
+    charEv('y', now + 20);
+    ck("multi delete: requests all 3 targets", mock_http.openCount(&g_mock) == 4 and contains(mock_http.requestAt(&g_mock, 1), "DELETE /dav/one.txt HTTP/1.1\r\n") and contains(mock_http.requestAt(&g_mock, 2), "DELETE /dav/two.txt HTTP/1.1\r\n") and contains(mock_http.requestAt(&g_mock, 3), "DELETE /dav/three.txt HTTP/1.1\r\n"));
+    ck("multi delete: all removed from remote pane", ui.paneFind(&g_state.right, "one.txt") == null and ui.paneFind(&g_state.right, "two.txt") == null and ui.paneFind(&g_state.right, "three.txt") == null and g_state.right.count == 1);
+}
+
+fn testLocalRename83() void {
+    resetFix();
+    const doc = fixture("cmd_list_document.http");
+    const hello = fixture("get_hello_world.http");
+    mkdirP("loc_rn");
+    writeFile("loc_rn/DOCUMENT.TXT", "old");
+    removeFile("loc_rn/DOCUME~1.TXT");
+    g_ex[0] = mock_http.Exchange{ .request = "", .response = doc };
+    g_ex[1] = mock_http.Exchange{ .request = "", .response = hello };
+    mockSetup(2);
+    initApp("loc_rn", "cmd_rn.cred");
+    var now: u32 = 18000;
+    now = connect(URL_DAV, USER, PASS, false, now) + 100;
+    keyEv(std_ui.KEY_HOME, 0, now);
+    keyEv(std_ui.KEY_DOWN, 0, now + 10);
+    keyEv(std_ui_keys.KEY_F5, 0, now + 20);
+    tickEv(now + 30);
+    ck("local rename 83: conflict modal", g_state.modal == ui.MODAL_CONFLICT);
+    charEv('r', now + 40);
+    tickEv(now + 50);
+    ck("local rename 83: truncated ~1 candidate <=12", file_mod.exists("loc_rn/DOCUME~1.TXT") and g_state.queue.items[0].dst_name_len <= 12);
+    var ebuf: [1]u8 = undefined;
+    const got = file_mod.readAll(&g_arena, "loc_rn/DOCUMENT.TXT") catch ebuf[0..0];
+    ck("local rename 83: original preserved", eq(got, "old"));
+}
+
+fn testVisibleRows30() void {
+    makeNumberedFiles("loc_many", 35);
+    mockSetup(0);
+    initApp("loc_many", "cmd_many.cred");
+    ck("visible rows derived 30", ui.paneVisibleRows(&g_state) == 30);
+    keyEv(std_ui.KEY_HOME, 0, 100);
+    keyEv(std_ui.KEY_DOWN, 0, 110);
+    keyEv(std_ui_keys.KEY_PGDN, 0, 120);
+    ck("visible rows: PgDn moves 30 rows", g_state.left.table.selected == 31 and g_state.left.table.top_row == 2);
+    keyEv(std_ui_keys.KEY_PGUP, 0, 130);
+    ck("visible rows: PgUp moves 30 rows", g_state.left.table.selected == 1 and g_state.left.table.top_row == 1);
+    keyEv(std_ui.KEY_HOME, 0, 140);
+    keyEv(std_ui.KEY_END, 0, 150);
+    keyEv(0x41, std_ui.MOD_CTRL, 160);
+    ck("visible rows: Ctrl+A marks 30 visible rows", ui.paneCountMarked(&g_state.left) == 30);
+}
+
+fn testLocalCapTruncation() void {
+    makeNumberedFiles("loc_cap", 1010);
+    mockSetup(0);
+    initApp("loc_cap", "cmd_cap.cred");
+    ck("local cap: count capped at 1008", g_state.left.count == 1008);
+    ck("local cap: truncation notice set", screenHas("Listing truncated at 1008 entries."));
+    ck("local cap: arena growth contained", g_arena.used <= 4096);
+}
+
+fn testEnterCurrentWithMarks() void {
+    resetFix();
+    const multi = fixture("cmd_list_multi.http");
+    const hello = fixture("get_hello_world.http");
+    mkdirP("loc_single");
+    removeFile("loc_single/ONE.TXT");
+    removeFile("loc_single/TWO.TXT");
+    removeFile("loc_single/THREE.TXT");
+    g_ex[0] = mock_http.Exchange{ .request = "", .response = multi };
+    g_ex[1] = mock_http.Exchange{ .request = "", .response = hello };
+    mockSetup(2);
+    initApp("loc_single", "cmd_single.cred");
+    var now: u32 = 19000;
+    now = connect(URL_DAV, USER, PASS, false, now) + 100;
+    keyEv(std_ui.KEY_HOME, 0, now);
+    keyEv(std_ui.KEY_DOWN, 0, now + 10);
+    keyEv(std_ui_keys.KEY_INSERT, 0, now + 20);
+    keyEv(std_ui.KEY_DOWN, 0, now + 30);
+    keyEv(std_ui_keys.KEY_INSERT, 0, now + 40);
+    ck("Enter single: marks present", ui.paneCountMarked(&g_state.right) == 2);
+    keyEv(std_ui.KEY_HOME, 0, now + 50);
+    keyEv(std_ui.KEY_DOWN, 0, now + 60);
+    keyEv(std_ui.KEY_DOWN, 0, now + 70);
+    keyEv(std_ui.KEY_ENTER, 0, now + 80);
+    ck("Enter single: only current file queued despite marks", g_state.queue.count == 1);
+    tickEv(now + 90);
+    ck("Enter single: GET current row only", mock_http.openCount(&g_mock) == 2 and contains(mock_http.requestAt(&g_mock, 1), "GET /dav/two.txt HTTP/1.1\r\n"));
+    ck("Enter single: current downloaded not marked", file_mod.exists("loc_single/TWO.TXT") and !file_mod.exists("loc_single/ONE.TXT") and !file_mod.exists("loc_single/THREE.TXT"));
+    ck("Enter single: marks retained", ui.paneCountMarked(&g_state.right) == 2);
+}
+
 pub fn main(argc: i32, argv: [*][*]u8) void {
     std.os.initArgs(argc, argv);
     if (std.os.argc() < 2) {
@@ -1132,6 +1310,12 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     testRemoteOps();
     testConflictSkip();
     testActiveCancelTimeoutRate();
+    testHrefAliasAndLongNames();
+    testRemoteMultiDelete();
+    testLocalRename83();
+    testVisibleRows30();
+    testLocalCapTruncation();
+    testEnterCurrentWithMarks();
     if (g_fail != 0) {
         out("commander_test FAIL\n");
         std.os.exit(1);

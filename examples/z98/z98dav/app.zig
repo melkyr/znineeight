@@ -132,6 +132,21 @@ fn joinRemoteC(dir: []const u8, name: []const u8, out: []u8) []const u8 {
     return joinRemote(dir, name, out) orelse out[0..0];
 }
 
+fn replaceRemoteLeaf(old_path: []const u8, new_name: []const u8, out: []u8) ?[]const u8 {
+    var prefix: usize = 0;
+    var i: usize = 0;
+    while (i < old_path.len) : (i += 1) {
+        if (old_path[i] == '/') prefix = i + 1;
+    }
+    const need = prefix + new_name.len;
+    if (need > out.len) return null;
+    i = 0;
+    while (i < prefix) : (i += 1) out[i] = old_path[i];
+    i = 0;
+    while (i < new_name.len) : (i += 1) out[prefix + i] = new_name[i];
+    return out[0..need];
+}
+
 fn baseName(path: []const u8) []const u8 {
     var i: usize = path.len;
     while (i > 0) : (i -= 1) {
@@ -206,36 +221,15 @@ fn localMkdirOne(path: []const u8) bool {
 
 fn swapPaneEntries(p: *ui.PaneList, a: usize, b: usize) void {
     if (a == b) return;
-    var tn: [ui.NAME_MAX]u8 = undefined;
-    const ao = a * ui.NAME_MAX;
-    const bo = b * ui.NAME_MAX;
-    var k: usize = 0;
-    while (k < ui.NAME_MAX) : (k += 1) {
-        tn[k] = p.names[ao + k];
-        p.names[ao + k] = p.names[bo + k];
-        p.names[bo + k] = tn[k];
-    }
-    const nl = p.name_len[a];
-    p.name_len[a] = p.name_len[b];
-    p.name_len[b] = nl;
-    var td: [ui.DATE_MAX]u8 = undefined;
-    const ado = a * ui.DATE_MAX;
-    const bdo = b * ui.DATE_MAX;
-    k = 0;
-    while (k < ui.DATE_MAX) : (k += 1) {
-        td[k] = p.dates[ado + k];
-        p.dates[ado + k] = p.dates[bdo + k];
-        p.dates[bdo + k] = td[k];
-    }
-    const dl = p.date_len[a];
-    p.date_len[a] = p.date_len[b];
-    p.date_len[b] = dl;
-    const sz = p.sizes[a];
-    p.sizes[a] = p.sizes[b];
-    p.sizes[b] = sz;
-    const fl = p.flags[a];
-    p.flags[a] = p.flags[b];
-    p.flags[b] = fl;
+    const nl = p.name_len[a]; p.name_len[a] = p.name_len[b]; p.name_len[b] = nl;
+    const no = p.name_off[a]; p.name_off[a] = p.name_off[b]; p.name_off[b] = no;
+    const hl = p.href_len[a]; p.href_len[a] = p.href_len[b]; p.href_len[b] = hl;
+    const ho = p.href_off[a]; p.href_off[a] = p.href_off[b]; p.href_off[b] = ho;
+    const ll = p.local_len[a]; p.local_len[a] = p.local_len[b]; p.local_len[b] = ll;
+    const lo = p.local_off[a]; p.local_off[a] = p.local_off[b]; p.local_off[b] = lo;
+    const dc = p.date_code[a]; p.date_code[a] = p.date_code[b]; p.date_code[b] = dc;
+    const sz = p.sizes[a]; p.sizes[a] = p.sizes[b]; p.sizes[b] = sz;
+    const fl = p.flags[a]; p.flags[a] = p.flags[b]; p.flags[b] = fl;
 }
 
 fn sortRealLocal(p: *ui.PaneList, first: usize, count: usize) void {
@@ -283,8 +277,16 @@ pub fn loadLocal(s: *State) void {
         s.left.table.selected = 0;
         return;
     };
-    while (true) {
-        var ent = file_mod.readDir(s.arena, &d) catch {
+    var scratch_buf: [1024]u8 = undefined;
+    var scratch = arena_mod.init(scratch_buf[0..]);
+    var truncated = false;
+    while (!truncated) {
+        if (s.left.count >= @intCast(u16, ui.MAX_LIST)) {
+            truncated = true;
+            break;
+        }
+        arena_mod.reset(&scratch);
+        var ent = file_mod.readDir(&scratch, &d) catch {
             break;
         };
         if (ent) |e| {
@@ -292,34 +294,32 @@ pub fn loadLocal(s: *State) void {
             var pbuf: [4096]u8 = undefined;
             const full = joinLocal(root, e.name, pbuf[0..]) orelse continue;
             var size: u64 = 0;
-            var datebuf: [ui.DATE_MAX]u8 = undefined;
-            var dlen: usize = 0;
+            var date_code: u16 = 0;
             var flags: u8 = 0;
             if (e.is_dir) {
                 flags = ui.PF_DIR;
-                datebuf[0] = '-';
-                dlen = 1;
             } else {
                 size = readFileSize(s.arena, full);
                 const mt = file_mod.mtime(full) catch -1;
-                if (mt >= 0) {
-                    dlen = ui.dateFromUnix(mt, datebuf[0..]);
-                } else {
-                    datebuf[0] = '-';
-                    dlen = 1;
-                }
+                if (mt >= 0) date_code = ui.dateCodeFromUnix(mt);
             }
-            if (ui.paneAdd(&s.left, e.name, datebuf[0..dlen], size, flags)) real_count += 1;
+            if (ui.paneAdd(&s.left, e.name, date_code, size, flags)) {
+                real_count += 1;
+            } else {
+                truncated = true;
+                break;
+            }
         } else break;
     }
     file_mod.closeDir(&d);
-    if (real_count == 0) {
+    if (real_count == 0 and !truncated) {
         ui.paneAddPlaceholder(&s.left, "Empty local directory. F5 copy.", false);
-    } else {
+    } else if (real_count > 0) {
         sortRealLocal(&s.left, 1, real_count);
     }
     s.left.table.selected = 0;
     s.left.table.top_row = 0;
+    if (truncated) setError(s, "Listing truncated at 1008 entries.");
 }
 
 fn urlPathPart(href: []const u8, out: []u8) ?[]const u8 {
@@ -358,51 +358,82 @@ fn indexOf(hay: []const u8, needle: []const u8) i32 {
     return -1;
 }
 
-fn stripTrailingSlash(p: []const u8) []const u8 {
-    var n = p.len;
-    while (n > 1 and p[n - 1] == '/') : (n -= 1) {}
-    return p[0..n];
+fn hexVal(c: u8) i32 {
+    if (c >= '0' and c <= '9') return @intCast(i32, c - '0');
+    if (c >= 'a' and c <= 'f') return @intCast(i32, 10 + c - 'a');
+    if (c >= 'A' and c <= 'F') return @intCast(i32, 10 + c - 'A');
+    return -1;
 }
 
-fn expectedRemotePath(s: *State, out: []u8) ?[]const u8 {
-    var bp_buf: [ui.PATH_CAP]u8 = undefined;
-    const base_path = urlPathPart(s.base_url[0..@intCast(usize, s.base_url_len)], bp_buf[0..]) orelse return null;
-    var p: usize = 0;
+fn percentDecodeTo(src: []const u8, out: []u8) ?[]const u8 {
+    var n: usize = 0;
     var i: usize = 0;
-    while (i < base_path.len and p < out.len) : (i += 1) {
-        out[p] = base_path[i];
-        p += 1;
-    }
-    if (p == 0 or out[p - 1] != '/') {
-        if (p < out.len) {
-            out[p] = '/';
-            p += 1;
+    while (i < src.len) {
+        var ch = src[i];
+        if (src[i] == '%' and i + 2 < src.len) {
+            const hi = hexVal(src[i + 1]);
+            const lo = hexVal(src[i + 2]);
+            if (hi >= 0 and lo >= 0) {
+                ch = @intCast(u8, hi * 16 + lo);
+                i += 3;
+            } else {
+                i += 1;
+            }
+        } else {
+            i += 1;
         }
+        if (n >= out.len) return null;
+        out[n] = ch;
+        n += 1;
     }
-    const rp = currentRemotePath(s);
-    i = 0;
-    while (i < rp.len and p < out.len) : (i += 1) {
-        out[p] = rp[i];
-        p += 1;
-    }
-    if (p == 0 or out[p - 1] != '/') {
-        if (p < out.len) {
-            out[p] = '/';
-            p += 1;
+    return out[0..n];
+}
+
+// Convert an Entry.href (normalized absolute URL path, percent-encoded) into a
+// decoded path relative to the configured base URL path. Paths outside the
+// base prefix fall back to their decoded leaf component (safe, in-base).
+fn hrefToRel(s: *State, href: []const u8, out: []u8) ?[]const u8 {
+    var hp_buf: [ui.PATH_CAP]u8 = undefined;
+    const hp = urlPathPart(href, hp_buf[0..]) orelse return null;
+    var bp_buf: [ui.PATH_CAP]u8 = undefined;
+    const bp = urlPathPart(s.base_url[0..@intCast(usize, s.base_url_len)], bp_buf[0..]) orelse return null;
+    var bplen = bp.len;
+    while (bplen > 1 and bp[bplen - 1] == '/') : (bplen -= 1) {}
+    var start: usize = 0;
+    if (bp.len > 0 and bp[0] == '/' and bplen == 1) {
+        start = 1;
+        if (start > hp.len) start = hp.len;
+    } else if (hp.len >= bplen and eqAscii(hp[0..bplen], bp[0..bplen])) {
+        start = bplen;
+        if (start < hp.len and hp[start] == '/') start += 1;
+    } else {
+        var last: usize = 0;
+        var k: usize = 0;
+        while (k < hp.len) : (k += 1) {
+            if (hp[k] == '/') last = k + 1;
         }
+        start = last;
     }
-    return out[0..p];
+    var end = hp.len;
+    while (end > start and hp[end - 1] == '/') : (end -= 1) {}
+    return percentDecodeTo(hp[start..end], out);
+}
+
+fn remoteLocalName(display: []const u8, href_rel: []const u8, out: []u8) []const u8 {
+    if (localSanitizeBase(display, out)) |b| return b;
+    const leaf = baseName(href_rel);
+    if (localSanitizeBase(leaf, out)) |b| return b;
+    return "";
 }
 
 fn isSelfEntry(s: *State, e: *const dav.Entry) bool {
     if (!e.is_dir) return false;
-    var hp_buf: [ui.PATH_CAP]u8 = undefined;
-    const hp = urlPathPart(e.href, hp_buf[0..]) orelse return false;
-    var exp_buf: [ui.PATH_CAP]u8 = undefined;
-    const exp = expectedRemotePath(s, exp_buf[0..]) orelse return false;
-    const a = stripTrailingSlash(hp);
-    const b = stripTrailingSlash(exp);
-    return eqNoCase(a, b);
+    var relbuf: [ui.PATH_CAP]u8 = undefined;
+    const rel = hrefToRel(s, e.href, relbuf[0..]) orelse return false;
+    const cur = currentRemotePath(s);
+    var cend = cur.len;
+    while (cend > 0 and cur[cend - 1] == '/') : (cend -= 1) {}
+    return eqNoCase(rel, cur[0..cend]);
 }
 
 fn remoteEntryCallback(ctx: *void, e: *const dav.Entry) dav.DavError!void {
@@ -413,11 +444,20 @@ fn remoteEntryCallback(ctx: *void, e: *const dav.Entry) dav.DavError!void {
         return;
     }
     if (e.name.len == 0) return;
-    var datebuf: [ui.DATE_MAX]u8 = undefined;
-    const dl = ui.dateFromRfc1123(e.modified, datebuf[0..]);
+    var hrefbuf: [ui.PATH_CAP]u8 = undefined;
+    const rel = hrefToRel(c.s, e.href, hrefbuf[0..]) orelse "";
+    var localbuf: [16]u8 = undefined;
+    const local = remoteLocalName(e.name, rel, localbuf[0..]);
+    if (local.len == 0) {
+        c.truncated = true;
+        return;
+    }
+    const date_code = ui.dateCodeFromRfc1123(e.modified);
     var fl: u8 = 0;
     if (e.is_dir) fl = ui.PF_DIR;
-    _ = ui.paneAdd(&c.s.right, e.name, datebuf[0..dl], e.size, fl);
+    if (!ui.paneAddRemote(&c.s.right, e.name, rel, local, date_code, e.size, fl)) {
+        c.truncated = true;
+    }
 }
 
 fn remoteListingPath(s: *State, out: []u8) ?[]const u8 {
@@ -472,7 +512,7 @@ pub fn loadRemote(s: *State) bool {
     while (i < @intCast(usize, s.right.count)) : (i += 1) {
         if (ui.paneIsReal(&s.right, i)) real_count += 1;
     }
-    if (real_count == 0) {
+    if (real_count == 0 and !lc.truncated) {
         ui.paneAddPlaceholder(&s.right, "Empty remote directory. F5 copy.", false);
     }
     s.right.table.selected = 0;
@@ -725,11 +765,10 @@ fn submitConnect(s: *State) void {
     s.active_pane = 1;
     ui.setWidgetDisabled(s, ui.W_CONN_DISCONNECT, false);
     clearNotice(s);
-    const ok = loadRemote(s);
+    _ = loadRemote(s);
     if (remember_failed) {
         setError(s, "Remember failed: credential write error.");
     }
-    if (ok and !remember_failed) clearNotice(s);
     s.active_pane = 1;
     ui.setFocusId(s, ui.W_PANE_R);
     ui.setWidgetDisabled(s, ui.W_CONN_DISCONNECT, !s.connected);
@@ -800,7 +839,7 @@ fn closePrompt(s: *State) void {
 }
 
 fn validSimpleName(name: []const u8) bool {
-    if (name.len == 0 or name.len > ui.NAME_MAX) return false;
+    if (name.len == 0 or name.len > 200) return false;
     if (eqAscii(name, ".") or eqAscii(name, "..")) return false;
     var i: usize = 0;
     while (i < name.len) : (i += 1) {
@@ -904,10 +943,13 @@ fn submitPrompt(s: *State) void {
             setError(s, appErrorName(e));
             return;
         };
-        ui.paneUpsert(&s.right, name, "--", 0, ui.PF_DIR);
+        var localbuf: [16]u8 = undefined;
+        const loc = remoteLocalName(name, rpath, localbuf[0..]);
+        ui.paneUpsertRemote(&s.right, name, rpath, loc, 0, 0, ui.PF_DIR);
         closePrompt(s);
         clearNotice(s);
         return;
+
     }
     if (s.prompt_kind == ui.PROMPT_RENAME) {
         if (!validSimpleName(name)) {
@@ -952,13 +994,20 @@ fn submitPrompt(s: *State) void {
             return;
         }
         var opb: [ui.PATH_CAP]u8 = undefined;
+        var opb2: [ui.PATH_CAP]u8 = undefined;
+        var opb3: [ui.PATH_CAP]u8 = undefined;
         var npb: [ui.PATH_CAP]u8 = undefined;
-        const oldr = joinRemote(currentRemotePath(s), oldname, opb[0..]) orelse {
-            closePrompt(s);
-            setError(s, "InvalidPath");
-            return;
-        };
-        const newr = joinRemote(currentRemotePath(s), name, npb[0..]) orelse {
+        var oldr: []const u8 = ui.paneHref(p, idx);
+        if (oldr.len == 0) {
+            oldr = joinRemote(currentRemotePath(s), oldname, opb[0..]) orelse {
+                closePrompt(s);
+                setError(s, "InvalidPath");
+                return;
+            };
+        }
+        _ = opb2;
+        _ = opb3;
+        const newr = replaceRemoteLeaf(oldr, name, npb[0..]) orelse {
             closePrompt(s);
             setError(s, "InvalidPath");
             return;
@@ -976,11 +1025,15 @@ fn submitPrompt(s: *State) void {
         };
         const size = p.sizes[idx];
         const flags = p.flags[idx] & (ui.PF_DIR);
+        const dcode = ui.paneDateCode(p, idx);
+        var localbuf: [16]u8 = undefined;
+        const loc = remoteLocalName(name, newr, localbuf[0..]);
         ui.paneRemoveAt(&s.right, idx);
-        ui.paneUpsert(&s.right, name, "--", size, flags);
+        ui.paneUpsertRemote(&s.right, name, newr, loc, dcode, size, flags);
         closePrompt(s);
         clearNotice(s);
         return;
+
     }
     if (s.prompt_kind == ui.PROMPT_LOCAL_ROOT) {
         var tmp_arena_buf: [1]u8 = undefined;
@@ -1042,12 +1095,38 @@ fn collectTargets(s: *State, p: *ui.PaneList, out: []u16) usize {
     return 0;
 }
 
-fn startTransfer(s: *State, op: u8) void {
-    if (s.active_pane == 0 or s.active_pane == 1) {
-        if (!s.connected) {
-            setError(s, "Not connected. F9 to connect.");
-            return;
+fn enqueueOne(s: *State, p: *ui.PaneList, idx: usize, op: u8, batch: u32, out_id: *u32) bool {
+    if (idx >= @intCast(usize, p.count)) return false;
+    if (!ui.paneIsReal(p, idx)) return false;
+    if (ui.paneIsDir(p, idx)) return false;
+    const size = p.sizes[idx];
+    var slot: i32 = -1;
+    if (s.active_pane == 0) {
+        const name = ui.paneName(p, idx);
+        var spbuf: [ui.PATH_CAP]u8 = undefined;
+        const sp = joinLocal(currentRoot(s), name, spbuf[0..]) orelse return false;
+        const dst_dir = currentRemotePath(s);
+        slot = queue.add(&s.queue, queue.DIR_UP, op, batch, sp, dst_dir, name, name, size, s.now_ms);
+    } else {
+        var spbuf: [ui.PATH_CAP]u8 = undefined;
+        var sp: []const u8 = ui.paneHref(p, idx);
+        if (sp.len == 0) {
+            sp = joinRemote(currentRemotePath(s), ui.paneName(p, idx), spbuf[0..]) orelse return false;
         }
+        const src_name = ui.paneName(p, idx);
+        const local = ui.paneLocalName(p, idx);
+        const dst_dir = currentRoot(s);
+        slot = queue.add(&s.queue, queue.DIR_DOWN, op, batch, sp, dst_dir, src_name, local, size, s.now_ms);
+    }
+    if (slot < 0) return false;
+    out_id.* = s.queue.items[@intCast(usize, slot)].id;
+    return true;
+}
+
+fn startTransfer(s: *State, op: u8) void {
+    if (!s.connected) {
+        setError(s, "Not connected. F9 to connect.");
+        return;
     }
     const p = activePane(s);
     var targets: [queue.MAX_QUEUE]u16 = undefined;
@@ -1066,26 +1145,11 @@ fn startTransfer(s: *State, op: u8) void {
             skipped_dir = true;
             continue;
         }
-        const name = ui.paneName(p, idx);
-        const size = p.sizes[idx];
-        if (s.active_pane == 0) {
-            var spbuf: [ui.PATH_CAP]u8 = undefined;
-            const sp = joinLocal(currentRoot(s), name, spbuf[0..]) orelse continue;
-            var dst_dir = currentRemotePath(s);
-            if (queue.add(&s.queue, queue.DIR_UP, op, batch, sp, dst_dir, name, name, size, s.now_ms) < 0) {
-                setError(s, "Queue full.");
-                break;
-            }
-        } else {
-            var spbuf: [ui.PATH_CAP]u8 = undefined;
-            const sp = joinRemote(currentRemotePath(s), name, spbuf[0..]) orelse continue;
-            var dst_dir = currentRoot(s);
-            if (queue.add(&s.queue, queue.DIR_DOWN, op, batch, sp, dst_dir, name, name, size, s.now_ms) < 0) {
-                setError(s, "Queue full.");
-                break;
-            }
+        var dummy_id: u32 = 0;
+        if (!enqueueOne(s, p, idx, op, batch, &dummy_id)) {
+            setError(s, "Queue full or invalid path.");
+            break;
         }
-
         added += 1;
     }
     if (added > 0) {
@@ -1115,7 +1179,9 @@ fn localTargetPath(s: *State, t: *queue.Transfer, out: []u8) ?[]const u8 {
 
 fn detectConflict(s: *State, t: *queue.Transfer) bool {
     if (t.dir == queue.DIR_UP) {
-        if (ui.paneFind(&s.right, queue.dstName(t)) != null) return true;
+        var tbuf: [ui.PATH_CAP]u8 = undefined;
+        const target = joinRemote(queue.dstDir(t), queue.dstName(t), tbuf[0..]) orelse return false;
+        if (ui.paneFindHref(&s.right, target) != null) return true;
         return false;
     }
     var pbuf: [4096]u8 = undefined;
@@ -1123,30 +1189,83 @@ fn detectConflict(s: *State, t: *queue.Transfer) bool {
     return file_mod.exists(path);
 }
 
-fn uniqueRemoteName(s: *State, base: []const u8, out: []u8) ?[]const u8 {
+fn uniqueRemoteName(s: *State, t: *queue.Transfer, base: []const u8, out: []u8) ?[]const u8 {
     var n: u32 = 1;
     while (n <= 9999) : (n += 1) {
-        var cand: [ui.NAME_MAX]u8 = undefined;
+        var cand: [queue.NAME_CAP]u8 = undefined;
         const cl = queue.renameCandidate(base, n, cand[0..]) orelse return null;
-        var cbuf: [ui.NAME_MAX]u8 = undefined;
-        var i: usize = 0;
-        while (i < cl) : (i += 1) cbuf[i] = cand[i];
-        if (ui.paneFind(&s.right, cbuf[0..cl]) == null) {
+        var rbuf: [ui.PATH_CAP]u8 = undefined;
+        const target = joinRemote(queue.dstDir(t), cand[0..cl], rbuf[0..]) orelse continue;
+        if (ui.paneFindHref(&s.right, target) == null) {
             if (cl > out.len) return null;
-            i = 0;
-            while (i < cl) : (i += 1) out[i] = cbuf[i];
+            var i: usize = 0;
+            while (i < cl) : (i += 1) out[i] = cand[i];
             return out[0..cl];
         }
     }
     return null;
 }
 
+fn localRenameCandidate(base: []const u8, n: u32, out: []u8) ?usize {
+    if (base.len == 0 or base.len > 12) return null;
+    var dot: usize = base.len;
+    var i: usize = base.len;
+    while (i > 0) {
+        i -= 1;
+        if (base[i] == '.') {
+            if (i > 0) dot = i;
+            break;
+        }
+    }
+    const stem = base[0..dot];
+    const ext = base[dot..];
+    var digits: [5]u8 = undefined;
+    var dn: usize = 0;
+    var v = n;
+    if (v == 0) {
+        digits[0] = '0';
+        dn = 1;
+    } else {
+        while (v > 0) : (v /= 10) {
+            digits[dn] = @intCast(u8, 48 + (v % 10));
+            dn += 1;
+        }
+    }
+    const suffix = 1 + dn;
+    if (suffix >= 8) return null;
+    var take = stem.len;
+    const max_stem = 8 - suffix;
+    if (take > max_stem) take = max_stem;
+    const need = take + suffix + ext.len;
+    if (need > 12 or need > out.len) return null;
+    var p: usize = 0;
+    i = 0;
+    while (i < take) : (i += 1) {
+        out[p] = stem[i];
+        p += 1;
+    }
+    out[p] = '~';
+    p += 1;
+    i = dn;
+    while (i > 0) {
+        i -= 1;
+        out[p] = digits[i];
+        p += 1;
+    }
+    i = 0;
+    while (i < ext.len) : (i += 1) {
+        out[p] = ext[i];
+        p += 1;
+    }
+    return p;
+}
+
 fn uniqueLocalName(s: *State, t: *queue.Transfer, base_sanitized: []const u8, out: []u8) ?[]const u8 {
     _ = s;
     var n: u32 = 1;
     while (n <= 9999) : (n += 1) {
-        var cand: [ui.NAME_MAX]u8 = undefined;
-        const cl = queue.renameCandidate(base_sanitized, n, cand[0..]) orelse return null;
+        var cand: [16]u8 = undefined;
+        const cl = localRenameCandidate(base_sanitized, n, cand[0..]) orelse return null;
         if (cl > out.len) return null;
         var i: usize = 0;
         while (i < cl) : (i += 1) out[i] = cand[i];
@@ -1169,9 +1288,9 @@ fn applyPolicy(s: *State, t: *queue.Transfer, policy: u8, record_all: bool) void
         t.reason_len = 0;
         queue.setDetail(t, "skipped");
     } else if (policy == queue.POLICY_RENAME) {
-        var newbuf: [ui.NAME_MAX]u8 = undefined;
+        var newbuf: [queue.NAME_CAP]u8 = undefined;
         if (t.dir == queue.DIR_UP) {
-            const uniq = uniqueRemoteName(s, queue.dstName(t), newbuf[0..]) orelse {
+            const uniq = uniqueRemoteName(s, t, queue.dstName(t), newbuf[0..]) orelse {
                 t.policy = queue.POLICY_NONE;
                 t.awaiting_conflict = true;
                 return;
@@ -1219,15 +1338,29 @@ fn openConflict(s: *State, t: *queue.Transfer, now: u32) void {
         var ldate: [ui.DATE_MAX]u8 = undefined;
         const dl = readUnixDate(src_path, ldate[0..]);
         appendConflictLine(s.modal_line1_buf[0..], &p1, "Source ", queue.srcName(t), t.size, ldate[0..dl]);
-        const ridx: usize = @intCast(usize, ui.paneFind(&s.right, queue.dstName(t)) orelse 0);
+        var tbuf: [ui.PATH_CAP]u8 = undefined;
+        const target = joinRemoteC(queue.dstDir(t), queue.dstName(t), tbuf[0..]);
+        var ridx: usize = 0;
+        if (ui.paneFindHref(&s.right, target)) |hi| {
+            ridx = @intCast(usize, hi);
+        } else if (ui.paneFind(&s.right, queue.dstName(t))) |ni| {
+            ridx = @intCast(usize, ni);
+        }
         const rsize = s.right.sizes[ridx];
-        const rdate = ui.paneDate(&s.right, ridx);
-        appendConflictLine(s.modal_line2_buf[0..], &p2, "Target ", queue.dstName(t), rsize, rdate);
+        var rdbuf: [8]u8 = undefined;
+        const rdl = ui.formatDateCode(ui.paneDateCode(&s.right, ridx), rdbuf[0..]);
+        appendConflictLine(s.modal_line2_buf[0..], &p2, "Target ", queue.dstName(t), rsize, rdbuf[0..rdl]);
     } else {
-        const ridx: usize = @intCast(usize, ui.paneFind(&s.right, queue.srcName(t)) orelse 0);
+        var ridx: usize = 0;
+        if (ui.paneFindHref(&s.right, queue.srcPath(t))) |hi| {
+            ridx = @intCast(usize, hi);
+        } else if (ui.paneFind(&s.right, queue.srcName(t))) |ni| {
+            ridx = @intCast(usize, ni);
+        }
         const rsize = s.right.sizes[ridx];
-        const rdate = ui.paneDate(&s.right, ridx);
-        appendConflictLine(s.modal_line1_buf[0..], &p1, "Source ", queue.srcName(t), rsize, rdate);
+        var rdbuf: [8]u8 = undefined;
+        const rdl = ui.formatDateCode(ui.paneDateCode(&s.right, ridx), rdbuf[0..]);
+        appendConflictLine(s.modal_line1_buf[0..], &p1, "Source ", queue.srcName(t), rsize, rdbuf[0..rdl]);
         var lbuf: [4096]u8 = undefined;
         const lpath = localTargetPath(s, t, lbuf[0..]) orelse "";
         var lsize: u64 = 0;
@@ -1402,14 +1535,33 @@ fn performDelete(s: *State) void {
         clearNotice(s);
         return;
     }
+    var hrefs: [queue.MAX_QUEUE][ui.PATH_CAP]u8 = undefined;
+    var href_lens: [queue.MAX_QUEUE]u16 = undefined;
+    if (s.active_pane == 1) {
+        var t: usize = 0;
+        while (t < tn) : (t += 1) {
+            const idx: usize = @intCast(usize, targets[t]);
+            if (idx >= @intCast(usize, p.count)) {
+                href_lens[t] = 0;
+                continue;
+            }
+            const h = ui.paneHref(p, idx);
+            if (h.len > 0 and h.len < ui.PATH_CAP) {
+                href_lens[t] = @intCast(u16, ui.copyBytes(hrefs[t][0..], h));
+            } else {
+                const rb = joinRemoteC(currentRemotePath(s), ui.paneName(p, idx), hrefs[t][0..]);
+                href_lens[t] = @intCast(u16, rb.len);
+            }
+        }
+    }
     var failed = false;
     var last_err: []const u8 = "";
     var i: usize = 0;
     while (i < tn) : (i += 1) {
         const idx: usize = @intCast(usize, targets[i]);
-        if (idx >= @intCast(usize, p.count)) continue;
-        const name = ui.paneName(p, idx);
         if (s.active_pane == 0) {
+            if (idx >= @intCast(usize, p.count)) continue;
+            const name = ui.paneName(p, idx);
             var pbuf: [4096]u8 = undefined;
             const full = joinLocal(currentRoot(s), name, pbuf[0..]) orelse {
                 failed = true;
@@ -1427,31 +1579,33 @@ fn performDelete(s: *State) void {
                 last_err = "HttpFailed";
                 continue;
             }
-            var rpbuf: [ui.PATH_CAP]u8 = undefined;
-            const rpath = joinRemote(currentRemotePath(s), name, rpbuf[0..]) orelse {
+            const hlen: usize = @intCast(usize, href_lens[i]);
+            if (hlen == 0) {
                 failed = true;
                 last_err = "InvalidPath";
                 continue;
-            };
+            }
+            var rpbuf: [ui.PATH_CAP]u8 = undefined;
+            const rpath = ui.copyBytes(rpbuf[0..], hrefs[i][0..hlen]);
             resetArena(s);
             var client = dav_client.initClient(s.arena, s.base_url[0..@intCast(usize, s.base_url_len)], s.auth_buf[0..@intCast(usize, s.auth_len)], s.factory) catch |e| {
                 failed = true;
                 last_err = appErrorName(e);
                 continue;
             };
-            dav_client.remove(&client, rpath) catch |e| {
+            dav_client.remove(&client, rpbuf[0..rpath]) catch |e| {
                 failed = true;
                 last_err = appErrorName(e);
                 continue;
             };
-            if (ui.paneFind(&s.right, name)) |ridx| {
+            if (ui.paneFindHref(&s.right, rpbuf[0..rpath])) |ridx| {
                 ui.paneRemoveAt(&s.right, @intCast(usize, ridx));
             }
         }
     }
     ui.paneClearMarks(p);
-    if (s.active_pane == 0) loadLocal(s);
     if (failed) setError(s, last_err) else clearNotice(s);
+    if (s.active_pane == 0) loadLocal(s);
 }
 
 fn confirmAction(ctx: *void) void {
@@ -1482,7 +1636,8 @@ fn paneNav(s: *State, code: u16) bool {
     if (p.count == 0) return true;
     const last: i32 = @intCast(i32, p.count) - 1;
     var sel: i32 = @intCast(i32, p.table.selected);
-    const vis_i: i32 = 29;
+    const vis = ui.paneVisibleRows(s);
+    const vis_i: i32 = @intCast(i32, vis);
     if (code == std_ui.KEY_UP or code == 'k') {
         if (sel > 0) sel -= 1;
     } else if (code == std_ui.KEY_DOWN or code == 'j') {
@@ -1504,9 +1659,9 @@ fn paneNav(s: *State, code: u16) bool {
     if (sel > last) sel = last;
     p.table.selected = @intCast(u32, sel);
     var top = p.table.top_row;
-    const vis: u32 = 29;
+    const vis_u: u32 = @intCast(u32, vis);
     if (p.table.selected < top) top = p.table.selected;
-    if (p.table.selected >= top + vis) top = p.table.selected - vis + 1;
+    if (p.table.selected >= top + vis_u) top = p.table.selected - vis_u + 1;
     p.table.top_row = top;
     return true;
 }
@@ -1514,7 +1669,7 @@ fn paneNav(s: *State, code: u16) bool {
 fn markAllVisible(s: *State) void {
     const p = activePane(s);
     const top: usize = @intCast(usize, p.table.top_row);
-    const vis: usize = 29;
+    const vis: usize = ui.paneVisibleRows(s);
     var end = top + vis;
     if (end > @intCast(usize, p.count)) end = @intCast(usize, p.count);
     var i = top;
@@ -1534,7 +1689,8 @@ fn toggleMarkAdvance(s: *State) void {
     if (sel < 0) sel = 0;
     p.table.selected = @intCast(u32, sel);
     var top = p.table.top_row;
-    if (p.table.selected >= top + 29) top = p.table.selected - 29 + 1;
+    const vis: u32 = @intCast(u32, ui.paneVisibleRows(s));
+    if (p.table.selected >= top + vis) top = p.table.selected - vis + 1;
     p.table.top_row = top;
 }
 
@@ -1588,28 +1744,27 @@ fn enterRemote(s: *State) void {
     }
     if (ui.paneIsDir(p, idx)) {
         var rpbuf: [ui.PATH_CAP]u8 = undefined;
-        const rpath = joinRemote(currentRemotePath(s), name, rpbuf[0..]) orelse {
-            setError(s, "InvalidPath");
-            return;
-        };
+        var rpath: []const u8 = ui.paneHref(p, idx);
+        if (rpath.len == 0) {
+            rpath = joinRemote(currentRemotePath(s), name, rpbuf[0..]) orelse {
+                setError(s, "InvalidPath");
+                return;
+            };
+        }
         s.remote_path_len = @intCast(u16, ui.copyBytes(s.remote_path[0..], rpath));
         clearNotice(s);
         _ = loadRemote(s);
         return;
     }
-    // Enter on a remote file downloads to local pane current dir and selects.
-    startTransfer(s, queue.OP_COPY);
-    // Mark newest transfer as the Enter download target.
-    var d: u16 = 0;
-    while (d < @intCast(u16, s.queue.count)) : (d += 1) {
-        const qslot = queue.displaySlot(&s.queue, d);
-        if (qslot >= 0) {
-            const t = &s.queue.items[@intCast(usize, qslot)];
-            if (t.dir == queue.DIR_DOWN and t.state == queue.STATE_QUEUED) {
-                if (eqNoCase(queue.srcName(t), name)) s.enter_download_id = t.id;
-            }
-        }
+    // Enter on a remote file downloads only the current row and selects it.
+    const batch = queue.newBatch(&s.queue);
+    var xid: u32 = 0;
+    if (!enqueueOne(s, p, idx, queue.OP_COPY, batch, &xid)) {
+        setError(s, "Queue full or invalid path.");
+        return;
     }
+    s.enter_download_id = xid;
+    clearNotice(s);
 }
 
 fn uploadRead(ctx: *void, dst: []u8) http.HttpError!usize {
@@ -1783,7 +1938,8 @@ fn selectLocalByName(s: *State, name: []const u8) void {
     while (i < @intCast(usize, s.left.count)) : (i += 1) {
         if (eqNoCase(ui.paneName(&s.left, i), name)) {
             s.left.table.selected = @intCast(u32, i);
-            if (i >= 29) s.left.table.top_row = @intCast(u32, i - 28) else s.left.table.top_row = 0;
+            const vis = ui.paneVisibleRows(s);
+            if (i >= vis) s.left.table.top_row = @intCast(u32, i - vis + 1) else s.left.table.top_row = 0;
             return;
         }
     }
@@ -1792,19 +1948,27 @@ fn selectLocalByName(s: *State, name: []const u8) void {
 fn afterTransfer(s: *State, t: *queue.Transfer) void {
     if (t.state == queue.STATE_DONE and t.detail_len == 0) {
         if (t.dir == queue.DIR_UP) {
-            var datebuf: [ui.DATE_MAX]u8 = undefined;
-            const dl = ui.dateFromUnix(time_mod.wallClockUnix(), datebuf[0..]);
-            ui.paneUpsert(&s.right, queue.dstName(t), datebuf[0..dl], t.size, 0);
+            clearNotice(s);
+            if (eqAscii(currentRemotePath(s), queue.dstDir(t))) {
+                var hrefbuf: [ui.PATH_CAP]u8 = undefined;
+                const href = joinRemoteC(queue.dstDir(t), queue.dstName(t), hrefbuf[0..]);
+                var lbuf: [16]u8 = undefined;
+                const loc = remoteLocalName(queue.dstName(t), href, lbuf[0..]);
+                const dcode = ui.dateCodeFromUnix(time_mod.wallClockUnix());
+                ui.paneUpsertRemote(&s.right, queue.dstName(t), href, loc, dcode, t.size, 0);
+            }
             if (t.op == queue.OP_MOVE) {
                 loadLocal(s);
             }
-            clearNotice(s);
         } else {
             if (t.op == queue.OP_MOVE) {
-                if (ui.paneFind(&s.right, queue.srcName(t))) |ridx| {
+                if (ui.paneFindHref(&s.right, queue.srcPath(t))) |ridx| {
                     ui.paneRemoveAt(&s.right, @intCast(usize, ridx));
+                } else if (ui.paneFind(&s.right, queue.srcName(t))) |ridx2| {
+                    ui.paneRemoveAt(&s.right, @intCast(usize, ridx2));
                 }
             }
+            clearNotice(s);
             loadLocal(s);
             var lbuf: [4096]u8 = undefined;
             if (localTargetPath(s, t, lbuf[0..])) |lpath| {
@@ -1815,7 +1979,6 @@ fn afterTransfer(s: *State, t: *queue.Transfer) void {
                 ui.setFocusId(s, ui.W_PANE_L);
                 s.enter_download_id = 0;
             }
-            clearNotice(s);
         }
     } else if (t.state == queue.STATE_FAILED) {
         var mbuf: [ui_app.ATTENTION_MAX]u8 = undefined;
@@ -2366,11 +2529,11 @@ pub fn initState(s: *State, arena: *std_arena.Arena, backend: std_ui.UiBackend, 
     ui.setEventHook(s, onWidgetEvent, @ptrCast(*void, s));
     ui_app.confirmConfigure(&s.confirm, ui.W_CONFIRM, @ptrCast(*void, s), confirmAction);
     ui.setWidgetText(s, ui.W_SEP, s.notice_buf[0..100]);
+    clearNotice(s);
     loadLocal(s);
     ui.paneClear(&s.right);
     ui.paneAddPlaceholder(&s.right, "Not connected. F9 to connect.", false);
     s.right.table.selected = 0;
-    clearNotice(s);
 }
 
 pub fn statusText(s: *State) []const u8 {

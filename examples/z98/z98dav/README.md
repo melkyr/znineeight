@@ -110,9 +110,10 @@ pane starts disconnected and is connected through the F9 modal.
   `std_path83.sanitizeFilename` (and local writes stay inside the local root;
   remote traversal display names are re-encoded on request and written to
   sanitized in-root names).
-- **Memory/perf:** `PaneList` (remote/local listing storage) is 59,600 B
-  (≤64 KiB), `queue.Queue` is 47,016 B (≤64 KiB), fixed app state peak is
-  ≈244 KB (<3 MiB); the 1000-entry listing loads within the ≤300 ms budget.
+- **Memory/perf:** `PaneList` (display/href/local-name fixed pools + table
+  metadata) is 64,320 B (≤64 KiB), `queue.Queue` is 53,160 B (≤64 KiB), fixed
+  app state peak is ≈260 KB (<3 MiB); the 1000-entry listing loads within the
+  ≤300 ms budget.
 - **Credentials:** the Connect modal masks password cells as `*`, never paints
   or logs the raw password, registers redaction through `common/cred.zig`, and
   disconnect clears URL/auth/host and the remote pane (transports are opened

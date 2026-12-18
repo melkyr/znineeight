@@ -12,7 +12,7 @@
   settings in `ui_settings.ini`. Passwords from the Connect modal are masked and
   never logged; Remember writes `z98dav.cred` through `common/cred.zig` with
   crash-redaction registration.
-- Memory: fixed app state ≈244 KB; remote/local listing storage ≤64 KiB each;
+- Memory: fixed app state ≈260 KB; remote/local listing storage ≤64 KiB each;
   queue ≤64 KiB; transfer buffers are streamed by `std_dav` (32 KiB HTTP
   buffer), well under the <3 MiB app peak and 64 MB P2/300 ceiling.
 - Local files: downloads use `std_path83` 8.3 sanitized names inside the local
