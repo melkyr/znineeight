@@ -1,6 +1,6 @@
 # z98feed on Windows 98 / Win9x
 
-- Build: frozen v182 seed compiler, `-osw` target, no-CRT PE32 console/GUI
+- Build: frozen seed v183 (P5M5 post-audit stdlib batch) compiler, `-osw` target, no-CRT PE32 console/GUI
   entry via `scripts/win32_cross/cross_nocrt.sh` with
   `EXTRA_LIBS="-lwsock32 -luser32 -lgdi32 -lshell32 -ladvapi32"`; the
   `tier_feed.sh` gate runs `check_win9x_imports.sh 9x` on the production image.

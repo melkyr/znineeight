@@ -2,7 +2,7 @@
 # tier_dav.sh -- recorded native/Win9x gate for examples/z98/z98dav (A1+A2).
 #
 # Builds the production z98dav CLI/commander and the recorded drivers
-# (tests/dav_test.zig, tests/commander_test.zig) with the frozen v182 seed
+# (tests/dav_test.zig, tests/commander_test.zig) with the frozen seed v183 (P5M5 post-audit stdlib batch)
 # compiler. Runs the recorded-transport drivers (mock_http + fixtures, no live
 # socket/DNS/TLS) covering CLI args/exit codes, Basic auth/password redaction,
 # directory URL redirect, listing/GET/PUT/MKCOL/DELETE/MOVE, streaming,
@@ -13,7 +13,7 @@
 # Also checks the built CLI's error/exit/redaction behavior and runs the guarded
 # no-CRT Win9x cross-build + closed-world import gate when MinGW is present.
 #
-# Env: ZIG  v182 seed-built zig1_5_clean (default /tmp/a0_seed/zig1_5_clean)
+# Env: ZIG  seed v183 (P5M5 post-audit stdlib batch)-built zig1_5_clean (default /tmp/a0_seed/zig1_5_clean)
 #      OUT  scratch dir (default /tmp/p5m5_a1_dav)
 
 set -u
@@ -51,7 +51,7 @@ finish() {
 
 if [ ! -x "$ZIG" ]; then
     echo "FAIL: compiler not found: $ZIG"
-    echo "      build it from seed v182: bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/a0_seed"
+    echo "      build it from seed v183 (P5M5 post-audit stdlib batch): bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/a0_seed"
     exit 1
 fi
 for tool in grep file; do

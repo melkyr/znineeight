@@ -178,7 +178,7 @@ ZIG=/tmp/a0_seed/zig1_5_clean OUT=/tmp/p5m5_a2_dav \
   sh examples/z98/z98dav/tests/tier_dav.sh
 ```
 
-The tier builds `z98dav` and the two recorded drivers with the frozen v182 seed
+The tier builds `z98dav` and the two recorded drivers with the frozen seed v183 (P5M5 post-audit stdlib batch)
 compiler. `tests/dav_test.zig` runs the A1 CLI/mock-Http driver (args/exit
 codes, Basic auth/password redaction, directory URL redirect, listing/GET/PUT/
 MKCOL/DELETE/MOVE, streaming, traversal/percent-encoded href, 8.3 collision

@@ -534,3 +534,4 @@ repro/mi_matrix/stdlib_epub_toc_xmod
 repro/mi_matrix/stdlib_epub_links_xmod
 repro/mi_matrix/stdlib_epub_limits_xmod
 repro/mi_matrix/stdlib_epub_chapter_xmod
+repro/mi_matrix/stdlib_epub_workspace_xmod

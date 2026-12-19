@@ -2,7 +2,7 @@
 # tier_feed.sh -- recorded native/Win9x gate for examples/z98/z98feed (A3+A4).
 #
 # Builds the production z98feed CLI/service/reader and the recorded drivers
-# (tests/feed_test.zig, tests/reader_test.zig) with the frozen v182 seed
+# (tests/feed_test.zig, tests/reader_test.zig) with the frozen seed v183 (P5M5 post-audit stdlib batch)
 # compiler. Feeds recorded RSS/Atom/malformed/HTTP/redirect fixtures through
 # common/mock_http (no live socket/DNS/TLS), covering store_big frame/CRC/
 # rollback, feeds.ini add/remove renumber+rename, cache escaping/id/dedupe/
@@ -17,7 +17,7 @@
 # preview/cache/peak metrics. Also runs the guarded no-CRT Win9x cross build +
 # closed-world import gate when MinGW is present.
 #
-# Env: ZIG  v182 seed-built zig1_5_clean (default /tmp/a0_seed/zig1_5_clean)
+# Env: ZIG  seed v183 (P5M5 post-audit stdlib batch)-built zig1_5_clean (default /tmp/a0_seed/zig1_5_clean)
 #      OUT  scratch dir (default /tmp/p5m5_a3_feed)
 
 set -u
@@ -55,7 +55,7 @@ finish() {
 
 if [ ! -x "$ZIG" ]; then
     echo "FAIL: compiler not found: $ZIG"
-    echo "      build it from seed v182: bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/a0_seed"
+    echo "      build it from seed v183 (P5M5 post-audit stdlib batch): bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/a0_seed"
     exit 1
 fi
 for tool in grep file; do

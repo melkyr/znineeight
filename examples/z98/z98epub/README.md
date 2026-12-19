@@ -2,7 +2,7 @@
 
 `z98epub` imports EPUB archives into a local library beside the executable and
 provides the library/book store API consumed by the A6 reader UI. Import
-extraction consumes the frozen v182 `std_epub` (container/OPF/spine/TOC and
+extraction consumes the frozen seed v183 (P5M5 post-audit stdlib batch) `std_epub` (container/OPF/spine/TOC and
 one-chapter extraction) and `std_crypto` SHA-256 identity; the app does not
 parse ZIP/OPF/XML directly. Records use `common/store_big` (64 KiB CRC frame +
 `.tp`/`.bk` rollback), and chapter files use temp+rename rollback. No stdlib,

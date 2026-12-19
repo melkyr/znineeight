@@ -67,6 +67,22 @@ pub const EpubBook = struct {
     toc: []const EpubToc,
 };
 
+pub const EpubEntry = struct {
+    name: []const u8,
+    raw_name: []const u8,
+    method: u16,
+    crc32: u32,
+    compressed: u32,
+    uncompressed: u32,
+    local_offset: u32,
+};
+
+pub const EpubOpened = struct {
+    book: EpubBook,
+    entries: []const EpubEntry,
+    chapter_entries: []const u32,
+};
+
 pub const HtmlError = std_html.HtmlError;
 
 pub const EPUB_ARCHIVE_MAX: usize = 2 * 1024 * 1024;
@@ -75,6 +91,7 @@ pub const EPUB_MAX_ENTRIES: usize = 2048;
 pub const EPUB_MAX_NAME: usize = 256;
 pub const EPUB_TOC_MAX_DEPTH: u16 = 8;
 pub const NO_CHAPTER: u32 = 0xFFFFFFFF;
+pub const NO_ENTRY: u32 = 0xFFFFFFFF;
 
 const NO_INDEX: u32 = 0xFFFFFFFF;
 const PATH_CAP: usize = 2048;
@@ -86,11 +103,9 @@ const OPF_MEDIA: []const u8 = "application/oebps-package+xml";
 const XHTML_MEDIA: []const u8 = "application/xhtml+xml";
 const NCX_MEDIA: []const u8 = "application/x-dtbncx+xml";
 const CONTAINER_PATH: []const u8 = "META-INF/container.xml";
-
-const IndexedEntry = struct {
-    entry: std_zip.Entry,
-    name: []const u8,
-};
+// Event-count guard for XML within EPUB_ARCHIVE_MAX (5x cap bytes; valid XML
+// within the archive cap emits far fewer events).
+const MAX_XML_EVENTS: u32 = 10000000;
 
 const XmlHandler = fn (*void, *std_xml.Parser, std_xml.EventKind, *const std_xml.Node) EpubError!void;
 
@@ -521,7 +536,23 @@ fn mapZipListError(e: std_zip.ZipError) EpubError {
     return error.BadArchive;
 }
 
-fn listValidated(arena: *std_arena.Arena, archive_bytes: []const u8) EpubError![]IndexedEntry {
+fn hashName(s: []const u8) u32 {
+    var h: u32 = 2166136261;
+    var i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        h = h ^ @intCast(u32, s[i]);
+        h = h *% 16777619;
+    }
+    return h;
+}
+
+fn mapOverError(over_kind: u8) EpubError {
+    if (over_kind == 1) return error.ArchiveTooLarge;
+    if (over_kind == 2) return error.ChapterTooLarge;
+    return error.BadArchive;
+}
+
+fn listValidated(arena: *std_arena.Arena, archive_bytes: []const u8) EpubError![]EpubEntry {
     if (archive_bytes.len > EPUB_ARCHIVE_MAX) return error.ArchiveTooLarge;
     try prescanZipCaps(archive_bytes);
     const entries = std_zip.list(archive_bytes, arena) catch |e| {
@@ -537,13 +568,16 @@ fn listValidated(arena: *std_arena.Arena, archive_bytes: []const u8) EpubError![
         total += entries[i].name.len;
     }
     if (total > EPUB_ARCHIVE_MAX) return error.TooManyEntries;
-    var out: []IndexedEntry = @ptrCast([*]IndexedEntry, @intToPtr(*IndexedEntry, 1))[0..0];
+    var out: []EpubEntry = @ptrCast([*]EpubEntry, @intToPtr(*EpubEntry, 1))[0..0];
     if (entries.len > 0) {
         try alignArena(arena, 8);
-        const raw = std_arena.alloc(arena, entries.len * @sizeOf(IndexedEntry)) catch return error.OutOfMemory;
-        out = @ptrCast([*]IndexedEntry, raw)[0..entries.len];
+        const raw = std_arena.alloc(arena, entries.len * @sizeOf(EpubEntry)) catch return error.OutOfMemory;
+        out = @ptrCast([*]EpubEntry, raw)[0..entries.len];
     }
     const name_buf = std_arena.alloc(arena, total) catch return error.OutOfMemory;
+    var slots: [4096]u16 = undefined;
+    var si: usize = 0;
+    while (si < slots.len) : (si += 1) slots[si] = 0xFFFF;
     var off: usize = 0;
     i = 0;
     while (i < entries.len) : (i += 1) {
@@ -552,20 +586,27 @@ fn listValidated(arena: *std_arena.Arena, archive_bytes: []const u8) EpubError![
         if (!normalizeRelative("", entries[i].name, false, name_buf[off .. off + rawlen], &nlen)) {
             return error.BadArchive;
         }
-        out[i] = IndexedEntry{ .entry = entries[i], .name = name_buf[off .. off + nlen] };
-        off += rawlen;
-    }
-    i = 0;
-    while (i < out.len) : (i += 1) {
-        var j: usize = 0;
-        while (j < i) : (j += 1) {
-            if (eqBytes(out[i].name, out[j].name)) return error.BadArchive;
+        out[i] = EpubEntry{
+            .name = name_buf[off .. off + nlen],
+            .raw_name = entries[i].name,
+            .method = entries[i].method,
+            .crc32 = entries[i].crc32,
+            .compressed = entries[i].compressed,
+            .uncompressed = entries[i].uncompressed,
+            .local_offset = entries[i].local_offset,
+        };
+        var slot: usize = @intCast(usize, hashName(out[i].name) & 4095);
+        while (slots[slot] != 0xFFFF) : (slot = (slot + 1) & 4095) {
+            const prev: usize = @intCast(usize, slots[slot]);
+            if (eqBytes(out[i].name, out[prev].name)) return error.BadArchive;
         }
+        slots[slot] = @intCast(u16, i);
+        off += rawlen;
     }
     return out;
 }
 
-fn findEntry(list: []const IndexedEntry, path: []const u8) ?usize {
+fn findEntry(list: []const EpubEntry, path: []const u8) ?usize {
     var i: usize = 0;
     while (i < list.len) : (i += 1) {
         if (eqBytes(list[i].name, path)) return i;
@@ -575,22 +616,25 @@ fn findEntry(list: []const IndexedEntry, path: []const u8) ?usize {
 
 fn mapZipExtractError(e: std_zip.ZipError, over_kind: u8) EpubError {
     if (e == error.OutOfMemory) return error.OutOfMemory;
-    if (e == error.TooLarge) {
-        if (over_kind == 1) return error.ArchiveTooLarge;
-        if (over_kind == 2) return error.ChapterTooLarge;
-        return error.BadArchive;
-    }
+    if (e == error.TooLarge) return mapOverError(over_kind);
     return error.BadArchive;
 }
 
-fn extractEntry(arena: *std_arena.Arena, archive_bytes: []const u8, list: []const IndexedEntry, idx: usize, max_len: usize, over_kind: u8) EpubError![]u8 {
-    const ent = list[idx].entry;
+fn toZipEntry(e: EpubEntry) std_zip.Entry {
+    return std_zip.Entry{
+        .name = e.raw_name,
+        .method = e.method,
+        .crc32 = e.crc32,
+        .compressed = e.compressed,
+        .uncompressed = e.uncompressed,
+        .local_offset = e.local_offset,
+    };
+}
+
+fn extractEntry(arena: *std_arena.Arena, archive_bytes: []const u8, list: []const EpubEntry, idx: usize, max_len: usize, over_kind: u8) EpubError![]u8 {
+    const ent = toZipEntry(list[idx]);
     const ulen: usize = @intCast(usize, ent.uncompressed);
-    if (ulen > max_len) {
-        if (over_kind == 1) return error.ArchiveTooLarge;
-        if (over_kind == 2) return error.ChapterTooLarge;
-        return error.BadArchive;
-    }
+    if (ulen > max_len) return mapOverError(over_kind);
     const raw = std_arena.alloc(arena, ulen) catch return error.OutOfMemory;
     const dst = raw[0..ulen];
     const got = std_zip.extract(archive_bytes, ent, dst) catch |e| {
@@ -598,6 +642,73 @@ fn extractEntry(arena: *std_arena.Arena, archive_bytes: []const u8, list: []cons
     };
     if (got != ulen) return error.BadArchive;
     return dst;
+}
+
+const Scratch = struct {
+    out: *std_arena.Arena,
+    given: *std_arena.Arena,
+    tail_mode: bool,
+    active: bool,
+    saved_cap: usize,
+    tmp: std_arena.Arena,
+};
+
+fn scratchInitTail(s: *Scratch, out: *std_arena.Arena) void {
+    s.out = out;
+    s.given = out;
+    s.tail_mode = true;
+    s.active = false;
+    s.saved_cap = 0;
+    s.tmp = std_arena.Arena{ .data = out.data, .capacity = 0, .used = 0 };
+}
+
+fn scratchInitGiven(s: *Scratch, out: *std_arena.Arena, given: *std_arena.Arena) void {
+    s.out = out;
+    s.given = given;
+    s.tail_mode = false;
+    s.active = false;
+    s.saved_cap = 0;
+    s.tmp = std_arena.Arena{ .data = given.data, .capacity = 0, .used = 0 };
+}
+
+fn scratchPrepare(s: *Scratch, need: usize) EpubError!*std_arena.Arena {
+    var n = need;
+    if (n == 0) n = 1;
+    if (!s.tail_mode) {
+        std_arena.reset(s.given);
+        return s.given;
+    }
+    const cap = s.out.capacity;
+    if (cap < n) return error.OutOfMemory;
+    if (s.out.used > cap - n) return error.OutOfMemory;
+    s.saved_cap = cap;
+    const start = cap - n;
+    s.out.capacity = start;
+    s.tmp.data = s.out.data + start;
+    s.tmp.capacity = n;
+    s.tmp.used = 0;
+    s.active = true;
+    return &s.tmp;
+}
+
+fn scratchFinish(s: *Scratch) void {
+    if (s.tail_mode and s.active) {
+        s.out.capacity = s.saved_cap;
+        s.active = false;
+    }
+}
+
+fn scratchExtract(s: *Scratch, archive_bytes: []const u8, list: []const EpubEntry, idx: usize, max_len: usize, over_kind: u8, out: *[]u8) EpubError!void {
+    const ulen: usize = @intCast(usize, list[idx].uncompressed);
+    if (ulen > max_len) return mapOverError(over_kind);
+    const ar = try scratchPrepare(s, ulen);
+    const res = extractEntry(ar, archive_bytes, list, idx, max_len, over_kind);
+    const dst = res catch |e| {
+        scratchFinish(s);
+        return e;
+    };
+    out.* = dst;
+    return;
 }
 
 // --- XML event walker -------------------------------------------------------
@@ -614,7 +725,7 @@ fn walkXml(src: []const u8, ctx: *void, handler: XmlHandler) EpubError!void {
     var ev = std_xml.feed(&xp, src, &node);
     var finishing = false;
     var guard: u32 = 0;
-    while (guard < 10000000) : (guard += 1) {
+    while (guard < MAX_XML_EVENTS) : (guard += 1) {
         if (ev == .malformed) return mapXmlInternal(std_xml.errorCode(&xp));
         if (ev == .eof) return;
         if (ev == .need_more) {
@@ -1238,12 +1349,20 @@ fn parseNcx(arena: *std_arena.Arena, ncx_file: []const u8, src: []const u8, chap
 
 // --- public API -------------------------------------------------------------
 
-pub fn open(arena: *std_arena.Arena, archive_bytes: []const u8) EpubError!EpubBook {
+fn openBuild(arena: *std_arena.Arena, given: *std_arena.Arena, tail_mode: bool, archive_bytes: []const u8, want_index: bool) EpubError!EpubOpened {
     const list = try listValidated(arena, archive_bytes);
+    var scr: Scratch = undefined;
+    if (tail_mode) {
+        scratchInitTail(&scr, arena);
+    } else {
+        scratchInitGiven(&scr, arena, given);
+    }
+    errdefer scratchFinish(&scr);
 
-    // container.xml
+    // container.xml (transient; scratch reused between resources).
     const cidx = findEntry(list, CONTAINER_PATH) orelse return error.MissingContainer;
-    const csrc = try extractEntry(arena, archive_bytes, list, cidx, EPUB_ARCHIVE_MAX, 1);
+    var csrc: []u8 = undefined;
+    try scratchExtract(&scr, archive_bytes, list, cidx, EPUB_ARCHIVE_MAX, 1, &csrc);
     var cst = ContainerState{
         .found = false,
         .invalid = false,
@@ -1254,12 +1373,14 @@ pub fn open(arena: *std_arena.Arena, archive_bytes: []const u8) EpubError!EpubBo
         if (e == error.OutOfMemory) return error.OutOfMemory;
         return error.MissingContainer;
     };
+    scratchFinish(&scr);
     if (!cst.found or cst.invalid or cst.path_len == 0) return error.MissingContainer;
     const opf_path = cst.path_buf[0..cst.path_len];
 
-    // OPF entry
+    // OPF entry.
     const oidx = findEntry(list, opf_path) orelse return error.MissingOpf;
-    const osrc = try extractEntry(arena, archive_bytes, list, oidx, EPUB_ARCHIVE_MAX, 1);
+    var osrc: []u8 = undefined;
+    try scratchExtract(&scr, archive_bytes, list, oidx, EPUB_ARCHIVE_MAX, 1, &osrc);
 
     // Pass 1: validate/count.
     var st = OpfState{
@@ -1294,6 +1415,7 @@ pub fn open(arena: *std_arena.Arena, archive_bytes: []const u8) EpubError!EpubBo
     const chapters = try allocChapters(arena, nmanifest);
     const spine_refs = try allocSpineRefs(arena, nspine);
     try parseOpfPass(arena, osrc, opf_path, true, chapters, spine_refs, &st);
+    scratchFinish(&scr);
     if (@intCast(usize, st.chapter_count) != nmanifest) return error.BadManifest;
     if (@intCast(usize, st.spine_count) != nspine) return error.BadSpine;
 
@@ -1312,6 +1434,22 @@ pub fn open(arena: *std_arena.Arena, archive_bytes: []const u8) EpubError!EpubBo
         }
         if (found == NO_INDEX) return error.BadSpine;
         spine_order[si] = found;
+    }
+
+    // Optional reusable chapter-entry index (spine position -> archive entry).
+    var chapter_entries: []u32 = allocU32(arena, 0) catch return error.OutOfMemory;
+    if (want_index) {
+        chapter_entries = try allocU32(arena, nspine);
+        si = 0;
+        while (si < nspine) : (si += 1) {
+            const ci_s: usize = @intCast(usize, spine_order[si]);
+            const href = chapters[ci_s].href;
+            if (findEntry(list, href)) |ei| {
+                chapter_entries[si] = @intCast(u32, ei);
+            } else {
+                chapter_entries[si] = NO_ENTRY;
+            }
+        }
     }
 
     // Locate NCX (spine toc id if present, else first NCX media-type).
@@ -1346,24 +1484,46 @@ pub fn open(arena: *std_arena.Arena, archive_bytes: []const u8) EpubError!EpubBo
         if (nav_ci >= nmanifest) return error.BadManifest;
         const nav_path = chapters[nav_ci].href;
         const nidx = findEntry(list, nav_path) orelse return error.BadArchive;
-        const nsrc = try extractEntry(arena, archive_bytes, list, nidx, EPUB_ARCHIVE_MAX, 1);
+        var nsrc: []u8 = undefined;
+        try scratchExtract(&scr, archive_bytes, list, nidx, EPUB_ARCHIVE_MAX, 1, &nsrc);
         toc = try parseNav(arena, nav_path, nsrc, chapters[0..nmanifest], spine_order);
+        scratchFinish(&scr);
     } else if (ncx_idx != NO_INDEX) {
         const ncx_ci: usize = @intCast(usize, ncx_idx);
         if (ncx_ci >= nmanifest) return error.BadManifest;
         const ncx_path = chapters[ncx_ci].href;
         const xidx = findEntry(list, ncx_path) orelse return error.BadArchive;
-        const xsrc = try extractEntry(arena, archive_bytes, list, xidx, EPUB_ARCHIVE_MAX, 1);
+        var xsrc: []u8 = undefined;
+        try scratchExtract(&scr, archive_bytes, list, xidx, EPUB_ARCHIVE_MAX, 1, &xsrc);
         toc = try parseNcx(arena, ncx_path, xsrc, chapters[0..nmanifest], spine_order);
+        scratchFinish(&scr);
     }
 
-    return EpubBook{
-        .title = title,
-        .author = author,
-        .chapters = chapters[0..nmanifest],
-        .spine_order = spine_order,
-        .toc = toc,
+    return EpubOpened{
+        .book = EpubBook{
+            .title = title,
+            .author = author,
+            .chapters = chapters[0..nmanifest],
+            .spine_order = spine_order,
+            .toc = toc,
+        },
+        .entries = list,
+        .chapter_entries = chapter_entries,
     };
+}
+
+pub fn open(arena: *std_arena.Arena, archive_bytes: []const u8) EpubError!EpubBook {
+    const opened = try openBuild(arena, arena, true, archive_bytes, false);
+    return opened.book;
+}
+
+pub fn openScratch(arena: *std_arena.Arena, scratch: *std_arena.Arena, archive_bytes: []const u8) EpubError!EpubBook {
+    const opened = try openBuild(arena, scratch, false, archive_bytes, false);
+    return opened.book;
+}
+
+pub fn openIndexed(arena: *std_arena.Arena, scratch: *std_arena.Arena, archive_bytes: []const u8) EpubError!EpubOpened {
+    return try openBuild(arena, scratch, false, archive_bytes, true);
 }
 
 pub fn extractChapterRaw(arena: *std_arena.Arena, archive_bytes: []const u8, book: EpubBook, spine_index: u32) EpubError![]u8 {
@@ -1375,6 +1535,21 @@ pub fn extractChapterRaw(arena: *std_arena.Arena, archive_bytes: []const u8, boo
     const list = try listValidated(arena, archive_bytes);
     const idx = findEntry(list, ch.href) orelse return error.BadArchive;
     return try extractEntry(arena, archive_bytes, list, idx, EPUB_CHAPTER_MAX, 2);
+}
+
+pub fn extractChapterRawIndexed(arena: *std_arena.Arena, archive_bytes: []const u8, opened: *const EpubOpened, spine_index: u32) EpubError![]u8 {
+    if (spine_index >= @intCast(u32, opened.book.spine_order.len)) return error.BadSpine;
+    if (@intCast(usize, spine_index) >= opened.chapter_entries.len) return error.BadArchive;
+    const ci = opened.book.spine_order[@intCast(usize, spine_index)];
+    if (ci >= @intCast(u32, opened.book.chapters.len)) return error.BadSpine;
+    const ch = opened.book.chapters[@intCast(usize, ci)];
+    if (!eqBytes(ch.media_type, XHTML_MEDIA)) return error.BadSpine;
+    const ei32 = opened.chapter_entries[@intCast(usize, spine_index)];
+    if (ei32 == NO_ENTRY) return error.BadArchive;
+    const ei: usize = @intCast(usize, ei32);
+    if (ei >= opened.entries.len) return error.BadArchive;
+    if (!eqBytes(opened.entries[ei].name, ch.href)) return error.BadArchive;
+    return try extractEntry(arena, archive_bytes, opened.entries, ei, EPUB_CHAPTER_MAX, 2);
 }
 
 pub fn parseChapterDoc(arena: *std_arena.Arena, chapter_bytes: []const u8) HtmlError!std_flow.Doc {

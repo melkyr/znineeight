@@ -30,50 +30,42 @@ zig0 is retired and the old zig0 cycle (`sf/scripts/build_release.sh`,
 the build path or gate on it. Rebuild from the committed seed with the recipe
 in the next section; that is the only supported path.
 
-### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-18 — seed v182]
+### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-19 — seed v183]
 
 **Seed location + contents:** the committed rotating seeds are
 `release/seed/zig1-seed.tgz` (Linux/gcc canonical fixed point) and
 `release/seed/zig1_seed_w9.zip` (Win9x companion) — both git-tracked;
 provenance + rotation history in `release/seed/CHANGELOG.md`, full recipes +
-current md5s in the archive's `zig1-seed/SEED_README.txt` and the v182 CHANGELOG entry.
+current md5s in the archive's `zig1-seed/SEED_README.txt` and the v183 CHANGELOG entry.
 
-**Current seed: v182** — label seed v182 (P5M5 stdlib batch). Rotated
-2026-12-18 for the P5M5 stdlib freeze; all stdlib frozen once per operator
-approach 1 — deliberate single-freeze deviation from P5M5's "seed after
-W0+W1"; packaging base HEAD `c83f120b`, S10 stdlib/docs commit, compiler fixed
-point unchanged. Archived binary md5
+**Current seed: v183** — label seed v183 (P5M5 post-audit stdlib batch). Rotated
+2026-12-19 from packaging base HEAD `f8d45462` (FPE1) after FPE2 `std_epub`
+PE1-001/002/028 fixes; compiler fixed point unchanged. Archived binary md5
 (= fixed point) `f6f7fc8adecc6c38802e2acfa04000aa`; archive md5
-`95757a3d4b47d5902637bdb74376b181`; Win9x zip md5
-`2165a06263e3253fd08109648c0cf6b4`; `gen/` 48 `.c` + 49 `.h` (13,488,153
+`87cc316158d6f5c59240387a04c43cda`; Win9x zip md5
+`d458c3babcb71ae0869765dd2f075811`; `gen/` 48 `.c` + 49 `.h` (13,488,153
 bytes); `lib/` **130** std `.zig` (`std.zig` + 129 `std_*.zig`; by-path **112** =
 94 public/core + 17 `*_pal` companions + 1 internal `std_rootca_data` data
 module) plus `lib/manifest.md5` (per-file std attribution pin, manifest md5
-`aa808809d6ce8b1bb36579b1b170f9e0`; includes `std_http1.zig`,
-`std_multipart.zig`, `std_path83.zig`, `std_shell.zig`, `std_resident.zig`,
-`std_wsa_async.zig`, `std_gdi_capture.zig`, the `std_win32_shell.zig`,
-`std_win32_base.zig`, `std_win32_gdi.zig` internal owners, the nine M3
-`std_json.zig`/`std_image.zig`/`std_zip.zig`/`std_png.zig`/`std_pngenc.zig`/
-`std_jpeg.zig`/`std_gif.zig`/`std_tga.zig`/`std_pnm.zig` modules, the six M4B
-`std_shake.zig`, `std_mlkem.zig`, `std_mldsa.zig`, `std_slhdsa.zig`,
-`std_pq_hybrid.zig`, `std_pq_test.zig` modules, the three new M4C
-`std_jsonw.zig`, `std_upload.zig`, `std_shell_clip.zig` modules, the six
-new M4D `std_ui.zig`, `std_gemini.zig`, `std_irc.zig`, `std_ipp.zig`,
-`std_ps.zig`, `std_pwg.zig` modules, the ten P2/TLS modules
-`std_http2_io.zig`, `std_endian.zig`, `std_rsa.zig`, `std_font8x16.zig`,
-`std_gfx_core_pal.zig`, `std_gfx_px_pal.zig`, `std_gfx_text_pal.zig`,
-`std_gfx_clip_pal.zig`, `std_clipboard_pal.zig`, `std_gdi_capture_pal.zig`, and
+`c4d2cc2d2b3cbc662dd9f3d033cb75f0`; same module inventory as v182 including
 the P5M5 S2–S9 modules `std_xml.zig`, `std_flow.zig`, `std_html.zig`,
-`std_ui_keys.zig`, `std_dav.zig`, `std_ws.zig`, `std_rss.zig`, `std_epub.zig`).
-A rebuild from the committed v182 archive is two-hop
+`std_ui_keys.zig`, `std_dav.zig`, `std_ws.zig`, `std_rss.zig`, `std_epub.zig`,
+with `std_epub.zig` carrying the post-audit scratch/index/listing fixes).
+A rebuild from the committed v183 archive is two-hop
 **hop1 == hop2 == `f6f7fc8a…`**. The compiler source is **`-fsafe`-clean**.
-v182 keeps the fixed point `f6f7fc8a…` unchanged (stdlib-only rotation): the
-`lib/` payload moves 122 → 130 via the eight plan-authorized P5M5 modules
-(fixture pin 530 dirs = 520 `repro/mi_matrix/stdlib_*` + 10 `stdlib_test/*`;
-corpus 1540 = 1330 OK / 63 GREEN / 147 FAIL / 0 ICE / 0 CRASH; frozen
-`frozen_1124.txt` unchanged; crosscheck 10/10; emit 9/9). All stdlib is frozen
-once here per operator approach 1; post-freeze stdlib edits require an
-operator amendment.
+v183 keeps the fixed point `f6f7fc8a…` unchanged (stdlib-only rotation):
+fixture pin 532 dirs = 522 `repro/mi_matrix/stdlib_*` + 10 `stdlib_test/*`
+(FPE1 added the ui flags panic fixture, FPE2 added the epub workspace fixture);
+crosscheck 10/10; emit 9/9; full fast fixtures 532/0 and safe 529/532 with 3
+pre-existing unrelated safe-trap fixtures; fuzz 5/5 x 10000; perf 6/6.
+v182 (now superseded) was the P5M5 stdlib freeze (label seed v182 (P5M5 stdlib
+batch), packaging base HEAD `c83f120b`, archive md5
+`95757a3d4b47d5902637bdb74376b181`, Win9x zip md5
+`2165a06263e3253fd08109648c0cf6b4`, manifest md5
+`aa808809d6ce8b1bb36579b1b170f9e0`, `lib/` moved 122 -> 130 via the eight
+plan-authorized P5M5 modules, fixture pin 530, corpus 1540 = 1330 OK / 63
+GREEN / 147 FAIL / 0 ICE / 0 CRASH, frozen `frozen_1124.txt` unchanged,
+fixed point unchanged `f6f7fc8a…`).
 v181 (now superseded) moves the fixed point from `d29feed8…` to `f6f7fc8a…` with the F1 C89/OWC
 emitter fixes (G1 declaration-order, G2-a/b/c aggregate zero-init, G2-d
 tagged-union payload zeroing) and adds 27 durable C89 fixtures (corpus 1488 =
@@ -269,7 +261,7 @@ module set — 48 `.c` + 49 `.h`, including `zig_special_types.h`; the emitted
 runtime/support sources are NOT in `gen/`), top-level `c_exit.c`, `runtime/`
 (the emitted 6: `zig_compat.h`, `zig_runtime.h`, `zig_special_types.h`,
 `zig_runtime.c`, `zig_pal.c`, `zig_nocrt.c` — NO `net_prelude.h`), `lib/` (the
-tracked seed archive **v182 carries the full 130 std `.zig`** = `std.zig` plus
+tracked seed archive **v183 carries the full 130 std `.zig`** = `std.zig` plus
 129 `std_*.zig`; `scripts/seed/build_from_seed.sh` and `archive_seed.sh` install
 the current `sf/src` set into the produced compiler's `lib/` and the archive;
 `archive_seed.sh` packages every current `sf/src/std*.zig` dynamically in
@@ -1190,9 +1182,10 @@ scripts/win32_cross/prepare_p5_all_kit.sh` currently emits the 17-app v181 kit
 (source z98view, z98wall, z98res, z98drop, z98arch, z98sky, z98up, z98clip,
 qrtool, z98tls, tls_demo, z98gem, z98irc, z98print, z98shot, z98time, and
 z98zip; 17 prebuilt no-CRT EXEs, 102 wrappers, 1762 generated C/H, 478 stdlib
-fixture dirs), pending the A7 20-app v182 kit expansion. P5M5 stdlib is frozen
-in seed **v182** (S10; all stdlib frozen once per operator approach 1 — a
-deliberate single-freeze deviation from P5M5's "seed after W0+W1"); Phase A
+fixture dirs), pending the A7 20-app seed v183 (P5M5 post-audit stdlib batch)
+kit expansion. P5M5 stdlib post-audit batch is frozen in seed **v183** (FPE2;
+seed v182 was the S10 freeze; all stdlib frozen once per operator approach 1
+— a deliberate single-freeze deviation from P5M5's "seed after W0+W1"); Phase A
 apps (A0, A1–A7) remain pending.
 
 Corpus with the v176 seed: **1415 dirs = 1205 OK / 62 GREEN / 148 FAIL / 0 ICE

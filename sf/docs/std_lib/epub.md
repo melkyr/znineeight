@@ -16,11 +16,20 @@ layout-ready `Doc`), and `std_arena`. It performs no filesystem, network, UI, or
 persistence work.
 
 `open` reads only `META-INF/container.xml`, the package document, and the TOC
-resource (EPUB3 nav or EPUB2 NCX). `extractChapterRaw` materializes exactly one
-chapter from the archive (`<= 1 MiB`); `parseChapterDoc` wraps that XHTML into a
-`std_flow.Doc` via `std_html.parse`, accepting either a full XHTML document or
-a fragment. Empty title/author values are `""`; multiple creators are joined
-with `", "`; cover metadata/image handling is out of scope for v1.
+resource (EPUB3 nav or EPUB2 NCX). Container/OPF/nav extraction buffers are
+transient and reused (never retained per resource): legacy `open` reserves them
+in the tail of the caller arena while parsing each resource and restores the
+arena capacity afterward, so retained memory is bounded to validated listing +
+book metadata. `openScratch`/`openIndexed` take an explicit caller scratch
+arena that is reset between container, OPF, and TOC resources; `openIndexed`
+also retains the validated listing and a spine-to-entry map so repeated
+`extractChapterRawIndexed` calls validate/list the archive once per open.
+`extractChapterRaw` materializes exactly one chapter from the archive
+(`<= 1 MiB`) using the compatibility whole-archive path; `parseChapterDoc`
+wraps that XHTML into a `std_flow.Doc` via `std_html.parse`, accepting either a
+full XHTML document or a fragment. Empty title/author values are `""`;
+multiple creators are joined with `", "`; cover metadata/image handling is out
+of scope for v1.
 
 All book/chapter/TOC slices are arena-owned and valid until the caller resets
 the arena. `EpubLink.href` aliases the target chapter's arena href;
@@ -110,13 +119,37 @@ schemes. `chapter` is the spine position; `href` is the target chapter href;
 **Gotchas** — all slices are arena-owned. `title` is the first non-empty
 metadata title (trimmed); `author` joins non-empty creators with `", "`.
 
+### `EpubEntry`
+
+**Purpose** — one validated archive entry in the retained listing.
+
+**Signature** — `pub const EpubEntry = struct { name: []const u8, raw_name: []const u8, method: u16, crc32: u32, compressed: u32, uncompressed: u32, local_offset: u32 };`
+
+**Gotchas** — `name` is the normalized lookup path; `raw_name` is the original
+ZIP central-directory name used to cross-check the local header on extract.
+Entries are retained in ZIP central-directory order in `EpubOpened.entries`.
+
+### `EpubOpened`
+
+**Purpose** — book metadata plus reusable validated listing/chapter map.
+
+**Signature** — `pub const EpubOpened = struct { book: EpubBook, entries: []const EpubEntry, chapter_entries: []const u32 };`
+
+**Gotchas** — returned by `openIndexed`; all slices are arena-owned. `entries`
+is allocated once for the archive. `chapter_entries` maps each
+`book.spine_order` position to its entry index in `entries`, or `NO_ENTRY`
+(`0xFFFFFFFF`) when the chapter archive entry is absent (extraction then
+returns `BadArchive`). This handle lets repeated extraction avoid re-listing,
+re-normalizing, and re-checking duplicate entry names.
+
 ### Public constants
 
-**Signature** — `pub const EPUB_ARCHIVE_MAX: usize = 2 * 1024 * 1024; pub const EPUB_CHAPTER_MAX: usize = 1024 * 1024; pub const EPUB_MAX_ENTRIES: usize = 2048; pub const EPUB_MAX_NAME: usize = 256; pub const EPUB_TOC_MAX_DEPTH: u16 = 8; pub const NO_CHAPTER: u32 = 0xFFFFFFFF;`
+**Signature** — `pub const EPUB_ARCHIVE_MAX: usize = 2 * 1024 * 1024; pub const EPUB_CHAPTER_MAX: usize = 1024 * 1024; pub const EPUB_MAX_ENTRIES: usize = 2048; pub const EPUB_MAX_NAME: usize = 256; pub const EPUB_TOC_MAX_DEPTH: u16 = 8; pub const NO_CHAPTER: u32 = 0xFFFFFFFF; pub const NO_ENTRY: u32 = 0xFFFFFFFF;`
 
 **Gotchas** — archive size, entry count/name, and duplicate/path checks run at
-`open`; chapter size is enforced by `extractChapterRaw`. Caps are checked
-before allocation.
+`open`; chapter size is enforced by `extractChapterRaw`/`extractChapterRawIndexed`.
+Caps are checked before allocation. Duplicate normalized entry detection is
+hash-table O(n) per validated listing.
 
 ### `open`
 
@@ -124,7 +157,11 @@ before allocation.
 
 **Signature** — `pub fn open(arena: *std_arena.Arena, archive_bytes: []const u8) EpubError!EpubBook`
 
-**Gotchas** — container selects the first rootfile whose media-type is
+**Gotchas** — existing single-arena compatibility API. Extraction scratch is
+taken transiently from the tail of `arena` and the arena capacity is restored
+after each resource (also on error), so the arena must have room for retained
+metadata plus one resource (up to `EPUB_ARCHIVE_MAX`), not three resources.
+Container selects the first rootfile whose media-type is
 `application/oebps-package+xml` (multiple matches -> first); its `full-path` is
 normalized relative to the archive container root. OPF `version` must be
 `2.0` or `3.0` (else `UnsupportedVersion`). Manifest `href` is relative to the
@@ -133,6 +170,28 @@ relative with no leading `/`, no backslash, no drive, no `..` after decode,
 collapsing `//` and allowing `./`. Duplicate manifest ids are `BadManifest`.
 Spine `itemref` missing/unknown idref is `BadSpine`. ZIP entries are validated
 with the same path rules; duplicate normalized entries are `BadArchive`.
+
+### `openScratch`
+
+**Purpose** — memory-bounded open using a caller-provided scratch arena.
+
+**Signature** — `pub fn openScratch(arena: *std_arena.Arena, scratch: *std_arena.Arena, archive_bytes: []const u8) EpubError!EpubBook`
+
+**Gotchas** — `scratch` must be separate from `arena`; it is reset before each
+resource and needs capacity for one extracted resource (up to
+`EPUB_ARCHIVE_MAX`), not all resources. Book metadata and the validated listing
+remain in `arena`; transient XML buffers never consume `arena`.
+
+### `openIndexed`
+
+**Purpose** — memory-bounded open returning a reusable validated listing/index.
+
+**Signature** — `pub fn openIndexed(arena: *std_arena.Arena, scratch: *std_arena.Arena, archive_bytes: []const u8) EpubError!EpubOpened`
+
+**Gotchas** — same scratch contract as `openScratch`; additionally retains
+`EpubEntry` listing and `chapter_entries` map in `arena` for repeated
+`extractChapterRawIndexed` calls. Reusing this handle validates/lists the
+archive once per open rather than per chapter.
 
 ### `extractChapterRaw`
 
@@ -143,7 +202,20 @@ with the same path rules; duplicate normalized entries are `BadArchive`.
 **Gotchas** — `spine_index` indexes `book.spine_order`, not the manifest.
 Chapter media-type must be `application/xhtml+xml` (else `BadSpine`); size over
 `EPUB_CHAPTER_MAX` returns `ChapterTooLarge` before allocation. Only the
-selected chapter is materialized.
+selected chapter is materialized. Compatibility path re-validates the archive
+listing once per call; use `openIndexed` + `extractChapterRawIndexed` for loops.
+
+### `extractChapterRawIndexed`
+
+**Purpose** — extract one chapter using a precomputed validated listing/index.
+
+**Signature** — `pub fn extractChapterRawIndexed(arena: *std_arena.Arena, archive_bytes: []const u8, opened: *const EpubOpened, spine_index: u32) EpubError![]u8`
+
+**Gotchas** — `spine_index` indexes `opened.book.spine_order`; validates the
+cached entry mapping/name against the book href, media-type, and
+`EPUB_CHAPTER_MAX` before allocating only the selected chapter in `arena`.
+Performs no archive listing/validation allocation. The archive bytes must
+match the archive used for `openIndexed`.
 
 ### `parseChapterDoc`
 
@@ -174,8 +246,12 @@ used only for matching; callers detect external schemes from the raw href.
 ## Conformance, fuzz, and perf gates (S10 freeze)
 
 - **CI mandatory fixtures:** pinned `repro/mi_matrix/stdlib_epub_*_xmod/` dirs
-  (spine/toc/links/limits/chapter) with deterministic locally authored ZIP
-  generation; no external suite vendored.
+  (spine/toc/links/limits/chapter/workspace) with deterministic locally
+  authored ZIP generation; no external suite vendored. `workspace` covers the
+  worst-case valid EPUB (container/OPF/nav each at 2 MiB uncompressed,
+  compressed under the archive cap), bounded legacy-single-arena open,
+  explicit scratch/listing reuse, and a 1,000-chapter repeated-extraction
+  benchmark asserting chapter-only per-call allocation and bounded runtime.
 - **Fuzz/perf entry points:** `scripts/stdlib/p5m5_fuzz.sh epub` (10000 seeds
   under `-fsafe`: random bytes, PK prefix junk, and valid-archive mutations)
   and `scripts/stdlib/p5m5_perf.sh apps` (EPUB-shaped workload included in the
@@ -195,6 +271,12 @@ used only for matching; callers detect external schemes from the raw href.
   fuzz.
 - `repro/mi_matrix/stdlib_epub_chapter_xmod` — full/fragment chapter docs,
   placeholders, invalid UTF-8, one-chapter memory.
+- `repro/mi_matrix/stdlib_epub_workspace_xmod` — worst-case 2 MiB
+  container/OPF/nav compressed archive; bounded open retained memory; additive
+  scratch/index APIs; 1,000-chapter repeated-extraction benchmark.
 
 All fixture archives are deterministically generated in-fixture by
 `repro/mi_matrix/stdlib_epub_zipgen.zig` (locally authored; no vendored suite).
+Method 9 in the fixture helper emits a fixed-Huffman run-deflate stream stored
+as ZIP method 8, allowing cap-sized compressible XML resources under the
+archive cap.

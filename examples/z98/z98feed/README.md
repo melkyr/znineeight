@@ -5,7 +5,7 @@ hosts the hourly resident refresh task. The reader/store opens locally with no
 network access; refresh is a separate process-per-run worker. Task A4 adds the
 interactive reader UI over this store.
 
-The app consumes the frozen v182 stdlib (`std_rss`, `std_http`, `std_time`,
+The app consumes the frozen seed v183 (P5M5 post-audit stdlib batch) stdlib (`std_rss`, `std_http`, `std_time`,
 `std_state`, `std_resident`, `std_tls`/`std_x509`) and shared app modules
 (`common/tls_http.zig`, `common/plain_http.zig`, `common/cred.zig`,
 `common/mock_http.zig`, `common/ini.zig`, `common/tofu_pins.zig`) plus the new
@@ -215,7 +215,7 @@ ZIG=/tmp/a0_seed/zig1_5_clean OUT=/tmp/p5m5_a3_feed \
 ```
 
 The tier builds `feed_test.zig`, `reader_test.zig` (fast + safe), and `main.zig`
-with the frozen v182 seed, runs recorded RSS/Atom/malformed/500/401/redirect
+with the frozen seed v183 (P5M5 post-audit stdlib batch), runs recorded RSS/Atom/malformed/500/401/redirect
 fixtures, store CRC/rollback fault injection, add/remove renumber+rename,
 escaping/id/dedupe/read persistence, per-feed 200 + 64 KiB and global 512 KiB
 eviction metrics, service timer/spawn log, built CLI exit/redaction checks, the

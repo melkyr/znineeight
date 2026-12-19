@@ -2,7 +2,7 @@
 # tier_epub.sh -- recorded native/Win9x gate for examples/z98/z98epub (A5).
 #
 # Builds the production z98epub CLI and the recorded driver (tests/epub_test.zig)
-# with the frozen v182 seed compiler. Drives deterministic locally authored EPUB
+# with the frozen seed v183 (P5M5 post-audit stdlib batch) compiler. Drives deterministic locally authored EPUB
 # fixtures through the production book/library store: valid import metadata/TOC/
 # spine extraction, index-based chapter files, library path/schema, same-hash
 # metadata update preserving progress/bookmarks, different-content same-title
@@ -14,7 +14,7 @@
 # metrics, built CLI exit-code checks, source assertions, and the guarded
 # no-CRT Win9x cross build + closed-world import gate when MinGW is present.
 #
-# Env: ZIG  v182 seed-built zig1_5_clean (default /tmp/a0_seed/zig1_5_clean)
+# Env: ZIG  seed v183 (P5M5 post-audit stdlib batch)-built zig1_5_clean (default /tmp/a0_seed/zig1_5_clean)
 #      OUT  scratch dir (default /tmp/p5m5_a5_epub)
 
 set -u
@@ -50,7 +50,7 @@ finish() {
 
 if [ ! -x "$ZIG" ]; then
     echo "FAIL: compiler not found: $ZIG"
-    echo "      build it from seed v182: bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/a0_seed"
+    echo "      build it from seed v183 (P5M5 post-audit stdlib batch): bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/a0_seed"
     exit 1
 fi
 for tool in grep file head wc; do

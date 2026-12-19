@@ -3,7 +3,7 @@
 #
 # Builds tests/gem_live.zig (imports production transport.zig/render.zig/ui.zig
 # with the default live network/TLS/TOFU/request/response hooks) as a no-CRT
-# Win9x PE32 image with the v182 seed compiler, gates its imports, then runs
+# Win9x PE32 image with the seed v183 (P5M5 post-audit stdlib batch) compiler, gates its imports, then runs
 # real live fetches under Wine against mandatory targets:
 #   gemini://geminiprotocol.net/
 #   gemini://sdf.org/
@@ -16,7 +16,7 @@
 # If the live network/DNS/TLS/site is unavailable, the script fails with exact
 # live evidence (BLOCKED/NEEDS_CONTEXT) rather than substituting fixtures.
 #
-# Env: ZIG  v182 seed-built zig1 (default /tmp/a0_seed/zig1_5_clean)
+# Env: ZIG  seed v183 (P5M5 post-audit stdlib batch)-built zig1 (default /tmp/a0_seed/zig1_5_clean)
 #      OUT  scratch/output dir (default /tmp/p5m5_a0b_gem_live)
 
 set -u
