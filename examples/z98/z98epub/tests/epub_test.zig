@@ -46,6 +46,9 @@ var g_raw_b_len: usize = 0;
 var g_old_buf: [8192]u8 = undefined;
 var g_old_len: usize = 0;
 var g_peak: usize = 0;
+var g_peak_cap_sized: usize = 0;
+var g_peak_metadata_heavy: usize = 0;
+var g_peak_worst_case: usize = 0;
 var g_fail_rename_tp: bool = false;
 var g_rem_fail_contains: []const u8 = "";
 var g_rem_fail_rename_contains: []const u8 = "";
@@ -152,14 +155,30 @@ fn printU64(v: u64) void {
     out(b[0..n]);
 }
 
+fn emitMetric(name: []const u8, value: usize, threshold: usize) bool {
+    out("METRIC ");
+    out(name);
+    out(" value=");
+    printU64(@intCast(u64, value));
+    out(" unit=bytes threshold=");
+    printU64(@intCast(u64, threshold));
+    if (value < threshold) out(" PASS\n") else out(" FAIL\n");
+    return value < threshold;
+}
+
 fn gpaLive() usize {
     const s = std.gpa.gpaStats(&g_gpa);
     return s.small_bytes + s.medium_bytes + s.large_bytes;
 }
 
-fn trackPeak() void {
+fn samplePeak() usize {
     const l = gpaLive();
     if (l > g_peak) g_peak = l;
+    return l;
+}
+
+fn trackPeak() void {
+    _ = samplePeak();
 }
 
 fn readFixture(name: []const u8) []u8 {
@@ -705,12 +724,16 @@ fn testCapSizedAndMetadataHeavy() void {
 
     // Valid cap-sized archive (~2 MiB) with a 1,000,000-byte chapter.
     const cap = readFixture("cap_sized.epub");
+    g_peak_cap_sized = samplePeak();
     ck("cap-sized fixture near 2 MiB cap", cap.len > 2 * 1024 * 1024 - 65536 and cap.len <= std_epub.EPUB_ARCHIVE_MAX);
     arena_mod.reset(&g_arena);
     var cap_res = library.ImportResult{ .slot = 99, .id = "", .updated = false };
     const cap_ok = doImport(cap, &cap_res);
+    const cap_after = samplePeak();
+    if (cap_after > g_peak_cap_sized) g_peak_cap_sized = cap_after;
     ck("cap-sized valid archive import succeeds", cap_ok and cap_res.slot == 0 and eq(cap_res.id, "d4199148"));
     ck("cap-sized record/chapter created", pathRecord(".", 0) and chapterExists(0, 0));
+    ck("cap-sized honest import peak <5MiB", g_peak_cap_sized < 5242880);
     arena_mod.reset(&g_arena);
     var cap_len: usize = 0;
     const cap_ch = readChapterStr(0, 0, &cap_len);
@@ -723,17 +746,62 @@ fn testCapSizedAndMetadataHeavy() void {
 
     // Valid metadata-heavy archive (large manifest/entry names/OPF; small TOC).
     const heavy = readFixture("metadata_heavy.epub");
+    g_peak_metadata_heavy = samplePeak();
     arena_mod.reset(&g_arena);
     var heavy_res = library.ImportResult{ .slot = 99, .id = "", .updated = false };
     const heavy_ok = doImport(heavy, &heavy_res);
+    const heavy_after = samplePeak();
+    if (heavy_after > g_peak_metadata_heavy) g_peak_metadata_heavy = heavy_after;
     ck("metadata-heavy valid archive import succeeds", heavy_ok and heavy_res.slot == 0 and eq(heavy_res.id, "7fbe5ae4"));
     ck("metadata-heavy record/chapters created", pathRecord(".", 0) and chapterExists(0, 0) and chapterExists(0, 3));
+    ck("metadata-heavy honest import peak <5MiB", g_peak_metadata_heavy < 5242880);
     arena_mod.reset(&g_arena);
     var heavy_rec: book.BookRecord = undefined;
     const heavy_opened = doOpen(0, &heavy_rec);
     ck("metadata-heavy metadata/toc persisted", heavy_opened and eq(heavy_rec.title, "Metadata Heavy Book") and
         heavy_rec.chapter_count == 4 and heavy_rec.toc.len == 64);
     freeBuf(heavy);
+    cleanLibrary();
+    arena_mod.reset(&g_arena);
+}
+
+fn testWorstCaseValidImport() void {
+    cleanLibrary();
+    const worst = readFixture("worst_case.epub");
+    g_peak_worst_case = samplePeak();
+    ck("worst-case 2MiB-resource fixture compressed under archive cap",
+        worst.len == 7380 and worst.len <= std_epub.EPUB_ARCHIVE_MAX);
+    arena_mod.reset(&g_arena);
+    var worst_res = library.ImportResult{ .slot = 99, .id = "", .updated = false };
+    const worst_ok = doImport(worst, &worst_res);
+    const worst_after = samplePeak();
+    if (worst_after > g_peak_worst_case) g_peak_worst_case = worst_after;
+    ck("worst-case valid archive import succeeds", worst_ok and worst_res.slot == 0 and eq(worst_res.id, "5d650652"));
+    ck("worst-case record/chapter created", pathRecord(".", 0) and chapterExists(0, 0));
+    ck("worst-case honest import peak <5MiB", g_peak_worst_case < 5242880);
+    var rbuf: [512]u8 = undefined;
+    const rp = library.recordPath(".", 0, rbuf[0..]) orelse "";
+    const raw_record = readWhole(rp);
+    ck("worst-case schema/metadata persisted",
+        contains(raw_record, "hash=5d650652d9ec23cf138c79c2f6fbf1d70f3dcb4370aac40c3b32e2918737bf55\n") and
+        contains(raw_record, "title=Worst Case\n") and
+        contains(raw_record, "author=Cap Author\n") and
+        contains(raw_record, "size=7380\n") and
+        contains(raw_record, "chapter_count=1\n") and
+        contains(raw_record, "toc_count=1\n") and
+        contains(raw_record, "toc.0.title=Start\n"));
+    arena_mod.reset(&g_arena);
+    var rec: book.BookRecord = undefined;
+    const opened = doOpen(0, &rec);
+    ck("worst-case open metadata/toc", opened and eq(rec.title, "Worst Case") and eq(rec.author, "Cap Author") and
+        rec.chapter_count == 1 and rec.toc.len == 1 and eq(rec.toc[0].title, "Start"));
+    arena_mod.reset(&g_arena);
+    var clen: usize = 0;
+    const ch = readChapterStr(0, 0, &clen);
+    const runtime_used = g_arena.used;
+    ck("worst-case chapter extracted", ch != null and contains(ch orelse "", "Worst chapter"));
+    ck("worst-case runtime chapter read <3MiB", runtime_used < 3145728);
+    freeBuf(worst);
     cleanLibrary();
     arena_mod.reset(&g_arena);
 }
@@ -1175,16 +1243,17 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     testCorruptContainerOpfAndTraversal();
     testCapsAndRuntimeOneChapter();
     testCapSizedAndMetadataHeavy();
+    testWorstCaseValidImport();
     testProgressBookmarkCrcRollback();
     testRecordCapAndWorstToc();
     testListSearchMemoryBound();
     testRemoveRollbackFaults();
     testChapterSizeCapsAndOpenCap();
-    out("METRIC z98epub_peak value=");
-    printU64(@intCast(u64, g_peak));
-    out(" unit=bytes threshold=5242880");
-    if (g_peak < 5242880) out(" PASS\n") else out(" FAIL\n");
+    _ = emitMetric("z98epub_peak", g_peak, 5242880);
     ck("import peak <5MiB", g_peak < 5242880);
+    _ = emitMetric("z98epub_peak_cap_sized", g_peak_cap_sized, 5242880);
+    _ = emitMetric("z98epub_peak_metadata_heavy", g_peak_metadata_heavy, 5242880);
+    _ = emitMetric("z98epub_peak_worst_case", g_peak_worst_case, 5242880);
 
     out("METRIC z98epub_import_cap_bytes value=");
     printU64(@intCast(u64, std_epub.EPUB_ARCHIVE_MAX));

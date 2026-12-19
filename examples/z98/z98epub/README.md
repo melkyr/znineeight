@@ -167,14 +167,24 @@ label=<escaped UTF-8>
   record, and the remaining `MAX_OPEN_ARENA_BYTES` (2,375 KiB) is bounded even
   for larger caller arenas. Import measures retained metadata with the
   compatibility open, then splits that workspace into retained + transient
-  scratch for `std_epub.openIndexed`/`extractChapterRawIndexed`; record
-  scanning and one-chapter extraction reuse the scratch (<=1 MiB chapter) and
-  no per-chapter listing/validation allocation occurs. Record metadata size is
-  checked against the 64 KiB record cap and compact copy bytes are bounded
-  before copying. The 2 MiB archive buffer plus the 2,875 KiB work arena peak
-  at 5,111,808 bytes in the worst cap case; the recorded test high-water is
-  5,111,809 bytes (cap-sized valid import + oversize rejection slice) and
-  reported as `METRIC z98epub_peak unit=bytes threshold=5242880`.
+  scratch for `std_epub.openIndexed`/`extractChapterRawIndexed`; container/OPF/
+  nav resources use one transient scratch buffer at a time (<=2 MiB each), and
+  record scanning and one-chapter extraction reuse the scratch (<=1 MiB
+  chapter) with no per-chapter listing/validation allocation. Record metadata
+  size is checked against the 64 KiB record cap and compact copy bytes are
+  bounded before copying. Honest arena+GPA import high-water (2,875 KiB work
+  arena + archive buffer) measured: cap-sized `cap_sized.epub` 5,109,656 bytes,
+  metadata-heavy `metadata_heavy.epub` 4,118,226 bytes, worst-case
+  2MiB-resource `worst_case.epub` 3,022,036 bytes; the test-wide high-water is
+  5,111,809 bytes (also counting the oversize rejection slice). All are below
+  the operator import threshold `<5,242,880` bytes, reported as
+  `METRIC z98epub_peak* unit=bytes threshold=5242880`.
+- Residual bound: the fixed open workspace requires retained listing/metadata
+  plus the largest single extracted resource to fit `MAX_OPEN_ARENA_BYTES`
+  (2,375 KiB); the worst-case fixture (3 x 2 MiB resources, small metadata)
+  and metadata-heavy fixture (large listing/OPF, small resources) both pass,
+  but a valid archive combining near-cap retained metadata with a near-2 MiB
+  container/OPF/nav resource could still return `OutOfMemory` within caps.
 - **Runtime reader budget remains `<3 MiB` (`<3,145,728` bytes).** A5
   `readChapter` loads exactly one chapter file (<=1 MiB) per call and does not
   retain the EPUB archive; the A6 reader keeps resident reader state within the
@@ -206,12 +216,13 @@ same-hash metadata update + progress/bookmark preservation, different-content
 same-title `~1` suffix, remove record+dir, missing/corrupt container/OPF,
 traversal entry/href rejection, archive/chapter caps, valid cap-sized archive
 import peak accounting, metadata-heavy manifest/TOC import anti-OOM regression,
-runtime one-chapter budget, i64 progress/bookmarks, record CRC rejection,
+worst-case 2MiB container/OPF/nav valid archive import/peak regression, runtime
+one-chapter budget, i64 progress/bookmarks, record CRC rejection,
 injected record/chapter rename rollback, record-cap-before-copy/compact-bound
 rejection, 1000 max-metadata list/search memory bounds, transactional remove
 fault rollback (pre-commit record/rename, mid-tree, final-rmdir), i64 >4 GiB cap
 casts, and FPE2 indexed-open/extraction reuse.
 The tier also checks built CLI exit codes/files (including cap-sized,
-metadata-heavy, and >4 GiB sparse rejection), production source assertions,
-and runs the guarded no-CRT Win9x cross build + closed-world import gate when
-MinGW is present.
+metadata-heavy, worst-case, and >4 GiB sparse rejection), production source
+assertions, and runs the guarded no-CRT Win9x cross build + closed-world import
+gate when MinGW is present.

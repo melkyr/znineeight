@@ -8,7 +8,7 @@
 # metadata update preserving progress/bookmarks, different-content same-title
 # id ~1 suffix, remove record+dir, missing/corrupt container/OPF, traversal
 # rejection, archive 2 MiB/chapter 1 MiB caps, valid cap-sized + metadata-heavy
-# import peak (<5 MiB) / anti-OOM regressions, runtime one-chapter reads,
+# + 2MiB-resource worst-case import peak (<5 MiB) / anti-OOM regressions, runtime one-chapter reads,
 # progress/bookmark i64 persistence, record CRC rejection, record/chapter
 # rollback fault injection, list/open/search/listBookmarks API, memory/cap
 # metrics, built CLI exit-code checks, source assertions, and the guarded
@@ -90,9 +90,12 @@ for MODE in fast safe; do
         finish
     fi
     if grep -Eq '^METRIC z98epub_peak value=[0-9]+ unit=bytes threshold=5242880 PASS$' "$OUT/test_$MODE.out" \
+        && grep -Eq '^METRIC z98epub_peak_cap_sized value=[0-9]+ unit=bytes threshold=5242880 PASS$' "$OUT/test_$MODE.out" \
+        && grep -Eq '^METRIC z98epub_peak_metadata_heavy value=[0-9]+ unit=bytes threshold=5242880 PASS$' "$OUT/test_$MODE.out" \
+        && grep -Eq '^METRIC z98epub_peak_worst_case value=[0-9]+ unit=bytes threshold=5242880 PASS$' "$OUT/test_$MODE.out" \
         && grep -Eq '^METRIC z98epub_import_cap_bytes value=2097152 .* PASS$' "$OUT/test_$MODE.out" \
         && grep -Eq '^METRIC z98epub_chapter_cap_bytes value=1048576 .* PASS$' "$OUT/test_$MODE.out"; then
-        pass_case "epub_test [$MODE]: peak/import-cap/chapter-cap metrics PASS"
+        pass_case "epub_test [$MODE]: per-import peak/import-cap/chapter-cap metrics PASS"
         grep -E '^METRIC ' "$OUT/test_$MODE.out" | sed 's/^/       /'
     else
         fail_case "epub_test [$MODE]: missing/failed metrics (see $OUT/test_$MODE.out)"
@@ -257,6 +260,24 @@ if [ "$RC" -eq 0 ] \
     pass_case "metadata-heavy valid CLI import succeeds (no OOM)"
 else
     fail_case "metadata-heavy CLI import (rc=$RC)"
+fi
+if ( cd "$C" && "$APP" --import "$FIX/worst_case.epub" >"$C/worst.out" 2>"$C/worst.err" ); then
+    RC=0
+else
+    RC=$?
+fi
+if [ "$RC" -eq 0 ] \
+    && [ -f "$C/LIBRARY/book004.ini" ] \
+    && [ -f "$C/LIBRARY/book004/ch000.xhtml" ] \
+    && grep -q '^id=5d650652$' "$C/LIBRARY/book004.ini" \
+    && grep -q '^title=Worst Case$' "$C/LIBRARY/book004.ini" \
+    && grep -q '^author=Cap Author$' "$C/LIBRARY/book004.ini" \
+    && grep -q '^chapter_count=1$' "$C/LIBRARY/book004.ini" \
+    && grep -q '^toc_count=1$' "$C/LIBRARY/book004.ini" \
+    && grep -q 'Worst chapter' "$C/LIBRARY/book004/ch000.xhtml"; then
+    pass_case "worst-case 2MiB-resource valid CLI import succeeds"
+else
+    fail_case "worst-case CLI import (rc=$RC)"
 fi
 if [ ! -e "$C/evil.xhtml" ] && [ ! -e "$OUT/evil.xhtml" ]; then
     pass_case "traversal fixtures wrote no external file"
