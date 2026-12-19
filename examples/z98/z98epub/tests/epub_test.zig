@@ -48,6 +48,12 @@ var g_old_len: usize = 0;
 var g_peak: usize = 0;
 var g_fail_rename_tp: bool = false;
 var g_rem_fail_contains: []const u8 = "";
+var g_rem_fail_rename_contains: []const u8 = "";
+var g_rem_leave_contains: []const u8 = "";
+var g_rem_fail_xhtml_at: u32 = 0;
+var g_rem_xhtml_seen: u32 = 0;
+var g_rem_fail_persist: bool = true;
+var g_rem_fail_once: bool = false;
 var g_big_title: [4096]u8 = undefined;
 var g_big_author: [8192]u8 = undefined;
 var g_empty_toc: [0]book.TocEntry = undefined;
@@ -1016,49 +1022,120 @@ fn removeFaultWrite(path: []const u8, data: []const u8) file_mod.FileError!void 
 }
 
 fn removeFaultRemove(path: []const u8) file_mod.FileError!void {
-    if (g_rem_fail_contains.len > 0 and contains(path, g_rem_fail_contains)) return error.RemoveFailed;
+    if (endsWith(path, ".xhtml")) {
+        g_rem_xhtml_seen += 1;
+        if (g_rem_fail_xhtml_at != 0 and g_rem_xhtml_seen == g_rem_fail_xhtml_at) return error.RemoveFailed;
+    }
+    if (g_rem_leave_contains.len > 0 and contains(path, g_rem_leave_contains)) return;
+    if (g_rem_fail_contains.len > 0 and contains(path, g_rem_fail_contains)) {
+        if (g_rem_fail_once) {
+            g_rem_fail_once = false;
+            return error.RemoveFailed;
+        }
+        if (g_rem_fail_persist) return error.RemoveFailed;
+    }
     return file_mod.remove(path);
 }
 
 fn removeFaultRename(old_path: []const u8, new_path: []const u8) file_mod.FileError!void {
+    if (g_rem_fail_rename_contains.len > 0 and contains(old_path, g_rem_fail_rename_contains)) return error.RenameFailed;
     return file_mod.rename(old_path, new_path);
 }
 
 fn testRemoveRollbackFaults() void {
+    var io = state_mod.StateIo{ .write_fn = removeFaultWrite, .remove_fn = removeFaultRemove, .rename_fn = removeFaultRename };
+    var rbuf: [512]u8 = undefined;
+    var bbuf: [512]u8 = undefined;
+    var cbuf0: [512]u8 = undefined;
+    var cbuf1: [512]u8 = undefined;
+
     cleanLibrary();
-    const archive = readFixture("same_title_diff.epub");
+    const archive = readFixture("valid.epub");
     arena_mod.reset(&g_arena);
     var res = library.ImportResult{ .slot = 99, .id = "", .updated = false };
     ck("remove fault setup import", doImport(archive, &res));
     freeBuf(archive);
-    var rbuf: [512]u8 = undefined;
-    var bbuf: [512]u8 = undefined;
-    var cbuf: [512]u8 = undefined;
     const rp = library.recordPath(".", 0, rbuf[0..]) orelse "";
     const dir = library.bookDirPath(".", 0, bbuf[0..]) orelse "";
-    const chp = library.chapterPath(".", 0, 0, cbuf[0..]) orelse "";
-    var io = state_mod.StateIo{ .write_fn = removeFaultWrite, .remove_fn = removeFaultRemove, .rename_fn = removeFaultRename };
+    const ch0 = library.chapterPath(".", 0, 0, cbuf0[0..]) orelse "";
+    const ch1 = library.chapterPath(".", 0, 1, cbuf1[0..]) orelse "";
 
+    // Pre-commit record failure: rollback restores record+siblings+dir.
     g_rem_fail_contains = "book000.ini";
+    g_rem_fail_persist = true;
+    g_rem_fail_once = false;
     arena_mod.reset(&g_arena);
     var rec_err = false;
     library.removeWithIo(&g_arena, ".", 0, &io) catch |e| {
         if (e == error.WriteFailed) rec_err = true;
     };
     g_rem_fail_contains = "";
+    g_rem_fail_persist = true;
+    g_rem_fail_once = false;
     ck("remove record failure reported", rec_err);
-    ck("remove record failure preserves record+dir+chapter", file_mod.exists(rp) and file_mod.exists(dir) and file_mod.exists(chp) and doListWrapCount() == 1);
+    ck("remove record failure preserves record+dir+chapters",
+        file_mod.exists(rp) and file_mod.exists(dir) and file_mod.exists(ch0) and file_mod.exists(ch1) and
+        doListWrapCount() == 1 and !fileExistsForBase("LIBRARY", "book000.del"));
 
-    g_rem_fail_contains = "ch000.xhtml";
+    // Rollback rename failure: do not leave a record pointing at the .del tree.
+    g_rem_fail_contains = "book000.ini";
+    g_rem_fail_persist = false;
+    g_rem_fail_once = true;
+    g_rem_fail_rename_contains = ".del";
     arena_mod.reset(&g_arena);
-    var tree_err = false;
+    var rollback_rename_err = false;
     library.removeWithIo(&g_arena, ".", 0, &io) catch |e| {
-        if (e == error.WriteFailed) tree_err = true;
+        if (e == error.RenameFailed) rollback_rename_err = true;
     };
     g_rem_fail_contains = "";
-    ck("remove chapter failure reported", tree_err);
-    ck("remove chapter failure restores record+dir+chapter", file_mod.exists(rp) and file_mod.exists(dir) and file_mod.exists(chp) and doListWrapCount() == 1);
-    ck("remove rollback leaves no trash dir", !fileExistsForBase("LIBRARY", "book000.del"));
+    g_rem_fail_persist = true;
+    g_rem_fail_once = false;
+    g_rem_fail_rename_contains = "";
+    ck("remove rollback rename failure reported", rollback_rename_err);
+    ck("remove rollback rename failure leaves no dangling record",
+        !file_mod.exists(rp) and !file_mod.exists(dir) and fileExistsForBase("LIBRARY", "book000.del") and
+        doListWrapCount() == 0);
+
+    // Mid-tree cleanup failure after the first chapter was deleted: record
+    // deletion is already committed and the .del tree is left for retry.
+    cleanLibrary();
+    const arch_mid = readFixture("valid.epub");
+    arena_mod.reset(&g_arena);
+    var res_mid = library.ImportResult{ .slot = 99, .id = "", .updated = false };
+    ck("remove mid-tree setup import", doImport(arch_mid, &res_mid));
+    freeBuf(arch_mid);
+    g_rem_fail_xhtml_at = 2;
+    g_rem_xhtml_seen = 0;
+    arena_mod.reset(&g_arena);
+    var mid_err = false;
+    library.removeWithIo(&g_arena, ".", 0, &io) catch |e| {
+        if (e == error.WriteFailed) mid_err = true;
+    };
+    g_rem_fail_xhtml_at = 0;
+    g_rem_xhtml_seen = 0;
+    ck("remove mid-tree cleanup failure reported", mid_err);
+    ck("remove mid-tree failure leaves no dangling record",
+        !file_mod.exists(rp) and !file_mod.exists(dir) and fileExistsForBase("LIBRARY", "book000.del") and
+        doListWrapCount() == 0);
+
+    // Final rmdir failure (holding dir left non-empty): no stale record.
+    cleanLibrary();
+    const arch_rmdir = readFixture("valid.epub");
+    arena_mod.reset(&g_arena);
+    var res_rmdir = library.ImportResult{ .slot = 99, .id = "", .updated = false };
+    ck("remove rmdir setup import", doImport(arch_rmdir, &res_rmdir));
+    freeBuf(arch_rmdir);
+    g_rem_leave_contains = "ch001.xhtml";
+    arena_mod.reset(&g_arena);
+    var rmdir_err = false;
+    library.removeWithIo(&g_arena, ".", 0, &io) catch |e| {
+        if (e == error.WriteFailed) rmdir_err = true;
+    };
+    g_rem_leave_contains = "";
+    ck("remove final rmdir failure reported", rmdir_err);
+    ck("remove final rmdir failure leaves no dangling record",
+        !file_mod.exists(rp) and !file_mod.exists(dir) and fileExistsForBase("LIBRARY", "book000.del") and
+        doListWrapCount() == 0);
     cleanLibrary();
     arena_mod.reset(&g_arena);
 }

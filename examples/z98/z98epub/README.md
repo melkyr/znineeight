@@ -129,10 +129,12 @@ label=<escaped UTF-8>
 - `library.open(arena, base, slot) LibraryError!book.BookRecord` — full record
   (metadata, TOC, progress, bookmarks). `loadRecord` rejects CRC/malformed.
 - `library.remove(arena, base, slot) LibraryError!void` (and `removeWithIo`
-  fault seam) — transactionally renames the chapter dir to a `.del` holding
-  path, removes record siblings + record, rolls back dir/record on failure,
-  then deletes the holding tree with propagated errors; missing slot ->
-  `NotFound`.
+  fault seam) — renames the chapter dir to a `.del` holding path, rolls back
+  dir/record on pre-commit failure (if rollback rename fails, removes the
+  record/siblings so no dangling record remains), then commits record removal
+  and deletes the `.del` tree. Mid-tree/final-rmdir cleanup failure leaves the
+  `.del` tree intact for retry without restoring a stale record; missing slot
+  -> `NotFound`.
 - `library.updateProgress(arena, base, slot, offset)` — rewrites record with
   `offset:i64` via CRC rollback, preserving metadata/TOC/bookmarks.
 - `library.addBookmark(arena, base, slot, offset, label)` — appends
@@ -207,7 +209,8 @@ import peak accounting, metadata-heavy manifest/TOC import anti-OOM regression,
 runtime one-chapter budget, i64 progress/bookmarks, record CRC rejection,
 injected record/chapter rename rollback, record-cap-before-copy/compact-bound
 rejection, 1000 max-metadata list/search memory bounds, transactional remove
-fault rollback, i64 >4 GiB cap casts, and FPE2 indexed-open/extraction reuse.
+fault rollback (pre-commit record/rename, mid-tree, final-rmdir), i64 >4 GiB cap
+casts, and FPE2 indexed-open/extraction reuse.
 The tier also checks built CLI exit codes/files (including cap-sized,
 metadata-heavy, and >4 GiB sparse rejection), production source assertions,
 and runs the guarded no-CRT Win9x cross build + closed-world import gate when

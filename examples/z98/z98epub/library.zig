@@ -840,8 +840,33 @@ fn restoreRemoveFiles(io: *const state_mod.StateIo, rp: []const u8, tp_path: []c
     io.write_fn(rp, b.rec) catch return error.WriteFailed;
 }
 
+fn deleteRecordSet(io: *const state_mod.StateIo, rp: []const u8, tp_path: []const u8, bk_path: []const u8) LibraryError!void {
+    var ok = true;
+    if (file_mod.exists(rp)) io.remove_fn(rp) catch {
+        ok = false;
+    };
+    if (file_mod.exists(tp_path)) io.remove_fn(tp_path) catch {
+        ok = false;
+    };
+    if (file_mod.exists(bk_path)) io.remove_fn(bk_path) catch {
+        ok = false;
+    };
+    if (!ok) return error.WriteFailed;
+}
+
 fn rollbackRemove(io: *const state_mod.StateIo, have_dir: bool, dir: []const u8, trash: []const u8, rp: []const u8, tp_path: []const u8, bk_path: []const u8, b: *const RemoveBackup) LibraryError!void {
-    if (have_dir) io.rename_fn(trash, dir) catch return error.RenameFailed;
+    if (have_dir) {
+        var restored = true;
+        io.rename_fn(trash, dir) catch {
+            restored = false;
+        };
+        if (!restored) {
+            // Cannot restore the original dir: deterministically remove the
+            // record/siblings so no record points at the .del holding tree.
+            deleteRecordSet(io, rp, tp_path, bk_path) catch |e| return e;
+            return error.RenameFailed;
+        }
+    }
     restoreRemoveFiles(io, rp, tp_path, bk_path, b) catch |e| return e;
 }
 
@@ -900,10 +925,11 @@ pub fn removeWithIo(arena: *arena_mod.Arena, base: []const u8, slot: u32, io: *c
         return error.WriteFailed;
     };
     if (have_dir) {
-        removeTreeDir(arena, trash, io) catch |e| {
-            rollbackRemove(io, have_dir, dir, trash, rp, tp_path, bk_path, &backup) catch |re| return re;
-            return e;
-        };
+        // Record deletion is committed. A mid-tree or final rmdir cleanup
+        // failure leaves the partial .del holding tree intact and never
+        // restores a stale record pointing at missing chapters; the next
+        // remove for this slot retries cleanup of the stale .del tree.
+        removeTreeDir(arena, trash, io) catch |e| return e;
     }
     return;
 }
