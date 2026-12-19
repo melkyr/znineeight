@@ -1,22 +1,31 @@
-# z98epub — EPUB import and library store (Task A5)
+# z98epub — EPUB import, library store, and paginated reader UI (Tasks A5/A6)
 
-`z98epub` imports EPUB archives into a local library beside the executable and
-provides the library/book store API consumed by the A6 reader UI. Import
-extraction consumes the frozen seed v183 (P5M5 post-audit stdlib batch) `std_epub` (container/OPF/spine/TOC and
-one-chapter extraction) and `std_crypto` SHA-256 identity; the app does not
-parse ZIP/OPF/XML directly. Records use `common/store_big` (64 KiB CRC frame +
-`.tp`/`.bk` rollback), and chapter files use temp+rename rollback. No stdlib,
-seed, or other-app edits are made.
+`z98epub` imports EPUB archives into a local library beside the executable,
+provides the library/book store API, and ships the P5M5UI §5 100x40 library +
+paginated reader UI. Import extraction consumes the frozen seed v183 (P5M5
+post-audit stdlib batch) `std_epub` (container/OPF/spine/TOC and one-chapter
+extraction) and `std_crypto` SHA-256 identity; the app does not parse
+ZIP/OPF/XML directly. Records use `common/store_big` (64 KiB CRC frame +
+`.tp`/`.bk` rollback), and chapter files use temp+rename rollback. The reader
+consumes frozen `std_html`/`std_flow` through `std_epub.parseChapterDoc` and
+`std_ui` widgets/keys plus `common/ui_app` conventions. No stdlib, seed, or
+other-app edits are made.
 
 ## CLI
 
 ```
 z98epub --import <book.epub>
+z98epub ui
 ```
 
 - `--import FILE` reads one EPUB file, validates/extracts it through
   `std_epub`, writes the CRC-guarded record and index-based chapter files into
   `LIBRARY` beside the executable, and prints `imported <id>` on success.
+- `ui` launches the 100x40 interactive library + reader on Windows (the
+  recorded native driver covers the same production `ui.zig`/`app.zig` code; on
+  non-Windows hosts `z98epub ui` exits 2 with `ui requires Windows`). The
+  library view also has a Ctrl+I import dialog with a progress modal and Cancel,
+  plus live search and destructive remove confirm.
 - Library directory: `LIBRARY` beside the executable (`moduleBase`); on hosts
   without a module path (POSIX `std_os.modulePath` null) it is `LIBRARY` in the
   current directory. On Windows the documented layout is `LIBRARY\`.
@@ -27,8 +36,8 @@ z98epub --import <book.epub>
 - Chapter cap is 1 MiB, archive import cap is 2 MiB (checked before
   allocation); the reader path loads one chapter file at a time. Up to 1000
   slots/chapters are addressable by the three-digit filenames.
-- No credential/config file is used. A5 does not implement the interactive
-  reader (A6).
+- No credential/config file is used (UI theme/grid settings use the shared
+  `ui_settings.ini` when run on Windows).
 
 Exit codes (R17 mapping, same as z98dav/z98feed):
 
@@ -36,9 +45,57 @@ Exit codes (R17 mapping, same as z98dav/z98feed):
 | ---: | :--- |
 | 0 | success |
 | 1 | local failure (unreadable input, store/record write failure, OOM, corrupt local record) |
-| 2 | bad args/path (usage; `--import` missing/empty) |
-| 3 | auth/transport/HTTP (unused in A5) |
+| 2 | bad args/path (usage; `--import` missing/empty; `ui` on non-Windows) |
+| 3 | auth/transport/HTTP (unused) |
 | 4 | rejected input (corrupt/missing container/OPF, traversal, archive/chapter caps, record too large/library limit) |
+
+## Library and reader UI (P5M5UI §5)
+
+- **Library view** (100x40): row 0 `Library - N books` + `[Ctrl+I] import`,
+  row 1 columns `Title` / `Author` / `Size` / `Progress` (widths 30/20/8/22),
+  rows 2..37 virtual `std_ui` table, row 38 status or inline notice/error,
+  row 39 hints. Keys: Up/Down/Home/End/PgUp/PgDn select, Enter open, Ctrl+I
+  import dialog (path edit + determinate/indeterminate progress modal with
+  Cancel), Del destructive remove confirm (count + irreversible warning),
+  `/` live title/author search (Backspace live, Enter keeps filter, Esc
+  clears), F1 keymap, Ctrl+T theme/dirty-all, Esc clear/up. Empty library
+  shows `No books. Ctrl+I to import.`; corrupt store/record shows an inline
+  attention row (`Library error: ...`).
+- **Reader view** (100x40): row 0 `"title · chapter"` (middle dot), row 1
+  inline notice/separator/error, rows 2..37 paginated `std_ui` pager, row 38
+  progress bar + percent + `ch N/M` + `page A/B`, row 39 hints. Keys:
+  Space/PgDn/Right/Down next page, PgUp/Left/Up previous page, Home/End
+  chapter start/end, `t` TOC tree modal, `b` bookmark add prompt label, `B`
+  bookmark list (Enter jump), `g` goto percent prompt, `/` in-book search
+  prompt + results list, `[`/`]` measure -/+4 (min 40, max 96, default 76;
+  repaginates and restores the codepoint offset), Ctrl+L/Esc back to library,
+  `1..9` follow numbered links, F1 keymap, Ctrl+T theme.
+- **TOC / bookmarks / search**: TOC uses the A5-persisted `std_epub` TOC
+  (EPUB3 nav, EPUB2 NCX fallback) in a `std_ui` tree with depth, expand/collapse
+  (Left/Right/Enter) and fragment-aware jump (Enter on a leaf/entry). Bookmark
+  offsets are global (`chapter_start + local`) persisted through A5
+  `addBookmark`. Goto percent maps over total chapter offsets; search scans
+  chapters one at a time and opens a result list with chapter/local offsets.
+- **Links**: numbered `[n]` markers come from `std_flow`. Internal
+  `href#fragment` links resolve against record TOC chapter hrefs and jump to
+  the fragment target's rendered offset; external schemes copy the URL to the
+  clipboard with an inline notice (failure is inline attention; no EPUB QR).
+  Unresolvable links show inline attention. Images/MathML/SVG/ruby use
+  S4.9/std_html placeholders (`[image: alt]`, `[image]`,
+  `[unsupported: tag]`); pre is preserved. Missing/corrupt chapters show
+  `Chapter error: ...` inline.
+- **Position/mapping**: the app reader book record keeps a chapter mapping
+  table (`chapter_starts`/`chapter_lens` at canonical measure 76, contiguous
+  chapter indices) and global offset = `chapter_start_offset + local`.
+  Persisted `[progress]/offset` and bookmark offsets remain A5 i64 global
+  offsets. Page turns change only the pager index (no layout/paginate); chapter
+  layout and pagination each run once per chapter/load and measure change, and
+  resize only repaginates the existing lines while restoring the offset.
+- **Placeholders/limits**: chapter files are loaded one at a time through A5
+  `readChapter` (<=1 MiB) and parsed with `std_epub.parseChapterDoc`
+  (`std_html`/`std_flow` caps apply); TOC depth/text and record caps are A5's.
+  No stdout for UI mode; `tests/reader_ui_test.zig` drives the production
+  state machine with semantic Cell-buffer goldens.
 
 ## Identity and duplicate policy
 
@@ -187,11 +244,18 @@ label=<escaped UTF-8>
   container/OPF/nav resource could still return `OutOfMemory` within caps.
 - **Runtime reader budget remains `<3 MiB` (`<3,145,728` bytes).** A5
   `readChapter` loads exactly one chapter file (<=1 MiB) per call and does not
-  retain the EPUB archive; the A6 reader keeps resident reader state within the
-  3 MiB runtime budget. `SCAN_ARENA_BYTES = 192 KiB` is used only by
-  list/search; summary title/author copies are bounded to
-  `SUMMARY_FIELD_MAX = 256` UTF-8 bytes so 1000 max-metadata records stay
-  bounded (<2 MiB tested), while `open` still returns full record metadata.
+  retain the EPUB archive; the A6 reader keeps fixed `app.State` (68,208 bytes)
+  plus the shared 2,944 KiB production work arena (split into 192 KiB metadata,
+  256 KiB library I/O scratch, and the remainder for one transient chapter/
+  layout/search scan) within the budget. Measured `reader_ui_test` runtime peak
+  `3,082,864` bytes (`METRIC z98epub_runtime_peak threshold=3145728`), and UI
+  import peak with the cap-sized archive `5,177,864` bytes (state + work arena
+  + 2,095,000-byte archive, `METRIC z98epub_import_peak threshold=5242880`).
+  `SCAN_ARENA_BYTES = 192 KiB` is used only by A5 list/search; summary
+  title/author copies are bounded to `SUMMARY_FIELD_MAX = 256` UTF-8 bytes so
+  1000 max-metadata records stay bounded (<2 MiB tested), while `open` still
+  returns full record metadata. Page turns are index-only/dirty-diff: measured
+  `3 ms` (`METRIC z98epub_page_turn_ms threshold=5`) with no layout/paginate.
 - Archive import cap: `std_epub.EPUB_ARCHIVE_MAX = 2 MiB` (CLI compares i64
   file size before casting/allocating; library checks slice length before
   `std_epub.open`).
@@ -204,25 +268,37 @@ label=<escaped UTF-8>
 ## Tests / tier
 
 ```
-ZIG=/tmp/a0_seed/zig1_5_clean OUT=/tmp/p5m5_a5_epub \
+ZIG=/tmp/fpe2_seed/zig1_5_clean OUT=/tmp/p5m5_a6_epub \
   sh examples/z98/z98epub/tests/tier_epub.sh
 ```
 
-`tests/epub_test.zig` (built and run under both `-ffast` and `-fsafe`) drives
-the production book/library modules against deterministic locally authored
-fixtures in `tests/fixtures/` (provenance in `tests/fixtures/README.md`):
-valid import metadata/TOC/chapters/path schema, list/open/search/readChapter,
-same-hash metadata update + progress/bookmark preservation, different-content
-same-title `~1` suffix, remove record+dir, missing/corrupt container/OPF,
-traversal entry/href rejection, archive/chapter caps, valid cap-sized archive
-import peak accounting, metadata-heavy manifest/TOC import anti-OOM regression,
-worst-case 2MiB container/OPF/nav valid archive import/peak regression, runtime
-one-chapter budget, i64 progress/bookmarks, record CRC rejection,
-injected record/chapter rename rollback, record-cap-before-copy/compact-bound
-rejection, 1000 max-metadata list/search memory bounds, transactional remove
-fault rollback (pre-commit record/rename, mid-tree, final-rmdir), i64 >4 GiB cap
+The tier builds/runs `tests/epub_test.zig` and `tests/reader_ui_test.zig` under
+both `-ffast` and `-fsafe` with the frozen seed v183 compiler, plus the built
+CLI `--import`/`ui` exit checks and guarded no-CRT Win9x cross build +
+closed-world import gate when MinGW is present.
+
+`tests/epub_test.zig` covers A5 store/import: valid import
+metadata/TOC/chapters/path schema, list/open/search/readChapter, same-hash
+metadata update + progress/bookmark preservation, different-content same-title
+`~1` suffix, remove record+dir, missing/corrupt container/OPF, traversal
+entry/href rejection, archive/chapter caps, valid cap-sized archive import peak
+accounting, metadata-heavy manifest/TOC import anti-OOM regression, worst-case
+2MiB container/OPF/nav valid archive import/peak regression, runtime
+one-chapter budget, i64 progress/bookmarks, record CRC rejection, injected
+record/chapter rename rollback, record-cap-before-copy/compact-bound rejection,
+1000 max-metadata list/search memory bounds, transactional remove fault
+rollback (pre-commit record/rename, mid-tree, final-rmdir), i64 >4 GiB cap
 casts, and FPE2 indexed-open/extraction reuse.
-The tier also checks built CLI exit codes/files (including cap-sized,
-metadata-heavy, worst-case, and >4 GiB sparse rejection), production source
-assertions, and runs the guarded no-CRT Win9x cross build + closed-world import
-gate when MinGW is present.
+
+`tests/reader_ui_test.zig` covers A6 P5M5UI §5 against locally authored
+`reader.epub` (EPUB3 nested nav, links/fragments, placeholders, filler pages)
+and `ncx_reader.epub` (EPUB2 NCX): library columns/search/empty/error, reader
+header/body/pager/progress/hints, page-turn index-only `<=5 ms`, measure
+`[`/`]` min40/max96 step4 + offset restore, resize repagination, TOC tree
+EPUB3/NCX collapse/expand/jump, bookmarks (label prompt, list jump, global
+offset = chapter_start + local), goto percent/search prompt+results, internal
+links/fragments, external clipboard copy/failure inline notice (no QR),
+missing-chapter inline error, Ctrl+I import dialog + progress/cancel + real
+library import, remove confirm, F1 keymap/focus trap, Ctrl+T dirty-all, Esc
+hierarchy, replay fixture, semantic `std_ui` Cell-buffer fast/safe goldens
+(`library`/`reader`/`help`/`toc`), and runtime/import peak metrics.

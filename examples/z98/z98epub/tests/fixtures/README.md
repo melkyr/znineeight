@@ -1,10 +1,10 @@
 # z98epub test fixtures
 
-Provenance: locally authored for Task A5 (no external, vendored, or operator
-data). All fixtures are deterministic EPUB/ZIP archives: fixed 1980-01-01
-DOS timestamps, fixed entry order, stored entries except `chapter_too_big.epub`
-and `worst_case.epub` (deflate), and fixed metadata. No generator script is
-required at test time.
+Provenance: locally authored for Tasks A5/A6 (no external, vendored, or
+operator data). All fixtures are deterministic EPUB/ZIP archives: fixed
+1980-01-01 DOS timestamps, fixed entry order, stored entries except
+`chapter_too_big.epub` and `worst_case.epub` (deflate), and fixed metadata. No
+generator script is required at test time.
 
 - `valid.epub` — EPUB3 with two creators, EPUB3 `nav`, manifest order
   `ch2, nav, ch1, skip` and spine order `ch1, skip(linear=no), ch2`; exercises
@@ -35,6 +35,20 @@ required at test time.
   Case`, author `Cap Author`, one nav TOC entry, and one chapter; exercises
   transient 2 MiB resource scratch + bounded retained metadata and honest
   worst-case import peak accounting without cumulative-open OOM.
+- `reader.epub` — valid 10,294-byte EPUB3 archive with nested `nav` TOC
+  (5 entries, depth 0/1), three chapters, numbered internal/external/
+  same-chapter-fragment/broken links, UTF-8 text, list/pre/image/MathML/SVG/
+  ruby placeholders, and filler paragraphs spanning multiple pages at rows=36;
+  exercises the library/reader UI, TOC tree, bookmarks/goto/search, links,
+  offset restore, and placeholders.
+- `ncx_reader.epub` — valid 2,984-byte EPUB2 archive with nested `toc.ncx`
+  navMap (3 entries) and two chapters; exercises the EPUB2 NCX fallback TOC
+  tree.
+- `reader_events.txt` — 14-field `common/ui_replay.zig` records replayed by
+  `tests/reader_ui_test.zig` (char `t` opens TOC; key Esc closes it).
+- `golden/{library,reader,help,toc}.{screen,tokens}` — Task A6 semantic
+  token-grid goldens emitted from `std_ui`'s own Cell buffer (see
+  `golden/README.md`).
 
 Archive caps over 2 MiB are generated deterministically at test time by the
 tier script (zero-filled file) rather than committed.

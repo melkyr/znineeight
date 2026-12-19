@@ -1,18 +1,19 @@
 #!/bin/sh
-# tier_epub.sh -- recorded native/Win9x gate for examples/z98/z98epub (A5).
+# tier_epub.sh -- recorded native/Win9x gate for examples/z98/z98epub (A5+A6).
 #
-# Builds the production z98epub CLI and the recorded driver (tests/epub_test.zig)
-# with the frozen seed v183 (P5M5 post-audit stdlib batch) compiler. Drives deterministic locally authored EPUB
-# fixtures through the production book/library store: valid import metadata/TOC/
-# spine extraction, index-based chapter files, library path/schema, same-hash
-# metadata update preserving progress/bookmarks, different-content same-title
-# id ~1 suffix, remove record+dir, missing/corrupt container/OPF, traversal
-# rejection, archive 2 MiB/chapter 1 MiB caps, valid cap-sized + metadata-heavy
-# + 2MiB-resource worst-case import peak (<5 MiB) / anti-OOM regressions, runtime one-chapter reads,
-# progress/bookmark i64 persistence, record CRC rejection, record/chapter
-# rollback fault injection, list/open/search/listBookmarks API, memory/cap
-# metrics, built CLI exit-code checks, source assertions, and the guarded
-# no-CRT Win9x cross build + closed-world import gate when MinGW is present.
+# Builds the production z98epub CLI/UI and the recorded drivers
+# (tests/epub_test.zig, tests/reader_ui_test.zig) with the frozen seed v183
+# (P5M5 post-audit stdlib batch) compiler. Drives deterministic locally
+# authored EPUB fixtures through the production book/library store and the
+# 100x40 library + paginated reader UI: valid import metadata/TOC/spine
+# extraction, index-based chapter files, library path/schema, duplicate policy,
+# remove record+dir, corrupt/missing container/OPF, traversal rejection, caps,
+# valid cap-sized/metadata-heavy/worst-case import peak (<5 MiB), runtime
+# one-chapter reads, progress/bookmarks, CRC/rollback, UI library/reader/TOC/
+# links/measure/search/import/remove/help/modals, semantic token-grid goldens,
+# replay, page-turn/runtime/import peak metrics, built CLI exit checks, source
+# assertions, and the guarded no-CRT Win9x cross build + closed-world import
+# gate when MinGW is present.
 #
 # Env: ZIG  seed v183 (P5M5 post-audit stdlib batch)-built zig1_5_clean (default /tmp/a0_seed/zig1_5_clean)
 #      OUT  scratch dir (default /tmp/p5m5_a5_epub)
@@ -26,7 +27,9 @@ ZIG="${ZIG:-/tmp/a0_seed/zig1_5_clean}"
 OUT="${OUT:-/tmp/p5m5_a5_epub}"
 ENTRY="examples/z98/z98epub/main.zig"
 TEST="examples/z98/z98epub/tests/epub_test.zig"
+READER_TEST="examples/z98/z98epub/tests/reader_ui_test.zig"
 FIX="$APP_DIR/tests/fixtures"
+GOLDEN="$FIX/golden"
 CROSS="$ROOT/scripts/win32_cross/cross_nocrt.sh"
 CHECK="$ROOT/scripts/win32_cross/check_win9x_imports.sh"
 EXE="$OUT/z98epub.exe"
@@ -103,6 +106,60 @@ for MODE in fast safe; do
         finish
     fi
 done
+
+echo "== reader UI fast/safe token-grid/replay =="
+for MODE in fast safe; do
+    R_BIN_DIR="$OUT/reader_$MODE"
+    R_CASE_DIR="$OUT/reader_case_$MODE"
+    mkdir -p "$R_BIN_DIR" "$R_CASE_DIR"
+    if ! "$ZIG" "-f$MODE" -I examples/z98/common/tests/stubs -o "$R_BIN_DIR" "$READER_TEST" >"$OUT/reader_$MODE.zig.log" 2>&1; then
+        fail_case "reader_ui_test zig compile $MODE (see $OUT/reader_$MODE.zig.log)"
+        tail -40 "$OUT/reader_$MODE.zig.log" | sed 's/^/       /'
+        finish
+    fi
+    if ! sh "$R_BIN_DIR/build_target.sh" linux "$R_BIN_DIR/reader_ui_test" >"$OUT/reader_$MODE.link.log" 2>&1; then
+        fail_case "reader_ui_test native link $MODE (see $OUT/reader_$MODE.link.log)"
+        tail -40 "$OUT/reader_$MODE.link.log" | sed 's/^/       /'
+        finish
+    fi
+    if ( cd "$R_CASE_DIR" && timeout 120 "$R_BIN_DIR/reader_ui_test" "$FIX" ) >"$OUT/reader_$MODE.out" 2>&1 \
+        && grep -Fxq "reader_ui_test ok" "$OUT/reader_$MODE.out"; then
+        pass_case "reader_ui_test [$MODE]: $(grep -c '^ok   - ' "$OUT/reader_$MODE.out") checks"
+    else
+        fail_case "reader_ui_test [$MODE] (see $OUT/reader_$MODE.out)"
+        grep '^FAIL' "$OUT/reader_$MODE.out" | sed 's/^/       /'
+        tail -50 "$OUT/reader_$MODE.out" | sed 's/^/       /'
+        finish
+    fi
+    if grep -Eq '^METRIC z98epub_page_turn_ms value=[0-9]+ unit=ms threshold=5 PASS$' "$OUT/reader_$MODE.out" \
+        && grep -Eq '^METRIC z98epub_runtime_peak value=[0-9]+ unit=bytes threshold=3145728 PASS$' "$OUT/reader_$MODE.out" \
+        && grep -Eq '^METRIC z98epub_import_peak value=[0-9]+ unit=bytes threshold=5242880 PASS$' "$OUT/reader_$MODE.out"; then
+        pass_case "reader_ui_test [$MODE]: page-turn/runtime/import metrics PASS"
+        grep -E '^METRIC ' "$OUT/reader_$MODE.out" | sed 's/^/       /'
+    else
+        fail_case "reader_ui_test [$MODE]: missing/failed metrics (see $OUT/reader_$MODE.out)"
+        grep -E '^METRIC ' "$OUT/reader_$MODE.out" | sed 's/^/       /'
+        finish
+    fi
+done
+GOLD_OK=1
+for GF in library.screen library.tokens reader.screen reader.tokens help.screen help.tokens toc.screen toc.tokens; do
+    if ! cmp -s "$OUT/reader_case_safe/$GF" "$OUT/reader_case_fast/$GF"; then
+        fail_case "reader UI token-grid fast/safe mismatch: $GF"
+        GOLD_OK=0
+    fi
+    if [ ! -f "$GOLDEN/$GF" ]; then
+        fail_case "missing reader UI golden: $GF"
+        GOLD_OK=0
+    elif ! cmp -s "$OUT/reader_case_safe/$GF" "$GOLDEN/$GF"; then
+        fail_case "reader UI golden mismatch: $GF"
+        GOLD_OK=0
+    fi
+done
+if [ "$GOLD_OK" -eq 1 ]; then
+    pass_case "reader UI token-grid goldens fast/safe byte-identical (library/reader/help/toc)"
+fi
+
 
 echo "== build z98epub =="
 if ! "$ZIG" -fsafe -o "$OUT/bin" "$ENTRY" >"$OUT/app.zig.log" 2>&1; then
@@ -316,6 +373,7 @@ for FN in importBytes list open remove updateProgress addBookmark listBookmarks 
         API_OK=0
     fi
 done
+
 if [ "$API_OK" -eq 1 ] \
     && grep -Fq 'pub fn encodeRecord(' "$APP_DIR/book.zig" \
     && grep -Fq 'pub fn decodeRecord(' "$APP_DIR/book.zig"; then
@@ -323,11 +381,33 @@ if [ "$API_OK" -eq 1 ] \
 else
     fail_case "library API assertions"
 fi
+UI_SRC="$OUT/epub_ui_src.txt"
+cat "$APP_DIR/main.zig" "$APP_DIR/app.zig" "$APP_DIR/ui.zig" >"$UI_SRC"
+if grep -Fq 'std_flow.layout' "$UI_SRC" \
+    && grep -Fq 'std_flow.paginate' "$UI_SRC" \
+    && grep -Fq 'parseChapterDoc' "$UI_SRC" \
+    && grep -Fq 'PagerModel' "$UI_SRC" \
+    && grep -Fq 'TreeModel' "$UI_SRC" \
+    && grep -Fq 'ProgressModel' "$UI_SRC" \
+    && grep -Fq 'TableModel' "$UI_SRC" \
+    && grep -Fq 'clip_set' "$UI_SRC" \
+    && grep -Fq 'ui_app' "$UI_SRC" \
+    && grep -Fq 'pagerRestore' "$UI_SRC" \
+    && ! grep -Fq 'gfxDumpGrid(' "$UI_SRC" \
+    && ! grep -Fq 'std_qr' "$UI_SRC" \
+    && ! grep -Fq 'qr_bmp' "$UI_SRC" \
+    && ! grep -Fq '@import("std_zip.zig")' "$UI_SRC" \
+    && ! grep -Fq '@import("std_xml.zig")' "$UI_SRC"; then
+    pass_case "reader UI source: std_flow layout/paginate/offset, parseChapterDoc, std_ui models, clipboard, no QR/gfxDumpGrid"
+else
+    fail_case "reader UI source assertions missing"
+fi
 
 echo "== no-CRT Win9x build =="
 if command -v i686-w64-mingw32-gcc >/dev/null 2>&1 \
     && command -v i686-w64-mingw32-objdump >/dev/null 2>&1; then
-    if ! ROOT="$ROOT" DUMP_TARGET=-osw bash "$CROSS" "$ZIG" "$ENTRY" "$OUT/work" "$EXE" >"$OUT/cross.log" 2>&1; then
+    if ! ROOT="$ROOT" DUMP_TARGET=-osw EXTRA_LIBS="-luser32 -lgdi32 -lshell32" \
+        bash "$CROSS" "$ZIG" "$ENTRY" "$OUT/work" "$EXE" >"$OUT/cross.log" 2>&1; then
         fail_case "no-CRT cross-build (see $OUT/cross.log)"
         tail -30 "$OUT/cross.log" | sed 's/^/       /'
     else

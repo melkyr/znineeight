@@ -1,0 +1,59 @@
+row 00 | Reader Book · Chapter One | fg=muted bg=panel
+row 01 | ---------------------------------------------------------------------------------------------------- | fg=muted bg=panel
+row 02 | Chapter One | fg=muted bg=panel
+row 03 |  | fg=text bg=surface
+row 04 | Alpha [1] jump to section two and [2] external site. | fg=muted bg=panel
+row 05 |  | fg=text bg=surface
+row 06 | Fragment [3] same chapter note and [4] broken target. | fg=muted bg=panel
+row 07 |  | fg=text bg=surface
+row 08 | Note text here. | fg=muted bg=panel
+row 09 |  | fg=text bg=surface
+row 10 | Unicode caf? na?ve r?sum? for offset stability. | fg=muted bg=panel
+row 11 |  | fg=text bg=surface
+row 12 |   * First it | fg=muted bg=panel
+row 13 |              | fg=muted bg=panel
+row 13 |   | fg=panel bg=surface
+row 13 |  z98epub help  F1/Esc/Enter close | fg=text bg=panel
+row 14 |   * Second i | fg=muted bg=panel
+row 14 |   | fg=panel bg=surface
+row 14 |  Library: Enter open  Ctrl+I import  Del remove  / live search | fg=text bg=panel
+row 15 |              | fg=muted bg=panel
+row 15 |   | fg=panel bg=surface
+row 15 |  Reader: Space/PgDn/Right next  PgUp/Left prev  Home/End start/end | fg=text bg=panel
+row 16 | [image: Diag | fg=muted bg=panel
+row 16 |   | fg=panel bg=surface
+row 16 |          t contents  b bookmark  B bookmarks  g goto  / search  [ ] measu | fg=text bg=panel
+row 17 |              | fg=muted bg=panel
+row 17 |   | fg=panel bg=surface
+row 17 |          1..9 follow link (internal jump / external copy URL)  Esc up/cle | fg=text bg=panel
+row 18 | [image]      | fg=muted bg=panel
+row 18 |   | fg=panel bg=surface
+row 18 |  Modals: TOC tree EPUB3/EPUB2, bookmark label, goto %, search results, im | fg=text bg=panel
+row 19 |  | fg=text bg=surface
+row 20 | code line 1  | fg=muted bg=panel
+row 20 |   | fg=panel bg=surface
+row 20 |  Colour legend: surface panel text muted field ok warn status | fg=text bg=panel
+row 21 | code line 2  | fg=muted bg=panel
+row 21 |   | fg=panel bg=surface
+row 21 |  alt link accent2 accent3 accent4 select attention bright | fg=text bg=panel
+row 22 |  | fg=text bg=surface
+row 23 | Math [unsupp | fg=muted bg=panel
+row 23 |   | fg=panel bg=surface
+row 23 |   | fg=text bg=panel
+row 23 |   Close (F1/Esc/Enter) | fg=surface bg=select
+row 24 | done. | fg=muted bg=panel
+row 25 |  | fg=text bg=surface
+row 26 | ------------ | fg=muted bg=panel
+row 27 |  | fg=text bg=surface
+row 28 | Filler paragraph 01 with enough words to wrap across multiple lines and | fg=muted bg=panel
+row 29 | create several pages in the reader view for pagination checks. | fg=muted bg=panel
+row 30 |  | fg=text bg=surface
+row 31 | Filler paragraph 02 with enough words to wrap across multiple lines and | fg=muted bg=panel
+row 32 | create several pages in the reader view for pagination checks. | fg=muted bg=panel
+row 33 |  | fg=text bg=surface
+row 34 | Filler paragraph 03 with enough words to wrap across multiple lines and | fg=muted bg=panel
+row 35 | create several pages in the reader view for pagination checks. | fg=muted bg=panel
+row 36 |  | fg=text bg=surface
+row 37 | Filler paragraph 04 with enough words to wrap across multiple lines and | fg=muted bg=panel
+row 38 | ssssssssssssssssssss  0%   ch 1/3   page 1/3 | fg=muted bg=panel
+row 39 | [Space/PgDn] next [PgUp] prev [t] contents [b] bookmark [Ctrl+L] library | fg=muted bg=panel
