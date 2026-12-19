@@ -10,21 +10,21 @@ Note text here.
 
 Unicode caf? na?ve r?sum? for offset stability.
 
-  * First it
-              z98epub help  F1/Esc/Enter close
-  * Second i  Library: Enter open  Ctrl+I import  Del remove  / live search
-              Reader: Space/PgDn/Right next  PgUp/Left prev  Home/End start/end
-[image: Diag          t contents  b bookmark  B bookmarks  g goto  / search  [ ] measu
-                      1..9 follow link (internal jump / external copy URL)  Esc up/cle
-[image]       Modals: TOC tree EPUB3/EPUB2, bookmark label, goto %, search results, im
+  * Fi
+        z98epub help  F1/Esc/Enter close
+  * Se  Library: Enter open  Ctrl+I import  Del remove  / live search
+        Reader: Space/PgDn/Right next  PgUp/Left prev  Home/End start/end
+[image          t contents  b bookmark  B bookmarks  g goto  / search  [ ] measure  Ctrl+L
+                1..9 follow link (internal jump / external copy URL)  Esc up/clear
+[image  Modals: TOC tree EPUB3/EPUB2, bookmark label, goto %, search results, import Cancel
 
-code line 1   Colour legend: surface panel text muted field ok warn status
-code line 2   alt link accent2 accent3 accent4 select attention bright
+code l  Colour legend: surface panel text muted field ok warn status
+code l  alt link accent2 accent3 accent4 select attention bright
 
-Math [unsupp    Close (F1/Esc/Enter)
+Math [    Close (F1/Esc/Enter)
 done.
 
-------------
+------
 
 Filler paragraph 01 with enough words to wrap across multiple lines and
 create several pages in the reader view for pagination checks.

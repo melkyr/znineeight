@@ -12,14 +12,18 @@
   fixed cell grid), maps raw events through `common/ui_replay`, and paints
   semantic `std_ui` cells through `common/ui_gfx` with theme/grid settings in
   `ui_settings.ini`. Library columns/import progress/remove, reader header,
-  paginated pager, TOC tree, bookmarks, goto/search, links, measure and
-  clipboard use the shared app-common conventions. External links copy the URL
-  to the clipboard inline; no QR window is used.
-- Memory: fixed app state 68,208 bytes + shared 2,944 KiB production work arena
+  paginated pager, TOC tree, bookmarks, goto/search, links (including
+  `chapters.map` full-spine internal href resolution and entity/duplicate/
+  empty-nested fragment targets), canonical measure-76 offset conversion across
+  measure changes, and clipboard use the shared app-common conventions. External
+  links copy the URL to the clipboard inline; no QR window is used. Import
+  progress cancel is honored during archive reading and before extraction; the
+  frozen A5 extraction call is synchronous/atomic once started.
+- Memory: fixed app state 68,216 bytes + shared 2,944 KiB production work arena
   (split into 192 KiB metadata, 256 KiB record I/O scratch, and one transient
-  chapter/layout/search scan) = measured runtime peak 3,082,864 bytes `<3 MiB`;
-  UI import with the 2 MiB archive cap = 5,177,864 bytes `<5 MiB`. Page turns
-  are index-only/dirty-diff (measured 3 ms `<=5 ms`); one chapter is loaded at
+  chapter/layout/search scan) = measured runtime peak 3,082,872 bytes `<3 MiB`;
+  UI import with the 2 MiB archive cap = 5,177,872 bytes `<5 MiB`. Page turns
+  are index-only/dirty-diff (measured 2–3 ms `<=5 ms`); one chapter is loaded at
   a time (`<=1 MiB`).
 - Verification: `tests/tier_epub.sh` builds and runs the recorded native
   fast/safe drivers (`epub_test.zig`, `reader_ui_test.zig`) and semantic

@@ -185,6 +185,7 @@ fn clearChapterView(s: *State) void {
     s.chapter_doc = emptyDoc();
     s.chapter_bytes = "";
     s.lines = g_empty_lines[0..];
+    s.canon_lines = g_empty_lines[0..];
     s.pages = g_empty_pages[0..];
     s.pager.doc = &s.chapter_doc;
     s.pager.lines = s.lines;
@@ -193,6 +194,7 @@ fn clearChapterView(s: *State) void {
     s.pager.top_line = 0;
     s.pager.page_index = 0;
     s.pager.selected_run = std_ui.PAGER_NO_RUN;
+    s.canonical_local = 0;
 }
 
 fn updateChapterLabel(s: *State) void {
@@ -216,7 +218,179 @@ fn updateChapterLabel(s: *State) void {
     if (at < s.chapter_label_buf.len) s.chapter_label_buf[at] = 0;
 }
 
-fn setupDisplayFromBuild(s: *State, idx: u32, b: ChapterBuild, local: i64, count_build: bool) void {
+fn cpLenAt(text: []const u8, i: usize) usize {
+    if (i >= text.len) return 1;
+    const b = text[i];
+    if (b < 0x80) return 1;
+    if (b >= 0xC2 and b <= 0xDF) {
+        if (i + 1 < text.len) return 2;
+        return 1;
+    }
+    if (b >= 0xE0 and b <= 0xEF) {
+        if (i + 2 < text.len) return 3;
+        return 1;
+    }
+    if (b >= 0xF0 and b <= 0xF4) {
+        if (i + 3 < text.len) return 4;
+        return 1;
+    }
+    return 1;
+}
+
+fn countCps(text: []const u8) u32 {
+    var n: u32 = 0;
+    var i: usize = 0;
+    while (i < text.len) {
+        i += cpLenAt(text, i);
+        n += 1;
+    }
+    return n;
+}
+
+fn linePrefixCps(doc: std_flow.Doc, line: std_flow.Line) u32 {
+    if ((line.flags & (std_flow.FLAG_SYNTHETIC | std_flow.FLAG_PAGEBREAK)) != 0) return 0;
+    if (line.block >= @intCast(u32, doc.blocks.len)) return 0;
+    const b = &doc.blocks[@intCast(usize, line.block)];
+    if (b.kind == .rule) return 0;
+    if (b.kind == .image) return @intCast(u32, b.indent) * 2;
+    if (b.kind == .pre) return @intCast(u32, b.indent) * 2;
+    if (b.kind == .h1 or b.kind == .h2 or b.kind == .h3 or b.kind == .h4 or b.kind == .h5 or b.kind == .h6) return 0;
+    var units: u32 = @intCast(u32, b.indent);
+    if (b.kind == .quote) {
+        units += 1;
+    } else if (b.kind == .li) {
+        if ((line.flags & std_flow.FLAG_FIRST) == 0) units += 1;
+    }
+    return units * 2;
+}
+
+fn lineContentCps(line: std_flow.Line) u32 {
+    var n: u32 = 0;
+    var ri: usize = 0;
+    while (ri < line.runs.len) : (ri += 1) {
+        n += countCps(line.runs[ri].text);
+    }
+    return n;
+}
+
+fn sameBlockContinuation(lines: []const std_flow.Line, idx: usize) bool {
+    if (idx + 1 >= lines.len) return false;
+    const cur = lines[idx];
+    const nxt = lines[idx + 1];
+    if ((nxt.flags & (std_flow.FLAG_SYNTHETIC | std_flow.FLAG_PAGEBREAK)) != 0) return false;
+    if ((nxt.flags & std_flow.FLAG_FIRST) != 0) return false;
+    if (nxt.block != cur.block) return false;
+    return true;
+}
+
+fn lineExtraCps(line: std_flow.Line, lines: []const std_flow.Line, idx: usize) u32 {
+    if ((line.flags & (std_flow.FLAG_SYNTHETIC | std_flow.FLAG_PAGEBREAK)) != 0) return 0;
+    if (!sameBlockContinuation(lines, idx)) return 1;
+    if ((line.flags & std_flow.FLAG_PRE) != 0) return 1;
+    if ((line.flags & std_flow.FLAG_LOGICAL_WRAP_SPACE) != 0) return 1;
+    return 0;
+}
+
+fn isRuleLine(doc: std_flow.Doc, line: std_flow.Line) bool {
+    if (line.block >= @intCast(u32, doc.blocks.len)) return false;
+    return doc.blocks[@intCast(usize, line.block)].kind == .rule;
+}
+
+fn lineStableLen(doc: std_flow.Doc, lines: []const std_flow.Line, idx: usize) u32 {
+    const line = lines[idx];
+    if ((line.flags & (std_flow.FLAG_SYNTHETIC | std_flow.FLAG_PAGEBREAK)) != 0) return 0;
+    const extra = lineExtraCps(line, lines, idx);
+    if (isRuleLine(doc, line)) return extra;
+    const content = lineContentCps(line);
+    const prefix = linePrefixCps(doc, line);
+    const core = if (content >= prefix) content - prefix else 0;
+    return core + extra;
+}
+
+fn stableAtOffset(lines: []const std_flow.Line, doc: std_flow.Doc, off: u32) u32 {
+    var layout_start: u32 = 0;
+    var stable_base: u32 = 0;
+    var idx: usize = 0;
+    while (idx < lines.len) : (idx += 1) {
+        const line = lines[idx];
+        if ((line.flags & (std_flow.FLAG_SYNTHETIC | std_flow.FLAG_PAGEBREAK)) != 0) continue;
+        const content = lineContentCps(line);
+        const extra = lineExtraCps(line, lines, idx);
+        const layout_len = content + extra;
+        if (layout_len == 0) continue;
+        const stable_len = lineStableLen(doc, lines, idx);
+        if (off < layout_start + layout_len) {
+            const consumed = off - layout_start;
+            if (isRuleLine(doc, line)) return stable_base;
+            const prefix = linePrefixCps(doc, line);
+            if (consumed <= prefix) return stable_base;
+            var adv = consumed - prefix;
+            if (adv > stable_len) adv = stable_len;
+            return stable_base + adv;
+        }
+        layout_start += layout_len;
+        stable_base += stable_len;
+    }
+    return stable_base;
+}
+
+fn offsetForStable(lines: []const std_flow.Line, doc: std_flow.Doc, target: u32) u32 {
+    var layout_start: u32 = 0;
+    var stable_base: u32 = 0;
+    var idx: usize = 0;
+    while (idx < lines.len) : (idx += 1) {
+        const line = lines[idx];
+        if ((line.flags & (std_flow.FLAG_SYNTHETIC | std_flow.FLAG_PAGEBREAK)) != 0) continue;
+        const content = lineContentCps(line);
+        const extra = lineExtraCps(line, lines, idx);
+        const layout_len = content + extra;
+        if (layout_len == 0) continue;
+        const stable_len = lineStableLen(doc, lines, idx);
+        if (target < stable_base + stable_len) {
+            const adv = target - stable_base;
+            if (isRuleLine(doc, line)) return layout_start;
+            if (adv == 0) return layout_start;
+            return layout_start + linePrefixCps(doc, line) + adv;
+        }
+        layout_start += layout_len;
+        stable_base += stable_len;
+    }
+    return layout_start;
+}
+
+fn clampToLines(lines: []const std_flow.Line, off: u32) u32 {
+    const total = std_flow.lineOffset(lines, @intCast(u32, lines.len));
+    if (off > total) return total;
+    return off;
+}
+
+fn canonicalLocalFromActive(s: *State, active: u32) u32 {
+    if (s.measure == ui.MAP_MEASURE or s.canon_lines.len == 0) return clampToLines(s.lines, active);
+    const stable = stableAtOffset(s.lines, s.chapter_doc, active);
+    return offsetForStable(s.canon_lines, s.chapter_doc, stable);
+}
+
+fn activeLocalFromCanonical(s: *State, canon: u32) u32 {
+    if (s.measure == ui.MAP_MEASURE or s.canon_lines.len == 0) return clampToLines(s.lines, canon);
+    const c = clampToLines(s.canon_lines, canon);
+    const stable = stableAtOffset(s.canon_lines, s.chapter_doc, c);
+    return clampToLines(s.lines, offsetForStable(s.lines, s.chapter_doc, stable));
+}
+
+fn syncPagerCanonical(s: *State) void {
+    if (!s.book_open) {
+        s.canonical_local = 0;
+        return;
+    }
+    s.canonical_local = canonicalLocalFromActive(s, s.pager.offset);
+}
+
+fn layoutCanonicalLines(s: *State, doc: std_flow.Doc, fallback: []const std_flow.Line) []const std_flow.Line {
+    const cl = std_flow.layout(doc, ui.MAP_MEASURE, s.arena) catch return fallback;
+    return cl;
+}
+
+fn setupDisplayFromBuild(s: *State, idx: u32, b: ChapterBuild, local: i64, count_build: bool, local_is_canonical: bool) void {
     s.chapter_idx = idx;
     s.chapter_bytes = b.raw;
     if (!b.ok) {
@@ -227,6 +401,20 @@ fn setupDisplayFromBuild(s: *State, idx: u32, b: ChapterBuild, local: i64, count
     }
     s.chapter_doc = b.doc;
     s.lines = b.lines;
+    if (s.measure == ui.MAP_MEASURE) {
+        s.canon_lines = s.lines;
+    } else {
+        s.canon_lines = layoutCanonicalLines(s, b.doc, s.lines);
+    }
+    var want_local: i64 = local;
+    if (local_is_canonical) {
+        var c: u32 = 0;
+        if (local > 0) {
+            if (local > 0xFFFFFFFF) c = 0xFFFFFFFF else c = @intCast(u32, local);
+        }
+        const a = activeLocalFromCanonical(s, c);
+        want_local = @intCast(i64, a);
+    }
     const pages = std_flow.paginate(b.lines, s.pager_rows, s.arena) catch |e| {
         clearChapterView(s);
         setNoticeParts(s, "Chapter error: ", flowErrorName(e), true);
@@ -246,7 +434,7 @@ fn setupDisplayFromBuild(s: *State, idx: u32, b: ChapterBuild, local: i64, count
     s.pager.rows = s.pager_rows;
     s.pager.measure = s.measure;
     const total_off: i64 = @intCast(i64, std_flow.lineOffset(s.lines, @intCast(u32, s.lines.len)));
-    var off = local;
+    var off = want_local;
     if (off < 0) off = 0;
     if (off > total_off) off = total_off;
     s.pager.offset = @intCast(u32, off);
@@ -254,6 +442,7 @@ fn setupDisplayFromBuild(s: *State, idx: u32, b: ChapterBuild, local: i64, count
     s.pager.top_line = 0;
     s.pager.selected_run = std_ui.PAGER_NO_RUN;
     std_ui.pagerRestore(&s.pager);
+    syncPagerCanonical(s);
     updateChapterLabel(s);
 }
 
@@ -302,7 +491,7 @@ fn openBook(s: *State, slot: u32) bool {
         s.chapter_valid[0] = 1;
         s.map_count = 1;
         s.map_total = len0;
-        setupDisplayFromBuild(s, 0, b0, 0, true);
+        setupDisplayFromBuild(s, 0, b0, 0, true, true);
     } else {
         var cur: i64 = 0;
         var ch: u32 = 0;
@@ -321,7 +510,7 @@ fn openBook(s: *State, slot: u32) bool {
                 s.chapter_valid[ch] = 1;
                 s.map_count = ch + 1;
                 s.map_total = cur + len;
-                setupDisplayFromBuild(s, ch, b, local, true);
+                setupDisplayFromBuild(s, ch, b, local, true, true);
                 done = true;
                 break;
             }
@@ -342,7 +531,7 @@ fn openBook(s: *State, slot: u32) bool {
             s.chapter_valid[0] = 1;
             s.map_count = 1;
             s.map_total = len0;
-            setupDisplayFromBuild(s, 0, b0, 0, true);
+            setupDisplayFromBuild(s, 0, b0, 0, true, true);
         }
     }
     if (s.map_count < s.chapter_count) {
@@ -373,7 +562,18 @@ fn loadChapterAt(s: *State, idx: u32, local: i64) void {
     clearNotice(s);
     ui.resetTransient(s);
     const b = buildChapter(s, idx, s.measure);
-    setupDisplayFromBuild(s, idx, b, local, true);
+    setupDisplayFromBuild(s, idx, b, local, true, false);
+}
+
+fn loadChapterCanonical(s: *State, idx: u32, canonical_local: i64) void {
+    if (!s.book_open or idx >= s.chapter_count) {
+        setNoticeText(s, "Chapter error: NotFound", true);
+        return;
+    }
+    clearNotice(s);
+    ui.resetTransient(s);
+    const b = buildChapter(s, idx, s.measure);
+    setupDisplayFromBuild(s, idx, b, canonical_local, true, true);
 }
 
 fn locateGlobal(s: *State, global_in: i64, out_ch: *u32, out_local: *i64) void {
@@ -409,9 +609,10 @@ fn locateGlobal(s: *State, global_in: i64, out_ch: *u32, out_local: *i64) void {
 
 pub fn currentGlobalOffset(s: *State) i64 {
     if (!s.book_open) return 0;
+    syncPagerCanonical(s);
     var start: i64 = 0;
     if (s.chapter_idx < s.map_count) start = s.chapter_starts[s.chapter_idx];
-    return start + @intCast(i64, s.pager.offset);
+    return start + @intCast(i64, s.canonical_local);
 }
 
 fn flushProgress(s: *State) bool {
@@ -795,10 +996,7 @@ fn cancelImport(s: *State) void {
 
 fn cancelImportCb(ctx: *void) void {
     const s: *State = @ptrCast(*State, ctx);
-    if (s.importing) {
-        s.import_ops.cancel_fn(s.import_ops.ctx);
-        s.import_status.state = 3;
-    }
+    cancelImport(s);
 }
 
 // --- remove ---------------------------------------------------------------
@@ -996,7 +1194,7 @@ fn collectNextText(raw: []const u8, start: usize, out_buf: []u8) bool {
     return false;
 }
 
-fn findFragmentText(raw: []const u8, frag: []const u8, out_buf: []u8) bool {
+fn findFragmentText(raw: []const u8, frag: []const u8, out_buf: []u8, out_attr_pos: *usize) bool {
     var i: usize = 0;
     while (i < raw.len) : (i += 1) {
         const boundary = i == 0 or isSpaceByte(raw[i - 1]) or raw[i - 1] == '<';
@@ -1024,10 +1222,173 @@ fn findFragmentText(raw: []const u8, frag: []const u8, out_buf: []u8) bool {
         while (p < raw.len and raw[p] != '>') : (p += 1) {}
         if (p >= raw.len) return false;
         p += 1;
-        if (collectNextText(raw, p, out_buf)) return true;
-        return false;
+        out_attr_pos.* = i;
+        var z: usize = 0;
+        while (z < out_buf.len) : (z += 1) out_buf[z] = 0;
+        if (!collectNextText(raw, p, out_buf)) out_buf[0] = 0;
+        return true;
     }
     return false;
+}
+
+fn utf8EncodeCp(cp: u32, out_buf: []u8) usize {
+    if (cp < 0x80) {
+        if (out_buf.len < 1) return 0;
+        out_buf[0] = @intCast(u8, cp);
+        return 1;
+    }
+    if (cp < 0x800) {
+        if (out_buf.len < 2) return 0;
+        out_buf[0] = @intCast(u8, 0xC0 | (cp >> 6));
+        out_buf[1] = @intCast(u8, 0x80 | (cp & 0x3F));
+        return 2;
+    }
+    if (cp < 0x10000) {
+        if (out_buf.len < 3) return 0;
+        out_buf[0] = @intCast(u8, 0xE0 | (cp >> 12));
+        out_buf[1] = @intCast(u8, 0x80 | ((cp >> 6) & 0x3F));
+        out_buf[2] = @intCast(u8, 0x80 | (cp & 0x3F));
+        return 3;
+    }
+    if (out_buf.len < 4) return 0;
+    out_buf[0] = @intCast(u8, 0xF0 | (cp >> 18));
+    out_buf[1] = @intCast(u8, 0x80 | ((cp >> 12) & 0x3F));
+    out_buf[2] = @intCast(u8, 0x80 | ((cp >> 6) & 0x3F));
+    out_buf[3] = @intCast(u8, 0x80 | (cp & 0x3F));
+    return 4;
+}
+
+fn appendNormByte(out_buf: []u8, p: *usize, pending_space: *bool, c: u8) void {
+    if (isSpaceByte(c)) {
+        if (p.* > 0) pending_space.* = true;
+        return;
+    }
+    if (pending_space.* and p.* < out_buf.len) {
+        out_buf[p.*] = ' ';
+        p.* += 1;
+    }
+    pending_space.* = false;
+    if (p.* < out_buf.len) {
+        out_buf[p.*] = c;
+        p.* += 1;
+    }
+}
+
+fn decodeEntityAtRaw(raw: []const u8, amp: usize, limit: usize, out_buf: []u8, p: *usize, pending_space: *bool) usize {
+    if (amp + 2 >= limit) return 0;
+    var semi = amp + 1;
+    const max_end = if (amp + 12 < limit) amp + 12 else limit;
+    while (semi < max_end and raw[semi] != ';') : (semi += 1) {}
+    if (semi >= max_end or raw[semi] != ';') return 0;
+    const name = raw[amp + 1 .. semi];
+    var cp: u32 = 0;
+    var ok = false;
+    if (name.len >= 2 and name[0] == '#') {
+        var v: u32 = 0;
+        var idx: usize = 1;
+        if (name.len > 2 and (name[1] == 'x' or name[1] == 'X')) {
+            idx = 2;
+            var k: usize = idx;
+            while (k < name.len) : (k += 1) {
+                const hv = hexVal(name[k]) orelse return 0;
+                v = v * 16 + hv;
+                if (v > 0x10FFFF) return 0;
+            }
+        } else {
+            var k: usize = idx;
+            while (k < name.len) : (k += 1) {
+                const c = name[k];
+                if (c < '0' or c > '9') return 0;
+                v = v * 10 + @intCast(u32, c - '0');
+                if (v > 0x10FFFF) return 0;
+            }
+        }
+        cp = v;
+        ok = true;
+    } else if (eqCI(name, "amp")) {
+        cp = '&';
+        ok = true;
+    } else if (eqCI(name, "lt")) {
+        cp = '<';
+        ok = true;
+    } else if (eqCI(name, "gt")) {
+        cp = '>';
+        ok = true;
+    } else if (eqCI(name, "quot")) {
+        cp = '"';
+        ok = true;
+    } else if (eqCI(name, "apos")) {
+        cp = '\'';
+        ok = true;
+    } else if (eqCI(name, "nbsp")) {
+        appendNormByte(out_buf, p, pending_space, ' ');
+        return semi - amp + 1;
+    }
+    if (!ok or cp == 0) return 0;
+    var ebuf: [4]u8 = undefined;
+    const en = utf8EncodeCp(cp, ebuf[0..]);
+    var k: usize = 0;
+    while (k < en) : (k += 1) appendNormByte(out_buf, p, pending_space, ebuf[k]);
+    return semi - amp + 1;
+}
+
+fn decodeNormalizedSnippet(src: []const u8, out_buf: []u8) []const u8 {
+    var p: usize = 0;
+    var pending_space = false;
+    var i: usize = 0;
+    while (i < src.len) {
+        if (src[i] == '&') {
+            const used = decodeEntityAtRaw(src, i, src.len, out_buf, &p, &pending_space);
+            if (used > 0) {
+                i += used;
+                continue;
+            }
+        }
+        appendNormByte(out_buf, &p, &pending_space, src[i]);
+        i += 1;
+    }
+    return out_buf[0..p];
+}
+
+fn collectVisibleNormalized(raw: []const u8, limit_in: usize, out_buf: []u8) []const u8 {
+    const limit = if (limit_in > raw.len) raw.len else limit_in;
+    var p: usize = 0;
+    var pending_space = false;
+    var i: usize = 0;
+    while (i < limit) {
+        if (raw[i] == '<') {
+            if (i + 3 < limit and raw[i + 1] == '!' and raw[i + 2] == '-' and raw[i + 3] == '-') {
+                i += 4;
+                while (i + 2 < limit and !(raw[i] == '-' and raw[i + 1] == '-' and raw[i + 2] == '>')) : (i += 1) {}
+                if (i + 2 < limit) i += 3 else i = limit;
+                continue;
+            }
+            while (i < limit and raw[i] != '>') : (i += 1) {}
+            if (i < limit) i += 1;
+            continue;
+        }
+        if (raw[i] == '&') {
+            const used = decodeEntityAtRaw(raw, i, limit, out_buf, &p, &pending_space);
+            if (used > 0) {
+                i += used;
+                continue;
+            }
+        }
+        appendNormByte(out_buf, &p, &pending_space, raw[i]);
+        i += 1;
+    }
+    return out_buf[0..p];
+}
+
+fn countOccurrencesBefore(vis: []const u8, needle: []const u8) u32 {
+    if (needle.len == 0) return 0;
+    var count: u32 = 0;
+    var from: usize = 0;
+    while (findSubCI(vis, needle, from)) |pos| {
+        count += 1;
+        from = pos + needle.len;
+    }
+    return count;
 }
 
 fn lineText(line: std_flow.Line, out_buf: []u8) []const u8 {
@@ -1062,35 +1423,45 @@ fn resolveFragmentOffset(s: *State, frag_in: []const u8, out_off: *u32) bool {
     var dbuf: [FRAG_CAP]u8 = undefined;
     const frag = percentDecode(frag_in, dbuf[0..]);
     var sbuf: [SNIP_CAP]u8 = undefined;
-    var z: usize = 0;
-    while (z < SNIP_CAP) : (z += 1) sbuf[z] = 0;
-    var raw_snip: []const u8 = "";
-    var got_snip = false;
-    if (findFragmentText(s.chapter_bytes, frag, sbuf[0..])) {
-        got_snip = true;
-    } else if (findFragmentText(s.chapter_bytes, frag_in, sbuf[0..])) {
-        got_snip = true;
+    var attr_pos: usize = 0;
+    var found_attr = false;
+    if (findFragmentText(s.chapter_bytes, frag, sbuf[0..], &attr_pos)) {
+        found_attr = true;
+    } else if (findFragmentText(s.chapter_bytes, frag_in, sbuf[0..], &attr_pos)) {
+        found_attr = true;
     }
-    if (got_snip) {
-        var n: usize = 0;
-        while (n < SNIP_CAP and sbuf[n] != 0) : (n += 1) {}
-        raw_snip = sbuf[0..n];
+    if (!found_attr) return false;
+    var slen: usize = 0;
+    while (slen < SNIP_CAP and sbuf[slen] != 0) : (slen += 1) {}
+    var nbuf: [SNIP_CAP]u8 = undefined;
+    var snip = decodeNormalizedSnippet(sbuf[0..slen], nbuf[0..]);
+    if (snip.len > 24) {
+        var cut: usize = 24;
+        while (cut > 0 and cut < snip.len and (snip[cut] & 0xC0) == 0x80) : (cut -= 1) {}
+        snip = snip[0..cut];
     }
+    if (snip.len == 0) {
+        out_off.* = 0;
+        return true;
+    }
+    var visbuf: [16384]u8 = undefined;
+    const vis = collectVisibleNormalized(s.chapter_bytes, attr_pos, visbuf[0..]);
+    const occ = countOccurrencesBefore(vis, snip);
     var lbuf: [LINE_TEXT_CAP]u8 = undefined;
     var li: usize = 0;
+    var seen: u32 = 0;
     while (li < s.lines.len) : (li += 1) {
         const lt = lineText(s.lines[li], lbuf[0..]);
-        if (raw_snip.len > 0) {
-            if (findSubCI(lt, raw_snip, 0)) |pos| {
+        var from: usize = 0;
+        while (findSubCI(lt, snip, from)) |pos| {
+            if (seen == occ) {
                 const base = std_flow.lineOffset(s.lines, @intCast(u32, li));
                 out_off.* = base + countCpPrefix(lt[0..pos]);
                 return true;
             }
+            seen += 1;
+            from = pos + snip.len;
         }
-    }
-    if (raw_snip.len == 0) {
-        out_off.* = 0;
-        return true;
     }
     return false;
 }
@@ -1114,6 +1485,7 @@ fn jumpToChapterHref(s: *State, ch: u32, href: []const u8) bool {
             s.pager.offset = off;
             s.pager.selected_run = std_ui.PAGER_NO_RUN;
             std_ui.pagerRestore(&s.pager);
+            syncPagerCanonical(s);
             s.progress_dirty = true;
             clearNotice(s);
             return true;
@@ -1132,6 +1504,7 @@ fn jumpToChapterHref(s: *State, ch: u32, href: []const u8) bool {
         s.pager.offset = off;
         s.pager.selected_run = std_ui.PAGER_NO_RUN;
         std_ui.pagerRestore(&s.pager);
+        syncPagerCanonical(s);
     }
     s.progress_dirty = true;
     return true;
@@ -1235,14 +1608,41 @@ fn normalizeRelPath(base_file: []const u8, rel_raw: []const u8, out_buf: []u8) ?
     return out_buf[0..out_len];
 }
 
+fn copyChapterBaseHref(s: *State, ch: u32, out_buf: []u8) usize {
+    const mark = s.arena.used;
+    const map_href = library.readChapterHref(s.arena, bookBase(s), s.book_slot, ch) catch "";
+    var n: usize = 0;
+    if (map_href.len > 0) {
+        var end = map_href.len;
+        var k: usize = 0;
+        while (k < map_href.len) : (k += 1) {
+            if (map_href[k] == '#') {
+                end = k;
+                break;
+            }
+        }
+        n = copyBytes(out_buf, map_href[0..end]);
+    } else {
+        n = copyBytes(out_buf, chapterBaseHref(s, ch));
+    }
+    s.arena.used = mark;
+    return n;
+}
+
 fn resolveInternalTarget(s: *State, href: []const u8, out_ch: *u32) bool {
     if (href.len == 0) {
         out_ch.* = s.chapter_idx;
         return true;
     }
-    const base = chapterBaseHref(s, s.chapter_idx);
+    var base_buf: [PATH_TMP_CAP]u8 = undefined;
+    const base_len = copyChapterBaseHref(s, s.chapter_idx, base_buf[0..]);
     var nbuf: [PATH_TMP_CAP]u8 = undefined;
-    const norm = normalizeRelPath(base, href, nbuf[0..]) orelse return false;
+    const norm = normalizeRelPath(base_buf[0..base_len], href, nbuf[0..]) orelse return false;
+    const mapped = library.findChapterByHref(s.arena, bookBase(s), s.book_slot, norm) catch book.NO_CHAPTER;
+    if (mapped != book.NO_CHAPTER and mapped < s.chapter_count) {
+        out_ch.* = mapped;
+        return true;
+    }
     var i: usize = 0;
     while (i < s.book_rec.toc.len) : (i += 1) {
         const e = &s.book_rec.toc[i];
@@ -1341,6 +1741,7 @@ fn followLink(s: *State, digit: u8) void {
         s.pager.offset = 0;
         s.pager.selected_run = std_ui.PAGER_NO_RUN;
         std_ui.pagerRestore(&s.pager);
+        syncPagerCanonical(s);
         s.progress_dirty = true;
         clearNotice(s);
         return;
@@ -1354,6 +1755,7 @@ fn followLink(s: *State, digit: u8) void {
         s.pager.offset = off;
         s.pager.selected_run = std_ui.PAGER_NO_RUN;
         std_ui.pagerRestore(&s.pager);
+        syncPagerCanonical(s);
         s.progress_dirty = true;
         clearNotice(s);
         return;
@@ -1369,6 +1771,7 @@ fn followLink(s: *State, digit: u8) void {
         s.pager.offset = off;
         s.pager.selected_run = std_ui.PAGER_NO_RUN;
         std_ui.pagerRestore(&s.pager);
+        syncPagerCanonical(s);
     }
     s.progress_dirty = true;
 }
@@ -1474,7 +1877,7 @@ fn bmListActivate(s: *State) void {
     var ch: u32 = 0;
     var local: i64 = 0;
     locateGlobal(s, off, &ch, &local);
-    loadChapterAt(s, ch, local);
+    loadChapterCanonical(s, ch, local);
     s.progress_dirty = true;
 }
 
@@ -1632,7 +2035,7 @@ fn submitPrompt(s: *State) void {
         locateGlobal(s, global, &ch, &local);
         closePrompt(s);
         clearNotice(s);
-        loadChapterAt(s, ch, local);
+        loadChapterCanonical(s, ch, local);
         s.progress_dirty = true;
         return;
     }
@@ -1660,6 +2063,7 @@ fn setPagerPage(s: *State, pi: i32) void {
     s.pager.top_line = s.pages[@intCast(usize, p)].start_line;
     s.pager.offset = s.pages[@intCast(usize, p)].start_offset;
     s.pager.selected_run = std_ui.PAGER_NO_RUN;
+    syncPagerCanonical(s);
     s.progress_dirty = true;
 }
 
@@ -1682,6 +2086,7 @@ fn pagerPrev(s: *State) bool {
 fn pagerHome(s: *State) void {
     if (s.pages.len == 0) {
         s.pager.offset = 0;
+        syncPagerCanonical(s);
         return;
     }
     setPagerPage(s, 0);
@@ -1703,10 +2108,11 @@ fn changeMeasure(s: *State, dir: i8) void {
         if (next + ui.MEASURE_STEP > ui.MEASURE_MAX) next = ui.MEASURE_MAX else next += ui.MEASURE_STEP;
     }
     if (next == s.measure) return;
-    const saved = s.pager.offset;
+    const saved_canonical = canonicalLocalFromActive(s, s.pager.offset);
+    const cur_ch = s.chapter_idx;
     s.measure = next;
     s.pager.measure = next;
-    loadChapterAt(s, s.chapter_idx, @intCast(i64, saved));
+    loadChapterCanonical(s, cur_ch, @intCast(i64, saved_canonical));
     s.progress_dirty = true;
 }
 

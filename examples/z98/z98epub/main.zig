@@ -57,10 +57,12 @@ const ProdImport = struct {
     path_len: usize,
     f: file_mod.File,
     state: u8,
+    phase: u8,
     arena: *arena_mod.Arena,
 };
 
 var g_prodimp: ProdImport = undefined;
+
 fn nullVoid() *void {
     return @ptrCast(*void, @intToPtr(*void, 0));
 }
@@ -213,6 +215,7 @@ fn initProdImport(arena: *arena_mod.Arena) void {
     g_prodimp.id_len = 0;
     g_prodimp.path_len = 0;
     g_prodimp.state = 0;
+    g_prodimp.phase = 0;
     g_prodimp.arena = arena;
     var i: usize = 0;
     while (i < 32) : (i += 1) g_prodimp.id_buf[i] = 0;
@@ -261,6 +264,7 @@ fn prodImportStart(ctx: *void, path: []const u8) bool {
     p.f = f;
     p.opened = true;
     p.state = 1;
+    p.phase = 0;
     return true;
 }
 
@@ -287,32 +291,44 @@ fn fillImportStatus(p: *const ProdImport, st: *app.ImportStatus) void {
 
 fn prodImportPoll(ctx: *void, st: *app.ImportStatus) void {
     const p: *ProdImport = @ptrCast(*ProdImport, ctx);
-    if (p.state == 1 and p.opened) {
+    if (p.state == 1) {
         const total_usize: usize = @intCast(usize, p.total);
-        if (p.got < total_usize) {
-            var want = total_usize - p.got;
-            if (want > IMPORT_CHUNK) want = IMPORT_CHUNK;
-            const r = file_mod.read(&p.f, p.archive_ptr[p.got .. p.got + want]) catch {
-                p.state = 4;
-                p.err_code = 3;
-                p.rate_bps = 0;
-                prodImportCleanup(p);
-                fillImportStatus(p, st);
-                return;
-            };
-            p.rate_bps = @intCast(u32, r);
-            p.got += r;
-            if (r == 0 and p.got < total_usize) {
-                p.state = 4;
-                p.err_code = 3;
-                prodImportCleanup(p);
-                fillImportStatus(p, st);
-                return;
+        if (p.phase == 0) {
+            if (p.got < total_usize and p.opened) {
+                var want = total_usize - p.got;
+                if (want > IMPORT_CHUNK) want = IMPORT_CHUNK;
+                const r = file_mod.read(&p.f, p.archive_ptr[p.got .. p.got + want]) catch {
+                    p.state = 4;
+                    p.err_code = 3;
+                    p.rate_bps = 0;
+                    prodImportCleanup(p);
+                    fillImportStatus(p, st);
+                    return;
+                };
+                p.rate_bps = @intCast(u32, r);
+                p.got += r;
+                if (r == 0 and p.got < total_usize) {
+                    p.state = 4;
+                    p.err_code = 3;
+                    prodImportCleanup(p);
+                    fillImportStatus(p, st);
+                    return;
+                }
+                if (p.got < total_usize) {
+                    fillImportStatus(p, st);
+                    return;
+                }
             }
+            if (p.opened) {
+                file_mod.close(&p.f);
+                p.opened = false;
+            }
+            p.phase = 1;
+            p.rate_bps = 0;
+            fillImportStatus(p, st);
+            return;
         }
-        if (p.got >= total_usize) {
-            file_mod.close(&p.f);
-            p.opened = false;
+        if (p.phase == 1) {
             arena_mod.reset(p.arena);
             const res = library.importBytes(p.arena, g_base_buf[0..g_base_len], p.archive_ptr[0..total_usize]) catch |e| {
                 p.state = 4;
@@ -327,6 +343,7 @@ fn prodImportPoll(ctx: *void, st: *app.ImportStatus) void {
             var i: usize = 0;
             while (i < @intCast(usize, p.id_len)) : (i += 1) p.id_buf[i] = res.id[i];
             p.state = 2;
+            p.phase = 2;
             p.rate_bps = 0;
             prodImportCleanup(p);
         }
@@ -337,7 +354,8 @@ fn prodImportPoll(ctx: *void, st: *app.ImportStatus) void {
 fn prodImportCancel(ctx: *void) void {
     const p: *ProdImport = @ptrCast(*ProdImport, ctx);
     prodImportCleanup(p);
-    p.state = 0;
+    p.phase = 0;
+    p.state = 3;
 }
 
 fn uiCycleTheme(ctx: *void) bool {

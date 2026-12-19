@@ -56,7 +56,9 @@ Exit codes (R17 mapping, same as z98dav/z98feed):
   rows 2..37 virtual `std_ui` table, row 38 status or inline notice/error,
   row 39 hints. Keys: Up/Down/Home/End/PgUp/PgDn select, Enter open, Ctrl+I
   import dialog (path edit + determinate/indeterminate progress modal with
-  Cancel), Del destructive remove confirm (count + irreversible warning),
+  Cancel; cancel is honored during archive reading and before extraction
+  starts, while the frozen A5 extraction call itself is synchronous/atomic),
+  Del destructive remove confirm (count + irreversible warning),
   `/` live title/author search (Backspace live, Enter keeps filter, Esc
   clears), F1 keymap, Ctrl+T theme/dirty-all, Esc clear/up. Empty library
   shows `No books. Ctrl+I to import.`; corrupt store/record shows an inline
@@ -76,21 +78,29 @@ Exit codes (R17 mapping, same as z98dav/z98feed):
   offsets are global (`chapter_start + local`) persisted through A5
   `addBookmark`. Goto percent maps over total chapter offsets; search scans
   chapters one at a time and opens a result list with chapter/local offsets.
-- **Links**: numbered `[n]` markers come from `std_flow`. Internal
-  `href#fragment` links resolve against record TOC chapter hrefs and jump to
-  the fragment target's rendered offset; external schemes copy the URL to the
-  clipboard with an inline notice (failure is inline attention; no EPUB QR).
-  Unresolvable links show inline attention. Images/MathML/SVG/ruby use
-  S4.9/std_html placeholders (`[image: alt]`, `[image]`,
+- **Links**: numbered `[n]` markers come from `std_flow`. Internal links
+  resolve against the full spine href map retained at import in each book dir's
+  `chapters.map` sidecar (all spine chapters, including chapters absent from
+  nav/NCX), with TOC-href fallback for libraries imported before the sidecar.
+  Fragment targets resolve via `id`/`name` with entity decoding, nested/empty
+  tag handling, and duplicate-text occurrence matching. External schemes copy
+  the URL to the clipboard with an inline notice (failure is inline attention;
+  no EPUB QR). Unresolvable links show inline attention. Images/MathML/SVG/ruby
+  use S4.9/std_html placeholders (`[image: alt]`, `[image]`,
   `[unsupported: tag]`); pre is preserved. Missing/corrupt chapters show
   `Chapter error: ...` inline.
 - **Position/mapping**: the app reader book record keeps a chapter mapping
-  table (`chapter_starts`/`chapter_lens` at canonical measure 76, contiguous
-  chapter indices) and global offset = `chapter_start_offset + local`.
-  Persisted `[progress]/offset` and bookmark offsets remain A5 i64 global
-  offsets. Page turns change only the pager index (no layout/paginate); chapter
-  layout and pagination each run once per chapter/load and measure change, and
-  resize only repaginates the existing lines while restoring the offset.
+  table (`chapter_starts`/`chapter_lens` in the canonical measure-76 std_flow
+  offset domain, contiguous chapter indices) and persisted/progress/bookmark
+  global offsets live in that same canonical domain (`chapter_start +
+  canonical_local`). Active-measure layout offsets convert to/from canonical
+  via a measure-independent content-anchor mapping that strips per-line indent
+  prefixes/rule-dash length and preserves wrap spaces/newlines. Measure `[`/`]`
+  re-layouts the current chapter, converts the saved position to the new
+  measure, and back to canonical; resize repaginates existing lines; page turns
+  only change the pager index/offset and recompute the cached canonical local
+  without re-layout or paginate.
+
 - **Placeholders/limits**: chapter files are loaded one at a time through A5
   `readChapter` (<=1 MiB) and parsed with `std_epub.parseChapterDoc`
   (`std_html`/`std_flow` caps apply); TOC depth/text and record caps are A5's.
@@ -163,6 +173,13 @@ label=<escaped UTF-8>
   Import resets a reusable chapter scratch arena per chapter so only one
   chapter (<= 1 MiB) is materialized at a time and the validated listing/index
   is reused across chapters.
+- `chapters.map` (in the book directory, written via the same temp+rename
+  rollback as chapters) is a bounded binary sidecar `u32 LE count`, then
+  `u16 LE length + normalized chapter href` for each linear spine chapter in
+  order. The A5 `bookNNN.ini` record schema is unchanged; the sidecar lets the
+  reader resolve internal links to any spine chapter, including chapters absent
+  from nav/NCX. Removing a book deletes the whole chapter directory including
+  `chapters.map`.
 - Writes use `chNNN.tp` -> verify/rename (`chNNN.xhtml` -> `chNNN.bk`) ->
   `chNNN.tp` -> `chNNN.xhtml`; on failure `chNNN.bk` is restored and
   `chNNN.tp` removed. Successful commits remove the `.bk` sibling. The
@@ -204,7 +221,14 @@ label=<escaped UTF-8>
 - `library.readChapter(arena, base, slot, chapter_index) LibraryError![]u8` —
   reads exactly one `chNNN.xhtml` file bounded to 1 MiB (runtime one-chapter
   contract; missing -> `NotFound`, over cap -> `TooLarge` checked before cast).
-- Path helpers: `libraryDirPath`, `recordPath`, `bookDirPath`, `chapterPath`.
+- `library.readChapterHref(arena, base, slot, chapter_index) LibraryError![]const u8`
+  — streams the `chapters.map` sidecar and copies one href into the caller
+  arena (missing sidecar/slot -> `NotFound`).
+- `library.findChapterByHref(arena, base, slot, target_path) LibraryError!u32`
+  — streams `chapters.map` and returns the matching spine index (or
+  `book.NO_CHAPTER`; missing sidecar -> `NotFound`).
+- Path helpers: `libraryDirPath`, `recordPath`, `bookDirPath`, `chapterPath`,
+  `chapterMapPath`.
   Returned records/summaries/bookmarks/chapter bytes are arena-owned and valid
   until the caller resets the arena passed to the call; `readChapter` reads
   exactly one chapter file per call.
@@ -244,12 +268,12 @@ label=<escaped UTF-8>
   container/OPF/nav resource could still return `OutOfMemory` within caps.
 - **Runtime reader budget remains `<3 MiB` (`<3,145,728` bytes).** A5
   `readChapter` loads exactly one chapter file (<=1 MiB) per call and does not
-  retain the EPUB archive; the A6 reader keeps fixed `app.State` (68,208 bytes)
+  retain the EPUB archive; the A6 reader keeps fixed `app.State` (68,216 bytes)
   plus the shared 2,944 KiB production work arena (split into 192 KiB metadata,
   256 KiB library I/O scratch, and the remainder for one transient chapter/
   layout/search scan) within the budget. Measured `reader_ui_test` runtime peak
-  `3,082,864` bytes (`METRIC z98epub_runtime_peak threshold=3145728`), and UI
-  import peak with the cap-sized archive `5,177,864` bytes (state + work arena
+  `3,082,872` bytes (`METRIC z98epub_runtime_peak threshold=3145728`), and UI
+  import peak with the cap-sized archive `5,177,872` bytes (state + work arena
   + 2,095,000-byte archive, `METRIC z98epub_import_peak threshold=5242880`).
   `SCAN_ARENA_BYTES = 192 KiB` is used only by A5 list/search; summary
   title/author copies are bounded to `SUMMARY_FIELD_MAX = 256` UTF-8 bytes so
@@ -291,14 +315,19 @@ rollback (pre-commit record/rename, mid-tree, final-rmdir), i64 >4 GiB cap
 casts, and FPE2 indexed-open/extraction reuse.
 
 `tests/reader_ui_test.zig` covers A6 P5M5UI §5 against locally authored
-`reader.epub` (EPUB3 nested nav, links/fragments, placeholders, filler pages)
-and `ncx_reader.epub` (EPUB2 NCX): library columns/search/empty/error, reader
-header/body/pager/progress/hints, page-turn index-only `<=5 ms`, measure
-`[`/`]` min40/max96 step4 + offset restore, resize repagination, TOC tree
-EPUB3/NCX collapse/expand/jump, bookmarks (label prompt, list jump, global
+`reader.epub` (EPUB3 nested nav, links/fragments, placeholders, filler pages),
+`ncx_reader.epub` (EPUB2 NCX), `links_extra.epub` (hidden non-TOC spine
+chapter, entity/duplicate/empty-nested fragment targets), and `measure.epub`
+(indented list/quote content whose offset span changes with measure): library
+columns/search/empty/error, reader header/body/pager/progress/hints, page-turn
+index-only `<=5 ms`, measure `[`/`]` min40/max96 step4 + canonical offset
+restore, cross-measure bookmark/goto/reopen mapping, resize repagination, TOC
+tree EPUB3/NCX collapse/expand/jump, bookmarks (label prompt, list jump, global
 offset = chapter_start + local), goto percent/search prompt+results, internal
-links/fragments, external clipboard copy/failure inline notice (no QR),
-missing-chapter inline error, Ctrl+I import dialog + progress/cancel + real
-library import, remove confirm, F1 keymap/focus trap, Ctrl+T dirty-all, Esc
-hierarchy, replay fixture, semantic `std_ui` Cell-buffer fast/safe goldens
-(`library`/`reader`/`help`/`toc`), and runtime/import peak metrics.
+links to all spine chapters and fragment/entity/duplicate/empty-nested targets,
+external clipboard copy/failure inline notice (no QR), missing-chapter inline
+error, Ctrl+I import dialog + progress/cancel + cancel callback finish path +
+error inline + real library import, remove confirm, full F1 keymap visibility/
+focus trap, Ctrl+T dirty-all, Esc hierarchy, replay fixture, semantic `std_ui`
+Cell-buffer fast/safe goldens (`library`/`reader`/`help`/`toc`), and
+runtime/import peak metrics.

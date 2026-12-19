@@ -212,8 +212,10 @@ pub const State = struct {
     chapter_doc: std_flow.Doc,
     chapter_bytes: []const u8,
     lines: []const std_flow.Line,
+    canon_lines: []const std_flow.Line,
     pages: []const std_flow.PageRange,
     pager: std_ui.PagerModel,
+    canonical_local: u32,
     measure: u16,
     pager_rows: u16,
     chapter_builds: u32,
@@ -653,7 +655,7 @@ fn rdrProgressRenderFn(ctx: *void, row: u32, cells: []std_ui.Cell) u32 {
     fillCells(cells, tokenText(), tokenPanel());
     var global: i64 = 0;
     if (s.book_open and s.chapter_idx < s.map_count) {
-        global = s.chapter_starts[s.chapter_idx] + @intCast(i64, s.pager.offset);
+        global = s.chapter_starts[s.chapter_idx] + @intCast(i64, s.canonical_local);
     }
     var pct: u32 = 0;
     _ = progressPercent(global, s.map_total, &pct);
@@ -1128,7 +1130,9 @@ pub fn initState(s: *State, arena: *std_arena.Arena, backend: std_ui.UiBackend, 
     s.chapter_doc = std_flow.Doc{ .blocks = g_empty_blocks[0..], .links = g_empty_links[0..] };
     s.chapter_bytes = "";
     s.lines = g_empty_lines[0..];
+    s.canon_lines = g_empty_lines[0..];
     s.pages = g_empty_pages[0..];
+    s.canonical_local = 0;
     s.measure = MEASURE_DEFAULT;
     s.pager_rows = 36;
     s.chapter_builds = 0;
@@ -1303,9 +1307,9 @@ fn setRect(s: *State, id: u16, x: i32, y: i32, w: i32, h: i32) void {
 }
 
 fn placeHelp(s: *State) void {
-    const x: i32 = 12;
+    const x: i32 = 6;
     const y: i32 = 12;
-    const w: i32 = 76;
+    const w: i32 = 88;
     const h: i32 = 15;
     setRect(s, W_HELP, x, y, w, h);
     setRect(s, W_HELP_TITLE, x + 2, y + 1, w - 4, 1);

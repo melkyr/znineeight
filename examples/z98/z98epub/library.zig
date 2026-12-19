@@ -40,7 +40,8 @@ pub const COMPACT_ARENA_BYTES: usize = 512 * 1024;
 pub const WORK_ARENA_BYTES: usize = 2944 * 1024;
 pub const MAX_OPEN_ARENA_BYTES: usize = WORK_ARENA_BYTES - COMPACT_ARENA_BYTES;
 const XHTML_MEDIA: []const u8 = "application/xhtml+xml";
-
+const CHAPTER_MAP_NAME: []const u8 = "chapters.map";
+pub const MAX_CHAPTER_HREF: usize = 1024;
 pub const LibraryError = error{
     OutOfMemory,
     BadEpub,
@@ -286,6 +287,12 @@ pub fn chapterPath(base: []const u8, slot: u32, chapter: u32, out: []u8) ?[]cons
     var nbuf: [16]u8 = undefined;
     const name = chapterName(chapter, nbuf[0..]) orelse return null;
     return common_boot.joinPath(dir, name, out);
+}
+
+pub fn chapterMapPath(base: []const u8, slot: u32, out: []u8) ?[]const u8 {
+    var dir_buf: [PATH_BUF]u8 = undefined;
+    const dir = bookDirPath(base, slot, dir_buf[0..]) orelse return null;
+    return common_boot.joinPath(dir, CHAPTER_MAP_NAME, out);
 }
 
 fn siblingPath(path: []const u8, ext: []const u8, out: []u8) ?[]const u8 {
@@ -681,6 +688,65 @@ pub fn importBytesWithIo(arena: *arena_mod.Arena, base: []const u8, archive: []c
         };
     }
 
+    {
+        arena_mod.reset(&scratch_ar);
+        var need: usize = 4;
+        var k: u32 = 0;
+        while (k < rec.chapter_count) : (k += 1) {
+            var href: []const u8 = "";
+            if (@intCast(usize, k) < meta.book.chapters.len) href = meta.book.chapters[@intCast(usize, k)].href;
+            if (href.len > MAX_CHAPTER_HREF) {
+                if (!updated) {
+                    arena_mod.reset(&scratch_ar);
+                    removeTreeDir(&scratch_ar, bdir, io) catch {};
+                }
+                return error.TooLarge;
+            }
+            need += 2 + href.len;
+        }
+        const map_buf = arena_mod.alloc(&scratch_ar, need) catch {
+            if (!updated) {
+                arena_mod.reset(&scratch_ar);
+                removeTreeDir(&scratch_ar, bdir, io) catch {};
+            }
+            return error.OutOfMemory;
+        };
+        map_buf[0] = @intCast(u8, rec.chapter_count & 255);
+        map_buf[1] = @intCast(u8, (rec.chapter_count >> 8) & 255);
+        map_buf[2] = @intCast(u8, (rec.chapter_count >> 16) & 255);
+        map_buf[3] = @intCast(u8, (rec.chapter_count >> 24) & 255);
+        var mpos: usize = 4;
+        k = 0;
+        while (k < rec.chapter_count) : (k += 1) {
+            var href: []const u8 = "";
+            if (@intCast(usize, k) < meta.book.chapters.len) href = meta.book.chapters[@intCast(usize, k)].href;
+            map_buf[mpos] = @intCast(u8, href.len & 255);
+            map_buf[mpos + 1] = @intCast(u8, (href.len >> 8) & 255);
+            mpos += 2;
+            var j: usize = 0;
+            while (j < href.len) : (j += 1) {
+                map_buf[mpos] = href[j];
+                mpos += 1;
+            }
+        }
+        var map_path_buf: [PATH_BUF]u8 = undefined;
+        const mpath = chapterMapPath(base, slot, map_path_buf[0..]) orelse {
+            if (!updated) {
+                arena_mod.reset(&scratch_ar);
+                removeTreeDir(&scratch_ar, bdir, io) catch {};
+            }
+            return error.BadValue;
+        };
+        writeChapterWith(io, mpath, map_buf[0..mpos]) catch |e| {
+            if (!updated) {
+                arena_mod.reset(&scratch_ar);
+                removeTreeDir(&scratch_ar, bdir, io) catch {};
+            }
+            return e;
+        };
+        arena_mod.reset(&scratch_ar);
+    }
+
     var rbuf: [PATH_BUF]u8 = undefined;
     const rpath = recordPath(base, slot, rbuf[0..]) orelse {
         if (!updated) {
@@ -1009,4 +1075,132 @@ pub fn readChapter(arena: *arena_mod.Arena, base: []const u8, slot: u32, chapter
     file_mod.close(&f);
     if (got != n) return error.ReadFailed;
     return raw[0..n];
+}
+
+fn readExactFile(f: *file_mod.File, dst: []u8) bool {
+    var got: usize = 0;
+    while (got < dst.len) {
+        const r = file_mod.read(f, dst[got..]) catch return false;
+        if (r == 0) break;
+        got += r;
+    }
+    return got == dst.len;
+}
+
+fn u16LE(b: []const u8) u16 {
+    return @intCast(u16, @as(u32, b[0]) | (@as(u32, b[1]) << 8));
+}
+
+fn u32LE(b: []const u8) u32 {
+    return @as(u32, b[0]) | (@as(u32, b[1]) << 8) | (@as(u32, b[2]) << 16) | (@as(u32, b[3]) << 24);
+}
+
+pub fn readChapterHref(arena: *arena_mod.Arena, base: []const u8, slot: u32, chapter_index: u32) LibraryError![]const u8 {
+    if (slot >= MAX_BOOKS or chapter_index >= MAX_CHAPTERS) return error.BadIndex;
+    var mbuf: [PATH_BUF]u8 = undefined;
+    const path = chapterMapPath(base, slot, mbuf[0..]) orelse return error.BadValue;
+    if (!file_mod.exists(path)) return error.NotFound;
+    var tiny: [1]u8 = undefined;
+    var ta = arena_mod.init(tiny[0..]);
+    var f = file_mod.open(&ta, path, file_mod.Mode.Read) catch return error.ReadFailed;
+    var hdr: [4]u8 = undefined;
+    if (!readExactFile(&f, hdr[0..])) {
+        file_mod.close(&f);
+        return error.ReadFailed;
+    }
+    const count = u32LE(hdr[0..]);
+    if (count > MAX_CHAPTERS) {
+        file_mod.close(&f);
+        return error.Malformed;
+    }
+    if (chapter_index >= count) {
+        file_mod.close(&f);
+        return error.NotFound;
+    }
+    var i: u32 = 0;
+    while (i < chapter_index) : (i += 1) {
+        var lbuf: [2]u8 = undefined;
+        if (!readExactFile(&f, lbuf[0..])) {
+            file_mod.close(&f);
+            return error.ReadFailed;
+        }
+        const n = u16LE(lbuf[0..]);
+        if (n > MAX_CHAPTER_HREF) {
+            file_mod.close(&f);
+            return error.Malformed;
+        }
+        _ = file_mod.seek(&f, @intCast(i64, n), file_mod.SeekWhence.Cur) catch {
+            file_mod.close(&f);
+            return error.ReadFailed;
+        };
+    }
+    var lbuf2: [2]u8 = undefined;
+    if (!readExactFile(&f, lbuf2[0..])) {
+        file_mod.close(&f);
+        return error.ReadFailed;
+    }
+    const n2 = u16LE(lbuf2[0..]);
+    if (n2 > MAX_CHAPTER_HREF) {
+        file_mod.close(&f);
+        return error.Malformed;
+    }
+    if (n2 == 0) {
+        file_mod.close(&f);
+        return "";
+    }
+    const raw = arena_mod.alloc(arena, n2) catch {
+        file_mod.close(&f);
+        return error.OutOfMemory;
+    };
+    if (!readExactFile(&f, raw[0..n2])) {
+        file_mod.close(&f);
+        return error.ReadFailed;
+    }
+    file_mod.close(&f);
+    return raw[0..n2];
+}
+
+pub fn findChapterByHref(arena: *arena_mod.Arena, base: []const u8, slot: u32, target: []const u8) LibraryError!u32 {
+    _ = arena;
+    if (slot >= MAX_BOOKS) return error.BadIndex;
+    var mbuf: [PATH_BUF]u8 = undefined;
+    const path = chapterMapPath(base, slot, mbuf[0..]) orelse return error.BadValue;
+    if (!file_mod.exists(path)) return error.NotFound;
+    var tiny: [1]u8 = undefined;
+    var ta = arena_mod.init(tiny[0..]);
+    var f = file_mod.open(&ta, path, file_mod.Mode.Read) catch return error.ReadFailed;
+    var hdr: [4]u8 = undefined;
+    if (!readExactFile(&f, hdr[0..])) {
+        file_mod.close(&f);
+        return error.ReadFailed;
+    }
+    const count = u32LE(hdr[0..]);
+    if (count > MAX_CHAPTERS) {
+        file_mod.close(&f);
+        return error.Malformed;
+    }
+    var hbuf: [MAX_CHAPTER_HREF]u8 = undefined;
+    var i: u32 = 0;
+    while (i < count) : (i += 1) {
+        var lbuf: [2]u8 = undefined;
+        if (!readExactFile(&f, lbuf[0..])) {
+            file_mod.close(&f);
+            return error.ReadFailed;
+        }
+        const n = u16LE(lbuf[0..]);
+        if (n > MAX_CHAPTER_HREF) {
+            file_mod.close(&f);
+            return error.Malformed;
+        }
+        if (!readExactFile(&f, hbuf[0..n])) {
+            file_mod.close(&f);
+            return error.ReadFailed;
+        }
+        if (n == target.len and eq(hbuf[0..n], target)) {
+            file_mod.close(&f);
+            return i;
+        }
+    }
+    file_mod.close(&f);
+    return book.NO_CHAPTER;
 }

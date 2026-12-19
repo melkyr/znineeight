@@ -16,6 +16,7 @@ const file_mod = @import("std_file.zig");
 const time_mod = @import("std_time.zig");
 const std_ui = @import("std_ui.zig");
 const std_ui_keys = @import("std_ui_keys.zig");
+const std_flow = @import("std_flow.zig");
 const book = @import("../book.zig");
 const library = @import("../library.zig");
 const ui_replay = @import("../../common/ui_replay.zig");
@@ -731,18 +732,21 @@ fn testMeasureResizeOffset() void {
     openReaderBook(1, 4000);
     keyEv(std_ui_keys.KEY_PGDN, 0, 4010);
     const saved = g_state.pager.offset;
+    const saved_global = app.currentGlobalOffset(&g_state);
     const saved_page = g_state.pager.page_index;
-    ck("measure setup moved off page 0", saved_page >= 1 and saved > 0);
+    ck("measure setup moved off page 0", saved_page >= 1 and saved > 0 and saved_global > 0);
     const builds = g_state.layout_builds;
     const pags = g_state.paginate_builds;
     charEv('[', 4100);
     ck("] [ narrows measure by 4", g_state.measure == 72 and g_state.pager.measure == 72);
-    ck("[ repaginates and preserves codepoint offset", g_state.pager.offset == saved and
+    ck("[ repaginates and preserves canonical codepoint offset", app.currentGlobalOffset(&g_state) == saved_global and
         g_state.layout_builds == builds + 1 and g_state.paginate_builds == pags + 1);
-    ck("[ restored page contains saved offset", g_state.pager.pages[g_state.pager.page_index].start_offset <= saved and
-        (saved < g_state.pager.pages[g_state.pager.page_index].end_offset or g_state.pager.page_index == g_state.pager.pages.len - 1));
+    const cur_off = g_state.pager.offset;
+    ck("[ restored page contains active offset", g_state.pager.pages[g_state.pager.page_index].start_offset <= cur_off and
+        (cur_off < g_state.pager.pages[g_state.pager.page_index].end_offset or g_state.pager.page_index == g_state.pager.pages.len - 1));
     charEv(']', 4110);
-    ck("] widens measure by 4", g_state.measure == 76 and g_state.pager.offset == saved);
+    ck("] widens measure by 4 preserving canonical offset", g_state.measure == 76 and
+        app.currentGlobalOffset(&g_state) == saved_global);
     var i: u32 = 0;
     while (i < 12) : (i += 1) charEv('[', 4200 + i);
     ck("measure clamps min 40", g_state.measure == 40);
@@ -926,6 +930,179 @@ fn testLinksFragmentsExternal() void {
     ck("Ctrl+L returns to library", g_state.view == ui.VIEW_LIBRARY);
 }
 
+fn gsLineText(line: std_flow.Line, out_buf: []u8) []const u8 {
+    var p: usize = 0;
+    var ri: usize = 0;
+    while (ri < line.runs.len and p < out_buf.len) : (ri += 1) {
+        const txt = line.runs[ri].text;
+        var j: usize = 0;
+        while (j < txt.len and p < out_buf.len) : (j += 1) {
+            out_buf[p] = txt[j];
+            p += 1;
+        }
+    }
+    return out_buf[0..p];
+}
+
+fn gsOccurrenceOffset(needle: []const u8, want_index: u32) u32 {
+    var lbuf: [512]u8 = undefined;
+    var li: usize = 0;
+    var seen: u32 = 0;
+    while (li < g_state.lines.len) : (li += 1) {
+        const lt = gsLineText(g_state.lines[li], lbuf[0..]);
+        if (contains(lt, needle)) {
+            if (seen == want_index) return std_flow.lineOffset(g_state.lines, @intCast(u32, li));
+            seen += 1;
+        }
+    }
+    return 0xFFFFFFFF;
+}
+
+fn backToFirstChapterViaToc(now_in: u32) u32 {
+    var now = now_in;
+    charEv('t', now);
+    now += 1;
+    keyEv(std_ui.KEY_HOME, 0, now);
+    now += 1;
+    keyEv(std_ui.KEY_ENTER, 0, now);
+    return now + 1;
+}
+
+fn testLinksAllSpineAndEntities() void {
+    cleanLibrary();
+    _ = importFixtureToLib("links_extra.epub");
+    initApp();
+    openReaderBook(0, 12000);
+    charEv('t', 12010);
+    ck("TOC omits non-listed hidden spine chapter", g_state.toc_view_len == 2 and screenHas("Links One") and
+        screenHas("Links Three") and !screenHas("Hidden Chapter"));
+    keyEv(std_ui.KEY_ESC, 0, 12020);
+    var now: u32 = 12030;
+    charEv('1', now);
+    now += 1;
+    ck("non-TOC entity fragment link resolves and decodes entity", g_state.chapter_idx == 1 and
+        screenHas("Fish & Chips"));
+    now = backToFirstChapterViaToc(now);
+    charEv('2', now);
+    now += 1;
+    ck("non-TOC chapter link resolves without fragment", g_state.chapter_idx == 1 and
+        screenHas("Hidden Chapter"));
+    now = backToFirstChapterViaToc(now);
+    charEv('3', now);
+    now += 1;
+    const first_dup = gsOccurrenceOffset("Repeat Text", 0);
+    const second_dup = gsOccurrenceOffset("Repeat Text", 1);
+    ck("duplicate fragment target resolves to matching occurrence", g_state.chapter_idx == 1 and
+        first_dup != second_dup and second_dup != 0xFFFFFFFF and g_state.pager.offset == second_dup);
+    now = backToFirstChapterViaToc(now);
+    charEv('4', now);
+    now += 1;
+    ck("empty nested fragment target resolves to following text", g_state.chapter_idx == 1 and
+        screenHas("After Empty Target"));
+    now = backToFirstChapterViaToc(now);
+    charEv('5', now);
+    now += 1;
+    ck("empty anchor nested fragment resolves to element text", g_state.chapter_idx == 1 and
+        screenHas("Anchored Text"));
+}
+
+fn testMeasureCrossChapterMapping() void {
+    cleanLibrary();
+    _ = importFixtureToLib("measure.epub");
+    initApp();
+    openReaderBook(0, 13000);
+    var now: u32 = 13010;
+    var i: u32 = 0;
+    while (i < 9) : (i += 1) {
+        charEv('[', now);
+        now += 1;
+    }
+    ck("measure fixture narrowed to 40", g_state.measure == 40);
+    var pages: u32 = 0;
+    while (pages < 120 and !screenHas("MEASURE TARGET AT END")) : (pages += 1) {
+        keyEv(std_ui_keys.KEY_PGDN, 0, now);
+        now += 1;
+    }
+    ck("measure fixture target reached at measure 40", screenHas("MEASURE TARGET AT END"));
+    const active_total = std_flow.lineOffset(g_state.lines, @intCast(u32, g_state.lines.len));
+    ck("narrow active offset span exceeds canonical chapter length", active_total > g_state.chapter_lens[0]);
+    charEv('b', now);
+    now += 1;
+    now = textEv("Measure Mark", now);
+    keyEv(std_ui.KEY_ENTER, 0, now);
+    now += 1;
+    ck("measure bookmark saved", g_state.modal == ui.MODAL_NONE and g_state.book_rec.bookmarks.len == 1);
+    const bm_off = g_state.book_rec.bookmarks[0].offset;
+    ck("narrow-measure bookmark uses canonical chapter-local span", bm_off >= 0 and bm_off < @intCast(i64, g_state.chapter_lens[0]));
+    i = 0;
+    while (i < 9) : (i += 1) {
+        charEv(']', now);
+        now += 1;
+    }
+    const bm_local: u32 = @intCast(u32, bm_off - g_state.chapter_starts[0]);
+    ck("widen back to 76 preserves canonical bookmark offset", g_state.measure == 76 and
+        g_state.pager.offset == bm_local and app.currentGlobalOffset(&g_state) == bm_off);
+    keyEv(std_ui.KEY_HOME, 0, now);
+    now += 1;
+    ck("Home moved to chapter start", g_state.pager.offset == 0);
+    charEv('B', now);
+    now += 1;
+    keyEv(std_ui.KEY_HOME, 0, now);
+    now += 1;
+    keyEv(std_ui.KEY_ENTER, 0, now);
+    now += 1;
+    ck("bookmark jump across measure restores canonical offset", g_state.chapter_idx == 0 and
+        g_state.pager.offset == bm_local and app.currentGlobalOffset(&g_state) == bm_off);
+    keyEv(0x4C, std_ui.MOD_CTRL, now);
+    now += 1;
+    ck("back to library after cross-measure bookmark", g_state.view == ui.VIEW_LIBRARY);
+    openReaderBook(0, now);
+    now += 2;
+    ck("reopen restores narrow-measure bookmark offset", g_state.chapter_idx == 0 and
+        g_state.pager.offset == bm_local and app.currentGlobalOffset(&g_state) == bm_off);
+    i = 0;
+    while (9 > i) : (i += 1) {
+        charEv('[', now);
+        now += 1;
+    }
+    ck("reopened and narrowed to 40", g_state.measure == 40);
+    const total_i = g_state.map_total;
+    var pct: u32 = 0;
+    if (total_i > 0 and bm_off > 0) {
+        const pv: i64 = (bm_off * 100) / total_i;
+        if (pv > 0) pct = @intCast(u32, pv);
+    }
+    var expected_global: i64 = 0;
+    if (total_i > 0) expected_global = (total_i * @intCast(i64, pct)) / 100;
+    charEv('g', now);
+    now += 1;
+    var pbuf: [16]u8 = undefined;
+    var pn: usize = 0;
+    if (pct == 0) {
+        pbuf[0] = '0';
+        pn = 1;
+    } else {
+        var tmp: [12]u8 = undefined;
+        var tn: usize = 0;
+        var v = pct;
+        while (v > 0) : (v /= 10) {
+            tmp[tn] = @intCast(u8, '0' + v % 10);
+            tn += 1;
+        }
+        var k: usize = 0;
+        while (k < tn) : (k += 1) {
+            pbuf[pn] = tmp[tn - 1 - k];
+            pn += 1;
+        }
+    }
+    now = textEv(pbuf[0..pn], now);
+    keyEv(std_ui.KEY_ENTER, 0, now);
+    now += 1;
+    const got_g = app.currentGlobalOffset(&g_state);
+    ck("goto percentage at narrow measure stays in canonical chapter", g_state.modal == ui.MODAL_NONE and
+        g_state.chapter_idx == 0 and got_g > 0 and got_g <= expected_global and (expected_global - got_g) <= 8);
+}
+
 fn testImportRemoveAndModals() void {
     cleanLibrary();
     _ = importFixtureToLib("valid.epub");
@@ -949,7 +1126,18 @@ fn testImportRemoveAndModals() void {
     ck("Esc cancels import progress", g_mimport.cancels == 1 and !g_state.importing and g_state.modal == ui.MODAL_NONE);
     ck("cancel shows inline notice", screenHas("Import cancelled."));
     keyEv(std_ui.KEY_ESC, 0, now + 30);
+    // Progress-model cancel callback drives the same finish path.
+    keyEv(0x49, std_ui.MOD_CTRL, now + 40);
+    now = textEv("/tmp/book.epub", now + 50);
+    keyEv(std_ui.KEY_ENTER, 0, now + 5);
+    const cancels_before = g_mimport.cancels;
+    g_state.progress_model.cancel_fn(g_state.progress_model.ctx);
+    app.draw(&g_state, now + 10);
+    ck("progress cancel callback drives finish path", g_mimport.cancels == cancels_before + 1 and
+        !g_state.importing and g_state.modal == ui.MODAL_NONE and screenHas("Import cancelled."));
+    keyEv(std_ui.KEY_ESC, 0, now + 20);
     // Real library import through UI ops.
+
     setRealOps();
     var pbuf: [512]u8 = undefined;
     const fp = fixturePath("reader.epub", pbuf[0..]);
@@ -961,6 +1149,15 @@ fn testImportRemoveAndModals() void {
     ck("real import completes and reloads library", g_state.modal == ui.MODAL_NONE and !g_state.importing and
         g_state.lib_view_len == 2 and screenHas("Imported") and screenHas("Reader Book"));
     keyEv(std_ui.KEY_ESC, 0, now + 30);
+    const cp = fixturePath("corrupt_container.epub", pbuf[0..]);
+    keyEv(0x49, std_ui.MOD_CTRL, now + 35);
+    now = textEv(cp, now + 40);
+    keyEv(std_ui.KEY_ENTER, 0, now + 5);
+    tickEv(now + 10);
+    ck("import error closes modal with inline attention", g_state.modal == ui.MODAL_NONE and !g_state.importing and
+        g_state.notice_is_error and screenHas("Import failed: BadEpub") and
+        g_state.ui.attention_on and g_state.ui.attention_id == ui.W_LIB_STATUS and g_state.lib_view_len == 2);
+    keyEv(std_ui.KEY_ESC, 0, now + 20);
     // Remove confirm cancel and accept.
     g_state.table.selected = 1;
     app.draw(&g_state, now + 40);
@@ -985,8 +1182,15 @@ fn testHelpThemeEscMissingChapter() void {
     // F1 help focus trap and legend.
     keyEv(std_ui_keys.KEY_F1, 0, 9000);
     ck("F1 opens help modal", g_state.help.open and screenHas("z98epub help  F1/Esc/Enter close"));
-    ck("help lists library/reader keys + legend", screenHas("Library:") and screenHas("Reader:") and
-        screenHas("Colour legend"));
+    ck("help lists library/reader keys + legend", screenHas("Library: Enter open") and
+        screenHas("Ctrl+I import") and screenHas("Del remove") and screenHas("/ live search") and
+        screenHas("Reader: Space/PgDn/Right next") and screenHas("PgUp/Left prev") and
+        screenHas("Home/End start/end") and screenHas("t contents") and screenHas("b bookmark") and
+        screenHas("B bookmarks") and screenHas("g goto") and screenHas("/ search") and
+        screenHas("[ ] measure") and screenHas("Ctrl+L") and screenHas("1..9 follow link") and
+        screenHas("Esc up/clear") and screenHas("Modals:") and screenHas("bookmark label") and
+        screenHas("goto %") and screenHas("search results") and screenHas("import Cancel") and
+        screenHas("Colour legend") and screenHas("alt link accent2"));
     const focus_before = g_state.ui.focus;
     keyEv(std_ui.KEY_TAB, 0, 9010);
     keyEv(std_ui.KEY_DOWN, 0, 9020);
@@ -1147,6 +1351,8 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     testTocTreeAndNcx();
     testBookmarksMapAndGotoSearch();
     testLinksFragmentsExternal();
+    testLinksAllSpineAndEntities();
+    testMeasureCrossChapterMapping();
     testImportRemoveAndModals();
     testHelpThemeEscMissingChapter();
     testGoldenReplayAndMemory();

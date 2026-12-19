@@ -44,6 +44,16 @@ generator script is required at test time.
 - `ncx_reader.epub` — valid 2,984-byte EPUB2 archive with nested `toc.ncx`
   navMap (3 entries) and two chapters; exercises the EPUB2 NCX fallback TOC
   tree.
+- `links_extra.epub` — valid 3,239-byte EPUB3 archive with a spine chapter
+  (`Text/hidden.xhtml`) omitted from the nav TOC plus links to it (entity
+  `Fish &amp; Chips` target, no-fragment hidden chapter, duplicate `Repeat
+  Text` target with an earlier duplicate, empty/nested `<span>` target, and
+  empty-anchor/nested `<em>` target); exercises full-spine href resolution and
+  fragment/entity/duplicate/empty-nested handling.
+- `measure.epub` — valid 8,788-byte EPUB3 archive with long wrapped list and
+  blockquote blocks in chapter one and a unique `MEASURE TARGET AT END` marker;
+  exercises measure-dependent offset conversion, cross-measure bookmark/goto/
+  reopen mapping, and canonical chapter-local spans.
 - `reader_events.txt` — 14-field `common/ui_replay.zig` records replayed by
   `tests/reader_ui_test.zig` (char `t` opens TOC; key Esc closes it).
 - `golden/{library,reader,help,toc}.{screen,tokens}` — Task A6 semantic
