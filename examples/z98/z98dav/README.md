@@ -147,7 +147,12 @@ requests and refuses cross-host/HTTPS-downgrade redirects.
   mode) and `common/tofu_pins.zig` pins in `known_hosts.ini` (relative to the
   current working directory). First contact pins `(host, port)`; fingerprint
   mismatch is a hard block; an expired pin is refreshed. No new Win32 surface
-  is added.
+  is added. TLS connections reuse the module's single bounded `Conn` slot
+  (released on close/error) rather than leaking ~33 KiB per open in the caller
+  arena; one active connection lifetime covers the full request. The timed open
+  paths recheck the total deadline immediately after `net.resolve`; blocking OS
+  DNS resolution (`net.resolve`/`gethostbyname`) is documented as outside the
+  30 s hard budget (no async DNS redesign, operator PE1-017 ruling).
 - `std_dav` enforces the redirect policy (cap 5, GET/HEAD/PROPFIND only,
   same-host, HTTPS latch, no downgrade); non-followable method redirects such
   as PUT/MOVE are denied.

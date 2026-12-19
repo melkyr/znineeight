@@ -52,6 +52,8 @@ const Conn = struct {
 var g_tls_session: tls.TlsSession = undefined;
 var g_tls_rng: rand.Xoshiro256 = undefined;
 var g_net_inited: bool = false;
+var g_conn: Conn = undefined;
+var g_conn_active: bool = false;
 
 fn startsWith(s: []const u8, prefix: []const u8) bool {
     if (s.len < prefix.len) return false;
@@ -190,10 +192,16 @@ pub fn openTransportTlsTimed(host: []const u8, port: u16, arena: *arena_mod.Aren
 }
 
 fn openTransportTlsCore(host: []const u8, port: u16, arena: *arena_mod.Arena, cfg_in: *const tls.TlsConfig, start_ms: u32, connect_ms: u32, total_ms: u32) HttpTlsError!http.HttpTransport {
+    _ = arena;
     try validateTransport(host, cfg_in);
+    if (g_conn_active) return error.Transport;
     if (total_ms > 0 and deadlineRemainingMs(start_ms, time.ticksMs(), total_ms) == 0) return error.Transport;
     try ensureNet();
+    // Blocking OS DNS resolution (net.resolve -> gethostbyname) is outside the
+    // 30 s hard network budget; no async DNS redesign (operator PE1-017 ruling).
     const ip = net.resolve(host) catch return error.Transport;
+    // Recheck the total deadline immediately after resolve before any connect.
+    if (total_ms > 0 and deadlineRemainingMs(start_ms, time.ticksMs(), total_ms) == 0) return error.Transport;
     var cms: u32 = connect_ms;
     if (total_ms > 0) {
         cms = deadlineConnectMs(start_ms, time.ticksMs(), connect_ms, total_ms);
@@ -214,29 +222,33 @@ fn openTransportTlsCore(host: []const u8, port: u16, arena: *arena_mod.Arena, cf
     cfg.hostname = host;
     cfg.rng = &g_tls_rng;
     tls.tlsInit(&g_tls_session, &cfg);
-    const raw = arena_mod.alloc(arena, @sizeOf(Conn)) catch {
-        net.close(sock);
-        return error.OutOfMemory;
-    };
-    const c: *Conn = @ptrCast(*Conn, raw);
+    // One active TLS session exists per module (g_tls_session is global), so
+    // reuse a single static Conn instead of leaking ~33 KiB per open in the
+    // caller arena (PE1-016). Active lifetime covers the whole request until
+    // realClose; concurrent/abandoned opens fail rather than clobbering it.
+    const c: *Conn = &g_conn;
     c.closed = false;
     c.start_ms = start_ms;
     c.total_ms = total_ms;
     tls_io.tlsIoInit(&c.io, &g_tls_session, sock);
+    g_conn_active = true;
     while (true) {
         if (connExpired(c)) {
             tls_io.tlsIoCloseForce(&c.io);
+            g_conn_active = false;
             return error.Transport;
         }
         const ok = tls_io.tlsIoHandshakePump(&c.io) catch |e| {
             if (e == error.WouldBlock) {
                 waitConnIo(c) catch {
                     tls_io.tlsIoCloseForce(&c.io);
+                    g_conn_active = false;
                     return error.Transport;
                 };
                 continue;
             }
             tls_io.tlsIoCloseForce(&c.io);
+            g_conn_active = false;
             return error.Transport;
         };
         if (ok) break;
@@ -344,6 +356,7 @@ fn realClose(state: *void, force: bool) http.CloseStatus {
         tls_io.tlsIoCloseForce(&c.io);
         c.closed = true;
     }
+    if (c == &g_conn) g_conn_active = false;
     return http.CloseStatus.closed;
 }
 

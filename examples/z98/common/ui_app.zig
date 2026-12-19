@@ -179,8 +179,9 @@ pub fn escHandle(ui: *std_ui.Ui, s: *EscStack, ev: *const std_ui.UiEvent) bool {
 
 pub fn attentionSet(ui: *std_ui.Ui, id: u16, text: []const u8, buf: []u8) ?usize {
     const idx = findWidget(ui, id) orelse return null;
+    const cap = if (buf.len < ATTENTION_MAX) buf.len else ATTENTION_MAX;
     var n: usize = 0;
-    while (n < text.len and n < buf.len) : (n += 1) {
+    while (n < text.len and n < cap) : (n += 1) {
         buf[n] = text[n];
     }
     ui.widgets[idx].text = buf[0..n];

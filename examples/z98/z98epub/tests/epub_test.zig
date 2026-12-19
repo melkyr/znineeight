@@ -18,7 +18,7 @@ const store_big = @import("../../common/store_big.zig");
 const std_epub = @import("std_epub.zig");
 const book = @import("../book.zig");
 const library = @import("../library.zig");
-
+const zgen = @import("../../../../repro/mi_matrix/stdlib_epub_zipgen.zig");
 @cInclude("<std_os_prelude.h>");
 @cInclude("<sys/stat.h>");
 extern "c" fn rmdir(path: [*]const u8) i32;
@@ -47,7 +47,12 @@ var g_old_buf: [8192]u8 = undefined;
 var g_old_len: usize = 0;
 var g_peak: usize = 0;
 var g_fail_rename_tp: bool = false;
-
+var g_rem_fail_contains: []const u8 = "";
+var g_big_title: [4096]u8 = undefined;
+var g_big_author: [8192]u8 = undefined;
+var g_empty_toc: [0]book.TocEntry = undefined;
+var g_empty_bm: [0]book.Bookmark = undefined;
+const BIG_HASH: []const u8 = "0000000000000000000000000000000000000000000000000000000000000000";
 fn out(s: []const u8) void {
     if (s.len != 0) std.io.write(s);
 }
@@ -862,6 +867,218 @@ fn dirOfPath(path: []const u8) []const u8 {
     return "";
 }
 
+fn checkedChapterCode(sz: i64) u8 {
+    _ = library.checkedChapterLen(sz) catch |e| {
+        if (e == error.TooLarge) return 2;
+        if (e == error.ReadFailed) return 3;
+        return 1;
+    };
+    return 0;
+}
+
+fn checkedArchiveCode(sz: i64) u8 {
+    _ = library.checkedArchiveLen(sz) catch |e| {
+        if (e == error.TooLarge) return 2;
+        if (e == error.ReadFailed) return 3;
+        return 1;
+    };
+    return 0;
+}
+
+fn putAll(buf: []u8, at: *usize, s: []const u8) void {
+    var i: usize = 0;
+    while (i < s.len and at.* < buf.len) : (i += 1) {
+        buf[at.*] = s[i];
+        at.* += 1;
+    }
+}
+
+fn putRun(buf: []u8, at: *usize, ch: u8, n: usize) void {
+    var i: usize = 0;
+    while (i < n and at.* < buf.len) : (i += 1) {
+        buf[at.*] = ch;
+        at.* += 1;
+    }
+}
+
+fn putSlotId(slot: usize, out_buf: []u8) []const u8 {
+    out_buf[0] = 'b';
+    out_buf[1] = @intCast(u8, '0' + (slot / 100) % 10);
+    out_buf[2] = @intCast(u8, '0' + (slot / 10) % 10);
+    out_buf[3] = @intCast(u8, '0' + slot % 10);
+    return out_buf[0..4];
+}
+
+fn testRecordCapAndWorstToc() void {
+    cleanLibrary();
+    const nav_cap: usize = 900 * 1024;
+    const arch_cap: usize = 512 * 1024;
+    const nav_ptr = std.gpa.gpaAlloc(&g_gpa, nav_cap, 8) orelse @panic("nav alloc");
+    const arch_ptr = std.gpa.gpaAlloc(&g_gpa, arch_cap, 8) orelse @panic("arch alloc");
+    var nn: usize = 0;
+    putAll(nav_ptr[0..nav_cap], &nn, "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><body><nav epub:type=\"toc\"><ol>");
+    var ti: usize = 0;
+    while (ti < 1500) : (ti += 1) {
+        putAll(nav_ptr[0..nav_cap], &nn, "<li><a href=\"Text/ch.xhtml\">");
+        putRun(nav_ptr[0..nav_cap], &nn, 'T', 400);
+        putAll(nav_ptr[0..nav_cap], &nn, "</a></li>");
+    }
+    putAll(nav_ptr[0..nav_cap], &nn, "</ol></nav></body></html>");
+    const container = "<container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles><rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>";
+    const opf = "<package xmlns=\"http://www.idpf.org/2007/opf\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" version=\"3.0\"><metadata><dc:title>Huge TOC</dc:title><dc:creator>A</dc:creator></metadata><manifest><item id=\"c0\" href=\"Text/ch.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/></manifest><spine><itemref idref=\"c0\"/></spine></package>";
+    const ch = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p>Hi</p></body></html>";
+    var specs: [4]zgen.Entry = undefined;
+    specs[0] = .{ .name = "META-INF/container.xml", .data = container, .method = 0 };
+    specs[1] = .{ .name = "OEBPS/content.opf", .data = opf, .method = 0 };
+    specs[2] = .{ .name = "OEBPS/nav.xhtml", .data = nav_ptr[0..nn], .method = 9 };
+    specs[3] = .{ .name = "OEBPS/Text/ch.xhtml", .data = ch, .method = 8 };
+    const alen = zgen.build(arch_ptr[0..arch_cap], specs[0..4]);
+    ck("huge TOC archive fits archive cap", alen > 0 and alen <= std_epub.EPUB_ARCHIVE_MAX);
+    arena_mod.reset(&g_arena);
+    var too_large = false;
+    var oom = false;
+    _ = library.importBytes(&g_arena, ".", arch_ptr[0..alen]) catch |e| {
+        if (e == error.TooLarge) too_large = true;
+        if (e == error.OutOfMemory) oom = true;
+    };
+    ck("record cap checked before compact copy -> TooLarge", too_large and !oom);
+    ck("huge TOC rejection writes no record/dir", !pathRecord(".", 0) and !pathBookDir(".", 0));
+    _ = std.gpa.gpaFree(&g_gpa, arch_ptr);
+    _ = std.gpa.gpaFree(&g_gpa, nav_ptr);
+    cleanLibrary();
+    arena_mod.reset(&g_arena);
+}
+
+fn testListSearchMemoryBound() void {
+    cleanLibrary();
+    const seed_archive = readFixture("valid.epub");
+    arena_mod.reset(&g_arena);
+    var seed_res = library.ImportResult{ .slot = 99, .id = "", .updated = false };
+    if (!doImport(seed_archive, &seed_res)) @panic("list seed import");
+    freeBuf(seed_archive);
+    arena_mod.reset(&g_arena);
+    library.remove(&g_arena, ".", 0) catch @panic("list seed remove");
+    arena_mod.reset(&g_arena);
+    var i: usize = 0;
+    while (i < g_big_title.len) : (i += 1) g_big_title[i] = 'T';
+    i = 0;
+    while (i < g_big_author.len) : (i += 1) g_big_author[i] = 'A';
+    var s: usize = 0;
+    while (s < 1000) : (s += 1) {
+        var idbuf: [8]u8 = undefined;
+        const id = putSlotId(s, idbuf[0..]);
+        arena_mod.reset(&g_arena);
+        const rec = book.BookRecord{
+            .id = id,
+            .hash = BIG_HASH,
+            .title = g_big_title[0..],
+            .author = g_big_author[0..],
+            .size = 1,
+            .chapter_count = 0,
+            .progress = 0,
+            .toc = g_empty_toc[0..0],
+            .bookmarks = g_empty_bm[0..0],
+        };
+        const body = book.encodeRecord(&g_arena, rec) catch @panic("encode big record");
+        var rbuf: [512]u8 = undefined;
+        const rp = library.recordPath(".", @intCast(u32, s), rbuf[0..]) orelse @panic("record path");
+        store_big.writeBig(rp, body) catch @panic("write big record");
+    }
+    arena_mod.reset(&g_arena);
+    var items: []book.BookSummary = undefined;
+    const listed = doList(&items);
+    const list_used = g_arena.used;
+    ck("list 1000 max-metadata records succeeds", listed and items.len == 1000);
+    ck("list memory bounded <2MiB", listed and list_used < 2 * 1024 * 1024);
+    ck("list summaries truncate long fields", listed and items[0].title.len == library.SUMMARY_FIELD_MAX and items[0].author.len == library.SUMMARY_FIELD_MAX);
+
+    arena_mod.reset(&g_arena);
+    var rec: book.BookRecord = undefined;
+    const opened = doOpen(999, &rec);
+    ck("open still returns full record metadata", opened and rec.title.len == g_big_title.len and rec.author.len == g_big_author.len);
+
+    arena_mod.reset(&g_arena);
+    var found: []book.BookSummary = undefined;
+    const searched = doSearch("TTTT", &found);
+    const search_used = g_arena.used;
+    ck("search 1000 max-metadata matches bounded <2MiB", searched and found.len == 1000 and search_used < 2 * 1024 * 1024);
+    arena_mod.reset(&g_arena);
+    var miss: []book.BookSummary = undefined;
+    const searched_miss = doSearch("ZZZZZZZZ", &miss);
+    const miss_used = g_arena.used;
+    ck("search miss does not amplify list allocation", searched_miss and miss.len == 0 and miss_used < 512 * 1024);
+    cleanLibrary();
+    arena_mod.reset(&g_arena);
+}
+
+fn removeFaultWrite(path: []const u8, data: []const u8) file_mod.FileError!void {
+    return file_mod.writeAll(path, data);
+}
+
+fn removeFaultRemove(path: []const u8) file_mod.FileError!void {
+    if (g_rem_fail_contains.len > 0 and contains(path, g_rem_fail_contains)) return error.RemoveFailed;
+    return file_mod.remove(path);
+}
+
+fn removeFaultRename(old_path: []const u8, new_path: []const u8) file_mod.FileError!void {
+    return file_mod.rename(old_path, new_path);
+}
+
+fn testRemoveRollbackFaults() void {
+    cleanLibrary();
+    const archive = readFixture("same_title_diff.epub");
+    arena_mod.reset(&g_arena);
+    var res = library.ImportResult{ .slot = 99, .id = "", .updated = false };
+    ck("remove fault setup import", doImport(archive, &res));
+    freeBuf(archive);
+    var rbuf: [512]u8 = undefined;
+    var bbuf: [512]u8 = undefined;
+    var cbuf: [512]u8 = undefined;
+    const rp = library.recordPath(".", 0, rbuf[0..]) orelse "";
+    const dir = library.bookDirPath(".", 0, bbuf[0..]) orelse "";
+    const chp = library.chapterPath(".", 0, 0, cbuf[0..]) orelse "";
+    var io = state_mod.StateIo{ .write_fn = removeFaultWrite, .remove_fn = removeFaultRemove, .rename_fn = removeFaultRename };
+
+    g_rem_fail_contains = "book000.ini";
+    arena_mod.reset(&g_arena);
+    var rec_err = false;
+    library.removeWithIo(&g_arena, ".", 0, &io) catch |e| {
+        if (e == error.WriteFailed) rec_err = true;
+    };
+    g_rem_fail_contains = "";
+    ck("remove record failure reported", rec_err);
+    ck("remove record failure preserves record+dir+chapter", file_mod.exists(rp) and file_mod.exists(dir) and file_mod.exists(chp) and doListWrapCount() == 1);
+
+    g_rem_fail_contains = "ch000.xhtml";
+    arena_mod.reset(&g_arena);
+    var tree_err = false;
+    library.removeWithIo(&g_arena, ".", 0, &io) catch |e| {
+        if (e == error.WriteFailed) tree_err = true;
+    };
+    g_rem_fail_contains = "";
+    ck("remove chapter failure reported", tree_err);
+    ck("remove chapter failure restores record+dir+chapter", file_mod.exists(rp) and file_mod.exists(dir) and file_mod.exists(chp) and doListWrapCount() == 1);
+    ck("remove rollback leaves no trash dir", !fileExistsForBase("LIBRARY", "book000.del"));
+    cleanLibrary();
+    arena_mod.reset(&g_arena);
+}
+
+fn testChapterSizeCapsAndOpenCap() void {
+    const ch_ok = library.checkedChapterLen(1048576) catch 0;
+    ck("chapter size cap exact accepted", ch_ok == 1048576);
+    ck("chapter size >cap rejected before cast", checkedChapterCode(1048577) == 2);
+    ck("chapter size >4GiB rejected TooLarge no trap", checkedChapterCode(4294967296) == 2);
+    ck("chapter negative size rejected ReadFailed", checkedChapterCode(-1) == 3);
+    const arc_ok = library.checkedArchiveLen(2097152) catch 0;
+    ck("archive size cap exact accepted", arc_ok == 2097152);
+    ck("archive size >cap rejected before cast", checkedArchiveCode(2097153) == 2);
+    ck("archive size >4GiB rejected TooLarge no trap", checkedArchiveCode(4294967296) == 2);
+    ck("open cap bounded by declared workspace cap",
+        library.MAX_OPEN_ARENA_BYTES == library.WORK_ARENA_BYTES - library.COMPACT_ARENA_BYTES and
+        library.boundedOpenCap(8 * 1024 * 1024) == library.MAX_OPEN_ARENA_BYTES and
+        library.boundedOpenCap(12345) == 12345);
+}
+
 pub fn main(argc: i32, argv: [*][*]u8) void {
     std.os.initArgs(argc, argv);
     if (std.os.argc() < 2) {
@@ -882,7 +1099,10 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     testCapsAndRuntimeOneChapter();
     testCapSizedAndMetadataHeavy();
     testProgressBookmarkCrcRollback();
-
+    testRecordCapAndWorstToc();
+    testListSearchMemoryBound();
+    testRemoveRollbackFaults();
+    testChapterSizeCapsAndOpenCap();
     out("METRIC z98epub_peak value=");
     printU64(@intCast(u64, g_peak));
     out(" unit=bytes threshold=5242880");

@@ -1246,9 +1246,11 @@ provenance READMEs; pass = no trap/crash (exit 0).
 `METRIC <name> value=<n> unit=<u> threshold=<t> PASS|FAIL`; timing uses
 `std.time.highRes()/highResFreq()`, memory is arena+GPA high-water (not RSS).
 Thresholds: XML >=3 MB/s; flow 50 KB <=60 ms / <=200 KB; DAV 1000-entry
-PROPFIND <=300 ms / <=64 KB; WS mask >=30 MB/s; RSS 100 items <=60 ms; apps
-peak <3 MB. Hosts report numbers; target gates. Drivers live under
-`repro/p5m5/perf/`.
+PROPFIND <=300 ms / <=64 KB; WS mask >=30 MB/s; RSS 100 items <=60 ms; runtime
+app peak <3 MB, EPUB import exception <5 MiB (`5242880`). `apps` mirrors tier
+sizes (production ui.State/work arenas, 512 KiB DAV, 2 MiB feed GPA reader,
+2944 KiB EPUB import workspace + cap-sized/metadata-heavy fixtures). Hosts
+report numbers; target gates. Drivers live under `repro/p5m5/perf/`.
 
 ## Std-lib Runtime Gate
 

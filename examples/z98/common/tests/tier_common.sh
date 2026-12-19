@@ -4,7 +4,8 @@
 # Builds and runs the shared helper tests with a seed-built zig1, using
 # -fsafe runtime checks:
 #   - tls_http_test.zig: https/ipps transport policy, TOFU empty store, pre-2026
-#     clock, missing CA root, and a recorded MockHttp response (no live network);
+#     clock, missing CA root, recorded MockHttp response, and repeated-open
+#     TLS connection-slot lifetime reuse (no live external network);
 #   - text_fold_test.zig: ASCII display fold, combining-mark drop, CP1252
 #     clipboard fold, and once-per-session unmapped counting;
 #   - pixel_source_test.zig: streaming P5/P6 PNM PixelSource rows;

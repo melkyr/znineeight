@@ -66,6 +66,8 @@ var g_timed_same_start: bool = true;
 var g_timed_connect_ok: bool = true;
 var g_timed_total_ok: bool = true;
 var g_timed_force_timeout: bool = false;
+var g_rf_fail_write: []const u8 = "";
+var g_rf_fail_rename: []const u8 = "";
 
 fn out(s: []const u8) void {
     if (s.len != 0) std.io.write(s);
@@ -349,6 +351,21 @@ fn renameTestFn(old_path: []const u8, new_path: []const u8) file_mod.FileError!v
     }
     return file_mod.rename(old_path, new_path);
 }
+
+fn rfWrite(path: []const u8, data: []const u8) file_mod.FileError!void {
+    if (g_rf_fail_write.len > 0 and contains(path, g_rf_fail_write)) return error.WriteFailed;
+    return file_mod.writeAll(path, data);
+}
+
+fn rfRemove(path: []const u8) file_mod.FileError!void {
+    return file_mod.remove(path);
+}
+
+fn rfRename(old_path: []const u8, new_path: []const u8) file_mod.FileError!void {
+    if (g_rf_fail_rename.len > 0 and contains(old_path, g_rf_fail_rename)) return error.RenameFailed;
+    return file_mod.rename(old_path, new_path);
+}
+
 
 fn readBigErr(path: []const u8) u8 {
     resetRead();
@@ -949,10 +966,13 @@ fn testRedirectsAndAuth() void {
     mockSetup(exa[0..1]);
     cred.installCrashRedaction();
     cred.registerRedactionSecret(PASS);
+    var zi: usize = 0;
+    while (zi < g_work_slice.len) : (zi += 1) g_work_slice[zi] = 0;
     const rc = runRefresh(-1, true, 1760000000, "Basic dXNlcjpzM2NyM3RQdw==");
     ck("auth: credential header sent / success", rc == 0 and contains(mock_http.requestAt(&g_mock, 0), "Authorization: Basic dXNlcjpzM2NyM3RQdw==\r\n"));
     ck("auth: secret absent stdout/stderr", !contains(g_out_buf[0..g_out_len], PASS) and !contains(g_err_buf[0..g_err_len], PASS));
     ck("auth: secret absent state/cache", !contains(readBody("refresh.state"), PASS) and !contains(readBody("feed000.dat"), PASS));
+    ck("auth: work arena secret bytes wiped", !contains(g_work_slice, PASS) and !contains(g_work_slice, "Basic dXNlcjpzM2NyM3RQdw=="));
     resetStore();
 }
 
@@ -1284,6 +1304,114 @@ fn testTimeoutContract() void {
     ck("timeout: status transport", eq(st.feeds[0].status[0..st.feeds[0].status_len], "transport"));
     resetStore();
 }
+fn setupThreeFeedCaches() void {
+    resetStore();
+    addOne(URL_FEED, "A");
+    addOne(URL_ATOM, "B");
+    addOne(URL_THIRD, "C");
+    var i: usize = 0;
+    while (i < 3) : (i += 1) {
+        var its: [1]store.Item = undefined;
+        var idb: [8]u8 = undefined;
+        var idn: usize = 0;
+        app(idb[0..], &idn, "old");
+        printU32To(idb[0..], &idn, @intCast(u32, i));
+        its[0] = store.Item{ .id = idb[0..idn], .published_unix = -1, .flags = 0, .title = "T", .link = "L", .summary = "S" };
+        resetWork();
+        _ = store.saveCacheFitted(&g_work_arena, ".", @intCast(u32, i), its[0..1]) catch @panic("save txn cache");
+    }
+    resetWork();
+    var st: store.RefreshState = undefined;
+    store.stateInit(&st, 3);
+    store.setFeedStatus(&st, 0, "ok", 0) catch @panic("st0");
+    store.setFeedStatus(&st, 1, "malformed", 3) catch @panic("st1");
+    store.setFeedStatus(&st, 2, "http", 2) catch @panic("st2");
+    st.last_attempt_unix = 100;
+    st.last_success_unix = 90;
+    store.saveRefreshState(&g_work_arena, ".", &st) catch @panic("save state");
+}
+
+fn testIndexOverflow() void {
+    resetStore();
+    resetWork();
+    var list: store.FeedList = undefined;
+    const feeds_bad = "[feed.4294967296]\nid=x\nurl=http://example.test/x\ntitle=t\n";
+    store_big.writeBig("feeds.ini", feeds_bad) catch @panic("write overflow feeds");
+    var bad = false;
+    store.loadFeeds(&g_work_arena, ".", &list) catch |e| {
+        if (e == error.Malformed) bad = true;
+    };
+    ck("feeds.ini: overflowing feed index -> Malformed", bad);
+    resetStore();
+    resetWork();
+    const feeds_bad2 = "[feed.999999999999999999999999]\nid=x\nurl=http://example.test/x\ntitle=t\n";
+    store_big.writeBig("feeds.ini", feeds_bad2) catch @panic("write long overflow feeds");
+    bad = false;
+    store.loadFeeds(&g_work_arena, ".", &list) catch |e| {
+        if (e == error.Malformed) bad = true;
+    };
+    ck("feeds.ini: huge digit index -> Malformed", bad);
+    resetStore();
+    resetWork();
+    const state_bad = "version=1\nlast_attempt_unix=1\nlast_success_unix=1\nfeed.4294967296.last_status=ok\nfeed.4294967296.failures=0\n";
+    store_big.writeBig("refresh.state", state_bad) catch @panic("write overflow state");
+    var st: store.RefreshState = undefined;
+    bad = false;
+    store.loadRefreshState(&g_work_arena, ".", &st) catch |e| {
+        if (e == error.Malformed) bad = true;
+    };
+    ck("refresh.state: overflowing feed index -> Malformed", bad);
+    resetStore();
+}
+
+fn testRemoveFeedRollbackFailures() void {
+    // Backup read failure aborts before any mutation.
+    setupThreeFeedCaches();
+    file_mod.writeAll("feed001.dat", "CORRUPT[crc32]\nhash=0x00000000\n") catch @panic("corrupt cache");
+    resetWork();
+    var read_err = false;
+    store.removeFeed(&g_work_arena, ".", 0) catch |e| {
+        if (e == error.CrcMismatch or e == error.ReadFailed) read_err = true;
+    };
+    ck("remove: cache backup read failure aborts", read_err);
+    var list: store.FeedList = undefined;
+    resetWork();
+    store.loadFeeds(&g_work_arena, ".", &list) catch @panic("load feeds after read failure");
+    ck("remove: read failure leaves feeds list intact", list.len == 3 and eq(list.feeds[0].url, URL_FEED) and eq(list.feeds[2].url, URL_THIRD));
+    ck("remove: read failure leaves other caches intact", contains(readBody("feed000.dat"), "old0") and contains(readBody("feed002.dat"), "old2"));
+    ck("remove: read failure leaves corrupt cache untouched", contains(file_raw("feed001.dat"), "CORRUPT"));
+    resetStore();
+
+    // Siblings shift with the cache set and last-set siblings are removed.
+    setupThreeFeedCaches();
+    file_mod.writeAll("feed000.bk", "BK0") catch @panic("bk0");
+    file_mod.writeAll("feed001.bk", "BK1") catch @panic("bk1");
+    file_mod.writeAll("feed002.bk", "BK2") catch @panic("bk2");
+    file_mod.writeAll("feed002.tp", "TP2") catch @panic("tp2");
+    resetWork();
+    store.removeFeed(&g_work_arena, ".", 0) catch @panic("remove siblings");
+    const bk0 = file_raw("feed000.bk");
+    const bk1 = file_raw("feed001.bk");
+    const tp1 = file_raw("feed001.tp");
+    ck("remove: cache siblings renamed with shift", eq(bk0, "BK1") and eq(bk1, "BK2") and eq(tp1, "TP2"));
+    ck("remove: last cache siblings removed", !file_mod.exists("feed002.bk") and !file_mod.exists("feed002.tp"));
+    resetStore();
+
+    // Rollback write failure is propagated, not swallowed.
+    setupThreeFeedCaches();
+    var io = store_big.StoreIo{ .write_fn = rfWrite, .remove_fn = rfRemove, .rename_fn = rfRename };
+    g_rf_fail_rename = "feeds.tp";
+    g_rf_fail_write = "feed000.tp";
+    resetWork();
+    var rollback_err = false;
+    store.removeFeedWithIo(&g_work_arena, ".", 0, &io) catch |e| {
+        if (e == error.WriteFailed) rollback_err = true;
+    };
+    g_rf_fail_rename = "";
+    g_rf_fail_write = "";
+    ck("remove: rollback write failure propagated", rollback_err);
+    resetStore();
+}
 
 pub fn main(argc: i32, argv: [*][*]u8) void {
     std.os.initArgs(argc, argv);
@@ -1307,6 +1435,8 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     testRedirectsAndAuth();
     testGlobalBudgetAndCRCRefresh();
     testRemoveCacheAndStateTxn();
+    testIndexOverflow();
+    testRemoveFeedRollbackFailures();
     testServiceSpawn();
     testTimeoutContract();
     resetStore();

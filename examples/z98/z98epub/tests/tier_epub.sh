@@ -170,6 +170,20 @@ else
         fail_case "oversize archive (rc=$RC)"
     fi
 fi
+if command -v truncate >/dev/null 2>&1; then
+    truncate -s 4294967296 "$C/sparse.epub"
+    if ( cd "$C" && "$APP" --import sparse.epub >"$C/sparse.out" 2>"$C/sparse.err" ); then
+        fail_case "4 GiB sparse archive expected exit 4"
+    else
+        RC=$?
+        if [ "$RC" -eq 4 ] && [ ! -e "$C/LIBRARY/book000.ini" ] && grep -q 'archive too large' "$C/sparse.err"; then
+            pass_case "archive >4 GiB i64 cap cast -> exit 4 no trap"
+        else
+            fail_case "4 GiB sparse archive (rc=$RC)"
+        fi
+    fi
+    rm -f "$C/sparse.epub" "$C/sparse.out" "$C/sparse.err"
+fi
 if ( cd "$C" && "$APP" --import "$FIX/valid.epub" >"$C/valid.out" 2>"$C/valid.err" ); then
     RC=0
 else
@@ -262,6 +276,12 @@ if grep -Fq 'std_epub.zig' "$SRC" \
     && grep -Fq 'sha256Init' "$SRC" \
     && grep -Fq 'EPUB_ARCHIVE_MAX' "$SRC" \
     && grep -Fq 'EPUB_CHAPTER_MAX' "$SRC" \
+    && grep -Fq 'openIndexed' "$SRC" \
+    && grep -Fq 'extractChapterRawIndexed' "$SRC" \
+    && ! grep -Fq 'extractChapterRaw(' "$SRC" \
+    && grep -Fq 'boundedOpenCap' "$SRC" \
+    && grep -Fq 'SUMMARY_FIELD_MAX' "$SRC" \
+    && grep -Fq 'removeWithIo' "$SRC" \
     && ! grep -Fq '@import("std_zip.zig")' "$SRC" \
     && ! grep -Fq '@import("std_xml.zig")' "$SRC"; then
     pass_case "production consumes std_epub/std_crypto/store_big/app_boot/cli and does not import zip/xml parsers"

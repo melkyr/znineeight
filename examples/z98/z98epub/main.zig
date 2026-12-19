@@ -8,7 +8,6 @@
 const std = @import("std");
 const arena_mod = @import("std_arena.zig");
 const file_mod = @import("std_file.zig");
-const std_epub = @import("std_epub.zig");
 const common_boot = @import("../common/app_boot.zig");
 const common_cli = @import("../common/cli.zig");
 const library = @import("library.zig");
@@ -102,17 +101,15 @@ fn runImport(path: []const u8) i32 {
         prodErr(nullVoid(), "z98epub: cannot read archive\n");
         return EXIT_LOCAL;
     };
-    if (sz < 0) {
+    const n = library.checkedArchiveLen(sz) catch |e| {
         file_mod.close(&f);
+        if (e == error.TooLarge) {
+            prodErr(nullVoid(), "z98epub: archive too large\n");
+            return EXIT_PARTIAL;
+        }
         prodErr(nullVoid(), "z98epub: cannot read archive\n");
         return EXIT_LOCAL;
-    }
-    const n: usize = @intCast(usize, sz);
-    if (n > std_epub.EPUB_ARCHIVE_MAX) {
-        file_mod.close(&f);
-        prodErr(nullVoid(), "z98epub: archive too large\n");
-        return EXIT_PARTIAL;
-    }
+    };
     if (!ensureGpa()) {
         file_mod.close(&f);
         prodErr(nullVoid(), "z98epub: out of memory\n");

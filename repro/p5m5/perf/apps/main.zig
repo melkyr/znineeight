@@ -1,21 +1,36 @@
-// p5m5_perf apps — representative app-workload peak memory metrics (G4/R16).
+// p5m5_perf apps — production-sized app-core perf/memory gate (G4/R16, PE1-015).
 //
-// Measures the three app-shaped stdlib workloads in fresh arenas:
-//   z98dav  : 1000-entry PROPFIND streaming listing
-//   z98feed : 100-item RSS parse + HTML -> flow layout
-//   z98epub : deterministic EPUB open + chapter extraction + parse/layout
-// Peak is arena+GPA high-water (no GPA allocations on these paths); threshold
-// all three apps peak < 3 MiB (3145728 bytes). A7 measures the built apps.
+// Measures the production app-core workloads at tier sizes:
+//   z98dav  : production ui.State + 1000-entry PROPFIND in 512 KiB work arena
+//   z98feed : production reader ui.State + 2 MiB GPA work arena, 100-item RSS
+//             parse and 50 KiB HTML -> flow layout/paginate
+//   z98epub : production library import with 2944 KiB GPA work arena on the
+//             cap-sized and metadata-heavy fixtures (A5 <5 MiB import budget)
+// Metrics mirror the production tiers: state + arena used (dav), static state
+// + GPA live (feed), and GPA archive+workspace high-water (epub). Runtime apps
+// stay <3 MiB; the EPUB import exception follows the A5 <5 MiB operator budget.
 const std = @import("std");
+const arena_mod = @import("std_arena.zig");
+const file_mod = @import("std_file.zig");
 const dav = @import("std_dav.zig");
 const http = @import("std_http.zig");
 const rss = @import("std_rss.zig");
 const html = @import("std_html.zig");
 const flow = @import("std_flow.zig");
-const epub = @import("std_epub.zig");
-const zgen = @import("../../../mi_matrix/stdlib_epub_zipgen.zig");
+const std_epub = @import("std_epub.zig");
+const dav_ui = @import("../../../../examples/z98/z98dav/ui.zig");
+const feed_ui = @import("../../../../examples/z98/z98feed/ui.zig");
+const library = @import("../../../../examples/z98/z98epub/library.zig");
+
+@cInclude("<sys/stat.h>");
+extern "c" fn mkdir(path: [*]const u8, mode: u32) i32;
+extern "c" fn rmdir(path: [*]const u8) i32;
 
 const APP_LIMIT: u64 = 3145728;
+const EPUB_IMPORT_LIMIT: u64 = 5242880;
+const DAV_WORK_BYTES: usize = 512 * 1024;
+const FEED_WORK_BYTES: usize = 2 * 1024 * 1024;
+const EPUB_BASE: []const u8 = "/tmp/p5m5_perf_apps_epub";
 
 const Hop = struct {
     resp: []const u8,
@@ -31,7 +46,10 @@ var g_hop: Hop = undefined;
 var g_count: usize = 0;
 var g_resp: [400000]u8 = undefined;
 var g_resp_len: usize = 0;
-var g_dav_arena: [131072]u8 = undefined;
+var g_dav_arena: [DAV_WORK_BYTES]u8 = undefined;
+var g_feed_doc: [65536]u8 = undefined;
+var g_feed_html: [65536]u8 = undefined;
+var g_clean_buf: [65536]u8 = undefined;
 
 fn writeUnsigned(v: u64) void {
     if (v == 0) {
@@ -118,7 +136,7 @@ fn measureDav() usize {
         respPut("<D:response><D:href>/dav/f.txt</D:href><D:propstat><D:prop><D:getcontentlength>1</D:getcontentlength></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>");
     }
     respPut("</D:multistatus>");
-    var ar = std.arena.init(g_dav_arena[0..]);
+    var ar = arena_mod.init(g_dav_arena[0..]);
     g_hop = Hop{ .resp = g_resp[0..g_resp_len], .pos = 0, .req = undefined, .req_len = 0, .closes = 0 };
     g_factory = http.TransportFactory{ .state = @ptrCast(*void, &g_empty), .open_fn = hopOpen };
     var c = dav.clientInit(&ar, "http://example.com/dav/", "Bearer tok", &g_factory) catch @panic("dav client");
@@ -126,16 +144,13 @@ fn measureDav() usize {
     g_count = 0;
     dav.propfindDepth1(&c, "", &sink) catch @panic("dav propfind");
     if (g_count != 1000) @panic("dav count");
-    return ar.used;
+    return @sizeOf(dav_ui.State) + ar.used;
 }
 
-var g_feed_arena: [262144]u8 = undefined;
-var g_feed_doc: [65536]u8 = undefined;
-
-fn measureFeed() usize {
-    var pre: []const u8 = "<rss version=\"2.0\"><channel><title>Perf</title><link>https://e/</link><description>d</description>";
-    var items: []const u8 = "<item><title>Item</title><link>https://e/x</link><guid>g</guid><description>&lt;p&gt;body text here&lt;/p&gt;</description></item>";
-    var post: []const u8 = "</channel></rss>";
+fn buildFeedDoc() usize {
+    const pre: []const u8 = "<rss version=\"2.0\"><channel><title>Perf</title><link>https://e/</link><description>d</description>";
+    const items: []const u8 = "<item><title>Item</title><link>https://e/x</link><guid>g</guid><description>&lt;p&gt;body text here&lt;/p&gt;</description></item>";
+    const post: []const u8 = "</channel></rss>";
     var doc_n: usize = 0;
     var k: usize = 0;
     while (k < pre.len) : (k += 1) {
@@ -155,37 +170,163 @@ fn measureFeed() usize {
         g_feed_doc[doc_n] = post[k];
         doc_n += 1;
     }
-    var ar = std.arena.init(g_feed_arena[0..]);
+    return doc_n;
+}
+
+fn buildFeedHtml() usize {
+    const para: []const u8 = "<p>The quick brown fox jumps over the lazy dog while the reader lays out a production-sized article preview.</p>";
+    var n: usize = 0;
+    var i: usize = 0;
+    while (i < 380) : (i += 1) {
+        var k: usize = 0;
+        while (k < para.len) : (k += 1) {
+            g_feed_html[n] = para[k];
+            n += 1;
+        }
+    }
+    return n;
+}
+
+fn measureFeed(gpa: *std.gpa.Gpa) usize {
+    const doc_n = buildFeedDoc();
+    const html_n = buildFeedHtml();
+    const work_ptr = std.gpa.gpaAlloc(gpa, FEED_WORK_BYTES, 8) orelse @panic("feed work alloc");
+    var ar = arena_mod.init(work_ptr[0..FEED_WORK_BYTES]);
     const feed = rss.parse(&ar, g_feed_doc[0..doc_n]) catch @panic("rss parse");
     if (feed.items.len != 100) @panic("rss count");
-    const hdoc = html.parse(&ar, "<h1>Article</h1><p>Read <a href=\"http://e/1\">this</a> and <em>that</em>.</p><ul><li>one</li><li>two</li></ul>") catch @panic("html parse");
+    const hdoc = html.parse(&ar, g_feed_html[0..html_n]) catch @panic("html parse");
     const lines = flow.layout(hdoc, 60, &ar) catch @panic("flow layout");
     const pages = flow.paginate(lines, 20, &ar) catch @panic("flow paginate");
     if (pages.len == 0) @panic("feed pages");
-    return ar.used;
+    const stats = std.gpa.gpaStats(gpa);
+    const live: usize = stats.small_bytes + stats.medium_bytes + stats.large_bytes;
+    const peak = @sizeOf(feed_ui.State) + live;
+    _ = std.gpa.gpaFree(gpa, work_ptr);
+    return peak;
 }
 
-var g_epub_arena: [524288]u8 = undefined;
-var g_arch: [65536]u8 = undefined;
+fn cstr(s: []const u8, out: []u8) bool {
+    if (s.len >= out.len) return false;
+    var i: usize = 0;
+    while (i < s.len) : (i += 1) out[i] = s[i];
+    out[s.len] = 0;
+    return true;
+}
 
-fn measureEpub() usize {
-    const container = "<container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles><rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>";
-    const opf = "<package xmlns=\"http://www.idpf.org/2007/opf\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" version=\"3.0\"><metadata><dc:title>T</dc:title><dc:creator>A</dc:creator></metadata><manifest><item id=\"c0\" href=\"Text/ch.xhtml\" media-type=\"application/xhtml+xml\"/></manifest><spine><itemref idref=\"c0\"/></spine></package>";
-    const ch = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><h1>Chapter</h1><p>Body <a href=\"#n\">link</a>.</p><img alt=\"Pic\"/></body></html>";
-    var specs: [4]zgen.Entry = undefined;
-    specs[0] = .{ .name = "META-INF/container.xml", .data = container, .method = 0 };
-    specs[1] = .{ .name = "OEBPS/content.opf", .data = opf, .method = 0 };
-    specs[2] = .{ .name = "OEBPS/Text/ch.xhtml", .data = ch, .method = 8 };
-    specs[3] = .{ .name = "mimetype", .data = "application/epub+zip", .method = 0 };
-    const arch_len = zgen.build(g_arch[0..], specs[0..4]);
-    var ar = std.arena.init(g_epub_arena[0..]);
-    const book = epub.open(&ar, g_arch[0..arch_len]) catch @panic("epub open");
-    const raw = epub.extractChapterRaw(&ar, g_arch[0..arch_len], book, 0) catch @panic("epub extract");
-    const doc = epub.parseChapterDoc(&ar, raw) catch @panic("epub doc");
-    const lines = flow.layout(doc, 60, &ar) catch @panic("epub layout");
-    const pages = flow.paginate(lines, 20, &ar) catch @panic("epub paginate");
-    if (pages.len == 0) @panic("epub pages");
-    return ar.used;
+fn eq(a: []const u8, b: []const u8) bool {
+    if (a.len != b.len) return false;
+    var i: usize = 0;
+    while (i < a.len) : (i += 1) {
+        if (a[i] != b[i]) return false;
+    }
+    return true;
+}
+
+fn joinPath(dir: []const u8, name: []const u8, out: []u8) ?[]const u8 {
+    var sep = false;
+    if (dir.len > 0) {
+        const last = dir[dir.len - 1];
+        if (last != '/' and last != '\\') sep = true;
+    }
+    var need = dir.len + name.len;
+    if (sep) need += 1;
+    if (need > out.len) return null;
+    var at: usize = 0;
+    var i: usize = 0;
+    while (i < dir.len) : (i += 1) {
+        out[at] = dir[i];
+        at += 1;
+    }
+    if (sep) {
+        out[at] = '/';
+        at += 1;
+    }
+    i = 0;
+    while (i < name.len) : (i += 1) {
+        out[at] = name[i];
+        at += 1;
+    }
+    return out[0..need];
+}
+
+fn makeDir(path: []const u8) bool {
+    if (file_mod.exists(path)) return true;
+    var b: [512]u8 = undefined;
+    if (!cstr(path, b[0..])) return false;
+    if (mkdir(@ptrCast([*]const u8, &b[0]), @intCast(u32, 493)) != 0) return file_mod.exists(path);
+    return true;
+}
+
+fn removeDirRaw(path: []const u8) void {
+    if (!file_mod.exists(path)) return;
+    var b: [512]u8 = undefined;
+    if (!cstr(path, b[0..])) return;
+    _ = rmdir(@ptrCast([*]const u8, &b[0]));
+}
+
+fn rmTree(arena: *arena_mod.Arena, dir: []const u8) void {
+    if (!file_mod.exists(dir)) return;
+    var d = file_mod.openDir(arena, dir) catch {
+        file_mod.remove(dir) catch {};
+        return;
+    };
+    while (file_mod.readDir(arena, &d) catch null) |e| {
+        if (eq(e.name, ".") or eq(e.name, "..")) continue;
+        var pbuf: [1024]u8 = undefined;
+        const p = joinPath(dir, e.name, pbuf[0..]) orelse continue;
+        if (e.is_dir) {
+            rmTree(arena, p);
+        } else {
+            file_mod.remove(p) catch {};
+        }
+    }
+    file_mod.closeDir(&d);
+    removeDirRaw(dir);
+}
+
+fn readFixture(gpa: *std.gpa.Gpa, path: []const u8) []u8 {
+    var tiny: [1]u8 = undefined;
+    var ta = arena_mod.init(tiny[0..]);
+    var f = file_mod.open(&ta, path, file_mod.Mode.Read) catch @panic("epub fixture open");
+    const sz = file_mod.size(&f) catch {
+        file_mod.close(&f);
+        @panic("epub fixture size");
+    };
+    file_mod.close(&f);
+    if (sz < 0 or sz > @intCast(i64, std_epub.EPUB_ARCHIVE_MAX)) @panic("epub fixture cap");
+    const n: usize = @intCast(usize, sz);
+    const p = std.gpa.gpaAlloc(gpa, n, 8) orelse @panic("epub archive alloc");
+    var ar = arena_mod.init(p[0..n]);
+    const got = file_mod.readAll(&ar, path) catch @panic("epub fixture read");
+    if (got.len != n) @panic("epub fixture short read");
+    return p[0..n];
+}
+
+fn runImportPeak(gpa: *std.gpa.Gpa, clean: *arena_mod.Arena, fixture_path: []const u8) usize {
+    arena_mod.reset(clean);
+    rmTree(clean, EPUB_BASE);
+    if (!makeDir(EPUB_BASE)) @panic("epub base mkdir");
+    const arch = readFixture(gpa, fixture_path);
+    const work_ptr = std.gpa.gpaAlloc(gpa, library.WORK_ARENA_BYTES, 8) orelse @panic("epub work alloc");
+    var work = arena_mod.init(work_ptr[0..library.WORK_ARENA_BYTES]);
+    const res = library.importBytes(&work, EPUB_BASE, arch) catch @panic("epub import");
+    const stats = std.gpa.gpaStats(gpa);
+    const live: usize = stats.small_bytes + stats.medium_bytes + stats.large_bytes;
+    arena_mod.reset(&work);
+    library.remove(&work, EPUB_BASE, res.slot) catch @panic("epub cleanup remove");
+    _ = std.gpa.gpaFree(gpa, work_ptr);
+    _ = std.gpa.gpaFree(gpa, arch);
+    arena_mod.reset(clean);
+    rmTree(clean, EPUB_BASE);
+    return live;
+}
+
+fn measureEpub(gpa: *std.gpa.Gpa) usize {
+    var clean = arena_mod.init(g_clean_buf[0..]);
+    var peak = runImportPeak(gpa, &clean, "examples/z98/z98epub/tests/fixtures/cap_sized.epub");
+    const heavy = runImportPeak(gpa, &clean, "examples/z98/z98epub/tests/fixtures/metadata_heavy.epub");
+    if (heavy > peak) peak = heavy;
+    return peak;
 }
 
 fn printMetric(name: []const u8, value: u64, threshold: u64) bool {
@@ -205,16 +346,20 @@ fn printMetric(name: []const u8, value: u64, threshold: u64) bool {
 }
 
 pub fn main() void {
+    var cfg = std.gpa.gpaConfigTarget64();
+    var gpa = std.gpa.gpaInit(cfg) catch @panic("apps perf gpa init");
     const dav_peak: u64 = @intCast(u64, measureDav());
-    const feed_peak: u64 = @intCast(u64, measureFeed());
-    const epub_peak: u64 = @intCast(u64, measureEpub());
+    const feed_peak: u64 = @intCast(u64, measureFeed(&gpa));
+    const epub_peak: u64 = @intCast(u64, measureEpub(&gpa));
     var all_pass = true;
     if (!printMetric("app_z98dav_peak", dav_peak, APP_LIMIT)) all_pass = false;
     if (!printMetric("app_z98feed_peak", feed_peak, APP_LIMIT)) all_pass = false;
-    if (!printMetric("app_z98epub_peak", epub_peak, APP_LIMIT)) all_pass = false;
-    var peak = dav_peak;
-    if (feed_peak > peak) peak = feed_peak;
+    if (!printMetric("app_z98epub_peak", epub_peak, EPUB_IMPORT_LIMIT)) all_pass = false;
+    var runtime_peak = dav_peak;
+    if (feed_peak > runtime_peak) runtime_peak = feed_peak;
+    if (!printMetric("apps_runtime_peak", runtime_peak, APP_LIMIT)) all_pass = false;
+    var peak = runtime_peak;
     if (epub_peak > peak) peak = epub_peak;
-    if (!printMetric("apps_peak", peak, APP_LIMIT)) all_pass = false;
+    if (!printMetric("apps_peak", peak, EPUB_IMPORT_LIMIT)) all_pass = false;
     if (!all_pass) std.os.exit(1);
 }

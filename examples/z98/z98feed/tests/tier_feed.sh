@@ -246,8 +246,11 @@ if grep -Fq 'RESIDENT_TIMER_MS: u32 = 3600000' "$SRC" \
     && grep -Fq 'residentLaunch' "$SRC" \
     && grep -Fq 'LaunchMode.spawn_detached' "$SRC" \
     && grep -Fq '"--refresh"' "$SRC" \
-    && grep -Fq 'resident.Task' "$SRC"; then
-    pass_case "resident timer 3600s + std_resident spawn --refresh present"
+    && grep -Fq 'resident.Task' "$SRC" \
+    && grep -Fq 'defer wipeBytes(auth_buf' "$SRC" \
+    && grep -Fq 'resetWiped' "$SRC" \
+    && grep -Fq 'removeFeedWithIo' "$SRC"; then
+    pass_case "resident timer 3600s + std_resident spawn --refresh + auth wipe/transaction seams present"
 else
     fail_case "resident timer/spawn source assertions missing"
 fi

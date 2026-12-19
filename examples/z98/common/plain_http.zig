@@ -208,7 +208,11 @@ pub fn openTimed(state: *TimedState, url: []const u8, start_ms: u32, connect_ms:
         if (net.init() != 0) return error.ConnectFailed;
         state.net_inited = true;
     }
+    // Blocking OS DNS resolution (net.resolve -> gethostbyname) is outside the
+    // 30 s hard network budget; no async DNS redesign (operator PE1-017 ruling).
     const ip = net.resolve(u.host) catch return error.DnsFailed;
+    // Recheck the total deadline immediately after resolve before any connect.
+    if (deadlineRemainingMs(start_ms, time.ticksMs(), total_ms) == 0) return error.Timeout;
     const cms = deadlineConnectMs(start_ms, time.ticksMs(), connect_ms, total_ms);
     if (cms == 0) return error.Timeout;
     const fd = net.tcpSocket() catch return error.ConnectFailed;

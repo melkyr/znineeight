@@ -60,9 +60,13 @@ title=<raw UTF-8 title>
   rejected. Duplicate URLs are rejected on both add and load.
 - `id` is generated when adding a feed as FNV-1a-64 of the URL bytes, lowercase
   16-hex. It is stable across renumbering.
-- Removing feed N renumbers later sections and renames `feed(N+1).dat` down to
-  `feedN.dat` (removing the old last cache) in a rollback transaction with
-  snapshots; `refresh.state` entries are renumbered in the same transaction.
+- Removing feed N renumbers later sections and shifts the `feed(N+1)` cache set
+  (`.dat` plus `.tp`/`.bk` siblings) down to feedN, removing the old last cache
+  set, in a rollback transaction with snapshots; `refresh.state` entries are
+  renumbered in the same transaction. A cache backup read failure aborts before
+  any mutation, restore/rollback failures propagate (fault-injectable via
+  `store.removeFeedWithIo`), and overflowing decimal feed indices in
+  `feeds.ini`/`refresh.state` are rejected as malformed without overflow traps.
 
 ## Per-feed cache `feedNNN.dat` (NNN = 3 digits)
 
@@ -128,8 +132,10 @@ records the error status/failure count.
   `Z98FEED_CRED`), either a `common/cred.zig` state slot or plain INI:
   `[feed] user=<user> pass=<pass>`. Missing file means unauthenticated public
   refresh. Secret bytes are registered with `cred.installCrashRedaction()` and
-  wiped after auth construction; they are never written to stdout, stderr,
-  state, cache, or logs.
+  wiped after auth construction; the stack auth copy is wiped on every exit
+  path (`defer`), and the work arena is zeroed before every reset so
+  Authorization/request-buffer bytes do not remain in freed/reset memory. They
+  are never written to stdout, stderr, state, cache, or logs.
 - HTTPS uses `common/tls_http` with TOFU pin persistence in `known_hosts.ini`
   beside the executable and root-CA loading via `std_rootca` (same policy as
   `z98dav`); fingerprint mismatch refuses the connection.
@@ -138,8 +144,11 @@ records the error status/failure count.
   (`common/tls_http.zig` `openTransportUrlTlsTimed`); total per-feed request
   deadline is 30 s (`TOTAL_TIMEOUT_MS`) shared across redirect hops. Every
   blocking connect/read/write wait receives the remaining total budget (or the
-  10 s connect cap when smaller), so the deadline is hard rather than a
-  pre-call check; redirect cap 5.
+  10 s connect cap when smaller), and the deadline is rechecked immediately
+  after `net.resolve`, so the deadline is hard rather than a pre-call check;
+  redirect cap 5. Blocking OS DNS resolution (`net.resolve` /
+  `gethostbyname`) itself is documented as outside the 30 s hard budget (no
+  async DNS redesign, operator PE1-017 ruling).
 
 ## Reader UI (Windows GUI, 100×40)
 
@@ -204,8 +213,9 @@ summaries + rows in the 512 KiB cache arena); preview layout is measured at
   larger files/large bodies.
 - Write sequence: write `.tp`, close, reread `.tp` and verify CRC, remove stale
   `.bk`, rename current -> `.bk`, rename `.tp` -> current; on commit failure
-  rename `.bk` back to current. `writeBigWith` accepts an injectable
-  `std_state.StateIo` seam for CRC/rollback fault-injection tests.
+  rename `.bk` back to current. `writeBigWith` and `store.removeFeedWithIo`
+  accept injectable `std_state.StateIo` seams for CRC/rollback fault-injection
+  tests.
 
 ## Tier / verification
 
@@ -216,7 +226,8 @@ ZIG=/tmp/a0_seed/zig1_5_clean OUT=/tmp/p5m5_a3_feed \
 
 The tier builds `feed_test.zig`, `reader_test.zig` (fast + safe), and `main.zig`
 with the frozen seed v183 (P5M5 post-audit stdlib batch), runs recorded RSS/Atom/malformed/500/401/redirect
-fixtures, store CRC/rollback fault injection, add/remove renumber+rename,
+fixtures, store CRC/rollback fault injection, add/remove renumber+rename with
+cache sibling shift and transactional rollback/overflow/auth-wipe tests,
 escaping/id/dedupe/read persistence, per-feed 200 + 64 KiB and global 512 KiB
 eviction metrics, service timer/spawn log, built CLI exit/redaction checks, the
 A4 reader token-grid/replay/event suite (HTML/XHTML preview, unread/search/

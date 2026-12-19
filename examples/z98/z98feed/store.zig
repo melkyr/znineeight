@@ -13,7 +13,7 @@ pub const MAX_STATUS: usize = 16;
 pub const PATH_BUF: usize = 512;
 const STATE_BODY_MAX: usize = 4096;
 const SIBLING_BUF: usize = 512;
-
+const CACHE_RAW_MAX: usize = store_big.MAX_BIG_BYTES + 64;
 pub const FeedError = error{
     OutOfMemory,
     TooLarge,
@@ -704,13 +704,7 @@ fn parseFeedsBody(body: []const u8, out: *FeedList) FeedError!void {
             if (!startsWith(inner, "feed.")) return error.Malformed;
             const digits = inner[5..];
             if (digits.len == 0) return error.Malformed;
-            var v: u32 = 0;
-            var di: usize = 0;
-            while (di < digits.len) : (di += 1) {
-                const c = digits[di];
-                if (c < '0' or c > '9') return error.Malformed;
-                v = v * 10 + @intCast(u32, c - '0');
-            }
+            const v = parse_mod.parseUint(digits) orelse return error.Malformed;
             if (v != @intCast(u32, out.len)) return error.Malformed;
             if (out.len >= MAX_FEEDS) return error.TooManyFeeds;
             const idx = out.len;
@@ -765,7 +759,7 @@ pub fn loadFeeds(arena: *arena_mod.Arena, base: []const u8, out: *FeedList) Feed
     return parseFeedsBody(body, out);
 }
 
-pub fn saveFeeds(arena: *arena_mod.Arena, base: []const u8, list: *const FeedList) FeedError!void {
+fn saveFeedsWith(arena: *arena_mod.Arena, base: []const u8, list: *const FeedList, io: *const store_big.StoreIo) FeedError!void {
     if (list.len > MAX_FEEDS) return error.TooManyFeeds;
     var need: usize = 0;
     var i: usize = 0;
@@ -798,7 +792,12 @@ pub fn saveFeeds(arena: *arena_mod.Arena, base: []const u8, list: *const FeedLis
     }
     var pbuf: [PATH_BUF]u8 = undefined;
     const path = try feedsPath(base, pbuf[0..]);
-    store_big.writeBig(path, out[0..at]) catch |e| return mapBig(e);
+    store_big.writeBigWith(io, path, out[0..at]) catch |e| return mapBig(e);
+}
+
+pub fn saveFeeds(arena: *arena_mod.Arena, base: []const u8, list: *const FeedList) FeedError!void {
+    var io = store_big.storeIoDefault();
+    return saveFeedsWith(arena, base, list, &io);
 }
 
 fn removeCacheAll(base: []const u8, index: u32) void {
@@ -840,43 +839,174 @@ pub fn addFeed(arena: *arena_mod.Arena, base: []const u8, url: []const u8, title
     return idx;
 }
 
-fn restoreCaches(arena: *arena_mod.Arena, base: []const u8, start: usize, total: usize, exists: *const [MAX_FEEDS]bool, bodies: *const [MAX_FEEDS][]const u8) void {
+const CacheBackup = struct {
+    main_exists: bool,
+    main: []const u8,
+    tp_exists: bool,
+    tp: []const u8,
+    bk_exists: bool,
+    bk: []const u8,
+};
+
+fn readRawBounded(arena: *arena_mod.Arena, path: []const u8, max_len: usize) FeedError![]const u8 {
+    var tiny: [1]u8 = undefined;
+    var ta = arena_mod.init(tiny[0..]);
+    var f = file_mod.open(&ta, path, file_mod.Mode.Read) catch return error.ReadFailed;
+    const sz = file_mod.size(&f) catch {
+        file_mod.close(&f);
+        return error.ReadFailed;
+    };
+    if (sz < 0) {
+        file_mod.close(&f);
+        return error.ReadFailed;
+    }
+    if (sz > @intCast(i64, max_len)) {
+        file_mod.close(&f);
+        return error.TooLarge;
+    }
+    const n: usize = @intCast(usize, sz);
+    const raw = arena_mod.alloc(arena, n) catch {
+        file_mod.close(&f);
+        return error.OutOfMemory;
+    };
+    var got: usize = 0;
+    while (got < n) {
+        const r = file_mod.read(&f, raw[got..n]) catch {
+            file_mod.close(&f);
+            return error.ReadFailed;
+        };
+        if (r == 0) break;
+        got += r;
+    }
+    file_mod.close(&f);
+    if (got != n) return error.ReadFailed;
+    return raw[0..n];
+}
+
+fn backupCaches(arena: *arena_mod.Arena, base: []const u8, start: usize, total: usize, out_backups: *[MAX_FEEDS]CacheBackup) FeedError!void {
+    var i: usize = 0;
+    while (i < MAX_FEEDS) : (i += 1) {
+        out_backups[i] = CacheBackup{
+            .main_exists = false,
+            .main = "",
+            .tp_exists = false,
+            .tp = "",
+            .bk_exists = false,
+            .bk = "",
+        };
+    }
+    i = start;
+    while (i < total) : (i += 1) {
+        var b = CacheBackup{
+            .main_exists = false,
+            .main = "",
+            .tp_exists = false,
+            .tp = "",
+            .bk_exists = false,
+            .bk = "",
+        };
+        var pbuf: [PATH_BUF]u8 = undefined;
+        const path = try cachePath(base, @intCast(u32, i), pbuf[0..]);
+        if (file_mod.exists(path)) {
+            b.main_exists = true;
+            b.main = store_big.readBig(arena, path) catch |e| return mapBig(e);
+        }
+        var sbuf: [SIBLING_BUF]u8 = undefined;
+        if (sibling(path, ".tp", sbuf[0..])) |p| {
+            if (file_mod.exists(p)) {
+                b.tp_exists = true;
+                b.tp = try readRawBounded(arena, p, CACHE_RAW_MAX);
+            }
+        }
+        if (sibling(path, ".bk", sbuf[0..])) |p| {
+            if (file_mod.exists(p)) {
+                b.bk_exists = true;
+                b.bk = try readRawBounded(arena, p, CACHE_RAW_MAX);
+            }
+        }
+        out_backups[i] = b;
+    }
+}
+
+fn restoreCachesWithIo(base: []const u8, start: usize, total: usize, backups: *const [MAX_FEEDS]CacheBackup, io: *const store_big.StoreIo) FeedError!void {
     var i = start;
     while (i < total) : (i += 1) {
         var pbuf: [PATH_BUF]u8 = undefined;
-        const path = cachePath(base, @intCast(u32, i), pbuf[0..]) catch continue;
-        if (exists[i]) {
-            store_big.writeBig(path, bodies[i]) catch {};
-        } else {
-            file_mod.remove(path) catch {};
-            var sbuf: [SIBLING_BUF]u8 = undefined;
-            if (sibling(path, ".tp", sbuf[0..])) |p| file_mod.remove(p) catch {};
-            if (sibling(path, ".bk", sbuf[0..])) |p| file_mod.remove(p) catch {};
+        const path = try cachePath(base, @intCast(u32, i), pbuf[0..]);
+        const b = &backups[i];
+        if (b.main_exists) {
+            store_big.writeBigWith(io, path, b.main) catch |e| return mapBig(e);
+        } else if (file_mod.exists(path)) {
+            io.remove_fn(path) catch return error.WriteFailed;
+        }
+        var sbuf: [SIBLING_BUF]u8 = undefined;
+        if (sibling(path, ".tp", sbuf[0..])) |p| {
+            if (b.tp_exists) {
+                io.write_fn(p, b.tp) catch return error.WriteFailed;
+            } else if (file_mod.exists(p)) {
+                io.remove_fn(p) catch return error.WriteFailed;
+            }
+        }
+        if (sibling(path, ".bk", sbuf[0..])) |p| {
+            if (b.bk_exists) {
+                io.write_fn(p, b.bk) catch return error.WriteFailed;
+            } else if (file_mod.exists(p)) {
+                io.remove_fn(p) catch return error.WriteFailed;
+            }
         }
     }
 }
 
+fn removeFileIfExists(io: *const store_big.StoreIo, path: []const u8) FeedError!void {
+    if (file_mod.exists(path)) io.remove_fn(path) catch return error.WriteFailed;
+}
+
+fn moveCacheFile(io: *const store_big.StoreIo, src: []const u8, dst: []const u8) FeedError!void {
+    if (file_mod.exists(src)) {
+        if (file_mod.exists(dst)) io.remove_fn(dst) catch return error.RenameFailed;
+        io.rename_fn(src, dst) catch return error.RenameFailed;
+    } else if (file_mod.exists(dst)) {
+        io.remove_fn(dst) catch return error.RenameFailed;
+    }
+}
+
+fn moveCacheSlot(base: []const u8, src_idx: u32, dst_idx: u32, io: *const store_big.StoreIo) FeedError!void {
+    var spbuf: [PATH_BUF]u8 = undefined;
+    var dpbuf: [PATH_BUF]u8 = undefined;
+    const sp = try cachePath(base, src_idx, spbuf[0..]);
+    const dp = try cachePath(base, dst_idx, dpbuf[0..]);
+    try moveCacheFile(io, sp, dp);
+    var ssbuf: [SIBLING_BUF]u8 = undefined;
+    var dsbuf: [SIBLING_BUF]u8 = undefined;
+    const stp = sibling(sp, ".tp", ssbuf[0..]) orelse return error.BadValue;
+    const dtp = sibling(dp, ".tp", dsbuf[0..]) orelse return error.BadValue;
+    try moveCacheFile(io, stp, dtp);
+    const sbk = sibling(sp, ".bk", ssbuf[0..]) orelse return error.BadValue;
+    const dbk = sibling(dp, ".bk", dsbuf[0..]) orelse return error.BadValue;
+    try moveCacheFile(io, sbk, dbk);
+}
+
+fn removeCacheSet(base: []const u8, index: u32, io: *const store_big.StoreIo) FeedError!void {
+    var pbuf: [PATH_BUF]u8 = undefined;
+    const path = try cachePath(base, index, pbuf[0..]);
+    try removeFileIfExists(io, path);
+    var sbuf: [SIBLING_BUF]u8 = undefined;
+    if (sibling(path, ".tp", sbuf[0..])) |p| try removeFileIfExists(io, p);
+    if (sibling(path, ".bk", sbuf[0..])) |p| try removeFileIfExists(io, p);
+}
+
 pub fn removeFeed(arena: *arena_mod.Arena, base: []const u8, index: usize) FeedError!void {
+    var io = store_big.storeIoDefault();
+    return removeFeedWithIo(arena, base, index, &io);
+}
+
+pub fn removeFeedWithIo(arena: *arena_mod.Arena, base: []const u8, index: usize, io: *const store_big.StoreIo) FeedError!void {
     var list: FeedList = undefined;
     try loadFeeds(arena, base, &list);
     if (index >= list.len) return error.BadIndex;
 
-    var exists: [MAX_FEEDS]bool = undefined;
-    var bodies: [MAX_FEEDS][]const u8 = undefined;
-    var i: usize = 0;
-    while (i < MAX_FEEDS) : (i += 1) {
-        exists[i] = false;
-        bodies[i] = "";
-    }
-    i = index;
-    while (i < list.len) : (i += 1) {
-        var pbuf: [PATH_BUF]u8 = undefined;
-        const path = cachePath(base, @intCast(u32, i), pbuf[0..]) catch continue;
-        if (file_mod.exists(path)) {
-            exists[i] = true;
-            bodies[i] = store_big.readBig(arena, path) catch "";
-        }
-    }
+    var backups: [MAX_FEEDS]CacheBackup = undefined;
+    try backupCaches(arena, base, index, list.len, &backups);
 
     var old_state: RefreshState = undefined;
     var new_state: RefreshState = undefined;
@@ -899,31 +1029,17 @@ pub fn removeFeed(arena: *arena_mod.Arena, base: []const u8, index: usize) FeedE
         }
     }
 
-    i = index;
+    var i = index;
     while (i + 1 < list.len) : (i += 1) {
-        var sbuf: [PATH_BUF]u8 = undefined;
-        var dbuf: [PATH_BUF]u8 = undefined;
-        const src = cachePath(base, @intCast(u32, i + 1), sbuf[0..]) catch return error.BadValue;
-        const dst = cachePath(base, @intCast(u32, i), dbuf[0..]) catch return error.BadValue;
-        if (file_mod.exists(src)) {
-            if (file_mod.exists(dst)) file_mod.remove(dst) catch {
-                restoreCaches(arena, base, index, list.len, &exists, &bodies);
-                return error.RenameFailed;
-            };
-            file_mod.rename(src, dst) catch {
-                restoreCaches(arena, base, index, list.len, &exists, &bodies);
-                return error.RenameFailed;
-            };
-        } else {
-            if (file_mod.exists(dst)) {
-                file_mod.remove(dst) catch {
-                    restoreCaches(arena, base, index, list.len, &exists, &bodies);
-                    return error.RenameFailed;
-                };
-            }
-        }
+        moveCacheSlot(base, @intCast(u32, i + 1), @intCast(u32, i), io) catch |e| {
+            restoreCachesWithIo(base, index, list.len, &backups, io) catch |re| return re;
+            return e;
+        };
     }
-    removeCacheAll(base, @intCast(u32, list.len - 1));
+    removeCacheSet(base, @intCast(u32, list.len - 1), io) catch |e| {
+        restoreCachesWithIo(base, index, list.len, &backups, io) catch |re| return re;
+        return e;
+    };
 
     var new_list: FeedList = undefined;
     new_list.len = 0;
@@ -933,14 +1049,17 @@ pub fn removeFeed(arena: *arena_mod.Arena, base: []const u8, index: usize) FeedE
         new_list.feeds[new_list.len] = list.feeds[i];
         new_list.len += 1;
     }
-    saveFeeds(arena, base, &new_list) catch |e| {
-        restoreCaches(arena, base, index, list.len, &exists, &bodies);
+    saveFeedsWith(arena, base, &new_list, io) catch |e| {
+        restoreCachesWithIo(base, index, list.len, &backups, io) catch |re| return re;
         return e;
     };
     if (had_state) {
-        saveRefreshState(arena, base, &new_state) catch |e| {
-            saveFeeds(arena, base, &list) catch {};
-            restoreCaches(arena, base, index, list.len, &exists, &bodies);
+        saveRefreshStateWith(arena, base, &new_state, io) catch |e| {
+            saveFeedsWith(arena, base, &list, io) catch |se| {
+                restoreCachesWithIo(base, index, list.len, &backups, io) catch |re| return re;
+                return se;
+            };
+            restoreCachesWithIo(base, index, list.len, &backups, io) catch |re| return re;
             return e;
         };
     }
@@ -1086,13 +1205,7 @@ fn parseStateKeyIndex(line: []const u8, suffix: []const u8, out_idx: *u32) bool 
     if (mark >= line.len) return false;
     if (mark <= 5) return false;
     const digits = line[5..mark];
-    var v: u32 = 0;
-    var i: usize = 0;
-    while (i < digits.len) : (i += 1) {
-        const c = digits[i];
-        if (c < '0' or c > '9') return false;
-        v = v * 10 + @intCast(u32, c - '0');
-    }
+    const v = parse_mod.parseUint(digits) orelse return false;
     out_idx.* = v;
     return true;
 }
@@ -1157,11 +1270,16 @@ pub fn loadRefreshState(arena: *arena_mod.Arena, base: []const u8, out: *Refresh
     return parseStateBody(body, out);
 }
 
-pub fn saveRefreshState(arena: *arena_mod.Arena, base: []const u8, st: *const RefreshState) FeedError!void {
+fn saveRefreshStateWith(arena: *arena_mod.Arena, base: []const u8, st: *const RefreshState, io: *const store_big.StoreIo) FeedError!void {
     _ = arena;
     var body: [STATE_BODY_MAX]u8 = undefined;
     const n = encodeRefreshState(st, body[0..]) orelse return error.TooLarge;
     var pbuf: [PATH_BUF]u8 = undefined;
     const path = try statePath(base, pbuf[0..]);
-    state_mod.writeTextState(path, body[0..n]) catch |e| return mapState(e);
+    state_mod.writeTextStateWith(io, path, body[0..n]) catch |e| return mapState(e);
+}
+
+pub fn saveRefreshState(arena: *arena_mod.Arena, base: []const u8, st: *const RefreshState) FeedError!void {
+    var io = store_big.storeIoDefault();
+    return saveRefreshStateWith(arena, base, st, &io);
 }

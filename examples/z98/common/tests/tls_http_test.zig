@@ -14,12 +14,14 @@ const tls = @import("std_tls.zig");
 const rand = @import("std_rand.zig");
 const tls_http = @import("../tls_http.zig");
 const mock_http = @import("../mock_http.zig");
-
+const net = @import("std_net.zig");
+const time = @import("std_time.zig");
 const ARENA_BYTES: usize = 4 * 1024 * 1024;
 const VALID_NOW: i64 = 1800000000;
 const PRE_2026: i64 = 1767225599;
 
 var g_arena_buf: [ARENA_BYTES]u8 = undefined;
+var g_conn_buf: [262144]u8 = undefined;
 var g_read_buf: [8192]u8 = undefined;
 var g_rng = rand.xoshiroInit(0x5A17);
 var g_fail: u32 = 0;
@@ -124,6 +126,54 @@ fn testMock(ar: *arena_mod.Arena, fixture: []const u8) void {
     ck("mock_open_error_canonical", false);
 }
 
+fn attemptTlsConn(port: u16, conn_ar: *arena_mod.Arena, cfg: *const tls.TlsConfig) bool {
+    const start = time.ticksMs();
+    const trans = tls_http.openTransportTlsTimed("127.0.0.1", port, conn_ar, cfg, start, 20, 20) catch |e| {
+        return e == error.Transport;
+    };
+    _ = trans.close_fn(trans.state, true);
+    return false;
+}
+
+fn testConnLifetime() void {
+    _ = net.init();
+    var server: net.Socket = 0;
+    var port: u16 = 0;
+    var p: u32 = 46200;
+    while (p < 46280) : (p += 1) {
+        server = net.tcpListen(@intCast(u16, p), 8) catch continue;
+        port = @intCast(u16, p);
+        break;
+    }
+    if (port == 0) {
+        ck("tls_conn_lifetime_server", false);
+        return;
+    }
+    var sock_copy: net.Socket = server;
+    net.setNonBlocking(&sock_copy) catch {};
+    var conn_ar = arena_mod.init(g_conn_buf[0..]);
+    var no_anchors: [0]x509.TrustAnchor = undefined;
+    var empty_store = x509.TrustStore{ .anchors = no_anchors[0..] };
+    var cfg = tlsConfig("127.0.0.1", &empty_store, VALID_NOW, .tofu);
+    var all_transport = true;
+    var calls: usize = 0;
+    while (calls < 40) : (calls += 1) {
+        if (!attemptTlsConn(port, &conn_ar, &cfg)) all_transport = false;
+        var drain: u32 = 0;
+        while (drain < 4) : (drain += 1) {
+            const accepted = net.tcpAccept(&server) catch null;
+            if (accepted) |cfd| {
+                net.close(cfd);
+            } else {
+                break;
+            }
+        }
+    }
+    net.close(server);
+    ck("tls_conn_lifetime_repeated_opens_no_oom", all_transport and calls == 40);
+    ck("tls_conn_lifetime_arena_bounded", conn_ar.used == 0);
+}
+
 fn run(fixture_path: []const u8) void {
     var ar = arena_mod.init(g_arena_buf[0..]);
 
@@ -180,6 +230,8 @@ fn run(fixture_path: []const u8) void {
     ));
 
     testMock(&ar, fixture);
+    testConnLifetime();
+
 
     if (g_fail != 0) {
         std.io.write("tls_http_test FAIL\n");

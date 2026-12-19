@@ -320,6 +320,27 @@ fn digitsI64(v: i64) usize {
     var tmp: [24]u8 = undefined;
     return parse_mod.itoa64(tmp[0..], v).len;
 }
+pub fn tocEntryBytes(idx: u32, title: []const u8, href: []const u8, chapter: u32, depth: u16) usize {
+    var need: usize = 0;
+    need += 4 + digitsU32(idx) + 7 + encodedFieldLen(title) + 1;
+    need += 4 + digitsU32(idx) + 6 + encodedFieldLen(href) + 1;
+    need += 4 + digitsU32(idx) + 9 + digitsU32(chapter) + 1;
+    need += 4 + digitsU32(idx) + 7 + digitsU32(@intCast(u32, depth)) + 1;
+    return need;
+}
+
+pub fn metadataBaseBytes(id_len: usize, hash_len: usize, title: []const u8, author: []const u8, size: u64, chapter_count: u32, toc_len: usize, progress: i64) usize {
+    var need: usize = 0;
+    need += 7 + 3 + id_len + 1;
+    need += 5 + hash_len + 1;
+    need += 6 + encodedFieldLen(title) + 1;
+    need += 7 + encodedFieldLen(author) + 1;
+    need += 5 + digitsU64(size) + 1;
+    need += 14 + digitsU32(chapter_count) + 1;
+    need += 10 + digitsU32(@intCast(u32, toc_len)) + 1;
+    need += 11 + 7 + digitsI64(progress) + 1;
+    return need;
+}
 
 fn appendU32(dst: []u8, at: *usize, v: u32) bool {
     var tmp: [12]u8 = undefined;
@@ -352,23 +373,11 @@ pub fn encodeRecord(arena: *arena_mod.Arena, rec: BookRecord) BookError![]u8 {
         if (!validUtf8(rec.bookmarks[bi].label)) return error.BadUtf8;
     }
 
-    var need: usize = 0;
-    need += 7 + 3 + rec.id.len + 1;
-    need += 5 + rec.hash.len + 1;
-    need += 6 + encodedFieldLen(rec.title) + 1;
-    need += 7 + encodedFieldLen(rec.author) + 1;
-    need += 5 + digitsU64(rec.size) + 1;
-    need += 14 + digitsU32(rec.chapter_count) + 1;
-    need += 10 + digitsU32(@intCast(u32, rec.toc.len)) + 1;
+    var need = metadataBaseBytes(rec.id.len, rec.hash.len, rec.title, rec.author, rec.size, rec.chapter_count, rec.toc.len, rec.progress);
     ti = 0;
     while (ti < rec.toc.len) : (ti += 1) {
-        const idx: u32 = @intCast(u32, ti);
-        need += 4 + digitsU32(idx) + 7 + encodedFieldLen(rec.toc[ti].title) + 1;
-        need += 4 + digitsU32(idx) + 6 + encodedFieldLen(rec.toc[ti].href) + 1;
-        need += 4 + digitsU32(idx) + 9 + digitsU32(rec.toc[ti].chapter) + 1;
-        need += 4 + digitsU32(idx) + 7 + digitsU32(@intCast(u32, rec.toc[ti].depth)) + 1;
+        need += tocEntryBytes(@intCast(u32, ti), rec.toc[ti].title, rec.toc[ti].href, rec.toc[ti].chapter, rec.toc[ti].depth);
     }
-    need += 11 + 7 + digitsI64(rec.progress) + 1;
     bi = 0;
     while (bi < rec.bookmarks.len) : (bi += 1) {
         const bidx: u32 = @intCast(u32, bi);
@@ -376,7 +385,6 @@ pub fn encodeRecord(arena: *arena_mod.Arena, rec: BookRecord) BookError![]u8 {
         need += 7 + digitsI64(rec.bookmarks[bi].offset) + 1;
         need += 6 + encodedFieldLen(rec.bookmarks[bi].label) + 1;
     }
-
     if (need > RECORD_MAX_BYTES) return error.TooLarge;
     const raw = arena_mod.alloc(arena, need) catch return error.OutOfMemory;
     const out = raw[0..need];

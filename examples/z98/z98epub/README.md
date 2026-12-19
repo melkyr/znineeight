@@ -102,38 +102,49 @@ label=<escaped UTF-8>
 ## Chapter files
 
 - `chNNN.xhtml` is raw extracted chapter XHTML from
-  `std_epub.extractChapterRaw` in spine order (not manifest order). Import
-  resets a reusable chapter scratch arena per chapter so only one chapter
-  (<= 1 MiB) is materialized at a time.
+  `std_epub.extractChapterRawIndexed` in spine order (not manifest order).
+  Import resets a reusable chapter scratch arena per chapter so only one
+  chapter (<= 1 MiB) is materialized at a time and the validated listing/index
+  is reused across chapters.
 - Writes use `chNNN.tp` -> verify/rename (`chNNN.xhtml` -> `chNNN.bk`) ->
   `chNNN.tp` -> `chNNN.xhtml`; on failure `chNNN.bk` is restored and
   `chNNN.tp` removed. Successful commits remove the `.bk` sibling. The
   injectable `state_mod.StateIo` seam (`writeChapterWith`, `saveRecordWith`,
-  `updateProgressWith`, `addBookmarkWith`) covers rollback fault injection.
+  `updateProgressWith`, `addBookmarkWith`, `removeWithIo`) covers rollback
+  fault injection.
 
 ## Library API (`library.zig` / `book.zig`)
 
 - `library.importBytes(arena, base, archive) LibraryError!ImportResult`
   (and `importBytesWithIo` seam): validates archive len <= `std_epub.EPUB_ARCHIVE_MAX`,
-  opens/extracts via `std_epub`, applies duplicate/id policy, writes chapters +
-  record, rolls back new chapter dir on failure.
+  opens via `std_epub.openIndexed` and extracts chapters with
+  `extractChapterRawIndexed` in a bounded retained+scratch workspace split,
+  applies duplicate/id policy, writes chapters + record, rolls back new chapter
+  dir on failure.
 - `library.list(arena, base) LibraryError![]book.BookSummary` — summaries
   (`slot`, `id`, `hash`, `title`, `author`, `size`, `chapter_count`, `progress`,
-  `bookmark_count`) for existing `bookNNN.ini` slots.
+  `bookmark_count`) for existing `bookNNN.ini` slots. Title/author copies are
+  truncated at `SUMMARY_FIELD_MAX` (256 bytes, UTF-8 boundary) while avoiding
+  unbounded aggregate arena growth.
 - `library.open(arena, base, slot) LibraryError!book.BookRecord` — full record
   (metadata, TOC, progress, bookmarks). `loadRecord` rejects CRC/malformed.
-- `library.remove(arena, base, slot) LibraryError!void` — deletes chapter dir
-  and record (+ `.tp`/`.bk`); missing slot -> `NotFound`.
+- `library.remove(arena, base, slot) LibraryError!void` (and `removeWithIo`
+  fault seam) — transactionally renames the chapter dir to a `.del` holding
+  path, removes record siblings + record, rolls back dir/record on failure,
+  then deletes the holding tree with propagated errors; missing slot ->
+  `NotFound`.
 - `library.updateProgress(arena, base, slot, offset)` — rewrites record with
   `offset:i64` via CRC rollback, preserving metadata/TOC/bookmarks.
 - `library.addBookmark(arena, base, slot, offset, label)` — appends
   offset+label bookmark (valid UTF-8, max 256) via CRC rollback.
 - `library.listBookmarks(arena, base, slot) LibraryError![]const book.Bookmark`.
 - `library.search(arena, base, query) LibraryError![]book.BookSummary` —
-  case-insensitive ASCII substring over title/author; empty query returns all.
+  streams records through the scan scratch and matches full title/author
+  (case-insensitive ASCII substring), copying only matched bounded summaries;
+  empty query returns all.
 - `library.readChapter(arena, base, slot, chapter_index) LibraryError![]u8` —
   reads exactly one `chNNN.xhtml` file bounded to 1 MiB (runtime one-chapter
-  contract; missing -> `NotFound`, over cap -> `TooLarge`).
+  contract; missing -> `NotFound`, over cap -> `TooLarge` checked before cast).
 - Path helpers: `libraryDirPath`, `recordPath`, `bookDirPath`, `chapterPath`.
   Returned records/summaries/bookmarks/chapter bytes are arena-owned and valid
   until the caller resets the arena passed to the call; `readChapter` reads
@@ -151,21 +162,30 @@ label=<escaped UTF-8>
   measured honestly as arena+GPA high-water on a valid cap-sized EPUB (2 MiB
   archive cap). `WORK_ARENA_BYTES = 2944 * 1024` (2,875 KiB) production work
   arena: `COMPACT_ARENA_BYTES = 512 KiB` holds compact metadata + the <=64 KiB
-  record, and the remaining 2,375 KiB is reused first for `std_epub.open`
-  (metadata/TOC/list), then reset and reused for record scanning and chapter
-  extraction (<=1 MiB chapter plus `std_epub` ZIP-listing overhead). The 2 MiB
-  archive buffer plus the 2,875 KiB work arena peak at 5,111,808 bytes in the
-  worst cap case; the recorded test high-water is 5,111,809 bytes (cap-sized
-  valid import + oversize rejection slice) and reported as
-  `METRIC z98epub_peak unit=bytes threshold=5242880`.
+  record, and the remaining `MAX_OPEN_ARENA_BYTES` (2,375 KiB) is bounded even
+  for larger caller arenas. Import measures retained metadata with the
+  compatibility open, then splits that workspace into retained + transient
+  scratch for `std_epub.openIndexed`/`extractChapterRawIndexed`; record
+  scanning and one-chapter extraction reuse the scratch (<=1 MiB chapter) and
+  no per-chapter listing/validation allocation occurs. Record metadata size is
+  checked against the 64 KiB record cap and compact copy bytes are bounded
+  before copying. The 2 MiB archive buffer plus the 2,875 KiB work arena peak
+  at 5,111,808 bytes in the worst cap case; the recorded test high-water is
+  5,111,809 bytes (cap-sized valid import + oversize rejection slice) and
+  reported as `METRIC z98epub_peak unit=bytes threshold=5242880`.
 - **Runtime reader budget remains `<3 MiB` (`<3,145,728` bytes).** A5
   `readChapter` loads exactly one chapter file (<=1 MiB) per call and does not
   retain the EPUB archive; the A6 reader keeps resident reader state within the
-  3 MiB runtime budget. `SCAN_ARENA_BYTES = 128 KiB` is used only by `list`.
-- Archive import cap: `std_epub.EPUB_ARCHIVE_MAX = 2 MiB` (CLI checks file size
-  before allocating; library checks slice length before `std_epub.open`).
+  3 MiB runtime budget. `SCAN_ARENA_BYTES = 192 KiB` is used only by
+  list/search; summary title/author copies are bounded to
+  `SUMMARY_FIELD_MAX = 256` UTF-8 bytes so 1000 max-metadata records stay
+  bounded (<2 MiB tested), while `open` still returns full record metadata.
+- Archive import cap: `std_epub.EPUB_ARCHIVE_MAX = 2 MiB` (CLI compares i64
+  file size before casting/allocating; library checks slice length before
+  `std_epub.open`).
 - Chapter cap: `std_epub.EPUB_CHAPTER_MAX = 1 MiB` (import extraction rejects
-  `ChapterTooLarge` -> `BadEpub`; `readChapter` rejects over-cap files).
+  `ChapterTooLarge` -> `BadEpub`; `readChapter` compares i64 file size before
+  casting and rejects over-cap files).
 - ZIP/container/OPF/spine/manifest/TOC validation and traversal rejection are
   delegated to `std_epub`; the app imports no `std_zip`/`std_xml` parser.
 
@@ -184,8 +204,11 @@ same-hash metadata update + progress/bookmark preservation, different-content
 same-title `~1` suffix, remove record+dir, missing/corrupt container/OPF,
 traversal entry/href rejection, archive/chapter caps, valid cap-sized archive
 import peak accounting, metadata-heavy manifest/TOC import anti-OOM regression,
-runtime one-chapter budget, i64 progress/bookmarks, record CRC rejection, and
-injected record/chapter rename rollback. The tier also checks built CLI exit
-codes/files (including cap-sized and metadata-heavy imports), production source
-assertions, and runs the guarded no-CRT Win9x cross build +
-closed-world import gate when MinGW is present.
+runtime one-chapter budget, i64 progress/bookmarks, record CRC rejection,
+injected record/chapter rename rollback, record-cap-before-copy/compact-bound
+rejection, 1000 max-metadata list/search memory bounds, transactional remove
+fault rollback, i64 >4 GiB cap casts, and FPE2 indexed-open/extraction reuse.
+The tier also checks built CLI exit codes/files (including cap-sized,
+metadata-heavy, and >4 GiB sparse rejection), production source assertions,
+and runs the guarded no-CRT Win9x cross build + closed-world import gate when
+MinGW is present.

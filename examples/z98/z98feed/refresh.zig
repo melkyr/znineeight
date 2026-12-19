@@ -71,6 +71,22 @@ fn deadlineExpired(start_ms: u32, timeout_ms: u32) bool {
     return elapsed >= timeout_ms;
 }
 
+fn wipeBytes(buf: []u8) void {
+    var i: usize = 0;
+    while (i < buf.len) : (i += 1) buf[i] = 0;
+}
+
+fn resetWiped(arena: *arena_mod.Arena) void {
+    if (arena.used > 0 and arena.used <= arena.capacity) {
+        wipeBytes(arena.data[0..arena.used]);
+    }
+    arena_mod.reset(arena);
+}
+
+fn wipeArena(arena: *arena_mod.Arena) void {
+    resetWiped(arena);
+}
+
 fn deadlineRead(state: *void, buf: []u8) !usize {
     const wt: *WrapTransport = @ptrCast(*WrapTransport, state);
     if (deadlineExpired(wt.start_ms, wt.timeout_ms)) return error.Timeout;
@@ -298,6 +314,7 @@ pub fn runTimed(arena: *arena_mod.Arena, base_dir: []const u8, feed_filter: i32,
 }
 
 fn runCore(arena: *arena_mod.Arena, base_dir: []const u8, feed_filter: i32, quiet: bool, now_unix: i64, auth_value: []const u8, timed: *const TimedFactory, out: *const Output) i32 {
+    defer wipeArena(arena);
     if (base_dir.len > PATH_BUF) return 2;
     var base_buf: [PATH_BUF]u8 = undefined;
     var base_len: usize = 0;
@@ -308,6 +325,7 @@ fn runCore(arena: *arena_mod.Arena, base_dir: []const u8, feed_filter: i32, quie
     var auth_buf: [AUTH_BUF]u8 = undefined;
     var auth_len: usize = 0;
     while (auth_len < auth_value.len) : (auth_len += 1) auth_buf[auth_len] = auth_value[auth_len];
+    defer wipeBytes(auth_buf[0..]);
     const auth = auth_buf[0..auth_len];
 
     var meta_buf: [META_BUF]u8 = undefined;
@@ -344,10 +362,10 @@ fn runCore(arena: *arena_mod.Arena, base_dir: []const u8, feed_filter: i32, quie
     while (ci < feeds.len) : (ci += 1) {
         if (filter >= 0 and ci != @intCast(usize, filter)) continue;
         selected += 1;
-        arena_mod.reset(arena);
+        resetWiped(arena);
         var cat = refreshOne(arena, base, @intCast(u32, ci), feeds.feeds[ci].url, auth, timed);
         if (cat == CAT_OK) {
-            arena_mod.reset(arena);
+            resetWiped(arena);
             store.enforceGlobalBudget(arena, base, feeds.len) catch {
                 cat = CAT_STORE;
             };
@@ -374,7 +392,7 @@ fn runCore(arena: *arena_mod.Arena, base_dir: []const u8, feed_filter: i32, quie
 
     st.last_attempt_unix = now_unix;
     if (selected == 0 or ok_count == selected) st.last_success_unix = now_unix;
-    arena_mod.reset(arena);
+    resetWiped(arena);
     store.saveRefreshState(arena, base, &st) catch {
         out.err_fn(out.ctx, "z98feed: cannot write refresh.state\n");
         return 1;
