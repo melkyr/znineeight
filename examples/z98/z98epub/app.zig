@@ -33,6 +33,7 @@ var g_empty_blocks: [0]std_flow.Block = undefined;
 var g_empty_links: [0]std_flow.Link = undefined;
 var g_empty_lines: [0]std_flow.Line = undefined;
 var g_empty_pages: [0]std_flow.PageRange = undefined;
+var g_empty_u32: [0]u32 = undefined;
 var g_empty_summaries: [0]book.BookSummary = undefined;
 var g_empty_totals: [0]i64 = undefined;
 
@@ -187,6 +188,7 @@ fn clearChapterView(s: *State) void {
     s.lines = g_empty_lines[0..];
     s.canon_lines = g_empty_lines[0..];
     s.pages = g_empty_pages[0..];
+    s.page_canonical = g_empty_u32[0..];
     s.pager.doc = &s.chapter_doc;
     s.pager.lines = s.lines;
     s.pager.pages = s.pages;
@@ -365,16 +367,139 @@ fn clampToLines(lines: []const std_flow.Line, off: u32) u32 {
 }
 
 fn canonicalLocalFromActive(s: *State, active: u32) u32 {
-    if (s.measure == ui.MAP_MEASURE or s.canon_lines.len == 0) return clampToLines(s.lines, active);
+    if (s.measure == ui.MAP_MEASURE or s.canon_lines.len == 0) return active;
     const stable = stableAtOffset(s.lines, s.chapter_doc, active);
     return offsetForStable(s.canon_lines, s.chapter_doc, stable);
 }
 
 fn activeLocalFromCanonical(s: *State, canon: u32) u32 {
-    if (s.measure == ui.MAP_MEASURE or s.canon_lines.len == 0) return clampToLines(s.lines, canon);
+    if (s.measure == ui.MAP_MEASURE or s.canon_lines.len == 0) return canon;
     const c = clampToLines(s.canon_lines, canon);
     const stable = stableAtOffset(s.canon_lines, s.chapter_doc, c);
     return clampToLines(s.lines, offsetForStable(s.lines, s.chapter_doc, stable));
+}
+
+fn allocAlignedBytes(arena: *std_arena.Arena, size: usize, alignment: usize) ?[*]u8 {
+    const extra = alignment - 1;
+    const raw = std_arena.alloc(arena, size + extra) catch return null;
+    const addr = @ptrToInt(raw);
+    const rem = addr % alignment;
+    if (rem == 0) return raw;
+    return @intToPtr([*]u8, addr + (alignment - rem));
+}
+
+fn activeStartsToStable(s: *State, pages: []const std_flow.PageRange, out: []u32) void {
+    var layout_start: u32 = 0;
+    var stable_base: u32 = 0;
+    var idx: usize = 0;
+    var i: usize = 0;
+    while (i < pages.len) : (i += 1) {
+        const off = pages[i].start_offset;
+        while (idx < s.lines.len) {
+            const line = s.lines[idx];
+            if ((line.flags & (std_flow.FLAG_SYNTHETIC | std_flow.FLAG_PAGEBREAK)) != 0) {
+                idx += 1;
+                continue;
+            }
+            const content = lineContentCps(line);
+            const extra = lineExtraCps(line, s.lines, idx);
+            const llen = content + extra;
+            if (llen == 0) {
+                idx += 1;
+                continue;
+            }
+            if (off < layout_start + llen) break;
+            layout_start += llen;
+            stable_base += lineStableLen(s.chapter_doc, s.lines, idx);
+            idx += 1;
+        }
+        if (idx >= s.lines.len) {
+            out[i] = stable_base;
+            continue;
+        }
+        const line = s.lines[idx];
+        if (isRuleLine(s.chapter_doc, line)) {
+            out[i] = stable_base;
+            continue;
+        }
+        const prefix = linePrefixCps(s.chapter_doc, line);
+        const stable_len = lineStableLen(s.chapter_doc, s.lines, idx);
+        const consumed = off - layout_start;
+        if (consumed <= prefix) {
+            out[i] = stable_base;
+        } else {
+            var adv = consumed - prefix;
+            if (adv > stable_len) adv = stable_len;
+            out[i] = stable_base + adv;
+        }
+    }
+}
+
+fn stableStartsToCanonical(s: *State, targets: []const u32, out: []u32) void {
+    var layout_start: u32 = 0;
+    var stable_base: u32 = 0;
+    var idx: usize = 0;
+    var i: usize = 0;
+    while (i < targets.len) : (i += 1) {
+        const target = targets[i];
+        while (idx < s.canon_lines.len) {
+            const line = s.canon_lines[idx];
+            if ((line.flags & (std_flow.FLAG_SYNTHETIC | std_flow.FLAG_PAGEBREAK)) != 0) {
+                idx += 1;
+                continue;
+            }
+            const content = lineContentCps(line);
+            const extra = lineExtraCps(line, s.canon_lines, idx);
+            const llen = content + extra;
+            if (llen == 0) {
+                idx += 1;
+                continue;
+            }
+            const stable_len = lineStableLen(s.chapter_doc, s.canon_lines, idx);
+            if (target < stable_base + stable_len) break;
+            layout_start += llen;
+            stable_base += stable_len;
+            idx += 1;
+        }
+        if (idx >= s.canon_lines.len) {
+            out[i] = layout_start;
+            continue;
+        }
+        const line = s.canon_lines[idx];
+        if (isRuleLine(s.chapter_doc, line)) {
+            out[i] = layout_start;
+            continue;
+        }
+        const adv = target - stable_base;
+        if (adv == 0) {
+            out[i] = layout_start;
+        } else {
+            out[i] = layout_start + linePrefixCps(s.chapter_doc, line) + adv;
+        }
+    }
+}
+
+fn buildPageCanonical(s: *State, pages: []const std_flow.PageRange) bool {
+    if (pages.len == 0) {
+        s.page_canonical = g_empty_u32[0..];
+        return true;
+    }
+    if (s.measure == ui.MAP_MEASURE or s.canon_lines.len == 0) {
+        const raw = allocAlignedBytes(s.arena, pages.len * @sizeOf(u32), 4) orelse return false;
+        const pc = @ptrCast([*]u32, raw)[0..pages.len];
+        var i: usize = 0;
+        while (i < pages.len) : (i += 1) pc[i] = pages[i].start_offset;
+        s.page_canonical = pc;
+        return true;
+    }
+    const raw = allocAlignedBytes(s.arena, pages.len * 2 * @sizeOf(u32), 4) orelse return false;
+    const all = @ptrCast([*]u32, raw)[0 .. pages.len * 2];
+    const tmp = all[0..pages.len];
+    const pc = all[pages.len .. pages.len * 2];
+    activeStartsToStable(s, pages, tmp);
+    stableStartsToCanonical(s, tmp, pc);
+    s.page_canonical = pc;
+    return true;
 }
 
 fn syncPagerCanonical(s: *State) void {
@@ -422,6 +547,12 @@ fn setupDisplayFromBuild(s: *State, idx: u32, b: ChapterBuild, local: i64, count
         return;
     };
     s.pages = pages;
+    if (!buildPageCanonical(s, s.pages)) {
+        clearChapterView(s);
+        setNoticeText(s, "Chapter error: OutOfMemory", true);
+        updateChapterLabel(s);
+        return;
+    }
     if (count_build) {
         s.layout_builds += 1;
         s.paginate_builds += 1;
@@ -609,11 +740,11 @@ fn locateGlobal(s: *State, global_in: i64, out_ch: *u32, out_local: *i64) void {
 
 pub fn currentGlobalOffset(s: *State) i64 {
     if (!s.book_open) return 0;
-    syncPagerCanonical(s);
     var start: i64 = 0;
     if (s.chapter_idx < s.map_count) start = s.chapter_starts[s.chapter_idx];
     return start + @intCast(i64, s.canonical_local);
 }
+
 
 fn flushProgress(s: *State) bool {
     if (!s.book_open) return true;
@@ -2059,11 +2190,17 @@ fn setPagerPage(s: *State, pi: i32) void {
     const last: i32 = @intCast(i32, s.pages.len - 1);
     if (p < 0) p = 0;
     if (p > last) p = last;
+    const pi_u: usize = @intCast(usize, p);
     s.pager.page_index = @intCast(u32, p);
-    s.pager.top_line = s.pages[@intCast(usize, p)].start_line;
-    s.pager.offset = s.pages[@intCast(usize, p)].start_offset;
+    s.pager.top_line = s.pages[pi_u].start_line;
+    const start = s.pages[pi_u].start_offset;
+    s.pager.offset = start;
     s.pager.selected_run = std_ui.PAGER_NO_RUN;
-    syncPagerCanonical(s);
+    if (pi_u < s.page_canonical.len) {
+        s.canonical_local = s.page_canonical[pi_u];
+    } else {
+        s.canonical_local = start;
+    }
     s.progress_dirty = true;
 }
 
@@ -2108,7 +2245,7 @@ fn changeMeasure(s: *State, dir: i8) void {
         if (next + ui.MEASURE_STEP > ui.MEASURE_MAX) next = ui.MEASURE_MAX else next += ui.MEASURE_STEP;
     }
     if (next == s.measure) return;
-    const saved_canonical = canonicalLocalFromActive(s, s.pager.offset);
+    const saved_canonical = s.canonical_local;
     const cur_ch = s.chapter_idx;
     s.measure = next;
     s.pager.measure = next;
@@ -2129,6 +2266,10 @@ fn resizeReader(s: *State) void {
         setNoticeParts(s, "Chapter error: ", flowErrorName(e), true);
         return;
     };
+    if (!buildPageCanonical(s, pages)) {
+        setNoticeText(s, "Chapter error: OutOfMemory", true);
+        return;
+    }
     s.pages = pages;
     s.paginate_builds += 1;
     s.pager.pages = pages;

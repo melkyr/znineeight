@@ -54,6 +54,11 @@ generator script is required at test time.
   blockquote blocks in chapter one and a unique `MEASURE TARGET AT END` marker;
   exercises measure-dependent offset conversion, cross-measure bookmark/goto/
   reopen mapping, and canonical chapter-local spans.
+- `large_reader.epub` — valid 151,884-byte EPUB3 archive with a near-limit
+  chapter (seven bounded `<pre>` blocks totaling 13,500 lines plus 500 wrapped
+  paragraphs -> 15,508 std_flow lines / >400 pages); exercises O(1) index-only
+  page turns and cached per-page canonical offsets at default and narrowed
+  measure.
 - `reader_events.txt` — 14-field `common/ui_replay.zig` records replayed by
   `tests/reader_ui_test.zig` (char `t` opens TOC; key Esc closes it).
 - `golden/{library,reader,help,toc}.{screen,tokens}` — Task A6 semantic

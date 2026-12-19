@@ -97,9 +97,11 @@ Exit codes (R17 mapping, same as z98dav/z98feed):
   via a measure-independent content-anchor mapping that strips per-line indent
   prefixes/rule-dash length and preserves wrap spaces/newlines. Measure `[`/`]`
   re-layouts the current chapter, converts the saved position to the new
-  measure, and back to canonical; resize repaginates existing lines; page turns
-  only change the pager index/offset and recompute the cached canonical local
-  without re-layout or paginate.
+  measure, and back to canonical; resize repaginates existing lines; per-page
+  canonical offsets are precomputed once at layout/paginate/measure/resize into
+  a cached `page_canonical` array, so page turns are O(1) index/offset updates
+  reading the cached canonical value (no line/codepoint scan, no layout or
+  paginate).
 
 - **Placeholders/limits**: chapter files are loaded one at a time through A5
   `readChapter` (<=1 MiB) and parsed with `std_epub.parseChapterDoc`
@@ -268,18 +270,21 @@ label=<escaped UTF-8>
   container/OPF/nav resource could still return `OutOfMemory` within caps.
 - **Runtime reader budget remains `<3 MiB` (`<3,145,728` bytes).** A5
   `readChapter` loads exactly one chapter file (<=1 MiB) per call and does not
-  retain the EPUB archive; the A6 reader keeps fixed `app.State` (68,216 bytes)
+  retain the EPUB archive; the A6 reader keeps fixed `app.State` (68,224 bytes)
   plus the shared 2,944 KiB production work arena (split into 192 KiB metadata,
   256 KiB library I/O scratch, and the remainder for one transient chapter/
   layout/search scan) within the budget. Measured `reader_ui_test` runtime peak
-  `3,082,872` bytes (`METRIC z98epub_runtime_peak threshold=3145728`), and UI
-  import peak with the cap-sized archive `5,177,872` bytes (state + work arena
+  `3,082,880` bytes (`METRIC z98epub_runtime_peak threshold=3145728`), and UI
+  import peak with the cap-sized archive `5,177,880` bytes (state + work arena
   + 2,095,000-byte archive, `METRIC z98epub_import_peak threshold=5242880`).
   `SCAN_ARENA_BYTES = 192 KiB` is used only by A5 list/search; summary
   title/author copies are bounded to `SUMMARY_FIELD_MAX = 256` UTF-8 bytes so
   1000 max-metadata records stay bounded (<2 MiB tested), while `open` still
   returns full record metadata. Page turns are index-only/dirty-diff: measured
-  `3 ms` (`METRIC z98epub_page_turn_ms threshold=5`) with no layout/paginate.
+  `3 ms` (`METRIC z98epub_page_turn_ms threshold=5`) and `3 ms` on the
+  >15,000-line near-limit `large_reader.epub` chapter at default and narrowed
+  measure (`METRIC z98epub_page_turn_large_ms threshold=5`) via cached
+  per-page canonical offsets, with no layout/paginate/line scan.
 - Archive import cap: `std_epub.EPUB_ARCHIVE_MAX = 2 MiB` (CLI compares i64
   file size before casting/allocating; library checks slice length before
   `std_epub.open`).
@@ -317,10 +322,12 @@ casts, and FPE2 indexed-open/extraction reuse.
 `tests/reader_ui_test.zig` covers A6 P5M5UI §5 against locally authored
 `reader.epub` (EPUB3 nested nav, links/fragments, placeholders, filler pages),
 `ncx_reader.epub` (EPUB2 NCX), `links_extra.epub` (hidden non-TOC spine
-chapter, entity/duplicate/empty-nested fragment targets), and `measure.epub`
-(indented list/quote content whose offset span changes with measure): library
+chapter, entity/duplicate/empty-nested fragment targets), `measure.epub`
+(indented list/quote content whose offset span changes with measure), and
+`large_reader.epub` (>15,000-line near-limit chapter / >100 pages): library
 columns/search/empty/error, reader header/body/pager/progress/hints, page-turn
-index-only `<=5 ms`, measure `[`/`]` min40/max96 step4 + canonical offset
+index-only `<=5 ms` (small + near-limit default/narrowed measures), measure
+`[`/`]` min40/max96 step4 + canonical offset
 restore, cross-measure bookmark/goto/reopen mapping, resize repagination, TOC
 tree EPUB3/NCX collapse/expand/jump, bookmarks (label prompt, list jump, global
 offset = chapter_start + local), goto percent/search prompt+results, internal

@@ -132,6 +132,7 @@ for MODE in fast safe; do
         finish
     fi
     if grep -Eq '^METRIC z98epub_page_turn_ms value=[0-9]+ unit=ms threshold=5 PASS$' "$OUT/reader_$MODE.out" \
+        && grep -Eq '^METRIC z98epub_page_turn_large_ms value=[0-9]+ unit=ms threshold=5 PASS$' "$OUT/reader_$MODE.out" \
         && grep -Eq '^METRIC z98epub_runtime_peak value=[0-9]+ unit=bytes threshold=3145728 PASS$' "$OUT/reader_$MODE.out" \
         && grep -Eq '^METRIC z98epub_import_peak value=[0-9]+ unit=bytes threshold=5242880 PASS$' "$OUT/reader_$MODE.out"; then
         pass_case "reader_ui_test [$MODE]: page-turn/runtime/import metrics PASS"

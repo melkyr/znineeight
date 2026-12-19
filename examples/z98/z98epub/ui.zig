@@ -214,6 +214,7 @@ pub const State = struct {
     lines: []const std_flow.Line,
     canon_lines: []const std_flow.Line,
     pages: []const std_flow.PageRange,
+    page_canonical: []const u32,
     pager: std_ui.PagerModel,
     canonical_local: u32,
     measure: u16,
@@ -284,6 +285,7 @@ var g_empty_summaries: [0]book.BookSummary = undefined;
 var g_empty_totals: [0]i64 = undefined;
 var g_empty_lines: [0]std_flow.Line = undefined;
 var g_empty_pages: [0]std_flow.PageRange = undefined;
+var g_empty_u32: [0]u32 = undefined;
 var g_empty_blocks: [0]std_flow.Block = undefined;
 var g_empty_links: [0]std_flow.Link = undefined;
 var g_empty_toc: [0]book.TocEntry = undefined;
@@ -1132,6 +1134,7 @@ pub fn initState(s: *State, arena: *std_arena.Arena, backend: std_ui.UiBackend, 
     s.lines = g_empty_lines[0..];
     s.canon_lines = g_empty_lines[0..];
     s.pages = g_empty_pages[0..];
+    s.page_canonical = g_empty_u32[0..];
     s.canonical_local = 0;
     s.measure = MEASURE_DEFAULT;
     s.pager_rows = 36;

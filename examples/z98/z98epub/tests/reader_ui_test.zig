@@ -27,7 +27,7 @@ const app = @import("../app.zig");
 @cInclude("<sys/stat.h>");
 extern "c" fn rmdir(path: [*]const u8) i32;
 
-const FIX_BUF: usize = 16384;
+const FIX_BUF: usize = 256 * 1024;
 const SCREEN_MAX: usize = 16384;
 const SEM_MAX: usize = 65536;
 
@@ -1103,6 +1103,62 @@ fn testMeasureCrossChapterMapping() void {
         g_state.chapter_idx == 0 and got_g > 0 and got_g <= expected_global and (expected_global - got_g) <= 8);
 }
 
+fn elapsedMs(t0: u64, t1: u64) u64 {
+    const freq = time_mod.highResFreq();
+    if (freq == 0 or t1 < t0) return 999999;
+    return ((t1 - t0) * 1000) / freq;
+}
+
+fn testNearLimitPageTurnPerf() void {
+    cleanLibrary();
+    _ = importFixtureToLib("large_reader.epub");
+    initApp();
+    openReaderBook(0, 14000);
+    ck("near-limit chapter lines near flow cap", g_state.lines.len > 15000 and g_state.lines.len <= std_flow.MAX_LINES);
+    ck("near-limit chapter many pages", g_state.pages.len > 100);
+    ck("near-limit chapter builds layout/paginate once", g_state.chapter_builds == 1 and
+        g_state.layout_builds == 1 and g_state.paginate_builds == 1);
+    ck("near-limit page canonical cache matches pages", g_state.page_canonical.len == g_state.pages.len);
+    const builds0 = g_state.layout_builds;
+    const pags0 = g_state.paginate_builds;
+    var now: u32 = 14010;
+    var max_ms: u64 = 0;
+    var turn: u32 = 0;
+    while (turn < 6) : (turn += 1) {
+        const t0 = time_mod.highRes();
+        keyEv(std_ui_keys.KEY_PGDN, 0, now);
+        const t1 = time_mod.highRes();
+        now += 1;
+        const ms = elapsedMs(t0, t1);
+        if (ms > max_ms) max_ms = ms;
+    }
+    ck("near-limit default-measure turns are index-only", g_state.layout_builds == builds0 and
+        g_state.paginate_builds == pags0 and g_state.pager.page_index == 6);
+    charEv('[', now);
+    now += 1;
+    ck("near-limit measure narrows to 72 with cached page canonicals", g_state.measure == 72 and
+        g_state.page_canonical.len == g_state.pages.len);
+    const builds1 = g_state.layout_builds;
+    const pags1 = g_state.paginate_builds;
+    turn = 0;
+    while (turn < 4) : (turn += 1) {
+        const t0 = time_mod.highRes();
+        keyEv(std_ui_keys.KEY_PGDN, 0, now);
+        const t1 = time_mod.highRes();
+        now += 1;
+        const ms = elapsedMs(t0, t1);
+        if (ms > max_ms) max_ms = ms;
+    }
+    ck("near-limit narrow-measure turns are index-only", g_state.layout_builds == builds1 and
+        g_state.paginate_builds == pags1);
+    const pt_ok = max_ms <= 5;
+    ck("near-limit page turn <=5ms", pt_ok);
+    out("METRIC z98epub_page_turn_large_ms value=");
+    printU64(max_ms);
+    out(" unit=ms threshold=5");
+    if (pt_ok) out(" PASS\n") else out(" FAIL\n");
+}
+
 fn testImportRemoveAndModals() void {
     cleanLibrary();
     _ = importFixtureToLib("valid.epub");
@@ -1353,6 +1409,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     testLinksFragmentsExternal();
     testLinksAllSpineAndEntities();
     testMeasureCrossChapterMapping();
+    testNearLimitPageTurnPerf();
     testImportRemoveAndModals();
     testHelpThemeEscMissingChapter();
     testGoldenReplayAndMemory();

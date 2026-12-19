@@ -19,12 +19,13 @@
   links copy the URL to the clipboard inline; no QR window is used. Import
   progress cancel is honored during archive reading and before extraction; the
   frozen A5 extraction call is synchronous/atomic once started.
-- Memory: fixed app state 68,216 bytes + shared 2,944 KiB production work arena
+- Memory: fixed app state 68,224 bytes + shared 2,944 KiB production work arena
   (split into 192 KiB metadata, 256 KiB record I/O scratch, and one transient
-  chapter/layout/search scan) = measured runtime peak 3,082,872 bytes `<3 MiB`;
-  UI import with the 2 MiB archive cap = 5,177,872 bytes `<5 MiB`. Page turns
-  are index-only/dirty-diff (measured 2–3 ms `<=5 ms`); one chapter is loaded at
-  a time (`<=1 MiB`).
+  chapter/layout/search scan) = measured runtime peak 3,082,880 bytes `<3 MiB`;
+  UI import with the 2 MiB archive cap = 5,177,880 bytes `<5 MiB`. Page turns
+  are O(1) index-only/dirty-diff via cached `page_canonical` per-page anchors
+  (measured 2–3 ms `<=5 ms`; near-limit >15,000-line chapter 3 ms); one chapter
+  is loaded at a time (`<=1 MiB`).
 - Verification: `tests/tier_epub.sh` builds and runs the recorded native
   fast/safe drivers (`epub_test.zig`, `reader_ui_test.zig`) and semantic
   token-grid goldens, plus the guarded no-CRT Win9x cross-build/import gate.
