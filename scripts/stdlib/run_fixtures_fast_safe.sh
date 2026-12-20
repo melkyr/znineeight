@@ -9,11 +9,13 @@
 #             no dirs, both runs discover the full pinned std fixture set.
 #
 # Implementation: the fast pass invokes scripts/stdlib/run_fixtures.sh directly.
-# The safe pass invokes the same harness with a tiny temporary compiler shim
-# that strips its `-ffast` argument, so emission uses the compiler default
-# (-fsafe). Both passes keep the exact build/run/3x-determinism/golden/pin
-# checks of run_fixtures.sh. Any trap (SIGTRAP), nonzero rc, or stdout mismatch
-# fails loudly. Invocations are sequential (zig1 CWD spill collision rule).
+# The safe pass invokes the same harness with `--safe` and a tiny temporary
+# compiler shim that strips its `-ffast` argument, so emission uses the compiler
+# default (-fsafe); any fixture-provided `expected.safe.txt`/`expected.safe.rc`
+# overrides are selected only in that safe pass. Both passes keep the exact
+# build/run/3x-determinism/golden/pin checks of run_fixtures.sh. Any trap
+# (SIGTRAP), nonzero rc, or stdout mismatch fails loudly. Invocations are
+# sequential (zig1 CWD spill collision rule).
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -61,7 +63,7 @@ if [ "${1:-}" = "-ffast" ]; then shift; fi
 exec "$real" "$@"
 SHIM
 chmod +x "$shim"
-REAL_ZIG1="$REAL_ZIG1" bash "$SCRIPT_DIR/run_fixtures.sh" "${CAPTURE_ARGS[@]}" "$shim" "${FIXTURE_ARGS[@]}"
+REAL_ZIG1="$REAL_ZIG1" bash "$SCRIPT_DIR/run_fixtures.sh" "${CAPTURE_ARGS[@]}" --safe "$shim" "${FIXTURE_ARGS[@]}"
 safe_rc=$?
 
 echo "----------------------------------------"

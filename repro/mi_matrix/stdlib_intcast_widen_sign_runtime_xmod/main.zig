@@ -15,11 +15,16 @@
 //     written — empty stdout, rc 133 (SIGTRAP), `panic: integer cast overflow
 //     in @intCast` on stderr.
 //   - `-ffast`: the unchecked C cast keeps the wrapped value `65535` (rc 0).
-// The runtime gate (`scripts/stdlib/run_fixtures.sh`) runs fixtures under
-// `-ffast`, so its committed golden below is `65535` / rc 0; the `-fsafe` trap
-// is reproduced by the standalone `repro/intcast_widen_sign_runtime.z98`.
+// The fast/safe runtime gate runs fixtures under `-ffast`, so its committed
+// fast golden below is `65535` / rc 0; the `-fsafe` trap is an intentional
+// contract recorded by the optional safe golden (`expected.safe.txt` empty,
+// `expected.safe.rc` = 133), which the safe pass selects instead of the fast
+// golden. The standalone `repro/intcast_widen_sign_runtime.z98` also
+// reproduces the trap. The safe run writes empty stdout, exits 133 (SIGTRAP),
+// and prints `panic: integer cast overflow in @intCast` on stderr.
 //
 //   -ffast golden: "65535\n", rc 0.
+//   -fsafe golden: "", rc 133.
 const std = @import("std");
 
 // A non-inlined helper with a runtime parameter keeps the cast operand

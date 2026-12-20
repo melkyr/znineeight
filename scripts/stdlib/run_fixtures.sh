@@ -3,7 +3,7 @@
 #
 # Spec: docs/superpowers/specs/2026-09-18-std-lib-test-hardening-design.md §2.
 #
-# usage: run_fixtures.sh [--capture] <zig1> [<dir>...]
+# usage: run_fixtures.sh [--capture] [--safe] <zig1> [<dir>...]
 #
 #   --capture  re-capture each fixture's committed golden from the observed run:
 #             writes <dir>/expected.txt + <dir>/expected.rc and prints what it
@@ -12,6 +12,10 @@
 #             fixture is not silently frozen). ALWAYS review the observed output
 #             against the fixture's documented GREEN contract (its main.zig
 #             header) before committing a capture.
+#   --safe     select optional safe-mode goldens for this run: when a fixture
+#             has <dir>/expected.safe.txt and/or <dir>/expected.safe.rc, compare
+#             against those instead of the matching fast golden. Fixtures
+#             without safe files and non-safe runs are unchanged.
 #   <zig1>    seed-built `zig1_5_clean` (its sibling lib/ resolves the std
 #             modules). NEVER pass a zig0-built compiler.
 #   <dir>...  optional explicit fixture dirs (repo-relative or absolute). With
@@ -25,8 +29,8 @@
 #   3. `sh <tmp>/build_target.sh linux <tmp>/prog`.
 #   4. run under `timeout 120`, 3x; stdout must be byte-identical across runs.
 #   5. diff stdout bytes to `<dir>/expected.txt` and the exit code to
-#      `<dir>/expected.rc`.
-#
+#      `<dir>/expected.rc` (or the optional `expected.safe.*` override in
+#      `--safe` mode).
 # Discovery is PINNED to scripts/stdlib/expected_dirs.txt: in discovery mode the
 # discovered dir set must equal the pinned baseline exactly (a dropped, renamed,
 # or added fixture FAILS the gate), so coverage cannot silently shrink. Update
@@ -51,10 +55,17 @@ cd "$ROOT" || exit 2
 export Z98_SEED=1
 
 CAPTURE=0
-if [ "${1:-}" = "--capture" ]; then CAPTURE=1; shift; fi
+SAFE_MODE=0
+while [ "$#" -gt 0 ]; do
+  case "${1:-}" in
+    --capture) CAPTURE=1; shift ;;
+    --safe) SAFE_MODE=1; shift ;;
+    *) break ;;
+  esac
+done
 
 if [ "$#" -lt 1 ]; then
-  echo "usage: run_fixtures.sh [--capture] <zig1> [<dir>...]" >&2
+  echo "usage: run_fixtures.sh [--capture] [--safe] <zig1> [<dir>...]" >&2
   exit 2
 fi
 
@@ -167,9 +178,15 @@ declare -a FAILED=()
 for d in "${DIRS[@]}"; do
   reason=""
   entry="$(resolve_entry "$d")"
+  golden_txt="$d/expected.txt"
+  golden_rc="$d/expected.rc"
+  if [ "$SAFE_MODE" = 1 ]; then
+    [ -f "$d/expected.safe.txt" ] && golden_txt="$d/expected.safe.txt"
+    [ -f "$d/expected.safe.rc" ] && golden_rc="$d/expected.safe.rc"
+  fi
   if [ -z "$entry" ]; then
     reason="NOENTRY"
-  elif [ "$CAPTURE" = 0 ] && { [ ! -f "$d/expected.txt" ] || [ ! -f "$d/expected.rc" ]; }; then
+  elif [ "$CAPTURE" = 0 ] && { [ ! -f "$golden_txt" ] || [ ! -f "$golden_rc" ]; }; then
     reason="MISSING-GOLDEN"
   elif ! check_ports "$d"; then
     reason="PORT-IN-USE:$BAD_PORT"
@@ -213,18 +230,18 @@ for d in "${DIRS[@]}"; do
             # not already declared in an existing expected.rc — a crashing
             # fixture must not be silently frozen (a probe declares its rc first).
             want_rc=""
-            [ -f "$d/expected.rc" ] && want_rc="$(tr -d '[:space:]' < "$d/expected.rc")"
+            [ -f "$golden_rc" ] && want_rc="$(tr -d '[:space:]' < "$golden_rc")"
             if [ "$rc1" != 0 ] && [ "$rc1" != "$want_rc" ]; then
               reason="CAPTURE-REFUSED-RC$rc1(undeclared)"
             else
-              cp "$tmp/.run1.out" "$d/expected.txt"
-              printf '%s\n' "$rc1" > "$d/expected.rc"
+              cp "$tmp/.run1.out" "$golden_txt"
+              printf '%s\n' "$rc1" > "$golden_rc"
               reason="CAPTURED"
             fi
-          elif ! cmp -s "$tmp/.run1.out" "$d/expected.txt"; then
+          elif ! cmp -s "$tmp/.run1.out" "$golden_txt"; then
             reason="STDOUT-MISMATCH"
           else
-            want_rc="$(tr -d '[:space:]' < "$d/expected.rc")"
+            want_rc="$(tr -d '[:space:]' < "$golden_rc")"
             if [ "$rc1" != "$want_rc" ]; then
               reason="RC-MISMATCH(got $rc1 want $want_rc)"
             fi
@@ -235,7 +252,7 @@ for d in "${DIRS[@]}"; do
     fi
     if [ "$reason" = "CAPTURED" ]; then
       pass=$((pass + 1))
-      echo "CAPTURED $d (stdout $(wc -c < "$d/expected.txt" | tr -d '[:space:]') bytes, rc $(tr -d '[:space:]' < "$d/expected.rc"))"
+      echo "CAPTURED $d (stdout $(wc -c < "$golden_txt" | tr -d '[:space:]') bytes, rc $(tr -d '[:space:]' < "$golden_rc"))"
     elif [ -z "$reason" ]; then
       pass=$((pass + 1))
       echo "PASS $d"

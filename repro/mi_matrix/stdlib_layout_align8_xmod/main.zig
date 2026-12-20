@@ -25,8 +25,8 @@
 //   - the folded model values (`@sizeOf`/`@alignOf`/`@offsetOf`), unchanged by
 //     the fix, and
 //   - the REAL emitted-C layout, measured in the built binary via `@ptrToInt`
-//     (field offsets and `[2]T` strides) — the check that was red before the
-//     fix for every 64-bit-bearing shape.
+//     (field offsets and `[2]T` strides; differences computed in `usize`
+//     before narrowing so -fsafe is clean) — red before the fix for 64-bit shapes.
 //
 // Controls (model == real on both compilers, must stay byte-identical):
 // `?u8` (8/4) and the no-64-bit bool fixture set.
@@ -185,58 +185,58 @@ pub fn main() void {
     var sa: [2]S = undefined;
     sa[0] = s;
     sa[1] = s;
-    std.io.print("S-real-size"); okmark(@intCast(i32, @ptrToInt(&sa[1])) - @intCast(i32, @ptrToInt(&sa[0])) == @intCast(i32, @sizeOf(S)));
-    std.io.print("S-real-offb"); okmark(@intCast(i32, @ptrToInt(&s.b)) - @intCast(i32, @ptrToInt(&s)) == @intCast(i32, @offsetOf(S, "b")));
-    std.io.print("S-real-offc"); okmark(@intCast(i32, @ptrToInt(&s.c)) - @intCast(i32, @ptrToInt(&s)) == @intCast(i32, @offsetOf(S, "c")));
+    std.io.print("S-real-size"); okmark(@intCast(i32, @ptrToInt(&sa[1]) - @ptrToInt(&sa[0])) == @intCast(i32, @sizeOf(S)));
+    std.io.print("S-real-offb"); okmark(@intCast(i32, @ptrToInt(&s.b) - @ptrToInt(&s)) == @intCast(i32, @offsetOf(S, "b")));
+    std.io.print("S-real-offc"); okmark(@intCast(i32, @ptrToInt(&s.c) - @ptrToInt(&s)) == @intCast(i32, @offsetOf(S, "c")));
 
     var f: F = F{ .a = 1, .b = 2.5, .c = 3 };
     var fa: [2]F = undefined;
     fa[0] = f;
     fa[1] = f;
-    std.io.print("F-real-size"); okmark(@intCast(i32, @ptrToInt(&fa[1])) - @intCast(i32, @ptrToInt(&fa[0])) == @intCast(i32, @sizeOf(F)));
-    std.io.print("F-real-offb"); okmark(@intCast(i32, @ptrToInt(&f.b)) - @intCast(i32, @ptrToInt(&f)) == @intCast(i32, @offsetOf(F, "b")));
-    std.io.print("F-real-offc"); okmark(@intCast(i32, @ptrToInt(&f.c)) - @intCast(i32, @ptrToInt(&f)) == @intCast(i32, @offsetOf(F, "c")));
+    std.io.print("F-real-size"); okmark(@intCast(i32, @ptrToInt(&fa[1]) - @ptrToInt(&fa[0])) == @intCast(i32, @sizeOf(F)));
+    std.io.print("F-real-offb"); okmark(@intCast(i32, @ptrToInt(&f.b) - @ptrToInt(&f)) == @intCast(i32, @offsetOf(F, "b")));
+    std.io.print("F-real-offc"); okmark(@intCast(i32, @ptrToInt(&f.c) - @ptrToInt(&f)) == @intCast(i32, @offsetOf(F, "c")));
 
     var a: A = A{ .a = 1, .b = [2]i64{ 2, 3 }, .c = 4 };
     var aa: [2]A = undefined;
     aa[0] = a;
     aa[1] = a;
-    std.io.print("A-real-size"); okmark(@intCast(i32, @ptrToInt(&aa[1])) - @intCast(i32, @ptrToInt(&aa[0])) == @intCast(i32, @sizeOf(A)));
-    std.io.print("A-real-offb"); okmark(@intCast(i32, @ptrToInt(&a.b)) - @intCast(i32, @ptrToInt(&a)) == @intCast(i32, @offsetOf(A, "b")));
-    std.io.print("A-real-offc"); okmark(@intCast(i32, @ptrToInt(&a.c)) - @intCast(i32, @ptrToInt(&a)) == @intCast(i32, @offsetOf(A, "c")));
+    std.io.print("A-real-size"); okmark(@intCast(i32, @ptrToInt(&aa[1]) - @ptrToInt(&aa[0])) == @intCast(i32, @sizeOf(A)));
+    std.io.print("A-real-offb"); okmark(@intCast(i32, @ptrToInt(&a.b) - @ptrToInt(&a)) == @intCast(i32, @offsetOf(A, "b")));
+    std.io.print("A-real-offc"); okmark(@intCast(i32, @ptrToInt(&a.c) - @ptrToInt(&a)) == @intCast(i32, @offsetOf(A, "c")));
 
     var ms: MS = undefined;
-    std.io.print("MS-real-offm"); okmark(@intCast(i32, @ptrToInt(&ms.m)) - @intCast(i32, @ptrToInt(&ms)) == @intCast(i32, @offsetOf(MS, "m")));
+    std.io.print("MS-real-offm"); okmark(@intCast(i32, @ptrToInt(&ms.m) - @ptrToInt(&ms)) == @intCast(i32, @offsetOf(MS, "m")));
 
     var us: US = undefined;
-    std.io.print("US-real-offu"); okmark(@intCast(i32, @ptrToInt(&us.u)) - @intCast(i32, @ptrToInt(&us)) == @intCast(i32, @offsetOf(US, "u")));
+    std.io.print("US-real-offu"); okmark(@intCast(i32, @ptrToInt(&us.u) - @ptrToInt(&us)) == @intCast(i32, @offsetOf(US, "u")));
 
     var ts: TS = undefined;
-    std.io.print("TS-real-offt"); okmark(@intCast(i32, @ptrToInt(&ts.t)) - @intCast(i32, @ptrToInt(&ts)) == @intCast(i32, @offsetOf(TS, "t")));
+    std.io.print("TS-real-offt"); okmark(@intCast(i32, @ptrToInt(&ts.t) - @ptrToInt(&ts)) == @intCast(i32, @offsetOf(TS, "t")));
 
     var o: O = undefined;
     var oa: [2]O = undefined;
     oa[0] = o;
     oa[1] = o;
-    std.io.print("O-real-size"); okmark(@intCast(i32, @ptrToInt(&oa[1])) - @intCast(i32, @ptrToInt(&oa[0])) == @intCast(i32, @sizeOf(O)));
-    std.io.print("O-real-offo"); okmark(@intCast(i32, @ptrToInt(&o.o)) - @intCast(i32, @ptrToInt(&o)) == @intCast(i32, @offsetOf(O, "o")));
-    std.io.print("O-real-offc"); okmark(@intCast(i32, @ptrToInt(&o.c)) - @intCast(i32, @ptrToInt(&o)) == @intCast(i32, @offsetOf(O, "c")));
+    std.io.print("O-real-size"); okmark(@intCast(i32, @ptrToInt(&oa[1]) - @ptrToInt(&oa[0])) == @intCast(i32, @sizeOf(O)));
+    std.io.print("O-real-offo"); okmark(@intCast(i32, @ptrToInt(&o.o) - @ptrToInt(&o)) == @intCast(i32, @offsetOf(O, "o")));
+    std.io.print("O-real-offc"); okmark(@intCast(i32, @ptrToInt(&o.c) - @ptrToInt(&o)) == @intCast(i32, @offsetOf(O, "c")));
 
     var hs: helper.HS = helper.makeHS(1, 2, 3);
     var hsa: [2]helper.HS = undefined;
     hsa[0] = hs;
     hsa[1] = hs;
-    std.io.print("HS-real-size"); okmark(@intCast(i32, @ptrToInt(&hsa[1])) - @intCast(i32, @ptrToInt(&hsa[0])) == @intCast(i32, @sizeOf(helper.HS)));
-    std.io.print("HS-real-offb"); okmark(@intCast(i32, @ptrToInt(&hs.b)) - @intCast(i32, @ptrToInt(&hs)) == @intCast(i32, @offsetOf(helper.HS, "b")));
-    std.io.print("HS-real-offc"); okmark(@intCast(i32, @ptrToInt(&hs.c)) - @intCast(i32, @ptrToInt(&hs)) == @intCast(i32, @offsetOf(helper.HS, "c")));
+    std.io.print("HS-real-size"); okmark(@intCast(i32, @ptrToInt(&hsa[1]) - @ptrToInt(&hsa[0])) == @intCast(i32, @sizeOf(helper.HS)));
+    std.io.print("HS-real-offb"); okmark(@intCast(i32, @ptrToInt(&hs.b) - @ptrToInt(&hs)) == @intCast(i32, @offsetOf(helper.HS, "b")));
+    std.io.print("HS-real-offc"); okmark(@intCast(i32, @ptrToInt(&hs.c) - @ptrToInt(&hs)) == @intCast(i32, @offsetOf(helper.HS, "c")));
 
     var hf: helper.HF = helper.makeHF(1, 2.5, 3);
     var hfa: [2]helper.HF = undefined;
     hfa[0] = hf;
     hfa[1] = hf;
-    std.io.print("HF-real-size"); okmark(@intCast(i32, @ptrToInt(&hfa[1])) - @intCast(i32, @ptrToInt(&hfa[0])) == @intCast(i32, @sizeOf(helper.HF)));
-    std.io.print("HF-real-offb"); okmark(@intCast(i32, @ptrToInt(&hf.b)) - @intCast(i32, @ptrToInt(&hf)) == @intCast(i32, @offsetOf(helper.HF, "b")));
-    std.io.print("HF-real-offc"); okmark(@intCast(i32, @ptrToInt(&hf.c)) - @intCast(i32, @ptrToInt(&hf)) == @intCast(i32, @offsetOf(helper.HF, "c")));
+    std.io.print("HF-real-size"); okmark(@intCast(i32, @ptrToInt(&hfa[1]) - @ptrToInt(&hfa[0])) == @intCast(i32, @sizeOf(helper.HF)));
+    std.io.print("HF-real-offb"); okmark(@intCast(i32, @ptrToInt(&hf.b) - @ptrToInt(&hf)) == @intCast(i32, @offsetOf(helper.HF, "b")));
+    std.io.print("HF-real-offc"); okmark(@intCast(i32, @ptrToInt(&hf.c) - @ptrToInt(&hf)) == @intCast(i32, @offsetOf(helper.HF, "c")));
 
     if (idf(2.5) == @as(f64, 2.5)) {
         std.io.print("f64-roundtrip-ok\n");

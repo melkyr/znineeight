@@ -18,7 +18,9 @@
 // The fixture pins the folded layout (runtime stdout) AND cross-checks it
 // against the EMITTED C layout via `@ptrToInt` self-consistency (a registry-only
 // fix would make the struct field pointer differ from `@offsetOf`) and the
-// `[*]bool` stride. Residuals NOT fixed here (documented, out of scope):
+// `[*]bool` stride. Pointer differences stay in `usize` until the small offset
+// is narrowed, so the checks are safe-mode clean regardless of stack address.
+// Residuals NOT fixed here (documented, out of scope):
 // `?bool` stays 8 bytes and `E!bool` keeps a 4-byte floor.
 //
 // Contract: deterministic byte-exact stdout below, RUNRC=0.
@@ -118,7 +120,7 @@ pub fn main() void {
 
     var s: SB = SB{ .a = true, .b = false };
     const off_b: i32 = @intCast(i32, @offsetOf(SB, "b"));
-    const ptr_b: i32 = @intCast(i32, @ptrToInt(&s.b)) - @intCast(i32, @ptrToInt(&s));
+    const ptr_b: i32 = @intCast(i32, @ptrToInt(&s.b) - @ptrToInt(&s));
     if (ptr_b == off_b) {
         std.io.print("selfconsistency-ok\n");
     } else {
@@ -130,7 +132,7 @@ pub fn main() void {
     v[1] = false;
     v[2] = true;
     v[3] = false;
-    const stride: i32 = @intCast(i32, @ptrToInt(&v[3])) - @intCast(i32, @ptrToInt(&v[0]));
+    const stride: i32 = @intCast(i32, @ptrToInt(&v[3]) - @ptrToInt(&v[0]));
     if (stride == 3) {
         std.io.print("stride-ok\n");
     } else {
