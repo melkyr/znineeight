@@ -1,0 +1,11 @@
+expand empty ok
+expand plain ok
+expand leading_lf ok
+expand lone_lf ok
+expand consecutive_lf ok
+expand existing_crlf ok
+expand lone_cr ok
+expand mixed ok
+expand exact_size ok
+expand one_byte_short null
+clipboard crlf ok

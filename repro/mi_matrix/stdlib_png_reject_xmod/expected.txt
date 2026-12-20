@@ -1,0 +1,7 @@
+bad signature BadSignature
+bad crc BadCrc
+palette oob BadChunk
+palette missing BadChunk
+adam7 Unsupported
+truncated BadChunk
+png reject ok

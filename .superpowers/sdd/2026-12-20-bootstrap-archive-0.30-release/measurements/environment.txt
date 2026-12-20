@@ -1,0 +1,13 @@
+2026-12-20T17:58:27Z
+Linux 515467f05bc3 7.0.0-44-generic #44~24.04.1-Ubuntu SMP PREEMPT_DYNAMIC Tue Nov 10 20:33:11 UTC 2 x86_64 GNU/Linux
+16
+CPU(s):                                  16
+On-line CPU(s) list:                     0-15
+Model name:                              AMD Ryzen 7 7700X 8-Core Processor
+CPU(s) scaling MHz:                      68%
+CPU max MHz:                             5575.8662
+CPU min MHz:                             403.0750
+NUMA node0 CPU(s):                       0-15
+gcc (Debian 12.2.0-14+deb12u1) 12.2.0
+time (GNU Time) UNKNOWN
+a104d896a8dba5088a3c96865c7cf1416cdfec06

@@ -1,0 +1,6 @@
+ansi pass-through ok
+crlf tab retained ok
+control dropped ok
+cap ok
+empty ok
+clipboard filter ok

@@ -1,0 +1,40 @@
+Reader Book � Chapter One
+----------------------------------------------------------------------------------------------------
+Chapter One
+
+Alpha [1] jump to section two and [2] external site.
+
+Fragment [3] same chapter note and [4] broken target.
+
+Note text here.
+
+Unicode caf? na?ve r?sum? for offset stability.
+
+  * Fi
+        z98epub help  F1/Esc/Enter close
+  * Se  Library: Enter open  Ctrl+I import  Del remove  / live search
+        Reader: Space/PgDn/Right next  PgUp/Left prev  Home/End start/end
+[image          t contents  b bookmark  B bookmarks  g goto  / search  [ ] measure  Ctrl+L
+                1..9 follow link (internal jump / external copy URL)  Esc up/clear
+[image  Modals: TOC tree EPUB3/EPUB2, bookmark label, goto %, search results, import Cancel
+
+code l  Colour legend: surface panel text muted field ok warn status
+code l  alt link accent2 accent3 accent4 select attention bright
+
+Math [    Close (F1/Esc/Enter)
+done.
+
+------
+
+Filler paragraph 01 with enough words to wrap across multiple lines and
+create several pages in the reader view for pagination checks.
+
+Filler paragraph 02 with enough words to wrap across multiple lines and
+create several pages in the reader view for pagination checks.
+
+Filler paragraph 03 with enough words to wrap across multiple lines and
+create several pages in the reader view for pagination checks.
+
+Filler paragraph 04 with enough words to wrap across multiple lines and
+같같같같같같같같같같  0%   ch 1/3   page 1/3
+[Space/PgDn] next [PgUp] prev [t] contents [b] bookmark [Ctrl+L] library

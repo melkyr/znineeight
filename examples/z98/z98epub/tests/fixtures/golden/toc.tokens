@@ -1,0 +1,57 @@
+row 00 | Reader Book · Chapter One | fg=muted bg=panel
+row 01 | ---------------------------------------------------------------------------------------------------- | fg=muted bg=panel
+row 02 | Chapter One | fg=muted bg=panel
+row 03 |  | fg=text bg=surface
+row 04 | Alpha [1] jump to section two and [2] external site. | fg=muted bg=panel
+row 05 |  | fg=text bg=surface
+row 06 | Fragment [3] | fg=muted bg=panel
+row 07 |              | fg=muted bg=panel
+row 07 |   | fg=panel bg=surface
+row 07 |  Contents | fg=text bg=panel
+row 08 | Note text he | fg=muted bg=panel
+row 09 |              | fg=muted bg=panel
+row 09 |   | fg=panel bg=surface
+row 09 |   | fg=text bg=panel
+row 09 | [-] Chapter One | fg=surface bg=select
+row 10 | Unicode caf? | fg=muted bg=panel
+row 10 |   | fg=panel bg=surface
+row 10 |      " Section One | fg=text bg=panel
+row 11 |              | fg=muted bg=panel
+row 11 |   | fg=panel bg=surface
+row 11 |  [-] Chapter Two | fg=text bg=panel
+row 12 |   * First it | fg=muted bg=panel
+row 12 |   | fg=panel bg=surface
+row 12 |      " Section Two | fg=text bg=panel
+row 13 |              | fg=muted bg=panel
+row 13 |   | fg=panel bg=surface
+row 13 |    " Chapter Three | fg=text bg=panel
+row 14 |   * Second i | fg=muted bg=panel
+row 15 |  | fg=text bg=surface
+row 16 | [image: Diag | fg=muted bg=panel
+row 17 |  | fg=text bg=surface
+row 18 | [image] | fg=muted bg=panel
+row 19 |  | fg=text bg=surface
+row 20 | code line 1 | fg=muted bg=panel
+row 21 | code line 2 | fg=muted bg=panel
+row 22 |  | fg=text bg=surface
+row 23 | Math [unsupp | fg=muted bg=panel
+row 24 | done. | fg=muted bg=panel
+row 25 |  | fg=text bg=surface
+row 26 | ------------ | fg=muted bg=panel
+row 27 |  | fg=text bg=surface
+row 28 | Filler parag | fg=muted bg=panel
+row 29 | create sever | fg=muted bg=panel
+row 29 |   | fg=panel bg=surface
+row 29 |  Enter jump  Left/Right expand/collapse  Esc close | fg=text bg=panel
+row 30 |              | fg=muted bg=panel
+row 30 |   | fg=panel bg=surface
+row 30 |     Close | fg=text bg=panel
+row 31 | Filler parag | fg=muted bg=panel
+row 32 | create several pages in the reader view for pagination checks. | fg=muted bg=panel
+row 33 |  | fg=text bg=surface
+row 34 | Filler paragraph 03 with enough words to wrap across multiple lines and | fg=muted bg=panel
+row 35 | create several pages in the reader view for pagination checks. | fg=muted bg=panel
+row 36 |  | fg=text bg=surface
+row 37 | Filler paragraph 04 with enough words to wrap across multiple lines and | fg=muted bg=panel
+row 38 | ssssssssssssssssssss  0%   ch 1/3   page 1/3 | fg=muted bg=panel
+row 39 | [Space/PgDn] next [PgUp] prev [t] contents [b] bookmark [Ctrl+L] library | fg=muted bg=panel

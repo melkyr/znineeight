@@ -1,0 +1,46 @@
+row 00 | Library - 2 books                                                                     | fg=text bg=panel
+row 00 | [Ctrl+I] import | fg=status bg=panel
+row 01 | Title                         Author              Size    Progress | fg=text bg=alt
+row 02 | Test Book                     Alice Author, Bob...3K      ssssssss  0% | fg=surface bg=select
+row 03 | Reader Book                    | fg=text bg=panel
+row 03 | Test Author | fg=accent3 bg=panel
+row 03 |          11K      | fg=text bg=panel
+row 03 | B | fg=select bg=panel
+row 03 | sssssss | fg=muted bg=panel
+row 03 |   14% | fg=text bg=panel
+row 04 |  | fg=text bg=surface
+row 05 |  | fg=text bg=surface
+row 06 |  | fg=text bg=surface
+row 07 |  | fg=text bg=surface
+row 08 |  | fg=text bg=surface
+row 09 |  | fg=text bg=surface
+row 10 |  | fg=text bg=surface
+row 11 |  | fg=text bg=surface
+row 12 |  | fg=text bg=surface
+row 13 |  | fg=text bg=surface
+row 14 |  | fg=text bg=surface
+row 15 |  | fg=text bg=surface
+row 16 |  | fg=text bg=surface
+row 17 |  | fg=text bg=surface
+row 18 |  | fg=text bg=surface
+row 19 |  | fg=text bg=surface
+row 20 |  | fg=text bg=surface
+row 21 |  | fg=text bg=surface
+row 22 |  | fg=text bg=surface
+row 23 |  | fg=text bg=surface
+row 24 |  | fg=text bg=surface
+row 25 |  | fg=text bg=surface
+row 26 |  | fg=text bg=surface
+row 27 |  | fg=text bg=surface
+row 28 |  | fg=text bg=surface
+row 29 |  | fg=text bg=surface
+row 30 |  | fg=text bg=surface
+row 31 |  | fg=text bg=surface
+row 32 |  | fg=text bg=surface
+row 33 |  | fg=text bg=surface
+row 34 |  | fg=text bg=surface
+row 35 |  | fg=text bg=surface
+row 36 |  | fg=text bg=surface
+row 37 |  | fg=text bg=surface
+row 38 | 2 books · 1 in progress | fg=text bg=panel
+row 39 | [Enter] open [Ctrl+I] import [Del] remove [/] search [F1] keys | fg=muted bg=panel

@@ -1,0 +1,6 @@
+<a><b x="1">text</b></a>
+<?xml version="1.0" encoding="ISO-8859-1"?><r a='1'>&amp;&#x41;</r>
+<a xmlns:p="urn:x"><p:b xmlns:p="urn:y"/></a>
+<a><![CDATA[x<y]]><!--c--><?pi d?></a>
+<a x='unterminated
+<!DOCTYPE r [<!ENTITY e "x">]><r>&e;</r>

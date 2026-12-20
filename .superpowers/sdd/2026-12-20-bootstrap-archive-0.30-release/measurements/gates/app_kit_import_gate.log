@@ -1,0 +1,136 @@
+CMD: for each prebuilt exe: bash scripts/win32_cross/check_win9x_imports.sh <exe> 9x
+KIT=/tmp/rel030_kit
+=== qrtool.exe : /tmp/rel030_kit/prebuilt/qrtool/qrtool.exe ===
+DLL GDI32.DLL
+DLL KERNEL32.DLL
+DLL USER32.DLL
+IMPORT GATE PASS (9x): /tmp/rel030_kit/prebuilt/qrtool/qrtool.exe
+RESULT PASS qrtool.exe
+=== tls_demo.exe : /tmp/rel030_kit/prebuilt/tls_demo/tls_demo.exe ===
+DLL KERNEL32.DLL
+DLL WSOCK32.DLL
+IMPORT GATE PASS (9x): /tmp/rel030_kit/prebuilt/tls_demo/tls_demo.exe
+RESULT PASS tls_demo.exe
+=== z98arch.exe : /tmp/rel030_kit/prebuilt/z98arch/z98arch.exe ===
+DLL KERNEL32.DLL
+DLL WSOCK32.DLL
+IMPORT GATE PASS (9x): /tmp/rel030_kit/prebuilt/z98arch/z98arch.exe
+RESULT PASS z98arch.exe
+=== z98clip.exe : /tmp/rel030_kit/prebuilt/z98clip/z98clip.exe ===
+DLL ADVAPI32.DLL
+DLL GDI32.DLL
+DLL KERNEL32.DLL
+DLL SHELL32.DLL
+DLL USER32.DLL
+DLL WSOCK32.DLL
+IMPORT GATE PASS (9x): /tmp/rel030_kit/prebuilt/z98clip/z98clip.exe
+RESULT PASS z98clip.exe
+=== z98dav.exe : /tmp/rel030_kit/prebuilt/z98dav/z98dav.exe ===
+DLL GDI32.DLL
+DLL KERNEL32.DLL
+DLL USER32.DLL
+DLL WSOCK32.DLL
+IMPORT GATE PASS (9x): /tmp/rel030_kit/prebuilt/z98dav/z98dav.exe
+RESULT PASS z98dav.exe
+=== z98drop.exe : /tmp/rel030_kit/prebuilt/z98drop/z98drop.exe ===
+DLL ADVAPI32.DLL
+DLL GDI32.DLL
+DLL KERNEL32.DLL
+DLL SHELL32.DLL
+DLL USER32.DLL
+DLL WSOCK32.DLL
+IMPORT GATE PASS (9x): /tmp/rel030_kit/prebuilt/z98drop/z98drop.exe
+RESULT PASS z98drop.exe
+=== z98epub.exe : /tmp/rel030_kit/prebuilt/z98epub/z98epub.exe ===
+DLL GDI32.DLL
+DLL KERNEL32.DLL
+DLL USER32.DLL
+IMPORT GATE PASS (9x): /tmp/rel030_kit/prebuilt/z98epub/z98epub.exe
+RESULT PASS z98epub.exe
+=== z98feed.exe : /tmp/rel030_kit/prebuilt/z98feed/z98feed.exe ===
+DLL ADVAPI32.DLL
+DLL GDI32.DLL
+DLL KERNEL32.DLL
+DLL SHELL32.DLL
+DLL USER32.DLL
+DLL WSOCK32.DLL
+IMPORT GATE PASS (9x): /tmp/rel030_kit/prebuilt/z98feed/z98feed.exe
+RESULT PASS z98feed.exe
+=== z98gem.exe : /tmp/rel030_kit/prebuilt/z98gem/z98gem.exe ===
+DLL GDI32.DLL
+DLL KERNEL32.DLL
+DLL USER32.DLL
+DLL WSOCK32.DLL
+IMPORT GATE PASS (9x): /tmp/rel030_kit/prebuilt/z98gem/z98gem.exe
+RESULT PASS z98gem.exe
+=== z98irc.exe : /tmp/rel030_kit/prebuilt/z98irc/z98irc.exe ===
+DLL GDI32.DLL
+DLL KERNEL32.DLL
+DLL USER32.DLL
+DLL WSOCK32.DLL
+IMPORT GATE PASS (9x): /tmp/rel030_kit/prebuilt/z98irc/z98irc.exe
+RESULT PASS z98irc.exe
+=== z98print.exe : /tmp/rel030_kit/prebuilt/z98print/z98print.exe ===
+DLL GDI32.DLL
+DLL KERNEL32.DLL
+DLL USER32.DLL
+DLL WSOCK32.DLL
+IMPORT GATE PASS (9x): /tmp/rel030_kit/prebuilt/z98print/z98print.exe
+RESULT PASS z98print.exe
+=== z98res.exe : /tmp/rel030_kit/prebuilt/z98res/z98res.exe ===
+DLL ADVAPI32.DLL
+DLL GDI32.DLL
+DLL KERNEL32.DLL
+DLL SHELL32.DLL
+DLL USER32.DLL
+DLL WSOCK32.DLL
+IMPORT GATE PASS (9x): /tmp/rel030_kit/prebuilt/z98res/z98res.exe
+RESULT PASS z98res.exe
+=== z98shot.exe : /tmp/rel030_kit/prebuilt/z98shot/z98shot.exe ===
+DLL ADVAPI32.DLL
+DLL GDI32.DLL
+DLL KERNEL32.DLL
+DLL SHELL32.DLL
+DLL USER32.DLL
+IMPORT GATE PASS (9x): /tmp/rel030_kit/prebuilt/z98shot/z98shot.exe
+RESULT PASS z98shot.exe
+=== z98sky.exe : /tmp/rel030_kit/prebuilt/z98sky/z98sky.exe ===
+DLL KERNEL32.DLL
+DLL WSOCK32.DLL
+IMPORT GATE PASS (9x): /tmp/rel030_kit/prebuilt/z98sky/z98sky.exe
+RESULT PASS z98sky.exe
+=== z98time.exe : /tmp/rel030_kit/prebuilt/z98time/z98time.exe ===
+DLL KERNEL32.DLL
+DLL WSOCK32.DLL
+IMPORT GATE PASS (9x): /tmp/rel030_kit/prebuilt/z98time/z98time.exe
+RESULT PASS z98time.exe
+=== z98tls.exe : /tmp/rel030_kit/prebuilt/z98tls/z98tls.exe ===
+DLL KERNEL32.DLL
+DLL WSOCK32.DLL
+IMPORT GATE PASS (9x): /tmp/rel030_kit/prebuilt/z98tls/z98tls.exe
+RESULT PASS z98tls.exe
+=== z98up.exe : /tmp/rel030_kit/prebuilt/z98up/z98up.exe ===
+DLL KERNEL32.DLL
+DLL WSOCK32.DLL
+IMPORT GATE PASS (9x): /tmp/rel030_kit/prebuilt/z98up/z98up.exe
+RESULT PASS z98up.exe
+=== z98view.exe : /tmp/rel030_kit/prebuilt/z98view/z98view.exe ===
+DLL GDI32.DLL
+DLL KERNEL32.DLL
+DLL USER32.DLL
+IMPORT GATE PASS (9x): /tmp/rel030_kit/prebuilt/z98view/z98view.exe
+RESULT PASS z98view.exe
+=== z98wall.exe : /tmp/rel030_kit/prebuilt/z98wall/z98wall.exe ===
+DLL ADVAPI32.DLL
+DLL GDI32.DLL
+DLL KERNEL32.DLL
+DLL SHELL32.DLL
+DLL USER32.DLL
+DLL WSOCK32.DLL
+IMPORT GATE PASS (9x): /tmp/rel030_kit/prebuilt/z98wall/z98wall.exe
+RESULT PASS z98wall.exe
+=== z98zip.exe : /tmp/rel030_kit/prebuilt/z98zip/z98zip.exe ===
+DLL KERNEL32.DLL
+IMPORT GATE PASS (9x): /tmp/rel030_kit/prebuilt/z98zip/z98zip.exe
+RESULT PASS z98zip.exe
+IMPORT GATE SUMMARY: 20/20 PASS, 0 FAIL

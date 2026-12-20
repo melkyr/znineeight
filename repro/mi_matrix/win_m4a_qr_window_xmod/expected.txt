@@ -1,0 +1,44 @@
+DirectDrawCreate hr=0x00000000
+QueryInterface(IID_IDirectDraw7) hr=0x00000000
+SetCooperativeLevel(DDSCL_NORMAL) hr=0x00000000
+CreateSurface(primary) hr=0x00000000
+CreateSurface(offscreen) hr=0x00000000
+CreateClipper hr=0x00000000
+SetHWnd(clipper) hr=0x00000000
+SetClipper(primary) hr=0x00000000
+glyph-atlas built (95x16 GDI color+mask)
+gfx: backend=ddraw
+CreateSurface(px565) hr=0x00000000
+gfxPx: backend=gdi
+qr open
+CreateSurface(resize) hr=0x00000000
+esc close
+DirectDrawCreate hr=0x00000000
+QueryInterface(IID_IDirectDraw7) hr=0x00000000
+SetCooperativeLevel(DDSCL_NORMAL) hr=0x00000000
+CreateSurface(primary) hr=0x00000000
+CreateSurface(offscreen) hr=0x00000000
+CreateClipper hr=0x00000000
+SetHWnd(clipper) hr=0x00000000
+SetClipper(primary) hr=0x00000000
+glyph-atlas built (95x16 GDI color+mask)
+gfx: backend=ddraw
+CreateSurface(px565) hr=0x00000000
+gfxPx: backend=gdi
+CreateSurface(resize) hr=0x00000000
+click close
+DirectDrawCreate hr=0x00000000
+QueryInterface(IID_IDirectDraw7) hr=0x00000000
+SetCooperativeLevel(DDSCL_NORMAL) hr=0x00000000
+CreateSurface(primary) hr=0x00000000
+CreateSurface(offscreen) hr=0x00000000
+CreateClipper hr=0x00000000
+SetHWnd(clipper) hr=0x00000000
+SetClipper(primary) hr=0x00000000
+glyph-atlas built (95x16 GDI color+mask)
+gfx: backend=ddraw
+CreateSurface(px565) hr=0x00000000
+gfxPx: backend=gdi
+CreateSurface(resize) hr=0x00000000
+close ok
+qr window ok

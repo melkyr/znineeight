@@ -1,0 +1,8 @@
+row 00 | Download                             50% | fg=text bg=panel
+row 01 | ####################-------------------- | fg=surface bg=select
+row 02 | 5/10 rate=128 B/s  [Esc] cancel | fg=muted bg=panel
+row 00 | Download                              -- | fg=text bg=panel
+row 01 | ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ | fg=accent2 bg=alt
+row 08 | disk full | fg=attention bg=surface
+row 01 |                      Confirm 3 item(s). This acti | fg=muted bg=surface
+progress ok

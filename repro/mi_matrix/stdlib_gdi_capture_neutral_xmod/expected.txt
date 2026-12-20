@@ -1,0 +1,5 @@
+screen ScreenFailed
+screenMetrics ScreenFailed
+drawCursor CursorFailed
+release cleared
+gdi capture neutral ok

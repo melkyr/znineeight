@@ -1,0 +1,5 @@
+count 95
+fnv c64527e1
+draw 24 112233ff 0a141ec8
+image parity ok
+font8x16 ok

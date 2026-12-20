@@ -1,0 +1,1 @@
+cd /tmp/rel030_measure/e_1/out && /usr/bin/time -v -o /tmp/rel030_measure/e_1/time.txt sh build_target.sh linux zig1_next

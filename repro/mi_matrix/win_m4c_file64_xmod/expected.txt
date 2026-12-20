@@ -1,0 +1,6 @@
+size = 4
+hi seek = 4294968320
+hi cur = 0
+hi end = 4294968324
+marker = Z98!
+file64 ok

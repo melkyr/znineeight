@@ -1,0 +1,14 @@
+%!PS-Adobe-3.0
+%%BoundingBox: 0 0 612 792
+%%Pages: 1
+%%EndComments
+/Courier findfont 10 scalefont setfont
+0 780 moveto
+(Hello \(world\) \\ ok) show
+12 744 moveto
+(A\(B\)\\C) show
+24 768 moveto
+() show
+showpage
+%%Trailer
+%%EOF

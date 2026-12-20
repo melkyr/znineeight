@@ -1,0 +1,20 @@
+Z98 Compiler 2026 (map: off)
+warning[18]: return type exceeds 64 bytes; may cause issues on MSVC 6.0
+warning[18]: return type exceeds 64 bytes; may cause issues on MSVC 6.0
+warning[18]: return type exceeds 64 bytes; may cause issues on MSVC 6.0
+warning[18]: return type exceeds 64 bytes; may cause issues on MSVC 6.0
+warning[18]: return type exceeds 64 bytes; may cause issues on MSVC 6.0
+warning[18]: return type exceeds 64 bytes; may cause issues on MSVC 6.0
+warning[18]: return type exceeds 64 bytes; may cause issues on MSVC 6.0
+warning[18]: return type exceeds 64 bytes; may cause issues on MSVC 6.0
+warning[18]: return type exceeds 64 bytes; may cause issues on MSVC 6.0
+warning[18]: return type exceeds 64 bytes; may cause issues on MSVC 6.0
+warning[18]: return type exceeds 64 bytes; may cause issues on MSVC 6.0
+warning[18]: return type exceeds 64 bytes; may cause issues on MSVC 6.0
+warning[18]: return type exceeds 64 bytes; may cause issues on MSVC 6.0
+sf/src/source_manager.zig:224:70: warning[3033]: returning slice of local array 'dummy'
+    if (file_id == @intCast(u32, 0)) { var dummy: [0]u32 = undefined; return dummy[0..]; }
+                                                                      ^^^^^^^^^^^^^^^^^
+sf/src/source_manager.zig:226:80: warning[3033]: returning slice of local array 'dummy'
+    if (files_slice.len == @intCast(usize, 0)) { var dummy: [0]u32 = undefined; return dummy[0..]; }
+                                                                                ^^^^^^^^^^^^^^^^^

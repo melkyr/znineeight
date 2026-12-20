@@ -1,0 +1,7 @@
+roundtrip ok
+empty text ok
+missing clipboard ok
+oversized cap ok
+busy null ok
+busy release ok
+clipboard ok

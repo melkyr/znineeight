@@ -1,0 +1,19 @@
+p5 comments 3x2 000000ff010101ff020202ff030303fffefefeffffffffff
+p6 comments 2x2 010203ff040506ff070809fffafbfcff
+p5 maxval 15 3x1 000000ff777777ffffffffff
+low cap 3 TooLarge
+cap 4000000 w 4000 h 1000 stride 16000 p0 000000ff pend 000000ff
+cap 4000001 TooLarge
+ascii p1 Unsupported
+ascii p2 Unsupported
+ascii p3 Unsupported
+binary p4 Unsupported
+pam p7 Unsupported
+maxval 256 Unsupported
+maxval 0 BadHeader
+truncated raster BadHeader
+short p6 raster BadHeader
+empty BadHeader
+bad magic BadHeader
+missing raster delim BadHeader
+pnm decode ok

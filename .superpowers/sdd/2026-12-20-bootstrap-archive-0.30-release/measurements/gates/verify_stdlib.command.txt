@@ -1,0 +1,2 @@
+Z=/tmp/rel030_build/zig1_5_clean
+CMD: bash scripts/stdlib/verify_stdlib.sh "$Z"

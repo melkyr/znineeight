@@ -1,0 +1,72 @@
+row 00 | loc_gold                                          | fg=muted bg=panel
+row 00 |   | fg=muted bg=surface
+row 00 | http://example.test/dav/ | fg=muted bg=accent2
+row 01 | Name                          Size      Date      | fg=muted bg=alt
+row 01 |   | fg=muted bg=surface
+row 01 | Name                          Size      Date | fg=muted bg=alt
+row 02 | > ..                                  -           | fg=muted bg=select
+row 02 |   | fg=muted bg=surface
+row 02 |   ..                                  - | fg=muted bg=panel
+row 03 | Empty local directory. F5 copy.                   | fg=muted bg=panel
+row 03 |   | fg=muted bg=surface
+row 03 | > notes.txt                          11 06-01 | fg=muted bg=select
+row 04 |                                                   | fg=muted bg=panel
+row 04 |   | fg=muted bg=surface
+row 04 |   docs                                - 06-02 | fg=muted bg=panel
+row 05 |                                                   | fg=muted bg=panel
+row 05 |   | fg=muted bg=surface
+row 05 |   photos                              - 06-03 | fg=muted bg=panel
+row 06 |  | fg=text bg=surface
+row 07 |  | fg=text bg=surface
+row 08 |  | fg=text bg=surface
+row 09 |  | fg=text bg=surface
+row 10 |  | fg=text bg=surface
+row 11 |  | fg=text bg=surface
+row 12 |  | fg=text bg=surface
+row 13 |              | fg=muted bg=panel
+row 13 |   | fg=panel bg=surface
+row 13 |  z98dav help  F1/Esc/Enter close | fg=text bg=panel
+row 14 |              | fg=muted bg=panel
+row 14 |   | fg=panel bg=surface
+row 14 |  Keys: Tab pane  F5 copy  F6 move  F7 mkdir  F8 del  F9 connect  F10 quit | fg=text bg=panel
+row 15 |              | fg=muted bg=panel
+row 15 |   | fg=panel bg=surface
+row 15 |        Enter dir/download  Ins mark  Ctrl+A mark all  F2 rename | fg=text bg=panel
+row 16 |              | fg=muted bg=panel
+row 16 |   | fg=panel bg=surface
+row 16 |        Ctrl+L local root  Ctrl+R remote root  Ctrl+Q queue  c cancel  r r | fg=text bg=panel
+row 17 |              | fg=muted bg=panel
+row 17 |   | fg=panel bg=surface
+row 17 |        Up/Down/j/k/Home/End/PgUp/PgDn  Esc close/collapse/up | fg=text bg=panel
+row 18 |              | fg=muted bg=panel
+row 18 |   | fg=panel bg=surface
+row 18 |  Modals: Connect URL/User/Password/Remember; Conflict Overwrite/Skip/Rena | fg=text bg=panel
+row 19 |              | fg=muted bg=panel
+row 19 |   | fg=panel bg=surface
+row 19 |          Delete count+irreversible; Quit Abort and quit/Cancel; no shell- | fg=text bg=panel
+row 20 |              | fg=muted bg=panel
+row 20 |   | fg=panel bg=surface
+row 20 |  Colour legend: surface panel text muted field ok warn status | fg=text bg=panel
+row 21 |              | fg=muted bg=panel
+row 21 |   | fg=panel bg=surface
+row 21 |  alt link accent2 accent3 accent4 select attention bright | fg=text bg=panel
+row 22 |  | fg=text bg=surface
+row 23 |              | fg=muted bg=panel
+row 23 |   | fg=panel bg=surface
+row 23 |    Close (F1/Esc/Enter) | fg=text bg=panel
+row 24 |  | fg=text bg=surface
+row 25 |  | fg=text bg=surface
+row 26 |  | fg=text bg=surface
+row 27 |  | fg=text bg=surface
+row 28 |  | fg=text bg=surface
+row 29 |  | fg=text bg=surface
+row 30 |  | fg=text bg=surface
+row 31 |  | fg=text bg=surface
+row 32 | ---------------------------------------------------------------------------------------------------- | fg=muted bg=panel
+row 33 |  | fg=text bg=surface
+row 34 |  | fg=text bg=surface
+row 35 |  | fg=text bg=surface
+row 36 |  | fg=text bg=surface
+row 37 |  | fg=text bg=surface
+row 38 | 0 active · 0 done · 0 queued   0 B/s   example.test · connected | fg=muted bg=panel
+row 39 | [Tab] pane [F5] copy [F6] move [F7] mkdir [F8] del [F9] connect [F10] quit | fg=muted bg=panel

@@ -1,0 +1,230 @@
+// pex.zig — z9torr: Peer Exchange (BEP 11) over the extension protocol (BEP 10).
+//
+// Scope (M4 spec §4.4): negotiate `ut_pex` via a BEP 10 extended handshake and
+// feed peers named in a `ut_pex` message into the M3 `scheduler.addPeer`.
+//
+// Wire shapes pinned against BEP 10 / BEP 11:
+//   * an "extended" wire message is id 20, then one byte `extended_id`, then a
+//     bencoded payload;
+//   * extended_id 0 is the extension handshake: `{"m":{"ut_pex":<id>},"v":...,
+//     "p":...}`; every other extension message uses the id named in `m`;
+//   * a `ut_pex` payload is `{"added":<6*N compact peers>,"added.f":<N flags>,
+//     "dropped":<6*M compact peers>,"dropped.f":<M flags>}` (compact peer = 4B
+//     network-order IPv4 + 2B BE port, stored here in the shared `ip_be` image).
+//
+// A download-only client never accepts inbound connections, so peers learned via
+// PEX are only added to the scheduler's slot table (that is what M4 requires);
+// a dead peer simply fails its own connect later, which the scheduler tolerates.
+//
+// Z98 rules: free functions only, no generics/`anytype`, strict `@intCast`,
+// every `switch` has `else`, string literals via `var s: []const u8 = "...";`.
+// D2: `[]u8` (primitive) and `[]bencode.Entry`/`[]bencode.Value` (named).
+
+const std = @import("std");
+const bencode = @import("std_bencode");
+const tracker = @import("tracker.zig");
+const scheduler = @import("scheduler.zig");
+const bu = @import("bencode_util.zig");
+
+pub const COMPACT_PEER_LEN: usize = 6;
+pub const EXT_HANDSHAKE_ID: u8 = 0;
+pub const OUR_UT_PEX_ID: i64 = 1;
+
+// Per-connection PEX negotiation state. Lives in the caller-owned `Peer`
+// (D3/D4: stable address, no module globals across a suspension).
+pub const PexState = struct {
+    ut_pex_id: u8,
+    negotiated: bool,
+};
+
+pub fn pexInit(p: *PexState) void {
+    p.ut_pex_id = 0;
+    p.negotiated = false;
+}
+
+var g_empty: [1]u8;
+var g_empty_entry: [1]bencode.Entry;
+
+fn emptyBytes() []u8 {
+    return g_empty[0..0];
+}
+
+
+
+fn peerFromCompact(b: []const u8) tracker.PeerAddr {
+    var ip_be: u32 = @intCast(u32, b[0]) | (@intCast(u32, b[1]) << 8) |
+        (@intCast(u32, b[2]) << 16) | (@intCast(u32, b[3]) << 24);
+    var port: u16 = (@intCast(u16, b[4]) << 8) | @intCast(u16, b[5]);
+    return tracker.PeerAddr{ .ip_be = ip_be, .port = port };
+}
+
+// Build our BEP 10 extended handshake payload (the bencoded body only; the
+// caller frames it as wire id 20 + extended id 0): `{"m":{"ut_pex":1},
+// "v":"z9torr","p":<listen_port>}`.
+pub fn pexBuildHandshake(arena: *std.arena.Arena, listen_port: u16) []u8 {
+    var m: [1]bencode.Entry = [1]bencode.Entry{
+        bu.be("ut_pex", bu.bi(OUR_UT_PEX_ID)),
+    };
+    // Canonical BEP 10 handshake keys: m,p,v.
+    var entries: [3]bencode.Entry = [3]bencode.Entry{
+        bu.be("m", bu.bd(m[0..1])),
+        bu.be("p", bu.bi(@intCast(i64, listen_port))),
+        bu.be("v", bu.bv("z9torr")),
+    };
+    var root: bencode.Value = bu.bd(entries[0..3]);
+    return bencode.encode(arena, root) catch return emptyBytes();
+}
+
+// Parse "a.b.c.d[:port]" into a `PeerAddr` (ip_be image); default port 6881.
+fn parsePeerSpec(s: []const u8) ?tracker.PeerAddr {
+    var colon: usize = s.len;
+    for (s) |c, i| {
+        if (c == ':') {
+            colon = i;
+            break;
+        }
+    }
+    var ip: [4]u8 = [4]u8{ 0, 0, 0, 0 };
+    var val: u32 = 0;
+    var oct: usize = 0;
+    var seen: bool = false;
+    var i: usize = 0;
+    while (i < colon) : (i += 1) {
+        var c: u8 = s[i];
+        switch (c) {
+            '0'...'9' => {
+                val = val * 10 + @intCast(u32, c - '0');
+                if (val > 255) return null;
+                seen = true;
+            },
+            '.' => {
+                if (!seen or oct >= 4) return null;
+                ip[oct] = @intCast(u8, val);
+                oct += 1;
+                val = 0;
+                seen = false;
+            },
+            else => {
+                return null;
+            },
+        }
+    }
+    if (!seen or oct != 3) return null;
+    ip[3] = @intCast(u8, val);
+
+    var port: u16 = 6881;
+    if (colon < s.len) {
+        var ps: []const u8 = s[colon + 1 ..];
+        var pv: u32 = 0;
+        var any: bool = false;
+        var j: usize = 0;
+        while (j < ps.len) : (j += 1) {
+            var c2: u8 = ps[j];
+            if (c2 < '0' or c2 > '9') return null;
+            pv = pv * 10 + @intCast(u32, c2 - '0');
+            if (pv > 65535) return null;
+            any = true;
+        }
+        if (!any) return null;
+        port = @intCast(u16, pv);
+    }
+    var ip_be: u32 = @intCast(u32, ip[0]) | (@intCast(u32, ip[1]) << 8) |
+        (@intCast(u32, ip[2]) << 16) | (@intCast(u32, ip[3]) << 24);
+    return tracker.PeerAddr{ .ip_be = ip_be, .port = port };
+}
+
+// Build a one-peer `ut_pex` body (canonical `{"added":<6 bytes>}`) from an
+// "ip[:port]" spec.
+pub fn pexBuildUtPex(arena: *std.arena.Arena, spec: []const u8) []u8 {
+    if (parsePeerSpec(spec)) |a| {
+        var added: [6]u8 = [6]u8{0};
+        for (added) |*item| {
+            item.* = 0;
+        }
+        added[0] = @intCast(u8, a.ip_be & @intCast(u32, 0xFF));
+        added[1] = @intCast(u8, (a.ip_be >> 8) & @intCast(u32, 0xFF));
+        added[2] = @intCast(u8, (a.ip_be >> 16) & @intCast(u32, 0xFF));
+        added[3] = @intCast(u8, (a.ip_be >> 24) & @intCast(u32, 0xFF));
+        added[4] = @intCast(u8, (a.port >> 8) & @intCast(u16, 0xFF));
+        added[5] = @intCast(u8, a.port & @intCast(u16, 0xFF));
+        var entries: [1]bencode.Entry = [1]bencode.Entry{
+            bu.be("added", bu.bv(added[0..6])),
+        };
+        var root: bencode.Value = bu.bd(entries[0..1]);
+        return bencode.encode(arena, root) catch return emptyBytes();
+    }
+    return emptyBytes();
+}
+
+// Parse a BEP 10 extension handshake body and adopt the peer's `ut_pex` id.
+pub fn pexParseHandshake(arena: *std.arena.Arena, p: *PexState, body: []const u8) void {
+    var root = bencode.decode(arena, body) catch return;
+    var top: []bencode.Entry = g_empty_entry[0..0];
+    switch (root) {
+        .dict => |e| {
+            top = e;
+        },
+        else => return,
+    }
+    var m: []bencode.Entry = g_empty_entry[0..0];
+    if (!bu.dictGetDict(top, "m", &m)) return;
+    var v: i64 = 0;
+    if (bu.dictGetInt(m, "ut_pex", &v)) {
+        if (v > 0 and v < 256) {
+            p.ut_pex_id = @intCast(u8, v);
+            p.negotiated = true;
+        }
+    }
+}
+
+// Parse a `ut_pex` body and add every `added` peer to the scheduler. Returns the
+// number of peers actually accepted (duplicates/dead slots rejected). `dropped`
+// is validated but is a no-op: the download-only scheduler has no
+// remove-by-address API and the recent-address ring already suppresses re-adds.
+pub fn pexParseUtPex(arena: *std.arena.Arena, s: *scheduler.Scheduler, body: []const u8) u32 {
+    var root = bencode.decode(arena, body) catch return 0;
+    var top: []bencode.Entry = g_empty_entry[0..0];
+    switch (root) {
+        .dict => |e| {
+            top = e;
+        },
+        else => return 0,
+    }
+
+    var added: []const u8 = "";
+    if (!bu.dictGetBytes(top, "added", &added)) {
+        // Still recognized as a ut_pex message (maybe drop-only); nothing to add.
+        var dropped_only: []const u8 = "";
+        _ = bu.dictGetBytes(top, "dropped", &dropped_only);
+        return 0;
+    }
+    var addedf: []const u8 = "";
+    _ = bu.dictGetBytes(top, "added.f", &addedf);
+
+    var n: u32 = 0;
+    var off: usize = 0;
+    while (off + COMPACT_PEER_LEN <= added.len) : (off += COMPACT_PEER_LEN) {
+        var addr: tracker.PeerAddr = peerFromCompact(added[off .. off + COMPACT_PEER_LEN]);
+        if (addr.port == 0) continue;
+        if (scheduler.addPeer(s, addr)) n += 1;
+    }
+    return n;
+}
+
+// Dispatch one extended message body (the bytes after the extended-id byte is
+// NOT done here; `payload` is the full `Message.payload`: [extended_id, body...]).
+// extended_id 0 negotiates; a subsequent message equal to the negotiated ut_pex
+// id is parsed and fed to the scheduler. Returns the number of peers added.
+pub fn pexOnExtended(arena: *std.arena.Arena, p: *PexState, s: *scheduler.Scheduler, payload: []const u8) u32 {
+    if (payload.len < 1) return 0;
+    var ext_id: u8 = payload[0];
+    var body: []const u8 = payload[1..];
+    if (ext_id == EXT_HANDSHAKE_ID) {
+        pexParseHandshake(arena, p, body);
+        return 0;
+    }
+    if (p.negotiated and ext_id == p.ut_pex_id) {
+        return pexParseUtPex(arena, s, body);
+    }
+    return 0;
+}

@@ -1,0 +1,2 @@
+help: password/token are never printed
+5

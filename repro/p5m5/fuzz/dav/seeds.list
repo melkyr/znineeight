@@ -1,0 +1,6 @@
+HTTP/1.1 207 Multi-Status
+<D:multistatus xmlns:D="DAV:"><D:response><D:href>/dav/a</D:href></D:response></D:multistatus>
+HTTP/1.1 401 Unauthorized
+HTTP/1.1 302 Found
+../evil
+C:/evil

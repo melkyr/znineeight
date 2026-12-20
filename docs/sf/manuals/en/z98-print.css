@@ -1,0 +1,38 @@
+/* Z98 Manual - print stylesheet. CSS1 only; black on white; navigation
+   hidden; breadcrumb and seed provenance remain visible. */
+
+body {
+  font-size: 11pt;
+  color: #000000;
+  background-color: #ffffff;
+}
+
+.sidebar {
+  display: none;
+}
+
+.langbar {
+  display: none;
+}
+
+pre {
+  background-color: #ffffff;
+  border: 1px solid #000000;
+}
+
+.navbtns {
+  display: none;
+}
+
+h1, h2, h3, h4, .crumb, .seed, a:link, a:visited {
+  color: #000000;
+}
+
+.seed {
+  background-color: #ffffff;
+  border: 1px solid #000000;
+}
+
+a:link, a:visited {
+  text-decoration: none;
+}

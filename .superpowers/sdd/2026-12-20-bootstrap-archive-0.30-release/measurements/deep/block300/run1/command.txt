@@ -1,0 +1,1 @@
+( ulimit -s 1024 && /usr/bin/time -v -o /tmp/rel030_measure/deep_block300_1/time.txt /tmp/rel030_build/zig1_5_clean -ffast -o /tmp/rel030_measure/deep_block300_1/out /tmp/rel030_measure/deep/fixtures/block300.zig )

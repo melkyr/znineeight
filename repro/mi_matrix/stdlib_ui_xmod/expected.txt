@@ -1,0 +1,7 @@
+ui cell=4 ws=68 tokens=16 flags=31 copy=64 full=0 dump=7
+ui2 layout=3 hit=2 tree=135 tok=6 resize=80x25 stub=2
+ui3 skip=0 one=1 theme=4000 resize=2000 scroll=1 exposed=4 fail=16 reset=0 shift=1
+ui4 edit=2 modal=0 wheel=2 dbl=2 drag=3 caret=3 mods=3 replay=1 shift=1
+ui4fix sel=3 type=4 modal=3 wheel=5 unmap=1
+ui5 stub=1 ta=1 sb=1 tabs=1 list=1 states=3 dscroll=4000 mdrag=0
+ui6 frames=14 steady=0 sb=4 tail=2 small=1 list=7 caret=6 clip=4 split=3 modal=1

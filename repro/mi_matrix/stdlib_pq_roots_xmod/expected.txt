@@ -1,0 +1,10 @@
+pqroots bundle 106 anchors 1
+classical_chain 1
+pq_chain 1
+pq_bad_sig 1
+pq_wrong_root 1
+hybrid_x25519 1
+hybrid_p256 1
+kats 16 9 6 12 2
+downgrade 1
+pq roots ok

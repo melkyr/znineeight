@@ -1,0 +1,30 @@
+object_begin
+key:name
+string:z98
+key:nums
+array_begin
+number:1
+number:-2.5
+number:0.0
+number:3e10
+array_end
+key:ok
+boolean:true
+key:no
+boolean:false
+key:nil
+null
+key:esc
+string:café /ok
+key:emoji
+string:😀
+key:raw
+string:é
+key:q
+string:a"b\c
+object_end
+done
+truncated: BadSyntax
+unterminated: BadSyntax
+utf8: é
+events ok

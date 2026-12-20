@@ -1,0 +1,5 @@
+HTTP/1.1 200 OK
+Content-Type: application/rss+xml
+
+<?xml version="1.0"?>
+<rss version="2.0"><channel><title>Example RSS</title><link>http://example.test/</link><description>desc</description><item><title>Alpha &amp; One</title><link>http://example.test/a</link><guid>guid-alpha</guid><pubDate>Mon, 01 Jan 2024 00:00:00 GMT</pubDate><description>Hello &lt;b&gt;world&lt;/b&gt;</description></item><item><title>Beta</title><link>http://example.test/b</link><pubDate>Tue, 02 Jan 2024 00:00:00 GMT</pubDate></item></channel></rss>

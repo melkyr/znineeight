@@ -1,0 +1,1 @@
+/usr/bin/time -v -o /tmp/rel030_measure/ladder0_1/time.txt /tmp/rel030_build/zig1_5_clean -s0 -ffast --markers --track-memory --dump-c89 --output-dir /tmp/rel030_measure/ladder0_1/out sf/src/main.zig
