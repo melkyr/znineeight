@@ -2,6 +2,17 @@
 
 # Z98 Compiler Quick Reference
 
+## Current release / archive status
+
+**Current release: Z98 0.30.0 "Ethylenediaminetetraacetic Acid (EDTA)" (2026-12-20 UTC, seed v183).**
+Release notes: [RELEASENOTES.md](../../RELEASENOTES.md); changelog: [CHANGELOG.md](../../CHANGELOG.md).
+0.30.0 ships Linux/C/source/seed/kit artifacts only; Windows/Win9x compiler binaries are
+waived/excluded (`W32_WAIVER.md`; no Win9x binary claim). Archive:
+[archive/zig0/README.md](../../archive/zig0/README.md),
+[archive/zig0/MANIFEST.md](../../archive/zig0/MANIFEST.md),
+[docs/development/bootstrap-archive-audit.md](../development/bootstrap-archive-audit.md).
+Retired bootstrap `zig0` material is not an active build/test input.
+
 ## ⭐ SUBAGENT CHEAT-SHEET — READ THIS SECTION BEFORE ANY BUILD/COMPILE/RUN ⭐
 
 **Every subagent doing build/compile/run/gate work MUST read this section first.** These are the
@@ -238,7 +249,7 @@ an iterable with a resolvable element type`. It is outside the corpus `ICE_RE`.
 
 **Real-world incidence is low.** Every real Z98 source in the repo was scanned — the
 compiler itself, the std library, all `examples/`, all 1193 corpus dirs (the count at scan
-time; the current live total is 1306). Longest operator
+time; the historical live total at scan time was 1306). Longest operator
 chains: 35 ops (a synthetic repro fixture), 10 (`std_ecc.zig` curve polynomial multiplies),
 9 (`lexer.zig` keyword-match `and` chains). Distribution: 1 line ≥20 ops, **0 lines ≥40**.
 Production code tops out at ~10 terms, so the tightest platform (Win9x, 1 MB) has ~3.8x
@@ -765,7 +776,7 @@ bash scripts/win32_cross/check_win9x_imports.sh /tmp/p5m1_qr/qrtool.exe 9x
 
 Operator hardware checklists: `examples/z98/z98time/WIN98.md` and
 `examples/z98/qrtool/WIN98.md`. Wine/Xvfb is evidence only; dead-CMOS/SNTP,
-phone-scan, and Paint are PENDING until real Win98.
+phone-scan, and Paint are not claimed until real Win98 (operator evidence only).
 
 ### Build P5-M2 tools (z98shot, z98drop, z98res)
 
@@ -797,7 +808,7 @@ shell_xmod` and `z98drop`/`z98res`/`z98shot`); `win_m2_resident_xmod` and
 `win_m2_wsa_async_xmod` are OK. Seed v161: **88** std files, by-path **70**,
 fixed point `1a42993a…`. Operator hardware checklist:
 `examples/z98/z98res/WIN98.md`. Tray/menu, QR scan, upload/download, capture,
-shutdown flush, Run key, idle CPU, and P2 throughput are PENDING until real
+shutdown flush, Run key, idle CPU, and P2 throughput are not claimed until real
 Win98; Wine/Xvfb is evidence only.
 
 ### Build P5-M3 tools (z98view, z98wall, z98zip)
@@ -864,12 +875,12 @@ F3 fixed D36; the canonical P5 kit generator now emits with `-ffast` using the
 seed v183 (P5M5 post-audit stdlib batch) fixed point
 `f6f7fc8adecc6c38802e2acfa04000aa`.
 (`std_png.decode`); `stdlib_png_downscale_xmod` is the scaled-path gate.
-Operator checklist: `lin_bin/cookbook.md`. Real Win98/hardware remains
-**PENDING**; Wine/Xvfb is evidence only.
+Operator checklist: `lin_bin/cookbook.md`. Real Win98/hardware is not claimed
+(operator-only); Wine/Xvfb is evidence only.
 
 ### Build P5-M4C publish/pairing tools (z98arch, z98sky, z98up, z98clip, qrtool)
 
-The P5-M4C kit (seed **v174**) adds the Internet Archive, Bluesky, YouTube,
+The historical P5-M4C kit (seed **v174**) adds the Internet Archive, Bluesky, YouTube,
 clipboard-handoff, and qrtool entries. `z98arch`, `z98sky`, and `z98up` compile
 natively (corpus OK); `z98clip` and the window-bearing `qrtool --show` are
 Windows-only. The native example matrix stays **30/30**.
@@ -919,8 +930,8 @@ is **24,000,000 bytes (10M+8M+6M), not 8 MB**.
 Bilibili is **not supported**: no Bilibili, upos, `std_cookies`, WBI,
 `bili_jct`, `SESSDATA`, `qrcode_key`, or `X-Upos-Auth` code or sample is
 shipped. Live archive.org/bsky.social/YouTube acceptance, OAuth consent, real
-Win98 tray/menu/QR/clipboard behavior, and hardware are operator-only
-**PENDING**; Wine/Xvfb is evidence only.
+Win98 tray/menu/QR/clipboard behavior, and hardware are operator-only and not
+claimed; Wine/Xvfb is evidence only.
 
 Kit: `ZIG=<out_dir>/zig1_5_clean bash
 scripts/win32_cross/prepare_p5_all_kit.sh` emits source-only z98view, z98wall,
@@ -931,7 +942,7 @@ optional z98zip (12 apps, 72 manifest variants); every MinGW wrapper builds and
 Native matrix (30 entries, `-ffast -o OUT` + `build_target.sh linux`; the
 Windows-only non-matrix entries are excluded: `demo gfx_demo qrtool undersanded
 z9dbg z9edit z98drop z98res z98shot z98view z98wall z98zip`) is **30/30 PASS**.
-Corpus with the v174 seed:
+Historical corpus with the v174 seed:
 
 ```bash
 ZIG=<out_dir>/zig1_5_clean
@@ -944,12 +955,12 @@ M4C-related new dirs classify as expected: `stdlib_http_put_xmod`,
 `stdlib_qr_large_xmod`, `stdlib_upload_xmod`,
 `stdlib_clipboard_filter_xmod`, `win_m4c_file64_xmod`, `z98arch`, `z98sky`, and
 `z98up` are OK; `win_m4c_clipboard_xmod` and `z98clip` are Windows-only native
-FAILs. Operator checklist: `lin_bin/cookbook.md`. Real Win98/hardware remains
-**PENDING**; Wine/Xvfb is evidence only.
+FAILs. Operator checklist: `lin_bin/cookbook.md`. Real Win98/hardware is not
+claimed (operator-only); Wine/Xvfb is evidence only.
 
 ### Build P5-M4D native clients (z98gem, z98irc, z98print, z98shot)
 
-The P5-M4D kit on seed **v176** (444 stdlib fixture dirs) adds the Gemini, IRC,
+The historical P5-M4D kit on seed **v176** (444 stdlib fixture dirs) adds the Gemini, IRC,
 IPP print, and PixelSource screenshot apps. All four are Windows-only
 non-matrix entries; the native example matrix stays **30/30** because the new
 apps transitively include Windows headers through `std_gfx_pal`.
@@ -1012,11 +1023,11 @@ seed v182 was the S10 freeze; all stdlib frozen once per operator approach 1
 apps A0/A0b/A1–A6 and A7 kit/docs are complete (SF1 safe-fixture hygiene
 follows).
 
-Corpus with the v176 seed: **1415 dirs = 1205 OK / 62 GREEN / 148 FAIL / 0 ICE
+Historical corpus with the v176 seed: **1415 dirs = 1205 OK / 62 GREEN / 148 FAIL / 0 ICE
 / 0 CRASH**. The new native app dirs are expected Windows-only native FAILs
 (`z98gem`, `z98irc`, `z98print`, `z98shot`); both credential fixtures classify
-OK. Live Gemini/IRC/CUPS services and real Win98 hardware remain operator-only
-**PENDING**; Wine/Xvfb is evidence only.
+OK. Live Gemini/IRC/CUPS services and real Win98 hardware are operator-only and
+not claimed; Wine/Xvfb is evidence only.
 
 ## Run tests
 
@@ -1226,8 +1237,8 @@ grep -a "^PREFIX:" /tmp/markers.bin | sed 's/PREFIX: *//' | sort -n
 grep -a "^IFST:\|^PBD:\|^EBLK:" /tmp/markers.bin
 ```
 
-Current reference for the `mud_server` capture (seed v179, after Task 41's
-line-drain fix): **5535 lines / 64348 B** (md5
+Historical reference capture for `mud_server` (seed v179, after Task 41's
+line-drain fix; historical, not current seed): **5535 lines / 64348 B** (md5
 `f9be7d6035cb37cf14da632096e1578d`).
 
 

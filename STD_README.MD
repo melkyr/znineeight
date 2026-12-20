@@ -9,6 +9,11 @@ a module. The module sources in `sf/src/std_*.zig` are the source of truth; this
 page is the curated entry point, and each domain has its own detailed doc under
 [`sf/docs/std_lib/`](#domain-docs).
 
+Current release: **Z98 0.30.0 "Ethylenediaminetetraacetic Acid (EDTA)"** (2026-12-20 UTC,
+seed **v183**); see [CHANGELOG.md](CHANGELOG.md) and [RELEASENOTES.md](RELEASENOTES.md).
+Z98 0.30.0 ships Linux/C/source/seed/kit artifacts only; Windows/Win9x compiler binaries are
+waived/excluded (`W32_WAIVER.md`).
+
 Because Z98 has no generics, the library is **concrete**: each function and
 container is written for exact types (`u32`, `[]const u8`, `*void`, …). The
 language surface is slices (`[]u8` / `[]const u8`), optionals (`?T`), error
@@ -63,67 +68,30 @@ const std_crypto = @import("std_crypto.zig"); // equivalent, explicit
 
 ## Shipped seed
 
-The committed seed is **v177** (`release/seed/zig1-seed.tgz`, archive md5
-`e27b9e09b25b351d4692dbf3040edfa5`), with **112** std files (`std.zig` +
-111 `std_*.zig`; by-path **94** = 82 public/core + 11 private `*_pal`
-companions + 1 internal `std_rootca_data` data module) and `lib/manifest.md5`
-md5 `fde259c930ee46e8431bd7f9558afa9e`. The Win9x companion zip is
-`release/seed/zig1_seed_w9.zip` (md5 `5f058ef8ddaa27d90faa95e027e20a30`).
-v177 is the P5 post-M4D OWC/UI repair freeze: the six P5-M4D Part A by-path
-modules `std_ui`, `std_gemini`, `std_irc`, `std_ipp`, `std_ps`, and `std_pwg`
-remain with no new `std.zig` re-exports. The compiler fixed point moves to
-`0e78817e…` via universal emitted-C89 literal chunking (Tasks 2F/2BF);
-`std_pq_test` startup decoding is hardened (Task 3), `<shellapi.h>` precedes
-every hand `Shell_NotifyIconA` declaration (Task 1F), and the shared UI
-substrate lands (Tasks 5-9). The D38 unique top-level constant prefixes
-`UI_MAX_CELLS`, `GFX_MAX_CELLS`, and `QR_MAX_CELLS` are retained (import order
-is not the workaround); the fixture pin is **446 dirs**, the gate is
-**446 dirs / 0 failures**, crosscheck **10/10**, and emit **9/9**. The
-fixed point is
-`0e78817e97d520355ea13406a38c5637`. Hardware performance and
-Win98/OWC/MSVC/live services remain operator-only PENDING (no hardware
-claim). v174 (now superseded) was the P5-M4C Task 15 regression-edge hardening
-(v173 was the Task 9C redirect-hardening fix;
-v172 was the redirect/replay hardening; v171 was the P5-M4C publish-apps
-stdlib freeze carrying the P5-M4B PQ/TLS surface, v170): `std_http.HttpError` adds
-`RedirectDenied` for disallowed host, HTTPS downgrade, hop/loop, missing or
-ambiguous `Location`, and reset failure, and every `Location` form is
-normalized (absolute, protocol-relative, relative, query-only,
-trailing/duplicate slash, dot segments). `std_upload` maps
-`RedirectDenied`/`BadUrl`/`BadHeader`/`TooLarge` to `NonRetryable` and uses a
-fixed `[16]Header` chunk copy (17+ headers rejected before I/O). v173 adds
-initial-host suffix validation, CR/NUL rejection in absolute `Location`,
-trimmed sensitive-header matching, and relative `Location` dot-segment
-normalization. v172 added `std_http` `RedirectPolicy`,
-`TransportFactory`, `ReplaySource`, and `httpRequestBodyRedirectOver` for
-bounded 307/308 body-request redirects (HTTPS/host policy, sensitive-header
-forwarding, reset-before-replay), and `std_upload` added
-`UploadSource.reset_fn`, `UploadRedirect`, and `uploadPutRedirect` for the
-single-PUT IA path. v171 added the three
-by-path modules `std_jsonw` (streaming JSON writer), `std_upload`
-(resumable/chunked upload substrate; 64-bit lengths kept as `lo`/`hi` pairs,
-`TooLarge` at/above 4 GiB for single-PUT uploads, CRC/rollback resume state,
-redacted headers/URLs), and `std_shell_clip` (target-neutral clipboard filter
-with `MAX_CLIP = 32768`). `std_http` adds streaming PUT with
-`Expect: 100-continue`, `std_pngenc` adds fixed-Huffman `encodeCompressed`,
-`std_qr` grows to v4-v6 (exact capacities 78/106/134, `MAX_URL`; 134 accept /
-135 `TooLong`) with every consumer buffer updated, `std_shell` adds
-`clipboardGetText` (bounded `OpenClipboard` retry, 32 KiB cap), the 64-bit
-file-offset behavior is audited/pinned (Windows fixture only), and the
-IA/Bluesky/YouTube credential-hygiene and `--forget` expectations are defined.
-PQ TLS offers hybrid groups `0x11EC`/`0x11EB`, ML-DSA `0x0904..0x0906`, and
-SLH-DSA-SHA2/SHAKE `0x0911..0x091C`; PQ X.509 classifies the 15 CSOR OIDs
-`2.16.840.1.101.3.4.3.17..31` with no AlgorithmIdentifier parameters. The
-classical X25519/P-256/P-384/RSA-PSS and TLS 1.2/1.3 paths are unchanged and
-fail-closed; a handshake chain over 64 KiB (`TLS_HANDSHAKE_MAX = 65536`) is an
-explicit `RecordTooLarge`. The seven new pinned P5-M4C fixtures took the full
-gate to **434 dirs / 0 failures**, crosscheck **10/10**, and emit **9/9**.
-Hardware performance was **PENDING** (no hardware claim). v170 (now superseded)
-was the P5-M4B PQ/TLS constant-collision fix rotation (unique
-`MLKEM_MAX_K`/`MLDSA_MAX_K`/`SLH_MAX_K`/`MLKEM_Q`, compiler defect **D38**);
-v168/v167/v166/v165/v164 were the P5-M4A refinements and PNG/JPEG rotations.
-The historical v174 Win9x companion zip md5 was
-`a24aa9c963fab752a88e7083e7be604d`.
+The committed seed is **v183** (P5M5 post-audit stdlib batch; rotated 2026-12-19
+from packaging base `f8d45462`), shipped with **Z98 0.30.0 "Ethylenediaminetetraacetic Acid
+(EDTA)"** (released 2026-12-20 UTC; Linux/C/source/seed/kit artifacts only; Windows/Win9x
+compiler binaries waived/excluded per `W32_WAIVER.md`).
+- `release/seed/zig1-seed.tgz` archive md5 `87cc316158d6f5c59240387a04c43cda`
+- fixed point / archived binary md5 `f6f7fc8adecc6c38802e2acfa04000aa`
+- Win9x companion `release/seed/zig1_seed_w9.zip` md5 `d458c3babcb71ae0869765dd2f075811`
+- `gen/` 48 `.c` + 49 `.h` (13,488,153 bytes)
+- `lib/` **130** std `.zig` files (`std.zig` + 129 `std_*.zig`; by-path **112** = 94
+  public/core + 17 private `*_pal` companions + 1 internal `std_rootca_data` data module)
+  plus `lib/manifest.md5` md5 `c4d2cc2d2b3cbc662dd9f3d033cb75f0`
+- fixture pin **532 dirs**; fresh v183 gate **532 PASS / 0 FAIL**, crosscheck **10/10**,
+  binding gate 130 std files, emit **9/9**
+- two-hop rebuild closure **hop1 == hop2 == f6f7fc8adecc6c38802e2acfa04000aa**; compiler
+  source is `-fsafe`-clean.
+
+v183 is the P5M5 post-audit stdlib batch, adding `std_xml`, `std_flow`, `std_html`,
+`std_ui_keys`, `std_dav`, `std_ws`, `std_rss`, and `std_epub` (post-audit scratch/index/listing
+fixes) with no new `std.zig` re-exports; the six P5-M4D Part A by-path modules `std_ui`,
+`std_gemini`, `std_irc`, `std_ipp`, `std_ps`, and `std_pwg` remain. The D38 unique top-level
+constant prefixes `UI_MAX_CELLS`, `GFX_MAX_CELLS`, and `QR_MAX_CELLS` are retained. Hardware,
+Win98/OWC/MSVC, and live services remain operator-only and are not claimed. Historical seed
+rotation history (v135-v183) is recorded in `release/seed/CHANGELOG.md`; see `CHANGELOG.md`
+and `RELEASENOTES.md` for the 0.30.0 release details.
 
 **Phase 3.3 HTTP/2 surface.** `std_tls` gains ALPN (`alpn_h2`,
 `tlsAlpnSelected`) and the opt-in `prefer_chacha20` suite/group ordering;
@@ -221,7 +189,7 @@ apply to its modules.
 
 ## Architecture debt and refactor backlog
 
-The library API at seed v176 is stable; architecture cleanup is tracked
+The library API at seed v183 is stable; architecture cleanup is tracked
 separately in [examples/Refactor std-examples.md](examples/Refactor%20std-examples.md).
 That document is read-only audit evidence and a prioritized backlog. It is not
 part of the API contract and does not authorize fixes by itself.
@@ -419,9 +387,15 @@ entry for each public function. Read the one for the job at hand:
   plaintext local state, TOFU replaces chain trust only while
   CertificateVerify/key possession is still verified, and a mismatch is a hard
   block. IRC SASL credentials are plaintext at rest through the shared
-  credential slot with redacted crash text. Seed **v177** carries these
-  modules at 446 stdlib fixture dirs; live services and hardware remain
-  operator-only **PENDING**.
+  credential slot with redacted crash text. Seed **v183** carries these
+  modules at 532 stdlib fixture dirs; live services and hardware remain
+  operator-only and are not claimed.
+- **P5M5 stdlib modules (no dedicated domain doc yet; source of truth
+  `sf/src/std_*.zig`):** `std_xml` resumable pull parser, `std_flow` reader
+  layout/pagination, `std_html` subset parser, `std_ui_keys` shared key
+  constants, `std_dav`, `std_ws`, `std_rss`, and `std_epub` (post-audit
+  scratch/index/listing fixes). They are by-path modules with no new `std.zig`
+  re-exports; seed **v183** carries them at 532 stdlib fixture dirs.
 - [cipher.md](sf/docs/std_lib/cipher.md) — `std_cipher`: ChaCha20, Poly1305,
   ChaCha20-Poly1305 AEAD, AES-128, and AES-128-GCM (const T-tables, GHASH).
 - [ecc.md](sf/docs/std_lib/ecc.md) — `std_ecc`: X25519, P-256

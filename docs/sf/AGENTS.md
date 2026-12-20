@@ -5,6 +5,7 @@
 **Version:** 2.0  
 **Phase:** Self‑Hosted Implementation  
 **Context:** `zig1` is written in Z98, rebuilt from the committed seed `release/seed/zig1-seed.tgz` with `gcc` (zig0 is retired), and emits C89 code for 1998‑era targets.
+**Current Release:** Z98 0.30.0 "Ethylenediaminetetraacetic Acid (EDTA)" (2026-12-20 UTC, seed v183; Linux/C/source/seed/kit artifacts only, Windows/Win9x compiler binaries waived/excluded per `W32_WAIVER.md`).
 **Current Milestone in progress:**
 ---
 
@@ -34,7 +35,10 @@ The agent's mission: **implement `zig1` according to the design intent in `sf/do
 | `sf/docs/tech_docs/INDEX.md` | As-built pipeline/function cross-reference |
 | `docs/superpowers/specs/` | Approved designs for current work |
 | `docs/superpowers/plans/` | Active tracked implementation plans |
+| `RELEASENOTES.md`, `CHANGELOG.md` | Current 0.30.0 release notes and changelog (seed v183) |
 | `archive/zig0/README.md` | Retired bootstrap `zig0` archive layout and status (not an active input) |
+| `archive/zig0/MANIFEST.md` | Retired bootstrap `zig0` archive path/category/checksum manifest |
+| `docs/development/bootstrap-archive-audit.md` | Bootstrap archive, disclaimer, and dependency audit |
 
 The design-intent corpus (`Design_p2.md`, `*_p2.md`, and related docs) lives in
 `sf/docs/initial_design/`; use `sf/docs/tech_docs/INDEX.md` for the current code layout.
@@ -380,7 +384,8 @@ requires a pre-created output directory.
 
 `zig1` is rebuildable **zig0-independently** from the committed rotating seed
 `release/seed/zig1-seed.tgz` (tracked; provenance in
-`release/seed/CHANGELOG.md`). Current seed is **v183**:
+`release/seed/CHANGELOG.md`). Current seed is **v183** (released in Z98 0.30.0
+"Ethylenediaminetetraacetic Acid (EDTA)" on 2026-12-20 UTC):
 
 - archive md5 `87cc316158d6f5c59240387a04c43cda`
 - Win9x companion zip `release/seed/zig1_seed_w9.zip` md5 `d458c3babcb71ae0869765dd2f075811`
