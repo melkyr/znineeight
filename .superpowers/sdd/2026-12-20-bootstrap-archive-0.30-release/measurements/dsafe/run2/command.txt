@@ -1,0 +1,1 @@
+/usr/bin/time -v -o /tmp/rel030_measure/dsafe_2/time.txt /tmp/rel030_build/zig1_5_clean -s0 --dump-c89 --output-dir /tmp/rel030_measure/dsafe_2/out sf/src/main.zig

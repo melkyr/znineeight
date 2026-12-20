@@ -1,0 +1,10 @@
+dump_rc=0
+dump_error_lines=0
+c_total=52
+h_total=51
+c_module=48
+h_module=49
+emission_md5=94cce78edc2e83cee16aab1431e41424
+rc=0
+error_lines=0
+zig1_next_md5=148fd66e61072cf7607f37f33bac09c2

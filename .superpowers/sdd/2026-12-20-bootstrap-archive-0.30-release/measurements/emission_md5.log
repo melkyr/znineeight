@@ -1,0 +1,30 @@
+emission-set md5s (sorted *.c *.h contents, filenames relative)
+dsafe run1 1d2d244b366b0d1b78bba624dd0b6acb
+dsafe run2 1d2d244b366b0d1b78bba624dd0b6acb
+dsafe run3 1d2d244b366b0d1b78bba624dd0b6acb
+dfast run1 94cce78edc2e83cee16aab1431e41424
+dfast run2 94cce78edc2e83cee16aab1431e41424
+dfast run3 94cce78edc2e83cee16aab1431e41424
+ladder0 run1 5dcdd48e83f5e659dafbdf6319917638
+ladder0 run2 5dcdd48e83f5e659dafbdf6319917638
+ladder0 run3 5dcdd48e83f5e659dafbdf6319917638
+ladder1 run1 5dcdd48e83f5e659dafbdf6319917638
+ladder1 run2 5dcdd48e83f5e659dafbdf6319917638
+ladder1 run3 5dcdd48e83f5e659dafbdf6319917638
+ladder2 run1 5dcdd48e83f5e659dafbdf6319917638
+ladder2 run2 5dcdd48e83f5e659dafbdf6319917638
+ladder2 run3 5dcdd48e83f5e659dafbdf6319917638
+ladder3 run1 5dcdd48e83f5e659dafbdf6319917638
+ladder3 run2 5dcdd48e83f5e659dafbdf6319917638
+ladder3 run3 5dcdd48e83f5e659dafbdf6319917638
+ladder4 run1 5dcdd48e83f5e659dafbdf6319917638
+ladder4 run2 5dcdd48e83f5e659dafbdf6319917638
+ladder4 run3 5dcdd48e83f5e659dafbdf6319917638
+ladder5 run1 5dcdd48e83f5e659dafbdf6319917638
+ladder5 run2 5dcdd48e83f5e659dafbdf6319917638
+ladder5 run3 5dcdd48e83f5e659dafbdf6319917638
+ladder6 run1 d41d8cd98f00b204e9800998ecf8427e (no C/H emitted; rc=3 pool limit)
+E zig1_next md5s:
+e run1 148fd66e61072cf7607f37f33bac09c2
+e run2 148fd66e61072cf7607f37f33bac09c2
+e run3 148fd66e61072cf7607f37f33bac09c2

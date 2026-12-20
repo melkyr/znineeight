@@ -1,0 +1,7 @@
+rc=0
+c_total=52
+h_total=51
+c_module=48
+h_module=49
+error_lines=0
+emission_md5=94cce78edc2e83cee16aab1431e41424
