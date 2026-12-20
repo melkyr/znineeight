@@ -27,10 +27,9 @@ exact, verified commands. Do not improvise flags or rediscover linking — copy 
 
 ### Build zig1 (the compiler under test)
 
-zig0 is retired and the old zig0 cycle (`sf/scripts/build_release.sh`,
-`sf/build/out_release/`) no longer builds current `sf/src` — do NOT use it as
-the build path or gate on it. Rebuild from the committed seed with the recipe
-in the next section; that is the only supported path.
+Rebuild from the committed seed with the recipe in the next section; that is
+the only supported path. Retired bootstrap `zig0` material lives in
+`archive/zig0/` (see `archive/zig0/README.md`).
 
 ### Seed model — rebuild zig1 from the committed seed (`release/seed/`) [updated: 2026-12-19 — seed v183]
 
@@ -49,8 +48,8 @@ PE1-001/002/028 fixes; compiler fixed point unchanged. Archived binary md5
 bytes); `lib/` **130** std `.zig` (`std.zig` + 129 `std_*.zig`; by-path **112** =
 94 public/core + 17 `*_pal` companions + 1 internal `std_rootca_data` data
 module) plus `lib/manifest.md5` (per-file std attribution pin, manifest md5
-`c4d2cc2d2b3cbc662dd9f3d033cb75f0`; same module inventory as v182 including
-the P5M5 S2–S9 modules `std_xml.zig`, `std_flow.zig`, `std_html.zig`,
+`c4d2cc2d2b3cbc662dd9f3d033cb75f0`; including the P5M5 S2–S9 modules
+`std_xml.zig`, `std_flow.zig`, `std_html.zig`,
 `std_ui_keys.zig`, `std_dav.zig`, `std_ws.zig`, `std_rss.zig`, `std_epub.zig`,
 with `std_epub.zig` carrying the post-audit scratch/index/listing fixes).
 A rebuild from the committed v183 archive is two-hop
@@ -60,167 +59,7 @@ fixture pin 532 dirs = 522 `repro/mi_matrix/stdlib_*` + 10 `stdlib_test/*`
 (FPE1 added the ui flags panic fixture, FPE2 added the epub workspace fixture);
 crosscheck 10/10; emit 9/9; full fast fixtures 532/0 and safe 529/532 with 3
 pre-existing unrelated safe-trap fixtures; fuzz 5/5 x 10000; perf 6/6.
-v182 (now superseded) was the P5M5 stdlib freeze (label seed v182 (P5M5 stdlib
-batch), packaging base HEAD `c83f120b`, archive md5
-`95757a3d4b47d5902637bdb74376b181`, Win9x zip md5
-`2165a06263e3253fd08109648c0cf6b4`, manifest md5
-`aa808809d6ce8b1bb36579b1b170f9e0`, `lib/` moved 122 -> 130 via the eight
-plan-authorized P5M5 modules, fixture pin 530, corpus 1540 = 1330 OK / 63
-GREEN / 147 FAIL / 0 ICE / 0 CRASH, frozen `frozen_1124.txt` unchanged,
-fixed point unchanged `f6f7fc8a…`).
-v181 (now superseded) moves the fixed point from `d29feed8…` to `f6f7fc8a…` with the F1 C89/OWC
-emitter fixes (G1 declaration-order, G2-a/b/c aggregate zero-init, G2-d
-tagged-union payload zeroing) and adds 27 durable C89 fixtures (corpus 1488 =
-1461 + 27; frozen `frozen_1124.txt` unchanged); the `lib/` payload is unchanged
-at 122 std files; the fixture pin is 478 dirs.
-v180 (now superseded) adds the Windows no-CRT Option B CRT shims (`memmove`,
-`memcmp`, `memchr`, `strcmp`, `strchr`, `strrchr`, `strcpy`, `strncpy`) to the
-emitted `zig_runtime.c`; the compiler fixed point moved from `0e78817e…` to
-`d29feed8…`; the `lib/` payload is unchanged at 122 std files; the fixture pin
-is 478 dirs.
-v179 (now superseded) was the merged P2/TLS stdlib rotation (Tasks 31-35): HTTP/2 transport I/O split,
-endian/state-frame/LineWindow helpers, X.509 parser-table and TLS offer-table
-dedupe, RSA verify and SHA/ML-KEM boundary cleanup, font/QR/clipboard/GFX PAL/GDI
-capture splits, and TLS handshake/chain/KeyUpdate remediation. The compiler is
-unchanged (fixed point stays `0e78817e…`); only the `lib/` payload moved; the
-fixture pin is 478 dirs (the Task 42 full sweep is complete).
-v178 (now superseded) was the Part B P0 stdlib safety rotation (Tasks 21-25):
-subtraction-safe arena/GPA/buffer bounds, upload/crypto contracts, unified HTTP
-transport redirects, small core fixes, and P5-M4D safety residues. The compiler
-was unchanged (fixed point stays `0e78817e…`); the `lib/` payload was 112 std
-files (by-path 94 = 82+11+1); the fixture pin was 449 dirs.
-v177 (now superseded) was the P5 post-M4D OWC/UI repair freeze: universal emitted-C89 literal
-chunking moved the fixed point to `0e78817e…` (Tasks 2F/2BF), `std_pq_test`
-startup decoding is hardened (Task 3), `<shellapi.h>` precedes every hand
-`Shell_NotifyIconA` declaration (Task 1F), and the shared UI substrate lands
-(Tasks 5-9). The six Part A by-path modules `std_ui`, `std_gemini`, `std_irc`,
-`std_ipp`, `std_ps`, `std_pwg` remain, with no new `std.zig` re-exports; the D38
-unique top-level prefixes `UI_MAX_CELLS`, `GFX_MAX_CELLS`, `QR_MAX_CELLS` are
-retained; the fixture pin is 446 dirs, the gate is 446
-dirs / 0 failures, crosscheck 10/10, emit 9/9. Hardware/Win98/OWC/MSVC/live
-services remain operator-only PENDING (no hardware claim). v174 (now
-superseded) was the P5-M4C Task 15
-regression-edge hardening (v173 was the Task 9C
-redirect-hardening fix; v172 was the redirect/replay hardening; v171 was the
-P5-M4C publish-apps stdlib freeze; the P5-M4B PQ/TLS surface is unchanged):
-`std_http.HttpError.RedirectDenied` covers disallowed host, HTTPS downgrade,
-hop/loop, missing/ambiguous `Location`, and reset failure; every `Location`
-form is normalized (absolute, protocol-relative, relative, query-only,
-trailing/duplicate slash, dot segments); `std_upload` maps
-`RedirectDenied`/`BadUrl`/`BadHeader`/`TooLarge` to `NonRetryable` and uses a
-fixed `[16]Header` chunk copy (17+ rejected before I/O). v173 adds
-initial-host suffix validation, CR/NUL rejection in absolute `Location`,
-trimmed sensitive-header matching, and relative `Location` dot-segment
-normalization. v172 added `std_http` `RedirectPolicy`, `TransportFactory`,
-`ReplaySource`, and `httpRequestBodyRedirectOver` for bounded 307/308
-body-request redirects (HTTPS/host policy, sensitive-header forwarding,
-reset-before-replay), and `std_upload` added `UploadSource.reset_fn`,
-`UploadRedirect`, and `uploadPutRedirect` for the single-PUT IA path. v171
-added `std_jsonw`
-streaming JSON writer, `std_upload` resumable/chunked
-upload substrate (`lo`/`hi` 64-bit lengths, `TooLarge` at/above 4 GiB single
-PUT, CRC/rollback resume, redacted headers/URLs), and `std_shell_clip`
-target-neutral clipboard filter (`MAX_CLIP = 32768`). `std_http` adds
-streaming PUT with `Expect: 100-continue`; `std_pngenc` adds fixed-Huffman
-`encodeCompressed`; `std_qr` grows to v4-v6 (capacities 78/106/134, `MAX_URL`)
-with all consumer buffers updated; `std_shell` adds `clipboardGetText`
-(bounded `OpenClipboard` retry, 32 KiB cap). The 64-bit file-offset behavior
-is audited/pinned (Windows fixture only) and the IA/Bluesky/YouTube
-credential-hygiene/`--forget` expectations are defined. The seven new pinned
-P5-M4C fixtures took the full gate to 434 dirs / 0 failures, crosscheck 10/10,
-emit 9/9. Hardware performance was **PENDING** (no hardware claim). The fixed
-point stayed `1a42993a…` and the `lib/` payload remained 106 std files,
-by-path 88.
-v170 (now superseded) was the P5-M4B PQ/TLS constant-collision fix rotation
-(unique `MLKEM_MAX_K`/`MLDSA_MAX_K`/`SLH_MAX_K`/`MLKEM_Q`, ML-DSA
-`sampleInBall` sign-bit capture, compiler defect **D38**; fixed point stayed
-`1a42993a…` at 103 files, by-path 85, 427 dirs / 0 failures).
-v168 (now superseded) was the P5-M4A PNG-scratch rotation.
-v167 (now superseded) was the initial P5-M4A refinements rotation.
-v166 (now superseded) was the D33 decoder-cap workaround: the five
-BMP/PNG/GIF/TGA/PNM decoders rename their `max_pixels` parameter to `max_px` so
-a passed 2M app cap is honored instead of the imported 4M library constant (the
-Z98 `@intCast` name-resolution collision is recorded as D33 in
-`examples/compiler_defects.md`); the fixed point stayed `1a42993a…` at 97 std
-files, by-path 79.
-v165 (now superseded) was the bounded JPEG/fit lifetime rotation: `std_jpeg.decode`
-takes a caller-owned scratch arena for component planes/MCU buffers and writes
-the final RGBA8 (EXIF orientation applied during the final write) to the output
-arena; `std_image.fitCrop` keeps at most one full-size horizontal intermediate
-in scratch and writes the final image to the output arena, so boxH + boxV +
-output are never live together.
-v164 (now superseded) was the banded GDI px present rotation: it enabled
-`1..1600x1200` `gfxPxOpen` while memory mode and `gfxPxAttach` keep 640x480,
-and the px GDI fallback presents in 32-row horizontal bands through a ~200 KiB
-static BGRX DIB instead of a 7.68 MB full-frame buffer.
-v163 (now superseded) first reopened the freeze for the variable-size window
-with a full-frame GDI DIB.
-v162 (now superseded) was the P5-M3 codecs/pixels stdlib freeze: the compiler
-was unchanged (fixed point stays `1a42993a…`) and the `lib/` payload grew to 97
-std files from nine new codec/image/JSON modules (`std_json`, `std_image`,
-`std_zip`, `std_png`, `std_pngenc`, `std_jpeg`, `std_gif`, `std_tga`,
-`std_pnm`), by-path 79.
-v161 (now superseded) is the P5-M2 F1 cdecl-convention rotation: default-cdecl
-Z98 definitions and forward declarations carry `Z98_CDECL`, the two stdlib Win32
-injections use the OWC postfix spelling, and the eight emission pins moved by
-the added token; the `lib/` payload stayed at 88 std files.
-v160 (now superseded) was the Task 11 Win32 binding ownership rotation: the
-compiler was unchanged (fixed point stayed `9b0f17fb…`) and the `lib/` payload
-grew to 88 std files.
-v159 (now superseded) was the M2 bytes-in/bytes-out stdlib rotation: the
-compiler was unchanged (fixed point stays `9b0f17fb…`) and the `lib/` payload
-grew to 85 std files.
-v158 (now superseded) was the T2-1 `std_sntp` budget-elapsed fix rotation: the
-compiler was unchanged (fixed point stays `9b0f17fb…`) and the 76-file `lib/`
-set was carried forward. v157 (now superseded) was the M1 trusted-base stdlib
-rotation: the compiler was unchanged (fixed point stays `9b0f17fb…`) and the
-`lib/` payload grew to 76 std files.
-v156 is the F10 D31 / F11b quality-remediation rotation: the shared array-copy
-sink transport now covers C-adjusted parameters, indexed/field/global rows,
-pointer and pointer-to-array destinations, tagged/untagged union payloads, and
-the Z98-only async row source; F11b adds one shared `resolveFieldDesignator`,
-one array-copy preflight, fail-closed non-array field sources, scratch-writer
-hardening, and the bounded M-6/M-7 merges. F2/F9 source forms are unchanged.
-The fixed point moved from v155 `edaa9547…` to `9b0f17fb…`; the eight emission
-pins are unchanged because no stored-source emission moved (table below).
-Corpus is `1306 = 1118 OK / 62 GREEN / 126 FAIL / 0 ICE / 0 CRASH` (class md5
-`528bdbe99f1d47abc2dbd1f5df0ea978`); frozen-1124 is
-`74aa4b134b557299dd1b40ab31a7f582` with zero movers. D29 and D30 remain open.
-Operator OWC 1.9 / MSVC 6 / MinGW GCC 3.4.2 P4 / Win98 hardware evidence is
-pending; Wine is supporting evidence only.
-v155 (now superseded) was the F9 array-value generalization rotation:
-array-field and deref returns, optional returns, array parameters and call
-arguments, nested arrays, and async array stores share the F2 structural
-copy/ABI transport; F2's original local-source shapes were correct and are
-unchanged, so F9 extends coverage, not a rebaseline. It moved the fixed point
-from v154 `0ed51f64…` to `edaa9547…`.
-v154 (now superseded, provisional) was the compiler critical-defect fixes
-rotation: F1 nested/indexed-base array lvalues, F2/F2a array-by-value
-transport, F3 untyped nested array field materialization, F4/F4b function
-aliases, F5 zero-length array consts, F6 explicit `Z98_CDECL` on bare function
-pointers, F7 header-visible mapped stdcall direct calls, F8 `*_os` provider +
-D23 negative + F6 baseline refs, and H/Task 14a header-declared same-module
-extern aliases; it moved the fixed point from v153 `a2fc8105…` to `0ed51f64…`
-and the eight emission pins moved only by F6's `Z98_CDECL` token.
-v153 (now superseded) was the stdlib paint/present non-565 GDI fix rotation:
-it restored the format gate (DD only for a 565 primary, GDI otherwise) and
-carried the optimized `pxGdiPresent565` 565 -> 32bpp BGRX DIB path; the
-compiler source was unchanged, so the fixed point stayed `a2fc8105…`.
-v152 (now superseded) was the stdlib paint/present rotation:
-`scripts/seed/archive_seed.sh` packages every current `sf/src/std*.zig`
-dynamically in `LC_ALL=C` sorted order, so the archive `lib/` grew from 65 to
-69 files and carried the updated gfx modules.
-v151 (now superseded) was the Windows console prelude-guard rotation: it
-supersedes v150 (which was cut before the Task 3b-H prelude-guard fix) and
-carries the `c89_emit` console prelude macro guards for console+`std_net`
-modules, so OWC no longer fails there; the fixed point moved from
-`0f72ce60…` to `a2fc8105…`, and `lib/` remained 65.
-v150 (now superseded) was the Win9x `-osw` emission-restore rotation: the
-`c89_emit` error-union main-wrapper declaration-order fix (strict C89), the
-sema module-member `error[3060]` diagnostic, and the current `lib/` (including
-`std_dinput.zig`/`std_dinput_pal.zig` with `dinputPollRaw`/`pollRaw`). v149 was
-the std-only Phase 4 P3 final-review rotation; its narrative and fixed-point
-history remain in `release/seed/CHANGELOG.md`.
+Superseded seed rotation history is recorded in `release/seed/CHANGELOG.md`.
 
 
 **Win9x companion zip:** `release/seed/zig1_seed_w9.zip` unpacks to
@@ -422,7 +261,7 @@ stack per expression level. `repro/mi_matrix/emission_sibling_payload_xmod` (the
 
 ### Compile + RUN a program (repro or example) with zig1  — VERIFIED RECIPE
 ```bash
-# the gate compiler is the seed-built zig1; sf/build/out_release/zig1 is retired (cannot build)
+# the gate compiler is the seed-built zig1
 bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/z9_seed
 /tmp/z9_seed/zig1_5_clean --dump-c89 <FILE.zig> > /tmp/x.c 2>/tmp/x.err ; echo "dump rc=$?"
 gcc -m32 -std=c89 -Wno-long-long -Wno-pointer-sign -I sf/src/include \
@@ -434,9 +273,8 @@ gcc -m32 -std=c89 -Wno-long-long -Wno-pointer-sign -I sf/src/include \
 - **Default safety mode is `-fsafe`.** A user program's emitted C includes the six check guards, so it
   differs from the `-ffast` compiler self-emission. Pass `-ffast` to `zig1` to reproduce pre-C89-AHEAD
   emitted C. No new link flags are needed — `pal_trap()` lives in the already-linked `zig_pal.c`.
-- For **mud_server** add `sf/src/include/net_runtime.c` ONLY when building the pre-F6
-  `examples/zig0/mud_server` bootstrap example — the migrated `examples/z98/mud_server`
-  (std_net) links WITHOUT it (F6).
+- For **mud_server**, `examples/z98/mud_server` (std_net) links WITHOUT
+  `net_runtime.c`.
 - For a **no-`main` repro** (compile-only, no link/run) use `gcc -m32 -std=c89 -c ... -o /dev/null`.
 - **[updated: 2026-08-14] examples/repros now use bare `@import("std")`**, resolved
   via the search path: (1) importer's dir, (2) `-I`/`--lib-dir` dirs in CLI order, (3) the default
@@ -460,9 +298,9 @@ output directory.
 
 ### Windows (`-osw`) build — Win9x target; every `std` import emits `std_net`, so link `-lwsock32`  [updated: 2026-09-30]
 
-On seed v89 the `std` re-export pulls `std_net` in, so **every** `@import("std")` program — even a stdio-only one such as `docs/sf/manuals/src/vol3/hello.z98` — emits **`std_net_*.c/.h`** and its mingw link **needs `-lwsock32`** (without it: `undefined reference to '_imp__recv@16'` / `'_imp__WSAStartup@8'`). This is consistent with the `std_net` use-site-cast note above; the earlier "EMITEMIT prunes `std_net` from a never-net `std` import" claim does not hold for the seed-v89 re-export.
-- `net_prelude.h` is now **emitted into the output dir by the compiler** (self-contained emission, alongside `zig_compat.h`/`zig_runtime.h`/`zig_runtime.c`/`zig_pal.c`/`c_exit.c`); it resolves via `-I .` in the dump dir. It is no longer pulled from `sf/src/include`. (The pre-EMITEMIT header-location note is superseded: `net_prelude.h` is now emitted, while link-time `-lwsock32` is still needed by every `std` importer on seed v89.)
-- **PROBE (re-measured 2026-09-30, seed v89):** never-net `repro/mi_matrix/std_import_bare_xmod` `-osw` **does** emit `std_net_*.c/.h`; mingw link **without** `-lwsock32` FAILS (`undefined reference to '_imp__recv@16'`), **with** rc=0. `docs/sf/manuals/src/vol3/hello.z98` (only `std.io.print`) behaves identically. Net `repro/mi_matrix/net_bind_startup_xmod` likewise emits `std_net` and needs `-lwsock32`.
+The `std` re-export pulls `std_net` in, so **every** `@import("std")` program — even a stdio-only one such as `docs/sf/manuals/src/vol3/hello.z98` — emits **`std_net_*.c/.h`** and its mingw link **needs `-lwsock32`** (without it: `undefined reference to '_imp__recv@16'` / `'_imp__WSAStartup@8'`).
+- `net_prelude.h` is **emitted into the output dir by the compiler** (self-contained emission, alongside `zig_compat.h`/`zig_runtime.h`/`zig_runtime.c`/`zig_pal.c`/`c_exit.c`); it resolves via `-I .` in the dump dir. It is not pulled from `sf/src/include`, while link-time `-lwsock32` is still needed by every `std` importer.
+- **PROBE:** never-net `repro/mi_matrix/std_import_bare_xmod` `-osw` **does** emit `std_net_*.c/.h`; mingw link **without** `-lwsock32` FAILS (`undefined reference to '_imp__recv@16'`), **with** rc=0. `docs/sf/manuals/src/vol3/hello.z98` (only `std.io.print`) behaves identically. Net `repro/mi_matrix/net_bind_startup_xmod` likewise emits `std_net` and needs `-lwsock32`.
 - The emitted companion `build_target.sh` sets `LIBS="-lwsock32"` in its mingw branch for every `std`-importing program (the `.bat`/owc scripts likewise on `-osw`); prefer it:
 ```bash
 cd /workspace/znineeight
@@ -572,18 +410,10 @@ Default `-s0` = all on disk. Deactivation order (oldest-spill-first): **S-AST �
 S-RES → S-SIDE → S-EXTRA** — `-s1` moves AST to RAM, `-s2` also LIR, ... `-s6` = all RAM (no spill
 files). S-EXTRA is the AST index-side `extra_children`/`extra_ranges` write-through pool pair
 (`.zig1_extra_ec.tmp` / `.zig1_extra_er.tmp`). Higher `-s` = more RAM, less disk I/O; emission is
-**byte-identical in every mode** (same data, different storage). **Current v156 `-s0` (Task
-24b):** pool=20358K (19.9 MB, all disk). **Historical v137 spill ladder
-(unchanged from v135/v136 — same fixed point `cf68f192…`; the numbers were measured on the v135
-seed on 2026-11-05, not re-measured for v136 or v137):** `-s0` pool=18677K (18.2 MB, all disk);
-`-s1` pool=50421K (49.2 MB); `-s2`/`-s3` pool=119477K (116.7 MB); `-s4` pool=123573K
-(120.7 MB); `-s5` pool=126645K (123.7 MB); `-s6` pool=131765K (128.7 MB, all RAM). `-s0`
-and `-s1` fit the 64 MB `-mm` default; `-s2`–`-s5` must be paired with `-mm128`, and
-**`-s6` now needs `-mm160`** (its pool exceeds 128 MB; `-mm128` ICEs with rc=3). Historical v123
-ladder (fixed point `2fc64ffe…`, measured 2026-10-27): `-s0` pool=18416K; `-s1` 51407K;
-`-s2`/`-s3` 120400K; `-s4` 124496K; `-s5` 127568K; `-s6` 130640K. Historical (superseded): seed v89 ≈
-20.6/57.4/…/130.6 MB pool; `553a39b4…` ≈ 13.8/33.1/70.0/73.0/74.0/77.0 MB;
-M1 `21c957…` `-s0` pool=18871K. Range 0..6; bare
+**byte-identical in every mode** (same data, different storage). Measured `-s0`
+(Task 24b): pool=20358K (19.9 MB, all disk). `-s0` and `-s1` fit the 64 MB
+`-mm` default; `-s2`–`-s5` must be paired with `-mm128`, and **`-s6` needs `-mm160`**
+(its pool exceeds 128 MB; `-mm128` ICEs with rc=3). Range 0..6; bare
 `-s` / non-digit / out-of-range (`-s7`) error rc=1. Per-level smoke: `.zig1_ast.tmp` absent at
 `-s1`, `.zig1_lir.tmp` absent at `-s2`, ..., `.zig1_extra_ec.tmp`/`.zig1_extra_er.tmp` absent at
 `-s6` — the spill-file ladder is the mode marker.
@@ -610,7 +440,8 @@ for f in DIR/*.c; do gcc -m32 -std=c89 -Wno-long-long -Wno-pointer-sign -I sf/sr
   ```
 - **Green-guards are a distinct bucket**: a valid program CORRECTLY rejected by the frontend with the
   documented `error[3000]` diagnostic and 0 `.c` emitted is a green-guard (correct rejection matching
-  the zig0 oracle), counted SEPARATELY from FAIL; a green-guard moving to OK/FAIL is a regression.
+  the frozen classification baseline in `EXPECTED_FAIL.md`), counted SEPARATELY from FAIL; a
+  green-guard moving to OK/FAIL is a regression.
   (See EXPECTED_FAIL.md "Green-guards" section.)
 
 
@@ -621,9 +452,8 @@ statement handler stored in `AnalyzerContext.on_stmt_cb` (`sf/src/analyzer.zig:3
 
 ### Byte-identical gate (mud / gol / lisp / json) — z98-only, self-consistency check
 
-Gate entries (`examples/z98/` paths, NOT `examples/zig0/`). The gate compiler is the
-**seed-built `zig1`** — the release path is retired (`sf/build/out_release/zig1` does not exist
-and cannot build current `sf/src`; zig0 aborts), so build the seed first:
+Gate entries are `examples/z98/` paths. The gate compiler is the
+**seed-built `zig1`**, so build the seed first:
 ```bash
 bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/z9_seed
 # <mode> = -fsafe (default) or -ffast; <ENTRY> = the examples/z98 gate program
@@ -631,8 +461,7 @@ bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/z9_seed
 diff /tmp/ref.c /tmp/new.c   # compare against reference (ref.c captured at prior gate baseline)
 /tmp/z9_seed/zig1_5_clean <mode> --dump-c89 <ENTRY> | md5sum   # compare to the 8-pin table below
 ```
-This is the command that reproduces the 8-pin table below (the retired
-`sf/build/out_release/zig1` path is NOT used by any current gate).
+This is the command that reproduces the 8-pin table below.
 
 **Gate-program runtime outputs** (stable byte-identity reference; runtime behavior is the gate — dump byte-identity alone is not sufficient):
 - `game_of_life` (100 generations) stdout: `fcbf7e7cead5082f0a8caadd5a8f0ff9`
@@ -641,24 +470,10 @@ This is the command that reproduces the 8-pin table below (the retired
 - `mud_server` server stdout: `66c8f0abb926cca7baf9a0d1692ab318` / client bytes: `93147d0f0bbd983a9d844fea8b7a6fa7` (canonical session via `demo/session.sh`, rc 0)
 - `scripts/closeout/verify_upgraded.sh` runs the whole battery and prints `CLOSEOUT OK` (A1-A5, B1-B7) on success.
 
-**8-pin table (current; seed v183 (P5M5 post-audit stdlib batch) re-baseline, operator-authorized in A7).** The v181 rotation
-re-measured these pins against the v181 seed-built compiler after the F1 C89
-fixes; only the `mud_server` and `game_of_life` `-ffast` pins moved (all
-`-fsafe` pins and the `lisp_interpreter_curr`/`json_parser` fast pins were
-unchanged from the v179 P2/TLS re-baseline). The committed seed v182/v183
-`lib/` (S1-S9 stdlib modules) deterministically moves all eight pins with no
-compiler fixed-point movement; A7 re-baselined only the table/gate pins to the
-observed seed v183 values under operator ruling (no gate rerun per ruling;
-post-v183 corpus/frozen/compiler-gate evidence from the A7 run reused).
-Historical note: the v161 rotation moved all eight pins by the `Z98_CDECL` token added to
-default-cdecl definitions and forward declarations plus the two frozen postfix
-stdlib injection spellings; F6/D22 first moved them at v154. Measured with the
-seed-built compiler from the repo root with relative entry paths:
-`<seed-built zig1_5_clean> <mode> --dump-c89 <ENTRY> | md5sum`. Pin values are
-**compiler-build dependent**; compare only same-build runs. A pre-v178
-measurement mismatch (pristine v177 emitted mud `796cf4…`, gol `84315f…`, lisp
-`9d0d44…`, CWD-invariant) is recorded in the Part B P0 STOP report; it caused no
-gate failure, and the v179 std-only rotation re-baselined the table at that rotation.
+**8-pin table (current; seed v183 (P5M5 post-audit stdlib batch) re-baseline, operator-authorized in A7).**
+Measured with the seed-built compiler from the repo root with relative entry
+paths: `<seed-built zig1_5_clean> <mode> --dump-c89 <ENTRY> | md5sum`. Pin
+values are **compiler-build dependent**; compare only same-build runs.
 
 | Entry Path | `-fsafe` md5 (authoritative) | `-ffast` md5 |
 |---|---|---|
@@ -747,12 +562,13 @@ immediately before each edit; edit bottom-to-top). No `sed`/python/bulk transfor
 ---
 
 
-### Canonical Examples vs Legacy Oracle Examples
+### Canonical Examples
 
 - **Canonical examples** live under `examples/z98/` and use current Z98 syntax
   (`@cInclude` + `extern fn`).
-- `examples/zig0/` is legacy oracle material only; do not use it as the current
-  build/example reference.
+- Retired bootstrap oracle examples are preserved in the archive (see
+  `archive/zig0/README.md`); they are historical inspection material only and
+  not active build/example inputs.
 - **App entries (matrix 30/30):** `examples/z98/z9git` (local/`file://` +
   smart HTTP(S) clone/log/checkout, shallow/partial/resume; gate
   `tests/tier_git.sh`) and `examples/z98/z9zstddecomp` (`std_zstd` frame/dict
@@ -803,7 +619,7 @@ contains its own build scripts and runtime support; prefer
 ### Build mud_server
 
 Use the same `-fsafe -o <out>` + `build_target.sh linux` recipe on
-`examples/z98/mud_server/main.zig`. There is no current zig0 build cycle.
+`examples/z98/mud_server/main.zig`.
 
 ### Build z9gb (P5 SM83 dynarec)
 
@@ -1059,7 +875,7 @@ natively (corpus OK); `z98clip` and the window-bearing `qrtool --show` are
 Windows-only. The native example matrix stays **30/30**.
 
 ```bash
-ZIG=${ZIG:-/tmp/p5m4c_work/zig1_5_clean}
+ZIG=${ZIG:-<out_dir>/zig1_5_clean}
 ZIG=$ZIG OUT=/tmp/p5m4c_arch  sh examples/z98/z98arch/tests/tier_arch.sh
 ZIG=$ZIG OUT=/tmp/p5m4c_sky   sh examples/z98/z98sky/tests/tier_sky.sh
 ZIG=$ZIG OUT=/tmp/p5m4c_up    sh examples/z98/z98up/tests/tier_up.sh
@@ -1106,7 +922,7 @@ shipped. Live archive.org/bsky.social/YouTube acceptance, OAuth consent, real
 Win98 tray/menu/QR/clipboard behavior, and hardware are operator-only
 **PENDING**; Wine/Xvfb is evidence only.
 
-Kit: `ZIG=/tmp/p5m4c_work/zig1_5_clean bash
+Kit: `ZIG=<out_dir>/zig1_5_clean bash
 scripts/win32_cross/prepare_p5_all_kit.sh` emits source-only z98view, z98wall,
 z98res, z98drop, z98arch, z98sky, z98up, z98clip, qrtool, z98tls, tls_demo, and
 optional z98zip (12 apps, 72 manifest variants); every MinGW wrapper builds and
@@ -1118,7 +934,7 @@ z9dbg z9edit z98drop z98res z98shot z98view z98wall z98zip`) is **30/30 PASS**.
 Corpus with the v174 seed:
 
 ```bash
-ZIG=/tmp/p5m4c_work/zig1_5_clean
+ZIG=<out_dir>/zig1_5_clean
 bash scripts/corpus/classify "$ZIG" /tmp/p5m4c_corpus.txt
 ```
 
@@ -1128,9 +944,8 @@ M4C-related new dirs classify as expected: `stdlib_http_put_xmod`,
 `stdlib_qr_large_xmod`, `stdlib_upload_xmod`,
 `stdlib_clipboard_filter_xmod`, `win_m4c_file64_xmod`, `z98arch`, `z98sky`, and
 `z98up` are OK; `win_m4c_clipboard_xmod` and `z98clip` are Windows-only native
-FAILs. Historical v170 M3/M4A counts stay historical. Operator checklist:
-`lin_bin/cookbook.md`. Real Win98/hardware remains **PENDING**; Wine/Xvfb is
-evidence only.
+FAILs. Operator checklist: `lin_bin/cookbook.md`. Real Win98/hardware remains
+**PENDING**; Wine/Xvfb is evidence only.
 
 ### Build P5-M4D native clients (z98gem, z98irc, z98print, z98shot)
 
@@ -1140,7 +955,7 @@ non-matrix entries; the native example matrix stays **30/30** because the new
 apps transitively include Windows headers through `std_gfx_pal`.
 
 ```bash
-ZIG=${ZIG:-/tmp/p5m4d_t14b_work/zig1_5_clean}
+ZIG=${ZIG:-<out_dir>/zig1_5_clean}
 ZIG=$ZIG OUT=/tmp/p5m4d_common sh examples/z98/common/tests/tier_common.sh
 ZIG=$ZIG OUT=/tmp/p5m4d_uigfx  sh examples/z98/common/tests/tier_ui_gfx.sh
 ZIG=$ZIG OUT=/tmp/p5m4d_gem    sh examples/z98/z98gem/tests/tier_gem.sh
@@ -1184,7 +999,7 @@ TARGET=repro/mi_matrix/cred_hygiene_good_xmod sh scripts/check_credential_hygien
 TARGET=repro/mi_matrix/cred_hygiene_bad_xmod  sh scripts/check_credential_hygiene.sh  # exit 1
 ```
 
-Kit: `ZIG=/tmp/fpe2_seed/zig1_5_clean bash
+Kit: `ZIG=<out_dir>/zig1_5_clean bash
 scripts/win32_cross/prepare_p5_all_kit.sh` emits the 20-app seed v183 (P5M5
 post-audit stdlib batch) kit (source z98view, z98wall, z98res, z98drop, z98arch,
 z98sky, z98up, z98clip, qrtool, z98tls, tls_demo, z98gem, z98irc, z98print,
@@ -1200,9 +1015,8 @@ follows).
 Corpus with the v176 seed: **1415 dirs = 1205 OK / 62 GREEN / 148 FAIL / 0 ICE
 / 0 CRASH**. The new native app dirs are expected Windows-only native FAILs
 (`z98gem`, `z98irc`, `z98print`, `z98shot`); both credential fixtures classify
-OK. Historical v174 counts stay historical. Live Gemini/IRC/CUPS services and
-real Win98 hardware remain operator-only **PENDING**; Wine/Xvfb is evidence
-only.
+OK. Live Gemini/IRC/CUPS services and real Win98 hardware remain operator-only
+**PENDING**; Wine/Xvfb is evidence only.
 
 ## Run tests
 
@@ -1342,7 +1156,7 @@ requires it to pass.
 ## Debug with GDB on the seed-built compiler
 
 The current compiler is `<out_dir>/zig1_5_clean` from
-`scripts/seed/build_from_seed.sh`; `sf/build/out_release/zig1` is retired.
+`scripts/seed/build_from_seed.sh`.
 
 ### Emit + build with debug symbols
 ```bash
@@ -1461,10 +1275,6 @@ time chasing them.
 corpus classification, pinned goldens, and the seed/fixed-point closure; emitted
 C is not byte-compatible with legacy zig0 output.
 
-## Memory Recall (DEPRECATED — use mnemoria instead)
-
-Deprecated memory recall is not functional anymore.
-Use Mnemoria below.
 ## Memory Recall via Mnemoria
 
 Memories live in `.opencode/memory/` (managed by mnemoria; do NOT edit manually).
@@ -1483,33 +1293,7 @@ mnemoria --path .opencode/memory ask "What issues were found?"
 
 # Recent timeline
 mnemoria --path .opencode/memory timeline --limit 10
-
-# Filter by agent (legacy memories stored under two agents):
-mnemoria --path .opencode/memory search --agent legacy-zni "keyword"
-mnemoria --path .opencode/memory search --agent legacy-deleted "keyword"
-
-# View timeline for specific agent
-mnemoria --path .opencode/memory timeline --agent legacy-zni --limit 5
 ```
-
-### Legacy Agent Names
-
-| agent_name | Content | Count |
-|---|---|---|
-| `legacy-zni` | Active memories from pre-migration logfmt system | 1,498 entries |
-| `legacy-deleted` | Previously deleted/forgotten memories, retained for reference | 431 entries |
-
-### Type Mapping (logfmt types → mnemonia entry_type)
-
-| logfmt type | mnemonia entry_type |
-|---|---|
-| learning | discovery |
-| decision | decision |
-| plan | intent |
-| blocker | problem |
-| pattern | pattern |
-| context | discovery |
-| preference | discovery |
 
 ### Adding New Memories
 
@@ -1521,7 +1305,7 @@ mnemoria --path .opencode/memory add \
   "Detailed content here"
 ```
 
-> **Full reference:** `docs/sf/AGENTS.md` Section 9 covers all conventions, agent naming, and usage patterns in detail.
+> **Full reference:** `docs/sf/AGENTS.md` §8 (Session Memory Persistence) is the canonical reference for memory conventions, entry types, and usage patterns.
 
 > **Memory store location (IMPORTANT — do not create a stray store):** the real,
 > populated memory database lives at **`.opencode/memory`** (~2,100+ entries).
