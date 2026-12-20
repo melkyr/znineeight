@@ -6,6 +6,264 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.30.0] - "Ethylenediaminetetraacetic Acid (EDTA)"
+
+Released 2026-12-20 (UTC). This release supersedes 0.21.2 and rolls up seed
+rotations v135-v183 (49 rotations, 2026-11-04 through 2026-12-19), the retired
+`zig0` bootstrap archive and repository tidy, and the v183 release artifacts.
+The audited range since the 0.21.2 boundary (`a7f0d6eff`, 2026-11-04) contains
+1,245 commits (1,223 non-merge + 22 merges) over 46 days. The compiler fixed
+point moves to seed **v183**
+(`f6f7fc8adecc6c38802e2acfa04000aa`). Z98 0.30.0 ships Linux/C/source/seed/kit
+artifacts only; Windows/Win9x compiler binaries are excluded by an
+operator-signed waiver dated 2026-12-20.
+
+### Added
+- **Seed v183 (P5M5 post-audit stdlib batch)** committed: rotation date
+  2026-12-19, packaging base `f8d45462`; fixed point / seed binary md5
+  `f6f7fc8adecc6c38802e2acfa04000aa`; archive md5
+  `87cc316158d6f5c59240387a04c43cda`; Win9x companion zip md5
+  `d458c3babcb71ae0869765dd2f075811`; `gen/` 48 canonical `.c` + 49 canonical
+  `.h` (13,488,153 bytes); `lib/` 130 std `.zig` files with manifest md5
+  `c4d2cc2d2b3cbc662dd9f3d033cb75f0`; fixture pin 532 directories. The v135 ->
+  v183 rotations grew `lib/` from 51 to 130 std files. The Win9x companion
+  `build_target_crt.bat`/`build_owc_crt.bat` builds are static-CRT (no
+  `msvcrt.dll`) and the compiler source is `-fsafe`-clean; no-CRT `zig1` remains
+  deferred to `asm_x86` (emitted programs still default to no-CRT).
+- **P5M5 stdlib batch**: `std_xml` resumable pull parser; `std_flow` reader
+  layout/pagination; `std_html` subset parser; `std_ui` progress/table/tree/pager
+  widgets plus shared key constants; `std_dav`, `std_ws`, `std_rss`, and
+  `std_epub`; `std_http` auth/status/redirect/417 helpers and fixed 32 KiB
+  transport buffer; `std_time` RFC1123/RFC3339 parsers; plus gates, fuzz, and
+  perf fixtures.
+- **P5M5 apps and A-series completion**: A0 `z9gem` live Gemini request send
+  fix and A0b real-site live Gemini navigation verification; A1 `z98dav`
+  CLI/WebDAV client with credential redaction and A2 dual-pane commander; A3
+  `z98feed` store/refresh service and A4 list/preview reader UI; A5 `z98epub`
+  EPUB import/library store and A6 library/paginated reader UI; A7 20-app kit,
+  docs, and final verification. The v183 kit has 20 apps, 20 prebuilt EXEs, 120
+  wrappers, and 2,238 generated C/H files (`z98-0.30.0-p5-kit.zip`, 3,049 files
+  excluding `.build`).
+- **Phase 3 missing libraries and stdlib/app work (v136-v141)**: `std_zstd`
+  dictionaries and frame content-size helper; `std_deflate` zlib/deflate
+  inflate; `std_http` POST/streaming sink/GET/body helpers/EOF flush;
+  crypto/checksum performance work (GHASH, SHA-1, SHA-256/512, BLAKE2s, MD5,
+  ChaCha20, CRC32, deflate, adler32); `z9zstddecomp`; `z9git` object store,
+  smart HTTP, resumable clone, and bounded memory; `tls_demo` HTTPS POST; and
+  `z9torr` scheduler/verification improvements.
+- **Phase 3.1 general-purpose allocator**: portable page allocator, TLSF small
+  tier, medium page free lists, large objects/profiles/stats/resize, safe
+  checks/decommit, `std.pool`, limited GPA-aware analyzer, integration/docs, and
+  gates.
+- **Phase 3.3 HTTP/2 client**: TLS ALPN negotiation, HPACK codec, HTTP/2 frame
+  codec, connection/streams/flow control, body API, local h2 integration
+  coverage, and graceful/force close hardening.
+- **Phase 4 `z9gb` Game Boy emulator**: headless deterministic platform, DMG
+  core/PPU/APU/MMU/MBC/timer/saves, CGB banking/palettes/double-speed/HDMA/APU,
+  SM83 x86 dynarec with interpreter fallback, Win32 backend with GDI/waveOut
+  fallbacks, and compatibility fixes (VBlank/joypad IRQ, MBC7, MBC5 rumble,
+  coverage stats, configurable keymap, explicit `--frames`).
+- **Undersanded game example M1-M15 plus partial M16**: content/data/save/UI/
+  economy/combat/audio/options/assets/boss/score/balance milestones plus partial
+  Win9x hardware UX/perf work; complete M16 hardware signoff is not claimed.
+- **P5 M1 trusted base (v157-v158)**: `std_time` UTC/civil, `std_sntp`,
+  `std_state` CRC rollback writer, `std_time_sync`, `std_rootca` bundle/time
+  gate, `std_qr` encoder, `std_bmp` writer, `z98time` clock rescue, and
+  `qrtool`.
+- **P5 M2 bytes-in/out (v159-v160)**: `std_http1`, `std_multipart`, `std_path83`,
+  `std_shell`, `std_resident`, `std_wsa_async`/`std_net` TCP extension,
+  `std_gdi_capture`, Win32 binding ownership, `z98shot`, `z98drop`, and
+  `z98res`.
+- **P5 M3 codecs/pixels (v162-v166)**: `std_json` parser, `std_image`/font,
+  gzip/`std_zip`, `std_bmp` read, `std_png`/`std_pngenc`, `std_gif`,
+  `std_tga`/`std_pnm`, baseline JPEG decoder, `z98view`, `z98wall`
+  (composition/collection/cache/HTTPS/resident/calendar), and optional `z98zip`.
+- **P5 M4A/M4B (v167-v170)**: scaled JPEG/PNG decode/downscale, resident
+  launcher/LAN address, metadata-first fetch, worker/resident wall; PQ TLS
+  (`SHAKE`/Keccak, ML-KEM, ML-DSA, SLH-DSA, AES-256-GCM/SHA-384, PQ X.509 OIDs,
+  RSA-PSS, hybrid PQ TLS/HRR), `z98tls --probe`, and PQ Win9x kit.
+- **P5 M4C/M4D (v171-v177)**: publish/upload substrate (`std_jsonw`, PNG enc,
+  larger QR, uploads/redirects/credentials/clipboard), `z98arch`, `z98sky`,
+  `z98up`, `z98clip`, photo ingest; M4D `std_ui` contracts/dock/diff/scroll/
+  widgets/modals, `std_gfx` scroll, TLS TOFU/line reader, 100-continue/IPP,
+  `std_gemini`/`std_irc`/`std_ipp`/`std_ps`/`std_pwg`, app-common UI/
+  PixelSource, and `z98gem`/`z98irc`/`z98print`/`z98shot` integration.
+- **Hardware/OWC and IRC/Gemini/print fixes (v180-v181)**: no-CRT CRT shims
+  (`fix(emit): add no-CRT CRT shims`, seed v180); G1 declaration-order
+  struct-field array zeroing; G2-a/b/c aggregate zero-init; G2-d tagged-union
+  array payload zeroing; strict-C89/OWC generated-C gate extension; authorized
+  F1 fast depth pin rebaseline; IRC local echo/help/`/list`; Gemini TOFU/status/
+  help; `z98print` F1 help; and v181 kit regeneration.
+
+### Changed
+- **Bootstrap archive and repository tidy (Tasks 1-8)**: complete bootstrap
+  classification, disclaimer, and dependency audit; 888 tracked bootstrap-era
+  files moved byte-unchanged to `archive/zig0/` with
+  `archive/zig0/README.md`, `archive/zig0/MANIFEST.md`, and checksums
+  (`docs/reference/Caveats_and_Workarounds.md` split: original bytes archived,
+  current self-host sections kept active); tracked
+  `scripts/release/check_repo_hygiene.sh` gate with self-tests; active script
+  defaults require explicit compiler paths; active references rewritten to
+  current or `archive/zig0/...` targets; canonical disclaimer added to 685
+  active docs (671 files touched); `docs/sf/AGENTS.md` and
+  `docs/sf/QUICK_REF.md` amended to post-bootstrap v183 truth.
+- **Release preparation (Tasks 9-11)**: evidence audit of post-0.21.2 commits
+  through audit HEAD `2d9879c58`; fresh v183 measurements and release gates
+  under `.superpowers/sdd/2026-12-20-bootstrap-archive-0.30-release/`; staged
+  Linux/C/source/seed/kit artifacts plus manifest and waiver under git-ignored
+  `release/staging/0.30.0/`.
+- **stdlib paint/present and graphics path**: px row/span fill/blit, cell
+  present/clear fast path, run-based cell text, px glyph runs/present policy,
+  direct-consumer runner/app perf tracking, and non-565 GDI present fix.
+- **Documentation/lifecycle truth-ups**: Phase 3.5 language-spec/tech-doc/
+  manual refresh; manual presentation/structure refinement (fixed CSS1/table
+  frame, generated includes, source-label audit, palette/sidebar fixes); and
+  app/kit README/WIN98 and handoff docs.
+
+### Fixed
+- **PE1 audit and FPE1-FPE3 fixes**: 27 PE1 findings triaged; FPE1 stdlib
+  non-EPUB fixes (XML alloc/declaration/caps, HTML raw href/hidden handling, WS
+  post-close/`key_out`, RSS allocation reuse, HTTP auth wipe/overflow guard, DAV
+  redirect mapping/docs, UI flags contract, cleanup); FPE2 `std_epub`
+  transient/reusable scratch, validated listing/index reuse, O(n) duplicate
+  check, additive `openScratch`/`openIndexed`/`extractChapterRawIndexed`, and
+  named guard constant; FPE3 app/common fixes (bounded TLS connection lifetime,
+  post-resolve deadline recheck/docs, feed rollback/overflow, EPUB library
+  bounded summaries/transactional remove/cap-before-cast, auth/work-arena
+  wipes, production-sized perf gate).
+- **P5M5 final verification/fixture closeout**: SF1 safe-mode expectations for
+  three legacy fixtures and generic safe-golden override; SF2 D34-invalid catch
+  fallbacks repaired in three app fixtures. Recorded pre-release A7 evidence
+  (not substituted for fresh Task 10 release measurements) includes
+  `verify_stdlib` 532/0, crosscheck 10/10, fuzz 5x10000, perf 6/6, 20/20 Win9x
+  import gate, and live Gemini under Wine/Xvfb.
+- **Phase 3.5 compiler/analyzer fixes**: D3 import dead-arm selection; D4
+  analyzer upgrade (real null/double-free/lifetime/provenance plus iterative
+  stack); D5/D10 extern conventions; D7.3 array fields/slices; D8 PAL
+  stdout/stderr/getchar routing; D12 declared array literal typing; D13 full
+  `enum(u64)` discriminant range; D14 async tail-return EU ABI; D15 switch
+  value-prong expected-type rules; and documentation truth-up.
+- **Compiler critical-defect fixes F1-F11 (v154-v156)**: D17/D25 array-by-value
+  transport, D18 nested/indexed-base array lvalues, D24 untyped nested array
+  fields, D26 cross-module/submodule function aliases, D28 zero-length array
+  initializers, D22 explicit cdecl on bare function pointers, D23 header-aware
+  Win32 extern calls, D31 array-copy sink family, F9 array-value generalization,
+  and quality remediation.
+- **Post-M4D OWC/UI repair, hardening, and refactors (v177-v179)**: OWC literal
+  chunking and generated-C gate; `std_pq_test` startup hardening; gfx geometry/
+  full-surface clear; UI frames/lists/scrollbars/modals/replay/theme adapters;
+  `z98gem`/`z98irc`/`z98print` UI completion; TLS/X.509 interop, P-521/
+  ECDSA-SHA512, chain policy/KeyUpdate, PQ TLS hardening; shared app/common/std
+  helpers and HTTP/2 seam refactor.
+- **Compiler R/I/F defect closures (D16, D19, D20, D29, D30, D32-D38; D21
+  cleanup commit)**: mixed statement switch rejection, module/type value
+  diagnostics/binding rules, iterative initializer mark search, reserved `Z98_`
+  array-result name, string-literal slice coercion, typed aggregate `undefined`
+  return, typed undefined struct/union literal fields, D34 consumed catch Option
+  B, LBPE lexical-binding family, and stale oracle-reference cleanup commit
+  `0179e5f6f` (D21 ledger/script discrepancy is noted in Notes below).
+
+### Breaking changes
+- **D16**: mixed statement switches (`switch (v) { 0 => 1, else => true }`) now
+  reject with level-0 `error[3000]`; retained items 1, 3, 4, 5 are documented
+  Z98 divergences.
+- **D19**: module-scope `var` of module type and address-of-module reject
+  `error[3000]`; direct `_ = <module member>` accepts with `warning[3023]`
+  (documented Z98 divergence from Zig 0.17.1).
+- **D29**: `export`/`extern` names beginning `Z98_` reject `error[3000]`; the
+  hidden array-result parameter was renamed `Z98_array_result`.
+- **D34**: consumed non-void `catch` with valueless continuing fallback rejects
+  `error[3000]` (Option B).
+- **Stdlib/P5M5 contract tightening**: HTTP transport buffer fixed at 32 KiB;
+  `std_xml` XML declaration whitespace/version strictness plus exact-output
+  entity allocation; `std_html` decoded raw href >1024 returns `TextTooLong` and
+  hidden `<base>` is ignored; `std_ws` stops after close and leaves `key_out`
+  unchanged on `OutputTooSmall`; `std_rss` allocation reuse preserves caps/
+  semantics; `std_http.basicAuthValue` wipes transient credentials and
+  `percentEncode` guards overflow; `std_dav` maps `RedirectDenied` to
+  `DavError.RedirectDenied` and documents decoded logical request paths;
+  `std_ui` invalid flags are `uiAdd` false / `uiInit` panic; `std_flow` bit7 is
+  documented as public `FLAG_LOGICAL_WRAP_SPACE`; `std_epub` adds
+  `openScratch`/`openIndexed`/`extractChapterRawIndexed` with legacy APIs
+  preserved.
+
+### Notes
+- **Fresh v183 measurements and release gates (Task 10)**: two-hop closure
+  `hop1 == hop2 == f6f7fc8adecc6c38802e2acfa04000aa`, canonical 48 `.c` + 49
+  `.h`; medians of 3: D-safe `11.43 s / 22,188 kB`, D-fast `11.16 s /
+  21,584 kB`, Row E gcc compile+link `10.74 s / 187,172 kB` (~183.0 MiB).
+  Spill ladder `-s0`..`-s6` all passed (all 21 emissions byte-identical);
+  `-s6` uses `-mm160` per the 2026-12-20 operator ruling after the recorded
+  `-s6 -mm128` OOM (`pool limit=131072K pool=131156K`, rc=3, 0 C/H). Gates
+  PASS: `verify_stdlib` 532 PASS / 0 FAIL over 532 dirs, crosscheck 10/10,
+  binding gate 130 std files, `check_emit_support` 9/9, repo hygiene 685 active
+  docs / 6,676 active files, kit smoke 20 apps / 20 prebuilt EXEs / 120
+  wrappers / 2,238 C/H, and 20/20 app-kit Win9x import gate.
+- **Staged artifacts (exact hashes from Task 11 `MANIFEST.txt`)**: all under
+  git-ignored `release/staging/0.30.0/`.
+
+  | Artifact | Size (B) | md5 | sha256 |
+  |---|---:|---|---|
+  | `zig1_linux32` | 3,891,748 | `f6f7fc8adecc6c38802e2acfa04000aa` | `9f7d7ee010368d3be9b3f29c8f5f2801804e84a68a43f0e38b0930204b434f20` |
+  | `src_c_zig1_linux.tgz` | 2,225,361 | `55f1bec2f96c48db160d7401387bd647` | `dd0d1c3c8e022bec1457da5b204e704eef9c76ce978efffb23f88017f55b9613` |
+  | `src_c_zig1_w32.zip` | 2,253,852 | `e55114f5edd0e89b87c46c613b41fc49` | `dad6597ff5b5db6ed117b333e8c9b6f2193729182d965c76490e0d47c822d254` |
+  | `zig1_src.tgz` | 3,146,951 | `660752cbdc250455af536a9ddab4103c` | `e14ce0dda50857bcc553fc6a7d5419fe07ef3eafe21fd68f3b474661f5f1fcb8` |
+  | `zig1_src.zip` | 3,285,751 | `6b9b20f6fa2f1a910e308bde8db901b7` | `85dae39776c02168c1c078f3a0b185a1f72a8bd76d9c86a011ec3792bccb4fb9` |
+  | `zig1-seed.tgz` | 4,953,913 | `87cc316158d6f5c59240387a04c43cda` | `fbc2cee377965268137af4dae1e73c2f3517e53a9a47dd34cc540679dd63a073` |
+  | `zig1_seed_w9.zip` | 3,771,048 | `d458c3babcb71ae0869765dd2f075811` | `22ab1501ce591e8676460ed811a2130a1f45a499f55fcca00db7cf11f318825b` |
+  | `z98-0.30.0-p5-kit.zip` | 24,087,473 | `e243009d84c2288cadc929309349b5db` | `d2c5a8a52383c211200469d224927932785d6b1eaeeeb2b4cd8b0ff2d76f479f` |
+  | `W32_WAIVER.md` | 2,557 | `2ad5d8669a219ac7c38a7dfbae83e344` | `9e0de9cbcf9f744a04eaabfa6d545ceb703204655ac60442c5500371fdf21d23` |
+
+  `lib/` has 131 files (130 std `.zig` + `manifest.md5`, 6,322 B, md5
+  `c4d2cc2d2b3cbc662dd9f3d033cb75f0`, sha256
+  `0633a9409ad0fbfde5366566060d971150c16240e51a4a58a6063bb65bddd3c4`);
+  `zig1_src_tree/` has 388 files. `src_c_zig1_w32.zip` is C source, not a
+  compiled Windows binary.
+- **Win9x/Windows compiler binary waiver/exclusion**: operator-signed
+  `W32_WAIVER.md` (2026-12-20) excludes `zig1_w32.exe` (OpenWatcom 1.9
+  static-CLIB canonical slot), `zig1_w32_msvc.exe` (MSVC 6 `/MT`), and optional
+  `z98_mingw_crt_w32.exe` (MinGW CRT). They are not staged, not shipped, and no
+  Win9x/Windows compiler binary artifact, hash, import-gate, Wine-smoke, or
+  hardware claim is made for 0.30.0; old v135 binaries were not used. 0.30.0
+  ships Linux/C/source/seed/kit artifacts only. The original blocker record is
+  retained in staging as resolved provenance only.
+- **Known issues and limitations**:
+  - **D21 ledger/check-script discrepancy (no closure claimed):**
+    `examples/compiler_defects.md` still lists `Open: **D21**` and §D21 says
+    `Status: OPEN (documentation debt)` with stale `0.15.2` references, while
+    `repro/compiler_defects/D21_oracle_ref_staleness/check.sh` returns
+    `stale 0.15.2 references: 0` / `result: PASS` (rc 0), scoped grep count is
+    0, and commit `0179e5f6f` landed the cleanup. D21 status is not claimed
+    closed or active here and needs operator/ledger resolution.
+  - **D19 accepted residual:** the fixed 8-parenthesis cap in
+    `semanticAnalyzerExprIsTypeValue` can let named type values in 8+
+    parenthesis pairs bypass detection and emit invalid C (documented
+    follow-up).
+  - **Caveats:** `try` on a non-error-union value is still silently typed
+    `void`; `undefined` poison fill under `-fsafe` keeps the documented
+    `array_type` struct/union literal-field exception; pointer captures in
+    `if`/`while`/`switch` conditions/prongs remain rejected (only `for` mutable
+    captures are supported).
+  - **EPUB residual bound:** `z98epub` open workspace requires retained
+    listing/metadata plus the largest single resource within
+    `MAX_OPEN_ARENA_BYTES` (2,375 KiB); a valid archive combining near-cap
+    retained metadata with a near-2 MiB container/OPF/nav resource could still
+    return `OutOfMemory` within caps.
+  - **Win9x companion seed:** no-CRT `zig1` is deferred to `asm_x86`; emitted
+    programs still default to no-CRT.
+  - **External conformance suites:** `run_external_conformance.sh` prints
+    `SKIP <suite>: corpus not present` for xmltest/autobahn/litmus when corpora
+    are absent; the operator gate requires all three corpora present and
+    passing.
+  - **Operator-only hardware/live validation (not claimed):** real Win98/Win9x
+    hardware, OWC 1.9, and MSVC 6 evidence; P5 kit app-tier hardware items
+    (qrtool 3, z98time 3, z98res 6, z98ingest 2, z98drop 3, z98shot 2,
+    z98wall_resident 1, z98clip 4); P5 M1-M3 hardware clock/tray/QR/upload/
+    download/screenshot/power/pixel/OWC/MSVC checks; and live NAS/WebDAV,
+    feed/TLS, IRC, CUPS/printer, and publish-service behavior. Live Gemini was
+    verified under Wine/Xvfb with real network/TLS, but Wine/Xvfb/MinGW
+    evidence is not hardware proof.
+
 ## [0.21.2] - "Terephthalic Acid"
 
 The first release that ships the self-hosted compiler's Windows 9x/NT binaries

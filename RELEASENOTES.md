@@ -1,3 +1,330 @@
+# Z98 0.30.0 "Ethylenediaminetetraacetic Acid (EDTA)" Release Notes
+
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
+Released **2026-12-20 (UTC)**. This release supersedes 0.21.2 and rolls up the
+v135-v183 seed rotations, the retired `zig0` bootstrap archive and repository
+tidy, and the fresh v183 release artifacts. The compiler fixed point moves to
+seed **v183** (`f6f7fc8adecc6c38802e2acfa04000aa`). Z98 0.30.0 ships
+**Linux/C/source/seed/kit artifacts only**; Windows/Win9x compiler binaries are
+excluded by an operator-signed waiver dated 2026-12-20 and no Win9x/Windows
+compiler binary artifact is staged, shipped, or claimed.
+
+## 🚀 Timeline
+
+- **2026-11-04** — Z98 0.21.2 "Terephthalic Acid" release boundary commit
+  `a7f0d6eff` (seed **v135**, fixed point
+  `cf68f192900e7f6618c11e1712b74b3a`, 51 std `lib/*.zig` files; seed rotation
+  commit `af8cb0a96`).
+- **2026-11-04 -> 2026-12-19** — 49 seed rotations **v135 -> v183** grow `lib/`
+  from 51 to 130 std files: v135-v141 Phase 3 missing libraries/stdlib/app work
+  (`cf68f192...`, 51-52 lib files); v142-v145 general-purpose allocator and
+  HTTP/2 client (`cd8d283b...`, 56-59 lib files); v146-v149 Phase 3.5 fixes and
+  `z9gb` (`de5e99b6...` -> `73c75a65...`, 59-65 lib files); v150-v156 Win9x
+  emission, paint/present, and compiler critical-defect fixes F1-F11
+  (`0f72ce60...` -> `9b0f17fb...`, 65-69 lib files); v157-v176 P5 M1 through
+  M4A/M4B and M4C/M4D (`9b0f17fb...` -> `1a42993a...`, 76-112 lib files);
+  v177-v179 post-M4D OWC/UI repair, TLS/X.509/PQ hardening, and refactors
+  (`0e78817e...`, 112-122 lib files); v180-v183 no-CRT CRT shims, hardware/OWC
+  fixes, P5M5 stdlib batch, PE1/FPE fixes, and A-series completion
+  (`d29feed8...` -> `f6f7fc8a...`, 122 -> 130 lib files; v183 rotated
+  2026-12-19 from packaging base `f8d45462`).
+- **2026-12-20** — Audit, fresh measurements, and staged artifacts (Tasks 9-11);
+  **Z98 0.30.0 "Ethylenediaminetetraacetic Acid (EDTA)"** released with seed
+  **v183**. The audited range since the 0.21.2 boundary
+  `a7f0d6eff..2d9879c58` is **1,245 commits** (1,223 non-merge + 22 merges)
+  over 46 days. Tasks 1-8 archived 888 tracked bootstrap-era files and tidied
+  active docs/scripts/gates.
+
+## ✨ Headline Capabilities
+
+**Seed v183 baseline**
+- Fixed point / seed binary md5 `f6f7fc8adecc6c38802e2acfa04000aa`; archive
+  md5 `87cc316158d6f5c59240387a04c43cda`; Win9x companion zip md5
+  `d458c3babcb71ae0869765dd2f075811`; canonical `gen/` 48 `.c` + 49 `.h`
+  (13,488,153 bytes); `lib/` 130 std `.zig` files with manifest md5
+  `c4d2cc2d2b3cbc662dd9f3d033cb75f0`; fixture pin 532 directories.
+- Win9x companion `build_target_crt.bat`/`build_owc_crt.bat` builds are
+  static-CRT (no `msvcrt.dll`) and the compiler source is `-fsafe`-clean;
+  no-CRT `zig1` remains deferred to `asm_x86` (emitted programs still default to
+  no-CRT).
+
+**P5M5 stdlib, apps, and A-series**
+- `std_xml` resumable pull parser, `std_flow` reader layout/pagination,
+  `std_html` subset parser, `std_ui` progress/table/tree/pager widgets plus
+  shared key constants, `std_dav`, `std_ws`, `std_rss`, `std_epub`, `std_http`
+  auth/status/redirect/417 helpers with fixed 32 KiB transport buffer, and
+  `std_time` RFC1123/RFC3339 parsers, with gates/fuzz/perf fixtures.
+- A0 `z9gem` live Gemini request send fix and A0b real-site live Gemini
+  navigation verification; A1 `z98dav` CLI/WebDAV client with credential
+  redaction and A2 dual-pane commander; A3 `z98feed` store/refresh service and
+  A4 list/preview reader UI; A5 `z98epub` EPUB import/library store and A6
+  library/paginated reader UI; A7 20-app kit/docs/final verification.
+- PE1 audit triage of 27 findings and FPE1-FPE3 fixes across stdlib,
+  `std_epub`, app/common code, credential/work-arena wipes, and production-sized
+  perf gate; SF1/SF2 fixture fixes.
+
+**Earlier v135-v183 work in this release**
+- Phase 3 missing libraries (`std_zstd`, `std_deflate`, `std_http` POST/streaming,
+  crypto/checksum performance, `z9zstddecomp`, `z9git`, `tls_demo`, `z9torr`);
+  Phase 3.1 general-purpose allocator (`std.pool`); Phase 3.3 HTTP/2 client;
+  Phase 3.5 compiler/analyzer fixes; Phase 4 `z9gb` emulator (DMG/CGB cores,
+  SM83 x86 dynarec with interpreter fallback, Win32 backend with GDI/waveOut
+  fallbacks, compatibility fixes); Undersanded M1-M15 plus partial M16 (no
+  complete M16 hardware signoff claimed).
+- Stdlib paint/present and graphics path work; compiler critical-defect fixes
+  F1-F11; P5 M1 trusted base, M2 bytes-in/out, M3 codecs/pixels, M4A/M4B
+  scaling/PQ TLS, M4C/M4D publish/upload/UI/app integration; post-M4D OWC/UI
+  repair and TLS/X.509/PQ hardening; hardware/OWC and IRC/Gemini/print fixes
+  with G1/G2 zeroing fixes and no-CRT CRT shims; compiler R/I/F defect closures.
+- Documentation/lifecycle truth-ups, manual presentation refresh, and app/kit
+  README/WIN98/handoff updates.
+
+**Archive and repository tidy**
+- Bootstrap-era `zig0` material archived byte-unchanged under tracked
+  `archive/zig0/` (888 files, provenance README/MANIFEST/checksums;
+  `docs/reference/Caveats_and_Workarounds.md` split with current self-host
+  sections kept active); tracked `scripts/release/check_repo_hygiene.sh` gate
+  with self-tests; active script defaults require explicit compiler paths;
+  active references rewritten to current or `archive/zig0/...` targets; canonical
+  disclaimer added to 685 active docs (671 files touched); AGENTS/QUICK_REF
+  amended to post-bootstrap v183 truth. See
+  [Archive pointer](#-archive-pointer) below.
+
+**Win9x compiler binary waiver**
+- Operator-signed `W32_WAIVER.md` (2026-12-20) excludes `zig1_w32.exe` (OWC 1.9
+  static-CLIB canonical), `zig1_w32_msvc.exe` (MSVC 6 `/MT`), and optional
+  `z98_mingw_crt_w32.exe` (MinGW CRT). No Windows/Win9x compiler binary is
+  staged, shipped, or claimed.
+
+## 🛠️ Build Machine & Toolchain
+
+The staged artifacts were built and verified on the Linux staging host with
+**gcc 12.2.0**, **i686-w64-mingw32-gcc 12-win32**, **Wine 8.0**, **Python
+3.11.2**, **GNU tar 1.34**, and `gcc -m32` available, with **no MSVC/OpenWatcom
+locally**. The build machine statement recorded in Task 11 `MANIFEST.txt` is:
+**AMD Ryzen 7 7700X 8-core/16-thread up to ~5.58 GHz, 32 GB RAM, Debian
+GNU/Linux 12 (bookworm); gcc 12.2.0; i686-w64-mingw32-gcc 12-win32; Wine 8.0;
+gcc -m32 available; no MSVC/OpenWatcom locally**. Task 10 measurements ran on
+2026-12-20 UTC on an AMD Ryzen 7 7700X (16 logical CPUs), Debian, gcc 12.2.0,
+with GNU time.
+
+## 💾 Minimum Requirements — Fresh v183 / 0.30.0 Measurements
+
+**Label: seed v183 / Z98 0.30.0 — Task 10 fresh measurements (2026-12-20).**
+Built from committed seed v183 via
+`FIXED_POINT_MD5=f6f7fc8adecc6c38802e2acfa04000aa bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /tmp/rel030_build`:
+two-hop closure
+`hop1 == hop2 == f6f7fc8adecc6c38802e2acfa04000aa`, recorded fixed point OK,
+ELF 32-bit LSB pie Intel 80386, canonical 48 `.c` + 49 `.h` (raw 52 `.c` + 51
+`.h`), `lib/` 130 files. All rows are medians of 3 runs with rc=0 and zero
+`error[` lines.
+
+| Row | Median wall (s) | Median max RSS (kB) | Notes |
+|---|---:|---:|---|
+| D-safe (`-s0`, default `-fsafe`) | 11.43 | 22,188 | emission-set md5 `1d2d244b366b0d1b78bba624dd0b6acb` (3/3 identical) |
+| D-fast (`-s0 -ffast`) | 11.16 | 21,584 | emission-set md5 `94cce78edc2e83cee16aab1431e41424` (3/3 identical) |
+| Row E (gcc `-m32` compile+link of D-fast C) | 10.74 | 187,172 | peak RSS ≈ 183.0 MiB; `zig1_next` md5 `148fd66e61072cf7607f37f33bac09c2` identical 3/3 |
+
+Spill ladder (`-s0`..`-s6`, `-ffast --markers --track-memory`; medians of 3):
+
+| Level | Median wall (s) | Median peak RSS (kB) | `pool` (K) | `total` (K) |
+|---|---:|---:|---:|---:|
+| `-s0` | 12.13 | 21,684 | 19,519 | 2,898 |
+| `-s1` | 13.29 | 48,760 | 52,340 | 18,269 |
+| `-s2` (`-mm128`) | 13.71 | 100,660 | 120,916 | 18,272 |
+| `-s3` (`-mm128`) | 13.71 | 100,456 | 120,916 | 18,272 |
+| `-s4` (`-mm128`) | 13.74 | 103,308 | 123,988 | 18,272 |
+| `-s5` (`-mm128`) | 13.76 | 105,744 | 127,060 | 18,272 |
+| `-s6` (`-mm160`) | 13.81 | 108,252 | 131,156 | 18,272 |
+
+All 21 completed ladder emissions (`-s0`..`-s6`, 3 runs each) were
+byte-identical (emission-set md5 `5dcdd48e83f5e659dafbdf6319917638`); RSS rose
+from `-s0` ~21.7 MB to `-s6` ~108.3 MB peak and `pool` from 19,519K to
+131,156K.
+
+**Spill-ladder `-s6` operator ruling and `-mm128` OOM provenance:** the first
+`-s6 -mm128` attempt exited rc=3 with 0 `.c`, 0 `.h`, wall `0:06.69`, RSS
+`102,424` kB, and stderr `memory limit exceeded: pool limit=131072K
+pool=131156K` / `ICE: out of memory at allocator.zig:28`. Raw logs are
+preserved under `measurements/ladder6/mm128_oom/`. The operator ruled on
+2026-12-20 to use `-mm160` for `-s6` only (consistent with the 0.21.2
+`CHANGELOG.md` `-s6` pool note), keeping `-s0`..`-s5` as measured above.
+
+Deep-input evidence at `ulimit -s 1024` (3 runs each, rc=0, 0 `error[`): the
+120-term `+` chain ran wall `0.13 s` (all 3), RSS `10,368-10,424 kB`, module
+`.c` md5 `3c54d399e82a599dfd463fb61c3914e2`; the 300-deep block fixture ran wall
+`0.00 s` (all 3 at 0.01 s resolution), RSS `4,652-4,800 kB`, module `.c` md5
+`33fbc305af00aade1cfd4696e5f9722f`.
+
+**Release verification gates (Task 10 Step 3, all PASS, rc 0):**
+
+| Gate | Result |
+|---|---|
+| `scripts/stdlib/verify_stdlib.sh` | PASS: `run_fixtures: 532 PASS / 0 FAIL over 532 dirs`; `run_crosscheck: 10 PASS / 0 FAIL over 10 modules`; binding gate 130 std files (112 by-path = 94 public/core + 17 PAL + 1 data); `STDLIB GATE OK` |
+| `scripts/check_emit_support.sh` | PASS: 9/9 support files byte-identical to canonical (6 core + 3 conditional preludes) |
+| `scripts/release/check_repo_hygiene.sh` | PASS: 685 active docs contain canonical disclaimer; 0 bootstrap-ref violations across 6,676 active files |
+| `scripts/win32_cross/prepare_p5_all_kit.sh` | PASS: 20 apps, 20 prebuilt EXEs, two trees (120 wrappers, 2,238 generated C/H) |
+| app-kit import gate (`check_win9x_imports.sh <exe> 9x`) | PASS: 20/20 PASS, 0 FAIL |
+
+## ⏱️ PII/PIII Time Estimates
+
+Engineering **estimates — not measurements**, clock-scaled from the Task 10
+v183 medians via `T_p = T_m × f_m / f_p × k` (`k = 1.0`, clock-only lower bound;
+`f_m = 4.0 GHz` conservative single-core figure for the reference AMD Ryzen 7
+7700X; PII 300-450 MHz, PIII 700-1000 MHz).
+
+| Row | Median `T_m` (s) | PII 300-450 MHz (s) | PIII 700-1000 MHz (s) |
+|---|---:|---:|---:|
+| D-safe | 11.43 | 101.6 - 152.4 | 45.7 - 65.3 |
+| D-fast | 11.16 | 99.2 - 148.8 | 44.6 - 63.8 |
+| E (gcc compile+link) | 10.74 | 95.5 - 143.2 | 43.0 - 61.4 |
+
+Row E is the memory-bound row (~183 MB peak RSS) and carries the 1.5-3x
+memory-bound-band caveat: roughly up to ~430 s on PII and ~184 s on PIII at the
+worst end. D-safe/D-fast peak at only ~22 MB and track the clock ratio more
+closely. Verify on the operator's real VM; these are not measured hardware
+timings.
+
+## 📦 Release Artifacts
+
+Z98 0.30.0 ships **Linux/C/source/seed/kit artifacts only** (git-ignored
+`release/staging/0.30.0/`). Exact sizes/hashes from Task 11 `MANIFEST.txt`:
+
+| File | Size (B) | md5 | sha256 | Notes |
+|---|---:|---|---|---|
+| `zig1_linux32` | 3,891,748 | `f6f7fc8adecc6c38802e2acfa04000aa` | `9f7d7ee010368d3be9b3f29c8f5f2801804e84a68a43f0e38b0930204b434f20` | v183 seed zig1 binary; ELF 32-bit i386; equals fixed point |
+| `src_c_zig1_linux.tgz` | 2,225,361 | `55f1bec2f96c48db160d7401387bd647` | `dd0d1c3c8e022bec1457da5b204e704eef9c76ce978efffb23f88017f55b9613` | fresh `-osl -ffast` emitted C89 set (52 `.c` + 51 `.h`) |
+| `src_c_zig1_w32.zip` | 2,253,852 | `e55114f5edd0e89b87c46c613b41fc49` | `dad6597ff5b5db6ed117b333e8c9b6f2193729182d965c76490e0d47c822d254` | fresh `-osw -ffast` C source set (52 `.c` + 51 `.h`); C source, not a compiled Windows binary |
+| `zig1_src.tgz` | 3,146,951 | `660752cbdc250455af536a9ddab4103c` | `e14ce0dda50857bcc553fc6a7d5419fe07ef3eafe21fd68f3b474661f5f1fcb8` | self-hosted source tree tgz (388 files: `sf/src` + `lib` + `RELEASE_README` + provenance pointers) |
+| `zig1_src.zip` | 3,285,751 | `6b9b20f6fa2f1a910e308bde8db901b7` | `85dae39776c02168c1c078f3a0b185a1f72a8bd76d9c86a011ec3792bccb4fb9` | same tree, zip; prefix `zig1_src_tree/` |
+| `zig1-seed.tgz` | 4,953,913 | `87cc316158d6f5c59240387a04c43cda` | `fbc2cee377965268137af4dae1e73c2f3517e53a9a47dd34cc540679dd63a073` | v183 bootstrap seed archive |
+| `zig1_seed_w9.zip` | 3,771,048 | `d458c3babcb71ae0869765dd2f075811` | `22ab1501ce591e8676460ed811a2130a1f45a499f55fcca00db7cf11f318825b` | v183 Win9x companion seed (C source/scripts, not a compiler binary) |
+| `z98-0.30.0-p5-kit.zip` | 24,087,473 | `e243009d84c2288cadc929309349b5db` | `d2c5a8a52383c211200469d224927932785d6b1eaeeeb2b4cd8b0ff2d76f479f` | 20-app v183 P5 kit package (3,049 files excluding `.build`; 20 prebuilt EXEs, 120 wrappers, 2,238 C/H) |
+| `W32_WAIVER.md` | 2,557 | `2ad5d8669a219ac7c38a7dfbae83e344` | `9e0de9cbcf9f744a04eaabfa6d545ceb703204655ac60442c5500371fdf21d23` | operator-signed 2026-12-20 waiver excluding Win9x compiler binaries |
+| `MANIFEST.txt` | 34,205 | `bf66ab2b73b7c6cb3ded2b17a9ff6ea2` | `1415b6490656728a95732e89cfcc3d039760971bda9ed9e9b77f48289bad8743` | staged artifact manifest |
+
+The shipped `lib/` payload is **131 files = 130 std `.zig` + `manifest.md5`**
+(`manifest.md5` 6,322 B, md5 `c4d2cc2d2b3cbc662dd9f3d033cb75f0`, sha256
+`0633a9409ad0fbfde5366566060d971150c16240e51a4a58a6063bb65bddd3c4`,
+`md5sum -c` 130/130 OK); `zig1_src_tree/` has 388 files (251 `sf/src` + 131
+`lib/` + `RELEASE_README.txt` + 5 provenance pointers, with no duplicated
+archived source tree beyond `archive/zig0/README.md` and
+`archive/zig0/MANIFEST.md`). Both C archives have 52 `.c` + 51 `.h`
+byte-identical members with aggregate md5
+`94cce78edc2e83cee16aab1431e41424`; from-C and source-archive rebuilds both
+reproduce `f6f7fc8adecc6c38802e2acfa04000aa`. The hello smoke with staged
+`zig1_linux32` + `lib/` printed `Hello, world!` (hello md5
+`18055cf36d243be3e92b6a4ccef6ebbc`, 31,044 B). Staging also retains the original
+blocker record as **resolved provenance only** (4,977 B; md5
+`c4734aa2eed38e3e6075d0d08420ef73`; sha256
+`fe3b472b86e3a60fee918a717d2e57ee4e14d13c73365e3671e4661b1f6079e9`); no
+unresolved Windows binary request remains.
+
+**Waived/excluded Windows slots (NOT staged, NOT shipped):**
+
+| Slot | Toolchain | Status |
+|---|---|---|
+| `zig1_w32.exe` | OpenWatcom 1.9 static-CLIB canonical (required slot) | **EXCLUDED / WAIVED** per `W32_WAIVER.md`; no hash/claim |
+| `zig1_w32_msvc.exe` | MSVC 6 `/MT` (required slot) | **EXCLUDED / WAIVED** per `W32_WAIVER.md`; no hash/claim |
+| `z98_mingw_crt_w32.exe` | MinGW gcc CRT (optional slot; requires `msvcrt.dll`) | **EXCLUDED / WAIVED** per `W32_WAIVER.md`; no hash/claim |
+
+No Windows/Win9x compiler binaries are staged or shipped for 0.30.0, and no
+hashes, build claims, import-gate claims, Wine-smoke claims, or hardware claims
+are made for those excluded slots. Old v135 binaries from prior releases are not
+part of 0.30.0. `src_c_zig1_w32.zip` and `zig1_seed_w9.zip` are C source/scripts,
+not compiled Windows binaries.
+
+## ⚠️ Known Issues
+
+- **D21 ledger/check-script discrepancy (no closure claimed):**
+  `examples/compiler_defects.md` currently lists `Open: **D21**` at line 10 and
+  §D21 still says `Status: OPEN (documentation debt)` with stale `0.15.2`
+  references; however the current
+  `repro/compiler_defects/D21_oracle_ref_staleness/check.sh` returns
+  `stale 0.15.2 references: 0` / `result: PASS` (rc 0), the current scoped grep
+  count is 0, and commit `0179e5f6f` landed the stale-reference cleanup while
+  the defect-fix plan excluded `examples/compiler_defects.md`. D21 is not
+  claimed closed or still active here; operator/ledger resolution is required.
+- **D19 accepted residual:** the fixed 8-parenthesis cap in
+  `semanticAnalyzerExprIsTypeValue` can let named type values in 8+ parenthesis
+  pairs bypass detection and emit invalid C (documented follow-up).
+- **Caveats** (`docs/reference/Caveats_and_Workarounds.md`): `try` on a
+  non-error-union value is still silently typed `void`; `undefined` poison fill
+  under `-fsafe` keeps the documented `array_type` struct/union literal-field
+  exception; pointer captures in `if`/`while`/`switch` conditions/prongs remain
+  rejected (only `for` mutable captures are supported).
+- **EPUB residual bound** (`examples/z98/z98epub/README.md`): a fixed open
+  workspace requires retained listing/metadata plus the largest single resource
+  to fit `MAX_OPEN_ARENA_BYTES` (2,375 KiB); fixtures pass, but a valid archive
+  combining near-cap retained metadata with a near-2 MiB container/OPF/nav
+  resource could still return `OutOfMemory` within caps.
+- **Win9x companion seed:** no-CRT `zig1` is deferred to `asm_x86`; emitted
+  programs still default to no-CRT.
+- **External conformance suites:** `run_external_conformance.sh` prints
+  `SKIP <suite>: corpus not present` for xmltest/autobahn/litmus when corpora
+  are absent; the operator gate requires all three corpora present and passing.
+- **Operator-only hardware/live validation (not claimed):** real Win98/Win9x
+  hardware, OWC 1.9, and MSVC 6; P5 kit app-tier hardware items (qrtool 3,
+  z98time 3, z98res 6, z98ingest 2, z98drop 3, z98shot 2, z98wall_resident 1,
+  z98clip 4); P5 M1-M3 hardware clock/tray/QR/upload/download/screenshot/power/
+  pixel/OWC/MSVC checks; and live NAS/WebDAV, feed/TLS, IRC, CUPS/printer, and
+  publish-service behavior. Live Gemini was verified under Wine/Xvfb with real
+  network/TLS (`09dca2323`, A7 report), but Wine/Xvfb/MinGW evidence is not
+  hardware proof.
+
+## 🔧 Breaking Changes / Upgrade Notes
+
+- **D16:** mixed statement switches (`switch (v) { 0 => 1, else => true }`) now
+  reject with level-0 `error[3000]`; retained items 1, 3, 4, 5 are documented
+  Z98 divergences.
+- **D19:** module-scope `var` of module type and address-of-module reject
+  `error[3000]`; direct `_ = <module member>` accepts with `warning[3023]`
+  (documented Z98 divergence from Zig 0.17.1).
+- **D29:** `export`/`extern` names beginning `Z98_` reject `error[3000]`; the
+  hidden array-result parameter was renamed `Z98_array_result`.
+- **D34:** consumed non-void `catch` with valueless continuing fallback rejects
+  `error[3000]` (Option B).
+- **Stdlib/P5M5 contract tightening:** HTTP transport buffer fixed at 32 KiB;
+  `std_xml` XML declaration whitespace/version strictness plus exact-output
+  entity allocation; `std_html` decoded raw href >1024 returns `TextTooLong` and
+  hidden `<base>` is ignored; `std_ws` stops after close and leaves `key_out`
+  unchanged on `OutputTooSmall`; `std_rss` allocation reuse preserves caps/
+  semantics; `std_http.basicAuthValue` wipes transient credentials and
+  `percentEncode` guards overflow; `std_dav` maps `RedirectDenied` to
+  `DavError.RedirectDenied` and documents decoded logical request paths;
+  `std_ui` invalid flags are `uiAdd` false / `uiInit` panic; `std_flow` bit7 is
+  documented as public `FLAG_LOGICAL_WRAP_SPACE`; `std_epub` adds
+  `openScratch`/`openIndexed`/`extractChapterRawIndexed` with legacy APIs
+  preserved.
+- **Release artifact scope:** Z98 0.30.0 ships no Windows/Win9x compiler
+  binaries (waived/excluded per `W32_WAIVER.md`); `src_c_zig1_w32.zip` is C
+  source for building with a Windows C toolchain, not a prebuilt compiler
+  binary.
+
+## 🗂️ Archive Pointer
+
+Retired C++98 `zig0` bootstrap material (bootstrap era 2025-12-07 -> 2026-04-27)
+is preserved under tracked `archive/zig0/` and is not an active build/test
+input. See:
+
+- [archive/zig0/README.md](archive/zig0/README.md)
+- [archive/zig0/MANIFEST.md](archive/zig0/MANIFEST.md)
+- [docs/development/bootstrap-archive-audit.md](docs/development/bootstrap-archive-audit.md)
+
+The original bootstrap `Caveats_and_Workarounds.md` bytes are preserved at
+`archive/zig0/docs/reference/Caveats_and_Workarounds.md`; the active
+`docs/reference/Caveats_and_Workarounds.md` contains only current self-hosted
+sections.
+
+## 👥 Contributors
+Z98 is made possible by the dedicated work of its contributors.
+
+*@melkyr-Andres Hernandez*
+*Zni005 (DeepseekV4+Opencode)*
+
+---
+
 # Z98 0.21.2 "Terephthalic Acid" Release Notes
 
 This release supersedes the 0.21.1 staging and is the first that ships the
