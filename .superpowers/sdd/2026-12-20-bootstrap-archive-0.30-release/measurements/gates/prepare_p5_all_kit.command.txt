@@ -1,0 +1,2 @@
+ZIG=/tmp/rel030_build/zig1_5_clean KIT=/tmp/rel030_kit
+CMD: ZIG=/tmp/rel030_build/zig1_5_clean KIT=/tmp/rel030_kit bash scripts/win32_cross/prepare_p5_all_kit.sh

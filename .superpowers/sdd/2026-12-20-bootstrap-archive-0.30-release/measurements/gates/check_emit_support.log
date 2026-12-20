@@ -1,0 +1,18 @@
+Z98 Compiler 2026 (map: off)
+[check] emitted zig_compat.h == /workspace/znineeight/sf/src/include/zig_compat.h
+[check] emitted zig_runtime.h == /workspace/znineeight/sf/src/include/zig_runtime.h
+[check] emitted zig_runtime.c == /workspace/znineeight/sf/src/include/zig_runtime.c
+[check] emitted zig_pal.c == /workspace/znineeight/sf/src/include/zig_pal.c
+[check] emitted c_exit.c == /workspace/znineeight/sf/src/c_exit.c
+[check] emitted zig_nocrt.c == /workspace/znineeight/sf/src/include/zig_nocrt.c
+[check] net_prelude.h correctly absent (std_net not reachable)
+[check] std_os_prelude.h correctly absent (std_os not used)
+Z98 Compiler 2026 (map: off)
+[check] emitted std_os_prelude.h == /workspace/znineeight/sf/src/include/std_os_prelude.h
+[check] std_time_prelude.h correctly absent (std_time not used)
+Z98 Compiler 2026 (map: off)
+[check] emitted std_time_prelude.h == /workspace/znineeight/sf/src/include/std_time_prelude.h
+[check] std_page_prelude.h correctly absent (std_page not used)
+Z98 Compiler 2026 (map: off)
+[check] emitted std_page_prelude.h == /workspace/znineeight/sf/src/include/std_page_prelude.h
+[check] OK: 9/9 support files byte-identical to canonical (6 core + 3 conditional preludes)

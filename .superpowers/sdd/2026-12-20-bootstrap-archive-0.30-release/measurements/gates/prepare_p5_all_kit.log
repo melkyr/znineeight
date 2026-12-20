@@ -1,0 +1,74 @@
+== clean /tmp/rel030_kit ==
+== source tree: M4 apps ==
+== z98view: emit examples/z98/z98view/main.zig ( -osw -ffast ) ==
+ok   - z98view C/H + compiler scripts in the app directory
+== z98wall: emit examples/z98/z98wall/main.zig ( -osw -ffast ) ==
+ok   - z98wall C/H + compiler scripts in the app directory
+== z98res: emit examples/z98/z98res/main.zig ( -osw -ffast ) ==
+ok   - z98res C/H + compiler scripts in the app directory
+== z98drop: emit examples/z98/z98drop/main.zig ( -osw -ffast ) ==
+ok   - z98drop C/H + compiler scripts in the app directory
+== z98arch: emit examples/z98/z98arch/main.zig ( -osw -ffast ) ==
+ok   - z98arch C/H + compiler scripts in the app directory
+== z98sky: emit examples/z98/z98sky/main.zig ( -osw -ffast ) ==
+ok   - z98sky C/H + compiler scripts in the app directory
+== z98up: emit examples/z98/z98up/main.zig ( -osw -ffast ) ==
+ok   - z98up C/H + compiler scripts in the app directory
+== z98clip: emit examples/z98/z98clip/main.zig ( -osw -ffast ) ==
+ok   - z98clip C/H + compiler scripts in the app directory
+== qrtool: emit examples/z98/qrtool/main.zig ( -osw -ffast ) ==
+ok   - qrtool C/H + compiler scripts in the app directory
+== z98tls: emit examples/z98/z98tls/main.zig ( -osw -ffast ) ==
+ok   - z98tls C/H + compiler scripts in the app directory
+== tls_demo: emit examples/z98/demo/tls_demo/main.zig ( -osw -ffast ) ==
+ok   - tls_demo C/H + compiler scripts in the app directory
+== z98gem: emit examples/z98/z98gem/main.zig ( -osw -ffast ) ==
+ok   - z98gem C/H + compiler scripts in the app directory
+== z98irc: emit examples/z98/z98irc/main.zig ( -osw -ffast ) ==
+ok   - z98irc C/H + compiler scripts in the app directory
+== z98print: emit examples/z98/z98print/main.zig ( -osw -ffast ) ==
+ok   - z98print C/H + compiler scripts in the app directory
+== z98dav: emit examples/z98/z98dav/main.zig ( -osw -ffast ) ==
+ok   - z98dav C/H + compiler scripts in the app directory
+== z98feed: emit examples/z98/z98feed/main.zig ( -osw -ffast ) ==
+ok   - z98feed C/H + compiler scripts in the app directory
+== z98epub: emit examples/z98/z98epub/main.zig ( -osw -ffast ) ==
+ok   - z98epub C/H + compiler scripts in the app directory
+== z98zip: emit examples/z98/z98zip/main.zig ( -osw -ffast ) ==
+ok   - z98zip C/H + compiler scripts in the app directory
+== z98shot: emit examples/z98/z98shot/main.zig ( -osw -ffast ) ==
+ok   - z98shot C/H + compiler scripts in the app directory
+== copy app fixtures ==
+ok   - app fixtures (z98tls tests/fixtures, tls_demo ca_store.bin)
+ok   - 114 M4 manifest wrappers written
+== source tree: add z98time ==
+ok   - z98time C/H + 6 manifest wrappers
+ok   - z98time C/H + compiler scripts in the app directory
+ok   - source root README.txt + cookbook.md + per-app README.txt
+== prebuilt: no-CRT builds ==
+== build z98time (M1) ==
+== build qrtool (M1) ==
+== build z98res (M2) ==
+== build z98drop (M2) ==
+== build z98shot (M2) ==
+== build z98view (M3) ==
+== build z98wall (M3) ==
+== build z98zip (M3) ==
+== build z98tls (M4B) ==
+== build tls_demo (M4B) ==
+== build z98arch (M4C) ==
+== build z98sky (M4C) ==
+== build z98up (M4C) ==
+== build z98clip (M4C) ==
+== build z98gem (M4D) ==
+== build z98irc (M4D) ==
+== build z98print (M4D) ==
+== build z98dav (P5M5) ==
+== build z98feed (P5M5) ==
+== build z98epub (P5M5) ==
+== checks ==
+source wrappers: 120
+source generated C/H: 2238
+P5_ALL_KIT OK: 20 apps, 20 prebuilt EXEs, two trees (120 wrappers, 2238 generated C/H)
+prebuilt: /tmp/rel030_kit/prebuilt
+source:   /tmp/rel030_kit/src

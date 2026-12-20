@@ -1,0 +1,4 @@
+rc=0
+error_lines=0
+bin_md5=360d9d102ac4d0b3a3e7ac72281f377b
+module_c_md5=3c54d399e82a599dfd463fb61c3914e2

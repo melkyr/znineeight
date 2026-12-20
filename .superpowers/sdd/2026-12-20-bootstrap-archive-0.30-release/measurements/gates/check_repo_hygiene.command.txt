@@ -1,0 +1,1 @@
+CMD: bash scripts/release/check_repo_hygiene.sh
