@@ -52,7 +52,9 @@ tiers.
   preserved at `archive/zig0/docs/reference/Caveats_and_Workarounds.md`
   (sha256 `9eb0039985c0d49fd8bf152ae9dfc5304076cd9b5ee34478ad31360864929dd4`).
 - The active `docs/reference/Caveats_and_Workarounds.md` (sha256
-  `01223929e0e25520e9fb591631703c69de46dbdf11842d9c28398c3a01503d96`) is a
-  trimmed self-hosted document containing the canonical disclaimer and
-  original section 0 (`-fsafe`/`-ffast` runtime safety) only; original
-  bootstrap sections 1-3 remain only in the archived original.
+  `2e2794f34feb83f3a8a129d3b656514d1cdf8653dd8728d474ab9a902458215f`)
+  contains the canonical disclaimer plus all current self-hosted `zig1`
+  content: original section 0 (`-fsafe`/`-ffast` runtime safety) and original
+  section 1.4 (Pointer Captures, including mutable `for` item capture and
+  `error[3078]`). The remaining original sections are `zig0`-era bootstrap
+  caveats and remain only in the archived original.

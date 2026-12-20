@@ -13,10 +13,12 @@ Caveats split mapping (Task 3): the unchanged original bytes of
 `archive/zig0/docs/reference/Caveats_and_Workarounds.md`
 (sha256 `9eb0039985c0d49fd8bf152ae9dfc5304076cd9b5ee34478ad31360864929dd4`).
 The new active `docs/reference/Caveats_and_Workarounds.md`
-(sha256 `01223929e0e25520e9fb591631703c69de46dbdf11842d9c28398c3a01503d96`)
-contains the canonical disclaimer and original section 0 (self-hosted `zig1`
-runtime safety) only; original bootstrap sections 1-3 remain only in the
-archived original.
+(sha256 `2e2794f34feb83f3a8a129d3b656514d1cdf8653dd8728d474ab9a902458215f`)
+contains the canonical disclaimer plus all current self-hosted `zig1` content:
+original section 0 (self-hosted `zig1` runtime safety) and original section
+1.4 (Pointer Captures, including mutable `for` item capture and `error[3078]`).
+The remaining original sections are `zig0`-era bootstrap caveats and remain
+only in the archived original.
 
 | old path | archive path | category | evidence | sha256 before | sha256 after |
 |---|---|---|---|---|---|
@@ -310,7 +312,7 @@ archived original.
 | `docs/design/Z98_BOOTSTRAP_CAPABILITIES.md` | `archive/zig0/docs/design/Z98_BOOTSTRAP_CAPABILITIES.md` | docs | Bootstrap design doc; no active refs (Task 1 audit §2). | `f88f64773cf5101d04dd41d851a4ea06a22460425b6c93e629cdbf42db657d5f` | `f88f64773cf5101d04dd41d851a4ea06a22460425b6c93e629cdbf42db657d5f` |
 | `docs/design/static_analyzers.md` | `archive/zig0/docs/design/static_analyzers.md` | docs | Bootstrap design doc; no active refs (Task 1 audit §2). | `c8b1646f3baef73cc5af79d66bb15be9d58217589576b168fdef9f1753dafb20` | `c8b1646f3baef73cc5af79d66bb15be9d58217589576b168fdef9f1753dafb20` |
 | `docs/development/msvc6_compatibility.md` | `archive/zig0/docs/development/msvc6_compatibility.md` | docs | Bootstrap MSVC6/C++98 guide; no active tooling refs (Task 1 audit §2). | `9f05e8ee7c07133bfcd5995f5a9366ac10ccad5ff8f9ce4ba95dee447617efcf` | `9f05e8ee7c07133bfcd5995f5a9366ac10ccad5ff8f9ce4ba95dee447617efcf` |
-| `docs/reference/Caveats_and_Workarounds.md` | `archive/zig0/docs/reference/Caveats_and_Workarounds.md` | docs | Original caveats bytes preserved; active file has section 0 self-host only (Task 1 audit §2; Task 3 split). | `9eb0039985c0d49fd8bf152ae9dfc5304076cd9b5ee34478ad31360864929dd4` | `9eb0039985c0d49fd8bf152ae9dfc5304076cd9b5ee34478ad31360864929dd4` |
+| `docs/reference/Caveats_and_Workarounds.md` | `archive/zig0/docs/reference/Caveats_and_Workarounds.md` | docs | Original caveats bytes preserved; active file retains self-host sections 0 and 1.4 (Task 1 audit §2; Task 3 split). | `9eb0039985c0d49fd8bf152ae9dfc5304076cd9b5ee34478ad31360864929dd4` | `9eb0039985c0d49fd8bf152ae9dfc5304076cd9b5ee34478ad31360864929dd4` |
 | `docs/reference/RELEASENOTES_0.12.1.md` | `archive/zig0/docs/reference/RELEASENOTES_0.12.1.md` | docs | Bootstrap reference doc; unchanged original (Task 1 audit §2). | `d60d80dd5468d723f35dbf5d61a223528469cf96dfc27dd5d9d06823c51538c8` | `d60d80dd5468d723f35dbf5d61a223528469cf96dfc27dd5d9d06823c51538c8` |
 | `docs/reference/builtins.md` | `archive/zig0/docs/reference/builtins.md` | docs | Bootstrap reference doc; unchanged original (Task 1 audit §2). | `3580c56414e8b3ac40aa96d28d50172dbf6621feb027e67ba9a17e048c6cd473` | `3580c56414e8b3ac40aa96d28d50172dbf6621feb027e67ba9a17e048c6cd473` |
 | `docs/reference/c89_emission.md` | `archive/zig0/docs/reference/c89_emission.md` | docs | Bootstrap reference doc; unchanged original (Task 1 audit §2). | `9ec1ffbe4b420bce2c691ac36434eed0a167a3947bc9b8218297390db20af7d2` | `9ec1ffbe4b420bce2c691ac36434eed0a167a3947bc9b8218297390db20af7d2` |
