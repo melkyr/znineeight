@@ -24,7 +24,7 @@ The two MEM4 D2 examples do NOT show a compiler module drop on the current
 compiler:
 - `json_parser`: `arena.zig` is NEVER `@import`ed (grep confirms) — it is an
   orphan file. The link failure is `arena_alloc_default` undefined, which
-  exists only in the LEGACY `src/runtime/zig_runtime.c`, not
+  exists only in the LEGACY `archive/zig0/src/runtime/zig_runtime.c`, not
   `sf/src/include/zig_runtime.c` (json_parser/NOTES.md documents the
   legacy-runtime link workaround; it is a runtime-library path gap, not a
   module-emission gap).

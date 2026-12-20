@@ -62,7 +62,7 @@ std.debug.print("Server started\n", .{});
 
 **Issue**: Because the Platform Abstraction Layer (PAL) is implemented in C++ (`platform.cpp`) but the compiler generates C code, name mangling causes "undefined reference" errors during the final link stage.
 
-**Workaround**: Wrapped all networking function declarations in `src/include/platform.hpp` with `extern "C"`.
+**Workaround**: Wrapped all networking function declarations in `archive/zig0/src/include/platform.hpp` with `extern "C"`.
 
 ## 8. 8.3 Filename Constraints
 

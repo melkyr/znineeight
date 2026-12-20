@@ -2,7 +2,7 @@
 
 > Source-files: `sf/src/*.zig` | Cross-reference for all 14 tech docs
 
-> **Doc split:** `sf/docs/tech_docs/` documents the **observed** implementation (as built); `sf/docs/initial_design/` holds the **design intent as first thought** (the moved `Design_p2.md` / `*_p2.md` corpus). zig0-era docs in `docs/reference/` and `docs/design/` stay for comparison. See [`sf/docs/INDEX.md`](../INDEX.md).
+> **Doc split:** `sf/docs/tech_docs/` documents the **observed** implementation (as built); `sf/docs/initial_design/` holds the **design intent as first thought** (the moved `Design_p2.md` / `*_p2.md` corpus). zig0-era docs in `archive/zig0/docs/reference/` and `archive/zig0/docs/design/` stay for comparison. See [`sf/docs/INDEX.md`](../INDEX.md).
 
 ## zig0 vs zig1: Oracle Relationship
 
@@ -1681,7 +1681,7 @@ level (`-s<N>`). Per-tier peaks are read from each tier's `peak` field; the unwi
 | `08_c89_emission.md` | `c89_emit.zig`, `name_mangler.zig`, `cinclude.zig`, `emit_support.zig` | Phase 10 |
 | `09_pipeline_orchestration.md` | `main.zig`, `main_dump.zig`, `main_exp.zig`, `strip_main.zig` | Orchestration |
 | `10_c_runtime.md` | `sf/src/include/*`, `c_exit.c`, `extern_c.zig`, `extern_c_z98.zig` | C runtime |
-| `11_build_system.md` | `sf/scripts/*`, `scripts/seed/*`, `release/seed/*` | Build system |
+| `11_build_system.md` | `scripts/seed/*`, `release/seed/*`, `archive/zig0/sf/scripts/*` (archived legacy) | Build system |
 | `12_async_coroutines.md` | `async_analysis.zig`, `async_frame_layout.zig`, `async_state_machine.zig`, `std_async.zig` | Phase 8 / async |
 | `13_windows_support.md` | Win9x/NT profiles, no-CRT shim set (`zig_nocrt.c`/`c_exit.c`/`zig_pal.c`/`zig_runtime.c`), 64-bit spelling layer, native `.bat` scripts, import whitelist, redistribution policy | Phase 10 / runtime |
 | `Other_arch_supp.md` | Other-architecture support exploration: C89-as-IR per target (AArch32/RV32, AArch64/RV64/x86-64, 16-bit DOS feasibility), 32-bit semantic-model blockers, width/layout/ABI/PAL work, inline-asm requirements, targeting vs self-hosting, phasing/risks/file list | Cross-target research |

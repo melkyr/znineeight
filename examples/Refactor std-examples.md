@@ -534,7 +534,7 @@ copy (`tests/gem_test.zig:39-67`) and claims it calls the app builder.
 Suggested: move replay/mock wiring and send telemetry behind `tests/`, or
 explicitly sanction in-binary replay as the operator-approved architecture.
 Derive emitted test values from real state; delete dead exports. Effort M;
-risk M (test/artifact policy decision).
+risk M (test artifact policy decision).
 
 #### 5.12.6 Important — print behavior and memory
 
@@ -601,7 +601,7 @@ Overall: mostly appropriate. Tiny samples are intentionally simple. Large demos 
 
 ### 6.1 Important — stale small-example `run.sh` harnesses
 
-`examples/z98/hello/run.sh:5,12` (same in ~10 files). `ZIG0="$SCRIPT_DIR/../../zig0"` resolves to the `examples/zig0/` directory, not a compiler; link line uses legacy `src/runtime`, not zig1 recipes. `examples/run_all_examples.sh:9` calls these stale scripts and omits most scoped demos.
+`examples/z98/hello/run.sh:5,12` (same in ~10 files). `ZIG0="$SCRIPT_DIR/../../zig0"` resolves to the `archive/zig0/examples/zig0/` directory, not a compiler; link line uses legacy `archive/zig0/src/runtime`, not zig1 recipes. `examples/run_all_examples.sh:9` calls these stale scripts and omits most scoped demos.
 
 Suggested: one shared smoke harness from the zig1 recipe, or delete these and list in one canonical runner. Effort S; risk low.
 
@@ -1128,7 +1128,7 @@ these as missing.
 - Audit was read-only; most findings are static inspection, not runtime reproduction.
 - Spot-checked directly: `std_arena` guard, GPA safe-free footer use, upload 308 loop, `wgInit` RNG, `hmacBlake2s`, QR `renderMono`, `std_time` gettimeofday, JSON parser arena, `std_http.get/post`.
 - P5-M4D refresh at `b6280e71` was a separate read-only static audit of the new apps/common layer; no compiler, Wine, or tier runs were performed for §5.12.
-- Before fixing, each claim should get a focused RED test/repro:
+- Before fixing, each claim should get a focused RED test or repro:
   - arena near-`maxInt` size;
   - GPA corrupted previous footer under `safe_checks`;
   - upload mock server returning repeating 308 with same Range;

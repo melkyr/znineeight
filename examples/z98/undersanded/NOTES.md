@@ -1570,7 +1570,7 @@ M8 fight-surface facts the plan does not pin.
 - **`msgLine` sharing.** `msgLine` is private (`render_term.zig:174`), so the
   art renderer cannot call the terminal formatter directly. M9 must
   export/share the message text or duplicate the copy mapping
-  deterministically, with a parity test/golden against `render_term`.
+  deterministically, with a parity test-golden against `render_term`.
 
 Checked, no amendment needed:
 
@@ -4615,7 +4615,7 @@ Required: choose and record one direction before Task 4:
 with an explicit `waveOut*` allow-list and operator sign-off.
 
 Do not rewrite the shared `scripts/win32_cross/check_win9x_imports.sh` 9x
-profile to an exact set: it gates 17 example test/probe scripts, and z9play already asserts
+profile to an exact set: it gates 17 example test-probe scripts, and z9play already asserts
 its own exact `KERNEL32+WINMM` set in `tier_win9x.sh:168-171` /
 `tier_flac.sh:657-660` (the better precedent). Add a dedicated strict profile
 or assert the exact set inside `tier_m16_ship.sh`. Note that

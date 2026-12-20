@@ -41,7 +41,7 @@ Language Spec §4 lists `@offsetOf(T, "field")` as the byte offset of a field;
 it is accepted for structs and packed structs. Whatever the correct union
 answer is (Zig 0.15.2 oracle, comparison only: `@offsetOf` on a union is
 rejected cleanly with `error: expected struct type, found 'Raw'`; the stale
-`docs/reference/builtins.md` claim of "offset 0" was already flagged in Task 0),
+`archive/zig0/docs/reference/builtins.md` claim of "offset 0" was already flagged in Task 0),
 an *internal* `error[3043]` is not a valid outcome. The compiler should either
 fold the offset or reject with a user-level diagnostic.
 

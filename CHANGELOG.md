@@ -199,7 +199,7 @@ point moves to seed **v132** (`108fed5c1d143d0d905fdb3e2fd120e9`).
 - **Networking Support**: Added a minimal socket API to the Platform Abstraction Layer (PAL), supporting TCP server creation, `select()`, `recv()`, and `send()` on both Windows (Winsock 1.1) and POSIX.
 - **MUD Server Example**: Added a minimal telnet Multi-User Dungeon (MUD) server example in `examples/mud_server/` to demonstrate networked application development in Z98.
 - **Unified Logging System**: Implemented a global `Logger` architecture intercepted at the platform layer, ensuring robust debugging across 32-bit targets.
-- **Documentation**: Added comprehensive test suite documentation in `tdocs/` and a detailed Lexer Design Specification.
+- **Documentation**: Added comprehensive test suite documentation in `archive/zig0/tdocs/` and a detailed Lexer Design Specification.
 
 ### Fixed
 - **Lifetime Analysis**: Upgraded `LifetimeAnalyzer` to detect dangling pointers in complex expressions involving field access, array indexing, and slices via recursive provenance tracking.

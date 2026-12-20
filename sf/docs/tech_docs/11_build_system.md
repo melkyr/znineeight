@@ -1,19 +1,19 @@
 # 11 — Build System [updated: 2026-10-28 — Phase 2.5 Tasks 7 + 9: the runtime/support text has ONE hand-edited source, `sf/src/emit_support.zig`; `sf/src/include/*` + `sf/src/c_exit.c` are generated snapshots refreshed by `scripts/gen_emit_support.sh <built-zig1>` and verified by `scripts/check_emit_support.sh` (8/8). The four generated native `.bat` carry no `/Za`/`/WX`/`/za`/`/we` and now emit CRLF (`.bat`/`.lnk`/`.rsp`; `build_target.sh` stays LF); `build_mingw_crt.bat`/`build_mingw_nocrt.bat` are the gcc fallback pair and ship in the seed `win/`. New gates: `scripts/compiler/gate_crlf.sh` (Windows-facing CRLF only) and `scripts/compiler/gate_warn_clean.sh` (gcc `-m32 -std=c89 -pedantic -Wall -Werror -Wno-long-long`, sole suppression, over self-emission + shipped runtime + representative programs).] [updated: 2026-10-18 — M6 T5.3 (Win9x no-CRT): generated Windows scripts now split into `build_target_nocrt.bat`/`build_target_crt.bat` (MSVC) and `build_owc_nocrt.bat`/`build_owc_crt.bat` (OpenWatcom), with `build_target.bat`/`build_owc.bat` retained as profile-correct aliases; all are command.com/Win98-safe (single-line commands + `z98_link.rsp`/`z98_link.lnk` response files). `build_target.sh` mingw branch is 9x no-CRT by default (`-DZIG_NO_CRT -nostdlib -e,_mainCRTStartup -lgcc -lkernel32 -lwinmm`, +`-lwsock32` when net) and `-osw nt` keeps the CRT with `-DZIG_WIN_NT`. `scripts/win32_cross/check_win9x_imports.sh` is the closed-world PE import gate; `check_emit_support.sh` is 8/8 (adds `zig_nocrt.c`). See doc 13.] [updated: 2026-09-20 — refreshed against the seed bootstrap model (`release/seed/zig1-seed.tgz`, `scripts/seed/build_from_seed.sh`/`archive_seed.sh`), the binding gcc flag set, the emitted companion build scripts, and the `/tmp/fx_subfolder` current-cycle path; line references removed]
 
-> Covers: `sf/scripts/*`, `scripts/seed/*`, `release/seed/*`
+> Covers: `scripts/seed/*`, `release/seed/*`, `archive/zig0/sf/scripts/*` (archived legacy zig0 scripts)
 
 ## Summary Table
 
 | Artifact | Count | Notes |
 |----------|-------|-------|
-| Build scripts | 3 | `sf/scripts/build_release.sh` (zig0 release), `sf/scripts/build_test.sh` (zig0 test runner), `sf/scripts/build.sh` (legacy repo-root zig0 → `sf/build/zig1`) |
+| Build scripts | 0 active | Legacy zig0 scripts are archived under `archive/zig0/sf/scripts/` and retired; active rebuild uses the seed scripts below |
 | Seed scripts | 2 | `scripts/seed/build_from_seed.sh` (forward gcc-only rebuild), `scripts/seed/archive_seed.sh` (closeout rotation) |
 | Build stages (seed/forward) | 3 per hop | seed `-ffast --dump-c89` → gcc `-c` → gcc link (`zig_runtime.c`+`zig_pal.c`+`c_exit.c`) |
-| Build stages (release, zig0) | 3 | g++ zig0 → zig0→C89 translation → gcc C89 compile |
-| Build stages (test, zig0) | 3 per binary | zig0→C89 translation → gcc compile → runtime execution |
+| Build stages (legacy, archived zig0) | 3 | g++ zig0 → zig0→C89 translation → gcc C89 compile (`archive/zig0/sf/scripts/`) |
+| Test flow (legacy, archived zig0) | 3 per binary | zig0→C89 translation → gcc compile → runtime execution (`archive/zig0/sf/scripts/build_test.sh`) |
 | Test binaries | 9 | test_semantic_bin, test_analyzer_bin, test_mod_reg_bin, test_sym_reg_bin, test_analyzer_integration_bin, test_memory_budget_bin, test_lower_bin, test_name_mangle_bin, dump_ir_bin |
 | Emitted companion scripts | 9 | `build_target.sh` (always) + the four native `.bat` (`build_target_nocrt`/`build_target_crt`, `build_owc_nocrt`/`build_owc_crt`) + the MinGW pair (`build_mingw_crt.bat`/`build_mingw_nocrt.bat`) + two profile-correct aliases (`build_target.bat`, `build_owc.bat`) |
-| Output directories | per target | `sf/build/` (zig0), `/tmp/fx_subfolder/` (release zig1), `sf/build/out_test_<name>/` (tests), `<seed-out>/{gen,hop2,hop3,lib}` |
+| Output directories | per target | `sf/build/` (legacy zig0), `/tmp/fx_subfolder/` (legacy release zig1), `sf/build/out_test_<name>/` (legacy tests), `<seed-out>/{gen,hop2,hop3,lib}` (current seed flow) |
 | Canonical gcc flag set | 7 | `-m32 -std=c89 -O0 -Wall -Wno-long-long -Wno-pointer-sign -Wno-implicit-function-declaration` (plus `-I <inc>`) — the shipped `build_target.sh` set; `gate_warn_clean.sh` separately proves the emitted set is clean under `-Wall -Werror` with only `-Wno-long-long` |
 | GCC sanitizer flags | 1 | `-fsanitize=address` (release only) |
 
@@ -77,47 +77,19 @@ point; otherwise the canonical `sf/src/include` copies are used. Rotation is a
 closeout-only step, and only when the plan moved the fixed point or changed the
 archive `lib/` payload.
 
-### `sf/scripts/build_release.sh` — zig0 Current-Cycle Release Build
+### Legacy zig0 build scripts (archived)
 
-Superseded as the rebuild authority by the seed model above. The script first
-`g++`-rebuilds `zig0` and uses it to dump `sf/src/main.zig`; `zig0`'s frozen C++
-front end no longer parses the current source (it rejects `@intToPtr` in
-`main.zig`), so the forward path is `build_from_seed.sh`. It remains the legacy
-current-cycle builder while `zig0` still compiles the source.
+The former zig0 release/test/analysis scripts (`build_release.sh`, `build_test.sh`,
+`build.sh`, `differential_test.sh`, `validate_c89.sh`, `memory_profile.sh`,
+`parse_dbg.sh`, `parse_dbg.py`) are retired and archived under
+`archive/zig0/sf/scripts/`. They built the C++98 `zig0` bootstrap compiler from
+`archive/zig0/src/bootstrap/` and root `archive/zig0/src/include/`; `zig0` no
+longer parses current `sf/src` and is not an active gate. Use
+`scripts/seed/build_from_seed.sh` above as the only supported rebuild path.
 
-| Step | Purpose | Command | Output | Failures |
-|------|---------|---------|--------|----------|
-| Build zig0 | Compile bootstrap compiler from C++98 | `g++ -std=c++98 -Isrc/include src/bootstrap/bootstrap_all.cpp -o sf/build/zig0` | `sf/build/zig0` | C++ compile error [inference] |
-| Clean output dir | Isolate release output — remove stale `.c`/`.h` | `rm -rf /tmp/fx_subfolder && mkdir -p /tmp/fx_subfolder` | `/tmp/fx_subfolder/` (empty) | (none) [inference] |
-| zig0 → C89 | Translate `sf/src/main.zig` to C89 (`-o` is an output *file*; zig0 extracts its directory) | `sf/build/zig0 --header-priority-include -o /tmp/fx_subfolder/zig1.c sf/src/main.zig` | `/tmp/fx_subfolder/*.c` (module `.c` + emitted support) | zig0 compile error [inference] |
-| gcc compile | Compile C89 + link PAL to binary with ASan | `gcc -m32 -std=c89 -O0 -Wall -fsanitize=address -Wno-long-long -Wno-pointer-sign -Wno-implicit-function-declaration -Iinclude /tmp/fx_subfolder/*.c sf/src/include/zig_pal.c -o /tmp/fx_subfolder/zig1` | `/tmp/fx_subfolder/zig1` | gcc error [inference] |
-| zig1-dump (disabled) | (Commented out) Build dump binary from `main_dump.zig` | (disabled — pre-existing break) | (none) | Would fail on `main_dump.zig` [inference] |
-
-**Gate line:** `=== [release] Done: /tmp/fx_subfolder/zig1 ===`
-**Resulting binary:** `/tmp/fx_subfolder/zig1`
-**Oracle reference:** `sf/build/zig0`
-
-**PAL link (F-S1):** the gcc step links `sf/src/include/zig_pal.c` into zig1 — it defines
-`pal_file_open`/`pal_file_write`/`pal_file_close`, which the `pal.zig` wrappers
-(`fileOpen`/`fileWrite`/`fileClose`) call. Any manual zig1 rebuild must add it to the gcc
-line, else the link fails with `undefined reference to 'pal_file_*'`. The seed link set is
-larger — `zig_runtime.c` + `zig_pal.c` + `c_exit.c` (`zig_pal.c` alone is insufficient).
-
-### `sf/scripts/build_test.sh` — zig0 Test Build + Run
-
-| Component | Purpose | Command | Notes |
-|-----------|---------|---------|-------|
-| Zig0 check | Build zig0 if missing | `g++ -std=c++98 -Isrc/include src/bootstrap/bootstrap_all.cpp -o sf/build/zig0` | Conditional — only runs if `sf/build/zig0` missing [inference] |
-| `build_and_run` | Per-binary build+compile+run pipeline | (see below) | Shared logic for all 9 test binaries [inference] |
-| `build_and_run` — zig0→C89 | Translate test `.zig` to C89 | `sf/build/zig0 --header-priority-include -o sf/build/out_test_<name>/<name>.c sf/src/tests/<name>.zig` | Failure → counted as FAIL [inference] |
-| `build_and_run` — gcc compile | Compile C89 to binary | `gcc -m32 -std=c89 -Wno-long-long -Wno-pointer-sign -Wno-implicit-function-declaration -Iinclude sf/build/out_test_<name>/*.c sf/src/include/zig_pal.c -o sf/build/out_test_<name>/<name>` | No ASan, no `-O0`, no `-Wall`. Failure → counted as FAIL [inference]. `zig_pal.c` linked (added 2026-08-01) so `pal.zig`'s `pal_file_*` externs resolve |
-| `build_and_run` — execute | Run the test binary | `sf/build/out_test_<name>/<name>` | Nonzero exit → FAIL [inference] |
-| Test invocations | All 9 test entries | `build_and_run "test_<name>_bin"` | Each gets isolated output dir [inference] |
-| Results summary | Final tally | `echo "=== [test] Results: $PASS passed, $FAIL failed ==="` | [inference] |
-
-Test entries: `test_semantic_bin`, `test_analyzer_bin`, `test_mod_reg_bin`,
-`test_sym_reg_bin`, `test_analyzer_integration_bin`, `test_memory_budget_bin`,
-`test_lower_bin`, `test_name_mangle_bin`, `dump_ir_bin`.
+The seed link set is `zig_runtime.c` + `zig_pal.c` + `c_exit.c` (`zig_pal.c`
+alone is insufficient); the emitted C89 output links its own emitted runtime
+support, not the `sf/src/include/*` snapshots directly.
 
 ### Canonical gcc flag set (binding)
 
@@ -150,17 +122,13 @@ gate, never the build command.
 | `-Wno-long-long` | Suppress `long long` warning | C89 extension required for 64-bit types [inference] |
 | `-Wno-pointer-sign` | Suppress signed/unsigned mismatch | Generated code casts freely [inference] |
 | `-Wno-implicit-function-declaration` | Suppress implicit decl warnings | Generated code may use undeclared functions [inference] |
-| `-Iinclude` | Include path (vestigial) | The tree is `src/include`; emitted module headers are quote-includes in the output dir, and the compiler reaches no std module, so no prelude needs this path [inference] |
+| `-Iinclude` | Include path (legacy archived) | The archived zig0 scripts used root `archive/zig0/src/include`; active headers are `sf/src/include`, emitted module headers are quote-includes in the output dir, and the compiler reaches no std module [inference] |
 
-### Test GCC flags differences
+### Legacy zig0 flag differences (archived)
 
-| Flag | `build_release.sh` | `build_test.sh` | Reason |
-|------|-------------------|-----------------|--------|
-| `-O0` | Yes | No (default) | Test binaries don't need consistent address mapping [inference] |
-| `-Wall` | Yes | No | Test builds skip warning noise [inference] |
-| `-fsanitize=address` | Yes | No | Test binaries don't use ASan [inference] |
-| `-m32` | Yes | Yes | Both target 32-bit [inference] |
-| `-std=c89` | Yes | Yes | Both compile emitted C89 [inference] |
+The old zig0 release/test flag differences and ASan-only release build are
+archived history under `archive/zig0/sf/scripts/`; the current seed flow uses
+the canonical flag set above.
 
 ### Emitted Companion Build Scripts
 
@@ -185,10 +153,11 @@ the winsock library iff a `net_prelude.h` c-include was emitted.
 
 | Directory | Script | Binary | Cleanup |
 |-----------|--------|--------|---------|
-| `sf/build/` | both zig0 scripts | `zig0` (bootstrap) | gitignored, manual rebuild [inference] |
-| `/tmp/fx_subfolder/` | `build_release.sh` | `zig1` | `rm -rf` before each build [inference] |
-| `sf/build/out_test_<name>/` | `build_test.sh` | `<name>` test binary | `rm -rf` before each build_and_run [inference] |
 | `<seed-out>/{gen,hop2,hop3}` | `build_from_seed.sh` | `zig1_5_clean`, `zig1_hop2`, `zig1_hop3` | `rm -rf <out>` at start [inference] |
+
+Legacy zig0 output directories (`sf/build/`, `/tmp/fx_subfolder/`,
+`sf/build/out_test_<name>/`) belong to the archived scripts under
+`archive/zig0/sf/scripts/` and are not active build targets.
 
 **Why isolation matters** (`AGENTS.md §9.1`): the emitter writes `.c` / `.h` files per module. Different builds emit different file sets. Stale files from a previous build cause C89 type mismatch errors (`unknown type name 'Slice_*'`). Each target gets its own `rm -rf` + `mkdir -p`.
 
@@ -196,12 +165,9 @@ the winsock library iff a `net_prelude.h` c-include was emitted.
 
 | Test Type | Command | Verifier |
 |-----------|---------|----------|
-| Release build | `bash sf/scripts/build_release.sh` | Gate on `=== [release] Done: /tmp/fx_subfolder/zig1 ===` (requires `zig0` to parse `sf/src`) [inference] |
-| Test suite | `bash sf/scripts/build_test.sh` | `=== [test] Results: 9 passed, 0 failed ===` [inference] |
+| Legacy zig0 gates (archived) | `archive/zig0/sf/scripts/` | Retired historical scripts; not active gates [inference] |
 | Seed rebuild | `bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz <out>` | `=== [seed] Done: <out> ===`; `<out>/zig1_5_clean` md5 == recorded fixed point [inference] |
-| Differential (single program) | `bash sf/scripts/differential_test.sh <test.zig> [--verbose]` | Normalized zig0-vs-zig1 line match ≥ 90% → PASS (strong); 50-89% → PASS (partial structural match); < 50% → INFO [inference] |
-| C89 validation | `bash sf/scripts/validate_c89.sh <dir> [--pedantic]` | gcc `-fsyntax-only` all pass; Wine `cl /Za` and `wcc386 -za` optional, info-only [inference] |
-| Memory profile | `bash sf/scripts/memory_profile.sh [test.zig] [max_bytes]` | `/usr/bin/time -v` peak RSS or `--track-memory` under the 16 MB budget [inference] |
+| C89 validation | `bash scripts/compiler/gate_strict_c89.sh` | gcc `-fsyntax-only` all pass [inference] |
 | Byte-identical gate | zig1 `--dump-c89` output vs parent/seed `--dump-c89` output | `md5sum` match [inference] |
 | Corpus gate | 818 dirs under `repro/mi_matrix/` (817 carry `main.zig`) | `repro/mi_matrix/EXPECTED_FAIL.md` manifest (per-dir expected stdout + rc) [inference] |
 | Compile-only gate | `gcc -m32 -std=c89 -c` on zig1 output | gcc rc=0 [inference] |
@@ -211,57 +177,41 @@ the winsock library iff a `net_prelude.h` c-include was emitted.
 ## Data Flow
 
 ```
-zig0 current-cycle flow:
-src/bootstrap/              sf/build/zig0  (g++ -std=c++98)
-  bootstrap_all.cpp
-       │
-       ▼                    (zig0 --header-priority-include -o <dir>/zig1.c)
-sf/src/main.zig ──────────► /tmp/fx_subfolder/*.c  (zig0→C89, module .c + emitted support)
-       │
-       ▼                    (gcc -m32 -std=c89 -O0 -Wall -fsanitize=address ...)
-                            /tmp/fx_subfolder/zig1  (release binary)
-
 Seed flow (forward):
 release/seed/zig1-seed.tgz ──► seed zig1 -ffast --dump-c89 --output-dir <out>/gen sf/src/main.zig
                               ──► gcc -c (canonical flags) ──► gcc link ──► <out>/zig1_5_clean
                               (hop2 re-dumps + relinks; hop1 md5 must equal hop2)
-
-Test flow (zig0):
-sf/src/tests/test_*.zig ──► sf/build/out_test_<name>/*.c ──► sf/build/out_test_<name>/<name> ──► run
-           (zig0 --header-priority-include)    (gcc -m32 -std=c89)    (execute)
 ```
 
-**Reference oracle:** while `zig0` still compiles the source it is the differential
-oracle; otherwise the committed seed compiler at the recorded fixed point is the
-reference for `--dump-c89` comparison.
+**Reference oracle:** the committed seed compiler at the recorded fixed point is
+the reference for `--dump-c89` comparison; the retired zig0 flow is archived
+under `archive/zig0/sf/scripts/`.
 
 ```
-sf/build/zig0 (or the seed zig1) ──► target .c ──► gcc ──► binary
+seed zig1 ──► target .c ──► gcc ──► binary
 ```
 
 ---
 
 ## Debugging
 
-- **`Makefile` not found** — there is no Makefile. Use the seed model (`bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz <out>`) or the legacy `bash sf/scripts/build_release.sh`.
+- **`Makefile` not found** — there is no Makefile. Use the seed model (`bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz <out>`); legacy zig0 scripts are archived under `archive/zig0/sf/scripts/`.
 - **`gcc` outputs warnings** — expected. Suppressed by `-Wno-long-long`, `-Wno-pointer-sign`, `-Wno-implicit-function-declaration`. Only `error:` count matters. Gate on nonzero exit, not stderr emptiness.
-- **`sf/build/zig0` missing** — run `bash sf/scripts/build_release.sh` (or `build_test.sh` which auto-builds zig0 if absent).
-- **Stale `.c` / `.h` errors** (`unknown type name 'Slice_*'`) — always `rm -rf` the output directory before a dump. Check `/tmp/fx_subfolder/`, `sf/build/out_test_*`, or the seed `<out>` tree for leftovers.
+- **Legacy zig0 missing** — `zig0` and its archived scripts under `archive/zig0/sf/scripts/` are retired; use the seed model.
+- **Stale `.c` / `.h` errors** (`unknown type name 'Slice_*'`) — always `rm -rf` the output directory before a dump. Check the seed `<out>` tree for leftovers; legacy output directories belong to the archived scripts.
 - **`-Werror`** — not used in the shell build scripts. Warnings do not cause build failure. The emitted MSVC/OpenWatcom companion scripts *do* enable warnings-as-errors (`/WX`, `/we`), documented as removable.
-- **`-pedantic`** — not used by the build scripts. `sf/scripts/validate_c89.sh --pedantic` adds it for a separate validation pass only.
-- **`zig1-dump` build disabled** — the commented-out section in `build_release.sh` is intentionally dead. Do NOT re-enable; `main_dump.zig` has a pre-existing break.
-- **Test count mismatch** — `build_test.sh` runs 9 tests. Count is static: `PASS`/`FAIL` variables at top, 9 `build_and_run` calls.
-- **ASan in release only** — `build_release.sh` uses `-fsanitize=address`, `build_test.sh` does not. A test binary crash with ASan-like output may not appear in test builds.
+- **`-pedantic`** — not used by the active build scripts. `scripts/compiler/gate_strict_c89.sh` runs the strict C89 validation pass; the legacy validator is archived under `archive/zig0/sf/scripts/`.
+- **`zig1-dump` build disabled** — the commented-out section in the archived legacy `build_release.sh` is intentionally dead. Do NOT re-enable; `main_dump.zig` has a pre-existing break.
+- **Legacy test harness** — the archived `archive/zig0/sf/scripts/build_test.sh` ran 9 tests; it is retired and not an active gate.
+- **ASan in release only** — the archived legacy `build_release.sh` used `-fsanitize=address`; active seed builds do not use ASan.
 - **`-m32` requires 32-bit multilib** — on Debian/Ubuntu: `sudo apt install gcc-multilib g++-multilib`.
 
 ---
 
 ## Known Issues
 
-- **`build_release.sh` / `build_test.sh` depend on `zig0`, which no longer parses current `sf/src`.** `zig0`'s frozen C++ front end rejects newer syntax (verified: `build_release.sh` aborts at `main.zig`'s `@intToPtr`). The seed model (`build_from_seed.sh`) is the only working rebuild path; `build_release.sh` is superseded.
-- **`build_release.sh` hardcodes `/tmp/fx_subfolder`** (not isolated under `sf/build/`), so stale artifacts persist there between builds unless the script's `rm -rf` runs.
-- **`-Iinclude` in both zig0 scripts is vestigial.** No `include/` exists at the repo root or under `sf/`; the tree is `src/include`. Generated module headers are quote-includes in the output dir and the compiler reaches no std module, so no angle-bracket prelude needs the path.
-- **`sf/scripts/build.sh` is stale.** It builds `zig0` at the repo root (`$ROOT_DIR/zig0`), links `$WORK_DIR/*.c` with `-I"$ROOT_DIR/include"` (non-existent), and predates the self-contained output model; it is not part of the documented gates.
+- **Legacy zig0 scripts are archived and retired.** `zig0`'s frozen C++ front end rejects newer syntax (it aborts at `main.zig`'s `@intToPtr`); their source is preserved under `archive/zig0/sf/scripts/` and is not an active gate. The seed model (`build_from_seed.sh`) is the only working rebuild path.
+- **Legacy `-Iinclude` was vestigial.** The archived zig0 scripts referenced root `archive/zig0/src/include`; active headers live in `sf/src/include`. Generated module headers are quote-includes in the output dir and the compiler reaches no std module, so no angle-bracket prelude needs the path.
+- **Legacy `archive/zig0/sf/scripts/build.sh` is archived history.** It built `zig0` at the repo root, linked with a non-existent root include path, and predates the self-contained output model; it is not part of the active gates.
 - **`archive_seed.sh` copies `lib/` from the working tree, not HEAD**, so an archive's `lib/` payload can correspond to a different revision than its binary/gen (seed v41 records this: binary/gen at HEAD `1b1371ba`, `lib/` from working tree `ba9aa6ae`).
-- **`build_test.sh`'s test set is static** (9 `build_and_run` calls); adding a test requires editing the script.
 

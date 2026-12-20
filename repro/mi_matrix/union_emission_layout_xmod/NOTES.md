@@ -47,8 +47,8 @@ SEGFAULT. zig0 emits a real `union`, proving the C-level layout is the defect.
 
 ## Oracle verification (zig0)
 `sf/build/zig0` on a /tmp copy (zig0 uses `__bootstrap_print_int` — no
-`@putChar`/`@stdoutWrite` builtins; links `/workspace/znineeight/src/runtime/
-zig_runtime.c`). zig0 rc=0, emits **a real C union**:
+`@putChar`/`@stdoutWrite` builtins; links `archive/zig0/src/runtime/zig_runtime.c`).
+zig0 rc=0, emits **a real C union**:
 ```c
 union zS_46b3f0f3_c838099e_Data {
     i64 I;

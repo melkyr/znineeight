@@ -9,7 +9,7 @@ Function `getOp` returns a function pointer (`fn(i32,i32) i32`). `main` calls th
   - Lines 12, 34, 51, 54, 56, 64 of generated C reference the typedef, but it is never emitted.
 
 ## Oracle (zig0)
-- **Source 1:** `examples/zig0/func_ptr_return/func_ptr_return.zig` — z0 dump rc=0, gcc `main.c` errors=0
+- **Source 1:** `archive/zig0/examples/zig0/func_ptr_return/func_ptr_return.zig` — z0 dump rc=0, gcc `main.c` errors=0
 - **Source 2:** `repro/mi_matrix/func_ptr_return_type/main.zig` — z0 dump rc=0, gcc `main.c` errors=0
 - **Verdict:** oracle clean → zig1 bug.
 
@@ -117,7 +117,7 @@ Plain fn_types (`add`/`sub`, flags&1==0) and fn_ptr type (`fnt_6_6_6`, flags&1==
 
 ### Byte-identical assessment for man/gol/mud
 
-NONE of man, gol, or mud contain function-pointer types. Source grep for `fn(` type expressions across `examples/zig0/{mandelbrot,game_of_life,mud_server}` and `examples/z98/{mandelbrot,game_of_life,mud_server}` returned zero matches. Pre-generated C output also has zero `FP_` references.
+NONE of man, gol, or mud contain function-pointer types. Source grep for `fn(` type expressions across `archive/zig0/examples/zig0/{mandelbrot,game_of_life,mud_server}` and `examples/z98/{mandelbrot,game_of_life,mud_server}` returned zero matches. Pre-generated C output also has zero `FP_` references.
 
 Both option (a) and (c) have ZERO byte-identical risk. Standard man/gol/mud byte-identical check + mandelbrot/gol runtime check suffice as gating.
 

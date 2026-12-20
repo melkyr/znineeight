@@ -13,7 +13,7 @@
 //            [-Wincompatible-pointer-types]
 //
 // This fixture pins that behaviour (the offending syntax). The canonical
-// examples/z98/json_parser* copies are FIXED to `?*[*]c_char`; examples/zig0/*
+// examples/z98/json_parser* copies are FIXED to `?*[*]c_char`; archive/zig0/examples/zig0/*
 // still carry this wrong declaration (declared in EXPECTED_FAIL.md).
 //
 // `nptr` is a non-literal local buffer (not a string literal) so the fixture

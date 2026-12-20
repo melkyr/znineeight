@@ -118,8 +118,8 @@ Each top-level directory owns one thing:
 the entry point; <tt>lexer.zig</tt>, <tt>parser.zig</tt>, the type and analysis
 modules, <tt>lower.zig</tt>, and <tt>c89_emit.zig</tt> are the pipeline stages
 described in <tt>docs/sf</tt>.</li>
-<li><tt>sf/tests</tt> &mdash; the compiler's test binaries; <tt>sf/scripts</tt>
-&mdash; the release/test build scripts.</li>
+<li><tt>archive/zig0/sf/tests</tt> and <tt>archive/zig0/sf/scripts</tt>
+&mdash; archived bootstrap-era test binaries and legacy release/test build scripts (retired).</li>
 <li><tt>docs/sf</tt> &mdash; the design documents, <tt>AGENTS.md</tt> (the
 binding contributor rules), and <tt>QUICK_REF.md</tt> (the operational
 recipes).</li>
@@ -162,8 +162,8 @@ $ timeout 120 bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz /t
 === [seed] Done: /tmp/manual_seed ===
 </pre></td></tr></table>
 <p>
-That is the only supported build path. The in-tree
-<tt>sf/scripts/build_test.sh</tt> is a <tt>zig0</tt>-based harness and no longer
+That is the only supported build path. The legacy
+<tt>archive/zig0/sf/scripts/build_test.sh</tt> is an archived <tt>zig0</tt>-based harness and no longer
 builds current <tt>sf/src</tt>: <tt>zig0</tt> is retired and aborts on
 <tt>sf/src/main.zig:994</tt> (<tt>@intToPtr</tt>), so a contributor who runs it
 gets nine <tt>FAIL (zig0)</tt> lines and no suite. The release and seed

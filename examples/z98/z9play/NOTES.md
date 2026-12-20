@@ -854,7 +854,7 @@ D1/D2 parity fixes and the no-CRT runtime; it is **not** the M6 compiler.
   moot. Commits `d86b3441` + fix `85234e21`.
 - **Task 3 (`main.zig`) — DONE.** Backend selection is compile-time via
   `@isWindows()` with an explicit `else`: `Z9PLAY_WAV_OUT` still selects the
-  hermetic WAV sink on **all** platforms (test/hermetic override), else Win9x
+  hermetic WAV sink on **all** platforms (test-only hermetic override), else Win9x
   gets waveOut + the Win9x console, else Linux OSS `/dev/dsp` + the Linux
   console. Exit codes 0–5 are preserved; playback restores the console through
   the selected `leaveRaw_fn` on `playFail` and the final exit-0 path (Z98

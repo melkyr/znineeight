@@ -671,7 +671,7 @@ The primary goal of this release is to establish a rock‑solid bootstrap compil
 
 We consider this the most important achievement of the release: a compiler that can be built and run on the systems it targets, and whose output is portable C89.
 
-For detailed test results, see [Cross-Compatibility Tests](docs/reference/cross_compatibility_tests.md).
+For detailed test results, see [Cross-Compatibility Tests](archive/zig0/docs/reference/cross_compatibility_tests.md).
 
 ## ✨ Key Features
 
@@ -692,9 +692,9 @@ The compiler now supports error unions (`!T`), `try`, `catch`, and full `defer` 
 
 ## 📚 Documentation
 - [Z98 Language Specification](docs/reference/Language_Spec_Z98.md)
-- [C89 Emission Reference](docs/reference/c89_emission.md)
-- [Building Z98](docs/Building.md)
-- [Z98 Design Philosophy](docs/design/DESIGN.md)
+- [C89 Emission Reference](archive/zig0/docs/reference/c89_emission.md)
+- [Building Z98](archive/zig0/docs/Building.md)
+- [Z98 Design Philosophy](archive/zig0/docs/design/DESIGN.md)
 
 ## 📂 Featured Examples
 - **[Hello World](examples/hello/)**: The classic starting point.

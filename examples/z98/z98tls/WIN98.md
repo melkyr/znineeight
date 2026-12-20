@@ -71,5 +71,5 @@ Run each command from the Win98 command prompt and record the exact output.
 - The probe never prints key material, session keys, or certificates.
 - `cert_sig` is the peer authentication scheme
   (`std_tls.peerCertSigAlg()`), not the leaf certificate's X.509 OID.
-- `--replay`/`--dump-hello`/`--seed` are test/fixture modes. They need no
+- `--replay`/`--dump-hello`/`--seed` are test fixture modes. They need no
   network and are what the focused gate exercises.

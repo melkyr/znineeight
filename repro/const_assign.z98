@@ -4,7 +4,7 @@
 // a `*const T` deref compiled rc=0 with no diagnostic and the emitted C
 // performed the mutation, contradicting spec §1.7 and
 // `docs/sf/Design_p2.md:1375`. zig0 enforces it via `isLValueConst`
-// (`src/bootstrap/type_checker.cpp:6470`), so this was a regression.
+// (`archive/zig0/src/bootstrap/type_checker.cpp:6470`), so this was a regression.
 //
 // Compile (seed-built zig1 with its sibling lib/):
 //   <zig1> --dump-c89 repro/const_assign.z98

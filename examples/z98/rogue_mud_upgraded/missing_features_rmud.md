@@ -50,6 +50,6 @@ The `zig0` static analyzer identifies several potential null pointer dereference
 ## Verification Command
 To verify compliance, run:
 ```bash
-gcc -m32 examples/rogue_mud/*.c -Isrc/include -Iexamples/rogue_mud -std=c89 -pedantic -Werror -Wno-pointer-sign -Wno-format -Wno-long-long -o rogue_mud
+gcc -m32 examples/rogue_mud/*.c -Isf/src/include -Iexamples/rogue_mud -std=c89 -pedantic -Werror -Wno-pointer-sign -Wno-format -Wno-long-long -o rogue_mud
 ```
 Zero errors or warnings are expected (outside of the suppressed ones).

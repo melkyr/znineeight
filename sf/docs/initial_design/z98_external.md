@@ -5,7 +5,7 @@
 ### Bootstrap Phase (zig0 / C++98)
 
 zig0 compiles Z98 to C89. Runtime helpers are declared as bare `extern fn`.
-C prototypes come from `src/include/zig_runtime.h`, included separately at
+C prototypes come from `archive/zig0/src/include/zig_runtime.h`, included separately at
 build time. The compiler generates no forward declarations for these externs.
 
 ### Self-Hosted Phase (zig1 / Z98)
@@ -36,7 +36,7 @@ The first character of the header string determines the include style:
 sf/src/extern_c.zig       — zig0 compatible (bare extern fn)
 sf/src/extern_c_z98.zig   — zig1 (uses @cInclude, placeholder)
 
-examples/zig0/             — oracle (zig0 compile)
+archive/zig0/examples/zig0/ — archived oracle (zig0 compile)
 examples/z98/              — zig1 target (uses @cInclude)
 
 When zig0 is dropped, delete extern_c.zig, rename extern_c_z98.zig → extern_c.zig.

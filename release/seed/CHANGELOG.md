@@ -6306,7 +6306,7 @@ requirement (`gcc -m32 -std=c89 -O0 -Wall -Wno-long-long -Wno-pointer-sign
 **zig0-retirement / official-self-hosted milestone annotation (operator ruling 2026-09-08):** seed
 v4 is the **official self-hosted / zig0-retirement milestone**. `enum(uN)` (the PACK-B3 plan) is the
 first syntax zig0's frozen C++ front end cannot parse — `sf/src` is no longer zig0-compilable, and
-the `sf/scripts/build_release.sh` zig0 path is dead for the current `sf/src` (kept in-tree,
+the `archive/zig0/sf/scripts/build_release.sh` zig0 path is dead for the current `sf/src` (kept in-tree,
 historical). From this seed onward the reference compiler is built **from the committed seed**
 (`zig1 → zig1_5`, N-hop stabilization: seed `e20bfb70` → hop1 `1e96b989` → hop2 `f5c2f9d2` → hop3
 `f5c2f9d2`, hop2==hop3 == this seed's fixed point), never zig0.

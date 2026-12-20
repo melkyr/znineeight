@@ -32,16 +32,17 @@ as-built docs. Start at [`initial_design/Design_p2.md`](initial_design/Design_p2
 
 ## Operational and user-facing docs — `docs/sf/`
 
-The operational set stays in `docs/sf/`: `AGENTS.md`, `QUICK_REF.md`,
-`manuals/`, `std_lib/`, `Debugging.md`, `std_additions.txt`, and
-`zig0_zig1_matriuska_bug.md`.
+The operational set is split between `docs/sf/`
+(`AGENTS.md`, `QUICK_REF.md`, `manuals/`, `Debugging.md`, `docs/sf/std_additions.txt`,
+`docs/sf/zig0_zig1_matriuska_bug.md`) and `sf/docs/std_lib/`.
 
-## zig0-era documentation — `docs/reference/` and `docs/design/`
+## Archived bootstrap-era documentation — `archive/zig0/`
 
-The zig0-era documents (including `docs/reference/compilation_model.md`,
-`docs/reference/c89_emission.md`, and all of `docs/design/`) stay untouched so
-anyone can compare the bootstrap against `zig1`. They are archived only with
-the future `zig0/` packing.
+The zig0-era documents (including `archive/zig0/docs/reference/compilation_model.md`,
+`archive/zig0/docs/reference/c89_emission.md`, and all of `archive/zig0/docs/design/`)
+are preserved byte-verbatim under `archive/zig0/` so anyone can compare the
+bootstrap against `zig1`. They are retired and not active build/test inputs; see
+[`archive/zig0/README.md`](../../archive/zig0/README.md).
 
 The living language specification remains
 [`docs/reference/Language_Spec_Z98.md`](../../docs/reference/Language_Spec_Z98.md).

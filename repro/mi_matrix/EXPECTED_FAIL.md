@@ -476,7 +476,7 @@ deterministic (fsafe gol `6df1e4d2…`/lisp `e27b7c35…`/json `d51f17ae…`/mud
 `f3be9bb9…`, ffast gol `98e934f3…`/lisp `2514f8b5…`/json `e1cc386e…`/mud
 `66d547d4…`). `run_fixtures.sh` 266 PASS / 0 FAIL; example matrix 24/24;
 `check_emit_support.sh` 7/7; `verify_upgraded.sh` CLOSEOUT OK; self-emission
-48 `.c` + 48 `.h` / 0 PANIC; `sf/scripts/build_test.sh` 0/9 pre-existing
+48 `.c` + 48 `.h` / 0 PANIC; `archive/zig0/sf/scripts/build_test.sh` 0/9 pre-existing
 retired-zig0 baseline.
 
 **Residuals.** (1) The shipped Volume II page
@@ -485,7 +485,7 @@ old `error[20]`-on-`x` behavior; per Q3(ii) it was NOT touched (parked).
 `docs/reference/Language_Spec_Z98.md:111` was updated by `0538e450` to state that
 `anytype` is rejected in signatures, so the earlier "still lists `anytype`
 parameters as resolving" note is stale (folded at the A1 closeout). (2)
-`examples/zig0/**` (retired, not gated) has four
+`archive/zig0/examples/zig0/**` (retired, not gated) has four
 `args: anytype` stdlib stubs that would now reject if compiled.
 
 ## FX17-F — function-pointer signature matching enforced at all coercion sites (v286 -> v287, 2026-10-01)
@@ -541,7 +541,7 @@ both modes **UNCHANGED 8/8**, 2x deterministic (fsafe gol
 **266 PASS / 0 FAIL** (+ targeted PASS for the new positive); example matrix
 **24/24**; `check_emit_support.sh` **7/7**; `verify_upgraded.sh` **CLOSEOUT
 OK**; self-emission **48 `.c` + 48 `.h` / 0 PANIC / 0 `error[`**;
-`sf/scripts/build_test.sh` **0/9** pre-existing retired-zig0 baseline;
+`archive/zig0/sf/scripts/build_test.sh` **0/9** pre-existing retired-zig0 baseline;
 `repro/vol2_defects/run_all.sh` **13/13**.
 
 **Residuals (D4, documented, not enforced).** (1) the `*const fn` double-pointer
@@ -622,7 +622,7 @@ emitted C both modes **UNCHANGED 8/8**, 2x deterministic (fsafe
 PASS / 0 FAIL** (+ targeted 2 PASS for the new positives); example matrix
 **24/24**; `check_emit_support.sh` **7/7**; `verify_upgraded.sh` **CLOSEOUT
 OK**; self-emission **48 `.c` + 48 `.h` / 0 PANIC / 0 `error[`**;
-`sf/scripts/build_test.sh` **0/9** pre-existing retired-zig0 baseline;
+`archive/zig0/sf/scripts/build_test.sh` **0/9** pre-existing retired-zig0 baseline;
 `repro/vol2_defects/run_all.sh` **13/13**.
 
 **Residuals (documented, not fixed).** (1) A parenthesized bare enum literal
@@ -682,7 +682,7 @@ emitted C both modes **UNCHANGED 8/8**, 2x deterministic; `run_fixtures.sh`
 **266 PASS / 0 FAIL** (+ targeted 3 PASS for the new/touched positives);
 example matrix **24/24**; `check_emit_support.sh` **7/7**;
 `verify_upgraded.sh` **CLOSEOUT OK**; self-emission **48 `.c` + 48 `.h` /
-0 PANIC / 0 `error[`**; `sf/scripts/build_test.sh` **0/9**;
+0 PANIC / 0 `error[`**; `archive/zig0/sf/scripts/build_test.sh` **0/9**;
 `repro/vol2_defects/run_all.sh` **13/13**.
 
 ## FX15-F — whole-value nested packed moves (v284 -> v285, 2026-09-29)
@@ -744,7 +744,7 @@ ffast `98e934f3…`/`2514f8b5…`/`e1cc386e…`/`66d547d4…`); PRE<->POST runti
 identity byte-identical both modes (gates rc 0). `verify_upgraded.sh` CLOSEOUT
 OK; `run_fixtures.sh` 266 PASS / 0 FAIL; example matrix 24/24;
 `check_emit_support.sh` 7/7; self-emission 48 `.c` + 48 `.h` / 0 PANIC / 0
-`error[`; `sf/scripts/build_test.sh` 0/9 pre-existing retired-zig0 baseline;
+`error[`; `archive/zig0/sf/scripts/build_test.sh` 0/9 pre-existing retired-zig0 baseline;
 `repro/vol2_defects/run_all.sh` 13/13.
 
 **Supersedes.** The `packed_union_struct_wholemember_xmod` GREEN-guard rows in
@@ -871,7 +871,7 @@ byte-identical).
 **Gates (final compiler `368c34e6…`).** stdlib `run_fixtures.sh` **266 PASS /
 0 FAIL** (pin 265 -> 266); example matrix 24/24; `check_emit_support.sh` 7/7;
 `verify_upgraded.sh` CLOSEOUT OK; self-emission 48 `.c` + 48 `.h` / 0 PANIC /
-0 `error[`; `sf/scripts/build_test.sh` 0/9 pre-existing;
+0 `error[`; `archive/zig0/sf/scripts/build_test.sh` 0/9 pre-existing;
 `repro/vol2_defects/run_all.sh` 13/13. Per-host: `gcc -m32` C probe against the
 emitted headers (compile-time asserts + runtime) `24/8/8/16`, compat
 `z64`/`f64` `24/8`, raw `long long`/`double` still `16/4`; strict
@@ -955,7 +955,7 @@ archive `3db5ef392ecc349304ffdf14c618e530` byte-identical); 4-MD5 emitted C
 both modes **UNCHANGED 8/8**; `run_fixtures.sh` **265 PASS / 0 FAIL** (pin
 unchanged); example matrix 24/24; `check_emit_support.sh` 7/7;
 `verify_upgraded.sh` CLOSEOUT OK; self-emission 48 `.c` + 48 `.h` / 0 PANIC;
-`sf/scripts/build_test.sh` 0/9 pre-existing; `repro/vol2_defects/run_all.sh`
+`archive/zig0/sf/scripts/build_test.sh` 0/9 pre-existing; `repro/vol2_defects/run_all.sh`
 13/13.
 
 **Residuals (documented, not fixed).** (1) `noreturn` in signatures stays
@@ -1029,7 +1029,7 @@ closure hop1 == hop2 with explicit `FIXED_POINT_MD5` (seed v88 NOT rotated,
 archive `3db5ef392ecc349304ffdf14c618e530` byte-identical); 4-MD5 emitted C
 both modes **UNCHANGED 8/8**; `run_fixtures.sh` **265 PASS / 0 FAIL**; example
 matrix 24/24; `check_emit_support.sh` 7/7; `verify_upgraded.sh` CLOSEOUT OK;
-self-emission 48 `.c` + 48 `.h` / 0 PANIC; `sf/scripts/build_test.sh` 0/9
+self-emission 48 `.c` + 48 `.h` / 0 PANIC; `archive/zig0/sf/scripts/build_test.sh` 0/9
 pre-existing; `repro/vol2_defects/run_all.sh` 13/13.
 
 **Residuals (documented, not fixed).** (1) The ruled bounded divergence: a
@@ -1102,7 +1102,7 @@ dir-set additions are the two FX11 fixtures (reject GREEN, positive OK).
 `3db5ef392ecc349304ffdf14c618e530` unchanged); 4-MD5 emitted C both modes
 UNCHANGED 8/8; `run_fixtures.sh` 264 PASS / 0 FAIL; example matrix 24/24;
 `check_emit_support.sh` 7/7; `verify_upgraded.sh` CLOSEOUT OK; self-emission
-48 `.c` + 48 `.h` / 0 PANIC; `sf/scripts/build_test.sh` 0/9 pre-existing;
+48 `.c` + 48 `.h` / 0 PANIC; `archive/zig0/sf/scripts/build_test.sh` 0/9 pre-existing;
 `repro/vol2_defects/run_all.sh` 13/13. FX6 censuses/goldens unchanged
 (`repro/const_decay_reject.z98` 41 x 3000, `const_decay_reject_xmod` 23 x
 3000, `stdlib_const_decay_ok_xmod` PASS).
@@ -4976,7 +4976,7 @@ emitted-C **UNCHANGED** (gol `e7bde571…` / lisp `35388763…` / json `5e1e0050
 movement**); stdlib runtime gate **218 PASS / 0 FAIL**; example matrix **24/24** dump/gcc/link; the
 35 frozen Task-0 comparison/coercion shapes re-run **verdict-identical**; `check_emit_support.sh`
 7/7; `verify_upgraded.sh` CLOSEOUT OK; `--track-memory -s0` pool **16883K** (matches the pre-change
-compiler on the same source, so no memory regression). Test binaries via `sf/scripts/build_test.sh`
+compiler on the same source, so no memory regression). Test binaries via `archive/zig0/sf/scripts/build_test.sh`
 **0/9 — pre-existing failure** (retired zig0 cannot parse current `sf/src`; verified identical at
 pristine HEAD). Seed NOT rotated (operator R2: closeout-only). Fixed point **MOVED
 `cd38f316…` → `e0efd631…` (via `e4246b19…`)**.
@@ -5458,7 +5458,7 @@ that the block-arm drain fixed. `parsergap_shadow_local_xmod` deliberately rever
 `examples/z98/rogue_mud/main.zig:159,185`, `examples/z98/rogue_mud_upgraded/main.zig:116,142`, and
 `examples/z98/rogue_mud_upgraded/demo/net_main.zig:116,142`. The inner bindings were renamed
 `sel_i` (fd-set loop) and `acc_i` (accept loop) with every reference in scope updated; the outer
-`var i` is untouched. The `examples/zig0/` copies are not in any gate and were left as-is.
+`var i` is untouched. The `archive/zig0/examples/zig0/` copies are not in any gate and were left as-is.
 
 **Fixed point / seed.** The self-emission fixed point **MOVED `5c4d6eb627944dd4c5e0ff68a1089f43`
 -> `e5ba7d74a78536683d2633c4655e027e`** (two-hop closure hop1 == hop2); seed **v70 -> v71** (archive
@@ -5522,7 +5522,7 @@ A brace-scope scanner over the self-compile graph found **no additional** local�
 
 ## Task 7B — enforce `const` assignment (v187 -> v188 2026-09-22)
 
-Assignment to an **immutable l-value** was not enforced. `const x = 1; x = 2;` (plain and compound), a module `const` write, `p.* = 2` through `*const T`, `s[0] = 2` through `[]const T`, const fixed-array elements, scalar/`*const`/`[]const` function parameters, and `for` captures all compiled **rc=0 with no diagnostic** and the emitted C performed the mutation — contradicting spec §1.7 (`docs/reference/Language_Spec_Z98.md`: "The Z98 frontend strictly enforces `const` qualifiers") and `docs/sf/Design_p2.md:1375`. zig0 enforces it (`src/bootstrap/type_checker.cpp:1841`/`:1893` via `isLValueConst`), so this was a regression.
+Assignment to an **immutable l-value** was not enforced. `const x = 1; x = 2;` (plain and compound), a module `const` write, `p.* = 2` through `*const T`, `s[0] = 2` through `[]const T`, const fixed-array elements, scalar/`*const`/`[]const` function parameters, and `for` captures all compiled **rc=0 with no diagnostic** and the emitted C performed the mutation — contradicting spec §1.7 (`docs/reference/Language_Spec_Z98.md`: "The Z98 frontend strictly enforces `const` qualifiers") and `docs/sf/Design_p2.md:1375`. zig0 enforces it (`archive/zig0/src/bootstrap/type_checker.cpp:1841`/`:1893` via `isLValueConst`), so this was a regression.
 
 **Root cause (Task 7A).** `semanticAnalyzerResolveAssign` (`sf/src/semantic_analyzer.zig`) — the single choke point for all 19 assignment kinds — resolved the l-value and the r-value with no constness check; the local-decl tracking arrays (`local_decl_names`/`local_decl_types`) carried no const bit.
 
@@ -9284,9 +9284,9 @@ compiler defect. `nptr` is a non-literal local buffer, so the fixture carries
 **no** Task-0p `string_const` shape-1/2 warning — the endptr mismatch is its only
 warning. It runs memory-safely: run rc=0, stdout `1`.
 
-**`examples/zig0/*` still carry the offending syntax (declared, outside the
-canonical corpus).** `examples/zig0/json_parser/file.zig:10` and
-`examples/zig0/json_parser_workaround/file.zig:11` keep
+**`archive/zig0/examples/zig0/*` still carry the offending syntax (declared, outside the
+canonical corpus).** `archive/zig0/examples/zig0/json_parser/file.zig:10` and
+`archive/zig0/examples/zig0/json_parser_workaround/file.zig:11` keep
 `endptr: ?[*]const c_char`; per scope ruling B they are intentionally NOT fixed
 (they are outside the `examples/z98/*` canonical corpus). This is a declared
 gap, NOT marked minor.
@@ -10734,7 +10734,7 @@ move feed (`b3c5b0e1…`) / demo feed (`7361d248…`) / export symbol gates
 (`saveDungeon`/`loadDungeon`/cross-module `render_calls`) / net variant
 (`aa40a52e…`) / zig0 note. Rogue dumps run from the rogue program dir CWD (module
 resolution relative; dumping `demo/net_main.zig` from the repo root fails
-`error[3048]`). zig0 scope per Global Constraints AMENDMENT 2 = `examples/zig0` ONLY
+`error[3048]`). zig0 scope per Global Constraints AMENDMENT 2 = `archive/zig0/examples/zig0` ONLY
 — no `sf/build/zig0` build is ever attempted against an `examples/z98` entrypoint;
 the zig0-incompatibility closeout evidence is documented-only (gate phases A5/B7 echo
 the scope line + the C1 tag-`==` construct sites; no build).
@@ -13431,7 +13431,7 @@ PANICS (the intended fix); per the F-5 AMENDMENT B precedent ("runtime behavior 
 byte-identity"). Per-gate helper counts: mud `i32_from_usize` x4 + `usize_from_i32` x1; gol
 `i32_from_usize` x2 + `usize_from_i32` x2; lisp `i32_from_i64`, `i32_from_u32`, `i32_from_usize`,
 `u32_from_i32`, `u8_from_i32`, `usize_from_i32`, `c_char_from_u8`; json `usize_from_i32` x1.
-(json's legacy-runtime link — `src/runtime/zig_runtime.c` — lacks the new helpers, so the header
+(json's legacy-runtime link — `archive/zig0/src/runtime/zig_runtime.c` — lacks the new helpers, so the header
 `static` definitions are what make the multi-module json gate link; mud/gol/lisp additionally link
 the extern defs in `sf/src/include/zig_runtime.c`.)
 
@@ -14028,15 +14028,15 @@ the D2 "json_parser orphan module" investigation found **NO compiler defect**: `
 is never `@import`ed (orphan file), all modules emit, and the link failure is
 `undefined reference to arena_alloc_default` — an extern (declared
 `sf/src/include/zig_runtime.h:21-22`) defined ONLY in the legacy
-`src/runtime/zig_runtime.c:31/:154-156`, **absent from `sf/src/include/zig_runtime.c`**.
+`archive/zig0/src/runtime/zig_runtime.c:31/:154-156`, **absent from `sf/src/include/zig_runtime.c`**.
 Class **(b) runtime-library gap**; a documented runtime API
-(`docs/reference/runtime_api.md:38-48`). **Deferred to the std-zig1 library — NOT fixed
+(`archive/zig0/docs/reference/runtime_api.md:38-48`). **Deferred to the std-zig1 library — NOT fixed
 here** (no `sf/src/*.zig` changes, no runtime-file changes).
 
 **json_parser + json_parser_workaround — officially documented as std-lib-deferred** (their
 NOTES.md gained a "Deferred to std-lib" section): both call `arena_alloc_default`; the
 standard sf-runtime recipe fails on 5 undefined refs; linking the legacy
-`src/runtime/zig_runtime.c` object makes json_parser link+run. `json_parser_workaround`
+`archive/zig0/src/runtime/zig_runtime.c` object makes json_parser link+run. `json_parser_workaround`
 remains ADDITIONALLY blocked by the I3 6× zT_xx forward-decl COMPILE gap (unaffected by
 any runtime fix). These are **example-level link gaps, not corpus repros** — they do not
 change the corpus counts.
@@ -14444,7 +14444,7 @@ the F3 closeout section below.]**
   json `f50ce1e6800d9e1365c019e46ac61292` — **byte-identical** through F6. mud
   `fd0fdaa42a419b0e72cfdb3226a54c4a` (F6 std_net migration + F6-review null-coalesce
   re-baseline; mud NOT an MD5 gate per the operator).
-- **test_analyzer_bin: PASS** — `bash sf/scripts/build_test.sh` → `5 passed, 4 failed`
+- **test_analyzer_bin: PASS** — `bash archive/zig0/sf/scripts/build_test.sh` → `5 passed, 4 failed`
   (unchanged documented baseline; the 4 fails are the pre-existing set, zero
   `sf/src/tests/*` changes in the plan range).
 - QUICK_REF.md corpus baseline + MD5 table (mud `fd0fdaa4…`) + gcc recipe notes updated.
@@ -14528,7 +14528,7 @@ test_analyzer_bin PASS.
   `c1cb748b423eef191b9c9ce7023ae2a0`, json `376fd6812ef751913bdad00de676ceb6` —
   **byte-identical**; mud `fd0fdaa42a419b0e72cfdb3226a54c4a` (mud NOT an MD5 gate per the
   operator; F6 std_net migration + null-coalesce re-baseline retained).
-- **test_analyzer_bin: PASS** — `bash sf/scripts/build_test.sh` → `5 passed, 4 failed`
+- **test_analyzer_bin: PASS** — `bash archive/zig0/sf/scripts/build_test.sh` → `5 passed, 4 failed`
   (unchanged documented baseline; zero `sf/src/tests/*` changes in the plan range).
 - QUICK_REF.md corpus baseline (246 dirs, 21/21) + MD5 table (post-F2 re-baseline values)
   updated to match. Tech docs 05/07/08 line-refs verified against current source.

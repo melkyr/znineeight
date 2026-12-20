@@ -10,7 +10,7 @@ Before F3, this repro declared `extern "c" fn arena_alloc_default(n: u32)
 [*]u8` — the smallest exercise of the json_parser link gap (`json.zig:253`,
 `file.zig:25`, `arena.zig:1`): an extern the **sf runtime fails to provide**
 (`sf/src/include/zig_runtime.c` has no arena symbols; the symbol exists only
-in the legacy `src/runtime/zig_runtime.c:31/:154-156`). Per the I2 report
+in the legacy `archive/zig0/src/runtime/zig_runtime.c:31/:154-156`). Per the I2 report
 (`.superpowers/sdd/I-orphan-module-report.md`) that was **class (b)
 runtime-library gap**, NOT a compiler defect — deferred to the std-zig1
 library. F3 resolves the deferral with a **Zig-side arena module** instead of

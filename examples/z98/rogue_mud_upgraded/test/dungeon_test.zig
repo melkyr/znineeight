@@ -1,4 +1,4 @@
-// test/dungeon_test.zig
+// dungeon_test.zig
 const sand_mod = @import("../lib/sand.zig");
 const rng_mod = @import("../lib/rng.zig");
 const scenario = @import("../lib/scenario.zig");

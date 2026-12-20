@@ -1158,7 +1158,7 @@ The exact set depends on the phase; this is the full surface.
   fixed-point recording.
 - `scripts/seed/archive_seed.sh`, `release/seed/CHANGELOG.md` — seed rotation
   after compiler changes.
-- `sf/scripts/memory_profile.sh` — target/budget probes if cross-run.
+- `archive/zig0/sf/scripts/memory_profile.sh` — archived legacy target/budget probes if cross-run.
 
 **Tests/goldens**
 

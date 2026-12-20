@@ -14,7 +14,7 @@
 | `__bootstrap_<DST>_from_<SRC>` helpers | 20 | Retained `@intCast` range-check support: external defs in `zig_runtime.c` + prototypes in `zig_runtime.h`; panic `"integer cast overflow in @intCast"` on out-of-range. The emitter no longer selects them (see `08_c89_emission.md`) |
 | `-fsafe` helpers | 28 | 25 wrap/overflow-flag helpers + 2 width/sign-aware `zig_cast_checked_s/u` + `zig_poison_fill`; external defs in `zig_runtime.c` (prototypes in the header), emitted only under `-fsafe` |
 | Backward compat aliases | 0 | `__bootstrap_print*`/`write`/`sleep_ms`/`panic` REMOVED (F4, 2026-08-08) |
-| Legacy arena functions | 6 | `arena_create`/`alloc`/`free`/`reset`/`destroy`/`alloc_default` in `src/runtime/zig_runtime.c` (outside `sf/src`) |
+| Legacy arena functions | 6 | `arena_create`/`alloc`/`free`/`reset`/`destroy`/`alloc_default` in `archive/zig0/src/runtime/zig_runtime.c` (retired, outside `sf/src`) |
 | Type tables | emitted | Slice/Optional/ErrorUnion structs emitted by zig1 codegen (see `08_c89_emission.md`); `zig_special_types.h` is an include stub |
 | `extern_c*.zig` | 3 decls each | `write`, `__bootstrap_print`, `__bootstrap_print_int` |
 
@@ -53,7 +53,7 @@ All typedefs at `sf/src/include/zig_compat.h`.
 | `pal_i64_to_str` / `pal_u64_to_str` / `pal_f64_to_str` | extern | Int64/Uint64/Float64 to decimal string | Return length |
 | `zig_poison_fill` | extern | `-fsafe` `undefined` poison (`0xAA` fill) | Present in the canonical sources; emitted only under `-fsafe` |
 | `zig_ovf_*`, `zig_wrap_*`, `zig_overflow_flag_*` | extern | `-fsafe` UB-free wrap and overflow-flag math | Defined once in `zig_runtime.c` (prototypes here); emitted only under `-fsafe` |
-| `arena_alloc_default` | decl | Default-arena entry point | Defined in the legacy `src/runtime/zig_runtime.c`, not in `sf/src/include` |
+| `arena_alloc_default` | decl | Default-arena entry point | Defined in the archived legacy `archive/zig0/src/runtime/zig_runtime.c`, not in `sf/src/include` |
 | `zig_default_arena` | extern | Global arena pointer | |
 | `std_panic` | decl | Print panic + trap | Used by zig1 emission |
 | `std_print` / `std_print_len` | decl | Stdout string helpers (raw bytes; format-string literal segments + console) | |
@@ -120,7 +120,7 @@ Target-neutral include preludes selected at C-compile time (`_WIN32`). Each is e
 - **`std_os_prelude.h`** — `getcwd`/`getenv`/`exit`/`GetCurrentDirectoryA` for `std_os`/`std_file`/`std_stdin`.
 - **`std_time_prelude.h`** — `time`/`clock_gettime`/`gettimeofday` for `std_time`, the `Z98_HAS_CLOCK_MONOTONIC` compile-time probe, `z98_time_clock_monotonic_available()`, and `z98_time_monotonic_ns()` (POSIX only; Win32 uses `QueryPerformanceCounter`).
 
-### Legacy Arena Allocator (`src/runtime/zig_runtime.c` — outside `sf/src`, linked separately)
+### Legacy Arena Allocator (`archive/zig0/src/runtime/zig_runtime.c` — retired, outside `sf/src`, not linked)
 
 | Function | Visibility | Purpose | Key Decisions |
 |----------|-----------|---------|---------------|
@@ -186,7 +186,7 @@ zig_compat.h → i8/u8/i16/u16/i32/u32/i64/u64/f32/f64/usize/bool
 
 **Build linking:** a program built from `--dump-c89` output links the emitted support `.c` files
 (`zig_runtime.c`, `zig_pal.c`, `c_exit.c`) from its output directory, not the `sf/src/include/*`
-sources. **zig1's own build** (`sf/scripts/build_release.sh`) links `sf/src/include/zig_pal.c`
+sources. **zig1's own seed build** (`scripts/seed/build_from_seed.sh`) links `sf/src/include/zig_pal.c`
 into the compiler binary — it defines `pal_file_*` plus `pal_dir_exists`/`pal_get_default_lib_path`,
 which the `pal.zig` wrappers (`fileOpen`/`fileWrite`/`fileClose`/`dirExists`) call. `dirExists`
 probes a directory via `pal_dir_exists` and is used both for the CLI output-dir check and for the
@@ -198,9 +198,9 @@ rebuild MUST include it in the gcc line, else the link fails with `undefined ref
 
 ## Debugging
 
-- **Link errors `undefined reference`** — missing `sf/src/include/zig_pal.c` (or `zig_runtime.c`) in a manual gcc link step. zig1's own build (`sf/scripts/build_release.sh`) links `sf/src/include/zig_pal.c` into the compiler binary because `pal.zig`'s wrappers call `pal_file_*`, `pal_dir_exists`, and `pal_get_default_lib_path`; a manual zig1 rebuild must include it too. A program built from `--dump-c89` output instead links the emitted `zig_runtime.c`/`zig_pal.c`/`c_exit.c` from its output directory.
+- **Link errors `undefined reference`** — missing `sf/src/include/zig_pal.c` (or `zig_runtime.c`) in a manual gcc link step. zig1's own seed build (`scripts/seed/build_from_seed.sh`) links `sf/src/include/zig_pal.c` into the compiler binary because `pal.zig`'s wrappers call `pal_file_*`, `pal_dir_exists`, and `pal_get_default_lib_path`; a manual zig1 rebuild must include it too. A program built from `--dump-c89` output instead links the emitted `zig_runtime.c`/`zig_pal.c`/`c_exit.c` from its output directory.
 - **Assert/panic at runtime** — `std_panic`, `zig_cast_checked_s/u`, or the retained `__bootstrap_<DST>_from_<SRC>` helpers are reachable. `std_panic` now ends in `pal_trap()` (`int3`), not `pal_abort()`, so a debugger stops on the trap. Check overflow values or add `pal_print_stderr` markers before the panic site.
-- **`arena_alloc_default` not found** — this symbol is defined in the legacy `src/runtime/zig_runtime.c`, NOT in `sf/src/include/`. zig1 emits its own arena for user programs; the legacy symbol is only for zig0-output programs.
+- **`arena_alloc_default` not found** — this symbol is defined in the archived legacy `archive/zig0/src/runtime/zig_runtime.c`, NOT in `sf/src/include/`. zig1 emits its own arena for user programs; the legacy symbol is only for zig0-output programs.
 - **Slice/Optional/ErrorUnion struct layout** — these are NOT in any header; zig1's C89 emission generates type-specific structs per module (see `08_c89_emission.md`). Layout is: Slice = `{ ptr; len }`, Optional = `{ payload; has_value }`, ErrorUnion = `{ payload; error_code }`.
 - **`pal_trap` vs `pal_abort`** — `pal_trap` invokes the Z98-installed handler (if any), then executes `int3` on x86 (MSVC/Watcom `__asm { int 3 }`) or falls back to `pal_abort` elsewhere. Win32 `pal_abort` is `TerminateProcess(GetCurrentProcess(), 3)`; Unix `abort()`. Not recoverable.
 

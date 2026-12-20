@@ -58,7 +58,7 @@ Pass 1: Type definitions
 Note that `unnamed` (the `Optional_zS_79208a_Data` type) is emitted in **Pass 1**, but `header_repro_mod.h` is only included **after** all definitions in the current module are emitted.
 
 ## Root Cause Analysis
-The bug is located in `src/bootstrap/cbackend.cpp`, specifically within `CBackend::generateHeaderFile`.
+The bug is located in `archive/zig0/src/bootstrap/cbackend.cpp`, specifically within `CBackend::generateHeaderFile`.
 
 ### Why it happens
 The `generateHeaderFile` function follows a fixed sequence:

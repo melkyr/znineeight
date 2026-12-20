@@ -32,7 +32,7 @@ include snapshots. Do not hand-edit the generated headers or snapshots.
 | `sf/src/include/zig_compat.h:73-79` | Add `__BORLANDC__`/`__DMC__` to `Z98_STDCALL` as `__stdcall`. The current fallback is `__attribute__((stdcall))`, which bcc32 does not accept. | macro |
 | `sf/src/emit_support.zig:18-95` | Apply the same three changes in the generator. Regenerate `sf/src/include/zig_compat.h` and snapshots. | source |
 | `scripts/check_emit_support.sh:56-61` | The 8/8 byte-equality gate must be refreshed after regeneration. | test |
-| `scripts/gen_emit_support.sh:55-70` | Regeneration path. | test/build |
+| `scripts/gen_emit_support.sh:55-70` | Regeneration path. | test and build |
 
 `c89_emit.zig` already routes 64-bit literals and stdcall typedefs through
 these macros (`1932-1958`, `1446-1490`, `1820-1822`, `2028-2031`,

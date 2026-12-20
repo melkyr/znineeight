@@ -5,7 +5,7 @@
 
 > **Are you looking for the bootstrap era?** The pre-self-hosted (C++98 `zig0`) guide that
 > previously lived in this file is preserved byte-verbatim in
-> [README_zig0_bootstrap.md](README_zig0_bootstrap.md). This page documents the current
+> [archive/zig0/README_zig0_bootstrap.md](archive/zig0/README_zig0_bootstrap.md). This page documents the current
 > self-hosted (`zig1`) era.
 
 ## Project Overview
@@ -17,7 +17,7 @@ Milestones 1–11) compiles a **Stage 1** compiler written in a subset of Zig; *
 compiles itself to become the fully self-hosted compiler, **zig1** — the subject of this release.
 
 - **Stage 0 (`zig0`, C++98)** — the bootstrap compiler. Bootstrap-era work ended 2026-04-27.
-  Its own guide is [README_zig0_bootstrap.md](README_zig0_bootstrap.md).
+  Its own guide is [archive/zig0/README_zig0_bootstrap.md](archive/zig0/README_zig0_bootstrap.md).
 - **Stage 1/2 (`zig1`, Z98)** — the self-hosted compiler. Since 2026-04-27 it is written in Z98
   (a Zig subset) under `sf/src/`, emits ANSI C89, and self-compiles to a byte-identical binary
   (deterministic fixed point — see [Determinism](#determinism)).
@@ -775,7 +775,7 @@ seed model is the only rebuild path — rebuild it from the committed seed
 `release/seed/zig1-seed.tgz` with only `gcc` via
 `bash scripts/seed/build_from_seed.sh release/seed/zig1-seed.tgz <out_dir>` (two-hop fixed-point
 closure; zig0 is retired). For the legacy bootstrap (`zig0`) toolchain build, see
-[README_zig0_bootstrap.md](README_zig0_bootstrap.md) and [docs/Building.md](docs/Building.md).
+[archive/zig0/README_zig0_bootstrap.md](archive/zig0/README_zig0_bootstrap.md) and [archive/zig0/docs/Building.md](archive/zig0/docs/Building.md).
 
 **Compile a program with `zig1`** — `zig1 -o <dir> prog.zig` emits a **complete self-contained
 C89 tree** (needed-only modules + runtime/platform headers + runtime sources) and a companion
@@ -807,7 +807,7 @@ fixed point); `zig1_w32.exe` (OpenWatcom static CLIB, md5 `3e944a2c4d4842422ff91
 
 ## Command-Line Flags
 `zig1`'s flag set (the self-hosted compiler; for the `zig0` bootstrap flags see
-[README_zig0_bootstrap.md](README_zig0_bootstrap.md)):
+[archive/zig0/README_zig0_bootstrap.md](archive/zig0/README_zig0_bootstrap.md)):
 
 | Flag | Purpose |
 |---|---|
@@ -832,8 +832,8 @@ fixed point); `zig1_w32.exe` (OpenWatcom static CLIB, md5 `3e944a2c4d4842422ff91
 Runtime safety defaults to `-fsafe`. The compiler self-build passes `-ffast`, so the compiler's own emitted C is not check-instrumented; a user program's emitted C (default `-fsafe`) will differ accordingly.
 
 ## Running Tests
-- **Unit/analyzer tests**: the sf test binaries under `sf/src/tests/` (e.g. the analyzer test bin),
-  built via `sf/scripts/build_test.sh`; plus `zig1 --test` / `--sanity-test`.
+- **Unit/analyzer tests**: the sf test binaries under `sf/src/tests/` (e.g. the analyzer test bin);
+  plus `zig1 --test` / `--sanity-test`.
 - **Corpus gate**: the corpus universe is listed by `scripts/corpus/list_corpus_dirs.sh`
   (manifest `repro/mi_matrix/EXPECTED_FAIL.md`, v296) — run `zig1 --dump-c89` + gcc `-c` per dir,
   classified OK/FAIL/GREEN per the QUICK_REF classifier. No corpus total is asserted;
@@ -877,7 +877,7 @@ To build a Z98 program on a target machine you need:
 - [repro/mi_matrix/EXPECTED_FAIL.md](repro/mi_matrix/EXPECTED_FAIL.md) — the mi_matrix corpus
   manifest (v296), paired with the canonical generator
   [scripts/corpus/list_corpus_dirs.sh](scripts/corpus/list_corpus_dirs.sh).
-- [README_zig0_bootstrap.md](README_zig0_bootstrap.md) — the preserved bootstrap-era (`zig0`)
+- [archive/zig0/README_zig0_bootstrap.md](archive/zig0/README_zig0_bootstrap.md) — the preserved bootstrap-era (`zig0`)
   README, kept byte-verbatim.
 
 ## Standard Library  [updated: 2026-12-12 — v177]

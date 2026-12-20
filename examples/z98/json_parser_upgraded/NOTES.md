@@ -17,7 +17,7 @@ externs → `std.io.print/printInt/write` + arena import re-pointed `std_arena.z
 
 ### zig0
 ```bash
-./sf/build/zig0 examples/zig0/json_parser/main.zig -o build/json_parser
+./sf/build/zig0 archive/zig0/examples/zig0/json_parser/main.zig -o build/json_parser
 ```
 
 ### zig1 (dump C89)
@@ -50,7 +50,7 @@ fields in output.
 The D2/F2 std-lib-deferred `arena_alloc_default` link gap is CLOSED. `arena.zig`/`file.zig`/
 `json.zig` no longer call the extern `arena_alloc_default` (declared
 `sf/src/include/zig_runtime.h:21-22`, defined ONLY in the legacy
-`src/runtime/zig_runtime.c:31/:154-156`, absent from `sf/src/include/zig_runtime.c` — a
+`archive/zig0/src/runtime/zig_runtime.c:31/:154-156`, absent from `sf/src/include/zig_runtime.c` — a
 class-(b) runtime-library gap per I2 report `.superpowers/sdd/I-orphan-module-report.md`).
 They now import the new **`std_arena.zig`** module (`sf/src/std_arena.zig`, a pure Z98 bump
 allocator: `Arena{data,capacity,used}` + `create/alloc/reset` over a 1MB static buffer;

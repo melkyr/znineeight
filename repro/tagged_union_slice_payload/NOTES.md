@@ -29,5 +29,5 @@ fix(lower): type comptime-folded cast value by target (was TYPE_USIZE); remove t
 This commit removed a retype patch in `lower.zig` that previously masked the issue by overwriting `hoisted_temps[].type_id` to match the variant field type. Without this patch, the underlying bare `.payload = ` emission is exposed, causing the gcc type mismatch on slice payloads.
 
 ## Cross-References
-- `examples/zig0/lisp_interpreter_diag/token.zig:61` — `return Token{ .Symbol = sym }` — the original pattern that this repro mirrors
+- `archive/zig0/examples/zig0/lisp_interpreter_diag/token.zig:61` — `return Token{ .Symbol = sym }` — the original pattern that this repro mirrors
 - `.superpowers/sdd/comptime-fold-task-10-report.md` §2.1 — analysis of tagged-union payload emission and the (now-removed) retype patch
