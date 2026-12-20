@@ -4,9 +4,10 @@
 
 This directory permanently preserves retired bootstrap-era `zig0` material:
 the C++98 bootstrap compiler source, headers, runtime, examples, root
-bootstrap documents and scripts, and legacy tooling. Original relative paths
-are preserved under `archive/zig0/` so historical references remain
-inspectable and traceable.
+bootstrap documents and scripts, legacy tooling, bootstrap design/reference/
+tech-debt/test docs, generated test docs, and bootstrap test trees. Original
+relative paths are preserved under `archive/zig0/` so historical references
+remain inspectable and traceable.
 
 ## Bootstrap Timeline
 
@@ -44,3 +45,14 @@ tiers.
   archived locations.
 - Historical `docs/superpowers/{plans,specs,reviews}` records remain in place
   and are not modified by archiving.
+
+## Caveats Split Mapping
+
+- Unchanged original `docs/reference/Caveats_and_Workarounds.md` bytes are
+  preserved at `archive/zig0/docs/reference/Caveats_and_Workarounds.md`
+  (sha256 `9eb0039985c0d49fd8bf152ae9dfc5304076cd9b5ee34478ad31360864929dd4`).
+- The active `docs/reference/Caveats_and_Workarounds.md` (sha256
+  `01223929e0e25520e9fb591631703c69de46dbdf11842d9c28398c3a01503d96`) is a
+  trimmed self-hosted document containing the canonical disclaimer and
+  original section 0 (`-fsafe`/`-ffast` runtime safety) only; original
+  bootstrap sections 1-3 remain only in the archived original.
