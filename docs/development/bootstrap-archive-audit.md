@@ -75,12 +75,15 @@ Untracked files to preserve untouched (future/generated plans/specs; excluded fr
 | `tests/unit/**` | 4 |
 | `tests/*.cpp + *.hpp + *.h` | 269 |
 | `tests/*.zig` | 9 |
-| `docs/**` | 617 |
+| `docs/**` | 616 |
 | `docs/design/**` | 12 |
 | `docs/reference/**` | 15 |
 | `docs/tech_debt/**` | 4 |
 | `docs/testing/**` | 4 |
 | `sf/docs/**` | 85 |
+| `sf/docs/.gitkeep` | 1 (included in `sf/docs/**` 85) |
+| `sf/lib/**` | 1 |
+| `sf/tests/**` | 2 |
 | `sf/scripts/**` | 8 |
 | `sf/src/**` | 251 |
 | `sf/src/include/**` | 13 |
@@ -89,12 +92,14 @@ Untracked files to preserve untouched (future/generated plans/specs; excluded fr
 | `repro/**` | 4752 |
 | `repro_xmod/**` | 22 |
 | `stdlib_test/**` | 31 |
+| `.superpowers/**` (tracked; excluded from active scans/disclaimers) | 215 |
 
 ### 1.4 Required reads/evidence used
 
 - Read `sf/docs/INDEX.md`, `docs/superpowers/specs/2026-10-29-phase35-defects-design.md`, `docs/superpowers/plans/2026-10-29-phase35-defects-plan.md`, `README.md`, `docs/sf/AGENTS.md`, `docs/sf/QUICK_REF.md`, plus active scripts/tiers/source inventory and spec/plan policies.
 - `git grep -F` for `tests/bugs` (path/basenames): no active refs; `git grep -F repro_xmod`: no active refs; `git grep -F tests/build_target`/`test_hello.sh`: no active refs outside archived/legacy files.
 - `git grep` for provenance lines and anchored audit results recorded in Sections 3-4.
+- Tracked `.superpowers/**` (215 files) are SDD reports/ledgers excluded from active classification, dependency scans, and the disclaimer requirement per spec; they are not archived or edited. The untracked future DDraw/y2038/bootstrap plan/spec files are also preserved untouched.
 
 ## 2. Classification Matrix (Step 2)
 
@@ -128,13 +133,15 @@ Column `operator decision` is `NONE` for every row; no ambiguity required operat
 | sf/scripts/validate_c89.sh | legacy sf/scripts tooling | archive (Task 2) | no kept active gate/script invokes it; stale refs only in active docs (`sf/docs/tech_docs/10_c_runtime.md`, `11_build_system.md`, `Other_arch_supp.md`) handled Task 5 | Generic C89 syntax validator but no active refs except stale `sf/docs/tech_docs/11_build_system.md` table; legacy `sf/scripts` location; superseded by `scripts/compiler/gate_strict_c89.sh`. | NONE |
 | sf/scripts/parse_dbg.sh | legacy sf/scripts tooling | archive (Task 2) | no kept active gate/script invokes it; stale refs only in active docs (`sf/docs/tech_docs/10_c_runtime.md`, `11_build_system.md`, `Other_arch_supp.md`) handled Task 5 | Decodes obsolete marker shapes; expects old `B:/A:/P<root>:...` protocol not current `P0:lc=`/`A:`/`RS`/`nodes=` markers; no active refs. | NONE |
 | sf/scripts/parse_dbg.py | legacy sf/scripts tooling | archive (Task 2) | no kept active gate/script invokes it; stale refs only in active docs (`sf/docs/tech_docs/10_c_runtime.md`, `11_build_system.md`, `Other_arch_supp.md`) handled Task 5 | Decodes obsolete marker shapes; no active refs; legacy `sf/scripts` tree. | NONE |
+| sf/lib/std.zig | bootstrap-only std library stub | archive (Task 2) | no active refs in kept `sf/src`/scripts/gates; `sf/src` uses its own current modules; header comment says compiled by zig0 | Bootstrap std stub (`std.debug/mem/io/ArrayList/eql` placeholders); inspect/confirmed bootstrap-only; archive Task 2. | NONE |
+| sf/tests/test_lexer_integer_decimal.zig, sf/tests/test_runner.zig | bootstrap-era sf test files | archive (Task 3) | no active refs in kept scripts/gates/current tests; current `sf/src/tests/**` and `sf/src/util/lexer_tests.zig` use current sources | `sf/tests/` contains stale bootstrap/early-zig1 test harness files (matching old milestone task descriptions); `sf/tests/test_lexer_integer_decimal.zig` and `test_runner.zig` are unreferenced; archive both Task 3. | NONE |
 | scripts/memory/analyze_compiler_memory.sh | legacy compiler memory tooling | archive (Task 2) | referenced only from archived root `Agents.md`; no active refs | Builds zig0 from root `src/bootstrap` and writes root `test/memory_analysis`; retired. | NONE |
 | scripts/clean_binaries.sh | legacy bootstrap cleanup/setup script | archive (Task 2) | only archived root `Agents.md` describes them; no active refs | Hardcodes both legacy root `build`/`bin`/`zig0` model; Task 1 confirms archive. | NONE |
 | scripts/clean_binaries.bat | legacy bootstrap cleanup/setup script | archive (Task 2) | only archived root `Agents.md` describes them; no active refs | Hardcodes both legacy root `build`/`bin`/`zig0` model; Task 1 confirms archive. | NONE |
 | scripts/setup_clean_env.sh | legacy bootstrap cleanup/setup script | archive (Task 2) | only archived root `Agents.md` describes them; no active refs | Hardcodes both legacy root `build`/`bin`/`zig0` model; Task 1 confirms archive. | NONE |
 | scripts/setup_clean_env.bat | legacy bootstrap cleanup/setup script | archive (Task 2) | only archived root `Agents.md` describes them; no active refs | Hardcodes both legacy root `build`/`bin`/`zig0` model; Task 1 confirms archive. | NONE |
 | scripts/closeout/verify_upgraded.sh | active current closeout gate | keep active (rewrite Task 4) | referenced by active `README.md` (lines 121,252,847,1069) and `docs/sf/QUICK_REF.md` (640,1336) as current gate | Invokes current examples/z98 lisp/rogue upgraded and stdlib fixtures/gates; only stale `/tmp/fx_subfolder/zig1` default (line 27) and `examples/zig0` echo/comment lines (7,9,17,21,211,309,329,336) need Task 4 update; keep active. | NONE |
-| scripts/** other active scripts (218 files; see counts) | active tooling tiers/scripts | keep active | active seeds/stdlib/compiler/corpus/win32_cross/self_compile/fixtures scripts | All other tracked `scripts/` files are active; dependency scan finds zero forbidden refs outside archived legacy scripts and self-excluded report/gate. | NONE |
+| scripts/** other active scripts (218 files; see counts) | active tooling tiers/scripts | keep active; Task 4 stale-default cleanup | active seeds/stdlib/compiler/corpus/win32_cross/self_compile/fixtures scripts | All other tracked `scripts/` files are active; dependency scan finds zero forbidden refs outside archived legacy scripts and self-excluded report/gate. Task 4 removes stale `/tmp` defaults at `scripts/stdlib/verify_stdlib.sh:35` and `scripts/win32_cross/prepare_p5_all_kit.sh:28` in addition to `scripts/closeout/verify_upgraded.sh`. | NONE |
 | docs/design/** (12 files) | bootstrap design documents | archive (Task 3) | references from archived root bootstrap docs + active `sf/docs/INDEX.md`/tech_docs/manuals (Task 5) | Bootstrap/zig0 design corpus; language spec `docs/reference/Language_Spec_Z98.md` remains active. | NONE |
 | docs/reference/Caveats_and_Workarounds.md | mixed bootstrap/self-host caveats doc | split/rewrite (Task 3) | active docs may link caveats; current self-host §0 active | Preserve unchanged original bytes at `archive/zig0/docs/reference/Caveats_and_Workarounds.md`; create trimmed active file with §0 self-host content only; removes bootstrap `src/include/platform.hpp` reference; add canonical disclaimer to active file. | NONE |
 | docs/reference/Language_Spec_Z98.md | living language specification | keep active | active docs reference it; current self-host binding spec | Kept active untouched by archive moves. | NONE |
@@ -158,6 +165,7 @@ Column `operator decision` is `NONE` for every row; no ambiguity required operat
 | docs/Building.md | bootstrap build guide | archive (Task 3) | active `README.md` line 778 and `RELEASENOTES.md` line 696 reference it (Task 5 rewrite target/archive pointer) | Describes zig0 build with root `src/include`/`src/bootstrap`; archive. | NONE |
 | docs/sf/** (AGENTS.md, QUICK_REF.md, Debugging.md, manuals/**, zig0_zig1_matriuska_bug.md) | active self-host operational/user docs | keep active; Task 5/6/7/8 edits | current workflow docs; `AGENTS.md`/`QUICK_REF.md` referenced throughout; manuals active | Keep; Task 5 rewrites stale bootstrap refs, Task 6 adds disclaimer, Tasks 7/8 amend AGENTS/QUICK_REF; ignored untracked `docs/sf/std_additions.txt` preserved untouched. | NONE |
 | sf/docs/INDEX.md | active self-host docs index | keep active; Task 5 rewrite | top-level self-host docs index | Contains stale zig0 future-packing deferral and wrong `docs/sf/std_lib/`; Task 5 removes deferral and adds archive layout pointers. | NONE |
+| sf/docs/.gitkeep | keep-placeholder in active sf/docs tree | keep active | none (directory placeholder) | Empty tracked placeholder for active `sf/docs/`; keep untouched/not archived. | NONE |
 | sf/docs/{tech_docs/**,initial_design/**,std_lib/**} (79 files) | active self-host design/tech/std docs | keep active; Task 5/6 edits | current observed implementation/design/std docs; active refs in code/plans | Keep; Task 5 fixes stale legacy refs; Task 6 adds disclaimers to 76 missing docs. | NONE |
 | sf/docs/zig0_bootstrap_manual.md | bootstrap sf doc/history | archive (Task 3) | historical refs in bootstrap docs/other archived docs; no active code/gate refs | Bootstrap-era manual/milestones/memory audit; archive original bytes unchanged. | NONE |
 | sf/docs/memory_audit_m0.md | bootstrap sf doc/history | archive (Task 3) | historical refs in bootstrap docs/other archived docs; no active code/gate refs | Bootstrap-era manual/milestones/memory audit; archive original bytes unchanged. | NONE |
@@ -185,11 +193,12 @@ Column `operator decision` is `NONE` for every row; no ambiguity required operat
 | tests/integration/zig1_memory_consumption.md | bootstrap test note/history | archive (Task 3) | none active; references root `src/bootstrap`/`src/include`/`src/runtime` | Historical bootstrap deep-dive/notes; archive Task 3. | NONE |
 | tests/nasty_z0_bugs/nasty_bugs_zig0.md | bootstrap test note/history | archive (Task 3) | none active; references root `src/bootstrap`/`src/include`/`src/runtime` | Historical bootstrap deep-dive/notes; archive Task 3. | NONE |
 | repro_xmod/** (22 files) | inactive cross-module repro tree | archive (Task 3) | verified zero refs via `git grep -F repro_xmod` across tracked active tree (outside historical plans) | No active script/gate/docs/mi_matrix references; outside canonical corpus; archive Task 3 with explicit disposition. | NONE |
-| examples/z98/** (1307 files) | active example applications/tests/docs | keep active | active tiers/gates and docs; many active doc/notes have stale bootstrap refs handled Task 5/6 | Keep all active examples; only stale doc refs cleaned Task 5; disclaimers added Task 6. | NONE |
+| examples/z98/** (1307 files) | active example applications/tests/docs | keep active; Task 5/6 edits | active tiers/gates and docs; stale refs include `lisp_interpreter_{curr,upgraded}/b_nativ_exp.bat` and `rogue_mud{,_upgraded}/missing_features_rmud.md` (`-I`/`/I` root include paths) handled Task 5 | Keep all active examples; Task 5 updates stale include/doc refs; disclaimers added Task 6. | NONE |
 | examples/README.md, examples/compiler_defects.md, examples/tls_issue.md, examples/torrent_example_defects.md, examples/Refactor std-examples.md | active example project docs | keep active; Task 5/6 edits | active examples docs; referenced by scripts/README/docs | Keep; missing disclaimers handled Task 6; `Refactor std-examples.md` stale bootstrap ref Task 5. | NONE |
-| repro/** (4752 files) | active repro/corpus fixtures/docs | keep active; Task 5/6 edits | active corpus/gates (`repro/mi_matrix`, `repro/compiler_defects`, `repro/vol2_defects`, `repro/p5m5`, etc.) | Keep all active repro; Task 5 rewrites stale historical refs in NOTES/EXPECTED_FAIL/fixtures; Task 6 disclaimers. | NONE |
+| repro/** (4752 files) | active repro/corpus fixtures/docs | keep active; Task 5/6 edits | active corpus/gates (`repro/mi_matrix`, `repro/compiler_defects`, `repro/vol2_defects`, `repro/p5m5`, etc.); includes `repro/mi_matrix/union_emission_layout_xmod/NOTES.md:50` repo-absolute `src/runtime` ref handled Task 5 | Keep all active repro; Task 5 rewrites stale historical refs in NOTES/EXPECTED_FAIL/fixtures; Task 6 disclaimers. | NONE |
 | stdlib_test/** (31 files) | active stdlib runtime fixtures | keep active | active `scripts/stdlib` fixtures; 31 files | Keep active; fixture goldens excluded from disclaimer discovery. | NONE |
 | sf/src/** (251 files; includes `sf/src/include/**` 13 and `sf/src/tests/**` 37) | active self-hosted zig1 compiler/stdlib/runtime snapshots/tests | keep active | all active build/seed/tiers/gates; provenance comments allowlisted | Do not move; only six provenance allowlist hits; active compiler/stdlib unchanged. | NONE |
+| .superpowers/** (215 tracked files) | tracked SDD reports/ledgers | keep untouched; excluded from archive/scans/disclaimer requirement | excluded by spec from active scans and disclaimer discovery; not active project build/test input | Per spec `.superpowers/**` reports/ledgers stay untouched and are not archived or edited; counted in baseline for coverage. | NONE |
 | docs/superpowers/{plans,specs,reviews}/** (351 files) | historical plans/specs/reviews | keep untouched | historical records only; excluded from active scans/disclaimer requirement | Do not edit historical records per policy; future DDraw/y2038 due files kept untouched and excluded from scope. | NONE |
 | release/seed/** (CHANGELOG.md + seed archives) | active release seed docs/artifacts | keep active (CHANGELOG disclaimer Task 6) | active release seed v183; archives unchanged | `release/seed/CHANGELOG.md` missing disclaimer -> Task 6; seed archives not moved/rotated. | NONE |
 | root active docs README.md, CHANGELOG.md, STD_README.MD, RELEASENOTES.md, LICENSE, .gitignore | active repo docs/config | keep active; Task 5/6/12/13 edits | root docs referenced/current | Keep; stale bootstrap links cleaned Task 5; disclaimers added Task 6 except LICENSE/.gitignore not prose docs. | NONE |
@@ -207,7 +216,7 @@ Column `operator decision` is `NONE` for every row; no ambiguity required operat
 | `docs/reference/Language_Spec_Z98.md` | binding language spec |
 | `docs/reference/Caveats_and_Workarounds.md (trimmed active copy)` | current self-host §0 only after split |
 | `docs/sf/**` | active operational/user docs (AGENTS/QUICK_REF/manuals/etc.) |
-| `sf/docs/INDEX.md, sf/docs/tech_docs/**, sf/docs/initial_design/**, sf/docs/std_lib/**` | active self-host docs |
+| `sf/docs/INDEX.md, sf/docs/.gitkeep, sf/docs/tech_docs/**, sf/docs/initial_design/**, sf/docs/std_lib/**` | active self-host docs |
 | `docs/superpowers/{plans,specs,reviews}/**` | historical records untouched |
 | `scripts/closeout/verify_upgraded.sh` | active closeout gate; Task 4 updates stale default/echo lines |
 | `root active docs README.md, CHANGELOG.md, STD_README.MD, RELEASENOTES.md` | active root docs |
@@ -236,6 +245,8 @@ Column `operator decision` is `NONE` for every row; no ambiguity required operat
 | `docs/tech_debt/**` | `archive/zig0/docs/tech_debt/**` | 4 | archive |
 | `docs/testing/**` | `archive/zig0/docs/testing/**` | 4 | archive |
 | `sf/docs/{zig0_bootstrap_manual,memory_audit_m0,milestone0,milestone_lisp_gaps}.md` | `archive/zig0/sf/docs/*.md` | 4 | archive |
+| `sf/lib/std.zig` | `archive/zig0/sf/lib/std.zig` | 1 | archive (Task 2) |
+| `sf/tests/test_lexer_integer_decimal.zig, sf/tests/test_runner.zig` | `archive/zig0/sf/tests/**` | 2 | archive (Task 3) |
 | `test/**` | `archive/zig0/test/**` | 30 | archive |
 | `tdocs/**` | `archive/zig0/tdocs/**` | 79 | archive |
 | `tests bootstrap files/dirs (all tests/** except tests/analyzers/** .zig and tests/analyzers/NOTES.md)` | `archive/zig0/tests/**` | 438 | archive |
@@ -248,6 +259,7 @@ Column `operator decision` is `NONE` for every row; no ambiguity required operat
 - Generated `build_target.*` scripts: root `build_target.sh`/`.bat`, `examples/build_target.*`, `tests/build_target.*`, `tests/bugs/build_target.*`, `test/phase1_mangling/build_target.*`, and `examples/zig0/**/build_target.*` are bootstrap/generated legacy scripts and are archived; active `examples/z98/**/build_target.*` and compiler-emitted dump-dir `build_target.*` references remain valid/active.
 - `scripts/closeout/verify_upgraded.sh` kept active per plan; Task 4 only updates stale default/echo lines.
 - `docs/reference/Caveats_and_Workarounds.md` split preserves unchanged original bytes in archive and creates active §0-only copy (Task 3).
+- `sf/lib/std.zig` (bootstrap-only std stub) archives Task 2; `sf/tests/{test_lexer_integer_decimal,test_runner}.zig` (bootstrap-era unreferenced sf test files) archive Task 3; `sf/docs/.gitkeep` stays active. Tracked `.superpowers/**` (215 files) is excluded from classification/archive/scan/disclaimer sets per spec.
 
 ## 3. Disclaimer Matrix (Step 3)
 
@@ -259,10 +271,10 @@ Z98 is an independent project and is not affiliated with the official Zig projec
 
 ### 3.1 Discovery and exclusion rules
 
-Discovery set at baseline: every tracked `*.md`/`*.MD` file, excluding historical `docs/superpowers/{plans,specs,reviews}/**`, archived originals under `archive/zig0/**` (except `archive/zig0/README.md`), `.superpowers/**`, `.git/**`, `lin_bin/**`, `release/staging/**`, and fixture expectation/golden files (`expected*.txt`, `*.golden`). Active `README*`/`NOTES*` prose docs are covered by `*.md`/`*.MD`; no non-Markdown README/NOTES prose docs exist in tracked set (only generated HTML under manuals). This report (`docs/development/bootstrap-archive-audit.md`) is active, included, and carries the sentence.
+Discovery set at baseline: every tracked `*.md`/`*.MD` file **plus active non-Markdown README/NOTES prose docs** (tracked manual HTML README pages `docs/sf/manuals/pages/en/readme.html` and `docs/sf/manuals/pages/root/readme.html`), excluding historical `docs/superpowers/{plans,specs,reviews}/**`, archived originals under `archive/zig0/**` (except `archive/zig0/README.md`), `.superpowers/**` (215 tracked reports/ledgers), `.git/**`, `lin_bin/**`, `release/staging/**`, and fixture expectation/golden files (`expected*.txt`, `*.golden`). This report (`docs/development/bootstrap-archive-audit.md`) is active, included, and carries the sentence. Task 4's disclaimer gate must include these two active prose HTML README paths explicitly (in addition to `*.md`/`*.MD`) or the requirement can otherwise miss them.
 
-- Baseline discovery before this report existed: **840 docs = 32 present / 808 missing**.
-- Including this new report: **841 docs = 33 present / 808 missing**.
+- Baseline discovery before this report existed: **842 docs = 32 present / 810 missing** (`840` Markdown docs + `2` active HTML README pages).
+- Including this new report: **843 docs = 33 present / 810 missing**.
 - Archive-bound docs in discovery: **22 present / 137 missing** (after Task 2/3 moves, archived originals are exempt; see per-row action).
 - Historical docs excluded from discovery: **351 total = 0 present / 351 missing** (plans 202, specs 143, reviews 6; all historical, not edited).
 
@@ -283,11 +295,14 @@ Discovery set at baseline: every tracked `*.md`/`*.MD` file, excluding historica
 | `tests/analyzers/NOTES.md` | no | Task 6 add canonical sentence |
 | `scripts/self_compile/README.md` | no | Task 6 add canonical sentence |
 | `scripts/stdlib/ws_sha1_scope_fixture/README.md` | no | Task 6 add canonical sentence |
+| `docs/sf/manuals/pages/en/readme.html` | no | Task 6 add canonical sentence (active prose HTML README; Task 4 gate must cover) |
+| `docs/sf/manuals/pages/root/readme.html` | no | Task 6 add canonical sentence (active prose HTML README; Task 4 gate must cover) |
 
 ### 3.3 Historical/archive gaps reported separately
 
 - Historical `docs/superpowers/{plans,specs,reviews}/**`: 351 missing / 351 (0 present); left untouched by policy. Breakdown: plans 202, specs 143, reviews 6.
 - Archived-original candidates (pre-move, currently in active discovery): 137 missing / 159. These move to `archive/zig0/**` in Tasks 2-3 and are exempt as archived originals; new `archive/zig0/README.md` (Task 2) must carry the canonical sentence; active `docs/reference/Caveats_and_Workarounds.md` replacement must carry it.
+- Non-Markdown active prose HTML README pages: `docs/sf/manuals/pages/en/readme.html` and `docs/sf/manuals/pages/root/readme.html` both lack the canonical sentence; Task 6 adds it. Task 4 gate must explicitly include these two paths (or document a precise exemption; audit recommends inclusion) because the `*.md`/`*.MD` glob alone misses them.
 - Historical/archive gaps are not edited into historical plans/specs/reviews or archived originals.
 
 ### 3.4 Full discovery matrix (path | present | action)
@@ -336,6 +351,8 @@ Discovery set at baseline: every tracked `*.md`/`*.MD` file, excluding historica
 | `docs/sf/Debugging.md` | no | Task 6 add canonical sentence |
 | `docs/sf/QUICK_REF.md` | no | Task 6 add canonical sentence |
 | `docs/sf/manuals/README.md` | no | Task 6 add canonical sentence |
+| `docs/sf/manuals/pages/en/readme.html` | no | Task 6 add canonical sentence (active prose HTML README; Task 4 gate must cover) |
+| `docs/sf/manuals/pages/root/readme.html` | no | Task 6 add canonical sentence (active prose HTML README; Task 4 gate must cover) |
 | `docs/sf/zig0_zig1_matriuska_bug.md` | no | Task 6 add canonical sentence |
 | `docs/tech_debt/parser_lexer.md` | no | Archive Task 3 (bootstrap tech-debt notes); archived original exempt (do not edit) |
 | `docs/tech_debt/static_analyzers.md` | no | Archive Task 3 (bootstrap tech-debt notes); archived original exempt (do not edit) |
@@ -1140,7 +1157,7 @@ Discovery set at baseline: every tracked `*.md`/`*.MD` file, excluding historica
 
 ### 4.1 Scan scope and anchored rules
 
-Scanned baseline tracked files (excluding historical `docs/superpowers/{plans,specs,reviews}/**`, `.superpowers/**`, `.git/**`, `lin_bin/**`, `release/staging/**`) across active trees and candidate trees: `sf/src`, `sf/scripts` (all legacy), `scripts`, `examples/z98`, `examples/zig0` (candidate), active `repro`, `stdlib_test`, active/candidate `tests`, active/candidate `docs`, `sf/docs`, root files. Gate script (future Task 4) and this audit report are self-excluded by policy.
+Scanned baseline tracked files (excluding historical `docs/superpowers/{plans,specs,reviews}/**`, tracked `.superpowers/**` (215 files), `.git/**`, `lin_bin/**`, `release/staging/**`) across active trees and candidate trees: `sf/src`, `sf/scripts` (all legacy), `sf/lib`, `sf/tests`, `scripts`, `examples/z98`, `examples/zig0` (candidate), active `repro`, `stdlib_test`, active/candidate `tests`, active/candidate `docs`, `sf/docs`, root files. Gate script (future Task 4) and this audit report are self-excluded by policy.
 
 Forbidden tokens searched (anchored root tokens, not substrings):
 
@@ -1148,7 +1165,7 @@ Forbidden tokens searched (anchored root tokens, not substrings):
 - explicit bootstrap `docs/reference/` files: `builtins.md`, `c89_emission.md`, `compilation_model.md`, `cross_compatibility_tests.md`, `function_signatures_c89.md`, `generic_functions_c89.md`, `multi_file_considerations.md`, `name_collision_rules.md`, `name_mangling.md`, `runtime_api.md`, `template_instantiation_detection.md`, `z98_bootstrap_manual.md`, `RELEASENOTES_0.12.1.md` (`Language_Spec_Z98.md` and `Caveats_and_Workarounds.md` explicitly allowed)
 - `README_zig0_bootstrap.md`, `docs/Building.md`, `sf/docs/zig0_bootstrap_manual.md`
 
-Anchoring rule used for this audit: match only when the token is at start-of-line or preceded by whitespace, quote, `` ` ``, `(`/`[`/`{`, `=`, comma, colon, `;`, `<`/`>`, `|`, `*`, `!`, `-`, or `./`; a bare `/` before the token does **not** match, so `sf/src/include` never matches root `src/include`. For directory tokens a trailing `/` or a path/word boundary is accepted (catching `-Isrc/include` and `-Isrc/include/`); `test/` requires the slash and is not matched when preceded by alnum/`_`/`.`/`/`/`-`, excluding `example.test`, `stdlib_test`, app-local `test/`, `$OUT/test/`, `self-test/once`, and `z98-test/file`. For the file tokens, an exact filename followed by non-path boundary is required.
+Anchoring rule used for this audit: match only when the token is at start-of-line or preceded by whitespace, quote, `` ` ``, `(`/`[`/`{`, `=`, comma, colon, `;`, `<`/`>`, `|`, `*`, `!`, `-`, or `./`; a bare `/` before the token does **not** match, so `sf/src/include` never matches root `src/include`. In addition, the scanner recognizes compiler-option and repo-absolute prefixes before a root token: `-I`/`-i`, `/I`/`/i`, and `/workspace/znineeight/` (seen as `/Isrc/include`, `-Isrc/include`, and `/workspace/znineeight/src/runtime/` in active/legacy files). For directory tokens a trailing `/` or a path/word boundary is accepted (catching `-Isrc/include`, `/Isrc/include`, and `src/include/`); `test/` requires the slash and is not matched when preceded by alnum/`_`/`.`/`/`/`-`, excluding `example.test`, `stdlib_test`, app-local `test/`, `$OUT/test/`, `self-test/once`, and `z98-test/file`. For the file tokens, an exact filename followed by non-path boundary is required. Positive prefix fixtures verified as matches: `-Isrc/include`, `/Isrc/include`, `/workspace/znineeight/src/runtime/`. Negative fixtures remain non-matches in the table below.
 
 Anchored false-positive self-checks (literal strings; all must be non-matches):
 
@@ -1163,7 +1180,7 @@ Anchored false-positive self-checks (literal strings; all must be non-matches):
 
 Anchor self-check failures: **0**. Additional policy exemptions: `sf/src/tests`, `stdlib_test`, app-local `test/` directories, `$OUT/test/`, `example.test` URLs, `__bootstrap_*` identifiers, `archive/zig0/...` historical doc links (post-Task 2/3), emitted compiler-generated `build_target.sh`/`.bat` invocations inside dump dirs, gate script and audit report self-exclusion.
 
-Raw anchored hits in baseline scan: **361** = **6 provenance-allowlisted** + **10 false-positive** + **345 disposition rows**. No unaccounted active code/script/gate dependency remains.
+Raw anchored hits in baseline scan: **592** = **6 provenance-allowlisted** + **10 false-positive** + **576 disposition hits** (**345 individual rows in §4.4** + **231 hits in grouped exact-line rows of §4.4.1**). Prefix-normalized recount added 231 previously missed `-I`/`/I`/repo-absolute hits (no new active code/script/gate dependency; active kept refs assigned Task 5, legacy refs archived). No unaccounted active code/script/gate dependency remains.
 
 ### 4.2 Provenance allowlist (non-executable, exact entries)
 
@@ -1176,20 +1193,22 @@ Raw anchored hits in baseline scan: **361** = **6 provenance-allowlisted** + **1
 | `sf/src/semantic_analyzer.zig:4915` | `src/bootstrap/` | provenance-only comment/string | PROVENANCE ALLOWLIST: `sf/src/semantic_analyzer.zig` comment referencing `src/bootstrap/type_checker.cpp`; non-executable provenance only; no action. | `// `TypeChecker::isLValueConst` (src/bootstrap/type_checker.cpp:6470): an` |
 | `sf/src/semantic_analyzer.zig:5043` | `src/bootstrap/` | provenance-only comment/string | PROVENANCE ALLOWLIST: same provenance comment; non-executable only; no action. | `// zig0's TypeChecker::isLValueConst (src/bootstrap/type_checker.cpp:6470).` |
 
-### 4.3 False-positive rows (excluded; no action)
+### 4.3 False-positive rows (not root-path refs; explicit cleanup assignment)
 
-| file:line | matched token | exclusion reason | snippet |
-|---|---|---|---|
-| `examples/Refactor std-examples.md:537` | `test/` | natural-language slash in prose (`test/...`), not a repository root path reference | `risk M (test/artifact policy decision).` |
-| `examples/Refactor std-examples.md:1131` | `test/` | natural-language slash in prose (`test/...`), not a repository root path reference | `- Before fixing, each claim should get a focused RED test/repro:` |
-| `examples/z98/rogue_mud/test/dungeon_test.zig:1` | `test/` | app-local `test/` comment inside example dir (anchored app-local test/ exclusion) | `// test/dungeon_test.zig` |
-| `examples/z98/rogue_mud_upgraded/test/dungeon_test.zig:1` | `test/` | app-local `test/` comment inside example dir (anchored app-local test/ exclusion) | `// test/dungeon_test.zig` |
-| `examples/z98/undersanded/NOTES.md:1573` | `test/` | natural-language slash in prose (`test/...`), not a repository root path reference | `deterministically, with a parity test/golden against `render_term`.` |
-| `examples/z98/undersanded/NOTES.md:4618` | `test/` | natural-language slash in prose (`test/...`), not a repository root path reference | `profile to an exact set: it gates 17 example test/probe scripts, and z9play already asserts` |
-| `examples/z98/z98tls/WIN98.md:74` | `test/` | natural-language slash in prose (`test/...`), not a repository root path reference | `- `--replay`/`--dump-hello`/`--seed` are test/fixture modes. They need no` |
-| `examples/z98/z9play/NOTES.md:857` | `test/` | natural-language slash in prose (`test/...`), not a repository root path reference | `hermetic WAV sink on **all** platforms (test/hermetic override), else Win9x` |
-| `examples/zig0/rogue_mud/test/dungeon_test.zig:1` | `test/` | app-local `test/` comment inside example dir (anchored app-local test/ exclusion) | `// test/dungeon_test.zig` |
-| `sf/docs/tech_docs/Additional_C_emitters.md:35` | `test/` | natural-language slash in prose (`test/...`), not a repository root path reference | `\| `scripts/gen_emit_support.sh:55-70` \| Regeneration path. \| test/build \|` |
+The 7 natural-language prose occurrences and 2 active app-local comment occurrences below are **not** repository-root `test/` path references, but they still match the anchored `test/` regex. To let the Task 4 gate pass with the spec's anchored rule and no extra allowlist, Task 5 rewrites these active lines to remove the path-like `test/` token. The archived `examples/zig0` copy needs no edit (excluded after Task 2).
+
+| file:line | matched token | status / exclusion reason | assigned action | snippet |
+|---|---|---|---|---|
+| `examples/Refactor std-examples.md:537` | `test/` | natural-language slash in prose (`test/...`), not a root path reference | Task 5 rewrite prose (e.g. `test artifact`) so gate passes | `risk M (test/artifact policy decision).` |
+| `examples/Refactor std-examples.md:1131` | `test/` | natural-language slash in prose (`test/...`), not a root path reference | Task 5 rewrite prose (e.g. `test/repro` -> `test or repro`) | `- Before fixing, each claim should get a focused RED test/repro:` |
+| `examples/z98/rogue_mud/test/dungeon_test.zig:1` | `test/` | app-local `test/` comment inside example dir; scanner cannot infer app-local context from comment text | Task 5 rewrite comment to `// dungeon_test.zig` | `// test/dungeon_test.zig` |
+| `examples/z98/rogue_mud_upgraded/test/dungeon_test.zig:1` | `test/` | app-local `test/` comment inside example dir; scanner cannot infer app-local context from comment text | Task 5 rewrite comment to `// dungeon_test.zig` | `// test/dungeon_test.zig` |
+| `examples/z98/undersanded/NOTES.md:1573` | `test/` | natural-language slash in prose (`test/golden`), not a root path reference | Task 5 rewrite prose (e.g. `test/golden` -> `test-golden`) | `deterministically, with a parity test/golden against `render_term`.` |
+| `examples/z98/undersanded/NOTES.md:4618` | `test/` | natural-language slash in prose (`test/probe`), not a root path reference | Task 5 rewrite prose (e.g. `test/probe` -> `test-probe`) | `profile to an exact set: it gates 17 example test/probe scripts, and z9play already asserts` |
+| `examples/z98/z98tls/WIN98.md:74` | `test/` | natural-language slash in prose (`test/fixture`), not a root path reference | Task 5 rewrite prose (e.g. `test/fixture` -> `test fixture`) | `- `--replay`/`--dump-hello`/`--seed` are test/fixture modes. They need no` |
+| `examples/z98/z9play/NOTES.md:857` | `test/` | natural-language slash in prose (`test/hermetic`), not a root path reference | Task 5 rewrite prose (e.g. `test/hermetic` -> `test-only hermetic`) | `hermetic WAV sink on **all** platforms (test/hermetic override), else Win9x` |
+| `examples/zig0/rogue_mud/test/dungeon_test.zig:1` | `test/` | app-local `test/` comment in archived example tree | None (archive Task 2; excluded from active gate) | `// test/dungeon_test.zig` |
+| `sf/docs/tech_docs/Additional_C_emitters.md:35` | `test/` | natural-language slash in table cell (`test/build`), not a root path reference | Task 5 rewrite prose (e.g. `test and build`) | `\| `scripts/gen_emit_support.sh:55-70` \| Regeneration path. \| test/build \|` |
 
 Anchored zero-match checks for listed false-positive classes: `sf/src/include` in active files -> 0 root matches; `stdlib_test` -> 0 root matches; `$OUT/test/` and app-local `test/` paths -> 0 root matches (comment/prose prose rows above are excluded); `example.test` URLs -> 0 root matches; `__bootstrap_*` identifiers -> 0 root matches. Emitted dump-dir `sh build_target.sh ...`/`build_target.bat` invocations in active docs/scripts are compiler-generated script usage, not the archived root `build_target.*`; no active reference to root legacy scripts was found beyond archived candidates/emitted-script false positives.
 
@@ -1543,9 +1562,41 @@ Anchored zero-match checks for listed false-positive classes: `sf/src/include` i
 | `tests/type_checker_expressions.cpp:1` | `src/include/` | archive candidate: Archive Task 3 (bootstrap tests); archived original bytes unchanged; no active dependency; not edited | `#include "../src/include/test_framework.hpp"` |
 | `tests/type_checker_pointer_arithmetic.cpp:1` | `src/include/` | archive candidate: Archive Task 3 (bootstrap tests); archived original bytes unchanged; no active dependency; not edited | `#include "../src/include/test_framework.hpp"` |
 
+### 4.4.1 Prefix-normalized anchored hits (recount supplement; grouped exact lines)
+
+These 231 raw hits were added by the prefix-normalized scanner (`-I`/`/I`/`/workspace/znineeight/` before root tokens). Repeated generated/legacy command lines are grouped with every exact line listed; the `hits` column totals **231** and reconciles with §4.1 (345 individual rows in §4.4 + 231 hits here = 576 disposition hits).
+
+| file:line(s) | hits | match | disposition / action | representative snippet |
+|---|---:|---|---|---|
+| `build_target.bat:8-23` | 16 | `src/include/` | archive Task 2 (legacy root generated build script); archived original bytes unchanged | `gcc -std=c89 -m32 -mconsole -static-libgcc -pedantic -Wall -O2 -I. -Isrc/include -c zig_runtime.c -o zig_runtime.o` |
+| `build_target.sh:5-20` | 16 | `src/include/` | archive Task 2 (legacy root generated build script); archived original bytes unchanged | `gcc -std=c89 -m32 -pedantic -Wall -O2 -I. -Isrc/include -c zig_runtime.c -o zig_runtime.o` |
+| `examples/build_target.bat:5-16` | 12 | `src/include/` | archive Task 2 (generated bootstrap example script); archived original bytes unchanged | `gcc -std=c89 -m32 -mconsole -static-libgcc -pedantic -Wall -O2 -I. -Isrc/include -c zig_runtime.c -o zig_runtime.o` |
+| `examples/build_target.sh:5-16` | 12 | `src/include/` | archive Task 2 (generated bootstrap example script); archived original bytes unchanged | `gcc -std=c89 -m32 -pedantic -Wall -O2 -I. -Isrc/include -c zig_runtime.c -o zig_runtime.o` |
+| `examples/z98/lisp_interpreter_curr/b_nativ_exp.bat:18,21-31,47,50-60` | 24 | `src/include/` | active kept example script: Task 5 update `/Isrc/include` -> `/Isf/src/include` (current active generated runtime headers) | `cl /O2 /I. /Isrc/include ... -c zig_runtime.c` |
+| `examples/z98/lisp_interpreter_upgraded/b_nativ_exp.bat:18,21-31,47,50-60` | 24 | `src/include/` | active kept example script: Task 5 update `/Isrc/include` -> `/Isf/src/include` (current active generated runtime headers) | `cl /O2 /I. /Isrc/include ... -c zig_runtime.c` |
+| `examples/z98/rogue_mud/missing_features_rmud.md:53` | 1 | `src/include/` | active kept example doc: Task 5 update `-Isrc/include` -> `-Isf/src/include` | `gcc -m32 examples/rogue_mud/*.c -Isrc/include -Iexamples/rogue_mud ... -o rogue_mud` |
+| `examples/z98/rogue_mud_upgraded/missing_features_rmud.md:53` | 1 | `src/include/` | active kept example doc: Task 5 update `-Isrc/include` -> `-Isf/src/include` | `gcc -m32 examples/rogue_mud/*.c -Isrc/include -Iexamples/rogue_mud ... -o rogue_mud` |
+| `examples/zig0/lisp_interpreter_curr/b_nativ_exp.bat:18,21-31,47,50-60` | 24 | `src/include/` | archive Task 2 (bootstrap example tree); archived original bytes unchanged | `cl /O2 /I. /Isrc/include ... -c zig_runtime.c` |
+| `examples/zig0/lisp_interpreter_diag/b_nativ_exp.bat:18,21-31,47,50-60` | 24 | `src/include/` | archive Task 2 (bootstrap example tree); archived original bytes unchanged | `cl /O2 /I. /Isrc/include ... -c zig_runtime.c` |
+| `examples/zig0/lisp_interpreter_curr/build_target.bat:8-20` | 13 | `src/include/` | archive Task 2 (bootstrap example tree); archived original bytes unchanged | `gcc -std=c89 ... -Isrc/include -c zig_runtime.c -o zig_runtime.o` |
+| `examples/zig0/lisp_interpreter_curr/build_target.sh:5-17` | 13 | `src/include/` | archive Task 2 (bootstrap example tree); archived original bytes unchanged | `gcc -std=c89 ... -Isrc/include -c zig_runtime.c -o zig_runtime.o` |
+| `examples/zig0/rogue_mud/README.md:29,32` | 2 | `src/include/` | archive Task 2 (bootstrap example tree); archived original bytes unchanged | `gcc -m32 examples/rogue_mud/*.c -Isrc/include -Iexamples/rogue_mud -o rogue_mud` |
+| `examples/zig0/rogue_mud/missing_features_rmud.md:53` | 1 | `src/include/` | archive Task 2 (bootstrap example tree); archived original bytes unchanged | `gcc -m32 examples/rogue_mud/*.c -Isrc/include -Iexamples/rogue_mud ... -o rogue_mud` |
+| `repro/mi_matrix/union_emission_layout_xmod/NOTES.md:50` | 1 | `src/runtime/` | active kept repro doc: Task 5 rewrite repo-absolute path to `archive/zig0/src/runtime/zig_runtime.c` archive pointer | `links /workspace/znineeight/src/runtime/zig_runtime.c` |
+| `sf/scripts/build.sh:14` | 1 | `src/include/` | archive Task 2 (legacy sf/scripts); archived original bytes unchanged | `g++ -std=c++98 -Isrc/include "$ROOT_DIR/src/bootstrap/bootstrap_all.cpp" -o "$ZIG0"` |
+| `src/bootstrap/cbackend.cpp:211,216,229,293,296,300,341,344,348,485,494,511` | 12 | `src/include/` | archive Task 2 (root bootstrap C++ source); archived original bytes unchanged | `writer.writeLine("... -Isrc/include -c zig_runtime.c ...")` |
+| `test.bat:27` | 1 | `src/include/` | archive Task 2 (root legacy script); archived original bytes unchanged | `cl.exe /nologo /EHsc /W4 /Isrc/include ^` |
+| `test/phase1_mangling/build_msvc.bat:17,20,23-26` | 6 | `src/include/` | archive Task 3 (root bootstrap test tree); archived original bytes unchanged | `cl /O2 /I. /Isrc/include ...` |
+| `test/phase1_mangling/build_openw.bat:14,17,20-23` | 6 | `src/include/` | archive Task 3 (root bootstrap test tree); archived original bytes unchanged | `wcc386 ... /Isrc/include ...` |
+| `test/phase1_mangling/build_target.bat:8-13` | 6 | `src/include/` | archive Task 3 (root bootstrap test tree); archived original bytes unchanged | `gcc -std=c89 ... -Isrc/include -c zig_runtime.c ...` |
+| `test/phase1_mangling/build_target.sh:5-10` | 6 | `src/include/` | archive Task 3 (root bootstrap test tree); archived original bytes unchanged | `gcc -std=c89 ... -Isrc/include -c zig_runtime.c ...` |
+| `tests/bugs/build_target.bat:5-8` | 4 | `src/include/` | archive Task 3 (inactive bootstrap-generated test dir); archived original bytes unchanged | `cl.exe /nologo /W3 /I. /Isrc/include ...` |
+| `tests/bugs/build_target.sh:5-8` | 4 | `src/include/` | archive Task 3 (inactive bootstrap-generated test dir); archived original bytes unchanged | `gcc -std=c89 ... -Isrc/include -c zig_runtime.c ...` |
+| `tests/c89_validation/gcc_validator.cpp:57` | 1 | `src/include/` | archive Task 3 (bootstrap test source); archived original bytes unchanged | `std::string cmd = "gcc -m32 -std=c89 ... -Isrc/include -c ";` |
+
 ### 4.5 Known action findings: legacy script/tooling reference audit
 
-These are exact active-file references to scripts/tooling archived by Task 2 (or stale defaults in kept `scripts/closeout/verify_upgraded.sh`). Historical/excluded dirs and `.superpowers/**` are omitted.
+These are exact active-file references to scripts/tooling archived by Task 2, or stale `/tmp/...` compiler defaults in kept active scripts (`scripts/closeout/verify_upgraded.sh`, `scripts/stdlib/verify_stdlib.sh`, `scripts/win32_cross/prepare_p5_all_kit.sh`). Historical/excluded dirs and `.superpowers/**` (215 tracked files) are omitted.
 
 | file:line | reference | action |
 |---|---|---|
@@ -1559,20 +1610,22 @@ These are exact active-file references to scripts/tooling archived by Task 2 (or
 | `sf/docs/tech_docs/Other_arch_supp.md:1161` | `sf/scripts/memory_profile.sh` | Task 5 rewrite/drop retired script reference |
 | `sf/docs/tech_docs/10_c_runtime.md:17,56,123,203; sf/docs/tech_docs/11_build_system.md:90,110,153,215,263; sf/docs/tech_docs/05_semantic_analysis.md:645` | root `src/runtime`/`src/bootstrap`/`src/include` refs | Task 5 archive/current path rewrite (also in Section 4.4) |
 | `scripts/closeout/verify_upgraded.sh:7,9,17,21,27,210-214,308-313,329,336` | stale `/tmp/fx_subfolder/zig1` default + `examples/zig0`/zig0 echo/comment lines | Task 4 keep gate active; fail-fast require explicit arg/env (remove default) and replace stale echo/comment wording |
+| `scripts/stdlib/verify_stdlib.sh:35` | stale `ZIG1="${1:-/tmp/fx_subfolder/zig1}"` default | Task 4 require explicit compiler arg/env with usage fail-fast (remove `/tmp/...` default); keep stdlib gate active |
+| `scripts/win32_cross/prepare_p5_all_kit.sh:28` | stale `ZIG="${ZIG:-/tmp/fpe2_seed/zig1_5_clean}"` default | Task 4 remove `/tmp/...` default and fail-fast requiring explicit `ZIG`; keep kit script active |
 | `Agents.md:114,149,187,229,309,332,333` | `scripts/setup_clean_env.*`, `scripts/clean_binaries.*`, `scripts/memory/analyze_compiler_memory.sh` | Task 2 archives root `Agents.md` + Task 2 archives those scripts; no active-file refs remain |
 | `root legacy scripts / generated build scripts (build.bat, build_target.bat, build_target.sh, clean.bat, run_all_tests.bat, test.bat; examples/build_target.*; tests/build_target.*; tests/bugs/build_target.*; test/phase1_mangling/build_target.*)` | root/generated legacy scripts referencing root `src/include`/`src/bootstrap`/`test/` | Task 2/3 archive all; no active kept reference |
 | `tests/bugs (path/basenames); repro_xmod; tests/build_target.*; tests/test_hello.sh` | no active references found (verified by `git grep`) | archive Task 3 as inactive |
 
 ### 4.6 Active reference cleanup task map (from this audit)
 
-- Task 4: `scripts/closeout/verify_upgraded.sh` stale default/echo lines; keep gate active.
-- Task 5: active docs/repro/examples refs in Section 4.4/4.5 (README, RELEASENOTES, CHANGELOG, docs/sf/manuals pages, docs/sf/initial_design/z98_external.md, sf/docs/INDEX.md, sf/docs/tech_docs/05/10/11/INDEX, examples/z98 NOTES/bugs_dive/missing_features, examples/Refactor std-examples.md:604, repro notes/fixtures, legacy script refs).
+- Task 4: remove stale `/tmp/...` defaults in `scripts/closeout/verify_upgraded.sh:27` (plus stale echo/comment lines), `scripts/stdlib/verify_stdlib.sh:35`, and `scripts/win32_cross/prepare_p5_all_kit.sh:28`; require explicit compiler arg/env and fail fast with usage; keep gates/scripts active. Also include the two active HTML README pages in the disclaimer gate (Section 3.1/3.3) or record a precise exemption.
+- Task 5: active docs/repro/examples refs in Sections 4.3/4.4/4.4.1/4.5 (README, RELEASENOTES, CHANGELOG, docs/sf/manuals pages, docs/sf/initial_design/z98_external.md, sf/docs/INDEX.md, sf/docs/tech_docs/05/10/11/INDEX, examples/z98 NOTES/bugs_dive/missing_features, examples/z98 `lisp_interpreter_{curr,upgraded}/b_nativ_exp.bat` and `rogue_mud{,_upgraded}/missing_features_rmud.md` root-include paths -> `sf/src/include`, examples/Refactor std-examples.md:604, repro notes/fixtures incl. `union_emission_layout_xmod/NOTES.md:50`, legacy script refs). Also rewrite the 7 prose + 2 active app-local comment `test/` false-positive lines in Section 4.3 so the anchored gate passes without extra allowlist.
 - Task 7/8: `docs/sf/AGENTS.md` and `docs/sf/QUICK_REF.md` bootstrap-era oracle wording.
-- Task 6: disclaimers for all missing active docs in Section 3.4.
+- Task 6: disclaimers for all missing active docs in Section 3.4, including active prose HTML README pages `docs/sf/manuals/pages/en/readme.html` and `docs/sf/manuals/pages/root/readme.html`.
 
 ## 5. Operator Decisions and Result (Step 5)
 
 - Operator decisions: **NONE**. All dispositions follow plan/spec policies with evidence above; no decision beyond plan/spec is requested.
 - No moves/archives/cleanup/fixes were performed in Task 1; only `docs/development/bootstrap-archive-audit.md` was created.
-- Verification evidence executed for this task: `git rev-parse HEAD`, `git status --short`, seed `md5sum`, anchored-token self-check (0 failures), fixture/inactive-path `git grep` checks (0 active refs), and `git diff --cached --check docs/development/bootstrap-archive-audit.md` -> no output (clean).
-- Planned task commit message: `docs: add bootstrap archive and repository hygiene audit` (only audit report staged; spec/plan/future DDraw/y2038 files untouched and not committed).
+- Verification evidence executed for this task (including review-fix round 1): `git rev-parse HEAD`, `git status --short`, seed `md5sum`, anchored-token negative/positive fixtures (0 failures; prefix-normalized hits recounted), fixture/inactive-path `git grep` checks (0 active refs), and `git diff --cached --check docs/development/bootstrap-archive-audit.md` -> no output (clean).
+- Task 1 commits: `77366179` initial audit report; review-fix follow-up commit message `docs: complete bootstrap archive audit coverage` (only audit report staged; spec/plan/future DDraw/y2038 files untouched and not committed).
