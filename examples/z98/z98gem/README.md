@@ -96,8 +96,15 @@ error `none`, valid 2x response, body bytes > 0, rendered lines/links > 0, pin
 `pinned`/persisted, and link navigation success; logs are preserved under `OUT`
 and no replay/synthetic substitution is allowed.
 
-Live checks passed on 2026-12-18 (Linux-hosted Wine/Xvfb, seed v182):
+Initial live checks passed on 2026-12-18 (Linux-hosted Wine/Xvfb, seed v182):
 `geminiprotocol.net` and `sdf.org` both returned `20 text/gemini` with
 `error=none`, `pin=pinned`, `truncated=0`; both discovered link navigations
-(`geminiprotocol.net/news/` and `sdf.org/bottles/`) also passed. Hardware/
-Win98/OWC/MSVC remain operator-only PENDING.
+(`geminiprotocol.net/news/` and `sdf.org/bottles/`) also passed.
+
+The A7 final regression re-ran `tier_gem_live.sh` on 2026-12-19 with the
+committed seed v183 (P5M5 post-audit stdlib batch) compiler under
+Linux-hosted Wine/Xvfb. Both targets passed the same real TOFU accept, request
+send, response read/render, pin persistence, and discovered-link navigation
+checks (`gemini://geminiprotocol.net/` -> `/news/`, `gemini://sdf.org/` ->
+`/xiaotu/`), all `code=20`, `error=none`, `pin=pinned`, `truncated=0`.
+Hardware/Win98/OWC/MSVC remain operator-only PENDING.

@@ -17,6 +17,9 @@
   buffer), well under the <3 MiB app peak and 64 MB P2/300 ceiling.
 - Local files: downloads use `std_path83` 8.3 sanitized names inside the local
   root; traversal display names from remote listings never escape the root.
+- Kit / operator gate: the kit generator emits prebuilt and source variants
+  `z98dav_{owc,mingw,msvc}_{crt,nocrt}`; real Win98/OWC/MSVC builds, window
+  pixels, and live NAS/WebDAV/TLS runs remain operator-only **PENDING**.
 - Verification: `tests/tier_dav.sh` builds and runs the recorded native
   fast/safe drivers and token-grid goldens, plus the guarded no-CRT Win9x
   cross-build/import gate. Live NAS/TLS hardware verification remains operator

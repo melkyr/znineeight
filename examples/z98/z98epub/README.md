@@ -294,6 +294,15 @@ label=<escaped UTF-8>
 - ZIP/container/OPF/spine/manifest/TOC validation and traversal rejection are
   delegated to `std_epub`; the app imports no `std_zip`/`std_xml` parser.
 
+## Kit and operator gate
+
+The P5 kit generator (`scripts/win32_cross/prepare_p5_all_kit.sh`) emits
+`prebuilt/z98epub/z98epub.exe` plus source variants
+`z98epub_{owc,mingw,msvc}_{crt,nocrt}` linking
+`kernel32/user32/gdi32/shell32`. `tests/tier_epub.sh` is the recorded gate.
+Real Win98/OWC/MSVC builds and interactive library/reader pixels remain the
+operator gate; Wine/Xvfb is evidence only.
+
 ## Tests / tier
 
 ```

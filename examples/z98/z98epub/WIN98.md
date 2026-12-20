@@ -26,6 +26,9 @@
   are O(1) index-only/dirty-diff via cached `page_canonical` per-page anchors
   (measured 2–3 ms `<=5 ms`; near-limit >15,000-line chapter 3 ms); one chapter
   is loaded at a time (`<=1 MiB`).
+- Kit / operator gate: the kit generator emits prebuilt and source variants
+  `z98epub_{owc,mingw,msvc}_{crt,nocrt}`; real Win98/OWC/MSVC builds and
+  interactive library/reader pixels remain operator-only **PENDING**.
 - Verification: `tests/tier_epub.sh` builds and runs the recorded native
   fast/safe drivers (`epub_test.zig`, `reader_ui_test.zig`) and semantic
   token-grid goldens, plus the guarded no-CRT Win9x cross-build/import gate.

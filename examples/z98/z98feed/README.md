@@ -217,6 +217,16 @@ summaries + rows in the 512 KiB cache arena); preview layout is measured at
   accept injectable `std_state.StateIo` seams for CRC/rollback fault-injection
   tests.
 
+## Kit and operator gate
+
+The P5 kit generator (`scripts/win32_cross/prepare_p5_all_kit.sh`) emits
+`prebuilt/z98feed/z98feed.exe` plus source variants
+`z98feed_{owc,mingw,msvc}_{crt,nocrt}` linking
+`kernel32/wsock32/user32/gdi32/shell32/advapi32`. `tests/tier_feed.sh` is the
+recorded gate. Real Win98/OWC/MSVC builds, interactive window/QR/clipboard
+behavior, and live feed/TLS servers remain the operator gate; Wine/Xvfb is
+evidence only.
+
 ## Tier / verification
 
 ```

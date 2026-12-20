@@ -639,11 +639,15 @@ This is the command that reproduces the 8-pin table below (the retired
 - `mud_server` server stdout: `66c8f0abb926cca7baf9a0d1692ab318` / client bytes: `93147d0f0bbd983a9d844fea8b7a6fa7` (canonical session via `demo/session.sh`, rc 0)
 - `scripts/closeout/verify_upgraded.sh` runs the whole battery and prints `CLOSEOUT OK` (A1-A5, B1-B7) on success.
 
-**8-pin table (current; seed v181 F1 re-baseline).** The v181 rotation
+**8-pin table (current; seed v183 (P5M5 post-audit stdlib batch) re-baseline, operator-authorized in A7).** The v181 rotation
 re-measured these pins against the v181 seed-built compiler after the F1 C89
 fixes; only the `mud_server` and `game_of_life` `-ffast` pins moved (all
-`-fsafe` pins and the `lisp_interpreter_curr`/`json_parser` fast pins are
-unchanged from the v179 P2/TLS re-baseline).
+`-fsafe` pins and the `lisp_interpreter_curr`/`json_parser` fast pins were
+unchanged from the v179 P2/TLS re-baseline). The committed seed v182/v183
+`lib/` (S1-S9 stdlib modules) deterministically moves all eight pins with no
+compiler fixed-point movement; A7 re-baselined only the table/gate pins to the
+observed seed v183 values under operator ruling (no gate rerun per ruling;
+post-v183 corpus/frozen/compiler-gate evidence from the A7 run reused).
 Historical note: the v161 rotation moved all eight pins by the `Z98_CDECL` token added to
 default-cdecl definitions and forward declarations plus the two frozen postfix
 stdlib injection spellings; F6/D22 first moved them at v154. Measured with the
@@ -656,10 +660,10 @@ gate failure, and the v179 std-only rotation re-baselined the table at that rota
 
 | Entry Path | `-fsafe` md5 (authoritative) | `-ffast` md5 |
 |---|---|---|
-| `examples/z98/mud_server/main.zig` | `28e3cd5059d9fe5a54358a021ab8dafe` | `199b33177a39e1ae24b68a911b07924d` |
-| `examples/z98/game_of_life/main.zig` | `3727815208f0f5e51aebe1de922a2cca` | `c40b897efc44a268f6686b47d930b5fb` |
-| `examples/z98/lisp_interpreter_curr/main.zig` | `c05ba883547650d7e002f98a37913000` | `00e4e6b895b7064400d660ed3e1b9249` |
-| `examples/z98/json_parser/main.zig` | `720161e69343fac68fc261d6bd8bef30` | `ed4db70be7e3adf7a1263d9806ecf315` |
+| `examples/z98/mud_server/main.zig` | `85d9542cf7daf656853a6d85d50664eb` | `8649a5fa50469754800b5d2c9ad79510` |
+| `examples/z98/game_of_life/main.zig` | `d351110487dbdca265b11565c7090779` | `c0d1feb7cec17f1b8a5cae00cf749a84` |
+| `examples/z98/lisp_interpreter_curr/main.zig` | `6c912f0dcc72b23890ef19b84555de6a` | `faeef939048fb31d89fffddb5af07a3a` |
+| `examples/z98/json_parser/main.zig` | `bde6b4cb37eeeba102df9337948f5485` | `f063fb31bea8c9019b8e3696f69aa61e` |
 
 - Self-consistency gate: compare current zig1 `--dump-c89` against a pre-captured reference .c file. If the reference .c is outdated (intentional baseline change), re-capture via `cp /tmp/new.c /tmp/ref.c`. Never compare against parent-zig1 output directly — parent builds may fail silently.
 - Do **NOT** compare `zig1 --dump-c89` output against `zig0`'s C output. `zig0` emits a legacy bootstrap format that is byte-level incompatible with zig1.
@@ -1039,7 +1043,8 @@ not. All window/DIB apps link `-lgdi32`. The kit generator
 `scripts/win32_cross/prepare_p5_all_kit.sh` emits z98view/z98wall/z98res/
 z98drop plus optional z98zip with source-only output and manifest wrappers.
 F3 fixed D36; the canonical P5 kit generator now emits with `-ffast` using the
-seed v181 fixed point `f6f7fc8adecc6c38802e2acfa04000aa`.
+seed v183 (P5M5 post-audit stdlib batch) fixed point
+`f6f7fc8adecc6c38802e2acfa04000aa`.
 (`std_png.decode`); `stdlib_png_downscale_xmod` is the scaled-path gate.
 Operator checklist: `lin_bin/cookbook.md`. Real Win98/hardware remains
 **PENDING**; Wine/Xvfb is evidence only.
@@ -1177,16 +1182,18 @@ TARGET=repro/mi_matrix/cred_hygiene_good_xmod sh scripts/check_credential_hygien
 TARGET=repro/mi_matrix/cred_hygiene_bad_xmod  sh scripts/check_credential_hygiene.sh  # exit 1
 ```
 
-Kit: `ZIG=/tmp/f1z-verify/zig1_5_clean bash
-scripts/win32_cross/prepare_p5_all_kit.sh` currently emits the 17-app v181 kit
-(source z98view, z98wall, z98res, z98drop, z98arch, z98sky, z98up, z98clip,
-qrtool, z98tls, tls_demo, z98gem, z98irc, z98print, z98shot, z98time, and
-z98zip; 17 prebuilt no-CRT EXEs, 102 wrappers, 1762 generated C/H, 478 stdlib
-fixture dirs), pending the A7 20-app seed v183 (P5M5 post-audit stdlib batch)
-kit expansion. P5M5 stdlib post-audit batch is frozen in seed **v183** (FPE2;
+Kit: `ZIG=/tmp/fpe2_seed/zig1_5_clean bash
+scripts/win32_cross/prepare_p5_all_kit.sh` emits the 20-app seed v183 (P5M5
+post-audit stdlib batch) kit (source z98view, z98wall, z98res, z98drop, z98arch,
+z98sky, z98up, z98clip, qrtool, z98tls, tls_demo, z98gem, z98irc, z98print,
+z98shot, z98time, z98zip, z98dav, z98feed, and z98epub; 20 prebuilt no-CRT
+EXEs, 120 wrappers derived from the manifest row lists (114 M4/M5-style + 6
+z98time M2-style), 2238 generated C/H from the generator output, 532 stdlib
+fixture dirs). P5M5 stdlib post-audit batch is frozen in seed **v183** (FPE2;
 seed v182 was the S10 freeze; all stdlib frozen once per operator approach 1
 — a deliberate single-freeze deviation from P5M5's "seed after W0+W1"); Phase A
-apps (A0, A1–A7) remain pending.
+apps A0/A0b/A1–A6 and A7 kit/docs are complete (SF1 safe-fixture hygiene
+follows).
 
 Corpus with the v176 seed: **1415 dirs = 1205 OK / 62 GREEN / 148 FAIL / 0 ICE
 / 0 CRASH**. The new native app dirs are expected Windows-only native FAILs
@@ -1216,7 +1223,7 @@ bash scripts/stdlib/run_phase33_safe.sh <zig1>  # Phase 3.3 fixtures under -fsaf
 ```
 
 
-## P5M5 conformance / fuzz / perf hooks (S10 freeze) [added: 2026-12-18]
+## P5M5 conformance / fuzz / perf hooks (S10 freeze; seed v183) [added: 2026-12-18]
 
 **External conformance (G3/R14, operator hooks; no unlicensed suites vendored):**
 
@@ -1288,7 +1295,7 @@ CWD. A fixture passes only when all 3 stdouts are byte-identical, stdout
 - Discovery is `repro/mi_matrix/stdlib_*/` (any `stdlib_*` dir, not just
   `_xmod`) plus `stdlib_test/*/`. In discovery mode the harness asserts the
   discovered dir set EQUALS the committed baseline
-  `scripts/stdlib/expected_dirs.txt` (530 dirs today: 520
+  `scripts/stdlib/expected_dirs.txt` (532 dirs today: 522
   `repro/mi_matrix/stdlib_*` + 10 `stdlib_test/*`), so a dropped/renamed/added
   fixture FAILS the gate instead of silently shrinking coverage. Update the pin
   intentionally when a band adds/removes fixtures.

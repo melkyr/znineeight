@@ -25,6 +25,10 @@
   (modal → search → refresh cancel → inline error → pager→list). Tabs 1..9
   select the first nine feeds, 0 selects All; feeds beyond nine are reached
   through the All tab and Feed column only (Ctrl+F picker is rejected).
+- Kit / operator gate: the kit generator emits prebuilt and source variants
+  `z98feed_{owc,mingw,msvc}_{crt,nocrt}`; real Win98/OWC/MSVC builds,
+  window/QR/clipboard behavior, and live feed/TLS runs remain operator-only
+  **PENDING**.
 - Verification: `tests/tier_feed.sh` builds and runs the recorded native
   fast/safe drivers and semantic token-grid goldens, plus the guarded no-CRT
   Win9x cross-build/import gate. Live feed/TLS hardware verification remains

@@ -333,13 +333,13 @@ pin_check() {
 
 if [ "$seed_ok" -eq 1 ]; then
     pin_check "examples/z98/mud_server/main.zig" \
-        "28e3cd5059d9fe5a54358a021ab8dafe" "199b33177a39e1ae24b68a911b07924d" mud_server
+        "85d9542cf7daf656853a6d85d50664eb" "8649a5fa50469754800b5d2c9ad79510" mud_server
     pin_check "examples/z98/game_of_life/main.zig" \
-        "3727815208f0f5e51aebe1de922a2cca" "c40b897efc44a268f6686b47d930b5fb" game_of_life
+        "d351110487dbdca265b11565c7090779" "c0d1feb7cec17f1b8a5cae00cf749a84" game_of_life
     pin_check "examples/z98/lisp_interpreter_curr/main.zig" \
-        "c05ba883547650d7e002f98a37913000" "00e4e6b895b7064400d660ed3e1b9249" lisp_interpreter_curr
+        "6c912f0dcc72b23890ef19b84555de6a" "faeef939048fb31d89fffddb5af07a3a" lisp_interpreter_curr
     pin_check "examples/z98/json_parser/main.zig" \
-        "720161e69343fac68fc261d6bd8bef30" "ed4db70be7e3adf7a1263d9806ecf315" json_parser
+        "bde6b4cb37eeeba102df9337948f5485" "f063fb31bea8c9019b8e3696f69aa61e" json_parser
 fi
 
 # ---- 6. 120-term runtime-valued left-deep `+` chain (Task 2 RED->GREEN) ----

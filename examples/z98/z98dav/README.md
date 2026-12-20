@@ -176,6 +176,15 @@ local file through `std_dav.putFromSource` using a bounded request source.
 listing is buffered. Fixed app state is <1 MiB; a 1000-entry listing measures
 ≈33 KiB of arena/GPA high-water (≤64 KiB listing budget, <1 MiB app peak).
 
+## Kit and operator gate
+
+The P5 kit generator (`scripts/win32_cross/prepare_p5_all_kit.sh`) emits
+`prebuilt/z98dav/z98dav.exe` plus source variants
+`z98dav_{owc,mingw,msvc}_{crt,nocrt}` linking
+`kernel32/wsock32/user32/gdi32`. `tests/tier_dav.sh` is the recorded gate.
+Real Win98/OWC/MSVC builds, interactive window pixels, and live NAS/WebDAV/TLS
+servers remain the operator gate; Wine/Xvfb is evidence only.
+
 ## Build and recorded tier
 
 ```sh

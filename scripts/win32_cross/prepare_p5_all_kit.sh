@@ -9,13 +9,14 @@
 #     prebuilt/<app>/<app>.exe + minimal config/sample + tests/
 #     src/<app>/ emitted C/H, runtime, OWC/MinGW/MSVC wrappers + tests/
 #
-# The prebuilt tree is no-CRT MinGW PE32 built with the v181 fixed-point compiler
-# (md5 f6f7fc8adecc6c38802e2acfa04000aa, -ffast).
-# The source tree contains the M4 apps plus z98time, so OWC/MinGW/MSVC
+# The prebuilt tree is no-CRT MinGW PE32 built with the seed v183 (P5M5
+# post-audit stdlib batch) fixed-point compiler (md5
+# f6f7fc8adecc6c38802e2acfa04000aa, -ffast).
+# The source tree contains the M4/M5 apps plus z98time, so OWC/MinGW/MSVC
 # wrappers are available. No EXE/OBJ/log is placed in the source tree.
 #
 # Env:
-#   ZIG  v181 fixed-point compiler (default /tmp/f1z-verify/zig1_5_clean)
+#   ZIG  seed v183 (P5M5 post-audit stdlib batch) compiler (default /tmp/fpe2_seed/zig1_5_clean)
 #   KIT  output directory (default <repo>/lin_bin/p5_all_kit)
 #
 # Run from anywhere. Exit non-zero on generation or build failure.
@@ -24,7 +25,7 @@ set -u
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-ZIG="${ZIG:-/tmp/f1z-verify/zig1_5_clean}"
+ZIG="${ZIG:-/tmp/fpe2_seed/zig1_5_clean}"
 KIT="${KIT:-$ROOT/lin_bin/p5_all_kit}"
 BUILD="$KIT/.build"
 SRC="$KIT/src"
@@ -66,6 +67,9 @@ z98clip|M4C|examples/z98/z98clip/main.zig|-lkernel32 -luser32 -lgdi32 -lshell32 
 z98gem|M4D|examples/z98/z98gem/main.zig|-lkernel32 -luser32 -lgdi32 -lwsock32
 z98irc|M4D|examples/z98/z98irc/main.zig|-lkernel32 -luser32 -lgdi32 -lwsock32
 z98print|M4D|examples/z98/z98print/main.zig|-lkernel32 -luser32 -lgdi32 -lwsock32
+z98dav|P5M5|examples/z98/z98dav/main.zig|-lkernel32 -lwsock32 -luser32 -lgdi32
+z98feed|P5M5|examples/z98/z98feed/main.zig|-lkernel32 -lwsock32 -luser32 -lgdi32 -lshell32 -ladvapi32
+z98epub|P5M5|examples/z98/z98epub/main.zig|-lkernel32 -luser32 -lgdi32 -lshell32
 EOF
 }
 
@@ -161,7 +165,7 @@ write_prebuilt_readme() {
     } | write_crlf > "$dir/README.txt"
 }
 
-# ---- inlined M4/M2 source-kit generation (v181 fixed-point canonical) -------
+# ---- inlined M4/M2 source-kit generation (seed v183 fixed-point canonical) --
 write_bat() {
     while IFS= read -r line; do
         printf '%s\r\n' "$line"
@@ -189,6 +193,9 @@ tls_demo|examples/z98/demo/tls_demo/main.zig|
 z98gem|examples/z98/z98gem/main.zig|
 z98irc|examples/z98/z98irc/main.zig|
 z98print|examples/z98/z98print/main.zig|
+z98dav|examples/z98/z98dav/main.zig|
+z98feed|examples/z98/z98feed/main.zig|
+z98epub|examples/z98/z98epub/main.zig|
 EOF
     if [ "$HAVE_ZIP" = 1 ]; then
         echo 'z98zip|examples/z98/z98zip/main.zig|'
@@ -285,6 +292,24 @@ z98print|mingw|crt|console|z98print.exe|console|-lkernel32 -luser32 -lgdi32 -lws
 z98print|mingw|nocrt|console|z98print.exe|console|-lgcc -lkernel32 -luser32 -lgdi32 -lwsock32|z98print_mingw_nocrt.sh
 z98print|msvc|crt|console|z98print.exe|console|kernel32.lib user32.lib gdi32.lib wsock32.lib|z98print_msvc_crt.bat
 z98print|msvc|nocrt|console|z98print.exe|console|kernel32.lib user32.lib gdi32.lib wsock32.lib|z98print_msvc_nocrt.bat
+z98dav|owc|crt|console|z98dav.exe|nt|kernel32,wsock32,user32,gdi32|z98dav_owc_crt.bat
+z98dav|owc|nocrt|console|z98dav.exe|nt|kernel32,wsock32,user32,gdi32|z98dav_owc_nocrt.bat
+z98dav|mingw|crt|console|z98dav.exe|console|-lkernel32 -lwsock32 -luser32 -lgdi32|z98dav_mingw_crt.sh
+z98dav|mingw|nocrt|console|z98dav.exe|console|-lgcc -lkernel32 -lwsock32 -luser32 -lgdi32|z98dav_mingw_nocrt.sh
+z98dav|msvc|crt|console|z98dav.exe|console|kernel32.lib wsock32.lib user32.lib gdi32.lib|z98dav_msvc_crt.bat
+z98dav|msvc|nocrt|console|z98dav.exe|console|kernel32.lib wsock32.lib user32.lib gdi32.lib|z98dav_msvc_nocrt.bat
+z98feed|owc|crt|console|z98feed.exe|nt|kernel32,wsock32,user32,gdi32,shell32,advapi32|z98feed_owc_crt.bat
+z98feed|owc|nocrt|console|z98feed.exe|nt|kernel32,wsock32,user32,gdi32,shell32,advapi32|z98feed_owc_nocrt.bat
+z98feed|mingw|crt|console|z98feed.exe|console|-lkernel32 -lwsock32 -luser32 -lgdi32 -lshell32 -ladvapi32|z98feed_mingw_crt.sh
+z98feed|mingw|nocrt|console|z98feed.exe|console|-lgcc -lkernel32 -lwsock32 -luser32 -lgdi32 -lshell32 -ladvapi32|z98feed_mingw_nocrt.sh
+z98feed|msvc|crt|console|z98feed.exe|console|kernel32.lib wsock32.lib user32.lib gdi32.lib shell32.lib advapi32.lib|z98feed_msvc_crt.bat
+z98feed|msvc|nocrt|console|z98feed.exe|console|kernel32.lib wsock32.lib user32.lib gdi32.lib shell32.lib advapi32.lib|z98feed_msvc_nocrt.bat
+z98epub|owc|crt|console|z98epub.exe|nt|kernel32,user32,gdi32,shell32|z98epub_owc_crt.bat
+z98epub|owc|nocrt|console|z98epub.exe|nt|kernel32,user32,gdi32,shell32|z98epub_owc_nocrt.bat
+z98epub|mingw|crt|console|z98epub.exe|console|-lkernel32 -luser32 -lgdi32 -lshell32|z98epub_mingw_crt.sh
+z98epub|mingw|nocrt|console|z98epub.exe|console|-lgcc -lkernel32 -luser32 -lgdi32 -lshell32|z98epub_mingw_nocrt.sh
+z98epub|msvc|crt|console|z98epub.exe|console|kernel32.lib user32.lib gdi32.lib shell32.lib|z98epub_msvc_crt.bat
+z98epub|msvc|nocrt|console|z98epub.exe|console|kernel32.lib user32.lib gdi32.lib shell32.lib|z98epub_msvc_nocrt.bat
 EOF
     if [ "$HAVE_ZIP" = 1 ]; then
         cat <<'EOF'
@@ -327,6 +352,9 @@ m4_find_entry() {
         z98print) echo "examples/z98/z98print/main.zig" ;;
         z98zip) echo "examples/z98/z98zip/main.zig" ;;
         z98shot) echo "examples/z98/z98shot/main.zig" ;;
+        z98dav) echo "examples/z98/z98dav/main.zig" ;;
+        z98feed) echo "examples/z98/z98feed/main.zig" ;;
+        z98epub) echo "examples/z98/z98epub/main.zig" ;;
         *) fail "unknown app in M4 manifest: $1" ;;
     esac
 }
@@ -336,7 +364,7 @@ m4_find_config() {
         z98wall) echo "wall.ini.sample" ;;
         z98res) echo "resident.ini.sample" ;;
         z98view|z98drop|z98arch|z98sky|z98up|z98clip|qrtool|z98zip|z98tls|tls_demo) echo "" ;;
-        z98gem|z98irc|z98print|z98shot) echo "" ;;
+        z98gem|z98irc|z98print|z98shot|z98dav|z98feed|z98epub) echo "" ;;
         *) fail "unknown app in M4 manifest: $1" ;;
     esac
 }
@@ -1145,8 +1173,9 @@ write_bat "$SRC/README.txt" <<'EOF'
 P5 Win98 / OpenWatcom + MinGW + MSVC source kit
 ===============================================
 
-Generated by scripts/win32_cross/prepare_p5_all_kit.sh from the v181 fixed-point
-compiler (md5 f6f7fc8adecc6c38802e2acfa04000aa, -ffast). This directory is
+Generated by scripts/win32_cross/prepare_p5_all_kit.sh from the seed v183
+(P5M5 post-audit stdlib batch) fixed-point compiler (md5
+f6f7fc8adecc6c38802e2acfa04000aa, -ffast). This directory is
 git-ignored. Edit the generator, not these generated files.
 
 This source tree contains Z98-emitted C89 sources, runtime support, the
@@ -1185,6 +1214,9 @@ Sample configs
   z98time\z98time.ini.sample    copy to z98time.ini
   z98wall\wall.ini.sample       copy to wall.ini
   z98res\resident.ini.sample    copy to resident.ini
+  z98dav uses --cred FILE or z98dav.cred beside the EXE (no sample).
+  z98feed stores feeds.ini/feedNNN.dat/refresh.state beside the EXE.
+  z98epub stores LIBRARY\ beside the EXE (no credential/config file).
 
 Verification boundary
 ---------------------
@@ -1200,8 +1232,9 @@ cat > "$SRC/cookbook.md" <<'EOF'
 # P5 Win9x source kit cookbook
 
 This folder is the source half of the P5 all-milestones kit. It contains
-Z98-emitted C89 source and build wrappers from the v181 fixed-point compiler
-(-ffast, md5 f6f7fc8adecc6c38802e2acfa04000aa). No EXE is included
+Z98-emitted C89 source and build wrappers from the seed v183 (P5M5 post-audit
+stdlib batch) fixed-point compiler (-ffast, md5
+f6f7fc8adecc6c38802e2acfa04000aa). No EXE is included
 here; see the top-level README.txt and cookbook.md for the operator field
 guide and prebuilt apps.
 
@@ -1257,6 +1290,9 @@ app_desc() {
         z98shot) echo "screenshot export + PixelSource (KERNEL32/USER32/GDI32/SHELL32/ADVAPI32)" ;;
         z98zip) echo "optional ZIP list/extract (KERNEL32)" ;;
         z98time) echo "console clock rescue (WSOCK32)" ;;
+        z98dav) echo "WebDAV CLI + dual-pane commander (USER32/GDI32/WSOCK32)" ;;
+        z98feed) echo "RSS/Atom feed refresh service + reader UI (USER32/GDI32/SHELL32/ADVAPI32/WSOCK32)" ;;
+        z98epub) echo "EPUB import/library + paginated reader UI (USER32/GDI32/SHELL32)" ;;
         *) echo "$1" ;;
     esac
 }
@@ -1266,7 +1302,7 @@ while IFS='|' read -r app entry config_sample; do
     {
         echo "$app - Win98/OWC/MinGW/MSVC source kit"
         echo "========================================="
-        echo "Generated from $entry with the v181 fixed-point compiler (-osw -ffast, md5 f6f7fc8adecc6c38802e2acfa04000aa)."
+        echo "Generated from $entry with the seed v183 (P5M5 post-audit stdlib batch) fixed-point compiler (-osw -ffast, md5 f6f7fc8adecc6c38802e2acfa04000aa)."
         echo "Source only; no EXE and no zip are shipped."
         echo
         echo "Description: $(app_desc "$app")"
@@ -1308,7 +1344,7 @@ done < "$M4_APPS"
 {
     echo "z98time - Win98/OWC/MinGW/MSVC source kit"
     echo "========================================="
-    echo "Generated from examples/z98/z98time/main.zig with the v181 fixed-point compiler (-osw -ffast, md5 f6f7fc8adecc6c38802e2acfa04000aa)."
+    echo "Generated from examples/z98/z98time/main.zig with the seed v183 (P5M5 post-audit stdlib batch) fixed-point compiler (-osw -ffast, md5 f6f7fc8adecc6c38802e2acfa04000aa)."
     echo "Source only; no EXE and no zip are shipped."
     echo
     echo "Description: $(app_desc z98time)"
@@ -1342,8 +1378,11 @@ done < "$M4_APPS"
 } | write_bat "$SRC/z98time/README.txt"
 echo "ok   - source root README.txt + cookbook.md + per-app README.txt"
 
-if [ "$M4_VARIANT_COUNT" -ne 96 ] || [ "$Z98TIME_VARIANT_COUNT" -ne 6 ]; then
-    fail "unexpected source wrapper counts: M4=$M4_VARIANT_COUNT z98time=$Z98TIME_VARIANT_COUNT"
+EXPECTED_M4_VARIANTS="$(wc -l < "$M4_VARIANTS" | tr -d ' ')"
+EXPECTED_Z98TIME_VARIANTS="$(wc -l < "$Z98TIME_VARIANTS" | tr -d ' ')"
+if [ "$M4_VARIANT_COUNT" -ne "$EXPECTED_M4_VARIANTS" ] \
+        || [ "$Z98TIME_VARIANT_COUNT" -ne "$EXPECTED_Z98TIME_VARIANTS" ]; then
+    fail "unexpected source wrapper counts: M4=$M4_VARIANT_COUNT (want $EXPECTED_M4_VARIANTS) z98time=$Z98TIME_VARIANT_COUNT (want $EXPECTED_Z98TIME_VARIANTS)"
 fi
 
 # Copy fixtures/tests into the source tree for every app.
@@ -1392,7 +1431,8 @@ cat > "$KIT/README.txt" <<'EOF'
 P5 ALL-MILESTONES TEST KIT
 ==========================
 
-This kit has two folders.
+This kit contains 20 programs: the 17 M1-M4D apps plus z98dav, z98feed, and
+z98epub. It has two folders.
 
 1. prebuilt
    Ready-to-run Windows programs. Open a program folder and double-click the
@@ -1407,7 +1447,7 @@ Start with cookbook.md. It tells you what to open and what to type.
 Every program is a test build. Nothing here proves real Windows 98 hardware,
 OpenWatcom, MSVC, or live Internet services.
 
-Compiler: v181 fixed point f6f7fc8adecc6c38802e2acfa04000aa (-ffast). This kit is for testing only.
+Compiler: seed v183 (P5M5 post-audit stdlib batch) fixed point f6f7fc8adecc6c38802e2acfa04000aa (-ffast). This kit is for testing only.
 EOF
 write_crlf < "$KIT/README.txt" > "$KIT/README.txt.crlf" && mv "$KIT/README.txt.crlf" "$KIT/README.txt"
 
@@ -1466,6 +1506,9 @@ workflow.
 | `z98gem` | `z98gem.exe gemini://geminiprotocol.net/` | page text renders; links work; TOFU prompt appears |
 | `z98irc` | `z98irc.exe` | TLS 1.3 connect, join, messages, and topic appear |
 | `z98print` | `z98print.exe --list ipp://YOUR_CUPS_HOST` | printer names are listed |
+| `z98dav` | `z98dav.exe ui` (or `z98dav.exe ls REMOTE --url URL --cred FILE`) | commander window opens; CLI lists/transfers with exit 0 |
+| `z98feed` | `z98feed.exe ui` (or `z98feed.exe --refresh`) | reader opens on the local store; refresh exits 0 or documented 1-4 |
+| `z98epub` | `z98epub.exe ui` (or `z98epub.exe --import BOOK.EPUB`) | library window opens; import prints `imported <id>` |
 
 ## 3. Before live network tests
 
@@ -1874,6 +1917,87 @@ Exit codes: 0 success, 1 job/protocol failure, 2 bad arguments, 3 transport
 failure, 4 unsupported input/format. IPPS uses TOFU pins in `known_hosts.ini`;
 the shipped sample is for `print.test`, not a real printer.
 
+### z98dav - WebDAV CLI and dual-pane commander
+
+Useful result: list, transfer, and manage files on a WebDAV server, or browse
+and queue transfers in the 100x40 commander.
+
+CLI (argv `z98dav <sub> [flags] args`; flags `--url`, `--cred`, `--depth`,
+`--overwrite`; env `Z98DAV_URL`, `Z98DAV_CRED`):
+
+```bat
+C:
+cd \P5KIT\prebuilt\z98dav
+z98dav.exe ls REMOTE --url https://nas.example/remote.php/dav/files/me/ --cred z98dav.cred
+z98dav.exe get REMOTE\FILE.TXT OUT.TXT --url https://nas.example/dav/ --cred z98dav.cred
+z98dav.exe put OUT.TXT REMOTE\FILE.TXT --url https://nas.example/dav/ --cred z98dav.cred
+z98dav.exe ui
+```
+
+Credential file (`--cred` > `Z98DAV_CRED` > `z98dav.cred` beside the EXE):
+
+```ini
+[dav]
+url = https://nas.example/remote.php/dav/
+user = alice
+pass = app-password
+```
+
+Pass: CLI `ls` prints `name<TAB>size<TAB>date` lines and exits 0; errors go to
+stderr; exit codes are 0 success, 1 local/transfer, 2 bad args/path, 3
+auth/transport/HTTP, 4 partial/rejected. `ui` opens the dual-pane commander;
+`F5`/`F6` copy/move, `F7` mkdir, `F8` delete, `F9` connect, `F10` quit, `F1`
+help. Local downloads use 8.3-safe names under the local root. Live NAS/TLS
+and real Win98/OWC/MSVC results remain operator evidence.
+
+### z98feed - feed refresh service and reader
+
+Useful result: refresh RSS/Atom feeds into a local store and read items with
+preview, search, and bookmarks.
+
+```bat
+C:
+cd \P5KIT\prebuilt\z98feed
+z98feed.exe --resident
+z98feed.exe --refresh [--feed N] [--quiet]
+z98feed.exe ui
+```
+
+The store lives beside the EXE: `feeds.ini`, `feedNNN.dat`, `refresh.state`,
+`known_hosts.ini`, optional `z98feed.cred` (`Z98FEED_CRED` override),
+`resident.log`. The reader opens the local store without network; refresh is a
+separate process-per-run worker (resident timer 3600 s spawns `--refresh`).
+
+Pass: `--refresh` exits 0 success, 1 local/store failure, 2 bad args, 3
+transport/HTTP/auth failure, 4 partial/malformed; caches are CRC-guarded and
+keep the 512 KiB global budget. `ui` shows tabs/table/preview; `Enter` marks
+read and focuses the pager, `r`/`R` mark read/confirm all, `o` shows article QR,
+`Ctrl+C` copies URL, `Ctrl+R` refreshes, `a`/`d` add/remove, `/` search, `F1`
+help. Live feed/TLS and real Win98/OWC/MSVC results remain operator evidence.
+
+### z98epub - EPUB import and library/reader
+
+Useful result: import EPUB books into a local library and read them with TOC,
+bookmarks, search, and measure control.
+
+```bat
+C:
+cd \P5KIT\prebuilt\z98epub
+z98epub.exe --import BOOK.EPUB
+z98epub.exe ui
+```
+
+The library lives in `LIBRARY` beside the EXE (`LIBRARY\bookNNN.ini`,
+`LIBRARY\bookNNN\chNNN.xhtml`, `LIBRARY\bookNNN\chapters.map`); archive
+import cap is 2 MiB, chapter cap is 1 MiB. No credential/config file is used.
+
+Pass: `--import` prints `imported <id>` and exits 0; exit codes are 0 success,
+1 local failure, 2 bad args (`ui` on non-Windows), 3 unused, 4 rejected input
+(corrupt container/OPF, traversal, caps). `ui` shows the library and reader;
+`Ctrl+I` import, `Del` remove, `/` search, `Enter` open, `t` TOC, `b`/`B`
+bookmarks, `g` goto, `[`/`]` measure, `1..9` links, `F1` help. Live
+hardware/Win98/OWC/MSVC results remain operator evidence.
+
 ## 5. Resident hub test sequence
 
 Use this when testing the full P5 integration:
@@ -1948,9 +2072,8 @@ echo "== checks =="
 app_count="$(app_rows | wc -l | tr -d ' ')"
 pre_count="$(find "$PRE" -maxdepth 2 -name '*.exe' | wc -l | tr -d ' ')"
 src_count="$(find "$SRC" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')"
-[ "$app_count" = "17" ] || fail "expected 17 apps, got $app_count"
-[ "$pre_count" = "17" ] || fail "expected 17 prebuilt EXEs, got $pre_count"
-[ "$src_count" = "17" ] || fail "expected 17 source app dirs, got $src_count"
+[ "$pre_count" = "$app_count" ] || fail "expected $app_count prebuilt EXEs, got $pre_count"
+[ "$src_count" = "$app_count" ] || fail "expected $app_count source app dirs, got $src_count"
 
 # Source tree must not contain build outputs.
 bad="$(find "$SRC" -type f \( -name '*.o' -o -name '*.obj' -o -name '*.exe' -o -name '*.log' -o -name '*.zip' \) -print -quit)"
@@ -1961,9 +2084,11 @@ bad="$(find "$PRE" -type f \( -name '*.o' -o -name '*.obj' -o -name '*.c' -o -na
 [ -z "$bad" ] || fail "prebuilt kit contains source/build output: $bad"
 
 wrapper_count="$(find "$SRC" -mindepth 2 -maxdepth 2 -type f \( -name '*_owc_*.bat' -o -name '*_mingw_*.sh' -o -name '*_msvc_*.bat' \) ! -name 'build_*' | wc -l | tr -d ' ')"
-[ "$wrapper_count" = "102" ] || fail "expected 102 app wrappers, got $wrapper_count"
+expected_wrapper_count="$(cat "$M4_VARIANTS" "$Z98TIME_VARIANTS" | grep -c .)"
+[ "$wrapper_count" = "$expected_wrapper_count" ] || fail "expected $expected_wrapper_count app wrappers from row lists, got $wrapper_count"
 generated_ch="$(find "$SRC" -type f \( -name '*.c' -o -name '*.h' \) | wc -l | tr -d ' ')"
-EXPECTED_GENERATED_CH=1762
+# Derived from the A7 generator run over the 20-app row list (not guessed).
+EXPECTED_GENERATED_CH=2238
 [ "$generated_ch" = "$EXPECTED_GENERATED_CH" ] || fail "expected $EXPECTED_GENERATED_CH generated C/H files, got $generated_ch"
 [ -f "$SRC/manifest.txt" ] || fail "source manifest.txt missing"
 [ -f "$SRC/check_logs.sh" ] || fail "source check_logs.sh missing"
@@ -1977,6 +2102,6 @@ done
 echo "source wrappers: $wrapper_count"
 echo "source generated C/H: $generated_ch"
 
-echo "P5_ALL_KIT OK: 17 apps, 17 prebuilt EXEs, two trees ($wrapper_count wrappers, $generated_ch generated C/H)"
+echo "P5_ALL_KIT OK: $app_count apps, $pre_count prebuilt EXEs, two trees ($wrapper_count wrappers, $generated_ch generated C/H)"
 echo "prebuilt: $PRE"
 echo "source:   $SRC"
