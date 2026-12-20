@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # p5m5 fuzz corpus — rss
 
 Provenance: **locally authored** deterministic LCG seed corpus (fixed PRNG

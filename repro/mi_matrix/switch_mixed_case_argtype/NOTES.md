@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # switch_mixed_case_argtype — FAIL (emission defect, call-arg temp mis-typed)  [I-task: rogue_mud build attempt, 2026-08-07]
 
 ## What it tests

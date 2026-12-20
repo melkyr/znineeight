@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # B2: Cross-Module Bare ! Error Set
 
 **Pattern:** Module A exports `fn do_thing() !i32`, Module B imports and calls via `try`. zig1 produces error[3011].

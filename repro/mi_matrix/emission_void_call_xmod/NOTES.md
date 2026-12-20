@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # emission_void_call_xmod — RED fixture for root cause D (indirect `.call` arm has no void guard)
 
 Task R (2026-08-20). Branch `zig1_start`. Compiler under test: `/tmp/fx_subfolder/zig1`.

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # anon_init_orelse_rhs — RED (DEFERRED gap: class-C site 6c, operator decision 2026-07-09)
 
 ## Form

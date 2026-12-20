@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Lisp Interpreter (advanced)
 
 A Lisp interpreter with the permanent/temporary arena split and deep-copy

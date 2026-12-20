@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # qrtool — QR to BMP export
 
 `qrtool.exe` encodes a byte-mode QR (versions 1-6, ECC L, max 134 bytes) and

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z9zstddecomp
 
 A single-shot zstd frame decompressor CLI for Z98. It reads a complete `.zst`

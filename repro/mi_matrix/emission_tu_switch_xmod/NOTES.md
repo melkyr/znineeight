@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # emission_tu_switch_xmod — GREEN runtime-correctness fixtures for tagged-union switch forms (A/B/C)
 
 Task 4 R-TUSWITCH (2026-08-25) of the Fidelity-Gap Fix plan

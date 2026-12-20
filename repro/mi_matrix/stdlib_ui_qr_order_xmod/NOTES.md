@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_ui_qr_order_xmod — D38 hostile import-order regression
 
 Imports `std_ui.zig` before `std_qr.zig` and asserts that both modules keep

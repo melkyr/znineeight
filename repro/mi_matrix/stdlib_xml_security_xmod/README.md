@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_xml_security_xmod
 
 Provenance: locally authored security/malformed cases (no external suite

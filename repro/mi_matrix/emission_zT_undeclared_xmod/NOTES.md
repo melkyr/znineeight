@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # emission_zT_undeclared_xmod — RED fixture for the 194-closeout zT-undeclared class (R2, 68 errors)
 
 Task R2 (2026-08-22). Branch `zig1_start`. Compiler under test: `/tmp/fx_subfolder/zig1`

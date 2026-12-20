@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # voiddecl_nested_r5 — nested import-tree shape probe  [R5, 2026-08-18]
 
 ## Purpose

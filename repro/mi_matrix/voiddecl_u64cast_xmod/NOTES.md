@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # voiddecl_u64cast_xmod — RED trigger: untyped module-var field ref through u64 `&` + @intCast narrowing
 
 **Status: DONE** (2026-08-19). Reproduces `error[3000] cannot declare variable of

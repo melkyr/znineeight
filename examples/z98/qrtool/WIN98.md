@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # qrtool on Windows 98 / Win9x — build, run, operator checklist
 
 `qrtool.exe` is the P5-M1 QR-to-BMP console tool. This note is the Win9x

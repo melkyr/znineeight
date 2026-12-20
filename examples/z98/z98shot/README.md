@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98shot — foreground screenshot export
 
 `z98shot.exe` captures the primary screen and writes a 24-bit BMP. It is the

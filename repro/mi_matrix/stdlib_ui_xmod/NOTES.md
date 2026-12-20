@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_ui_xmod — std_ui contract fixture (Tasks 1-8)
 
 ## What it tests

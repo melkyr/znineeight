@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # lzw_builtin_call_crash — RED  [Task P1-4, 2026-08-04]
 
 ## What it tests

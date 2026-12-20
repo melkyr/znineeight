@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # switch_char_expr — FAIL (runtime gap, char_literal EXPR-switch case labels dropped)  [I-task: char_literal switch repro battery A5, 2026-08-07]
 
 ## What it tests

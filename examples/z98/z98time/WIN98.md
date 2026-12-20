@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98time on Windows 98 / Win9x — build, run, operator checklist
 
 `z98time.exe` is the P5-M1 clock-rescue console tool. This note is the Win9x

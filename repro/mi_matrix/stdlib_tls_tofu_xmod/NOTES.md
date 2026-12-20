@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_tls_tofu_xmod — TLS TOFU trust (P5-M4D Task 6)
 
 Deterministic stdout `tls tofu ok\n`, rc 0.

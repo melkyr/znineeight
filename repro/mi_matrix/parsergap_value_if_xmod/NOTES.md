@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # parsergap_value_if_xmod — RED: `if (opt) |cap|` rejected in VALUE position (defect F-PARSERGAP)
 
 ## What it tests

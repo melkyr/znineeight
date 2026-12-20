@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # p5m5 supplemental corpus — flow
 
 Provenance: **locally authored** design/fuzz notes and entry-point mapping for

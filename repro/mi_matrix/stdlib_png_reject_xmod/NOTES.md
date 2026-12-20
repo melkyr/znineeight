@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_png_reject_xmod
 
 GREEN reject fixture for `sf/src/std_png.zig` `decode(src, arena, max_pixels)`

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Tail-Call Optimization (factorial)
 
 Exercises self-recursive tail calls with an accumulator: `fact` recurses

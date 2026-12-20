@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # 14 — P5 tool suite: M1 trusted base, M2 bytes-in/out, and M3 codecs/pixels tooling [updated: 2026-12-07 — P5 M3 Task 19]
 
 > Covers: P5-M1 trusted-base baseline facts, the seed-built work compiler,

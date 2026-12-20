@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # arena_multi_inst_xmod — FAIL (emission defect: `_N` module-instance suffix on struct typedef but not fn-signature type refs)  [Task R1 amended, 2026-08-14]
 
 ## What it tests

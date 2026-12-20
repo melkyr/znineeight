@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_pq_roots_xmod — PQ test roots (Task 12)
 
 Deterministic stdout (see `expected.txt`), exit code 0. The fixture reads

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # switch_char_xmod_expr — FAIL (lowerer: char_literal switch case labels dropped)  [Task 3 battery A10, 2026-08-07]
 
 ## What it tests

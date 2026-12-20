@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # pathnorm_dup_xmod — RED: AST duplication from un-normalized import paths (defect F-PATHNORM)
 
 ## What it tests

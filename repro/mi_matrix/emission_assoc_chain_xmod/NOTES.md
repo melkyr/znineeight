@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # emission_assoc_chain_xmod — left-associative chain misparse [R-1, 2026-08-26]
 
 ## Purpose

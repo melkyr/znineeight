@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D3 — missing mandatory `else`: unmatched value reads an uninitialized temp (RED, silent wrong value)
 
 > **FA-a status (2026-09-26): FIXED as a strict REJECT.** With the FA-a compiler

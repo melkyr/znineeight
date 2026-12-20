@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # emission_void_temp_enum_xmod — E₂ enum-literal-arg investigation (GREEN: clobber absorbed, NOT RED)
 
 Task R-VAR (2026-08-21, AMENDMENT 7 Ruling 4). Branch `zig1_start`. Compiler under test: `/tmp/fx_subfolder/zig1`.

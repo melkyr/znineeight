@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_shell_lan_xmod
 
 GREEN fixture for the Task 5 LAN address selection API:

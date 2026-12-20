@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D17 — optional array return emits a non-assignable C array assignment
 
 **Defect:** D17 (CLOSED at v156, `9b0f17fb…`; ID preserved).

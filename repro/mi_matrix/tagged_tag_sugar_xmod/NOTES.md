@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # tagged_tag_sugar_xmod — FX16-F A+ `.tag` contextual sugar positive pin
 
 ## What it tests

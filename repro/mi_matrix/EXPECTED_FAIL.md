@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # mi_matrix corpus — expected-fail manifest (v296 2026-10-05)
 
 ## A9-F — reject a value-less `orelse` fallback in a value position (v295 -> v296, 2026-10-05)

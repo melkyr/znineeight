@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # emission_labeled_ctrl_xmod — GREEN runtime-correctness fixtures for labeled-statement control flow (A/B/C + literal-A)
 
 Task 5 R-LABELED (2026-08-25), AMENDMENT 7 of the Self-Hosted zig1_5

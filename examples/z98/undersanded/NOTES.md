@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # UNDERSANDED M1 — notes
 
 ## F10/F11 array-copy sinks and quality remediation (seed v156, 2026-12-04)

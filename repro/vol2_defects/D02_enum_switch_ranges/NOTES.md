@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D2 — enum `switch` range prongs are dropped at emission (RED, silent wrong code)
 
 > **FA-a status (2026-09-26): FIXED.** With the FA-a compiler (fixed point

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # MUD Server: Missing Features and Workarounds
 
 This document tracks the language limitations, compiler caveats, and workarounds identified during the development of the Z98 MUD Server example.

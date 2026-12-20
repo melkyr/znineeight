@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z9edit — single-file Z98 source editor (Win9x)
 
 | | |

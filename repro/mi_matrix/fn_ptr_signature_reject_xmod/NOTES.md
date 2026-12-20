@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # fn_ptr_signature_reject_xmod — FX17-F reject census
 
 One signature-mismatched function-pointer coercion per assignment/coercion

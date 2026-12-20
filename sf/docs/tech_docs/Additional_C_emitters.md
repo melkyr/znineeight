@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Additional C emitters: Borland bcc32 / Digital Mars dmc
 
 **Status:** research note, read-only. No code or build-script changes were made.

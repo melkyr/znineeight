@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_tls_line_xmod — TLS line reader (P5-M4D Task 7)
 
 Deterministic stdout and rc 0. The fixture drives `std_stream.TlsLineReader`

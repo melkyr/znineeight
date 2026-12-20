@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # parsergap_zeroarr_slice_xmod — zero-length array `[0]u32` slice ICE repro  [F-ICE, 2026-08-20]
 
 ## Purpose

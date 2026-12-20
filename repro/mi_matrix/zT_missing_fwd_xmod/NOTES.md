@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # zT_missing_fwd_xmod — FAIL (multi-module emission gap, undeclared zT_XX cross-module enum literal)  [R1c, 2026-08-08]
 
 ## What it tests

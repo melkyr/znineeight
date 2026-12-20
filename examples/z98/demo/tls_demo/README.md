@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # tls_demo — HTTPS GET/POST over `std_net` + `std_tls` (Phase 1 M4/M5)
 
 `tls_demo` is a Z98 program that fetches an HTTPS URL through

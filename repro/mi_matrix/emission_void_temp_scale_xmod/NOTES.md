@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # emission_void_temp_scale_xmod — RED fixture for residual E₂ (void-temp producer: lexer call-argument shape)
 
 Task R (2026-08-20). Branch `zig1_start`. Compiler under test: `/tmp/fx_subfolder/zig1`.

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_tls_hrr_xmod — HelloRetryRequest (Task 11B)
 
 Deterministic stdout `tls hrr ok\n`, rc 0.

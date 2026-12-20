@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # ice_literal_overflow — compiler ICE on literal >= 2^32  [4-item compiler gaps plan, Task F2, 2026-08-06]
 
 ## What it tests

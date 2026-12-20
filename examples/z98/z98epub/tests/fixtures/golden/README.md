@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98epub reader UI token-grid goldens
 
 Provenance: locally authored by Task A6 with `tests/reader_ui_test.zig` for

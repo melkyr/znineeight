@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D10 — `p[0]` on a single-item pointer (FIXED by FH, reject 3066/3067)
 
 ## Claim

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D38 — Cross-module unqualified top-level constant resolves to first emitted module
 
 **Defect:** D38 (OPEN; ledger `examples/compiler_defects.md` → `## D38`).

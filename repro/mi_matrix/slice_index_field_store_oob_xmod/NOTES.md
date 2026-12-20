@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # slice_index_field_store_oob_xmod — D5/F6 lost `-fsafe` root-index check  [Task F6, 2026-10-10]
 
 **Status:** FIXED by F6 (restore the `-fsafe` bounds check for the D5 chain root index).

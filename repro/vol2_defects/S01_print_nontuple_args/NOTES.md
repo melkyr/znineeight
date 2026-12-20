@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # S1 — print-argument container family (new sibling found during D0; fixed by FD1)
 
 > **FD2 status (2026-09-27): the spec-legal tuple variable is FIXED.** With the

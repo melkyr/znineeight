@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # parsergap_wrap_arith_xmod — RED: wrapping/saturating operator family rejected
 
 ## What it tests

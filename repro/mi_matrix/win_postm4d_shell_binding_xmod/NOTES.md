@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # win_postm4d_shell_binding_xmod
 
 Purpose: durable regression fixture and generated-C order target for the

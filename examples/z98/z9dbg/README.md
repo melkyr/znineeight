@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z9dbg
 
 A source-level debugger for Z98 programs. It loads the `.z98dbg` sidecars

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # switch_char_xmod_nodefault — FAIL (documented strict-`else` reject)  [Task 3 battery A12, 2026-08-07]
 
 > **FA-b status (2026-09-27): documented reject, NOT migrated.** This

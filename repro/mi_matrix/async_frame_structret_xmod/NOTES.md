@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # async_frame_structret_xmod — D4 undeclared frame-save temp (by-value struct-return into a module global across a suspension)  [Task I4, 2026-10-09]
 
 **Status:** FIXED (F3, 2026-10-09). The shared D3/D4 fix pre-populates the emitter's

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # tagged_union_same_type — GREEN (documented NON-ISSUE: same-type variants are runtime-correct by aliasing)
 
 ## Form

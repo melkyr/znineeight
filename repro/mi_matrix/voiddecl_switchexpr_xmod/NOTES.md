@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # voiddecl_switchexpr_xmod — RED trigger: untyped enum-const arms in value-position switch
 
 **Status: DONE** (2026-08-19). Reproduces `error[3000] cannot declare variable of

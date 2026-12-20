@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D7 — `print` with a non-tuple literal argument silently no-ops (RED; fixed by FD1)
 
 > **FD1 status (2026-09-26): FIXED as a clean REJECT.** With the FD1 compiler

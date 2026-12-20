@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98dav — WebDAV CLI and dual-pane commander (P5M5 Tasks A1/A2)
 
 `z98dav` provides the scriptable CLI face and the 100×40 Windows dual-pane

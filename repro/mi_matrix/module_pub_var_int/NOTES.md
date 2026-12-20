@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # module_pub_var_int — RED  [std-lib Phase 1]
 
 ## What it tests

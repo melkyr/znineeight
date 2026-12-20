@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # nested_field_store_xmod — Defect-C repro (same-module nested field-store write-back)  [Task R2, 2026-08-13]
 
 ## What it tests

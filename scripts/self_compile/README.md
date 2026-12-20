@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Self-Compilation Correctness Pipeline Index
 
 Read-only verification that zig1 self-compiles deterministically into `zig1_5`.

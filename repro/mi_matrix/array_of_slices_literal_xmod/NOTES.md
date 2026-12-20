@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D30 — String-literal element cannot coerce to a slice in an untyped array literal
 
 **Defect:** D30 (CLOSED by D30/F4; ledger `examples/compiler_defects.md` → `## D30`).

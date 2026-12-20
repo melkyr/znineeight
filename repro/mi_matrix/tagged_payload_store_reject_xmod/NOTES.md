@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # tagged_payload_store_reject_xmod — FX16-F S2 reject census
 
 One offending statement per site; exactly one level-0 `error[3000]` each

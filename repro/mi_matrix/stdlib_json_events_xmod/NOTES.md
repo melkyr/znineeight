@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_json_events_xmod
 
 GREEN fixture for `sf/src/std_json.zig` (design §7.12). It drives one document

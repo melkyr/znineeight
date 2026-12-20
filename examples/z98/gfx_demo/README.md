@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # gfx_demo
 
 A `std_gfx` demo: it opens a Win9x window through the DirectDraw7 backend

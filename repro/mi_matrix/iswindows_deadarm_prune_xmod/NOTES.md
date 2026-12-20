@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # iswindows_deadarm_prune_xmod — D2 emission-pruning fixture with pre-fix golden (T0)
 
 ## What it tests

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # comptime_float_compare_reject_xmod — Task 9 fix round 1 (review Critical)
 
 Float comparisons whose integer operand needs more significant bits than the

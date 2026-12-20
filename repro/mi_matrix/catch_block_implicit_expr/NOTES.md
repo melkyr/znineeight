@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # C1: Catch Block with Implicit Expression Return
 
 **Pattern:** `catch |err| { ...; value; }` — block expression used as catch default value.

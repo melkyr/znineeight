@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # sizeof_struct_union_xmod — Defect-D repro (sizeOf/alignOf struct-with-union layout ordering)  [Task R3, 2026-08-13]
 
 ## What it tests

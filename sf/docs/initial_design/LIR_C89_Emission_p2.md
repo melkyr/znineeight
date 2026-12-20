@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # LIR → C89 Emission Design Specification
 
 **Version:** 1.0  

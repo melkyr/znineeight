@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # owc_injected_proto_prefix_xmod
 
 P5-M2 Investigation Task I1. Focused `-osw` repro for the OWC **injected

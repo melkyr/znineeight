@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Z98 Standard Library — User Guide
 
 The Z98 standard library is the set of `std_*.zig` modules shipped with the

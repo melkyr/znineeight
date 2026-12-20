@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # emission_temp_index_drift_xmod — RED fixture for the R2/R1-closeout zT temp-index drift class (residual 11)
 
 Task R-R2 (2026-08-24). Branch `zig1_start`. Compiler under test: `/tmp/fx_subfolder/zig1`

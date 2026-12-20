@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98dav recorded fixtures
 
 Provenance: locally authored for Tasks A1 and A2 (no external/vendored data).

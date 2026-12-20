@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # wireguard_demo — userspace TCP/IP through a real WireGuard tunnel (Phase 1 M7)
 
 `wireguard_demo` is a Z98 program that acts as a WireGuard initiator with

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_image_font_blend_xmod
 
 GREEN fixture for `sf/src/std_image.zig` (design §7.8). It pins the approved

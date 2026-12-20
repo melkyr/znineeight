@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # d14_tail_http2_wrapper_ok — D14 exact-shape tail return
 
 Phase 3.5 Task 0.1 repro (test-only; no fix here).

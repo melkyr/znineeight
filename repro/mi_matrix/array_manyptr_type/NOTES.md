@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # RED repro: array-of-many-pointer type-name emission — Symptom B2
 
 **Status:** RED. zig1 emits malformed C typedef for `[4][*]const u8`; gcc rejects on `Arr_unsigned_char*_` with stray `*`.

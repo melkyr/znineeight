@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # FIXED repro: address-of scalar local (`&n`) — Task 7
 
 **Status:** FIXED (Task 7, 2026-07-08). Prints `15` (was `10`). This is now a

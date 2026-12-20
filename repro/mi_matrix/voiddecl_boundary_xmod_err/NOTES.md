@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # voiddecl_boundary_xmod_err — extra_children 65,536 boundary probe, error[3000] variant  [R1-variant, 2026-08-19]
 
 ## Purpose

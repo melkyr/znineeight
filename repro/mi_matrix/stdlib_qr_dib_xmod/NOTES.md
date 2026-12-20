@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_qr_dib_xmod
 
 Pure Linux fixture for the Task 4 `std_resident.renderQrDib` caller-buffer

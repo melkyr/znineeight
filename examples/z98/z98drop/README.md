@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98drop — foreground LAN upload/download
 
 `z98drop.exe` is the foreground/debug transfer tool for P5-M2. It runs the

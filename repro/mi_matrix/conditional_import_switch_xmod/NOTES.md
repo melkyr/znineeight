@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # conditional_import_switch_xmod — §4 conditional `@import`, switch form (T0, RED before any fix)
 
 ## What it tests

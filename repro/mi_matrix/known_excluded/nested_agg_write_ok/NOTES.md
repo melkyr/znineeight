@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # nested_agg_write_ok — D7.3 nested aggregate write
 
 Phase 3.5 Task 0 repro (test-only; no fix here).

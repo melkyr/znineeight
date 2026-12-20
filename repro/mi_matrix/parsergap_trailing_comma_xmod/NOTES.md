@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # parsergap_trailing_comma_xmod — RED: trailing comma in fn-call args rejected (DEFERRED to future plan)
 
 ## What it tests

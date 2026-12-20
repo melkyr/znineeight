@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # `_template.md` — Z98 std-lib domain doc template
 
 > **This file is the template, not a published module doc.** It defines the

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # parsergap_selfblok_xmod — RED: brace-less `if … ; else …` (self-compile blocker) — GREEN-GUARD
 
 ## What it tests

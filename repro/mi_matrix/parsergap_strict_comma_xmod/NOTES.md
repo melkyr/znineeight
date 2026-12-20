@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # parsergap_strict_comma_xmod — GREEN-GUARD: fn-call missing-comma `f(1 2)` correctly rejected (F-STRICTCOMMA)
 
 ## What it tests

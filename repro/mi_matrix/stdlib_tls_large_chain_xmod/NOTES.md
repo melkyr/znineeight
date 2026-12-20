@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_tls_large_chain_xmod — handshake reassembly bounds (Task 11B)
 
 Deterministic stdout `tls large chain ok\n`, rc 0.

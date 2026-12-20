@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Other-architecture support exploration [2026-10-18 — M6 T5.6, report only]
 
 > Scope: what it would take to generate native code for architectures other than

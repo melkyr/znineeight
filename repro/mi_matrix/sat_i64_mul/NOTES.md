@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # sat_i64_mul — GREEN: i64 signed saturating multiplication (`*|`) emission
 
 ## What it tests

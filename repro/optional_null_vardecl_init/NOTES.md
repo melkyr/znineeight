@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Optional null var-decl init — RED reproduction
 
 **Compiler:** zig1 @ HEAD 452f433c (branch zig1_start)

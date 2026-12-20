@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # UNDERSANDED — M1 platform · M2 console fight · M3 sim/replay/tooling · M4 dock loop · M10.1 UX feedback
 
 Two no-CRT Win9x executables built from one source tree (spec §26/§32/§33),

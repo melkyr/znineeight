@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # undef_arr_struct_literal — FAIL (emission defect, zero-fill loop on struct array)  [I-task: rogue_mud build attempt, 2026-08-07]
 
 ## What it tests

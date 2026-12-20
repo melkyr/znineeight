@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # widthbits_union_intconst_xmod — width_bits u8 overflow on tagged-union `.int_const` (Task R1, 2026-08-20)
 
 ## Purpose

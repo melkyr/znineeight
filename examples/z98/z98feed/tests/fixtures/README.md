@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98feed recorded fixtures
 
 Provenance: locally authored for Tasks A3/A4 (no external or vendored data).

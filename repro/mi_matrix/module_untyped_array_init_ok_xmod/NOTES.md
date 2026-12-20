@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # module_untyped_array_init_ok_xmod — D12 module-scope untyped array literal
 
 Phase 3.5 Task 0 repro (test-only; no fix here).

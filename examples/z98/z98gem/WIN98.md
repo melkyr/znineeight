@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98gem on Windows 9x
 
 `z98gem` builds as one no-CRT PE32 console/GUI image with the repo's

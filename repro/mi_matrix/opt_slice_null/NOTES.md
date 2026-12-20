@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # opt_slice_null — OK-by-gate but LATENT emission defect (null-payload temp typed `int`)  [I-task: Battery B1, 2026-08-07]
 
 ## What it tests

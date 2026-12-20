@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # win_m4a_qr_window_xmod
 
 Purpose: Windows cross/Wine evidence for the Task 4 resident QR window.

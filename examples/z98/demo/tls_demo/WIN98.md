@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # tls_demo on Windows 98 / Win9x — build and smoke test
 
 `tls_demo.exe` is the M4B HTTPS GET/POST demo with explicit PQ and AES-256

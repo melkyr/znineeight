@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_http_put_xmod
 
 Task 1 fixture for the streaming PUT / generic request-body API in `std_http`.

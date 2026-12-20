@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Mandelbrot Set ASCII Art Generator
 
 A self-contained Z98 example that computes and renders the Mandelbrot set as ASCII art in the console.

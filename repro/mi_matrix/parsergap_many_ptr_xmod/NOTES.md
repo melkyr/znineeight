@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # parsergap_many_ptr_xmod — RED: `const P = [*]u8;` spurious `error[3000]` at use
 
 ## What it tests

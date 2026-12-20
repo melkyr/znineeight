@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # enum_u64_max_ok_xmod — D13 full enum(u64) range
 
 Phase 3.5 Task 0 repro; fixed by Task 6 (full u64 representation).

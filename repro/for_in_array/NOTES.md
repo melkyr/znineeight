@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # for_in_array -- RED: array for-in load_field .ptr/.len gap
 
 ## Form

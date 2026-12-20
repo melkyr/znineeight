@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_html_tolerance_xmod
 
 Hidden `base`/placeholder handling is pinned before document-base/unsupported

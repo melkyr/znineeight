@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # RED repro: array-value local copy `const temp = a[i]` — Symptom B1
 
 **Status:** RED (known-failing corpus repro). zig1 emits direct array-type assignments; gcc rejects with `assignment to expression with array type`.

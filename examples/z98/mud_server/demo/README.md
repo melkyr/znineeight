@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # mud_server — coroutine-conversion demo session
 
 `session.sh` starts the server on port 4000, drives `canonical_feed.txt`

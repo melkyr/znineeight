@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98tls on Windows 98 / Win9x — build and operator checklist
 
 `z98tls.exe` is the M4B TLS capability probe. This note is the Win9x

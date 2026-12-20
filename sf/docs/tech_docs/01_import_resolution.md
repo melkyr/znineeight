@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # 01 — Import Resolution [updated: 2026-09-20 — refreshed resolver/registry API, pool-backed src_arena read path, hash-spill dedup, and module pruning cross-reference]
 
 > Covers: `import_resolver.zig`, `module_registry.zig`

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # wrap_signed_battery — GREEN: signed wrapping emission battery (i8/i16/i32)
 
 ## What it tests

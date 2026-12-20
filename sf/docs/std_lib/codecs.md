@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Codecs — `std_base64` + `std_hex` + `std_utf8` + `std_crypto` + `std_parse` + `std_lz4`
 
 | | |

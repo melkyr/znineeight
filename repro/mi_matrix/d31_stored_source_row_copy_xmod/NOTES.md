@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # d31_stored_source_row_copy_xmod — D31 fixed repro (F10) (stored-source row copy)
 
 **Status:** FIXED by F10 (2026-12-04, `af2b5460`; compiler md5

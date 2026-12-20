@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D25 — returning a fixed-size array emits a C function returning an array
 
 **Defect:** D25 (CLOSED at v156, `9b0f17fb…`; ID preserved).

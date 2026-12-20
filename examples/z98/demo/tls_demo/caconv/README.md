@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # caconv — PEM CA bundle to Z98 trust store
 
 `caconv` is a Z98 program that converts a PEM CA bundle (for example Mozilla's

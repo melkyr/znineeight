@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # voiddecl_volume_r4 — interned identifier volume probe  [R4, 2026-08-18]
 
 ## Purpose

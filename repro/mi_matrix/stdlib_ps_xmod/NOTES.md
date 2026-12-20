@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_ps_xmod
 
 Task 12 fixture for the pure `std_ps` Level 2 text PostScript renderer

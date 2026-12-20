@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # extern_runtime_symbol_xmod — std.arena cross-module alloc regression guard  [F3, 2026-08-08]
 
 ## What it tests

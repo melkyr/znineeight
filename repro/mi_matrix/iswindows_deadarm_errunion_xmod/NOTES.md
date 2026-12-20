@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # iswindows_deadarm_errunion_xmod — D2 faithful repro (T0, RED before any fix)
 
 ## What it tests

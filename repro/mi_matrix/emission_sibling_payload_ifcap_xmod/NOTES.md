@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # emission_sibling_payload_ifcap_xmod — RED fixture for residual C₂ (if-capture + same-named local)
 
 > **Task 7D (2026-09-22) — re-baselined OK → FAIL (intentional Zig-matching reject).** The local

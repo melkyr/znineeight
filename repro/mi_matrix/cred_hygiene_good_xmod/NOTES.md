@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # cred_hygiene_good_xmod
 
 Positive control for `scripts/check_credential_hygiene.sh`.

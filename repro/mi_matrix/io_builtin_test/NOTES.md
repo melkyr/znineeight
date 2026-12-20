@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # io_builtin_test — Core I/O builtins (Task F1, 2026-08-08)
 
 ## What it tests

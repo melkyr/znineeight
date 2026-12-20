@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Heapsort Example
 
 This example demonstrates in-place sorting of a fixed-size array using the Heapsort algorithm.

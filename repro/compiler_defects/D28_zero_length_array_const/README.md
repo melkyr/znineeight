@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D28 — zero-length array const
 
 This directory is an index entry only. **Do not duplicate** the fixture: the

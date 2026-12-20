@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_x509_pss_xmod — RSA-PSS certificate parameters
 
 M4B Task 10B fixture for `sf/src/std_x509.zig`.

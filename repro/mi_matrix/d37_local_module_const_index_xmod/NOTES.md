@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D37 — Cross-module function-local name collision in an array index expression
 
 **Defect:** D37 (OPEN; ledger `examples/compiler_defects.md` → `## D37`).

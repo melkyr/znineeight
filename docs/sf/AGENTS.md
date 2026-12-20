@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Z98 Self-Hosted Compiler (`zig1`) – AI Agent Guidelines
 
 **Version:** 2.0  

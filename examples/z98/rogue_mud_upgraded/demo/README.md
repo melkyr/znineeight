@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # rogue_mud_upgraded — demo feeds
 
 This directory holds the closeout demo feeds for the upgraded rogue MUD

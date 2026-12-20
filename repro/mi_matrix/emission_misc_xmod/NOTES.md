@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # emission_misc_xmod — RED fixture for the 194-closeout `misc` class (R6, 5 errors)
 
 > **Task 7D (2026-09-22) — re-baselined OK → FAIL (intentional Zig-matching reject).** The inner

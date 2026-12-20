@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_clipboard_filter_xmod
 
 GREEN fixture for the Task 8 pure clipboard filter:

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D18 — indexed write into a nested array field targets a struct temporary
 
 **Defect:** D18 (CLOSED at v156, `9b0f17fb…`; ID preserved).

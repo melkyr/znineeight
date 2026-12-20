@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # lisp_interpreter_adv — Z98 Example
 
 **Status:** OK-WITH-BUG

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # P5M5 supplemental corpus root
 
 All files under `repro/p5m5/` are **locally authored** (no unlicensed vendored

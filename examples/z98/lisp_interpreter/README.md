@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Minimal Lisp Interpreter in Z98
 
 A "Baptism of Water" implementation of a Lisp interpreter designed for 1998-era constraints using the Z98 bootstrap compiler.

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # parsergap_discard_if_xmod — RED: `if (opt) |_|` discard-capture rejected (DEFERRED to future plan)
 
 ## What it tests

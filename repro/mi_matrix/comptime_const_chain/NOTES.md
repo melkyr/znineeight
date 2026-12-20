@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # comptime_const_chain — ident_expr const-chain folding  [comptime arithmetic folding plan, Task F8, 2026-08-06; classification confirmed OK F9 2026-08-06]
 
 ## What it tests

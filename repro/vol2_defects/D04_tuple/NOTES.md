@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D4 — tuple type/access unusable (RED, chapter-blocking)
 
 ## Claim

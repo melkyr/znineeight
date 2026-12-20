@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # parsergap_switch_comma_xmod — RED: value-less return in switch prong rejected
 
 ## What it tests

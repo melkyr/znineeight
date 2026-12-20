@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # tagged_payload_whole_reassign_xmod — FX16-F S2 positive control
 
 Whole-union reassignment is the supported payload-mutation form:

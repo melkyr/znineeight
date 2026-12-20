@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # d14_sync_tail_ok — synchronous tail call inside an async frame
 
 Phase 3.5 Task 7 probe for the `copyTailCall` name-id fix.

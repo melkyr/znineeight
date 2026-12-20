@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # DEBUGGING.md – The `zig1` Developer's Tactical Survival Guide
 
 **Version:** 1.0  

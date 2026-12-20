@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # lazy_import_unparsable_dead_ok — D3 unparsable dead-arm import
 
 Phase 3.5 Task 0 repro (test-only; no fix here).

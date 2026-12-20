@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # parsergap_slice_expr_xmod — GREEN-GUARD: scalar-base slice `n[1..]` correctly rejected (F-REJECT)
 
 ## What it tests

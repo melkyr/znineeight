@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # async_wrapper_eu_payload_ok_xmod — D14 suspending EU payload
 
 Phase 3.5 Task 0 repro (test-only; no fix here); Task 0.1 switched

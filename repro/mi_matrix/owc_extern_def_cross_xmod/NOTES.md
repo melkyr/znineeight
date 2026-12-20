@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # owc_extern_def_cross_xmod
 
 P5-M2 Investigation Task I1, review-1 Critical C1 (cross-module variant).

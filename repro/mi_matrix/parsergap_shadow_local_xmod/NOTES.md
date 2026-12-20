@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # parsergap_shadow_local_xmod — Task R4 exploration notes
 
 > **Task 7D (2026-09-22) — REVERSED INTENT: this fixture is now an intentional REJECT (OK → FAIL).**

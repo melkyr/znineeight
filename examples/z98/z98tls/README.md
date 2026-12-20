@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98tls — TLS capability probe
 
 `z98tls.exe` connects to one TLS host with PQ offers enabled

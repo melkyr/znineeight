@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # voiddecl_tagprobe_xmod — `.tag` discriminator accessor probe (Root 2, F2)
 
 **Status: DONE** (2026-08-19, F2). RED→GREEN probe for the tagged-union `.tag`

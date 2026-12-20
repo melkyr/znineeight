@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # d15_parity — D15 expected-type/peer-type three-way probes
 
 Investigation-only fixture set for Phase 3.5 Task 9j (D15). No `sf/src` change is

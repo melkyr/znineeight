@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # intcast_range_check — RED -> OK (F1, @intCast range-check)
 
 **Task:** F1 — implement `@intCast` range-check (Option B + scope b). See

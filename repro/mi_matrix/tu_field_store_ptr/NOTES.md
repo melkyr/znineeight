@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # A1: Hand-rolled Tagged Union — Field Store Through @ptrCast Pointer
 
 **Pattern:** Field-store to a struct through a `@ptrCast`-derived pointer.

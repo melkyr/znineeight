@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98res — resident tray hub
 
 `z98res.exe` is the P5-M2 resident tray hub. It owns one hidden `std_resident`

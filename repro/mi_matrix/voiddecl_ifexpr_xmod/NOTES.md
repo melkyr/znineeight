@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # voiddecl_ifexpr_xmod — RED trigger: untyped module consts in value-position if
 
 **Status: DONE** (2026-08-19, amended brief). Reproduces `error[3000] cannot declare

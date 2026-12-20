@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_bmp_read_xmod
 
 GREEN fixture for `sf/src/std_bmp.zig` `read(src, arena, max_pixels)` (design

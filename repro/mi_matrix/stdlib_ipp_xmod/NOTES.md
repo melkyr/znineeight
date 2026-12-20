@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_ipp_xmod
 
 Task 11 fixture for the pure `std_ipp` codec (P5-M4D design §6.8).

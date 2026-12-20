@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Z98 MUD Server Example
 
 This is a minimal telnet MUD (Multi-User Dungeon) server implemented in the Z98 subset of Zig. It demonstrates coroutine-backed client handling and the `std_net` socket API.

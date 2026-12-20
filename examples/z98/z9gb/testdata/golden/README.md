@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # dmg-acid2 framebuffer golden
 
 `dmg-acid2.fb` is derived from the official `dmg-acid2` reference image, not

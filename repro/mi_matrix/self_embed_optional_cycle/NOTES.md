@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # self_embed_optional_cycle — GREEN-GUARD (correct rejection)  [Defensive repros — Plan 1, 2026-08-04; reclassified 2026-08-24]
 
 ## What it tests

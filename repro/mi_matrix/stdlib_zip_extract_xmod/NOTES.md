@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_zip_extract_xmod
 
 Fixture for P5-M3 §7.2 `std_zip.list` / `std_zip.extract`.

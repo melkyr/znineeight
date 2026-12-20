@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98wall on Windows 98/ME
 
 `z98wall.exe` is a single no-CRT PE32 executable. It imports KERNEL32, USER32,

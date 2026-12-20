@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # mingw_log_separation_origin_xmod
 
 P5-M2 Investigation Task I2. Evidence-only repro for the **mixed-toolchain log

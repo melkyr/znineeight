@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # slice_index_field_store_xmod — D5 lost store through a slice-index aggregate lvalue  [Task I5, 2026-10-09]
 
 **Status:** FIXED (F5 `ae156d26`; `-fsafe` root-index bounds check restored by F6 `94eb3567`). The

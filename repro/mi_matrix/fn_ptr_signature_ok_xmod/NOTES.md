@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # fn_ptr_signature_ok_xmod — FX17-F positive control
 
 Every legal function-pointer coercion stays accepted and runtime-correct after

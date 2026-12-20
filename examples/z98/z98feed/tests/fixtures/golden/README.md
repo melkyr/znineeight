@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98feed reader token-grid goldens
 
 Provenance: locally authored by Task A4 with `tests/reader_test.zig` for

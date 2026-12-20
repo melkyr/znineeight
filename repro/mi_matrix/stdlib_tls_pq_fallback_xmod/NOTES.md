@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_tls_pq_fallback_xmod — classical fallback (Task 11A)
 
 Deterministic stdout `tls pq fallback ok\n`, rc 0.

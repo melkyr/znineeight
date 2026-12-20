@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Detailed Findings from the Lisp Interpreter "Baptism of Water"
 
 This document records the issues, bugs, and limitations discovered while attempting to compile and run the Z98 Lisp interpreter versions.

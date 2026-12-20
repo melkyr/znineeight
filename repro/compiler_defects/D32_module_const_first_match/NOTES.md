@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D32 — app-local const shadows imported module const during type resolution
 
 **Defect:** D32 (OPEN; parked 2026-12-04; no fix authorized).

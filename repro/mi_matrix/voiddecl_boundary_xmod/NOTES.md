@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # voiddecl_boundary_xmod — extra_children 65,536 boundary probe  [R1, 2026-08-19]
 
 ## Purpose

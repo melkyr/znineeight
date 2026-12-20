@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # UNDERSANDED — full-game economy projection (spec §17, §21.5)
 
 Projection only: no runtime numbers are defined here. The §17 boat table is

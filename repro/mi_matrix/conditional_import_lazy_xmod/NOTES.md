@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # conditional_import_lazy_xmod — §4/C1b: true Zig laziness for dead-arm `@import` (Amendment 2)
 
 ## What it tests

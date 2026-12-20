@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Volume II defect repro set (task D0)
 
 Read-only, committed defect reproduction set for the twelve verified

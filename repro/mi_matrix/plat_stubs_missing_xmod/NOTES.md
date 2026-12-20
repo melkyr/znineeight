@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # plat_stubs_missing_xmod — FULLY OK (F5: console builtins migration closed the D4 gap)  [R1d → F5, 2026-08-13]
 
 ## What it tests

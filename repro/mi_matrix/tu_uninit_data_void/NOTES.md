@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # A2: Hand-rolled Tagged Union — Uninitialized Union Data for Void-Variant Tag
 
 **Pattern:** Struct with `tag: Tag` + `data: Data` (union). When tag is Nil, the union data field is uninitialized. Full struct copy reads potentially undefined data.

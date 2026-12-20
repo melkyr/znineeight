@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Z98 compiler — open defects
 
 Tracks only **open** compiler defects found while building the example programs.

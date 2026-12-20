@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Days in a Month
 
 Computes the number of days in each month of a leap year using a `switch`

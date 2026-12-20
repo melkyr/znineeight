@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # shadow_related_span_xmod — Task 18 related-span pin
 
 **Contract:** dump rc=2, 0 emitted `.c`, five `error[3057]`, and after every error

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_slhdsa_core_xmod
 
 GREEN fixture for `sf/src/std_slhdsa.zig` (Task 7, M4B PQ TLS plan). The

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Z98 Lisp Interpreter (`lisp_interpreter_curr`)
 
 This is a stable Lisp interpreter built using the Z98 Milestone 11 compiler. It targets 32-bit C89 and demonstrates the compiler's ability to handle complex tagged unions, recursion, and arena allocation.

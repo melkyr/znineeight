@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_pq_test_registry_xmod
 
 GREEN fixture for `sf/src/std_pq_test.zig` (Task 0A, M4B PQ TLS plan). The

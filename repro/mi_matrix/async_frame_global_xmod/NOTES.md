@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # async_frame_global_xmod — D3 undeclared frame-save temp (global struct address across a suspension)
 
 **Status:** FIXED (F3, commit `06a7a793`, 2026-10-09). The shared D3/D4 fix pre-populates the emitter's `temp_global_map` for every `.load_global` result before body emission, so the frame save/restore at the suspend site resolves the suppressed `load_global` alias to the global name instead of the undeclared `zT_N`. The fix reproduces Zig semantics (a frame save must store a declared temp/global), not merely `gcc` acceptance. (History: investigated by I3, 2026-10-09.)

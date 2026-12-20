@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D16 — Assignment/expression and switch parity probes
 
 **Defect:** D16 (ledger `examples/compiler_defects.md` → `## D16`). D16 Item 2

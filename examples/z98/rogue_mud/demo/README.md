@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # rogue_mud — coroutine-conversion demo feeds
 
 - `canonical_feed.txt` / `canonical_expected.txt` — boot + quit (`q`). Deterministic.

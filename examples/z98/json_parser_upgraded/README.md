@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # json_parser_upgraded
 
 An upgraded variant of the JSON example: `main.zig` reads `test.json` through

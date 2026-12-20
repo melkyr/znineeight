@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # mod_silent_drop_xmod — D2 TRACKING REPRO (module drop does NOT currently reproduce)  [R1b, 2026-08-08]
 
 ## What it tests

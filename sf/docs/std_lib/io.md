@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # I/O — `std.io` + `std_file` + `std_stdin`
 
 | | |

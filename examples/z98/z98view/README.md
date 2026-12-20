@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98view — minimal image viewer
 
 `z98view.exe` opens a PNG, JPEG, GIF, BMP, TGA, or PNM image, fits it into a

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_rss_stream_xmod
 
 Provenance: locally authored (no external suite copied). GREEN fixture for

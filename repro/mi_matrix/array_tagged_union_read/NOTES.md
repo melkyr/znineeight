@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # array_tagged_union_read — RED (SEPARATE pre-existing bug, OUT OF SCOPE for tagged-union-payload plan)
 
 ## Form

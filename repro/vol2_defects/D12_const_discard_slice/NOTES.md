@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D12 — `[]const T` -> `[]T` const-discarding coercion is warning-only (RED)
 
 ## Claim

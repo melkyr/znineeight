@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_mldsa_kat_xmod
 
 GREEN fixture for the Task 6 ML-DSA verification in `sf/src/std_mldsa.zig`

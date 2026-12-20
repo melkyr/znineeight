@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # owc_cdecl_def_fnptr_xmod
 
 P5-M2 Investigation Task I1. Focused `-osw` repro for the OWC **cdecl function

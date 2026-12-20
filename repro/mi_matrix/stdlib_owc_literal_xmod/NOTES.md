@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_owc_literal_xmod
 
 Regression fixture for the Task 2F emitted-C literal bound. `std_pq_test`

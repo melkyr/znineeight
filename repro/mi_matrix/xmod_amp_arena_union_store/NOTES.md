@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # H1: Cross-Module &extern_var + @ptrCast + Union Field-Store
 
 **Pattern:** Full json_parser_workaround chain:

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # anon_init_var_decl — GREEN GUARD (not a RED)
 
 ## Form

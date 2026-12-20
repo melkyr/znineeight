@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # win_m4c_file64_xmod
 
 Purpose: Windows-only high-word evidence for `std_file` 64-bit offsets

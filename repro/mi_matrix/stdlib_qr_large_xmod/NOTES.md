@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_qr_large_xmod
 
 Focused GREEN fixture for `std_qr` versions 4-6 (byte mode, ECC L).

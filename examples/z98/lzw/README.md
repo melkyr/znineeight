@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # LZW Compressor/Decompressor Demo
 
 This example implements the Lempel‑Ziv‑Welch (LZW) compression algorithm in the Z98 Zig subset. It demonstrates several advanced features of the Z98 compiler, including multi-module support, error handling with error unions, and resource management with `defer`.

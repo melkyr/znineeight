@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98gem — native Gemini browser (P5-M4D)
 
 `z98gem` is a cell-native Gemini client built on `std_ui`/`std_gfx` with a

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98arch — Internet Archive publish
 
 `z98arch.exe` publishes one image file to the Internet Archive through the

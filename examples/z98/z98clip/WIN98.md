@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98clip on Windows 98 / Win9x — build and operator checklist
 
 `z98clip.exe` is the P5-M4C clipboard handoff server. This note is the Win9x

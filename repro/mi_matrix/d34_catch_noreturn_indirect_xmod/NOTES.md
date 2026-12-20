@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D34 — Indirect destination `out.* = fallible() catch { noreturn(); }` emits `aggregate = pointer`
 
 **Defect:** D34 (CLOSED by F9, 2026-12-16; operator-approved Option B; ledger `examples/compiler_defects.md` → `## D34`).

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_pq_hybrid_xmod
 
 GREEN fixture for the Task 4 RFC 10024 hybrid combiners in

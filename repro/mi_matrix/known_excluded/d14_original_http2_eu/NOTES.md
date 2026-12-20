@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # d14_original_http2_eu — D14 exact original two-level imported shape
 
 Phase 3.5 Task 0.2 repro (test-only; no fix here).

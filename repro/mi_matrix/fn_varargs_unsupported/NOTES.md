@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # fn_varargs_unsupported — OK  [4-item compiler gaps plan, Task F3 (parse flag) + F5 (extern prototype emission), 2026-08-06]
 
 ## What it tests

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # mingw_longlong_c89_xmod
 
 P5-M2 Investigation Task I2. Focused build-origin repro for the **`long long`

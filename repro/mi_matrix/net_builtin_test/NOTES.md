@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # net_builtin_test — Networking builtins (F6) [Task F6, 2026-08-13]
 
 ## What it tests

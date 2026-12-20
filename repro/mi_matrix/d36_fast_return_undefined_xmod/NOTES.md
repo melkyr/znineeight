@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D36 — `-ffast` lowers aggregate `return undefined` to a scalar zero
 
 **Defect:** D36 (CLOSED by D36/F3 typed aggregate undefined return helper;

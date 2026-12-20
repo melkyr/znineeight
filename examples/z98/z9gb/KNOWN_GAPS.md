@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z9gb — known gaps, tested surface, and reproduction notes
 
 Technical companion to `README.md`. Everything here is stated only to the extent

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # emission_enum_ext_xmod — GREEN runtime-correctness fixtures for enum-switch forms (A/B/C/D)
 
 Task 3 R-ENUMEXT (2026-08-25), AMENDMENT 7 of the Self-Hosted zig1_5

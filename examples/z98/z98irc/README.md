@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98irc — native IRC client (P5-M4D)
 
 `z98irc` is a cell-native IRC client built on `std_ui`/`std_gfx` with a

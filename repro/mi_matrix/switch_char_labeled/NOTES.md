@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # switch_char_labeled — FAIL (runtime gap, char_literal stmt-switch case labels dropped in labeled-break loop)  [I-task: char_literal switch repro battery A7, 2026-08-07]
 
 ## What it tests

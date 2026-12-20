@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # opt_slice_null_return — OK-by-gate but LATENT emission defect (typeless null payload)  [I-task: rogue_mud build attempt, 2026-08-07]
 
 ## What it tests

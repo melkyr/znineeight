@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_tls13_aes256_xmod
 
 Task 9B fixture: TLS 1.3 `TLS_AES_256_GCM_SHA384` (0x1302) client handshake with

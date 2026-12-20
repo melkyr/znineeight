@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # voiddecl_count_r3 — sibling module count probe  [R3, 2026-08-18]
 
 ## Purpose

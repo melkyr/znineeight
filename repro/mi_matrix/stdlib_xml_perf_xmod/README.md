@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_xml_perf_xmod
 
 Provenance: locally authored performance/size gate (no external suite copied).

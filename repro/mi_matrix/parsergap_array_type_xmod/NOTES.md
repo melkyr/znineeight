@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # parsergap_array_type_xmod — RED: `expected '{' after array type` (DEFERRED to future plan)
 
 ## What it tests

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_x509_pq_xmod — PQ X.509 OIDs and SPKI
 
 M4B Task 10A fixture for `sf/src/std_x509.zig`.

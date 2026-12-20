@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Conway's Game of Life (Z98 Example)
 
 This example implements a console-based version of Conway's Game of Life using the Z98 "Zig subset" language.

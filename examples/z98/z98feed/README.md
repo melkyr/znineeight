@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98feed — feed store and refresh service (Task A3)
 
 `z98feed` refreshes RSS 2.0 and Atom feeds into a local CRC-guarded store and

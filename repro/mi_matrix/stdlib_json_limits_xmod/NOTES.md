@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_json_limits_xmod
 
 GREEN fixture for `sf/src/std_json.zig` (design §7.12) fixed caps and malformed

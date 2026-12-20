@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D26 — cross-module function alias emits invalid C with an empty function typedef
 
 **Defect:** D26 (CLOSED at v156, `9b0f17fb…`; ID preserved).

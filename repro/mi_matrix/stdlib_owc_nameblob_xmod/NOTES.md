@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_owc_nameblob_xmod
 
 Regression fixture for the Task 2BF universal emitted-C literal bound. Task 2F

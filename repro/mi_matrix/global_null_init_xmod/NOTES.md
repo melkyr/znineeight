@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # global_null_init_xmod — FAIL (sema emission defect: module-scope optional global `= null`)  [Task R, 2026-08-13]
 
 ## What it tests

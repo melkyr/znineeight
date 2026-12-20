@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # union_emission_layout_xmod — Defect-E repro (bare-union C emission layout)  [Task R4, 2026-08-13]
 
 ## What it tests

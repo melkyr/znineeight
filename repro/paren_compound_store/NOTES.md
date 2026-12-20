@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # RED repro: parenthesized compound deref store `(p.*) += ...` — Task 1
 
 **Status:** RED on parent `007f605d`. Compiles + runs but prints WRONG value

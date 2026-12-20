@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D1 — `defer` segfault: plain-defer fn + loop-body-defer fn in one module (RED; fixed by FG; traversal extras by FX2)
 
 > **FG status (2026-09-26): FIXED.** `resetDeferQueue` clears

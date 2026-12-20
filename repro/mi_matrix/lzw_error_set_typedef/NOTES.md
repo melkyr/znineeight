@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # C2: lzw_error_set_typedef
 
 ## Repro Description

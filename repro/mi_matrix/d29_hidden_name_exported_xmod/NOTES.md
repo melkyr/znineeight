@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D29 — Hidden array-result parameter collides with an exported C name
 
 **Defect:** D29 (CLOSED 2026-12-16, D29/F5 `fix(c89): reserve Z98_ array result name and reject conflicts`).

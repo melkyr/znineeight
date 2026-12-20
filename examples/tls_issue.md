@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # TLS live-handshake defect and handshake audit
 
 Date: 2026-12-14

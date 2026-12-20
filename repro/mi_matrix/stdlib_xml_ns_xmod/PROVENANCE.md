@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Provenance — stdlib_xml_ns_xmod
 
 Status: **locally authored**, not copied or vendored from any external suite.

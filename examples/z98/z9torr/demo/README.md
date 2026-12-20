@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z9torr — demo golden
 
 `z9torr <file.torrent>` parses a single-file torrent, announces to the tracker

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # d31_value_union_stores_xmod — D31 F10 sink fixture (value struct + untagged union)
 
 **Status:** FIXED by F10 (2026-12-04, `af2b5460`; compiler md5

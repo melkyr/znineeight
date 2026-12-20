@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # RED repro: indexed compound store `a[0] += ...` — Task 1
 
 **Status:** RED on parent `007f605d`. Compiles + runs but prints WRONG value

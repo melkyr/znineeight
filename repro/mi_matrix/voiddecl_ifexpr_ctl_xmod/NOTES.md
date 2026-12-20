@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # voiddecl_ifexpr_ctl_xmod — GREEN control: literal branches do NOT trigger
 
 **Status: DONE** (2026-08-19, amended brief). The literal form (`if (kind == 1) 13

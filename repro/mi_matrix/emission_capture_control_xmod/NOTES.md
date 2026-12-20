@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # emission_capture_control_xmod — GREEN control for the C₂ capture family
 
 > **Task 7D (2026-09-22) — re-baselined OK → FAIL (intentional Zig-matching reject).** The guarded

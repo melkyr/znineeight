@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Field Store Drop Bug - GREEN (OK) — superseded; fixture corrected 2026-08-24
 
 ## Bug Description

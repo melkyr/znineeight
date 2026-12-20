@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # parsergap_specifier_xmod — RED: invalid print specifier `{x}` SILENTLY degrades to decimal (B-F1)
 
 ## What it tests

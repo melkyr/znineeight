@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Self-Hosted Compiler Documentation — Index
 
 `sf/docs/` is the single home for self-hosted (`zig1`) documentation. It is

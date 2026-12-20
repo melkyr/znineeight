@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Conway's Game of Life: Missing Features & Blockers
 
 This document tracks the current compiler limitations encountered while implementing the Conway's Game of Life example in Z98.

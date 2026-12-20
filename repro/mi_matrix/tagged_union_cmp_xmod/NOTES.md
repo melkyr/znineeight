@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # tagged_union_cmp_xmod — DUMP FAIL / compiler crash (cross-module tagged-union `==` SEGV)  [R2, 2026-08-08]
 
 ## What it tests

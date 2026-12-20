@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Z98 Examples
 
 This directory contains example programs written in the Z98 Zig subset, demonstrating various features of the Z98 bootstrap compiler.

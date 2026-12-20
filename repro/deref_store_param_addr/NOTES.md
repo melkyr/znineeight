@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # GREEN repro: address-of scalar parameter (`&param`) — Task 7
 
 **Status:** GREEN (Task 7). Prints `15` (RED on parent `bf8b3fd1`: `10`).

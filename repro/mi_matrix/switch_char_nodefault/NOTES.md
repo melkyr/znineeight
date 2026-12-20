@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # switch_char_nodefault — FAIL (documented strict-`else` reject)  [I-task: char_literal switch repro battery A1-A4, 2026-08-07]
 
 > **FA-b status (2026-09-27): documented reject, NOT migrated.** This stmt

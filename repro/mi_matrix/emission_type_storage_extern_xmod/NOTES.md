@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # emission_type_storage_extern_xmod — RED fixture for residual A₂ (type-storage global: multi-module definition + missing extern propagation)
 
 Task R (2026-08-20). Branch `zig1_start`. Compiler under test: `/tmp/fx_subfolder/zig1`.

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98epub on Windows 98 / Win9x
 
 - Build: frozen seed v183 (P5M5 post-audit stdlib batch) compiler, `-osw`

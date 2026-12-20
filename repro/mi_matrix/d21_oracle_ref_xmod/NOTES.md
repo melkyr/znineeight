@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D21 — Zig 0.17 oracle reference probe (doc-only)
 
 **Defect:** D21 (open documentation debt).

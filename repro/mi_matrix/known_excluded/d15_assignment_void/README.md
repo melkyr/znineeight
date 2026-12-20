@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D15 assignment/expression `void` audit probes (Task 9l)
 
 Investigation/test-only evidence for

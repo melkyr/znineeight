@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Hello World Example
 
 This is a modular "Hello World" example for the Z98 bootstrap compiler.

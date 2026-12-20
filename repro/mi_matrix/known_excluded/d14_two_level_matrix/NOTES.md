@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # d14_two_level_matrix — D14 local 15-name `E!u32` matrix
 
 Phase 3.5 Task 0.2 repro (test-only; no fix here).

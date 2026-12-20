@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Recorded local-server flights
 
 These are recorded **server responses only** for the z98tls `--replay`

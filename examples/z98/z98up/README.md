@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98up — YouTube upload (P5-M4C Task 12)
 
 `z98up` uploads one video to YouTube through the official Google OAuth device

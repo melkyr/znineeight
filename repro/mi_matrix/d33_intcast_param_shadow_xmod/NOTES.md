@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D33 — `@intCast` binds same-named parameter to imported module const
 
 **Defect:** D33 (OPEN; ledger `examples/compiler_defects.md` → `## D33`).

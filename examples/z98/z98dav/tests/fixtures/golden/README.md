@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98dav commander token-grid goldens
 
 Provenance: locally authored for Task A2 (no external/vendored data).

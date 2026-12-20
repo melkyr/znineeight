@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # union_literal_nested_xmod — FAIL (lowerer emission defect: bare-union literal inside a struct literal)  [Task R, 2026-08-13]
 
 ## What it tests

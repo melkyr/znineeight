@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # TLS 1.2/1.3 — `std_tls`
 
 | | |

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_jsonw_xmod
 
 Task 3 fixture for the fixed-buffer JSON writer `sf/src/std_jsonw.zig`.

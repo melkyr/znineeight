@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # anon_init_if_arm — RED (class-C branch-join anon-init)
 
 ## Form

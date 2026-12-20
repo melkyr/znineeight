@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z9git
 
 A small read-only Git client for Z98. It clones from a local repository (bare

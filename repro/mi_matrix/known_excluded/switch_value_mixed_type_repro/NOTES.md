@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # switch_value_mixed_type_repro — D15 reject contract
 
 Phase 3.5 D15 fixture. Value-switch prongs have non-unifiable types:

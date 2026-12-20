@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # d15_31_diff — Task 9f.1 certification evidence
 
 Test/certification-only evidence for the 31 value-switch emission diffs between

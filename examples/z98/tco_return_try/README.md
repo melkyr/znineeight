@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Tail-Call Optimization with `try`
 
 Exercises self-recursive tail calls in a function that returns an error union:

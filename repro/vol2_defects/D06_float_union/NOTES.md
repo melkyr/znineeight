@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D6 — f32 tagged-union payload emits gcc-invalid C (RED)
 
 ## Claim

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # ptr_to_int_void_xmod — FAIL (frontend gap, @ptrToInt result resolves to void)  [R1a, 2026-08-08]
 
 ## What it tests

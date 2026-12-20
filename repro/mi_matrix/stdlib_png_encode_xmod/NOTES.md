@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_png_encode_xmod
 
 GREEN fixture for `sf/src/std_pngenc.zig` `encode(img, out)` (design §7.4). The

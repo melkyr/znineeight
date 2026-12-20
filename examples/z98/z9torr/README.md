@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z9torr
 
 z9torr — a BitTorrent client example for the Z98 bootstrap compiler.

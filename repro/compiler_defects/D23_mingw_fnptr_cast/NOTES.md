@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D23 — MinGW GCC 3.4.2 traps incompatible Win32 function-pointer casts
 
 **Defect:** D23 (CLOSED at v156, `9b0f17fb…`; ID preserved).

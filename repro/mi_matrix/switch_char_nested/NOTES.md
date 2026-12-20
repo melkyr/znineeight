@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # switch_char_nested — FAIL (runtime gap, char_literal stmt-switch case labels dropped, nested switches)  [I-task: char_literal switch repro battery A8, 2026-08-07]
 
 ## What it tests

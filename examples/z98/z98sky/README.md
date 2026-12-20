@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98sky — Bluesky publish (P5-M4C Task 11)
 
 `z98sky` posts one image to Bluesky through the AT Protocol XRPC API using an

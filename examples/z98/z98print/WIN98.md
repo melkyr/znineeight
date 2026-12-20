@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98print on Windows 9x
 
 Status: build and replay evidence only (Wine/Xvfb on Linux). Real Win98

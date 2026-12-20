@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D20 — Sema error cascades only partially suppressed
 
 **Defect:** D20 (CLOSED by D20/F2 iterative initializer mark search; historical

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # d31_array_param_optional_field_xmod — D31 GREEN control (1D parameter -> optional field)
 
 **Status:** GREEN control. This shape was already correct before F10 and

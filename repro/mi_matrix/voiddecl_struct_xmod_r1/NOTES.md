@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # voiddecl_struct_xmod_r1 — sanity baseline: cross-module struct return at 2 modules  [R1, 2026-08-18]
 
 ## Purpose

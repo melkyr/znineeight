@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Bug Deep Dive: zig0 to zig1 "Matriuska" Compilation Failures
 
 This document details the investigation into compilation errors encountered when using the `zig0` bootstrap compiler to compile the `sf/src/main.zig` (Stage 1) codebase.

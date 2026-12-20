@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D35 — `undefined` non-int struct-literal field emits `field = int temp`
 
 **Defect:** D35 (CLOSED by D35/F8 typed undefined struct/union literal fields;

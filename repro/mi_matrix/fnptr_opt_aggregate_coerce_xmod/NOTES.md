@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # fnptr_opt_aggregate_coerce_xmod — D1 frontend-coercion repro (T0, RED before any fix)
 
 ## What it tests

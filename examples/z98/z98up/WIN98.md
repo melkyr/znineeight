@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98up on Windows 9x
 
 `z98up` is a no-CRT console executable. It uses the shared M4B TLS/root-CA/time

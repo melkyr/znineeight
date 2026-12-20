@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # win_m4d_gfx_scroll_xmod
 
 Purpose: Windows cross/Wine evidence for the P5-M4D Task 5 `std_gfx` cell

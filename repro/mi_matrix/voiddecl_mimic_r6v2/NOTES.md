@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # voiddecl_mimic_r6v2 — self-hosting-shape mimic  [R6, 2026-08-18]
 
 ## Purpose

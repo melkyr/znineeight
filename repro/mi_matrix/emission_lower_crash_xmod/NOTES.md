@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # emission_lower_crash_xmod — RED fixture for the self-compiled lowering crash (R-LOWERCRASH, B1)
 
 Task B1 R-LOWERCRASH (2026-08-25), `docs/superpowers/plans/2026-08-25-labeled-break-and-selfcompile-crash-plan.md`

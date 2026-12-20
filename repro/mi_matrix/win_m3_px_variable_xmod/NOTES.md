@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # win_m3_px_variable_xmod
 
 Purpose: Windows cross/Wine evidence for the P5-M3 Task 11b variable-size

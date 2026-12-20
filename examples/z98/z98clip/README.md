@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98clip — clipboard handoff
 
 `z98clip.exe` is a standalone, no-CRT Win9x server that hands the desktop

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # dup_optptr_field_emit — FAIL (emission defect, gcc unknown type name)  [I-task: rogue_mud build attempt, 2026-08-07]
 
 ## What it tests

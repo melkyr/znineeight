@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # emission_opt_fptr_wrap_xmod — RED fixture for the optional-fn-ptr wrap gap (R-OPTFPTR)
 
 Task 4.1 (2026-08-24), out-of-scope-residual closeout plan (Phase 4), branch `zig1_start`.

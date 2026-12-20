@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # errset_cross_set_compare — RED/GREEN  [Plan 3, Task P3-6, 2026-08-05]
 
 ## What it tests

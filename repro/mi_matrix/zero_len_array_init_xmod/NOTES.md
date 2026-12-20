@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # zero_len_array_init_xmod — D28 zero-length array const initializer
 
 **Status:** GREEN corpus fixture for compiler defect **D28** (see

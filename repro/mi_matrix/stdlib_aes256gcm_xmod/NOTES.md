@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_aes256gcm_xmod
 
 GREEN fixture for `sf/src/std_cipher.zig` AES-256/AES-256-GCM and

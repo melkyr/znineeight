@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # xmod_global_field_access — RED/GREEN  [Defensive repros — Plan 1, 2026-08-04]
 
 ## What it tests

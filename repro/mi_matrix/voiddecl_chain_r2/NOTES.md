@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # voiddecl_chain_r2 — import-chain depth probe  [R2, 2026-08-18]
 
 ## Purpose

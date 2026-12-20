@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_http_continue_xmod
 
 Task 8 fixture for the opt-in bounded `Expect: 100-continue` path in

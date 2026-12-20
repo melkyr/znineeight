@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # copied_tag_compare_reject_xmod — FX16-F A4 reject (error[3076])
 
 `const t = s.tag;` is a plain `u32` copy; a bare enum literal beside it has no

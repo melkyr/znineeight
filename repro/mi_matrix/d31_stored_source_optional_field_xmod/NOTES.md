@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # d31_stored_source_optional_field_xmod — D31 GREEN control (stored-source optional field)
 
 **Status:** GREEN control. This stored-source counterpart of

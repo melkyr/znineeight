@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98print
 
 Native IPP print client for Z98 (P5-M4D Task 18).

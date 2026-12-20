@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdcall_def_ok — D5/D10 extern "stdcall" definition
 
 Phase 3.5 Task 0 repro (test-only; no fix here).

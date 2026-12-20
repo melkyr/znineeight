@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Durable compiler defect repros (off-corpus)
 
 Durable repro fixtures for the compiler defects tracked in

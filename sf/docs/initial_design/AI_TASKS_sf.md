@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 ---
 
 # AI Agent Tasks for Z98 Self-Hosted Compiler (`zig1`) – Extended Milestones 3–9

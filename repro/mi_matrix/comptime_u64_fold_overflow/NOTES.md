@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # comptime_u64_fold_overflow — u64 const fold >2^32 masking bug  [comptime arithmetic folding plan, Task F7, 2026-08-06; annotation cleared F9 2026-08-06]
 
 ## What it tests

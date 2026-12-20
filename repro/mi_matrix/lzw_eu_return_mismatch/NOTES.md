@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # RED: lzw_eu_return_mismatch (CRASH)
 
 **Minimal repro:** `catch |err| return err` with error union functions.  

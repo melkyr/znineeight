@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z9edit
 
 A single-file source editor for Z98, built on `std_gfx` with a Win9x window,

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # tagged_tag_member_shadow_xmod — a member named `tag` is shadowed by the synthetic `.tag` (FX16-F fix round 1, I2)
 
 Sema's field-access tag arm already makes the synthetic `.tag` shadow a real

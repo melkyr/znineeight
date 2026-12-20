@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # d31_array_param_to_ptr_field_xmod — D31 fixed repro (F10) (nested parameter -> pointer-to-struct field)
 
 **Status:** FIXED by F10 (2026-12-04, `af2b5460`; compiler md5

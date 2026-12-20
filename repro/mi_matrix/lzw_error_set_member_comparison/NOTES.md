@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # RED: lzw_error_set_member_comparison
 
 **Minimal repro:** `var e: E = E.A; _ = e == E.A;`  

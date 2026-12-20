@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z9gb external ROM assets
 
 No third-party ROM bytes are committed to this repository. This directory

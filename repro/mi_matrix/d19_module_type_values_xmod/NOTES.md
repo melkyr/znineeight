@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D19 — Module/type values in value positions
 
 **Defect:** D19 (CLOSED 2026-12-16 via F7a–F7e, with accepted deep-parenthesis

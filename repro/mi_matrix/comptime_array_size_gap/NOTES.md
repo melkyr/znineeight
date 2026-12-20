@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # comptime_array_size_gap — OK (runtime gap RESOLVED by F6)  [comptime arithmetic folding plan, Task P0, operator ruling P0-E, 2026-08-06; annotation cleared F9 2026-08-06]
 
 ## What it tests

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Expected-type sentinel contract probes (Phase 3.5 Task 12.2-I)
 
 Investigation/test-only probes for the module-scope unannotated `switch`

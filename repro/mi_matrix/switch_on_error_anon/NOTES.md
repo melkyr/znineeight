@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # switch_on_error_anon — switch exhaustiveness over an anonymous error set (P3-5, 2026-08-05)
 
 ## What it tests

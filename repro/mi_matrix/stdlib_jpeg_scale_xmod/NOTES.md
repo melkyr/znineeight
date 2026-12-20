@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_jpeg_scale_xmod
 
 GREEN fixture for the `sf/src/std_jpeg.zig` additive scaled-decode APIs

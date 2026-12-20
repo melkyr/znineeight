@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # D16 — assignment/expression and switch parity probes
 
 **Defect:** D16 (open parity decision).

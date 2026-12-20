@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # json_parser_workaround — Z98 Example
 
 **Status:** OK (with tagged-union print quirk)

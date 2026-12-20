@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_gemini_xmod
 
 Task 9 fixture for the pure `std_gemini` codec (P5-M4D design §6.6).

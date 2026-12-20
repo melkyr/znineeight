@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98wall — Win98 wallpaper composer/setter
 
 `z98wall.exe` reads a local image, fits it to the actual screen size, stamps a

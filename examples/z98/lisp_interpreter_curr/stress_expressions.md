@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Lisp Stress Tests & Limits
 
 This document records the performance and recursion limits of the `lisp_interpreter_curr` on 32-bit hardware (simulated via `gcc -m32`).

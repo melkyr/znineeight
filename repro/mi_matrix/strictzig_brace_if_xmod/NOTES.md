@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # strictzig_brace_if_xmod — migration gate fixture + byte-identity proof (M1) — GREEN-GUARD
 
 ## What it tests

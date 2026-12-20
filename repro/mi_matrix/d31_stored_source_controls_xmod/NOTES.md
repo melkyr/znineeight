@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # d31_stored_source_controls_xmod — D31 stored-source controls
 
 **Status:** GREEN control. Stored array sources were correct before F10 and stay

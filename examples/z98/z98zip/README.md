@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98zip — optional ZIP list/extract
 
 `z98zip.exe` lists and extracts PKZIP archives through `std_zip` (stored method 0

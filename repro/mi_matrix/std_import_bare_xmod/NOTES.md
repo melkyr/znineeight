@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # std_import_bare_xmod — OK (bare `@import("std")` resolves via `<exe_dir>/lib`)  [Task R, 2026-08-14; updated 2026-09-17]
 
 ## What it tests

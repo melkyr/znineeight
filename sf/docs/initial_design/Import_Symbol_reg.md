@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Import Resolution & Symbol Registration Design Specification
 
 **Version:** 1.1 (Enriched)  

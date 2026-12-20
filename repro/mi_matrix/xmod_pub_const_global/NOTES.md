@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # xmod_pub_const_global — FAIL (emission defect, undeclared zG_ global)  [I-task: rogue_mud build attempt, 2026-08-07]
 
 ## What it tests

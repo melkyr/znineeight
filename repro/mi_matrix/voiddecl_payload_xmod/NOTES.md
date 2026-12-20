@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # voiddecl_payload_xmod — `.payload` accessor probe (AMENDMENT 5, R-PAYLOAD)
 
 **Status: DONE** (2026-08-20, R-PAYLOAD). RED repro fixture for the tagged-union

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # fn_ptr_struct_field — RED  [std-lib Phase 1]
 
 ## What it tests

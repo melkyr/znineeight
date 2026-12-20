@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98res on Windows 98 / Win9x — build, run, operator checklist
 
 `z98res.exe` is the P5-M2 resident tray hub. This note is the Win9x build/run

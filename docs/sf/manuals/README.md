@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Z98 Manual - contributor guide
 
 This directory is the source of the Z98 manual: an offline, era-accurate static

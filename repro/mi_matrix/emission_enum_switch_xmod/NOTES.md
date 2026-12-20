@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # emission_enum_switch_xmod — RED fixture for the enum-value stmt-switch case-label drop (R1)
 
 Task 3 R-ENUMSWITCH (2026-08-25), AMENDMENT 7 of the Self-Hosted zig1_5

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Refactor std-examples
 
 Status: read-only quality audit evidence. No source changes were made for this document.

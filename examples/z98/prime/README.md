@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Prime Number Example
 
 This example demonstrates algorithmic features of the Z98 bootstrap compiler, including:

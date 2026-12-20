@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # lisp_interpreter_curr — Z98 Example
 
 **Status:** OK (runtime verification 2026-08-06 — see "Runtime status" below)

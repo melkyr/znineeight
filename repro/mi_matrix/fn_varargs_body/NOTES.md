@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # fn_varargs_body — varargs fn bodies via @cVaStart/@cVaArg/@cVaEnd  [4-item compiler gaps plan, Task F5, 2026-08-06]
 
 ## What it tests

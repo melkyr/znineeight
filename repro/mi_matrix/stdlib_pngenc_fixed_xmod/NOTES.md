@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_pngenc_fixed_xmod
 
 GREEN fixture for `sf/src/std_pngenc.zig` `encodeCompressed(img, out, workspace)`.

@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98view on Windows 98/ME
 
 `z98view.exe` is a single no-CRT PE32 executable. It imports KERNEL32, USER32,

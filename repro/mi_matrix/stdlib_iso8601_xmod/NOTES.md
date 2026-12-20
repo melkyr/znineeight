@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_iso8601_xmod — ISO8601 UTC formatting
 
 GREEN fixture for M4C Task 4 (plan: `docs/superpowers/plans/2026-12-07-z98-p5-m4c-publish-apps-plan.md`).

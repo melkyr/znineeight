@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # d31_array_param_for_value_xmod — D31 GREEN control (by-value `for` over parameter)
 
 **Status:** GREEN control. This shape was already correct before F10 and

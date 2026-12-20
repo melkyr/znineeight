@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # tests/analyzers — analyzer fixture corpus (T5)
 
 Source-level fixtures for the four passes in `sf/src/analyzer.zig`. The runner

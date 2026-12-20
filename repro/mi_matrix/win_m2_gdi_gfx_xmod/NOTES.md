@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # win_m2_gdi_gfx_xmod
 
 Purpose: combined-import regression fixture for the P5-M2 Win32 binding owner

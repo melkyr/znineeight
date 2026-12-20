@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # stdlib_wg_transport_xmod
 
 GREEN fixture for `std_wireguard` transport (Phase 1 M6). Canned exchange and

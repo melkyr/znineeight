@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # Z98 Workarounds for Rogue MUD
 
 This document serves as a quick reference for developers working on the Rogue MUD project using the `zig0` bootstrap compiler.

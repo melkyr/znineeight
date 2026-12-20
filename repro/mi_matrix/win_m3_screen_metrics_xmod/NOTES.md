@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # win_m3_screen_metrics_xmod
 
 Purpose: Windows cross/Wine evidence for `std_gdi_capture.screenMetrics`

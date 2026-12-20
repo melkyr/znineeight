@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # z98time — Win9x clock rescue CLI
 
 `z98time.exe` restores a plausible UTC clock on a machine with a dead CMOS

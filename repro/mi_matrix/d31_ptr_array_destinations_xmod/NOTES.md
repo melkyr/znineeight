@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # d31_ptr_array_destinations_xmod — D31 pointer-to-array array-value destinations
 
 **Status:** durable regression coverage for the F10 pointer-to-array array-value

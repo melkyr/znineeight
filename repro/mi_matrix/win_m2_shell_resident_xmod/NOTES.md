@@ -1,3 +1,5 @@
+> **Disclaimer:** Z98 is an independent project and is not affiliated with the official Zig project.
+
 # win_m2_shell_resident_xmod
 
 Purpose: durable repro and regression guard for the P5-M2 Win32 binding
