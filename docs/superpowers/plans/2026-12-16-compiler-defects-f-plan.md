@@ -1,5 +1,9 @@
 # Z98 Compiler Defects F Implementation Plan
 
+**Status:** CLOSED — operator ruling 2026-12-20
+
+Operator ruled this plan finished and closed. Completed work and noted residuals/operator-pending items are accepted; unchecked boxes are SDD bookkeeping, not authorized pending work. Future work requires a new plan. Accepted completion: all F fixes landed and listed defects are closed; residual D21 documentation ledger discrepancy is accepted as documented debt and closed under this ruling.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Implement the thirteen operator-approved compiler-defect F rulings in strict risk order without expanding scope beyond the approved contracts.

@@ -1,5 +1,9 @@
 # Z98 DDraw Unification and App Paint Follow-up Implementation Plan
 
+**Status:** SUPERSEDED / CLOSED — operator ruling 2026-12-20
+
+Operator ruled this plan superseded and closed. No work was performed under this plan; it is superseded by `docs/superpowers/plans/2026-12-20-ddraw-shared-presentation-plan.md`. Do not execute separately. The shared presentation substrate/direct migration plan covers the intended outcomes; unchecked boxes are historical bookkeeping only.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Replace the duplicated DirectDraw7 bindings in `std_ddraw_pal.zig` and `std_gfx_pal.zig` with one shared low-level core, then remove the remaining app-level full-repaint/present cost in z9edit and UnderSanded without changing public APIs, pixels, gameplay, or Win9x compatibility.

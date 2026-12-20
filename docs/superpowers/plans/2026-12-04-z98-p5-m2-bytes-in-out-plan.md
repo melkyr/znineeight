@@ -1,5 +1,9 @@
 # Z98 P5-M2 Bytes In / Bytes Out Implementation Plan
 
+**Status:** CLOSED — operator ruling 2026-12-20
+
+Operator ruled this plan finished and closed. Completed work and noted residuals/operator-pending items are accepted; unchecked boxes are SDD bookkeeping, not authorized pending work. Future work requires a new plan. Accepted completion: implementation and Task 16 review clean; remaining Win98 hardware, MSVC6, throughput/cursor operator closeout items are accepted as operator-pending/deferred and closed under this plan.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Deliver the M2 resident transfer demo: `z98res` tray hub, `z98drop` LAN upload/download, and `z98shot` screenshot export, built from seven new stdlib mechanisms plus a `std_net` TCP extension and a shared Win32 binding-ownership layer.

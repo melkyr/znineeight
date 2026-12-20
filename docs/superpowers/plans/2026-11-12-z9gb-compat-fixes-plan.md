@@ -1,5 +1,9 @@
 # z9gb Commercial-ROM Compatibility Fixes Implementation Plan
 
+**Status:** CLOSED — operator ruling 2026-12-20
+
+Operator ruled this plan finished and closed. Completed work and noted residuals/operator-pending items are accepted; unchecked boxes are SDD bookkeeping, not authorized pending work. Future work requires a new plan. Accepted completion: Task 8.1 complete; Task 9 tilt/rumble work remains documented deferred debt and operator verification is accepted as pending; plan closed under this ruling.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Fix the two proven z9gb defects (missing VBlank IRQ, dynarec backward-patch trap), implement the joypad IRQ and MBC7 (`k_tt`) support, close the gate holes, and re-establish the dynarec performance claim with coverage data.

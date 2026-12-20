@@ -1,5 +1,9 @@
 # Z98 Open Compiler Defects — R/I/F Plan
 
+**Status:** CLOSED — operator ruling 2026-12-20
+
+Operator ruled this plan finished and closed. Completed work and noted residuals/operator-pending items are accepted; unchecked boxes are SDD bookkeeping, not authorized pending work. Future work requires a new plan. Accepted completion: R phase and STOP-R landed; follow-up root-cause/F work completed through `2026-12-16-compiler-defects-f-plan.md`; remaining R/I placeholder bookkeeping is closed under this ruling.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Put durable `repro/mi_matrix` repros for every open compiler defect into the repository first, then establish each upstream root cause sequentially, review shared causes and cross-defect effects, and leave ordered F fix tasks as placeholders awaiting descriptions and operator approval.
