@@ -48,11 +48,6 @@ fn has(body: []const u8, needle: []const u8) bool {
     return false;
 }
 
-fn failReadAll() []const u8 {
-    std.io.write("cache_test: read failed\n");
-    std.os.exit(1);
-    return "";
-}
 
 fn argAt(argv: [*][*]u8, i: usize) []const u8 {
     const p: [*]const u8 = @ptrCast([*]const u8, argv[i]);
@@ -322,7 +317,10 @@ fn runSelftest(work: []const u8) void {
     ck("large_save", cache.saveManifest(work, &large));
     var lstore: [32768]u8 = undefined;
     var lar = arena_mod.init(lstore[0..]);
-    const lraw = file_mod.readAll(&lar, lpath) catch failReadAll();
+    const lraw = file_mod.readAll(&lar, lpath) catch {
+        std.io.write("cache_test: read failed\n");
+        @exit(1);
+    };
     ck("large_gt_4k", lraw.len > 4096);
     ck("large_guard", std.str.indexOf(lraw, "[crc32]") != null);
     var lm: cache.Manifest = undefined;
@@ -388,7 +386,10 @@ fn doAddslot(argc: i32, argv: [*][*]u8, bad_crc: bool) void {
         std.io.write("cache_test: path failed\n");
         std.os.exit(1);
     }
-    const bytes = file_mod.readAll(&ar, path) catch failReadAll();
+    const bytes = file_mod.readAll(&ar, path) catch {
+        std.io.write("cache_test: read failed\n");
+        @exit(1);
+    };
     var crc = state_mod.crc32(bytes);
     if (bad_crc) crc = crc ^ 0xFFFFFFFF;
 

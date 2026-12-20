@@ -42,6 +42,7 @@ var g_mock: mock_http.MockHttp = undefined;
 var g_mock_factory: mock_http.TransportFactory = undefined;
 var g_resp_arena: arena_mod.Arena = undefined;
 var g_factory: http.TransportFactory = undefined;
+var g_empty_buf: [1]u8 = undefined;
 
 fn ck(what: []const u8, cond: bool) void {
     std.io.write(what);
@@ -436,7 +437,7 @@ fn testWikimedia(ar: *arena_mod.Arena) void {
     var st: fetch.FetchState = undefined;
     fetch.initState(&st);
     var client = mkClient(ar, "ops@example.com");
-    const body = fetch.wikimediaFeatured(&client, &cfg, &st, now) catch "";
+    const body = fetch.wikimediaFeatured(&client, &cfg, &st, now) catch g_empty_buf[0..0];
     ck("wikimedia_featured_body", body.len > 0);
     ck("wikimedia_featured_url", hasBytes(urlAt(0), "/featured/2026/12/06"));
     ck("wikimedia_featured_ua", hasBytes(reqAt(0), "User-Agent: Z98Wall/1.0 (ops@example.com)"));
@@ -495,7 +496,7 @@ fn testDownload(ar: *arena_mod.Arena, dir: []const u8) void {
     ck("download_accept", hasBytes(reqAt(0), "Accept: image/jpeg,image/png"));
 
     var rar = arena_mod.init(g_read_buf[0..]);
-    const data = file_mod.readAll(&rar, path) catch "";
+    const data = file_mod.readAll(&rar, path) catch g_empty_buf[0..0];
     ck("download_exact_file", data.len == BIG_BYTES and eq(data, g_big_body[0..BIG_BYTES]));
 
     file_mod.remove(path) catch {};

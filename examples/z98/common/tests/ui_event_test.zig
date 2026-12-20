@@ -592,7 +592,7 @@ pub fn main() void {
     zeroEditBuf();
     const g = gfx.gfxOpen("ui_event_test", 80, 25) catch {
         std.io.write("UI_EVENT_FAIL open\n");
-        std.os.exit(1);
+        @exit(1);
     };
     run(g);
     gfx.gfxClose(g);
