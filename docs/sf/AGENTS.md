@@ -10,9 +10,9 @@
 
 ## 0. Overview
 
-This document defines the roles, responsibilities, methodology, and constraints for AI agents working on the **self‑hosted Z98 compiler** (`zig1`). It supersedes the previous `Agents.md` that governed the C++98 bootstrap (`zig0`) phase. Our working directory will be /sf so we can distinguish ourselves from the zig0 that is under the root so everything is kept normal,
+This document defines the roles, responsibilities, methodology, and constraints for AI agents working on the **self‑hosted Z98 compiler** (`zig1`).
 
-The agent's mission: **implement `zig1` according to the design intent in `sf/docs/initial_design/` and the as-built docs in `sf/docs/tech_docs/`**, in a folder /sf following a 300+ task plan that culminates in a byte‑identical self‑compilation.
+The agent's mission: **implement `zig1` according to the design intent in `sf/docs/initial_design/` and the as-built docs in `sf/docs/tech_docs/`**, following the active plan under `docs/superpowers/plans/` toward a byte‑identical self‑compilation.
 
 ### 0.1 Project Context
 
@@ -34,6 +34,7 @@ The agent's mission: **implement `zig1` according to the design intent in `sf/do
 | `sf/docs/tech_docs/INDEX.md` | As-built pipeline/function cross-reference |
 | `docs/superpowers/specs/` | Approved designs for current work |
 | `docs/superpowers/plans/` | Active tracked implementation plans |
+| `archive/zig0/README.md` | Retired bootstrap `zig0` archive layout and status (not an active input) |
 
 The design-intent corpus (`Design_p2.md`, `*_p2.md`, and related docs) lives in
 `sf/docs/initial_design/`; use `sf/docs/tech_docs/INDEX.md` for the current code layout.
@@ -207,70 +208,7 @@ do not compare emitted C against legacy zig0 output.
 5. **Verification claims must be evidenced.** A subagent claiming "X was verified" must include the evidence (file:line, command output). Unevidenced verification claims are treated as false — per the 2026-07-16 incident where a phase was skipped on a wrong verification claim.
 
 ---
-## 3. Historical Milestone Notes
 
-These sections describe the original implementation sequence; current work
-follows the active plan under `docs/superpowers/plans/`.
-
-### 3.1 Milestone 0: Infrastructure (`src/`)
-
-- Implement `ArenaAllocator`, `TrackingAllocator`.
-- Implement `StringInterner` with FNV‑1a.
-- Implement `DiagnosticCollector`.
-- Create `src/main.zig` with CLI parsing.
-
-**Reference:** `DESIGN.md` 2.1, `Error Handling` 1.
-
-### 3.2 Milestone 1–2: Lexer & Parser
-
-- Follow `LEXER.md` exactly for token kinds and scanning logic.
-- Follow `AST_PARSER.md` for `AstNode` layout and precedence climbing.
-- **Critical**: Implement `--dump-tokens` and `--dump-ast` early for differential testing.
-
-### 3.3 Milestone 3–4: Import Resolution & Type System
-
-- Implement Kahn's algorithm for module sorting (`IMPORT_RESOLUTION_SYMBOL_REGISTRATION.md` 3).
-- Implement `TypeRegistry` and dependency graph (`TYPE_SYSTEM.md` 2, 3).
-- **Risk Area**: Cycle detection and layout computation. Write exhaustive unit tests.
-
-### 3.4 Milestone 5: Semantic Analysis
-
-- Implement `ResolvedTypeTable` and `CoercionTable` (`TYPE_SYSTEM.md` 4, 5).
-- Implement `ComptimeEval` for `@sizeOf` and constant folding (`TYPE_SYSTEM.md` 8).
-- Validate against `eval.zig` and `mud.zig`.
-
-### 3.5 Milestone 6: Static Analyzers
-
-- Implement the four analyzers per `STATIC_ANALYZERS.md`.
-- Use `StateMap` with delta‑linked parents for flow‑sensitive analysis.
-- **Memory**: Reset `scratch` arena between functions.
-
-### 3.6 Milestone 7: LIR Lowering
-
-- Implement `LirLowerer` per `AST_LIR_Lowering.md`.
-- Handle defer/errdefer, TCO pattern, and tagged union switches carefully.
-- Validate with targeted fixtures, `--dump-c89`, and `--markers`; `--dump-lir`
-  is a dead flag constant and is not a supported CLI mode.
-
-### 3.7 Milestone 8: C89 Emission
-
-- Implement `C89Emitter` per `LIR_C89_Emission.md`.
-- C89 identifiers are produced by the mangler (keyword escape + collision
-  handling); keep the historical MSVC 6 31-character concern in mind.
-- Do **not** emit `#line` directives. Generated-C debugging uses the symbol/line
-  sidecar design, not `#line`.
-- Test generated C with the canonical `gcc -m32 -std=c89` flag set from
-  `docs/sf/QUICK_REF.md` (including `-Wno-long-long`), not a stricter dialect.
-
-
-### 3.8 Milestone 9: Integration & Self‑Hosting (historical)
-
-- Wire all passes in `main.zig`.
-- Compile `zig1` with `zig0` to produce `zig1.exe` (via cross‑compilation).
-- Compile `zig1` with `zig1.exe` to produce `zig2.exe`.
-- Verify byte‑identical `zig1.exe` and `zig2.exe`.
-
----
 
 ## 4. Communication Protocol for Human Developers
 
@@ -328,8 +266,8 @@ All code submissions must include:
 
 ### 6.1 Reference Programs
 
-Current examples live under `examples/z98/`; `examples/zig0/` is legacy oracle
-material only.
+Current reference programs live under `examples/z98/`. Retired bootstrap examples
+are preserved in the `zig0` archive (see `archive/zig0/README.md`).
 
 | Program | Tests |
 |---------|-------|
@@ -342,27 +280,11 @@ material only.
 
 ---
 
-## 7. Appendix: Key Differences from Bootstrap Phase (historical)
-
-| Aspect | Bootstrap (`zig0` in C++98) | Self‑Hosted (`zig1` in Z98) |
-|--------|-----------------------------|------------------------------|
-| **Language** | C++98 | Z98 (Zig subset) |
-| **AST** | `ASTNode` with pointer union | Flat `AstNode` (24 bytes) with index children |
-| **Type System** | Mutable `TYPE_PLACEHOLDER` | Immutable types + Kahn's algorithm |
-| **Parser** | Recursive Pratt parser | Precedence climbing (bounded recursion) |
-| **IR** | Ad‑hoc lifting during codegen | Explicit LIR lowering pass |
-| **Error Handling** | Mixed `abort()` and recovery | Unified `DiagnosticCollector` |
-| **Memory** | Arena per `CompilationUnit` | Three‑arena hierarchy (`permanent`, `module`, `scratch`) |
-| **Build** | `Makefile.legacy` with C++ compiler | `zig0` compiling `zig1.zig` |
-
----
-
----
 
 ## 8. Session Memory Persistence
 
 Use the `mnemoria` CLI; the old `memory_recall`/`memory_remember` plugin API is
-retired.
+retired. This section is the canonical memory convention reference.
 
 ### 8.1 Session Start
 
@@ -449,24 +371,29 @@ bash scripts/seed/archive_seed.sh <zig1_binary> <gen_dir> release/seed/zig1-seed
 
 ### 9.3 Manual Build Commands
 
-There is no manual zig0 build path. Use the seed recipe above; the resulting
-`<out_dir>/zig1_5_clean` is the compiler under test. `--dump-c89` requires a
-pre-created output directory.
+There is no manual bootstrap build path; retired `zig0` material is preserved in
+`archive/zig0/` (see `archive/zig0/README.md`). Use the seed recipe above; the
+resulting `<out_dir>/zig1_5_clean` is the compiler under test. `--dump-c89`
+requires a pre-created output directory.
 
 ### 9.4 Seed Model + Bootstrap-Staging Constraint (SEEDMIG)
 
 `zig1` is rebuildable **zig0-independently** from the committed rotating seed
 `release/seed/zig1-seed.tgz` (tracked; provenance in
-`release/seed/CHANGELOG.md`). Current seed is **v179**:
+`release/seed/CHANGELOG.md`). Current seed is **v183**:
 
-- archive md5 `9940562fcdab764d93936161f02e8723`
-- `gen/` 48 `.c` + 49 `.h` (13,157,639 bytes)
-- `lib/` 122 std `.zig` (std.zig + 121 `std_*.zig`) + `lib/manifest.md5` (manifest md5 `4724886c434960d12b084cbfc66bc62d`)
-- archived binary = fixed point `0e78817e97d520355ea13406a38c5637`
+- archive md5 `87cc316158d6f5c59240387a04c43cda`
+- Win9x companion zip `release/seed/zig1_seed_w9.zip` md5 `d458c3babcb71ae0869765dd2f075811`
+- `gen/` 48 `.c` + 49 `.h` (13,488,153 bytes)
+- `lib/` 130 std `.zig` + `lib/manifest.md5` (manifest md5 `c4d2cc2d2b3cbc662dd9f3d033cb75f0`)
+- archived binary = fixed point `f6f7fc8adecc6c38802e2acfa04000aa`
+- fixture pin: 532 dirs
 - `runtime/` contains `zig_compat.h`, `zig_runtime.h`, `zig_special_types.h`,
   `zig_runtime.c`, `zig_pal.c`, `zig_nocrt.c`; no `net_prelude.h`
 
 The archived binary and self-emission fixed point are the same compiler state.
+Retired bootstrap `zig0` material lives in `archive/zig0/` (see
+`archive/zig0/README.md`); it is not an active build or test input.
 
 **Bootstrap-staging constraint** — a seed can only compile `sf/src` written in
 the subset it already understands:
@@ -492,11 +419,11 @@ seed at closeout via `scripts/seed/archive_seed.sh`."
 
 **Flag-set rule (binding):** every `gcc -c` MUST be
 `gcc -m32 -std=c89 -O0 -Wall -Wno-long-long -Wno-pointer-sign -Wno-implicit-function-declaration -I <inc>`
-— fixed point `9b0f17fb…` reproduces only with `-Wall`. Link set for
+— fixed point `f6f7fc8a…` reproduces only with `-Wall`. Link set for
 self-emission C89: `zig_runtime.c` + `zig_pal.c` + `c_exit.c` (plus
 `zig_nocrt.c` when `ZIG_NO_CRT` is used). `-Wextra -O3 -fsyntax-only` is a
 separate verification gate, never the build command. Exact recipes are in
-`release/seed/SEED_README.txt`.
+`release/seed/zig1-seed.tgz::zig1-seed/SEED_README.txt`.
 
 
 ---
@@ -620,50 +547,3 @@ Same gates apply: self-host build 0 errors + man/gol/mud/lisp `--dump-c89`
 byte-identical (or oracle-correct) + per-stage verification STOP.
 
 **End of Guidelines.** Agents are expected to internalize this document and the entire `docs/sf/` + `sf/docs/` corpus before beginning implementation. Memory persistence (Section 8) is mandatory every session.
-
-
-## 9. Mnemoria Memory Store
-
-Memories are stored using `mnemoria` CLI. Store at `.opencode/memory/`.
-
-### Agent Conventions
-
-| agent_name | Purpose |
-|---|---|
-| `legacy-zni` | Pre-migration memories from old logfmt system |
-| `legacy-deleted` | Previously deleted memories, retained for reference |
-
-### Type Mapping
-
-| memory type | mnemonia entry_type |
-|---|---|
-| learning | discovery |
-| decision | decision |
-| plan | intent |
-| blocker | problem |
-| pattern | pattern |
-| context | discovery |
-| preference | discovery |
-
-### Usage
-
-```bash
-# Search legacy memories
-mnemoria --path .opencode/memory search --agent legacy-zni "keyword"
-
-# Ask about legacy memories (RAG)
-mnemoria --path .opencode/memory ask "What patterns exist?"
-
-# View recent timeline
-mnemoria --path .opencode/memory timeline --limit 10
-
-# Add new memory
-mnemoria --path .opencode/memory add \
-  --agent my-agent \
-  --type discovery \
-  --summary "Brief description" \
-  "Detailed content here"
-
-# Get stats
-mnemoria --path .opencode/memory stats
-```
