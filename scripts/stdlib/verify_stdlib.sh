@@ -6,7 +6,8 @@
 #
 # usage: verify_stdlib.sh <zig1> [<dir>...]
 #
-#   <zig1>    seed-built `zig1_5_clean` (NEVER a zig0-built compiler).
+#   <zig1>    required seed-built `zig1_5_clean` (NEVER a zig0-built
+#             compiler); no default path is assumed.
 #   <dir>...  optional explicit fixture dirs, forwarded verbatim to the
 #             harness. With no dirs, the harness discovers every
 #             `repro/mi_matrix/stdlib_*/` and every `stdlib_test/*/`.
@@ -32,8 +33,13 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-ZIG1="${1:-/tmp/fx_subfolder/zig1}"
-shift || true
+if [ "$#" -lt 1 ] || [ -z "${1:-}" ]; then
+  echo "usage: verify_stdlib.sh <zig1> [<dir>...]" >&2
+  echo "STDLIB GATE FAILED: missing compiler argument (no default compiler path)" >&2
+  exit 1
+fi
+ZIG1="$1"
+shift
 
 if [ ! -x "$ZIG1" ]; then
   echo "STDLIB GATE FAILED: zig1 '$ZIG1' is not executable"

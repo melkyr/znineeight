@@ -16,7 +16,8 @@
 # wrappers are available. No EXE/OBJ/log is placed in the source tree.
 #
 # Env:
-#   ZIG  seed v183 (P5M5 post-audit stdlib batch) compiler (default /tmp/fpe2_seed/zig1_5_clean)
+#   ZIG  required seed v183 (P5M5 post-audit stdlib batch) compiler path
+#        (no default; set ZIG=/path/to/zig1_5_clean)
 #   KIT  output directory (default <repo>/lin_bin/p5_all_kit)
 #
 # Run from anywhere. Exit non-zero on generation or build failure.
@@ -25,7 +26,7 @@ set -u
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-ZIG="${ZIG:-/tmp/fpe2_seed/zig1_5_clean}"
+ZIG="${ZIG:-}"
 KIT="${KIT:-$ROOT/lin_bin/p5_all_kit}"
 BUILD="$KIT/.build"
 SRC="$KIT/src"
@@ -36,6 +37,10 @@ fail() {
     exit 1
 }
 
+if [ -z "$ZIG" ]; then
+    echo "usage: ZIG=/path/to/seed-built/zig1_5_clean [KIT=<dir>] sh scripts/win32_cross/prepare_p5_all_kit.sh" >&2
+    fail "ZIG is required (no default compiler path)"
+fi
 [ -x "$ZIG" ] || fail "compiler not found or not executable: $ZIG"
 case "$KIT" in
     ""|"/"|".") fail "refusing unsafe KIT path: '$KIT'" ;;

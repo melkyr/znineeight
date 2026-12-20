@@ -4,9 +4,9 @@
 # Builds + runs the committed closeout demos of the two upgraded programs and
 # asserts canonical byte-identity against their committed goldens:
 #   phase A (lisp_interpreter_upgraded):  A1 build  A2 canonical feed  A3 demo
-#   feed (masked (address) line)  A4 export symbol gate  A5 zig0 note (echo)
+#   feed (masked (address) line)  A4 export symbol gate  A5 bootstrap note (echo)
 #   phase B (rogue_mud_upgraded):         B1 build  B2 q feed  B3 move feed
-#   B4 demo feed  B5 export symbol gates  B6 net variant  B7 zig0 note (echo)
+#   B4 demo feed  B5 export symbol gates  B6 net variant  B7 bootstrap note (echo)
 #   phase C (std-lib runtime gate):       C1 all discovered stdlib_*_xmod /
 #   stdlib_test/* fixtures build+link+run and match their committed
 #   expected.txt/expected.rc goldens (scripts/stdlib/verify_stdlib.sh)
@@ -14,17 +14,28 @@
 # Every dump for the rogue program (and the net variant) runs from the rogue
 # program's own directory CWD (its module resolution is CWD-relative — dumping
 # demo/net_main.zig from the repo root fails error[3048]). A5/B7 are echo-only
-# notes per Global Constraints AMENDMENT 2: NO sf/build/zig0 build is ever
-# attempted against an examples/z98 entrypoint.
+# notes per Global Constraints AMENDMENT 2: NO bootstrap-era zig0 build is ever
+# attempted against an examples/z98 entrypoint (retired bootstrap examples stay
+# archived under archive/zig0/examples/zig0/).
 #
-# Usage: bash scripts/closeout/verify_upgraded.sh [<zig1>]
-# Defaults: <zig1> = /tmp/fx_subfolder/zig1 (reference compiler).
+# Usage: bash scripts/closeout/verify_upgraded.sh <zig1>
+#        (or set ZIG1=/path/to/seed-built/zig1_5_clean)
+# <zig1> is required; no default compiler path is assumed.
 # Exit 0 on full pass (prints CLOSEOUT OK); exit 1 on first failure
 # (prints CLOSEOUT FAILED:<phase>).
 set -u
 
 ROOT=${ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}
-ZIG1=${1:-/tmp/fx_subfolder/zig1}
+ZIG1=${1:-${ZIG1:-}}
+if [ -z "$ZIG1" ]; then
+    echo "usage: bash scripts/closeout/verify_upgraded.sh <zig1>" >&2
+    echo "CLOSEOUT FAILED:usage(missing-zig1)" >&2
+    exit 1
+fi
+if [ ! -x "$ZIG1" ]; then
+    echo "CLOSEOUT FAILED:zig1-not-executable($ZIG1)" >&2
+    exit 1
+fi
 INCLUDE="$ROOT/sf/src/include"
 ZIGRUNTIME="$INCLUDE/zig_runtime.c"
 ZIGPAL="$INCLUDE/zig_pal.c"
@@ -207,11 +218,11 @@ build_prog "$ROOT" "examples/z98/lisp_interpreter_upgraded/main.zig" A4
 assert_export A4 "$W/A4" alloc_value
 echo "PASS A4 (export symbol gate: source-name alloc_value, no zF_ mangling)"
 
-echo "    A5 NOTE (echo-only, NO sf/build/zig0 build): Global Constraints AMENDMENT 2 —"
-echo "    zig0 compiles ONLY the examples/zig0 set; NO zig0 build is attempted against any"
+echo "    A5 NOTE (echo-only, NO bootstrap-era zig0 build): Global Constraints AMENDMENT 2 —"
+echo "    retired zig0 targeted only archive/zig0/examples/zig0/; NO zig0 build is attempted against any"
 echo "    examples/z98 entrypoint. lisp_interpreter_upgraded zig1-superset C1 construct"
-echo "    sites: eval.zig:45 / builtins.zig:142 (tag ==; would not parse under zig0)."
-echo "PASS A5 (documented zig0-incompatibility note)"
+echo "    sites: eval.zig:45 / builtins.zig:142 (tag ==; unsupported by zig0)."
+echo "PASS A5 (documented bootstrap-era zig0-incompatibility note)"
 
 # ---------------------------------------------------------------------------
 echo "== phase B: rogue_mud_upgraded (dumps from rogue dir CWD) =="
@@ -305,12 +316,12 @@ fi
 echo "    B6: port 4000 clear after the run (no leftover listener, no pkill)"
 echo "PASS B6 (net variant: server stdout golden + port discipline)"
 
-echo "    B7 NOTE (echo-only, NO sf/build/zig0 build): Global Constraints AMENDMENT 2 —"
-echo "    zig0 compiles ONLY the examples/zig0 set; NO zig0 build is attempted against any"
+echo "    B7 NOTE (echo-only, NO bootstrap-era zig0 build): Global Constraints AMENDMENT 2 —"
+echo "    retired zig0 targeted only archive/zig0/examples/zig0/; NO zig0 build is attempted against any"
 echo "    examples/z98 entrypoint. rogue_mud_upgraded zig1-superset C1 construct sites:"
 echo "    lib/combat.zig:32 / lib/pathfinding.zig:83 / lib/scenario.zig:241+253 / ui.zig:192+196"
-echo "    (tag ==; would not parse under zig0)."
-echo "PASS B7 (documented zig0-incompatibility note)"
+echo "    (tag ==; unsupported by zig0)."
+echo "PASS B7 (documented bootstrap-era zig0-incompatibility note)"
 
 # ---------------------------------------------------------------------------
 echo "== phase C: std-lib runtime gate (all discovered fixtures) =="
@@ -326,14 +337,14 @@ echo "A1 lisp build ................ PASS"
 echo "A2 canonical feed (96654b39) . PASS"
 echo "A3 demo feed (masked (addr))  PASS"
 echo "A4 export symbol gate ........ PASS"
-echo "A5 zig0 note (echo-only) ..... PASS"
+echo "A5 bootstrap note (echo-only)  PASS"
 echo "B1 rogue build ............... PASS"
 echo "B2 canonical q (3fb6709e) .... PASS"
 echo "B3 canonical move (19a16722) . PASS"
 echo "B4 demo feed (ad947e1e) ...... PASS"
 echo "B5 export symbol gates ....... PASS"
 echo "B6 net variant (17c95831) .... PASS"
-echo "B7 zig0 note (echo-only) ..... PASS"
+echo "B7 bootstrap note (echo-only)  PASS"
 echo "C1 stdlib runtime gate ....... PASS"
 echo "CLOSEOUT OK"
 exit 0
