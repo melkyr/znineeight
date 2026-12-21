@@ -521,33 +521,33 @@ fn runPresentTest(g: *gfx.Gfx) bool {
     }
     if (!reportPresent(g, "request", 2, 1, 1, 0)) ok = false;
 
-    std_cell.surfaceFillRect(&surf, 2, 2, 10, 4, 8, 8);
-    if (!gfx.gfxPresentCells(g, &surf)) {
-        io.write("FAIL - present fill_same\n");
-        return false;
-    }
-    if (!reportPresent(g, "fill_same", 3, 1, 1, 4)) ok = false;
-
-    std_cell.surfaceFillRect(&surf, 2, 2, 10, 4, 15, 4);
-    if (!gfx.gfxPresentCells(g, &surf)) {
-        io.write("FAIL - present fill_border\n");
-        return false;
-    }
-    if (!reportPresent(g, "fill_border", 4, 1, 1, 8)) ok = false;
-
     std_cell.surfaceClear(&surf, 8);
     if (!gfx.gfxPresentCells(g, &surf)) {
         io.write("FAIL - present clear\n");
         return false;
     }
-    if (!reportPresent(g, "clear", 5, 1, 1, 28)) ok = false;
+    if (!reportPresent(g, "clear", 3, 1, 1, 20)) ok = false;
 
     _ = gfx.gfxCellRestore(g);
     if (!gfx.gfxPresentCells(g, &surf)) {
         io.write("FAIL - present restore\n");
         return false;
     }
-    if (!reportPresent(g, "restore", 6, 1, 2, 48)) ok = false;
+    if (!reportPresent(g, "restore", 4, 1, 2, 40)) ok = false;
+
+    std_cell.surfaceFillRect(&surf, 2, 2, 10, 4, 8, 8);
+    if (!gfx.gfxPresentCells(g, &surf)) {
+        io.write("FAIL - present fill_same\n");
+        return false;
+    }
+    if (!reportPresent(g, "fill_same", 5, 1, 2, 44)) ok = false;
+
+    std_cell.surfaceFillRect(&surf, 2, 2, 10, 4, 15, 4);
+    if (!gfx.gfxPresentCells(g, &surf)) {
+        io.write("FAIL - present fill_border\n");
+        return false;
+    }
+    if (!reportPresent(g, "fill_border", 6, 1, 2, 48)) ok = false;
 
     return ok;
 }

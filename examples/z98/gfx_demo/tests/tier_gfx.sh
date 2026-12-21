@@ -435,10 +435,10 @@ else
         grep -qx 'ok - present first presents=1 clean_skips=0 forced_presents=0 fill_calls=0' "$PRESENT_LOG" || PRESENT_OK=0
         grep -qx 'ok - present clean presents=1 clean_skips=1 forced_presents=0 fill_calls=0' "$PRESENT_LOG" || PRESENT_OK=0
         grep -qx 'ok - present request presents=2 clean_skips=1 forced_presents=1 fill_calls=0' "$PRESENT_LOG" || PRESENT_OK=0
-        grep -qx 'ok - present fill_same presents=3 clean_skips=1 forced_presents=1 fill_calls=4' "$PRESENT_LOG" || PRESENT_OK=0
-        grep -qx 'ok - present fill_border presents=4 clean_skips=1 forced_presents=1 fill_calls=8' "$PRESENT_LOG" || PRESENT_OK=0
-        grep -qx 'ok - present clear presents=5 clean_skips=1 forced_presents=1 fill_calls=28' "$PRESENT_LOG" || PRESENT_OK=0
-        grep -qx 'ok - present restore presents=6 clean_skips=1 forced_presents=2 fill_calls=48' "$PRESENT_LOG" || PRESENT_OK=0
+        grep -qx 'ok - present clear presents=3 clean_skips=1 forced_presents=1 fill_calls=20' "$PRESENT_LOG" || PRESENT_OK=0
+        grep -qx 'ok - present restore presents=4 clean_skips=1 forced_presents=2 fill_calls=40' "$PRESENT_LOG" || PRESENT_OK=0
+        grep -qx 'ok - present fill_same presents=5 clean_skips=1 forced_presents=2 fill_calls=44' "$PRESENT_LOG" || PRESENT_OK=0
+        grep -qx 'ok - present fill_border presents=6 clean_skips=1 forced_presents=2 fill_calls=48' "$PRESENT_LOG" || PRESENT_OK=0
         if [ "$PRESENT_RC" -eq 0 ] && [ "$PRESENT_OK" -eq 1 ]; then
             pass_case "present/clear shared work sequence + pinned GfxWork mirror mapping"
         else
