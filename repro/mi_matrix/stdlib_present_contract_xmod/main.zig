@@ -52,8 +52,8 @@ fn sinkPresent(ctx_arg: *void, surface: *std_cell.Surface) bool {
 
 pub fn main() void {
     ck(std_present.GLYPH_CACHE_SLOTS == 8192, "glyph slots constant");
-    ck(std_present.GLYPH_ENTRY_BYTES == 256, "glyph entry bytes constant");
-    ck(std_present.GLYPH_CACHE_BYTES == 2097152, "glyph cache bytes constant");
+    ck(std_present.GLYPH_ENTRY_BYTES == 512, "glyph entry bytes constant");
+    ck(std_present.GLYPH_CACHE_BYTES == 4194304, "glyph cache bytes constant");
     ck(std_present.GLYPH_CACHE_BYTES ==
         std_present.GLYPH_CACHE_SLOTS * std_present.GLYPH_ENTRY_BYTES, "glyph cache product");
 

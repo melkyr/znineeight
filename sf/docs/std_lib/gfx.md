@@ -292,16 +292,18 @@ pub fn gfxCellSink(g: *Gfx, out: *std_present.CellSink) void;
 - **`gfxCellSink`** fills a `std_present.CellSink` whose `present_fn` calls
   `gfxPresentCells` and whose `scroll_fn` calls `gfxScrollCells` (used by
   `std_ui.uiDrawShared` adapters).
-- **Glyph cache**: cell-`Gfx`-owned, lazily allocated `2 MiB` through
-  `std_gpa.Gpa` (`8192` slots × `256`-byte entries, palette-key direct-mapped
-  via `std_present.glyphSlot`), storing precomposed 16-bit palette-index pixels
-  for ASCII 32..126 and palette indices 0..15. It is opened lazily on the first
-  windowed shared present, invalidated on open/theme/glyph-atlas rebuild and
-  close, and freed on `gfxClose`. It is used only when `cw<=8 && ch<=16`;
-  allocation failure, metrics beyond 8×16, `Z98_GFX_NO_GLYPH_CACHE=1`, or
-  `Z98_GFX_FORCE_TEXT_FALLBACK=1` fall back to the existing atlas/run or
-  per-glyph text path. `PresenterStats` reports `glyph_cache_hits`,
-  `glyph_cache_misses`, and `glyph_blits`.
+- **Glyph cache**: cell-`Gfx`-owned, lazily allocated `4 MiB` through
+  `std_gpa.Gpa` (`8192` slots × `512`-byte entries, palette-key direct-mapped
+  via `std_present.glyphSlot`), storing precomposed exact 32bpp BGRX pixels for
+  ASCII 32..126 and palette indices 0..15. Rows are bulk-copied from cache
+  entries into the existing 32bpp run DIB. Cache data and key-tag state are
+  both lazy GPA-owned allocations under the cell `Gfx` owner. The cache is
+  opened lazily on the first windowed shared present, invalidated on
+  open/theme/glyph-atlas rebuild and close, and freed on `gfxClose`. It is used
+  only when `cw<=8 && ch<=16`; allocation failure, metrics beyond 8×16,
+  `Z98_GFX_NO_GLYPH_CACHE=1`, or `Z98_GFX_FORCE_TEXT_FALLBACK=1` fall back to
+  the existing atlas/run or per-glyph text path. `PresenterStats` reports
+  `glyph_cache_hits`, `glyph_cache_misses`, and `glyph_blits`.
 - **`GfxWork` mirror mapping** (`gfxTestWork` / `gfxTestWorkReset`) is fixed:
   `presents=PresenterStats.presents`, `clean_skips=clean_skips`,
   `forced_presents=forced_presents`, `fill_calls=fill_calls`,

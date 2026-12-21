@@ -16,7 +16,7 @@
 // indices `fg`/`bg` in 0..15. Out-of-domain characters normalize to `'?'` and
 // palette bytes are masked to their low nibble before hashing. `glyphSlot`
 // folds the palette-key domain into `GLYPH_CACHE_SLOTS` deterministic
-// direct-mapped slots; `GLYPH_CACHE_BYTES` is slots * entry bytes (2 MiB).
+// direct-mapped slots; `GLYPH_CACHE_BYTES` is slots * entry bytes (4 MiB).
 
 const std_cell = @import("std_cell.zig");
 
@@ -51,8 +51,8 @@ pub const PresenterStats = struct {
 };
 
 pub const GLYPH_CACHE_SLOTS: usize = 8192;
-pub const GLYPH_ENTRY_BYTES: usize = 256;
-pub const GLYPH_CACHE_BYTES: usize = 2097152;
+pub const GLYPH_ENTRY_BYTES: usize = 512;
+pub const GLYPH_CACHE_BYTES: usize = 4194304;
 
 pub const CellSink = struct {
     ctx: *void,

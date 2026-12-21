@@ -26,7 +26,7 @@ Glyph-cache keys are `(ch, fg, bg)` with ASCII `ch` in `32..126` and palette
 indices `fg`/`bg` in `0..15`. Out-of-domain characters normalize to `'?'` and
 palette bytes are masked to their low nibble before hashing. `glyphSlot` maps
 the compact palette key deterministically into `GLYPH_CACHE_SLOTS` direct-mapped
-slots. `GLYPH_CACHE_BYTES` is `GLYPH_CACHE_SLOTS * GLYPH_ENTRY_BYTES` (2 MiB).
+slots. `GLYPH_CACHE_BYTES` is `GLYPH_CACHE_SLOTS * GLYPH_ENTRY_BYTES` (4 MiB).
 
 ## Quick start
 
@@ -103,18 +103,18 @@ documented in the shared presentation spec.
 
 **Purpose** — maximum bytes per precomposed glyph-cache entry.
 
-**Signature** — `pub const GLYPH_ENTRY_BYTES: usize = 256;`
+**Signature** — `pub const GLYPH_ENTRY_BYTES: usize = 512;`
 
-**Gotchas** — 8x16 pixels at 16 bits per pixel; presenter fallback applies when
-glyph metrics exceed the cache entry budget.
+**Gotchas** — 8x16 pixels at 32 bits per pixel (precomposed BGRX); presenter
+fallback applies when glyph metrics exceed the cache entry budget.
 
 ### `GLYPH_CACHE_BYTES`
 
 **Purpose** — total byte size of the full glyph cache.
 
-**Signature** — `pub const GLYPH_CACHE_BYTES: usize = 2097152;`
+**Signature** — `pub const GLYPH_CACHE_BYTES: usize = 4194304;`
 
-**Gotchas** — equals `GLYPH_CACHE_SLOTS * GLYPH_ENTRY_BYTES` (2 MiB).
+**Gotchas** — equals `GLYPH_CACHE_SLOTS * GLYPH_ENTRY_BYTES` (4 MiB).
 
 ### `CellSink`
 
