@@ -397,13 +397,15 @@ public_core=$((by_path - pal_files - data_files))
 # S10 freeze gate-count ruling: baseline 122 -> 130 accounts only for the
 # eight plan-authorized P5M5 new modules (std_xml, std_flow, std_html,
 # std_ui_keys, std_dav, std_ws, std_rss, std_epub); no other count changes.
-# Expected: std files 130, std_*.zig 129, reexports 17, by-path 112,
-# public/core 94, PAL modules 17, data modules 1.
-[ "$std_files" -eq 130 ] || fail "§11 count overflow: std files = $std_files (expected 130)"
-[ "$std_star" -eq 129 ] || fail "§11 count overflow: std_*.zig = $std_star (expected 129)"
+# DDraw C1 adds std_cell (no re-export): 130 -> 131 std files, 129 -> 130
+# std_*.zig, 112 -> 113 by-path, 94 -> 95 public/core.
+# Expected: std files 131, std_*.zig 130, reexports 17, by-path 113,
+# public/core 95, PAL modules 17, data modules 1.
+[ "$std_files" -eq 131 ] || fail "§11 count overflow: std files = $std_files (expected 131)"
+[ "$std_star" -eq 130 ] || fail "§11 count overflow: std_*.zig = $std_star (expected 130)"
 [ "$reexports" -eq 17 ] || fail "§11 count drift: std.zig re-exports = $reexports (expected 17)"
-[ "$by_path" -eq 112 ] || fail "§11 count overflow: by-path modules = $by_path (expected 112)"
-[ "$public_core" -eq 94 ] || fail "§11 count overflow: by-path public/core = $public_core (expected 94)"
+[ "$by_path" -eq 113 ] || fail "§11 count overflow: by-path modules = $by_path (expected 113)"
+[ "$public_core" -eq 95 ] || fail "§11 count overflow: by-path public/core = $public_core (expected 95)"
 [ "$pal_files" -eq 17 ] || fail "§11 count drift: *_pal modules = $pal_files (expected 17)"
 [ "$data_files" -eq 1 ] || fail "§11 count drift: std_rootca_data modules = $data_files (expected 1)"
 
