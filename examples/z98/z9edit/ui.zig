@@ -6,6 +6,7 @@
 // status bar. The shell never leaks a raw vtable or a Win32 handle.
 
 const gfx = @import("std_gfx.zig");
+const std_cell = @import("std_cell.zig");
 const arena_mod = @import("std_arena.zig");
 const time_mod = @import("std_time.zig");
 const buffer = @import("buffer.zig");
@@ -21,9 +22,15 @@ const TAB_W: u32 = 8;
 const TITLE_MAX: usize = 200;
 const LINE_MAX: usize = 256;
 const TOK_MAX: usize = 256;
-const RUN_MAX: usize = 512;
 const STATUS_MAX: usize = 220;
 const IDLE_MS: u32 = 2000;
+// Retained surface capacity matches std_gfx's 200x100 grid ceiling. Buffers
+// start at the 80x25 editor size and grow from the arena only on a larger
+// resize.
+const INIT_COLS: u32 = 80;
+const INIT_ROWS: u32 = 25;
+const MAX_COLS: u32 = 200;
+const MAX_ROWS: u32 = 100;
 
 const COL_BG: gfx.Color = 0;
 const COL_FG: gfx.Color = 2;
@@ -70,6 +77,12 @@ const UiImpl = struct {
     ub_valid: bool,
     ub_ch: u8,
     ub_line: usize,
+    surface: std_cell.Surface,
+    front_cells: [*]std_cell.Cell,
+    back_cells: [*]std_cell.Cell,
+    cell_cap: usize,
+    surface_ready: bool,
+    scroll_shown: usize,
 };
 
 // Opaque to main.zig: one pointer to the private state.
@@ -198,7 +211,6 @@ fn refreshTitle(st: *UiImpl) void {
 fn markEdited(st: *UiImpl) void {
     st.last_edit_ms = time_mod.ticksMs();
     st.edit_pending = true;
-    st.dirty = true;
     refreshTitle(st);
 }
 
@@ -444,13 +456,11 @@ fn doSave(st: *UiImpl) void {
         // is not fatal: keep the buffer dirty and tell the status bar. The
         // next Ctrl+S retries; a successful save clears the message.
         st.save_failed = true;
-        st.dirty = true;
         return;
     };
     st.save_failed = false;
     rebuildIdents(st);
     refreshTitle(st);
-    st.dirty = true;
 }
 
 fn handleCommand(st: *UiImpl, c_in: u8) bool {
@@ -499,11 +509,52 @@ fn cycleTheme(st: *UiImpl) void {
     } else {
         next = .white;
     }
-    _ = gfx.gfxSetTheme(st.g, next);
-    st.dirty = true;
+    if (!gfx.gfxSetTheme(st.g, next)) return;
+    std_cell.surfaceInvalidateAll(&st.surface);
+    gfx.gfxInvalidateAll(st.g);
 }
 
-fn handleKey(st: *UiImpl, ev: *const gfx.Event) bool {
+const KeySnap = struct {
+    caret: usize,
+    anchor: usize,
+    scroll: usize,
+    edit_gen: u64,
+    save_failed: bool,
+    theme: gfx.Theme,
+    err: u8,
+};
+
+fn keySnap(st: *UiImpl) KeySnap {
+    return KeySnap{
+        .caret = st.caret,
+        .anchor = st.anchor,
+        .scroll = st.scroll,
+        .edit_gen = buffer.bufEditGen(st.b),
+        .save_failed = st.save_failed,
+        .theme = gfx.gfxGetTheme(st.g),
+        .err = st.err,
+    };
+}
+
+fn keySnapDiff(a: KeySnap, b: KeySnap) bool {
+    if (a.caret != b.caret) return true;
+    if (a.anchor != b.anchor) return true;
+    if (a.scroll != b.scroll) return true;
+    if (a.edit_gen != b.edit_gen) return true;
+    if (a.save_failed != b.save_failed) return true;
+    if (a.theme != b.theme) return true;
+    if (a.err != b.err) return true;
+    return false;
+}
+
+fn handleKey(st: *UiImpl, ev: *const gfx.Event, changed: *bool) bool {
+    const before = keySnap(st);
+    const cont = handleKeyRaw(st, ev);
+    changed.* = keySnapDiff(before, keySnap(st));
+    return cont;
+}
+
+fn handleKeyRaw(st: *UiImpl, ev: *const gfx.Event) bool {
     const ctrl = (ev.mods & 2) != 0;
     const shift = (ev.mods & 1) != 0;
     if (ctrl) {
@@ -615,21 +666,20 @@ fn pointToCaret(st: *UiImpl, x: u32, y: u32) void {
     ensureVisible(st);
 }
 
-fn handleMouse(st: *UiImpl, ev: *const gfx.Event) void {
+fn handleMouse(st: *UiImpl, ev: *const gfx.Event, changed: *bool) void {
+    const c0 = st.caret;
+    const a0 = st.anchor;
+    const s0 = st.scroll;
     if (ev.kind == .mouse_down) {
         pointToCaret(st, ev.x, ev.y);
         st.anchor = st.caret;
         st.dragging = true;
-        return;
-    }
-    if (ev.kind == .mouse_move) {
+    } else if (ev.kind == .mouse_move) {
         if (st.dragging) pointToCaret(st, ev.x, ev.y);
-        return;
-    }
-    if (ev.kind == .mouse_up) {
+    } else if (ev.kind == .mouse_up) {
         st.dragging = false;
-        return;
     }
+    changed.* = c0 != st.caret or a0 != st.anchor or s0 != st.scroll;
 }
 
 pub fn uiInit(arena: *arena_mod.Arena, g: *gfx.Gfx, b: *buffer.GapBuffer, path: []const u8) UiError!*UiState {
@@ -662,6 +712,20 @@ pub fn uiInit(arena: *arena_mod.Arena, g: *gfx.Gfx, b: *buffer.GapBuffer, path: 
     st.ub_valid = false;
     st.ub_ch = 0;
     st.ub_line = 0;
+    const init_cells: usize = @intCast(usize, INIT_COLS * INIT_ROWS);
+    const cell_bytes: usize = init_cells * @sizeOf(std_cell.Cell);
+    const raw_front = try allocBytes(arena, cell_bytes);
+    const raw_back = try allocBytes(arena, cell_bytes);
+    st.front_cells = @ptrCast([*]std_cell.Cell, raw_front);
+    st.back_cells = @ptrCast([*]std_cell.Cell, raw_back);
+    st.cell_cap = init_cells;
+    if (!std_cell.surfaceInit(&st.surface, st.front_cells[0..init_cells],
+        st.back_cells[0..init_cells], @intCast(u16, INIT_COLS), @intCast(u16, INIT_ROWS)))
+    {
+        return error.OutOfMemory;
+    }
+    st.surface_ready = false;
+    st.scroll_shown = 0;
     const id_cap = buffer.bufLen(b) + 768 * 1024;
     const raw_ids = try allocBytes(arena, id_cap);
     st.ids_arena = arena_mod.init(raw_ids[0..id_cap]);
@@ -686,6 +750,11 @@ pub fn uiTestScroll(st: *UiState) usize {
     return st.opaque.scroll;
 }
 
+// Test-only view of the retained surface for present/invalidation assertions.
+pub fn uiTestSurface(st: *UiState) *std_cell.Surface {
+    return &st.opaque.surface;
+}
+
 // Paint gate helpers: the first frame is dirty, and an idle frame presents the
 // existing back buffer without repainting cells.
 pub fn uiNeedsPaint(st: *UiState) bool {
@@ -694,6 +763,16 @@ pub fn uiNeedsPaint(st: *UiState) bool {
 
 pub fn uiPaintDone(st: *UiState) void {
     st.opaque.dirty = false;
+}
+
+// Present the retained cell surface through the shared std_gfx presenter.
+// Clean frames still call the presenter so gfxRequestPresent/forced presents
+// and clean-skip accounting match the production loop.
+pub fn uiPresent(stw: *UiState) bool {
+    const st = stw.opaque;
+    if (!st.surface_ready) return true;
+    if (st.surface.cols == 0 or st.surface.rows == 0) return true;
+    return gfx.gfxPresentCells(st.g, &st.surface);
 }
 
 // Loop tick for event-free idle frames: a due declared-identifier rebuild is a
@@ -708,18 +787,22 @@ pub fn uiStep(stw: *UiState, ev: *const gfx.Event) bool {
     if (maybeIdleRebuild(st)) st.dirty = true;
     if (ev.kind == .close) return false;
     if (ev.kind == .key_down) {
-        st.dirty = true;
-        return handleKey(st, ev);
+        var changed = false;
+        const cont = handleKey(st, ev, &changed);
+        if (changed) st.dirty = true;
+        return cont;
     }
     if (ev.kind == .mouse_down or ev.kind == .mouse_up) {
-        st.dirty = true;
-        handleMouse(st, ev);
+        var changed = false;
+        handleMouse(st, ev, &changed);
+        if (changed) st.dirty = true;
         return true;
     }
     if (ev.kind == .mouse_move) {
         if (st.dragging) {
-            st.dirty = true;
-            handleMouse(st, ev);
+            var changed = false;
+            handleMouse(st, ev, &changed);
+            if (changed) st.dirty = true;
         }
         return true;
     }
@@ -775,6 +858,68 @@ fn tokenColor(kind: lexer.TokKind, declared: bool) gfx.Color {
     return COL_FG;
 }
 
+fn putCell(st: *UiImpl, x: u32, y: u32, ch: u8, fg: gfx.Color, bg: gfx.Color) void {
+    if (x >= @intCast(u32, st.surface.cols) or y >= @intCast(u32, st.surface.rows)) return;
+    var c = ch;
+    if (c < 32 or c > 126) c = '?';
+    const idx: usize = @intCast(usize, y) * @intCast(usize, st.surface.cols) +
+        @intCast(usize, x);
+    st.surface.back[idx] = std_cell.Cell{ .ch = c, .fg = fg, .bg = bg, .attr = 0 };
+}
+
+// Bind the retained cell surface to the current client grid. First paint and
+// dimension changes force a full invalidation; later scroll changes use the
+// shared single-owner scroll primitive before the full back repaint.
+fn prepareSurface(st: *UiImpl) UiError!void {
+    if (st.cols > MAX_COLS or st.rows > MAX_ROWS) return error.OutOfMemory;
+    const cols_u: u16 = @intCast(u16, st.cols);
+    const rows_u: u16 = @intCast(u16, st.rows);
+    const need: usize = @intCast(usize, st.cols) * @intCast(usize, st.rows);
+    var resized = false;
+    if (st.surface.cols != cols_u or st.surface.rows != rows_u) {
+        if (need > st.cell_cap) {
+            const bytes: usize = need * @sizeOf(std_cell.Cell);
+            const raw_f = try allocBytes(st.arena, bytes);
+            const raw_b = try allocBytes(st.arena, bytes);
+            st.front_cells = @ptrCast([*]std_cell.Cell, raw_f);
+            st.back_cells = @ptrCast([*]std_cell.Cell, raw_b);
+            st.cell_cap = need;
+        }
+        if (!std_cell.surfaceInit(&st.surface, st.front_cells[0..need],
+            st.back_cells[0..need], cols_u, rows_u))
+        {
+            return error.OutOfMemory;
+        }
+        resized = true;
+    }
+    if (resized or !st.surface_ready) {
+        std_cell.surfaceInvalidateAll(&st.surface);
+        gfx.gfxInvalidateAll(st.g);
+        st.surface_ready = true;
+        st.scroll_shown = st.scroll;
+        return;
+    }
+    if (st.scroll != st.scroll_shown) {
+        var dy: i32 = 0;
+        if (st.scroll > st.scroll_shown) {
+            var d: usize = st.scroll - st.scroll_shown;
+            if (d > 2000000000) d = 2000000000;
+            dy = 0 - @intCast(i32, d);
+        } else {
+            var d: usize = st.scroll_shown - st.scroll;
+            if (d > 2000000000) d = 2000000000;
+            dy = @intCast(i32, d);
+        }
+        var content: i32 = 0;
+        if (st.rows > 1) content = @intCast(i32, st.rows - 1);
+        if (dy != 0 and content > 0) {
+            _ = gfx.gfxScrollCells(st.g, &st.surface, 0, 0,
+                @intCast(i32, st.cols), content, dy);
+        }
+        st.scroll_shown = st.scroll;
+    }
+}
+
 fn paintGutter(st: *UiImpl, row: u32, number: usize) void {
     var nb: [12]u8 = undefined;
     var p: usize = 0;
@@ -782,30 +927,8 @@ fn paintGutter(st: *UiImpl, row: u32, number: usize) void {
     const digits: u32 = @intCast(u32, p);
     var x: u32 = 0;
     if (st.gutter > digits + 1) x = st.gutter - digits - 1;
-    _ = gfx.gfxDrawText(st.g, x, row, nb[0..p], COL_COMMENT, COL_BG);
-}
-
-// Append one screen cell to the current same-(fg,bg) run, flushing first when
-// the color changes. A full run is flushed immediately; the caller keeps the
-// buffer position so the next cell starts a fresh run at its own column.
-fn runChar(st: *UiImpl, row: u32, run: []u8, run_len: *usize, run_x: *u32,
-    run_fg: *gfx.Color, run_bg: *gfx.Color,
-    fg: gfx.Color, bg: gfx.Color, ch: u8, col: u32) void {
-    if (run_len.* > 0 and (fg != run_fg.* or bg != run_bg.*)) {
-        _ = gfx.gfxDrawText(st.g, run_x.*, row, run[0..run_len.*], run_fg.*, run_bg.*);
-        run_len.* = 0;
-    }
-    if (run_len.* == 0) {
-        run_x.* = st.gutter + col;
-        run_fg.* = fg;
-        run_bg.* = bg;
-    }
-    run[run_len.*] = ch;
-    run_len.* += 1;
-    if (run_len.* == run.len) {
-        _ = gfx.gfxDrawText(st.g, run_x.*, row, run[0..run_len.*], run_fg.*, run_bg.*);
-        run_len.* = 0;
-    }
+    std_cell.surfaceDrawText(&st.surface, @intCast(i32, x), @intCast(i32, row),
+        nb[0..p], COL_COMMENT, COL_BG);
 }
 
 fn paintTokens(st: *UiImpl, row: u32, line_start: usize, line: []const u8,
@@ -817,11 +940,6 @@ fn paintTokens(st: *UiImpl, row: u32, line_start: usize, line: []const u8,
     if (st.cols > st.gutter) maxcol = st.cols - st.gutter;
     var screen_col: u32 = 0;
     var ti: usize = 0;
-    var run: [RUN_MAX]u8 = undefined;
-    var run_len: usize = 0;
-    var run_fg: gfx.Color = COL_FG;
-    var run_bg: gfx.Color = COL_BG;
-    var run_x: u32 = 0;
     while (ti < nt and screen_col < maxcol) : (ti += 1) {
         const tok = toks[ti];
         var declared = false;
@@ -849,18 +967,13 @@ fn paintTokens(st: *UiImpl, row: u32, line_start: usize, line: []const u8,
                 var next: u32 = (screen_col / TAB_W + 1) * TAB_W;
                 if (next > maxcol) next = maxcol;
                 while (screen_col < next) : (screen_col += 1) {
-                    runChar(st, row, run[0..], &run_len, &run_x, &run_fg, &run_bg,
-                        fg, bg, ' ', screen_col);
+                    putCell(st, st.gutter + screen_col, row, ' ', fg, bg);
                 }
             } else {
-                runChar(st, row, run[0..], &run_len, &run_x, &run_fg, &run_bg,
-                    fg, bg, c, screen_col);
+                putCell(st, st.gutter + screen_col, row, c, fg, bg);
                 screen_col += 1;
             }
         }
-    }
-    if (run_len > 0) {
-        _ = gfx.gfxDrawText(st.g, run_x, row, run[0..run_len], run_fg, run_bg);
     }
 }
 
@@ -888,15 +1001,14 @@ fn paintCursor(st: *UiImpl, caret_line: usize, caret_col: usize) void {
     if (dcol >= st.cols or st.gutter + dcol >= st.cols) return;
     var c: u8 = 32;
     if (caret_col < line.len and line[caret_col] != '\t') c = line[caret_col];
-    var one: [1]u8 = undefined;
-    one[0] = c;
-    _ = gfx.gfxDrawText(st.g, st.gutter + dcol, @intCast(u32, row), one[0..1], COL_BG, COL_BRIGHT);
+    putCell(st, st.gutter + dcol, @intCast(u32, row), c, COL_BG, COL_BRIGHT);
 }
 
 fn paintStatus(st: *UiImpl, caret_line: usize, caret_col: usize) void {
     if (st.rows == 0) return;
     const row = st.rows - 1;
-    _ = gfx.gfxFillRect(st.g, 0, row, st.cols, 1, COL_STATUS_BG, COL_STATUS_BG);
+    std_cell.surfaceFillRect(&st.surface, 0, @intCast(i32, row), @intCast(i32, st.cols),
+        1, COL_STATUS_BG, COL_STATUS_BG);
     var buf: [STATUS_MAX]u8 = undefined;
     var p: usize = 0;
     p = putBytes(buf[0..], p, " ");
@@ -940,7 +1052,8 @@ fn paintStatus(st: *UiImpl, caret_line: usize, caret_col: usize) void {
         }
     }
     if (p > st.cols) p = @intCast(usize, st.cols);
-    _ = gfx.gfxDrawText(st.g, 0, row, buf[0..p], 0, COL_STATUS_BG);
+    std_cell.surfaceDrawText(&st.surface, 0, @intCast(i32, row), buf[0..p],
+        0, COL_STATUS_BG);
 }
 
 pub fn uiPaint(stw: *UiState) UiError!void {
@@ -965,6 +1078,7 @@ pub fn uiPaint(stw: *UiState) UiError!void {
     st.gutter = gutterWidth(buffer.bufLineCountCached(st.b));
     if (st.gutter >= st.cols) st.gutter = 1;
     clampScroll(st);
+    try prepareSurface(st);
 
     var caret_line: usize = 0;
     var caret_col: usize = 0;
@@ -992,7 +1106,7 @@ pub fn uiPaint(stw: *UiState) UiError!void {
         }
     }
 
-    _ = gfx.gfxClear(st.g, COL_BG);
+    std_cell.surfaceClear(&st.surface, COL_BG);
 
     var content_rows: u32 = 0;
     if (st.rows > 1) content_rows = st.rows - 1;

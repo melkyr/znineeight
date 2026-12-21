@@ -5,6 +5,8 @@
 // editor/UI/config/event-step paths as the production binary.
 
 const gfx = @import("std_gfx.zig");
+const std_cell = @import("std_cell.zig");
+const std_present = @import("std_present.zig");
 const arena_mod = @import("std_arena.zig");
 const file_mod = @import("std_file.zig");
 const buffer = @import("../buffer.zig");
@@ -17,6 +19,10 @@ const time_mod = @import("std_time.zig");
 const app = @import("../app.zig");
 
 var test_arena_buf: [app.ARENA_SIZE]u8 = undefined;
+var pt_cells_a: [4200]u8 = undefined;
+var pt_tokens_a: [8400]u8 = undefined;
+var pt_cells_b: [4200]u8 = undefined;
+var pt_tokens_b: [8400]u8 = undefined;
 
 const BENCH_GRID_MAX: usize = 80 * 25 + 25 + 2;
 const Z9EDIT_BENCH_HASH_TYPING: u32 = 3066521168;
@@ -521,6 +527,207 @@ fn runIdleTest(in_path: []const u8) void {
     gfx.gfxClose(g);
 }
 
+fn presentFail(msg: []const u8) noreturn {
+    io.write("PRESENTTEST FAIL ");
+    io.write(msg);
+    io.write("\n");
+    os.exit(1);
+    while (true) {}
+}
+
+fn presentOk(name: []const u8) void {
+    io.write("PRESENTTEST ok ");
+    io.write(name);
+    io.write("\n");
+}
+
+fn presentLoad(arena: *arena_mod.Arena) *buffer.GapBuffer {
+    const fixture = benchFindFixture("");
+    const b = buffer.bufLoad(arena, fixture) catch {
+        presentFail("cannot read fixture");
+        return undefined;
+    };
+    var ln: u32 = 0;
+    while (ln < 60) : (ln += 1) {
+        buffer.bufInsert(b, buffer.bufLen(b), SCROLL_SEED_LINE) catch {
+            presentFail("cannot seed scroll lines");
+            return undefined;
+        };
+    }
+    return b;
+}
+
+fn presentSame(a: []const u8, b: []const u8) bool {
+    if (a.len != b.len) return false;
+    var i: usize = 0;
+    while (i < a.len) : (i += 1) {
+        if (a[i] != b[i]) return false;
+    }
+    return true;
+}
+
+fn presentDump(st: *ui.UiState, cells: []u8, tokens: []u8, nc: *usize, nt: *usize) void {
+    const surf = ui.uiTestSurface(st);
+    nc.* = std_cell.surfaceDumpCells(surf, cells);
+    nt.* = std_cell.surfaceDumpTokens(surf, tokens);
+}
+
+fn runPresentTest() void {
+    const total: u32 = app.COLS * app.ROWS;
+
+    var arena = arena_mod.init(test_arena_buf[0..]);
+    const b = presentLoad(&arena);
+    const g = gfx.gfxOpenMemory(app.COLS, app.ROWS) catch {
+        presentFail("gfxOpenMemory failed");
+        return;
+    };
+    _ = gfx.gfxSetTheme(g, .white);
+    const st = ui.uiInit(&arena, g, b, "present-test") catch {
+        gfx.gfxClose(g);
+        presentFail("uiInit failed");
+        return;
+    };
+    if (!app.paintFrame(g, st)) presentFail("initial paint failed");
+    var s: std_present.PresenterStats = undefined;
+    gfx.gfxPresenterStats(g, &s);
+    if (s.presents != 1 or s.forced_presents != 1 or s.changed_cells != total) {
+        presentFail("initial paint was not a forced full present");
+    }
+    presentOk("initial_forced_full");
+
+    gfx.gfxTestWorkReset(g);
+    var ev = app.evBase(.mouse_move);
+    ev.x = 10;
+    ev.y = 5;
+    if (!ui.uiStep(st, &ev)) presentFail("mouse move step failed");
+    if (ui.uiNeedsPaint(st)) presentFail("non-drag mouse move marked dirty");
+    if (!app.paintFrame(g, st)) presentFail("mouse move frame failed");
+    gfx.gfxPresenterStats(g, &s);
+    if (s.presents != 0 or s.changed_cells != 0) {
+        presentFail("non-drag mouse move presented/changed cells");
+    }
+    presentOk("mouse_move_zero");
+
+    gfx.gfxTestWorkReset(g);
+    ev = app.evBase(.key_down);
+    ev.code = 0x24;
+    if (!ui.uiStep(st, &ev)) presentFail("no-op Home step failed");
+    if (ui.uiNeedsPaint(st)) presentFail("no-op key marked dirty");
+    if (!app.paintFrame(g, st)) presentFail("no-op key frame failed");
+    gfx.gfxPresenterStats(g, &s);
+    if (s.presents != 0 or s.changed_cells != 0) {
+        presentFail("no-op key presented/changed cells");
+    }
+    presentOk("noop_key_zero");
+
+    ev = app.evBase(.key_down);
+    ev.code = 0x23;
+    if (!ui.uiStep(st, &ev)) presentFail("End step failed");
+    if (!app.paintFrame(g, st)) presentFail("End frame failed");
+    gfx.gfxTestWorkReset(g);
+    ev = app.evBase(.key_down);
+    ev.ch = 'x';
+    if (!ui.uiStep(st, &ev)) presentFail("keystroke step failed");
+    if (!ui.uiNeedsPaint(st)) presentFail("keystroke did not dirty");
+    if (!app.paintFrame(g, st)) presentFail("keystroke frame failed");
+    gfx.gfxPresenterStats(g, &s);
+    if (s.presents != 1 or s.changed_cells == 0 or s.changed_cells > 20) {
+        io.write("PRESENTTEST keystroke changed_cells=");
+        io.printInt(@intCast(i32, s.changed_cells));
+        io.write("\n");
+        presentFail("keystroke changed-cell bound exceeded");
+    }
+    presentOk("keystroke_le_20");
+
+    gfx.gfxTestWorkReset(g);
+    ev = app.evBase(.key_down);
+    ev.code = 0x71;
+    if (!ui.uiStep(st, &ev)) presentFail("F2 step failed");
+    if (!ui.uiNeedsPaint(st)) presentFail("theme cycle did not dirty");
+    if (!app.paintFrame(g, st)) presentFail("theme frame failed");
+    gfx.gfxPresenterStats(g, &s);
+    if (gfx.gfxGetTheme(g) != .solarized or s.forced_presents != 1 or
+        s.changed_cells != total)
+    {
+        presentFail("theme cycle did not force full presentation");
+    }
+    presentOk("theme_force_all");
+
+    gfx.gfxTestWorkReset(g);
+    if (!gfx.gfxTestResize(g, 90, 28)) presentFail("memory resize failed");
+    ev = app.evBase(.resize);
+    ev.cols = 90;
+    ev.rows = 28;
+    if (!ui.uiStep(st, &ev)) presentFail("resize step failed");
+    if (!app.paintFrame(g, st)) presentFail("resize frame failed");
+    gfx.gfxPresenterStats(g, &s);
+    if (s.forced_presents != 1 or s.changed_cells != 90 * 28) {
+        presentFail("resize did not force full presentation");
+    }
+    presentOk("resize_force_all");
+    gfx.gfxClose(g);
+
+    // Scroll optimized path vs a fresh full first paint at the same scroll.
+    arena_mod.reset(&arena);
+    const sb = presentLoad(&arena);
+    const sg = gfx.gfxOpenMemory(app.COLS, app.ROWS) catch {
+        presentFail("scroll gfx open failed");
+        return;
+    };
+    _ = gfx.gfxSetTheme(sg, .white);
+    const sst = ui.uiInit(&arena, sg, sb, "present-scroll") catch {
+        gfx.gfxClose(sg);
+        presentFail("scroll uiInit failed");
+        return;
+    };
+    if (!app.paintFrame(sg, sst)) presentFail("scroll prime failed");
+    gfx.gfxTestWorkReset(sg);
+    ev = app.evBase(.wheel);
+    ev.wheel = -3;
+    if (!ui.uiStep(sst, &ev)) presentFail("scroll wheel step failed");
+    if (ui.uiTestScroll(sst) != 3) presentFail("scroll target mismatch");
+    if (!app.paintFrame(sg, sst)) presentFail("scroll frame failed");
+    gfx.gfxPresenterStats(sg, &s);
+    if (s.scroll_calls == 0 or s.scroll_ok == 0 or s.presents == 0 or
+        s.changed_cells == 0 or s.changed_cells >= total)
+    {
+        presentFail("scroll path stats unexpected");
+    }
+    var nca: usize = 0;
+    var nta: usize = 0;
+    presentDump(sst, pt_cells_a[0..], pt_tokens_a[0..], &nca, &nta);
+    gfx.gfxClose(sg);
+
+    arena_mod.reset(&arena);
+    const rb = presentLoad(&arena);
+    const rg = gfx.gfxOpenMemory(app.COLS, app.ROWS) catch {
+        presentFail("reference gfx open failed");
+        return;
+    };
+    _ = gfx.gfxSetTheme(rg, .white);
+    const rst = ui.uiInit(&arena, rg, rb, "present-scroll-ref") catch {
+        gfx.gfxClose(rg);
+        presentFail("reference uiInit failed");
+        return;
+    };
+    ev = app.evBase(.wheel);
+    ev.wheel = -3;
+    if (!ui.uiStep(rst, &ev)) presentFail("reference wheel step failed");
+    if (ui.uiTestScroll(rst) != 3) presentFail("reference scroll mismatch");
+    if (!app.paintFrame(rg, rst)) presentFail("reference paint failed");
+    var ncb: usize = 0;
+    var ntb: usize = 0;
+    presentDump(rst, pt_cells_b[0..], pt_tokens_b[0..], &ncb, &ntb);
+    gfx.gfxClose(rg);
+    if (!presentSame(pt_cells_a[0..nca], pt_cells_b[0..ncb]) or
+        !presentSame(pt_tokens_a[0..nta], pt_tokens_b[0..ntb]))
+    {
+        presentFail("scroll result differs from full repaint");
+    }
+    presentOk("scroll_full_equiv");
+    io.write("PRESENTTEST OK\n");
+}
+
 const BenchOpts = struct {
     mode: []const u8,
     scenario: []const u8,
@@ -634,15 +841,11 @@ fn benchScenarioFail(g: *gfx.Gfx, msg: []const u8) bool {
 
 fn benchPaintFrame(g: *gfx.Gfx, st: *ui.UiState,
     paint_us: *u64, present_us: *u64, freq: u64, painted: *bool) bool {
+    _ = g;
     painted.* = false;
-    const t0 = time_mod.highRes();
-    if (!gfx.gfxBeginFrame(g)) return false;
-    const t1 = time_mod.highRes();
-    paint_us.* += metrics.ticksToUs(t1 - t0, freq);
     if (ui.uiNeedsPaint(st)) {
         const t2 = time_mod.highRes();
         ui.uiPaint(st) catch {
-            _ = gfx.gfxEndFrame(g);
             return false;
         };
         const t3 = time_mod.highRes();
@@ -650,7 +853,7 @@ fn benchPaintFrame(g: *gfx.Gfx, st: *ui.UiState,
         painted.* = true;
     }
     const tp0 = time_mod.highRes();
-    if (!gfx.gfxEndFrame(g)) return false;
+    if (!ui.uiPresent(st)) return false;
     const tp1 = time_mod.highRes();
     present_us.* += metrics.ticksToUs(tp1 - tp0, freq);
     ui.uiPaintDone(st);
@@ -938,8 +1141,8 @@ fn benchParse(argc: i32, argv: [*][*]u8) BenchOpts {
 
 fn runPresentBench(argc: i32, argv: [*][*]u8) void {
     const opt = benchParse(argc, argv);
-    if (!common_cli.eq(opt.mode, "legacy")) {
-        benchFail("shared mode not implemented until C6");
+    if (!common_cli.eq(opt.mode, "legacy") and !common_cli.eq(opt.mode, "shared")) {
+        benchFail("--mode must be legacy or shared");
     }
     if (!benchPresenterValid(opt.presenter)) {
         benchFail("--presenter must be auto|gdi|glyph|memory|d3d7");
@@ -1048,6 +1251,10 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         runIdleTest(common_cli.argAt(argv, 2));
         return;
     }
-    io.write("usage: z9edit_harness --smoke <in> <out> | --live-smoke <in> | --wheel-test | --keytest | --clip-test | --ctrl-test | --theme-test | --theme-paint <in> | --idle-test <in>\n");
+    if (argc >= 2 and common_cli.eq(common_cli.argAt(argv, 1), "--present-test")) {
+        runPresentTest();
+        return;
+    }
+    io.write("usage: z9edit_harness --smoke <in> <out> | --live-smoke <in> | --wheel-test | --keytest | --clip-test | --ctrl-test | --theme-test | --theme-paint <in> | --idle-test <in> | --present-test | --present-bench ...\n");
     os.exit(2);
 }
