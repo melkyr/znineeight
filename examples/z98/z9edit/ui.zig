@@ -24,9 +24,9 @@ const LINE_MAX: usize = 256;
 const TOK_MAX: usize = 256;
 const STATUS_MAX: usize = 220;
 const IDLE_MS: u32 = 2000;
-// Retained surface capacity matches std_gfx's 200x100 grid ceiling. Buffers
-// start at the 80x25 editor size and grow from the arena only on a larger
-// resize.
+// Retained surface capacity matches std_gfx's 200x100 grid ceiling. Front and
+// back cells are allocated once at max capacity from the arena (160 KiB total)
+// so repeated grow resizes never churn/abandon buffers in the free-free arena.
 const INIT_COLS: u32 = 80;
 const INIT_ROWS: u32 = 25;
 const MAX_COLS: u32 = 200;
@@ -712,15 +712,14 @@ pub fn uiInit(arena: *arena_mod.Arena, g: *gfx.Gfx, b: *buffer.GapBuffer, path: 
     st.ub_valid = false;
     st.ub_ch = 0;
     st.ub_line = 0;
-    const init_cells: usize = @intCast(usize, INIT_COLS * INIT_ROWS);
-    const cell_bytes: usize = init_cells * @sizeOf(std_cell.Cell);
-    const raw_front = try allocBytes(arena, cell_bytes);
-    const raw_back = try allocBytes(arena, cell_bytes);
-    st.front_cells = @ptrCast([*]std_cell.Cell, raw_front);
-    st.back_cells = @ptrCast([*]std_cell.Cell, raw_back);
-    st.cell_cap = init_cells;
-    if (!std_cell.surfaceInit(&st.surface, st.front_cells[0..init_cells],
-        st.back_cells[0..init_cells], @intCast(u16, INIT_COLS), @intCast(u16, INIT_ROWS)))
+    const max_cells: usize = @intCast(usize, MAX_COLS * MAX_ROWS);
+    const cell_bytes: usize = max_cells * @sizeOf(std_cell.Cell);
+    const raw_cells = try allocBytes(arena, cell_bytes * 2);
+    st.front_cells = @ptrCast([*]std_cell.Cell, raw_cells);
+    st.back_cells = @ptrCast([*]std_cell.Cell, raw_cells + cell_bytes);
+    st.cell_cap = max_cells;
+    if (!std_cell.surfaceInit(&st.surface, st.front_cells[0..max_cells],
+        st.back_cells[0..max_cells], @intCast(u16, INIT_COLS), @intCast(u16, INIT_ROWS)))
     {
         return error.OutOfMemory;
     }
@@ -753,6 +752,11 @@ pub fn uiTestScroll(st: *UiState) usize {
 // Test-only view of the retained surface for present/invalidation assertions.
 pub fn uiTestSurface(st: *UiState) *std_cell.Surface {
     return &st.opaque.surface;
+}
+
+// Test-only view of the fixed front/back cell capacity.
+pub fn uiTestCellCap(st: *UiState) usize {
+    return st.opaque.cell_cap;
 }
 
 // Paint gate helpers: the first frame is dirty, and an idle frame presents the
@@ -871,23 +875,24 @@ fn putCell(st: *UiImpl, x: u32, y: u32, ch: u8, fg: gfx.Color, bg: gfx.Color) vo
 // dimension changes force a full invalidation; later scroll changes use the
 // shared single-owner scroll primitive before the full back repaint.
 fn prepareSurface(st: *UiImpl) UiError!void {
-    if (st.cols > MAX_COLS or st.rows > MAX_ROWS) return error.OutOfMemory;
+    if (st.cols == 0 or st.rows == 0) return;
+    if (st.cols > MAX_COLS or st.rows > MAX_ROWS) {
+        setErr(st, 1);
+        return error.OutOfMemory;
+    }
     const cols_u: u16 = @intCast(u16, st.cols);
     const rows_u: u16 = @intCast(u16, st.rows);
     const need: usize = @intCast(usize, st.cols) * @intCast(usize, st.rows);
+    if (need > st.cell_cap) {
+        setErr(st, 1);
+        return error.OutOfMemory;
+    }
     var resized = false;
     if (st.surface.cols != cols_u or st.surface.rows != rows_u) {
-        if (need > st.cell_cap) {
-            const bytes: usize = need * @sizeOf(std_cell.Cell);
-            const raw_f = try allocBytes(st.arena, bytes);
-            const raw_b = try allocBytes(st.arena, bytes);
-            st.front_cells = @ptrCast([*]std_cell.Cell, raw_f);
-            st.back_cells = @ptrCast([*]std_cell.Cell, raw_b);
-            st.cell_cap = need;
-        }
         if (!std_cell.surfaceInit(&st.surface, st.front_cells[0..need],
             st.back_cells[0..need], cols_u, rows_u))
         {
+            setErr(st, 1);
             return error.OutOfMemory;
         }
         resized = true;

@@ -653,18 +653,32 @@ fn runPresentTest() void {
     }
     presentOk("theme_force_all");
 
-    gfx.gfxTestWorkReset(g);
-    if (!gfx.gfxTestResize(g, 90, 28)) presentFail("memory resize failed");
-    ev = app.evBase(.resize);
-    ev.cols = 90;
-    ev.rows = 28;
-    if (!ui.uiStep(st, &ev)) presentFail("resize step failed");
-    if (!app.paintFrame(g, st)) presentFail("resize frame failed");
-    gfx.gfxPresenterStats(g, &s);
-    if (s.forced_presents != 1 or s.changed_cells != 90 * 28) {
-        presentFail("resize did not force full presentation");
+    const cap_before = ui.uiTestCellCap(st);
+    const used_before = arena.used;
+    if (cap_before != 200 * 100) presentFail("surface capacity is not fixed max");
+    const grow_cols = [_]u32{ 90, 120, 160, 200 };
+    const grow_rows = [_]u32{ 28, 40, 60, 100 };
+    var gi: usize = 0;
+    while (gi < grow_cols.len) : (gi += 1) {
+        const gc = grow_cols[gi];
+        const gr = grow_rows[gi];
+        gfx.gfxTestWorkReset(g);
+        if (!gfx.gfxTestResize(g, gc, gr)) presentFail("memory resize failed");
+        ev = app.evBase(.resize);
+        ev.cols = gc;
+        ev.rows = gr;
+        if (!ui.uiStep(st, &ev)) presentFail("resize step failed");
+        if (!app.paintFrame(g, st)) presentFail("resize frame failed");
+        gfx.gfxPresenterStats(g, &s);
+        if (s.forced_presents != 1 or s.changed_cells != gc * gr) {
+            presentFail("resize did not force full presentation");
+        }
+    }
+    if (ui.uiTestCellCap(st) != cap_before or arena.used != used_before) {
+        presentFail("repeated grow resizes churned arena/surface capacity");
     }
     presentOk("resize_force_all");
+    presentOk("resize_repeated_grow_bounded");
     gfx.gfxClose(g);
 
     // Scroll optimized path vs a fresh full first paint at the same scroll.

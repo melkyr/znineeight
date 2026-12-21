@@ -551,6 +551,7 @@ else
             && grep -qF 'PRESENTTEST ok keystroke_le_20' "$PRESENT_LOG" \
             && grep -qF 'PRESENTTEST ok theme_force_all' "$PRESENT_LOG" \
             && grep -qF 'PRESENTTEST ok resize_force_all' "$PRESENT_LOG" \
+            && grep -qF 'PRESENTTEST ok resize_repeated_grow_bounded' "$PRESENT_LOG" \
             && grep -qF 'PRESENTTEST ok scroll_full_equiv' "$PRESENT_LOG" \
             && grep -qF 'PRESENTTEST OK' "$PRESENT_LOG"; then
             pass_case "retained surface present assertions (PRESENTTEST OK)"
