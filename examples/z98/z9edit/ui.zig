@@ -711,9 +711,16 @@ pub fn uiStep(stw: *UiState, ev: *const gfx.Event) bool {
         st.dirty = true;
         return handleKey(st, ev);
     }
-    if (ev.kind == .mouse_down or ev.kind == .mouse_move or ev.kind == .mouse_up) {
+    if (ev.kind == .mouse_down or ev.kind == .mouse_up) {
         st.dirty = true;
         handleMouse(st, ev);
+        return true;
+    }
+    if (ev.kind == .mouse_move) {
+        if (st.dragging) {
+            st.dirty = true;
+            handleMouse(st, ev);
+        }
         return true;
     }
     if (ev.kind == .wheel) {

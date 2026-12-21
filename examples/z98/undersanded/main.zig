@@ -6,6 +6,15 @@
 const gfx = @import("std_gfx.zig");
 const geometry = @import("geometry.zig");
 const app = @import("app.zig");
+const cli = @import("../common/cli.zig");
+
+fn hasBenchArg(argc: i32, argv: [*][*]u8) bool {
+    var i: usize = 1;
+    while (i < @intCast(usize, argc)) : (i += 1) {
+        if (cli.eq(cli.argAt(argv, i), "--present-bench")) return true;
+    }
+    return false;
+}
 
 pub fn main(argc: i32, argv: [*][*]u8) void {
     const g = gfx.gfxOpen("UNDERSANDED", 80, 30) catch {
@@ -27,6 +36,10 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         geometry.LOGICAL_COLS * geometry.cellMetric(cw),
         geometry.LOGICAL_ROWS * geometry.cellMetric(ch));
 
-    app.run(g, argc, argv, false);
+    if (hasBenchArg(argc, argv)) {
+        app.runPresentBench(g, argc, argv);
+    } else {
+        app.run(g, argc, argv, false);
+    }
     gfx.gfxClose(g);
 }

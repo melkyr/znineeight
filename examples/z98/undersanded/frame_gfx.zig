@@ -22,6 +22,49 @@ const journal = @import("journal.zig");
 const expedition = @import("expedition.zig");
 const perf = @import("perf.zig");
 const geometry = @import("geometry.zig");
+const metrics = @import("../common/present_metrics.zig");
+
+var g_bench_on: bool = false;
+var g_bench_presents: u32 = 0;
+var g_bench_present_us: u64 = 0;
+var g_bench_freq: u64 = 0;
+
+pub fn benchBegin() void {
+    g_bench_on = true;
+    g_bench_presents = 0;
+    g_bench_present_us = 0;
+    g_bench_freq = time.highResFreq();
+}
+
+pub fn benchEnd(presents: *u32, present_us: *u64) void {
+    presents.* = g_bench_presents;
+    present_us.* = g_bench_present_us;
+    g_bench_on = false;
+}
+
+fn benchPresent(p: *px.Gfx, x: i32, y: i32, w: i32, h: i32) void {
+    if (!g_bench_on) {
+        px.gfxPxPresent(p, x, y, w, h);
+        return;
+    }
+    const t0 = time.highRes();
+    px.gfxPxPresent(p, x, y, w, h);
+    const t1 = time.highRes();
+    g_bench_present_us += metrics.ticksToUs(t1 - t0, g_bench_freq);
+    g_bench_presents += 1;
+}
+
+fn benchPresentRects(p: *px.Gfx, rects: []const px.PxRect) void {
+    if (!g_bench_on) {
+        px.gfxPxPresentRects(p, rects);
+        return;
+    }
+    const t0 = time.highRes();
+    px.gfxPxPresentRects(p, rects);
+    const t1 = time.highRes();
+    g_bench_present_us += metrics.ticksToUs(t1 - t0, g_bench_freq);
+    g_bench_presents += 1;
+}
 
 // Letterbox placement of the fixed 80x30 logical grid in the live client. The
 // client is normally exactly the logical grid (identity); a larger client keeps
@@ -110,7 +153,13 @@ pub fn blitScreen(g: *gfx.Gfx, sc: *render.Screen) void {
         gfx.gfxDrawText(g, p.off_col,
             p.off_row + @intCast(u32, y), row[0..], 15, 0);
     }
+    const t0 = time.highRes();
     _ = gfx.gfxEndFrame(g);
+    if (g_bench_on) {
+        const t1 = time.highRes();
+        g_bench_present_us += metrics.ticksToUs(t1 - t0, g_bench_freq);
+        g_bench_presents += 1;
+    }
 }
 
 pub fn setStatusRow(sc: *render.Screen, text: []const u8) void {
@@ -142,7 +191,7 @@ fn presentFullTimed(pp: *perf.Perf, p: *px.Gfx, perf_on: bool,
     freq: u64) void {
     var t0: u64 = 0;
     if (perf_on) t0 = time.highRes();
-    px.gfxPxPresent(p, 0, 0, 640, 480);
+    benchPresent(p, 0, 0, 640, 480);
     splitMark(pp, perf_on, t0, freq, perf.SLICE_FULL_PRESENT);
 }
 
@@ -150,7 +199,7 @@ fn presentRectTimed(pp: *perf.Perf, p: *px.Gfx, x: i32, y: i32, w: i32,
     h: i32, perf_on: bool, freq: u64) void {
     var t0: u64 = 0;
     if (perf_on) t0 = time.highRes();
-    px.gfxPxPresent(p, x, y, w, h);
+    benchPresent(p, x, y, w, h);
     splitMark(pp, perf_on, t0, freq, perf.SLICE_DIRTY_PRESENT);
 }
 
@@ -245,7 +294,7 @@ fn drawArtFrame(pp: *perf.Perf, g: *def.GameState, p: *px.Gfx,
         }
         var t0: u64 = 0;
         if (perf_on) t0 = time.highRes();
-        px.gfxPxPresentRects(p, pbuf[0..pn]);
+        benchPresentRects(p, pbuf[0..pn]);
         splitMark(pp, perf_on, t0, freq, perf.SLICE_DIRTY_PRESENT);
     }
     if (did_full) px.gfxPxClearFullRepaint(p);
@@ -270,7 +319,7 @@ fn drawPageRaw(p: *px.Gfx, sc: *render.Screen,
     const sf = px.gfxPxLock(p) catch return false;
     art.renderPage(&sf, sc, bg);
     px.gfxPxUnlock(p);
-    px.gfxPxPresent(p, 0, 0, 640, 480);
+    benchPresent(p, 0, 0, 640, 480);
     px.gfxPxClearFullRepaint(p);
     return true;
 }

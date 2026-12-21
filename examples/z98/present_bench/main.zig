@@ -708,7 +708,9 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     var i: i32 = 1;
     while (i < argc) : (i += 1) {
         const a = argAt(argv, i);
-        if (cli.eq(a, "--mode")) {
+        if (cli.eq(a, "--present-bench")) {
+            // Accepted as a no-op for the shared per-app bench grammar.
+        } else if (cli.eq(a, "--mode")) {
             if (i + 1 >= argc) failUsage("--mode requires a value");
             i += 1;
             mode_s = argAt(argv, i);

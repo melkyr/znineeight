@@ -2093,7 +2093,8 @@ expected_wrapper_count="$(cat "$M4_VARIANTS" "$Z98TIME_VARIANTS" | grep -c .)"
 [ "$wrapper_count" = "$expected_wrapper_count" ] || fail "expected $expected_wrapper_count app wrappers from row lists, got $wrapper_count"
 generated_ch="$(find "$SRC" -type f \( -name '*.c' -o -name '*.h' \) | wc -l | tr -d ' ')"
 # Derived from the A7 generator run over the 20-app row list (not guessed).
-EXPECTED_GENERATED_CH=2238
+# E3 adds z98view --present-bench (present_metrics + std_time modules): +7 C/H.
+EXPECTED_GENERATED_CH=2245
 [ "$generated_ch" = "$EXPECTED_GENERATED_CH" ] || fail "expected $EXPECTED_GENERATED_CH generated C/H files, got $generated_ch"
 [ -f "$SRC/manifest.txt" ] || fail "source manifest.txt missing"
 [ -f "$SRC/check_logs.sh" ] || fail "source check_logs.sh missing"

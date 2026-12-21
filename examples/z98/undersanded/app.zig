@@ -34,6 +34,12 @@ const loop_gfx = @import("loop_gfx.zig");
 const assets = @import("assets.zig");
 const audio = @import("audio.zig");
 const persist = @import("persist.zig");
+const frame = @import("frame_gfx.zig");
+const render = @import("render_term.zig");
+const perf = @import("perf.zig");
+const time_mod = @import("std_time.zig");
+const metrics = @import("../common/present_metrics.zig");
+const bsupport = @import("bench_support.zig");
 
 const PATH_MAX: usize = 512;
 const ARENA_SIZE: usize = 256 * 1024;
@@ -101,6 +107,210 @@ fn fail(console_mode: bool, msg: []const u8) void {
         io.write("\n");
     }
     os.exit(1);
+}
+
+
+pub fn runPresentBench(g: *gfx.Gfx, argc: i32, argv: [*][*]u8) void {
+    os.initArgs(argc, argv);
+    const opt = bsupport.benchParse(argc, argv);
+    if (!bsupport.eqSlice(opt.mode, "legacy")) {
+        bsupport.benchDie("undersanded: shared mode not implemented until C6");
+    }
+    if (!bsupport.benchPresenterValid(opt.presenter)) {
+        bsupport.benchDie("undersanded: --presenter must be auto|gdi|glyph|memory|d3d7");
+    }
+    var scenarios: [2]metrics.Scenario = undefined;
+    var n: usize = 0;
+    if (bsupport.eqSlice(opt.scenario, "all")) {
+        scenarios[0] = .cell_typing;
+        scenarios[1] = .cell_full;
+        n = 2;
+    } else if (bsupport.eqSlice(opt.scenario, "cell_typing")) {
+        scenarios[0] = .cell_typing;
+        n = 1;
+    } else if (bsupport.eqSlice(opt.scenario, "cell_full")) {
+        scenarios[0] = .cell_full;
+        n = 1;
+    } else {
+        bsupport.benchDie("undersanded: unsupported --scenario (use cell_typing, cell_full, all)");
+    }
+
+    var exe_buf: [PATH_MAX]u8 = undefined;
+    const exe_dir = paths.resolveDataDir(exe_buf[0..]);
+    _ = paths.probeWritable(exe_dir);
+    var writable_buf: [PATH_MAX]u8 = undefined;
+    const writable_dir = paths.dataDirOrFallback(writable_buf[0..]);
+    installTrap(writable_dir);
+
+    const boot = content_boot.loadFromDir(&g_arena, &data.g_tables, exe_dir);
+    switch (boot.result) {
+        content_boot.BootResult.Loaded => {},
+        content_boot.BootResult.Missing => {
+            content_boot.writeFailure(false, def.MSG_MISSING);
+            os.exit(1);
+            return;
+        },
+        content_boot.BootResult.Damaged => {
+            var msg_buf: [80]u8 = undefined;
+            content_boot.writeFailure(false, content_boot.damagedText(boot.line, msg_buf[0..]));
+            os.exit(1);
+            return;
+        },
+        else => {},
+    }
+    _ = assets.loadFromExeDir(exe_dir);
+    _ = gfx.gfxSetTheme(g, gfx.Theme.dark);
+    const mem_bytes: u64 = @intCast(u64, g_arena.used);
+    var p_attach: ?*gfx_px.Gfx = gfx_px.gfxPxAttach(g);
+
+    var presenter: []const u8 = "memory";
+    var fallback = false;
+    if (p_attach) |pp| {
+        presenter = "gdi";
+        fallback = pp.opaque.fallback;
+    } else {
+        const pst = gfx.gfxNativeState(g);
+        if (@ptrToInt(pst.primary) != 0) {
+            presenter = "glyph";
+            fallback = false;
+        } else {
+            presenter = "gdi";
+            fallback = true;
+        }
+    }
+
+    var idx: usize = 0;
+    while (idx < n) : (idx += 1) {
+        const sc = scenarios[idx];
+        var gs: def.GameState = undefined;
+        var st = nav.initState();
+        var pp: perf.Perf = undefined;
+        perf.reset(&pp);
+        var p_opt: ?*gfx_px.Gfx = p_attach;
+        frame.resetFrameState();
+        var lcells: u32 = 0;
+        var lruns: u32 = 0;
+        var lfills: u32 = 0;
+        var prev_notice_buf: [24]u8 = undefined;
+        var prev_notice_len: usize = 0;
+
+        if (sc == .cell_full) {
+            game.newGame(&gs);
+            game.startFight(&gs, 0);
+        } else {
+            game.newGame(&gs);
+            gs.screen = def.NAV_DOCK;
+            nav.refreshMenuOptions(&st, writable_dir);
+            var nb0: [24]u8 = undefined;
+            const notice0 = bsupport.benchNotice(nb0[0..], 0);
+            prev_notice_len = notice0.len;
+            var cp: usize = 0;
+            while (cp < notice0.len) : (cp += 1) prev_notice_buf[cp] = notice0[cp];
+            p_opt = frame.sceneDraw(&pp, g, &gs, p_opt, &st, notice0, false);
+        }
+
+        frame.benchBegin();
+        const freq = time_mod.highResFreq();
+        const total_start = time_mod.highRes();
+        var scene_us: u64 = 0;
+        var f: u32 = 0;
+        while (f < opt.frames) : (f += 1) {
+            if (sc == .cell_full) {
+                frame.resetFrameState();
+                const t0 = time_mod.highRes();
+                p_opt = frame.sceneDraw(&pp, g, &gs, p_opt, &st, "", false);
+                const t1 = time_mod.highRes();
+                scene_us += metrics.ticksToUs(t1 - t0, freq);
+                lcells += @intCast(u32, render.COLS * render.ROWS);
+                lruns += @intCast(u32, render.ROWS);
+                lfills += 1;
+            } else {
+                var nb: [24]u8 = undefined;
+                const notice = bsupport.benchNotice(nb[0..], f + 1);
+                const t0 = time_mod.highRes();
+                p_opt = frame.sceneDraw(&pp, g, &gs, p_opt, &st, notice, false);
+                const t1 = time_mod.highRes();
+                scene_us += metrics.ticksToUs(t1 - t0, freq);
+                var dc: u32 = 0;
+                var dr: u32 = 0;
+                bsupport.benchNoticeDiff(prev_notice_buf[0..prev_notice_len], notice, &dc, &dr);
+                lcells += dc;
+                lruns += dr;
+                if (dc > 0) lfills += 1;
+                var cp: usize = 0;
+                while (cp < notice.len) : (cp += 1) prev_notice_buf[cp] = notice[cp];
+                prev_notice_len = notice.len;
+            }
+        }
+        const total_end = time_mod.highRes();
+        var bench_presents: u32 = 0;
+        var bench_present_us: u64 = 0;
+        frame.benchEnd(&bench_presents, &bench_present_us);
+        var sample = metrics.Sample{
+            .mode = opt.mode,
+            .scenario = metrics.scenarioName(sc),
+            .app = "undersanded",
+            .hardware = opt.hardware,
+            .presenter = presenter,
+            .fallback = fallback,
+            .cells = lcells,
+            .runs = lruns,
+            .presents = bench_presents,
+            .skips = 0,
+            .glyph_blits = 0,
+            .glyph_hits = 0,
+            .glyph_misses = 0,
+            .fills = lfills,
+            .scroll_us = 0,
+            .paint_us = 0,
+            .present_us = bench_present_us,
+            .total_us = metrics.ticksToUs(total_end - total_start, freq),
+            .mem_bytes = mem_bytes,
+        };
+        if (scene_us > bench_present_us) {
+            sample.paint_us = scene_us - bench_present_us;
+        }
+        if (p_opt == null and p_attach != null) sample.fallback = true;
+
+        if (opt.verify) {
+            if (sample.presents == 0) {
+                io.write("undersanded: VERIFY FAIL active zero presents\n");
+                os.exit(1);
+                return;
+            }
+            if (sc == .cell_typing and opt.frames == 30) {
+                const h = if (p_opt) |pxp| bsupport.benchSurfaceHash(pxp) else metrics.hashBytes(gfx.gfxDumpGrid(g));
+                if (h != bsupport.UNDER_BENCH_HASH_TYPING) {
+                    io.write("undersanded: VERIFY FAIL scenario=cell_typing hash=");
+                    bsupport.benchWriteHash(h);
+                    io.write("\n");
+                    os.exit(1);
+                    return;
+                }
+            }
+            if (sc == .cell_full and opt.frames == 30) {
+                const h = if (p_opt) |pxp| bsupport.benchSurfaceHash(pxp) else metrics.hashBytes(gfx.gfxDumpGrid(g));
+                if (h != bsupport.UNDER_BENCH_HASH_FULL) {
+                    io.write("undersanded: VERIFY FAIL scenario=cell_full hash=");
+                    bsupport.benchWriteHash(h);
+                    io.write("\n");
+                    os.exit(1);
+                    return;
+                }
+            }
+        }
+        var lbuf: [1024]u8 = undefined;
+        var line: []const u8 = "";
+        if (metrics.formatLine(&sample, lbuf[0..])) |l| {
+            line = l;
+        } else {
+            bsupport.benchDie("undersanded: formatLine failed");
+            return;
+        }
+        io.write(line);
+        io.write("\n");
+    }
+    if (p_attach) |ppx| gfx_px.gfxPxClose(ppx);
 }
 
 pub fn run(g: *gfx.Gfx, argc: i32, argv: [*][*]u8, console_mode: bool) void {

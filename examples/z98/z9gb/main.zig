@@ -24,6 +24,7 @@ const headless = @import("platform/headless.zig");
 const backend = @import("platform/backend.zig");
 const input_config = @import("input_config.zig");
 const common_cli = @import("../common/cli.zig");
+const metrics = @import("../common/present_metrics.zig");
 
 // Conditional module identity: only the live arm is resolved, so the Linux
 // dump never sees win32.zig (or its Win32 headers/DirectX imports).
@@ -385,6 +386,20 @@ fn runMapkeys(plat: *backend.Platform, cfg: *input_config.InputConfig) bool {
     return true;
 }
 
+const Z9GB_BENCH_HASH_PIXEL_SCALE: u32 = 498703813;
+
+fn benchPresenterValid(s: []const u8) bool {
+    return common_cli.eq(s, "auto") or common_cli.eq(s, "gdi") or
+        common_cli.eq(s, "glyph") or common_cli.eq(s, "memory") or
+        common_cli.eq(s, "d3d7");
+}
+
+fn framebufferHash() u32 {
+    const fb: []const u32 = emu.emuFramebuffer(&g_emu);
+    const raw: [*]const u8 = @ptrCast([*]const u8, fb.ptr);
+    return metrics.hashBytes(raw[0..FB_BYTES]);
+}
+
 pub fn main(argc: i32, argv: [*][*]u8) void {
     const n: usize = @intCast(usize, argc);
     var frames: u32 = 0;
@@ -405,6 +420,11 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     var dynarec_stats: bool = false;
     var rtc_fixed: i64 = 0;
     var have_rtc_fixed: bool = false;
+    var present_bench: bool = false;
+    var bench_mode: []const u8 = "legacy";
+    var bench_scenario: []const u8 = "all";
+    var bench_verify: bool = false;
+    var bench_presenter: []const u8 = "auto";
     var i: usize = 1;
     while (i < n) : (i += 1) {
         var tok: []const u8 = common_cli.argAt(argv, i);
@@ -471,6 +491,22 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
             } else {
                 std.os.exit(1);
             }
+        } else if (common_cli.eq(tok, "--present-bench")) {
+            present_bench = true;
+        } else if (common_cli.eq(tok, "--mode")) {
+            i += 1;
+            if (i >= n) std.os.exit(1);
+            bench_mode = common_cli.argAt(argv, i);
+        } else if (common_cli.eq(tok, "--scenario")) {
+            i += 1;
+            if (i >= n) std.os.exit(1);
+            bench_scenario = common_cli.argAt(argv, i);
+        } else if (common_cli.eq(tok, "--verify")) {
+            bench_verify = true;
+        } else if (common_cli.eq(tok, "--presenter")) {
+            i += 1;
+            if (i >= n) std.os.exit(1);
+            bench_presenter = common_cli.argAt(argv, i);
         } else {
             std.os.exit(1);
         }
@@ -489,6 +525,25 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         var m: []const u8 = "z9gb: --mapkeys requires the Win32 target\n";
         std.io.write(m);
         std.os.exit(2);
+    }
+    if (present_bench) {
+        if (!common_cli.eq(bench_mode, "legacy")) {
+            var m: []const u8 = "z9gb: shared mode not implemented until C6\n";
+            std.io.write(m);
+            std.os.exit(2);
+        }
+        if (!common_cli.eq(bench_scenario, "pixel_scale") and
+            !common_cli.eq(bench_scenario, "all")) {
+            var m: []const u8 = "z9gb: unsupported --scenario (use pixel_scale or all)\n";
+            std.io.write(m);
+            std.os.exit(2);
+        }
+        if (!benchPresenterValid(bench_presenter)) {
+            var m: []const u8 = "z9gb: --presenter must be auto|gdi|glyph|memory|d3d7\n";
+            std.io.write(m);
+            std.os.exit(2);
+        }
+        if (frames == 0) frames = 30;
     }
 
     emu.emuInit(&g_emu, emu.EmuConfig{ .cgb = cgb, .serial_log = serial, .turbo = turbo, .dynarec = dynarec });
@@ -602,10 +657,26 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         deadline = std.time.highRes() + period_ticks;
     }
 
+    var bench_freq: u64 = 0;
+    var bench_start: u64 = 0;
+    var bench_paint_us: u64 = 0;
+    var bench_present_us: u64 = 0;
+    var bench_presents: u32 = 0;
+    if (present_bench) {
+        bench_freq = std.time.highResFreq();
+        bench_start = std.time.highRes();
+    }
+
     var f: u32 = 0;
     var completed: bool = true;
     while (frames == 0 or f < frames) : (f += 1) {
+        var bp0: u64 = 0;
+        if (present_bench) bp0 = std.time.highRes();
         _ = emu.emuRunFrame(&g_emu);
+        if (present_bench) {
+            const bp1 = std.time.highRes();
+            bench_paint_us += metrics.ticksToUs(bp1 - bp0, bench_freq);
+        }
         if (serial) drainSerial();
         if (mooneye and emu.emuMooneyeStopped(&g_emu)) {
             completed = false;
@@ -624,20 +695,89 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
                 completed = false;
                 break;
             }
+            var pr0: u64 = 0;
+            if (present_bench) pr0 = std.time.highRes();
             plat.present_fn(plat.state, emu.emuFramebuffer(&g_emu));
+            if (present_bench) {
+                const pr1 = std.time.highRes();
+                bench_present_us += metrics.ticksToUs(pr1 - pr0, bench_freq);
+                bench_presents += 1;
+            }
             if (audio) drainAudio(plat);
             if (paced) {
                 waitForDeadline(deadline, timer_ok);
                 deadline = nextDeadline(deadline, period_ticks);
             }
+        } else if (present_bench) {
+            const pr0 = std.time.highRes();
+            plat.present_fn(plat.state, emu.emuFramebuffer(&g_emu));
+            const pr1 = std.time.highRes();
+            bench_present_us += metrics.ticksToUs(pr1 - pr0, bench_freq);
+            bench_presents += 1;
         }
     }
+    const bench_end = std.time.highRes();
     if (serial) {
         drainSerial();
         finishSerialLine();
     }
     if (dynarec or dynarec_stats) reportDynarecStats();
-    plat.present_fn(plat.state, emu.emuFramebuffer(&g_emu));
+    if (!present_bench) plat.present_fn(plat.state, emu.emuFramebuffer(&g_emu));
+    if (present_bench) {
+        var hw: []const u8 = "unspecified";
+        if (std.os.env("PRESENT_HARDWARE")) |v| {
+            if (v.len != 0) hw = v;
+        }
+        var presenter: []const u8 = "memory";
+        if (windowed) presenter = "gdi";
+        var sample = metrics.Sample{
+            .mode = bench_mode,
+            .scenario = "pixel_scale",
+            .app = "z9gb",
+            .hardware = hw,
+            .presenter = presenter,
+            .fallback = false,
+            .cells = 0,
+            .runs = 0,
+            .presents = bench_presents,
+            .skips = 0,
+            .glyph_blits = 0,
+            .glyph_hits = 0,
+            .glyph_misses = 0,
+            .fills = 0,
+            .scroll_us = 0,
+            .paint_us = bench_paint_us,
+            .present_us = bench_present_us,
+            .total_us = metrics.ticksToUs(bench_end - bench_start, bench_freq),
+            .mem_bytes = 0,
+        };
+        if (bench_verify) {
+            const h = framebufferHash();
+            if (frames == 60) {
+                if (h != Z9GB_BENCH_HASH_PIXEL_SCALE) {
+                    std.io.write("z9gb: VERIFY FAIL scenario=pixel_scale hash=");
+                    std.io.printInt(@intCast(i32, h));
+                    std.io.write("\n");
+                    plat.close_fn(plat.state);
+                    std.os.exit(1);
+                }
+            } else if (h == 0) {
+                std.io.write("z9gb: VERIFY FAIL scenario=pixel_scale empty hash\n");
+                plat.close_fn(plat.state);
+                std.os.exit(1);
+            }
+        }
+        var lbuf: [1024]u8 = undefined;
+        const line = metrics.formatLine(&sample, lbuf[0..]) orelse {
+            var m: []const u8 = "z9gb: formatLine failed\n";
+            std.io.write(m);
+            plat.close_fn(plat.state);
+            std.os.exit(1);
+            return;
+        };
+        std.io.write(line);
+        std.io.write("\n");
+    }
 
     if (mooneye) reportMooneye();
 

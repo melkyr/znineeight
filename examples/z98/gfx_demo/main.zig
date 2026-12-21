@@ -15,10 +15,40 @@
 
 const gfx = @import("std_gfx");
 const io = @import("std_io");
-
+const metrics = @import("../common/present_metrics.zig");
 @cInclude("<windows.h>");
 extern "stdcall" fn GetTickCount() u32;
 extern "stdcall" fn GetEnvironmentVariableA(name: [*]const u8, buf: [*]u8, size: u32) u32;
+extern "stdcall" fn QueryPerformanceCounter(lp: *i64) i32;
+extern "stdcall" fn QueryPerformanceFrequency(lp: *i64) i32;
+
+var g_bench_hw_buf: [128]u8 = undefined;
+var g_bench_name: [17]u8 = undefined;
+
+fn benchHardware() []const u8 {
+    const lit: []const u8 = "PRESENT_HARDWARE";
+    var i: usize = 0;
+    while (i < lit.len) : (i += 1) g_bench_name[i] = lit[i];
+    g_bench_name[lit.len] = 0;
+    const n = GetEnvironmentVariableA(@ptrCast([*]const u8, &g_bench_name[0]),
+        @ptrCast([*]u8, &g_bench_hw_buf[0]), 128);
+    if (n == 0 or n >= 128) return "unspecified";
+    return g_bench_hw_buf[0..@intCast(usize, n)];
+}
+
+fn benchFreq() u64 {
+    var f: i64 = 1;
+    _ = QueryPerformanceFrequency(&f);
+    if (f <= 0) f = 1;
+    return @intCast(u64, f);
+}
+
+fn benchNow() u64 {
+    var c: i64 = 0;
+    _ = QueryPerformanceCounter(&c);
+    if (c < 0) c = 0;
+    return @intCast(u64, c);
+}
 
 const COLS: u32 = 64;
 const ROWS: u32 = 20;
@@ -608,6 +638,280 @@ fn runTextTest(g: *gfx.Gfx) bool {
     return ok;
 }
 
+const GFX_DEMO_BENCH_HASH_FULL: u32 = 1124745569;
+
+const BenchOpts = struct {
+    mode: []const u8,
+    scenario: []const u8,
+    frames: u32,
+    windowed: bool,
+    verify: bool,
+    presenter: []const u8,
+    hardware: []const u8,
+};
+
+fn benchFail(msg: []const u8) noreturn {
+    io.write("gfx_demo: ");
+    io.write(msg);
+    io.write("\n");
+    @exit(@intCast(u8, 2));
+    while (true) {}
+}
+
+fn benchPresenterValid(s: []const u8) bool {
+    return strEq(s, "auto") or strEq(s, "gdi") or strEq(s, "glyph") or
+        strEq(s, "memory") or strEq(s, "d3d7");
+}
+
+fn benchInitSample(opt: *const BenchOpts, sc: metrics.Scenario,
+    presenter: []const u8, fallback: bool) metrics.Sample {
+    return metrics.Sample{
+        .mode = opt.mode,
+        .scenario = metrics.scenarioName(sc),
+        .app = "gfx_demo",
+        .hardware = opt.hardware,
+        .presenter = presenter,
+        .fallback = fallback,
+        .cells = 0,
+        .runs = 0,
+        .presents = 0,
+        .skips = 0,
+        .glyph_blits = 0,
+        .glyph_hits = 0,
+        .glyph_misses = 0,
+        .fills = 0,
+        .scroll_us = 0,
+        .paint_us = 0,
+        .present_us = 0,
+        .total_us = 0,
+        .mem_bytes = 0,
+    };
+}
+
+fn benchOpen(windowed: bool) *gfx.Gfx {
+    if (windowed) {
+        var title: []const u8 = "z98 gfx demo bench";
+        return gfx.gfxOpen(title, COLS, ROWS) catch {
+            io.write("gfx_demo: bench gfxOpen failed\n");
+            @exit(@intCast(u8, 1));
+            return undefined;
+        };
+    }
+    return gfx.gfxOpenMemory(COLS, ROWS) catch {
+        io.write("gfx_demo: bench gfxOpenMemory failed\n");
+        @exit(@intCast(u8, 1));
+        return undefined;
+    };
+}
+
+fn runBenchScenario(sc: metrics.Scenario, opt: *const BenchOpts,
+    out: *metrics.Sample) bool {
+    var app = App{
+        .cx = 4,
+        .cy = 10,
+        .clicks = 0,
+        .wheel = 0,
+        .frames = 0,
+        .quit = false,
+        .resized = false,
+        .disp_cols = COLS,
+        .disp_rows = ROWS,
+        .last_ch = 0,
+    };
+    const g = benchOpen(opt.windowed);
+    var ev: gfx.Event = undefined;
+    while (gfx.gfxPollEvent(g, &ev)) {}
+
+    // Prime the first present once with the production paint path so idle
+    // frames measure clean skips rather than the initial window present.
+    if (!gfx.gfxBeginFrame(g)) {
+        io.write("gfx_demo: bench prime begin failed\n");
+        gfx.gfxClose(g);
+        return false;
+    }
+    paint(g, &app);
+    if (!gfx.gfxEndFrame(g)) {
+        io.write("gfx_demo: bench prime end failed\n");
+        gfx.gfxClose(g);
+        return false;
+    }
+    const prime_hash = metrics.hashBytes(gfx.gfxDumpGrid(g));
+    gfx.gfxTestWorkReset(g);
+
+    var presenter: []const u8 = "memory";
+    var fallback = false;
+    if (opt.windowed) {
+        const st = gfx.gfxNativeState(g);
+        if (@ptrToInt(st.primary) != 0) {
+            presenter = "glyph";
+            fallback = false;
+        } else {
+            presenter = "gdi";
+            fallback = true;
+        }
+    }
+    var sample = benchInitSample(opt, sc, presenter, fallback);
+
+    const freq = benchFreq();
+    const total_start = benchNow();
+    var paint_us: u64 = 0;
+    var present_us: u64 = 0;
+    var lcells: u32 = 0;
+    var lruns: u32 = 0;
+    var lfills: u32 = 0;
+    var lpresents: u32 = 0;
+    var lskips: u32 = 0;
+
+    var f: u32 = 0;
+    while (f < opt.frames) : (f += 1) {
+        if (sc == .cell_full) {
+            app.frames = f + 1;
+            const t0 = benchNow();
+            var ok = gfx.gfxBeginFrame(g);
+            if (ok) paint(g, &app);
+            const t1 = benchNow();
+            paint_us += metrics.ticksToUs(t1 - t0, freq);
+            const tp0 = benchNow();
+            if (ok) ok = gfx.gfxEndFrame(g);
+            const tp1 = benchNow();
+            present_us += metrics.ticksToUs(tp1 - tp0, freq);
+            if (!ok) {
+                io.write("gfx_demo: bench full frame failed\n");
+                gfx.gfxClose(g);
+                return false;
+            }
+            lcells += COLS * ROWS;
+            lruns += 10;
+            lfills += 10;
+            lpresents += 1;
+        } else {
+            const t0 = benchNow();
+            var ok = gfx.gfxBeginFrame(g);
+            const tp0 = benchNow();
+            if (ok) ok = gfx.gfxEndFrame(g);
+            const tp1 = benchNow();
+            paint_us += metrics.ticksToUs(tp0 - t0, freq);
+            present_us += metrics.ticksToUs(tp1 - tp0, freq);
+            if (!ok) {
+                io.write("gfx_demo: bench idle frame failed\n");
+                gfx.gfxClose(g);
+                return false;
+            }
+            lskips += 1;
+        }
+    }
+    const total_end = benchNow();
+    sample.total_us = metrics.ticksToUs(total_end - total_start, freq);
+
+    if (opt.verify) {
+        const h = metrics.hashBytes(gfx.gfxDumpGrid(g));
+        if (sc == .cell_idle) {
+            if (h != prime_hash) {
+                io.write("gfx_demo: VERIFY FAIL scenario=cell_idle hash=");
+                io.printInt(@intCast(i32, h));
+                io.write("\n");
+                gfx.gfxClose(g);
+                return false;
+            }
+        } else if (opt.frames == 30) {
+            if (h != GFX_DEMO_BENCH_HASH_FULL) {
+                io.write("gfx_demo: VERIFY FAIL scenario=cell_full hash=");
+                io.printInt(@intCast(i32, h));
+                io.write("\n");
+                gfx.gfxClose(g);
+                return false;
+            }
+        } else if (h == 0) {
+            io.write("gfx_demo: VERIFY FAIL scenario=cell_full empty hash\n");
+            gfx.gfxClose(g);
+            return false;
+        }
+    }
+
+    if (opt.windowed) {
+        var w: gfx.GfxWork = undefined;
+        gfx.gfxTestWork(g, &w);
+        sample.cells = lcells;
+        sample.runs = w.text_runs;
+        sample.presents = w.presents;
+        sample.skips = w.clean_skips;
+        sample.glyph_blits = w.text_glyph_blits;
+        sample.glyph_hits = 0;
+        sample.glyph_misses = w.text_uploads;
+        sample.fills = w.fill_calls;
+    } else {
+        sample.cells = lcells;
+        sample.runs = lruns;
+        sample.presents = lpresents;
+        sample.skips = lskips;
+        sample.glyph_blits = 0;
+        sample.glyph_hits = 0;
+        sample.glyph_misses = 0;
+        sample.fills = lfills;
+    }
+    sample.paint_us = paint_us;
+    sample.present_us = present_us;
+    gfx.gfxClose(g);
+    out.* = sample;
+    return true;
+}
+
+fn runPresentBench(opt: *const BenchOpts) void {
+    if (!strEq(opt.mode, "legacy")) {
+        benchFail("shared mode not implemented until C6");
+    }
+    if (!benchPresenterValid(opt.presenter)) {
+        benchFail("--presenter must be auto|gdi|glyph|memory|d3d7");
+    }
+    var scenarios: [2]metrics.Scenario = undefined;
+    var n: usize = 0;
+    if (strEq(opt.scenario, "all")) {
+        scenarios[0] = .cell_full;
+        scenarios[1] = .cell_idle;
+        n = 2;
+    } else if (strEq(opt.scenario, "cell_full")) {
+        scenarios[0] = .cell_full;
+        n = 1;
+    } else if (strEq(opt.scenario, "cell_idle")) {
+        scenarios[0] = .cell_idle;
+        n = 1;
+    } else {
+        benchFail("unsupported --scenario for gfx_demo (use cell_full, cell_idle, all)");
+    }
+    var idx: usize = 0;
+    while (idx < n) : (idx += 1) {
+        var sample: metrics.Sample = undefined;
+        if (!runBenchScenario(scenarios[idx], opt, &sample)) {
+            io.write("gfx_demo: scenario failed: ");
+            io.write(metrics.scenarioName(scenarios[idx]));
+            io.write("\n");
+            @exit(@intCast(u8, 1));
+            return;
+        }
+        if (opt.verify) {
+            if (scenarios[idx] == .cell_idle and
+                (sample.presents != 0 or sample.cells != 0 or sample.runs != 0)) {
+                io.write("gfx_demo: VERIFY FAIL idle non-zero presents/cells\n");
+                @exit(@intCast(u8, 1));
+                return;
+            }
+            if (scenarios[idx] == .cell_full and sample.presents == 0) {
+                io.write("gfx_demo: VERIFY FAIL active zero presents\n");
+                @exit(@intCast(u8, 1));
+                return;
+            }
+        }
+        var lbuf: [1024]u8 = undefined;
+        const line = metrics.formatLine(&sample, lbuf[0..]) orelse {
+            io.write("gfx_demo: formatLine failed\n");
+            @exit(@intCast(u8, 1));
+            return;
+        };
+        io.write(line);
+        io.write("\n");
+    }
+}
+
 pub fn main(argc: i32, argv: [*][*]u8) void {
     var smoke: bool = false;
     var dump: bool = false;
@@ -618,6 +922,14 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     var present_test: bool = false;
     var text_test: bool = false;
     var smoke_n: u32 = 0;
+    var present_bench: bool = false;
+    var bench_mode: []const u8 = "legacy";
+    var bench_scenario: []const u8 = "all";
+    var bench_frames: u32 = 30;
+    var bench_windowed: bool = false;
+    var bench_headless: bool = false;
+    var bench_verify: bool = false;
+    var bench_presenter: []const u8 = "auto";
     var i: i32 = 1;
     while (i < argc) : (i += 1) {
         const a = argAt(argv, i);
@@ -642,7 +954,50 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
             present_test = true;
         } else if (strEq(a, "--text-test")) {
             text_test = true;
+        } else if (strEq(a, "--present-bench")) {
+            present_bench = true;
+        } else if (strEq(a, "--mode")) {
+            if (i + 1 >= argc) benchFail("--mode requires a value");
+            i += 1;
+            bench_mode = argAt(argv, i);
+        } else if (strEq(a, "--scenario")) {
+            if (i + 1 >= argc) benchFail("--scenario requires a value");
+            i += 1;
+            bench_scenario = argAt(argv, i);
+        } else if (strEq(a, "--frames")) {
+            if (i + 1 >= argc) benchFail("--frames requires a value");
+            i += 1;
+            const parsed = parseU32(argAt(argv, i));
+            if (parsed == 0) benchFail("--frames must be a positive integer");
+            bench_frames = parsed;
+        } else if (strEq(a, "--headless")) {
+            bench_headless = true;
+        } else if (strEq(a, "--windowed")) {
+            bench_windowed = true;
+        } else if (strEq(a, "--verify")) {
+            bench_verify = true;
+        } else if (strEq(a, "--presenter")) {
+            if (i + 1 >= argc) benchFail("--presenter requires a value");
+            i += 1;
+            bench_presenter = argAt(argv, i);
         }
+    }
+    if (present_bench) {
+        if (bench_headless and bench_windowed) {
+            benchFail("choose only one of --headless or --windowed");
+        }
+        const hw = benchHardware();
+        const bopt = BenchOpts{
+            .mode = bench_mode,
+            .scenario = bench_scenario,
+            .frames = bench_frames,
+            .windowed = bench_windowed,
+            .verify = bench_verify,
+            .presenter = bench_presenter,
+            .hardware = hw,
+        };
+        runPresentBench(&bopt);
+        return;
     }
 
     if (theme_test) {

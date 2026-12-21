@@ -51,6 +51,7 @@ const std_jpeg = @import("std_jpeg.zig");
 const parse = @import("std_parse.zig");
 const load = @import("../common/image_load.zig");
 const sel = @import("../common/image_select.zig");
+const metrics = @import("../common/present_metrics.zig");
 
 const EXIT_OK: i32 = 0;
 const EXIT_FAIL: i32 = 1;
@@ -119,7 +120,19 @@ const Options = struct {
     esc_test: bool,
     work_w: i32,
     work_h: i32,
+    present_bench: bool,
+    bench_mode: []const u8,
+    bench_scenario: []const u8,
+    bench_frames: u32,
+    bench_windowed: bool,
+    bench_verify: bool,
+    bench_presenter: []const u8,
 };
+
+const BENCH_W: i32 = 240;
+const BENCH_H: i32 = 120;
+const Z98VIEW_BENCH_HASH_PAN: u32 = 3744991173;
+const Z98VIEW_BENCH_HASH_SCALE: u32 = 438023749;
 
 const Dims = struct { w: i32, h: i32 };
 
@@ -129,6 +142,24 @@ fn eq(a: []const u8, b: []const u8) bool {
 
 fn writeStr(s: []const u8) void {
     if (s.len != 0) std.io.write(s);
+}
+
+fn writeU32(v: u32) void {
+    if (v == 0) {
+        writeStr("0");
+        return;
+    }
+    var tmp: [12]u8 = undefined;
+    var n: usize = 0;
+    var x: u32 = v;
+    while (x > 0) : (x = x / 10) {
+        tmp[n] = @intCast(u8, 48 + (x % 10));
+        n += 1;
+    }
+    var out: [12]u8 = undefined;
+    var i: usize = 0;
+    while (i < n) : (i += 1) out[i] = tmp[n - 1 - i];
+    std.io.write(out[0..n]);
 }
 
 fn openingMsg(fmt: std_image.SniffFormat) []const u8 {
@@ -232,6 +263,13 @@ fn parseArgs() Options {
         .esc_test = false,
         .work_w = -1,
         .work_h = -1,
+        .present_bench = false,
+        .bench_mode = "legacy",
+        .bench_scenario = "all",
+        .bench_frames = 30,
+        .bench_windowed = false,
+        .bench_verify = false,
+        .bench_presenter = "auto",
     };
     var i: usize = 1;
     while (i < os.argc()) : (i += 1) {
@@ -256,6 +294,47 @@ fn parseArgs() Options {
             const wa = parseWorkArea(os.argv(i));
             opt.work_w = wa.w;
             opt.work_h = wa.h;
+        } else if (eq(a, "--present-bench")) {
+            opt.present_bench = true;
+        } else if (eq(a, "--mode")) {
+            i += 1;
+            if (i >= os.argc()) {
+                usage();
+                os.exit(EXIT_ARGS);
+            }
+            opt.bench_mode = os.argv(i);
+        } else if (eq(a, "--scenario")) {
+            i += 1;
+            if (i >= os.argc()) {
+                usage();
+                os.exit(EXIT_ARGS);
+            }
+            opt.bench_scenario = os.argv(i);
+        } else if (eq(a, "--frames")) {
+            i += 1;
+            if (i >= os.argc()) {
+                usage();
+                os.exit(EXIT_ARGS);
+            }
+            const fv = parse.parseInt(os.argv(i)) orelse 0;
+            if (fv <= 0) {
+                usage();
+                os.exit(EXIT_ARGS);
+            }
+            opt.bench_frames = @intCast(u32, fv);
+        } else if (eq(a, "--headless")) {
+            opt.bench_windowed = false;
+        } else if (eq(a, "--windowed")) {
+            opt.bench_windowed = true;
+        } else if (eq(a, "--verify")) {
+            opt.bench_verify = true;
+        } else if (eq(a, "--presenter")) {
+            i += 1;
+            if (i >= os.argc()) {
+                usage();
+                os.exit(EXIT_ARGS);
+            }
+            opt.bench_presenter = os.argv(i);
         } else if (isFlag(a)) {
             usage();
             os.exit(EXIT_ARGS);
@@ -466,7 +545,8 @@ fn saveBmp(arena: *arena_mod.Arena, path: []const u8,
     return true;
 }
 
-fn present(g: *px.Gfx, img: std_image.Image, vw: i32, vh: i32) bool {
+fn renderView(g: *px.Gfx, img: std_image.Image, vw: i32, vh: i32,
+    ox: i32, oy: i32, scale: i32) bool {
     const sf = px.gfxPxLock(g) catch return false;
     if (sf.pitch <= 0) {
         px.gfxPxUnlock(g);
@@ -476,13 +556,21 @@ fn present(g: *px.Gfx, img: std_image.Image, vw: i32, vh: i32) bool {
     if (maxw > @intCast(i32, sf.w)) maxw = @intCast(i32, sf.w);
     var maxh: i32 = vh;
     if (maxh > @intCast(i32, sf.h)) maxh = @intCast(i32, sf.h);
+    var s_val: i32 = scale;
+    if (s_val < 1) s_val = 1;
     var y: i32 = 0;
     while (y < maxh) : (y += 1) {
-        const srow: usize = @intCast(usize, y) * img.stride;
+        var sy: i32 = oy + y / s_val;
+        if (sy >= img.h) sy = img.h - 1;
+        if (sy < 0) sy = 0;
+        const srow: usize = @intCast(usize, sy) * img.stride;
         const drow: usize = @intCast(usize, y) * @intCast(usize, sf.pitch);
         var x: i32 = 0;
         while (x < maxw) : (x += 1) {
-            const off: usize = srow + @intCast(usize, x) * 4;
+            var sx: i32 = ox + x / s_val;
+            if (sx >= img.w) sx = img.w - 1;
+            if (sx < 0) sx = 0;
+            const off: usize = srow + @intCast(usize, sx) * 4;
             const r: u32 = @intCast(u32, img.pixels[off]);
             const gg: u32 = @intCast(u32, img.pixels[off + 1]);
             const b: u32 = @intCast(u32, img.pixels[off + 2]);
@@ -494,8 +582,199 @@ fn present(g: *px.Gfx, img: std_image.Image, vw: i32, vh: i32) bool {
         }
     }
     px.gfxPxUnlock(g);
-    px.gfxPxPresent(g, 0, 0, maxw, maxh);
     return true;
+}
+
+fn present(g: *px.Gfx, img: std_image.Image, vw: i32, vh: i32) bool {
+    if (!renderView(g, img, vw, vh, 0, 0, 1)) return false;
+    px.gfxPxPresent(g, 0, 0, vw, vh);
+    return true;
+}
+
+fn benchPresenterValid(s: []const u8) bool {
+    return eq(s, "auto") or eq(s, "gdi") or eq(s, "glyph") or
+        eq(s, "memory") or eq(s, "d3d7");
+}
+
+fn benchGpaBytes(g: *std.gpa.Gpa) u64 {
+    const st = std.gpa.gpaStats(g);
+    const total: usize = st.small_bytes + st.medium_bytes + st.large_bytes;
+    return @intCast(u64, total);
+}
+
+fn runPresentBench(gpa: *std.gpa.Gpa, img: std_image.Image,
+    opt: *const Options) void {
+    if (!eq(opt.bench_mode, "legacy")) {
+        writeStr("z98view: shared mode not implemented until C6\n");
+        os.exit(EXIT_ARGS);
+    }
+    if (!benchPresenterValid(opt.bench_presenter)) {
+        writeStr("z98view: --presenter must be auto|gdi|glyph|memory|d3d7\n");
+        os.exit(EXIT_ARGS);
+    }
+    var scenarios: [2]metrics.Scenario = undefined;
+    var n: usize = 0;
+    if (eq(opt.bench_scenario, "all")) {
+        scenarios[0] = .pixel_pan;
+        scenarios[1] = .pixel_scale;
+        n = 2;
+    } else if (eq(opt.bench_scenario, "pixel_pan")) {
+        scenarios[0] = .pixel_pan;
+        n = 1;
+    } else if (eq(opt.bench_scenario, "pixel_scale")) {
+        scenarios[0] = .pixel_scale;
+        n = 1;
+    } else {
+        writeStr("z98view: unsupported --scenario (use pixel_pan, pixel_scale, all)\n");
+        os.exit(EXIT_ARGS);
+    }
+    const mem_bytes = benchGpaBytes(gpa);
+    var hw: []const u8 = "unspecified";
+    if (os.env("PRESENT_HARDWARE")) |v| {
+        if (v.len != 0) hw = v;
+    }
+    var idx: usize = 0;
+    while (idx < n) : (idx += 1) {
+        const sc = scenarios[idx];
+        var gfxp: *px.Gfx = undefined;
+        if (opt.bench_windowed) {
+            gfxp = px.gfxPxOpen("z98view bench", @intCast(u32, BENCH_W),
+                @intCast(u32, BENCH_H)) catch {
+                writeStr("z98view: bench gfxPxOpen failed\n");
+                os.exit(EXIT_FAIL);
+                return;
+            };
+        } else {
+            gfxp = px.gfxPxOpenMemory(@intCast(u32, BENCH_W),
+                @intCast(u32, BENCH_H)) catch {
+                writeStr("z98view: bench gfxPxOpenMemory failed\n");
+                os.exit(EXIT_FAIL);
+                return;
+            };
+        }
+        var presenter: []const u8 = "memory";
+        var fallback = false;
+        if (opt.bench_windowed) {
+            presenter = "gdi";
+            fallback = gfxp.opaque.fallback;
+        }
+        var sample = metrics.Sample{
+            .mode = opt.bench_mode,
+            .scenario = metrics.scenarioName(sc),
+            .app = "z98view",
+            .hardware = hw,
+            .presenter = presenter,
+            .fallback = fallback,
+            .cells = 0,
+            .runs = 0,
+            .presents = 0,
+            .skips = 0,
+            .glyph_blits = 0,
+            .glyph_hits = 0,
+            .glyph_misses = 0,
+            .fills = 0,
+            .scroll_us = 0,
+            .paint_us = 0,
+            .present_us = 0,
+            .total_us = 0,
+            .mem_bytes = mem_bytes,
+        };
+        const freq = std.time.highResFreq();
+        const total_start = std.time.highRes();
+        var paint_us: u64 = 0;
+        var present_us: u64 = 0;
+        var f: u32 = 0;
+        while (f < opt.bench_frames) : (f += 1) {
+            var ox: i32 = 0;
+            var oy: i32 = 0;
+            var scale: i32 = 1;
+            if (sc == .pixel_pan) {
+                const span_x = img.w - BENCH_W;
+                const span_y = img.h - BENCH_H;
+                var mx = span_x;
+                if (mx < 0) mx = 0;
+                var my = span_y;
+                if (my < 0) my = 0;
+                ox = @intCast(i32, (f * 3) % @intCast(u32, mx + 1));
+                oy = @intCast(i32, (f * 2) % @intCast(u32, my + 1));
+            } else {
+                scale = 1 + @intCast(i32, f % 4);
+                const sw: i32 = (BENCH_W + scale - 1) / scale;
+                const sh: i32 = (BENCH_H + scale - 1) / scale;
+                var mx = img.w - sw;
+                if (mx < 0) mx = 0;
+                var my = img.h - sh;
+                if (my < 0) my = 0;
+                ox = @intCast(i32, (f * 5) % @intCast(u32, mx + 1));
+                oy = @intCast(i32, (f * 3) % @intCast(u32, my + 1));
+            }
+            const t0 = std.time.highRes();
+            const ok = renderView(gfxp, img, BENCH_W, BENCH_H, ox, oy, scale);
+            const t1 = std.time.highRes();
+            paint_us += metrics.ticksToUs(t1 - t0, freq);
+            if (!ok) {
+                writeStr("z98view: bench render failed\n");
+                px.gfxPxClose(gfxp);
+                os.exit(EXIT_FAIL);
+                return;
+            }
+            const tp0 = std.time.highRes();
+            px.gfxPxPresent(gfxp, 0, 0, BENCH_W, BENCH_H);
+            const tp1 = std.time.highRes();
+            present_us += metrics.ticksToUs(tp1 - tp0, freq);
+            sample.presents += 1;
+        }
+        const total_end = std.time.highRes();
+        sample.total_us = metrics.ticksToUs(total_end - total_start, freq);
+        sample.paint_us = paint_us;
+        sample.present_us = present_us;
+        if (opt.bench_verify) {
+            if (sample.presents == 0) {
+                writeStr("z98view: VERIFY FAIL active zero presents\n");
+                px.gfxPxClose(gfxp);
+                os.exit(EXIT_FAIL);
+                return;
+            }
+            if (!opt.bench_windowed) {
+                const h = metrics.hashBytes(px.gfxPxDump(gfxp));
+                if (opt.bench_frames == 30 and sc == .pixel_scale) {
+                    if (h != Z98VIEW_BENCH_HASH_SCALE) {
+                        writeStr("z98view: VERIFY FAIL scenario=pixel_scale hash=");
+                        writeU32(h);
+                        writeStr("\n");
+                        px.gfxPxClose(gfxp);
+                        os.exit(EXIT_FAIL);
+                        return;
+                    }
+                } else if (opt.bench_frames == 30 and sc == .pixel_pan) {
+                    if (h != Z98VIEW_BENCH_HASH_PAN) {
+                        writeStr("z98view: VERIFY FAIL scenario=pixel_pan hash=");
+                        writeU32(h);
+                        writeStr("\n");
+                        px.gfxPxClose(gfxp);
+                        os.exit(EXIT_FAIL);
+                        return;
+                    }
+                } else if (h == 0) {
+                    writeStr("z98view: VERIFY FAIL empty pixel hash\n");
+                    px.gfxPxClose(gfxp);
+                    os.exit(EXIT_FAIL);
+                    return;
+                }
+            }
+        }
+        var lbuf: [1024]u8 = undefined;
+        const line = metrics.formatLine(&sample, lbuf[0..]) orelse {
+            writeStr("z98view: formatLine failed\n");
+            px.gfxPxClose(gfxp);
+            os.exit(EXIT_FAIL);
+            return;
+        };
+        std.io.write(line);
+        std.io.write("\n");
+        px.gfxPxClose(gfxp);
+    }
+    os.exit(EXIT_OK);
 }
 
 fn escEvent() gfx.Event {
@@ -610,7 +889,10 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     const scratch_ptr = allocStage(&g, SCRATCH_JPEG_BYTES);
     var scratch_arena = arena_mod.init(scratch_ptr[0..SCRATCH_JPEG_BYTES]);
 
-    const wa = workArea(opt.work_w, opt.work_h);
+    var wa = workArea(opt.work_w, opt.work_h);
+    if (opt.present_bench) {
+        wa = cap.ScreenMetrics{ .width = MAX_VIEW_W, .height = MAX_VIEW_H };
+    }
 
     var img: std_image.Image = undefined;
     var tgt: Dims = undefined;
@@ -671,6 +953,10 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
             writeStr("cannot save image\n");
             os.exit(EXIT_FAIL);
         }
+    }
+
+    if (opt.present_bench) {
+        runPresentBench(&g, shown, &opt);
     }
 
     const gfxp = px.gfxPxOpen(TITLE, @intCast(u32, tgt.w), @intCast(u32, tgt.h)) catch failWindow();
