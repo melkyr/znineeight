@@ -16,4 +16,5 @@ SetClipper(primary) hr=0x00000000
 glyph-atlas built (95x16 GDI color+mask)
 gfx: backend=ddraw
 ddraw scroll false ok
+gfx presenter=memory presents=1 cells=3 runs=1
 gfx scroll ok

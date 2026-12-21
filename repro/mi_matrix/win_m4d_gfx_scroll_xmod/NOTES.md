@@ -17,6 +17,9 @@ scroll and windowed sizing (design §6.2).
 - Forced DirectDraw: the fixture sets the test-only `Z98_GFX_FORCE_DDRAW=1`
   switch and asserts the selected backend is DirectDraw, `gfxScroll` returns
   `false`, and the cell grid is unchanged.
+- Shared cell presenter: asserts memory presenter kind/name and
+  `presents=1 cells=3 runs=1`, printed as
+  `gfx presenter=memory presents=1 cells=3 runs=1` (additive golden line).
 - Existing `Z98_GFX_SOFTWARE=1` selects the GDI path. Both switches are read
   once at open; the fixture sets them through a fixture-local
   `SetEnvironmentVariableA` declaration (not a new stdlib binding owner).
@@ -42,7 +45,7 @@ WINEPREFIX="$HOME/.wine_p5m4d_gfx_scroll" WINEARCH=win32 \
 
 Expected: stdout byte-identical to `expected.txt`, run exit code `0`
 (`mem scroll ok`, `gdi size ok`, `gdi scroll ok`,
-`ddraw scroll false ok`, `gfx scroll ok`).
+`ddraw scroll false ok`, shared presenter line, `gfx scroll ok`).
 
 ## Import gate
 

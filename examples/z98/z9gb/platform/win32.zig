@@ -1,9 +1,11 @@
-// win32.zig — windowed Win32 platform backend (P3 Task 5).
+// win32.zig — windowed Win32 platform backend (P3 Task 5; M6 shared pixel).
 //
-// Wires the P3 std modules into the P1 five-field Platform table: DirectDraw
-// presentation, DirectInput polling (keyboard fallback included), and
-// DirectSound output at 44,100 Hz stereo. Every Win32/COM handle stays behind
-// the opaque `state` pointer; this file exports only `platformWin32`.
+// Wires the shared RGB32+scaled pixel presenter (`std_gfx_px`) into the P1
+// five-field Platform table, with DirectInput polling (keyboard fallback
+// included) and DirectSound output at 44,100 Hz stereo on the native HWND from
+// `gfxPxWindowHandle(g)`. Every Win32/COM handle stays behind the opaque
+// `state` pointer; this file exports only `platformWin32`. Legacy `std_ddraw`
+// remains a compatibility/probe surface, not a production dependency.
 //
 // Pacing lives in main.zig; this backend owns the `timeBeginPeriod(1)` /
 // `timeEndPeriod(1)` pairing around the platform lifetime so the Win9x
@@ -17,7 +19,8 @@
 
 const std = @import("std");
 const backend = @import("backend.zig");
-const ddraw_pal = @import("std_ddraw_pal.zig");
+const px = @import("std_gfx_px.zig");
+const gfx = @import("std_gfx.zig");
 const dinput = @import("std_dinput");
 const dsound = @import("std_dsound");
 const input_config = @import("../input_config.zig");
@@ -27,19 +30,52 @@ const FRAME_H: u32 = 144;
 const AUDIO_RATE: u32 = 44100;
 const AUDIO_CHANNELS: u16 = 2;
 const TIMER_PERIOD_MS: u32 = 1;
+const WINDOW_STYLE: u32 = 0x00CA0000;
+const SWP_NOMOVE: u32 = 0x0002;
+const SWP_NOZORDER: u32 = 0x0004;
+const SWP_NOACTIVATE: u32 = 0x0010;
+
+const Rect = struct { left: i32, top: i32, right: i32, bottom: i32 };
 
 // winmm, statically pinned (Win9x supplies both in winmm.dll). The return code
 // is TIMERR_NOERROR (0) on success; failure is ignored and the bounded spin
 // tail alone keeps the frame loop honest.
 extern "stdcall" fn timeBeginPeriod(uPeriod: u32) u32;
 extern "stdcall" fn timeEndPeriod(uPeriod: u32) u32;
+extern "stdcall" fn AdjustWindowRect(rc: *void, style: u32, menu: i32) i32;
+extern "stdcall" fn SetWindowPos(hwnd: *void, after: *void,
+    x: i32, y: i32, w: i32, h: i32, flags: u32) i32;
 
 const Win32State = struct {
-    ddraw: ddraw_pal.State,
+    gfx: *px.Gfx,
+    scale: u32,
     dinput: *dinput.Dinput,
     dsound: ?*dsound.Dsound,
     timer_started: bool,
 };
+
+fn nullVoid() *void {
+    return @ptrCast(*void, @intToPtr(*void, 0));
+}
+
+// The standalone shared pixel window starts at 160x144. Resize its client to
+// the requested integer scale so gfxPxPresentScaled fills the window exactly;
+// the same client/destination geometry is used by the DDraw staging Blt and
+// the banded GDI fallback.
+fn resizeClient(hwnd: *void, w: u32, h: u32) bool {
+    const style: u32 = WINDOW_STYLE;
+    var rc = Rect{
+        .left = 0,
+        .top = 0,
+        .right = @intCast(i32, w),
+        .bottom = @intCast(i32, h),
+    };
+    if (AdjustWindowRect(@ptrCast(*void, &rc), style, 0) == 0) return false;
+    const ow: i32 = rc.right - rc.left;
+    const oh: i32 = rc.bottom - rc.top;
+    const flags: u32 = SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE;
+    return SetWindowPos(hwnd, nullVoid(), 0, 0, ow, oh, flags) != 0;
+}
 
 // Open flag lives outside the state (same pattern as std_ddraw/std_dinput/
 // std_dsound): it is explicitly false before any callback reads it, so the
@@ -60,25 +96,32 @@ fn win32Open(state: *void, width: u32, height: u32, scale: u32) bool {
     if (width != FRAME_W or height != FRAME_H) return false;
     if (scale < 1 or scale > 4) return false;
 
-    const drc = ddraw_pal.open("z9gb", width, height, scale, &s.ddraw);
-    if (drc != 0) {
-        std.io.write("z9gb: DirectDraw7 open failed; install the DirectX 6+ runtime (IDirectDraw7)\n");
+    const g = px.gfxPxOpenRgb32("z9gb", width, height) catch {
+        std.io.write("z9gb: shared RGB32 pixel open failed; install the DirectX 6+ runtime (IDirectDraw7)\n");
+        return false;
+    };
+    const window = px.gfxPxWindowHandle(g);
+    if (@ptrToInt(window) == 0
+        or !resizeClient(window, width * scale, height * scale)) {
+        px.gfxPxClose(g);
+        std.io.write("z9gb: shared RGB32 pixel window setup failed\n");
         return false;
     }
-    const window = ddraw_pal.window(&s.ddraw);
     const di = dinput.dinputOpen(window) catch {
-        ddraw_pal.close(&s.ddraw);
+        px.gfxPxClose(g);
         return false;
     };
     var ds: ?*dsound.Dsound = null;
     if (g_audio_enabled) {
         ds = dsound.dsoundOpen(window, AUDIO_RATE, AUDIO_CHANNELS) catch {
             dinput.dinputClose(di);
-            ddraw_pal.close(&s.ddraw);
+            px.gfxPxClose(g);
             return false;
         };
     }
 
+    s.gfx = g;
+    s.scale = scale;
     s.dinput = di;
     s.dsound = ds;
     g_timer_ok = timeBeginPeriod(TIMER_PERIOD_MS) == 0;
@@ -112,9 +155,24 @@ fn win32Open(state: *void, width: u32, height: u32, scale: u32) bool {
 fn win32Present(state: *void, frame: []const u32) void {
     var s = @ptrCast(*Win32State, state);
     if (!g_opened) return;
-    const need: usize = @intCast(usize, s.ddraw.src_w) * @intCast(usize, s.ddraw.src_h);
+    const need: usize = @intCast(usize, FRAME_W) * @intCast(usize, FRAME_H);
     if (frame.len < need) return;
-    _ = ddraw_pal.present(&s.ddraw, frame, s.ddraw.scale);
+    const g = s.gfx;
+    var locked_ok = false;
+    const lock_opt = px.gfxPxRgb32Lock(g);
+    if (lock_opt) |pixels| {
+        if (pixels.len >= need) {
+            var i: usize = 0;
+            while (i < need) : (i += 1) {
+                pixels[i] = frame[i] & 0x00FFFFFF;
+            }
+            locked_ok = true;
+        }
+    }
+    px.gfxPxRgb32Unlock(g);
+    if (!locked_ok) return;
+    px.gfxPxDamage(g, 0, 0, @intCast(i32, FRAME_W), @intCast(i32, FRAME_H));
+    _ = px.gfxPxPresentScaled(g, @intCast(u8, s.scale), 0);
 }
 
 fn buttonsToBits(b: *const dinput.Buttons) u8 {
@@ -137,10 +195,10 @@ fn win32Poll(state: *void, input: *backend.InputState) bool {
     if (!g_opened) return false;
 
     var consumed: bool = false;
-    var ev: ddraw_pal.Event = undefined;
-    while (ddraw_pal.poll(&s.ddraw, &ev)) {
+    var ev: gfx.Event = undefined;
+    while (px.gfxPxPollEvent(s.gfx, &ev)) {
         consumed = true;
-        if (ev.close) input.quit = true;
+        if (ev.kind == gfx.EventKind.close) input.quit = true;
     }
 
     if (g_have_input_config) {
@@ -193,7 +251,7 @@ fn win32Close(state: *void) void {
     if (s.dsound) |d| dsound.dsoundClose(d);
     s.dsound = null;
     dinput.dinputClose(s.dinput);
-    ddraw_pal.close(&s.ddraw);
+    px.gfxPxClose(s.gfx);
     if (s.timer_started) _ = timeEndPeriod(TIMER_PERIOD_MS);
     g_timer_ok = false;
     g_opened = false;
@@ -220,18 +278,18 @@ pub fn platformSetAudioEnabled(enabled: bool) void {
     g_audio_enabled = enabled;
 }
 
-// Legacy presenter mapping for the raw DirectDraw7 pixel path: schema v2 has
-// no dedicated ddraw PresenterKind, so per the E2 legacy pixel default this
-// path reports presenter=gdi. fallback reflects the actual std_ddraw_pal
-// software nearest-neighbour staging path (staging_tried) rather than a
-// hardcoded value.
+// Shared pixel presenter reporting: schema v2 has no dedicated ddraw kind, so
+// the pre-D3D7 windowed pixel presenter reports its shared info name (`gdi`);
+// fallback reflects the actual presenter state inside std_gfx_px.
 pub fn platformPresenterKind() []const u8 {
-    return "gdi";
+    if (!g_opened) return "gdi";
+    const info = px.gfxPxPresenterInfo(g_state.gfx);
+    return info.name;
 }
 
 pub fn platformFallbackActive() bool {
     if (!g_opened) return false;
-    return g_state.ddraw.staging_tried;
+    return g_state.gfx.opaque.fallback;
 }
 
 pub fn platformInputBackendKind() u8 {

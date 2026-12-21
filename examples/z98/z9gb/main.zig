@@ -527,8 +527,9 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
         std.os.exit(2);
     }
     if (present_bench) {
-        if (!common_cli.eq(bench_mode, "legacy")) {
-            var m: []const u8 = "z9gb: shared mode not implemented until C6\n";
+        if (!common_cli.eq(bench_mode, "legacy") and
+            !common_cli.eq(bench_mode, "shared")) {
+            var m: []const u8 = "z9gb: --mode must be legacy|shared\n";
             std.io.write(m);
             std.os.exit(2);
         }

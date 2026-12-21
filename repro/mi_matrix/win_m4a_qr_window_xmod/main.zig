@@ -7,11 +7,14 @@
 // (not new stdlib binding owners), and confirm each one closes the window.
 // `closeQrWindow` is exercised directly and must be idempotent.
 //
-// Not pinned in scripts/stdlib/expected_dirs.txt: Windows-only fixture. The
-// `gfxPx: backend=...` lines are emitted by the existing std_gfx_px bind; in
-// Wine the non-565 primary selects GDI, so the pinned golden records `gdi`.
+// M6: the QR popup uses the shared pixel presenter. Each open asserts the
+// shared presenter info/stats numerically (kind gdi, presents=1,
+// pixel_rects=1, forced=0, damage cleared) before polling/closing.
+//
+// Not pinned in scripts/stdlib/expected_dirs.txt: Windows-only fixture.
 const std = @import("std");
 const resident = @import("std_resident.zig");
+const resident_pal = @import("std_resident_pal.zig");
 const io = @import("std_io.zig");
 const os = @import("std_os.zig");
 
@@ -77,6 +80,19 @@ fn findWindow() *void {
     return FindWindowA(nullBytes(), @ptrCast([*]const u8, &title[0]));
 }
 
+fn checkQrStats() void {
+    var snap: resident_pal.QrPresenterSnapshot = undefined;
+    ck(resident_pal.qrPresenterSnapshot(&snap), "qr presenter snapshot");
+    ck(snap.kind == 2, "qr presenter kind gdi");
+    ck(snap.presents == 1 and snap.pixel_rects == 1, "qr presenter presents/rects");
+    ck(snap.forced_presents == 0 and snap.damage_count == 0, "qr presenter forced/damage");
+    io.write("qr presenter=gdi presents=");
+    io.printInt(@intCast(i32, snap.presents));
+    io.write(" rects=");
+    io.printInt(@intCast(i32, snap.pixel_rects));
+    io.write("\n");
+}
+
 pub fn main() void {
     var tasks: [1]resident.Task = [1]resident.Task{
         resident.Task{
@@ -98,6 +114,7 @@ pub fn main() void {
     };
     io.write("qr open\n");
     drain(r);
+    checkQrStats();
     const esc_hwnd = findWindow();
     ck(@ptrToInt(esc_hwnd) != 0, "no esc hwnd");
     ck(PostMessageA(esc_hwnd, WM_KEYDOWN, VK_ESCAPE, 0) != 0, "post esc failed");
@@ -111,6 +128,7 @@ pub fn main() void {
         os.exit(1);
     };
     drain(r);
+    checkQrStats();
     const click_hwnd = findWindow();
     ck(@ptrToInt(click_hwnd) != 0, "no click hwnd");
     ck(PostMessageA(click_hwnd, WM_LBUTTONDOWN, 0, 0) != 0, "post click failed");
@@ -124,6 +142,7 @@ pub fn main() void {
         os.exit(1);
     };
     drain(r);
+    checkQrStats();
     ck(!resident.pollQrWindow(r), "drained window not idle");
     resident.closeQrWindow(r);
     resident.closeQrWindow(r);

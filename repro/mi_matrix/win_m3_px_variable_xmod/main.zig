@@ -31,6 +31,41 @@ fn report(tag: []const u8, w: u32, h: u32) void {
     io.write("\n");
 }
 
+fn eq(a: []const u8, b: []const u8) bool {
+    if (a.len != b.len) return false;
+    var i: usize = 0;
+    while (i < a.len) : (i += 1) {
+        if (a[i] != b[i]) return false;
+    }
+    return true;
+}
+
+fn reportPresenter(g: *px.Gfx, w: u32, h: u32) void {
+    const info = px.gfxPxPresenterInfo(g);
+    if (@enumToInt(info.kind) != 2 or !eq(info.name, "gdi")) {
+        @panic("presenter info");
+    }
+    io.write("pxvar presenter gdi ");
+    io.printInt(@intCast(i32, w));
+    io.write("x");
+    io.printInt(@intCast(i32, h));
+    io.write("\n");
+}
+
+fn reportStats(g: *px.Gfx, w: u32, h: u32) void {
+    var st: px.PresenterStats = undefined;
+    px.gfxPxPresenterStats(g, &st);
+    if (st.presents != 1 or st.pixel_rects != 1 or st.forced_presents != 0) {
+        @panic("presenter stats");
+    }
+    if (g.opaque.damage_count != 0) @panic("damage not cleared");
+    io.write("pxvar stats presents=1 rects=1 ");
+    io.printInt(@intCast(i32, w));
+    io.write("x");
+    io.printInt(@intCast(i32, h));
+    io.write("\n");
+}
+
 // Row y has a unique 6-bit green ramp and matching red/blue; rows 31/32 and
 // 63/64 therefore differ, so a band swap or vertical flip is observable.
 fn pattern565(y: i32) u16 {
@@ -88,6 +123,7 @@ fn checkPixel(dc: *void, x: i32, y: i32) void {
 fn run(w: u32, h: u32) void {
     const g = px.gfxPxOpen("Z98 PX VARIABLE PROBE", w, h) catch @panic("gfxPxOpen");
     report("open", w, h);
+    reportPresenter(g, w, h);
 
     const sf = px.gfxPxLock(g) catch @panic("gfxPxLock");
     fillRows(sf, w, h);
@@ -96,6 +132,7 @@ fn run(w: u32, h: u32) void {
 
     px.gfxPxPresent(g, 0, 0, @intCast(i32, w), @intCast(i32, h));
     report("present", w, h);
+    reportStats(g, w, h);
 
     if (!pxpal.pxGdiPresent565(g.opaque.win, g.opaque.px_surface, 0, 0,
         @intCast(i32, w), @intCast(i32, h))) {

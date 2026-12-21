@@ -380,6 +380,40 @@ pub fn gfxPxPresentScaled(g: *Gfx, scale: u8, filter: u8) bool;
   `scripts/stdlib/run_present_backend_fixtures.sh` alongside the retained
   `win_m3`/`win_m4a`/`win_m4d` fixtures.
 
+### Consumer migration and legacy `std_ddraw` status (Task M6)
+
+`z9gb` and the resident QR popup now present directly through the shared pixel
+facade; `std_ddraw`/`std_ddraw_pal` are compatibility/probe-only surfaces.
+
+- **`z9gb` Win32 backend** (`examples/z98/z9gb/platform/win32.zig`): opens
+  `gfxPxOpenRgb32` at 160×144, resizes the client for `--scale 1..4`, copies
+  each emulator frame into the `gfxPxRgb32Lock` slice, records
+  `gfxPxDamage`, and calls `gfxPxPresentScaled(g, scale, 0)`. DirectInput and
+  DirectSound initialize from `gfxPxWindowHandle(g)`; polls use
+  `gfxPxPollEvent`. Presenter/fallback metrics come from
+  `gfxPxPresenterInfo`/the shared pixel state. The framebuffer bytes and
+  readback semantics are unchanged.
+- **Resident QR popup** (`sf/src/std_resident_pal.zig`): `qrShow` opens a
+  shared pixel window and `qrDraw` fills white/black modules plus the 8×16
+  caption glyphs through the shared pixel facade (`gfxPxLock`/`gfxPxFill`/
+  `gfxPxGlyphRun`/`gfxPxUnlock`/`gfxPxPresent`). `qrPoll`/`qrClose` keep the
+  existing non-blocking single-loop semantics; `std_resident.renderQrDib` stays
+  pure and unchanged. The popup's shared presenter kind/stats are queryable for
+  fixtures.
+- **`std_ddraw` compatibility:** `std_ddraw`/`std_ddraw_pal` exports and
+  behavior are preserved for legacy probes (`examples/z98/z9gb/tests/run_ddraw_probe.sh`
+  exercises it under `tier_win32.sh`), but no migrated production app imports
+  or draws through it. `z9gb` DInput/DSound probes use `gfxPxWindowHandle` so
+  the shared HWND wiring is covered directly.
+- **Backend fixtures:** `win_m2_gdi_gfx_xmod`, `win_m2_shell_gfx_xmod`,
+  `win_m3_px_variable_xmod`, `win_m4a_qr_window_xmod`, and
+  `win_m4d_gfx_scroll_xmod` assert shared presenter kind/stats plus numeric
+  expectations in `scripts/stdlib/run_present_backend_fixtures.sh` (alongside
+  `win_m5_px_shared_xmod`). Existing goldens are updated only for the additive
+  QR shared-presenter stats line and the additive shared presenter line; the
+  existing `px565`/backend lines and the legacy `win_m4d` `ddraw scroll false
+  ok` expectation are preserved.
+
 ### Events
 
 **`gfxPollEvent(g, ev) bool`** — pump + dequeue one event. `WM_KEYDOWN` with a

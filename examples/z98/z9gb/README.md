@@ -35,18 +35,22 @@ with `z9gb: CgbRequired`; a CGB-compatible cartridge loads under either mode
 
 ## P3 playable backend
 
-- **Display:** `IDirectDraw7`/`IDirectDrawSurface7` with integer `--scale 1..4`
-  (160x144 source; 320x288, 480x432, or 640x576 output). This needs the
-  **DirectX 6+ runtime**; stock Win98 ships DX5 and has no `IDirectDraw7`, so
-  `--windowed` fails closed there. Install a DX6+ (practically DX7/8) runtime.
-- **Input:** DirectInput8 keyboard plus gamepad, with a `GetAsyncKeyState`
-  keyboard fallback when `dinput8.dll`/DInput8 is unavailable. The gamepad path
-  needs the **DirectX 8 runtime** (`dinput8.dll`); the keyboard fallback works
-  without it.
-- **Audio:** DirectSound (DS v1 `DirectSoundCreate`, 44.1 kHz stereo) with a
-  WinMM `waveOut` fallback when DirectSound cannot open. Audio can be disabled
-  with `--no-audio`; a missing host audio device falls back rather than blocks
-  emulation.
+- **Display:** shared RGB32+scaled pixel presenter (`std_gfx_px` over
+  `IDirectDraw7`/software-GDI fallback) with integer `--scale 1..4` (160x144
+  source; 320x288, 480x432, or 640x576 output). Frames are locked/presented
+  through `gfxPxRgb32Lock`, `gfxPxDamage`, and `gfxPxPresentScaled`; the
+  presenter reports its shared kind/stats via `gfxPxPresenterInfo`. The
+  DirectDraw path needs the **DirectX 6+ runtime**; stock Win98 ships DX5 and
+  has no `IDirectDraw7`, so `--windowed` fails closed there. Install a DX6+
+  (practically DX7/8) runtime.
+- **Input:** DirectInput8 keyboard plus gamepad using the native HWND from
+  `gfxPxWindowHandle`, with a `GetAsyncKeyState` keyboard fallback when
+  `dinput8.dll`/DInput8 is unavailable. The gamepad path needs the **DirectX 8
+  runtime** (`dinput8.dll`); the keyboard fallback works without it.
+- **Audio:** DirectSound (DS v1 `DirectSoundCreate`, 44.1 kHz stereo) on the
+  same `gfxPxWindowHandle` HWND with a WinMM `waveOut` fallback when DirectSound
+  cannot open. Audio can be disabled with `--no-audio`; a missing host audio
+  device falls back rather than blocks emulation.
 - **Pacing:** QPC deadlines at the GB frame clock (59.7275 Hz), `Sleep` while
   ahead and a bounded final spin, with `timeBeginPeriod(1)`. `--turbo` skips
   pacing for throughput runs.

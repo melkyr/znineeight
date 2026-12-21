@@ -3,10 +3,12 @@
 # the pre-D3D7 cell/px/resident backend fixtures (Task C4).
 #
 # Wraps the exact NOTES cross-build + import-gate + Xvfb-Wine commands for:
-#   win_m3_px_variable_xmod  (no golden; asserts the documented pxvar lines)
-#   win_m4a_qr_window_xmod   (expected.txt/expected.rc golden)
+#   win_m2_gdi_gfx_xmod      (no golden; asserts shared cell presenter stats)
+#   win_m2_shell_gfx_xmod    (no golden; asserts shared cell presenter stats)
+#   win_m3_px_variable_xmod  (no golden; asserts pxvar lines + presenter stats)
+#   win_m4a_qr_window_xmod   (expected.txt/expected.rc golden; QR presenter stats)
 #   win_m4d_gfx_scroll_xmod  (expected.txt/expected.rc golden; preserves
-#                             `ddraw scroll false ok`)
+#                             `ddraw scroll false ok` + shared presenter line)
 #   win_m5_px_shared_xmod    (no golden; asserts RGB32/damage/scaled tags)
 #
 # Env (required): ZIG compiler, OUT scratch dir. The repo root is resolved from
@@ -143,6 +145,51 @@ echo "== compiler:  $ZIG =="
 echo "== scratch:   $OUT =="
 echo
 
+# --- win_m2_gdi_gfx_xmod ----------------------------------------------------
+M2G="repro/mi_matrix/win_m2_gdi_gfx_xmod"
+echo "== win_m2_gdi_gfx_xmod =="
+if build_fixture win_m2_gdi_gfx_xmod "$M2G/main.zig" "-luser32 -lgdi32"; then
+    run_fixture win_m2_gdi_gfx_xmod
+    RUN_RC=$?
+    if [ "$RUN_RC" -eq 0 ]; then
+        pass_case "win_m2_gdi_gfx_xmod exit 0"
+    else
+        fail_case "win_m2_gdi_gfx_xmod exit 0 (rc=$RUN_RC; see $OUT/win_m2_gdi_gfx_xmod.out)"
+    fi
+    if grep -qx 'gfx shared presenter=memory presents=1 cells=3 runs=1' \
+        "$OUT/win_m2_gdi_gfx_xmod.out" 2>/dev/null \
+        && grep -qx 'gfx wheel lines=3' "$OUT/win_m2_gdi_gfx_xmod.out" 2>/dev/null \
+        && grep -qx 'gdi_gfx ok' "$OUT/win_m2_gdi_gfx_xmod.out" 2>/dev/null; then
+        pass_case "win_m2_gdi_gfx_xmod shared presenter kind/stats + capture/wheel"
+    else
+        fail_case "win_m2_gdi_gfx_xmod output mismatch (see $OUT/win_m2_gdi_gfx_xmod.out)"
+        sed 's/^/       /' "$OUT/win_m2_gdi_gfx_xmod.out" | tail -30
+    fi
+fi
+
+# --- win_m2_shell_gfx_xmod --------------------------------------------------
+M2S="repro/mi_matrix/win_m2_shell_gfx_xmod"
+echo "== win_m2_shell_gfx_xmod =="
+if build_fixture win_m2_shell_gfx_xmod "$M2S/main.zig" "-luser32 -lshell32 -ladvapi32 -lgdi32"; then
+    run_fixture win_m2_shell_gfx_xmod
+    RUN_RC=$?
+    if [ "$RUN_RC" -eq 0 ]; then
+        pass_case "win_m2_shell_gfx_xmod exit 0"
+    else
+        fail_case "win_m2_shell_gfx_xmod exit 0 (rc=$RUN_RC; see $OUT/win_m2_shell_gfx_xmod.out)"
+    fi
+    if grep -qx 'gfx shared presenter=memory presents=1 cells=3 runs=1' \
+        "$OUT/win_m2_shell_gfx_xmod.out" 2>/dev/null \
+        && grep -qx 'gfx wheel lines=3' "$OUT/win_m2_shell_gfx_xmod.out" 2>/dev/null \
+        && grep -q '^exe=' "$OUT/win_m2_shell_gfx_xmod.out" 2>/dev/null \
+        && grep -q '^writable=' "$OUT/win_m2_shell_gfx_xmod.out" 2>/dev/null; then
+        pass_case "win_m2_shell_gfx_xmod shared presenter kind/stats + shell dirs/wheel"
+    else
+        fail_case "win_m2_shell_gfx_xmod output mismatch (see $OUT/win_m2_shell_gfx_xmod.out)"
+        sed 's/^/       /' "$OUT/win_m2_shell_gfx_xmod.out" | tail -30
+    fi
+fi
+
 # --- win_m3_px_variable_xmod ------------------------------------------------
 M3="repro/mi_matrix/win_m3_px_variable_xmod"
 echo "== win_m3_px_variable_xmod =="
@@ -159,10 +206,12 @@ if build_fixture win_m3_px_variable_xmod "$M3/main.zig" "-luser32 -lgdi32"; then
         for tag in open fill present gdi band dump-memory-only close; do
             grep -qx "pxvar $tag $wh" "$OUT/win_m3_px_variable_xmod.out" || M3_OK=0
         done
+        grep -qx "pxvar presenter gdi $wh" "$OUT/win_m3_px_variable_xmod.out" || M3_OK=0
+        grep -qx "pxvar stats presents=1 rects=1 $wh" "$OUT/win_m3_px_variable_xmod.out" || M3_OK=0
     done
     grep -qx 'px variable ok' "$OUT/win_m3_px_variable_xmod.out" || M3_OK=0
     if [ "$M3_OK" -eq 1 ]; then
-        pass_case "win_m3_px_variable_xmod pxvar lines + px variable ok"
+        pass_case "win_m3_px_variable_xmod pxvar lines + presenter kind/stats + ok"
     else
         fail_case "win_m3_px_variable_xmod pxvar output mismatch (see $OUT/win_m3_px_variable_xmod.out)"
         sed 's/^/       /' "$OUT/win_m3_px_variable_xmod.out" | tail -30

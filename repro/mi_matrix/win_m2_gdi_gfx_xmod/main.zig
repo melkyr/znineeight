@@ -11,8 +11,46 @@ const arena_mod = @import("std_arena.zig");
 const io = @import("std_io.zig");
 const cap = @import("std_gdi_capture.zig");
 const gfx = @import("std_gfx.zig");
+const cell = @import("std_cell.zig");
+const present = @import("std_present.zig");
 
 var g_storage: [65536]u8 = undefined;
+
+fn eq(a: []const u8, b: []const u8) bool {
+    if (a.len != b.len) return false;
+    var i: usize = 0;
+    while (i < a.len) : (i += 1) {
+        if (a[i] != b[i]) return false;
+    }
+    return true;
+}
+
+fn sharedCellCheck() void {
+    var front: [8]cell.Cell = undefined;
+    var back: [8]cell.Cell = undefined;
+    var surf: cell.Surface = undefined;
+    if (!cell.surfaceInit(&surf, front[0..], back[0..], 8, 1)) {
+        @panic("surfaceInit");
+    }
+    cell.surfaceClear(&surf, 0);
+    cell.surfaceDrawText(&surf, 0, 0, "MEM", 14, 0);
+    const g = gfx.gfxOpenMemory(8, 1) catch @panic("shared mem open");
+    const info = gfx.gfxPresenterInfo(g);
+    if (@enumToInt(info.kind) != 0 or !eq(info.name, "memory")) {
+        @panic("shared presenter info");
+    }
+    if (!gfx.gfxPresentCells(g, &surf)) @panic("shared present");
+    var st: present.PresenterStats = undefined;
+    gfx.gfxPresenterStats(g, &st);
+    if (st.presents != 1 or st.changed_cells != 3 or st.cell_runs != 1) {
+        @panic("shared presenter stats");
+    }
+    if (st.glyph_cache_hits != 0 or st.glyph_cache_misses != 0 or st.glyph_blits != 0) {
+        @panic("shared memory glyph stats");
+    }
+    io.write("gfx shared presenter=memory presents=1 cells=3 runs=1\n");
+    gfx.gfxClose(g);
+}
 
 fn tryCapture(arena: *arena_mod.Arena) void {
     const c = cap.screen(arena) catch {
@@ -34,6 +72,8 @@ pub fn main() void {
 
     const lines = gfx.gfxWheelLines(120);
     if (lines != 3) @panic("gfxWheelLines");
+
+    sharedCellCheck();
 
     const g = gfx.gfxOpenMemory(4, 1) catch @panic("gfxOpenMemory");
     gfx.gfxClear(g, 8);

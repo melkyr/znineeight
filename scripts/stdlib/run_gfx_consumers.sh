@@ -43,6 +43,7 @@ fi
 # Standard pre-cell-test lib refresh: cell tiers resolve std_gfx from
 # <exe_dir>/lib, so the worktree stdlib must land there first.
 for f in sf/src/std_gfx*.zig sf/src/std_cell.zig sf/src/std_present.zig \
+         sf/src/std_ui.zig sf/src/std_ddraw.zig sf/src/std_ddraw_pal.zig \
          sf/src/std_gpa.zig sf/src/std_page.zig sf/src/std_page_pal.zig \
          sf/src/std_font8x16.zig sf/src/std_image.zig \
          sf/src/std_qr.zig sf/src/std_shell_clip.zig sf/src/std_clipboard_pal.zig \
