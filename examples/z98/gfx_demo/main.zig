@@ -14,6 +14,8 @@
 // Direct imports only (no std barrel): the compile graph stays small (<16 MB).
 
 const gfx = @import("std_gfx");
+const std_cell = @import("std_cell.zig");
+const std_present = @import("std_present.zig");
 const io = @import("std_io");
 const metrics = @import("../common/present_metrics.zig");
 @cInclude("<windows.h>");
@@ -638,6 +640,315 @@ fn runTextTest(g: *gfx.Gfx) bool {
     return ok;
 }
 
+// Shared CPU cell presenter/glyph-cache/bridge gate (Task C4).
+const SH_COLS: u16 = 12;
+const SH_ROWS: u16 = 5;
+const SH_CELLS: usize = 60;
+var g_sh_front: [SH_CELLS]std_cell.Cell = undefined;
+var g_sh_back: [SH_CELLS]std_cell.Cell = undefined;
+
+fn shRequire(cond: bool, what: []const u8) void {
+    if (!cond) {
+        io.write("FAIL - shared ");
+        io.write(what);
+        io.write("\n");
+        @exit(@intCast(u8, 1));
+    }
+}
+
+fn shStatsGet(g: *gfx.Gfx, out: *std_present.PresenterStats) void {
+    gfx.gfxPresenterStats(g, out);
+}
+
+fn shContains(hay: []const u8, needle: []const u8) bool {
+    if (needle.len == 0) return true;
+    var i: usize = 0;
+    while (i + needle.len <= hay.len) : (i += 1) {
+        var j: usize = 0;
+        while (j < needle.len and hay[i + j] == needle[j]) : (j += 1) {}
+        if (j == needle.len) return true;
+    }
+    return false;
+}
+
+fn shCell(surf: *const std_cell.Surface, x: u16, y: u16) u8 {
+    const idx: usize = @intCast(usize, y) * @intCast(usize, surf.cols) + @intCast(usize, x);
+    return surf.front[idx].ch;
+}
+
+fn shWorkMap(g: *gfx.Gfx) bool {
+    var w: gfx.GfxWork = undefined;
+    var p: std_present.PresenterStats = undefined;
+    gfx.gfxTestWork(g, &w);
+    gfx.gfxPresenterStats(g, &p);
+    if (w.presents != p.presents) return false;
+    if (w.clean_skips != p.clean_skips) return false;
+    if (w.forced_presents != p.forced_presents) return false;
+    if (w.fill_calls != p.fill_calls) return false;
+    if (w.text_runs != p.cell_runs) return false;
+    if (w.text_uploads != p.glyph_cache_misses) return false;
+    if (w.text_glyph_blits != p.glyph_blits) return false;
+    if (w.text_bg_fills != 0) return false;
+    return true;
+}
+
+fn shInitSurface(out: *std_cell.Surface) void {
+    shRequire(std_cell.surfaceInit(out, g_sh_front[0..], g_sh_back[0..], SH_COLS, SH_ROWS),
+        "surface init");
+}
+
+fn runSharedMemoryTest() void {
+    const g = gfx.gfxOpenMemory(SH_COLS, SH_ROWS) catch {
+        shRequire(false, "memory open");
+        return;
+    };
+    const info = gfx.gfxPresenterInfo(g);
+    shRequire(info.kind == .memory, "memory presenter kind");
+    shRequire(strEq(info.name, "memory"), "memory presenter name");
+    shRequire(!info.caps.hardware_scroll and !info.caps.hardware_scale and !info.caps.glyph_cache,
+        "memory presenter caps");
+    var st: std_present.PresenterStats = undefined;
+    shStatsGet(g, &st);
+    shRequire(st.presents == 0 and st.clean_skips == 0 and st.glyph_cache_hits == 0
+        and st.glyph_cache_misses == 0 and st.glyph_blits == 0 and st.present_ticks == 0,
+        "memory stats defaults");
+    io.write("ok - shared mem info\n");
+
+    var surf: std_cell.Surface = undefined;
+    shInitSurface(&surf);
+    std_cell.surfaceClear(&surf, 0);
+    std_cell.surfaceDrawText(&surf, 0, 0, "MEM", 14, 0);
+    shRequire(gfx.gfxPresentCells(g, &surf), "memory present");
+    shStatsGet(g, &st);
+    shRequire(st.presents == 1 and st.changed_cells == 3 and st.cell_runs == 1,
+        "memory first present stats");
+    shRequire(shContains(gfx.gfxDumpGrid(g), "MEM"), "memory dump mirror");
+    shRequire(shWorkMap(g), "memory work map");
+    io.write("ok - shared mem present\n");
+
+    shRequire(gfx.gfxPresentCells(g, &surf), "memory idle present");
+    shStatsGet(g, &st);
+    shRequire(st.presents == 1 and st.clean_skips == 1, "memory idle clean skip");
+    io.write("ok - shared mem idle\n");
+
+    gfx.gfxInvalidateAll(g);
+    shRequire(gfx.gfxPresentCells(g, &surf), "memory invalidated present");
+    shStatsGet(g, &st);
+    shRequire(st.presents == 2 and st.forced_presents == 1
+        and st.changed_cells == 63, "memory invalidation stats");
+    io.write("ok - shared mem invalidation\n");
+
+    std_cell.surfaceClear(&surf, 0);
+    std_cell.surfaceDrawText(&surf, 0, 0, "TOP", 14, 0);
+    std_cell.surfaceDrawText(&surf, 0, 1, "MID", 14, 0);
+    std_cell.surfaceDrawText(&surf, 0, 2, "LOW", 14, 0);
+    shRequire(gfx.gfxPresentCells(g, &surf), "memory rows present");
+    shRequire(gfx.gfxScrollCells(g, &surf, 0, 0, SH_COLS, SH_ROWS, 1), "memory scroll +1");
+    shStatsGet(g, &st);
+    shRequire(st.scroll_calls == 1 and st.scroll_ok == 1, "memory scroll stats");
+    shRequire(shCell(&surf, 0, 0) == ' ' and shCell(&surf, 0, 1) == 'T'
+        and shCell(&surf, 0, 2) == 'M' and shCell(&surf, 0, 3) == 'L'
+        and shCell(&surf, 0, 4) == ' ', "memory single shift");
+    shRequire(shWorkMap(g), "memory scroll work map");
+    io.write("ok - shared mem scroll\n");
+
+    var sink: std_present.CellSink = undefined;
+    gfx.gfxCellSink(g, &sink);
+    shRequire(sink.scroll_fn(sink.ctx, &surf, 0, 0, @intCast(i32, SH_COLS),
+        @intCast(i32, SH_ROWS), -1), "memory sink scroll");
+    shRequire(shCell(&surf, 0, 0) == 'T' and shCell(&surf, 0, 1) == 'M'
+        and shCell(&surf, 0, 2) == 'L', "memory sink single shift");
+    shRequire(sink.present_fn(sink.ctx, &surf), "memory sink present");
+    shStatsGet(g, &st);
+    shRequire(st.scroll_calls == 2 and st.scroll_ok == 2, "memory sink scroll stats");
+    shRequire(shWorkMap(g), "memory sink work map");
+    io.write("ok - shared mem sink\n");
+
+    shRequire(shWorkMap(g), "memory final work map");
+    gfx.gfxClose(g);
+}
+
+fn runSharedWindowTest() bool {
+    const g = gfx.gfxOpen("z98 shared cell presenter", SH_COLS, SH_ROWS) catch {
+        shRequire(false, "window open");
+        return false;
+    };
+    var ev: gfx.Event = undefined;
+    while (gfx.gfxPollEvent(g, &ev)) {}
+    gfx.gfxTestWorkReset(g);
+
+    var info = gfx.gfxPresenterInfo(g);
+    shRequire(info.kind != .d3d7, "no d3d7 presenter before phase D");
+    shRequire(strEq(info.name, std_present.presenterName(info.kind)), "presenter name");
+    shRequire(!info.caps.hardware_scroll and !info.caps.hardware_scale,
+        "presenter caps hardware false");
+    if (info.kind == .gdi or info.kind == .memory) {
+        shRequire(!info.caps.glyph_cache, "gdi/memory glyph cache off");
+    }
+    io.write("shared info kind=");
+    io.write(info.name);
+    io.write(" glyph_cache=");
+    var gc: i32 = 0;
+    if (info.caps.glyph_cache) gc = 1;
+    io.printInt(gc);
+    io.write("\n");
+
+    var surf: std_cell.Surface = undefined;
+    shInitSurface(&surf);
+    std_cell.surfaceClear(&surf, 0);
+    std_cell.surfaceDrawText(&surf, 0, 0, "HELLO", 14, 0);
+    shRequire(gfx.gfxPresentCells(g, &surf), "window present");
+    var st: std_present.PresenterStats = undefined;
+    shStatsGet(g, &st);
+    shRequire(st.presents == 1 and st.changed_cells >= 5 and st.cell_runs >= 1,
+        "window first present stats");
+    shRequire(shContains(gfx.gfxDumpGrid(g), "HELLO"), "window dump mirror");
+    const cache_active = info.kind == .glyph and info.caps.glyph_cache;
+    if (cache_active) {
+        shRequire(st.glyph_cache_misses >= 4 and st.glyph_cache_hits >= 1
+            and st.glyph_blits >= 5, "window first glyph cache stats");
+    }
+    shRequire(shWorkMap(g), "window first work map");
+    io.write("ok - shared window present\n");
+
+    var before: std_present.PresenterStats = undefined;
+    shStatsGet(g, &before);
+    shRequire(gfx.gfxPresentCells(g, &surf), "window idle present");
+    shStatsGet(g, &st);
+    shRequire(st.presents == before.presents and st.clean_skips == before.clean_skips + 1,
+        "window idle zero presents");
+    io.write("ok - shared idle zero presents\n");
+
+    gfx.gfxInvalidateAll(g);
+    shStatsGet(g, &before);
+    shRequire(gfx.gfxPresentCells(g, &surf), "window invalidated present");
+    shStatsGet(g, &st);
+    shRequire(st.presents == before.presents + 1
+        and st.forced_presents == before.forced_presents + 1
+        and st.changed_cells >= before.changed_cells + @intCast(u32, SH_CELLS),
+        "window generation invalidation");
+    if (cache_active) {
+        shRequire(st.glyph_cache_hits > before.glyph_cache_hits
+            and st.glyph_cache_misses == before.glyph_cache_misses,
+            "window glyph cache hits on forced repaint");
+    }
+    shRequire(shContains(gfx.gfxDumpGrid(g), "HELLO"), "window invalidated dump");
+    shRequire(shWorkMap(g), "window invalidation work map");
+    io.write("ok - shared generation cache\n");
+
+    shRequire(gfx.gfxSetTheme(g, .dark), "window theme set");
+    shStatsGet(g, &before);
+    shRequire(gfx.gfxPresentCells(g, &surf), "window theme present");
+    shStatsGet(g, &st);
+    shRequire(st.presents == before.presents + 1
+        and st.forced_presents == before.forced_presents + 1
+        and st.changed_cells >= before.changed_cells + @intCast(u32, SH_CELLS),
+        "window theme invalidation");
+    if (cache_active) {
+        shRequire(st.glyph_cache_misses >= before.glyph_cache_misses + 4,
+            "window theme cache invalidation");
+    }
+    shRequire(shContains(gfx.gfxDumpGrid(g), "HELLO"), "window theme dump");
+    shRequire(shWorkMap(g), "window theme work map");
+    io.write("ok - shared theme invalidation\n");
+
+    var sink: std_present.CellSink = undefined;
+    gfx.gfxCellSink(g, &sink);
+    shRequire(sink.present_fn(sink.ctx, &surf), "window sink present");
+    io.write("ok - shared sink\n");
+
+    std_cell.surfaceClear(&surf, 0);
+    std_cell.surfaceDrawText(&surf, 0, 0, "TOP", 14, 0);
+    std_cell.surfaceDrawText(&surf, 0, 1, "MID", 14, 0);
+    std_cell.surfaceDrawText(&surf, 0, 2, "LOW", 14, 0);
+    shRequire(gfx.gfxPresentCells(g, &surf), "window rows present");
+    const stn = gfx.gfxNativeState(g);
+    const is_gdi = stn.backend == 2;
+    shStatsGet(g, &before);
+    const scrolled = gfx.gfxScrollCells(g, &surf, 0, 0, SH_COLS, SH_ROWS, 1);
+    shStatsGet(g, &st);
+    shRequire(st.scroll_calls == before.scroll_calls + 1, "window scroll call count");
+    if (is_gdi) {
+        shRequire(scrolled, "gdi shared scroll succeeds");
+        shRequire(st.scroll_ok == before.scroll_ok + 1, "gdi scroll_ok");
+        shRequire(shCell(&surf, 0, 0) == ' ' and shCell(&surf, 0, 1) == 'T'
+            and shCell(&surf, 0, 2) == 'M' and shCell(&surf, 0, 3) == 'L'
+            and shCell(&surf, 0, 4) == ' ', "gdi single shift");
+        std_cell.surfaceDrawText(&surf, 0, 0, "NEW", 14, 0);
+        shRequire(gfx.gfxPresentCells(g, &surf), "gdi scroll present");
+        shRequire(shContains(gfx.gfxDumpGrid(g), "NEW\nTOP\nMID\nLOW\n"),
+            "gdi scroll equivalence");
+    } else {
+        shRequire(!scrolled, "ddraw shared scroll falls back");
+        shRequire(st.scroll_ok == before.scroll_ok, "ddraw scroll_ok unchanged");
+        shRequire(shCell(&surf, 0, 0) == 'T' and shCell(&surf, 0, 1) == 'M'
+            and shCell(&surf, 0, 2) == 'L', "ddraw no shift");
+        shRequire(gfx.gfxPresentCells(g, &surf), "ddraw fallback present");
+        shStatsGet(g, &st);
+        shRequire(st.changed_cells >= before.changed_cells + @intCast(u32, SH_CELLS),
+            "ddraw fallback full rect repaint");
+        shRequire(st.forced_presents == before.forced_presents + 1,
+            "ddraw fallback forced present");
+        shRequire(shContains(gfx.gfxDumpGrid(g), "TOP\nMID\nLOW\n"),
+            "ddraw fallback grid");
+    }
+    shRequire(shWorkMap(g), "window scroll work map");
+    io.write("ok - shared scroll\n");
+
+    shRequire(gfx.gfxTestResize(g, 14, 6), "window resize request");
+    var saw_resize = false;
+    var guard: u32 = 0;
+    while (guard < 64 and !saw_resize) : (guard += 1) {
+        if (!gfx.gfxPollEvent(g, &ev)) break;
+        if (ev.kind == .resize) {
+            shRequire(ev.cols == 14 and ev.rows == 6, "resize dims");
+            saw_resize = true;
+        }
+    }
+    shRequire(saw_resize, "resize event");
+    shStatsGet(g, &before);
+    shRequire(gfx.gfxPresentCells(g, &surf), "window resize present");
+    shStatsGet(g, &st);
+    shRequire(st.presents == before.presents + 1
+        and st.forced_presents == before.forced_presents + 1
+        and st.changed_cells >= before.changed_cells + @intCast(u32, SH_CELLS),
+        "window resize generation invalidation");
+    shRequire(shWorkMap(g), "window resize work map");
+    io.write("ok - shared resize invalidation\n");
+
+    shRequire(shWorkMap(g), "window final work map");
+    gfx.gfxClose(g);
+
+    const g2 = gfx.gfxOpen("z98 shared cell presenter reopen", SH_COLS, SH_ROWS) catch {
+        shRequire(false, "window reopen");
+        return false;
+    };
+    while (gfx.gfxPollEvent(g2, &ev)) {}
+    gfx.gfxTestWorkReset(g2);
+    var surf2: std_cell.Surface = undefined;
+    shRequire(std_cell.surfaceInit(&surf2, g_sh_front[0..], g_sh_back[0..], SH_COLS, SH_ROWS),
+        "reopen surface init");
+    std_cell.surfaceClear(&surf2, 0);
+    std_cell.surfaceDrawText(&surf2, 0, 0, "Z", 14, 0);
+    shRequire(gfx.gfxPresentCells(g2, &surf2), "reopen present");
+    var st2: std_present.PresenterStats = undefined;
+    shStatsGet(g2, &st2);
+    const info2 = gfx.gfxPresenterInfo(g2);
+    if (info2.kind == .glyph and info2.caps.glyph_cache) {
+        shRequire(st2.glyph_cache_misses >= 1, "reopen cache fresh");
+    }
+    shRequire(shWorkMap(g2), "reopen work map");
+    gfx.gfxClose(g2);
+    io.write("ok - shared reopen\n");
+    return true;
+}
+
+fn runSharedTest() void {
+    runSharedMemoryTest();
+    _ = runSharedWindowTest();
+    io.write("SHARED_TEST OK\n");
+}
+
 const GFX_DEMO_BENCH_HASH_FULL: u32 = 1124745569;
 
 const BenchOpts = struct {
@@ -921,6 +1232,7 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
     var event_selftest: bool = false;
     var present_test: bool = false;
     var text_test: bool = false;
+    var shared_test: bool = false;
     var smoke_n: u32 = 0;
     var present_bench: bool = false;
     var bench_mode: []const u8 = "legacy";
@@ -954,6 +1266,8 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
             present_test = true;
         } else if (strEq(a, "--text-test")) {
             text_test = true;
+        } else if (strEq(a, "--shared-test")) {
+            shared_test = true;
         } else if (strEq(a, "--present-bench")) {
             present_bench = true;
         } else if (strEq(a, "--mode")) {
@@ -1002,6 +1316,11 @@ pub fn main(argc: i32, argv: [*][*]u8) void {
 
     if (theme_test) {
         runThemeTest();
+        return;
+    }
+
+    if (shared_test) {
+        runSharedTest();
         return;
     }
 

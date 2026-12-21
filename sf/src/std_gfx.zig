@@ -18,6 +18,8 @@
 // cell buffer or raw COM pointer is reachable through the app-facing type.
 
 const pal = @import("std_gfx_pal.zig");
+const std_cell = @import("std_cell.zig");
+const std_present = @import("std_present.zig");
 const arena_mod = @import("std_arena.zig");
 
 pub const Color = u8;
@@ -75,6 +77,8 @@ const GfxState = struct {
     ch: u32,
     mem_only: bool,
     theme: u8,
+    present_gen: u32,
+    presenter_first: bool,
     st: pal.State,
 };
 
@@ -89,6 +93,14 @@ pub fn gfxNativeState(g: *Gfx) *pal.State {
 // M16/P45 cell-backend lost-surface restore. Focus regain/minimize restore can
 // drop the cell primary/back surfaces; restore each only when IsLost says so.
 // A remaining failure is non-fatal (the next frame simply redraws).
+fn bumpPresenterGen(s: *GfxState) void {
+    if (s.present_gen == 0xFFFFFFFF) {
+        s.present_gen = 1;
+    } else {
+        s.present_gen += 1;
+    }
+}
+
 pub fn gfxCellRestore(g: *Gfx) bool {
     const s = g.opaque;
     if (s.mem_only) return true;
@@ -100,6 +112,7 @@ pub fn gfxCellRestore(g: *Gfx) bool {
     if (pal.pxIsLost(s.st.back)) {
         if (!pal.pxRestore(s.st.back)) ok = false;
     }
+    bumpPresenterGen(s);
     return ok;
 }
 
@@ -120,6 +133,7 @@ fn initGrid(s: *GfxState, cols: u32, rows: u32) void {
 fn resizeGrid(s: *GfxState, cols: u32, rows: u32) void {
     if (cols == 0 or rows == 0 or cols > MAX_COLS or rows > MAX_ROWS) return;
     initGrid(s, cols, rows);
+    bumpPresenterGen(s);
 }
 
 fn shiftCellRow(s: *GfxState, cols: usize, x0: usize, x1: usize, dest_y: usize, src_y: i32, y0: i32, y1: i32) void {
@@ -180,6 +194,8 @@ pub fn gfxOpen(title: []const u8, cols: u32, rows: u32) GfxError!*Gfx {
     s.ch = MEM_CH;
     s.mem_only = false;
     s.theme = 0;
+    s.present_gen = 0;
+    s.presenter_first = false;
     if (!pal.open(title, cols, rows, &s.st)) {
         return error.OpenFailed;
     }
@@ -201,6 +217,8 @@ pub fn gfxOpenMemory(cols: u32, rows: u32) GfxError!*Gfx {
     s.ch = MEM_CH;
     s.mem_only = true;
     s.theme = 0;
+    s.present_gen = 0;
+    s.presenter_first = true;
     pal.clearState(&s.st);
     g_opened = true;
     g_mem_only = true;
@@ -368,22 +386,212 @@ pub const GfxWork = struct {
 };
 
 pub fn gfxTestWork(g: *Gfx, out: *GfxWork) void {
-    _ = g;
-    var w: pal.Work = undefined;
-    pal.workGet(&w);
-    out.presents = w.presents;
-    out.clean_skips = w.clean_skips;
-    out.forced_presents = w.forced_presents;
-    out.fill_calls = w.fill_calls;
-    out.text_runs = w.text_runs;
-    out.text_uploads = w.text_uploads;
-    out.text_glyph_blits = w.text_glyph_blits;
-    out.text_bg_fills = w.text_bg_fills;
+    const s = g.opaque;
+    var p: std_present.PresenterStats = undefined;
+    pal.presenterStats(&s.st, &p);
+    out.presents = p.presents;
+    out.clean_skips = p.clean_skips;
+    out.forced_presents = p.forced_presents;
+    out.fill_calls = p.fill_calls;
+    out.text_runs = p.cell_runs;
+    out.text_uploads = p.glyph_cache_misses;
+    out.text_glyph_blits = p.glyph_blits;
+    out.text_bg_fills = 0;
 }
 
 pub fn gfxTestWorkReset(g: *Gfx) void {
-    _ = g;
-    pal.workReset();
+    const s = g.opaque;
+    pal.presenterStatsReset(&s.st);
+}
+
+// --- Additive shared CPU cell presenter bridge (Task C4) -------------------
+pub fn gfxPresenterInfo(g: *Gfx) std_present.PresenterInfo {
+    const s = g.opaque;
+    return pal.presenterInfo(&s.st);
+}
+
+pub fn gfxPresenterStats(g: *Gfx, out: *std_present.PresenterStats) void {
+    const s = g.opaque;
+    pal.presenterStats(&s.st, out);
+}
+
+pub fn gfxInvalidateAll(g: *Gfx) void {
+    bumpPresenterGen(g.opaque);
+}
+
+const SharedCtx = struct {
+    s: *GfxState,
+    started: bool,
+    failed: bool,
+};
+
+const MemCtx = struct {
+    runs: u32,
+    changed: u32,
+};
+
+fn sharedRunFn(ctx_arg: *void, run: *const std_cell.Run) bool {
+    var ctx: *SharedCtx = @ptrCast(*SharedCtx, ctx_arg);
+    if (!ctx.started) {
+        if (!pal.beginSharedFrame(&ctx.s.st)) {
+            ctx.failed = true;
+            return false;
+        }
+        ctx.started = true;
+    }
+    if (!pal.drawCellRun(&ctx.s.st, run)) {
+        ctx.failed = true;
+        return false;
+    }
+    pal.markDirty(&ctx.s.st);
+    ctx.s.st.stats.changed_cells += @intCast(u32, run.len);
+    ctx.s.st.stats.fill_calls += 1;
+    return true;
+}
+
+fn sharedRectFn(ctx_arg: *void, rect: *const std_cell.Rect) bool {
+    _ = ctx_arg;
+    _ = rect;
+    return true;
+}
+
+fn memRunFn(ctx_arg: *void, run: *const std_cell.Run) bool {
+    var ctx: *MemCtx = @ptrCast(*MemCtx, ctx_arg);
+    ctx.runs += 1;
+    ctx.changed += @intCast(u32, run.len);
+    return true;
+}
+
+fn memRectFn(ctx_arg: *void, rect: *const std_cell.Rect) bool {
+    _ = ctx_arg;
+    _ = rect;
+    return true;
+}
+
+fn mirrorCells(s: *GfxState, surface: *const std_cell.Surface) void {
+    var y: u32 = 0;
+    while (y < s.rows and y < @intCast(u32, surface.rows)) : (y += 1) {
+        var x: u32 = 0;
+        while (x < s.cols and x < @intCast(u32, surface.cols)) : (x += 1) {
+            const si: usize = @intCast(usize, y) * @intCast(usize, surface.cols) +
+                @intCast(usize, x);
+            s.cells[@intCast(usize, y * s.cols + x)] = surface.front[si].ch;
+        }
+    }
+}
+
+fn presentCellsMemory(s: *GfxState, surface: *std_cell.Surface) bool {
+    var ctx = MemCtx{ .runs = 0, .changed = 0 };
+    const sink = std_cell.DiffSink{
+        .ctx = @ptrCast(*void, &ctx),
+        .run_fn = memRunFn,
+        .rect_fn = memRectFn,
+    };
+    if (!std_cell.surfaceDiffEmit(surface, &sink)) return false;
+    const forced = surface.force_all or surface.force_count != 0;
+    if (ctx.runs == 0 and !forced and !s.presenter_first) {
+        s.st.stats.clean_skips += 1;
+        mirrorCells(s, surface);
+        return true;
+    }
+    s.st.stats.presents += 1;
+    if (forced) s.st.stats.forced_presents += 1;
+    s.st.stats.changed_cells += ctx.changed;
+    s.st.stats.cell_runs += ctx.runs;
+    s.st.stats.fill_calls += ctx.runs;
+    s.presenter_first = false;
+    std_cell.surfaceCommit(surface);
+    mirrorCells(s, surface);
+    return true;
+}
+
+pub fn gfxPresentCells(g: *Gfx, surface: *std_cell.Surface) bool {
+    const s = g.opaque;
+    if (surface.cols == 0 or surface.rows == 0) return false;
+    const need: usize = @intCast(usize, surface.cols) * @intCast(usize, surface.rows);
+    if (surface.front.len < need or surface.back.len < need) return false;
+    if (surface.generation != s.present_gen) {
+        std_cell.surfaceInvalidateAll(surface);
+        s.present_gen = surface.generation;
+    }
+    if (s.mem_only) return presentCellsMemory(s, surface);
+    if (surface.force_all or surface.force_count != 0) pal.requestPresent(&s.st);
+    var ctx = SharedCtx{ .s = s, .started = false, .failed = false };
+    const sink = std_cell.DiffSink{
+        .ctx = @ptrCast(*void, &ctx),
+        .run_fn = sharedRunFn,
+        .rect_fn = sharedRectFn,
+    };
+    const emitted = std_cell.surfaceDiffEmit(surface, &sink);
+    if (!emitted or ctx.failed) {
+        if (ctx.started) pal.abortFrame(&s.st);
+        return false;
+    }
+    if (!pal.endFrame(&s.st)) return false;
+    std_cell.surfaceCommit(surface);
+    mirrorCells(s, surface);
+    return true;
+}
+
+pub fn gfxScrollCells(g: *Gfx, surface: *std_cell.Surface,
+    x: i32, y: i32, w: i32, h: i32, dy: i32) bool {
+    const s = g.opaque;
+    if (surface.cols == 0 or surface.rows == 0) return false;
+    if (w <= 0 or h <= 0) return false;
+    const cols_i: i32 = @intCast(i32, surface.cols);
+    const rows_i: i32 = @intCast(i32, surface.rows);
+    var x0: i32 = x;
+    var y0: i32 = y;
+    var x1: i32 = x + w;
+    var y1: i32 = y + h;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x0 > cols_i) x0 = cols_i;
+    if (y0 > rows_i) y0 = rows_i;
+    if (x1 > cols_i) x1 = cols_i;
+    if (y1 > rows_i) y1 = rows_i;
+    if (x1 <= x0 or y1 <= y0) return false;
+    const cw: i32 = x1 - x0;
+    const ch: i32 = y1 - y0;
+    var ok = false;
+    if (s.mem_only) {
+        ok = true;
+    } else {
+        ok = pal.scrollBackend(&s.st, @intCast(u32, x0), @intCast(u32, y0),
+            @intCast(u32, cw), @intCast(u32, ch), dy);
+    }
+    s.st.stats.scroll_calls += 1;
+    if (ok) {
+        if (!std_cell.surfaceScroll(surface, x0, y0, cw, ch, dy, 0)) {
+            std_cell.surfaceInvalidate(surface, x0, y0, cw, ch);
+            return false;
+        }
+        s.st.stats.scroll_ok += 1;
+        if (!s.mem_only) pal.markDirty(&s.st);
+        mirrorCells(s, surface);
+        return true;
+    }
+    std_cell.surfaceInvalidate(surface, x0, y0, cw, ch);
+    return false;
+}
+
+fn cellSinkPresent(ctx_arg: *void, surface: *std_cell.Surface) bool {
+    const g: *Gfx = @ptrCast(*Gfx, ctx_arg);
+    return gfxPresentCells(g, surface);
+}
+
+fn cellSinkScroll(ctx_arg: *void, surface: *std_cell.Surface,
+    x: i32, y: i32, w: i32, h: i32, dy: i32) bool {
+    const g: *Gfx = @ptrCast(*Gfx, ctx_arg);
+    return gfxScrollCells(g, surface, x, y, w, h, dy);
+}
+
+pub fn gfxCellSink(g: *Gfx, out: *std_present.CellSink) void {
+    out.* = std_present.CellSink{
+        .ctx = @ptrCast(*void, g),
+        .scroll_fn = cellSinkScroll,
+        .present_fn = cellSinkPresent,
+    };
 }
 
 // The only explicit force path: the next gfxEndFrame presents even when the
@@ -584,10 +792,12 @@ pub fn gfxSetTheme(g: *Gfx, theme: Theme) bool {
     const ti: u8 = @intCast(u8, @enumToInt(theme));
     if (s.mem_only) {
         s.theme = ti;
+        bumpPresenterGen(s);
         return true;
     }
     if (!pal.setTheme(&s.st, ti)) return false;
     s.theme = ti;
+    bumpPresenterGen(s);
     return true;
 }
 

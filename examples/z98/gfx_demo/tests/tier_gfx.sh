@@ -4,8 +4,9 @@
 # POSIX sh. Run from anywhere (paths resolved from this script).
 #
 # (a) Build examples/z98/gfx_demo/main.zig through the no-CRT mingw harness
-#     (scripts/win32_cross/cross_nocrt.sh) with EXTRA_LIBS="-luser32 -lgdi32"
-#     (no extra C file: DDraw is loaded dynamically and the window is polled).
+#     (scripts/win32_cross/cross_nocrt.sh) with DUMP_TARGET="-osw" and
+#     EXTRA_LIBS="-luser32 -lgdi32" (no extra C file: DDraw is loaded
+#     dynamically and the window is polled).
 #     The exe must be PE32 i386, import GDI32/USER32 (never DDRAW or MSVCRT),
 #     and pass the closed-world 9x import gate.
 # (b) Headless deterministic gate: run the real .exe under Wine with
@@ -89,7 +90,7 @@ cd "$ROOT" || exit 1
 echo "== (a) no-CRT build + import gate =="
 BUILD_LOG="$OUT/build.log"
 COMPILE_RSS="n/a"
-EXTRA_LIBS="-luser32 -lgdi32" \
+ROOT="$ROOT" DUMP_TARGET="-osw" EXTRA_LIBS="-luser32 -lgdi32" \
     bash "$CROSS" "$ZIG" "$ENTRY" "$OUT/work" "$EXE" >"$BUILD_LOG" 2>&1
 BUILD_RC=$?
 # The 16 MB target is the Z98 compile (dump) of the demo, not the host gcc
@@ -98,7 +99,7 @@ BUILD_RC=$?
 if command -v /usr/bin/time >/dev/null 2>&1; then
     mkdir -p "$OUT/rss_dump"
     /usr/bin/time -v -o "$OUT/zig_time.log" \
-        "$ZIG" --dump-c89 --output-dir "$OUT/rss_dump" "$ENTRY" \
+        "$ZIG" -osw --dump-c89 --output-dir "$OUT/rss_dump" "$ENTRY" \
         >"$OUT/zig_dump.log" 2>&1
     RSS_RC=$?
     COMPILE_RSS=$(sed -n 's/.*Maximum resident set size (kbytes): //p' "$OUT/zig_time.log" | tail -1)
@@ -441,6 +442,105 @@ else
         else
             fail_case "forced text fallback failed (rc=$TEXT_FB_RC; see $TEXT_FB_LOG)"
             sed 's/^/       /' "$TEXT_FB_LOG"
+        fi
+        # Shared CPU cell presenter/glyph-cache/bridge gate (Task C4).
+        SHARED_LOG="$SHOT_DIR/shared.log"
+        if [ "$FORCED_GDI" -eq 1 ]; then
+            SHARED_KIND='shared info kind=gdi glyph_cache=0'
+        else
+            SHARED_KIND='shared info kind=glyph glyph_cache=1'
+        fi
+        ( cd "$SHOT_DIR" && unset Z98_GFX_PRESENTER Z98_GFX_NO_GLYPH_CACHE && \
+            unset Z98_GFX_FORCE_DDRAW Z98_GFX_FORCE_TEXT_FALLBACK && \
+            timeout 90 wine "$EXE" --shared-test ) >"$SHARED_LOG" 2>&1
+        SHARED_RC=$?
+        SHARED_OK=1
+        grep -qx 'SHARED_TEST OK' "$SHARED_LOG" || SHARED_OK=0
+        ! grep -q '^FAIL - ' "$SHARED_LOG" || SHARED_OK=0
+        grep -qx "$SHARED_KIND" "$SHARED_LOG" || SHARED_OK=0
+        for pat in 'ok - shared mem info' 'ok - shared mem present' \
+            'ok - shared mem idle' 'ok - shared mem invalidation' \
+            'ok - shared mem scroll' 'ok - shared mem sink' \
+            'ok - shared window present' 'ok - shared idle zero presents' \
+            'ok - shared generation cache' 'ok - shared theme invalidation' \
+            'ok - shared sink' 'ok - shared scroll' \
+            'ok - shared resize invalidation' 'ok - shared reopen'; do
+            grep -qx "$pat" "$SHARED_LOG" || SHARED_OK=0
+        done
+        if [ "$SHARED_RC" -eq 0 ] && [ "$SHARED_OK" -eq 1 ]; then
+            pass_case "shared cell presenter stats/invalidation/scroll/dump/work mapping"
+        else
+            fail_case "shared cell presenter failed (rc=$SHARED_RC; see $SHARED_LOG)"
+            sed 's/^/       /' "$SHARED_LOG"
+        fi
+        if [ "$FORCED_GDI" -eq 0 ]; then
+            SHARED_GDI_LOG="$SHOT_DIR/shared_gdi.log"
+            ( cd "$SHOT_DIR" && unset Z98_GFX_PRESENTER Z98_GFX_NO_GLYPH_CACHE && \
+                unset Z98_GFX_FORCE_DDRAW Z98_GFX_FORCE_TEXT_FALLBACK && \
+                Z98_GFX_SOFTWARE=1 timeout 90 wine "$EXE" --shared-test ) \
+                >"$SHARED_GDI_LOG" 2>&1
+            SHARED_GDI_RC=$?
+            SHARED_GDI_OK=1
+            grep -qx 'SHARED_TEST OK' "$SHARED_GDI_LOG" || SHARED_GDI_OK=0
+            ! grep -q '^FAIL - ' "$SHARED_GDI_LOG" || SHARED_GDI_OK=0
+            grep -qx 'shared info kind=gdi glyph_cache=0' "$SHARED_GDI_LOG" || SHARED_GDI_OK=0
+            grep -qx 'ok - shared scroll' "$SHARED_GDI_LOG" || SHARED_GDI_OK=0
+            if [ "$SHARED_GDI_RC" -eq 0 ] && [ "$SHARED_GDI_OK" -eq 1 ]; then
+                pass_case "shared presenter forced-GDI scroll success + gdi info"
+            else
+                fail_case "shared forced-GDI run failed (rc=$SHARED_GDI_RC; see $SHARED_GDI_LOG)"
+                sed 's/^/       /' "$SHARED_GDI_LOG"
+            fi
+        fi
+        SHARED_NC_LOG="$SHOT_DIR/shared_nocache.log"
+        if [ "$FORCED_GDI" -eq 1 ]; then
+            SHARED_NC_KIND='shared info kind=gdi glyph_cache=0'
+        else
+            SHARED_NC_KIND='shared info kind=glyph glyph_cache=0'
+        fi
+        ( cd "$SHOT_DIR" && unset Z98_GFX_PRESENTER Z98_GFX_FORCE_DDRAW Z98_GFX_FORCE_TEXT_FALLBACK && \
+            Z98_GFX_NO_GLYPH_CACHE=1 \
+            timeout 90 wine "$EXE" --shared-test ) >"$SHARED_NC_LOG" 2>&1
+        SHARED_NC_RC=$?
+        SHARED_NC_OK=1
+        grep -qx 'SHARED_TEST OK' "$SHARED_NC_LOG" || SHARED_NC_OK=0
+        ! grep -q '^FAIL - ' "$SHARED_NC_LOG" || SHARED_NC_OK=0
+        grep -qx "$SHARED_NC_KIND" "$SHARED_NC_LOG" || SHARED_NC_OK=0
+        if [ "$SHARED_NC_RC" -eq 0 ] && [ "$SHARED_NC_OK" -eq 1 ]; then
+            pass_case "shared presenter glyph-cache fallback (Z98_GFX_NO_GLYPH_CACHE=1)"
+        else
+            fail_case "shared no-glyph-cache run failed (rc=$SHARED_NC_RC; see $SHARED_NC_LOG)"
+            sed 's/^/       /' "$SHARED_NC_LOG"
+        fi
+        SHARED_GDI_SEL_LOG="$SHOT_DIR/shared_gdi_sel.log"
+        ( cd "$SHOT_DIR" && unset Z98_GFX_NO_GLYPH_CACHE Z98_GFX_FORCE_DDRAW Z98_GFX_FORCE_TEXT_FALLBACK && \
+            Z98_GFX_PRESENTER=gdi \
+            timeout 90 wine "$EXE" --shared-test ) >"$SHARED_GDI_SEL_LOG" 2>&1
+        SHARED_GDI_SEL_RC=$?
+        SHARED_GDI_SEL_OK=1
+        grep -qx 'SHARED_TEST OK' "$SHARED_GDI_SEL_LOG" || SHARED_GDI_SEL_OK=0
+        ! grep -q '^FAIL - ' "$SHARED_GDI_SEL_LOG" || SHARED_GDI_SEL_OK=0
+        grep -qx 'shared info kind=gdi glyph_cache=0' "$SHARED_GDI_SEL_LOG" || SHARED_GDI_SEL_OK=0
+        if [ "$SHARED_GDI_SEL_RC" -eq 0 ] && [ "$SHARED_GDI_SEL_OK" -eq 1 ]; then
+            pass_case "shared presenter Z98_GFX_PRESENTER=gdi selection"
+        else
+            fail_case "shared presenter=gdi run failed (rc=$SHARED_GDI_SEL_RC; see $SHARED_GDI_SEL_LOG)"
+            sed 's/^/       /' "$SHARED_GDI_SEL_LOG"
+        fi
+        SHARED_D3D7_LOG="$SHOT_DIR/shared_d3d7_sel.log"
+        ( cd "$SHOT_DIR" && unset Z98_GFX_NO_GLYPH_CACHE Z98_GFX_FORCE_DDRAW Z98_GFX_FORCE_TEXT_FALLBACK && \
+            Z98_GFX_PRESENTER=d3d7 \
+            timeout 90 wine "$EXE" --shared-test ) >"$SHARED_D3D7_LOG" 2>&1
+        SHARED_D3D7_RC=$?
+        SHARED_D3D7_OK=1
+        grep -qx 'SHARED_TEST OK' "$SHARED_D3D7_LOG" || SHARED_D3D7_OK=0
+        ! grep -q '^FAIL - ' "$SHARED_D3D7_LOG" || SHARED_D3D7_OK=0
+        grep -qx 'shared info kind=glyph glyph_cache=1' "$SHARED_D3D7_LOG" || SHARED_D3D7_OK=0
+        if [ "$SHARED_D3D7_RC" -eq 0 ] && [ "$SHARED_D3D7_OK" -eq 1 ]; then
+            pass_case "shared presenter Z98_GFX_PRESENTER=d3d7 transparent fallback"
+        else
+            fail_case "shared presenter=d3d7 run failed (rc=$SHARED_D3D7_RC; see $SHARED_D3D7_LOG)"
+            sed 's/^/       /' "$SHARED_D3D7_LOG"
         fi
         WINE_PID=""
         wineserver -k >/dev/null 2>&1 || true

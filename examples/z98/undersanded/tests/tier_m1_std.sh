@@ -583,7 +583,7 @@ else
     wineserver -k >/dev/null 2>&1 || true
     GFX_EV="$OUT/gfx_ev"
     mkdir -p "$GFX_EV"
-    if ROOT="$ROOT" EXTRA_LIBS="-luser32 -lgdi32" \
+    if ROOT="$ROOT" DUMP_TARGET="-osw" EXTRA_LIBS="-luser32 -lgdi32" \
         bash scripts/win32_cross/cross_nocrt.sh "$ZIG" examples/z98/gfx_demo/main.zig \
         "$GFX_EV/work" "$GFX_EV/gfx_demo.exe" >"$GFX_EV/build.log" 2>&1; then
         evidence_pass "gfx_demo.exe built (no-CRT, EXTRA_LIBS=-luser32 -lgdi32)"

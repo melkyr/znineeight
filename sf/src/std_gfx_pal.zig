@@ -19,6 +19,8 @@
 @cInclude("<std_os_prelude.h>");
 
 const arena_mod = @import("std_arena.zig");
+const std_cell = @import("std_cell.zig");
+const std_present = @import("std_present.zig");
 const core = @import("std_gfx_core_pal.zig");
 const px_pal = @import("std_gfx_px_pal.zig");
 const text_pal = @import("std_gfx_text_pal.zig");
@@ -106,6 +108,34 @@ pub fn workReset() void {
 
 pub fn workGet(out: *Work) void {
     core.workGet(out);
+}
+
+pub fn presenterInfo(st: *State) std_present.PresenterInfo {
+    return core.presenterInfo(st);
+}
+
+pub fn presenterStats(st: *State, out: *std_present.PresenterStats) void {
+    core.statsGet(st, out);
+}
+
+pub fn presenterStatsReset(st: *State) void {
+    core.statsReset(st);
+}
+
+pub fn beginSharedFrame(st: *State) bool {
+    return core.beginSharedFrame(st);
+}
+
+pub fn abortFrame(st: *State) void {
+    core.abortFrame(st);
+}
+
+pub fn drawCellRun(st: *State, run: *const std_cell.Run) bool {
+    return text_pal.drawCellRun(st, run);
+}
+
+pub fn scrollBackend(st: *State, x: u32, y: u32, w: u32, h: u32, dy: i32) bool {
+    return core.scrollBackend(st, x, y, w, h, dy);
 }
 
 pub fn markDirty(st: *State) void {
@@ -223,6 +253,8 @@ pub fn open(title: []const u8, cols: u32, rows: u32, st: *State) bool {
         close(st);
         return false;
     }
+    const cache_ok = text_pal.glyphCacheEligible(st);
+    core.chooseCellPresenter(st, cache_ok);
     core.logBackend(st);
     return true;
 }

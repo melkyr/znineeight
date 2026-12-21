@@ -71,6 +71,9 @@ line, `gfx: backend=ddraw` or `gfx: backend=gdi`.
 The automatic fallback branch and real 16-color palette fidelity are
 **operator-hardware** checks; CI exercises the forced-GDI path with
 `Z98_GFX_SOFTWARE=1` (same windowed pixel assertions, plus the backend marker).
+The pre-D3D7 shared cell presenter chain is memory/headless, glyph/CPU (DD7
+software-blit + GDI fallback); `Z98_GFX_PRESENTER` selects a preferred kind for
+tests and falls back transparently through `std_present.choosePresenter`.
 
 ### Visible startup errors
 
@@ -110,7 +113,7 @@ pub fn main() void {
 Build no-CRT for Win9x (see QUICK_REF for the full recipe):
 
 ```sh
-DUMP_TARGET="-osw" \
+ROOT="$PWD" DUMP_TARGET="-osw" \
 EXTRA_LIBS="-luser32 -lgdi32" \
   bash scripts/win32_cross/cross_nocrt.sh <zig1> <entry.zig> <work> <out.exe>
 ```
@@ -243,6 +246,75 @@ updates cells.
 
 **`gfxDumpGrid(g) []u8`** — row-major ASCII snapshot with trailing spaces
 trimmed and one `\n` per row. Works in memory mode; used by the golden test.
+
+### Shared CPU cell presenter + glyph cache (Task C4)
+
+Additive APIs let direct apps and adapters present a caller-owned retained
+`std_cell.Surface` through the selected CPU cell presenter while keeping the
+legacy immediate APIs, dumps, and fixtures compatible:
+
+```zig
+pub fn gfxPresenterInfo(g: *Gfx) std_present.PresenterInfo;
+pub fn gfxPresenterStats(g: *Gfx, out: *std_present.PresenterStats) void;
+pub fn gfxPresentCells(g: *Gfx, surface: *std_cell.Surface) bool;
+pub fn gfxScrollCells(g: *Gfx, surface: *std_cell.Surface,
+    x: i32, y: i32, w: i32, h: i32, dy: i32) bool;
+pub fn gfxInvalidateAll(g: *Gfx) void;
+pub fn gfxCellSink(g: *Gfx, out: *std_present.CellSink) void;
+```
+
+- **Presenter selection** is startup-only and restored via
+  `gfxPresenterInfo`: memory/headless is `memory`; windowed DirectDraw defaults
+  to `glyph` (CPU precomposed glyph cache + DD7 software-blit); windowed GDI
+  fallback defaults to `gdi`. The pre-D3D7 chain is memory, glyph/CPU, GDI;
+  D3D7 is not selectable until Phase D and requested `d3d7` falls back
+  transparently through `std_present.choosePresenter`. Caps are descriptive:
+  `hardware_scroll`/`hardware_scale` are false pre-D3D7 and `glyph_cache`
+  reports whether the active glyph presenter has the precomposed cache.
+- **`gfxPresentCells`** compares `surface.generation` with the cell `Gfx`
+  presenter generation; a mismatch force-invalidates the whole surface. It
+  diffs the `std_cell` front/back, paints changed/forced runs through the
+  selected presenter, presents, commits `back` to `front`, and mirrors the
+  committed characters into the legacy `GfxState.cells` grid (clipped to
+  `gfxDumpGrid` bounds) so legacy dumps stay truthful for migrated apps. A
+  clean surface increments `PresenterStats.clean_skips` and performs zero
+  presents; first/repaired/invalidated presents are counted in
+  `presents`/`forced_presents`.
+- **`gfxScrollCells`** asks the backend to shift output once (memory and the
+  GDI back bitmap support it; DirectDraw returns false). On success it calls
+  `std_cell.surfaceScroll` once (single owner shift; exposed cells are forced).
+  On failure it force-invalidates the whole requested rectangle without
+  shifting. Legacy `gfxScroll` is unchanged: DirectDraw still returns `false`
+  (`win_m4d_gfx_scroll_xmod` `ddraw scroll false ok`).
+- **`gfxInvalidateAll`** bumps the presenter generation. Theme changes, grid
+  resizes, `gfxCellRestore` (focus restore), and surface-generation mismatches
+  also invalidate so the next shared present repaints the full surface.
+- **`gfxCellSink`** fills a `std_present.CellSink` whose `present_fn` calls
+  `gfxPresentCells` and whose `scroll_fn` calls `gfxScrollCells` (used by
+  `std_ui.uiDrawShared` adapters).
+- **Glyph cache**: cell-`Gfx`-owned, lazily allocated `2 MiB` through
+  `std_gpa.Gpa` (`8192` slots × `256`-byte entries, palette-key direct-mapped
+  via `std_present.glyphSlot`), storing precomposed 16-bit palette-index pixels
+  for ASCII 32..126 and palette indices 0..15. It is opened lazily on the first
+  windowed shared present, invalidated on open/theme/glyph-atlas rebuild and
+  close, and freed on `gfxClose`. It is used only when `cw<=8 && ch<=16`;
+  allocation failure, metrics beyond 8×16, `Z98_GFX_NO_GLYPH_CACHE=1`, or
+  `Z98_GFX_FORCE_TEXT_FALLBACK=1` fall back to the existing atlas/run or
+  per-glyph text path. `PresenterStats` reports `glyph_cache_hits`,
+  `glyph_cache_misses`, and `glyph_blits`.
+- **`GfxWork` mirror mapping** (`gfxTestWork` / `gfxTestWorkReset`) is fixed:
+  `presents=PresenterStats.presents`, `clean_skips=clean_skips`,
+  `forced_presents=forced_presents`, `fill_calls=fill_calls`,
+  `text_runs=cell_runs`, `text_uploads=glyph_cache_misses`,
+  `text_glyph_blits=glyph_blits`, `text_bg_fills=0`. Legacy immediate
+  fill/text/compositor counters continue to feed the same stats so existing
+  work assertions stay compatible.
+- **Environment hooks** (read at open): `Z98_GFX_SOFTWARE=1` forces GDI,
+  `Z98_GFX_FORCE_DDRAW=1` forces DirectDraw and refuses GDI fallback,
+  `Z98_GFX_FORCE_TEXT_FALLBACK=1` forces per-glyph text fallback,
+  `Z98_GFX_NO_GLYPH_CACHE=1` forces glyph-cache fallback, and
+  `Z98_GFX_PRESENTER=auto|gdi|glyph|memory|d3d7` selects the preferred cell
+  presenter for tests with transparent fallback.
 
 ### Events
 
